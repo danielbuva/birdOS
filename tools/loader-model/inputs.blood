@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Decisions at the edges of Split. Inputs describe observations at successive program
+/// points, with no assumption about how often a particular controller produces them.
+namespace loader
+
+// card.c:246-275. All batches except the last were good. A late error is first seen
+// in the sample of RINT after taking the last FIFO word.
+@derive(Copy)
+pub struct Slow {
+    pub fifo_error: bool = false,
+    pub fifo_timeout: bool = false,
+    pub end_seen: bool = true,
+    pub final_error: bool = false,
+    pub end_timeout: bool = false,
+    pub response_error: bool = false,
+}
+
+fn slow_read(r: Slow) -> u8 {
+    if r.fifo_error || r.fifo_timeout { return S_BROKEN }
+    if !r.end_seen && (r.final_error || r.end_timeout) { return S_BROKEN }
+    // If the wait continued without an error, assume a subsequent clean end.
+    S_OK
+}
+
+// card.c:186-242. An incomplete poll without error or timeout is followed by
+// completion. reset_timeout means the reset bit was still set at a late poll.
+@derive(Copy)
+pub struct Transfer {
+    pub rint_error: bool = false,
+    pub owned: bool = false,
+    pub end_seen: bool = true,
+    pub command_done: bool = true,
+    pub expired: bool = false,
+    pub idst_error: bool = false,
+    pub response_error: bool = false,
+    pub reset_timeout: bool = false,
+    pub unchanged_mark: bool = false,
+    pub descriptor_error: bool = false,
+    pub receive_irq: bool = true,
+    pub stop_error: bool = false,
+    pub still_enabled: bool = false,
+}
+
+fn transfer(r: Transfer) -> u8 {
+    if r.rint_error { return S_BROKEN }
+    if (r.owned || !r.end_seen || !r.command_done) && r.expired { return S_BROKEN }
+    if r.idst_error || r.response_error || r.reset_timeout || r.unchanged_mark { return S_BROKEN }
+    S_OK
+}
+
+// Comparison with the checks of card-idma.patch on a completed transfer.
+// The deadline is a separate requirement, independent of this comparison.
+fn spl_clean(r: Transfer) -> bool {
+    !r.rint_error && !r.owned && r.end_seen && r.command_done && !r.idst_error && !r.response_error
+        && !r.reset_timeout && !r.descriptor_error && r.receive_irq && !r.stop_error && !r.still_enabled
+}
+
+// One fixed-place image, after any driver retries. Apply once for BL31, once for
+// the program. Only bird_other checks the packed CRC (second-copy.patch:27-51).
+pub const IMAGE_NONE: u8 = 0u8
+pub const IMAGE_OWN: u8 = 1u8
+pub const IMAGE_OTHER: u8 = 2u8
+
+pub fn fixed_image(nonempty: bool, full: bool, matches: bool, other_full: bool, other_matches: bool) -> u8 {
+    if !nonempty { return IMAGE_NONE }
+    if full { return if matches { IMAGE_OWN } else { IMAGE_OTHER } }
+    if other_full && other_matches { IMAGE_OWN } else { IMAGE_NONE }
+}
+
+// Nonempty valid absolute paths are represented by their release IDs. B_NONE
+// denotes a missing directive. Theme archives carry the ID of their parent build.
+@derive(Copy)
+pub struct Paths {
+    pub kernel: u8 = B_OLD,
+    pub archive: u8 = B_OLD,
+    pub tree: u8 = B_OLD,
+    pub release: u8 = B_OLD,
+    pub syntax_ok: bool = true, // all other choice_parse predicates, including APPEND
+}
+
+fn parsed(p: Paths) -> bool {
+    p.syntax_ok && p.kernel != B_NONE && p.archive != B_NONE && p.tree != B_NONE
+}
+
+fn together(p: Paths) -> bool {
+    p.kernel == p.archive && p.kernel == p.tree && p.kernel == p.release
+}
+
+// The sample count before the first high, capped at 500. No claim about the pin.
+fn uses_lpddr3(low_samples: u32) -> bool { low_samples == 500u32 }
+
+// Both command tables take the same eight-bit power-mode sample after waking.
+// The early Linux path also needs an elapsed time in range and a working supply.
+fn skips_wake(mode: u8, elapsed_ms: u32, supplied: bool) -> bool {
+    mode % 32u8 >= 16u8 && elapsed_ms <= 10000u32 && supplied
+}
+
+test "candidate 08 PIO end with error" {
+    let r: Slow = .{ final_error: true }
+    assert slow_read(r) == S_BROKEN
+}
+test "candidate 08 PIO card response" {
+    let r: Slow = .{ response_error: true }
+    assert slow_read(r) == S_BROKEN
+}
+test "candidate 09 descriptor error after OWN clears" {
+    let r: Transfer = .{ descriptor_error: true }
+    assert transfer(r) != S_OK || spl_clean(r)
+}
+test "candidate 09 error when stopping DMA" {
+    let r: Transfer = .{ stop_error: true }
+    assert transfer(r) != S_OK || spl_clean(r)
+}
+test "candidate 09 expired completion" {
+    let r: Transfer = .{ expired: true }
+    assert transfer(r) == S_BROKEN
+}
+test "candidate 09 missing receive interrupt" {
+    let r: Transfer = .{ receive_irq: false }
+    assert transfer(r) != S_OK || spl_clean(r)
+}
+test "candidate 10 full read with different bytes" {
+    assert fixed_image(true, true, false, true, true) == IMAGE_OWN
+}
+test "candidate 12 all boot files from one release" {
+    let p: Paths = .{ kernel: B_NEW }
+    assert !parsed(p) || together(p)
+}
+test "candidate 15 high data line" {
+    assert !skips_wake(255u8, 5u32, true)
+}
+test "control input checks" {
+    let a: Slow = .{ fifo_error: true }
+    let b: Slow = .{ final_error: true, end_seen: false }
+    let c: Transfer = .{ owned: true, expired: true }
+    let d: Transfer = .{ unchanged_mark: true }
+    let e: Transfer = .{}
+    assert slow_read(a) == S_BROKEN && slow_read(b) == S_BROKEN
+    assert transfer(c) == S_BROKEN && transfer(d) == S_BROKEN
+    assert transfer(e) == S_OK && spl_clean(e)
+    assert fixed_image(true, false, false, true, true) == IMAGE_OWN
+    assert fixed_image(true, false, false, true, false) == IMAGE_NONE
+    assert fixed_image(false, true, true, true, true) == IMAGE_NONE
+    assert !skips_wake(0u8, 5u32, true) && skips_wake(16u8, 5u32, true)
+    assert !skips_wake(16u8, 10001u32, true)
+}
+test "control 14 strap selection" {
+    for n: u32 in 0u32..500u32 { assert !uses_lpddr3(n) }
+    assert uses_lpddr3(500u32)
+}

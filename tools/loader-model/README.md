@@ -1,222 +1,210 @@
 # Does every start end in a running Linux?
 
-Models of the loader, checked over every order of events with [Blood](https://github.com/anomalyco/blood)'s
-`pkg/verify`. **A side check: no birdOS build or test depends on it, and nothing in Blood ships.** It checks a model
-of the code, not the code. The loaders' own checks run the built files ([uboot-fast/check](../../kernel/uboot-fast/check)).
+**No.** A healthy primary and a working spare can still leave the RG34XX-SP
+restarting. If Linux resets early on both routes, START leaves one unfinished
+start. U-Boot then clears that evidence just before jumping to the same Linux.
+The next attempt begins with zero again. The spare stays idle.
 
-- [starts.blood](starts.blood): from the boot ROM to a running Linux, over as many restarts as it takes. The first stage with
-  [`spl:card-session`](../../docs/BOOT_ROM.md#written-splcard-session), [bird-boot](../../kernel/bird-boot/README.md), U-Boot
-  behind it, the shared count of unfinished starts, the watchdog and the archive that arrives after the jump.
-- [split.blood](split.blood): the loader that is to be [locked](../../docs/LOADER_LOCK.md), [before it is written](#the-loader-that-is-to-be-locked-2026-12-25).
-- [lock-host.c](lock-host.c) and [lock-crash.c](lock-crash.c): the locked part's real `lock.c` on a PC, one start from every situation, and start after start while one of its reads crashes. The second needs no Blood and is a host test.
-- [writes.blood](writes.blood): a loader file being written, the power cut anywhere and the write tried again.
-  [write-cuts.py](write-cuts.py) does the same to the [real script](#the-real-script).
-- [cores.blood](cores.blood): two cores that unpack the kernel. It follows `pair.c` and `start.S`, which are off.
-- [bytes.blood](bytes.blood): one core that unpacks what has arrived (`unpack.c`), with a mark in front that counts before the first byte is there.
-  The subtraction that went below zero then, and started U-Boot (fixed 2026-12-24), is found in one step.
+These are hand-written [Blood](https://github.com/anomalyco/blood) models using
+`pkg/verify` and small decision tests. They run off the device. Nothing here
+ships in birdOS. A successful Linux jump, a working menu and a lit panel are
+three different observations.
 
-## Result, 2026-12-24 (on paper, no handheld and no loader file)
-
-One thing broken for good, the same at every start, and one failure on top of it that happens once. Everything today's start
-needs works. **The loader on A always gets to Linux**, in at most a few restarts. Of the pieces that are off:
-
-| Found | State |
-| --- | --- |
-| The ROM's card session is taken again at every restart. If it is good enough for the first stage's read but for none after it, U-Boot can't be read either, and after three starts the light only blinks. Today's set-up would have worked | Done in the patch (8452c2c6): **no session while the count of unfinished starts is not zero**. With it the model holds |
-| Late archive: bird-boot finds something odd after the archive's read began (a damaged kernel) and reads U-Boot while the controller still sends. That read fails, costs a restart, and U-Boot then starts without its watchdog | Done in bird-boot: treated like a broken read, a restart at once. With it the model holds |
-| A first stage that hangs in the session stays dark at every start, as nothing watches it | Done in the patch, 2026-12-25: the stage writes a word of its own into the count's place and starts the 16 s watchdog before it asks the card. The start after a hang sees the word and takes the set-up from CMD0. **With it the model holds**, also for a hang at the stage's own read and with the late archive. bird-boot writes its count over the word, so on a unit whose session always hangs every start takes 16 s longer. Without the watchdog, or with nobody asking for the word, it is found |
+**The revised checks have not been run.** Blood and Go were unavailable during
+this comparison. The `candidate` tests state requirements that the source is
+expected to violate. A failing check is intentional evidence to investigate.
+The old state counts and zero-difference results predate these changes.
 
 ## The loader that is to be locked, 2026-12-25
 
-**A design on paper. Its [decisions are written](#does-the-code-follow-it) since 10:49 UTC, off and on a branch.** One update from an old build to a new one, over as many starts as it takes: the locked part, each build's `START`, the count,
-the trial word, both selectors, an update or a selector cut anywhere, and the wake from the deeper sleep. The new build's `START` can be missing, damaged, refused,
-give up or hang, its Linux can hang (always, or only behind `START`), its kernel can be damaged. The old one's `START` can break later. On top come one failure of any
-step and two power cuts, which may empty the clock chip's words. **Rule:** every start ends in a running build, and nothing goes on with wrong memory.
+### Against the final candidate
 
-**It holds, in at most 520,000 states, with these rules.** Each one left out is found:
+The original record here identifies `da698e313fec` as built from `3d9a134b7`.
+`76b4c0971` is the last change to `lock.c` in that checkout. The relevant
+bird-boot and U-Boot sources agree at both revisions and `260f0fda0`. This is
+a source comparison. The linked binary and its individual build choices were
+unavailable for an independent match. No installation is implied.
 
-| Rule | Without it |
+Keep four pieces separate.
+
+* The raw candidate includes SPL, BL31, the locked reader and one U-Boot
+  rescue. Two front packages share that rescue. [The layout](../../kernel/bird-boot/package.py)
+  and [the reader](../../kernel/bird-boot/lock.c) agree on that distinction.
+* START is a separate card file. The candidate checkout's system recipe had
+  START off. The later recipe supplies it alongside KERNEL. Its ordinary
+  Linux configuration stops the watchdog at probe. The late archive,
+  trial-watchdog patch and second panel are off in that recipe.
+* The later [updater](../../kernel/rocknix/provision/offline.py) excludes this
+  candidate from admission and has no fallback loaders enabled. A direct switch
+  and a trial with an arm callback have different orders. The trial experiments
+  assume that callback or seed the corresponding words and files explicitly.
+* The proposed wake program and the alternative update order are design
+  experiments. Only the opening for the wake program is in SPL.
+
+### Reading a trace
+
+[split.blood](split.blood) tracks the primary (`extlinux.conf`), second
+(`trial.conf`) and spare (`spare.conf`). `which` is a slot number, even when
+two files name the same build. `before` is the low nibble saved for this
+attempt. `count` and `reading` are the low and high nibbles currently in C.
+The byte is `16 × reading + count`. S is `begun` or a wake request, T is
+`trial`, W is the effective watchdog. `will_watch` records U-Boot's decision.
+The model distinguishes a retained byte from an ignored incoming byte.
+
+| Step | What survives a restart |
 | --- | --- |
-| **`extlinux.conf` names the old build until the new one has started once.** The trial reads a second selector. The new build then writes `extlinux.conf` | See below |
-| The trial word is used up before the new build is read | It is tried for ever |
-| `extlinux.conf` can't be read: the locked part reads the second selector. **Before `extlinux.conf` is written, the second one names the build that runs now**, not the one to come | U-Boot reads the same broken file and gives up. With the build to come in both: going back to a build from before the split, and a cut in that write. It has no `START`, so nothing starts |
-| A build started from the second selector counts as one that U-Boot can't start, whatever its head says | An unfinished start goes to U-Boot, which reads the broken `extlinux.conf` |
-| `START`'s head says if U-Boot can't start this kernel. Then an unfinished start tries `START` again | One failed read ends in the blinking light |
-| Such a build stops with the blinking light at the third unfinished start in a row, and the count is cleared first, so the next switch-on starts over | Cleared never: every later start stops at once. No stop: a build that can't start restarts for ever |
-| **After an unfinished start another build may stand in for a `START` that is no good, but only one that has run,** named by a selector of its own | See [below](#a-spare-build) |
-| First stage under the watchdog from the start, up to three starts in a row that end in it | Once is too few: switched off in there, then one hang, and it stays dark |
-| It is also watched when the count is not 0 | One hang after an unfinished start stays dark |
-| Its own word never goes over a count. **Best in a place of its own**, the wake's word, which is cleared before | A `START` that hangs is tried for ever. In the count's place a start with a count can't be counted, so memory that never comes up restarts twice a second for ever |
-| Memory or a rail that fails is counted too, and the third in a row stops. The start that isn't watched any more clears the word | It restarts for ever, or later starts are never watched again |
-| The clock chip keeps no word: nothing is watched, nothing restarts by itself, and a build that U-Boot can't start is tried by `START` all the same | Such a build never starts |
-| Wake: its word is cleared before anything is read, and the watchdog runs until Linux has it | A wake program that hangs is dark, or tried for ever |
-| Wake: the program clears the first stage's own word | After a few sleeps the first stage is not watched |
-| Wake: it checks RAM and that the card is unchanged. Otherwise an ordinary start | Linux goes on with wrong memory, or writes old folders over a card that a computer has changed: saves can be damaged |
+| SPL charges S on MMC1 | Three watched attempts are possible. A fourth clears S and skips the arm. A refused store can skip the first arm. Assume W off at reset. A permanent stall here can be silent. The session also requires a fresh stage, no wake and a zero physical low byte of C. |
+| Opening | A rejected read or a return continues the same SPL. The wake request has already been consumed. A hang with W active returns to ROM. RAM and card validation on resume are assumptions about a future program. |
+| Locked entry | A confirmed armed → tried or tried → failed ignores incoming C locally. Clearing S and charging C are separate steps. A refused first charge restarts a live trial. Otherwise W goes off and only an alone START may be called. The caller then ignores even BROKEN. |
+| Selector and START | Layout errors can precede slot assignment. Only ODD flips the selector once. BROKEN and EDITED stay on that path. EDITED maps to ODD only for `step_read`. A START failure after selection retains the selector's promise. A missing tiny tree fails the first counted attempt. |
+| Unfinished read | Add one unchecked read mark before the ordinary read, shared with the spare. Two saved marks skip to rescue. With a zero low nibble the initial charge already replaced C. At five current marks the rescue reader clears C and blinks. |
+| U-Boot read | Add a mark, read and verify the rescue, strip marks, then attempt the deferred write. A failed verification uses the current low nibble. A successful copy can hang before U-Boot charges its own attempt. |
+| U-Boot proper | Clamp the whole byte to 3, charge at most 3, arm only below 2 with confirmed write. Only the primary is read. A command failure can restart or blink with C retained. A hang with W off stays dark. A jump clears C before Linux. |
+| Linux | A panic can reset independently of W. A hang before probe uses the incoming W. The ordinary probe stops W. The optional patch starts it for T = tried. A successful readiness clear of C and selector settlement can be separated by a cut. |
 
 #### A spare build
 
-One build that has run, named by `/extlinux/spare.conf`. Nothing writes that file yet, and without it all is as before. **The model holds with these rules,** also with a spare that hangs or gives up:
+A spare lookup needs a promise or a final ODD selector result. It is considered
+for ODD below count 4, or at 3 for BROKEN or an alone START. A live trial
+skips it. The reader checks the spare START and the store of 4. It does not
+establish that the spare ran before. A failed lookup restores the **entire**
+pending step. A spare START returning ODD strips a pending U-Boot write.
+An ordinary START returning ODD gets no new spare lookup.
 
-| Rule | Without it |
+The later writer can save the old plain selector before promotion if it carries
+both required words. Failure to save it need not prevent promotion. Acceptance
+drops the spare before retiring builds. The second selector can contain a
+pending build, a failed build or a mirror. If the first is gone the reader may
+use any of them. Linux may then promote the running second even with no trial.
+
+#### Update and power cuts
+
+The broad `Split` experiment stages one new release, publishes the second
+selector and arms T. After a successful trial the writer may keep the old
+selector as spare, publish the first and clear T. When the primary runs with
+different records it can clear T and mirror first over second. The shell can
+skip settlement for absent or equal content before the watchdog stop request.
+`direct_install` instead mirrors an existing second before and after selecting
+a new first. A missing second stays absent. Reverting and accepting are
+distinct actions. See [handheld.py](../../kernel/rocknix/provision/handheld.py)
+and [supervisor.sh](../../kernel/rocknix/stock-root/supervisor.sh).
+
+Cuts can retain or lose words. A torn first, second or spare is represented by
+a missing file, with separate word-loss choices. Before and after states
+cover unchanged or fully published files. Focused tests also inject frozen
+words, a stuck mark bit, a lost count on every reset, a missing selector
+and a late watchdog stop. Arbitrary corrupted text, every FAT exchange and
+every possible RTC bit pattern are outside the graph.
+
+### What to run and expect
+
+From this directory on a host with the required tools, run the controls
+first, then inspect the requirements separately. These commands were **not run**
+for this revision.
+
+```sh
+blood test --show-output -k control
+blood test --show-output -k candidate
+blood test --show-output -k split
+blood test --show-output
+python3 -B steps.py
+```
+
+| Group | Expected observation |
 | --- | --- |
-| The spare has a selector of its own | `trial.conf` can name a build that was never tried (power cut before the trial's word, or the word lost) or that failed its try. If its Linux hangs, nothing restarts it: the watchdog stays on only in a try |
-| It starts only for a chosen `START` that is no good, or at the count 3 for one that can't be read or that U-Boot can't replace | A person who switches off during a start gets another build |
-| Only if the selector says `bird.start=1`, or none names a kernel | A build from before the split has no `START` and would never start again |
-| The count 4 is written, and holds, before it starts. At 4 there is no spare | A spare that hangs is started for ever |
-| **At 3 a `START` that is no good leads to it again** | **One switch-off while the spare starts, and it never starts again:** the count is 4, so U-Boot is asked, can't start the build, leaves a 3 and blinks. Every later switch-on finds the 3 and does the same, until the clock chip loses its words. A 3 with U-Boot never restarts by itself, so there is no loop: only a person's switch-on comes after it |
+| `control` | Successful assertions for nearby working cases, including the 0x50 and 0x51 distinction, rejected wake, alternate CRC, aliasing primary and direct switch. |
+| `candidate 01–07` | Restart bound, BROKEN reuse, unarmed selection or promotion, blink with alternatives available. The optional pair test checks `uboot-core`. |
+| `candidate 08–10` | Assertions fail on accepted controller status or different bytes in a full primary image read. |
+| `candidate 11–16` | Dark waits, mixed release, lost trial or mirror stop, high panel line and unclaimed trial watchdog. Case 14 is a control only. No LPDDR3 electrical fault has been established. |
+| `candidate 17–20` | A missing boot location pair, mismatched rescue, dropped invalidation and inadequate backup or input validation. |
+| Broad and historical tests | Re-evaluate witnesses. The wider cut and hang choices can invalidate earlier proofs. A state limit gives no verdict. No current state count is known. |
+| `answers` and `where` via `steps.py` | Intended to agree on the projected C cases. Any difference needs inspection. They do not test post-handoff behavior. |
 
-**Nothing starts any more, the spare neither** (it hangs, its Linux hangs or restarts, it gives up, or it can't be read; `START` damaged, U-Boot no way out): every round ends in U-Boot's blinking light
-or dark, after 7 starts at most, with a failure and power cuts anywhere. From the count 3 on each switch-on gives the spare one turn, then U-Boot, which leaves the 3 again.
+[checks.blood](checks.blood) prints `VIOLATED` and a trace for a graph
+counterexample. A final argument of `false` requires a proof, so these
+candidate violations **fail**. Older experiments with `true` require a
+counterexample and pass when they get one. The small tests in
+[inputs.blood](inputs.blood) and [install.blood](install.blood) use direct
+assertions. A compiler error, resource limit or missing tool says nothing
+about a requirement. The whole suite is expected to be red.
 
-**One loop without a person exists, with and without a spare, and in today's loader:** U-Boot clears the count right before Linux. If `START` is damaged and that build's Linux panics, it restarts after
-5 s (`panic=5`), and every start finds a 0. A spare that runs ends it. Two faults at once in a build that has run, so it isn't mended here.
-
-The blinking light counts as the end of a chain. Nothing uses the spare twice before that, before a build runs, or before U-Boot hands over to Linux.
-
-**A second copy of the loader:** a first stage that can't read its own images may take the other copy's only if they are its own file's, so it carries their checksum.
-Between the two writes the copies differ, and with "any whole ones" it can start another file's images.
-
-The thread for the loader's safety took this order, with its loader part written in 2cdb5043 ([its design](../../docs/LOADER_SAFETY.md)). Read against the model: the same, and the second row is in its design since.
-
-**The other order, `extlinux.conf` = new and `previous.conf` = old,** ends dark if the new build hangs and then one start of the old one fails: U-Boot only knows
-`extlinux.conf`. It holds if the locked part then stays with `previous.conf`, the old build puts itself back before it clears the words, and arming comes before switching.
-Even so **it can't hold when the words are lost** (an empty or pulled battery): nothing knows of `previous.conf` any more.
-
-### Against the final candidate
-
-`da698e31`, built from 3d9a134b7, on no card. 2026-12-25: every row of [where each failure ends](../../docs/LOADER_PATHS.md#where-each-failure-ends) read against the model, `lock.c` and the first stage's patches.
-**No row ends elsewhere than in the model.**
-
-| Row of the map | Here |
-| --- | --- |
-| Boot ROM: one copy or both without a first stage | `writes`, and the [real script](#the-real-script) |
-| First stage: a session that hangs, images from the other copy, three starts in a row that end in it or BL31, no word in the clock chip | `split`, `starts` and `writes` |
-| Locked part: all rows | `split`. [steps.py](steps.py) runs this `lock.c`: 0 of 11.9 million runs differ |
-| BL31 found no power chip | Read only: one restart. The next start has a count and goes on without asking for the chip |
-| `START`: gives up, restarts, hangs, its Linux hangs | `split`. The second core is in `cores` |
-| Switched off in order before Linux has said that it runs (`bird-init` clears the count, since 539b21993) | `split`, at any start, also in a try and with the spare. The trial's word stays, so a try that was switched off counts as failed |
-| U-Boot at the count 0, 1 and 2 | `split`. From 2 on it isn't watched, so what hangs there stays dark until a person switches off and on |
-| The opening for the deeper sleep | `split`, with a wake program that isn't written. One difference: a bad program goes on into an ordinary start here, and restarts first in the model |
-
-**The file's own numbers,** counted from its bytes: both copies are the same to the byte and end before sectors 512 and 1024, both checksums that the ROM asks for are right, so are those of BL31 and
-the locked part that the first stage carries for the other copy, and U-Boot's in the locked part. The writer knows it as a locked part.
-
-**Not shown by any of this:** wrong bytes in BL31 or the locked part (nobody looks, only the order of the writes keeps them out), a first stage that is whole and wrong, and all that only a handheld can say.
-
-### Against the map of `43ded73e`
-
-Every row of [where each failure ends](../../docs/LOADER_PATHS.md#where-each-failure-ends), 2026-12-25. `starts` is today's bird-boot, `split` the one to come.
-
-| Row of the map | Here |
-| --- | --- |
-| Session refused, hangs, DMA fails, images not read twice, selector or kernel unknown, card stops, U-Boot not read, Linux hangs, no `bird.unfinished=1`, late archive never comes | Was in `starts` |
-| Damaged kernel, "no picture" | Was in `split` for a new build: the old one starts. For the only build on the card nothing in the loader helps |
-| Second core never comes, or late | Was in `cores` |
-| Memory or a rail fails and restarts without end | **Was missing**, now in `split` |
-| First stage, BL31 and the read of U-Boot unwatched when the count is not 0 | **Was missing**: `starts` took them as working. Now in `split` |
-| The clock chip's word can't be written | **Was missing**, now in `split` |
-| Images from a second copy | **Was missing**, now in `writes` |
-| An exception, BL31's endless loop | The same as a hang there |
-| Wrong bytes in BL31 or bird-boot | Not in it, and nobody looks. Only the order of the writes keeps them out |
-| No power chip found, the screen's chip silent | Not in it: neither changes who starts next, apart from one restart |
-
-In the model and not in the map, as it isn't in this file: both selectors, the trial, `START`, the wake. **One case to settle in the code:** a selector that a person has changed is U-Boot's today.
-"Can't be read" may only mean missing, without a `LINUX` line or longer than the 4 KB that are read, or another selector would start without a word.
+[Candidate tests](candidate_tests.blood) with `focus` follow one seeded
+chain without extra cuts or glitches. `loops` means the configured start
+bound was exceeded. Establish an infinite loop by checking that the same
+persistent inputs and machine state recur. The broad experiment normally
+allows one transient fault, two cuts and nine consecutive starts. Some
+tests change those bounds or allow a manual power cycle. Its old-build
+filter deliberately covers a narrower set than the focused cases.
 
 ### Does the code follow it?
 
-The model is written by hand, so a proof here says nothing about a loader file until these are done:
+[steps.py](steps.py) compares seven decision projections from [step.c](../../kernel/bird-boot/step.c).
+Blood emits counts 0 through 4. The C comparison extends 4 to 255. These
+are arguments to the pure decisions. Physical marked bytes are split
+before those calls. [lock-host.c](lock-host.c) then runs the locked C
+caller on a host with x86-64 START stubs, simulated registers, files,
+CRC and terminal exits. `where_to` reports the destination, count, T and W.
+The adapter normalizes missing or edited text, tree and promise cases,
+frozen T and read sites. The host stops at `go`, a stub entry, reset or
+blink. [lock-crash.c](lock-crash.c) separately interrupts reads. Neither
+executes SPL, the rescue command, real DMA or Linux.
 
-1. **Path by path against the [map](../../docs/LOADER_WEB.md) of the exact file:** each branch that ends in a restart, U-Boot, another selector or a stop has its step here, or a reason why not.
-2. **The locked part run on a computer.** [steps.py](steps.py) first asks `step.c` for every count, result and kind of build: 7,680 answers, none differ.
-   Then `lock.c` runs whole, from its first instruction to where it gives the machine away ([lock-host.c](lock-host.c)): every pair of selectors, trial word, count, kind of
-   both builds, read that fails, a damaged selector or a person's, a `START` damaged in five ways, a clock chip that keeps nothing, and words that take no change.
-   Where it ends, the words it leaves and the watchdog have to be the model's. Faults put into the C on purpose, one at a time, are found, but for two that change nothing.
-   It is C compiled for a PC: card driver, caches and registers are stand-ins, and the first stage isn't in it, only read against the model.
+The earlier comparison recorded 11.9 million projected runs with zero
+differences at `76b4c0971`. That historical figure cannot certify this
+revision. The original work found the count-3 spare case in `19f01c78c`,
+changed it in `db629e847` and retained the read mark across the spare
+in `76b4c0971`. Keep those regressions covered.
 
-   | Commit, on a branch | Result, 2026-12-25 |
-   | --- | --- |
-   | 37ae4b6f0 | A selector that names no kernel wasn't passed over for the other one. Mended |
-   | c2d2fb9dc | None ends elsewhere |
-   | ae2666462 | A person's own `extlinux.conf` was passed over after an unfinished start, and its spare build came from `trial.conf`. Both mended |
-   | 19f01c78c | 11.9 million runs, 29,696 end elsewhere for one reason: at the count 3 a `START` that is no good doesn't lead to the [spare build](#a-spare-build). With `unfinished < SPARED` in `step_spare()` none do |
-   | db629e847 | That line is in. 0 of 11.9 million runs differ |
-   | 487da0ee5 | A program error in the locked part's own read is counted, and leads to U-Boot after two starts. **A read of the spare that never ends still came back for ever,** as the read before it took the mark away. Mended in 76b4c0971 |
-   | 76b4c0971, on main | 0 differ. In the model a read that never ends (a `START`, the spare, U-Boot) comes to a build, U-Boot or the light after at most 12 starts, with one failure and two power cuts on top |
-3. **Each kind of start on the emulated board,** with the built file: the words and the fault put in, and who starts and which words are left compared with the model.
-   [check-bird-boot.py](../cloud/check-bird-boot.py) has a part of these cases for today's bird-boot.
-4. **Updates as in [replay.py](../update-model/replay.py):** the real updater ended before each write, the folders compared.
+[marks.txt](marks.txt) covers the pieces listed by [model-marks.py](../model-marks.py).
+It omits important inputs including stage and duplicate-image patches,
+the ordinary DMA loop, FAT, panel, Linux trial probe and selector writers.
+Marks have been left alone. Revisit the source, run the checks and replays,
+and inspect the counterexamples before recording new marks.
 
-Only a handheld shows whether the words survive a power-off, whether a card that hangs lets go at a restart, and what RAM does in a sleep.
+### Against the map of `43ded73e`
 
-### Assumed
-
-- First stage, BL31, locked part and U-Boot are whole and work, apart from the one failure. Nothing starts without them.
-- The old build ran on this handheld. Its kernel and archive are not damaged. A build whose `START` and kernel are both damaged needs L2+R2 or a reader.
-- A checksum finds every damaged `START`. A file is there whole before a selector names it, which the [update model](../update-model/README.md) covers.
-- A write of a selector leaves the old text, the new text or none. FAT's own tables stay whole.
-- Linux keeps the loader's watchdog going until it says that it runs. **Today its driver stops it**, so a Linux that hangs later stays dark until somebody switches it off and on.
-- Linux says that it runs only when it does. A build that starts and is bad later is for a person to send back.
-- The game was saved before the deeper sleep, because a wake that fails loses what was in RAM. BL31's planned sleep is not in it.
+[starts.blood](starts.blood) keeps the earlier one-program session and late
+archive experiments, including the proposal to reuse C for a session word.
+Those experiments assume a working U-Boot/Linux path and limit permanent
+faults. The split candidate uses S. [bytes.blood](bytes.blood) reduces the
+decoder to piece availability, exact completion and failure.
+[cores.blood](cores.blood) explores the optional pair handoff assuming visible,
+ordered shared words. Its counted and uncounted returns differ. The usual
+card recipe does not enable that experiment.
 
 ## Writing a loader file
 
-The boot ROM checks the first stage's checksum. **Nothing checks the images behind it** (BL31 and bird-boot), so a good first stage
-with half written images runs into them and stays dark until the card is in a reader.
+[install.blood](install.blood) follows [the writer](../../firmware/bird-uboot-flash.sh)
+for the reviewed full-window layouts. The front starts at physical sector
+16, duplicate at 512 and shared rescue at 1024. Each emitted window is
+a possible cut, including a mixed multi-sector range. The tests cover both
+directions across a spanning U-Boot-only file, an older bird-boot and
+different dual generations. They also cover a retry with only a high copy,
+an acknowledged but missing front zero, and restoring an interrupted window.
+A readable header, full-length backup and matching readback do not establish
+a complete rescue.
 
-| Way to write | A power cut in the middle |
-| --- | --- |
-| In the file's order, or the first stage last (until 2026-12-24) | Can leave that mixture |
-| **Header zeroed first, written last after reading the rest back** ([bird-uboot-flash.sh](../../firmware/bird-uboot-flash.sh) now, [tested](../../kernel/rocknix/tests/test-uboot-flash.py)) | Never a mixture. Dark, but the ROM finds nothing and waits for USB ([FEL](../../docs/FEL.md), untried). Writing again repairs it and keeps the first backup. Ctrl-C or a lost connection does not stop a write |
-| **First stage and images a second time at sector 512**, one copy touched only while the other is whole. Written (2026-12-25: `package.py copy`, and the order in [bird-uboot-flash.sh](../../firmware/bird-uboot-flash.sh), [tested](../../kernel/rocknix/tests/test-uboot-flash.py) on a file with a cut in every write, also of a second try). On no card, and the owner decides | **Always starts**, old or new |
+[writes.blood](writes.blood) retains the alternative layout and ordering
+experiments. Its default puts a second rescue elsewhere. That is a proposal.
+The `other_uboot: false` case exposes the shared-rescue problem. ROM fallback
+and sector atomicity are assumptions in these experiments.
 
 ### The real script
 
-`python3 -B write-cuts.py` runs `write_area()` itself on a card of ten sectors. A cut leaves any part of what was written between two flushes, and from every card that comes
-out each file is written again: the same, another new one, or the way back. It goes on until no new card comes out, so there is no limit on the cuts. 2026-12-25, 4,700 writes:
-
-The writer of that day had two faults, both repaired since:
-
-| Found | Needs |
-| --- | --- |
-| **On the way back to a loader without a copy that lies across sector 512** (`fe50103b`), the copy's header stays while its images are written over. A cut there starts a mixture | One cut |
-| **The copy is half written, then the way back to a loader without one.** The script takes a copy with a header for a whole one and clears the front, which was the only whole one | Two cuts, with another file in between |
-
-Now a half copy has no header, and the way back begins with the card's own whole front at sector 512. In 2,800 writes none of these cards starts a mixture, and none is dark unless `fe50103b` is the old file or the new one.
-That holds for the files tested here. From one loader without a second copy to another (`1c9d2aa6`, `43ded73e`, `cd6db788`), or over a way back that was cut short, there is the
-usual dark moment. Going through a file with a copy avoids it. `fe50103b` has only one place, so a moment
-without any loader stays. U-Boot can be missing behind a first stage that starts, until the write is done.
-**Not covered:** a header sector that tears (`--torn` shows it), and the backup. A second try saves the card as the first one left it, so its newest backup may have
-a broken U-Boot behind a good first stage. The first backup is the way back, and the writer names it.
-
-The second copy needs no new code: the ROM looks there by itself, a first stage without fixed places then reads its images 496 sectors further on
-(U-Boot's own code, and [the linked replay](../../kernel/uboot-fast/check/spl_session.py) runs it), and it costs no time at a start. It needs
-U-Boot behind bird-boot at sector 1024 (since 2026-12-25, for the next file), and at another place (2048) in every second file, so that
-the old file's U-Boot is never overwritten. The first such write on A only loses U-Boot for its length. Over `fe50103b`, whose
-images cover sector 512, the first write can still leave a dark unit. A new layout is the owner's decision.
-
-**Not solved by a second copy:** images that can't be read. The first stage reads them twice and stops, and the ROM doesn't know. A read
-error in the first stage itself does lead to the second copy. **Assumed:** a card writes a sector whole or not at all. If one tears,
-the ROM may stop before it looks at sector 512, as [BaseOS saw](../../docs/BASEOS_BOOT.md#for-the-loader).
-
-**Two cores** ([pair.c](../../kernel/bird-boot/pair.c), off, in no loader file). Core 1 unpacks what core 0 says
-has arrived. If it has not come when core 0 is done, core 0 takes its half. Every order of their single writes and reads (156 states):
-**never both on that half, never nobody, never Linux with a piece missing or with core 1 in the loader's code, and core 0 never needs core 1 to go on.**
-A core that comes under Linux finds only its page. U-Boot comes only by a restart once a core was asked for. Nine rules left out are each found.
-What the caches do is taken from the [table there](../../kernel/bird-boot/README.md), not checked. `held-core.patch` is read, not modelled.
-The model takes it that the U-Boot behind it can start the same kernel file. For the halves that needs a U-Boot with
-[small-kernel.patch](../../kernel/bird-boot/uboot/small-kernel.patch).
-
-Every safeguard left out is found: the count, the watchdog, U-Boot's checksum, the second read, and each rule for two cores.
-A build whose selector lacks `bird.unfinished=1` restarts for ever if Linux hangs only when bird-boot starts it. That is known.
-
-Run it like the [others](../power-model/README.md#run-it). A second on four cores.
+[write-cuts.py](write-cuts.py) explores the shell writer on a reduced
+ten-sector fixture, including changes of target on retries. It treats a
+missing rescue separately from a mixed boot and can explore torn sectors.
+It does not validate backups. The grouped Blood windows also omit actual
+card persistence, physical flush order and the boot ROM's response to
+arbitrary bytes. A file replay cannot establish those outcomes.
 
 ## Assumed or left out
 
-- **The one try for a new build** ([LOADER_SAFETY](../../docs/LOADER_SAFETY.md)) is in `split.blood`, not in `starts.blood`. In today's program in one piece no build arms it, and
-  without the word and a `trial.conf` it starts as before (read, 2026-12-25). There a `trial.conf` that stands in for a missing `extlinux.conf` is lost after an unfinished start,
-  which U-Boot takes: only the locked part has the rule against it.
-- Which steps fail is made up, not measured. How likely a half good session is, nobody knows.
-- The ROM always reads the first stage. [A card still sending at a restart](../../kernel/bird-boot/README.md#a-card-that-was-still-sending) was tried on A: read three times of three, with one card.
-- Caches, times, sizes, BL31 and the lamp are not in it. Neither is a card or a U-Boot that is itself damaged.
+Neither model executes the upstream ROM, BL31, Linux, a panel or a card.
+The inputs represent program-visible results. They group equivalent parser,
+cache, transfer, power and file operations. The spare promotion and mirror
+paths model published selector records, assuming successful staging and
+ordinary file comparisons unless a fault is supplied. No proof covers
+arbitrary media contents, electrical behavior, held reset lines, clock
+accuracy, cache coherence, elapsed time or the physical screen. A board
+measurement and a linked-image check remain separate evidence.

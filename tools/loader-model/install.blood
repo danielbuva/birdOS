@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// firmware/bird-uboot-flash.sh:92-214 for full windows, including restore.
+/// Every element of the output is a possible card after a cut. A later call
+/// classifies those bytes afresh. Group consecutive sectors with the same role.
+namespace loader
+
+const SINGLE: u8 = 4u8   // bird-boot with rescue across the high location
+const SPAN: u8 = 5u8     // U-Boot alone, ordinary start also needs the high region
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Window {
+    pub front: u8,       // [0,1), relative to sector 16
+    pub body: u8,        // [1,496)
+    pub high: u8,        // [496,497)
+    pub copy: u8,        // [497,1008), ignoring padding after the duplicate
+    pub tail: u8,        // from 1008, includes the single shared rescue
+}
+
+fn generation(id: u8) -> Window {
+    Window { front: id, body: id, high: id, copy: id, tail: id }
+}
+
+fn dual(id: u8) -> bool { id == OLD || id == NEW }
+fn header(id: u8) -> bool { dual(id) || id == SINGLE || id == SPAN }
+fn independent(w: Window) -> bool { dual(w.high) || dual(w.body) || w.body == SINGLE }
+
+fn complete_front(w: Window) -> bool {
+    header(w.front) && w.body == w.front && (w.front != SPAN || w.high == SPAN && w.copy == SPAN)
+}
+
+fn chosen(w: Window) -> u8 {
+    if complete_front(w) { return w.front }
+    if dual(w.high) && w.copy == w.high { return w.high }
+    JUNK
+}
+
+fn rescue_matches(w: Window) -> bool {
+    let b = chosen(w)
+    if b == SPAN { return true }
+    if b == SINGLE { return w.high == SINGLE && w.copy == SINGLE && w.tail == SINGLE }
+    dual(b) && w.tail == b
+}
+
+// place skips equality. A changed range can persist in part. Header sectors
+// here are atomic, with a separate input for an acknowledged but lost zero.
+fn put_range(w: Window, part: u8, value: u8, mut out: Vec<Window>) -> Window {
+    let t = w
+    if part == 0u8 { t.front = value }
+    if part == 1u8 { t.body = value }
+    if part == 2u8 { t.high = value }
+    if part == 3u8 { t.copy = value }
+    if part == 4u8 { t.tail = value }
+    if w == t { return w }
+    if part == 1u8 || part == 3u8 || part == 4u8 {
+        let cut = w
+        if part == 1u8 { cut.body = JUNK }
+        if part == 3u8 { cut.copy = JUNK }
+        if part == 4u8 { cut.tail = JUNK }
+        out.push(cut)
+    }
+    out.push(t)
+    t
+}
+
+fn high_copy(w: Window, goal: Window, include_tail: bool, mut out: Vec<Window>) -> Window {
+    if w.high == goal.high && w.copy == goal.copy && (!include_tail || w.tail == goal.tail) { return w }
+    let t = w
+    if dual(t.high) { t = put_range(t, 2u8, CLEAR, mut out) }
+    t = put_range(t, 3u8, goal.copy, mut out)
+    if include_tail { t = put_range(t, 4u8, goal.tail, mut out) }
+    put_range(t, 2u8, goal.high, mut out)
+}
+
+fn invalidate(w: Window, dropped: bool, mut out: Vec<Window>) -> Window {
+    if dropped { return w }
+    put_range(w, 0u8, CLEAR, mut out)
+}
+
+// Only after the finished() gate. Both files extend beyond BEHIND, as in the
+// complete restore fixtures. A direct write with a short prefix is checked below.
+fn install(w: Window, goal: Window, dropped: bool, mut out: Vec<Window>) -> Window {
+    let t = w
+    let old = dual(w.high)
+    let ahead = dual(goal.high)
+    let equal = w.front == goal.front && w.body == goal.body
+    if w == goal { return w }
+    if !ahead && header(w.front) && dual(w.body) && !equal {
+        let again_copy = w
+        again_copy.high = w.front
+        again_copy.copy = w.body
+        t = high_copy(t, again_copy, false, mut out)
+        old = true
+    }
+    if ahead {
+        if header(w.front) && independent(w) {
+            t = put_range(t, 4u8, goal.tail, mut out)
+            t = high_copy(t, goal, false, mut out)
+            t = invalidate(t, dropped, mut out)
+        } else if header(w.front) || !old {
+            t = invalidate(t, dropped, mut out)
+            t = put_range(t, 4u8, goal.tail, mut out)
+            t = high_copy(t, goal, false, mut out)
+        }
+        t = put_range(t, 1u8, goal.body, mut out)
+        t = put_range(t, 0u8, goal.front, mut out)
+        t = put_range(t, 4u8, goal.tail, mut out)
+        return high_copy(t, goal, false, mut out)
+    }
+    if independent(goal) && (old || equal) {
+        if !equal { t = invalidate(t, dropped, mut out) }
+        t = put_range(t, 1u8, goal.body, mut out)
+        t = put_range(t, 0u8, goal.front, mut out)
+        return high_copy(t, goal, true, mut out)
+    }
+    t = invalidate(t, dropped, mut out)
+    t = put_range(t, 1u8, goal.body, mut out)
+    if old {
+        t = high_copy(t, goal, true, mut out)
+    } else {
+        t = put_range(t, 2u8, goal.high, mut out)
+        t = put_range(t, 3u8, goal.copy, mut out)
+        t = put_range(t, 4u8, goal.tail, mut out)
+    }
+    put_range(t, 0u8, goal.front, mut out)
+}
+
+fn admitted(current: Window, goal: Window, recognized_unfinished: bool) -> bool {
+    !(independent(current) && recognized_unfinished && dual(goal.high))
+}
+
+fn backup_ok(w: Window, bytes: u32) -> bool { bytes == 1048576u32 && header(w.front) }
+fn input_ok(w: Window, bytes: u32) -> bool { bytes > 40960u32 && bytes <= 1048576u32 && header(w.front) }
+
+fn inspect_install(first: u8, last: u8, drop: bool, require_rescue: bool) needs { std.test.Asserts } {
+    let cuts = Vec<Window>.new()
+    let goal = generation(last)
+    let final_card = install(generation(first), goal, drop, mut cuts)
+    assert final_card == goal
+    for i in 0..cuts.len() {
+        let w = cuts[i]
+        assert !header(w.front) || complete_front(w)
+        assert chosen(w) != JUNK
+        if require_rescue { assert rescue_matches(w) }
+    }
+}
+
+test "candidate 17 from spanning to dual" { inspect_install(SPAN, NEW, false, false) }
+test "candidate 17 from dual to spanning" { inspect_install(NEW, SPAN, false, false) }
+test "candidate 18 shared rescue" { inspect_install(OLD, NEW, false, true) }
+test "candidate 18 overlapping older rescue" { inspect_install(SINGLE, NEW, false, true) }
+test "candidate 18 restoring older rescue" { inspect_install(NEW, SINGLE, false, true) }
+test "candidate 19 dropped front zero" { inspect_install(OLD, NEW, true, false) }
+test "candidate 20 accepted backup after a partial rescue write" {
+    let cuts = Vec<Window>.new()
+    let current = install(generation(SINGLE), generation(NEW), false, mut cuts)
+    let backup = cuts[0]
+    assert backup.front == SINGLE && backup.tail == JUNK
+    let restore_cuts = Vec<Window>.new()
+    if backup_ok(backup, 1048576u32) {
+        let result = install(current, backup, false, mut restore_cuts)
+        assert result != backup || rescue_matches(result)
+    }
+}
+test "candidate 20 short matching prefix" {
+    let bytes = 41472u32
+    let file = generation(NEW)
+    // The prefix carries the header but ends before the second copy.
+    assert !input_ok(file, bytes) || bytes >= 496u32 * 512u32
+}
+test "control primary or copy during a dual change" {
+    inspect_install(OLD, NEW, false, false)
+    inspect_install(SINGLE, NEW, false, false)
+    inspect_install(NEW, SINGLE, false, false)
+}
+test "control writer admission and retry with only a high copy" {
+    let w = generation(OLD)
+    let goal = generation(NEW)
+    assert !admitted(w, goal, true) && admitted(w, generation(SINGLE), true)
+    w.front = CLEAR
+    w.body = JUNK
+    let cuts = Vec<Window>.new()
+    let result = install(w, goal, false, mut cuts)
+    assert result == goal
+    for i in 0..cuts.len() { assert chosen(cuts[i]) != JUNK }
+}
