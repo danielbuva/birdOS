@@ -12,4 +12,5 @@
 #define LOOK_OWNS_SHOULDERS (view == VIEW_GAMES)
 #define LOOK_HOME_DEFAULT HOME_STYLE_SYSTEMS
 #define LOOK_PANEL 1
+#define LOOK_LEVEL_COLOURS 0x101218U, 0x3a4466U, 0xf0a030U, 0x2a3042U, 0xf4f5f8U
 #define LOOK_FILM_COST(wave) ((void)(wave), fk_frame_at(boot_ms()))
