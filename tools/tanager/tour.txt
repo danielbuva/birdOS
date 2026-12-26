@@ -52,7 +52,6 @@
 900 p 08-manage
 500 r
 500 r
-500 r
 700 a
 1000 p 09-appearance
 700 b
