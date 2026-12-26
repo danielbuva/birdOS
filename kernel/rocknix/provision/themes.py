@@ -868,6 +868,16 @@ def switch_to(card, theme):
     return SWITCH
 
 
+def chosen_sounds(card):
+    """The sounds of the look the start names, whatever was tried since."""
+    now = chosen_theme(card.flash)
+    app = now and (OWN_APP if now[0] == OWN else now[0])
+    if app and app != PICTURE:
+        keep_sounds(card.data, card.work, mounted(app), app)
+    else:
+        keep_sounds(card.data, card.work)
+
+
 def write_choice(card, theme):
     """`themes.py write`: make the next start show the menu that is up. It runs
     beside that menu and draws nothing; why it failed is left for the supervisor.
@@ -884,6 +894,7 @@ def write_choice(card, theme):
             theme = "-"
         # A menu that stopped before anything was written: the start is right.
         if theme == "-" and not now or now == (theme, installed(card.data, theme, card.running)):
+            chosen_sounds(card)  # A menu that never drew left its own.
             return 0
         u.require(card.charged(), "the battery is low")
         # A fault only in the updater's own unfinished files is no reason to stop:
@@ -903,12 +914,7 @@ def write_choice(card, theme):
         with contextlib.suppress(OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError):
             why.parent.mkdir(exist_ok=True)
             why.write_text(f"{error}\n".upper())
-            now = chosen_theme(card.flash)  # Its sounds again.
-            app = now and (OWN_APP if now[0] == OWN else now[0])
-            if app and app != PICTURE:
-                keep_sounds(card.data, card.work, mounted(app), app)
-            else:
-                keep_sounds(card.data, card.work)
+            chosen_sounds(card)
         return 1
     finally:
         for folder in (card.work/"flash", card.work):

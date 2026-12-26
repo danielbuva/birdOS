@@ -197,6 +197,10 @@ class Themes(console.Handheld):
         self.theme(files={"sounds/move.wav": wav([100, -32768]), "sounds/extra2.wav": wav([7]*3)})
         self.use()
         content = kept.read_bytes()
+        # A menu chosen since that never drew: the supervisor asks for this one again.
+        kept.write_bytes(b"the other menu's")
+        self.assertEqual(self.write_behind("plain"), 0)
+        self.assertEqual(kept.read_bytes(), content)
         magic, name, *counts = struct.unpack("<8s24s9I", content[:68])
         self.assertEqual((magic, name.rstrip(b"\0"), counts), (b"BSOUNDS1", b"plain", [2, 0, 0, 0, 0, 0, 3, 0, 0]))
         self.assertEqual(struct.unpack("<5h", content[68:]), (25, -8192, 7, 7, 7))  # capped, all by the same amount
