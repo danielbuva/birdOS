@@ -185,8 +185,8 @@ Build 22's version goes wrong in 23 of 100, the repaired one in 20, December's i
 
 2026-12-26. **Proposal: move the pin** from 228c14e (Aug 2025) to e18c574
 (libretro/pcsx_rearmed, 14 Dec 2026, 304 commits later). The recipe is ready in commit 81c713096,
-which the following commit reverts, and waits for a comparison on a handheld. Until then the pin is unchanged. Everything here ran in qemu-user on
-generated or freely licensed programs, never on a unit and never with a commercial game.
+which the following commit reverts, and waits for a comparison on a handheld. Until then the pin is unchanged. Everything here but the part "On C" ran in qemu-user on
+generated or freely licensed programs.
 
 **A mistake in today's build.** The AArch64 core draws everything on the
 emulation thread. Our recipe sets the "threaded rendering" option to `sync`, but
@@ -275,8 +275,18 @@ runs on a unit. PSn00bSDK builds with Debian's `gcc-mipsel-linux-gnu`
 (`-DPSN00BSDK_TARGET=mipsel-linux-gnu`) once `-Wl,--build-id=none` is added and
 `elf2x` skips segments below 0x80010000.
 
-**Needs a unit.** Speed, late pictures, press to picture, the start, and positions and memory
-cards both ways with real games. Take the newer pin
+**On C, 2026-12-26.** Four minutes a run from the menu, old, new, new, old, the clock free to change:
+
+| Game | Speed by the sound | Emulation thread, share of a core | New drawing thread | Memory, MB |
+| --- | --- | --- | --- | --- |
+| Tobal 2 | 100.1 to 100.2 % in all | 55 % old, 27 % new | 23 % | 67.3 old, 66.6 new |
+| Wild Arms, film | 100.1 % in all | 20 %, 14 % | 5 % | 62.5, 62.3 |
+| Castlevania Chronicles | 100.3 % in all | 26 %, 14 % | 11 % | 65.0, 62.8 |
+
+At a fixed clock a picture takes 6 to 8 % less time (Tobal 2 at 1008 MHz: 12.93 ms old, 12.05 new). From a press to the next picture on the panel it is the same: 40 ms half the time, 50 at worst, 40 presses in play and
+40 after a pause for each. The new version stopped in none of 22 starts of Mortal Kombat Trilogy.
+
+**Still to do on a unit.** The start, positions and memory cards both ways with real games, and the 15-game comparison. Take the newer pin
 unless it loses on frame time, sound or a resume. If it wins, repeat the
 [short queue test](GAMING_STACK.md#retroarch-frame-queue-on-b): PCSX kept the long queue only
 because it fell to 58.7 fps, and it now has less to do before the flip.
