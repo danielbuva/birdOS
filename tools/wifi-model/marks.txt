@@ -8,7 +8,7 @@ fa676208ddd931be  kernel/rocknix/stock-root/bird-network.sh:rest_radio
 30f9921e1489c68c  kernel/rocknix/stock-root/bird-network.sh:network_turn_over
 510791b83df68671  kernel/rocknix/stock-root/bird-network.sh:wifi_want
 e8c54960ca4d96da  kernel/rocknix/stock-root/bird-network.sh:wifi_unwant
-016c6e6432e3b122  kernel/rocknix/stock-root/bird-network.sh:wifi_release_kept
+708f63c288829bd4  kernel/rocknix/stock-root/bird-network.sh:wifi_release_kept
 bae90412cb20cee1  kernel/rocknix/stock-root/bird-network.sh:wifi_start_over
 51366f03837b1dcc  kernel/rocknix/stock-root/bird-network.sh:wifi_connect
 61ecfc1e2c179ae5  kernel/rocknix/stock-root/bird-network.sh:wifi_join

@@ -319,6 +319,13 @@ grep -Fxq 'list=2412 5180' "$C/iwd/.known_network.freq" || fail 'IWD gets the ch
 # Forgetting takes the name off the card too.
 run channels ready 0 wifi-forget "$(hex Hi)"
 [ ! -e "$C/bird-wifi-channels" ] && [ ! -e "$C/iwd/Hi.psk" ] || fail 'a forgotten network is gone'
+# An open network's file says that IWD must not join it by itself.
+rm -rf "$C/iwd"
+printf '%s\n' '[wifi]' 'ssid=72;105;' >"$C/conn/bird-wifi-1.nmconnection"
+printf '%s\n' '[cccc]' "name=$C/iwd/Hi.open" 'list=2412' >"$C/bird-wifi-channels"
+run channels ready 0 wifi-start
+[ "$(cat "$C/iwd/Hi.open")" = "$(printf '[Settings]\nAutoConnect=false')" ] ||
+	fail 'IWD would join an open network before NetworkManager is up'
 # A file cut short or ruined never stops Wi-Fi from starting.
 rm -rf "$C/iwd"
 printf '[aaaa]\nname=/etc/x\0\377garbage' >"$C/bird-wifi-channels"

@@ -699,9 +699,11 @@ iwd_channels_save() {
 }
 
 # Before IWD starts. It drops a network's channels unless it has its own file
-# for the network, so an empty one is made. With no password in it, IWD asks
-# NetworkManager, as for a network it has never seen. A file cut short by a
-# power loss only loses the shortcut.
+# for the network, so one is made. Empty, it has no password, and IWD asks
+# NetworkManager, as for a network it has never seen. An open network needs no
+# password, so its file says not to join it by itself: that is
+# NetworkManager's to do. A file cut short by a power loss only loses the
+# shortcut.
 iwd_channels_restore() {
 	local live=$IWD_STATE_DIR/.known_network.freq line name
 	[ -f "$IWD_CHANNELS" ] && [ ! -e "$live" ] || return 0
@@ -710,7 +712,11 @@ iwd_channels_restore() {
 	saved_iwd_names
 	while IFS= read -r line; do
 		case $line in name=*) name=${line#name=} ;; *) continue ;; esac
-		! saved_iwd_file "$name" || [ -e "$name" ] || (umask 077; : >"$name") || return 1
+		saved_iwd_file "$name" && [ ! -e "$name" ] || continue
+		case $name in
+			*.open) (umask 077; printf '[Settings]\nAutoConnect=false\n' >"$name") ;;
+			*) (umask 077; : >"$name") ;;
+		esac || return 1
 	done <"$live"
 }
 
@@ -824,6 +830,7 @@ wifi_release_kept() {
 		"$WIFI_DEV" autoconnect yes >/dev/null 2>&1 ||
 		printf '%s\n' 'Bird network step=wifi-autoconnect-on status=1'
 	printf '%s\n' 'Bird network release kept=wifi-on'
+	iwd_channels_save
 }
 
 # Connect one profile. A refused password takes IWD's 5 s handshake limit. A
@@ -1374,7 +1381,6 @@ case "${1:-}" in
 		# One deadline for all of it, well inside the 12 s run-content.sh allows.
 		STOP_BEGAN=$SECONDS
 		network_turn 3
-		iwd_channels_save
 		if [ "${2:-}" != job ]; then
 			rm -f "$HELD"
 		elif [ -e "$HELD" ]; then
@@ -1453,6 +1459,9 @@ case "${1:-}" in
 		network_unit_summary
 		printf 'Bird network release ready request=removed uptime='
 		cut -d ' ' -f 1 "$UPTIME_PATH"
+		# Only now: a slow card must not keep the radio on past the time
+		# run-content.sh allows.
+		iwd_channels_save
 		;;
 	off)
 		# The switch. "stop" then takes everything down.
