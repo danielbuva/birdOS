@@ -118,7 +118,7 @@ bool bird_state_held(const char *path)
 /* No state in RAM, and certainly none on the card: nothing to go on from. */
 bool bird_state_none(const char *path)
 {
-   return !bird_state_held(path) && !bird_there(path);
+   return !bird_state_held(path) && bird_absent(path);
 }
 
 /* Only one process may replace a state at a time. Older bytes must not land

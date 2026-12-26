@@ -1036,7 +1036,7 @@ index dffc2c8..3eccdbf 100644
      * invoke the relevant read_file() function */
     if (    (!ram.path || !*ram.path)
 -       || !path_is_valid(ram.path))
-+       || !bird_there(ram.path))
++       || bird_absent(ram.path))
        return false;
  
  #if defined(HAVE_ZLIB)

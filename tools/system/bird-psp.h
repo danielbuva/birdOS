@@ -205,7 +205,7 @@ static inline bool BirdFinishSave(const std::string &saves) {
                 p.name.clear();
         parts.push_back(part);
     }
-    if (!bird_there(folder.c_str()))    // deleted since
+    if (bird_absent(folder.c_str()))    // deleted since
         parts.clear();
     for (; !parts.empty(); parts.pop_back()) {
         const Part &part = parts.back();

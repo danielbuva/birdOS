@@ -320,7 +320,7 @@ static void battery_load(void)
         struct stat st;
         void *data;
         int64_t size;
-        if (!content_get_memory(&mem, &ram, i) || !bird_there(ram.path))
+        if (!content_get_memory(&mem, &ram, i) || bird_absent(ram.path))
             continue;
         if (rzipstream_read_file(ram.path, &data, &size)) {
             memcpy(mem.data, data, (size_t)size < mem.size ? (size_t)size : mem.size);

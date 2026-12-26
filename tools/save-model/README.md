@@ -95,7 +95,7 @@ a start had refused and the next exit replaces, and for the note of who plays. A
 slot chosen for loading sent the next new state over the one after it. An older state that waits in RAM came back if it couldn't be marked as overtaken, or if
 the game was killed right after a state saved at an interval. Such a state now waits in RAM too, as a closing one does, until the older one is marked:
 `check-commit.c` kills a session at every step of its saves and goes on from the last one. A battery file set aside for one that then had no room left no save under its name.
-All are repaired, for a build after 22, with `bird_there` as the one question and `test-state-slots.py` and `test-app-player.py` for a card that says EIO. Still open: a
+All are repaired, for a build after 22, with `bird_absent` as the one question and `test-state-slots.py` and `test-app-player.py` for a card that says EIO. Still open: a
 power cut between setting a battery file aside and its successor leaves only the copy, `.bird-1`, beside it.
 
 ## Two games of one name on two cards

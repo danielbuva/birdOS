@@ -177,7 +177,7 @@ static bool bird_ram_read(const char *path, void **data, size_t *size)
    *data = NULL;
    *size = 0;
    if (stat(path, &st))
-      return !bird_there(path);
+      return bird_absent(path);
    if (!S_ISREG(st.st_mode))
       return false;
    if (!st.st_size)
@@ -266,7 +266,7 @@ static bool bird_ram_write(const char *path, const void *data, size_t size,
       enum bird_publication result = bird_save_publish(out,
             bird_save_chunk(out, data, size), NULL);
       /* No room for the new one. The old one is the save again. */
-      if (keep && result == BIRD_UNCHANGED && !bird_there(path))
+      if (keep && result == BIRD_UNCHANGED && bird_absent(path))
          rename(aside, path);
       if (result == BIRD_VISIBLE)
          __atomic_store_n(&bird_ram_sync_uncertain, true, __ATOMIC_RELAXED);
