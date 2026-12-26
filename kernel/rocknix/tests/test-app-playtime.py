@@ -62,6 +62,9 @@ with tempfile.TemporaryDirectory() as folder:
     for new in (state, arts, media, folder / "players"):
         new.mkdir()
     art(arts)
+    # More than a screen of titles, with no dates on these earlier sessions.
+    (state / "playtime-totals").write_text("bird-playtime 1\n" + "".join(
+        f"t {i * 60} 1 0 /storage/roms/GB/Test {i}.gb\n" for i in range(1, 10)))
     (state / "play-log").write_text(
         f"\ng aaaaaaaa 0 {NOON} {GAME}\n\ne aaaaaaaa 600 {NOON + 600} 0\n")
     (folder / "players/names").write_text("1\tAL/EX\tplayer\n")
@@ -91,10 +94,25 @@ with tempfile.TemporaryDirectory() as folder:
         raise AssertionError(f"not on the screen: {what}")
 
     shown(0xFFD24A, "the list")
+    app.press("left", settle=0.2)  # at the beginning, while the first frame finishes
+    first = app.pixels()
+    app.press("up", settle=0.2)
+    assert app.pixels() != first
+    app.press("down", settle=0.2)
+    assert app.pixels() == first
     app.press("a")
     shown(0xFF0000, "the box art beside the game")
     app.press("b")
-    for button in ("r1", "r1", "a", "x", "b", "x", "x", "r1"):  # history, a day, weeks, months, year
+    for button in ("r1", "r1", "a"):  # systems, history, one day
+        app.press(button, settle=0.2)
+    day = app.pixels()
+    app.press("x", settle=0.2)
+    assert app.pixels() != day
+    app.press("x", settle=0.2)
+    assert app.pixels() == day
+    app.press("a")
+    shown(0xFF0000, "the game from the day's list")
+    for button in ("b", "b", "x", "x", "r1"):  # day, history, weeks, months, year
         app.press(button, settle=0.2)
     shown(0xFF0000, "the box art on the year")
     app.press("a", settle=0.5)
