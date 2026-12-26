@@ -32,8 +32,60 @@ static const u32 *rk_pixels(u32 item) {
     return bs_slot[at].there ? bs_slot[at].pixel : 0;
 }
 
+/* Rook's themes: the same screens and buttons, another ground and accent.
+ * -DRK_THEME=1 the painted countries (the first, and the one built unless
+ * another is named), 2 a dark studio with a lamp in the console's colour, 3 a
+ * poster in the console's flat colour. */
+#ifndef RK_THEME
+#define RK_THEME 1
+#endif
+#if RK_THEME == 2
+#define RK_CREAM 0xffffffU
+#define RK_WARM 0xdfe6f2U
+#define RK_FOOT(own, share) 0x9aa6bcU
+#define RK_TOP 0x14161bU
+#define RK_LOW 0x050507U
+#elif RK_THEME == 3
+#define RK_CREAM 0xfff4ccU
+#define RK_WARM 0xffd83dU
+#define RK_FOOT(own, share) 0xf0a818U
+#define RK_TOP 0x2a1f4aU
+#define RK_LOW 0x140f26U
+#else
 #define RK_CREAM 0xf6e7c4U
 #define RK_WARM 0xf3b660U
+/* The accent's lower edge. */
+#define RK_FOOT(own, share) ink_mix(RK_WARM, own, share)
+#endif
+#define RK_ON 0x1a1208U /* words on the accent */
+#if RK_THEME == 1
+#define RK_PAGE(own) (own)
+#define RK_END 0x07080cU
+#else
+#define RK_PAGE(own) RK_TOP
+#define RK_END RK_LOW
+#endif
+
+#if RK_THEME > 1
+/* The ground of a console in themes 2 and 3, `w` by `h`: the lamp's pool, or
+ * the flat colour with a great ring cut into it. */
+static void rk_ground(u32 hue, u32 *to, int w, int h) {
+    int cx = w / 2, cy = h * 2 / 5, far = w * w / 5;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            int dx = x - cx, dy = (y - cy) * 3 / 2, d = dx * dx + dy * dy;
+#if RK_THEME == 2
+            u32 lit = d >= far ? 0U : (u32)((long)(far - d) * 150 / far);
+            to[y * w + x] = ink_mix(RK_LOW, hue, lit);
+#else
+            int rx = x - w * 4 / 5, ry = y - h / 4, r = rx * rx + ry * ry, out = w * w / 9;
+            u32 flat = ink_mix(hue, 0x0b0818U, 60U);
+            to[y * w + x] = r < out && r > out / 2 ? ink_mix(flat, 0xffffffU, 30U) : flat;
+            (void)d, (void)far;
+#endif
+        }
+}
+#endif
 
 /* What stands where a game has no cover: a printed label in the console's
  * colour, with the name. */
@@ -196,7 +248,7 @@ static void rk_tabs(u32 chosen) {
             else left = x, x += w + 8;
             if (left > FW || left + w < 0) break;
             pl_pill(left, 26, w, 30, i == (int)at, RK_WARM);
-            (void)ink_text(&ink_small, left + 13, 26, name, i == (int)at ? 0x1a1208U : INK_TEXT, w);
+            (void)ink_text(&ink_small, left + 13, 26, name, i == (int)at ? RK_ON : INK_TEXT, w);
         }
     }
     for (int x = 0; x < 58; x++) { /* the pills fade out under the two keys */
@@ -238,8 +290,8 @@ static void rk_dock(const struct fk *s, u32 front, u32 solid) {
     pl_ring(x - 10, y - 24, x + (int)n * step + 10, y + 24, 18, 1, 0xffffffU, 46U);
     for (u32 i = 0U; i < n; i++) {
         int cx = x + (int)i * step + step / 2, lit = front + i == s->sel;
-        if (lit) pl_box(cx - 23, y - 19, cx + 23, y + 19, 12, RK_WARM, ink_mix(RK_WARM, 0xd06030U, 90U), 256U);
-        ink_icon(cx, y, ink_item_icon(item_on_row(front + i)), 26, lit ? 0x1a1208U : INK_TEXT);
+        if (lit) pl_box(cx - 23, y - 19, cx + 23, y + 19, 12, RK_WARM, RK_FOOT(0xd06030U, 90U), 256U);
+        ink_icon(cx, y, ink_item_icon(item_on_row(front + i)), 26, lit ? RK_ON : INK_TEXT);
     }
 }
 
@@ -247,11 +299,16 @@ static void rk_dock(const struct fk *s, u32 front, u32 solid) {
  * left square. */
 static void rk_country(u32 kind, int slide) {
     static u32 land[360 * 220], of = ITEM_NONE;
+#if RK_THEME == 1
     if (of != kind) of = kind, pl_country(kind, land, 360, 220);
+#else
+    u32 hue = hr_tone(item_on_row(kind));
+    if (of != hue) of = hue, rk_ground(hue, land, 360, 220);
+#endif
     for (int y = 0; y < FH; y++) {
         const u32 *from = land + y / 2 * 360;
         u32 *out = ink_to + y * ink_w;
-        u32 dim = 88U + (y > 290 ? (u32)(y - 290) : 0U);
+        u32 dim = (RK_THEME == 1 ? 88U : 0U) + (y > 290 ? (u32)(y - 290) : 0U);
         for (int x = 0; x < FW; x++)
             out[x] = ink_mix(from[((x - slide / 4 + 2 * FW) % FW) / 2], 0x07080cU, dim);
     }
@@ -343,12 +400,19 @@ static void rk_painted(u32 row, int x, int y) {
     static u32 drawn[12];
     u32 slot = row % 12U, item = item_on_row(row);
     char words[96], line[24];
+#if RK_THEME == 1
     if (drawn[slot] != row % PL_COUNTRIES + 1U) {
         drawn[slot] = row % PL_COUNTRIES + 1U;
         pl_country(row, art[slot], 83, 83);
     }
+#else
+    if (drawn[slot] != hr_tone(item) + 1U) {
+        drawn[slot] = hr_tone(item) + 1U;
+        rk_ground(hr_tone(item), art[slot], 83, 83);
+    }
+#endif
     pl_blit(x, y, RK_TILE, RK_TILE, 14, art[slot], 83, 83, 0, 0, 83, 83, 0);
-    for (int k = 0; k < 64; k++) /* darker where the words are */
+    for (int k = 0; RK_THEME == 1 && k < 64; k++) /* darker where the words are */
         ink_fill(x + 3, y + 51 + k, x + RK_TILE - 3, y + 52 + k, 0x05060aU,
                  (u32)(80 - (k < 32 ? 32 - k : k - 32) * 5 / 2));
     int cx = x + RK_TILE / 2;
@@ -376,7 +440,7 @@ static void rk_wall_page(const struct fk *s) {
     int want = first * RK_PITCH, gone = s->off < 0 ? -s->off : s->off;
     if (want != to) from = gone ? to : want, to = want;
     int scroll = to - (to - from) * gone / 256;
-    fk_gradient(0, 0, FW, FH, 0x171a26U, 0x07080cU);
+    fk_gradient(0, 0, FW, FH, RK_PAGE(0x171a26U), RK_END);
     for (u32 i = 0U; i < front; i++) {
         int x = 13 + (int)(i % 4U) * 176, y = 10 + (int)(i / 4U) * RK_PITCH - scroll;
         if (y >= FH || y + RK_TILE <= 0) continue;
@@ -431,11 +495,17 @@ static void rk_backdrop(u32 item, u32 hue) {
         }
         return;
     }
-    const u32 *art = item < ITEM_MEDIA ? rk_pixels(item) : 0;
+    /* Themes 2 and 3 keep the console's own ground behind its games. */
+    const u32 *art = RK_THEME == 1 && item < ITEM_MEDIA ? rk_pixels(item) : 0;
     u32 key = art ? item : ITEM_NONE - 1U - hue % 997U;
     if (of != key) {
         u32 cell[5][5];
         of = key;
+#if RK_THEME > 1
+        rk_ground(hue, small, RK_BW, RK_BH);
+        (void)cell;
+        goto made;
+#endif
         for (u32 j = 0U; j < 5U; j++)
             for (u32 i = 0U; i < 5U; i++) {
                 u32 r = 0U, g = 0U, b = 0U;
@@ -458,6 +528,9 @@ static void rk_backdrop(u32 item, u32 hue) {
                 small[y * RK_BW + x] = ink_mix(ink_mix(top, low, ay), 0x07080cU, 130U);
             }
     }
+#if RK_THEME > 1
+made:
+#endif
     for (int y = 0; y < FH; y++) {
         const u32 *from = small + (y / 4 < RK_BH ? y / 4 : RK_BH - 1) * RK_BW;
         u32 *out = ink_to + y * ink_w;
@@ -536,11 +609,11 @@ static void rk_games(const struct fk *s) {
             if (!fk_row(first + i, &row)) continue;
             if (lit) {
                 pl_shadow(14, y - 18, 370, y + 18, 13, 4, 10, 120U);
-                pl_box(14, y - 18, 370, y + 18, 13, RK_WARM, ink_mix(RK_WARM, 0xb06028U, 100U), 236U);
+                pl_box(14, y - 18, 370, y + 18, 13, RK_WARM, RK_FOOT(0xb06028U, 100U), 236U);
             }
             int right = 354;
-            if (row.star) ink_icon(right - 8, y, XI_STAR, 14, lit ? 0x1a1208U : RK_WARM), right -= 22;
-            if (lit) (void)ink_text(&ink_small, 30, y, row.name, 0x1a1208U, right - 30);
+            if (row.star) ink_icon(right - 8, y, XI_STAR, 14, lit ? RK_ON : RK_WARM), right -= 22;
+            if (lit) (void)ink_text(&ink_small, 30, y, row.name, RK_ON, right - 30);
             else {
                 (void)ink_text(&ink_small, 31, y + 1, row.name, 0x07080cU, right - 30);
                 (void)ink_text(&ink_small, 30, y, row.name, INK_TEXT, right - 30);
@@ -610,7 +683,7 @@ static void rk_piles(const struct fk *s) {
     u32 first = s->sel / 6U * 6U;
     int gone = s->off < 0 ? -s->off : s->off;
     char words[96], line[24];
-    fk_gradient(0, 0, FW, FH, 0x141622U, 0x07080cU);
+    fk_gradient(0, 0, FW, FH, RK_PAGE(0x141622U), RK_END);
     for (int y = 62; y < FH; y += 26)
         for (int x = 14; x < FW; x += 26) ink_fill(x, y, x + 2, y + 2, 0xffffffU, 30U);
     const char *head = ink_place(s->root, words, sizeof(words));
@@ -653,26 +726,26 @@ static void rk_list(const struct fk *s) {
     if (s->count > 8U && first > s->count - 8U) first = s->count - 8U;
     if (s->count <= 8U) first = 0U;
     int right_edge = games ? 420 : FW - 20;
-    fk_gradient(0, 0, FW, FH, 0x1a1d2cU, 0x07080cU);
+    fk_gradient(0, 0, FW, FH, RK_PAGE(0x1a1d2cU), RK_END);
     for (int y = 62; y < FH; y += 26)
         for (int x = 14; x < FW; x += 26) ink_fill(x, y, x + 2, y + 2, 0xffffffU, 20U);
     const char *head = ink_place(s->root, words, sizeof(words));
     pl_pill(20, 28, ink_width(&ink_small, head) + 30, 32, 1, RK_WARM);
-    (void)ink_text(&ink_small, 35, 28, head, 0x1a1208U, 460);
+    (void)ink_text(&ink_small, 35, 28, head, RK_ON, 460);
     (void)ink_status(FW - 16, 28, INK_TEXT);
     for (u32 i = 0U; i < 8U && first + i < s->count; i++) {
         int y = 76 + (int)i * 46, lit = first + i == s->sel;
         if (!fk_row(first + i, &row)) continue;
         if (lit) {
             pl_shadow(20, y - 21, right_edge, y + 21, 14, 4, 10, 140U);
-            pl_box(20, y - 21, right_edge, y + 21, 14, RK_WARM, ink_mix(RK_WARM, 0xc06028U, 100U), 256U);
+            pl_box(20, y - 21, right_edge, y + 21, 14, RK_WARM, RK_FOOT(0xc06028U, 100U), 256U);
         } else {
             pl_box(20, y - 21, right_edge, y + 21, 14, 0xffffffU, 0xffffffU, 10U);
         }
-        u32 ink = lit ? 0x1a1208U : row.muted ? INK_SOFT : INK_TEXT;
+        u32 ink = lit ? RK_ON : row.muted ? INK_SOFT : INK_TEXT;
         int x = 36, right = right_edge - 16;
         if (!games) ink_icon(46, y, row.icon, 22, ink), x = 72;
-        else if (row.star) ink_icon(right - 8, y, XI_STAR, 14, lit ? 0x1a1208U : RK_WARM), right -= 22;
+        else if (row.star) ink_icon(right - 8, y, XI_STAR, 14, lit ? RK_ON : RK_WARM), right -= 22;
         if (row.value[0]) right = fk_text_r(&ink_small, right, y, row.value, ink, 240) - 12;
         (void)ink_text(&ink_mid, x, y, row.name, ink, right - x);
     }

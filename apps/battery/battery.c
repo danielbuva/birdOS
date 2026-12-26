@@ -29,17 +29,20 @@ static void read_sys(void)
     FILE *f;
     snprintf(path, sizeof(path), "%s/capacity", dir);
     percent = -1;
-    if ((f = fopen(path, "r"))) {
+    if ((f = bird_read(path))) {
         if (fgets(text, sizeof(text), f))
             percent = atoi(text);
         fclose(f);
     }
     snprintf(path, sizeof(path), "%s/status", dir);
     cable = false;
-    if ((f = fopen(path, "r"))) {
+    if ((f = bird_read(path))) {
         cable = fgets(text, sizeof(text), f) && strncmp(text, "Discharging", 11);
+        if (ferror(f))
+            percent = -1;
         fclose(f);
-    }
+    } else if (errno != ENOENT)
+        percent = -1;
 }
 
 static void load(void)
@@ -48,12 +51,35 @@ static void load(void)
     const char *dir = env_or("BIRD_BATTERY_STATE", "/storage/bird-data/Bird/state");
     const char *set = getenv("BIRD_BATTERY_EPOCH");
     snprintf(path, sizeof(path), "%s/battery-log", dir);
-    history_trim(path, TRIM_BYTES);
-    history_marks(&history, path);
+    history_marks(&history, path, TRIM_BYTES);
     snprintf(path, sizeof(path), "%s/play-log", dir);
     history_plays(&history, path);
     history_sum(&history);
     epoch = set ? atoll(set) : (long long)time(NULL);
+}
+
+/* Totals are complete. Only the graph uses individual marks now. Keep the
+ * preceding mark too, since a bar can cross the left edge of the graph. */
+static void keep_day(void)
+{
+    size_t skip = 0;
+    while (skip < history.count && (epoch < PLAUSIBLE || history.marks[skip].epoch < epoch - DAY - 60))
+        skip++;
+    if (skip && skip < history.count)
+        skip--;
+    if (!skip)
+        return;
+    history.count -= skip;
+    if (!history.count) {
+        free(history.marks);
+        history.marks = NULL;
+        return;
+    }
+    size_t bytes = history.count * sizeof(*history.marks);
+    memmove(history.marks, history.marks + skip, bytes);
+    struct mark *smaller = realloc(history.marks, bytes);
+    if (smaller)
+        history.marks = smaller;
 }
 
 static const char *title_name(const char *path, char *out, size_t size)
@@ -168,6 +194,8 @@ static void draw_day(void)
 static void draw(int page)
 {
     static const char *const title[PAGES] = {"BATTERY", "LAST 24 HOURS", "A FULL CHARGE LASTS"};
+    if (page == GAMES && !list.label)
+        list_games();
     kit_page(title[page]);
     if (page == NOW)
         draw_now();
@@ -196,24 +224,32 @@ int main(int argc, char **argv)
     }
     if (!kit_open(0))
         return 1;
-    list_games();
+    keep_day();
     int page = NOW;
     draw(page);
     for (;;) {
-        /* A minute, only to move what is on screen. A dark screen waits for a press. */
-        struct kit_event e = kit_wait_press(60000);
+        /* The graph and game list are snapshots. Refresh an overdue gauge
+         * on the next press instead of waking when nobody can see it. */
+        struct kit_event e = kit_wait_press(page == NOW ? 60000 : -1);
         if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
             break;
         if (e.type == KIT_PRESS && (e.code == KIT_R1 || e.code == KIT_RIGHT))
             page = (page + 1) % PAGES;
         else if (e.type == KIT_PRESS && (e.code == KIT_L1 || e.code == KIT_LEFT))
             page = (page + PAGES - 1) % PAGES;
-        else if (e.type == KIT_TIME)
+        else if (e.type == KIT_TIME) {
+            int was = percent;
+            bool plugged = cable;
             read_sys();
-        else if (page != GAMES || !kit_list_event(&list, e))
+            if (was == percent && plugged == cable)
+                continue;
+        } else {
+            if (page == GAMES)
+                kit_list_event(&list, e);
             continue;
-        else
-            continue;
+        }
+        if (page == NOW && e.type != KIT_TIME)
+            read_sys();         /* back on the gauge: it was not being read */
         draw(page);
     }
     kit_close();

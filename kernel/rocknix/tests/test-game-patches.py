@@ -82,6 +82,76 @@ class Screen(unittest.TestCase):
         self.game.write_bytes(content[::-1])
         self.assertNotEqual(self.run_screen("b")[1][0], found)
 
+    def test_systems_in_file_order(self):
+        first = self.index.read_text()
+        second = first.replace("ENGLISH TRANSLATION", "HACK")
+        other = first.replace("\tGBA\t", "\tGB\t")
+        self.index.write_text(first + second)
+        expected = self.run_screen("down", "down", "a", "b", "b")
+        self.index.write_text(other + first + other + second + other)
+        self.assertEqual(self.run_screen("down", "down", "a", "b", "b"), expected)
+        track = self.game.with_suffix(".bin")
+        self.game.rename(track)
+        self.game.with_suffix(".cue").write_text(f'FILE "{track.name}" BINARY\n')
+        self.assertEqual(self.run_screen("down", "down", "a", "b", "b"), expected)
+
+    def test_all_columns_full_on_the_last_row(self):
+        fields = self.index.read_text().split("\t")
+        fields[3:6] = ["K" * 40, "A" * 120, "P" * 120]
+        match = "\t".join(fields)
+        other = match.replace("\tGBA\t", "\tGB\t")
+        self.index.write_text(match)
+        expected = self.run_screen("down", "a", "b", "b")
+        self.index.write_text(other * 1023 + match * 2)
+        self.assertEqual(self.run_screen("down", "a", "b", "b"), expected)
+
+    def test_only_publish_changes(self):
+        expected = self.run_screen("b")
+        app = self.work / "package"
+        app.mkdir()
+        self.env["BIRD_APP"] = str(app)
+        source = app / self.index.name
+        line = self.index.read_text()
+        source.write_text(line.replace("\tGBA\t", "\tGB\t") * 900 + line)
+        self.index.unlink()
+        status, first = self.run_screen("b")
+        self.assertEqual(status, 0)
+        self.assertEqual((status, first), expected)
+        self.assertEqual(self.index.read_bytes(), source.read_bytes())
+        # Keep a link to rule out another copy with the same bytes.
+        old = self.work / "old"
+        os.link(self.index, old)
+        self.assertEqual(self.run_screen("b"), (status, first))
+        self.assertTrue(old.samefile(self.index))
+        # Change one byte near the end without changing the length.
+        self.index.write_bytes(source.read_bytes()[:-2] + b"1\n")
+        self.assertEqual(self.run_screen("b"), (status, first))
+        self.assertFalse(old.samefile(self.index))
+        self.assertEqual(self.index.read_bytes(), source.read_bytes())
+        # A long line straddles two blocks. fgets reads it in pieces of 511
+        # bytes, then reads the final valid row without a trailing newline.
+        source.write_bytes(b"\0\n" * 8189 + b"x" * 511 + line.rstrip("\n").encode())
+        self.assertEqual(self.run_screen("b"), expected)
+        self.assertEqual(self.index.read_bytes(), source.read_bytes())
+        kept = self.index.read_bytes()
+        source.unlink()
+        os.mkfifo(source)
+        status, error = self.run_screen("b")
+        self.assertEqual(status, 0)
+        self.assertNotEqual(error[0], first[0])
+        self.assertEqual(self.index.read_bytes(), kept)
+
+    def test_a_card_that_takes_no_new_list(self):
+        expected = self.run_screen("b")
+        app = self.work / "package"
+        app.mkdir()
+        (app / self.index.name).write_bytes(self.index.read_bytes())
+        self.index.write_text("")
+        os.mkfifo(self.index.parent / (self.index.name + ".new"))
+        self.env["BIRD_APP"] = str(app)
+        self.assertEqual(self.run_screen("b"), expected)
+        self.assertEqual(self.index.read_text(), "")
+
     def test_a_game_made_only_when_asked(self):
         folder = self.roms / "PSP"
         folder.mkdir()
@@ -114,6 +184,79 @@ class Screen(unittest.TestCase):
         self.records.write_bytes(b"\t" * 40 + b"\n" + b"y" * 9000)
         (self.roms / "GBA/bad.zip").write_bytes(b"PK\5\6" + b"\xff" * 18)
         self.assertEqual(self.run_screen("b")[0], 0)
+
+    def test_unreadable_list(self):
+        self.index.write_text("")
+        self.records.write_text("")
+        for path in (self.index, self.records):
+            path.unlink()
+            os.mkfifo(path)
+            status, seen = self.run_screen("b", "b")
+            self.assertEqual(status, 0)
+            self.assertNotEqual(seen[0], seen[1])
+            path.unlink()
+            path.write_text("")
+
+    def test_unreadable_queue_or_progress(self):
+        self.index.write_text("")
+        patch = self.game.with_suffix(".bps")
+        patch.touch()
+        self.records.write_text(f"ROMS/GBA\t{patch.name}\tasks\t{self.game.name}\t\n")
+        queue = self.work / "queue"
+        self.env["BIRD_PATCH_QUEUE"] = str(queue)
+        normal = self.run_screen("b")[1][0]
+        os.mkfifo(queue)
+        status, seen = self.run_screen("b", "a", "b", "b")
+        self.assertEqual(status, 0)
+        self.assertTrue(queue.is_fifo())
+        self.assertNotEqual(seen[0], normal)
+        self.assertNotEqual(seen[1], normal)
+        self.assertEqual(seen[0], seen[2])        # A reports the same read error
+        self.assertEqual(seen[1], seen[3])
+        queue.unlink()
+        waiting = f"{patch}\t{self.game}\n"
+        queue.write_text(waiting)
+        self.assertNotEqual(self.run_screen("b")[1][0], seen[0])
+        os.mkfifo(self.work / "progress")
+        status, progress = self.run_screen("b", "b")
+        self.assertEqual(status, 0)
+        self.assertEqual(progress[:2], seen[:2])
+        self.assertEqual(queue.read_text(), waiting)
+
+    def test_cannot_write_the_queue(self):
+        self.index.write_text("")
+        patch = self.game.with_suffix(".bps")
+        patch.touch()
+        self.records.write_text(f"ROMS/GBA\t{patch.name}\tasks\t{self.game.name}\t\n")
+        queue = self.work / "queue"
+        self.env["BIRD_PATCH_QUEUE"] = str(queue)
+        os.mkfifo(self.work / "queue.new")
+        for old in ("other\n", f"{patch}\t{self.game}\nother\n"):
+            queue.write_text(old)
+            status, seen = self.run_screen("a", "a", "b", "b")
+            self.assertEqual(status, 0)
+            self.assertNotEqual(seen[2], seen[0])
+            self.assertEqual(seen[3], seen[0])
+            self.assertEqual(queue.read_text(), old)
+
+    def test_a_cue_whose_track_is_gone_says_nothing(self):
+        cue = self.game.with_suffix(".cue")
+        cue.write_text('FILE "Part.bin" BINARY\n')
+        (cue.parent / "Part.bin").write_bytes(b"x")     # a size no patch is for
+        expected = self.run_screen("b", game=cue)
+        (cue.parent / "Part.bin").unlink()
+        self.assertEqual(self.run_screen("b", game=cue), expected)
+
+    def test_a_pipe_in_place_of_a_cue_or_its_track(self):
+        cue = self.game.with_suffix(".cue")
+        os.mkfifo(cue)
+        status, seen = self.run_screen("b", "b", game=cue)
+        self.assertEqual(status, 0)
+        self.assertNotEqual(seen[0], seen[1])
+        cue.unlink()
+        cue.write_text('FILE "Part.bin" BINARY\n')
+        os.mkfifo(cue.parent / "Part.bin")
+        self.assertEqual(self.run_screen("b", "b", game=cue), (status, seen))
 
 
 if __name__ == "__main__":
