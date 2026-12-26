@@ -887,9 +887,23 @@ static void blade_pane(int x, int right) {
                                alpha * 4U / 5U, width, 4);
 }
 
+/* The tile under the picture that says what is known of the game. Returns
+ * where it starts. */
+static int blade_details(int right, int bottom, int width) {
+    struct look_lines details;
+    if (blade_alpha < 256U || !look_lines(&details, blade_note)) return bottom;
+    int x = right - width, y = bottom - 52;
+    blade_fill(x - 4, y, right + 4, bottom + 4, 0xffffffU, 225U);
+    (void)blade_wrap(&blade_mid, x + 4, y + 18, 24, details.who, 0x101216U, 256U, width - 8, 1);
+    (void)blade_wrap(&blade_mid, x + 4, y + 42, 24, details.what, 0x50555eU, 256U, width - 8, 1);
+    return y - 4;
+}
+
 static void blade_picture(int right, int bottom) {
     int x, y;
-    if (!view_takes_pictures() || !picture_width || picture_item != selected_game()) return;
+    int pictured = view_takes_pictures() && picture_width && picture_item == selected_game();
+    bottom = blade_details(right, bottom, pictured && picture_width > 240U ? (int)picture_width : 240);
+    if (!pictured) return;
     x = right - (int)picture_width;
     y = bottom - (int)picture_height;
     if (x < 0 || y < 0 || blade_alpha < 256U) return;

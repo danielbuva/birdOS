@@ -368,7 +368,7 @@ static void wv_detail(u32 item) {
             }
         }
     }
-    struct ink_details details;
+    struct look_lines details;
     if (ink_details(&details)) {
         /* The part's specification, where the circle's name stood. */
         wv_centre(&ink_small, cx, cy + r + 16, details.who, INK_TEXT, 240);

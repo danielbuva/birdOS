@@ -1088,6 +1088,20 @@
     "moves": false,
     "about": "Glass tiles in bright water, with bubbles"
    },
+   "lark": {
+    "picture": "looks/lark.jpg",
+    "clip": "looks/lark.mp4",
+    "kind": "tech",
+    "tags": [
+     "calm",
+     "old"
+    ],
+    "words": "unix workstation cde panel dock drawer window retro teal bevel",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "An old workstation's front panel: a drawer shows what is inside before you press"
+   },
    "lifelist": {
     "picture": "looks/lifelist.jpg",
     "clip": "looks/lifelist.mp4",
@@ -1363,6 +1377,20 @@
     "like": "cover shelves",
     "moves": false,
     "about": "A shelf of turned covers; the one you reach stands upright"
+   },
+   "siskin": {
+    "picture": "looks/siskin.jpg",
+    "clip": "looks/siskin.mp4",
+    "kind": "cards",
+    "tags": [
+     "dark",
+     "old"
+    ],
+    "words": "tape cassette spine shelf mixtape reels retro warm",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A shelf of tapes: the chosen one slides out, with its inlay card beside it"
    },
    "skylark": {
     "picture": "looks/skylark.jpg",

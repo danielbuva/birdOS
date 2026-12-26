@@ -375,7 +375,7 @@ static int rr_has_picture(u32 item) {
 }
 
 static void rr_details(int y) {
-    struct ink_details details;
+    struct look_lines details;
     if (!ink_details(&details)) return;
     ink_box(RR_BOARD_X - 124, y, RR_BOARD_X + 124, y + 50, 8, INK_BACK);
     ink_details_centred(&details, &ink_small, RR_BOARD_X, y + 14, 232, RR_GOLD, 0xaef6ffU);

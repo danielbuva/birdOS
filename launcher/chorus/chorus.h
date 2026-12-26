@@ -667,6 +667,13 @@ static const char *chorus_note_of(char *out, u32 size) {
     const char *note = selected_note();
     u32 item = selected_game();
     if (note) return ch_case(note, out, size, 1);
+    struct game_facts facts;
+    if (look_facts(&facts)) {
+        char head[64], tail[56], players[20];
+        return join_facts(out, size, join_facts(head, sizeof(head), facts.year, "   ", facts.maker), "   ",
+                          join_facts(tail, sizeof(tail), facts.genre, "   ",
+                                     facts.players[0] ? ch_case(facts.players, players, sizeof(players), 1) : ""));
+    }
     if (view == VIEW_GAMES || view == VIEW_MEDIA_ENTRIES || view == VIEW_MENU ||
         item >= ITEM_MEDIA)
         return 0;

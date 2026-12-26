@@ -20,8 +20,8 @@ frames and placard over it, then writes the lines that differ. That costs about 
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A whole frame composed again | 5.1 million |
-| The same without the kept room | 7.9 million |
+| A whole frame composed again | 4.1 million |
+| The same before the room was kept and the shadows trimmed | 7.9 million |
 | Egret, for scale | 3.8 million |
 | Fantail, a heavy look, for scale | 7.5 million |
 
