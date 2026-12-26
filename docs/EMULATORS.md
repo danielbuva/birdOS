@@ -173,8 +173,9 @@ it translated already": a translation that was done between them was missed. [pc
 No game is known yet that this one helps. On C a small program that changes its own code 3,000 times ran the old code after almost every change before, and never after.
 The project's own test program shows it too: 42 of 100 runs of our version failed, 0 of 200 with the repair. The project had not repaired it by December 26, 2026.
 
-**Without the second thread** (`pcsx_rearmed_drc_thread` off) neither fault shows in this game. The three games take the same time on average then, but the longest picture takes 87 ms instead of 25 in Tobal 2, 32 instead of 15 in
-Wild Arms and 24 instead of 10 in Castlevania Chronicles, because the game waits while its new code is translated.
+**Without the second thread** (`pcsx_rearmed_drc_thread` off) neither fault shows in this game. The thread stays on, because the game then waits while its new code is
+translated. The average over 5,400 pictures from the start is the same, but on C at 1416 MHz the longest picture takes 196 ms instead of 35 in Soul Blade, 87 instead of 23 in Tobal 2, 37 instead of 23 in
+Mortal Kombat Trilogy, 33 instead of 11 in Wild Arms, 33 instead of 8 in Castlevania Chronicles and 23 instead of 18 in Vagrant Story. A refresh is 16.7 ms.
 
 **To find such a fault:** a freeze that comes in one of four starts can be made to repeat. A lab version of the emulator waited for the thread for a number of blocks drawn from a seed instead of for as long as
 the thread needed. One seed froze every time, and one run for each candidate was enough
