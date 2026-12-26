@@ -748,8 +748,8 @@ class Downloads(unittest.TestCase):
         self.assertEqual(self.job("update"), "v2\n")
         shown, _ = self.use(w.DOWN, w.X)
         self.assertEqual((self.job("update"), (self.root/"data/Bird/update").exists()), (None, False))
-        self.use(w.X)
-        self.assertIn("NOTHING IS DOWNLOADING", self.use()[0][0])
+        self.use(w.X)  # The last one: the page goes with it.
+        self.assertEqual(self.use()[0], [])
 
     def test_a_failed_one_is_tried_again(self):
         put(self.root, "jobs/app-clock", b"all\n3 0 0\n")

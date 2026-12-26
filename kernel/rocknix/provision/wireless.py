@@ -432,8 +432,6 @@ def waiting_jobs(data):
 
 
 def page(jobs, at):
-    if not jobs:
-        return ("DOWNLOADS", "", "NOTHING IS DOWNLOADING", "", "B  GO BACK")
     first = min(max(at - ROWS//2, 0), max(len(jobs) - ROWS, 0))
     rows = [f"{title[:16]}  {SAID.get(state, f'{percent}%')}" for _, title, state, percent, _ in jobs[first:first+ROWS]]
     rows[at - first] = f"> {rows[at - first]} <"
@@ -444,7 +442,9 @@ def page(jobs, at):
 
 def downloads(card, client, release, seconds=300):
     """The list, with pause and cancel. The runner goes on meanwhile, and is
-    stopped only while this changes one of its files."""
+    stopped only while this changes one of its files. There is no empty page:
+    it closes when the last job is gone, and its menu row shows only while
+    there is one."""
     console, at, shown = card.console, 0, None
     run = [client, "jobs", "run", str(release)]
     start = lambda: subprocess.Popen(run, stdin=subprocess.DEVNULL, start_new_session=True)
@@ -455,7 +455,9 @@ def downloads(card, client, release, seconds=300):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         jobs = waiting_jobs(card.data)
-        at = min(at, max(len(jobs) - 1, 0))
+        if not jobs:
+            break
+        at = min(at, len(jobs) - 1)
         if page(jobs, at) != shown:
             shown = page(jobs, at)
             console.show(*shown)

@@ -225,12 +225,10 @@ static void wifi_hooks(bool start)
 static pid_t network_stop(int *done)
 {
     wifi_hooks(false);
-    /* "job": only background jobs used it, which never says that the person
-     * wants Wi-Fi on, and leaves it to a screen that has asked for it since
-     * (docs/WIFI.md). */
-    bool job = faccessat(run_folder, "person", F_OK, 0);
-    unlinkat(run_folder, "person", 0);
-    return network("stop", job ? "job" : NULL, done);
+    /* "job", whoever used it: it never says that the person wants Wi-Fi on,
+     * and leaves the radio to a screen that has asked for it since, which may
+     * well be up before our linger is over (docs/WIFI.md). */
+    return network("stop", "job", done);
 }
 
 /* Turns Wi-Fi on, and off again once nobody holds users. Holds keeper. */
@@ -389,11 +387,6 @@ static int online(void)
     while (flock(users, LOCK_SH))
         if (errno != EINTR)
             return ONLINE_NOT_CONNECTED;
-    if (!getenv("BIRD_PHONE_CGROUP")) { /* not a background job */
-        int person = openat(run_folder, "person", O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
-        if (person >= 0)
-            close(person);
-    }
     if (!start_keeper(users))
         return ONLINE_NOT_CONNECTED;
     /* A shell gives what it runs with "&" /dev/null to read. Then only the
