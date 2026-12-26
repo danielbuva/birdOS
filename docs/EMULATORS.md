@@ -6,7 +6,7 @@ settings is in the [gaming stack](GAMING_STACK.md).
 | System | Here | More |
 | --- | --- | --- |
 | Every RetroArch system | [What a start leaves out](#what-a-retroarch-start-leaves-out) | [RETROARCH_LATENCY](RETROARCH_LATENCY.md) |
-| Game Boy Advance | [Version](#mgba-version), [starting while the file comes in](#starting-while-the-file-comes-in) | |
+| Game Boy Advance | [Version](#mgba-version), [starting while the file comes in](#starting-while-the-file-comes-in), [tilt and turn games](TILT.md) | |
 | Arcade | [Names, files and graphics](#arcade-games-names-files-and-graphics) | |
 | PlayStation | [Two faults of the translator](#playstation-two-faults-of-the-translator), repaired. [The version of December 2026](#pcsx-rearmed-version) waits for a handheld | |
 | Nintendo 64 | [Pictures read back by the graphics chip](#why-soulcalibur-and-f-zero-x-show-few-pictures) | [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) |

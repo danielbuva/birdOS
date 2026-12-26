@@ -34,6 +34,11 @@
 #include "bird-playlog.h"
 #include "bird-straight-word.h"
 #include "bird-wifi-rest.h"
+#if __has_include("bird-notice.h") /* console.sh: -I/kit/launcher */
+#include "bird-notice.h"
+#else
+#include "../../launcher/bird-notice.h"
+#endif
 
 #define RUN "/run/bird"
 #define LID "/run/lid-closed.flag"
@@ -952,6 +957,9 @@ static bool restore(void)
     if (!panel || !ok)
         return false;
     unlink(STATE);
+    /* What came for the menu while the screen was dark. */
+    if (exists(BIRD_NOTICE_FILE))
+        bird_notice_look();
     return true;
 }
 

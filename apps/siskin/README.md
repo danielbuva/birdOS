@@ -7,6 +7,14 @@ known of it, with reels that turn with each press, and the deck it goes into.
 
 State: in the source, **on no unit**. It runs on a computer.
 
+## Home
+
+Home is a shelf of the games ([Home style](../../docs/MENU.md#home-style)): what was
+played last, favorites, then each console in turn, with Play, Settings and the other roots at the
+end. Each console's tapes have their own color, the deck stands beside the stack and the shelf goes
+round. Settings > Appearance > Home changes it: Systems gives a tape for each console, Everything the
+nine roots as a plain stack. A person's own tiles are drawn as that plain stack too.
+
 ## Moving
 
 The D-pad does what it does in the plain menu: each press moves the stack by one spine in 0.12 s and

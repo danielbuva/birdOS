@@ -137,7 +137,7 @@ static __attribute__((noinline, minsize)) u32 toast_cover(int x, int y, int w, i
     return n;
 }
 
-/* "% OPENS NEXT" as "% opens next", for a look whose letters have both. A small letter
+/* "OPENING %" as "Opening %", for a look whose letters have both. A small letter
  * in the menu's words is a capital with a mark (menu-text): it stays. */
 static __attribute__((noinline, minsize, unused)) const char *toast_sentence(const char *words, char *out, u32 size) {
     u32 at = 0U;
@@ -270,20 +270,27 @@ static __attribute__((noinline, minsize)) void toast_end(void) {
 /* One line, "notice 3000 update-available": bird-notice.h writes it and says "Notice" on
  * the bar's socket. The menu also looks once when it starts, for what came during a game. */
 #define TOAST_FILE LIVE_ROOT "/run/bird/menu-notice"
-#define TOAST_TOLD LIVE_ROOT "/run/bird/menu-told" /* each is said once until the handheld is switched off */
+#define TOAST_TOLD LIVE_ROOT "/run/bird/menu-told" /* each is said once until the handheld is switched off, but for "always" */
+#define TOAST_ASLEEP LIVE_ROOT "/run/bird/standby.state" /* bird-standby: the screen is dark, and it says "Notice" after that */
 #define TOAST_APPS_READY LIVE_ROOT "/run/bird/application-contract-ready"
 
 static __attribute__((noinline, minsize)) void toast_receive(void) {
-    /* always: a warning that progress could be lost. It may not be turned off. */
+    /* always: a warning that progress could be lost. It is said each time and may not be turned off. */
     static const struct { char name[18]; u8 always, word; } known[] = {
         {"update-available", 0U, WORD_UPDATE_AVAILABLE}, {"download-finished", 0U, WORD_DOWNLOAD_FINISHED},
-        {"wifi-disconnected", 0U, WORD_WIFI_DISCONNECTED}, {"box-art-finished", 0U, WORD_BOX_ART_FINISHED}};
+        {"wifi-disconnected", 0U, WORD_WIFI_DISCONNECTED}, {"box-art-finished", 0U, WORD_BOX_ART_FINISHED},
+        {"save-not-on-card", 1U, WORD_SAVE_NOT_ON_CARD}};
     char line[64], told[512], *name;
     u32 at = 0U, stay = 0U, length;
     long fd = fixed_open(TOAST_FILE, O_RDONLY | O_CLOEXEC);
     toast_look = 0U;
     if (fd < 0) return;
     sys_close((int)fd);
+    fd = fixed_open(TOAST_ASLEEP, O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        sys_close((int)fd);
+        return;
+    }
     fd = fixed_open(TOAST_APPS_READY, O_RDONLY | O_CLOEXEC);
     if (fd >= 0) sys_close((int)fd);
     if (fd < 0 || closing) { /* the start goes first, and what the person waits for */
@@ -308,10 +315,11 @@ static __attribute__((noinline, minsize)) void toast_receive(void) {
         /* Every other program's note comes through here, so this is where Settings >
          * System > Notifications decides (docs/MENU.md, Notifications). */
         if (!known[i].always && read_setting(SETTING_NOTIFICATIONS) == 1U) return;
-        (void)read_small_file(TOAST_TOLD, told, sizeof(told));
+        told[0] = 0;
+        if (!known[i].always) (void)read_small_file(TOAST_TOLD, told, sizeof(told));
         for (const char *c = told; *c; c++)
             if ((c == told || c[-1] == '\n') && string_starts_with(c, name) && c[length] == '\n') return;
-        fd = fixed_create(TOAST_TOLD, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+        fd = known[i].always ? -1 : fixed_create(TOAST_TOLD, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
         if (fd >= 0) {
             line[at] = '\n';
             (void)write_exact((int)fd, name, length + 1U);
