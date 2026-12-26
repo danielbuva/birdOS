@@ -670,6 +670,11 @@ static void vt_detail(struct vt_rect at) {
             vt_mark(vt_pic.at.y, vt_pic.at.h,
                     vt_key(picture_item, picture_width, (u32)vt_pic.at.x, 0x200U));
         if (name) vt_text_middle(x, w, at.y + at.h - 24, name, VT_TEXT, 0);
+        struct look_lines told;
+        if ((int)picture_height <= at.h - 78 && look_lines(&told, 0)) {
+            vt_text_middle(x, w, at.y + at.h - 62, told.who, VT_SOFT, 0);
+            vt_text_middle(x, w, at.y + at.h - 44, told.what, VT_DIM, 0);
+        }
         return;
     }
     if (!name) {
@@ -714,6 +719,11 @@ static void vt_detail(struct vt_rect at) {
     } else if (item < ITEM_MEDIA || view == VIEW_MEDIA_ENTRIES) {
         /* A game or a file without a picture: where it belongs. */
         (void)vt_text(x, y, current_sidebar_label(), 2, VT_SOFT, w, 0);
+        struct look_lines told;
+        if (view != VIEW_ADD && look_lines(&told, 0)) {
+            (void)vt_text(x, y + 26, told.who, 2, VT_TEXT, w, 0);
+            (void)vt_text(x, y + 46, told.what, 2, VT_SOFT, w, 0);
+        }
         bird = 1;
     } else {
         bird = 1;

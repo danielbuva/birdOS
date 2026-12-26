@@ -418,7 +418,7 @@ $('open').addEventListener('change', async (e) => {
 });
 $('card').addEventListener('click', () => {
   if (!made?.fits) { say('Fix what is said here first.', true); return; }
-  download('theme-for-the-card.zip', zip([['Bird/app-files/plumage/theme.bird', made.theme], ['Bird/app-files/plumage/start.bird', made.start]]), 'application/zip');
+  download('theme-for-the-card.zip', zip([['Bird/app-files/wren/theme.bird', made.theme], ['Bird/app-files/wren/start.bird', made.start]]), 'application/zip');
   $('card-help').showModal();
 });
 $('soon-close').addEventListener('click', () => { $('soon').hidden = true; try { localStorage.setItem('birdos-soon', 'closed'); } catch { /* no storage */ } });

@@ -667,10 +667,8 @@ The date is wrong, so no server can be trusted.	日期错误，无法信任任�
 No connection. What is done is kept.	没有连接。已完成的会保留。
 The picture server asks for a short break.	图片服务器要求稍作休息。
 Connecting to Wi-Fi	正在连接WI-FI
-X SHOW THEM   B BACK	X 查看   B 返回
 A JOIN WI-FI   B BACK	A 连接WI-FI   B 返回
 A TRY AGAIN   B BACK	A 重试   B 返回
-B STOP, KEEPS WHAT IS DONE	B 停止，保留已完成的
 A part of this app is damaged. Add it again.	此应用有部分损坏。请重新添加。
 The list of games isn't ready yet. Go back to the menu and try again in a minute.	游戏列表还没准备好。返回菜单，一分钟后再试。
 One moment	请稍候
@@ -1092,3 +1090,19 @@ PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS	画面、按键、金手指、本�
 DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	DRASTIC菜单：即时存档、屏幕、按键
 NEXT 	接着： 
 STAY 	保持 
+NOT CHECKED BY A READER YET	尚未经母语读者检查
+ADD IT IN MANAGE, SOFTWARE	请在管理的软件中添加
+Y AUTO PICTURES: ON   B BACK	Y 自动图片: 开   B 返回
+Y AUTO PICTURES: OFF   B BACK	Y 自动图片: 关   B 返回
+X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X 查看   Y 自动图片: 开   B 返回
+X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X 查看   Y 自动图片: 关   B 返回
+Y AUTO PICTURES: ON   B STOP, KEEPS WHAT IS DONE	Y 自动图片: 开   B 停止，保留已完成的
+Y AUTO PICTURES: OFF   B STOP, KEEPS WHAT IS DONE	Y 自动图片: 关   B 停止，保留已完成的
+Shall I find pictures for new games, whenever Wi-Fi is on?	开着 Wi-Fi 时，要自动找新游戏的图片吗？
+PICTURES FOR YOUR GAMES	游戏图片
+Get pictures for new	要自动获取
+games by themselves?	新游戏的图片吗？
+Only while Wi-Fi is on anyway.	只在 Wi-Fi 已开启时进行。
+Never while you play.	游戏时绝不进行。
+A YES   B NO	A 是   B 否
+New games get theirs while Wi-Fi is on.	开着 Wi-Fi 时，新游戏会获得图片。

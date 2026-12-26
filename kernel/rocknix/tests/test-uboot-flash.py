@@ -19,6 +19,7 @@ CHECK = '[ -b "$DEV" ] || [ -c "$DEV" ] ||'
 DD = """#!/bin/sh
 case " $* " in *" of=$CARD "*) ;; *) exec {dd} "$@" ;; esac
 n=$(($(cat "$COUNT") + 1)); echo $n >"$COUNT"
+[ $n != "$LOST" ] || exit 0
 [ $n = "$CUT" ] || exec {dd} "$@"
 for word; do case $word in count=*) sectors=${{word#count=}} ;; esac; done
 {dd} "$@" count=$((sectors / 2))
@@ -87,6 +88,19 @@ def copies(run, card, work):
     (work / "bin/devmem").unlink()
 
 
+def lost(run):
+    """The card drops one write and says nothing. The script stops there, and no first stage has another file's images."""
+    today, next1, next2 = alone(11, False), alone(12, True), alone(13, True)
+    whole = lambda file: file + b"\xa5" * (AREA - len(file))
+    for old, new, action in ((today, next1, "write"), (next1, next2, "write"), (next1, today, "restore")):
+        file = whole(new) if action == "restore" else new
+        _, _, writes = run(0, old=whole(old), new=file, action=action)
+        for at in range(1, writes + 1):
+            done, area, seen = run(0, old=whole(old), new=file, action=action, lost=at)
+            assert done.returncode != 0 and "readback differs" in done.stderr and seen == at, (action, at, seen, done.stderr)
+            assert starts(area, (old, new)) is not None, f"{action}, write {at} lost: dark"
+
+
 def main():
     old, new = loader(1, 474_169), loader(2, 579_072)
     with tempfile.TemporaryDirectory() as work:
@@ -94,6 +108,8 @@ def main():
         text = SCRIPT.read_text()
         assert text.count(CHECK) == 1
         (work / "flash.sh").write_text(text.replace(CHECK, '[ -f "$DEV" ] ||'))
+        # The files here are no real loaders: test-uboot-check.py has the real check.
+        (work / "bird-uboot-check.py").write_text("import sys\nif b'BROKEN' in open(sys.argv[1], 'rb').read():\n    sys.exit('broken: a test')\n")
         (work / "bin").mkdir()
         (work / "bin/dd").write_text(DD.format(dd=shutil.which("dd")))
         (work / "bin/id").write_text("#!/bin/sh\necho 0\n")
@@ -108,7 +124,7 @@ def main():
         before = card_before = bytes(mbr) + old.ljust(AREA, b"\xa5") + b"\x5a" * 4096
         card = work / "card"
 
-        def run(cut, signal="", again=False, old=None, new=new, action="write"):
+        def run(cut, signal="", again=False, old=None, new=new, action="write", lost=0, **more):
             (work / "count").write_text("0")
             (work / "new").write_bytes(new)
             before = card_before if old is None else card_before[:AT] + old + card_before[AT + AREA:]
@@ -116,12 +132,12 @@ def main():
                 card.write_bytes(before)
                 (work / "backup").unlink(missing_ok=True)
             env = dict(os.environ, PATH=f"{work}/bin:{os.environ['PATH']}", CARD=str(card), CUT=str(cut),
-                       COUNT=str(work / "count"), SIGNAL=signal, BIRD_UBOOT_BACKUP=str(work / "backup"), TMPDIR=str(work))
+                       COUNT=str(work / "count"), SIGNAL=signal, BIRD_UBOOT_BACKUP=str(work / "backup"), TMPDIR=str(work), LOST=str(lost), **more)
             done = subprocess.run(["sh", str(work / "flash.sh"), action, str(card), str(work / "new")],
                                   env=env, capture_output=True, text=True)
             after = card.read_bytes()
             assert after[:AT] == before[:AT] and after[AT + AREA:] == before[AT + AREA:], "wrote outside the area"
-            if old is None:
+            if old is None and (work / "backup").exists():
                 assert (work / "backup").read_bytes() == before[AT:AT + AREA]
             return done, after[AT:AT + AREA], int((work / "count").read_text())
 
@@ -156,6 +172,17 @@ def main():
             _, area, _ = run(cut, old=after.ljust(AREA, b"\xa5"))
             assert whole_copy(area, (after,)) and (starts(area, (after, new)) is not None or area[4:12] != b"eGON.BT0"), cut
         copies(run, card, work)
+        lost(run)
+        # A file that is not whole is not written, unless somebody insists.
+        broken = new[:-6] + b"BROKEN"
+        for action, file in (("write", broken), ("restore", broken.ljust(AREA, b"\xa5"))):
+            done, area, writes = run(0, new=file, action=action)
+            assert done.returncode == 1 and writes == 0 and "a test; nothing written" in done.stderr, done.stderr
+            done, area, writes = run(0, new=file, action=action, BIRD_UBOOT_BROKEN="yes")
+            assert done.returncode == 0 and area.startswith(broken) and "written nevertheless" in done.stdout, done.stderr
+        # A backup of a loader that is not whole is made, and said to be no way back.
+        done, area, _ = run(0, old=broken.ljust(AREA, b"\xa5"), new=old)
+        assert done.returncode == 0 and area.startswith(old) and "neither is this backup" in done.stdout, done.stdout
     print("ok - a power cut never leaves a first stage with half its images")
 
 

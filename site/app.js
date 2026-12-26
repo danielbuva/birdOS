@@ -9,8 +9,6 @@
   const CONVERTER_URL = "";
   // The side-by-side film, once it is published.
   const FILM_URL = "";
-  // Restart to menu, in milliseconds: measured on a handheld (docs/BOOT_STAGES.md).
-  const RESTART = 970;
   const $ = id => document.getElementById(id);
   const all = (q, root) => Array.from((root || document).querySelectorAll(q));
   const STILL = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -530,7 +528,7 @@
   function draw() {
     menu.set(B.menuState());
     if (worn !== B.S.look) { worn = B.S.look; said = ""; screen.show(worn); repaint(); }
-    drawHello(); drawStep(); drawWhy();
+    drawHello(); drawStep();
     // The card's list can arrive after the text is open.
     if (reading === "q-update") drawUpdate();
   }
@@ -546,7 +544,6 @@
     else if (step === "ready") drawReady();
     if (place_ === "install") drawInstall();
   }
-  function drawWhy() { $("why-yours").textContent = B.looks().length + 1 + " themes, " + B.systems.length + " systems and " + B.apps().length + " apps to choose from. Only yours go on the card."; }
 
   // ---------- We convert your card ----------
   function wireMove() {
@@ -563,35 +560,6 @@
     $("old-card").textContent = from[0];
     if (STILL) { box.classList.add("moved"); return; }
     new IntersectionObserver(all => { if (all[all.length - 1].isIntersecting) go(); else clearTimeout(timer); }, { threshold: .4 }).observe(box);
-  }
-  function seen(box, run) {
-    const o = new IntersectionObserver(all => { if (all.some(e => e.isIntersecting)) { o.disconnect(); run(); } }, { threshold: .6 });
-    o.observe(box);
-  }
-
-  // ---------- Restart it ----------
-  function wireSpeed() {
-    const x = $("race").getContext("2d"), clock = $("clock"), b = $("restart"), m = birdMenu.make(menuData, art, () => {});
-    // The time was measured with the original menu, so that is what comes up, whatever look is on.
-    const on = () => { m.set(B.menuState()); m.go(""); x.drawImage(m.canvas, 0, 0); };
-    on();
-    const run = () => {
-      if (b.disabled) return;
-      b.disabled = true;
-      x.fillStyle = "#000"; x.fillRect(0, 0, 720, 480);
-      const from = performance.now();
-      const tick = () => {
-        const t = performance.now() - from;
-        clock.textContent = (Math.min(t, RESTART) / 1000).toFixed(2);
-        if (t < RESTART) { requestAnimationFrame(tick); return; }
-        on();
-        b.disabled = false;
-        b.focus({ preventScroll: true });
-      };
-      requestAnimationFrame(tick);
-    };
-    clock.textContent = (RESTART / 1000).toFixed(2);
-    b.addEventListener("click", run);
   }
 
   // ---------- Short texts ----------
@@ -749,7 +717,7 @@
   // Every name an earlier page had, and where it is now. A question that is gone opens Help.
   const OLD = { home: "", top: "", start: "make-start", plays: "make-games", add: "make-games", parts: "make-games", looks: "make-look", themes: "make-look", look: "make-look", apps: "make-apps", "home-screen": "make-prefs", language: "make-prefs",
     languages: "make-prefs", "fine-tune": "make-prefs", tiles: "make-prefs", "menu-layout": "make-prefs", build: "make-review", get: "make-review", make: "make-review", summary: "make-review", card: "make-review", share: "make-review", send: "make-ready", source: "make-review",
-    converter: "moving", "q-move": "moving", folders: "systems", included: "systems", speed: "why", "update-file": "q-update", making: "roadmap", "good-to-know": "about" };
+    converter: "moving", "q-move": "moving", folders: "systems", included: "systems", speed: "q-speed", "update-file": "q-update", making: "roadmap", "good-to-know": "about" };
   const TITLE = document.title;
   let step = "", place_ = "home", reading = "", port = 0;
 
@@ -849,7 +817,7 @@
   }
 
   function wire() {
-    wireConsole(); wireMove(); wireSpeed();
+    wireConsole(); wireMove();
     $("look-more").addEventListener("click", moreLooks);
     $("look-find").addEventListener("input", drawLooks);
     const dice = e => { const l = B.looks().filter(id => id !== B.S.look); wear(l[Math.floor(Math.random() * l.length)], e); };
@@ -901,7 +869,7 @@
     B.on(() => { draw(); if (step) drawBar(); });
     marks();
     wire();
-    menu.set(B.menuState()); worn = B.S.look; screen.show(worn); repaint(); drawWhy();
+    menu.set(B.menuState()); worn = B.S.look; screen.show(worn); repaint();
     go(true);
     document.body.classList.add("ready");
   }).catch(e => {

@@ -161,8 +161,15 @@ setting	game-language off
 setting	haptics light
 setting	haptics medium
 setting	haptics strong
+setting	language de
 setting	language es
+setting	language fr
+setting	language it
+setting	language ja
+setting	language ko
 setting	language pt
+setting	language ru
+setting	language zh
 setting	lock-mode kids
 setting	low-light 10
 setting	low-light 15
