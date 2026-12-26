@@ -276,8 +276,8 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
                     "transition_boost"}, asks
     assert set(re.findall(r'"\$\{?([A-Z_]+)[^"]*"(?= [a-z])', body)) == {"CONTENT_CLIENT", "LINK"}
     before = re.search(r"^wait_content_cleanup\n(.*?)^$", shell, re.M | re.S)[1].split()
-    assert before == ["closing_left", "player_enter", "tidy_link", "start_save_adoption", "start_library_index",
-                      "start_app_hooks", "show_start_picture"], before
+    assert before == ["player_enter", "tidy_link", "start_save_adoption", "start_library_index", "start_app_hooks",
+                      "show_start_picture"], before
     # What starts the shell's part must not start a game that is on record.
     assert '10) consume_handoff_action && first_game ;;' in shell
 print(f"PASS first game: {len(jobs) + 9} cases, 60 races ({winners.count('first')} to the program, {winners.count('shell')} to the shell)")

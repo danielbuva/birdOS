@@ -298,7 +298,7 @@ static const char *switch_picked(char *text, const char *invocation)
     return end + 1;
 }
 
-static int end_foreground(struct scope *s, struct lease *l, const struct timespec *t);
+static int end_foreground(struct scope *s, struct lease *l, const struct timespec *t, bool menu);
 static int switch_game(struct scope *s)
 {
     static char text[SWITCH_LOG + 1];
@@ -359,7 +359,7 @@ ask:
     int n = snprintf(request, sizeof(request), "%s\n%c\n%s\n%s\n%s\n", l.invocation, kind, to->core, name, games[at]);
     if (n >= (int)sizeof(request) || !store(SWITCH_WANTED, request))
         return 1;
-    int result = end_foreground(s, &l, &t);
+    int result = end_foreground(s, &l, &t, false);
     /* Its owner has confirmed the switch by now, or never will. */
     if (result)
         unlink(SWITCH_WANTED);

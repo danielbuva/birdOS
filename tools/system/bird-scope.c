@@ -816,7 +816,9 @@ static int launch(struct scope *s)
 #endif
 #define EXIT_LOG LOGS "/content-exit-latest.log"
 #define NOT_TRIED 3
-static int end_foreground(struct scope *s, struct lease *l, const struct timespec *t)
+/* menu: it comes next, so it may come first. A switch to another game needs this one's
+ * owner to the end, which says how it ended (confirm_switch). */
+static int end_foreground(struct scope *s, struct lease *l, const struct timespec *t, bool menu)
 {
     int reply = memfd_create("exit", MFD_CLOEXEC);
     if (reply < 0 || dup2(reply, 1) < 0)
@@ -827,7 +829,7 @@ static int end_foreground(struct scope *s, struct lease *l, const struct timespe
         close(fd);
     }
     printf("Bird foreground exit request uptime=%lld.%02ld\n", (long long)t->tv_sec, t->tv_nsec / 10000000);
-    int result = complete(s, true, l);
+    int result = complete(s, true, menu ? l : NULL);
     if (behind_menu()) {
         for (; result != GONE; result = see_out(s, ticks_now(), 0))
             usleep(250000); /* killed, and only the card holds it */
@@ -850,7 +852,7 @@ static int exit_chord(struct scope *s)
     clock_gettime(CLOCK_BOOTTIME, &t);
     if (present(CLOSING)) /* pressed again, in the menu */
         return 0;
-    int result = native && foreground(s, &l) ? end_foreground(s, &l, &t) : NOT_TRIED;
+    int result = native && foreground(s, &l) ? end_foreground(s, &l, &t, true) : NOT_TRIED;
     if (result == NOT_TRIED)
         goto script;
     if (result)

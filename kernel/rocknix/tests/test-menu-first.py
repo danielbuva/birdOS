@@ -306,6 +306,36 @@ def closer_dies(tools):
     return "somebody else saw it out"
 
 
+def nobody_closes(tools):
+    """The same with a person in the menu: only the file's end lets the game they chose
+    start. The supervisor's own loop, and its menu is a program that waits like ours."""
+    owner, group = start(tools, "saves 3")
+    leaving = program("exit")
+    in_front(owner)
+    text = (ROOT / "kernel/rocknix/stock-root/supervisor.sh").read_text()
+    parts = [re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", text, re.M | re.S)[0]
+             for name in ("closing_wait", "closing_watch", "reap_launcher")]
+    menu = CHECK / "menu"
+    menu.write_text(f"#!/bin/sh\ntouch {CHECK}/menu-there\nwhile [ -e {CLOSING} ]; do sleep .02; done\nexit 10\n")
+    menu.chmod(0o755)
+    begin = time.monotonic()
+    shell = subprocess.Popen(["bash", "-c", "".join((
+        "command_not_found_handle() { :; }\n", *parts, f"CLOSING={CLOSING}\nCONTENT_CLIENT={CHECK}/bin/bird-scope\n",
+        f"LAUNCHER={menu}\nFIRST_FRAME=/none\nrun_games() {{ exit 0; }}\n", text[text.rindex("\nwhile :; do\n"):]))],
+                             start_new_session=True)
+    until((CHECK / "menu-there").exists, "no menu")
+    time.sleep(.2)
+    leaving.kill()
+    leaving.wait()
+    try:
+        assert shell.wait(8) == 0 and 1 < time.monotonic() - begin < 5
+    except subprocess.TimeoutExpired:
+        os.killpg(shell.pid, signal.SIGKILL)
+        raise
+    all_gone(group, logged=False)
+    return "the chosen game was let go"
+
+
 def owner_dies(tools):
     """The game's owner is gone before it hears. What cleans up after it leaves the port alone."""
     owner, group = start(tools, "saves 3")
@@ -338,7 +368,30 @@ def another_closes(tools):
     return "the first file was never replaced"
 
 
-CASES = [saves, off, silent, old_buttons, refuses, deaf, packs, closer_dies, owner_dies, another_closes]
+def switches(tools):
+    """Straight to another game: that one comes next, not the menu, and only this one's
+    owner can say that it ended well."""
+    owner, group = start(tools, "saves 2")
+    other = PORT.with_name("Other.sh")
+    other.write_text("")
+    (CHECK / "pad").touch()
+    invocation = re.search(r"[0-9a-f]{32}", RECORD.read_text()).group()
+    (LATEST.parents[1] / "state/recent.txt").write_text(f"{other}\n{PORT}\n")
+    now = time.clock_gettime(time.CLOCK_BOOTTIME)
+    (RUN / "switch-pick").write_text(f"{invocation}\n{int(now * 1000)}\n{other}\n")
+    leaving = program("switch")
+    time.sleep(1)
+    assert owner.poll() is None and not CLOSING.exists() and (RUN / "switch-wanted").exists(), log()
+    code = owner.wait(5)
+    assert code != TOLD and leaving.wait(2) == 0, (code, log())
+    assert (RUN / "switch-next").read_text() == f"3\nportmaster\nOTHER\n{other}\n", repr((RUN / "switch-next").read_text())
+    assert not leases() and not (RUN / "switch-wanted").exists()
+    assert (CHECK / "save").read_text().endswith("end asked=1")
+    return "the next game was confirmed"
+
+
+CASES = [saves, off, silent, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
+         another_closes, switches]
 
 
 def main():
@@ -372,7 +425,8 @@ def main():
             subprocess.run([cc, "-O1", "-Wall", "-Wextra", "-Werror", "-o", tools / "game", Path(name, "game.c")], check=True)
             subprocess.run([cc, *flags, "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                             f'-DCGROUP_SLICE="{CGROUP}/system.slice/"', '-DGAIN_PROGRAM="/run/bird/check/gain"',
-                            '-DSAVE_VOLUMES="/storage"', f"-I{name}", "-o", tools / "bird-scope",
+                            '-DSAVE_VOLUMES="/storage"', '-DSWITCH_PAD="/run/bird/check/pad"',
+                            '-DSWITCH_VIEW="/proc/self/ns/mnt"', f"-I{name}", "-o", tools / "bird-scope",
                             ROOT / "tools/system/bird-scope.c", *libs], check=True)
             wanted = [c for c in CASES if len(sys.argv) < 2 or c.__name__ in sys.argv[1:]]
             runs = [(c, subprocess.Popen(["unshare", "-mn", "--propagation", "private", sys.executable, "-B", __file__,

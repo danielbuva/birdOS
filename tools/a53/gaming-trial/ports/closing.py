@@ -3,7 +3,7 @@
   closing.py run OUT KIND ARM N   N times: start it, leave with Select + Start, and look whether its save, the script's own
                                   last steps, its log and the mounts are whole, and how long the menu took
   closing.py while OUT            the menu first, on the port the menu stands on: what a person does while it still closes. The same port chosen at once, the
-                                  buttons pressed again, the lid closed, and the program that waits for it killed
+                                  buttons pressed again, the lid closed, the program that waits for it killed, and a port that hangs
   closing.py away                 their folder and scripts are gone"""
 import os, shutil, sys
 
@@ -146,6 +146,14 @@ def meanwhile(out):
     time.sleep(3)
     left(10)
     wait(lambda: not busy() and not claims(), 60, 'the port stayed')
+    # 5. It hangs and hears nothing. Four seconds, then it is ended. The menu is there meanwhile.
+    begin('six', 10)
+    game = int(text('notes.txt').split()[3])
+    os.kill(game, 19)
+    t, usable = left(10)
+    old = marker()
+    wait(lambda: not busy() and not claims(), 60, 'the port stayed')
+    say('it hangs', menu_ms=usable, gone_ms=round((now() - t) * 1000), game_gone=not os.path.exists(f'/proc/{game}'), menu_stayed=marker() == old and bool(menu()))
 
 
 def main_run(out, kind, arm, n):

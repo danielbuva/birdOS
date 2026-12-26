@@ -460,13 +460,18 @@ index, updates, the save queue, the second card, clips. So they wait for this on
 draws nothing (it packs its save) gets the 20 seconds too; one that goes on with its pictures didn't hear and doesn't.
 
 **When something dies.** The owner of the file holds a lock on it for as long as it works. If the lock is free, whoever runs `bird-scope closed` takes over with
-the time that is left, and doesn't ask the port again. A restarted supervisor does that behind the menu. If the game's first owner died too,
-`bird-scope recover` sees the file and leaves the port alone.
+the time that is left, and doesn't ask the port again. The supervisor starts one beside each menu that comes while a port closes, because the menu
+itself only waits for the file to go. It stands by for 27 s and is gone. If the game's first owner died too,
+`bird-scope recover` sees the file and leaves the port alone. Whatever happens, nothing waits in the menu for longer than 28 s: then the menu is left
+all the same, and the supervisor asks once more before it starts anything.
+
+**Not for a [switch to another game](GAME_SWITCH.md).** That game comes next, not the menu, and only the owner of the first can say that it ended
+well. So a switch from a port waits for it as before.
 
 **Measured on C** (build 21, by hand, four times with two real ports): the menu's picture was on the panel 12.1 to 18.7 ms after the port lost the display, with
 no picture between the two, and the ports lived on and could take the display back. Not measured: from the buttons to a usable menu.
 
-`test-menu-first.py` runs the real owner and the real exit program through eleven cases, `test-shutdown-open-game.py` restarts and switches off
+`test-menu-first.py` runs the real owner and the real exit program through its twelve cases, `test-shutdown-open-game.py` restarts and switches off
 behind a closing port, `test-bird-gain.py` mutes with a real sound server, and `test-bird-kiosk.sh` asks the real compositor. What only a unit can show:
 the real panel, a real controller file, how the menu feels beside a port that saves, and memory with both open.
 

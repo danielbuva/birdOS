@@ -138,6 +138,7 @@ menu ([bird-closing.h](../launcher/bird-closing.h)) works as always:
 - **What would leave the menu waits:** a game, also the same one, an app, a restart. The toast says so after 0.3 s, "Alter
   Ego opens next", and stays. It starts within 20 ms of the other game's end. Sleep never waits.
 - **Taking it back:** B, or moving on. Another choice replaces it. A restart or power off is taken back by B only.
+- **A game that never goes:** after 28 s the menu is left all the same, and the supervisor asks once more and says no.
 - **Cost:** one failed `open` when the menu starts, and nothing after that. While a game closes, one `open` every
   100 ms, or 20 ms while something waits.
 

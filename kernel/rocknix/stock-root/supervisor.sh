@@ -767,12 +767,12 @@ closing_wait() {
 	return "$result"
 }
 
-# One that was closing behind the last menu, in case its owner is gone too. The menu
-# doesn't wait for it, only what was chosen there does.
-closing_left() {
+# The menu only waits for the file to go, and who removes it may die like any program.
+# So this stands by beside each menu that comes while a port closes, takes over then,
+# and ends after 27 s.
+closing_watch() {
 	[ -e "$CLOSING" ] || return 0
 	"$CONTENT_CLIENT" closed </dev/null >/dev/null 2>&1 &
-	[ ! -e "$HANDOFF_ACTION" ] || closing_wait || :
 }
 
 # A game still open: end it as its exit buttons do, before anything else. PID 1's
@@ -1596,6 +1596,7 @@ service_handoff_action() {
 	# settled before that runs. One that stopped without a choice is not.
 	[ ! -e "$FIRST_FRAME" ] || [ ! -e "$HANDOFF_ACTION" ] ||
 		! read_completed_handoff_action || settle_selectors
+	[ ! -e "$HANDOFF_ACTION" ] || closing_wait || :
 	dispatch_handoff_action
 	# Preserve the existing behavior for a runner or poweroff-client failure:
 	# those results resume the launcher rather than becoming health failures.
@@ -1999,7 +2000,6 @@ run_portmaster() {
 # predecessor waited for is ours to wait for again, now without its result.
 [ ! -s "$FIRST_GAME" ] || [ -e "$HANDOFF_ACTION" ] || join_first_game || :
 wait_content_cleanup
-closing_left
 player_enter
 tidy_link
 start_save_adoption
@@ -2088,6 +2088,7 @@ while :; do
 	dpad_reset
 	"$LAUNCHER" ${SWITCHED:+"$SWITCHED"} &
 	LAUNCHER_PID=$!
+	closing_watch
 	SWITCHED=
 	if ! mark_healthy "$LAUNCHER_PID"; then
 		if launcher_exited "$LAUNCHER_PID"; then

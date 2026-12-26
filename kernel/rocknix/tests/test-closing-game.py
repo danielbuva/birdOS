@@ -37,7 +37,7 @@ def box(shown, usual):
     return min(columns), rows[0], max(columns) + 1, rows[-1] + 1
 
 
-def run(tmp, film, name, script, closing=GAME, many=0, ready=True):
+def run(tmp, film, name, script, closing=GAME, many=0, ready=True, watched=True):
     """What the menu did: where it ended, its frames by number, and the noted ones."""
     at = tmp/name
     make_card(at/"storage")
@@ -55,13 +55,14 @@ def run(tmp, film, name, script, closing=GAME, many=0, ready=True):
     elif closing:
         file.write_text(f"version=2\npath={closing}\n")
     (at/"script").write_text(script)
-    done = subprocess.run([film, at, at/"script"], capture_output=True, check=True, timeout=60)
-    frames = [done.stdout[i:i + SIZE] for i in range(0, len(done.stdout), SIZE)]
+    done = subprocess.run([film, at, at/"script"], stdout=subprocess.PIPE if watched else subprocess.DEVNULL,
+                          stderr=subprocess.PIPE, check=True, timeout=60)
+    frames = [done.stdout[i:i + SIZE] for i in range(0, len(done.stdout), SIZE)] if watched else []
     said = done.stderr.decode(errors="replace")
     left = re.search(r"menu left with (\d+) after (\d+) frames", said)
     marks = {name: int(number) for number, name in re.findall(r"^frame (\d+) (\S+)", said, re.M)}
     request = at/"run/bird/bird-launch-request"
-    return {"action": int(left[1]) if left else 0, "end": len(frames), "frames": frames, "marks": marks,
+    return {"action": int(left[1]) if left else 0, "end": int(left[2]) if left else len(frames), "frames": frames, "marks": marks,
             "at": lambda mark: frames[marks[mark]], "request": request.read_text() if request.exists() else ""}
 
 
@@ -131,6 +132,12 @@ def check(tmp, look):
     assert not kept["action"]
     sleep = go("sleep", QUIT + "300 a\n1500 .\n")
     assert sleep["action"] and sleep["end"] - sleep["marks"]["before"] <= 11
+
+    # One that never goes: what waits is let out after 28 s, the supervisor asks once more. Nothing else is.
+    for what, words, done in (("game", LIST + "300 a\n", none), ("restart", QUIT + "300 d\n300 a\n", off)):
+        stuck = go(f"stuck-{what}", words + "100 p asked\n27500 p waits\n3000 .\n", watched=False)
+        assert stuck["action"] == done["action"] and 0 < stuck["end"] - stuck["marks"]["waits"] <= 30, stuck
+    assert not go("stuck", LIST + "60000 .\n", watched=False)["action"]
 
     # What another program says: once until the handheld is switched off, and not to a child.
     said = "600 .\n400 N notice 3000 box-art-finished\n1000 p first\n4000 p over\n"
