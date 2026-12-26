@@ -17,6 +17,7 @@
 #include <unistd.h>
 
 #include "bird-kit.h"
+#include "bird-read.h"
 
 enum { KNOWN = 1024, FOUND = 256, PATH = 512, ASKS = 32 };
 
@@ -72,14 +73,23 @@ static bool split(const char *game, char *folder, size_t size, const char **name
     return true;
 }
 
+static void list_error(void)
+{
+    kit_page("TRANSLATIONS AND HACKS");
+    kit_message("TRANSLATIONS AND HACKS", "Couldn't open it.");
+}
+
 /* The records of one folder (NULL: all), one line at a time. */
 static bool records(const char *folder, void (*each)(char *const field[5]))
 {
-    FILE *file = fopen(RECORDS, "re");
+    FILE *file = bird_read(RECORDS);
     char line[2048], want[PATH];
     bool any = false;
-    if (!file)
+    if (!file) {
+        if (each && errno != ENOENT)    /* patches_has may run without a screen */
+            list_error();
         return false;
+    }
     snprintf(want, sizeof(want), "ROMS/%s", folder ? folder : "");
     while (fgets(line, sizeof(line), file)) {
         char *rest = line, *field[5];
@@ -92,6 +102,8 @@ static bool records(const char *folder, void (*each)(char *const field[5]))
         if (each)
             each(field);
     }
+    if (each && ferror(file))
+        list_error();
     fclose(file);
     return any;
 }
@@ -112,30 +124,40 @@ static void copy_column(char *to, size_t room, const char *from)
 
 enum { UNGROUPED = -2 };
 
-static void load(void)
+static void load_row(char *line)
 {
-    FILE *file = fopen(INDEX, "re");
-    char line[512];
-    p.count = 0;
-    if (!file)
+    if (p.count >= KNOWN)
         return;
-    while (p.count < KNOWN && fgets(line, sizeof(line), file)) {
-        char *rest = line, *field[8];
-        struct known *k = p.known + p.count;
-        line[strcspn(line, "\n")] = 0;
-        for (int i = 0; i < 8; i++)
-            field[i] = rest ? strsep(&rest, "\t") : "";
-        if (!*field[7])
-            continue;
-        k->crc = (uint32_t)strtoul(field[0], NULL, 16);
-        k->size = atoll(field[1]);
-        copy_column(k->folder, sizeof(k->folder), field[2]);
-        copy_column(k->kind, sizeof(k->kind), field[3]);
-        copy_column(k->about, sizeof(k->about), field[4]);
-        copy_column(k->page, sizeof(k->page), field[5]);
-        k->next = UNGROUPED;
-        p.count++;
+    char *rest = line, *field[8];
+    struct known *k = p.known + p.count;
+    line[strcspn(line, "\n")] = 0;
+    for (int i = 0; i < 8; i++)
+        field[i] = rest ? strsep(&rest, "\t") : "";
+    if (!*field[7])
+        return;
+    k->crc = (uint32_t)strtoul(field[0], NULL, 16);
+    k->size = atoll(field[1]);
+    copy_column(k->folder, sizeof(k->folder), field[2]);
+    copy_column(k->kind, sizeof(k->kind), field[3]);
+    copy_column(k->about, sizeof(k->about), field[4]);
+    copy_column(k->page, sizeof(k->page), field[5]);
+    k->next = UNGROUPED;
+    p.count++;
+}
+
+static void installed_list(void)
+{
+    FILE *file = bird_read(INDEX);
+    char line[PATCHES_LINE];
+    if (!file) {
+        if (errno != ENOENT)
+            list_error();
+        return;
     }
+    while (p.count < KNOWN && fgets(line, sizeof(line), file))
+        load_row(line);
+    if (ferror(file))
+        list_error();
     fclose(file);
 }
 
@@ -599,6 +621,11 @@ static bool details(const struct row *r)
 
 int patches_open(const char *game)
 {
+    return patches_open_from(game, NULL);
+}
+
+int patches_open_from(const char *game, bool (*read_list)(patches_row))
+{
     static struct known known[KNOWN];
     static struct row rows[FOUND];
     static struct ask asks[ASKS];
@@ -610,7 +637,12 @@ int patches_open(const char *game)
     p.known = known;
     p.rows = rows;
     p.asks = asks;
-    load();
+    if (!read_list)
+        installed_list();
+    else if (!read_list(load_row)) {
+        list_error();
+        return PATCHES_TO_MENU;
+    }
     if (game) {
         if (split(game, folder, sizeof(folder), &name)) {
             snprintf(system, sizeof(system), "%.*s", (int)strcspn(folder, "/"), folder);

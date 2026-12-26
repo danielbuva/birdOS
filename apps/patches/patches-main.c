@@ -11,27 +11,7 @@
 #include "bird-kit.h"
 #include "patches.h"
 
-enum { BLOCK = 8192 };
-
-/* Most starts already have the right list. Compare the bytes before writing
- * a new copy and waiting for the card. Equal lengths alone are not enough. */
-static bool same_list(int in, const char *to, off_t size, char *text)
-{
-    int old = open(to, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
-    if (old < 0)
-        return false;
-    struct stat st;
-    char saved[BLOCK];
-    bool same = !fstat(old, &st) && S_ISREG(st.st_mode) && st.st_size == size;
-    for (off_t at = 0; same && at < size;) {
-        ssize_t n = pread(in, text, BLOCK, at);
-        same = n > 0 && read(old, saved, n) == n && !memcmp(text, saved, n);
-        if (same)
-            at += n;
-    }
-    close(old);
-    return same;
-}
+enum { BLOCK = 16384 };
 
 static bool replace_list(int in, const char *to, char *text)
 {
@@ -52,13 +32,54 @@ static bool replace_list(int in, const char *to, char *text)
     return true;
 }
 
-static bool publish(void)
+/* Compare whole blocks before splitting the package into the same lines as
+ * fgets on the card. An unchanged list takes one pass over each copy. */
+static bool read_package(int in, const char *to, off_t size, patches_row row)
+{
+    char text[BLOCK], saved[BLOCK], line[PATCHES_LINE];
+    size_t used = 0;
+    int old = open(to, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
+    struct stat st;
+    bool same = old >= 0 && !fstat(old, &st) && S_ISREG(st.st_mode) && st.st_size == size;
+    off_t at = 0;
+    while (at < size) {
+        ssize_t n = pread(in, text, BLOCK, at);
+        if (n <= 0)
+            break;
+        at += n;
+        if (same && (read(old, saved, n) != n || memcmp(text, saved, n)))
+            same = false;
+        for (size_t i = 0; i < (size_t)n;) {
+            size_t take = sizeof(line) - 1 - used;
+            if (take > (size_t)n - i)
+                take = (size_t)n - i;
+            const char *end = memchr(text + i, '\n', take);
+            if (end)
+                take = (size_t)(end - (text + i)) + 1;
+            memcpy(line + used, text + i, take);
+            used += take;
+            i += take;
+            if (end || used == sizeof(line) - 1) {
+                line[used] = 0;
+                row(line);
+                used = 0;
+            }
+        }
+    }
+    if (old >= 0)
+        close(old);
+    if (used) {
+        line[used] = 0;
+        row(line);
+    }
+    return at == size && (same || replace_list(in, to, text));
+}
+
+static bool publish(patches_row row)
 {
     const char *app = getenv("BIRD_APP"), *to = getenv("BIRD_PATCH_INDEX");
-    char from[512], text[BLOCK];
+    char from[512];
     struct stat st;
-    if (!app)
-        return true;
     if (!to) {
         to = "/storage/bird-data/Bird/patches/patch-index.tsv";
         mkdir("/storage/bird-data/Bird/patches", 0755);
@@ -68,8 +89,7 @@ static bool publish(void)
     int in = open(from, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     if (in < 0)
         return false;
-    bool ok = !fstat(in, &st) && S_ISREG(st.st_mode) &&
-              (same_list(in, to, st.st_size, text) || replace_list(in, to, text));
+    bool ok = !fstat(in, &st) && S_ISREG(st.st_mode) && read_package(in, to, st.st_size, row);
     close(in);
     return ok;
 }
@@ -78,12 +98,8 @@ int main(int argc, char **argv)
 {
     if (!kit_open(0))
         return 1;
-    if (publish())
-        patches_open(argc > 1 && strchr(argv[1], '/') ? argv[1] : NULL);
-    else {
-        kit_page("TRANSLATIONS AND HACKS");
-        kit_message("TRANSLATIONS AND HACKS", "Couldn't open it.");
-    }
+    const char *game = argc > 1 && strchr(argv[1], '/') ? argv[1] : NULL;
+    patches_open_from(game, getenv("BIRD_APP") ? publish : NULL);
     kit_close();
     return 0;
 }

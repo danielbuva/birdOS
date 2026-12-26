@@ -96,6 +96,7 @@ class Screen(unittest.TestCase):
         self.assertEqual(self.run_screen("down", "down", "a", "b", "b"), expected)
 
     def test_only_publish_changes(self):
+        expected = self.run_screen("b")
         app = self.work / "package"
         app.mkdir()
         self.env["BIRD_APP"] = str(app)
@@ -105,6 +106,7 @@ class Screen(unittest.TestCase):
         self.index.unlink()
         status, first = self.run_screen("b")
         self.assertEqual(status, 0)
+        self.assertEqual((status, first), expected)
         self.assertEqual(self.index.read_bytes(), source.read_bytes())
         # Keep a link to rule out another copy with the same bytes.
         old = self.work / "old"
@@ -115,6 +117,11 @@ class Screen(unittest.TestCase):
         self.index.write_bytes(source.read_bytes()[:-2] + b"1\n")
         self.assertEqual(self.run_screen("b"), (status, first))
         self.assertFalse(old.samefile(self.index))
+        self.assertEqual(self.index.read_bytes(), source.read_bytes())
+        # A long line straddles two blocks. fgets reads it in pieces of 511
+        # bytes, then reads the final valid row without a trailing newline.
+        source.write_bytes(b"\0\n" * 8189 + b"x" * 511 + line.rstrip("\n").encode())
+        self.assertEqual(self.run_screen("b"), expected)
         self.assertEqual(self.index.read_bytes(), source.read_bytes())
         kept = self.index.read_bytes()
         source.unlink()
@@ -156,6 +163,18 @@ class Screen(unittest.TestCase):
         self.records.write_bytes(b"\t" * 40 + b"\n" + b"y" * 9000)
         (self.roms / "GBA/bad.zip").write_bytes(b"PK\5\6" + b"\xff" * 18)
         self.assertEqual(self.run_screen("b")[0], 0)
+
+    def test_unreadable_list(self):
+        self.index.write_text("")
+        self.records.write_text("")
+        for path in (self.index, self.records):
+            path.unlink()
+            os.mkfifo(path)
+            status, seen = self.run_screen("b", "b")
+            self.assertEqual(status, 0)
+            self.assertNotEqual(seen[0], seen[1])
+            path.unlink()
+            path.write_text("")
 
 
 if __name__ == "__main__":
