@@ -70,8 +70,8 @@
   "core/genesis_plus_gx.tgz": {
     "evidence": [
       "tools/system/cores.sh",
-      "core/genesis_plus_gx.tgz:LICENSE.txt, sha256:0a2318b0d9f8ad4cb0c34f8072231417673bcc775746e660cd418b83a9d17600",
-      "core/genesis_plus_gx.tgz:libretro/libretro.c, sha256:4622426e697f692c89ff0d049f3bfcbc2a58e44fc2d393bbdd8302f65fc9b15c",
+      "core/genesis_plus_gx.tgz:LICENSE.txt, sha256:642c163624269243d1f6b29d759d4e3a2d161bdc272c90d82ecbeec82ae26755",
+      "core/genesis_plus_gx.tgz:libretro/libretro.c, sha256:1f367545fedb7dd0e046bdd268e8141aad8db29fbc6e413271f89876562903d7",
       "core/genesis_plus_gx.tgz:core/ntsc/license.txt, sha256:319daefe38ebeead3df178e5937898a52d67c0c795f54f1c0bb10ac3b9cffb63",
       "core/genesis_plus_gx.tgz:libretro/deps/lzma-19.00/LICENSE, sha256:06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5",
       "core/genesis_plus_gx.tgz:libretro/deps/zstd/LICENSE, sha256:7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8"
@@ -85,7 +85,7 @@
       "tools/system/genesis-start.patch"
     ],
     "restriction": "non-commercial",
-    "sha256": "183f55d4784b6f38a0021cb13e8373318923bfc2e8109e0437f70b14a18372fa"
+    "sha256": "d8999bce1aee68488f95e02e21b2000406cc91611768c93c84a4aa9925e78b90"
   },
   "core/handy.tgz": {
     "evidence": [

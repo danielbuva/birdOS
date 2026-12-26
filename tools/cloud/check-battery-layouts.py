@@ -15,7 +15,7 @@ LOCKS = {
     "gambatte": "6924c76ba03dadddc6e97fa3660f3d3bc08faa94",
     "mgba": "0756cfb071bf1031b60777cfa02efa360a015c32",
     "gearsystem": "4819f8a7f2d3ba5c6d4562055bc5de0cdc612cbd",
-    "genesis_plus_gx": "e48a37173350b5aec2a6431add7c1a625d1f28bf",
+    "genesis_plus_gx": "5d0164bc3f6795c84bc1f0035554743d14604acc",
     "picodrive": "c4332d608c1005a46ce51236ade9894e0d32e52b",
     "fbneo": "09e45081253540b11199d44aa1f9b419e621c13c",
     "mame2003_plus": "5373e38e1091eb28f075513ecdc2575bafc8a5e3",
