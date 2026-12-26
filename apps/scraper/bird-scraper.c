@@ -1377,6 +1377,7 @@ static int screen(void)
         if (fetch && !asked_wifi && !over) {
             asked_wifi = true;
             phone_answer = -1;
+            wifi_ask_on("SCRAPER");
             if (phone_start())
                 watched[1] = (struct pollfd){ phone.out, POLLIN, 0 };
             else

@@ -93,6 +93,7 @@ static void line_ready(void *data)
 static bool radio_on(void)
 {
     struct pollfd watched[1];
+    wifi_ask_on("Guide");
     if (!online_start(&guide_line)) {
         online_trouble("Guide", guide_line.status);
         return false;

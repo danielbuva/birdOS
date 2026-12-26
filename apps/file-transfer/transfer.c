@@ -827,6 +827,7 @@ static int screen(void)
     show.set[0].events = show.set[1].events = POLLIN;
     show.ended = -1;
     bool drawn = false, ready = false;
+    wifi_ask_on(TITLE);
     if (online_start(&show.wifi))
         show.set[0].fd = show.wifi.out;
     kit_watch(show.set, 2, show_ready, NULL);

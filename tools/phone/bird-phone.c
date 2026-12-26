@@ -624,6 +624,7 @@ static int ask(const char *path)
     bool was_ready = false, opened = false;
     for (int i = 0; i < HTTP_CONNS + 2; i++)
         set[i].fd = -1;
+    wifi_ask_on(form.title);
     if (!online_start(&wifi)) {
         online_trouble(form.title, wifi.status);
         kit_close();

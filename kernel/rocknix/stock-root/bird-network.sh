@@ -1318,6 +1318,11 @@ case "${1:-}" in
 		wifi_unwant || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
 		exec "$BASH" "$0" stop force
 		;;
+	want)
+		# The switch alone, for an app's "Turn on": the app brings Wi-Fi up.
+		wifi_want
+		exit $?
+		;;
 	on)
 		wifi_want || exit 1
 		wifi_start
@@ -1362,7 +1367,7 @@ case "${1:-}" in
 		exit $?
 		;;
 	*)
-		printf 'usage: %s {start|start-interactive|stop [force|page|job]|on|off|wifi-connect SSID_HEX|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-saved|wifi-forget SSID_HEX|chip}\n' "$0" >&2
+		printf 'usage: %s {start|start-interactive|stop [force|page|job]|on|want|off|wifi-connect SSID_HEX|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-saved|wifi-forget SSID_HEX|chip}\n' "$0" >&2
 		exit 2
 		;;
 esac

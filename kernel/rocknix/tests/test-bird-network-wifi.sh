@@ -526,6 +526,12 @@ mkdir -p "$TMP/kept-both/state"
 run kept-both ready 0 wifi-start kept
 [ ! -s "$TMP/kept-both/state/systemctl" ] || fail 'off wins over a left switch'
 
+mkdir -p "$TMP/want/state"
+: >"$TMP/want/wifi-off"
+run want ready 0 want
+[ -e "$TMP/want/wifi-on" ] && [ ! -e "$TMP/want/wifi-off" ] && [ ! -s "$TMP/want/state/systemctl" ] ||
+	fail 'want switches Wi-Fi on and starts nothing'
+
 mkdir -p "$TMP/connect-gone/conn"
 cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/connect-gone/conn/"
 run connect-gone gone 70 wifi-connect "$(hex Hi)" </dev/null

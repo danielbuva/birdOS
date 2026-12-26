@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #define _GNU_SOURCE
 #include "bird-kit.h"
+#include "../../tools/phone/bird-wifi-ask.h"
 #include "radio.h"
 
 #include <dirent.h>
@@ -668,6 +669,7 @@ int main(int argc, char **argv)
         watched[i] = (struct pollfd){ .fd = -1, .events = POLLIN };
     watched[W_TIMER].fd = timerfd_create(CLOCK_BOOTTIME, TFD_NONBLOCK | TFD_CLOEXEC);
     kit_watch(watched, WATCHED, ready, NULL);
+    wifi_ask_on("LISTEN / RADIO");
     wifi_begin();
 
     struct kit_list list = { .label = home_label, .value = home_value };

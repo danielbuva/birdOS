@@ -1556,6 +1556,7 @@ int main(int argc, char **argv)
         watched[i] = (struct pollfd){ .fd = -1, .events = POLLIN };
     watched[W_TIMER].fd = timerfd_create(CLOCK_BOOTTIME, TFD_NONBLOCK | TFD_CLOEXEC);
     kit_watch(watched, WATCHED, ready, NULL);
+    wifi_ask_on("TV");
     if (online_start(&wifi))
         watched[W_WIFI].fd = wifi.out;
     else
