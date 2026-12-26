@@ -210,4 +210,12 @@ if True:
     app.kill()
     app.wait()
 
+    # mpv ended by force: the keeper ends by itself, and a stop after that finds nothing.
+    assert tell(f"take 0\n{folder}/01 first.wav") == 0
+    until(lambda: now() and now()[0] == "playing")
+    keeper_pid = int(subprocess.check_output(["pgrep", "-f", "-o", f"{keeper} keep"]))
+    subprocess.run(["pkill", "-KILL", "-P", str(keeper_pid)], check=True)
+    until(gone)
+    assert tell("stop") == 1
+
 print("ok")

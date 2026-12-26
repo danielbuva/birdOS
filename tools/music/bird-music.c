@@ -609,7 +609,10 @@ static int keep(const char *first)
             load(k.url, 0);
             k.stall_at = now + STALL_MS;
         }
-        while (waitpid(-1, NULL, WNOHANG) > 0) {}
+        /* A number that was collected may be another program's by now. */
+        for (pid_t gone; (gone = waitpid(-1, NULL, WNOHANG)) > 0;)
+            if (gone == k.player)
+                k.player = 0;
     }
     unlink(BIRD_MUSIC_SOCKET); /* nothing more is told to a keeper on its way out */
     if (k.player > 0) {
