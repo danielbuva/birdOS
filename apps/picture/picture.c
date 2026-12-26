@@ -139,9 +139,13 @@ static int chosen_for(int system, int setting)
 {
     char value[32], first[32];
     value_of(&now, system, setting, value, sizeof(value));
-    value_of(&usual, system, setting, first, sizeof(first));
-    if (setting == SHAPE && (!strcmp(value, first) || !strcmp(value, "core")))
-        return 0;
+    if (setting == SHAPE) {
+        if (!strcmp(value, "core"))
+            return 0;
+        value_of(&usual, system, setting, first, sizeof(first));
+        if (!strcmp(value, first))
+            return 0;
+    }
     if (!strcmp(value, "false") || !strcmp(value, "none"))
         strcpy(value, "0");
     for (int i = 0; i < 3 && choice[setting][i].label; i++)
@@ -250,7 +254,8 @@ static const char *look_scope(const char *line, size_t length, char words[LOOKS]
         const char *space = memchr(line, ' ', end - line);
         if (!space || space - line >= 16)
             return NULL;
-        snprintf(words[i], 16, "%.*s", (int)(space - line), line);
+        memcpy(words[i], line, (size_t)(space - line));
+        words[i][space - line] = 0;
         line = space + 1;
     }
     return line < end ? line : NULL;
