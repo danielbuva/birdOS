@@ -81,8 +81,7 @@ Pulse clients. Keep the ALSA fallback and Bluetooth and HDMI paths.
 
 [mesa-builtins.patch](mesa-builtins.patch) changes when Mesa creates GLSL's
 built-in functions: only when a shader misses the disk cache. It took 29 ms in
-every OpenGL ES process, the kiosk and its client both. See
-launch measurements.
+every OpenGL ES process, the kiosk and its client both.
 [mesa-readpixels.patch](mesa-readpixels.patch) reads pictures back
 [on the GPU](../../docs/EMULATORS.md#why-soulcalibur-and-f-zero-x-show-few-pictures).
 [mesa-order.patch](mesa-order.patch) puts what a start runs at the front of the
@@ -141,7 +140,7 @@ test](check-puae.c) to its objects. It uses the probe's legacy defaults
 and a scratch blank disk. Only the test intercepts CPU execution.
 Stella, Fuse, Gearsystem, Genesis Plus GX, Beetle PCE Fast and Gambatte run [check-continuity.py](check-continuity.py) after
 their build: a resumed authored game must repeat every picture and sample
-of the one that saved (evidence).
+of the one that saved.
 Snes9x runs [check-snes9x.py](check-snes9x.py): authored files with wrong headers and odd sizes may
 not end it, and interleaved ones must play
 ([evidence](../../docs/RETROARCH_LATENCY.md#a-snes-file-may-not-end-the-program)).
@@ -155,8 +154,7 @@ damaged states. It exercises four test cores that write files of their
 own. It also links the built frontend objects to test-only hotkeys for RAM saves,
 RAM loads, Undo Load and Undo Save. The test core can change its machine
 and battery before refusing a restore. Check the final frame, both
-battery copies and which point can still be undone. See
-mixed saves.
+battery copies and which point can still be undone.
 
 ### Core option ownership
 
@@ -182,7 +180,7 @@ registration. Copying that runtime table into a translation can change
 the original values. Keep other providers independent. To revert, remove the opt-in
 case in cores.sh, rebuild the affected core directories from their locked
 inputs and regenerate the relevant images and packs. Never edit an
-installed pack. See C measurements.
+installed pack.
 
 ## Firmware, kernel and early userspace
 
@@ -245,7 +243,7 @@ Bluetooth and shared configuration blobs and their license.
 
 ### START, the loader's part of a build
 
-On for build 22 (`START = 1` in card.py), host-tested, in no build yet. `build.sh start` compiles [START](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts) in seconds, without
+In build 22 and later (`START = 1` in card.py), host-tested. `build.sh start` compiles [START](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts) in seconds, without
 the network. With `START = 1` a build and a trial put it beside KERNEL and add `bird.start=1` to the selector, from which the second selector is made too.
 A damaged file stops the build. It carries zstd alone: Brotli's archive has to become an input before a build may ship a kernel in two halves. `bird.unfinished=1`
 in the selector says that bird-ready clears the loader's count of unfinished starts once applications are ready.
@@ -271,7 +269,7 @@ a file, a file of 4 GiB less one byte was cut to nothing (both upstream's,
 name could write over what lay between its two clusters or drop the name
 (`dosfstools-long-name.patch`, ours). [check-fsck.py](check-fsck.py) makes a
 card image for each and the build runs it. `fsck.fat` checks the start
-partition (BIRD) and nothing else on the handheld; no build has these yet.
+partition (BIRD) and nothing else on the handheld. Build 22 and later have these.
 
 RetroArch is built without Cloud Sync (`HAVE_CLOUDSYNC=0`). Its one record of
 what it last saw covers one save folder, and each system has its own here, so
@@ -368,7 +366,7 @@ on the independent kernel. Verify IRQ delivery and physical current separately.
 #### The limit while switched off
 
 Decided 2026-12-24: the charge limit holds while the handheld is off too.
-On main, host-tested only, on no handheld.
+In build 20 and later, not yet checked on a handheld.
 
 Stopping the charger does not last: the [AXP717 datasheet](https://dl.100ask.net/Hardware/MPU/R818-DshanPI-ROSx/AXP717_Datasheet_V1.0_en.pdf)
 gives its enable bit (REG 19H) a system reset, so it is on again at power
@@ -518,13 +516,13 @@ provokes it on a handheld.
 
 [h700-pll-idle.patch](h700-pll-idle.patch): changing the graphics chip's speed while it was
 idle waited 70 ms for a clock that is off, with the whole clock tree locked, and left a
-warning in the kernel's log. Closing the lid does that. In no build yet.
+warning in the kernel's log. Closing the lid does that. In build 22 and later.
 
 ### Pins asked for too early
 
 [sunxi-pin-ready.patch](sunxi-pin-ready.patch): a driver that asked for a pin while the pin
 driver was still starting got it without the bank's supply being counted, and giving it back
-left the count one short. It is told to come again instead. In no build yet.
+left the count one short. It is told to come again instead. In build 22 and later.
 
 ### H700 gamepad
 
@@ -693,7 +691,7 @@ for each. In build 18 the seven small files that hold up the start sat in
 six blocks (222 KB packed, 580 KB unpacked). Now they fill three, next to each
 other: PID 1 with two tiny files, `bird-ready` with `seatd`, and `bird-dev`
 with the library list. Checked with mksquashfs 4.6.1 and files of build 18's
-sizes, in no image yet. Keep these lines when you refresh the rest, and
+sizes. In build 20 and later. Keep these lines when you refresh the rest, and
 check the sums when one of the programs grows: each group must stay under
 131,072 bytes.
 
@@ -716,8 +714,7 @@ input. The other rows used Ubuntu's arm64 systemd 255 and the data of kbd
 
 Build 15's real SYSTEM (296,181,760 bytes, 899 MB unpacked, 2026-12-23) was
 unpacked and rebuilt with the same options. The rebuild without changes was
-297.3 MB, with the four rows below it was 288.8 MB, so they are worth 8.5 MB.
-On main, in no build.
+297.3 MB, with the four rows below it was 288.8 MB, so they are worth 8.5 MB. In build 20 and later.
 
 | Left out | Unpacked | Why nobody misses it |
 | --- | ---: | --- |
@@ -794,7 +791,7 @@ Reconcile the enable bit only on divergence. Preserve the previous
 decision at 69% for a saved 70% ceiling. Never enable on a failed
 control read or unhealthy supplies. Older kernels retain the status
 interface. A retained local service can use the new control as well.
-On H700 the MUSB gadget forward its power request to the generic USB
+On H700 the MUSB gadget passes its power request to the generic USB
 PHY, which has no AXP717 setter. The limiter checks the live PMIC
 ceiling on its powered tick. It bounds a configured 500 mA birdlink
 even with a DCP label or a later increase. It defers restoration during
@@ -919,7 +916,6 @@ recorded value on wake, worker recovery and ordered foreground exit.
 Release serially before CPU bring-up. The fixed controls can exec the
 existing native resume entry when a snapshot is present. A failed exec
 falls through to the wrapper. New closes still verify the provider.
-See C controls and limits.
 
 When the shutdown timer runs out, use deep sleep instead if the loader
 offers it. Today's does not, so nothing changes yet. Never on a cable, and
@@ -979,9 +975,7 @@ speaker codec gets a fixed profile instead of a search through surround,
 digital and capture layouts. Keep the stereo-fallback sink. The dedicated
 bird-speaker and bird-headphones paths enable DAC, put mute and volume on
 Line Out and switch the speaker amplifier according to the headphone jack.
-The generic path could report RUNNING with no DMA progress on B. See
-B qualification
-for the installed override and remaining jack tests.
+The generic path could report RUNNING with no DMA progress on B.
 WirePlumber normally persists each mute change. While the standby
 record exists, skip saving muted built-in routes so a temporary mute
 cannot become the next boot preference. Keep the previous route state.
@@ -1678,7 +1672,7 @@ on boot, new processes at idle or changes to installed trust.
   [Languages](../../docs/LANGUAGES.md#in-games).
   KOReader also derives keyboard and font defaults from its preference.
   PPSSPP's GetPSPLanguage uses sLanguageIni when GameLanguage is auto.
-  RetroArch forward user_language to RETRO_ENVIRONMENT_GET_LANGUAGE.
+  RetroArch passes user_language to RETRO_ENVIRONMENT_GET_LANGUAGE.
   Trace these consumers before separating UI defaults from emulated state.
 
 See the [reader measurements](../a53/README.md#prepared-language-catalogs).
