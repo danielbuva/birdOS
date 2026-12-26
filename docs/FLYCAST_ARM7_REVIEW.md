@@ -1,5 +1,7 @@
 # Flycast AICA logical flags (verified guest, proposed review patch)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 Current `cores.lock` Flycast2021 source is metallic77/flycast
 603814c9f73b773c455d9a497f389d2f93a257fd, archive SHA-256
 8aa94bdd669bab05a10ff03c8a977eccd41a30063271da3f81a7a50b1a72f4ca.

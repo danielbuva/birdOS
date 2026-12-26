@@ -1,6 +1,7 @@
 #!/bin/sh
 # The Pipit theme: both programs build in each variant, the real menu runs a
-# tour on a computer, the shop holds still while nothing is pressed, and walking
+# tour on a computer (in, along the shelves, a box in the hand, read, Manage),
+# the shop holds still while nothing is pressed, and walking
 # changes what is seen (apps/pipit/README.md).
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../../.." && pwd)

@@ -71,13 +71,18 @@ def history(t, u, power, dice, steps, log):
     card.setUp()
     names = ("v1", "v2", "v3")
     exchange = u.exchange
-    # Half the handhelds have the revised screen. The build they start with knows it, a newer one may not.
+    # Half the handhelds have the revised screen, and half of those are an RG SP with files of its own.
+    # The build they start with knows it, a newer one may not, or knows only the other of the two.
     revised, fits = dice.random() < .5, [dice.random() < .7 for _ in names]
     fits[0] |= revised
-    if fits[0]:
-        card.with_panel2()
+    kinds = [u.PANEL2, u.RG_SP]
+    dice.shuffle(kinds)
+    mine, other = kinds
+    pairs = [mine if fit else dice.choice((False, other)) for fit in fits]
+    if pairs[0]:
+        card.with_panel2(pairs[0])
     if revised:
-        t.put(card.flash, u.SELECTOR, (card.flash/"bird-releases/v1"/u.PANEL2).read_bytes())
+        t.put(card.flash, u.SELECTOR, (card.flash/"bird-releases/v1"/mine).read_bytes())
     log += [FRESH, revised, sum(1 << b for b in range(3) if fits[b])] + [0]*(EVENT - 3)
 
     def swap(one, other):       # not a call that the audit hook sees
@@ -85,7 +90,7 @@ def history(t, u, power, dice, steps, log):
         return exchange(one, other)
 
     with patch.object(u, "exchange", swap):
-        bundles = [None, card.bundle("v2", 2, 1, panel2=fits[1]), card.bundle("v3", 3, 1, panel2=fits[2])]
+        bundles = [None, card.bundle("v2", 2, 1, panel2=pairs[1]), card.bundle("v3", 3, 1, panel2=pairs[2])]
         files = {n: sum(1 for p in root.rglob("*") if p.is_file()) for n, root in
                  (("v1", card.flash/"bird-releases/v1"), ("v2", bundles[1]/"boot"), ("v3", bundles[2]/"boot"))}
         power.root, power.card = str(card.root), (str(card.flash), str(card.data))

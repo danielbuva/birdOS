@@ -1,11 +1,11 @@
 # Development workflow
 
 Every card gets the independent build.
-A and C run it today with [bird-init](docs/SUPERVISOR.md) as PID 1. B runs
-PaperPlane as the baseline to beat. Read the local device lab guide and select the
-matching wrapper before SSH. USB supports diagnostics and personal file
-checks. The boot and data filesystems need offline recovery. Keep C open
-and avoid CPU and sleep transitions. The stock ROCKNIX release tooling was
+A, B and C all run it, with [bird-init](docs/SUPERVISOR.md) as PID 1. Read the
+device lab guide, which is kept on the Mac, and select the matching wrapper before SSH. USB supports diagnostics and personal file
+checks. The boot and data filesystems need offline recovery. C is a normal test
+unit. Deep sleep needs the owner's own OK on every unit, and no unit is used for
+electrical experiments. The stock ROCKNIX release tooling was
 retired on 2026-12-20; its last source is commit `fc41e3c`.
 
 ### Independent development inputs
@@ -485,7 +485,7 @@ The raw bounds stay in the JSON.
 
 ### Recovering a failed game save
 
-From the build after 19 on, a power off copies such a folder to `Bird/unsaved/START-ID` on BIRD-DATA first
+From build 20 on, a power off copies such a folder to `Bird/unsaved/START-ID` on BIRD-DATA first
 ([POWER_OFF](docs/POWER_OFF.md#after-a-game-that-crashed)), so look there too after a restart.
 
 On the independent system, status 74 or a refused ordinary shutdown

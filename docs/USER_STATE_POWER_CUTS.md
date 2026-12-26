@@ -1,5 +1,7 @@
 # User state power-cut replay (board task 50)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Analysis / proposed guest work**, checked against main `766d0f7` (the
 writers below are unchanged from `f72aa8d`). One OS, no changed defaults
 or installed card. A host process stop does not reproduce filesystem or

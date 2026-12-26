@@ -75,7 +75,7 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
 - **A new version only adds fields at the end.** The locked part refuses a file that asks for a higher version than its own, and that is the same case as a damaged file.
 - **No file, a damaged or a refused one:** U-Boot at once, at a first start. At a new build's one [try](LOADER_SAFETY.md) it is a restart, and the old build starts with its own `START`. A build known only from `trial.conf` counts as one that U-Boot can't start.
 - **`START` never writes the count or the fallback's word.** Every build made after the split carries `bird.unfinished=1`, and its Linux clears both.
-- **One bit in the head says "U-Boot can't start this kernel".** Then an unfinished start tries `START` again instead of U-Boot, at a count of 1 and 2. At 3 the count is cleared and the light blinks. The locked part reads the
+- **One bit in the head says "U-Boot can't start this kernel".** Then an unfinished start tries `START` again instead of U-Boot, at a count of 1 and 2. From 3 on [one rule](#how-a-chain-of-failed-starts-ends) holds for all. The locked part reads the
   selector and `START` without DMA then, the way it reads U-Boot, so a start after a failure needs nothing that U-Boot's would not.
 - **A selector that is missing, empty or damaged:** the other selector is tried before U-Boot. Damaged means that neither "linux" nor "kernel" stands anywhere in it. One that speaks of a kernel in a form this
   part doesn't read (line ends of Windows, `KERNEL`, over 4 KB) is a person's: it stays U-Boot's.
@@ -84,24 +84,56 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
   - A build with a `START` says so in its selector: the word `bird.start=1` inside `APPEND`, as `bird.unfinished=1` is. **Without it nothing leads to the spare,** so a build from before the split
     is never taken for a broken one. No selector that names a kernel at all counts like the word.
   - With it two things lead there. The selected `START` is proven bad (missing, damaged, refused). Or three tries are used up, because `START` can't be read or U-Boot can't start the build.
-    Never an unfinished start alone, because switching off says nothing about the build.
-  - It comes before U-Boot, or before the light where U-Boot is no way out. Its start writes the count 4, read back. **The spare gets one turn per chain.** A chain ends when a build runs, when
-    U-Boot hands over to Linux, or when the start stops and waits for a person. After that a bad `START` may lead to it again, also at 3: the spare may only have been switched off too early, and without this a good one was lost
-    ([model](../tools/loader-model/README.md)). With a spare that hangs, each switch-on gives it one turn, then U-Boot, which starts the build or blinks. At most 7 starts, then a person.
-  - **Known fault, in `da698e313fec` and in every loader before it. Found 2026-12-26, to be repaired before the lock:** U-Boot clears the count right before Linux. So a build whose Linux dies
-    early restarts without end, with or without a spare. **One fault is enough,** `START` need not be damaged: this page said two until 2026-12-26. `START` brings Linux, Linux dies, the count is 1, U-Boot starts the same build and
-    clears the count, and it begins again. A new build's one [try](LOADER_SAFETY.md) is not affected once it is on. Holding the power button ends it.
+    One or two unfinished starts never do, because switching off says nothing about the build. Three in a row do: the owner decided on 2026-12-26 that the older build may come by itself
+    then, and after a failed first start of an update.
+  - **Not built yet, in the system and not in the loader:** a note on the screen after such a start, and a way to stay on the spare. Today only Updates says that an update didn't start, nothing speaks of a spare
+    start, and the chosen build is tried again at the next switch-on.
+    It is to stay on the spare by itself, written once the menu runs, and to offer the newer build again.
+  - It comes before U-Boot. Its start writes the count 4, read back, so **the spare gets one turn per chain.**
+  - **`da698e313fec` and every loader before it** had a fault here, found 2026-12-26: U-Boot cleared the count right before Linux, so a build whose Linux dies early restarted without end, with or
+    without a spare. One fault is enough. Repaired 2026-12-26, in no loader file yet: [below](#how-a-chain-of-failed-starts-ends).
   - **Who writes it:** the updater, when a new build has started once (the old one becomes the spare) and, for build 23, when somebody goes back (the newer one does, and Tools > Update says so). Only a build that has run:
     going back straight after an install, before the new build was ever started, leaves no spare. After "Keep" there is one build and no spare.
     So after going back the spare is a build that somebody had turned down. It did start, and it comes only when the chosen one can't.
   - Missing, empty, damaged, without a `START` of its own, or a word that doesn't take the 4: as if there were none, without a restart.
-  - Not in a new build's try, not for a selector that a person changed, and not if the clock chip keeps no count.
+  - Not in a new build's try, and not if the clock chip keeps no count. A `START` that is bad beside a selector that a person changed doesn't lead to it either. **After three failed starts it comes whatever the selector says:** that
+    selector isn't read then, because reading it may be what fails.
   - **For whoever writes it later:** only a build that reached its menu and cleared the count, with `bird.unfinished=1` in its line. Delete it, synced, before that build is deleted.
-- **Every count a restart or a second try depends on is read back.** If the clock chip didn't take it, the light blinks. An exception while the watchdog is off stops too, dark and without blinking.
+- **Every count a restart or a second try depends on is read back.** If the clock chip didn't take it, the watchdog goes off before the next risky step, so nothing can loop. An exception while the watchdog is off stops too, dark and without blinking.
 - **What comes next is one function without registers** ([step.c](../kernel/bird-boot/step.c)). A test asks it for every count and result, and the [model](../tools/loader-model/README.md) can.
 - **The checksum uses the processor's own CRC-32 instruction,** eight bytes at a time.
 - **Half written:** can't be reached, as the updater writes the selector last. The checksum is for a card that forgot something.
 - **Trials need no loader write:** a new `START` can be tried on a unit from memory, like the lab builds today.
+
+
+### How a chain of failed starts ends
+
+Repaired 2026-12-26 on `main`, in no loader file and on no handheld. **Every start raises the count before anything of a build runs, and only a system that runs clears it.** U-Boot follows it too: it leaves
+the count to a build that says `bird.unfinished=1`.
+
+| Count | What starts |
+| --- | --- |
+| 0 | `START` |
+| 1, 2 | U-Boot in its safe mode, or `START` again if only that can start the build |
+| 3 | The spare build. Without one, U-Boot |
+| 4 | U-Boot once more |
+| 5 | Nothing. The light blinks for a minute, then the handheld switches off, so a loop can't empty the battery. The count is 0 |
+
+- **A normal press of the power button starts again from the top.** Nothing has to be held or reset.
+- **A person who switches off early each time** gets there only after five starts in a row that never reached the menu. One start that reaches it clears the count. On a card with a spare the
+  fourth start brings that one, and the chosen build is back at the next switch-on.
+- **All of these starts are watched,** U-Boot's last one too. Without a working clock chip there is no count, and then there is no watchdog either.
+- **Checked by playing whole chains** with the real `lock.c`, `step.c` and U-Boot's own counting ([chain.c](../kernel/bird-boot/check/chain.c)): 1.8 million, each with a fault once, twice or always. All end in a
+  system that runs or at the light, after at most 14 starts, and never at the light beside a spare that is good. Five starts that end in or right behind the read of U-Boot lead to the count 3 for that. With the U-Boot of `da698e313fec` tens of thousands don't.
+- **Played with people too:** somebody who switches off at any moment of a start, up to eight starts in a row, comes to a system that runs with the next press, or with the one after the light.
+- **A Linux that runs but can't clear the count** would be punished: every fourth start would be the spare build and every sixth the light. So Linux looks for the clock chip by its fixed path and by its class
+  ([bird-unfinished.h](../tools/system/bird-unfinished.h)), and [check-bird-boot.py](../tools/cloud/check-bird-boot.py) fails if the word isn't 0 after that. **Run it with every release's kernel and tree.**
+- **A slow card has time enough.** The 16 s begin again when U-Boot does and end with Linux's watchdog driver. A safe start took 1.1 s of them on B (M, 2026-12-19: 10.8 MB in 46 reads, 0.46 s, and 0.65 s that no card
+  changes). A card at the lowest speed class, 2 MB/s, that takes the longest time the SD rules allow before each read, 0.1 s, would need 10.7 s (E). So 5 s are left in the worst case, and B's card could be 33 times
+  slower. Such a card also gets here only after a start that failed: `START` reads less, and faster. No slow card was timed on a handheld.
+- **It costs an ordinary start nothing:** the count is written once, as before.
+- **The first stage has a light of its own,** after three starts in a row that ended in it or in BL31. That one blinks until somebody switches off or the battery is empty: no BL31 runs yet that could cut the
+  power, and an own way to the power chip would make every start read one sector more, 0.09 ms (R). Holding the power button ends it, the next press tries everything again.
 
 ## Not in the loader any more: each can come with an ordinary update
 

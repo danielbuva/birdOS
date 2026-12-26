@@ -41,7 +41,6 @@
 #define PMIC "/sys/bus/i2c/devices"
 /* The hold in ms, from axp717-power-key.patch. */
 #define POWER_KEY PMIC "/0-0034/axp20x-pek/startup"
-#define RTC "/sys/devices/platform/soc/7000000.rtc"
 #define BOOT_ID "/proc/sys/kernel/random/boot_id"
 #define CMDLINE "/proc/cmdline"
 #define DATA "/storage/bird-data"
@@ -283,8 +282,8 @@ static void power_key(void)
 static void started(void)
 {
     char path[512];
-    at(path, sizeof path, RTC);
-    if (!access(path, F_OK) && clear_unfinished(root))
+    at(path, sizeof path, "/sys/class/rtc/rtc0");
+    if (clear_unfinished(root) && (errno != ENOENT || !access(path, F_OK)))
         perror("bird-crashlog: the loader's count in the RTC");
 }
 

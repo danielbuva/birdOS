@@ -1,5 +1,7 @@
 # One audio process
 
+How sound works on birdOS: one program plays everything, to the speaker, headphones or Bluetooth.
+
 State: **installed on C** in build 11, where it replaced WirePlumber and
 pipewire-pulse ([results](#on-c)), and on A and B since build 12, which also has
 the [start-up](#start-up) change. Build 13 adds RetroArch's

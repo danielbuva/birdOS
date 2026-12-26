@@ -6,8 +6,8 @@
 
 Takes the scan of u_vbuf.c, the panfrost function that asks for a draw's range and the memory of ranges
 out of Mesa, without and with the patch. Random lists of indices end where readable memory ends. Then one
-buffer is drawn from while parts of it change: the old driver must use ranges that are out of date (the fault
-that the patch repairs), the new one never. A planted fault in the scan must be found."""
+buffer is drawn from while parts of it change, by the processor and then by the graphics chip: the old driver
+must use ranges that are out of date (the fault that the patch repairs), the new one never. A planted fault in the scan must be found."""
 import argparse
 from pathlib import Path
 import runpy
@@ -21,6 +21,7 @@ ROOT = HERE.parents[1]
 OLD = runpy.run_path(str(HERE / "check-mesa-index-diag.py"))
 SHARED = "src/panfrost/shared/pan_minmax_cache"
 VBUF, HELPERS = "src/gallium/auxiliary/util/u_vbuf.c", "src/gallium/drivers/panfrost/pan_helpers.c"
+CONTEXT = "src/gallium/drivers/panfrost/pan_context.c"
 HEAD = """#include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -70,13 +71,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix="bird-mesa-index-") as td:
         work = Path(td)
         with tarfile.open(a.mesa, "r:xz") as f:
-            for name in (VBUF, HELPERS, SHARED + ".c", SHARED + ".h"):
+            for name in (VBUF, HELPERS, CONTEXT, SHARED + ".c", SHARED + ".h"):
                 path = work / name; path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(f.extractfile("mesa-24.0.9/" + name).read())
         (work / "stub/util").mkdir(parents=True); (work / "stub/util/u_transfer.h").write_text("#pragma once\n" + HEAD)
 
         def result(name, fault=False):
-            """0 right, 1 wrong ranges of a list, 2 of a changing buffer, 3 both."""
+            """0 right; the sum of 1 wrong ranges of a list, 2 of a buffer the processor changes, 4 the graphics chip."""
             vbuf = (work / VBUF).read_text(); helpers = (work / HELPERS).read_text()
             scan = "#if defined(__aarch64__) && defined(__ARM_NEON)\n#include" if "minmax_scan" in vbuf else "static void\nu_vbuf_get_minmax_index_mapped("
             text = between(vbuf, scan, "\nvoid u_vbuf_get_minmax_index(")
@@ -85,13 +86,14 @@ def main():
             draw = between(helpers, "mali_ptr\npanfrost_get_index_buffer_bounded(", "\n/**\n")
             (work / "stub/mesa.h").write_text(STUBS + text + READ + "static " + draw)
             exe = work / name
-            subprocess.run([a.cc, "-std=gnu11", "-O2", "-mcpu=cortex-a53", f"-I{work}/stub", f"-I{(work / SHARED).parent}",
+            subprocess.run([a.cc, "-std=gnu11", "-O2", "-mcpu=cortex-a53",
+                            *(["-DGPU_WRITES"] if "gpu_writes" in helpers else []), f"-I{work}/stub", f"-I{(work / SHARED).parent}",
                             work / (SHARED + ".c"), HERE / "mesa-index-check.c", "-o", exe], check=True)
             r = subprocess.run([*shlex.split(a.runner), str(exe), str(a.runs)], capture_output=True, text=True, timeout=1800)
             print(f"{name}: {r.stdout.strip() or f'stopped with {r.returncode}'}")
             return r.returncode
 
-        good = result("before") == 2
+        good = result("before") == 6
         with (ROOT / "tools/system/mesa-index.patch").open("rb") as patch:
             subprocess.run(["patch", "-s", "-p1", "--fuzz=0"], cwd=work, stdin=patch, check=True)
         good &= result("after") == 0

@@ -4,7 +4,7 @@ One tree of rows for every frontend: [launcher/menu.tsv](../launcher/menu.tsv). 
 which rows exist, what they are called, where they are and what A does. How they look and
 how a person moves between them stays each frontend's own.
 
-State: in the source, host-tested, on no unit. The owner set the nine roots and the trails on
+State: host-tested, and in build 20 and later. The owner set the nine roots and the trails on
 2026-12-23. Checks: M1.
 
 ## Home
@@ -83,11 +83,13 @@ stays there as a plan; the app that fills it brings the real row.
 
 ## The quick panel
 
-Host-tested and drawn on a computer, on no unit (M10). **Menu** opens a small box over the
-screen; Menu or B closes it (2026-12-24). Code: `launcher/bird-quick.h`. It looks like the
+Host-tested and drawn on a computer, and in build 21 and later. The check on a handheld is still owed (M10). **Menu** opens a small box over the
+screen; Menu or B closes it (2026-12-24).
+**Menu acts when you let go, after a tap** (2026-12-26): held more than half a second, or used with another button or
+a volume key, it does nothing. The panel is drawn out of sight at the press, so it shows as soon as you let go. Code: `launcher/bird-quick.h`. It looks like the
 [menu in a game](GAME_MENU.md), so the button means one thing everywhere.
 
-A second press within 400 ms opens [Recent](RECENT_GAMES.md) in its place ([a double tap](GAME_SWITCH.md#a-double-tap), off).
+A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md) in its place ([a double tap](GAME_SWITCH.md#a-double-tap), off).
 
 | Row | A does |
 | --- | --- |
@@ -100,8 +102,8 @@ A second press within 400 ms opens [Recent](RECENT_GAMES.md) in its place ([a do
 - **Locked:** Kiosk leaves out Wi-Fi, as it is under Manage. Kids have Search, Random game and Brightness only. Both
   find what a kid's menu shows ([the lock](#locking-the-menu)), Random game moves to the game's row in Favorites or in
   its favorite system, and B from that Search leads home. Duckling (ages 2 to 4) shows one thing under any lock, a present: A moves to a random favorite.
-- **Volume** has no row: it has its own keys. Menu held with a volume key still changes the brightness, and the panel
-  that opened with the press closes again.
+- **Volume** has no row: it has its own keys. Menu held with a volume key changes the brightness, and opens and closes
+  nothing.
 - **Before the card is there** the panel opens with the buttons. Wi-Fi waits for the card, like its own row.
 - **Every look has it** without any code of its own: the box is drawn over the look's screen, and while it is open all
   other drawing goes to a copy, which is put back when it closes (the screensaver's way).
@@ -130,7 +132,6 @@ way. Looks draw their own corner and show no mark yet. Choosing what the bar sho
 ## The level bar
 
 Volume and brightness, our own, everywhere. Written and run on a computer, **on no unit**.
-The keys' side (`bird-fixed-controls`) is not on `main` yet, so nothing calls the bar there.
 
 | Where | Who draws it |
 | --- | --- |
@@ -141,7 +142,9 @@ The keys' side (`bird-fixed-controls`) is not on `main` yet, so nothing calls th
 - **One drawing:** [bird-level-draw.h](../launcher/bird-level-draw.h) is a list of rectangles. A sign, twenty steps (one
   a press) and the number.
 - **With the press.** `bird-fixed-controls` says the new level before the slow volume worker has saved it, as a datagram:
-  to the game's host, else to the menu. Presses that follow each other step from the level last shown.
+  to the game's host, else to the menu. It reads the saved level from the card once and steps its own copy from then
+  on, so a stuck card holds up no later button. A change that fails is followed by the level that holds. Known: very
+  fast up and down right at 0 or 100 can show a wrong end level.
 - **It leaves by itself** after 1.2 s. In the menu any button takes it away at once and then does what it does.
 - **A look's colors:** its quick panel's, or `LOOK_LEVEL_COLOURS` in its `look.h` (back, edge, filled, empty, sign and
   number). A look that draws its own panel and names none gets a neutral dark bar.
@@ -157,7 +160,7 @@ The keys' side (`bird-fixed-controls`) is not on `main` yet, so nothing calls th
 
 ## Search
 
-Host-tested, on no unit (M8). **Menu > Search**, in the [quick panel](#the-quick-panel), finds games by name. The Play page does not show it. The screen holds what was typed, four results and a keyboard of letters and
+Host-tested, and in build 20 and later. The check on a handheld is still owed (M8). **Menu > Search**, in the [quick panel](#the-quick-panel), finds games by name. The Play page does not show it. The screen holds what was typed, four results and a keyboard of letters and
 digits, so the list changes with every letter. Code: `launcher/bird-search.h`.
 
 - **Matching:** every word typed must be somewhere in the name. Signs are left out, so PACMAN finds PAC-MAN. Names that begin with the first
@@ -171,7 +174,7 @@ digits, so the list changes with every letter. Code: `launcher/bird-search.h`.
 
 ## Emulator and power
 
-Host-tested, on no unit (M9). **Start** on a system in Play > Systems, or on a game in any list (also
+Host-tested, and in build 20 and later. The check on a handheld is still owed (M9). **Start** on a system in Play > Systems, or on a game in any list (also
 Favorites, Recent and a search result), opens two rows: the emulator and the power mode. Left, Right or A change the lit
 one, which is saved at once. B goes back. The line under the systems list says so.
 
@@ -211,11 +214,11 @@ isn't on the card is not shown, and a system with one core says **Only one**.
 
 ## Together
 
-On no unit. **Play > Together** (action 25) runs `bird-together` in place of the menu: [playing together](NETPLAY.md). It is not there in Kids.
+In build 20 and later, not yet checked on a handheld. **Play > Together** (action 25) runs `bird-together` in place of the menu: [playing together](NETPLAY.md). It is not there in Kids.
 
 ## Time left
 
-On no unit. **Manage > Hardware > Battery** starts with TIME LEFT, and the title bar of the
+In build 20 and later, not yet checked on a handheld. **Manage > Hardware > Battery** starts with TIME LEFT, and the title bar of the
 [menu in a game](GAME_MENU.md) shows the same number beside the percent. `bird-powerstate` times each percent that goes
 by while awake and off the cable ([bird-timeleft.h](../launcher/bird-timeleft.h)) and writes whole minutes, to the
 nearest ten, to `/run/bird/battery-left`. It shows nothing until it has timed five percent, nothing on the cable, and
@@ -224,17 +227,17 @@ from one hour on only whole hours: the chip can't measure what is drawn. The lea
 
 ## Start picture
 
-On no unit. **Manage > Appearance > Start picture** (action 28) chooses the picture behind the menu:
+In build 20 and later, not yet checked on a handheld. **Manage > Appearance > Start picture** (action 28) chooses the picture behind the menu:
 [a picture of your own](START_PICTURE.md).
 
 ## Players
 
-On no unit. **Manage > Players** (action 27) runs `bird-players` in place of the menu: [several people on one handheld](PLAYERS.md).
+In build 20 and later, not yet checked on a handheld. **Manage > Players** (action 27) runs `bird-players` in place of the menu: [several people on one handheld](PLAYERS.md).
 Favorites and Recent are the chosen player's. The row is not there in a locked menu, like the rest of Manage.
 
 ## Game pictures
 
-Host-tested, on no unit (M4). Manage > Appearance > Pictures has four choices: beside, behind, in rows and off.
+Host-tested, and in build 20 and later. The check on a handheld is still owed (M4). Manage > Appearance > Pictures has four choices: beside, behind, in rows and off.
 
 **Beside** is the default. Once the highlight has rested for 120 ms on a game that has a picture,
 the list slides to the left in 180 ms and a panel opens at its right with the picture, the name and what the
@@ -263,7 +266,7 @@ For all of them:
 
 ## Sounds, screensaver and clips
 
-Four rows under **Manage > Appearance**, all off on a new card. Host-tested, on no unit (checks MS1 to MS12).
+Four rows under **Manage > Appearance**, all off on a new card. Host-tested; the first three are in build 20 and later. The checks on a handheld are still owed (MS1 to MS12).
 
 | Row | Choices | File in `Bird/state` |
 | --- | --- | --- |
@@ -306,7 +309,7 @@ measured (MS8). It also lets go at once for a game or an app, and after 8 second
 is removed when clicks are turned off, and when sound goes to a TV or a headset. With no file, nothing is started:
 the start with sounds off tests for it once.
 
-**Haptics** (2026-12-25; for the build after 20) is a tick of the vibration motor for each press, in the plain
+**Haptics** (2026-12-25; in build 21 and later) is a tick of the vibration motor for each press, in the plain
 menu and in every look. The menu drives the motor itself, without the sound service: the pad's driver offers it to
 Linux as a force feedback device, so choosing a strength uploads one effect and each press after that writes one
 event, after the picture. The driver starts the motor from a worker and the kernel stops it, so nothing waits. Off,
@@ -480,7 +483,7 @@ isn't known has no line.
 
 ## Locking the menu
 
-Kid and kiosk mode (2026-12-24). Host-tested, on no unit (M7).
+Kid and kiosk mode (2026-12-24). Host-tested, and in build 20 and later. The check on a handheld is still owed (M7).
 
 **Hold L1, L2, R1 and R2 and press Select**, anywhere in the menu, to lock it. The same buttons unlock it.
 **Manage > System > Lock mode** says which of the two the buttons turn on:

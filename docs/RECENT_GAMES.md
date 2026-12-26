@@ -202,7 +202,7 @@ The next start opens it, from RAM if the card doesn't have it yet. Nothing is sa
 
 A point is used only when it fits, and one that doesn't is never deleted:
 
-- **A newer save wins.** The point names the game's save folders as they were: names, sizes and dates. If a sync, a
+- **A newer save wins.** The point names the game's save folders as they were: names, sizes and dates, to a hundredth of a second. If a sync, a
   phone or a computer changed them, the game starts normally and its own menu offers the new save. The folder is
   `ROMS/PSP/PSP/SAVEDATA`. A game that keeps saves under another disc's code is not covered.
 - **One that can't be read** (damaged, or from another PPSSPP) costs one restart of the game, once. One that took PPSSPP

@@ -55,9 +55,11 @@ so expect a few percent of a game's time. That measurement on B is owed.
    looked for with wide loads that don't depend on what the compiler makes of a loop. And a fault is
    repaired: the driver remembers the range of a draw, but forgot it by comparing indices with bytes. A
    program that replaced a part of a buffer of 16 or 32 bit indices, and drew the same place again, could get the
-   old range, so vertices outside it were undefined. Later Mesa compares bytes too. [check-mesa-index.py](../tools/cloud/check-mesa-index.py)
-   runs Mesa's own functions: before the patch half of the random draws from a changing buffer got a wrong range,
-   after it none. Which games it touches is not known.
+   old range, so vertices outside it were undefined. Later Mesa compares bytes too. Neither forgets a range when
+   the graphics chip itself writes the indices (from a shader's buffer or image, or transform feedback), so for
+   such a buffer the patch keeps none; [our models](../tools/model-marks.py) pointed at it. [check-mesa-index.py](../tools/cloud/check-mesa-index.py)
+   runs Mesa's own functions: before the patch half of the random draws from a buffer that the processor changes got a
+   wrong range, and nearly all when the graphics chip changes it. After it none. Which games it touches is not known.
 6. **[The shorter upload](MESA_UPLOAD.md)**, because the counts were taken with it.
 
 The driver stays [laid out by use](SD_CARD.md#programs-laid-out-by-use). GCC gives much-used functions

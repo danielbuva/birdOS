@@ -4,7 +4,7 @@ What runs between Select+Start in a game and a usable menu, what was cut on
 2026-12-21, and what other owners could cut next. Written from source and
 host tests. The changes are **installed since build 12**, where a Game Boy game
 reaches the menu 111 ms after the exit helper starts (baseline).
-A second round, 2026-12-24, is on `main` for the build after 19: [counted and cut again](#counted-again-2026-12-24).
+A second round, 2026-12-24, is in build 20 and later: [counted and cut again](#counted-again-2026-12-24).
 
 ## The path today
 

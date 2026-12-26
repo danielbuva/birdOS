@@ -1,5 +1,7 @@
 # Maintenance sequence (host source verification; needs owner review)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 Scope: board evening item 6, rows 2/3/5/7/8. These are independent
 maintenance candidates, not a new build profile. Keep all unselected
 until the canonical integration and disposable-media gates below pass.

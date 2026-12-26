@@ -104,7 +104,9 @@ typedef signed long s64;
 #define OSD_PROGRAM "/flash/bird/bird-control-osd.sh" /* Sway sessions only */
 #define SWAY_SOCKET "/var/run/0-runtime-dir/sway-ipc.0.sock"
 #define OSD_TARGET "/run/bird/osd-target"
+#define VOLUME_UNSAVED "/run/bird/volume-unsaved" /* the level after a failed change */
 #define KIOSK_SOCKET "bird-kiosk-osd"
+#define MENU_SOCKET "bird-menu-level" /* launcher/bird-level.h */
 #define RETROARCH_COMMAND_PORT 55355
 #define SETTINGS "/storage/.config/system/configs/system.cfg"
 #define BRIGHTNESS_CURRENT BIRD_DEVICE_BACKLIGHT_DIRECTORY "/brightness"
@@ -615,6 +617,7 @@ static void trace_suspend(const char *source, const char *action,
 
 /* The saved volume as bird-volume.sh reads it: the last system.audio.volume,
  * else audio.volume, else global.audio.volume, and 50 for anything else. */
+static int settings_read; /* the file has been opened at least once */
 static u64 saved_volume(void) {
     static const char *const keys[] = {
         "system.audio.volume", "audio.volume", "global.audio.volume"};
@@ -627,6 +630,7 @@ static u64 saved_volume(void) {
     long fd = sys_open(SETTINGS, O_RDONLY | O_CLOEXEC);
 
     if (fd < 0) return 50;
+    settings_read = 1;
     do {
         long index;
         count = sys_read((int)fd, buffer, sizeof(buffer));
@@ -671,6 +675,7 @@ static char *append(char *to, const char *text) {
 /* Tell the program that draws the screen, which the session names in
  * OSD_TARGET. One datagram: it is lost if nobody listens yet. */
 #define PLAYER_ADDRESS_SIZE (2 + 1 + sizeof(KIOSK_SOCKET))
+_Static_assert(sizeof(MENU_SOCKET) <= sizeof(KIOSK_SOCKET) + 1, "the address holds both");
 struct player {
     char address[PLAYER_ADDRESS_SIZE];
     u64 address_size;
@@ -717,21 +722,32 @@ static void tell_player(const struct player *player, const char *text,
     sys_close((int)fd);
 }
 
+/* The bar for a new level, over whatever is on the screen: the game's host draws
+ * it, else the menu if that is what is up. 1: a game's host was told. */
 static int show_level(const char *label, u64 level) {
     struct player player;
     char text[40];
     char *end = text;
+    int found = find_player(&player);
 
-    if (!find_player(&player)) return 0;
-    if (player.family == AF_INET) end = append(end, "SHOW_MSG ");
+    if (!found) {
+        u64 index;
+        for (index = 0; index < sizeof(player.address); index++)
+            player.address[index] = 0;
+        player.family = AF_UNIX;
+        player.address[0] = AF_UNIX;
+        append(player.address + 3, MENU_SOCKET); /* abstract, as the kiosk's */
+        player.address_size = 2 + 1 + sizeof(MENU_SOCKET) - 1;
+    }
+    if (player.family == AF_INET) end = append(end, "BIRD_LEVEL ");
     end = append(end, label);
-    end = append(end, player.family == AF_INET ? ": " : " ");
+    *end++ = ' ';
     if (level >= 100U) *end++ = '1';
     if (level >= 10U) *end++ = (char)('0' + level / 10U % 10U);
     *end++ = (char)('0' + level % 10U);
-    end = append(end, player.family == AF_INET ? "%" : "\n");
+    if (player.family != AF_INET) *end++ = '\n';
     tell_player(&player, text, end);
-    return 1;
+    return found;
 }
 
 /* The program that shows the game pauses it and starts the menu. */
@@ -767,7 +783,7 @@ static void say_twice(void) {
     sys_close((int)fd);
 }
 
-/* The menu shows its own levels. Only a Sway session needs the helper. */
+/* We draw our own levels. Only a Sway session needs the helper. */
 static int needs_osd_program(const char *label, u64 level) {
     return !show_level(label, level) && sys_faccessat(SWAY_SOCKET) == 0;
 }
@@ -780,6 +796,22 @@ static int report_exec_failure(int fd) {
         result = sys_write(fd, &marker, 1);
     } while (result == -EINTR);
     return result == 1;
+}
+
+/* A worker failed, so the level shown at its press never came. Show the one
+ * that holds, and leave it for the next press to step from (tmpfs). */
+static void report_unsaved(void) {
+    u64 level = saved_volume();
+    long fd = sys_open_mode(VOLUME_UNSAVED, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,
+                            0600);
+
+    if (fd >= 0) {
+        char text[4] = {(char)('0' + level / 100U), (char)('0' + level / 10U % 10U),
+                        (char)('0' + level % 10U), '\n'};
+        write_all((int)fd, text, sizeof(text));
+        sys_close((int)fd);
+    }
+    (void)show_level("Volume", level);
 }
 
 /*
@@ -834,8 +866,13 @@ static int dispatch_action(const char *path, const char *first,
                     do {
                         result = sys_wait4(worker, &status, 0);
                     } while (result == -EINTR);
-                    if (result == worker && status != 127 << 8 &&
-                        needs_osd_program("Volume", saved_volume()))
+                    /* The bar was shown with the press (run_volume). A
+                     * worker that could not start is run_volume's. */
+                    struct player player;
+                    int ran = result == worker && status != 127 << 8;
+                    if (ran && status) report_unsaved();
+                    if (ran && !find_player(&player) &&
+                        sys_faccessat(SWAY_SOCKET) == 0)
                         sys_execve(OSD_PROGRAM, osd);
                     sys_exit(0);
                 }
@@ -876,10 +913,35 @@ static int spawn_action(const char *path, const char *first,
     return dispatch_action(path, first, second, THEN_NOTHING);
 }
 
+/* The bar comes with the press, before the slow worker has saved anything. The
+ * level is read from the card once, then stepped here as the workers, one after
+ * another, step the saved one: a stuck card holds up no later button. */
+static u64 volume_level;
+static int volume_known;
+
 static void run_volume(int direction) {
+    u64 before;
+
+    if (read_number(VOLUME_UNSAVED, &volume_level)) {
+        (void)sys_unlink(VOLUME_UNSAVED);
+        volume_known = 1;
+    }
+    if (!volume_known) {
+        volume_level = saved_volume();
+        volume_known = settings_read; /* not before storage is there */
+    }
+    before = volume_level;
+    if (direction > 0) volume_level = before > 95U ? 100U : before + 5U;
+    else volume_level = before < 5U ? 0U : before - 5U;
+    (void)show_level("Volume", volume_level);
+
     int result = dispatch_action(VOLUME_PROGRAM, direction > 0 ? "up" : "down",
                                  0, THEN_SHOW_VOLUME);
 
+    if (result != SPAWN_DISPATCHED) {
+        volume_level = before;
+        (void)show_level("Volume", before);
+    }
     if (result == SPAWN_DISPATCHED)
         log_text(direction > 0
                      ? "bird-fixed-controls: volume-up\n"

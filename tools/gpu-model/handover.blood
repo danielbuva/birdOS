@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// PanVK (Mesa 26.3.3) and the Mali-G31: one recording given to the chip three times. The processor's half is
+/// panvk_vX_gpu_queue.c, the chip's half the kernel's panfrost_job.c: a job slot takes the next job when the
+/// one before has ended, and the chip writes "done" into the front of a job's header.
+namespace gpu
+
+pub const RUNS: u64 = 3
+
+/// What the processor does when a recording was already given out once.
+@derive(Eq, Ord, Hash, Copy)
+pub enum Replay {
+    /// Clears the headers it recorded and puts the tiler's descriptors back (upstream).
+    InPlace,
+    /// As upstream, and a recording of events alone gets a new header each time (patch 0040).
+    FreshEvents,
+    /// As upstream, but first waits until the chip is done with the earlier run.
+    WaitsFirst,
+    /// The same wait, after the clearing: the trial that tells an order fault from a cache fault.
+    WaitsLate,
+}
+
+/// What the recording holds: event commands alone (one empty job), a compute job, or a picture (vertices and tiler,
+/// then fragments).
+@derive(Eq, Ord, Hash, Copy)
+pub enum Work { Events, Compute, Picture }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Job { No, Queued, Runs, Ended }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Cpu { Free, Asked, Waited, Cleared, Flushed, First }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct S {
+    pub cpu: Cpu,
+    /// The run the processor is at, or has yet to begin.
+    pub run: u8,
+    /// The first job of each run, and a picture's fragments.
+    pub vertex: [Job; 3],
+    pub fragment: [Job; 3],
+    /// "Done" stands in the header, as the chip reads it. One header for each run that has its own.
+    pub vertex_done: [bool; 3],
+    pub fragment_done: [bool; 3],
+    /// Cleared by the processor and still in its cache only.
+    pub dirty: bool,
+    /// The tiler's context and heap descriptor as recorded, or moved on by a run.
+    pub tiler_used: bool,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum A { Submit, Step { at: Cpu }, Evict, Starts { run: u8, last: bool }, Ends { run: u8, last: bool } }
+
+@derive(Copy)
+pub struct Handover {
+    pub replay: Replay = Replay.InPlace,
+    pub work: Work = Work.Events,
+    /// Three different recordings instead of one: nothing is cleared, only the tiler's heap is shared.
+    pub apart: bool = false,
+    /// The program may give the recording out again while it is still at work (SIMULTANEOUS_USE).
+    pub simultaneous: bool = true,
+    /// Each submit waits for the queue's last fence.
+    pub in_order: bool = true,
+    /// The cleared header is written back from the processor's cache before the submit.
+    pub flushes: bool = true,
+    /// The job holds the memory of its own header until it has ended.
+    pub holds: bool = true,
+}
+
+fn own(m: Handover, run: u8) -> u64 {
+    if m.apart || m.replay == Replay.FreshEvents && m.work == Work.Events { run.to_u64() } else { 0 }
+}
+
+fn over(m: Handover, s: S, run: u8) -> bool {
+    let i = run.to_u64()
+    s.vertex[i] == Job.Ended && (m.work != Work.Picture || s.fragment[i] == Job.Ended)
+}
+
+fn all_over(m: Handover, s: S) -> bool {
+    for i in 0..s.run.to_u64() { if !over(m, s, i.to_u8()) { return false } }
+    true
+}
+
+/// What the processor cleared reaches memory: at its flush, or before when the cache needs the room.
+fn lands(m: Handover, s: S) -> S {
+    let t = s
+    t.dirty = false
+    t.vertex_done[0] = false
+    t.fragment_done[0] = false
+    if m.work == Work.Picture {
+        // Put back under a run that fills or reads the tiles.
+        for i in 0..RUNS { if s.vertex[i] == Job.Runs || s.vertex[i] == Job.Ended && s.fragment[i] != Job.Ended { t.bad = 2u8 } }
+        t.tiler_used = false
+    }
+    t
+}
+
+impl verify.Named<A> for Handover {
+    fn action_name(_m: Self, a: A) -> str {
+        match (a) {
+            A.Submit => "the program gives the recording to the driver",
+            A.Step { at } => match (at) {
+                Cpu.Asked => "the driver begins",
+                Cpu.Waited => "the driver clears the headers if this is not their first run",
+                Cpu.Cleared => "the driver flushes",
+                Cpu.Flushed => "the driver submits the first job",
+                _ => "the driver submits the fragments, if any",
+            },
+            A.Evict => "the processor's cache writes the cleared header back by itself",
+            A.Starts { run, last } => "the chip reads and starts run ${run}, fragments: ${last}",
+            A.Ends { run, last } => "the chip writes done and ends run ${run}, fragments: ${last}",
+        }
+    }
+}
+
+impl verify.Model<S, A> for Handover {
+    fn init(m: Self, mut out: Vec<S>) {
+        out.push(S { cpu: Cpu.Free, run: 0u8, vertex: [Job.No; 3], fragment: [Job.No; 3], vertex_done: [false; 3],
+            fragment_done: [false; 3], dirty: false, tiler_used: false, bad: 0u8 })
+    }
+
+    fn actions(m: Self, s: S, mut out: Vec<A>) {
+        if s.bad != 0u8 { return }
+        if s.cpu == Cpu.Free {
+            if s.run.to_u64() < RUNS && (m.simultaneous || all_over(m, s)) { out.push(A.Submit) }
+        } else {
+            let waits = s.run > 0u8 && (s.cpu == Cpu.Asked && m.replay == Replay.WaitsFirst || s.cpu == Cpu.Cleared && m.replay == Replay.WaitsLate)
+            if !waits || all_over(m, s) { out.push(A.Step { at: s.cpu }) }
+        }
+        if s.dirty { out.push(A.Evict) }
+        for i in 0..RUNS {
+            let ready = true
+            if m.in_order { for k in 0..i { if !over(m, s, k.to_u8()) { ready = false } } }
+            if s.vertex[i] == Job.Queued && ready { out.push(A.Starts { run: i.to_u8(), last: false }) }
+            if s.vertex[i] == Job.Runs { out.push(A.Ends { run: i.to_u8(), last: false }) }
+            if s.fragment[i] == Job.Queued && s.vertex[i] == Job.Ended && ready { out.push(A.Starts { run: i.to_u8(), last: true }) }
+            if s.fragment[i] == Job.Runs { out.push(A.Ends { run: i.to_u8(), last: true }) }
+        }
+    }
+
+    fn step(m: Self, s: S, a: A) -> Option<S> {
+        let t = s
+        match (a) {
+            A.Submit => { t.cpu = Cpu.Asked },
+            A.Step { .. } => {
+                if s.cpu == Cpu.Asked { t.cpu = Cpu.Waited }
+                if s.cpu == Cpu.Waited {
+                    t.cpu = Cpu.Cleared
+                    if s.run > 0u8 && own(m, 1u8) == 0 { t.dirty = true }
+                }
+                if s.cpu == Cpu.Cleared {
+                    if s.dirty && m.flushes { t = lands(m, s) }
+                    t.cpu = Cpu.Flushed
+                }
+                if s.cpu == Cpu.Flushed {
+                    t.vertex[s.run.to_u64()] = Job.Queued
+                    t.cpu = Cpu.First
+                }
+                if s.cpu == Cpu.First {
+                    if m.work == Work.Picture { t.fragment[s.run.to_u64()] = Job.Queued }
+                    t.cpu = Cpu.Free
+                    t.run = s.run + 1u8
+                }
+            },
+            A.Evict => { t = lands(m, s) },
+            A.Starts { run, last } => {
+                let i = run.to_u64()
+                let h = own(m, run)
+                if last {
+                    if s.fragment_done[h] { t.bad = 1u8 }
+                    t.fragment[i] = Job.Runs
+                } else {
+                    if s.vertex_done[h] { t.bad = 1u8 }
+                    if m.work == Work.Picture {
+                        if s.tiler_used && !m.apart && t.bad == 0u8 { t.bad = 3u8 }
+                        t.tiler_used = true
+                        // One heap for every picture of a program.
+                        for k in 0..i { if !over(m, s, k.to_u8()) && s.vertex[k] != Job.No { t.bad = 4u8 } }
+                    }
+                    if !m.holds && h > 0 && s.run > run { t.bad = 5u8 }
+                    t.vertex[i] = Job.Runs
+                }
+            },
+            A.Ends { run, last } => {
+                let i = run.to_u64()
+                let h = own(m, run)
+                if last {
+                    t.fragment[i] = Job.Ended
+                    t.fragment_done[h] = true
+                } else {
+                    t.vertex[i] = Job.Ended
+                    t.vertex_done[h] = true
+                }
+            },
+        }
+        .Some(t)
+    }
+
+    fn check(m: Self, s: S, mut broken: Vec<verify.FailureId>) {
+        if s.bad == 1u8 { broken.push(rule("done", move "the chip starts a job whose header already says done")) }
+        if s.bad == 2u8 { broken.push(rule("tiler", move "the tiler's descriptors are put back under a picture at work")) }
+        if s.bad == 3u8 { broken.push(rule("used", move "a picture starts with the tiler's descriptors of the one before")) }
+        if s.bad == 4u8 { broken.push(rule("heap", move "a picture fills the heap that the one before still reads")) }
+        if s.bad == 5u8 { broken.push(rule("gone", move "the chip reads a header whose memory was given back")) }
+    }
+}

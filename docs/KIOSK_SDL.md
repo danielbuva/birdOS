@@ -1,5 +1,7 @@
 # SDL2 under bird-kiosk (task 29)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Verified source, proposals only.** The Buildroot 2025.02.20 lock and its
 SDL2 package hash resolve SDL2 2.30.12. The source archive was checked
 against that hash. [birdOS enables PulseAudio and Wayland][build]; its

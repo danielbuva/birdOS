@@ -33,7 +33,7 @@ only what the task needs:
 | Warbler: the menu as a classic music player, its Listen player, and skins (.wsz) | [warbler](apps/warbler/README.md) |
 | Art Book Next as a look: layouts, the art pack made from the author's files, credits and terms | [artbook](apps/artbook/README.md) |
 | Peacock, one level at a time in very large cards of art: how a press never waits, its cost | [peacock](apps/peacock/README.md) |
-| Pipit, the menu as a little game store walked in first person: buttons, its cost | [pipit](apps/pipit/README.md) |
+| Pipit, a game store walked in first person with your own library on its shelves: buttons, its cost | [pipit](apps/pipit/README.md) |
 | Lifelist, the bird book theme: plates, sightings from Playtime, its legal points | [lifelist](apps/lifelist/README.md) |
 | Linnet, the pressed-flower journal theme: plants, page turn, game cards, cost | [linnet](apps/linnet/README.md) |
 | Birdtext, the television text theme: page numbers, pages that write in, its cost | [birdtext](apps/birdtext/README.md) |
@@ -116,7 +116,7 @@ only what the task needs:
 | RetroAchievements without Wi-Fi: rules, card, emulators, cost | [ACHIEVEMENTS](docs/ACHIEVEMENTS.md) |
 | Scraper: matching, the picture index, the files a frontend reads | [SCRAPER](docs/SCRAPER.md) |
 | A second SD card: its games, whose save it is, pulling it | [SECOND_CARD](docs/SECOND_CARD.md) |
-| Models of the start, saves, power, updates, emulators as parts, sound, a game's life, the converter, the loader and the split kernel, and `tools/model-marks.py`, which says when code they describe changed | [start](tools/start-model/README.md), [saves](tools/save-model/README.md), [power](tools/power-model/README.md), [updates](tools/update-model/README.md), [parts](tools/parts-model/README.md), [sound](tools/sound-model/README.md), [a game's life](tools/game-model/README.md), [converter](tools/converter-model/README.md), [loader](tools/loader-model/README.md), [split kernel](tools/kernel-split/model) |
+| Models of the start, saves, power, updates, emulators as parts, sound, a game's life, the converter, the loader, the split kernel and the Vulkan driver's handover to the graphics chip, and `tools/model-marks.py`, which says when code they describe changed | [start](tools/start-model/README.md), [saves](tools/save-model/README.md), [power](tools/power-model/README.md), [updates](tools/update-model/README.md), [parts](tools/parts-model/README.md), [sound](tools/sound-model/README.md), [a game's life](tools/game-model/README.md), [converter](tools/converter-model/README.md), [loader](tools/loader-model/README.md), [split kernel](tools/kernel-split/model), [graphics chip](tools/gpu-model/README.md) |
 | Can a save be lost: model, exFAT power-cut test, all-night run on a handheld | [tools/save-model](tools/save-model/README.md) |
 | Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
@@ -170,7 +170,7 @@ only what the task needs:
 | Bluetooth switch, pairing and controllers | [BLUETOOTH](docs/BLUETOOTH.md) |
 | Wi-Fi: Manage > Network > Wi-Fi, saved networks, the network stack | [WIFI](docs/WIFI.md) |
 | How birdOS itself should play games: menu, game, sound and saves as one design (proposal) | [PLAYING_GAMES](docs/PLAYING_GAMES.md) |
-| Play-time tuning, profiles and power modes | [gaming stack](docs/GAMING_STACK.md) |
+| Play-time tuning, power modes, how play is measured; what is changed in each emulator; Saturn | [gaming stack](docs/GAMING_STACK.md), [emulators](docs/EMULATORS.md), [Saturn](docs/SATURN.md) |
 | The small player for light consoles (off): what it lacks, its tests | [player](apps/player/README.md) |
 | Threads in play: cores, priority, what wakes them | [SCHEDULING](docs/SCHEDULING.md) |
 | One press from the button to the picture and the sound: every stage, what can go, ranked, and the film that would settle it | [PRESS_PATH](docs/PRESS_PATH.md) |
@@ -313,13 +313,14 @@ what CI runs):
 
 A test exits 77 with `SKIP: reason` when the host lacks something real
 (Docker, or the Mac-only `kernel/work` ROCKNIX trees); sections that can't
-run print `skip - reason`. Linux needs `clang`, `lld` and `libclang-rt-dev`.
+run print `skip - reason`. A skip is not a pass: read the `NOT TESTED` list; a run in which
+nothing was tested exits 77, a name no test has exits 2. Linux needs `clang`, `lld` and `libclang-rt-dev`.
 CI runs hourly when `main` has an untested commit, and on manual dispatch.
 CI also compiles the C we ship with GCC 14 for AArch64 and a recent clang,
 warnings as errors: `tools/compilers/check.py gcc|clang`.
 
 For B and C use the identity-checking wrappers in the private device lab
-guide. They call `bird-usb.sh` and `bird-bench.py`. Keep C open.
+guide. They call `bird-usb.sh` and `bird-bench.py`.
 
 ```sh
 tools/system/build.sh check      # independent system stages, see its README

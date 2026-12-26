@@ -321,7 +321,7 @@ They stayed at full brightness for as long as they were open. Host-tested, on no
   ringing alarm lights the screen.
 - **The player** dims for music and for a paused film, never while a picture
   moves. `bird-mpv-controls` already sees every press and talks to MPV, so it
-  asks MPV which it is. On `main` since build 16 was frozen, so in the build after it.
+  asks MPV which it is. In build 17 and later.
 - **The reader** doesn't dim. A minute without a press is normal on a page.
 
 **Verified source, not device (task 76):** `bird-dev watch` now ignores

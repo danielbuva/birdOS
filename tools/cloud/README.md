@@ -687,6 +687,30 @@ After a single save or delete the map of used blocks is written once more later,
 of 20 writes a second, a program that looked for files during 20 saves waited 2,028 ms together, against 1,036 without the patch.
 The lock is not held any more: 1,021 ms (guest, once each, a throwaway program).
 
+## exFAT append check
+
+`check-exfat-append.py IMAGE` loses power while a large DOS save grows in place, with [dos-save.h](../system/dos-save.h) itself. IMAGE is
+the Linux of the exFAT replace check. exFAT keeps no chain for a file that lies in one piece. When another file lies right behind it, growing
+writes a chain for the old part too, and changes the entry. If the entry reached the card first, the old saves were gone, note or no note.
+Linux writes entries by itself, so an `fsync` of the program's own only makes it rarer (6 of 2,600). `--folders` does the same with a folder of 200 files
+that needs a second piece. There such a chain leads to a free block, and Linux then turns the card read-only. Three minutes, `--folders` one.
+Result (guest, Linux 7.0.11, 2026-12-26; in brackets with every write in order), with another program that calls `sync` all the time:
+
+| Driver | Cards, large save | Old save lost | Cards, folder | Folder damaged |
+| --- | --- | --- | --- | --- |
+| Without [exfat-chain-first.patch](../system/exfat-chain-first.patch), all builds so far | 4,384 | 94 (12) | 49,656 | 2,605 (24) |
+| With it | 4,528 | 0 | 10,544 | 0 |
+
+The patch puts the chain on the card before the entry changes: one write and one flush, once in the life of a file or folder. The exFAT replace check passes with it.
+Nothing of this was seen on a handheld.
+
+`--slow 10` times saves on a card of 10 MB a second and kills them every quarter second. The old or the new save was always there:
+
+| Save | The game stands still | Leaving waits, written behind the old end | Written as a new file |
+| --- | --- | --- | --- |
+| 8 MB | 0.2 s | 0.8 s | 1.8 s |
+| 32 MB | 0.5 s | 3.3 s | 4.2 s |
+
 ## exFAT rename check
 
 `check-exfat-rename.sh LINUX` uses scratch exFAT images under User-mode
