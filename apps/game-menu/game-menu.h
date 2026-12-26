@@ -19,6 +19,9 @@
  *                                       same place of the panel. The game stays around it
  *   left <id>, right <id>               another value: the host sends all rows and "go" again
  *   pick <id>                           do it. The menu is gone, play goes on
+ *   quit                                the game is about to be ended with Select and Start, which
+ *                                       the menu presses when its picture is done with. A host that
+ *                                       knows this shows and plays nothing of the game any more
  *
  * When either side ends, the socket closes and the other one is done too. */
 #ifndef BIRD_GAME_MENU_H

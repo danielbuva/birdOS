@@ -55,10 +55,14 @@ words on its face in place of each row's picture.
 * Curved or bent surfaces, such as a page turning. (Words and pictures can be turned and stretched, and a
   picture or a game's picture laid into any four corners. This is flat mapping, not true perspective, and
   glide of an angle is in whole steps. Letters in the menu's own lettering for other scripts stay straight.)
-* Effects worked out pixel by pixel, such as liquid, wax, water or ripples.
+* Effects worked out pixel by pixel, such as liquid or wax. There are two that change what is under them: a
+  ripple and a mirror below a line ("Water below a line" in the editor). With either on the screen, all of it
+  is drawn again for each frame, which is the most a theme can cost; its power on a handheld is unmeasured.
 * Zooming or sliding the whole screen as it was.
 * Anything from data the program is not given: sightings, several games' pictures of different systems.
-* Sound and video.
+* Video, and music. A theme can have short sounds of its own for moving, opening, going back and two other
+  presses: the editor makes them the handheld's kind of WAV and puts them in `Bird/app-files/wren/sounds/`,
+  where `themes.py` takes them as it takes a look's ([FRONTENDS](FRONTENDS.md)).
 * New buttons, pages or places in the menu.
 
 Only the three looks above are remade. Each other look is more work, and one that needs something in this list

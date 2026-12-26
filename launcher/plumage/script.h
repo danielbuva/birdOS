@@ -38,7 +38,7 @@ enum { S_FILL, S_GRAD, S_CIRCLE, S_TRI, S_QUAD, S_LINE, S_PIC, S_PICSIZE, S_PICW
        S_EASE, S_SNAP, S_WAKE, S_AGE, S_TIME, S_DIR, S_PLACE,
        S_HOUR, S_MINUTE, S_MONTH, S_DAY, S_WEEKDAY, S_BATTERY, S_CHARGING,
        S_SIN, S_COS, S_SQRT, S_RAND, S_ABS, S_MIN, S_MAX, S_CLAMP, S_MIX, S_ALPHA, S_DOTS, S_CHAR, S_LEN, S_CHAROF, S_SYSTEMS,
-       S_TURN, S_PICCORNERS, S_GAMECORNERS, S_CLOUD, S_PLAYED, S_PLAYEDALL };
+       S_TURN, S_PICCORNERS, S_GAMECORNERS, S_CLOUD, S_PLAYED, S_PLAYEDALL, S_WAVE, S_MIRROR };
 
 static u8 ms_room[MS_BYTES] __attribute__((aligned(4)));
 static struct {
@@ -75,8 +75,8 @@ static const u8 ms_arity[] = {6, 6, 4, 7, 9, 6, 4, 6, 1, 1, 7, 2, 1, 8,
                               3, 2, 1, 0, 0, 0, 0,
                               0, 0, 0, 0, 0, 0, 0,
                               1, 1, 1, 1, 1, 2, 2, 3, 3, 2, 2, 2, 1, 2, 0,
-                              5, 10, 12, 13, 1, 0};
-_Static_assert(sizeof(ms_arity) == S_PLAYEDALL + 1, "one for each");
+                              5, 10, 12, 13, 1, 0, 5, 3};
+_Static_assert(sizeof(ms_arity) == S_MIRROR + 1, "one for each");
 
 static int ms_load(const u8 *blob, u32 bytes) {
     const struct ms_head *h = (const struct ms_head *)(const void *)blob;
@@ -467,6 +467,14 @@ static int ms_row_played(int row) {
     return (int)ms_system_played[system].minutes;
 }
 
+/* An effect over the rows from y: it reads what was drawn before it. */
+static void ms_effect(u8 kind, int y, int h, int w, int every, int along, u32 share) {
+    struct pl_thing t = {.box = {0, y, PLW, y + h}, .kind = kind, .y = y, .h = h, .w = w, .extra = every, .corner = along, .tone = share};
+    if (h <= 0 || pl_enough()) return;
+    pl_effect = 1, pl_page.whole = 1;
+    pl_add(&t, 0U);
+}
+
 static int ms_call_out(u32 id, const int *a, u64 now) {
     static char out[160];
     struct pl_words w;
@@ -616,6 +624,13 @@ static int ms_call_out(u32 id, const int *a, u64 now) {
     case S_RAND: return ms_random((u32)a[0]);
     case S_CLOUD: ms_cloud(a); break;
     case S_PLAYED: return ms_row_played(a[0]);
+    case S_WAVE: {
+        int far = ms_c(a[2]) > 64 ? 64 : a[2] < -64 ? -64 : ms_c(a[2]);
+        if (far && ms_c(a[3]) > 0) ms_effect(PL_WAVE, ms_c(a[0]), ms_c(a[1]) > PLH ? PLH : ms_c(a[1]), far, ms_c(a[3]), (int)((u32)a[4] & 1023U), 0U);
+    } break;
+    case S_MIRROR:
+        if (a[2] > 0) ms_effect(PL_MIRROR, ms_c(a[0]), ms_c(a[1]) > PLH ? PLH : ms_c(a[1]), 0, 0, 0, (u32)(a[2] > 256 ? 256 : a[2]));
+        break;
     case S_PLAYEDALL: return ms_read_played() ? (int)(ms_played_all / 60U > 100000000U ? 100000000U : ms_played_all / 60U) : 0;
     case S_ABS: return a[0] < 0 ? (int)(0U - (u32)a[0]) : a[0];
     case S_MIN: return a[0] < a[1] ? a[0] : a[1];

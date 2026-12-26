@@ -265,6 +265,31 @@ pixels:free()
 page:close()
 doc:close()
 print("MuPDF rendered a nonempty page")
+-- Two comics in the older RAR form, made for this: "É 2" is black and comes first in the file, "É 1" is white.
+-- One keeps its names in Unicode, one in the letters of an old PC. The first stayed shut and the second ended the
+-- reader until bird-comic-names.patch and bird-names.patch.
+for _, comic in ipairs({
+    "526172211a0700cf907300000d00000000000000104e74008239000f0000000f0000000285e09b6600002158143019002000" ..
+    "00005f20322e70626d0000aac900200032002e00a8700062006d005034203820380affffffffffffffff7d8674008239000f" ..
+    "0000000f00000002f0e0fd220000215814301900200000005f20312e70626d0000aac900200031002e00a8700062006d0050" ..
+    "34203820380a0000000000000000c43d7b00400700",
+    "526172211a0700cf907300000d0000000000000089a074008027000f0000000f0000000285e09b6600002158143007002000" ..
+    "00009020322e70626d5034203820380affffffffffffffff5a2474008027000f0000000f00000002f0e0fd22000021581430" ..
+    "0700200000009020312e70626d5034203820380a0000000000000000c43d7b00400700",
+}) do
+    local file = comic:gsub("%x%x", function(byte) return string.char(tonumber(byte, 16)) end)
+    doc = mupdf.openDocumentFromText(file, "a.cbr")
+    assert(doc:getPages() == 2)
+    for n, shade in ipairs({255, 0}) do
+        page = doc:openPage(n)
+        pixels = page:draw_new(dc, 4, 4, 0, 0)
+        assert(ffi.cast("unsigned char *", pixels.data)[2 * pixels.stride + 2] == shade, "a comic's page is wrong")
+        pixels:free()
+        page:close()
+    end
+    doc:close()
+end
+print("MuPDF opened two comics")
 local cre = require("libs/libkoreader-cre")
 cre.initCache(assert(os.getenv("KO_HOME")), 1024*1024, true, 40)
 cre.registerFont("./fonts/freefont/FreeSerif.ttf")
