@@ -39,7 +39,7 @@ f9f5737649099be6  kernel/rocknix/stock-root/supervisor.sh:leave_own_theme
 655cb8c41792180b  kernel/rocknix/stock-root/supervisor.sh:dispatch_handoff_action
 ef9bab9e99ca5360  tools/system/bird-first.h
 0e3872c52da427e4  launcher/bird-launcher.c:probe_storage
-6923e9fcc0b6a89a  launcher/bird-launcher.c:select_current
+a0ad1017b4ec6da7  launcher/bird-launcher.c:select_current
 c7d94f5427b1fddd  launcher/bird-launcher.c:write_handoff_action
 0742f91290053a0d  kernel/rocknix/stock-root/bird-early.sh:root-ready
 b292513a91b01fad  kernel/rocknix/stock-root/bird-early.sh:watchdog
