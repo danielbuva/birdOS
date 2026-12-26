@@ -38,3 +38,5 @@ kept-texture
 save-careful
 dma-overlap
 card-full
+menu-first
+fast-forward
