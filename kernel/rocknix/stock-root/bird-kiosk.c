@@ -297,8 +297,8 @@ static int left_frame(void *data) {
 
 /* "LEAVE": asked again later, it says how many pictures the game has drawn since. */
 static void leave(struct kiosk *kiosk, const struct sockaddr_un *from, socklen_t length) {
-	if (!kiosk->game || !kiosk->panel || length <= sizeof(sa_family_t) ||
-			(strcmp(kiosk->game_kind, "port") && strcmp(kiosk->game_kind, "psp")) ||
+	/* A kind is said for every game that may close behind the menu, and for nothing else. */
+	if (!kiosk->game || !kiosk->panel || length <= sizeof(sa_family_t) || !*kiosk->game_kind ||
 			(wlr_output_is_drm(kiosk->panel) &&
 			(!kiosk->before || !kiosk->before->buffer_id)))
 		return;

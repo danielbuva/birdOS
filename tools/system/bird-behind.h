@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* The menu first: a port or a PSP game that was left closes behind the menu
- * (docs/RETURN_PATH.md). Part of bird-scope. "Port" below means both, and RetroArch too.
+/* The menu first: a port, a PSP or a DS game that was left closes behind the menu
+ * (docs/RETURN_PATH.md). Part of bird-scope. "Port" below means all, and RetroArch too.
  *
  * `bird-scope exit` asks the port, as always, and stays the only one who waits for it,
  * ends one that hangs and cleans up. Only the order changes. In the same moment the
@@ -14,7 +14,7 @@
  *
  * The owner holds a lock on the file for as long as it works. A free lock means that it
  * died: whoever needs the port gone takes over (`bird-scope closed`) and counts on from the
- * same request. The game's owner makes the file MENU_FIRST for a port, a PSP game and one in
+ * same request. The game's owner makes the file MENU_FIRST for a port, a PSP or DS game and one in
  * RetroArch (bird-run.h). Without it all of this is one name that isn't there. */
 #include <linux/fb.h>
 #include <linux/input.h>

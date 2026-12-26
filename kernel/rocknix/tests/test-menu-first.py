@@ -27,6 +27,8 @@ PSP = Path("/storage/roms/PSP/Game (A) & B.iso")
 PPSSPP = Path("/usr/bin/ppsspp")
 SNES = Path("/storage/roms/SNES/Game (A) & B.sfc")
 RETROARCH = Path("/usr/bin/retroarch")
+NDS = Path("/storage/roms/NDS/Game (A) & B.nds")
+DRASTIC = [Path("/usr/bin/start_drastic.sh"), Path("/usr/lib/libdrastouch.so")]
 CORES = [Path("/usr/lib/libretro"), Path("/usr/lib/bird")]
 TOLD = 76
 CGROUP = next((p for p in map(Path, ("/sys/fs/cgroup", "/sys/fs/cgroup/unified"))
@@ -260,6 +262,24 @@ def start(tools, game, extra="", first=True, request=f"3\nx\nTest\n{PORT}\n"):
             Path(path).write_text(text)
         (CHECK / "retroarch").chmod(0o755)
         subprocess.run(["mount", "--bind", CHECK / "retroarch", RETROARCH], check=True)
+    if str(NDS) in request:
+        # As much of the person's own copy as bird-drastic.h looks at.
+        head = bytearray(4096)
+        head[40:48], head[58:62] = (2048).to_bytes(8, "little"), bytes((64, 0, 1, 0))
+        head[2100:2120] = bytes.fromhex("7a5e0e5fc6e52e6e8f5499c3d4d667ef51db0748")
+        for name, data in {"drastic": bytes(head), "system/drastic_bios_arm7.bin": bytes(16384),
+                           "system/drastic_bios_arm9.bin": bytes(4096), "drastic_logo_0.raw": bytes(120000),
+                           "drastic_logo_1.raw": bytes(120000), "game_database.xml": b"<a/>"}.items():
+            path = Path("/storage/bird-data/DraStic") / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            path.chmod(0o755)
+        for path in (NDS, CHECK / "start_drastic.sh", CHECK / "libdrastouch.so"):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("#!/bin/bash\n/run/bird/check/bin/game saves 2\n")
+            path.chmod(0o755)
+        for path in DRASTIC:
+            subprocess.run(["mount", "--bind", CHECK / path.name, path], check=True)
     dev = Path("/storage/bird-data/Bird/dev")
     dev.mkdir(exist_ok=True)
     (dev / "menu-waits").unlink(missing_ok=True)
@@ -457,6 +477,18 @@ def psp_full(tools):
     all_gone(group)
     assert not left() and point() == "2" and not (RUN / "menu-notice").exists(), (point(), log())
     return "kept in memory, and written when there was room"
+
+
+def ds(tools):
+    """A DS game has the same compositor and saves itself. What ran before it doesn't count."""
+    owner, group = start(tools, "", request=f"1\nx\nTest\n{NDS}\n")
+    leaving = program("exit")
+    in_front(owner, NDS)
+    assert leaving.poll() is None and "end" not in (CHECK / "save").read_text()
+    assert program("closed").wait(8) == 0 and leaving.wait(2) == 0
+    all_gone(group)
+    assert not left()
+    return "its save is whole"
 
 
 PANEL_GAME = f"1\nsnes9x\nTest\n{SNES}\n"
@@ -712,7 +744,7 @@ def switches(tools):
     return "the next game was confirmed"
 
 
-CASES = [saves, psp, psp_again, psp_another, psp_full, psp_waits, retroarch, retroarch_waits, retroarch_closer_dies, off, silent, buttons, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
+CASES = [saves, psp, psp_again, psp_another, psp_full, ds, retroarch, retroarch_waits, retroarch_closer_dies, off, silent, buttons, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
          another_closes, switches]
 
 
@@ -724,10 +756,17 @@ def main():
         skip("needs root on Linux and cgroup2")
     if subprocess.run(["unshare", "-mn", "mount", "-t", "tmpfs", "tmpfs", "/mnt"], stderr=subprocess.DEVNULL).returncode:
         skip("mounts of one's own aren't allowed here")
-    # The compositor lets go of the same kinds of games that the owner marks.
+    # The compositor lets go of every game that has a kind, and the owner marks just those. The
+    # stand-in below can't see it: a list of kinds there once left DS games out.
     kiosk = (ROOT / "kernel/rocknix/stock-root/bird-kiosk.c").read_text()
     leave = kiosk[kiosk.index("static void leave("):]
-    assert re.findall(r'game_kind, "(\w+)"', leave[:leave.index("\n}\n")]) == ["port", "psp"]
+    leave = leave[:leave.index("\n}\n")]
+    assert "!*kiosk->game_kind" in leave and 'game_kind, "' not in leave
+    owner = (ROOT / "tools/system/bird-run.h").read_text()
+    kinds = re.findall(r'g->app == (\w+) \? "BIRD_GAME_KIND=(\w+)"', owner)
+    marks = owner[owner.index("static void menu_may_come_first("):]
+    marks = re.findall(r"g->app == (\w+)", marks[:marks.index("\n}\n")])
+    assert sorted(app for app, _ in kinds) == sorted(marks) == ["DS", "PORT", "PSP"], (kinds, marks)
     probe = CGROUP / f"bird-menu-first-{os.getpid()}"
     try:
         probe.mkdir()
@@ -740,7 +779,7 @@ def main():
                                 CGROUP / "system.slice", *CORES)) if not p.exists()]
     for path in made:
         path.mkdir()
-    programs_made = [p for p in (PPSSPP, RETROARCH) if not p.exists()]
+    programs_made = [p for p in (PPSSPP, RETROARCH, *DRASTIC) if not p.exists()]
     for path in programs_made:
         path.touch()
     try:

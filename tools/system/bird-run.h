@@ -908,11 +908,11 @@ static bool audio_ready(struct scope *s, int cancel)
     }
 }
 
-/* Ports, PSP games and RetroArch's close behind the menu (bird-behind.h), unless the card says no. */
+/* Ports, PSP and DS games and RetroArch's close behind the menu (bird-behind.h), unless the card says no. */
 static void menu_may_come_first(const struct game *g)
 {
     char text[sizeof("panel\n\n") + sizeof(g->path)] = "";
-    bool may = (g->app == PORT || g->app == PSP || (!g->app && !*g->song && !small_player(g))) &&
+    bool may = (g->app == PORT || g->app == PSP || g->app == DS || (!g->app && !*g->song && !small_player(g))) &&
                access(MENU_WAITS, F_OK);
     if (may && !kiosk(g))
         snprintf(text, sizeof(text), "panel\n%s\n", g->path);

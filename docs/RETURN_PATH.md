@@ -430,7 +430,7 @@ our start script removed the helper first, so it never came through in 13 exits 
 
 ## The menu first
 
-A port that saves for two seconds needs those two seconds, but the person doesn't. On for ports and PSP games from build 24, and for everything
+A port that saves for two seconds needs those two seconds, but the person doesn't. On for ports and PSP games from build 24, and for DS games and everything
 that runs in RetroArch from build 27, [tried on two handhelds](#the-menu-first-on-c). A file `Bird/dev/menu-waits`
 turns all of it off. The game's owner looks for it before the game starts, and makes `/run/bird/menu-first`. "Port" stands for all of them from here on.
 
@@ -438,7 +438,7 @@ turns all of it off. The game's owner looks for it before the game starts, and m
 Most of it is the emulator packing the position and letting go of the display. A PSP game and RetroArch leave their position in memory before they end, and
 `bird-scope exit` starts [the writer](#saving-behind-the-menu) for it once the game has gone, as the game's owner does otherwise. A power off waits for both. The button program sees the mounts
 as they were when it started, so it takes process 1's view first: without it C left the first PSP position in memory, because the emulator to write it with was
-missing. DS games have the PSP's compositor and could follow.
+missing. DS games have the PSP's compositor and close the same way.
 
 **What happens** ([bird-behind.h](../tools/system/bird-behind.h), all of it inside `bird-scope exit`, the program that the exit buttons start):
 
@@ -539,6 +539,19 @@ The position reached the card in 20 of 20. In the new order, too: a save of four
 worked went on from the position just left (3 of 3), its program 620 ms after Start; another PSP game chosen at once kept both positions; with the lid shut
 right after the exit the screen was off after 134 and 141 ms and the game gone after 223 and 244, everything whole; and a restart asked for as the menu came back lost nothing. That
 game had ended a quarter of a second before the restart began, so the waiting itself was only seen with ports.
+
+### DS, the menu first
+
+2026-12-27, build 24 on a handheld with the new `bird-scope`, touch library and compositor laid over in memory, five exits each way:
+
+| | Ordinary way | Menu first |
+| --- | ---: | ---: |
+| Menu | 75 to 85 ms | 18 to 33 ms |
+| The game's program is gone | 46 to 53 ms | 62 to 72 ms |
+
+- **A state saved and the game left at once**, 5 of 5 whole: menu after 23 to 33 ms, the game closes behind it in 0.83 to 1.02 s. Before, the menu waited for all of that.
+- **The same game chosen again** while the old one closes, 3 of 3: never two at once, the new picture after 201 to 229 ms.
+- **A restart asked for while the state still had its temporary name** waited until 799 ms. State and the game's own save were whole, and no temporary file was left.
 
 ### RetroArch, the menu first
 
