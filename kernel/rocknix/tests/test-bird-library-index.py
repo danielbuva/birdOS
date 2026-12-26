@@ -325,6 +325,29 @@ class IndexerTests(unittest.TestCase):
         run_index(second, str(self.card))
         self.assertEqual(self.said(), "empty")
 
+    def test_second_card_writes_the_status_only_when_needed(self) -> None:
+        touch(self.card / "ROMS/GBA/First.gba")
+        other = self.card.parent / "other"
+        touch(other / "gba/Second.gba")
+        second = self.second_card(other)
+        row = self.card.parent / "second-card.txt"
+        age_tree(self.card)
+        run_index(second, str(self.card))
+        self.assertEqual(row.read_bytes(), b"files 1\n")
+        with patch.object(CATALOG, "write_atomic", wraps=CATALOG.write_atomic) as write:
+            run_index(second, str(self.card))
+            write.assert_not_called()
+            row.rename(row.with_suffix(".old"))
+            for previous in (None, b"reading\n", b"files 1\n" + b"x" * 100000):
+                if previous is not None:
+                    row.write_bytes(previous)
+                run_index(second, str(self.card))
+                write.assert_called_once_with(row, b"files 1\n")
+                write.reset_mock()
+        touch(other / "gba/Another.gba")
+        run_index(second, str(self.card))
+        self.assertEqual(row.read_bytes(), b"files 2\n")
+
     def test_one_long_address_does_not_hide_the_second_card(self) -> None:
         # A short limit lets the real files fit on hosts with shorter paths.
         limit = 70

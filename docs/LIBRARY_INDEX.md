@@ -71,7 +71,9 @@ moved ([SECOND_CARD](SECOND_CARD.md)). The 4,095-byte path limit includes
 the entire address the menu uses. The report names files whose addresses
 are too long. The other files still show up in the menu. An empty game
 folder on the second card counts as no games. Only a card with actual
-matches can show “Same games.”
+matches can show “Same games.” If the result is unchanged, the indexer
+checks the status file in `/run` and writes it only if it is missing or
+different.
 
 **What ES-DE kept comes with its games** when `ES-DE/downloaded_media` and `ES-DE/gamelists` (or the two folders
 alone) are copied to the games drive.

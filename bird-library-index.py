@@ -360,6 +360,7 @@ class SecondCard:
 
         if self.said == "same":  # Older caches said this for empty folders too.
             self.sum_up()
+        self.previous_said = self.said
 
     def names(self) -> dict:
         return {key: names for key, (_, *names) in self.scanner.new.items()}
@@ -380,7 +381,17 @@ class SecondCard:
 
     def tell(self) -> None:
         if self.id and self.said:
-            CATALOG.write_atomic(self.row, f"{self.said}\n".encode())
+            data = f"{self.said}\n".encode()
+            # The status in /run can be missing or back to "reading" even
+            # when the result on the card is unchanged.
+            if self.said == self.previous_said and len(data) < 32:
+                try:
+                    with self.row.open("rb", buffering=0) as current:
+                        if current.read(len(data) + 1) == data:
+                            return
+                except OSError:
+                    pass
+            CATALOG.write_atomic(self.row, data)
 
     def same_game(self, name: str, mine: pathlib.Path, theirs: pathlib.Path) -> bool:
         a, b = os.stat(mine), os.stat(theirs)
