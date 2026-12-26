@@ -6,6 +6,7 @@ three plain layouts the owner asked for on 2026-12-26. Home holds the games unti
 State: host runs only, on no unit, a first draft. The console drawings are our own pixel art
 ([sprites.h](../../launcher/kit/sprites.h)), with no maker's mark. Select changes
 between this layout and a list with the chosen thing large beside it, on every page
-that has the tiles; the view is not kept after a restart.
+that has the tiles; the view stays after a game and a restart. Three themes, Blue, Rose and
+Green, are chosen at Settings > Appearance > Theme.
 Settings and word lists are drawn as rows. Pictures are read one at a time when no press waits, and kept at 152 x 152
 (2.2 MB of the program's memory, not tuned). Nothing was timed on a handheld.

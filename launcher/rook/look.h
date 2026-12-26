@@ -3,6 +3,9 @@
  * rook.h). L1 and R1 change console; Select changes the view.
  * Home is the consoles unless the person chose otherwise. */
 #define LOOK_NAME "rook"
+#define LOOK_THEMES 3
+#define LOOK_THEME_NAMES "COUNTRIES", "STUDIO", "POSTER"
+#define LOOK_VIEWS 6
 #define LOOK_CODE "harrier/harrier.h"
 #define CLASSIC 3
 #define LOOK_PICTURES 2

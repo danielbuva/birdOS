@@ -30,17 +30,18 @@ style](../../docs/MENU.md#home-style)).
 ## Themes
 
 One layout, three themes: the same screens, buttons and movement, another
-ground and accent. A theme is chosen when the program is built (`-DRK_THEME`),
-so it costs nothing while the menu runs.
+ground and accent, chosen at Settings > Appearance > Theme. The screen changes at
+once and the choice stays ([harrier's words](../harrier/README.md#themes)). The
+view chosen with Select stays too.
 
 | Theme | Behind a console's page, its tile and its games |
 | --- | --- |
-| 1, painted countries (the one built today) | The painted country; behind games, the screenshot or a soft cover |
-| 2, studio | Near black with a lamp in the console's color, a pale accent |
-| 3, poster | The console's flat color with a great ring, a yellow accent |
+| Countries (the first) | The painted country; behind games, the screenshot or a soft cover |
+| Studio | Near black with a lamp in the console's color, a pale accent |
+| Poster | The console's flat color with a great ring, a yellow accent |
 
-Where a card has screenshots they lie behind the games in every theme. Themes 2
-and 3 are in no package yet and have been seen only in films made on a computer.
+Where a card has screenshots they lie behind the games in every theme. Studio and
+Poster have been seen only in films made on a computer.
 
 ## Motion
 

@@ -8,7 +8,9 @@
  * LK_MS from the press; a new press starts it again from where it got to, and
  * nothing moves at rest. All shapes are our own; the pictures are the card's. */
 
-static u32 rk_wall, rk_way; /* Home: the wall. A console: large, grid, names */
+/* Home: the wall. A console: large, grid, names. Both are in look_view. */
+#define rk_way (look_view % 3U)
+#define rk_wall (look_view / 3U)
 
 static const char *const rk_ways[] = {"LARGE", "GRID", "LIST"};
 
@@ -33,59 +35,40 @@ static const u32 *rk_pixels(u32 item) {
 }
 
 /* Rook's themes: the same screens and buttons, another ground and accent.
- * -DRK_THEME=1 the painted countries (the first, and the one built unless
- * another is named), 2 a dark studio with a lamp in the console's colour, 3 a
- * poster in the console's flat colour. */
-#ifndef RK_THEME
-#define RK_THEME 1
-#endif
-#if RK_THEME == 2
-#define RK_CREAM 0xffffffU
-#define RK_WARM 0xdfe6f2U
-#define RK_FOOT(own, share) 0x9aa6bcU
-#define RK_TOP 0x14161bU
-#define RK_LOW 0x050507U
-#elif RK_THEME == 3
-#define RK_CREAM 0xfff4ccU
-#define RK_WARM 0xffd83dU
-#define RK_FOOT(own, share) 0xf0a818U
-#define RK_TOP 0x2a1f4aU
-#define RK_LOW 0x140f26U
-#else
-#define RK_CREAM 0xf6e7c4U
-#define RK_WARM 0xf3b660U
+ * look_theme (bird-look-theme.h) is 0 the painted countries, 1 a dark studio
+ * with a lamp in the console's color, 2 a poster in the console's flat color. */
+static const struct rk_colors {
+    u32 cream, warm, foot, top, low;
+} rk_colors[3] = {
+    {0xf6e7c4U, 0xf3b660U, 0U, 0U, 0x07080cU},
+    {0xffffffU, 0xdfe6f2U, 0x9aa6bcU, 0x14161bU, 0x050507U},
+    {0xfff4ccU, 0xffd83dU, 0xf0a818U, 0x2a1f4aU, 0x140f26U},
+};
+#define RK_CREAM (rk_colors[look_theme].cream)
+#define RK_WARM (rk_colors[look_theme].warm)
 /* The accent's lower edge. */
-#define RK_FOOT(own, share) ink_mix(RK_WARM, own, share)
-#endif
+#define RK_FOOT(own, share) (look_theme ? rk_colors[look_theme].foot : ink_mix(RK_WARM, own, share))
 #define RK_ON 0x1a1208U /* words on the accent */
-#if RK_THEME == 1
-#define RK_PAGE(own) (own)
-#define RK_END 0x07080cU
-#else
-#define RK_PAGE(own) RK_TOP
-#define RK_END RK_LOW
-#endif
+#define RK_PAGE(own) (look_theme ? rk_colors[look_theme].top : (own))
+#define RK_END (rk_colors[look_theme].low)
 
-#if RK_THEME > 1
-/* The ground of a console in themes 2 and 3, `w` by `h`: the lamp's pool, or
- * the flat colour with a great ring cut into it. */
+/* The ground of a console in themes 1 and 2, `w` by `h`: the lamp's pool, or
+ * the flat color with a great ring cut into it. */
 static void rk_ground(u32 hue, u32 *to, int w, int h) {
     int cx = w / 2, cy = h * 2 / 5, far = w * w / 5;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
-            int dx = x - cx, dy = (y - cy) * 3 / 2, d = dx * dx + dy * dy;
-#if RK_THEME == 2
-            u32 lit = d >= far ? 0U : (u32)((long)(far - d) * 150 / far);
-            to[y * w + x] = ink_mix(RK_LOW, hue, lit);
-#else
-            int rx = x - w * 4 / 5, ry = y - h / 4, r = rx * rx + ry * ry, out = w * w / 9;
-            u32 flat = ink_mix(hue, 0x0b0818U, 60U);
-            to[y * w + x] = r < out && r > out / 2 ? ink_mix(flat, 0xffffffU, 30U) : flat;
-            (void)d, (void)far;
-#endif
+            if (look_theme == 1U) {
+                int dx = x - cx, dy = (y - cy) * 3 / 2, d = dx * dx + dy * dy;
+                u32 lit = d >= far ? 0U : (u32)((long)(far - d) * 150 / far);
+                to[y * w + x] = ink_mix(RK_END, hue, lit);
+            } else {
+                int rx = x - w * 4 / 5, ry = y - h / 4, r = rx * rx + ry * ry, out = w * w / 9;
+                u32 flat = ink_mix(hue, 0x0b0818U, 60U);
+                to[y * w + x] = r < out && r > out / 2 ? ink_mix(flat, 0xffffffU, 30U) : flat;
+            }
         }
 }
-#endif
 
 /* What stands where a game has no cover: a printed label in the console's
  * colour, with the name. */
@@ -310,17 +293,17 @@ static void rk_copy(u32 *to, const u32 *from, int n) {
 
 static void rk_country(u32 kind, int slide) {
     static u32 land[360 * 220], of = ITEM_NONE;
-#if RK_THEME == 1
-    if (of != kind) of = kind, pl_country(kind, land, 360, 220);
-#else
-    u32 hue = hr_tone(item_on_row(kind));
-    if (of != hue) of = hue, rk_ground(hue, land, 360, 220);
-#endif
+    u32 hue = look_theme ? hr_tone(item_on_row(kind)) : kind, key = hue * 4U + look_theme;
+    if (of != key) {
+        of = key;
+        if (look_theme) rk_ground(hue, land, 360, 220);
+        else pl_country(kind, land, 360, 220);
+    }
     static u32 line[FW]; /* a painted line, each pixel two wide as on the screen */
     int shift = (2 * FW - slide / 4) % FW;
     for (int y = 0; y < FH; y++) {
         u32 *out = ink_to + y * ink_w;
-        u32 dim = (RK_THEME == 1 ? 88U : 0U) + (y > 290 ? (u32)(y - 290) : 0U);
+        u32 dim = (look_theme ? 0U : 88U) + (y > 290 ? (u32)(y - 290) : 0U);
         if ((y & 1) && y <= 290) { /* the same pixels as the line above */
             rk_copy(out, out - ink_w, FW);
             continue;
@@ -419,19 +402,14 @@ static void rk_painted(u32 row, int x, int y) {
     static u32 drawn[12];
     u32 slot = row % 12U, item = item_on_row(row);
     char words[96], line[24];
-#if RK_THEME == 1
-    if (drawn[slot] != row % PL_COUNTRIES + 1U) {
-        drawn[slot] = row % PL_COUNTRIES + 1U;
-        pl_country(row, art[slot], 83, 83);
+    u32 key = (look_theme ? hr_tone(item) + 1U : row % PL_COUNTRIES + 1U) * 4U + look_theme;
+    if (drawn[slot] != key) {
+        drawn[slot] = key;
+        if (look_theme) rk_ground(hr_tone(item), art[slot], 83, 83);
+        else pl_country(row, art[slot], 83, 83);
     }
-#else
-    if (drawn[slot] != hr_tone(item) + 1U) {
-        drawn[slot] = hr_tone(item) + 1U;
-        rk_ground(hr_tone(item), art[slot], 83, 83);
-    }
-#endif
     pl_blit(x, y, RK_TILE, RK_TILE, 14, art[slot], 83, 83, 0, 0, 83, 83, 0);
-    for (int k = 0; RK_THEME == 1 && k < 64; k++) /* darker where the words are */
+    for (int k = 0; !look_theme && k < 64; k++) /* darker where the words are */
         ink_fill(x + 3, y + 51 + k, x + RK_TILE - 3, y + 52 + k, 0x05060aU,
                  (u32)(80 - (k < 32 ? 32 - k : k - 32) * 5 / 2));
     int cx = x + RK_TILE / 2;
@@ -505,7 +483,7 @@ done: /* the selected game's picture was in that room: it is read again */
 }
 
 static void rk_backdrop(u32 item, u32 hue) {
-    static u32 small[RK_BW * RK_BH], of = ITEM_NONE;
+    static u32 small[RK_BW * RK_BH], of = ITEM_NONE, of_theme;
     if (item == rk_shot_of && rk_shot_there) {
         for (int y = 0; y < FH; y++) {
             const u32 *from = rk_shot + (y / 4 < RK_BH ? y / 4 : RK_BH - 1) * RK_BW;
@@ -514,17 +492,16 @@ static void rk_backdrop(u32 item, u32 hue) {
         }
         return;
     }
-    /* Themes 2 and 3 keep the console's own ground behind its games. */
-    const u32 *art = RK_THEME == 1 && item < ITEM_MEDIA ? rk_pixels(item) : 0;
+    /* The other two themes keep the console's own ground behind its games. */
+    const u32 *art = !look_theme && item < ITEM_MEDIA ? rk_pixels(item) : 0;
     u32 key = art ? item : ITEM_NONE - 1U - hue % 997U;
-    if (of != key) {
+    if (of != key || of_theme != look_theme) {
         u32 cell[5][5];
-        of = key;
-#if RK_THEME > 1
-        rk_ground(hue, small, RK_BW, RK_BH);
-        (void)cell;
-        goto made;
-#endif
+        of = key, of_theme = look_theme;
+        if (look_theme) {
+            rk_ground(hue, small, RK_BW, RK_BH);
+            goto made;
+        }
         for (u32 j = 0U; j < 5U; j++)
             for (u32 i = 0U; i < 5U; i++) {
                 u32 r = 0U, g = 0U, b = 0U;
@@ -547,9 +524,7 @@ static void rk_backdrop(u32 item, u32 hue) {
                 small[y * RK_BW + x] = ink_mix(ink_mix(top, low, ay), 0x07080cU, 130U);
             }
     }
-#if RK_THEME > 1
 made:
-#endif
     for (int y = 0; y < FH; y++) {
         const u32 *from = small + (y / 4 < RK_BH ? y / 4 : RK_BH - 1) * RK_BW;
         u32 *out = ink_to + y * ink_w;
@@ -787,8 +762,8 @@ static int rk_select(int *redraw) {
     /* With the four shoulders, Select is the menu's lock. */
     if (sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0 && held[H700_BTN_TL / 64] & 15UL << (H700_BTN_TL % 64))
         return 0;
-    if (view == VIEW_GAMES) rk_way = (rk_way + 1U) % 3U;
-    else if (hr_carousel()) rk_wall ^= 1U;
+    if (view == VIEW_GAMES) look_choose_view(rk_wall * 3U + (rk_way + 1U) % 3U);
+    else if (hr_carousel()) look_choose_view((look_view + 3U) % 6U);
     else return 0;
     fk_at.view = ~0U;
     reset_selected_text_scroll();

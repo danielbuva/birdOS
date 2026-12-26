@@ -2,6 +2,9 @@
 /* bunting as a look (launcher/basics/basics.h). A grid or a row with a dock under
  * it, so the D-pad is its own. */
 #define LOOK_NAME "bunting"
+#define LOOK_THEMES 3
+#define LOOK_THEME_NAMES "BLUE", "ROSE", "GREEN"
+#define LOOK_VIEWS 2
 #define LOOK_CODE "basics/basics.h"
 #define BASICS 1
 #define LOOK_HOME_DEFAULT HOME_STYLE_GAMES

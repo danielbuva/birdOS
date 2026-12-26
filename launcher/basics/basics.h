@@ -10,24 +10,16 @@
  * Select changes between the layout's own view and a list, on every page that
  * has the tiles. The console drawings are our own (kit/sprites.h), no maker's
  * mark. */
-/* The three layouts' colour themes. Every colour of our own goes through BT,
- * which trades its channels when the program is built, so a theme costs nothing
- * while the menu runs: -DBS_THEME=1 as drawn (the one built unless another is
- * named), 2 rose (red takes blue's place), 3 green (green takes it). Greys stay
- * grey; covers and console art keep their own colours. */
-#ifndef BS_THEME
-#define BS_THEME 1
-#endif
-#define BT_R(c) ((c) >> 16 & 255U)
-#define BT_G(c) ((c) >> 8 & 255U)
-#define BT_B(c) ((c) & 255U)
-#if BS_THEME == 2
-#define BT(c) (BT_B(c) << 16 | BT_R(c) << 8 | BT_G(c))
-#elif BS_THEME == 3
-#define BT(c) (BT_G(c) << 16 | BT_B(c) << 8 | BT_R(c))
-#else
-#define BT(c) (c)
-#endif
+/* The three layouts' color themes, look_theme (bird-look-theme.h). Every color
+ * of our own goes through BT, which trades its channels: 0 as drawn, 1 rose
+ * (red takes blue's place), 2 green (green takes it). Greys stay grey; covers
+ * and console art keep their own colors. */
+static inline u32 bs_toned(u32 c) {
+    u32 r = c >> 16 & 255U, g = c >> 8 & 255U, b = c & 255U;
+    return look_theme == 1U ? b << 16 | r << 8 | g
+           : look_theme == 2U ? g << 16 | b << 8 | r : c;
+}
+#define BT(c) bs_toned(c)
 #define INK_PAPER BT(0x11131aU)
 #define INK_TEXT BT(0xf4f5f8U)
 #define INK_SOFT BT(0x9aa1b2U)
@@ -57,7 +49,8 @@ static u32 bs_front(void) {
     return front ? front : count;
 }
 
-static u32 bs_listed; /* Select: the pages with tiles shown as a list */
+/* Select: the pages with tiles shown as a list. */
+#define bs_listed look_view
 
 /* Settings and words read as rows; things to pick from are tiles. */
 static int bs_words(void) {
@@ -546,7 +539,7 @@ static int look_press(u32 code, int *redraw) {
     if (sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0 &&
         held[H700_BTN_TL / 64] & 15UL << (H700_BTN_TL % 64))
         return 0;
-    bs_listed ^= 1U;
+    look_choose_view(look_view ^ 1U);
     fk_at.view = ~0U;
     reset_selected_text_scroll();
     *redraw = 1;
