@@ -5101,14 +5101,14 @@ static int run_card_menu_tests(void) {
         collections_read = 1;
         collection_count = 0U;
         setup_test_framebuffer(1U, fake_framebuffer);
-        snprintf(text, sizeof(text), "play manage quit\nsystem:%s\tMY\tSYSTEM\n",
+        snprintf(text, sizeof(text), "play manage quit\nsystem:%s\tMy\tSystem\n",
                  catalog_system_name(0U));
         reset_fake_file(FAKE_FD, text, 0);
         read_home_tiles();
         node = home_tile[3];
         ok &= check(home_count == 4U && node >= HOME_TILE_FIRST &&
                         !strcmp(menu_node[node].label, "MY SYSTEM"),
-                    "a system's tile was not read, or kept a tab in its name");
+                    "a system's tile was not read, or kept a tab or small letters");
         open_test_page(MENU_NODE_HOME, node);
         draw_screen();
         ok &= check(menu_row_count == 4U && on_node(MENU_NODE_HOME, node),

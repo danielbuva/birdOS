@@ -1,0 +1,49 @@
+# Wording
+
+How we write everything a person reads: screens, the menu, the website and the
+public pages. State: the guide is a proposal until the examples are agreed. The
+texts themselves are not changed yet.
+
+**The test:** say it aloud to somebody holding the handheld. If you wouldn't say
+it that way, don't write it.
+
+## Rules
+
+1. **Use whole, ordinary sentences.** Drop words only where a person would in
+   speech. "B stop, keeps what is done" is not speech.
+2. **Use the words other handhelds and consoles use.** Save, quit, snooze,
+   slideshow, box art, stats. Don't invent a phrase for a thing that has a name.
+3. **One idea per line.** A note under a setting says what the setting does, or
+   what it will cost. Not both squeezed in with a comma.
+4. **A button hint is the button, then a verb phrase:** `B SAVE AND QUIT`,
+   `A USE IT`, `X STOP`.
+5. **Say what happens to the person, not how it works inside.** "Some games may
+   stutter", not "games may drop pictures".
+6. **No riddles or poetry.** "The door is shut" means "turned off".
+7. **A question says what a yes will do,** and the answers name the action.
+8. **Say "you" and "your".** No handheld screen names the system.
+
+## Pairs from our own texts
+
+| Before | After |
+| --- | --- |
+| B STOP, KEEPS WHAT IS DONE | B STOP, SAVE AND QUIT |
+| PLUGGING IN SWITCHES IT ON | TURNS ON WHEN YOU PLUG IT IN |
+| THE IDLE MENU SLEEPS, NO CABLE | SLEEPS IF LEFT UNPLUGGED |
+| HEAVY GAMES MAY DROP PICTURES | SOME GAMES MAY STUTTER |
+| THIS PLACE IS FREE | THIS SLOT IS EMPTY |
+| START ALL IN TURN | START SLIDESHOW |
+| Somebody typed five wrong passwords, so the door is shut. | Turned off after five wrong passwords. |
+
+## Room
+
+A menu row holds 18 columns and the note under the list 30
+(`generate-launcher-menu.py` refuses more). An app's help line holds 51 letters.
+When a sentence does not fit, say less; don't clip it.
+
+## Changing a text
+
+Other languages are found by the English text, so a changed one shows in English
+until its lines are redone: see [LANGUAGES](LANGUAGES.md#adding-a-text).
+The welcome's own lines and the box art question are written by hand by their
+author; ask before touching them.
