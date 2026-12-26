@@ -473,6 +473,9 @@ games should not have to go through Play.
 The dock is Play, Listen, Read, Watch and Tools where they hold something, then Settings and Quit. A theme may draw
 it small ([Bunting](../apps/bunting/README.md), Wagtail, Sparrow); any other draws it as the last tiles.
 
+- Egret, Waxbill, Kingfisher and Roller show a game's cover on its Home tile
+  ([bird-covers.h](../launcher/bird-covers.h)). A press never waits for one: the tile is drawn as before, and covers
+  are read one at a time once no button waits. On a handheld: not timed.
 - It is made in [bird-home-style.h](../launcher/bird-home-style.h) as the same lines as a tiles file, so every look
   draws it with no code of its own, and a game on Home is that game, with its picture and facts.
 - `Bird/state/home-style` holds `games` or `systems`; without the file it is Everything. The tiles file is not touched.
@@ -484,6 +487,11 @@ it small ([Bunting](../apps/bunting/README.md), Wagtail, Sparrow); any other dra
   `LOOK_GROUPED_HOME`: a made Home is then one category, **Games** or **Systems**, before the other roots, not a
   category each. The person's own tiles are as before.
 - On a handheld: not tried. To check there: how long the first Home takes to change, and recent order after a game.
+
+A look with a Home of its own names `LOOK_HOME_DEFAULT`
+([harrier](../apps/harrier/README.md) and [courser](../apps/courser/README.md): the consoles;
+[siskin](../apps/siskin/README.md) and [nuthatch](../apps/nuthatch/README.md): the games). It has that Home while the card holds no word under
+Home and no moved tiles, and writes `everything` when a person chooses Everything.
 
 ### Home in the first picture
 

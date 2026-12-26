@@ -822,6 +822,8 @@ static u32 language = LANGUAGE_UNKNOWN;
 static int use_language(u32 choice);
 /* A place opened from Favorites: row + 1, and the page B goes back from. */
 static u32 favorite_exit;
+#define EXIT_TO_COLLECTION 0x8000U
+#define EXIT_TO_HOME 0x4000U
 
 /* Five-wide uppercase bitmap alphabet plus the exact punctuation this UI uses. */
 /* Index by printable byte. Unassigned slots have the blank glyph's rows. The
@@ -6597,6 +6599,10 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
         text[end - 1] = 0;
     for (u32 i = 0U; count > 0 && i < setting->count; i++)
         if (string_equal(text, setting->choice[i].value)) return i;
+#ifdef LOOK_HOME_DEFAULT
+    if (index == SETTING_HOME_STYLE && (count <= 0 || !text[0]) && look_home_default())
+        return LOOK_HOME_DEFAULT;
+#endif
     /* Otherwise the first choice is the one without a file. */
     if (index == SETTING_PLUG_IN) return CHARGER_DARK_BY_DEFAULT;
     return index == SETTING_AUTO_SLEEP ? AUTO_SLEEP_DEFAULT : 0U;
@@ -6704,6 +6710,11 @@ static __attribute__((noinline, minsize)) int write_setting(u32 index, u32 value
         return store_setting_bytes(setting->temp, setting->path, text, 4U);
     }
     if (index == SETTING_RECENT_GAMES) value = recent_choice(value);
+#ifdef LOOK_HOME_DEFAULT
+    /* No file means this look's own Home, so Everything is written down. */
+    if (index == SETTING_HOME_STYLE && !value)
+        return store_setting(setting->temp, setting->path, "everything");
+#endif
     if (!setting->choice[value].value[0])
         return fixed_unlink(setting->path) < 0 && read_setting(index) != value;
     return store_setting(setting->temp, setting->path,
@@ -7380,8 +7391,6 @@ static __attribute__((noinline, minsize)) void toggle_current_favorite(void) {
 static void open_recent(void);
 static void move_selection(int direction, u32 steps);
 
-#define EXIT_TO_COLLECTION 0x8000U
-#define EXIT_TO_HOME 0x4000U
 /* Search was opened by the quick panel: B goes back to where that was. */
 static u8 search_from_panel;
 
@@ -8110,7 +8119,7 @@ static int decode_navigation_event(const struct input_event *event,
             *steps = 1U;
             return NAVIGATION_EVENT_MOVEMENT;
         }
-        if (view_has_pages() &&
+        if (!LOOK_OWNS_SHOULDERS && view_has_pages() &&
             (event->code == H700_BTN_TL || event->code == H700_BTN_TR)) {
             *direction = event->code == H700_BTN_TL ? -1 : 1;
             *steps = MENU_PAGE_ROWS;
@@ -8137,6 +8146,8 @@ static int input_event_is_action_boundary(const struct input_event *event) {
     if (LOOK_OWNS_LEFT_RIGHT && (event->code == BTN_DPAD_LEFT || event->code == BTN_DPAD_RIGHT))
         return 1;
     if (LOOK_OWNS_UP_DOWN && (event->code == BTN_DPAD_UP || event->code == BTN_DPAD_DOWN))
+        return 1;
+    if (LOOK_OWNS_SHOULDERS && (event->code == H700_BTN_TL || event->code == H700_BTN_TR))
         return 1;
     if (LOOK_OWNS_X && event->code == BTN_WEST) return 1;
     if (event->code == BTN_WEST) return random_scope() != RANDOM_NONE;

@@ -471,11 +471,13 @@ static void look_service(void) {
     fk_frame_at(now);
 }
 
+#ifndef LK_OWN_PRESS
 static int look_press(u32 code, int *redraw) {
     (void)code;
     *redraw = 0;
     return 0;
 }
+#endif
 
 #if defined(LOOK_MOVES) && !defined(LK_OWN_MOVES)
 static u32 lk_columns(void); /* of the grid on screen; 0: a list */

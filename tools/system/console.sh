@@ -497,6 +497,8 @@ case $2 in console-full|console-multilib) notices+=(--tree "port libraries=/work
 /usr/bin/python3 -B /recipe/licenses.py usr/share/bird-licenses --inputs /inputs "${notices[@]}" \
     --front /recipe/credits.txt --front /own/LICENSING.md --front /own/LICENSE
 for core in /work/cores/core-*; do cp -a --no-preserve=ownership "$core/usr/." usr/; done
+# image.sh made them for this driver.
+if [[ -d $vendor/n64-ready ]]; then install -Dm644 -t usr/lib/n64-ready "$vendor"/n64-ready/*.foz; fi
 test "$(find usr/lib/libretro -name '*_libretro.so' | wc -l)" = "$(awk '$4=="."{n++} END{print n}' /recipe/cores.lock)"
 for file in usr/bin/{retroarch,mpv,bird-kiosk,evtest,nm-online,iwctl,pactl,wpctl} \
     usr/lib/{openssh/sftp-server,iwd,systemd/systemd} usr/sbin/{ip,sshd,rfkill,NetworkManager}; do

@@ -62,12 +62,24 @@ Counted in emulation. How many milliseconds that is on the handheld is open.
 - The programs: [n64-programs](../tools/system/n64-programs), 243 for GLideN64 and 478 for glN64, the lists that the
   emulator itself kept in over 90 games on two handhelds. A list holds color settings as numbers, nothing of a game.
   A program that isn't there is compiled when it is needed, as today.
-- The maker: [n64-ready.sh](../tools/cloud/n64-ready.sh) lets the real emulator compile the lists with the build's own
+- The maker: [n64-ready.sh](../tools/system/n64-ready.sh) lets the real emulator compile the lists with the build's own
   driver on a pretended G31, with an empty cartridge. 20 seconds in emulation, byte for byte the same twice. One pair of files
   for each of the two drawing plugins: 1.5 MB and 41 KB, 1.0 MB and 92 KB.
 
 Checked in emulation: a game's 44 programs from the file are the ones compiled from source, but for the running number in
 the name that Mesa gives a shader. Truncated, empty, random or missing files change no program and end no game.
 
-Before it goes on: the first picture and the first minute of real games on B, with and without the file. The build then has
-to run the maker after its driver and its emulator, and the emulator has to name the file for itself alone.
+In the build it is `n64_ready` in [cores.sh](../tools/system/cores.sh), **off**, one switch for all three parts:
+
+- [parallel-ready.patch](../tools/system/parallel-ready.patch): the emulator names the files to the driver, those of the
+  plugin that it takes, before the display opens. Nothing else in the system names them. No start pays for a missing file more than a failed open.
+- cores.sh keeps a small host that runs the emulator without a frontend, in no SYSTEM.
+- [image.sh](../tools/system/image.sh) makes the files when SYSTEM is made, because there the driver and the emulator are
+  final: from a changed driver come changed files. The stand-in for the chip is three files of the Mesa that was just built
+  ([mesa-stand-in.py](../tools/system/mesa-stand-in.py)). Then the maker starts the emulator again with an empty cache and stops the
+  build when the driver doesn't find its programs. They are 2.6 MB before compression, in `/usr/lib/n64-ready`.
+
+The maker, the stand-in and the check ran in the cloud with build 23's own driver: 0 of 2,076 entries were not found again.
+The whole step in the real builder is owed.
+
+Before it goes on: the first picture and the first minute of real games on B, with and without the file.

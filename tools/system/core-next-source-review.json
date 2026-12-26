@@ -410,7 +410,8 @@
       "tools/system/mgba-fast.patch",
       "tools/system/mgba-rest.patch",
       "tools/system/mgba-settle.patch",
-      "tools/system/mgba-small-save.patch"
+      "tools/system/mgba-small-save.patch",
+      "tools/system/mgba-tilt.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "c4364e8f998c265d6af75362185ffb55cd2903aa2b951d86e2bee8b0d21034f8"
@@ -1599,7 +1600,8 @@
   "patches": [
    "tools/system/arqgba-arrive.patch",
    "tools/system/arqgba-states.patch",
-   "tools/system/arqgba-sound.patch"
+   "tools/system/arqgba-sound.patch",
+   "tools/system/arqgba-tilt.patch"
   ],
   "restriction": "none-recorded",
   "sha256": "d797cc04ebf56dd084d2c677c024e5088ccf115d99b768a391a1e6699c5e4241"
