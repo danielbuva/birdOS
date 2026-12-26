@@ -667,9 +667,15 @@ static void cd_present(const u32 *to, const u32 *was, int shown) {
         while (y < INK_FOOT) {
             const u64 *a = (const u64 *)(to + y * INK_SW);
             const u64 *b = (const u64 *)(was + y * INK_SW);
-            int i = 0;
             if (shown) {
-                while (i < INK_SW / 2 && a[i] == b[i]) i++;
+                /* Only whole-row equality matters, not which pair differs.
+                 * The full-width path guarantees four pairs per group. */
+                int i = 0;
+                for (; i < INK_SW / 2; i += 4) {
+                    u64 different = (a[i] ^ b[i]) | (a[i + 1] ^ b[i + 1]) |
+                                    (a[i + 2] ^ b[i + 2]) | (a[i + 3] ^ b[i + 3]);
+                    if (different) break;
+                }
                 if (i == INK_SW / 2) break;
             }
             y++;
