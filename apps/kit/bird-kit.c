@@ -7,6 +7,7 @@
 #define _GNU_SOURCE
 #endif
 #define BIRD_LOOK_READER
+#include "bird-held.h"
 #include "bird-kit.h"
 #include "qrcodegen.h"
 #include "../../launcher/bird-device-contract.h"
@@ -35,7 +36,7 @@
 #ifndef KIT_LIGHT               /* the panel's brightness */
 #define KIT_LIGHT (getenv("KIT_LIGHT") ? getenv("KIT_LIGHT") : BIRD_DEVICE_BACKLIGHT_DIRECTORY "/brightness")
 #endif
-#ifndef KIT_DIMMING             /* the person's choice, Manage > Hardware > Display */
+#ifndef KIT_DIMMING             /* the person's choice, Settings > Screen & sound */
 #define KIT_DIMMING (getenv("KIT_DIMMING") ? getenv("KIT_DIMMING") : MENU_DIM_SETTING)
 #endif
 #ifndef KIT_DIM_AFTER
@@ -848,23 +849,12 @@ static void keyboard_event(const struct input_event *e)
         repeat_code = 0;
 }
 
-static bool nothing_held(void)
-{
-    unsigned char keys[KEY_CNT / 8] = {0};
-    if (ioctl(pad, EVIOCGKEY(sizeof(keys)), keys) < 0)
-        return false;
-    for (size_t i = 0; i < sizeof(keys); i++)
-        if (keys[i])
-            return false;
-    return true;
-}
-
 /* Who saw a button go down has to see it come up, so only between two presses. */
 static void try_grab(void)
 {
-    if (!nothing_held() || ioctl(pad, EVIOCGRAB, 1))
+    if (!nothing_held(pad) || ioctl(pad, EVIOCGRAB, 1))
         return;
-    if (nothing_held()) {
+    if (nothing_held(pad)) {
         grab_wanted = false;
         grabbed = true;
     } else

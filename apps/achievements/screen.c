@@ -249,10 +249,10 @@ static void sync_now(const char *option)
     if (status == 77)
         /* Two whole sentences: not every language makes a plural with an s. */
         snprintf(text, sizeof(text), me.waiting == 1 ?
-                 kit_word("RetroAchievements wants you to sign in again. Nothing is lost: %zu is waiting on the card.") :
-                 kit_word("RetroAchievements wants you to sign in again. Nothing is lost: %zu are waiting on the card."), me.waiting);
+                 kit_word("Please sign in to RetroAchievements again. %zu unsent achievement is saved on the card.") :
+                 kit_word("Please sign in to RetroAchievements again. %zu unsent achievements are saved on the card."), me.waiting);
     else if (status == 75)
-        snprintf(text, sizeof(text), "RetroAchievements didn't answer. What you earned stays on the card and is sent next time.");
+        snprintf(text, sizeof(text), "Couldn't reach RetroAchievements. Your achievements are saved on the card and will be sent next time.");
     else if (status)
         snprintf(text, sizeof(text), "That didn't work. What you earned stays on the card.\n%s", work.problem);
     else if (work.sent)
@@ -298,7 +298,7 @@ static bool ask_phone(char *answers, size_t size)
 
 static void sign_in(void)
 {
-    static const char *const ways[] = { "On my phone", "Here, with the buttons" };
+    static const char *const ways[] = { "On my phone", "Type it on this handheld" };
     static char user[64];
     char password[256] = "", answers[512];
     int way = kit_choose("SIGN IN", ways, 2);
@@ -309,7 +309,7 @@ static void sign_in(void)
             return;
     } else {
         if (!kit_ask("USER NAME", "Your name on retroachievements.org", user, sizeof(user), 0) || !*user ||
-            !kit_ask("PASSWORD", "Sent once and never saved", password, sizeof(password), KIT_SECRET) || !*password)
+            !kit_ask("PASSWORD", "Your password isn't saved", password, sizeof(password), KIT_SECRET) || !*password)
             return;
         snprintf(answers, sizeof(answers), "user\t%s\npassword\t%s\n", user, password);
         explicit_bzero(password, sizeof(password));
@@ -320,8 +320,8 @@ static void sign_in(void)
     if (!status)
         sync_now(NULL);                     /* the games played last are ready at once */
     else if (status > 0)
-        kit_message("SIGN IN", status == 75 ? "RetroAchievements didn't answer. Try again in a moment."
-                               : *work.problem ? work.problem : "That didn't work.");
+        kit_message("SIGN IN", status == 75 ? "Couldn't reach RetroAchievements. Try again in a moment."
+                               : *work.problem ? work.problem : "Couldn't sign in. Try again.");
 }
 
 /* ---- Lists ---- */
@@ -378,7 +378,7 @@ static void show_game(struct played *g)
     answer.http_status_code = 200;
     memset(&one, 0, sizeof(one));
     if (!json || rc_api_process_fetch_game_sets_server_response(&one.sets, &answer) != RC_OK) {
-        kit_message(title_of(g->path), "This list is damaged. Update your games to get it again.");
+        kit_message(title_of(g->path), "This list is damaged. Update your games to download it again.");
         free(json);
         return;
     }
@@ -401,7 +401,7 @@ static void show_game(struct played *g)
             kit_list_draw(&list);
             snprintf(text, sizeof(text), "%d of %d", one.count < rows ? one.count : rows, rows);
             kit_status(text);
-            kit_help("A WHAT TO DO   B BACK");
+            kit_help("A DETAILS   B BACK");
         }
         draw = false;
         struct kit_event e = kit_wait_press(-1);
@@ -442,7 +442,7 @@ static void show_games(void)
 {
     struct kit_list list = { .count = game_count, .label = game_label, .value = game_value };
     if (!game_count) {
-        kit_message("MY GAMES", "No game has its list yet. Play one and update, or get the lists for all your games now.");
+        kit_message("MY GAMES", "No achievement lists yet. Play a game and then update, or download the lists for all your games now.");
         return;
     }
     for (bool draw = true;;) {
@@ -464,17 +464,17 @@ static void show_games(void)
 
 static void what_counts(void)
 {
-    kit_page("ACHIEVEMENTS / WHAT COUNTS");
+    kit_page("ACHIEVEMENTS / HOW IT WORKS");
     int y = kit_text_wrap(50, 80, 620, 2, KIT_TEXT,
-        "What you earn is kept on the card, even if the power goes, and sent the next time you are online.");
+        "Achievements you earn offline are saved on the card and sent the next time you're online.");
     y = kit_text_wrap(50, y + 14, 620, 2, KIT_TEXT,
-        "Send them in within 14 days. Later ones still count, but they are dated the day you send them.");
+        "Send them within 14 days. After that they still count, but they're dated the day you send them.");
     y = kit_text_wrap(50, y + 14, 620, 2, KIT_TEXT,
-        "Everything counts as casual (softcore). Hardcore, leaderboards and time played don't, because RetroAchievements can't check them without a connection.");
+        "All achievements count as casual (softcore). Hardcore mode, leaderboards and play time don't work offline, because RetroAchievements can't check them without a connection.");
     y = kit_text_wrap(50, y + 14, 620, 2, KIT_TEXT,
-        "Each game needs its list first. Recently played games get theirs when you're online.");
+        "Each game needs its achievement list first. Lists for recently played games download when you're online.");
     kit_text_wrap(50, y + 14, 620, 2, KIT_QUIET,
-        "Not for DS games, arcade games in the MAME folder, and .7z files.");
+        "Not supported for DS games, games in the MAME folder, or .7z files.");
     kit_help("B BACK");
     for (;;) {
         struct kit_event e = kit_wait_press(-1);
@@ -490,8 +490,8 @@ static int rows[6];
 
 static const char *home_label(void *data, int row)
 {
-    static const char *const names[] = { "Sign in", "Hand in and update", "My games", "Get lists for all games",
-                                         "What counts", "Sign out" };
+    static const char *const names[] = { "Sign in", "Send and update", "My games", "Download all lists",
+                                         "How it works", "Sign out" };
     (void)data;
     return rows[row] == SIGN_IN_ROW && me.on ? "Sign in again" : names[rows[row]];
 }
@@ -540,14 +540,14 @@ int screen(const char *home)
                 list.selected = 0;
             kit_page(TITLE);
             if (!me.on)
-                snprintf(text, sizeof(text), "Earn RetroAchievements while you play, also without Wi-Fi.");
+                snprintf(text, sizeof(text), "Earn RetroAchievements online or offline.");
             else if (!me.account)
                 snprintf(text, sizeof(text), "%s, please sign in again. %zu wait on the card.", me.user, me.waiting);
             else
                 snprintf(text, sizeof(text), "%s, %s points", me.user, me.score);
             kit_text_wrap(50, 84, 620, 2, KIT_QUIET, text);
             kit_list_draw(&list);
-            kit_help("A OPEN   B LEAVE");
+            kit_help("A OPEN   B EXIT");
         }
         draw = false;
         struct kit_event e = kit_wait_press(-1);
@@ -561,13 +561,13 @@ int screen(const char *home)
         case SYNC_ROW: sync_now(NULL); break;
         case GAMES_ROW: show_games(); break;
         case ALL_ROW:
-            if (kit_confirm("Get lists for all games?", "This reads each game once, which is slow for big discs. You can stop any time and finish later.", "GET THEM", "NOT NOW"))
+            if (kit_confirm("Download lists for all games?", "This reads each game once, which takes longer for large disc games. You can stop and finish later.", "DOWNLOAD", "NOT NOW"))
                 sync_now("all");
             break;
         case COUNTS_ROW: what_counts(); break;
         case OUT_ROW:
-            if (kit_confirm("Sign out?", "Games will stop earning. What you have stays on the card and is sent when you sign in again.",
-                            "SIGN OUT", "STAY")) {
+            if (kit_confirm("Sign out?", "Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.",
+                            "SIGN OUT", "CANCEL")) {
                 run("signout", NULL, NULL, "Signing out");
                 load();
             }

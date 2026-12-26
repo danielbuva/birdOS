@@ -91,7 +91,7 @@ in RAM win over it.
 
 ## Problem report
 
-**Manage > System > Diagnostics > Problem report** saves one text file a tester can post in public:
+**Settings > System > Report a problem** saves one text file a tester can post in public:
 `Bird/reports/report-NN.txt` on BIRD-DATA. State: **host-tested only, not on a
 unit.**
 
@@ -151,7 +151,7 @@ The slot theme's launcher has no row yet, like Update and Bluetooth.
 ./run-host-tests.sh crashlog-report   # redaction cases, a planted-secrets report, numbering, failures
 ```
 
-Needs a unit (B): open Manage > System > Diagnostics > Problem report twice with BIRD-DATA mounted.
+Needs a unit (B): open Settings > System > Report a problem twice with BIRD-DATA mounted.
 Expect the saved screen with report-01 and then report-02, both files on the
 card, A back to its row, `bird problem report saved=` in the menu log,
 and no change to `bird-bench.py` menu numbers. Then read a report on a computer:

@@ -52,7 +52,7 @@ the first one could end dark.)
 | A hang in Linux or before the menu | New build's kernel | Its watchdog driver stops the loader's watchdog today. For a start with the word at `BTR2` it has to leave it running, with a limit until the build says it is up (`WATCHDOG_OPEN_TIMEOUT`). Needed, not an extra: without it a Linux that hangs stays dark until the person switches off and on | No |
 | A good start | New build | Writes `trial.conf`'s text into `extlinux.conf`, then clears the word, stops the watchdog. Before the menu can open Updates, or Updates does it first | No |
 | The next start after a try that did not get that far | Locked bird-boot | `extlinux.conf`, so the old build | **Yes** |
-| Saying so | Old build | At start it makes `trial.conf` the same again and clears the word. Manage > Software > Updates then says that the last update did not start | No |
+| Saying so | Old build | At start it makes `trial.conf` the same again and clears the word. Settings > System > Software update then says that the last update did not start | No |
 
 The old build needs to know nothing for this: it starts by the ordinary way. The loader writes nothing to the card, and no step
 deletes a build or a save. An ordinary start pays one register read.

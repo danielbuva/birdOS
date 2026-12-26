@@ -3,7 +3,7 @@ id	phoebe
 number	1
 version	0.1
 name	Phoebe
-about	A magical anime menu, paintings by David Revoy
+about	Magical anime design, paintings by David Revoy
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

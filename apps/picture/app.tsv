@@ -3,8 +3,8 @@ id	picture
 number	1
 version	1.0
 name	Picture
-about	Choose how sharp games look, and their frames
+about	Change scaling, filters and borders
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/picture
-row	manage.hardware.display	GAME PICTURE
+row	manage.screen	GAME PICTURE

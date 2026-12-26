@@ -130,7 +130,7 @@ __attribute__((unused)) static void online_trouble(const char *title, int status
 {
     if (status == ONLINE_OFF)
         return; /* wifi_ask_on has said so, and B was pressed */
-    kit_message(title, status == ONLINE_NO_NETWORK ? "No Wi-Fi network is saved yet. Join one in Manage > Network > Wi-Fi, then come back."
+    kit_message(title, status == ONLINE_NO_NETWORK ? "No Wi-Fi network is saved yet. Join one in Settings > Network > Wi-Fi, then come back."
                        : status == ONLINE_NO_WIFI  ? "This system has no Wi-Fi."
                                                    : "Couldn't connect to Wi-Fi. Is the handheld near the router?");
 }

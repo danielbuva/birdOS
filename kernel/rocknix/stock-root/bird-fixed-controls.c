@@ -15,7 +15,9 @@
  *     trial file is there (docs/GAME_SWITCH.md);
  *   - a tap on Menu alone for the in-game menu, and Menu + Y for the game's
  *     guide (docs/GAME_MENU.md);
- *   - Menu + B to keep the last 30 seconds, while they are being recorded; and
+ *   - Menu + B to keep the last 30 seconds, while they are being recorded;
+ *   - Menu + X to make the D-pad the left stick and back, in a game
+ *     (docs/DPAD_STICK.md); and
  *   - Menu + Select + Start through an on-demand logged UI recovery contract.
  *
  * It never grabs the H700 gamepad, so Bird and selected applications continue
@@ -80,6 +82,7 @@ typedef signed long s64;
 #define KEY_VOLUMEUP 115
 #define KEY_POWER 116
 #define BTN_B 304
+#define BTN_X 308 /* the printed X, as in apps/kit */
 #define BTN_Y 307
 #define BTN_THUMBL 317
 #define BTN_THUMBR 318
@@ -121,6 +124,7 @@ typedef signed long s64;
 #ifndef EXIT_PROGRAM
 #define EXIT_PROGRAM "/usr/bin/bird-scope"
 #endif
+#define DPAD_STICK "/sys/devices/platform/rocknix-singleadc-joypad/dpad_stick"
 #define SWITCH_ENABLED "/run/bird/game-switch"
 #define MENU_TAP_US 500000 /* held longer it was meant as something else */
 /* A second tap this soon after the first asks for the switcher (docs/GAME_SWITCH.md).
@@ -1255,12 +1259,30 @@ static void send_zoom(u16 code) {
     tell_player(&player, text, append(append(text, "BIRD_ZOOM "), word));
 }
 
+/* The driver changes what the D-pad sends. Whoever shows the game says so. */
+static void change_dpad(void) {
+    struct player player;
+    char text[40];
+    char *end = text;
+    u64 stick;
+
+    if (!find_player(&player) || !read_number(DPAD_STICK, &stick) ||
+        !write_number(DPAD_STICK, !stick))
+        return;
+    end = append(end, player.family == AF_INET ? "SHOW_MSG " : "SAY ");
+    end = append(end, stick ? "D-PAD: BUTTONS" : "D-PAD: LEFT STICK");
+    if (player.family != AF_INET) end = append(end, "\n");
+    tell_player(&player, text, end);
+}
+
 static void handle_with_menu(const struct input_event *event,
                              struct control_state *state) {
     if (!state->menu_held || event->value != 1) return;
     state->menu_alone = 0;
     send_zoom(event->code);
-    if (event->code == BTN_Y)
+    if (event->code == BTN_X)
+        change_dpad();
+    else if (event->code == BTN_Y)
         open_menu(1);
     else if (event->code == BTN_B && state->clip_wanted)
         run_clip();

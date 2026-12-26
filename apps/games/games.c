@@ -187,7 +187,7 @@ static const char *online(void)
         waitpid(wifi, &status, 0);
     wifi = 0;
     status = WIFEXITED(status) ? WEXITSTATUS(status) : 0;
-    return status == 78 ? "Set up Wi-Fi in Manage > Network > Wi-Fi" :
+    return status == 78 ? "Set up Wi-Fi in Settings > Network > Wi-Fi" :
            status == 69 ? "This card has no Wi-Fi" : "Couldn't join Wi-Fi";
 }
 

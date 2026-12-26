@@ -25,7 +25,6 @@
 900 p 05-manage
 900 d
 400 d
-400 d
 700 a
 900 p 06-appearance
 600 d

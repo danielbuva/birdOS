@@ -3,11 +3,11 @@ id	syncthing
 number	3
 version	2.2.0-3
 name	Syncthing
-about	Keeps saves the same on all your devices
+about	Sync saves between devices
 license	MPL-2.0
 source	https://github.com/syncthing/syncthing
 start	screen	bin/syncthing-app
-row	manage.content.saves	SYNCTHING
+row	manage.games.saves	SYNCTHING
 needs	wifi
 on	after-game	auto	bin/syncthing-after
 on	online	auto	bin/syncthing-after

@@ -1,4 +1,4 @@
-/* The screen behind Manage > Network > Remote access, and the program that
+/* The screen behind Settings > Network > Remote access, and the program that
  * guards the door while it is open (docs/REMOTE_ACCESS.md).
  *
  *   remote                 the screen, which runs the next one
@@ -574,7 +574,7 @@ static void draw_open(void)
 {
     char text[96];
     kit_page(TITLE);
-    kit_text(50, 88, 2, KIT_QUIET, "On your computer, in a terminal");
+    kit_text(50, 88, 2, KIT_QUIET, "On your computer, run this in a terminal");
     snprintf(text, sizeof(text), "ssh root@%s", show.address);
     kit_text_cut(50, 112, 620, 3, KIT_ACTIVE, text);
     kit_text(50, 160, 2, KIT_QUIET, "or for files, in an SFTP program");
@@ -582,13 +582,13 @@ static void draw_open(void)
     kit_text_cut(50, 184, 620, 3, KIT_ACTIVE, text);
     kit_text(50, 232, 2, KIT_QUIET, "Password, new each time");
     kit_text(50, 256, 4, KIT_TEXT, show.password);
-    kit_text(50, 312, 2, KIT_QUIET, "First time, your computer should show");
+    kit_text(50, 312, 2, KIT_QUIET, "The first time, your computer should show");
     kit_text_cut(50, 336, 620, 2, KIT_QUIET, show.fingerprint);
     if (show.clients) {
         snprintf(text, sizeof(text), "%s connected: %s", show.clients == 1 ? "Someone is" : "Several are", show.client);
         kit_text_cut(50, 380, 620, 2, KIT_GOOD, text);
     } else
-        kit_text(50, 380, 2, KIT_TEXT, "Waiting. Turns off when you leave.");
+        kit_text(50, 380, 2, KIT_TEXT, "Waiting for a connection. Turns off when you exit.");
     kit_help("B TURN OFF");
 }
 
@@ -616,7 +616,7 @@ static enum why open_door(void)
         if (show.wifi.ready && show.server <= 0) {
             if (show.wifi.open && !agreed) {
                 if (!kit_confirm("THIS WI-FI HAS NO PASSWORD",
-                                 "Anyone nearby can join it and try to get in. Turn remote access on anyway?",
+                                 "Anyone nearby can join this network and try to connect. Turn on remote access anyway?",
                                  "TURN ON", "BACK"))
                     return LEFT_APP;
                 agreed = true;
@@ -660,11 +660,11 @@ static void close_door(void)
 static int screen(void)
 {
     static const char *const reasons[] = {
-        [ASLEEP] = "The handheld went to sleep, so it was turned off.",
-        [LOCKED] = "The handheld is locked, so it was turned off.",
-        [NETWORK] = "The Wi-Fi network changed or was lost, so it was turned off.",
+        [ASLEEP] = "Remote access turned off because the handheld went to sleep.",
+        [LOCKED] = "Remote access turned off because the handheld is locked.",
+        [NETWORK] = "Remote access turned off because the Wi-Fi network changed or was lost.",
         [WRONG] = "Turned off after five wrong passwords.",
-        [IDLE] = "Nobody was connected for half an hour, so it was turned off.",
+        [IDLE] = "Remote access turned off after 30 minutes with no connection.",
         [FAILED] = "Remote access couldn't start or stopped.",
     };
     char state[sizeof(REMOTE_LOCK)];

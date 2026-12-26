@@ -23,7 +23,7 @@ nobody has judged the sound on build 20 yet.
 - **Music and video.**
 - **Saves stay** byte for byte through updates.
 - **Updates on the console.** Copy one signed file to the card and choose
-  Manage > Software > Updates.
+  Settings > System > Software update.
 - **Players.** Several people share a handheld, each with their own saves
   (tried for some systems).
 - **Power modes:** performance, balanced or battery saver.
@@ -68,6 +68,7 @@ are on the handhelds, but most have not been opened there.
 - **Box art that arrives by itself** when Wi-Fi is on.
 - **Seven more languages.** Native speakers have not checked them yet.
 - **A quick panel** on Menu from anywhere in the menu.
+- **The D-pad as a stick** with Menu + X, for N64 games and ports with a cursor.
 - **Carry on where you left off** after holding Power in a game, or start in your
   last game every time.
 - **Your saves come with you** when you change a game's emulator.

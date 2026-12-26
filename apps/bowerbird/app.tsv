@@ -3,7 +3,7 @@ id	bowerbird
 number	1
 version	0.1
 name	Bowerbird
-about	An early-1990s desktop with icons and windows
+about	Early-1990s desktop design
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu
