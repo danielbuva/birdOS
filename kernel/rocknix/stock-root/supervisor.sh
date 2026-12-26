@@ -843,7 +843,8 @@ START_LOOK=${BIRD_START_LOOK:-/storage/bird-data/Bird/state/start-look}
 HOME_RETRY=${BIRD_HOME_RETRY:-/storage/bird-data/Bird/state/home-retry}
 # The start is given a changed Home beside the menu (docs/MENU.md). Nothing
 # else locks the start files, so whatever comes next waits for it. A card that
-# stopped answering is not waited for.
+# stopped answering is not waited for, and one that stops meanwhile holds
+# nothing up for longer than the limit (KILL first, as in card_work).
 HOME_WRITER=
 HOME_LATER=1
 home_write_wait() {
@@ -854,7 +855,7 @@ home_write_wait() {
 # home_write_start [again]
 home_write_start() {
 	home_write_wait
-	nice -n 19 /usr/bin/timeout 120s python3 -B "$THEMES" home "$@" </dev/null &
+	nice -n 19 /usr/bin/timeout --signal=KILL 120s python3 -B "$THEMES" home "$@" </dev/null &
 	HOME_WRITER=$!
 }
 use_start_look() {
