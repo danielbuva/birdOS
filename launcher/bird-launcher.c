@@ -5562,26 +5562,19 @@ static void draw_content(const struct launcher_palette *palette) {
 }
 
 static u32 button_layout; /* a row of bird_layouts (docs/BUTTONS.md) */
+#include "bird-key.h"
+
+static void key_dot(int x, int y, int w, int h, u32 tone) { rectangle(x, y, w, h, tone); }
 
 /* The button that does the job of this letter, as the person's layout has it. */
 static void draw_face_button(int x, int y, char button,
                              const struct launcher_palette *palette) {
-    u32 job = button == 'A' ? DOES_A : button == 'B' ? DOES_B
-              : button == 'X' ? DOES_X : DOES_Y;
-    u32 at = (u32)layout_at(button_layout, (int)job);
-    char mark = bird_layouts[button_layout].mark[at];
-    u32 colour = bird_layouts[button_layout].colour[at];
-    u32 fill = colour ? colour : palette->primary;
-    u32 ink = palette->ink;
-    /* White on a dark colour, dark on a light one. */
-    if (colour)
-        ink = 2U * (colour >> 16 & 255U) + 5U * (colour >> 8 & 255U) +
-                      (colour & 255U) < 1000U ? 0xffffffU : 0x101010U;
-    if (!mark) { /* colours only: four dots, the one meant in its colour */
-        static const u8 dot[AT_COUNT][2] = {{10, 5}, {5, 10}, {5, 0}, {0, 5}};
-        for (u32 i = 0U; i < AT_COUNT; i++)
-            rectangle(x + dot[i][0], y + dot[i][1], 4, 4,
-                      i == at ? fill : palette->muted);
+    char name[2] = {button, 0};
+    char mark = bird_key_letter(name);
+    u32 fill = bird_key_fill(name, palette->primary);
+    u32 ink = bird_key_ink(name, palette->ink);
+    if (!mark && !bird_layouts[button_layout].mark[bird_key_at(name)]) {
+        bird_key_shape(name, x + 7, y + 7, 14, palette->muted, key_dot);
         return;
     }
     rectangle(x + 4, y, 6, 2, fill);
@@ -5589,17 +5582,8 @@ static void draw_face_button(int x, int y, char button,
     rectangle(x, y + 4, 14, 6, fill);
     rectangle(x + 2, y + 10, 10, 2, fill);
     rectangle(x + 4, y + 12, 6, 2, fill);
-    if (mark <= SHAPE_TRIANGLE) {
-        /* Cross, circle, square, triangle: six rows of six dots. */
-        static const u8 shape[4][6] = {{33, 18, 12, 12, 18, 33}, {30, 33, 33, 33, 33, 30},
-                                       {63, 33, 33, 33, 33, 63}, {12, 12, 18, 18, 33, 63}};
-        for (u32 row = 0U; row < 6U; row++)
-            for (u32 column = 0U; column < 6U; column++)
-                if (shape[mark - SHAPE_CROSS][row] >> column & 1U)
-                    rectangle(x + 4 + (int)column, y + 4 + (int)row, 1, 1, ink);
-        return;
-    }
-    draw_character(x + 5, y + 3, mark, 1, ink);
+    if (mark) draw_character(x + 5, y + 3, mark, 1, ink);
+    else bird_key_shape(name, x + 7, y + 7, 14, ink, key_dot);
 }
 
 static void draw_shoulder_button(int x, int y, char side,
