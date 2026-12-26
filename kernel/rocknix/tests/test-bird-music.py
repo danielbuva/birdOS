@@ -2,6 +2,7 @@
 """The player that goes on after its app is left (tools/music): the real keeper
 with the real mpv, on files of its own. Needs mpv."""
 import atexit
+import signal
 import fcntl
 import json
 import os
@@ -187,5 +188,26 @@ if True:
     app.kill()
     app.wait()
     until(gone)
+
+    # Power off's SIGTERM: a stream has no place to save and ends at once; a
+    # file's place is saved first. Neither is waited for longer than that.
+    for what in ("stream", "file"):
+        if what == "file":
+            assert tell(f"take 0\n{folder}/01 first.wav") == 0
+        else:
+            app = subprocess.Popen(["sleep", "60"])
+            assert tell("up") == 0 and tell(f"attach {app.pid} radio") == 0
+            assert tell("leave 0\nhttp://127.0.0.1:9/none\nSome station") == 0
+        until(lambda: now() and now()[0] == "playing")
+        time.sleep(0.5)
+        pid = int(subprocess.check_output(["pgrep", "-f", "-o", f"{keeper} keep"]))
+        started = time.monotonic()
+        os.kill(pid, signal.SIGTERM)
+        until(lambda: not Path(f"/proc/{pid}").exists() or Path(f"/proc/{pid}/stat").read_text().split()[2] == "Z")
+        took = time.monotonic() - started
+        assert gone() and took < 0.9, (what, took)
+        print(f"SIGTERM, a {what}: gone in {took * 1000:.0f} ms")
+    app.kill()
+    app.wait()
 
 print("ok")

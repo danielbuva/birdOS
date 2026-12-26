@@ -36,6 +36,7 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/pidfd.h>
+#include <sys/signalfd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -99,8 +100,10 @@ static struct {
     size_t used;
 } k = { .sock = -1, .mpv = -1, .awake = -1, .app = -1, .phone_in = -1, .volume = 100, .idle = true };
 
-static volatile sig_atomic_t ending;
-static void end_now(int s) { (void)s; ending = 1; }
+static bool ending;
+/* The stop signals are blocked and read from a descriptor, so none is missed
+ * before a poll. Children start with none blocked. */
+static posix_spawnattr_t child;
 
 static long now_ms(void)
 {
@@ -186,7 +189,7 @@ static void wifi(bool want)
     posix_spawn_file_actions_adddup2(&a, to[0], 0);
     posix_spawn_file_actions_addopen(&a, 1, "/dev/null", O_WRONLY, 0);
     char *const argv[] = { (char *)BIRD_MUSIC_PHONE, (char *)"online", NULL };
-    if (!posix_spawn(&k.phone, argv[0], &a, NULL, argv, environ))
+    if (!posix_spawn(&k.phone, argv[0], &a, &child, argv, environ))
         k.phone_in = to[1];
     else
         close(to[1]);
@@ -519,7 +522,7 @@ static bool start_player(void)
     };
     args[19] = BIRD_MUSIC_POSITIONS;
     args[20] = NULL;
-    if (posix_spawn(&k.player, BIRD_MUSIC_MPV, NULL, NULL, (char *const *)args, environ))
+    if (posix_spawn(&k.player, BIRD_MUSIC_MPV, NULL, &child, (char *const *)args, environ))
         return false;
     for (int i = 0; i < 600; i++) {
         int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
@@ -550,8 +553,16 @@ static int keep(const char *first)
     if (k.sock < 0 || bind(k.sock, (struct sockaddr *)&a, sizeof(a)))
         return 1;
     chmod(BIRD_MUSIC_SOCKET, 0600);
-    signal(SIGTERM, end_now);
-    signal(SIGINT, end_now);
+    sigset_t stop, none;
+    sigemptyset(&none);
+    sigemptyset(&stop);
+    sigaddset(&stop, SIGTERM);
+    sigaddset(&stop, SIGINT);
+    sigprocmask(SIG_BLOCK, &stop, NULL);
+    int stopped = signalfd(-1, &stop, SFD_CLOEXEC);
+    posix_spawnattr_init(&child);
+    posix_spawnattr_setsigmask(&child, &none);
+    posix_spawnattr_setflags(&child, POSIX_SPAWN_SETSIGMASK);
     signal(SIGPIPE, SIG_IGN);
     games_read();
     if (!start_player())
@@ -570,8 +581,11 @@ static int keep(const char *first)
         for (size_t i = 0; i < sizeof(at) / sizeof(*at); i++)
             if (at[i] && (!due || at[i] < due))
                 due = at[i];
-        struct pollfd p[] = { { k.sock, POLLIN, 0 }, { k.mpv, POLLIN, 0 }, { k.app, POLLIN, 0 } };
-        if (poll(p, 3, !due ? -1 : due <= now ? 0 : (int)(due - now)) < 0 && errno != EINTR)
+        struct pollfd p[] = { { k.sock, POLLIN, 0 }, { k.mpv, POLLIN, 0 }, { k.app, POLLIN, 0 },
+                              { stopped, POLLIN, 0 } };
+        if (poll(p, 4, !due ? -1 : due <= now ? 0 : (int)(due - now)) < 0 && errno != EINTR)
+            break;
+        if (p[3].revents)
             break;
         /* The app's last word comes before its death is looked at. */
         if (p[0].revents) {
@@ -598,12 +612,19 @@ static int keep(const char *first)
         while (waitpid(-1, NULL, WNOHANG) > 0) {}
     }
     unlink(BIRD_MUSIC_SOCKET); /* nothing more is told to a keeper on its way out */
-    /* mpv saves a book's place when it is asked to quit, not when it is killed. */
-    send_mpv("{\"command\":[\"quit\"]}\n");
-    for (int i = 0; k.player > 0 && waitpid(k.player, NULL, WNOHANG) == 0; i++) {
-        if (i == 100)
+    if (k.player > 0) {
+        /* mpv saves a file's place when it is asked to quit, not when it is
+         * killed. A stream, or nothing at all, has no place: end it at once,
+         * so a power off never waits for it. */
+        struct pollfd gone = { pidfd_open(k.player, 0), POLLIN, 0 };
+        bool place = k.url[0] && !k.live && !k.idle;
+        if (place)
+            send_mpv("{\"command\":[\"quit\"]}\n");
+        if (!place || poll(&gone, 1, 1000) <= 0)
             kill(k.player, SIGKILL);
-        usleep(10000);
+        waitpid(k.player, NULL, 0);
+        if (gone.fd >= 0)
+            close(gone.fd);
     }
     wifi(false);
     unlink(BIRD_MUSIC_NOW);

@@ -18,15 +18,22 @@ a handheld.
   in games: quieter (35%, the default), as loud, or pause.
 - **A film, a TV channel or an app with its own sound** pauses it. A new song
   from Listen takes its place.
-- **A closed lid** darkens the screen only, while it sounds. Power off and
-  standby end it cleanly.
+- **A game** has sound of its own, so both sound at once: the music at 35% of
+  its volume (QUIETER), as it was (AS LOUD), or paused until the game is left
+  (PAUSE). The game's sound is not turned down.
+- **A closed lid, or Quit > Sleep,** turns the backlight off and the sound goes
+  on, as radio already did. Without sound, standby is as ever.
+- **A low battery** ends that: at 10% or less and not charging, the handheld
+  goes to its ordinary standby and the music is stopped.
+- **Power off** ends it. A file's place is saved first.
 
 ## How it works
 
 - `bird-music` runs only while there is something to play, as a service of
   bird-init, with one `mpv` that has no picture. It ends when the last file is
   over, when stopped, after half an hour paused, or with the station's sleep
-  timer. Power off sends SIGTERM, and `mpv` saves its place first.
+  timer. Power off sends SIGTERM. A file's `mpv` is asked to quit, which saves
+  its place (waited for at most 1 s). A stream has no place and is killed.
 - It takes one-line datagrams on `/run/bird/music.sock` and writes
   `/run/bird/music.now`: state (`playing` or `paused`), name, volume, the games
   choice, and the address or path, a line each. The file is gone when nothing

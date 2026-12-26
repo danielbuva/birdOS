@@ -25,6 +25,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "bird-music.h"
 #include "bird-charger-start.h"
 #include "bird-device-contract.h"
 #include "bird-menu-dim.h"
@@ -639,6 +640,16 @@ static void changes(void)
         pause_app();
 }
 
+/* Sound behind a dark screen ends here: nobody is looking, and nothing else
+ * would stop it before the battery is empty. */
+static bool battery_low(void)
+{
+    char status[32];
+    int percent = value(POWER "/battery/capacity");
+    return percent >= 0 && percent <= 10 &&
+           !(get(POWER "/battery/status", status, sizeof(status)) && !strcmp(status, "Charging"));
+}
+
 /* An app holds this lock while its sound should go on (docs/APPS.md,
  * "Stay awake"). Without such an app the file never exists. */
 static bool stay_awake(void)
@@ -648,7 +659,7 @@ static bool stay_awake(void)
         return false;
     bool held = flock(fd, LOCK_SH | LOCK_NB) && errno == EWOULDBLOCK;
     close(fd);
-    return held;
+    return held && !battery_low();
 }
 
 /* Screen off and nothing else: the app keeps running, audible and at its
@@ -1150,6 +1161,8 @@ static bool standby(enum policy policy, struct settings s)
         grab_inputs();
         pause_app();
     }
+    if (!off && battery_low())
+        bird_music_tell("stop"); /* and its place in the file is saved (docs/MUSIC.md) */
     if (!off) {
         boot_audio();
         mute();

@@ -57,6 +57,20 @@ assert "mute" in read("/run/calls"), read("/run/calls")
 print("unlocked but still open: noticed within seconds")
 assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
 os.close(lock)
+# A low battery ends it, unless a cable charges (docs/MUSIC.md).
+lock = os.open(root + "/run/bird/stay-awake", os.O_WRONLY)
+fcntl.flock(lock, fcntl.LOCK_EX)
+put("/sys/class/power_supply/battery/capacity", "9")
+put("/sys/class/power_supply/battery/status", "Charging")
+os.remove(root + "/run/calls")
+s = standby("lid", "close"); time.sleep(0.5)
+assert read("/run/calls") == "", read("/run/calls")
+put("/sys/class/power_supply/battery/status", "Discharging"); time.sleep(6)
+assert s.poll() is None and "mute" in read("/run/calls"), read("/run/calls")
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+os.close(lock)
+os.remove(root + "/sys/class/power_supply/battery/capacity")
+print("low battery: the sound ends, the handheld sleeps")
 # A TV holds the picture (docs/HDMI.md): the lid does nothing until it lets go.
 tv, light = "/sys/module/bird_tv/parameters/picture", "/sys/class/backlight/backlight/bl_power"
 put(tv, "connected")
