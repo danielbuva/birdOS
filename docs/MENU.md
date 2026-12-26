@@ -199,7 +199,8 @@ It does not hide a warning that progress could be lost, or the answer to somethi
 | Closing, Opening, game switched, D-pad as stick, clip saved, volume and brightness | The menu or the game | Shows: it answers a press |
 | The box art question | The scraper, once | Shows: it asks, it does not tell |
 
-- **A new note** that only informs goes through `bird_notice` ([The toast](#the-toast)) or, over a game, reads
+- **A new note** goes through `bird_notice` ([The toast](#the-toast)); one that warns of lost progress is
+  marked `always` in its line of `toast_receive`. A note over a game that only informs reads
   `Bird/state/notifications` where the game is set up. `toast_say` inside the menu is for answers and warnings.
 - **Apps' own notes** use `bird_notice`, so they follow it.
 - **Cost:** nothing before the menu and nothing while a game runs. The file is read when a note arrives, and at

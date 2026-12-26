@@ -274,9 +274,10 @@ static __attribute__((noinline, minsize)) void toast_end(void) {
 #define TOAST_APPS_READY LIVE_ROOT "/run/bird/application-contract-ready"
 
 static __attribute__((noinline, minsize)) void toast_receive(void) {
-    static const struct { char name[18]; u8 word; } known[] = {
-        {"update-available", WORD_UPDATE_AVAILABLE}, {"download-finished", WORD_DOWNLOAD_FINISHED},
-        {"wifi-disconnected", WORD_WIFI_DISCONNECTED}, {"box-art-finished", WORD_BOX_ART_FINISHED}};
+    /* always: a warning that progress could be lost. It may not be turned off. */
+    static const struct { char name[18]; u8 always, word; } known[] = {
+        {"update-available", 0U, WORD_UPDATE_AVAILABLE}, {"download-finished", 0U, WORD_DOWNLOAD_FINISHED},
+        {"wifi-disconnected", 0U, WORD_WIFI_DISCONNECTED}, {"box-art-finished", 0U, WORD_BOX_ART_FINISHED}};
     char line[64], told[512], *name;
     u32 at = 0U, stay = 0U, length;
     long fd = fixed_open(TOAST_FILE, O_RDONLY | O_CLOEXEC);
@@ -292,10 +293,7 @@ static __attribute__((noinline, minsize)) void toast_receive(void) {
     }
     (void)read_small_file(TOAST_FILE, line, sizeof(line));
     fixed_unlink(TOAST_FILE);
-    /* Every other program's note comes through here, so this is where Settings >
-     * System > Notifications decides (docs/MENU.md, Notifications). All four only
-     * inform. One that warns of lost progress would have to pass when off. */
-    if (menu_lock == MENU_LOCK_KIDS || read_setting(SETTING_NOTIFICATIONS) == 1U) return;
+    if (menu_lock == MENU_LOCK_KIDS) return;
     while (line[at] && line[at] != ' ') at++;
     while (line[at] == ' ') at++;
     for (; line[at] >= '0' && line[at] <= '9'; at++) stay = stay * 10U + (u32)(line[at] - '0');
@@ -307,6 +305,9 @@ static __attribute__((noinline, minsize)) void toast_receive(void) {
     if (stay < 1000U || stay > 10000U) stay = TOAST_STAY_MS;
     for (u32 i = 0U; i < sizeof(known) / sizeof(known[0]); i++) {
         if (!string_equal(known[i].name, name)) continue;
+        /* Every other program's note comes through here, so this is where Settings >
+         * System > Notifications decides (docs/MENU.md, Notifications). */
+        if (!known[i].always && read_setting(SETTING_NOTIFICATIONS) == 1U) return;
         (void)read_small_file(TOAST_TOLD, told, sizeof(told));
         for (const char *c = told; *c; c++)
             if ((c == told || c[-1] == '\n') && string_starts_with(c, name) && c[length] == '\n') return;
