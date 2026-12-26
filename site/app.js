@@ -510,7 +510,7 @@
     if (n) $("what-list").append(h("dd", null, h("button", { type: "button", class: "linkish", onclick: () => { S.hide.clear(); B.changed(); } }, "Show hidden entries again")));
     const left = room();
     $("room").textContent = left < 0 ? "Too big by " + size(-left) + "." : "leaves about " + (left / 1e9).toFixed(left < 1e11 ? 1 : 0) + " GB free.";
-    redraw($("review-acts"), B.guest ? btn("keep", "Make it mine", B.changed) : [btn("share", twice("Copy my link"), e => copy(e.currentTarget, B.link()), true)],
+    redraw($("review-acts"), B.guest ? btn("keep", "Change this setup", B.changed) : [btn("share", twice("Copy my link"), e => copy(e.currentTarget, B.link()), true)],
       btn("save", "Save the picture", savePicture, true));
   }
   // The code to type on the computer. code.js gives it; without it the link does the work.
@@ -556,7 +556,7 @@
   function drawHello() {
     const back = B.before(), box = $("guest");
     box.hidden = !B.guest && !B.gone;
-    if (B.guest) redraw(box, h("p", null, (B.S.name ? B.S.name + ". " : "") + "Somebody made this and sent it to you. Change anything and it's yours."), h("p", { class: "acts" }, h("button", { type: "button", class: "btn", "data-k": "mine", onclick: B.changed }, "Make it mine"),
+    if (B.guest) redraw(box, h("p", null, (B.S.name ? B.S.name + ". " : "") + "Someone shared this setup with you. You can change anything in it."), h("p", { class: "acts" }, h("button", { type: "button", class: "btn", "data-k": "mine", onclick: B.changed }, "Make it mine"),
       back && h("button", { type: "button", class: "btn quiet", "data-k": "back", onclick: B.goBack }, "Back to my own")));
     else if (B.gone) redraw(box, h("p", null, plural(B.gone, "choice") + " in that link " + (B.gone === 1 ? "isn't" : "aren't") + " here any more."));
   }
