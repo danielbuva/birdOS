@@ -397,6 +397,10 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
   speed, with automatic skipping 13 to 30 pictures a second at full speed. Button to picture went from 99 to 67 ms. It costs half more processor time
   there. WipEout and Burnout Legends keep their speed. More short holes in the sound came with it, 14 to 21 before and 87 to 109 after in 50 s. The
   sound server's threads at real-time priority close them to 0 or 1, so the two belong together. [The check](../tools/cloud/check-psp-limiter.py) fails without the change.
+- **Short presses were lost with OpenGL.** One thread draws and takes the buttons, and it did so only once for each picture. With pictures
+  100 ms apart, a press could be over before the game looked: 34 to 46 of 140 presses of 60 ms in one action game on A, and 7 of 140 of 100 ms. It now looks every
+  2 ms while there is nothing to draw, and none were lost (trial programs, 2026-12-26, not installed). That costs about 1 processor second in 50. Together with
+  the change above, press to picture there went from 113 to 120 ms to 70 (middle) and from 155 to 95 (95th), up to the display system, not the panel.
 - **Start and exit on A:** first picture 1.56 to 0.93 s in Pure and 1.35 to 0.98 s in Pulse, leaving 0.64 to 0.38 s
   and 0.85 to 0.38 s, memory 127 to 140 MB against 134 to 136.
   A start no longer makes tables, fonts and menu icons that nothing shows yet, and
