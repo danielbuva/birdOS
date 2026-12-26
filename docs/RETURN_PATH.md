@@ -426,8 +426,8 @@ our start script removed the helper first, so it never came through in 13 exits 
 
 ## The menu first
 
-A port that saves for two seconds needs those two seconds, but the person doesn't. **Written and run on a computer, on no unit as a whole, off:** it works
-only while `/run/bird/menu-first` exists. Ports only. A PSP and a DS game have the same compositor and could follow; RetroArch has its [own
+A port that saves for two seconds needs those two seconds, but the person doesn't. **Off:** it works
+only while `/run/bird/menu-first` exists. [Tried on C](#the-menu-first-on-c) with test ports, not yet with real ones. Ports only. A PSP and a DS game have the same compositor and could follow; RetroArch has its [own
 way](#saving-behind-the-menu).
 
 **What happens** ([bird-behind.h](../tools/system/bird-behind.h), all of it inside `bird-scope exit`, the program that the exit buttons start):
@@ -454,7 +454,7 @@ index, updates, the save queue, the second card, clips. So they wait for this on
 | Supervisor | Asks `bird-scope closed` before it starts anything, for what the menu can't know. A reload and sleep don't wait |
 | Restart, power off | Wait for it with `bird-scope closed`, in the same 27 s that an open game would get, then for its save |
 | Sleep | The screen goes dark at once. The processor is slowed only when the port has gone, unless the lid opens before |
-| The exit buttons again | Nothing: that is the menu |
+| The exit buttons again | Nothing: the menu leaves out Select and Start for its first two seconds |
 
 **The limits** are those of the ordinary exit, counted from the one request: four seconds, or 20 while it writes to the card. A port that computes for a while and
 draws nothing (it packs its save) gets the 20 seconds too; one that goes on with its pictures didn't hear and doesn't.
@@ -467,6 +467,25 @@ all the same, and the supervisor asks once more before it starts anything.
 
 **Not for a [switch to another game](GAME_SWITCH.md).** That game comes next, not the menu, and only the owner of the first can say that it ended
 well. So a switch from a port waits for it as before.
+
+### The menu first, on C
+
+2026-12-26, build 21 with this menu, `bird-scope`, `bird-kiosk` and supervisor mounted from memory. Median and range in ms after Start is pressed, saves
+of one second:
+
+| Port | Menu, as always | Menu first | The port is gone |
+| --- | ---: | ---: | ---: |
+| Saves on its own, output through `tee` (5 each way) | 1,472 (1,445 to 1,483) | 12 (11 to 16) | 1,273 |
+| With `gptokeyb` (10 each way) | 1,462 (1,433 to 1,772) | 13 (12 to 15) | 1,277 |
+| With `gptokeyb2` (10 and 11) | 1,447 (1,428 to 1,499) | 14 (12 to 16) | 1,268 |
+
+The menu's column is the time of its ready file. The first press it answered came at 19 to 21 ms, five times out of five. Every save was whole, the panel had
+a picture in every look, and the port's sound was silent from the first look at 78 ms on while the volume stayed as it was.
+
+While a port was still closing, with two kinds of ports: the same port chosen again waited and found the whole save; the exit buttons pressed again changed
+nothing for the port, but opened a page in the menu, which it now leaves out; with the lid shut the screen went dark after 135 ms and the processor stayed
+awake until the save was done; with `bird-scope exit` killed the next start took over; a port that hangs was ended after 4.2 s. A restart asked for while a port had written 0.15 of 1 MB waited 2.9 s for the rest, and the save was whole
+after it (once).
 
 **Measured on C** (build 21, by hand, four times with two real ports): the menu's picture was on the panel 12.1 to 18.7 ms after the port lost the display, with
 no picture between the two, and the ports lived on and could take the display back. Not measured: from the buttons to a usable menu.

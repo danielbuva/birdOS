@@ -88,7 +88,7 @@ closing) # ../ports: is a save made in a port's last second whole, with the buil
     python3 -B closing.py make && python3 /flash/bird/bird-library-index.py --wait /storage/bird-data || stop "closing"
     for arm in ${ARMS:-old new new old}; do scope $arm; for kind in ${KIND:-tee map1 map2}; do say "closing $arm $kind"
             python3 -B drive.py recent "ports/ZZTEST-$kind.sh" </dev/null || stop "menu"; python3 -B closing.py run $O/closing.jsonl $kind $arm ${N:-3} </dev/null || say "FAILED closing $arm $kind"; done
-        [ $arm != first ] || python3 -B closing.py while $O/while.jsonl </dev/null || say "FAILED while it closes"   # what a person does meanwhile
+        [ $arm != first ] || python3 -B closing.py while $O/while.jsonl $kind </dev/null || say "FAILED while it closes"   # what a person does meanwhile
         printf '%s' "${REAL:-}" | tr '|' '\n' | while read -r rel || [ -n "$rel" ]; do say "closing $arm $rel"
             python3 -B drive.py recent "$rel" </dev/null && python3 -B drive.py port $O/port.jsonl ${N:-3} "$arm $rel" ${PLAY:-15} </dev/null || say "FAILED port $arm $rel"; done
         scope old; done ;;

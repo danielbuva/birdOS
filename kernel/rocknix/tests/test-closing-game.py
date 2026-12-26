@@ -120,6 +120,15 @@ def check(tmp, look):
     if look != "plain":
         return look
 
+    # The exit buttons pressed a second time are the game's: for two seconds they do nothing.
+    fast = "100 .\n200 a\n200 a\n200 a\n"
+    quiet = go("quiet", fast + "300 .\n300 .\n1500 .\n600 p after\n")
+    again = go("again", fast + "300 t\n300 s\n1500 .\n600 p after\n")
+    assert again["frames"] == quiet["frames"], "leaving a game twice opened a page of the menu"
+    later = go("later", fast + "300 .\n300 .\n1500 s\n600 p after\n")
+    assert later["at"]("after") != quiet["at"]("after"), "Start stayed dead"
+    usual = go("usual", fast + "300 .\n300 s\n1500 .\n600 p after\n", closing=None)
+    assert usual["at"]("after") != quiet["at"]("after"), "Start does nothing without a closing game either"
     # The line for a choice comes after 0.3 s, not at once.
     soon = go("soon", "300 u\n50 a\n50 d\n50 a\n200 p early\n200 p said\n")
     assert soon["at"]("early") != soon["at"]("said"), "no line 0.3 s after the choice"

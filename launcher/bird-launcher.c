@@ -8102,6 +8102,7 @@ static int handle_event(const struct input_event *event) {
     }
 
     if (event->type == EV_KEY && event->value == 1) {
+        if (closing_exit_again(event->code)) return 0;
         if (closing && event->code == BTN_SOUTH && closing_waits()) {
             chime(CHIME_BACK);
             closing_take_back();

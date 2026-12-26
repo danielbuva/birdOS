@@ -131,7 +131,7 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 
 ## A game that still closes
 
-Written and run on a computer, **on no unit, and off**: today the menu comes back when the game is gone. When a port closes
+**Off**, and [tried on C](RETURN_PATH.md#the-menu-first-on-c) with test ports: today the menu comes back when the game is gone. When a port closes
 [behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
 menu ([bird-closing.h](../launcher/bird-closing.h)) works as always:
 
@@ -140,6 +140,8 @@ menu ([bird-closing.h](../launcher/bird-closing.h)) works as always:
 - **What would leave the menu waits:** a game, also the same one, an app, a restart. The toast says so after 0.3 s, "Alter
   Ego opens next", and stays. It starts within 20 ms of the other game's end. Sleep never waits.
 - **Taking it back:** B, or moving on. Another choice replaces it. A restart or power off is taken back by B only.
+- **The exit buttons pressed twice:** for the first two seconds Select and Start do nothing in the menu. Without that a
+  second Select + Start opens the game's page (seen on C, 2026-12-26).
 - **A game that never goes:** after 28 s the menu is left all the same, and the supervisor asks once more and says no.
 - **Cost:** one failed `open` when the menu starts, and nothing after that. While a game closes, one `open` every
   100 ms, or 20 ms while something waits.

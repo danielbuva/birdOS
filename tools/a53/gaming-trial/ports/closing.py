@@ -70,7 +70,7 @@ def drive_py():
 CLOSING = '/run/bird/content-runner-closing.state'
 
 
-def meanwhile(out):
+def meanwhile(out, kind='tee'):
     import json, subprocess, time
     drive = drive_py()
     wait, busy, claims, menu, now, key, tap = (drive[k] for k in ('wait', 'busy', 'claims', 'menu', 'now', 'key', 'tap'))
@@ -118,6 +118,7 @@ def meanwhile(out):
     old = marker()
     wait(lambda: not busy() and not claims(), 60, 'the port stayed')
     say('the buttons again', menu_ms=usable, gone_ms=round((now() - t) * 1000), save_whole=whole('two', 20), menu_stayed=marker() == old and bool(menu()))
+    drive['recent'](f'ports/ZZTEST-{kind}.sh')   # in the menu the buttons open the page with the game's options
     # 3. The lid, by its program and not by the switch.
     begin('three', 30)
     t, usable = left(30)
@@ -199,5 +200,7 @@ def main_run(out, kind, arm, n):
 
 if sys.argv[1] == 'make': make()
 elif sys.argv[1] == 'away': away()
-elif sys.argv[1] == 'while': meanwhile(sys.argv[2])
+elif sys.argv[1] == 'while':
+    try: meanwhile(*sys.argv[2:])
+    finally: open(HOME + 'pieces', 'w').write('10')   # also when a part fails: the runs after it count on ten
 elif sys.argv[1] == 'run': main_run(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]))
