@@ -71,7 +71,7 @@
 #ifndef BIRD_MUSIC_SCREEN /* the Listen player's socket */
 #define BIRD_MUSIC_SCREEN "/tmp/mpvsocket"
 #endif
-/* LID CLOSED (Manage > Content): the menu writes "off" or removes it. */
+/* LID AUDIO (Manage > Content): the menu writes "off" or removes it. */
 #ifndef BIRD_MUSIC_LID_SETTING
 #define BIRD_MUSIC_LID_SETTING "/storage/bird-data/Bird/state/lid-sound"
 #endif

@@ -40,7 +40,7 @@ manage.content.recent	RECENT LIST	setting	recent-games
 manage.content.ahead	READ AHEAD	setting	read-ahead
 manage.content.ds3d	DS 3D	setting	ds-3d	own:DraStic
 manage.content.listen	KEEP PLAYING	setting	keep-playing	mpv
-manage.content.lid	LID CLOSED	setting	lid-sound	mpv
+manage.content.lid	LID AUDIO	setting	lid-sound	mpv
 manage.content.clips	CLIPS	later
 manage.storage	STORAGE	page
 manage.storage.cards	CARD 2	info	second-card
@@ -179,8 +179,8 @@ read-ahead	word	OFF		LOADS A GAME WHEN YOU PRESS A
 read-ahead	word	ON	on	LOADS GAMES FASTER BUT USES MORE BATTERY
 keep-playing	word	ON		LISTEN KEEPS PLAYING AFTER YOU LEAVE
 keep-playing	word	OFF	off	LISTEN STOPS WHEN YOU LEAVE
-lid-sound	word	PLAYS		AUDIO FROM LISTEN KEEPS PLAYING. USES MORE BATTERY
-lid-sound	word	SLEEPS	off	THE HANDHELD SLEEPS AND YOUR AUDIO IS PAUSED
+lid-sound	word	ON		KEEPS PLAYING AUDIO WHEN THE LID IS CLOSED
+lid-sound	word	OFF	off	THE HANDHELD SLEEPS AND YOUR AUDIO IS PAUSED
 ds-3d	word	DS SIZE		3D LOOKS AS SHARP AS ON A REAL DS
 ds-3d	word	SHARPER	sharper	SHARPER, BUT HEAVY GAMES MAY STUTTER
 game-clips	word	OFF		SHOWS ONLY THE PICTURE

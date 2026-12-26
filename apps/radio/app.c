@@ -640,7 +640,7 @@ static const char *home_value(void *data, int row)
 }
 
 /* Manage > Content > KEEP PLAYING, off: the radio is as it was without it. */
-/* LID CLOSED: SLEEPS: the station pauses with the lid like anything else. */
+/* LID AUDIO off: the station pauses with the lid like anything else. */
 static bool lid_off(void)
 {
     const char *path = getenv("BIRD_RADIO_LID_SETTING");

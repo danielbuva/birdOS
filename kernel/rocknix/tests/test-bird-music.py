@@ -154,7 +154,7 @@ if True:
     until(lambda: now()[0] == "paused")
     tell("content off")
     until(lambda: now()[0] == "playing")
-    # LID CLOSED: SLEEPS: no lock. The handheld sleeping pauses it, waking goes on.
+    # LID AUDIO off: no lock. The handheld sleeping pauses it, waking goes on.
     (tmp / "lid-sound").write_text("off\n")
     tell("alone")
     until(lambda: not awake())

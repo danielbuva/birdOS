@@ -785,8 +785,8 @@ static int reply_has(const struct light *light, const char *text) {
     return 0;
 }
 
-/* Sound from Listen goes on behind a closed lid (docs/MUSIC.md), unless LID CLOSED
- * is SLEEPS. The lock is the one of docs/APPS.md, "Stay awake". */
+/* Sound from Listen goes on behind a closed lid (docs/MUSIC.md), unless LID AUDIO
+ * is off. The lock is the one of docs/APPS.md, "Stay awake". */
 static void keep_awake(struct light *light) {
     int want = light->unwatched && !light->paused;
     char text[4] = {0, 0, 0, 0};

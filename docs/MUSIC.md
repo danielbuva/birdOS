@@ -22,7 +22,7 @@ a handheld.
   its volume (QUIETER), as it was (AS LOUD), or paused until the game is left
   (PAUSE). The game's sound is not turned down.
 - **A closed lid** turns the screen off and Listen plays on (Manage > Content >
-  LID CLOSED: PLAYS, the default, or SLEEPS). An open game or film is stopped where it
+  LID AUDIO, on unless turned off). An open game or film is stopped where it
   is, after the save the lid always does, and only the sound goes on. Opening the
   lid brings it back. Quit > Sleep and a press of Power do the same.
 - **When the sound ends or is paused,** the handheld sleeps as usual 30 seconds
@@ -30,7 +30,7 @@ a handheld.
 - **Headphones pulled out or Bluetooth headphones lost** with the lid closed
   pause it, so it doesn't play into a bag.
 - **Volume buttons** work with the lid closed. No other button does.
-- **LID CLOSED: SLEEPS:** closing the lid sleeps as it does without sound. Music
+- **LID AUDIO off:** closing the lid sleeps as it does without sound. Music
   pauses and goes on after waking.
 - **A low battery** ends it: at 10% or less and not charging, the handheld goes
   to its ordinary standby and the music is stopped.
@@ -52,7 +52,7 @@ a handheld.
 - The lid rule is in `tools/system/bird-standby.c`. The keeper holds a lock on
   `/run/bird/music-awake` while it sounds. The Listen player and Radio hold
   `/run/bird/stay-awake`, the lock of [APPS](APPS.md). Neither does with the
-  setting at SLEEPS (`Bird/state/lid-sound`). Closed with only the keeper's lock, the
+  setting off (`Bird/state/lid-sound`). Closed with only the keeper's lock, the
   foreground app is frozen and the processor and graphics clocks go to their
   lowest. An app that holds `stay-awake` itself keeps running.
 - Time with the lid closed doesn't count as screen time.

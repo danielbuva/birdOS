@@ -2081,7 +2081,7 @@
    },
    {
     "id": "menu-manage-content-lid",
-    "name": "Lid closed",
+    "name": "Lid audio",
     "root": "manage",
     "depth": 1
    },

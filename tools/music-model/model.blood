@@ -35,7 +35,7 @@ pub struct S {
     /// Headphones are in. `bag`: they were pulled out behind the closed lid while it sounded.
     pub plugged: bool,
     pub bag: bool,
-    /// The setting LID CLOSED.
+    /// The setting LID AUDIO.
     pub lid_plays: bool,
     pub low: bool,
     pub off: bool,
