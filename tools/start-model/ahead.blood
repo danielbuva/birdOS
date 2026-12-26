@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// The reader ahead (tools/system/early-ahead.c, off): it opens both partitions while /init gets ready, and /init ends it.
+/// By hand from ahead and small_blocks there, and from /init's lines in build-stock-root-early-initramfs.sh.
+/// Linux 7.0.11, read in block/ioctl.c and block/bdev.c: setting a block size claims the partition for that moment, and a
+/// mount is refused then. What a repair left in memory is written when the last program closes the partition.
+namespace sm
+
+pub const BIRD: u8 = 1u8
+pub const DATA: u8 = 2u8
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Rd { Starts, Open, BirdSet, Set, Marked, Killed, Gone }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum In { Before, Checks, Repaired, MountsBird, Keys, CardMode, Grows, Release, MountsData, Ready, HandedOver }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Ah {
+    pub reader: Rd,
+    pub init: In,
+    /// The partition that the reader has for itself at this moment, 0: none.
+    pub claim: u8,
+    /// A repair that only lies in memory.
+    pub unwritten: bool,
+    pub bird: bool,
+    pub data: bool,
+    pub wrong: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Aa { Opens, GivesUp, Claims, LetsGo, Marks, Closes, Looks, Clean, Repair, Goes, Card, Grow, Boot }
+
+@derive(Copy)
+pub struct AheadRules {
+    /// check_disks ends a reader that has no mark yet.
+    pub looks: bool = true,
+    pub marks_last: bool = true,
+    /// bird_ahead_end waits until the reader is gone.
+    pub waits: bool = true,
+    pub ends_repair: bool = true,
+    pub ends_card: bool = true,
+    pub ends_grow: bool = true,
+    pub ends_release: bool = true,
+}
+
+/// bird_ahead_end
+fn reader_ended(s: Ah) -> Ah {
+    let t = s
+    if s.reader != Rd.Gone { t.reader = Rd.Killed }
+    t
+}
+
+fn mounts(s: Ah, part: u8) -> Ah {
+    let t = s
+    if s.claim == part { t.wrong = 1u8 }
+    if part == BIRD && s.unwritten { t.wrong = 2u8 }
+    if part == BIRD { t.bird = true } else { t.data = true }
+    t
+}
+
+impl verify.Named<Aa> for AheadRules {
+    fn action_name(_m: Self, a: Aa) -> str {
+        match (a) {
+            Aa.Opens => "the reader opens both partitions", Aa.GivesUp => "the reader ends by itself",
+            Aa.Claims => "the reader sets a block size", Aa.LetsGo => "the block size is set", Aa.Marks => "the reader makes its mark",
+            Aa.Closes => "the killed reader is gone", Aa.Looks => "/init looks for the mark", Aa.Clean => "BIRD is in order",
+            Aa.Repair => "BIRD is repaired", Aa.Goes => "/init takes its next step", Aa.Card => "card mode is asked for",
+            Aa.Grow => "the first start fills the card", Aa.Boot => "an ordinary start",
+        }
+    }
+}
+
+impl verify.Model<Ah, Aa> for AheadRules {
+    fn init(_m: Self, mut out: Vec<Ah>) {
+        // Gone: a build without it.
+        for reader: Rd in [Rd.Starts, Rd.Gone] {
+            out.push(Ah { reader, init: In.Before, claim: 0u8, unwritten: false, bird: false, data: false, wrong: 0u8 })
+        }
+    }
+
+    fn actions(m: Self, s: Ah, mut out: Vec<Aa>) {
+        if s.wrong != 0u8 { return }
+        match (s.reader) {
+            Rd.Starts => {
+                out.push(Aa.Opens)
+                out.push(Aa.GivesUp)
+            },
+            Rd.Open => { out.push(if s.claim == 0u8 { Aa.Claims } else { Aa.LetsGo }) },
+            Rd.BirdSet => { out.push(if s.claim == 0u8 { Aa.Claims } else { Aa.LetsGo }) },
+            Rd.Set => { out.push(Aa.Marks) },
+            Rd.Marked => {
+                if s.claim != 0u8 { out.push(Aa.LetsGo) } else { out.push(Aa.GivesUp) }
+            },
+            Rd.Killed => { out.push(Aa.Closes) },
+            Rd.Gone => {},
+        }
+        // The shell stands in `wait`.
+        if s.reader == Rd.Killed && m.waits { return }
+        match (s.init) {
+            In.Before => { out.push(Aa.Looks) },
+            In.Checks => {
+                out.push(Aa.Clean)
+                out.push(Aa.Repair)
+            },
+            In.Keys => {
+                out.push(Aa.Card)
+                out.push(Aa.Grow)
+                out.push(Aa.Boot)
+            },
+            In.HandedOver => {},
+            _ => { out.push(Aa.Goes) },
+        }
+    }
+
+    fn step(m: Self, s: Ah, a: Aa) -> Option<Ah> {
+        let t = s
+        match (a) {
+            Aa.Opens => { t.reader = Rd.Open },
+            Aa.GivesUp => {
+                t.reader = Rd.Gone
+                t.unwritten = false
+            },
+            Aa.Claims => {
+                let part = if s.reader == Rd.Open { BIRD } else { DATA }
+                // A partition that is mounted can't be claimed: the reader gives up.
+                if part == BIRD && s.bird || part == DATA && s.data { t.reader = Rd.Gone } else { t.claim = part }
+                if !m.marks_last && t.claim == DATA { t.reader = Rd.Marked }
+            },
+            Aa.LetsGo => {
+                if s.reader == Rd.Open { t.reader = Rd.BirdSet }
+                if s.reader == Rd.BirdSet { t.reader = Rd.Set }
+                t.claim = 0u8
+            },
+            Aa.Marks => { t.reader = Rd.Marked },
+            Aa.Closes => {
+                t.reader = Rd.Gone
+                t.claim = 0u8
+                t.unwritten = false
+            },
+            Aa.Looks => {
+                if m.looks && s.reader != Rd.Marked { t = reader_ended(s) }
+                t.init = In.Checks
+            },
+            Aa.Clean => { t.init = In.MountsBird },
+            Aa.Repair => {
+                t.unwritten = s.reader != Rd.Gone && s.reader != Rd.Starts
+                t.init = In.Repaired
+            },
+            Aa.Card => {
+                if m.ends_card { t = reader_ended(s) }
+                t.init = In.CardMode
+            },
+            Aa.Grow => {
+                if m.ends_grow { t = reader_ended(s) }
+                t.init = In.Grows
+            },
+            Aa.Boot => { t.init = In.Release },
+            Aa.Goes => {
+                match (s.init) {
+                    In.Repaired => {
+                        if m.ends_repair { t = reader_ended(s) }
+                        t.init = In.MountsBird
+                    },
+                    In.MountsBird => {
+                        t = mounts(s, BIRD)
+                        t.init = In.Keys
+                    },
+                    // Without a request that holds, card mode comes back and the start goes on.
+                    In.CardMode => {
+                        if s.reader != Rd.Gone { t.wrong = 3u8 }
+                        t.init = In.Release
+                    },
+                    In.Grows => {
+                        if s.reader != Rd.Gone { t.wrong = 4u8 }
+                        t.init = In.Release
+                    },
+                    In.Release => { t.init = In.MountsData },
+                    In.MountsData => {
+                        t = mounts(s, DATA)
+                        t.init = In.Ready
+                    },
+                    In.Ready => {
+                        if m.ends_release { t = reader_ended(s) }
+                        t.init = In.HandedOver
+                    },
+                    _ => {},
+                }
+            },
+        }
+        .Some(t)
+    }
+
+    fn check(m: Self, s: Ah, mut broken: Vec<verify.FailureId>) {
+        if s.wrong == 1u8 { broken.push(verify.FailureId.invariant("refused", verify.FailureKind.Custom("a mount is refused, as the reader has the partition for itself"))) }
+        if s.wrong == 2u8 { broken.push(verify.FailureId.invariant("repair", verify.FailureKind.Custom("BIRD is mounted and its repair was never written"))) }
+        if s.wrong == 3u8 { broken.push(verify.FailureId.invariant("card", verify.FailureKind.Custom("card mode offers a card that is still being read"))) }
+        if s.wrong == 4u8 { broken.push(verify.FailureId.invariant("grow", verify.FailureKind.Custom("the data partition grows while the reader has it open"))) }
+        if s.init == In.HandedOver && s.reader != Rd.Gone && (s.reader != Rd.Killed || !m.waits) {
+            broken.push(verify.FailureId.invariant("left", verify.FailureKind.Custom("the reader is still there when the start goes on")))
+        }
+    }
+}
+
+pub fn ahead_holds(m: AheadRules, name: str) -> bool needs { std.test.Asserts } {
+    let sp = verify.spec<AheadRules, Ah, Aa>(m)
+    match (sp.try_explore(.{ name: name.clone(), deadlock: false }).verdict.clone()) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, .. } { let _x = dbg("${name}: PROVED states=${states}") }
+            true
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            false
+        },
+        _ => {
+            assert false
+            false
+        },
+    }
+}
+
+test "reader ahead: every order" { assert ahead_holds(.{}, "reader ahead") }
+test "reader ahead planted: nobody looks for the mark" { assert !ahead_holds(.{ looks: false }, "ahead, no look") }
+test "reader ahead planted: the mark comes before the second block size" { assert !ahead_holds(.{ marks_last: false }, "ahead, early mark") }
+test "reader ahead planted: killed, and not waited for" { assert !ahead_holds(.{ waits: false }, "ahead, no wait") }
+test "reader ahead planted: it stays after a repair" { assert !ahead_holds(.{ ends_repair: false }, "ahead, repair") }
+test "reader ahead planted: it stays in card mode" { assert !ahead_holds(.{ ends_card: false }, "ahead, card mode") }
+test "reader ahead planted: it stays while the card is filled" { assert !ahead_holds(.{ ends_grow: false }, "ahead, grow") }
+test "reader ahead planted: it stays after the release" { assert !ahead_holds(.{ ends_release: false }, "ahead, left") }
