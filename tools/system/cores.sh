@@ -152,8 +152,9 @@ cores_prepare_source() {
         nestopia)
             sed -i 's/\r$//' source/core/NstApu.cpp source/core/NstVideoFilterNone.cpp \
                 source/core/Nst{Cartridge,CartridgeInes,Crc32,ImageDatabase}.cpp source/core/NstImageDatabase.hpp \
-                source/core/api/NstApiCartridge.[ch]pp
+                source/core/api/NstApiCartridge.[ch]pp source/core/NstPpu.[ch]pp
             recipe_patch "$recipe/nestopia-state.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/nestopia-sprites.patch" -p1 --fuzz=0
             recipe_patch "$recipe/nestopia-pixels.patch" -p1 --fuzz=0
             recipe_patch "$recipe/nestopia-start.patch" -p1 --fuzz=0 ;;
         # FM busy time, bus refresh, pads and the sound still on its way.

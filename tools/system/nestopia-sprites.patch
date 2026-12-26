@@ -1,0 +1,216 @@
+Keep the first opaque sprite at each pixel. Apply the masks and palette when the PPU draws it.
+--- a/source/core/NstPpu.hpp
++++ b/source/core/NstPpu.hpp
+@@ -214,7 +214,6 @@
+ 			NST_SINGLE_CALL void PreLoadTiles();
+ 			NST_SINGLE_CALL void LoadTiles();
+ 			NST_FORCE_INLINE void RenderPixel();
+-			NST_SINGLE_CALL void RenderPixel255();
+ 			NST_NO_INLINE void Run();
+ 
+ 			struct Regs
+@@ -335,19 +334,12 @@
+ 					TILE_LSB         = 0x01
+ 				};
+ 
+-				struct Output
+-				{
+-					byte x;
+-					byte behind;
+-					byte zero;
+-					byte palette;
+-					byte pixels[8];
+-				};
++				// The decoded pixel can reuse the horizontal flip bit.
++				enum { SPRITE_ZERO = 0x40 };
+ 
+ 				typedef void (Ppu::*Phase)();
+ 
+ 				const byte* limit;
+-				Output* visible;
+ 				Phase phase;
+ 				uint latch;
+ 				uint index;
+@@ -357,12 +349,14 @@
+ 				uint mask;
+ 				byte show[2];
+ 				bool spriteZeroInLine;
++				bool hasSprites;
+ 				bool spriteLimit;
+ 
+ 				byte ram[0x100];
+ 				byte buffer[MAX_LINE_SPRITES*4];
+ 
+-				Output output[MAX_LINE_SPRITES];
++				// A sprite at x = 255 can extend seven pixels past the screen.
++				byte pixels[Video::Screen::WIDTH + 7];
+ 			};
+ 
+ 			struct NameTable
+--- a/source/core/NstPpu.cpp
++++ b/source/core/NstPpu.cpp
+@@ -258,7 +258,7 @@
+ 			oam.spriteZeroInLine = false;
+ 			oam.phase = &Ppu::EvaluateSpritesPhase0;
+ 			oam.buffered = oam.buffer;
+-			oam.visible = oam.output;
++			oam.hasSprites = false;
+ 			oam.mask = 0;
+ 
+ 			output.target = NULL;
+@@ -1414,31 +1414,27 @@
+ 		{
+ 			if (pattern0 | pattern1)
+ 			{
+-				uint a = (buffer[2] & uint(Oam::X_FLIP)) ? 7 : 0;
+-
+-				uint p =
+-				(
+-					(pattern0 >> 1 & 0x0055) | (pattern1 << 0 & 0x00AA) |
+-					(pattern0 << 8 & 0x5500) | (pattern1 << 9 & 0xAA00)
+-				);
+-
+-				Oam::Output* const NST_RESTRICT entry = oam.visible++;
+-
+-				entry->pixels[( a^=6 )] = ( p       ) & 0x3;
+-				entry->pixels[( a^=2 )] = ( p >>= 2 ) & 0x3;
+-				entry->pixels[( a^=6 )] = ( p >>= 2 ) & 0x3;
+-				entry->pixels[( a^=2 )] = ( p >>= 2 ) & 0x3;
+-				entry->pixels[( a^=7 )] = ( p >>= 2 ) & 0x3;
+-				entry->pixels[( a^=2 )] = ( p >>= 2 ) & 0x3;
+-				entry->pixels[( a^=6 )] = ( p >>= 2 ) & 0x3;
+-				entry->pixels[( a^=2 )] = ( p >>= 2 );
++				if (!oam.hasSprites)
++				{
++					std::memset( oam.pixels, 0, sizeof(oam.pixels) );
++					oam.hasSprites = true;
++				}
+ 
+ 				const uint attribute = buffer[2];
+-
+-				entry->x       = buffer[3];
+-				entry->palette = Palette::SPRITE_OFFSET + ((attribute & Oam::COLOR) << 2);
+-				entry->behind  = (attribute & Oam::BEHIND) ? 0x3 : 0x0;
+-				entry->zero    = (buffer == oam.buffer && oam.spriteZeroInLine) ? 0x3 : 0x0;
++				const uint firstBit = (attribute & Oam::X_FLIP) ? 0 : 7;
++				const uint flags = Palette::SPRITE_OFFSET | ((attribute & Oam::COLOR) << 2) |
++					(attribute & Oam::BEHIND) | ((buffer == oam.buffer && oam.spriteZeroInLine) ? Oam::SPRITE_ZERO : 0);
++				byte* const dst = oam.pixels + buffer[3];
++
++				// Sprites arrive in priority order. Even a sprite behind the
++				// background hides later sprites wherever it has an opaque pixel.
++				for (uint x=0; x < 8; ++x)
++				{
++					const uint bit = firstBit ^ x;
++					const uint color = ((pattern0 >> bit) & 1) | (((pattern1 >> bit) & 1) << 1);
++					if (color && !dst[x])
++						dst[x] = flags | color;
++				}
+ 			}
+ 		}
+ 
+@@ -1465,55 +1461,19 @@
+ 
+ 		NST_FORCE_INLINE void Ppu::RenderPixel()
+ 		{
+-			uint clock;
+-			uint pixel = tiles.pixels[((clock=cycles.hClock++) + scroll.xFine) & 15] & tiles.mask;
+-
+-			for (const Oam::Output* NST_RESTRICT sprite=oam.output, *const end=oam.visible; sprite != end; ++sprite)
+-			{
+-				uint x = clock - sprite->x;
+-
+-				if (x > 7)
+-					continue;
+-
+-				x = sprite->pixels[x] & oam.mask;
+-
+-				if (x)
+-				{
+-					if (pixel & sprite->zero)
+-						regs.status |= Regs::STATUS_SP_ZERO_HIT;
+-
+-					if (!(pixel & sprite->behind))
+-						pixel = sprite->palette + x;
+-
+-					break;
+-				}
+-			}
+-
+-			Video::Screen::Pixel* const NST_RESTRICT target = output.target++;
+-			*target = output.palette[pixel];
+-		}
+-
+-		NST_SINGLE_CALL void Ppu::RenderPixel255()
+-		{
+-			cycles.hClock = 256;
+-			uint pixel = tiles.pixels[(255 + scroll.xFine) & 15] & tiles.mask;
+-
+-			for (const Oam::Output* NST_RESTRICT sprite=oam.output, *const end=oam.visible; sprite != end; ++sprite)
+-			{
+-				uint x = 255U - sprite->x;
+-
+-				if (x > 7)
+-					continue;
+-
+-				x = sprite->pixels[x] & oam.mask;
+-
+-				if (x)
+-				{
+-					if (!(pixel & sprite->behind))
+-						pixel = sprite->palette + x;
+-
+-					break;
+-				}
++			const uint clock = cycles.hClock++;
++			uint pixel = tiles.pixels[(clock + scroll.xFine) & 15] & tiles.mask;
++
++			// Both masks can change during a scanline. Sprite zero can
++			// cover the last pixel but cannot set the hit flag there.
++			const uint sprite = oam.hasSprites ? (oam.pixels[clock] & oam.mask) : 0;
++			if (sprite)
++			{
++				if ((sprite & Oam::SPRITE_ZERO) && (pixel & 0x3) && clock != 255)
++					regs.status |= Regs::STATUS_SP_ZERO_HIT;
++
++				if (!(sprite & Oam::BEHIND) || !(pixel & 0x3))
++					pixel = sprite & (Palette::SIZE - 1);
+ 			}
+ 
+ 			Video::Screen::Pixel* const NST_RESTRICT target = output.target++;
+@@ -2263,7 +2223,7 @@
+ 
+ 						FetchBgPattern1();
+ 						EvaluateSpritesOdd();
+-						RenderPixel255();
++						RenderPixel();
+ 
+ 						if (cycles.count <= 256)
+ 							break;
+@@ -2285,7 +2245,7 @@
+ 							hBlankHook.Execute();
+ 
+ 						scroll.ResetX();
+-						oam.visible = oam.output;
++						oam.hasSprites = false;
+ 						cycles.hClock = 258;
+ 
+ 						if (cycles.count <= 258)
+@@ -2650,7 +2610,7 @@
+ 					VBlank1:
+ 
+ 						regs.status = (regs.status & 0xFF) | (regs.status >> 1 & Regs::STATUS_VBLANK);
+-						oam.visible = oam.output;
++						oam.hasSprites = false;
+ 						cycles.hClock = HCLOCK_VBLANK_2;
+ 
+ 						if (cycles.count <= HCLOCK_VBLANK_2)
+@@ -3236,7 +3196,7 @@
+ 						if (hBlankHook)
+ 							hBlankHook.Execute();
+ 
+-						oam.visible = oam.output;
++						oam.hasSprites = false;
+ 						cycles.hClock = 258;
+ 
+ 						if (cycles.count <= 258)
