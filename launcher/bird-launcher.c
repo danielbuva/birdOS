@@ -3551,6 +3551,25 @@ static __attribute__((unused)) u32 home_page_rows(u8 *row, u32 *muted) {
     return count;
 }
 
+/* A press made while Home showed the old tiles opens what was seen: with one
+ * waiting, new tiles stay off the screen until it has been handled. */
+static u8 home_waits;
+
+static __attribute__((noinline, minsize)) int home_change_waits(void) {
+    u8 row[MENU_ROWS_MAX];
+    u32 muted, count, same = 0U;
+    struct pollfd input = {input_fd, POLLIN, 0};
+    struct timespec none = {0, 0};
+    if (view != VIEW_MENU || menu_page) return 0;
+    count = home_page_rows(row, &muted);
+    if (count == menu_row_count)
+        while (same < count && row[same] == menu_row[same]) same++;
+    /* The usual Home doesn't change, and costs no call. */
+    if (count == menu_row_count && same == count) return 0;
+    home_waits = sys_ppoll(&input, 1U, &none) > 0 && (input.revents & POLLIN);
+    return home_waits;
+}
+
 /* Puts the page on, or the nearest one above that has rows, with the given
  * node selected, or the one before it. True if a setting's text changed. */
 static __attribute__((noinline, minsize)) int go_to_menu_page(u32 page, u32 node) {
@@ -6913,7 +6932,8 @@ __attribute__((noinline, minsize)) static void read_card_menu(void) {
         language = 0U;
         return;
     }
-    if (view == VIEW_MENU) (void)go_to_menu_page(menu_page, menu_row[selection]);
+    if (view == VIEW_MENU && !home_change_waits())
+        (void)go_to_menu_page(menu_page, menu_row[selection]);
     show_view();
 }
 
@@ -7027,6 +7047,7 @@ static __attribute__((noinline, minsize)) void refresh_menu(void) {
         preserve_early_handoff_state();
         return;
     }
+    if (home_change_waits()) return;
     for (u32 row = 0U; row < count; row++) before[row] = menu_row[row];
     same = !go_to_menu_page(page, menu_row[selection]);
     if (menu_page != page) {
@@ -10111,6 +10132,11 @@ service_events:
             !input_drain_allows_pending_dispatch(
                 count, input_reconnect_after_drain))
             continue;
+        if (home_waits) { /* the presses are handled: now the new tiles */
+            home_waits = 0U;
+            refresh_menu();
+            preserve_early_handoff_state();
+        }
         LOOK(look_service();)
         if (service_startup_work_after_input_sample(
                 &startup_work, exit_action, count,

@@ -346,6 +346,8 @@ Home holds 2 to 18 tiles. A tile is a root, a system or a game. It starts as the
   `play listen read watch favorites tools recent manage quit`. A system or game tile is a line of its own,
   its address, a tab and the name shown, as `system:SNES<tab>SNES`. A file that is damaged in any way,
   has fewer than 2 or more than 18 tiles, or lacks Manage or Quit is ignored whole, and the nine are used.
+  A file is never saved past 4,094 bytes: a tile that would pass that is not added, and the menu says so.
+  An older build ignores a file with a system or game tile and shows the nine; changing a tile there loses the others.
 - **A tile whose game or system is gone** keeps its name. A does nothing on it; Y takes it off.
 
 A look draws every tile, or says how many it holds at once (`LOOK_HOME_CAP`, [FRONTENDS](FRONTENDS.md)).

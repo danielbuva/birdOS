@@ -5200,6 +5200,98 @@ static int run_card_menu_tests(void) {
             ok &= check(add_item_on_row(row) != (ITEM_HOME | HOME_ROW_ON),
                         "Manage can be taken off Home");
 
+        /* The writer stops where the reader does: a file of 4,094 bytes is
+         * saved and read, one more byte is not written. */
+        {
+            static char address[CATALOG_PATH_MAX_BYTES + 1U];
+            static const u8 full[] = {HOME_NEW, MENU_NODE_MANAGE, MENU_NODE_QUIT};
+            for (u32 length = 4076U; length <= 4077U; length++) {
+                memset(address, 'a', length);
+                memcpy(address, "system:", 7U);
+                address[length] = 0;
+                reset_fake_file(FAKE_FD, 0, 0);
+                fake_capture_file_writes = 1;
+                ok &= check((write_home(full, 3U, address, "NAME") != 0) == (length > 4076U) &&
+                                fake_write_capture_bytes ==
+                                    (length > 4076U ? 0U : HOME_TEXT_MAX - 2U),
+                            "the tile file grew past what is read");
+            }
+        }
+
+        /* An app under Tools as a tile: it opens, and locked it does not. */
+        {
+            u32 nodes = menu_node_count, tag = app_rows_tag, locked;
+            app_rows_read = 0;
+            reset_fake_file(FAKE_FD, "bird-apps 1\nrow\tclock\ttools\tCLOCK\nend\t1\n", 0);
+            read_app_rows();
+            for (locked = 0U; locked <= MENU_LOCK_KIDS; locked++) {
+                reset_fake_file(FAKE_FD, "play manage quit\napp:clock\tCLOCK\n", 0);
+                read_home_tiles();
+                menu_lock = (u8)locked;
+                open_test_page(MENU_NODE_HOME, home_tile[3]);
+                reset_fake_file(FAKE_FD, 0, 0);
+                if (locked == MENU_LOCK_KIDS) {
+                    ok &= check(menu_row_count == 2U, "kids see a Home tile");
+                    continue;
+                }
+                int action = select_current();
+                ok &= check(locked ? action == ACTION_NONE && view == VIEW_MENU && !menu_page &&
+                                         pending_launch.kind == PENDING_LAUNCH_NONE
+                                   : action != ACTION_NONE ||
+                                         pending_launch.kind == PENDING_LAUNCH_TOOL,
+                            locked ? "a locked app tile started" : "an app tile did not start");
+                pending_launch.kind = PENDING_LAUNCH_NONE;
+            }
+            menu_lock = 0U;
+            menu_node_count = nodes;
+            app_rows_tag = tag;
+        }
+
+        /* The card's tiles arrive with a press waiting: Home stays as seen until
+         * it is handled, and the press opens what was lit, kept or gone. */
+        {
+            static const char *const card[] = {"quit play manage\n", "manage quit\n"};
+            int fd = input_fd;
+            input_fd = FAKE_FD;
+            for (u32 i = 0U; i < 2U; i++) {
+                reset_fake_file(FAKE_FD, 0, 0);
+                read_home_tiles(); /* the usual nine */
+                open_test_page(MENU_NODE_HOME, MENU_NODE_PLAY);
+                reset_fake_file(FAKE_FD, card[i], 0);
+                read_home_tiles();
+                fake_ppoll_result = 1;
+                fake_ppoll_revents = POLLIN;
+                refresh_menu();
+                ok &= check(home_waits && menu_row_count == MENU_TILES - 2U &&
+                                on_node(MENU_NODE_HOME, MENU_NODE_PLAY),
+                            "new tiles came before the waiting press");
+                (void)select_current();
+                ok &= check(view == VIEW_MENU && menu_page == MENU_NODE_PLAY,
+                            "a waiting press did not open what was seen");
+                open_test_page(MENU_NODE_HOME, MENU_NODE_PLAY);
+                reset_fake_file(FAKE_FD, card[i], 0);
+                read_home_tiles();
+                open_test_page(MENU_NODE_HOME, MENU_NODE_PLAY);
+            }
+            /* Nothing waiting: the highlight stays on the entry, not the place,
+             * and is on the first tile if the entry went. */
+            for (u32 i = 0U; i < 2U; i++) {
+                reset_fake_file(FAKE_FD, 0, 0);
+                read_home_tiles();
+                open_test_page(MENU_NODE_HOME, MENU_NODE_PLAY);
+                reset_fake_file(FAKE_FD, card[i], 0);
+                read_home_tiles();
+                fake_ppoll_result = 0;
+                home_waits = 0U;
+                refresh_menu();
+                ok &= check(!home_waits && on_node(MENU_NODE_HOME, i ? MENU_NODE_MANAGE
+                                                                    : MENU_NODE_PLAY) &&
+                                selection == (i ? 0U : 1U),
+                            "the highlight did not follow its entry");
+            }
+            input_fd = fd;
+        }
+
         reset_fake_file(FAKE_FD, 0, 0);
         read_home_tiles();
         open_test_page(MENU_NODE_HOME, 0U);

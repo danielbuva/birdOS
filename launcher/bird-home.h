@@ -50,7 +50,10 @@ static __attribute__((noinline, minsize)) int write_home(const u8 *tile, u32 cou
         const char *id = root ? menu_node[node].key + 5
                               : node == HOME_NEW ? address : menu_node[node].app;
         const char *label = root ? 0 : node == HOME_NEW ? name : menu_node[node].label;
-        if (length + string_length(id) + MENU_TEXT_MAX + 3U > sizeof(text)) return 1;
+        u32 need = (i != 0U) + (u32)string_length(id) +
+                   (label ? 1U + (u32)string_length(label) : 0U) + 1U; /* \n */
+        /* The reader refuses a file of HOME_TEXT_MAX - 1 bytes or more. */
+        if (length + need > HOME_TEXT_MAX - 2U) return 1;
         /* Roots share a line, as older builds wrote them. */
         if (i) length = append_text(text, length, root && was_root ? " " : "\n");
         length = append_text(text, length, id);
