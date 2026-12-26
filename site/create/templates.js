@@ -13,7 +13,7 @@ const gradient = (p) => part('gradient', p), line = (p) => part('line', p), trai
 // A list of rows with each one's value, as most themes show what is inside.
 function rows({ x, y, w, step, size = 26, most = 7, ink, soft, mark, radius = 10, show = 'inside' }) {
   return repeat({
-    show, mode: 'list', x, y, dy: step, max: most, children: [
+    name: 'Rows of a list', show, mode: 'list', x, y, dy: step, max: most, children: [
       box({ x: 0, y: 0, w, h: step - 4, color: mark, radius, show: 'lit' }),
       words({ content: 'rowName(i)', x: 18, y: step - 14, w: `rowValue(i) ? (${w}) - 190 : (${w}) - 30`, size, align: 'LEFT', color: ink }),
       words({ content: 'rowValue(i)', x: `(${w}) - 14`, y: step - 15, w: 160, size: size - 6, align: 'RIGHT', color: soft }),
@@ -22,12 +22,12 @@ function rows({ x, y, w, step, size = 26, most = 7, ink, soft, mark, radius = 10
 }
 
 const starter = (name, knobs, home) => theme(name, knobs, [], [
-  gradient({ color: 'top', color2: 'bottom' }),
-  words({ content: 'title()', x: 40, y: 56, w: 460, size: 24, align: 'LEFT', color: 'alpha(ink, 170)' }),
-  words({ content: 'clock', x: 680, y: 56, size: 24, align: 'RIGHT', color: 'alpha(ink, 170)' }),
+  gradient({ name: 'Background', color: 'top', color2: 'bottom' }),
+  words({ name: 'Page title', content: 'title()', x: 40, y: 56, w: 460, size: 24, align: 'LEFT', color: 'alpha(ink, 170)' }),
+  words({ name: 'Clock', content: 'clock', x: 680, y: 56, size: 24, align: 'RIGHT', color: 'alpha(ink, 170)' }),
   ...home,
   rows({ x: 40, y: 96, w: 'games ? 420 : 640', step: 48, ink: 'ink', soft: 'alpha(ink, 160)', mark: 'mark' }),
-  cover({ show: 'games', x: 480, y: 100, w: 210, h: 280 }),
+  cover({ name: "Game's picture", show: 'games', x: 480, y: 100, w: 210, h: 280 }),
 ]);
 
 const plainKnobs = () => [color('top', 'Sky', '#2a2f4a'), color('bottom', 'Floor', '#0c0e18'), color('ink', 'Letters', '#ffffff'), color('mark', 'Chosen', '#e0563f'), color('card', 'Cards', '#3a4166')];
@@ -37,7 +37,7 @@ export const TEMPLATES = {
   row: {
     label: 'A row of cards', make: () => starter('A row of cards', plainKnobs(), [
       repeat({
-        show: 'home', mode: 'row', x: 360, y: 240, dx: 180, max: 4, glide: 220, children: [
+        name: 'Cards', show: 'home', mode: 'row', x: 360, y: 240, dx: 180, max: 4, glide: 220, children: [
           box({ x: -75, y: -75, w: 150, h: 150, color: 'lit ? mark : card', radius: 28 }),
           part('picture', { picture: 'row', x: -50, y: -50, w: 100, h: 100 }),
           words({ content: 'rowName(i)', x: 0, y: 122, w: 170, size: 24, color: 'lit ? ink : alpha(ink, 140)' }),
@@ -48,7 +48,7 @@ export const TEMPLATES = {
   grid: {
     label: 'A grid of tiles', make: () => starter('A grid of tiles', plainKnobs(), [
       repeat({
-        show: 'home', mode: 'grid', x: 40, y: 96, dx: 162, dy: 120, cols: 4, max: 3, children: [
+        name: 'Tiles', show: 'home', mode: 'grid', x: 40, y: 96, dx: 162, dy: 120, cols: 4, max: 3, children: [
           box({ x: 0, y: 0, w: 154, h: 110, color: 'lit ? mark : card', radius: 16 }),
           words({ content: 'rowName(i)', x: 77, y: 64, w: 140, size: 24, color: 'ink' }),
         ],
@@ -74,14 +74,14 @@ export const TEMPLATES = {
       { id: 'ix', formula: '(W - iw) / 2' },
       { id: 'room', formula: 'games ? iw - 270 : iw - 52' },
     ], [
-      gradient({ x: 0, y: 0, w: 720, h: 300, color: 'skyHigh', color2: 'skyLow' }),
-      gradient({ x: 0, y: 300, w: 720, h: 180, color: 'skyLow', color2: 'sea' }),
-      box({ x: 0, y: 300, w: 720, h: 2, color: 'alpha(rim, 120)', radius: 0 }),
-      box({ x: 'ix - 3', y: 'iy - 3', w: 'iw + 6', h: 'ih + 6', color: 'rim', radius: 'corner + 3' }),
-      box({ x: 'ix', y: 'iy', w: 'iw', h: 'ih', color: 'land', radius: 'corner' }),
-      box({ x: 'ix + iw / 5', y: 'iy + ih + 10', w: 'iw * 6 / 10', h: 3, color: 'alpha(rim, 110)', radius: 1 }),
-      box({ x: 'ix + iw * 3 / 10', y: 'iy + ih + 18', w: 'iw * 4 / 10', h: 3, color: 'alpha(rim, 70)', radius: 1 }),
-      box({ x: 'ix + iw * 4 / 10', y: 'iy + ih + 26', w: 'iw * 2 / 10', h: 2, color: 'alpha(rim, 40)', radius: 1 }),
+      gradient({ name: 'Sky', x: 0, y: 0, w: 720, h: 300, color: 'skyHigh', color2: 'skyLow' }),
+      gradient({ name: 'Sea', x: 0, y: 300, w: 720, h: 180, color: 'skyLow', color2: 'sea' }),
+      box({ name: 'Horizon line', x: 0, y: 300, w: 720, h: 2, color: 'alpha(rim, 120)', radius: 0 }),
+      box({ name: 'Rim of the island', x: 'ix - 3', y: 'iy - 3', w: 'iw + 6', h: 'ih + 6', color: 'rim', radius: 'corner + 3' }),
+      box({ name: 'The island', x: 'ix', y: 'iy', w: 'iw', h: 'ih', color: 'land', radius: 'corner' }),
+      box({ name: 'Ripple 1', x: 'ix + iw / 5', y: 'iy + ih + 10', w: 'iw * 6 / 10', h: 3, color: 'alpha(rim, 110)', radius: 1 }),
+      box({ name: 'Ripple 2', x: 'ix + iw * 3 / 10', y: 'iy + ih + 18', w: 'iw * 4 / 10', h: 3, color: 'alpha(rim, 70)', radius: 1 }),
+      box({ name: 'Ripple 3', x: 'ix + iw * 4 / 10', y: 'iy + ih + 26', w: 'iw * 2 / 10', h: 2, color: 'alpha(rim, 40)', radius: 1 }),
       words({ show: 'home', content: 'name', x: 360, y: 98, w: 'iw - 20', size: 44, color: 'ink' }),
       repeat({ show: 'home', mode: 'spread', x: 360, y: 126, dx: 18, children: [part('circle', { x: 0, y: 0, r: 'lit ? 5 : 3', color: 'lit ? mark : alpha(ink, 90)' })] }),
       words({ show: 'inside', content: 'title()', x: 'ix + 26', y: 62, w: 300, size: 24, align: 'LEFT', color: 'alpha(ink, 150)' }),
@@ -122,9 +122,10 @@ export const TEMPLATES = {
     label: 'Bonsai in characters', make: () => theme('Bonsai', [
       color('back', 'Background', '#000000'), color('wood', 'Wood', '#b08050'), color('leaf', 'Leaves', '#5fbf5f'), color('young', 'Young leaves', '#b8e06a'),
       color('flower', 'Blossom', '#ff9ac0'), color('pot', 'Pot', '#7a8aa8'), color('ink', 'Letters', '#e8e8e0'), color('mark', 'Chosen', '#ffd34d'),
-      count('leaves', 'Leaves on a branch tip', 90, 0, 220), count('blossoms', 'Blossoms in a hundred', 8, 0, 40), count('grow', 'Growing time, ms', 700, 1, 2000),
+      count('leaves', 'Most leaves on a branch tip', 90, 0, 220), count('blossoms', 'Blossoms in a hundred', 8, 0, 40), count('grow', 'Growing time, ms', 700, 1, 2000),
     ], [
       { id: 'shown', formula: 'clamp(arrived * 256 / grow, 0, 256)' },
+      { id: 'full', formula: 'min(leaves, 20 + sqrt(playedAll() * 3))' },
     ], [
       box({ x: 0, y: 0, w: 720, h: 480, color: 'back', radius: 0 }),
       trail({ show: 'home', x: 360, y: 420, x1: 344, y1: 300, grown: 'shown', color: 'wood' }),
@@ -140,7 +141,7 @@ export const TEMPLATES = {
         ],
         children: [
           trail({ x: 352, y: 'by + 36', x1: 'bx', y1: 'by', grown: 'shown', color: 'wood' }),
-          scatter({ x: 'bx', y: 'by - 14', w: 60, h: 30, count: 'leaves * shown / 256', chars: '@&', seed: 'i + 1', color: 'leaf', color2: 'young', color3: 'flower', share3: 'blossoms' }),
+          scatter({ x: 'bx', y: 'by - 14', w: 60, h: 30, count: 'full * shown / 256', chars: '@&', seed: 'i + 1', color: 'leaf', color2: 'young', color3: 'flower', share3: 'blossoms' }),
           box({ x: 'bx - bw / 2', y: 'by - 2', w: 'bw', h: 28, color: 'lit ? mark : alpha(back, 200)', radius: 6 }),
           words({ content: 'rowName(i)', x: 'bx', y: 'by + 20', w: 200, size: 22, color: 'lit ? back : ink' }),
           words({ show: 'lit', content: '">o)"', x: 'bx + bw / 2 + 18', y: 'by + 18', w: 80, size: 18, color: 'mark' }),
@@ -160,7 +161,7 @@ export const TEMPLATES = {
         ],
       }),
       cover({ show: 'games', x: 500, y: 100, w: 200, h: 260, radius: 4 }),
-      scatter({ show: 'lists', x: 610, y: 200, w: 60, h: 30, count: 'leaves * shown / 256', chars: '@&', seed: 7, color: 'leaf', color2: 'young', color3: 'flower', share3: 'blossoms' }),
+      scatter({ show: 'lists', x: 610, y: 200, w: 60, h: 30, count: 'full * shown / 256', chars: '@&', seed: 7, color: 'leaf', color2: 'young', color3: 'flower', share3: 'blossoms' }),
     ]),
   },
 };

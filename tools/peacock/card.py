@@ -14,9 +14,9 @@ from PIL import Image, ImageDraw, ImageFont
 FONT = pathlib.Path(__file__).resolve().parents[1] / "xmbird/MPLUS1p-Regular.ttf"
 # system: (file ending, picture size, games with a picture)
 PICTURES = {
-    "GBA": ("gba", (272, 272), ["Anchor Bay", "Brass Meridian", "Copper Comet", "Ember Trail"]),
-    "SNES": ("sfc", (288, 208), ["Lantern Keep", "Night Ferry", "Orbit Parade"]),
-    "MD": ("md", (196, 272), ["Signal Peak"]),
+    "GBA": ("gba", (272, 272), ["Apotris", "Skyland", "Blind Jump", "Goodboy Galaxy"]),
+    "SNES": ("sfc", (288, 208), ["Super Boss Gaiden", "Skipp and Friends", "Sydney Hunter and the Caverns of Death"]),
+    "MD": ("md", (196, 272), ["Miniplanets"]),
 }
 
 

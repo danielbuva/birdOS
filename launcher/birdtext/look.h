@@ -5,3 +5,4 @@
 #define LOOK_PANEL_DRAWS 1
 #define LOOK_PICTURES 1
 #define LOOK_FILM_COST(wave) ((void)(wave), ttx_redraw())
+#define LOOK_LEVEL_COLOURS 0x000000U, 0x00ffffU, 0xffff00U, 0x0000ffU, 0xffffffU

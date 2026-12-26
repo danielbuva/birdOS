@@ -170,6 +170,7 @@ static __attribute__((noinline, minsize)) int start_saver(void) {
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 ||
         !storage_ready || read_setting(SETTING_SCREENSAVER) != 1U)
         return 0;
+    level_hide();
     finish_slide();
     clip_stop();
     copy_screen(saver_hold, (volatile u32 *)fb);
@@ -184,6 +185,7 @@ static __attribute__((noinline, minsize)) int start_saver(void) {
 static __attribute__((noinline, minsize)) void stop_saver(void) {
     if (!saver) return;
     saver = 0;
+    level_up = 0; /* the whole screen comes back, a bar over a panel too */
     fb = saver_display;
     copy_screen((volatile u32 *)fb, saver_hold);
     framebuffer_barrier();

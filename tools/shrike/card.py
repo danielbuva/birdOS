@@ -1,20 +1,17 @@
 #!/usr/bin/env python3
 """What the tour of Shrike wants on its made-up card besides: names that break
 huge text, a list of hundreds,
-and made-up box art (as tools/halcyon/card.py makes it). Every title is invented."""
+and made-up box art (as tools/halcyon/card.py makes it). The titles are real homebrew games."""
 import pathlib
 import struct
 import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-FIRST = ["AMBER", "BRIGHT", "COPPER", "DISTANT", "EMBER", "FALLOW", "GOLDEN", "HOLLOW", "IVORY", "JADE",
-         "KINDLED", "LONE", "MARBLE", "NORTHERN", "OPAL", "PALE", "QUIET", "RUSTED", "SILVER", "TIDAL",
-         "UMBER", "VELVET", "WILD", "YONDER", "ZINC"]
-LAST = ["ANCHOR", "BASTION", "CARAVAN", "DYNASTY", "EXPEDITION", "FRONTIER", "GARDEN", "HARBOUR",
-        "ISLANDS", "JOURNEY", "KEEP", "LABYRINTH"]
-LONG = ["SUPERCALIFRAGILISTIC ADVENTURES", "XYLOPHONE CHRONICLES II - THE RETURN OF THE CLOCKMAKER'S "
-        "APPRENTICE TO THE DROWNED CITY (USA, EUROPE) (REV 2) (DISC 2)", "OX"]
+NAMES = ["Alter Ego", "Battle Kid", "Blade Buster", "D-Pad Hero", "Driar", "Jim Power", "Lan Master", "Lizard",
+         "Micro Mages", "Mystic Origins", "Nova the Squirrel", "Owlia", "Sir Ababol", "Spacegulls", "Streemerz",
+         "Super Painter", "The Mad Wizard", "Thwaite", "Twin Dragons"]
+LONG = ["SYDNEY HUNTER AND THE SACRED TRIBE", "DON'T CALL ME MAMA BUT YES I AM YOUR MAMA", "2048"]
 
 MASK = (1 << 64) - 1
 WIDTH, HEIGHT = 168, 232
@@ -51,7 +48,7 @@ def pictures(card):
     (data / "apps").mkdir()
     (data / "apps/installed.tsv").write_text(
         "bird-apps 1\napp\tscraper\t1\t1.0\t4096\tSCRAPER\nrow\tscraper\tmanage.content\tSCRAPER\nend\t2\n")
-    games = ["Pebble Quest", "Quiet Harbour", "Reed Runner"]
+    games = ["Tobu Tobu Girl", "Deadeus", "uCity"]
     pix, entries = bytearray(), []
     for n, name in enumerate(games):
         path = f"/storage/roms/GB/{name}.gb"
@@ -73,8 +70,8 @@ def pictures(card):
 def main():
     card = pathlib.Path(sys.argv[1])
     folder = card / "roms/FC"
-    folder.mkdir(parents=True)
-    for name in [f"{a} {b}" for a in FIRST for b in LAST] + LONG:
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in NAMES + LONG:
         (folder / f"{name}.nes").write_bytes(b"\0" * 512)
     subprocess.run([sys.executable, "-B", ROOT / "bird-library-index.py", "--no-normalize", card / "bird-data"],
                    check=True, stdout=subprocess.DEVNULL)

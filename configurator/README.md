@@ -267,6 +267,12 @@ and exit to menu.
 | EASYRPG | RPG Maker 2000 and 2003 games | easyrpg | none |
 | SCUMMVM | point-and-click adventures (computers group), its own part that a card can leave out | scummvm | none |
 | ATARIST, X68000, ODYSSEY2, CHANNELF | Atari ST, Sharp X68000, Odyssey 2, Channel F | hatari, px68k, o2em, freechaf | tos.img, keropi/iplrom.dat and cgrom.dat, o2rom.bin, sl31253.bin and sl31254.bin |
+| DAPHNE | Laserdisc | hypseushw | each game's own files in `roms/`, `vldp/` and `framefile/` |
+| APPLE2 | Apple II | applewin | three ROM files in `bios/apple2/`: `Apple2e_Enhanced.rom`, `Apple2e_Enhanced_Video.rom`, `DISK2.rom` |
+| PC88, PC98, X1 | PC-8800, PC-9800, Sharp X1 | quasi88, np2kai, x1 | quasi88/n88.rom for PC-8800; np2kai/bios.rom and np2kai/font.bmp for PC-9800 |
+| VIC20, PLUS4, C128, PET | the other Commodore computers | vice_xvic, vice_xplus4, vice_x128, vice_xpet | none |
+| 3DO | 3DO; only some games run well | opera | panafz10.bin or another 3DO BIOS |
+| J2ME | Java phone games, one .jar each | nano_j2me | none, and no Java |
 
 Cost: the new cores add 29.5 MB uncompressed to the release SYSTEM until the
 lazy pack mount exists. They cost no boot or menu time: the launcher's
@@ -299,7 +305,18 @@ downloaded. Its saves go to the save folder, one folder per game (`easyrpg-saves
 without ICU, so text in Japanese or another non-Latin encoding shows wrong. It ran EasyRPG's own test game
 on a computer, not on a handheld.
 
-Not added: Thomson (the theodore core carries Thomson's ROMs, and no permission
+The eleven cores added on 2026-12-25 (quasi88 to nano_j2me above) add about 25 MB uncompressed, 8 MB packed.
+All cross-compile for the Cortex-A53 with the cloud's gcc and drew something on a PC
+(`tools/cloud/core-try.py`); Opera only loaded, for want of a BIOS. None is built with birdOS's own toolchain
+or tried on a handheld. Neo Geo's home-console (AES) mode needs no core of its own: in a game, Menu + X,
+Core Options, Neo-Geo mode.
+
+Three more are games more than machines, each one folder of its own files, for which the library index leaves
+the empty file the menu lists: Wolfenstein 3D (`ROMS/WOLF/<game>/`, ecwolf), Out Run (`ROMS/OUTRUN/` with the
+arcade ROM files, cannonball) and NScripter visual novels (`ROMS/ONSCRIPTER/<game>/` with a `default.ttf`,
+onscripter).
+
+Not added: SAM Coupé (the only libretro core for it loads no game file, has no sound and saves nothing), Thomson (the theodore core carries Thomson's ROMs, and no permission
 for them was found).
 
 PlayStation uses the 64-bit `pcsx_rearmed`, not ROCKNIX's default
@@ -318,8 +335,7 @@ PlayStation uses the 64-bit `pcsx_rearmed`, not ROCKNIX's default
   e718324). Reported results on the RG34XX-SP: a handful of light games at
   35 to 60 fps, most at 10 to 25 fps, some at 0 to 5 fps in busy scenes. Not
   shippable, and not a good experience on this chip.
-* **3DO, Jaguar, PC-FX, other computers.** In the SYSTEM, but slow on the H700
-  (3DO, Jaguar) or niche. Easy to add the same way if wanted.
+* **Jaguar, PC-FX, BBC Micro.** Probably slow on the H700 (Jaguar) or niche. Easy to add the same way if wanted.
 
 ## Candidate packs (pruned, not offered yet)
 

@@ -1,0 +1,11 @@
+--- a/sdl/Makefile.common	2026-12-25 18:49:31.296596585 +0000
++++ b/sdl/Makefile.common	2026-12-25 18:49:31.303974406 +0000
+@@ -78,6 +78,8 @@
+ 	$(wildcard $(NP2_PATH)/sdl/*.c) \
+ 	$(NP2_PATH)/sound/adpcmc.c \
+ 	$(NP2_PATH)/sound/adpcmg.c \
++	$(NP2_PATH)/sound/ymzadpcmc.c \
++	$(NP2_PATH)/sound/ymzadpcmg.c \
+ 	$(NP2_PATH)/sound/beepc.c \
+ 	$(NP2_PATH)/sound/beepg.c \
+ 	$(NP2_PATH)/sound/cs4231c.c \

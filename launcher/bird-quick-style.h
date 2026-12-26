@@ -57,6 +57,18 @@ struct quick_view {
 
 struct quick_rect { int x0, y0, x1, y1; };
 
+/* A look that shows volume and brightness with something of its own, a knob
+ * that turns, defines LOOK_LEVEL in its look.h and, in its code:
+ *
+ *   static struct quick_rect look_level(const struct level_view *v);
+ *       draws on fb, which holds the screen as it is, at each press, and
+ *       answers where. under is that screen without the bar. It is taken away
+ *       again after about a second or by a button (bird-level.h) */
+struct level_view {
+    u8 kind, percent; /* 0 volume, 1 brightness */
+    const u32 *under;
+};
+
 /* A look that keeps its screen in ordinary memory draws the panel there and
  * hands it over: the panel goes to fb and the art keeps what fb had. */
 #ifdef LOOK_PANEL_DRAWS
