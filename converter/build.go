@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -262,6 +263,42 @@ func (b *Build) with(needs []Need) *Build {
 		}
 	}
 	return &out
+}
+
+// told is a build in words for the window.
+func (o *Offer) told(b *Build) any {
+	var apps map[string]struct {
+		Name string `json:"name"`
+		Menu string `json:"menu"`
+	}
+	if raw, err := fetch("apps.json", 4*mib, 2); err == nil {
+		json.Unmarshal(raw, &apps)
+	}
+	out := struct {
+		*Build
+		Look   string   `json:"look"`
+		Apps   []string `json:"apps"`
+		Preset string   `json:"preset"`
+	}{Build: b, Look: apps[b.Look].Name, Apps: []string{}, Preset: "your own"}
+	for _, a := range b.Apps {
+		if x := apps[a]; x.Name != "" && a != b.Look {
+			out.Apps = append(out.Apps, x.Name)
+		}
+	}
+	for _, p := range o.presets {
+		if q, err := o.read("p=" + p.ID); err == nil && slices.Equal(q.Parts, b.Parts) {
+			out.Preset = presetNames[p.ID]
+			break
+		}
+	}
+	return out
+}
+
+var presetNames = map[string]string{"ultra-minimal": "Minimal", "minimal": "Minimal", "standard": "Standard", "full": "Full"} // NAMES in site/build.js
+
+func program() string {
+	p, _ := os.Executable()
+	return p
 }
 
 // named finds the code in the program's own name. The page can offer the

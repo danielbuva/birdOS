@@ -20,8 +20,8 @@ blended ones cost more than everything else together (7.0 million instead of 1.6
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A whole frame composed again (Home) | 1.6 million |
-| Egret, for scale | 3.8 million |
+| A frame composed, on average over the look's frames | 1.2 million |
+| Fantail's moving frame, a heavy look, for scale | 6.1 million |
 
 **Never measured on a handheld.**
 

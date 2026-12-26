@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The sleeper a charger start runs (docs/CHARGER_START.md): the real
-bird-standby built with BIRD_CHARGER_START=1, static, in a disposable chroot
+bird-standby, static, in a disposable chroot
 with fake panel, battery and cable files. No input devices: a press during the
 battery picture is stood in for by a wake."""
 import os, shutil, subprocess, sys, tempfile, time
@@ -12,8 +12,8 @@ if not sys.platform.startswith("linux") or os.getuid():
 ROOT = Path(__file__).resolve().parents[3]
 TMP = tempfile.mkdtemp(prefix="bird-charger-")
 INCLUDE = [f"-I{ROOT}/launcher", f"-I{ROOT}/tools/system"]
-# Both switches: the empty battery switches off what the cable started.
-subprocess.run(["gcc", "-static", "-O2", "-Wall", "-Wextra", "-Werror", "-DBIRD_CHARGER_START=1", "-DBIRD_BATTERY_EMPTY=1",
+# With the empty battery on: it switches off what the cable started.
+subprocess.run(["gcc", "-static", "-O2", "-Wall", "-Wextra", "-Werror", "-DBIRD_BATTERY_EMPTY=1",
                 *INCLUDE, ROOT / "tools/system/bird-standby.c", "-o", f"{TMP}/bird-standby"], check=True)
 root = tempfile.mkdtemp(prefix="root-", dir=TMP)
 
@@ -237,3 +237,12 @@ Path(TMP + "/guard.c").write_text(
 subprocess.run(["gcc", "-Wall", "-Werror", *INCLUDE, TMP + "/guard.c", "-o", TMP + "/guard"], check=True)
 subprocess.run([TMP + "/guard"], check=True)
 print("ok - the guard outlasts an empty power off with no cable seen")
+
+# The row writes the file that bird-powerstate reads, and a release build says so
+# to both.
+header = (ROOT / "launcher/bird-charger-start.h").read_text()
+setting = header.split('#define CHARGER_START_SETTING "')[1].split('"')[0]
+assert f'"{setting}",' in (ROOT / "launcher/menu.generated.h").read_text()
+payload = (ROOT / "kernel/rocknix/provision/payload.py").read_text()
+assert 'BIRD_RELEASE_BUILD="1"' in payload
+print("ok - the menu's row and bird-powerstate name one file")

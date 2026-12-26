@@ -29,6 +29,13 @@ LOOKS = {
     "siskin": (("title", 28, "nunito-800", None),
                ("text", 21, "nunito-800", None),
                ("note", 17, "nunito-800", None)),
+    "toucan": (("title", 34, "archivo-black-400", None),
+               ("text", 22, "archivo-black-400", None),
+               ("note", 18, "space-grotesk-700", None)),
+    "merlin": (("title", 26, "ibm-plex-mono-500", None),
+               ("text", 19, "ibm-plex-mono-500", None),
+               ("note", 15, "ibm-plex-mono-500", None),
+               ("lcd", 22, "silkscreen-400", None)),
 }
 
 
