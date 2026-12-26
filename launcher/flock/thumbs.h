@@ -8,6 +8,7 @@
 #define BS_SLOTS 24U
 #define BS_PIX 152
 static struct { u32 item, stamp; u8 there; u32 pixel[BS_PIX * BS_PIX]; } bs_slot[BS_SLOTS];
+static u32 bs_tint, bs_share; /* bs_art mixes this much of it in */
 static u32 bs_stamp, bs_large[PICTURE_MAX_WIDTH * PICTURE_MAX_HEIGHT];
 /* What the last frame wanted a picture for and did not have. */
 static u32 bs_want = ITEM_NONE;
@@ -68,7 +69,9 @@ static int bs_art(u32 item, int x0, int y0, int size, int r) {
         const u32 *from = bs_slot[at].pixel + y * BS_PIX / size * BS_PIX;
         for (int x = in; x < size - in; x++)
             if (x0 + x >= 0 && x0 + x < ink_w)
-                ink_to[(y0 + y) * ink_w + x0 + x] = from[x * BS_PIX / size];
+                ink_to[(y0 + y) * ink_w + x0 + x] =
+                    bs_share ? ink_mix(from[x * BS_PIX / size], bs_tint, bs_share)
+                             : from[x * BS_PIX / size];
     }
     return 1;
 }
