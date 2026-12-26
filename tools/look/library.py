@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""The sample library: the games of the demo card (library.tsv), their details and their covers.
+
+usage: library.py CARD      writes the pictures and details into CARD as the Scraper would (docs/SCRAPER.md)
+       library.py --png DIR writes the covers as DIR/FOLDER/NAME.png
+
+Covers come from the libretro-thumbnails project and are kept in BIRD_COVERS (~/.cache/bird-covers), never in this
+repository. Game names and artwork belong to their owners. Needs Pillow."""
+import io
+import os
+import pathlib
+import struct
+import sys
+import urllib.parse
+import urllib.request
+
+HERE = pathlib.Path(__file__).resolve().parent
+REPOS = {"GBA": "Nintendo_-_Game_Boy_Advance", "SNES": "Nintendo_-_Super_Nintendo_Entertainment_System",
+         "GB": "Nintendo_-_Game_Boy", "GBC": "Nintendo_-_Game_Boy_Color",
+         "FC": "Nintendo_-_Nintendo_Entertainment_System", "MD": "Sega_-_Mega_Drive_-_Genesis",
+         "PSX": "Sony_-_PlayStation"}
+EXT = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PSX": "chd", "FC": "nes", "GBC": "gbc"}
+BOX = (208, 208)
+
+
+def games():
+    rows = [line.split("\t") for line in (HERE / "library.tsv").read_text().splitlines()
+            if line and not line.startswith("#")]
+    return [dict(zip(("folder", "name", "cover", "year", "players", "genre", "maker"), row)) for row in rows]
+
+
+def fetch(folder, cover):
+    """The cover's bytes, from the cache or the project. Some of its files are links: a name in place of a picture."""
+    cache = pathlib.Path(os.environ.get("BIRD_COVERS") or pathlib.Path.home() / ".cache/bird-covers")
+    at = cache / folder / f"{cover}.png"
+    if at.exists():
+        return at.read_bytes()
+    name = cover + ".png"
+    for _ in range(3):
+        url = (f"https://raw.githubusercontent.com/libretro-thumbnails/{REPOS[folder]}/master/Named_Boxarts/"
+               + urllib.parse.quote(name.replace("&", "_")))
+        with urllib.request.urlopen(url, timeout=60) as reply:
+            data = reply.read()
+        if data.startswith(b"\x89PNG"):
+            at.parent.mkdir(parents=True, exist_ok=True)
+            at.write_bytes(data)
+            return data
+        name = data.decode().strip().removesuffix(".png") + ".png"
+    raise SystemExit(f"library: no picture for {folder} {cover}")
+
+
+def picture(game):
+    from PIL import Image
+    image = Image.open(io.BytesIO(fetch(game["folder"], game["cover"]))).convert("RGB")
+    image.thumbnail(BOX, Image.Resampling.LANCZOS)
+    # BC1 takes whole blocks of four, and the small copy is a quarter.
+    return image.resize((max(16, image.width // 16 * 16), max(16, image.height // 16 * 16)), Image.Resampling.LANCZOS)
+
+
+def fnv(data):
+    h = 14695981039346656037
+    for b in data:
+        h = (h ^ b) * 1099511628211 % 2**64
+    return h
+
+
+def bc1(image):
+    out, px = bytearray(), image.load()
+    pack = lambda c: (c[0] >> 3) << 11 | (c[1] >> 2) << 5 | c[2] >> 3
+    for y in range(0, image.height, 4):
+        for x in range(0, image.width, 4):
+            block = [px[x + i, y + j] for j in range(4) for i in range(4)]
+            high, low = max(block, key=sum), min(block, key=sum)
+            if pack(high) < pack(low):
+                high, low = low, high
+            colors = [high, low, tuple((2 * a + b) // 3 for a, b in zip(high, low)),
+                      tuple((a + 2 * b) // 3 for a, b in zip(high, low))]
+            bits = 0
+            for k, p in enumerate(block):
+                best = min(range(4), key=lambda i: sum((a - b) ** 2 for a, b in zip(p, colors[i])))
+                bits |= best << (2 * k)
+            out += struct.pack("<HHI", pack(high), pack(low), bits)
+    return bytes(out)
+
+
+def about(game):
+    """apps/scraper/bird-art.h, struct art_about: one sector."""
+    text = lambda s, n: s.encode("ascii")[:n - 1].ljust(n, b"\0")
+    return (struct.pack("<HBB", int(game["year"]), int(game["players"]), 0) + text(game["genre"], 28)
+            + text(game["maker"], 40) + text("", 40) + text("", 400))
+
+
+def dress(card):
+    """CARD is what demo.make_card made. One table a system, as the Scraper writes them."""
+    art = card / "bird-data/Bird/app-files/scraper"
+    art.mkdir(parents=True, exist_ok=True)
+    systems = {}
+    for game in games():
+        systems.setdefault(game["folder"], []).append(game)
+    for folder, rows in systems.items():
+        entries, blobs, at = [], b"", 0
+        for game in rows:
+            path = f"/storage/roms/{folder}/{game['name']}.{EXT[folder]}"
+            width = height = 0
+            data = b""
+            if game["cover"] != "-":
+                image = picture(game)
+                width, height = image.size
+                data = bc1(image) + bc1(image.resize((width // 4, height // 4)))
+                data += bytes(-len(data) % 512)
+            sectors = len(data) // 512
+            entries.append((fnv(path.encode()), fnv(data) or 1, at, width, height, at + sectors))
+            blobs += data + about(game)
+            at += sectors + 1
+        body = b"".join(struct.pack("<QQIHHB3sI", game, which, where, w, h, ord("B"), bytes(3), facts)
+                        for game, which, where, w, h, facts in sorted(entries))
+        total = 14695981039346656037 ^ 1 ^ (len(entries) << 32)
+        for word in struct.unpack("<%dQ" % (len(body) // 8), body):
+            total = (total ^ word) * 1099511628211 % 2**64
+            total ^= total >> 32
+        (art / f"{folder}.a").write_bytes(struct.pack("<QQQII", 0x3154524144524942, 1, total, len(entries), 0) + body)
+        (art / f"{folder}.pix").write_bytes(blobs)
+        (art / f"{folder}.b").unlink(missing_ok=True)
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--png":
+        for game in games():
+            if game["cover"] != "-":
+                out = pathlib.Path(sys.argv[2]) / game["folder"]
+                out.mkdir(parents=True, exist_ok=True)
+                picture(game).save(out / f"{game['name']}.png")
+    elif len(sys.argv) == 2:
+        dress(pathlib.Path(sys.argv[1]))
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

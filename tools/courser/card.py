@@ -18,7 +18,7 @@ def main(card):
     exec(compile(source, "lyrebird-card", "exec"), space)
     folder = card / "roms/FC"
     folder.mkdir(parents=True, exist_ok=True)
-    for name in ["Alter Ego II", "Blade Buster", "D-Pad Hero", "Driar", "Lan Master", "Mystic Origins", "Owlia", "Sir Ababol", "Spacegulls", "Streemerz", "Super Painter", "The Mad Wizard", "Twin Dragons", "Battle Kid", "Jim Power", "Lala the Magical", "Nebs n Debs", "Rollerball"]:
+    for name in ["Super Mario Bros. 3 II", "Blade Buster", "D-Pad Hero", "Driar", "Lan Master", "Mystic Origins", "Owlia", "Sir Ababol", "Spacegulls", "Streemerz", "Super Painter", "The Mad Wizard", "Twin Dragons", "Battle Kid", "Jim Power", "Lala the Magical", "Nebs n Debs", "Rollerball"]:
         (folder / f"{name}.nes").write_bytes(b"\0" * 512)
     subprocess.run([sys.executable, "-B", ROOT / "bird-library-index.py", "--no-normalize", card / "bird-data"],
                    check=True, stdout=subprocess.DEVNULL)
@@ -30,7 +30,7 @@ def main(card):
         "bird-apps 1\napp\tscraper\t1\t1.0\t1\tSCRAPER\nrow\tscraper\ttools\tSCRAPER\nend\t2\n")
     picture, write = space["picture"], space["write_art"]
     write(art, "FC", [
-        ("/storage/roms/FC/Alter Ego II.nes", picture((28, 24, 70), (90, 60, 120), (255, 150, 90), 140)),
+        ("/storage/roms/FC/Super Mario Bros. 3 II.nes", picture((28, 24, 70), (90, 60, 120), (255, 150, 90), 140)),
         ("/storage/roms/FC/Blade Buster.nes", picture((110, 190, 200), (40, 120, 80), (255, 236, 150), 60)),
         ("/storage/roms/FC/D-Pad Hero.nes", picture((16, 50, 46), (50, 100, 60), (190, 255, 200), 110))])
 

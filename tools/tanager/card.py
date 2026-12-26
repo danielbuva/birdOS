@@ -71,12 +71,12 @@ def main(card):
     art = card / "bird-data/Bird/app-files/scraper"
     art.mkdir(parents=True)
     table(art, "GBA", [
-        ("/storage/roms/GBA/Apotris.gba", cover((250, 170, 110), (60, 90, 140), (255, 240, 180), 2)),
-        ("/storage/roms/GBA/Blind Jump.gba", cover((40, 30, 80), (200, 110, 60), (255, 190, 90), 0)),
-        ("/storage/roms/GBA/Celeste Classic.gba", cover((150, 215, 230), (70, 150, 80), (255, 225, 90), 2)),
+        ("/storage/roms/GBA/Metroid Fusion.gba", cover((250, 170, 110), (60, 90, 140), (255, 240, 180), 2)),
+        ("/storage/roms/GBA/Golden Sun.gba", cover((40, 30, 80), (200, 110, 60), (255, 190, 90), 0)),
+        ("/storage/roms/GBA/Pokemon Emerald Version.gba", cover((150, 215, 230), (70, 150, 80), (255, 225, 90), 2)),
     ])
     table(art, "SNES", [
-        ("/storage/roms/SNES/N-Warp Daisakusen.sfc", cover((30, 60, 70), (90, 160, 90), (220, 255, 200), 1)),
+        ("/storage/roms/SNES/Super Mario World.sfc", cover((30, 60, 70), (90, 160, 90), (220, 255, 200), 1)),
     ])
 
 
