@@ -119,6 +119,7 @@ def main(words):
     # missing, each test must fetch it in its own temporary folder.
     if "SPLEEN" in env and (not env["SPLEEN"] or not Path(env["SPLEEN"]).is_dir()):
         del env["SPLEEN"]
+    env["BIRD_NO_COVERS"] = "1"  # no test fetches the sample library's covers (tools/look/library.py)
     results = {}
 
     def finished(test, status, duration):

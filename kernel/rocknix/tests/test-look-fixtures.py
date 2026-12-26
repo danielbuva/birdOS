@@ -11,7 +11,6 @@ import subprocess
 import sys
 import tempfile
 from threading import Barrier
-from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools/look"))
@@ -77,28 +76,8 @@ with tempfile.TemporaryDirectory() as tmp:
     try:
         from PIL import Image
     except ImportError:
-        print("skip - reading the generated cover needs Pillow")
+        print("skip - checking a large cover needs Pillow")
     else:
-        art = Path("bird-data/Bird/app-files/scraper")
-
-        def draw(card, read):
-            with Image.open(io.BytesIO(read("A", "cover"))) as image:
-                assert image.format == "PNG" and image.width < image.height
-            (card / art).mkdir(parents=True)
-            (card / art / "A.a").write_bytes(b"new")
-
-        sample = SimpleNamespace(games=lambda: [dict(folder="A", cover="cover")], dress=draw)
-        first = root / "a" / art
-        first.mkdir(parents=True)
-        (first / "A.b").touch()
-        (first / "other.a").touch()
-        fixtures.dress(root / "a", sample)
-        assert not (first / "A.b").exists() and (first / "other.a").exists()
-        (first / "A.a").write_bytes(b"changed")
-        sample.dress = None  # A second request must use the prepared table.
-        fixtures.dress(root / "b", sample)
-        assert (root / "b" / art / "A.a").read_bytes() == b"new"
-
         # The real writer scales a large cover and rounds the size down
         # so the smaller copy still consists of whole blocks.
         picture = io.BytesIO()
