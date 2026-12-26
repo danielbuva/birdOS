@@ -245,15 +245,38 @@ static void reduction(int t) {
     if (t == 300) put(INPUT_LIMIT, "100000\n");
     if (t == 1500) { assert(is(INPUT_LIMIT, "100000")); finish(); }
 }
-/* An unconfigured or suspended host never gets more than the minimum. */
+/* An enumerating or suspended host never gets more than the minimum. */
 static void no_host(int t) {
     if (t == 300) {
         put(LINK, "suspended\n");
         put(INPUT_LIMIT, "100000\n");
         event("axp20x-usb", "1");
     }
-    if (t == 900) put(LINK, "not attached\n");
+    if (t == 900) put(LINK, "default\n");
     if (t == 1500) { assert(is(INPUT_LIMIT, "100000")); finish(); }
+}
+/* A start that finds the minimum, left by a crash, on a charger: no host
+ * ever comes, and after the wait the input is 500 mA. */
+static void left_low(void) {
+    put(INPUT_LIMIT, "100000\n"); put(LINK, "not attached\n"); put(USB "usb_type", "Unknown SDP [DCP] CDP\n");
+}
+/* An ordinary port with no host gets the minimum, as USB says. */
+static void left_low_port(void) { left_low(); put(USB "usb_type", "Unknown [SDP] DCP CDP\n"); }
+static void port_stays(int t) {
+    if (t == 900) { assert(is(INPUT_LIMIT, "100000")); finish(); }
+}
+static void left_low_powered(void) { left_low(); put(LINK, "powered\n"); }
+static void charger_raises(int t) {
+    if (t == 50) assert(is(INPUT_LIMIT, "100000"));
+    if (t == 300) { assert(is(INPUT_LIMIT, "500000")); finish(); }
+}
+/* Above the limit it stays low, and comes back once the battery is under it. */
+static void left_low_full(void) { left_low(); put(BATTERY_CAPACITY, "90\n"); }
+static void after_the_limit(int t) {
+    if (t == 300) { assert(is(INPUT_LIMIT, "100000")); put(BATTERY_CAPACITY, "70\n"); event("battery", 0); }
+    /* The kernel's own reading once charging is allowed again. */
+    if (t > 300) put(CHARGE_BEHAVIOUR, "[auto] inhibit-charge\n");
+    if (t == 700) { assert(is(INPUT_LIMIT, "500000")); finish(); }
 }
 
 static void unplugged(void) {
@@ -473,6 +496,10 @@ int main(int argc, char **argv) {
         {"late detection", 1, late_detection, 0},
         {"later reduction", 1, reduction, 0},
         {"no configured host", 1, no_host, 0},
+        {"left at the minimum, then a charger", 1, charger_raises, left_low},
+        {"left at the minimum, the port only powered", 1, charger_raises, left_low_powered},
+        {"left at the minimum above the limit", 1, after_the_limit, left_low_full},
+        {"left at the minimum on a port with no host", 1, port_stays, left_low_port},
         {"red below the default", 1, awake, unplugged},
         {"crossing the level", 1, crossing, healthy},
         {"the menu's level", 1, stays_green, chosen},

@@ -132,9 +132,10 @@ nothing measured, no register written.
 
 - **Speed.** The device tree allows 1,024 mA into the battery and 1,500 mA from the cable. A computer's USB port is held
   to 500 mA, so charging from one is slow. A wall charger's limit is what the chip's own detection sets at plug-in.
-- **One way to stay slow.** Above the charge limit, with passthrough off, `bird-powerstate` lowers the input to 100 mA.
-  A power off or restart puts it back. After a crash or a forced off it can stay, and on a wall charger birdOS raises it
-  only for a data link; unplugging and plugging in should reset it (the detection runs again). Not seen on a unit.
+- **A minimum left behind is repaired.** Above the charge limit, with passthrough off, `bird-powerstate` lowers the
+  input to 100 mA. After a crash or a forced off it could stay there on a wall charger until a replug. Now a start that
+  finds 100 mA with no host on the data lines sets 500 mA after ten seconds, if the chip detects a charger
+  (DCP or CDP); a replug lets the chip choose again.
 - **Percent.** It is the chip's own gauge. birdOS loads no battery profile into it (the datasheet recommends one), so it
   learns by itself. Charging while off stops at 4.0 or 4.1 V, and whether the gauge then calls that 100 % is not said
   anywhere we found. B38 should write down the percent and voltage before and after.

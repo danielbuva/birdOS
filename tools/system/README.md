@@ -818,9 +818,11 @@ This is scheduling work, not a measured battery saving.
 
 ### Power decisions for the pre-release pass
 
-- A crash or hard reset at 100 mA can leave a wall charger at 100 mA. The
-  PMIC keeps that limit through reboot and power-off. No data link exists
-  to prove a higher budget, and the charger label is not proof.
+- A crash or hard reset at 100 mA leaves the PMIC there through reboot and
+  power-off. A start that finds it with a cable sets 500 mA after ten seconds
+  if a host is configured, or if there is none and the chip detects a charger
+  (`usb_type` DCP or CDP). An ordinary port with no host stays at 100 mA.
+  Host-tested; what a real charger reads there is not measured.
 - Restoring a saved limit needs 4.75–5.25 V. The PMIC is rated to 5.5 V, so
   a charger above 5.25 V stays at 100 mA. Measure real chargers first.
 - The menu polls the sticks at 100 Hz but ignores them. Pausing the poll
