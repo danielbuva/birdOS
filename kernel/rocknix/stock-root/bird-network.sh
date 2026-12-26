@@ -1364,6 +1364,7 @@ case "${1:-}" in
 	off)
 		# The switch. "stop" then takes everything down.
 		wifi_unwant || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
+		rm -f "$RETRIED"
 		exec "$BASH" "$0" stop force
 		;;
 	keeper-watch)
