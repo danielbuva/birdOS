@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The game guide reader (apps/guide): the download, what belongs to a game, the
-buttons and the place. Needs Linux and a compiler; Spleen once from the network."""
+buttons and the place. Needs Linux and a compiler."""
 import http.server
 import json
 import os
@@ -17,8 +17,7 @@ import urllib.parse
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 GUIDE = ROOT / "apps/guide"
 sys.dont_write_bytecode = True
-sys.path[:0] = [str(ROOT / "apps/kit"), str(ROOT / "tools/apps"), str(GUIDE)]
-import app as birdapp  # noqa: E402
+sys.path[:0] = [str(ROOT / "apps/kit"), str(GUIDE)]
 import get  # noqa: E402
 import index  # noqa: E402
 from try_app import KEYS, App  # noqa: E402
@@ -28,16 +27,6 @@ if sys.platform != "linux" or not CC:
     print("SKIP: the guide reader needs Linux and a compiler")
     sys.exit(77)
 WORK = pathlib.Path(tempfile.mkdtemp(prefix="bird-guide-"))
-SPLEEN = pathlib.Path(os.environ["SPLEEN"]) if "SPLEEN" in os.environ else WORK / "spleen"
-if not SPLEEN.is_dir():
-    try:
-        for source in birdapp.upstream("guide"):
-            if source["name"] == "spleen":
-                birdapp.fetch(source, SPLEEN)
-    except (OSError, subprocess.CalledProcessError):
-        shutil.rmtree(WORK)
-        print("SKIP: could not fetch Spleen")
-        sys.exit(77)
 
 PAGES = {
     "Cave Quest": "{{Header Nav|game=Cave Quest}}\nA game about a '''cave'''.<!-- hidden -->\n\n"
@@ -149,14 +138,11 @@ def pdf(pages):
 
 
 def setUpModule():
-    out = subprocess.run([sys.executable, "-B", str(ROOT / "apps/terminal/font.py"), str(SPLEEN)],
-                         check=True, stdout=subprocess.PIPE).stdout
-    (WORK / "guide-font.h").write_bytes(out)
     phone = WORK / "bird-phone"
     phone.write_text("#!/bin/sh\necho 'ready 127.0.0.1 locked'\nexec cat\n")
     phone.chmod(0o755)
     subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", "-O1", "-fsanitize=address,undefined",
-                    f'-DBIRD_PHONE="{phone}"', "-DGUIDE_PAGE_TIMEOUT_MS=1250", "-I", str(WORK), "-I", str(ROOT / "apps/kit"),
+                    f'-DBIRD_PHONE="{phone}"', "-DGUIDE_PAGE_TIMEOUT_MS=1250", "-I", str(ROOT / "apps/kit"),
                     "-o", str(WORK / "bird-guide"), str(GUIDE / "guide-main.c"), str(GUIDE / "guide.c"),
                     str(ROOT / "apps/kit/bird-kit.c"), str(ROOT / "apps/kit/qrcodegen.c"), "-lm"], check=True)
     # A shared MuPDF brings its own dependencies. Some hosts provide only
