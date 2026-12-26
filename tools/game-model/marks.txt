@@ -33,7 +33,7 @@ c4817bb9f691a6a3  tools/system/bird-menu.h:bird_pip_sound
 08987e49c421002f  tools/system/bird-menu.h:bird_pip_reap
 21844d809c50a3d8  tools/system/bird-menu.h:bird_pip_open_now
 ccc8c251edad81c8  tools/system/bird-menu.h:bird_pip_start
-8834539245f31b39  tools/system/bird-menu.h:bird_pip_focus
+c73f907ab361d7a0  tools/system/bird-menu.h:bird_pip_focus
 cf2aa3fe336a5102  tools/system/bird-menu.h:bird_menu_run
 e10cd501e4543fe9  tools/system/bird-menu.h:bird_menu_asked
 5d2336badc8f84a5  tools/system/bird-menu.h:bird_menu_open
@@ -54,9 +54,9 @@ a3db72b85c9a8a4f  tools/system/bird-linkd.c:host
 d1465dda144a682e  tools/system/bird-linkd.c:find
 541078bdb8cc280c  tools/system/bird-linkd.c:visible
 dc30c178e155d5f2  tools/system/bird-link.sh:saves_written
-44f1f504f66e73d5  tools/system/bird-link.sh:resume_back
+c3efba16690afffe  tools/system/bird-link.sh:resume_back
 bbf0d498cc2f36e4  tools/system/bird-link.sh:session
 3509a20cc78c1b1e  tools/system/bird-link.sh:stop
 e6969646d1c83fba  tools/system/bird-link.sh:relay
 beea8a589e34dc8d  tools/system/bird-link.sh:bt_wait
-1752ce9fd1c53f7a  kernel/rocknix/stock-root/run-content.sh:retroarch_netplay
+354d9a1886ff5d2c  kernel/rocknix/stock-root/run-content.sh:retroarch_netplay
