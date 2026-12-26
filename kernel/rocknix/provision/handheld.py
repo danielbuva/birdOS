@@ -832,7 +832,7 @@ def note_unasked(card, names):
             u.erase([path])
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(path.name+".new")
+    temp = path.with_name(u.SCRATCH)  # A half-written one is known as ours (card_map.py).
     with temp.open("w") as out:
         out.write("".join(name+"\n" for name in names))
         out.flush()
@@ -843,7 +843,7 @@ def note_unasked(card, names):
 def ask_install(card, desc, archive, question, fits):
     """One screen: install or not, and with what is new or without it. Nothing
     waits for an answer later. Returns (parts to add, parts nobody was asked
-    about), or None for B or no answer, which installs and remembers nothing."""
+    about, all that is new), or None for B or no answer, which installs and remembers nothing."""
     running = running_build(card)
     new = sorted({*u.new_packs(card.data, desc, running), *unasked(card, desc)})
     lost = "packs" in running and u.chosen_packs(card.data) is None
@@ -852,7 +852,7 @@ def ask_install(card, desc, archive, question, fits):
     plain = [*title, "SAVES AND GAMES ARE KEPT", "", "A  INSTALL", "B  CANCEL"]
     room = bool(new) and fits(new)
     if not new:
-        return ([], new) if card.console.ask(*plain) else None
+        return ([], new, new) if card.console.ask(*plain) else None
     names = titles(archive, desc)
     said = [names.get(n, n.removeprefix("core-").replace("-", " ")) for n in new]
 
@@ -865,13 +865,13 @@ def ask_install(card, desc, archive, question, fits):
     if not room:
         lines = [*title, head, listed(count), "NO ROOM TO ADD " + ("IT" if len(new) == 1 else "THEM"),
                  "", "A  INSTALL", "B  CANCEL"]
-        return ([], new) if card.console.ask(*lines) else None
+        return ([], new, new) if card.console.ask(*lines) else None
     size = sum(n for n, _ in to_copy(card, desc, new).values()) - sum(n for n, _ in to_copy(card, desc).values())
     them = "IT" if len(new) == 1 else "THEM"
     pressed = card.console.choose(*title, f"{head}, {max(1, size >> 20)} MB", listed(count),
                                   "A  INSTALL WITH " + them, "X  INSTALL WITHOUT " + them, "B  CANCEL",
                                   buttons=(BTN_A, BTN_X, BTN_B))
-    return None if pressed not in (BTN_A, BTN_X) else (new if pressed == BTN_A else [], [])
+    return None if pressed not in (BTN_A, BTN_X) else (new if pressed == BTN_A else [], [], new)
 
 
 # The extra emulators that an install left out, so that adding one later needs
@@ -902,9 +902,13 @@ def part_source(card, desc, names):
     update file of this build. None if a part is in neither."""
     needs, runtime = desc.get("packs", {}), card.data/"Bird/runtime"/desc["release"]
     missing = u.closure(needs, names) - u.present_packs(desc, runtime)
-    kept = {u.pack_file(n) for n in missing
-            if (card.data/KEPT/u.pack_file(n)).is_file()
-            and (card.data/KEPT/u.pack_file(n)).stat().st_size == desc["runtime"][u.pack_file(n)][0]}
+    def whole(file):  # Not only its size: another build's file can have the same.
+        try:
+            return (card.data/KEPT/file).is_file() and u.record(card.data/KEPT/file) == desc["runtime"][file]
+        except (OSError, ValueError):
+            return False
+
+    kept = {u.pack_file(n) for n in missing if whole(u.pack_file(n))}
     path = None
     if len(kept) < len(missing) and (path := carrier(card, desc)) is None:
         return None
@@ -1071,7 +1075,7 @@ def apply(card, path, trust):
         return 0
     if (answer := ask_install(card, desc, archive, question, fits)) is None:
         return 0
-    add, not_asked = answer
+    add, not_asked, new = answer
     u.require(card.charged(), "charge the battery first")
     console.show("CHECKING THE UPDATE", "DO NOT TURN OFF")
     files = {f"{tree}/{name}": record
@@ -1091,8 +1095,14 @@ def apply(card, path, trust):
     console.show("INSTALLING", *label(desc["release"]), "DO NOT TURN OFF")
     theme = themes.chosen(card.flash)
     arm = (lambda: card.word.set(u.TRIAL_ARMED)) if loader in u.FALLBACK_LOADERS else None
+    # The install writes "-name" for all it leaves out. Cut before the answer is
+    # in place, these are still asked about again.
+    note_unasked(card, sorted({*new, *not_asked}))
     done = card.change(lambda *a: u.install_build(*a, loader=loader, add=add, arm=arm), card.incoming, trust)
-    note_unasked(card, not_asked)  # After the install: a cut before this only asks again.
+    try:
+        note_unasked(card, not_asked)
+    except OSError as error:  # The new build is chosen: the restart has to follow.
+        print(f"bird update: note of parts not written: {error}", flush=True)
     keep_left_out(card, desc, archive)
     # The loader reads a kernel in one piece fastest.
     print(f"bird update: kernel pieces: {done.get('kernel_pieces')}", flush=True)

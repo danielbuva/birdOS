@@ -50,6 +50,8 @@ import subprocess
 import sys
 import tempfile
 import threading
+import types
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(Path(__file__).parent), str(ROOT/"kernel/rocknix/tests"), str(ROOT/"kernel/rocknix/provision")]
@@ -211,7 +213,7 @@ int main(int argc, char **argv) {
     strcpy(s.name, "H700 Gamepad");
     if (argc < 2 || !*argv[1]) return 0;
     if (fd < 0 || ioctl(fd, UI_SET_EVBIT, EV_KEY) || ioctl(fd, UI_SET_KEYBIT, BTN_EAST) ||
-        ioctl(fd, UI_SET_KEYBIT, BTN_SOUTH) ||
+        ioctl(fd, UI_SET_KEYBIT, BTN_SOUTH) || ioctl(fd, UI_SET_KEYBIT, BTN_WEST) ||
         ioctl(fd, UI_DEV_SETUP, &s) || ioctl(fd, UI_DEV_CREATE)) { write(1, "GUEST uinput\n", 13); return 1; }
     for (int i = 0;; i++) {
         if (!stat("/dev/fb0", &st) && st.st_size == 720 * 480 * 4) {
@@ -220,7 +222,7 @@ int main(int argc, char **argv) {
         }
         if (n >= 0) {
             struct input_event e[2] = { { .type = EV_KEY, .value = i & 1 }, { .type = EV_SYN } };
-            e[0].code = argv[1][n] == 'A' ? BTN_EAST : BTN_SOUTH;
+            e[0].code = argv[1][n] == 'A' ? BTN_EAST : argv[1][n] == 'X' ? BTN_WEST : BTN_SOUTH;
             write(fd, e, sizeof(e));
         }
         usleep(100000);
@@ -858,6 +860,8 @@ def chain_plan(work, tree, public, *, snapshot_before=None, parts=False):
             assert expected(state) == before, name
         elif operation == "install":
             u.install_build(flash, data, bundles[offer], public)
+            with zipfile.ZipFile(data/(offer+handheld.SUFFIX)) as archive:  # As the handheld's updater does.
+                handheld.keep_left_out(types.SimpleNamespace(data=data), descriptions[offer], archive)
             (data/(offer+handheld.SUFFIX)).unlink()
         elif operation == "revert":
             u.revert_build(flash, data, public)
@@ -874,7 +878,7 @@ def chain_plan(work, tree, public, *, snapshot_before=None, parts=False):
         cases.append((name, offer, keys, status, running, expected(state)))
 
     step("skip-v2", "A", 1, "v1", offer="v3", refusal="build skipped")
-    step("install-v2", "A", 10, "v2", offer="v2", operation="install")
+    step("install-v2", "X" if parts else "A", 10, "v2", offer="v2", operation="install")
     step("switch-back-v1", "BA", 10, "v1", operation="revert")
     step("reinstall-v2", "A", 10, "v2", offer="v2", operation="install")
     step("keep-v2", "AA", 0, "v2", operation="accept")

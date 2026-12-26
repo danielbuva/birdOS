@@ -1749,7 +1749,7 @@ def may_add(data, desc, names):
         only_build(data, desc)
     except Waiting:
         needs = desc.get("packs", {})
-        new = closure(needs, names) - present_packs(desc, data/"Bird/runtime"/desc["release"])
+        new = set(names) | closure(needs, names) - present_packs(desc, data/"Bird/runtime"/desc["release"])
         for name in stored_builds(data):
             if name != desc["release"]:
                 other = json.loads(described(data, name)[0].read_bytes())

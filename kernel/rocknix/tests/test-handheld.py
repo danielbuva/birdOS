@@ -1040,8 +1040,50 @@ for i, k, n in found:
     def test_a_damaged_kept_file_is_not_added(self):
         self.update_with_new_parts(False)
         (self.data/h.KEPT/"packs/ds.birdpack").write_bytes(b"x"*(self.data/h.KEPT/"packs/ds.birdpack").stat().st_size)
-        self.assertEqual(self.part("add", "ds")[0], 1)
+        self.assertEqual(self.part("add", "ds")[0], h.NO_FILE)
         self.assertFalse((self.data/"Bird/runtime/v3/packs/ds.birdpack").exists())
+
+    def test_an_update_file_helps_past_a_kept_file_of_another_build(self):
+        """Going back and forth can leave one of the same size and other contents."""
+        self.update_with_new_parts(False)
+        kept = self.data/h.KEPT/"packs/ds.birdpack"
+        kept.write_bytes(b"x"*kept.stat().st_size)
+        h.pack(self.root/"bundle-v3", self.data/("birdos-v3"+h.SUFFIX))
+        self.assertEqual(self.part("add", "ds"), (0, "added: ds"))
+
+    def test_power_lost_during_the_install_asks_again(self):
+        """The install writes "-name" lines: the names are noted before it."""
+        self.copy("v2", 2, 1, needs=self.OLD)
+        self.press(True)
+        self.press(True)
+        self.copy("v3", 3, 2, needs=self.NEW, extras=("core-gb", "ds"))
+        real = u.install_build
+
+        def cut(*args, **kwargs):
+            real(*args, **kwargs)
+            raise OSError("power")
+
+        with patch.object(h.u, "install_build", cut):
+            self.press(False)
+        self.assertEqual((self.data/h.UNASKED).read_text(), "core-gb\nds\n")
+
+    def test_a_note_that_cannot_be_cleared_still_restarts(self):
+        self.copy("v2", 2, 1, needs=self.OLD)
+        self.press(True)
+        self.press(True)
+        self.copy("v3", 3, 2, needs=self.NEW, extras=("core-gb", "ds"))
+        real, calls = h.note_unasked, []
+
+        def note(card, names):
+            calls.append(names)
+            if len(calls) > 1:
+                raise OSError("full")
+            real(card, names)
+
+        with patch.object(h, "note_unasked", note):
+            status, shown = self.press(False)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(list(self.data.glob("*"+h.SUFFIX)), [])
 
     def test_long_lists_still_fit_the_screen(self):
         needs = {f"core-made-up-system-{n}": [] for n in range(15)}
