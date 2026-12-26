@@ -33,7 +33,9 @@ LOADERS = {LOADER: LOADER_BYTES,
            "1c9d2aa601d868af8b53c67a88ac4a32206d88e1608071bdb2739e9d75f40761": 579_072,
            # The one after it: the card session under the watchdog, kernels in
            # two halves, U-Boot at sector 1024. Read for A, on no card yet.
-           "43ded73e08f6886649e0d983d67115470909f9ed4c7f935b06f625486389a83b": 943_616}
+           "43ded73e08f6886649e0d983d67115470909f9ed4c7f935b06f625486389a83b": 943_616,
+           # On no card yet.
+           "87feeab57be5239ff8b52d28d271304896911486a1c283db880b9dbb8c3bff28": 939_008}
 # The largest stored kernel measured on a handheld, an LZ4 one. The zstd
 # kernel is smaller. This loader's own limit is higher.
 KERNEL_LIMIT = 17_563_981
