@@ -42,7 +42,8 @@ Still missing: an app offering to turn it on itself.
 Only a person on the Wi-Fi page switches it on (`Bird/state/wifi-on`): by joining, connecting or "Turn Wi-Fi on", or
 by leaving the page while connected. An app, PortMaster or a background job brings Wi-Fi up for its own use and never
 changes the switch. Every start but a job's leaves a mark (`/run/bird/wifi-jobs/held`), and a job's `stop job` does
-nothing while it is there, so a job never takes the radio from a screen, PortMaster or Playing together. Once on, it
+nothing while it is there, so a job never takes the radio from a screen, PortMaster or Playing together. The other way
+round, their `stop` leaves the radio to a job that is running. Once on, it
 stays on:
 
 - Leaving the screen, an app or PortMaster only lets go (`bird-network.sh stop`); the services and the radio stay, and
@@ -50,10 +51,11 @@ stays on:
 - After a restart PID 1 runs `wifi-start` once the menu and applications are up, and NetworkManager joins the saved
   network by itself. Without the switch file nothing runs.
 - Sleep blocks the radio and wake unblocks it. With music playing on behind a closed lid it stays on.
-- Playing together over the direct link needs the radio alone: it takes Wi-Fi down and brings it back afterward.
+- Playing together over the direct link needs the radio alone: it takes Wi-Fi down, also a job's, and nothing brings it
+  up again until the link ends.
 - One lock (`/run/bird/network.lock`) is held while a script brings the radio up, takes it down or power cycles the
-  chip, so none of them runs through another. What comes back by itself (`wifi-start kept`) does nothing once Wi-Fi
-  is off.
+  chip. Turning Wi-Fi off waits 3 s for it and then goes ahead, so a start looks at the switch again when it is done,
+  and takes down what it brought up. One that ends while the handheld sleeps leaves the radio blocked.
 - "Turn Wi-Fi off" takes everything down and it stays down (`Bird/state/wifi-off`) until a join or a connect.
 
 The Menu panel's Wi-Fi row says connected, not connected or off, in every look. The plain menu also shows a small mark
