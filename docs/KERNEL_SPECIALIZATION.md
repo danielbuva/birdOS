@@ -521,7 +521,13 @@ own build. Counted on top of `small_parts`, `nameless`, `unused_calls_off` and `
 | Those four | 4,236,293 | | |
 | Those four and `a53_plain=1` | 4,156,083 | 80,210 | 3.4 ms |
 | Those four and `drop_unreached=1` | 4,026,127 | 210,166 | 8.8 ms |
-| Those four and all three, `on_demand=1` too | 3,625,903 | 610,390 | **25.6 ms** |
+| Those four and all three, `on_demand=1` too | 3,638,109 | 598,184 | **25.1 ms** |
+
+**The order to turn them on**, each step in a build of its own that a unit has run:
+
+1. What is still off of `small_parts` (on for the build after 20), `nameless`, `unused_calls_off` and `only_a53`. The bytes above count on top of them.
+2. `a53_plain` and `drop_unreached`: 290 KB, about 12 ms. They only leave out what never runs. No work moves.
+3. `on_demand`: another 308 KB, about 13 ms. It moves work, so it counts only if applications are ready no later.
 
 **`drop_unreached`** ([patch](../tools/system/drop-unreached.patch)) gives every function and table a section of its own and lets the linker
 drop what nothing refers to. Linux has the option for other processors, not for arm64. The patch names what only a table or a script finds,
@@ -535,14 +541,15 @@ before the menu and somebody may use later. Nothing is lost. Linux loads the mod
 
 | Part | Who uses it | When it loads |
 | --- | --- | --- |
-| IPv6 | Wi-Fi, USB network | With the first network device ([console.sh](../tools/system/console.sh)), because the network services look for it once when they start. Else with the first program that asks |
+| IPv6 | Wi-Fi, USB network | With the Wi-Fi driver ([console.sh](../tools/system/console.sh)). `bird-network.sh` loads it in front of the network services when that driver is missing or late, because they look for it once, when they start. Else with the first program that asks |
 | Packet filter, bridge, tunnels, routing for others | Tailscale, tethering | With the program |
 | Kernel's own configuration in `/proc/config.gz` | a person looking | `modprobe configs` |
-| Encryption for programs, except hashes | Bluetooth pairing, some file sharing | On the first call |
+| Encryption nothing here uses by itself (SM3, SM4, SHA-3, BLAKE2, LZO, AES for chips without AES instructions) | a VPN, a file system somebody mounts | On the first call |
 | Rare file systems, their name tables | a USB drive | On the mount |
 
 These stay in the kernel, although a start doesn't need them: FUSE and CUSE, the sound sequencer and HID, because our own table of device numbers
-lists them, and hashes for programs, because the early check of a release asks the kernel for them.
+lists them, and hashes for programs, because the early check of a release asks the kernel for them. Nor does anything move that iwd and
+bluetoothd ask the kernel for: AES, GHASH, MD4 and ciphers for programs (12 KB packed, 0.5 ms). A Wi-Fi login must not wait for a module.
 
 **Checked in the emulator (2026-12-26):** every device keeps its number in three starts each at three bus speeds. **Owed:** a complete start with its own modules, which modules load before applications
 are ready, then A.

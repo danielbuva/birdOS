@@ -137,6 +137,7 @@ run() {
 		BIRD_IWD_STATE_DIR="$CASE/iwd" BIRD_IWD_ASIDE_DIR="$CASE/aside" \
 		BIRD_UPTIME_PATH="$CASE/uptime" \
 		BIRD_SYS_CLASS_NET="$CASE/sys-net" \
+		BIRD_IPV6_PATH=/dev/null \
 		BIRD_SDIO_BUS="$CASE/sdio" \
 		BIRD_MMC_DRIVER="$CASE/mmc-driver" \
 		BIRD_TIMEOUT_PROGRAM="$TIMEOUT_PROGRAM" \

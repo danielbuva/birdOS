@@ -2425,6 +2425,8 @@ run_network_fixture() {
 		BIRD_NM_ONLINE_PROGRAM="$NETWORK_FIXTURE/bin/nm-online" \
 		BIRD_IWCTL_PROGRAM="$NETWORK_FIXTURE/bin/iwctl" \
 		BIRD_RFKILL_PROGRAM="$NETWORK_FIXTURE/bin/rfkill" \
+		BIRD_IPV6_PATH="$NETWORK_CASE/if_inet6" \
+		BIRD_MODPROBE_PROGRAM="$NETWORK_FIXTURE/bin/modprobe" \
 		BIRD_IP_PROGRAM="$NETWORK_FIXTURE/bin/ip" \
 		BIRD_JOURNALCTL_PROGRAM="$NETWORK_FIXTURE/bin/journalctl" \
 		BIRD_LS_PROGRAM=/bin/ls BIRD_HEAD_PROGRAM=/usr/bin/head \
@@ -2439,8 +2441,21 @@ run_network_fixture() {
 	}
 }
 
+cat >"$NETWORK_FIXTURE/bin/modprobe" <<'EOF'
+#!/bin/sh
+[ ! -e "$BIRD_NETWORK_TEST_STATE/start-requested" ] || set -- "$@" too late
+echo "$*" >>"$BIRD_NETWORK_TEST_STATE/modules"
+EOF
+chmod 0755 "$NETWORK_FIXTURE/bin/modprobe"
 run_network_fixture ready start 0
 [ -e "$NETWORK_FIXTURE/ready-start/state/explicit-activation" ]
+# IPv6 as a module is loaded before the services look for it, and only if it isn't there.
+[ -e "$NETWORK_FIXTURE/ready-start/state/start-requested" ]
+[ "$(cat "$NETWORK_FIXTURE/ready-start/state/modules")" = "-q ipv6" ]
+rm "$NETWORK_FIXTURE/ready-start/state/modules"
+: >"$NETWORK_FIXTURE/ready-start/if_inet6"
+run_network_fixture ready start 0
+[ ! -e "$NETWORK_FIXTURE/ready-start/state/modules" ]
 # The fixed radio can be present but unbound after a firmware timeout.
 # A successful write to drivers_probe alone does not prove registration.
 sdio_fixture() {

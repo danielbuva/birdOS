@@ -24,6 +24,8 @@ LS_PROGRAM=${BIRD_LS_PROGRAM:-/bin/ls}
 HEAD_PROGRAM=${BIRD_HEAD_PROGRAM:-/usr/bin/head}
 USLEEP_PROGRAM=${BIRD_USLEEP_PROGRAM:-/usr/bin/usleep}
 UPTIME_PATH=${BIRD_UPTIME_PATH:-/proc/uptime}
+IPV6_PATH=${BIRD_IPV6_PATH:-/proc/net/if_inet6}
+MODPROBE_PROGRAM=${BIRD_MODPROBE_PROGRAM:-/usr/sbin/modprobe}
 NM_POLICY_DIR=${BIRD_NM_POLICY_DIR:-/run/NetworkManager/conf.d}
 # ROCKNIX's NetworkManager.conf [keyfile] path. Profiles live on STORAGE.
 NM_CONNECTIONS_DIR=${BIRD_NM_CONNECTIONS_DIR:-/storage/.config/NetworkManager/system-connections}
@@ -758,6 +760,10 @@ case "${1:-}" in
 			fi
 		fi
 
+		# The network services look for IPv6 once, as they start. It is a module
+		# with on_demand=1 (tools/system/kernel.sh). The Wi-Fi driver brings it
+		# (console.sh), but that driver may be missing or late.
+		[ -e "$IPV6_PATH" ] || bounded_command "$COMMAND_BOUND" "$MODPROBE_PROGRAM" -q ipv6 || :
 		RFKILL_SERVICE_STATUS=0
 		bounded_command "$COMMAND_BOUND" "$SYSTEMCTL_PROGRAM" start \
 			${SYSTEMD_START_OPTION:+"$SYSTEMD_START_OPTION"} \
