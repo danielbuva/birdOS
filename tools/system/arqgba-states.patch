@@ -79,7 +79,7 @@ diff -ruN a/src/gba.c b/src/gba.c
 diff -ruN a/src/mgba-state.c b/src/mgba-state.c
 --- a/src/mgba-state.c	1970-01-01 00:00:00.000000000 +0000
 +++ b/src/mgba-state.c	2026-12-26 03:15:22.658179014 +0000
-@@ -0,0 +1,645 @@
+@@ -0,0 +1,646 @@
 +/* Copyright (c) 2026 Magnominus
 + * Copyright (c) 2026 birdOS
 + * The waiting routines at the end are from mGBA's HLE BIOS, Copyright (c) 2013-2015 Jeffrey Pfau,
@@ -342,12 +342,13 @@ diff -ruN a/src/mgba-state.c b/src/mgba-state.c
 +	}
 +	uint32_t const sum = get32(state, ST_BIOS_SUM);
 +	uint32_t const pc = get32(state, ST_GPRS + 15 * 4);
-+	uint8_t own[SIZE_BIOS];
-+	memcpy(own, gba->bios, SIZE_BIOS);
-+	memcpy(own + ROUTINES_AT, arq_gbaBios + ROUTINES_AT, sizeof(ROUTINES));
 +	if (sum == MGBA_BIOS_SUM) {
++		// Ours as it was before mGBA's routines were put into it.
++		uint8_t own[SIZE_BIOS];
++		memcpy(own, gba->bios, SIZE_BIOS);
++		memcpy(own + ROUTINES_AT, arq_gbaBios + ROUTINES_AT, sizeof(ROUTINES));
 +		if (memcmp(own, arq_gbaBios, SIZE_BIOS)) {
-+			return "it was made without the GBA BIOS file";
++			return "it was made without the GBA BIOS file, which is in use here";
 +		}
 +		if (pc < 0x4000 && !callResume(state) && (translated(pc) == ~0U || (pc >= MGBA_SWI_FROM && pc < MGBA_SWI_TO))) {
 +			return "it stopped inside a BIOS call; save again a moment later in mGBA";
@@ -356,7 +357,7 @@ diff -ruN a/src/mgba-state.c b/src/mgba-state.c
 +		if (irq > IRQ_STACK_TOP || irq < SYSTEM_STACK_TOP) {
 +			return "this game keeps its stacks somewhere unusual";
 +		}
-+	} else if (sum != biosSum(own)) {
++	} else if (sum != biosSum(gba->bios)) {
 +		return "it was made with another GBA BIOS";
 +	}
 +	return NULL;
