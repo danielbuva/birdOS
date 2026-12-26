@@ -38,6 +38,16 @@ struct bird_save {
    char stage[];
 };
 
+/* 1: a file is there. 0: there certainly is none. -1: the card didn't say.
+ * Only the second one makes it a first run. Anything else may be a save. */
+static inline int bird_there(const char *path)
+{
+   struct stat st;
+   if (!stat(path, &st))
+      return 1;
+   return errno == ENOENT && lstat(path, &st) && errno == ENOENT ? 0 : -1;
+}
+
 /* Keep the directory open from before rename until the new entry is
  * synced. Use the resolved target's directory for explicit save links. */
 static int bird_save_parent(char *name)

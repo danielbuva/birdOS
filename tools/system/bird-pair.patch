@@ -1,12 +1,11 @@
 diff --git a/command.c b/command.c
-index c70d8cf..a3fc417 100644
+index c70d8cf..fd717b8 100644
 --- a/command.c
 +++ b/command.c
-@@ -20,6 +20,11 @@
+@@ -20,6 +20,10 @@
  #include <stdlib.h>
  #include <stddef.h>
  #include <locale.h>
-+#include <dirent.h>
 +#include <fcntl.h>
 +#include <limits.h>
 +#include <sys/stat.h>
@@ -14,6 +13,14 @@ index c70d8cf..a3fc417 100644
  #ifdef HAVE_NETWORKING
  #include <net/net_compat.h>
  #include <net/net_socket.h>
+@@ -55,6 +59,7 @@
+ #include "gfx/video_shader_parse.h"
+ #endif
+ #include "autosave.h"
++#include "bird-slots.h"
+ #include "command.h"
+ #include "core_info.h"
+ #include "cheat_manager.h"
 @@ -71,8 +76,9 @@
 
  #define CMD_BUF_SIZE 4096
@@ -102,7 +109,7 @@ index c70d8cf..a3fc417 100644
  
     RARCH_LOG("[State] %s \"%s\".\n",
           msg_hash_to_str(MSG_FOUND_AUTO_SAVESTATE_IN),
-@@ -1697,280 +1705,130 @@ bool command_event_load_auto_state(void)
+@@ -1697,280 +1705,54 @@ bool command_event_load_auto_state(void)
     return ret;
  }
  
@@ -172,48 +179,12 @@ index c70d8cf..a3fc417 100644
 -      ext = path_get_extension(elem_base);
 -      if (    (!ext || !*ext)
 -          || !string_starts_with_size(ext, "state", STRLEN_CONST("state")))
-+/* Slot zero is the bare state path. Only its canonical decimal suffixes
-+ * are slots of this game. Never derive a deletion path from a directory
-+ * entry, a truncated basename or a neighbouring game's prefix. */
-+enum { BIRD_MAX_KEEP = 999 }; /* the menu's upper bound */
-+
-+static int command_scan_states(unsigned keep, int selected, bool *full)
-+{
-+   const char *path = runloop_state_get_ptr()->name.savestate;
-+   const char *base, *slash;
-+   char dir[DIR_MAX_LENGTH];
-+   uint32_t used[32] = {0};
-+   unsigned highest = 0, gap;
-+   size_t length, prefix;
-+   struct dirent *entry;
-+   DIR *stream;
-+
-+   if (!path || !*path || keep > BIRD_MAX_KEEP)
-+      return selected;
-+   slash = strrchr(path, '/');
-+   base = slash ? slash + 1 : path;
-+   length = strlen(base);
-+   prefix = base - path;
-+   if (!length || prefix >= sizeof(dir))
-+      return selected;
-+   memcpy(dir, path, prefix);
-+   dir[prefix] = 0;
-+   stream = opendir(prefix ? dir : ".");
-+   if (!stream)
-+      return selected;
-+   while ((entry = readdir(stream)))
-+   {
-+      const char *p = entry->d_name;
-+      unsigned index = 0;
-+      if (strncmp(p, base, length))
-          continue;
+-         continue;
 -
 -      /* Check whether this file is associated with
 -       * the current content */
 -      if (!string_starts_with(elem_base, state_base))
-+      p += length;
-+      if (*p == '0')
-          continue;
+-         continue;
 -
 -      /* This looks like a valid savestate */
 -      /* Save filename root and length (once) */
@@ -226,8 +197,7 @@ index c70d8cf..a3fc417 100644
 -      /* Decode the savestate index */
 -      end = dir_elem + _len;
 -      while ((end > dir_elem) && ISDIGIT((int)end[-1]))
-+      for (; *p >= '0' && *p <= '9'; p++)
-       {
+-      {
 -         end--;
 -         if (savefile_root == dir_elem)
 -            savefile_root_length--;
@@ -269,7 +239,10 @@ index c70d8cf..a3fc417 100644
 -   }
 -
 -   /* Special cases of wraparound */
--
++/* Where a new state goes (bird-slots.h). The slot in the settings is the
++ * one a player looks at, and only decides what is loaded. */
++static struct bird_slots command_slots = {-1, -1, 0};
+ 
 -   /* No previous savestate - set to end, so that first save
 -      goes to 0 */
 -   if (cnt_in_range == 0)
@@ -300,24 +273,12 @@ index c70d8cf..a3fc417 100644
 -      {
 -         loa_idx = curr_state_slot;
 -         gap_idx = curr_state_slot + 1;
-+         unsigned digit = *p - '0';
-+         if (index > (INT_MAX - digit) / 10)
-+            break;
-+         index = index * 10 + digit;
-       }
+-      }
 -      else
-+      if (*p || (keep && index > keep))
-+         continue;
-+      if (entry->d_type != DT_REG)
-       {
+-      {
 -         loa_idx = savestate_max_keep;
 -         gap_idx = 0;
-+         struct stat st;
-+         if (entry->d_type != DT_UNKNOWN ||
-+               fstatat(dirfd(stream), entry->d_name, &st, AT_SYMLINK_NOFOLLOW) ||
-+               !S_ISREG(st.st_mode))
-+            continue;
-       }
+-      }
 -      del_idx    = gap_idx;
 -   }
 -   /* Gap was found */
@@ -333,15 +294,8 @@ index c70d8cf..a3fc417 100644
 -         loa_idx = savestate_max_keep;
 -      else
 -         loa_idx = gap_idx - 1;
-+      if (index > highest)
-+         highest = index;
-+      if (keep)
-+         used[index >> 5] |= 1u << (index & 31);
-    }
-+   closedir(stream);
-+   if (!keep)
-+      return (int)highest;
-
+-   }
+-
 -   RARCH_DBG("[State] Save state scanning finished, used slots (in range): "
 -             "%d (%d), max:%d, load index %d, gap index %d, delete index %d.\n",
 -             cnt, cnt_in_range, max_idx, loa_idx, gap_idx, del_idx);
@@ -359,16 +313,8 @@ index c70d8cf..a3fc417 100644
 -   }
 -
 -   dir_list_free(dir_list);
-+   /* The range has keep + 1 positions. A successful save fills the
-+    * gap before the oldest file is retired, even across wraparound. */
-+   for (gap = 0; gap <= keep; gap++)
-+      if (!(used[gap >> 5] & (1u << (gap & 31))))
-+         return gap ? (int)gap - 1 : (int)keep;
-+   if (full)
-+      *full = true;
-+   return (unsigned)selected <= keep ? selected : (int)keep;
- }
-
+-}
+-
 -/**
 - * Determines next savestate slot in case of auto-increment,
 - * i.e. save state scanning was done already earlier.
@@ -386,12 +332,10 @@ index c70d8cf..a3fc417 100644
 -      return to the start of the range. */
 -   if (     (savestate_max_keep > 0)
 -         && (unsigned)new_state_slot > savestate_max_keep)
-+   unsigned keep = settings->uints.savestate_max_keep;
-+   int selected = settings->ints.state_slot;
-+   if (keep && (unsigned)selected >= keep)
-       return 0;
+-      return 0;
 -   return new_state_slot;
-+   return selected == INT_MAX ? -1 : selected + 1;
++   return bird_slots_next(&command_slots, runloop_state_get_ptr()->name.savestate,
++         settings->uints.savestate_max_keep);
  }
 
 -/**
@@ -415,16 +359,17 @@ index c70d8cf..a3fc417 100644
 -            msg_hash_to_str(MSG_FOUND_LAST_STATE_SLOT),
 -            max_idx);
 +   int last = 0;
++   command_slots.last = -1;
 +   if (settings->bools.savestate_auto_index)
 +   {
-+      last = command_scan_states(settings->uints.savestate_max_keep,
-+            settings->ints.state_slot, NULL);
++      last = bird_slots_start(&command_slots, runloop_state_get_ptr()->name.savestate,
++            settings->uints.savestate_max_keep);
 +      RARCH_LOG("[State] %s: #%d.\n", msg_hash_to_str(MSG_FOUND_LAST_STATE_SLOT), last);
     }
 -   else
 -      /* Reset savestate index to 0 when loading content. */
 -      configuration_set_int(settings, settings->ints.state_slot, 0);
-+   configuration_set_int(settings, settings->ints.state_slot, last);
++   configuration_set_int(settings, settings->ints.state_slot, last < 0 ? 0 : last);
  }
 
 -/**
@@ -467,7 +412,6 @@ index c70d8cf..a3fc417 100644
 +{
 +   settings_t *settings = config_get_ptr();
 +   unsigned keep = slot->keep;
-+   bool full = false;
 +   char name[PATH_MAX_LENGTH];
 +   int oldest;
 +   if (!slot->advance || !settings->bools.savestate_auto_index ||
@@ -476,17 +420,14 @@ index c70d8cf..a3fc417 100644
 +      return;
 +   if (settings->ints.state_slot == slot->selected)
 +      configuration_set_int(settings, settings->ints.state_slot, slot->index);
-+   if (!keep || keep > BIRD_MAX_KEEP || (unsigned)slot->index > keep)
-+      return;
-+   command_scan_states(keep, slot->index, &full);
-+   oldest = (unsigned)slot->index == keep ? 0 : slot->index + 1;
-+   if (full && runloop_get_savestate_path(name, sizeof(name), oldest) &&
++   oldest = bird_slots_saved(&command_slots, runloop_state_get_ptr()->name.savestate, keep, slot->index);
++   if (oldest >= 0 && runloop_get_savestate_path(name, sizeof(name), oldest) &&
 +         command_delete_slot(name) && strlcat(name, ".png", sizeof(name)) < sizeof(name))
 +      command_delete_slot(name);
  }
 
  void command_event_set_replay_auto_index(settings_t *settings)
-@@ -2401,15 +2259,22 @@ bool command_event_main_state(unsigned cmd)
+@@ -2401,15 +2183,29 @@ bool command_event_main_state(unsigned cmd)
     bool savestates_enabled     = core_info_current_supports_savestate();
     bool ret                    = false;
 
@@ -503,11 +444,18 @@ index c70d8cf..a3fc417 100644
 -      savestates_enabled = (info_size > 0);
 +      target.advance = settings->bools.savestate_auto_index;
 +      target.keep = settings->uints.savestate_max_keep;
-+      if (target.advance)
++      if (target.advance && savestates_enabled)
 +      {
 +         target.index = command_event_get_next_savestate_auto_index(settings);
 +         if (target.index < 0)
++         {
++            /* It might replace an older one. */
++            _len = strlcpy(msg, "The card couldn't be read. The state wasn't saved.", sizeof(msg));
++            RARCH_ERR("[State] %s\n", msg);
++            runloop_msg_queue_push(msg, _len, 1, 360, true, NULL,
++                  MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_ERROR);
 +            return false;
++         }
 +      }
     }
 +   if (savestates_enabled)
@@ -516,7 +464,7 @@ index c70d8cf..a3fc417 100644
 
    /* TODO: Load state should act in one of three ways:
       - [X] Not during recording or playback: normally
-@@ -2430,44 +2295,19 @@ bool command_event_main_state(unsigned cmd)
+@@ -2430,44 +2226,19 @@ bool command_event_main_state(unsigned cmd)
              {
                 /* TODO: Saving state during recording should associate
                  * the state with the replay. */
@@ -921,7 +869,7 @@ index c34ff32..897260c 100644
 
  void core_run(void)
 diff --git a/save.c b/save.c
-index dffc2c8..4ebedd7 100644
+index dffc2c8..3eccdbf 100644
 --- a/save.c
 +++ b/save.c
 @@ -38,6 +38,7 @@
@@ -1078,6 +1026,15 @@ index dffc2c8..4ebedd7 100644
  /**
   * content_load_ram_file:
   * @slot             : index into task_save_files
+@@ -480,7 +494,7 @@ static bool content_load_ram_file(unsigned slot)
+     * that we should check before attempting to
+     * invoke the relevant read_file() function */
+    if (    (!ram.path || !*ram.path)
+-       || !path_is_valid(ram.path))
++       || !bird_there(ram.path))
+       return false;
+ 
+ #if defined(HAVE_ZLIB)
 @@ -491,7 +505,24 @@ static bool content_load_ram_file(unsigned slot)
  #else
     if (!filestream_read_file(ram.path, &buf, &rc))

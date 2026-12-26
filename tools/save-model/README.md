@@ -87,6 +87,16 @@ again. It holds in every order of saving, loading, undoing, leaving, a kill and 
 that don't. Each rule left out is found, the small player's fault among them (`writes_first`). `replay.py` also runs both players through random
 slots: 1,200 runs with 154,000 steps agree. Left out: a slot loaded while another state waits in RAM.
 
+## A card that doesn't answer for a moment
+
+The models take every lookup as true. Read beside the code (2026-12-26), nine places took a failed one for "there is nothing": a battery file
+that couldn't be looked up at the start was a first run, and the end of the game wrote an empty one over it. Likewise for the resume point, for the state
+a start had refused and the next exit replaces, and for the note of who plays. A folder read half showed free slots that weren't, and an older
+slot chosen for loading sent the next new state over the one after it. An older state that waits in RAM came back if it couldn't be marked as overtaken, or if
+the game was killed right after a state saved at an interval. A battery file set aside for one that then had no room left no save under its name.
+All are repaired, for a build after 22, with `bird_there` as the one question and `test-state-slots.py` and `test-app-player.py` for a card that says EIO. Still open: a
+power cut between setting a battery file aside and its successor leaves only the copy, `.bird-1`, beside it.
+
 ## Two games of one name on two cards
 
 [names.blood](names.blood) follows [bird-owner.h](../system/bird-owner.h) with a card that comes and goes, a game that leaves the first card and

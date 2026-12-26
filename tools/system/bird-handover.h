@@ -115,6 +115,12 @@ bool bird_state_held(const char *path)
    return bird_claim_find(path, claim, false);
 }
 
+/* No state in RAM, and certainly none on the card: nothing to go on from. */
+bool bird_state_none(const char *path)
+{
+   return !bird_state_held(path) && !bird_there(path);
+}
+
 /* Only one process may replace a state at a time. Older bytes must not land
  * on top of newer ones. */
 bool bird_state_settle(const char *path)
@@ -382,7 +388,7 @@ static int bird_job_run(const char *claim)
        * The copy names its unfinished file where the state's will be. */
       char note[96];
       snprintf(note, sizeof(note), "%s/stage", claim);
-      if (!lstat(path, &st) && bird_state_keep_copy(path, job.slot, note) < 0)
+      if (lstat(path, &st) ? errno != ENOENT : bird_state_keep_copy(path, job.slot, note) < 0)
          goto done;
       if (!bird_save_buffer(file, "1", 1, false))
          goto done;
@@ -408,9 +414,9 @@ static int bird_job_run(const char *claim)
    if (ok)
    {
       bird_recap_pass(claim, path, tail->crc);
+      /* This claim goes only when no older one can come back. */
       snprintf(file, sizeof(file), "%s/0.path", claim);
-      if (!lstat(file, &st))
-         bird_claim_supersede(path, &st.st_mtim, NULL);
+      ok = !lstat(file, &st) && bird_claim_supersede(path, &st.st_mtim, NULL);
    }
 done:
    if (data != MAP_FAILED)

@@ -84,6 +84,13 @@ writer inside each state. The frontend already uses that name:
   the battery file (mixed generations).
 - The first new resume point after an update or going back leaves the other
   build's one in a slot.
+- A battery file or a state counts as missing only when the card says so. After
+  any other answer the game tries to read it, and what can't be read is kept
+  and never replaced by an empty one.
+- A new state with an automatic number takes the place after the newest one
+  ([bird-slots.h](../tools/system/bird-slots.h)), whichever slot is chosen for
+  loading. If the folder can't be read to its end, nothing is saved and the
+  game says so.
 
 The remaining risk is a core that accepts an incompatible state without
 noticing. [state-formats.tsv](../tools/system/state-formats.tsv) lists each
