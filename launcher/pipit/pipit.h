@@ -361,6 +361,27 @@ static void pp_words(int x, int y, const char *text, u32 tone, int limit, int la
 }
 
 /* The shop's card: what is looked at, and what the buttons do. */
+static void pp_key_box(int x, int y, int w, int h, u32 tone) {
+    struct px_tex screen = {px_screen, PX_W, PX_H};
+    sh_fill(&screen, x, y, w, h, tone);
+}
+/* The price card's small hints, buttons as the person's layout names them. */
+static void pp_keys(int x, int y, const char *hint, u32 tone) {
+    for (u32 i = 0U; hint[i] && x < PX_W - 12; i++, x += 6) {
+        char one[2] = {hint[i], 0};
+        u32 ink = tone;
+        if (rd_names_button(hint, i)) {
+            char mark = bird_key_letter(one);
+            ink = bird_key_fill(one, tone);
+            if (!mark) {
+                bird_key_shape(one, x + 3, y + 3, 7, ink, pp_key_box);
+                continue;
+            }
+            one[0] = mark;
+        }
+        px_write(px_screen, PX_W, PX_H, x, y, one, ink, 1);
+    }
+}
 static void pp_tag(const char *name, const char *hint) {
     struct px_tex screen = {px_screen, PX_W, PX_H};
     char line[60];
@@ -368,7 +389,7 @@ static void pp_tag(const char *name, const char *hint) {
     sh_fill(&screen, 5, PX_H - 33, PX_W - 12, 26, 0xe8dcb8);
     sh_fill(&screen, 5, PX_H - 33, 4, 26, 0x801830);
     px_write(px_screen, PX_W, PX_H, 16, PX_H - 29, pp_upper(line, 56U, name), 0x201810, 1);
-    px_write(px_screen, PX_W, PX_H, 16, PX_H - 17, pp_upper(line, 56U, hint), 0x6a5a40, 1);
+    pp_keys(16, PX_H - 17, pp_upper(line, 56U, hint), 0x6a5a40);
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 n = append_number(line, 0U, (u32)battery_percent);
         line[n++] = '%', line[n] = 0;
@@ -601,7 +622,7 @@ static void pp_line(u32 i, const char *text, const char *value, int lit, int mar
     pp_words(98, y + 25, text, lit ? 0xffffff : 0x201810, value ? 330 : 520, 0);
     if (value) pp_words(442, y + 25, value, lit ? 0xffd048 : 0x6a3010, 190, 0);
 }
-static void pp_hint_line(const char *hint) { pp_words(88, 434, hint, 0x5a4a30, 540, 0); }
+static void pp_hint_line(const char *hint) { rd_hint(pp_full, &pipit_text, 88, 434, hint, 0x5a4a30, 540); }
 
 static const char *pp_place(void) {
     if (view == VIEW_COLLECTION) return open_name;
