@@ -219,6 +219,7 @@ static void sp_home(const struct fk *s) {
         int r = wide >= 40 ? 17 : wide * 2 / 5, lift = on ? 15 * s->t / 256 : 0;
         sp_shell(x, 361 - lift, on ? r * 27 / 17 : r, on ? 0xe76f51U : 0xc9a57aU);
     }
+    look_chosen(340, 438);
     (void)fk_text_c(&sandpiper_title, FW / 2, 396, row.name, INK_TEXT, FW - 80);
     /* What lies under the chosen shell, on one line. */
     u32 n = fk_behind(s->sel, behind, 8U), length = 0U;

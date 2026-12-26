@@ -7,3 +7,8 @@
 #define LOOK_PICTURES 1
 #define LOOK_MOVES 1 /* Left and Right jump letters in a list of games */
 #define LOOK_FILM_COST(wave) ((void)(wave), shrike_compose())
+/* bird-toast.h: the small message. Back, edge, letters, and how this look writes. */
+#define LOOK_TOAST_COLOURS SHRIKE_INK, SHRIKE_PAPER, SHRIKE_PAPER
+#define LOOK_TOAST_WIDTH(text) shrike_width(SHRIKE_S, text, (u32)string_length(text))
+#define LOOK_TOAST_TEXT(x, mid, text, colour) shrike_word(SHRIKE_S, x, (mid) - (int)shrike_cap[SHRIKE_S] / 2, text, colour)
+#define LOOK_TOAST_INTO shrike_buffer

@@ -44,7 +44,6 @@ How it works	ЧТО ИДЕТ В ЗАЧЕТ
 Sign out	ВЫЙТИ
 Sign in again	ВОЙТИ СНОВА
 Earn RetroAchievements online or offline.	ПОЛУЧАЙТЕ RETROACHIEVEMENTS В ИГРЕ, ДАЖЕ БЕЗ WI-FI.
-A OPEN   B LEAVE	A ОТКРЫТЬ   B ВЫЙТИ
 Download lists for all games?	ВЗЯТЬ СПИСКИ ВСЕХ ИГР?
 This reads each game once, which takes longer for large disc games. You can stop and finish later.	КАЖДАЯ ИГРА ЧИТАЕТСЯ ОДИН РАЗ, БОЛЬШИЕ ДИСКИ ДОЛГО. МОЖНО ОСТАНОВИТЬ И ПРОДОЛЖИТЬ ПОЗЖЕ.
 DOWNLOAD	ВЗЯТЬ
@@ -758,7 +757,6 @@ BYPASS CHARGE	ПИТАНИЕ ОТ USB НАПРЯМУЮ
 A OR LEFT/RIGHT TO CHANGE   B BACK	A ИЛИ ВЛЕВО/ВПРАВО МЕНЯЕТ   B НАЗАД
 TOOLS / BATTERY	СРЕДСТВА / БАТАРЕЯ
 LIMIT APPLIES WHEN BYPASS CHARGE IS OFF	ПРЕДЕЛ ДЕЙСТВУЕТ БЕЗ ПРЯМОГО ПИТАНИЯ
-BATTERY SERVICE UNAVAILABLE	СЛУЖБА БАТАРЕИ НЕДОСТУПНА
 RUN ON USB POWER WITHOUT CHARGING	РАБОТА ОТ USB, ЗАРЯДКА НА ПАУЗЕ
 ADJUST IN 5% STEPS	ШАГ 5%
 SAVING SETTINGS	СОХРАНЯЕМ НАСТРОЙКИ
@@ -1063,6 +1061,7 @@ PRESS A AGAIN TO CONFIRM	A ЕЩЕ РАЗ, ЧТОБЫ СДЕЛАТЬ
 DAY	ДН.
 AUTO	АВТО
 REPLACES THE CURRENT SAVE	ЗАМЕНИТ СОХРАНЕННОЕ
+REPLACES THE SAVE FROM	ЗАМЕНИТ СОХРАНЕНИЕ:
 OLDER SAVES ARE KEPT	СТАРЫЕ СОХРАНЕНИЯ ОСТАЮТСЯ
 THIS SLOT IS EMPTY	ЭТОТ СЛОТ ПУСТ
 NOTHING SAVED HERE	ЗДЕСЬ ПУСТО

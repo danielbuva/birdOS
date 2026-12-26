@@ -372,6 +372,7 @@ static void cw_rows(u32 hue) {
         ink = lit ? CWWHITE : muted ? INK_SOFT : INK_TEXT;
         if (lit) {
             /* The chosen word stands off the page. */
+            look_chosen(y, y + CWCELL_H + 7);
             ink_fill(x + 4, y + 5, x + 4 + (int)length * CWCELL_W + 2, y + 5 + CWCELL_H + 2, 0xb9b09bU, 256U);
             cw_at.chosen.count = length, cw_at.chosen.hue = hue;
         }
