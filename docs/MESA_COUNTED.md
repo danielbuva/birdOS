@@ -1,0 +1,72 @@
+# The graphics driver, built from counts of real drawing
+
+2026-12-26. **On main, off, in no build.** `mesa_counted=1` in [compose.sh](../tools/system/compose.sh)
+builds Mesa's OpenGL ES driver from counts of what it really runs. Every program that draws through
+OpenGL uses it: the Nintendo 64, Dreamcast, PSP and Saturn emulators, the frontend and the compositor.
+It needs a fresh base volume. The library does what it did, only its machine code is laid out and
+chosen for the paths that games take.
+
+## What it gains
+
+Processor time for a picture of 800 draws, [mesa-draws.c](../tools/cloud/mesa-draws.c), **measured on B**
+(build 20's Mesa, 1416 MHz, no other program open, three rounds in changing order). "Counts" is
+the first step alone, "whole" is all that the switch does. The upload is in all three:
+
+| How a program draws | Like | Before | Counts | Whole | |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Vertices from its own memory | Nintendo 64 | 10.54 ms | 9.36 ms | 8.88 ms | −16% |
+| One buffer a picture, small draws | Dreamcast | 7.55 ms | 6.57 ms | 6.40 ms | −15% |
+| A mapped buffer, small draws | PSP | 7.46 ms | 6.56 ms | 6.33 ms | −15% |
+| Without saying which vertices a draw uses | ports | 15.57 ms | 9.48 ms | 9.08 ms | −42% |
+
+In the last row the driver has to look through the indices of every draw, in memory that the
+processor doesn't cache. With counts the compiler reads them 16 bytes at a time.
+
+**Counted in the cloud** with the base's own compiler (GCC 14.4.0), its exact patches and settings, today's
+driver against the switch's:
+
+| | Today | Switch | |
+| --- | ---: | ---: | ---: |
+| Instructions a draw, own memory | 6,968 | 5,805 | −17% |
+| One buffer, mapped buffer | 4,048 | 3,235 | −20% |
+| Without a range | 5,299 | 4,195 | −21% |
+| A start to the second picture | 76.2 M | 64.0 M | −16% |
+| Pieces of 128 KB that such a start reads | 39 | 31 | |
+| The file, and as xz packs it | 13.3 / 2.75 MB | 14.0 / 3.03 MB | +0.28 MB |
+
+These are drawing loops, not games. A game spends a fifth to a third of its drawing thread in the driver,
+so expect a few percent of a game's time. That measurement on B is owed.
+
+## What the switch does
+
+1. **Counts.** [mesa-counts.tar.xz](../tools/system/mesa-counts.tar.xz) holds how often each branch
+   was taken in those four ways of drawing, with the shaders compiled on the way. GCC puts the common way first, keeps rare
+   code apart and brings much-used small functions into their callers. What was never counted is
+   still built for speed (`-fprofile-partial-training`).
+2. **One program.** Link-time optimisation, so that this also works across Mesa's files.
+3. **Half floats** by the processor's own instruction ([mesa-half.patch](../tools/system/mesa-half.patch)).
+   Checked against the old code for every half and at every place where a float's result changes, 5.7
+   million values, none differs.
+4. **Atomic counters inline.** The Cortex-A53 has only one kind, so the call that asks the
+   processor which kind it has goes away.
+5. **[The shorter upload](MESA_UPLOAD.md)**, because the counts were taken with it.
+
+The driver stays [laid out by use](SD_CARD.md#programs-laid-out-by-use). GCC gives much-used functions
+sections of their own name, which the list for the start did not know. compose.sh teaches it those names.
+
+## New counts
+
+A change of Mesa or of the compiler needs new counts. GCC ignores the counts of a function that has
+changed and says so in the build's log (none today), and ignores all of them from another version of itself. So the counts
+come from the base's exact compiler, GCC 14.4.0 (sha256 of the file: `a334e58c5fa36c13`). [mesa-counts.sh](../tools/cloud/mesa-counts.sh)
+makes them in half a minute from a counting build, without a GPU: Mesa's own stand-in for the
+graphics chip takes the draws and does nothing with them.
+
+## Before it goes on
+
+- The base builds with it in the real builder, and the log names no more than a few functions whose
+  counts were refused.
+- On B, six Nintendo 64 games and three Saturn games with both drivers: same pictures, processor time
+  a picture.
+- A PSP and a Dreamcast game, films, the menu and a port for ten minutes each.
+- A game's start from a cold card, not slower.

@@ -243,7 +243,17 @@ static __attribute__((noinline, minsize)) void wb_read_title(void) {
     if (note) {
         length = wb_append(wb_title, length, sizeof(wb_title), " (");
         length = wb_append(wb_title, length, sizeof(wb_title), note);
-        (void)wb_append(wb_title, length, sizeof(wb_title), ")");
+        length = wb_append(wb_title, length, sizeof(wb_title), ")");
+    }
+    /* A game's details ride along in the song title, as a player's do. */
+    struct look_lines told;
+    if (view != VIEW_CHOICES && view != VIEW_ADD && look_lines(&told, 0)) {
+        length = wb_append(wb_title, length, sizeof(wb_title), " - ");
+        length = wb_append(wb_title, length, sizeof(wb_title), told.who);
+        if (told.what[0]) {
+            length = wb_append(wb_title, length, sizeof(wb_title), " - ");
+            (void)wb_append(wb_title, length, sizeof(wb_title), told.what);
+        }
     }
 }
 

@@ -743,8 +743,11 @@ static int screen(void)
 /* English, which the menu holds, and the released ones, as under `language` in
  * launcher/menu.tsv; a test holds the two together. A card can't choose a
  * language its menu doesn't know. */
-static const struct { const char *code, *name; } released[] = {
-    { "", "ENGLISH" }, { "es", "ESPAÑOL" }, { "pt", "BRASIL" },
+static const struct { const char *code, *name; bool unread; } released[] = {
+    { "", "ENGLISH", false }, { "es", "ESPAÑOL", false }, { "pt", "BRASIL", false },
+    /* Offered before anybody who reads them has checked them, and marked so. */
+    { "fr", "FRANÇAIS", true }, { "de", "DEUTSCH", true }, { "it", "ITALIANO", true }, { "ru", "RUSSIAN", true },
+    { "zh", "CHINESE", true }, { "ja", "JAPANESE", true }, { "ko", "KOREAN", true },
 };
 #define RELEASED ((int)(sizeof(released) / sizeof(*released)))
 
@@ -795,8 +798,10 @@ static void draw_languages(struct kit_list *list, const char *said)
         said = net.joining ? "CONNECTING" : net.listing ? "CHECKING" :
                !net.online ? *net.say ? net.say : "NO CONNECTION" : net.say;
     kit_status(said ? said : "");
+    if (released[i].unread)
+        kit_text_center(352, 2, KIT_QUIET, "NOT CHECKED BY A READER YET");
     if (!tongues[i].there && !tongues[i].offered)
-        kit_text_center(330, 2, KIT_QUIET, tongue_url && !net.online && !net.joining ?
+        kit_text_center(378, 2, KIT_QUIET, tongue_url && !net.online && !net.joining ?
                         "NEEDS WI-FI, OR COPY A FILE TO BIRD/LANGUAGES" : "COPY A FILE TO BIRD/LANGUAGES");
     snprintf(catalogue_help, sizeof(catalogue_help), kit_word("%s%s%sB BACK"),
              fetch ? kit_word("A ADD   ") : tongues[i].there ? kit_word("A CHOOSE   ") : "",
@@ -809,7 +814,7 @@ static void draw_languages(struct kit_list *list, const char *said)
 /* url names the signed list, or is NULL. */
 static int languages_screen(const char *url)
 {
-    struct kit_list list = { .label = language_label, .value = language_value };
+    struct kit_list list = { .label = language_label, .value = language_value, .rows = 6 };
     const char *said = NULL;
     if (!kit_open(0))
         return 1;

@@ -553,14 +553,17 @@ static int claims(struct claim *list)
       snprintf(name, sizeof(name), "run/%s/0.data", e->d_name);
       assert(look(name, &list[n].ver, &list[n].bat));
       list[n].st = k + 1;
-      list[n].at = st.st_mtim;
       snprintf(name, sizeof(name), "run/%s/superseded", e->d_name);
       if (k && !access(name, F_OK))
          list[n].st = 4;
       /* Nobody reads a copy without its path. */
       snprintf(name, sizeof(name), "run/%s/0.path", e->d_name);
-      if (access(name, F_OK))
+      if (lstat(name, &st))
+      {
+         memset(&st, 0, sizeof(st));
          list[n].st = 4;
+      }
+      list[n].at = st.st_mtim;
       n++;
    }
    closedir(dir);
