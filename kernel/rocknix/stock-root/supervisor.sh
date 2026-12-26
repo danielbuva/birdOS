@@ -1408,13 +1408,18 @@ run_import_saves() {
 
 # Tools > Problem report (docs/CRASH_LOG.md#problem-report). The menu's last
 # frame stays up while the report is written; the screen then says where it
-# is, or that the card could not take it, until A or B.
+# is and what it begins with, or that the card could not take it, until A or B.
 run_problem_report() {
-	local name
+	local text
 	settle_logs
-	if name=$("$CRASHLOG" report); then
-		printf 'bird problem report saved=%s\n' "$name"
-		"$INPUT_TESTER" --problem-report "$name" || :
+	if text=$("$CRASHLOG" report); then
+		printf 'bird problem report saved=%s\n' "${text%%
+*}"
+		"$INPUT_TESTER" --notice 'REPORT SAVED' "SAVED TO THE BIRD-DATA DRIVE AS
+$text
+
+IT HAS NO GAME OR NETWORK NAMES
+ALSO IN IT: SETTINGS, SYSTEM LOGS" || :
 	else
 		printf 'bird problem report failed\n'
 		"$INPUT_TESTER" --problem-report || :

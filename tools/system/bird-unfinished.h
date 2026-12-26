@@ -6,6 +6,8 @@
  * (kernel/uboot-fast/jump/patches/safe.patch, kernel/bird-boot/lock.c).
  * Called by bird-ready once applications are ready, by bird-crashlog later in case the
  * scripts did bird-ready's work, and by bird-init at every ordered stop.
+ * A count above one means that starts before this one did not finish. It then goes to
+ * /run/bird/unfinished first, for bird-crashlog's totals, whoever clears the word.
  * Returns 0, or -1 with errno: ENOENT without the words, which a computer has not. */
 #include <errno.h>
 #include <fcntl.h>
@@ -30,9 +32,17 @@ static int clear_unfinished(const char *root)
     }
     if (fd < 0)
         return -1;
-    /* Little endian: "BSF" above the count. */
-    int failed = pread(fd, word, 4, UNFINISHED) == 4 && word[0] && !memcmp(word + 1, "FSB", 3) &&
-                 pwrite(fd, "\0\0\0", 4, UNFINISHED) != 4;
+    /* Little endian: "BSF" above the count, whose upper half marks how far a read came. */
+    int ours = pread(fd, word, 4, UNFINISHED) == 4 && word[0] && !memcmp(word + 1, "FSB", 3);
+    if (ours && (word[0] & 15) > 1) {
+        snprintf(words, sizeof words, "%s/run/bird/unfinished", root);
+        int note = open(words, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        if (note >= 0) {
+            dprintf(note, "%d\n", (word[0] & 15) - 1);
+            close(note);
+        }
+    }
+    int failed = ours && pwrite(fd, "\0\0\0", 4, UNFINISHED) != 4;
     close(fd);
     return -failed;
 }

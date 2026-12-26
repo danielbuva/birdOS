@@ -1174,7 +1174,7 @@ IMPORT_SAVES=$TMP/missing-import.py
 printf 'import sys\nsys.exit(1)\n' >"$TMP/import.py"
 IMPORT_SAVES=$TMP/import.py
 [ "$(run_import_saves)" = 'bird import saves failed; returning to launcher' ]
-# Tools > Problem report: the saved name reaches the result screen, a failure
+# Tools > Problem report: the saved name and first lines reach the screen, a failure
 # shows the not-saved screen, and either way the menu comes back.
 awk '/^run_problem_report\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP/report.sh"
 # shellcheck source=/dev/null
@@ -1182,11 +1182,16 @@ settle_logs() { :; }
 . "$TMP/report.sh"
 printf '#!/bin/sh\necho "$#:$*" >"%s"\nexit 1\n' "$TMP/report-tester.args" >"$TMP/fake-report-tester"
 chmod 0755 "$TMP/fake-report-tester"
-printf '#!/bin/sh\n[ "$1" = report ] && echo Bird/reports/report-03.txt\n' >"$TMP/fake-crashlog"
+printf '#!/bin/sh\n[ "$1" = report ] && printf "Bird/reports/report-03.txt\\nVersion 1\\n"\n' >"$TMP/fake-crashlog"
 chmod 0755 "$TMP/fake-crashlog"
 INPUT_TESTER=$TMP/fake-report-tester CRASHLOG=$TMP/fake-crashlog
 [ "$(run_problem_report)" = 'bird problem report saved=Bird/reports/report-03.txt' ]
-[ "$(cat "$TMP/report-tester.args")" = '2:--problem-report Bird/reports/report-03.txt' ]
+[ "$(cat "$TMP/report-tester.args")" = '3:--notice REPORT SAVED SAVED TO THE BIRD-DATA DRIVE AS
+Bird/reports/report-03.txt
+Version 1
+
+IT HAS NO GAME OR NETWORK NAMES
+ALSO IN IT: SETTINGS, SYSTEM LOGS' ]
 CRASHLOG=$TMP/missing-crashlog
 [ "$(run_problem_report 2>/dev/null)" = 'bird problem report failed' ]
 [ "$(cat "$TMP/report-tester.args")" = '1:--problem-report' ]
