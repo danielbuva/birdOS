@@ -128,14 +128,18 @@ static void co_glare(int x, int y, int w, int h) {
     fk_poly(b, 4, 0xffffffU, 26U);
 }
 
+/* The well a wheel sits in, and the blue light round it. */
+static void co_well(int x, int y, int r) {
+    int size = r > 60 ? CO_WHEEL : CO_WHEEL_SMALL;
+    for (int k = 0; k < 4; k++)
+        ink_disc((float)x, (float)y, (float)(size / 2 + 10 - k * 2), ink_mix(0x4a86b0U, 0x8fe0ffU, (u32)k * 50U));
+    ink_disc((float)x, (float)y + 2.0f, (float)(size / 2), 0x14334fU);
+}
+
 /* The wheel: chrome drawn at build time, and twelve dimples that stand where the
  * presses have left them. */
 static void co_wheel(const struct fk *s, int x, int y, int r) {
     int big = r > 60, size = big ? CO_WHEEL : CO_WHEEL_SMALL;
-    /* The well it sits in, and the blue light round it. */
-    for (int k = 0; k < 4; k++)
-        ink_disc((float)x, (float)y, (float)(size / 2 + 10 - k * 2), ink_mix(0x4a86b0U, 0x8fe0ffU, (u32)k * 50U));
-    ink_disc((float)x, (float)y + 2.0f, (float)(size / 2), 0x14334fU);
     fk_part(x - size / 2 + 3, y - size / 2 + 3, big ? co_wheel_face : co_wheel_small_face, size, size);
     int turn = ((int)s->sel * 256 - s->off) * 65536 / (12 * 256);
     for (int k = 0; k < 12; k++) {
@@ -147,13 +151,38 @@ static void co_wheel(const struct fk *s, int x, int y, int r) {
     if (big) (void)fk_text_c(&cormorant_note, x, y + r + 24, "JOG", CO_WHITE, 80);
 }
 
-static void co_status(int x, int y) {
+static void co_status_glass(int x, int y) {
     fn_shadow(x, y, x + 180, y + 36, 5, 8, 100U);
     ink_box(x - 3, y - 3, x + 183, y + 39, 10, 0xc3d1dcU);
     ink_box(x, y, x + 180, y + 36, 8, CO_GLASS);
     ink_fill(x + 4, y + 1, x + 176, y + 4, 0x243020U, 60U);
-    (void)ink_status(x + 170, y + 18, INK_TEXT);
 }
+
+/* Everything that stays where it is on Home, or in a list: the shell, its
+ * screens and the well of the wheel. Painted once for each and kept. */
+static void co_back(int list) {
+    static u32 kept[2][FW * FH] __attribute__((aligned(16)));
+    static int painted[2];
+    if (painted[list]) {
+        for (int i = 0; i < FW * FH; i++) ink_to[i] = kept[list][i];
+        return;
+    }
+    co_shell();
+    if (list) {
+        co_glass(30, 56, 400, 340);
+        co_glass(460, 66, FW - 490, 236);
+        co_status_glass(FW - 210, 16);
+        co_well(460 + (FW - 490) / 2, 372, 50);
+    } else {
+        co_glass(36, 56, 456, 340);
+        co_status_glass(FW - 210, 40);
+        co_well(FW - 120, 210, 74);
+    }
+    for (int i = 0; i < FW * FH; i++) kept[list][i] = ink_to[i];
+    painted[list] = 1;
+}
+
+static void co_status(int x, int y) { (void)ink_status(x + 170, y + 18, INK_TEXT); }
 
 /* The rows on the glass, the chosen one in the middle and large. */
 static void co_rows(const struct fk *s, int x, int y, int w, int bottom) {
@@ -186,8 +215,7 @@ static void co_rows(const struct fk *s, int x, int y, int w, int bottom) {
 static void co_home(const struct fk *s) {
     char words[96], behind[9][48];
     int x = 36, y = 56, w = 456;
-    co_shell();
-    co_glass(x, y, w, 340);
+    co_back(0);
     (void)ink_text(&cormorant_note, x + 12, y + 20,
                    ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), INK_TEXT, 200);
     ink_fill(x + 10, y + 36, x + w - 10, y + 38, INK_TEXT, 256U);
@@ -213,8 +241,7 @@ static void co_list(const struct fk *s) {
     struct fk_row row;
     struct fk_game game;
     int x = 30, y = 56, w = 400;
-    co_shell();
-    co_glass(x, y, w, 340);
+    co_back(1);
     (void)ink_text(&cormorant_note, x + 12, y + 20, ink_place(s->root, words, sizeof(words)),
                    INK_TEXT, w - 150);
     u32 length = 0U;
@@ -233,7 +260,6 @@ static void co_list(const struct fk *s) {
     if (!fk_row(s->sel, &row)) return;
     /* The second glass: the picture and what is known. */
     int rx = 460, rw = FW - rx - 30;
-    co_glass(rx, 66, rw, 236);
     int is_game = fk_game(&game);
     int shown = fk_art(rx + 8, 72, rw - 16, 128);
     int ty = shown ? 216 : 86, room = rw - 20;
@@ -270,7 +296,4 @@ static void lk_draw(const struct fk *s) {
     else co_list(s);
 }
 
-static void lk_start(void) {
-    co_shell();
-    co_glass(36, 56, 456, 340);
-}
+static void lk_start(void) { co_back(0); }

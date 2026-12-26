@@ -9,7 +9,8 @@ static __attribute__((unused)) u32 fn_noise(u32 x, u32 y) {
     return h >> 24;
 }
 
-/* Every pixel a little lighter or darker than it was: paper, plaster, cloth. */
+/* Every pair of pixels a little lighter or darker than it was: paper, plaster,
+ * cloth. In pairs because it costs half and the eye does not tell. */
 static __attribute__((unused)) void fn_grain(int x0, int y0, int x1, int y1, int amount) {
     if (x0 < 0) x0 = 0;
     if (x1 > ink_w) x1 = ink_w;
@@ -17,10 +18,12 @@ static __attribute__((unused)) void fn_grain(int x0, int y0, int x1, int y1, int
     if (y1 > ink_end) y1 = ink_end;
     for (int y = y0; y < y1; y++) {
         u32 *out = ink_to + y * ink_w;
-        for (int x = x0; x < x1; x++) {
-            int by = (int)(fn_noise((u32)x, (u32)y) % (u32)(2 * amount + 1)) - amount;
+        for (int x = x0; x < x1; x += 2) {
+            int by = (int)(fn_noise((u32)x / 2U, (u32)y) % (u32)(2 * amount + 1)) - amount;
             u32 share = (u32)(by < 0 ? -by : by);
-            out[x] = ink_mix(out[x], by < 0 ? 0x000000U : 0xffffffU, share);
+            u32 tone = by < 0 ? 0x000000U : 0xffffffU;
+            out[x] = ink_mix(out[x], tone, share);
+            if (x + 1 < x1) out[x + 1] = ink_mix(out[x + 1], tone, share);
         }
     }
 }
@@ -64,5 +67,29 @@ static __attribute__((unused)) void fn_copy(const u32 *from, int w, int h, int x
             for (int c = a > w - skip ? a : w - skip; c < b; c++) out[c] = in[c];
         } else
             for (int c = a; c < b; c++) out[c] = in[c];
+    }
+}
+
+/* A thin line with soft edges, two pixels a step (after Xiaolin Wu): for long
+ * slanted lines, where fk_line measures every pixel of the box around them. */
+static __attribute__((unused)) void fn_line(int ax, int ay, int bx, int by, u32 tone, u32 share) {
+    int dx = bx - ax, dy = by - ay;
+    int steep = (dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx);
+    int a = steep ? ay : ax, b = steep ? by : bx, c = steep ? ax : ay, d = steep ? bx : by;
+    if (a > b) {
+        int t = a;
+        a = b, b = t, t = c, c = d, d = t;
+    }
+    long at = (long)c << 8, step = b > a ? ((long)(d - c) << 8) / (b - a) : 0;
+    for (; a <= b; a++, at += step) {
+        int lo = (int)(at >> 8);
+        u32 part = (u32)(at & 255);
+        for (int k = 0; k < 2; k++) {
+            int x = steep ? lo + k : a, y = steep ? a : lo + k;
+            u32 cover = k ? part : 255U - part;
+            if (x < 0 || x >= ink_w || y < ink_top || y >= ink_end || !cover) continue;
+            u32 *out = ink_to + y * ink_w + x;
+            *out = ink_mix(*out, tone, cover * share >> 8);
+        }
     }
 }

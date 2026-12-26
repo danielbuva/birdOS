@@ -77,13 +77,13 @@ static void pf_tile(int x, int y, int w, int deep, u32 top, u32 left, u32 right)
     fk_poly(lit, 4, 0xffffffU, 46U);
     u32 line = ink_mix(top, 0x3d2b56U, 44U);
     int in = w / 10;
-    fk_line(x - half + in, y, x, y + h - in / 2, 1, ink_mix(top, 0xffffffU, 130U));
-    fk_line(x, y + h - in / 2, x + half - in, y, 1, ink_mix(top, 0xffffffU, 130U));
-    fk_line(x - half + in, y, x, y - h + in / 2, 1, line);
-    fk_line(x, y - h + in / 2, x + half - in, y, 1, line);
-    fk_line(x - half + 2, y, x, y - h + 1, 2, ink_mix(top, 0xffffffU, 150U));
-    fk_line(x, y - h + 1, x + half - 2, y, 2, ink_mix(top, 0xffffffU, 90U));
-    fk_line(x, y + h + 1, x, y + h + deep - 1, 1, ink_mix(left, 0xffffffU, 80U));
+    fn_line(x - half + in, y, x, y + h - in / 2, ink_mix(top, 0xffffffU, 130U), 256U);
+    fn_line(x, y + h - in / 2, x + half - in, y, ink_mix(top, 0xffffffU, 130U), 256U);
+    fn_line(x - half + in, y, x, y - h + in / 2, line, 256U);
+    fn_line(x, y - h + in / 2, x + half - in, y, line, 256U);
+    fn_line(x - half + 2, y, x, y - h + 1, ink_mix(top, 0xffffffU, 150U), 256U);
+    fn_line(x, y - h + 1, x + half - 2, y, ink_mix(top, 0xffffffU, 90U), 256U);
+    fn_line(x, y + h + 1, x, y + h + deep - 1, ink_mix(left, 0xffffffU, 80U), 256U);
 }
 
 /* The room: a lit wall running into the floor's faint tiling. Painted once. */
@@ -96,8 +96,8 @@ static void pf_room(void) {
     }
     fk_gradient(0, 0, FW, FH, 0xfff1e4U, 0xf8d9c4U);
     for (int k = -12; k < 24; k++) { /* the grout, seen from the same corner */
-        fk_line(k * 90 - 20, 90, k * 90 - 20 + (FH - 90) * 2, FH, 1, 0xefc9b4U);
-        fk_line(k * 90 + 20, 90, k * 90 + 20 - (FH - 90) * 2, FH, 1, 0xefc9b4U);
+        fn_line(k * 90 - 20, 90, k * 90 - 20 + (FH - 90) * 2, FH, 0xefc9b4U, 256U);
+        fn_line(k * 90 + 20, 90, k * 90 + 20 - (FH - 90) * 2, FH, 0xefc9b4U, 256U);
     }
     for (int y = 90; y < 200; y++) /* far off, it fades into the wall */
         ink_fill(0, y, FW, y + 1, 0xfdead9U, (u32)(200 - y) * 256U / 110U);

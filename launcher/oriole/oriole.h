@@ -32,11 +32,17 @@
 static void or_wood(int x0, int y0, int x1, int y1, u32 tone, u32 seed) {
     for (int y = y0; y < y1; y++) {
         u32 *out = ink_to + y * ink_w;
-        for (int x = x0; x < x1; x++) {
+        if ((y - y0) & 1) { /* every other row is the one above */
+            for (int x = x0; x < x1; x++) out[x] = out[x - ink_w];
+            continue;
+        }
+        /* The figure runs along the plank: worked out once for every four pixels. */
+        for (int x = x0; x < x1; x += 4) {
             int wave = y * 6 + fk_sin((x + (int)seed) * 170) / 1100 + fk_sin((x * 2 + y * 13) * 55) / 3000;
             int ring = (wave % 38 + 38) % 38;
-            int by = (int)(fn_noise((u32)x / 5U, (u32)y) % 11U) - 5 - (ring < 6 ? 12 - ring * 2 : 0);
-            out[x] = ink_mix(tone, by < 0 ? 0x000000U : 0xffe0b0U, (u32)(by < 0 ? -by : by) * 4U);
+            int by = (int)(fn_noise((u32)x / 4U, (u32)y) % 11U) - 5 - (ring < 6 ? 12 - ring * 2 : 0);
+            u32 made = ink_mix(tone, by < 0 ? 0x000000U : 0xffe0b0U, (u32)(by < 0 ? -by : by) * 4U);
+            for (int k = x; k < x + 4 && k < x1; k++) out[k] = made;
         }
     }
 }
@@ -229,7 +235,17 @@ static void lk_draw(const struct fk *s) {
         or_card(OR_NEXT + (k - 1) * 28 + 24, FH - OR_NEXT, (int)s->sel + k, row.name);
     }
     /* The drawer's front lip with its brass pull. */
-    or_wood(28, FH - 28, FW - 28, FH, 0x80592fU, 97U);
+    static u32 lip[(FW - 56) * 28] __attribute__((aligned(16)));
+    static int grained;
+    if (!grained) {
+        u32 *to = ink_to;
+        int tw = ink_w, th = ink_h;
+        ink_into(lip, FW - 56, 28);
+        or_wood(0, 0, FW - 56, 28, 0x80592fU, 97U);
+        ink_into(to, tw, th);
+        grained = 1;
+    }
+    fn_copy(lip, FW - 56, 28, 28, FH - 28, 0);
     ink_fill(28, FH - 28, FW - 28, FH - 26, 0xd2a878U, 256U);
     or_brass(FW / 2 - 70, FH - 23, FW / 2 + 70, FH - 5);
     ink_box(FW / 2 - 40, FH - 18, FW / 2 + 40, FH - 9, 4, 0x3a2810U);

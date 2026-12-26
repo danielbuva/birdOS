@@ -158,7 +158,12 @@ static void si_wood(void) {
     }
     for (int y = 0; y < FH; y++) {
         u32 *out = ink_to + y * ink_w;
-        for (int x = 0; x < FW; x++) {
+        if (y & 1) { /* every other row is the one above */
+            for (int x = 0; x < FW; x++) out[x] = out[x - ink_w];
+            continue;
+        }
+        /* The figure runs along the board: worked out once for every four pixels. */
+        for (int x = 0; x < FW; x += 4) {
             u32 board = (u32)x / 180U;
             u32 h = (board * 977U + (u32)(y + fk_sin((x + (int)board * 131) * 260) / 6000) / 3U) * 2654435761U;
             int grain = (int)(h >> 27) - 16;
@@ -167,13 +172,16 @@ static void si_wood(void) {
                        fk_sin((x * 3 + y * 17 + (int)board * 977) * 40) / 2600;
             int ring = (wave % 46 + 46) % 46;
             int tone = 58 + grain / 3 - y * 14 / FH - (ring < 5 ? 7 - ring : 0) +
-                       (int)(fn_noise((u32)x / 3U, (u32)y) % 7U) - 3;
+                       (int)(fn_noise((u32)x / 4U, (u32)y) % 7U) - 3;
             /* The lamp over the shelf, warmest at the top left. */
             int away = (x - FW / 4) * (x - FW / 4) / 5200 + y * y / 6200;
             tone += away < 16 ? 16 - away : 0;
-            if (x % 180 < 2) tone -= 22;
-            if (x % 180 == 2) tone += 9;
-            out[x] = (u32)tone << 16 | (u32)(tone * 3 / 4) << 8 | (u32)(tone * 5 / 9);
+            u32 made = (u32)tone << 16 | (u32)(tone * 3 / 4) << 8 | (u32)(tone * 5 / 9);
+            for (int k = x; k < x + 4 && k < FW; k++) out[k] = made;
+        }
+        for (int x = 0; x < FW; x += 180) { /* where the boards meet */
+            out[x] = out[x + 1] = ink_mix(out[x], 0x000000U, 100U);
+            out[x + 2] = ink_mix(out[x + 2], 0xffe0b0U, 24U);
         }
     }
     for (int i = 0; i < FW * FH; i++) kept[i] = ink_to[i];
