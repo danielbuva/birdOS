@@ -183,6 +183,13 @@ pub struct Split {
     /// The first stage never gets through: 1 it gives up and restarts by itself (memory, a rail), 2 it hangs.
     pub stage_ill: u8 = 0u8,
     pub counts_giving_up: bool = true,
+    /// The one failure may also come where the watchdog is off by design: U-Boot's last try and its Linux, and the
+    /// first stage after three in a row that ended in there.
+    /// A hang there stays dark and a failed read blinks, until a person switches it off and on.
+    pub last_try_fails: bool = false,
+    /// keep_spare replaces the spare with the build that extlinux.conf names, or a power cut there leaves none.
+    /// Keeping a new build takes the spare away. False: the spare stays the one that the test gives.
+    pub spare_rewritten: bool = false,
     /// The clock chip keeps no word at all.
     pub dead_clock: bool = false,
     pub tries_unwatched: bool = true,
@@ -421,6 +428,7 @@ fn obeys(m: Split, s: X, step: Step) -> X {
     if step.next == NEXT_STOP {
         if !m.stops {
             t.count = s.count
+            t.build = s.main // a look for the spare may have been in between
             t.at = X_START
             return t
         }
@@ -643,7 +651,7 @@ fn promised(m: Split, s: X) -> bool {
 }
 
 fn can_keep(m: Split, s: X) -> bool {
-    s.main == B_OLD && s.old != NO_START && !m.old_no_promise && !m.old_no_unfinished
+    m.spare_rewritten && s.main == B_OLD && s.old != NO_START && !m.old_no_promise && !m.old_no_unfinished
 }
 
 /// supervisor.sh:settle_selectors and handheld.py:settle_trial. The shell gate
@@ -779,7 +787,10 @@ pub fn goes_on(m: Split, s: X) -> X {
     }
     if s.at == X_PROBE {
         if ill(s, s.build) == LINUX_HANGS { return stops(s) }
-        if !m.misses_clear { t = store_count(m, t, 0u8) }
+        if !m.misses_clear {
+            t = store_count(m, t, 0u8)
+            t.spared = false // the chain ends here, and not only when the selectors are settled
+        }
         t.at = X_SETTLE
         return t
     }
@@ -903,6 +914,8 @@ pub fn powered_off(s: X, lost: bool) -> X {
     let t = again(s)
     t.cuts = s.cuts + 1u8
     t.starts = 0u8
+    // U-Boot's last try counts 3 over the spare's 4 and runs unwatched, so only a person ends it.
+    if s.at == X_UCOUNT && !s.will_watch || s.at == X_COMMAND && !s.watched { t.spared = false }
     t.ram = false
     if lost {
         t.count = 0u8
@@ -1007,7 +1020,9 @@ impl verify.Model<X, Y> for Split {
             }
         }
         let reads = s.at == X_FILE || s.at == X_HEAD || s.at == X_SPARE || s.at == X_COPY || s.at == X_COMMAND || s.at == X_WAKES
-        if m.glitches && !s.glitch && !m.dead_clock {
+        // By design, so not where a test takes a safeguard of the first stage away.
+        let last_try = !s.watched && (s.at == X_COMMAND || s.at == X_LINUX && !s.from_start || s.at == X_OPEN && s.begun == 0u8 && m.stage_tries >= 3u8 && m.wake_clears_begun)
+        if m.glitches && !s.glitch && !m.dead_clock && (!last_try || m.last_try_fails) {
             if reads || s.at == X_OPEN || s.at == X_UBOOT || s.at == X_START || s.at == X_LINUX {
                 out.push(Y { does: FAILS, from: s })
             }
@@ -1064,8 +1079,10 @@ impl verify.Model<X, Y> for Split {
         }
         if a.does == UPDATES { return .Some(updates(m, s)) }
         if a.does == KEEPS {
-            t.keep_old = false
-            t.kept = NO_START
+            if m.spare_rewritten { // drop_spare, before any build is deleted
+                t.keep_old = false
+                t.kept = NO_START
+            }
             t.at = X_RETIRE
             return .Some(t)
         }

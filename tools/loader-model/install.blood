@@ -131,46 +131,47 @@ fn admitted(current: Window, goal: Window, recognized_unfinished: bool) -> bool 
 fn backup_ok(w: Window, bytes: u32) -> bool { bytes == 1048576u32 && header(w.front) }
 fn input_ok(w: Window, bytes: u32) -> bool { bytes > 40960u32 && bytes <= 1048576u32 && header(w.front) }
 
-fn inspect_install(first: u8, last: u8, drop: bool, require_rescue: bool) needs { std.test.Asserts } {
+/// Does every cut leave a loader that starts, and with require_rescue also its own U-Boot?
+fn inspect_install(first: u8, last: u8, drop: bool, require_rescue: bool, holds: bool) needs { std.test.Asserts } {
     let cuts = Vec<Window>.new()
     let goal = generation(last)
     let final_card = install(generation(first), goal, drop, mut cuts)
     assert final_card == goal
+    let good = true
     for i in 0..cuts.len() {
         let w = cuts[i]
-        assert !header(w.front) || complete_front(w)
-        assert chosen(w) != JUNK
-        if require_rescue { assert rescue_matches(w) }
+        if header(w.front) && !complete_front(w) || chosen(w) == JUNK || require_rescue && !rescue_matches(w) { good = false }
     }
+    assert good == holds
 }
 
-test "candidate 17 from spanning to dual" { inspect_install(SPAN, NEW, false, false) }
-test "candidate 17 from dual to spanning" { inspect_install(NEW, SPAN, false, false) }
-test "candidate 18 shared rescue" { inspect_install(OLD, NEW, false, true) }
-test "candidate 18 overlapping older rescue" { inspect_install(SINGLE, NEW, false, true) }
-test "candidate 18 restoring older rescue" { inspect_install(NEW, SINGLE, false, true) }
-test "candidate 19 dropped front zero" { inspect_install(OLD, NEW, true, false) }
-test "candidate 20 accepted backup after a partial rescue write" {
+// Findings: false at the end, it does not hold today. A repair turns its test red.
+test "finding 17 from spanning to dual" { inspect_install(SPAN, NEW, false, false, false) }
+test "finding 17 from dual to spanning" { inspect_install(NEW, SPAN, false, false, false) }
+test "finding 18 shared rescue" { inspect_install(OLD, NEW, false, true, false) }
+test "finding 18 overlapping older rescue" { inspect_install(SINGLE, NEW, false, true, false) }
+test "finding 18 restoring older rescue" { inspect_install(NEW, SINGLE, false, true, false) }
+test "finding 19 dropped front zero" { inspect_install(OLD, NEW, true, false, false) }
+test "finding 20 accepted backup after a partial rescue write" {
     let cuts = Vec<Window>.new()
     let current = install(generation(SINGLE), generation(NEW), false, mut cuts)
     let backup = cuts[0]
     assert backup.front == SINGLE && backup.tail == JUNK
     let restore_cuts = Vec<Window>.new()
-    if backup_ok(backup, 1048576u32) {
-        let result = install(current, backup, false, mut restore_cuts)
-        assert result != backup || rescue_matches(result)
-    }
+    assert backup_ok(backup, 1048576u32)
+    let result = install(current, backup, false, mut restore_cuts)
+    assert result == backup && !rescue_matches(result)
 }
-test "candidate 20 short matching prefix" {
+test "finding 20 short matching prefix" {
     let bytes = 41472u32
     let file = generation(NEW)
     // The prefix carries the header but ends before the second copy.
-    assert !input_ok(file, bytes) || bytes >= 496u32 * 512u32
+    assert input_ok(file, bytes) && bytes < 496u32 * 512u32
 }
 test "control primary or copy during a dual change" {
-    inspect_install(OLD, NEW, false, false)
-    inspect_install(SINGLE, NEW, false, false)
-    inspect_install(NEW, SINGLE, false, false)
+    inspect_install(OLD, NEW, false, false, true)
+    inspect_install(SINGLE, NEW, false, false, true)
+    inspect_install(NEW, SINGLE, false, false, true)
 }
 test "control writer admission and retry with only a high copy" {
     let w = generation(OLD)

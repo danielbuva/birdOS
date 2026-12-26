@@ -95,39 +95,40 @@ fn skips_wake(mode: u8, elapsed_ms: u32, supplied: bool) -> bool {
     mode % 32u8 >= 16u8 && elapsed_ms <= 10000u32 && supplied
 }
 
-test "candidate 08 PIO end with error" {
+// Findings: each says what the code does today. A repair turns its test red.
+test "finding 08 PIO end with error" {
     let r: Slow = .{ final_error: true }
-    assert slow_read(r) == S_BROKEN
+    assert slow_read(r) == S_OK
 }
-test "candidate 08 PIO card response" {
+test "finding 08 PIO card response" {
     let r: Slow = .{ response_error: true }
-    assert slow_read(r) == S_BROKEN
+    assert slow_read(r) == S_OK
 }
-test "candidate 09 descriptor error after OWN clears" {
+test "finding 09 descriptor error after OWN clears" {
     let r: Transfer = .{ descriptor_error: true }
-    assert transfer(r) != S_OK || spl_clean(r)
+    assert transfer(r) == S_OK && !spl_clean(r)
 }
-test "candidate 09 error when stopping DMA" {
+test "finding 09 error when stopping DMA" {
     let r: Transfer = .{ stop_error: true }
-    assert transfer(r) != S_OK || spl_clean(r)
+    assert transfer(r) == S_OK && !spl_clean(r)
 }
-test "candidate 09 expired completion" {
+test "finding 09 expired completion" {
     let r: Transfer = .{ expired: true }
-    assert transfer(r) == S_BROKEN
+    assert transfer(r) == S_OK
 }
-test "candidate 09 missing receive interrupt" {
+test "finding 09 missing receive interrupt" {
     let r: Transfer = .{ receive_irq: false }
-    assert transfer(r) != S_OK || spl_clean(r)
+    assert transfer(r) == S_OK && !spl_clean(r)
 }
-test "candidate 10 full read with different bytes" {
-    assert fixed_image(true, true, false, true, true) == IMAGE_OWN
+test "finding 10 full read with different bytes" {
+    assert fixed_image(true, true, false, true, true) == IMAGE_OTHER
 }
-test "candidate 12 all boot files from one release" {
+test "finding 12 all boot files from one release" {
     let p: Paths = .{ kernel: B_NEW }
-    assert !parsed(p) || together(p)
+    assert parsed(p) && !together(p)
 }
-test "candidate 15 high data line" {
-    assert !skips_wake(255u8, 5u32, true)
+test "finding 15 high data line" {
+    assert skips_wake(255u8, 5u32, true)
 }
 test "control input checks" {
     let a: Slow = .{ fifo_error: true }
