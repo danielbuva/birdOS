@@ -76,11 +76,20 @@ against something that isn't the old depth. Why `INTERSECT` fails there is not k
 which points to how a large triangle is filed. Without effect on it: heap size, clipping planes, a late depth test, compression, 16-bit arithmetic, waiting after every job,
 the same change for the color.
 
+When it happens, measured with the random scenes below: never in a pass that loads what a pass without a load has left (0 of 240 scenes with one interruption),
+in 16 of 24 kinds of framebuffer as soon as there are two. So a pass that loaded depth with `INTERSECT` leaves a depth that the next load can't use everywhere.
+No kind of triangle, scissor or shader is needed for it. These cheaper changes don't cure it, each gives the same wrong pixels to the last one: loaded pixels
+counted as written, clean pixels written back, both, every tile loaded for the color alone, color and depth loaded in the other order. So `ALWAYS` stays.
+
+**Vulkan doesn't have it.** PanVK 26.3.3 uses `INTERSECT` too and draws 640 such scenes right on B, with 0 pixels different.
+There `ALWAYS` would cost about 0.35 ms a pass and is not used. What the two drivers do differently is not found.
+
 Whether other chips have it: not known, and we can't try. Upstream's repair says of the G31 alone that full screens need `ALWAYS`. The same rule serves
 G71, G72 (6.x) and G51 (7.0); ours changes 7.0 only. G52 and G76 (7.2) and later have the mode that loads early.
 
 **Price**: none that shows. The whole recording, 2,502 pictures played as fast as the unit can, three rounds on B: 52.8 s with today's driver, 51.6 s with the repaired one,
 51.5 s with the same without this change. A pass over 384 by 224 loads at most 344 KB of depth, and only the tiles that nothing is drawn to are extra.
+Games that never needed it lose nothing either: a Saturn game took 265 and 266 s with today's driver and 264 s with the repaired one, a Dreamcast game 246 s with each. Two PSP games drew the same pictures with both.
 In two other pictures where `INTERSECT` had parted from today's driver (by 725 and 766 pixels) the repaired one draws what today's does.
 
 **The lasting test** is `mesa-passes-pixels.c`: 2,400 random scenes, each drawn in one pass and in several, which must give the same picture bit for bit. On B, of
