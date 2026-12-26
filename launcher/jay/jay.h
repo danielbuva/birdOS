@@ -259,8 +259,21 @@ static void jy_story(u32 item, const char *name) {
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) node = &menu_node[item & ITEM_INDEX];
     y = jy_headline(cx, JTOP + 18, name, x1 - x0 - 8);
     jy_rule(cx - 30, cx + 30, y - 10, 1);
+    struct game_facts facts;
+    char who[48], what[52], players[20];
+    int told = look_facts(&facts);
+    if (told) {
+        (void)join_facts(who, sizeof(who), facts.maker, ", ", facts.year);
+        (void)join_facts(what, sizeof(what), facts.genre, ". ",
+                         facts.players[0] ? ink_note(facts.players, players, sizeof(players)) : "");
+    }
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
-        jy_print(cx, y + 4, 260, 414 - y);
+        int room = 414 - y - (told ? 40 : 0);
+        jy_print(cx, y + 4, 260, room);
+        if (told) {
+            (void)jy_centre(&jy_note, cx, 405, who, INK_TEXT, x1 - x0);
+            (void)jy_centre(&jy_note, cx, 424, what, INK_SOFT, x1 - x0);
+        }
         return;
     }
     if (node && node->kind == MENU_KIND_PAGE)
@@ -283,7 +296,11 @@ static void jy_story(u32 item, const char *name) {
     } else {
         jy_greek(x0 + 164, y + 8, x1 - x0 - 168, 15, item * 7U);
     }
-    if (y + 160 < 410) {
+    if (told) {
+        jy_rule(cx - 30, cx + 30, y + 160, 1);
+        (void)jy_centre(&jy_note, cx, y + 184, who, INK_TEXT, x1 - x0);
+        (void)jy_centre(&jy_note, cx, y + 204, what, INK_SOFT, x1 - x0);
+    } else if (y + 160 < 410) {
         jy_greek(x0 + 8, y + 160, 150, (422 - y - 160) / 9, item * 3U + 1U);
         jy_greek(x0 + 170, y + 160, x1 - x0 - 174, (422 - y - 160) / 9, item * 5U + 2U);
     }

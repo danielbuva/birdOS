@@ -296,7 +296,9 @@ static struct cube_look cube_look_of(u32 node) {
 
 static u32 cube_rows(u8 *row, u32 *muted) { return menu_page_rows(MENU_NODE_HOME, row, muted); }
 
-/* The tile one step from here, round the end of its row or column. */
+/* The tile one step from here, round the end of its row or column. A tile alone
+ * in its row (Quit, on a card with seven tiles) has nothing beside it, so Left
+ * and Right go on to the tile before and after it in Home's order. */
 static u32 cube_neighbour(u32 at, u32 count, int turn) {
     u32 column = at % CUBE_COLUMNS, row = at / CUBE_COLUMNS;
     u32 rows = (count + CUBE_COLUMNS - 1U) / CUBE_COLUMNS;
@@ -304,6 +306,7 @@ static u32 cube_neighbour(u32 at, u32 count, int turn) {
     if (turn == CUBE_TURN_LEFT || turn == CUBE_TURN_RIGHT) {
         u32 start = row * CUBE_COLUMNS, length = count - start;
         if (length > CUBE_COLUMNS) length = CUBE_COLUMNS;
+        if (length == 1U) return (at + (turn == CUBE_TURN_LEFT ? count - 1U : 1U)) % count;
         return start + (column + (turn == CUBE_TURN_LEFT ? length - 1U : 1U)) % length;
     }
     row = (row + (turn == CUBE_TURN_UP ? rows - 1U : 1U)) % rows;

@@ -2,6 +2,7 @@
 """A made-up card and a tour of a look, filmed with film.c. Every title is invented.
 usage: demo.py LOOK OUT [SCRIPT]   writes OUT/LOOK.mp4 and a PNG for each "p NAME" line.
 SCRIPT is tools/LOOK/tour.txt if it is not named.
+A line "WAIT j X,Y" holds the left stick there (-1800 to 1800; 0,0 lets go).
 BIRD_LOOK_FLAGS adds compiler flags, to film a variant. Needs clang, ffmpeg."""
 import os
 import pathlib

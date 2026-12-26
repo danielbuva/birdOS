@@ -7974,6 +7974,16 @@ static int handle_batched_input_event(struct navigation_batch *batch,
     }
     if (event->type == EV_KEY && event->value == 1 && clip_item != PICTURE_NOT_READ)
         clip_stop();
+#ifdef LOOK_STICK
+    if (event->type != EV_KEY && look_stick(event)) {
+        /* A choice made with the stick is someone here, as a button is. */
+        menu_dim_deadline_ms = 0U;
+        menu_sleep_ms = 0U;
+        show_view();
+        preserve_early_handoff_state();
+        return ACTION_NONE;
+    }
+#endif
 
 #ifdef BIRD_PROFILE
     if ((!batch->active && bird_profile_event_may_start(event)) ||

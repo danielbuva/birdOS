@@ -1,0 +1,60 @@
+1500 .
+100 p 01-home
+500 r
+500 d
+500 d
+700 p 02-home
+500 u
+500 u
+500 u
+500 a
+900 p 03-play
+600 a
+900 p 04-systems
+500 d
+600 a
+900 p 05-games
+450 d
+450 d
+900 p 06-games-lower
+600 y
+1200 p 07-add-to
+600 b
+600 b
+900 b
+900 b
+900 p 08-home
+300 u
+600 u
+600 a
+900 p 09-manage
+300 d
+300 d
+300 d
+600 a
+900 p 10-appearance
+600 a
+900 p 11-tiles
+600 r
+900 p 12-value
+600 b
+600 b
+600 b
+500 u
+300 u
+300 u
+600 a
+300 m
+900 a
+900 p 13-search
+300 a
+300 r
+300 a
+900 p 14-typed
+600 b
+600 b
+600 b
+900 m
+900 p 15-panel
+600 m
+1000 .

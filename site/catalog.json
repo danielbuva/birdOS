@@ -895,6 +895,20 @@
     "moves": false,
     "about": "One row of squares on black and nothing else"
    },
+   "egret": {
+    "picture": "looks/egret.jpg",
+    "clip": "looks/egret.mp4",
+    "kind": "lists",
+    "tags": [
+     "light",
+     "calm"
+    ],
+    "words": "minimal simple plain eink paper swiss poster typography mode white red",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "One huge number and word on paper, black and one red; nothing moves"
+   },
    "familiar": {
     "picture": "looks/familiar.jpg",
     "clip": "looks/familiar.mp4",
