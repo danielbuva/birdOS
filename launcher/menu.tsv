@@ -116,33 +116,33 @@ collections	COLLECTIONS	list	collections
 # value: without a file the kind of build decides (AUTO_SLEEP_DEFAULT in
 # bird-launcher.c, CHARGER_DARK_BY_DEFAULT in bird-charger-start.h). battery: the record both battery
 # settings share (bird-battery-policy.h). tiles: one line of nine root ids.
-recent-games	word	9	9	THE LAST 9 THINGS YOU OPENED
-recent-games	word	18	18	THE LAST 18 THINGS YOU OPENED
-recent-games	word	36	36	THE LAST 36 THINGS YOU OPENED
-recent-games	word	OFF	0	NO RECENT LIST
-menu-dim	word	ON	D11	THE MENU DIMS AFTER A MINUTE
-menu-dim	word	OFF	D10	THE MENU STAYS LIT
-power-mode	word	BALANCED		FROM THE NEXT GAME
-power-mode	word	PERFORMANCE	performance	FASTEST GRAPHICS, NEXT GAME
-power-mode	word	SAVER	saver	LONGER BATTERY, NEXT GAME
-plug-in	word	ON	on	PLUGGING IN SWITCHES IT ON
-plug-in	word	OFF	off	IT ONLY CHARGES, SCREEN OFF
-auto-sleep	word	OFF	0	THE MENU STAYS AWAKE
-auto-sleep	word	5 MIN	5	THE IDLE MENU SLEEPS, NO CABLE
-auto-sleep	word	10 MIN	10	THE IDLE MENU SLEEPS, NO CABLE
-auto-sleep	word	30 MIN	30	THE IDLE MENU SLEEPS, NO CABLE
-off-after	word	15 MIN		ASLEEP, THEN SAVES AND IS OFF
-off-after	word	30 MIN	30	ASLEEP, THEN SAVES AND IS OFF
-off-after	word	1 HOUR	60	ASLEEP, THEN SAVES AND IS OFF
-off-after	word	4 HOURS	240	ASLEEP, THEN SAVES AND IS OFF
-off-after	word	5 MIN	5	ASLEEP, THEN SAVES AND IS OFF
-resume-game	word	ON		STARTS WHERE POWER OFF LEFT IT
-resume-game	word	LAST	always	OPENS YOUR LAST GAME AT START
-resume-game	word	OFF	off	STARTS IN THE MENU
-lock-mode	word	KIOSK		HOLD L1 L2 R1 R2, SELECT LOCKS
-lock-mode	word	KIDS	kids	HOLD L1 L2 R1 R2, SELECT LOCKS
-lock-code	code	OFF	-	L1 L2 R1 R2 SELECT UNLOCKS
-lock-code	code	ON	-	UNLOCKING ASKS FOR 4 BUTTONS
+recent-games	word	9	9	SHOWS THE LAST 9 THINGS YOU OPENED
+recent-games	word	18	18	SHOWS THE LAST 18 THINGS YOU OPENED
+recent-games	word	36	36	SHOWS THE LAST 36 THINGS YOU OPENED
+recent-games	word	OFF	0	DOESN'T KEEP A RECENT LIST
+menu-dim	word	ON	D11	DIMS THE MENU AFTER A MINUTE
+menu-dim	word	OFF	D10	THE MENU STAYS BRIGHT
+power-mode	word	BALANCED		USED FROM THE NEXT GAME YOU OPEN
+power-mode	word	PERFORMANCE	performance	FASTEST GRAPHICS, FROM THE NEXT GAME
+power-mode	word	SAVER	saver	BATTERY LASTS LONGER, FROM THE NEXT GAME
+plug-in	word	ON	on	TURNS ON WHEN YOU PLUG IT IN
+plug-in	word	OFF	off	JUST CHARGES, WITH THE SCREEN OFF
+auto-sleep	word	OFF	0	THE MENU NEVER GOES TO SLEEP
+auto-sleep	word	5 MIN	5	SLEEPS IF YOU LEAVE IT UNPLUGGED
+auto-sleep	word	10 MIN	10	SLEEPS IF YOU LEAVE IT UNPLUGGED
+auto-sleep	word	30 MIN	30	SLEEPS IF YOU LEAVE IT UNPLUGGED
+off-after	word	15 MIN		AFTER THIS LONG ASLEEP, IT SAVES AND TURNS OFF
+off-after	word	30 MIN	30	AFTER THIS LONG ASLEEP, IT SAVES AND TURNS OFF
+off-after	word	1 HOUR	60	AFTER THIS LONG ASLEEP, IT SAVES AND TURNS OFF
+off-after	word	4 HOURS	240	AFTER THIS LONG ASLEEP, IT SAVES AND TURNS OFF
+off-after	word	5 MIN	5	AFTER THIS LONG ASLEEP, IT SAVES AND TURNS OFF
+resume-game	word	ON		IF YOU TURN IT OFF IN A GAME, THE GAME REOPENS
+resume-game	word	LAST	always	OPENS YOUR LAST GAME WHEN YOU TURN THE HANDHELD ON
+resume-game	word	OFF	off	ALWAYS STARTS IN THE MENU
+lock-mode	word	KIOSK		HOLD L1 L2 R1 R2, THEN SELECT TO LOCK
+lock-mode	word	KIDS	kids	HOLD L1 L2 R1 R2, THEN SELECT TO LOCK
+lock-code	code	OFF	-	PRESS L1 L2 R1 R2 SELECT TO UNLOCK
+lock-code	code	ON	-	UNLOCKING ASKS FOR A 4 BUTTON CODE
 language	word	ENGLISH		THE MENU'S OWN WORDS
 language	word	ESPAÑOL	es	EL MENÚ EN ESPAÑOL
 language	word	BRASIL	pt	MENU EM PORTUGUÊS DO BRASIL
@@ -153,43 +153,43 @@ language	word	RUSSIAN	ru	NOT CHECKED BY A READER YET
 language	word	CHINESE	zh	NOT CHECKED BY A READER YET
 language	word	JAPANESE	ja	NOT CHECKED BY A READER YET
 language	word	KOREAN	ko	NOT CHECKED BY A READER YET
-game-language	word	ON		GAMES FOLLOW WHERE THEY CAN
+game-language	word	ON		GAMES USE IT IF THEY CAN
 game-language	word	OFF	off	GAMES KEEP THEIR OWN LANGUAGE
-low-light	word	35%		GREEN ABOVE IT, RED FROM IT
-low-light	word	40%	40	GREEN ABOVE IT, RED FROM IT
-low-light	word	45%	45	GREEN ABOVE IT, RED FROM IT
-low-light	word	50%	50	GREEN ABOVE IT, RED FROM IT
-low-light	word	5%	5	GREEN ABOVE IT, RED FROM IT
-low-light	word	10%	10	GREEN ABOVE IT, RED FROM IT
-low-light	word	15%	15	GREEN ABOVE IT, RED FROM IT
-low-light	word	20%	20	GREEN ABOVE IT, RED FROM IT
-low-light	word	25%	25	GREEN ABOVE IT, RED FROM IT
-low-light	word	30%	30	GREEN ABOVE IT, RED FROM IT
-charge-limit	battery	-	-	CHARGING STOPS HERE
-passthrough	battery	-	-	ON RUNS FROM USB, NO CHARGING
-pictures	word	BESIDE		A GAME'S PICTURE, LIST AT LEFT
-pictures	word	BEHIND	behind	A GAME'S PICTURE BEHIND IT
-pictures	word	IN ROWS	rows	SMALL, BESIDE EVERY NAME
-pictures	word	OFF	off	ONLY THE LIST
-menu-sound	word	OFF		THE MENU IS SILENT
-menu-sound	word	CLICKS	clicks	A CLICK FOR EVERY PRESS
-menu-sound	word	MUSIC	music	BIRD/MUSIC, OR OUR TUNE
-menu-sound	word	BOTH	both	CLICKS AND MUSIC
-haptics	word	OFF		THE MENU DOES NOT BUZZ
-haptics	word	LIGHT	light	A LIGHT TICK AS YOU MOVE
-haptics	word	MEDIUM	medium	A TICK AS YOU MOVE
-haptics	word	STRONG	strong	A STRONG TICK AS YOU MOVE
-screensaver	word	OFF		ONLY THE MENU DIMS
-screensaver	word	ON	on	AT 1 MIN, DIMS AT 5 MIN
-read-ahead	word	OFF		GAMES LOAD WHEN YOU PRESS A
-read-ahead	word	ON	on	FASTER, MORE CARD AND BATTERY
-ds-3d	word	DS SIZE		AS SHARP AS ON A REAL DS
-ds-3d	word	SHARPER	sharper	HEAVY GAMES MAY DROP PICTURES
-game-clips	word	OFF		ONLY THE PICTURE
-game-clips	word	ON	on	A SHORT VIDEO BESIDE THE LIST
-home-style	word	EVERYTHING		PLAY, LISTEN, READ AND MORE
-home-style	word	GAMES	games	YOUR GAMES FIRST
-home-style	word	SYSTEMS	systems	YOUR CONSOLES FIRST
+low-light	word	35%		LIGHT TURNS RED AT THIS LEVEL
+low-light	word	40%	40	LIGHT TURNS RED AT THIS LEVEL
+low-light	word	45%	45	LIGHT TURNS RED AT THIS LEVEL
+low-light	word	50%	50	LIGHT TURNS RED AT THIS LEVEL
+low-light	word	5%	5	LIGHT TURNS RED AT THIS LEVEL
+low-light	word	10%	10	LIGHT TURNS RED AT THIS LEVEL
+low-light	word	15%	15	LIGHT TURNS RED AT THIS LEVEL
+low-light	word	20%	20	LIGHT TURNS RED AT THIS LEVEL
+low-light	word	25%	25	LIGHT TURNS RED AT THIS LEVEL
+low-light	word	30%	30	LIGHT TURNS RED AT THIS LEVEL
+charge-limit	battery	-	-	CHARGING STOPS AT THIS LEVEL
+passthrough	battery	-	-	RUNS FROM USB WITHOUT CHARGING THE BATTERY
+pictures	word	BESIDE		SHOWS BOX ART NEXT TO THE LIST
+pictures	word	BEHIND	behind	SHOWS BOX ART BEHIND THE LIST
+pictures	word	IN ROWS	rows	SHOWS SMALL BOX ART BY EVERY NAME
+pictures	word	OFF	off	SHOWS THE LIST WITHOUT BOX ART
+menu-sound	word	OFF		THE MENU MAKES NO SOUND
+menu-sound	word	CLICKS	clicks	CLICKS EVERY TIME YOU PRESS
+menu-sound	word	MUSIC	music	PLAYS BIRD/MUSIC, OR OUR TUNE
+menu-sound	word	BOTH	both	PLAYS CLICKS AND MUSIC
+haptics	word	OFF		THE MENU DOESN'T VIBRATE
+haptics	word	LIGHT	light	VIBRATES LIGHTLY AS YOU MOVE
+haptics	word	MEDIUM	medium	VIBRATES AS YOU MOVE
+haptics	word	STRONG	strong	VIBRATES STRONGLY AS YOU MOVE
+screensaver	word	OFF		THE MENU ONLY DIMS
+screensaver	word	ON	on	STARTS AFTER 1 MIN, DIMS AFTER 5
+read-ahead	word	OFF		LOADS A GAME WHEN YOU PRESS A
+read-ahead	word	ON	on	LOADS GAMES FASTER BUT USES MORE BATTERY
+ds-3d	word	DS SIZE		3D LOOKS AS SHARP AS ON A REAL DS
+ds-3d	word	SHARPER	sharper	SHARPER, BUT HEAVY GAMES MAY STUTTER
+game-clips	word	OFF		SHOWS ONLY THE PICTURE
+game-clips	word	ON	on	PLAYS A SHORT VIDEO NEXT TO THE LIST
+home-style	word	EVERYTHING		SHOWS PLAY, LISTEN, READ AND MORE
+home-style	word	GAMES	games	PUTS YOUR GAMES FIRST
+home-style	word	SYSTEMS	systems	PUTS YOUR CONSOLES FIRST
 tile-1	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 tile-2	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 tile-3	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
@@ -240,6 +240,12 @@ as-settings	AS IN SETTINGS
 as-its-system	AS ITS SYSTEM
 saves-note	EACH KEEPS ITS OWN SAVES
 rom-set-note	SOME GAMES FAIL ON THE OTHER
+mgba-most	PLAYED THE MOST: SAFEST
+mgba-sound	SOUND AT 65 KHZ
+arqgba-cpu	CPU ABOUT HALF AS BUSY
+arqgba-sound	SOUND AT 32 KHZ
+arqgba-new	NEW: TRIED IN 7 GAMES
+arqgba-saves	IN-GAME SAVES CARRY OVER
 opens	OPENS
 fastest	FASTEST
 all-extras	WITH ALL EXTRAS

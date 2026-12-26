@@ -416,7 +416,16 @@ static int look_startup(void) {
     return 1;
 }
 
+/* A look that reads pictures of its own defines LK_WORKS and lk_wants() and
+ * lk_work(): one piece of reading at a time, once the buttons have rested. */
+#ifdef LK_WORKS
+static int lk_wants(void);
+static int lk_work(void); /* 1: the screen changed */
+static u64 fk_rest;
+static void look_input(void) { fk_rest = boot_ms() + 150U; }
+#else
 static void look_input(void) {}
+#endif
 
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
@@ -424,7 +433,16 @@ static u64 look_poll_timeout(u64 timeout_ms) {
 #ifdef LK_IDLE
     if (fk_at.shown && lk_idle_wanted()) return 0U;
 #endif
-    if ((!fk_at.started && !fk_at.entered) || saver || menu_dim_level) return timeout_ms;
+    if (saver || menu_dim_level) return timeout_ms;
+    if (!fk_at.started && !fk_at.entered) {
+#ifdef LK_WORKS
+        if (fk_at.shown && lk_wants()) {
+            wait = fk_rest > now ? fk_rest - now : 0U;
+            if (wait < timeout_ms) return wait;
+        }
+#endif
+        return timeout_ms;
+    }
     wait = fk_at.next > now ? fk_at.next - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
 }
@@ -440,7 +458,14 @@ static void look_service(void) {
         return;
     }
 #endif
-    if ((!fk_at.started && !fk_at.entered) || saver || menu_dim_level || now < fk_at.next) return;
+    if (saver || menu_dim_level) return;
+    if (!fk_at.started && !fk_at.entered) {
+#ifdef LK_WORKS
+        if (fk_at.shown && now >= fk_rest && lk_wants() && look_screen() && lk_work()) fk_frame_at(now);
+#endif
+        return;
+    }
+    if (now < fk_at.next) return;
     fk_at.next = now + LK_FRAME_MS;
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     fk_frame_at(now);

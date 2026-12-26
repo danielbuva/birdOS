@@ -5,11 +5,11 @@ Joining Wi-Fi	正在连接WI-FI
 B CANCEL	B 取消
 B STOP	B 停止
 Getting lists: game %d of %d	获取列表：第%d个游戏，共%d个
-Handing in %d of %d	正在上传 %d / %d
+Sending result %d of %d	正在上传 %d / %d
 Asking RetroAchievements	正在询问 RETROACHIEVEMENTS
-RetroAchievements wants you to sign in again. Nothing is lost: %zu waits on the card.	RETROACHIEVEMENTS 要求重新登录。什么都没丢：卡上有 %zu 项待上传。
-RetroAchievements wants you to sign in again. Nothing is lost: %zu wait on the card.	RETROACHIEVEMENTS 要求重新登录。什么都没丢：卡上有 %zu 项待上传。
-RetroAchievements didn't answer. What you earned stays on the card and goes next time.	RETROACHIEVEMENTS 没有回应。已获得的留在卡上，下次再上传。
+RetroAchievements wants you to sign in again. Nothing is lost: %zu is waiting on the card.	RETROACHIEVEMENTS 要求重新登录。什么都没丢：卡上有 %zu 项待上传。
+RetroAchievements wants you to sign in again. Nothing is lost: %zu are waiting on the card.	RETROACHIEVEMENTS 要求重新登录。什么都没丢：卡上有 %zu 项待上传。
+RetroAchievements didn't answer. What you earned stays on the card and is sent next time.	RETROACHIEVEMENTS 没有回应。已获得的留在卡上，下次再上传。
 NOT YET	暂不
 DONE	完成
 On my phone	用手机
@@ -18,7 +18,7 @@ SIGN IN	登录
 USER NAME	用户名
 Your name on retroachievements.org	你在 RETROACHIEVEMENTS.ORG 的名字
 PASSWORD	密码
-It is sent once and never kept	只发送一次，绝不保存
+Sent once and never saved	只发送一次，绝不保存
 Signing in	正在登录
 RetroAchievements didn't answer. Try again in a moment.	RETROACHIEVEMENTS 没有回应。请稍后再试。
 That didn't work.	没有成功。
@@ -26,14 +26,14 @@ EARNED	已获得
 This list is damaged. Update your games to get it again.	这个列表已损坏。更新游戏即可重新获取。
 A WHAT TO DO   B BACK	A 要做什么   B 返回
 MY GAMES	我的游戏
-No game has its list yet. Play one, then update. Or get the lists of all games at once.	还没有游戏有列表。玩一个再更新，或一次获取全部列表。
+No game has its list yet. Play one and update, or get the lists for all your games now.	还没有游戏有列表。玩一个再更新，或一次获取全部列表。
 ACHIEVEMENTS / MY GAMES	成就 / 我的游戏
 A OPEN   B BACK	A 打开   B 返回
 ACHIEVEMENTS / WHAT COUNTS	成就 / 什么算数
-What you earn is kept on the card, also when the power goes, and handed in the next time you are online.	获得的成就保存在卡上，断电也不丢，下次联网时上传。
-Hand in within 14 days. Later ones still count, but with the day they were handed in.	请在14天内上传。之后仍算数，但按上传日计。
+What you earn is kept on the card, even if the power goes, and sent the next time you are online.	获得的成就保存在卡上，断电也不丢，下次联网时上传。
+Send them in within 14 days. Later ones still count, but they are dated the day you send them.	请在14天内上传。之后仍算数，但按上传日计。
 Everything counts as casual (softcore). Hardcore, leaderboards and time played don't, because RetroAchievements can't check them without a connection.	一律按休闲模式（SOFTCORE）计。硬核、排行榜和游戏时长不算，因为离线时无法核实。
-A game needs its list first. Games you played last get theirs whenever you are online.	游戏要先有列表。最近玩过的会在联网时自动获取。
+Each game needs its list first. Recently played games get theirs when you're online.	游戏要先有列表。最近玩过的会在联网时自动获取。
 Not for DS games, arcade games in the MAME folder, and .7z files.	不支持DS游戏、MAME文件夹里的街机游戏和.7Z文件。
 B BACK	B 返回
 Sign in	登录
@@ -46,23 +46,23 @@ Sign in again	重新登录
 Earn RetroAchievements while you play, also without Wi-Fi.	边玩边拿 RETROACHIEVEMENTS，没有WI-FI也行。
 A OPEN   B LEAVE	A 打开   B 离开
 Get lists for all games?	获取全部游戏列表？
-It reads each game once, which takes a while for big discs. You can stop at any time and go on later.	每个游戏读一次，大光盘要花些时间。可随时停止，以后再继续。
+This reads each game once, which is slow for big discs. You can stop any time and finish later.	每个游戏读一次，大光盘要花些时间。可随时停止，以后再继续。
 GET THEM	获取
 NOT NOW	暂不
 Sign out?	退出登录？
-Games stop collecting. What waits stays on the card and goes when you sign in again.	游戏不再记录成就。待上传的留在卡上，重新登录后上传。
+Games will stop earning. What you have stays on the card and is sent when you sign in again.	游戏不再记录成就。待上传的留在卡上，重新登录后上传。
 SIGN OUT	退出
 STAY	保留
 Signing out	正在退出
-THE BATTERY CAN NOT BE READ	无法读取电池
+CAN'T READ THE BATTERY	无法读取电池
  ON THE CABLE	 插着线
 NOW	现在
 LEFT IF YOU PLAY	游戏还可用
 LEFT IN THE MENU AND APPS	菜单和应用还可用
 %d%% IN %ld H	%d%% 用时 %ld 小时
-NOT ENOUGH USE YET	使用时间还不够
-LOST WHILE ASLEEP	休眠中耗掉
-ESTIMATES FROM HOW FAST THE PERCENT FELL LATELY. THIS HANDHELD CAN NOT MEASURE ITS CURRENT.	按最近电量下降速度估算。本机无法测量电流。
+NOT USED ENOUGH YET	使用时间还不够
+USED WHILE ASLEEP	休眠中耗掉
+ESTIMATED FROM HOW FAST THE BATTERY DRAINED RECENTLY. THIS HANDHELD CAN'T MEASURE ITS POWER USE.	按最近电量下降速度估算。本机无法测量电流。
 24 H AGO	24小时前
 NOTHING RECORDED YET	还没有记录
 BATTERY	电池
@@ -70,14 +70,14 @@ THE LAST DAY	最近一天
 A FULL CHARGE LASTS	充满可用
 A GAME APPEARS AFTER IT HAS USED 5% OF THE BATTERY	游戏用掉5%电量后才会出现
 L1 R1 PAGES   B BACK	L1 R1 翻页   B 返回
-SCREEN COLOURS	屏幕色彩
-THIS SCREEN DOES NOT TAKE COLOUR SETTINGS	此屏幕不支持色彩设置
-A CHANGE   Y USUAL   B BACK	A 更改   Y 默认   B 返回
+SCREEN COLORS	屏幕色彩
+THIS SCREEN CAN'T CHANGE ITS COLORS	此屏幕不支持色彩设置
+A CHANGE   Y RESET   B BACK	A 更改   Y 默认   B 返回
 SETTING NOT SAVED	设置未保存
 NIGHT LIGHT	夜间护眼
 NIGHT HOURS	夜间时段
-COLOURS	色彩
-COLOUR BLIND	色盲辅助
+COLORS	色彩
+COLOR BLIND	色盲辅助
 EXTRA DIM	超暗
 OFF	关
 LOW	低
@@ -88,7 +88,7 @@ ALWAYS	始终
 NORMAL	正常
 VIVID	鲜艳
 SOFT	柔和
-GREY	灰
+GRAY	灰
 AMBER	琥珀
 GREEN	绿
 RED WEAK	红色弱
@@ -113,14 +113,14 @@ CAN'T OPEN THIS PAGE	无法打开此页面
 NOT SAFE TO OPEN	打开不安全
 THIS LINK NEEDS ANOTHER PROGRAM	此链接需要其他程序
 NOT POSSIBLE HERE	这里做不到
-The browser can't see the files on your card, so it can't send one.	浏览器看不到卡上的文件，所以无法发送。
+The browser can't see the files on your card, so it can't upload one.	浏览器看不到卡上的文件，所以无法发送。
 SAVED: %s	已保存：%s
 NOT SAVED: %s	未保存：%s
 There is not enough room on the card.	卡上空间不足。
 DOWNLOADING %s	正在下载 %s
-The card could not store it.	卡无法存储。
+Couldn't save it to the card.	卡无法存储。
 You stopped it.	你停止了下载。
-The connection broke off.	连接中断了。
+The connection was lost.	连接中断了。
 NOW: 	当前： 
 FOR EXAMPLE  ITCH.IO  OR  SNAKE GAME	例如  ITCH.IO  或  SNAKE GAME
 ADDRESS OR SEARCH	网址或搜索
@@ -138,7 +138,7 @@ Jump to the next link or field	跳到下一个链接或输入框
 LEFT STICK	左摇杆
 Move the pointer	移动指针
 RIGHT STICK	右摇杆
-Press what has the ring	点按圈出的内容
+Select what's highlighted	点按圈出的内容
 Back, or stop loading	后退，或停止载入
 Type an address or search	输入网址或搜索
 Your pages	你的页面
@@ -146,7 +146,7 @@ Text smaller, bigger	缩小、放大文字
 A page up, down	上下翻页
 BUTTONS	按键
 STOP THE DOWNLOAD?	停止下载？
-A download is still running. Leaving ends it.	下载仍在进行。离开会结束它。
+A download is still running. If you leave, it stops.	下载仍在进行。离开会结束它。
 LEAVE	离开
 YOUR PAGES	你的页面
 REMOVE FROM YOUR PAGES	从你的页面移除
@@ -160,7 +160,7 @@ ON	开
 SCRIPTS	脚本
 STAY SIGNED IN	保持登录
 LEAVE THE BROWSER	退出浏览器
-OFF: EVERYTHING IS FORGOTTEN WHEN YOU LEAVE	关：离开时忘记一切
+OFF: SIGNS YOU OUT WHEN YOU LEAVE	关：离开时忘记一切
 FASTER PAGES, FEWER TRACKERS	页面更快，跟踪更少
 OFF: LIGHTER, BUT MANY SITES NEED THEM	关：更轻快，但很多网站需要它
 A OPEN   B BACK TO THE PAGE	A 打开   B 返回页面
@@ -169,7 +169,7 @@ The browser forgets all sign-ins and starts again.	浏览器将忘记所有登�
 FORGET	忘记
 KEEP THEM	保留
 STAY SIGNED IN?	保持登录？
-Sites can then recognise you, and whoever has this handheld is signed in too. The browser starts again.	网站会认出你，拿到本机的人也是已登录状态。浏览器将重启。
+Sites can then recognize you, and whoever has this handheld is signed in too. The browser starts again.	网站会认出你，拿到本机的人也是已登录状态。浏览器将重启。
 YES	是
 NO	否
 BACK TO %s	返回 %s
@@ -190,7 +190,7 @@ CANCEL	取消
 LEAVE THIS PAGE?	离开此页面？
 What you typed there may be lost.	你输入的内容可能丢失。
 THIS PAGE STOPPED	页面已停止
-It needed more memory than there is, or made a mistake. Everything else is fine.	它需要的内存太多，或出了错。其他一切正常。
+It ran out of memory or crashed. Everything else is fine.	它需要的内存太多，或出了错。其他一切正常。
 TEXT %d%%	文字 %d%%
 STOPPED	已停止
 STARTING...	正在启动...
@@ -222,10 +222,10 @@ OCTOBER	十月
 NOVEMBER	十一月
 DECEMBER	十二月
 NOT SAVED	未保存
-The card could not be written. Alarms and timers will not survive leaving.	无法写卡。离开后闹钟和倒计时会丢失。
+Couldn't write to the card. Alarms and timers will be lost when you leave.	无法写卡。离开后闹钟和倒计时会丢失。
 A SAVE   B CANCEL   ARROWS CHANGE	A 保存   B 取消   方向键更改
 AT %s	%s
-A STOP   X AGAIN IN 9 MINUTES	A 停止   X 9分钟后再响
+A STOP   X SNOOZE 9 MINUTES	A 停止   X 9分钟后再响
 A STOP	A 停止
 DATE	日期
 YEAR, MONTH, DAY	年、月、日
@@ -233,8 +233,7 @@ TIME	时间
 HOURS FROM 00 TO 23	小时 00 到 23
 NO SUCH DAY	没有这一天
 That month is shorter. Nothing was changed.	那个月较短。未做更改。
-NOT KEPT	未保存
-The clock chip did not take the time. It may be wrong after a restart.	时钟芯片没有接受时间。重启后可能不准。
+The clock didn't save the time. It may be wrong after a restart.	时钟芯片没有接受时间。重启后可能不准。
 WHERE ARE YOU?	你在哪里？
 A CITY WITH YOUR TIME	与你时间相同的城市
 SOUND: BELL	声音：铃声
@@ -264,34 +263,34 @@ WEEKDAYS	工作日
 WEEKEND	周末
 A SAVE   B CANCEL   Y DELETE	A 保存   B 取消   Y 删除
 RINGS ON THE GREEN DAYS	绿色的日子响铃
-RINGS ONCE. GO RIGHT FOR DAYS	只响一次。向右选日期
-UP AND DOWN TURN A DAY ON AND OFF	上下键开关某一天
+RINGS ONCE. PRESS RIGHT TO PICK DAYS	只响一次。向右选日期
+UP OR DOWN TURNS A DAY ON OR OFF	上下键开关某一天
 DELETE	删除
 Delete this alarm?	删除此闹钟？
-RINGS WITH THE LID CLOSED, NOT WHEN SWITCHED OFF	合盖会响，关机不响
+RINGS WITH THE LID CLOSED, BUT NOT WHEN OFF	合盖会响，关机不响
 A NEW   L1 R1 CLOCK, TIMER   B BACK	A 新建   L1 R1 时钟、倒计时   B 返回
 A ON, OFF   X CHANGE   B BACK	A 开关   X 更改   B 返回
 HOURS, MINUTES, SECONDS	时、分、秒
 A START   ARROWS CHANGE   B BACK	A 开始   方向键更改   B 返回
 A PAUSE   X 1 MORE MINUTE   Y END   B BACK	A 暂停   X 加1分钟   Y 结束   B 返回
-A GO ON   X 1 MORE MINUTE   Y END   B BACK	A 继续   X 加1分钟   Y 结束   B 返回
+A RESUME   X 1 MORE MINUTE   Y END   B BACK	A 继续   X 加1分钟   Y 结束   B 返回
 RINGS %s	%s 响铃
-GO AND PLAY. IT RINGS IN A GAME TOO	去玩吧。游戏中也会响
+GO PLAY. IT RINGS DURING GAMES TOO	去玩吧。游戏中也会响
 PAUSED	已暂停
 LAP %d	第%d圈
-A STOP   X LAP   B BACK, IT RUNS ON	A 停止   X 计圈   B 返回，继续计时
-A GO ON   Y RESET   B BACK	A 继续   Y 清零   B 返回
+A STOP   X LAP   B BACK, KEEPS RUNNING	A 停止   X 计圈   B 返回，继续计时
+A RESUME   Y RESET   B BACK	A 继续   Y 清零   B 返回
 A START   B BACK	A 开始   B 返回
 CALENDAR	日历
 ARROWS MOVE   A TODAY   Y WEEK   B BACK	方向键移动   A 今天   Y 周视图   B 返回
 TIMER DONE. A VOLUME KEY STOPS IT	倒计时结束。按音量键停止
-ALARM %s. VOLUME DOWN STOPS, UP GIVES 9 MINUTES	闹钟 %s。音量减停止，音量加再睡9分钟
-AGAIN IN 9 MINUTES	9分钟后再响
+ALARM %s. VOL DOWN: STOP, VOL UP: SNOOZE	闹钟 %s。音量减停止，音量加再睡9分钟
+SNOOZED FOR 9 MINUTES	9分钟后再响
 FILE SHARING	文件共享
 The card is full.	卡已满。
 Connected. Choose files on your phone or computer.	已连接。请在手机或电脑上选择文件。
 FIVE WRONG CODES	五次错误代码
-Somebody typed five wrong codes, so the door is shut.	有人输错了五次代码，已关闭入口。
+Turned off after five wrong codes.	有人输错了五次代码，已关闭入口。
 NEW CODE	新代码
 Another program is still changing files. Try again in a moment.	另一个程序仍在改动文件。请稍后再试。
 The page couldn't start.	页面无法启动。
@@ -300,12 +299,12 @@ Looking for Wi-Fi again...	正在重新寻找WI-FI...
 Connecting to Wi-Fi...	正在连接WI-FI...
 B DONE	B 完成
 STILL SENDING	仍在发送
-A file is on its way. Stop it?	文件正在传输。要停止吗？
+A file is still transferring. Stop it?	文件正在传输。要停止吗？
 Turning Wi-Fi off...	正在关闭WI-FI...
 Not enough space	空间不足
-The card didn't take it	卡没有接受
-START puts %d item here, SELECT forgets it	START 把%d项放这里，SELECT 放弃
-START puts %d items here, SELECT forgets them	START 把%d项放这里，SELECT 放弃
+Couldn't write to the card	卡没有接受
+START: put %d item here   SELECT: cancel	START：把%d项放这里   SELECT：取消
+START: put %d items here   SELECT: cancel	START：把%d项放这里   SELECT：取消
 Nothing here yet	这里还没有内容
 FILES	文件
 A OPEN   X MORE   Y MARK   B BACK	A 打开   X 更多   Y 标记   B 返回
@@ -323,9 +322,8 @@ NEW FOLDER	新建文件夹
 DELETE?	删除？
 DELETING	正在删除
 USE THIS SAVE AGAIN?	重新使用此存档？
-The one in place now stays as another old save.	现有的存档会保留为另一个旧存档。
+Your current save is kept as an older save.	现有的存档会保留为另一个旧存档。
 USE IT	使用
-LEAVE IT	不用
 SAVE	保存
 PUT IN ITS PLACE	放到位
 GOODBYE	再见
@@ -337,17 +335,16 @@ This card has no Wi-Fi	此卡没有WI-FI
 Couldn't join Wi-Fi	无法连接WI-FI
 Downloading...	正在下载...
 The download didn't work	下载失败
-The file isn't the one listed	文件与清单不符
+The download doesn't match. Try again	下载的文件不对，请重试
 Couldn't unpack it. Is the card full?	解压失败。卡满了吗？
-Couldn't write to the card	无法写卡
 ON CARD	已在卡上
 A GET   X GET ALL   B BACK	A 下载   X 全部   B 返回
-It is on your card	已在你的卡上
-Saved. It is in Play	已保存。在“游戏”中
+Already on your card	已在你的卡上
+Saved. Find it in Play	已保存。在“游戏”中
 GET ALL	全部下载
 Download every game of this system?	下载此机种的所有游戏？
 The list of games is missing.	缺少游戏列表。
-Homebrew its authors let anyone share	作者允许分享的自制游戏
+Free games their makers let anyone share	作者允许分享的自制游戏
 A OPEN   B EXIT	A 打开   B 退出
 Jump to	跳到
 This file can't be read.	无法读取此文件。
@@ -361,9 +358,8 @@ A OK	A 好
 SPACE	空格
 A TYPE  B DELETE  Y PAGE  X HIDE  START DONE	A 输入  B 删除  Y 换页  X 隐藏  START 完成
 A TYPE  B DELETE  Y PAGE  X SPACE  START DONE	A 输入  B 删除  Y 换页  X 空格  START 完成
-THERE IS NO ROOM FOR MORE	放不下更多了
-L1 AND R1 MOVE IN THE TEXT	L1和R1在文字中移动
-B GOES BACK	B 返回
+NO ROOM FOR MORE	放不下更多了
+L1 R1 MOVE THE CURSOR	L1和R1在文字中移动
 SHARP	清晰
 LIGHT	轻量
 BY LETTER	按字母
@@ -372,15 +368,15 @@ RACING	赛车
 Couldn't join Wi-Fi. X tries again	无法连接WI-FI。X 重试
 This system has no Wi-Fi	本机系统没有WI-FI
 The PC doesn't answer. Is it awake, and is Sunshine running?	电脑没有回应。它醒着吗？SUNSHINE开着吗？
-The PC no longer has this one. The list is being read again.	电脑上已没有这一项。正在重新读取列表。
+That game isn't on the PC any more. Reloading the list.	电脑上已没有这一项。正在重新读取列表。
 The PC couldn't start it. Look at the PC's own screen: it may ask something.	电脑无法启动它。看看电脑屏幕：可能在等你确认。
 The PC answered, but the stream didn't come through. Allow Sunshine in the PC's firewall.	电脑有回应，但画面没传来。请在电脑防火墙放行SUNSHINE。
 No picture arrived. Allow Sunshine in the PC's firewall.	没收到画面。请在电脑防火墙放行SUNSHINE。
 The PC refuses to show protected content.	电脑拒绝显示受保护内容。
-The connection broke off. A on the game continues where it was.	连接中断。在游戏上按A继续。
+The connection was lost. Press A on the game to resume.	连接中断。在游戏上按A继续。
 PAIR	配对
 On the PC, open Sunshine from the tray icon, or this page in a browser:	在电脑上从托盘图标打开SUNSHINE，或在浏览器打开此页：
-Your browser warns once, because the page is your PC's own. Then pick this handheld and type:	浏览器会警告一次，因为页面来自你的电脑。然后选本机并输入：
+Your browser will warn you once, which is normal for your own PC. Then pick this handheld and type:	浏览器会警告一次，因为页面来自你的电脑。然后选本机并输入：
 Or do it on your phone	或用手机完成
 Waiting for the code...	等待代码...
 NOT PAIRED	未配对
@@ -396,7 +392,7 @@ Starting the stream...	正在开始串流...
 The stream didn't start.	串流未能开始。
 STREAM ENDED	串流结束
 Closing it on the PC...	正在电脑上关闭...
-Asleep? A wakes it	睡着了？A 唤醒
+Asleep? Press A to wake it	睡着了？A 唤醒
 Reading its games...	正在读取游戏...
 A PLAY   X CLOSE THE GAME   B BACK	A 开始玩   X 关闭游戏   B 返回
 A PLAY   B BACK	A 开始玩   B 返回
@@ -431,14 +427,14 @@ THE PC IS SLOW TO SEND ITS PICTURE	电脑传画面太慢
 TOO MUCH FOR THE HANDHELD. TRY A LIGHTER PICTURE	本机吃不消。试试更轻的画质
 NOTES	笔记
 Couldn't save the note. Is the card full?	笔记保存失败。卡满了吗？
-This game's note file holds more than this screen can keep, so it is only shown.	此游戏的笔记超出本屏能处理的量，只能查看。
+This game's notes are too long to edit here, so you can only read them.	此游戏的笔记超出本屏能处理的量，只能查看。
 Couldn't make the page for the phone.	无法生成手机页面。
 Couldn't start the page for the phone.	无法启动手机页面。
 NOTE FROM PHONE	手机发来的笔记
 Scan this with your phone.	用手机扫描。
 Your phone is there. Write the note on it.	手机已连上。请在手机上写笔记。
 What you type is encrypted with this code.	你输入的内容用此代码加密。
-No note came.	没有收到笔记。
+No note arrived.	没有收到笔记。
 SEND FROM YOUR PHONE	从手机发送
 WRITE A NOTE	写笔记
 No notes. The menu is locked.	没有笔记。菜单已锁定。
@@ -453,34 +449,36 @@ NEW NOTE	新建笔记
 HACK	改版
 TRANSLATION	汉化翻译
 TRANSLATIONS AND HACKS	翻译和改版
+Checking your games	正在查看你的游戏
 Looking at your games	正在查看你的游戏
 NOT MADE	未制作
 WAITING	等待中
-It is being made. It waits while a game runs or this screen is open.	正在制作。游戏运行或本屏打开时会等待。
+It's being made. It pauses while a game runs or this screen is open.	正在制作。游戏运行或本屏打开时会等待。
 STOP IT	停止
 BACK	返回
 MAKE IT	制作
 MADE	已制作
 MADE FROM A PATCH	由补丁制作
-Get the patch there. Put it next to the game with the game's name, and it is added by itself.	去那里下载补丁，用游戏名放在游戏旁边，会自动添加。
-Looking at your game	正在查看你的游戏
+Get the patch there. Put it next to the game, give it the same name, and it's added for you.	去那里下载补丁，用游戏名放在游戏旁边，会自动添加。
+Checking your game	正在查看你的游戏
 There is no list on this card yet. Start Patches from the menu once.	卡上还没有清单。请从菜单打开一次PATCHES。
-None is known for this version of the game.	此版本游戏没有已知补丁。
-None is known for your games.	你的游戏没有已知补丁。
+No patches found for this version of the game.	此版本游戏没有已知补丁。
+No patches found for your games.	你的游戏没有已知补丁。
 Looked up on the handheld. Nothing is sent.	在本机上查询，不发送任何内容。
 TOO BIG TO OPEN	太大无法打开
-THIS KIND CAN'T BE SHOWN	无法显示此类型
+CAN'T SHOW THIS KIND OF FILE	无法显示此类型
 DAMAGED FILE	文件已损坏
 %d OF %d	%d / %d
-A LOOK   L1 R1 PAGE   START ALL IN TURN   B FOLDERS	A 查看   L1 R1 翻页   START 轮播   B 文件夹
-A LOOK   L1 R1 PAGE   START ALL IN TURN   B BACK	A 查看   L1 R1 翻页   START 轮播   B 返回
+A VIEW   L1 R1 PAGE   START SLIDESHOW   B FOLDERS	A 查看   L1 R1 翻页   START 轮播   B 文件夹
+A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK	A 查看   L1 R1 翻页   START 轮播   B 返回
 %d OF %d%s	%d / %d%s
   OPENING	  正在打开
-A CLOSER  ARROWS MOVE  Y TURN  X HIDE THIS  B WHOLE PICTURE	A 放大  方向键移动  Y 旋转  X 隐藏  B 整图
-A CLOSER  ARROWS NEXT  Y TURN  X HIDE THIS  B BACK	A 放大  方向键切换  Y 旋转  X 隐藏  B 返回
+A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT	A 放大  方向键移动  Y 旋转  X 隐藏  B 整图
+A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK	A 放大  方向键切换  Y 旋转  X 隐藏  B 返回
 START PICTURE	开机图片
 SHOW THIS WHEN THE HANDHELD STARTS?	开机时显示这张图？
 NOW CHOOSE IT AT MANAGE > APPEARANCE > START PICTURE	到 管理 > 外观 > 开机图片 选择它
+COULDN'T SAVE IT	无法保存
 IT COULD NOT BE SAVED	无法保存
 PHOTOS	照片
 No pictures yet.	还没有图片。
@@ -493,9 +491,9 @@ EFFECT	滤镜
 ONE GAME	单个游戏
 BLACK AROUND THE PICTURE	画面四周为黑色
 SLATE	石板灰
-A DARK GREY FRAME	深灰色边框
+A DARK GRAY FRAME	深灰色边框
 SHELL	机壳
-A FRAME IN THE MACHINE'S COLOUR	主机配色的边框
+A FRAME IN THE MACHINE'S COLOR	主机配色的边框
 GLOW	光晕
 A SOFT LIGHT AROUND THE PICTURE	画面周围的柔光
 THE PICTURE AS IT IS	原样显示
@@ -504,20 +502,20 @@ DARK LINES. USES WHOLE STEPS	暗线条。使用整数缩放
 LCD GRID	液晶网格
 A HANDHELD'S SCREEN. USES WHOLE STEPS	模拟掌机屏幕。使用整数缩放
 ORIGINAL	原始
-AS THE SYSTEM SHOWED IT	按原机显示
+THE CONSOLE'S ORIGINAL SHAPE	按原机显示
 FILL	铺满
-STRETCHED OVER THE WHOLE SCREEN	拉伸到整个屏幕
+STRETCHED TO FILL THE SCREEN	拉伸到整个屏幕
 SQUARE	方形像素
 EVERY PIXEL AS WIDE AS IT IS HIGH	每个像素宽高相等
 AS LARGE AS THE SCREEN ALLOWS	在屏幕允许内最大
 ALL PIXELS THE SAME SIZE, OFTEN WITH A BORDER	像素大小一致，常带黑边
 SHARP PIXELS	锐利像素
 SMOOTHED PIXELS	平滑像素
-AS ALL	同全部
-AS SYSTEM	同机种
-THE CARD COULD NOT BE WRITTEN	无法写卡
-WHAT ALL SYSTEMS SAY	所有机种的设置
-WHAT THE SYSTEM SAYS	该机种的设置
+SAME AS ALL	同全部
+SAME AS SYSTEM	同机种
+COULDN'T WRITE TO THE CARD	无法写卡
+USE THE ALL SYSTEMS SETTING	所有机种的设置
+USE THE SYSTEM'S SETTING	该机种的设置
 ALL SYSTEMS	所有机种
 NO EFFECT	无滤镜
 NO FRAME	无边框
@@ -565,7 +563,7 @@ MY	我的
 SO FAR	至今
 GAMES	游戏
 DAYS	天
-MOSTLY %s.  %d NEW.  LONGEST RUN OF DAYS: %d.	最常玩 %s。新游戏 %d 个。最长连续 %d 天。
+MOSTLY %s.  %d NEW.  LONGEST STREAK: %d DAYS.	最常玩 %s。新游戏 %d 个。最长连续 %d 天。
 PLAYTIME / GAMES	游戏时长 / 游戏
 PLAYTIME / SYSTEMS	游戏时长 / 机种
 PLAYTIME / HISTORY	游戏时长 / 记录
@@ -585,8 +583,8 @@ A DETAILS   X PERIOD   L1 R1 VIEW   B BACK	A 详情   X 时段   L1 R1 视图   
 X PERIOD   L1 R1 VIEW   B BACK	X 时段   L1 R1 视图   B 返回
 A OPEN   X DAY WEEK MONTH   L1 R1 VIEW   B BACK	A 打开   X 日周月   L1 R1 视图   B 返回
 SAVED	已保存
-IT IS IN PHOTOS, IN MY YEAR. FILE SHARING CAN SEND IT ON.	在照片的「我的一年」中。可用文件共享发出去。
-THE CARD COULD NOT TAKE IT.	卡无法接收。
+FIND IT IN PHOTOS, UNDER MY YEAR. FILE SHARING CAN SEND IT.	在照片的「我的一年」中。可用文件共享发出去。
+COULDN'T WRITE TO THE CARD.	卡无法接收。
 SCREEN TIME A DAY	每日屏幕时间
 BEDTIME	就寝时间
 UNTIL	直到
@@ -594,20 +592,20 @@ AT THE LIMIT	到达上限时
 CODE	代码
 USED TODAY	今天已用
 SLEEP	休眠
-TELL ME	提醒
+JUST TELL ME	提醒
 SET	已设置
 SCREEN LIMITS	屏幕限制
-A GAME IS NEVER CLOSED. NO SAVE IS TOUCHED.	游戏绝不会被关闭，存档绝不会被改动。
+GAMES ARE NEVER CLOSED AND SAVES ARE NEVER TOUCHED.	游戏绝不会被关闭，存档绝不会被改动。
 LEFT RIGHT CHANGE   B BACK	左右更改   B 返回
 ENTER CODE	输入代码
 NEW CODE AGAIN	再输一次新代码
-NOT THE SAME	两次不一致
+CODES DON'T MATCH	两次不一致
 NO CODE WAS SET.	未设置代码。
 PLAYTIME	游戏时长
-This station's address doesn't work	此电台地址无效
-Couldn't load. A tries again	载入失败。A 重试
+This station isn't working	此电台地址无效
+Couldn't load. Press A to try again	载入失败。A 重试
 Loading...	载入中...
-Press Y on a station to keep it here	在电台上按Y收藏到这里
+Press Y on a station to add it here	在电台上按Y收藏到这里
 A PLAY   X STOP   Y FAVORITE   L1 R1 NEXT   B BACK	A 播放   X 停止   Y 收藏   L1 R1 下一个   B 返回
 No stations found	没有找到电台
 Couldn't save the favorite	收藏保存失败
@@ -632,7 +630,7 @@ Password, new each time	密码，每次都不同
 First time, your computer should show	首次连接时电脑应显示
 Someone is	有人正在
 Several are	多人正在
-Waiting. Off when you leave.	等待中。离开即关闭。
+Waiting. Turns off when you leave.	等待中。离开即关闭。
 B TURN OFF	B 关闭
 THIS WI-FI HAS NO PASSWORD	此WI-FI没有密码
 Anyone nearby can join it and try to get in. Turn remote access on anyway?	附近任何人都能加入并尝试进入。仍要开启远程访问吗？
@@ -643,7 +641,7 @@ TURN OFF	关闭
 The handheld went to sleep, so it was turned off.	本机已休眠，远程访问已关闭。
 The handheld is locked, so it was turned off.	本机已锁定，远程访问已关闭。
 The Wi-Fi network changed or was lost, so it was turned off.	WI-FI网络已更换或丢失，远程访问已关闭。
-Somebody typed five wrong passwords, so the door is shut.	有人输错五次密码，已关闭入口。
+Turned off after five wrong passwords.	有人输错五次密码，已关闭入口。
 Nobody was connected for half an hour, so it was turned off.	半小时无人连接，已关闭。
 Remote access couldn't start or stopped.	远程访问无法启动或已停止。
 Not available while the handheld is locked.	本机锁定时不可用。
@@ -724,7 +722,7 @@ A ENTER  B ESC  Y CTRL+C  X LIST  SELECT KEYS  MENU LEAVE	A 回车  B ESC  Y CTR
 BIG LETTERS	大字
 SMALL LETTERS	小字
 PUT ON THE COMMAND LINE	放到命令行
-A program is still running. Leaving ends it.	仍有程序在运行。离开会结束它。
+A program is still running. If you leave, it stops.	仍有程序在运行。离开会结束它。
 THE WHOLE SYSTEM	整个系统
 Commands here can change and delete anything on the card, also games and saves.	这里的命令能修改和删除卡上任何内容，包括游戏和存档。
 POWER	电源
@@ -747,14 +745,13 @@ REPORT SAVED	报告已保存
 ON THE BIRD-DATA DRIVE AS	在 BIRD-DATA 盘上，名为
 NO GAME OR NETWORK NAMES IN IT	不含游戏或网络名称
 REPORT NOT SAVED	报告未保存
-THE CARD COULD NOT TAKE IT	卡无法接收
 CHECK THAT BIRD-DATA HAS SPACE	请检查 BIRD-DATA 空间
 A OR B BACK	A 或 B 返回
 COULD NOT START	无法启动
 ITS FILE ON THE CARD IS DAMAGED	卡上的文件已损坏
 REPAIR IT WITH AN UPDATE	用更新修复
 NOT ON THIS CARD	此卡上没有
-THIS CARD WAS MADE WITHOUT IT	制作此卡时未包含它
+IT WASN'T ADDED TO THIS CARD	制作此卡时未包含它
 ADD IT WITH AN UPDATE	通过更新添加
 A NEXT PAGE   B BACK	A 下一页   B 返回
 CHARGE LIMIT	充电上限
@@ -763,11 +760,11 @@ A OR LEFT/RIGHT TO CHANGE   B BACK	A或左右更改   B 返回
 TOOLS / BATTERY	工具 / 电池
 LIMIT APPLIES WHEN PASSTHROUGH IS OFF	关闭直供时上限生效
 BATTERY SERVICE UNAVAILABLE	电池服务不可用
-RUN ON USB WITH CHARGING PAUSED	用USB供电，暂停充电
+RUN ON USB POWER WITHOUT CHARGING	用USB供电，暂停充电
 ADJUST IN 5% STEPS	每次调整5%
 SAVING SETTINGS	正在保存设置
 SETTINGS SAVED	设置已保存
-SETTINGS SAVE FAILED	设置保存失败
+COULDN'T SAVE THE SETTINGS	设置保存失败
 BATTERY SETTINGS READY	电池设置就绪
 OPEN	开放
 THIS ONE NEEDS A SIGN-IN THIS CAN'T DO YET	此网络需要网页登录，暂不支持
@@ -814,34 +811,34 @@ A FORGET   B KEEP	A 忘记   B 保留
 THAT'S THE LONGEST A NAME CAN BE	名称不能更长了
 THAT'S THE LONGEST A PASSWORD CAN BE	密码不能更长了
 USE 8 TO 63 CHARACTERS	请输入8到63个字符
-IT PAIRED BUT DID NOT CONNECT	已配对但未连接
+PAIRED, BUT COULDN'T CONNECT	已配对但未连接
 PAIRING FAILED. TRY AGAIN	配对失败。请重试
 BLUETOOTH IS NOT READY	蓝牙尚未就绪
-SEARCHING FAILED	搜索失败
+SEARCH FAILED	搜索失败
 NO CONTROLLER IN PAIRING MODE	没有处于配对模式的手柄
-A SWITCHES BLUETOOTH OFF	A 关闭蓝牙
-A SWITCHES BLUETOOTH ON	A 开启蓝牙
-PUT THE PAD IN PAIRING MODE, THEN A	让手柄进入配对模式，再按A
+A TURN BLUETOOTH OFF	A 关闭蓝牙
+A TURN BLUETOOTH ON	A 开启蓝牙
+PUT THE CONTROLLER IN PAIRING MODE, PRESS A	让手柄进入配对模式，再按A
 PRESS X AGAIN TO FORGET IT	再按X忘记它
-A DISCONNECTS   X FORGETS	A 断开   X 忘记
-A CONNECTS   X FORGETS	A 连接   X 忘记
+A DISCONNECT   X FORGET	A 断开   X 忘记
+A CONNECT   X FORGET	A 连接   X 忘记
 BLUETOOTH	蓝牙
 PAIR A CONTROLLER	配对手柄
 PAIRED	已配对
 SWITCHING ON	正在开启
-NO BLUETOOTH ADAPTER ANSWERED	蓝牙适配器没有回应
+BLUETOOTH DIDN'T RESPOND	蓝牙适配器没有回应
 SWITCHING OFF	正在关闭
-SWITCHING OFF FAILED	关闭失败
+COULDN'T TURN IT OFF	关闭失败
 SEARCHING. B CANCELS	搜索中。B 取消
-PAIRING CANCELLED	已取消配对
+PAIRING CANCELED	已取消配对
 PAIRED. IT RECONNECTS BY ITSELF	已配对。以后自动重连
 FORGOTTEN	已忘记
-FORGETTING FAILED	忘记失败
+COULDN'T FORGET IT	忘记失败
 DISCONNECTING	正在断开
-DISCONNECTING FAILED	断开失败
+COULDN'T DISCONNECT	断开失败
 CONNECTING. B CANCELS	连接中。B 取消
 NOT CONNECTED. IS IT SWITCHED ON?	未连接。它开机了吗？
-CANCELLED	已取消
+CANCELED	已取消
 NETWORK / BLUETOOTH	网络 / 蓝牙
 A CHOOSE   X FORGET   B BACK	A 选择   X 忘记   B 返回
 DS NEEDS DRASTIC	DS 需要 DRASTIC
@@ -861,7 +858,7 @@ The card is full or could not be written. Your saves are as they were. Make room
 SAVES	存档
 SAVING THE LAST GAME	正在保存上个游戏
 WHICH SAVE DO YOU WANT?	要用哪个存档？
-THE SAVE STAYS BEHIND	存档留在原处
+YOUR SAVE WON'T COME ALONG	存档留在原处
 ONE STEP FIRST	先做一步
 BRING YOUR SAVE ALONG?	带上你的存档吗？
 This game now runs with %s. %s has another save of it. The one you don't pick is kept.	此游戏现用%s运行。%s另有一份存档。未选的会保留。
@@ -890,17 +887,17 @@ SAVE IMPORT	存档导入
 THIS PART	此部分
 THIS EMULATOR	此模拟器
 TIME IS UP	时间到
-THAT WAS THE TIME FOR NOW. SAVES ARE ALL KEPT.	这次就到这里。存档都已保留。
+PLAY TIME IS OVER FOR NOW. YOUR SAVES ARE SAFE.	这次就到这里。存档都已保留。
 A 15 MORE MINUTES   B BACK	A 再玩15分钟   B 返回
 Five minutes left	还剩五分钟
-Time is up. Save now: sleeping in a minute	时间到。快存档：一分钟后休眠
+Time is up. Save now. Sleeping in a minute	时间到。快存档：一分钟后休眠
 Time is up	时间到
 PLAYER 1	玩家 1
 PLAYER %.9s	玩家 %.9s
 A game's last save is not on the card yet, and it is not clear whose it is. Restart: the save is kept on the card.	某游戏最后的存档还没写到卡上，且无法确定是谁的。请重启：存档会保留。
 A game's last save does not fit on the card yet. Make room, then choose again. If that does not help, start that game once more and leave it.	某游戏最后的存档放不下。请腾出空间后重选。若无效，再启动那个游戏一次并退出。
 NOT CHANGED	未更改
-The card did not take it. Maybe it is full.	卡没有接受。可能已满。
+Couldn't write to the card. It may be full.	卡没有接受。可能已满。
 GUEST	访客
 ADD A PLAYER	添加玩家
 PLAYING	游玩中
@@ -931,13 +928,12 @@ CHOOSE WHO IS PLAYING	选择谁在玩
 A PLAY   X CHANGE   B BACK	A 开始玩   X 更改   B 返回
 THIS SONG CAN NOT PLAY	无法播放此曲
 %s IS NOT ON THIS CARD	此卡上没有%s
-%s NEEDS A PART OF THE SYSTEM	%s 需要系统的一个部分
+%s NEEDS AN EXTRA PART	%s 需要系统的一个部分
 %s IS DAMAGED	%s 已损坏
 ADD IT IN SOFTWARE UPDATES.	请在软件更新中添加。
 ADD IT AGAIN IN THE APP STORE.	请在应用商店重新添加。
 %s IS NOT COMPLETE	%s 不完整
 %s CAN NOT START	%s 无法启动
-THE CARD COULD NOT BE WRITTEN.	无法写卡。
 %s STOPPED	%s 已停止
 %s FPS  %u LATE	%s帧  迟到%u
 SLOWEST %s MS	最慢 %s 毫秒
@@ -955,7 +951,7 @@ NO CONNECTION	无连接
 %s OF %s	%s / %s
 CONNECTING	正在连接
 WHICH ONE?	选哪个？
- WHAT CAME SO FAR IS KEPT.	 已下载部分会保留。
+ WHAT DOWNLOADED SO FAR IS KEPT.	 已下载部分会保留。
 NEW VERSION %s, YOU HAVE %s	新版本 %s，当前 %s
 VERSION %s	版本 %s
 %s, AND A DOWNLOAD OF %s	%s，另需下载%s
@@ -964,7 +960,7 @@ VERSION %s	版本 %s
 , NOT ENOUGH	，不够
 IN THE MENU UNDER %s	在菜单的 %s 中
 NEEDS WI-FI	需要WI-FI
-TAKE THIS ONE: %s	推荐选：%s
+WE SUGGEST: %s	推荐选：%s
 OR %s: %s	或 %s：%s
 LICENSE %s	许可 %s
 %s%s%sB BACK	%s%s%sB 返回
@@ -1011,7 +1007,7 @@ ALREADY INSTALLED	已经安装
 TOO MANY APPS	应用太多
 THE CONNECTION WAS LOST	连接断开
 TRYING AGAIN	正在重试
-IT IS NOT THERE ANY MORE	它已经不在了
+IT'S NO LONGER AVAILABLE	它已经不在了
 THIS CARD HAS NO WI-FI PART	此卡没有WI-FI部分
 DOWNLOADING	正在下载
 Bluetooth: slower to join, a bit more lag	蓝牙：加入较慢，延迟略高
@@ -1032,7 +1028,7 @@ Bluetooth did not start.	蓝牙未能启动。
 Opening the link...	正在建立连接...
 The link did not open. Try Host on shared Wi-Fi.	连接失败。请用共享WI-FI当主机。
 Getting the game ready...	正在准备游戏...
-The game could not be made ready. Open it once from Play.	游戏无法准备。请先从“游戏”打开一次。
+Couldn't get the game ready. Open it once from Play.	游戏无法准备。请先从“游戏”打开一次。
 Too many wrong codes. The link is closed.	错误代码太多。连接已关闭。
 Closing the link...	正在关闭连接...
 Not found. Check the code, and that both are on the same Wi-Fi.	未找到。请检查代码，并确认在同一WI-FI。
@@ -1056,7 +1052,7 @@ AS A FILM IN WATCH	成为“观看”里的短片
 GUIDE	攻略
 DOWNLOAD GUIDE	下载攻略
 MENU + Y OPENS IT FROM THE GAME	游戏中按 MENU + Y 打开
-FROM STRATEGYWIKI, OVER WI-FI	来自 STRATEGYWIKI，经WI-FI
+FINDS ONE OVER WI-FI	通过 Wi-Fi 查找
 WHAT YOU WROTE ABOUT THIS GAME	你为此游戏写的内容
 PATCHES	补丁
 TRANSLATIONS AND HACKS FOR THIS GAME	此游戏的翻译和改版
@@ -1070,8 +1066,8 @@ A AGAIN TO DO IT	再按A执行
 DAY	天
 AUTO	自动
 REPLACES THE ONE SAVED	替换已存的
-KEEPS THE OLDER ONES	保留较旧的
-THIS PLACE IS FREE	此位置空闲
+YOUR OLDER SAVES STAY	旧存档会保留
+THIS SLOT IS EMPTY	此位置为空
 NOTHING SAVED HERE	这里没有存档
 UNDO LOAD	撤销读档
 BACK TO WHERE YOU WERE BEFORE LOADING	回到读档前
@@ -1079,11 +1075,10 @@ UNDO SAVE	撤销存档
 BRINGS BACK THE STATE THAT WAS REPLACED	恢复被替换的即时存档
 KEEP THIS SONG	保留这首曲子
 PUTS IT IN LISTEN	放进“听”
-PERFORMANCE	性能显示
-SPEED AND LOAD WHILE YOU PLAY THIS GAME	游戏时显示速度和负载
-MENU AND D-PAD MOVE IT, MENU AND R3 CHANGE IT	MENU+方向键移动，MENU+R3切换
+SHOW STATS	显示数据
+FPS AND SYSTEM INFO ON SCREEN	在屏幕上显示 FPS 和系统信息
 RESTART GAME	重新开始游戏
-WHAT ISN'T SAVED IN THE GAME IS LOST	游戏内未保存的进度会丢失
+UNSAVED PROGRESS WILL BE LOST	未保存的进度将丢失
 ALL SETTINGS	全部设置
 PICTURE, BUTTONS, CHEATS, DISCS, THIS SYSTEM'S OPTIONS	画面、按键、金手指、光盘、本机种选项
 PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS	画面、按键、金手指、本游戏选项
@@ -1092,12 +1087,6 @@ NEXT 	接着：
 STAY 	保持 
 NOT CHECKED BY A READER YET	尚未经母语读者检查
 ADD IT IN MANAGE, SOFTWARE	请在管理的软件中添加
-Y AUTO PICTURES: ON   B BACK	Y 自动图片: 开   B 返回
-Y AUTO PICTURES: OFF   B BACK	Y 自动图片: 关   B 返回
-X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X 查看   Y 自动图片: 开   B 返回
-X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X 查看   Y 自动图片: 关   B 返回
-Y AUTO PICTURES: ON   B STOP, KEEPS WHAT IS DONE	Y 自动图片: 开   B 停止，保留已完成的
-Y AUTO PICTURES: OFF   B STOP, KEEPS WHAT IS DONE	Y 自动图片: 关   B 停止，保留已完成的
 Shall I find pictures for new games, whenever Wi-Fi is on?	开着 Wi-Fi 时，要自动找新游戏的图片吗？
 PICTURES FOR YOUR GAMES	游戏图片
 Get pictures for new	要自动获取
@@ -1106,5 +1095,38 @@ Only while Wi-Fi is on anyway.	只在 Wi-Fi 已开启时进行。
 Never while you play.	游戏时绝不进行。
 A YES   B NO	A 是   B 否
 New games get theirs while Wi-Fi is on.	开着 Wi-Fi 时，新游戏会获得图片。
-SELECT SCREENSHOTS: ON	SELECT 游戏截图: 开
-SELECT SCREENSHOTS: OFF	SELECT 游戏截图: 关
+START SETTINGS   B BACK	START 设置   B 返回
+X SHOW THEM   START SETTINGS   B BACK	X 查看   START 设置   B 返回
+START SETTINGS   B STOP, SAVE AND QUIT	START 设置   B 停止，保存并退出
+ARCADE DATABASE	街机数据库
+SOURCES	来源
+BOX ART	游戏封面
+SCREENSHOTS	游戏截图
+DESCRIPTIONS	游戏简介
+REGION	地区
+REPLACE OLD ART	替换旧图片
+SYSTEMS	机种
+GET ART AUTOMATICALLY	自动获取图片
+EUROPE	欧洲
+JAPAN	日本
+ALL	全部
+Make a Client ID and a Client Secret at dev.twitch.tv	在 dev.twitch.tv 创建 Client ID 和 Secret
+Your key is in your SteamGridDB preferences	密钥在你的 SteamGridDB 设置里
+USE YOUR PHONE	使用手机
+TYPE IT HERE	在这里输入
+CLIENT ID	CLIENT ID
+From dev.twitch.tv, under your application	来自 dev.twitch.tv 的应用页面
+CLIENT SECRET	CLIENT SECRET
+From the same page	来自同一页面
+API KEY	API 密钥
+From your SteamGridDB preferences	来自你的 SteamGridDB 设置
+SIGN IN AGAIN	重新登录
+This one can't be used yet.	这个还不能用。
+Arcade games only. By motoschifo, adb.arcadeitalia.net	仅限街机。motoschifo, adb.arcadeitalia.net
+Sources are tried from the top.	从上到下依次查找。
+A PUT IT HERE   B CANCEL	A 放在这里   B 取消
+X MOVE   B BACK	X 移动   B 返回
+A SIGN IN   X MOVE   Y ON/OFF   B BACK	A 登录   X 移动   Y 开/关   B 返回
+A MOVE   Y ON/OFF   B BACK	A 移动   Y 开/关   B 返回
+SCRAPER SETTINGS	封面设置
+A CHANGE   B BACK	A 更改   B 返回

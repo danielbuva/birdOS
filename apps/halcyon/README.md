@@ -8,7 +8,7 @@ State: in the source, **on no unit**, not in build 20. Computer and emulated-han
 
 The idea of one shape that changes to fit what it holds comes from
 [Tide Island](https://github.com/enhaoswen/Tide-island), which was itself inspired by a phone feature. The name, shape,
-colours, bird, drawing and code here are our own, and none of Tide Island's code or art is used.
+colors, bird, drawing and code here are our own, and none of Tide Island's code or art is used.
 
 ## Buttons
 
@@ -32,7 +32,7 @@ movement from where it is. At rest nothing wakes the processor. Moving the light
 | `-DHALCYON_MOTION=0` | Never |
 
 It never moves unless a button was pressed, so at a start nobody touches, the first two draw the same frames. They
-differ only when a press lands before applications are ready (2026-12-24: build both, decide afterwards).
+differ only when a press lands before applications are ready (2026-12-24: build both, decide afterward).
 
 ## Cost
 

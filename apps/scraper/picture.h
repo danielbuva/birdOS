@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* A downloaded PNG to the two stored sizes, one row at a time: a 2000x3000
+/* A downloaded PNG or JPEG to the two stored sizes, one row at a time: a 2000x3000
  * scan never lies in memory as pixels. */
 #ifndef BIRD_PICTURE_H
 #define BIRD_PICTURE_H
@@ -7,6 +7,8 @@
 #include <setjmp.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <jpeglib.h>
 #include <stdlib.h>
 #include <string.h>
 #include "bird-art.h"
@@ -195,13 +197,53 @@ static void png_take(png_structp png, png_bytep to, size_t size)
 static void png_quiet(png_structp png, png_const_charp text) { (void)png, (void)text; }
 static void png_stop(png_structp png, png_const_charp text) { (void)text; png_longjmp(png, 1); }
 
+/* The stored size: within the room the menu has, never made larger. */
+static bool fitted(struct shrink *s)
+{
+    s->w = s->from_w, s->h = s->from_h;
+    if (s->w > ART_WIDTH || s->h > ART_HEIGHT) {
+        if (s->w * ART_HEIGHT >= s->h * ART_WIDTH)
+            s->h = (s->h * ART_WIDTH + s->w / 2) / s->w, s->w = ART_WIDTH;
+        else
+            s->w = (s->w * ART_HEIGHT + s->h / 2) / s->h, s->h = ART_HEIGHT;
+        if (s->w < 8 || s->h < 8)
+            return false;
+    }
+    return true;
+}
+
+/* The fitted pixels to blocks, large and small. sums: the shrinker's room. */
+static bool stored(struct picture *out, const struct shrink *s, const uint8_t *rgb, uint32_t *sums)
+{
+    unsigned lw = art_small(s->w), lh = art_small(s->h), w3 = s->w, h3 = s->h;
+    size_t large = art_bytes(w3, h3), small = art_bytes(lw, lh);
+    uint8_t *blocks = malloc(large + small);
+    uint8_t *little = malloc((size_t)lw * lh * 3);
+    if (!blocks || !little) {
+        free(blocks), free(little);
+        return false;
+    }
+    blocks_encode(blocks, rgb, w3, h3);
+    struct shrink t = { .from_w = w3, .from_h = h3, .w = lw, .h = lh, .out = little, .sum = sums, .line = sums + w3 * 3 };
+    memset(sums, 0, ((size_t)w3 * 6 + 6) * sizeof(uint32_t));
+    for (unsigned y = 0; y < h3; y++)
+        shrink_row(&t, rgb + (size_t)y * w3 * 3);
+    blocks_encode(blocks + large, little, lw, lh);
+    out->width = w3, out->height = h3, out->blocks = blocks, out->size = large + small;
+    free(little);
+    return true;
+}
+
+static bool jpeg_make(struct picture *out, const uint8_t *data, size_t size);
+
 /* `cart`: the label of a PICO-8 cartridge, which is a picture itself. */
 static bool picture_make(struct picture *out, const uint8_t *data, size_t size, bool cart)
 {
+    if (size > 3 && data[0] == 0xff && data[1] == 0xd8)
+        return !cart && jpeg_make(out, data, size);
     struct png_from from = { data, size, 0 };
     struct shrink s = { 0 };
-    uint8_t *volatile row = NULL, *volatile rgb = NULL, *volatile blocks = NULL;
-    uint8_t *volatile little = NULL;
+    uint8_t *volatile row = NULL, *volatile rgb = NULL;
     uint32_t *volatile sums = NULL, *volatile whole = NULL;
     png_structp png = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, png_stop, png_quiet);
     png_infop info = png ? png_create_info_struct(png) : NULL;
@@ -212,7 +254,7 @@ static bool picture_make(struct picture *out, const uint8_t *data, size_t size, 
     if (!info || setjmp(png_jmpbuf(png))) {
 fail:
         png_destroy_read_struct(&png, info ? &info : NULL, NULL);
-        free(row), free(rgb), free(blocks), free(little), free(sums), free(whole);
+        free(row), free(rgb), free(sums), free(whole);
         return false;
     }
     png_set_user_limits(png, 6000, 6000);
@@ -239,15 +281,8 @@ fail:
             goto fail;
         x0 = 16, y0 = 24, s.from_w = s.from_h = 128;
     }
-    s.w = s.from_w, s.h = s.from_h;
-    if (s.w > ART_WIDTH || s.h > ART_HEIGHT) {
-        if (s.w * ART_HEIGHT >= s.h * ART_WIDTH)
-            s.h = (s.h * ART_WIDTH + s.w / 2) / s.w, s.w = ART_WIDTH;
-        else
-            s.w = (s.w * ART_HEIGHT + s.h / 2) / s.h, s.h = ART_HEIGHT;
-        if (s.w < 8 || s.h < 8)
-            goto fail;
-    }
+    if (!fitted(&s))
+        goto fail;
     row = malloc(stride);
     rgb = malloc((size_t)s.w * s.h * 3);
     sums = calloc((size_t)s.w * 6 + 6, sizeof(uint32_t));
@@ -269,21 +304,60 @@ fail:
         if (y >= y0)
             shrink_row(&s, line + x0 * 3);
     }
-    unsigned lw = art_small(s.w), lh = art_small(s.h), w3 = s.w, h3 = s.h;
-    size_t large = art_bytes(w3, h3), small = art_bytes(lw, lh);
-    blocks = malloc(large + small);
-    little = malloc((size_t)lw * lh * 3);
-    if (!blocks || !little)
+    if (!stored(out, &s, rgb, sums))
         goto fail;
-    blocks_encode(blocks, rgb, w3, h3);
-    struct shrink t = { .from_w = w3, .from_h = h3, .w = lw, .h = lh, .out = little, .sum = sums, .line = sums + w3 * 3 };
-    memset(sums, 0, ((size_t)w3 * 6 + 6) * sizeof(uint32_t));
-    for (unsigned y = 0; y < h3; y++)
-        shrink_row(&t, rgb + (size_t)y * w3 * 3);
-    blocks_encode(blocks + large, little, lw, lh);
-    out->width = w3, out->height = h3, out->blocks = blocks, out->size = large + small;
     png_destroy_read_struct(&png, &info, NULL);
-    free(row), free(rgb), free(little), free(sums), free(whole);
+    free(row), free(rgb), free(sums), free(whole);
+    return true;
+}
+
+/* ---- JPEG, as IGDB and SteamGridDB hand them out ---- */
+
+struct jpeg_stop { struct jpeg_error_mgr manager; jmp_buf back; };
+static void jpeg_fail(j_common_ptr c) { longjmp(((struct jpeg_stop *)c->err)->back, 1); }
+static void jpeg_quiet(j_common_ptr c) { (void)c; }
+
+static bool jpeg_make(struct picture *out, const uint8_t *data, size_t size)
+{
+    struct jpeg_decompress_struct j;
+    struct jpeg_stop stop;
+    struct shrink s = { 0 };
+    uint8_t *volatile row = NULL, *volatile rgb = NULL;
+    uint32_t *volatile sums = NULL;
+    memset(out, 0, sizeof(*out));
+    j.err = jpeg_std_error(&stop.manager);
+    stop.manager.error_exit = jpeg_fail, stop.manager.output_message = jpeg_quiet;
+    if (setjmp(stop.back)) {
+fail:
+        jpeg_destroy_decompress(&j);
+        free(row), free(rgb), free(sums);
+        return false;
+    }
+    jpeg_create_decompress(&j);
+    jpeg_mem_src(&j, (unsigned char *)data, size);
+    jpeg_read_header(&j, TRUE);
+    if (j.image_width < 8 || j.image_height < 8 || j.image_width > 6000 || j.image_height > 6000)
+        goto fail;
+    j.out_color_space = JCS_RGB;
+    jpeg_start_decompress(&j);
+    s.from_w = j.output_width, s.from_h = j.output_height;
+    if (j.output_components != 3 || !fitted(&s))
+        goto fail;
+    row = malloc((size_t)s.from_w * 3);
+    rgb = malloc((size_t)s.w * s.h * 3);
+    sums = calloc((size_t)s.w * 6 + 6, sizeof(uint32_t));
+    if (!row || !rgb || !sums)
+        goto fail;
+    s.out = rgb, s.sum = sums, s.line = sums + s.w * 3;
+    while (j.output_scanline < j.output_height) {
+        JSAMPROW line = row;
+        jpeg_read_scanlines(&j, &line, 1);
+        shrink_row(&s, row);
+    }
+    if (!stored(out, &s, rgb, sums))
+        goto fail;
+    jpeg_destroy_decompress(&j);
+    free(row), free(rgb), free(sums);
     return true;
 }
 #endif

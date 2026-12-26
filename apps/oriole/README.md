@@ -1,9 +1,10 @@
 # Oriole
 
-A theme for the menu as a card catalog drawer. Every row is a tabbed index card; the chosen one stands
-up out of the drawer with what is inside typed on it, or for a game its picture, system, year, kind,
-maker and players, as far as they are known. The cards already leafed past stand behind it and the ones
-to come in front. An oriole weaves a hanging nest.
+A theme for the menu as a card catalog drawer. Every row is a tabbed index card;
+the chosen one stands up out of the drawer with what is inside typed on it, or
+for a game its system, year, kind, players, maker and picture, as far as they
+are known. The cards already leafed past stand behind it and the ones to come lie
+over its foot.
 
 State: in the source, **on no unit**. It runs on a computer.
 
@@ -15,12 +16,14 @@ seven tiles up. At rest nothing moves.
 
 ## Cost
 
-A frame is composed whole and only the lines that differ are written.
+A frame is composed whole and only the lines that differ are written. It keeps
+no drawing of a background.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 1.1 million |
-| Fantail's moving frame, a heavy look, for scale | 6.1 million |
+| A frame composed, on average over the look's frames | 1.8 million |
+| Everything up to the first picture at rest | about 9 million |
+| The early-start program, packed | about 260 KB |
 
 **Never measured on a handheld.**
 

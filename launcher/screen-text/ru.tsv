@@ -5,11 +5,11 @@ Joining Wi-Fi	ПОДКЛЮЧЕНИЕ WI-FI
 B CANCEL	B ОТМЕНА
 B STOP	B СТОП
 Getting lists: game %d of %d	СПИСКИ: ИГРА %d ИЗ %d
-Handing in %d of %d	СДАЧА %d ИЗ %d
+Sending result %d of %d	СДАЧА %d ИЗ %d
 Asking RetroAchievements	ЗАПРОС К RETROACHIEVEMENTS
-RetroAchievements wants you to sign in again. Nothing is lost: %zu waits on the card.	RETROACHIEVEMENTS ПРОСИТ ВОЙТИ СНОВА. НИЧЕГО НЕ ПОТЕРЯНО: НА КАРТЕ ОЖИДАЕТ: %zu.
-RetroAchievements wants you to sign in again. Nothing is lost: %zu wait on the card.	RETROACHIEVEMENTS ПРОСИТ ВОЙТИ СНОВА. НИЧЕГО НЕ ПОТЕРЯНО: НА КАРТЕ ОЖИДАЮТ: %zu.
-RetroAchievements didn't answer. What you earned stays on the card and goes next time.	RETROACHIEVEMENTS НЕ ОТВЕТИЛ. ПОЛУЧЕННОЕ ОСТАНЕТСЯ НА КАРТЕ И УЙДЕТ В СЛЕДУЮЩИЙ РАЗ.
+RetroAchievements wants you to sign in again. Nothing is lost: %zu is waiting on the card.	RETROACHIEVEMENTS ПРОСИТ ВОЙТИ СНОВА. НИЧЕГО НЕ ПОТЕРЯНО: НА КАРТЕ ОЖИДАЕТ: %zu.
+RetroAchievements wants you to sign in again. Nothing is lost: %zu are waiting on the card.	RETROACHIEVEMENTS ПРОСИТ ВОЙТИ СНОВА. НИЧЕГО НЕ ПОТЕРЯНО: НА КАРТЕ ОЖИДАЮТ: %zu.
+RetroAchievements didn't answer. What you earned stays on the card and is sent next time.	RETROACHIEVEMENTS НЕ ОТВЕТИЛ. ПОЛУЧЕННОЕ ОСТАНЕТСЯ НА КАРТЕ И УЙДЕТ В СЛЕДУЮЩИЙ РАЗ.
 NOT YET	ПОКА НЕТ
 DONE	ГОТОВО
 On my phone	С ТЕЛЕФОНА
@@ -18,7 +18,7 @@ SIGN IN	ВОЙТИ
 USER NAME	ИМЯ ПОЛЬЗОВАТЕЛЯ
 Your name on retroachievements.org	ВАШЕ ИМЯ НА RETROACHIEVEMENTS.ORG
 PASSWORD	ПАРОЛЬ
-It is sent once and never kept	ОТПРАВЛЯЕТСЯ ОДИН РАЗ И НЕ ХРАНИТСЯ
+Sent once and never saved	ОТПРАВЛЯЕТСЯ ОДИН РАЗ И НЕ ХРАНИТСЯ
 Signing in	ВХОД
 RetroAchievements didn't answer. Try again in a moment.	RETROACHIEVEMENTS НЕ ОТВЕТИЛ. ПОПРОБУЙТЕ ЧУТЬ ПОЗЖЕ.
 That didn't work.	НЕ ПОЛУЧИЛОСЬ.
@@ -26,14 +26,14 @@ EARNED	ПОЛУЧЕНО
 This list is damaged. Update your games to get it again.	СПИСОК ПОВРЕЖДЕН. ОБНОВИТЕ ИГРЫ, ЧТОБЫ ПОЛУЧИТЬ ЕГО СНОВА.
 A WHAT TO DO   B BACK	A ЧТО ДЕЛАТЬ   B НАЗАД
 MY GAMES	МОИ ИГРЫ
-No game has its list yet. Play one, then update. Or get the lists of all games at once.	НИ У ОДНОЙ ИГРЫ НЕТ СПИСКА. СЫГРАЙТЕ И ОБНОВИТЕ ИЛИ ВОЗЬМИТЕ ВСЕ СПИСКИ СРАЗУ.
+No game has its list yet. Play one and update, or get the lists for all your games now.	НИ У ОДНОЙ ИГРЫ НЕТ СПИСКА. СЫГРАЙТЕ И ОБНОВИТЕ ИЛИ ВОЗЬМИТЕ ВСЕ СПИСКИ СРАЗУ.
 ACHIEVEMENTS / MY GAMES	ДОСТИЖЕНИЯ / МОИ ИГРЫ
 A OPEN   B BACK	A ОТКРЫТЬ   B НАЗАД
 ACHIEVEMENTS / WHAT COUNTS	ДОСТИЖЕНИЯ / ЧТО ИДЕТ В ЗАЧЕТ
-What you earn is kept on the card, also when the power goes, and handed in the next time you are online.	ПОЛУЧЕННОЕ ХРАНИТСЯ НА КАРТЕ, ДАЖЕ БЕЗ ПИТАНИЯ, И СДАЕТСЯ, КОГДА ВЫ В СЕТИ.
-Hand in within 14 days. Later ones still count, but with the day they were handed in.	СДАЙТЕ ЗА 14 ДНЕЙ. ПОЗЖЕ ТОЖЕ ЗАСЧИТАЮТ, НО ДНЕМ СДАЧИ.
+What you earn is kept on the card, even if the power goes, and sent the next time you are online.	ПОЛУЧЕННОЕ ХРАНИТСЯ НА КАРТЕ, ДАЖЕ БЕЗ ПИТАНИЯ, И СДАЕТСЯ, КОГДА ВЫ В СЕТИ.
+Send them in within 14 days. Later ones still count, but they are dated the day you send them.	СДАЙТЕ ЗА 14 ДНЕЙ. ПОЗЖЕ ТОЖЕ ЗАСЧИТАЮТ, НО ДНЕМ СДАЧИ.
 Everything counts as casual (softcore). Hardcore, leaderboards and time played don't, because RetroAchievements can't check them without a connection.	ВСЕ ИДЕТ КАК ОБЫЧНЫЙ РЕЖИМ (SOFTCORE). ХАРДКОР, РЕКОРДЫ И ВРЕМЯ ИГРЫ - НЕТ: БЕЗ СЕТИ ИХ НЕ ПРОВЕРИТЬ.
-A game needs its list first. Games you played last get theirs whenever you are online.	СНАЧАЛА ИГРЕ НУЖЕН СПИСОК. НЕДАВНИЕ ИГРЫ ПОЛУЧАЮТ ЕГО, КОГДА ВЫ В СЕТИ.
+Each game needs its list first. Recently played games get theirs when you're online.	СНАЧАЛА ИГРЕ НУЖЕН СПИСОК. НЕДАВНИЕ ИГРЫ ПОЛУЧАЮТ ЕГО, КОГДА ВЫ В СЕТИ.
 Not for DS games, arcade games in the MAME folder, and .7z files.	НЕ ДЛЯ ИГР DS, АРКАД В ПАПКЕ MAME И ФАЙЛОВ .7Z.
 B BACK	B НАЗАД
 Sign in	ВОЙТИ
@@ -46,23 +46,23 @@ Sign in again	ВОЙТИ СНОВА
 Earn RetroAchievements while you play, also without Wi-Fi.	ПОЛУЧАЙТЕ RETROACHIEVEMENTS В ИГРЕ, ДАЖЕ БЕЗ WI-FI.
 A OPEN   B LEAVE	A ОТКРЫТЬ   B ВЫЙТИ
 Get lists for all games?	ВЗЯТЬ СПИСКИ ВСЕХ ИГР?
-It reads each game once, which takes a while for big discs. You can stop at any time and go on later.	КАЖДАЯ ИГРА ЧИТАЕТСЯ ОДИН РАЗ, БОЛЬШИЕ ДИСКИ ДОЛГО. МОЖНО ОСТАНОВИТЬ И ПРОДОЛЖИТЬ ПОЗЖЕ.
+This reads each game once, which is slow for big discs. You can stop any time and finish later.	КАЖДАЯ ИГРА ЧИТАЕТСЯ ОДИН РАЗ, БОЛЬШИЕ ДИСКИ ДОЛГО. МОЖНО ОСТАНОВИТЬ И ПРОДОЛЖИТЬ ПОЗЖЕ.
 GET THEM	ВЗЯТЬ
 NOT NOW	НЕ СЕЙЧАС
 Sign out?	ВЫЙТИ?
-Games stop collecting. What waits stays on the card and goes when you sign in again.	ИГРЫ ПЕРЕСТАНУТ СЧИТАТЬ. ОЖИДАЮЩЕЕ ОСТАНЕТСЯ НА КАРТЕ И УЙДЕТ ПОСЛЕ ВХОДА.
+Games will stop earning. What you have stays on the card and is sent when you sign in again.	ИГРЫ ПЕРЕСТАНУТ СЧИТАТЬ. ОЖИДАЮЩЕЕ ОСТАНЕТСЯ НА КАРТЕ И УЙДЕТ ПОСЛЕ ВХОДА.
 SIGN OUT	ВЫЙТИ
 STAY	ОСТАТЬСЯ
 Signing out	ВЫХОД
-THE BATTERY CAN NOT BE READ	БАТАРЕЯ НЕ ЧИТАЕТСЯ
+CAN'T READ THE BATTERY	БАТАРЕЯ НЕ ЧИТАЕТСЯ
  ON THE CABLE	 НА КАБЕЛЕ
 NOW	СЕЙЧАС
 LEFT IF YOU PLAY	ОСТАЛОСЬ В ИГРЕ
 LEFT IN THE MENU AND APPS	ОСТАЛОСЬ В МЕНЮ И ПРОГРАММАХ
 %d%% IN %ld H	%d%% ЗА %ld Ч
-NOT ENOUGH USE YET	ПОКА МАЛО ДАННЫХ
-LOST WHILE ASLEEP	УШЛО ВО СНЕ
-ESTIMATES FROM HOW FAST THE PERCENT FELL LATELY. THIS HANDHELD CAN NOT MEASURE ITS CURRENT.	ОЦЕНКА ПО ТОМУ, КАК ПАДАЛ ПРОЦЕНТ. КОНСОЛЬ НЕ УМЕЕТ ИЗМЕРЯТЬ ТОК.
+NOT USED ENOUGH YET	ПОКА МАЛО ДАННЫХ
+USED WHILE ASLEEP	УШЛО ВО СНЕ
+ESTIMATED FROM HOW FAST THE BATTERY DRAINED RECENTLY. THIS HANDHELD CAN'T MEASURE ITS POWER USE.	ОЦЕНКА ПО ТОМУ, КАК ПАДАЛ ПРОЦЕНТ. КОНСОЛЬ НЕ УМЕЕТ ИЗМЕРЯТЬ ТОК.
 24 H AGO	24 Ч НАЗАД
 NOTHING RECORDED YET	ПОКА НИЧЕГО НЕ ЗАПИСАНО
 BATTERY	БАТАРЕЯ
@@ -70,14 +70,14 @@ THE LAST DAY	ПОСЛЕДНИЙ ДЕНЬ
 A FULL CHARGE LASTS	ПОЛНОГО ЗАРЯДА ХВАТАЕТ
 A GAME APPEARS AFTER IT HAS USED 5% OF THE BATTERY	ИГРА ПОЯВИТСЯ, КОГДА ПОТРАТИТ 5% БАТАРЕИ
 L1 R1 PAGES   B BACK	L1 R1 СТРАНИЦЫ   B НАЗАД
-SCREEN COLOURS	ЦВЕТА ЭКРАНА
-THIS SCREEN DOES NOT TAKE COLOUR SETTINGS	ЭТОТ ЭКРАН НЕ МЕНЯЕТ ЦВЕТА
-A CHANGE   Y USUAL   B BACK	A ИЗМЕНИТЬ   Y ОБЫЧНЫЕ   B НАЗАД
+SCREEN COLORS	ЦВЕТА ЭКРАНА
+THIS SCREEN CAN'T CHANGE ITS COLORS	ЭТОТ ЭКРАН НЕ МЕНЯЕТ ЦВЕТА
+A CHANGE   Y RESET   B BACK	A ИЗМЕНИТЬ   Y ОБЫЧНЫЕ   B НАЗАД
 SETTING NOT SAVED	НЕ СОХРАНЕНО
 NIGHT LIGHT	НОЧНОЙ СВЕТ
 NIGHT HOURS	НОЧНЫЕ ЧАСЫ
-COLOURS	ЦВЕТА
-COLOUR BLIND	ДАЛЬТОНИЗМ
+COLORS	ЦВЕТА
+COLOR BLIND	ДАЛЬТОНИЗМ
 EXTRA DIM	ОЧЕНЬ ТЕМНО
 OFF	ВЫКЛ
 LOW	СЛАБО
@@ -88,7 +88,7 @@ ALWAYS	ВСЕГДА
 NORMAL	ОБЫЧНО
 VIVID	ЯРКО
 SOFT	МЯГКО
-GREY	СЕРЫЙ
+GRAY	СЕРЫЙ
 AMBER	ЯНТАРЬ
 GREEN	ЗЕЛЕНЫЙ
 RED WEAK	СЛАБЫЙ КРАСНЫЙ
@@ -113,14 +113,14 @@ CAN'T OPEN THIS PAGE	СТРАНИЦУ НЕ ОТКРЫТЬ
 NOT SAFE TO OPEN	ОТКРЫВАТЬ НЕБЕЗОПАСНО
 THIS LINK NEEDS ANOTHER PROGRAM	ССЫЛКЕ НУЖНА ДРУГАЯ ПРОГРАММА
 NOT POSSIBLE HERE	ЗДЕСЬ НЕЛЬЗЯ
-The browser can't see the files on your card, so it can't send one.	БРАУЗЕР НЕ ВИДИТ ФАЙЛЫ НА КАРТЕ И НЕ МОЖЕТ ИХ ОТПРАВЛЯТЬ.
+The browser can't see the files on your card, so it can't upload one.	БРАУЗЕР НЕ ВИДИТ ФАЙЛЫ НА КАРТЕ И НЕ МОЖЕТ ИХ ОТПРАВЛЯТЬ.
 SAVED: %s	СОХРАНЕНО: %s
 NOT SAVED: %s	НЕ СОХРАНЕНО: %s
 There is not enough room on the card.	НА КАРТЕ МАЛО МЕСТА.
 DOWNLOADING %s	ЗАГРУЗКА %s
-The card could not store it.	КАРТА НЕ СМОГЛА СОХРАНИТЬ.
+Couldn't save it to the card.	КАРТА НЕ СМОГЛА СОХРАНИТЬ.
 You stopped it.	ВЫ ОСТАНОВИЛИ ЗАГРУЗКУ.
-The connection broke off.	СВЯЗЬ ОБОРВАЛАСЬ.
+The connection was lost.	СВЯЗЬ ОБОРВАЛАСЬ.
 NOW: 	СЕЙЧАС: 
 FOR EXAMPLE  ITCH.IO  OR  SNAKE GAME	НАПРИМЕР  ITCH.IO  ИЛИ  SNAKE GAME
 ADDRESS OR SEARCH	АДРЕС ИЛИ ПОИСК
@@ -138,7 +138,7 @@ Jump to the next link or field	К СЛЕДУЮЩЕЙ ССЫЛКЕ ИЛИ ПОЛ�
 LEFT STICK	ЛЕВЫЙ СТИК
 Move the pointer	ДВИГАТЬ УКАЗАТЕЛЬ
 RIGHT STICK	ПРАВЫЙ СТИК
-Press what has the ring	НАЖАТЬ ОТМЕЧЕННОЕ
+Select what's highlighted	НАЖАТЬ ОТМЕЧЕННОЕ
 Back, or stop loading	НАЗАД ИЛИ СТОП ЗАГРУЗКИ
 Type an address or search	НАБРАТЬ АДРЕС ИЛИ ЗАПРОС
 Your pages	ВАШИ СТРАНИЦЫ
@@ -146,7 +146,7 @@ Text smaller, bigger	ТЕКСТ МЕЛЬЧЕ, КРУПНЕЕ
 A page up, down	СТРАНИЦА ВВЕРХ, ВНИЗ
 BUTTONS	КНОПКИ
 STOP THE DOWNLOAD?	ОСТАНОВИТЬ ЗАГРУЗКУ?
-A download is still running. Leaving ends it.	ЗАГРУЗКА ЕЩЕ ИДЕТ. ВЫХОД ПРЕРВЕТ ЕЕ.
+A download is still running. If you leave, it stops.	ЗАГРУЗКА ЕЩЕ ИДЕТ. ВЫХОД ПРЕРВЕТ ЕЕ.
 LEAVE	ВЫЙТИ
 YOUR PAGES	ВАШИ СТРАНИЦЫ
 REMOVE FROM YOUR PAGES	УБРАТЬ ИЗ ВАШИХ СТРАНИЦ
@@ -160,7 +160,7 @@ ON	ВКЛ
 SCRIPTS	СКРИПТЫ
 STAY SIGNED IN	НЕ ВЫХОДИТЬ
 LEAVE THE BROWSER	ЗАКРЫТЬ БРАУЗЕР
-OFF: EVERYTHING IS FORGOTTEN WHEN YOU LEAVE	ВЫКЛ: ПРИ ВЫХОДЕ ВСЕ ЗАБЫВАЕТСЯ
+OFF: SIGNS YOU OUT WHEN YOU LEAVE	ВЫКЛ: ПРИ ВЫХОДЕ ВСЕ ЗАБЫВАЕТСЯ
 FASTER PAGES, FEWER TRACKERS	СТРАНИЦЫ БЫСТРЕЕ, МЕНЬШЕ СЛЕЖКИ
 OFF: LIGHTER, BUT MANY SITES NEED THEM	ВЫКЛ: ЛЕГЧЕ, НО МНОГИМ САЙТАМ ОНИ НУЖНЫ
 A OPEN   B BACK TO THE PAGE	A ОТКРЫТЬ   B К СТРАНИЦЕ
@@ -169,7 +169,7 @@ The browser forgets all sign-ins and starts again.	БРАУЗЕР ЗАБУДЕТ
 FORGET	ЗАБЫТЬ
 KEEP THEM	ОСТАВИТЬ
 STAY SIGNED IN?	НЕ ВЫХОДИТЬ ИЗ САЙТОВ?
-Sites can then recognise you, and whoever has this handheld is signed in too. The browser starts again.	САЙТЫ БУДУТ ВАС УЗНАВАТЬ, И ВЛАДЕЛЕЦ КОНСОЛИ ТОЖЕ ВОЙДЕТ. БРАУЗЕР ПЕРЕЗАПУСТИТСЯ.
+Sites can then recognize you, and whoever has this handheld is signed in too. The browser starts again.	САЙТЫ БУДУТ ВАС УЗНАВАТЬ, И ВЛАДЕЛЕЦ КОНСОЛИ ТОЖЕ ВОЙДЕТ. БРАУЗЕР ПЕРЕЗАПУСТИТСЯ.
 YES	ДА
 NO	НЕТ
 BACK TO %s	НАЗАД К %s
@@ -190,7 +190,7 @@ CANCEL	ОТМЕНА
 LEAVE THIS PAGE?	УЙТИ СО СТРАНИЦЫ?
 What you typed there may be lost.	НАБРАННОЕ МОЖЕТ ПРОПАСТЬ.
 THIS PAGE STOPPED	СТРАНИЦА ОСТАНОВИЛАСЬ
-It needed more memory than there is, or made a mistake. Everything else is fine.	ЕЙ НЕ ХВАТИЛО ПАМЯТИ ИЛИ В НЕЙ ОШИБКА. ОСТАЛЬНОЕ В ПОРЯДКЕ.
+It ran out of memory or crashed. Everything else is fine.	ЕЙ НЕ ХВАТИЛО ПАМЯТИ ИЛИ В НЕЙ ОШИБКА. ОСТАЛЬНОЕ В ПОРЯДКЕ.
 TEXT %d%%	ТЕКСТ %d%%
 STOPPED	ОСТАНОВЛЕНО
 STARTING...	ЗАПУСК...
@@ -222,10 +222,10 @@ OCTOBER	ОКТЯБРЬ
 NOVEMBER	НОЯБРЬ
 DECEMBER	ДЕКАБРЬ
 NOT SAVED	НЕ СОХРАНЕНО
-The card could not be written. Alarms and timers will not survive leaving.	НЕ УДАЛОСЬ ЗАПИСАТЬ НА КАРТУ. БУДИЛЬНИКИ И ТАЙМЕРЫ ПРОПАДУТ ПРИ ВЫХОДЕ.
+Couldn't write to the card. Alarms and timers will be lost when you leave.	НЕ УДАЛОСЬ ЗАПИСАТЬ НА КАРТУ. БУДИЛЬНИКИ И ТАЙМЕРЫ ПРОПАДУТ ПРИ ВЫХОДЕ.
 A SAVE   B CANCEL   ARROWS CHANGE	A СОХРАНИТЬ   B ОТМЕНА   СТРЕЛКИ МЕНЯЮТ
 AT %s	В %s
-A STOP   X AGAIN IN 9 MINUTES	A СТОП   X ЕЩЕ РАЗ ЧЕРЕЗ 9 МИНУТ
+A STOP   X SNOOZE 9 MINUTES	A СТОП   X ЕЩЕ РАЗ ЧЕРЕЗ 9 МИНУТ
 A STOP	A СТОП
 DATE	ДАТА
 YEAR, MONTH, DAY	ГОД, МЕСЯЦ, ДЕНЬ
@@ -233,8 +233,7 @@ TIME	ВРЕМЯ
 HOURS FROM 00 TO 23	ЧАСЫ ОТ 00 ДО 23
 NO SUCH DAY	НЕТ ТАКОГО ДНЯ
 That month is shorter. Nothing was changed.	ЭТОТ МЕСЯЦ КОРОЧЕ. НИЧЕГО НЕ ИЗМЕНЕНО.
-NOT KEPT	НЕ ПРИНЯТО
-The clock chip did not take the time. It may be wrong after a restart.	МИКРОСХЕМА ЧАСОВ НЕ ПРИНЯЛА ВРЕМЯ. ПОСЛЕ ПЕРЕЗАПУСКА ОНО МОЖЕТ БЫТЬ НЕВЕРНЫМ.
+The clock didn't save the time. It may be wrong after a restart.	МИКРОСХЕМА ЧАСОВ НЕ ПРИНЯЛА ВРЕМЯ. ПОСЛЕ ПЕРЕЗАПУСКА ОНО МОЖЕТ БЫТЬ НЕВЕРНЫМ.
 WHERE ARE YOU?	ГДЕ ВЫ?
 A CITY WITH YOUR TIME	ГОРОД С ВАШИМ ВРЕМЕНЕМ
 SOUND: BELL	ЗВУК: КОЛОКОЛ
@@ -264,34 +263,34 @@ WEEKDAYS	БУДНИ
 WEEKEND	ВЫХОДНЫЕ
 A SAVE   B CANCEL   Y DELETE	A СОХРАНИТЬ   B ОТМЕНА   Y УДАЛИТЬ
 RINGS ON THE GREEN DAYS	ЗВОНИТ В ЗЕЛЕНЫЕ ДНИ
-RINGS ONCE. GO RIGHT FOR DAYS	ЗВОНИТ РАЗ. ВПРАВО - ДНИ
-UP AND DOWN TURN A DAY ON AND OFF	ВВЕРХ И ВНИЗ ВКЛЮЧАЮТ И ВЫКЛЮЧАЮТ ДЕНЬ
+RINGS ONCE. PRESS RIGHT TO PICK DAYS	ЗВОНИТ РАЗ. ВПРАВО - ДНИ
+UP OR DOWN TURNS A DAY ON OR OFF	ВВЕРХ И ВНИЗ ВКЛЮЧАЮТ И ВЫКЛЮЧАЮТ ДЕНЬ
 DELETE	УДАЛИТЬ
 Delete this alarm?	УДАЛИТЬ ЭТОТ БУДИЛЬНИК?
-RINGS WITH THE LID CLOSED, NOT WHEN SWITCHED OFF	ЗВОНИТ С ЗАКРЫТОЙ КРЫШКОЙ, НЕ В ВЫКЛЮЧЕННОЙ
+RINGS WITH THE LID CLOSED, BUT NOT WHEN OFF	ЗВОНИТ С ЗАКРЫТОЙ КРЫШКОЙ, НЕ В ВЫКЛЮЧЕННОЙ
 A NEW   L1 R1 CLOCK, TIMER   B BACK	A НОВЫЙ   L1 R1 ЧАСЫ, ТАЙМЕР   B НАЗАД
 A ON, OFF   X CHANGE   B BACK	A ВКЛ, ВЫКЛ   X ИЗМЕНИТЬ   B НАЗАД
 HOURS, MINUTES, SECONDS	ЧАСЫ, МИНУТЫ, СЕКУНДЫ
 A START   ARROWS CHANGE   B BACK	A СТАРТ   СТРЕЛКИ МЕНЯЮТ   B НАЗАД
 A PAUSE   X 1 MORE MINUTE   Y END   B BACK	A ПАУЗА   X ЕЩЕ 1 МИНУТА   Y КОНЕЦ   B НАЗАД
-A GO ON   X 1 MORE MINUTE   Y END   B BACK	A ДАЛЬШЕ   X ЕЩЕ 1 МИНУТА   Y КОНЕЦ   B НАЗАД
+A RESUME   X 1 MORE MINUTE   Y END   B BACK	A ДАЛЬШЕ   X ЕЩЕ 1 МИНУТА   Y КОНЕЦ   B НАЗАД
 RINGS %s	ЗВОНОК %s
-GO AND PLAY. IT RINGS IN A GAME TOO	ИГРАЙТЕ. ЗАЗВОНИТ И В ИГРЕ
+GO PLAY. IT RINGS DURING GAMES TOO	ИГРАЙТЕ. ЗАЗВОНИТ И В ИГРЕ
 PAUSED	ПАУЗА
 LAP %d	КРУГ %d
-A STOP   X LAP   B BACK, IT RUNS ON	A СТОП   X КРУГ   B НАЗАД, ИДЕТ ДАЛЬШЕ
-A GO ON   Y RESET   B BACK	A ДАЛЬШЕ   Y СБРОС   B НАЗАД
+A STOP   X LAP   B BACK, KEEPS RUNNING	A СТОП   X КРУГ   B НАЗАД, ИДЕТ ДАЛЬШЕ
+A RESUME   Y RESET   B BACK	A ДАЛЬШЕ   Y СБРОС   B НАЗАД
 A START   B BACK	A СТАРТ   B НАЗАД
 CALENDAR	КАЛЕНДАРЬ
 ARROWS MOVE   A TODAY   Y WEEK   B BACK	СТРЕЛКИ   A СЕГОДНЯ   Y НЕДЕЛЯ   B НАЗАД
 TIMER DONE. A VOLUME KEY STOPS IT	ТАЙМЕР ВЫШЕЛ. КНОПКА ГРОМКОСТИ ОСТАНОВИТ
-ALARM %s. VOLUME DOWN STOPS, UP GIVES 9 MINUTES	БУДИЛЬНИК %s. ТИШЕ - СТОП, ГРОМЧЕ - ЕЩЕ 9 МИН
-AGAIN IN 9 MINUTES	ЕЩЕ РАЗ ЧЕРЕЗ 9 МИНУТ
+ALARM %s. VOL DOWN: STOP, VOL UP: SNOOZE	БУДИЛЬНИК %s. ТИШЕ - СТОП, ГРОМЧЕ - ЕЩЕ 9 МИН
+SNOOZED FOR 9 MINUTES	ЕЩЕ РАЗ ЧЕРЕЗ 9 МИНУТ
 FILE SHARING	ОБМЕН ФАЙЛАМИ
 The card is full.	КАРТА ЗАПОЛНЕНА.
 Connected. Choose files on your phone or computer.	ПОДКЛЮЧЕНО. ВЫБЕРИТЕ ФАЙЛЫ НА ТЕЛЕФОНЕ ИЛИ ПК.
 FIVE WRONG CODES	ПЯТЬ НЕВЕРНЫХ КОДОВ
-Somebody typed five wrong codes, so the door is shut.	ПЯТЬ РАЗ ВВЕЛИ НЕВЕРНЫЙ КОД, ДВЕРЬ ЗАКРЫТА.
+Turned off after five wrong codes.	ВЫКЛЮЧЕНО ПОСЛЕ ПЯТИ НЕВЕРНЫХ КОДОВ.
 NEW CODE	НОВЫЙ КОД
 Another program is still changing files. Try again in a moment.	ДРУГАЯ ПРОГРАММА МЕНЯЕТ ФАЙЛЫ. ПОПРОБУЙТЕ ЧУТЬ ПОЗЖЕ.
 The page couldn't start.	СТРАНИЦА НЕ ЗАПУСТИЛАСЬ.
@@ -300,12 +299,12 @@ Looking for Wi-Fi again...	СНОВА ИЩЕМ WI-FI...
 Connecting to Wi-Fi...	ПОДКЛЮЧЕНИЕ WI-FI...
 B DONE	B ГОТОВО
 STILL SENDING	ЕЩЕ ОТПРАВЛЯЕТСЯ
-A file is on its way. Stop it?	ФАЙЛ В ПУТИ. ОСТАНОВИТЬ?
+A file is still transferring. Stop it?	ФАЙЛ В ПУТИ. ОСТАНОВИТЬ?
 Turning Wi-Fi off...	ВЫКЛЮЧАЕМ WI-FI...
 Not enough space	МАЛО МЕСТА
-The card didn't take it	КАРТА НЕ ПРИНЯЛА
-START puts %d item here, SELECT forgets it	START ПОЛОЖИТ СЮДА %d ШТ., SELECT ЗАБУДЕТ
-START puts %d items here, SELECT forgets them	START ПОЛОЖИТ СЮДА %d ШТ., SELECT ЗАБУДЕТ ИХ
+Couldn't write to the card	КАРТА НЕ ПРИНЯЛА
+START: put %d item here   SELECT: cancel	START: ВСТАВИТЬ %d   SELECT: ОТМЕНА
+START: put %d items here   SELECT: cancel	START: ВСТАВИТЬ %d   SELECT: ОТМЕНА
 Nothing here yet	ПОКА ПУСТО
 FILES	ФАЙЛЫ
 A OPEN   X MORE   Y MARK   B BACK	A ОТКРЫТЬ   X ЕЩЕ   Y ОТМЕТИТЬ   B НАЗАД
@@ -323,9 +322,8 @@ NEW FOLDER	НОВАЯ ПАПКА
 DELETE?	УДАЛИТЬ?
 DELETING	УДАЛЕНИЕ
 USE THIS SAVE AGAIN?	ВЕРНУТЬ ЭТО СОХРАНЕНИЕ?
-The one in place now stays as another old save.	ТЕКУЩЕЕ ОСТАНЕТСЯ ЕЩЕ ОДНИМ СТАРЫМ СОХРАНЕНИЕМ.
+Your current save is kept as an older save.	ТЕКУЩЕЕ ОСТАНЕТСЯ ЕЩЕ ОДНИМ СТАРЫМ СОХРАНЕНИЕМ.
 USE IT	ВЕРНУТЬ
-LEAVE IT	ОСТАВИТЬ
 SAVE	СОХРАНИТЬ
 PUT IN ITS PLACE	ПОЛОЖИТЬ НА МЕСТО
 GOODBYE	ДО СВИДАНИЯ
@@ -337,17 +335,16 @@ This card has no Wi-Fi	НА КАРТЕ НЕТ WI-FI
 Couldn't join Wi-Fi	НЕ УДАЛОСЬ ПОДКЛЮЧИТЬ WI-FI
 Downloading...	ЗАГРУЗКА...
 The download didn't work	ЗАГРУЗКА НЕ УДАЛАСЬ
-The file isn't the one listed	ФАЙЛ НЕ ТОТ, ЧТО В СПИСКЕ
+The download doesn't match. Try again	ФАЙЛ НЕ СОВПАЛ. ПОВТОРИТЕ
 Couldn't unpack it. Is the card full?	НЕ РАСПАКОВАТЬ. КАРТА ПОЛНА?
-Couldn't write to the card	НЕ ЗАПИСАТЬ НА КАРТУ
 ON CARD	НА КАРТЕ
 A GET   X GET ALL   B BACK	A ВЗЯТЬ   X ВСЕ   B НАЗАД
-It is on your card	УЖЕ НА КАРТЕ
-Saved. It is in Play	СОХРАНЕНО. ОНА В РАЗДЕЛЕ ИГРАТЬ
+Already on your card	УЖЕ НА КАРТЕ
+Saved. Find it in Play	СОХРАНЕНО. ОНА В РАЗДЕЛЕ ИГРАТЬ
 GET ALL	ВЗЯТЬ ВСЕ
 Download every game of this system?	СКАЧАТЬ ВСЕ ИГРЫ ЭТОЙ СИСТЕМЫ?
 The list of games is missing.	НЕТ СПИСКА ИГР.
-Homebrew its authors let anyone share	ХОУМБРЮ, КОТОРЫЕ АВТОРЫ РАЗРЕШАЮТ РАЗДАВАТЬ
+Free games their makers let anyone share	ХОУМБРЮ, КОТОРЫЕ АВТОРЫ РАЗРЕШАЮТ РАЗДАВАТЬ
 A OPEN   B EXIT	A ОТКРЫТЬ   B ВЫХОД
 Jump to	ПЕРЕЙТИ К
 This file can't be read.	ФАЙЛ НЕ ЧИТАЕТСЯ.
@@ -361,9 +358,8 @@ A OK	A ОК
 SPACE	ПРОБЕЛ
 A TYPE  B DELETE  Y PAGE  X HIDE  START DONE	A БУКВА  B СТЕРЕТЬ  Y СТР.  X СКРЫТЬ  START ОК
 A TYPE  B DELETE  Y PAGE  X SPACE  START DONE	A БУКВА  B СТЕРЕТЬ  Y СТР.  X ПРОБЕЛ  START ОК
-THERE IS NO ROOM FOR MORE	БОЛЬШЕ НЕ ПОМЕСТИТСЯ
-L1 AND R1 MOVE IN THE TEXT	L1 И R1 ХОДЯТ ПО ТЕКСТУ
-B GOES BACK	B НАЗАД
+NO ROOM FOR MORE	БОЛЬШЕ НЕ ПОМЕСТИТСЯ
+L1 R1 MOVE THE CURSOR	L1 И R1 ХОДЯТ ПО ТЕКСТУ
 SHARP	ЧЕТКО
 LIGHT	ЛЕГКО
 BY LETTER	ПО БУКВАМ
@@ -372,15 +368,15 @@ RACING	ГОНКИ
 Couldn't join Wi-Fi. X tries again	НЕТ WI-FI. X - ЕЩЕ РАЗ
 This system has no Wi-Fi	В СИСТЕМЕ НЕТ WI-FI
 The PC doesn't answer. Is it awake, and is Sunshine running?	ПК НЕ ОТВЕЧАЕТ. ОН НЕ СПИТ, SUNSHINE ЗАПУЩЕН?
-The PC no longer has this one. The list is being read again.	НА ПК ЭТОГО БОЛЬШЕ НЕТ. СПИСОК ЧИТАЕТСЯ ЗАНОВО.
+That game isn't on the PC any more. Reloading the list.	НА ПК ЭТОГО БОЛЬШЕ НЕТ. СПИСОК ЧИТАЕТСЯ ЗАНОВО.
 The PC couldn't start it. Look at the PC's own screen: it may ask something.	ПК НЕ СМОГ ЗАПУСТИТЬ. ПОСМОТРИТЕ НА ЕГО ЭКРАН: ВОЗМОЖНО, ОН ЧТО-ТО СПРАШИВАЕТ.
 The PC answered, but the stream didn't come through. Allow Sunshine in the PC's firewall.	ПК ОТВЕТИЛ, НО ПОТОК НЕ ДОШЕЛ. РАЗРЕШИТЕ SUNSHINE В ЕГО БРАНДМАУЭРЕ.
 No picture arrived. Allow Sunshine in the PC's firewall.	КАРТИНКА НЕ ПРИШЛА. РАЗРЕШИТЕ SUNSHINE В БРАНДМАУЭРЕ ПК.
 The PC refuses to show protected content.	ПК НЕ ПОКАЗЫВАЕТ ЗАЩИЩЕННОЕ.
-The connection broke off. A on the game continues where it was.	СВЯЗЬ ОБОРВАЛАСЬ. A НА ИГРЕ ПРОДОЛЖИТ.
+The connection was lost. Press A on the game to resume.	СВЯЗЬ ОБОРВАЛАСЬ. A НА ИГРЕ ПРОДОЛЖИТ.
 PAIR	СОПРЯЧЬ
 On the PC, open Sunshine from the tray icon, or this page in a browser:	НА ПК ОТКРОЙТЕ SUNSHINE ПО ЗНАЧКУ В ТРЕЕ ИЛИ ЭТУ СТРАНИЦУ В БРАУЗЕРЕ:
-Your browser warns once, because the page is your PC's own. Then pick this handheld and type:	БРАУЗЕР ПРЕДУПРЕДИТ ОДИН РАЗ: СТРАНИЦА ОТ ВАШЕГО ПК. ВЫБЕРИТЕ ЭТУ КОНСОЛЬ И НАБЕРИТЕ:
+Your browser will warn you once, which is normal for your own PC. Then pick this handheld and type:	БРАУЗЕР ПРЕДУПРЕДИТ ОДИН РАЗ: СТРАНИЦА ОТ ВАШЕГО ПК. ВЫБЕРИТЕ ЭТУ КОНСОЛЬ И НАБЕРИТЕ:
 Or do it on your phone	ИЛИ С ТЕЛЕФОНА
 Waiting for the code...	ЖДЕМ КОД...
 NOT PAIRED	НЕ СОПРЯЖЕНО
@@ -396,7 +392,7 @@ Starting the stream...	ЗАПУСК ПОТОКА...
 The stream didn't start.	ПОТОК НЕ ЗАПУСТИЛСЯ.
 STREAM ENDED	ПОТОК ЗАВЕРШЕН
 Closing it on the PC...	ЗАКРЫВАЕМ НА ПК...
-Asleep? A wakes it	СПИТ? A РАЗБУДИТ
+Asleep? Press A to wake it	СПИТ? A РАЗБУДИТ
 Reading its games...	ЧИТАЕМ ЕГО ИГРЫ...
 A PLAY   X CLOSE THE GAME   B BACK	A ИГРАТЬ   X ЗАКРЫТЬ ИГРУ   B НАЗАД
 A PLAY   B BACK	A ИГРАТЬ   B НАЗАД
@@ -431,14 +427,14 @@ THE PC IS SLOW TO SEND ITS PICTURE	ПК МЕДЛЕННО ШЛЕТ КАРТИНК
 TOO MUCH FOR THE HANDHELD. TRY A LIGHTER PICTURE	КОНСОЛИ ТЯЖЕЛО. ВОЗЬМИТЕ КАРТИНКУ ПОЛЕГЧЕ
 NOTES	ЗАМЕТКИ
 Couldn't save the note. Is the card full?	ЗАМЕТКА НЕ СОХРАНЕНА. КАРТА ПОЛНА?
-This game's note file holds more than this screen can keep, so it is only shown.	ФАЙЛ ЗАМЕТОК БОЛЬШЕ ЭКРАНА, ПОЭТОМУ ТОЛЬКО ПОКАЗАН.
+This game's notes are too long to edit here, so you can only read them.	ФАЙЛ ЗАМЕТОК БОЛЬШЕ ЭКРАНА, ПОЭТОМУ ТОЛЬКО ПОКАЗАН.
 Couldn't make the page for the phone.	НЕ УДАЛОСЬ СОЗДАТЬ СТРАНИЦУ.
 Couldn't start the page for the phone.	СТРАНИЦА ДЛЯ ТЕЛЕФОНА НЕ ЗАПУСТИЛАСЬ.
 NOTE FROM PHONE	ЗАМЕТКА С ТЕЛЕФОНА
 Scan this with your phone.	ОТСКАНИРУЙТЕ ТЕЛЕФОНОМ.
 Your phone is there. Write the note on it.	ТЕЛЕФОН НА СВЯЗИ. ПИШИТЕ ЗАМЕТКУ НА НЕМ.
 What you type is encrypted with this code.	НАБРАННОЕ ШИФРУЕТСЯ ЭТИМ КОДОМ.
-No note came.	ЗАМЕТКА НЕ ПРИШЛА.
+No note arrived.	ЗАМЕТКА НЕ ПРИШЛА.
 SEND FROM YOUR PHONE	ПРИСЛАТЬ С ТЕЛЕФОНА
 WRITE A NOTE	НАПИСАТЬ ЗАМЕТКУ
 No notes. The menu is locked.	ЗАМЕТОК НЕТ. МЕНЮ ЗАПЕРТО.
@@ -453,34 +449,36 @@ NEW NOTE	НОВАЯ ЗАМЕТКА
 HACK	ХАК
 TRANSLATION	ПЕРЕВОД
 TRANSLATIONS AND HACKS	ПЕРЕВОДЫ И ХАКИ
+Checking your games	СМОТРИМ ВАШИ ИГРЫ
 Looking at your games	СМОТРИМ ВАШИ ИГРЫ
 NOT MADE	НЕ СДЕЛАНО
 WAITING	ОЖИДАНИЕ
-It is being made. It waits while a game runs or this screen is open.	ДЕЛАЕТСЯ. ЖДЕТ, ПОКА ИДЕТ ИГРА ИЛИ ОТКРЫТ ЭТОТ ЭКРАН.
+It's being made. It pauses while a game runs or this screen is open.	ДЕЛАЕТСЯ. ЖДЕТ, ПОКА ИДЕТ ИГРА ИЛИ ОТКРЫТ ЭТОТ ЭКРАН.
 STOP IT	СТОП
 BACK	НАЗАД
 MAKE IT	СДЕЛАТЬ
 MADE	СДЕЛАНО
 MADE FROM A PATCH	СДЕЛАНО ИЗ ПАТЧА
-Get the patch there. Put it next to the game with the game's name, and it is added by itself.	ВОЗЬМИТЕ ПАТЧ ТАМ. ПОЛОЖИТЕ РЯДОМ С ИГРОЙ С ЕЕ ИМЕНЕМ, И ОН ДОБАВИТСЯ САМ.
-Looking at your game	СМОТРИМ ВАШУ ИГРУ
+Get the patch there. Put it next to the game, give it the same name, and it's added for you.	ВОЗЬМИТЕ ПАТЧ ТАМ. ПОЛОЖИТЕ РЯДОМ С ИГРОЙ С ЕЕ ИМЕНЕМ, И ОН ДОБАВИТСЯ САМ.
+Checking your game	СМОТРИМ ВАШУ ИГРУ
 There is no list on this card yet. Start Patches from the menu once.	НА КАРТЕ НЕТ СПИСКА. ОДИН РАЗ ЗАПУСТИТЕ PATCHES ИЗ МЕНЮ.
-None is known for this version of the game.	ДЛЯ ЭТОЙ ВЕРСИИ НИЧЕГО НЕ ИЗВЕСТНО.
-None is known for your games.	ДЛЯ ВАШИХ ИГР НИЧЕГО НЕ ИЗВЕСТНО.
+No patches found for this version of the game.	ДЛЯ ЭТОЙ ВЕРСИИ НИЧЕГО НЕ ИЗВЕСТНО.
+No patches found for your games.	ДЛЯ ВАШИХ ИГР НИЧЕГО НЕ ИЗВЕСТНО.
 Looked up on the handheld. Nothing is sent.	ИСКАЛИ НА КОНСОЛИ. НИЧЕГО НЕ ОТПРАВЛЯЕТСЯ.
 TOO BIG TO OPEN	СЛИШКОМ БОЛЬШОЙ
-THIS KIND CAN'T BE SHOWN	ЭТОТ ТИП НЕ ПОКАЗАТЬ
+CAN'T SHOW THIS KIND OF FILE	ЭТОТ ТИП НЕ ПОКАЗАТЬ
 DAMAGED FILE	ФАЙЛ ПОВРЕЖДЕН
 %d OF %d	%d ИЗ %d
-A LOOK   L1 R1 PAGE   START ALL IN TURN   B FOLDERS	A СМОТРЕТЬ  L1 R1 СТР.  START ВСЕ  B ПАПКИ
-A LOOK   L1 R1 PAGE   START ALL IN TURN   B BACK	A СМОТРЕТЬ  L1 R1 СТР.  START ВСЕ  B НАЗАД
+A VIEW   L1 R1 PAGE   START SLIDESHOW   B FOLDERS	A СМОТРЕТЬ  L1 R1 СТР.  START ВСЕ  B ПАПКИ
+A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK	A СМОТРЕТЬ  L1 R1 СТР.  START ВСЕ  B НАЗАД
 %d OF %d%s	%d ИЗ %d%s
   OPENING	  ОТКРЫВАЕМ
-A CLOSER  ARROWS MOVE  Y TURN  X HIDE THIS  B WHOLE PICTURE	A БЛИЖЕ  СТРЕЛКИ  Y ПОВОРОТ  X СКРЫТЬ  B ЦЕЛИКОМ
-A CLOSER  ARROWS NEXT  Y TURN  X HIDE THIS  B BACK	A БЛИЖЕ  СТРЕЛКИ  Y ПОВОРОТ  X СКРЫТЬ  B НАЗАД
+A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT	A БЛИЖЕ  СТРЕЛКИ  Y ПОВОРОТ  X СКРЫТЬ  B ЦЕЛИКОМ
+A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK	A БЛИЖЕ  СТРЕЛКИ  Y ПОВОРОТ  X СКРЫТЬ  B НАЗАД
 START PICTURE	ФОТО ПРИ ПУСКЕ
 SHOW THIS WHEN THE HANDHELD STARTS?	ПОКАЗЫВАТЬ ПРИ ВКЛЮЧЕНИИ?
 NOW CHOOSE IT AT MANAGE > APPEARANCE > START PICTURE	ВЫБЕРИТЕ: УПРАВЛЕНИЕ > ВНЕШНИЙ ВИД > ФОТО ПРИ ПУСКЕ
+COULDN'T SAVE IT	НЕ УДАЛОСЬ СОХРАНИТЬ
 IT COULD NOT BE SAVED	НЕ УДАЛОСЬ СОХРАНИТЬ
 PHOTOS	ФОТО
 No pictures yet.	КАРТИНОК ПОКА НЕТ.
@@ -493,9 +491,9 @@ EFFECT	ЭФФЕКТ
 ONE GAME	ОДНА ИГРА
 BLACK AROUND THE PICTURE	ЧЕРНОЕ ВОКРУГ КАРТИНКИ
 SLATE	СЛАНЕЦ
-A DARK GREY FRAME	ТЕМНО-СЕРАЯ РАМКА
+A DARK GRAY FRAME	ТЕМНО-СЕРАЯ РАМКА
 SHELL	КОРПУС
-A FRAME IN THE MACHINE'S COLOUR	РАМКА ЦВЕТА ПРИСТАВКИ
+A FRAME IN THE MACHINE'S COLOR	РАМКА ЦВЕТА ПРИСТАВКИ
 GLOW	СВЕЧЕНИЕ
 A SOFT LIGHT AROUND THE PICTURE	МЯГКИЙ СВЕТ ВОКРУГ КАРТИНКИ
 THE PICTURE AS IT IS	КАРТИНКА КАК ЕСТЬ
@@ -504,20 +502,20 @@ DARK LINES. USES WHOLE STEPS	ТЕМНЫЕ ЛИНИИ. ЦЕЛЫЙ МАСШТАБ
 LCD GRID	СЕТКА LCD
 A HANDHELD'S SCREEN. USES WHOLE STEPS	КАК У КАРМАННОЙ. ЦЕЛЫЙ МАСШТАБ
 ORIGINAL	ИСХОДНАЯ
-AS THE SYSTEM SHOWED IT	КАК ПОКАЗЫВАЛА СИСТЕМА
+THE CONSOLE'S ORIGINAL SHAPE	КАК ПОКАЗЫВАЛА СИСТЕМА
 FILL	ЗАПОЛНИТЬ
-STRETCHED OVER THE WHOLE SCREEN	РАСТЯНУТО НА ВЕСЬ ЭКРАН
+STRETCHED TO FILL THE SCREEN	РАСТЯНУТО НА ВЕСЬ ЭКРАН
 SQUARE	КВАДРАТ
 EVERY PIXEL AS WIDE AS IT IS HIGH	КАЖДЫЙ ПИКСЕЛЬ РАВНОЙ ШИРИНЫ И ВЫСОТЫ
 AS LARGE AS THE SCREEN ALLOWS	ТАК КРУПНО, КАК ПОЗВОЛЯЕТ ЭКРАН
 ALL PIXELS THE SAME SIZE, OFTEN WITH A BORDER	ВСЕ ПИКСЕЛИ РАВНЫ, ЧАСТО С КАЙМОЙ
 SHARP PIXELS	ЧЕТКИЕ ПИКСЕЛИ
 SMOOTHED PIXELS	СГЛАЖЕННЫЕ ПИКСЕЛИ
-AS ALL	КАК ВСЕ
-AS SYSTEM	КАК СИСТЕМА
-THE CARD COULD NOT BE WRITTEN	НЕ УДАЛОСЬ ЗАПИСАТЬ НА КАРТУ
-WHAT ALL SYSTEMS SAY	КАК У ВСЕХ СИСТЕМ
-WHAT THE SYSTEM SAYS	КАК У СИСТЕМЫ
+SAME AS ALL	КАК ВСЕ
+SAME AS SYSTEM	КАК СИСТЕМА
+COULDN'T WRITE TO THE CARD	НЕ УДАЛОСЬ ЗАПИСАТЬ НА КАРТУ
+USE THE ALL SYSTEMS SETTING	КАК У ВСЕХ СИСТЕМ
+USE THE SYSTEM'S SETTING	КАК У СИСТЕМЫ
 ALL SYSTEMS	ВСЕ СИСТЕМЫ
 NO EFFECT	БЕЗ ЭФФЕКТА
 NO FRAME	БЕЗ РАМКИ
@@ -565,7 +563,7 @@ MY	МОЙ
 SO FAR	ПОКА ЧТО
 GAMES	ИГРЫ
 DAYS	ДНИ
-MOSTLY %s.  %d NEW.  LONGEST RUN OF DAYS: %d.	ЧАЩЕ %s.  НОВЫХ: %d.  САМАЯ ДЛИННАЯ СЕРИЯ ДНЕЙ: %d.
+MOSTLY %s.  %d NEW.  LONGEST STREAK: %d DAYS.	ЧАЩЕ %s.  НОВЫХ: %d.  САМАЯ ДЛИННАЯ СЕРИЯ ДНЕЙ: %d.
 PLAYTIME / GAMES	ВРЕМЯ ИГРЫ / ИГРЫ
 PLAYTIME / SYSTEMS	ВРЕМЯ ИГРЫ / СИСТЕМЫ
 PLAYTIME / HISTORY	ВРЕМЯ ИГРЫ / ИСТОРИЯ
@@ -585,8 +583,8 @@ A DETAILS   X PERIOD   L1 R1 VIEW   B BACK	A ПОДРОБНО   X ПЕРИОД  
 X PERIOD   L1 R1 VIEW   B BACK	X ПЕРИОД   L1 R1 ВИД   B НАЗАД
 A OPEN   X DAY WEEK MONTH   L1 R1 VIEW   B BACK	A ОТКР.   X ДЕНЬ НЕД МЕС   L1 R1 ВИД   B НАЗАД
 SAVED	СОХРАНЕНО
-IT IS IN PHOTOS, IN MY YEAR. FILE SHARING CAN SEND IT ON.	ЛЕЖИТ В ФОТО, В МОЙ ГОД. ОБМЕН ФАЙЛАМИ МОЖЕТ ПЕРЕСЛАТЬ.
-THE CARD COULD NOT TAKE IT.	КАРТА НЕ СМОГЛА ПРИНЯТЬ.
+FIND IT IN PHOTOS, UNDER MY YEAR. FILE SHARING CAN SEND IT.	ЛЕЖИТ В ФОТО, В МОЙ ГОД. ОБМЕН ФАЙЛАМИ МОЖЕТ ПЕРЕСЛАТЬ.
+COULDN'T WRITE TO THE CARD.	КАРТА НЕ СМОГЛА ПРИНЯТЬ.
 SCREEN TIME A DAY	ЭКРАННОЕ ВРЕМЯ В ДЕНЬ
 BEDTIME	ВРЕМЯ СНА
 UNTIL	ДО
@@ -594,20 +592,20 @@ AT THE LIMIT	ПРИ ПРЕДЕЛЕ
 CODE	КОД
 USED TODAY	СЕГОДНЯ ПОТРАЧЕНО
 SLEEP	СОН
-TELL ME	СООБЩИТЬ
+JUST TELL ME	СООБЩИТЬ
 SET	ЗАДАНО
 SCREEN LIMITS	ОГРАНИЧЕНИЯ
-A GAME IS NEVER CLOSED. NO SAVE IS TOUCHED.	ИГРЫ НЕ ЗАКРЫВАЮТСЯ. СОХРАНЕНИЯ НЕ ТРОГАЮТСЯ.
+GAMES ARE NEVER CLOSED AND SAVES ARE NEVER TOUCHED.	ИГРЫ НЕ ЗАКРЫВАЮТСЯ. СОХРАНЕНИЯ НЕ ТРОГАЮТСЯ.
 LEFT RIGHT CHANGE   B BACK	ВЛЕВО ВПРАВО МЕНЯЮТ   B НАЗАД
 ENTER CODE	ВВЕДИТЕ КОД
 NEW CODE AGAIN	НОВЫЙ КОД ЕЩЕ РАЗ
-NOT THE SAME	НЕ СОВПАДАЕТ
+CODES DON'T MATCH	НЕ СОВПАДАЕТ
 NO CODE WAS SET.	КОД НЕ ЗАДАН.
 PLAYTIME	ВРЕМЯ ИГРЫ
-This station's address doesn't work	АДРЕС СТАНЦИИ НЕ РАБОТАЕТ
-Couldn't load. A tries again	НЕ ЗАГРУЗИЛОСЬ. A - ЕЩЕ РАЗ
+This station isn't working	АДРЕС СТАНЦИИ НЕ РАБОТАЕТ
+Couldn't load. Press A to try again	НЕ ЗАГРУЗИЛОСЬ. A - ЕЩЕ РАЗ
 Loading...	ЗАГРУЗКА...
-Press Y on a station to keep it here	Y НА СТАНЦИИ СОХРАНИТ ЕЕ ЗДЕСЬ
+Press Y on a station to add it here	Y НА СТАНЦИИ СОХРАНИТ ЕЕ ЗДЕСЬ
 A PLAY   X STOP   Y FAVORITE   L1 R1 NEXT   B BACK	A СЛУШАТЬ  X СТОП  Y В ИЗБР.  L1 R1 ДАЛЕЕ  B НАЗАД
 No stations found	СТАНЦИИ НЕ НАЙДЕНЫ
 Couldn't save the favorite	НЕ СОХРАНИТЬ В ИЗБРАННОЕ
@@ -632,7 +630,7 @@ Password, new each time	ПАРОЛЬ, КАЖДЫЙ РАЗ НОВЫЙ
 First time, your computer should show	В ПЕРВЫЙ РАЗ ПК ДОЛЖЕН ПОКАЗАТЬ
 Someone is	КТО-ТО
 Several are	НЕСКОЛЬКО
-Waiting. Off when you leave.	ОЖИДАНИЕ. ВЫКЛ. ПРИ ВЫХОДЕ.
+Waiting. Turns off when you leave.	ОЖИДАНИЕ. ВЫКЛ. ПРИ ВЫХОДЕ.
 B TURN OFF	B ВЫКЛЮЧИТЬ
 THIS WI-FI HAS NO PASSWORD	У ЭТОЙ СЕТИ WI-FI НЕТ ПАРОЛЯ
 Anyone nearby can join it and try to get in. Turn remote access on anyway?	ЛЮБОЙ РЯДОМ МОЖЕТ ВОЙТИ И ПРОБОВАТЬ. ВСЕ РАВНО ВКЛЮЧИТЬ УДАЛЕННЫЙ ДОСТУП?
@@ -643,7 +641,7 @@ TURN OFF	ВЫКЛЮЧИТЬ
 The handheld went to sleep, so it was turned off.	КОНСОЛЬ УСНУЛА, ДОСТУП ВЫКЛЮЧЕН.
 The handheld is locked, so it was turned off.	КОНСОЛЬ ЗАПЕРТА, ДОСТУП ВЫКЛЮЧЕН.
 The Wi-Fi network changed or was lost, so it was turned off.	СЕТЬ WI-FI СМЕНИЛАСЬ ИЛИ ПРОПАЛА, ДОСТУП ВЫКЛЮЧЕН.
-Somebody typed five wrong passwords, so the door is shut.	ПЯТЬ РАЗ НЕВЕРНЫЙ ПАРОЛЬ, ДВЕРЬ ЗАКРЫТА.
+Turned off after five wrong passwords.	ВЫКЛЮЧЕНО ПОСЛЕ ПЯТИ НЕВЕРНЫХ ПАРОЛЕЙ.
 Nobody was connected for half an hour, so it was turned off.	ПОЛЧАСА НИКОГО НЕ БЫЛО, ДОСТУП ВЫКЛЮЧЕН.
 Remote access couldn't start or stopped.	УДАЛЕННЫЙ ДОСТУП НЕ ЗАПУСТИЛСЯ ИЛИ ОСТАНОВИЛСЯ.
 Not available while the handheld is locked.	НЕДОСТУПНО, ПОКА КОНСОЛЬ ЗАПЕРТА.
@@ -724,7 +722,7 @@ A ENTER  B ESC  Y CTRL+C  X LIST  SELECT KEYS  MENU LEAVE	A ВВОД  B ESC  Y C
 BIG LETTERS	КРУПНЫЕ БУКВЫ
 SMALL LETTERS	МЕЛКИЕ БУКВЫ
 PUT ON THE COMMAND LINE	В КОМАНДНУЮ СТРОКУ
-A program is still running. Leaving ends it.	ПРОГРАММА ЕЩЕ РАБОТАЕТ. ВЫХОД ОСТАНОВИТ ЕЕ.
+A program is still running. If you leave, it stops.	ПРОГРАММА ЕЩЕ РАБОТАЕТ. ВЫХОД ОСТАНОВИТ ЕЕ.
 THE WHOLE SYSTEM	ВСЯ СИСТЕМА
 Commands here can change and delete anything on the card, also games and saves.	КОМАНДЫ ЗДЕСЬ МОГУТ МЕНЯТЬ И УДАЛЯТЬ ВСЕ НА КАРТЕ, И ИГРЫ, И СОХРАНЕНИЯ.
 POWER	ПИТАНИЕ
@@ -747,14 +745,13 @@ REPORT SAVED	ОТЧЕТ СОХРАНЕН
 ON THE BIRD-DATA DRIVE AS	НА ДИСКЕ BIRD-DATA КАК
 NO GAME OR NETWORK NAMES IN IT	БЕЗ НАЗВАНИЙ ИГР И СЕТЕЙ
 REPORT NOT SAVED	ОТЧЕТ НЕ СОХРАНЕН
-THE CARD COULD NOT TAKE IT	КАРТА НЕ СМОГЛА ПРИНЯТЬ
 CHECK THAT BIRD-DATA HAS SPACE	ПРОВЕРЬТЕ МЕСТО НА BIRD-DATA
 A OR B BACK	A ИЛИ B НАЗАД
 COULD NOT START	НЕ ЗАПУСТИЛОСЬ
 ITS FILE ON THE CARD IS DAMAGED	ФАЙЛ НА КАРТЕ ПОВРЕЖДЕН
 REPAIR IT WITH AN UPDATE	ИСПРАВЬТЕ ОБНОВЛЕНИЕМ
 NOT ON THIS CARD	НЕТ НА ЭТОЙ КАРТЕ
-THIS CARD WAS MADE WITHOUT IT	КАРТА СОБРАНА БЕЗ ЭТОГО
+IT WASN'T ADDED TO THIS CARD	КАРТА СОБРАНА БЕЗ ЭТОГО
 ADD IT WITH AN UPDATE	ДОБАВЬТЕ ОБНОВЛЕНИЕМ
 A NEXT PAGE   B BACK	A ДАЛЬШЕ   B НАЗАД
 CHARGE LIMIT	ПРЕДЕЛ ЗАРЯДА
@@ -763,11 +760,11 @@ A OR LEFT/RIGHT TO CHANGE   B BACK	A ИЛИ ВЛЕВО/ВПРАВО МЕНЯЕТ
 TOOLS / BATTERY	СРЕДСТВА / БАТАРЕЯ
 LIMIT APPLIES WHEN PASSTHROUGH IS OFF	ПРЕДЕЛ ДЕЙСТВУЕТ БЕЗ ПРЯМОГО ПИТАНИЯ
 BATTERY SERVICE UNAVAILABLE	СЛУЖБА БАТАРЕИ НЕДОСТУПНА
-RUN ON USB WITH CHARGING PAUSED	РАБОТА ОТ USB, ЗАРЯДКА НА ПАУЗЕ
+RUN ON USB POWER WITHOUT CHARGING	РАБОТА ОТ USB, ЗАРЯДКА НА ПАУЗЕ
 ADJUST IN 5% STEPS	ШАГ 5%
 SAVING SETTINGS	СОХРАНЯЕМ НАСТРОЙКИ
 SETTINGS SAVED	НАСТРОЙКИ СОХРАНЕНЫ
-SETTINGS SAVE FAILED	НАСТРОЙКИ НЕ СОХРАНЕНЫ
+COULDN'T SAVE THE SETTINGS	НАСТРОЙКИ НЕ СОХРАНЕНЫ
 BATTERY SETTINGS READY	НАСТРОЙКИ БАТАРЕИ ГОТОВЫ
 OPEN	ОТКРЫТАЯ
 THIS ONE NEEDS A SIGN-IN THIS CAN'T DO YET	НУЖЕН ВХОД, КОТОРОГО ПОКА НЕТ
@@ -814,34 +811,34 @@ A FORGET   B KEEP	A ЗАБЫТЬ   B ОСТАВИТЬ
 THAT'S THE LONGEST A NAME CAN BE	ИМЯ ДЛИННЕЕ НЕЛЬЗЯ
 THAT'S THE LONGEST A PASSWORD CAN BE	ПАРОЛЬ ДЛИННЕЕ НЕЛЬЗЯ
 USE 8 TO 63 CHARACTERS	ОТ 8 ДО 63 ЗНАКОВ
-IT PAIRED BUT DID NOT CONNECT	СОПРЯЖЕНО, НО НЕ ПОДКЛЮЧЕНО
+PAIRED, BUT COULDN'T CONNECT	СОПРЯЖЕНО, НО НЕ ПОДКЛЮЧЕНО
 PAIRING FAILED. TRY AGAIN	СОПРЯЖЕНИЕ НЕ УДАЛОСЬ. ЕЩЕ РАЗ
 BLUETOOTH IS NOT READY	BLUETOOTH НЕ ГОТОВ
-SEARCHING FAILED	ПОИСК НЕ УДАЛСЯ
+SEARCH FAILED	ПОИСК НЕ УДАЛСЯ
 NO CONTROLLER IN PAIRING MODE	НЕТ ГЕЙМПАДА В РЕЖИМЕ СОПРЯЖЕНИЯ
-A SWITCHES BLUETOOTH OFF	A ВЫКЛЮЧАЕТ BLUETOOTH
-A SWITCHES BLUETOOTH ON	A ВКЛЮЧАЕТ BLUETOOTH
-PUT THE PAD IN PAIRING MODE, THEN A	ГЕЙМПАД В РЕЖИМ СОПРЯЖЕНИЯ, ПОТОМ A
+A TURN BLUETOOTH OFF	A ВЫКЛЮЧАЕТ BLUETOOTH
+A TURN BLUETOOTH ON	A ВКЛЮЧАЕТ BLUETOOTH
+PUT THE CONTROLLER IN PAIRING MODE, PRESS A	ГЕЙМПАД В РЕЖИМ СОПРЯЖЕНИЯ, ПОТОМ A
 PRESS X AGAIN TO FORGET IT	ЕЩЕ РАЗ X, ЧТОБЫ ЗАБЫТЬ
-A DISCONNECTS   X FORGETS	A ОТКЛЮЧИТ   X ЗАБУДЕТ
-A CONNECTS   X FORGETS	A ПОДКЛЮЧИТ   X ЗАБУДЕТ
+A DISCONNECT   X FORGET	A ОТКЛЮЧИТ   X ЗАБУДЕТ
+A CONNECT   X FORGET	A ПОДКЛЮЧИТ   X ЗАБУДЕТ
 BLUETOOTH	BLUETOOTH
 PAIR A CONTROLLER	СОПРЯЧЬ ГЕЙМПАД
 PAIRED	СОПРЯЖЕН
 SWITCHING ON	ВКЛЮЧЕНИЕ
-NO BLUETOOTH ADAPTER ANSWERED	АДАПТЕР BLUETOOTH НЕ ОТВЕТИЛ
+BLUETOOTH DIDN'T RESPOND	АДАПТЕР BLUETOOTH НЕ ОТВЕТИЛ
 SWITCHING OFF	ВЫКЛЮЧЕНИЕ
-SWITCHING OFF FAILED	НЕ УДАЛОСЬ ВЫКЛЮЧИТЬ
+COULDN'T TURN IT OFF	НЕ УДАЛОСЬ ВЫКЛЮЧИТЬ
 SEARCHING. B CANCELS	ПОИСК. B ОТМЕНЯЕТ
-PAIRING CANCELLED	СОПРЯЖЕНИЕ ОТМЕНЕНО
+PAIRING CANCELED	СОПРЯЖЕНИЕ ОТМЕНЕНО
 PAIRED. IT RECONNECTS BY ITSELF	СОПРЯЖЕН. ПОДКЛЮЧАЕТСЯ САМ
 FORGOTTEN	ЗАБЫТ
-FORGETTING FAILED	НЕ УДАЛОСЬ ЗАБЫТЬ
+COULDN'T FORGET IT	НЕ УДАЛОСЬ ЗАБЫТЬ
 DISCONNECTING	ОТКЛЮЧЕНИЕ
-DISCONNECTING FAILED	НЕ УДАЛОСЬ ОТКЛЮЧИТЬ
+COULDN'T DISCONNECT	НЕ УДАЛОСЬ ОТКЛЮЧИТЬ
 CONNECTING. B CANCELS	ПОДКЛЮЧЕНИЕ. B ОТМЕНЯЕТ
 NOT CONNECTED. IS IT SWITCHED ON?	НЕ ПОДКЛЮЧЕН. ОН ВКЛЮЧЕН?
-CANCELLED	ОТМЕНЕНО
+CANCELED	ОТМЕНЕНО
 NETWORK / BLUETOOTH	СЕТЬ / BLUETOOTH
 A CHOOSE   X FORGET   B BACK	A ВЫБРАТЬ   X ЗАБЫТЬ   B НАЗАД
 DS NEEDS DRASTIC	ДЛЯ DS НУЖЕН DRASTIC
@@ -861,7 +858,7 @@ The card is full or could not be written. Your saves are as they were. Make room
 SAVES	СОХРАНЕНИЯ
 SAVING THE LAST GAME	СОХРАНЯЕМ ПРОШЛУЮ ИГРУ
 WHICH SAVE DO YOU WANT?	КАКОЕ СОХРАНЕНИЕ НУЖНО?
-THE SAVE STAYS BEHIND	СОХРАНЕНИЕ ОСТАНЕТСЯ
+YOUR SAVE WON'T COME ALONG	СОХРАНЕНИЕ ОСТАНЕТСЯ
 ONE STEP FIRST	СНАЧАЛА ОДИН ШАГ
 BRING YOUR SAVE ALONG?	ВЗЯТЬ СОХРАНЕНИЕ С СОБОЙ?
 This game now runs with %s. %s has another save of it. The one you don't pick is kept.	ИГРА ТЕПЕРЬ ИДЕТ ЧЕРЕЗ %s. У %s ЕСТЬ ДРУГОЕ СОХРАНЕНИЕ. НЕВЫБРАННОЕ СОХРАНИТСЯ.
@@ -890,17 +887,17 @@ SAVE IMPORT	ИМПОРТ СОХРАНЕНИЙ
 THIS PART	ЭТА ЧАСТЬ
 THIS EMULATOR	ЭТОТ ЭМУЛЯТОР
 TIME IS UP	ВРЕМЯ ВЫШЛО
-THAT WAS THE TIME FOR NOW. SAVES ARE ALL KEPT.	НА СЕГОДНЯ ХВАТИТ. ВСЕ СОХРАНЕНИЯ ЦЕЛЫ.
+PLAY TIME IS OVER FOR NOW. YOUR SAVES ARE SAFE.	НА СЕГОДНЯ ХВАТИТ. ВСЕ СОХРАНЕНИЯ ЦЕЛЫ.
 A 15 MORE MINUTES   B BACK	A ЕЩЕ 15 МИНУТ   B НАЗАД
 Five minutes left	ОСТАЛОСЬ ПЯТЬ МИНУТ
-Time is up. Save now: sleeping in a minute	ВРЕМЯ ВЫШЛО. СОХРАНИТЕСЬ: СОН ЧЕРЕЗ МИНУТУ
+Time is up. Save now. Sleeping in a minute	ВРЕМЯ ВЫШЛО. СОХРАНИТЕСЬ: СОН ЧЕРЕЗ МИНУТУ
 Time is up	ВРЕМЯ ВЫШЛО
 PLAYER 1	ИГРОК 1
 PLAYER %.9s	ИГРОК %.9s
 A game's last save is not on the card yet, and it is not clear whose it is. Restart: the save is kept on the card.	ПОСЛЕДНЕЕ СОХРАНЕНИЕ ИГРЫ ЕЩЕ НЕ НА КАРТЕ, И НЕЯСНО, ЧЬЕ ОНО. ПЕРЕЗАПУСТИТЕ: ОНО УЦЕЛЕЕТ.
 A game's last save does not fit on the card yet. Make room, then choose again. If that does not help, start that game once more and leave it.	ПОСЛЕДНЕЕ СОХРАНЕНИЕ НЕ ПОМЕЩАЕТСЯ НА КАРТУ. ОСВОБОДИТЕ МЕСТО И ВЫБЕРИТЕ СНОВА. ЕСЛИ НЕ ПОМОЖЕТ, ЗАПУСТИТЕ ЭТУ ИГРУ ЕЩЕ РАЗ И ВЫЙДИТЕ.
 NOT CHANGED	НЕ ИЗМЕНЕНО
-The card did not take it. Maybe it is full.	КАРТА НЕ ПРИНЯЛА. ВОЗМОЖНО, ОНА ПОЛНА.
+Couldn't write to the card. It may be full.	КАРТА НЕ ПРИНЯЛА. ВОЗМОЖНО, ОНА ПОЛНА.
 GUEST	ГОСТЬ
 ADD A PLAYER	ДОБАВИТЬ ИГРОКА
 PLAYING	ИГРАЕТ
@@ -931,13 +928,12 @@ CHOOSE WHO IS PLAYING	ВЫБРАТЬ, КТО ИГРАЕТ
 A PLAY   X CHANGE   B BACK	A ИГРАТЬ   X ИЗМЕНИТЬ   B НАЗАД
 THIS SONG CAN NOT PLAY	ЭТУ ПЕСНЮ НЕ СЫГРАТЬ
 %s IS NOT ON THIS CARD	%s НЕТ НА КАРТЕ
-%s NEEDS A PART OF THE SYSTEM	%s НУЖНА ЧАСТЬ СИСТЕМЫ
+%s NEEDS AN EXTRA PART	%s НУЖНА ЧАСТЬ СИСТЕМЫ
 %s IS DAMAGED	%s ПОВРЕЖДЕН
 ADD IT IN SOFTWARE UPDATES.	ДОБАВЬТЕ ЧЕРЕЗ ОБНОВЛЕНИЯ.
 ADD IT AGAIN IN THE APP STORE.	ДОБАВЬТЕ СНОВА В МАГАЗИНЕ.
 %s IS NOT COMPLETE	%s НЕПОЛНЫЙ
 %s CAN NOT START	%s НЕ ЗАПУСКАЕТСЯ
-THE CARD COULD NOT BE WRITTEN.	НЕ УДАЛОСЬ ЗАПИСАТЬ НА КАРТУ.
 %s STOPPED	%s ОСТАНОВИЛСЯ
 %s FPS  %u LATE	%s FPS  %u ПОЗДНО
 SLOWEST %s MS	ХУДШИЙ %s МС
@@ -955,7 +951,7 @@ NO CONNECTION	НЕТ СВЯЗИ
 %s OF %s	%s ИЗ %s
 CONNECTING	ПОДКЛЮЧЕНИЕ
 WHICH ONE?	КОТОРУЮ?
- WHAT CAME SO FAR IS KEPT.	 УЖЕ ПОЛУЧЕННОЕ СОХРАНЕНО.
+ WHAT DOWNLOADED SO FAR IS KEPT.	 УЖЕ ПОЛУЧЕННОЕ СОХРАНЕНО.
 NEW VERSION %s, YOU HAVE %s	НОВАЯ ВЕРСИЯ %s, У ВАС %s
 VERSION %s	ВЕРСИЯ %s
 %s, AND A DOWNLOAD OF %s	%s И ЗАГРУЗКА %s
@@ -964,7 +960,7 @@ VERSION %s	ВЕРСИЯ %s
 , NOT ENOUGH	, НЕ ХВАТАЕТ
 IN THE MENU UNDER %s	В МЕНЮ: %s
 NEEDS WI-FI	НУЖЕН WI-FI
-TAKE THIS ONE: %s	ВОЗЬМИТЕ ЭТУ: %s
+WE SUGGEST: %s	ВОЗЬМИТЕ ЭТУ: %s
 OR %s: %s	ИЛИ %s: %s
 LICENSE %s	ЛИЦЕНЗИЯ %s
 %s%s%sB BACK	%s%s%sB НАЗАД
@@ -1011,7 +1007,7 @@ ALREADY INSTALLED	УЖЕ УСТАНОВЛЕНО
 TOO MANY APPS	СЛИШКОМ МНОГО ПРОГРАММ
 THE CONNECTION WAS LOST	СВЯЗЬ ПОТЕРЯНА
 TRYING AGAIN	ПРОБУЕМ СНОВА
-IT IS NOT THERE ANY MORE	ЭТОГО БОЛЬШЕ НЕТ
+IT'S NO LONGER AVAILABLE	ЭТОГО БОЛЬШЕ НЕТ
 THIS CARD HAS NO WI-FI PART	НА КАРТЕ НЕТ ЧАСТИ WI-FI
 DOWNLOADING	ЗАГРУЗКА
 Bluetooth: slower to join, a bit more lag	BLUETOOTH: ДОЛЬШЕ ПОДКЛЮЧАТЬСЯ, ЧУТЬ БОЛЬШЕ ЛАГ
@@ -1032,7 +1028,7 @@ Bluetooth did not start.	BLUETOOTH НЕ ЗАПУСТИЛСЯ.
 Opening the link...	ОТКРЫВАЕМ СВЯЗЬ...
 The link did not open. Try Host on shared Wi-Fi.	СВЯЗЬ НЕ ОТКРЫЛАСЬ. СОЗДАЙТЕ ПО ОБЩЕМУ WI-FI.
 Getting the game ready...	ГОТОВИМ ИГРУ...
-The game could not be made ready. Open it once from Play.	ИГРУ НЕ ПОДГОТОВИТЬ. ОТКРОЙТЕ ЕЕ РАЗ ИЗ ИГРАТЬ.
+Couldn't get the game ready. Open it once from Play.	ИГРУ НЕ ПОДГОТОВИТЬ. ОТКРОЙТЕ ЕЕ РАЗ ИЗ ИГРАТЬ.
 Too many wrong codes. The link is closed.	СЛИШКОМ МНОГО НЕВЕРНЫХ КОДОВ. СВЯЗЬ ЗАКРЫТА.
 Closing the link...	ЗАКРЫВАЕМ СВЯЗЬ...
 Not found. Check the code, and that both are on the same Wi-Fi.	НЕ НАЙДЕНО. ПРОВЕРЬТЕ КОД И ЧТО WI-FI ОДИН.
@@ -1056,7 +1052,7 @@ AS A FILM IN WATCH	КАК ФИЛЬМ В СМОТРЕТЬ
 GUIDE	ГАЙД
 DOWNLOAD GUIDE	СКАЧАТЬ ГАЙД
 MENU + Y OPENS IT FROM THE GAME	MENU + Y ОТКРОЕТ ЕГО В ИГРЕ
-FROM STRATEGYWIKI, OVER WI-FI	ИЗ STRATEGYWIKI, ПО WI-FI
+FINDS ONE OVER WI-FI	ПОИСК ПО WI-FI
 WHAT YOU WROTE ABOUT THIS GAME	ЧТО ВЫ НАПИСАЛИ ОБ ЭТОЙ ИГРЕ
 PATCHES	ПАТЧИ
 TRANSLATIONS AND HACKS FOR THIS GAME	ПЕРЕВОДЫ И ХАКИ ЭТОЙ ИГРЫ
@@ -1070,8 +1066,8 @@ A AGAIN TO DO IT	A ЕЩЕ РАЗ, ЧТОБЫ СДЕЛАТЬ
 DAY	ДН.
 AUTO	АВТО
 REPLACES THE ONE SAVED	ЗАМЕНИТ СОХРАНЕННОЕ
-KEEPS THE OLDER ONES	СТАРЫЕ ОСТАЮТСЯ
-THIS PLACE IS FREE	МЕСТО СВОБОДНО
+YOUR OLDER SAVES STAY	СТАРЫЕ СОХРАНЕНИЯ ОСТАЮТСЯ
+THIS SLOT IS EMPTY	ЭТОТ СЛОТ ПУСТ
 NOTHING SAVED HERE	ЗДЕСЬ ПУСТО
 UNDO LOAD	ОТМЕНИТЬ ЗАГРУЗКУ
 BACK TO WHERE YOU WERE BEFORE LOADING	ВЕРНУТЬСЯ ДО ЗАГРУЗКИ
@@ -1079,11 +1075,10 @@ UNDO SAVE	ОТМЕНИТЬ СОХРАНЕНИЕ
 BRINGS BACK THE STATE THAT WAS REPLACED	ВЕРНЕТ ЗАМЕНЕННОЕ СОСТОЯНИЕ
 KEEP THIS SONG	СОХРАНИТЬ МЕЛОДИЮ
 PUTS IT IN LISTEN	ПОЛОЖИТ В СЛУШАТЬ
-PERFORMANCE	ПРОИЗВОДИТЕЛЬНОСТЬ
-SPEED AND LOAD WHILE YOU PLAY THIS GAME	СКОРОСТЬ И НАГРУЗКА ВО ВРЕМЯ ИГРЫ
-MENU AND D-PAD MOVE IT, MENU AND R3 CHANGE IT	MENU + КРЕСТОВИНА ДВИГАЕТ, MENU + R3 МЕНЯЕТ
+SHOW STATS	ПОКАЗАТЕЛИ
+FPS AND SYSTEM INFO ON SCREEN	FPS И СВЕДЕНИЯ О СИСТЕМЕ НА ЭКРАНЕ
 RESTART GAME	ПЕРЕЗАПУСТИТЬ ИГРУ
-WHAT ISN'T SAVED IN THE GAME IS LOST	НЕСОХРАНЕННОЕ В ИГРЕ ПРОПАДЕТ
+UNSAVED PROGRESS WILL BE LOST	НЕСОХРАНЕННОЕ БУДЕТ ПОТЕРЯНО
 ALL SETTINGS	ВСЕ НАСТРОЙКИ
 PICTURE, BUTTONS, CHEATS, DISCS, THIS SYSTEM'S OPTIONS	КАРТИНКА, КНОПКИ, ЧИТЫ, ДИСКИ, ОПЦИИ СИСТЕМЫ
 PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS	КАРТИНКА, КНОПКИ, ЧИТЫ, ОПЦИИ ИГРЫ
@@ -1092,12 +1087,6 @@ NEXT 	ДАЛЕЕ:
 STAY 	ОСТАТЬСЯ 
 NOT CHECKED BY A READER YET	ЕЩЕ НЕ ПРОВЕРЕНО ЧИТАТЕЛЕМ
 ADD IT IN MANAGE, SOFTWARE	ДОБАВЬТЕ: УПРАВЛЕНИЕ, ПРОГРАММЫ
-Y AUTO PICTURES: ON   B BACK	Y АВТОКАРТИНКИ: ДА   B НАЗАД
-Y AUTO PICTURES: OFF   B BACK	Y АВТОКАРТИНКИ: НЕТ   B НАЗАД
-X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X ПОКАЗАТЬ   Y АВТОКАРТИНКИ: ДА   B НАЗАД
-X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X ПОКАЗАТЬ   Y АВТОКАРТИНКИ: НЕТ   B НАЗАД
-Y AUTO PICTURES: ON   B STOP, KEEPS WHAT IS DONE	Y АВТОКАРТИНКИ: ДА   B СТОП
-Y AUTO PICTURES: OFF   B STOP, KEEPS WHAT IS DONE	Y АВТОКАРТИНКИ: НЕТ   B СТОП
 Shall I find pictures for new games, whenever Wi-Fi is on?	ИСКАТЬ КАРТИНКИ ДЛЯ НОВЫХ ИГР, КОГДА ЕСТЬ WI-FI?
 PICTURES FOR YOUR GAMES	КАРТИНКИ ДЛЯ ВАШИХ ИГР
 Get pictures for new	ЗАГРУЖАТЬ КАРТИНКИ
@@ -1106,5 +1095,38 @@ Only while Wi-Fi is on anyway.	ТОЛЬКО КОГДА WI-FI УЖЕ ВКЛЮЧЕ
 Never while you play.	НИКОГДА ВО ВРЕМЯ ИГРЫ.
 A YES   B NO	A ДА   B НЕТ
 New games get theirs while Wi-Fi is on.	НОВЫЕ ИГРЫ ПОЛУЧАТ ИХ ПО WI-FI.
-SELECT SCREENSHOTS: ON	SELECT СНИМКИ ИГР: ДА
-SELECT SCREENSHOTS: OFF	SELECT СНИМКИ ИГР: НЕТ
+START SETTINGS   B BACK	START НАСТРОЙКИ   B НАЗАД
+X SHOW THEM   START SETTINGS   B BACK	X ПОКАЗАТЬ   START НАСТРОЙКИ   B НАЗАД
+START SETTINGS   B STOP, SAVE AND QUIT	START НАСТРОЙКИ   B СТОП, СОХРАНИТЬ И ВЫЙТИ
+ARCADE DATABASE	БАЗА АРКАД
+SOURCES	ИСТОЧНИКИ
+BOX ART	ОБЛОЖКИ
+SCREENSHOTS	СНИМКИ ЭКРАНА
+DESCRIPTIONS	ОПИСАНИЯ
+REGION	РЕГИОН
+REPLACE OLD ART	МЕНЯТЬ СТАРЫЕ
+SYSTEMS	СИСТЕМЫ
+GET ART AUTOMATICALLY	ЗАГРУЖАТЬ САМИМ
+EUROPE	ЕВРОПА
+JAPAN	ЯПОНИЯ
+ALL	ВСЕ
+Make a Client ID and a Client Secret at dev.twitch.tv	СОЗДАЙТЕ CLIENT ID И CLIENT SECRET НА DEV.TWITCH.TV
+Your key is in your SteamGridDB preferences	ВАШ КЛЮЧ В НАСТРОЙКАХ STEAMGRIDDB
+USE YOUR PHONE	С ТЕЛЕФОНА
+TYPE IT HERE	НАБРАТЬ ЗДЕСЬ
+CLIENT ID	CLIENT ID
+From dev.twitch.tv, under your application	С DEV.TWITCH.TV, В ВАШЕМ ПРИЛОЖЕНИИ
+CLIENT SECRET	CLIENT SECRET
+From the same page	С ТОЙ ЖЕ СТРАНИЦЫ
+API KEY	КЛЮЧ API
+From your SteamGridDB preferences	ИЗ НАСТРОЕК STEAMGRIDDB
+SIGN IN AGAIN	ВОЙТИ СНОВА
+This one can't be used yet.	ЭТОТ ПОКА НЕДОСТУПЕН.
+Arcade games only. By motoschifo, adb.arcadeitalia.net	ТОЛЬКО АРКАДЫ. MOTOSCHIFO, ADB.ARCADEITALIA.NET
+Sources are tried from the top.	ИСТОЧНИКИ ПРОБУЮТСЯ СВЕРХУ.
+A PUT IT HERE   B CANCEL	A ПОЛОЖИТЬ ЗДЕСЬ   B ОТМЕНА
+X MOVE   B BACK	X ДВИГАТЬ   B НАЗАД
+A SIGN IN   X MOVE   Y ON/OFF   B BACK	A ВОЙТИ   X ДВИГАТЬ   Y ВКЛ/ВЫКЛ   B НАЗАД
+A MOVE   Y ON/OFF   B BACK	A ДВИГАТЬ   Y ВКЛ/ВЫКЛ   B НАЗАД
+SCRAPER SETTINGS	НАСТРОЙКИ ОБЛОЖЕК
+A CHANGE   B BACK	A ИЗМЕНИТЬ   B НАЗАД

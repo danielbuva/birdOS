@@ -415,13 +415,20 @@ static int frame_x = FRAME_HOME_X;
 #define MENU_TEXT_WINDOW_H (7 * MENU_ITEM_SCALE_Y)
 #define MENU_FOOTER_X FRAME_HOME_X
 #define MENU_FOOTER_Y 404
-#define MENU_FOOTER_H 60
+#define MENU_FOOTER_H 76
+/* The note under the list. A long one takes two lines, a short one stands on the
+ * second, next to the help line. */
 #define MENU_STATUS_Y 407
+#define MENU_NOTE2_Y 429
 #define MENU_STATUS_H (11 * MENU_LABEL_SCALE) /* Chinese, Japanese and Korean are the tallest */
 #define MENU_STATUS_TEXT_LIMIT 30U
 #define MENU_HELP_X_OFFSET 2
 #define BREADCRUMB_TEXT_LIMIT 23U
-#define MENU_HELP_Y 429
+#define MENU_HELP_Y 453
+/* The note's two bands, each redrawn like the help line. The first is touched
+ * only while a long note stands there. */
+#define MENU_NOTE2_TOP (MENU_FOOTER_Y + MENU_STATUS_H)
+static unsigned char note_above;
 #define HELP_WIDTH_MAX (MENU_TOP_BAR_WIDTH - 2 * MENU_HELP_X_OFFSET)
 #define MENU_CONTROL_TEXT_GAP 6
 #define MENU_BATTERY_ICON_MIN_X (MENU_FRAME_X + 329)
@@ -4727,6 +4734,7 @@ static __attribute__((noinline, minsize, cold)) void draw_language_glyph(
          * of the help line. */
         top = scale_y > 2 ? y + (7 * scale_y - 12 * dot) / 2 :
               y >= MENU_HELP_Y ? y - 1 :
+              y >= MENU_NOTE2_Y ? MENU_NOTE2_TOP :
               y >= MENU_FOOTER_Y ? MENU_FOOTER_Y : y - 5;
     }
     for (int row = 0; row < 12; row++) {
@@ -5750,9 +5758,23 @@ static __attribute__((noinline, minsize)) void draw_pending_status(const struct 
         int low = (language && language != LANGUAGE_UNKNOWN) ||
                   (view == VIEW_MENU && menu_node[selected_node()].kind == MENU_KIND_SETTING &&
                    menu_node[selected_node()].target == SETTING_LANGUAGE);
-        if (note)
-            draw_text(MENU_FOOTER_X + 20, MENU_STATUS_Y + (low ? 2 : 0), note,
+        if (note) {
+            /* Two lines break at the last space that fits. */
+            u32 length = 0U, cut = 0U;
+            while (note[length]) {
+                if (note[length] == ' ' && length <= MENU_STATUS_TEXT_LIMIT) cut = length;
+                length++;
+            }
+            if (length > MENU_STATUS_TEXT_LIMIT) {
+                if (!cut) cut = MENU_STATUS_TEXT_LIMIT;
+                draw_text_limited(MENU_FOOTER_X + 20, MENU_STATUS_Y, note,
+                                  MENU_LABEL_SCALE, palette->muted, cut);
+                note += cut + (note[cut] == ' ' ? 1U : 0U);
+                note_above = 1U;
+            }
+            draw_text(MENU_FOOTER_X + 20, MENU_NOTE2_Y + (low ? 2 : 0), note,
                       MENU_LABEL_SCALE, palette->muted);
+        }
         return;
     }
     if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {
@@ -5765,12 +5787,12 @@ static __attribute__((noinline, minsize)) void draw_pending_status(const struct 
     name = pending_launch_name(&pending_launch);
     x = MENU_FOOTER_X + 20;
     prefix_length = (u32)string_length(prefix) + 4U;
-    draw_text(x, MENU_STATUS_Y, prefix, MENU_LABEL_SCALE, value);
+    draw_text(x, MENU_NOTE2_Y, prefix, MENU_LABEL_SCALE, value);
     draw_text(x + (int)(prefix_length - 4U) * 6 * MENU_LABEL_SCALE,
-              MENU_STATUS_Y, " // ", MENU_LABEL_SCALE, value);
+              MENU_NOTE2_Y, " // ", MENU_LABEL_SCALE, value);
     draw_text_limited(
         x + (int)prefix_length * 6 * MENU_LABEL_SCALE,
-        MENU_STATUS_Y, name, MENU_LABEL_SCALE, value,
+        MENU_NOTE2_Y, name, MENU_LABEL_SCALE, value,
         MENU_STATUS_TEXT_LIMIT - prefix_length);
 }
 
@@ -5840,9 +5862,17 @@ static void draw_help(const struct launcher_palette *palette) {
     if (show_back) (void)draw_control_group(x, 'B', back, palette);
 }
 
+static void clear_note(void) {
+    if (note_above) {
+        restore_footer_background(MENU_FOOTER_Y, MENU_STATUS_H);
+        note_above = 0U;
+    }
+    restore_footer_background(MENU_NOTE2_TOP, MENU_STATUS_H);
+}
+
 static void redraw_pending_status_region(
     const struct launcher_palette *palette) {
-    restore_footer_background(MENU_FOOTER_Y, MENU_STATUS_H);
+    clear_note();
     draw_pending_status(palette);
 }
 
@@ -5933,7 +5963,7 @@ static void draw_interactive_screen(void) {
     capture_footer_background();
     if (pending_launch.kind != PENDING_LAUNCH_NONE ||
         (pending_render_invalid & RENDER_INVALID_PENDING_STATUS))
-        restore_footer_background(MENU_FOOTER_Y, MENU_STATUS_H);
+        clear_note();
     restore_footer_background(MENU_HELP_Y, MENU_STATUS_H);
     draw_header(&palette);
     draw_content(&palette);
@@ -6002,7 +6032,7 @@ static void compose_return_strip(const struct launcher_palette *palette) {
                               MENU_ROW_SPACING);
     }
     /* The note under the list. Pending actions cannot produce a return record. */
-    if (return_y < MENU_STATUS_Y + MENU_STATUS_H && end > MENU_STATUS_Y)
+    if (return_y < MENU_NOTE2_TOP + MENU_STATUS_H && end > MENU_FOOTER_Y)
         draw_pending_status(palette);
     if (return_y < MENU_HELP_Y + MENU_STATUS_H && end > MENU_HELP_Y)
         draw_help(palette);
@@ -6050,7 +6080,7 @@ static void discard_return_pages(void) {
  * after switch_root has deleted it. */
 __attribute__((noinline, minsize)) static void release_static_base(void) {
 #ifdef BIRD_STATIC_BASE_PATH
-    static const u8 strips[] = {0,
+    static const u8 strips[] = {0, MENU_NOTE2_TOP - MENU_FOOTER_Y,
                                 MENU_HELP_Y - MENU_FOOTER_Y};
     if (!static_base_is_available()) return;
     for (u32 i = 0; i < sizeof(strips); i++) {
@@ -7792,6 +7822,9 @@ static __attribute__((noinline, minsize)) int go_back(void) {
  * themes.py's safe rewrite, asked for as an app is. */
 static __attribute__((noinline, minsize)) int handle_back(void) {
     int action = go_back();
+#ifdef BIRD_NO_HOME_NOTE /* A film or preview has nobody to start the menu again. */
+    return action;
+#endif
     if (!home_changed || action != ACTION_NONE ||
         (view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_APPEARANCE))
         return action;

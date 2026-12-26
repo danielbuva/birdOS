@@ -864,7 +864,9 @@ static void tern_rows(struct tern_slot *slot, u32 root, u32 lit, int live) {
             note = system = join_facts(line, sizeof(line), told.who, " - ", told.what);
         key = tern_hash_text(1469598103934665603UL, note);
         {
-            u32 facts[3] = {count, first, picture ? picture_item + 1U : 0U};
+            /* The counter below a long list names the lit row, so it counts too. */
+            u32 facts[4] = {count, first, picture ? picture_item + 1U : 0U,
+                            count > TROWS ? lit : 0U};
             key = tern_hash(key, facts, sizeof(facts));
         }
         if (tern_band_changed(slot, TBANDS - 1U, key)) {

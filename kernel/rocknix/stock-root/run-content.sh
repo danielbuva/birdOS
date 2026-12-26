@@ -149,6 +149,7 @@ retroarch_save_profile() {
 other_cores() {
 	case $1 in
 		GB|GBC) echo mgba ;;
+		GBA) echo arq_gba ;;
 		MD|SEGACD) echo picodrive ;;
 		MS) echo 'genesis_plus_gx picodrive' ;;
 		GG) echo genesis_plus_gx ;;
@@ -2876,9 +2877,10 @@ run_selected() {
 			fi
 			local OWNED
 			unset BIRD_SAVE_TITLE
-			# A second card's game (docs/SECOND_CARD.md), or one that
-			# met a namesake from there. OpenBOR has no such table row.
-			if [[ -d /storage/bird-data/Saves/.games || $CONTENT == */.sd2/* ]] &&
+			# A second card's game (docs/SECOND_CARD.md), one that
+			# met a namesake from there, or one in a folder that keeps
+			# its own name (docs/LIBRARY_INDEX.md). OpenBOR has no such table row.
+			if [[ -d /storage/bird-data/Saves/.games || $CONTENT == */.sd2/* || $CONTENT == */.as/* ]] &&
 				[[ $BIRD_EMULATOR != OpenBOR ]]; then
 				OWNED=$(/usr/bin/bird-scope owner "$CONTENT") || return 1
 				export BIRD_SAVE_TITLE=${OWNED%%$'\n'*}

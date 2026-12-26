@@ -321,7 +321,7 @@ static void look_everywhere(void)
         snprintf(folder, sizeof(folder), "%s/%s", ROMS, p.known[i].folder);
         kit_page("TRANSLATIONS AND HACKS");
         kit_text_center(200, 3, KIT_TEXT, p.known[i].folder);
-        kit_text_center(250, 2, KIT_QUIET, "Looking at your games");
+        kit_text_center(250, 2, KIT_QUIET, "Checking your games");
         kit_help("B STOP");
         kit_show();
         walk(folder, p.known[i].folder, 0);
@@ -462,7 +462,7 @@ static bool offer(struct row *r)
     char text[520], folder[PATH];
     const char *name;
     if (making(a) != -2) {
-        if (kit_confirm(r->label, "It is being made. It waits while a game runs or this screen is open.",
+        if (kit_confirm(r->label, "It's being made. It pauses while a game runs or this screen is open.",
                         "STOP IT", "BACK"))
             stop_making(a);
     } else {
@@ -551,7 +551,7 @@ static bool details(const struct row *r)
     if (*r->page) {
         y = kit_text_wrap(40, y, wide, 2, KIT_QUIET, r->page) + 20;
         kit_text_wrap(40, y, wide, 2, KIT_QUIET,
-                      "Get the patch there. Put it next to the game with the game's name, and it is added by itself.");
+                      "Get the patch there. Put it next to the game, give it the same name, and it's added for you.");
         snprintf(address, sizeof(address), "https://%s", r->page);
         kit_qr(KIT_W - 240, 90, 200, address);
     }
@@ -584,7 +584,7 @@ int patches_open(const char *game)
             snprintf(system, sizeof(system), "%.*s", (int)strcspn(folder, "/"), folder);
             records(folder, one_record);
             kit_page("TRANSLATIONS AND HACKS");
-            kit_text_center(220, 2, KIT_QUIET, "Looking at your game");
+            kit_text_center(220, 2, KIT_QUIET, "Checking your game");
             kit_show();
             look_at(game, system, false);
         }
@@ -602,7 +602,7 @@ int patches_open(const char *game)
         else
             kit_text_wrap(50, 180, KIT_W - 100, 2, KIT_TEXT,
                           !p.count ? "There is no list on this card yet. Start Patches from the menu once." :
-                          game ? "None is known for this version of the game." : "None is known for your games.");
+                          game ? "No patches found for this version of the game." : "No patches found for your games.");
         kit_status("Looked up on the handheld. Nothing is sent.");
         kit_help(p.shown ? "A OPEN   B BACK" : "B BACK");
         for (;;) {

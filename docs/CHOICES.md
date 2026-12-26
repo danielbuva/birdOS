@@ -234,7 +234,7 @@ from the base, needs `"extra": true` in its `alpha-layout.json` row.
 
 Before it installs, an update that has `extra` parts the card never heard of names them and asks once: "NEW IN THIS
 VERSION", their names, "ADD ALL 3? 12 MB". B or no answer leaves them out and writes `-name`, so no later update asks again.
-It asks only when there is room for them. Over Wi-Fi it asks before the download, so nothing waits afterwards. A build up to 20
+It asks only when there is room for them. Over Wi-Fi it asks before the download, so nothing waits afterward. A build up to 20
 has already asked its own questions by then, so its update waits 30 seconds for this one and goes on.
 
 The names come from [parts.tsv](../tools/system/parts.tsv), which travels in the signed update. A
@@ -311,6 +311,12 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
   person may name one of them to start with. The page writes its id into `Bird/state/start-look` (32 bytes), and
   blank means the birdOS menu. The handheld puts it in place at the first Quit > Shutdown or Restart, so no start
   waits for it. Holding Power in a game and the switch-off after a closed lid skip the step. Host-tested, on no unit.
+
+- Three words for the menu go into 16 bytes each: `Bird/state/home-style` (link key `home`: `games` or `systems`),
+  `button-layout` (`buttons`: `xbox`, `playstation`, `dreamcast`, `gamecube` or `neogeo`) and `button-style` (`letters`: `colour`,
+  `purple` or `no-letters`). Spaces and a newline follow the word. Blank means what a card without the file shows: Nintendo's
+  buttons, plain. The allowed pairs and the usual style of each controller are `CONTROLLERS` in
+  [build-catalog.py](../configurator/build-catalog.py). A link names only what isn't usual.
 
 **Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
 layout from `image.py` with made-up contents, choosing everything gives the

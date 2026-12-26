@@ -1,30 +1,30 @@
 # Cormorant
 
-A theme for the menu as a see-through pocket player from around 2001. The list is on a green-grey
-screen in dot letters, the chosen row large in the middle; on Home what is inside it runs along the
-bottom. A second screen holds the picture and, for a game, year, players, genre, maker and system, as
-far as they are known. The shell is moulded blue plastic with the board
-faintly showing through, the screens sit in chrome rims, and a chrome jog wheel turns one notch with
-each press. A cormorant dives and comes up with
-what it went for.
+A theme for the menu as a see-through pocket player from around 2001. A menu is a
+list on a green-gray screen in dot letters, the chosen row large in the middle,
+with what is inside it along the bottom. A list of games shows one track at a
+time: its name, system, year, genre, players and maker as far as they are known,
+and its picture on the disc below. The shell is clear blue plastic with gears
+showing through, and a jog wheel turns with each press.
 
 State: in the source, **on no unit**. It runs on a computer.
 
 ## Moving
 
-The D-pad does what it does in the plain menu: each press moves the rows by one in 0.1 s and turns the
+The D-pad does what it does in the plain menu: each press moves by one in 0.1 s and turns the
 wheel a notch; another press can come before it ends, and held it never falls more than one row behind.
 A list has ends; Home goes round from seven tiles up. At rest nothing moves.
 
 ## Cost
 
-The blue shell is painted once and kept, which costs about 1.3 MB of memory. A frame copies it, draws
-the screens over it, and writes the lines that differ.
+The shell is painted once and kept, which costs about 1.3 MB of memory. A frame
+copies it, draws the screen over it, and writes the lines that differ.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 2.1 million |
-| Fantail's moving frame, a heavy look, for scale | 6.1 million |
+| A frame composed, on average over the look's frames | 1.9 million |
+| Everything up to the first picture at rest, the shell painted once | about 13 million |
+| The early-start program, packed | about 170 KB |
 
 **Never measured on a handheld.**
 
@@ -33,6 +33,5 @@ the screens over it, and writes the lines that differ.
 | | |
 | --- | --- |
 | `launcher/cormorant/` | The [look](../../docs/FRONTENDS.md#adding-a-look). Its letters are Silkscreen (OFL), made by `tools/flock/fonts.py` |
-| `tools/cormorant/parts.py` | The wheel's pictures, written to `launcher/cormorant/parts.generated.h` (`--check`) |
 | `launcher/flock/kit.h` | What it shares with the other looks from the same research |
 | `tools/cormorant/` | The film's buttons and its made-up card |

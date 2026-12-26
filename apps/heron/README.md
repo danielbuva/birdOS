@@ -20,7 +20,10 @@ frames and placard over it, then writes the lines that differ. That costs about 
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 2.0 million |
+| A frame composed, on average over the look's frames | 5.5 million (2.0 before it was finished) |
+| Everything up to the first picture at rest, the backgrounds painted once | about 35 million (11) |
+| The early-start program, packed | 220 KB (213) |
+| Memory set aside for kept drawings | 0.6 MB more |
 | Fantail's moving frame, a heavy look, for scale | 6.1 million |
 
 **Never measured on a handheld**, where a frame has to fit 16 ms: the thing to measure before this
@@ -35,4 +38,4 @@ look is offered.
 | `tools/heron/` | The film's buttons and its made-up card |
 
 Only the chosen game's picture is read from the card, as in every look with one picture; its
-neighbours wear the museum's own works until you reach them.
+neighbors wear the museum's own works until you reach them.
