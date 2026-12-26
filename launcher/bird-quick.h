@@ -483,7 +483,7 @@ static __attribute__((noinline, minsize)) int quick_launch(u32 node) {
 
 static __attribute__((noinline, minsize)) void quick_brightness(int direction) {
     u32 raw = (u32)bird_brightness_step(read_menu_dim_number(menu_dim_light_fd),
-                                        quick_light_max, direction);
+                                        quick_light_max, direction, light_step);
     (void)write_menu_dim_number(menu_dim_light_fd, raw);
     quick_draw(0);
     chime(CHIME_VALUE);

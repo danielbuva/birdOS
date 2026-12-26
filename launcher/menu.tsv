@@ -61,7 +61,9 @@ manage.appearance.themes	THEMES	apps
 manage.hardware	HARDWARE	page
 manage.hardware.display	DISPLAY	page
 manage.hardware.display.dimming	MENU DIMMING	setting	menu-dim
-manage.hardware.audio	AUDIO	later
+manage.hardware.display.step	BRIGHT STEP	setting	brightness-step
+manage.hardware.audio	AUDIO	page
+manage.hardware.audio.step	VOLUME STEP	setting	volume-step
 manage.hardware.controls	BUTTON LAYOUT	page
 manage.hardware.controls.pad	TYPE	setting	button-layout
 manage.hardware.controls.style	STYLE	setting	button-style
@@ -114,6 +116,12 @@ recent-games	word	36	36	SHOWS THE LAST 36 THINGS YOU OPENED
 recent-games	word	OFF	0	DOESN'T KEEP A RECENT LIST
 menu-dim	word	ON	D11	DIMS THE MENU AFTER A MINUTE
 menu-dim	word	OFF	D10	THE MENU STAYS BRIGHT
+brightness-step	word	5%		HOW MUCH ONE PRESS CHANGES THE BRIGHTNESS
+brightness-step	word	10%	10	HOW MUCH ONE PRESS CHANGES THE BRIGHTNESS
+brightness-step	word	2%	2	HOW MUCH ONE PRESS CHANGES THE BRIGHTNESS
+volume-step	word	5%		HOW MUCH ONE PRESS CHANGES THE VOLUME
+volume-step	word	10%	10	HOW MUCH ONE PRESS CHANGES THE VOLUME
+volume-step	word	2%	2	HOW MUCH ONE PRESS CHANGES THE VOLUME
 power-mode	word	BALANCED		USED FROM THE NEXT GAME YOU OPEN
 power-mode	word	PERFORMANCE	performance	FASTEST GRAPHICS, FROM THE NEXT GAME
 power-mode	word	SAVER	saver	BATTERY LASTS LONGER, FROM THE NEXT GAME

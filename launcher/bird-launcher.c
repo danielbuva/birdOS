@@ -781,6 +781,9 @@ static int view_takes_pictures(void);
 static char setting_text[SETTING_COUNT][MENU_TEXT_MAX + 4U];
 static u8 setting_value[SETTING_COUNT];
 #define SETTING_UNKNOWN 0xffU
+/* Percent for one press on the quick panel's brightness row. The setting's
+ * word is the one the button program reads too (bird-menu-dim.h). */
+static u8 light_step = BIRD_STEP;
 static int setting_failed;
 /* What a row about the handheld says, once its page has been open. */
 static char info_text[MENU_INFO_COUNT][MENU_TEXT_MAX + 6U];
@@ -6605,6 +6608,12 @@ static __attribute__((noinline, minsize)) void use_layout(void) {
                                read_setting(SETTING_BUTTON_STYLE));
 }
 
+static __attribute__((noinline, minsize)) void use_light_step(u32 choice) {
+    const char *word = choice < menu_setting[SETTING_BRIGHTNESS_STEP].count
+                           ? menu_setting[SETTING_BRIGHTNESS_STEP].choice[choice].value : "";
+    light_step = (u8)bird_step_of(word, (long)string_length(word));
+}
+
 static __attribute__((noinline, minsize)) u32 next_setting_value(u32 index, u32 value, int direction) {
     if (index == SETTING_BUTTON_STYLE) {
         /* Only the styles this controller comes in. */
@@ -6744,6 +6753,8 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         show_setting(node, previous);
     } else if (index == SETTING_PICTURES) {
         pictures_mode = value;
+    } else if (index == SETTING_BRIGHTNESS_STEP) {
+        use_light_step(value);
     } else if (index == SETTING_MENU_SOUND) {
         chime_mode = (u8)((chime_mode & ~CHIME_SOUND) | value);
         chime_known = 1;
@@ -7021,6 +7032,7 @@ static __attribute__((noinline, minsize)) void read_chime_mode(void) {
     if (done) return;
     done = 1;
     use_layout();
+    use_light_step(read_setting(SETTING_BRIGHTNESS_STEP));
     if (button_layout) show_view(); /* the hints are drawn its way */
     value = read_setting(SETTING_MENU_SOUND);
     chime_mode = value == SETTING_UNKNOWN ? 0U : (u8)value;
