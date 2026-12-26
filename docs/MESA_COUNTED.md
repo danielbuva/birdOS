@@ -70,11 +70,11 @@ sections of their own name, which the list for the start did not know. compose.s
 
 A change of Mesa or of the compiler needs new counts. GCC ignores the counts of a function that has
 changed and says so in the build's log (today one, the look for the lowest and highest index, which needs none), and ignores all of them from another version of itself. So the counts
-come from the base's exact compiler, GCC 14.4.0 (sha256 of the file: `d13a137d11d035df`). [mesa-counts.sh](../tools/cloud/mesa-counts.sh)
+come from the base's exact compiler, GCC 14.4.0 (sha256 of the file: `87e115ed6aac76cb`). [mesa-counts.sh](../tools/cloud/mesa-counts.sh)
 makes them in half a minute from a counting build, without a GPU: Mesa's own stand-in for the
 graphics chip takes the draws and does nothing with them.
 
-The present ones were taken with [mesa_repairs](MESA_REPAIRS.md) and [mesa_few](MESA_FIRST.md) in the source, because the three
+The present ones were taken with [mesa_repairs](MESA_REPAIRS.md), [mesa_few and mesa_ready](MESA_FIRST.md) in the source, because the four
 are meant to go on together, and with a fifth way of drawing and the making of programs for the chip.
 
 ## Before it goes on
