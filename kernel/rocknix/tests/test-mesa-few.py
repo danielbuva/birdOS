@@ -12,8 +12,8 @@ compose = (SYSTEM / "compose.sh").read_text()
 assert re.findall(r"^mesa_few=(.*)$", compose, re.M) == ["0"]
 assert compose.count("if [[ $mesa_few = 1 ]]; then") == 2  # the fingerprint and the copy
 assert "/recipe/mesa-few-{builtins,configs,steps}.patch" in compose
-for name in ("builtins", "configs", "steps"):
-    text = (SYSTEM / f"mesa-few-{name}.patch").read_text()
+for name in ("few-builtins", "few-configs", "few-steps", "ready"):
+    text = (SYSTEM / f"mesa-{name}.patch").read_text()
     head, _, body = text.partition("\n---\n")
     assert head and re.match(r"--- a/src/\S+\n\+\+\+ b/src/", body), name
     # A hunk whose counts are wrong is cut off by patch without a word.
@@ -28,10 +28,20 @@ removed = [line for line in builtins.splitlines() if line.startswith("-") and "s
 assert len(added) == 2 and len(removed) == 18, (len(added), len(removed))
 
 part = compose[compose.index("    if [[ $mesa_few = 1 ]]; then\n        cp"):compose.index("    cp /recipe/sdl2-wayland.patch")]
-for switch, names in (("0", []), ("1", ["0120-bird-few-builtins.patch", "0121-bird-few-configs.patch", "0122-bird-few-steps.patch"])):
+assert re.findall(r"^mesa_ready=(.*)$", compose, re.M) == ["0"]
+assert compose.count("if [[ $mesa_ready = 1 && $1 != *armhf ]]; then") == 2
+few = ["0120-bird-few-builtins.patch", "0121-bird-few-configs.patch", "0122-bird-few-steps.patch"]
+for switch, ready, side, names in (("0", "0", "system", []), ("1", "0", "system", few), ("0", "1", "system", ["0125-bird-ready.patch"]), ("0", "1", "armhf", [])):
     with tempfile.TemporaryDirectory() as d:
         package = Path(d) / "fresh/package/mesa3d"
         package.mkdir(parents=True)
-        subprocess.run(["bash", "-euc", f"mesa_few={switch}\n" + part.replace("/recipe/", f"{SYSTEM}/")], cwd=d, check=True)
+        subprocess.run(["bash", "-euc", f"mesa_few={switch} mesa_ready={ready}\n" + part.replace("/recipe/", f"{SYSTEM}/"), "compose.sh", side], cwd=d, check=True)
         assert sorted(f.name for f in package.iterdir()) == names
+# The lists of programs: what the core reads at a game's start, numbers and nothing else.
+lines = (SYSTEM / "n64-programs/gliden64.keys").read_text().splitlines()
+assert lines[0] == "0x00000005" and int(lines[2], 16) == len(lines) - 3 == len(set(lines[3:]))
+assert all(re.fullmatch(r"0x[13][0-9a-f]{15}", x) for x in lines[3:])
+lines = (SYSTEM / "n64-programs/gln64.keys").read_text().splitlines()
+assert lines[0] == "gliden64-combiner-keys 00000002" and len(set(lines)) == len(lines)
+assert all(re.fullmatch(r"00[0-9a-f]{14} [0-9a-f]", x) for x in lines[1:])
 print("PASS: a program makes only the built-in functions it calls, and only when switched on")

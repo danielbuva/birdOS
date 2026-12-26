@@ -8,6 +8,7 @@ import platform
 import re
 import struct
 import subprocess
+from host_wait import process_read, process_wait
 import tempfile
 import time
 
@@ -59,12 +60,12 @@ def screen_test(tmp, dbus_flags):
         press(544)                              # D-pad up wraps over two rows
         assert settle(paper, 90, 123), "up did not move"
         press(304)                              # B, the printed B
-        assert child.wait(timeout=5) == 0, child.stderr.read()
+        assert child.wait(timeout=5) == 0, process_read(child, child.stderr.read, "Bluetooth probe stderr EOF", 5)
     finally:
         os.close(writer)
         if child.poll() is None:
             child.kill()
-            child.wait()
+            process_wait(child, "killed Bluetooth probe exit")
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -86,7 +87,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 console = (SYSTEM / "console.sh").read_text()
 assert "-I/contract -I/kit/launcher \\\n    -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1" in console
-# Manage > Network > Bluetooth: the launcher's handoff reaches the screen, which is the
+# Settings > Network > Bluetooth: the launcher's handoff reaches the screen, which is the
 # same program, so nothing new is resident or started at boot.
 menu = (REPO / "launcher/menu.generated.h").read_text()
 assert "#define ACTION_BLUETOOTH 18" in menu and "MENU_KIND_OPEN, ACTION_BLUETOOTH," in menu

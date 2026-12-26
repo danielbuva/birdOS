@@ -5,6 +5,7 @@ import os
 import pathlib
 import shutil
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import time
@@ -87,4 +88,4 @@ with tempfile.TemporaryDirectory() as temporary:
         print("ok - release closes the output in use and no other")
     finally:
         server.kill()
-        server.wait()
+        process_wait(server, "killed gain server exit")

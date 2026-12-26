@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Host tests for the birdOS release configurator catalog, the published site and the pack builder."""
 
+import re
+import html
 import hashlib
 import importlib.util
 import json
@@ -152,7 +154,7 @@ for (const diff of [
         self.assertEqual(len(menu["roots"]), 11)
         self.assertLess(set(menu["fixed"]), set(menu["tiles"]))
         # Nothing here may take away updating or switching off.
-        for kept in ("menu-manage-software-updates", "menu-quit-shutdown"):
+        for kept in ("menu-manage-system-updates", "menu-quit-shutdown"):
             self.assertIn(f'"{kept}"', header)
             self.assertFalse([r for r in ids if kept == r or kept.startswith(r + "-")])
         # Nor speak of what the page doesn't offer yet.
@@ -540,6 +542,36 @@ class Packs(unittest.TestCase):
                            check=True, capture_output=True)
             self.assertEqual((tmp / "x/boot/dtb-hdmi-on.dtb").read_bytes(), dtb.read_bytes())
 
+
+
+class MenuPaths(unittest.TestCase):
+    """A way through the menu that the page tells, such as Settings > System > Language, is in launcher/menu.tsv."""
+
+    def test_every_path_on_the_page_exists(self):
+        root = ROOT
+        rows = [line.split("\t") for line in (root/"launcher/menu.tsv").read_text().split("\n# setting\t")[0].splitlines()]
+        labels = {r[0]: r[1].lower() for r in rows if len(r) > 2 and not r[0].startswith("#")}
+        below = lambda parent: {v: k for k, v in labels.items() if k.rpartition(".")[0] == parent}
+        found = 0
+        for name in ("index.html", "create.html", "app.js", "create.js", "menu.js", "build.js"):
+            text = html.unescape((root/"site"/name).read_text())
+            for line in text.splitlines():
+                first, *rest = line.split(" > ")
+                if not rest or not re.search("[A-Z][a-z]* > [A-Z]", line):
+                    continue
+                at = next((v for k, v in below("").items() if first.lower().endswith(k)), None)
+                for n, step in enumerate(rest):
+                    with self.subTest(name, path=line.strip()[:120]):
+                        self.assertIsNotNone(at, "no such page before '> %s'" % step[:30])
+                        matches = [k for k in below(at) if step.lower().startswith(k)]
+                        self.assertTrue(matches, "no '%s' under %s" % (step[:30], at))
+                        at = below(at)[max(matches, key=len)]
+                        found += 1
+                    if at is None or not step.lower().startswith(labels[at]):
+                        break
+                    if step[len(labels[at]):].strip():  # The path ended here; the rest of the line is prose.
+                        break
+        self.assertGreater(found, 3)
 
 if __name__ == "__main__":
     unittest.main()

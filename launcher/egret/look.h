@@ -5,3 +5,6 @@
 #define LOOK_PICTURES 1
 #define LOOK_PANEL 1
 #define LOOK_FILM_COST(wave) ((void)(wave), fk_frame_at(boot_ms()))
+
+/* bird-toast.h: the small message. */
+#define LOOK_TOAST_STILL 1

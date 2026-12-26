@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-/* Manage > System > Information > Licenses: the folder licenses.py wrote, one
+/* Settings > System > About > Licenses: the folder licenses.py wrote, one
  * file for each part, as a list and a page of text. Idle until it is opened.
  *
  *   bird-licenses [FOLDER]

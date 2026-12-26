@@ -44,7 +44,6 @@ How it works	什么算数
 Sign out	退出登录
 Sign in again	重新登录
 Earn RetroAchievements online or offline.	边玩边拿 RETROACHIEVEMENTS，没有WI-FI也行。
-A OPEN   B LEAVE	A 打开   B 离开
 Download lists for all games?	获取全部游戏列表？
 This reads each game once, which takes longer for large disc games. You can stop and finish later.	每个游戏读一次，大光盘要花些时间。可随时停止，以后再继续。
 DOWNLOAD	获取
@@ -100,8 +99,8 @@ HOME	主页
 UNDER 30 MIN	不到30分钟
 %s TO %s	%s 到 %s
 ABOUT %s	约 %s
-This card has no Wi-Fi part. Add it in Manage > Software.	此卡没有WI-FI部分。请在管理、软件中添加。
-No Wi-Fi network is saved yet. Connect in Manage > Network > Wi-Fi.	还没有保存的WI-FI网络。请在管理、网络、WI-FI中连接。
+This card has no Wi-Fi part. Add it in Settings > Applications.	此卡没有WI-FI部分。请在设置、应用中添加。
+No Wi-Fi network is saved yet. Connect in Settings > Network > Wi-Fi.	还没有保存的WI-FI网络。请在设置、网络、WI-FI中连接。
 Couldn't connect to the saved Wi-Fi network. Make sure it's in range and turned on.	保存的网络没有回应。它在附近且已开启吗？
 Wi-Fi stopped working. Exit the browser and open it again.	WI-FI 已停止工作。请退出浏览器再打开。
 JOINING WI-FI...	正在连接WI-FI...
@@ -330,7 +329,7 @@ GOODBYE	再见
 Couldn't start Wi-Fi	无法启动WI-FI
 FREE GAMES	免费游戏
 Joining Wi-Fi...	正在连接WI-FI...
-Set up Wi-Fi in Manage > Network > Wi-Fi	请在 管理 > 网络 > WI-FI 设置
+Set up Wi-Fi in Settings > Network > Wi-Fi	请在 设置 > 网络 > WI-FI 设置
 This card has no Wi-Fi	此卡没有WI-FI
 Couldn't join Wi-Fi	无法连接WI-FI
 Downloading...	正在下载...
@@ -474,9 +473,9 @@ A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK	A 查看   L1 R1 翻页   START �
   OPENING	  正在打开
 A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT	A 放大  方向键移动  Y 旋转  X 隐藏  B 整图
 A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK	A 放大  方向键切换  Y 旋转  X 隐藏  B 返回
-START PICTURE	开机图片
+MENU BACKGROUND	开机图片
 SHOW THIS WHEN THE HANDHELD STARTS?	开机时显示这张图？
-NOW CHOOSE IT AT MANAGE > APPEARANCE > START PICTURE	到 管理 > 外观 > 开机图片 选择它
+NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND	到 设置 > 外观 > 菜单背景 选择它
 COULDN'T SAVE IT	无法保存
 COULDN'T SAVE	无法保存
 PHOTOS	照片
@@ -758,7 +757,6 @@ BYPASS CHARGE	USB 直供
 A OR LEFT/RIGHT TO CHANGE   B BACK	A或左右更改   B 返回
 TOOLS / BATTERY	工具 / 电池
 LIMIT APPLIES WHEN BYPASS CHARGE IS OFF	关闭直供时上限生效
-BATTERY SERVICE UNAVAILABLE	电池服务不可用
 RUN ON USB POWER WITHOUT CHARGING	用USB供电，暂停充电
 ADJUST IN 5% STEPS	每次调整5%
 SAVING SETTINGS	正在保存设置
@@ -982,7 +980,7 @@ APP STORE	应用商店
 LOOKING FOR NEW APPS	正在查找新应用
 LOOKING FOR APPS	正在查找应用
 NO APPS YET	还没有应用
-Set up Wi-Fi in Manage > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	请在 管理 > 网络 > WI-FI 设置。没有WI-FI时，从电脑把.BIRDAPP文件复制到卡上再打开这里。
+Set up Wi-Fi in Settings > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	请在 设置 > 网络 > WI-FI 设置。没有WI-FI时，从电脑把.BIRDAPP文件复制到卡上再打开这里。
 Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	没有WI-FI时，从电脑把.BIRDAPP文件复制到卡上再打开这里。
 A SHOW   B BACK	A 查看   B 返回
 A SHOW   Y REFRESH   B BACK	A 查看   Y 重新查找   B 返回
@@ -1019,7 +1017,7 @@ In the game, open the ad hoc multiplayer menu.	在游戏中打开 AD HOC 联机�
 A START THE GAME   B CANCEL	A 开始游戏   B 取消
 The other handheld is connected.	另一台掌机已连上。
 Connecting to your Wi-Fi...	正在连接你的WI-FI...
-No Wi-Fi. Set it up in Manage > Network > Wi-Fi first.	没有WI-FI。请先在 管理 > 网络 > WI-FI 设置。
+No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	没有WI-FI。请先在 设置 > 网络 > WI-FI 设置。
 Turning Bluetooth on...	正在开启蓝牙...
 Bluetooth did not start.	蓝牙未能启动。
 Connecting...	正在建立连接...
@@ -1063,6 +1061,7 @@ PRESS A AGAIN TO CONFIRM	再按A执行
 DAY	天
 AUTO	自动
 REPLACES THE CURRENT SAVE	替换已存的
+REPLACES THE SAVE FROM	替换存档:
 OLDER SAVES ARE KEPT	旧存档会保留
 THIS SLOT IS EMPTY	此位置为空
 NOTHING SAVED HERE	这里没有存档
@@ -1083,7 +1082,7 @@ DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	DRASTIC菜单：即时存档、屏
 NEXT 	接着： 
 STAY 	保持 
 NOT CHECKED BY A NATIVE SPEAKER YET	尚未经母语读者检查
-ADD IT IN MANAGE > SOFTWARE	请在管理的软件中添加
+ADD IT IN SETTINGS > APPLICATIONS	请在设置的应用中添加
 Shall I find pictures for new games, whenever Wi-Fi is on?	开着 Wi-Fi 时，要自动找新游戏的图片吗？
 PICTURES FOR YOUR GAMES	游戏图片
 Get pictures for new	要自动获取

@@ -17,3 +17,11 @@
     } while (0)
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
+/* bird-toast.h: the small message. Back, edge, letters, and how this look writes. */
+#define LOOK_TOAST_COLOURS 0x1d1c20U, FAM_LINE, FAM_WHITE
+#define LOOK_TOAST_WIDTH(text) fam_width(&fam_font_small, text)
+#define LOOK_TOAST_TEXT(x, mid, text, colour) fam_text(&fam_font_small, x, mid, text, colour, 640)
+#define LOOK_TOAST_INTO fam_back
+#define LOOK_TOAST_BEGIN fam_top = 0, fam_bottom = FH
+#define LOOK_TOAST_NAME jot_name
+#define LOOK_TOAST_WORDS(words, out, size) jot_case(words, out, size, 1)

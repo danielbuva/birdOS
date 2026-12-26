@@ -743,9 +743,20 @@ static u8 clips_on;
 static u8 saver;
 static int start_saver(void);
 static void stop_saver(void);
-/* bird-level.h: the volume bar is up, and it redirected the drawing itself. */
+/* bird-level.h: what is up, the volume bar or a small message (bird-toast.h), and that
+ * it redirected the drawing itself. */
+enum { LEVEL_BAR = 1, LEVEL_TOAST };
 static u8 level_up, level_owns;
-static void level_hide(void);
+static u8 framebuffer_drawn; /* since the copy last went to the screen */
+/* A look whose rows go down to where the small message stands says here where it has just
+ * drawn the chosen one, from its first line to the one after its last. */
+static struct { int y0, y1; u32 row; u8 view; } chosen_at;
+static __attribute__((unused)) void look_chosen(int y0, int y1);
+static void level_clear(void);
+/* The game that was left still closes (bird-closing.h). */
+static u8 closing;
+static int closing_holds(const struct pending_launch_state *launch, int leave);
+static void closing_moved(void);
 static void chime(char what);
 static void restart_chime(void);
 static void haptic_set(u32 strength);
@@ -770,7 +781,13 @@ static int pictures_installed; /* the scraper is one of the installed apps */
 #define PICTURES_BEHIND 1U
 #define PICTURES_ROWS 2U
 #define PICTURES_OFF 3U
+/* The setting's last choice: beside, with the short video after the picture. */
+#define PICTURES_VIDEO 4U
 static u32 pictures_mode;
+static void set_pictures(u32 value) {
+    clips_on = value == PICTURES_VIDEO;
+    pictures_mode = clips_on ? PICTURES_BESIDE : value;
+}
 #define BESIDE_CLOSED 0
 #define BESIDE_SLIDING 1
 #define BESIDE_OPEN 2
@@ -5717,7 +5734,10 @@ static __attribute__((noinline, minsize)) int selected_can_be_favorite(void) {
 }
 
 static __attribute__((noinline, minsize)) int selected_can_go_home(void) {
-    return !menu_lock && view == VIEW_MENU && item_can_be_home(item_on_row(selection));
+    if (menu_lock || view != VIEW_MENU) return 0;
+    u32 item = item_on_row(selection);
+    /* A tile whose game or system is gone is its own item: it can be moved and taken off. */
+    return item_can_be_home(item) || (item >= (ITEM_NODE | HOME_TILE_FIRST) && item < ITEM_SYSTEM);
 }
 
 #define RANDOM_NONE 0U
@@ -5915,11 +5935,13 @@ static void framebuffer_store_barrier(void) {
 
 static void framebuffer_barrier(void) {
     framebuffer_store_barrier();
+    framebuffer_drawn = 1U;
     BIRD_PROFILE_BARRIER();
 }
 
 static void framebuffer_noninteractive_barrier(void) {
     framebuffer_store_barrier();
+    framebuffer_drawn = 1U;
     BIRD_PROFILE_NONINTERACTIVE_BARRIER();
 }
 
@@ -6743,7 +6765,8 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         setting_failed = 1;
         show_setting(node, previous);
     } else if (index == SETTING_PICTURES) {
-        pictures_mode = value;
+        set_pictures(value);
+        clip_stop();
     } else if (index == SETTING_MENU_SOUND) {
         chime_mode = (u8)((chime_mode & ~CHIME_SOUND) | value);
         chime_known = 1;
@@ -6765,9 +6788,6 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         show_view();
     } else if (index == SETTING_READ_AHEAD) {
         set_read_ahead(value == 1U);
-    } else if (index == SETTING_GAME_CLIPS) {
-        clips_on = value == 1U;
-        clip_stop();
     } else if (index == SETTING_RECENT_GAMES) {
         /* A hidden list holds nothing. Read it behind the menu when it shows. */
         recent_limit = value;
@@ -6942,8 +6962,7 @@ __attribute__((noinline, minsize)) static void read_installed_apps(void) {
     read_app_rows();
     pictures_installed = find_menu_node("app:scraper", 11U) != 0U;
     if (pictures_installed) {
-        pictures_mode = read_setting(SETTING_PICTURES);
-        clips_on = read_setting(SETTING_GAME_CLIPS) == 1U;
+        set_pictures(read_setting(SETTING_PICTURES));
     }
 }
 
@@ -7159,11 +7178,13 @@ static __attribute__((noinline, minsize)) int open_languages(void) {
 }
 
 static __attribute__((noinline, minsize)) int start_launch(const struct pending_launch_state *launch) {
+    if (closing && closing_holds(launch, ACTION_NONE)) return ACTION_NONE;
     if (launch->kind == PENDING_LAUNCH_GAME)
         return launch_catalog_entry(launch->index);
     if (launch->kind == PENDING_LAUNCH_MEDIA)
         return launch_media_entry(launch->active_index, launch->index);
-    if (launch->kind == PENDING_LAUNCH_TOOL) return launch_tool(launch->index);
+    if (launch->kind == PENDING_LAUNCH_TOOL)
+        return menu_node[launch->index].kind == MENU_KIND_SETTING ? open_languages() : launch_tool(launch->index);
     return ACTION_NONE;
 }
 
@@ -7606,7 +7627,8 @@ static __attribute__((noinline, minsize)) int select_current(void) {
             rendered = 1;
         }
     } else if (on_language_row() && storage_ready) {
-        action = open_languages();
+        launch = (struct pending_launch_state){PENDING_LAUNCH_TOOL, selected_node(), 0U};
+        action = start_launch(&launch);
     } else if (view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING) {
         change_setting(1);
         rendered = 1;
@@ -7651,6 +7673,7 @@ static void stage_selection_move(struct navigation_batch *batch,
     u32 random = random_scope();
     if (pending_launch.kind == PENDING_LAUNCH_NONE)
         BIRD_PROFILE_CANCEL_SELECTION();
+    if (closing) closing_moved();
     if (!count) return;
     if (!batch->active) {
         batch->old_selection = selection;
@@ -7828,8 +7851,8 @@ static __attribute__((noinline, minsize)) void apply_menu_lock(void) {
     preserve_early_handoff_state();
 }
 
-/* L1, L2, R1 and R2 held, then Select: lock the menu in the mode Manage >
- * System names, or unlock it. No code to forget, and nothing else uses it. */
+/* L1, L2, R1 and R2 held, then Select: lock the menu in the mode Settings >
+ * System > Menu lock names, or unlock it. No code to forget, and nothing else uses it. */
 #define LOCK_SHOULDERS (15UL << (H700_BTN_TL % 64))
 static __attribute__((noinline, minsize)) void change_menu_lock(u32 next) {
     u32 previous = menu_lock;
@@ -7944,6 +7967,8 @@ static void abandon_input(void) {
 
 #include "bird-quick.h"
 #include "bird-level.h"
+#include "bird-toast.h"
+#include "bird-closing.h"
 #include "bird-details.h"
 
 /* Left and right go down and up in value on a setting, and move elsewhere. */
@@ -8064,6 +8089,12 @@ static int handle_event(const struct input_event *event) {
     }
 
     if (event->type == EV_KEY && event->value == 1) {
+        if (closing && event->code == BTN_SOUTH && closing_waits()) {
+            chime(CHIME_BACK);
+            closing_take_back();
+            return 0;
+        }
+        if (closing && event->code != BTN_EAST) closing_moved();
         if (code_state) {
             press_code(event->code);
             return 0;
@@ -10016,6 +10047,7 @@ __attribute__((minsize)) static int application(void) {
         read_installed_apps();
     }
     prepare_startup_resume(&startup_work, &frame_resume, STORAGE_READY_SIGNAL[0]);
+    if (!STORAGE_READY_SIGNAL[0]) closing_begin(); /* the first menu follows no game */
     frame_resume_snapshot_ready =
         startup_work.frame_recovery == FRAME_RECOVERY_CANDIDATE;
     if (!can_rebuild_menu(startup_work.frame_recovery)) {
@@ -10122,7 +10154,10 @@ service_events:
             poll_count++;
         }
         if (startup_ready) {
-            if (level_fd == -1) level_open();
+            if (level_fd == -1) {
+                level_open();
+                toast_look = 1U; /* what came while a game was open */
+            }
             if (level_fd >= 0) {
                 level_index = (int)poll_count;
                 polls[poll_count].fd = level_fd;
@@ -10157,6 +10192,8 @@ service_events:
                 timeout_ms = selected_text_scroll_poll_timeout(timeout_ms);
             timeout_ms = saver_poll_timeout(timeout_ms);
             timeout_ms = level_poll_timeout(timeout_ms);
+            if (toast_now.kind || toast_look) timeout_ms = toast_poll_timeout(timeout_ms);
+            if (closing) timeout_ms = closing_timeout(timeout_ms);
             timeout_ms = ahead_poll_timeout(timeout_ms);
             LOOK(timeout_ms = look_poll_timeout(timeout_ms);)
         }
@@ -10194,7 +10231,7 @@ service_events:
         poll_error_count = 0;
         if (poll_result > 0) finish_slide();
         if (level_index >= 0 && (polls[level_index].revents & POLLIN)) level_receive();
-        else if (level_up && boot_ms() >= level_until_ms) level_hide();
+        else if (level_up == LEVEL_BAR && boot_ms() >= level_until_ms) level_hide();
         if (power_index >= 0 &&
             !poll_descriptor_failed(polls[power_index].revents)) {
             power_event_retry_count = 0;
@@ -10251,6 +10288,9 @@ service_events:
             !input_drain_allows_pending_dispatch(
                 count, input_reconnect_after_drain))
             continue;
+        if (closing && startup_ready && exit_action == ACTION_NONE) exit_action = closing_service();
+        if (exit_action != ACTION_NONE && closing && closing_holds(0, exit_action)) exit_action = ACTION_NONE;
+        if ((toast_now.kind || toast_look) && startup_ready) toast_service();
         if (home_waits) { /* the presses are handled: now the new tiles */
             home_waits = 0U;
             refresh_menu();
@@ -10298,7 +10338,7 @@ service_events:
 
     end_ahead();
     /* What is kept and shown next is the menu, not the screensaver. */
-    level_hide();
+    level_clear();
     stop_saver();
     /* Standby keeps the level of a dimmed menu, so it need not flash first. */
     if (!menu_sleep_ms) light_menu();

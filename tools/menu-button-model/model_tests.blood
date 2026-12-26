@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace button
+
+fn tap(s: State, at: u64) -> State { step(step(s, .Menu, at), .Release, at + 80) }
+fn playing() -> State { State { page: .Game } }
+fn trial() -> State { State { page: .Game, trial: true, others: 2 } }
+fn chord(s: State, k: Key) -> State { step(step(s, .Menu, 100), k, 160) }
+
+test "M01 the quick panel waits out of sight for release" {
+    let s = step(.{}, .Menu, 100)
+    assert s.page == .Browse && s.press == .Prepared
+    let shown = step(s, .Release, 190)
+    assert shown.page == .Panel && shown.press == .Up
+}
+test "M02 a long hold alone opens nothing" {
+    let s = step(step(.{}, .Menu, 100), .Release, 900)
+    let g = step(step(playing(), .Menu, 100), .Release, 900)
+    assert s.page == .Browse && s.press == .Up
+    assert g.page == .Game && g.request == .None
+}
+test "M03 another press uses up the tap" {
+    let s = chord(.{}, .Other)
+    assert s.press == .Used && step(s, .Release, 210).page == .Browse
+    assert step(chord(playing(), .Other), .Release, 210).request == .None
+}
+test "M04 the picture goes away on the press" {
+    let s = step(.{ page: .Picture }, .Menu, 100)
+    assert s.page == .Browse && step(s, .Release, 180).page == .Browse
+}
+test "M05 a second tap or B closes the usual panel" {
+    let s = tap(.{}, 100)
+    assert tap(s, 300).page == .Browse && step(s, .B, 300).page == .Browse
+}
+test "M06 the trial uses the second press time for Recent" {
+    let s = tap(.{ trial: true }, 100)
+    let next = step(s, .Menu, 450)
+    assert next.page == .Panel && step(next, .Release, 650).page == .Recent
+    assert tap(s, 1000).page == .Browse
+}
+test "M07 Recent can fill later but a hidden list or Kids closes the panel" {
+    let wait = tap(.{ trial: true, recent_loaded: false, recent_shown: false }, 100)
+    assert tap(wait, 300).page == .Recent
+    let hidden = tap(.{ trial: true, recent_shown: false }, 100)
+    assert tap(hidden, 300).page == .Browse
+    assert tap(tap(.{ trial: true, kids: true }, 100), 300).page == .Browse
+}
+test "M08 a game tap asks its host and the menu then opens" {
+    let s = tap(playing(), 100)
+    assert s.request == .Menu && s.page == .Opening
+    assert step(s, .Opened, 230).page == .Overlay
+    assert tap(.{ page: .Game, retro: false }, 100).request == .Menu
+}
+test "M09 Start or Select already down keeps a game tap from opening the menu" {
+    let s = step(playing(), .Select, 20)
+    assert tap(s, 100).page == .Game
+    assert tap(step(playing(), .Start, 20), 100).request == .None
+}
+test "M10 an app gets one Menu tap on release, only when alone" {
+    let held = step(.{ page: .App }, .Menu, 100)
+    assert held.request == .None && step(held, .Release, 200).request == .KitTap
+    assert tap(.{ page: .App, kit_key_down: true }, 100).request == .None
+    assert step(step(held, .VolumeDown, 140), .Release, 200).request == .None
+}
+test "M11 Menu or B leaves the in-game menu" {
+    let s = step(tap(playing(), 100), .Opened, 240)
+    assert tap(s, 330).page == .Game && step(s, .B, 330).page == .Game
+    assert tap(step(tap(trial(), 100), .Opened, 240), 1000).page == .Game
+}
+test "M12 an early second press leaves a word instead of a second request" {
+    let s = step(tap(trial(), 100), .Menu, 270)
+    assert s.writing && s.press == .Used
+    let released = step(step(s, .WriteWord, 275), .Release, 340)
+    assert released.request == .None && released.page == .Opening
+    let seen = step(released, .Opened, 400)
+    assert seen.page == .Cards && !seen.word && seen.slot == 1
+}
+test "M13 the menu reads a late word once" {
+    let early = tap(tap(trial(), 100), 250)
+    let s = step(early, .Opened, 350)
+    assert s.page == .Overlay && s.writing
+    let arrived = step(s, .WriteWord, 370)
+    let seen = step(arrived, .ReadAgain, 660)
+    assert seen.page == .Cards && !seen.word
+}
+test "M14 the menu times its own second tap from opening" {
+    let s = step(tap(trial(), 100), .Opened, 300)
+    let held = step(s, .Menu, 550)
+    assert step(held, .Release, 710).page == .Cards
+    let no_games = State { others: 0, ..s }
+    assert tap(no_games, 410).page == .Game
+}
+test "M15 choose a card or stay" {
+    let cards = tap(step(tap(trial(), 100), .Opened, 220), 300)
+    let next = step(cards, .Right, 500)
+    assert next.slot == 2 && step(next, .A, 700).request == .Switch
+    assert step(next, .B, 700).page == .Game && tap(next, 700).page == .Game
+}
+test "M16 Menu and a volume key change the panel light" {
+    let s = chord(.{}, .VolumeUp)
+    assert s.request == .Brighter && step(s, .Release, 200).page == .Browse
+    let g = chord(playing(), .VolumeDown)
+    assert g.request == .Dimmer && step(g, .Release, 200).request == .None
+}
+test "M17 Y asks for the guide without another menu on release" {
+    let s = chord(playing(), .Y)
+    assert s.request == .Guide && step(s, .Release, 200).request == .None
+    assert chord(.{ page: .Game, retro: false }, .Y).request == .Guide
+}
+test "M18 B asks to keep the clip when recording was on at the press" {
+    let s = step(.{ page: .Game, recording: true }, .Menu, 100)
+    assert s.clip_at_press && step(s, .B, 170).request == .Clip
+    assert chord(playing(), .B).request == .None
+}
+test "M19 stick clicks and directions send zoom commands to RetroArch" {
+    let s = playing()
+    assert chord(s, .R3).request == .ZoomIn && chord(s, .L3).request == .ZoomOut
+    assert chord(s, .Up).request == .PanUp && chord(s, .Down).request == .PanDown
+    assert chord(s, .Left).request == .PanLeft && chord(s, .Right).request == .PanRight
+    assert chord(.{ page: .Game, retro: false }, .R3).request == .None
+}
+test "M20 the four shoulders use RetroArch's state and speed bindings" {
+    let s = playing()
+    assert chord(s, .L1).request == .Load && chord(s, .R1).request == .Save
+    assert chord(s, .L2).request == .Rewind && chord(s, .R2).request == .Fast
+}
+test "M21 Menu with A, X and Start uses the usual game profile" {
+    assert chord(playing(), .A).request == .Pause
+    assert chord(playing(), .X).request == .Stick
+    assert chord(.{ page: .Game, retro: false }, .X).request == .Stick
+    assert chord(playing(), .Start).request == .QuitHotkey
+}
+test "M22 Select starts one chooser per hold only with the trial" {
+    let plain = chord(playing(), .Select)
+    assert !plain.choosing && step(plain, .Release, 210).request == .None
+    let first = chord(trial(), .Select)
+    assert first.choosing && first.slot == 1
+    let second = step(step(first, .SelectUp, 190), .Select, 300)
+    assert second.slot == 2 && second.stop_at == first.stop_at
+    assert step(second, .Release, 380).request == .Switch
+}
+test "M23 cancel the choice, wait or come around to the running game" {
+    let s = chord(trial(), .Select)
+    assert !step(step(s, .SelectUp, 200), .Start, 330).choosing
+    assert !step(s, .B, 330).choosing && !step(s, .Timeout, 10200).choosing
+    let again = step(step(s, .SelectUp, 200), .Select, 260)
+    let here = step(step(again, .SelectUp, 300), .Select, 390)
+    assert here.slot == 0 && step(here, .Release, 450).request == .None
+}
+test "M24 Menu with Select and Start asks for recovery once" {
+    let s = step(chord(playing(), .Start), .Select, 210)
+    assert s.request == .Recovery && s.exit_sent
+    assert step(s, .Release, 300).request == .None
+    assert step(step(playing(), .Select, 100), .Start, 170).request == .Exit
+}
+test "M25 the video player changes its picture with shoulders and directions" {
+    let v = State { page: .Video }
+    assert chord(v, .L1).request == .VideoDarker && chord(v, .R1).request == .VideoLighter
+    assert chord(v, .Left).request == .LessContrast && chord(v, .Right).request == .MoreContrast
+    assert chord(v, .Down).request == .LessColor && chord(v, .Up).request == .MoreColor
+}

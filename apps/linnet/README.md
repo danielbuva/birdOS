@@ -33,7 +33,7 @@ and L2, R2 do what they do in the plain menu.
 | Create | Oxeye daisy | a whole armful |
 | Tools | Queen Anne's lace | roadside, after rain |
 | Recent | Forget-me-not | down by the stream |
-| Manage | Lavender | still smells of July |
+| Settings | Lavender | still smells of July |
 | Quit | Evening primrose | opens at dusk |
 | Favorites (a tile) | Blue flax | what the linnet eats |
 | Any other tile | Fern | off the shady wall |

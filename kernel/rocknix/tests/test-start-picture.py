@@ -273,7 +273,7 @@ class StartPicture(themed.Themes):
         self.staged()
         status, shown = self.pick(True, False)
         self.assertEqual(status, h.RESTART, shown)
-        self.assertTrue(shown[0].startswith("START WITH YOUR PHOTO?"), shown)
+        self.assertTrue(shown[0].startswith("USE YOUR PHOTO BEHIND THE MENU?"), shown)
         kept = t.kept(self.data, self.number())
         self.assertEqual(t.number_of(kept.read_bytes()), self.number())
         content = (self.flash/f"bird-menu/v1/start-picture-{self.number()}.cpio.gz").read_bytes()
@@ -319,13 +319,13 @@ class StartPicture(themed.Themes):
     def test_the_flat_colour_is_taken_and_not_offered_again(self):
         status, shown = self.pick(True)
         self.assertEqual(status, h.RESTART, shown)
-        self.assertTrue(shown[0].startswith("START WITH DARK BLUE?"), shown)
+        self.assertTrue(shown[0].startswith("USE DARK BLUE BEHIND THE MENU?"), shown)
         kept = t.kept(self.data, self.number()).read_bytes()
         self.assertEqual(kept, t.wallpaper(bytes(t.FLAT)*(WIDTH*HEIGHT), shade=False))
         # Black and ours are left, and no question about colours.
         status, shown = self.pick(False, False)
         self.assertEqual((status, shown[-1]), (0, "NOTHING CHANGED"), shown)
-        self.assertIn("START WITH BLACK?", shown[0])
+        self.assertIn("USE BLACK BEHIND THE MENU?", shown[0])
         self.assertIn("BUILT-IN PICTURE", shown[1])
 
     def test_without_a_photo_two_flat_ones_are_offered_and_b_changes_nothing(self):

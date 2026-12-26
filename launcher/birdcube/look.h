@@ -9,3 +9,10 @@
 #define LOOK_FILM_COST(wave) cube_compose((wave) ? CUBE_TOP : 0, (wave) ? CUBE_END : CH)
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
+/* bird-toast.h: the small message. Back, edge, letters, and how this look writes. */
+#define LOOK_TOAST_COLOURS 0x1b1240U, 0x9d8cffU, 0xf2efffU
+#define LOOK_TOAST_WIDTH(text) cube_width(&cube_small, text)
+#define LOOK_TOAST_TEXT(x, mid, text, colour) cube_text(&cube_small, x, mid, text, colour, 256U, 640)
+#define LOOK_TOAST_INTO cube_back
+#define LOOK_TOAST_NAME cube_title
+#define LOOK_TOAST_WORDS toast_sentence

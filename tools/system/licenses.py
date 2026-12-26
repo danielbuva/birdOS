@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Collect the license texts and credits an image carries, as plain text files
 in one folder, one file for each part. The image build runs it (console.sh) and
-Manage > System > Information > Licenses reads the folder.
+Settings > System > About > Licenses reads the folder.
 
 Notices come from the locked archives themselves and from the folders the build
 stages made (Buildroot's legal-info among them). A locked input without any
