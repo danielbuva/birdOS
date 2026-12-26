@@ -7,6 +7,7 @@
  * clang -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function,shift,alignment,pointer-overflow \
  *       -fno-sanitize-recover=all '-DBIRD_LOOK="plumage/look.h"' -DPL_PROGRAMS=1 -o reader tools/plumage/reader.c
  * usage: reader GOOD COUNT SEED     A crash names the seed that repeats it.
+ *        reader GOOD 0 0 rules               what a made theme may not do to the menu
  *        reader GOOD COUNT SEED programs     random programs for a theme's machine
  *                                            (script.h) instead, drawn with GOOD's pictures. */
 #define main film_main
@@ -78,6 +79,69 @@ static void programs(unsigned long long first, unsigned long long count) {
     printf("%llu programs, %llu loaded, %llu frames ran to their end\n", count, loaded, ended);
 }
 
+static void must(int ok, const char *what) {
+    if (ok) return;
+    fprintf(stderr, "rules: %s\n", what);
+    exit(1);
+}
+
+/* A whole program in our own words: what it does in every frame. */
+static void program(const u32 *code, u32 words) {
+    static u8 blob[256] __attribute__((aligned(4)));
+    struct ms_head *h = (struct ms_head *)(void *)blob;
+    memset(blob, 0, sizeof(blob));
+    *h = (struct ms_head){.magic = MS_MAGIC, .version = MS_VERSION, .words = words, .text = 4U, .globals = 1U, .init = words - 2U};
+    memcpy(blob + sizeof(*h), code, words * 4U);
+    must(ms_load(blob, sizeof(*h) + words * 4U + 4U), "a small program did not load");
+    ms_serial = pl_pack.serial;
+}
+
+static void rules(const u8 *good, u32 size, const u32 *index, u32 words) {
+    static const u32 nothing[] = {MS_PUSH, MS_RET};
+    /* 20000 rounds, so that the clock is looked at, then an end. */
+    static const u32 round[] = {MS_PUSH | 20000U << 8, MS_STOREG, MS_LOADG, MS_PUSH | 1U << 8, MS_SUB, MS_STOREG, MS_LOADG, MS_JZ | 9U << 8, MS_JMP | 2U << 8, MS_PUSH, MS_RET};
+    const struct pl_head *head = (const struct pl_head *)(const void *)good;
+    must(pl_take(-1, good, size), "the good file was refused");
+    pl_background = -1, pl_page.whole = 1;
+    must(current_count() > 0U, "the menu is empty");
+    program(nothing, 2U);
+    pl_compose(1000U);
+    must(pl_page.count > 1U && !ms.failed, "a theme that draws nothing left a blank screen");
+    program(round, sizeof(round) / 4U);
+    ms_most = -1;
+    for (u32 n = 1U; n <= MS_LATE_MOST; n++) {
+        ms_frame(1000U + n * 50U);
+        must(ms.failed == (n == MS_LATE_MOST), "late frames did not stop it at the right one");
+    }
+    program(round, sizeof(round) / 4U);
+    for (u32 n = 1U; n < MS_LATE_MOST; n++) ms_frame(2000U);
+    ms_most = 100000;
+    must(ms_frame(2000U) && !ms_lates, "a frame in time did not clear the late ones");
+    program(nothing, 2U);
+    pl_pack.from_card = 1;
+    {
+        const u32 *kept = ms.code;
+        ms_find();
+        must(ms.code == kept, "the card's file took the program away");
+    }
+    /* One picture more than there are bits for. */
+    {
+        u32 table = (words + 4097U * 7U), raw = table * 4U, more = (raw - 15U) / 255U + 1U, stored = 1U + more + raw, base = (64U + stored + 3U) & ~3U, o = 64U, rest = size - head->base;
+        u8 *made = calloc(1, base + rest);
+        u32 *t = calloc(1, raw);
+        must(raw <= PL_INDEX_BYTES, "no room to try too many pictures");
+        memcpy(made, good, 64);
+        ((struct pl_head *)(void *)made)->raw = raw, ((struct pl_head *)(void *)made)->stored = stored, ((struct pl_head *)(void *)made)->base = base, ((struct pl_head *)(void *)made)->bytes = base + rest;
+        made[o++] = 0xf0;
+        for (u32 left = raw - 15U; more--; left -= left < 255U ? left : 255U) made[o++] = left < 255U ? (u8)left : 255U;
+        memcpy(t, index, words * 4U), t[0] = 4097U, t[1] = words;
+        memcpy(made + o, t, raw), memcpy(made + base, good + head->base, rest);
+        must(!pl_take(-1, made, base + rest), "4097 pictures were taken");
+        free(t), free(made);
+    }
+    printf("rules: a blank theme, late frames, the card's program and too many pictures are all held\n");
+}
+
 int main(int argc, char **argv) {
     static u32 index[PL_INDEX_BYTES / 4U];
     static u8 good[2U << 20];
@@ -93,6 +157,10 @@ int main(int argc, char **argv) {
     menu_page = 0U, view = VIEW_MENU;
     refresh_menu();
     signal(SIGALRM, slow);
+    if (argc > 4 && !strcmp(argv[4], "rules")) {
+        rules(good, size, index, words);
+        return 0;
+    }
     if (argc > 4) {
         if (!pl_take(-1, good, size)) return 2;
         pl_background = -1, pl_page.whole = 1;

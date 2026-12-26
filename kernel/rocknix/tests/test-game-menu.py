@@ -268,19 +268,42 @@ class Menu(unittest.TestCase):
         chord = [(314, 1), (315, 1), (315, 0), (314, 0)]
         host = self.ready()
         host.press("up", "a")
+        self.assertEqual(host.hear(), ["quit", ""])
         self.assertEqual(host.hear(), [])
         self.assertEqual(host.injected(), chord)
         host.end()
         host = self.ready()                     # and the buttons themselves
         os.write(host.pad, struct.pack("<qqHHi", 0, 0, 1, 314, 1) + bytes(24))
         host.press("start")
+        self.assertEqual(host.hear(), ["quit", ""])
         self.assertEqual(host.hear(), [])
         self.assertEqual(host.injected(314, 315)[-4:], chord)
         host.end()
 
+    def test_a_game_that_ends_is_not_seen_or_heard_again(self):
+        """RetroArch's side, with one that only writes down what it is asked."""
+        work = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shutil.copy(ROOT / "tools/system/bird-menu.h", work)        # without its neighbors, whose rows need RetroArch
+        shutil.copy(ROOT / "apps/game-menu/game-menu.h", work / "bird-game-menu.h")
+        subprocess.run([CC, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+                        f'-DMENU_PROGRAM="{work}/host"', f"-I{work}", "-o", work / "host",
+                        ROOT / "kernel/rocknix/tests/check-game-menu-host.c"], check=True)
+        def ways(how):
+            *steps, took = subprocess.run([work / "host", how], check=True, capture_output=True, text=True).stdout.split()
+            self.assertEqual(steps[:3], ["still", "quiet", "show"])
+            return steps[3:], int(took)
+        self.assertEqual(ways("close")[0], ["hide", "sound"])
+        self.assertEqual(ways("save")[0], ["hide", "sound", "save"])
+        self.assertEqual(ways("end")[0], ["over"])          # Select and Start, or a power off
+        self.assertEqual(ways("quit")[0], ["over"])         # the menu's own Quit
+        steps, took = ways("nothing")                       # nobody ends it: the game goes on
+        self.assertEqual(steps, ["hide", "sound"])
+        self.assertGreaterEqual(took, 500)
+
     def test_lock_leaves_only_its_rows(self):
         host = self.ready(lock=True)            # CONTINUE, save, load, QUIT GAME
         host.press("down", "down", "down", "a")
+        self.assertEqual(host.hear(), ["quit", ""])
         self.assertEqual(host.hear(), [])
         self.assertEqual(len(host.injected()), 4)
         host.end()
@@ -327,6 +350,7 @@ class Menu(unittest.TestCase):
         self.assertEqual((int(x) + int(w), int(y) + int(h), w), (W, H, "400"))
         self.assertEqual(self.color(host, int(x) + 2, int(y) + 2), 0xf0f0f0)
         host.press("up", "a")                   # no row is lost: the last one still quits
+        self.assertEqual(host.hear(), ["quit", ""])
         self.assertEqual(host.hear(), [])
         self.assertEqual(len(host.injected()), 4)
         host.end()

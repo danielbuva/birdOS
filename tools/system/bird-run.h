@@ -214,6 +214,19 @@ static const struct tuple *folder_tuple(const char *title)
     return NULL;
 }
 
+#ifndef BIRD_SPLIT
+/* What the menu lists under Read: the endings of READ in generate-launcher-catalog.py. */
+static bool book_file(const char *title)
+{
+    static const char ends[][6] = { ".cbr", ".cbt", ".cbz", ".epub", ".fb2", ".mobi", ".pdf" };
+    const char *dot = strrchr(title, '.');
+    for (unsigned i = 0; dot && i < sizeof(ends) / sizeof(*ends); i++)
+        if (!strcasecmp(dot, ends[i]))
+            return true;
+    return false;
+}
+#endif
+
 /* A song kept from a game (docs/KEEP_SONG.md) names the game that plays it, and
  * the core. Nothing of its data is read here. */
 static bool song_game(struct game *g)
@@ -291,12 +304,10 @@ static bool requested(struct game *g, const char *request)
 #else
         static const struct tuple player = { NULL, "mpv", "mpv", "mpv", NULL, NULL };
         static const struct tuple reader = { NULL, "koreader", "koreader", "luajit", NULL, NULL };
-        const char *dot = strrchr(title, '.');
         if (g->kind == 6 && (!strncmp(title, "WATCH/", 6) || !strncmp(title, "LISTEN/", 7))) {
             g->app = PLAYER_APP;
             g->tuple = &player;
-        } else if (g->kind == 7 && !strncmp(title, "READ/", 5) && dot &&
-                   (!strcasecmp(dot, ".epub") || !strcasecmp(dot, ".pdf"))) {
+        } else if (g->kind == 7 && !strncmp(title, "READ/", 5) && book_file(title)) {
             g->app = READER;
             g->tuple = &reader;
         }

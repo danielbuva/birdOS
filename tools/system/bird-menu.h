@@ -139,8 +139,8 @@ static bool bird_menu_run(runloop_state_t *runloop_st, settings_t *settings, boo
    struct menu_host m;
    char text[MENU_MESSAGE], picked[16] = "", *id;
    const char *content = path_get(RARCH_PATH_CONTENT);
-   int panel;
-   bool audio, ok, seen = false;
+   int panel, i;
+   bool audio, ok, ending, quit = false, seen = false;
    /* The other thread may still be at the last picture, and at its frame's plane. */
    video_thread_wait_idle();
 #ifdef BIRD_STATS
@@ -201,15 +201,26 @@ static bool bird_menu_run(runloop_state_t *runloop_st, settings_t *settings, boo
          strlcpy(picked, id, sizeof(picked));
          break;
       }
+      else if (!strcmp(text, "quit"))
+         quit = true;
    }
    menu_end(&m);
-   bird_menu_panel_close();
    menu_hold(false);
+   /* Quit presses Select and Start for the person. The request to end comes a moment later. */
+   for (i = 0; quit && i < 100 && !frontend_driver_get_signal_handler_state(); i++)
+      poll(NULL, 0, 5);
+   /* A game that ends isn't seen or heard again. The menu stays on the panel until the
+    * launcher's picture is under it (drm_ctx.c). */
+   ending = frontend_driver_get_signal_handler_state();
+   if (!ending)
+   {
+      bird_menu_panel_close();
 #ifdef BIRD_STATS
-   bird_stats_reload();
+      bird_stats_reload();
 #endif
-   if (audio)
-      command_event(CMD_EVENT_AUDIO_START, NULL);
+      if (audio)
+         command_event(CMD_EVENT_AUDIO_START, NULL);
+   }
    /* The time in the menu is no time in the game. */
    runloop_st->frame_time_last   = 0;
    runloop_st->core_runtime_last = cpu_features_get_time_usec();

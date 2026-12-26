@@ -311,7 +311,7 @@ static bool menu_run(bool guide)
     struct menu_host m;
     char text[MENU_MESSAGE], picked[16] = "", *id;
     int file = panel_open();
-    bool seen = false;
+    bool quit = false, seen = false;
     if (file < 0)
         return false;
     bool ok = menu_start(&m, file);
@@ -348,14 +348,22 @@ static bool menu_run(bool guide)
         } else if (!strcmp(text, "pick")) {
             snprintf(picked, sizeof(picked), "%s", id);
             break;
+        } else if (!strcmp(text, "quit")) {
+            quit = true;
         }
     }
     menu_end(&m);
-    panel_close();
     menu_hold(false);
+    /* As in bird-menu.h: Quit's own request to end is on its way, and a game that ends isn't seen or
+     * heard again. The kernel takes the menu away with the display's file, when the launcher's picture is back. */
+    for (int i = 0; quit && i < 100 && !ended; i++)
+        poll(NULL, 0, 5);
+    if (!ended) {
+        panel_close();
+        sound_pause(false);
+    }
     pad_poll();
     pad.pressed = 0;
-    sound_pause(false);
     bird_pace_idle(&screen.pace);
     screen.sequence = 0;        /* nothing was late meanwhile */
     if (*picked)

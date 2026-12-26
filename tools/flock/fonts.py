@@ -29,7 +29,7 @@ LOOKS = {
     "siskin": (("title", 28, "nunito-800", None),
                ("text", 21, "nunito-800", None),
                ("note", 17, "nunito-800", None)),
-    "toucan": (("huge", 104, "archivo-black-400", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-&'!?.:"),
+    "toucan": (("huge", 104, "archivo-black-400", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-&'!?.: "),
                ("title", 34, "archivo-black-400", None),
                ("text", 22, "archivo-black-400", None),
                ("note", 18, "space-grotesk-700", None)),
