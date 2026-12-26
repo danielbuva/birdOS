@@ -15,6 +15,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "../kit/bird-kit.h"
+#include "../kit/bird-write.h"
 #include "clock-data.h"
 #include "ring.h"
 #include "zones.h"
@@ -705,11 +706,12 @@ static void watch_load(void)
 
 static void watch_save(void)
 {
-    int fd = open(watch_path(), O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-    if (fd < 0)
-        return;
-    (void)!write(fd, &watch, sizeof(watch));
-    close(fd);
+    int fd = bird_output(watch_path(), 0, 0600);
+    bool ok = fd >= 0 && write(fd, &watch, sizeof(watch)) == sizeof(watch);
+    if (fd >= 0 && close(fd))
+        ok = false;
+    if (!ok)
+        kit_message("STOPWATCH", "NOT SAVED");
 }
 
 static int64_t watch_ms(void)

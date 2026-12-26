@@ -416,6 +416,20 @@ class Clock(unittest.TestCase):
         app.press("l1")
         self.assertEqual(app.end(), 1)
 
+    def test_stopwatch_write_error(self):
+        app = App([str(self.build / "bin/clock"), "stopwatch"],
+                  env={**self.env, "KIT_RUN": str(self.run_folder)})
+        try:
+            self.until(lambda: any(app.pixels()))
+            os.mkfifo(self.run_folder / "clock-stopwatch")
+            app.press("a")
+            self.until(lambda: struct.pack("<I", 0x1B2530) * 100 in app.pixels())
+            app.press("b")
+        finally:
+            app.press("b")
+            status = app.end(2)
+        self.assertEqual(status, 0)
+
     def test_stopwatch_runs_on(self):
         shared = {}
         for turn in range(2):
