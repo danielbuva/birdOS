@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""All settings in the in-game menu opens DraStic's own menu (docs/GAME_MENU.md).
+"""All settings in the in-game menu opens DraStic's own menu (docs/GAME_MENU.md),
+and a request to end reaches DraStic while that menu is open.
 Takes the lines of drastic-touch.patch and polls them as DraStic does: every
 waiting event first, and only then a look at which buttons are down."""
 import re
@@ -10,17 +11,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 patch = (ROOT / "tools/system/drastic-touch.patch").read_text()
 added = "\n".join(line[1:] for line in patch.split("\n") if re.match(r"[+ ]", line) and not line.startswith("+++"))
-menu = added[added.index("static int menu_button"):added.index("static void find_menu_controls")]
+menu = added[added.index("static int menu_button"):added.index("static int opens_menu")]
 part = added[added.index("static int opens_menu"):added.index("switch (event->type)")]
 
 HOST = r'''
 #include <stdint.h>
 #include <stdio.h>
+#include <sys/stat.h>
 #include <time.h>
 #include "bird-pick.h"
 typedef uint8_t Uint8;
 typedef int SDL_JoystickID;
-enum { SDL_RELEASED, SDL_PRESSED, SDL_KEYDOWN = 0x300, SDL_KEYUP, SDL_JOYBUTTONDOWN = 0x603, SDL_JOYBUTTONUP };
+enum { SDL_RELEASED, SDL_PRESSED, SDL_QUIT = 0x100, SDL_KEYDOWN = 0x300, SDL_KEYUP, SDL_JOYBUTTONDOWN = 0x603, SDL_JOYBUTTONUP };
 typedef struct {
     unsigned type;
     struct { SDL_JoystickID which; Uint8 button, state; } jbutton;
@@ -71,10 +73,55 @@ static void expect(const char *what, int menus)
     }
     opened = downs = ups = 0;
 }
+/* DraStic asked to end: in a game it saves and is gone, in its menu it takes no
+ * notice. There its menu button does nothing, and its close control leaves one
+ * page (seen on a handheld). Returns the pictures it took, or 0 when it is still there. */
+static int asked_to_end(int pages)
+{
+    int before = 0;
+    ending = NOT_ASKED;
+    held = downs = ups = 0;
+    queue[queued++] = (SDL_Event){ .type = SDL_QUIT };
+    for (int n = 1; n < 200; n++) {
+        SDL_Event e;
+        int quit = 0;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_QUIT)
+                quit = 1;
+            else if (close_button >= 0 ? e.jbutton.button == close_button : e.key.keysym.sym == close_key)
+                held = e.type == SDL_JOYBUTTONDOWN || e.type == SDL_KEYDOWN, downs += held, ups += !held;
+        }
+        if (quit && !pages)
+            return n;
+        if (held && !before && pages)
+            pages--;
+        before = held;
+        nanosleep(&(struct timespec){ 0, 16000000 }, NULL);
+    }
+    return 0;
+}
+/* What the player's own settings file says about the two controls. */
+static void settings(const char *text)
+{
+    FILE *file = fopen("config/drastic.cfg", "w");
+    if (!file || fputs(text, file) < 0 || fclose(file))
+        _exit(9);
+    find_menu_controls();
+}
 int main(void)
 {
-    menu_pick = bird_pick_open();
-    menu_button = 11;
+    if (mkdir("config", 0700))
+        return 9;
+    settings("controls_a[CONTROL_INDEX_MENU] = 109\n");
+    if (!menu_ours || menu_button != 11 || menu_key != 109 || close_button || close_key)
+        return 6;
+    settings("controls_b[CONTROL_INDEX_MENU] = 1036\ncontrols_b[CONTROL_INDEX_UI_EXIT] = 1025\n"
+             "controls_a[CONTROL_INDEX_UI_EXIT] = 65535\n");
+    if (menu_button != 12 || close_button != 1 || close_key)
+        return 7;
+    settings("controls_a[CONTROL_INDEX_UI_EXIT] = 27\ncontrols_b[CONTROL_INDEX_UI_EXIT] = 65535\n");
+    if (menu_button != 11 || close_button != -1 || close_key != 27)
+        return 8;
     expect("nothing picked", 0);
     bird_pick_send(menu_pick, "settings");
     expect("all settings", 1);
@@ -97,6 +144,24 @@ int main(void)
     menu_key = 109;
     bird_pick_send(menu_pick, "settings");
     expect("opened by a key", 1);
+    /* Both ways to press it. A game ends on the first request, untouched. */
+    for (int key = 0; key < 2; key++) {
+        close_button = key ? -1 : 0;
+        if (asked_to_end(0) != 1 || downs)
+            return 4;
+        for (int pages = 1; pages < 4; pages++) {
+            int n = asked_to_end(pages);
+            if (n < 2 || n > 30 * pages || downs != pages || ups != pages) {
+                printf("%d pages deep: %d pictures, %d down, %d up\n", pages, n, downs, ups);
+                return 5;
+            }
+        }
+    }
+    close_key = 0;                      /* a control nobody can press: as before, and nothing else */
+    if (asked_to_end(1) || downs)
+        return 10;
+    ending = NOT_ASKED;
+    opened = downs = ups = held = 0;
     close(creat(BIRD_LOCK, 0600));
     bird_pick_send(menu_pick, "settings");
     expect("locked", 0);
