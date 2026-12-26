@@ -15,7 +15,9 @@ struct ink_font { const struct xmb_glyph *glyphs; const unsigned char *bits; int
 #include "assets.generated.h"
 #include "read.h"
 
-#define PP_MS 33U            /* a frame while something moves */
+#define PP_MS 33U            /* a frame while something moves, at the most */
+#define PP_SMOOTH_MS 16U     /* and in a library this small, */
+#define PP_SMOOTH_GAMES 2000U /* where a frame is drawn in time for every refresh */
 #define PP_DAWN_MS 160U      /* the lights coming up */
 #define PP_DARK_MS 3000U     /* and on without the card after this */
 #define PP_GLIDE_MS 280U     /* L1 and R1, and from box to box */
@@ -760,6 +762,9 @@ static void pp_leave_door(void) {
     pp_build();
 }
 
+/* The time from one frame to the next while something moves. */
+static u32 pp_ms(void) { return catalog.entry_count <= PP_SMOOTH_GAMES ? PP_SMOOTH_MS : PP_MS; }
+
 static int look_frame(void) {
     u64 now = boot_ms();
     int may, room;
@@ -791,7 +796,7 @@ static int look_frame(void) {
     pp.view = view, pp.page = menu_page, pp.sel = selection;
     pp_frame(now);
     pp.seen = 1U;
-    pp.next = now + PP_MS;
+    pp.next = now + pp_ms();
     pending_render_invalid = 0U;
     displayed_charging_state = charging_state;
     displayed_battery_percent = battery_percent;
@@ -1026,7 +1031,7 @@ static void look_service(void) {
     }
     if (pp_moving(now)) {
         if (now < pp.next) return;
-        pp.next = now + PP_MS;
+        pp.next = now + pp_ms();
         if (pp_in_room()) pp_walk(now);
         (void)sys_ioctl(fb_fd, PP_VSYNC, &unused);
         pp_frame(now);
