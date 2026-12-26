@@ -30,3 +30,5 @@
 #define LOOK_TOAST_BEGIN am_top = 0, am_bottom = AH
 #define LOOK_TOAST_NAME am_name
 #define LOOK_TOAST_WORDS(words, out, size) am_case(words, out, size, 1)
+#define LOOK_LEVEL_COLOURS 0x1c1c1eU, 0xc8a80dU, 0xe0bd10U, 0x4b4e55U, 0xffffffU
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

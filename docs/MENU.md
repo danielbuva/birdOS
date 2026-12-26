@@ -205,8 +205,10 @@ Volume and brightness, our own, everywhere. Written and run on a computer, **on 
   on, so a stuck card holds up no later button. A change that fails is followed by the level that holds. Known: very
   fast up and down right at 0 or 100 can show a wrong end level.
 - **It leaves by itself** after 1.2 s. In the menu any button takes it away at once and then does what it does.
-- **A look's colors:** its quick panel's, or `LOOK_LEVEL_COLOURS` in its `look.h` (back, edge, filled, empty, sign and
-  number). A look that draws its own panel and names none gets a neutral dark bar.
+- **A look's colors:** `LOOK_LEVEL_COLOURS` in its `look.h` (back, edge, filled, empty, sign and number), or else its
+  quick panel's. A look that draws its own panel should name them; one that doesn't gets a neutral dark bar.
+- **Where it sits in the menu:** at the top center, or `LOOK_LEVEL_Y` lines down, for a look with a title or a header
+  there. Most of those put it at 388, just above the hints.
 - **A look's own drawing**, a knob that turns: `#define LOOK_LEVEL 1` and `look_level()`
   ([bird-quick-style.h](../launcher/bird-quick-style.h)).
 - **Cost:** hidden, one idle socket in the menu and one comparison a picture in RetroArch. Shown, the menu copies the

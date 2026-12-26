@@ -12,3 +12,5 @@
 
 /* The panel on the Menu button, in this look's own character. */
 #define LOOK_PANEL_DRAWS 1
+#define LOOK_LEVEL_COLOURS 0x213042U, 0xc7d2ddU, 0xfdd56bU, 0x395877U, 0xffffffU
+#define LOOK_LEVEL_Y 388 /* the title is at the top */
