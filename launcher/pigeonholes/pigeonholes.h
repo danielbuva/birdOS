@@ -99,6 +99,48 @@ static u32 pg_corner(int dx, int dy, int radius) {
     return far <= 0 ? 0U : far >= 16 ? 256U : (u32)far * 16U;
 }
 
+/* Common compartment corners, in sixteenths of coverage. These are the
+ * exact pg_corner values divided by 16 at each (column, row). Other
+ * radii (including a clipped or moving rim) keep the calculation above. */
+static const u8 pg_corner_16[16 * 16] = {
+     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  6, 10, 13, 15, 16,
+     0,  0,  0,  0,  0,  0,  0,  0,  3, 10, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  0,  0,  0,  0,  9, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  0,  0,  3, 13, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  0,  4, 15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  3, 15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0, 13, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  9, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0, 10, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     1, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     6, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    10, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    13, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+};
+static const u8 pg_corner_18[18 * 18] = {
+     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  3,  7, 11, 14, 15, 16,
+     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  7, 13, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  0,  0,  0,  0,  0,  6, 14, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  0,  0,  0,  0, 10, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  0,  0,  2, 13, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  0,  2, 14, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  0, 13, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0, 10, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  6, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0, 14, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  7, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0, 13, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     7, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    11, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    14, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+};
+
 /* A rounded rectangle, one colour fading into another from top to bottom. */
 static inline void pg_run(u32 *out, int count, u32 tone, u32 alpha) {
     if (!alpha) return;
@@ -121,6 +163,7 @@ static void pg_round(struct pg_rect at, int radius, u32 top, u32 bottom, u32 alp
     int left = at.x < 0 ? -at.x : 0, right = at.x + at.w > PW ? PW - at.x : at.w;
     int from = at.y < 0 ? -at.y : 0, to = at.y + at.h > PH ? PH - at.y : at.h;
     if (left >= right || from >= to) return;
+    const u8 *corners = radius == 18 ? pg_corner_18 : radius == 16 ? pg_corner_16 : 0;
     for (int row = from; row < to; row++) {
         int dy = row < radius ? row : at.h - 1 - row < radius ? at.h - 1 - row : -1;
         u32 tone = top == bottom ? top : pg_mix(top, bottom, (u32)row * 256U / (u32)at.h);
@@ -129,9 +172,10 @@ static void pg_round(struct pg_rect at, int radius, u32 top, u32 bottom, u32 alp
             pg_run(out + (at.x + left), right - left, tone, alpha);
             continue;
         }
+        const u8 *corner = corners ? corners + dy * radius : 0;
         int first = left, end = right < radius ? right : radius;
         for (; first < end; first++) {
-            u32 a = alpha * pg_corner(first, dy, radius) >> 8;
+            u32 a = alpha * (corner ? (u32)corner[first] << 4 : pg_corner(first, dy, radius)) >> 8;
             if (a >= 256U) out[at.x + first] = tone;
             else if (a) out[at.x + first] = pg_mix(out[at.x + first], tone, a);
         }
@@ -141,7 +185,8 @@ static void pg_round(struct pg_rect at, int radius, u32 top, u32 bottom, u32 alp
             first = end;
         }
         for (; first < right; first++) {
-            u32 a = alpha * pg_corner(at.w - 1 - first, dy, radius) >> 8;
+            u32 a = alpha * (corner ? (u32)corner[at.w - 1 - first] << 4 :
+                             pg_corner(at.w - 1 - first, dy, radius)) >> 8;
             if (a >= 256U) out[at.x + first] = tone;
             else if (a) out[at.x + first] = pg_mix(out[at.x + first], tone, a);
         }
