@@ -5703,7 +5703,7 @@ __attribute__((noinline, minsize)) static struct pending_launch_state launch_of_
         launch.index = index - catalog_media_category_first(launch.active_index);
     } else if (item < ITEM_SYSTEM && menu_node[index].kind == MENU_KIND_OPEN &&
                index != MENU_NODE_MANAGE_APPEARANCE_TILES && /* the menu's own */
-               index != MENU_NODE_MANAGE_SCREEN_BRIGHTNESS) {
+               index != MENU_NODE_MANAGE_SCREEN_BRIGHTNESS && index != MENU_NODE_MANAGE_SCREEN_VOLUME) {
         launch.kind = PENDING_LAUNCH_TOOL;
         launch.index = index;
     }
@@ -7262,6 +7262,7 @@ static __attribute__((noinline, minsize)) int launch_tool(u32 node) {
 /* The languages and the welcome may change the choice, so the menu that comes
  * back reads it again. */
 static void open_brightness_panel(void); /* bird-quick.h */
+static void open_volume_panel(void);
 static __attribute__((noinline, minsize)) int open_screen(const char *name) {
     u32 shown = language;
     if (write_app_request(name) < 0) {
@@ -7735,6 +7736,9 @@ static __attribute__((noinline, minsize)) int select_current(void) {
         }
     } else if (view == VIEW_MENU && selected_node() == MENU_NODE_MANAGE_SCREEN_BRIGHTNESS) {
         open_brightness_panel();
+        rendered = 1;
+    } else if (view == VIEW_MENU && selected_node() == MENU_NODE_MANAGE_SCREEN_VOLUME) {
+        open_volume_panel();
         rendered = 1;
     } else if (on_language_row() && storage_ready) {
         launch = (struct pending_launch_state){PENDING_LAUNCH_TOOL, selected_node(), 0U};

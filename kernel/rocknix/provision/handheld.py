@@ -1010,6 +1010,7 @@ def apply(card, path, trust):
     done = card.change(lambda *a: u.install_build(*a, loader=loader, add=add, arm=arm), card.incoming, trust)
     # The loader reads a kernel in one piece fastest.
     print(f"bird update: kernel pieces: {done.get('kernel_pieces')}", flush=True)
+    print(f"bird update: SYSTEM pieces: {done.get('system_pieces')}", flush=True)
     if (left := bring(card, archive, along)) == NOT_LISTED:  # No fault: the new build's own program takes them.
         console.tell("THE NEW VERSION STARTS NOW", "", f"FOR THE NEW VERSION OF {counted(list(filter(PACKAGE.fullmatch, along)))}",
                      "OPEN UPDATES AFTER THE RESTART")

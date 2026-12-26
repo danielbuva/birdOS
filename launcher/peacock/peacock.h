@@ -1160,6 +1160,20 @@ static void pk_two(void) {
                         660, 256);
 }
 
+/* The strip is separate from the framebuffer. Keep every volatile
+ * 64-bit store in order, while loading a group without a branch per pair. */
+static __attribute__((noinline)) void pk_flush_strip(int top) {
+    volatile u64 *to = (volatile u64 *)(fb + (u64)top * RG34XX_FB_STRIDE);
+    const u64 *from = (const u64 *)pk_strip;
+    _Static_assert((KSTRIP * KW / 2U) % 8U == 0U, "whole strip groups");
+    for (u32 n = KSTRIP * KW / 2U; n; n -= 8U, from += 8, to += 8) {
+        u64 a = from[0], b = from[1], c = from[2], d = from[3];
+        u64 e = from[4], f = from[5], g = from[6], h = from[7];
+        to[0] = a; to[1] = b; to[2] = c; to[3] = d;
+        to[4] = e; to[5] = f; to[6] = g; to[7] = h;
+    }
+}
+
 /* One frame at `now`, strip by strip: ground, cards, words. */
 static void pk_draw(u64 now) {
     struct pk_shot shot[PK_SHOTS];
@@ -1211,9 +1225,7 @@ static void pk_draw(u64 now) {
             pk_names(done);
         if (top < KTOP) pk_header();
         if (top + KSTRIP > KHINT - 16) pk_footer();
-        volatile u64 *to = (volatile u64 *)(fb + (u64)top * RG34XX_FB_STRIDE);
-        const u64 *from = (const u64 *)pk_strip;
-        for (u32 i = 0U; i < KSTRIP * KW / 2U; i++) to[i] = from[i];
+        pk_flush_strip(top);
     }
     BIRD_PROFILE_RECTANGLE(0, 0, KW, KH);
     framebuffer_barrier();
@@ -1335,9 +1347,7 @@ static int look_startup(void) {
 #else
         pk_centre(&pk_big, KW / 2, KMID, menu_node[MENU_NODE_HOME].label, KINK, 600, 2 * 256);
 #endif
-        volatile u64 *to = (volatile u64 *)(fb + (u64)top * RG34XX_FB_STRIDE);
-        const u64 *from = (const u64 *)pk_strip;
-        for (u32 i = 0U; i < KSTRIP * KW / 2U; i++) to[i] = from[i];
+        pk_flush_strip(top);
     }
     framebuffer_barrier();
     pending_render_invalid = 0U;

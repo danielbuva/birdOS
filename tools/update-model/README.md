@@ -77,6 +77,8 @@ A failing run prints every step and write that leads to it.
 
 - Each file or folder is one name and one "blocks used" mark. No torn sectors, no directory entries
   in two halves (a cut deletion that left short names is handled since 255e1f6b, tested there), no rename that leaves both names or neither, no FAT folder without blocks.
+- Where a file lies on the card. The updater's `.bird-write-gap`, which holds places for KERNEL or SYSTEM for a
+  moment, is tested in `check-update-writes.py` and `check-system-place.py`.
 - One write of each thing between flushes. The order within a build's own files is not modeled.
 - Damage is a SYSTEM only. Boot files, the loader's own bytes and STORAGE are not damaged.
 - A card that runs full stops the updater like a power cut, but the menu then clears what it had

@@ -38,12 +38,12 @@ ac9fede571d7aee3  kernel/rocknix/stock-root/supervisor.sh:early_menu_stopped
 5429d0087827ef25  kernel/rocknix/stock-root/supervisor.sh:home_write_wait
 ef520da00b4fbec9  kernel/rocknix/stock-root/supervisor.sh:switch_menu
 70ec185b8342a4e4  kernel/rocknix/stock-root/supervisor.sh:theme_write_start
-9a2447ad01aff87d  kernel/rocknix/stock-root/supervisor.sh:theme_refused
+f8897d87690cda9e  kernel/rocknix/stock-root/supervisor.sh:theme_refused
 27aa7b42eceb45c3  kernel/rocknix/stock-root/supervisor.sh:read_completed_handoff_action
 1e011bc573bbd537  kernel/rocknix/stock-root/supervisor.sh:dispatch_handoff_action
 ef9bab9e99ca5360  tools/system/bird-first.h
 69a3b23d5eaf3e9d  launcher/bird-launcher.c:probe_storage
-2b46590e5333ba9d  launcher/bird-launcher.c:select_current
+d45073139cb18c9c  launcher/bird-launcher.c:select_current
 c7d94f5427b1fddd  launcher/bird-launcher.c:write_handoff_action
 0742f91290053a0d  kernel/rocknix/stock-root/bird-early.sh:root-ready
 b292513a91b01fad  kernel/rocknix/stock-root/bird-early.sh:watchdog
