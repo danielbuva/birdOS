@@ -4,6 +4,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/magic.h>
 #include <sys/file.h>
 #include <sys/mman.h>
@@ -129,7 +130,15 @@ static bool native_ask(const char *verb, const char *unit, char *reply, size_t n
     return strcmp(reply, "unknown") != 0;
 }
 
-/* Every process of the group, as systemd's Kill "all". */
+#include "bird-ask.h"
+
+static bool native_procs(const struct scope *s, char path[160])
+{
+    return native_path(s->name, "cgroup.procs", path, 160);
+}
+
+/* TERM goes to the game, or to every process when there are only scripts.
+ * KILL ends every process, as systemd's Kill "all". */
 static bool native_signal(const struct scope *s, int sig)
 {
     char path[160];
@@ -142,14 +151,8 @@ static bool native_signal(const struct scope *s, int sig)
         close(fd);
         return ok;
     }
-    FILE *f = native_path(s->name, "cgroup.procs", path, sizeof(path)) ? fopen(path, "re") : NULL;
-    if (!f)
-        return false;
-    int pid;
-    while (fscanf(f, "%d", &pid) == 1)
-        kill(pid, sig);
-    fclose(f);
-    return true;
+    int games = native_procs(s, path) ? ask_game(path, 0, ULLONG_MAX) : -1;
+    return games > 0 || (!games && ask_everyone(path));
 }
 
 /* As systemd resolves an invocation to its unit: a live group with this
@@ -622,6 +625,43 @@ static bool saving(const struct scope *s, char path[80])
     return !access(path, F_OK);
 }
 
+/* After TERM. A game gets four seconds, and 20 in all while it saves: it holds
+ * the file above (compressing a Dreamcast state took 4.2 seconds on B) or has written
+ * to the card within the last second. Never escalate an uncertain observation or a
+ * failed clock. A script can start another game after the first, or the same one
+ * again: each is asked once it is a second old. When the game has gone and the rest of
+ * its group writes nothing for a second, the rest is asked as well. */
+static int leaving(struct scope *s)
+{
+    char path[80], procs[160];
+    bool saved = false; /* its file was seen */
+    bool group = native && native_procs(s, procs);
+    unsigned long long before = group ? written(procs) : 0, now, asked[2];
+    int result = ACTIVE, quiet = 0, alone = 0;
+    asked[0] = asked[1] = ticks_now();
+    for (int i = 0; i < 80 && (i < 16 || quiet < 4); i++) {
+        if ((result = wait_scope(s, SECOND / 4)) != ACTIVE)
+            break;
+        now = group ? written(procs) : 0;
+        bool held = saving(s, path);
+        saved |= held;
+        quiet = now == before && !held ? quiet + 1 : 0;
+        before = now;
+        if (!group || i % 4 != 3)
+            continue;
+        int games = ask_game(procs, asked[0], asked[1]);
+        asked[0] = asked[1];
+        asked[1] = ticks_now();
+        alone = games ? 0 : alone + 1;
+        if (alone >= 2 && quiet >= 4 && ask_everyone(procs))
+            alone = 0;
+    }
+    /* It is gone, or will be killed now: its file would stay behind. */
+    if (saved && (result == ACTIVE || result == GONE))
+        unlink(path);
+    return result;
+}
+
 static int complete(struct scope *s, bool stop)
 {
     /* Usually the root process was last and the unit is already gone.
@@ -642,22 +682,7 @@ static int complete(struct scope *s, bool stop)
         return result;
     if (!stop)
         return wait_scope(s, SECOND);
-    /* Grace starts only after TERM was delivered. Never escalate an
-     * uncertain observation, failed clock or missing invocation. */
-    result = wait_scope(s, 4 * SECOND + 10000);
-    /* Compressing a Dreamcast state took 4.2 seconds on B. A live save
-     * gets 20 seconds in all, then a second to leave after its last write.
-     * Without a save in progress the kill still comes at four. */
-    char path[80];
-    if (result == ACTIVE && saving(s, path)) {
-        for (int i = 0; i < 64 && result == ACTIVE && saving(s, path); i++)
-            result = wait_scope(s, SECOND / 4);
-        if (result == ACTIVE && !saving(s, path))
-            result = wait_scope(s, SECOND);
-        if (result != ACTIVE && result != GONE)
-            return result;
-        unlink(path);
-    }
+    result = leaving(s);
     if (result != ACTIVE)
         return result;
     result = inspect(s, SIGKILL);
