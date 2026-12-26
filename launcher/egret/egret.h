@@ -38,7 +38,7 @@ static void eg_head(const struct fk *s) {
 
 /* The chosen tile's name. A game's can be long: two lines then, broken at the
  * space nearest its middle, before anything is cut. */
-static void eg_name(const char *name, int x, int limit) {
+static void eg_name(const char *name, int x, int limit, int covered) {
     const struct ink_font *font = ink_width(&egret_head, name) <= limit ? &egret_head : &egret_title;
     int n = 0, cut = -1, long_ = (int)string_length(name);
     char first[64];
@@ -52,8 +52,10 @@ static void eg_name(const char *name, int x, int limit) {
     }
     for (int i = 0; i < cut; i++) first[i] = name[i];
     first[cut] = 0;
-    (void)ink_text(&egret_title, x, 190, first, INK_TEXT, limit);
-    (void)ink_text(&egret_title, x, 234, name + cut + 1, INK_TEXT, limit);
+    /* Lower when a cover stands above; a game has nothing listed under it. */
+    int top = covered ? 206 : 190;
+    (void)ink_text(&egret_title, x, top, first, INK_TEXT, limit);
+    (void)ink_text(&egret_title, x, top + 44, name + cut + 1, INK_TEXT, limit);
 }
 
 static void eg_home(const struct fk *s) {
@@ -72,7 +74,7 @@ static void eg_home(const struct fk *s) {
     else
         ink_fill(split + 26, 90, split + 90, 154, INK_HUE, 256U);
     int limit = FW - split - 26 - EG_M;
-    eg_name(row.name, split + 24, limit);
+    eg_name(row.name, split + 24, limit, cover != 0);
     if (row.value[0])
         (void)ink_text(&egret_text, split + 26, 252, row.value, INK_TEXT, limit);
     u32 n = fk_behind(s->sel, behind, 8U);
