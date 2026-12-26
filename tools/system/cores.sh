@@ -599,7 +599,7 @@ one() (
                 -DCMAKE_PROJECT_INCLUDE="$PWD/deps/find.cmake" -DCMAKE_PREFIX_PATH="$PWD/deps/install" \
                 -DCMAKE_BUILD_TYPE=Release -DPLAYER_TARGET_PLATFORM=libretro -DBUILD_SHARED_LIBS=ON \
                 -DPLAYER_AUDIO_RESAMPLER=samplerate \
-                -DPLAYER_WITH_{HARFBUZZ,LHASA,NLOHMANN_JSON,OPUS,WILDMIDI,FLUIDSYNTH,FLUIDLITE,XMP}=OFF
+                -DPLAYER_WITH_{HARFBUZZ,LHASA,NLOHMANN_JSON,OPUS,WILDMIDI,FLUIDSYNTH,FLUIDLITE,XMP}=OFF "${o3[@]}"
             python3 -B /recipe/opt-check.py build 3
             args=(-C build) ;;
         arduous)
