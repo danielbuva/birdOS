@@ -135,13 +135,23 @@ static __attribute__((noinline, minsize)) u32 saver_random(u32 below) {
     return below ? (saver_seed >> 8) % below : 0U;
 }
 
-/* Eight pixels at a time. Volatile, or the compiler makes a call to memcpy of it. */
+/* Eight pixels at a time. The screen's memory isn't cached, and a load from it takes as
+ * long for 4 bytes as for the 32 of a pair: on C the whole screen took 71 ms with the
+ * first, 18 ms with two loads of 16 and 9 ms with pairs. Volatile, or the compiler makes a
+ * call to memcpy of it. */
 typedef u32 four_pixels __attribute__((vector_size(16), aligned(4), may_alias));
 static __attribute__((noinline)) void copy_pixels(volatile u32 *to, const volatile u32 *from, u32 count) {
     for (; count >= 8U; count -= 8U, to += 8, from += 8) {
-        four_pixels first = *(const volatile four_pixels *)from, second = *(const volatile four_pixels *)(from + 4);
+        four_pixels first, second;
+#ifdef __aarch64__
+        __asm__ volatile("ldp %q0, %q1, [%2]\n\tstp %q0, %q1, [%3]"
+                         : "=&w"(first), "=&w"(second) : "r"(from), "r"(to) : "memory");
+#else
+        first = *(const volatile four_pixels *)from;
+        second = *(const volatile four_pixels *)(from + 4);
         *(volatile four_pixels *)to = first;
         *(volatile four_pixels *)(to + 4) = second;
+#endif
     }
     for (u32 i = 0U; i < count; i++) to[i] = from[i];
 }

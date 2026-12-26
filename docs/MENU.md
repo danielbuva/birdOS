@@ -161,8 +161,8 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
 - **Cost:** a menu frame without a toast does nothing more, counted in the plain menu and Shrike; when the menu starts,
   about 4,000 instructions once. While it slides, only its own strip is drawn, 34 rows and as wide as the text, every
   16 ms for 0.15 s. While it stands still nothing runs, and a press costs one copy of the screen from memory more, about
-  450,000 instructions. Before it comes the screen is read into that copy, in pieces of about 2 ms (estimate), so that a
-  press waits for one piece at most. The menu grows by 3.4 KB at the start and 6.0 KB afterward, 2.4 and 4.0 KB packed.
+  450,000 instructions. Before it comes the screen is read into that copy, in 12 pieces of about 0.8 ms (the whole
+  screen takes 9 ms on C), so that a press waits for one piece at most. The menu grows by 3.4 KB at the start and 6.0 KB afterward, 2.4 and 4.0 KB packed.
 
 ## The top bar
 

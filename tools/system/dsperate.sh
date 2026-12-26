@@ -11,7 +11,8 @@ recipe=${DSPERATE_RECIPE:-/recipe}
 menu=${GAME_MENU:?}
 work=${DSPERATE_WORK:-/work/dsperate}
 lib=/work/root/target/usr/lib
-run=("$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$lib:$lib/pulseaudio")
+run=("$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$work/sdl:$lib:$lib/pulseaudio")
+sdl=/work/cache/sdl2
 toolchain=/work/root/host/share/buildroot/toolchainfile.cmake
 strip=aarch64-birdos-linux-gnu-strip
 archive=/inputs/providers/dsperate-6e87946d.tar.gz
@@ -58,8 +59,21 @@ install -m755 build/src/frontend/sdl/dsperate root/usr/bin/
 "$strip" --strip-unneeded root/usr/bin/dsperate
 install -m644 "$ours/birdos.ini" root/usr/share/dsperate/
 
-# It has to start with what SYSTEM has, play, and keep a place and a save: a
-# test cartridge writes its save, and the second start goes on from the place.
+# SYSTEM's SDL has no driver without a screen, so the check below gets the same
+# version with only that one. It is in no build.
+mkdir sdl-src
+tar -xf "$sdl/SDL2-$(pkg-config --modversion sdl2).tar.gz" -C sdl-src --strip-components=1
+off=()
+for part in X11 WAYLAND KMSDRM OPENGL OPENGLES VULKAN ALSA PULSEAUDIO PIPEWIRE JACK SNDIO OSS DBUS IBUS LIBSAMPLERATE HIDAPI; do
+    off+=("-DSDL_$part=OFF")
+done
+{ cmake -S sdl-src -B sdl-build -G Ninja -DCMAKE_TOOLCHAIN_FILE="$toolchain" -DCMAKE_BUILD_TYPE=Release \
+    -DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF "${off[@]}" &&
+    ninja -C sdl-build -j"${JOBS:-3}"; } >sdl.log 2>&1 || { tail -30 sdl.log >&2; exit 1; }
+install -Dm755 sdl-build/libSDL2-2.0.so.0 sdl/libSDL2-2.0.so.0
+
+# It has to start with the rest of what SYSTEM has, play, and keep a place and a
+# save: a test cartridge writes its save, and the second start goes on from the place.
 mkdir -p home/.config saves states
 gzip -dc "$ours/save-test.nds.gz" >game.nds
 sed 's/^sink = kms/sink = surface/' "$ours/birdos.ini" >check.ini
@@ -72,6 +86,6 @@ for turn in 1 2; do
     test -n "$(find states -type f -size +100k)"
 done
 grep -q '^state: autoloaded ' check.log
-rm -rf home saves states game.nds build src profile
+rm -rf home saves states game.nds build src profile sdl sdl-src sdl-build
 (cd root && find . -type f -print0 | sort -z | xargs -0 sha256sum) >manifest.sha256
 cat manifest.sha256
