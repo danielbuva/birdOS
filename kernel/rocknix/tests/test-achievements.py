@@ -771,6 +771,17 @@ def test_screens():
     for page in ("home", "list", "first", "damaged"):
         assert seen["in-order-" + page] == seen["reversed-" + page], page
 
+    # An unreadable queue gives a message and still lets us leave.
+    os.mkfifo(card.home / "queue")
+    app = App([str(work / "achievements")], env=card.env)
+    shot("queue-error")
+    assert seen["queue-error"] != seen["in-order-home"]
+    app.press("b")
+    shot("queue-back")
+    assert seen["queue-back"] == seen["in-order-home"]
+    app.press("b")
+    assert app.end(5) == 0
+
 
 BORN = 1797984000
 try:

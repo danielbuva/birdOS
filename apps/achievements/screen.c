@@ -33,11 +33,12 @@ static struct bc_queue load_queue(void)
 {
     struct bc_queue q = {0};
     char path[512];
-    int fd = open(bc_path(path, sizeof(path), "queue"), O_RDONLY | O_CLOEXEC);
+    int fd = open(bc_path(path, sizeof(path), "queue"), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     if (fd >= 0) {
         q = bc_load_queue(fd);
         close(fd);
-    }
+    } else
+        q.failed = errno != ENOENT;
     return q;
 }
 
@@ -86,6 +87,10 @@ static void load(void)
     if (!me.on && !me.account)
         return;
     struct bc_queue q = load_queue();
+    if (q.failed) {
+        kit_page(TITLE);
+        kit_message(TITLE, "Couldn't open it.");
+    }
     for (size_t i = 0; i < q.count; i++)
         me.waiting += !strcasecmp(q.items[i].user, me.user);
     free(q.items);
