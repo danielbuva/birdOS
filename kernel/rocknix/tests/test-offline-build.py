@@ -162,6 +162,26 @@ class Placing(BuildFixture):
                     ways.append((pieces, sum(runs[:start])))
             self.assertEqual(u.best_start(runs, need), min(ways, default=None), (runs, need))
 
+    def test_the_free_places_of_exfat_come_in_the_order_linux_gives_them(self):
+        noise = random.Random(5)
+        for _ in range(500):
+            count = noise.randint(2, 90)
+            used = [noise.random() < .5 for _ in range(count)]
+            after = noise.randrange(count)
+            used[after] = True
+            bitmap = bytearray(-(-count//8))
+            for i in range(count):
+                bitmap[i >> 3] |= used[i] << (i & 7)
+            runs, last = [], None
+            for i in (*range(after+1, count), *range(after)):
+                if not used[i]:
+                    if last is not None and i == last+1:
+                        runs[-1] += 1
+                    else:
+                        runs.append(1)
+                    last = i
+            self.assertEqual(u.free_runs(bytes(bitmap), count, after), runs)
+
     def test_what_a_power_cut_left_holding_the_holes_is_removed(self):
         v2 = self.bundle("v2", 2, 1)
         partial = u.staging(self.flash/"bird-releases/v2")
