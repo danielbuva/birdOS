@@ -240,4 +240,11 @@ if True:
     until(gone)
     assert tell("stop") == 1
 
+    # The keeper itself ended by force: the file that keeps the menu's music silent goes too.
+    assert tell(f"take 0\n{folder}/01 first.wav") == 0
+    until(lambda: now() and now()[0] == "playing")
+    os.kill(int(subprocess.check_output(["pgrep", "-f", "-o", f"{keeper} keep"])), signal.SIGKILL)
+    until(lambda: not (run / "music.now").exists())
+    subprocess.run(["pkill", "-KILL", "-f", str(run / "music-mpv.sock")])
+
 print("ok")

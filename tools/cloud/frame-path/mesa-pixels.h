@@ -16,9 +16,9 @@
     X(DepthMask) X(Disable) X(DrawArrays) X(DrawArraysInstanced) X(DrawElementsInstanced) X(Enable) \
     X(EnableVertexAttribArray) X(EndTransformFeedback) X(Finish) X(FramebufferRenderbuffer) X(FramebufferTexture2D) X(GenBuffers) \
     X(GenFramebuffers) X(GenRenderbuffers) X(GenTextures) X(GenVertexArrays) X(GetError) X(GetProgramiv) \
-    X(GetShaderInfoLog) X(GetShaderiv) X(GetString) X(GetUniformLocation) X(LinkProgram) X(ReadPixels) \
+    X(GetShaderInfoLog) X(GetShaderiv) X(GetString) X(GetUniformLocation) X(LinkProgram) X(MapBufferRange) X(ReadPixels) \
     X(RenderbufferStorage) X(Scissor) X(ShaderSource) X(StencilFunc) X(StencilOp) X(TexParameteri) X(TexStorage2D) \
-    X(TexSubImage2D) X(TransformFeedbackVaryings) X(Uniform1f) X(Uniform1i) X(Uniform2f) X(Uniform4f) X(UseProgram) X(VertexAttribDivisor) \
+    X(TexSubImage2D) X(TransformFeedbackVaryings) X(Uniform1f) X(Uniform1i) X(Uniform2f) X(Uniform4f) X(UnmapBuffer) X(UseProgram) X(VertexAttribDivisor) \
     X(VertexAttribPointer) X(Viewport)
 #define DECLARE(n) static __typeof__(gl##n) *g##n __attribute__((unused));
 GL_CALLS(DECLARE)

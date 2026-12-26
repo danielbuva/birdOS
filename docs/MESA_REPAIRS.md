@@ -1,11 +1,11 @@
-# Drawing faults of our graphics driver, repaired (off)
+# Drawing faults of our graphics driver, repaired
 
 The OpenGL ES driver is Mesa 24.0.9 on a Mali-G31. These nine faults are in it, most for
 one family of reasons: a clear, a store, a buffer or a texture changes while a draw
 still needs it, or a description is kept that no longer fits. The patches are in
 [tools/system/mesa-repairs](../tools/system/mesa-repairs), the switch is
 `mesa_repairs` in compose.sh, for the 64-bit driver. The 32-bit one of the ports follows once a port has been
-tried with it. The four switches of the driver go on together, compose.sh refuses other sets. **In no build.**
+tried with it. The four switches of the driver go on together, compose.sh refuses other sets. **On for the build after 22, in no build yet.**
 
 2,716 changes to the driver since 24.0 were sorted by title on 2026-12-26, about 80
 were opened. "Reached by" was looked up in the emulators' sources. How far each is
@@ -22,7 +22,23 @@ gives the chip wrong orders before the patch and right ones after.
 | 6 | Pixels at an edge skip a texture that a branch depends on | Mesa `33fef27356a` | none found | compiled program |
 | 7 | A program says that it no longer needs depth, stencil or color, and draws that still do lose it | ours, not repaired in Mesa. First read by Codex | none found | read |
 | 8 | A draw whose indices are all separators ends the program: the driver asks for the memory of four billion vertices | ours, not repaired in Mesa | none found. A web page could | the crash, with a stand-in for the kernel that refuses as ours does |
-| 9 | A draw whose uniform block has no buffer ends the program. So does one that reads constants or indices which a job of the same picture writes | ours. Newer Mesa leaves the first in and avoids the second for constants | none found. Newer engines could | both crashes, and that they are gone, without a chip |
+| 9 | A draw whose uniform block has no buffer ends the program. So does one that reads constants or indices which a job of the same picture writes. And constants that a program changes in a buffer it has bound are not seen: the next draws go on with the old ones | ours. Newer Mesa leaves the first in and avoids the second for constants | none found. Newer engines could | both crashes, and that they are gone, without a chip |
+
+**On B, 2026-12-26**, today's driver against the repaired one, eight picture tests with a control each:
+
+- 3, 5, 7, 8 and 9 are real there and gone with the patches: 24 of 36 pictures with instances wrong, the clamped loop wrong in
+  every pixel, 9 of 12 pictures after "no longer needed" wrong, every picture whose constants change in a bound buffer wrong
+  but for the first stripe, and two programs ended.
+- 1, 2, 4 and 6 show nothing wrong on B, with or without. The chip forgives them in these tests, or needs a case we haven't found.
+- No picture is wrong with the patches, neither in today's driver with nothing but them nor with all four switches on.
+- 800 draws, milliseconds of the processor, means of six (patch 9 not yet with constants that change in place):
+
+  | Way | Today | [Counts](MESA_COUNTED.md) and patches 1 to 8 | All |
+  | --- | --- | --- | --- |
+  | constants in a buffer | 14.25 | 13.13 | 9.85 |
+  | mapped | 7.28 | 6.17 | 6.19 |
+  | client arrays | 10.28 | 8.71 | 8.66 |
+  | like a port, without an index range | 15.30 | 8.03 | 8.08 |
 
 Upstream says of the first only that tests failed, and of the second nothing. What a
 player would have seen is a guess: parts missing or showing through after a game
@@ -30,8 +46,8 @@ returns to a picture, or after a clear in its middle.
 
 ## Before it goes on
 
-- The picture tests on a handheld, today's driver against the repaired one. Each
-  prints what is wrong and has a control: `mesa-depth-reload-pixels.c` (1),
+- The picture tests on a handheld, today's driver against the repaired one: done for the present patches, and
+  owed by every later driver. Each prints what is wrong and has a control: `mesa-depth-reload-pixels.c` (1),
   `mesa-mask-draws-pixels.c` (2), `mesa-instances-pixels.c` (3),
   `mesa-stream-texture-pixels.c` (4), `mesa-shader-flow-pixels.c` (5, 6),
   `mesa-discard-pixels.c` (7), `mesa-index-pixels.c` (8), `mesa-block-pixels.c` (9), all in
@@ -42,14 +58,16 @@ returns to a picture, or after a clear in its middle.
   anew. The driver's build id does that by itself. Look at one start of a game with
   an old store.
 
-## Patch 9 is also faster
+## Patch 9 is faster, and one part of it costs
 
 When a program keeps its constants in a buffer (uniform blocks: the Saturn emulator, newer engines), the driver
 looked the buffer up again for every word of every draw, and read each word by itself from memory that the
 processor doesn't cache. Counted without a chip, the `block` way of [mesa-draws.c](../tools/cloud/mesa-draws.c):
 6,688 instructions of the driver a draw today, 5,733 with [its counts](MESA_COUNTED.md) alone, 3,692 with this patch too.
-Loads from that memory fall to a quarter where words follow each other. The other ways of drawing change by 1%. The
-time on a handheld is owed.
+Loads from that memory fall to a quarter where words follow each other. The other ways of drawing change by 1%.
+
+Seeing constants that change in place costs: after each write to a buffer that has held constants, the next draw copies them
+again. Counted, 1.4% more work for a draw of the `block` way, nothing for the others. Correct pictures are worth that.
 
 ## Left out
 
