@@ -40,7 +40,7 @@ static struct {
     struct row *rows;
     struct ask *asks;
     int shown, asked;
-    bool menu_down, stop, to_game;
+    bool menu_down, stop, to_game, unreadable;
 } p;
 
 static const char *setting(const char *name, const char *otherwise)
@@ -190,7 +190,7 @@ static uint32_t crc_table[256];
 static bool crc_file(const char *path, uint32_t *crc)
 {
     static unsigned char block[1 << 18];
-    int fd = open(path, O_RDONLY | O_CLOEXEC), times = 0;
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK), times = 0;
     uint32_t c = 0xffffffffu;
     ssize_t n;
     if (fd < 0)
@@ -245,13 +245,13 @@ static int zip_facts(const char *path, long long size[8], uint32_t crc[8])
 }
 
 /* A .cue stands for its first track. */
-static void track_of(const char *cue, char *out, size_t size)
+static bool track_of(const char *cue, char *out, size_t size)
 {
-    FILE *file = fopen(cue, "re");
+    FILE *file = bird_read(cue);
     char line[512];
     snprintf(out, size, "%s", cue);
     if (!file)
-        return;
+        return false;
     while (fgets(line, sizeof(line), file)) {
         char *from = strstr(line, "FILE \""), *to = from ? strchr(from + 6, '"') : NULL;
         const char *slash = strrchr(cue, '/');
@@ -260,7 +260,9 @@ static void track_of(const char *cue, char *out, size_t size)
             break;
         }
     }
+    bool ok = !ferror(file);
     fclose(file);
+    return ok;
 }
 
 static void add(const char *label, const char *value, const char *title, const char *about, const char *page)
@@ -304,28 +306,38 @@ static void look_at(const char *path, int first, const struct stat *info)
     struct stat st;
     if (first < 0 || !ending)
         return;
+    bool cue = !strcasecmp(ending, ".cue");
     if (!info) {
         if (stat(path, &st))
             return;
         info = &st;
     }
-    if (!S_ISREG(info->st_mode))
+    if (!S_ISREG(info->st_mode)) {
+        if (cue)
+            p.unreadable = true;
         return;
+    }
     if (!strcasecmp(ending, ".zip")) {
         facts = zip_facts(path, size, crc);
     } else {
-        if (!strcasecmp(ending, ".cue")) {
-            track_of(path, data, sizeof(data));
-            if (stat(data, &st) || !S_ISREG(st.st_mode))
+        if (cue) {
+            if (!track_of(path, data, sizeof(data)) || stat(data, &st) || !S_ISREG(st.st_mode)) {
+                p.unreadable = true;
                 return;
+            }
             info = &st;
             path = data;
         }
         int i = first;
         while (i >= 0 && p.known[i].size != info->st_size)
             i = p.known[i].next;
-        if (i < 0 || !crc_file(path, crc))
+        if (i < 0)
             return;
+        if (!crc_file(path, crc)) {
+            if (cue && !p.stop)
+                p.unreadable = true;
+            return;
+        }
         size[0] = info->st_size;
         facts = 1;
     }
@@ -383,38 +395,49 @@ static void look_everywhere(void)
 }
 
 /* How far the job is with this patch: -2 not asked for, -1 waiting. */
-static int making(const struct ask *a)
+static bool making(const struct ask *a, int *done)
 {
     char line[2 * PATH + 4], want[2 * PATH + 4], progress[PATH];
-    const char *slash = strrchr(QUEUE, '/');
-    FILE *file = fopen(QUEUE, "re");
-    int done = -2;
+    const char *queue = QUEUE, *slash = strrchr(queue, '/');
+    FILE *file = bird_read(queue);
+    *done = -2;
     if (!file)
-        return done;
+        return errno == ENOENT;
     snprintf(want, sizeof(want), "%s\t%s\n", a->patch, a->game);
-    while (done == -2 && fgets(line, sizeof(line), file))
+    while (*done == -2 && fgets(line, sizeof(line), file))
         if (!strcmp(line, want))
-            done = -1;
+            *done = -1;
+    bool ok = !ferror(file);
     fclose(file);
-    snprintf(progress, sizeof(progress), "%.*s/progress", slash ? (int)(slash - QUEUE) : 0, QUEUE);
-    if (done == -1 && (file = fopen(progress, "re"))) {
-        size_t n = strlen(a->patch);
-        if (fgets(line, sizeof(line), file) && !strncmp(line, a->patch, n) && line[n] == '\t')
-            done = atoi(line + n + 1);
-        fclose(file);
-    }
-    return done;
+    if (!ok || *done != -1)
+        return ok;
+    if (snprintf(progress, sizeof(progress), "%.*s/progress", slash ? (int)(slash - queue) : 0, queue) >= PATH)
+        return false;
+    file = bird_read(progress);
+    if (!file)
+        return errno == ENOENT;
+    size_t n = strlen(a->patch);
+    if (fgets(line, sizeof(line), file) && !strncmp(line, a->patch, n) && line[n] == '\t')
+        *done = atoi(line + n + 1);
+    ok = !ferror(file);
+    fclose(file);
+    return ok;
 }
 
-static void state_of(struct row *r)
+static bool state_of(struct row *r)
 {
-    int done = making(p.asks + r->ask - 1);
+    int done;
+    if (!making(p.asks + r->ask - 1, &done)) {
+        snprintf(r->value, sizeof(r->value), "Couldn't open it.");
+        return false;
+    }
     if (done == -2)
         snprintf(r->value, sizeof(r->value), "NOT CREATED");
     else if (done < 0)
         snprintf(r->value, sizeof(r->value), "WAITING");
     else
         snprintf(r->value, sizeof(r->value), "%d%%", done);
+    return true;
 }
 
 /* Adds or removes this patch's line. The file goes with its last line. */
@@ -515,7 +538,12 @@ static bool offer(struct row *r)
     const struct ask *a = p.asks + r->ask - 1;
     char text[520], folder[PATH];
     const char *name;
-    if (making(a) != -2) {
+    int done;
+    if (!making(a, &done)) {
+        list_error();
+        return false;
+    }
+    if (done != -2) {
         if (kit_confirm(r->label, "Creating. This pauses while a game is running or this screen is open.",
                         "STOP IT", "BACK"))
             stop_making(a);
@@ -537,7 +565,8 @@ static bool offer(struct row *r)
         if (kit_confirm(r->label, text, "CREATE", "BACK"))
             ask_for(a, true);
     }
-    state_of(r);
+    if (!state_of(r))
+        list_error();
     return false;
 }
 
@@ -556,7 +585,8 @@ static void one_record(char *const field[5])
         short_name(field[1], label, sizeof(label));
         add(label, "", "", "", "");
         p.rows[p.shown - 1].ask = ++p.asked;
-        state_of(p.rows + p.shown - 1);
+        if (!state_of(p.rows + p.shown - 1))
+            p.unreadable = true;
         return;
     }
     if (!refused) {             /* a game that was deleted since is not told of */
@@ -658,6 +688,8 @@ int patches_open_from(const char *game, bool (*read_list)(patches_row))
     }
     if (p.to_game)
         return PATCHES_TO_GAME;
+    if (p.unreadable)
+        list_error();
     list.count = p.shown;
     for (;;) {
         kit_page("TRANSLATIONS AND HACKS");

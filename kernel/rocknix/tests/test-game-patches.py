@@ -176,6 +176,43 @@ class Screen(unittest.TestCase):
             path.unlink()
             path.write_text("")
 
+    def test_unreadable_queue_or_progress(self):
+        self.index.write_text("")
+        patch = self.game.with_suffix(".bps")
+        patch.touch()
+        self.records.write_text(f"ROMS/GBA\t{patch.name}\tasks\t{self.game.name}\t\n")
+        queue = self.work / "queue"
+        self.env["BIRD_PATCH_QUEUE"] = str(queue)
+        normal = self.run_screen("b")[1][0]
+        os.mkfifo(queue)
+        status, seen = self.run_screen("b", "a", "b", "b")
+        self.assertEqual(status, 0)
+        self.assertTrue(queue.is_fifo())
+        self.assertNotEqual(seen[0], normal)
+        self.assertNotEqual(seen[1], normal)
+        self.assertEqual(seen[0], seen[2])        # A reports the same read error
+        self.assertEqual(seen[1], seen[3])
+        queue.unlink()
+        waiting = f"{patch}\t{self.game}\n"
+        queue.write_text(waiting)
+        self.assertNotEqual(self.run_screen("b")[1][0], seen[0])
+        os.mkfifo(self.work / "progress")
+        status, progress = self.run_screen("b", "b")
+        self.assertEqual(status, 0)
+        self.assertEqual(progress[:2], seen[:2])
+        self.assertEqual(queue.read_text(), waiting)
+
+    def test_a_pipe_in_place_of_a_cue_or_its_track(self):
+        cue = self.game.with_suffix(".cue")
+        os.mkfifo(cue)
+        status, seen = self.run_screen("b", "b", game=cue)
+        self.assertEqual(status, 0)
+        self.assertNotEqual(seen[0], seen[1])
+        cue.unlink()
+        cue.write_text('FILE "Part.bin" BINARY\n')
+        os.mkfifo(cue.parent / "Part.bin")
+        self.assertEqual(self.run_screen("b", "b", game=cue), (status, seen))
+
 
 if __name__ == "__main__":
     if sys.platform != "linux" or not CC:
