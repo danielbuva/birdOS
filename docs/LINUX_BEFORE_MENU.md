@@ -25,6 +25,10 @@ A: use them to compare two variants, not as a forecast.
 | 7 | Device-tree files in `/sys` on another core, all there before `/init`. **Written, off**, one start in eight was late (`tree_files_late=1`) | 3 ms (M) | Low | Boot thread, on A | [Below](#four-cuts-that-wait-for-a) |
 | 8 | Less memory set-up before the clock. **On for the build after 20** (`early_records=1`) | 4 ms (M) | Low to medium | As above | [Below](#four-cuts-that-wait-for-a) |
 | 9 | Go on while the page records are written. **On for the build after 20** (`records_beside=1`) | 6 to 7 ms (M) | **High**: memory | As above | [Below](#four-cuts-that-wait-for-a) |
+| 10 | Names compared, formatted and numbered in fewer steps. **Written, off** (`start_names=1`) | 5 ms (E) | Low | A53 optimizer's reading, then A | [Below](#names) |
+| 11 | A driver and a device told apart by one test. **Written, off** (`driver_bits=1`) | 2.7 ms (E) | Low | As above | [Below](#names) |
+| 12 | Four in ten names in `/sys` after the menu. **Written, off** (`files_later=1`), takes the place of row 7 | 2.7 ms (E) | Low to medium | Supervisor's reading, a complete start, then A | [Below](#files-after-the-menu) |
+| 13 | Files in `/dev` beside the start. **Written, off** (`nodes_beside=1`) | 1.3 ms (E) | Low | As above | [Below](#files-in-dev) |
 
 Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
 rest, so the sum is not exact: about 35 ms without row 2 and 45 to 50 with it
@@ -208,6 +212,54 @@ patches, then with `records_beside` too. Jump to the menu 384 → 377.9 → **37
 [two halves](../kernel/bird-boot/README.md#two-halves-on-two-cores) on both cores: **334.8 ms** (331–337.7, ten starts), storage 270, applications 440, memory test 0 wrong. The halves need the loader file that is written nowhere yet.
 Three standbys and wake-ups with the power chip's bus in its new order passed, started by the button's event over USB. The button and the lid themselves are owed by hand.
 
+## What a start does with names
+
+Written on 2026-12-26, in no build and on no unit. Priced with the [model of the core](../tools/a53/README.md#linuxs-start-in-the-model),
+which runs the whole of Linux's start on one core and adds up what every instruction costs. Medians of three, milliseconds are estimates (E):
+
+| Kernel | Linux's start | Million instructions |
+| --- | ---: | ---: |
+| With the [smaller code](KERNEL_SPECIALIZATION.md#bytes-before-the-menu) and `nodes_beside` | 75.3 | 67.6 |
+| and `start_names` | 69.9 | 60.8 |
+| and `driver_bits` | 67.1 | 57.9 |
+| and `files_later` | 64.5 | 53.6 |
+
+### Names
+
+[`start_names`](../tools/system/start-names.patch), the same answers in fewer steps:
+
+- **Comparing.** Linux calls `strcmp()` 169,000 times before `/init`, 150,000 times for two names that differ in the first letter. Looking at the
+  first two letters first leaves about 40,000 calls.
+- **Drivers and devices.** A new driver was compared with every device of its bus, also with those that have their driver already.
+- **Formatting.** The name of a file or device was formatted twice, first for its length. A short one now goes into a buffer once.
+- **Numbering.** Every name in `/sys` took a number from a tree that finds a name by its number. Nothing asks for that in `/sys`, so a count is enough.
+- **Locking.** A new name took its parent's lock twice.
+
+[`driver_bits`](../tools/system/driver-bits.patch): a driver and a device match by a shared word, their compatible string. Each pair of the 7,300 at a start used
+to look the device's words up under a lock and walk the driver's list. Now each driver and each device gets one of 63 bits for each of its words, once. A pair
+without a common bit can't match. A pair with one is compared the old way, so a wrong answer isn't possible, only a wasted look.
+
+### Files after the menu
+
+`/sys` has about 8,900 names when `/init` starts. 3,500 of them are the `power` folder of each device and the files of the device tree, and nothing before the menu
+reads them. [`files_later`](../tools/system/files-later.patch) makes them 100 ms after `/init` has started, when the menu is usable and the card not yet mounted.
+
+- **Who must not miss them:** everything from bird-init on. bird-init reads `/sys/kernel/files_later` before it starts anything, and that read ends when all files are
+  there. The folders of the tree exist from the start, because devices link to them.
+- **What the menu program reads:** the loader's mark in `/chosen`. That folder and the tree's root have their files from the start.
+- **Who adds a file** to a device's `power` folder, as USB does, gets the folder at once. A device that goes before its folder was made is only struck from the list.
+
+`tree_files_late` (row 7) moved half of these files to another core, but waited for them before `/init`, and one start in eight came late. Don't turn both on.
+
+### Files in /dev
+
+[`nodes_beside`](../tools/system/nodes-beside.patch): one kernel thread makes every file in `/dev`, and each driver waited for it, 63 times before `/init`. Now a driver
+hands the name over and goes on. Three waits are left: the console, the last one before `/init`, and one of a driver that looks at its file.
+
+**Checked in the emulator:** the four switches keep every device number at three bus speeds, and `/sys` (8,948 names with modes and links), the events and the memory
+in five layouts are the same as without them. Of 4,896 pairs that `driver_bits` turned away none would have matched. With `files_later`, taking drivers off
+their devices and putting them back while the folders waited left the same `/sys` and no warning. **Owed:** a complete start up to applications, then A.
+
 ## The rows
 
 **1. The display clock.** From the panel's message to the first display part
@@ -293,6 +345,20 @@ On A, 2026-12-24, [page-records](../tools/a53/page-records.c) wrote the same byt
 | Once, 16 bytes at a time, in order | **7.2** | 7.3 | 7.3 |
 
 The single pass writes 4.3 GB/s, so memory is the limit and more cores don't help. At 1008 MHz it takes the same 7.2 ms.
+
+## What the start waits for
+
+The model above counts work. Waiting is the other half, and only a unit can show it. A test kernel with `early_marks=1`, `boot_waits=1` and `early_spans=1`
+in [kernel.sh](../tools/system/kernel.sh) writes one line for each time a thread stopped before `/init` and why. [bird-waits.py](../tools/a53/bird-waits.py)
+adds the lines up by the code that asked:
+
+```sh
+python3 -B tools/a53/bird-waits.py dmesg.txt System.map
+```
+
+In the emulator the boot's own thread hands over to another one 162 times and never pauses for a fixed time. The one driver whose start may
+be worth moving beside the others is the graphics chip's: 1.4 ms of work in the model against 5.4 ms on A with build 15's kernel, so about 4 ms of it may be waiting.
+The sound chip has to stay in its place, because its headphone detection takes the number of an input device that a game may know.
 
 ## Which cuts can pay
 

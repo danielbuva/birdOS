@@ -510,6 +510,43 @@ use the call and stay. **Not searched:** programs outside SYSTEM, which are port
 
 Owed: the complete guest, then eight starts each way from memory on A, a game's frame times on C before and after, and a file copy over Wi-Fi and USB.
 
+## Bytes before the menu
+
+Every start reads the whole kernel before the menu: 42 ms for each packed MB at 23.8 MB/s. Written on
+2026-12-26, three switches in [kernel.sh](../tools/system/kernel.sh), all **off, in no build and on no unit**. Each needs the modules of its
+own build. Counted on top of `small_parts`, `nameless`, `unused_calls_off` and `only_a53`, packed with `branch.py` and zstd 19:
+
+| Kernel | Packed bytes | Less | Card time (E) |
+| --- | ---: | ---: | ---: |
+| Those four | 4,236,293 | | |
+| Those four and `a53_plain=1` | 4,156,083 | 80,210 | 3.4 ms |
+| Those four and `drop_unreached=1` | 4,026,127 | 210,166 | 8.8 ms |
+| Those four and all three, `on_demand=1` too | 3,625,903 | 610,390 | **25.6 ms** |
+
+**`drop_unreached`** ([patch](../tools/system/drop-unreached.patch)) gives every function and table a section of its own and lets the linker
+drop what nothing refers to. Linux has the option for other processors, not for arm64. The patch names what only a table or a script finds,
+so it stays: exception and alternative tables, initcalls, boot parameters, firmware names, the clock and interrupt tables. It also saves 0.5 MB of RAM.
+
+**`a53_plain`** ([patch](../tools/system/a53-plain.patch)) leaves out the second form of each atomic and each register read. Linux keeps both and picks one
+at the start. A Cortex-A53 has only the plain atomics, and this board's interrupt controller is a GIC-400.
+
+**`on_demand`** ([list](../kernel/rocknix/trim/bird-on-demand.config), [what it changes](../kernel/rocknix/trim/expected/on-demand.tsv)) makes a module of what no start uses
+before the menu and somebody may use later. Nothing is lost. Linux loads the module when it is first asked for:
+
+| Part | Who uses it | When it loads |
+| --- | --- | --- |
+| IPv6 | Wi-Fi, USB network | With the first network device ([console.sh](../tools/system/console.sh)), because the network services look for it once when they start. Else with the first program that asks |
+| Packet filter, bridge, tunnels, routing for others | Tailscale, tethering | With the program |
+| Kernel's own configuration in `/proc/config.gz` | a person looking | `modprobe configs` |
+| Encryption for programs, except hashes | Bluetooth pairing, some file sharing | On the first call |
+| Rare file systems, their name tables | a USB drive | On the mount |
+
+These stay in the kernel, although a start doesn't need them: FUSE and CUSE, the sound sequencer and HID, because our own table of device numbers
+lists them, and hashes for programs, because the early check of a release asks the kernel for them.
+
+**Checked in the emulator (2026-12-26):** every device keeps its number in three starts each at three bus speeds. **Owed:** a complete start with its own modules, which modules load before applications
+are ready, then A.
+
 ## Overlays without a write
 
 `known_upper=1` in [kernel.sh](../tools/system/kernel.sh), on for the next build, **installed nowhere** (not in build 16). `bird-mounts` puts six

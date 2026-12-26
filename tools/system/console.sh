@@ -236,6 +236,9 @@ install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \
 echo 'd /storage/.cache/bluetooth 0700 root root - -' >usr/lib/tmpfiles.d/bird-bluetooth.conf
 # bird-bluetooth loads the radio's driver when Bluetooth is switched on.
 echo 'blacklist hci_uart' >usr/lib/modprobe.d/bird-bluetooth.conf
+# With on_demand=1 (kernel.sh) IPv6 is a module. Any program that asks for it loads it, but the
+# network services look for it once when they start, so it comes with the first network device.
+printf 'softdep %s pre: ipv6\n' cfg80211 usbnet >usr/lib/modprobe.d/bird-network.conf
 # kernel.sh's video_decoder. The device is there from the start, so nothing may load its
 # driver by itself: only the player will (docs/VIDEO_DECODE.md).
 video_decoder=0

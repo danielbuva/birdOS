@@ -1,0 +1,110 @@
+Linux 7.0.11, after early-marks.patch, page-records.patch, early-records.patch and
+records-beside.patch. Test kernels only. Splits the entry into Linux, the bounce buffer and
+the page allocator's start into their own marks. All values in bird_entry are microseconds
+from primary_entry. A value that goes backward is refused.
+--- a/arch/arm64/kernel/head.S
++++ b/arch/arm64/kernel/head.S
+@@ -93,6 +93,8 @@
+ 	adrp	x0, __pi_init_idmap_pg_dir
+ 	mov	x1, xzr
+ 	bl	__pi_create_init_idmap
++	isb
++	mrs	x26, cntpct_el0			// entry through the initial identity map
+ 
+ 	/*
+ 	 * If the page tables have been populated with non-cacheable
+@@ -232,6 +234,8 @@
+ 	str_l	x21, __fdt_pointer, x5		// Save FDT pointer
+ 	str_l	x28, bird_mark_first, x5
+ 	str_l	x27, bird_mark_mmu, x5
++	str_l	x26, bird_mark_idmap, x5
++	str_l	x25, bird_mark_mapped, x5
+ 
+ 	adrp	x4, _text			// Save the offset between
+ 	sub	x4, x4, x0			// the kernel virtual and
+@@ -520,6 +524,8 @@
+ 	mov	x0, x20				// pass the full boot status
+ 	mov	x1, x21				// pass the FDT
+ 	bl	__pi_early_map_kernel		// Map and relocate the kernel
++	isb
++	mrs	x25, cntpct_el0			// before the high virtual address switch
+ 
+ 	ldr	x8, =__primary_switched
+ 	adrp	x0, KERNEL_START		// __pa(KERNEL_START)
+--- a/init/main.c
++++ b/init/main.c
+@@ -1010,6 +1010,7 @@
+  * how long the piece before each name took.
+  */
+ u64 bird_mark_first __initdata = 1, bird_mark_mmu __initdata = 1;
++u64 bird_mark_idmap __initdata = 1, bird_mark_mapped __initdata = 1;
+ struct bird_mark bird_marks[40] __initdata = { { "none", 1 } };
+ int bird_mark_count __initdata;
+ 
+@@ -1018,6 +1019,10 @@
+ 	u64 f = read_sysreg(cntfrq_el0) / 1000000, last = bird_mark_mmu;
+ 	int i;
+ 
++	pr_info("bird_entry: idmap %llu mmu %llu mapped %llu\n",
++		(bird_mark_idmap - bird_mark_first) / f,
++		(bird_mark_mmu - bird_mark_first) / f,
++		(bird_mark_mapped - bird_mark_first) / f);
+ 	pr_info("bird_marks: mmu_on %llu\n", (last - bird_mark_first) / f);
+ 	for (i = 0; i < bird_mark_count; i++) {
+ 		pr_info("bird_marks: %s %llu (%llu)\n", bird_marks[i].name,
+--- a/kernel/dma/swiotlb.c
++++ b/kernel/dma/swiotlb.c
+@@ -33,6 +33,7 @@
+ #include <linux/kmsan-checks.h>
+ #include <linux/iommu-helper.h>
+ #include <linux/init.h>
++#include <asm/bird_marks.h>
+ #include <linux/memblock.h>
+ #include <linux/mm.h>
+ #include <linux/pfn.h>
+@@ -385,6 +386,7 @@
+ 
+ 	nslabs = default_nslabs;
+ 	nareas = limit_nareas(default_nareas, nslabs);
++	bird_mark("pool_start");
+ 	while ((tlb = swiotlb_memblock_alloc(nslabs, flags, remap)) == NULL) {
+ 		if (nslabs <= IO_TLB_MIN_SLABS)
+ 			return;
+@@ -392,6 +394,7 @@
+ 		nareas = limit_nareas(nareas, nslabs);
+ 	}
+ 
++	bird_mark("pool_alloc");
+ 	if (default_nslabs != nslabs) {
+ 		pr_info("SWIOTLB bounce buffer size adjusted %lu -> %lu slabs",
+ 			default_nslabs, nslabs);
+@@ -413,7 +416,9 @@
+ 		return;
+ 	}
+ 
++	bird_mark("pool_metadata");
+ 	swiotlb_init_io_tlb_pool(mem, __pa(tlb), nslabs, false, nareas);
++	bird_mark("pool_slots_clear");
+ 	add_mem_pool(&io_tlb_default_mem, mem);
+ 
+ 	if (flags & SWIOTLB_VERBOSE)
+--- a/mm/memblock.c
++++ b/mm/memblock.c
+@@ -2298,6 +2298,7 @@
+ 
+ 	memblock_clear_hotplug(0, -1);
+ 
++	bird_mark("reserve_start");
+ 	memmap_init_reserved_pages();
+ 	bird_mark("reserved_records");
+ 
+--- a/mm/mm_init.c
++++ b/mm/mm_init.c
+@@ -2815,6 +2815,7 @@
+ 	bird_mark("zone_lists");
+ 
+ 	memblock_free_all();
++	bird_mark("buddy");
+ 	mem_init();
+ 	bird_mark("free_blocks");
+ 	kmem_cache_init();

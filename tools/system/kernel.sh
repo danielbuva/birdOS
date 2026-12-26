@@ -323,8 +323,12 @@ records_beside=1
 [ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
 [ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
 [ "$records_beside" = 0 ] || recipe_patch "$recipe/records-beside.patch" -p1 --fuzz=0
+# Test kernels only, with early_marks=1: the entry, the bounce buffer and the page allocator apart.
+early_spans=0
+[ "$early_spans" = 0 ] || recipe_patch "$recipe/early-spans.patch" -p1 --fuzz=0
 # Six pieces for the kernel after next, each off until the complete guest and A have run it
-# (docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu). Files in /dev are made beside the start,
+# (docs/LINUX_BEFORE_MENU.md#what-a-start-does-with-names and
+# docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu). Files in /dev are made beside the start,
 # not one by one in front of it. Names take fewer steps (needs driver_match and sysfs_activate).
 # A driver and a device without a string in common are told apart by one test. Four in ten names in
 # /sys are made 100 ms after /init has started, and bird-init waits for them. Atomics and device

@@ -1,7 +1,7 @@
 Linux 7.0.11, after boot-order.patch. Each device with a file in /dev made its
 driver wait until another thread had made that file, 60 times on the way to the
 menu. Nobody opens one before /init, so drivers now go on, and /init waits once
-for all that are asked for. docs/KERNEL_SPECIALIZATION.md, "Files in /dev".
+for all that are asked for. docs/LINUX_BEFORE_MENU.md#files-in-dev.
 --- a/drivers/base/devtmpfs.c
 +++ b/drivers/base/devtmpfs.c
 @@ -52,7 +52,16 @@

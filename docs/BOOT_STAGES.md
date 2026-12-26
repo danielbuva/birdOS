@@ -111,6 +111,11 @@ native `/init` that mounts the card itself would be a fraction of that. Each
 100 KB less is 4.2 ms: **15 to 25 ms** if the tools move to BIRD or SYSTEM and
 are fetched only when a check has to run (estimate, no build).
 
+**Written, off:** `small_tools=1` in [early.sh](../tools/system/early.sh) leaves out the
+[programs](../tools/system/early-tools-off.txt) of BusyBox and the parts of `fsck.fat` that no script of the start calls: 100 KB less, 4.2 ms (E).
+A complete start in the emulator passes. A card that needs its repair and the rescue have not run with it. It is worth nothing
+once the loader reads the archive after the jump (`bird.archive=late`).
+
 One variant drops the separate file and builds the archive into the kernel
 image. It saves a file lookup, a few ms. Each theme's menu lives in the archive,
 so every theme would need its own kernel file, and the archive is signed and
@@ -638,7 +643,8 @@ in early.sh, or leave `bird-release-verify` out of the early archive's worker li
 
 ### Modules in the smaller kernel
 
-**Paused 2026-12-23** for the [split by function](KERNEL_SPLIT.md#the-finer-split), after which this set is worth about 1 ms.
+**Written on 2026-12-26 as [`on_demand`](KERNEL_SPECIALIZATION.md#bytes-before-the-menu), off.** The table is the older study. It was paused for the
+[split by function](KERNEL_SPLIT.md#the-finer-split), after which this set is worth about 1 ms.
 
 Changed from the recipe's configuration, giving 5,248,893 bytes. "Who" comes
 from reading our source and is not a trace.
