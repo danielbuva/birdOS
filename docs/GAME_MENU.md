@@ -106,7 +106,7 @@ They run under `bird-kiosk`, which is the second host, with the same menu progra
 | | Besides continue, guide, notes, clip and quit |
 | --- | --- |
 | PPSSPP ([`psp-menu.patch`](../tools/system/psp-menu.patch)) | Save and load in its five places, restart, all settings (its own menu) |
-| DraStic (`drastic-touch.patch`) | All settings, which is DraStic's own menu with its save states. A game can be ended while that menu is open: DraStic takes no notice of the request there, so the library closes the menu and asks again. Saving straight from our menu needs a key in the player's `drastic.cfg` and a trial on C, so not yet |
+| DraStic (`drastic-touch.patch`) | All settings, which is DraStic's own menu with its save states. Saving straight from our menu needs a key in the player's `drastic.cfg` and a trial on C, so not yet |
 | Ports | Nothing more: each is different |
 
 The performance row, Keep this song and undo are RetroArch's only.

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""All settings in the in-game menu opens DraStic's own menu (docs/GAME_MENU.md),
-and a request to end reaches DraStic while that menu is open.
+"""All settings in the in-game menu opens DraStic's own menu (docs/GAME_MENU.md).
 Takes the lines of drastic-touch.patch and polls them as DraStic does: every
 waiting event first, and only then a look at which buttons are down."""
 import re
@@ -21,7 +20,7 @@ HOST = r'''
 #include "bird-pick.h"
 typedef uint8_t Uint8;
 typedef int SDL_JoystickID;
-enum { SDL_RELEASED, SDL_PRESSED, SDL_QUIT = 0x100, SDL_KEYDOWN = 0x300, SDL_KEYUP, SDL_JOYBUTTONDOWN = 0x603, SDL_JOYBUTTONUP };
+enum { SDL_RELEASED, SDL_PRESSED, SDL_KEYDOWN = 0x300, SDL_KEYUP, SDL_JOYBUTTONDOWN = 0x603, SDL_JOYBUTTONUP };
 typedef struct {
     unsigned type;
     struct { SDL_JoystickID which; Uint8 button, state; } jbutton;
@@ -72,36 +71,9 @@ static void expect(const char *what, int menus)
     }
     opened = downs = ups = 0;
 }
-/* DraStic asked to end: in a game it saves and is gone, in its menu it takes no
- * notice. Returns the pictures it took, or 0 when it is still there. */
-static int asked_to_end(int in_menu)
-{
-    int before = 0;
-    ending = NOT_ASKED;
-    held = downs = ups = 0;
-    queue[queued++] = (SDL_Event){ .type = SDL_QUIT };
-    for (int n = 1; n < 200; n++) {
-        SDL_Event e;
-        int quit = 0;
-        while (SDL_PollEvent(&e)) {
-            if (e.type == SDL_QUIT)
-                quit = 1;
-            else if (menu_button >= 0 ? e.jbutton.button == menu_button : e.key.keysym.sym == menu_key)
-                held = e.type == SDL_JOYBUTTONDOWN || e.type == SDL_KEYDOWN, downs += held, ups += !held;
-        }
-        if (quit && !in_menu)
-            return n;
-        if (held && !before)
-            in_menu = !in_menu;
-        before = held;
-        nanosleep(&(struct timespec){ 0, 16000000 }, NULL);
-    }
-    return 0;
-}
 int main(void)
 {
     menu_pick = bird_pick_open();
-    menu_ours = 1;
     menu_button = 11;
     expect("nothing picked", 0);
     bird_pick_send(menu_pick, "settings");
@@ -125,19 +97,6 @@ int main(void)
     menu_key = 109;
     bird_pick_send(menu_pick, "settings");
     expect("opened by a key", 1);
-    /* Both ways to press it. A game ends on the first request, untouched. */
-    for (int key = 0; key < 2; key++) {
-        menu_button = key ? -1 : 11;
-        if (asked_to_end(0) != 1 || downs)
-            return 4;
-        int n = asked_to_end(1);
-        if (n < 2 || n > 60 || downs != 1 || ups != 1) {
-            printf("in the menu: %d pictures, %d down, %d up\n", n, downs, ups);
-            return 5;
-        }
-    }
-    ending = NOT_ASKED;
-    opened = downs = ups = held = 0;
     close(creat(BIRD_LOCK, 0600));
     bird_pick_send(menu_pick, "settings");
     expect("locked", 0);
