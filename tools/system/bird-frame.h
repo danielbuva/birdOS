@@ -388,12 +388,14 @@ static struct
    struct bird_pip_shared *map;
    unsigned looks;             /* pictures since the file was last asked for */
    struct bird_pip_look drawn;
+   int woken;
 } bird_pip;
 
 /* The in-game menu asked for a window: from now on every picture looks for it. */
 void bird_pip_wake(void)
 {
    bird_frame.chosen = 1;
+   bird_pip.woken    = 1;
    bird_pip.looks    = 0;
 }
 
@@ -401,6 +403,9 @@ static struct bird_pip_look bird_pip_now(void)
 {
    struct bird_pip_look now = {0};
    struct bird_pip_shared *p = bird_pip.map;
+   /* A game that never opened a window looks for none, frame chosen or not. */
+   if (!bird_pip.woken)
+      return now;
    /* A player that went away is noticed within a second, and a new file taken. */
    if (!(bird_pip.looks++ % 32) && !bird_pip_alive(p))
    {

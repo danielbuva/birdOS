@@ -485,17 +485,18 @@ static bool player_events(void)
     }
 }
 
-/* Its place is saved on the way out. */
+/* Its place is saved on the way out. The picture is let go only after that: a
+ * video without its picture is no longer playing, and mpv saves no place. */
 static void player_end(void)
 {
     const char *quit[] = { "quit-watch-later", NULL };
     int tries;
     mpv_set_wakeup_callback(mpv, NULL, NULL);
-    mpv_render_context_free(render);
     mpv_command(mpv, quit);
     for (tries = 0; tries < 100; tries++)
         if (mpv_wait_event(mpv, 0.02)->event_id == MPV_EVENT_SHUTDOWN)
             break;
+    mpv_render_context_free(render);
     mpv_terminate_destroy(mpv);
 }
 
