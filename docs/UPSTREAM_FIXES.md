@@ -103,20 +103,24 @@ One core at a time.
 
 | Core | What we would gain |
 | --- | --- |
-| PCSX-ReARMed | Already proposed as B13 at `e18c574` |
-| Snes9x | A memory overrun in interlaced Mode 7, MSU-1 sound, faster tiles, and DSP-4 kept in bounds (after ROCKNIX's version) |
-| PicoDrive | State loading, 32X drawing in step, a crash in video transfers |
-| Beetle PCE Fast | Faster tile cache and memory fixes |
+| PCSX-ReARMed | At `e18c574` 6 to 8% less time for a picture in two games on a handheld, positions and memory cards open both ways. Longer runs and fifteen games come before it goes in |
+| Snes9x | Nothing as a whole: since August it is another program, with the chips and the tiles of Snes9x 2010. The overrun in interlaced Mode 7 came with that and isn't in ours. Three repairs of the chips are ready to be taken alone (commit 300c20cbb). Our own repairs of its processor (commit 31db915a6) pass all 1,610 cases of gilyon's free test program, before it stopped at case 39 |
+| PicoDrive | The 32X's processors, picture and interrupts in step in many more places, a crash in video transfers, FM voices after a load. Fitted at `dbdec26` (commit aabc98c28): 1.1% more work for a 32X test program, none for the Mega Drive, positions open both ways. A 32X game on a handheld comes first |
+| Beetle PCE Fast | Nothing as a whole: rewritten in C it needs 15% more work for a picture. Lists of discs and two memory repairs are ready to be taken alone (commit 300c20cbb) |
 | Gambatte | Faster palettes. Its many December state changes are after ROCKNIX's version and overlap [ours](../tools/system/gambatte-state.patch): compare first |
-| Genesis Plus GX | Mega CD timing and checks on damaged states |
+| Genesis Plus GX | Mega CD timing and checks on damaged states. Fitted at `5d0164b` (commit 0f27e30b0): the same work and pictures, positions open both ways. A Mega Drive and a Mega CD game on a handheld come first |
 | Stella | Version 8, due in December: about 10% less work for picture and sound, a game that jams the CPU no longer hangs the core, SaveKey and AtariVox saves, Star Raiders' keypad. Its states are new, so ours need a new number and [our sound block](../tools/system/stella-state.patch) a new version. Keep [our start](../tools/system/stella-start.patch): version 8 still plays all 61 pictures |
-| Beetle VB | Load leak, faster drawing and memory access (December, after ROCKNIX's version) |
-| Nestopia | Sound accuracy and state fixes |
-| NeoCD | Sound driver fixes and fewer environment look-ups |
-| WonderSwan, Atari 5200, Fuse, DOSBox Pure, Gearsystem, Gearcoleco | Save, state and memory fixes |
+| FBNeo | Nothing as a whole: 2,063 changes since May rename sets of files and add boards far too heavy for this chip. Taken alone (commit b11f811ea): the SH-2 of November (Street Fighter III, Psikyo, Kaneko), 11 to 19% less work for a picture; the Z80 without the Spectrum's bookkeeping, 11% on a Pac-Man board; and two of the Neo Geo's FM voices back on their side after a load. The same pictures, positions open both ways. Our DMA and form of a saved state stay: the new DMA took 80% more work in a program that moves much. One game each of CPS-3, Psikyo, CPS-2 and Neo Geo on a handheld comes first |
+| Beetle VB | Fitted at `3d8052c` (commit c1dd8fd7a): 18% less work for a picture in a test program that waits asleep, 48% in one that asks over and over whether the picture is drawn, as many games do. The same pictures and sound, positions open both ways, and 1 MB less lost with each game started. A Virtual Boy game on a handheld comes first |
+| Nestopia | Nothing: at `d071ee0` the same pictures need 37% more work, and twice as much with its new defaults, which switch a television filter on |
+| NeoCD | Fitted at `b1e04c7` (commit 6b31111d7): a third less work for still pictures, a start without the console's BIOS, tracks in MP3, and the darkest bit of a color, which the console has. With our lists for a line games that move sprites while the picture is drawn need 7% less work instead of three times as much, and positions saved so far open. A Neo Geo CD game on a handheld comes first, with and without a BIOS |
+| WonderSwan | Rewritten on December 25 (63 changes in a day: processor, picture, sound, clock, cartridge memory). Look again when others have played with it |
+| Atari 5200, Fuse, DOSBox Pure, Gearsystem, Gearcoleco | Save, state and memory fixes |
 | MAME 2003-Plus | CPS state fixes and an SH-2 fault on ARM. Not the head: December 22 is a run of undone experiments |
 
-The others have no gain worth a change. mGBA is newer here than in ROCKNIX.
+The others have no gain worth a change. mGBA is newer here than in ROCKNIX. Two repairs of how it stores several
+registers at once (commit 31db915a6) pass all of jsmolka's free tests of the processor, before ARM stopped at 522 and
+Thumb at 230. A game that does nothing else needs 1.2% more work for a picture. They wait for a game on a handheld.
 
 ## Leave
 

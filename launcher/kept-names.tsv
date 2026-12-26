@@ -74,6 +74,7 @@ part	core-wasm4
 part	core-x1
 part	core-yabasanshiro
 part	ds
+part	dsperate
 part	koreader
 part	mpv
 part	openbor
