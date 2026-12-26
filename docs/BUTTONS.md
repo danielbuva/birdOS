@@ -44,6 +44,13 @@ for one pad.
 Games are not touched: they keep their console's positions. The button test
 shows the buttons as they are.
 
+## Themes
+
+A theme that draws its own hints keeps its cap, its font and its placing, and
+asks [bird-key.h](../launcher/bird-key.h) what goes in the cap: the letter, the
+color, or a shape to draw with the theme's own rectangle. The file's first
+comment has the few lines. With Nintendo and plain nothing changes.
+
 ## Not done
 
 - Looks that draw their own hints show A, B, X and Y by job. That is right for

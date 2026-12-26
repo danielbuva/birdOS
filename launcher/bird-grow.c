@@ -295,8 +295,10 @@ static int grow(const char *disk_path, const char *data_path) {
         boot[112] = 0xff; /* percent in use: unknown */
         sum = checksum(boot);
         for (i = 0; i < SECTOR; i += 4) put32(boot + 11 * SECTOR + i, sum);
-        if (!put(data, boot, sizeof(boot), data_base + sizeof(boot)) || !flush(data) ||
-            !put(data, boot, sizeof(boot), data_base) || !flush(data))
+        /* The damaged one first: a cut here must never leave two of those. */
+        u64 first = main_ok ? sizeof(boot) : 0;
+        if (!put(data, boot, sizeof(boot), data_base + first) || !flush(data) ||
+            !put(data, boot, sizeof(boot), data_base + sizeof(boot) - first) || !flush(data))
             return 1;
     }
     if (length != old) {
