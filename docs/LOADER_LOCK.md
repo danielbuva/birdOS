@@ -295,7 +295,7 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-26. Rows 6 t
 | 3 | F2, F4, F5: every card replay passes, memory set-up writes the same | Done with the cloud's compiler | Boot audit thread |
 | 4 | F3 and F8, or left out | **Written, all linked replays pass** | Boot audit thread |
 | 5 | F6 and F7, off, or left out: an ordinary start is unchanged | **Written, off.** F2 to F8 together in one first stage pass every linked replay with the cloud's compiler, 28.8 KB | Boot audit thread |
-| 5a | Every line of the locked part read again by someone who didn't write it, with a list of what can go; the list judged, the changes made and read by the supervisor | Reading under way (2026-12-26). The locked source stays as it is until then | Boot audit thread |
+| 5a | Every line of the locked part read again by someone who didn't write it, with a list of what can go; the list judged, the changes made and read by the supervisor | Open (2026-12-26). The locked source stays as it is until then | Boot audit thread |
 | 5b | **The last change to the code: placement.** A build step sets the order of the functions, the alignment of the hot ones and what fills the gaps. First measure: sectors read. Second: instruction cache lines touched. [What it can give](#placement) | A trial on a computer, nothing on `main` | Boot audit thread |
 | 5c | The hand-over to `START` with files of a later agreement version, longer heads, wrong lengths and damaged bytes | A later version, an empty, a cut and a damaged file (head, body, last byte) pass emulated. To be run again with the final file | Boot audit thread |
 | 6 | One final file from the pinned compiler, all replays and emulated starts again with exactly that file and a signed build | **Done for `da698e313fec`** (2026-12-25): locked part and `START` built again in the cloud give the same bytes, all linked replays pass, 105 of 105 emulated starts pass. The Mac's six with the signed 20 pass too: from the first copy and from the one at sector 512, with `START` twice each by bird-boot, without it once each by U-Boot | Boot thread builds, boot audit thread checks |
@@ -339,7 +339,10 @@ Counted on a computer with the cloud's compiler (2026-12-26), for a trial copy t
 | BL31 | 41,065 bytes, 81 sectors | 2,752, most of it inside the exception table | 1 to 5 sectors, up to 0.1 ms (E) |
 | First stage | 28,643 bytes expected with the pinned compiler, 56 sectors | 249 | Nothing by order alone. The next sector needs about 480 bytes less code |
 
-The smaller page table changes a constant that `START`'s second core uses too, so it has to come before the lock. The order of functions alone reads no sector less.
+**Tried on that copy: 10,888 bytes, 22 sectors.** The exception table begins at the file's first byte and has only the four places that can be entered, the page table has four entries, and code that waits for the
+card is built for size. `START` is 5.6 KB smaller too. Together 30 sectors, about 0.6 ms (E). All 99 kinds of emulated start pass; one of them failed once on the emulated screen's timing and passed when repeated. No unit has run it.
+
+The smaller page table changes a constant that `START`'s second core uses too, so it has to come before the lock. The order of functions alone reads no sector less and touches 115 instead of 120 cache lines.
 
 ## A unit we don't own
 
