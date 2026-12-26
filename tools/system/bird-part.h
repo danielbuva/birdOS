@@ -6,6 +6,7 @@
  * As with SYSTEM, a pack's bytes are checked when it is installed, repaired or
  * kept, not at launch: it must be a regular file of the signed size whose
  * header names this part and this build. */
+#include <dirent.h>
 #include <linux/loop.h>
 #include <sys/ioctl.h>
 #include <sys/mount.h>
@@ -30,6 +31,7 @@
 #endif
 
 enum { PART_DAMAGED = -1, PART_READY, PART_ABSENT };
+#define PORT_SHORT 15 /* seconds: a port that ran longer did not miss its libraries */
 
 /* One path of each part in tools/system/alpha-parts.py, and what to call it.
  * The emulators that are a core alone have no row: core_part() names them. */
@@ -264,6 +266,97 @@ static void scummvm_extras(void)
     for (size_t i = 0; i < sizeof(extras) / sizeof(*extras); i++)
         if (part_ready(extras[i]) == PART_DAMAGED)
             part_screen(extras[i], PART_DAMAGED);
+}
+
+/* The next string of a JSON array, or NULL at its end. Names with escapes in
+ * them match nothing. */
+static const char *port_string(const char **at, size_t *length)
+{
+    const char *start = strpbrk(*at, "\"]");
+    if (!start || *start == ']')
+        return NULL;
+    const char *end = ++start;
+    while (*end && *end != '"')
+        end += *end == '\\' && end[1] ? 2 : 1;
+    if (!*end)
+        return NULL;
+    *at = end + 1;
+    *length = (size_t)(end - start);
+    return start;
+}
+
+static const char *port_array(const char *json, const char *key)
+{
+    const char *at = strstr(json, key);
+    if (!at)
+        return NULL;
+    at += strlen(key);
+    at += strspn(at, " \t\r\n:");
+    return *at == '[' ? at + 1 : NULL;
+}
+
+/* 1 when this PortMaster description is of the script and offers no 64-bit
+ * build, 0 when it is of the script and does or doesn't say, -1 otherwise. */
+static int port_says(const char *json, const char *script)
+{
+    const char *at = port_array(json, "\"items\""), *text;
+    size_t length, want = strlen(script);
+    bool mine = false, listed = false, wide = false;
+    while (at && (text = port_string(&at, &length)))
+        mine |= length == want && !memcmp(text, script, want);
+    if (!mine)
+        return -1;
+    at = port_array(json, "\"arch\"");
+    while (at && (text = port_string(&at, &length))) {
+        listed = true;
+        wide |= length == 7 && !memcmp(text, "aarch64", 7);
+    }
+    return listed && !wide;
+}
+
+/* Is this port a 32-bit or x86 one? PortMaster's description beside its
+ * files says it. Read only on a card without the part, never on one with it. */
+static bool port_needs_32bit(const char *script)
+{
+    const char *slash = strrchr(script, '/');
+    char folder[1024], path[1600];
+    static char json[1 << 15];
+    if (!slash || (size_t)(slash - script) >= sizeof(folder))
+        return false;
+    snprintf(folder, sizeof(folder), "%.*s", (int)(slash - script), script);
+    DIR *ports = opendir(folder);
+    if (!ports)
+        return false;
+    int says = -1;
+    struct dirent *port, *file;
+    while (says < 0 && (port = readdir(ports))) {
+        if (port->d_name[0] == '.')
+            continue;
+        snprintf(path, sizeof(path), "%s/%s", folder, port->d_name);
+        DIR *game = opendir(path);
+        if (!game)
+            continue;
+        while (says < 0 && (file = readdir(game))) {
+            size_t n = strlen(file->d_name);
+            if (strcmp(file->d_name, "port.json") &&
+                (n < 10 || strcmp(file->d_name + n - 10, ".port.json")))
+                continue;
+            snprintf(path, sizeof(path), "%s/%s/%s", folder, port->d_name, file->d_name);
+            if (load(path, json, sizeof(json)) > 0)
+                says = port_says(json, slash + 1);
+        }
+        closedir(game);
+    }
+    closedir(ports);
+    return says == 1;
+}
+
+/* A 32-bit port on a card without its part ends at once, without a word. Asked
+ * only then, so that no port waits for the card to be read before it starts. */
+static void port_ended(const char *script, long seconds)
+{
+    if (seconds < PORT_SHORT && part_ready("compat32") == PART_ABSENT && port_needs_32bit(script))
+        part_screen("compat32", PART_ABSENT);
 }
 
 /* PortMaster's own files, and the 32-bit libraries if the card has them. */

@@ -554,7 +554,14 @@ static void rv_compose(void) {
         (void)rv_text(11, RV_LIST_Y + 1, item_name(add_item), RV_FADED, 22);
         rv_list(RV_LIST_Y + 14, 8U, end);
     } else {
-        rv_list(RV_LIST_Y + 1, RV_ROWS, end);
+        /* What is known of the game takes the last rows' place. */
+        struct look_lines told;
+        if (!look_lines(&told, 0)) rv_list(RV_LIST_Y + 1, RV_ROWS, end);
+        else {
+            rv_list(RV_LIST_Y + 1, (u32)((112 - RV_LIST_Y) / RV_PITCH), end);
+            (void)rv_text(11, 114, told.who, RV_INK, (end - 11) / 6);
+            (void)rv_text(11, 124, told.what, RV_FADED, (end - 11) / 6);
+        }
     }
     rv_footer();
     if (view != VIEW_SEARCH) rv_battery(RV_CREAM); /* search needs the wall */
