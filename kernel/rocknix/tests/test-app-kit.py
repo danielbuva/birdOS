@@ -69,7 +69,7 @@ class Kit(unittest.TestCase):
 
     def test_help_shows_buttons(self):
         app = try_app.App([self.demo])
-        self.wait_pixel(app, 52, 82, ACTIVE)
+        self.wait_pixel(app, 719, 479, BACK)             # the help is near the bottom
         # The help starts at 50, 440: a round button around its first letter.
         self.assertNotIn(self.pixel(app, 46, 447), (0xefe2d9, BACK))
         self.assertEqual(self.pixel(app, 43, 435), BACK)        # its corner
@@ -141,6 +141,7 @@ int main(void)
 
     def test_box_gives_the_screen_back(self):
         app = try_app.App([self.demo])
+        self.wait_pixel(app, 719, 479, BACK)
         self.wait_pixel(app, 52, 82, ACTIVE)
         before = app.pixels()
         app.press("a")
