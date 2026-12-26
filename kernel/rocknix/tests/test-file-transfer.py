@@ -147,7 +147,7 @@ def main():
         source = generated / "transfer.c"
         shutil.copy(ROOT / "apps/file-transfer/transfer.c", source)
         program = temporary / "transfer"
-        compile_(source, program, *KIT, f'-DTRANSFER_CORES="{temporary}/cores.sh"', f'-DTRANSFER_UNSAVED="{temporary}/unsaved-*"')
+        compile_(source, program, *KIT, f'-DTRANSFER_CORES="{temporary}/cores.sh"', f'-DFILES_UNSAVED="{temporary}/unsaved-*"')
 
         without_phone(temporary, source)
         door(program, card)
@@ -396,7 +396,7 @@ int main(int argc, char **argv)
 def cuts(temporary, card):
     """The program dies at each step. The next one has to find every old file."""
     (temporary / "cut.c").write_text(CUT)
-    compile_(temporary / "cut.c", temporary / "cut", "-Wno-unused-function")
+    compile_(temporary / "cut.c", temporary / "cut", "-Wno-unused-function", f'-DFILES_UNSAVED="{temporary}/unsaved-*"')
     for step in [*STEPS, "never"]:
         shutil.rmtree(card)
         old, save = card / "ROMS/GBA/Old.gba", card / "Saves/c/Old/Old.srm"
@@ -405,6 +405,7 @@ def cuts(temporary, card):
             path.write_bytes(b"old")
         status = subprocess.run([temporary / "cut", card, step]).returncode
         check(f"cut at {step}", status == (0 if step == "never" else 9))
+        check(f"{step}: a game that starts now has its save", save.exists() and save.read_bytes() in (b"old", b"new"))
         check("repaired", subprocess.run([temporary / "cut", card]).returncode == 0)
         done = STEPS.index(step) >= STEPS.index("named") if step != "never" else True
         want = b"new" if done else b"old"
@@ -414,6 +415,15 @@ def cuts(temporary, card):
         check(f"{step}: the old save is kept once", kept.exists() == done and (not done or kept.read_bytes() == b"old"))
         check(f"{step}: no other leftovers", not list(old.parent.glob("*.bird-*")) and not list((card / "Bird/incoming").iterdir()))
         check(f"{step}: the new game", (card / "ROMS/GBA/New.gba").exists() == done)
+    # The last game's save is still on its way to the card.
+    shutil.rmtree(card)
+    save.parent.mkdir(parents=True)
+    save.write_bytes(b"old")
+    (temporary / "unsaved-1").write_text("")
+    subprocess.run([temporary / "cut", card, "never"])
+    (temporary / "unsaved-1").unlink()
+    check("a save waits for the last game's", save.read_bytes() == b"old" and not Path(f"{save}.bird-1").exists())
+    check("a game doesn't", (card / "ROMS/GBA/New.gba").read_bytes() == b"new")
 
 
 if __name__ == "__main__":
