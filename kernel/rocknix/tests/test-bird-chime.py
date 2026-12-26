@@ -143,6 +143,10 @@ with tempfile.TemporaryDirectory() as temporary:
         tell("h")
         settled(1, "the menu is back")
         assert loudest(1.5, lambda: None) > 800, "our tune is silent"
+        (run / "music.now").write_text("playing\n")   # a song from Listen goes on in the menu
+        settled(0, "our tune over kept music")
+        (run / "music.now").unlink()
+        settled(1, "the kept music is over")
         tell("g")
         settled(0, "a game starts")
         chime.kill()

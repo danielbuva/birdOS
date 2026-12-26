@@ -63,6 +63,13 @@ fi
 unpack /inputs/hotkey.tgz hotkey
 cmake_opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5)
+# The toolchain file takes a Release build's -O3 away (opt-check.py).
+export CMAKE_EXPORT_COMPILE_COMMANDS=ON
+o3=(-DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG")
+# PPSSPP and its SDL3 stay at -O2 until a handheld has compared: the start order, the
+# counts and the Vulkan work were measured that way.
+psp_level=2 psp_opt=()
+if [[ ${BIRD_PPSSPP_O3:-0} = 1 ]]; then psp_level=3 psp_opt=("${o3[@]}"); fi
 # The Buildroot toolchain supplies A53 and fortify flags and ignores
 # environment CFLAGS. Normalize only __FILE__ in the native build.
 if [[ $1 == native-apps ]]; then
@@ -74,7 +81,7 @@ fi
 # 2,300 files under /sys for the same answer at every start.
 patch -d sdl3 -p1 --fuzz=0 </recipe/sdl3-mappings.patch
 sed -i '1iadd_compile_options(-ffunction-sections)' {sdl3,ppsspp}/CMakeLists.txt
-cmake -S sdl3 -B sdl3/build "${cmake_opts[@]}" -DCMAKE_INSTALL_PREFIX="$PWD/sdl" -DSDL_SHARED=OFF -DSDL_STATIC=ON \
+cmake -S sdl3 -B sdl3/build "${cmake_opts[@]}" ${psp_opt[@]+"${psp_opt[@]}"} -DCMAKE_INSTALL_PREFIX="$PWD/sdl" -DSDL_SHARED=OFF -DSDL_STATIC=ON \
     -DSDL_TEST_LIBRARY=OFF -DSDL_X11=OFF -DSDL_KMSDRM=OFF -DSDL_VULKAN=OFF -DSDL_OPENGL=OFF -DSDL_GPU=OFF \
     -DSDL_CAMERA=OFF -DSDL_SENSOR=OFF -DSDL_HIDAPI=OFF -DSDL_WAYLAND_LIBDECOR=OFF -DSDL_DBUS=OFF -DSDL_LIBUDEV=OFF \
     -DSDL_ALSA=OFF -DSDL_JACK=OFF -DSDL_SNDIO=OFF -DSDL_OSS=OFF -DSDL_PIPEWIRE=OFF -DSDL_PULSEAUDIO=ON
@@ -82,10 +89,12 @@ cmake -S sdl3 -B sdl3/build "${cmake_opts[@]}" -DCMAKE_INSTALL_PREFIX="$PWD/sdl"
 for have in SDL_{VIDEO_DRIVER_WAYLAND,VIDEO_OPENGL_EGL,VIDEO_OPENGL_ES2,AUDIO_DRIVER_PULSEAUDIO,INPUT_LINUXEV} HAVE_INOTIFY; do
     grep -rqE "^#define $have 1" sdl3/build/include-config-release
 done
+python3 -B /recipe/opt-check.py sdl3/build "$psp_level"
 ninja -C sdl3/build -j3 install
-cmake -S sdl3-ttf -B sdl3-ttf/build "${cmake_opts[@]}" -DCMAKE_INSTALL_PREFIX="$PWD/sdl" \
+cmake -S sdl3-ttf -B sdl3-ttf/build "${cmake_opts[@]}" "${o3[@]}" -DCMAKE_INSTALL_PREFIX="$PWD/sdl" \
     -DSDL3_DIR="$PWD/sdl/lib/cmake/SDL3" -DBUILD_SHARED_LIBS=OFF -DSDLTTF_SAMPLES=OFF \
     -DSDLTTF_HARFBUZZ=OFF -DSDLTTF_PLUTOSVG=OFF -DSDLTTF_VENDORED=OFF
+python3 -B /recipe/opt-check.py sdl3-ttf/build 3
 ninja -C sdl3-ttf/build -j3 install
 (
     cd ppsspp
@@ -104,7 +113,7 @@ ninja -C sdl3-ttf/build -j3 install
     # Its assets come from SYSTEM. They must match the program, and a copy on
     # the card would stay behind at an update. birdOS's one font has nothing
     # to add to PPSSPP's own, so it doesn't ask Fontconfig at every start.
-    cmake -S . -B build "${cmake_opts[@]}" -DCMAKE_INSTALL_DATADIR=/usr/config \
+    cmake -S . -B build "${cmake_opts[@]}" ${psp_opt[@]+"${psp_opt[@]}"} -DCMAKE_INSTALL_DATADIR=/usr/config \
         -DSDL3_DIR="$PWD/../sdl/lib/cmake/SDL3" -DSDL3_ttf_DIR="$PWD/../sdl/lib/cmake/SDL3_ttf" \
         -DCMAKE_DISABLE_FIND_PACKAGE_{Fontconfig,X11}=ON -DUSE_SYSTEM_FFMPEG=ON -DBUILD_SHARED_LIBS=OFF \
         -DUNITTEST=OFF -DSIMULATOR=OFF -DHEADLESS=OFF -DUSE_DISCORD=OFF -DUSE_CCACHE=OFF \
@@ -115,6 +124,7 @@ ninja -C sdl3-ttf/build -j3 install
     if [[ $1 == native-apps ]]; then
         grep -qF -- '-ffile-prefix-map=/work/native-apps=/work/providers' build/build.ninja
     fi
+    python3 -B /recipe/opt-check.py build "$psp_level"
     ninja -C build -j3 PPSSPPSDL
     # It would link libX11 and libXext although nothing in it calls them.
     ! "${CXX%g++}readelf" -dW build/PPSSPPSDL | grep -E 'libX|libudev' || exit 1
@@ -185,7 +195,8 @@ if [[ $1 == providers ]]; then
         lib=/work/root/target/usr/lib
         "$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$lib" ../check-drastic-save
     )
-    cmake -S box64 -B box64/build "${cmake_opts[@]}" -DARM_DYNAREC=ON -DARM64=ON -DCMAKE_C_FLAGS=-mcpu=cortex-a53
+    cmake -S box64 -B box64/build "${cmake_opts[@]}" "${o3[@]}" -DARM_DYNAREC=ON -DARM64=ON -DCMAKE_C_FLAGS=-mcpu=cortex-a53
+    python3 -B /recipe/opt-check.py box64/build 3
     ninja -C box64/build -j3 box64
 fi
 bash /recipe/install-providers.sh "$1"

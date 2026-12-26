@@ -1,8 +1,8 @@
 # DSperate for Nintendo DS
 
 A review of and plan for [DSperate](https://github.com/beebono/DSperate) v4.6.0
-(`6e87946d`, 2026-12-13) as an open replacement for DraStic. **Proposal.**
-Nothing here is in a build or on a unit. No build carries DraStic any more:
+(`6e87946d`, 2026-12-13) as an open replacement for DraStic. The build makes it an
+optional part, `dsperate`. No build carries DraStic any more:
 [a person adds their own copy](#adding-your-own-drastic).
 The first partial numbers on B have it slower than DraStic.
 
@@ -39,7 +39,7 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
 ## Our speed patches
 
 The owner asked for this work on 2026-12-25: DraStic is the baseline to beat. The
-patches are upstream-licensed (GPL-3.0), in no birdOS build, and only
+patches are upstream-licensed (GPL-3.0), and only
 `dsperate-fast` and `dsperate-fast-stages` of [build.sh](../tools/dsperate/build.sh)
 have them, applied in this order.
 
@@ -80,12 +80,17 @@ have them, applied in this order.
 | [in-flight](../tools/dsperate/in-flight.patch) | Two of upstream's faults in lines that a worker still draws while the game goes on (`gpu.cpp`). Sprites' extended palettes are smaller than a block of screen memory, so their bank was not counted when a game moved it to write new colors in the blank, and the last lines took the next picture's colors; the same for any bank that is switched off before it is written. And where a game swaps its two screens within a picture, both engines marked their lines in one word without a lock, and a lost mark put a line of the picture before in its place | `test_gpu`: sprite colors written each blank came out wrong in 56 of 58 pictures without it, in none with it. 48,000 pictures with random writes to registers, palettes, sprites and screen memory, drawn by two machines at once, are the same; without it a few lines differed |
 | [save-size](../tools/dsperate/save-size.patch) | A save goes back to the card as long as it came (`save_file.*`, `main.cpp`). DraStic keeps the 1 MB chips of about 30 games in a file of 8 MB with zeros behind the chip, and does not keep what it writes to a shorter one. DSperate cut such a file to 1 MB. Now what lies behind the chip and the footer return as they were, and a new `.dsv` of a 1 MB chip gets that length | `test_save_file`, and the save cartridges below, emulated: a file of DraStic's comes back at its length with its footer unchanged. On B with DraStic itself: both 1 MB cartridges pass every turn, whichever of the two plays first |
 | [kept-texture](../tools/dsperate/kept-texture.patch) | One of upstream's faults in a 3D picture that is kept because the game sent the same list again (`render3d.cpp`). A texture that is read in screen memory is not looked at while pictures differ, so one that a game changed, drew with and changed back could stay on screen as it was in between. Now the kept picture has to have been drawn with the textures as they stand: either nothing could write to them since, or their marks are the same. `DS_3D_KEEP=0` draws every picture, for tests | `again_scenes`: small scenes shown in turn with random changes, against drawing every picture. 6 of 10,800 pictures were wrong without it, none of 9,000 with it |
+| [save-careful](../tools/dsperate/save-careful.patch) | Three rare ways to lose a save (`save_mark.h`, `main.cpp`). After power was lost between the two renames of a write, the new save counted as cut off if it was longer than the one before, which it is once the game's chip has been found out; the footer, written last, now shows that it is whole. A file that is there and cannot be read stops the start, and nothing is moved or removed; it counted as missing, and the game's next save went over it. And no save of a size that fits no chip is played before its copy is on the card, nor is an earlier copy replaced because it could not be looked for | `test_save_mark`: a longer save whole and without its last byte, files that cannot be read or looked for, no room for the copy. The real program (emulated) with and without the change, 47 turns with DraStic's files in between, second player and four sizes of chip: the same saves and the same messages |
 | [birdos](../tools/dsperate/birdos.patch) | Nothing of the emulation. `--defaults FILE` and `--default KEY=VALUE` are settings under the player's own file, so an update reaches everything the player left alone. Built with `DSPERATE_BIRDOS`: the volume bar, and birdOS's menu inside the game | [test-dsperate-host.py](../kernel/rocknix/tests/test-dsperate-host.py) (what is said, rows, picks, power off, no plane), and the bar in the real program's pictures (emulated) |
 
 **Save cartridges.** [chip-test.py](../tools/dsperate/chip-test.py) builds a small DS program for each kind of save
 chip, 512 bytes to 1 MB, behind an infrared eye as in Pokemon Black 2, and with codes no list knows (`1mz` is a second kind of 1 MB). It reads the whole
 chip at the start, and a press of A writes the next turn over all of it, so a save that got lost, came back old or was
 read wrong shows at the next turn. `chip-test.py read SAVE` checks every byte of a save file.
+
+On a handheld the saves of these cartridges went back and forth between DSperate and DraStic for chips of
+128 KB to 1 MB, for a second player, and in Chrono Trigger (64 KB) with its own progress. DraStic does not take our
+cartridge with a 512-byte or 8 KB chip, and no real game with such a chip has been tried.
 
 Tried and dropped: letting a read of DISP3DCNT go on without waiting for the 3D commands (a7cfe508).
 Mario Kart's waiting reads fell from 5,642 to 912, but a picture took 6.73 ms instead of 6.61 in all three
@@ -250,7 +255,7 @@ card that left the DS part out says the part is missing instead, as before.
 
 Decided 2026-12-26: DSperate becomes an optional part that a person adds. With it, and
 without a copy of DraStic, DS games open in DSperate without a question. With both,
-DraStic stays the usual one. No build has the part yet.
+DraStic stays the usual one.
 
 **Going back** to an older build works as before: it runs its own DraStic from
 its own SYSTEM.

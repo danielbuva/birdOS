@@ -697,12 +697,15 @@ exec sleep 30
                     "1\nx\nx\n/storage/roms/MSX/a.rom\n", "6\nx\nx\n/storage/media/a.mkv\n",
                     "1\nx\nx\n/storage/roms/GBX/a.gb\n", "1\nx\nx\n/storage/roms/GB\n", "--portmaster\n"):
         declined(request)
-    # No build holds DraStic. Without a copy on the card the screen has said so, and
-    # the script would only fail.
+    # No build holds DraStic. Without a copy on the card DSperate plays if the build has
+    # it. Without that too the screen has said so, and the script would only fail.
     if not Path("/storage/bird-data/DraStic").exists():
-        assert start("exit 0", "1\nx\nx\n/storage/roms/NDS/a.nds\n").wait(10) == 76
-        assert not REQUEST.exists() and not (WORK / "args").exists()
-        clean()
+        if Path("/usr/bin/dsperate").exists():
+            check_dsperate(start, helper)
+        else:
+            assert start("exit 0", "1\nx\nx\n/storage/roms/NDS/a.nds\n").wait(10) == 76
+            assert not REQUEST.exists() and not (WORK / "args").exists()
+            clean()
     for path in (flag, extra):
         path.write_text("")
         declined()
@@ -723,6 +726,38 @@ exec sleep 30
     link.unlink()
     Path(str(link) + ".real").rename(link)
     print("PASS declined requests, settings and a linked save folder", flush=True)
+
+
+def check_dsperate(start, helper):
+    """It flips its own pages, so no compositor starts, and it gets the save folder of DraStic."""
+    stand_in, target = RUN / "check-dsperate", "/usr/bin/dsperate"
+    stand_in.write_text(FRONTEND.replace("@FIRST@", "--defaults"))
+    stand_in.chmod(0o755)
+    DS_GAME.parent.mkdir(parents=True, exist_ok=True)
+    DS_GAME.write_text("fixture")
+    request = f"1\nx\nTest\n{DS_GAME}\n"
+    subprocess.run(["mount", "--bind", stand_in, target], check=True)
+    try:
+        for code in (0, 3):
+            assert start(f"exit {code}", request).wait(10) == code, LATEST.read_text()
+            clean()
+        args = (WORK / "args").read_text().splitlines()
+        given = dict(zip(args[-5:-1:2], args[-4:-1:2]))
+        assert args[1] == "/usr/share/dsperate/birdos.ini" and Path(args[1]).is_file() and args[-1] == str(DS_GAME), args
+        assert given["--states"] == "/storage/roms/savestates/nds/dsperate" and Path(given["--states"]).is_dir(), args
+        assert given["--saves"].startswith("/storage/roms/NDS"), args
+        env = (WORK / "env").read_text().splitlines()
+        assert "SDL_VIDEODRIVER=kmsdrm" in env and not [x for x in env if x.startswith("WAYLAND_DISPLAY=")]
+        assert not (WORK / "kiosk").exists(), "a compositor for DSperate"
+        job = start(STAY, request)
+        until((WORK / "ready").exists, "DSperate did not start")
+        assert subprocess.run(["/bin/sh", helper], timeout=12).returncode == 0
+        assert job.wait(10) == 0 and (WORK / "saved").exists()
+        clean()
+    finally:
+        subprocess.run(["umount", target], check=True)
+        DS_GAME.unlink()
+    print("PASS DSperate session without DraStic, arguments, save folder and exit control", flush=True)
 
 
 def check_psp(client, helper):

@@ -92,8 +92,10 @@ static void me_module(int x0, int y0, int x1, int y1, int black) {
             for (u32 left = 23U - at % 23U; left && i < w; left--) run[i++] = tone;
         }
         for (int i = 0; i < w; i++) {
-            int tone = 220 - down - aslant[i] + line + run[i] +
-                       (int)(me_noise((u32)(x0 + i), (u32)y) % 11U) - 5;
+            u32 grain = me_noise((u32)(x0 + i), (u32)y);
+            /* For this 0..255 noise, grain * 373 >> 12 is exactly grain / 11. */
+            u32 rest = grain - (grain * 373U >> 12) * 11U;
+            int tone = 220 - down - aslant[i] + line + run[i] + (int)rest - 5;
             out[i] = (u32)tone << 16 | (u32)(tone - 2) << 8 | (u32)(tone - 7);
         }
     }
@@ -276,7 +278,7 @@ static void me_list(const struct fk *s) {
         if (!fk_row((u32)(first + k), &row)) continue;
         int y = 50 + k * 36, on = first + k == (int)s->sel;
         u32 tone = on ? 0xffffffU : 0xb4b0a6U;
-        if (on) ink_box(52, y - 16, 322, y + 17, 4, 0x55524cU), lit = y;
+        if (on) ink_box(52, y - 16, 322, y + 17, 4, 0x55524cU), look_chosen(y - 16, y + 17), lit = y;
         me_part(38, y, on ? me_lamp_on : me_lamp_off, ME_LAMP_ON);
         int end = 312;
         if (row.star) ink_icon(end - 8, y, XI_STAR, 17, tone), end -= 24;

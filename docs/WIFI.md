@@ -37,12 +37,18 @@ The first row of the Wi-Fi page is the switch, "Wi-Fi: on" or "Wi-Fi: off". Off 
 keeps the saved networks, and nothing turns it back on: the page looks for nothing, and an app, PortMaster or a job
 gets no radio (`bird-network.sh start` answers 69; apps say "Wi-Fi is off"). Turning it on joins saved networks again.
 Playing together is its own press and still works. The Menu panel's Wi-Fi row shows the state and opens this page.
-Still missing: an app offering to turn it on itself.
+An app that needs Wi-Fi asks first: "Wi-Fi is off", A turns it on and the app goes on, B goes back
+(`tools/phone/bird-wifi-ask.h`, one screen for every app). The web browser doesn't ask yet.
 
 Only a person on the Wi-Fi page switches it on (`Bird/state/wifi-on`): by joining, connecting or "Turn Wi-Fi on", or
-by leaving the page while connected. An app, PortMaster or a background job brings Wi-Fi up for its own use and never
+by leaving the page while connected. Opening the page with a saved
+network switches it on too, unless it was turned off: without that a card whose networks an older build saved reads
+"ON" but keeps nothing. An app, PortMaster or a background job brings Wi-Fi up for its own use and never
 changes the switch. Every start but a job's leaves a mark (`/run/bird/wifi-jobs/held`), and a job's `stop job` does
-nothing while it is there, so a job never takes the radio from a screen, PortMaster or Playing together. Once on, it
+nothing while it is there, so a job never takes the radio from a screen, PortMaster or Playing together. The other way
+round, their `stop` leaves the radio to a job that is running. A job's keeper that is killed can't say "stop job",
+so a small script sleeps on a second lock the keeper holds, `watch`, and says it for it. It never takes the
+keeper's own lock: held even briefly, an app asking just then would find no new keeper. Once on, it
 stays on:
 
 - Leaving the screen, an app or PortMaster only lets go (`bird-network.sh stop`); the services and the radio stay, and
@@ -50,10 +56,11 @@ stays on:
 - After a restart PID 1 runs `wifi-start` once the menu and applications are up, and NetworkManager joins the saved
   network by itself. Without the switch file nothing runs.
 - Sleep blocks the radio and wake unblocks it. With music playing on behind a closed lid it stays on.
-- Playing together over the direct link needs the radio alone: it takes Wi-Fi down and brings it back afterward.
+- Playing together over the direct link needs the radio alone: it takes Wi-Fi down, also a job's, and nothing brings it
+  up again until the link ends.
 - One lock (`/run/bird/network.lock`) is held while a script brings the radio up, takes it down or power cycles the
-  chip, so none of them runs through another. What comes back by itself (`wifi-start kept`) does nothing once Wi-Fi
-  is off.
+  chip. Turning Wi-Fi off waits 3 s for it and then goes ahead, so a start looks at the switch again when it is done,
+  and takes down what it brought up. One that ends while the handheld sleeps leaves the radio blocked.
 - "Turn Wi-Fi off" takes everything down and it stays down (`Bird/state/wifi-off`) until a join or a connect.
 
 The Menu panel's Wi-Fi row says connected, not connected or off, in every look. The plain menu also shows a small mark
@@ -134,6 +141,9 @@ answer, not tried on a handheld yet:
   range and refuses is tried once more after NetworkManager alone has started
   over. A changed password costs that wait once before the screen asks for the
   new one. Still not known: why the first login sometimes times out.
+- A network that would not join while the page was open gets one more try behind the menu once the page is left:
+  the same 30 seconds, then NetworkManager starts over. Once until a connection or the switch, so a wrong password is
+  not tried again and again. Not while a game runs or anyone else uses the radio, and switching Wi-Fi off ends it.
 - Wi-Fi left on is helped at a start too: it gives the saved networks 30 seconds
   behind the menu (longer while a login is under way), then starts NetworkManager
   over once. That happens also when none of them is in range.

@@ -5,9 +5,11 @@ radio that only pretend. One line for each rule: is it in the code?
     replay.py [--tree CHECKOUT]"""
 # SPDX-License-Identifier: GPL-2.0-or-later
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,7 +24,7 @@ is-active) for u; do [ -e "$S/${u%.service}" ] && echo active || echo inactive; 
 start) for u; do case "$u" in -*) ;; *)
     if [ "$u" = NetworkManager.service ] && [ -n "${H:-}" ]; then : >"$H.here"; while [ -e "$H" ]; do sleep .02; done; fi
     : >"$S/${u%.service}" ;; esac; done ;;
-stop) for u; do case "$u" in -*|dbus*) ;; *) rm -f "$S/${u%.service}" ;; esac; done ;;
+stop) for u; do case "$u" in -*|dbus*) ;; *) [ "$u" != NetworkManager.service ] || echo >>"$S/nm-stops"; rm -f "$S/${u%.service}" ;; esac; done ;;
 esac''',
     "rfkill": r'''
 case "$1" in
@@ -138,8 +140,8 @@ def job_kept(h):
     h.job("start").wait(60)
     (h.top/"run/wifi-jobs").mkdir(exist_ok=True)
     (h.top/"run/wifi-jobs/state").write_text("ready 192.168.0.2 locked\n")
-    with open(h.top/"run/wifi-jobs/keeper", "w") as keeper, open(h.top/"run/wifi-jobs/users", "w") as users:
-        fcntl.flock(keeper, fcntl.LOCK_EX)
+    with open(h.top/"run/wifi-jobs/watch", "w") as watch, open(h.top/"run/wifi-jobs/users", "w") as users:
+        fcntl.flock(watch, fcntl.LOCK_EX)
         fcntl.flock(users, fcntl.LOCK_SH)
         h.net("start")
         h.net("stop")
@@ -209,6 +211,76 @@ def rests(h):
     return before and not h.up("radio")
 
 
+def goes_down(h):
+    until = time.monotonic() + 20
+    while (h.up() or h.up("radio")) and time.monotonic() < until:
+        time.sleep(.05)
+    return not h.up() and not h.up("radio")
+
+
+def orphan_start(h):
+    """Nobody holds "watch": the keeper is dead, and its start is still at work."""
+    hold = h.top/"hold"
+    job = h.job("start", hold=hold)
+    time.sleep(5)       # longer than "stop" waits for its turn
+    hold.unlink()
+    job.wait(60)
+    return goes_down(h)
+
+
+def new_keeper(h):
+    h.job("start").wait(60)
+    with open(h.top/"run/network.lock", "w") as turn, open(h.top/"run/wifi-jobs/watch", "w") as watch:
+        fcntl.flock(turn, fcntl.LOCK_EX)
+        time.sleep(1)   # the watcher is up, and the turn isn't its
+        fcntl.flock(watch, fcntl.LOCK_EX)
+        fcntl.flock(turn, fcntl.LOCK_UN)
+        time.sleep(3)
+        return h.up() and h.up("radio")
+
+
+def left_unjoined(h):
+    """A saved network that would not join, and the Wi-Fi page is left."""
+    (h.top/"conn").mkdir(exist_ok=True)
+    (h.top/"conn/bird-wifi-1.nmconnection").write_text("")
+    h.on.touch()
+    (h.state/"unjoined").touch()
+    h.net("wifi-start")
+    h.net("stop", "page")
+
+
+def stops(h):
+    mark = h.state/"nm-stops"
+    return len(mark.read_text().splitlines()) if mark.exists() else 0
+
+
+def one_more_try(h):
+    left_unjoined(h)
+    until = time.monotonic() + 40
+    while not (stops(h) and h.up()) and time.monotonic() < until:
+        time.sleep(.05)
+    once = stops(h) == 1 and h.up() and h.up("radio")
+    h.net("wifi-start")
+    h.net("stop", "page")   # the same password again: no second try
+    time.sleep(20)
+    return once and stops(h) == 1
+
+
+def off_before_try(h):
+    left_unjoined(h)
+    time.sleep(2)
+    h.net("off")
+    time.sleep(20)
+    return stops(h) == 1 and not h.up() and not h.up("radio")   # the one stop is off's own
+
+
+def game_before_try(h):
+    left_unjoined(h)
+    (h.top/"run/content-runner-1.state").write_text("")
+    time.sleep(20)
+    return stops(h) == 0 and h.up()
+
+
 CASES = [
     (looks_again, "turned off while a download's start is at work: it stays off"),
     (looks_later, "turned off while a download waits for the network: it stays off"),
@@ -220,17 +292,34 @@ CASES = [
     (link_alone, "Wi-Fi comes back or a download starts during a link: it waits"),
     (link_later, "Play together while Wi-Fi that came back still looks for its network: the link is alone"),
     (rests, "Wi-Fi comes back while the handheld sleeps: the radio stays blocked"),
+    (orphan_start, "a download's keeper is killed while its start is at work: the radio goes off"),
+    (new_keeper, "a new download begins as the killed keeper is seen to: it keeps the radio"),
+    (one_more_try, "a network would not join and the page is left: NetworkManager starts over once"),
+    (off_before_try, "turned off before that: it stays off"),
+    (game_before_try, "a game runs by then: the radio is left alone"),
 ]
+
+
+def run(tree, case):
+    folder = tempfile.mkdtemp()
+    try:
+        return case(Handheld(tree, Path(folder)))
+    finally:
+        # The watcher of a killed keeper may still write here for a moment.
+        for _ in range(50):
+            shutil.rmtree(folder, ignore_errors=True)
+            if not os.path.exists(folder):
+                break
+            time.sleep(.1)
 
 
 if __name__ == "__main__":
     ask = argparse.ArgumentParser(description=__doc__)
     ask.add_argument("--tree", type=Path, default=Path(__file__).resolve().parents[2])
     tree, bad = ask.parse_args().tree.resolve(), 0
-    for case, text in CASES:
-        with tempfile.TemporaryDirectory() as folder:
-            good = case(Handheld(tree, Path(folder)))
-        bad += not good
-        print("holds " if good else "FAULT ", text, flush=True)
+    with ThreadPoolExecutor(3) as pool:
+        for good, (_, text) in zip(pool.map(lambda case: run(tree, case[0]), CASES), CASES):
+            bad += not good
+            print("holds " if good else "FAULT ", text, flush=True)
     print(f"{bad} of {len(CASES)} faults")
     sys.exit(bool(bad))

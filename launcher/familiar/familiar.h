@@ -263,20 +263,31 @@ static u32 fam_system(const char *name, const char **short_name) {
 
 /* ---- the two bars ---- */
 
+BAR_PUT(familiar_mark_put, fam_blend(x, y, colour, share))
+
 static void fam_battery(int right, int y) {
     char text[8];
     u32 length;
-    int x = right - 30;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    fam_fill(x, y - 8, 26, 2, FAM_WHITE), fam_fill(x, y + 6, 26, 2, FAM_WHITE);
-    fam_fill(x, y - 8, 2, 16, FAM_WHITE), fam_fill(x + 24, y - 8, 2, 16, FAM_WHITE);
-    fam_fill(x + 26, y - 4, 3, 8, FAM_WHITE);
-    fam_fill(x + 4, y - 4, battery_percent * 18 / 100, 8,
-             charging_state == 1 ? 0x5cc878U : FAM_WHITE);
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    fam_right(&fam_font_small, x - 8, y, text, FAM_WHITE);
+    int x = right;
+    if (battery_percent >= 0 && battery_percent <= 100) {
+        if (bar_battery_icon()) {
+            x -= 30;
+            fam_fill(x, y - 8, 26, 2, FAM_WHITE), fam_fill(x, y + 6, 26, 2, FAM_WHITE);
+            fam_fill(x, y - 8, 2, 16, FAM_WHITE), fam_fill(x + 24, y - 8, 2, 16, FAM_WHITE);
+            fam_fill(x + 26, y - 4, 3, 8, FAM_WHITE);
+            fam_fill(x + 4, y - 4, battery_percent * 18 / 100, 8,
+                     charging_state == 1 ? 0x5cc878U : FAM_WHITE);
+            x -= 8;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            fam_right(&fam_font_small, x, y, text, FAM_WHITE);
+            x -= fam_width(&fam_font_small, text) + 8;
+        }
+    }
+    (void)draw_bar_smooth(familiar_mark_put, x - 2, y - 9, FAM_WHITE, BAR_REGULAR);
 }
 
 /* The title at the left, the time in the middle, the battery at the right. */
@@ -284,7 +295,7 @@ static void fam_top_bar(const char *title) {
     char text[8];
     if (title) (void)fam_text(&fam_font_small, 14, 17, title, FAM_WHITE, 290);
     /* Not before the Clock app's zone is read: the time would be UTC. */
-    if (jot_clock.known) {
+    if (jot_clock.known && bar_clock()) {
         struct jot_date now = jot_now();
         u32 hour = jot_clock.twelve ? (now.hour % 12U ? now.hour % 12U : 12U) : now.hour;
         u32 length = 0U;
@@ -305,12 +316,21 @@ static void fam_top_bar(const char *title) {
 static int fam_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = jot_note(word, title, sizeof(title));
-    for (int row = -12; row <= 12; row++)
-        for (int column = -12; column <= 12; column++) {
-            int d = row * row + column * column;
-            if (d <= 144 + 8 && d >= 100) fam_blend(x + 12 + column, 460 + row, FAM_WHITE, 255U);
+    /* The opaque ring is exactly 100 <= x*x + y*y <= 152.
+     * Its two spans in each row do not depend on the button layout. */
+    static const u8 inner[13] = {10, 10, 10, 10, 10, 9, 8, 8, 6, 5, 0, 0, 0};
+    static const u8 outer[13] = {12, 12, 12, 11, 11, 11, 10, 10, 9, 8, 7, 5, 2};
+    const u32 tone = bird_key_fill(button, FAM_WHITE);
+    for (int row = -12; row <= 12; row++) {
+        int n = row < 0 ? -row : row, lo = inner[n], hi = outer[n];
+        if (!lo) fam_fill(x + 12 - hi, 460 + row, 2 * hi + 1, 1, tone);
+        else {
+            fam_fill(x + 12 - hi, 460 + row, hi - lo + 1, 1, tone);
+            fam_fill(x + 12 + lo, 460 + row, hi - lo + 1, 1, tone);
         }
-    fam_centred(&fam_font_small, x + 12, 460, button, FAM_WHITE, 24);
+    }
+    fam_centred(&fam_font_small, x + 12, 460, bird_key_mark(button), FAM_WHITE, 24);
+    bird_key_over(button, x + 12, 460, 24, FAM_WHITE, fam_fill);
     return fam_text(&fam_font_small, x + 31, 460, name, FAM_WHITE, 160) + 22;
 }
 
@@ -436,6 +456,7 @@ static void fam_list(void) {
         char title[96], words[64], system[48];
         const char *name, *value;
         u32 tone = lit ? FAM_WHITE : 0xd6d4ceU;
+        if (lit) look_chosen(y, y + FAM_ROW_H);
         if (y >= fam_bottom || y + FAM_ROW_H <= fam_top) continue;
         item = item_on_row(i);
         name = item_name(item);

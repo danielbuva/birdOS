@@ -24,6 +24,15 @@ for setting, name in (("button-layout", "bird_pad_word"), ("button-style", "bird
               if line.startswith(setting + "\t")]
     assert values == [""] + words(name)[1:], (setting, values, words(name))
 
+# A look that draws hints of its own asks bird-key.h what goes in the cap.
+own = re.compile(r'\b\w+_(?:hint\w*|key)\([^;\n]*"A"|\bPT_HINT\("A"|\bLO_HINT\("A"')
+for look in sorted(path.parent.name for path in (ROOT / "launcher").glob("*/look.h")):
+    source = "".join(path.read_text() for path in sorted((ROOT / "launcher" / look).glob("*.h")))
+    if own.search(source) and look != "pipit":
+        shared = re.findall(r'#include "\.\./(\w+/\w+\.h)"', source)
+        source += "".join((ROOT / "launcher" / name).read_text() for name in shared)
+        assert "bird_key" in source, look + " draws hints and does not ask bird-key.h"
+
 CODE = r"""
 #include <assert.h>
 #include <string.h>

@@ -3,6 +3,7 @@
 /// supervisor.sh (load_early_launcher, early_menu_stopped, leave_own_theme, menu_crashed)
 /// and themes.py (leave). Every order of a menu that works, crashes or hangs, a supervisor
 /// that crashes, a game chosen early, a card that refuses the change, and cuts of the power.
+/// A start with a note of Home (themes.py note_failed) goes the same way: `own` is that start.
 namespace sm
 
 /// What the theme does. Bad ones passed the trial and still fail.

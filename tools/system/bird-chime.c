@@ -13,7 +13,8 @@
  * and, without music, a few seconds after the last press.
  *
  * Music is a file of the person's from Bird/music, played by mpv, or else the
- * tune in bird-tune.h.
+ * tune in bird-tune.h. Sound kept from Listen or the radio (docs/MUSIC.md) takes
+ * its place, also while paused.
  *
  * With clicks on, it keeps the mixer as last heard in Bird/state/click-level.
  * With that, bird-click plays the clicks at the next start until the sound
@@ -53,6 +54,7 @@
 #define SOUNDS ROOT "/storage/bird-data/Bird/state/menu-sounds"
 #define MARKER RUN "/bird-first-frame-ready"
 #define STANDBY RUN "/standby.state"
+#define KEPT RUN "/music.now" /* there while such sound is kept */
 #ifndef PLAYER
 #define PLAYER "/usr/bin/mpv"
 #endif
@@ -70,6 +72,7 @@
 
 static bool clicks, music;
 static bool menu, asleep;       /* the menu is on the screen; standby */
+static bool kept;
 static bool ready;              /* the context is connected */
 static pid_t player;
 static bool player_failed;
@@ -226,7 +229,7 @@ static void on_room(pa_stream *s, size_t bytes, void *unused)
         size_t frames = bytes / 4 < 480 ? bytes / 4 : 480;
         for (size_t i = 0; i < frames; i++) {
             int v = click_sample(&click);
-            if (music && !player)
+            if (music && !kept && !player)
                 v += tune_sample(&tune);
             block[2 * i] = block[2 * i + 1] = (int16_t)v;
         }
@@ -256,7 +259,7 @@ static void open_stream(void)
 static void on_idle(pa_mainloop_api *a, pa_time_event *e, const struct timeval *tv, void *unused)
 {
     (void)a, (void)e, (void)tv, (void)unused;
-    if (!music)
+    if (!music || kept)
         close_stream();
     note_level();
 }
@@ -279,11 +282,17 @@ static void apply(void)
         click.at = click.length = 0;
         return;
     }
-    if (music && !player && !player_failed && !access(PLAYER, X_OK) && own_music())
+    if (kept) {
+        stop_player();
+        if (stream)
+            rest_later();
+    }
+    bool ours = music && !kept;
+    if (ours && !player && !player_failed && !access(PLAYER, X_OK) && own_music())
         start_player();
-    if (music && !player)
+    if (ours && !player)
         open_stream();
-    else if (music && !clicks)
+    else if (!clicks)
         close_stream();
 }
 
@@ -329,13 +338,15 @@ static void on_datagram(pa_mainloop_api *a, pa_io_event *e, int fd, pa_io_event_
 static void on_run_changed(pa_mainloop_api *a, pa_io_event *e, int fd, pa_io_event_flags_t f, void *unused)
 {
     char events[1024] __attribute__((aligned(8)));
-    bool now;
+    bool now, other;
     (void)a, (void)e, (void)f, (void)unused;
     while (read(fd, events, sizeof(events)) > 0)
         ;
     now = !access(STANDBY, F_OK);
-    if (now != asleep) {
+    other = !access(KEPT, F_OK);
+    if (now != asleep || other != kept) {
         asleep = now;
+        kept = other;
         apply();
     }
 }
@@ -509,6 +520,7 @@ int main(void)
     if (watch >= 0 && inotify_add_watch(watch, RUN, IN_CREATE | IN_DELETE | IN_MOVED_TO | IN_MOVED_FROM) >= 0)
         api->io_new(api, watch, PA_IO_EVENT_INPUT, on_run_changed, NULL);
     asleep = !access(STANDBY, F_OK);
+    kept = !access(KEPT, F_OK);
     connect_sound();
     take_socket();
     int result = 0;

@@ -158,6 +158,13 @@ class Import(unittest.TestCase):
         report, imports = self.run_plan(self.muos)
         self.assertIn(("conflict", "Pokemon Crystal.rtc"), self.statuses(report))
 
+    def test_a_save_made_here_with_another_emulator_counts(self):
+        """Else the imported one would be in the way when its emulator takes the newer one over."""
+        put(self.dest("gpsp_p2", "GBA/RPG/Golden Sun.gba", "Golden Sun.srm"), b"played with gpSP")
+        report, imports = self.run_plan(self.muos)
+        self.assertIn(("conflict", "Golden Sun.srm"), self.statuses(report))
+        self.assertNotIn("Golden Sun.srm", [Path(d).name for _, _, d in imports])
+
     def test_a_game_only_looked_at_takes_the_save(self):
         """Opening a game once leaves a battery file of all 00 or FF."""
         mine = self.dest(GAMBATTE, "GBC/Pokemon Crystal.gbc", "Pokemon Crystal.srm")

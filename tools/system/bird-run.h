@@ -25,7 +25,9 @@
 #include <sys/wait.h>
 
 #define DECLINED 75
-#define TOLD 76     /* it can not start, and the screen has said why */
+#define TOLD 76     /* it can not start, and the screen has said why. Or it was left, and the
+                     * menu comes first (bird-behind.h): nothing to say on the screen either */
+#define LET_GO (128 + SIGUSR1) /* `bird-scope exit` closes the port from here on */
 #ifndef DATA
 #define DATA "/storage/bird-data"
 #endif
@@ -114,6 +116,7 @@ struct game {
     char song[4096]; /* the file in Listen this game plays (bird-song.h) */
     char boot[37], token[40], unit[64], lease[96], log[128], invocation[33];
     bool join; /* the game starts while the sound server comes up (join_sound) */
+    bool left; /* it closes behind the menu, which is somebody else's work */
     int kind, signals, kiosk_fd;
     pid_t kiosk;
     enum { RETROARCH, PSP, DS, PORT, PLAYER_APP, READER, PACKAGE } app;
@@ -672,6 +675,9 @@ static bool contracts(const struct game *g)
     return contract(BIRD_RUN "/application-contract-ready", "bird-application-v1");
 }
 
+static void append_log(void);
+static bool closes_behind(const char *prefix);
+
 static int interrupted(const struct game *g, int timeout)
 {
     struct signalfd_siginfo info;
@@ -991,6 +997,22 @@ static bool folders(char *path)
         if (!ok || !end)
             return ok;
     }
+}
+
+#include "bird-music.h"
+
+/* What the card shows now, for music that plays on its own (docs/MUSIC.md).
+ * Nothing playing: one datagram nobody takes. */
+static void music_off(void)
+{
+    bird_music_tell("content off");
+}
+
+static void music_content(const char *what)
+{
+    static bool told;
+    if (bird_music_tell(what) && !told)
+        told = !atexit(music_off);
 }
 
 #pragma GCC diagnostic push
@@ -1394,6 +1416,17 @@ static void clip_stop(pid_t pid)
     puts("Bird clip recorder stuck, off until a restart");
 }
 
+/* The port, its compositor and its record belong to `bird-scope exit` now. The
+ * recorder of the last seconds is ours and holds the display. */
+static void let_go(struct game *g, pid_t clip)
+{
+    g->left = true;
+    if (clip > 0) {
+        kill(clip, SIGTERM);
+        clip_stop(clip);
+    }
+}
+
 static int play(struct game *g, struct scope *s)
 {
     char hex[SD_ID128_STRING_MAX], *group = NULL, text[512];
@@ -1477,6 +1510,11 @@ static int play(struct game *g, struct scope *s)
         wait = -1;
     }
     stopped = p[1].revents ? interrupted(g, 0) : 0;
+    if (stopped == LET_GO) {
+        let_go(g, clip);
+        result = TOLD;
+        goto out;
+    }
     if (!shown && !stopped)
         puts("Bird compositor did not start");
     if (!shown || stopped)
@@ -1504,7 +1542,12 @@ static int play(struct game *g, struct scope *s)
            (long long)t.tv_sec, t.tv_nsec / 10000000);
     if (!stopped && g->app == PACKAGE && left_behind(events))
         stop_scope(g->unit, hex);
-    if (!stopped && (stopped = wait_empty(g, events)))
+    if (!stopped && (stopped = wait_empty(g, events)) == LET_GO) {
+        let_go(g, clip);
+        result = TOLD;
+        goto out;
+    }
+    if (stopped)
         stop_scope(g->unit, hex);
     clip_stop(clip);
     /* Nothing is left to show. The compositor closes beside the paperwork;
@@ -1584,6 +1627,9 @@ static int session(struct game *g, struct scope *s, const char *request)
             puts("Bird CPU governor unavailable");
         close(fd);
     }
+    music_content(g->app == PLAYER_APP ? !strncmp(g->path, MEDIA "LISTEN/", sizeof(MEDIA "LISTEN/") - 1) ?
+                        "content listen" : "content watch" :
+                    g->app == READER ? "content off" : "content game");
     if (kiosk(g)) {
         stage("kiosk-start");
         if (!kiosk_start(g))
@@ -1618,8 +1664,9 @@ static int session(struct game *g, struct scope *s, const char *request)
         result = TOLD;
     else
         result = g->app || (folders(g->saves) && folders(g->states)) ? play(g, s) : 1;
-    stage("provider-returned");
-    append_log();
+    stage(g->left ? "provider-left" : "provider-returned");
+    if (!g->left)
+        append_log();
     /* The game is over. Its own status must not start it again. */
     return result == DECLINED ? 1 : result;
 }
@@ -1648,6 +1695,7 @@ static int own_signals(void)
     sigaddset(&set, SIGTERM);
     sigaddset(&set, SIGINT);
     sigaddset(&set, SIGHUP);
+    sigaddset(&set, SIGUSR1);
     return sigprocmask(SIG_BLOCK, &set, NULL) ? -1 : signalfd(-1, &set, SFD_CLOEXEC | SFD_NONBLOCK);
 }
 
@@ -1664,6 +1712,17 @@ static int song_refused(const char *request)
     if (pid > 0)
         waitpid(pid, NULL, 0);
     return TOLD;
+}
+
+static void keep_latest(int log)
+{
+    int latest = open(LOGS "/stock-root-content-latest.log", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (latest < 0)
+        return;
+    off_t at = 0;
+    while (sendfile(latest, log, &at, 1 << 20) > 0)
+        ;
+    close(latest);
 }
 
 static int run_game(const char *request)
@@ -1720,6 +1779,11 @@ static int run_game(const char *request)
         close(display);
     sd_bus_flush_close_unref(s.bus);
     int stopped = interrupted(&g, 0);
+    /* It came as the port was ending, or just before it began. */
+    if (stopped == LET_GO)
+        stopped = 0;
+    if (result == LET_GO)
+        result = TOLD;
     if (stopped) {
         if (result == DECLINED)
             unlink(request);
@@ -1733,25 +1797,23 @@ static int run_game(const char *request)
     stage("cleanup-start");
     /* A frontend that saves ends with 0. The others end however TERM ends
      * them, and only one that had to be killed counts as a failure. */
-    confirm_switch(g.invocation, !stopped && (g.app && g.app != PSP ? result != 137 : !result));
-    start_saves(true);
+    if (!g.left) {
+        confirm_switch(g.invocation, !stopped && (g.app && g.app != PSP ? result != 137 : !result));
+        start_saves(true);
+    }
     unlink(OSD);
-    kiosk_stop(&g);
+    if (!g.left)
+        kiosk_stop(&g);
     stage("cleanup-complete");
     time_t began = t.tv_sec; /* when the run was named */
     clock_gettime(CLOCK_BOOTTIME, &t);
-    if (g.app == PORT && !stopped)
+    if (g.app == PORT && !stopped && !g.left)
         port_ended(g.path, (long)(t.tv_sec - began));
     printf("Bird ROCKNIX session result=%d uptime=%lld.%02ld\n", result, (long long)t.tv_sec,
            t.tv_nsec / 10000000);
     fflush(stdout);
-    int latest = open(LOGS "/stock-root-content-latest.log", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    if (latest >= 0) {
-        off_t at = 0;
-        while (sendfile(latest, log, &at, 1 << 20) > 0)
-            ;
-        close(latest);
-    }
+    if (!g.left)
+        keep_latest(log);
     while (unlink(g.lease) && errno != ENOENT)
         usleep(250000);
     return result;
@@ -1778,6 +1840,11 @@ static int package_session(struct game *g, struct scope *s)
     int fd = open(EXEC_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd >= 0)
         close(fd);
+    if (p->sound) {
+        char word[64];
+        snprintf(word, sizeof(word), "content app %s", p->id);
+        music_content(word);
+    }
     stage("app-start");
     result = play(g, s);
     stage("app-returned");
@@ -1799,7 +1866,7 @@ static int run_package(const char *id, const char *word, const char *path)
     if (why != PACKAGE_READY) {
         package_say(&p, why == PACKAGE_ABSENT ? "%s ISN'T ON THIS CARD" : why == PACKAGE_PART ?
                     "%s NEEDS AN ADD-ON" : "%s IS DAMAGED", why == PACKAGE_PART ?
-                    "ADD IT IN SOFTWARE UPDATES." : "ADD IT AGAIN FROM THE APP STORE.");
+                    "ADD IT IN SOFTWARE UPDATE." : "ADD IT AGAIN FROM THE APP STORE.");
         return 1;
     }
     /* Opening a theme's row means choosing it: the supervisor asks. */
@@ -1828,6 +1895,9 @@ static int run_package(const char *id, const char *word, const char *path)
     }
     printf("app=%s word=%s mount=%s kind=%s\n", p.id, p.word, p.dir, p.window ? "window" : "screen");
     hook_quiet(p.id);
+    /* It wants the air for itself, or it is the app whose job runs: never two. */
+    if (p.wifi || job_of(p.id))
+        hook_stop("jobs");
     unlink(APP_CHANGED);
     store(APP_OPEN, p.id);
     int result = package_session(&g, &s);
@@ -1910,6 +1980,11 @@ static int recover(void)
         if (lock < 0)
             return UNKNOWN;
         snprintf(prefix, sizeof(prefix), "bird-content-%s-%d-", boot, pid);
+        if (closes_behind(prefix)) { /* neither its group nor its display is free */
+            session_unlock(lock);
+            unlink(path);
+            continue;
+        }
         bool running = foreground(&s, &l) && !strncmp(l.unit, prefix, strlen(prefix));
         session_unlock(lock);
         free(s.path);

@@ -53,7 +53,7 @@ for name in supervisor.sh first-frame-prep.sh bird-fixed-control-exit.sh; do
 done
 
 "$cc" -O1 -std=gnu11 -static -Wall -DMENU_NO_GUIDE ${GROW_MS:+-DGROW_MS=$GROW_MS} -I"$repo/apps/kit" -I"$repo/tools/phone" \
-    -o "$root/usr/bin/bird-game-menu" "$repo"/apps/{game-menu/game-menu.c,kit/bird-kit.c,kit/qrcodegen.c,notes/notes.c,patches/patches.c} -lm
+    -I"$repo/tools/system" -o "$root/usr/bin/bird-game-menu" "$repo"/apps/{game-menu/game-menu.c,kit/bird-kit.c,kit/qrcodegen.c,notes/notes.c,patches/patches.c} -lm
 
 # What is not.
 "$cc" -static -O2 -Wall -Wno-unused-function -I"$repo/apps/game-menu" -o "$root/usr/bin/pad" "$repo/tools/cloud/game-switch-guest.c"
@@ -111,7 +111,7 @@ chmod 755 "$root/init" "$root"/flash/bird/* "$root"/usr/bin/{bird-ready,pipewire
 (cd "$root" && find . -print0 | cpio -0 -o -H newc --quiet --owner=0:0 | gzip -1n) >"$work/initrd"
 rm -rf "$root"
 
-timeout 170 "${QEMU_AARCH64:-qemu-system-aarch64}" -machine virt,gic-version=3 -accel tcg -cpu cortex-a53 -smp 4 \
+timeout 170 "${QEMU_AARCH64:-qemu-system-aarch64}" -machine virt,gic-version=2 -accel tcg -cpu cortex-a53 -smp 4 \
     -m 1024 -nodefaults -nographic -serial stdio -nic none -no-reboot -kernel "$image" -initrd "$work/initrd" \
     -append "rdinit=/init console=ttyAMA0 loglevel=4 panic=-1" </dev/null | tr -d '\r' >"$work/log" || :
 [[ -z ${KEEP_LOG:-} ]] || cp "$work/log" "$KEEP_LOG"

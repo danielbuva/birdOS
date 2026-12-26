@@ -25,6 +25,7 @@ only what the task needs:
 | Making the menu interchangeable: the contract, adding a frontend or a look and its check, what is still a proposal | [FRONTENDS](docs/FRONTENDS.md) |
 | Configurator, packs, a card made from choices | [CHOICES](docs/CHOICES.md), [configurator](configurator/README.md) |
 | Apps: package format, starting, data, the app store (draft) | [APPS](docs/APPS.md) |
+| Long jobs behind the menu: update download, an app's own job | [BACKGROUND_JOBS](docs/BACKGROUND_JOBS.md) |
 | App kit: screen, buttons, lists, keyboard and QR code for our own apps | [apps/kit](apps/kit/README.md) |
 | Welcome on a new card: the screens and what opens it once (in no build) | [welcome](apps/welcome/README.md) |
 | TV: live channels over Wi-Fi from the owner's own lists, what decides how fast a channel opens | [tv](apps/tv/README.md) |
@@ -98,6 +99,8 @@ only what the task needs:
 | Sandpiper, a shore: shells, photos, footprints, its cost | [sandpiper](apps/sandpiper/README.md) |
 | Plover, a small planet: places that turn, its cost | [plover](apps/plover/README.md) |
 | Puffin, little things on a floor of tiles: the objects, the hopping pointer, its cost | [puffin](apps/puffin/README.md) |
+| Bunting, Wagtail and Sparrow: a cover grid, a row and a console wall, each with a dock; the drawing is shared (`launcher/basics`) | [bunting](apps/bunting/README.md), [wagtail](apps/wagtail/README.md), [sparrow](apps/sparrow/README.md) |
+| Harrier, Osprey and Rook, classic frontends: consoles then games with covers and details (one program) | [harrier](apps/harrier/README.md), [osprey](apps/osprey/README.md), [rook](apps/rook/README.md) |
 | Avocet, vector lines: a ring of wire things over a grid, its cost | [avocet](apps/avocet/README.md) |
 | Screen colors and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
 | Zoom in a game | [ZOOM](docs/ZOOM.md) |
@@ -117,7 +120,7 @@ only what the task needs:
 | RetroAchievements without Wi-Fi: rules, card, emulators, cost | [ACHIEVEMENTS](docs/ACHIEVEMENTS.md) |
 | Scraper: matching, the picture index, the files a frontend reads | [SCRAPER](docs/SCRAPER.md) |
 | A second SD card: its games, whose save it is, pulling it | [SECOND_CARD](docs/SECOND_CARD.md) |
-| Models of the start, saves, power, updates, emulators as parts, sound, music, Wi-Fi, background jobs, a game's life, playtime, charging, Home tiles, the converter, the loader, the split kernel, save states on a second card, filling a new card and the Vulkan driver's handover to the graphics chip, and `tools/model-marks.py`, which says when code they describe changed | [start](tools/start-model/README.md), [saves](tools/save-model/README.md), [power](tools/power-model/README.md), [updates](tools/update-model/README.md), [parts](tools/parts-model/README.md), [sound](tools/sound-model/README.md), [music](tools/music-model/README.md), [Wi-Fi](tools/wifi-model/README.md), [background jobs](tools/jobs-model/README.md), [a game's life](tools/game-model/README.md), [playtime](tools/playtime-model/README.md), [charging](tools/charging-model/README.md), [Home tiles](tools/home-model/README.md), [converter](tools/converter-model/README.md), [loader](tools/loader-model/README.md), [split kernel](tools/kernel-split/model), [state backup](tools/backup-model/README.md), [first start](tools/grow-model/README.md), [graphics chip](tools/gpu-model/README.md) |
+| Models of the start, saves, power, updates, emulators as parts, sound, music, Wi-Fi, background jobs, a game's life, playtime, charging, Home tiles, the Menu button, the converter, the loader, the split kernel, the order of the drivers, save states on a second card, filling a new card and the Vulkan driver's handover to the graphics chip, and `tools/model-marks.py`, which says when code they describe changed | [start](tools/start-model/README.md), [saves](tools/save-model/README.md), [power](tools/power-model/README.md), [updates](tools/update-model/README.md), [parts](tools/parts-model/README.md), [sound](tools/sound-model/README.md), [music](tools/music-model/README.md), [Wi-Fi](tools/wifi-model/README.md), [background jobs](tools/jobs-model/README.md), [a game's life](tools/game-model/README.md), [playtime](tools/playtime-model/README.md), [charging](tools/charging-model/README.md), [Home tiles](tools/home-model/README.md), [Menu button](tools/menu-button-model/README.md), [converter](tools/converter-model/README.md), [loader](tools/loader-model/README.md), [split kernel](tools/kernel-split/model), [drivers](tools/driver-model/README.md), [state backup](tools/backup-model/README.md), [first start](tools/grow-model/README.md), [graphics chip](tools/gpu-model/README.md) |
 | Can a save be lost: model, exFAT power-cut test, all-night run on a handheld | [tools/save-model](tools/save-model/README.md) |
 | Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
@@ -157,6 +160,8 @@ only what the task needs:
 | SD card reads, read-ahead, SYSTEM compression | [SD_CARD](docs/SD_CARD.md) |
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
 | Sound: the one audio process, routes and volume | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
+| Radio and Listen playing on after they are left: the setting, its controls, the program | [MUSIC](docs/MUSIC.md) |
+| A small video over a game (picture in picture): buttons, which games, the plane | [PIP](docs/PIP.md) |
 | HDMI out: TV mode, sound route, device checks | [HDMI](docs/HDMI.md) |
 | Languages: one optional file each, adding a text, releasing one | [LANGUAGES](docs/LANGUAGES.md) |
 | Writing any text a person reads: screens, menu, website, docs | [WORDING](docs/WORDING.md) |

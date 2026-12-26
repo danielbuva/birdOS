@@ -708,6 +708,8 @@ static int am_push(void) {
 
 /* ---- the frame's edges ---- */
 
+BAR_PUT(amber_mark_put, am_fill(x, y, 1, 1, colour, share))
+
 static void am_header(void) {
     char text[32];
     u32 length;
@@ -727,34 +729,45 @@ static void am_header(void) {
     if (am_clock.twelve)
         text[length++] = ' ', text[length++] = hour < 12U ? 'A' : 'P', text[length++] = 'M';
     text[length] = 0;
-    am_shadowed(&am_head_face, 10, 5, text, 0xffffffU, 0, 300);
+    if (bar_clock()) am_shadowed(&am_head_face, 10, 5, text, 0xffffffU, 0, 300);
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 tone = charging_state == 1 ? 0x2eb774U : battery_percent <= 15 ? 0xe60012U : AM_TEXT;
-        am_fill(right - 24 + 2, 16, 22, 14, 0U, 256U);
-        am_round(right - 24, 14, 22, 14, 3, tone, tone, 256U);
-        am_fill(right - 2, 18, 3, 6, tone, 256U);
-        am_fill(right - 21, 17, 16, 8, AM_DARK, 256U);
-        am_fill(right - 20, 18, battery_percent * 14 / 100, 6, tone, 256U);
-        right -= 32;
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        am_shadowed(&am_head_face, right - am_width(&am_head_face, text), 5, text, 0xffffffU, 0, AW);
+        if (bar_battery_icon()) {
+            am_fill(right - 24 + 2, 16, 22, 14, 0U, 256U);
+            am_round(right - 24, 14, 22, 14, 3, tone, tone, 256U);
+            am_fill(right - 2, 18, 3, 6, tone, 256U);
+            am_fill(right - 21, 17, 16, 8, AM_DARK, 256U);
+            am_fill(right - 20, 18, battery_percent * 14 / 100, 6, tone, 256U);
+            right -= 32;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            right -= am_width(&am_head_face, text);
+            am_shadowed(&am_head_face, right, 5, text, 0xffffffU, 0, AW);
+            right -= 8;
+        }
     }
+    (void)draw_bar_smooth(amber_mark_put, right, 12, 0xffffffU, BAR_REGULAR);
 }
 
+static void am_key_dot(int x, int y, int w, int h, u32 tone) { am_round(x, y, w, h, 0, tone, tone, 256U); }
 /* A round amber button and what it does. Returns where the next starts. */
 static int am_hint(int x, char button, const char *word) {
-    char title[48], letter[2] = {button, 0};
+    char title[48], key[2] = {button, 0};
+    const char *letter = bird_key_mark(key);
     const char *name = am_title(word, title, sizeof(title));
     int width = am_width(&am_head_face, name), y = AM_FOOT_Y + 9;
     if (button == '+') { /* the four directions */
         am_round(x + 9, y, 8, 26, 3, AM_AMBER, AM_AMBER, 256U);
         am_round(x, y + 9, 26, 8, 3, AM_AMBER, AM_AMBER, 256U);
     } else {
-        am_round(x + 1, y + 1, 24, 24, 12, AM_AMBER, AM_AMBER, 256U);
+        am_round(x + 1, y + 1, 24, 24, 12, bird_key_fill(key, AM_AMBER),
+                 bird_key_fill(key, AM_AMBER), 256U);
         am_letters(&am_list_face, x + 13 - am_width(&am_list_face, letter) / 2, y - 2, letter,
-                   AM_DARK, 0, AW);
+                   bird_key_ink(key, AM_DARK), 0, AW);
+        bird_key_over(key, x + 13, y + 13, 24, bird_key_ink(key, AM_DARK), am_key_dot);
     }
     x += 33;
     am_shadowed(&am_head_face, x, AM_FOOT_Y + 5, name, AM_TEXT, 0, AW);
@@ -1025,6 +1038,7 @@ static void am_list(void) {
     }
     if (selection >= first && selection < first + AM_ROWS && selection < count) {
         int y = AM_ROW_Y + (int)(selection - first) * AM_ROW_STEP;
+        look_chosen(y, y + AM_ROW_H);
         if (y - 6 < am_bottom && y + AM_ROW_STEP + 6 > am_top)
             am_row(y, item_on_row(selection), 1, view == VIEW_MENU && row_is_muted(selection));
     }

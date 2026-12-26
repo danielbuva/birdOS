@@ -585,6 +585,19 @@ static void quick_rows_all(void) {
            "Search and Random game don't lead the panel");
 }
 static void on_search(void) { expect(view == VIEW_SEARCH && !saver, "the panel's Search didn't open"); }
+static void to_settings_row(void) {
+    u32 i = 0U;
+    while (i < quick_count && quick_row[i] != MENU_NODE_MANAGE) i++;
+    expect(i < quick_count, "the panel has no Settings row");
+    quick_at = i;
+}
+static void on_settings(void) {
+    expect(view == VIEW_MENU && menu_page == MENU_NODE_MANAGE && !saver, "the panel's Settings didn't open");
+}
+static void home_on_settings(void) {
+    expect(view == VIEW_MENU && !menu_page && menu_row[selection] == MENU_NODE_MANAGE,
+           "B from Settings didn't go Home to its tile");
+}
 static void kid_locked(void) {
     menu_lock = MENU_LOCK_KIDS;
     set_favorite(games[1], 1);
@@ -613,6 +626,10 @@ static void quick_panel(void) {
     restart();
     RUN(0, {6000, press_menu}, {6001, panel_open}, {6002, quick_rows_all}, {6003, press_a},
         {6004, on_search}, {6005, press_b}, {6006, at_home}, {6007, done});
+    scenario = "Settings from the quick panel";
+    restart();
+    RUN(0, {6000, press_menu}, {6001, to_settings_row}, {6002, press_a}, {6003, on_settings},
+        {6004, press_b}, {6005, home_on_settings}, {6006, done});
     scenario = "the quick panel in a kid's menu";
     restart();
     RUN(0, {6000, kid_locked}, {6001, press_menu}, {6002, kid_rows}, {6003, kid_finds_favorites_only},

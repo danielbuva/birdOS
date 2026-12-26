@@ -376,6 +376,7 @@ static void lv_doors(u32 hue, int home, int slide, int rise, int lift) {
         int x = LV_X + (int)(i % LV_COLS) * LV_PITCH + slide;
         int y = LV_TRAY + (int)(i / LV_COLS) * (LV_H + 8) + (256 - rise) * 40 / 256;
         if (chosen) {
+            look_chosen(y - 11, y + LV_H + 5);
             y -= 6 * lift / 256;
             lv_door(x - 5, y - 5, x + LV_W + 5, y + LV_H + 5, LV_WHITE);
         } else {
@@ -415,6 +416,7 @@ static void lv_rows(u32 hue) {
         if (!lv_read(&r, first + i, hue, 0)) continue;
         int chosen = first + i == selection;
         int y = 266 + (int)i * 43, x0 = 60, x1 = INK_SW - 60;
+        if (chosen) look_chosen(y, y + 39);
         ink_box(x0 - (chosen ? 8 : 0), y, x1 + (chosen ? 8 : 0), y + 39, 12,
                 chosen ? LV_WHITE : ink_mix(0x76563fU, LV_WHITE, 200U));
         ink_box(x0 + 6, y + 8, x0 + 28, y + 31, 7, r.hue);
@@ -629,7 +631,7 @@ static void look_service(void) {
 /* Two panels like the handheld's: the name above on paper, and a little door
  * for each thing below. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[QUICK_ROWS] = {0xe0674fU, 0x3d8f86U, 0xd99a2bU, 0x4a6fb3U, 0x7a5598U};
+    static const u32 hue[QUICK_ROWS] = {0xe0674fU, 0x3d8f86U, 0xd99a2bU, 0x4a6fb3U, 0x7a5598U, 0x4f6d7aU};
     char text[64];
     int h = 136 + v->count * 50, x0 = 180, x1 = 540, top = (INK_SH - h) / 2, bottom = top + h;
     ink_into((u32 *)(void *)fb, INK_SW, INK_SH);

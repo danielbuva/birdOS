@@ -175,10 +175,10 @@
 
   // ---------- Looks ----------
   const FIRST = ["weaver", "gannet", "tumbler", "finch", "courser", "nuthatch", "nightingale", "condor", "roadrunner", "kingfisher", "goshawk", "bowerbird", "magpie", "birdcube", "jay", "waxwing", "shrike", "cockatoo", "wheelbird"];
-  const TAGS = [["dark", "Dark"], ["light", "Light"], ["calm", "Calm"], ["old", "Retro"], ["big", "Big"], ["kids", "For children"]];
+  const TAGS = [["games", "Games first"], ["dark", "Dark"], ["light", "Light"], ["calm", "Calm"], ["old", "Retro"], ["big", "Big"], ["kids", "For children"]];
   const KINDS = { places: "Places and nature", tiles: "Tiles and grids", cards: "Cards and covers", tech: "Old tech", lists: "Clear lists", friends: "Characters" };
   const STEP = 12;
-  let few = 7, tag = "";
+  let few = 7, tag = "", allTag = "";
   const hasTag = (id, t) => KINDS[t] ? B.look(id).kind === t : t === "kids" ? parseInt(B.look(id).ages, 10) < 13 : (B.look(id).tags || []).includes(t);
   const front = id => (FIRST.indexOf(id) + 1 || 99);
   const sorted = () => B.looks().sort((a, b) => front(a) - front(b) || B.pkgs[a].name.localeCompare(B.pkgs[b].name));
@@ -194,34 +194,77 @@
     if (e && e.detail && matchMedia("(hover: hover)").matches) $("screen").focus({ preventScroll: true });
     if (!B.wear(id)) { said = "There\u2019s no room for this theme with so many apps. Remove an app first."; drawSays(); }
   }
+  const found = (q, t) => sorted().filter(id => (!t || hasTag(id, t)) && q.split(/\s+/).every(w => lookWords(id).includes(w)));
+  const chips = (box, t, pick) => redraw(box, TAGS.concat(KINDS[t] ? [[t, KINDS[t]]] : []).map(c => h("button", { type: "button", class: "chip", "data-k": "t-" + c[0], "aria-pressed": String(t === c[0]), onclick: () => pick(t === c[0] ? "" : c[0]) }, c[1])));
+  const noThemes = () => h("p", null, "No themes match your search. ", h("a", Object.assign({ href: DISCORD_URL }, ext), "Request one"));
+  // On a phone the handheld fills the first screen, so the search goes right under its picture. While a search or
+  // a tag is on, its buttons make way and the themes found come next.
+  const NARROW = matchMedia("not all and (min-width: 56rem)");
+  function placeFind() {
+    const find = $("find"), under = NARROW.matches && step === "look" && $("console").closest("#make");
+    if (under ? $("lid").nextElementSibling === find : find.parentNode === $("looks")) return;
+    if (under) $("lid").after(find); else $("looks").prepend(find);
+  }
   function drawLooks() {
-    const q = $("look-find").value.trim().toLowerCase(), open = !$("find").hidden;
-    const list = sorted().filter(id => (!tag || hasTag(id, tag)) && q.split(/\s+/).every(w => lookWords(id).includes(w)));
+    const q = $("look-find").value.trim().toLowerCase();
+    $("make").classList.toggle("filtering", !!(q || tag));
+    const list = found(q, tag);
     const asked = q || tag, on = B.S.look, shown = list.slice(0, asked ? undefined : few);
     // The one that is on is always among them.
     if (on && !asked && !shown.includes(on) && B.isLook(on)) shown.splice(-1, 1, on);
     const tile = (id, name, src) => kept("l-" + id, on === id, () => h("button", { type: "button", class: "tile", "data-k": "l-" + id, onclick: e => wear(id, e) },
       h("img", { src, alt: "", width: 360, height: 240, loading: "lazy" }), h("span", null, name), id && B.look(id).art && h("small", null, "Art: " + B.look(id).art)));
     redraw($("look-tiles"), !asked && tile("", "Original", "menu.png"), shown.map(id => tile(id, B.pkgs[id].name, B.look(id).picture)),
-      !list.length && h("p", null, "No themes match your search. ", h("a", Object.assign({ href: DISCORD_URL }, ext), "Request one")));
+      !list.length && noThemes());
     $("look-more").hidden = asked || few >= list.length;
-    $("look-more").textContent = open ? "Show more" : "Show all " + (B.looks().length + 1);
-    redraw($("look-tags"), TAGS.concat(KINDS[tag] ? [[tag, KINDS[tag]]] : []).map(t => h("button", { type: "button", class: "chip", "data-k": "t-" + t[0], "aria-pressed": String(tag === t[0]), onclick: () => { tag = tag === t[0] ? "" : t[0]; drawLooks(); } }, t[1])));
+    chips($("look-tags"), tag, t => { tag = t; drawLooks(); });
   }
   function moreLooks() {
     const from = $("look-tiles").children.length;
-    $("find").hidden = false;
     few += STEP;
     drawLooks();
     const next = $("look-tiles").children[from];
     if (next) next.focus({ preventScroll: true });
   }
 
+  // ---------- The themes page ----------
+  // Every theme, to look at. "" is the menu birdOS starts with.
+  const allTiles = {};
+  const themeName = id => id ? B.pkgs[id].name : "Original";
+  function drawThemes() {
+    const q = $("all-find").value.trim().toLowerCase(), list = found(q, allTag);
+    if (!q && !allTag) list.unshift("");
+    const tile = id => allTiles[id] = allTiles[id] || h("a", { class: "tile", href: "#theme-" + (id || "original"), "data-k": "a-" + id },
+      h("img", { src: id ? B.look(id).picture : "menu.png", alt: "", width: 360, height: 240, loading: "lazy" }), h("span", null, themeName(id)),
+      h("small", null, id ? B.look(id).about : "The menu birdOS starts with"));
+    redraw($("all-tiles"), list.map(tile), !list.length && noThemes());
+    $("all-count").textContent = plural(list.length, "theme");
+    chips($("all-tags"), allTag, t => { allTag = t; drawThemes(); });
+  }
+  let one_ = "";
+  function drawTheme() {
+    const id = one_, l = id ? B.look(id) : {}, pic = id ? l.picture : "menu.png", name = themeName(id);
+    $("one-name").textContent = name;
+    const film = l.clip && h("video", { class: "shot", src: l.clip, poster: pic, muted: true, loop: true, playsinline: true, autoplay: !STILL, controls: STILL, width: 720, height: 480, "aria-label": name + " in motion" });
+    const link = location.href.split("#")[0] + "#theme-" + (id || "original");
+    const copy = h("button", { type: "button", class: "btn quiet", onclick: () => {
+      const no = () => copy.replaceWith(h("input", { type: "text", readonly: true, value: link, "aria-label": "Link to this theme", onfocus: e => e.target.select() }));
+      if (!navigator.clipboard) return no();
+      navigator.clipboard.writeText(link).then(() => { copy.textContent = "Link copied"; }, no);
+    } }, "Copy link");
+    $("one-in").replaceChildren(...[film || h("img", { class: "shot", src: pic, alt: name, width: 720, height: 480 }),
+      h("p", null, id ? l.about : "The menu birdOS starts with"),
+      l.art && h("p", { class: "fine" }, "Art: ", l.art_url ? h("a", Object.assign({ href: l.art_url }, ext), l.art) : l.art),
+      h("p", { class: "acts" }, h("button", { type: "button", class: "btn", id: "one-use", onclick: () => { wear(id); location.hash = "make-look"; } }, "Use this theme"), copy)].filter(Boolean));
+    // A video made by a script has to be told it is silent before it may start by itself.
+    if (film) { film.muted = true; if (!STILL) film.play().catch(() => { film.controls = true; }); }
+  }
+
   // ---------- What it plays ----------
   const LINES = { "ultra-minimal": "Classic consoles, music and video", standard: "Adds PSP, DS, arcade, ports and books", full: "Adds point-and-click adventure games", custom: "Choose every option" };
-  const DESC = { books: "Read EPUB, PDF and comics", arcade: "Neo Geo, CPS, MAME and more", psp: "Uses the PPSSPP emulator", nds: "Requires a copy of DraStic", portmaster: "PC games adapted for handhelds. Needs Wi-Fi", "port-compat": "Needed by some ports, such as Shovel Knight, Super Meat Boy and Iconoclasts", scummvm: "Point-and-click adventure games",
+  const DESC = { books: "Read EPUB, PDF and comics", arcade: "Neo Geo, CPS, MAME and more", psp: "Uses the PPSSPP emulator", nds: "Requires a copy of DraStic", "nds-dsperate": "Open-source DS emulator", portmaster: "PC games adapted for handhelds. Needs Wi-Fi", "port-compat": "Needed by some ports, such as Shovel Knight, Super Meat Boy and Iconoclasts", scummvm: "Point-and-click adventure games",
     "scummvm-cjk": "Fonts for ScummVM games in these languages", "scummvm-ultima": "Data for five of the Ultima games" };
-  const NAMES = { books: "Books", portmaster: "Ports", "scummvm-cjk": "Japanese, Chinese, Korean", "scummvm-ultima": "Ultima" };
+  const NAMES = { books: "Books", nds: "DS with DraStic", "nds-dsperate": "DS with DSperate", portmaster: "Ports", "scummvm-cjk": "Japanese, Chinese, Korean", "scummvm-ultima": "Ultima" };
   let counted = 0, countTimer = 0, moreOpen = false;
   // The best known ones stay in sight, under their short names.
   const FRONT = { "core-gambatte": "Game Boy", "core-mgba": "Game Boy Advance", "core-nestopia": "NES", "core-snes9x": "SNES",
@@ -280,6 +323,9 @@
     const roots = new Set(mine.flatMap(id => B.pkgs[id].roots)), root = id => B.catalog.menu.roots.find(r => r.id === id).name;
     $("home-screen").hidden = !B.offer.parts.menu;
     $("tiles-reset").hidden = B.usual();
+    // Games first or systems first has its own Home, so the tiles are only for Everything.
+    $("own-home").hidden = !!S.home;
+    redraw($("homes"), [""].concat(B.catalog.menu.homes).map(id => h("button", { type: "button", class: "choice", "data-k": "h-" + (id || "all"), "aria-pressed": String(S.home === id), onclick: () => { S.home = id; B.changed(); } }, h("b", null, HOMES[id][0]), h("span", null, HOMES[id][1]))));
     // Every place there is. The first ones are on the home screen, the rest are not.
     const must = B.catalog.menu.fixed;
     const many = S.tiles.length, all = S.tiles.concat(B.catalog.menu.roots.map(r => r.id).filter(id => !S.tiles.includes(id)));
@@ -309,6 +355,7 @@
     gamecube: { name: "GameCube", open: "bottom", back: "left", letters: ["Y", "X", "A", "B"], colors: [GREY, GREY, GREEN, RED] },
     neogeo: { name: "Neo Geo", open: "bottom", back: "right", letters: ["D", "B", "A", "C"], colors: [BLUE, YELLOW, RED, GREEN] }
   };
+  const HOMES = { "": ["Everything", "A tile for each section of the menu"], games: ["Games", "Recent and favorite games first"], systems: ["Systems", "A tile for each system with games"] };
   const STYLES = { plain: "Plain", colour: "Color", purple: "Purple", "no-letters": "No letters" };
   function pad(id, style) {
     const p = PADS[id], purple = ["#b3a5da", "#6046a1", "#6046a1", "#b3a5da"];
@@ -514,7 +561,7 @@
       row("Theme", (S.look ? B.pkgs[S.look].name : "Original") + (others.length ? ", and " + words(others) : ""), "look"),
       row("Systems", plural(B.mySystems().length, "system") + ", music and video" + (have.length ? ". Also " + words(have.map(id => NAMES[id] || B.byId[id].name)) : ""), "games"),
       row("Apps", words(B.myApps().map(id => B.pkgs[id].name)) || "None", "apps"),
-      row("Home screen", (B.usual() ? "Default order" : "Custom order") + (n ? ", " + n + " menu items hidden" : "") + ". " + B.tongue(S.start), "prefs"),
+      row("Home screen", (S.home ? HOMES[S.home][0] + " first" : B.usual() ? "Default order" : "Custom order") + (n ? ", " + n + " menu items hidden" : "") + ". " + B.tongue(S.start), "prefs"),
       (S.buttons !== B.catalog.menu.controllers[0].id || S.letters !== "plain") && row("Button layout", PADS[S.buttons].name + ", " + STYLES[S.letters].toLowerCase(), "prefs"),
       row("Size", (B.image ? "" : "About ") + size(B.total().file) + ". Needs a card of " + smallest() + " GB or more"),
       trying.length && [h("dt", null, "Experimental"), h("dd", null, words(trying) + " not fully tested yet. "), h("dd", { class: "edit" }, h("a", { href: "#q-experimental" }, "What does this mean?"))]
@@ -621,7 +668,7 @@
     "sys-easyrpg": "Plays RPG Maker 2000 and 2003 games, one file for each game.", "sys-neocd": "Needs the Neo Geo CD BIOS in the folder neocd.", "sys-ps": "Works without a BIOS, but you can add a real one.", "sys-quake": "Copy the game\u2019s id1 folder here.",
     "sys-saturn": "Most Saturn games are too demanding for this handheld. Some 2D games are playable, but most 3D games aren\u2019t.", "sys-segacd": "Needs a Sega CD BIOS for each region you play.", "sys-sgb": "Plays Game Boy games with their borders and colors.", "sys-vb": "Games are shown in red and black, like on the original.",
     "sys-j2me": "Each game is a single .jar file.", "sys-daphne": "Add each game\u2019s files in the usual Daphne folders (roms, vldp, framefile). Some recorded arcade sounds aren\u2019t played.", "sys-apple2": "Add these Apple II ROM files to bios/apple2: Apple2e_Enhanced.rom, Apple2e_Enhanced_Video.rom and DISK2.rom.", "sys-3do": "Only some games run well. Needs a 3DO BIOS.", "sys-wolf": "Add a copy of Wolfenstein 3D or Spear of Destiny, each in its own folder. The free shareware episode also works.", "sys-outrun": "Add Out Run arcade ROM files in a separate folder.", "sys-onscripter": "Use one folder for each game, with a font named default.ttf in it.", "sys-pc88": "Add the computer\u2019s ROM files to the folder quasi88.", "sys-pc98": "Add the computer\u2019s ROM and font files to the folder np2kai.",
-    psp: "", nds: "Requires a copy of DraStic, which isn\u2019t included.", portmaster: "PC games adapted for handhelds. Downloading them needs Wi-Fi." };
+    psp: "", nds: "Needs DSperate, an optional emulator, or your copy of DraStic, which isn\u2019t included.", portmaster: "PC games adapted for handhelds. Downloading them needs Wi-Fi." };
   // What else people call them. Spaces, hyphens and accents don't matter.
   const ALSO = { "sys-md": "genesis,sega", "sys-j2me": "java,j2me,mobile", "sys-daphne": "daphne,laser disc", "sys-apple2": "apple 2,apple ii,//e", "sys-pc88": "nec,pc 8801", "sys-pc98": "nec,pc 9801", "sys-x1": "x1", "sys-plus4": "c16,plus4", "sys-pet": "pet", "sys-ps": "ps1,psx,psone,playstation 1", "sys-fc": "nintendo entertainment system", "sys-snes": "super nes,super nintendo,super famicom,sfc", "sys-n64": "n64", nds: "ds,drastic",
     psp: "ppsspp,playstation portable", "sys-pce": "turbografx,tg16", "sys-pcecd": "turbografx cd", "sys-ms": "sms,sega", "sys-gg": "sega", "sys-segacd": "mega cd,scd", "sys-32x": "mega 32x", "sys-dreamcast": "dc,sega", "sys-ngp": "ngpc,snk",
@@ -689,6 +736,8 @@
   }
   const PAGE = {
     "q-update": drawUpdate,
+    themes: drawThemes,
+    theme: drawTheme,
     licenses: drawLicenses,
     systems: drawSystems,
     "q-experimental": drawTried,
@@ -765,7 +814,7 @@
   // ---------- Which place ----------
   const STEPS = [["start", "Preset"], ["look", "Theme"], ["games", "Systems"], ["apps", "Apps"], ["prefs", "Settings"], ["review", "Summary"]];
   // Every name an earlier page had, and where it is now. A question that is gone opens Help.
-  const OLD = { home: "", top: "", start: "make-start", plays: "make-games", add: "make-games", parts: "make-games", looks: "make-look", themes: "make-look", look: "make-look", apps: "make-apps", "home-screen": "make-prefs", language: "make-prefs",
+  const OLD = { home: "", top: "", start: "make-start", plays: "make-games", add: "make-games", parts: "make-games", looks: "make-look", look: "make-look", apps: "make-apps", "home-screen": "make-prefs", language: "make-prefs",
     languages: "make-prefs", "fine-tune": "make-prefs", tiles: "make-prefs", "menu-layout": "make-prefs", build: "make-review", get: "make-review", make: "make-review", summary: "make-review", card: "make-review", share: "make-review", send: "make-ready", source: "make-review",
     converter: "moving", "q-move": "moving", folders: "systems", included: "systems", speed: "q-speed", "update-file": "q-update", making: "roadmap", "good-to-know": "about" };
   const TITLE = document.title;
@@ -789,6 +838,7 @@
     // The one handheld goes where it is shown.
     const slot = document.querySelector('[data-slot="' + view + '"]');
     if (slot && $("console").parentNode !== slot) slot.append($("console"));
+    placeFind();
   }
   function read(name) {
     reading = name; step = "";
@@ -800,12 +850,15 @@
     t.tabIndex = -1;
     t.focus({ preventScroll: true });
   }
-  let homeAt = 0;
-  window.addEventListener("scroll", () => { if (place_ === "home") homeAt = window.scrollY; }, { passive: true });
+  let homeAt = 0, themesAt = 0;
+  window.addEventListener("scroll", () => { if (place_ === "home") homeAt = window.scrollY; if (reading === "themes") themesAt = window.scrollY; }, { passive: true });
   function go(first) {
     let id = location.hash.slice(1);
     try { id = decodeURIComponent(id); } catch (e) { /* as it is */ }
+    const before = reading;
     reading = "";
+    // A theme's video stops when its page is left.
+    all("#one-in video").forEach(v => v.pause());
     document.title = TITLE;
     const from = /(?:^|&)installer=(\d{1,5})(?:&|$)/.exec(id);
     if (from) {
@@ -825,7 +878,9 @@
     const kind = /^looks-([a-z]+)$/.exec(id), one = /^look-([a-z0-9-]+)$/.exec(id), its = /^license-([a-z0-9-]+)$/.exec(id);
     licensed = its && B.isLook(its[1]) && birdLooks.has(its[1]) ? its[1] : "";
     if (its) id = "licenses";
-    if (kind) { if (KINDS[kind[1]]) { tag = kind[1]; $("find").hidden = false; } id = "make-look"; }
+    if (kind) { if (KINDS[kind[1]]) tag = kind[1]; id = "make-look"; }
+    const shown = /^theme-([a-z0-9-]+)$/.exec(id);
+    if (shown) { one_ = B.isLook(shown[1]) ? shown[1] : ""; id = one_ || shown[1] === "original" ? "theme" : "themes"; }
     if (one) { if (B.isLook(one[1])) wear(one[1]); id = "make-look"; }
     if (/^q-/.test(id) && !document.querySelector('[data-page="' + CSS.escape(id) + '"]')) id = "help";
     const make = /^make-(start|look|games|apps|prefs|review|ready)$/.exec(id), inst = /^install(?:-(keep|fresh)-(\d+))?$/.exec(id);
@@ -848,8 +903,9 @@
       $("begin").href = "#make-" + (last && last !== "start" ? last : "start");
       $("begin").textContent = last && last !== "start" ? "Continue setting up" : "Get started";
     } else if (Object.hasOwn(PAGE, id) || id && document.querySelector('[data-page="' + CSS.escape(id) + '"]')) {
+      const at = id === "themes" && before === "theme" ? themesAt : 0;
       read(id);
-      window.scrollTo(0, 0);
+      window.scrollTo({ top: at, behavior: "instant" });
       const to = asked === "update-file" && $(asked);
       if (to) to.scrollIntoView();
       return;
@@ -870,6 +926,8 @@
     wireConsole(); wireMove();
     $("look-more").addEventListener("click", moreLooks);
     $("look-find").addEventListener("input", drawLooks);
+    $("all-find").addEventListener("input", drawThemes);
+    NARROW.addEventListener("change", placeFind);
     const dice = e => { const l = B.looks().filter(id => id !== B.S.look); wear(l[Math.floor(Math.random() * l.length)], e); };
     $("dice").addEventListener("click", dice);
     $("home-dice").addEventListener("click", dice);

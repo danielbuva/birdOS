@@ -2,7 +2,7 @@
 
 The Wi-Fi page, PortMaster, two handhelds that play together, a download behind the menu, Wi-Fi that was left on, and
 sleep all do it ([WIFI](../../docs/WIFI.md)). `model.blood` describes them in any order, also while a start is still at
-work and after a power cut. 476 states.
+work, after a power cut, and when the program that keeps a download's radio is killed. 1,602 states.
 
 It asks that Wi-Fi that was turned off stays off, that nobody loses the radio while using it, that NetworkManager keeps
 out of the link of two handhelds, that the radio rests with the handheld, and that it is off when nobody needs it.
@@ -16,10 +16,14 @@ out of the link of two handhelds, that the radio rests with the handheld, and th
 | Playing together looks what runs when it is its turn | NetworkManager takes the link's radio |
 | Nothing else brings Wi-Fi up during a link | The same, a little later |
 | A start that ends during sleep leaves the radio blocked | The radio is on in a closed handheld |
+| Somebody watches a download's keeper | It is killed, and the radio stays on in the menu |
+| The watcher looks and stops within one turn | The killed keeper's start brings the radio up after the watcher has gone, or a new download loses it |
 
-[replay.py](replay.py) runs the real `bird-network.sh` and `bird-link.sh` through ten such orders, with services and a
-radio that only pretend, in about 40 seconds (`--tree CHECKOUT` for another checkout). On 2026-12-26 eight of them were
-wrong on `main`. With the repair on the Wi-Fi branch and the background jobs' own words none is.
+[replay.py](replay.py) runs the real `bird-network.sh` and `bird-link.sh` through fifteen such orders, with services and a
+radio that only pretend, in about 10 seconds (`--tree CHECKOUT` for another checkout). On 2026-12-26 eight of them were
+wrong. Since the repairs none is. The
+twelfth, a new download that lost the radio, came with the watcher and was found when the model learned of it. The last
+three are the one more try after the page is left, which `model.blood` does not describe.
 
 Not described: the driver and its recovery, wrong passwords, Bluetooth.
 

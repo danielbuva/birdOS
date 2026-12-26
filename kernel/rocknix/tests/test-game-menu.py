@@ -97,7 +97,7 @@ def build(work, guide):
     program = work / ("with-guide" if guide else "without-guide")
     more = [f"-I{work}", ROOT / "apps/guide/guide.c"] if guide else ["-DMENU_NO_GUIDE"]
     subprocess.run([CC, "-O1", "-std=gnu11", "-Wall", "-Wextra", "-Werror", f"-I{ROOT / 'apps/kit'}", "-o", program,
-                    ROOT / "apps/game-menu/game-menu.c", *more, ROOT / "apps/kit/bird-kit.c",
+                    ROOT / "apps/game-menu/game-menu.c", f"-I{ROOT}/tools/system", f'-DBIRD_MUSIC_RUN="{work}/run"', *more, ROOT / "apps/kit/bird-kit.c",
                     ROOT / "apps/kit/qrcodegen.c", ROOT / "apps/notes/notes.c", f"-I{ROOT / 'tools/phone'}",
                     ROOT / "apps/patches/patches.c", "-lm"], check=True)
     return program
@@ -247,6 +247,31 @@ class Menu(unittest.TestCase):
             self.assertEqual(host.hear(), [])
             self.assertEqual(host.injected(), [])
             self.assertEqual(host.end(), 0)
+
+    def test_music_that_plays_on(self):
+        """The keeper's status file makes the rows; a press tells it (docs/MUSIC.md)."""
+        run = PROGRAMS[self.guide].parent / "run"
+        run.mkdir(exist_ok=True)
+        now, path = run / "music.now", run / "music.sock"
+        now.write_text("playing\nSome song\n40\nquieter\n/x.mp3\n")
+        path.unlink(missing_ok=True)
+        keeper = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        keeper.bind(str(path))
+        keeper.settimeout(5)
+        self.addCleanup(lambda: (keeper.close(), now.unlink(), path.unlink()))
+        host = self.ready()
+        def told(*presses):
+            host.press(*presses)
+            return keeper.recv(100).decode()
+        self.assertEqual(told(*["down"] * (len(ROWS) + 1), "a"), "toggle")
+        self.assertEqual(told("down", "a"), "next")
+        self.assertEqual(told("down", "right"), "up-volume")
+        self.assertEqual(told("left"), "down-volume")
+        self.assertEqual(told("down", "right"), "games")
+        self.assertEqual(told("left"), "games")     # back is twice forwards
+        self.assertEqual(keeper.recv(100).decode(), "games")
+        host.press("b")
+        self.assertEqual(host.end(), 0)
 
     def test_picks_and_values(self):
         host = self.ready(game="/storage/roms/GB/Tetris (World).gb")
@@ -402,6 +427,24 @@ class Menu(unittest.TestCase):
         self.assertEqual(steps, ["hide", "sound", "toggle", "toggle", "deep0", "first1", "again0",
                                  "still", "quiet", "frame", "frame", "show", "hide", "sound"])
 
+    def test_the_game_is_heard_again_however_a_video_window_ends(self):
+        work = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name in ("bird-menu.h", "bird-pip.h"):
+            shutil.copy(ROOT / "tools/system" / name, work)
+        shutil.copy(ROOT / "apps/game-menu/game-menu.h", work / "bird-game-menu.h")
+        def ways(how):
+            subprocess.run([CC, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+                            f'-DMENU_PROGRAM="{work}/host"', f'-DBIRD_PIP_PROGRAM="{work}/host"',
+                            f'-DBIRD_PIP_FILE="{work}/pip"', f"-I{work}", "-o", work / "host",
+                            ROOT / "kernel/rocknix/tests/check-game-menu-host.c"], check=True)
+            (work / "pip").unlink(missing_ok=True)
+            out = subprocess.run([work / "host", "window", how], check=True, capture_output=True, text=True, timeout=10)
+            return [word for word in out.stdout.split() if word[-1].isdigit()]
+        self.assertEqual(ways("refuses"), ["mute1", "mute0", "wanted0"])
+        self.assertEqual(ways("crashes"), ["mute1", "mute0", "wanted0"])
+        # The in-game menu can't open over a window: the video doesn't wait for one.
+        self.assertEqual(ways("stays"), ["mute1", "mute1", "covered0", "mute0", "wanted0"])
+
     GAMES = ("BIRD QUEST (USA)", "TOWER", "MOON GARDEN")
     CHORD = [(316, 1), (314, 1), (314, 0), (316, 0)]  # Menu held, Select tapped
 
@@ -427,6 +470,71 @@ class Menu(unittest.TestCase):
         self.chosen(host)
         self.assertEqual(host.picked(), f"{host.folder}/roms/GB/MOON GARDEN.gb")
         self.assertEqual(host.injected(), self.CHORD)
+        host.end()
+
+    def test_up_closes_the_game_under_the_menu(self):
+        host = Host(PROGRAMS[self.guide], game="/r/GB/Moss.gb").open()
+        self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
+        self.box(host)
+        host.switch(*self.GAMES)
+        host.press("menu")
+        self.switcher(host)
+        host.press("up")                        # an earlier game is not open: nothing
+        host.press("left", "up")                # the one under the menu
+        self.assertEqual(host.hear(), ["quit", ""])
+        self.assertEqual(host.hear(), [])
+        self.assertEqual((host.picked(), host.injected()), (None, [(314, 1), (315, 1), (315, 0), (314, 0)]))
+        host.end()
+
+    def test_the_game_under_the_menu_is_gone_back_to(self):
+        host = Host(PROGRAMS[self.guide], game="/r/GB/Moss.gb").open()
+        self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
+        self.box(host)
+        host.switch(*self.GAMES)
+        host.press("menu")
+        self.switcher(host)
+        host.press("left", "a")
+        self.assertEqual(host.hear(), [])
+        self.assertEqual((host.picked(), host.injected()), (None, []))
+        host.end()
+
+    def music(self):
+        """Music that plays on, and the keeper that hears what it is told."""
+        run = PROGRAMS[self.guide].parent / "run"
+        run.mkdir(exist_ok=True)
+        now, path = run / "music.now", run / "music.sock"
+        now.write_text("playing\nSome song\n40\nquieter\n/x.mp3\n")
+        path.unlink(missing_ok=True)
+        keeper = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        keeper.bind(str(path))
+        keeper.settimeout(5)
+        self.addCleanup(lambda: (keeper.close(), now.unlink(), path.unlink()))
+        return keeper
+
+    def test_music_has_a_card_that_up_closes(self):
+        keeper = self.music()
+        host = self.ready()
+        host.switch(*self.GAMES)
+        host.press("menu")
+        self.switcher(host)
+        host.press("left", "a")                 # left of the earlier games
+        self.assertEqual(keeper.recv(100), b"toggle")
+        host.press("up")
+        self.assertEqual(keeper.recv(100), b"stop")
+        host.press("a")                         # the earlier game took its place
+        self.chosen(host)
+        self.assertEqual(host.picked(), f"{host.folder}/roms/GB/{self.GAMES[0]}.gb")
+        host.end()
+
+    def test_music_alone_brings_the_switcher(self):
+        keeper = self.music()
+        host = self.ready()
+        (host.folder / "game-switch").touch()
+        host.press("menu")
+        self.switcher(host)
+        host.press("up")
+        self.assertEqual(keeper.recv(100), b"stop")
+        self.assertEqual(host.hear(), [])       # no card is left
         host.end()
 
     def test_a_choice_that_can_not_be_asked_for_is_taken_back(self):
@@ -569,11 +677,14 @@ class Menu(unittest.TestCase):
             host.end()
 
     def test_pictures(self):
-        host = self.ready()
+        host = Host(PROGRAMS[self.guide])
         host.switch(*self.GAMES)
-        scraper_files(host.folder / "art", "GB",
+        scraper_files(host.folder / "art", "GB",       # first: it takes longer than a double tap
                       [(host.folder / f"roms/GB/{name}.gb", 288, 216, lambda x, y: (200, 40, 40))
                        for name in self.GAMES[:2]])
+        host.open()
+        self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
+        self.box(host)
         host.press("menu")
         self.switcher(host)
         def colour(x, y):

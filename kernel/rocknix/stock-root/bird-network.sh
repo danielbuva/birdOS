@@ -25,6 +25,8 @@ LS_PROGRAM=${BIRD_LS_PROGRAM:-/bin/ls}
 HEAD_PROGRAM=${BIRD_HEAD_PROGRAM:-/usr/bin/head}
 USLEEP_PROGRAM=${BIRD_USLEEP_PROGRAM:-/usr/bin/usleep}
 UPTIME_PATH=${BIRD_UPTIME_PATH:-/proc/uptime}
+IPV6_PATH=${BIRD_IPV6_PATH:-/proc/net/if_inet6}
+MODPROBE_PROGRAM=${BIRD_MODPROBE_PROGRAM:-/usr/sbin/modprobe}
 NM_POLICY_DIR=${BIRD_NM_POLICY_DIR:-/run/NetworkManager/conf.d}
 # ROCKNIX's NetworkManager.conf [keyfile] path. Profiles live on STORAGE.
 NM_CONNECTIONS_DIR=${BIRD_NM_CONNECTIONS_DIR:-/storage/.config/NetworkManager/system-connections}
@@ -284,7 +286,7 @@ forget_failed_logins() {
 }
 
 wifi_still_asked() {
-	[ -e "$FLAG" ] && [ ! -e "$UNWANTED" ]
+	[ -e "$FLAG" ] && [ ! -e "$UNWANTED" ] && ! link_alone
 }
 
 recover_automatic_wifi() {
@@ -392,7 +394,32 @@ wifi_settle_kept() {
 		"$USLEEP_PROGRAM" 500000
 	done
 	case "${state%% *}" in 4?|5?|6?|7?|8?|9?) return 0 ;; esac
-	recover_automatic_wifi || printf '%s\n' 'Bird network step=wifi-kept-recovery status=1'
+	"${1:-recover_automatic_wifi}" || printf '%s\n' 'Bird network step=wifi-kept-recovery status=1'
+}
+
+# A game's runner has its file for as long as the game does.
+content_runs() {
+	set -- "${FLAG%/*}"/content-runner-*.state
+	[ -e "$1" ]
+}
+
+# One more try for a network that would not join while the Wi-Fi page was open:
+# NetworkManager won't try again by itself until it starts over. Once, until a
+# connection or the switch, so a wrong password isn't tried again and again.
+# Not while a game runs or anyone else uses the radio.
+wifi_retry_join() {
+	local status=0
+	network_turn 60
+	if [ ! -e "$RETRIED" ] && wifi_kept && wifi_still_asked && [ ! -e "$HELD" ] &&
+		! job_runs && ! content_runs && [ ! -e "${FLAG%/*}/wifi-resting" ] &&
+		! wifi_connected; then
+		printf '%s\n' 'Bird network step=retry-join'
+		: >"$RETRIED" && recover_restart_manager || status=1
+		# "off" waits 3 s for its turn and may have run past us.
+		[ ! -e "$UNWANTED" ] || BIRD_NETWORK_TURN=held "$BASH" "$0" stop force
+	fi
+	network_turn_over
+	return "$status"
 }
 
 # "kept" is nobody's press: Wi-Fi that was left on coming back. It does nothing
@@ -400,8 +427,7 @@ wifi_settle_kept() {
 wifi_start() {
 	local automatic= status=0
 	network_turn
-	# A power cut can leave both marks: off wins.
-	if [ "${1:-}" = kept ] && { [ ! -e "$WANTED" ] || [ -e "$UNWANTED" ]; }; then
+	if [ "${1:-}" = kept ] && { ! wifi_kept || link_alone; }; then
 		network_turn_over
 		return 0
 	fi
@@ -414,7 +440,7 @@ wifi_start() {
 	wifi_stack_ready "$automatic" || status=$?
 	network_turn_over
 	# A stop that would not wait any longer has run past us.
-	if [ "${1:-}" = kept ] && [ ! -e "$WANTED" ]; then
+	if [ "${1:-}" = kept ] && ! wifi_kept; then
 		"$BASH" "$0" stop force
 	elif [ "${1:-}" = kept ] && [ "$status" -eq 0 ]; then
 		wifi_settle_kept
@@ -648,14 +674,36 @@ wifi_forget() {
 # stop it itself. Background jobs (BIRD_NETWORK_FOR=keeper) leave no mark, and
 # their "stop job" leaves a marked radio alone.
 HELD=${FLAG%/*}/wifi-jobs/held
+# The one more try after the Wi-Fi page was left unconnected has been spent.
+RETRIED=${FLAG%/*}/wifi-retried
 mark_held() {
 	[ "${BIRD_NETWORK_FOR:-}" != keeper ] || return 0
 	mkdir -p -m 700 "${HELD%/*}" && : >"$HELD" ||
 		printf '%s\n' 'Bird network step=held-mark status=1'
 }
 
+# A background job still uses the radio. "stop job" takes its state away.
+job_runs() {
+	[ -e "${HELD%/*}/state" ] && ! flock -n "${HELD%/*}/watch" true
+}
+
 # Turned off by hand. Then leaving the page does not switch Wi-Fi back on.
 UNWANTED=${WANTED%-on}-off
+# A power cut while it is turned off can leave both files: that is off.
+wifi_kept() { [ -e "$WANTED" ] && [ ! -e "$UNWANTED" ]; }
+
+# Two handhelds are linked directly (bird-link.sh), and NetworkManager would
+# take the radio from them. Its "lan" is an ordinary network.
+link_alone() { [ -d "${FLAG%/*}/netplay" ] && [ ! -e "${FLAG%/*}/netplay/lan" ]; }
+
+# A start that ends while the handheld sleeps leaves the radio blocked. The
+# files are bird-wifi-rest.h's.
+rest_radio() {
+	(
+		flock 9
+		[ ! -e "${FLAG%/*}/wifi-resting" ] || "$RFKILL_PROGRAM" block wifi
+	) 9>"${FLAG%/*}/wifi-rest.lock"
+}
 
 # One at a time: whoever brings the radio up, takes it down or power cycles
 # the chip holds this until it has asked for the last service. bird-link.sh
@@ -790,6 +838,7 @@ wifi_connect() {
 		printf 'Bird network wifi-connect result=failed reason=no-connection\n'
 		return 1
 	fi
+	rm -f "$RETRIED"
 	wifi_want || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
 	printf 'Bird network wifi-connect result=connected\n'
 	printf '%s\n' connected >&3
@@ -920,6 +969,7 @@ wifi_join() {
 	status=0
 	bounded_command 4s "$SYNC_PROGRAM" "$file" "$NM_CONNECTIONS_DIR" || status=$?
 	printf 'Bird network wifi-join result=connected sync=%s\n' "$status"
+	rm -f "$RETRIED"
 	wifi_want || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
 	printf '%s\n' connected >&3
 	return 0
@@ -944,7 +994,20 @@ case "${1:-}" in
 			printf 'Bird network request readiness=offline mode=start status=69 reason=off\n'
 			exit 69
 		fi
+		if [ "$START_MODE" = start ] && link_alone; then
+			printf 'Bird network request readiness=offline mode=start status=69 reason=link\n'
+			exit 69
+		fi
 		mark_held
+		# A job's keeper takes the radio down itself. One that is killed can't.
+		# Without its pipe on fd 3, and in a session of its own, so that ending the
+		# keeper's programs leaves this one.
+		if [ "${BIRD_NETWORK_FOR:-}" = keeper ]; then
+			(
+				[ -z "$TURN" ] || exec {TURN}>&-
+				exec setsid "$BASH" "$0" keeper-watch
+			) </dev/null >/dev/null 2>&1 3>&- &
+		fi
 		# Wi-Fi left on and connected: nothing to start, nobody waits.
 		if [ "$START_MODE" = start ] && [ -e "$FLAG" ] && wifi_connected; then
 			printf 'Bird network request readiness=ready mode=start already=connected uptime='
@@ -979,6 +1042,10 @@ case "${1:-}" in
 			fi
 		fi
 
+		# The network services look for IPv6 once, as they start. It is a module
+		# with on_demand=1 (tools/system/kernel.sh). The Wi-Fi driver brings it
+		# (console.sh), but that driver may be missing or late.
+		[ -e "$IPV6_PATH" ] || bounded_command "$COMMAND_BOUND" "$MODPROBE_PROGRAM" -q ipv6 || :
 		RFKILL_SERVICE_STATUS=0
 		bounded_command "$COMMAND_BOUND" "$SYSTEMCTL_PROGRAM" start \
 			${SYSTEMD_START_OPTION:+"$SYSTEMD_START_OPTION"} \
@@ -1035,6 +1102,13 @@ case "${1:-}" in
 				"$WIFI_DEV" managed yes || NM_MANAGED_STATUS=$?
 			printf 'Bird network step=nmcli-device-managed status=%s\n' \
 				"$NM_MANAGED_STATUS"
+		fi
+		rest_radio
+		# "off" waits 3 s for its turn and may have run past us.
+		if [ "$START_MODE" = start ] && [ -e "$UNWANTED" ]; then
+			BIRD_NETWORK_TURN=held "$BASH" "$0" stop force
+			printf 'Bird network request readiness=offline mode=start status=69 reason=off\n'
+			exit 69
 		fi
 		# All asked for. Waiting for the network holds nobody up.
 		network_turn_over
@@ -1217,6 +1291,7 @@ case "${1:-}" in
 		if [ "${2:-}" != job ]; then
 			rm -f "$HELD"
 		elif [ -e "$HELD" ]; then
+			rm -f "${HELD%/*}/state"
 			printf '%s\n' 'Bird network release kept=held'
 			exit 0
 		fi
@@ -1228,8 +1303,19 @@ case "${1:-}" in
 			[ ! -e "$WANTED" ] && wifi_connected; then
 			wifi_want || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
 		fi
-		if [ "${2:-}" != force ] && [ -e "$WANTED" ] && [ -e "$FLAG" ]; then
+		if [ "${2:-}" != force ] && [ -e "$FLAG" ] &&
+			{ [ -e "$WANTED" ] || { [ "${2:-}" != job ] && job_runs; }; }; then
 			wifi_release_kept
+			if [ "${2:-}" != page ]; then
+				:
+			elif wifi_connected; then
+				rm -f "$RETRIED"
+			elif [ -e "$WANTED" ]; then
+				(
+					[ -z "$TURN" ] || exec {TURN}>&-
+					exec setsid "$BASH" "$0" retry-join
+				) </dev/null >/dev/null 2>&1 3>&- &
+			fi
 			exit 0
 		fi
 		network_unit_summary
@@ -1284,7 +1370,33 @@ case "${1:-}" in
 	off)
 		# The switch. "stop" then takes everything down.
 		wifi_unwant || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
+		rm -f "$RETRIED"
 		exec "$BASH" "$0" stop force
+		;;
+	keeper-watch)
+		# Sleeps until the keeper lets its watch lock go, however it ended. A
+		# keeper that ended well has taken everything down by then. Never the
+		# "keeper" lock: held even briefly, no new keeper would be started.
+		mkdir -p -m 700 "${HELD%/*}" && flock "${HELD%/*}/watch" true || exit 1
+		"$USLEEP_PROGRAM" 2000000
+		# In a turn of its own: the killed keeper's start may still be at work,
+		# and a new keeper's could begin between the look and the stop.
+		network_turn 60
+		# Another keeper has its own watcher.
+		flock -n "${HELD%/*}/watch" true && [ -e "$FLAG" ] || exit 0
+		printf '%s\n' 'Bird network step=keeper-gone'
+		BIRD_NETWORK_TURN=held "$BASH" "$0" stop job
+		;;
+	retry-join)
+		# Behind the menu: the same wait as after a start, then at most one
+		# new start of NetworkManager.
+		wifi_settle_kept wifi_retry_join
+		exit $?
+		;;
+	want)
+		# The switch alone, for an app's "Turn on": the app brings Wi-Fi up.
+		wifi_want
+		exit $?
 		;;
 	on)
 		wifi_want || exit 1
@@ -1330,7 +1442,7 @@ case "${1:-}" in
 		exit $?
 		;;
 	*)
-		printf 'usage: %s {start|start-interactive|stop [force|page|job]|on|off|wifi-connect SSID_HEX|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-saved|wifi-forget SSID_HEX|chip}\n' "$0" >&2
+		printf 'usage: %s {start|start-interactive|stop [force|page|job]|on|want|off|wifi-connect SSID_HEX|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-saved|wifi-forget SSID_HEX|chip}\n' "$0" >&2
 		exit 2
 		;;
 esac

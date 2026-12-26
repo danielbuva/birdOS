@@ -26,6 +26,12 @@ class Catalog(unittest.TestCase):
         self.model = bc.build_model()
         self.by_id = {o["id"]: o for o in self.model["options"]}
 
+    def test_no_preset_adds_an_option_that_is_added_by_hand(self):
+        by_hand = {o["id"] for o in self.model["options"] if o.get("by_hand")}
+        self.assertIn("nds-dsperate", by_hand)
+        for preset in self.model["presets"]:
+            self.assertFalse(by_hand & set(preset["options"]), preset["id"])
+
     def test_generated_catalog_is_current(self):
         r = subprocess.run([sys.executable, str(HERE / "build-catalog.py"), "--check"])
         self.assertEqual(r.returncode, 0)

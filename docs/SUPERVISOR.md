@@ -355,6 +355,14 @@ Replacement, first step (built and timed in the C trial, and part of every build
   22288 KiB PSS [22188–22328] instead of 27599 [27443–27605], n=3
   alternated, sampled 50 s after PID 1; `bird-dev` itself is 676 KiB as a
   static binary.
+- **Reports from before udevd listens** (2026-12-26). udevd needs 0.1 to 0.5 s from its start to its first answer, and hears nothing that
+  comes before. The watcher took every report but the first for heard. So a second device in that time, such as a second Bluetooth pad, had
+  no record, or got it with the coldplug a second later. Now the watcher keeps what its own socket holds when udevd answers, and tells udevd of all of
+  them in one replay. In the emulator with the real udevd, three devices added at once, three times: 2 of 9 records before, 9 of 9 now.
+- **The Wi-Fi chip waits for the coldplug.** It answers 0.2 s after its slot gets power. While a start took longer than that, the watcher
+  was not there yet. Now it is, and the report started udevd and read Wi-Fi's drivers from the card in the 0.3 s after the menu, in the way of a game
+  opened at once. Before udevd's first run the watcher passes the chip's report over, because the coldplug asks for it by name. A radio that
+  comes back later is loaded as before.
 
 Hotplug can be checked without hands with a virtual pad from
 `/dev/uinput` (no input is sent). On the C install a pad added while udevd

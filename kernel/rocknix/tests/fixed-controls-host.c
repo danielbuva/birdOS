@@ -602,16 +602,16 @@ int main(int argc, char **argv) {
     munmap(fake_switched, sizeof(int));
     fake_switched = 0;
 
-    ok &= check(bird_brightness_step(125, 2499, -1) == 75,
+    ok &= check(bird_brightness_step(125, 2499, -1, 5) == 75,
                 "five-percent brightness did not step down to three percent");
-    ok &= check(bird_brightness_step(75, 2499, -1) == 25,
+    ok &= check(bird_brightness_step(75, 2499, -1, 5) == 25,
                 "three-percent brightness did not step down to one percent");
-    ok &= check(bird_brightness_step(25, 2499, -1) == 25,
+    ok &= check(bird_brightness_step(25, 2499, -1, 5) == 25,
                 "one-percent brightness did not remain lit");
-    ok &= check(bird_brightness_step(25, 2499, 1) == 75 &&
-                    bird_brightness_step(75, 2499, 1) == 125,
+    ok &= check(bird_brightness_step(25, 2499, 1, 5) == 75 &&
+                    bird_brightness_step(75, 2499, 1, 5) == 125,
                 "low-end brightness up ladder is not reversible");
-    ok &= check(bird_brightness_step(2499, 2499, 1) == 2499,
+    ok &= check(bird_brightness_step(2499, 2499, 1, 5) == 2499,
                 "maximum brightness was not clamped");
 
     ok &= check(spawn_action("/usr/bin/true", 0, 0) == SPAWN_DISPATCHED,
@@ -691,12 +691,33 @@ int main(int argc, char **argv) {
     queue_power_suspend(&suspend);
     ok &= check(suspend.pending_suspend == PENDING_SUSPEND_NONE,
                 "second queued power edge did not cancel the toggle");
-    queue_lid_suspend(&suspend, 1);
+    queue_lid_suspend(&suspend);
     ok &= check(suspend.pending_suspend == PENDING_SUSPEND_LID_CLOSE,
                 "resume coordinator did not retain lid close");
-    queue_lid_suspend(&suspend, 0);
-    ok &= check(suspend.pending_suspend == PENDING_SUSPEND_NONE,
-                "lid open did not cancel pending lid close");
+    queue_power_suspend(&suspend);
+    ok &= check(suspend.pending_suspend == PENDING_SUSPEND_LID_CLOSE,
+                "a press behind the shut lid took its sleep away");
+    {
+        struct input_event lid = {.type = EV_SW, .code = SW_LID};
+
+        fake_trace_snapshot = 1;
+        fake_standby_state = 1;
+        fake_trace_clock_ns = 5000000000UL;
+        suspend.resume_in_flight = 1;
+        suspend.resume_deadline_ns = 1;
+        handle_lid(&lid, &suspend);
+        ok &= check(suspend.pending_suspend == PENDING_SUSPEND_NONE &&
+                        suspend.resume_deadline_ns == 5000000000UL + RESUME_READY_TIMEOUT_NS,
+                    "a wake under way swallowed the lid's open");
+        lid.value = 1;
+        handle_lid(&lid, &suspend);
+        process_resume_transition(&suspend);
+        ok &= check(suspend.resume_in_flight &&
+                        suspend.pending_suspend == PENDING_SUSPEND_LID_CLOSE,
+                    "a lid shut during a wake did not wait for it");
+        fake_standby_state = 0;
+        fake_trace_snapshot = 0;
+    }
 
     suspend.resume_in_flight = 1;
     suspend.pending_suspend = PENDING_SUSPEND_LID_CLOSE;
@@ -1114,6 +1135,55 @@ int main(int argc, char **argv) {
             }
             forget(SETTINGS);
             ok &= check(saved_volume() == 50, "a missing settings file");
+        }
+        {
+            /* The chosen step sizes (docs/MENU.md). */
+            static const struct { const char *text; unsigned step; } said[] = {
+                {"2", 2}, {"10\n", 10}, {"10  ", 10}, {"", 5}, {"5", 5},
+                {"20", 5}, {"1", 5}, {"junk", 5},
+            };
+            _Alignas(4) unsigned char record[32] = {0};
+            u32 *head = (u32 *)(void *)record;
+            for (step = 0; step < sizeof(said) / sizeof(*said); step++)
+                ok &= check(bird_step_of(said[step].text, (long)strlen(said[step].text)) ==
+                                said[step].step, "a step size's word");
+            ok &= check(bird_brightness_step(1250, 2500, 1, 10) == 1500 &&
+                            bird_brightness_step(1250, 2500, -1, 2) == 1200 &&
+                            bird_brightness_step(200, 2500, -1, 10) == 125 &&
+                            bird_brightness_step(125, 2500, 1, 2) == 175,
+                        "brightness with a chosen step");
+            /* No card yet: nothing watched, 5. */
+            step_watch = 0;
+            input_watch_fd = 90;
+            fake_inotify_add_result = -EBADF_LINUX;
+            watch_steps();
+            ok &= check(!step_watch && volume_step == 5, "steps without a card");
+            put_text("/volume-step", "2");
+            put_text("/brightness-step", "10");
+            fake_inotify_add_result = 2;
+            watch_steps();
+            ok &= check(step_watch == 2 && volume_step == 2 && brightness_step == 10,
+                        "steps were not read with the card");
+            /* Another file of the folder is not a reason to read. */
+            put_text("/volume-step", "10");
+            head[0] = 2;
+            head[1] = IN_MOVED_TO;
+            head[3] = 16;
+            strcpy((char *)record + 16, "resume");
+            note_steps(record, sizeof(record));
+            ok &= check(volume_step == 2, "read again for another file");
+            strcpy((char *)record + 16, "volume-step");
+            note_steps(record, sizeof(record));
+            ok &= check(volume_step == 10, "a changed step was not read");
+            forget("/volume-step");
+            forget("/brightness-step");
+            head[1] = IN_DELETE;
+            note_steps(record, sizeof(record));
+            ok &= check(volume_step == 5 && brightness_step == 5, "a removed step file");
+            head[1] = IN_IGNORED;
+            note_steps(record, sizeof(record));
+            ok &= check(!step_watch, "a pulled card kept its watch");
+            input_watch_fd = -1;
         }
         forget(OSD_TARGET);
         forget("/brightness");

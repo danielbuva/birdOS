@@ -1,0 +1,24 @@
+A call could leave out its return address, and the function then returned to a wrong place.
+
+The translator keeps small constants in registers. When the register for the return address held a
+constant that was already loaded, the call right after it took that for its own address and didn't
+write it. Whether this happens depends on where a block of code begins, and the second thread lets
+blocks begin at other places than before.
+
+Mortal Kombat Trilogy stopped after its title in about a third of its starts that way: a function
+returned to address 1. On C, by turns: 5 of 16 starts stopped before, 0 of 16 with this line.
+
+From notaz/pcsx_rearmed 215c4a7 (19 December 2026), "drc: fix wrong loadedconst propagation".
+Can go when the version we build has it.
+diff --git a/libpcsxcore/new_dynarec/new_dynarec.c b/libpcsxcore/new_dynarec/new_dynarec.c
+--- a/libpcsxcore/new_dynarec/new_dynarec.c
++++ b/libpcsxcore/new_dynarec/new_dynarec.c
+@@ -4725,7 +4725,7 @@ static void load_consts(signed char pre[],signed char regmap[],int i)
+     for (hr = 0; hr < HOST_REGS; hr++) {
+       if (hr == EXCLUDE_REG || regmap[hr] < 0 || pre[hr] != regmap[hr])
+         continue;
+-      if ((((regs[i-1].isconst & regs[i-1].loadedconst) >> hr) & 1)
++      if ((((regs[i-1].isconst & regs[i-1].loadedconst & regs[i].isconst) >> hr) & 1)
+           && regmap[hr] == regs[i-1].regmap[hr])
+       {
+         regs[i].loadedconst |= 1u << hr;

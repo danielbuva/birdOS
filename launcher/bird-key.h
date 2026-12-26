@@ -79,4 +79,62 @@ static __attribute__((noinline, unused)) void bird_key_shape(const char *button,
                 box(cx + (column - 3) * dot, cy + (row - 3) * dot, dot, dot, ink);
 }
 
+/* Two shorter forms, for a look that writes the button as a word: write
+ * bird_key_mark(button) where it wrote `button` (still measure by `button`),
+ * then call bird_key_over at the middle of the cap or the word. It draws only
+ * when there is no letter to write. */
+static __attribute__((noinline, unused)) const char *bird_key_mark(const char *button) {
+    static const char letter[5][2] = {"A", "B", "X", "Y", ""};
+    int at = bird_key_at(button);
+    if (at < 0) return button;
+    char mark = bird_layouts[button_layout].mark[at];
+    if (mark == 'C') return "C";
+    if (mark == 'D') return "D";
+    return mark == 'A' ? letter[0] : mark == 'B' ? letter[1] : mark == 'X' ? letter[2]
+           : mark == 'Y' ? letter[3] : letter[4];
+}
+
+static __attribute__((unused)) void bird_key_over(const char *button, int cx, int cy, int size,
+                                                  u32 ink, bird_key_box box) {
+    if (!bird_key_letter(button)) bird_key_shape(button, cx, cy, size, ink, box);
+}
+
+/* For a look whose words are a grid of letters: the layout's letter, or a
+ * character that stands for its shape or place. The launcher's font has none
+ * of those characters: the look's row maker asks bird_key_rows for them. */
+static __attribute__((noinline, unused)) const char *bird_key_ascii(const char *button) {
+    int at = bird_key_at(button);
+    if (at < 0) return button;
+    char mark = bird_layouts[button_layout].mark[at];
+    if (mark == SHAPE_CROSS) return "X";
+    if (mark == SHAPE_CIRCLE) return "O";
+    if (mark == SHAPE_SQUARE) return "}";
+    if (mark == SHAPE_TRIANGLE) return "~";
+    if (mark) return bird_key_mark(button);
+    /* No letters: one character for each place. */
+    static const char place[AT_COUNT][2] = {"{", "|", "`", "^"};
+    return place[at];
+}
+
+/* Eight rows of five points (the top one empty) for the characters above: a
+ * square, a triangle, and four places with the one meant filled. */
+static __attribute__((noinline, unused)) int bird_key_rows(u32 code, u8 *rows) {
+    static const u8 shape[6][7] = {
+        {31, 17, 17, 17, 17, 17, 31},   /* } square */
+        {4, 4, 10, 10, 17, 17, 31},     /* ~ triangle */
+        {4, 0, 19, 3, 0, 4, 0},         /* { right */
+        {4, 0, 17, 0, 14, 14, 0},       /* | bottom */
+        {14, 14, 0, 17, 0, 4, 0},       /* ` top */
+        {4, 0, 25, 24, 0, 4, 0},        /* ^ left */
+    };
+    static const char codes[] = "}~{|`^";
+    for (u32 n = 0U; n < 6U; n++) {
+        if (code != (u32)codes[n]) continue;
+        rows[0] = 0U;
+        for (u32 i = 0U; i < 7U; i++) rows[i + 1U] = shape[n][i];
+        return 1;
+    }
+    return 0;
+}
+
 #endif

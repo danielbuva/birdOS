@@ -136,8 +136,11 @@ Two more came out when the new description was run:
 
 - **After going back to an older build the spare named that same build** (`spare, before d90d8a0dd`), so with 01 it restarted for ever. Repaired: going back removes the spare and names the build that
   runs, if `extlinux.conf` names it too. Together with the write in `promote()`, where the old build is still the selected one, the spare is always a build that has run: every order of updating, going back and keeping, with
-  failures and power cuts, 439,394 states (`spare, always one that ran`). After keeping a build there is no other one, so no spare. Not in it: a card whose loader has no fallback
+  failures and power cuts, 493,591 states (`spare, always one that ran`). After keeping a build there is no other one, so no spare. Not in it: a card whose loader has no fallback
   and gets it later.
+- **The spare that ran is the chosen build from then on** (`stay_on` in [offline.py](../../kernel/rocknix/provision/offline.py), the tests named "staying"). The next switch-on needs one start,
+  where it was four each time. A power cut anywhere in it leaves a build that starts: 1.0 million states with every kind of bad `START`. The order counts: the spare removed first, and a cut leaves none.
+  Not in it: a card whose `trial.conf` is missing altogether. Then nobody asks, and the spare stays the spare.
 - **The third failure in a row could be U-Boot's own last try,** which had no watchdog. It has one now (`limit, U-Boot's last try unwatched`).
 
 ### Every fault, alone and in pairs

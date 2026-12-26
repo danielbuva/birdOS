@@ -86,6 +86,22 @@
     "requires": [],
     "bios": [],
     "shared": [],
+    "id": "nds-dsperate",
+    "part": "dsperate",
+    "bytes": 3878912,
+    "name": "Nintendo DS with DSperate",
+    "desc": "Open-source Nintendo DS emulator.",
+    "covers": [
+     "nds-dsperate"
+    ],
+    "also": [
+     "nds"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "portmaster",
     "part": "portmaster-runtime",
     "bytes": 41222144,
@@ -974,6 +990,20 @@
     "moves": false,
     "about": "Early-1990s desktop design"
    },
+   "bunting": {
+    "picture": "looks/bunting.jpg",
+    "clip": "looks/bunting.mp4",
+    "kind": "tiles",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first covers grid box art dock simple",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "Your games as a grid of covers, the rest of the menu in a small dock"
+   },
    "cardinal": {
     "picture": "looks/cardinal.jpg",
     "clip": "looks/cardinal.mp4",
@@ -1047,6 +1077,7 @@
     "clip": "looks/courser.mp4",
     "kind": "places",
     "tags": [
+     "games",
      "light",
      "colorful"
     ],
@@ -1222,6 +1253,20 @@
     "like": "",
     "moves": false,
     "about": "Island design"
+   },
+   "harrier": {
+    "picture": "looks/harrier.jpg",
+    "clip": "looks/harrier.mp4",
+    "kind": "cards",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first classic frontend emulator consoles carousel box art list details",
+    "measured": null,
+    "like": "classic emulator front ends",
+    "moves": false,
+    "about": "A carousel of consoles, then each game list beside box art and details"
    },
    "heron": {
     "picture": "looks/heron.jpg",
@@ -1461,6 +1506,7 @@
     "clip": "looks/nuthatch.mp4",
     "kind": "tiles",
     "tags": [
+     "games",
      "dark",
      "colorful"
     ],
@@ -1483,6 +1529,20 @@
     "like": "",
     "moves": false,
     "about": "Library card catalog design"
+   },
+   "osprey": {
+    "picture": "looks/osprey.jpg",
+    "clip": "looks/osprey.mp4",
+    "kind": "tiles",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first classic frontend emulator consoles tabs cover grid box art",
+    "measured": null,
+    "like": "classic emulator front ends",
+    "moves": false,
+    "about": "Console tabs over a grid of covers"
    },
    "owlet": {
     "picture": "looks/owlet.jpg",
@@ -1547,6 +1607,7 @@
     "clip": "looks/pipit.mp4",
     "kind": "places",
     "tags": [
+     "games",
      "dark",
      "colorful"
     ],
@@ -1638,6 +1699,20 @@
     "moves": false,
     "about": "Pinball table design"
    },
+   "rook": {
+    "picture": "looks/rook.jpg",
+    "clip": "looks/rook.mp4",
+    "kind": "cards",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first classic frontend emulator consoles covers last played resume",
+    "measured": null,
+    "like": "classic emulator front ends",
+    "moves": false,
+    "about": "A page for each console with your covers and the last game you played"
+   },
    "roost": {
     "picture": "looks/roost.jpg",
     "clip": "looks/roost.mp4",
@@ -1683,6 +1758,7 @@
     "clip": "looks/siskin.mp4",
     "kind": "cards",
     "tags": [
+     "games",
      "dark",
      "old"
     ],
@@ -1720,6 +1796,20 @@
     "about": "Action anime design",
     "art": "Morevna Project, changed, CC BY-SA 4.0",
     "art_url": "https://morevnaproject.org/"
+   },
+   "sparrow": {
+    "picture": "looks/sparrow.jpg",
+    "clip": "looks/sparrow.mp4",
+    "kind": "tiles",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first consoles wall box art recent blue",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "Your games in a grid, with box art of the last three you played"
    },
    "stopover": {
     "picture": "looks/stopover.jpg",
@@ -1842,6 +1932,20 @@
     "like": "",
     "moves": false,
     "about": "Violet tile layout"
+   },
+   "wagtail": {
+    "picture": "looks/wagtail.jpg",
+    "clip": "looks/wagtail.mp4",
+    "kind": "cards",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first row covers clock date simple",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "One row of large covers under the day and time"
    },
    "warbler": {
     "picture": "looks/warbler.jpg",
@@ -2056,6 +2160,24 @@
     "depth": 0
    },
    {
+    "id": "menu-manage-screen-step",
+    "name": "Step size",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-screen-step-brightness",
+    "name": "Brightness",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-screen-step-volume",
+    "name": "Volume",
+    "root": "manage",
+    "depth": 2
+   },
+   {
     "id": "menu-manage-screen-sound",
     "name": "Menu sound",
     "root": "manage",
@@ -2064,6 +2186,24 @@
    {
     "id": "menu-manage-screen-haptics",
     "name": "Vibration",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-screen-keepplaying",
+    "name": "Keep playing",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-screen-lid",
+    "name": "Lid audio",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-screen-pip",
+    "name": "Video window",
     "root": "manage",
     "depth": 1
    },
@@ -2080,10 +2220,46 @@
     "depth": 0
    },
    {
+    "id": "menu-manage-appearance-home",
+    "name": "Home",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-appearance-tiles",
     "name": "Home tiles",
     "root": "manage",
     "depth": 1
+   },
+   {
+    "id": "menu-manage-appearance-topbar",
+    "name": "Top bar",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-appearance-topbar-battery",
+    "name": "Battery",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-appearance-topbar-wifi",
+    "name": "Wi-Fi",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-appearance-topbar-bluetooth",
+    "name": "Bluetooth",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-appearance-topbar-clock",
+    "name": "Clock",
+    "root": "manage",
+    "depth": 2
    },
    {
     "id": "menu-manage-appearance-picture",
@@ -4134,6 +4310,19 @@
    "bios": []
   },
   {
+   "id": "nds-dsperate",
+   "group": "standalone",
+   "name": "Nintendo DS (DSperate)",
+   "desc": "Open-source Nintendo DS emulator.",
+   "packs": [
+    "dsperate"
+   ],
+   "status": "untested",
+   "by_hand": true,
+   "requires": [],
+   "bios": []
+  },
+  {
    "id": "openbor",
    "group": "standalone",
    "name": "OpenBOR",
@@ -4591,6 +4780,10 @@
   "ds": {
    "bytes": 20201185,
    "download_bytes": 8048640
+  },
+  "dsperate": {
+   "bytes": 6763207,
+   "download_bytes": 3878912
   },
   "dtb-hdmi-on": {
    "bytes": 49090,

@@ -55,6 +55,14 @@ Play the way you normally would. These help us most:
 
 Tell us what felt slow, too. Speed is what birdOS is for.
 
+## The loader in the alpha
+
+The loader is the first program that runs from the card, before birdOS itself. Decided 2026-12-26: the alpha carries the final candidate, and
+[the loader is locked](LOADER_LOCK.md#what-the-lock-then-means) after the alpha. So testers try it with cards and consoles we don't have.
+
+- **Software update does not change it.** If the alpha finds a fault in it, a new version reaches testers as a new image, written to the card with a card reader. Back up BIRD-DATA first.
+- **Most useful to us:** starts with different brands and sizes of card, after a cold night, with a nearly empty battery, and on 1 GB or 512 MB consoles.
+
 ## Report a problem
 
 Tell us in the Discord, or open a

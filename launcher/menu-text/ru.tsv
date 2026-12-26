@@ -110,9 +110,9 @@ LIGHT TURNS RED AT THIS LEVEL	ВЫШЕ ЗЕЛЕНЫЙ, НИЖЕ КРАСНЫЙ
 AUTO SLEEP IS OFF	МЕНЮ НЕ ЗАСЫПАЕТ
 SLEEPS AFTER THIS LONG WHEN UNPLUGGED	СПИТ В ПРОСТОЕ БЕЗ КАБЕЛЯ
 SAVES AND TURNS OFF AFTER THIS LONG ASLEEP	СОН, ПОТОМ СОХРАНИТ И ВЫКЛ
-IF YOU TURN OFF DURING A GAME, IT REOPENS NEXT TIME	ЕСЛИ ВЫКЛЮЧИТЬ В ИГРЕ, ОНА ОТКРОЕТСЯ СНОВА
+IF YOU TURN OFF DURING A GAME, IT REOPENS NEXT TIME	ВЕРНЕТ ВАС В ИГРУ
 LAST	ВСЕГДА
-OPENS YOUR LAST GAME WHEN YOU TURN THE HANDHELD ON	ОТКРЫВАЕТ ПОСЛЕДНЮЮ ИГРУ ПРИ ВКЛЮЧЕНИИ
+OPENS YOUR LAST GAME WHEN YOU TURN THE HANDHELD ON	СРАЗУ В ПОСЛЕДНЮЮ
 ALWAYS STARTS IN THE MENU	СТАРТ С МЕНЮ
 CHARGING STOPS AT THIS LEVEL	ЗАРЯДКА ДО ЭТОГО УРОВНЯ
 RUNS FROM USB WITHOUT CHARGING THE BATTERY	ВКЛ: ОТ USB, БЕЗ ЗАРЯДА
@@ -129,6 +129,8 @@ MENU	МЕНЮ
 BRIGHTNESS	ЯРКОСТЬ
 RANDOM GAME	СЛУЧАЙНАЯ ИГРА
 BUILT-IN MENU	ВСТРОЕННОЕ МЕНЮ
+PAUSE MUSIC	ПАУЗА МУЗЫКИ
+PLAY MUSIC	ИГРАТЬ МУЗЫКУ
 SELECT	ВЫБОР
 CHANGE	СМЕНИТЬ
 OPEN	ОТКРЫТЬ
@@ -139,6 +141,11 @@ PAGE	СТР
 REPLACE	ЗАМЕНИТЬ
 KEEP	ОСТАВИТЬ
 QUEUED	В ОЧЕРЕДИ
+CLOSING %	ЗАКРЫВАЕТСЯ %
+% OPENS NEXT	ЗАТЕМ ОТКРОЕТСЯ %
+OPENS AGAIN NEXT	ЗАТЕМ ОТКРОЕТСЯ СНОВА
+RESTARTS NEXT	ЗАТЕМ ПЕРЕЗАПУСК
+TURNS OFF NEXT	ЗАТЕМ ВЫКЛЮЧЕНИЕ
 PLAYER	ИГРОК
 PLAYERS	ИГРОКА
 NONE	НЕТ
@@ -238,6 +245,15 @@ MEDIUM	СРЕДНЯЯ
 MEDIUM VIBRATION WHEN YOU MOVE	ТОЛЧОК ПРИ КАЖДОМ ШАГЕ
 STRONG	СИЛЬНАЯ
 STRONG VIBRATION WHEN YOU MOVE	СИЛЬНЫЙ ТОЛЧОК
+KEEP PLAYING	НЕ СТОПАТЬ
+LISTEN KEEPS PLAYING AFTER YOU LEAVE	МУЗЫКА ИГРАЕТ И ПОСЛЕ ВЫХОДА
+LISTEN STOPS WHEN YOU LEAVE	ПРИ ВЫХОДЕ МУЗЫКА СТИХАЕТ
+LID AUDIO	ЗВУК ЗАКР.
+VIDEO WINDOW	ОКНО ВИДЕО
+PLAY A VIDEO OVER A GAME, FROM THE IN-GAME MENU	ВИДЕО ПОВЕРХ ИГРЫ ИЗ МЕНЮ ИГРЫ
+GAMES HAVE NO VIDEO WINDOW	В ИГРАХ НЕТ ОКНА ВИДЕО
+KEEPS PLAYING AUDIO WHEN THE LID IS CLOSED	ИГРАЕТ И ЗАКРЫТЫМ
+THE HANDHELD SLEEPS AND YOUR AUDIO IS PAUSED	СОН, ЗВУК НА ПАУЗЕ
 GAMES LOAD WHEN YOU PRESS A	ИГРА ГРУЗИТСЯ ПОСЛЕ A
 GAMES LOAD FASTER, BUT USE MORE BATTERY	БЫСТРЕЕ, НО РАСХОД БОЛЬШЕ
 DS 3D	3D В DS
@@ -269,4 +285,34 @@ BUTTON HINTS WITHOUT COLOR	ПОДСКАЗКИ БЕЗ ЦВЕТА
 BUTTON HINTS IN COLOR	ПОДСКАЗКИ В ЦВЕТЕ
 PURPLE BUTTON HINTS	ДВА ФИОЛЕТОВЫХ
 COLORED BUTTON HINTS WITHOUT LETTERS	ЦВЕТА БЕЗ БУКВ
+UPDATE AVAILABLE	ДОСТУПНО ОБНОВЛЕНИЕ
+DOWNLOAD FINISHED	ЗАГРУЗКА ЗАВЕРШЕНА
+WI-FI DISCONNECTED	WI-FI ОТКЛЮЧЁН
+BOX ART FINISHED	КАРТИНКИ ЗАГРУЖЕНЫ
+HOW MUCH ONE PRESS CHANGES THE BRIGHTNESS	НА СКОЛЬКО МЕНЯЕТСЯ ЯРКОСТЬ ЗА НАЖАТИЕ
+HOW MUCH ONE PRESS CHANGES THE VOLUME	ШАГ ГРОМКОСТИ
+2%	2%
+STEP SIZE	ШАГ
+VOLUME	ГРОМКОСТЬ
+TOP BAR	ВЕРХНЯЯ СТРОКА
+PERCENT	%
+ICON	ЗНАЧОК
+HIDDEN	НЕТ
+SHOWN	ДА
+SHOWS A MARK WHEN WI-FI IS CONNECTED	ЗНАЧОК, КОГДА WI-FI ПОДКЛЮЧЕН
+NO WI-FI MARK IN THE TOP BAR	БЕЗ ЗНАЧКА WI-FI СВЕРХУ
+SHOWS A MARK WHEN BLUETOOTH IS ON	ЗНАЧОК, КОГДА BLUETOOTH ВКЛЮЧЕН
+NO BLUETOOTH MARK IN THE TOP BAR	БЕЗ ЗНАЧКА BLUETOOTH СВЕРХУ
+BATTERY ICON AND PERCENTAGE	ЗНАЧОК И ПРОЦЕНТЫ
+BATTERY PERCENTAGE	ЗАРЯД В ПРОЦЕНТАХ
+BATTERY ICON	ЗНАЧОК БАТАРЕИ
+HIDDEN UNTIL THE BATTERY IS LOW	СКРЫТО, ПОКА ЗАРЯДА ХВАТАЕТ
+SHOWS THE TIME IN THE TOP BAR	ВРЕМЯ В ВЕРХНЕЙ СТРОКЕ
+NO CLOCK IN THE TOP BAR	БЕЗ ЧАСОВ СВЕРХУ
+CLOCK	ЧАСЫ
+BATTERY	БАТАРЕЯ
+EVERYTHING	ВСЁ
+SHOWS PLAY, LISTEN, READ AND MORE	ИГРЫ, МУЗЫКА, КНИГИ И ДР.
+PUTS YOUR GAMES FIRST	СНАЧАЛА ВАШИ ИГРЫ
+PUTS YOUR CONSOLES FIRST	СНАЧАЛА КОНСОЛИ
 WELCOME	ПРИВЕТСТВИЕ
