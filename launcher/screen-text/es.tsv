@@ -1096,12 +1096,6 @@ THIS EMULATOR	ESTE EMULADOR
 PATCHES	PARCHES
 TRANSLATIONS AND HACKS FOR THIS GAME	TRADUCCIONES Y HACKS DE ESTE JUEGO
 NOT CHECKED BY A READER YET	AÚN SIN REVISAR POR UN LECTOR
-Y AUTO PICTURES: ON   B BACK	Y FOTOS AUTO: SÍ   B ATRÁS
-Y AUTO PICTURES: OFF   B BACK	Y FOTOS AUTO: NO   B ATRÁS
-X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X VERLOS   Y FOTOS AUTO: SÍ   B ATRÁS
-X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X VERLOS   Y FOTOS AUTO: NO   B ATRÁS
-Y AUTO PICTURES: ON   B STOP, SAVE AND QUIT	Y FOTOS AUTO: SÍ   B PARAR, GUARDAR Y SALIR
-Y AUTO PICTURES: OFF   B STOP, SAVE AND QUIT	Y FOTOS AUTO: NO   B PARAR, GUARDAR Y SALIR
 Shall I find pictures for new games, whenever Wi-Fi is on?	¿Busco imágenes para juegos nuevos cuando haya Wi-Fi?
 PICTURES FOR YOUR GAMES	IMÁGENES PARA TUS JUEGOS
 Get pictures for new	¿Buscar imágenes de
@@ -1110,5 +1104,38 @@ Only while Wi-Fi is on anyway.	Solo si el Wi-Fi ya está encendido.
 Never while you play.	Nunca mientras juegas.
 A YES   B NO	A SÍ   B NO
 New games get theirs while Wi-Fi is on.	Los juegos nuevos las reciben con Wi-Fi.
-SELECT SCREENSHOTS: ON	SELECT CAPTURAS: SÍ
-SELECT SCREENSHOTS: OFF	SELECT CAPTURAS: NO
+START SETTINGS   B BACK	START AJUSTES   B ATRÁS
+X SHOW THEM   START SETTINGS   B BACK	X VERLOS   START AJUSTES   B ATRÁS
+START SETTINGS   B STOP, SAVE AND QUIT	START AJUSTES   B PARAR, GUARDAR Y SALIR
+ARCADE DATABASE	BASE DE DATOS ARCADE
+SOURCES	FUENTES
+BOX ART	CARÁTULAS
+SCREENSHOTS	CAPTURAS
+DESCRIPTIONS	DESCRIPCIONES
+REGION	REGIÓN
+REPLACE OLD ART	CAMBIAR FOTOS VIEJAS
+SYSTEMS	SISTEMAS
+GET ART AUTOMATICALLY	FOTOS AUTOMÁTICAS
+EUROPE	EUROPA
+JAPAN	JAPÓN
+ALL	TODOS
+Make a Client ID and a Client Secret at dev.twitch.tv	Crea un Client ID y un Client Secret en dev.twitch.tv
+Your key is in your SteamGridDB preferences	Tu clave está en tus preferencias de SteamGridDB
+USE YOUR PHONE	USAR TU TELÉFONO
+TYPE IT HERE	ESCRIBIR AQUÍ
+CLIENT ID	CLIENT ID
+From dev.twitch.tv, under your application	De dev.twitch.tv, en tu aplicación
+CLIENT SECRET	CLIENT SECRET
+From the same page	De la misma página
+API KEY	CLAVE API
+From your SteamGridDB preferences	De tus preferencias de SteamGridDB
+SIGN IN AGAIN	ENTRAR DE NUEVO
+This one can't be used yet.	Esta todavía no se puede usar.
+Arcade games only. By motoschifo, adb.arcadeitalia.net	Solo arcade. De motoschifo, adb.arcadeitalia.net
+Sources are tried from the top.	Se prueban de arriba abajo.
+A PUT IT HERE   B CANCEL	A DEJAR AQUÍ   B CANCELAR
+X MOVE   B BACK	X MOVER   B ATRÁS
+A SIGN IN   X MOVE   Y ON/OFF   B BACK	A ENTRAR   X MOVER   Y SÍ/NO   B ATRÁS
+A MOVE   Y ON/OFF   B BACK	A MOVER   Y SÍ/NO   B ATRÁS
+SCRAPER SETTINGS	AJUSTES DE CARÁTULAS
+A CHANGE   B BACK	A CAMBIAR   B ATRÁS

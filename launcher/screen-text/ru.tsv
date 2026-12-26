@@ -1092,12 +1092,6 @@ NEXT 	ДАЛЕЕ:
 STAY 	ОСТАТЬСЯ 
 NOT CHECKED BY A READER YET	ЕЩЕ НЕ ПРОВЕРЕНО ЧИТАТЕЛЕМ
 ADD IT IN MANAGE, SOFTWARE	ДОБАВЬТЕ: УПРАВЛЕНИЕ, ПРОГРАММЫ
-Y AUTO PICTURES: ON   B BACK	Y АВТОКАРТИНКИ: ДА   B НАЗАД
-Y AUTO PICTURES: OFF   B BACK	Y АВТОКАРТИНКИ: НЕТ   B НАЗАД
-X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X ПОКАЗАТЬ   Y АВТОКАРТИНКИ: ДА   B НАЗАД
-X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X ПОКАЗАТЬ   Y АВТОКАРТИНКИ: НЕТ   B НАЗАД
-Y AUTO PICTURES: ON   B STOP, SAVE AND QUIT	Y АВТОКАРТИНКИ: ДА   B СТОП, СОХРАНИТЬ И ВЫЙТИ
-Y AUTO PICTURES: OFF   B STOP, SAVE AND QUIT	Y АВТОКАРТИНКИ: НЕТ   B СТОП, СОХРАНИТЬ И ВЫЙТИ
 Shall I find pictures for new games, whenever Wi-Fi is on?	ИСКАТЬ КАРТИНКИ ДЛЯ НОВЫХ ИГР, КОГДА ЕСТЬ WI-FI?
 PICTURES FOR YOUR GAMES	КАРТИНКИ ДЛЯ ВАШИХ ИГР
 Get pictures for new	ЗАГРУЖАТЬ КАРТИНКИ
@@ -1106,5 +1100,38 @@ Only while Wi-Fi is on anyway.	ТОЛЬКО КОГДА WI-FI УЖЕ ВКЛЮЧЕ
 Never while you play.	НИКОГДА ВО ВРЕМЯ ИГРЫ.
 A YES   B NO	A ДА   B НЕТ
 New games get theirs while Wi-Fi is on.	НОВЫЕ ИГРЫ ПОЛУЧАТ ИХ ПО WI-FI.
-SELECT SCREENSHOTS: ON	SELECT СНИМКИ ИГР: ДА
-SELECT SCREENSHOTS: OFF	SELECT СНИМКИ ИГР: НЕТ
+START SETTINGS   B BACK	START НАСТРОЙКИ   B НАЗАД
+X SHOW THEM   START SETTINGS   B BACK	X ПОКАЗАТЬ   START НАСТРОЙКИ   B НАЗАД
+START SETTINGS   B STOP, SAVE AND QUIT	START НАСТРОЙКИ   B СТОП, СОХРАНИТЬ И ВЫЙТИ
+ARCADE DATABASE	БАЗА АРКАД
+SOURCES	ИСТОЧНИКИ
+BOX ART	ОБЛОЖКИ
+SCREENSHOTS	СНИМКИ ЭКРАНА
+DESCRIPTIONS	ОПИСАНИЯ
+REGION	РЕГИОН
+REPLACE OLD ART	МЕНЯТЬ СТАРЫЕ
+SYSTEMS	СИСТЕМЫ
+GET ART AUTOMATICALLY	ЗАГРУЖАТЬ САМИМ
+EUROPE	ЕВРОПА
+JAPAN	ЯПОНИЯ
+ALL	ВСЕ
+Make a Client ID and a Client Secret at dev.twitch.tv	СОЗДАЙТЕ CLIENT ID И CLIENT SECRET НА DEV.TWITCH.TV
+Your key is in your SteamGridDB preferences	ВАШ КЛЮЧ В НАСТРОЙКАХ STEAMGRIDDB
+USE YOUR PHONE	С ТЕЛЕФОНА
+TYPE IT HERE	НАБРАТЬ ЗДЕСЬ
+CLIENT ID	CLIENT ID
+From dev.twitch.tv, under your application	С DEV.TWITCH.TV, В ВАШЕМ ПРИЛОЖЕНИИ
+CLIENT SECRET	CLIENT SECRET
+From the same page	С ТОЙ ЖЕ СТРАНИЦЫ
+API KEY	КЛЮЧ API
+From your SteamGridDB preferences	ИЗ НАСТРОЕК STEAMGRIDDB
+SIGN IN AGAIN	ВОЙТИ СНОВА
+This one can't be used yet.	ЭТОТ ПОКА НЕДОСТУПЕН.
+Arcade games only. By motoschifo, adb.arcadeitalia.net	ТОЛЬКО АРКАДЫ. MOTOSCHIFO, ADB.ARCADEITALIA.NET
+Sources are tried from the top.	ИСТОЧНИКИ ПРОБУЮТСЯ СВЕРХУ.
+A PUT IT HERE   B CANCEL	A ПОЛОЖИТЬ ЗДЕСЬ   B ОТМЕНА
+X MOVE   B BACK	X ДВИГАТЬ   B НАЗАД
+A SIGN IN   X MOVE   Y ON/OFF   B BACK	A ВОЙТИ   X ДВИГАТЬ   Y ВКЛ/ВЫКЛ   B НАЗАД
+A MOVE   Y ON/OFF   B BACK	A ДВИГАТЬ   Y ВКЛ/ВЫКЛ   B НАЗАД
+SCRAPER SETTINGS	НАСТРОЙКИ ОБЛОЖЕК
+A CHANGE   B BACK	A ИЗМЕНИТЬ   B НАЗАД
