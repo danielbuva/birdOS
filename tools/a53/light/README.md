@@ -4,6 +4,9 @@ This lab builds only the selected libretro libraries. Keep it in a new
 temporary directory. Use the generated test cartridges and the free author
 diagnostics. Leave the system and save directories empty.
 
+See the [per-program counts and checks](RESULTS.md) and the
+[top ten functions for each core](PROFILES.md).
+
 ## Build
 
 Use AArch64 Linux with GCC and G++ 14, Make, CMake, pkg-config, binutils,
@@ -117,8 +120,8 @@ loop is inside the markers. The cartridges have warmed up, and the
 model starts the counted interval with empty caches. There is no state
 capture or frame comparison during counting. The driver requires that
 every instruction and model cycle map back to a file. In `profile.json`,
-each instruction belongs to its containing function, including inlined
-work. Brackets group code outside the core by library. The share is a
+the nearest preceding symbol gets the cost, including any inlined work.
+Brackets group code outside the core by library. The share is a
 percentage of modeled cycles. Instruction counts and model estimates
 cannot establish a speedup on a Cortex-A53.
 
