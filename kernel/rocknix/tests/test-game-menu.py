@@ -10,6 +10,7 @@ import signal
 import socket
 import struct
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import time
@@ -211,7 +212,7 @@ class Host:
             return self.process.wait(3)
         except subprocess.TimeoutExpired:
             self.process.kill()
-            self.process.wait()
+            process_wait(self.process, "killed game menu fixture exit")
             return None
         finally:
             os.close(self.pad)

@@ -9,6 +9,7 @@ import platform
 import re
 import shutil
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import time
@@ -98,7 +99,7 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-o", out, tmp / "first.c",
                         f"-I{ROOT / 'tools/system'}", f'-DBIRD_RUN="{run}"', f'-DFIRST_PID="{run}/pid"',
                         f'-DFIRST_LAUNCHER="{menu}"', f'-DFIRST_APPS="{run}/apps"',
-                        f'-DFIRST_HOMES="{run}/homes"', f'-DFIRST_STATE="{run}/state"', f'-DFIRST_PSP="{run}/psp"'], check=True)
+                        f'-DFIRST_HOMES="{run}/homes"', f'-DFIRST_STATE="{run}/state"', f'-DFIRST_PSP="{run}/psp"'], check=True, timeout=300)
         return out
 
     def scene(name, action="10\n", kind=1, frame="", apps=None, claim=None, pid=None, program=menu,
@@ -130,13 +131,18 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         started = time.monotonic()
         ours = subprocess.Popen([binary], env=env)
         results = []
-        if shells:
-            early.wait()
-            results = [subprocess.run([bash, tmp / "shell.sh"], env=env, capture_output=True, text=True)]
-        assert ours.wait(timeout=20) == 0
-        took = time.monotonic() - started
-        early.kill()
-        early.wait()
+        try:
+            if shells:
+                process_wait(early, f"{name} early menu exit")
+                results = [subprocess.run([bash, tmp / "shell.sh"], env=env, capture_output=True, text=True, timeout=60)]
+            assert process_wait(ours, f"{name} first-game owner exit", 20) == 0
+            took = time.monotonic() - started
+        finally:
+            if ours.poll() is None:
+                ours.kill()
+                process_wait(ours, f"{name} failed first-game owner exit")
+            early.kill()
+            process_wait(early, f"{name} early menu cleanup")
         ran = (run / "ran").read_text().split("\n")[:-1] if (run / "ran").exists() else []
         record = run / "first-game"
         assert not list(run.glob("first-game.*")), "a temporary record stayed"
@@ -181,8 +187,11 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         lambda: left("not-the-menu", program=other), lambda: left("bad-pid", pid="12x\n"), lambda: left("no-pid", pid=""),
     ]
     with ThreadPoolExecutor(8) as pool:
-        for job in [pool.submit(j) for j in jobs]:
-            job.result()
+        for index, job in enumerate([pool.submit(j) for j in jobs]):
+            try:
+                job.result(timeout=120)
+            except TimeoutError as error:
+                raise AssertionError(f"timed out waiting for first-game scene {index}") from error
     # A menu that stays open: we go, and do not take what comes later.
     assert 2.9 < left("open", menu_s=5) < 4.5
 
@@ -197,7 +206,7 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
     run = tmp / "died"
     run.mkdir()
     (run / "first-game").write_text("4194303 5 0.57\n")
-    result = subprocess.run([bash, tmp / "shell.sh"], env=dict(os.environ, RUN=str(run)), capture_output=True, text=True)
+    result = subprocess.run([bash, tmp / "shell.sh"], env=dict(os.environ, RUN=str(run)), capture_output=True, text=True, timeout=60)
     assert result.returncode == 137 and not (run / "ran").exists() and not result.stderr, result
 
     # The rest of the shell's life with a game that is on record. `owner` runs for
@@ -213,11 +222,14 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         (run / "first-game").write_text(f"{owner.pid} {ticks} 0.57{result}\n")
         (run / "log").write_text("from the owner\n")
         began = time.monotonic()
-        done = subprocess.run([bash, tmp / script], env=dict(os.environ, RUN=str(run), **env), capture_output=True, text=True)
-        took = time.monotonic() - began
-        alive = owner.poll() is None
-        subprocess.run(["pkill", "-KILL", "-s", str(owner.pid)])
-        owner.wait()
+        try:
+            done = subprocess.run([bash, tmp / script], env=dict(os.environ, RUN=str(run), **env),
+                                  capture_output=True, text=True, timeout=60)
+            took = time.monotonic() - began
+            alive = owner.poll() is None
+        finally:
+            subprocess.run(["pkill", "-KILL", "-s", str(owner.pid)], timeout=20)
+            process_wait(owner, f"{name} detached first-game owner exit", group=True)
         assert not done.stderr.replace("Terminated", "").strip(), done
         read = lambda file: (run / file).read_text().split("\n")[:-1] if (run / file).exists() else []
         return took, alive, read("asked"), read("client"), done.stdout
@@ -233,7 +245,7 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
     run.mkdir()
     (run / "lease").touch()
     (run / "first-game").write_text("4194303 5 0.57\n")
-    subprocess.run([bash, tmp / "again.sh"], env=dict(os.environ, RUN=str(run)), check=True, capture_output=True)
+    subprocess.run([bash, tmp / "again.sh"], env=dict(os.environ, RUN=str(run)), check=True, capture_output=True, timeout=60)
     assert (run / "client").read_text() == "recover\n"
     # Told to end before it has joined, also with an owner that only a kill ends.
     for ends in ("TERM", "KILL"):
@@ -249,7 +261,10 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         assert bool(record) == ran[0].startswith("first"), (ran, record)
         return ran[0].split()[0]
     with ThreadPoolExecutor(8) as pool:
-        winners = list(pool.map(race, range(60)))
+        try:
+            winners = list(pool.map(race, range(60), timeout=3600))
+        except TimeoutError as error:
+            raise AssertionError("timed out waiting for first-game race batch") from error
     # Whatever may refuse a game or takes part in it stands in run_content before its start. A
     # line that is new here is one that bird-first.h has to know: then leave the game to the
     # shell there (first_shells), or say why it needn't, and renew this list.
