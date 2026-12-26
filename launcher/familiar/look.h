@@ -26,3 +26,5 @@
 #define LOOK_TOAST_BEGIN fam_top = 0, fam_bottom = FH
 #define LOOK_TOAST_NAME jot_name
 #define LOOK_TOAST_WORDS(words, out, size) jot_case(words, out, size, 1)
+#define LOOK_LEVEL_COLOURS 0x141318U, 0x56524aU, 0xc57b37U, 0x3a3840U, 0xf2f1eaU
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

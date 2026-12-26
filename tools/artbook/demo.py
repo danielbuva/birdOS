@@ -18,7 +18,7 @@ ROOT = HERE.parents[1]
 demo = runpy.run_path(str(HERE.parent / "look/demo.py"), run_name="demo")
 PACK = pathlib.Path(sys.argv[1]).resolve()
 GAMES = dict(demo["GAMES"])
-GAMES.pop("PSX")
+GAMES.pop("PS")
 for folder, names in {
         "PS": ["The Very Long Voyage of the Paper Lighthouse and Its Keeper (Disc 1)", "Cinder Road"],
         "FC": ["Acorn Run", "Blue Kite"], "GBC": ["Salt Marsh"], "GG": ["Harbour Lights"],

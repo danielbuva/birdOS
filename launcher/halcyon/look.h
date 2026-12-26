@@ -17,3 +17,5 @@
 #define LOOK_TOAST_BEGIN hy_x0 = 0, hy_x1 = HY_W, hy_y0 = 0, hy_y1 = HY_H
 #define LOOK_TOAST_NAME hy_name
 #define LOOK_TOAST_WORDS(words, out, size) hy_case(words, out, size, 1)
+#define LOOK_LEVEL_COLOURS 0x08131eU, 0x27c1d4U, 0x27c1d4U, 0x113245U, 0xecf4f9U
+#define LOOK_LEVEL_Y 388 /* the title is at the top */
