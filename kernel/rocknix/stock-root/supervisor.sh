@@ -842,7 +842,8 @@ THEMES=${BIRD_THEMES:-/flash/bird-releases/$RELEASE_ID/update/themes.py}
 START_LOOK=${BIRD_START_LOOK:-/storage/bird-data/Bird/state/start-look}
 HOME_RETRY=${BIRD_HOME_RETRY:-/storage/bird-data/Bird/state/home-retry}
 # The start is given a changed Home beside the menu (docs/MENU.md). Nothing
-# else locks the start files, so whatever comes next waits for it. A card that
+# else locks the start files, so whatever comes next waits for it, except a
+# game: that writes none of them, and the writing goes on beside it. A card that
 # stopped answering is not waited for, and one that stops meanwhile holds
 # nothing up for longer than the limit (KILL first, as in card_work).
 HOME_WRITER=
@@ -2291,8 +2292,12 @@ while :; do
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
-	home_write_wait
-	[ -z "${THEME_FAILED:-}" ] || theme_refused "$RESULT"
+	# A game starts at once (above). The next action, or switching off from the
+	# game, waits for the writing, and hears then whether it failed.
+	if [ "$RESULT" != 10 ]; then
+		home_write_wait
+		[ -z "${THEME_FAILED:-}" ] || theme_refused "$RESULT"
+	fi
 	case "$RESULT" in 1[0-9]|2[0-8]) MENU_CRASHES=0 ;; esac
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"

@@ -173,7 +173,7 @@ The person waits only for what decides whether the menu is accepted. Writing the
 | --- | --- | --- |
 | 1. Refusals | `themes.py ID`, in the foreground | Battery, the build's signed start, the package's signed list and menu tree, a converted theme's trial. It leaves `menu pick back` in `/run/bird/theme-switch` and exits 11 |
 | 2. The new menu | `supervisor.sh` | It starts that package's `bin/menu`, or ours, as it does after any app. Menus keep their place in the same format, so it opens where the old one was |
-| 3. The next start | `themes.py write pick`, beside the menu | Only once the new menu has drawn: the card is looked at, then the start archive and selector are written in the same order as before. Whatever is chosen next in the menu waits for it |
+| 3. The next start | `themes.py write pick`, beside the menu | Only once the new menu has drawn: the card is looked at, then the start archive and selector are written in the same order as before. A game starts at once, with the writing going on beside it; anything else chosen next waits for it |
 
 * **A new menu that stops** (crashes, or never draws) gives way to the one before, with a message, and the start is
   given the old choice again. This holds until the next start.
