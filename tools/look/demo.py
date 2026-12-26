@@ -81,15 +81,13 @@ COLLECTIONS = {
 }
 
 
-def make_card(card, look=None):
+def make_card(card):
     if os.environ.get("BIRD_TEST_FIXTURES"):
         import host_fixtures
         inputs = GAMES, MEDIA, RECENT, FAVORITES, COLLECTIONS, os.environ.get("BIRD_HOME_STYLE")
         host_fixtures.copy_card(card, inputs, create_card)
     else:
         create_card(card)
-    if look and os.environ.get("BIRD_THEME"):  # the theme of a layout, 0 the first
-        (card / f"bird-data/Bird/state/theme-choice-{look}").write_text(os.environ["BIRD_THEME"] + "\n")
 
 
 def create_card(card):
@@ -197,7 +195,9 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
-        make_card(tmp / "storage", look)
+        make_card(tmp / "storage")
+        if os.environ.get("BIRD_THEME"):  # the theme of a layout, 0 the first
+            (tmp / f"storage/bird-data/Bird/state/theme-choice-{look}").write_text(os.environ["BIRD_THEME"] + "\n")
         extra = ROOT / "tools" / look / "card.py"  # what a look wants on the card besides
         if "BIRD_CARD" in os.environ:  # a test's own, or "" for none
             extra = pathlib.Path(os.environ["BIRD_CARD"] or "/nonexistent")
