@@ -469,7 +469,8 @@ it small ([Bunting](../apps/bunting/README.md), Wagtail, Sparrow); any other dra
 - On a handheld: not tried. To check there: how long the first Home takes to change, and recent order after a game.
 
 A look with a Home of its own names `LOOK_HOME_DEFAULT`
-([harrier](../apps/harrier/README.md): the consoles). It has that Home while the card holds no word under
+([harrier](../apps/harrier/README.md) and [courser](../apps/courser/README.md): the consoles;
+[siskin](../apps/siskin/README.md) and [nuthatch](../apps/nuthatch/README.md): the games). It has that Home while the card holds no word under
 Home and no moved tiles, and writes `everything` when a person chooses Everything.
 
 ### Home in the first picture

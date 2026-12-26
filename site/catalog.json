@@ -1077,6 +1077,7 @@
     "clip": "looks/courser.mp4",
     "kind": "places",
     "tags": [
+     "games",
      "light",
      "colorful"
     ],
@@ -1505,6 +1506,7 @@
     "clip": "looks/nuthatch.mp4",
     "kind": "tiles",
     "tags": [
+     "games",
      "dark",
      "colorful"
     ],
@@ -1756,6 +1758,7 @@
     "clip": "looks/siskin.mp4",
     "kind": "cards",
     "tags": [
+     "games",
      "dark",
      "old"
     ],
