@@ -39,3 +39,26 @@ test "all on, fixed" { run("all, fixed", .{ deep: true, auto_sleep: true, menu_c
 test "charger start, before" { run("charger start before", .{ lower_at_off: true, cable_starts: true, boot_reads_lid: true, charger_start: true, picture_keeps_lid: false }, true) }
 test "charger start" { run("charger start", .{ lower_at_off: true, cable_starts: true, boot_reads_lid: true, charger_start: true }, false) }
 test "charger start, all on" { run("charger start, all on", .{ deep: true, auto_sleep: true, menu_checks_standby: true, deep_rechecks: true, judge_asked_off: true, lower_at_off: true, hdmi: true, tv_off_tells: true, cable_starts: true, boot_reads_lid: true, charger_start: true }, false) }
+
+/// Every order of lid and Power around a wake. `broken`: something has to be found.
+fn wakes(name: str, m: Wakes, broken: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Wakes, Wk, Wa>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(100000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } { let _x = dbg("${name}: PROVED states=${states} edges=${edges}") }
+            assert !broken
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            assert broken
+        },
+        _ => { assert false },
+    }
+}
+test "wake: today" { wakes("wake", .{}, false) }
+test "wake: an open during a wake only cancels" { wakes("wake, open cancels", .{ open_goes: false }, true) }
+test "wake: a press takes the lid's place" { wakes("wake, press over lid", .{ lid_stays: false }, true) }
