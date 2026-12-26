@@ -64,7 +64,9 @@ static __attribute__((unused)) void pl_grow(u8 *big, const u8 *mask, int mask_w,
                 if (y < top) top = y;
                 low = y;
             }
-    __builtin_memset(big, 0, (u32)w * (u32)h);
+    /* Cleared eight at a time (`big` is so aligned); volatile, since there is no
+     * memset in the start and the compiler would ask for one. */
+    for (int i = 0; i < (w * h + 7) / 8; i++) ((volatile u64 *)(void *)big)[i] = 0U;
     if (right < 0) return;
     for (int row = 0; row < h; row++) {
         u32 v = (u32)row * step_y, fy = v >> 8 & 255U;

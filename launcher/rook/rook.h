@@ -205,7 +205,7 @@ static void rk_title(int cx, int cy, const char *text, u32 tone) {
     (void)fk_text_c(&ink_big, 120, 18, text, 0xffffffU, 238);
     ink_to = to, ink_w = w, ink_h = h, ink_top = top, ink_end = end;
     for (int i = 0; i < 240 * 36; i++) mask[i] = (u8)(aside[i] & 255U);
-    static u8 big[432 * 65]; /* grown once, drawn twice */
+    static u8 big[432 * 65] __attribute__((aligned(8))); /* grown once, drawn twice */
     pl_grow(big, mask, 240, 36, 432, 65);
     ink_mask(cx - 213, cy - 29, big, 432, 65, 432, 65, 0x05060aU, 180U);
     ink_mask(cx - 216, cy - 32, big, 432, 65, 432, 65, tone, 256U);
@@ -299,6 +299,15 @@ static void rk_dock(const struct fk *s, u32 front, u32 solid) {
 
 /* The country behind a console's page, painted once at half size, its pixels
  * left square. */
+/* A run of pixels copied four at a time: the start has no memcpy, and the
+ * compiler would ask for one over a plain loop. */
+typedef u32 rk_four __attribute__((vector_size(16), aligned(4), may_alias));
+static void rk_copy(u32 *to, const u32 *from, int n) {
+    int i = 0;
+    for (; i + 4 <= n; i += 4) *(rk_four *)(to + i) = *(const rk_four *)(from + i);
+    for (; i < n; i++) ((volatile u32 *)to)[i] = from[i];
+}
+
 static void rk_country(u32 kind, int slide) {
     static u32 land[360 * 220], of = ITEM_NONE;
 #if RK_THEME == 1
@@ -313,14 +322,14 @@ static void rk_country(u32 kind, int slide) {
         u32 *out = ink_to + y * ink_w;
         u32 dim = (RK_THEME == 1 ? 88U : 0U) + (y > 290 ? (u32)(y - 290) : 0U);
         if ((y & 1) && y <= 290) { /* the same pixels as the line above */
-            __builtin_memcpy(out, out - ink_w, FW * sizeof(u32));
+            rk_copy(out, out - ink_w, FW);
             continue;
         }
         const u32 *from = land + y / 2 * 360;
         for (int at = 0; at < FW / 2; at++)
             line[2 * at] = line[2 * at + 1] = ink_mix(from[at], 0x07080cU, dim);
-        __builtin_memcpy(out, line + shift, (u32)(FW - shift) * sizeof(u32));
-        __builtin_memcpy(out + FW - shift, line, (u32)shift * sizeof(u32));
+        rk_copy(out, line + shift, FW - shift);
+        rk_copy(out + FW - shift, line, shift);
     }
 }
 

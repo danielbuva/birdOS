@@ -95,7 +95,7 @@ static void bs_short(const char *name, char *out) {
 /* The short name twice as large: the letters drawn aside, then scaled. */
 static void bs_large_text(int cx, int cy, const char *text, u32 tone) {
     static u32 aside[96 * 36];
-    static u8 mask[96 * 36], big[192 * 72];
+    static u8 mask[96 * 36], big[192 * 72] __attribute__((aligned(8)));
     static char made[16]; /* the letters now in `big`: drawn five times over */
     u32 same = 0U;
     while (same < sizeof(made) - 1U && text[same] && text[same] == made[same]) same++;
