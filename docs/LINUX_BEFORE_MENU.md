@@ -249,7 +249,13 @@ reads them. [`files_later`](../tools/system/files-later.patch) makes them 100 ms
 - **What the menu program reads:** the loader's mark in `/chosen`. That folder and the tree's root have their files from the start.
 - **Who adds a file** to a device's `power` folder, as USB does, gets the folder at once. A device that goes before its folder was made is only struck from the list.
 
-`tree_files_late` (row 7) moved half of these files to another core, but waited for them before `/init`, and one start in eight came late. Don't turn both on.
+`tree_files_late` (row 7) moved half of these files to another core, but waited for them before `/init`, and one start in eight came late. The recipe refuses both at once.
+
+- **What the wait costs:** nothing that can be seen. bird-init asks about 250 ms after `/init`, long after the files are there, and the question takes 0.014 ms
+  (G, one instruction a nanosecond). If somebody asks sooner, the files are made at once, in 4.8 ms, and the 100 ms aren't sat out. bird-init's log has a mark after it,
+  `boot-mark files-later-done`.
+- **The one gap known:** a driver that offers a latency tolerance (`dev_pm_qos_expose_latency_tolerance`) in the very moment its `power` folder is made could be told
+  "exists already". No driver for a part of the RG34XX-SP does that.
 
 ### Files in /dev
 

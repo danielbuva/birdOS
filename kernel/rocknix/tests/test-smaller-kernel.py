@@ -19,22 +19,26 @@ PATCHES = {
                                     "drivers/of/kobj.c", "fs/sysfs/file.c", "fs/sysfs/group.c", "fs/sysfs/sysfs.h",
                                     "include/linux/files_later.h", "init/main.c"]),
     "a53_plain": ("a53-plain", None),
-    "drop_unreached": ("drop-unreached", ["arch/arm64/Kconfig", "arch/arm64/kernel/vmlinux.lds.S"]),
 }
 for switch, (name, files) in PATCHES.items():
     assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["0"], switch
-    assert RECIPE.count(f'[ "${switch}" = 0 ] || recipe_patch "$recipe/{name}.patch" -p1 --fuzz=0\n') == 1, switch
+    line = f'recipe_patch "$recipe/{name}.patch" -p1 --fuzz=0\n'
+    assert RECIPE.count(line) == 1, switch
+    assert f'[ "${switch}" = 0 ] || {line}' in RECIPE or switch == "files_later", switch
     patch = (ROOT / f"tools/system/{name}.patch").read_text()
     assert files is None or re.findall(r"^\+\+\+ b/(\S*)", patch, re.M) == files, name
 assert re.findall(r"^boot_waits=(.*)$", RECIPE, re.M) == ["0"], "a test kernel's log, in no build"
 order = [RECIPE.index(f"/{name}.patch") for name in ("driver-match", "sysfs-activate", "boot-order", "nodes-beside", "start-names")]
 assert order == sorted(order), "the patches build on each other"
+# Both would move the files of the device tree.
+step = RECIPE.split('if [ "$files_later" = 1 ]; then', 1)[1].split("\nfi\n", 1)[0]
+assert '[ "$tree_files_late" = 0 ] || {' in step and "exit 1" in step and "/files-later.patch" in step
 # Files made after the menu: the loader's mark is there from the start, and bird-init waits for all others.
 patch = (ROOT / "tools/system/files-later.patch").read_text()
 assert "np == of_root || np == of_chosen" in patch and "__ATTR_RO(files_later)" in patch
 init = (ROOT / "tools/system/bird-init.c").read_text()
 prepare = init.split("static void prepare(void)\n", 1)[1].split("\n}\n", 1)[0]
-assert prepare.index("early_mounts();") < prepare.index('"/sys/kernel/files_later"')
+assert prepare.index("early_mounts();") < prepare.index('"/sys/kernel/files_later"') < prepare.index('boot_mark("files-later-done")')
 
 assert re.findall(r"^on_demand=(.*)$", RECIPE, re.M) == ["0"]
 step = RECIPE.split('if [ "$on_demand" = 1 ]; then', 1)[1].split("\nfi\n", 1)[0]

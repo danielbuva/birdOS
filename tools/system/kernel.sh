@@ -349,7 +349,10 @@ drop_unreached=0
 [ "$nodes_beside" = 0 ] || recipe_patch "$recipe/nodes-beside.patch" -p1 --fuzz=0
 [ "$start_names" = 0 ] || recipe_patch "$recipe/start-names.patch" -p1 --fuzz=0
 [ "$driver_bits" = 0 ] || recipe_patch "$recipe/driver-bits.patch" -p1 --fuzz=0
-[ "$files_later" = 0 ] || recipe_patch "$recipe/files-later.patch" -p1 --fuzz=0
+if [ "$files_later" = 1 ]; then
+    [ "$tree_files_late" = 0 ] || { echo "files_later and tree_files_late move the same files" >&2; exit 1; }
+    recipe_patch "$recipe/files-later.patch" -p1 --fuzz=0
+fi
 [ "$a53_plain" = 0 ] || recipe_patch "$recipe/a53-plain.patch" -p1 --fuzz=0
 [ "$drop_unreached" = 0 ] || recipe_patch "$recipe/drop-unreached.patch" -p1 --fuzz=0
 # Take over the core that helped the loader unpack this kernel. Only a kernel file

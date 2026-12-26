@@ -1542,8 +1542,10 @@ static void prepare(void)
     char all;
     if (later >= 0 && read(later, &all, 1) != 1)
         say("files_later: %s", strerror(errno));
-    if (later >= 0)
+    if (later >= 0) {
         close(later);
+        boot_mark("files-later-done");
+    }
 }
 
 static int control_socket(void)
