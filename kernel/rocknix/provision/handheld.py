@@ -1074,6 +1074,8 @@ def main(argv):
     if argv[:2] == ["part", "forget"] and len(argv) == 2 or \
             argv[:1] == ["part"] and len(argv) == 3 and argv[1] in ("delete", "add"):
         return part(Card(), *argv[1:])
+    if argv[:1] == ["downloads"] and len(argv) == 2:  # The list of jobs; the argument is bird-scope.
+        return wireless.downloads(Card(), argv[1], Path(__file__).resolve().parent.parent)
     if argv[:1] == ["fetch"] and len(argv) == 2:  # The job (bird-jobs.h); the argument says for which release.
         return wireless.fetch_update(Card(console=wireless.Quiet()))
     if argv and not (argv[0] == "apply" and len(argv) == 3):

@@ -17,6 +17,7 @@ import threading
 import time
 import types
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 import zipfile
 
@@ -694,6 +695,67 @@ exit {status}
             return result
         with patch.object(owner, operation, die):
             os._exit(0 if self.job() == 0 else 92)
+
+
+class Downloads(unittest.TestCase):
+    """Manage > Software > Downloads: the list, pause and cancel."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for name, value in (("JOBS", self.root/"jobs"), ("STATUS", self.root/"status")):
+            patcher = patch.object(w, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        put(self.root, "jobs/update", b"v2\n")
+        put(self.root, "jobs/app-clock", b"all\n1 0 0\n")
+        put(self.root, "data/Bird/apps/installed.tsv", b"bird-apps 1\napp\tclock\t1\t1.0\t5\tClock\nend\t1\n")
+        put(self.root, "data/Bird/update/2-9.part", b"x")
+        put(self.root, "status", b"update\trunning\t42\n")
+
+    def use(self, *steps, yes=True):
+        """Open the screen and press; each step is one look at the buttons."""
+        steps, shown, ran = [[code] for code in steps]+[[w.B]], [], []
+        pipe = os.pipe()
+        self.addCleanup(lambda: [os.close(end) for end in pipe])
+        os.write(pipe[1], b"x")
+        console = SimpleNamespace(pad=pipe[0], drain=lambda: None, show=lambda *lines: shown.append(lines),
+                                  presses=lambda: steps.pop(0), ask=lambda *lines: yes)
+        card = SimpleNamespace(console=console, data=self.root/"data")
+        with patch.object(w.subprocess, "Popen", lambda args, **kwargs: ran.append(args[2])), \
+                patch.object(w.subprocess, "run", lambda args, **kwargs: ran.append(args[2])):
+            self.assertEqual(w.downloads(card, "scope", "release"), 0)
+        return shown, ran
+
+    def job(self, name):
+        path = self.root/"jobs"/name
+        return path.read_text() if path.exists() else None
+
+    def test_the_list_pause_go_on_and_cancel(self):
+        shown, ran = self.use()
+        self.assertEqual(shown[0][2:4], ("> CLOCK  WAITS ITS TURN <", "NEW VERSION  42%"))
+        self.assertEqual(ran, ["run"])
+        for lines in shown:
+            self.assertTrue(all(len(line) <= 40 for line in lines), lines)
+        shown, ran = self.use(w.A)
+        self.assertEqual((self.job("app-clock"), ran), ("all\n0 0 1\n", ["run", "stop", "run"]))
+        self.assertIn("A  GO ON", shown[-1][-1])
+        self.use(w.A)
+        self.assertEqual(self.job("app-clock"), "all\n0 0 0\n")
+        self.use(w.DOWN, w.X, yes=False)
+        self.assertEqual(self.job("update"), "v2\n")
+        shown, _ = self.use(w.DOWN, w.X)
+        self.assertEqual((self.job("update"), (self.root/"data/Bird/update").exists()), (None, False))
+        self.use(w.X)
+        self.assertIn("NOTHING IS DOWNLOADING", self.use()[0][0])
+
+    def test_a_failed_one_is_tried_again(self):
+        put(self.root, "jobs/app-clock", b"all\n3 0 0\n")
+        shown, _ = self.use(w.A)
+        self.assertIn("A  TRY AGAIN", shown[0][-1])
+        self.assertLessEqual(len(shown[0][-1]), 40)
+        self.assertEqual(self.job("app-clock"), "all\n0 0 0\n")
 
 
 class Release(unittest.TestCase):

@@ -390,6 +390,104 @@ def pending(card):
     return False
 
 
+# ---- Manage > Software > Downloads ----
+B, A, X, UP, DOWN = 304, 305, 308, 544, 545  # By the printed letters, then the D-pad.
+ROWS = 6
+SAID = {"waiting": "WAITING FOR WI-FI", "battery": "CHARGE FIRST", "failed": "DID NOT WORK", "stuck": "DID NOT WORK",
+        "queued": "WAITS ITS TURN", "paused": "PAUSED"}
+
+
+def apps(data):
+    """The names of the card's apps, as its store lists them."""
+    with contextlib.suppress(OSError, ValueError):
+        for line in (data/"Bird/apps/installed.tsv").read_text().splitlines():
+            row = line.split("\t")
+            if row[0] == "app" and len(row) > 5:
+                yield row[1], row[5]
+
+
+def waiting_jobs(data):
+    """(job file, name on screen, state, percent, its argument), as the runner last said it."""
+    said = {}
+    with contextlib.suppress(OSError, ValueError):
+        for line in STATUS.read_text().splitlines():
+            name, state, percent = line.split("\t")
+            said[name] = state, int(percent)
+    names, found = dict(apps(data)), []
+    for path in sorted(JOBS.iterdir()) if JOBS.is_dir() else ():
+        if path.name != "update" and not (path.name.startswith("app-") and "." not in path.name):
+            continue
+        try:
+            argument, _, counts = path.read_text().partition("\n")
+            fails, stalls, paused = [*map(int, counts.split()), 0, 0, 0][:3]
+        except (OSError, ValueError):
+            continue
+        state, percent = said.get(path.name, ("queued", 0))
+        state = "paused" if paused else "failed" if fails >= 3 else "stuck" if stalls >= 10 else \
+            "queued" if state == "paused" else state
+        title = "NEW VERSION" if path.name == "update" else names.get(path.name[4:], path.name[4:])
+        found.append((path, title.upper(), state, percent, argument))
+    return found
+
+
+def page(jobs, at):
+    if not jobs:
+        return ("DOWNLOADS", "", "NOTHING IS DOWNLOADING", "", "B  GO BACK")
+    first = min(max(at - ROWS//2, 0), max(len(jobs) - ROWS, 0))
+    rows = [f"{title[:16]}  {SAID.get(state, f'{percent}%')}" for _, title, state, percent, _ in jobs[first:first+ROWS]]
+    rows[at - first] = f"> {rows[at - first]} <"
+    state = jobs[at][2]
+    act = "A  GO ON" if state == "paused" else "A  TRY AGAIN" if state in ("failed", "stuck") else "A  PAUSE IT"
+    return ("DOWNLOADS", "", *rows, "", f"{act}  X  CANCEL IT  B  GO BACK")
+
+
+def downloads(card, client, release, seconds=300):
+    """The list, with pause and cancel. The runner goes on meanwhile, and is
+    stopped only while this changes one of its files."""
+    console, at, shown = card.console, 0, None
+    run = [client, "jobs", "run", str(release)]
+    start = lambda: subprocess.Popen(run, stdin=subprocess.DEVNULL, start_new_session=True)
+    if console.pad is None:
+        return 0
+    start()
+    console.drain()
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        jobs = waiting_jobs(card.data)
+        at = min(at, max(len(jobs) - 1, 0))
+        if page(jobs, at) != shown:
+            shown = page(jobs, at)
+            console.show(*shown)
+        if not select.select([console.pad], [], [], 1)[0]:
+            continue
+        end = time.monotonic() + seconds
+        for code in console.presses():
+            if code == B:
+                return 0
+            if code in (UP, DOWN) and jobs:
+                at = (at + (1 if code == DOWN else -1)) % len(jobs)
+            elif code in (A, X) and jobs:
+                path, title, state, _, argument = jobs[at]
+                if code == X and not console.ask(f"CANCEL {title}?", "", "A  YES", "B  NO"):
+                    shown = None
+                    break
+                subprocess.run([client, "jobs", "stop"], check=False)
+                if code == X:
+                    u.erase([path])
+                    if path.name == "update":
+                        u.clear(card.data/FOLDER)
+                elif path.is_file():  # Not one that ended a moment ago.
+                    paused = 0 if state in ("paused", "failed", "stuck") else 1
+                    temp = path.with_name(path.name+".new")
+                    temp.write_text(f"{argument}\n0 0 {paused}\n")
+                    os.replace(temp, path)
+                    STATUS.unlink(missing_ok=True)  # What it said about this one is old.
+                start()
+                shown = None
+                break
+    return 0
+
+
 class Quiet:
     """The screen and buttons of a job: none."""
     pad = None
