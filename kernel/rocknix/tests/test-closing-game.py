@@ -37,10 +37,14 @@ def box(shown, usual):
     return min(columns), rows[0], max(columns) + 1, rows[-1] + 1
 
 
-def run(tmp, film, name, script, closing=GAME, many=0, ready=True, watched=True):
+def run(tmp, film, name, script, closing=GAME, many=0, ready=True, watched=True, notifications=None):
     """What the menu did: where it ended, its frames by number, and the noted ones."""
     at = tmp/name
     make_card(at/"storage")
+    if notifications:
+        state = at/"storage/bird-data/Bird/state"
+        state.mkdir(parents=True, exist_ok=True)
+        (state/"notifications").write_text(notifications)
     if many:
         for number in range(many):
             (at/f"storage/roms/FC/Zz {number:02}.nes").write_bytes(b"\0" * 512)
@@ -153,6 +157,9 @@ def check(tmp, look):
     told = go("told", said + "100 N notice 3000 box-art-finished\n1000 p twice\n100 N notice 3000 no-such-word\n1000 p unknown\n",
               closing=None)
     assert told["at"]("first") != told["at"]("over") == told["at"]("twice") == told["at"]("unknown")
+    # Settings > System > Notifications, off: nothing is said.
+    silent = go("silent", said, closing=None, notifications="off")
+    assert silent["at"]("first") == silent["at"]("over") == told["at"]("over")
     # A notice doesn't push a warning out, it comes after it. The other way round it does.
     first = go("first", "600 .\n400 N warning 3000 wifi-disconnected\n700 p warning\n100 N notice 3000 update-available\n"
                "700 p still\n3500 p next\n4000 p over\n", closing=None)

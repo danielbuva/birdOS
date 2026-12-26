@@ -207,6 +207,7 @@ row	manage-system-lock	moved to manage-system-menulock-mode; nothing is released
 row	manage-system-menulock
 row	manage-system-menulock-code
 row	manage-system-menulock-mode
+row	manage-system-notifications
 row	manage-system-report
 row	manage-system-storage
 row	manage-system-storage-cards
@@ -284,6 +285,7 @@ setting	menu-dim D11
 setting	menu-sound both
 setting	menu-sound clicks
 setting	menu-sound music
+setting	notifications off
 setting	off-after 240
 setting	off-after 30
 setting	off-after 5

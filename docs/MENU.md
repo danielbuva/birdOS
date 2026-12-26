@@ -184,6 +184,27 @@ Every look that shows a battery has them. Avocet, Cormorant, Egret, Heron, Merli
 Siskin and Toucan show no status. Looks with a clock also have a row for it. Not built: a download or music mark, and
 the order of the marks.
 
+## Notifications
+
+Settings > System > Notifications, on by default. Off hides the notes that appear by themselves and only inform.
+It does not hide a warning that progress could be lost, or the answer to something you just pressed.
+
+| Note | Who draws it | Off |
+| --- | --- | --- |
+| Update available, download finished, Wi-Fi disconnected, box art finished | [The toast](#the-toast), in the menu | Hidden |
+| Achievement unlocked, mastery, progress, the line at a game's start | RetroArch | Hidden; the achievements app still lists them |
+| A save is not on the card, save questions, who is playing, second card out | A screen of its own | Shows |
+| Battery empty, a menu or theme that stopped | A screen of its own | Shows |
+| The screen-time limit coming up, an alarm | RetroArch or the clock | Shows: someone set it |
+| Closing, Opening, game switched, D-pad as stick, clip saved, volume and brightness | The menu or the game | Shows: it answers a press |
+| The box art question | The scraper, once | Shows: it asks, it does not tell |
+
+- **A new note** that only informs goes through `bird_notice` ([The toast](#the-toast)) or, over a game, reads
+  `Bird/state/notifications` where the game is set up. `toast_say` inside the menu is for answers and warnings.
+- **Apps' own notes** use `bird_notice`, so they follow it.
+- **Cost:** nothing before the menu and nothing while a game runs. The file is read when a note arrives, and at
+  the launch of a game with achievements on.
+
 ## The level bar
 
 Volume and brightness, our own, everywhere. Written and run on a computer, **on no unit**.

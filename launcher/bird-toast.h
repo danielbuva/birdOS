@@ -292,7 +292,10 @@ static __attribute__((noinline, minsize)) void toast_receive(void) {
     }
     (void)read_small_file(TOAST_FILE, line, sizeof(line));
     fixed_unlink(TOAST_FILE);
-    if (menu_lock == MENU_LOCK_KIDS) return;
+    /* Every other program's note comes through here, so this is where Settings >
+     * System > Notifications decides (docs/MENU.md, Notifications). All four only
+     * inform. One that warns of lost progress would have to pass when off. */
+    if (menu_lock == MENU_LOCK_KIDS || read_setting(SETTING_NOTIFICATIONS) == 1U) return;
     while (line[at] && line[at] != ' ') at++;
     while (line[at] == ' ') at++;
     for (; line[at] >= '0' && line[at] <= '9'; at++) stay = stay * 10U + (u32)(line[at] - '0');

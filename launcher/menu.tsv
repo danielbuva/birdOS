@@ -88,6 +88,7 @@ manage.applications.emulators	EMULATORS	open	emulators
 manage.players	PROFILES	open	players
 manage.system	SYSTEM	page
 manage.system.language	LANGUAGE	setting	language
+manage.system.notifications	NOTIFICATIONS	setting	notifications
 manage.system.time	DATE & TIME	later
 manage.system.updates	SOFTWARE UPDATE	open	update
 manage.system.storage	STORAGE	page
@@ -207,6 +208,8 @@ haptics	word	9	9	LEFT AND RIGHT CHANGE IT
 haptics	word	10	10	LEFT AND RIGHT CHANGE IT
 keep-playing	word	ON		LISTEN KEEPS PLAYING AFTER YOU LEAVE
 keep-playing	word	OFF	off	LISTEN STOPS WHEN YOU LEAVE
+notifications	word	ON		UPDATES, DOWNLOADS AND MORE
+notifications	word	OFF	off	ONLY WARNINGS STILL SHOW
 lid-sound	word	ON		KEEPS PLAYING AUDIO WHEN THE LID IS CLOSED
 lid-sound	word	OFF	off	THE HANDHELD SLEEPS AND YOUR AUDIO IS PAUSED
 pip	word	ON		PLAY A VIDEO OVER A GAME, FROM THE IN-GAME MENU
