@@ -1286,9 +1286,9 @@ static void screen(void)
             bool itself = setting() != OFF;     /* never asked reads as on: docs/SCRAPER.md */
             const char *help = is_full || phone_answer == 69 ? "B BACK"
                 : phone_answer == 78 ? "A JOIN WI-FI   B BACK" : problem ? "A TRY AGAIN   B BACK"
-                : over ? nothing || bad ? itself ? "X SHOW THEM   " AUTO_ON "   B BACK" : "X SHOW THEM   " AUTO_OFF "   B BACK"
-                : itself ? AUTO_ON "   B BACK" : AUTO_OFF "   B BACK"
-                : itself ? AUTO_ON "   B STOP, KEEPS WHAT IS DONE" : AUTO_OFF "   B STOP, KEEPS WHAT IS DONE";
+                : over ? nothing || bad ? itself ? HELP_SHOW_ON : HELP_SHOW_OFF
+                : itself ? HELP_ON : HELP_OFF
+                : itself ? HELP_STOP_ON : HELP_STOP_OFF;
             static const char *shown;
             if (fresh || shown != help)
                 kit_help(shown = help);
