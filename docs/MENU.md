@@ -344,6 +344,9 @@ For all of them:
 - **The files** are the scraper's, read with [bird-art.h](../apps/scraper/bird-art.h) and drawn as they are
   beside the list, at most 288 by 272. A larger picture counts as none. A system can have up to 65,536 entries
   in its picture table. The menu reads the newest complete copy and checks its sum before using it.
+- **Mixed lists** can keep a table for each of the nine visible rows and one more for screenshots.
+  Together the tables use up to 4 MiB plus one page. A missing table also gets a spot so a step to the
+  next game can skip a failed lookup. Leaving the lists or replacing the catalog clears them.
 - **Code:** `launcher/bird-pictures.h`. The open menu is composed out of sight and copied, so the slide draws no text twice.
 
 ## Sounds, screensaver and clips

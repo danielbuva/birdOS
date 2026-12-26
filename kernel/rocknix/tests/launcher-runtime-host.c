@@ -162,6 +162,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
                    /* the copy behind the screensaver and the quick panel */
                    (a0 == (long)saver_hold && a1 == sizeof(saver_hold)) ||
                    (a0 == (long)quick_ready && a1 == sizeof(quick_ready)) ||
+                   (a0 == (long)art_tables && a1 == sizeof(art_tables)) ||
                    ((a0 == (long)catalog_runtime_storage[0] ||
                      a0 == (long)catalog_runtime_storage[1]) &&
                     a0 != (long)catalog_runtime_storage[catalog_runtime_slot] &&
@@ -4408,6 +4409,47 @@ static int run_art_table_tests(void) {
         ok &= check(!picture_width, "a short picture left a cover on screen");
     }
     close_art();
+    /* A page of Favorites can alternate systems. A game page checks
+     * for a screenshot even on a card that has none. */
+    const long pair[] = {TEST_ART_A, -ENOENT, TEST_PIX, -ENOENT, -ENOENT,
+                         TEST_ART_A, -ENOENT, TEST_PIX};
+    reset_fake_file(-ENOENT, 0, 0);
+    fake_close_calls = 0;
+    set_fake_open_script(pair, 8U);
+    storage_ready = 0;
+    ok &= check(!open_art("GREEN") && !fake_open_calls, "a cover was requested before storage");
+    storage_ready = 1;
+    ok &= check(open_art("GREEN") && !open_art("GREEN.snap") && open_art("BLUE"),
+                "the first pictures in a mixed list were missed");
+    u64 total = test_art[0].bytes;
+    forget_pictures(); /* the quick panel closed */
+    ok &= check(open_art("GREEN") && !open_art("GREEN.snap") && open_art("BLUE") &&
+                fake_open_calls == 8U && test_art[0].bytes == total,
+                "alternating systems or a missing screenshot reread a table");
+    close_art();
+    ok &= check(fake_close_calls == 4U, "leaving the list kept a picture file open");
+
+    /* Three full tables cannot all fit. The third replaces the first.
+     * The first must be read again, the second must still have its own
+     * dimensions and pixels, and all open files must be closed once. */
+    static const char *const names[] = {"FIRST", "FIRST.snap", "THIRD"};
+    fake_close_calls = 0;
+    for (u32 i = 0; i < 3U; i++) {
+        table.entries[ART_MAX_ENTRIES - 1U].width = (u16)(8U + i);
+        table.head.sum = art_sum(&table.head);
+        reset_fake_file(-ENOENT, 0, 0);
+        set_fake_open_script(files, 3U);
+        ok &= check(open_art(names[i]), "a full table failed to open");
+    }
+    reset_fake_file(-ENOENT, 0, 0);
+    const struct art_entry *kept = open_art(names[1]) ? art_find(current_art->table, target) : NULL;
+    ok &= check(kept && kept->width == 9U && !fake_open_calls,
+                "wrapping lost the other complete table");
+    ok &= check(!open_art(names[0]) && fake_open_calls == 2U,
+                "a discarded table still pointed to another system's covers");
+    close_art();
+    ok &= check(fake_close_calls == 9U, "a replaced table kept a picture file open");
+
     table.head.count = ART_MAX_ENTRIES + 1U;
     test_art[0].bytes = 0U;
     reset_fake_file(-ENOENT, 0, 0);
@@ -7734,12 +7776,14 @@ static int run_card_catalog_tests(void) {
                         "a press did not postpone the new list");
         }
 
+        reset_fake_file(-ENOENT, 0, 0);
+        ok &= check(!open_art("EXTRA") && current_art, "a missing table was not remembered");
         /* A torn file changes nothing on the screen. */
         reset_fake_file(FAKE_FD, 0, 0);
         fake_payload = grown;
         fake_payload_bytes = grown_bytes - 1U;
         refresh_card_catalog();
-        ok &= check(catalog.pool == pool && selection == 1U && !catalog_refresh_ms,
+        ok &= check(catalog.pool == pool && selection == 1U && !catalog_refresh_ms && current_art,
                     "a torn list replaced the one in use");
 
         reset_fake_file(FAKE_FD, 0, 0);
@@ -7747,7 +7791,7 @@ static int run_card_catalog_tests(void) {
         fake_payload_bytes = grown_bytes;
         drops = fake_drop_calls;
         refresh_card_catalog();
-        ok &= check(catalog.pool != pool && catalog.entry_count == 8U &&
+        ok &= check(catalog.pool != pool && catalog.entry_count == 8U && !current_art &&
                         fake_drop_calls > drops && !fake_drop_invalid,
                     "the new list was not taken, or the old one was kept in memory");
         ok &= check(view == VIEW_GAMES && selection == 2U &&

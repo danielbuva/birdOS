@@ -9126,6 +9126,7 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
     catalog_runtime_active = 1;
     catalog_runtime_slot = slot;
     log_catalog_load("card-changed", bytes);
+    close_art();
     forget_pictures();
     follow_catalog_change(&previous);
     refresh_menu();

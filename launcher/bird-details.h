@@ -79,10 +79,10 @@ static __attribute__((noinline, minsize)) void details_arrows(int *x, const char
 }
 
 /* The game's screenshot, in a store of its own beside the boxes'
- * (SYSTEM.snap). Opening it puts that table in place of the boxes'. */
+ * (SYSTEM.snap). */
 static __attribute__((noinline, minsize)) int details_shot(u32 item, struct art_entry *to) {
     const char *path = catalog_entry_path(item);
-    char system[sizeof(art_system)];
+    char system[sizeof(current_art->name)];
     const struct art_entry *entry;
     if (!string_starts_with(path, CATALOG_GAME_ROOT "/") || !art_system_of(path, system))
         return 0;
@@ -90,7 +90,7 @@ static __attribute__((noinline, minsize)) int details_shot(u32 item, struct art_
     if (length + 6U > sizeof(system)) return 0;
     (void)append_text(system, (u32)length, ".snap");
     if (!open_art(system)) return 0;
-    entry = art_find(art_table, art_hash(path));
+    entry = art_find(current_art->table, art_hash(path));
     if (!entry || !entry->width || !entry->height || entry->width > PICTURE_MAX_WIDTH ||
         entry->height > PICTURE_MAX_HEIGHT)
         return 0;
