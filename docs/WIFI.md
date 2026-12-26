@@ -15,32 +15,46 @@ Wi-Fi stays in the configurator's `hidden` list
 
 ## What a person does
 
-1. Manage > Network > Wi-Fi. The screen says "Looking for networks" while the radio
-   starts, then adds nearby networks as they are found: the connected one
-   first, then by signal. The highlight stays on its network while the list
-   grows, and a network can be picked before the scan has ended. Open networks say OPEN. Enterprise (802.1X), WEP and OWE networks
-   are greyed out with "This one needs a sign-in birdOS can't do yet".
-2. A on a network. An open one connects at once. Otherwise an on-screen
-   keyboard asks for the password: three pages (lower case, upper case,
-   symbols) that together hold every printable ASCII character, plus SPACE,
-   DELETE and JOIN. A types, B deletes, Y changes page, X hides the
-   password, START joins. B on an empty password goes back to the list.
-3. "Connected to ..." and A to finish, or "Couldn't connect to ... Check the
-   password, or move closer to the router", where A brings the keyboard back with the
-   password still typed. A network that was never seen in the 15 s before the join says
-   "Can't see ..." instead, and a radio that isn't there says "Wi-Fi didn't start".
-4. X opens MORE: "Join a hidden network", which asks for its exact name and then its password
+1. Manage > Network > Wi-Fi. The line above the list says what the handheld is on: "Connected to ...", "Connecting..."
+   or "Not connected". The screen says "Looking for networks" while the radio starts, then adds nearby networks as they
+   are found: the connected one first, then by signal. The highlight stays on its network while the list grows, and a
+   network can be picked before the scan has ended. Networks are marked CONNECTED, SAVED or OPEN. Enterprise (802.1X),
+   WEP and OWE networks are greyed out with "This one needs a sign-in birdOS can't do yet".
+2. A on the connected one says how strong the signal is. A on a saved one connects with no password; if that fails, A
+   asks for the new password. An open one connects at once. Otherwise an on-screen keyboard asks for the password: three
+   pages (lower case, upper case, symbols) that together hold every printable ASCII character, plus SPACE, DELETE and
+   JOIN. A types, B deletes, Y changes page, X hides the password, START joins. B on an empty password goes back to the
+   list.
+3. "Connected to ..." and A to finish, or "Couldn't connect to ... Check the password, or move closer to the router",
+   where A brings the keyboard back with the password still typed. A network that was never seen in the 15 s before the
+   join says "Can't see ..." instead, and a radio that isn't there says "Wi-Fi didn't start".
+4. X opens MORE: "Turn Wi-Fi off" (or on), "Join a hidden network", which asks for its exact name and then its password
    (empty for an open one), and the saved networks, where A asks once and then forgets one.
-   In source since 2026-12-23, host-tested, on no unit.
-5. Leaving the screen turns the radio off again before the menu returns.
-   PortMaster uses the saved network automatically from then on.
+
+## On until switched off
+
+Joining or connecting switches Wi-Fi on (`Bird/state/wifi-on`), and it then stays on:
+
+- Leaving the screen, an app or PortMaster only lets go (`bird-network.sh stop`); the services and the radio stay, and
+  whoever asks next finds it connected and does not wait.
+- After a restart PID 1 runs `wifi-start` once the menu and applications are up, and NetworkManager joins the saved
+  network by itself. Without the switch file nothing runs.
+- Sleep blocks the radio and wake unblocks it. With music playing on behind a closed lid it stays on.
+- Playing together over the direct link needs the radio alone: it takes Wi-Fi down and brings it back afterwards.
+- "Turn Wi-Fi off" takes everything down and it stays down.
+
+The Menu panel's Wi-Fi row says connected, not connected or off, in every look. The plain menu also shows a small mark
+beside the battery while joined, refreshed when the battery is read (up to 40 s late); the other looks don't draw it yet.
+
+What staying on costs is not measured: the radio in its power save between the router's beacons, and D-Bus, iwd,
+NetworkManager, the resolver and the clock service resident, also while a game runs.
 
 ## How it works
 
 | Part | Where | What it does |
 | --- | --- | --- |
 | Menu entry | `launcher/bird-launcher.c` | Manage > Network > WI-FI ([the tree](MENU.md)), Tools > WI-FI up to build 15. Exits with action 21 |
-| Supervisor | `kernel/rocknix/stock-root/supervisor.sh` `run_wifi` | Runs `bird-input-tester --wifi`, then `bird-network.sh stop`. Returns at once on a card without NetworkManager |
+| Supervisor | `kernel/rocknix/stock-root/supervisor.sh` `run_wifi` | Runs `bird-input-tester --wifi`, then `bird-network.sh stop` (which keeps Wi-Fi that is switched on). Returns at once on a card without NetworkManager |
 | Screen | `launcher/bird-wifi-screen.h`, inside `bird-input-tester` | List, keyboard, messages. Runs `bird-network.sh` and reads its one answer |
 | List | `launcher/bird-wifi-radio.h`, inside the same program | Asks the kernel for scans over nl80211, without iwd, NetworkManager or `iw`. Channels 1, 6 and 11 first, then the other 2.4 GHz and non-DFS 5 GHz ones, then 12, 13 and DFS |
 | Radio work | `kernel/rocknix/stock-root/bird-network.sh` `wifi-start`, `wifi-join`, `wifi-scan` | Starts the stack behind the list, writes and connects a profile. `wifi-scan` is the slower list, used only when the kernel can't be asked |
@@ -129,10 +143,8 @@ a handheld: B41.
 
 ## Against the priorities
 
-- **Latency.** Nothing runs at boot or in the menu: no service, scan or
-  file read until a person picks Manage > Network > Wi-Fi. 
-  Leaving the screen waits for `bird-network.sh stop` (it confirms the
-  stack and radio are down, normally well under a second; measure on C).
+- **Latency.** Nothing runs before the menu. With Wi-Fi switched on, the stack starts after applications are ready.
+  Switched off, leaving the screen waits for `bird-network.sh stop` (normally well under a second; measure on C).
 - **Time to the list.** On C from RAM (2026-12-23, build 13, n=2 opens): first
   names after 1.2 s, all seven rows of the screen after 1.2 and 2.2 s. The
   fixed script alone took 11.3 s, because IWD scans only about 5 s after it
@@ -140,12 +152,10 @@ a handheld: B41.
   11 s after they start, mostly while the password is typed; an open network
   picked that early waits for it. Leaving: 0.06 s to close, stack down after
   0.3 to 0.4 s.
-- **Memory.** No resident process. The screen is part of the on-demand
-  input tester: 16,752 bytes more on disk, nothing resident when closed.
-- **Battery.** The radio and the network stack run only while the screen is
-  open, as they already do around PortMaster. While on, the radio sleeps between
-  the router's beacons: that is the driver's default (source) and nothing here changes it.
-  It costs delay. nuubOS measured 65 to 95 ms of ping with it and 3.7 ms without
+- **Memory.** Switched off, no resident process. Switched on, the services listed above stay; not measured.
+- **Battery.** Switched off, the radio runs only while a screen or app uses it. Switched on, it sleeps between the
+  router's beacons (the driver's default) and is blocked in sleep; not measured.
+  Power save costs delay. nuubOS measured 65 to 95 ms of ping with it and 3.7 ms without
   on the same radio, so streaming and netplay should switch it off while they run.
   Its driver patch `0108` also wakes the radio for small transfers, which it saw
   crawl at 6 KB/s. Not tried here ([row 4](UPSTREAM_FIXES.md#take-next-in-this-order), B29).
@@ -174,9 +184,6 @@ changes that for one card.
   network gate (`nm-online`, profile activation and its recovery) and
   measuring it on C first. Dot's board task 37 is timing that gate now, so
   this stays a proposal until its numbers exist.
-- **Stop on leaving.** A person who joins and then opens PortMaster starts
-  the stack twice. Keeping it up for PortMaster would save that start but
-  leave the radio on for everyone else. Decide with the C timings.
 - **Not offered yet:** 802.1X, WEP, and a hidden network that takes only WPA3.
 - **A Wi-Fi-less card.** Wi-Fi is in the base today. The plan to make it a
   part a card can leave out is W1 to W3 in

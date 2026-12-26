@@ -309,6 +309,11 @@ static const struct service services[] = {
     /* Bluetooth that was left on comes back once the adapter can exist. */
     { .name = "bird-bluetooth", .kind = ONESHOT, .after = "bird-coldplug", .ignore_failure = true,
       .argv = ARGV("/usr/bin/bird-bluetooth", "start") },
+    /* Wi-Fi that was left switched on (docs/WIFI.md) comes back once the menu
+     * and applications are up. The test is one look at the card's switch file. */
+    { .name = "bird-wifi", .kind = ONESHOT, .after = "bird-coldplug bird-last-game", .nice = 19,
+      .ignore_failure = true, .if_exists = "/storage/bird-data/Bird/state/wifi-on",
+      .argv = ARGV("/bin/bash", "/flash/bird/bird-network.sh", "wifi-start") },
     /* The network stack, from bird-network.sh. As with systemd's Type=dbus
      * and notify units, a start returns once the daemon is on the bus. */
     { .name = "systemd-rfkill", .kind = SIMPLE, .on_demand = true,

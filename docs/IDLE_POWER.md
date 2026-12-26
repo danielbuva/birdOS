@@ -42,9 +42,9 @@ Read in Linux 7.0.11, our patches and the device tree on 2026-12-23. All source,
   it never rests the link: chip and serial port stay on from `on` to `off`. A
   controller's own link can sleep between reports, which the controller asks for.
   Nothing to switch. Off is the saving, and [off is real](BLUETOOTH.md#design).
-- **In standby** both stay as they were. muOS stops both when it sleeps. Here
-  Wi-Fi runs only behind an open screen or app, and Bluetooth has to
-  reconnect a controller afterwards, so stopping it would cost the wake.
+- **In standby** Bluetooth stays as it was: muOS stops it when it sleeps, but a
+  controller would have to reconnect afterwards. Wi-Fi that is
+  [switched on](WIFI.md#on-until-switched-off) is blocked while asleep and comes back on wake.
 
 ## What still runs at the menu
 

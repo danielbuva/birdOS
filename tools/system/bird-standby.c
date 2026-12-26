@@ -764,6 +764,25 @@ static void unpark(void)
             set_level(online[i], 1);
 }
 
+/* Wi-Fi left switched on (docs/WIFI.md) rests while the handheld sleeps: the
+ * radio only, so it comes back with its services already there. */
+#define WIFI_SWITCH "/storage/bird-data/Bird/state/wifi-on"
+#define NETPLAY RUN "/netplay"
+
+static void wifi_rest(bool sleeping)
+{
+    /* struct rfkill_event: all wireless LAN radios, soft-blocked or not. */
+    const struct { uint32_t index; uint8_t type, op, soft, hard; } event = { 0, 1, 3, sleeping, 0 };
+    if (!exists(WIFI_SWITCH) || exists(NETPLAY))
+        return;
+    int fd = open("/dev/rfkill", O_WRONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0)
+        return;
+    if (write(fd, &event, sizeof(event)) != sizeof(event))
+        record("wifi-rest-failed");
+    close(fd);
+}
+
 static bool restore(void)
 {
     record("resume-request");
@@ -773,6 +792,7 @@ static bool restore(void)
     unpark();
     bool ok = sticks(true);
     ok &= resume_app();
+    wifi_rest(false);
     if (saved.sway)
         run(1000, false, SWAY, "-s", SWAY_SOCKET, "output * power on");
     record("provider-return");
@@ -1151,6 +1171,9 @@ static bool standby(enum policy policy, struct settings s)
         pause_app();
     }
     if (!off) {
+        /* Not while something plays on with the screen off: it may be streaming. */
+        if (!awake)
+            wifi_rest(true);
         boot_audio();
         mute();
         if (!waking())
