@@ -7,6 +7,8 @@ depends on it, and nothing in Blood ships.** Written by hand from the source, co
 - [handover.blood](handover.blood): one recording given to the chip three times. The processor clears the job headers and
   puts the tiler's descriptors back, flushes its cache and submits. The chip reads a header, works, writes "done" into it.
 - [events.blood](events.blood): set, wait and reset. In this driver an event is a kernel fence, handled at the submit.
+- [indices.blood](indices.blood): when a draw's indices may be looked through for the lowest and highest, and how long the
+  OpenGL driver may remember the answer.
 
 ## Result, 2026-12-26 (host, on no handheld)
 
@@ -37,11 +39,28 @@ depends on it, and nothing in Blood ships.** Written by hand from the source, co
 Needed, each found when taken out: the flush after the clearing, each submit waiting for the queue's last fence (all pictures
 of a program share one tiler heap), and the job holding the memory of a header of its own.
 
+### Indices
+
+| Looked through by | Written before the recording | Written before the submit, or between two | Written by the chip before the draw |
+| --- | --- | --- | --- |
+| The processor at the recording (`cpu_index`, patch 0036, off) | Right | **Old range** | **Old range** |
+| The processor at each submit | Right | Right | **Old range** |
+| The chip in the draw's own chain (upstream) | Right | Right | Right |
+
+- So a switch for all programs has to stay with the chip. Looking at the submit is right only where the driver knows that
+  nothing on the chip writes the buffer.
+- **`cpu_index` can also crash a program:** it keeps the memory's address when the index buffer is bound. A program that
+  unmaps the memory before the draw, which Vulkan allows, has it read there. It should look the address up at the draw.
+- **OpenGL (Mesa 24.0.9, [mesa-index.patch](../system/mesa-index.patch)):** ranges remembered in bytes are right for everything the
+  processor writes, also partly. Remembered in indices, as before the patch, an old range is reached in three steps.
+- **Left open there, and in Mesa 26.3.3:** indices written by a shader or by transform feedback don't make the driver forget. No game
+  that does this is known. It holds if binding such a buffer for writing by the chip forgets its ranges.
+
 ## What it leaves out
 
 - Whether "done" in a header is what the chip calls a fault. The trial of 0040 on a handheld has to say that.
 - Wrong contents of a job, shaders, page faults, the chip's own caches, a fault and the restart after it.
-- Drawing: descriptor tables, who may write indices until when, the order of the jobs inside one chain.
+- Drawing: descriptor tables, the order of the jobs inside one chain.
 - More than one recording between two runs of the same one, and other programs on the chip. The kernel gives each
   program its own memory.
 - That the kernel already puts the next job into the slot's second register while one runs. The chip still

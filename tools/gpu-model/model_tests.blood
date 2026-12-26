@@ -28,3 +28,17 @@ test "a header not held" { handover("a header not held", .{ replay: Replay.Fresh
 test "set wait reset" { events("set wait reset", .{}, false) }
 test "a program that sets late" { events("a program that sets late", .{ ops: [Op.Wait, Op.Reset, Op.Set, Op.Wait, Op.Reset, Op.Set], host_sets: true }, true) }
 test "a reset told early" { events("a reset told early", .{ polls: true }, true) }
+
+// When indices may be looked through.
+test "the chip reads" { range("the chip reads", .{ writes_late: true, chip_writes: true, unmaps: true }, false) }
+test "at recording, written before" { range("at recording, written before", .{ reader: Reader.AtRecording }, false) }
+test "at recording, written late" { range("at recording, written late", .{ reader: Reader.AtRecording, writes_late: true }, true) }
+test "at recording, unmapped" { range("at recording, unmapped", .{ reader: Reader.AtRecording, unmaps: true }, true) }
+test "at submit, written late" { range("at submit, written late", .{ reader: Reader.AtSubmit, writes_late: true }, false) }
+test "at submit, written by the chip" { range("at submit, written by the chip", .{ reader: Reader.AtSubmit, chip_writes: true }, true) }
+
+// The OpenGL driver's remembered ranges.
+test "remembered in bytes" { remembered("remembered in bytes", .{}, false) }
+test "remembered in indices" { remembered("remembered in indices", .{ in_bytes: false }, true) }
+test "a shader writes indices" { remembered("a shader writes indices", .{ chip_writes: true }, true) }
+test "a shader writes and it forgets" { remembered("a shader writes and it forgets", .{ chip_writes: true, chip_forgets: true }, false) }
