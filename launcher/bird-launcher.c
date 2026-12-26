@@ -7739,6 +7739,18 @@ static void reset_navigation_batch(struct navigation_batch *batch) {
     batch->active = 0;
 }
 
+/* A jump to a distant letter or a random game needs only its final row.
+ * A page can wrap several times in a short list. */
+static u32 moved_row(u32 row, u32 count, int direction, u32 steps) {
+    if (steps > count) steps %= count;
+    if (direction < 0) return (row < steps ? row + count : row) - steps;
+    if (direction > 0) {
+        row += steps;
+        if (row >= count) row -= count;
+    }
+    return row;
+}
+
 static void stage_selection_move(struct navigation_batch *batch,
                                  int direction, u32 steps) {
     u32 count = current_count();
@@ -7756,10 +7768,7 @@ static void stage_selection_move(struct navigation_batch *batch,
         batch->record_count = 0U;
         batch->active = 1;
     }
-    while (steps--) {
-        if (direction < 0) selection = selection > 0U ? selection - 1U : count - 1U;
-        if (direction > 0) selection = selection + 1U < count ? selection + 1U : 0U;
-    }
+    selection = moved_row(selection, count, direction, steps);
     if (view == VIEW_MENU) {
         setting_failed = 0;
     }

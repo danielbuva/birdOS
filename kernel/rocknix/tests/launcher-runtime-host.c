@@ -4351,6 +4351,30 @@ static int run_pending_launch_ui_tests(void) {
     return ok;
 }
 
+static int run_jump_tests(void) {
+    const u32 lengths[] = {1U, 2U, 5U, 9U, 10U, 39U, 1000U, 30000U, 65536U};
+    u32 seed = 27491U;
+    for (u32 i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+        u32 count = lengths[i];
+        for (u32 n = 0; n < 100U; n++) {
+            seed = seed * 1664525U + 1013904223U;
+            u32 from = seed % count;
+            u32 steps = n == 0U ? 0U : n == 1U ? count : n == 2U ? MENU_PAGE_ROWS
+                        : seed >> 16;
+            for (int d = -1; d <= 1; d++) {
+                u32 row = from;
+                for (u32 j = 0; j < steps; j++) {
+                    if (d < 0) row = row ? row - 1U : count - 1U;
+                    if (d > 0) row = row + 1U == count ? 0U : row + 1U;
+                }
+                if (!check(moved_row(from, count, d, steps) == row,
+                           "a jump landed on a different row than repeated presses")) return 0;
+            }
+        }
+    }
+    return 1;
+}
+
 static int run_navigation_batch_tests(void) {
     struct navigation_batch batch;
     struct input_event event;
@@ -7846,6 +7870,7 @@ int main(void) {
     ok &= run_choices_tests();
     ok &= run_ds_choice_tests();
     ok &= run_pending_launch_ui_tests();
+    ok &= run_jump_tests();
     ok &= run_navigation_batch_tests();
     ok &= run_resume_diagnostic_tests();
     ok &= run_menu_tree_tests();
