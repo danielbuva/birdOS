@@ -795,7 +795,6 @@ Y TRY AGAIN   B BACK	Y 重试   B 返回
 CONNECTING TO	正在连接到
 THIS CAN TAKE UP TO 30 SECONDS	最长可能需要30秒
 CONNECTED TO	已连接到
-SAVED. PORTMASTER WILL USE IT FROM NOW ON.	已保存。PORTMASTER 以后会使用它。
 A DONE	A 完成
 LEAVE THIS SCREEN AND OPEN IT AGAIN	请退出此屏幕再打开
 CAN'T SEE	看不到
@@ -1095,6 +1094,17 @@ Only while Wi-Fi is on anyway.	只在 Wi-Fi 已开启时进行。
 Never while you play.	游戏时绝不进行。
 A YES   B NO	A 是   B 否
 New games get theirs while Wi-Fi is on.	开着 Wi-Fi 时，新游戏会获得图片。
+TURN WI-FI OFF	关闭 WI-FI
+TURN WI-FI ON	打开 WI-FI
+CONNECTING...	正在连接...
+NOT CONNECTED	未连接
+SIGNAL: STRONG	信号: 强
+SIGNAL: FAIR	信号: 中
+SIGNAL: WEAK	信号: 弱
+IF ITS PASSWORD CHANGED, TYPE THE NEW ONE	如果密码改了，请输入新密码
+A TYPE PASSWORD   B BACK	A 输入密码   B 返回
+TURNING WI-FI OFF	正在关闭 WI-FI
+WI-FI STAYS ON UNTIL YOU TURN IT OFF	WI-FI 会一直开启，直到你关闭
 START SETTINGS   B BACK	START 设置   B 返回
 X SHOW THEM   START SETTINGS   B BACK	X 查看   START 设置   B 返回
 START SETTINGS   B STOP, SAVE AND QUIT	START 设置   B 停止，保存并退出
@@ -1130,3 +1140,9 @@ A SIGN IN   X MOVE   Y ON/OFF   B BACK	A 登录   X 移动   Y 开/关   B 返�
 A MOVE   Y ON/OFF   B BACK	A 移动   Y 开/关   B 返回
 SCRAPER SETTINGS	封面设置
 A CHANGE   B BACK	A 更改   B 返回
+WI-FI: ON	WI-FI：开
+YOUR SAVED NETWORKS ARE KEPT	已保存的网络会保留
+A TURN ON   B BACK	A 打开   B 返回
+Wi-Fi is off	Wi-Fi 已关闭
+WI-FI: OFF	WI-FI: 已关闭
+THIS CAN TAKE OVER A MINUTE	可能需要一分钟以上

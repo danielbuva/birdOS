@@ -795,7 +795,6 @@ Y TRY AGAIN   B BACK	Y 再試行   B 戻る
 CONNECTING TO	接続中：
 THIS CAN TAKE UP TO 30 SECONDS	最大30秒かかります
 CONNECTED TO	接続しました：
-SAVED. PORTMASTER WILL USE IT FROM NOW ON.	保存しました。今後PORTMASTERも使います。
 A DONE	A 完了
 LEAVE THIS SCREEN AND OPEN IT AGAIN	この画面を閉じて開き直してください
 CAN'T SEE	見つかりません：
@@ -1095,6 +1094,17 @@ Only while Wi-Fi is on anyway.	Wi-Fiがオンの時だけです。
 Never while you play.	プレイ中は行いません。
 A YES   B NO	A はい   B いいえ
 New games get theirs while Wi-Fi is on.	新しいゲームの画像はWi-Fiで届きます。
+TURN WI-FI OFF	WI-FIをオフにする
+TURN WI-FI ON	WI-FIをオンにする
+CONNECTING...	接続中...
+NOT CONNECTED	未接続
+SIGNAL: STRONG	信号: 強い
+SIGNAL: FAIR	信号: 中
+SIGNAL: WEAK	信号: 弱い
+IF ITS PASSWORD CHANGED, TYPE THE NEW ONE	パスワードが変わった場合は入力してください
+A TYPE PASSWORD   B BACK	A パスワード入力   B 戻る
+TURNING WI-FI OFF	WI-FIをオフにしています
+WI-FI STAYS ON UNTIL YOU TURN IT OFF	オフにするまでWI-FIはオンのままです
 START SETTINGS   B BACK	START 設定   B 戻る
 X SHOW THEM   START SETTINGS   B BACK	X 表示   START 設定   B 戻る
 START SETTINGS   B STOP, SAVE AND QUIT	START 設定   B 中止、保存して終了
@@ -1130,3 +1140,9 @@ A SIGN IN   X MOVE   Y ON/OFF   B BACK	A ログイン   X 移動   Y オン/オ�
 A MOVE   Y ON/OFF   B BACK	A 移動   Y オン/オフ   B 戻る
 SCRAPER SETTINGS	スクレイパー設定
 A CHANGE   B BACK	A 変更   B 戻る
+WI-FI: ON	WI-FI: オン
+YOUR SAVED NETWORKS ARE KEPT	保存したネットワークは残ります
+A TURN ON   B BACK	A オンにする   B もどる
+Wi-Fi is off	Wi-Fiはオフです
+WI-FI: OFF	WI-FI: オフ
+THIS CAN TAKE OVER A MINUTE	1分以上かかることがあります

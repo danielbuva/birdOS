@@ -198,6 +198,9 @@ code	CODE
 wrong-code	WRONG CODE
 quick-title	MENU
 brightness	BRIGHTNESS
+wifi-connected	WI-FI: CONNECTED
+wifi-waiting	WI-FI: NOT CONNECTED
+wifi-off	WI-FI: OFF
 random-game	RANDOM GAME
 built-in-menu	BUILT-IN MENU
 select	SELECT

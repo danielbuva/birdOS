@@ -434,6 +434,7 @@ static unsigned char note_above;
 #define MENU_CONTROL_TEXT_GAP 6
 #define MENU_BATTERY_ICON_MIN_X (MENU_FRAME_X + 329)
 #define MENU_BATTERY_ICON_Y 47
+#define MENU_MARKS_MIN_X (MENU_BATTERY_ICON_MIN_X - 26)
 #define MENU_BATTERY_TEXT_RIGHT (MENU_FRAME_X + 392)
 #define MENU_SCROLL_INITIAL_DELAY_MS 1800U
 #define MENU_SCROLL_STEP_MS 150U
@@ -2698,6 +2699,8 @@ static int read_battery_percent_cached_first(void) {
     return read_battery_percent_direct();
 }
 
+#include "bird-marks.h"
+
 static int open_power_events(void) {
     struct sockaddr_nl address;
     long fd = sys_socket(AF_NETLINK, SOCK_DGRAM | SOCK_NONBLOCK,
@@ -4864,6 +4867,9 @@ static void draw_battery_status(u32 charging, u32 idle, u32 panel) {
     }
     draw_text(label_x,
               MENU_TOP_BAR_Y + 13, label, MENU_LABEL_SCALE, tone);
+#ifndef LOOK_DRAWS_MARKS
+    draw_menu_marks(icon_x - 8, MENU_BATTERY_ICON_Y + 2, idle);
+#endif
 }
 
 static const char *selected_note(void);
@@ -5932,8 +5938,8 @@ static __attribute__((noinline, minsize)) void show_view(void);
 #include "bird-choices.h"
 
 static void redraw_battery_region(const struct launcher_palette *palette) {
-    rectangle(MENU_BATTERY_ICON_MIN_X - 2, MENU_TOP_BAR_Y + 6,
-              MENU_FRAME_RIGHT - MENU_BATTERY_ICON_MIN_X + 2,
+    rectangle(MENU_MARKS_MIN_X - 2, MENU_TOP_BAR_Y + 6,
+              MENU_FRAME_RIGHT - MENU_MARKS_MIN_X + 2,
               MENU_TOP_BAR_H - 12, palette->panel);
     draw_battery_status(palette->charging, palette->ink, palette->panel);
 }
@@ -6135,6 +6141,7 @@ static void draw_battery_update(void) {
     framebuffer_barrier();
     displayed_charging_state = charging_state;
     displayed_battery_percent = battery_percent;
+    displayed_marks = menu_marks;
 }
 
 static void draw_content_and_status_update(void) {
@@ -9660,10 +9667,11 @@ static void service_startup_work_step(struct startup_work_state *work) {
     case STARTUP_TASK_POWER_PERCENT:
         battery_percent = work->resume_loaded ?
             read_battery_percent_cached_first() : read_battery_percent();
+        read_menu_marks();
         break;
     case STARTUP_TASK_POWER_RENDER:
         if (charging_state != work->previous_charging ||
-            battery_percent != work->previous_battery) {
+            battery_percent != work->previous_battery || menu_marks != displayed_marks) {
             BIRD_PROFILE_RENDER(PROFILE_RENDER_BATTERY);
             draw_battery_update();
         }
@@ -9845,9 +9853,10 @@ __attribute__((noinline, minsize)) static int service_power_poll_event(short rev
         if (power_changed) {
             charging_state = read_charging_state();
             battery_percent = read_battery_percent();
+            read_menu_marks();
         }
         if (power_changed && (charging_state != previous ||
-                              battery_percent != previous_percent)) {
+                              battery_percent != previous_percent || menu_marks != displayed_marks)) {
             log_text("power battery_state=");
             log_text(charging_state == 1 ? "charging" :
                      (charging_state == 0 ? "not-charging" : "unavailable"));
