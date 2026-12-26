@@ -192,6 +192,13 @@ recipe_patch "$recipe/exfat-chain-first.patch" -p1 --fuzz=0
 # 300 ms instead of 380 (medians of 8), the menu as before.
 folder_pages=1
 [ "$folder_pages" = 0 ] || recipe_patch "$recipe/exfat-folder-pages.patch" -p1 --fuzz=0
+# Where the pieces of a large file lie is read ahead, not one 512-byte block at a time: SYSTEM opens
+# sooner on a card where it lies in pieces (docs/SD_CARD.md#a-large-file-in-many-pieces). Off, not tried on a handheld.
+chain_ahead=0
+[ "$chain_ahead" = 0 ] || recipe_patch "$recipe/exfat-chain-ahead.patch" -p1 --fuzz=0
+# A file that gets its whole length at once lies in one piece when there is room for it. Off, not tried either.
+one_piece=0
+[ "$one_piece" = 0 ] || recipe_patch "$recipe/exfat-one-piece.patch" -p1 --fuzz=0
 # Attaching SYSTEM and bird.sqfs without reading BIRD's whole FAT: docs/SD_CARD.md.
 loop_read_only=1
 [ "$loop_read_only" = 0 ] || recipe_patch "$recipe/loop-read-only.patch" -p1 --fuzz=0

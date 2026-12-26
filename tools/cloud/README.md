@@ -711,6 +711,13 @@ Nothing of this was seen on a handheld.
 | 8 MB | 0.2 s | 0.8 s | 1.8 s |
 | 32 MB | 0.5 s | 3.3 s | 4.2 s |
 
+## exFAT pieces check
+
+`check-exfat-pieces.py [--ahead-only] OLD NEW [ROUNDS]` compares two Linux images, without and with [exfat-chain-ahead.patch](../system/exfat-chain-ahead.patch) and
+[exfat-one-piece.patch](../system/exfat-one-piece.patch): files in many pieces have to be read right with no more reads than before, a file whose length is given at once has to lie in
+one piece when the volume has room for that, and a damaged table has to give the same bytes and errors with both. 16 rounds take three minutes.
+Results: [SD_CARD.md](../../docs/SD_CARD.md#a-large-file-in-many-pieces).
+
 ## exFAT rename check
 
 `check-exfat-rename.sh LINUX` uses scratch exFAT images under User-mode

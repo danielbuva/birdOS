@@ -1,0 +1,81 @@
+Linux 7.0.11. exFAT keeps where the pieces of a file lie in a chain in its table,
+and walks it one 512-byte block at a time, waiting for each. Attaching SYSTEM
+reads the end of its file: 60 reads and 17 ms on A for one of 444 MB in 156
+pieces, 1 read and 0.5 ms for one in a single piece. Ask for the blocks the
+walk still needs together: 4 KB after a jump, twice as much each time the chain
+runs on, 64 KB at most, never beyond the table.
+docs/SD_CARD.md, "A large file in many pieces". SPDX-License-Identifier: GPL-2.0-or-later
+--- a/fs/exfat/cache.c
++++ b/fs/exfat/cache.c
+@@ -13,6 +13,8 @@
+ #include <linux/slab.h>
+ #include <linux/unaligned.h>
+ #include <linux/buffer_head.h>
++#include <linux/blkdev.h>
++#include <linux/sizes.h>
+ 
+ #include "exfat_raw.h"
+ #include "exfat_fs.h"
+@@ -258,6 +260,46 @@ static inline void cache_init(struct exf
+ 	cid->nr_contig = 0;
+ }
+ 
++/* The blocks of the FAT that a walk along a chain has asked for last. */
++struct exfat_ahead {
++	sector_t at, from;
++	unsigned int count;
++};
++
++/*
++ * A walk waits for each block of the FAT it comes to. When the clusters it still
++ * needs reach beyond this block, ask for the next ones together: 4 KB after a
++ * jump, twice as much each time the chain runs on, 64 KB at most.
++ */
++static void exfat_chain_ahead(struct super_block *sb, unsigned int clu,
++		unsigned int left, struct exfat_ahead *ahead)
++{
++	struct exfat_sb_info *sbi = EXFAT_SB(sb);
++	sector_t sec = FAT_ENT_OFFSET_SECTOR(sb, clu);
++	sector_t end = sbi->FAT1_start_sector + sbi->num_FAT_sectors;
++	u64 last = (u64)clu + left;
++	unsigned int count = SZ_4K >> sb->s_blocksize_bits;
++	struct blk_plug plug;
++
++	if (sec == ahead->at)
++		return;
++	ahead->at = sec;
++	if (sec >= ahead->from && sec < ahead->from + ahead->count)
++		return;
++	if (ahead->count && sec == ahead->from + ahead->count)
++		count = min(ahead->count * 2, SZ_64K >> sb->s_blocksize_bits);
++	end = min(end, FAT_ENT_OFFSET_SECTOR(sb, last) + 1);
++	ahead->from = sec;
++	ahead->count = sec < end ? min_t(sector_t, count, end - sec) : 0;
++	if (ahead->count < 2)
++		return;
++
++	blk_start_plug(&plug);
++	for (count = 0; count < ahead->count; count++)
++		sb_breadahead(sb, sec + count);
++	blk_finish_plug(&plug);
++}
++
+ int exfat_get_cluster(struct inode *inode, unsigned int cluster,
+ 		unsigned int *dclus, unsigned int *count,
+ 		unsigned int *last_dclus)
+@@ -266,6 +308,7 @@ int exfat_get_cluster(struct inode *inod
+ 	struct exfat_inode_info *ei = EXFAT_I(inode);
+ 	struct buffer_head *bh = NULL;
+ 	struct exfat_cache_id cid;
++	struct exfat_ahead ahead = {};
+ 	unsigned int content, fclus;
+ 	unsigned int end = cluster + *count - 1;
+ 
+@@ -309,6 +352,7 @@ int exfat_get_cluster(struct inode *inod
+ 
+ 	/* Find the first cluster we need. */
+ 	while (fclus < cluster) {
++		exfat_chain_ahead(sb, *dclus, end - fclus, &ahead);
+ 		if (exfat_ent_get(sb, *dclus, &content, &bh))
+ 			return -EIO;
+ 
