@@ -1734,6 +1734,23 @@ def only_build(data, desc):
         raise Returned("another version is still on the card")
 
 
+def may_add(data, desc, names):
+    """only_build(), but for adding what no other stored build has a part for,
+    while the older one waits for Keep. Such a part can't differ between the two:
+    going back, the old build knows neither its file nor its line, and the way
+    back stays (tools/parts-model)."""
+    try:
+        only_build(data, desc)
+    except Waiting:
+        needs = desc.get("packs", {})
+        new = closure(needs, names) - present_packs(desc, data/"Bird/runtime"/desc["release"])
+        for name in stored_builds(data):
+            if name != desc["release"]:
+                other = json.loads(described(data, name)[0].read_bytes())
+                if new & set(other.get("packs", {})):
+                    raise
+
+
 def delete_part(data, desc, name, detached, *, checkpoint=lambda step: None):
     """Delete a part of the running build, those that can't run without it, and
     RetroArch with its last emulator. Also what a cut left of an earlier one.
@@ -1761,7 +1778,7 @@ def add_parts(data, desc, names, source, *, checkpoint=lambda step: None,
     `source(file)` opens the bytes. Only the ones in the signed list are taken."""
     needs, runtime = desc.get("packs", {}), data/"Bird/runtime"/desc["release"]
     require(all(n in needs for n in names), "not a part of this build")
-    only_build(data, desc)
+    may_add(data, desc, names)
     missing = sorted(closure(needs, names) - present_packs(desc, runtime),
                      key=lambda n: (len(closure(needs, [n])), n))
     rows = {n: desc["runtime"][pack_file(n)] for n in missing}

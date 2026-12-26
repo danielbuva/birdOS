@@ -95,8 +95,8 @@ with tempfile.TemporaryDirectory() as directory:
     assert (data / "Saves/fbneo_p2/ARCADE/a.zip/a.srm").exists()
 
     # Added again, then deleted with its saves: its own folders only, of everybody.
-    asked, _ = run(tmp, data, release, "row\t0", "yes")
-    assert asked == ["add arcade"]
+    asked, shown = run(tmp, data, release, "row\t0", "x\t0", "yes")
+    assert asked == ["add arcade"] and "Arcade\tNOT ADDED" in shown and "Arcade\tTO BE ADDED" in shown, shown
     asked, _ = run(tmp, data, release, "row\t0", "yes", "row\t1")
     assert asked == ["delete arcade"]
     assert not list(data.glob("**/fbneo_p2*"))
@@ -115,12 +115,24 @@ with tempfile.TemporaryDirectory() as directory:
         rows.write("compat32\t32-bit ports\nscummvm\tScummVM\nscummvm-cjk\tScummVM fonts\n")
     (data / "Bird/runtime/v1.build.json").write_text(json.dumps(
         {"packs": {"compat32": [], "scummvm": [], "scummvm-cjk": []}}))
-    asked, shown = run(tmp, data, release, "row\t0", "yes")
+    asked, shown = run(tmp, data, release, "row\t0", "x\t0", "yes")
     assert asked == ["add compat32"] and "PortMaster comes with it" in shown, shown
     os.environ["FAILS"] = "scummvm-cjk"
-    asked, shown = run(tmp, data, release, "row\t1", "yes", "ok")
+    asked, shown = run(tmp, data, release, "row\t1", "x\t0", "yes", "ok")
     del os.environ["FAILS"]
     assert asked == ["add scummvm", "add scummvm-cjk"] and "PART OF IT IS MISSING" in shown, shown
+
+    # Several at once: A marks and takes the mark off, X adds the marked ones.
+    for pack in (data / "Bird/runtime/v1/packs").iterdir():
+        pack.unlink()
+    asked, shown = run(tmp, data, release, "row\t0", "row\t2", "row\t1", "row\t1", "x\t0", "yes")
+    assert asked == ["add compat32", "add scummvm-cjk"] and "ADD 2 EMULATORS?" in shown, asked
+    for pack in (data / "Bird/runtime/v1/packs").iterdir():
+        pack.unlink()
+    (data / "Bird/runtime/v1/packs/scummvm.birdpack").write_text("x")
+    # No changes nothing; X with nothing marked does nothing.
+    asked, _ = run(tmp, data, release, "x\t0", "row\t0", "x\t0", "back")
+    assert asked == [], asked
 
     # ScummVM's data goes first, so a cut leaves a row that can still be deleted.
     (data / "Bird/runtime/v1/packs/scummvm-cjk.birdpack").write_text("x")

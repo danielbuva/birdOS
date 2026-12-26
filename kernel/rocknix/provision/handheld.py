@@ -874,6 +874,43 @@ def ask_install(card, desc, archive, question, fits):
     return None if pressed not in (BTN_A, BTN_X) else (new if pressed == BTN_A else [], [])
 
 
+# The extra emulators that an install left out, so that adding one later needs
+# neither the update file nor Wi-Fi. Small ones: 17 MB for build 23's fifteen.
+KEPT = "Bird/parts-kept"
+
+
+def keep_left_out(card, desc, archive):
+    """After the install. Never a reason for it to fail."""
+    folder = card.data/KEPT
+    held = card.data/"Bird/runtime"/desc["release"]
+    try:
+        u.clear(folder)
+        needs = desc.get("packs", {})
+        # With what one of them needs and the card lacks, such as RetroArch.
+        for name in u.closure(needs, desc.get("extras", ())):
+            file = u.pack_file(name)
+            if not (held/file).is_file():
+                (folder/file).parent.mkdir(parents=True, exist_ok=True)
+                u.publish(functools.partial(archive.open, "runtime/"+file), folder/file, desc["runtime"][file],
+                          folder/u.SCRATCH)
+    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile) as error:
+        print(f"bird update: parts not kept: {error}", flush=True)
+
+
+def part_source(card, desc, names):
+    """How add_parts opens what these need: the kept file, else one out of an
+    update file of this build. None if a part is in neither."""
+    needs, runtime = desc.get("packs", {}), card.data/"Bird/runtime"/desc["release"]
+    missing = u.closure(needs, names) - u.present_packs(desc, runtime)
+    kept = {u.pack_file(n) for n in missing
+            if (card.data/KEPT/u.pack_file(n)).is_file()
+            and (card.data/KEPT/u.pack_file(n)).stat().st_size == desc["runtime"][u.pack_file(n)][0]}
+    path = None
+    if len(kept) < len(missing) and (path := carrier(card, desc)) is None:
+        return None
+    return lambda file: (card.data/KEPT/file).open("rb") if file in kept else stored(path, desc)(file)
+
+
 def missing_parts(card, desc):
     """Names of packs chosen since the running build was installed."""
     if desc["release"] != card.running:
@@ -1056,6 +1093,7 @@ def apply(card, path, trust):
     arm = (lambda: card.word.set(u.TRIAL_ARMED)) if loader in u.FALLBACK_LOADERS else None
     done = card.change(lambda *a: u.install_build(*a, loader=loader, add=add, arm=arm), card.incoming, trust)
     note_unasked(card, not_asked)  # After the install: a cut before this only asks again.
+    keep_left_out(card, desc, archive)
     # The loader reads a kernel in one piece fastest.
     print(f"bird update: kernel pieces: {done.get('kernel_pieces')}", flush=True)
     if (left := bring(card, archive, along)) == NOT_LISTED:  # No fault: the new build's own program takes them.
@@ -1180,13 +1218,13 @@ def part(card, action, name=None):
             print("deleted:", *u.delete_part(card.data, desc, name, card.detached))
             card.save("save-again")
         else:
-            u.require(name not in u.AUTOMATIC, "not a part of this build")
-            u.only_build(card.data, desc)
-            path = carrier(card, desc)
-            if path is None:
+            u.require(name not in u.AUTOMATIC and name in desc.get("packs", {}), "not a part of this build")
+            u.may_add(card.data, desc, [name])
+            source = part_source(card, desc, [name])
+            if source is None:
                 print("no update file with this part")
                 return NO_FILE
-            print("added:", *u.add_parts(card.data, desc, [name], stored(path, desc)))
+            print("added:", *u.add_parts(card.data, desc, [name], source))
             if os.access(SCOPE, os.X_OK):   # The menu offers it from now on.
                 with contextlib.suppress(OSError, subprocess.SubprocessError):
                     subprocess.run([SCOPE, "parts"], stdout=subprocess.DEVNULL, timeout=60)

@@ -1004,6 +1004,45 @@ for i, k, n in found:
         status, shown = self.press(True)  # Asked again, with the same question.
         self.assertEqual(status, h.RESTART, shown)
 
+    def test_left_out_emulators_can_be_added_before_keep(self):
+        """Without the update file, which the install deletes, and with the way back kept."""
+        self.update_with_new_parts(False)  # v2 is still there: not kept yet.
+        kept = self.data/h.KEPT/"packs"
+        self.assertEqual(sorted(p.stem for p in kept.iterdir()), ["core-gb", "ds", "retroarch"])
+        self.assertEqual(list(self.data.glob("*"+h.SUFFIX)), [])
+        packs = self.data/"Bird/runtime/v3/packs"
+        self.assertEqual(self.part("add", "ds"), (0, "added: ds"))
+        self.assertTrue((packs/"ds.birdpack").is_file())
+        self.assertIn(b"\nds\n", (self.data/u.CHOICES).read_bytes())
+        self.assertIn("v2", u.stored_builds(self.data))
+        # With RetroArch, which neither the card nor the older build had.
+        self.assertEqual(self.part("add", "core-gb")[0], 0)
+        self.assertTrue((packs/"retroarch.birdpack").is_file())
+        self.assertEqual(self.part("delete", "ds")[0], h.WAITING)
+        # Back, and forward again with a new file: it is there.
+        h.pack(self.root/"bundle-v3", self.data/("birdos-v3"+h.SUFFIX))
+        card = self.card()
+        card.change(lambda *a: u.revert_build(*a, running="v3"), card.both_keys("v2"))
+        self.assertEqual(u.selected(self.flash/u.SELECTOR), "v2")
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertIn("ds.birdpack", os.listdir(self.data/"Bird/runtime/v3/packs"))
+
+    def test_a_part_that_both_builds_have_waits_for_keep(self):
+        self.copy("v2", 2, 1, needs=self.OLD)
+        self.press(True)
+        self.press(True)
+        self.assertEqual(self.part("delete", "psp")[0], 0)
+        self.copy("v3", 3, 2, needs=self.NEW, extras=("core-gb", "ds"))
+        self.assertEqual(self.press(False)[0], h.RESTART)
+        self.assertEqual(self.part("add", "psp")[0], h.WAITING)
+        self.assertFalse((self.data/"Bird/runtime/v3/packs/psp.birdpack").exists())
+
+    def test_a_damaged_kept_file_is_not_added(self):
+        self.update_with_new_parts(False)
+        (self.data/h.KEPT/"packs/ds.birdpack").write_bytes(b"x"*(self.data/h.KEPT/"packs/ds.birdpack").stat().st_size)
+        self.assertEqual(self.part("add", "ds")[0], 1)
+        self.assertFalse((self.data/"Bird/runtime/v3/packs/ds.birdpack").exists())
+
     def test_long_lists_still_fit_the_screen(self):
         needs = {f"core-made-up-system-{n}": [] for n in range(15)}
         self.copy("v2", 2, 1, needs=self.OLD)
