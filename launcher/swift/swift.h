@@ -940,6 +940,7 @@ static void sw_home(void) {
         sw_middle_of(sw_wall.stick[i].x, sw_wall.stick[i].y, SW_DECAL_0 + sw_wall.stick[i].id);
     if (!sw_wall_on && selection >= first && selection - first < shown) {
         sw_cell(selection - first, shown, &cx, &cy);
+        look_chosen(cy - 60, cy + 70);
         if (sw_anim.kind == SW_POP && sw_anim.step) {
             /* strokes that fly out from the sticker */
             u32 colour = sw_decks[sw_wall.deck].accent;

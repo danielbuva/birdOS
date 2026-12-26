@@ -8,3 +8,5 @@
 #define LOOK_PICTURES 1
 #define LOOK_MOVES 1 /* Home is a grid of blocks */
 #define LOOK_FILM_COST(wave) ((void)(wave), kes_redraw())
+/* bird-toast.h: the small message. Back, edge, letters. */
+#define LOOK_TOAST_COLOURS KES_BACK, KES_LINE, KES_SOFT

@@ -12,3 +12,12 @@
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
 #define LOOK_LEVEL_COLOURS 0xeaf6fcU, 0x52c4f2U, 0x12a5e8U, 0xbcd8e8U, 0x0b2f4eU
+
+/* bird-toast.h: the small message. Back, edge, letters, and how this look writes. */
+#define LOOK_TOAST_COLOURS 0xeaf6fcU, 0x52c4f2U, 0x0b2f4eU
+#define LOOK_TOAST_WIDTH(text) kf_width(&kf_small, text)
+#define LOOK_TOAST_TEXT(x, mid, text, colour) kf_text(&kf_small, x, mid, text, colour, 256U, 640)
+#define LOOK_TOAST_INTO saver_hold
+#define LOOK_TOAST_BEGIN kf_to = saver_hold, kf_top = 0, kf_clip(0, 0, KF_W, KF_H)
+#define LOOK_TOAST_NAME(name, out, size) kf_case(name, out, size, 0)
+#define LOOK_TOAST_WORDS(words, out, size) kf_case(words, out, size, 1)

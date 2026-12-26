@@ -9,3 +9,8 @@
 #define LOOK_FILM_COST(moving) bb_cost(moving)
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
+/* bird-toast.h: the small message. Back, edge, letters, and how this look writes. */
+#define LOOK_TOAST_COLOURS BB_CARD, BB_AMBER, BB_WHITE
+#define LOOK_TOAST_WIDTH(text) bb_width(&bb_small, text)
+#define LOOK_TOAST_TEXT(x, mid, text, colour) bb_write(&bb_small, x, (mid) + 6, text, colour, 640)
+#define LOOK_TOAST_INTO bb_back

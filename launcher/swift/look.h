@@ -11,3 +11,5 @@
 #define LOOK_OWNS_UP_DOWN sw_wall_on
 static unsigned char sw_wall_on;
 #define LOOK_FILM_COST(wave) ((void)(wave), sw_redraw())
+/* bird-toast.h: the small message. Back, edge, letters. */
+#define LOOK_TOAST_COLOURS SW_INK, SW_SOFT, SW_WHITE

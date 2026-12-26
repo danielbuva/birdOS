@@ -1223,6 +1223,7 @@ static void tn_scene(u32 lift) {
         } else {
             for (u32 i = first; i < first + grid.cells; i++)
                 if (i != selection) tn_tile(i, 0U);
+            look_chosen(tn_cell(selection).y, tn_cell(selection).y + tn_cell(selection).h);
             tn_tile(selection, lift); /* last, so it lies over its neighbours */
         }
     }

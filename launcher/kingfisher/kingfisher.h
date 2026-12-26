@@ -1518,6 +1518,7 @@ static int look_frame(void) {
         kf_scene_all();
     }
     kf.selection = selection;
+    if (home) old_tile = kf_tile(selection % KF_CELLS), look_chosen(old_tile.y - 5, old_tile.y + old_tile.h + 5);
 
     if (kf.popping) { /* a press during a pop ends it */
         kf.popping = 0;

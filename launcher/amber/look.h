@@ -22,3 +22,11 @@
     } while (0)
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
+/* bird-toast.h: the small message. Back, edge, letters, and how this look writes. */
+#define LOOK_TOAST_COLOURS AM_DARK, AM_AMBER, AM_TEXT
+#define LOOK_TOAST_WIDTH(text) am_width(&am_list_face, text)
+#define LOOK_TOAST_TEXT(x, mid, text, colour) am_fitted(&am_list_face, x, (mid) - AM_LIST_LINE / 2, text, colour, 640, 0)
+#define LOOK_TOAST_INTO am_back
+#define LOOK_TOAST_BEGIN am_top = 0, am_bottom = AH
+#define LOOK_TOAST_NAME am_name
+#define LOOK_TOAST_WORDS(words, out, size) am_case(words, out, size, 1)

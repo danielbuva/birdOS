@@ -449,6 +449,7 @@ static void ttx_entry(u32 index, int line, int narrow) {
     char label[64];
     if (!name) return;
     style = TTX_FG(lit ? TTX_BLACK : muted ? TTX_BLUE : TTX_WHITE) | TTX_BG(back) | TTX_TALL;
+    if (lit) look_chosen(line * TTX_CELL_H, (line + 2) * TTX_CELL_H);
     if (lit) ttx_fill(line, 2, 0, narrow ? 22 : TTX_COLUMNS, back);
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) {
         const struct menu_node *node = &menu_node[item & ITEM_INDEX];

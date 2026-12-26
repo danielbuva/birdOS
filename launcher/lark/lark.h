@@ -132,6 +132,7 @@ static void la_home(const struct fk *s) {
         }
         ink_end = FH;
     }
+    look_chosen(LA_DOCK, LA_DOCK + 96);
     la_bevel(x0 - 12, LA_DOCK, n * wide + 24, 96, LA_FACE, 0);
     for (int i = 0; i < n; i++) {
         if (!fk_row((u32)i, &row)) continue;
@@ -181,6 +182,7 @@ static void la_list(const struct fk *s) {
         if (!fk_row((u32)(first + k), &row)) continue;
         int y = 78 + k * 42, on = first + k == (int)s->sel;
         u32 tone = on ? 0xffffffU : row.muted ? INK_SOFT : LA_INK;
+        if (on) look_chosen(y, y + 39);
         if (on) ink_fill(42, y, 36 + wide - 6, y + 39, LA_PICKED, 256U);
         int end = 36 + wide - 14;
         if (row.star) ink_icon(end - 9, y + 20, XI_STAR, 18, tone), end -= 24;

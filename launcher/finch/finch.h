@@ -796,6 +796,7 @@ static void fn_cell(u32 row, u32 count) {
     const char *name;
     int x, y, chosen = row == selection, muted, width;
     fn_place(row, count, &x, &y);
+    if (chosen) look_chosen(y, y + 128);
     if (x >= fn_x1 || x + 172 <= fn_x0 || y - 12 >= fn_y1 || y + 130 <= fn_y0) return;
     muted = row_is_muted(row);
     if (chosen) {

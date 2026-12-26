@@ -461,6 +461,7 @@ static void lo_row(u32 place, u32 colour, int width) {
     const char *name = item == ITEM_NONE ? 0 : item_name(item), *value = 0;
     int changes = 0;
     u64 key;
+    if (row == selection) look_chosen(top, top + LO_PITCH);
     on = count && selection < count && over > -LO_PITCH && over < LO_PITCH;
     key = lo_hash(lo_hash(colour + 1U, width), on ? (u64)(over + 100) : 0U);
     key = lo_hash(lo_hash(key, item), row == selection);
