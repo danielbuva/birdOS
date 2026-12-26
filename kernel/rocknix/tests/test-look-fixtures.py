@@ -85,7 +85,7 @@ with tempfile.TemporaryDirectory() as tmp:
         entry = dict(folder="GB", name="Example", cover="box", year=2000, players=1, genre="", maker="")
         with patch.object(demo.library, "games", return_value=[entry]):
             demo.library.dress(root / "large", read=lambda *_: picture.getvalue())
-        table = (root / "large" / art / "GB.a").read_bytes()
+        table = (root / "large/bird-data/Bird/app-files/scraper/GB.a").read_bytes()
         assert struct.unpack_from("<HH", table, 52) == (208, 128)
 
 print("ok - concurrent starts, private cards, failed builds and separate home settings")
