@@ -92,6 +92,10 @@ static const struct { const char *path, *target; } links[] = {
  * have no interface at boot. */
 static const struct { const char *file, *value; } sysctls[] = {
     { "/proc/sys/kernel/sysrq", "16" },
+    /* The selector says 20, so that a kernel that crashes in its first moments leaves the
+     * restart to the loader's 16 s watchdog: the firmware of older loaders can't restart
+     * while that runs (kernel/uboot-fast/jump/patches/restart-bl31.py). Here it is off. */
+    { "/proc/sys/kernel/panic", "5" },
     { "/proc/sys/kernel/core_uses_pid", "1" },
     { "/proc/sys/kernel/pid_max", "4194304" },
     { "/proc/sys/fs/protected_hardlinks", "1" },
@@ -233,11 +237,11 @@ static const struct service services[] = {
      * The second card waits for it, but not for a read that hangs. */
     { .name = "bird-last-game", .kind = ONESHOT, .after = LAST_GAME_AFTER, .nice = 19, .idle_io = true,
       .ignore_failure = true, .wait_ms = 10000, .argv = ARGV("/usr/bin/bird-ready", "last") },
-    /* The emulator of a console somebody rests on in the menu, which asks for it
-     * (launcher/bird-ahead.h, docs/APPS_READY_PATH.md). Off until it is measured
-     * on a unit: bird-last-game makes this file on a card with Bird/dev/emulator-ahead,
-     * so PID 1 never looks at the card for it. A launch may wait for its mount, so
-     * it takes the lowest priority itself, for the reading. */
+    /* The emulator and the game somebody rests on in the menu, which asks for them
+     * (launcher/bird-ahead.h, docs/APPS_READY_PATH.md). Off unless the person turns
+     * Read ahead on: bird-last-game, or the menu itself, makes this file then, so
+     * PID 1 never looks at the card for it. A launch may wait for its mount, so it
+     * takes the lowest priority itself, for the reading. */
     { .name = "bird-ahead", .kind = ONESHOT, .on_demand = true, .after = "bird-last-game",
       .ignore_failure = true, .if_exists = "/run/bird/ahead-on",
       .argv = ARGV("/usr/bin/bird-scope", "ahead") },

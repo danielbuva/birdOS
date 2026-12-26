@@ -1,0 +1,12 @@
+# vulkan-cts-1.4.7.2 = bd3cef040530c66b56a7ad0dbb4d853e44588d5b
+# SHA256 archive destination HTTPS URL
+3d476287c2eecb1d2e325cb69dd2659ff23b69555ed020853da4c30950066cae cts.tar.gz cts https://codeload.github.com/KhronosGroup/VK-GL-CTS/tar.gz/bd3cef040530c66b56a7ad0dbb4d853e44588d5b
+b3a24de97a8fdbc835b9833169501030b8977031bcb54b3b3ac13740f846ab30 zlib.tar.gz cts/external/zlib/src https://zlib.net/fossils/zlib-1.2.13.tar.gz
+71158e53cfdf2877bc99bcab33641d78df3f48e6e0daad030afe9cb8c031aa46 libpng.tar.gz cts/external/libpng/src https://codeload.github.com/pnggroup/libpng/tar.gz/refs/tags/v1.6.50
+9c4c7151a5a07d5e920f5a0a5db2486014fa52af80b29f27d20e4ea63bdf3983 spirv-tools.tar.gz cts/external/spirv-tools/src https://codeload.github.com/KhronosGroup/SPIRV-Tools/tar.gz/1d0401cd2b68ae34cda9ff625bedd1be4ed6214a
+7e282507c4e1ab0ebd0b363f184c2fc45589f11b1e2958d42133e314fa686359 glslang.tar.gz cts/external/glslang/src https://codeload.github.com/KhronosGroup/glslang/tar.gz/2ff6f609379ce43c4291c732cf6a19dd2461a680
+117010e525fe36b1ce006e0e58a6e0a3b415aabc9179d912b92737f41f3f994f spirv-headers.tar.gz cts/external/spirv-headers/src https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/cb42dec3830d3ac67fa449ecdc0c0f73d5e74498
+8afbfdc94030b5fac6cda641781113665370056d8cec58313066a2694410e16c vulkan-docs.tar.gz cts/external/vulkan-docs/src https://codeload.github.com/KhronosGroup/Vulkan-Docs/tar.gz/01aaacd99480487bf63830959513c5ca8ceb996d
+2fbd46f7121ad1de8fe0382f5d05d753e56e0f5003bba66a98e52366f302f4fc amber.tar.gz cts/external/amber/src https://codeload.github.com/google/amber/tar.gz/c9f1e2871ccbb0b0564c4a33e359801144f6b7c1
+fbdcd9beff428968710f339b15ae3911e295a5a71da0cbadbdd631d7a5aeaaee jsoncpp.tar.gz cts/external/jsoncpp/src https://codeload.github.com/open-source-parsers/jsoncpp/tar.gz/89e2973c754a9c02a49974d839779b151e95afd6
+a6fc530ab5878033f6c4be3563cc377ae8e253b04c56d4c8100c0bde78274036 vulkansc-pcutil.tar.gz cts/external/vulkansc-pcutil/src https://codeload.github.com/KhronosGroup/VulkanSC-pcutil/tar.gz/f67d9e8e1c04f179ebeb837d21ab06192ad43fa0

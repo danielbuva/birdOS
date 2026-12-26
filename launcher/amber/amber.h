@@ -979,7 +979,7 @@ static void am_row(int y, u32 item, int lit, int muted) {
 static int am_picture_place(int *x, int *y) {
     if (!view_takes_pictures() || !picture_width || picture_item != selected_game()) return 0;
     *x = 710 - (int)picture_width;
-    *y = (AH - (int)picture_height) / 2;
+    *y = (AH - (int)picture_height) / 2 - 28;
     return 1;
 }
 
@@ -1026,7 +1026,19 @@ static void am_list(void) {
         if (y - 6 < am_bottom && y + AM_ROW_STEP + 6 > am_top)
             am_row(y, item_on_row(selection), 1, view == VIEW_MENU && row_is_muted(selection));
     }
-    if (am_picture_place(&px, &py)) am_picture(px, py);
+    int pictured = am_picture_place(&px, &py);
+    if (pictured) am_picture(px, py);
+    struct look_lines details;
+    if (look_lines(&details, am_title)) {
+        /* In the picture's column, under it or in its place. */
+        int y = pictured ? py + (int)picture_height + 12 : AH / 2 - 24;
+        const char *line[2] = {details.who, details.what};
+        for (u32 i = 0U; i < 2U; i++, y += 26) {
+            int size = am_width(&am_list_face, line[i]);
+            if (size > 264) size = 264;
+            if (size) am_fitted(&am_list_face, 576 - size / 2, y, line[i], i ? AM_FAINT : AM_TEXT, size, 1);
+        }
+    }
     if (view_takes_pictures()) am_counter();
 }
 

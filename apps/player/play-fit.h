@@ -21,11 +21,22 @@
 #include "play-settings.h"
 #undef bird_off
 
+/* The person's choices for one game, one system or all of them, read as RetroArch does. */
+#define BIRD_FRAME_CHOICES PLAY_STATE "picture-look"
+#define BIRD_FRAME_DRAWS_ONLY
+#include "bird-frame.h"
+#define BIRD_STATS_CHOICES PLAY_STATE "perf-look"
+#include "bird-stats-choice.h"
+#ifndef PLAY_TV
+#define PLAY_TV PLAY_ROOT "/sys/module/bird_tv/parameters/sound"
+#endif
+
 static struct fit {
     struct bird_session game;
     const char *why;            /* it doesn't fit, or NULL */
     double ratio;               /* play-screen.h */
     bool stick, resume, keep, late, talk;
+    int frame;                  /* a bezel, of bird-frame.h. 0: none */
     int most_kept;              /* states with their own number */
     char config[1024], system[1024], remaps[1024];
 } fit;
@@ -139,11 +150,46 @@ static bool fit_files(const char *folder, const char *stem)
     return true;
 }
 
-/* Another pad, a headset or a USB sound card. Sound and buttons of those go through
+/* The word is in this file. Anything else, or no file, is off (bird-recap.h). */
+static bool word_on(const char *path)
+{
+    char word[4] = "";
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return false;
+    const ssize_t n = read(fd, word, 3);
+    close(fd);
+    return n >= 2 && !memcmp(word, "on", 2) && (n == 2 || word[2] == '\n');
+}
+
+/* A bezel is drawn into the black around the picture. An effect lies over it and needs whole
+ * steps, and the performance display counts what RetroArch does. */
+static bool fit_looks(const char *game)
+{
+    int effect = 0;
+    FILE *file = fopen(BIRD_FRAME_CHOICES, "re");
+    if (file) {
+        bird_frame_choose(file, game, &fit.frame, &effect);
+        fclose(file);
+    }
+    if (effect)
+        return nothing("a screen effect");
+    return !bird_stats_level(game) || nothing("the performance display");
+}
+
+/* Another pad, a headset, a USB sound card or a TV. Sound and buttons of those go through
  * programs that this one leaves out. */
 static bool fit_devices(void)
 {
     struct dirent *e;
+    char tv[2] = "";
+    int from = open(PLAY_TV, O_RDONLY | O_CLOEXEC);
+    if (from >= 0) {
+        (void)!read(from, tv, 1);
+        close(from);
+    }
+    if (*tv == '1' || *tv == 'Y')
+        return nothing("a TV");
     DIR *dir = opendir("/sys/class/bluetooth");
     bool found = false;
     while (dir && !found && (e = readdir(dir)))
@@ -184,7 +230,7 @@ static bool fit_settings(char **args)
 {
     static const char *const cores[] = { "gambatte", "mgba", "nestopia", "snes9x", "genesis_plus_gx", "gearsystem" };
     static const char *const platforms = "gb|gbc|gba|famicom|snes|megadrive|mastersystem|gamegear|sg-1000";
-    static const char *const files[] = { "shortcuts", "picture-look", "perf-look", "last-time", "keep-song", "clips" };
+    static const char *const files[] = { "shortcuts", "clips" }, *const words[] = { "last-time", "keep-song" };
     struct bird_session *g = &fit.game;
     char path[256], word[16];
     int64_t size;
@@ -203,6 +249,13 @@ static bool fit_settings(char **args)
         if (!access(path, F_OK))
             return nothing(files[i]);
     }
+    for (i = 0; i < sizeof(words) / sizeof(*words); i++) {
+        snprintf(path, sizeof(path), PLAY_STATE "%s", words[i]);
+        if (word_on(path))
+            return nothing(words[i]);
+    }
+    if (!fit_looks(args[4]))
+        return false;
     if (!access(PLAY_ROOT "/storage/.config/bird-apps/achievements/on", F_OK))
         return nothing("achievements");
 

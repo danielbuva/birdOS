@@ -2,10 +2,13 @@
 """The small game player (apps/player): which games it takes, with a made-up core that
 counts its pictures. tools/system/check-player.py compares it with RetroArch on real cores,
 apps/player/guest/run.py watches it on a whole emulated machine."""
+import array
 import os
 import pathlib
 import re
+import resource
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -53,6 +56,7 @@ void retro_run(void)
     m.count++;
     memcpy(m.battery, "BIRD", 4);
     memcpy(m.battery + 8, &m.count, 4);
+    for (int i = 1; i < 160 * 144 && !picture[160 * 144 - 1]; i++) picture[i] = (unsigned short)(i * 40503u >> 3 & 0x7fff) | 1;
     picture[0] = (unsigned short)m.count;
     video(picture, 160, 144, 320);
     batch(sound, 800);
@@ -74,7 +78,7 @@ class Player(unittest.TestCase):
         cls.cores.mkdir()
         (cls.tmp / "core.c").write_text(CORE)
         subprocess.run([CC, "-shared", "-fPIC", "-I", PLAYER, cls.tmp / "core.c", "-o", cls.cores / "gambatte_libretro.so"], check=True)
-        (cls.tmp / "retroarch").write_text('#!/bin/sh\necho "RetroArch $*"\n')
+        (cls.tmp / "retroarch").write_text('#!/bin/sh\necho "RetroArch $*"\n[ -z "$PLAY_SCRIPT" ] || echo "settings $BIRD_ALL_SETTINGS"\n')
         (cls.tmp / "retroarch").chmod(0o755)
         for name, flags in (("bird-play", []), ("test-play", ["-DPLAY_TEST"])):
             subprocess.run([PLAYER / "build.sh", cls.tmp / name, CC, "-O1", "-g", "-DPLAY_GUEST", f'-DPLAY_ROOT="{cls.root}"',
@@ -91,9 +95,9 @@ class Player(unittest.TestCase):
         (self.tmp / "run").mkdir()
         self.config = self.root / "storage/.config"
         self.state = self.root / "storage/bird-data/Bird/state"
-        self.args = [str(self.tmp / "card" / p) for p in ("GB/Game.gb", "Saves", "States")]
+        self.args = [str(self.tmp / "card" / p) for p in ("roms/GB/Game.gb", "Saves", "States")]
         for folder in (self.config / "system/configs", self.config / "retroarch/config/Fake", self.state,
-                       self.root / "storage/remappings/Fake", self.tmp / "card/GB", *self.args[1:]):
+                       self.root / "storage/remappings/Fake", self.tmp / "card/roms/GB", *self.args[1:]):
             pathlib.Path(folder).mkdir(parents=True)
         pathlib.Path(self.args[0]).write_bytes(b"game")
         self.system("")
@@ -156,29 +160,133 @@ class Player(unittest.TestCase):
         remap.write_text("")
         self.assertEqual(self.fit(), "buttons for this game")
         remap.unlink()
-        for name in ("shortcuts", "picture-look", "perf-look", "last-time", "keep-song", "clips"):
-            (self.state / name).write_text("")
+        for name, text in (("shortcuts", ""), ("clips", ""), ("last-time", "on\n"), ("keep-song", "on")):
+            (self.state / name).write_text(text)
             self.assertEqual(self.fit(), name)
             (self.state / name).unlink()
+        tv = self.root / "sys/module/bird_tv/parameters/sound"
+        tv.parent.mkdir(parents=True)
+        for text, why in (("1\n", "a TV"), ("0\n", "bird-play plays this")):
+            tv.write_text(text)
+            self.assertEqual(self.fit(), why)
 
-    def play(self, script, writer=False, tool="test-play"):
+    def test_a_choice_counts_for_its_game(self):
+        """What somebody chose for one game must not send every game to RetroArch."""
+        for name, text, why in (
+                ("perf-look", "large PS/Other.chd\nsmall GB/Another.gb\n", None), ("perf-look", "off GB/Game.gb\nlarge *\n", None),
+                ("perf-look", "small GB/Game.gb\n", "the performance display"), ("perf-look", "small GB\n", "the performance display"),
+                ("perf-look", "large *\n", "the performance display"), ("perf-look", "", None),
+                ("picture-look", "shell off *\n", None), ("picture-look", "slate scanlines SNES\n", None),
+                ("picture-look", "off grid GB\n", "a screen effect"), ("last-time", "off\n", None), ("keep-song", "", None)):
+            with self.subTest(name + ": " + text):
+                (self.state / name).write_text(text)
+                self.assertEqual(self.fit(), why or "bird-play plays this")
+                (self.state / name).unlink()
+
+    def test_the_same_rows_as_retroarch(self):
+        """A row that is added to one in-game menu belongs in the other, or here with a reason."""
+        def rows(file):
+            text = (ROOT / file).read_text()
+            return re.findall(r'menu_row\(m, "(\w+)", "([^"]+)"', text)
+        theirs = rows("tools/system/bird-menu.h")
+        ours = rows("apps/player/bird-play.c")
+        self.assertGreater(len(ours), 6)
+        only_there = {"song"}       # it shows only with the word in keep-song, and then RetroArch plays
+        self.assertEqual(ours, [r for r in theirs if r[0] not in only_there])
+
+    def shot(self, script, *names):
+        files = [self.tmp / f"shot-{n}" for n in names]
+        p = self.play("run 3\n" + script.format(*files))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("? ", p.stdout)
+        pictures = [array.array("I", f.read_bytes()) for f in files]
+        for f in files:
+            f.unlink()
+        return pictures
+
+    def expected(self, percent=100, right=0, up=0):
+        """The picture as GL draws it: 10:9 on 720 x 480, larger by percent, moved in quarters of what hangs over."""
+        w, h = 533 * percent // 100, 480 * percent // 100
+        left = (720 - 533) // 2 + int((533 - w) / 2) - right * (max(0, w - 720) // 2) // 4
+        top = int((480 - h) / 2) + up * ((h - 480) // 2) // 4
+        out = array.array("I", bytes(720 * 480 * 4))
+        for y in range(480):
+            for x in range(max(0, left), min(720, left + w)):
+                i = (2 * (y - top) + 1) * 144 // (2 * h) * 160 + (2 * (x - left) + 1) * 160 // (2 * w)
+                c = 3 if not i else (i * 40503 & 0xffffffff) >> 3 & 0x7fff | 1
+                r, g, b = c >> 10 & 31, c >> 5 & 31, c & 31
+                out[y * 720 + x] = (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2)
+        return out
+
+    def test_zoom(self):
+        a, b, c, d, e = self.shot("shot {0}\nzoom next\nshot {1}\nzoom next\nzoom right\nzoom up\nzoom up\nshot {2}\n"
+                                  "zoom left\nzoom left\nzoom left\nzoom left\nzoom left\nzoom left\nshot {3}\nzoom next\nshot {4}\n", *"abcde")
+        self.assertEqual(a, self.expected())
+        self.assertEqual(b, self.expected(150))
+        self.assertEqual(c, self.expected(200, 1, 2))
+        self.assertEqual(d, self.expected(200, -4, 2))
+        self.assertEqual(e, a)
+
+    def test_a_bezel_lies_beside_the_picture(self):
+        plain, _ = self.shot("shot {0}\nshot {1}\n", "a", "b")
+        (self.state / "picture-look").write_text("shell off GB\n")
+        first, second, zoomed, back = self.shot("shot {0}\nshot {1}\nzoom next\nshot {2}\nzoom next\nzoom next\nshot {3}\n", *"abcd")
+        self.assertEqual(first, second)
+        self.assertEqual(first, back)
+        self.assertEqual(zoomed, self.expected(150))
+        left, right = (720 - 533) // 2, (720 - 533) // 2 + 533
+        for y in range(7, 480, 7):      # the first one holds the core's count
+            row = slice(y * 720 + left, y * 720 + right)
+            self.assertEqual(first[row], plain[row], y)
+        self.assertEqual(set(plain[240 * 720:240 * 720 + left]), {0})
+        self.assertEqual(first[240 * 720 + 5], 0x556655)        # the Game Boy's colour
+        self.assertEqual(first[240 * 720 + left - 3], 0x111111)                                     # the dark edge
+        self.assertEqual((first[5], first[479 * 720 + 5]), (0, 0))      # messages stay readable
+
+    def test_something_is_plugged_in(self):
+        """A TV, a pad or a headset during a game: RetroArch goes on from this moment, without its menu."""
+        tv = self.root / "sys/module/bird_tv/parameters/sound"
+        tv.parent.mkdir(parents=True)
+        tv.write_text("0\n")
+        p = self.play("run 5\nplug\nrun 5\nleave\n")
+        self.assertIn("RetroArch --bird-session", p.stdout)     # by "leave"
+        self.assertIn("settings 1", p.stdout)
+        self.assertEqual(self.battery(), 10)
+        # It comes while the game runs, so the file changes after the start: the script waits for it.
+        fifo = self.tmp / "steps"
+        fifo.unlink(missing_ok=True)
+        os.mkfifo(fifo)
+        env = {**self.env, "PLAY_SCRIPT": str(fifo), "INVOCATION_ID": uuid.uuid4().hex}
+        game = subprocess.Popen([self.tmp / "test-play", "--bird-session", "gb", "gambatte", *self.args], env=env,
+                                cwd=self.tmp, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        with open(fifo, "w") as script:
+            tv.write_text("1\n")
+            script.write("run 5\nplug\nrun 5\nrun 100\n")
+        out, err = game.communicate(timeout=60)
+        fifo.unlink()
+        self.assertIn("a TV", err)
+        self.assertIn("RetroArch --bird-session", out)
+        self.assertIn("settings \n", out)
+        self.assertEqual(self.battery(), 15)
+
+    def play(self, script, writer=False, tool="test-play", before=None):
         file = self.tmp / "steps"
         file.write_text(script)
         env = {**self.env, "PLAY_SCRIPT": str(file), "INVOCATION_ID": uuid.uuid4().hex}
         if writer:
             env["BIRD_SAVE_WRITER"] = "1"
         return subprocess.run([self.tmp / tool, "--bird-session", "gb", "gambatte", *self.args], env=env,
-                              cwd=self.tmp, capture_output=True, text=True, timeout=60)
+                              cwd=self.tmp, capture_output=True, text=True, timeout=60, preexec_fn=before)
 
     def test_becomes_retroarch(self):
         """What it can't do goes to RetroArch with the same words, and nothing was written."""
         self.system("global.rewind=1\n")
         p = self.play("")
-        self.assertEqual((p.returncode, p.stdout), (0, f"RetroArch --bird-session gb gambatte {' '.join(self.args)}\n"), p.stderr)
+        self.assertEqual((p.returncode, p.stdout), (0, f"RetroArch --bird-session gb gambatte {' '.join(self.args)}\nsettings \n"), p.stderr)
         self.system("")
         p = self.play("", tool="bird-play")     # no such display here
         self.assertIn("this display", p.stderr)
-        self.assertEqual(p.stdout, f"RetroArch --bird-session gb gambatte {' '.join(self.args)}\n")
+        self.assertEqual(p.stdout, f"RetroArch --bird-session gb gambatte {' '.join(self.args)}\nsettings \n")
         self.assertFalse([f for d in self.args[1:] for f in pathlib.Path(d).iterdir()])
 
     def test_goes_on(self):
@@ -241,6 +349,25 @@ class Player(unittest.TestCase):
         p = self.play("run 5\n")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(sorted(f.name for f in states.iterdir() if f.suffix != ".png"), ["Game.state.auto", "Game.state1"], p.stderr)
+
+    def test_a_full_card_ends_no_game(self):
+        """ALL SETTINGS, PERFORMANCE and what is plugged in close the game to go on in RetroArch.
+        When the card takes no state, the game stays where it is and says so."""
+        def full():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (200 * 1024,) * 2)    # small files still go
+        for word in ("leave", "over"):
+            with self.subTest(word):
+                shutil.rmtree(self.args[1]), shutil.rmtree(self.args[2])
+                pathlib.Path(self.args[1]).mkdir(), pathlib.Path(self.args[2]).mkdir()
+                p = self.play(f"run 5\n{word}\nrun 5\n", before=full)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertNotIn("RetroArch --bird-session", p.stdout)
+                self.assertEqual(self.battery(), 10)    # it went on, and its end was saved
+                p = self.play(f"run 5\n{word}\nrun 5\n")
+                self.assertIn("RetroArch --bird-session", p.stdout)
+                self.assertEqual(self.battery(), 15)
+                self.assertEqual([f for f in os.listdir(self.args[2]) if "try" in f or "bird-save" in f], [])
 
     def test_a_refused_state_stays(self):
         """It could not go to a slot, so nothing may take its place: not after a restart, and

@@ -11,6 +11,7 @@ import importlib.util
 import json
 from pathlib import Path
 import random
+import runpy
 import shutil
 import subprocess
 import sys
@@ -304,8 +305,23 @@ import image as imager  # noqa: E402
 from layout import STORAGE  # noqa: E402
 fixture = importlib.import_module("test-offline").fixture
 
-PARTS = {"koreader": [], "portmaster-runtime": [], "compat32": ["portmaster-runtime"], "arcade": [], "ppsspp": []}
-EXTRA = "ds"
+planner = runpy.run_path(str(ROOT/"tools/system/alpha-parts.py"))
+catalog = runpy.run_path(str(ROOT/"configurator/build-catalog.py"))
+offer = catalog["offer"](catalog["build_model"]())
+packed = {name for name, row in planner["PARTS"].items() if row[0]}
+PARTS = {name: sorted(set(row[2]) & packed)
+         for name, row in planner["PARTS"].items() if name in packed}
+choices = offer["choices"]
+shared = set(offer["shared"])
+assert {row["part"] for row in choices} | shared == packed
+EXTRA = "experimental-fixture"
+assert EXTRA not in PARTS
+
+def without(name):
+    """A dependent cannot stay if one of its prerequisites was left out."""
+    wanted = set(PARTS) - {name}
+    wanted -= {part for part in wanted if name in offline.closure(PARTS, {part})}
+    return sorted(offline.closure(PARTS, wanted - shared))
 
 with tempfile.TemporaryDirectory(prefix="bird-card-signed.") as name:
     work = Path(name)
@@ -349,19 +365,62 @@ with tempfile.TemporaryDirectory(prefix="bird-card-signed.") as name:
     assert {"es", "pt"} <= set(plan["languages"]), "the signed image carries the menu's languages"
     assert set(plan["packs"]) == set(PARTS)
 
-    # The page's own code writes the choices.
-    chosen = ["arcade", "compat32", "portmaster-runtime"]
+    # The page's own code writes the choices. Each currently offered part and
+    # each shared physical prerequisite is omitted in a signed, disposable
+    # image. Shared packs have no row and come only with their consumers.
     (work/"run.js").write_text(
         (ROOT/"site/plans.js").read_text().replace("window.birdPlans", "globalThis.birdPlans")
         + (ROOT/"site/compose.js").read_text() + NODE)
-    text = subprocess.run(["node", "-e", "globalThis.window = globalThis;" + (ROOT/"site/plans.js").read_text()
-                           + f";process.stdout.write(birdPlans.choiceFile({json.dumps(sorted(PARTS))}, "
-                             f"{json.dumps(chosen)}, []))"], check=True, capture_output=True, text=True).stdout
-    subprocess.run(["node", work/"run.js", work/"parts", work/"card.img.gz", ",".join(chosen), text,
-                    "play quit\n", ""], check=True)
-    with open(work/"card.img", "wb") as f:
-        subprocess.run(["bsdcat", work/"card.img.gz"], stdout=f, check=True)
-
+    original = files(work/"full.img")
+    # Pack data positions and bitmap bits are the real splitter output.
+    spans = {}
+    offset = 0
+    for piece in plan["parts"]:
+        if piece.get("pack") in packed:
+            spans.setdefault(piece["pack"], []).append((offset, piece["raw"]))
+        offset += piece["raw"]
+    assert set(spans) == packed
+    fixed_start = geometry("A", (144 + 2048)*2048)["DATA"].start*512
+    fixed = prefix_digest(work/"full.img", fixed_start)
+    cases = [("all-present", sorted(offline.closure(PARTS, packed-shared)))]
+    cases += [("omit-"+name, without(name)) for name in sorted(packed)]
+    # Last case will feed the existing signed update/recovery test. Keep one
+    # choice with its full dependency closure, when any such choice exists.
+    selected = next((n for n in sorted(packed-shared) if PARTS[n]), sorted(packed-shared)[0])
+    cases += [("all-omitted", []), ("one-choice", sorted(offline.closure(PARTS, {selected})))]
+    for label, chosen in cases:
+        text = subprocess.run(["node", "-e", "globalThis.window = globalThis;" + (ROOT/"site/plans.js").read_text()
+                               + f";process.stdout.write(birdPlans.choiceFile({json.dumps(sorted(PARTS))}, "
+                                 f"{json.dumps(chosen)}, []))"], check=True, capture_output=True, text=True).stdout
+        tiles = "play quit\n"
+        subprocess.run(["node", work/"run.js", work/"parts", work/"card.img.gz", ",".join(chosen), text,
+                        tiles, ""], check=True)
+        image_path = work/"card.img"
+        with open(image_path, "wb") as f:
+            subprocess.run(["bsdcat", work/"card.img.gz"], stdout=f, check=True)
+        assert image_path.stat().st_size == plan["raw"]
+        actual = files(image_path)
+        expected = {path: digest for path, digest in original.items()
+                    if not path.startswith(packs+"/") or Path(path).stem in chosen}
+        for field, value in (("choices",text), ("tiles",tiles), ("language","")):
+            path = {"choices":CHOICES, "tiles":TILES, "language":LANGUAGE}[field]
+            size = plan[field][1]
+            expected[path] = hashlib.sha256(value.encode().ljust(size-1)+b"\n").hexdigest()
+        # Language packs were not selected. Their omission is incidental to
+        # this pack test, so don't attribute it to any choice.
+        expected = {k:v for k,v in expected.items() if not k.endswith(".birdlang")}
+        assert actual == expected, (label, set(actual)^set(expected))
+        assert prefix_digest(image_path, fixed_start) == fixed
+        with image_path.open("rb") as f:
+            for name in packed-set(chosen):
+                for at, size in spans[name]:
+                    f.seek(at)
+                    assert not any(f.read(size)), (label, name, "omitted bytes")
+                bitmap, bit, count = plan["packs"][name]["bits"]
+                for pos in range(bit, bit+count):
+                    f.seek(bitmap + pos//8)
+                    assert not f.read(1)[0] & (1 << (pos%8)), (label, name, "allocated cluster")
+        print("ok - signed card", label, "retained", len(chosen), "omitted", len(packed-set(chosen)), flush=True)
     flash, data = work/"flash", work/"card-data"
     flash.mkdir()
     bird = geometry("A", (144 + 2048)*2048)["BIRD"].start*512

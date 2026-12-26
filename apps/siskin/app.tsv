@@ -1,0 +1,11 @@
+birdapp	1
+id	siskin
+number	1
+version	0.1
+name	siskin
+about	The menu as a shelf of tapes: the chosen one slides out
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	SISKIN
+menu	1

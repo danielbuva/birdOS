@@ -1,0 +1,73 @@
+diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
+index 4ac4040b..bf9ddcd5 100644
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -1986,19 +1986,43 @@ namespace {
+ // ends and differences are loaded once for the lines between two vertices.
+ // Colours have nine bits, texture coordinates and normalised W sixteen, and the
+ // factor of an edge that does not wrap is at most 512, so 32 bits hold it all.
++//
++// An edge whose ends have the same W is linear, y0 + floor((y1 - y0) * x / n)
++// both ways round. With m = floor((y1 - y0) * 2^s / n) + 1 that is
++// (m * x) >> s for x up to n as long as n * n < 2^s: m is at most one too
++// large, x of that is less than 2^s / n, and the fraction cut off never comes
++// closer than 1 / n to the next whole number.
+ struct EdgeEnds {
+-  int32x4_t lo, d; int32x2_t tlo, td; bool ok;
++  int32x4_t lo, d, down; int32x2_t tlo, td; const u32* f; u32 most; bool ok;
+   template <class In> void load(const In& in, s32 w0, s32 w1, const Vertex& a, const Vertex& b) {
+     lo = vsetq_lane_s32(w0, vld1q_s32(a.fcol), 3);   // the fourth word read is Vertex::fx
+     tlo = vget_low_s32(vmovl_s16(vld1_s16(a.tex)));
++    f = &in.yfactor; most = 512; down = vdupq_n_s32(-9);
+     if (in.xdiff == 0) { d = vdupq_n_s32(0); td = vdup_n_s32(0); ok = true; return; }
+     d = vsubq_s32(vsetq_lane_s32(w1, vld1q_s32(b.fcol), 3), lo);
+     td = vsub_s32(vget_low_s32(vmovl_s16(vld1_s16(b.tex))), tlo);
+-    ok = !in.linear && ((static_cast<u32>(w0) | static_cast<u32>(w1)) >> 21) == 0;
++    if (in.linear) { ok = slopes(in.xdiff); f = reinterpret_cast<const u32*>(&in.x); most = static_cast<u32>(in.xdiff); return; }
++    ok = ((static_cast<u32>(w0) | static_cast<u32>(w1)) >> 21) == 0;
++  }
++  bool slopes(s32 n) {
++    if (n < 0 || n > 255) return false;
++    const int s = 2 * (32 - __builtin_clz(static_cast<u32>(n)));
++    s32 v[6];
++    vst1q_s32(v, d); vst1_s32(v + 4, td);
++    for (const int k : {0, 1, 2, 4, 5}) {   // W has no difference here
++      if (v[k] == 0) continue;
++      if (v[k] >= 1 << (31 - s) || v[k] <= -(1 << (31 - s))) return false;
++      const s32 e = v[k] * (1 << s), q = e / n;
++      v[k] = q - (q * n > e) + 1;
++    }
++    d = vld1q_s32(v); td = vld1_s32(v + 4); down = vdupq_n_s32(-s);
++    return true;
+   }
+-  [[gnu::always_inline]] void put(u32 f, s32* attrs, s32* w) const {
+-    const int32x4_t v = vaddq_s32(lo, vshrq_n_s32(vmulq_n_s32(d, static_cast<s32>(f)), 9));
+-    const int32x2_t st = vadd_s32(tlo, vshr_n_s32(vmul_n_s32(td, static_cast<s32>(f)), 9));
++  bool fits() const { return ok && *f <= most; }
++  [[gnu::always_inline]] void put(s32* attrs, s32* w) const {
++    const s32 by = static_cast<s32>(*f);
++    const int32x4_t v = vaddq_s32(lo, vshlq_s32(vmulq_n_s32(d, by), down));
++    const int32x2_t st = vadd_s32(tlo, vshl_s32(vmul_n_s32(td, by), vget_low_s32(down)));
+     vst1q_s32(attrs, v); vst1_s32(attrs + 3, st); vst1q_lane_s32(w, v, 3);
+   }
+ };
+@@ -2041,7 +2065,7 @@ void Renderer3D::precompute_lines(Edge& e, s32 y0, s32 y1) {
+     }
+     s32 xstart = e.xl, xend = e.xr;
+ #if defined(__aarch64__)
+-    const bool lanes = el.ok && er.ok && e.left.interp.yfactor <= 512 && e.right.interp.yfactor <= 512;
++    const bool lanes = el.fits() && er.fits();
+ #else
+     constexpr bool lanes = false;
+ #endif
+@@ -2099,8 +2123,8 @@ void Renderer3D::precompute_lines(Edge& e, s32 y0, s32 y1) {
+ #if defined(__aarch64__)
+     if (lanes) {
+       const bool swapped = istart != &e.left.interp;
+-      el.put(e.left.interp.yfactor, swapped ? ls.ar : ls.al, swapped ? &ls.wr : &ls.wl);
+-      er.put(e.right.interp.yfactor, swapped ? ls.al : ls.ar, swapped ? &ls.wl : &ls.wr);
++      el.put(swapped ? ls.ar : ls.al, swapped ? &ls.wr : &ls.wl);
++      er.put(swapped ? ls.al : ls.ar, swapped ? &ls.wl : &ls.wr);
+     }
+ #endif
+     if (!lanes) {
