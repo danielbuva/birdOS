@@ -276,7 +276,9 @@ static __attribute__((noinline, minsize)) void read_home_tiles(void) {
             *tab = 0;
             *end = 0;
             for (const char *from = tab + 1; *from && n < MENU_TEXT_MAX; from++)
-                name[count][n++] = (u8)*from < ' ' ? ' ' : *from;
+                /* The font's small letters are the letters with marks. */
+                name[count][n++] = (u8)*from < ' ' ? ' '
+                    : *from >= 'a' && *from <= 'z' ? (char)(*from - 32) : *from;
             name[count][n] = 0;
             if (!n || tab == at) bad = 1U;
             for (u32 i = 0U; i < count; i++)
