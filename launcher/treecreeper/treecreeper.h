@@ -152,6 +152,7 @@ static int tc_right(int end, int row, const char *text, u32 style) {
 /* The letter's eight rows of five points: the mark, then the seven. */
 static void tc_rows(u32 code, u8 *rows) {
     for (u32 i = 0U; i < 8U; i++) rows[i] = 0U;
+    if (bird_key_rows(code, rows)) return;
     if (code == ' ' || code > 0xffU) return;
     if (language_byte((char)code)) {
         if (code < 0x20U && code <= menu_glyphs[0])
@@ -647,7 +648,7 @@ static void tc_choices(void) {
 
 static int tc_key(int column, const char *button, const char *word) {
     if (column > TC_COLUMNS - 12) return column;
-    column = tc_text(column, 37, button, TC_FG(TC_AMBER), 1) + 2;
+    column = tc_text(column, 37, bird_key_ascii(button), TC_FG(TC_AMBER), 1) + 2;
     column = tc_text(column, 37, word, TC_FG(TC_DIM), (TC_COLUMNS - column) / 2);
     return column + 4;
 }

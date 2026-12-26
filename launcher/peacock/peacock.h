@@ -981,12 +981,14 @@ static int pk_cards_now(int done, struct pk_shot *shot, int *star_x, int *star_y
     return (int)shots;
 }
 
+static void pk_dot(int x, int y, int w, int h, u32 tone) { pk_box(x, y, w, h, 0, tone, 256U); }
 /* A button's letter in a white circle, then what it does. */
 static int pk_hint(int x, const char *button, const char *word) {
     char words[32];
-    pk_disc(x + 11, KHINT, 11, KINK, 235U);
-    (void)pk_text(&pk_small, x + 11 - pk_width(&pk_small, button) / 2, KHINT, button, 0x101420U,
+    pk_disc(x + 11, KHINT, 11, bird_key_fill(button, KINK), 235U);
+    (void)pk_text(&pk_small, x + 11 - pk_width(&pk_small, button) / 2, KHINT, bird_key_mark(button), bird_key_ink(button, 0x101420U),
                   30, 256);
+    bird_key_over(button, x + 11, KHINT, 22, bird_key_ink(button, 0x101420U), pk_dot);
     return pk_text(&pk_small, x + 29, KHINT, pk_title(word, words, sizeof(words)), KSOFT, 200,
                    256) + 22;
 }

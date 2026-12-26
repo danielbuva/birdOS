@@ -670,6 +670,7 @@ static u64 ink_hash_text(u64 key, const char *text) {
 static void ink_own_foot(void);
 #endif
 
+static void ink_dot(int x, int y, int w, int h, u32 tone) { ink_fill(x, y, x + w, y + h, tone, 256U); }
 static int ink_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = ink_note(word, title, sizeof(title));
@@ -677,16 +678,17 @@ static int ink_hint(int x, const char *button, const char *word) {
     x -= width;
     (void)ink_text(&ink_small, x, 18, name, FOOT_WORD, width + 4);
     x -= 14;
-    ink_box(x - 10, 8, x + 10, 29, 10, FOOT_DISC);
+    ink_box(x - 10, 8, x + 10, 29, 10, bird_key_fill(button, FOOT_DISC));
     width = ink_width(&ink_small, button);
-    (void)ink_text(&ink_small, x - width / 2, 18, button, FOOT_LETTER, width + 4);
+    (void)ink_text(&ink_small, x - width / 2, 18, bird_key_mark(button), bird_key_ink(button, FOOT_LETTER), width + 4);
+    bird_key_over(button, x, 18, 20, bird_key_ink(button, FOOT_LETTER), ink_dot);
     return x - 24;
 }
 
 static u64 ink_foot_key(u32 root, u32 level) {
     u32 facts[9] = {
         (u32)pending_replacement, (u32)pending_launch.kind, level, view, (u32)search_length,
-        selection == SEARCH_KEYS, (u32)selected_can_be_favorite(), (u32)random_scope(), root,
+        selection == SEARCH_KEYS, (u32)selected_can_be_favorite(), (u32)random_scope(), root | button_layout << 24,
     };
     u64 key = ink_hash(1469598103934665603UL, facts, sizeof(facts));
     key = ink_hash_text(key, selected_action());

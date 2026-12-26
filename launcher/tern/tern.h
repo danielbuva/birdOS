@@ -1104,6 +1104,7 @@ static void tern_draw_bar(const u8 *row, u32 count, int focus, int pos) {
     (void)tern_text(&tern_small, x, 19, name, TSOFT, status - x - 12);
 }
 
+static void tern_dot(int x, int y, int w, int h, u32 tone) { tern_box(x, y, x + w, y + h, 0, tone); }
 static int tern_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = tern_note(word, title, sizeof(title));
@@ -1111,16 +1112,17 @@ static int tern_hint(int x, const char *button, const char *word) {
     x -= width;
     (void)tern_text(&tern_small, x, 18, name, TSOFT, width + 4);
     x -= 14;
-    tern_box(x - 10, 8, x + 10, 29, 10, TINK);
+    tern_box(x - 10, 8, x + 10, 29, 10, bird_key_fill(button, TINK));
     width = tern_width(&tern_small, button);
-    (void)tern_text(&tern_small, x - width / 2, 18, button, TBG, width + 4);
+    (void)tern_text(&tern_small, x - width / 2, 18, bird_key_mark(button), bird_key_ink(button, TBG), width + 4);
+    bird_key_over(button, x, 18, 20, bird_key_ink(button, TBG), tern_dot);
     return x - 24;
 }
 
 static u64 tern_foot_key(u32 root, u32 level) {
     u32 facts[9] = {
         (u32)pending_replacement, (u32)pending_launch.kind, level, view, (u32)search_length,
-        selection == SEARCH_KEYS, (u32)selected_can_be_favorite(), (u32)random_scope(), root,
+        selection == SEARCH_KEYS, (u32)selected_can_be_favorite(), (u32)random_scope(), root | button_layout << 24,
     };
     u64 key = tern_hash(1469598103934665603UL, facts, sizeof(facts));
     key = tern_hash_text(key, selected_action());

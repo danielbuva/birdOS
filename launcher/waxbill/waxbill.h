@@ -587,12 +587,15 @@ static void wx_typing(void) {
     }
 }
 
+static void wx_dot(int x, int y, int w, int h, u32 tone) { wx_box(x, y, w, h, 0, tone); }
 /* A button's letter in a round mark, then what it does. */
 static int wx_hint(int x, const char *button, const char *word) {
     int across = (int)wx_length(WX_S, button);
     int wide = across + 12 > 26 ? across + 12 : 26;
-    wx_box(x, WX_FOOT + 1, wide, 26, 13, WX_ACCENT);
-    (void)wx_word(WX_S, x + (wide - across) / 2, WX_FOOT + 7, button, WX_PAPER, WX_ACCENT);
+    wx_box(x, WX_FOOT + 1, wide, 26, 13, bird_key_fill(button, WX_ACCENT));
+    (void)wx_word(WX_S, x + (wide - across) / 2, WX_FOOT + 7, bird_key_mark(button), bird_key_ink(button, WX_PAPER),
+                  bird_key_fill(button, WX_ACCENT));
+    bird_key_over(button, x + wide / 2, WX_FOOT + 14, 24, bird_key_ink(button, WX_PAPER), wx_dot);
     return wx_word(WX_S, x + wide + 8, WX_FOOT + 7, word, WX_ACCENT, WX_PAPER) + 22;
 }
 

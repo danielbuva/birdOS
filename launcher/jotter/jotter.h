@@ -377,9 +377,10 @@ static int jot_hint(int x, const char *button, const char *word) {
     x -= width;
     (void)jot_text(x, JOT_FOOT_Y + 4, name, JOT_INK, width);
     x -= 17;
-    jot_fill(x + 1, JOT_FOOT_Y + 3, 11, 15, JOT_INK);
-    jot_fill(x, JOT_FOOT_Y + 4, 13, 13, JOT_INK);
-    (void)jot_text(x + 3, JOT_FOOT_Y + 4, button, JOT_PAPER, 7);
+    jot_fill(x + 1, JOT_FOOT_Y + 3, 11, 15, bird_key_fill(button, JOT_INK));
+    jot_fill(x, JOT_FOOT_Y + 4, 13, 13, bird_key_fill(button, JOT_INK));
+    (void)jot_text(x + 3, JOT_FOOT_Y + 4, bird_key_mark(button), bird_key_ink(button, JOT_PAPER), 7);
+    bird_key_over(button, x + 6, JOT_FOOT_Y + 10, 13, bird_key_ink(button, JOT_PAPER), jot_fill);
     return x - 10;
 }
 

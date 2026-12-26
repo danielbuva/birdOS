@@ -191,6 +191,7 @@ static u32 ttx_line(const u8 *rows, u32 line) {
 /* The character's eight rows of five points: the mark, then the seven. */
 static void ttx_rows(u32 code, u8 *rows) {
     for (u32 i = 0U; i < 8U; i++) rows[i] = 0U;
+    if (bird_key_rows(code, rows)) return;
     if (code == ' ' || code > 0xffU) return;
     if (language_byte((char)code)) {
         if (code < 0x20U && code <= menu_glyphs[0])
@@ -582,7 +583,7 @@ static int ttx_link(int column, u32 colour, const char *button, const char *word
     int end;
     if (column > TTX_COLUMNS - 5) return column;
     ttx_fill(23, 1, column, 3, colour);
-    (void)ttx_text(23, column + 1, button, TTX_FG(ink) | TTX_BG(colour), 1);
+    (void)ttx_text(23, column + 1, bird_key_ascii(button), TTX_FG(ink) | TTX_BG(colour), 1);
     end = ttx_text(23, column + 4, word, TTX_FG(colour), TTX_COLUMNS - column - 4);
     return end + 1;
 }

@@ -618,12 +618,14 @@ static int shrike_hint_width(const char *button, const char *word) {
     return wide + 10 + (word[0] ? shrike_length(SHRIKE_S, word) + 20 : 8);
 }
 
+static void shrike_dot(int x, int y, int w, int h, u32 tone) { shrike_quad(y, y + h, x, x, x + w, x + w, tone); }
 static int shrike_hint(int x, const char *button, const char *word) {
     int wide = shrike_length(SHRIKE_S, button) + 18, text = x;
     if (wide < 34) wide = 34;
-    shrike_quad(443, 475, x + 7, x, x + wide + 7, x + wide, SHRIKE_LIME);
+    shrike_quad(443, 475, x + 7, x, x + wide + 7, x + wide, bird_key_fill(button, SHRIKE_LIME));
     (void)shrike_word(SHRIKE_S, x + (wide + 7 - shrike_length(SHRIKE_S, button)) / 2 - 2, 448,
-                      button, SHRIKE_INK);
+                      bird_key_mark(button), bird_key_ink(button, SHRIKE_INK));
+    bird_key_over(button, x + (wide + 7) / 2 - 2, 459, 24, bird_key_ink(button, SHRIKE_INK), shrike_dot);
     text += wide + 14;
     if (word[0]) (void)shrike_word(SHRIKE_S, text, 448, word, SHRIKE_PAPER);
     return x + shrike_hint_width(button, word);

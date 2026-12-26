@@ -653,6 +653,7 @@ static void pg_tile(u32 row, u32 lift) {
     }
 }
 
+static void pg_dot(int x, int y, int w, int h, u32 tone) { pg_round((struct pg_rect){x, y, w, h}, 0, tone, tone, 256U); }
 /* A button's name in a pill, and what it does. Returns the left edge. */
 static int pg_hint(int right, const char *button, const char *word) {
     char title[48];
@@ -662,8 +663,10 @@ static int pg_hint(int right, const char *button, const char *word) {
     right -= width;
     (void)pg_text(&pg_small, right, 450, name, PG_INK, width + 4);
     right -= pill + 6;
-    pg_round((struct pg_rect){right, 438, pill, 24}, 12, PG_INK, PG_INK, 256U);
-    pg_middle(&pg_small, right + pill / 2, 450, button, 0xffffffU, pill);
+    pg_round((struct pg_rect){right, 438, pill, 24}, 12, bird_key_fill(button, PG_INK),
+             bird_key_fill(button, PG_INK), 256U);
+    pg_middle(&pg_small, right + pill / 2, 450, bird_key_mark(button), bird_key_ink(button, 0xffffffU), pill);
+    bird_key_over(button, right + pill / 2, 450, 22, bird_key_ink(button, 0xffffffU), pg_dot);
     return right - 16;
 }
 
@@ -672,8 +675,10 @@ static int pg_hint_left(int x, const char *button, const char *word) {
     const char *name = pg_case(word, title, sizeof(title), 1);
     int pill = pg_width(&pg_small, button) + 16;
     if (pill < 24) pill = 24;
-    pg_round((struct pg_rect){x, 438, pill, 24}, 12, PG_INK, PG_INK, 256U);
-    pg_middle(&pg_small, x + pill / 2, 450, button, 0xffffffU, pill);
+    pg_round((struct pg_rect){x, 438, pill, 24}, 12, bird_key_fill(button, PG_INK),
+             bird_key_fill(button, PG_INK), 256U);
+    pg_middle(&pg_small, x + pill / 2, 450, bird_key_mark(button), bird_key_ink(button, 0xffffffU), pill);
+    bird_key_over(button, x + pill / 2, 450, 22, bird_key_ink(button, 0xffffffU), pg_dot);
     return pg_text(&pg_small, x + pill + 6, 450, name, PG_INK, 120) + 18;
 }
 

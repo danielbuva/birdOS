@@ -403,8 +403,9 @@ static void vt_path(void) {
 /* ---- the buttons along the bottom ---- */
 
 static int vt_hint(int x, const char *button, const char *word) {
-    vt_frame_rect(x, 448, 22, 24, 1, VT_CYAN);
-    vt_text_middle(x, 22, 453, button, VT_CYAN, 0);
+    vt_frame_rect(x, 448, 22, 24, 1, bird_key_fill(button, VT_CYAN));
+    vt_text_middle(x, 22, 453, bird_key_mark(button), bird_key_fill(button, VT_CYAN), 0);
+    bird_key_over(button, x + 11, 460, 20, bird_key_fill(button, VT_CYAN), vt_fill);
     return vt_text(x + 30, 453, word, 2, VT_SOFT, 180, 0) + 24;
 }
 
