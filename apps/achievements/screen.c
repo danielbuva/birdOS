@@ -23,10 +23,19 @@ static char *words;
 static int game_count;
 static bool sorted;
 
-static char *home_file(const char *name, size_t max)
+/* Missing is normal before sign-in or the first list. Once a file opens,
+ * a failed read (including a directory or an oversized file) is an error. */
+static bool read_index(const char *name, size_t max, char **text)
 {
     char path[512];
-    return bc_read(bc_path(path, sizeof(path), name), max, NULL);
+    const char *file = bc_path(path, sizeof(path), name);
+    int fd = open(file, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    *text = NULL;
+    if (fd < 0)
+        return *file && errno == ENOENT;
+    *text = bc_read_fd(fd, max, NULL);
+    close(fd);
+    return *text != NULL;
 }
 
 static struct bc_queue load_queue(void)
@@ -70,11 +79,15 @@ static void drop_games(void)
     sorted = false;
 }
 
-static void load(void)
+static bool load(void)
 {
-    char path[512], *text = home_file("on", 256), *line = text;
+    char path[512], *text;
     memset(&me, 0, sizeof(me));
+    drop_games();
+    if (!read_index("on", 256, &text))
+        goto failed;
     if (text) {
+        char *line = text;
         text[strcspn(text, "\n")] = 0;
         me.on = true;
         bc_clean(me.user, sizeof(me.user), bc_column(&line));
@@ -83,9 +96,8 @@ static void load(void)
     }
     free(text);
     me.account = !access(bc_path(path, sizeof(path), "account"), R_OK);
-    drop_games();
     if (!me.on && !me.account)
-        return;
+        return true;
     struct bc_queue q = load_queue();
     if (q.failed) {
         kit_page(TITLE);
@@ -95,12 +107,13 @@ static void load(void)
         me.waiting += !strcasecmp(q.items[i].user, me.user);
     free(q.items);
     if (!me.on)
-        return;
+        return true;
 
     int room = 0;
     unsigned used = 0;
-    text = home_file("games", 16u << 20);
-    for (char *next = line = text; line && *line; line = next) {
+    if (!read_index("games", 16u << 20, &text))
+        goto failed;
+    for (char *line = text, *next; line && *line; line = next) {
         if ((next = strchr(line, '\n')))
             *next++ = 0;
         struct played g = { .done = -1 };
@@ -118,7 +131,7 @@ static void load(void)
                 free(text);
                 drop_games();
                 kit_message("MY GAMES", "Couldn't open it.");
-                return;
+                return false;
             }
             games = more;
         }
@@ -137,14 +150,19 @@ static void load(void)
         if (smaller)
             words = smaller;
     }
+    return true;
+failed:
+    kit_page(TITLE);
+    kit_message(TITLE, "Couldn't open it.");
+    return false;
 }
 
 /* The numbers unlocked in a game: what the site has, and what waits here. */
 static unsigned *unlocked(unsigned game, int *count)
 {
-    char name[32];
+    char name[32], path[512];
     snprintf(name, sizeof(name), "done/%u", game);
-    char *text = home_file(name, 4u << 20);
+    char *text = bc_read(bc_path(path, sizeof(path), name), 4u << 20, NULL);
     struct bc_queue q = load_queue();
     size_t room = q.count + 1;
     for (const char *p = text; p && *p; p++)
@@ -568,7 +586,8 @@ int screen(const char *home)
     }
     watched[WIFI].fd = watched[WORK].fd = -1;
     kit_watch(watched, WATCHED, ready, NULL);
-    load();
+    if (!load())
+        goto out;
     for (bool draw = true;;) {
         if (draw) {
             char text[160];
@@ -622,6 +641,7 @@ int screen(const char *home)
             }
         }
     }
+out:
     online_end(&wifi);
     drop_games();
     kit_close();

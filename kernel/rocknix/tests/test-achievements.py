@@ -781,6 +781,39 @@ def test_screens():
     assert seen["queue-back"] == seen["in-order-home"]
     app.press("b")
     assert app.end(5) == 0
+    (card.home / "queue").unlink()
+
+    # An absent file is normal. A file that cannot be read must not look
+    # like a signed-out account or an empty list.
+    for name, limit in (("on", 256), ("games", 16 << 20)):
+        path = card.home / name
+        original = path.read_bytes()
+        path.unlink()
+        app = App([str(work / "achievements")], env=card.env)
+        shot("missing-" + name)
+        app.press("b")
+        assert app.end(5) == 0
+        assert last != seen["queue-error"]
+        assert (last == seen["first"]) == (name == "on")
+        for kind in ("directory", "pipe", "large"):
+            if kind == "directory":
+                path.mkdir()
+            elif kind == "pipe":
+                os.mkfifo(path)
+            else:
+                with path.open("wb") as f:
+                    f.truncate(limit + 1)
+            last = b""
+            app = App([str(work / "achievements")], env=card.env)
+            shot(kind + "-" + name)
+            app.press("b")
+            assert app.end(5) == 0
+            assert last == seen["queue-error"], (kind, name)
+            if kind == "directory":
+                path.rmdir()
+            else:
+                path.unlink()
+        path.write_bytes(original)
 
 
 BORN = 1797984000
