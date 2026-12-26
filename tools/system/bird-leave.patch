@@ -1,6 +1,6 @@
 --- a/gfx/drivers_context/drm_ctx.c
 +++ b/gfx/drivers_context/drm_ctx.c
-@@ -837,11 +837,30 @@
+@@ -837,11 +837,34 @@
              (int)(bird_pace.lead / 1000), bird_pace.late, bird_pace.blind ? ", no GPU time" : "");
     bird_pace.period = 0;
  
@@ -23,6 +23,10 @@
 +   }
 +   else
 +   {
++      /* The menu's picture first. Closing EGL takes ours away, and while ours
++       * is on the panel the kernel turns the panel's picture off for that:
++       * black for a refresh, and a refresh of waiting. */
++      drm_restore_crtc();
  #ifdef HAVE_EGL
 -   egl_destroy(&drm->egl);
 +      egl_destroy(&drm->egl);
