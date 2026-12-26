@@ -11,6 +11,24 @@ no password window was seen, and no handheld has started a converted card. MinUI
 test. The page offers no birdOS to download yet (`offer.download` is empty), so the window says "coming soon" there and takes a file.
 Nothing is published.
 
+## One installer (2026-12-26, tried with made-up cards)
+
+dani wants a single download that fetches the person's own birdOS. The window is now called **birdOS Installer** and begins with "Which birdOS is yours?".
+Choosing stays on the website, so it works on a phone. The link holds every choice, so no server keeps anything.
+
+| From the website to the installer | State |
+| --- | --- |
+| A code to type: 3 letters for a preset, 5 with a look, 2 more for each further choice ([rules](../configurator/README.md#short-codes)) | Works. The same card as the page makes, byte for byte |
+| The link, pasted | Works |
+| The installer opens the website, whose last button leads back to it (`#installer=PORT`) | Works with a stand-in for the page |
+| The code in the program's own name, `birdOS Installer 21BN-3` | Works on Mac (the seal stays valid), Windows and Linux. The page would have to rename the download |
+
+A shorter code of one length for every build would need a server that stores builds. That means upkeep, an expiry and a page that knows what people chose.
+
+- **Start fresh** brings nothing. The card is still saved first. New cards and blank ones without a file system work the same way. A blank one is read whole, because the program can't know that nothing is on it.
+- When the build lacks a part that the card's games need, the window offers to add it.
+- **Two cards**, the old one kept and a new one written, isn't built. With one reader: save the old card into the file, change cards, write the new one. Games on a card in slot TF2 stay where they are.
+
 ## What a person does
 
 1. Opens the app. Its window is a page in their own browser. Nothing is installed. The card shows up by itself.

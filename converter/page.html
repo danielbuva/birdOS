@@ -67,11 +67,12 @@
   /* The four parts of the way, in the colours the page has for them. */
   .way { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; list-style: none; padding: 0; margin: -.4rem 0 2rem; font-size: .85rem; font-weight: 600; color: var(--muted); }
   .way li { border-top: 6px solid var(--line); border-radius: 3px; padding-top: .35rem; } .way li.past, .way li.now { border-color: var(--c); } .way li.now { color: var(--fg); }
-  .way li:nth-child(1) { --c: #4F8FE6; } .way li:nth-child(2) { --c: #FF8A3C; } .way li:nth-child(3) { --c: #8B62F0; } .way li:nth-child(4) { --c: #2FA35B; }
+  .way li:nth-child(1) { --c: #2f6fc4; } .way li:nth-child(2) { --c: #a85a00; } .way li:nth-child(3) { --c: #6d45d8; } .way li:nth-child(4) { --c: #0f7a3d; }
+  @media (prefers-color-scheme: dark) { .way li:nth-child(1) { --c: #6ea8ff; } .way li:nth-child(2) { --c: #ffa53d; } .way li:nth-child(3) { --c: #b39bff; } .way li:nth-child(4) { --c: #4bd586; } }
   .way li.past::after { content: " ✓"; }
   .mine { display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: var(--sky); border-radius: 14px; padding: .35rem 1.1rem; margin-bottom: 1.2rem; clear: both; }
   .mine div { overflow-wrap: anywhere; }
-  .code { display: flex; gap: .7rem; } .code input { flex: 1; font-weight: 700; font-size: 1.2rem; letter-spacing: .06em; } .code input::placeholder { font-weight: 400; opacity: .55; }
+  .code { display: flex; gap: .7rem; clear: both; } .code input { flex: 1; font-weight: 700; font-size: 1.2rem; letter-spacing: .06em; } .code input::placeholder { font-weight: 400; opacity: .55; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin: 1.2rem 0; clear: both; border: 0; padding: 0; } @media (max-width: 30rem) { .two { grid-template-columns: 1fr; } }
   .two label { border: 2px solid var(--line); border-radius: 18px; padding: .9rem 1.1rem; background: var(--card); cursor: pointer; display: flex; gap: .7rem; } .two label:has(:checked) { border-color: var(--edge); box-shadow: 0 4px 0 var(--edge); }
   .two label:has(:focus-visible) { outline: 3px solid var(--link); outline-offset: 2px; } .two input { width: 1.25rem; height: 1.25rem; flex: none; accent-color: var(--accent); margin: .15rem 0 0; } .two small { display: block; color: var(--muted); }
