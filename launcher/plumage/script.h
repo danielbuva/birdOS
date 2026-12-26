@@ -38,7 +38,7 @@ enum { S_FILL, S_GRAD, S_CIRCLE, S_TRI, S_QUAD, S_LINE, S_PIC, S_PICSIZE, S_PICW
        S_EASE, S_SNAP, S_WAKE, S_AGE, S_TIME, S_DIR, S_PLACE,
        S_HOUR, S_MINUTE, S_MONTH, S_DAY, S_WEEKDAY, S_BATTERY, S_CHARGING,
        S_SIN, S_COS, S_SQRT, S_RAND, S_ABS, S_MIN, S_MAX, S_CLAMP, S_MIX, S_ALPHA, S_DOTS, S_CHAR, S_LEN, S_CHAROF, S_SYSTEMS,
-       S_TURN, S_PICCORNERS, S_GAMECORNERS, S_CLOUD };
+       S_TURN, S_PICCORNERS, S_GAMECORNERS, S_CLOUD, S_PLAYED, S_PLAYEDALL };
 
 static u8 ms_room[MS_BYTES] __attribute__((aligned(4)));
 static struct {
@@ -75,8 +75,8 @@ static const u8 ms_arity[] = {6, 6, 4, 7, 9, 6, 4, 6, 1, 1, 7, 2, 1, 8,
                               3, 2, 1, 0, 0, 0, 0,
                               0, 0, 0, 0, 0, 0, 0,
                               1, 1, 1, 1, 1, 2, 2, 3, 3, 2, 2, 2, 1, 2, 0,
-                              5, 10, 12, 13};
-_Static_assert(sizeof(ms_arity) == S_CLOUD + 1, "one for each");
+                              5, 10, 12, 13, 1, 0};
+_Static_assert(sizeof(ms_arity) == S_PLAYEDALL + 1, "one for each");
 
 static int ms_load(const u8 *blob, u32 bytes) {
     const struct ms_head *h = (const struct ms_head *)(const void *)blob;
@@ -367,6 +367,106 @@ static void ms_cloud(const int *a) {
     }
 }
 
+/* ---- what Playtime has counted ---- */
+
+#define MS_PLAYED 1024U /* games it has room for */
+#define MS_SYSTEMS_KEPT 64U
+static struct { u32 name, seconds; } ms_played[MS_PLAYED];
+static struct { u32 minutes; u8 known; } ms_system_played[MS_SYSTEMS_KEPT];
+static u32 ms_played_count;
+static u64 ms_played_all; /* seconds */
+static int ms_played_read;
+
+static u32 ms_path_name(const char *text) {
+    u32 hash = 2166136261U;
+    while (*text) hash = (hash ^ (u8)*text++) * 16777619U;
+    return hash ? hash : 1U;
+}
+
+static u32 ms_seconds_of(u32 name, u32 add) {
+    for (u32 i = name % MS_PLAYED, n = 0U; n < MS_PLAYED; n++, i = (i + 1U) % MS_PLAYED) {
+        if (ms_played[i].name == name) return ms_played[i].seconds += add;
+        if (!ms_played[i].name) {
+            if (!add || ms_played_count >= MS_PLAYED * 3U / 4U) return 0U;
+            ms_played_count++;
+            ms_played[i].name = name;
+            return ms_played[i].seconds = add;
+        }
+    }
+    return 0U;
+}
+
+/* "t SECONDS SESSIONS LAST PATH" */
+static void ms_total_line(const char *line) {
+    const char *at = line + 2;
+    u64 seconds = 0U;
+    if (line[0] != 't' || line[1] != ' ') return;
+    while (*at >= '0' && *at <= '9' && seconds < 1000000000U) seconds = seconds * 10U + (u64)(*at++ - '0');
+    for (int skip = 0; skip < 2; skip++) {
+        while (*at == ' ') at++;
+        while (*at && *at != ' ') at++;
+    }
+    while (*at == ' ') at++;
+    if (!*at || !seconds) return;
+    ms_played_all += seconds;
+    (void)ms_seconds_of(ms_path_name(at), (u32)seconds);
+}
+
+/* Read once, when a program first asks and applications are ready: nothing of
+ * it is near the start. It is what Playtime has added up, so a game of this
+ * very boot may not be in it yet. 0: not read yet. */
+static int ms_read_played(void) {
+    static char buffer[4096];
+    u32 have = 0U;
+    long fd, got;
+    if (ms_played_read) return 1;
+    if (!storage_ready) return 0;
+    fd = fixed_open("/run/bird/application-contract-ready", O_RDONLY);
+    if (fd < 0) return 0;
+    sys_close((int)fd);
+    ms_played_read = 1;
+    fd = fixed_open(LIVE_STORAGE_ROOT "/.config/bird-apps/playtime/playtime-totals", O_RDONLY);
+    if (fd < 0) return 1;
+    for (u32 reads = 0U; reads < 256U && (got = sys_read((int)fd, buffer + have, sizeof(buffer) - 1U - have)) > 0; reads++) {
+        u32 start = 0U;
+        have += (u32)got;
+        for (u32 i = 0U; i < have; i++) {
+            if (buffer[i] != '\n') continue;
+            buffer[i] = 0;
+            ms_total_line(buffer + start);
+            start = i + 1U;
+        }
+        if (!start && have >= sizeof(buffer) - 1U) start = have; /* a line too long */
+        for (u32 i = start; i < have; i++) buffer[i - start] = buffer[i];
+        have -= start;
+    }
+    sys_close((int)fd);
+    return 1;
+}
+
+static u32 ms_item_seconds(u32 item) {
+    if (item >= ITEM_MEDIA || item >= catalog.entry_count) return 0U;
+    return ms_seconds_of(ms_path_name(catalog_entry_path(item)), 0U);
+}
+
+/* Minutes a row's game was played, or all the games of a row's system. */
+static int ms_row_played(int row) {
+    u32 item, system, first, count;
+    u64 seconds = 0U;
+    if (!ms_row(row) || !ms_read_played() || !ms_played_count) return 0;
+    item = item_on_row((u32)row);
+    if (item < ITEM_MEDIA) return (int)(ms_item_seconds(item) / 60U);
+    if (item < ITEM_SYSTEM || item >= ITEM_CATEGORY) return 0;
+    system = item & ITEM_INDEX;
+    if (system >= MS_SYSTEMS_KEPT) return 0;
+    if (!ms_system_played[system].known) {
+        first = catalog_system_first(system), count = catalog_system_entry_count(system);
+        for (u32 i = 0U; i < count && ms_fuel > 0; i++) seconds += ms_item_seconds(first + i), ms_fuel -= 4;
+        ms_system_played[system].minutes = (u32)(seconds / 60U), ms_system_played[system].known = 1U;
+    }
+    return (int)ms_system_played[system].minutes;
+}
+
 static int ms_call_out(u32 id, const int *a, u64 now) {
     static char out[160];
     struct pl_words w;
@@ -515,6 +615,8 @@ static int ms_call_out(u32 id, const int *a, u64 now) {
     case S_SQRT: return ms_sqrt(a[0]);
     case S_RAND: return ms_random((u32)a[0]);
     case S_CLOUD: ms_cloud(a); break;
+    case S_PLAYED: return ms_row_played(a[0]);
+    case S_PLAYEDALL: return ms_read_played() ? (int)(ms_played_all / 60U > 100000000U ? 100000000U : ms_played_all / 60U) : 0;
     case S_ABS: return a[0] < 0 ? (int)(0U - (u32)a[0]) : a[0];
     case S_MIN: return a[0] < a[1] ? a[0] : a[1];
     case S_MAX: return a[0] > a[1] ? a[0] : a[1];

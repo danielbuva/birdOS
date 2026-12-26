@@ -15,6 +15,9 @@ compiled only with `PL_PROGRAMS=1`, which the page's preview, the tests and the 
 | Pictures, letters and the program in one checked file | `tools/theme-script/build.js`, a converted theme's format ([ES_THEMES](ES_THEMES.md)) |
 | The machine that runs the program inside the menu | `launcher/plumage/script.h` |
 
+A program can also ask what [Playtime](PLAYTIME.md) has added up (`played(row)`, `playedAll()`, in minutes). It
+is read once, after applications are ready, so a game of the same boot may not be in it yet.
+
 A theme is data, never the person's own machine code. The program sees the menu (rows, the chosen one, where
 you are, the clock, the battery) and can only draw: boxes, fades, circles, lines, triangles and four-sided
 shapes, words, pictures and a game's picture. It cannot open, write or start anything. It can set which way the
@@ -44,7 +47,7 @@ room; what memory traffic costs on the handheld is unmeasured. The start file ca
 which the card's file brings moments later. What is left of the difference is mostly the menu that draws
 converted themes and programs, which is larger than a small look's own program.
 
-The remakes are close, not identical. The bonsai does not grow with the hours played, and the cube shows
+The remakes are close, not identical. The bonsai grows more leaves with the hours played, not more branches, and the cube shows
 words on its face in place of each row's picture.
 
 ## What it cannot make
@@ -54,7 +57,7 @@ words on its face in place of each row's picture.
   glide of an angle is in whole steps. Letters in the menu's own lettering for other scripts stay straight.)
 * Effects worked out pixel by pixel, such as liquid, wax, water or ripples.
 * Zooming or sliding the whole screen as it was.
-* Anything from data the program is not given: hours played, sightings, several games' pictures of different systems.
+* Anything from data the program is not given: sightings, several games' pictures of different systems.
 * Sound and video.
 * New buttons, pages or places in the menu.
 
