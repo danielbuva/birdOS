@@ -220,6 +220,17 @@ class Reader(unittest.TestCase):
         (self.game.parent / "Cave Quest (USA).txt").write_text("beside, as ROCKNIX does\n")
         self.assertTrue(self.has())
 
+    def test_menu_finds_one_but_reader_offers_both(self):
+        self.long_guide(self.game.with_suffix(".txt").name, self.game.parent)
+        other = self.long_guide()
+        self.assertTrue(self.has())
+        app = self.start()
+        app.press("down")
+        app.press("a")
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+        self.assertEqual(list(self.places()), [str(other)])
+
     def test_place_is_kept_while_open_and_after(self):
         path = str(self.long_guide())
         app = self.start()

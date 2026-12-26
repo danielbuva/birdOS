@@ -90,23 +90,32 @@ static bool can_draw(void)
     return !access(env("BIRD_PAGE", name), X_OK);
 }
 
-static bool is_guide(const char *name)
+/* The menu only asks whether a guide exists. The reader needs all the
+ * choices. Check for the optional page drawer at most once per search. */
+struct found { int count, limit, drawer; char (*path)[PATH]; };
+
+static bool is_guide(struct found *f, const char *name)
 {
     const char *dot = strrchr(name, '.');
     if (is_text(name))
         return true;
-    return (is_picture(name) || (dot && (!strcasecmp(dot, ".pdf") || !strcasecmp(dot, ".epub")))) && can_draw();
+    if (!is_picture(name) && (!dot || (strcasecmp(dot, ".pdf") && strcasecmp(dot, ".epub"))))
+        return false;
+    if (f->drawer < 0)
+        f->drawer = can_draw();
+    return f->drawer;
 }
-
-struct found { int count; char path[GUIDES][PATH]; };
 
 static void add(struct found *f, const char *path)
 {
+    if (!f->path) {
+        f->count = 1;
+        return;
+    }
     for (int i = 0; i < f->count; i++)
         if (!strcmp(f->path[i], path))
             return;
-    if (f->count < GUIDES)
-        snprintf(f->path[f->count++], PATH, "%s", path);
+    snprintf(f->path[f->count++], PATH, "%s", path);
 }
 
 static void search_folder(struct found *f, const char *folder, const struct game *g)
@@ -115,7 +124,7 @@ static void search_folder(struct found *f, const char *folder, const struct game
     if (!dir)
         return;
     struct dirent *e;
-    while ((e = readdir(dir))) {
+    while (f->count < f->limit && (e = readdir(dir))) {
         const char *name = e->d_name;
         if (name[0] == '.')
             continue;
@@ -124,7 +133,7 @@ static void search_folder(struct found *f, const char *folder, const struct game
             continue;
         struct stat st;
         bool directory = e->d_type == DT_DIR || (e->d_type == DT_UNKNOWN && !stat(path, &st) && S_ISDIR(st.st_mode));
-        if (!directory && !is_guide(name))
+        if (!directory && !is_guide(f, name))
             continue;
         const char *dot = directory ? NULL : strrchr(name, '.');
         if (title_key(key, name, dot ? (int)(dot - name) : (int)strlen(name)) && !strcmp(key, g->key))
@@ -141,22 +150,27 @@ static void guides_of(struct found *f, const struct game *g)
     static const char *const beside[] = {"txt", "pdf", "epub", "md"};
     char path[PATH];
     f->count = 0;
-    for (unsigned i = 0; i < 4; i++)
+    f->limit = f->path ? GUIDES : 1;
+    f->drawer = -1;
+    for (unsigned i = 0; i < 4 && f->count < f->limit; i++)
         if (snprintf(path, sizeof(path), "%s/%s.%s", g->folder, g->stem, beside[i]) < (int)sizeof(path) &&
-            is_guide(path) && !access(path, R_OK))
+            !access(path, R_OK) && is_guide(f, path))
             add(f, path);
+    if (f->count == f->limit)
+        return;
     int first = f->count;
     snprintf(path, sizeof(path), "%s/READ/Guides", media());
     search_folder(f, path, g);
-    if (snprintf(path, sizeof(path), "%s/READ/Guides/%s", media(), g->system) < (int)sizeof(path))
+    if (f->count < f->limit && snprintf(path, sizeof(path), "%s/READ/Guides/%s", media(), g->system) < (int)sizeof(path))
         search_folder(f, path, g);
-    qsort(f->path + first, (size_t)(f->count - first), PATH, by_path);
+    if (f->count > first + 1)
+        qsort(f->path + first, (size_t)(f->count - first), PATH, by_path);
 }
 
 bool guide_has(const char *path)
 {
     struct game g;
-    static struct found f;
+    struct found f = {0};
     if (!game_of(&g, path))
         return false;
     guides_of(&f, &g);
@@ -707,7 +721,8 @@ static const char *other_name(void *data, int row)
 
 int guide_open(const char *path)
 {
-    static struct found f;
+    static char paths[GUIDES][PATH];
+    struct found f = {.path = paths};
     struct game g;
     char chosen[PATH] = "";
     if (!game_of(&g, path))

@@ -74,6 +74,10 @@ Text with 80 columns, as most hand-written guides have, is shown in 8x16 letters
 with the game's full path. Compile `guide.c` with `apps/kit`; its letters,
 `guide-font.h`, are made from Spleen by `apps/terminal/font.py`. About 80 KB.
 
+The menu stops looking as soon as it finds a guide. Only the reader gathers
+the full list, up to 16 choices. Each search checks for `bird-page` at most
+once, and only if it finds a file that needs it.
+
 **In the system build** (`console.sh`) the reader is part of `bird-game-menu`,
 and `page.sh` builds `bird-page` from the MuPDF 1.25.6 that `reader.sources`
 pins for KOReader (about 5.5 MB, and about two minutes of image build). `get.py`
