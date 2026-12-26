@@ -144,7 +144,7 @@ static void one_step(void) {
             open_test_page(MENU_NODE_HOME, row[at]);
             press(BTN_NORTH);
         } else if (kind < 7) {
-            int what = one_of(menu_node_leads_somewhere(MENU_NODE_MANAGE_HARDWARE_DISPLAY_DIMMING) ? 6 : 4);
+            int what = one_of(menu_node_leads_somewhere(MENU_NODE_MANAGE_SCREEN_DIMMING) ? 6 : 4);
             if (what < 2) {
                 active_system = (u32)one_of((int)catalog.system_count);
                 selection = (u32)one_of((int)catalog_system_entry_count(active_system));
@@ -160,7 +160,7 @@ static void one_step(void) {
                     open_test_page(menu_parent(root), root);
                     snprintf(act, sizeof(act), ".YElsewhere(.%s)", root_name(root));
                 } else {
-                    open_test_page(MENU_NODE_MANAGE_HARDWARE_DISPLAY, MENU_NODE_MANAGE_HARDWARE_DISPLAY_DIMMING);
+                    open_test_page(MENU_NODE_MANAGE_SCREEN, MENU_NODE_MANAGE_SCREEN_DIMMING);
                     strcpy(act, ".YElsewhere(.Setting)");
                 }
             }

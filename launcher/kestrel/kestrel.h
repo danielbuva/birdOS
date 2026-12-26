@@ -716,6 +716,7 @@ static void kes_home(void) {
         u32 ink = lit ? KES_LIT_INK : muted ? KES_FAINT : KES_INK;
         if (!name) continue;
         kes_frame_op(x, y, w, h, 1);
+        if (lit) look_chosen(y, y + h);
         if (lit) kes_chosen(x + 4, y + 4, w - 8, h - 8);
         kes_word(KES_S, x + 12, y + 12, kes_number(i + 1U, ""), lit ? KES_LIT_INK : KES_SOFT);
         u32 size = KES_L;

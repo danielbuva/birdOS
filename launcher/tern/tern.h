@@ -815,6 +815,7 @@ static void tern_rows(struct tern_slot *slot, u32 root, u32 lit, int live) {
         key = tern_hash_text(tern_hash_text(key, name), value);
         /* The card's list arrives: the empty first row says so. */
         if (!name && !n && !count) key = tern_hash(key, &view, sizeof(view));
+        if (live && is_lit) look_chosen(TCOL_Y + y0, TCOL_Y + y0 + TROW);
         if (!tern_band_changed(slot, 1U + n, key)) continue;
         tern_panel(root, y0, y0 + TROW);
         if (!name) {

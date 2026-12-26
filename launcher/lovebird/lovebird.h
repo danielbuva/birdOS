@@ -376,6 +376,7 @@ static void lv_doors(u32 hue, int home, int slide, int rise, int lift) {
         int x = LV_X + (int)(i % LV_COLS) * LV_PITCH + slide;
         int y = LV_TRAY + (int)(i / LV_COLS) * (LV_H + 8) + (256 - rise) * 40 / 256;
         if (chosen) {
+            look_chosen(y - 11, y + LV_H + 5);
             y -= 6 * lift / 256;
             lv_door(x - 5, y - 5, x + LV_W + 5, y + LV_H + 5, LV_WHITE);
         } else {
@@ -415,6 +416,7 @@ static void lv_rows(u32 hue) {
         if (!lv_read(&r, first + i, hue, 0)) continue;
         int chosen = first + i == selection;
         int y = 266 + (int)i * 43, x0 = 60, x1 = INK_SW - 60;
+        if (chosen) look_chosen(y, y + 39);
         ink_box(x0 - (chosen ? 8 : 0), y, x1 + (chosen ? 8 : 0), y + 39, 12,
                 chosen ? LV_WHITE : ink_mix(0x76563fU, LV_WHITE, 200U));
         ink_box(x0 + 6, y + 8, x0 + 28, y + 31, 7, r.hue);

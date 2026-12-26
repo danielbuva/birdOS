@@ -153,6 +153,7 @@ static void tm_home(float turn) {
         int lit = i == selection;
         u32 hue = ink_hue(node);
         if (row_is_muted(i)) hue = ink_mix(hue, INK_PAPER, 140U);
+        if (lit) look_chosen((int)(cy + r) - 27, (int)(cy + r) + 27);
         tm_cabin((int)(cx + r * tm_cos(a)), (int)(cy + r * tm_sin(a)), lit ? 76 : 58,
                  lit ? 54 : 42, hue, ink_node_icon(node), lit);
     }

@@ -7,3 +7,5 @@
 #define LOOK_FILM_COST(wave) ((void)(wave), bw_redraw())
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
+/* bird-toast.h: the small message. Back, edge, letters. */
+#define LOOK_TOAST_COLOURS BW_FACE, BW_INK, BW_INK
