@@ -126,7 +126,7 @@ static int to_fit(const char *name, int x, int y, int w, int h, u32 tone, int en
  * room, else one tight column. */
 static void to_contents(u32 row, int x, int y, int w, int h, int columns, u32 tone) {
     char behind[9][48];
-    int step = columns > 1 ? 28 : 19;
+    int step = columns > 1 ? 28 : 18;
     u32 most = (u32)(h / step * columns), n = fk_behind(row, behind, most < 9U ? most : 9U);
     for (u32 i = 0U; i < n; i++) {
         int cx = x + (int)(i % (u32)columns) * (w / columns);
@@ -196,7 +196,7 @@ static void to_home(const struct fk *s) {
         int x = 12 + (n % cols) * (w + gap), y = 83 + (rows - 1) * (h + gap);
         int wide = (cols - n % cols) * (w + gap) - gap;
         to_block(x, y, wide, h, INK_BACK, 7, INK_TEXT);
-        to_contents(s->sel, x + 14, y + 6, wide - 20, h - 10, wide >= 300 ? 2 : 1,
+        to_contents(s->sel, x + 14, y + 5, wide - 20, h - 10, wide >= 300 ? 2 : 1,
                     INK_TEXT);
     }
 }
