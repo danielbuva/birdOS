@@ -3,7 +3,10 @@
 #   drive.py sp5 ROUNDS             counting games, RetroArch and bird-play by turns, every save read back
 #   drive.py exits OUT N LABEL      N games from the row the menu stands on. From the exit chord, ms: black = how long the panel had no
 #                                   picture, picture = the menu's is back, menu = its first own frame, so the buttons work again
-import fcntl, glob, json, os, struct, subprocess as sp, sys, threading, time
+#   drive.py button OUT N LABEL      button.py's game under the cursor: N presses and N releases, ms to the refresh that shows the answer
+#   drive.py scene OUT SECONDS LABEL SYSTEM/FILE   the game under the cursor from its kept position, watched from outside: refreshes
+#                                   without a new picture, sound breaks (with dry-sound there), processor, memory, heat. The position is put back
+import fcntl, glob, json, os, random, shutil, struct, subprocess as sp, sys, threading, time
 A = sys.argv; L = os.path.dirname(os.path.abspath(__file__))+'/'
 sys.argv = [A[0], '/dev/null', '0']; exec(open(L+'starts.py').read().split('KINDS =')[0])
 import rom
@@ -51,7 +54,53 @@ def play(seconds, rel=None, buffer=None):
     w.join(5); assert not w.is_alive() and w.seen[-1][1] == buffer, ("the menu's picture did not come back", w.seen[-3:])
     ms = lambda x: round((x-t)*1000, 1); off = [i for i, (x, fb) in enumerate(w.seen) if not fb]
     return dict(black=round(sum(w.seen[i+1][0]-w.seen[i][0] for i in off)*1000, 1), picture=ms(w.seen[-1][0]), menu=ms(os.stat(MARKER).st_mtime-time.time()+now()))
+def begin():   # the row under the cursor, and the game's process
+    wait(lambda: not busy() and not claims() and menu(), 60, 'something is open'); gate(); tap(305); wait(sounds, 60, 'no sound')
+    return sp.check_output(['pidof', 'retroarch', 'bird-play'], text=True).split()[0]
+def leave():
+    key(314, 1); time.sleep(.1); key(315, 1); time.sleep(.1); key(315, 0); key(314, 0); wait(menu, 30, 'no menu'); wait(lambda: not busy() and not claims(), 60, 'the game stayed')
+def refresh(f):   # wait for the next one
+    v = bytearray(24); struct.pack_into('IIQ', v, 0, 1, 1, 0); fcntl.ioctl(f, 0xc018643a, v); return now()
+def button(n):
+    pid = begin(); time.sleep(4); p = Panel(None); p.fd = display(); took = {1: [], 0: []}
+    def look():   # the refresh that has just begun and the color in the middle of its picture
+        t = refresh(p.fd); fb = scanned(p.fd); m = p.maps.get(fb) or p.map(fb); at = m[2]//2*m[1]+360*4; return t, bytes(m[0][at:at+3])
+    try:
+        for i in range(n):
+            for value in (1, 0):
+                time.sleep(random.uniform(.25, .4)); old = look()[1]; time.sleep(random.uniform(0, .0167)); t = now(); key(305, value)
+                while True:
+                    at, color = look()
+                    if color != old: break
+                    assert at-t < 1, ('no answer to the button', i, value, old.hex())
+                took[value].append(round((at-t)*1000, 1))
+        time.sleep(.3)
+    finally:
+        [m[3].close() for m in p.maps.values() if not m[0].release()]; os.close(p.fd); leave()
+    return dict(press=took[1], release=took[0])
+def scene(seconds, rel):
+    find = lambda: glob.glob(S+'*/'+glob.escape(rel)+'/*'); fix = L+'fix-scene/'+rel.replace('/', '-')
+    if not os.path.exists(fix):
+        os.makedirs(fix)
+        for x in find(): os.makedirs(fix+'/'+os.path.dirname(x[len(S):]), exist_ok=True); shutil.copy2(x, fix+'/'+x[len(S):])
+    for x in find(): os.unlink(x)
+    shutil.copytree(fix, S, dirs_exist_ok=True); pid = begin(); time.sleep(8); f = display(); a, last, run, o = [], None, 0, dict(refreshes=0, same=0, longest=0)
+    cpu = lambda: sum(int(x) for x in r(f'/proc/{pid}/stat').rsplit(')', 1)[-1].split()[11:13])*10; idle = lambda: [int(x) for x in r('/proc/stat').split('\n')[0].split()[1:9]]; c0, i0, t0 = cpu(), idle(), now()
+    ear = sp.Popen([L+'dry-sound', '--presses', '0', '--settle', '0', '--listen', str(seconds-2)], env=dict(os.environ, ANY='1', XDG_RUNTIME_DIR='/var/run/0-runtime-dir'), stdout=sp.PIPE, stderr=sp.STDOUT, text=True) if os.path.exists(L+'dry-sound') else None
+    try:
+        while now()-t0 < seconds:
+            t = refresh(f); fb = scanned(f); o['refreshes'] += 1
+            if fb == last: o['same'] += 1; run += 1; o['longest'] = max(o['longest'], run)
+            else: run = 0
+            last = fb
+            if o['refreshes'] % 60 == 0: a.append((int(r('/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq', '0'))//1000, gate())); assert os.path.exists('/proc/'+pid), 'the game ended by itself'
+        d = [y-x for x, y in zip(i0, idle())]; o.update(cpu_ms_s=round((cpu()-c0)/(now()-t0)), busy=round(100*(1-(d[3]+d[4])/sum(d)), 1), mhz=round(sum(x for x, _ in a)/len(a)), mC=max(x for _, x in a), pss_kb=int(re.search(r'Pss:\s+(\d+)', r(f'/proc/{pid}/smaps_rollup'))[1]))
+        if ear: o['sound'] = ear.communicate(timeout=30)[0].strip()[-900:]
+    finally: os.close(f); leave()
+    return o
 if A[1] == 'recent': recent(A[2])
+elif A[1] == 'button': print(json.dumps(dict(label=A[4], **button(int(A[3])))), file=open(A[2], 'a'), flush=True)
+elif A[1] == 'scene': print(json.dumps(dict(label=A[4], **scene(int(A[3]), A[5]))), file=open(A[2], 'a'), flush=True)
 elif A[1] == 'exits':
     buffer = menu_buffer()
     for i in range(int(A[3])): print(json.dumps(dict(label=A[4], n=i, **play(5, None, buffer))), file=open(A[2], 'a'), flush=True); time.sleep(2)

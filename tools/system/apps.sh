@@ -207,8 +207,13 @@ frontend() (
     for flag in KMS UDEV PIPEWIRE DYNAMIC OVERLAY OPENGLES3_1 FFMPEG SSA WAYLAND XKBCOMMON; do
         grep -qx "HAVE_$flag = 1" config.mk || { echo "Missing $flag"; exit 1; }
     done
-    make -j4 HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 \
+    # No Cloud Sync: it keeps one record for the save folder, and a game of another system has another
+    # folder, so it takes the saves it saw before for deleted and deletes them on the server.
+    make -j4 HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 HAVE_CLOUDSYNC=0 \
         HAVE_ZARCH=1 HAVE_QT=0 HAVE_LANGEXTRA=1 retroarch libretroarch-media.so
+    if grep -qa manifest.server retroarch libretroarch-media.so; then  # the sync task's own file
+        echo "RetroArch has Cloud Sync in it"; exit 1
+    fi
     cp libretroarch-media.so "$dest/usr/lib/"
     cp retroarch "$dest/usr/bin/"
     cp COPYING "$work/licenses/RetroArch"
