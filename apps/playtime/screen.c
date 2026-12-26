@@ -6,6 +6,7 @@
 #define PLAYTIME_LIBRARY
 #define PLAYTIME_SCREEN
 #include "bird-lock.h"
+#include "bird-read.h"
 static size_t *title_slot(const char *path);
 #include "playtime.c"
 #include "code.h"

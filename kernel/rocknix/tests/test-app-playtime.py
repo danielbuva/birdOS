@@ -97,6 +97,31 @@ with tempfile.TemporaryDirectory() as folder:
             time.sleep(0.05)
         raise AssertionError(f"not on the screen: {what}")
 
+    # Damaged or unreadable history gives a message. Even while it is up,
+    # another reader can take the lock and the journal is untouched.
+    totals = state / "playtime-totals"
+    good = totals.read_bytes()
+    original = (state / "play-log").read_bytes()
+    for pipe in (False, True):
+        if pipe:
+            totals.unlink()
+            os.mkfifo(totals)
+        else:
+            totals.write_bytes(b"unknown format\n")
+        app = try_app.App(command, env=env)
+        atexit.register(app.process.kill)
+        shown(0xFFD24A, "the history error")
+        assert struct.pack("<I", 0x1B2530) * 10 in app.pixels()
+        with (state / "playtime.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        app.press("b")
+        assert app.end() == 0
+        assert (state / "play-log").read_bytes() == original
+        if not pipe:
+            assert totals.read_bytes() == b"unknown format\n"
+    totals.unlink()
+    totals.write_bytes(good)
+
     # The other counter never lets go. A message replaces the empty page and
     # B exits without touching the journal or the totals.
     with (state / "playtime.lock").open("w") as locked:

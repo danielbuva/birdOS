@@ -42,7 +42,7 @@
     if ((v).n == (v).cap) { \
         (v).cap = (v).cap ? (v).cap * 2 : 16; \
         (v).at = realloc((v).at, (v).cap * sizeof(*(v).at)); \
-        if (!(v).at) exit(1); \
+        if (!(v).at) cannot_count(); \
     } \
     (v).at[(v).n++] = (x); \
 } while (0)
@@ -78,6 +78,25 @@ static char person[17];
 static long now_up;
 static long long now_epoch;
 
+#ifdef PLAYTIME_SCREEN
+static int reading_lock = -1;
+#endif
+
+/* A bad history must never be mistaken for an empty one. Let other readers
+ * proceed while the person at the screen reads the message. */
+static _Noreturn void cannot_count(void)
+{
+#ifdef PLAYTIME_SCREEN
+    if (reading_lock >= 0)
+        close(reading_lock);
+    kit_message("PLAYTIME", "Couldn't open it.");
+    kit_close();
+    exit(0);
+#else
+    exit(1);
+#endif
+}
+
 static const char *file_path(const char *name)
 {
     /* Only the totals and their lock are the app's own. */
@@ -91,7 +110,13 @@ static const char *file_path(const char *name)
 
 static char *slurp(const char *path, size_t *size)
 {
+#ifdef PLAYTIME_SCREEN
+    FILE *f = bird_read(path);
+    if (!f && errno != ENOENT)
+        cannot_count();
+#else
     FILE *f = fopen(path, "r");
+#endif
     char *text = NULL;
     size_t n = 0, cap = 0, got;
     if (!f) {
@@ -104,7 +129,7 @@ static char *slurp(const char *path, size_t *size)
         if (cap - n < 4096) {
             cap = cap * 2 + 8192;
             if (!(text = realloc(text, cap)))
-                exit(1);
+                cannot_count();
         }
         got = fread(text + n, 1, cap - n - 1, f);
         n += got;
@@ -112,7 +137,9 @@ static char *slurp(const char *path, size_t *size)
     if (ferror(f)) {
         /* A card that cannot be read must not be taken for an empty one. */
         perror(path);
-        exit(1);
+        free(text);
+        fclose(f);
+        cannot_count();
     }
     fclose(f);
     text[n] = 0;
@@ -176,7 +203,8 @@ static void load_totals(void)
         return;
     if (strncmp(text, "bird-playtime 1\n", 16)) {
         fputs("bird-playtime: unknown totals file, leaving it alone\n", stderr);
-        exit(1);
+        free(text);
+        cannot_count();
     }
     for (char *line = strtok_r(text + 16, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
         int date, at = 0;
@@ -361,8 +389,10 @@ static char *load_journal(size_t *size, char **lines)
     *lines = text;
     if (!read_only && *size >= TRIM_BYTES) {
         *lines = malloc(*size + 1);
-        if (!*lines)
-            exit(1);
+        if (!*lines) {
+            free(text);
+            cannot_count();
+        }
         memcpy(*lines, text, *size + 1);
     }
     for (char *line = *lines, *end; (end = strchr(line, '\n')); line = end + 1) {
@@ -553,6 +583,7 @@ static bool collect(void)
             close(lock);
         return false;
     }
+    reading_lock = lock;
 #else
     if (lock < 0 || flock(lock, LOCK_EX)) {
         perror("bird-playtime: lock");
@@ -566,6 +597,9 @@ static bool collect(void)
     else if (journal)
         fold(journal, size);
     close(lock);
+#ifdef PLAYTIME_SCREEN
+    reading_lock = -1;
+#endif
     /* The running boot is added in memory only. */
     if (*current_boot)
         add_boot(current_boot, true);
