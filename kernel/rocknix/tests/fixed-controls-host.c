@@ -13,7 +13,7 @@
 #include <unistd.h>
 
 /* The program below brings Linux flag values. This is the host's own. */
-enum { HOST_APPEND = O_WRONLY | O_CREAT | O_APPEND };
+enum { HOST_APPEND = O_WRONLY | O_CREAT | O_APPEND, HOST_CREAT = O_CREAT };
 
 #define timespec bird_timespec
 #define pollfd bird_pollfd
@@ -196,7 +196,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     if (number == 56 && fake_panel[0]) {
         char path[128];
         int fd = open(panel_path((const char *)a1, path, sizeof(path)),
-                      (int)a2 & (O_ACCMODE | O_CREAT), 0600);
+                      ((int)a2 & O_ACCMODE) | ((int)a2 & O_CREAT ? HOST_CREAT : 0), 0600);
         return fd < 0 ? -ENOENT_LINUX : fd;
     }
     if (number == 48 && !strcmp((const char *)a1, SWITCH_ENABLED)) {
