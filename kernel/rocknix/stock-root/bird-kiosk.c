@@ -827,7 +827,8 @@ static uint32_t panel_crtc(struct wlr_output *panel, int fd) {
 static void menu_rows(struct kiosk *kiosk) {
 	const struct menu_host *m = &kiosk->menu;
 	bool psp = !strcmp(kiosk->game_kind, "psp");
-	if (psp && kiosk->pick && __atomic_load_n(&kiosk->pick->ready, __ATOMIC_ACQUIRE)) {
+	bool runs = psp && kiosk->pick && __atomic_load_n(&kiosk->pick->ready, __ATOMIC_ACQUIRE);
+	if (runs) {
 		if (kiosk->menu_slot < 0)
 			kiosk->menu_slot = (unsigned)kiosk->pick->slot < PSP_SLOTS ?
 				kiosk->pick->slot : 0;
@@ -847,9 +848,13 @@ static void menu_rows(struct kiosk *kiosk) {
 			exists ? old : "THIS SLOT IS EMPTY");
 		menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x",
 			exists ? note : "NOTHING SAVED HERE");
+	}
+	if (kiosk->pick && kiosk->pick->fast)
+		menu_row(m, "fast", "FAST FORWARD", kiosk->pick->fast == BIRD_FAST_ON ? "ON" :
+			kiosk->pick->fast == BIRD_FAST_OFF ? "OFF" : "", "k", "GAME SHORTCUT: MENU + R2");
+	if (runs)
 		menu_row(m, "reset", "RESTART GAME", "", "!",
 			"UNSAVED PROGRESS WILL BE LOST");
-	}
 	if (kiosk->pick && strcmp(kiosk->game_kind, "port"))
 		menu_row(m, "settings", "ALL SETTINGS", "", "", psp ?
 			"PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS" :

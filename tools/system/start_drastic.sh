@@ -111,16 +111,25 @@ if [[ ! -e drastic.gptk && ! -L drastic.gptk ]]; then
 fi
 [[ -f drastic.gptk ]] || fail "$profile/drastic.gptk"
 
+# Changes to DraStic's own settings that each profile gets once. The empty file says so.
+# It comes last, and a game starts even if this fails.
+once() {
+    local file done=$1
+    shift
+    [[ ! -e $done ]] || return 0
+    { file=$(readlink -f config/drastic.cfg) && sed -i "$@" "$file" && : >"$done"; } 2>/dev/null ||
+        printf 'The settings in %s could not be changed, the next start tries again.\n' "$profile" >&2
+}
 # DraStic comes with both 3D settings on: hires_3d draws four times the dots and is
-# slower, threaded_3d shows a press about a picture later. Once for each profile both
-# go to 0, as every start wrote them up to build 21. The empty file says so. It
-# comes last, and a game starts even if this fails.
-if [[ ! -e own-3d-settings ]]; then
-    { file=$(readlink -f config/drastic.cfg) &&
-        sed -i -e 's/^hires_3d = 1/hires_3d = 0/' -e 's/^threaded_3d = 1/threaded_3d = 0/' "$file" &&
-        : >own-3d-settings; } 2>/dev/null ||
-        printf 'The 3D settings in %s could not be changed, the next start tries again.\n' "$profile" >&2
-fi
+# slower, threaded_3d shows a press about a picture later. Both go to 0, as every
+# start wrote them up to build 21.
+once own-3d-settings -e 's/^hires_3d = 1/hires_3d = 0/' -e 's/^threaded_3d = 1/threaded_3d = 0/'
+# It also comes without a button for fast forward, save state and load state. Each gets
+# one that no pad has (24 to 26), so that Menu + R2, R1 and L1 can press it
+# (drastic-touch.patch). A button of the player's own stays.
+once own-menu-buttons -e 's/^\(controls_b\[CONTROL_INDEX_FAST_FORWARD\] = \)65535/\11048/' \
+    -e 's/^\(controls_b\[CONTROL_INDEX_SAVE_STATE\] = \)65535/\11049/' \
+    -e 's/^\(controls_b\[CONTROL_INDEX_LOAD_STATE\] = \)65535/\11050/'
 
 # Settings > Games > DS 3D. Only a change there is written, once, so a choice made in
 # DraStic since then stays. The file holds the word that was written last.

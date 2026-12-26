@@ -1,6 +1,59 @@
-The in-game menu of birdOS in PPSSPP (docs/GAME_MENU.md): with it on, the button opens
-nothing here, and what was picked there is done here. Applied last. GPL-2.0-or-later.
+birdOS in PPSSPP: the in-game menu (docs/GAME_MENU.md) and the buttons every game has with
+Menu held (docs/GAME_MENU.md#buttons-in-a-game). With the menu on, its button opens nothing here, and what was
+picked there is done here. Menu with R1, L1 and R2 saves, loads and speeds up. Applied last.
+GPL-2.0-or-later.
 
+--- a/Core/KeyMap.cpp
++++ b/Core/KeyMap.cpp
+@@ -851,6 +851,24 @@ static void ApplyLegacyAxisRemap(MultiInputMapping *input) {
+ 	}
+ }
+ 
++// birdOS: Menu held with R1, L1 and R2 saves, loads and speeds up, as in every other game (docs/GAME_MENU.md#buttons-in-a-game).
++// The file every card began with has R2 and L2 alone for the first two and only a keyboard key for the third.
++static bool MappedOnlyTo(int key, const char *mapping) {
++	auto iter = g_controllerMap.find(key);
++	return iter != g_controllerMap.end() && iter->second.size() == 1 && iter->second[0] == MultiInputMapping::FromConfigString(mapping);
++}
++
++static void UseMenuButtons() {
++	// Once this was done the third has a button, so what somebody chooses afterward stays.
++	if (!MappedOnlyTo(VIRTKEY_FASTFORWARD, "1-61"))
++		return;
++	SetInputMapping(VIRTKEY_FASTFORWARD, MultiInputMapping::FromConfigString("10-4:10-4036"), false);
++	if (MappedOnlyTo(VIRTKEY_SAVE_STATE, "10-4036"))
++		SetInputMapping(VIRTKEY_SAVE_STATE, MultiInputMapping::FromConfigString("10-4:10-192"), true);
++	if (MappedOnlyTo(VIRTKEY_LOAD_STATE, "10-4034"))
++		SetInputMapping(VIRTKEY_LOAD_STATE, MultiInputMapping::FromConfigString("10-4:10-193"), true);
++}
++
+ // TODO: Make the ini format nicer.
+ void LoadFromIni(IniFile &file) {
+ 	RestoreDefault();
+@@ -886,6 +904,7 @@ void LoadFromIni(IniFile &file) {
+ 		}
+ 	}
+ 
++	UseMenuButtons();
+ 	UpdateNativeMenuKeys();
+ }
+ 
+--- a/SDL/SDLJoystick.cpp
++++ b/SDL/SDLJoystick.cpp
+@@ -232,10 +232,9 @@ void SDLJoystick::ProcessInput(const SDL_Event &event){
+ 		if (value > 1.0f) value = 1.0f;
+ 		if (value < -1.0f) value = -1.0f;
+ 		auto key = std::pair<InputDeviceID, InputAxis>(deviceId, axisId);
+-		auto iter = prevAxisValue_.find(key);
+-		if (iter == prevAxisValue_.end()) {
+-			prevAxisValue_[key] = value;
+-		} else if (iter->second != value) {
++		// birdOS: L2 and R2 are buttons. The first press of each one counts, too.
++		auto iter = prevAxisValue_.try_emplace(key, 0.0f).first;
++		if (iter->second != value) {
+ 			iter->second = value;
+ 			AxisInput axis;
+ 			axis.axisId = axisId;
 --- a/UI/EmuScreen.cpp
 +++ b/UI/EmuScreen.cpp
 @@ -26,6 +26,9 @@ using namespace std::placeholders;
@@ -13,7 +66,7 @@ nothing here, and what was picked there is done here. Applied last. GPL-2.0-or-l
  
  #include "Common/System/NativeApp.h"
  #include "Common/Render/TextureAtlas.h"
-@@ -457,6 +460,15 @@ void EmuScreen::ShowLoadingView() {
+@@ -459,6 +462,16 @@ void EmuScreen::ShowLoadingView() {
  
  // Only call this on successful boot.
  void EmuScreen::bootComplete() {
@@ -23,13 +76,53 @@ nothing here, and what was picked there is done here. Applied last. GPL-2.0-or-l
 +		const Path states = GetSysDirectory(DIRECTORY_SAVESTATE) / (SaveState::GetGamePrefix(g_paramSFO) + "_%d.ppst");
 +		snprintf(birdPick->states, sizeof(birdPick->states), "%s", states.c_str());
 +		birdPick->slot = g_Config.iCurrentStateSlot;
++		birdPick->fast = PSP_CoreParameter().fastForward ? BIRD_FAST_ON : BIRD_FAST_OFF;
 +		__atomic_store_n(&birdPick->ready, 1, __ATOMIC_RELEASE);
 +	}
 +
  	__DisplayListenFlip([](void *userdata) {
  		EmuScreen *scr = (EmuScreen *)userdata;
  		scr->HandleFlip();
-@@ -1754,9 +1766,27 @@ void EmuScreen::update() {
+@@ -854,6 +867,17 @@ static void ShowFpsLimitNotice() {
+ 	g_OSD.SetFlags("altspeed", OSDMessageFlags::Transparent);
+ }
+ 
++static void BirdFastForward() {
++	const bool on = !PSP_CoreParameter().fastForward && !NetworkWarnUserIfOnlineAndCantSpeed();
++	PSP_CoreParameter().fastForward = on;
++	if (birdPick)
++		birdPick->fast = on ? BIRD_FAST_ON : BIRD_FAST_OFF;
++	if (on)
++		g_OSD.Show(OSDType::STATUS_ICON, "", "", "I_FAST_FORWARD", 1.5f, "altspeed");
++	else
++		g_OSD.CancelById("altspeed");
++}
++
+ // NOTE: This is unsynchronized! We should have as little as possible in here.
+ void EmuScreen::OnVKey(VirtKey virtualKeyCode, bool down) {
+ 	if (!IsOnTop())
+@@ -1205,17 +1229,9 @@ void EmuScreen::ProcessVKey(VirtKey virtKey, bool down) {
+ 		}
+ 		break;
+ 	case VIRTKEY_FASTFORWARD:
+-		if (down && !NetworkWarnUserIfOnlineAndCantSpeed() && !bootPending_) {
+-			/*
+-			// This seems like strange behavior. Commented it out.
+-			if (coreState == CORE_STEPPING_CPU) {
+-				Core_Resume();
+-			}
+-			*/
+-			PSP_CoreParameter().fastForward = true;
+-		} else {
+-			PSP_CoreParameter().fastForward = false;
+-		}
++		// birdOS: on and off by a press, as in every other game.
++		if (down && !bootPending_)
++			BirdFastForward();
+ 		break;
+ 
+ 	case VIRTKEY_SPEED_CUSTOM1:
+@@ -1760,9 +1776,29 @@ void EmuScreen::update() {
  		pauseTrigger_ = true;
  	}
  
@@ -43,6 +136,8 @@ nothing here, and what was picked there is done here. Applied last. GPL-2.0-or-l
 +			birdOwnMenu = pauseTrigger_ = true;
 +		} else if (!strcmp(birdPicked, "reset")) {
 +			System_PostUIMessage(UIMessage::REQUEST_GAME_RESET);
++		} else if (!strcmp(birdPicked, "fast")) {
++			BirdFastForward();
 +		} else if ((load || !strncmp(birdPicked, "save ", 5)) &&
 +			!Achievements::WarnUserIfHardcoreModeActive(!load) && !NetworkWarnUserIfOnlineAndCantSavestate()) {
 +			g_Config.iCurrentStateSlot = slot;
