@@ -440,7 +440,8 @@ def psp_full(tools):
     program("save").wait(5)
     assert leaving.wait(2) == 0
     # What stays there makes a power off refuse, and say why (select_shutdown_mode()).
-    # The menu that the person came back to says it now.
+    # The menu that the person came back to says it, from the writer in the background.
+    until((RUN / "menu-notice").exists, "nobody says that the save isn't on the card")
     assert (RUN / "menu-notice").read_text() == "warning 8000 save-not-on-card\n"
     assert [(p / "failed").exists() for p in left()] == [True] and not point(), log()
     owner, _ = psp_next(PSP)
