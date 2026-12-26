@@ -25,6 +25,10 @@
 #ifndef SCREEN_CARD
 #define SCREEN_CARD "/dev/dri/card1" /* the display, as in tools/system/bird-screen.h; card0 is the GPU */
 #endif
+#ifndef GROW_MS
+#define GROW_MS 150   /* the chosen card to the whole screen, while its game opens */
+#endif
+#define HOLD_MS 1000  /* the grown card waits this long for its game to be told to end */
 #define RUN_DIR (getenv("KIT_RUN") ? getenv("KIT_RUN") : "/run/bird")
 #define SCOPE (getenv("MENU_SCOPE") ? getenv("MENU_SCOPE") : "/usr/bin/bird-scope")
 #define ART_DIR (getenv("MENU_ART") ? getenv("MENU_ART") : "/storage/bird-data/Bird/app-files/scraper")
@@ -339,10 +343,78 @@ static bool switch_to(const char *path)
     return ok;
 }
 
-/* From the second tap until a choice. The path to go to, or NULL to stay. */
-static const char *switcher(bool *quit)
+/* While the card grows, the word to end ends this program where it stands: the
+ * host waits for it, and there is nothing left to put away. */
+static void leave(int number)
 {
-    const char *to = NULL;
+    (void)number;
+    go_on(); /* a game that was stopped for this menu */
+    _exit(0);
+}
+
+/* The chosen card fills the screen while its game opens. The host waits for this
+ * program when the game is told to end, so that word stops the movement at once. */
+static void grow(void)
+{
+    struct other *o = others + other_at;
+    struct box b = switcher_box(), screen = whole;
+    float from_y = b.y + kit_look.border + GAP + CARD_H / 2.f;
+    float fw = o->picture ? o->w : CARD_W, fh = o->picture ? o->h : CARD_H;
+    float small = CARD_W / fw < CARD_H / fh ? CARD_W / fw : CARD_H / fh;
+    float large = KIT_W / fw < KIT_H / fh ? KIT_W / fw : KIT_H / fh;
+    int64_t start = kit_now();
+    seen = screen;
+    signal(SIGTERM, leave);
+    signal(SIGINT, leave);
+    signal(SIGHUP, leave);
+    for (float t = 0; GROW_MS > 0 && t < 1 && !gone;) {
+        t = (kit_now() - start) / (float)(GROW_MS ? GROW_MS : 1);
+        t = t > 1 ? 1 : t;
+        float eased = t * (2 - t), scale = small + (large - small) * eased;
+        float centre_y = from_y + (KIT_H / 2.f - from_y) * eased;
+        kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+        if (o->picture)
+            stretch(o->picture, o->w, o->h, KIT_W / 2.f - fw * scale / 2, centre_y - fh * scale / 2,
+                    fw * scale, fh * scale, &screen);
+        else
+            card(o, KIT_W / 2.f, centre_y, scale, &screen);
+        kit_changed(0, 0, KIT_W, KIT_H);
+        bool paced = next_picture();
+        kit_show();
+        alarm(10);
+        /* Buttons mean nothing now; only a host that is gone does. */
+        struct kit_event e;
+        while ((e = kit_wait(paced ? 0 : 16)).type != KIT_TIME && e.type != KIT_QUIT && !gone)
+            paced = true;
+    }
+    /* Closing before the game is told to end would show the old game again. So
+     * the last picture stays until that word ends this program. One that never
+     * comes is a switch that didn't happen: the game then goes on. */
+    for (int64_t until = kit_now() + HOLD_MS, left; GROW_MS > 0 && !gone && (left = until - kit_now()) > 0;) {
+        alarm(10);
+        if (kit_wait((int)left).type == KIT_QUIT)
+            break;
+    }
+}
+
+/* The choice, asked for at once: the card grows while the game ends, so nothing
+ * waits for the movement. False: it could not be asked, and the game goes on. */
+static bool go_to(const char *path)
+{
+    int codes[KIT_BUTTONS], held_down = kit_ungrab(codes, KIT_BUTTONS); /* so the keys are heard */
+    if (!switch_to(path)) {
+        press_again(codes, held_down); /* what is held is the game's */
+        return false;
+    }
+    say("leaving", ""); /* a host that looks only now and then looks often */
+    grow();
+    return true;
+}
+
+/* From the second tap until a choice. True: another game is on its way. */
+static bool switcher(bool *quit)
+{
+    bool chosen = false;
     bool warm = true;
     float position = 0, give = 0;
     int64_t entered = kit_now(), last = entered;
@@ -395,12 +467,12 @@ static const char *switcher(bool *quit)
             } else if (e.type == KIT_PRESS)
                 give = by * GIVE; /* it gives, and settles back */
         } else if (e.type == KIT_PRESS && e.code == KIT_A) {
-            to = others[other_at].path;
+            chosen = go_to(others[other_at].path);
             break;
         } else if (e.type == KIT_PRESS && (e.code == KIT_B || e.code == KIT_MENU))
             break;
     }
     if (screen_card >= 0)
         close(screen_card);
-    return to;
+    return chosen;
 }

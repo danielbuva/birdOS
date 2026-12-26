@@ -27,6 +27,8 @@ def wanted(catalog):
     out += [f"apps {i}" for i in sorted({*apps, *looks})]
     out += [f"hide {r['id']}" for r in menu["rows"]]
     out += [f"lang {c}" for c in menu["languages"]] + [f"start {c}" for c in menu["languages"]]
+    out += [f"home {h}" for h in menu["homes"]] + [f"buttons {c['id']}" for c in menu["controllers"]]
+    out += [f"letters {s}" for s in dict.fromkeys(s for c in menu["controllers"] for s in c["styles"])]
     return out
 
 

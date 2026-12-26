@@ -2,6 +2,7 @@
 """Lose power after every single card write of an update, and look what starts.
 
 usage: check-update-writes.py [--only NAME,...] [--keep DIR] [--shuffle] [--pack old|new|both] [--since COMMIT]
+           [--other panel2|rgsp]
            [--start QEMU UBOOT_DIRECTORY IMAGE DTB DOSFSTOOLS [--bird-boot DIRECTORY]]
            KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
        check-update-writes.py --new BUNDLE --keys PUBLIC [--old BUNDLE] [--only ...] [--keep DIR]
@@ -72,6 +73,10 @@ itself: Tools > Update with the new build offered (old-install, old-install-agai
 after going back), keeping it, which removes the new one (old-keep), and its
 repair with the new one beside it (repair-old). No themes then.
 
+--other makes both builds hold a second start file and tree (docs/UNIT_SETUP.md), and
+the card one that starts with them: panel2 for the revised screen, rgsp for an RG SP.
+A card that ends up with the ordinary start file fails.
+
 --shuffle gives the guest a card with a write cache, which may store the writes
 between two flushes in any order. Instead of every cut it looks at the cards with
 one or two of those writes missing, or one there before all others. A card with a
@@ -85,6 +90,7 @@ import argparse
 import contextlib
 from array import array
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+import functools
 import gzip
 import hashlib
 import importlib
@@ -131,6 +137,7 @@ LOST = MIB  # A lost kernel would be more.
 SHM = os.environ.get("BIRD_WRITES_DIR", "/dev/shm")  # Cards and trees being looked at.
 STARTED = 20  # Seconds a real build runs on after /init.
 LOADED = ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz")
+OWN_START = u.SELECTOR  # The build's start file that this card uses. --other changes both.
 
 # The /init of the builds that are really started.
 INIT = r"""#!/bin/busybox sh
@@ -330,6 +337,20 @@ class Dress:
         replace(boot, u.SELECTOR, (selector+" console=ttyS0,115200 panic=5\n").encode())
 
 
+def use_other(start):
+    """Every small build from here on holds this start file and its tree, and the cards use it."""
+    global OWN_START, LOADED
+    OWN_START, LOADED = start, ("KERNEL", u.OTHER_STARTS[start], "bird-initramfs.cpio.gz")
+    update_guest.fixture = functools.partial(rescue_guest.fixture, panel2=start)
+
+
+def prepare(work, **options):
+    tree, public = update_guest.prepare(work, **options)
+    selector = tree/"boot"/u.SELECTOR
+    selector.write_bytes((work/"v1/boot"/OWN_START).read_bytes())
+    return tree, public
+
+
 # ---- themes ----
 def write_apps(data, *names):
     """The app store's list, with these themes on it and the one that draws converted themes."""
@@ -367,7 +388,7 @@ def make_themes(work, builds, data):
             if theme == themes.OWN_APP:
                 label = f"{themes.OWN}-{themes.own_number(data, converted)}"
                 archives = [themes.with_theme(ours, {**files, "start.bird": converted}, 0)]
-            selector = (boot/u.SELECTOR).read_bytes().replace(
+            selector = (boot/OWN_START).read_bytes().replace(
                 f"/bird-releases/{build}/{themes.ARCHIVE}".encode(), f"/{u.THEMES}/{build}/{label}.cpio.gz".encode())
             made[f"{build}+{label}"] = tuple((len(x), hashlib.sha256(x).hexdigest()) for x in (selector, *archives))
     return made
@@ -754,7 +775,7 @@ def look(job, shuffle=None):
     """Replay one case. shuffle: (n, parts), the nth part of its shuffled cards. Returns its report and the writes worth starting from."""
     name, image, log, work, builds, allowed, want, theme, made = job
     descriptions = {n: json.loads((work/n/"build.json").read_bytes()) for n in builds}
-    selectors = {tuple(d["boot"][u.SELECTOR]): n for n, d in descriptions.items()}
+    selectors = {tuple(d["boot"][OWN_START]): n for n, d in descriptions.items()}
     selectors.update((selector, label) for label, (selector, *_) in made.items())
     repairing = name.startswith("repair")
     large = {tuple(row): work/n/tree/path for n, d in descriptions.items() for tree in ("boot", "runtime")
@@ -1251,6 +1272,7 @@ def main():
     parser.add_argument("--bird-boot", type=Path)
     parser.add_argument("--pack", choices=("old", "new", "both"))
     parser.add_argument("--since", metavar="COMMIT")
+    parser.add_argument("--other", choices=("panel2", "rgsp"))
     parser.add_argument("--new", type=Path)
     parser.add_argument("--old", type=Path)
     parser.add_argument("--keys", type=Path)
@@ -1263,6 +1285,10 @@ def main():
         parser.error("--shuffle is for the small builds: real ones have too many writes between two flushes")
     if options.new and (options.pack or options.since):
         parser.error("--pack and --since are for the small builds")
+    if options.other:
+        if options.new or options.since or options.start:
+            parser.error("--other is for the small builds of this checkout, without --start")
+        use_other({"panel2": u.PANEL2, "rgsp": u.RG_SP}[options.other])
     if options.bird_boot and (options.new or not options.start):
         parser.error("--bird-boot needs --start, and the small builds, which say who started them")
     if options.start:
@@ -1279,7 +1305,7 @@ def main():
         else:
             both = "v1", "v2"
             dress = Dress(work, options if options.start else None, busybox, options.since)
-            tree, public = update_guest.prepare(work, dress=dress, since=options.since, packs={
+            tree, public = prepare(work, dress=dress, since=options.since, packs={
                 "old": ("v1",), "new": ("v2",), "both": both, None: ()}[options.pack])
         old, new = both
         flash, data = tree/"boot", tree/"data"
@@ -1566,7 +1592,7 @@ def main():
                     rows.write_text(rows.read_text() + "\t".join(
                         ["file", handheld.ALONG_LIST, "644", *map(str, u.record(boot/handheld.ALONG_LIST))]) + "\n")
                     (boot/".complete").write_text(u.record(rows)[1]+"\n")
-            full, key = update_guest.prepare(home, dress=dressed)
+            full, key = prepare(home, dress=dressed)
             handheld.pack(home/"v2", home/("v2"+handheld.SUFFIX), home/"files")
             for path, size in (("apps/linnet-1.birdapp", 200000), ("apps/clock-1.birdapp", 50000),
                                ("languages/es.birdlang", 15000), ("languages/xx.birdlang", 15000)):
@@ -1620,7 +1646,7 @@ def main():
                 continue
             home = work/name.replace("part-", "home-")
             home.mkdir()
-            full, key = update_guest.prepare(home, dress=Dress(home, None, busybox), parts={"v1": (v1, ()), "v2": (v2, ())})
+            full, key = prepare(home, dress=Dress(home, None, busybox), parts={"v1": (v1, ()), "v2": (v2, ())})
             with_parts[name] = part_guest = update_guest.Guest(home, kernel, python, busybox, modules, link=(home/"v2", key))
             held = u.present_packs({"packs": v2}, install_parts(name)/"data/Bird/runtime/v2")
             assert held == v2.keys() - {"core-snes"}, held
@@ -1629,7 +1655,7 @@ def main():
                 only.isdisjoint(PARTS.keys() - with_parts.keys())):
             home = work/"parts"
             home.mkdir()
-            full, key = update_guest.prepare(home, dress=Dress(home, None, busybox), parts={
+            full, key = prepare(home, dress=Dress(home, None, busybox), parts={
                 "v1": (needs, ()), "v2": ({**needs, "core-new": ["retroarch"]}, ("core-new",))})
             part_guest = update_guest.Guest(home, kernel, python, busybox, modules, link=(home/"v2", key))
             with_parts.update(dict.fromkeys(PARTS.keys() - with_parts.keys(), part_guest))
@@ -1652,7 +1678,7 @@ def main():
             def dressed(name, boot, public):
                 plain(name, boot, public)
                 replace(boot, "update/themes.py", (boot/"update/themes.py").read_bytes() + STORED.encode())
-            full, key = update_guest.prepare(home, dress=dressed, fallback=True)
+            full, key = prepare(home, dress=dressed, fallback=True)
             made_at[home] = make_themes(home, ("v1", "v2"), full/"data")
             for name in ("incoming", "log"):
                 (full/"data/Bird"/name).mkdir()

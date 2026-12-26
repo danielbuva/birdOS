@@ -24,8 +24,14 @@ type Build struct {
 	Start string   `json:"start"`
 	Tiles []string `json:"tiles"`
 	Hide  []string `json:"hide"`
-	Name  string   `json:"name"`
-	Gone  []string `json:"gone"` // asked for, and not offered any more
+	// Words for files of the card, "" for the usual one: what Home shows, the
+	// controller whose buttons are drawn, and how.
+	Home    string `json:"home"`
+	Buttons string `json:"buttons"`
+	Letters string `json:"letters"`
+
+	Name string   `json:"name"`
+	Gone []string `json:"gone"` // asked for, and not offered any more
 }
 
 const codeLetters = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -227,6 +233,21 @@ func (o *Offer) read(text string) (*Build, error) {
 	if slices.Contains(b.Langs, q.Get("start")) {
 		b.Start = q.Get("start")
 	}
+	if h := q.Get("home"); slices.Contains(o.menu.Homes, h) {
+		b.Home = h
+	}
+	if all := o.menu.Controllers; len(all) > 0 {
+		at := max(0, slices.IndexFunc(all, func(c controller) bool { return c.ID == q.Get("buttons") }))
+		if at > 0 {
+			b.Buttons = all[at].ID
+		}
+		if b.Letters = q.Get("letters"); !slices.Contains(all[at].Styles, b.Letters) {
+			b.Letters = all[at].Styles[0]
+		}
+		if b.Letters == "plain" {
+			b.Letters = ""
+		}
+	}
 	hide := list("hide")
 	if slices.ContainsFunc(b.Apps, func(a string) bool { _, look := o.Looks[a]; return look }) {
 		hide = slices.DeleteFunc(hide, func(h string) bool { return h == "menu-manage-appearance" })
@@ -331,7 +352,8 @@ func (b *Build) texts(p *cardPlan) (chosen []string, texts map[*[2]int64]string,
 	for _, r := range b.Hide {
 		choices += "-" + r + "\n"
 	}
-	texts = map[*[2]int64]string{&p.Choices: choices, &p.Tiles: strings.Join(b.Tiles, " ") + "\n", &p.Language: "", &p.Look: ""}
+	texts = map[*[2]int64]string{&p.Choices: choices, &p.Tiles: strings.Join(b.Tiles, " ") + "\n", &p.Language: "", &p.Look: "",
+		&p.Home: b.Home, &p.Buttons: b.Buttons, &p.Letters: b.Letters}
 	if len(p.Languages) > 0 {
 		for _, l := range b.Langs {
 			if _, ok := p.Languages[l]; ok {

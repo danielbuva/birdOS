@@ -81,6 +81,7 @@ typedef signed long s64;
 #define KEY_POWER 116
 #define BTN_B 304
 #define BTN_Y 307
+#define BTN_THUMBL 317
 #define BTN_THUMBR 318
 #define BTN_DPAD_UP 544
 #define BTN_DPAD_DOWN 545
@@ -1176,12 +1177,13 @@ static void handle_menu(const struct input_event *event,
 }
 
 /* Any other button. They only arrive while Menu is held. */
-/* Zoom in a game (docs/ZOOM.md): R3 changes it, the D-pad moves the picture.
+/* Zoom in a game (docs/ZOOM.md): R3 zooms in, L3 out, the D-pad moves the picture.
  * Only RetroArch knows the words; the other players' menus have no zoom. */
 static void send_zoom(u16 code) {
     struct player player;
     char text[24];
-    const char *word = code == BTN_THUMBR ? "next" :
+    const char *word = code == BTN_THUMBR ? "in" :
+                       code == BTN_THUMBL ? "out" :
                        code == BTN_DPAD_UP ? "up" :
                        code == BTN_DPAD_DOWN ? "down" :
                        code == BTN_DPAD_LEFT ? "left" :

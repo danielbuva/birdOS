@@ -43,6 +43,11 @@ always did, at once: nothing waits to see whether a second one comes. Off with t
   gives a little and settles. It arrives from a little too large.
 - While it moves, a picture is copied to the panel as the panel begins a new one (`DRM_IOCTL_WAIT_VBLANK`), so nothing
   tears. At rest nothing is drawn. Not timed on a handheld: 60 pictures a second is the aim, not a measurement.
+- With **A** the choice is asked for first, and while the game it was made over ends, the chosen card grows to the
+  whole screen (150 ms at most). Nothing waits for it: the word to end stops it at once, and the grown card stays until
+  that word comes, at most 1 s, so the old game isn't seen again in between, and a kiosk told `leaving`
+  looks every 4 ms for that word instead of every 100. In the guest, A to the game's
+  end takes the same with the growth as without it (`GROW_MS=0`), 136 to 162 ms of an emulator's time in three runs each.
 - The running game doesn't shrink into a card: the menu has no picture of it.
 
 - A game rested on for a quarter of a second begins to be read (`bird-scope switch-warm`).

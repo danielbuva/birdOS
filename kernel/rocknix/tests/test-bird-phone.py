@@ -316,6 +316,29 @@ def drawn_elsewhere(program, form, words, log):
     job.stdin.close()
     check("closing its input ends it", job.wait(20) == 1 and until(lambda: words() == ["start", "stop"]))
 
+    # A form with "again" takes answer after answer on the one code.
+    log.write_text("")
+    more = form.with_name("form-again")
+    more.write_bytes(form.read_bytes() + b"again\t1\n")
+    job = subprocess.Popen([program, "form", str(more)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    _, host, code, _ = job.stdout.readline().split()
+    conn = http.client.HTTPConnection("127.0.0.1", int(host.split(":")[1]) if ":" in host else 80, timeout=10)
+    salt = call("GET", "/api/hello")[1].decode()
+    first = key = hashlib.sha256(f"bird-phone 1\n{salt}\n{code}".encode()).digest()
+    for _ in range(20000):
+        key = hashlib.sha256(key + first).digest()
+    post(0, "/api/open")
+    job.stdout.readline()
+    for number in (1, 2):
+        stream = hmac.new(key, b"secret\n%s\n0" % nonce, hashlib.sha256).digest() + hmac.new(key, b"secret\n%s\n1" % nonce, hashlib.sha256).digest()
+        hidden = nonce + b"." + bytes(a ^ b for a, b in zip(answer, stream)).hex().encode()
+        check("answer %d arrives" % number, post(number, "/api/answer", hidden) == (200, b"ok"))
+        check("answer %d comes out" % number,
+              "".join(job.stdout.readline() for _ in range(4)).encode() == b"answers\n" + answer)
+    conn.close()
+    job.stdin.close()
+    check("and ends well when closed", job.wait(20) == 0 and until(lambda: words() == ["start", "stop"]))
+
 
 if __name__ == "__main__":
     main()

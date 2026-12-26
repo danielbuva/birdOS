@@ -900,6 +900,12 @@ every such cut point tried, "keep" then finished and no save was lost.
 Linux does not notice this, and the exFAT driver keeps saying "not properly unmounted" from
 one bad stop until a repair tool clears it, so that message is no sign either.
 
+**May the mark be cleared?** Nothing clears it yet. `card_map.py` alone is no ground for it: on a small volume damaged
+one place at a time it called 14 of 26 kinds of damage clean that `fsck.exfat` 1.2.2 objects to, such as checksums, names and the
+first sectors. [card_whole.py](../kernel/rocknix/provision/card_whole.py) reads by those rules too and only reads. In 27 kinds of
+damage, 60 times each with two seeds, it called nothing whole that `fsck.exfat` objects to
+([test-card-whole.py](../kernel/rocknix/tests/test-card-whole.py)). It has read no real card yet. `fsck.exfat -n` calls a volume clean that has only the mark.
+
 **Half a name.** With the full-size builds 1 of 1.2 million cut points falls inside the name of
 the new build's signature, because the entry spans two sectors. In the guest main's updater, which
 installs as build 16's does, was used on that card after 120 new saves: the build is complete and
