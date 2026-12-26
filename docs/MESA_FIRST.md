@@ -1,7 +1,7 @@
 # The first time a picture needs a new shader
 
 2026-12-26. **On main, off, in no build.** `mesa_few=1` in [compose.sh](../tools/system/compose.sh) turns it on, for the
-64-bit and the 32-bit driver. The base then needs a fresh volume.
+64-bit driver, together with the [repairs](MESA_REPAIRS.md) and the [counts](MESA_COUNTED.md). The base then needs a fresh volume.
 
 A game waits when it draws with a shader that isn't in the driver's cache (`/storage/.cache/mesa_shader_cache`, kept
 across starts). Two parts of that wait, and of a start in a window, are work nobody asked for.
@@ -62,6 +62,9 @@ Counted in emulation. How many milliseconds that is on the handheld is open.
 - The programs: [n64-programs](../tools/system/n64-programs), 140 for GLideN64 and 47 for glN64, the lists that the
   emulator itself kept after a few minutes of six and five games. A list holds color settings as numbers, nothing of a game.
   A program that isn't there is compiled when it is needed, as today.
+- The counts of [mesa_counted](MESA_COUNTED.md) still fit with this patch in the source: only the functions it changes, four of
+  the cache's own, are built without them. Without a named file a start opens the same files as before, one variable is
+  looked up, and the whole start of the emulator with a kept cache is 352.5 million instructions against 351.9.
 - The maker: [n64-ready.sh](../tools/cloud/n64-ready.sh) lets the real emulator compile the lists with the build's own
   driver on a pretended G31, with an empty cartridge. 9 seconds in emulation, 801 KB and 31 KB, byte for byte the same twice.
 

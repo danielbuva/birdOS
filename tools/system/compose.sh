@@ -44,16 +44,16 @@ mesa_counted=0
 if [[ $mesa_counted = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/mesa-{upload.patch,half.patch,index.patch,counted.mk,counts.tar.xz})
 fi
-# Drawing faults of Mesa 24.0.9 on this graphics chip (docs/MESA_REPAIRS.md), for both sides. On, the base
-# needs a fresh volume. Off, nothing here changes.
+# Drawing faults of Mesa 24.0.9 on this graphics chip (docs/MESA_REPAIRS.md), for the 64-bit side only until
+# a 32-bit port has been tried with them. On, the base needs a fresh volume. Off, nothing here changes.
 mesa_repairs=0
-if [[ $mesa_repairs = 1 ]]; then
+if [[ $mesa_repairs = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/mesa-repairs/*.patch)
 fi
-# Less work before a program's first new shader and its first window (docs/MESA_FIRST.md), for both sides.
+# Less work before a program's first new shader and its first window (docs/MESA_FIRST.md), for the 64-bit side only.
 # On, the base needs a fresh volume. Off, nothing here changes.
 mesa_few=0
-if [[ $mesa_few = 1 ]]; then
+if [[ $mesa_few = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/mesa-few-{builtins,configs,steps}.patch)
 fi
 # The driver can read programs that were compiled with the build (docs/MESA_FIRST.md). Nobody names it such a
@@ -62,6 +62,12 @@ mesa_ready=0
 if [[ $mesa_ready = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/mesa-ready.patch)
 fi
+# Only sets of the four switches whose very driver has passed the picture tests on a handheld or is today's. The
+# counts were taken with the repairs and mesa_few in the source, so without one of these they no longer fit.
+case $mesa_repairs$mesa_few$mesa_counted$mesa_ready in
+    0000|1110|1111) ;;
+    *) echo "This set of graphics driver switches was never tested together" >&2; exit 1 ;;
+esac
 if [[ $1 == port-libs ]]; then
     [[ $(cat /base/prepared) = "$fingerprint" ]]
     bash /recipe/check-config.sh "$config" /base/root/.config
@@ -93,12 +99,12 @@ if [[ ! -f prepared ]]; then
         sed -i '/^$(eval $(meson-package))$/d' fresh/package/mesa3d/mesa3d.mk
         cat /recipe/mesa-counted.mk >>fresh/package/mesa3d/mesa3d.mk
     fi
-    if [[ $mesa_repairs = 1 ]]; then
+    if [[ $mesa_repairs = 1 && $1 != *armhf ]]; then
         for file in /recipe/mesa-repairs/*.patch; do
             cp "$file" "fresh/package/mesa3d/011${file##*/}"
         done
     fi
-    if [[ $mesa_few = 1 ]]; then
+    if [[ $mesa_few = 1 && $1 != *armhf ]]; then
         cp /recipe/mesa-few-builtins.patch fresh/package/mesa3d/0120-bird-few-builtins.patch
         cp /recipe/mesa-few-configs.patch fresh/package/mesa3d/0121-bird-few-configs.patch
         cp /recipe/mesa-few-steps.patch fresh/package/mesa3d/0122-bird-few-steps.patch

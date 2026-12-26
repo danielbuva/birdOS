@@ -4,7 +4,8 @@ The OpenGL ES driver is Mesa 24.0.9 on a Mali-G31. These nine faults are in it, 
 one family of reasons: a clear, a store, a buffer or a texture changes while a draw
 still needs it, or a description is kept that no longer fits. The patches are in
 [tools/system/mesa-repairs](../tools/system/mesa-repairs), the switch is
-`mesa_repairs` in compose.sh, for the 64-bit and the 32-bit driver. **In no build.**
+`mesa_repairs` in compose.sh, for the 64-bit driver. The 32-bit one of the ports follows once a port has been
+tried with it. The four switches of the driver go on together, compose.sh refuses other sets. **In no build.**
 
 2,716 changes to the driver since 24.0 were sorted by title on 2026-12-26, about 80
 were opened. "Reached by" was looked up in the emulators' sources. How far each is
