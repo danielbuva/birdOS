@@ -501,6 +501,20 @@ class Themes(console.Handheld):
             self.assertEqual(t.run(card, ["plain"]), 1)
         self.assertIn("restart first", card.console.shown[-1])
 
+    def test_a_picture_kept_while_the_clock_was_ahead(self):
+        """The one chosen now is still the newest, so the start gets it."""
+        self.assertEqual(self.choose(True, argv=("picture",))[0], t.SWITCH)  # Dark blue.
+        ahead = t.time.time() + 365*86400
+        blue = t.pictures(self.data)[0]
+        os.utime(blue, (ahead, ahead))
+        card = self.card(True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(t.run(card, ["picture"]), t.SWITCH)  # Black.
+        black = self.noted()[3]
+        self.assertEqual(t.number_of(t.pictures(self.data)[0].read_bytes()), black)
+        self.assertEqual(self.write_behind("start-picture"), 0)
+        self.assertEqual(self.started(), ("start-picture", black))
+
     def test_a_game_writing_beside_the_card_check(self):
         """A file a game keeps rewriting can look like damage: nothing is written or said."""
         self.theme()

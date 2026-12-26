@@ -2329,8 +2329,13 @@ menu_crashed() {
 		*:129|*:130|*:143) exit 1 ;;
 	esac
 	# A menu chosen on the handheld that stops gives way to the one before it,
-	# and so does the start. A picture alone is not what stops a menu.
-	if [ -n "${THEME_BACK:-}" ] && [ "${THEME_PICK:-}" != start-picture ]; then
+	# and so does the start. A picture alone is not what stops a menu: the three
+	# cases where only it changed (theme_refused) are left out.
+	local alone=
+	case "${THEME_PICK:-}:${THEME_BACK:-}" in
+		start-picture:start-picture|start-picture:-|-:start-picture) alone=1 ;;
+	esac
+	if [ -n "${THEME_BACK:-}" ] && [ -z "$alone" ]; then
 		printf 'bird menu=%s stopped, back to the one before\n' "${MENU_NAME:--}"
 		THEME_UP=$THEME_BACK THEME_WRITE=$THEME_BACK THEME_BACK= THEME_WALL=${THEME_WAS:--}
 		use_menu "$THEME_BACK_NAME" || use_menu -

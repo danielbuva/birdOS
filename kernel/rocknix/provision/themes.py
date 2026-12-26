@@ -45,6 +45,7 @@ import re
 import struct
 import subprocess
 import sys
+import time
 from types import SimpleNamespace
 import zlib
 
@@ -487,7 +488,10 @@ def forget(data, keep=None):
 def keep_picture(data, base, work):
     target = kept(data, number_of(base))
     write(base, target, target.parent/u.SCRATCH, work)
-    os.utime(target)
+    # "Newest" goes by this time, and the clock may have been ahead before.
+    newest = max((p.stat().st_mtime for p in pictures(data) if p != target), default=0)
+    when = max(time.time(), newest + 2)
+    os.utime(target, (when, when))
     return number_of(base)
 
 

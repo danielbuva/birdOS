@@ -1249,6 +1249,10 @@ THE ONE BEFORE IT IS BACK.;'
 	chosen '- - start-picture - 7'
 	told 'umount;'
 	[ ! -e "$WALL_OURS" ]
+	# A menu that stops after it is not put down to the picture either.
+	menu_crashed >/dev/null
+	told ''
+	[ "$THEME_WRITE:$THEME_BACK" = -:start-picture ]
 	# What is on the screen is what comes back.
 	rm -f "$THEMES.why"
 	THEME_UP= THEME_WALL= MENU_NAME= LAUNCHER=$OUR_LAUNCHER THEME_WRITE= THEME_BACK=
