@@ -43,6 +43,8 @@ short line appended at those moments.
 The line in the menu and in a game ([MENU](../../docs/MENU.md#time-left)) is birdOS's own and needs no app. It follows
 a longer memory than this app's estimate, so the two can differ a little.
 
+After adding up the history, the app drops the individual game sessions and the older part of the graph.
+
 ## On a handheld
 
 - **H1** Play ten minutes unplugged, sleep five, plug in: the journal has `a` lines as the percent falls, an `s` and a `w`,

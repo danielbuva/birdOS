@@ -48,12 +48,35 @@ static void load(void)
     const char *dir = env_or("BIRD_BATTERY_STATE", "/storage/bird-data/Bird/state");
     const char *set = getenv("BIRD_BATTERY_EPOCH");
     snprintf(path, sizeof(path), "%s/battery-log", dir);
-    history_trim(path, TRIM_BYTES);
-    history_marks(&history, path);
+    history_marks(&history, path, TRIM_BYTES);
     snprintf(path, sizeof(path), "%s/play-log", dir);
     history_plays(&history, path);
     history_sum(&history);
     epoch = set ? atoll(set) : (long long)time(NULL);
+}
+
+/* Totals are complete. Only the graph uses individual marks now. Keep the
+ * preceding mark too, since a bar can cross the left edge of the graph. */
+static void keep_day(void)
+{
+    size_t skip = 0;
+    while (skip < history.count && (epoch < PLAUSIBLE || history.marks[skip].epoch < epoch - DAY - 60))
+        skip++;
+    if (skip && skip < history.count)
+        skip--;
+    if (!skip)
+        return;
+    history.count -= skip;
+    if (!history.count) {
+        free(history.marks);
+        history.marks = NULL;
+        return;
+    }
+    size_t bytes = history.count * sizeof(*history.marks);
+    memmove(history.marks, history.marks + skip, bytes);
+    struct mark *smaller = realloc(history.marks, bytes);
+    if (smaller)
+        history.marks = smaller;
 }
 
 static const char *title_name(const char *path, char *out, size_t size)
@@ -168,6 +191,8 @@ static void draw_day(void)
 static void draw(int page)
 {
     static const char *const title[PAGES] = {"BATTERY", "LAST 24 HOURS", "A FULL CHARGE LASTS"};
+    if (page == GAMES && !list.label)
+        list_games();
     kit_page(title[page]);
     if (page == NOW)
         draw_now();
@@ -196,7 +221,7 @@ int main(int argc, char **argv)
     }
     if (!kit_open(0))
         return 1;
-    list_games();
+    keep_day();
     int page = NOW;
     draw(page);
     for (;;) {
