@@ -12,7 +12,12 @@ const NOENT = -2, BADF = -9;
 
 // The files, a map from path to bytes. A folder is any path that others start with.
 export function unpack(module) {
-	const files = new Map(), [card] = WebAssembly.Module.customSections(module, "card");
+	const [card] = WebAssembly.Module.customSections(module, "card");
+	return add(new Map(), card);
+}
+
+// Adds the files of a pack to the map: build.py's card, or the covers every look shares.
+export function add(files, card) {
 	const view = new DataView(card);
 	for (let at = 0; at < card.byteLength;) {
 		const name = view.getUint32(at, true), size = view.getUint32(at + 4, true);
@@ -123,12 +128,17 @@ export function start(module, files, now, date) {
  *   away     ms until it does (700)
  *   onfail   (error) when the menu breaks after it had started. It has stopped then
  *   onturn   (ms) how long each turn took, for measuring */
+let covers;
 export async function load(look, canvas, options = {}) {
+	// Fetched with the first look somebody sees, and kept. Without it a look shows the pictures on its own card.
+	const base = options.base ?? import.meta.url;
+	covers ||= fetch(new URL("covers.bin", base)).then((r) => r.ok ? r.arrayBuffer() : null).catch(() => null);
 	const answer = await fetch(new URL(look + ".wasm", options.base ?? import.meta.url));
 	if (!answer.ok) throw new Error(`${look}: ${answer.status}`);
 	const module = await (WebAssembly.compileStreaming && /application\/wasm/.test(answer.headers.get("content-type"))
 		? WebAssembly.compileStreaming(answer) : answer.arrayBuffer().then((all) => WebAssembly.compile(all)));
-	const files = unpack(module);
+	const files = unpack(module), shared = await covers;
+	if (shared) add(files, shared);
 	for (const [path, data] of options.files ?? []) files.set(path, data);
 	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	if (zone) files.set("/storage/.config/bird-apps/clock/clock.tsv", bytes.encode(`bird-clock 1\nzone\t${zone}\n`));

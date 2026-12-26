@@ -164,7 +164,7 @@ GUEST
 chmod 0755 "$root/init"
 (cd "$root" && find . -print0 | cpio -0 -o -H newc --owner=0:0 | gzip -n -9) >"$tmp/initrd"
 rc=0
-timeout 85s "${QEMU_AARCH64:-qemu-system-aarch64}" -machine virt,gic-version=3 -accel tcg \
+timeout 85s "${QEMU_AARCH64:-qemu-system-aarch64}" -machine virt,gic-version=2 -accel tcg \
     -cpu cortex-a53 -smp 2 -m 2048 -nodefaults -nographic -serial stdio -nic none -no-reboot \
     -kernel "$image" -initrd "$tmp/initrd" -append 'rdinit=/init console=ttyAMA0 earlycon=pl011,0x09000000 quiet panic=0' \
     >"$tmp/serial" 2>&1 || rc=$?

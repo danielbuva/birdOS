@@ -9,9 +9,9 @@ card = pathlib.Path(sys.argv[1])
 if not os.environ.get("TREECREEPER_NEW"):
     folder = card / ".config/bird-apps/playtime"
     folder.mkdir(parents=True, exist_ok=True)
-    games = ["GBA/Apotris.gba", "GBA/Blind Jump.gba", "GBA/Goodboy Galaxy.gba", "SNES/Super Boss Gaiden.sfc",
-             "SNES/N-Warp Daisakusen.sfc", "SNES/Skipp and Friends.sfc", "GB/Tobu Tobu Girl.gb", "GB/uCity.gb",
-             "MD/Miniplanets.md", "MD/Old Towers.md"]
+    games = ["GBA/Metroid Fusion.gba", "GBA/Golden Sun.gba", "GBA/The Legend of Zelda - The Minish Cap.gba", "SNES/Super Metroid.sfc",
+             "SNES/Super Mario World.sfc", "SNES/Chrono Trigger.sfc", "GB/Super Mario Land 2.gb", "GB/The Legend of Zelda - Link's Awakening.gb",
+             "MD/Streets of Rage 2.md", "MD/Gunstar Heroes.md"]
     lines = ["bird-playtime 1"]
     for n, game in enumerate(games):
         lines.append(f"t {720000 - n} {20 - n} 1798000000 /storage/roms/{game}")

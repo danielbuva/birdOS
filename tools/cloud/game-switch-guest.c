@@ -30,7 +30,7 @@
 #include <unistd.h>
 
 #define MENU_HOST
-#include "game-menu.h"
+#include "../../apps/game-menu/game-menu.h"
 
 #define RUN "/run/bird"
 #define CARD "/storage/bird-data/count-"

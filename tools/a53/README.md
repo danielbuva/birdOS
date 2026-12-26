@@ -437,6 +437,11 @@ This omits work replaced by model hooks, including timer loops.
 `h_spl_load_read`. `read_to_bl31_visits` includes that instruction and
 all later work through handoff. The matching delay totals and ordered
 `before_read_waits_us` list distinguish setup waits from reads.
+`barriers` counts the DMB, DSB and ISB among them. `readl` and `writel` hide a DMB each: a card read by
+descriptors runs 24 of them and 3 more for every piece, and an instruction count doesn't price that.
+A loader that goes on with the boot ROM's card session (`keeps_rom_session`) is replayed on the path where it has to start
+the card anew, with 400 kHz and ACMD41. An ordinary start does less, so don't take that part as its cost.
+A loader with `spl:fixed-places` counts its first read at `mmc_bread`. The replay of that kind hasn't been tried yet.
 `fit_fifo_words` counts CPU reads at the FIFO for the firmware sectors,
 excluding the short data replies during card setup. `fit_dma_bytes` counts
 the bytes written by the simulated controller through the linked SPL's

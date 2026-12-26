@@ -230,7 +230,7 @@ class Card:
             drives += ["-drive", f"file={file},format=raw,if=none,id={name},cache=writeback" +
                        (",readonly=on" if name == "system" else ""), "-device", f"virtio-blk-pci,drive={name}"]
         process = subprocess.Popen(
-            [os.environ.get("QEMU_AARCH64", "qemu-system-aarch64"), "-machine", "virt,gic-version=3", "-accel", "tcg",
+            [os.environ.get("QEMU_AARCH64", "qemu-system-aarch64"), "-machine", "virt,gic-version=2", "-accel", "tcg",
              "-cpu", "cortex-a53", "-smp", "4", "-m", "768", "-nodefaults", "-nographic", "-serial", "stdio", "-nic",
              "none", "-no-reboot", *drives, "-kernel", self.made/"Image", "-initrd", archive, "-append",
              f"console=ttyAMA0 loglevel=4 panic=-1 bird_release=v1 {more} plan={plan}"],
