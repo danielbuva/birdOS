@@ -123,9 +123,21 @@ cores_prepare_source() {
         puae2021)
             recipe_patch "$recipe/puae-refuse.patch" -p1 --fuzz=0
             recipe_patch "$recipe/puae-load.patch" -p1 --fuzz=0 ;;
-        vice_x64)
+        vice_x64|vice_xvic|vice_xplus4|vice_x128|vice_xpet)
             sed -i 's/\r$//' libretro/libretro-core.c
-            recipe_patch "$recipe/vice-load.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/vice-load.patch" -p1 --fuzz=0
+            # The C128's first picture claimed a width its canvas did not have.
+            if [ "$core" = vice_x128 ]; then recipe_patch "$recipe/vice-crop.patch" -p1 --fuzz=0; fi ;;
+        # The PC-98's ADPCM-B sources are missing from upstream's list: the core would not load.
+        np2kai)
+            sed -i 's/\r$//' sdl/Makefile.common
+            recipe_patch "$recipe/np2kai-adpcm.patch" -p1 --fuzz=0 ;;
+        # No firmware of Apple or of the clone makers: the person's own, from BIOS/apple2.
+        applewin) recipe_patch "$recipe/applewin-roms.patch" -p1 --fuzz=0 ;;
+        # No recorded arcade samples are shipped, and it could hang on leaving without unload.
+        hypseushw) recipe_patch "$recipe/hypseushw.patch" -p1 --fuzz=0 ;;
+        # A game's folder holds many files and the menu lists one, an empty .ecwolf beside them.
+        ecwolf) recipe_patch "$recipe/ecwolf-marker.patch" -p1 --fuzz=0 ;;
         nestopia)
             sed -i 's/\r$//' source/core/NstApu.cpp source/core/NstVideoFilterNone.cpp \
                 source/core/Nst{Cartridge,CartridgeInes,Crc32,ImageDatabase}.cpp source/core/NstImageDatabase.hpp \
@@ -469,6 +481,37 @@ one() (
         a5200|cap32|dosbox_pure|freeintv|neocd|pokemini|prosystem) ;;
         atari800|freechaf|nxengine|o2em|prboom|px68k|tyrquake) ;;
         81|hatari|jaxe|uzem) args=(-f Makefile.libretro) ;;
+        opera|quasi88) args=(platform=unix) ;;
+        x1) args=(-C libretro -f Makefile.libretro platform=unix) ;;
+        # Upstream asks Git for the version.
+        np2kai) args=(-C sdl -f Makefile.libretro platform=unix "NP2KAI_VERSION=rev" "NP2KAI_HASH=${sha:0:7}") ;;
+        vice_xvic|vice_xplus4|vice_x128|vice_xpet) args=(EMUTYPE="${core#vice_}") ;;
+        nano_j2me)
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DCMAKE_BUILD_TYPE=Release -DNJ_BUILD_TESTS=OFF -DNJ_BUILD_CLI=OFF -DNJ_BUILD_SDL2=OFF -DNJ_BUILD_EMBEDDED_PORTS=OFF
+            args=(-C build nano_j2me_libretro) ;;
+        applewin)
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DCMAKE_BUILD_TYPE=Release -DBUILD_LIBRETRO=ON
+            args=(-C build applewin_libretro) ;;
+        hypseushw)
+            rm -rf core/sound core/screenshots core/midi core/roms
+            cmake -S libretro -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DCMAKE_BUILD_TYPE=Release
+            args=(-C build hypseushw_libretro) ;;
+        ecwolf) args=(-C src/libretro platform=unix) ;;
+        cannonball) args=(platform=unix) ;;
+        # Its libraries and the engine come as one archive beside the release, not in the repository.
+        onscripter)
+            tar -C deps -xf /inputs/onscripter-deps.tar.xz
+            chmod -R u+w deps
+            cp -r deps.overlay/. deps/
+            sed -i 's#vf, char \*initial#vf, const char *initial#' deps/sdl-mixer/dynamic_ogg.h
+            sed -i 's#^\treturn;#\treturn 0;#' deps/sdl-mixer/music_mad.c
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+                "-DCMAKE_C_FLAGS=$CFLAGS -std=gnu17 -w" "-DCMAKE_CXX_FLAGS=$CXXFLAGS -std=gnu++14 -w -fpermissive"
+            args=(-C build) ;;
         sameduck) args=(-C libretro) ;;
         # The Makefile wants the archive mode inside AR, and a later assignment wins.
         scummvm) args=(-C backends/platform/libretro platform=unix FORCE_OPENGLES2=1 "AR=$AR cru") ;;
@@ -594,6 +637,9 @@ one() (
     esac
     info="$work/info/$metadata.info"
     if [[ $core = fake08 ]]; then info=platform/libretro/fake08_libretro.info; fi
+    # Newer than the pinned info files, which ship their own.
+    if [[ $core = nano_j2me ]]; then info=src/port/libretro/nano_j2me_libretro.info; fi
+    if [[ $core = hypseushw ]]; then info=libretro/hypseushw_libretro.info; fi
     dest="$work/pack/usr/lib/libretro"
     mkdir -p "$dest"
     "$STRIP" -o "$dest/${core}_libretro.so" "$so"

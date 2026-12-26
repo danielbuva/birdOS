@@ -56,9 +56,13 @@ MEMORY = ("echo BIRDMEM $(awk '/^Pss:/{print $2}' /proc/$(pgrep -o bird-launcher
           " $(awk '/^MemAvailable:/{print $2}' /proc/meminfo)")
 
 
+# Plumage's program once more, for themes from the theme maker: without one it has nothing to draw.
+NEEDS_A_THEME = {"wren"}
+
+
 def looks():
     return sorted(p.parent.name for p in (ROOT / "apps").glob("*/app.tsv")
-                  if re.search(r"^menu\t", p.read_text(), re.M))
+                  if re.search(r"^menu\t", p.read_text(), re.M) and p.parent.name not in NEEDS_A_THEME)
 
 
 def variants(look, extras):

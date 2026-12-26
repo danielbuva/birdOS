@@ -116,6 +116,21 @@ left), get theirs the next time something else brings Wi-Fi up.
   the radio stays on up to 60 s longer. On a computer (x86, not the handheld), killing it in the middle of a download held
   the game start for 0.19 ms (median; worst 3.0 ms, n=15). None of it is measured on a handheld.
 
+## Screenshots
+
+A second picture for each game, of the game in play. **Off unless somebody turns it on**: it takes card space.
+`SELECT SCREENSHOTS: ON` on the app's screen (`HOME/shots`). Switching starts the run over, which fetches only what is
+missing, and by itself runs fetch them too.
+
+They are libretro's `Named_Snaps` picture of the same name as the box, fetched the same way, so no account and nothing
+more is told to anyone. A game whose servers have none is asked for once. They go into a store of their own beside
+the boxes', `SYSTEM.snap.a`, `.b` and `.pix`, in the same form ([The files](#the-files)), so nothing that reads box
+art changes. The menu shows one on [the game's page](MENU.md#a-games-page), beside the box. Turning it off stops
+fetching and keeps what is there.
+
+About 20 to 35 KB a game, so **about 30 MB for 1,000 games** (worked out from the picture form and the consoles'
+screen sizes, not measured on a full card).
+
 ## Clips
 
 With **Game clips** on in the menu ([MENU](MENU.md#sounds-screensaver-and-clips)), opening the scraper also takes the

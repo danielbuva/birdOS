@@ -124,7 +124,7 @@ with tempfile.TemporaryDirectory() as d:
     alone = {"compat32", "koreader", "portmaster-runtime", "save-import", "ds", "ppsspp",
              "arcade", "scummvm", "scummvm-cjk", "scummvm-ultima"}
     for layout, packed in (("parts", parts.keys()), ("retroarch-in-system", parts.keys() - {"retroarch"}),
-                           ("in-system", alone)):
+                           ("in-system", alone | tool["CHOSEN"])):
         rows = plan(full, tool["lay_out"](parts, layout))["parts"]
         assert {name for name, row in rows.items() if row["packed"]} == packed, layout
         assert all(set(row["requires"]) <= packed for row in rows.values()), layout

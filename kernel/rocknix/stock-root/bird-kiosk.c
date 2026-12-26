@@ -63,6 +63,7 @@
 #define MENU_HOST
 #include "game-menu.h"
 #include "bird-menu-plane.h"
+#include "bird-level-draw.h"
 #include "bird-pick.h"
 #include "bird-kiosk-keys.h"
 #include "bird-kiosk-pace.h"
@@ -80,7 +81,6 @@
 #define OSD_GLYPH_W 5
 #define OSD_GLYPH_H 7
 #define OSD_PAD 12
-#define OSD_BAR_H 12
 
 struct kiosk {
 	struct wl_display *display;
@@ -948,7 +948,6 @@ static const struct glyph *find_glyph(char c) {
 }
 
 static const float osd_panel_color[4] = {0.0f, 0.0f, 0.0f, 0.75f};
-static const float osd_track_color[4] = {0.25f, 0.25f, 0.25f, 1.0f};
 static const float osd_fg_color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 /* Draw one glyph as horizontal runs: a handful of rects per row. */
@@ -991,26 +990,44 @@ static int osd_timeout(void *data) {
 	return 0;
 }
 
-/* percent -1: a line of text without a bar. */
-static void osd_show(struct kiosk *kiosk, const char *label, int percent) {
+/* Volume and brightness: the same bar as over the menu and over RetroArch. */
+static void osd_level_rect(void *tree, int x, int y, int w, int h, unsigned colour) {
+	const float rgba[4] = {(colour >> 16 & 255) / 255.0f, (colour >> 8 & 255) / 255.0f,
+		(colour & 255) / 255.0f, 1.0f};
+	struct wlr_scene_rect *rect = wlr_scene_rect_create(tree, w, h, rgba);
+	if (rect)
+		wlr_scene_node_set_position(&rect->node, x, y);
+}
+
+static void osd_level(struct kiosk *kiosk, int brightness, int percent) {
+	static const struct bird_level_colours colours = {BIRD_LEVEL_GAME_COLOURS};
 	if (!kiosk->width || !kiosk->height)
 		return;
-	if (percent > 100)
-		percent = 100;
+	osd_hide(kiosk);
+	struct wlr_scene_tree *tree = wlr_scene_tree_create(kiosk->osd_layer);
+	if (!tree)
+		return;
+	wlr_scene_node_set_position(&tree->node, (kiosk->width - BIRD_LEVEL_W) / 2, BIRD_LEVEL_TOP);
+	bird_level_draw(osd_level_rect, tree, 0, 0,
+		brightness ? BIRD_LEVEL_BRIGHTNESS : BIRD_LEVEL_VOLUME, (unsigned)percent, &colours);
+	wl_event_source_timer_update(kiosk->osd_timer, OSD_TIMEOUT_MS);
+}
+
+/* A line of text: what plays next (the radio and TV apps). */
+static void osd_show(struct kiosk *kiosk, const char *label) {
+	if (!kiosk->width || !kiosk->height)
+		return;
 	osd_hide(kiosk);
 
 	char text[64];
-	if (percent < 0) {
-		int fits = (kiosk->width - 4 * OSD_PAD) / ((OSD_GLYPH_W + 1) * OSD_SCALE);
-		snprintf(text, sizeof(text), "%.*s", fits > 0 ? fits : 0, label);
-	} else
-		snprintf(text, sizeof(text), "%s %d%%", label, percent);
+	int fits = (kiosk->width - 4 * OSD_PAD) / ((OSD_GLYPH_W + 1) * OSD_SCALE);
+	snprintf(text, sizeof(text), "%.*s", fits > 0 ? fits : 0, label);
 	int text_w = (int)strlen(text) * (OSD_GLYPH_W + 1) * OSD_SCALE;
 	int text_h = OSD_GLYPH_H * OSD_SCALE;
 	int panel_w = kiosk->width / 2;
 	if (panel_w < text_w + 2 * OSD_PAD)
 		panel_w = text_w + 2 * OSD_PAD;
-	int panel_h = OSD_PAD + text_h + OSD_PAD + (percent < 0 ? 0 : OSD_BAR_H + OSD_PAD);
+	int panel_h = OSD_PAD + text_h + OSD_PAD;
 	int panel_x = (kiosk->width - panel_w) / 2;
 	int panel_y = kiosk->height - panel_h - 24;
 
@@ -1018,26 +1035,9 @@ static void osd_show(struct kiosk *kiosk, const char *label, int percent) {
 	if (!tree)
 		return;
 	wlr_scene_node_set_position(&tree->node, panel_x, panel_y);
-	struct wlr_scene_rect *panel =
-		wlr_scene_rect_create(tree, panel_w, panel_h, osd_panel_color);
-	(void)panel;
+	(void)wlr_scene_rect_create(tree, panel_w, panel_h, osd_panel_color);
 	osd_draw_text(tree, text, (panel_w - text_w) / 2, OSD_PAD);
 	wl_event_source_timer_update(kiosk->osd_timer, OSD_TIMEOUT_MS);
-	if (percent < 0)
-		return;
-	int bar_w = panel_w - 2 * OSD_PAD;
-	int bar_y = OSD_PAD + text_h + OSD_PAD;
-	struct wlr_scene_rect *track =
-		wlr_scene_rect_create(tree, bar_w, OSD_BAR_H, osd_track_color);
-	if (track)
-		wlr_scene_node_set_position(&track->node, OSD_PAD, bar_y);
-	int fill_w = bar_w * percent / 100;
-	if (fill_w > 0) {
-		struct wlr_scene_rect *fill =
-			wlr_scene_rect_create(tree, fill_w, OSD_BAR_H, osd_fg_color);
-		if (fill)
-			wlr_scene_node_set_position(&fill->node, OSD_PAD, bar_y);
-	}
 }
 
 static int osd_readable(int fd, uint32_t mask, void *data) {
@@ -1052,10 +1052,10 @@ static int osd_readable(int fd, uint32_t mask, void *data) {
 		if (sscanf(buffer, "%15s %d", label, &percent) == 2 &&
 				(strcmp(label, "Volume") == 0 ||
 				 strcmp(label, "Brightness") == 0))
-			osd_show(kiosk, label, percent < 0 ? 0 : percent);
+			osd_level(kiosk, *label == 'B', percent < 0 ? 0 : percent);
 		else if (strncmp(buffer, "NEXT ", 5) == 0 || strncmp(buffer, "STAY ", 5) == 0) {
 			buffer[strcspn(buffer, "\n")] = '\0';
-			osd_show(kiosk, buffer, -1);
+			osd_show(kiosk, buffer);
 		} else if (!strcmp(buffer, "MENU\n") || !strcmp(buffer, "GUIDE\n"))
 			game_menu_open(kiosk, *buffer == 'G');
 	}
