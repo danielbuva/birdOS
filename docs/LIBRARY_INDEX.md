@@ -56,6 +56,13 @@ beside them too. With several, the folder is listed under each, with the files
 only it can be. A folder with no such file is listed in `report.txt`. Folders
 such as `screenshots`, `saves` or `backup` are never read as games (`NOT_GAMES`).
 
+**Where neither the name nor the files tell** (a folder of `.zip` files called `Favorites`), the player says, in
+**Settings > Games > Unknown folders**. The row is there only when there is such a folder. The screen
+(`bird-store folders`) offers the consoles that can play a file in it, and **Not games**. The indexer writes the
+list (`Bird/library/unknown-folders`), the screen writes the choices (`Bird/state/folder-consoles`), and a choice goes
+before anything the files say. A change rebuilds the list before the menu is back. The menu names each new folder
+once in a short note (`Bird/state/folders-told`), which follows the Notifications switch.
+
 - The folder is mounted at that address **read-only**, and under `/storage/roms` and `/storage/media` only: by
   `bird-scope` just before a game starts, a few system calls once a start, and by the indexer after each run
   (folders with listed files only) for whoever reads them before that. Nothing runs before the menu, and birdOS's

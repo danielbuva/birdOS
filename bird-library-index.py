@@ -34,6 +34,7 @@ a Mac against a mounted card: ``./bird-library-index.py /Volumes/BIRD-DATA``.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import errno
 import hashlib
 import importlib.util
@@ -41,6 +42,7 @@ import json
 import os
 import pathlib
 import re
+import socket
 import struct
 import sys
 import time
@@ -808,15 +810,47 @@ class AsFolder(typing.NamedTuple):
     extensions: tuple[str, ...]     # which of its files are listed there
 
 
-def as_folders(paths: Paths, scanner: Scanner | None = None) -> list[AsFolder]:
+# Folders only the player can name, for Settings > Games > Unknown folders
+# (bird-store-screen.h reads the first file and writes the second).
+UNKNOWN_FOLDERS = "unknown-folders"       # in Bird/library: name, choice, "SYSTEM=NAME;..."
+FOLDER_CHOICES = "Bird/state/folder-consoles"   # name, a tab, a system, or - for no games
+TOLD_FOLDERS = "Bird/state/folders-told"  # names the menu was told about, one a line
+NOTICE_FILE = pathlib.Path("/run/bird/menu-notice")     # bird-notice.h
+NOTICE_SOCKET = "\0bird-menu-level"
+MENU_GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 !&'()*,./:>?-"
+
+
+class Unknown(typing.NamedTuple):
+    name: str
+    choice: str                     # a system, - or nothing yet
+    candidates: tuple[str, ...]     # the systems that play a file in it
+
+
+def folder_choices(paths: Paths) -> dict[str, str]:
+    try:
+        text = (paths.data_root / FOLDER_CHOICES).read_text(encoding="utf-8", errors="surrogateescape")
+    except OSError:
+        return {}
+    systems = {system.directory for system in CATALOG.SYSTEMS} | {"-"}
+    pairs = (line.split("\t") for line in text.split("\n"))
+    return {pair[0]: pair[1] for pair in pairs if len(pair) == 2 and pair[1] in systems}
+
+
+def as_folders(paths: Paths, scanner: Scanner | None = None,
+               unknown: list[Unknown] | None = None) -> list[AsFolder]:
     """Each folder to show as it is. A folder of a known name has all of that
     system's files. One whose name says nothing goes by what is in it: a file
     whose ending only one system has names that system. With one system named,
     all of that system's files count (a .zip beside them too). With more (an
-    "atari" folder), each gets the files only it can be."""
+    "atari" folder), each gets the files only it can be. What the player chose
+    for such a folder goes before all of that; with nothing to go by and games
+    in it, it is put in `unknown`."""
     scanner = scanner or Scanner({}, ContentGate(None), time.time_ns())
     all_games = {system.directory: system.extensions for system in CATALOG.SYSTEMS}
     all_media = {kind.directory: kind.extensions for kind in CATALOG.MEDIA_KINDS}
+    every = tuple(sorted({suffix for directory, extensions in all_games.items() if directory != "Ports"
+                          for suffix in extensions} | set(ROM_ROUTES)))
+    choices = folder_choices(paths)
     found = []
     for root, top, own in (("ROMS", paths.roms, all_games), ("MEDIA", paths.media, all_media)):
         for entry in sorted(list_dir(top), key=lambda e: e.name):
@@ -829,15 +863,81 @@ def as_folders(paths: Paths, scanner: Scanner | None = None) -> list[AsFolder]:
             if (root != "ROMS" or folded in NOT_GAMES or rom_folder(entry.name) is not None
                     or any(folded == name.casefold() for name in own)):
                 continue
+            files = list(scanner.walk(top / entry.name, f"ROMS/?/{entry.name}", every, True))
+            suffixes = {path.suffix.lower() for path in files}
+            candidates = tuple(directory for directory, extensions in all_games.items()
+                               if directory != "Ports" and suffixes.intersection(extensions))
+            choice = choices.get(entry.name, "")
+            if choice:
+                if choice != "-":
+                    found.append(AsFolder(root, choice, entry.name, all_games[choice]))
+                if unknown is not None:
+                    unknown.append(Unknown(entry.name, choice, candidates))
+                continue
             named: dict[str, set[str]] = {}
-            for path in scanner.walk(top / entry.name, f"ROMS/?/{entry.name}", tuple(ROM_ROUTES), True):
-                suffix = path.suffix.lower()
+            for suffix in suffixes.intersection(ROM_ROUTES):
                 named.setdefault(ROM_ROUTES[suffix], set()).add(suffix)
             named.pop("Ports", None)
             for directory, endings in sorted(named.items()):
                 found.append(AsFolder(root, directory, entry.name,
                                       own[directory] if len(named) == 1 else tuple(sorted(endings))))
+            if not named and candidates and unknown is not None:
+                unknown.append(Unknown(entry.name, "", candidates))
     return found
+
+
+def menu_name(name: str) -> str:
+    """A folder's name in the letters the menu has."""
+    plain = unicodedata.normalize("NFKD", name)
+    shown = "".join(c if c in MENU_GLYPHS else "?" for c in plain.upper() if not unicodedata.combining(c))
+    return shown[:30].strip() or "?"
+
+
+def tell_menu(name: str, notice: pathlib.Path = NOTICE_FILE) -> bool:
+    """bird_notice (bird-notice.h) from here: one line, and a word to the menu."""
+    try:
+        if notice.exists() and notice.read_bytes()[:1] == b"w":
+            return False    # a warning nobody has read yet stays
+        temp = notice.with_name(f"{notice.name}.{os.getpid()}")
+        temp.write_text(f"notice 6000 unknown-folder {menu_name(name)}\n", encoding="ascii")
+        temp.replace(notice)
+    except OSError:
+        return False
+    with contextlib.suppress(OSError), socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as menu:
+        menu.setblocking(False)
+        menu.sendto(b"Notice", NOTICE_SOCKET)
+    return True
+
+
+def tell_unknown(paths: Paths, unknown: list[Unknown], notice: pathlib.Path | None) -> None:
+    """Keep the list the menu's row and screen go by, and have the menu name a
+    folder it has not named before: one a run, each once."""
+    names = {system.directory: system.name for system in CATALOG.SYSTEMS}
+    listed = paths.library / UNKNOWN_FOLDERS
+    text = "".join(
+        f"{u.name}\t{u.choice}\t" + ";".join(sorted((f"{d}={names[d]}" for d in u.candidates),
+                                                     key=lambda pair: pair.split("=")[1])) + "\n"
+        for u in unknown if "\t" not in u.name and "\n" not in u.name)
+    data = text.encode("utf-8", "surrogateescape")
+    if not data:
+        listed.unlink(missing_ok=True)
+    elif not listed.is_file() or listed.read_bytes() != data:
+        CATALOG.write_atomic(listed, data)
+    if notice is None:
+        return
+    told_file = paths.data_root / TOLD_FOLDERS
+    try:
+        told = told_file.read_text(encoding="utf-8", errors="surrogateescape").split("\n")
+    except OSError:
+        told = []
+    for folder in unknown:
+        if folder.choice or folder.name in told:
+            continue
+        if tell_menu(folder.name, notice):
+            told_file.parent.mkdir(parents=True, exist_ok=True)
+            told = [line for line in told if line] + [folder.name]
+            CATALOG.write_atomic(told_file, ("\n".join(told) + "\n").encode("utf-8", "surrogateescape"))
+        break
 
 
 def scan_as(paths: Paths, scanner: Scanner, folders: list[AsFolder]) -> dict:
@@ -1323,7 +1423,8 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     if not args.dry_run and args.patches and not (paths.library / "keep-patches").exists():
         patcher = scanner.patcher = Patcher(paths, gate)
     sources = scan_folders(paths, scanner)
-    as_shown = as_folders(paths, scanner)
+    unknown: list[Unknown] = []
+    as_shown = as_folders(paths, scanner, unknown)
     as_sources = scan_as(paths, scanner, as_shown)
     if patcher:
         patcher.save()
@@ -1430,6 +1531,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         read = {f"{folder.root}/{folder.name}/" for folder in as_shown}
         normalizer.unsorted = [line for line in normalizer.unsorted if line not in read]
     write_report(paths, normalizer, summary, changed, second.trouble + second.unlisted, twice_named)
+    tell_unknown(paths, unknown, NOTICE_FILE if args.data_root == DEVICE_DATA else None)
     if args.data_root == DEVICE_DATA:
         show_as(paths, as_sources)
     second.tell()

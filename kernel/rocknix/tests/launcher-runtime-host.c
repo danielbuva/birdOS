@@ -4937,6 +4937,7 @@ static int run_setting_row_tests(void) {
  * that left it out, and the same file can leave out any row. A card that
  * never chose, or whose choice is damaged, has every row. */
 static long own_drastic = FAKE_FD; /* the folder a person adds */
+static long own_folders = FAKE_FD; /* the index's list of unknown folders */
 
 static menu_mask hidden_by(const char *choices) {
     menu_hidden = 0U;
@@ -4946,7 +4947,8 @@ static menu_mask hidden_by(const char *choices) {
     fake_open_script[1] = -ENOENT;
     fake_open_script[2] = choices ? FAKE_FD : -ENOENT;
     fake_open_script[3] = own_drastic;
-    fake_open_script_count = 4U;
+    fake_open_script[4] = own_folders;
+    fake_open_script_count = 5U;
     read_card_menu();
     /* The plain menu has no clock, so its row is always left out. */
     return menu_hidden & ~(menu_mask)1 &
@@ -5016,7 +5018,7 @@ static int run_card_menu_tests(void) {
         ok &= check(menu_row[row] != MENU_NODE_MANAGE_NETWORK,
                     "a page with nothing in it is still listed");
     open_test_page(MENU_NODE_MANAGE_GAMES, 0U);
-    ok &= check(menu_row_count == 5U &&
+    ok &= check(menu_row_count == 6U &&
                     selected_node() == MENU_NODE_MANAGE_GAMES_POWER,
                 "Saves without Import saves is still listed");
     own_drastic = -ENOENT;
@@ -5025,6 +5027,11 @@ static int run_card_menu_tests(void) {
                     hidden_by("bird-choices 1\nds\n") == ROW(MANAGE_GAMES_DS3D),
                 "the DS 3D row is there without a DraStic");
     own_drastic = FAKE_FD;
+    own_folders = -ENOENT;
+    ok &= check(hidden_by(0) == ROW(MANAGE_GAMES_FOLDERS) &&
+                    strstr(fake_open_path[4], "bird-data/Bird/library/unknown-folders"),
+                "Unknown folders is listed with none to show");
+    own_folders = FAKE_FD;
     (void)hidden_by("bird-choices 1\n-bluetooth\n");
     ok &= check(press_row(MENU_NODE_MANAGE_NETWORK, 0U, 0) == ACTION_WIFI,
                 "the row left after a hidden one opens the wrong app");

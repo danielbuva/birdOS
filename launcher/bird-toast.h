@@ -273,6 +273,9 @@ static __attribute__((noinline, minsize)) void toast_end(void) {
 #define TOAST_TOLD LIVE_ROOT "/run/bird/menu-told" /* each is said once until the handheld is switched off */
 #define TOAST_APPS_READY LIVE_ROOT "/run/bird/application-contract-ready"
 
+/* bird-closing.h: words with a name where their % is, cut to fit. */
+static void closing_say(u32 stay_ms, const char *words, const char *name);
+
 static __attribute__((noinline, minsize)) void toast_receive(void) {
     static const struct { char name[18]; u8 word; } known[] = {
         {"update-available", WORD_UPDATE_AVAILABLE}, {"download-finished", WORD_DOWNLOAD_FINISHED},
@@ -302,6 +305,13 @@ static __attribute__((noinline, minsize)) void toast_receive(void) {
     line[at] = 0;
     length = (u32)(line + at - name);
     if (stay < 1000U || stay > 10000U) stay = TOAST_STAY_MS;
+    /* A folder only the player can name. The index says each once, and its
+     * list is written by now, so the row is there (Settings > Games). */
+    if (string_starts_with(name, "unknown-folder ")) {
+        menu_hidden &= ~HIDDEN_BIT(MENU_NODE_MANAGE_GAMES_FOLDERS);
+        closing_say(stay, menu_word[WORD_NEW_FOLDER], name + 15);
+        return;
+    }
     for (u32 i = 0U; i < sizeof(known) / sizeof(known[0]); i++) {
         if (!string_equal(known[i].name, name)) continue;
         (void)read_small_file(TOAST_TOLD, told, sizeof(told));

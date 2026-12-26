@@ -720,6 +720,48 @@ index["main"](["--no-normalize", str(card)])
         run_index(str(self.card))
         self.assertEqual(favorites.read_text(), "/storage/roms/MD/.as/Favs/Sonic 1.md\n")
 
+    def test_only_the_player_can_name_a_folder(self) -> None:
+        for name in ("Favs/Packed.zip", "Sonic/Sonic.md", "mystery/game.zip", "Docs/notes.doc"):
+            touch(self.card / "ROMS" / name)
+        run_index(str(self.card))
+        listed = self.card / "Bird/library/unknown-folders"
+        # Favs holds only a .zip: asked. A folder with no game in it is not.
+        self.assertEqual([line.split("\t")[:2] for line in listed.read_text().splitlines()],
+                         [["Favs", ""], ["mystery", ""]])
+        self.assertIn("SNES=SNES;", listed.read_text())
+        choices = self.card / "Bird/state/folder-consoles"
+        choices.parent.mkdir(parents=True, exist_ok=True)
+        choices.write_text("Favs\tMD\nmystery\t-\nSonic\tNOPE\n")
+        run_index(str(self.card))
+        inventory = (self.card / "Bird/library/inventory.tsv").read_text()
+        self.assertIn("MD/.as/Favs/Packed.zip", inventory)
+        self.assertNotIn("mystery", inventory)
+        self.assertIn("MD/.as/Sonic/Sonic.md", inventory)   # a choice of no system counts for nothing
+        self.assertEqual([line.split("\t")[:2] for line in listed.read_text().splitlines()],
+                         [["Favs", "MD"], ["mystery", "-"]])
+
+    def test_the_menu_is_told_of_each_folder_once(self) -> None:
+        for name in ("Pok\u00e9 [hacks]/a.zip", "other/b.zip"):
+            touch(self.card / "ROMS" / name)
+        paths = INDEX.Paths(self.card, self.catalog)
+        unknown: list = []
+        INDEX.as_folders(paths, unknown=unknown)
+        paths.library.mkdir(parents=True)
+        notice = self.card / "menu-notice"
+        said = []
+        for _ in range(3):
+            INDEX.tell_unknown(paths, unknown, notice)
+            said.append(notice.read_text() if notice.exists() else None)
+            notice.unlink(missing_ok=True)
+        self.assertEqual(said, ["notice 6000 unknown-folder POKE ?HACKS?\n",
+                                "notice 6000 unknown-folder OTHER\n", None])
+        notice.write_text("warning 3000 x\n")
+        (self.card / "Bird/state/folders-told").unlink()
+        INDEX.tell_unknown(paths, unknown, notice)
+        self.assertEqual(notice.read_text(), "warning 3000 x\n")
+        INDEX.tell_unknown(paths, [], None)
+        self.assertFalse((self.card / "Bird/library/unknown-folders").exists())
+
     def test_empty_card_gets_folders_and_empty_catalogue(self) -> None:
         self.card.mkdir()
         run_index(str(self.card))

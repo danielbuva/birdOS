@@ -93,7 +93,8 @@ class Store(unittest.TestCase):
         (cls.at/"cmdline").write_text("quiet bird_release=v1-iabc rw\n")
         defines = dict(DATA=cls.card, STORAGE=cls.storage, APP_MOUNTS=cls.at/"mounts", STORE_CMDLINE=cls.at/"cmdline",
                        STORE_RELEASES=cls.at/"releases", STORE_URL=cls.url+"/apps.tsv", STORE_PROTO="=http",
-                       STORE_CURL=shutil.which("curl"), STORE_PHONE=cls.at/"phone", STORE_REQUEST=cls.at/"request")
+                       STORE_CURL=shutil.which("curl"), STORE_PHONE=cls.at/"phone", STORE_REQUEST=cls.at/"request",
+                       FOLDER_CHANGED=cls.at/"library-changed")
         cls.tool = cls.at/"bird-store"
         subprocess.run([os.environ.get("CC", "clang"), "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-DSTORE_TEST",
                         "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
@@ -504,6 +505,30 @@ class Store(unittest.TestCase):
         self.app.press("a")
         self.until(lambda: not there.exists())
         self.app.press("b")
+
+    def test_screen_unknown_folders(self):
+        data = self.storage/"bird-data/Bird"
+        (data/"library").mkdir(parents=True)
+        (data/"state").mkdir()
+        (data/"library/unknown-folders").write_text("Favs\t\tMD=MEGA DRIVE;SNES=SNES\nmystery\t-\tSNES=SNES\n")
+        choices, changed = data/"state/folder-consoles", self.at/"library-changed"
+        choices.write_text("gone\tMD\n")
+        changed.unlink(missing_ok=True)
+        self.screen(word="folders")
+        self.look("folders")
+        self.app.press("b")
+        self.assertEqual(self.app.end(), 0)
+        self.assertFalse(changed.exists())
+        self.screen(word="folders")
+        self.app.press("a")
+        self.look("folder-consoles")
+        self.app.press("down")
+        self.app.press("a")
+        self.until(lambda: changed.exists())
+        self.app.press("b")
+        self.assertEqual(self.app.end(), 0)
+        # A line for a folder that is not listed now is kept.
+        self.assertEqual(choices.read_text(), "gone\tMD\nFavs\tSNES\nmystery\t-\n")
 
     def test_screen_add_open_remove(self):
         self.release(self.two, self.photos)
