@@ -29,6 +29,9 @@
 #include <time.h>
 #include <unistd.h>
 
+#define MENU_HOST
+#include "game-menu.h"
+
 #define RUN "/run/bird"
 #define CARD "/storage/bird-data/count-"
 
@@ -108,50 +111,67 @@ static int listen_at(int kiosk)
     return fd;
 }
 
-/* What a program that shows a game does for its menu (apps/game-menu): a
- * picture on fd 3, a socket on fd 4, the game and "go". */
-static void menu(const char *path)
+static int told_to_end(int pid)
 {
-    int pair[2];
-    if (socketpair(AF_UNIX, SOCK_SEQPACKET, 0, pair))
+    char path[40], line[128];
+    unsigned long long waits = 0, all;
+    snprintf(path, sizeof(path), "/proc/%d/status", pid);
+    FILE *f = fopen(path, "r");
+    if (!f)
+        return 1;
+    while (fgets(line, sizeof(line), f))
+        if (sscanf(line, "SigPnd: %llx", &all) == 1 || sscanf(line, "ShdPnd: %llx", &all) == 1)
+            waits |= all;
+    fclose(f);
+    return !!(waits & 1ull << (SIGTERM - 1));
+}
+
+/* What a program that shows a game does for its menu (apps/game-menu), with the
+ * host's half of game-menu.h. As RetroArch (tools/system/bird-menu.h): a signal
+ * to end breaks the wait. As bird-kiosk: the game is stopped meanwhile, and
+ * only a look now and then finds that it was told to end. */
+static void menu(const char *path, int stopped)
+{
+    struct menu_host m;
+    int panel = memfd_create("panel", MFD_CLOEXEC);
+    if (ftruncate(panel, 720 * 480 * 4) || (stopped && kill(stopped, SIGSTOP)) || !menu_start(&m, panel)) {
+        say("FAIL no menu");
         return;
-    pid_t child = fork();
-    if (!child) {
-        int panel = memfd_create("panel", 0);
-        if (ftruncate(panel, 720 * 480 * 4))
-            _exit(126);
-        /* Out of the way first: either may already be 3 or 4. */
-        int high = fcntl(panel, F_DUPFD, 10), host = fcntl(pair[1], F_DUPFD, 10);
-        dup2(high, 3);
-        dup2(host, 4);
-        closefrom(5);
-        execl("/usr/bin/bird-game-menu", "bird-game-menu", (char *)0);
-        _exit(127);
     }
-    close(pair[1]);
-    char text[1100];
-    int n = snprintf(text, sizeof(text), "game\t%s", path);
-    (void)!send(pair[0], text, n, 0);
-    (void)!send(pair[0], "go", 2, 0);
-    int up = 0, switcher = 0;
-    for (ssize_t got; (got = recv(pair[0], text, sizeof(text) - 1, 0)) > 0 || (got < 0 && errno == EINTR);) {
-        if (got <= 0)
+    close(panel);
+    char text[1100], *id;
+    snprintf(text, sizeof(text), "game\t%s", path);
+    menu_send(&m, text);
+    menu_send(&m, "go");
+    int up = 0, switcher = 0, every = stopped ? 100 : 500;
+    long look = now() + every;
+    while (stopped || !over) {
+        struct pollfd p = { m.socket, POLLIN, 0 };
+        int ready = poll(&p, 1, stopped ? (int)(look > now() ? look - now() : 0) : every);
+        if (stopped && now() >= look) {
+            if (told_to_end(stopped))
+                break;
+            look = now() + every;
+        }
+        if (ready <= 0)
             continue;
-        text[got] = 0;
-        int x, y, width = 0, height;
-        if (sscanf(text, "show\t%d\t%d\t%d\t%d", &x, &y, &width, &height) != 4)
+        if (!menu_hear(&m, text, sizeof(text), &id))
+            break;
+        if (stopped && !strcmp(text, "leaving"))
+            look = now() + (every = 4);
+        if (strcmp(text, "show"))
             continue;
         if (!up++)
             keep(RUN "/menu-up", 1);
-        if (width == 720 && !switcher++)
+        int part[4];
+        if (menu_part(id, part) && part[2] == 720 && !switcher++)
             say("switcher up");
     }
-    close(pair[0]);
-    int status = 0;
-    while (waitpid(child, &status, 0) < 0 && errno == EINTR)
-        ;
-    if (status)
-        say("FAIL the menu ended with %x", status);
+    long ending = now();
+    menu_end(&m);
+    say("step menu_end took %ld", now() - ending);
+    if (stopped)
+        kill(stopped, SIGCONT);
     unlink(RUN "/menu-up");
 }
 
@@ -163,7 +183,7 @@ static void show_until_term(int fd, const char *path)
         if (n > 0) {
             text[n - (text[n - 1] == '\n')] = 0;
             if (!strcmp(text, "BIRD_MENU game") || !strcmp(text, "MENU"))
-                menu(path);
+                menu(path, strcmp(text, "MENU") ? 0 : number(RUN "/psp-pid"));
             else
                 say("shows %s", text);
         }
@@ -180,6 +200,8 @@ static int game(const char *path)
     mkdir(claim, 0700);
     int count = played(name, &from), fd = strstr(path, "/PSP/") ? -1 : listen_at(0);
     say("game %s played=%d from=%s", name, count, from);
+    if (fd < 0)
+        keep(RUN "/psp-pid", getpid());
     if (fd >= 0)
         show_until_term(fd, path);
     while (!over)

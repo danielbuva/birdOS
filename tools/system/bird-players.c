@@ -526,7 +526,7 @@ static bool change_to(const struct person *to)
         nobody();
     if (to->kind == KID && !locked)
         drop(LOCK_FILE);
-    kit_message("NOT CHANGED", "The card did not take it. Maybe it is full.");
+    kit_message("NOT CHANGED", "Couldn't write to the card. It may be full.");
     return false;
 }
 
@@ -602,7 +602,7 @@ static bool ask_name(const char *title, char name[NAME * 4 + 1])
 static void not_saved(void)
 {
     load_names();
-    kit_message("NOT SAVED", "The card did not take it. Maybe it is full.");
+    kit_message("NOT SAVED", "Couldn't write to the card. It may be full.");
 }
 
 /* The row of the new player, or -1. */

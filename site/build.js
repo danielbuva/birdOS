@@ -73,13 +73,16 @@ var birdBuild = (function () {
     const preset = id => catalog.presets.find(p => p.id === id);
     const first = preset(BEST) ? BEST : catalog.presets[0].id;
     const fresh = id => ({ preset: id, own: false, sel: new Set(preset(id).options), apps: new Set(), look: "", langs: new Set(), start: "",
-      tiles: catalog.menu.tiles.slice(), hide: new Set(), name: "" });
+      home: "", buttons: catalog.menu.controllers[0].id, letters: catalog.menu.controllers[0].styles[0], tiles: catalog.menu.tiles.slice(), hide: new Set(), name: "" });
     B.hidden = function () {
       const S = B.S;
       if (B.myLooks().length) S.hide.delete("menu-manage-appearance");
       const above = r => catalog.menu.rows.some(x => S.hide.has(x.id) && r.id.startsWith(x.id + "-"));
       return catalog.menu.rows.filter(r => S.hide.has(r.id) && !above(r)).map(r => r.id);
     };
+    const controller = id => catalog.menu.controllers.find(c => c.id === id);
+    // The words for the card's files. Blank is what a card without them shows.
+    B.words = () => ({ home: B.S.home, buttons: B.S.buttons === catalog.menu.controllers[0].id ? "" : B.S.buttons, letters: B.S.letters === "plain" ? "" : B.S.letters });
     const usual = () => B.S.tiles.join() === catalog.menu.tiles.join();
     B.usual = usual;
     B.text = function () {
@@ -90,6 +93,8 @@ var birdBuild = (function () {
       return "#p=" + S.preset + (S.own ? "&own=1" : "") + (more.length ? "&add=" + more : "") + (less.length ? "&del=" + less : "") +
         (!usual() ? "&tiles=" + S.tiles : "") + (hidden.length ? "&hide=" + hidden : "") +
         (S.apps.size ? "&apps=" + [...S.apps].sort() : "") + (S.look ? "&look=" + S.look : "") +
+        (S.home ? "&home=" + S.home : "") + (S.buttons !== catalog.menu.controllers[0].id ? "&buttons=" + S.buttons : "") +
+        (S.letters !== controller(S.buttons).styles[0] ? "&letters=" + S.letters : "") +
         (S.langs.size ? "&lang=" + [...S.langs].sort() + (S.start ? "&start=" + S.start : "") : "") + (S.name ? "&name=" + encodeURIComponent(S.name) : "");
     };
     // Returns the build and what had to be left out, or null when the link can't be read.
@@ -119,6 +124,10 @@ var birdBuild = (function () {
         const tiles = list("tiles");
         if (tiles.length) { if (!birdPlans.validTiles(tiles, catalog.menu)) return null; s.tiles = tiles; }
         s.hide = new Set(list("hide").filter(r => catalog.menu.rows.some(x => x.id === r)));
+        if (catalog.menu.homes.includes(q.get("home"))) s.home = q.get("home");
+        const c = controller(q.get("buttons")) || catalog.menu.controllers[0];
+        s.buttons = c.id;
+        s.letters = c.styles.includes(q.get("letters")) ? q.get("letters") : c.styles[0];
         const can = B.tongues(), blind = B.real() && !B.image;
         s.langs = new Set(list("lang").filter(c => blind || can.includes(c)));
         if (s.langs.has(q.get("start"))) s.start = q.get("start");

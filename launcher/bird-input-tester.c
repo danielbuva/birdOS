@@ -1404,7 +1404,7 @@ static void draw_report_result(const char *name) {
         draw_text(108, 272, "NO GAME OR NETWORK NAMES IN IT", 2, paper);
     } else {
         draw_text(108, 150, "REPORT NOT SAVED", 3, paper);
-        draw_text(108, 196, "THE CARD COULD NOT TAKE IT", 2, paper);
+        draw_text(108, 196, "COULDN'T WRITE TO THE CARD", 2, paper);
         draw_text(108, 226, "CHECK THAT BIRD-DATA HAS SPACE", 2, paper);
     }
     draw_text(108, 405, "A OR B BACK", 2, paper);
@@ -1427,7 +1427,7 @@ static void draw_part_result(const char *title, int damaged) {
         draw_text(108, 226, "REPAIR IT WITH AN UPDATE", 2, paper);
     } else {
         draw_text(108, 150, "NOT ON THIS CARD", 3, paper);
-        draw_text(108, 196, "THIS CARD WAS MADE WITHOUT IT", 2, paper);
+        draw_text(108, 196, "IT WASN'T ADDED TO THIS CARD", 2, paper);
         /* Every part but this one is in Add or delete. */
         if (strings_equal(title, "SAVE IMPORT"))
             draw_text(108, 226, "ADD IT WITH AN UPDATE", 2, paper);
@@ -1595,7 +1595,7 @@ static void battery_application(void) {
             if (event.code == BTN_DPAD_UP || event.code == BTN_DPAD_DOWN) {
                 selected ^= 1;
                 draw_battery_settings(&settings, selected, available,
-                                      available ? (selected ? "RUN ON USB WITH CHARGING PAUSED"
+                                      available ? (selected ? "RUN ON USB POWER WITHOUT CHARGING"
                                                             : "ADJUST IN 5% STEPS")
                                                 : "BATTERY SERVICE UNAVAILABLE");
             } else if (event.code == BIRD_BUTTON_A || event.code == BTN_DPAD_LEFT ||
@@ -1608,7 +1608,7 @@ static void battery_application(void) {
                         settings = proposed;
                         draw_battery_settings(&settings, selected, 1, "SETTINGS SAVED");
                     } else {
-                        draw_battery_settings(&settings, selected, 1, "SETTINGS SAVE FAILED");
+                        draw_battery_settings(&settings, selected, 1, "COULDN'T SAVE THE SETTINGS");
                     }
                 } else {
                     available = read_battery_settings(&settings);

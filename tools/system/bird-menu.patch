@@ -91,3 +91,28 @@ index 5ddbae2..60e7049 100644
     /* Tick deferred shader compilation (one pass per frame) */
     video_driver_shader_deferred_tick();
  
+diff --git a/menu/menu_driver.c b/menu/menu_driver.c
+index 41f87ff..86ecf2a 100644
+--- a/menu/menu_driver.c
++++ b/menu/menu_driver.c
+@@ -7601,6 +7601,9 @@ static int generic_menu_iterate(
+    return 0;
+ }
+ 
++/* birdOS: runloop.c (bird-menu.h). */
++bool bird_menu_back(size_t depth);
++
+ int generic_menu_entry_action(
+       void *userdata, menu_entry_t *entry, size_t i,
+       enum menu_action action)
+@@ -7628,6 +7631,10 @@ int generic_menu_entry_action(
+    access_state_t *access_st      = access_state_get_ptr();
+ #endif
+ 
++   /* birdOS: B on the first page of ALL SETTINGS goes back to our menu. */
++   if (action == MENU_ACTION_CANCEL && menu_stack && bird_menu_back(menu_stack->size))
++      return 0;
++
+    switch (action)
+    {
+       case MENU_ACTION_UP:

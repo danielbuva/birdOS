@@ -312,6 +312,15 @@ void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text)
     kit_changed(x - 7, y - 5, letters(text) * 12 + 26, HINT_BUTTON);
 }
 
+int kit_button(int x, int y, uint32_t color, uint32_t behind, const char *name)
+{
+    int n = (int)strlen(name), w = n * 12 - 2 + (n == 1 ? 14 : 10);
+    hint_button(x, y - 5, w, kit_look.buttons ? kit_look.button : hint_mix(color, behind, 5), behind);
+    hint_letters(x + (w - n * 12 + 2) / 2, y, kit_look.buttons ? kit_look.button_text : color, name, n);
+    kit_changed(x, y - 5, w, HINT_BUTTON);
+    return x + w;
+}
+
 /* Bytes and letters of the line that starts at text and has room for n letters. */
 static int line_end(const char *text, int room, int *shown)
 {
@@ -480,6 +489,8 @@ static void *watched_data;
 static struct input_event queue[64];
 static int queued, queue_at, queue_source;
 static struct kit_event pending[8];     /* one input event can mean several */
+static bool stamped;
+static int64_t menu_at;
 static int pendings;
 
 static struct kit_event (*outer_wait)(int, void *);
@@ -493,6 +504,11 @@ void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
     outer_wait = wait;
     outer_data = data;
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+}
+
+int64_t kit_menu_at(void)
+{
+    return menu_at;
 }
 
 int64_t kit_now(void)
@@ -592,6 +608,10 @@ bool kit_open_on(int fd, int flags)
     if (map == MAP_FAILED)
         return false;
     pad = open_pad();
+    /* Presses stamped by the clock of kit_now (kit_menu_at). At once: changing it
+     * drops what already waits. */
+    int clock = CLOCK_BOOTTIME;
+    stamped = pad >= 0 && !ioctl(pad, EVIOCSCLOCKID, &clock);
     if (pad < 0) {
         munmap(map, sizeof(canvas));
         return false;
@@ -852,6 +872,9 @@ static void pad_event(const struct input_event *e)
         return;
     else if (e->type == EV_KEY && e->value != 2) {
         int button = kit_button_of(e->code);
+        if (button == KIT_MENU && e->value)
+            menu_at = stamped && !queue_source ?
+                      (int64_t)e->input_event_sec * 1000 + e->input_event_usec / 1000 : kit_now();
         if (button)
             set_button(button, e->value);
     } else if (e->type == EV_ABS) {
@@ -1569,7 +1592,7 @@ bool kit_ask(const char *title, const char *hint, char *text, size_t size, int f
                                 : "A TYPE  B DELETE  Y PAGE  X SPACE  START DONE");
     for (;;) {
         draw_field(text, at, hidden);
-        kit_status(full ? "THERE IS NO ROOM FOR MORE" : length ? "L1 AND R1 MOVE IN THE TEXT" : "B GOES BACK");
+        kit_status(full ? "NO ROOM FOR MORE" : length ? "L1 R1 MOVE THE CURSOR" : "B BACK");
         full = false;
         struct kit_event e = kit_wait(-1);
         int c = kit_keys_event(&keys, e);

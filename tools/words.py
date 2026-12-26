@@ -33,7 +33,8 @@ SCREENS = {
     "apps/photos/photos.c": "Photos", "apps/photos/decode.c": "Photos", "apps/photos/heic.c": "Photos",
     "apps/picture/picture.c": "Game picture", "apps/playtime/playtime.c": "Playtime",
     "apps/playtime/screen.c": "Playtime", "apps/radio/app.c": "Radio", "apps/remote-access/remote.c": "Remote access",
-    "apps/scraper/auto-words.h": "Box art", "apps/scraper/bird-scraper.c": "Box art", "apps/shortcuts/shortcuts.c": "Button shortcuts",
+    "apps/scraper/auto-words.h": "Box art", "apps/scraper/settings.h": "Box art",
+    "apps/scraper/settings-screen.h": "Box art", "apps/scraper/bird-scraper.c": "Box art", "apps/shortcuts/shortcuts.c": "Button shortcuts",
     "apps/sunvox/pad.c": "SunVox", "apps/terminal/terminal.c": "Terminal",
     "launcher/bird-input-tester.c": "Button test and messages", "launcher/bird-wifi-screen.h": "Wi-Fi",
     "tools/system/bird-bluetooth.c": "Bluetooth", "tools/system/bird-drastic.h": "Messages", "tools/system/bird-licenses.c": "Licenses",
@@ -67,6 +68,8 @@ def is_text(value: str, marks: str) -> bool:
     %-marks, or a sentence. Lines for a log start with Bird or end a line, and
     a text with a line break in it can't stand in a .tsv."""
     bare = re.sub(marks, "", value)
+    if value.startswith("@"):  # a line of button marks (game-menu.h)
+        return False
     if "\\n" in value or re.match(r"Bird |Accepted |Failed password|Server listening", bare):
         return False
     if re.match(r"[A-Z][A-Za-z'-]*([.,:?]? [A-Za-z0-9]|\.\.\.$)", bare) and re.search("[a-z]", bare):

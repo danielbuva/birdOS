@@ -42,7 +42,7 @@ import offline as u
 # start's contract (the number in app.tsv's menu line) it has to be made from the
 # same menu tree: its rows and their actions. generate-launcher-menu.py keeps
 # MENU_TREE; a theme from another tree gets our menu and the reason.
-MENU_TREE = "b48ec887"
+MENU_TREE = "b289e9a9"
 
 
 def contract(menu):
@@ -85,7 +85,7 @@ FLAT = (10, 14, 20)
 REGIONS = ((0, 0, 720, 36), (0, 36, 160, 40), (560, 36, 160, 40), (0, 76, 720, 28),
            (0, 104, 160, 288), (560, 104, 160, 288), (0, 392, 163, 3), (560, 392, 160, 3), (0, 395, 720, 85))
 BASE_BYTES = sum((w + (w & 1))*4*h for _, _, w, h in REGIONS)
-FOOTER = (160, 404, 400, 60)  # The help line stands here, so a photo is darkened under it.
+FOOTER = (160, 404, 400, 76)  # The help line stands here, so a photo is darkened under it.
 # Colour levels and the size of a pixel block, finest first. A picture is made
 # plainer until the start file is no larger than ours.
 PLAINER = ((256, 1), (64, 1), (32, 1), (32, 2), (16, 2), (16, 4), (8, 4))

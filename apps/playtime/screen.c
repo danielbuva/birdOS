@@ -371,7 +371,7 @@ static void draw_card(int which, bool so_far)
         centered(x + 100, 310, 2, KIT_QUIET, value);
     }
 
-    snprintf(text, sizeof(text), kit_word("MOSTLY %s.  %d NEW.  LONGEST RUN OF DAYS: %d."), y.system,
+    snprintf(text, sizeof(text), kit_word("MOSTLY %s.  %d NEW.  LONGEST STREAK: %d DAYS."), y.system,
              y.new_games, y.streak);
     centered(360, 338, 2, KIT_TEXT, text);
 
@@ -502,9 +502,9 @@ static void show_time(void)
             bool so_far = now_epoch >= PLAUSIBLE && date_of(now_epoch, NULL) / 10000 == found[at] &&
                           date_of(now_epoch, NULL) % 10000 < 1231;
             if (save_card(found[at], so_far))
-                kit_message("SAVED", "IT IS IN PHOTOS, IN MY YEAR. FILE SHARING CAN SEND IT ON.");
+                kit_message("SAVED", "FIND IT IN PHOTOS, UNDER MY YEAR. FILE SHARING CAN SEND IT.");
             else
-                kit_message("NOT SAVED", "THE CARD COULD NOT TAKE IT.");
+                kit_message("NOT SAVED", "COULDN'T WRITE TO THE CARD.");
             moved = false;
         } else
             continue;
@@ -568,7 +568,7 @@ static const char *setting_value(void *data, int i)
         snprintf(text[i], sizeof(text[i]), "%02d:%02d", set.morning / 60, set.morning % 60);
         break;
     case AT_LIMIT:
-        return set.sleep ? "SLEEP" : "TELL ME";
+        return set.sleep ? "SLEEP" : "JUST TELL ME";
     case CODE:
         return *set.code ? "SET" : "OFF";
     default:
@@ -609,7 +609,7 @@ static void draw_limits(struct kit_list *list)
 {
     kit_page("SCREEN LIMITS");
     kit_list_draw(list);
-    kit_status("A GAME IS NEVER CLOSED. NO SAVE IS TOUCHED.");
+    kit_status("GAMES ARE NEVER CLOSED AND SAVES ARE NEVER TOUCHED.");
     kit_help("LEFT RIGHT CHANGE   B BACK");
 }
 
@@ -642,13 +642,13 @@ static void show_limits(void)
                 if (!strcmp(first, second))
                     memcpy(set.code, first, sizeof(first));
                 else
-                    kit_message("NOT THE SAME", "NO CODE WAS SET.");
+                    kit_message("CODES DON'T MATCH", "NO CODE WAS SET.");
             }
         } else
             change(list.selected, step);
         if (!save_limits()) {
             set = old;
-            kit_message("NOT SAVED", "THE CARD COULD NOT TAKE IT.");
+            kit_message("NOT SAVED", "COULDN'T WRITE TO THE CARD.");
         }
         draw_limits(&list);
     }

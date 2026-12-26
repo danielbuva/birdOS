@@ -380,6 +380,9 @@ if [[ ${BIRD_GUIDE_PAGES:-1} = 1 && -f /inputs/providers/reader-mupdf.tar ]]; th
 else
     echo "Game guides: no bird-page in this image, text guides only" >&2
 fi
+# "Download guide" runs this with the system's python3. StrategyWiki's list of
+# titles stays out until they agree, so it asks Wikibooks alone (apps/guide).
+install -Dm644 /kit/apps/guide/get.py usr/share/bird/guide/get.py
 # The menu inside a game (docs/GAME_MENU.md). It starts when Menu is tapped, with
 # the game's guide reader compiled in (apps/guide).
 menu_flags=(/kit/apps/guide/guide.c -lm)
