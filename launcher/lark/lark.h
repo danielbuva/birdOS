@@ -137,16 +137,20 @@ static void la_home(const struct fk *s) {
     for (int i = 0; i < n; i++) {
         if (!fk_row((u32)i, &row)) continue;
         int x = x0 + i * wide, on = i == (int)s->sel, cx = x + wide / 2;
-        int square = wide > 50 ? 42 : wide - 8;
+        /* With many tiles a name has no room: the sign alone, and the drawer
+         * names the chosen one. */
+        int named = wide >= 60;
+        int square = wide > 50 ? 42 : wide - 8, down = named ? 0 : 10;
         la_bevel(x + 3, LA_DOCK + 9, wide - 6, 78, on ? 0xd5dde3U : LA_FACE, on);
-        la_bevel(cx - square / 2, LA_DOCK + 18, square, 39, la_tint((u32)i), 0);
+        la_bevel(cx - square / 2, LA_DOCK + 18 + down, square, 39, la_tint((u32)i), 0);
         /* The square holds the name's first letter, whole even when accented. */
         char letter[8];
         u32 m = 0U;
         do letter[m] = row.name[m], m++;
         while (m < 4U && (row.name[m] & 0xc0) == 0x80);
         letter[m] = 0;
-        (void)fk_text_c(&lark_title, cx, LA_DOCK + 38, letter, LA_INK, square);
+        (void)fk_text_c(&lark_title, cx, LA_DOCK + 38 + down, letter, LA_INK, square);
+        if (!named) continue;
         char name[96];
         la_upper(row.name, name, sizeof(name));
         const struct ink_font *font =

@@ -524,6 +524,7 @@ struct ui_resume_state {
     char collection[COLLECTION_NAME_MAX + 1U]; /* the open one */
     u32 search_length;
     char search_query[(SEARCH_MAX + 3U) & ~3U];
+    u32 line_bytes; /* behind this record: bird-return-row.h */
 };
 
 struct frame_resume_state {
@@ -3381,6 +3382,7 @@ __attribute__((noinline, minsize)) static void capture_ui_resume_state(struct ui
         end |= !open_name[i];
         state->collection[i] = end ? 0 : open_name[i];
     }
+    state->line_bytes = 0U;
 }
 
 /* Every visible move ends here, so the next press waits for it. Keep the
@@ -3712,19 +3714,28 @@ static u32 selected_kind(void) {
                              : MENU_KIND_PAGE;
 }
 
+static u32 current_count(void);
+static u32 choices_item(void);
+#include "bird-return-row.h"
+
 static __attribute__((noinline, minsize)) int load_ui_resume(void) {
     struct ui_resume_state state;
     long fd = fixed_open(UI_RESUME_PATH, O_RDONLY);
     long count;
     menu_mask hidden;
+    int followed = 0;
     if (fd < 0) return 0;
     count = sys_read((int)fd, &state, sizeof(state));
+    if (count == (long)sizeof(state) && state.magic == UI_RESUME_MAGIC &&
+        state.catalog_tag != (u32)catalog.id_a) {
+        /* Indexes into a different card catalogue are meaningless. */
+        state.favorite_exit = 0U;
+        followed = state.view != VIEW_MENU && state.view != VIEW_COLLECTIONS;
+        if (followed && !read_return_row((int)fd, &state)) count = 0;
+    }
     sys_close((int)fd);
 
     if (count != (long)sizeof(state) || state.magic != UI_RESUME_MAGIC)
-        goto invalid;
-    /* Indexes into a different card catalogue are meaningless. */
-    if (state.catalog_tag != (u32)catalog.id_a && state.view != VIEW_MENU)
         goto invalid;
     hidden = (menu_mask)((u64)state.hidden[3] << 32 | state.hidden[2]) << 64 |
              ((u64)state.hidden[1] << 32 | state.hidden[0]);
@@ -3783,7 +3794,7 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
             search_query[i] = state.search_query[i];
         search_run();
         /* A kid's results wait for the favorites, restored after this. */
-        if (menu_lock == MENU_LOCK_KIDS) state.selection = SEARCH_KEYS;
+        if (menu_lock == MENU_LOCK_KIDS) state.selection = return_row = SEARCH_KEYS;
         if (state.selection != SEARCH_KEYS && state.selection >= search_count)
             goto invalid;
     } else if (state.view == VIEW_SYSTEMS) {
@@ -3806,9 +3817,13 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
             open_name[i] = state.collection[i];
         open_name[COLLECTION_NAME_MAX] = 0;
         read_collections();
-        if (find_collection(open_name) >= collection_count ||
-            state.selection >= load_open_collection())
-            goto invalid;
+        count = (long)find_collection(open_name);
+        if (count >= (long)collection_count) goto invalid;
+        if (state.selection >= load_open_collection()) {
+            if (!followed) goto invalid;
+            state.view = VIEW_COLLECTIONS; /* its last game is gone */
+            state.selection = return_row = (u32)count;
+        }
     } else if (state.view == VIEW_RECENT) {
         /* As with Favorites, the return record holds the list itself. */
         if (state.selection >= RECENT_MAX) goto invalid;
@@ -3840,6 +3855,10 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
     } else if (view == VIEW_MEDIA_CATEGORIES)
         media_section = state.active_index;
     selection = state.selection;
+    if (followed && view != VIEW_FAVORITES && view != VIEW_RECENT) {
+        selection = return_row;
+        go_to_return_row();
+    }
     favorite_exit = state.favorite_exit;
     selected_status = "RETURNED TO PREVIOUS SCREEN";
     return 1;
@@ -9354,6 +9373,7 @@ __attribute__((noinline, minsize)) static void load_favorites_and_update_view(vo
     if (had) return;
     load_favorites();
     if (favorites_loaded && view == VIEW_FAVORITES && favorite_rows()) {
+        if (return_item != ITEM_NONE) go_to_return_row();
         if (selection >= favorite_rows()) selection = favorite_rows() - 1U;
         pending_render_invalid |= RENDER_INVALID_HELP;
         BIRD_PROFILE_RENDER(PROFILE_RENDER_FAVORITES_COMPLETION);
@@ -9370,6 +9390,7 @@ __attribute__((noinline, minsize)) static void load_recent_and_update_view(void)
         refresh_menu();
         return;
     }
+    if (return_item != ITEM_NONE) go_to_return_row();
     if (selection >= recent_shown()) selection = 0U;
     pending_render_invalid |= RENDER_INVALID_HELP; /* it may page now */
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
@@ -10468,6 +10489,7 @@ service_events:
     /* Standby keeps the level of a dimmed menu, so it need not flash first. */
     if (!menu_sleep_ms) light_menu();
     if (action_preserves_frame(exit_action)) {
+        save_return_row();
         if (publish_frame_resume() < 0) {
             clear_frame_resume();
             log_text("frame_recovery_publish result=failed\n");

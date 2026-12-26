@@ -6,6 +6,12 @@
  * menu nor another game waits for it. Everything stays in RAM until its
  * writer has committed it, so a killed writer is simply run again. */
 #include <sys/resource.h>
+#define BIRD_NOTICE_FILE BIRD_RUN "/menu-notice"
+#if __has_include("bird-notice.h") /* console.sh: -I/kit/launcher */
+#include "bird-notice.h"
+#else
+#include "../../launcher/bird-notice.h"
+#endif
 
 #ifndef SAVE_PROGRAM
 #define SAVE_PROGRAM "/usr/bin/retroarch"
@@ -174,6 +180,23 @@ static void requeue_failed(void)
         closedir(dir);
 }
 
+/* "A save is not on the card" may still wait for the end of a game, or of a sleep. It is
+ * taken back when none is left that the card refused. */
+static void notice_over(void)
+{
+    DIR *dir = opendir(BIRD_RUN);
+    struct dirent *e;
+    struct stat st;
+    bool over = dir != NULL;
+    while (over && (e = readdir(dir)))
+        over = !claim_name(e->d_name) || !claim_part(e->d_name, "failed", &st) ||
+               claim_part(e->d_name, "superseded", &st);
+    if (dir)
+        closedir(dir);
+    if (over)
+        bird_notice_over("save-not-on-card");
+}
+
 /* Another player's folders could not be put in place, or are just being changed
  * (docs/PLAYERS.md). A save goes by its path, which shows the first person's now. */
 static bool nobody_plays(void)
@@ -230,6 +253,8 @@ static int drain_saves(bool again)
         printf("Bird background save id=%s result=%s\n", id, left || !access(failed, F_OK) ? "failed" : "done");
         fflush(stdout);
     }
+    if (!result)
+        notice_over();
     close(lock);
     return result;
 }
@@ -340,6 +365,10 @@ static void start_saves(bool played)
     setpriority(PRIO_PROCESS, 0, 10);
     oom_score(OOM_SAVE);
     int result = drain_saves(false);
+    /* The menu is up by now, or the next game: then it says so after that one. The
+     * screen that names the game and what to do comes from save_notice() in supervisor.sh. */
+    if (result)
+        bird_notice("warning", 8000, "save-not-on-card");
     if (played) {
         /* A shutdown syncs by itself and must not wait for this. The owner of a
          * game reads its signals from a file, so TERM is still blocked here. */

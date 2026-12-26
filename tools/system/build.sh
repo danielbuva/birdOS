@@ -192,6 +192,10 @@ case "$cmd" in
     # check-psp leaves a game's state there, as a closing PPSSPP does.
     providers|native-apps) extra+=(--tmpfs /run/bird:mode=1777) ;;
     dsperate) extra+=(-v "$repo/tools/dsperate:/dsperate:ro") ;;
+esac
+# n64-ready.sh runs the Nintendo 64 emulator, which keeps its lists there.
+case "$cmd" in system|system-native|system-full|system-multilib|system-packs) extra+=(--tmpfs /storage:mode=1777) ;; esac
+case "$cmd" in
     kernel|apps|apps-armhf|system|system-native|system-full|system-multilib|system-packs)
         contract="$repo/launcher/bird-device-contract.h"
         python3 -B "$repo/generate-device-contract.py" "$repo/bird-device-contract.tsv" "$contract" --check

@@ -1,0 +1,14 @@
+arqGBA: a stick turns the gyro as in our mGBA (mgba-tilt.patch, docs/TILT.md). The device's own sensors are unchanged.
+
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -4201,7 +4201,8 @@
+ 		bool const device = readMotion(keys, &x, &y);
+ 		gba->gpio.tiltInputX = x * 0x3800;
+ 		gba->gpio.tiltInputY = y * 0x3800;
+-		gba->gpio.gyroZ = x * 11000;
++		// A stick turns by the square of its push: fine near the middle, fast at the end.
++		gba->gpio.gyroZ = device ? x * 11000 : x * (x < 0 ? -x : x) / 32 * 25;
+ 		// A gyro alone, turned by the device's own gyroscope, leaves the left stick to the D-pad too.
+ 		noteMotionFrom(device || (gyroscopeOn && !(devices & HW_TILT)));
+ 		if (gyroscopeOn) {

@@ -38,19 +38,21 @@ static void collection_file_path(const char *name, const char *suffix, char *out
     out[at] = '\0';
 }
 
-static int collection_exists(const char *path) {
-    long fd = sys_open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return 0;
-    sys_close((int)fd);
-    return 1;
-}
-
 static int collection_rename_file(const char *from, const char *to) {
     return syscall6(38, AT_FDCWD, (long)from, AT_FDCWD, (long)to, 0, 0) == 0;
 }
 
-static void collection_unlink(const char *path) {
-    (void)syscall6(35, AT_FDCWD, (long)path, 0, 0, 0, 0);
+/* Check and take a free name in the same call. An unsuccessful open tells
+ * us neither that the name was free nor that it still is. */
+static int collection_take_name(const char *from, const char *to) {
+    long result = syscall6(276 /* renameat2 */, AT_FDCWD, (long)from, AT_FDCWD,
+                           (long)to, 1 /* RENAME_NOREPLACE */, 0);
+    return result == -17 /* EEXIST */ ? -1 : result == 0;
+}
+
+static int collection_unlink(const char *path) {
+    long result = syscall6(35, AT_FDCWD, (long)path, 0, 0, 0, 0);
+    return result == 0 || result == -ENOENT;
 }
 
 static void collection_sync_directory(void) {
@@ -146,8 +148,8 @@ static int collection_rename(const char *old, const char *name) {
     collection_file_path(name, ".txt", to);
     collection_file_path(name, ".tmp", temp);
     if (!collection_same_name(old, name)) {
-        if (collection_exists(to)) return -1;
-        if (!collection_rename_file(from, to)) return 0;
+        int taken = collection_take_name(from, to);
+        if (taken != 1) return taken;
     } else if (!collection_rename_file(from, temp)) {
         /* The card takes "rpg" and "RPG" for one file, so a change of capitals
          * goes by way of a third name. */
@@ -234,8 +236,7 @@ static int collection_press(struct collection_screen *screen, u16 code) {
         } else if (code == BIRD_BUTTON_A) {
             char path[COLLECTION_PATH_MAX];
             collection_file_path(screen->value, ".txt", path);
-            collection_unlink(path);
-            if (collection_exists(path)) {
+            if (!collection_unlink(path)) {
                 collection_show(screen, COLLECTION_FAILED);
                 return 1;
             }
