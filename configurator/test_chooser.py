@@ -734,6 +734,16 @@ class Chooser(unittest.TestCase):
         self.assertIn(name, wanted)
         self.assertEqual(len(wanted), 9)
         self.assertLessEqual({"manage", "quit"}, set(wanted))
+        # Home can also hold fewer or more tiles than nine.
+        self.key("t-" + name).click()
+        self.assertEqual(order(), [tile for tile in wanted if tile != name])
+        self.assertTrue(self.key("t-quit").is_disabled())
+        self.key("t-" + name).click()
+        wanted = order()
+        self.assertEqual(wanted[wanted.index("manage") - 1], name)
+        self.key("t-play").click()
+        wanted = order()
+        self.assertEqual(len(wanted), 8)
         # Rows that an older link hides stay hidden, one that is gone is skipped, and they can all come back.
         hidden = ["menu-manage-hardware", "menu-quit-sleep"]
         link = self.mine() + "&hide=menu-gone,menu-manage-hardware-tester," + ",".join(hidden) + "&to=me"
