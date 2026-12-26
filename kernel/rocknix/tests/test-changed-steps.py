@@ -17,12 +17,12 @@ spec = importlib.util.spec_from_file_location("changed_steps", ROOT/"tools/syste
 steps = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(steps)
 
-ALL = {"boot", "cores", "apps", "providers"}
+ALL = {"boot", "cores", "apps", "providers", "dsperate"}
 S = "tools/system/"
 CASES = {
     # A page, a test and what only the system step reads change no earlier step.
     "docs/ALPHA.md": set(), "launcher/bird-launcher.c": set(), S+"console.sh": set(), S+"release.sh": set(),
-    S+"bird-scope.c": set(), S+"check-run.py": set(), S+"card.py": set(), "kernel/rocknix/provision/handheld.py": set(),
+    S+"bird-scope.c": set(), S+"check-run.py": set(), S+"card.py": set(), S+"release_inputs.py": set(), "kernel/rocknix/provision/handheld.py": set(),
     "kernel/rocknix/stock-root/supervisor.sh": set(), S+"kernel-source-review.json": set(),
     # By name, and the emulators' change runs the checks of saves in the apps step.
     S+"kernel.sh": {"boot"}, S+"exfat-rename.patch": {"boot"}, "kernel/uboot-fast/base.config": {"boot"},
@@ -30,6 +30,7 @@ CASES = {
     S+"apps.sh": {"apps"}, S+"bird-pipewire.patch": {"apps"}, S+"armhf.sources": {"apps"},
     S+"check-handover.py": {"apps"}, "kernel/rocknix/stock-root/bird-kiosk.c": {"apps"},
     S+"reader.patch": {"providers"}, S+"reader.sources": {"providers"}, S+"ppsspp.patch": {"providers"},
+    S+"dsperate.sources": {"dsperate"}, "tools/dsperate/spans.patch": {"dsperate"},
     # A name put together in a loop: $core-battery.patch, saturn-nuub-$patch.patch.
     S+"pokemini-battery.patch": {"cores", "apps"}, S+"saturn-nuub-atlas.patch": {"cores", "apps"},
     # An include of programs in several steps.

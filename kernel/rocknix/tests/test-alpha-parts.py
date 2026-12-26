@@ -121,7 +121,7 @@ with tempfile.TemporaryDirectory() as d:
         assert sum(row["packed"] for row in embedded.values()) == len(parts) - 1
 
     # The three layouts (docs/CHOICES.md). What stays in SYSTEM is no one's prerequisite.
-    alone = {"compat32", "koreader", "portmaster-runtime", "save-import", "ds", "ppsspp",
+    alone = {"compat32", "koreader", "portmaster-runtime", "save-import", "ds", "dsperate", "ppsspp",
              "arcade", "scummvm", "scummvm-cjk", "scummvm-ultima"}
     for layout, packed in (("parts", parts.keys()), ("retroarch-in-system", parts.keys() - {"retroarch"}),
                            ("in-system", alone | tool["CHOSEN"])):

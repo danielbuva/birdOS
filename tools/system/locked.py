@@ -6,7 +6,7 @@ from pathlib import Path
 
 # lock file -> where build.sh keeps its files under the inputs directory.
 LOCKS = {"sources": "", "boot.sources": "boot/", "providers.sources": "providers/",
-         "reader.sources": "providers/", "armhf.sources": ""}
+         "reader.sources": "providers/", "dsperate.sources": "providers/", "armhf.sources": ""}
 
 
 def rows(text):
