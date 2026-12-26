@@ -245,8 +245,10 @@ static void sync_now(const char *option)
     if (status < 0)
         return;
     if (status == 77)
-        snprintf(text, sizeof(text), kit_word("RetroAchievements wants you to sign in again. Nothing is lost: %zu wait%s on the card."),
-                 me.waiting, me.waiting == 1 ? "s" : "");
+        /* Two whole sentences: not every language makes a plural with an s. */
+        snprintf(text, sizeof(text), me.waiting == 1 ?
+                 kit_word("RetroAchievements wants you to sign in again. Nothing is lost: %zu waits on the card.") :
+                 kit_word("RetroAchievements wants you to sign in again. Nothing is lost: %zu wait on the card."), me.waiting);
     else if (status == 75)
         snprintf(text, sizeof(text), "RetroAchievements didn't answer. What you earned stays on the card and goes next time.");
     else if (status)

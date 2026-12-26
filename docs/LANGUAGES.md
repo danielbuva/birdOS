@@ -82,11 +82,13 @@ Its `.tsv` files, a line for it under `language` in `menu.tsv`, and any new lett
 launcher's font. **A language stays hidden until somebody who reads it has checked it**: without a line in
 `menu.tsv` its texts are checked like the others and no card gets a file. Spanish and Brazilian Portuguese are
 released; no native speaker has read them. French, German, Italian, Russian, Chinese (simplified), Japanese and
-Korean wait for a reader.
+Korean have menu, screen and app texts and wait for a reader.
 
 Russian letters are five by seven like ours. Chinese, Japanese and Korean are 12 by 12, drawn at two screen dots
 each, and take two letter cells, so a row holds nine. For a reader to judge: the wide characters stand apart, the
 name down the side lies on its side like the Latin ones, and Japanese uses the Chinese shapes of shared characters.
+A wrapped line may break between any two Chinese or Japanese characters, though not before a comma or full stop.
+Korean breaks at spaces.
 
 ## In games
 
@@ -108,7 +110,7 @@ a saved position keeps the language it was made in.
 ## Not yet
 
 - No release is published, so there is nothing to download yet.
-- Screen and app translations for the seven hidden languages. Spanish and Brazilian Portuguese have them, unread.
+- The seven hidden languages' screens have not been looked at on a screen or by a reader.
 - Texts a program puts together before drawing them (messages about a game that didn't start, the button test's live
   lines, a few menu status lines) stay English.
 - Python apps, and the messages of the start and of rescue.
