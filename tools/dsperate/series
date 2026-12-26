@@ -25,7 +25,6 @@ in-step
 bursts
 translate-less
 sound-queue
-sound-notice
 sound-refill
 no-lists
 vram-traps

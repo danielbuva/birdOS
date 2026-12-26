@@ -23,7 +23,7 @@ BACKDROP = ROOT / "firmware/assets/bird-launcher-backdrop.png"
 APP_PICTURES = ROOT / "configurator/held/apps"
 PAGE = ("index.html", "site.css", "app.js", "build.js", "screen.js", "live.js", "menu.js", "plans.js", "compose.js", "code.js", "codes.json", "catalog.json",
         "launcher.woff", "menu.png", "icon.svg", "logo.svg", "social.png",
-        "next.html", "next.css", "next.js", "tangi.svg")
+        "tangi.svg")
 # Released birdOS has these. The menu still calls them "later" (CLAIMS.md).
 OPENED = {"manage.software.applications.store": "store"}
 
