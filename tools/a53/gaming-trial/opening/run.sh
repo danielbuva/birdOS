@@ -85,12 +85,14 @@ exits) arms="usual quick"; [ ! -x new-retroarch ] || arms="usual new quick newqu
             sh small-player/trial.sh off; fi
         n=$((n+1)); look $n exits </dev/null
     done ;;
-button) mkdir -p $O/button; PYTHONPATH=$L python3 -B button.py write $O/button || stop "button.py"
+button) mkdir -p $O/button; python3 -B button.py write $O/button || stop "button.py"
     for e in gb:GB gba:GBA sfc:SNES; do d=/storage/roms/${e#*:}; [ -d $d ] || { mkdir $d && MADE="$MADE ${e#*:}"; }
-        cp $O/button/ZZTEST-button.${e%:*} $d/ || stop "no folder $d"; rel=${e#*:}/ZZTEST-button.${e%:*}
+        cp $O/button/ZZTEST-button.${e%:*} $d/ || stop "no folder $d"; done
+    python3 /flash/bird/bird-library-index.py --wait /storage/bird-data || stop "index"   # the menu knows only games in its catalogue
+    for rel in GB/ZZTEST-button.gb GBA/ZZTEST-button.gba SNES/ZZTEST-button.sfc; do
         python3 -B drive.py recent "$rel" || stop "menu"
         for arm in RetroArch player player RetroArch; do [ $arm = RetroArch ] || sh small-player/trial.sh on || stop "small player"
-            say "button $rel $arm"; python3 -B drive.py button $O/button.jsonl 40 "$rel $arm" </dev/null || say "FAILED button $rel $arm"
+            say "button $rel $arm"; python3 -B drive.py button $O/button.jsonl 40 "$rel $arm" "$rel" </dev/null || say "FAILED button $rel $arm"
             [ $arm = RetroArch ] || sh small-player/trial.sh off; done
     done ;;
 scene) games 'both|fit' | while read -r core rel; do   # SECONDS_EACH: ten minutes for the heaviest games, two otherwise
