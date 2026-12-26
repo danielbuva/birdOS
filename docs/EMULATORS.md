@@ -177,7 +177,9 @@ The project's own test program shows it too: 42 of 100 runs of our version faile
 waits while its new code is translated.
 
 **To find such a fault:** a freeze that comes in one of four starts can be made to repeat. A lab version of the emulator waited for the thread for a number of blocks drawn from a seed instead of for as long as
-the thread needed. One seed froze every time, and one run for each candidate was enough.
+the thread needed. One seed froze every time, and one run for each candidate was enough
+([lab patch](../tools/a53/gaming-trial/psx/README.md)). [playstation-random.py](../tools/cloud/core-tests/playstation-random.py) makes up programs and compares the translator with the interpreter.
+Run it on every new version before a handheld gets it.
 
 ## PCSX-ReARMed version
 
