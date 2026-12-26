@@ -857,7 +857,8 @@ home_write_wait() {
 	if [ -n "${THEME_WRITING:-}" ]; then
 		case "$result" in
 			0) ;;
-			3) THEME_WRITE=$THEME_WRITING THEME_AGAIN=1 ;;
+			# A choice made since comes first.
+			3) [ -n "${THEME_WRITE:-}" ] || { THEME_WRITE=$THEME_WRITING THEME_AGAIN=1; } ;;
 			*) THEME_FAILED=1 ;;
 		esac
 	fi
@@ -1608,6 +1609,9 @@ run_welcome() {
 THEME_SWITCH=${BIRD_THEME_SWITCH:-/run/bird/theme-switch}
 THEME_WHY=${BIRD_THEME_WHY:-/run/bird/theme-why}
 THEME_WRITE= THEME_WRITING= THEME_FAILED= THEME_BACK= THEME_BACK_NAME= THEME_AGAIN=
+# The theme that is up, as `pick`, once one was chosen. The start may not show it
+# yet, so this, not the start's, is what a new choice goes back to.
+THEME_UP=
 # There once a game started while the theme was being written.
 THEME_PLAYED=${BIRD_THEME_PLAYED:-/run/bird/theme-played}
 
@@ -1650,6 +1654,7 @@ switch_menu() {
 		exec {MENU_PROGRAM}<&-
 		MENU_PROGRAM=
 	fi
+	[ -z "$THEME_UP" ] || back=$THEME_UP
 	if ! use_menu "$menu"; then
 		own_look
 		/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE THEME CAN NOT BE USED' \
@@ -1659,6 +1664,7 @@ switch_menu() {
 	# A picture behind our menu goes with the start that held it.
 	[ "$menu" != - ] || drop_wall
 	THEME_WRITE=$pick THEME_BACK=$back THEME_BACK_NAME=$before THEME_FAILED= THEME_AGAIN=
+	THEME_UP=$pick
 }
 theme_write_start() {
 	home_write_wait
@@ -1676,6 +1682,8 @@ theme_refused() { # action
 	# The menu that ran is replaced: had it just stopped, this one is not to blame.
 	# By name it can't be told, as two choices may share a program.
 	STOPPED=
+	# The start is asked for it too: an earlier choice may never have got there.
+	THEME_UP=$THEME_BACK THEME_WRITE=$THEME_BACK
 	THEME_BACK=
 	{ IFS= read -r why <"$THEME_WHY"; } 2>/dev/null || :
 	case "${1:-}" in 11|14) return 0 ;; esac
@@ -2304,7 +2312,7 @@ menu_crashed() {
 	# and so does the start.
 	if [ -n "${THEME_BACK:-}" ]; then
 		printf 'bird menu=%s stopped, back to the one before\n' "${MENU_NAME:--}"
-		THEME_WRITE=$THEME_BACK THEME_BACK=
+		THEME_UP=$THEME_BACK THEME_WRITE=$THEME_BACK THEME_BACK=
 		use_menu "$THEME_BACK_NAME" || use_menu -
 		/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
 			'THE MENU BEFORE IT IS BACK.' || :
@@ -2315,6 +2323,9 @@ menu_crashed() {
 		printf 'bird menu=%s stopped, back to ours\n' "${MENU_NAME:-}"
 		LAUNCHER=$OUR_LAUNCHER
 		rm -f /run/bird/look
+		# And a choice the start has yet to get is ours now.
+		home_write_wait
+		[ -z "${THEME_WRITE:-}" ] || THEME_WRITE=- THEME_UP=-
 		leave_own_theme ||
 			/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
 				'YOU GET THE BUILT-IN MENU UNTIL THE NEXT START.' || :

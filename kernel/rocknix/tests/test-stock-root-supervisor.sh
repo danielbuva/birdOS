@@ -1141,7 +1141,7 @@ unset -f timeout app
 	eval "$(sed -n '/^menu_crashed() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#notice#')"
 	CALLS=$TMP/switch-calls THEMES=$TMP/write.py CONTENT_CLIENT=$TMP/theme-client
 	THEME_PLAYED=$TMP/theme-played THEME_SWITCH=$TMP/theme-switch THEME_WHY=$TMP/theme-why START_WALL=$TMP/wall CARD_SILENT=$TMP/no-silent WALL_OURS=$TMP/wall-ours
-	OUR_LAUNCHER=/ours LAUNCHER=/ours MENU_NAME= MENU_PROGRAM= HOME_WRITER= THEME_WRITE= THEME_BACK= INPUT_TESTER=screen
+	OUR_LAUNCHER=/ours LAUNCHER=/ours MENU_NAME= MENU_PROGRAM= HOME_WRITER= THEME_WRITE= THEME_BACK= THEME_UP= INPUT_TESTER=screen
 	HEALTH_REASON= LAUNCHER_RESULT=139 MENU_CRASHES=0 MENU_CRASHED_AT=0
 	printf '#!/bin/sh\n[ -x "%s/menu-$2" ] && echo "%s/menu-$2"\n' "$TMP" "$TMP" >"$CONTENT_CLIENT"
 	for name in shelf other; do printf '#!/bin/sh\n' >"$TMP/menu-$name"; done
@@ -1224,6 +1224,29 @@ THE MENU BEFORE IT IS BACK.;'
 		chosen "$note"
 		[ "$LAUNCHER:$THEME_WRITE:$THEME_BACK" = "$TMP/menu-other::" ]
 	done
+	# A choice the start never got (a game, then another choice): that one is
+	# what comes back, not what the start still shows.
+	MENU_NAME= LAUNCHER=$OUR_LAUNCHER THEME_UP= THEME_WRITE= THEME_BACK=
+	rm -f "$THEMES.why"
+	chosen 'shelf shelf -'
+	chosen 'other other -'
+	[ "$THEME_BACK:$THEME_UP" = shelf:other ]
+	menu_crashed >/dev/null
+	[ "$LAUNCHER:$THEME_WRITE:$THEME_UP" = "$TMP/menu-shelf:shelf:shelf" ]
+	# A write put off for a game does not undo a choice made since.
+	cp "$THEMES" "$THEMES.keep"
+	printf '%s\n' 'import sys' 'sys.exit(3)' >"$THEMES"
+	chosen 'other other -'
+	theme_write_start
+	THEME_WRITE=shelf
+	home_write_wait
+	[ "$THEME_WRITE:$THEME_AGAIN" = shelf: ]
+	mv "$THEMES.keep" "$THEMES"
+	# A second menu that stops goes to ours, and so does a write still due.
+	THEME_WRITE=shelf THEME_BACK= LAUNCHER=$TMP/menu-shelf
+	leave_own_theme() { return 0; }
+	menu_crashed >/dev/null
+	[ "$LAUNCHER:$THEME_WRITE:$THEME_UP" = /ours:-:- ]
 )
 # A refused write and a new menu that stops, at once: the menu brought back stays,
 # also where both run the same program (a made theme and its package without one).
