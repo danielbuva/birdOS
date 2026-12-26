@@ -4572,6 +4572,8 @@ static int run_art_table_tests(void) {
         read_picture(0U);
         ok &= check(current_art && picture_item == 0U, "a missing cover was not remembered");
         reset_fake_file(FAKE_FD, 0, 0);
+        const long awake[] = {FAKE_FD, -ENOENT}; /* the message, and no standby file */
+        set_fake_open_script(awake, 2U);
         set_fake_read_script(updates, 3U);
         toast_receive();
         ok &= check(!current_art && picture_item == PICTURE_NOT_READ && !toast_now.kind,
