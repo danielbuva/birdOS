@@ -6,6 +6,7 @@ A line "WAIT j X,Y" holds the left stick there (-1800 to 1800; 0,0 lets go).
 BIRD_LOOK_FLAGS adds compiler flags, to film a variant. Needs clang, ffmpeg."""
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -135,22 +136,28 @@ def build_film(look, tmp):
 
 def record(program, tmp, script, video):
     settings = ["-crf", os.environ.get("BIRD_FILM_CRF", "20")]
-    if os.environ.get("BIRD_TEST_FIXTURES"):
+    check_frames = os.environ.get("BIRD_TEST_FIXTURES")
+    if check_frames:
         # Test films are short-lived. Keep every YUV sample for the redraw
         # comparisons and spend less time trying to make a small file.
-        settings = ["-preset", "ultrafast", "-threads", "1", "-crf", "0"]
+        settings = ["-preset", "ultrafast", "-threads", "1", "-crf", "0", "-xerror", "-progress", "pipe:1"]
     # Save the menu log separately so a full pipe can never block the next frame.
     with tempfile.TemporaryFile() as log:
         with subprocess.Popen([program, tmp, script], stdout=subprocess.PIPE, stderr=log) as film:
             encoder = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt",
                                       "bgr0", "-s", "720x480", "-r", "30", "-i", "-", "-pix_fmt", "yuv420p",
-                                      *settings, video], stdin=film.stdout)
+                                      *settings, video], stdin=film.stdout, stdout=subprocess.PIPE, text=True)
         log.seek(0)
         said = log.read().decode()
-    print(said, end="")
     if film.returncode:
         raise subprocess.CalledProcessError(film.returncode, film.args)
     encoder.check_returncode()
+    if check_frames:
+        sent = re.search(r"(?:filmed|menu left with -?\d+ after) (\d+) frames", said)
+        written = re.findall(r"^frame= *(\d+)$", encoder.stdout, re.M)
+        if not sent or not written or sent[1] != written[-1]:
+            raise ValueError(f"{video.name}: frame count differs between the menu and the encoder")
+    print(said, end="")
     return said
 
 

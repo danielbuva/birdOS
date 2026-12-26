@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Check that each tour picture still shows its named video frame."""
+from contextlib import redirect_stdout
+import io
 import os
 from pathlib import Path
 import shutil
@@ -25,6 +27,7 @@ for number in range(8):
                  for c in (x + number * 30, 240 - x // 5, number * 16 + x // 13, 0))
     sys.stdout.buffer.write(tile * 30)
 print("frame 7 last\\nframe 0 first\\nframe 3 middle\\nframe 3 copy\\nframe 7 copy", file=sys.stderr)
+print("filmed 8 frames", file=sys.stderr)
 sys.exit(int(sys.argv[2]))
 """)
     film.chmod(0o755)
@@ -67,5 +70,28 @@ sys.exit(int(sys.argv[2]))
         assert error.returncode == 17
     else:
         raise AssertionError("a failed menu produced a passing film")
+
+    # A caller may read the markers to find out where the menu stopped.
+    # An encoder failure must never publish those markers as a success.
+    encoder = root / "ffmpeg"
+    encoder.write_text("#!/bin/sh\ncat >/dev/null\nexit 19\n")
+    encoder.chmod(0o755)
+    os.environ["PATH"] = tmp + os.pathsep + os.environ["PATH"]
+    with redirect_stdout(io.StringIO()) as log:
+        try:
+            demo.record(film, root, "0", video)
+        except subprocess.CalledProcessError as error:
+            assert error.returncode == 19
+        else:
+            raise AssertionError("an encoder failure went unnoticed")
+    assert not log.getvalue(), "an encoder failure published frame markers"
+
+    encoder.write_text("#!/bin/sh\ncat >/dev/null\necho frame=7\n")
+    try:
+        demo.record(film, root, "0", video)
+    except ValueError as error:
+        assert "frame count" in str(error)
+    else:
+        raise AssertionError("the encoder lost a frame")
 
 print("ok - named frames, repeated labels, missing pictures and menu failures")
