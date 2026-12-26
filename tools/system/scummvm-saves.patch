@@ -14,7 +14,7 @@ diff --git a/backends/platform/libretro/include/libretro-fs.h b/backends/platfor
 diff --git a/backends/platform/libretro/src/libretro-core.cpp b/backends/platform/libretro/src/libretro-core.cpp
 --- a/backends/platform/libretro/src/libretro-core.cpp
 +++ b/backends/platform/libretro/src/libretro-core.cpp
-@@ -1296,6 +1296,9 @@ void retro_run(void) {
+@@ -1316,6 +1316,9 @@ void retro_run(void) {
  		/* If this flag is not supported, the core assumes that the frontend will not skip any steps, as per API contract */
  		audio_video_enable = RETRO_AV_ENABLE_VIDEO | RETRO_AV_ENABLE_AUDIO;
  
@@ -24,10 +24,10 @@ diff --git a/backends/platform/libretro/src/libretro-core.cpp b/backends/platfor
  	if (g_system) {
  		/* Switch to ScummVM thread */
  		retro_switch_to_emu_thread();
-@@ -1329,6 +1332,7 @@ void retro_run(void) {
+@@ -1349,6 +1352,7 @@ void retro_run(void) {
  
  void retro_unload_game(void) {
- 	close_emu_thread();
+ 	close_emu_thread(true);
 +	LibRetroFilesystemNode::waitForSaves();
  }
  

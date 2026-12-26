@@ -1165,6 +1165,7 @@
     "patches": [
       "tools/system/scummvm-data.patch: finds the engine data in the system",
         "tools/system/scummvm-hook.patch: an empty hook file autodetects the game",
+        "tools/system/scummvm-leave.patch: leaving always ends the game, and saves first",
       "tools/system/scummvm-saves.patch: a save is written beside the old one"
     ],
     "restriction": "none-recorded",
