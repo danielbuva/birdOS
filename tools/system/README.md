@@ -145,6 +145,9 @@ and a scratch blank disk. Only the test intercepts CPU execution.
 Stella, Fuse, Gearsystem, Genesis Plus GX, Beetle PCE Fast and Gambatte run [check-continuity.py](check-continuity.py) after
 their build: a resumed authored game must repeat every picture and sample
 of the one that saved.
+PCSX-ReARMed runs [check-pcsx-code.py](check-pcsx-code.py): an authored program changes its own code 3,000 times while the
+second thread translates it, and the new code has to run each time
+([evidence](../../docs/EMULATORS.md#playstation-games-that-replace-their-own-code)).
 Snes9x runs [check-snes9x.py](check-snes9x.py): authored files with wrong headers and odd sizes may
 not end it, and interleaved ones must play
 ([evidence](../../docs/RETROARCH_LATENCY.md#a-snes-file-may-not-end-the-program)).

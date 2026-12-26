@@ -108,6 +108,8 @@ cores_prepare_source() {
             recipe_patch "$recipe/mgba-fast.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-small-save.patch" -p1 --fuzz=0
             if (( mgba_rest )); then recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0; fi ;;
+        # Code that a game replaces while the second thread still translates it.
+        pcsx_rearmed) recipe_patch "$recipe/pcsx-thread.patch" -p1 --fuzz=0 ;;
         # Keep the copy unit and the bank of a loaded state inside their memory.
         potator) recipe_patch "$recipe/potator-bounds.patch" -p1 --fuzz=0 ;;
         pokemini|handy) recipe_patch "$recipe/$core-battery.patch" -p1 --fuzz=0 ;;
@@ -716,6 +718,10 @@ one() (
     if [[ $core = potator ]]; then
         "$CC" -O2 -I"$work" /recipe/check-potator.c -ldl -o "$work/check-potator"
         timeout 120 "${loader[@]}" "$work/check-potator" "$dest/potator_libretro.so"
+    fi
+    if [[ $core = pcsx_rearmed ]]; then
+        "$CC" -O2 -I"$work" /recipe/ps-bench.c -ldl -o "$work/ps-bench"
+        python3 -B /recipe/check-pcsx-code.py "$dest/pcsx_rearmed_libretro.so" "${loader[@]}" "$work/ps-bench"
     fi
     if [[ $core = nestopia || $core = fmsx || $core = snes9x ]]; then
         python3 -B "/recipe/check-$core.py" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"
