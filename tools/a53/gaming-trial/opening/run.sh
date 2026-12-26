@@ -70,12 +70,13 @@ for i in range(12):
 player) sh small-player/trial.sh on || stop "small player"
     games 'both' | while read -r core rel; do say "step 3 $rel"; times player "$core" "$rel" warm:1 cold:3 ready:3 warm:10 </dev/null; n=$((n+1)); look $n player </dev/null; done
     sh small-player/trial.sh off ;;
-exits) arms="usual quick"; [ ! -x new-retroarch ] || arms="usual new quick newquick"   # new-retroarch: another RetroArch to try beside the build's
+exits) arms="usual quick"; [ ! -x new-retroarch ] || arms="usual new quick newquick"   # new-retroarch: another RetroArch to try beside the build's,
+    [ ! -x before-retroarch ] || arms="$arms before"   # before-retroarch: the same without the one change in question
     games "${EXITS:-both}" | while read -r core rel; do
         python3 -B drive.py recent "$rel"
         for arm in $arms $(printf '%s\n' $arms | tac); do
             case $arm in *quick) touch /run/bird/quick-close ;; esac
-            case $arm in new*) mount --bind new-retroarch /usr/bin/retroarch || stop "new-retroarch" ;; esac
+            case $arm in new*|before) mount --bind "${arm%quick}-retroarch" /usr/bin/retroarch || stop "$arm" ;; esac
             say "step 4 $rel $arm"; python3 -B drive.py exits $O/exits.jsonl 5 "$rel $arm" </dev/null || say "FAILED exit $rel $arm"
             rm -f /run/bird/quick-close; ! mountpoint -q /usr/bin/retroarch || umount /usr/bin/retroarch
         done; n=$((n+1)); look $n exits </dev/null
