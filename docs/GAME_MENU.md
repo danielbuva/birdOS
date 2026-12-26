@@ -29,7 +29,8 @@ everything the emulator's menu had, and what birdOS adds: song, guide, notes, th
   still has those three as they came is changed: buttons picked in PPSSPP stay. PPSSPP also passed over the first press of L2 or R2
   in each session.
 - **DS:** DraStic came without a button for any of the three. Its own list of buttons gets three that no pad has, and
-  the library beside it presses them. Buttons picked in DraStic stay, and are what gets pressed then.
+  the library beside it presses them. Buttons picked in DraStic stay, and are what gets pressed then. DSperate has all three by itself
+  ([birdos.ini](../tools/dsperate/birdos.ini)).
 - **Ports** have none of the three. RetroArch's and the small player's can be [changed](../apps/shortcuts/README.md), these can't.
 
 **Menu comes first.** A button that is already held when Menu is pressed belongs to the game: it saves, loads, speeds up, pauses or ends
@@ -151,7 +152,7 @@ They run under `bird-kiosk`, which is the second host, with the same menu progra
 The Show stats row, Keep this song and undo are RetroArch's only.
 
 DSperate, the open emulator for DS (an optional part), draws to the panel
-itself, so it is a host of its own ([`bird_host.c`](../tools/dsperate/bird_host.c)): save, load, restart, all settings.
+itself, so it is a host of its own ([`bird_host.c`](../tools/dsperate/bird_host.c)): save, load, fast forward, restart, all settings.
 
 ## Tested
 
@@ -225,5 +226,5 @@ On C with 21. On 20, `touch /run/bird/game-menu` first.
 - **GM12** With the build after 21, from the menu: three ports, one of them an X11 one, the first right after a start: open, close ten times, quit. Their saves land where they did.
 - **GM13** One RetroArch game and one PSP game: open the menu, close the lid, press buttons, open the lid. The menu is on the same row and nothing was chosen.
 - **GM14** With build 24, a RetroArch, a PSP and a DS game: Menu + R2 speeds up and the next one goes back, the row FAST FORWARD does the
-  same and says ON or OFF (not in DS games). Menu + R1, play on, Menu + L1: back at the save. R2 and L2 alone in the PSP game: nothing
+  same and says ON or OFF (not with DraStic). Menu + R1, play on, Menu + L1: back at the save. R2 and L2 alone in the PSP game: nothing
   happens but what the game does. Menu let go before R2 and after it. Sound is right again at normal speed.

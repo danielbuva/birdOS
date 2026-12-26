@@ -28,13 +28,15 @@ struct bird_menu {
   bool guide;                          /* go straight to the guide */
   bool states;                         /* save states can be made and loaded now */
   int slot;                            /* in and out: the place for them, 0 to 9 */
+  int fast;                            /* fast forward is 1 on, 0 off, -1 not to be had */
+  const char *fast_note;               /* the buttons for it, or "" */
   void (*slot_path)(void *self, int slot, char *path, size_t size);
   bool (*ending)(void *self);          /* the game was asked to end */
   void *self;
 };
-/* birdOS's menu, until it is closed. False: it cannot be shown here. picked: "", "save", "load", "reset", "settings",
- * or "quit": the player leaves, and nothing of the game is to be seen or heard any more. The machine has to stand
- * still and its last picture has to be on the panel. */
+/* birdOS's menu, until it is closed. False: it cannot be shown here. picked: "", "save", "load", "fast", "reset",
+ * "settings", or "quit": the player leaves, and nothing of the game is to be seen or heard any more. The machine has
+ * to stand still and its last picture has to be on the panel. */
 bool bird_host_menu(struct bird_menu *menu, char picked[16]);
 
 #ifdef __cplusplus
