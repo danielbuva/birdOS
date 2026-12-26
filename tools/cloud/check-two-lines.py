@@ -8,11 +8,13 @@ programs, release loader and hooks, on the same card in these forms: one (today'
 (both lines), pack (bird.sqfs), pack-both, and pack-shell, where the native check is
 missing and the shell has to check and mount the pack. -tables adds bird-tables (early-tables.c),
 which asks for SYSTEM's folder lists early, and -warm bird-warm (early-warm.c), which asks for
-the files that bird-ready compares, and for the menu's shell. SYSTEM is a small stand-in with lists as long
+the files that bird-ready compares, and for the menu's shell, and -ahead bird-ahead
+(early-ahead.c), which asks for the reads of BIRD's check and of both mounts. SYSTEM is a small stand-in with lists as long
 as the real one's, whose PID 1 reports what it finds.
 All have to arrive with the same mounts. A damaged release, and every step of
 the data partition that can fail, has to stop all with the same reason, with
-nothing left mounted and PID 1 never started. Each of these is a card's first start,
+nothing left mounted and PID 1 never started. A BIRD that was not closed has to be repaired on
+the card itself, not only in memory. Each of these is a card's first start,
 with the full check of BIRD. --times compares the marks and the card's reads
 of N starts each, with the emulated card's own speed: ordinary starts, after
 a first one, or with --first the first ones. They show order and
@@ -184,9 +186,9 @@ class Bench:
             path.chmod(0o755)
         self.initrd = self.work/"initrd"
         self.initrd.write_bytes(archive(root))
-        # The two programs that only ask for reads, alone and together.
+        # The programs that only ask for reads, alone and together.
         self.hints = {}
-        for hints in (("tables",), ("warm",), ("tables", "warm")):
+        for hints in (("tables",), ("warm",), ("tables", "warm"), ("ahead",), ("ahead", "warm")):
             for hint in hints:
                 run("aarch64-linux-gnu-gcc", *flags, "-DBIRD_WARM=2", ROOT/f"tools/system/early-{hint}.c", "-o", root/f"usr/sbin/bird-{hint}")
             self.hints[hints] = self.work/("initrd-"+"-".join(hints))
@@ -200,7 +202,7 @@ class Bench:
         self.shell.write_bytes(archive(root))
 
     def archive_for(self, form):
-        hints = tuple(hint for hint in ("tables", "warm") if hint in form)
+        hints = tuple(hint for hint in HINTS if hint in form)
         return self.shell if "shell" in form else self.hints.get(hints, self.initrd)
 
     def system(self):
@@ -380,10 +382,12 @@ def cut(card):
 
 
 DAMAGED = "runtime checksum mismatch: bird/supervisor.sh", "runtime checksum mismatch: bird.sqfs"
+HINTS = "ahead", "tables", "warm"
 FORMS = ("one", "both", "pack", "pack-both", "pack-shell", "tables", "pack-tables", "pack-both-tables",
-         "pack-warm", "pack-both-tables-warm")
+         "pack-warm", "pack-both-tables-warm", "ahead", "pack-ahead-warm")
 CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "whole": (lambda card, data: None, None),
+    "open-card": (lambda card, data: None, None),
     "own-firmware": (lambda card, data: own_firmware(data/STORAGE), None),
     "damaged-file": (lambda card, data: flip(card/"bird/supervisor.sh"), DAMAGED),
     "damaged-mount-storage": (lambda card, data: flip(card/"mount-storage.sh"), "runtime checksum mismatch: mount-storage.sh"),
@@ -398,6 +402,20 @@ CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "damaged-file-and-storage": (lambda card, data: (flip(card/"bird/supervisor.sh"), put(data, STORAGE, bytes(MIB))),
                                  DAMAGED),
 }
+
+
+def open_bird(image, mark=None):
+    """BIRD's own note that it was not closed. Sets it, or returns it."""
+    with image.open("r+b") as card:
+        card.seek(BOOT_AT+0x41)
+        found = card.read(1)[0]
+        if mark:
+            card.seek(BOOT_AT+0x41)
+            card.write(bytes([found | mark]))
+    return found & 1
+
+
+AFTER = {"open-card": lambda image: open_bird(image, 1)}  # What is damaged once the card is made.
 
 
 def mounts(text):
@@ -455,6 +473,8 @@ def main():
             seen = {}
             def one(form):
                 image = bench.card(f"{name}-{form}", form, change)
+                if name in AFTER:
+                    AFTER[name](image)
                 text = bench.start(image, bench.archive_for(form), 120)
                 return form, image, text, bench.left(image)
             with concurrent.futures.ThreadPoolExecutor(min(len(forms), os.cpu_count())) as pool:
@@ -470,6 +490,8 @@ def main():
                     good = "PID1" not in text and any(x in notes for x in ([reason] if isinstance(reason, str) else reason))
                     found = (x.split()[1] for x in notes.partition("section=mounts\n")[2].partition("section=")[0].splitlines())
                     seen[form] = sorted(x for x in found if x != "/flash/bird/launcher-base.xrgb")  # Lies beside the pack.
+                if name == "open-card" and open_bird(image):
+                    good = False
                 if args.late and reason is None and not re.search(r"^LOADER bird-boot[^\0]*\0?\n(.*\n)*LOG .*bird-archive: complete", text, re.M):
                     good = False
                 if not good:

@@ -40,6 +40,12 @@ looks = table("links") + table("looked_at", False)
 assert len(reads) >= 15 and len(looks) >= 11, (reads, looks)
 DATA = "/storage/bird-data/"
 want = {("read", p) for p in reads} | {("look", p) for p in looks} | {("read", "/usr/bin/bird-ready")}
+hook = (ROOT / "kernel/rocknix/stock-root/mount-storage.sh").read_text()
+# In front of them, what /init opens next: the folders to join and the one an update would lie in.
+folders = re.search(r"^mkdir -p /run/bird-data ((?:/storage/\S+ ?)+)$", hook, re.M)[1].split()
+joined = [DATA + x for x in re.findall(r"^mount --bind /storage/bird-data/(\w+) /storage/", hook, re.M)]
+assert folders == ["/storage/bird-data", "/storage/roms", "/storage/media"] and len(joined) == 2
+urgent = [["look", x.split("/", 2)[2]] for x in folders] + [["list", ".update"]] + [["look", x[len(DATA):]] for x in joined]
 
 with tempfile.TemporaryDirectory() as directory:
     tmp = Path(directory)
@@ -51,7 +57,10 @@ with tempfile.TemporaryDirectory() as directory:
     def ask(*args, program="warm"):
         done = subprocess.run([tmp / program, *args], capture_output=True, text=True)
         assert not done.stderr
-        return done.returncode, [line.split() for line in done.stdout.splitlines()]
+        lines = [line.split() for line in done.stdout.splitlines()]
+        if lines:
+            assert [x[:2] for x in lines[:len(urgent)]] == urgent, lines
+        return done.returncode, lines[len(urgent):]
 
     def place(path):
         for start, root in ((DATA, data), ("/storage/roms/", data / "ROMS"), ("/storage/", storage), ("/", system)):
@@ -97,7 +106,6 @@ with tempfile.TemporaryDirectory() as directory:
     assert ask(*roots, program="warm-shell") == (0, first + [["whole", x] for x in line + shell])
 
 recipe = (ROOT / "tools/system/early.sh").read_text()
-hook = (ROOT / "kernel/rocknix/stock-root/mount-storage.sh").read_text()
 assert "\nearly_warm=2\n" in recipe and recipe.count("early-warm.c") == 1
 call = "[ ! -x /usr/sbin/bird-warm ] || /usr/sbin/bird-warm /storage /birddata /sysroot /flash/bird &\n"
 assert hook.count("bird-warm") == 2 and call in hook

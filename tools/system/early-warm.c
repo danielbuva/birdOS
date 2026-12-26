@@ -28,6 +28,13 @@
 
 #define CONFIG ".config/"
 #define PROFILE CONFIG "profile.d/"
+/* What /init itself opens next: the folders that mount-storage.sh joins, the menu's
+ * answer, and the folder where an update would lie. They come first, because /storage
+ * is a file system in a file. Linux reads for it in the order it was asked, so a look
+ * that comes behind all the files below waits for every one of them. */
+static const char *const next_storage[] = { "bird-data", "roms", "media" };
+static const char *const next_data[] = { "ROMS", "MEDIA" };
+#define UPDATE ".update"
 /* Contents. */
 static const char *const read_files[] = {
     CONFIG "system/configs/system.cfg",
@@ -67,6 +74,8 @@ static const char *const scripts[] = { "first-frame-prep.sh", "supervisor.sh" };
 #define COUNT(a) (sizeof(a) / sizeof *(a))
 
 #ifdef BIRD_HOST
+#define _GNU_SOURCE
+#include <dirent.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <sys/stat.h>
@@ -81,6 +90,17 @@ static void look(long at, const char *path)
     printf("look %s %d\n", path, fstatat((int)at, path, &st, AT_SYMLINK_NOFOLLOW));
 }
 static void done(long fd) { close((int)fd); }
+static void list(long at, const char *path)
+{
+    char names[4096];
+    long fd = openat((int)at, path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    printf("list %s\n", path);
+    if (fd < 0)
+        return;
+    if (getdents64((int)fd, names, sizeof names) < 0)
+        perror(path);
+    close((int)fd);
+}
 #else
 static long syscall4(long number, long a0, long a1, long a2, long a3)
 {
@@ -109,6 +129,15 @@ static void look(long at, const char *path)
     syscall4(79, at, (long)path, (long)st, 0x100); /* newfstatat, the link itself */
 }
 static void done(long fd) { syscall4(57, fd, 0, 0, 0); }
+static void list(long at, const char *path)
+{
+    char names[4096];
+    long fd = syscall4(56, at, (long)path, 02040000, 0);
+    if (fd < 0)
+        return;
+    syscall4(61, fd, (long)names, sizeof names, 0); /* getdents64 */
+    done(fd);
+}
 #endif
 
 static void warm(long at, const char *const *reads, unsigned many, const char *const *looks, unsigned more)
@@ -140,6 +169,9 @@ static int run(long argc, const char *const *argv)
     long storage, data, system;
     if (argc != 5 || (data = folder(argv[2])) < 0 || (storage = folder(argv[1])) < 0 || (system = folder(argv[3])) < 0)
         return 1;
+    warm(storage, 0, 0, next_storage, COUNT(next_storage));
+    list(storage, UPDATE);
+    warm(data, 0, 0, next_data, COUNT(next_data));
     warm(storage, read_files, COUNT(read_files), looked_at, COUNT(looked_at));
     warm(data, read_data, COUNT(read_data), looked_at_data, COUNT(looked_at_data));
     warm(system, 0, 0, looked_at_system, COUNT(looked_at_system));

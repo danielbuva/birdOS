@@ -1,0 +1,147 @@
+/*
+ * Read what the first checks and the first two mounts need, while the card is still idle.
+ *
+ *   bird-ahead MARK BIRD DATA...
+ *
+ * Between the menu and /storage Linux reads about a hundred small pieces, one
+ * after the other, and each waits for the card on its own, about 0.3 ms on A.
+ * BIRD's are read twice: a block device's cache is dropped at its last close,
+ * so its mount starts from nothing after the check. The exFAT mount asks for
+ * its first sectors and for the table of capital letters 512 bytes at a time.
+ * And the card has nothing to do for about 15 ms after the menu, while /init
+ * gets ready.
+ *
+ * So /init starts this beside itself, right after the menu. It reads what
+ * fsck.vfat will read (the same function), then what the exFAT mount and the
+ * way to SYSTEM read, and keeps both partitions open, so that all of it is
+ * still in memory when the real readers come. It judges nothing, writes
+ * nothing and mounts nothing. Each reader still checks what it gets, and a
+ * start without this program is only slower.
+ *
+ * Both file systems use blocks of 512 bytes. Linux empties a device's cache
+ * when that size changes, so it's set first, before a byte is read. For that
+ * moment Linux holds the device for this program alone, and a mount would be
+ * refused. MARK is made when that is over. /init looks for it before its
+ * first check and stops this program if it isn't there.
+ *
+ * It ends when /init stops it: when both are mounted, or before card mode and
+ * before the first start makes the data partition larger, which need the
+ * partitions closed. After WAIT seconds it ends by itself. The first DATA
+ * that is there counts. Of a partition that isn't exFAT only the start is read.
+ * Exit status: 0, 1 when a partition or MARK could not be opened.
+ * Freestanding AArch64 Linux.
+ */
+#define EARLY_FATSEAL_PART
+#pragma GCC diagnostic ignored "-Wunused-function" /* Its writes and its fsck.fat are not used here. */
+#include "early-fatseal.c"
+
+#define WAIT 10
+#define TRIES 40                /* for a card that answers later than /init starts */
+#define FIRST 4096u             /* of a folder: 40 to 60 names */
+#define MOST_MAP (1u << 20)     /* of the map of free space */
+
+#ifdef EARLY_FATSEAL_HOST
+#include <stdio.h>
+static int small_blocks(long fd) { (void)fd; return 1; }
+static int mark(const char *path) { return open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0600) >= 0; }
+static void stay(void) {}
+static void moment(void) { usleep(500); }
+#else
+static int small_blocks(long fd) {
+    int size = SECTOR;
+    return syscall6(29, fd, 0x40081271, (long)&size, 0, 0) == 0; /* BLKBSZSET */
+}
+/* O_WRONLY | O_CREAT | O_CLOEXEC */
+static int mark(const char *path) { return syscall6(56, -100, (long)path, 02000101, 0600, 0) >= 0; }
+static void rest(long seconds, long nanoseconds) {
+    long limit[2] = { seconds, nanoseconds };
+    syscall6(73, 0, 0, (long)limit, 0, 0); /* ppoll */
+}
+static void stay(void) { rest(WAIT, 0); }
+static void moment(void) { rest(0, 500000); }
+#endif
+
+struct exfat { u64 heap; u32 cluster, count; };
+
+static u64 place(const struct exfat *v, u32 cluster) { return v->heap + (u64)(cluster - 2) * v->cluster; }
+static int inside(const struct exfat *v, u32 cluster) { return cluster >= 2 && cluster - 2 < v->count; }
+
+/* A name in an entry of the kind 0xc1, small and capital letters alike. */
+static int called(const u8 *entry, const char *name, u32 length) {
+    u32 i;
+    for (i = 0; i < length; i++)
+        if ((le16(entry + 2 + 2 * i) | 0x20) != (u32)(name[i] | 0x20)) return 0;
+    return 1;
+}
+
+/* Ask for the first piece of every folder in this one. Returns where NEXT is, 0 without it. */
+static u32 folder(long fd, const struct exfat *v, u32 cluster, const char *next, u32 length) {
+    u8 names[FIRST];
+    u32 at, found = 0, size = v->cluster < FIRST ? v->cluster : FIRST;
+    if (!inside(v, cluster) || !read_all(fd, names, size, place(v, cluster))) return 0;
+    for (at = 0; at + 32 <= size && names[at]; at += 32) {
+        const u8 *e = names + at;
+        u32 first = le32(e + 20);
+        u64 bytes = le64(e + 24);
+        if (e[0] == 0x81 || e[0] == 0x82) { /* The map of free space, the capital letters */
+            if (inside(v, first)) ask(fd, place(v, first), bytes < MOST_MAP ? bytes : MOST_MAP);
+        } else if (e[0] == 0x85 && (e[4] & 0x10) && at + 96 <= size && e[32] == 0xc0 && e[64] == 0xc1) {
+            first = le32(e + 32 + 20);
+            if (!inside(v, first)) continue;
+            ask(fd, place(v, first), size);
+            if (e[32 + 3] == length && length <= 15 && called(e + 64, next, length)) found = first;
+        }
+    }
+    return found;
+}
+
+static void exfat(long fd) {
+    static const char name[] = "EXFAT   ";
+    struct exfat v;
+    u8 boot[SECTOR];
+    u32 i, root;
+    u64 table;
+    ask(fd, 0, 12 * SECTOR); /* All of these are read and summed up by the mount. */
+    if (!read_all(fd, boot, SECTOR, 0)) return;
+    for (i = 0; i < 8; i++)
+        if (boot[3 + i] != (u8)name[i]) return;
+    /* Sectors of 512 bytes, clusters up to 32 MiB. */
+    if (boot[108] != 9 || boot[109] > 16) return;
+    table = (u64)le32(boot + 80) * SECTOR;
+    v.heap = (u64)le32(boot + 88) * SECTOR;
+    v.count = le32(boot + 92);
+    v.cluster = (u32)SECTOR << boot[109];
+    root = le32(boot + 96);
+    if (!inside(&v, root)) return;
+    ask(fd, table + (u64)root * 4 / PAGE * PAGE, PAGE);
+    /* /Bird/runtime/RELEASE/ROCKNIX-SYSTEM, and what lies beside that way. */
+    root = folder(fd, &v, root, "Bird", 4);
+    if (root) root = folder(fd, &v, root, "runtime", 7);
+    if (root) folder(fd, &v, root, "", 0);
+}
+
+static int ahead(int argc, char **argv) {
+    struct digest d;
+    u8 map[MAP_BYTES];
+    long bird = -1, data = -1;
+    int i;
+    if (argc < 4) return 1;
+    for (i = 0; i < TRIES && (bird = sys_open(argv[2], 0)) < 0; i++) moment();
+    for (i = 3; i < argc && data < 0; i++) data = sys_open(argv[i], 0);
+    if (bird < 0 || data < 0 || !small_blocks(bird) || !small_blocks(data) || !mark(argv[1])) return 1;
+    measure(bird, &d, map, 0);
+    exfat(data);
+    stay();
+    return 0;
+}
+
+#ifdef EARLY_FATSEAL_HOST
+int main(int argc, char **argv) { return ahead(argc, argv); }
+#else
+static void start_c(long *stack) __attribute__((used, noinline, noreturn));
+static void start_c(long *stack) {
+    int status = ahead((int)stack[0], (char **)(stack + 1));
+    for (;;) syscall6(94, status, 0, 0, 0, 0);
+}
+__asm__(".globl _start\n_start: mov x0, sp\nb start_c\n");
+#endif

@@ -351,9 +351,48 @@ touch "$first" sysroot/storage/.restore/20261211123457.tar
 [ "$(sh tail.sh)" = "$first" ]
 )
 
+# The reader ahead: started once behind the menu, stopped and waited for wherever
+# the partitions have to be closed. Here a program that would stay for a minute.
+sed -n '/^BIRD_AHEAD_PID=$/,/^}/p' "$PAYLOAD/init" | sed 's|/usr/sbin/bird-ahead|"$PAYLOAD/ahead"|' >"$PAYLOAD/reader"
+[ "$(grep -n '^bird_start init-start$' "$PAYLOAD/init" | cut -d: -f1)" -lt "$(grep -n '^BIRD_AHEAD_PID=$' "$PAYLOAD/init" | cut -d: -f1)" ] ||
+    fail 'the reader ahead starts before the menu'
+(
+    . "$PAYLOAD/reader"
+    [ -z "$BIRD_AHEAD_PID" ] && bird_ahead_end || fail 'a build without the reader is not left alone'
+    printf '#!/bin/sh\necho "$*" >"$PAYLOAD/ahead-args"\nexec sleep 60\n' >"$PAYLOAD/ahead"
+    chmod +x "$PAYLOAD/ahead"
+    export PAYLOAD
+    . "$PAYLOAD/reader"
+    READER=$BIRD_AHEAD_PID
+    while [ ! -s "$PAYLOAD/ahead-args" ]; do sleep 0.05; done
+    [ "$(cat "$PAYLOAD/ahead-args")" = '/run/bird/ahead /dev/mmcblk0p1 /dev/mmcblk0p6 /dev/mmcblk0p2' ] &&
+        kill -0 "$READER" || fail 'the reader ahead was not started'
+    bird_ahead_end
+    [ -z "$BIRD_AHEAD_PID" ] && ! kill -0 "$READER" 2>/dev/null || fail 'the reader ahead outlived its end'
+    bird_ahead_end || fail 'a second end is not harmless'
+    # One that had to give up is gone already.
+    printf '#!/bin/sh\nexit 1\n' >"$PAYLOAD/ahead"
+    . "$PAYLOAD/reader"
+    sleep 0.2
+    bird_ahead_end && [ -z "$BIRD_AHEAD_PID" ] || fail 'a reader that gave up stopped the start'
+)
+# Card mode and the first start's larger partition come after its end, and so does the mark behind both mounts.
+sed -n '/bird_ahead_end$/p; /bird_ahead_end;/p; /bird-card-mode.sh check$/p; /step=release_loader_done/p; /^  mount_part "$boot"/p' "$PAYLOAD/init" >"$PAYLOAD/actual"
+cat >"$PAYLOAD/expected" <<'EOF'
+  [ -e /run/bird/ahead ] || bird_ahead_end
+      [ "$FSCK_RET" = 0 ] || bird_ahead_end
+  mount_part "$boot" "/flash" "ro,noatime" "$BIRD_BOOT_TYPE"
+    bird_ahead_end
+    /bird-card-mode.sh check
+  [ ! -e /flash/bird-grow ] || { bird_ahead_end; /bird-card-mode.sh grow; }
+    bird_ahead_end
+    printf "bird-init step=release_loader_done\n" >/dev/kmsg || :
+EOF
+diff -u "$PAYLOAD/expected" "$PAYLOAD/actual"
+
 # Run the production disk selection against a fake block device and blkid.
 sed -n '/^check_disks() {/,/^}/p' "$PAYLOAD/init" |
-    sed -e 's|\[ -b /dev/mmcblk0p1 \]|[ "$PRESENT" = yes ]|g' \
+    sed -e 's|/run/bird/ahead|$PAYLOAD/ahead-mark|' -e 's|\[ -b /dev/mmcblk0p1 \]|[ "$PRESENT" = yes ]|g' \
         -e 's|/opt/bird/bird-wait-tf1|wait_mock|' \
         -e 's|/opt/bird/bird-card-keys|sample_keys|' \
         -e 's|/proc/mounts|"$PAYLOAD/mount-table"|' \
@@ -366,6 +405,7 @@ awk '/^  BIRD_KEYS_STATUS=0$/ {p=1} /if .*bird-release-loader[.]sh/ {p=0} p' "$P
     sed -e 's|/flash/bird-card-mode|"$PAYLOAD/request"|' \
         -e 's|/bird-card-mode.sh check|CARD_CHECK=yes|' >"$PAYLOAD/card"
 sample_keys() { return "$KEY_STATUS"; }
+bird_ahead_end() { READER_ENDS=$((READER_ENDS + 1)); }
 KEY_STATUS=10
 cat >"$PAYLOAD/mount-table" <<'EOF'
 rootfs / rootfs rw 0 0
@@ -388,7 +428,12 @@ check_target() {
     WAITED=no
     PRESENT=$1 LABEL=$2 STATUS=$3 boot=LABEL=BIRD disk=$4 RUN_FSCK_DISKS=$5
     : >"$PAYLOAD/identify"
+    READER_ENDS=0
+    touch "$PAYLOAD/ahead-mark"
     check_disks
+    # With its mark it stays, but not beside a repair: Linux writes that at the last close.
+    [ "$READER_ENDS" = "$([ "$FSCK_RET" = 0 ] && echo 0 || echo 1)" ] || fail "the reader ahead was ended $READER_ENDS times"
+    rm "$PAYLOAD/ahead-mark"
     if [ "$8" = vfat ]; then
         [ -n "$BIRD_KEYS_PID" ] || fail 'missing concurrent key probe'
     else
@@ -414,6 +459,8 @@ check_target() {
     fi
 }
 fixed='-p -n vfat -s LABEL -o value /dev/mmcblk0p1'
+(READER_ENDS=0; [ ! -e "$PAYLOAD/ahead-mark" ]; PRESENT=no boot= disk= RUN_FSCK_DISKS=; check_disks; [ "$READER_ENDS" = 1 ]) ||
+    fail 'a reader without its mark may be holding a partition'
 # A chord still needs confirmation after mount. Missing input, failed
 # workers and an explicit one-shot flag must also run the original hook.
 for KEY_STATUS in 0 1 127 143; do

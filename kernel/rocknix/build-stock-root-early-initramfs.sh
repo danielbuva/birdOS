@@ -401,6 +401,9 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 	# the fixed TF1 slot first and keep the same fsck flags and retries.
 	$0 == "check_disks() {" {
 		print
+		# Without its mark it may be holding a device for itself this
+		# moment, and a check or a mount would be refused.
+		print "  [ -e /run/bird/ahead ] || bird_ahead_end"
 		print "  BIRD_KEYS_PID="
 		print "  BIRD_BOOT_TYPE="
 		print "  if [ \"$boot\" = LABEL=BIRD ] && [ \"$disk\" = FILE=BIRD-STORAGE ] &&"
@@ -430,6 +433,13 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 		print "      else"
 		print "  " $0
 		print "      fi"
+		next
+	}
+	# Linux writes out what a repair left in memory when the last program
+	# closes the device. The reader ahead must not be that one.
+	$0 == "      FSCK_RET=$?" {
+		print
+		print "      [ \"$FSCK_RET\" = 0 ] || bird_ahead_end"
 		next
 	}
 	$0 == "  mount_part \"$boot\" \"/flash\" \"ro,noatime\"" {
@@ -514,9 +524,10 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 		print "    BIRD_KEYS_PID="
 		print "  fi"
 		print "  if [ \"$BIRD_KEYS_STATUS\" != 10 ] || [ -e /flash/bird-card-mode ]; then"
+		print "    bird_ahead_end"
 		print "    /bird-card-mode.sh check"
 		print "  fi"
-		print "  [ ! -e /flash/bird-grow ] || /bird-card-mode.sh grow"
+		print "  [ ! -e /flash/bird-grow ] || { bird_ahead_end; /bird-card-mode.sh grow; }"
 		print "  if [ -f /bird-release-loader.sh ]; then"
 		next
 	}
@@ -526,6 +537,7 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 		print "      error bird-release-loader \"versioned boot hook failed closed\""
 		print "      while :; do sleep 3600; done"
 		print "    fi"
+		print "    bird_ahead_end"
 		print "    printf \"bird-init step=release_loader_done\\n\" >/dev/kmsg || :"
 		next
 	}
@@ -644,6 +656,18 @@ awk -v table="$PAYLOAD/etc/fstab" '
 	$0 == "bird_start init-start" {
 		if (!length(body) || cursor != 1 || emitted++) exit 1
 		print "unset BIRD_FRESH_FIFO"
+		# What the first check and the first two mounts read, asked for
+		# while the card is idle. It keeps both partitions open, so it has
+		# to be gone before anything needs them closed (early-ahead.c).
+		print "BIRD_AHEAD_PID="
+		print "if [ -x /usr/sbin/bird-ahead ]; then"
+		print "  /usr/sbin/bird-ahead /run/bird/ahead /dev/mmcblk0p1 /dev/mmcblk0p6 /dev/mmcblk0p2 &"
+		print "  BIRD_AHEAD_PID=$!"
+		print "fi"
+		print "bird_ahead_end() {"
+		print "  [ -z \"$BIRD_AHEAD_PID\" ] || { kill -9 \"$BIRD_AHEAD_PID\"; wait \"$BIRD_AHEAD_PID\"; } 2>/dev/null || :"
+		print "  BIRD_AHEAD_PID="
+		print "}"
 		print "bird_console() {"
 		print "  command -v \"$1\" >/dev/null || " helpers
 		print "  \"$@\""
@@ -692,8 +716,10 @@ done
 [ "$(grep -Fxc '    /opt/bird/bird-card-keys &' "$PAYLOAD/init")" = 1 ] &&
 [ "$(grep -Fxc '    /bird-card-mode.sh check' "$PAYLOAD/init")" = 1 ] || \
 	fail 'card-mode injection count changed'
-[ "$(grep -Fxc '  [ ! -e /flash/bird-grow ] || /bird-card-mode.sh grow' "$PAYLOAD/init")" = 1 ] || \
+[ "$(grep -Fxc '  [ ! -e /flash/bird-grow ] || { bird_ahead_end; /bird-card-mode.sh grow; }' "$PAYLOAD/init")" = 1 ] || \
 	fail 'first-start grow injection count changed'
+[ "$(grep -Fc bird_ahead_end "$PAYLOAD/init")" = 6 ] || \
+	fail 'the reader ahead is not stopped at every place'
 [ "$(grep -c '^    /bird-early.sh root-ready &$' "$PAYLOAD/init")" = 1 ] &&
 [ "$(grep -c '^    ! wait "$BIRD_ANCHOR_PID" || BIRD_ANCHORED=yes$' "$PAYLOAD/init")" = 1 ] || \
 	fail 'storage anchor injection count changed'
