@@ -23,7 +23,8 @@ PATCHES = {
     "retry_early": ("retry-early", ["drivers/base/dd.c", "drivers/iio/adc/Makefile", "drivers/iio/adc/axp20x_adc.c",
                                     "include/linux/async.h", "kernel/async.c"]),
     "power_chip_blocks": ("power-chip-blocks", ["drivers/mfd/axp20x-i2c.c"]),
-    "drop_unreached": ("drop-unreached", ["arch/arm64/Kconfig", "arch/arm64/kernel/vmlinux.lds.S"]),
+    "drop_unreached": ("drop-unreached", ["arch/arm64/Kconfig", "arch/arm64/kernel/vmlinux.lds.S",
+                                          "include/asm-generic/vmlinux.lds.h"]),
 }
 WAITING = {"files_later", "retry_early", "power_chip_blocks"}    # until a handheld has run the others
 for switch, (name, files) in PATCHES.items():

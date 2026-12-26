@@ -1,7 +1,8 @@
 Linux 7.0.11. The linker leaves out every function and table that nothing
 refers to. Linux offers that for other processors, not for this one. What arm64
 finds only by its place is kept by name. docs/KERNEL_SPECIALIZATION.md, "Bytes
-before the menu".
+before the menu". The names of the built-in drivers go into modules.builtin and
+then out of the kernel, so keeping them costs no byte on the card.
 --- a/arch/arm64/Kconfig
 +++ b/arch/arm64/Kconfig
 @@ -254,6 +254,7 @@
@@ -98,3 +99,14 @@ before the menu".
  		__mmuoff_data_end = .;
  	}
  
+--- a/include/asm-generic/vmlinux.lds.h
++++ b/include/asm-generic/vmlinux.lds.h
+@@ -854,7 +854,7 @@
+ 		.shstrtab 0 : { *(.shstrtab) }
+ 
+ #define MODINFO								\
+-		.modinfo : { *(.modinfo) . = ALIGN(8); }
++		.modinfo : { KEEP(*(.modinfo)) . = ALIGN(8); }
+ 
+ #ifdef CONFIG_GENERIC_BUG
+ #define BUG_TABLE							\
