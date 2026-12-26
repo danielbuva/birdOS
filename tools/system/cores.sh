@@ -115,6 +115,13 @@ cores_prepare_source() {
         # cores while the driver asks for them, and unscramble the graphics on four.
         fbneo)
             recipe_patch "$recipe/fbneo-start.patch" -p1 --fuzz=0
+            # The Z80 without the Spectrum's bookkeeping, two FM voices after a load, and the
+            # SH-2 of November 2026 (Street Fighter III) with states and transfers as before.
+            recipe_patch "$recipe/fbneo-z80.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/fbneo-pan.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/fbneo-sh2.patch" -p1 --fuzz=0
+            # Cave's later shooters: the project's faster SH-3 and drawing of December 2026.
+            recipe_patch "$recipe/fbneo-cv1k.patch" -p1 --fuzz=0
             python3 -B "$recipe/fbneo-names.py" src/dep/generated/driverlist.h ;;
         # Say so when a state was refused. Then keep the sound still on its way and
         # what no register tells, and don't let saving move the machine.
