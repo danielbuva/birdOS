@@ -197,6 +197,7 @@ MEDIA_ROUTES = unique_extension_routes(
 
 # ---- a card made for another system, or by hand (docs/SECOND_CARD.md) ----
 DEVICE_DATA = pathlib.Path("/storage/bird-data")
+DEVICE_ROMS = pathlib.Path("/storage/roms")    # the games' own mount, which every address names
 SECOND_CARD = pathlib.Path("/run/bird/second-card.json")
 GAME_ROOTS = ("roms", "games", "retropie/roms", "batocera/roms")
 MAKERS = re.compile(r"^(?:nintendo|sega|sony|nec|atari|snk|bandai|commodore|sinclair|mattel|gce|coleco|amstrad)"
@@ -757,20 +758,31 @@ def scan_as(paths: Paths, scanner: Scanner, folders: list[tuple[str, str]]) -> d
             for directory, name in folders}
 
 
-def show_as(paths: Paths, folders: list[tuple[str, str]], kernel=None) -> None:
-    """Mount each folder where the list says its games are, for whoever reads
-    them before a game has started (a launch mounts its own, bird-owner.h)."""
-    for directory, name in folders:
-        source, target = paths.roms / name, paths.roms / directory / AS_MARK / name
+def show_as(paths: Paths, listed: dict, kernel=None, roms: pathlib.Path = DEVICE_ROMS) -> None:
+    """Mount each folder with listed games where the list says they are, for
+    whoever reads them before a game has started (a launch mounts its own,
+    bird-owner.h). Read-only, and under the games' own mount only: deleting a
+    system's folder by file sharing, the terminal or SFTP must never reach into
+    the folder shown there."""
+    for (directory, name), games in listed.items():
+        if not games:
+            continue
+        source, target = paths.roms / name, roms / directory / AS_MARK / name
         try:
             target.mkdir(parents=True, exist_ok=True)
-            if os.path.samefile(source, target):
-                continue
             if kernel is None:
                 import ctypes
                 kernel = ctypes.CDLL(None, use_errno=True)
-            if kernel.mount(os.fsencode(source), os.fsencode(target), None, 4096, None):     # MS_BIND
-                print(f"library index: cannot show {name} as {directory}")
+            if not os.path.samefile(source, target):
+                if kernel.mount(os.fsencode(source), os.fsencode(target), None, 4096, None):    # MS_BIND
+                    print(f"library index: cannot show {name} as {directory}")
+                    continue
+            elif os.statvfs(target).f_flag & os.ST_RDONLY:
+                continue
+            # MS_RDONLY | MS_NOSUID | MS_NODEV | MS_REMOUNT | MS_NOATIME | MS_BIND
+            if kernel.mount(b"none", os.fsencode(target), None, 1 | 2 | 4 | 32 | 1024 | 4096, None):
+                kernel.umount2(os.fsencode(target), 2)                                        # MNT_DETACH
+                print(f"library index: cannot show {name} as {directory} read-only")
         except OSError as error:
             print(f"library index: cannot show {name} as {directory}: {error}")
 
@@ -1268,7 +1280,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         )
     write_report(paths, normalizer, summary, changed, second.trouble + second.unlisted, twice_named)
     if args.data_root == DEVICE_DATA:
-        show_as(paths, as_shown)
+        show_as(paths, as_sources)
     second.tell()
     if args.header_output:
         args.header_output.write_text(

@@ -8,7 +8,9 @@ and the backup app's card code, on exFAT, FAT32 and ext4. The cards' bytes are
 compared afterwards: only the backup may have written. Then it is switched off
 with a card in, in order, at once as the menu does, and with one that stopped
 answering, and the first card has to be clean. Its table of services
-and the finished start are stand-ins, and so is the slot's address.
+and the finished start are stand-ins, and so is the slot's address. A folder that
+keeps its own name (keep-layout) is shown, its system's folder deleted, and it is
+switched off with a game of it open.
 
 ROOT is a folder with these AArch64 packages unpacked over each other:
 linux-image and its two linux-modules, busybox-static, python3.12-minimal,
@@ -116,6 +118,31 @@ done) </dev/null >/dev/console 2>&1 &
 python3 /flash/bird/bird-library-index.py $D >/dev/null || fail index
 python3 -c "import ctypes, fcntl, json, shutil, subprocess"
 has Same.sfc || fail "first card's own list"
+
+# A folder that keeps its own name (keep-layout, docs/LIBRARY_INDEX.md) is shown
+# read-only under the games' mount. Deleting the system's folder, by file sharing
+# or a shell, takes nothing out of it.
+A=/storage/roms/MD/.as/megadrive
+kept() { [ "$(cat $D/ROMS/megadrive/Sonic.md)" = sonic ] && [ "$(cat $D/ROMS/megadrive/Shelf/Two.md)" = two ] || fail "lost after $1"; }
+has "MD/.as/megadrive/Sonic.md" && has "MD/Own.md" || fail "keep-layout list"
+[ "$(cat $A/Sonic.md)" = sonic ] || fail "shown folder"
+touch $A/new 2>/dev/null && fail "the shown folder can be written"
+[ -z "$(ls -A $D/ROMS/MD/.as/megadrive)" ] || fail "shown under the data mount"
+bird-remove $D ROMS/MD && fail "a folder in use as a mount was removed"
+kept "file sharing"
+[ ! -e $D/ROMS/MD/Own.md ] || fail "the system's own folder was not deleted"
+rm -rf /storage/roms/MD 2>/dev/null
+kept "rm in a shell"
+umount -l $A || fail "unmount"
+[ "$(bird-scope owner $A/Sonic.md | head -1)" = MD/Sonic.md ] || fail "a start under another name"
+touch $A/new 2>/dev/null && fail "a start mounts it writable"
+rm -rf /storage/roms/MD 2>/dev/null
+kept "rm after a start"
+python3 /flash/bird/bird-library-index.py $D >/dev/null || fail "index again"
+has "MD/.as/megadrive/Shelf/Two.md" || fail "gone from the list"
+[ "$(grep -c " $A " /proc/mounts)" = 1 ] || fail "mounted twice"
+kept "a second index"
+echo "ok a folder of another name"
 BIRD_INIT_ROOT=/ bird-init >/run/init.out 2>&1 &
 until_ init '[ -S /run/bird/init.sock ]'
 sleep 2
@@ -209,7 +236,7 @@ cp /request /tmp/request; bird-scope run /tmp/request >/dev/null 2>&1
 echo "ok a game chosen first"
 awk '/bird-second-card (start|exit)/' /run/bird/log/init
 kill %1; sleep 1
-umount -l /storage/roms/*/.sd2 /run/bird/second/card*
+umount -l /storage/roms/*/.sd2 /run/bird/second/card* $A
 umount /storage/roms; umount /storage/media; umount $D || fail "first card stays busy"
 echo "PASS"
 """
@@ -223,6 +250,9 @@ until [ -e /run/bird/second-card.json ]; do
 	usleep 50000
 done
 exec 5</storage/roms/SNES/.sd2/sfc/Shelf/Mario.sfc
+# A game of a folder that keeps its own name is still open too.
+bird-scope owner /storage/roms/MD/.as/megadrive/Sonic.md >/dev/null || echo "GUEST FAIL alias"
+exec 6</storage/roms/MD/.as/megadrive/Sonic.md
 echo "GUEST off with $(grep -c "\.sd2" /proc/mounts) folders of the second card"
 # What is mounted read-only while its filesystem is writable: power off has to count it too.
 awk '{ for (i = 7; $i != "-"; i++); if ($6 ~ /^ro/ && $(i+3) ~ /^rw/) print "GUEST read-only view", $5, $(i+1), $(i+2) }
@@ -326,6 +356,9 @@ def build(work, system):
         '    { .name = "bird-last-game", .kind = ONESHOT, .after = "bird-coldplug", .argv = ARGV("/usr/bin/true") },\n'
         '    { .name = "bird-dev-watch", .kind = SIMPLE, .argv = ARGV("/usr/bin/bird-dev", "watch") },\n' + entry + "};\n")
     run(*cc, f'-DBIRD_INIT_TABLE="{work}/table.h"', "-o", root/"usr/bin/bird-init", ROOT/"tools/system/bird-init.c")
+    (work/"remove.c").write_text('#define _GNU_SOURCE\n#include "bird-files.h"\n'
+        "int main(int c, char **v) { return c != 3 || files_remove(open(v[1], O_RDONLY | O_DIRECTORY), v[2]) != 0; }\n")
+    run(*cc, f"-I{ROOT}/tools/phone", "-o", root/"usr/bin/bird-remove", work/"remove.c")
     # The same with the held device as the second card, and less patience.
     run(*cc, f'-DBIRD_INIT_TABLE="{work}/table.h"', '-DCARDS="mmcblk0","dm-0"', '-DSECOND_DEVICE="/dev/dm-0"', "-DCARD_STUCK_MS=5000",
         "-DCARD_IDLE_MS=5000", "-o", root/"usr/bin/bird-init-stuck", ROOT/"tools/system/bird-init.c")
@@ -356,7 +389,8 @@ def build(work, system):
         (root/name).chmod(0o755)
     tree(root/"trees/one", {"ROMS/SNES/Same.sfc": "same", "ROMS/GB/x.gb": "x", "ROMS/PS/y.cue": "y", "ROMS/GBA/z.gba": "z",
                             "MEDIA/LISTEN/a.mp3": "a", "Bird/state/save-profile": "bird-saves-v1\n", "Bird/log/x": "",
-                            "Saves/x": "", "States/x": ""})
+                            "Saves/x": "", "States/x": "", "Bird/library/keep-layout": "", "ROMS/MD/Own.md": "own",
+                            "ROMS/megadrive/Sonic.md": "sonic", "ROMS/megadrive/Shelf/Two.md": "two"})
     with open(root/"trees/one/storage.img", "wb") as file:
         file.truncate(8 * MIB)
     run("mkfs.ext4", "-q", root/"trees/one/storage.img")

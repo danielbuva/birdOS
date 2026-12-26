@@ -69,8 +69,14 @@ static void alias_view(const char *path)
         *at = '/';
     }
     mkdir(to, 0755);
+    /* Read-only, or not at all: deleting the system's folder must never
+     * reach into the one shown under it. */
     if (mount(from, to, NULL, MS_BIND, NULL))
         perror("Bird folder of another name");
+    else if (mount(NULL, to, NULL, MS_REMOUNT | MS_BIND | MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOATIME, NULL)) {
+        perror("Bird folder of another name");
+        umount2(to, MNT_DETACH);
+    }
 }
 
 /* A disc's list is the same text for many discs, so the first file it names

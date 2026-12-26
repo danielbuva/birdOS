@@ -59,19 +59,25 @@ For a card whose `ROMS` is synced with other devices, ES-DE's names included (`m
 (`arcade` under FinalBurn Neo), its games at `ROMS/<SYSTEM>/.as/<folder>/...`. Without the file, the indexer
 renames as above. Names that differ only in capitals (`snes`) need neither.
 
-- The folder is mounted at that address: by `bird-scope` just before a game starts, two system calls once a
-  start, and by the indexer after each run for whoever reads games before that. Nothing runs before the menu, and
-  a card without the file is not touched. Power off unmounts them with the second card's folders.
+- The folder is mounted at that address **read-only**, and under `/storage/roms` only: by `bird-scope` just before
+  a game starts, a few system calls once a start, and by the indexer after each run (folders with listed games
+  only) for whoever reads games before that. Nothing runs before the menu, and a card without the file is not
+  touched. Power off unmounts them with the second card's folders.
+- Deleting a system's folder (`MD`) by file sharing, SFTP or the terminal takes nothing out of `megadrive`: file
+  sharing works beside the mount, where the folder is empty and refuses removal while shown, and a shell meets the
+  read-only mount. A game is deleted in the folder it lies in.
 - Saves and states go by the system's name (`MD/Sonic.md`), as after a rename or a conversion, so they stay when
   the card's layout changes. They are not in the synced folder.
 - With both `ROMS/MD` and `ROMS/megadrive`, both are listed. A file whose path under them is the same is listed
   once, from birdOS's own folder (else the first folder by name), and `report.txt` names the other: the two would
-  share their saves.
+  share their saves. Deleting the listed one lists the other next time, with the same saves.
 - RetroArch's settings by folder go by the folder's own name. Pictures a person put in
   `ROMS/<folder>/images` are not found. ES-DE keeps its own media outside `ROMS`.
-- Sync, backup and save import were not checked with such a card.
+- Save import looks in these folders too and files a save under the system's name. Sync and backup were not
+  checked with such a card.
 
-State: host-tested, the mount too; on no unit. To check there: start one game from `ROMS/megadrive`, leave it,
+State: host-tested, and `tools/cloud/check-second-card-guest.py` on an emulated ARM64 machine (delete, start,
+index, power off, card clean); on no unit. To check there: start one game from `ROMS/megadrive`, leave it,
 start it again after a power off, and see that both cards are clean.
 
 ## Incremental updates
