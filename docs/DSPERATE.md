@@ -32,8 +32,9 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
   mismatch.
 - Upstream builds for generic AArch64 and measures on a Cortex-A55. The test
   below includes a Cortex-A53 build that reuses the counts.
-- The built-in analog stick codes for about 70 games come from a source
-  with no licence. Leave `cheat/analog_db` out.
+- The built-in analog stick codes for about 200 games come from a source
+  with no licence. Our build has none (`no-stick-codes`), and a person can still put
+  a file of their own beside the games.
 
 ## Our speed patches
 
@@ -74,6 +75,7 @@ have them, applied in this order.
 | [rest-waiting](../tools/dsperate/rest-waiting.patch) | The game's thread waited for a 2D worker by spinning, 0.55 ms a picture in Mario Kart (`line_worker.h`). Now its core rests until the worker's answer arrives in memory (`wfe`), which costs no time to wake | Eight test programs give the same pictures and sound. On B, too, and the time a picture takes stays the same (Mario Kart 7.75 and 7.72 ms). It should save power; that is not measured |
 | [save-shared](../tools/dsperate/save-shared.patch) | What happens to a save that DraStic uses too (`save_mark.h`, `main.cpp`). A position kept on leaving ends with a mark of the save file's content; if the file changed since, the game starts from its save and the position is put aside, one deep. With `emu.keep_first_save = true` the save is copied to `NAME.dsv.first` before DSperate first writes it, once. Also: power lost between the two renames of a write left no save under its name; it is put back at the next start | `test_save_mark`, and the real program with our save cartridge and a made-up DraStic save (emulated): play, go on from the position, a save by "DraStic" in between, a kill right after a save. Not tried with DraStic itself yet |
 | [save-players](../tools/dsperate/save-players.patch) | The same save, five repairs. A named saves folder is now the only place looked in: a second player without a save got the first player's, which lies beside the game. The save that is replaced after a position was loaded stays as a copy instead of being moved away, so there is a save under its name at every moment. A new `.dsv` has DeSmuME's footer from the first save on: DeSmuME takes a file without it for an empty chip and writes over it. `NAME.dsv.first` is the other emulator's save, never one that DSperate made. After a failed write the next try comes five seconds later, not at the next picture. The first two were found in a review | `test_save_mark`, `test_save_file`. The real program (emulated): power cut at each of its 17 steps on the card after a loaded position, 120 random turns with cuts and full cards, a second player, and the save cartridges below in turn with DeSmuME 0.9.11. Not tried with DraStic itself yet |
+| [no-stick-codes](../tools/dsperate/no-stick-codes.patch) | Leaves out codes that give about 200 games an analog stick (`cheat/`): their author gave no licence for them, so we may not pass them on. The recipe removes the file too, and the program is 128 KB smaller | Without a file there are no codes and no message |
 | [birdos](../tools/dsperate/birdos.patch) | Nothing of the emulation. `--defaults FILE` and `--default KEY=VALUE` are settings under the player's own file, so an update reaches everything the player left alone. Built with `DSPERATE_BIRDOS`: the volume bar, and birdOS's menu inside the game | [test-dsperate-host.py](../kernel/rocknix/tests/test-dsperate-host.py) (what is said, rows, picks, power off, no plane), and the bar in the real program's pictures (emulated) |
 
 **Save cartridges.** [chip-test.py](../tools/dsperate/chip-test.py) builds a small DS program for each kind of save
@@ -240,8 +242,11 @@ DRASTIC", "ADD YOUR OWN COPY TO THE CARD." and "PUT IT IN THE FOLDER DRASTIC, NE
 TO ROMS." (Spanish and Portuguese too). A or B goes back to the menu. Nothing
 starts in its place: no DSperate, no RetroArch core. The same when the game would
 go on after a switch-off, since that goes the same way. The games stay listed. A
-card that left the DS part out says the part is missing instead, as before. Whether
-DSperate should open for such a person is the owner's decision, not made.
+card that left the DS part out says the part is missing instead, as before.
+
+Decided 2026-12-26: DSperate becomes an optional part that a person adds. With it, and
+without a copy of DraStic, DS games open in DSperate without a question. With both,
+DraStic stays the usual one. No build has the part yet.
 
 **Going back** to an older build works as before: it runs its own DraStic from
 its own SYSTEM.
@@ -249,7 +254,7 @@ its own SYSTEM.
 **Another DS emulator** can stand beside this: the folder is DraStic's alone, and
 the `ds` part and menu name the console.
 
-**How sharp its 3D is** (dani, 2026-12-25; host-tested, on no unit). The DS's own size is the
+**How sharp its 3D is** (decided 2026-12-25; host-tested, on no unit). The DS's own size is the
 default. **Manage > Content > DS 3D** has "Sharper", which draws four times the dots; heavy
 games may drop pictures. The row is there only with a DraStic on the card. A change of the row
 is written to DraStic's settings at the next start of a game, once, and what is picked in

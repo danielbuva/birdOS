@@ -22,6 +22,8 @@ rm -rf "$work"
 mkdir -p "$work"/{src,headers,root/usr/bin,root/usr/share/dsperate}
 cd "$work"
 tar -xf "$archive" -C src --strip-components=1
+# Stick codes for about 200 games that come without a licence (no-stick-codes.patch).
+rm -r src/src/core/cheat/analog_db
 grep -v '^#' "$ours/series" | sed '1i save-writer' | while read -r change; do
     (cd src && git apply --whitespace=nowarn "$ours/$change.patch")
 done
