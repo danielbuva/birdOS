@@ -342,10 +342,10 @@ static u32 lk_node_scene(u32 node) {
         {"menu-play-ports", LS_GAME2}, {"menu-play-together", LS_SONG},
         {"menu-play", LS_PLAY}, {"menu-listen", LS_LISTEN}, {"menu-read", LS_READ},
         {"menu-watch", LS_WATCH}, {"menu-create", LS_CREATE}, {"menu-tools", LS_TOOLS},
-        {"menu-recent", LS_RECENT}, {"menu-manage-system-information", LS_INFO},
-        {"menu-manage-content", LS_FOLDER}, {"menu-manage-storage", LS_FOLDER},
+        {"menu-recent", LS_RECENT}, {"menu-manage-system-about", LS_INFO},
+        {"menu-manage-games", LS_FOLDER}, {"menu-manage-system-storage", LS_FOLDER},
         {"menu-manage-players", LS_SONG}, {"menu-manage-network", LS_GAME3},
-        {"menu-manage-hardware", LS_TOOLS}, {"menu-manage", LS_MANAGE},
+        {"menu-manage-controls", LS_TOOLS}, {"menu-manage", LS_MANAGE},
         {"menu-quit", LS_QUIT}, {"menu-favorites", LS_STAR}, {"menu-collections", LS_STAR},
     };
     const char *key = menu_node[node].key;
@@ -841,6 +841,7 @@ static void lk_status(void) {
     lk_band(x + 4, y - 3, battery_percent * 18 / 100, 6, tone, 210U);
 }
 
+static void lk_dot(int x, int y, int w, int h, u32 tone) { lk_band(x, y, w, h, tone, 256U); }
 static int lk_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = lk_case(word, title, sizeof(title), 1);
@@ -849,7 +850,8 @@ static int lk_hint(int x, const char *button, const char *word) {
     (void)lk_text(&lk_small, x, 456, name, 0xffffffU, 170U, width + 4);
     width = lk_width(&lk_small, button);
     x -= width + 6;
-    (void)lk_text(&lk_small, x, 456, button, LK_BRASS, 256U, width + 4);
+    (void)lk_text(&lk_small, x, 456, bird_key_mark(button), LK_BRASS, 256U, width + 4);
+    bird_key_over(button, x + width / 2, 456, 14, LK_BRASS, lk_dot);
     return x - 16;
 }
 

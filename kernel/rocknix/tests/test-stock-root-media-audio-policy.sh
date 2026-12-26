@@ -6,6 +6,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../../.." && pwd)
 VOLUME=$ROOT/kernel/rocknix/stock-root/bird-volume.sh
 RUNNER=$ROOT/kernel/rocknix/stock-root/run-content.sh
+. "$ROOT/kernel/rocknix/tests/host_wait.sh"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-media-audio.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 
@@ -106,6 +107,14 @@ sed -e "s#/etc/profile.d/001-functions#$TMP/functions#" \
 	-e "s#/usr/bin/amixer#$TMP/bin/amixer#" \
 	-e "s#/storage#$TMP/storage#g" "$VOLUME" >"$TMP/volume-test.sh"
 chmod 0755 "$TMP/volume-test.sh"
+
+# One key press moves by the chosen step: MENU's word, 5 without one.
+sed -n '/^volume_step() {/,/^}/p' "$VOLUME" >"$TMP/step.sh"
+for case in ':5' '2:2' '10:10' '10  :10' 'junk:5' '20:5'; do
+	printf '%s' "${case%:*}" >"$TMP/volume-step"
+	[ "$(STEP_FILE=$TMP/volume-step sh -uc ". $TMP/step.sh; volume_step; echo \$STEP")" = "${case##*:}" ]
+done
+[ "$(STEP_FILE=$TMP/no-step sh -uc ". $TMP/step.sh; volume_step; echo \$STEP")" = 5 ]
 export BIRD_TEST_EVENTS=$TMP/audio-events
 export BIRD_TEST_VOLUME=50 BIRD_TEST_MUTE=no
 export BIRD_TEST_CONFIG=$TMP/storage/.config/system/configs/system.cfg
@@ -422,11 +431,11 @@ for phase in read write; do
 	"$TMP/volume-test.sh" up &
 	key_pid=$!
 	if [ "$phase" = read ]; then
-		wait "$key_pid"
+		host_wait_pid "$key_pid" 20 "volume key while restore is $phase"
 	fi
 	rm "$BIRD_TEST_EVENTS.blocked"
-	wait "$restore_pid"
-	if [ "$phase" = write ]; then wait "$key_pid"; fi
+	host_wait_pid "$restore_pid" 20 "delayed volume restore ($phase)"
+	if [ "$phase" = write ]; then host_wait_pid "$key_pid" 20 "volume key after restore write"; fi
 	grep -qx audio.volume=35 "$BIRD_TEST_CONFIG"
 	grep -qx 35 "$BIRD_TEST_EVENTS.gain"
 	[ "$(grep -c '^save ' "$BIRD_TEST_EVENTS")" = 1 ]

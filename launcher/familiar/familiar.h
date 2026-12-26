@@ -308,9 +308,10 @@ static int fam_hint(int x, const char *button, const char *word) {
     for (int row = -12; row <= 12; row++)
         for (int column = -12; column <= 12; column++) {
             int d = row * row + column * column;
-            if (d <= 144 + 8 && d >= 100) fam_blend(x + 12 + column, 460 + row, FAM_WHITE, 255U);
+            if (d <= 144 + 8 && d >= 100) fam_blend(x + 12 + column, 460 + row, bird_key_fill(button, FAM_WHITE), 255U);
         }
-    fam_centred(&fam_font_small, x + 12, 460, button, FAM_WHITE, 24);
+    fam_centred(&fam_font_small, x + 12, 460, bird_key_mark(button), FAM_WHITE, 24);
+    bird_key_over(button, x + 12, 460, 24, FAM_WHITE, fam_fill);
     return fam_text(&fam_font_small, x + 31, 460, name, FAM_WHITE, 160) + 22;
 }
 
@@ -436,6 +437,7 @@ static void fam_list(void) {
         char title[96], words[64], system[48];
         const char *name, *value;
         u32 tone = lit ? FAM_WHITE : 0xd6d4ceU;
+        if (lit) look_chosen(y, y + FAM_ROW_H);
         if (y >= fam_bottom || y + FAM_ROW_H <= fam_top) continue;
         item = item_on_row(i);
         name = item_name(item);

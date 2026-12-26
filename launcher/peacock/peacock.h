@@ -484,17 +484,17 @@ static u32 pk_key_icon(const char *key) {
         {"menu-play-together", XI_USERS}, {"menu-play", XI_PLAY},
         {"menu-listen", XI_LISTEN}, {"menu-read", XI_READ}, {"menu-watch", XI_WATCH},
         {"menu-create", XI_CREATE}, {"menu-tools", XI_TOOLS}, {"menu-recent", XI_CLOCK},
-        {"menu-manage-content-saves", XI_CARD}, {"menu-manage-content", XI_FOLDER},
-        {"menu-manage-storage", XI_CARD}, {"menu-manage-software-updates", XI_DOWNLOAD},
-        {"menu-manage-software", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
+        {"menu-manage-games-saves", XI_CARD}, {"menu-manage-games", XI_FOLDER},
+        {"menu-manage-system-storage", XI_CARD}, {"menu-manage-system-updates", XI_DOWNLOAD},
+        {"menu-manage-applications", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
         {"menu-manage-appearance", XI_PALETTE},
-        {"menu-manage-hardware-display", XI_SCREEN}, {"menu-manage-hardware-tester", XI_PLAY},
-        {"menu-manage-hardware-battery", XI_BATTERY}, {"menu-manage-hardware-sleep", XI_MOON},
-        {"menu-manage-hardware", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
+        {"menu-manage-screen", XI_SCREEN}, {"menu-manage-controls-tester", XI_PLAY},
+        {"menu-manage-battery", XI_BATTERY}, 
+        {"menu-manage-controls", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
         {"menu-manage-network-bluetooth", XI_BLUETOOTH}, {"menu-manage-network", XI_GLOBE},
         {"menu-manage-players", XI_USERS}, {"menu-manage-system-language", XI_GLOBE},
-        {"menu-manage-system-lock", XI_LOCK}, {"menu-manage-system-code", XI_LOCK},
-        {"menu-manage-system-information", XI_INFO}, {"menu-manage", XI_SLIDERS},
+        {"menu-manage-system-menulock-mode", XI_LOCK}, {"menu-manage-system-menulock-code", XI_LOCK},
+        {"menu-manage-system-about", XI_INFO}, {"menu-manage", XI_SLIDERS},
         {"menu-quit-sleep", XI_MOON}, {"menu-quit-restart", XI_RESTART},
         {"menu-quit", XI_POWER}, {"menu-favorites", XI_STAR},
         {"menu-collections", XI_STACK},
@@ -981,12 +981,14 @@ static int pk_cards_now(int done, struct pk_shot *shot, int *star_x, int *star_y
     return (int)shots;
 }
 
+static void pk_dot(int x, int y, int w, int h, u32 tone) { pk_box(x, y, w, h, 0, tone, 256U); }
 /* A button's letter in a white circle, then what it does. */
 static int pk_hint(int x, const char *button, const char *word) {
     char words[32];
-    pk_disc(x + 11, KHINT, 11, KINK, 235U);
-    (void)pk_text(&pk_small, x + 11 - pk_width(&pk_small, button) / 2, KHINT, button, 0x101420U,
+    pk_disc(x + 11, KHINT, 11, bird_key_fill(button, KINK), 235U);
+    (void)pk_text(&pk_small, x + 11 - pk_width(&pk_small, button) / 2, KHINT, bird_key_mark(button), bird_key_ink(button, 0x101420U),
                   30, 256);
+    bird_key_over(button, x + 11, KHINT, 22, bird_key_ink(button, 0x101420U), pk_dot);
     return pk_text(&pk_small, x + 29, KHINT, pk_title(word, words, sizeof(words)), KSOFT, 200,
                    256) + 22;
 }
@@ -1487,7 +1489,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     for (int row = 0; row < v->count; row++) {
         int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
         u32 tone = lit ? 0x12141eU : KINK;
-        static const u32 hue[QUICK_ROWS] = {0x9a3048U, 0x1f6e62U, 0x8c5c14U, 0x2c4e92U, 0x5c3a86U};
+        static const u32 hue[QUICK_ROWS] = {0x9a3048U, 0x1f6e62U, 0x8c5c14U, 0x2c4e92U, 0x5c3a86U, 0x4f6d7aU};
         pk_slab(lit ? x0 + 8 : x0 + 26, mid - 21, lit ? x1 - 8 : x1 - 26, mid + 21, 14, lit ? KINK : hue[row]);
         if (lit) pk_slab(x0 + 18, mid - 13, x0 + 28, mid + 13, 5, hue[row]);
         if (row == v->light) {

@@ -42,7 +42,6 @@
 900 p 09-manage
 350 r
 350 r
-350 r
 700 a
 900 p 10-appearance
 600 a

@@ -345,12 +345,12 @@ static const u8 ckt_node_icon[MENU_NODE_COUNT] = {
     [MENU_NODE_CREATE_ART] = CKT_I_ART, [MENU_NODE_CREATE_MUSIC] = CKT_I_NOTE,
     [MENU_NODE_CREATE_WRITING] = CKT_I_PENCIL, [MENU_NODE_QUIT_SLEEP] = CKT_I_SLEEP,
     [MENU_NODE_QUIT_RESTART] = CKT_I_RESTART, [MENU_NODE_QUIT_SHUTDOWN] = CKT_I_POWER,
-    [MENU_NODE_MANAGE_CONTENT] = CKT_I_BASKET, [MENU_NODE_MANAGE_STORAGE] = CKT_I_CARD,
-    [MENU_NODE_MANAGE_SOFTWARE] = CKT_I_PUZZLE, [MENU_NODE_MANAGE_APPEARANCE] = CKT_I_ART,
-    [MENU_NODE_MANAGE_HARDWARE] = CKT_I_TOOLS, [MENU_NODE_MANAGE_NETWORK] = CKT_I_WIFI,
+    [MENU_NODE_MANAGE_GAMES] = CKT_I_BASKET, [MENU_NODE_MANAGE_SYSTEM_STORAGE] = CKT_I_CARD,
+    [MENU_NODE_MANAGE_APPLICATIONS] = CKT_I_PUZZLE, [MENU_NODE_MANAGE_APPEARANCE] = CKT_I_ART,
+    [MENU_NODE_MANAGE_CONTROLS] = CKT_I_TOOLS, [MENU_NODE_MANAGE_NETWORK] = CKT_I_WIFI,
     [MENU_NODE_MANAGE_PLAYERS] = CKT_I_TOGETHER, [MENU_NODE_MANAGE_SYSTEM] = CKT_I_MANAGE,
-    [MENU_NODE_MANAGE_HARDWARE_DISPLAY] = CKT_I_SUN, [MENU_NODE_MANAGE_HARDWARE_BATTERY] = CKT_I_BATTERY,
-    [MENU_NODE_MANAGE_HARDWARE_SLEEP] = CKT_I_SLEEP, [MENU_NODE_MANAGE_SYSTEM_INFORMATION] = CKT_I_INFO,
+    [MENU_NODE_MANAGE_SCREEN] = CKT_I_SUN, [MENU_NODE_MANAGE_BATTERY] = CKT_I_BATTERY,
+    [MENU_NODE_MANAGE_SYSTEM_ABOUT] = CKT_I_INFO,
     [MENU_NODE_MANAGE_NETWORK_WIFI] = CKT_I_WIFI,
 };
 
@@ -605,8 +605,11 @@ static void ckt_battery(void) {
 /* A button as it is on the handheld: a round key with its letter. */
 static void ckt_key(int cx, int cy, const char *letter, u32 colour) {
     ckt_ellipse(cx, cy, 19, 19, CKT_INK);
-    ckt_ellipse(cx, cy, 15, 15, colour);
-    ckt_line(CKT_S, cx, cy - ckt_cap[CKT_S] / 2, letter, (u32)string_length(letter), 34, 0xffffffU);
+    ckt_ellipse(cx, cy, 15, 15, bird_key_fill(letter, colour));
+    const char *mark = bird_key_mark(letter);
+    ckt_line(CKT_S, cx, cy - ckt_cap[CKT_S] / 2, mark, (u32)string_length(mark), 34,
+             bird_key_ink(letter, 0xffffffU));
+    bird_key_over(letter, cx, cy, 24, bird_key_ink(letter, 0xffffffU), ckt_box);
 }
 
 /* The way back, always in the same place: the B key, an arrow and the word. */
@@ -1139,7 +1142,7 @@ static void ckt_sun(int x, int y, int r) {
 
 /* One big card a row, each with a picture and a word. The chosen one is gold. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    int row_h = v->count > 3U ? 80 : 112, icon = row_h - 14;
+    int row_h = v->count > 5U ? 66 : v->count > 3U ? 80 : 112, icon = row_h - 14;
     int h = v->count * row_h + 68, x0 = 176, x1 = 604, top = (CKT_HIGH - h) / 2;
     char text[48];
     ckt_panel(x0, top, x1 - x0, h, 30, 5, CKT_PAPER, CKT_INK);
@@ -1155,7 +1158,8 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
             ckt_friend("?", cx, cy, icon);
         } else {
             u32 sprite = what == MENU_NODE_PLAY_SEARCH ? CKT_I_SEARCH
-                         : what == MENU_NODE_MANAGE_NETWORK_WIFI ? CKT_I_WIFI : CKT_I_SLEEP;
+                         : what == MENU_NODE_MANAGE_NETWORK_WIFI ? CKT_I_WIFI
+                         : what == MENU_NODE_MANAGE ? CKT_I_MANAGE : CKT_I_SLEEP;
             ckt_sprite_draw(CKT_ICON(sprite, 0), cx - CKT_ICON_SMALL / 2, cy - CKT_ICON_SMALL / 2);
         }
         ckt_case(text, sizeof(text), v->label[row], 0);

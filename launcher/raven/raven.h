@@ -59,6 +59,7 @@ static struct {
 /* The letter's eight rows of five points: the mark, then the seven. */
 static void rv_letter_rows(u32 code, u8 *rows) {
     for (u32 i = 0U; i < 8U; i++) rows[i] = 0U;
+    if (bird_key_rows(code, rows)) return;
     if (code == ' ') return;
     if (language_byte((char)code)) {
         if (code < 0x20U && code <= menu_glyphs[0])
@@ -251,7 +252,7 @@ static void rv_battery(u32 tone) {
 /* What the buttons do, along the bottom. */
 static int rv_key(int x, const char *button, const char *word) {
     if (x > 204) return x;
-    x = rv_text(x, 150, button, RV_GOLD, 1) + 3;
+    x = rv_text(x, 150, bird_key_ascii(button), RV_GOLD, 1) + 3;
     return rv_text(x, 150, word, RV_QUIET, (240 - x) / 6) + 9;
 }
 

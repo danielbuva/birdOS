@@ -330,17 +330,17 @@ static u32 tern_key_icon(const char *key) {
         {"menu-play-together", XI_USERS}, {"menu-play", XI_PLAY},
         {"menu-listen", XI_LISTEN}, {"menu-read", XI_READ}, {"menu-watch", XI_WATCH},
         {"menu-create", XI_CREATE}, {"menu-tools", XI_TOOLS}, {"menu-recent", XI_CLOCK},
-        {"menu-manage-content-saves", XI_CARD}, {"menu-manage-content", XI_FOLDER},
-        {"menu-manage-storage", XI_CARD}, {"menu-manage-software-updates", XI_DOWNLOAD},
-        {"menu-manage-software", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
+        {"menu-manage-games-saves", XI_CARD}, {"menu-manage-games", XI_FOLDER},
+        {"menu-manage-system-storage", XI_CARD}, {"menu-manage-system-updates", XI_DOWNLOAD},
+        {"menu-manage-applications", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
         {"menu-manage-appearance", XI_PALETTE},
-        {"menu-manage-hardware-display", XI_SCREEN}, {"menu-manage-hardware-tester", XI_PLAY},
-        {"menu-manage-hardware-battery", XI_BATTERY}, {"menu-manage-hardware-sleep", XI_MOON},
-        {"menu-manage-hardware", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
+        {"menu-manage-screen", XI_SCREEN}, {"menu-manage-controls-tester", XI_PLAY},
+        {"menu-manage-battery", XI_BATTERY}, 
+        {"menu-manage-controls", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
         {"menu-manage-network-bluetooth", XI_BLUETOOTH}, {"menu-manage-network", XI_GLOBE},
         {"menu-manage-players", XI_USERS}, {"menu-manage-system-language", XI_GLOBE},
-        {"menu-manage-system-lock", XI_LOCK}, {"menu-manage-system-code", XI_LOCK},
-        {"menu-manage-system-information", XI_INFO}, {"menu-manage", XI_SLIDERS},
+        {"menu-manage-system-menulock-mode", XI_LOCK}, {"menu-manage-system-menulock-code", XI_LOCK},
+        {"menu-manage-system-about", XI_INFO}, {"menu-manage", XI_SLIDERS},
         {"menu-quit-sleep", XI_MOON}, {"menu-quit-restart", XI_RESTART},
         {"menu-quit", XI_POWER}, {"menu-favorites", XI_STAR},
         {"menu-collections", XI_STACK},
@@ -815,6 +815,7 @@ static void tern_rows(struct tern_slot *slot, u32 root, u32 lit, int live) {
         key = tern_hash_text(tern_hash_text(key, name), value);
         /* The card's list arrives: the empty first row says so. */
         if (!name && !n && !count) key = tern_hash(key, &view, sizeof(view));
+        if (live && is_lit) look_chosen(TCOL_Y + y0, TCOL_Y + y0 + TROW);
         if (!tern_band_changed(slot, 1U + n, key)) continue;
         tern_panel(root, y0, y0 + TROW);
         if (!name) {
@@ -864,9 +865,8 @@ static void tern_rows(struct tern_slot *slot, u32 root, u32 lit, int live) {
             note = system = join_facts(line, sizeof(line), told.who, " - ", told.what);
         key = tern_hash_text(1469598103934665603UL, note);
         {
-            /* The counter below a long list names the lit row, so it counts too. */
             u32 facts[4] = {count, first, picture ? picture_item + 1U : 0U,
-                            count > TROWS ? lit : 0U};
+                            count > TROWS ? lit + 1U : 0U}; /* the counter */
             key = tern_hash(key, facts, sizeof(facts));
         }
         if (tern_band_changed(slot, TBANDS - 1U, key)) {
@@ -1106,6 +1106,7 @@ static void tern_draw_bar(const u8 *row, u32 count, int focus, int pos) {
     (void)tern_text(&tern_small, x, 19, name, TSOFT, status - x - 12);
 }
 
+static void tern_dot(int x, int y, int w, int h, u32 tone) { tern_box(x, y, x + w, y + h, 0, tone); }
 static int tern_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = tern_note(word, title, sizeof(title));
@@ -1113,16 +1114,17 @@ static int tern_hint(int x, const char *button, const char *word) {
     x -= width;
     (void)tern_text(&tern_small, x, 18, name, TSOFT, width + 4);
     x -= 14;
-    tern_box(x - 10, 8, x + 10, 29, 10, TINK);
+    tern_box(x - 10, 8, x + 10, 29, 10, bird_key_fill(button, TINK));
     width = tern_width(&tern_small, button);
-    (void)tern_text(&tern_small, x - width / 2, 18, button, TBG, width + 4);
+    (void)tern_text(&tern_small, x - width / 2, 18, bird_key_mark(button), bird_key_ink(button, TBG), width + 4);
+    bird_key_over(button, x, 18, 20, bird_key_ink(button, TBG), tern_dot);
     return x - 24;
 }
 
 static u64 tern_foot_key(u32 root, u32 level) {
     u32 facts[9] = {
         (u32)pending_replacement, (u32)pending_launch.kind, level, view, (u32)search_length,
-        selection == SEARCH_KEYS, (u32)selected_can_be_favorite(), (u32)random_scope(), root,
+        selection == SEARCH_KEYS, (u32)selected_can_be_favorite(), (u32)random_scope(), root | button_layout << 24,
     };
     u64 key = tern_hash(1469598103934665603UL, facts, sizeof(facts));
     key = tern_hash_text(key, selected_action());

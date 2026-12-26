@@ -1,6 +1,6 @@
 # Button layouts
 
-Manage > Hardware > Button layout has two settings. **Type** is the controller whose
+Settings > Hardware > Button layout has two settings. **Type** is the controller whose
 layout the person knows. **Style** is how that controller's buttons are drawn.
 A controller picked anew comes in its usual style.
 
@@ -48,13 +48,16 @@ shows the buttons as they are.
 
 A theme that draws its own hints keeps its cap, its font and its placing, and
 asks [bird-key.h](../launcher/bird-key.h) what goes in the cap: the letter, the
-color, or a shape to draw with the theme's own rectangle. The file's first
-comment has the few lines. With Nintendo and plain nothing changes.
+color, or a shape to draw with the theme's own rectangle. A theme that writes
+in a grid of letters gets one character for each shape instead. The file's
+comments have the few lines. With Nintendo and plain nothing changes.
+
+The layout is read when the card is ready, after the first picture. A theme
+that keeps its hints drawn must put `button_layout` into what tells it to draw
+them again.
 
 ## Not done
 
-- Looks that draw their own hints show A, B, X and Y by job. That is right for
-  the letter pads; X and Y names, shapes and colors don't show there yet.
 - A press before the card is ready is read the Nintendo way.
 - Binding any button to anything is not built.
 

@@ -74,7 +74,7 @@ memory and idle energy of warm services before changing their lifetime.
 ## Launcher menu
 
 The permanent fixed shell starts with nine roots, in this order: Play, Listen,
-Read, Watch, Create, Tools, Recent, Manage, Quit. [MENU](docs/MENU.md) owns
+Read, Watch, Create, Tools, Recent, Settings, Quit. [MENU](docs/MENU.md) owns
 the whole tree, its settings and the home tiles a person can change.
 
 It embeds only its English bitmap glyphs, draws directly to the Linux
@@ -86,7 +86,7 @@ embedded game catalog. It is browsable before ROM
 storage mounts; storage readiness and individual ROM availability remain
 separate.
 
-**Input Tester** is under Manage > Hardware. It is a direct,
+**Input Tester** is under Settings > Hardware. It is a direct,
 event-driven visual check of all 17 gamepad controls, both analog sticks,
 L3/R3, volume, power and vibration. It remains idle without a frame loop; Menu
 gives a short rumble test and holding B exits. The first 400 ms are drained but

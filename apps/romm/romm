@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -B
-"""Manage > Content > Saves > RomM."""
+"""Settings > Games > Saves > RomM."""
 import os
 import sys
 

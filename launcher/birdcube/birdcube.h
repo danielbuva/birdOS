@@ -573,15 +573,18 @@ static void cube_status(void) {
     cube_fill(x + 4, 22, battery_percent * 14 / 100, 4, tone, 256U);
 }
 
+static void cube_dot(int x, int y, int w, int h, u32 tone) { cube_fill(x, y, w, h, tone, 256U); }
 /* A round button and what it does; returns where the next one starts. */
 static int cube_hint(int x, const char *button, u32 tone, const char *word) {
     char title[48];
+    tone = bird_key_fill(button, tone);
     const char *name = cube_title(word, title, sizeof(title));
     for (int dy = -9; dy <= 9; dy++)
         for (int dx = -9; dx <= 9; dx++)
             if (dx * dx + dy * dy <= 82) cube_back[(460 + dy) * CW + x + 9 + dx] = tone;
-    (void)cube_text(&cube_small, x + 9 - cube_width(&cube_small, button) / 2, 460, button,
-                    0x08080cU, 256U, 24);
+    (void)cube_text(&cube_small, x + 9 - cube_width(&cube_small, button) / 2, 460, bird_key_mark(button),
+                    bird_key_ink(button, 0x08080cU), 256U, 24);
+    bird_key_over(button, x + 9, 460, 18, bird_key_ink(button, 0x08080cU), cube_dot);
     x = cube_text(&cube_small, x + 24, 460, name, 0xd0d0dcU, 256U, 150);
     return x + 22;
 }
@@ -718,10 +721,23 @@ static void cube_list(u32 root, float come, float gather, u32 under) {
     }
     {
         /* The name of the screen, as big as fits. */
-        int cell = cube_dot_width(place, 6) <= 600 ? 6 : cube_dot_width(place, 4) <= 600 ? 4 : 3;
-        int width = cube_dot_width(place, cell);
+        int letters = (int)string_length(place);
+        int cell = letters * 36 - 6 <= 600 ? 6 : letters * 24 - 4 <= 600 ? 4 : 3;
+        int width = letters * 6 * cell - cell;
+        u32 room = (u32)(600 / (6 * cell));
+        char clipped[34];
+        if (letters > (int)room) {
+            u32 prefix = room - 3U;
+            /* A pending wide-language glyph takes two cells. */
+            if (menu_glyphs && (u8)place[prefix - 1U] > menu_glyphs[0] &&
+                (u8)place[prefix - 1U] < 0x20U) prefix--;
+            for (u32 i = 0; i < prefix; ++i) clipped[i] = place[i];
+            clipped[prefix] = clipped[prefix + 1U] = clipped[prefix + 2U] = '.';
+            clipped[prefix + 3U] = 0;
+            place = clipped;
+        }
         cube_dot_text(width < 600 ? 360 - width / 2 : 60, 56, place, cell, tone, 256U,
-                      (u32)(600 / (6 * cell)), fly);
+                      room, fly);
     }
     if (!count && view != VIEW_SEARCH) {
         (void)cube_text(&cube_mid, 300, 220, menu_word[WORD_LOADING], 0xd0d0dcU, fade, 300);

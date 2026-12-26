@@ -287,9 +287,17 @@ static int hy_text(const struct hy_font *font, int x, int y, const char *text,
         int half = 4 * font->old_scale;
         u32 fits = (u32)(limit / (6 * font->old_scale));
         if (y - half < hy_y0 || y + half >= hy_y1) return x;
-        draw_text_limited(x, y - 7 * font->old_scale / 2, text, font->old_scale,
-                          hy_mix(HY_INK, tone, alpha), fits);
-        return x + hy_width(font, text);
+        int top = y - 7 * font->old_scale / 2;
+        u32 colour = hy_mix(HY_INK, tone, alpha);
+        u32 length = (u32)string_length(text);
+        if (length > fits && fits >= 3U) {
+            u32 prefix = fits - 3U;
+            if (prefix && (u8)text[prefix - 1U] > menu_glyphs[0] &&
+                (u8)text[prefix - 1U] < 0x20U) prefix--;
+            draw_text_limited(x, top, text, font->old_scale, colour, prefix);
+            draw_text(x + (int)prefix * 6 * font->old_scale, top, "...", font->old_scale, colour);
+        } else draw_text_limited(x, top, text, font->old_scale, colour, fits);
+        return x + (int)length * 6 * font->old_scale;
     }
     int cut = hy_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
@@ -545,6 +553,7 @@ static void hy_place(struct hy_plan *plan) {
     plan->left = HY_MIDDLE - plan->width / 2;
 }
 
+static void hy_dot(int x, int y, int w, int h, u32 tone) { hy_blend(x, y, w, h, tone, 256U); }
 /* A hint: the button in orange, its word after it. Draws if alpha. Returns how
  * wide it is. */
 static int hy_hint(int x, int y, const char *button, const char *word, u32 alpha) {
@@ -552,7 +561,8 @@ static int hy_hint(int x, int y, const char *button, const char *word, u32 alpha
     const char *name = hy_case(word, title, sizeof(title), 1);
     int first = hy_width(&hy_small, button) + 6, width = first + hy_width(&hy_small, name);
     if (alpha) {
-        (void)hy_text(&hy_small, x, y, button, HY_ORANGE, alpha, first);
+        (void)hy_text(&hy_small, x, y, bird_key_mark(button), HY_ORANGE, alpha, first);
+        bird_key_over(button, x + (first - 6) / 2, y, 14, HY_ORANGE, hy_dot);
         (void)hy_text(&hy_small, x + first, y, name, HY_PAPER, alpha * 3U / 4U, width - first + 4);
     }
     return width;
@@ -719,11 +729,13 @@ static void hy_head(struct hy_plan *plan) {
         length = append_number(pages, length, (count + MENU_PAGE_ROWS - 1U) / MENU_PAGE_ROWS);
         pages[length] = 0;
     }
-    int wants = hy_width(&hy_big, name) + 262;
-    int second = (shown ? hy_width(&hy_small, shown) : 0) + hy_width(&hy_small, pages) + 72;
-    if (wants < second) wants = second;
-    if (plan->width < wants) plan->width = wants;
-    if (!plan->draw) return;
+    if (!plan->draw) {
+        int wants = hy_width(&hy_big, name) + 262;
+        int second = (shown ? hy_width(&hy_small, shown) : 0) + hy_width(&hy_small, pages) + 72;
+        if (wants < second) wants = second;
+        if (plan->width < wants) plan->width = wants;
+        return;
+    }
     int left = plan->left + 32, right = plan->left + plan->width - 24;
     (void)hy_text(&hy_big, left, HY_TOP + 30, name, HY_PAPER, plan->alpha, right - 160 - left);
     hy_status(right - 144, right, HY_TOP + 26, 256U);

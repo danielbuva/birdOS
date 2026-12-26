@@ -12,7 +12,11 @@ State: host-tested, and in build 20 and later. The owner set the nine roots and 
 | Play | Listen | Read |
 | --- | --- | --- |
 | **Watch** | **Create** | **Tools** |
-| **Recent** | **Manage** | **Quit** |
+| **Recent** | **Settings** | **Quit** |
+
+The tile reads SETTINGS; its row id stays `manage`, which cards and looks have written down. Its pages (2026-12-26):
+Network, Screen & sound, Appearance, Controls, Power & sleep, Games, Applications, Profiles, System. A group is named for
+what a person wants to change. Rows that are agreed but not built yet are `later` rows there.
 
 Our menu lists them from top to bottom in that order, on one screen. Create and Tools are
 there only once they hold an app the person added (2026-12-24), so a new card shows
@@ -76,7 +80,7 @@ stays there as a plan; the app that fills it brings the real row.
   screen, so only something that runs in place of the menu may change it.
 - **A** writes the app's address and a newline to `/run/bird/bird-launch-request` and leaves with
   action 23, the same for every app. A fixed row does that too with the kind `open` and a target such as `app:store`.
-- **Recent and Favorites** hold `app:` and the address. Under Manage neither does, as for settings.
+- **Recent and Favorites** hold `app:` and the address. Under Settings neither does, as for settings.
 - **A removed app** takes its row, its Recent and Favorites entries and a page it leaves empty with it.
   The lines stay in the person's files and count again after a reinstall.
 - **A damaged list** shows no app rows at all. A line that doesn't fit is skipped alone. At most 64 rows and 8 KB.
@@ -97,9 +101,11 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 | Random game | A game from the system or the games on the screen, otherwise any game |
 | Brightness | Left and right (or A) change it in the steps of Menu + volume |
 | Wi-Fi | The Wi-Fi screen. Only on a card with Wi-Fi |
+| Settings | The Settings page. Not under a menu lock |
 | Sleep | The same standby as Quit > Sleep |
+| Pause or play music | Only while something [plays on](MUSIC.md). Left and right go to the file before or after, and the name is the title |
 
-- **Locked:** Kiosk leaves out Wi-Fi, as it is under Manage. Kids have Search, Random game and Brightness only. Both
+- **Locked:** Kiosk leaves out Wi-Fi, as it is under Settings. Kids have Search, Random game and Brightness only. Both
   find what a kid's menu shows ([the lock](#locking-the-menu)), Random game moves to the game's row in Favorites or in
   its favorite system, and B from that Search leads home. Duckling (ages 2 to 4) shows one thing under any lock, a present: A moves to a random favorite.
 - **Volume** has no row: it has its own keys. Menu held with a volume key changes the brightness, and opens and closes
@@ -123,6 +129,43 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 - **Cost:** nothing while closed. Opening copies the screen once (720 x 480 read from the framebuffer; not timed on a
   unit). The menu program is 3.7 KB larger in both copies, about 1.6 KB compressed: an estimated 0.07 ms of each start.
 
+## A game that still closes
+
+Written and run on a computer, **on no unit, and nothing uses it yet**: today the menu comes back when the game is gone.
+When a game closes behind the menu, the file `/run/bird/closing-game` says which one, and the menu
+([bird-closing.h](../launcher/bird-closing.h)) works as always:
+
+- **A [toast](#the-toast)** says "Closing Celeste Classic" once it has taken a second, for three seconds. A game that
+  closes in less is never spoken of.
+- **What would leave the menu waits:** a game, also the same one, an app, a restart. The toast says so after 0.3 s, "Alter
+  Ego opens next", and stays. It starts within 20 ms of the other game's end. Sleep never waits.
+- **Taking it back:** B, or moving on. Another choice replaces it. A restart or power off is taken back by B only.
+- **Cost:** one failed `open` when the menu starts, and nothing after that. While a game closes, one `open` every
+  100 ms, or 20 ms while something waits.
+
+## The toast
+
+One line of text in a small box that slides up just above the button hints, stays about three seconds and goes. It takes no
+button and delays none. Written and run on a computer, **on no unit** ([bird-toast.h](../launcher/bird-toast.h)).
+
+- **In the menu:** `toast_say(TOAST_NOTICE, 3000, text)`. A stay of 0 is until `toast_end()`.
+- **From another program:** `bird_notice("notice", 3000, "box-art-finished")`
+  ([bird-notice.h](../launcher/bird-notice.h)). The names it knows are `update-available`, `download-finished`,
+  `wifi-disconnected` and `box-art-finished`; a new one is a word in [menu.tsv](../launcher/menu.tsv) and a line in
+  `toast_receive`. Each is said once until the handheld is switched off. **No program sends one yet.**
+- **When:** never during a game, never before applications are ready: the message waits in its file. Not while a game
+  still closes, and not in the kids' menu.
+- **One at a time,** and the newest wins, but a notice waits behind a warning. The volume bar and the quick panel take its
+  place at once; a message that could not be read yet comes back.
+- **Every look has it** in its quick panel's colors and letters, or in its own (`LOOK_TOAST_...` in its `look.h`). It never
+  covers the chosen row or the hints: a look whose rows go down that far says where the chosen one is (`look_chosen`),
+  and the toast stands above it. Egret's doesn't slide, Duckling shows none.
+- **Cost:** a menu frame without a toast does nothing more, counted in the plain menu and Shrike; when the menu starts,
+  about 4,000 instructions once. While it slides, only its own strip is drawn, 34 rows and as wide as the text, every
+  16 ms for 0.15 s. While it stands still nothing runs, and a press costs one copy of the screen from memory more, about
+  450,000 instructions. Before it comes the screen is read into that copy, in 12 pieces of about 0.8 ms (the whole
+  screen takes 9 ms on C), so that a press waits for one piece at most. The menu grows by 3.4 KB at the start and 6.0 KB afterward, 2.4 and 4.0 KB packed.
+
 ## The top bar
 
 The plain menu shows the battery and, while joined to a network, a Wi-Fi mark beside it. The marks are one list and one
@@ -139,8 +182,12 @@ Volume and brightness, our own, everywhere. Written and run on a computer, **on 
 | RetroArch games, in place of its message | [bird-level.h](../tools/system/bird-level.h), as cleared boxes into the GL picture |
 | PSP, DS and ports | `bird-kiosk` |
 
-- **One drawing:** [bird-level-draw.h](../launcher/bird-level-draw.h) is a list of rectangles. A sign, twenty steps (one
-  a press) and the number.
+- **One drawing:** [bird-level-draw.h](../launcher/bird-level-draw.h) is a list of rectangles. A sign, twenty marks of five
+  percent each and the number.
+- **How far one press goes** is a setting for each: 5 percent, or 10 or 2 (`Bird/state/volume-step` and
+  `brightness-step`; no file means 5, and below 5 percent brightness always goes 3, then 1). `bird-fixed-controls` reads
+  the two files when the card's folder can first be watched and again when one changes, never for a press.
+  `bird-volume.sh` reads the volume one as it saves, and the menu the brightness one for its quick panel.
 - **With the press.** `bird-fixed-controls` says the new level before the slow volume worker has saved it, as a datagram:
   to the game's host, else to the menu. It reads the saved level from the card once and steps its own copy from then
   on, so a stuck card holds up no later button. A change that fails is followed by the level that holds. Known: very
@@ -218,7 +265,7 @@ In build 20 and later, not yet checked on a handheld. **Play > Together** (actio
 
 ## Time left
 
-In build 20 and later, not yet checked on a handheld. **Manage > Hardware > Battery** starts with TIME LEFT, and the title bar of the
+In build 20 and later, not yet checked on a handheld. **Settings > Power & sleep** starts with TIME LEFT, and the title bar of the
 [menu in a game](GAME_MENU.md) shows the same number beside the percent. `bird-powerstate` times each percent that goes
 by while awake and off the cable ([bird-timeleft.h](../launcher/bird-timeleft.h)) and writes whole minutes, to the
 nearest ten, to `/run/bird/battery-left`. It shows nothing until it has timed five percent, nothing on the cable, and
@@ -227,17 +274,17 @@ from one hour on only whole hours: the chip can't measure what is drawn. The lea
 
 ## Start picture
 
-In build 20 and later, not yet checked on a handheld. **Manage > Appearance > Start picture** (action 28) chooses the picture behind the menu:
+In build 20 and later, not yet checked on a handheld. **Settings > Appearance > Menu background** (action 28) chooses the picture behind the menu:
 [a picture of your own](START_PICTURE.md).
 
 ## Players
 
-In build 20 and later, not yet checked on a handheld. **Manage > Players** (action 27) runs `bird-players` in place of the menu: [several people on one handheld](PLAYERS.md).
-Favorites and Recent are the chosen player's. The row is not there in a locked menu, like the rest of Manage.
+In build 20 and later, not yet checked on a handheld. **Settings > Profiles** (action 27) runs `bird-players` in place of the menu: [several people on one handheld](PLAYERS.md).
+Favorites and Recent are the chosen player's. The row is not there in a locked menu, like the rest of Settings.
 
 ## Game pictures
 
-Host-tested, and in build 20 and later. The check on a handheld is still owed (M4). Manage > Appearance > Pictures has four choices: beside, behind, in rows and off.
+Host-tested, and in build 20 and later. The check on a handheld is still owed (M4). Settings > Appearance > Pictures has five choices: beside, behind, in rows, off and video.
 
 **Beside** is the default. Once the highlight has rested for 120 ms on a game that has a picture,
 the list slides to the left in 180 ms and a panel opens at its right with the picture, the name and what the
@@ -266,20 +313,19 @@ For all of them:
 
 ## Sounds, screensaver and clips
 
-Four rows under **Manage > Appearance**, all off on a new card. Host-tested; the first three are in build 20 and later. The checks on a handheld are still owed (MS1 to MS12).
+Three rows under **Settings > Screen & sound** and **Appearance**, all off on a new card. Host-tested; the first three are in build 20 and later. The checks on a handheld are still owed (MS1 to MS12).
 
 | Row | Choices | File in `Bird/state` |
 | --- | --- | --- |
 | Menu sound | Off, Clicks, Music, Both | `menu-sound` |
-| Haptics | Off, Light, Medium, Strong | `haptics` |
+| Vibration | Off, Light, Medium, Strong | `haptics` |
 | Screensaver | Off, On | `screensaver` |
-| Game clips (only with the scraper) | Off, On | `game-clips` |
 
 **Sounds** are a separate program, `bird-chime` (`tools/system/bird-chime.c`). The menu sends it one byte in a
 datagram after the picture is drawn, and never waits. With the setting off the menu sends nothing and the supervisor
 skips the service. It starts after applications are ready ([the first press](#the-first-press) covers the time before), and lets go of the sound device when a game starts, in
 standby, and after 8 seconds without a click when there is no music. Music is the files in `Bird/music`, shuffled, or
-our own tune when there are none. The tune and the clicks are made by the program from numbers
+our own tune when there are none. It is silent while sound from Listen or the radio is kept, also a paused one. The tune and the clicks are made by the program from numbers
 (`tools/system/bird-tune.h`), so nothing recorded or borrowed ships.
 
 ### The first press
@@ -369,13 +415,13 @@ A playlist is a [collection](COLLECTIONS.md) of songs.
 first. It is never there twice. Moving through menus and changing settings don't count.
 
 **Favorites:** Y opens "Add to", where Favorites is the first row and [collections](COLLECTIONS.md) follow. It takes a game, song, book, film, album,
-system, app or page. Not on the roots, and under Manage and Quit only on the
+system, app or page. Not on the roots, and under Settings and Quit only on the
 input tester. Places come first in the order they were added, then games in library
 order. Up to 128 places, any number of games. B from something opened there leads back to it.
 
 ## Themes
 
-**Manage > Appearance > Themes** holds one row for each added [theme](FRONTENDS.md#choosing-one-and-keeping-it) and is absent without one.
+**Settings > Appearance > Themes** holds one row for each added [theme](FRONTENDS.md#choosing-one-and-keeping-it) and is absent without one.
 A row asks before it restarts with that menu, and in the theme that is in use it leads back to ours. So a theme must
 show this page like any other.
 
@@ -384,7 +430,7 @@ show this page like any other.
 State: in the source, on a branch, host runs only, on no unit. Asked for on 2026-12-26: a person who only plays
 games should not have to go through Play.
 
-**Manage > Appearance > Home** is Everything, Games or Systems. A new and an existing card have Everything.
+**Settings > Appearance > Home** is Everything, Games or Systems. A new and an existing card have Everything.
 
 | Value | Home holds |
 | --- | --- |
@@ -392,7 +438,7 @@ games should not have to go through Play.
 | Games | Games played last, then favorite games, then games from each system in turn, then the dock |
 | Systems | Each system with games, then the dock |
 
-The dock is Play, Listen, Read, Watch and Tools where they hold something, then Manage and Quit. A theme may draw
+The dock is Play, Listen, Read, Watch and Tools where they hold something, then Settings and Quit. A theme may draw
 it small ([Bunting](../apps/bunting/README.md), Wagtail, Sparrow); any other draws it as the last tiles.
 
 - It is made in [bird-home-style.h](../launcher/bird-home-style.h) as the same lines as a tiles file, so every look
@@ -449,17 +495,17 @@ tiles file as it was. The start's menu reads it before its first picture, withou
 Home holds 2 to 18 tiles. A tile is a root, a system or a game. It starts as the nine roots above.
 
 - **Add:** Y on a root, a system or a game, then **Home** on the "Add to" page. It is the last row, so
-  Y, Up, A does it. A new tile goes just before Manage.
+  Y, Up, A does it. A new tile goes just before Settings.
 - **Move or remove:** Y on a tile. The page starts with **Move**, which picks the tile up, and **Home**
   (ticked; choosing it takes the tile off).
-- **Manage and Quit always have a tile.** Without them nobody could change it back or switch off.
+- **Settings and Quit always have a tile.** Without them nobody could change it back or switch off.
 - **A root without a tile stays in reach.** Favorites and Collections are then the last rows of Play, any
-  other root the last row of Manage.
-- **Manage > Appearance > Home tiles** goes to Home to arrange it ([Moving things](#moving-things)).
+  other root the last row of Settings.
+- **Settings > Appearance > Home tiles** goes to Home to arrange it ([Moving things](#moving-things)).
 - `Bird/state/home-tiles`: root ids separated by spaces, as
   `play listen read watch favorites tools recent manage quit`. A system or game tile is a line of its own,
   its address, a tab and the name shown, as `system:SNES<tab>SNES`. A file that is damaged in any way,
-  has fewer than 2 or more than 18 tiles, or lacks Manage or Quit is ignored whole, and the nine are used.
+  has fewer than 2 or more than 18 tiles, or lacks Settings or Quit is ignored whole, and the nine are used.
   A file is never saved past 4,094 bytes: a tile that would pass that is not added, and the menu says so.
   An older build ignores a file with a system or game tile and shows the nine; changing a tile there loses the others.
 - **A tile whose game or system is gone** keeps its name. A does nothing on it; Y takes it off.
@@ -470,7 +516,7 @@ Home holds 2 to 18 tiles. A tile is a root, a system or a game. It starts as the
 puts it back where it was. A strip over the bottom says so while it lasts, the held tile's name reads
 `> NAME <`, and no other button does anything.
 
-- **Home:** from Manage > Appearance > Home tiles (A picks up, B leaves), or Y on a tile and **Move**,
+- **Home:** from Settings > Appearance > Home tiles (A picks up, B leaves), or Y on a tile and **Move**,
   which picks it up at once and ends when it is put down.
 - **Favorites and a collection:** Y on a row and **Move**. Favorite games stay in library order, so only the
   places above them move.
@@ -482,7 +528,7 @@ A look draws every tile, or says how many it holds at once (`LOOK_HOME_CAP`, [FR
 In such a look the others are a page on: a press that goes round the end of the page turns it.
 
 `Bird/choices.txt` can also leave out a row or page below the roots: `-menu-` and its id with
-dashes, such as `-menu-manage-system-diagnostics`. An update keeps such lines.
+dashes, such as `-menu-manage-system-report`. An update keeps such lines.
 
 Both files are read once a start, behind the first picture, because the first picture doesn't
 wait for the card.
@@ -522,7 +568,7 @@ value, written by Linux at switch-off, cleared by the menu program, never read o
 other value means the menu. Only a `-DBIRD_STRAIGHT` build reads it, and no build is one
 ([RECENT_GAMES](RECENT_GAMES.md#a-start-without-the-menu)). The home tiles above planned the same word, are in no build, and need another one if they come.
 
-A wrong value can't lose Manage or Quit: anything but nine different roots with both among them
+A wrong value can't lose Settings or Quit: anything but nine different roots with both among them
 is ignored and Home starts with the usual order. A valid but old order, from another card for example,
 shows for one start until the card's file corrects it.
 
@@ -536,7 +582,7 @@ change on the handheld would rewrite a start-up file), and reading the card befo
 
 ## Languages
 
-**Manage > System > Language**. English is built in. Every other language is one file the card may or may not hold,
+**Settings > System > Language**. English is built in. Every other language is one file the card may or may not hold,
 and left and right pass over the ones it doesn't. A on the row opens the Language screen (`bird-store languages`, the
 address `languages` of an `open-app` request), where one is also downloaded or removed; a frontend can open it the same
 way and reads the choice again afterward. The design, the file and how to add texts are in [LANGUAGES](LANGUAGES.md).
@@ -565,7 +611,7 @@ isn't known has no line.
 Kid and kiosk mode (2026-12-24). Host-tested, and in build 20 and later. The check on a handheld is still owed (M7).
 
 **Hold L1, L2, R1 and R2 and press Select**, anywhere in the menu, to lock it. The same buttons unlock it.
-**Manage > System > Lock mode** says which of the two the buttons turn on:
+**Settings > System > Menu lock > Lock mode** says which of the two the buttons turn on:
 
 | | Kiosk (the usual one) | Kids |
 | --- | --- | --- |
@@ -573,7 +619,7 @@ Kid and kiosk mode (2026-12-24). Host-tested, and in build 20 and later. The che
 | Can play | Everything | What a grown-up made a favorite, and what is inside it |
 | Recent | Yes | No |
 | The quick panel on Menu | Yes, without Wi-Fi | Search, Random game and Brightness, among what is shown here |
-| Manage, Tools, PortMaster | Never opens, also from Recent or Favorites | The same |
+| Settings, Tools, PortMaster | Never opens, also from Recent or Favorites | The same |
 | Y (Add to) | Off | Off |
 
 So for a child: unlocked, press Y on the games, systems or albums they may have, set the mode to Kids, then lock. In Kids, [Search](#search) and Random game are in [the quick panel](#the-quick-panel): they find only the favorite games and the games of a favorite system (not those that are only in a collection), and B from there leads home. A favorite of the Search row does nothing. In Duckling the panel is a single present, with no words: it goes to a random favorite.
@@ -583,16 +629,16 @@ So for a child: unlocked, press Y on the games, systems or albums they may have,
 - **Other programs** that must not run while locked (a switcher, remote access) look for that file.
 - **Cost:** a cold start reads that file once, when the card is there, before anything queued can start. A return from a game reads
   nothing: the mode travels in the return record. Nothing is added before the first picture, so for the moment until the card is
-  there (about 0.3 s on A, estimate) a locked cold start still shows the usual Home. Nothing under Manage can be changed in that time.
+  there (about 0.3 s on A, estimate) a locked cold start still shows the usual Home. Nothing under Settings can be changed in that time.
 - **Inside a game** the menus are locked too: RetroArch's (its hold-button shortcuts to save, load and quit stay), the
   PSP pause menu and the DS menu button. The [game switcher](GAME_SWITCH.md) is off in Kids.
-- **Unlock code** (Manage > System > Unlock code, off by default): turning it on asks for four presses of A, B, X, Y,
+- **Unlock code** (Settings > System > Unlock code, off by default): turning it on asks for four presses of A, B, X, Y,
   the D-pad, L1 or R1. Unlocking then asks for the same four after the chord. A wrong one stays locked, Select or Menu gives up.
   It is kept in `Bird/state/lock-code`. It stops a child who has seen the buttons, not someone with a computer.
 - **A forgotten code:** hold L2+R2 as it starts (the card shows up on a computer) and delete `Bird/state/lock` and
   `Bird/state/lock-code`.
 - **Not locked yet:** the menus of ports. A theme that isn't our menu doesn't know the chord. The themes are under
-  Manage, so a locked menu can't switch to one.
+  Settings, so a locked menu can't switch to one.
 
 ## For another frontend
 
@@ -619,15 +665,15 @@ The slot menu ([slot-launcher.c](../launcher/slot-launcher.c)) does not use the 
 | Play > Systems > Ports | Play > Ports > Installed |
 | Play > Favorites | The same, or a tile |
 | Tools > PortMaster | Play > Ports > PortMaster |
-| Tools > Input tester | Manage > Hardware |
-| Tools > Battery, Power | Manage > Hardware > Battery |
-| Tools > Menu dimming | Manage > Hardware > Display |
-| Tools > Bluetooth, Wi-Fi | Manage > Network |
-| Tools > Update | Manage > Software > Updates |
-| Tools > Import saves | Manage > Content > Saves |
-| Tools > Recent games | Manage > Content > Recent list |
-| Tools > Problem report | Manage > System > Diagnostics |
-| Tools > RAM reserve | Manage > System > Information |
+| Tools > Input tester | Settings > Hardware |
+| Tools > Battery, Power | Settings > Power & sleep |
+| Tools > Menu dimming | Settings > Screen & sound |
+| Tools > Bluetooth, Wi-Fi | Settings > Network |
+| Tools > Update | Settings > System > Software update |
+| Tools > Import saves | Settings > Games > Saves |
+| Tools > Recent games | Settings > Games > Recent list |
+| Tools > Problem report | Settings > System > Report a problem |
+| Tools > RAM reserve | Settings > System > About |
 | Quit > Reload | Gone. It restarted the menu to pick up new lists, which now happens by itself |
 | | Quit > Sleep: the same standby as the power button |
 

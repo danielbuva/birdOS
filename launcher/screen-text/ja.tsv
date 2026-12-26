@@ -44,7 +44,6 @@ How it works	対象
 Sign out	ログアウト
 Sign in again	再ログイン
 Earn RetroAchievements online or offline.	遊びながらRETROACHIEVEMENTSを獲得。WI-FIがなくてもOK。
-A OPEN   B LEAVE	A 開く   B 終了
 Download lists for all games?	全ゲームのリストを取得？
 This reads each game once, which takes longer for large disc games. You can stop and finish later.	ゲームを1本ずつ読みます。大きいディスクは時間がかかります。いつでも止めて後で再開できます。
 DOWNLOAD	取得
@@ -100,8 +99,8 @@ HOME	ホーム
 UNDER 30 MIN	30分未満
 %s TO %s	%s〜%s
 ABOUT %s	約%s
-This card has no Wi-Fi part. Add it in Manage > Software.	このカードにWI-FIがありません。管理、ソフトで追加してください。
-No Wi-Fi network is saved yet. Connect in Manage > Network > Wi-Fi.	WI-FIが未登録です。管理、ネットワーク、WI-FIで接続してください。
+This card has no Wi-Fi part. Add it in Settings > Applications.	このカードにWI-FIがありません。設定、アプリで追加してください。
+No Wi-Fi network is saved yet. Connect in Settings > Network > Wi-Fi.	WI-FIが未登録です。設定、ネットワーク、WI-FIで接続してください。
 Couldn't connect to the saved Wi-Fi network. Make sure it's in range and turned on.	登録したWI-FIが応答しません。近くにあり電源は入っていますか？
 Wi-Fi stopped working. Exit the browser and open it again.	WI-FIが止まりました。ブラウザを閉じて開き直してください。
 JOINING WI-FI...	WI-FIに接続中...
@@ -330,7 +329,7 @@ GOODBYE	さようなら
 Couldn't start Wi-Fi	WI-FIを開始できません
 FREE GAMES	無料ゲーム
 Joining Wi-Fi...	WI-FIに接続中...
-Set up Wi-Fi in Manage > Network > Wi-Fi	管理 > ネットワーク > WI-FI で設定
+Set up Wi-Fi in Settings > Network > Wi-Fi	設定 > ネットワーク > WI-FI で設定
 This card has no Wi-Fi	このカードにWI-FIはありません
 Couldn't join Wi-Fi	WI-FIに接続できません
 Downloading...	ダウンロード中...
@@ -474,9 +473,9 @@ A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK	A 見る   L1 R1 ページ   STAR
   OPENING	  開いています
 A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT	A 拡大  十字で移動  Y 回転  X 非表示  B 全体
 A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK	A 拡大  十字で次  Y 回転  X 非表示  B 戻る
-START PICTURE	起動画像
+MENU BACKGROUND	起動画像
 SHOW THIS WHEN THE HANDHELD STARTS?	起動時にこれを表示？
-NOW CHOOSE IT AT MANAGE > APPEARANCE > START PICTURE	管理 > 外観 > 起動画像 で選んでください
+NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND	設定 > 外観 > メニューの背景 で選んでください
 COULDN'T SAVE IT	保存できませんでした
 COULDN'T SAVE	保存できませんでした
 PHOTOS	写真
@@ -758,7 +757,6 @@ BYPASS CHARGE	USBパススルー
 A OR LEFT/RIGHT TO CHANGE   B BACK	Aか左右で変更   B 戻る
 TOOLS / BATTERY	ツール / バッテリー
 LIMIT APPLIES WHEN BYPASS CHARGE IS OFF	パススルー切で上限が有効
-BATTERY SERVICE UNAVAILABLE	バッテリー機能を使えません
 RUN ON USB POWER WITHOUT CHARGING	USB給電で充電は停止
 ADJUST IN 5% STEPS	5%刻みで調整
 SAVING SETTINGS	設定を保存中
@@ -928,7 +926,7 @@ CAN'T PLAY THIS SONG	この曲は再生できません
 %s ISN'T ON THIS CARD	%sはこのカードにありません
 %s NEEDS AN ADD-ON	%sにはシステムの部品が必要です
 %s IS DAMAGED	%sが壊れています
-ADD IT IN SOFTWARE UPDATES.	ソフト更新で追加してください。
+ADD IT IN SOFTWARE UPDATE.	ソフト更新で追加してください。
 ADD IT AGAIN FROM THE APP STORE.	アプリストアで追加し直してください。
 %s IS NOT COMPLETE	%sが不完全です
 %s CAN'T START	%sを開始できません
@@ -982,7 +980,7 @@ APP STORE	アプリストア
 LOOKING FOR NEW APPS	新しいアプリを検索中
 LOOKING FOR APPS	アプリを検索中
 NO APPS YET	アプリはまだありません
-Set up Wi-Fi in Manage > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	管理 > ネットワーク > WI-FI で設定。WI-FIがなければPCから.BIRDAPPファイルをカードに入れて開き直してください。
+Set up Wi-Fi in Settings > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	設定 > ネットワーク > WI-FI で設定。WI-FIがなければPCから.BIRDAPPファイルをカードに入れて開き直してください。
 Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	WI-FIがなければPCから.BIRDAPPファイルをカードに入れて開き直してください。
 A SHOW   B BACK	A 表示   B 戻る
 A SHOW   Y REFRESH   B BACK	A 表示   Y 再検索   B 戻る
@@ -1019,7 +1017,7 @@ In the game, open the ad hoc multiplayer menu.	ゲーム内でAD HOC通信を開
 A START THE GAME   B CANCEL	A ゲーム開始   B やめる
 The other handheld is connected.	相手の本体とつながりました。
 Connecting to your Wi-Fi...	WI-FIに接続中...
-No Wi-Fi. Set it up in Manage > Network > Wi-Fi first.	WI-FIなし。管理 > ネットワーク > WI-FI で設定。
+No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	WI-FIなし。設定 > ネットワーク > WI-FI で設定。
 Turning Bluetooth on...	BLUETOOTHを起動中...
 Bluetooth did not start.	BLUETOOTHを起動できません。
 Connecting...	回線を開いています...
@@ -1063,6 +1061,7 @@ PRESS A AGAIN TO CONFIRM	もう一度Aで実行
 DAY	日
 AUTO	自動
 REPLACES THE CURRENT SAVE	保存済みを置き換え
+REPLACES THE SAVE FROM	上書き対象:
 OLDER SAVES ARE KEPT	前のセーブは残ります
 THIS SLOT IS EMPTY	このスロットは空です
 NOTHING SAVED HERE	セーブはありません
@@ -1083,7 +1082,7 @@ DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	DRASTICメニュー：ステート
 NEXT 	次： 
 STAY 	継続 
 NOT CHECKED BY A NATIVE SPEAKER YET	まだ読者の確認がありません
-ADD IT IN MANAGE > SOFTWARE	管理のソフトで追加してください
+ADD IT IN SETTINGS > APPLICATIONS	設定のアプリで追加してください
 Shall I find pictures for new games, whenever Wi-Fi is on?	Wi-Fiがオンの時、新しいゲームの画像を取得しようか？
 PICTURES FOR YOUR GAMES	ゲームの画像
 Get pictures for new	新しいゲームの画像を
@@ -1092,6 +1091,16 @@ Only while Wi-Fi is on anyway.	Wi-Fiがオンの時だけです。
 Never while you play.	プレイ中は行いません。
 A YES   B NO	A はい   B いいえ
 New games get theirs while Wi-Fi is on.	新しいゲームの画像はWi-Fiで届きます。
+A OPEN   X STOP   B EXIT, KEEPS PLAYING	A 開く   X 停止   B 戻る, 再生は続く
+AS LOUD	そのまま
+PAUSE	一時停止
+QUIETER	小さく
+PLAY MUSIC	音楽を再生
+PAUSE MUSIC	音楽を停止
+NEXT SONG	次の曲
+MUSIC VOLUME	音楽の音量
+IN GAMES	ゲーム中
+MUSIC WHILE A GAME PLAYS	ゲーム中の音楽
 TURN WI-FI OFF	WI-FIをオフにする
 TURN WI-FI ON	WI-FIをオンにする
 CONNECTING...	接続中...

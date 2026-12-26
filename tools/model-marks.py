@@ -59,6 +59,8 @@ MODELS = {
         "launcher/bird-powerstate.c": ("f", """charger_control update_charger lower_charge_voltage restore_charge_voltage
             charge_stop charge_tick mark_empty say_empty look_for_empty"""),
         "launcher/bird-battery-empty.h": ("a", ""),
+        "launcher/bird-launcher.c": ("f", """light_menu notice_menu_light open_menu_dim plan_menu_sleep menu_sleep_due
+            menu_dim_allowed dim_menu menu_dim_poll_timeout service_menu_dim note_menu_input"""),
     },
     "tools/converter-model": {
         "converter/convert.go": ("g", "whose mark finish writeBird putBack runOn goBackOn"),
@@ -129,8 +131,35 @@ MODELS = {
         "launcher/bird-grow.c": ("a", ""),
         "kernel/rocknix/stock-root/bird-card-mode.sh": ("s", "grow ask_screen consume"),
     },
+    "tools/menu-button-model": {
+        CONTROLS: ("f", """open_menu say_twice run_switch run_clip run_emergency clear_gamepad_state update_exit_combo handle_menu send_zoom change_dpad
+            handle_with_menu handle_gamepad menu_down handle_volume"""),
+        "launcher/bird-quick.h": ("f", "quick_open quick_present quick_twice quick_press menu_cancel"),
+        "apps/kit/bird-kit.c": ("f", "menu_button set_button volume_pressed pad_event"),
+        "apps/game-menu/switcher.h": ("f", "told_twice read_others switcher go_to"),
+        "apps/game-menu/game-menu.c": ("f", "main"),
+        SYSTEM + "bird-switch.h": ("f", "switch_ready switch_wait switch_game"),
+        SYSTEM + "bird-session.h": ("f", "bird_pad_choices"),
+    },
+    "tools/music-model": {
+        SYSTEM + "bird-chime.c": ("f", """own_music stop_player close_stream on_room open_stream on_idle rest_later apply heard on_datagram
+            on_run_changed on_child on_context menu_runs chosen on_second_look take_socket main"""),
+    },
+    "tools/home-model": {
+        "launcher/bird-home.h": ("f", "home_place_of item_can_be_home write_home add_rows add_item_on_row add_row_is_member add_home_rows change_home"),
+        "launcher/bird-move.h": ("f", "move_index move_count move_shift move_pick move_save move_put_back move_end move_start move_still move_input"),
+        "launcher/bird-menu-tree.h": ("f", "root_has_no_tile menu_parent tiles_are_valid menu_node_leads_somewhere menu_page_rows read_home_tiles"),
+        "launcher/bird-launcher.c": ("f", "item_can_be_favorite selected_can_be_favorite selected_can_go_home item_on_row open_add close_add choose_home"),
+    },
+    "tools/charging-model": {
+        "launcher/bird-battery-policy.h": ("a", ""),
+        "launcher/bird-powerstate.c": ("f", """refresh_power_state reload_settings healthy_supplies data_link healthy_input charger_detected disconnected
+            cable_changed apply_input charger_control update_charger settings_changed lower_charge_voltage restore_charge_voltage
+            charge_stop charge_tick power_event gauge_changed run"""),
+        SYSTEM + "axp717-charge.h": ("f", "axp717_charge"),
+    },
     "tools/playtime-model": {
-        "apps/playtime/playtime.c": ("f", "read_now add_boot awake account date_of still_needed fold save_totals add_finished collect"),
+        "apps/playtime/playtime.c": ("f", "read_now add_boot awake account date_of still_needed fold late_lines save_totals add_finished collect"),
         "launcher/bird-playlog.h": ("a", ""),
         "kernel/rocknix/stock-root/supervisor.sh": ("s", "play_note play_enabled"),
     },

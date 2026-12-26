@@ -604,17 +604,17 @@ static u32 xmb_key_icon(const char *key) {
         {"menu-play-together", XI_USERS}, {"menu-play", XI_PLAY},
         {"menu-listen", XI_LISTEN}, {"menu-read", XI_READ}, {"menu-watch", XI_WATCH},
         {"menu-create", XI_CREATE}, {"menu-tools", XI_TOOLS}, {"menu-recent", XI_CLOCK},
-        {"menu-manage-content-saves", XI_CARD}, {"menu-manage-content", XI_FOLDER},
-        {"menu-manage-storage", XI_CARD}, {"menu-manage-software-updates", XI_DOWNLOAD},
-        {"menu-manage-software", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
+        {"menu-manage-games-saves", XI_CARD}, {"menu-manage-games", XI_FOLDER},
+        {"menu-manage-system-storage", XI_CARD}, {"menu-manage-system-updates", XI_DOWNLOAD},
+        {"menu-manage-applications", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
         {"menu-manage-appearance", XI_PALETTE},
-        {"menu-manage-hardware-display", XI_SCREEN}, {"menu-manage-hardware-tester", XI_PLAY},
-        {"menu-manage-hardware-battery", XI_BATTERY}, {"menu-manage-hardware-sleep", XI_MOON},
-        {"menu-manage-hardware", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
+        {"menu-manage-screen", XI_SCREEN}, {"menu-manage-controls-tester", XI_PLAY},
+        {"menu-manage-battery", XI_BATTERY}, 
+        {"menu-manage-controls", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
         {"menu-manage-network-bluetooth", XI_BLUETOOTH}, {"menu-manage-network", XI_GLOBE},
         {"menu-manage-players", XI_USERS}, {"menu-manage-system-language", XI_GLOBE},
-        {"menu-manage-system-lock", XI_LOCK}, {"menu-manage-system-code", XI_LOCK},
-        {"menu-manage-system-information", XI_INFO}, {"menu-manage", XI_SLIDERS},
+        {"menu-manage-system-menulock-mode", XI_LOCK}, {"menu-manage-system-menulock-code", XI_LOCK},
+        {"menu-manage-system-about", XI_INFO}, {"menu-manage", XI_SLIDERS},
         {"menu-quit-sleep", XI_MOON}, {"menu-quit-restart", XI_RESTART},
         {"menu-quit", XI_POWER}, {"menu-favorites", XI_STAR},
         {"menu-collections", XI_STACK},
@@ -945,6 +945,10 @@ static void xmb_status(void) {
     (void)xmb_text(&xmb_small, x, y, text, 230U, 220, 0);
 }
 
+static void xmb_key_dot(int x, int y, int w, int h, u32 tone) { for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++)
+            if (row >= clip_top && row < clip_bottom && row >= 0 && row < XH && column >= 0 && column < XW)
+                xmb_back[row * XW + column] = tone; }
 static int xmb_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = xmb_note(word, title, sizeof(title));
@@ -953,7 +957,8 @@ static int xmb_hint(int x, const char *button, const char *word) {
     (void)xmb_text(&xmb_small, x, 456, name, 170U, width + 4, 0);
     width = xmb_width(&xmb_small, button);
     x -= width + 6;
-    (void)xmb_text(&xmb_small, x, 456, button, 256U, width + 4, 0);
+    (void)xmb_text(&xmb_small, x, 456, bird_key_mark(button), 256U, width + 4, 0);
+    bird_key_over(button, x + width / 2, 456, 14, 0xffffffU, xmb_key_dot);
     return x - 16;
 }
 

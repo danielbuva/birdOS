@@ -242,7 +242,10 @@ so a step with many writes needs more than 16 GB.
 - Two DS games of one file name on the first card share a save.
 - A card that says a battery save is written when it is not, and then loses power: the state after it now goes to a slot, not on. Until
   2026-12-24 it was taken as newer, but it can't be told from a save that a person put back.
-- sync.blood takes a replacement as one step. Its cuts at every write are in `test-sync-engine.py`.
+- sync.blood takes a replacement as one step. Its cuts at every write are in `test-sync-engine.py`. [sync-cuts.py](sync-cuts.py) goes
+  further: several cuts in a row, also while an earlier one is being repaired, play in between, older saves taken back, and a card that
+  forgets what was not flushed. 18,000 random runs with GBA, GB, Sega CD, DS and PSP saves lose nothing (2026-12-26, on a PC). Without
+  the flush of a file, the copy of the old save or the look for newer play, it finds a loss. Not in it: Dreamcast, a card that writes out of order.
 
 ## Games that write their own saves
 

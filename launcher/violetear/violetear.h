@@ -383,10 +383,17 @@ static void vt_path(void) {
     x += 104;
     for (u32 at = 0U; at < length && x < VT_W - 48;) {
         char name[48];
-        u32 n = 0U;
+        u32 n = 0U, start = at;
         while (at < length && !(path[at] == ' ' && path[at + 1] == '/' && path[at + 2] == ' ')) {
             if (n + 1U < sizeof(name)) name[n++] = path[at];
             at++;
+        }
+        if (at - start > n) {
+            n -= 2U;
+            if (menu_glyphs && (u8)name[n - 1U] > menu_glyphs[0] &&
+                (u8)name[n - 1U] < 0x20U) n--;
+            name[n++] = '.';
+            name[n++] = '.';
         }
         int last = at >= length;
         at += 3U;
@@ -403,8 +410,9 @@ static void vt_path(void) {
 /* ---- the buttons along the bottom ---- */
 
 static int vt_hint(int x, const char *button, const char *word) {
-    vt_frame_rect(x, 448, 22, 24, 1, VT_CYAN);
-    vt_text_middle(x, 22, 453, button, VT_CYAN, 0);
+    vt_frame_rect(x, 448, 22, 24, 1, bird_key_fill(button, VT_CYAN));
+    vt_text_middle(x, 22, 453, bird_key_mark(button), bird_key_fill(button, VT_CYAN), 0);
+    bird_key_over(button, x + 11, 460, 20, bird_key_fill(button, VT_CYAN), vt_fill);
     return vt_text(x + 30, 453, word, 2, VT_SOFT, 180, 0) + 24;
 }
 

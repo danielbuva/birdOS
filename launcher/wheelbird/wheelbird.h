@@ -534,6 +534,7 @@ static void wb_row(int slot, int width) {
             (void)wb_text(&wb_big, x, mid, menu_word[WORD_LOADING], WB_GREY, width - 32);
         return;
     }
+    if (lit) look_chosen(y, y + WB_ROW);
     if (lit) wb_shade(0, y, width, WB_ROW, 0x68b4f8U, 0x1560ccU);
     end = width - (count > WB_ROWS ? 22 : 12);
     item = item_on_row(row);

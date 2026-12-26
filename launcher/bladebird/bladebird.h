@@ -330,17 +330,17 @@ static u32 blade_key_icon(const char *key) {
         {"menu-play-together", XI_USERS}, {"menu-play", XI_PLAY},
         {"menu-listen", XI_LISTEN}, {"menu-read", XI_READ}, {"menu-watch", XI_WATCH},
         {"menu-create", XI_CREATE}, {"menu-tools", XI_TOOLS}, {"menu-recent", XI_CLOCK},
-        {"menu-manage-content-saves", XI_CARD}, {"menu-manage-content", XI_FOLDER},
-        {"menu-manage-storage", XI_CARD}, {"menu-manage-software-updates", XI_DOWNLOAD},
-        {"menu-manage-software", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
+        {"menu-manage-games-saves", XI_CARD}, {"menu-manage-games", XI_FOLDER},
+        {"menu-manage-system-storage", XI_CARD}, {"menu-manage-system-updates", XI_DOWNLOAD},
+        {"menu-manage-applications", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
         {"menu-manage-appearance", XI_PALETTE},
-        {"menu-manage-hardware-display", XI_SCREEN}, {"menu-manage-hardware-tester", XI_PLAY},
-        {"menu-manage-hardware-battery", XI_BATTERY}, {"menu-manage-hardware-sleep", XI_MOON},
-        {"menu-manage-hardware", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
+        {"menu-manage-screen", XI_SCREEN}, {"menu-manage-controls-tester", XI_PLAY},
+        {"menu-manage-battery", XI_BATTERY}, 
+        {"menu-manage-controls", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
         {"menu-manage-network-bluetooth", XI_BLUETOOTH}, {"menu-manage-network", XI_GLOBE},
         {"menu-manage-players", XI_USERS}, {"menu-manage-system-language", XI_GLOBE},
-        {"menu-manage-system-lock", XI_LOCK}, {"menu-manage-system-code", XI_LOCK},
-        {"menu-manage-system-information", XI_INFO}, {"menu-manage", XI_SLIDERS},
+        {"menu-manage-system-menulock-mode", XI_LOCK}, {"menu-manage-system-menulock-code", XI_LOCK},
+        {"menu-manage-system-about", XI_INFO}, {"menu-manage", XI_SLIDERS},
         {"menu-quit-sleep", XI_MOON}, {"menu-quit-restart", XI_RESTART},
         {"menu-quit", XI_POWER}, {"menu-favorites", XI_STAR},
         {"menu-collections", XI_STACK},
@@ -813,6 +813,7 @@ static void blade_list(int x, int right, const struct blade_look *look) {
         int y = BROW_Y + n * BROW_STEP, lit = row == selection, is_name = 0;
         int text_x = x + 40, end, limit, from = 0;
         name = item_name(item);
+        if (lit) look_chosen(y - 19, y + 20);
         if (!name) continue;
         if (view == VIEW_MENU && row_is_muted(row)) a = a * 2U / 5U;
         value = blade_row_value(item, &name);
@@ -949,6 +950,7 @@ static int blade_status(int right, u32 ink) {
     return x;
 }
 
+static void blade_dot(int x, int y, int w, int h, u32 tone) { blade_fill(x, y, x + w, y + h, tone, 256U); }
 static int blade_hint(int x, const char *button, const char *word, u32 ink) {
     char title[48];
     const char *name = blade_note(word, title, sizeof(title));
@@ -956,9 +958,10 @@ static int blade_hint(int x, const char *button, const char *word, u32 ink) {
     x -= width;
     (void)blade_text(&blade_small, x, 446, name, ink, 230U, width + 4, 0);
     x -= 16;
-    blade_disc(x, 447, 10, 0xf2f3f5U, 256U);
+    blade_disc(x, 447, 10, bird_key_fill(button, 0xf2f3f5U), 256U);
     width = blade_width(&blade_small, button);
-    (void)blade_text(&blade_small, x - width / 2, 447, button, 0x202328U, 256U, width + 4, 0);
+    (void)blade_text(&blade_small, x - width / 2, 447, bird_key_mark(button), bird_key_ink(button, 0x202328U), 256U, width + 4, 0);
+    bird_key_over(button, x, 447, 20, bird_key_ink(button, 0x202328U), blade_dot);
     return x - 24;
 }
 

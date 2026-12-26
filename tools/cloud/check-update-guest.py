@@ -121,7 +121,8 @@ mount -t vfat -o ro,noatime /dev/mmcblk0p1 /flash || echo "GUEST flash"
 mount -t exfat -o noatime /dev/mmcblk0p2 /storage/bird-data || echo "GUEST data"
 [ -e /flash/extlinux/$from.conf ] || from=extlinux
 release=$(sed -n 's/.*bird_release=\([^ ]*\).*/\1/p' /flash/extlinux/$from.conf)
-echo "quiet bird_release=$release" >/run/cmdline; mount --bind /run/cmdline /proc/cmdline
+spared=; [ $from != spare ] || spared=" bird.spare=1"  # The loader started the spare.
+echo "quiet bird_release=$release$spared" >/run/cmdline; mount --bind /run/cmdline /proc/cmdline
 echo "RUNNING $release"
 # Its small files as one, read-only and in use while the updater works (docs/BIRD_PACK.md).
 pack=/flash/bird-releases/$release/bird.sqfs
@@ -138,10 +139,11 @@ printf 'anbernic,rg34xx-sp\0' >/run/board
 word() { dd if=/run/word bs=1 skip=284 count=4 2>/dev/null | tr -d '\0'; }
 [ -z "$word" ] || printf ${word}RTB | dd of=/run/word bs=1 seek=284 conv=notrunc 2>/dev/null
 settled=0
-if [ -e /flash/extlinux/trial.conf ] && ! cmp -s /flash/extlinux/extlinux.conf /flash/extlinux/trial.conf; then
+if [ -e /flash/extlinux/trial.conf ] && { ! cmp -s /flash/extlinux/extlinux.conf /flash/extlinux/trial.conf || ! grep -qw "bird_release=$release" /flash/extlinux/extlinux.conf; }; then
 	$tool trial; settled=$?  # As settle_selectors in supervisor.sh.
 fi
 [ -z "$link" ] || tool="/bin/sh /link/run $link"
+[ "$stage" != note ] || tool="$tool note"
 /press "$keys" &
 # A new uinput device may appear after the child starts. Do not launch the
 # updater before its real input discovery can see that device.

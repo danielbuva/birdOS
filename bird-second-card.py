@@ -114,7 +114,7 @@ class Slot:
         os.replace(temporary, self.state)
 
     def say(self, state):
-        """For the row in Manage > Storage. The index writes the rest."""
+        """For the row in Settings > System > Storage. The index writes the rest."""
         temporary = self.said.with_suffix(".new")
         temporary.write_text(state + "\n")
         os.replace(temporary, self.said)

@@ -11,6 +11,7 @@ import shutil
 import signal
 import socket
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import threading
@@ -296,9 +297,9 @@ class Start(unittest.TestCase):
         self.run_app("clock/segv", 139, "CLOCK STOPPED")
 
     def test_cannot_start(self):
-        self.run_app("clock/other", 1, "CLOCK IS NOT ON THIS CARD")
-        self.run_app("radio", 1, "RADIO IS NOT ON THIS CARD")
-        self.run_app("part", 1, "PART NEEDS AN EXTRA PART")
+        self.run_app("clock/other", 1, "CLOCK ISN'T ON THIS CARD")
+        self.run_app("radio", 1, "RADIO ISN'T ON THIS CARD")
+        self.run_app("part", 1, "PART NEEDS AN ADD-ON")
         self.run_app("model", 1, "MODEL IS NOT COMPLETE")
         files = Path("/storage/bird-data/Bird/app-files/model")
         files.mkdir(parents=True)
@@ -341,7 +342,7 @@ class Start(unittest.TestCase):
         p = self.start("clock/stay")
         self.assertTrue(until(lambda: OUT.exists() and OUT.read_text()))
         p.kill()
-        p.wait()
+        process_wait(p, "killed app fixture exit")
         subprocess.run([SCOPE, "recover"], check=True, stdout=subprocess.DEVNULL)
 
     def test_changed(self):

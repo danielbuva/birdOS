@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -B
-"""Manage > Content > Saves > Own cloud."""
+"""Settings > Games > Saves > Own cloud."""
 import os
 import sys
 

@@ -6,7 +6,7 @@ takes memory until a person opens it. Without the apps, birdOS is unchanged.
 
 | | Where | What |
 | --- | --- | --- |
-| **File sharing** | [`apps/file-transfer`](../apps/file-transfer/transfer.c), Manage > Network | Drop files on a page in the phone's or computer's browser. 247 KB program, 132 KB package |
+| **File sharing** | [`apps/file-transfer`](../apps/file-transfer/transfer.c), Settings > Network | Drop files on a page in the phone's or computer's browser. 247 KB program, 132 KB package |
 | **Files** | [`apps/files`](../apps/files/files.c), Tools | Copy, move, rename, delete, sort downloads, with the buttons. 100 KB program, 99 KB package |
 | `bird-phone` | [`tools/phone`](../tools/phone/bird-phone.c), in the base system from build 17 | [Wi-Fi for a job](#wi-fi-for-a-job), and a form on the phone, for every app |
 
@@ -39,7 +39,8 @@ brings them back. It also asks when the new name has saves already. Taking the s
 - **Where a file goes** is one set of rules, from the tables the menu's index uses: [sort.js](../apps/file-transfer/page/sort.js) on
   the page and [place.py](../apps/files/place.py) on the handheld. The same 46 cases test both. Change them together.
 - **A save** needs its game, on the card or in the same drop. If another save is there, both dates are shown and it is asked for
-  that game alone. The old one always stays, as `NAME.bird-N`.
+  that game alone. The old one always stays, as `NAME.bird-N`: a
+  copy, so a game started after a power cut always finds a save. While the last game's save is still being written, no save is replaced.
 - **Refused, with the reason:** save states (they only fit the emulator build that wrote them), DS saves so far, 7z and RAR, ZIPs with a password.
 - **Never touched:** save states, `Bird/` and anything outside `ROMS`, `MEDIA`, `Saves` and `Downloads`.
 

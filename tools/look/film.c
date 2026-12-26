@@ -8,6 +8,8 @@
  * usage: film ROOT SCRIPT | ffmpeg -f rawvideo -pix_fmt bgr0 -s 720x480 -r 30 -i - OUT.mp4
  * ROOT holds storage/, sys/ and so on. SCRIPT has lines "WAIT_MS BUTTON": u d l r
  * a b x y m (Menu) s (Start) t (Select) L R, Z C (L2 R2), D holds Down until ^, "." only waits, "p NAME" waits and notes the frame,
+ * G: the game that was left has closed (bird-closing.h), "N notice 3000 box-art-finished": another
+ * program has something to say (bird-notice.h),
  * "V 40" and "S 40" are the volume and brightness keys' word to the menu. */
 #include <fcntl.h>
 #include <stdio.h>
@@ -62,9 +64,10 @@ static void film_read_script(void) {
     unsigned long wait;
     while (fgets(line, sizeof(line), film_script)) {
         name[0] = 0;
-        if (sscanf(line, "%lu %15s %63s", &wait, button, name) < 2) continue;
+        if (sscanf(line, "%lu %15s %63[^\n]", &wait, button, name) < 2) continue;
+        if (button[0] != 'N') name[strcspn(name, " \t")] = 0;
         film_due += wait;
-        snprintf(film_note, sizeof(film_note), "%s", button[0] == 'p' || button[0] == 'j' || button[0] == 'V' || button[0] == 'S' ? name : "");
+        snprintf(film_note, sizeof(film_note), "%s", button[0] == 'p' || button[0] == 'j' || button[0] == 'V' || button[0] == 'S' || button[0] == 'N' ? name : "");
         film_button = button[0];
         return;
     }
@@ -92,8 +95,22 @@ static void film_press(void) {
         film_pad_count = film_pad_at = 0;
         return;
     }
-    if (film_button == 'G') { /* the card is read: build with a signal path */
+    if (film_button == 'H') { /* the card is read: build with a signal path */
         receive_storage_handoff_signal();
+        film_pad_count = film_pad_at = 0;
+        return;
+    }
+    if (film_button == 'G') {
+        char gone[512];
+        (void)unlink(film_path(CLOSING_GAME, gone, sizeof(gone)));
+        film_pad_count = film_pad_at = 0;
+        return;
+    }
+    if (film_button == 'N') { /* bird-notice.h: its file, and its word on the bar's socket */
+        char path[512];
+        FILE *file = fopen(film_path(TOAST_FILE, path, sizeof(path)), "w");
+        if (!file || fprintf(file, "%s\n", film_note) < 0 || fclose(file)) exit(1);
+        snprintf(film_level, sizeof(film_level), "Notice");
         film_pad_count = film_pad_at = 0;
         return;
     }
