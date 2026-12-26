@@ -18,6 +18,15 @@ Inside a folder, Left and B go back and the folder stands at the left as small i
 setting Left and Right change the value. Y, X, Start, Menu, L1, R1, L2 and R2 do what they do
 in the plain menu. The categories are the person's [Home tiles](../../docs/MENU.md#tiles).
 
+The columns stand in the PS3's order (its manual and
+[Wikipedia](https://en.wikipedia.org/wiki/XrossMediaBar): Users, Settings, Photo, Music, Video, TV,
+Game, Network, then online ones): Quit, Settings, Read, Listen, Watch, Create, Play, then
+Favorites, Collections, Recent and Tools. Quit holds what the PS3 keeps under Users, Read is its
+Photo and Tools its Network. A system or game on Home stands beside Play, as does the column of
+games or consoles of the [Home style](../../docs/MENU.md#home-style). Once the person moves
+something on Home, the columns follow their order instead. Taking a tile off or adding one is not
+moving.
+
 ## What it shows
 
 One color for each month, darker at night, the date and the Clock app's time and zone, the

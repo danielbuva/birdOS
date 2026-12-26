@@ -450,6 +450,7 @@ docker run --platform linux/arm64 --rm --pull never --network "$network" --init 
     -e "BIRD_PPSSPP_O3=${BIRD_PPSSPP_O3:-0}" \
     -v "$repo/apps/achievements:/cheevos:ro" -e CHEEVOS=/cheevos \
     -v "$repo/apps/game-menu:/game-menu:ro" -e GAME_MENU=/game-menu \
+    -v "$repo/apps/kit:/kit/apps/kit:ro" -v "$repo/launcher:/kit/launcher:ro" -v "$repo/tools/pip:/kit/tools/pip:ro" \
     -v "$repo/launcher/bird-label.h:/bird-label.h:ro" -e BIRD_LABEL=/bird-label.h \
     -v "$repo/launcher/bird-level-draw.h:/bird-level-draw.h:ro" -e LEVEL_DRAW=/bird-level-draw.h \
     -v "$repo/LICENSE:/own/LICENSE:ro" -v "$repo/LICENSING.md:/own/LICENSING.md:ro" \

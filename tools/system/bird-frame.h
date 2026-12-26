@@ -21,6 +21,7 @@
 #include <xf86drm.h>
 #include <xf86drmMode.h>
 #include "bird-plane-find.h"
+#include "bird-pip.h"
 #endif
 
 /* Written by the picture app. One choice a line, "<frame> <effect> <scope>":
@@ -377,6 +378,115 @@ static void bird_frame_hide(void)
 /* The in-game menu has the plane: a picture drawn behind it leaves it alone. */
 static bool bird_plane_held;
 
+/* ---- The video window (bird-pip.h) ---- */
+
+/* What of it goes on the plane. w 0: there is none. */
+struct bird_pip_look { int x, y, w, h, focus, bar_y; unsigned seq; };
+
+static struct
+{
+   struct bird_pip_shared *map;
+   unsigned looks;             /* pictures since the file was last asked for */
+   struct bird_pip_look drawn;
+   int woken;
+} bird_pip;
+
+/* The in-game menu asked for a window: from now on every picture looks for it. */
+void bird_pip_wake(void)
+{
+   bird_frame.chosen = 1;
+   bird_pip.woken    = 1;
+   bird_pip.looks    = 0;
+}
+
+static struct bird_pip_look bird_pip_now(void)
+{
+   struct bird_pip_look now = {0};
+   struct bird_pip_shared *p = bird_pip.map;
+   /* A game that never opened a window looks for none, frame chosen or not. */
+   if (!bird_pip.woken)
+      return now;
+   /* A player that went away is noticed within a second, and a new file taken. */
+   if (!(bird_pip.looks++ % 32) && !bird_pip_alive(p))
+   {
+      bird_pip_unmap(p);
+      p = bird_pip.map = bird_pip_map(false);
+      if (p && !bird_pip_alive(p))
+      {
+         bird_pip_unmap(p);
+         p = bird_pip.map = NULL;
+      }
+   }
+   if (!p || p->leaving || p->w <= 0 || p->h <= 0)
+      return now;
+   now.x     = p->x;
+   now.y     = p->y;
+   now.w     = p->w;
+   now.h     = p->h;
+   now.focus = p->focus != 0;
+   now.bar_y = p->bar_y;
+   now.seq   = __atomic_load_n(&p->seq, __ATOMIC_ACQUIRE);
+   /* Somebody else's numbers: nothing of them may leave the panel or the buffer. */
+   if (now.w > BIRD_PIP_MAX_W || now.h > BIRD_PIP_MAX_H || now.x < BIRD_PIP_BORDER ||
+         now.y < BIRD_PIP_BORDER || now.x + now.w + BIRD_PIP_BORDER > 720 ||
+         now.y + now.h + BIRD_PIP_BORDER > 480 || now.bar_y < 0 ||
+         now.bar_y + BIRD_PIP_BAR_H > 480)
+      now.w = 0;
+   return now;
+}
+
+static struct bird_box bird_pip_box(const struct bird_pip_look *look)
+{
+   struct bird_box box = {0};
+   if (look->w)
+      box = (struct bird_box){ look->x - BIRD_PIP_BORDER, look->y - BIRD_PIP_BORDER,
+            look->w + 2 * BIRD_PIP_BORDER, look->h + 2 * BIRD_PIP_BORDER };
+   return box;
+}
+
+/* The video's newest picture, and while the window has the buttons its yellow
+ * edge and the help lines. */
+static void bird_pip_paint(const struct bird_pip_look *look)
+{
+   const struct bird_pip_shared *p = bird_pip.map;
+   const uint16_t *from = p->px[__atomic_load_n(&p->front, __ATOMIC_ACQUIRE) & 1];
+   uint16_t edge = look->focus ? bird_frame_pixel(0xffcc33, 15) : bird_frame_pixel(0x000000, 15);
+   struct bird_box box = bird_pip_box(look);
+   int x, y;
+   for (y = 0; y < box.h; y++)
+   {
+      uint16_t *row = bird_frame.map + (size_t)(box.y + y) * bird_frame.pitch + box.x;
+      int inner     = y - BIRD_PIP_BORDER;
+      if (inner < 0 || inner >= look->h)
+         for (x = 0; x < box.w; x++)
+            row[x] = edge;
+      else
+      {
+         for (x = 0; x < BIRD_PIP_BORDER; x++)
+            row[x] = row[box.w - 1 - x] = edge;
+         memcpy(row + BIRD_PIP_BORDER, from + (size_t)inner * look->w, (size_t)look->w * 2);
+      }
+   }
+   if (look->focus)
+      for (y = 0; y < BIRD_PIP_BAR_H; y++)
+         memcpy(bird_frame.map + (size_t)(look->bar_y + y) * bird_frame.pitch,
+               p->bar + (size_t)y * BIRD_PIP_BAR_W, BIRD_PIP_BAR_W * 2);
+}
+
+/* The game behind a window that has the buttons is darkened. */
+static void bird_pip_dim(int width, int height)
+{
+   uint16_t half = bird_frame_pixel(0, 8);
+   int x, y;
+   for (y = 0; y < height; y++)
+   {
+      uint16_t *row = bird_frame.map + (size_t)y * bird_frame.pitch;
+      for (x = 0; x < width; x++)
+         if (!row[x] && !bird_box_holds(&bird_frame.guest, x, y))
+            row[x] = half;
+   }
+}
+
 /* Before each picture goes to the panel. In a game without a choice this is one
  * comparison. With one it is a few more, until the picture's place or the game's
  * own size changes: then the plane is drawn again and set, which waits for up
@@ -387,12 +497,15 @@ static void bird_frame_step_at(int fd, uint32_t crtc, const struct bird_view *vi
    struct bird_view v = *view;
    const struct bird_view *last = &bird_frame.view;
    int frame = bird_frame.frame, effect = bird_frame.effect;
-   struct bird_box box;
+   struct bird_box box, window;
+   struct bird_pip_look pip, *was = &bird_pip.drawn;
+   bool moved;
    if (bird_plane_held || bird_frame.chosen <= 0 || fd < 0)
       return;
+   pip = bird_pip_now();
    if (menu)
    {
-      if (!bird_frame.guest.w)
+      if (!bird_frame.guest.w && !pip.w)
       {
          bird_frame_hide();
          return;
@@ -415,9 +528,19 @@ static void bird_frame_step_at(int fd, uint32_t crtc, const struct bird_view *vi
       return;
    if (bird_frame.fd >= 0 && (bird_frame.fd != fd || bird_frame.crtc != crtc))
       bird_frame_free();
-   if (bird_frame.shown && !memcmp(&v, last, sizeof(v)) &&
+   moved = pip.x != was->x || pip.y != was->y || pip.w != was->w || pip.h != was->h ||
+         pip.focus != was->focus || pip.bar_y != was->bar_y;
+   if (bird_frame.shown && !moved && !memcmp(&v, last, sizeof(v)) &&
          !memcmp(&bird_frame.guest, &bird_frame.drawn_guest, sizeof(bird_frame.guest)))
+   {
+      /* The video's next picture: only its box changes. */
+      if (pip.w && pip.seq != was->seq && bird_frame.map && v.screen_w == 720 && v.screen_h == 480)
+      {
+         bird_pip_paint(&pip);
+         was->seq = pip.seq;
+      }
       return;
+   }
    /* The panel only: a TV has other sizes, and may have other planes. */
    if (v.screen_w != 720 || v.screen_h != 480)
    {
@@ -426,7 +549,17 @@ static void bird_frame_step_at(int fd, uint32_t crtc, const struct bird_view *vi
    }
    if (!bird_frame_ready(fd, crtc, v.screen_w, v.screen_h))
       return;
-   if (!bird_frame.drawn || memcmp(&v, last, sizeof(v)) ||
+   if (bird_frame.drawn && !memcmp(&v, last, sizeof(v)) && !frame && !effect &&
+         !pip.focus && !was->focus && moved &&
+         !memcmp(&bird_frame.guest, &bird_frame.drawn_guest, sizeof(bird_frame.guest)))
+   {
+      /* Nothing else is on the plane: only where the window was has to go. */
+      struct bird_box old = bird_pip_box(was);
+      int y;
+      for (y = 0; y < old.h; y++)
+         memset(bird_frame.map + (size_t)(old.y + y) * bird_frame.pitch + old.x, 0, (size_t)old.w * 2);
+   }
+   else if (!bird_frame.drawn || moved || memcmp(&v, last, sizeof(v)) ||
          memcmp(&bird_frame.guest, &bird_frame.drawn_guest, sizeof(bird_frame.guest)))
    {
       bird_frame_draw(bird_frame.map, bird_frame.pitch, &v, frame, effect,
@@ -434,11 +567,33 @@ static void bird_frame_step_at(int fd, uint32_t crtc, const struct bird_view *vi
       if (effect && !bird_frame_effect_at(&v, effect))
          fprintf(stderr, "Bird picture frame: no %s at %dx%d from %dx%d.\n",
                bird_effect_names[effect], v.w, v.h, v.src_w, v.src_h);
-      bird_frame.view        = v;
-      bird_frame.drawn_guest = bird_frame.guest;
-      bird_frame.drawn       = true;
+      if (pip.focus)
+         bird_pip_dim(v.screen_w, v.screen_h);
    }
-   box = bird_frame_box(&v, frame, effect, &bird_frame.guest);
+   bird_frame.view        = v;
+   bird_frame.drawn_guest = bird_frame.guest;
+   bird_frame.drawn       = true;
+   *was                   = pip;
+   if (pip.w)
+      bird_pip_paint(&pip);
+   box    = bird_frame_box(&v, frame, effect, &bird_frame.guest);
+   window = bird_pip_box(&pip);
+   if (pip.focus)
+      box = (struct bird_box){ 0, 0, v.screen_w, v.screen_h };
+   else if (window.w)
+   {
+      if (!box.w)
+         box = window;
+      else
+      {
+         int right  = box.x + box.w > window.x + window.w ? box.x + box.w : window.x + window.w;
+         int bottom = box.y + box.h > window.y + window.h ? box.y + box.h : window.y + window.h;
+         box.x = box.x < window.x ? box.x : window.x;
+         box.y = box.y < window.y ? box.y : window.y;
+         box.w = right - box.x;
+         box.h = bottom - box.y;
+      }
+   }
    if (!box.w)
    {
       bird_frame_hide();
