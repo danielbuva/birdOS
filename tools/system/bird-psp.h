@@ -1,6 +1,8 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
+#include <ctime>
 #include <dirent.h>
 #include <list>
 #include <string>
@@ -110,6 +112,9 @@ static inline bool BirdUndoState(const char *live, const char *undo) {
 // old one is still there (exfat-replace.patch).
 #define BIRD_SAVE_NOTE "/.bird-save-note"
 #define BIRD_SAVE_LOST "/.bird-save-lost"
+#ifndef BIRD_NOTE_PATIENCE
+#define BIRD_NOTE_PATIENCE 60   // seconds
+#endif
 
 struct BirdNote {
     char tag[8];    // BIRDSET1
@@ -244,8 +249,18 @@ static inline bool BirdFinishSave(const std::string &saves, std::string *half = 
     std::string text, name;
     bool whole = BirdReadNote(fd, text) || BirdReadNote(fd, text) || BirdReadNote(fd, text);
     close(fd);
-    if (!whole)     // The card doesn't give it back. It is kept, out of the way.
+    static std::atomic<time_t> first{ 0 };
+    if (whole)
+        first = 0;
+    else {   // Until it can be read, any save might be half written.
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        time_t none = 0;
+        if (first.compare_exchange_strong(none, now.tv_sec + 1) || now.tv_sec - none < BIRD_NOTE_PATIENCE)
+            return false;
+        // The card never gives it back. It is kept, out of the way, so that games can save again.
         return !rename(note.c_str(), (saves + BIRD_SAVE_LOST).c_str());
+    }
     std::vector<BirdPart> parts;
     if (!BirdParts(text, name, parts)) {    // Nothing had moved, and the old save is whole.
         unlink(note.c_str());
