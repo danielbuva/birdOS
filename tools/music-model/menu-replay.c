@@ -92,7 +92,8 @@ static void see(void)
 {
     answer();
     printf("    assert c.stream == %s && c.player == %s\n", yes(stream && streams == 1), yes(player && !kill(player, 0)));
-    if (streams != !!stream)
+    /* Volume 0 with music still on: the timer that ends it must be running. */
+    if (streams != !!stream || (music && quiet && !unheard && !idle_set))
         exit(2);
 }
 

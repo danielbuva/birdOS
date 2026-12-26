@@ -40,8 +40,8 @@ Headphones pulled out also stop an app without sound, as nothing tells `bird-sta
 ## The menu's own music
 
 `menu.blood` is `bird-chime`: clicks, the person's files or the built-in tune, and who makes them silent. `menu-replay.py` runs its
-real functions with a sound process that only counts and a player that only sleeps: on 2026-12-26, 900 of 900 random runs of up to 30
-events agree. The volume at 0 (`Level`, `quiet`, `unheard`) came after that.
+real functions with a sound process that only counts and a player that only sleeps: on 2026-12-26, 1,200 of 1,200 random runs of up to 30
+events agree, also with the volume going to 0 and back. Whenever the music still plays at volume 0, the timer that ends it runs.
 
 Found where the two meet: with Menu sound on Music or Both, a song kept from Listen and the menu's own music would have sounded at
 once. Repaired before kept music came to `main`: while there is a `/run/bird/music.now`, also a paused one, the menu's music is silent

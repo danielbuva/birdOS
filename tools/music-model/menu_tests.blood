@@ -2,7 +2,7 @@
 namespace menumusic
 
 fn up(clicks: bool, music: bool, songs: bool) -> Chime {
-    step(begin(clicks, music, true, false, false, songs), .SoundUp)
+    step(step(begin(clicks, music, true, false, false, songs), .SoundUp), .Level(false))
 }
 fn silent(c: Chime) -> bool { !c.stream && !c.player && !c.click }
 
@@ -64,4 +64,30 @@ test "menu: when the sound process is gone the tune waits for it" {
 test "menu: the menu coming back clears an old click" {
     let c = step(step(up(true, false, false), .Press), .Here)
     assert !c.click && c.stream
+}
+test "menu: nothing plays before the volume is known" {
+    for songs in [false, true] {
+        let c = step(begin(false, true, true, false, false, songs), .SoundUp)
+        assert silent(c) && silent(step(c, .Level(true)))
+        let heard = step(c, .Level(false))
+        assert tune(heard) || heard.player
+    }
+}
+test "menu: at volume 0 the music rests after a while, and comes back with the volume" {
+    for songs in [false, true] {
+        let c = step(up(true, true, songs), .Level(true))
+        assert (tune(c) || c.player) && step(step(c, .Level(false)), .Idle) == up(true, true, songs)
+        let rests = step(c, .Idle)
+        assert silent(rests) && silent(step(rests, .Here)) && silent(step(rests, .KeptEnds))
+        let back = step(rests, .Level(false))
+        assert tune(back) || back.player
+    }
+}
+test "menu: at volume 0 a click still opens its stream, without the tune" {
+    let c = step(step(step(up(true, true, false), .Level(true)), .Idle), .Press)
+    assert c.stream && c.click && !tune(c)
+    assert silent(step(step(c, .Rendered), .Idle))
+}
+test "menu: muted during a game, the menu comes back without music" {
+    assert silent(step(step(step(up(false, true, true), .Leaves), .Level(true)), .Here))
 }
