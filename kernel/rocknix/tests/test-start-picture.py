@@ -115,6 +115,20 @@ class Wallpaper(unittest.TestCase):
         for (ours, _), (new, _) in zip(t.pieces(archive("v1")), t.pieces(content)):
             self.assertLessEqual(len(new), len(ours) + t.room(archive("v1")))
 
+    def test_the_flat_colour_is_the_menus_and_stays_flat(self):
+        launcher = (ROOT/"launcher/bird-launcher.c").read_text()
+        self.assertIn("#define BIRD_BACKGROUND_FILL color(%d, %d, %d)" % t.FLAT, launcher)
+        base, content = t.fitted(archive("v1"), bytes(t.FLAT)*(WIDTH*HEIGHT), shade=False)
+        # Every pixel the menu reads, under the help line too. The spare half of
+        # a row's last pair is never shown.
+        flat, at = bytes(t.FLAT[::-1]) + b"\0", 0
+        for _, _, w, h in t.REGIONS:
+            for _ in range(h):
+                self.assertEqual(base[at:at+w*4], flat*w)
+                at += (w + (w & 1))*4
+        self.assertEqual(at, len(base))
+        self.assertLess(len(content), len(archive("v1")))  # Smaller than the quail.
+
     def test_what_is_not_a_picture_is_refused(self):
         with self.assertRaisesRegex(ValueError, "damaged"):
             t.wallpaper(b"short")
@@ -265,9 +279,9 @@ class StartPicture(themed.Themes):
         content = (self.flash/f"bird-menu/v1/start-picture-{self.number()}.cpio.gz").read_bytes()
         signed = (self.flash/"bird-releases/v1"/t.ARCHIVE).read_bytes()
         self.assertLessEqual(len(content), len(signed) + t.room(signed))
-        # The photo again (for its colours), black, then ours, which takes every
-        # trace away.
-        status, shown = self.pick(False, False, True)
+        # The photo again (for its colours), the flat colour, black, then ours,
+        # which takes every trace away.
+        status, shown = self.pick(False, False, False, True)
         self.assertEqual(status, h.RESTART, shown)
         self.assertIsNone(self.started())
         self.assertEqual(u.inventory(self.flash), before)
@@ -302,11 +316,24 @@ class StartPicture(themed.Themes):
         self.assertEqual([p.name for p in t.pictures(self.data)], [t.kept(self.data, self.number()).name])
         self.assertEqual(len(list((self.flash/"bird-menu/v1").iterdir())), 1)
 
-    def test_without_a_photo_black_is_offered_and_b_changes_nothing(self):
+    def test_the_flat_colour_is_taken_and_not_offered_again(self):
+        status, shown = self.pick(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertTrue(shown[0].startswith("START WITH DARK BLUE?"), shown)
+        kept = t.kept(self.data, self.number()).read_bytes()
+        self.assertEqual(kept, t.wallpaper(bytes(t.FLAT)*(WIDTH*HEIGHT), shade=False))
+        # Black and ours are left, and no question about colours.
+        status, shown = self.pick(False, False)
+        self.assertEqual((status, shown[-1]), (0, "NOTHING CHANGED"), shown)
+        self.assertIn("START WITH BLACK?", shown[0])
+        self.assertIn("BUILT-IN PICTURE", shown[1])
+
+    def test_without_a_photo_two_flat_ones_are_offered_and_b_changes_nothing(self):
         before = u.inventory(self.flash)
-        status, shown = self.pick(False)
+        status, shown = self.pick(False, False)
         self.assertEqual(status, 0, shown)
-        self.assertIn("BLACK", shown[0])
+        self.assertIn("DARK BLUE", shown[0])
+        self.assertIn("BLACK", shown[1])
         self.assertIn("PHOTOS", shown[0])
         self.assertEqual(shown[-1], "NOTHING CHANGED")
         self.assertEqual(u.inventory(self.flash), before)
