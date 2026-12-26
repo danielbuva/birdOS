@@ -441,7 +441,8 @@ static bool convert(const struct side *old, const struct side *new)
         free(need[--needs].file.data);
     if (old->broken || old->unsure || !readable() || !from->size)
         return false;
-    snprintf(leaf, sizeof(leaf), "%s.srm", stem);
+    if ((size_t)snprintf(leaf, sizeof(leaf), "%s.srm", stem) >= sizeof(leaf))
+        return false;
     if (two_nibbles()) {
         if (!nibbles(from, new->core, &needed(leaf)->file))
             return false;
@@ -472,7 +473,7 @@ static bool convert(const struct side *old, const struct side *new)
         memcpy(p->file.data, from->data, from->size);
     }
     if (has_clock() && old->clock.file.size) {
-        snprintf(leaf, sizeof(leaf), "%s.rtc", stem);
+        strcpy(strrchr(leaf, '.'), ".rtc");
         struct part *p = needed(leaf);
         if (!clock_for(&old->clock.file, new->core, &p->file)) {
             free(p->file.data);
