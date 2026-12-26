@@ -603,23 +603,22 @@
     "license": "GPL-2.0-or-later OR LGPL-2.1-or-later OR MAME license; separate MIT filters; selected combination unresolved",
     "patches": [],
     "restriction": "unknown",
-    "sha256": "458519aaa70916528e593f1f052aa45f704670fba094b409478a8197e6f076a7"
+    "sha256": "f9035150f99682bb2e3e876fb01284c375f1bd04c5cf9f4b52c3fcad076785ff"
   },
   "core/picodrive.tgz": {
     "evidence": [
       "tools/system/cores.sh",
       "core/picodrive.tgz:COPYING, sha256:a36c54a119673c1b40233f55ff23c39042f35c3e798ce78aafba5d6bd9c19de4",
-      "core/picodrive.tgz:README.md, sha256:0b81e86634174a012c2b94c69d372bc640850cac32db9e7a915f50e3a018959a",
+      "core/picodrive.tgz:README.md, sha256:887140d39b7fb9266171a8540f3279f67a0a7e87e33042715709b43b95f24b69",
       "core/picodrive.tgz:zlib/README, sha256:365db9b693fda6c66ddd97d81ae3eb17be32c890909553973a77439d85900494",
-      "core/picodrive.tgz:platform/common/tremor/COPYING, sha256:d2ab5758336489da61c12cc5bb757da5339c4ae9001f9bb0562b4370249af814",
       "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core"
     ],
     "license": "PicoDrive custom non-commercial terms; modified redistribution must provide complete corresponding sources for all used components",
     "patches": [
-      "tools/system/cores.sh: Makefile.libretro; its own Ogg reader; allow incompatible-pointer-types warnings"
+      "tools/system/cores.sh: Makefile.libretro; allow incompatible-pointer-types warnings"
     ],
     "restriction": "non-commercial",
-    "sha256": "4621bf999f23867d619f05bbbde7e29ed32b7ce0ea84297f53ff2b9157c7c284"
+    "sha256": "e65a13d9e14815851ef9e53097f6ab4fbd72d0750403ee6775511de7e2058927"
   },
   "core/prosystem.tgz": {
     "evidence": [
