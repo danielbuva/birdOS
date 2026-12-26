@@ -672,6 +672,9 @@ static u32 favorites_retry_count;
 static u32 favorite_places[FAVORITE_PLACES_MAX];
 static u32 favorite_place_count;
 static u32 favorite_removed = ITEM_NONE;
+/* The selection to restore after a failed read, in the current catalog. */
+static u32 retry_favorite = ITEM_NONE;
+static void restore_retry_favorite(void);
 enum { MOVE_NONE, MOVE_ARRANGING, MOVE_HOLDING };
 static u8 move_mode, move_once; /* bird-move.h */
 static int move_still(void);
@@ -3263,6 +3266,7 @@ __attribute__((noinline, minsize)) static void finish_favorites_load(const u8 *b
     favorite_count = read_favorite_bitmap(favorites, favorite_indices);
     if (favorite_count != count) result = "index-recovered";
     favorites_loaded = 1;
+    if (retry_favorite != ITEM_NONE) restore_retry_favorite();
     next_favorites_retry = 0;
     favorites_retry_ms = FAVORITES_RETRY_INITIAL_MS;
     favorites_retry_count = 0;
@@ -7362,6 +7366,17 @@ static __attribute__((noinline, minsize)) int select_listed_item(
     return 0;
 }
 
+static void restore_retry_favorite(void) {
+    struct menu_place *under = covered_list();
+    if (view == VIEW_FAVORITES) {
+        struct menu_place here = { .view = VIEW_FAVORITES };
+        if (select_listed_item(&here, retry_favorite)) selection = here.selection;
+    } else if (under && under->view == VIEW_FAVORITES) {
+        (void)select_listed_item(under, retry_favorite);
+    }
+    retry_favorite = ITEM_NONE;
+}
+
 /* Favorites holds whatever has an address: a game, a song, an album, a
  * system, an app or a page. */
 static __attribute__((noinline, minsize)) void toggle_current_favorite(void) {
@@ -8991,6 +9006,10 @@ static __attribute__((noinline, minsize)) int remap_place(
         }
     } else if (listed != ITEM_NONE) {
         u32 match = remap_item(c, listed);
+        if (place->view == VIEW_FAVORITES && !favorites_loaded && next_favorites_retry) {
+            retry_favorite = match;
+            return 0;
+        }
         if (place->view == VIEW_SEARCH) {
             u32 first = 0U;
             for (u32 rank = 0U; first < search_count && rank < 3U; rank++) {
@@ -9030,6 +9049,8 @@ static __attribute__((noinline, minsize)) void follow_catalog_change(const struc
     if (favorites_loaded) {
         favorites_loaded = 0;
         load_favorites();
+    } else if (retry_favorite != ITEM_NONE) {
+        retry_favorite = remap_item(c, retry_favorite);
     }
     if (recent_loaded) load_recent();
 
@@ -9103,7 +9124,7 @@ static __attribute__((noinline, minsize)) void follow_catalog_change(const struc
     } else if (view == VIEW_SYSTEMS || view == VIEW_GAMES ||
         view == VIEW_MEDIA_CATEGORIES || view == VIEW_MEDIA_ENTRIES ||
         view == VIEW_COLLECTIONS || view == VIEW_COLLECTION ||
-        (view == VIEW_FAVORITES && favorites_loaded) ||
+        (view == VIEW_FAVORITES && (favorites_loaded || next_favorites_retry)) ||
         (view == VIEW_RECENT && recent_loaded)) {
         u32 count = current_count();
         if (selection >= count) selection = count ? count - 1U : 0U;

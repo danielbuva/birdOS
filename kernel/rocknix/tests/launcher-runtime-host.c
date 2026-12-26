@@ -7675,7 +7675,7 @@ static u32 host_load_catalog_bytes(const char *data, u64 bytes) {
 static void refresh_with_list(const char *data, u64 bytes, const char *list) {
     const struct fake_read_step reads[] = {
         {128, data}, {(long)bytes - 128, data + 128}, {0, NULL},
-        {(long)strlen(list), list}, {0, NULL}
+        {list ? (long)strlen(list) : -EIO_LINUX, list}, {0, NULL}
     };
     reset_fake_file(FAKE_FD, 0, 0);
     set_fake_read_script(reads, sizeof(reads) / sizeof(reads[0]));
@@ -8081,6 +8081,33 @@ static int run_card_catalog_tests(void) {
         refresh_with_list(grown, grown_bytes, "/storage/roms/SNES/Beta.smc\n/storage/roms/GB/Tiny.gb\n");
         ok &= check(view == VIEW_FAVORITES && selection == 1U && item_on_row(selection) == new_beta,
                     "Add to lost the favorite on a card change");
+        /* A catalog can arrive even if the list fails halfway through.
+         * Hide the old rows and follow by path when the retry succeeds. */
+        for (int covered = 0; covered <= 1; covered++) {
+            host_load_catalog_bytes(card, card_bytes);
+            clear_favorites();
+            set_favorite(old_beta, 1);
+            favorites_loaded = 1;
+            view = VIEW_FAVORITES;
+            selection = 0U;
+            show_view();
+            if (covered) quick_search();
+            refresh_with_list(grown, grown_bytes, NULL);
+            ok &= check(!favorites_loaded && !favorite_rows() && next_favorites_retry,
+                        "Favorites published a partial list after a catalog change");
+            if (!covered)
+                ok &= dirty_framebuffer_matches_full(1U, "failed Favorites reload left stale game rows");
+            else {
+                refresh_with_list(card, card_bytes, "");
+                refresh_with_list(grown, grown_bytes, "");
+            }
+            fake_now_ms = (long)next_favorites_retry;
+            reset_fake_file(FAKE_FD, "/storage/roms/GB/Tiny.gb\n/storage/roms/SNES/Beta.smc\n", 0);
+            load_favorites();
+            if (covered) (void)go_back();
+            ok &= check(view == VIEW_FAVORITES && favorites_loaded && selection == 1U &&
+                        item_on_row(selection) == new_beta, "a later retry highlighted a different game");
+        }
         favorites_loaded = 0;
         clear_favorites();
         recent_origin = (struct menu_place){0};
