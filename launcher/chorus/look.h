@@ -7,3 +7,4 @@
 #define LOOK_FILM_COST(wave) chorus_compose((wave) ? CD_Y : 0, (wave) ? CD_END : CH)
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
+#define LOOK_GROUPED_HOME 1 /* a made Home is one category, before the roots */

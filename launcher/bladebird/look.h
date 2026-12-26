@@ -8,3 +8,4 @@
 #define LOOK_FILM_COST(wave) ((wave) ? (void)0 : (void)(blade_kept_for = 0U), blade_compose())
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
+#define LOOK_GROUPED_HOME 1 /* a made Home is one category, before the roots */

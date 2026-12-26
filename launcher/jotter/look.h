@@ -16,3 +16,4 @@
 
 /* The panel on the Menu button, in this look's own character. */
 #define LOOK_PANEL_DRAWS 1
+#define LOOK_GROUPED_HOME 1 /* a made Home is one category, before the roots */

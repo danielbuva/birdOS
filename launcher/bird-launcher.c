@@ -739,7 +739,8 @@ __attribute__((unused)) static const char *selected_status = "DIRECT FRAMEBUFFER
 #define MENU_SEARCH_IN_PANEL 1
 #define MENU_HOME_STYLE
 static u8 home_made; /* Home was made from the card (bird-home-style.h) */
-static u32 held_press; /* 1 + the row of an empty frame that A was on */
+static u32 held_press; /* 1 + the row of a tile not yet known that A was on */
+static u8 home_made_of;  /* the style Home was made in */
 static u8 home_changed; /* the start archive has yet to hear of Home's style or tiles */
 #include "bird-menu-tree.h"
 
@@ -6933,8 +6934,11 @@ static void read_chime_mode(void);
 
 __attribute__((noinline, minsize)) static void read_card_menu(void) {
     if (!storage_ready) return;
+    int frames = home_has_frames();
     read_installed_apps();
     read_menu_from_card();
+    /* A frame has the same number as what fills it, so nothing sees a change. */
+    if (frames && !home_has_frames()) show_view();
     read_chime_mode();
     if (language != LANGUAGE_UNKNOWN) return;
     language = read_setting(SETTING_LANGUAGE);
@@ -7533,7 +7537,7 @@ static __attribute__((noinline, minsize)) int select_current(void) {
 
     if (view == VIEW_ADD) return choose_add();
     if (tile_waits(selection)) {
-        held_press = selection + 1U;
+        hold_press(selection);
         return ACTION_NONE;
     }
     if (!replacement_confirmed && launch.kind != PENDING_LAUNCH_NONE &&
@@ -9135,7 +9139,7 @@ static __attribute__((noinline, minsize)) void do_held_press(void) {
     struct pending_launch_state launch;
     held_press = 0U;
     refresh_menu();
-    if (view != VIEW_MENU || menu_page || selection != row || tile_waits(row)) return;
+    if (view != VIEW_MENU || menu_page || selection != row || !held_is_there(row)) return;
     launch = launch_of_item(item_on_row(row));
     /* As a press made before the card was there: started when it can be. */
     if (launch.kind == PENDING_LAUNCH_NONE) {

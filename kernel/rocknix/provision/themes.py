@@ -6,7 +6,8 @@ themes.py ID       Manage > Appearance > Themes: ask, then change the start
 themes.py picture  Manage > Appearance > Start picture
 themes.py home     Home changed: the start's first picture follows it
 themes.py renew    after the chosen theme was updated or removed
-themes.py failed   the menu stopped: leave a theme of one's own, 0 when it did
+themes.py failed   the menu stopped: leave a theme of one's own, 0 when it did,
+                   or take the note of Home out of the start, 3 when it did
 themes.py start    at the first power off or restart: the look chosen with the card
 
 A theme is an app package (docs/APPS.md) with the line "menu 1". Its folder
@@ -79,6 +80,8 @@ WALL = "opt/bird/launcher-base.xrgb"
 # it like one. Its number is of what it holds.
 HOME, HOME_SETTING, HOME_TILES, HOME_FILE = "home-style", f"{STATE}/home-style", f"{STATE}/home-tiles", "home"
 HOME_LIMIT = 4094  # What the menu reads (HOME_TEXT_MAX).
+HOME_REFUSED = f"{STATE}/home-refused"  # A note a start's menu stopped with.
+HOME_RETRY = f"{STATE}/home-retry"  # The start could not be rewritten: try later.
 # A theme the person converted themselves, for the package that draws such files.
 OWN, OWN_APP = "own-theme", "plumage"
 OWN_FILE = f"Bird/app-files/{OWN_APP}/start.bird"
@@ -493,9 +496,8 @@ def home_note(data):
         except (OSError, ValueError):
             return b""
     word = read(HOME_SETTING).strip()
-    if word in (b"games", b"systems"):
-        return word+b"\n"
-    return read(HOME_TILES) or None
+    note = word+b"\n" if word in (b"games", b"systems") else read(HOME_TILES)
+    return note if note and note != read(HOME_REFUSED) else None
 
 
 def installed(data, theme):
@@ -733,6 +735,46 @@ def follow_home(flash, data, release, work):
     return True
 
 
+def note_failed(flash, data, release, work):
+    """The start's menu stopped, and the start carries a note of Home: go back
+    to the build's signed start file, and don't write that note again. False
+    when the start carries none."""
+    note = built_home(flash)
+    if not note:
+        return False
+    (data/HOME_REFUSED).write_bytes(note)
+    now = chosen(flash)
+    if now[0] == HOME:
+        leave(flash, data, release, work)
+    else:
+        use(flash, data, release, now[0], work)
+    return True
+
+
+def update_home(card):
+    """`themes.py home`: asked by the menu after a change, and at a later start
+    when that could not be done. It says nothing on the screen: a start that
+    keeps the old note only shows the older Home until the card is read."""
+    from handheld import check_files, check_loader
+    retry = card.data/HOME_RETRY
+    try:
+        if built_home(card.flash) != home_note(card.data):
+            u.require(card.charged(), "the battery is low")
+            check_files(card.volume, card.data)
+            check_loader(card.disk)
+            card.change(follow_home, card.running, card.work)
+            u.require(built_home(card.flash) == home_note(card.data), "the note was left out")
+        if os.path.lexists(retry):
+            u.erase([retry])
+    except (OSError, ValueError, KeyError, UnicodeError, StopIteration, zlib.error,
+            subprocess.SubprocessError) as error:
+        print(f"bird theme: Home is not in the start yet: {error}", flush=True)
+        try:
+            retry.write_bytes(b"1\n")
+        except OSError:
+            pass
+
+
 def renew(flash, data, release, work, theme=None, *, folder=mounted):
     """Make the start fit the theme's installed number and this build. A theme
     that is gone, or does not work here, gives our menu and the reason."""
@@ -839,19 +881,16 @@ def run(card, argv):
             start_look(card)
             return 0
         if theme == "home":
-            if built_home(card.flash) == home_note(card.data):
-                return 0
-            check_files(card.volume, card.data)
-            check_loader(card.disk)
-            u.require(card.charged(), "charge the battery first")
-            console.show("ONE MOMENT", "DO NOT TURN OFF")
-            card.change(follow_home, card.running, work)
+            update_home(card)
             return 0
         # Choosing on the handheld replaces what the card was made with.
         if theme != "failed" and os.path.lexists(card.data/CHOSEN_LOOK):
             u.erase([card.data/CHOSEN_LOOK])
         now = chosen(card.flash)
         if theme == "failed":
+            if now and now[0] != OWN and card.change(note_failed, card.running, work):
+                print("bird theme: the start's note of Home is left out", flush=True)
+                return 3  # Done, and no theme to tell the person about.
             if not now or now[0] != OWN:
                 return 1
             card.change(leave, card.running, work)

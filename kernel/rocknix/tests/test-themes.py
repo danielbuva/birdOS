@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 if not shutil.which("cpio"):
@@ -678,6 +679,41 @@ class Themes(console.Handheld):
         self.assertTrue(follow("v2"))
         self.assertIsNone(self.started("v2"))
         self.assertFalse((self.flash/u.THEMES).exists())
+
+    def home_card(self, charged=lambda: True):
+        return SimpleNamespace(flash=self.flash, data=self.data, running="v1", work=self.root/"run",
+                               volume=None, disk=None, charged=charged,
+                               change=lambda act, *args: act(self.flash, self.data, *args))
+
+    def test_a_menu_that_stops_loses_the_note(self):
+        put(self.data, t.HOME_SETTING, b"games")
+        card = self.home_card()
+        self.assertTrue(t.follow_home(self.flash, self.data, "v1", card.work))
+        self.assertTrue(t.note_failed(self.flash, self.data, "v1", card.work))
+        self.assertIsNone(self.started())  # The signed file, and it is not written again.
+        self.assertFalse(t.follow_home(self.flash, self.data, "v1", card.work))
+        self.assertFalse(t.note_failed(self.flash, self.data, "v1", card.work))
+        put(self.data, t.HOME_SETTING, b"systems")  # Another note is tried.
+        self.assertTrue(t.follow_home(self.flash, self.data, "v1", card.work))
+        self.assertEqual(t.built_home(self.flash), b"systems\n")
+        # With a theme, the theme stays and only the note goes.
+        self.theme()
+        self.use()
+        self.assertTrue(t.note_failed(self.flash, self.data, "v1", card.work))
+        self.assertEqual((self.started(), t.built_home(self.flash)), (("plain", "1"), None))
+
+    def test_a_note_that_cannot_be_written_waits(self):
+        put(self.data, t.HOME_SETTING, b"games")
+        card = self.home_card(lambda: False)
+        with contextlib.redirect_stdout(io.StringIO()):
+            t.update_home(card)  # Nothing on any screen: this card has none to show on.
+        self.assertIsNone(self.started())
+        self.assertTrue((self.data/t.HOME_RETRY).exists())
+        card.charged = lambda: True
+        with patch.object(h, "check_files"), patch.object(h, "check_loader"):
+            t.update_home(card)
+        self.assertEqual(t.built_home(self.flash), b"games\n")
+        self.assertFalse((self.data/t.HOME_RETRY).exists())
 
     def test_a_damaged_start_still_leads_back(self):
         put(self.data, "Bird/state/theme-choice-plain", b"5\n")

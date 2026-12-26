@@ -783,6 +783,7 @@ close_game() {
 # that stopped answering: whoever waits for that one is stuck too.
 THEMES=${BIRD_THEMES:-/flash/bird-releases/$RELEASE_ID/update/themes.py}
 START_LOOK=${BIRD_START_LOOK:-/storage/bird-data/Bird/state/start-look}
+HOME_RETRY=${BIRD_HOME_RETRY:-/storage/bird-data/Bird/state/home-retry}
 use_start_look() {
 	local look=
 	[ -z "$CARD_GIVEN_UP" ] && [ ! -e "$CARD_SILENT" ] || return 0
@@ -1588,6 +1589,8 @@ settle_launcher() {
 		MENU_PROGRAM=
 		LAUNCHER=$program
 	fi
+	# The start could not be given a changed Home last time (docs/MENU.md).
+	[ ! -e "$HOME_RETRY" ] || python3 -B "$THEMES" home || :
 	[ "$LAUNCHER" != "$OUR_LAUNCHER" ] && [ ! -x "$LAUNCHER" ] || return 0
 	python3 -B "$THEMES" renew || :
 	LAUNCHER=$("$CONTENT_CLIENT" menu "$MENU_NAME" 2>/dev/null </dev/null) || LAUNCHER=
@@ -1603,7 +1606,8 @@ START_SELECTOR=${BIRD_START_SELECTOR:-/flash/extlinux/extlinux.conf}
 leave_own_theme() {
 	local selector=
 	{ IFS= read -r -d '' selector <"$START_SELECTOR"; } 2>/dev/null || :
-	case "$selector" in */bird-menu/*/own-theme-*) ;; *) return 1 ;; esac
+	case "$selector" in */bird-menu/*) ;; *) return 1 ;; esac
+	# 3: only the start's note of Home was taken out (docs/MENU.md).
 	python3 -B "$THEMES" failed || return 1
 	/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'YOUR THEME STOPPED' \
 		'THE BUILT-IN MENU IS BACK.

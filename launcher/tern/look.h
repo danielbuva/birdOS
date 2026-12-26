@@ -8,3 +8,4 @@
 #define LOOK_FILM_COST(wave) ((wave) ? tern_blit(tern_at.pos) : (tern_forget(), tern_compose()))
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
+#define LOOK_GROUPED_HOME 1 /* a made Home is one category, before the roots */

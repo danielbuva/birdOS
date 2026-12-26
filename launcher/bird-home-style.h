@@ -56,7 +56,7 @@ static __attribute__((noinline, minsize)) int built_home_note(void) {
 static long menu_home_style(char *text) {
     u32 style, length = 0U, count = 0U, docks = 0U, room;
     u8 dock[sizeof(home_dock)];
-    home_made = 0U;
+    home_made = home_made_of = 0U;
     if (storage_ready) {
         style = read_setting(SETTING_HOME_STYLE);
     } else {
@@ -116,6 +116,13 @@ static long menu_home_style(char *text) {
         length = append_text(text, length, i + 1U < docks ? " " : "\n");
     }
     home_made = 1U;
+    home_made_of = (u8)style;
+#ifdef LOOK_GROUPED_HOME
+    /* The shelf is called what the setting's value is. */
+    menu_node[HOME_SHELF].label = menu_setting[SETTING_HOME_STYLE].choice[style].label;
+    menu_node[HOME_SHELF].key = "menu-shelf";
+    menu_node[HOME_SHELF].kind = MENU_KIND_PAGE;
+#endif
     return (long)length;
 }
 
@@ -129,6 +136,12 @@ static __attribute__((unused)) int tile_is_empty(u32 row) {
     return tile_is_item(row) && menu_node[menu_row[row]].app[0] == HELD_TILE;
 }
 
+/* Whether Home still stands on the empty frames of the first picture. */
+static __attribute__((noinline, minsize)) int home_has_frames(void) {
+    return home_made && home_count && home_tile[0] >= HOME_TILE_FIRST &&
+           menu_node[home_tile[0]].app[0] == HELD_TILE;
+}
+
 /* A tile whose system or game the card has yet to show. A on it is kept by its
  * place, and done when the card has said what stands there. Any other button
  * lets it go. */
@@ -136,6 +149,28 @@ static __attribute__((noinline, minsize)) int tile_waits(u32 row) {
     return tile_is_item(row) &&
            (tile_is_empty(row) || (!storage_ready && item_on_row(row) >= ITEM_NODE &&
                                    item_on_row(row) < ITEM_SYSTEM));
+}
+
+/* What A was on while the card could not yet say: the tile's address, or for
+ * an empty frame the style it stood for. The press is by its place, and is
+ * dropped if something else stands there once the card has been read (the
+ * start archive's note can be older than the card). */
+static char held_tile[CATALOG_PATH_MAX_BYTES + 1U];
+static u8 held_style;
+
+static __attribute__((noinline, minsize)) void hold_press(u32 row) {
+    const char *address = menu_node[menu_row[row]].app;
+    u32 n = 0U;
+    for (; address[n] && n < CATALOG_PATH_MAX_BYTES; n++) held_tile[n] = address[n];
+    held_tile[n] = 0;
+    held_style = home_made_of;
+    held_press = row + 1U;
+}
+
+static __attribute__((noinline, minsize)) int held_is_there(u32 row) {
+    if (!tile_is_item(row) || tile_waits(row)) return 0;
+    if (held_tile[0] == HELD_TILE) return home_made && home_made_of == held_style;
+    return string_equal(menu_node[menu_row[row]].app, held_tile);
 }
 
 #endif

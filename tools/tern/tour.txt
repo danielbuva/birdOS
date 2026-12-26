@@ -44,11 +44,14 @@
 300 d
 600 a
 900 p 15-appearance
+300 d
 600 a
 900 p 16-tiles
+600 b
+300 d
+300 d
 600 r
 900 p 17-value-changed
-500 b
 600 b
 600 b
 900 s

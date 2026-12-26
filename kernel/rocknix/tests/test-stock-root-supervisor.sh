@@ -765,11 +765,19 @@ printf '10\n' >"$HANDOFF_ACTION"; stopped; left ''
 # Its game was chosen and runs. A supervisor that comes back now finds no action.
 rm "$HANDOFF_ACTION"
 early_menu_stopped; left ''
-for NAME in bird-menu/v1/plain-1.cpio.gz bird-menu/v1/start-picture-7.cpio.gz bird-releases/v1/bird-initramfs.cpio.gz; do
-	starts_with "$NAME"
-	stopped; left ''
-	LAUNCHER=/other/shelf; menu_crashed >/dev/null; left 'screen 60s --notice;'
+# Another start of ours under bird-menu is asked about too: it may carry a note of
+# Home (docs/MENU.md). 1: nothing to leave. 3: the note is out, no theme to name.
+for CODE in 1 3; do
+	printf 'import sys; open(__file__ + ".ran", "a").write(sys.argv[1] + "\\n")\nsys.exit(%s)\n' $CODE >"$THEMES"
+	for NAME in bird-menu/v1/plain-1.cpio.gz bird-menu/v1/home-style-7.cpio.gz; do
+		starts_with "$NAME"
+		stopped; left 'failed;'
+		LAUNCHER=/other/shelf; menu_crashed >/dev/null; left 'screen 60s --notice;failed;'
+	done
 done
+starts_with bird-releases/v1/bird-initramfs.cpio.gz
+stopped; left ''
+LAUNCHER=/other/shelf; menu_crashed >/dev/null; left 'screen 60s --notice;'
 rm "$START_SELECTOR"
 stopped; left ''
 LAUNCHER=/other/shelf
@@ -782,7 +790,7 @@ eval "$(sed -n '/^choose_launcher() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^
 choose() {
 	(
 		FIRST_FRAME=$TMP/frame HANDOFF_ACTION=$TMP/frame-action LAUNCHER=/ours
-		OUR_LAUNCHER=/ours MENU_NAME= MENU_PROGRAM= CONTENT_CLIENT=$TMP/menus THEMES=$TMP/themes.py
+		OUR_LAUNCHER=/ours MENU_NAME= MENU_PROGRAM= CONTENT_CLIENT=$TMP/menus THEMES=$TMP/themes.py HOME_RETRY=$TMP/home-retry
 		rm -f "$FIRST_FRAME" "$HANDOFF_ACTION"
 		[ "$1" = none ] || printf "$1" >"$FIRST_FRAME"
 		[ "$2" = none ] || printf "$2" >"$HANDOFF_ACTION"
@@ -815,6 +823,11 @@ rm "$TMP/themes.py.ran"
 echo "$TMP/outside" >"$TMP/theme-added"
 [ "$(choose 'added\n' '10\n')" = "$TMP/outside" ]
 [ ! -e "$TMP/themes.py.ran" ]
+# A changed Home that could not get into the start is asked for again.
+: >"$TMP/home-retry"
+[ "$(choose 'added\n' '10\n')" = "$TMP/outside" ]
+[ "$(cat "$TMP/themes.py.ran")" = home ]
+rm "$TMP/themes.py.ran" "$TMP/home-retry"
 # Removed while the handheld runs, with the page it opened.
 echo "$TMP/no-more" >"$TMP/theme-added"
 [ "$(choose 'added\n' '10\n')" = /ours ]
@@ -879,7 +892,7 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 # The menu's list is renewed after PortMaster only when Ports changed.
 eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^art_stop() {$/,/^}$/p;/^art_ask() {$/,/^}$/p' "$SUPERVISOR")"
 ART_ASK=$TMP/art-ask ART_GROUP=$TMP/art-group
-LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py
+LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py HOME_RETRY=$TMP/no-home-retry
 LIBRARY_CHANGED=$TMP/changed
 CLIP_SAVED=$TMP/clip-saved
 PORTS_FOLDER=$TMP/Ports LIBRARY_INDEX=$TMP/index.py LIBRARY_INDEX_LOG=$TMP/index.log LIBRARY_INDEX_DISABLE=$TMP/no-index
