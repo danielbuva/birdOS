@@ -53,6 +53,8 @@ def picture(game):
     from PIL import Image
     image = Image.open(io.BytesIO(fetch(game["folder"], game["cover"]))).convert("RGB")
     image.thumbnail(BOX, Image.Resampling.LANCZOS)
+    if os.environ.get("BIRD_COVERS_MARK"):  # pictures.py: find where a film shows covers
+        image = Image.new("RGB", image.size, (255, 0, 255))
     # BC1 takes whole blocks of four, and the small copy is a quarter.
     return image.resize((max(16, image.width // 16 * 16), max(16, image.height // 16 * 16)), Image.Resampling.LANCZOS)
 
