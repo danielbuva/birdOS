@@ -36,6 +36,9 @@ LOOKS = {
                ("text", 19, "ibm-plex-mono-500", None),
                ("note", 15, "ibm-plex-mono-500", None),
                ("lcd", 22, "silkscreen-400", None)),
+    "cormorant": (("big", 30, "silkscreen-400", None),
+                  ("text", 22, "silkscreen-400", None),
+                  ("note", 16, "silkscreen-400", None)),
 }
 
 
