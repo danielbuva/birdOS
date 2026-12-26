@@ -243,7 +243,9 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
             (run / "bird-launch-action").write_text("10\n")
         # One owner can release its own lease. Keep it in the test's group
         # so a canceled test also stops the owner.
-        owner = subprocess.Popen(["sh", "-c", f"sleep {seconds}; rm -f '{run}/lease'"], start_new_session=True)
+        owner = subprocess.Popen([sys.executable, "-c",
+                                  "import os, sys, time; time.sleep(float(sys.argv[1])); os.unlink(sys.argv[2])",
+                                  str(seconds), run / "lease"])
         ticks = Path(f"/proc/{owner.pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
         (run / "first-game").write_text(f"{owner.pid} {ticks} 0.57{result}\n")
         (run / "log").write_text("from the owner\n")
@@ -254,8 +256,9 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
             took = time.monotonic() - began
             alive = owner.poll() is None
         finally:
-            subprocess.run(["pkill", "-KILL", "-s", str(owner.pid)], timeout=20)
-            process_wait(owner, f"{name} detached first-game owner exit", group=True)
+            if owner.poll() is None:
+                owner.kill()
+            process_wait(owner, f"{name} first-game owner exit")
         assert not done.stderr.replace("Terminated", "").strip(), done
         read = lambda file: (run / file).read_text().split("\n")[:-1] if (run / file).exists() else []
         return took, alive, read("asked"), read("client"), done.stdout
