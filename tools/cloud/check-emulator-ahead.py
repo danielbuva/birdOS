@@ -6,7 +6,7 @@ usage: check-emulator-ahead.py [--keep DIR] [--fill-qemu Q] QEMU KERNEL BUSYBOX 
 The arguments and the emulated board are those of check-first-press.py, which also
 fills the card. Its presses go through the real menu, PID 1, bird-scope and bird-ready.
 
-  off   the first start, without Bird/dev/emulator-ahead: resting on every console
+  off   the first start, with Read ahead off (no Bird/state/read-ahead): resting on every console
         mounts nothing and reads nothing from the card
   on    with that file: consoles passed quickly are not read, resting on PSP mounts its
         part and reads its files, looking again reads nothing, and the menu goes on
@@ -34,7 +34,7 @@ UP, DOWN = "544", "545"
 
 HEAD, _, _ = base.REPORT.partition("wait_for 90 has")
 REPORT = HEAD + r"""
-DATA=/storage/bird-data SWITCH=$DATA/Bird/dev/emulator-ahead PART=/run/bird/packs/ppsspp
+DATA=/storage/bird-data SWITCH=$DATA/Bird/state/read-ahead PART=/run/bird/packs/ppsspp
 PACK=$(echo $DATA/Bird/runtime/*/packs/ppsspp.birdpack)
 sectors() { set -- $($B cat /sys/block/mmcblk0/stat); echo $3; }
 ahead() { $B grep -c "bird-ahead start" /run/bird/log/init; }
@@ -63,7 +63,7 @@ off)
 	say read $(($(sectors) - before)) sectors, asked $($B grep -c "bird-ahead" /run/bird/log/init)
 	mounted && end FAIL a part was mounted
 	[ $(ahead) = 0 ] || end FAIL it ran without its file
-	$B mkdir -p ${SWITCH%/*}; : >$SWITCH
+	$B mkdir -p ${SWITCH%/*}; echo on >$SWITCH
 	end OK ;;
 on)
 	resting >/dev/null || end FAIL no list of consoles
