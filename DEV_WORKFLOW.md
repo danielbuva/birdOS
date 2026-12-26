@@ -355,12 +355,10 @@ the empty request to `dev/boot-diagnostics.off` to disarm the full snapshot
 and move it back before a requested capture. These changes take effect on
 the next boot. The report checks marker presence at collection time.
 
-Volume Down recovery reads the fixed rocker before the disk check. The
-reader closes its result pipe before releasing evdev. PID 1 still waits
-for a complete sample. Missing or malformed replies use BusyBox, as do
-other input layouts and the Volume Up check in recovery. A shorter
-`init_recovery_mode` can shift time into `init_disk_select` while the
-card enumerates. Compare their sum per boot and check `storage_ready`.
+Build 22 and older also have `init_recovery_mode`, a look at Volume Down
+that took 2.7 ms on C. Without it that time can move into
+`init_disk_select` while the card is found. So compare their sum per
+start and check `storage_ready`.
 
 Within `init_check_disks`, `init_disk_select` ends at the stock
 “Checking disk(s)” message and `init_disk_check` runs from there until

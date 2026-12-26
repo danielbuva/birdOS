@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// bird-powerstate with the native charge policy. The readings come from the
+/// driver. A request to let the battery charge does not predict its next reading.
+namespace charging
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Cable { Out, Unknown, Configured, Powered, NoGadget, Negotiating }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Gate { Unknown, Auto, Inhibit }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Status { Charging, Discharging, Full, NotCharging, Unavailable }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Event { Start, CableChange, Gauge, Health, TenSeconds, Higher, Lower, Passthrough }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Policy {
+    pub limit: u64 = 80,
+    pub passthrough: bool = false,
+}
+
+@derive(Copy)
+pub struct Reading {
+    pub cable: Cable = .Out,
+    pub percent: u64 = 50,
+    pub observed: Gate = .Auto,
+    pub status: Status = .Discharging,
+    pub fault: bool = false,
+    pub driver_ready: bool = true,
+    /// The current attachment's observed USB input budget, in mA.
+    pub input: u64 = 500,
+    pub charger_detected: bool = false,
+    pub healthy_input: bool = true,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct State {
+    pub policy: Policy = .{},
+    pub online: bool = false,
+    pub ready: bool = false,
+    pub timer: bool = false,
+    pub last: u64 = 0,
+    /// The remembered decision and the request on this step. Unknown means
+    /// there has been no decision yet, or no write was needed on this step.
+    pub decision: Gate = .Unknown,
+    pub write: Gate = .Unknown,
+    pub status: Status = .Unavailable,
+    pub low: bool = false,
+    pub low_at: u64 = 35,
+    pub checked: bool = false,
+    pub input: u64 = 0,
+    pub saved: u64 = 0,
+    pub initial: bool = true,
+    /// Time in seconds. A wait starts at the first healthy observation.
+    pub cable_at: Option<u64> = .None,
+    pub good_at: Option<u64> = .None,
+}
+
+pub fn indicator(s: State) -> bool { s.status == .Charging }
+
+fn edit(p: Policy, event: Event) -> Policy {
+    let t = p
+    match event {
+        .Higher => { t.limit = if p.limit == 100 { 50 } else { p.limit + 5 } },
+        .Lower => { t.limit = if p.limit == 50 { 100 } else { p.limit - 5 } },
+        .Passthrough => { t.passthrough = !p.passthrough },
+        _ => {},
+    }
+    t
+}
+
+fn wanted(p: Policy, percent: u64, previous: Gate) -> Gate {
+    if p.passthrough || (p.limit < 100 && percent >= p.limit) { return .Inhibit }
+    if p.limit == 100 || percent <= p.limit - 2 { return .Auto }
+    previous
+}
+
+/// The charger gate and the USB input ceiling are separate decisions.
+@derive(Eq, Copy)
+enum Mode { LimitOnly, Normal, PreferBattery }
+
+fn budget(s: State, r: Reading, mode: Mode, now: u64) -> State {
+    let t = s
+    t.input = r.input
+    if r.input != 100 {
+        t.saved = 0
+        if s.cable_at is .Some(at) {
+            if now >= at + 10 { t.initial = false }
+        } else { t.initial = false }
+    }
+    let host = r.cable == .Configured
+    if host && t.saved > 500 { t.saved = 500 }
+    let over = host && r.input > 500
+    if mode == .PreferBattery {
+        t.good_at = .None
+        if r.input == 100 { return t }
+        t.saved = if over { 500 } else { r.input }
+        t.input = 100
+    } else if over {
+        t.input = 500
+    } else if mode == .LimitOnly {
+        t.good_at = .None
+        return t
+    } else if t.saved != 0 {
+        if r.cable == .Negotiating || (r.cable == .Powered && !r.charger_detected) ||
+           !r.healthy_input { return t }
+        t.input = t.saved
+        t.saved = 0
+    } else if t.initial {
+        if r.cable == .Negotiating || (!host && !r.charger_detected) || !r.healthy_input {
+            t.good_at = .None
+            return t
+        }
+        if t.good_at is .Some(at) {
+            if now < at + 10 { return t }
+        } else {
+            t.good_at = .Some(now)
+            return t
+        }
+        t.input = 500
+    } else { return t }
+    t.initial = false
+    t
+}
+
+fn disconnect(s: State, known: bool) -> State {
+    let t = s
+    t.online = false
+    t.last = 0
+    t.input = 0
+    t.saved = 0
+    t.initial = true
+    t.good_at = .None
+    t.timer = !known
+    if known { t.ready = true }
+    t
+}
+
+/// Each call brings a fresh sample. The native service can hear the gauge,
+/// notice an edit or cable, or take its own ten-second reading.
+pub fn step(s: State, event: Event, r: Reading, now: u64) -> State {
+    let t = s
+    t.checked = false
+    t.write = .Unknown
+    t.status = r.status
+    t.low = r.percent <= s.low_at || (s.low && r.percent == s.low_at + 1)
+    if event == .Gauge && (!s.online || s.last == r.percent) { return t }
+    if event == .Health && !s.online { return t }
+    t.checked = true
+    t.policy = edit(s.policy, event)
+    if event == .CableChange {
+        t.initial = true
+        t.good_at = .None
+        t.cable_at = .Some(now)
+    }
+    if r.cable == .Out || r.cable == .Unknown { return disconnect(t, r.cable == .Out) }
+    t.timer = true
+    let prior = if s.decision == .Unknown { r.observed } else { s.decision }
+    let gate = wanted(t.policy, r.percent, prior)
+    let fault = gate == .Auto && r.fault
+    if fault { gate = .Inhibit }
+    if gate != .Unknown && gate != r.observed {
+        if gate == .Auto && (r.observed == .Unknown || !r.driver_ready) {
+            return budget(t, r, .LimitOnly, now)
+        }
+        t.write = gate
+    }
+    t.decision = gate
+    t.last = r.percent
+    t.online = true
+    t.ready = true
+    let mode = if fault { Mode.LimitOnly }
+        else if !t.policy.passthrough && r.percent > t.policy.limit { Mode.PreferBattery }
+        else { Mode.Normal }
+    budget(t, r, mode, now)
+}
+
+/// Millivolts here, microvolts at the driver's files. Shutdown may lower the
+/// setting. The next start asks for 4200 until it reads back that high.
+pub fn shutdown_mv(p: Policy, current: u64, cell: u64) -> u64 {
+    let target: u64 = if p.passthrough || p.limit <= 85 { 4000 }
+        else if p.limit < 100 { 4100 } else { 4200 }
+    while target < current && cell > target + 120 { target += 100 }
+    if target < current { target } else { current }
+}
+
+pub fn startup_mv(current: u64) -> u64 {
+    if current > 0 && current < 4200 { 4200 } else { current }
+}

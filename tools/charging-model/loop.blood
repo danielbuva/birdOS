@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// The service and the charger it steers, together: what the service asks for is what it reads next time.
+/// Every order of cable, gauge, fault, the switch another program throws (deep sleep stops the
+/// charger, bird-deep.h) and a restart of the service.
+namespace charging
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct World {
+    pub s: State,
+    pub cable: Cable,
+    pub percent: u64,
+    pub gate: Gate,
+    pub fault: bool,
+    /// What the attachment gives, and the ceiling set now.
+    pub budget: u64,
+    pub input: u64,
+    /// Something happened that the service has not looked at yet.
+    pub unseen: bool,
+    /// Looks since then, up to four.
+    pub looks: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Act { Out, Charger, Host, Swap, Up, Down, FaultOn, FaultOff, Stopped, Restart, Look, Tick }
+
+/// All false is today's code. Each takes one rule out.
+@derive(Copy)
+pub struct Loop {
+    pub limit: u64 = 70,
+    /// The service trusts what it asked for and never reads the switch again.
+    pub no_reading: bool = false,
+    /// The budget is not remembered while the ceiling is down.
+    pub forget_budget: bool = false,
+}
+
+const NOW: u64 = 100
+
+/// Ages matter up to ten seconds, never the hour.
+fn older(at: Option<u64>, by: u64) -> Option<u64> {
+    if at is .Some(t) { return .Some(if t - by < NOW - 10 { NOW - 10 } else { t - by }) }
+    .None
+}
+
+fn look(m: Loop, w: World, event: Event, by: u64) -> World {
+    let t = w
+    let s = w.s
+    s.cable_at = older(s.cable_at, by)
+    s.good_at = older(s.good_at, by)
+    let observed = if m.no_reading && s.decision != .Unknown { s.decision } else { w.gate }
+    let r = Reading { cable: w.cable, percent: w.percent, observed, fault: w.fault, driver_ready: !w.fault,
+        input: w.input, charger_detected: w.cable == .Powered, healthy_input: true }
+    s = step(s, event, r, NOW)
+    if s.checked {
+        if s.write != .Unknown { t.gate = s.write }
+        if w.cable != .Out { t.input = s.input }
+        if m.forget_budget { s.saved = 0 }
+    }
+    t.s = s
+    // Only what a later look starts from.
+    t.s.status = .Unavailable
+    t.s.write = .Unknown
+    t.s.checked = false
+    t.s.low = false
+    t.s.input = 0
+    t.unseen = false
+    t.looks = if event == .TenSeconds { if w.looks < 4u8 { w.looks + 1u8 } else { w.looks } } else { 0u8 }
+    t
+}
+
+fn plug(w: World, cable: Cable, budget: u64) -> World {
+    World { cable, budget, input: budget, unseen: true, ..w }
+}
+
+impl verify.Named<Act> for Loop {
+    fn action_name(_m: Self, a: Act) -> str {
+        match (a) {
+            Act.Out => "the cable comes out",
+            Act.Charger => "a charger is plugged in",
+            Act.Host => "a computer is plugged in",
+            Act.Swap => "out and in again, faster than the notice",
+            Act.Up => "one percent more",
+            Act.Down => "one percent less",
+            Act.FaultOn => "the charger reports a fault",
+            Act.FaultOff => "the fault clears",
+            Act.Stopped => "another program stops the charger",
+            Act.Restart => "the service starts again",
+            Act.Look => "the service hears of it",
+            Act.Tick => "ten seconds",
+        }
+    }
+}
+
+impl verify.Model<World, Act> for Loop {
+    fn init(m: Self, mut out: Vec<World>) {
+        let s = State { policy: .{ limit: m.limit } }
+        out.push(look(m, World { s, cable: .Out, percent: m.limit, gate: .Auto, fault: false, budget: 0, input: 0,
+            unseen: true, looks: 0u8 }, .Start, 0))
+    }
+
+    fn actions(m: Self, w: World, mut out: Vec<Act>) {
+        if w.unseen {
+            out.push(Act.Look)
+            return
+        }
+        if w.cable == .Out {
+            out.push(Act.Charger)
+            out.push(Act.Host)
+        } else {
+            out.push(Act.Out)
+            out.push(Act.Swap)
+            out.push(Act.Stopped)
+            out.push(if w.fault { Act.FaultOff } else { Act.FaultOn })
+        }
+        // Also above the limit with the charger stopped: a gauge corrects itself, and a card can come from a fuller handheld.
+        if w.percent < 100 && w.percent < m.limit + 2 { out.push(Act.Up) }
+        if w.percent > m.limit - 3 { out.push(Act.Down) }
+        out.push(Act.Restart)
+        if w.s.timer { out.push(Act.Tick) }
+    }
+
+    fn step(m: Self, w: World, a: Act) -> Option<World> {
+        let t = w
+        match (a) {
+            Act.Out => { t = World { cable: .Out, budget: 0, input: 0, unseen: true, fault: false, ..w } },
+            Act.Charger => { t = plug(w, .Powered, 1500) },
+            Act.Host => { t = plug(w, .Configured, 500) },
+            Act.Swap => { t = plug(w, .Powered, 100) },
+            Act.Up => { t = look(m, World { percent: w.percent + 1, ..w }, .Gauge, 1) },
+            Act.Down => { t = look(m, World { percent: w.percent - 1, ..w }, .Gauge, 1) },
+            Act.FaultOn => { t = look(m, World { fault: true, ..w }, .Health, 1) },
+            Act.FaultOff => { t.fault = false
+                t.looks = 0u8 },
+            Act.Stopped => { t.gate = .Inhibit
+                t.looks = 0u8 },
+            Act.Restart => {
+                t.s = State { policy: w.s.policy }
+                t = look(m, t, .Start, 1)
+            },
+            Act.Look => { t = look(m, w, .CableChange, 1) },
+            Act.Tick => { t = look(m, w, .TenSeconds, 10) },
+        }
+        .Some(t)
+    }
+
+    fn check(m: Self, w: World, mut broken: Vec<verify.FailureId>) {
+        if w.unseen { return }
+        if w.cable == .Out {
+            if w.s.timer { broken.push(wrong("awake", move "no cable, and it still looks every ten seconds")) }
+            return
+        }
+        if !w.s.timer { broken.push(wrong("deaf", move "a cable is in and it never looks again")) }
+        if m.limit < 100 && w.percent >= m.limit && w.gate == .Auto { broken.push(wrong("cap", move "charging at the limit")) }
+        if w.cable == .Configured && w.input > 500 { broken.push(wrong("host", move "more than a computer's port may give")) }
+        if w.looks == 0u8 { return }
+        if (w.percent <= m.limit - 2 || m.limit == 100) && !w.fault && w.gate != .Auto {
+            broken.push(wrong("no-resume", move "below the limit, no fault, and not charging"))
+        }
+        if w.looks < 3u8 { return }
+        if w.percent > m.limit && !w.fault && w.input != 100 { broken.push(wrong("grid", move "above the limit and not on the battery")) }
+        if w.percent <= m.limit && !w.fault && w.input < 500 { broken.push(wrong("slow", move "a good cable left at 100 mA")) }
+    }
+}
+
+fn wrong(id: str, move what: str) -> verify.FailureId {
+    verify.FailureId.invariant(id, verify.FailureKind.Custom(what))
+}

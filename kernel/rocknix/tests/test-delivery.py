@@ -12,6 +12,7 @@ import shutil
 from pathlib import Path
 import ssl
 import subprocess
+from host_wait import read_with_deadline
 import sys
 import threading
 from types import SimpleNamespace
@@ -60,8 +61,9 @@ def https(directory, intercept=None):
                             no_proxy="127.0.0.1"):
                 yield f"https://127.0.0.1:{server.server_port}"
         finally:
-            server.shutdown()
-            thread.join()
+            read_with_deadline(server.shutdown, "delivery HTTPS server shutdown", 20)
+            thread.join(timeout=20)
+            assert not thread.is_alive(), "timed out waiting for delivery HTTPS server thread"
 
 
 def signed(payload, keys):
