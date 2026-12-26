@@ -52,6 +52,11 @@ static struct {
 static int ms_global[MS_GLOBALS];
 static u32 ms_mark_of, ms_serial;
 static int ms_stopped; /* a frame was cut short */
+/* The clock is not the program's fault: one late frame is left out, and only
+ * MS_LATE_MOST of them in a row stop it. Running out of work (MS_FUEL) does at once. */
+#define MS_LATE_MOST 5U
+static int ms_late;
+static u32 ms_lates;
 static struct { int from, to; u32 start, ms; u8 set; } ms_slot[MS_SLOTS];
 static char ms_dynamic[MS_TEXT];
 static u32 ms_dynamic_used;
@@ -59,6 +64,7 @@ static u64 ms_wake_at, ms_pressed_ms, ms_changed_ms;
 static int ms_moving;
 static int ms_fuel;
 static u64 ms_deadline;
+static int ms_most = MS_FRAME_MOST_MS; /* reader.c lowers it */
 
 /* No C library. */
 static void ms_clear(void *at, u32 bytes) {
@@ -81,7 +87,7 @@ _Static_assert(sizeof(ms_arity) == S_MIRROR + 1, "one for each");
 static int ms_load(const u8 *blob, u32 bytes) {
     const struct ms_head *h = (const struct ms_head *)(const void *)blob;
     u64 need;
-    ms.code = 0, ms.failed = 0, ms.started = 0;
+    ms.code = 0, ms.failed = 0, ms.started = 0, ms_lates = 0U;
     if (bytes < sizeof(*h) || h->magic != MS_MAGIC || h->version != MS_VERSION || h->words > bytes / 4U || h->strings > 4096U ||
         h->text > bytes || h->names > 1024U || h->globals > MS_GLOBALS || h->entry >= h->words || h->init >= h->words) return 0;
     need = sizeof(*h) + (u64)h->words * 4U + (u64)h->strings * 4U + (u64)h->names * sizeof(struct ms_name) + h->text;
@@ -119,6 +125,10 @@ static int ms_load(const u8 *blob, u32 bytes) {
 static void ms_find(void) {
     const struct pl_place *place = pl_place_named(pl_name("program", ""));
     const struct pl_picture *p;
+    /* A program comes from the start alone, which was tried before it was
+     * chosen (themes.py). The card's file brings pictures and letters only,
+     * and the start's program goes on over them. */
+    if (pl_pack.from_card) return;
     ms.code = 0;
     if (!PL_PROGRAMS || !place || place->item[0] < 0 || (u32)place->item[0] >= pl_pack.pic_count) return;
     p = &pl_pack.pics[place->item[0]];
@@ -375,7 +385,7 @@ static struct { u32 name, seconds; } ms_played[MS_PLAYED];
 static struct { u32 minutes; u8 known; } ms_system_played[MS_SYSTEMS_KEPT];
 static u32 ms_played_count;
 static u64 ms_played_all; /* seconds */
-static int ms_played_read;
+static int ms_played_read, ms_played_wanted;
 
 static u32 ms_path_name(const char *text) {
     u32 hash = 2166136261U;
@@ -412,10 +422,11 @@ static void ms_total_line(const char *line) {
     (void)ms_seconds_of(ms_path_name(at), (u32)seconds);
 }
 
-/* Read once, when a program first asks and applications are ready: nothing of
- * it is near the start. It is what Playtime has added up, so a game of this
- * very boot may not be in it yet. 0: not read yet. */
-static int ms_read_played(void) {
+/* Read once, after a program first asked and applications are ready: nothing of
+ * it is near the start, and it is between frames, not inside one. It is what
+ * Playtime has added up, so a game of this very boot may not be in it yet.
+ * 0: not yet. */
+static int ms_fetch_played(void) {
     static char buffer[4096];
     u32 have = 0U;
     long fd, got;
@@ -442,6 +453,12 @@ static int ms_read_played(void) {
     }
     sys_close((int)fd);
     return 1;
+}
+
+/* In a frame: what there is, and a note that it is wanted. */
+static int ms_read_played(void) {
+    ms_played_wanted = 1;
+    return ms_played_read;
 }
 
 static u32 ms_item_seconds(u32 item) {
@@ -673,7 +690,7 @@ static int ms_run(u32 pc, u64 now) {
         u32 word, op;
         int arg;
         if (pc >= ms.words || --fuel < 0) return 0;
-        if (!(++tick & 1023U) && boot_ms() > ms_deadline) return 0;
+        if (!(++tick & 1023U) && boot_ms() > ms_deadline) return ms_late = 1, 0;
         word = ms.code[pc++], op = word & 255U, arg = (int)word >> 8;
         switch (op) {
         case MS_PUSH: MS_PUSHV(arg); break;
@@ -743,7 +760,7 @@ static int ms_run(u32 pc, u64 now) {
             sp -= count, ms_fuel = fuel - 40;
             result = ms_call_out(id, stack + sp, now);
             fuel = ms_fuel; /* it takes what it cost */
-            if (!(++tick & 63U) && boot_ms() > ms_deadline) return 0;
+            if (!(++tick & 63U) && boot_ms() > ms_deadline) return ms_late = 1, 0;
             MS_PUSHV(result);
         } break;
         default: return 0;
@@ -754,16 +771,27 @@ static int ms_run(u32 pc, u64 now) {
 #undef MS_BINARY
 }
 
-/* One frame of the theme's own. 0: it was stopped; what it drew stays. */
+/* One frame of the theme's own. 0: nothing to show; it is stopped when
+ * ms.failed, else it was only late and is asked again. */
 static int ms_frame(u64 now) {
     ms_dynamic_used = 0U, ms_wake_at = 0U, ms_moving = 0;
-    ms_fuel = MS_FUEL, ms_deadline = boot_ms() + MS_FRAME_MOST_MS; /* for init and the frame together */
+    ms_fuel = MS_FUEL, ms_deadline = boot_ms() + (u64)ms_most; /* for init and the frame together */
     ms_way.on = 0;
+    ms_late = 0;
     if (!ms.started) {
         ms.started = 1;
-        if (!ms_run(ms.init, now)) ms.failed = 1;
+        if (!ms_run(ms.init, now)) {
+            if (ms_late) ms.started = 0; /* from the beginning next time */
+            else ms.failed = 1;
+        }
     }
-    if (!ms_run(ms.entry, now)) ms_stopped = 1, ms.failed = 1;
+    if (!ms_late && !ms_run(ms.entry, now) && !ms_late) ms_stopped = 1, ms.failed = 1;
+    if (ms_late) {
+        if (++ms_lates >= MS_LATE_MOST) ms_stopped = 1, ms.failed = 1;
+        ms_wake_at = now + 30U, ms_moving = 0;
+        return 0;
+    }
+    ms_lates = 0U;
     return !ms.failed;
 }
 
