@@ -352,7 +352,7 @@ static void draw_page(void)
     kit_page("VULKAN");
     kit_text_cut(24, 80, 400, 2, KIT_TEXT, chip_name);
     kit_text(24, 106, 2, KIT_QUIET, driver);
-    kit_text_wrap(24, 180, 390, 2, KIT_TEXT, "Ports that ask for Vulkan find it from now on.");
+    kit_text_wrap(24, 180, 390, 2, KIT_TEXT, "For ports that need Vulkan. They find it from build 22 on.");
     kit_text_wrap(24, 250, 390, 2, KIT_QUIET, "This is an experiment. Some games will not start, or draw wrong pictures.");
     kit_help("A RUN THE CHECKS   B BACK");
 }
@@ -399,8 +399,8 @@ int main(void)
     /* What a port gets from birdOS (tools/system/bird-app-run.h) */
     snprintf(path, sizeof(path), "%s/lib/driver.json", getenv("BIRD_APP") ? getenv("BIRD_APP") : ".");
     setenv("VK_DRIVER_FILES", path, 0);
-    if (home)
-        setenv("MESA_SHADER_CACHE_DIR", home, 0);
+    snprintf(path, sizeof(path), "%s/shaders", home ? home : "/tmp");
+    setenv("PANVK_CACHE_DIR", path, 0);
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER))
         fail("SDL", 0);
     window = SDL_CreateWindow("Vulkan", 0, 0, KIT_W, KIT_H, SDL_WINDOW_VULKAN | SDL_WINDOW_FULLSCREEN_DESKTOP);

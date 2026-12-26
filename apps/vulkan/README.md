@@ -8,7 +8,9 @@ port opens.
 **State.** On a handheld (build 20, kernel 7.0.11) the driver passed all five checks of
 [check.c](check.c), the page ran in a window at 60 pictures a second, and RT64's shaders compiled:
 the first time 13.9 s for the general one and 0.6 s for the common ones, afterwards 15 and 7 ms,
-because they are kept. The hook for ports and a real recomp have run on a computer only.
+because they are kept. The start screen of Zelda 64: Recompiled 1.2.2 stood there for two minutes
+(215 MB while its shaders were compiled, 53 MB with kept ones). The hook for ports has run on a
+computer only: build 20 starts every port through run-content.sh, which didn't know it.
 In no build and not in the store's list.
 
 ## What is in it
@@ -60,7 +62,7 @@ export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:${VK_DRIVER_FILES%/lib/*}/recomp
 Without that window the player's game file has to lie in the recomp's folder already. Zelda 64:
 Recompiled 1.2.2 takes `mm.n64.us.1.0.z64` beside the program when there is a `portable.txt` too (read
 in its source, not tried). **It deletes a file that isn't exactly that version**, so it must only
-ever get a copy. Without a game its own start screen appears, in emulation with a software driver.
+ever get a copy.
 
 ## Build and try
 
@@ -74,4 +76,6 @@ tried one step at a time. 6 also times 4,000 draws.
 
 1. The package itself: opened from Tools, left with B, and its hook with a port of each kind.
 2. Ordinary ports with the app installed: they get its SDL too.
-3. A recomp's start screen, then a recomp with a game.
+3. A recomp with a game.
+4. Khronos' [Vulkan tests](../../tools/cloud/vulkan-cts/README.md). In emulation all 3,000 end
+   without a crash, which says nothing about right pictures.
