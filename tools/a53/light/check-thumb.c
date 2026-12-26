@@ -217,6 +217,40 @@ static int compare(struct Machine *a, struct Machine *b, unsigned op, unsigned f
     return 3;
 }
 
+// A store that overlaps the instruction stream must leave both prefetched
+// words alone. A later fetch must see the new word. Use the same address
+// for both runs so the full CPU comparison still includes activeRegion.
+static int check_fetch(Run run[2][2])
+{
+    struct Machine m, old;
+    const unsigned store = 0xe5820000; // str r0, [r2]
+    for (unsigned target = 1; target <= 4; ++target) {
+        for (int side = 0; side < 2; ++side) {
+            init_arm(&m, store, 0, 12, false);
+            CPU *c = &m.cpu;
+            for (unsigned i = 0; i < 16; ++i) m.words[i] = 0xe1a00000; // nop
+            m.words[0] = store;
+            c->memory.activeRegion = m.words;
+            c->memory.activeNonseqCycles32 = c->memory.activeSeqCycles32 = 0;
+            c->gprs[ARM_PC] = 0x03000004;
+            c->prefetch[1] = m.words[1];
+            c->gprs[0] = 0xe3a03077; // mov r3, #0x77
+            c->gprs[2] = 0x03000000 + target * 4;
+            c->gprs[3] = 0x11;
+            run[side][1](c);
+            if (m.words[target] != 0xe3a03077 || c->gprs[3] != (target <= 2 ? 0x11 : 0x77)) {
+                fprintf(stderr, "prefetch mismatch in core %d at word %u\n", side, target);
+                return 3;
+            }
+            if (!side) memcpy(&old, &m, sizeof m);
+        }
+        int rc = compare(&old, &m, store, 0, target, 12, NULL);
+        if (rc) return rc;
+    }
+    puts("PASS stores over two prefetched words and two future instructions");
+    return 0;
+}
+
 static int check_arm(Run run[2][2], Run raiseIRQ[2], const char *fault)
 {
     // Repeat specific instructions on both sides of a page boundary and
@@ -284,7 +318,10 @@ int main(int argc, char **argv)
             return 1;
         }
     }
-    if (arm) return check_arm(run, raiseIRQ, fault);
+    if (arm) {
+        int rc = check_fetch(run);
+        return rc ? rc : check_arm(run, raiseIRQ, fault);
+    }
     unsigned tests = 0;
     for (unsigned op = 0; op < 65536; op++)
     for (unsigned flags = 0; flags < 16; flags++)
