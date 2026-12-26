@@ -548,7 +548,8 @@ drop what nothing refers to. Linux has the option for other processors, not for 
 so it stays: exception and alternative tables, initcalls, boot parameters, firmware names, the clock and interrupt tables. It also saves 0.5 MB of RAM.
 
 **`a53_plain`** ([patch](../tools/system/a53-plain.patch)) leaves out the second form of each atomic and each register read. Linux keeps both and picks one
-at the start. A Cortex-A53 has only the plain atomics, and this board's interrupt controller is a GIC-400.
+at the start. A Cortex-A53 has only the plain atomics, and this board's interrupt controller is a GIC-400. So a check
+starts the kernel on QEMU's `virt,gic-version=2`: with version 3 it stops before it can say why.
 
 **`on_demand`** ([list](../kernel/rocknix/trim/bird-on-demand.config), [what it changes](../kernel/rocknix/trim/expected/on-demand.tsv)) makes a module of what no start uses
 before the menu and somebody may use later. Nothing is lost. Linux loads the module when it is first asked for:

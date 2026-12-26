@@ -37,7 +37,7 @@ def run(work, ram, extra, image_bytes):
     after it compared the Image, selector, archive and device tree in place and
     booti accepted the Image. A real build's kernel then starts on a machine
     that is not a handheld, so there is nothing more to wait for."""
-    cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+    cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=2", "-cpu", "cortex-a53",
            "-m", str(ram), "-smp", "2", "-nodefaults", "-nographic", "-icount", "shift=0",
            "-serial", "stdio", "-nic", "none", "-kernel", "entry"]
     for name, addr in (("extra", extra), ("payload", 0x4a000000), ("disk", 0x58000000), ("ref", 0x56000000)):

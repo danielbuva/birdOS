@@ -415,7 +415,7 @@ install -m644 /import/import_os_saves.py /import/import_screen.py /import/reloca
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
-    -I/contract -o usr/bin/bird-standby /recipe/bird-standby.c
+    -I/contract -I/kit/launcher -o usr/bin/bird-standby /recipe/bird-standby.c
 # Screen limits (docs/PLAYTIME.md). Runs only with that app and a limit set.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
@@ -497,6 +497,8 @@ case $2 in console-full|console-multilib) notices+=(--tree "port libraries=/work
 /usr/bin/python3 -B /recipe/licenses.py usr/share/bird-licenses --inputs /inputs "${notices[@]}" \
     --front /recipe/credits.txt --front /own/LICENSING.md --front /own/LICENSE
 for core in /work/cores/core-*; do cp -a --no-preserve=ownership "$core/usr/." usr/; done
+# image.sh made them for this driver.
+if [[ -d $vendor/n64-ready ]]; then install -Dm644 -t usr/lib/n64-ready "$vendor"/n64-ready/*.foz; fi
 test "$(find usr/lib/libretro -name '*_libretro.so' | wc -l)" = "$(awk '$4=="."{n++} END{print n}' /recipe/cores.lock)"
 for file in usr/bin/{retroarch,mpv,bird-kiosk,evtest,nm-online,iwctl,pactl,wpctl} \
     usr/lib/{openssh/sftp-server,iwd,systemd/systemd} usr/sbin/{ip,sshd,rfkill,NetworkManager}; do

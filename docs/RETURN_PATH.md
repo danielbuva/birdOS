@@ -295,7 +295,7 @@ yet, not tried on a handheld.
 | Leave that game again | A second claim, written after the first |
 | Keep an earlier state in a slot | Moves into the writer, which copies it there: exFAT can [lose a renamed file](../tools/save-model/README.md#power-cuts). No room for the copy keeps the old state and leaves the new one in RAM |
 | Shut down | Screen off at once, then wait for writers, then power off. A failed save still refuses |
-| A save failed and the handheld stays on | Once, after the next game ends (at once if RetroArch itself could not write it): A SAVE IS NOT ON THE CARD, with the game's name, unless a later save of that game is still being written. Before, only a power off said so |
+| A save failed and the handheld stays on | From build 24 on the menu says at once: "A save is not on the card" ([toast](MENU.md#the-toast)). And once, after the next game ends (at once if RetroArch itself could not write it): A SAVE IS NOT ON THE CARD, with the game's name, unless a later save of that game is still being written. Before, only a power off said so |
 | Standby | Writers are outside the game's scope and keep running. Timed power-off waits |
 | Too little free RAM for the copy | Save before leaving, as today, with the longer kill limit |
 | Power lost before the sync | The old state remains. The exposed time is no longer than today, and faster compression shortens it |
@@ -426,9 +426,13 @@ our start script removed the helper first, so it never came through in 13 exits 
 
 ## The menu first
 
-A port that saves for two seconds needs those two seconds, but the person doesn't. **Off:** it works
-only while `/run/bird/menu-first` exists. [Tried on C](#the-menu-first-on-c) with test ports and two real ones. Ports only. A PSP and a DS game have the same compositor and could follow; RetroArch has its [own
-way](#saving-behind-the-menu).
+A port that saves for two seconds needs those two seconds, but the person doesn't. **Off:** only a card with the file `Bird/dev/menu-first` has it, for ports and PSP
+games. [Tried on C](#the-menu-first-on-c) with test ports and two real ones. The game's owner looks for that file before the game starts, and makes
+`/run/bird/menu-first`. "Port" stands for both from here on.
+
+**Why a PSP game and not a DS game.** Leaving a PSP game takes 236 ms on C, a DS game 67 (build 22, ten exits each, medians). A PSP game leaves its position in
+memory before it ends, and `bird-scope exit` starts [the writer](#saving-behind-the-menu) for it once the game has gone, as the game's owner does otherwise. A
+power off waits for both. A DS game has the same compositor and could follow. RetroArch has [its own way](#saving-behind-the-menu).
 
 **What happens** ([bird-behind.h](../tools/system/bird-behind.h), all of it inside `bird-scope exit`, the program that the exit buttons start):
 
@@ -501,7 +505,7 @@ another runtime was on the card.
 **Measured on C** (build 21, by hand, four times with two real ports): the menu's picture was on the panel 12.1 to 18.7 ms after the port lost the display, with
 no picture between the two, and the ports lived on and could take the display back. Not measured: from the buttons to a usable menu.
 
-`test-menu-first.py` runs the real owner and the real exit program through its twelve cases, `test-shutdown-open-game.py` restarts and switches off
+`test-menu-first.py` runs the real owner and the real exit program through its fourteen cases, one with a PSP game that leaves a position, `test-shutdown-open-game.py` restarts and switches off
 behind a closing port, `test-bird-gain.py` mutes with a real sound server, and `test-bird-kiosk.sh` asks the real compositor. What only a unit can show:
 the real panel, a real controller file, how the menu feels beside a port that saves, and memory with both open.
 
@@ -548,5 +552,7 @@ the real panel, a real controller file, how the menu feels beside a port that sa
     shows what the large pages do. They must not make a single exit slower than the old range, which could happen when memory is in pieces: try it after an hour
     of play too. Resume must continue at the last picture every time.
 12. **Ports**: done on C, [above](#who-is-asked). Left: a port with a display program of its own, and one real port played, saved and left by a person.
-13. **[The menu first](#the-menu-first)**: [done on C](#the-menu-first-on-c) with build 21 and the new files in memory. Left for the build that has them: ten exits with
-    `/run/bird/menu-first`, one port with .NET, and while one still closes, another game chosen and taken back.
+13. **[The menu first](#the-menu-first)**: [done on C](#the-menu-first-on-c) with build 21 and the new files in memory. Left for the build that has it: ten exits, one port
+    with .NET, one that saves for long, and while one still closes, Power off chosen in the menu, and another game chosen and taken back. If a byte is lost, it goes off again.
+    A PSP game before that, with the files in memory: ten exits each way, its own save and its position whole each time, the same game again at once, and a restart
+    while it closes.

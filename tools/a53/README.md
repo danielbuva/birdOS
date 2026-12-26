@@ -378,6 +378,12 @@ in each piece of work and one of them has more than 1,024 indices, for which one
 by one: about 0.7 ms (computed from two samples, no chip has run the repair yet). So count what a real game sends first, the
 sizes of its draws and of its pieces of work, and give the test the same mix. `BIG=3000 vk-draws port 100 14` does.
 
+**Measure the file that ships.** Counts, flags and even the name of the build folder decide what the compiler does with a
+[profile](../../docs/MESA_COUNTED.md#new-counts). A lab build did 16 to 42% less work than today's driver, the real one 11 to 36%, and nothing but
+a count of instructions of the real file showed it. So a gain is only claimed from the build's own file, and every build from
+counts reads its log for functions that got none. `gambatte` and the four other counted cores can't have this fault: they
+are counted and built in the same folder with the same flags.
+
 [test-a53-gpu-reads.py](../../kernel/rocknix/tests/test-a53-gpu-reads.py) checks the counting and the prices.
 
 ## Trying many forms of one function
@@ -437,6 +443,11 @@ This omits work replaced by model hooks, including timer loops.
 `h_spl_load_read`. `read_to_bl31_visits` includes that instruction and
 all later work through handoff. The matching delay totals and ordered
 `before_read_waits_us` list distinguish setup waits from reads.
+`barriers` counts the DMB, DSB and ISB among them. `readl` and `writel` hide a DMB each: a card read by
+descriptors runs 24 of them and 3 more for every piece, and an instruction count doesn't price that.
+A loader that goes on with the boot ROM's card session (`keeps_rom_session`) is replayed on the path where it has to start
+the card anew, with 400 kHz and ACMD41. An ordinary start does less, so don't take that part as its cost.
+A loader with `spl:fixed-places` counts its first read at `mmc_bread`. The replay of that kind hasn't been tried yet.
 `fit_fifo_words` counts CPU reads at the FIFO for the firmware sectors,
 excluding the short data replies during card setup. `fit_dma_bytes` counts
 the bytes written by the simulated controller through the linked SPL's

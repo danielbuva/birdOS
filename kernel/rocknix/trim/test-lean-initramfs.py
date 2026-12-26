@@ -200,7 +200,7 @@ system_busybox chmod 0644 /bird-check
         overlay.write_bytes(data + bytes(-len(data) % 512))
         # Any failed check kills PID 1. panic=0 keeps the failed VM stopped
         # until the timeout, so only an actual guest power-off succeeds.
-        subprocess.run([qemu, "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+        subprocess.run([qemu, "-machine", "virt,gic-version=2", "-cpu", "cortex-a53",
                         "-m", "512", "-smp", "2", "-nodefaults", "-nographic",
                         "-nic", "none", "-kernel", str(image), "-initrd", str(overlay),
                         "-append", "rdinit=/bird-check panic=0"], check=True, timeout=15,

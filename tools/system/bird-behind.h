@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* The menu first: a port that was left closes behind the menu (docs/RETURN_PATH.md).
- * Part of bird-scope.
+/* The menu first: a port or a PSP game that was left closes behind the menu
+ * (docs/RETURN_PATH.md). Part of bird-scope. "Port" below means both.
  *
  * `bird-scope exit` asks the port, as always, and stays the only one who waits for it,
  * ends one that hangs and cleans up. Only the order changes. In the same moment the
@@ -14,15 +14,13 @@
  *
  * The owner holds a lock on the file for as long as it works. A free lock means that it
  * died: whoever needs the port gone takes over (`bird-scope closed`) and counts on from the
- * same request. Without the file MENU_FIRST all of this is one name that isn't there. */
+ * same request. The game's owner makes the file MENU_FIRST, today only on a card that asks
+ * for it (bird-run.h). Without it all of this is one name that isn't there. */
 #include <linux/input.h>
 #include <sys/ioctl.h>
 #include <sys/syscall.h>
 
 #define CLOSING BIRD_RUN "/content-runner-closing.state"
-#ifndef MENU_FIRST
-#define MENU_FIRST BIRD_RUN "/menu-first"
-#endif
 #ifndef GAIN_PROGRAM
 #define GAIN_PROGRAM "/usr/bin/bird-gain"
 #endif
@@ -177,12 +175,14 @@ static int closing_publish(const struct lease *l, const char *path, unsigned lon
 }
 
 /* Before the request, for the exit chord only: what may still refuse. Returns the
- * compositor's answer to come, or -1: then the menu waits for the port. */
+ * compositor's answer to come, or -1: then the menu waits for the port. The buttons'
+ * program can't see an emulator that was mounted after it started. What it leaves is
+ * written from here, so without everybody's view of the mounts nothing comes first. */
 static int menu_first_ask(const struct scope *s, const struct lease *l)
 {
     char procs[160];
     if (!l || access(MENU_FIRST, F_OK) || present(CLOSING) || !native_procs(s, procs) ||
-        !buttons_end(procs) || (behind.runner = runner_open(l->token)) < 0)
+        !common_view() || !buttons_end(procs) || (behind.runner = runner_open(l->token)) < 0)
         return -1;
     int fd = kiosk_ask();
     if (fd >= 0 && !setenv("PULSE_SERVER", "unix:/run/0-runtime-dir/pulse/native", 0))

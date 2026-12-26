@@ -4,6 +4,7 @@
 #define LOOK_NAME "sparrow"
 #define LOOK_CODE "basics/basics.h"
 #define BASICS 3
+#define LOOK_HOME_DEFAULT HOME_STYLE_GAMES
 #define LOOK_PICTURES 2
 #define LOOK_MOVES 1
 #define LOOK_OWNS_LEFT_RIGHT (view != VIEW_CHOICES)

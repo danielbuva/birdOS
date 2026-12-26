@@ -69,6 +69,7 @@ are on the handhelds, but most have not been opened there.
 - **Seven more languages.** Native speakers have not checked them yet.
 - **A quick panel** on Menu from anywhere in the menu.
 - **The D-pad as a left stick** with Menu + X, for N64 games and ports with a cursor.
+- **WarioWare: Twisted! and other tilt games** turned with the left stick, no setting.
 - **Carry on where you left off** after holding Power in a game, or start in your
   last game every time.
 - **Your saves come with you** when you change a game's emulator.

@@ -7,8 +7,8 @@ import subprocess
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
-FAVORITES = ["/storage/roms/GBA/Apotris.gba", "/storage/roms/SNES/Skipp and Friends.sfc",
-             "/storage/roms/GB/Deadeus.gb", "system:GAME BOY ADVANCE", "/storage/roms/MD/Old Towers.md",
+FAVORITES = ["/storage/roms/GBA/Metroid Fusion.gba", "/storage/roms/SNES/Chrono Trigger.sfc",
+             "/storage/roms/GB/Pokemon Red Version.gb", "system:GAME BOY ADVANCE", "/storage/roms/MD/Gunstar Heroes.md",
              "listen:EVENING TAPES", "read:FIELD GUIDES", "watch:HOME FILMS"]
 
 

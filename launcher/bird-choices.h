@@ -242,6 +242,8 @@ static void choices_behind(u32 *under_view, u32 *under_selection) {
     *under_selection = choices.selection;
 }
 
+static u32 choices_item(void) { return choices.item; }
+
 static const char *choices_note(void) {
     if (choices.failed) return menu_word[WORD_NOT_SAVED];
     if (!selection) {
