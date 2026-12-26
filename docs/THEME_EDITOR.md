@@ -47,7 +47,9 @@ words on its face in place of each row's picture.
 
 ## What it cannot make
 
-* Pictures or words turned, tilted or bent: cover shelves and wheels in perspective, page turns.
+* Curved or bent surfaces, such as a page turning. (Words and pictures can be turned and stretched, and a
+  picture or a game's picture laid into any four corners. This is flat mapping, not true perspective, and
+  glide of an angle is in whole steps. Letters in the menu's own lettering for other scripts stay straight.)
 * Effects worked out pixel by pixel, such as liquid, wax, water or ripples.
 * Zooming or sliding the whole screen as it was.
 * Anything from data the program is not given: hours played, sightings, several games' pictures of different systems.

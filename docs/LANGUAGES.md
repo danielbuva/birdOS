@@ -84,7 +84,9 @@ launcher's font. Without a line in
 is marked so** (2026-12-26): French, German, Italian, Russian, Chinese (simplified), Japanese and Korean say
 `NOT CHECKED BY A READER YET` under the menu's row and on the Language screen. Spanish and Brazilian Portuguese carry
 no mark, though no native speaker has read them either. The names of the four that don't use our letters are written
-in English, because a language's glyphs are only there once it is in use.
+in English, because a language's glyphs are only there once it is in use. The Language screen shows their own name
+beside it as well, as a small picture built into that program (`tools/language-names.py`), so nothing is loaded and
+the start reads nothing.
 
 Russian letters are five by seven like ours. Chinese, Japanese and Korean are 12 by 12, drawn at two screen dots
 each, and take two letter cells, so a row holds nine. For a reader to judge: the wide characters stand apart, the
