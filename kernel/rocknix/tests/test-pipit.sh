@@ -17,7 +17,8 @@ timeout 300 python3 -B "$ROOT/tools/look/demo.py" pipit "$TMP/out" >"$TMP/log" 2
 grep -q 'frame .* 14-manage-page' "$TMP/log" || { tail -20 "$TMP/log"; echo "pipit: the tour did not finish"; exit 1; }
 # Still, two pictures apart; then a walk forward.
 printf '2000 p a\n3000 p b\n100 j 0,-1800\n600 j 0,0\n600 p c\n' >"$TMP/walk.txt"
-timeout 300 python3 -B "$ROOT/tools/look/demo.py" pipit "$TMP/walk" "$TMP/walk.txt" >/dev/null 2>&1
+# The two still pictures are compared, so the film is kept without loss.
+BIRD_FILM_CRF=0 timeout 300 python3 -B "$ROOT/tools/look/demo.py" pipit "$TMP/walk" "$TMP/walk.txt" >/dev/null 2>&1
 differ() { # pixels that differ clearly (the video's noise does not)
 	for f in "$1" "$2"; do ffmpeg -loglevel error -i "$f" -f rawvideo -pix_fmt rgb24 "$f.raw" -y; done
 	python3 -c 'import sys; a, b = (open(p, "rb").read() for p in sys.argv[1:]); print(sum(abs(x - y) > 16 for x, y in zip(a, b)))' "$1.raw" "$2.raw"
