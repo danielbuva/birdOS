@@ -184,6 +184,9 @@ screen, idle priority, Wi-Fi held, ended by a game or any app and started again 
 the run back. When it is done, the menu says BOX ART FINISHED once. Video clips are only made with the app open. With
 REPLACE OLD ART on, a run that was cut short fetches the same pictures again.
 
+If the card fills up, the scraper stops making pictures. It keeps the last complete table and tries the same list
+of games again after you make room. A run that could not open a store or finish its last table does not count as done.
+
 ## Screenshots
 
 A second picture for each game, of the game in play. **Off unless somebody turns it on**: it takes card space.

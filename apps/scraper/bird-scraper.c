@@ -87,7 +87,7 @@ static struct game *games;
 static int game_count, system_count;
 static bool shots;                      /* HOME/shots says "on" */
 static int shots_failed;
-static struct { char directory[40]; const char *label; const struct match_system *match; int first, count; bool open; struct store store; } *systems;
+static struct { char directory[40]; const char *label; const struct match_system *match; int first, count; _Atomic bool open; struct store store; } *systems;
 static const char *roms, *files, *state;
 
 /* Everything below is shared, under this lock. */
@@ -106,6 +106,14 @@ static struct cell wall[WALL_COLUMNS * WALL_ROWS];
 static unsigned wall_in, wall_out;
 static CURLM *multi;
 static int wake_screen = -1;
+
+/* With the lock held. Stop accepting new work. The keeper still tries to
+ * publish what fit before the card filled up. */
+static void card_full(void)
+{
+    full = true;
+    stop = true;
+}
 
 static const char *env(const char *name, const char *other)
 {
@@ -879,7 +887,7 @@ static void describe(int g, const char *stem, const struct match_answer *a)
         return;
     if (!store_add(s, &about, sizeof(about), &at)) {
         pthread_mutex_lock(&lock);
-        full = true;
+        card_full();
         pthread_mutex_unlock(&lock);
         return;
     }
@@ -1034,6 +1042,7 @@ static void *plan(void *unused)
     int *seen = calloc(wanted_buckets(), sizeof(*seen));
     struct locals *own = calloc((size_t)system_count + 1, sizeof(*own));
     bool *later = calloc((size_t)game_count + 1, 1);
+    bool opened = false;
     (void)unused;
     if (!seen || !own || !later)
         goto out;
@@ -1042,6 +1051,7 @@ static void *plan(void *unused)
         if (!systems[s].open)
             goto out;
     }
+    opened = true;
     mark_first("favorites.txt");
     mark_first("recent.txt");
     /* Names first: they cost no reading, so pictures come at once. */
@@ -1060,6 +1070,8 @@ static void *plan(void *unused)
         }
 out:
     pthread_mutex_lock(&lock);
+    if (!opened)
+        card_full();                  /* the next run must try this catalog again */
     planned = true;
     pthread_cond_broadcast(&network_wake);
     pthread_cond_broadcast(&makers_wake);
@@ -1134,7 +1146,7 @@ static void *maker(void *unused)
             if (!store_add(&systems[j->system].store, p.blocks, p.size, &e)) {
                 fprintf(stderr, "card: %s\n", strerror(errno));
                 pthread_mutex_lock(&lock);
-                full = true;
+                card_full();
                 pthread_mutex_unlock(&lock);
                 free(p.blocks);
                 finish(j, &e, true);
@@ -1161,7 +1173,7 @@ static void *keeper(void *unused)
             for (int s = 0; s < store_count(); s++)
                 if (systems[s].open && !store_keep(&systems[s].store)) {
                     pthread_mutex_lock(&lock);
-                    full = true;
+                    card_full();
                     pthread_mutex_unlock(&lock);
                     tell_screen();
                 }
@@ -1625,7 +1637,7 @@ static int screen(void)
             kit_progress(338, over ? 1 : settled, over ? 1 : game_count ? game_count : 1);
             if (over && !game_count)
                 line(364, 3, KIT_TEXT, "NO GAMES ON THIS CARD YET");
-            else if (over && !nothing && !bad)
+            else if (over && !nothing && !bad && !is_full)
                 line(364, 3, KIT_GOOD, got == 1 ? "YOUR GAME HAS A PICTURE" : "ALL %s GAMES HAVE A PICTURE", number(got));
             else
                 line(364, 3, over ? KIT_GOOD : KIT_TEXT, "%s OF %s GAMES", number(got), number(game_count));
@@ -1680,7 +1692,7 @@ static int screen(void)
             return 1;                   /* the settings, then from the top */
         if (e.type == KIT_PRESS && e.code == KIT_X && !over && !problem)
             return 3;                   /* stop: what is done is kept */
-        if (e.type == KIT_PRESS && e.code == KIT_X && over && (nothing || bad)) {
+        if (e.type == KIT_PRESS && e.code == KIT_X && over && !is_full && (nothing || bad)) {
             if (show_missing())
                 return 0;
             fresh = true;
@@ -1915,7 +1927,13 @@ int main(int argc, char **argv)
     made = true;
     pthread_join(keep, NULL);
     phone_end();
-    if (complete && !full) {
+    /* The last table can fail after all pictures were made. */
+    if (full) {
+        complete = false;
+        if (job)
+            result = 1;
+    }
+    if (complete) {
         seen_list(stamp);
         if (chosen.replace)             /* once over the whole card, not at every run */
             chosen.replace = false, settings_save();

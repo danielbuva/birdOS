@@ -99,7 +99,7 @@ def selected(work, exe):
 
 def run(work):
     exe = build(work)
-    for case in ("sharing", "completed", "queue", "missing"):
+    for case in ("sharing", "completed", "queue", "missing", "blocked", "short"):
         subprocess.run([exe, case], check=True, cwd=work)
         print("ok -", case)
     priorities(work, exe)

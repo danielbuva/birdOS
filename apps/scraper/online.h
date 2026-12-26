@@ -495,8 +495,12 @@ static void describe_text(int g, const char *text)
     if (e.about && pread(s->pix, &about, sizeof(about), (off_t)e.about * ART_UNIT) != (ssize_t)sizeof(about))
         memset(&about, 0, sizeof(about));
     snprintf(about.text, sizeof(about.text), "%s", text);
-    if (!store_add(s, &about, sizeof(about), &at))
+    if (!store_add(s, &about, sizeof(about), &at)) {
+        pthread_mutex_lock(&lock);
+        card_full();
+        pthread_mutex_unlock(&lock);
         return;
+    }
     pthread_mutex_lock(&s->lock);
     e = entry_now(s, g);                            /* its picture may have arrived */
     e.about = at.at;

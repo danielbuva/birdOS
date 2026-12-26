@@ -14,9 +14,27 @@
 #define SOCK_NONBLOCK 0
 #define SOCK_CLOEXEC 0
 #endif
+#include <unistd.h>
+#include <errno.h>
+
+static ssize_t bytes_left = -1;
+static ssize_t card_pwrite(int fd, const void *data, size_t size, off_t offset)
+{
+    if (!bytes_left)
+        return errno = ENOSPC, -1;
+    if (bytes_left > 0 && size > (size_t)bytes_left)
+        size = (size_t)bytes_left;
+    ssize_t n = pwrite(fd, data, size, offset);
+    if (bytes_left > 0 && n > 0)
+        bytes_left -= n;
+    return n;
+}
+
+#define pwrite card_pwrite
 #define main scraper_main
 #include "bird-scraper.c"
 #undef main
+#undef pwrite
 
 static void sharing(void)
 {
@@ -212,6 +230,67 @@ static void selected(const char *wanted)
     }
 }
 
+static void blocked(void)
+{
+    files = state = ".";
+    system_count = 3;
+    systems = calloc(3, sizeof(*systems));
+    assert(systems);
+    strcpy(systems[0].directory, "ok");
+    strcpy(systems[1].directory, "blocked");
+    strcpy(systems[2].directory, "later");
+    assert(!mkdir("blocked.pix", 0755));
+    plan(NULL);
+    assert(systems[0].open && !systems[1].open && !systems[2].open);
+    assert(planned && !open_jobs && full && stop);
+}
+
+static void short_write(void)
+{
+    unsigned char blocks[16] = { 0 };
+    struct art_entry e = { .game = 101, .picture = 102, .width = 4, .height = 4 };
+    int place = -1;
+    system_count = 1;
+    systems = calloc(1, sizeof(*systems));
+    assert(systems);
+    struct store *s = &systems[0].store;
+    assert(store_open(s, ".", "short"));
+    systems[0].open = true;
+    assert(store_add(s, blocks, sizeof(blocks), &e));
+    assert(store_set(s, &e, &place) && store_keep(s));
+    assert(s->serial == 1);
+
+    /* Hit the last few bytes of free space halfway through a picture. */
+    bytes_left = 3;
+    e.game = 201, e.picture = 202;
+    assert(!store_add(s, blocks, sizeof(blocks), &e) && errno == ENOSPC);
+    assert(!s->dirty);
+    bytes_left = -1;
+    assert(store_add(s, blocks, sizeof(blocks), &e));
+    place = -1;
+    assert(store_set(s, &e, &place));
+
+    /* The last write of a run can also fail inside the next table. */
+    bytes_left = sizeof(struct art_head) + 3;
+    made = true;
+    keeper(NULL);
+    assert(full && stop && s->dirty && s->serial == 1);
+    store_close(s);
+
+    struct store retry;
+    bytes_left = -1;
+    assert(store_open(&retry, ".", "short") && retry.count == 1);
+    assert(store_find(&retry, 101) && !store_find(&retry, 201));
+    place = -1;
+    assert(store_add(&retry, blocks, sizeof(blocks), &e));
+    assert(store_set(&retry, &e, &place) && store_keep(&retry) && retry.serial == 2);
+    store_close(&retry);
+    struct store check;
+    assert(store_open(&check, ".", "short") && check.count == 2);
+    assert(store_find(&check, 101) && store_find(&check, 201));
+    store_close(&check);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -227,6 +306,10 @@ int main(int argc, char **argv)
         priorities(argv[1]);
     else if (!strcmp(argv[1], "GB") || !strcmp(argv[1], "gone"))
         selected(argv[1]);
+    else if (!strcmp(argv[1], "blocked"))
+        blocked();
+    else if (!strcmp(argv[1], "short"))
+        short_write();
     else
         return 2;
     return 0;
