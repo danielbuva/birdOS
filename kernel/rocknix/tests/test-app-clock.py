@@ -333,6 +333,19 @@ class Clock(unittest.TestCase):
         app.press("b")
         self.assertEqual(app.end(), 0)
 
+    def test_clock_settings_must_be_a_file(self):
+        os.mkfifo(self.home / "clock.tsv")
+        app = App([str(self.build / "bin/clock")], env=self.env)
+        self.assertEqual(app.end(), 1)  # the launcher shows the app error
+
+    def test_a_bad_stopwatch_file_matters_only_on_its_page(self):
+        os.mkfifo(self.run_folder / "clock-stopwatch")
+        app = App([str(self.build / "bin/clock")], env={**self.env, "KIT_RUN": str(self.run_folder)})
+        time.sleep(0.4)
+        self.assertTrue(any(app.pixels()))
+        app.press("l1")
+        self.assertEqual(app.end(), 1)
+
     def test_stopwatch_runs_on(self):
         shared = {}
         for turn in range(2):

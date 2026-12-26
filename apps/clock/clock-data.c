@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "clock-data.h"
+#include "../kit/bird-read.h"
 #include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -51,7 +52,9 @@ void clock_load(struct clock_data *data)
 {
     char path[512], line[256], zone[64];
     *data = (struct clock_data){ .zone = "UTC", .length = 300 };
-    FILE *file = fopen(home("clock.tsv", path, sizeof(path)), "re");
+    FILE *file = bird_read(home("clock.tsv", path, sizeof(path)));
+    if (!file && errno != ENOENT)
+        exit(1);                /* Leave unreadable settings alone. */
     if (file && fgets(line, sizeof(line), file) && !strcmp(line, "bird-clock 1\n"))
         while (fgets(line, sizeof(line), file)) {
             int a, b, c, d;
@@ -85,8 +88,11 @@ void clock_load(struct clock_data *data)
                        (a == RING_ALARM || a == RING_TIMER))
                 data->missed[data->misses++] = (struct missed){ a, when };
         }
-    if (file)
+    if (file) {
+        if (ferror(file))
+            exit(1);
         fclose(file);
+    }
     clock_zone(data->zone);
 }
 

@@ -3,12 +3,14 @@
  * clock [clock|alarm|timer|stopwatch]   that page first
  * clock ring                            started by clock-wait: no screen, only sound */
 #define _GNU_SOURCE
+#include <errno.h>
 #include <fcntl.h>
 #include <linux/rtc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <sys/timerfd.h>
 #include <time.h>
 #include <unistd.h>
@@ -684,9 +686,12 @@ static const char *watch_path(void)
 
 static void watch_load(void)
 {
-    int fd = open(watch_path(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0)
+    struct stat st;
+    int fd = open(watch_path(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0 && errno == ENOENT)
         return;
+    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode))
+        exit(1);
     if (read(fd, &watch, sizeof(watch)) != sizeof(watch) || watch.laps < 0 || watch.laps > LAPS)
         memset(&watch, 0, sizeof(watch));
     close(fd);
