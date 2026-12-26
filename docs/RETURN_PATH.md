@@ -430,9 +430,9 @@ our start script removed the helper first, so it never came through in 13 exits 
 
 ## The menu first
 
-A port that saves for two seconds needs those two seconds, but the person doesn't. On for PSP games from build 24, [tried on C](#the-menu-first-on-c). Ports, and everything
-that runs in RetroArch, do the same only on a card with the file `Bird/dev/menu-first`: ports still owe three tries on C, RetroArch most of them. A file `Bird/dev/menu-waits`
-turns it off for PSP games. The game's owner looks for these before the game starts, and makes `/run/bird/menu-first`. "Port" stands for all of them from here on.
+A port that saves for two seconds needs those two seconds, but the person doesn't. On for ports and PSP games from build 24, [tried on C](#the-menu-first-on-c). Everything
+that runs in RetroArch does the same only on a card with the file `Bird/dev/menu-first`, and still owes most of its tries on C. A file `Bird/dev/menu-waits`
+turns it off for ports and PSP games. The game's owner looks for these before the game starts, and makes `/run/bird/menu-first`. "Port" stands for all of them from here on.
 
 **Which games.** Leaving a PSP game takes 236 ms on C (build 22, ten exits each, medians), Dreamcast 268, N64 222, CPS-3 117, PlayStation 106, SNES 79, Game Boy 76, DS 67.
 Most of it is the emulator packing the position and letting go of the display. A PSP game and RetroArch leave their position in memory before they end, and
@@ -513,8 +513,17 @@ after it (once).
 | A Tower in the Forest (Godot) | 475 (466 to 503) | 25 (16 to 31) | 512 | 283 |
 
 "Ordinary way" is the repaired exit of build 23. Build 21 took 3,158 for the first one. In all 40 exits a picture stood on the panel, no program and no mount was left, and every file of both ports was as before. The
-sound was muted at the first look, after about 120 ms. The same port chosen again at once began after 620 ms and ran. The ordinary way ran with build 21's menu, the other with the newer one. No port with .NET or
-another runtime was on the card.
+sound was muted at the first look, after about 120 ms. The same port chosen again at once began after 620 ms and ran. The ordinary way ran with build 21's menu, the other with the newer one.
+
+**Again on build 23, installed**, with only the new `bird-scope` in memory, ten exits each way:
+
+| Port | Menu, ordinary way | Menu first | The port is gone, ordinary way | Menu first |
+| --- | ---: | ---: | ---: | ---: |
+| A program of ours on .NET that saves as it ends | 1,559 (1,546 to 1,566) | 25 (16 to 30) | 1,590 | 1,366 |
+| A Tower in the Forest (Godot) | 478 (465 to 523) | 22 (16 to 31) | 226 | 236 |
+
+All 20 of the .NET program's saves were whole. While one still closed: the same port at once, the buttons again, the lid, and its keeper killed lost nothing, and
+one that hangs was ended after 4.2 s with the menu there all the time.
 
 **A PSP game** (build 22 with the new `bird-scope`, Wipeout, ten exits each way in the order old, new, new, old, ms after the buttons):
 

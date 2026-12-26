@@ -56,8 +56,8 @@
 #define KIOSK_READY BIRD_RUN "/kiosk-ready"
 #define KIOSK_LOCK BIRD_RUN "/kiosk.lock"
 #define MENU_FIRST BIRD_RUN "/menu-first" /* the game in front may close behind the menu */
-#define MENU_WAITS DATA "/Bird/dev/menu-waits" /* on this card a PSP game never does */
-#define MENU_FIRST_ASKED DATA "/Bird/dev/menu-first" /* and on this one more than those do */
+#define MENU_WAITS DATA "/Bird/dev/menu-waits" /* on this card they never do */
+#define MENU_FIRST_ASKED DATA "/Bird/dev/menu-first" /* and on this one RetroArch's games too */
 #ifndef DISPLAY_CARD
 #define DISPLAY_CARD "/dev/dri/card1"
 #endif
@@ -909,13 +909,13 @@ static bool audio_ready(struct scope *s, int cancel)
     }
 }
 
-/* A PSP game closes behind the menu (bird-behind.h), unless the card says no. A port and a game in
+/* A port and a PSP game close behind the menu (bird-behind.h), unless the card says no. A game in
  * RetroArch only on a card that asks for it, until a handheld has shown that it's safe. */
 static void menu_may_come_first(const struct game *g)
 {
     char text[sizeof("panel\n\n") + sizeof(g->path)] = "";
-    bool may = g->app == PSP ? access(MENU_WAITS, F_OK) != 0 :
-               (g->app == PORT || (!g->app && !*g->song && !small_player(g))) && !access(MENU_FIRST_ASKED, F_OK);
+    bool may = g->app == PORT || g->app == PSP ? access(MENU_WAITS, F_OK) != 0 :
+               !g->app && !*g->song && !small_player(g) && !access(MENU_FIRST_ASKED, F_OK);
     if (may && !kiosk(g))
         snprintf(text, sizeof(text), "panel\n%s\n", g->path);
     if (!may || !store(MENU_FIRST, text))
