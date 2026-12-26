@@ -407,6 +407,75 @@ class IndexerTests(unittest.TestCase):
         self.assertEqual(second["folders_listed"], "0")
         self.assertEqual(self.catalog.stat().st_mtime_ns, before)
 
+    def test_touched_folders_keep_the_catalog_until_the_names_change(self) -> None:
+        rng = random.Random(321)
+        folders = [(self.card / "ROMS/GBA/deep/a", ".gba"), (self.card / "ROMS/GB", ".gb"),
+                   (self.card / "MEDIA/LISTEN/Album", ".mp3")]
+        for folder, suffix in folders:
+            for n in range(12):
+                touch(folder / f"Day{n}{suffix}")
+        age_tree(self.card)
+        run_index("--no-normalize", str(self.card))
+        for turn in range(18):
+            folder, suffix = rng.choice(folders)
+            path = folder / f"Night{turn}{suffix}"
+            if turn % 3 == 0:
+                # A new file with the same number of rows still needs a rebuild.
+                rng.choice(sorted(folder.glob("*" + suffix))).rename(path)
+            elif turn % 3 == 1:
+                touch(folder / "unlisted.log")
+            else:
+                touch(path)
+            os.utime(folder, (OLD + 60 + turn * 10,) * 2)
+            with patch.object(INDEX, "build_model", wraps=INDEX.build_model) as build:
+                result = self.summary(run_index("--no-normalize", str(self.card)))
+                self.assertEqual(result["folders_listed"], "1")
+                self.assertEqual(build.call_count, int(turn % 3 != 1))
+                again = self.summary(run_index("--no-normalize", str(self.card)))
+                self.assertEqual(again["folders_listed"], "0")
+            plain = CATALOG.discover(self.card / "ROMS", None), CATALOG.discover_media(self.card / "MEDIA")
+            self.assertEqual(self.catalog.read_bytes(), CATALOG.render_binary(*plain))
+            inventory = self.card / "Bird/library/inventory.tsv"
+            self.assertEqual(inventory.read_text(), CATALOG.render_inventory(*plain))
+
+    def test_folder_time_change_can_resolve_an_ambiguous_rename(self) -> None:
+        games = self.card / "ROMS/GBA"
+        touch(games / "Old.gba")
+        favorites = self.card / "Bird/state/favorites.txt"
+        favorites.parent.mkdir(parents=True)
+        favorites.write_bytes(b"/storage/roms/GBA/Old.gba\n")
+        age_tree(self.card)
+        run_index(str(self.card))
+        (games / "Old.gba").rename(games / "First.gba")
+        touch(games / "Second.gba")
+        os.utime(games, (OLD + 60,) * 2)
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_bytes(), b"/storage/roms/GBA/Old.gba\n")
+        (games / "Second.gba").write_bytes(b"different")
+        os.utime(games, (OLD + 120,) * 2)
+        with patch.object(INDEX, "build_model", side_effect=AssertionError("rebuilt catalog")):
+            # Check the folder again as its time becomes trustworthy.
+            with patch.object(time, "time_ns", return_value=games.stat().st_mtime_ns):
+                run_index(str(self.card))
+            self.assertEqual(favorites.read_bytes(), b"/storage/roms/GBA/First.gba\n")
+            self.assertEqual(self.summary(run_index(str(self.card)))["folders_listed"], "1")
+            self.assertEqual(self.summary(run_index(str(self.card)))["folders_listed"], "0")
+
+    def test_folder_time_change_can_mean_different_games_on_two_cards(self) -> None:
+        games = self.card / "ROMS/GBA"
+        other = self.card.parent / "other"
+        touch(games / "Both.gba")
+        touch(other / "gba/Both.gba")
+        second = self.second_card(other)
+        age_tree(self.card)
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "same")
+        (games / "Both.gba").write_bytes(b"different")
+        os.utime(games, (OLD + 60,) * 2)
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "files 1")
+        self.assertIn(b"BOTH (CARD 2)", self.catalog.read_bytes())
+
     def test_deleted_root_invalidates_reuse_without_a_relist(self) -> None:
         game = self.card / "ROMS/GBA/A.gba"
         touch(game)

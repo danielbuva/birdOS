@@ -118,6 +118,12 @@ content folder and re-lists only new or changed folders. It rechecks a folder
 modified within 2 s of the scan on the next run to account for filesystem
 timestamp granularity. The two top-level folders are listed each time, for loose files and new folders.
 
+On a single card with standard folders and no DS folder, a folder time
+can change without changing the list. For example, someone may have added
+a text file beside the games. The indexer checks the folder, updates the
+cache and keeps the existing catalog when all the names still match.
+A file that changed can still help identify a renamed favorite.
+
 The old cache saved directory reads but still sorted and encoded every title
 on each boot. Now the indexer compares the complete folder set, including
 deleted folders, with the cache and checks the catalog header and file size.

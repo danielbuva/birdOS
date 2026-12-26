@@ -732,6 +732,16 @@ class Scanner:
 
         return paths()
 
+    def same_files(self) -> bool:
+        """Compare the folders and their names without their timestamps."""
+        if self.old.keys() != self.new.keys():
+            return False
+        for key, current in self.new.items():
+            previous = self.old[key]
+            if not isinstance(previous, list) or previous[1:] != current[1:]:
+                return False
+        return True
+
 
 def is_wolfenstein(names: set) -> bool:
     return any(f"vswap.{game}" in names for game in ("wl1", "wl6", "sod", "sdm", "n3d"))
@@ -1693,9 +1703,15 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     # state is committed last, so an interrupted update cannot pair old
     # folder data with another catalogue and skip the rebuild.
     inventory_missing = not paths.inventory.is_file()
+    folders_changed = scanner.new != scanner.old
+    # A recheck of a recent timestamp or a file outside the list need
+    # not rebuild the catalog. Keep all checks that compare file contents.
     if (previous and state.get("catalog_id") == previous[0].hex()
-            and scanner.new == scanner.old and second.unchanged(state) and not inventory_missing and not args.header_output
-            and state.get("same_names") and state.get("cart_cores")):
+            and not inventory_missing and not args.header_output
+            and state.get("same_names") and state.get("cart_cores")
+            and (not folders_changed or (not second.found and not as_sources
+                                         and "ROMS/NDS" not in scanner.new and scanner.same_files()))
+            and second.unchanged(state)):
         new_id, system_count, games, media = previous
         changed = False
     else:
@@ -1767,10 +1783,12 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     # After the catalogue: new games never wait for the Game Boy headers to be read.
     seeded = cart_cores(paths, systems, gate) if files else True
     # Before the folder state: an interrupted run looks for the files again.
-    renamed = follow_renames(paths, files if scanner.new != scanner.old else None, gate)
+    # A change of contents alone could settle a past ambiguous match.
+    # On a timestamp-only recheck the original iterators are still unused.
+    renamed = follow_renames(paths, (files or sources) if folders_changed else None, gate)
     if renamed:
         print(f"library index followed {renamed} renamed files in lists")
-    if (changed or scanner.new != scanner.old or not second.unchanged(state)
+    if (changed or folders_changed or not second.unchanged(state)
             or state.get("catalog_id") != new_id.hex() or not state.get("same_names")
             or state.get("cart_cores") != seeded):
         CATALOG.write_atomic(
