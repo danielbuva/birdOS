@@ -1114,7 +1114,6 @@ TURNING WI-FI OFF	ВЫКЛЮЧАЕМ WI-FI
 WI-FI STAYS ON UNTIL YOU TURN IT OFF	WI-FI ВКЛЮЧЕН, ПОКА ВЫ ЕГО НЕ ВЫКЛЮЧИТЕ
 START SETTINGS   B BACK	START НАСТРОЙКИ   B НАЗАД
 X SHOW THEM   START SETTINGS   B BACK	X ПОКАЗАТЬ   START НАСТРОЙКИ   B НАЗАД
-START SETTINGS   B STOP, SAVE AND QUIT	START НАСТРОЙКИ   B СТОП, СОХРАНИТЬ И ВЫЙТИ
 ARCADE DATABASE	БАЗА АРКАД
 SOURCES	ИСТОЧНИКИ
 BOX ART	ОБЛОЖКИ
@@ -1158,3 +1157,4 @@ MUSIC	МУЗЫКА
 NOW PLAYING	ИГРАЕТ
 THIS GAME	ЭТА ИГРА
 DPAD UP CLOSE	DPAD ВВЕРХ ЗАКРЫТЬ
+X STOP   START SETTINGS   B LEAVE IT RUNNING	X СТОП   START НАСТРОЙКИ   B ПУСТЬ ИДЕТ

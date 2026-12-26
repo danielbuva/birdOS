@@ -89,7 +89,7 @@ $cc $flags -std=gnu11 -Wno-parentheses -static -s -Wl,--gc-sections -DCURL_STATI
 	-L"$all/lib" -lcurl -lmbedtls -lpng -ljpeg -lz -lm -lpthread
 
 # What birdOS runs by itself (app.tsv), which takes no argument from there.
-for word in auto ask; do
+for word in auto ask job; do
 	printf '#!/bin/sh\nexec "$BIRD_APP/bin/scraper" --%s\n' "$word" >"$out/bin/$word"
 	chmod 755 "$out/bin/$word"
 done
