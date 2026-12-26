@@ -1421,8 +1421,9 @@ def renamed_to(paths: Paths, address: str, mark: list, files, gate: ContentGate)
     return found[0] if len(found) == 1 else None
 
 
-def with_new_names(data: bytes, moved: dict[bytes, bytes]) -> bytes:
-    """One list with the new names. Without a renamed file it stays as it is."""
+def with_new_names(data: bytes, moved: dict[bytes, bytes], log: bool = False) -> bytes:
+    """One list with the new names. Without a renamed file it stays as it is. A log
+    of launches keeps every line."""
     lines, seen = [], set()
     if not any(line.rstrip(b"\r") in moved for line in data.split(b"\n")):
         return data
@@ -1430,10 +1431,11 @@ def with_new_names(data: bytes, moved: dict[bytes, bytes]) -> bytes:
         bare = line.rstrip(b"\r")
         new = moved.get(bare, bare)
         # The new name may be in the list already.
-        if new and new in seen:
-            continue
-        seen.add(new)
-        lines.append(line if new == bare else new)
+        if not log:
+            if new and new in seen:
+                continue
+            seen.add(new)
+        lines.append(line if new == bare else new + line[len(bare):])
     return b"\n".join(lines)
 
 
@@ -1498,8 +1500,11 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
             marks[target] = mark
             before[address] = mark
     for path, data in lists:
+        # Recent is a launch log, newest last. A collection called "recent" is
+        # an ordinary list.
+        log = path.name == "recent.txt" and path.parent.name != "collections"
         for _ in range(3):
-            written = with_new_names(data, moved)
+            written = with_new_names(data, moved, log)
             if written == data:
                 break
             try:

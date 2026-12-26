@@ -968,6 +968,37 @@ index["main"](["--no-normalize", str(card)])
         run_index(str(self.card))
         self.assertEqual(favorites.read_text(), "/storage/roms/MD/.as/Favs/Sonic 1.md\n")
 
+    def test_rename_preserves_every_recent_launch(self) -> None:
+        games = self.card / "ROMS/GBA"
+        touch(games / "Old.gba")
+        (games / "Other.gba").write_bytes(b"other")
+        old = b"/storage/roms/GBA/Old.gba"
+        new = b"/storage/roms/GBA/New.gba"
+        other = b"/storage/roms/GBA/Other.gba"
+        prefix = new + b"\napp:example\n" + old + b" \r\n"
+        logs = {
+            "state": (b"\n" + old + b"\r\n\n" + other + b"\n" + old + b"\n",
+                      b"\n" + new + b"\r\n\n" + other + b"\n" + new + b"\n"),
+            "players/2": (prefix + old, prefix + new),
+        }
+        for folder, (log, _) in logs.items():
+            top = self.card / "Bird" / folder
+            (top / "collections").mkdir(parents=True)
+            (top / "recent.txt").write_bytes(log)
+            # A collection can have the same name as the log.
+            (top / "collections/recent.txt").write_bytes(old + b"\r\n" + new + b"\n")
+        age_tree(self.card)
+        run_index("--no-normalize", str(self.card))
+        (games / "Old.gba").rename(games / "New.gba")
+        os.utime(games, (OLD + 60, OLD + 60))
+        run_index("--no-normalize", str(self.card))
+        for folder, (_, expected) in logs.items():
+            top = self.card / "Bird" / folder
+            self.assertEqual((top / "recent.txt").read_bytes(), expected)
+            self.assertEqual((top / "collections/recent.txt").read_bytes(), new + b"\r\n")
+        with patch.object(CATALOG, "write_atomic", side_effect=AssertionError("rewrote an unchanged file")):
+            run_index("--no-normalize", str(self.card))
+
     def test_es_de_favorites_and_media_are_taken_over(self) -> None:
         for name in ("megadrive/Sonic.md", "megadrive/Hacks/Streets & Rage.md", "megadrive/Plain.md",
                      "SNES/Super.sfc"):
