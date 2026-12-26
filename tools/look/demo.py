@@ -121,6 +121,9 @@ def main():
         (battery / "status").write_text("Discharging\n")
         (tmp / "run/bird").mkdir(parents=True)
         (tmp / "run/bird/application-contract-ready").touch()
+        if os.environ.get("BIRD_HOME_BUILT"):  # the word in the start archive
+            (tmp / "opt/bird/theme").mkdir(parents=True, exist_ok=True)
+            (tmp / "opt/bird/theme/home").write_text(os.environ["BIRD_HOME_BUILT"] + "\n")
         subprocess.run(["clang", "-std=gnu11", "-O2", "-w", f'-DBIRD_LOOK="{look}/look.h"',
                         *os.environ.get("BIRD_LOOK_FLAGS", "").split(), "-o", tmp / "film", HERE / "film.c"], check=True)
         film = subprocess.Popen([tmp / "film", tmp, script], stdout=subprocess.PIPE, stderr=subprocess.PIPE)

@@ -91,6 +91,11 @@ static void film_press(void) {
         film_pad_count = film_pad_at = 0;
         return;
     }
+    if (film_button == 'G') { /* the card is read: build with a signal path */
+        receive_storage_handoff_signal();
+        film_pad_count = film_pad_at = 0;
+        return;
+    }
     if (film_button == 'j') { /* "j X,Y": the left stick is there, -1800 to 1800 */
         int x = 0, y = 0;
         sscanf(film_note, "%d,%d", &x, &y);

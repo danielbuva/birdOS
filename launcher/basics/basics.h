@@ -206,7 +206,9 @@ static void bs_tile(u32 row, int x, int y, int size, int bare) {
     char words[96];
     const char *title = ink_item_title(item, words, sizeof(words));
     int r = size / 7, cx = x + size / 2, cy = y + size / 2;
-    if (item < ITEM_MEDIA) {
+    if (tile_is_empty(row)) { /* the card has yet to say what stands here */
+        ink_box(x, y, x + size, y + size, r, 0x2a3042U);
+    } else if (item < ITEM_MEDIA) {
         if (bs_art(item, x, y, size, r)) return;
         ink_box(x, y, x + size, y + size, r, bs_hue(title));
         /* A made cover: the console it is for, and the name under it. */

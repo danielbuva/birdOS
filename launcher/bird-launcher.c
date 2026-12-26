@@ -739,6 +739,7 @@ __attribute__((unused)) static const char *selected_status = "DIRECT FRAMEBUFFER
 #define MENU_SEARCH_IN_PANEL 1
 #define MENU_HOME_STYLE
 static u8 home_made; /* Home was made from the card (bird-home-style.h) */
+static u32 held_press; /* 1 + the row of an empty frame that A was on */
 #include "bird-menu-tree.h"
 
 /* The page of the tree on screen (docs/MENU.md). Its rows are the nodes that
@@ -7529,6 +7530,10 @@ static __attribute__((noinline, minsize)) int select_current(void) {
     int queued = 0;
 
     if (view == VIEW_ADD) return choose_add();
+    if (tile_is_empty(selection)) {
+        held_press = selection + 1U;
+        return ACTION_NONE;
+    }
     if (!replacement_confirmed && launch.kind != PENDING_LAUNCH_NONE &&
         pending_launch.kind != PENDING_LAUNCH_NONE &&
         !launch_is_pending(&launch)) {
@@ -8060,6 +8065,7 @@ static int handle_event(const struct input_event *event) {
             }
         }
 #endif
+        held_press = 0U;
         if (event->code == BTN_EAST) { /* A */
             chime(CHIME_SELECT); /* one datagram: nothing waits for it */
 #ifdef BIRD_PROFILE
@@ -9106,10 +9112,30 @@ static void probe_storage(void) {
     STRAIGHT(straight_show_game();)
 }
 
+/* The frames have their games now: what A was pressed on is done. */
+static __attribute__((noinline, minsize)) void do_held_press(void) {
+    u32 row = held_press - 1U;
+    struct pending_launch_state launch;
+    held_press = 0U;
+    refresh_menu();
+    if (view != VIEW_MENU || menu_page || selection != row || tile_is_empty(row)) return;
+    launch = launch_of_item(item_on_row(row));
+    /* As a press made before the card was there: started when it can be. */
+    if (launch.kind == PENDING_LAUNCH_NONE) {
+        (void)select_current();
+        show_view();
+    } else if (pending_launch.kind == PENDING_LAUNCH_NONE) {
+        queue_pending_launch(launch.kind, launch.index, launch.active_index);
+        pending_render_invalid |= RENDER_INVALID_PENDING_STATUS | RENDER_INVALID_HELP;
+        draw_status_update();
+    }
+}
+
 __attribute__((noinline, minsize)) static void load_favorites_and_update_view(void) {
     int had = favorites_loaded; /* a made Home reads them early */
     if (!storage_ready) return;
     read_card_menu();
+    if (held_press && favorites_loaded) do_held_press();
     if (had) return;
     load_favorites();
     if (favorites_loaded && view == VIEW_FAVORITES && favorite_rows()) {
@@ -9429,6 +9455,7 @@ static void prepare_startup_resume(struct startup_work_state *work,
 #ifdef BIRD_TILE_WORD
     if (fresh_run) recall_home_tiles();
 #endif
+    if (fresh_run && built_home_style()) read_home_tiles();
     (void)go_to_menu_page(MENU_NODE_HOME, home_tile[0]);
     /* The initramfs starts exactly once on a new /run tmpfs. Only the
      * final-root launcher can inherit a checkpoint from another process. */
