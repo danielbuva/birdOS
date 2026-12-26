@@ -3,6 +3,7 @@
  * screen effect for all games, a system or one game (README.md). The first three
  * are lines of system.cfg that every game start already reads. The other two are
  * a file of their own that RetroArch reads (docs/PICTURE_FRAMES.md). */
+#define _GNU_SOURCE
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
@@ -443,15 +444,18 @@ static void read_games(void)
         qsort(games, game_count, sizeof(*games), by_name);
 }
 
-static bool has_games(const char *folder)
+static bool has_games(int root, const char *folder)
 {
-    char path[600];
     struct dirent *e;
     bool found = false;
-    snprintf(path, sizeof(path), "%s/%s", folder_of, folder);
-    DIR *dir = opendir(path);
-    if (!dir)
+    int fd = openat(root, folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0)
         return false;
+    DIR *dir = fdopendir(fd);
+    if (!dir) {
+        close(fd);
+        return false;
+    }
     while (!found && (e = readdir(dir)))
         found = e->d_name[0] != '.';
     closedir(dir);
@@ -647,9 +651,14 @@ int main(void)
     snprintf(look_file, sizeof(look_file), "%s", looks_at ? looks_at : "/storage/bird-data/Bird/state/picture-look");
     if (!strchr(config, '/') || !strchr(look_file, '/') || !kit_open(0))
         return 1;
-    for (int i = 0; i < ALL; i++)
-        if (has_games(all[i].folder))
-            shown[systems++] = i;
+    /* Looking up a known folder needs search permission, not a directory listing. */
+    int root = open(folder_of, O_PATH | O_DIRECTORY | O_CLOEXEC);
+    if (root >= 0) {
+        for (int i = 0; i < ALL; i++)
+            if (has_games(root, all[i].folder))
+                shown[systems++] = i;
+        close(root);
+    }
     if (!systems || !read_text(config, &now, false) || !read_text(usual_config, &usual, false) ||
         !read_text(look_file, &look, true)) {
         kit_message("GAME PICTURE", systems ? "The settings could not be read." : "There are no games on the card yet.");

@@ -88,19 +88,29 @@ class Picture(unittest.TestCase):
         self.use("down", "a", "down", "down", "b", "up", shot="picture")
         self.assertEqual(self.config.read_bytes(), before)
 
-    def test_shared_settings_keep_the_same_order_and_refresh_after_a_write(self):
-        def picture():
-            app = self.start()
-            pixels = app.pixels()
-            app.press("b")
-            self.assertEqual(app.end(), 0)
-            return pixels
+    def first_picture(self):
+        app = self.start()
+        pixels = app.pixels()
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+        return pixels
 
+    def test_search_only_game_folder(self):
+        original = self.first_picture()
+        folder = self.top / "roms"
+        mode = folder.stat().st_mode
+        folder.chmod(0o111)
+        try:
+            self.assertEqual(self.first_picture(), original)
+        finally:
+            folder.chmod(mode)
+
+    def test_shared_settings_keep_the_same_order_and_refresh_after_a_write(self):
         self.config.write_text(USUAL + "gb.smooth=1\ngba.smooth=1\nsnes.smooth=1\n")
-        explicit = picture()
+        explicit = self.first_picture()
         # An empty first match still falls through to system, then bare, then global.
         self.config.write_text(USUAL + "system.smooth=1\nsmooth=0\nglobal.smooth=0\ngb.smooth=\ngb.smooth=0\n")
-        self.assertEqual(picture(), explicit)
+        self.assertEqual(self.first_picture(), explicit)
         app = self.start()
         app.press("a")
         self.config.write_text(USUAL + "system.smooth=0\n")
@@ -109,7 +119,7 @@ class Picture(unittest.TestCase):
         after = app.pixels()
         app.press("b")
         self.assertEqual(app.end(), 0)
-        self.assertEqual(after, picture())
+        self.assertEqual(after, self.first_picture())
 
     def test_one_system(self):
         # The list is ALL, GB, GBA, SNES: no PSP, and no folder without games.
