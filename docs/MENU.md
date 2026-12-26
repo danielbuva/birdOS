@@ -129,6 +129,20 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 - **Cost:** nothing while closed. Opening copies the screen once (720 x 480 read from the framebuffer; not timed on a
   unit). The menu program is 3.7 KB larger in both copies, about 1.6 KB compressed: an estimated 0.07 ms of each start.
 
+## After a game
+
+The menu comes back to the row it was left on: the same page, list or search, from the first picture. It keeps that
+place as numbers, and those only fit the list of games they were made with. When games are added, removed, renamed or
+moved, the library index writes a new list, sometimes while a game is open. Then the menu finds the row again by the
+file it stands for (`launcher/bird-return-row.h`):
+
+- The game, song or app is still there: its row, wherever that is now.
+- It is gone: the row that now stands in its place, or the last one. If its console has no game left, the consoles. If
+  its collection is empty, the collections. If a song's folder is gone, Home.
+
+Up to build 23 the menu went Home in all of these cases. Tested on a computer (`test-return-row.py`), on no handheld yet.
+It costs two small writes to memory when a game is opened, and one search through the list on the way back, only when the list changed.
+
 ## A game that still closes
 
 **Off**, and [tried on C](RETURN_PATH.md#the-menu-first-on-c) with test ports: today the menu comes back when the game is gone. When a port closes

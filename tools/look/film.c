@@ -17,6 +17,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #define timespec bird_timespec
@@ -201,6 +202,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
     case 198: return a0 == 1 ? LEVEL_FD : -38;
     case 200: return a0 == LEVEL_FD ? 0 : -38;
     case 57: return a0 == PAD_FD || a0 == FB_FD || a0 == LEVEL_FD ? 0 : close((int)a0);
+    case 61: got = syscall(SYS_getdents64, (int)a0, (void *)a1, a2); return got < 0 ? failed() : got;
     case 62: got = lseek((int)a0, a1, (int)a2); return got < 0 ? failed() : got;
     case 63:
         if (a0 == PAD_FD) {
