@@ -73,6 +73,10 @@ def patched(text):
     return head + tail
 
 
+# Not offered to pick: a page runs them to show what a person is making (site/create.html).
+EDITORS = ("plumage",)
+
+
 def make_card(at, look=None):
     """Every file the look can see, as tools/look/demo.py has them."""
     demo.make_card(at / "storage")
@@ -168,7 +172,7 @@ def build(look, work, out):
 def main():
     out = pathlib.Path(sys.argv[1]).resolve()
     offered = json.loads((ROOT / "site/catalog.json").read_text())["offer"]["looks"]
-    looks = sys.argv[2:] or sorted(look for look, about in offered.items() if not about.get("off"))
+    looks = sys.argv[2:] or sorted(look for look, about in offered.items() if not about.get("off")) + list(EDITORS)
     out.mkdir(parents=True, exist_ok=True)
     done, failed = {}, {}
     with tempfile.TemporaryDirectory() as work, concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:

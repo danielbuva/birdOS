@@ -25,6 +25,8 @@ python3 -B "$ROOT/tools/plumage/hostile.py" "$TMP/packs"
 clang -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function,shift,alignment,pointer-overflow \
 	-fno-sanitize-recover=all '-DBIRD_LOOK="plumage/look.h"' -o "$TMP/reader" "$ROOT/tools/plumage/reader.c"
 "$TMP/reader" "$TMP/packs/good/start.bird" 5000 "$(date +%s)"
+# A theme made in the maker is a program. Random ones, for its machine (script.h).
+"$TMP/reader" "$TMP/packs/good/start.bird" 3000 "$(date +%s)" programs
 # The signed program's own trial of a file nobody signed.
 QEMU=$(command -v qemu-aarch64-static || command -v qemu-aarch64 || true)
 [ "$(uname -m)" != aarch64 ] || QEMU=env
@@ -72,4 +74,12 @@ const { chromium } = require("playwright");
 else
 	echo "skip - no Playwright, no theme was converted"
 fi
+# The maker's themes, written from their parts and compiled, where Node can read them.
+for theme in blank row grid list halcyon cube bonsai; do
+	node --input-type=module -e "
+import { write } from '$ROOT/site/create/model.js';
+import { TEMPLATES } from '$ROOT/site/create/templates.js';
+import { compile, assemble } from '$ROOT/tools/theme-script/compile.js';
+assemble(compile(write(TEMPLATES['$theme'].make()).source, { font: () => 0 }));"
+done
 echo "plumage: ok"

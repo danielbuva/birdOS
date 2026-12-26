@@ -6,7 +6,9 @@
  *
  * clang -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function,shift,alignment,pointer-overflow \
  *       -fno-sanitize-recover=all '-DBIRD_LOOK="plumage/look.h"' -o reader tools/plumage/reader.c
- * usage: reader GOOD COUNT SEED     A crash names the seed that repeats it. */
+ * usage: reader GOOD COUNT SEED     A crash names the seed that repeats it.
+ *        reader GOOD COUNT SEED programs     random programs for a theme's machine
+ *                                            (script.h) instead, drawn with GOOD's pictures. */
 #define main film_main
 #include "../look/film.c"
 #undef main
@@ -26,6 +28,51 @@ static void slow(int s) {
     abort();
 }
 
+/* Any words the loader lets through: known and unknown steps, calls of the menu's own
+ * functions with the right and the wrong number of values, jumps to anywhere. */
+static void programs(unsigned long long first, unsigned long long count) {
+    static u8 blob[MS_BYTES] __attribute__((aligned(4)));
+    unsigned long long loaded = 0, ended = 0;
+    for (unsigned long long n = 0; n < count; n++) {
+        struct ms_head *h = (struct ms_head *)(void *)blob;
+        u32 *code = (u32 *)(void *)(blob + sizeof(*h)), words, bytes;
+        at_case = first + n, seed = at_case * 0x9e3779b97f4a7c15ULL | 1ULL;
+        for (int i = 0; i < 8; i++) (void)any(1);
+        words = 4U + any(300U);
+        h->magic = MS_MAGIC, h->words = words, h->strings = 3U, h->text = 24U, h->globals = 1U + any(40U), h->names = 0U;
+        h->entry = 0U, h->init = words - 1U;
+        for (u32 i = 0U; i < words; i++) {
+            u32 kind = any(10U);
+            if (kind < 3U) code[i] = MS_PUSH | (u32)(any(2U) ? odd[any(sizeof(odd) / sizeof(*odd))] : (int)any(800U) - 40) << 8;
+            else if (kind == 3U) code[i] = MS_PUSH | (any(2U) ? MS_STATIC : MS_DYNAMIC) >> 8 | any(4U) << 8;
+            else if (kind < 7U) {
+                u32 id = any(sizeof(ms_arity)), many = any(20U) ? ms_arity[id] : any(12U);
+                /* enough values first, or nearly no call would happen */
+                for (u32 k = 0U; k < many && i + 1U < words; k++) code[i++] = any(6U) ? MS_PUSH | (any(720U)) << 8 : MS_PUSH | (u32)odd[any(sizeof(odd) / sizeof(*odd))] << 8;
+                code[i] = MS_SYS | id << 8 | many << 16;
+            } else code[i] = any(MS_OPS + 2U) | (any(2U) ? any(words) : any(64U)) << 8;
+        }
+        code[words - 1U] = MS_RET;
+        for (u32 i = 0U; i < 3U; i++) code[words + i] = any(8U) ? any(20U) : (u32)seed; /* where its strings begin */
+        bytes = sizeof(*h) + words * 4U + 3U * 4U + h->text;
+        for (u32 i = bytes - h->text; i < bytes; i++) blob[i] = (u8)('A' + any(26U));
+        blob[bytes - 1U] = 0;
+        if (!ms_load(blob, bytes)) continue;
+        loaded++;
+        alarm(10);
+        for (int frame = 0; frame < 3; frame++) {
+            ms.failed = 0, ms_stopped = 0;
+            selection = any(4U);
+            pl_begin();
+            ended += (unsigned)ms_frame(1000U + (u64)frame * 50U);
+            pl_show();
+        }
+        alarm(0);
+        ms.code = 0;
+    }
+    printf("%llu programs, %llu loaded, %llu frames ran to their end\n", count, loaded, ended);
+}
+
 int main(int argc, char **argv) {
     static u32 index[PL_INDEX_BYTES / 4U];
     static u8 good[2U << 20];
@@ -41,6 +88,12 @@ int main(int argc, char **argv) {
     menu_page = 0U, view = VIEW_MENU;
     refresh_menu();
     signal(SIGALRM, slow);
+    if (argc > 4) {
+        if (!pl_take(-1, good, size)) return 2;
+        pl_background = -1, pl_page.whole = 1;
+        programs(first, count);
+        return 0;
+    }
     for (unsigned long long n = 0; n < count; n++) {
         u32 bytes = size, kind;
         u8 *made;

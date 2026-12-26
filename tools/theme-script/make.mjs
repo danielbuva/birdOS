@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: GPL-2.0-or-later
-// usage: make.mjs PROGRAM.theme OUT [PICTURE.png...]
+// usage: make.mjs PROGRAM OUT [PICTURE.png...]
+// PROGRAM is a program (.theme), a project the editor saved (.json), or the name of
+// one the editor starts from (site/create/templates.js).
 // Writes OUT/theme.bird and OUT/start.bird as the editor in the page does, with a
 // browser without a window painting the letters. Then tools/plumage/demo.py OUT films it.
 import fs from 'node:fs';
@@ -9,8 +11,16 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const [,, program, out, ...pictures] = process.argv;
-if (!program || !out) { console.error('usage: make.mjs PROGRAM.theme OUT [PICTURE.png...]'); process.exit(2); }
+if (!program || !out) { console.error('usage: make.mjs PROGRAM OUT [PICTURE.png...]'); process.exit(2); }
 const tools = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+async function read(what) {
+  if (what.endsWith('.theme')) return fs.readFileSync(what, 'utf8');
+  const site = path.join(tools, '../site/create');
+  const { write } = await import(path.join(site, 'model.js'));
+  if (what.endsWith('.json')) return write(JSON.parse(fs.readFileSync(what, 'utf8'))).source;
+  const { TEMPLATES } = await import(path.join(site, 'templates.js'));
+  return write(TEMPLATES[what].make()).source;
+}
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || 'playwright');
 const browser = await chromium.launch();
 try {
@@ -41,7 +51,7 @@ try {
     let s = '';
     for (let i = 0; i < made.theme.length; i += 32768) s += String.fromCharCode(...made.theme.subarray(i, i + 32768));
     return { ...made, theme: btoa(s) };
-  }, { source: fs.readFileSync(program, 'utf8'), names: pictures.map((p) => path.basename(p)) });
+  }, { source: await read(program), names: pictures.map((p) => path.basename(p)) });
   fs.mkdirSync(out, { recursive: true });
   const bytes = Buffer.from(made.theme, 'base64');
   fs.writeFileSync(path.join(out, 'theme.bird'), bytes);

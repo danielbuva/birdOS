@@ -33,7 +33,7 @@ enum { S_FILL, S_GRAD, S_CIRCLE, S_TRI, S_QUAD, S_LINE, S_PIC, S_PICSIZE, S_PICW
        S_COUNT, S_SEL, S_KIND, S_DEPTH, S_HOME, S_ROWNAME, S_ROWVALUE, S_ROWFAV, S_ROWPIC, S_ROWGAMES, S_TITLE, S_ROOT, S_DETAIL, S_POSITION,
        S_EASE, S_SNAP, S_WAKE, S_AGE, S_TIME, S_DIR, S_PLACE,
        S_HOUR, S_MINUTE, S_MONTH, S_DAY, S_WEEKDAY, S_BATTERY, S_CHARGING,
-       S_SIN, S_COS, S_SQRT, S_RAND, S_ABS, S_MIN, S_MAX, S_CLAMP, S_MIX, S_ALPHA, S_DOTS, S_CHAR, S_LEN, S_GRID, S_SYSTEMS };
+       S_SIN, S_COS, S_SQRT, S_RAND, S_ABS, S_MIN, S_MAX, S_CLAMP, S_MIX, S_ALPHA, S_DOTS, S_CHAR, S_LEN, S_CHAROF, S_SYSTEMS };
 
 static u8 ms_room[MS_BYTES] __attribute__((aligned(4)));
 static struct {
@@ -340,7 +340,14 @@ static int ms_call_out(u32 id, const int *a, u64 now) {
     }
     case S_CHAR: { const char *s = ms_string(a[0]); int i = 0; while (s[i] && i < a[1]) i++; return a[1] >= 0 ? (u8)s[i] : 0; }
     case S_LEN: return (int)string_length(ms_string(a[0]));
-    case S_GRID: break; /* read by look_move from the program's own "columns" */
+    case S_CHAROF: { /* that one character as a string of its own */
+        int c = 0;
+        const char *s = ms_string(a[0]);
+        for (int i = 0; s[i] && i <= a[1]; i++)
+            if (i == a[1]) c = (u8)s[i];
+        out[0] = (char)c, out[1] = 0;
+        return ms_keep(out);
+    }
     case S_SYSTEMS: return view == VIEW_SYSTEMS;
     default: break;
     }
@@ -352,7 +359,7 @@ static const u8 ms_arity[] = {6, 6, 4, 7, 9, 6, 4, 6, 1, 1, 7, 2, 1, 8,
                               0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 0,
                               3, 2, 1, 0, 0, 0, 0,
                               0, 0, 0, 0, 0, 0, 0,
-                              1, 1, 1, 1, 1, 2, 2, 3, 3, 2, 2, 2, 1, 1, 0};
+                              1, 1, 1, 1, 1, 2, 2, 3, 3, 2, 2, 2, 1, 2, 0};
 _Static_assert(sizeof(ms_arity) == S_SYSTEMS + 1, "one for each");
 
 /* 1: it ran to its end. 0: it was stopped. */
