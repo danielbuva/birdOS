@@ -909,7 +909,7 @@ static int who_had_it(const char *new, struct side *s, const char **who)
  * such a file, still as it was copied, may be replaced by a newer one, and is no position of
  * the emulator whose folder it is. */
 #define CARRIED ".carried"
-#define MOST_CARRIED 8192
+#define MOST_CARRIED (64 << 10)   /* 999 positions with pictures and long names lose their line, no more */
 
 static bool states_of(const char *core, char dir[ROOM])
 {
@@ -965,8 +965,21 @@ static bool position_file(const char *leaf)
     return !*rest || !strcmp(rest, ".png");
 }
 
+static void add_carried(char list[MOST_CARRIED], size_t *used, const struct stat *st, const char *leaf)
+{
+    int n = snprintf(list + *used, MOST_CARRIED - *used, "%lld %lld %s\n", (long long)st->st_size,
+                     (long long)st->st_mtim.tv_sec, leaf);
+    if (n <= 0 || (size_t)n >= MOST_CARRIED - *used) {
+        list[*used] = 0;
+        return;
+    }
+    *used += (size_t)n;
+}
+
 /* Copies what arqGBA doesn't have yet, or has only as an older copy. The originals are only
- * read. False when the card can't say or won't take one. */
+ * read. The list is on the card first and names each file as it is and as it will be: after a
+ * cut a copy without its line would pass for arqGBA's own and never be renewed. False when the
+ * card can't say or won't take one. */
 static bool bring_positions(void)
 {
     static char from[ROOM], to[ROOM], list[MOST_CARRIED], kept[MOST_CARRIED];
@@ -977,40 +990,47 @@ static bool bring_positions(void)
         return false;
     read_carried(to, list);
     size_t used = 0;
-    bool ok = true, changed = false;
+    bool ok = true, some = false;
     DIR *dir = opendir(from);
-    for (struct dirent *e; ok && dir && (e = readdir(dir)); ) {
-        static struct part old;
-        char path[ROOM + NAME_MAX + 2];
-        struct stat st, there;
-        if (!position_file(e->d_name))
-            continue;
-        snprintf(path, sizeof(path), "%s/%s", from, e->d_name);
-        if (lstat(path, &st) || !S_ISREG(st.st_mode))
-            continue;
-        snprintf(path, sizeof(path), "%s/%s", to, e->d_name);
-        bool absent = lstat(path, &there) && errno == ENOENT;
-        bool copy = !absent && as_copied(list, to, e->d_name);
-        if (absent || (copy && newer(st.st_mtim, there.st_mtim))) {
-            ok = take_most(from, e->d_name, &old, LARGEST_STATE) > 0 && put(path, &old.file);
-            copy = ok;
-            changed |= ok;
+    for (int copying = 0; ok && dir && copying < 2; copying++) {
+        for (struct dirent *e; ok && (e = readdir(dir)); ) {
+            static struct part old;
+            char path[ROOM + NAME_MAX + 2];
+            struct stat st, there;
+            if (!position_file(e->d_name))
+                continue;
+            snprintf(path, sizeof(path), "%s/%s", from, e->d_name);
+            if (lstat(path, &st) || !S_ISREG(st.st_mode) || !st.st_size)
+                continue;       /* an empty one is no position */
+            snprintf(path, sizeof(path), "%s/%s", to, e->d_name);
+            bool absent = lstat(path, &there);
+            if (absent && errno != ENOENT) {
+                ok = false;
+                break;
+            }
+            bool copy = !absent && as_copied(list, to, e->d_name);
+            bool wanted = absent || (copy && newer(st.st_mtim, there.st_mtim));
+            if (copying) {
+                if (wanted)
+                    ok = take_most(from, e->d_name, &old, LARGEST_STATE) > 0 && put(path, &old.file);
+                continue;
+            }
+            some |= wanted;
+            if (copy)
+                add_carried(kept, &used, &there, e->d_name);
+            if (wanted)
+                add_carried(kept, &used, &st, e->d_name);
         }
-        if (copy && !lstat(path, &there)) {
-            int n = snprintf(kept + used, sizeof(kept) - used, "%lld %lld %s\n", (long long)there.st_size,
-                             (long long)there.st_mtim.tv_sec, e->d_name);
-            if (n > 0 && (size_t)n < sizeof(kept) - used)
-                used += (size_t)n;
+        rewinddir(dir);
+        if (!copying && some && ok) {
+            char path[ROOM + sizeof(CARRIED) + 1];
+            snprintf(path, sizeof(path), "%s/" CARRIED, to);
+            struct file f = { .data = (uint8_t *)kept, .size = used };
+            ok = put(path, &f);
         }
     }
     if (dir)
         closedir(dir);
-    if (changed) {
-        char path[ROOM + sizeof(CARRIED) + 1];
-        snprintf(path, sizeof(path), "%s/" CARRIED, to);
-        struct file f = { .data = (uint8_t *)kept, .size = used };
-        ok = put(path, &f) && ok;
-    }
     close(lock);
     return ok;
 }
@@ -1045,7 +1065,9 @@ static int begin(const char *new, const char *last, bool asked)
     static struct side old, now;
     /* mGBA's come along to arqGBA. If the card won't take them, the screen says they stay. */
     bool brought = kind == ADVANCE && !strcmp(new, "arq_gba") && bring_positions();
-    const char *from = kind == ADVANCE && !asked ? positions_of(new, last) : NULL;
+    /* The question about the save says that positions stay, but not on the way to arqGBA. */
+    bool told = asked && strcmp(new, "arq_gba");
+    const char *from = kind == ADVANCE && !told ? positions_of(new, last) : NULL;
     if (from && !(brought && !strcmp(from, "mgba"))) {
         old.core = from;
         now.core = new;

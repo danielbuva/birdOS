@@ -79,7 +79,7 @@ diff -ruN a/src/gba.c b/src/gba.c
 diff -ruN a/src/mgba-state.c b/src/mgba-state.c
 --- a/src/mgba-state.c	1970-01-01 00:00:00.000000000 +0000
 +++ b/src/mgba-state.c	2026-12-26 03:15:22.658179014 +0000
-@@ -0,0 +1,646 @@
+@@ -0,0 +1,642 @@
 +/* Copyright (c) 2026 Magnominus
 + * Copyright (c) 2026 birdOS
 + * The waiting routines at the end are from mGBA's HLE BIOS, Copyright (c) 2013-2015 Jeffrey Pfau,
@@ -589,19 +589,14 @@ diff -ruN a/src/mgba-state.c b/src/mgba-state.c
 +	}
 +}
 +
-+static void loadSave(struct GBA* gba, const uint8_t* state) {
++static void loadSave(struct GBA* gba, const uint8_t* state, uint8_t* kept) {
 +	struct Savedata* save = &gba->savedata;
 +	int const type = (int8_t) state[ST_SAVE_TYPE];
 +	// The chip's contents are the card's save and stay; only where the game was in talking to it.
 +	if (type != save->type && type > SAVEDATA_FORCE_NONE && type <= SAVEDATA_SRAM512) {
-+		uint8_t* kept = malloc(sizeof(save->storage));
-+		if (!kept) {
-+			return;
-+		}
 +		memcpy(kept, save->storage, sizeof(save->storage));
 +		savedataForceType(gba, type);
 +		memcpy(save->storage, kept, sizeof(save->storage));
-+		free(kept);
 +	}
 +	uint8_t const flags = state[ST_SAVE_FLAGS];
 +	save->command = state[ST_SAVE_COMMAND];
@@ -645,6 +640,12 @@ diff -ruN a/src/mgba-state.c b/src/mgba-state.c
 +	if (mgbaStateRefusal(gba, data, size)) {
 +		return false;
 +	}
++	// The one buffer this needs, before anything changes: without it the running game stays as it is.
++	size_t const whole = gbaStateSize();
++	void* own = malloc(whole > sizeof(gba->savedata.storage) ? whole : sizeof(gba->savedata.storage));
++	if (!own) {
++		return false;
++	}
 +	// A reset drops whatever was going on; the save chip keeps its contents through it.
 +	gbaReset(gba, true);
 +	memcpy(gba->palette, state + ST_PALETTE, sizeof(gba->palette));
@@ -669,7 +670,7 @@ diff -ruN a/src/mgba-state.c b/src/mgba-state.c
 +	loadTimers(gba, state);
 +	loadDma(gba, state);
 +	loadSound(gba, state);
-+	loadSave(gba, state);
++	loadSave(gba, state, own);
 +	loadCartridge(gba, state);
 +	gba->io[IO(REG_SIOCNT)] = io(state, REG_SIOCNT) & ~0x0080;
 +	gba->sio.siocnt = gba->io[IO(REG_SIOCNT)];
@@ -716,11 +717,6 @@ diff -ruN a/src/mgba-state.c b/src/mgba-state.c
 +	jitFlush(gba);
 +
 +	// Through arqGBA's own state, which hands everything to the recompiler and the threads.
-+	size_t const whole = gbaStateSize();
-+	void* own = malloc(whole);
-+	if (!own) {
-+		return false;
-+	}
 +	gbaSaveState(gba, own);
 +	bool const loaded = gbaLoadState(gba, own, whole);
 +	free(own);

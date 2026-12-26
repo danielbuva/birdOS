@@ -350,6 +350,40 @@ def main(tmp):
     (card.data / f"{arq}.state").mkdir(parents=True)
     assert card.ask(title, "arq_gba", answers="s")[1] in ([], ["positions"])
 
+    # A cut at any change, and a card that is full from there on: mGBA's positions and arqGBA's own are never
+    # touched, a copy is whole or absent, and it is still known as one, so a newer position replaces it later.
+    card.tool = tool
+    for full in (False, True):
+        for cut in range(1, 80):
+            card.fresh()
+            for n in ("", "1", ".png"):
+                card.put(f"{kept_mgba}.state{n}", b"mgba" * 9)
+            card.put(f"{arq}.state2", b"made in arqGBA")
+            before = card.files("States/mgba_p2_s1")
+            done = card.ask(title, "arq_gba", answers="s", cut=cut, full=full)
+            after = card.files("States")
+            assert card.files("States/mgba_p2_s1") == before and after[f"{arq[7:]}.state2"] == b"made in arqGBA"
+            assert all(after.get(f"{arq[7:]}.state{n}") in (None, b"mgba" * 9) for n in ("", "1", ".png")), (cut, full)
+            if card.note(title) is None:
+                assert card.ask(title, "arq_gba", answers="s")[0] == 0
+            assert card.ask(title, "mgba", "arq_gba", "s")[0] == 0
+            card.put(f"{kept_mgba}.state1", b"mgba later", when=1_700_000_100)
+            assert card.ask(title, "arq_gba", "mgba", "s")[0] == 0
+            assert card.files("States")[f"{arq[7:]}.state1"] == b"mgba later", (cut, full)
+            if done[0] != 99 and not full:
+                break
+    card.tool = tmp / "checked"
+    card.fresh()            # an empty file is no position, and stops no other one
+    for n, held in (("", b""), ("1", b"one"), ("2", b"two")):
+        card.put(f"{kept_mgba}.state{n}", held)
+    assert card.ask(title, "arq_gba")[:2] == (0, [])
+    assert {f"{arq[7:]}.state{n}" for n in "12"} <= set(card.files("States"))
+    card.fresh()            # a card that won't take them says so, also after the question about the save
+    card.put(f"{kept_mgba}.state", b"one")
+    card.put(f"Saves/{mine}", save("g", 0x8000))
+    card.put(arq.rsplit("/", 1)[0], b"no folder")
+    assert card.ask(title, "arq_gba", answers="cs")[:2] == (0, ["only-old", "positions"])
+
     # The card took a resume point but not the battery: the newest save is only in there.
     auto = "States/gambatte_p2_s1/GB/Shelf/Pet & Go.gb/Pet & Go.state.auto"
     digest = hashlib.sha256(a).hexdigest().encode()
