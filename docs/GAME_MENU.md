@@ -12,6 +12,7 @@ everything the emulator's menu had, and what birdOS adds: song, guide, notes, th
 | | |
 | --- | --- |
 | Menu, tapped alone (at most half a second) | The menu, and out of it again |
+| Menu, tapped twice | Off: the [switcher](GAME_SWITCH.md#a-double-tap) to the games played before |
 | Menu + Y | The game's [guide](../apps/guide/README.md), and back to the game |
 | Menu + B | Keeps the last 30 seconds, while they are recorded. Needs no menu |
 | Menu + R3, Menu + D-pad | [Zoom](ZOOM.md), and moves the zoomed picture |
