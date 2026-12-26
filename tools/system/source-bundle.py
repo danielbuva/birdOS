@@ -18,6 +18,7 @@ import gzip
 import hashlib
 import io
 import json
+import lzma
 import os
 from pathlib import Path
 import re
@@ -56,13 +57,19 @@ BOX = r"/(tests/(box64-)?bash|x8[6]lib/lib(stdc\+\+|gcc_s)\.[^/]*|x64lib/lib(std
 # AppleWin's repository carries Apple's and the clone makers' firmware and Apple's
 # system disks. applewin-roms.patch builds without them.
 APPLE = (r"/(resource/(?!Hddrvr|HDC-SmartPort)[^/]*\.(rom|ROM|bin)|resource/CHARSET[^/]*\.bmp"
-         r"|firmware/(OS|BootSector)/[^/]*|bin/[^/]*\.(dsk|DSK|po)|docs/DiskII Formatter/[^/]*)$")
+         r"|firmware/(OS|BootSector)/[^/]*|bin/[^/]*\.(dsk|DSK|po)|docs/DiskII Formatter/[^/]*|docs/[^/]*\.pdf|ddraw_lib/.*)$")
 STRIP = {"patches.tgz": r"/projects/ROCKNIX/packages/emulators/libretro/retroarch/sounds/",
          "providers/box64.tgz": BOX, "providers/box86.tgz": BOX, "box86.tgz": BOX,
          "core/mupen64plus_next.tgz": r"/mupen64plus-video-angrylion/",
          "core/applewin.tgz": APPLE,
          # Sounds and screenshots recorded from the arcade games.
-         "core/hypseushw.tgz": r"/core/(sound|screenshots|midi|roms)/"}
+         "core/hypseushw.tgz": r"/core/(sound|screenshots|midi|roms)/|/gradle-wrapper\.jar$",
+         # Programs and libraries somebody built, beside the source. No build reads them.
+         "core/hypseushw-SDL3.tgz": r"/gradle-wrapper\.jar$",
+         "core/hypseushw-SDL3_image.tgz": r"/VisualC/external/",
+         "core/np2kai.tgz": r"/np2tool/",
+         "core/x1.tgz": r"/adv/agb/advlibc/lib/",
+         "onscripter-deps.tar.xz": r"/(VisualC/external|Xcode/Frameworks)/|\.(dll|exe|lib|jar|zip|sea\.bin)$"}
 # Buildroot host packages whose code ends up on the card (libgcc, libstdc++).
 HOST_SHIPPED = ("gcc-final-",)
 # Legal-info folders in the build volumes, and the volume they come from.
@@ -103,10 +110,14 @@ def held(path, expected):
 
 
 def strip_members(source, dest, unwanted):
-    """The same tar.gz without some members, the same bytes every time."""
+    """The same archive without some members, the same bytes every time. xz stays
+    xz, since a build unpacks it by that name."""
     removed = 0
-    with tarfile.open(source, "r|gz") as old, dest.open("wb") as raw, \
-            gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0, compresslevel=6) as packed, \
+    with source.open("rb") as head:
+        xz = head.read(6) == b"\xfd7zXZ\0"
+    with tarfile.open(source, "r|*") as old, dest.open("wb") as raw, \
+            (lzma.LZMAFile(raw, "wb", preset=6) if xz else
+             gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0, compresslevel=6)) as packed, \
             tarfile.open(mode="w|", fileobj=packed, format=tarfile.PAX_FORMAT) as new:
         for member in old:
             if re.search(unwanted, "/"+member.name) and not member.isdir():
