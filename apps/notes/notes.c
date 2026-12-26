@@ -236,17 +236,17 @@ static int from_phone(bool *game)
 {
     const char *form = setting("BIRD_NOTES_FORM", "/run/bird/notes-form");
     const char *const argv[] = { setting("BIRD_PHONE", BIRD_PHONE), "form", form, NULL };
-    char line[2048], host[48] = "", code[16] = "", kind[8] = "", got[ROOM + 64] = "";
+    char line[2048], host[48] = "", code[16] = "", kind[8] = "";
     size_t size = 0;
     bool answers = false, there = false, draw = true, left = false;
-    int in = -1, out = -1, status = 0, row = -1;
+    int in = -1, out = -1, status = 0, row = -1, came = 0;
     pid_t pid;
     FILE *file = fopen(form, "we");
     if (!file) {
         kit_message("NOTES", "Couldn't make the page for the phone.");
         return -1;
     }
-    fprintf(file, "title\tNOTE FOR THE GAME\nnote\t%s\ntext\tnote\tNote\t\n", notes.name);
+    fprintf(file, "title\tNOTE FOR THE GAME\nnote\t%s\ntext\tnote\tNote\t\nagain\t1\n", notes.name);
     if (fclose(file) || (pid = online_spawn(argv, &in, &out)) < 0) {
         kit_message("NOTES", "Couldn't start the page for the phone.");
         unlink(form);
@@ -263,9 +263,17 @@ static int from_phone(bool *game)
             }
             line[size] = 0;
             size = 0;
-            if (answers && !strncmp(line, "note\t", 5))
-                snprintf(got, sizeof(got), "%.*s", (int)sizeof(got) - 1, line + 5);
-            else if (!strcmp(line, "answers"))
+            if (answers && !strncmp(line, "note\t", 5)) {
+                answers = false;
+                if (notes.count < NOTES) {
+                    int made = add(line + 5);       /* kept at once: more may follow */
+                    if (made >= 0) {
+                        row = made;
+                        came++;
+                        draw = true;
+                    }
+                }
+            } else if (!strcmp(line, "answers"))
                 answers = true;
             else if (!strcmp(line, "phone"))
                 there = draw = true;
@@ -282,9 +290,15 @@ static int from_phone(bool *game)
                 kit_text(50, 200, 3, KIT_TEXT, "Connecting to Wi-Fi...");
             } else {
                 online_draw("NOTE FROM PHONE", host, code, !strcmp(kind, "open"), "Scan this with your phone.");
-                kit_status(there ? "Your phone is there. Write the note on it." : "What you type is encrypted with this code.");
+                char said[64];
+                snprintf(said, sizeof(said), came == 1 ? "1 note saved. Send another, or press B."
+                                                       : "%d notes saved. Send another, or press B.", came);
+                kit_status(notes.count == NOTES ? "64 notes is the most for one game. Press B."
+                           : came ? said
+                           : there ? "Your phone is there. Write the note on it."
+                                   : "What you type is encrypted with this code.");
             }
-            kit_help("B BACK");
+            kit_help(came ? "B DONE" : "B BACK");
             draw = false;
         }
         /* A short wait, not a watched file: inside another program's window
@@ -302,9 +316,9 @@ static int from_phone(bool *game)
     while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
         ;
     unlink(form);
-    if (*got)
-        row = add(got);
-    else if (!left && WIFEXITED(status) &&
+    if (row >= 0)
+        return row;
+    if (!left && WIFEXITED(status) &&
              (WEXITSTATUS(status) == ONLINE_NO_WIFI || WEXITSTATUS(status) == ONLINE_NOT_CONNECTED ||
               WEXITSTATUS(status) == ONLINE_NO_NETWORK))
         online_trouble("NOTE FROM PHONE", WEXITSTATUS(status));
