@@ -19,8 +19,8 @@ A frame is composed whole and only the lines that differ are written.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A whole frame composed again (Home) | 2.4 million |
-| Egret, for scale | 3.8 million |
+| A frame composed, on average over the look's frames | 2.0 million |
+| Fantail's moving frame, a heavy look, for scale | 6.1 million |
 
 **Never measured on a handheld.**
 
