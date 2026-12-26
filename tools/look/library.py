@@ -50,10 +50,36 @@ def fetch(folder, cover, kind="Named_Boxarts"):
     raise SystemExit(f"library: no picture for {folder} {cover}")
 
 
+# What the real covers above come to in the Scraper's 288x272 room.
+MADE_SIZE = {"SNES": (288, 192), "FC": (176, 272), "MD": (192, 272)}
+
+
+def made(game):
+    """A cover of our own, the size of the real one: bands and blocks in colors
+    taken from the name. The stored form (BC1) has one size for any picture of
+    these dimensions, so a timing is the same as with box art."""
+    from PIL import Image, ImageDraw
+    width, height = MADE_SIZE.get(game["folder"], (272, 272))
+    seed = fnv(game["name"].encode())
+    image = Image.new("RGB", (width, height))
+    draw = ImageDraw.Draw(image)
+    for y in range(0, height, 4):
+        draw.rectangle((0, y, width, y + 3), tuple((seed >> s & 127) + y * 100 // height for s in (0, 8, 16)))
+    for n in range(24):
+        bits = fnv(f"{game['name']}{n}".encode())
+        x, y = bits % width, (bits >> 16) % height
+        draw.rectangle((x, y, x + 8 + (bits >> 32) % 60, y + 8 + (bits >> 40) % 60),
+                       tuple(bits >> s & 255 for s in (40, 48, 56)))
+    return image
+
+
 def picture(game, kind="Named_Boxarts"):
     from PIL import Image
-    image = Image.open(io.BytesIO(fetch(game["folder"], game["cover"], kind))).convert("RGB")
-    image.thumbnail(BOX, Image.Resampling.LANCZOS)
+    if os.environ.get("BIRD_COVERS_MADE"):
+        image = made(game)
+    else:
+        image = Image.open(io.BytesIO(fetch(game["folder"], game["cover"], kind))).convert("RGB")
+        image.thumbnail(BOX, Image.Resampling.LANCZOS)
     if os.environ.get("BIRD_COVERS_MARK"):  # pictures.py: find where a film shows covers
         image = Image.new("RGB", image.size, (255, 0, 255))
     # BC1 takes whole blocks of four, and the small copy is a quarter.

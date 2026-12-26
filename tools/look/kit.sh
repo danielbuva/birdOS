@@ -7,6 +7,7 @@
 # The card's pictures are real covers at the size the Scraper keeps them, fetched
 # from libretro-thumbnails, so a kit is for our own handhelds and is never
 # published. BIRD_COVERS_MARK=1 gives flat stand-ins and needs no network.
+# BIRD_COVERS_MADE=1 gives made-up ones of the same sizes (c-kit.sh).
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out=${1:?usage: kit.sh OUT LOOK...}
@@ -87,5 +88,7 @@ done
 rm -rf "$here/card"
 echo "Done. Press a button to open a page and go back, so the menu draws itself again."
 RUN
-( cd "$out" && sha256sum menu-* card.tar buttons.txt run.sh >SHA256SUMS )
+sum=sha256sum
+command -v sha256sum >/dev/null || sum="shasum -a 256" # a Mac
+( cd "$out" && $sum menu-* card.tar buttons.txt run.sh >SHA256SUMS )
 ls -l "$out"
