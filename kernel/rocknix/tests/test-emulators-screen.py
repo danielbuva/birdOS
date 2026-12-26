@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manage > Software > Emulators (tools/system/emulators.py) against a made-up
+"""Settings > Applications > Emulators (tools/system/emulators.py) against a made-up
 card, a screen that answers from a script and an updater that only notes what it
 was asked."""
 import importlib

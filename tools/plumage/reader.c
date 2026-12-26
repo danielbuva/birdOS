@@ -130,6 +130,38 @@ static void rules(const u8 *good, u32 size, const u32 *index, u32 words) {
     for (u32 n = 1U; n < MS_LATE_MOST; n++) ms_frame(2000U);
     ms_most = 100000;
     must(ms_frame(2000U) && !ms_lates, "a frame in time did not clear the late ones");
+    /* A first picture that is late: the plain list, not the dark. */
+    program(round, sizeof(round) / 4U);
+    ms_most = -1, pl_themed = 0;
+    pl_compose(3000U);
+    must(!ms.failed && pl_page.count > 1U && pl_page.was_count == pl_page.count, "a late first picture showed nothing");
+    ms_most = 100000;
+    /* A theme without a program whose places draw nothing, as a card's file is
+     * when there is no start file. */
+    ms.code = 0, ms_serial = pl_pack.serial;
+    pl_compose(3100U);
+    must(pl_themed, "the good theme was not drawn");
+    program(round, sizeof(round) / 4U);
+    ms_most = -1;
+    pl_compose(3200U);
+    must(pl_page.count == 1U && pl_page.was_count > 1U, "a late picture did not leave the one before");
+    ms_most = 100000;
+    {
+        u32 *t = malloc(words * 4U), bytes;
+        u8 *made;
+        memcpy(t, index, words * 4U);
+        for (u32 i = 0U; i < t[4]; i++)
+            for (u32 which = 0U; which < 3U; which++) t[t[5] + i * 10U + 2U + which * 2U] = 0U;
+        made = repacked(good, size, t, words * 4U, &bytes);
+        must(pl_take(-1, made, bytes), "a theme of empty places was refused");
+        ms.code = 0, ms_serial = pl_pack.serial, pl_themed = 0;
+        pl_compose(3300U);
+        must(pl_page.count > 1U && !pl_themed, "a theme of empty places left a blank screen");
+        pl_pack.map = 0;
+        must(pl_take(-1, good, size), "the good file was refused");
+        ms_serial = pl_pack.serial;
+        free(t), free(made);
+    }
     program(nothing, 2U);
     pl_pack.from_card = 1;
     {
@@ -147,7 +179,7 @@ static void rules(const u8 *good, u32 size, const u32 *index, u32 words) {
         must(!pl_take(-1, made, bytes), "4097 pictures were taken");
         free(t), free(made);
     }
-    printf("rules: a blank theme, late frames, the card's program and too many pictures are all held\n");
+    printf("rules: a blank theme with and without a program, late frames, the card's program and too many pictures are all held\n");
 }
 
 #ifndef READER_AS_PART /* fuzz.c has its own */

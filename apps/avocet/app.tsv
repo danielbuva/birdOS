@@ -3,7 +3,7 @@ id	avocet
 number	1
 version	0.1
 name	avocet
-about	The menu in lines of light: a ring of wire things
+about	Glowing vector line design
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

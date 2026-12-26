@@ -41,7 +41,7 @@ in Recent. The leaves are never lost, because Playtime keeps its totals for good
   sum is kept in `/run/bird`, so after a game the tree is whole in the first picture.
 * At rest nothing wakes up. A dimmed screen and the screensaver stop any growing.
 
-Two things to compare on a handheld (2026-12-24: build both, decide afterwards):
+Two things to compare on a handheld (2026-12-24: build both, decide afterward):
 
 | Build | Leaves and new pages grow |
 | --- | --- |
@@ -67,7 +67,7 @@ Host measurements of 2026-12-24. **Nothing was timed on a handheld, and battery 
 | --- | --- |
 | [`launcher/treecreeper/`](../../launcher/treecreeper) | The look. Everything else is the launcher ([Adding a look](../../docs/FRONTENDS.md#adding-a-look)) |
 | `tools/treecreeper/` | The film's tour, the made-up play history and the variants for the joint handheld trial |
-| `apps/treecreeper/` | The package, and `look`, the colours of the in-game menu and our app screens |
+| `apps/treecreeper/` | The package, and `look`, the colors of the in-game menu and our app screens |
 
 ```sh
 python3 -B tools/look/demo.py treecreeper /tmp/out       # film it on a computer (TREECREEPER_NEW=1: a new card)

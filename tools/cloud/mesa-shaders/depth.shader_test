@@ -1,0 +1,24 @@
+[require]
+GLSL ES >= 3.00
+
+[vertex shader]
+#version 300 es
+precision highp float;
+uniform highp vec4 depth_scale; uniform highp mat4 normal_matrix; uniform highp float sp_FOG_DENSITY;
+in highp vec4 in_pos; in lowp vec4 in_base, in_offs; in highp vec2 in_uv; out lowp vec4 vtx_base, vtx_offs; out highp vec3 vtx_uv;
+void main() { highp vec4 vpos = normal_matrix * in_pos; vtx_base = vec4(in_base) * vpos.z; vtx_offs = vec4(in_offs) * vpos.z; vtx_uv = vec3(in_uv * vpos.z, vpos.z * sp_FOG_DENSITY); vpos.w = 1.0; vpos.z = 0.0; gl_Position = vpos; }
+[fragment shader]
+#version 300 es
+precision highp float;
+uniform lowp vec4 pp_ClipTest; uniform lowp vec3 sp_FOG_COL_RAM, sp_FOG_COL_VERT; uniform highp float cp_AlphaTestValue, trilinear_alpha; uniform lowp vec4 fog_clamp_min, fog_clamp_max; uniform sampler2D tex, fog_table, palette; uniform mediump int palette_index;
+in lowp vec4 vtx_base, vtx_offs; in highp vec3 vtx_uv; out vec4 color;
+lowp float fog_mode2(highp float w) { highp float z = clamp(w, 1.0, 255.9999); highp float e = floor(log2(z)); highp float m = z * 16.0 / pow(2.0, e) - 16.0; lowp float i = floor(m) + e * 16.0 + 0.5; highp vec4 c = texture(fog_table, vec2(i / 128.0, 0.75 - (m - floor(m)) / 2.0)); return c.a; }
+highp vec4 look(highp vec2 at) { int i = int(floor(texture(tex, at).r * 255.0 + 0.5)) + palette_index; return texelFetch(palette, ivec2(i & 31, i / 32), 0); }
+highp vec4 bilinear(highp vec2 at) { highp vec2 size = vec2(textureSize(tex, 0)); highp vec2 pix = at * size - 0.5; highp vec2 f = fract(pix); pix = floor(pix) + 0.5;
+  return mix(mix(look(pix / size), look((pix + vec2(1.0, 0.0)) / size), f.x), mix(look((pix + vec2(0.0, 1.0)) / size), look((pix + vec2(1.0)) / size), f.x), f.y); }
+void main() {
+  if (gl_FragCoord.x >= pp_ClipTest.x && gl_FragCoord.x <= pp_ClipTest.z && gl_FragCoord.y >= pp_ClipTest.y && gl_FragCoord.y <= pp_ClipTest.w) discard;
+  highp vec4 c = vtx_base / vtx_uv.z; highp vec4 t = bilinear(vtx_uv.xy / vtx_uv.z); if (cp_AlphaTestValue > t.a) discard;
+  c.rgb = mix(c.rgb, t.rgb, t.a); c.rgb += vtx_offs.rgb / vtx_uv.z; c = clamp(c, fog_clamp_min, fog_clamp_max); c.rgb = mix(c.rgb, sp_FOG_COL_RAM, fog_mode2(vtx_uv.z)); c *= trilinear_alpha;
+  highp float w = vtx_uv.z * 100000.0; gl_FragDepth = log2(1.0 + max(w, -0.999999)) / 34.0; color = c;
+}

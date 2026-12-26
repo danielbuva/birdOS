@@ -306,6 +306,21 @@ class Guest:
                     stdout=subprocess.PIPE).stdout.decode()
         return len(re.findall(r"<[\d-]+>", shown))
 
+    def check_bird(self, card):
+        """What every start does before it opens BIRD: early-fatseal.c's rounds of fsck.fat."""
+        part = card.with_suffix(".part")
+        run("dd", f"if={card}", f"of={part}", "bs=1M", f"skip={FAT_AT//MIB}", f"count={FAT_SIZE//MIB}",
+            "conv=sparse", "status=none")
+        try:
+            for _ in range(4):
+                if not subprocess.run(["fsck.fat", "-p", "-a", str(part)], capture_output=True).returncode:
+                    break
+            else:
+                raise AssertionError("BIRD is not clean after four checks")
+            run("dd", f"if={part}", f"of={card}", "bs=1M", f"seek={FAT_AT//MIB}", "conv=notrunc", "status=none")
+        finally:
+            part.unlink()
+
     def check_volumes(self, card):
         for tool, at, size in (("fsck.vfat", FAT_AT, FAT_SIZE), ("fsck.exfat", FAT_AT+FAT_SIZE, DATA_SIZE)):
             part = card.with_suffix(".part")
@@ -360,10 +375,10 @@ def main(kernel, busybox, *modules):
         shutil.copy(ROOT/"kernel/rocknix/stock-root/bird-card-mode.sh", work/"overlay")
         listed = []
         rescue.install(public, work/"rescue", work/"tool", work/"overlay", listed)
-        for number, name, folder in ((1, "v1", "v1"), (2, "v2", "v2"), (1, "v1", "both")):
+        for number, name, folder in ((1, "v1", "v1"), (2, "v2", "v2"), (1, "v1", "both"), (1, "v1", "rgsp")):
             release = work/folder/"boot"
             fixture(release, work/folder/"runtime", name, ["music"], kernel=noise.randbytes(2*MIB),
-                    system=noise.randbytes(8*MIB), panel2=folder == "both")
+                    system=noise.randbytes(8*MIB), panel2={"both": u.PANEL2, "rgsp": u.RG_SP}.get(folder, False))
             shutil.copy(work/"tool"/rescue.NAME, release)
             rows = release/"deploy-manifest.tsv"
             rows.write_text(rows.read_text() + "".join("\t".join(r)+"\n" for r in listed))
@@ -434,22 +449,26 @@ def main(kernel, busybox, *modules):
         our_menu = {**chosen, "f/"+u.SELECTOR: after_update["f/"+u.SELECTOR]}
 
         # A build for both screens on a new card, which starts with the first one's tree.
-        both = work/"both-screens"
-        for source, to in (("boot", "boot/bird-releases/v1"), ("runtime", "data/Bird/runtime/v1")):
-            shutil.copytree(work/"both"/source, both/to)
-        for name in u.BUILD_MEMBERS:
-            shutil.copyfile(work/"both"/name, both/"data/Bird/runtime"/f"v1.{name}")
-        put(both/"data", "Bird/layout", b"bird-layout-v1-A\n")
-        put(both/"data", u.STORAGE, bytes(1080)+b"\x53\xef"+bytes(3000))
-        plain = (work/"both/boot"/u.SELECTOR).read_bytes()
-        put(both/"boot", u.SELECTOR, plain)
-        original = expected(both)
-        revised = {**original, "f/"+u.SELECTOR: original["f/bird-releases/v1/"+u.PANEL2]}
-        put(both/"boot", "bird-grow", b"#!/bin/busybox sh\nexit 0\n")  # grown already
-        marker = {"f/bird-grow": expected(both)["f/bird-grow"]}
+        # And one for an RG SP, whose screen gives the revised one's answer.
+        def new_card(name, other):
+            card = work/f"new-{name}"
+            for source, to in (("boot", "boot/bird-releases/v1"), ("runtime", "data/Bird/runtime/v1")):
+                shutil.copytree(work/name/source, card/to)
+            for member in u.BUILD_MEMBERS:
+                shutil.copyfile(work/name/member, card/"data/Bird/runtime"/f"v1.{member}")
+            put(card/"data", "Bird/layout", b"bird-layout-v1-A\n")
+            put(card/"data", u.STORAGE, bytes(1080)+b"\x53\xef"+bytes(3000))
+            put(card/"boot", u.SELECTOR, (work/name/"boot"/u.SELECTOR).read_bytes())
+            original = expected(card)
+            revised = {**original, "f/"+u.SELECTOR: original["f/bird-releases/v1/"+other]}
+            put(card/"boot", "bird-grow", b"#!/bin/busybox sh\nexit 0\n")  # grown already
+            return card, original, revised, {"f/bird-grow": expected(card)["f/bird-grow"]}
 
         guest = Guest(work, kernel, busybox, modules, public)
-        two = guest.card("two", both)
+        fresh = {}
+        for name, other in (("both", u.PANEL2), ("rgsp", u.RG_SP)):
+            card, *wanted = new_card(name, other)
+            fresh[name] = guest.card("two-"+name, card), *wanted
         broken = guest.card("broken", damaged)
         newer = guest.card("newer", updated)
         stranger = guest.card("stranger", foreign)
@@ -457,9 +476,10 @@ def main(kernel, busybox, *modules):
         themed = guest.card("themed", with_theme)
         filed, rot, brought = (guest.card("card-"+tree.name, tree) for tree in (file, rotten, absent))
 
-        def screens():
+        def screens(name):
             """One card from its first start, moved between handhelds with either screen."""
-            card = work/"screens"
+            two, original, revised, marker = fresh[name]
+            card = work/f"screens-{name}"
             run("cp", "--sparse=always", two, card)
             chosen = ("reboot", "leaving: start file for this screen (reboot)")
             for stage, panel, (left, note), want in (
@@ -469,14 +489,14 @@ def main(kernel, busybox, *modules):
                     ("B", "305201", chosen, original),                     # now in a known one
                     ("B", "305201", ("poweroff", "leaving: unplugged"), original),
                     ("B", "ffffff", chosen, revised)):
-                text = guest.boot(card, stage, at="screen="+panel, label=f"{stage}-{panel}")
+                text = guest.boot(card, stage, at="screen="+panel, label=f"{name}-{stage}-{panel}")
                 found, _ = files(text)
                 assert found == want and note in text, (stage, panel, [
                     x for x in text.splitlines() if not x.startswith("FILE ")], found.items() ^ want.items())
                 assert (f"LEAVE {left}\n" if left else "GOES ON\n") in text, text[-3000:]
                 guest.check_volumes(card)
             card.unlink()
-            return "ok screens"
+            return f"ok screens-{name}"
 
         def finish(name, source, stage, result, want, cut=None):
             card = work/name
@@ -490,6 +510,7 @@ def main(kernel, busybox, *modules):
             if cut is not None:
                 text = guest.cut(fresh, "cut", cut, release)
                 assert "LEAVE" not in text, text  # Linux 7 resets before it says so.
+                guest.check_bird(card)
             text = guest.boot(card, stage, release=release)
             found, log = files(text)
             if cut:  # Without its description a leftover signature is not a bundle.
@@ -536,10 +557,10 @@ def main(kernel, busybox, *modules):
         only = re.compile(os.environ.get("ONLY", ""))
         jobs = [job for job in jobs if only.search(job[0])]
         with ThreadPoolExecutor(guest_jobs()) as pool:
-            other = pool.submit(screens) if only.search("screens") else None
+            others = [pool.submit(screens, name) for name in fresh if only.search(f"screens-{name}")]
             for line in pool.map(lambda job: finish(*job), jobs):
                 print(line, flush=True)
-            if other:
+            for other in others:
                 print(other.result(), flush=True)
 
 

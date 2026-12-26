@@ -3,7 +3,7 @@ id	siskin
 number	1
 version	0.1
 name	siskin
-about	The menu as a shelf of tapes: the chosen one slides out
+about	Cassette tape shelf
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

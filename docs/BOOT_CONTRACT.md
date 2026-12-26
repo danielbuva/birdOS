@@ -142,9 +142,9 @@ remain unchanged.
 
 ### Kernel representation and limits (Verified)
 
-* KERNEL is one LZ4 or zstd frame, and the loader reads both. The next build
-  stores zstd level 19 with a checksum ([why](BOOT_STAGES.md#next-boot-work)).
-  Installed builds up to 13 store lz4 level 9 with
+* KERNEL is one LZ4 or zstd frame, and the loader reads both. Current builds
+  store zstd level 19 with a checksum ([why](BOOT_STAGES.md#next-boot-work)).
+  Builds up to 13 stored lz4 level 9 with
   4 MiB blocks (the "B7" frame, 10,209,151 bytes for
   the 17,637,384-byte Image).
 * The loader stages the frame at 0x44000000 and decodes straight to

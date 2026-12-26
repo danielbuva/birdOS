@@ -7,6 +7,7 @@
 #endif
 #include "bird-kit.h"
 #include "game-menu.h"
+#include "bird-music.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
@@ -106,21 +107,118 @@ static void add(const char *id, const char *label, const char *value, const char
     snprintf(r->note, sizeof(r->note), "%s", note);
 }
 
+/* Music that plays on its own (tools/music): state, name, volume, in games. */
+static struct { bool on, paused; char title[64], volume[8], games[16]; } music;
+
+static void music_read(void)
+{
+    char text[200] = "", *rest = text, *field[4];
+    int fd = open(BIRD_MUSIC_NOW, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? 0 : read(fd, text, sizeof(text) - 1);
+    if (fd >= 0)
+        close(fd);
+    text[n > 0 ? n : 0] = 0;
+    music.on = n > 0;
+    for (int i = 0; i < 4; i++)
+        field[i] = rest ? strsep(&rest, "\n") : "";
+    music.paused = !strcmp(field[0], "paused");
+    snprintf(music.title, sizeof(music.title), "%s", field[1]);
+    snprintf(music.volume, sizeof(music.volume), "%s", field[2]);
+    snprintf(music.games, sizeof(music.games), "%s", field[3]);
+    capitals(music.title);
+}
+
+static const char *games_word(void)
+{
+    return !strcmp(music.games, "keep") ? "AS LOUD" : !strcmp(music.games, "pause") ? "PAUSE" : "QUIETER";
+}
+
+static void music_rows(void)
+{
+    if (!music.on)
+        return;
+    char volume[16];
+    snprintf(volume, sizeof(volume), "%s%%", music.volume);
+    add("music", music.paused ? "PLAY MUSIC" : "PAUSE MUSIC", "", "k", music.title);
+    add("music-next", "NEXT SONG", "", "k", music.title);
+    add("music-volume", "MUSIC VOLUME", volume, "k<", "");
+    add("music-games", "IN GAMES", games_word(), "<", "MUSIC WHILE A GAME PLAYS");
+}
+
+/* The keeper does it; the row shows at once what it was told to do. */
+static void music_press(struct row *r, int by)
+{
+    if (!strcmp(r->id, "music")) {
+        bird_music_tell("toggle");
+        music.paused = !music.paused;
+        snprintf(r->label, sizeof(r->label), "%s", music.paused ? "PLAY MUSIC" : "PAUSE MUSIC");
+    } else if (!strcmp(r->id, "music-next")) {
+        bird_music_tell("next");
+    } else if (!strcmp(r->id, "music-volume")) {
+        int volume = atoi(music.volume) + 10 * by;
+        volume = volume < 0 ? 0 : volume > 100 ? 100 : volume;
+        bird_music_tell(by > 0 ? "up-volume" : "down-volume");
+        snprintf(music.volume, sizeof(music.volume), "%d", volume);
+        snprintf(r->value, sizeof(r->value), "%d%%", volume);
+    } else {
+        /* The keeper's order, both ways round. */
+        static const char *const order[] = { "quieter", "keep", "pause" };
+        int at = !strcmp(music.games, "keep") ? 1 : !strcmp(music.games, "pause") ? 2 : 0;
+        at = (at + (by > 0 ? 1 : 2)) % 3;
+        for (int i = 0; i < (by > 0 ? 1 : 2); i++)
+            bird_music_tell("games");
+        snprintf(music.games, sizeof(music.games), "%s", order[at]);
+        snprintf(r->value, sizeof(r->value), "%s", games_word());
+    }
+}
+
+/* The D-pad as the left stick (docs/DPAD_STICK.md). While this menu has the
+ * buttons the pad driver reports them as ever, so the mode needs no change here. */
+#define DPAD_STICK (getenv("MENU_DPAD") ? getenv("MENU_DPAD") : \
+                    "/sys/devices/platform/rocknix-singleadc-joypad/dpad_stick")
+
+/* 0 or 1, or -1 where the kernel has no such thing. */
+static int dpad_stick(void)
+{
+    char c = 0;
+    int fd = open(DPAD_STICK, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    ssize_t n = read(fd, &c, 1);
+    close(fd);
+    return n == 1 ? c == '1' : -1;
+}
+
+static void change_dpad(void)
+{
+    int on = dpad_stick();
+    int fd = open(DPAD_STICK, O_WRONLY | O_CLOEXEC);
+    if (fd < 0)
+        return;
+    (void)!write(fd, on == 1 ? "0\n" : "1\n", 2);
+    close(fd);
+}
+
 /* What this program can do by itself, below the host's rows. */
 static void own_rows(void)
 {
     count = theirs;
+    music_read();
+    music_rows();
+    int stick = dpad_stick();
+    if (stick >= 0)
+        add("dpad", "D-PAD", stick ? "LEFT STICK" : "BUTTONS", "k<", "GAME SHORTCUT: MENU + X");
     if (!access(MENU_CLIP_RING, F_OK))
-        add("clip", "SAVE LAST 30 SECONDS", "", "k", "AS A FILM IN WATCH");
+        add("clip", "SAVE LAST 30 SECONDS", "", "k", "SAVES A VIDEO TO WATCH");
 #if HAS_GUIDE
     bool there = *game && guide_has(game);
     if (*game)
         add("guide", there ? "GUIDE" : "DOWNLOAD GUIDE", "", "k",
-            there ? "MENU + Y OPENS IT FROM THE GAME" : "FROM STRATEGYWIKI, OVER WI-FI");
+            there ? "PRESS MENU + Y TO OPEN IT IN GAME" : "SEARCHES ONLINE");
 #endif
 #if HAS_NOTES
     if (*game)
-        add("notes", "NOTES", "", "k", notes_has(game) ? "WHAT YOU WROTE ABOUT THIS GAME" : "");
+        add("notes", "NOTES", "", "k", notes_has(game) ? "YOUR NOTES FOR THIS GAME" : "");
 #endif
 #if HAS_PATCHES
     if (*game && patches_has(game))     /* a list or a patch is on the card */
@@ -161,6 +259,10 @@ static bool listen_to_host(void)
         }
         if (!strncmp(text, "game\t", 5)) {      /* any name is allowed in a path */
             snprintf(game, sizeof(game), "%s", text + 5);
+            continue;
+        }
+        if (!strncmp(text, "at\t", 3)) {        /* the row to open on */
+            snprintf(old, sizeof(old), "%.*s", (int)sizeof(old) - 1, text + 3);
             continue;
         }
         char *rest = text, *field[6];
@@ -254,14 +356,52 @@ static void draw_row(int i)
     if (*value && !ask)
         kit_text_right(right - 12, y + 5, 3, on ? KIT_ACTIVE_TEXT : KIT_QUIET, value);
     kit_text_cut(left + 12, y + 5, right - left - 24 - (ask ? 0 : kit_text_width(value, 3)), 3,
-                 text, ask ? "A AGAIN TO DO IT" : r->label);
+                 text, ask ? "PRESS A AGAIN TO CONFIRM" : r->label);
+}
+
+/* The D-pad, small: a cross, with the middle marked. */
+static void draw_pad(int x, int y)
+{
+    kit_fill(x + 7, y - 4, 8, 22, KIT_QUIET);
+    kit_fill(x, y + 3, 22, 8, KIT_QUIET);
+    kit_fill(x + 9, y + 5, 4, 4, KIT_BACK);
+}
+
+/* "ZOOM M + R3 IN" with the buttons as they look (MENU_KEYS_NOTE). */
+static void draw_keys(const char *text)
+{
+    int x = left + 12, y = note_y + 2;
+    while (*text) {
+        char word[12];
+        size_t n = strcspn(text, " |");
+        snprintf(word, sizeof(word), "%.*s", (int)n, text);
+        if (!strcmp(word, "M") || !strcmp(word, "R3") || !strcmp(word, "L3"))
+            x = kit_button(x, y, KIT_QUIET, KIT_BACK, word) + 6;
+        else if (!strcmp(word, "dpad")) {
+            draw_pad(x, y);
+            x += 28;
+        } else if (n) {
+            kit_text(x, y, 2, KIT_QUIET, word);
+            x += kit_text_width(word, 2) + 8;
+        }
+        text += n;
+        if (*text == '|') {
+            x = left + 12;
+            y += 24;
+        }
+        if (*text)
+            text++;
+    }
 }
 
 static void draw_note(void)
 {
     const struct row *r = rows + selected;
     kit_fill(left, note_y, right - left, NOTE, KIT_BACK);
-    kit_text_wrap(left + 12, note_y, right - left - 24, 2, KIT_QUIET, r->note);
+    if (*r->note == MENU_KEYS_NOTE)
+        draw_keys(r->note + 1);
+    else
+        kit_text_wrap(left + 12, note_y, right - left - 24, 2, KIT_QUIET, r->note);
 }
 
 static void draw(void)
@@ -406,7 +546,7 @@ static int guide(const char *path)
 int main(void)
 {
     bool quit = false, twice;
-    const char *to = NULL;
+    bool gone_on = false; /* to another game */
     /* A menu that hangs would keep the buttons. The kernel gives them back when it dies. */
     signal(SIGALRM, SIG_DFL);
     alarm(10);
@@ -421,23 +561,33 @@ int main(void)
     kit_grab();
     kit_on_show(shown);
     kit_watch(&host, 1, host_ready, NULL);
-    selected = 0;
 #if HAS_GUIDE
     if (straight && *game && visit(guide))
         goto out;
 #endif
-    if (twice && !straight && read_others()) {
-        to = switcher(&quit);
+    if (twice && !straight && read_cards()) {
+        gone_on = switcher(&quit);
         goto out;
     }
     draw();
+    /* A busy button program may say "twice" only after this one looked: it looks
+     * once more when the time for a second tap is over. */
+    bool late = !twice && !straight;
     while (!gone) {
         const struct row *r = rows + selected;
+        int64_t rest = opened + TWICE_MS - kit_now();
         alarm(0);
-        struct kit_event e = kit_wait(-1);
+        struct kit_event e = kit_wait(!late ? -1 : rest > 0 ? (int)rest : 0);
         alarm(10);
         if (e.type == KIT_QUIT)
             break;
+        if (e.type == KIT_TIME && late) {
+            late = false;
+            if (told_twice() && read_cards()) {
+                gone_on = switcher(&quit);
+                break;
+            }
+        }
         if (e.type != KIT_PRESS && e.type != KIT_REPEAT)
             continue;
         bool first = e.type == KIT_PRESS;
@@ -449,14 +599,23 @@ int main(void)
             move(first || selected > 0 ? -1 : 0);
         else if (e.code == KIT_DOWN || e.code == KIT_STICK_DOWN)
             move(first || selected < count - 1 ? 1 : 0);
-        else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT) && has(r, MENU_VALUES)) {
+        else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT || e.code == KIT_A) && !strncmp(r->id, "music-", 6) &&
+                 has(r, MENU_VALUES)) {
+            music_press(rows + selected, e.code == KIT_LEFT ? -1 : 1);
+            draw_row(selected);
+        } else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT || (first && e.code == KIT_A)) &&
+                 !strcmp(r->id, "dpad")) {
+            change_dpad();
+            own_rows();
+            draw();
+        } else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT) && has(r, MENU_VALUES)) {
             say(e.code == KIT_LEFT ? "left" : "right", r->id);
             if (!gone && listen_to_host())
                 draw();
             else
                 break;
-        } else if (first && e.code == KIT_MENU && kit_now() - opened < TWICE_MS && read_others()) {
-            to = switcher(&quit);
+        } else if (first && e.code == KIT_MENU && kit_menu_at() - opened < TWICE_MS /* when pressed, not when seen */ && read_cards()) {
+            gone_on = switcher(&quit);
             break;
         } else if (first && (e.code == KIT_B || e.code == KIT_MENU))
             break;
@@ -468,6 +627,11 @@ int main(void)
             }
             if (!strcmp(r->id, "resume"))
                 break;
+            if (!strncmp(r->id, "music", 5)) {
+                music_press(rows + selected, 1);
+                draw_row(selected);
+                continue;
+            }
             if (!strcmp(r->id, "quit")) {
                 quit = true;
                 break;
@@ -488,7 +652,7 @@ int main(void)
             if (!strcmp(r->id, "clip")) {
                 bool ok = save_clip();
                 snprintf(rows[selected].note, sizeof(rows[selected].note), "%s",
-                         ok ? "SAVED" : "IT COULD NOT BE SAVED");
+                         ok ? "SAVED" : "COULDN'T SAVE");
                 draw_note();
                 continue;
             }
@@ -505,18 +669,13 @@ int main(void)
     }
 out:
     told_twice(); /* a word for this menu is not for the next one */
-    int codes[KIT_BUTTONS], held_down = 0;
-    if (to)
-        held_down = kit_ungrab(codes, KIT_BUTTONS);
-    else if (quit)
+    if (quit)
         say("quit", "");        /* so that no sound and no picture of the game comes back for a moment */
-    else
-        give_back();
+    else if (!gone_on)
+        give_back(); /* a choice that failed has given back already */
     kit_on_show(NULL);
     kit_close();
     if (quit)
         quit_game();
-    else if (to && !switch_to(to))
-        press_again(codes, held_down); /* the game goes on: what is held is its own */
     return 0;
 }

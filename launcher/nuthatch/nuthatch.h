@@ -16,6 +16,7 @@
 #define INK_SOFT 0x9fb0c2U
 #define INK_BACK 0x26384cU
 #include "../fantail/draw.h"
+#include "../flock/consoles.h"
 
 #ifndef NDROP_MS
 #define NDROP_MS 230U       /* 0: nothing falls */
@@ -280,6 +281,35 @@ static struct nh_rect nh_crumb(u32 n) {
     return r;
 }
 
+/* A game or a console on Home (docs/MENU.md, Home style) is a packet of its
+ * own: the console's colour, and the game's cover or the console's drawing. */
+#define COVER_PIX 128U
+#define COVER_SLOTS 10U
+#include "../bird-covers.h"
+
+/* The console an item is of, or the number of consoles: none. */
+static u32 nh_system(u32 item) {
+    if (item < ITEM_MEDIA && item < catalog.entry_count) return catalog_entry_system(item);
+    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY && (item & ITEM_INDEX) < catalog.system_count)
+        return item & ITEM_INDEX;
+    return catalog.system_count;
+}
+
+/* A game's cover `size` across, or else its console. */
+static void nh_art(u32 item, u32 system, int cx, int cy, int size) {
+    const u32 *cover = item < ITEM_MEDIA ? cover_of(item) : 0;
+    if (!cover) {
+        bs_console(catalog_system_name(system), cx, cy, size);
+        return;
+    }
+    u32 step = (COVER_PIX << 16) / (u32)size;
+    for (int y = 0; y < size; y++) {
+        const u32 *row = cover + (((u32)y * step) >> 16) * COVER_PIX;
+        u32 *out = ink_to + (cy - size / 2 + y) * ink_w + cx - size / 2;
+        for (int x = 0; x < size; x++) out[x] = row[((u32)x * step) >> 16];
+    }
+}
+
 static void nh_home(void) {
     u32 count = view == VIEW_MENU && !menu_page ? menu_row_count : 0U;
     char words[64], code[3] = {'A', '1', 0};
@@ -297,7 +327,9 @@ static void nh_home(void) {
         nh_coil(r.x + 16, r.x + r.w - 12, r.y + r.h - 8, 14, lit ? NLIT : 0x8593a2U);
         if (i >= count) continue;
         node = menu_row[i];
-        hue = ink_hue(node);
+        u32 item = node >= HOME_TILE_FIRST ? item_on_row(i) : ITEM_NONE;
+        u32 system = nh_system(item);
+        hue = system < catalog.system_count ? bs_hue(catalog_system_name(system)) : ink_hue(node);
         if (row_is_muted(i)) hue = ink_mix(hue, INK_PAPER, 140U);
         if (lit) {
             bag.x -= 9, bag.y -= 8, bag.w += 18, bag.h += 12;
@@ -305,10 +337,20 @@ static void nh_home(void) {
             nh_at.lit = bag, nh_at.lit_hue = hue, nh_at.lit_icon = ink_node_icon(node);
         }
         nh_packet(bag, hue);
-        nh_icon(bag.x + bag.w / 2, bag.y + bag.h / 2 - 11, ink_node_icon(node), lit ? 40 : 34,
-                 INK_TEXT);
-        nh_centre(lit ? &ink_mid : &ink_small, bag.x + bag.w / 2, bag.y + bag.h - 20,
-                  ink_title(menu_node[node].label, words, sizeof(words)), INK_TEXT, bag.w - 10);
+        if (system < catalog.system_count) {
+            const char *name = item < ITEM_MEDIA
+                                   ? ink_name(menu_node[node].label, words, sizeof(words))
+                                   : ink_system(catalog_system_name(system), words, sizeof(words));
+            nh_art(item, system, bag.x + bag.w / 2, bag.y + bag.h / 2 - 10, lit ? 56 : 46);
+            nh_centre(&ink_small, bag.x + bag.w / 2, bag.y + bag.h - 17, name, INK_TEXT,
+                      bag.w - 10);
+        } else {
+            nh_icon(bag.x + bag.w / 2, bag.y + bag.h / 2 - 11, ink_node_icon(node), lit ? 40 : 34,
+                    INK_TEXT);
+            nh_centre(lit ? &ink_mid : &ink_small, bag.x + bag.w / 2, bag.y + bag.h - 20,
+                      ink_title(menu_node[node].label, words, sizeof(words)), INK_TEXT,
+                      bag.w - 10);
+        }
         ink_box(r.x + 4, r.y + 4, r.x + 30, r.y + 22, 4, lit ? NLIT : NCHROME);
         nh_centre(&ink_small, r.x + 17, r.y + 13, code, NDARK, 26);
     }
@@ -325,11 +367,23 @@ static void nh_home(void) {
                note[length++] = 'e';
         note[length] = 0;
         code[0] = (char)('A' + selection / 3U), code[1] = (char)('1' + selection % 3U);
-        nh_display(code, ink_title(at->label, words, sizeof(words)), note);
-        nh_keypad(selection / 3U, selection % 3U);
+        u32 item = node >= HOME_TILE_FIRST ? item_on_row(selection) : ITEM_NONE;
+        u32 system = nh_system(item);
+        if (system < catalog.system_count) {
+            /* The chosen one large, where the keys are otherwise. */
+            char console[64];
+            const char *kind = ink_system(catalog_system_name(system), console, sizeof(console));
+            nh_display(code, ink_name(at->label, words, sizeof(words)), kind);
+            ink_box(546, 162, INK_SW - 10, 338, 8, NCHROME);
+            ink_box(549, 165, INK_SW - 13, 335, 6, INK_PAPER);
+            nh_art(item, system, (546 + INK_SW - 10) / 2, 250, 128);
+        } else {
+            nh_display(code, ink_title(at->label, words, sizeof(words)), note);
+            nh_keypad(selection / 3U, selection % 3U);
+            nh_bird(584, 330);
+            (void)ink_text(&ink_small, 626, 316, "PICK ONE", INK_TEXT, 90);
+        }
     }
-    nh_bird(584, 330);
-    (void)ink_text(&ink_small, 626, 316, "PICK ONE", INK_TEXT, 90);
     nh_coins();
 }
 
@@ -472,6 +526,9 @@ static void nh_compose(u32 *to) {
     u32 length;
     ink_where(&root, &level);
     hue = root ? ink_hue(root) : NTRIM;
+    if (view == VIEW_GAMES && active_system < catalog.system_count &&
+        active_system != ports_system(&catalog))
+        hue = bs_hue(catalog_system_name(active_system));
     ink_into(to, INK_SW, INK_FOOT);
     nh_case();
     nh_at.lit = nh_cell(4), nh_at.lit_hue = hue, nh_at.lit_icon = XI_APP, nh_at.crumbs = 0U;
@@ -695,6 +752,7 @@ static int look_press(u32 code, int *redraw) {
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
     timeout_ms = look_hold_timeout(now, timeout_ms);
+    if (nh_at.shown && !nh_at.way && cover_due()) return 0U;
     if (!nh_at.way || saver || menu_dim_level) return timeout_ms;
     wait = nh_at.next > now ? nh_at.next - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
@@ -704,6 +762,11 @@ static void look_service(void) {
     u64 now = boot_ms();
     int unused = 0;
     (void)look_hold_over(now); /* nothing moves by itself */
+    if (nh_at.shown && !nh_at.way && cover_due()) { /* the presses are handled: one cover */
+        cover_read();
+        (void)look_frame();
+        return;
+    }
     if (!nh_at.way || saver || menu_dim_level || now < nh_at.next) return;
     nh_at.next = now + NFRAME_MS;
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
@@ -715,7 +778,8 @@ static void look_service(void) {
 /* A second little machine before the big one: a lit sign, a packet a row, and
  * the chosen one pushed forward in its own light. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[] = {0xd0773cU, 0x4f9d8bU, 0xc9a23aU, 0x6d7fd0U, 0xb85a6eU};
+    static const u32 hue[QUICK_ROWS] = {0xd0773cU, 0x4f9d8bU, 0xc9a23aU, 0x6d7fd0U, 0xb85a6eU,
+                                        0x6f9a58U, 0x8a6bb0U};
     char text[64], code[3];
     int h = 112 + v->count * 48, x0 = 140, x1 = 580, top = (INK_SH - h) / 2, bottom = top + h;
     ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
@@ -732,7 +796,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
                             lit ? 44 : 38};
         code[0] = 'A', code[1] = (char)('1' + row), code[2] = 0;
         ink_text(&ink_small, x0 + 26, y + 22, code, lit ? NLIT : INK_SOFT, 30);
-        nh_packet(r, lit ? NLIT : hue[row]);
+        nh_packet(r, lit ? NLIT : hue[row % 5U]);
         ink_text(&ink_mid, r.x + 30, y + 23, ink_title(v->label[row], text, sizeof(text)),
                  lit ? NDARK : INK_TEXT, 220);
         if (row == v->light) {

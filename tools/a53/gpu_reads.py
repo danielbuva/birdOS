@@ -3,13 +3,18 @@
 
     gpu_reads.py build OUT.so [--headers DIR]                     build the plugin (DIR holds qemu-plugin.h)
     gpu_reads.py report OUT [--less OUT0] [--per N] [--top N]     the reads by instruction, per draw with --per DRAWS
+    gpu_reads.py price gl|vk INSTRUCTIONS READS [INSTRUCTIONS READS]    a draw's processor time, and what a change does to it
 
 Runs, on any host, with Mesa's stand-in for the chip (libpanfrost_noop_drm_shim.so):
 
     qemu-aarch64 -plugin gpu-reads.so,out=OUT -E LD_PRELOAD=SHIM PROGRAM...
 
---less takes away a run that only starts and stops. Our kernel maps that memory uncached, so each
-read is a trip to RAM, about 0.2 us, however few instructions it takes: nothing else here sees it.
+--less takes away a run that only starts and stops. Memory that is mapped uncached costs a trip to
+RAM for each read, however few instructions it takes: nothing else here sees it.
+
+LOOK AT THE DRIVER'S FLAGS FIRST. Mesa 24.0.9 maps everything uncached. Newer Mesa on our kernel caches
+its own buffers (PAN_KMOD_BO_FLAG_WB_MMAP), but not with the stand-in, which claims an older kernel.
+Reads of such buffers are listed and cost nothing: give 0 for them.
 """
 import argparse
 import bisect
@@ -21,6 +26,9 @@ import subprocess
 from cycles import functions, segments, tool
 
 BUFFERS = '/memfd:shim'   # what the stand-in calls the chip's memory
+# Measured on B at 1416 MHz, small draws: ns for an instruction of the whole program, with its ordinary waits,
+# in Mesa 24.0.9's OpenGL ES and in the Vulkan driver of 26.3.3, and for an uncached read of up to 16 bytes.
+INSTRUCTION, READ = {'gl': 1.5, 'vk': 1.1}, 250
 
 
 def mapped(out):
@@ -82,6 +90,11 @@ def report(out, less, per, top):
         print(f'{n / per:9.2f}  {Path(path).name}  {where}  {line}'.rstrip())
 
 
+def price(driver, instructions, reads_):
+    """Microseconds of processor time for a draw."""
+    return (INSTRUCTION[driver] * instructions + READ * reads_) / 1000
+
+
 def build(out, headers):
     flags = subprocess.run(['pkg-config', '--cflags', '--libs', 'glib-2.0'], check=True, capture_output=True, text=True).stdout.split()
     subprocess.run([shutil.which('cc') or 'gcc', '-O2', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC', *(f'-I{h}' for h in headers),
@@ -99,9 +112,17 @@ def main():
     one.add_argument('--less')
     one.add_argument('--per', type=float, default=1)
     one.add_argument('--top', type=int, default=15)
+    one = commands.add_parser('price')
+    one.add_argument('driver', choices=INSTRUCTION)
+    one.add_argument('counts', type=float, nargs='+', metavar='INSTRUCTIONS READS')
     a = parser.parse_args()
     if a.command == 'build':
         build(a.out, a.headers)
+    elif a.command == 'price':
+        if len(a.counts) not in (2, 4):
+            parser.error('one or two pairs of INSTRUCTIONS READS')
+        cost = [price(a.driver, *a.counts[i:i + 2]) for i in range(0, len(a.counts), 2)]
+        print(' to '.join(f'{c:.2f} us' for c in cost) + ' a draw' + (f', {100 * (cost[1] / cost[0] - 1):+.1f}%' if cost[1:] else ''))
     else:
         report(a.out, a.less, a.per, a.top)
 

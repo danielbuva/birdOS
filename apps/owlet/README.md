@@ -16,7 +16,7 @@ at rest; as built the check would see the minute of rain).
   too long for its row is told on below the list. Search covers the window while you type.
 * The window: rain at two depths, drops running down the glass, steam from a mug, a neon sign that stutters, and the
   owl. A game's picture hangs over the window.
-* **It follows the clock**, in the Clock app's zone: dawn, a grey day, dusk and night. After dark the lamp is on, the
+* **It follows the clock**, in the Clock app's zone: dawn, a gray day, dusk and night. After dark the lamp is on, the
   windows across the street are lit, the moon is out and the owl is awake and blinks. By day it sleeps. The light
   changes in ten-minute steps.
 
@@ -31,7 +31,7 @@ rests the light does not change either; the next press brings the present hour.
 The first picture of a boot is drawn before the card is open, so it does not know the zone yet and uses UTC until the
 card is there. After a game the zone is known from the start.
 
-Two things to compare on a handheld (2026-12-24: build both, decide afterwards):
+Two things to compare on a handheld (2026-12-24: build both, decide afterward):
 
 | Build | The scene moves |
 | --- | --- |
@@ -56,7 +56,7 @@ Host measurements of 2026-12-24. **Nothing was timed on a handheld, and battery 
 | --- | --- |
 | [`launcher/owlet/`](../../launcher/owlet) | `scene.h` draws the room, `owlet.h` the list. Everything else is the launcher ([Adding a look](../../docs/FRONTENDS.md#adding-a-look)) |
 | `tools/owlet/` | The film's tour, made-up box art and the variants for the joint handheld trial |
-| `apps/owlet/` | The package, and `look`, the colours of the in-game menu and our app screens |
+| `apps/owlet/` | The package, and `look`, the colors of the in-game menu and our app screens |
 
 ```sh
 python3 -B tools/look/demo.py owlet /tmp/out                    # film it on a computer

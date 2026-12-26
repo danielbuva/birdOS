@@ -17,23 +17,26 @@ spec = importlib.util.spec_from_file_location("changed_steps", ROOT/"tools/syste
 steps = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(steps)
 
-ALL = {"boot", "cores", "apps", "providers"}
+ALL = {"boot", "cores", "apps", "providers", "dsperate"}
 S = "tools/system/"
 CASES = {
     # A page, a test and what only the system step reads change no earlier step.
     "docs/ALPHA.md": set(), "launcher/bird-launcher.c": set(), S+"console.sh": set(), S+"release.sh": set(),
-    S+"bird-scope.c": set(), S+"check-run.py": set(), S+"card.py": set(), "kernel/rocknix/provision/handheld.py": set(),
-    "kernel/rocknix/stock-root/supervisor.sh": set(), S+"kernel-source-review.json": set(),
+    S+"bird-scope.c": set(), S+"check-run.py": set(), S+"check-boot.py": set(), S+"card.py": set(), S+"release_inputs.py": set(), "kernel/rocknix/provision/handheld.py": set(),
+    "kernel/rocknix/stock-root/supervisor.sh": set(), "kernel/rocknix/stock-root/bird-network.sh": set(), S+"kernel-source-review.json": set(),
     # By name, and the emulators' change runs the checks of saves in the apps step.
     S+"kernel.sh": {"boot"}, S+"exfat-rename.patch": {"boot"}, "kernel/uboot-fast/base.config": {"boot"},
     S+"cores.sh": {"cores", "apps"}, S+"parallel-renderer.patch": {"cores", "apps"}, S+"cores.lock": {"cores", "apps"},
     S+"apps.sh": {"apps"}, S+"bird-pipewire.patch": {"apps"}, S+"armhf.sources": {"apps"},
     S+"check-handover.py": {"apps"}, "kernel/rocknix/stock-root/bird-kiosk.c": {"apps"},
     S+"reader.patch": {"providers"}, S+"reader.sources": {"providers"}, S+"ppsspp.patch": {"providers"},
+    S+"dsperate.sources": {"dsperate"}, "tools/dsperate/spans.patch": {"dsperate"},
+    # A core has a patch of that name too. Then the headers a loop with {A,B} writes down.
+    "tools/dsperate/first-state.patch": {"cores", "dsperate"}, S+"bird-menu-plane.h": {"apps", "dsperate"}, S+"bird-plane-find.h": {"apps", "dsperate"},
     # A name put together in a loop: $core-battery.patch, saturn-nuub-$patch.patch.
     S+"pokemini-battery.patch": {"cores", "apps"}, S+"saturn-nuub-atlas.patch": {"cores", "apps"},
     # An include of programs in several steps.
-    S+"bird-save.h": {"apps", "providers"},
+    S+"bird-save.h": {"apps", "cores", "providers"},
     # What chooses the inputs of every step, and what nobody names.
     S+"build.sh": ALL, S+"compose.sh": ALL, S+"sources": ALL, S+"nobody-names-this.patch": ALL,
     # The base also has its own check, which asks for new volumes.
@@ -69,7 +72,7 @@ with tempfile.TemporaryDirectory(prefix="bird-steps.") as tmp:
         if "nobody" in name:
             tree.seen.add(name)
             found = tree.readers(name) - {"system"}
-        wanted = wanted - {"apps"} if "cores" in wanted and name not in steps.EVERY and "nobody" not in name else wanted
+        wanted = wanted - {"apps"} if "cores" in wanted and "providers" not in wanted and name not in steps.EVERY and "nobody" not in name else wanted
         assert wanted <= found and ("base" in wanted or found == wanted), f"{name}: {sorted(found)}, not {sorted(wanted)}"
 
     # The whole way round with commits: a changed patch, a new one with its line, and one taken away.

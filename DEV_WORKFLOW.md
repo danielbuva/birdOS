@@ -1,11 +1,11 @@
 # Development workflow
 
 Every card gets the independent build.
-A and C run it today with [bird-init](docs/SUPERVISOR.md) as PID 1. B runs
-PaperPlane as the baseline to beat. Read the local device lab guide and select the
-matching wrapper before SSH. USB supports diagnostics and personal file
-checks. The boot and data filesystems need offline recovery. Keep C open
-and avoid CPU and sleep transitions. The stock ROCKNIX release tooling was
+A, B and C all run it, with [bird-init](docs/SUPERVISOR.md) as PID 1. Read the
+device lab guide, which is private, and select the matching wrapper before SSH. USB supports diagnostics and personal file
+checks. The boot and data filesystems need offline recovery. C is a normal test
+unit. Deep sleep needs the owner's own OK on every unit, and no unit is used for
+electrical experiments. The stock ROCKNIX release tooling was
 retired on 2026-12-20; its last source is commit `fc41e3c`.
 
 ### Independent development inputs
@@ -94,7 +94,7 @@ including the shutdown, reset and loader that `bird-bench.py` can't see.
 
 The menu dims after a minute. `bird-dim wake` over SSH lights a dimmed or
 sleeping unit without a button. `bird-dim off` keeps it lit during longer
-work; put back `bird-dim on` afterwards. See
+work; put back `bird-dim on` afterward. See
 [menu dimming](docs/IDLE_POWER.md#menu-dimming).
 
 ### Screen-off charging
@@ -193,7 +193,7 @@ three `evtest` processes and shell delay flag are specific to the
 reference provider. Do not weaken the reference lab checks when
 testing a native worker in isolation. Observe an actual wake and
 restore the original timer before leaving a reference device closed.
-C's one unexplained restart sets no limits any more.
+C's one unexplained restart no longer limits what is tested on it.
 Use virtual inputs and mocked hotplug
 for recovery. Check PLL ordering separately from clock gating, the
 USB PHY, PSCI, TF2 power and wake sources before any physical trial.
@@ -203,7 +203,7 @@ with `./bird-usb.sh setup-battery-settings`. On independent systems
 `powerstate.service` owns the same settings unless a local charge-limit
 unit already exists, including a mask. Check `limiter_unit` in the
 snapshot. The installer leaves an active native owner alone.
-**Manage > Hardware > Battery** adjusts the charge
+**Settings > Power & sleep** adjusts the charge
 limit in 5% steps and can inhibit charging whenever USB power is connected.
 Switching USB passthrough off resumes the saved limit. A 100% limit leaves
 charging under the normal hardware policy. Battery assist is automatic in
@@ -248,7 +248,7 @@ or test condition.
 ./bird-bench.py mem --label menu-idle --out kernel/work/bench/baseline
 ```
 
-For application residency append labelled `mem` snapshots to the same
+For application residency append labeled `mem` snapshots to the same
 directory on one boot. Bracket each activity with `menu-idle` after the
 foreground scope has closed. Use the [offline memory report](tools/a53/README.md#memory-across-applications).
 Keep collection separate from timed runs.
@@ -355,12 +355,10 @@ the empty request to `dev/boot-diagnostics.off` to disarm the full snapshot
 and move it back before a requested capture. These changes take effect on
 the next boot. The report checks marker presence at collection time.
 
-Volume Down recovery reads the fixed rocker before the disk check. The
-reader closes its result pipe before releasing evdev. PID 1 still waits
-for a complete sample. Missing or malformed replies use BusyBox, as do
-other input layouts and the Volume Up check in recovery. A shorter
-`init_recovery_mode` can shift time into `init_disk_select` while the
-card enumerates. Compare their sum per boot and check `storage_ready`.
+Build 22 and older also have `init_recovery_mode`, a look at Volume Down
+that took 2.7 ms on C. Without it that time can move into
+`init_disk_select` while the card is found. So compare their sum per
+start and check `storage_ready`.
 
 Within `init_check_disks`, `init_disk_select` ends at the stock
 “Checking disk(s)” message and `init_disk_check` runs from there until
@@ -485,7 +483,7 @@ The raw bounds stay in the JSON.
 
 ### Recovering a failed game save
 
-From the build after 19 on, a power off copies such a folder to `Bird/unsaved/START-ID` on BIRD-DATA first
+From build 20 on, a power off copies such a folder to `Bird/unsaved/START-ID` on BIRD-DATA first
 ([POWER_OFF](docs/POWER_OFF.md#after-a-game-that-crashed)), so look there too after a restart.
 
 On the independent system, status 74 or a refused ordinary shutdown

@@ -18,7 +18,7 @@ before it arrives. Lists work as in the plain menu and do not move. At rest noth
 
 A volume or brightness press turns the knob on the screen to the new level, fills its scale, renames
 its label and writes the number on the green screen beside it, for about a second. A screen without
-the knob (search, a details page) shows a plain bar in Merlin's colours. It costs nothing until such a
+the knob (search, a details page) shows a plain bar in Merlin's colors. It costs nothing until such a
 press. Never tried on a handheld.
 
 The parts (jacks, knob, screws, plug, lamps) are drawn at build time by `tools/merlin/parts.py`. The
@@ -27,7 +27,8 @@ and cable over it, and writes the lines that differ.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 4.1 million |
+| A frame composed, on average over the look's frames | 3.5 million |
+| Everything up to the first picture at rest | about 18 million |
 | Fantail's moving frame, a heavy look, for scale | 6.1 million |
 
 **Never measured on a handheld.** The cable is drawn with fractions (72 short strokes), which counts

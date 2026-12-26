@@ -20,6 +20,7 @@
 #endif
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -374,6 +375,16 @@ static bool store(const char *name, const char *text, size_t size)
     return false;
 }
 
+/* The last boots, and any that the journal still has: forgotten, it would be
+ * counted again. */
+static bool still_needed(size_t i)
+{
+    bool needed = totals.folded.n - i <= KEEP_BOOTS;
+    for (size_t k = 0; !needed && k < events.n; k++)
+        needed = !strcmp(events.at[k].boot, totals.folded.at[i].id);
+    return needed;
+}
+
 static bool save_totals(void)
 {
     char *text = NULL;
@@ -382,9 +393,9 @@ static bool save_totals(void)
     if (!f)
         return false;
     fputs("bird-playtime 1\n", f);
-    size_t first = totals.folded.n > KEEP_BOOTS ? totals.folded.n - KEEP_BOOTS : 0;
-    for (size_t i = first; i < totals.folded.n; i++)
-        fprintf(f, "b %s\n", totals.folded.at[i].id);
+    for (size_t i = 0; i < totals.folded.n; i++)
+        if (still_needed(i))
+            fprintf(f, "b %s\n", totals.folded.at[i].id);
     for (size_t i = 0; i < totals.days.n; i++) {
         struct day *d = &totals.days.at[i];
         fprintf(f, "d %d %ld %ld\n", d->date, d->screen, d->play);
@@ -421,6 +432,31 @@ static bool add_finished(void)
     return added;
 }
 
+/* Bring over what was written to the old journal after we read it. A writer that
+ * opened it before the swap may write late, so wait until nobody has it open for
+ * writing: only then is a read lease given. Without leases, wait the whole time. */
+static void late_lines(int old, off_t from)
+{
+    char late[4096];
+    signal(SIGIO, SIG_IGN); /* a lease may ask for itself back */
+    for (int tries = 100; tries--; usleep(2000))
+        if (!fcntl(old, F_SETLEASE, F_RDLCK)) {
+            fcntl(old, F_SETLEASE, F_UNLCK);
+            break;
+        }
+    int now = open(file_path("play-log"), O_WRONLY | O_APPEND | O_CLOEXEC);
+    ssize_t n;
+    while (now >= 0 && (n = pread(old, late, sizeof(late), from)) > 0) {
+        if (write(now, late, n) != n) {
+            perror("bird-playtime: play-log");
+            break;
+        }
+        from += n;
+    }
+    if (now >= 0)
+        close(now);
+}
+
 /* Move finished boots into the totals. The totals remember which boots they
  * hold, so a power cut between the two writes cannot count one twice. */
 static void fold(const char *journal, size_t size)
@@ -439,10 +475,13 @@ static void fold(const char *journal, size_t size)
         if (sscanf(line, "%c %8s", &type, boot) == 2 && !strcmp(boot, current_boot))
             fprintf(f, "%.*s", (int)(end - line + 1), line);
     }
-    /* A line appended during these few calls is lost. Games cannot start
-     * while this program is on screen, so it is at most a battery mark. */
-    if (!fclose(f))
-        store("play-log", text, length);
+    /* After a game this runs behind the menu, and a line may come meanwhile:
+     * the next game's start, or a sleep. It went to the old file. */
+    int old = open(file_path("play-log"), O_RDONLY | O_CLOEXEC);
+    if (!fclose(f) && old >= 0 && store("play-log", text, length))
+        late_lines(old, size);
+    if (old >= 0)
+        close(old);
     free(text);
 }
 

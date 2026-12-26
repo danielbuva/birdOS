@@ -10,6 +10,7 @@ import signal
 import socket
 import struct
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import time
@@ -22,9 +23,9 @@ import app as birdapp  # noqa: E402
 from try_app import H, KEYS, W, png  # noqa: E402
 
 CC = shutil.which("clang") or shutil.which("gcc")
-SAVE = ("save", "SAVE STATE", "0", "k<", "THIS PLACE IS FREE")
+SAVE = ("save", "SAVE STATE", "0", "k<", "THIS SLOT IS EMPTY")
 LOAD = ("load", "LOAD STATE", "0", "k<x", "NOTHING SAVED HERE")
-RESET = ("reset", "RESTART GAME", "", "!", "WHAT ISN'T SAVED IN THE GAME IS LOST")
+RESET = ("reset", "RESTART GAME", "", "!", "UNSAVED PROGRESS WILL BE LOST")
 SETTINGS = ("settings", "ALL SETTINGS", "", "", "EVERYTHING ELSE")
 ROWS = [SAVE, LOAD, RESET, SETTINGS]
 
@@ -96,7 +97,7 @@ def build(work, guide):
     program = work / ("with-guide" if guide else "without-guide")
     more = [f"-I{work}", ROOT / "apps/guide/guide.c"] if guide else ["-DMENU_NO_GUIDE"]
     subprocess.run([CC, "-O1", "-std=gnu11", "-Wall", "-Wextra", "-Werror", f"-I{ROOT / 'apps/kit'}", "-o", program,
-                    ROOT / "apps/game-menu/game-menu.c", *more, ROOT / "apps/kit/bird-kit.c",
+                    ROOT / "apps/game-menu/game-menu.c", f"-I{ROOT}/tools/system", f'-DBIRD_MUSIC_RUN="{work}/run"', *more, ROOT / "apps/kit/bird-kit.c",
                     ROOT / "apps/kit/qrcodegen.c", ROOT / "apps/notes/notes.c", f"-I{ROOT / 'tools/phone'}",
                     ROOT / "apps/patches/patches.c", "-lm"], check=True)
     return program
@@ -211,7 +212,7 @@ class Host:
             return self.process.wait(3)
         except subprocess.TimeoutExpired:
             self.process.kill()
-            self.process.wait()
+            process_wait(self.process, "killed game menu fixture exit")
             return None
         finally:
             os.close(self.pad)
@@ -247,6 +248,31 @@ class Menu(unittest.TestCase):
             self.assertEqual(host.injected(), [])
             self.assertEqual(host.end(), 0)
 
+    def test_music_that_plays_on(self):
+        """The keeper's status file makes the rows; a press tells it (docs/MUSIC.md)."""
+        run = PROGRAMS[self.guide].parent / "run"
+        run.mkdir(exist_ok=True)
+        now, path = run / "music.now", run / "music.sock"
+        now.write_text("playing\nSome song\n40\nquieter\n/x.mp3\n")
+        path.unlink(missing_ok=True)
+        keeper = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        keeper.bind(str(path))
+        keeper.settimeout(5)
+        self.addCleanup(lambda: (keeper.close(), now.unlink(), path.unlink()))
+        host = self.ready()
+        def told(*presses):
+            host.press(*presses)
+            return keeper.recv(100).decode()
+        self.assertEqual(told(*["down"] * (len(ROWS) + 1), "a"), "toggle")
+        self.assertEqual(told("down", "a"), "next")
+        self.assertEqual(told("down", "right"), "up-volume")
+        self.assertEqual(told("left"), "down-volume")
+        self.assertEqual(told("down", "right"), "games")
+        self.assertEqual(told("left"), "games")     # back is twice forwards
+        self.assertEqual(keeper.recv(100).decode(), "games")
+        host.press("b")
+        self.assertEqual(host.end(), 0)
+
     def test_picks_and_values(self):
         host = self.ready(game="/storage/roms/GB/Tetris (World).gb")
         host.press("down", "right")
@@ -271,6 +297,32 @@ class Menu(unittest.TestCase):
         self.assertEqual(host.hear(), ["pick", "reset"])
         host.end()
 
+    def test_dpad_as_stick(self):
+        """The row is ours: it writes the pad's mode itself and the menu stays."""
+        host = Host(PROGRAMS[self.guide])
+        mode = host.folder / "dpad_stick"
+        mode.write_text("0\n")
+        host.environment["MENU_DPAD"] = str(mode)
+        host.open()
+        self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
+        self.box(host)
+        host.press(*["down"] * (len(ROWS) + 1))
+        for button, want in (("a", "1\n"), ("right", "0\n"), ("left", "1\n")):
+            before = host.pixels()
+            host.press(button)
+            for _ in range(100):
+                if mode.read_text() == want and host.pixels() != before:
+                    break
+                time.sleep(0.02)
+            self.assertEqual(mode.read_text(), want)
+            self.assertNotEqual(host.pixels(), before)
+        host.press("b")
+        word = host.hear()
+        while word[:1] == ["show"]:
+            word = host.hear()
+        self.assertEqual(word, [])
+        self.assertEqual(host.end(), 0)
+
     def test_no_row_twice(self):
         rows = re.findall(r'menu_row\(m, "([^"]+)"', (ROOT / "tools/system/bird-menu.h").read_text())
         self.assertIn("zoom", rows)
@@ -283,7 +335,7 @@ class Menu(unittest.TestCase):
         shim.with_suffix(".c").write_text(
             "#include <fcntl.h>\n#include <stdarg.h>\n#include <stdlib.h>\n#include <sys/ioctl.h>\n#include <linux/input.h>\n"
             "#include <sys/syscall.h>\n#include <unistd.h>\nint ioctl(int fd, unsigned long what, ...) { va_list a; va_start(a, what);"
-            " void *p = va_arg(a, void *); va_end(a); if (what == EVIOCGRAB) return 0;"
+            " void *p = va_arg(a, void *); va_end(a); if (what == EVIOCGRAB || what == EVIOCSCLOCKID) return 0;"
             " if ((what >> 8 & 0xff) == 'E' && (what & 0xff) == 0x18) { int f = open(getenv(\"DOWN\"), O_RDONLY);"
             " if (f >= 0) { if (read(f, p, _IOC_SIZE(what)) < 0) {} close(f); } return 0; }"
             " return (int)syscall(SYS_ioctl, fd, what, p); }\n")
@@ -369,12 +421,42 @@ class Menu(unittest.TestCase):
         steps, took = ways("nothing")                       # nobody ends it: the game goes on
         self.assertEqual(steps, ["hide", "sound"])
         self.assertGreaterEqual(took, 500)
+        # ALL SETTINGS, B on its first page: RetroArch's menu closes and ours opens on that row.
+        steps, _ = ways("settings")
+        steps.remove("settings")            # the row the menu was told to open on
+        self.assertEqual(steps, ["hide", "sound", "toggle", "toggle", "deep0", "first1", "again0",
+                                 "still", "quiet", "frame", "frame", "show", "hide", "sound"])
+
+    def test_the_game_is_heard_again_however_a_video_window_ends(self):
+        work = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name in ("bird-menu.h", "bird-pip.h"):
+            shutil.copy(ROOT / "tools/system" / name, work)
+        shutil.copy(ROOT / "apps/game-menu/game-menu.h", work / "bird-game-menu.h")
+        def ways(how):
+            subprocess.run([CC, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+                            f'-DMENU_PROGRAM="{work}/host"', f'-DBIRD_PIP_PROGRAM="{work}/host"',
+                            f'-DBIRD_PIP_FILE="{work}/pip"', f"-I{work}", "-o", work / "host",
+                            ROOT / "kernel/rocknix/tests/check-game-menu-host.c"], check=True)
+            (work / "pip").unlink(missing_ok=True)
+            out = subprocess.run([work / "host", "window", how], check=True, capture_output=True, text=True, timeout=10)
+            return [word for word in out.stdout.split() if word[-1].isdigit()]
+        self.assertEqual(ways("refuses"), ["mute1", "mute0", "wanted0"])
+        self.assertEqual(ways("crashes"), ["mute1", "mute0", "wanted0"])
+        # The in-game menu can't open over a window: the video doesn't wait for one.
+        self.assertEqual(ways("stays"), ["mute1", "mute1", "covered0", "mute0", "wanted0"])
 
     GAMES = ("BIRD QUEST (USA)", "TOWER", "MOON GARDEN")
     CHORD = [(316, 1), (314, 1), (314, 0), (316, 0)]  # Menu held, Select tapped
 
     def switcher(self, host):
         self.box(host, 720)
+
+    def chosen(self, host):
+        """After A: the menu says it leaves, the card grows, and the menu is gone."""
+        parts = []
+        while part := host.hear():
+            parts.append(part)
+        self.assertEqual(parts, [["leaving", ""], ["show", "0", "0", "720", "480"]])
 
     def test_a_second_tap_is_the_switcher(self):
         host = self.ready()
@@ -385,9 +467,74 @@ class Menu(unittest.TestCase):
         time.sleep(0.4)                         # resting on a game reads it ahead
         self.assertEqual(host.asked()[1:], [f"switch-warm {host.folder}/roms/GB/{self.GAMES[0]}.gb"])
         host.press("right", "right", "right", "a")           # the third one only gives
-        self.assertEqual(host.hear(), [])
+        self.chosen(host)
         self.assertEqual(host.picked(), f"{host.folder}/roms/GB/MOON GARDEN.gb")
         self.assertEqual(host.injected(), self.CHORD)
+        host.end()
+
+    def test_up_closes_the_game_under_the_menu(self):
+        host = Host(PROGRAMS[self.guide], game="/r/GB/Moss.gb").open()
+        self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
+        self.box(host)
+        host.switch(*self.GAMES)
+        host.press("menu")
+        self.switcher(host)
+        host.press("up")                        # an earlier game is not open: nothing
+        host.press("left", "up")                # the one under the menu
+        self.assertEqual(host.hear(), ["quit", ""])
+        self.assertEqual(host.hear(), [])
+        self.assertEqual((host.picked(), host.injected()), (None, [(314, 1), (315, 1), (315, 0), (314, 0)]))
+        host.end()
+
+    def test_the_game_under_the_menu_is_gone_back_to(self):
+        host = Host(PROGRAMS[self.guide], game="/r/GB/Moss.gb").open()
+        self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
+        self.box(host)
+        host.switch(*self.GAMES)
+        host.press("menu")
+        self.switcher(host)
+        host.press("left", "a")
+        self.assertEqual(host.hear(), [])
+        self.assertEqual((host.picked(), host.injected()), (None, []))
+        host.end()
+
+    def music(self):
+        """Music that plays on, and the keeper that hears what it is told."""
+        run = PROGRAMS[self.guide].parent / "run"
+        run.mkdir(exist_ok=True)
+        now, path = run / "music.now", run / "music.sock"
+        now.write_text("playing\nSome song\n40\nquieter\n/x.mp3\n")
+        path.unlink(missing_ok=True)
+        keeper = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        keeper.bind(str(path))
+        keeper.settimeout(5)
+        self.addCleanup(lambda: (keeper.close(), now.unlink(), path.unlink()))
+        return keeper
+
+    def test_music_has_a_card_that_up_closes(self):
+        keeper = self.music()
+        host = self.ready()
+        host.switch(*self.GAMES)
+        host.press("menu")
+        self.switcher(host)
+        host.press("left", "a")                 # left of the earlier games
+        self.assertEqual(keeper.recv(100), b"toggle")
+        host.press("up")
+        self.assertEqual(keeper.recv(100), b"stop")
+        host.press("a")                         # the earlier game took its place
+        self.chosen(host)
+        self.assertEqual(host.picked(), f"{host.folder}/roms/GB/{self.GAMES[0]}.gb")
+        host.end()
+
+    def test_music_alone_brings_the_switcher(self):
+        keeper = self.music()
+        host = self.ready()
+        (host.folder / "game-switch").touch()
+        host.press("menu")
+        self.switcher(host)
+        host.press("up")
+        self.assertEqual(keeper.recv(100), b"stop")
+        self.assertEqual(host.hear(), [])       # no card is left
         host.end()
 
     def test_a_choice_that_can_not_be_asked_for_is_taken_back(self):
@@ -422,6 +569,45 @@ class Menu(unittest.TestCase):
         self.assertIsNone(host.picked())
         host.end()
 
+    def test_the_word_to_end_stops_the_growing_card(self):
+        host = self.ready()
+        host.switch(*self.GAMES)
+        host.press("menu")
+        self.switcher(host)
+        host.press("a")
+        self.assertEqual(host.hear(), ["leaving", ""])
+        start = time.monotonic()
+        host.process.terminate()
+        self.assertEqual(host.process.wait(5), 0)
+        self.assertLess(time.monotonic() - start, 0.1)
+        host.end()
+
+    def test_the_grown_card_waits_for_its_games_end(self):
+        """A word to end that comes late: the menu is still there, so the old game
+        is not seen in between. One that never comes: the game goes on."""
+        for late in (True, False):
+            host = self.ready()
+            host.switch(*self.GAMES)
+            host.press("menu")
+            self.switcher(host)
+            host.press("a")
+            start = time.monotonic()
+            self.assertEqual(host.hear(), ["leaving", ""])
+            self.assertEqual(host.hear(), ["show", "0", "0", "720", "480"])
+            time.sleep(0.3)
+            self.assertIsNone(host.process.poll())
+            still = host.pixels()
+            if late:
+                time.sleep(0.1)
+                self.assertEqual(host.pixels(), still)
+                host.process.terminate()
+                self.assertEqual(host.process.wait(0.2), 0)
+            else:
+                self.assertEqual(host.process.wait(3), 0)
+                self.assertGreater(time.monotonic() - start, 1)
+                self.assertEqual(host.pixels(), still)
+            host.end()
+
     def test_the_switcher_stays(self):
         for button in ("b", "menu"):
             host = self.ready()
@@ -440,6 +626,33 @@ class Menu(unittest.TestCase):
         host.press("menu")
         self.assertEqual(host.hear(), [])
         self.assertEqual(host.asked(), [])
+        host.end()
+
+    def test_a_second_tap_counts_by_when_it_was_pressed(self):
+        """A busy handheld gets to a press late. The kernel's stamp on it decides."""
+        for pressed, width in ((0.0, 720), (0.45, None)):
+            host = self.grabbing()      # its shim also takes the clock that is asked for
+            host.switch(*self.GAMES)
+            host.open()
+            self.addCleanup(lambda h=host: h.process.poll() is None and h.process.kill())
+            self.box(host)
+            stamp = time.clock_gettime(time.CLOCK_BOOTTIME) + pressed
+            time.sleep(0.6)             # seen long after
+            for value in (1, 0):
+                os.write(host.pad, struct.pack("<qqHHi", int(stamp), int(stamp % 1 * 1e6), 1, KEYS["menu"], value) + bytes(24))
+            if width:
+                self.switcher(host)
+                host.press("b")
+            self.assertEqual(host.hear(), [])
+            host.end()
+
+    def test_the_word_of_a_busy_button_program_comes_late(self):
+        host = self.ready()                     # it has looked for the word already
+        host.switch(*self.GAMES)
+        (host.folder / "menu-twice").write_text(f"{int(time.clock_gettime(time.CLOCK_BOOTTIME) * 1000)}\n")
+        self.switcher(host)
+        host.press("b")
+        self.assertEqual(host.hear(), [])
         host.end()
 
     def test_nothing_to_switch_to_closes_as_before(self):
@@ -464,11 +677,14 @@ class Menu(unittest.TestCase):
             host.end()
 
     def test_pictures(self):
-        host = self.ready()
+        host = Host(PROGRAMS[self.guide])
         host.switch(*self.GAMES)
-        scraper_files(host.folder / "art", "GB",
+        scraper_files(host.folder / "art", "GB",       # first: it takes longer than a double tap
                       [(host.folder / f"roms/GB/{name}.gb", 288, 216, lambda x, y: (200, 40, 40))
                        for name in self.GAMES[:2]])
+        host.open()
+        self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
+        self.box(host)
         host.press("menu")
         self.switcher(host)
         def colour(x, y):

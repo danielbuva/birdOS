@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace jobs
+
+test "as it should be" { explore("as it should be", .{}, false) }
+test "a game right behind the menu" { explore("a game right behind the menu", .{ looks: false }, true) }
+test "the note comes first" { explore("the note comes first", .{ note_after: false }, true) }
+test "it goes by the size of the file" { explore("it goes by the size of the file", .{ from_note: false }, true) }
+test "the job goes first" { explore("the job goes first", .{ drop_last: false }, true) }
+test "a canceled download stays on the list" { explore("a canceled download stays on the list", .{ says_gone: false }, true) }
+
+pub fn explore(name: str, m: Rules, broken: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Rules, S, A>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${name}: PROVED states=${states} edges=${edges}")
+            }
+            assert !broken
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            assert broken
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}

@@ -3,7 +3,7 @@ id	pipit
 number	1
 version	0.1
 name	pipit
-about	The menu as a little game store you walk in
+about	3D game store
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

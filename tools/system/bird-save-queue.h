@@ -181,7 +181,7 @@ static bool nobody_plays(void)
     char who = 0;
     int fd = open(BIRD_RUN "/player", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
-        return false;
+        return errno != ENOENT;     /* no such file: the first person plays */
     bool nobody = read(fd, &who, 1) != 1 || who == '-';
     close(fd);
     return nobody;

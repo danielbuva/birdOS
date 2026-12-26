@@ -10,6 +10,7 @@ import platform
 import shutil
 import socket
 import subprocess
+from host_wait import process_read, process_wait
 import sys
 import tempfile
 import time
@@ -109,7 +110,86 @@ def check_second_card(binary, env, root, log):
             (root / "run/lid-closed.flag").unlink()
     finally:
         watcher.kill()
-        watcher.wait()
+        process_wait(watcher, "killed device watcher exit")
+
+
+def check_missed(binary, env, root, log):
+    """Reports from before udevd listens reach it, and the Wi-Fi chip waits for the coldplug."""
+    soc = "/devices/platform/soc"
+    radio, usb, net, light = (f"{soc}/4021000.mmc/mmc_host/mmc2/mmc2:0001/mmc2:0001:1", f"{soc}/5100000.usb/gadget.0",
+                              f"{soc}/5100000.usb/gadget.0/net/usb0", f"{soc}/leds/red")
+    for path in radio, net, light:
+        (root / f"sys{path}").mkdir(parents=True)
+    add = "udevadm trigger --action=add"
+    calls = lambda: [c for c in log.read_text().splitlines()  # noqa: E731
+                     if "is-active" not in c and "--ping" not in c]
+    subprocess.run(["systemctl", "stop", "systemd-udevd"], env=env, check=True)
+    (root / "run/udev/control").unlink()
+    log.write_text("")
+    watcher = subprocess.Popen([binary, "watch"], env=env)
+    try:
+        with socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, 15) as kernel:
+            def event(verb, path, subsystem, *more):
+                kernel.sendto("\0".join([f"{verb}@{path}", f"ACTION={verb}", f"DEVPATH={path}",
+                                         f"SUBSYSTEM={subsystem}", *more, ""]).encode(), (0, 1))
+
+            def settle(count):
+                end = time.monotonic() + 20
+                while len(calls()) < count:
+                    assert time.monotonic() < end and watcher.poll() is None, calls()
+                    time.sleep(0.02)
+                time.sleep(0.4)
+                return calls()
+            while not log.read_text():      # it asks for udevd, then listens
+                time.sleep(0.02)
+            time.sleep(0.3)
+            log.write_text("")
+            event("add", radio, "sdio")
+            time.sleep(0.4)
+            assert calls() == [], calls()
+            # udevd listens 0.2 s after its start. What comes until then is replayed once,
+            # with what is below it, without a device that left again or somebody's replay.
+            event("add", usb, "gadget")
+            event("add", net, "net")
+            event("add", f"{soc}/gone", "leds")
+            event("add", "/module/ncm", "module")
+            event("add", "/bus/platform/drivers/x", "drivers")
+            event("add", f"{soc}/other", "leds", "SYNTH_UUID=0")
+            event("add", light, "leds")
+            both = f"{add} --parent-match=/sys{usb} --parent-match=/sys{light}"
+            assert settle(2) == ["systemctl start systemd-udevd", both], calls()
+            # From then on udevd hears everything itself.
+            event("add", light, "leds")
+            event("add", radio, "sdio")
+            assert settle(2) == ["systemctl start systemd-udevd", both], calls()
+    finally:
+        watcher.kill()
+        process_wait(watcher, "killed device watcher exit")
+    # A radio that comes back once udevd has run, though it stopped since. And a device
+    # that leaves during the replay must not cost the others theirs.
+    subprocess.run(["systemctl", "stop", "systemd-udevd"], env=env, check=True)
+    assert (root / "run/udev/control").exists()
+    (root / "udevadm-fails").touch()        # when it is asked for more than one device
+    log.write_text("")
+    watcher = subprocess.Popen([binary, "watch"], env=env)
+    try:
+        with socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, 15) as kernel:
+            while not log.read_text():
+                time.sleep(0.02)
+            time.sleep(0.3)
+            log.write_text("")
+            for path in radio, light:
+                kernel.sendto(f"add@{path}\0ACTION=add\0DEVPATH={path}\0SUBSYSTEM=x\0".encode(), (0, 1))
+            end = time.monotonic() + 20
+            while len(calls()) < 4:
+                assert time.monotonic() < end, calls()
+                time.sleep(0.02)
+            assert calls() == ["systemctl start systemd-udevd",
+                               f"{add} --parent-match=/sys{radio} --parent-match=/sys{light}",
+                               f"{add} --parent-match=/sys{radio}", f"{add} --parent-match=/sys{light}"], calls()
+    finally:
+        watcher.kill()
+        process_wait(watcher, "killed device watcher exit")
 
 
 def main():
@@ -136,7 +216,8 @@ def main():
         # As the real ping, refused while nothing listens on the socket.
         fake(bin_dir, "udevadm", log,
              f'[ "$1 $2" != "control --ping" ] || exec {sys.executable} -c "import socket; '
-             f's=socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET); s.connect(\'{root}/run/udev/control\')"\n')
+             f's=socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET); s.connect(\'{root}/run/udev/control\')"\n'
+             f'[ ! -e {root}/udevadm-fails ] || [ $# -lt 4 ]\n')
         # A service manager with udevd in it: started, udevd listens on its
         # control socket a moment later, as the real one does. Stopped, the
         # socket file stays behind without a listener, also as the real one.
@@ -252,7 +333,7 @@ def main():
                 while time.monotonic() < end:
                     if test():
                         return
-                    assert watcher.poll() is None, watcher.stderr.read()
+                    assert watcher.poll() is None, process_read(watcher, watcher.stderr.read, "device watcher stderr EOF", 5)
                     time.sleep(0.05)
                 raise AssertionError(f"timed out waiting for {what}: {calls()}")
 
@@ -270,13 +351,14 @@ def main():
             wait("its end", lambda: not (root / "udevd-active").exists())
         finally:
             watcher.kill()
-            watcher.wait()
+            process_wait(watcher, "killed device watcher exit")
 
         # A card in the second slot, as the kernel reports it.
         if os.geteuid():
-            print("skip - uevents of a second card need root")
+            print("skip - uevents of a second card and before udevd listens need root")
         else:
             check_second_card(binary, env, root, log)
+            check_missed(binary, env, root, log)
     print("ok")
 
 

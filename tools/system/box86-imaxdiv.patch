@@ -1,0 +1,44 @@
+Box86 declares imaxdiv as returning a number; it returns a struct, so any / or % in a 32-bit
+bash overwrote the stack ("Stack is corrupted, aborting"). Our own repair; MIT, like Box86.
+
+diff --git a/src/wrapped/wrappedlibc.c b/src/wrapped/wrappedlibc.c
+index fa6dc2e..c64b5d7 100755
+--- a/src/wrapped/wrappedlibc.c
++++ b/src/wrapped/wrappedlibc.c
+@@ -2,6 +2,7 @@
+ #define _FILE_OFFSET_BITS 64
+ #define _GNU_SOURCE         /* See feature_test_macros(7) */
+ #include <stdlib.h>
++#include <inttypes.h>
+ #include <stdio.h>
+ #include <stddef.h>
+ #include <string.h>
+@@ -2267,6 +2268,15 @@ EXPORT void* my_ldiv(x86emu_t* emu, void* p, int32_t num, int32_t den)
+     return p;
+ }
+ 
++EXPORT void* my_imaxdiv(x86emu_t* emu, void* p, int64_t num, int64_t den)
++{
++    (void)emu;
++    // The x86 stack is only 4-byte aligned, and a direct store may ask for 8.
++    imaxdiv_t result = imaxdiv(num, den);
++    memcpy(p, &result, sizeof result);
++    return p;
++}
++
+ #ifndef NOALIGN
+ EXPORT int my_epoll_create(x86emu_t* emu, int size)
+ {
+diff --git a/src/wrapped/wrappedlibc_private.h b/src/wrapped/wrappedlibc_private.h
+index 86833cb..d854a63 100755
+--- a/src/wrapped/wrappedlibc_private.h
++++ b/src/wrapped/wrappedlibc_private.h
+@@ -669,7 +669,7 @@ GO(if_indextoname, pFup)
+ GO(if_nameindex, pFv)
+ GO(if_nametoindex, uFp)
+ // imaxabs  // Weak
+-GOW(imaxdiv, IFII)
++GOS(imaxdiv, pFEpII)             //%% returns a struct, like ldiv: its address comes first
+ DATA(in6addr_any, 16)  // type R
+ DATA(in6addr_loopback, 16) // type R
+ // inb  // Weak

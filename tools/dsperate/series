@@ -33,3 +33,6 @@ save-players
 no-stick-codes
 save-ours
 in-flight
+save-size
+kept-texture
+save-careful

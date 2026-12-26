@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -B
-"""Manage > Network > Tailscale."""
+"""Settings > Network > Tailscale."""
 import os
 import sys
 

@@ -48,7 +48,7 @@ rings for two minutes.
 - `HOME/clock.tsv` holds everything. `HOME/waiting` holds only the next times and exists only while something is to ring.
   Both are written beside the old file, synced and renamed.
 - birdOS starts `clock-wait` through the hook `on waiting` whenever that file exists and the app itself can't run: after it
-  ends, after a restart, and while standby has it frozen. At the time it becomes `clock ring`, and afterwards itself again.
+  ends, after a restart, and while standby has it frozen. At the time it becomes `clock ring`, and afterward itself again.
 - A timer counts on the clock that nobody can set. After a restart its end as a date is used.
 - **Asleep:** standby mutes the speaker, so ringing unmutes it and mutes it again if the lid is still closed.
 - **Staying asleep:** standby switches off after 15 minutes. While something is due within a day, `clock-wait` holds a shared lock on

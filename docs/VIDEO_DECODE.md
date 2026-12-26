@@ -7,7 +7,7 @@ into memory once and let the display engine scan that same memory out. An
 **host** ran on a PC, **guest** ran in a virtual machine with a stand-in
 decoder, **elsewhere** was measured by others on another H700 console, **unknown** needs B.
 
-| File | What it is | Licence |
+| File | What it is | License |
 | --- | --- | --- |
 | [h700-video.patch](../tools/system/h700-video.patch) | Kernel: H616 and H700 support in the `cedrus` driver | GPL-2.0 |
 | [h700-video-plane.patch](../tools/system/h700-video-plane.patch) | Kernel: film formats on the display plane, on top of [h700-plane.patch](PLANE_DISPLAY.md) | GPL-2.0 |

@@ -169,7 +169,7 @@ class Marks:
             self.reads.append(len(b.transfers))
             assert not b.fifo and not b.host[0x38]
             if value == 0:
-                assert b.fail == len(b.transfers) - b.second
+                assert b.part == len(b.transfers) - b.second
                 return
         assert value == self.samples[-1] and value > self.samples[0]
         if slot == 1:
@@ -187,13 +187,13 @@ class Marks:
         assert record[0] == self.samples[0]
         expected = [1, 2]
         reads = list(range(1, len(b.transfers) + 1))
-        if b.second and b.fail:
-            reads.remove(b.fail)        # second-copy: only what arrived is marked, or that nothing did
+        if b.second and b.part:
+            reads.remove(b.part)        # second-copy: only what arrived is marked, or that nothing did
         if not b.fel and b.transfers:
             expected += [3] + [4] * len(reads)
             if b.pc == 0x40000000:
                 expected.append(5)
-                if not b.fail or b.second:
+                if not b.part or b.second:
                     expected.append(6)
         assert self.slots == expected, (self.slots, expected)
         assert self.reads == reads

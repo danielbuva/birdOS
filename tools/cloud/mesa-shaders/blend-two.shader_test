@@ -1,0 +1,9 @@
+[require]
+GLSL ES >= 3.00
+
+[vertex shader]
+#version 300 es
+in vec4 pos; in vec2 uv; in vec4 color; in vec4 fog; uniform mat4 m; uniform vec4 scale[4];out vec2 t; out vec4 c; out vec4 f; void main() { gl_Position = m * pos; t = uv * scale[0].xy + scale[1].zw; c = color * scale[2]; f = fog; }
+[fragment shader]
+#version 300 es
+precision mediump float; in vec2 t; in vec4 c; in vec4 f; uniform sampler2D a, b; uniform vec4 prim, env;uniform float cut; out vec4 o; void main() { vec4 x = c; x *= mix(texture(a, t), texture(b, t), c.a); x = x * prim + env; x.rgb = mix(x.rgb, env.rgb, f.a); if (x.a < cut) discard; o = x; }

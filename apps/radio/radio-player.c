@@ -3,8 +3,10 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #define _GNU_SOURCE
 #include "radio.h"
+#include "../../tools/system/bird-music.h"
 
 #include <errno.h>
+#include <stdio.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <string.h>
@@ -75,6 +77,14 @@ void radio_send(struct radio_player *p, const char *line)
 
 static void quit_player(struct radio_player *p)
 {
+    if (p->keeper) { /* the player is the keeper's: only let go of it */
+        if (p->fd >= 0)
+            close(p->fd);
+        p->fd = -1;
+        p->used = 0;
+        p->overlong = false;
+        return;
+    }
     if (p->fd >= 0) {
         close(p->fd);
         p->fd = -1;
@@ -97,8 +107,51 @@ static void quit_player(struct radio_player *p)
         unlink(p->ipc);
 }
 
+/* Connects and asks for what the screen follows. */
+static bool follow(struct radio_player *p, const struct sockaddr_un *addr)
+{
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0 || connect(fd, (const struct sockaddr *)addr, sizeof(*addr))) {
+        if (fd >= 0)
+            close(fd);
+        return false;
+    }
+    fcntl(fd, F_SETFL, O_NONBLOCK);
+    p->fd = fd;
+    send_line(p, "{\"command\":[\"observe_property\",1,\"core-idle\"]}\n"
+                 "{\"command\":[\"observe_property\",2,\"media-title\"]}\n");
+    return p->fd >= 0;
+}
+
+/* The player that goes on after the app (tools/music). */
+static bool join_keeper(struct radio_player *p)
+{
+    struct sockaddr_un addr = { .sun_family = AF_UNIX };
+    if (strlen(p->ipc) >= sizeof(addr.sun_path))
+        return false;
+    strcpy(addr.sun_path, p->ipc);
+    pid_t pid = fork();
+    if (!pid) {
+        execl(p->keeper, p->keeper, "tell", "up", (char *)NULL);
+        _exit(127);
+    }
+    int status;
+    if (pid < 0 || waitpid(pid, &status, 0) != pid || !WIFEXITED(status) || WEXITSTATUS(status))
+        return false;
+    char word[64];
+    snprintf(word, sizeof(word), "attach %d radio", (int)getpid());
+    if (!bird_music_tell(word))
+        return false;
+    return follow(p, &addr);
+}
+
 static bool start_player(struct radio_player *p)
 {
+    if (p->keeper) {
+        if (join_keeper(p))
+            return true;
+        p->keeper = NULL; /* without it, a player of our own as ever */
+    }
     char ipc[160];
     struct sockaddr_un addr = { .sun_family = AF_UNIX };
     if (strlen(p->ipc) >= sizeof(addr.sun_path))
@@ -133,16 +186,8 @@ static bool start_player(struct radio_player *p)
     /* mpv makes its socket a moment after it starts. */
     struct timespec step = { 0, 5000000 };
     for (int i = 0; i < 600; i++) {
-        int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-        if (fd >= 0 && !connect(fd, (struct sockaddr *)&addr, sizeof(addr))) {
-            fcntl(fd, F_SETFL, O_NONBLOCK);
-            p->fd = fd;
-            send_line(p, "{\"command\":[\"observe_property\",1,\"core-idle\"]}\n"
-                         "{\"command\":[\"observe_property\",2,\"media-title\"]}\n");
-            return p->fd >= 0;
-        }
-        if (fd >= 0)
-            close(fd);
+        if (follow(p, &addr))
+            return true;
         int status;
         if (waitpid(p->pid, &status, WNOHANG) == p->pid) {
             p->pid = 0;
@@ -215,6 +260,11 @@ bool radio_play(struct radio_player *p, const char *url)
     return true;
 }
 
+void radio_keep(struct radio_player *p)
+{
+    lease(p, true);
+}
+
 void radio_warm(struct radio_player *p)
 {
     if (p->fd < 0) {
@@ -252,10 +302,50 @@ void radio_sleep_after(struct radio_player *p, int minutes)
 
 void radio_stop(struct radio_player *p)
 {
+    if (p->keeper)
+        send_line(p, "{\"command\":[\"stop\"]}\n");
     quit_player(p);
     lease(p, false);
     p->state = RADIO_STOPPED;
     p->retry_at = p->stall_at = p->sleep_at = 0;
+}
+
+bool radio_leave(struct radio_player *p, const char *title)
+{
+    bool going = p->state == RADIO_PLAYING || p->state == RADIO_CONNECTING || p->state == RADIO_RECONNECTING;
+    if (!p->keeper || p->fd < 0)
+        return false;
+    if (going) {
+        char word[sizeof(p->url) + 256];
+        long left = p->sleep_at ? (p->sleep_at - now_ms() + 59999) / 60000 : 0;
+        snprintf(word, sizeof(word), "leave %ld\n%s\n%s", left > 0 ? left : 0, p->url, title);
+        if (bird_music_tell(word)) {
+            lease(p, false); /* the keeper takes it */
+            quit_player(p);
+            p->state = RADIO_STOPPED;
+            return true;
+        }
+    }
+    bird_music_tell("stop");
+    return false;
+}
+
+void radio_rejoin(struct radio_player *p, const char *url, const char *now)
+{
+    FILE *f = fopen(now, "r");
+    char state[16], title[256], volume[8], games[16], playing[sizeof(p->url)];
+    if (!f)
+        return;
+    if (fgets(state, sizeof(state), f) && fgets(title, sizeof(title), f) && fgets(volume, sizeof(volume), f) &&
+        fgets(games, sizeof(games), f) &&
+        fgets(playing, sizeof(playing), f) && !strcmp(state, "playing\n")) {
+        playing[strcspn(playing, "\n")] = 0;
+        if (*url && !strcmp(playing, url) && strlen(url) < sizeof(p->url)) {
+            strcpy(p->url, url);
+            p->state = RADIO_PLAYING;
+        }
+    }
+    fclose(f);
 }
 
 int radio_player_fd(const struct radio_player *p)

@@ -227,6 +227,7 @@ static __attribute__((noinline, minsize)) void details_open(void) {
         framebuffer_path = FRAMEBUFFER_PATH_RG34XX_XRGB8888;
 #endif
     if (!details_row() || framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) return;
+    level_clear();
     finish_slide();
     clip_stop();
     copy_screen(saver_hold, (volatile u32 *)fb);
@@ -252,7 +253,6 @@ static __attribute__((noinline, minsize)) void details_step(int direction) {
 
 /* A press while the page is open. */
 static __attribute__((noinline, minsize)) int details_press(u32 code) {
-    menu_chord = 0;
     if (code == BTN_DPAD_LEFT || code == BTN_DPAD_UP) {
         details_step(-1);
     } else if (code == BTN_DPAD_RIGHT || code == BTN_DPAD_DOWN) {

@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from host_wait import process_read
 import sys
 import tempfile
 import threading
@@ -179,11 +180,11 @@ class Store(unittest.TestCase):
                          f"bird-apps 1\napp\tclock\t1\t1.1\t{self.one.stat().st_size}\tCLOCK\n"
                          "row\tclock\ttools\tCLOCK\nrow\tclock/more\ttools\tMORE\nend\t3\n")
         self.assertEqual(self.run_tool("add", self.copy(self.one)), 1)
-        self.assertEqual(self.said, "ALREADY INSTALLED")
+        self.assertEqual(self.said, "ALREADY ADDED")
         self.assertEqual(self.run_tool("add", self.copy(self.two)), 0, self.said)
         self.assertEqual(self.names(), ["clock-2.birdapp", "installed.tsv"])
         self.assertEqual(self.run_tool("add", self.copy(self.one)), 1)
-        self.assertEqual(self.said, "A NEWER ONE IS INSTALLED")
+        self.assertEqual(self.said, "A NEWER VERSION IS ALREADY ADDED")
         home, files, own = (self.storage/".config/bird-apps/clock", self.card/"Bird/app-files/clock",
                             self.card/"MEDIA/CREATE/Clock")
         for folder in (home, files, own):
@@ -199,13 +200,13 @@ class Store(unittest.TestCase):
     def test_refuses(self):
         source = self.copy(self.package("evil", 1, "bad"))
         self.assertEqual(self.run_tool("add", source), 1)
-        self.assertEqual(self.said, "NOT SIGNED FOR THIS SYSTEM")
+        self.assertEqual(self.said, "NOT SIGNED FOR THIS HANDHELD")
         self.assertTrue(source.exists(), "a refused file stays the person's")
         data = self.one.read_bytes()
         for at in (100, len(data)//2, len(data)-20):
             source.write_bytes(data[:at] + bytes([data[at] ^ 1]) + data[at+1:])
             self.assertEqual(self.run_tool("add", source), 1)
-            self.assertIn(self.said, ("THE FILE IS DAMAGED", "NOT SIGNED FOR THIS SYSTEM"))
+            self.assertIn(self.said, ("THE FILE IS DAMAGED", "NOT SIGNED FOR THIS HANDHELD"))
             self.assertEqual([n for n in self.names() if n != "installed.tsv"], [])
         source.write_bytes(data[:-1])
         self.assertEqual(self.run_tool("add", source), 1)
@@ -380,7 +381,7 @@ class Store(unittest.TestCase):
         if self.app.process.returncode is None:
             self.app.press("b")
             self.app.press("b")
-            self.assertEqual(self.app.end(), 0, self.app.process.stderr.read())
+            self.assertEqual(self.app.end(), 0, process_read(self.app.process, self.app.process.stderr.read, "app-store stderr EOF"))
         self.app.process.stderr.close()
 
     def look(self, name):
@@ -441,7 +442,7 @@ class Store(unittest.TestCase):
         for key in ("bad", "key"):
             self.language(words="HELLO\tMAL\n", key=key)
             self.assertEqual(self.run_tool("language", "refresh"), 1)
-            self.assertEqual(self.said, "NOT SIGNED FOR THIS SYSTEM")
+            self.assertEqual(self.said, "NOT SIGNED FOR THIS HANDHELD")
         self.language()
         listed = self.web/"languages"
         listed.write_bytes(listed.read_bytes().replace(b"language\tes", b"language\tpt"))
@@ -468,7 +469,7 @@ class Store(unittest.TestCase):
         table = screen.split("released[] = {")[1].split("};")[0]
         import re
         menu = (ROOT/"launcher/menu.tsv").read_text()
-        choices = [(v, label, "true" if note == "NOT CHECKED BY A READER YET" else "false")
+        choices = [(v, label, "true" if note == "NOT CHECKED BY A NATIVE SPEAKER YET" else "false")
                    for label, v, note in re.findall(r"^language\tword\t([^\t]+)\t([^\t]*)\t(.*)$", menu, re.M)]
         # The screen offers what the menu does, and marks the same ones unread.
         self.assertEqual(re.findall(r'\{ "(\w*)", "([^"]+)", (true|false) \}', table), choices)

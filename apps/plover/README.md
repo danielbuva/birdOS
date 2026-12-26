@@ -22,7 +22,8 @@ look itself; there are no pictures.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 4.1 million |
+| A frame composed, on average over the look's frames | 4.0 million |
+| Everything up to the first picture at rest | about 17 million |
 | A picture of the first screen, on average, the painting among them | 5.0 million |
 | Fantail's moving frame, a heavy look, for scale | 6.1 million |
 

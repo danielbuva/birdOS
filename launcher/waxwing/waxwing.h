@@ -276,6 +276,7 @@ static void wx_rows(const struct wx_pour *p, int home) {
         int star, x = 34, right = WX_LIST - 24;
         u32 ink = lit ? WX_DARK : muted ? ink_mix(p->deep_low, INK_TEXT, 120U) : INK_TEXT;
         if (!name) continue;
+        if (lit) look_chosen(y - WX_STEP / 2, y + WX_STEP / 2);
         value = ink_row_value(item, &name);
         star = !value && view != VIEW_FAVORITES && is_item_favorite(item);
         if (item >= ITEM_NODE && item < ITEM_SYSTEM) name = ink_title(name, small, sizeof(small));

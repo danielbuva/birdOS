@@ -11,7 +11,14 @@
 #define INK_HUE 0xd8432cU
 #define LK_MS 140U
 #define LK_RADIUS 0
+#define LK_IDLE
 #include "../flock/kit.h"
+#define COVER_PIX 108U /* where the red square stands */
+#define COVER_SLOTS 4U
+#include "../bird-covers.h"
+
+static int lk_idle_wanted(void) { return cover_due(); }
+static void lk_idle(void) { cover_read(); }
 #include "assets.generated.h"
 
 #define EG_M 24             /* the margin */
@@ -38,7 +45,12 @@ static void eg_home(const struct fk *s) {
     int width = ink_width(&egret_giant, number);
     (void)ink_text(&egret_giant, (split - width) / 2, 238, number, INK_TEXT, split);
     ink_fill(split, 72, split + 2, 372, INK_TEXT, 256U);
-    ink_fill(split + 26, 90, split + 90, 154, INK_HUE, 256U);
+    /* A game's cover stands where the red square is. */
+    const u32 *cover = cover_of(item_on_row(s->sel));
+    if (cover)
+        cover_put(ink_to, ink_w, 0, ink_top, ink_w, ink_end, split + 26, 74, 0, cover);
+    else
+        ink_fill(split + 26, 90, split + 90, 154, INK_HUE, 256U);
     int limit = FW - split - 26 - EG_M;
     const struct ink_font *font = ink_width(&egret_head, row.name) <= limit ? &egret_head
                                   : &egret_title;
@@ -116,6 +128,7 @@ static void eg_list(const struct fk *s) {
         int y = 226 + (int)i * 37, lit = first + i == s->sel;
         if (!fk_row(first + i, &line)) continue;
         u32 ink = lit ? INK_PAPER : line.muted ? INK_SOFT : INK_TEXT;
+        if (lit) look_chosen(y - 18, y + 17);
         if (lit) ink_fill(EG_M, y - 18, FW - EG_M, y + 17, INK_TEXT, 256U);
         (void)ink_text(&egret_note, EG_M + 10, y, fk_number(number, first + i + 1U, 1), ink, 52);
         int right = FW - EG_M - 10;

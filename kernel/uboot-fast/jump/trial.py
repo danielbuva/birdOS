@@ -212,11 +212,15 @@ while
     case $new in ''|*[!0-9]*) ;; *) lease=$new ;; esac
     [ -z "$now" ] || [ "$now" -lt "$lease" ]
 do feed; done
-# Nobody renewed it. Restart in order; the shutdown ends this loop.
+# Nobody renewed it. Restart in order; the shutdown ends this loop. The timer is stopped
+# for that, as main() does: with it running, C hung at the firmware's reset on 2026-12-26.
 echo "bird-trial: not renewed, uptime $now, lease $lease, restarting" | tee /dev/kmsg >>/run/bird-data/Bird/lab/trial-ended
+mode=$(devmem 0x030090b8 32)
+devmem 0x030090b8 32 0
 systemctl --no-block start reboot.target
-for n in 1 2 3 4 5 6 7 8 9 10; do feed; done
+sleep 20
 # The shutdown hangs. Leave the card written and read-only before the timer ends it.
+devmem 0x030090b0 32 0x14af; devmem 0x030090b8 32 "$mode"
 echo 1 >/proc/sys/kernel/sysrq; echo s >/proc/sysrq-trigger; sleep 1; echo u >/proc/sysrq-trigger
 EOF
 setsid sh /run/bird-trial-feed </dev/null >/dev/null 2>&1 &
@@ -418,7 +422,7 @@ def main():
     if args.installed:
         return own_build(args, payload, module, selected)
 
-    ssh(f"mkdir -p {os.path.dirname(IMAGE)} && rm -f {IMAGE} && fallocate -l {len(disk)} {IMAGE}; dd of={IMAGE} bs=64k conv=notrunc 2>/dev/null && sync", disk)
+    ssh(f"mkdir -p {os.path.dirname(IMAGE)} && rm -f {IMAGE} {os.path.dirname(IMAGE)}/trial-ended && fallocate -l {len(disk)} {IMAGE}; dd of={IMAGE} bs=64k conv=notrunc 2>/dev/null && sync", disk)
     lba, sha = ssh("python3 -", EXTENT.encode()).split()
     import hashlib
     if sha != hashlib.sha256(disk).hexdigest():

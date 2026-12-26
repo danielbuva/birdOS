@@ -172,6 +172,8 @@ def player(folder):
             assert time.time() < end and deck.process.poll() is None
             time.sleep(0.05)
 
+    deck.press("a")                                     # the first start shows the buttons
+    until(lambda: (home / "help-seen").exists())
     until(lambda: lit_bars() > 0)                       # the song is heard and measured
     deck.press("y")
     for name in ("right", "up", "up"):
@@ -185,7 +187,8 @@ def player(folder):
     deck.press("a")
     until(lambda: lit_bars() > 0)
     (media / "LISTEN/Warbler/dusk.wsz").write_bytes(archive({"main.bmp": bmp(275, 116, [0x800000] * 31900)}))
-    deck.press("start")
+    deck.press("start")                                 # the buttons again
+    deck.press("x")                                     # next skin, and the card closes
     deck.press("b")
     assert deck.end() == 0
     assert subprocess.run(["pgrep", "-f", str(run / "warbler.ipc")], capture_output=True).returncode == 1

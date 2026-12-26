@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from host_wait import process_communicate
 import sys
 import tempfile
 
@@ -146,7 +147,7 @@ with tempfile.TemporaryDirectory() as temporary:
     reset()
     both = [subprocess.Popen([tmp/"harness", "koreader"], stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, text=True) for _ in range(2)]
-    replies = [p.communicate() for p in both]
+    replies = [process_communicate(p, "concurrent part mount output", 60) for p in both]
     check([r[0] for r in replies] == ["0\n", "0\n"] and
           sorted(r[1] for r in replies) == ["", "mounted\n"], f"concurrent launches: {replies}")
 

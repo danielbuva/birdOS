@@ -37,7 +37,6 @@
 1600 p 13-manage-screen
 500 d
 400 d
-400 d
 500 a
 900 p 14-appearance
 600 a

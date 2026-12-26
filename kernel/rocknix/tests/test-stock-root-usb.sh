@@ -6,6 +6,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../../.." && pwd)
 CARD=$ROOT/kernel/rocknix/stock-root/bird-card-mode.sh
 LINK=$ROOT/kernel/rocknix/stock-root/bird-usb-link.sh
+. "$ROOT/kernel/rocknix/tests/host_wait.sh"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-usb.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 
@@ -613,8 +614,9 @@ link_case link-late
 printf 'ssh-ed25519 AAAA test\n' >"$CASE/keys"
 rmdir "$CASE/udc/musb"
 (/bin/sleep 1; mkdir "$CASE/udc/musb") &
+LATE_PID=$!
 run_link up
-wait
+host_wait_pid "$LATE_PID" 20 "late USB controller fixture exit"
 [ "$LINK_STATUS" -eq 0 ] || { cat "$CASE/log/link.log" >&2; die 'late controller lost the link'; }
 grep -q 'ready interface=gadget udc=musb' "$CASE/log/link.log"
 
@@ -622,8 +624,9 @@ link_case link-busy
 printf 'ssh-ed25519 AAAA test\n' >"$CASE/keys"
 GADGET_UDC=$CASE/configfs/usb_gadget/birdlink/UDC
 (while [ ! -d "${GADGET_UDC%/*}" ]; do :; done; mkdir "$GADGET_UDC"; /bin/sleep 1; rmdir "$GADGET_UDC") &
+BUSY_PID=$!
 run_link up
-wait
+host_wait_pid "$BUSY_PID" 20 "busy USB controller parent directory and release"
 [ "$LINK_STATUS" -eq 0 ] || { cat "$CASE/log/link.log" >&2; die 'busy controller lost the link'; }
 [ "$(cat "$GADGET_UDC")" = musb ] || die 'busy controller not bound'
 

@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
@@ -38,6 +39,9 @@
 #define BIRD_WIFI_CARD "/sys/bus/sdio/devices/mmc2:0001:1"
 #ifndef BIRD_BONDS
 #define BIRD_BONDS "/storage/.cache/bluetooth"
+#endif
+#ifndef BIRD_SWITCH_LOCK
+#define BIRD_SWITCH_LOCK "/run/bird/bluetooth.lock"
 #endif
 
 extern char **environ;
@@ -449,7 +453,7 @@ static bool join(const char *path, int tries)
             ;
     }
     fprintf(stderr, "connecting failed: %s\n", error);
-    failure = "IT PAIRED BUT DID NOT CONNECT";
+    failure = "PAIRED, BUT COULDN'T CONNECT";
     return false;
 }
 
@@ -496,7 +500,7 @@ static int pair(const char *what, int seconds)
         if (!simple(adapter, ADAPTER, "StartDiscovery", 10000, error, sizeof(error)) &&
             strcmp(error, "org.bluez.Error.InProgress")) {
             fprintf(stderr, "searching failed: %s\n", error);
-            failure = "SEARCHING FAILED";
+            failure = "SEARCH FAILED";
             return 1;
         }
         while (!d) {
@@ -538,7 +542,7 @@ static int pair(const char *what, int seconds)
     }
     if (!stop) {
         fprintf(stderr, "nothing to pair with was found\n");
-        failure = "NO CONTROLLER IN PAIRING MODE";
+        failure = "NO CONTROLLER FOUND IN PAIRING MODE";
     }
     return 1;
 }
@@ -555,6 +559,16 @@ static int scan(int seconds)
     while (serve(until))
         ;
     return 0;
+}
+
+/* One switching at a time, the saved setting included. Else the start-up's
+ * "start", which read "on", could bring the daemon up after an "off". */
+static int hold_switch(void)
+{
+    int fd = open(BIRD_SWITCH_LOCK, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    while (fd >= 0 && flock(fd, LOCK_EX) && !stop)
+        ;
+    return fd;
 }
 
 static int start(void)
@@ -602,9 +616,16 @@ static void hold_radio_off(void)
     }
 }
 
+static int on(void)
+{
+    int held = hold_switch(), failed = setting("1") || start();
+    close(held);
+    return failed;
+}
+
 static int off(void)
 {
-    int failed = setting("0");
+    int held = hold_switch(), failed = setting("0");
     unit("stop", "wireplumber-bluetooth");
     failed |= unit("stop", "bluetooth") != 0;
     run((const char *const[]){ "modprobe", "-r", "uhid", NULL });
@@ -613,6 +634,7 @@ static int off(void)
      * frees memory the kernel still uses. */
     if (!access(UART_ADAPTER, F_OK))
         failed |= run((const char *const[]){ "modprobe", "-r", "hci_uart", NULL }) != 0;
+    close(held);
     return failed;
 }
 
@@ -659,13 +681,13 @@ static void close_bus(void)
 static const char *hint(void)
 {
     if (selected == 0)
-        return screen_on ? "A SWITCHES BLUETOOTH OFF" : "A SWITCHES BLUETOOTH ON";
+        return screen_on ? "A TURN BLUETOOTH OFF" : "A TURN BLUETOOTH ON";
     if (selected == 1)
-        return "PUT THE PAD IN PAIRING MODE, THEN A";
+        return "PUT CONTROLLER IN PAIRING MODE, THEN PRESS A";
     const struct bird_device *d = &devices[paired[selected - 2]];
     if (!strcasecmp(armed, d->address))
         return "PRESS X AGAIN TO FORGET IT";
-    return d->connected ? "A DISCONNECTS   X FORGETS" : "A CONNECTS   X FORGETS";
+    return d->connected ? "A DISCONNECT   X FORGET" : "A CONNECT   X FORGET";
 }
 
 static void draw_row(int row, const char *label, const char *value, bool shown_selected)
@@ -764,11 +786,11 @@ static bool reopen_bus(void)
 
 static void switch_on(void)
 {
-    say("SWITCHING ON");
-    screen_on = !setting("1") && !start();
+    say("TURNING ON");
+    screen_on = !on();
     if (!screen_on || !reopen_bus() || !wait_adapter()) {
         screen_on = bird_enabled(BIRD_SETTINGS);
-        status = "NO BLUETOOTH ADAPTER ANSWERED";
+        status = "BLUETOOTH DIDN'T RESPOND";
     } else {
         status = NULL;
     }
@@ -776,9 +798,9 @@ static void switch_on(void)
 
 static void switch_off(void)
 {
-    say("SWITCHING OFF");
+    say("TURNING OFF");
     close_bus();
-    status = off() ? "SWITCHING OFF FAILED" : NULL;
+    status = off() ? "COULDN'T TURN IT OFF" : NULL;
     screen_on = bird_enabled(BIRD_SETTINGS);
 }
 
@@ -796,7 +818,7 @@ static void pair_from_screen(void)
         simple(adapter, ADAPTER, "StopDiscovery", 5000, NULL, 0);
     }
     unregister_agent();
-    status = cancelled ? "PAIRING CANCELLED" : failed ? failure : "PAIRED. IT RECONNECTS BY ITSELF";
+    status = cancelled ? "PAIRING CANCELED" : failed ? failure : "PAIRED. IT WILL RECONNECT AUTOMATICALLY";
 }
 
 static void device_from_screen(int key)
@@ -813,16 +835,16 @@ static void device_from_screen(int key)
             return;
         }
         say("FORGETTING");
-        status = forget(strcpy(allowed, path)) ? "FORGOTTEN" : "FORGETTING FAILED";
+        status = forget(strcpy(allowed, path)) ? "DEVICE FORGOTTEN" : "COULDN'T FORGET THE DEVICE";
         allowed[0] = 0;
     } else if (d->connected) {
         say("DISCONNECTING");
-        status = simple(path, DEVICE, "Disconnect", 10000, NULL, 0) ? NULL : "DISCONNECTING FAILED";
+        status = simple(path, DEVICE, "Disconnect", 10000, NULL, 0) ? NULL : "COULDN'T DISCONNECT";
     } else {
         say("CONNECTING. B CANCELS");
         if (bird_device_kind(d) == BIRD_AUDIO)
             unit("start", "wireplumber-bluetooth");
-        status = join(path, 3) ? NULL : "NOT CONNECTED. IS IT SWITCHED ON?";
+        status = join(path, 3) ? NULL : "NOT CONNECTED. IS IT TURNED ON?";
     }
     armed[0] = 0;
 }
@@ -853,7 +875,7 @@ static void press(int key)
     if (cancelled) {
         stop = 0;
         if (selected != 1)
-            status = "CANCELLED";
+            status = "CANCELED";
     }
     cancelled = false;
 }
@@ -943,12 +965,13 @@ int main(int argc, char **argv)
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
     if (!strcmp(command, "on") && !arg)
-        return setting("1") || start();
+        return on();
     if (!strcmp(command, "off") && !arg)
         return off();
     if (!strcmp(command, "screen") && !arg)
         return screen();
     if (!strcmp(command, "start") && !arg) {
+        hold_switch();          /* until this program ends */
         if (bird_enabled(BIRD_SETTINGS))
             return start();
         hold_radio_off();

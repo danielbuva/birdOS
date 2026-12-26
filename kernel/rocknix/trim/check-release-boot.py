@@ -363,7 +363,7 @@ if __name__ == "__main__":
         overlay = Path(tmp) / "release.cpio"
         overlay.write_bytes(data)
         subprocess.run(
-            ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+            ["qemu-system-aarch64", "-machine", "virt,gic-version=2", "-cpu", "cortex-a53",
              "-m", str(args.ram_mib), "-smp", "2", "-nodefaults", "-nographic",
              "-nic", "none", "-kernel", str(args.image), "-initrd", str(overlay),
              "-append", "rdinit=/bird-check panic=0 boot=LABEL=BIRD disk=FILE=BIRD-STORAGE "

@@ -1,9 +1,9 @@
 birdapp	1
 id	files
-number	1
-version	1.0
+number	2
+version	1.1
 name	Files
-about	Copy, move, rename and delete files on the card
+about	Copy, move, rename and delete files
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/files

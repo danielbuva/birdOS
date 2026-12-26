@@ -127,15 +127,23 @@ fresh
 words=$root/sys/devices/platform/soc/7000000.rtc/nvmem1/nvmem
 "$tmp/crashlog" "$root" >/dev/null
 [ ! -e "$words" ]
-mkdir -p "${words%/*/*}"
+mkdir -p "$root/sys/class/rtc/rtc0"
 "$tmp/crashlog" "$root" 2>&1 >/dev/null | grep -q "count in the RTC"
-mkdir "${words%/*}"
+mkdir -p "${words%/*}"
 printf 'aaaabbbbccccddddeeeeffff\001FSBhhhh' >"$words"
 "$tmp/crashlog" "$root" >/dev/null
 [ "$(od -An -c "$words" | tr -d ' \n')" = 'aaaabbbbccccddddeeeeffff\0\0\0\0hhhh' ]
 printf 'aaaabbbbccccddddeeeeffff\001xyzhhhh' >"$words"
 "$tmp/crashlog" "$root" >/dev/null
 [ "$(od -An -c "$words" | tr -d ' \n')" = 'aaaabbbbccccddddeeeeffff001xyzhhhh' ]
+# A later kernel or tree may call the folder something else.
+rm -r "$root/sys/devices/platform/soc/7000000.rtc"
+words=$root/sys/devices/platform/rtc@7000000/nvmem2/nvmem
+mkdir -p "${words%/*}"
+ln -s ../../../devices/platform/rtc@7000000 "$root/sys/class/rtc/rtc0/device"
+printf 'aaaabbbbccccddddeeeeffff\002FSBhhhh' >"$words"
+"$tmp/crashlog" "$root" >/dev/null
+[ "$(od -An -c "$words" | tr -d ' \n')" = 'aaaabbbbccccddddeeeeffff\0\0\0\0hhhh' ]
 echo "ok - a start that came this far is not counted as unfinished"
 
 # The note on the card, for units whose RAM does not survive a restart.

@@ -6,7 +6,7 @@ the panel that holds the list, and B lets it sink back into its tile. Named afte
 
 The idea of panels that grow out of the screen's border comes from
 [Caelestia](https://github.com/caelestia-dots/shell) (GPL-3.0). No code, art or wallpaper of theirs is used: the
-shapes, colours, the bird and the background are our own, the icons are xmbird's (ours), and the letters are
+shapes, colors, the bird and the background are our own, the icons are xmbird's (ours), and the letters are
 M PLUS 1p (SIL OFL).
 
 State: in the source, **on no unit**. Host runs only; the emulated handheld's
@@ -67,7 +67,7 @@ only blocks by the surface go finer, every fourth pixel with straight lines betw
 `-DDIPPER_WHOLE` draws every frame whole, and [the test](../../kernel/rocknix/tests/test-dipper.sh) checks that
 both give the same film.
 
-**Not there yet:** the clock, game clips, pictures in rows or behind, the colours of the in-game
+**Not there yet:** the clock, game clips, pictures in rows or behind, the colors of the in-game
 menu, smooth accented letters (words that need them use the menu's square letters, and **no other language has been
 looked at**).
 

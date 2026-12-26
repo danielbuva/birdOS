@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// The jobs of one Vulkan batch, as the chip walks along the chain. Some jobs write into jobs that come after them: they
+/// look for a draw's index range and complete the draw. Does the chip ever draw from a job before it is complete?
+namespace gpu
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Kind {
+    Nothing,
+    /// Sets the heap for varyings back, once a recording.
+    Heap,
+    /// Completes the draws in `completes` (a bit for each job) and takes room from the heap.
+    Helper,
+    /// Copies descriptors that only the draw after it uses.
+    Copy,
+    Draw,
+}
+
+/// Places in the chain count from 1. `first` and `second` are the jobs it waits for, 0 none.
+/// `stops`: the chip doesn't read the next job before this one has ended ("suppress prefetch").
+@derive(Copy)
+pub struct Link { pub kind: Kind = Kind.Nothing, pub first: u8 = 0u8, pub second: u8 = 0u8, pub stops: bool = false, pub completes: u8 = 0u8 }
+
+/// For each job 0 not read yet, 1 read, 2 runs, 3 ended; and whether it was read before it was complete.
+@derive(Eq, Ord, Hash, Copy)
+pub struct C { pub job: [u8; 8], pub old: [bool; 8], pub bad: u8 }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Z { Reads { i: u8 }, Starts { i: u8 }, Ends { i: u8 } }
+
+@derive(Copy)
+pub struct Chain { pub links: [Link; 8] }
+
+fn ended(s: C, place: u8) -> bool { place == 0u8 || s.job[place.to_u64() - 1u64] == 3u8 }
+
+impl verify.Named<Z> for Chain {
+    fn action_name(_m: Self, a: Z) -> str {
+        match (a) {
+            Z.Reads { i } => "the chip reads job ${i}",
+            Z.Starts { i } => "job ${i} starts",
+            Z.Ends { i } => "job ${i} ends",
+        }
+    }
+}
+
+impl verify.Model<C, Z> for Chain {
+    fn init(m: Self, mut out: Vec<C>) { out.push(C { job: [0u8; 8], old: [false; 8], bad: 0u8 }) }
+
+    fn actions(m: Self, s: C, mut out: Vec<Z>) {
+        if s.bad != 0u8 { return }
+        for i: u8 in 1..9u8 {
+            let at = i.to_u64() - 1u64
+            let l = m.links[at]
+            if l.kind == Kind.Nothing { return }
+            if s.job[at] == 0u8 && (at == 0u64 || s.job[at - 1u64] != 0u8 && (!m.links[at - 1u64].stops || s.job[at - 1u64] == 3u8)) {
+                out.push(Z.Reads { i })
+            }
+            if s.job[at] == 1u8 && ended(s, l.first) && ended(s, l.second) { out.push(Z.Starts { i }) }
+            if s.job[at] == 2u8 { out.push(Z.Ends { i }) }
+        }
+    }
+
+    fn step(m: Self, s: C, a: Z) -> Option<C> {
+        let t = s
+        match (a) {
+            Z.Reads { i } => {
+                let at = i.to_u64() - 1u64
+                t.job[at] = 1u8
+                for k: u64 in 0..8u64 {
+                    if (m.links[k].completes >> at.to_u8()) & 1u8 != 0u8 && s.job[k] != 3u8 { t.old[at] = true }
+                }
+            },
+            Z.Starts { i } => {
+                let at = i.to_u64() - 1u64
+                t.job[at] = 2u8
+                if s.old[at] { t.bad = 1u8 }
+                for k: u64 in 0..at {
+                    if s.job[k] != 3u8 {
+                        if m.links[at].kind == Kind.Helper && m.links[k].kind == Kind.Heap { t.bad = 2u8 }
+                        if m.links[at].kind == Kind.Draw && m.links[k].kind == Kind.Draw { t.bad = 3u8 }
+                        if m.links[at].kind == Kind.Draw && m.links[k].kind == Kind.Copy { t.bad = 4u8 }
+                    }
+                }
+            },
+            Z.Ends { i } => { t.job[i.to_u64() - 1u64] = 3u8 },
+        }
+        .Some(t)
+    }
+
+    fn check(m: Self, s: C, mut broken: Vec<verify.FailureId>) {
+        if s.bad == 1u8 { broken.push(rule("incomplete", move "a draw starts from what was read before it was complete")) }
+        if s.bad == 2u8 { broken.push(rule("heap", move "room is taken from the heap before it is set back")) }
+        if s.bad == 3u8 { broken.push(rule("tiler", move "two draws are in the tiler at once")) }
+        if s.bad == 4u8 { broken.push(rule("copy", move "a draw starts before its descriptors are copied")) }
+    }
+}

@@ -67,6 +67,8 @@ class Card:
                 # What follows a game in the background is not for this test.
                 text = text.replace("start_saves(true);", "")
             (source / old.name).write_text(text)
+        # What the build mounts from launcher/ beside them.
+        (source / "bird-layout.h").write_text((ROOT / "launcher/bird-layout.h").read_text().replace('"/storage/', f'"{self.top}/storage/'))
         for name, more in (("tuples", ()), ("others", ("others",))):
             (source / f"content-{name}.h").write_bytes(subprocess.check_output(
                 ["bash", ROOT / "tools/system/content-tuples.sh", ROOT / "kernel/rocknix/stock-root/run-content.sh", *more]))
@@ -227,7 +229,7 @@ with tempfile.TemporaryDirectory(prefix="bird-open.") as tmp:
     backup = card.top / "storage/.config/drastic/backup"
     backup.parent.mkdir(parents=True, exist_ok=True)
     backup.symlink_to(card.top / "storage/roms/NDS")
-    play("/storage/.config/drastic/backup")
+    play()          # the same folder, by its own name
     backup.unlink()
     card.put("storage/.config/drastic/backup/A Game.dsv", "old")
     play("/storage/.config/drastic/backup")

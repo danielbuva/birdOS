@@ -1,0 +1,203 @@
+Linux 7.0.11. Every driver is compared with every device of its bus, 7,300 pairs at a start, and
+each looked up the device's compatible strings under the tree's lock and walked the driver's
+table. A driver and a device can only match if they have a string in common. So each gets one
+bit for each of its strings once, and a pair without a common bit is done after one AND. What
+has one goes the old way, so the answer never changes. A property that changes clears the
+node's bits. The check for a forced driver takes its lock only if a device has one.
+docs/LINUX_BEFORE_MENU.md#names.
+--- a/drivers/base/driver.c
++++ b/drivers/base/driver.c
+@@ -12,6 +12,7 @@
+ #include <linux/device.h>
+ #include <linux/module.h>
+ #include <linux/errno.h>
++#include <linux/of_device.h>
+ #include <linux/slab.h>
+ #include <linux/string.h>
+ #include <linux/sysfs.h>
+@@ -246,6 +247,7 @@
+ 		return -EBUSY;
+ 	}
+ 
++	of_driver_match_prepare(drv);
+ 	ret = bus_add_driver(drv);
+ 	if (ret)
+ 		return ret;
+--- a/drivers/of/base.c
++++ b/drivers/of/base.c
+@@ -1757,6 +1757,7 @@
+ 	struct property **next;
+ 
+ 	raw_spin_lock_irqsave(&devtree_lock, flags);
++	WRITE_ONCE(np->compat_mask, 0);	/* birdOS: device.c makes it again */
+ 
+ 	__of_remove_property_from_list(&np->deadprops, prop);
+ 
+@@ -1807,6 +1808,7 @@
+ 	int rc = -ENODEV;
+ 
+ 	raw_spin_lock_irqsave(&devtree_lock, flags);
++	WRITE_ONCE(np->compat_mask, 0);	/* birdOS: device.c makes it again */
+ 
+ 	if (__of_remove_property_from_list(&np->properties, prop)) {
+ 		/* Found the property, add it to deadprops list */
+@@ -1858,6 +1860,7 @@
+ 	unsigned long flags;
+ 
+ 	raw_spin_lock_irqsave(&devtree_lock, flags);
++	WRITE_ONCE(np->compat_mask, 0);	/* birdOS: device.c makes it again */
+ 
+ 	__of_remove_property_from_list(&np->deadprops, newprop);
+ 
+--- a/drivers/of/device.c
++++ b/drivers/of/device.c
+@@ -7,6 +7,7 @@
+ #include <linux/of_reserved_mem.h>
+ #include <linux/dma-direct.h> /* for bus_dma_region */
+ #include <linux/dma-map-ops.h>
++#include <linux/hash.h>
+ #include <linux/init.h>
+ #include <linux/mod_devicetable.h>
+ #include <linux/slab.h>
+@@ -32,6 +33,76 @@
+ }
+ EXPORT_SYMBOL(of_match_device);
+ 
++/*
++ * birdOS: a driver and a device can only match if they have a bit in common. A
++ * string's bit doesn't depend on upper or lower case, as of_compat_cmp() doesn't.
++ * OF_NO_COMPAT stands for what is matched without a compatible string. Every node
++ * has it, so 0 can mean that the bits were not made yet.
++ */
++#define OF_NO_COMPAT	BIT_ULL(63)
++
++static u64 of_compat_bit(const char *compat, size_t most)
++{
++	u32 hash = 0;
++
++	while (most-- && *compat)
++		hash = hash * 31 + (*compat++ | 0x20);
++	return BIT_ULL((u64)hash_32(hash, 32) * 63 >> 32);
++}
++
++/* Before the driver is on its bus. */
++void of_driver_match_prepare(struct device_driver *drv)
++{
++	const struct of_device_id *id = drv->of_match_table;
++	u64 mask = 0;
++
++	for (; id && (id->name[0] || id->type[0] || id->compatible[0]); id++)
++		mask |= id->compatible[0] ?
++			of_compat_bit(id->compatible, sizeof(id->compatible)) : OF_NO_COMPAT;
++	drv->of_match_mask = mask;
++}
++
++/* base.c clears the bits whenever a property changes, under the same lock. */
++static u64 of_node_compat_mask(struct device_node *np)
++{
++	const struct property *pp;
++	const char *compat;
++	unsigned long flags;
++	u64 mask = READ_ONCE(np->compat_mask);
++
++	if (likely(mask))
++		return mask;
++
++	mask = OF_NO_COMPAT;
++	raw_spin_lock_irqsave(&devtree_lock, flags);
++	for (pp = np->properties; pp; pp = pp->next) {
++		if (strcmp(pp->name, "compatible"))
++			continue;
++		for (compat = of_prop_next_string(pp, NULL); compat;
++		     compat = of_prop_next_string(pp, compat))
++			mask |= of_compat_bit(compat, SIZE_MAX);
++		break;
++	}
++	WRITE_ONCE(np->compat_mask, mask);
++	raw_spin_unlock_irqrestore(&devtree_lock, flags);
++	return mask;
++}
++
++/**
++ * of_driver_match_device - Tell if a driver's of_match_table matches a device.
++ * @drv: the device_driver structure to test
++ * @dev: the device structure to match against
++ */
++int of_driver_match_device(struct device *dev, const struct device_driver *drv)
++{
++	/* No bits: a driver whose table is empty, or came after its registration. */
++	if (drv->of_match_mask && dev->of_node &&
++	    !(drv->of_match_mask & of_node_compat_mask(dev->of_node)))
++		return 0;
++	return of_match_device(drv->of_match_table, dev) != NULL;
++}
++EXPORT_SYMBOL(of_driver_match_device);
++
+ static void
+ of_dma_set_restricted_buffer(struct device *dev, struct device_node *np)
+ {
+--- a/include/linux/device/driver.h
++++ b/include/linux/device/driver.h
+@@ -106,6 +106,7 @@
+ 	enum probe_type probe_type;
+ 
+ 	const struct of_device_id	*of_match_table;
++	u64				of_match_mask;	/* birdOS: see of_driver_match_device() */
+ 	const struct acpi_device_id	*acpi_match_table;
+ 
+ 	int (*probe) (struct device *dev);
+--- a/include/linux/device.h
++++ b/include/linux/device.h
+@@ -794,6 +794,10 @@
+ static inline int device_match_driver_override(struct device *dev,
+ 					       const struct device_driver *drv)
+ {
++	/* birdOS: nearly no device has one, and this runs for every driver and device. */
++	if (!READ_ONCE(dev->driver_override.name))
++		return -1;
++
+ 	guard(spinlock)(&dev->driver_override.lock);
+ 	if (dev->driver_override.name)
+ 		return !strcmp(dev->driver_override.name, drv->name);
+--- a/include/linux/of.h
++++ b/include/linux/of.h
+@@ -61,6 +61,8 @@
+ #endif
+ 	unsigned long _flags;
+ 	void	*data;
++	/* birdOS: a bit for each compatible string, 0: not made. See of_driver_match_device() */
++	u64	compat_mask;
+ #if defined(CONFIG_SPARC)
+ 	unsigned int unique_id;
+ 	struct of_irq_controller *irq_trans;
+--- a/include/linux/of_device.h
++++ b/include/linux/of_device.h
+@@ -12,16 +12,9 @@
+ extern const struct of_device_id *of_match_device(
+ 	const struct of_device_id *matches, const struct device *dev);
+ 
+-/**
+- * of_driver_match_device - Tell if a driver's of_match_table matches a device.
+- * @drv: the device_driver structure to test
+- * @dev: the device structure to match against
+- */
+-static inline int of_driver_match_device(struct device *dev,
+-					 const struct device_driver *drv)
+-{
+-	return of_match_device(drv->of_match_table, dev) != NULL;
+-}
++extern int of_driver_match_device(struct device *dev,
++				  const struct device_driver *drv);
++extern void of_driver_match_prepare(struct device_driver *drv);
+ 
+ extern ssize_t of_device_modalias(struct device *dev, char *str, ssize_t len);
+ 
+@@ -48,6 +41,8 @@
+ 	return 0;
+ }
+ 
++static inline void of_driver_match_prepare(struct device_driver *drv) { }
++
+ static inline void of_device_uevent(const struct device *dev,
+ 			struct kobj_uevent_env *env) { }
+ 

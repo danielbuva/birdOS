@@ -1,5 +1,7 @@
 # Late Bluetooth LE gamepad after pairing
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Analysis / experimental guest.** No installed image or Bluetooth default
 changes. The [handheld observation](BLUETOOTH.md#low-energy-controllers) is
 owner evidence: the 8BitDo Ultimate 2 Wireless can be bonded while there is
@@ -119,7 +121,7 @@ events when available:
 | Milestone | Evidence |
 | --- | --- |
 | User picks Pair / returns | Command or screen return and result |
-| Known controller identity | Same owner-labelled peer, not its real address |
+| Known controller identity | Same owner-labeled peer, not its real address |
 | Paired, Trusted, Connected | BlueZ property changes for that exact peer |
 | Services resolved | BlueZ ServicesResolved property, recorded separately |
 | Kernel controller ready | Matching input-add event and joystick properties |

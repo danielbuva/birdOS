@@ -739,6 +739,7 @@ static void lb_highlight(const struct lb_box *b, int ring) {
     u32 accent = lb_accent();
     int w = b->x1 - b->x0, h = b->y1 - b->y0;
     if (w <= 0 || h <= 0) return;
+    look_chosen(b->y0, b->y1 + (ring ? 30 : 0));
     if (ring) {
         lb_fill(b->x0 - 5, b->y0 - 5, w + 10, 5, accent, 256U);
         lb_fill(b->x0 - 5, b->y1, w + 10, 5, accent, 256U);
@@ -752,7 +753,7 @@ static void lb_highlight(const struct lb_box *b, int ring) {
 
 /* ---- the top screen ---- */
 
-static u32 lb_roots(u8 *row, u32 *muted) { return menu_page_rows(MENU_NODE_HOME, row, muted); }
+static u32 lb_roots(u8 *row, u32 *muted) { return home_page_rows(row, muted); }
 
 /* Where root i of count stands. */
 static struct lb_box lb_root_box(u32 i, u32 count) {
@@ -857,7 +858,7 @@ static const char *lb_setting_value(u32 setting, char *out, u32 size) {
 }
 
 static void lb_studio(void) {
-    static const char *const label[LB_SETTINGS] = {"Layout", "Colour", "Picture", "Page"};
+    static const char *const label[LB_SETTINGS] = {"Layout", "Color", "Picture", "Page"};
     struct lb_box b = lb_panel_box();
     char out[8];
     lb_round(b.x0 - 3, b.y0 - 3, b.x1 - b.x0 + 6, b.y1 - b.y0 + 6, 16, lb_accent(), 256U);
@@ -913,13 +914,15 @@ static const char *lb_place(void) {
     return menu_node[view_node()].label;
 }
 
+static void lb_key_dot(int x, int y, int w, int h, u32 tone) { lb_round(x, y, w, h, 0, tone, 256U); }
 /* A button and what it does; returns where the next one starts. */
 static int lb_hint(int x, const char *button, const char *word) {
     char low[48];
     int wide = lb_width(&lb_small, button) + 12;
     if (wide < 22) wide = 22;
-    lb_round(x, 450, wide, 22, 10, lb_mark(), 256U);
-    lb_centred(&lb_small, x + wide / 2, 461, button, lb_paper(), 256U, 60);
+    lb_round(x, 450, wide, 22, 10, bird_key_fill(button, lb_mark()), 256U);
+    lb_centred(&lb_small, x + wide / 2, 461, bird_key_mark(button), bird_key_ink(button, lb_paper()), 256U, 60);
+    bird_key_over(button, x + wide / 2, 461, 20, bird_key_ink(button, lb_paper()), lb_key_dot);
     return lb_text(&lb_small, x + wide + 6, 461, lb_low(word, low, sizeof(low)), lb_ink(), 256U, 130) + 16;
 }
 
@@ -1110,16 +1113,24 @@ static void lb_list(void) {
     }
 }
 
+BAR_PUT(lyrebird_mark_put, lb_fill(x, y, 1, 1, colour, share))
+
 static void lb_status(void) {
     char text[8];
-    u32 length;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
+    u32 length = 0U;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+    }
     text[length] = 0;
-    int x = 704 - lb_width(&lb_small, text);
+    int number = length ? lb_width(&lb_small, text) : 0;
+    int marks = !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+    if (!number && !marks) return;
+    int x = 704 - number - (number && marks ? 6 : 0) - marks;
     lb_round(x - 14, 12, 704 - x + 22, 26, 12, lb_paper(), 200U);
-    (void)lb_text(&lb_small, x - 4, 25, text, charging_state == 1 ? lb_mark() : lb_ink(), 256U, 60);
+    (void)draw_bar_smooth(lyrebird_mark_put, x - 4 + marks, 16, lb_ink(), BAR_REGULAR);
+    if (number)
+        (void)lb_text(&lb_small, 700 - number, 25, text, charging_state == 1 ? lb_mark() : lb_ink(), 256U, 60);
 }
 
 /* ---- the frame ---- */
@@ -1390,6 +1401,8 @@ static int lb_walk(u32 code) {
     return 1;
 }
 
+/* Menu closes this first, so the panel is not drawn before it is let go. */
+#define LOOK_MENU_FIRST (lb_open && lb_at_home())
 static int look_press(u32 code, int *redraw) {
     int way = code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT || code == BTN_DPAD_UP ||
               code == BTN_DPAD_DOWN;

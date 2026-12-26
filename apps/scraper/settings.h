@@ -1,0 +1,135 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* What the settings page keeps, in the app's own folder: "settings", one
+ * choice a line, and "accounts", the person's own sign-ins, readable by
+ * nobody else and never written to a log. docs/SCRAPER.md#settings */
+#ifndef BIRD_SETTINGS_H
+#define BIRD_SETTINGS_H
+
+enum { S_LIBRETRO, S_SCREENSCRAPER, S_THEGAMESDB, S_ARCADE, S_IGDB, S_STEAMGRIDDB, SOURCES };
+static const struct source {
+    const char *word, *label;
+    const char *key[2];         /* what the person signs in with, in "accounts" */
+    bool not_yet;               /* needs a key for this program that we don't have */
+} sources[SOURCES] = {
+    { "libretro", "LIBRETRO", { 0 }, false },
+    { "screenscraper", "SCREENSCRAPER", { 0 }, true },
+    { "thegamesdb", "THEGAMESDB", { 0 }, true },
+    { "arcade", "ARCADE DATABASE", { 0 }, false },
+    { "igdb", "IGDB", { "igdb_id", "igdb_secret" }, false },
+    { "steamgriddb", "STEAMGRIDDB", { "steamgriddb_key" }, false },
+};
+static const char *const regions[] = { "usa", "europe", "japan" };
+
+static struct {
+    bool boxart, about, replace;
+    int region;
+    char system[40];            /* a folder of the card, or empty: all */
+    int order[SOURCES];
+    bool on[SOURCES];
+} chosen;
+
+/* The value of "name value" or "name=value" lines. */
+static bool line_of(const char *file, const char *name, char *to, size_t size)
+{
+    size_t length, n = strlen(name);
+    char *data = store_read(home_file(file), &length), *rest = data, *line;
+    bool found = false;
+    *to = 0;
+    while (!found && rest && (line = strsep(&rest, "\n")))
+        if (!strncmp(line, name, n) && (line[n] == ' ' || line[n] == '=')) {
+            snprintf(to, size, "%s", line + n + 1);
+            found = true;
+        }
+    free(data);
+    return found;
+}
+
+static void settings_load(void)
+{
+    char text[256], *rest = text, *word;
+    int n = 0;
+    bool listed[SOURCES] = { 0 };
+    chosen.boxart = !line_of("settings", "boxart", text, sizeof(text)) || strcmp(text, "off");
+    chosen.about = line_of("settings", "about", text, sizeof(text)) && !strcmp(text, "on");
+    chosen.replace = line_of("settings", "replace", text, sizeof(text)) && !strcmp(text, "on");
+    line_of("settings", "region", text, sizeof(text));
+    chosen.region = !strcmp(text, "europe") ? 1 : !strcmp(text, "japan") ? 2 : 0;
+    line_of("settings", "system", chosen.system, sizeof(chosen.system));
+    line_of("settings", "sources", text, sizeof(text));
+    while ((word = strsep(&rest, " ")))
+        for (int s = 0; s < SOURCES; s++)
+            if (!listed[s] && !strcmp(word + (*word == '-'), sources[s].word))
+                listed[s] = true, chosen.order[n++] = s, chosen.on[s] = *word != '-';
+    for (int s = 0; s < SOURCES; s++)
+        if (!listed[s])
+            chosen.order[n++] = s, chosen.on[s] = true;
+}
+
+static void settings_save(void)
+{
+    char text[512];
+    int n = snprintf(text, sizeof(text), "boxart %s\nabout %s\nreplace %s\nregion %s\nsystem %s\nsources",
+                     chosen.boxart ? "on" : "off", chosen.about ? "on" : "off", chosen.replace ? "on" : "off",
+                     regions[chosen.region], chosen.system);
+    for (int i = 0; i < SOURCES; i++)
+        n += snprintf(text + n, sizeof(text) - (size_t)n, " %s%s", chosen.on[chosen.order[i]] ? "" : "-",
+                      sources[chosen.order[i]].word);
+    snprintf(text + n, sizeof(text) - (size_t)n, "\n");
+    home_write("settings", text);
+}
+
+static bool account(const char *key, char *to, size_t size)
+{
+    return line_of("accounts", key, to, size) && *to;
+}
+
+static bool signed_in(int s)
+{
+    char text[200];
+    for (int i = 0; i < 2 && sources[s].key[i]; i++)
+        if (!account(sources[s].key[i], text, sizeof(text)))
+            return false;
+    return true;
+}
+
+/* Both values at once; NULL or empty signs out. */
+static void account_save(int s, const char *first, const char *second)
+{
+    char text[2048] = "", kept[200];
+    size_t n = 0;
+    for (int other = 0; other < SOURCES; other++)
+        for (int i = 0; i < 2 && sources[other].key[i]; i++) {
+            const char *value = other != s ? (account(sources[other].key[i], kept, sizeof(kept)) ? kept : NULL)
+                                : i ? second : first;
+            if (value && *value)
+                n += (size_t)snprintf(text + n, sizeof(text) - n, "%s=%.190s\n", sources[other].key[i], value);
+            if (n >= sizeof(text))
+                return;
+        }
+    home_write("accounts", text);
+    explicit_bzero(text, sizeof(text));
+}
+
+static bool usable(int s)
+{
+    return chosen.on[s] && !sources[s].not_yet && signed_in(s);
+}
+
+/* A service that turned a sign-in down, until it is typed again. */
+static bool refused(int s)
+{
+    char name[48];
+    snprintf(name, sizeof(name), "%s.refused", sources[s].word);
+    return !access(home_file(name), F_OK);
+}
+
+static void set_refused(int s, bool is)
+{
+    char name[48];
+    snprintf(name, sizeof(name), "%s.refused", sources[s].word);
+    if (is)
+        home_write(name, "1\n");
+    else
+        unlink(home_file(name));
+}
+#endif

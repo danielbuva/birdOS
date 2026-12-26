@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <dirent.h>
 #include <list>
 #include <string>
@@ -101,47 +102,183 @@ static inline bool BirdUndoState(const char *live, const char *undo) {
 }
 
 // A game's save is a folder of files that belong together. All are written
-// beside the old ones and on the card before the first takes its place. The
-// first one added goes last: PARAM.SFO, without which a save isn't one yet.
-// A note beside the folders names the files while they move, so what a crash
-// or a power cut interrupts there is finished before the next game starts.
-// Without a whole note none had moved yet, and the old save is still whole.
+// beside the old ones before the first takes its place. The first one added goes
+// last: PARAM.SFO, without which a save isn't one yet. Before any moves, a note
+// beside the folders holds the whole save. What a crash, a power cut or a refusal
+// interrupts is written again from there, before the next save and the next game.
+// Names alone would not do: a cut in a move can lose the written file while the
+// old one is still there (exfat-replace.patch).
 #define BIRD_SAVE_NOTE "/.bird-save-note"
+#define BIRD_SAVE_LOST "/.bird-save-lost"
+
+struct BirdNote {
+    char tag[8];    // BIRDSET1
+    uint64_t size;  // of what follows: the folder, then a name, a size and the bytes for each file.
+    uint64_t sum;   // Names end with a zero.
+};
+
+static inline uint64_t BirdSum(const std::string &text) {
+    uint64_t sum = 0xcbf29ce484222325;
+    for (unsigned char c : text)
+        sum = (sum ^ c) * 0x100000001b3;
+    return sum;
+}
 
 static inline bool BirdSyncFolder(const std::string &folder) {
     int fd = open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     return fd >= 0 && bird_save_sync(fd);
 }
 
-// `saves` holds all the folders. The note is a folder, then pairs of names:
-// the file as written and what it becomes. Every name ends with a zero, and
-// so does the empty one behind the last pair.
-static inline void BirdFinishSave(const std::string &saves) {
+// What a cut left beside the files. Nothing is being written there.
+static inline void BirdSweep(const std::string &folder) {
+    DIR *d = opendir(folder.c_str());
+    while (dirent *e = d ? readdir(d) : nullptr)
+        if (!strncmp(e->d_name, ".bird-save-", 11))
+            unlinkat(dirfd(d), e->d_name, 0);
+    if (d)
+        closedir(d);
+}
+
+// The note is done. Its first bytes go before its name: a power cut can bring a
+// removed file back, and an old note would then undo what was saved since.
+static inline bool BirdDropNote(const std::string &saves) {
     const std::string note = saves + BIRD_SAVE_NOTE;
-    int fd = open(note.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    const BirdNote nothing{};
+    int fd = open(note.c_str(), O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
-        return;
-    std::string text(65536, 0);
-    ssize_t n = read(fd, &text[0], text.size());
+        return errno == ENOENT;
+    bool ok = pwrite(fd, &nothing, sizeof(nothing), 0) == (ssize_t)sizeof(nothing) && !fsync(fd);
     close(fd);
-    text.resize(n > 0 ? n : 0);
-    std::vector<std::string> names;
-    for (size_t at = 0, end; (end = text.find('\0', at)) != text.npos; at = end + 1)
-        names.push_back(text.substr(at, end - at));
-    bool whole = names.size() > 3 && names.size() % 2 == 0 && names.back().empty();
-    for (size_t i = 0; i < names.size(); i++)
-        whole = whole && names[i].empty() == (i + 1 == names.size()) && names[i].find('/') == names[i].npos;
-    if (whole) {
-        const std::string folder = saves + "/" + names[0];
-        for (size_t i = 1; i + 1 < names.size(); i += 2) {
-            const std::string from = folder + "/" + names[i], to = folder + "/" + names[i + 1];
-            if (names[i].compare(0, 11, ".bird-save-") || (rename(from.c_str(), to.c_str()) && errno != ENOENT))
-                return;
-        }
-        if (!BirdSyncFolder(folder))
-            return;
+    return (!unlink(note.c_str()) && BirdSyncFolder(saves)) || ok;
+}
+
+// The largest note that is ever written: a PSP has 64 MB, and pictures and a sound come on top.
+constexpr off_t BirdNoteLimit = 128 << 20;
+
+static inline bool BirdReadNote(int fd, std::string &text) {
+    struct stat st;
+    if (fstat(fd, &st) || !S_ISREG(st.st_mode))
+        return false;
+    // One that is larger isn't ours, and its first bytes say so.
+    text.resize(st.st_size > BirdNoteLimit ? sizeof(BirdNote) : st.st_size);
+    for (size_t at = 0; at < text.size();) {
+        ssize_t n = pread(fd, &text[at], text.size() - at, at);
+        if (n <= 0 && !(n < 0 && errno == EINTR))
+            return false;
+        at += n > 0 ? n : 0;
     }
-    unlink(note.c_str());
+    return true;
+}
+
+static inline bool BirdPlainName(const std::string &name) {
+    return !name.empty() && name != "." && name != ".." && name.find('/') == name.npos;
+}
+
+// A note lies in a folder that people copy and share. It may name files in one
+// folder of SAVEDATA, and nothing else.
+struct BirdNames {
+    const std::string &text;
+    size_t at;
+    bool Name(std::string &to) {
+        const size_t end = text.find('\0', at);
+        if (end == text.npos)
+            return false;
+        to = text.substr(at, end - at);
+        at = end + 1;
+        return BirdPlainName(to);
+    }
+};
+
+struct BirdPart {
+    std::string name, from; // `from` is the written file's name, in a note of build 22 or older.
+    size_t at = 0;          // Where the bytes are, in one of today's.
+    uint64_t size = 0;
+};
+
+// false: not a whole note. It was cut while it was written, or isn't ours.
+static inline bool BirdParts(std::string &text, std::string &folder, std::vector<BirdPart> &parts) {
+    BirdNote head{};
+    if (text.size() > sizeof(head))
+        memcpy(&head, text.data(), sizeof(head));
+    BirdNames names{ text, 0 };
+    if (memcmp(head.tag, "BIRDSET1", 8)) {
+        // Up to build 22: the folder, then a written file and what it becomes, and an empty name at the end.
+        if (!names.Name(folder))
+            return false;
+        while (names.at + 1 != text.size()) {
+            BirdPart part;
+            if (!names.Name(part.from) || part.from.compare(0, 11, ".bird-save-") || !names.Name(part.name))
+                return false;
+            parts.push_back(part);
+        }
+        return !parts.empty() && !text[names.at];
+    }
+    text.erase(0, sizeof(head));
+    if (head.size != text.size() || head.sum != BirdSum(text) || !names.Name(folder))
+        return false;
+    while (names.at < text.size()) {
+        BirdPart part;
+        if (!names.Name(part.name) || text.size() - names.at < sizeof(part.size))
+            return false;
+        memcpy(&part.size, &text[names.at], sizeof(part.size));
+        part.at = names.at + sizeof(part.size);
+        if (part.size > text.size() - part.at)
+            return false;
+        names.at = part.at + part.size;
+        for (auto &p : parts)   // the last one of a name counts
+            if (p.name == part.name)
+                p.name.clear();
+        parts.push_back(part);
+    }
+    return true;
+}
+
+// Finish what was interrupted. `saves` holds all the folders. false: that isn't
+// possible now. The note stays, and until then no save may be written. `half` is
+// then the folder that may hold two halves, or empty when even that is unknown.
+static inline bool BirdFinishSave(const std::string &saves, std::string *half = nullptr) {
+    const std::string note = saves + BIRD_SAVE_NOTE;
+    int fd = open(note.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0)
+        return errno == ENOENT;
+    std::string text, name;
+    bool whole = BirdReadNote(fd, text) || BirdReadNote(fd, text) || BirdReadNote(fd, text);
+    close(fd);
+    if (!whole)     // The card doesn't give it back. It is kept, out of the way.
+        return !rename(note.c_str(), (saves + BIRD_SAVE_LOST).c_str());
+    std::vector<BirdPart> parts;
+    if (!BirdParts(text, name, parts)) {    // Nothing had moved, and the old save is whole.
+        unlink(note.c_str());
+        return true;
+    }
+    if (half)
+        *half = name;
+    const std::string folder = saves + "/" + name + "/";
+    if (bird_absent(folder.c_str()))    // deleted since
+        parts.clear();
+    // They go from the last to the first. An older note has them as they go.
+    if (!parts.empty() && !parts[0].from.empty())
+        std::reverse(parts.begin(), parts.end());
+    for (; !parts.empty(); parts.pop_back()) {
+        const BirdPart &part = parts.back();
+        if (part.name.empty())
+            continue;
+        const std::string file = folder + part.name;    // bird_save points into it
+        if (!part.from.empty()) {
+            if (rename((folder + part.from).c_str(), file.c_str()) && errno != ENOENT)
+                return false;
+            if (parts.size() == 1 && !BirdSyncFolder(folder))
+                return false;
+            continue;
+        }
+        bird_save *out = bird_save_begin(file.c_str(), false);
+        if (out)
+            out->allow_empty = !part.size;
+        if (!bird_save_end(out, !part.size || bird_save_chunk(out, &text[part.at], part.size), nullptr))
+            return false;
+    }
+    BirdSweep(folder);
+    return BirdDropNote(saves);
 }
 
 class BirdSaveFiles {
@@ -149,46 +286,36 @@ class BirdSaveFiles {
         std::string path;
         bird_save *out;
     };
-    std::string saves, name, dir;
+    std::string saves, dir, text;   // the note without its head
     std::list<File> files;
-    bool ok = true;
+    bool plain, ok;
 
-    // One file is replaced in one step and needs no note.
     bool Note() {
-        std::string text = name + '\0';
-        size_t moves = 0;
-        for (auto f = files.rbegin(); f != files.rend(); ++f) {
-            if (f->out) {
-                text += strrchr(f->out->stage, '/') + 1 + std::string(1, '\0') + f->path.substr(dir.size()) + '\0';
-                moves++;
-            }
-        }
-        if (moves < 2)
+        const BirdNote head{ { 'B', 'I', 'R', 'D', 'S', 'E', 'T', '1' }, text.size(), BirdSum(text) };
+        if (text.size() > BirdNoteLimit - sizeof(head))
             return false;
-        text += '\0';
-        int fd = -1;
-        ok = ok && BirdSyncFolder(dir) &&
-             (fd = open((saves + BIRD_SAVE_NOTE).c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644)) >= 0 &&
-             write(fd, text.data(), text.size()) == (ssize_t)text.size() && !fsync(fd);
-        if (fd >= 0)
-            ok = !close(fd) && BirdSyncFolder(saves) && ok;
-        return true;
+        int fd = open((saves + BIRD_SAVE_NOTE).c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644);
+        if (fd < 0)
+            return false;
+        bool done = write(fd, &head, sizeof(head)) == (ssize_t)sizeof(head) &&
+                    write(fd, text.data(), text.size()) == (ssize_t)text.size() && !fsync(fd);
+        return !close(fd) && done && BirdSyncFolder(saves);
     }
 
 public:
-    BirdSaveFiles(const std::string &all, const std::string &folder) : saves(all), name(folder), dir(all + "/" + folder + "/") {
-        BirdFinishSave(saves);
-        if (DIR *d = opendir(dir.c_str())) {
-            while (dirent *e = readdir(d))      // what a power cut left behind
-                if (!strncmp(e->d_name, ".bird-save-", 11))
-                    unlinkat(dirfd(d), e->d_name, 0);
-            closedir(d);
-        }
+    BirdSaveFiles(const std::string &all, const std::string &folder)
+        : saves(all), dir(all + "/" + folder + "/"), text(folder + '\0'),
+          plain(BirdPlainName(folder)), ok(BirdFinishSave(all)) {
+        if (ok)
+            BirdSweep(dir);
     }
     BirdSaveFiles(const BirdSaveFiles &) = delete;
     ~BirdSaveFiles() { ok = false; Publish(); }
 
     void Add(const std::string &file, const uint8_t *data, size_t size) {
+        ok = ok && BirdPlainName(file);
+        if (!ok)
+            return;
         for (auto &f : files) {
             if (f.path == dir + file) {
                 bird_save_end(f.out, false, nullptr);
@@ -199,17 +326,32 @@ public:
         bird_save *out = files.back().out = bird_save_begin(files.back().path.c_str(), false);
         if (out)
             out->allow_empty = !size;
-        ok = ok && out && (!size || bird_save_chunk(out, data, size)) && !fsync(out->fd);
+        ok = out && (!size || bird_save_chunk(out, data, size));
+        const uint64_t bytes = size;
+        text.append(file.c_str(), file.size() + 1).append(reinterpret_cast<const char *>(&bytes), sizeof(bytes));
+        if (size)
+            text.append(reinterpret_cast<const char *>(data), size);
     }
 
     bool Publish() {
-        bool noted = ok && Note();
+        size_t moves = 0;
+        for (auto &f : files)
+            moves += f.out != nullptr;
+        // One file is replaced in one step and needs no note.
+        const bool noted = ok && moves > 1 && plain;
+        bool moved = false;
+        ok = ok && (!noted || Note());
         for (; !files.empty(); files.pop_back()) {
-            if (files.back().out)
-                ok = bird_save_end(files.back().out, ok, nullptr) && ok;
+            if (!files.back().out)
+                continue;
+            auto result = bird_save_publish(files.back().out, ok, nullptr);
+            moved = moved || result != BIRD_UNCHANGED;
+            ok = ok && result == BIRD_COMMITTED;
         }
-        if (noted)
-            unlink((saves + BIRD_SAVE_NOTE).c_str());
+        if (noted && (ok || !moved))
+            BirdDropNote(saves);
+        else if (noted)
+            ok = BirdFinishSave(saves);
         return ok;
     }
 };

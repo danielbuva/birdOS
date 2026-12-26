@@ -508,6 +508,7 @@ test -x /usr/bin/bird-crashlog
 test -x /usr/bin/bird-dim
 test -x /usr/bin/bird-ready
 test -x /usr/bin/bird-phone
+test -x /usr/bin/bird-music
 if [ -e /flash/bird/check-saves.py ]; then
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-saves.py
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-saves.py --buttons
@@ -1181,7 +1182,7 @@ if __name__ == "__main__":
             append = "rdinit=/init rootfstype=ramfs"
             if args.packs:
                 append += " bird_release=v6.23-source"
-        cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+        cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=2", "-cpu", "cortex-a53",
                "-m", "2048" if args.handoff else "1024", "-smp", "4", "-nodefaults", "-nographic", "-serial", "stdio",
                "-nic", "none", "-kernel", str(args.boot / "linux/Image"), "-initrd", str(archive),
                "-append", append + " panic=0 console=tty0 console=ttyAMA0 systemd.log_target=console systemd.show_status=1"]

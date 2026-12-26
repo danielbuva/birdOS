@@ -376,10 +376,10 @@ static void value_marked(void) {
            "no chevrons around the value");
 }
 static void on_page(void) {
-    expect(view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_CONTENT, "not back on the page it was opened from");
+    expect(view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_GAMES, "not back on the page it was opened from");
 }
 static void on_hardware(void) {
-    expect(view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_HARDWARE, "not back on the page of the app");
+    expect(view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_CONTROLS, "not back on the page of the app");
 }
 static void nothing_read(void) { expect(!card->log_opens, "the log was opened, although the list came along"); }
 static void read_once(void) { expect(card->log_opens == 1 && card->log_reads == 1, "not one read of the log"); }
@@ -396,10 +396,10 @@ static void compacted(void) {
 }
 static void stays_quiet(void) { expect(wakeups <= 1, "the idle menu woke up"); }
 static void at_recent_row(void) {
-    (void)go_to_menu_page(MENU_NODE_MANAGE_CONTENT, MENU_NODE_MANAGE_CONTENT_RECENT);
+    (void)go_to_menu_page(MENU_NODE_MANAGE_GAMES, MENU_NODE_MANAGE_GAMES_RECENT);
 }
 static void at_tester(void) {
-    (void)go_to_menu_page(MENU_NODE_MANAGE_HARDWARE, MENU_NODE_MANAGE_HARDWARE_TESTER);
+    (void)go_to_menu_page(MENU_NODE_MANAGE_CONTROLS, MENU_NODE_MANAGE_CONTROLS_TESTER);
 }
 static void at_wifi(void) {
     (void)go_to_menu_page(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI);
@@ -503,14 +503,14 @@ static void from_play_to_resume(void) {
     RUN(ACTION_LAUNCH, {6000, on_hardware}, {6001, at_song}, {6002, press_a});
     wanted_count = 5;
     wanted[0] = ITEM_MEDIA | 1U;
-    wanted[1] = ITEM_NODE | MENU_NODE_MANAGE_HARDWARE_TESTER;
+    wanted[1] = ITEM_NODE | MENU_NODE_MANAGE_CONTROLS_TESTER;
     for (u32 i = 0; i < 3U; i++) wanted[i + 2U] = games[(const u32[]){1, 2, 0}[i]];
     RUN(0, {6000, toggle_list}, {6001, list_open}, {6002, nothing_read}, {6003, done});
     restart();
     RUN(0, {6000, toggle_list}, {6001, list_open}, {6002, done});
     /* Opened from the list, the app moves up and is there once. */
     RUN(ACTION_INPUT_TESTER, {6000, list_open}, {6001, press_down}, {6002, press_a});
-    wanted[0] = ITEM_NODE | MENU_NODE_MANAGE_HARDWARE_TESTER;
+    wanted[0] = ITEM_NODE | MENU_NODE_MANAGE_CONTROLS_TESTER;
     wanted[1] = ITEM_MEDIA | 1U;
     RUN(0, {5000, list_open}, {6000, done});
     /* A settings screen is not activity. */
@@ -585,6 +585,19 @@ static void quick_rows_all(void) {
            "Search and Random game don't lead the panel");
 }
 static void on_search(void) { expect(view == VIEW_SEARCH && !saver, "the panel's Search didn't open"); }
+static void to_settings_row(void) {
+    u32 i = 0U;
+    while (i < quick_count && quick_row[i] != MENU_NODE_MANAGE) i++;
+    expect(i < quick_count, "the panel has no Settings row");
+    quick_at = i;
+}
+static void on_settings(void) {
+    expect(view == VIEW_MENU && menu_page == MENU_NODE_MANAGE && !saver, "the panel's Settings didn't open");
+}
+static void home_on_settings(void) {
+    expect(view == VIEW_MENU && !menu_page && menu_row[selection] == MENU_NODE_MANAGE,
+           "B from Settings didn't go Home to its tile");
+}
 static void kid_locked(void) {
     menu_lock = MENU_LOCK_KIDS;
     set_favorite(games[1], 1);
@@ -613,6 +626,10 @@ static void quick_panel(void) {
     restart();
     RUN(0, {6000, press_menu}, {6001, panel_open}, {6002, quick_rows_all}, {6003, press_a},
         {6004, on_search}, {6005, press_b}, {6006, at_home}, {6007, done});
+    scenario = "Settings from the quick panel";
+    restart();
+    RUN(0, {6000, press_menu}, {6001, to_settings_row}, {6002, press_a}, {6003, on_settings},
+        {6004, press_b}, {6005, home_on_settings}, {6006, done});
     scenario = "the quick panel in a kid's menu";
     restart();
     RUN(0, {6000, kid_locked}, {6001, press_menu}, {6002, kid_rows}, {6003, kid_finds_favorites_only},
@@ -1072,7 +1089,7 @@ static void rows_in_place(void) {
     /* A page this build does not have, and one nothing may be put on. */
     expect(menu_node[app("app:kerf") & ITEM_INDEX].parent == MENU_NODE_CREATE_MUSIC &&
                menu_node[app("app:later") & ITEM_INDEX].parent == MENU_NODE_TOOLS &&
-               menu_node[manager & ITEM_INDEX].parent == MENU_NODE_MANAGE_CONTENT, "on the wrong page");
+               menu_node[manager & ITEM_INDEX].parent == MENU_NODE_MANAGE_GAMES, "on the wrong page");
     expect(item_can_be_recent(clock) && item_can_be_favorite(clock) && item_can_be_favorite(radio) &&
                !item_can_be_recent(manager) && !item_can_be_favorite(manager), "wrong lists");
 }
@@ -1135,7 +1152,7 @@ static void installed_apps(void) {
         "on\tboot\tclock\n"
         "row\tkerf\tcreate.music.trackers\tKERF\n"
         "row\tradio\tlisten\tRADIO\n"
-        "row\tmanager\tmanage.content\tMANAGER\n"
+        "row\tmanager\tmanage.games\tMANAGER\n"
         "row\tlater\tquit\tLATER\n";
     static const char *const broken[] = {
         "row\tclock\ttools\tTWICE\n", "row\tportmaster\ttools\tA FIXED NAME\n",
@@ -1345,7 +1362,7 @@ static void put_pictures(const char *system, u64 serial, int copy) {
 }
 
 static void game_pictures(void) {
-    static const char scraper[] = "bird-apps 1\nrow\tscraper\tmanage.content\tSCRAPER\nend\t1\n";
+    static const char scraper[] = "bird-apps 1\nrow\tscraper\tmanage.games\tSCRAPER\nend\t1\n";
     char system[32], name[48];
     struct file *f;
     for (shelf = 0U; catalog_entry_system(shelf) != catalog_entry_system(shelf + 5U); shelf++) {}
@@ -1458,7 +1475,7 @@ static void in_rpg(void) {
 }
 static void add_page_in_rpg(void) {
     expect(view == VIEW_ADD && add_item == games[1] && add_members == 2U && !selection &&
-               add_rows() == 4U && !strcmp(collection_label[0], "FINISHED"), "Y did not open Add to");
+               add_rows() == 6U && !strcmp(collection_label[0], "FINISHED"), "Y did not open Add to");
     shot("add-to");
 }
 static void one_left(void) {
@@ -1481,7 +1498,7 @@ static void unticked(void) {
     expect(view == VIEW_GAMES && !is_finished(games[3]), "the tick stayed");
 }
 static void on_new_row(void) {
-    expect(view == VIEW_ADD && selection == add_rows() - 1U, "not on New collection");
+    expect(view == VIEW_ADD && selection == add_rows() - 2U, "not on New collection");
     shot("add-to-new");
 }
 static void on_the_game(void) {
@@ -1504,6 +1521,65 @@ static void any_game(void) {
 }
 static void left_empty(void) {
     expect(view == VIEW_MENU && menu_page == MENU_NODE_PLAY, "an emptied collection stayed open");
+}
+
+static void press_up(void);
+static void held_second(void) {
+    expect(view == VIEW_COLLECTION && move_mode == MOVE_HOLDING && selection == 1U &&
+               open_items[1] == games[1] && open_items[0] == games[2], "the game was not carried down");
+    shot("moving");
+}
+static void put_down(void) {
+    expect(view == VIEW_COLLECTION && !move_mode && selection == 1U && open_items[1] == games[1],
+           "the game was not put down");
+}
+static void put_back(void) {
+    expect(view == VIEW_COLLECTION && !move_mode && selection == 1U && open_items[1] == games[1] &&
+               open_items[0] == games[2], "B did not put it back");
+}
+static void arranging(void) {
+    expect(view == VIEW_MENU && !menu_page && move_mode == MOVE_ARRANGING && !selection,
+           "Home tiles did not start arranging Home");
+}
+static void holding_tile(void) {
+    expect(move_mode == MOVE_HOLDING && selection == 1U && menu_row[1] == MENU_NODE_PLAY &&
+               !strcmp(menu_node_label(menu_row[1]), "> PLAY <"), "the tile is not shown held");
+    shot("tile-held");
+}
+static void tile_down(void) {
+    expect(move_mode == MOVE_ARRANGING && menu_row[1] == MENU_NODE_PLAY &&
+               !strcmp(menu_node_label(MENU_NODE_PLAY), "PLAY"), "the tile was not put down");
+}
+static void left_arranging(void) {
+    expect(!move_mode && view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_APPEARANCE &&
+               selected_node() == MENU_NODE_MANAGE_APPEARANCE_TILES, "B did not leave");
+}
+static void on_tiles_row(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_APPEARANCE, MENU_NODE_MANAGE_APPEARANCE_TILES);
+    draw_screen();
+}
+
+static void moving(void) {
+    char text[1024];
+    const char *a, *b;
+    scenario = "moving things";
+    new_card();
+    a = catalog_entry_path(games[1]);
+    b = catalog_entry_path(games[2]);
+    snprintf(text, sizeof(text), "%s\n/storage/roms/GB/Gone.gb\n%s\n", a, b);
+    put("RPG.txt", text);
+    RUN(0, {6000, on_collections_row}, {6001, press_a}, {6002, press_a}, {6003, press_y}, {6004, press_up},
+        {6004, press_up}, {6005, press_a}, {6006, press_down}, {6007, held_second}, {6008, press_a},
+        {6009, put_down}, {6010, press_y}, {6011, press_up}, {6011, press_up}, {6012, press_a},
+        {6013, press_up}, {6014, press_b}, {6015, put_back}, {6016, done});
+    snprintf(text, sizeof(text), "/storage/roms/GB/Gone.gb\n%s\n%s\n", b, a);
+    expect(holds("RPG.txt", text), "the new order was not saved, or a line was lost");
+
+    restart();
+    RUN(0, {6000, on_tiles_row}, {6001, press_a}, {6002, arranging}, {6003, press_a}, {6004, press_down},
+        {6005, holding_tile}, {6006, press_a}, {6007, tile_down}, {6008, press_b}, {6009, left_arranging},
+        {6010, done});
+    printf("ok - moving: a tile and a row of a collection, put down and put back\n");
 }
 
 static void collections(void) {
@@ -1586,7 +1662,7 @@ static void buzzed_move(void) {
 }
 static void buzzed_open_and_back(void) { expect(haptic_ticks == 3U, "not one tick for each press"); }
 static void at_haptics_row(void) {
-    (void)go_to_menu_page(MENU_NODE_MANAGE_APPEARANCE, MENU_NODE_MANAGE_APPEARANCE_HAPTICS);
+    (void)go_to_menu_page(MENU_NODE_MANAGE_SCREEN, MENU_NODE_MANAGE_SCREEN_HAPTICS);
     draw_screen();
 }
 static void haptics_started(void) {
@@ -1605,7 +1681,7 @@ static void heard_move(void) { expect(!strcmp(card->chimes, "hm"), "not the star
 static void heard_open_and_back(void) { expect(!strcmp(card->chimes, "hmsb"), "not select and back"); }
 static void heard_gone(void) { size_t n = strlen(card->chimes); expect(n && card->chimes[n - 1U] == 'g', "not told to stop"); }
 static void at_sound_row(void) {
-    (void)go_to_menu_page(MENU_NODE_MANAGE_APPEARANCE, MENU_NODE_MANAGE_APPEARANCE_SOUND);
+    (void)go_to_menu_page(MENU_NODE_MANAGE_SCREEN, MENU_NODE_MANAGE_SCREEN_SOUND);
     draw_screen();
 }
 static void chime_started(void) {
@@ -1662,7 +1738,7 @@ static void clip_waits(void) { expect(clip_fd < 0 && picture_width == 288U, "a c
 static void clip_stopped(void) { expect(clip_fd < 0, "the clip went on after a press"); }
 
 static void extras(void) {
-    static const char scraper[] = "bird-apps 1\nrow\tscraper\tmanage.content\tSCRAPER\nend\t1\n";
+    static const char scraper[] = "bird-apps 1\nrow\tscraper\tmanage.games\tSCRAPER\nend\t1\n";
     char system[32];
 
     scenario = "a silent menu";
@@ -1722,7 +1798,7 @@ static void extras(void) {
     scenario = "a clip beside the list";
     new_card();
     put(APPS, scraper);
-    put("game-clips", "on");
+    put("pictures", "video");
     put_pictures(system, 1U, 0);
     put_clip();
     RUN(0, {6000, at_shelf}, {6600, clip_waits}, {7500, clip_runs}, {7600, clip_runs}, {7700, clip_runs},
@@ -1745,7 +1821,7 @@ static void put_languages(void) {
     }
 }
 static void at_language(void) { (void)go_to_menu_page(MENU_NODE_MANAGE_SYSTEM, MENU_NODE_MANAGE_SYSTEM_LANGUAGE); draw_screen(); }
-static void at_dimming(void) { (void)go_to_menu_page(MENU_NODE_MANAGE_HARDWARE_DISPLAY, MENU_NODE_MANAGE_HARDWARE_DISPLAY_DIMMING); draw_screen(); }
+static void at_dimming(void) { (void)go_to_menu_page(MENU_NODE_MANAGE_SCREEN, MENU_NODE_MANAGE_SCREEN_DIMMING); draw_screen(); }
 static void speaks(const char *play, const char *back) {
     expect(!strcmp(menu_node[MENU_NODE_PLAY].label, play) && !strcmp(menu_word[WORD_BACK], back), "the wrong language");
     like_a_full_picture();
@@ -1847,11 +1923,11 @@ static void at_consoles(void) {
 static void ahead_console(void) { expect_wish(catalog_system_first(system_on_row(&catalog, 0U)), 0); wakeups = 0; }
 static void ahead_flicked(void) { expect_wish(catalog_system_first(system_on_row(&catalog, 3U)), 0); wakeups = 0; }
 static void no_console(void) {
-    (void)go_to_menu_page(MENU_NODE_MANAGE_CONTENT, 0U);
+    (void)go_to_menu_page(MENU_NODE_MANAGE_GAMES, 0U);
     key(317 /* a stick, which the menu ignores */, 0);
 }
 static void at_ahead_setting(void) {
-    (void)go_to_menu_page(MENU_NODE_MANAGE_CONTENT, MENU_NODE_MANAGE_CONTENT_AHEAD);
+    (void)go_to_menu_page(MENU_NODE_MANAGE_GAMES, MENU_NODE_MANAGE_GAMES_AHEAD);
     draw_screen();
 }
 static void ahead_marked(void) { expect(find("ahead-on", 0) != NULL, "turning it on left no mark"); }
@@ -2014,6 +2090,8 @@ int main(void) {
     extras();
     languages();
     collections();
+    moving();
+    moving();
     power_cuts();
     go_on_after_power_off();
     open_the_last_game();

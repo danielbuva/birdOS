@@ -1,5 +1,8 @@
 # Local update contract v1
 
+How a build is installed onto a card from a computer, safely and with a way back. The update a person does on the
+handheld is in [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md).
+
 The existing deployment tools verify a complete release before changing
 extlinux.conf. That keeps a usable boot path through staging. The host
 developer workflow assumes trusted inputs and previously had no signed

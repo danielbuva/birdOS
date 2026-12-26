@@ -1,0 +1,151 @@
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index 5fc12ed..a9b481b 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -481,10 +481,10 @@ bool load_save(NDS& nds, const std::string& path) {
+   const std::string bak = path + ".bak";
+   if (r.chip_bytes) std::fprintf(stderr, "save: %s is %zu bytes but the game's save chip holds %u; the original is kept as %s\n", path.c_str(), data.size(), r.chip_bytes, bak.c_str());
+   else std::fprintf(stderr, "save: %s is %zu bytes, a size no save chip has; ignored, the original is kept as %s\n", path.c_str(), data.size(), bak.c_str());
+-  if (FILE* e = std::fopen(bak.c_str(), "rb")) { std::fclose(e); return true; }   // earlier original wins
+   std::string err;
+-  if (!ds::write_file_atomic(bak, data.data(), data.size(), err)) std::fprintf(stderr, "save: %s\n", err.c_str());
+-  return true;
++  if (ds::sdl::keep_original(bak, data, err)) return true;
++  std::fprintf(stderr, "save: %s\n", err.c_str());
++  return false;   // the game's first save would replace the original
+ }
+ 
+ // The save file a state load left behind the game: kept under this name when
+diff --git a/src/frontend/sdl/save_mark.h b/src/frontend/sdl/save_mark.h
+index a6fc729..b38b649 100644
+--- a/src/frontend/sdl/save_mark.h
++++ b/src/frontend/sdl/save_mark.h
+@@ -20,6 +20,7 @@
+ #include "core/safe_file.h"
+ #include "core/state/state.h"
+ #include "core/types.h"
++#include "save_file.h"
+ 
+ #include <cerrno>
+ #include <cstdio>
+@@ -125,6 +126,7 @@ inline bool keep_first_copy(const std::string& save, const std::string& ours, st
+   const std::string kept = first_copy_name(save);
+   struct stat st;
+   if (::lstat(kept.c_str(), &st) == 0) return true;
++  if (errno != ENOENT) { err = "cannot look for " + kept + ": " + std::strerror(errno); return false; }   // perhaps it is there
+   std::vector<u8> data;
+   if (!read_whole(save, data)) {
+     if (errno == ENOENT) return true;
+@@ -134,6 +136,18 @@ inline bool keep_first_copy(const std::string& save, const std::string& ours, st
+   return is_our_save(ours, data) || write_file_atomic(kept, data.data(), data.size(), err);
+ }
+ 
++// A save of a size no chip has, or not this game's: kept as `bak` before the game
++// writes one of its own. An earlier original wins, readable or not. False: there is
++// no copy. A name too long for the card is no reason: `save`.tmp is as long, so the
++// original cannot be replaced either.
++inline bool keep_original(const std::string& bak, const std::vector<u8>& data, std::string& err) {
++  struct stat st;
++  if (::lstat(bak.c_str(), &st) == 0) return true;
++  if (errno == ENAMETOOLONG) return true;
++  if (errno != ENOENT) { err = "cannot look for " + bak + ": " + std::strerror(errno); return false; }
++  return write_file_atomic(bak, data.data(), data.size(), err);
++}
++
+ // The save that is being replaced stays as `kept`: a copy, so that the save is
+ // under its own name at every moment and another emulator never finds none.
+ // Only when the copy cannot be made is it moved (see put_back_save).
+@@ -152,15 +166,26 @@ inline bool replace_save(const std::string& save, const std::vector<u8>& data, s
+ // emulators would start from nothing. The new one was whole and on the card
+ // before the first of the two moves: it goes to its place now. Should it not
+ // look whole, the old one is copied back. True: a save was put back.
++// False with `err`: one of the files is there and cannot be read. Nothing is
++// moved or removed then, and the game must not start: its first save would
++// take the place of the only whole one.
+ inline bool put_back_save(const std::string& save, const std::string& kept, std::string& err) {
+   const std::string tmp = save + ".tmp";
++  const auto fail = [&](const char* what, const std::string& on) { err = std::string(what) + " " + on + ": " + std::strerror(errno); return false; };
+   struct stat st, old;
+-  if (::lstat(save.c_str(), &st) == 0 || errno != ENOENT) return false;
+-  if (::stat(tmp.c_str(), &st) != 0 || ::stat(kept.c_str(), &old) != 0) return false;   // removed by the player, not by a power cut
++  if (::lstat(save.c_str(), &st) == 0 || errno != ENOENT) return false;   // there, or read_save_file says what is wrong
++  if (::stat(tmp.c_str(), &st) != 0) return errno == ENOENT || errno == ENAMETOOLONG ? false : fail("cannot look for", tmp);
++  if (::stat(kept.c_str(), &old) != 0) return errno == ENOENT || errno == ENAMETOOLONG ? false : fail("cannot look for", kept);   // removed by the player, not by a power cut
++  // Whole: as long as the old one, or ended by the footer that is written last. A chip found
++  // out during play makes the first save after it longer than the one it replaces.
+   std::vector<u8> data;
+-  if (!read_whole(st.st_size == old.st_size ? tmp : kept, data) || data.empty()) return false;
++  if (!read_whole(tmp, data)) return fail("cannot read", tmp);
++  if (data.empty() || (st.st_size != old.st_size && !has_dsv_footer(data))) {
++    if (!read_whole(kept, data)) return fail("cannot read", kept);
++    if (data.empty()) return false;
++  }
+   if (!write_file_atomic(save + ".back", data.data(), data.size(), err)) return false;
+-  if (std::rename((save + ".back").c_str(), save.c_str()) != 0) { err = "cannot replace " + save + ": " + std::strerror(errno); return false; }
++  if (std::rename((save + ".back").c_str(), save.c_str()) != 0) return fail("cannot replace", save);
+   std::remove(tmp.c_str());
+   return true;
+ }
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 328892b..05a9de3 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -126,7 +126,7 @@ target_link_libraries(test_save_writer PRIVATE dsperate_core)
+ add_test(NAME save_writer COMMAND test_save_writer)
+ 
+ # A battery save shared with another emulator: the mark in a kept position, the first copy.
+-add_executable(test_save_mark save_mark_test.cpp)
++add_executable(test_save_mark save_mark_test.cpp ../src/frontend/sdl/save_file.cpp)
+ target_link_libraries(test_save_mark PRIVATE dsperate_core)
+ add_test(NAME save_mark COMMAND test_save_mark)
+ 
+diff --git a/tests/save_mark_test.cpp b/tests/save_mark_test.cpp
+index 8389a95..1fa7150 100644
+--- a/tests/save_mark_test.cpp
++++ b/tests/save_mark_test.cpp
+@@ -102,6 +102,12 @@ int main() {
+   write(bak, Bytes(8192, 2)); write(sav, Bytes(8192, 3));
+ 
+   // Power lost between the two renames: the new save was whole, and it is what the game goes on with.
++  {
++    const std::string blocked = (dir / std::string(250, 'n')).string();   // its .first cannot even be looked for
++    write(blocked, Bytes(512, 1)); err.clear();
++    CHECK(!keep_first_copy(blocked, "", err) && !err.empty());
++    fs::remove(blocked);
++  }
+   err.clear();
+   CHECK(!put_back_save(sav, bak, err) && err.empty());                    // nothing is missing
+   fs::remove(sav); CHECK(!put_back_save(sav, bak, err) && !fs::exists(sav));   // removed by hand: it stays away
+@@ -109,9 +115,32 @@ int main() {
+   CHECK(put_back_save(sav, bak, err) && read(sav) == Bytes(8192, 4) && read(bak) == Bytes(8192, 2) && !fs::exists(tmp));
+   fs::remove(sav); write(tmp, Bytes(100, 4));                             // not whole: the one before
+   CHECK(put_back_save(sav, bak, err) && read(sav) == Bytes(8192, 2) && !fs::exists(tmp));
++  Bytes grown(65536, 5); { const Bytes end = dsv_footer(65536); grown.insert(grown.end(), end.begin(), end.end()); }
++  fs::remove(sav); write(tmp, grown);                                     // the chip was found out in between: longer, and whole
++  CHECK(put_back_save(sav, bak, err) && read(sav) == grown && read(bak) == Bytes(8192, 2) && !fs::exists(tmp));
++  grown.pop_back(); fs::remove(sav); write(tmp, grown);                   // the same without its last byte is not
++  CHECK(put_back_save(sav, bak, err) && read(sav) == Bytes(8192, 2) && !fs::exists(tmp));
++  fs::remove(sav); fs::create_directory(tmp);                             // it is there and cannot be read: nothing is touched
++  CHECK(!put_back_save(sav, bak, err) && !err.empty() && !fs::exists(sav) && fs::exists(tmp) && read(bak) == Bytes(8192, 2));
++  fs::remove(tmp); write(tmp, Bytes(100, 4)); fs::remove(bak); fs::create_directory(bak); err.clear();
++  CHECK(!put_back_save(sav, bak, err) && !err.empty() && !fs::exists(sav) && read(tmp) == Bytes(100, 4));
++  fs::remove(bak); fs::create_symlink(fs::path(bak).filename(), bak); err.clear();   // cannot even be looked for
++  CHECK(!put_back_save(sav, bak, err) && !err.empty() && read(tmp) == Bytes(100, 4));
++  fs::remove(bak); write(bak, {}); err.clear();                           // an empty one has nothing to give back
++  CHECK(!put_back_save(sav, bak, err) && err.empty() && read(tmp) == Bytes(100, 4));
+   fs::remove(sav); fs::remove(bak); write(tmp, Bytes(8192, 4));           // a first save cut off while it was written
+   CHECK(!put_back_save(sav, bak, err) && err.empty() && !fs::exists(sav));
+ 
++  // The original of a save with a size no chip has.
++  const std::string orig = sav + ".bak";
++  err.clear();
++  CHECK(keep_original(orig, Bytes(700, 1), err) && read(orig) == Bytes(700, 1));
++  CHECK(keep_original(orig, Bytes(700, 2), err) && read(orig) == Bytes(700, 1) && err.empty());   // the earlier one wins
++  fs::remove(orig); fs::create_directory(orig + ".tmp");
++  CHECK(!keep_original(orig, Bytes(700, 1), err) && !err.empty() && !fs::exists(orig));
++  fs::remove(orig + ".tmp"); err.clear();
++  CHECK(keep_original((dir / std::string(252, 'n')).string() + ".bak", Bytes(700, 1), err) && err.empty());
++
+   fs::remove_all(dir);
+   std::puts("save_mark: ok");
+ }

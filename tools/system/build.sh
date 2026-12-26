@@ -116,6 +116,11 @@ if [[ $cmd = fetch-cores ]]; then
         if [[ $path != . ]]; then file="core/$owner-${path##*/}.tgz"; fi
         archive "$hash" "$file" "https://codeload.github.com/$repo_name/tar.gz/$revision"
     done <"$here/cores.lock"
+    # ONScripter's libraries are a source of their own, not a core.
+    if [[ $# = 1 || " ${*:2} " = *" onscripter "* ]]; then
+        read -r hash file url <<< "$(awk '$2 == "onscripter-deps.tar.xz"' "$here/sources")"
+        archive "$hash" "$file" "$url"
+    fi
     exit 0
 fi
 if [[ $selected = false ]]; then
@@ -201,6 +206,7 @@ case "$cmd" in
                 -v "$repo/apps/playtime:/kit/apps/playtime:ro" -v "$repo/apps/game-menu:/kit/apps/game-menu:ro"
                 -v "$repo/apps/guide:/kit/apps/guide:ro" -v "$repo/apps/notes:/kit/apps/notes:ro"
                 -v "$repo/tools/phone:/kit/tools/phone:ro" -v "$repo/apps/scraper:/kit/apps/scraper:ro"
+                -v "$repo/tools/music:/kit/tools/music:ro"
                 -v "$repo/apps/player:/kit/apps/player:ro" -v "$repo/apps/patches:/kit/apps/patches:ro"
                 -v "$repo/bird-patch.py:/kit/bird-patch.py:ro")
         # Tools > Import saves: three plain Python files, nothing compiled.
@@ -247,9 +253,10 @@ extract_guest() {
 # the check, over the image's; everything else is the shipped table.
 init_check() {
     docker run --rm --network none --platform linux/arm64 --pull never -v "$volume:/work:ro" \
-        -v "$here:/recipe:ro" "$image" bash -ec '
+        -v "$here:/recipe:ro" -v "$repo/launcher/bird-charger-start.h:/contract/bird-charger-start.h:ro" \
+        "$image" bash -ec '
             source /recipe/alone.sh
-            alone -O2 -DBIRD_INIT_CHECK="\"/run/bird/check\"" -o /tmp/probe /recipe/bird-init.c
+            alone -O2 -I/contract -DBIRD_INIT_CHECK="\"/run/bird/check\"" -o /tmp/probe /recipe/bird-init.c
             cat /tmp/probe' >"$guest/bird-init-check"
 }
 if [[ $cmd = system*-test ]]; then
@@ -334,7 +341,8 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
     docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
         "$image" bash -ec 'cd /work
         tar cf - -C root init.template -C /work/root/target usr/bin/busybox usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6,libresolv.so.2} \
-            -C /work/boot firmware linux/{Image,Image.lz4,Image.zst,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz}' |
+            -C /work/boot firmware linux/{Image,Image.lz4,Image.zst,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz} \
+                $(cd boot; ls -d linux/names || true)' |
         extract_guest
     if grep -q '^PANEL2 = [12]' "$here/card.py"; then
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
@@ -439,8 +447,10 @@ fi
 docker run --platform linux/arm64 --rm --pull never --network "$network" --init \
     ${extra[@]+"${extra[@]}"} -v "$volume:/work" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \
     -v "$repo/kernel/rocknix/stock-root:/bird:ro" -e "BIRD_GUIDE_PAGES=${BIRD_GUIDE_PAGES:-1}" \
+    -e "BIRD_PPSSPP_O3=${BIRD_PPSSPP_O3:-0}" \
     -v "$repo/apps/achievements:/cheevos:ro" -e CHEEVOS=/cheevos \
     -v "$repo/apps/game-menu:/game-menu:ro" -e GAME_MENU=/game-menu \
+    -v "$repo/apps/kit:/kit/apps/kit:ro" -v "$repo/launcher:/kit/launcher:ro" -v "$repo/tools/pip:/kit/tools/pip:ro" \
     -v "$repo/launcher/bird-label.h:/bird-label.h:ro" -e BIRD_LABEL=/bird-label.h \
     -v "$repo/launcher/bird-level-draw.h:/bird-level-draw.h:ro" -e LEVEL_DRAW=/bird-level-draw.h \
     -v "$repo/LICENSE:/own/LICENSE:ro" -v "$repo/LICENSING.md:/own/LICENSING.md:ro" \

@@ -17,15 +17,16 @@ always did, at once: nothing waits to see whether a second one comes. Off with t
 
 | Where | The second tap |
 | --- | --- |
-| In a game or a port | The [in-game menu](GAME_MENU.md) that just opened becomes the games played before this one, [as cards side by side](#the-cards). Left and right pick, **A** goes there, **B** or Menu stays. A later tap closes the menu as before |
+| In a game or a port | The [in-game menu](GAME_MENU.md) that just opened becomes a row of [cards side by side](#the-cards): the games played before this one, and to their left what is open now. Left and right pick, **A** goes there, **B** or Menu stays, **D-pad up** closes an open card. A later tap closes the menu as before |
 | On the main menu | The [quick panel](MENU.md#the-quick-panel) becomes [Recent](RECENT_GAMES.md), games and apps, with the game left last on top. **A** opens it, **B** goes back to where you were. Before the card is there, Recent opens and fills when it comes |
 | In an app | Nothing new. Menu belongs to the app, which has its own way out that keeps unsaved work |
-| Kids' lock, RECENT LIST off, nothing else played | Nothing new: the second tap closes what the first opened |
+| Kids' lock, RECENT LIST off, nothing else played | Nothing new: the second tap closes what the first opened. With [music playing on](MUSIC.md) the switcher still comes, for its card |
 
 - **How soon.** 350 ms from the first tap's release in a game, 400 ms from press to press on the main menu.
 - **In a game** the menu program has the buttons once it is up and sees the second tap itself (within 300 ms). One that
   comes before that is heard by `bird-fixed-controls`, which writes `/run/bird/menu-twice` instead of asking for a second menu.
-  The word holds the time on the clock that can't be set, and counts for 2 seconds.
+  The word holds the time on the clock that can't be set, and counts for 2 seconds. The menu looks for it as it opens and once
+  more 300 ms later. A second tap it sees itself counts by when the button went down, not by when the menu got to it.
 - **The same switch.** The list comes from `bird-scope switch-list`, with every refusal of the chord. A leaves the path in
   `/run/bird/switch-pick` and taps Menu + Select, so the controls start `bird-scope switch`, which takes that game in place of
   the taps. From there it is the chord's own way, and [the same rules for saves](#saves). The program that asks can't be
@@ -37,12 +38,22 @@ always did, at once: nothing waits to see whether a second one comes. Off with t
 
 ### The cards
 
-- The chosen game's picture is large in the middle and its neighbours, two thirds as large, stand half off the screen. Its
+- The chosen game's picture is large in the middle and its neighbors, two thirds as large, stand half off the screen. Its
   name and the console's folder name are under it. No title bar: the pictures get the room.
 - The row slides with a press and grows the card that reaches the middle; holding a direction glides on. At an end it
   gives a little and settles. It arrives from a little too large.
 - While it moves, a picture is copied to the panel as the panel begins a new one (`DRM_IOCTL_WAIT_VBLANK`), so nothing
   tears. At rest nothing is drawn. Not timed on a handheld: 60 pictures a second is the aim, not a measurement.
+- With **A** the choice is asked for first, and while the game it was made over ends, the chosen card grows to the
+  whole screen (150 ms at most). Nothing waits for it: the word to end stops it at once, and the grown card stays until
+  that word comes, at most 1 s, so the old game isn't seen again in between, and a kiosk told `leaving`
+  looks every 4 ms for that word instead of every 100. In the guest, A to the game's
+  end takes the same with the growth as without it (`GROW_MS=0`), 136 to 162 ms of an emulator's time in three runs each.
+- **What is open now** stands left of the earlier games, and the row rests on the last game played, so two taps and **A**
+  still go there. **This game** is the one under the menu: **A** goes back to it, **D-pad up** leaves it as QUIT GAME
+  does, save and all. **Music** that [plays on](MUSIC.md), a song or a radio station, is left of that: **A** pauses or
+  resumes, **D-pad up** stops it at once, the card leaves over the top and the row closes the gap. The hint line says
+  `UP CLOSE` on these two only: an earlier game isn't open, so there is nothing to close.
 - The running game doesn't shrink into a card: the menu has no picture of it.
 
 - A game rested on for a quarter of a second begins to be read (`bird-scope switch-warm`).

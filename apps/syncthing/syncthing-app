@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -B
-"""Manage > Content > Saves > Syncthing."""
+"""Settings > Games > Saves > Syncthing."""
 import os
 import sys
 

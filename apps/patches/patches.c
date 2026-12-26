@@ -321,7 +321,7 @@ static void look_everywhere(void)
         snprintf(folder, sizeof(folder), "%s/%s", ROMS, p.known[i].folder);
         kit_page("TRANSLATIONS AND HACKS");
         kit_text_center(200, 3, KIT_TEXT, p.known[i].folder);
-        kit_text_center(250, 2, KIT_QUIET, "Looking at your games");
+        kit_text_center(250, 2, KIT_QUIET, "Checking your games");
         kit_help("B STOP");
         kit_show();
         walk(folder, p.known[i].folder, 0);
@@ -356,7 +356,7 @@ static void state_of(struct row *r)
 {
     int done = making(p.asks + r->ask - 1);
     if (done == -2)
-        snprintf(r->value, sizeof(r->value), "NOT MADE");
+        snprintf(r->value, sizeof(r->value), "NOT CREATED");
     else if (done < 0)
         snprintf(r->value, sizeof(r->value), "WAITING");
     else
@@ -462,7 +462,7 @@ static bool offer(struct row *r)
     char text[520], folder[PATH];
     const char *name;
     if (making(a) != -2) {
-        if (kit_confirm(r->label, "It is being made. It waits while a game runs or this screen is open.",
+        if (kit_confirm(r->label, "Creating. This pauses while a game is running or this screen is open.",
                         "STOP IT", "BACK"))
             stop_making(a);
     } else {
@@ -480,7 +480,7 @@ static bool offer(struct row *r)
             snprintf(text + n, sizeof(text) - (size_t)n,
                      " The copy uses the same saves as the original. A hack that changes how saves work "
                      "can break them.");
-        if (kit_confirm(r->label, text, "MAKE IT", "BACK"))
+        if (kit_confirm(r->label, text, "CREATE", "BACK"))
             ask_for(a, true);
     }
     state_of(r);
@@ -513,7 +513,7 @@ static void one_record(char *const field[5])
     }
     short_name(refused ? field[1] : field[3], label, sizeof(label));
     snprintf(about, sizeof(about), "%s. %s", field[1], field[4]);
-    add(label, refused ? "NOT MADE" : "MADE", refused ? "NOT MADE" : "MADE FROM A PATCH", about, "");
+    add(label, refused ? "NOT CREATED" : "CREATED", refused ? "NOT CREATED" : "CREATED FROM A PATCH", about, "");
 }
 
 static const char *label_of(void *data, int row)
@@ -551,7 +551,7 @@ static bool details(const struct row *r)
     if (*r->page) {
         y = kit_text_wrap(40, y, wide, 2, KIT_QUIET, r->page) + 20;
         kit_text_wrap(40, y, wide, 2, KIT_QUIET,
-                      "Get the patch there. Put it next to the game with the game's name, and it is added by itself.");
+                      "Download the patch there. Put it next to the game with the same file name, and it's added automatically.");
         snprintf(address, sizeof(address), "https://%s", r->page);
         kit_qr(KIT_W - 240, 90, 200, address);
     }
@@ -584,7 +584,7 @@ int patches_open(const char *game)
             snprintf(system, sizeof(system), "%.*s", (int)strcspn(folder, "/"), folder);
             records(folder, one_record);
             kit_page("TRANSLATIONS AND HACKS");
-            kit_text_center(220, 2, KIT_QUIET, "Looking at your game");
+            kit_text_center(220, 2, KIT_QUIET, "Checking your game");
             kit_show();
             look_at(game, system, false);
         }
@@ -601,9 +601,9 @@ int patches_open(const char *game)
             kit_list_draw(&list);
         else
             kit_text_wrap(50, 180, KIT_W - 100, 2, KIT_TEXT,
-                          !p.count ? "There is no list on this card yet. Start Patches from the menu once." :
-                          game ? "None is known for this version of the game." : "None is known for your games.");
-        kit_status("Looked up on the handheld. Nothing is sent.");
+                          !p.count ? "No patch list on this card yet. Open Patches from the menu once." :
+                          game ? "No patches found for this version of the game." : "No patches found for your games.");
+        kit_status("Searched on this handheld. No data is sent.");
         kit_help(p.shown ? "A OPEN   B BACK" : "B BACK");
         for (;;) {
             struct kit_event e = kit_wait(-1);

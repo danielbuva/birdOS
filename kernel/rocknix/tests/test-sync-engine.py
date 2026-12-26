@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import unittest.mock
 from urllib.parse import parse_qs, urlsplit
 
@@ -305,7 +306,7 @@ class Choices(Base):
         """In a store Game.srm is the usual emulator's. If a build makes another one the
         usual, stores and agreed.json need a step that renames first (docs/SYNC.md)."""
         self.assertEqual({folder: ROUTES[folder][0] for folder in MORE}, {
-            "GB": "gambatte", "GBC": "gambatte", "MD": "genesis_plus_gx", "SEGACD": "genesis_plus_gx",
+            "GB": "gambatte", "GBA": "mgba", "GBC": "gambatte", "MD": "genesis_plus_gx", "SEGACD": "genesis_plus_gx",
             "MS": "gearsystem", "GG": "gearsystem", "MAME": "mame2003_plus", "FBNEO": "fbneo", "CPS1": "fbneo",
             "CPS2": "fbneo", "NEOGEO": "fbneo"})
 
@@ -893,6 +894,17 @@ class Server(Emulators, Base):
         self.assertEqual(self.run_(self.two, [GAME]), (1, 0, 0, 0))
         self.assertEqual(self.run_(self.one), (0, 1, 0, 1))
         self.assertIn(save(1), self.kept(self.one))
+
+    def test_a_place_of_its_own_stays_here(self):
+        """The server has one game of the name, and its save is that game's (docs/SECOND_CARD.md)."""
+        own = CLOCKED + "@0123abcd"
+        self.put(self.one, CLOCKED, save(1))
+        self.put(self.one, own, save(2))
+        self.assertEqual(self.run_(self.one), (1, 0, 0, 0))
+        with mock.patch.object(romm.Romm, "learn", side_effect=AssertionError("the whole library again")):
+            self.assertEqual(self.run_(self.one, [CLOCKED]), (0, 0, 0, 1))
+        self.assertEqual({s["file_name"].partition(" [")[0] for s in self.lab.saves}, {Path(CLOCKED).stem})
+        self.assertEqual(self.path(self.one, own).read_bytes(), save(2))
 
     def test_a_server_put_back_to_an_older_day(self):
         """Its save is one that this handheld had and went on from."""

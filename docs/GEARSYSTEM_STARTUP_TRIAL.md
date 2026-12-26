@@ -1,5 +1,7 @@
 # Gearsystem fresh-ROM initialization (task 78, experimental)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Analysis + host build + AArch64 QEMU-user test, 2026-12-23.**
 Not a selected recipe, installed build, cold-card or physical timing result.
 This is a small independent startup experiment, not a replacement core.

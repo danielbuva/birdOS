@@ -77,7 +77,7 @@ static struct {
     int from_x, from_y;         /* the marker's start */
 } cr_at;
 
-static u16 cr_stop[MENU_NODE_COUNT];    /* the row last lit on a page or list */
+static u16 cr_stop[MENU_NODES_ALL];    /* the row last lit on a page or list */
 static int cr_way;                      /* the way the last line change went */
 static int cr_shown;
 static u64 cr_next_ms;
@@ -237,11 +237,19 @@ static int cr_text(const struct cr_font *font, int x, int y, const char *text, u
         u32 fits = (u32)(limit / (6 * font->old_scale));
         int width = cr_width(font, text), height = 14 * font->old_scale;
         volatile u8 *display = fb;
-        if (width > (int)fits * 6 * font->old_scale) width = (int)fits * 6 * font->old_scale;
+        int cut = width > (int)fits * 6 * font->old_scale;
+        if (cut) width = (int)fits * 6 * font->old_scale;
         if (width > CW) width = CW;
         for (u32 i = 0U; i < CW * CLINE; i++) cr_line_of_text[i] = 0U;
         fb = (volatile u8 *)cr_line_of_text;
-        draw_text_limited(0, 3 * font->old_scale, text, font->old_scale, 1U, fits);
+        if (cut && fits >= 3U) {
+            u32 prefix = fits - 3U;
+            if (prefix && (u8)text[prefix - 1U] > menu_glyphs[0] &&
+                (u8)text[prefix - 1U] < 0x20U) prefix--;
+            draw_text_limited(0, 3 * font->old_scale, text, font->old_scale, 1U, prefix);
+            draw_text((int)prefix * 6 * font->old_scale, 3 * font->old_scale,
+                      "...", font->old_scale, 1U);
+        } else draw_text_limited(0, 3 * font->old_scale, text, font->old_scale, 1U, fits);
         fb = display;
         for (int row = 0; row < height; row++)
             for (int column = 0; column < width; column++)
@@ -510,7 +518,48 @@ static const struct cr_line cr_lines[] = {
 };
 #define CR_LINES (sizeof(cr_lines) / sizeof(cr_lines[0]))
 
+/* A console or a game on Home (docs/MENU.md, Home style) is a line of its
+ * own: the console's colour and stripe, and a letter on a pointed badge. */
+static const u32 cr_tile_hues[] = {0x0067b1U, 0xb3122fU, 0x007e5cU, 0x6b4a9cU, 0xc8500aU,
+                                   0x17737fU, 0xc04e8cU, 0x7a5410U, 0x3e55a8U, 0x4a505aU};
+static struct cr_line cr_tile_lines[HOME_MAX];
+static u64 cr_tile_key[HOME_MAX];
+static u32 cr_tile_what[HOME_MAX]; /* the tile's item */
+
+/* What a tile holds, looked up once for each address. */
+static u32 cr_tile_item(u32 node) {
+    u32 tile = node - HOME_TILE_FIRST;
+    const char *address = menu_node[node].app;
+    u64 key = 1469598103934665603UL ^ catalog.entry_count ^ (u64)catalog.system_count << 32;
+    for (const char *at = address; *at; at++) key = (key ^ (u8)*at) * 1099511628211UL;
+    key |= 1U;
+    if (cr_tile_key[tile] != key) {
+        cr_tile_what[tile] = find_item(address, (u32)string_length(address));
+        cr_tile_key[tile] = key;
+    }
+    return cr_tile_what[tile];
+}
+
+/* The console a tile is of, or the number of consoles: none. */
+static u32 cr_tile_system(u32 node) {
+    u32 item = cr_tile_item(node);
+    if (item < ITEM_MEDIA && item < catalog.entry_count) return catalog_entry_system(item);
+    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY && (item & ITEM_INDEX) < catalog.system_count)
+        return item & ITEM_INDEX;
+    return catalog.system_count;
+}
+
 static const struct cr_line *cr_line(u32 node) {
+    if (node >= HOME_TILE_FIRST && node < HOME_TILE_FIRST + HOME_MAX) {
+        u32 system = cr_tile_system(node);
+        struct cr_line *line = &cr_tile_lines[node - HOME_TILE_FIRST];
+        if (system >= catalog.system_count) return &cr_lines[0];
+        line->node = (u8)node;
+        line->code = "ABDEGHJKLMNPRSTUVWXY"[system % 20U];
+        line->stripe = (u8)(system % (STRIPE_SLANT + 1U));
+        line->hue = cr_tile_hues[system % (sizeof(cr_tile_hues) / sizeof(cr_tile_hues[0]))];
+        return line;
+    }
     for (u32 i = 0U; i < CR_LINES; i++)
         if (cr_lines[i].node == node) return &cr_lines[i];
     return &cr_lines[0];
@@ -729,12 +778,17 @@ static void cr_map_name(u32 node, u32 slot, int on, int off) {
     int x = path->at[0][0], y = path->at[0][1];
     char words[32];
     const char *name = cr_title(menu_node[node].label, words, sizeof(words));
-    const struct cr_font *font = on ? &cr_big : &cr_mid;
+    u32 item = node >= HOME_TILE_FIRST ? cr_tile_item(node) : ITEM_NONE;
+    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY && (item & ITEM_INDEX) < catalog.system_count)
+        name = cr_system(catalog_system_name(item & ITEM_INDEX), words, sizeof(words));
+    /* A long name in the smaller letters rather than cut short. */
+    const struct cr_font *font = on && cr_width(&cr_big, name) <= 160 ? &cr_big : &cr_mid;
     int width = cr_width(font, name), high = on ? 40 : 30;
     int whole = width + 40, left, top = y + 18;
     if (whole > 200) whole = 200;
     left = x - whole / 2;
     if (left < 4) left = 4;
+    if (on) look_chosen(CTOP + y - 30, CTOP + top + high + 2);
     cr_disc(x, y, on ? 60 : 44, 0, off ? CSOFT : CINK);
     cr_disc(x, y, on ? 42 : 30, 0, CWHITE);
     cr_box(left - 4, top - 2, left + whole + 8, top + high + 2, 9, CPAPER);
@@ -742,6 +796,18 @@ static void cr_map_name(u32 node, u32 slot, int on, int off) {
     cr_badge(left + 14, top + high / 2, node, on ? 13 : 11);
     (void)cr_text(font, left + 32, top + high / 2, name, on ? CWHITE : off ? CSOFT : CINK,
                   whole - 32);
+}
+
+/* A tile's place in the list says nothing of what it holds. */
+static u64 cr_hash_home(u64 key, const u8 *row, u32 count) {
+    for (u32 i = 0U; i < count; i++)
+        if (row[i] >= HOME_TILE_FIRST) {
+            const struct cr_line *line = cr_line(row[i]);
+            key = cr_hash(key, &line->hue, sizeof(line->hue));
+            key = cr_hash(key, &line->stripe, sizeof(line->stripe));
+            key = cr_hash_text(key, menu_node[row[i]].label);
+        }
+    return key;
 }
 
 /* The whole network on the body, the line of `row[lit]` in full colour. Every
@@ -752,7 +818,7 @@ static void cr_draw_map(const u8 *row, u32 count, u32 muted, u32 lit) {
     u32 *body = cr_to;
     u64 key = cr_hash(cr_hash(CR_SEED, row, count), &muted, sizeof(muted));
     cr_places(row, count, slot);
-    key = cr_hash(key, slot, count) | 1U;
+    key = cr_hash_home(cr_hash(key, slot, count), row, count) | 1U;
     if (key != cr_base_key) {
         cr_into(cr_base, CW, CW, CBODY);
         cr_fill(0, 0, CW, CBODY, CPAPER);
@@ -770,7 +836,7 @@ static void cr_draw_map(const u8 *row, u32 count, u32 muted, u32 lit) {
 /* The network drawn small, for the corner of a line's page. */
 static void cr_locator(u32 root, u32 level) {
     u8 row[MENU_ROWS_MAX], slot[MENU_ROWS_MAX];
-    u32 muted, count = menu_page_rows(MENU_NODE_HOME, row, &muted);
+    u32 muted, count = home_page_rows(row, &muted);
     int ox = 58, oy = 10; /* a quarter of the map, in a panel 304 by 112 */
     cr_box(ox - 14, 4, ox + 194, CLOC - 4, 10, CWHITE);
     cr_places(row, count, slot);
@@ -814,6 +880,16 @@ static void cr_where(u32 *root, u32 *level) {
         *level = 0U;
         return;
     }
+    /* A console that has a station of its own on Home is that line. */
+    if (view == VIEW_GAMES && active_system != ports_system(&catalog))
+        for (u32 tile = 0U; tile < home_count; tile++) {
+            u32 held = home_tile[tile];
+            if (held >= HOME_TILE_FIRST && cr_tile_item(held) == (ITEM_SYSTEM | active_system)) {
+                *root = held;
+                *level = 0U;
+                return;
+            }
+        }
     while (at && menu_parent(at)) at = menu_parent(at), depth++;
     if ((view == VIEW_GAMES && active_system != ports_system(&catalog)) ||
         view == VIEW_MEDIA_ENTRIES || view == VIEW_COLLECTION)
@@ -832,7 +908,7 @@ static void cr_change_line(int by) {
     u8 row[MENU_ROWS_MAX];
     u32 muted, count, root, level, at = 0U;
     cr_where(&root, &level);
-    count = menu_page_rows(MENU_NODE_HOME, row, &muted);
+    count = home_page_rows(row, &muted);
     if (!count) return;
     while (at < count && row[at] != root) at++;
     if (at == count) at = 0U;
@@ -853,6 +929,13 @@ static void cr_change_line(int by) {
             open_place(ITEM_NODE | row[at]);
             if (view != VIEW_MENU)
                 selection = cr_stop[row[at]] < current_count() ? cr_stop[row[at]] : 0U;
+        } else if (row[at] >= HOME_TILE_FIRST) {
+            u32 item = item_on_row(selection);
+            if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
+                open_place(item);
+                if (view != VIEW_MENU)
+                    selection = cr_stop[row[at]] < current_count() ? cr_stop[row[at]] : 0U;
+            }
         }
         chime('1'); /* the look's line change */
         return;
@@ -880,7 +963,7 @@ static int look_move(u32 code, int *direction, u32 *steps) {
     if (code != BTN_DPAD_LEFT && code != BTN_DPAD_RIGHT && code != BTN_DPAD_UP &&
         code != BTN_DPAD_DOWN)
         return 0;
-    count = menu_page_rows(MENU_NODE_HOME, row, &muted);
+    count = home_page_rows(row, &muted);
     if (!count || selection >= count) return 0;
     cr_places(row, count, slot);
     from = slot[selection];
@@ -1042,6 +1125,7 @@ static void cr_stops(u32 root, u32 level, u32 top, u32 lit) {
                         !name && !n && !count ? view + 1U : 0U};
         u64 key = cr_hash(CR_SEED, facts, sizeof(facts));
         key = cr_hash_text(cr_hash_text(key, name), value);
+        if (is_lit) look_chosen(CTOP + (int)n * CROW, CTOP + (int)(n + 1U) * CROW);
         if (!cr_begin(n, key, 0, (int)n * CROW, CLIST, CROW)) continue;
         cr_fill(0, 0, CLIST, CROW, CPAPER);
         if (!name) {
@@ -1311,6 +1395,8 @@ static const char *cr_place(u32 root, char *out, u32 size) {
     return cr_title(menu_node[node].label, out, size);
 }
 
+BAR_PUT(courser_mark_put, cr_dot(x, y, colour, share))
+
 static void cr_draw_bar(u32 root, u32 level) {
     int x = 12, status;
     char text[24], words[96], crumb[32];
@@ -1329,23 +1415,34 @@ static void cr_draw_bar(u32 root, u32 level) {
         text[length++] = 'M';
     }
     text[length] = 0;
-    status = CW - 14 - cr_width(&cr_small, text);
-    (void)cr_text(&cr_small, status, 22, text, CWHITE, 120);
+    status = CW - 14;
+    if (bar_clock()) {
+        status -= cr_width(&cr_small, text);
+        (void)cr_text(&cr_small, status, 22, text, CWHITE, 120);
+        status -= 14;
+    }
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 tone = charging_state == 1 ? 0x8ee08eU : CWHITE;
-        status -= 44;
-        cr_fill(status, 15, status + 24, 17, tone);
-        cr_fill(status, 27, status + 24, 29, tone);
-        cr_fill(status, 15, status + 2, 29, tone);
-        cr_fill(status + 22, 15, status + 24, 29, tone);
-        cr_fill(status + 24, 19, status + 27, 25, tone);
-        cr_fill(status + 4, 19, status + 4 + battery_percent * 16 / 100, 25, tone);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        status -= cr_width(&cr_small, text) + 8;
-        (void)cr_text(&cr_small, status, 22, text, CSIGNSOFT, 60);
+        if (bar_battery_icon()) {
+            status -= 30;
+            cr_fill(status, 15, status + 24, 17, tone);
+            cr_fill(status, 27, status + 24, 29, tone);
+            cr_fill(status, 15, status + 2, 29, tone);
+            cr_fill(status + 22, 15, status + 24, 29, tone);
+            cr_fill(status + 24, 19, status + 27, 25, tone);
+            cr_fill(status + 4, 19, status + 4 + battery_percent * 16 / 100, 25, tone);
+            status -= 8;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            status -= cr_width(&cr_small, text);
+            (void)cr_text(&cr_small, status, 22, text, CSIGNSOFT, 60);
+            status -= 8;
+        }
     }
+    status = draw_bar_smooth(courser_mark_put, status - 2, 13, CWHITE, BAR_REGULAR);
     if (cr_at_home()) {
 #ifdef BIRD_GOODBYE
         (void)cr_text(&cr_big, x, 22, LOOK_UNSAID(""), CWHITE, 200);
@@ -1375,7 +1472,7 @@ static u32 cr_neighbor(u32 root, int by) {
     if (cr_at_home() || view == VIEW_SEARCH || view == VIEW_CHOICES || view == VIEW_ADD ||
         (view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING))
         return 0U;
-    count = menu_page_rows(MENU_NODE_HOME, row, &muted);
+    count = home_page_rows(row, &muted);
     while (at < count && row[at] != root) at++;
     if (at == count) return 0U;
     for (u32 tries = 1U; tries < count; tries++) {
@@ -1385,6 +1482,7 @@ static u32 cr_neighbor(u32 root, int by) {
     return 0U;
 }
 
+static void cr_key_dot(int x, int y, int w, int h, u32 tone) { cr_fill(x, y, x + w, y + h, tone); }
 static int cr_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = cr_note(word, title, sizeof(title));
@@ -1392,8 +1490,9 @@ static int cr_hint(int x, const char *button, const char *word) {
     x -= width;
     (void)cr_text(&cr_small, x, 21, name, CINK, width + 4);
     x -= 16;
-    cr_disc(x, 20, 44, 0, CINK);
-    cr_text_middle(&cr_small, x, 21, button, CWHITE, 20);
+    cr_disc(x, 20, 44, 0, bird_key_fill(button, CINK));
+    cr_text_middle(&cr_small, x, 21, bird_key_mark(button), bird_key_ink(button, CWHITE), 20);
+    bird_key_over(button, x, 20, 22, bird_key_ink(button, CWHITE), cr_key_dot);
     return x - 26;
 }
 
@@ -1401,7 +1500,7 @@ static u64 cr_foot_key(u32 root, u32 level) {
     u32 facts[9] = {
         (u32)pending_replacement, (u32)pending_launch.kind, level, view, (u32)search_length,
         selection == SEARCH_KEYS, (u32)selected_can_be_favorite(), (u32)random_scope(),
-        root | cr_neighbor(root, -1) << 8 | cr_neighbor(root, 1) << 16,
+        root | cr_neighbor(root, -1) << 8 | cr_neighbor(root, 1) << 16 | button_layout << 24,
     };
     u64 key = cr_hash(CR_SEED, facts, sizeof(facts));
     key = cr_hash_text(key, selected_action());
@@ -1625,9 +1724,9 @@ static void cr_compose(void) {
     for (u32 i = 0U; i < CBANDS; i++) cr_band[cr_at.page ^ 1][i].used = 0U;
     if (home) {
         u32 lit = selection;
-        u32 n = menu_page_rows(MENU_NODE_HOME, row, &muted);
+        u32 n = home_page_rows(row, &muted);
         u64 h = cr_hash(cr_hash(CR_SEED, row, n), &lit, sizeof(lit));
-        h = cr_hash(h, &muted, sizeof(muted));
+        h = cr_hash_home(cr_hash(h, &muted, sizeof(muted)), row, n);
         if (cr_begin(0U, h, 0, 0, CW, CBODY)) cr_draw_map(row, n, muted, lit);
         if (lit < n) {
             u8 slot[MENU_ROWS_MAX];
@@ -1699,8 +1798,8 @@ static void cr_compose(void) {
     /* The sign and the hints. */
     {
         struct cr_date d = cr_now();
-        u32 facts[7] = {(u32)battery_percent, (u32)charging_state, d.hour * 60U + d.minute, root,
-                        level, (u32)cr_clock.twelve, where};
+        u32 facts[8] = {(u32)battery_percent, (u32)charging_state, d.hour * 60U + d.minute, root,
+                        level, (u32)cr_clock.twelve, where, menu_marks};
         key = cr_hash(CR_SEED, facts, sizeof(facts)) | 1U;
     }
     if (!cr_at.whole || key != cr_at.bar) {

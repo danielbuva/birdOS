@@ -5,6 +5,7 @@ import pathlib
 import shutil
 import signal
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import time
@@ -65,7 +66,7 @@ class Terminal(unittest.TestCase):
     def tearDown(self):
         if self.app and self.app.process.poll() is None:
             self.app.process.kill()
-            self.app.process.wait()
+            process_wait(self.app.process, "killed terminal fixture exit")
         shutil.rmtree(self.home)
 
     def open(self, *history):

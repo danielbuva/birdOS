@@ -52,11 +52,11 @@ for name in supervisor.sh first-frame-prep.sh bird-fixed-control-exit.sh; do
     install -m755 "$repo/kernel/rocknix/stock-root/$name" "$root/flash/bird/"
 done
 
-"$cc" -O1 -std=gnu11 -static -Wall -DMENU_NO_GUIDE -I"$repo/apps/kit" -I"$repo/tools/phone" \
-    -o "$root/usr/bin/bird-game-menu" "$repo"/apps/{game-menu/game-menu.c,kit/bird-kit.c,kit/qrcodegen.c,notes/notes.c,patches/patches.c} -lm
+"$cc" -O1 -std=gnu11 -static -Wall -DMENU_NO_GUIDE ${GROW_MS:+-DGROW_MS=$GROW_MS} -I"$repo/apps/kit" -I"$repo/tools/phone" \
+    -I"$repo/tools/system" -o "$root/usr/bin/bird-game-menu" "$repo"/apps/{game-menu/game-menu.c,kit/bird-kit.c,kit/qrcodegen.c,notes/notes.c,patches/patches.c} -lm
 
 # What is not.
-"$cc" -static -O2 -Wall -o "$root/usr/bin/pad" "$repo/tools/cloud/game-switch-guest.c"
+"$cc" -static -O2 -Wall -Wno-unused-function -I"$repo/apps/game-menu" -o "$root/usr/bin/pad" "$repo/tools/cloud/game-switch-guest.c"
 for name in retroarch ppsspp; do ln "$root/usr/bin/pad" "$root/usr/bin/$name"; done
 ln "$root/usr/bin/pad" "$root/flash/bird/bird-kiosk"
 printf '#!/bin/sh\nexit 0\n' | tee "$root"/flash/bird/{fixed-storage.sh,bird-volume.sh,bird-input-tester} >"$root/usr/bin/bird-ready"
@@ -111,7 +111,7 @@ chmod 755 "$root/init" "$root"/flash/bird/* "$root"/usr/bin/{bird-ready,pipewire
 (cd "$root" && find . -print0 | cpio -0 -o -H newc --quiet --owner=0:0 | gzip -1n) >"$work/initrd"
 rm -rf "$root"
 
-timeout 170 "${QEMU_AARCH64:-qemu-system-aarch64}" -machine virt,gic-version=3 -accel tcg -cpu cortex-a53 -smp 4 \
+timeout 170 "${QEMU_AARCH64:-qemu-system-aarch64}" -machine virt,gic-version=2 -accel tcg -cpu cortex-a53 -smp 4 \
     -m 1024 -nodefaults -nographic -serial stdio -nic none -no-reboot -kernel "$image" -initrd "$work/initrd" \
     -append "rdinit=/init console=ttyAMA0 loglevel=4 panic=-1" </dev/null | tr -d '\r' >"$work/log" || :
 [[ -z ${KEEP_LOG:-} ]] || cp "$work/log" "$KEEP_LOG"
@@ -121,6 +121,15 @@ import re
 import sys
 text = open(sys.argv[1], errors="replace").read()
 got = []
+# From A to the game's end: the growing card must not be in it. GROW_MS=0 builds
+# the menu without it, to compare. An emulator's times, so only the difference says anything.
+pressed = None
+for when, what in re.findall(r"GUEST +([\d.]+) (button a down|end \w+|step .*)", text):
+    if what == "button a down":
+        pressed = int(when)
+    elif what.startswith("end ") and pressed:
+        print("from A to the game's end:", int(when) - pressed, "ms", what[4:])
+        pressed = None
 for line in re.findall(r"GUEST +([\d.]+ .*)", text):
     when, what = line.split(" ", 1)
     if re.match("game|end|saved|menu|shows|switcher|FAIL|step", what):

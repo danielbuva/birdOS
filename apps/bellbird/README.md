@@ -15,7 +15,7 @@ The menu moves as ours does: the same buttons, tree, lists, search, settings and
 | --- | --- |
 | Pages, settings, search, "Add to" | The scoreboard: amber bulb letters, the chosen line a field of lit bulbs |
 | Games, favorites, recent, collections, media | Seven lineup cards, numbered, and a player card with the lit one's picture and whole name |
-| A game without a picture | A shirt with its number, in its system's colour. A card without any pictures looks finished |
+| A game without a picture | A shirt with its number, in its system's color. A card without any pictures looks finished |
 | A new page | Three stripes sweep over it, left to right going in and back again coming out |
 | The start | The two floodlight banks strike, falter and catch, once; later menus of the same start find them lit |
 

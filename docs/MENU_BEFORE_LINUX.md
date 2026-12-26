@@ -163,7 +163,7 @@ emulated and off. It hands over an awake panel, with no scanout to preserve.
 
 ## Same clock, same game
 
-Count the first recognisable picture, first visible selection with continuing
+Count the first recognizable picture, first visible selection with continuing
 input, then the game's first picture. An inert background gets credit only
 in the first column. All entries are **E**, ms, rounded. The table keeps
 the archive fallback intact. It includes the program and art reads below. It assumes no extra contention or handover stall.
@@ -247,7 +247,7 @@ bootloader by summing the Linux functions that touched the screen.
 | 2. Interactive menu | A person's first move | Verified matching theme, pixels, glyphs, menu tree, embedded list, focus and trail, input state, pending choice and cancellation | Disk persistence and content launch |
 | 3. Linux assumptions | Running this launcher as a process | Today arm64 entry, MMU, per-CPU areas, alternatives, exception and jump tables, interrupt and fault paths, scheduler, page allocator, RCU, initcalls and callbacks, driver model, VFS, ELF, syscalls, initramfs and evdev | The loader needs none of those Linux interfaces. Linux still needs its full safe closure on entry |
 | 4. birdOS choices | This build and its recovery contract | Today the archive packaging, fixed probes and names, built-in GPU, sound, network, USB, FAT, crash and card-mode support, PID 1 and handoff conventions | Their use by a bare renderer. Keep rescue sampling, failure handling and registration order independent of menu success |
-| 5. Later | Mounts, persistent views and applications | No direct consumer in a pure menu | ext4 and journal before data image, SquashFS before SYSTEM, overlayfs before writable views, then real catalogue, audio, apps and replay. Failure means storage or apps unavailable, with recovery still reachable |
+| 5. Later | Mounts, persistent views and applications | No direct consumer in a pure menu | ext4 and journal before data image, SquashFS before SYSTEM, overlayfs before writable views, then real catalog, audio, apps and replay. Failure means storage or apps unavailable, with recovery still reachable |
 
 ### Ranked cost of groups 3 and 4
 
@@ -345,27 +345,27 @@ ready. Never run a theme's program in firmware.
 * **Share one source.** Factor the pure part of
   [bird-launcher.c](../launcher/bird-launcher.c) into the same freestanding
   renderer and state transitions for both callers. Use the same
-  [tree](../launcher/bird-menu-tree.h), generated menu and catalogue,
-  fonts, fixed regions, clipping, colours, startup overlay, row redraw,
+  [tree](../launcher/bird-menu-tree.h), generated menu and catalog,
+  fonts, fixed regions, clipping, colors, startup overlay, row redraw,
   wrapping, paging, A, B, Menu and repeat rules. Keep file descriptors,
   event waits, persistence, scripts and dispatch in Linux. Only input, time,
   frame publication and intent sinks differ. Require identical frame hashes
   and state for the same events. Never present a sample list or another UI.
 * **Begin where the real early process begins.** `prepare_startup_resume`
   starts fresh on a new /run. Use the selected Home tiles, roots and paths
-  available to that build, its embedded catalogue and any matching
+  available to that build, its embedded catalog and any matching
   authenticated snapshot already provided at boot. No extra mount or ROM
   scan. No invented Recent, favorites, battery value or writable settings.
   Keep unavailable actions under the same pre-storage rules. If the
   [selected frontend](FRONTENDS.md), required Home state, or list cannot
   be represented exactly, leave it to Linux from the start.
-* **Save in RAM.** Store selected release, frontend and catalogue identity,
+* **Save in RAM.** Store selected release, frontend and catalog identity,
   whole page trail, scroll and focus, stable item key, button/debounce and
   repeat state, frame generation, one pending intent and its sequence.
   No raw pointers, stale row indexes as identities, shell text or card
   writes. Linux validates and imports once before its fresh-start redraw,
   then owns its existing `save_ui_resume` path across processes. A change of
-  list requires finding the same item or cancelling visibly. No replay of
+  list requires finding the same item or canceling visibly. No replay of
   a launch after restart.
 * **Buttons.** Use the tree's active-low PA6/PE0/PA8/PA9 directions, PA0
   A (BTN_EAST), PA1 B (BTN_SOUTH), PA3/PA2, PA5/PA4, PE3 Menu, PE8/PE9,
@@ -481,7 +481,7 @@ readers of the queue, never competing pin configurations. Prove a capture
 mechanism through the mux switch or keep the design blocked. Samples alone
 cannot recover down-up between reads. Test an edge at every transition,
 bounce, repeats and simultaneous directions. Overflow or lost sequence
-invalidates pending dispatch and requires visible resynchronisation. It
+invalidates pending dispatch and requires visible resynchronization. It
 fails the no-lost-input requirement even if nothing launches by accident.
 
 **Card boundary.** Neither UI touches TF1. Background and selector reads

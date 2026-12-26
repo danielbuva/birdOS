@@ -1,0 +1,46 @@
+# The D-pad as a stick
+
+Menu + X in a game makes the D-pad the left stick, and back. For N64 games and for ports with a
+cursor, above all on a handheld without sticks such as the RG SP.
+
+**State: written, in no build, on no handheld.** It needs a new kernel. Tested on a computer only.
+
+## For the player
+
+- **Menu + X**, or the **D-PAD** row in the [in-game menu](GAME_MENU.md). A line on screen says which mode is on.
+- It holds for RetroArch, PSP, DS and ports, and is remembered for each game.
+- N64 games on a handheld without sticks start with the stick. Everything else starts with the D-pad.
+- In the birdOS menu and its screens the D-pad is always a D-pad, and so it is while Menu is held (zoom).
+- Menu + X opened RetroArch's own menu before. That is **All settings** in the in-game menu. With a
+  [shortcut](../apps/shortcuts/README.md) of your own, hold + X still opens it.
+
+## How it works
+
+| Where | What |
+| --- | --- |
+| [Pad driver](../tools/system/h700-gamepad.c) | `dpad_stick` in sysfs. A press moves ABS_X and ABS_Y in place of its D-pad button: full way on one axis, 1272 of 1800 on each for a diagonal. `sticks` says whether there are any |
+| [Controls](../kernel/rocknix/stock-root/bird-fixed-controls.c) | Menu + X writes it and tells whoever shows the game. They are woken while Menu is held anyway |
+| [`bird-dpad.h`](../tools/system/bird-dpad.h) | A game starts with its mode. A changed one is kept in `Bird/state/dpad-stick`, and only one that differs from the usual |
+| [supervisor.sh](../kernel/rocknix/stock-root/supervisor.sh) | Turns it off after every game and before every menu, also after a crash |
+
+- **No added delay.** The same interrupt reports the press, on its first edge. One more branch.
+- **Nothing sticks.** A press takes its form as it arrives and keeps it until its release. A held
+  direction is let go when the pad is closed and opened.
+- **No menu needs to know the stick.** A screen of ours takes the pad for itself (`EVIOCGRAB`), and the
+  driver sends a D-pad to whoever holds it. The kernel ends the hold when the screen dies.
+- **A screen takes the pad only when nothing is held** (`apps/kit/bird-held.h`): no button, and no
+  stick more than half way out, or the game would never hear that it was let go.
+- **With sticks**, a held direction stands in for the left stick. Released, the stick is itself again.
+- A program that reads the pad and is none of ours sees only the stick. A RetroArch system whose own
+  "stick as D-pad" is off then has no direction until the mode is turned back.
+
+## Open
+
+- **N64 C buttons** are the right stick. A handheld without one still can't press them.
+- DraStic's own menu with the stick is not tried.
+
+## Tests
+
+`check-gamepad.c` (the driver's own functions: directions, diagonals, a change while held, Menu, a held
+pad, the real stick, close and standby), `test-fixed-controls-c.sh` (the chord), `test-dpad-stick.py`
+(per game), `test-stock-root-supervisor.sh` (after a killed game), `test-game-menu.py` (the row).

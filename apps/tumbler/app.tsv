@@ -3,7 +3,7 @@ id	tumbler
 number	1
 version	0.1
 name	tumbler
-about	The menu on a Ferris wheel at dusk
+about	Ferris wheel layout
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

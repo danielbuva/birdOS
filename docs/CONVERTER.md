@@ -105,7 +105,7 @@ The backup needs at most U. A volume in a format we can't read counts whole.
 
 ## Where things go
 
-[layouts.tsv](../converter/layouts.tsv) says how to recognise a system and where it keeps things. A new system
+[layouts.tsv](../converter/layouts.tsv) says how to recognize a system and where it keeps things. A new system
 is a few rows there. Folder names come from `bird-library-index.py`, the list the handheld uses, through `names.py`;
 a test fails when they differ. The rules for longer names (`Nintendo - Game Boy`) are those of its `system_for`, compared name by name.
 A card formatted without a partition table is read as well.

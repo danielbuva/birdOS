@@ -1,0 +1,99 @@
+SPDX-License-Identifier: GPL-2.0+
+After safe, for the U-Boot behind bird-boot only (kernel/bird-boot/step.c). Every
+start is watched and counted, and a build that says when it runs keeps the count
+until then. Before, U-Boot cleared it right before Linux, and a Linux that died
+early started over for ever. Now bird-boot ends such a chain, so this never goes
+into a loader without it.
+
+--- a/board/sunxi/bird-safe.c
++++ b/board/sunxi/bird-safe.c
+@@ -4,26 +4,30 @@
+  * one takes the original, slower path.
+  *
+  * An RTC scratch word counts starts that began and did not finish. It is
+- * raised before anything new runs and cleared right before Linux. Nothing is
++ * raised before anything new runs. A build that says when it runs clears it then,
++ * and for any other this does, right before Linux. Nothing is
+  * written to the card. The word survives a watchdog reset. Losing it, or
+  * switching off in the middle of a start, costs at most one slow start.
+  *
+- *   unfinished starts   this start
+- *   0                   fast, watchdog
+- *   1                   safe, watchdog
+- *   2 or more           safe, no watchdog, so a real fault stops and shows
++ *   unfinished starts   this start, always with the watchdog
++ *   0                   fast
++ *   1 to 4              safe
+  *
++ * bird-boot runs before this and never comes here with 5: it stops and shows it.
+  * SPL and BL31 run earlier and are not covered.
+  */
+ #include <bird_safe.h>
++#include <env.h>
+ #include <fdt_support.h>
+ #include <asm/io.h>
+ #include <asm/system.h>
+ #include <linux/delay.h>
++#include <linux/string.h>
+ 
+ #define WORD		0x07000118UL	/* RTC general purpose word 6 */
+ #define MAGIC		0x42534600	/* "BSF", low byte is the count */
+-#define COUNT_MAX	3
++#define COUNT_MAX	5
++#define SAYS		"bird.unfinished=1"
+ 
+ #define WDT		0x030090a0UL
+ #define WDT_CTRL	(WDT + 0x10)
+@@ -36,6 +40,8 @@
+ bool bird_safe __section(".data");
+ /* unfinished starts before this one; watchdog armed */
+ static u32 state[2] __section(".data");
++/* this build clears the count itself */
++static bool says_it_runs __section(".data");
+ 
+ static void watchdog(u32 mode)
+ {
+@@ -50,7 +56,7 @@
+ 	u32 word = readl(WORD), n = 0;
+ 
+ 	if ((word & 0xffffff00) == MAGIC)
+-		n = word & 0xff;
++		n = word & 0xf;		/* bird-boot's marks are above it */
+ 	if (n > COUNT_MAX)
+ 		n = COUNT_MAX;
+ 	state[0] = n;
+@@ -59,7 +65,7 @@
+ 	word = MAGIC | min(n + 1, (u32)COUNT_MAX);
+ 	writel(word, WORD);
+ 	/* Without a working count a restart could loop for ever. */
+-	if (n < 2 && readl(WORD) == word) {
++	if (n < COUNT_MAX && readl(WORD) == word) {
+ 		watchdog(WDT_16S);
+ 		state[1] = 1;
+ 	} else {
+@@ -70,7 +76,8 @@
+ /* Right before Linux. The watchdog runs on until Linux's driver stops it. */
+ void bird_safe_done(void)
+ {
+-	writel(0, WORD);
++	if (!says_it_runs)
++		writel(0, WORD);
+ }
+ 
+ /* Boot files could not be read. Restart now if a safer try is left. */
+@@ -85,6 +92,15 @@
+ int bird_safe_fdt(void *blob, int chosen)
+ {
+ 	fdt32_t cells[2] = { cpu_to_fdt32(state[0]), cpu_to_fdt32(state[1]) };
++	const char *line = env_get("bootargs"), *at = line;
++	size_t n = strlen(SAYS);
++
++	/* As a word of its own, as bird-boot looks for it. */
++	while (at && (at = strstr(at, SAYS))) {
++		if ((at == line || at[-1] == ' ') && (!at[n] || at[n] == ' '))
++			says_it_runs = true;
++		at += n;
++	}
+ 
+ 	return fdt_setprop(blob, chosen, "bird,boot-safe", cells, sizeof(cells));
+ }

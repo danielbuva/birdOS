@@ -7,3 +7,5 @@
 #define LOOK_FILM_COST(wave) ((wave) ? ts_ride_frame() : (ts_forget(), (void)look_frame()))
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
+/* bird-toast.h: the small message. Back, edge, letters. */
+#define LOOK_TOAST_COLOURS TS_PANEL, TS_WARM, TS_TEXT

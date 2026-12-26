@@ -79,8 +79,7 @@ The game trial disables Wayland and FFmpeg with SSA. It still uses KMS,
 GLES, udev, SDL2, audio backends, networking, overlay and dynamic core
 support. It cannot replace media, subtitle, recording or Wayland use.
 A direct dependency can still be loaded transitively. No product routing
-change is implied. See the device handoff
-for observations and remaining gates.
+change is implied.
 
 ## Isolated GB root and smaller link SDK
 

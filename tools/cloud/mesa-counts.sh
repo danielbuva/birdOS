@@ -19,11 +19,15 @@ find "$build" -name '*.gcda' -delete
 # The driver is linked with a version script that hides libgcov's own list, so take that library in whole.
 (cd "$build" && ninja "$driver" >/dev/null && eval "$(ninja -t commands "$driver" | tail -n 1) \
     -o '$work/panfrost_dri.so' -Wl,--whole-archive '$("$CC" -print-file-name=libgcov.a)' -Wl,--no-whole-archive")
-for way in client stream map port; do
+for way in client stream map port block; do
     # The times it prints are the emulator's. Only the counts matter.
     "$QEMU" -L "$root" -E MESA_SHADER_CACHE_DISABLE=true -E LD_LIBRARY_PATH=/usr/lib -E LD_PRELOAD="$shim" \
         -E PAN_GPU_ID=7093 -E LIBGL_DRIVERS_PATH="$work" "$work/mesa-draws" "$way" 60 800
 done
+# And how it makes programs for the chip, of the kinds that games hand it.
+"$CC" -O2 -I"${GL_HEADERS:-$root/usr/include}" "$here/frame-path/mesa-shader-cost.c" -o "$work/mesa-shader-cost" -ldl
+"$QEMU" -L "$root" -E MESA_SHADER_CACHE_DISABLE=true -E LD_LIBRARY_PATH=/usr/lib -E LD_PRELOAD="$shim" \
+    -E PAN_GPU_ID=7093 -E LIBGL_DRIVERS_PATH="$work" "$work/mesa-shader-cost" 4 "$here"/mesa-shaders/*.shader_test
 cd "$build"
 [[ $(find . -name '*.gcda' | wc -l) -gt 700 ]]
 find . -name '*.gcda' | LC_ALL=C sort |

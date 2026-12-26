@@ -415,7 +415,7 @@ static void bird_stats_step_at(int fd, uint32_t crtc, int screen_w, int screen_h
       bird_stats.level = bird_stats_level(content);
       bird_stats.read  = true;
    }
-   if (!bird_stats.level)
+   if (!bird_stats.level || bird_plane_held)
       return;
    shared = bird_frame_read(content);
    pthread_mutex_lock(&bird_stats.lock);

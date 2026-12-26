@@ -71,7 +71,7 @@ flowchart TD
     M --> K
     K --> GPU[Mesa Panfrost and KMS • panel or optional HDMI]
     G --> GPU
-    G -->|ALSA plugin| W[PipeWire and WirePlumber • codec and jack routing]
+    G -->|ALSA plugin| W[PipeWire and bird-audio • codec and jack routing]
     M --> W
     W --> Out[Speaker, headphones, HDMI or Bluetooth]
     S --> B[Controls • lid, charge, volume and CPU policy]
@@ -92,6 +92,3 @@ flowchart TD
 | UI and content | [Build-time availability](tools/system/README.md#language-resources) serves KOReader and PPSSPP. Keep book fonts, keyboards, game language and per-user choices independent. RetroArch and its cores still ship compiled translations. |
 | Persistent state | Retain [STORAGE](docs/STORAGE.md), owner identity, configuration, controller mappings, [save paths and content](docs/DATA_V1.md) independently of replaceable components. Keep migration copy-based. |
 | Failure and update | A failed provider must relinquish resources. Shutdown and final unmounts belong to bird-init. A failed verified boot stops for external repair. Preserve [signed transitions](docs/OFFLINE_UPDATE.md), selected inventory and recovery copies. No update of the raw prefix. |
-
-See the remaining imports for what is
-still to retire or justify.

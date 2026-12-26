@@ -4,6 +4,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/magic.h>
 #include <sys/file.h>
 #include <sys/mman.h>
@@ -129,7 +130,15 @@ static bool native_ask(const char *verb, const char *unit, char *reply, size_t n
     return strcmp(reply, "unknown") != 0;
 }
 
-/* Every process of the group, as systemd's Kill "all". */
+#include "bird-ask.h"
+
+static bool native_procs(const struct scope *s, char path[160])
+{
+    return native_path(s->name, "cgroup.procs", path, 160);
+}
+
+/* TERM goes to the game, or to every process when there are only scripts.
+ * KILL ends every process, as systemd's Kill "all". */
 static bool native_signal(const struct scope *s, int sig)
 {
     char path[160];
@@ -142,14 +151,8 @@ static bool native_signal(const struct scope *s, int sig)
         close(fd);
         return ok;
     }
-    FILE *f = native_path(s->name, "cgroup.procs", path, sizeof(path)) ? fopen(path, "re") : NULL;
-    if (!f)
-        return false;
-    int pid;
-    while (fscanf(f, "%d", &pid) == 1)
-        kill(pid, sig);
-    fclose(f);
-    return true;
+    int games = native_procs(s, path) ? ask_game(path, 0, ULLONG_MAX) : -1;
+    return games > 0 || (!games && ask_everyone(path));
 }
 
 /* As systemd resolves an invocation to its unit: a live group with this
@@ -622,11 +625,69 @@ static bool saving(const struct scope *s, char path[80])
     return !access(path, F_OK);
 }
 
-static int complete(struct scope *s, bool stop)
+/* The menu may be back already (bird-behind.h). */
+static bool behind_menu(void);
+static int behind_look(struct scope *s, const char *procs);
+static bool computes(const struct scope *s);
+static int menu_first_ask(const struct scope *s, const struct lease *l);
+static bool menu_first(const struct lease *l, int answer, unsigned long long asked);
+
+/* After TERM. A game gets four seconds, and 20 in all while it saves: it holds
+ * the file above (compressing a Dreamcast state took 4.2 seconds on B) or has written
+ * to the card within the last second. Never escalate an uncertain observation or a
+ * failed clock. A script can start another game after the first, or the same one
+ * again: each is asked once it is a second old. When the game has gone and the rest of
+ * its group writes nothing for a second, the rest is asked as well.
+ * looks: the quarter seconds that have passed since the request. */
+static int leaving(struct scope *s, unsigned long long first, int looks)
+{
+    char path[80], procs[160];
+    bool saved = false; /* its file was seen */
+    bool group = native && native_procs(s, procs);
+    unsigned long long before = group ? written(procs) : 0, now;
+    unsigned long long asked[2] = { first, ticks_now() };
+    int result = ACTIVE, quiet = 0, alone = 0;
+    for (int i = looks; i < 80 && (i < 16 || quiet < 4); i++) {
+        if ((result = behind_menu() ? behind_look(s, procs) : wait_scope(s, SECOND / 4)) != ACTIVE)
+            break;
+        now = group ? written(procs) : 0;
+        bool held = saving(s, path);
+        saved |= held;
+        quiet = now == before && !held && !(behind_menu() && computes(s)) ? quiet + 1 : 0;
+        before = now;
+        if (!group || i % 4 != 3)
+            continue;
+        int games = ask_game(procs, asked[0], asked[1]);
+        asked[0] = asked[1];
+        asked[1] = ticks_now();
+        alone = games ? 0 : alone + 1;
+        if (alone >= 2 && quiet >= 4 && ask_everyone(procs))
+            alone = 0;
+    }
+    /* It is gone, or will be killed now: its file would stay behind. */
+    if (saved && (result == ACTIVE || result == GONE))
+        unlink(path);
+    return result;
+}
+
+/* It was asked. Wait for it, and end one that hangs. */
+static int see_out(struct scope *s, unsigned long long first, int looks)
+{
+    int result = leaving(s, first, looks);
+    if (result != ACTIVE)
+        return result;
+    result = inspect(s, SIGKILL);
+    if (result != ACTIVE)
+        return result;
+    return wait_scope(s, SECOND);
+}
+
+/* chord: the record, when the exit chord asks. Then the menu may come first. */
+static int complete(struct scope *s, bool stop, const struct lease *chord)
 {
     /* Usually the root process was last and the unit is already gone.
      * Subscribe before signaling, or recheck after subscribing. */
-    int result;
+    int result, gate = -1;
     if (!stop && (result = inspect(s, 0)) != ACTIVE)
         return result;
     if (!subscribe(s, "UnitRemoved"))
@@ -634,36 +695,22 @@ static int complete(struct scope *s, bool stop)
     if (stop) {
         /* Serialize until the manager confirms exit, so a concurrent
          * lid close cannot freeze a game partway through its save. */
-        if (standby_lock() < 0)
+        if ((gate = standby_lock()) < 0)
             return UNKNOWN;
     }
+    int answer = menu_first_ask(s, chord);
+    /* From before the first request, and a tick earlier as /proc counts in
+     * those: a program that starts while the others are asked is asked later. */
+    unsigned long long first = ticks_now() - 1;
     result = inspect(s, stop ? SIGTERM : 0);
     if (result != ACTIVE)
         return result;
     if (!stop)
         return wait_scope(s, SECOND);
-    /* Grace starts only after TERM was delivered. Never escalate an
-     * uncertain observation, failed clock or missing invocation. */
-    result = wait_scope(s, 4 * SECOND + 10000);
-    /* Compressing a Dreamcast state took 4.2 seconds on B. A live save
-     * gets 20 seconds in all, then a second to leave after its last write.
-     * Without a save in progress the kill still comes at four. */
-    char path[80];
-    if (result == ACTIVE && saving(s, path)) {
-        for (int i = 0; i < 64 && result == ACTIVE && saving(s, path); i++)
-            result = wait_scope(s, SECOND / 4);
-        if (result == ACTIVE && !saving(s, path))
-            result = wait_scope(s, SECOND);
-        if (result != ACTIVE && result != GONE)
-            return result;
-        unlink(path);
-    }
-    if (result != ACTIVE)
-        return result;
-    result = inspect(s, SIGKILL);
-    if (result != ACTIVE)
-        return result;
-    return wait_scope(s, SECOND);
+    /* No game is in front any more, so standby has none to freeze. */
+    if (answer >= 0 && menu_first(chord, answer, first))
+        close(gate);
+    return see_out(s, first, 0);
 }
 
 /* Ask the manager about the gated process itself. A scope name or a
@@ -756,6 +803,7 @@ static int launch(struct scope *s)
 }
 
 #include "bird-run.h"
+#include "bird-behind.h"
 #include "bird-first.h"
 
 /* The exit chord, started by bird-fixed-controls without a shell in between
@@ -768,7 +816,9 @@ static int launch(struct scope *s)
 #endif
 #define EXIT_LOG LOGS "/content-exit-latest.log"
 #define NOT_TRIED 3
-static int end_foreground(struct scope *s, struct lease *l, const struct timespec *t)
+/* menu: it comes next, so it may come first. A switch to another game needs this one's
+ * owner to the end, which says how it ended (confirm_switch). */
+static int end_foreground(struct scope *s, struct lease *l, const struct timespec *t, bool menu)
 {
     int reply = memfd_create("exit", MFD_CLOEXEC);
     if (reply < 0 || dup2(reply, 1) < 0)
@@ -779,7 +829,12 @@ static int end_foreground(struct scope *s, struct lease *l, const struct timespe
         close(fd);
     }
     printf("Bird foreground exit request uptime=%lld.%02ld\n", (long long)t->tv_sec, t->tv_nsec / 10000000);
-    int result = complete(s, true);
+    int result = complete(s, true, menu ? l : NULL);
+    if (behind_menu()) {
+        for (; result != GONE; result = see_out(s, ticks_now(), 0))
+            usleep(250000); /* killed, and only the card holds it */
+        behind_end();
+    }
     printf("content_scope=%s invocation=%s state=%s\n", l->unit, l->invocation,
            result == GONE ? "empty" : result == ACTIVE ? "not-empty" : "query-unknown metadata=preserved");
     fflush(stdout);
@@ -795,7 +850,9 @@ static int exit_chord(struct scope *s)
     struct scope again = {0};
     struct timespec t = {0};
     clock_gettime(CLOCK_BOOTTIME, &t);
-    int result = native && foreground(s, &l) ? end_foreground(s, &l, &t) : NOT_TRIED;
+    if (present(CLOSING)) /* pressed again, in the menu */
+        return 0;
+    int result = native && foreground(s, &l) ? end_foreground(s, &l, &t, true) : NOT_TRIED;
     if (result == NOT_TRIED)
         goto script;
     if (result)
@@ -839,6 +896,8 @@ int main(int argc, char **argv)
         return run_app(argv[2]);
     if (argc == 3 && !strcmp(argv[1], "menu"))
         return menu_program(argv[2]);
+    if (argc >= 3 && !strcmp(argv[1], "jobs"))
+        return jobs_command(argc, argv);
     if ((argc == 3 || argc == 4) && !strcmp(argv[1], "hook"))
         return hook(argv[2], argc == 4 ? argv[3] : NULL);
     /* For the supervisor, before a script that uses a part's files. Ports say
@@ -852,6 +911,8 @@ int main(int argc, char **argv)
         return get_ahead();
     if (argc == 2 && !strcmp(argv[1], "recover"))
         return recover();
+    if (argc == 2 && !strcmp(argv[1], "closed"))
+        return closed();
     if (argc == 2 && (!strcmp(argv[1], "save") || !strcmp(argv[1], "save-again")))
         return drain_saves(argv[1][4]);
     if (argc == 2 && !strcmp(argv[1], "adopt"))
@@ -859,7 +920,7 @@ int main(int argc, char **argv)
     if (argc == 4 && !strcmp(argv[1], "adopt")) {
         for (size_t i = 0; i < sizeof(tuples) / sizeof(*tuples); i++)
             if (*tuples[i].saves && !strcmp(tuples[i].core, argv[2]))
-                return !adopted(&tuples[i], argv[3]);
+                return adopted(&tuples[i], argv[3]) || without_older(-1) ? 0 : TOLD;
         return 1;
     }
     /* For the script: the title a game's saves go by, and what to open. */
@@ -897,9 +958,9 @@ int main(int argc, char **argv)
         if (!strcmp(argv[1], "active"))
             result = inspect(&s, 0);
         else if (!strcmp(argv[1], "wait"))
-            result = complete(&s, false);
+            result = complete(&s, false, NULL);
         else if (!strcmp(argv[1], "stop"))
-            result = complete(&s, true);
+            result = complete(&s, true, NULL);
     }
 out:
     sd_bus_flush_close_unref(s.bus);

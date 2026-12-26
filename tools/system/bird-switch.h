@@ -86,6 +86,8 @@ static int switch_games(char *text, char *games[], int limit)
             return 0;
         for (int i = 0; i < count; i++)
             again |= !strcmp(games[i], line);
+        if (game && !again)
+            alias_view(line);
         if (game && !again && !access(line, R_OK))
             games[count++] = line;
         else if (!count)
@@ -169,7 +171,7 @@ static void switch_warm(const struct tuple *t, const char *path)
 static int switch_pad(void)
 {
     static const unsigned short wanted[] = { BTN_SELECT, BTN_START, BTN_MODE, BTN_SOUTH };
-    unsigned char keys[KEY_CNT / 8] = {0}, types[1] = { 1 << EV_SYN | 1 << EV_KEY };
+    unsigned char keys[KEY_CNT / 8] = {0}, types[8] = { 1 << EV_SYN | 1 << EV_KEY }; /* whole longs only */
     struct input_mask mask = { .type = EV_KEY, .codes_size = sizeof(keys), .codes_ptr = (uintptr_t)keys };
     int fd = open(SWITCH_PAD, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0)
@@ -296,7 +298,7 @@ static const char *switch_picked(char *text, const char *invocation)
     return end + 1;
 }
 
-static int end_foreground(struct scope *s, struct lease *l, const struct timespec *t);
+static int end_foreground(struct scope *s, struct lease *l, const struct timespec *t, bool menu);
 static int switch_game(struct scope *s)
 {
     static char text[SWITCH_LOG + 1];
@@ -357,7 +359,7 @@ ask:
     int n = snprintf(request, sizeof(request), "%s\n%c\n%s\n%s\n%s\n", l.invocation, kind, to->core, name, games[at]);
     if (n >= (int)sizeof(request) || !store(SWITCH_WANTED, request))
         return 1;
-    int result = end_foreground(s, &l, &t);
+    int result = end_foreground(s, &l, &t, false);
     /* Its owner has confirmed the switch by now, or never will. */
     if (result)
         unlink(SWITCH_WANTED);

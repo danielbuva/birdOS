@@ -6,6 +6,7 @@ import errno
 import importlib
 import importlib.util
 import io
+import json
 import os
 from pathlib import Path
 import shutil
@@ -14,12 +15,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 if not shutil.which("cpio"):
     print("SKIP: needs cpio")
     sys.exit(77)
 
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import offline as u
 import themes as t
@@ -650,6 +653,156 @@ class Themes(console.Handheld):
         self.copy("v2", 2, 1)
         self.press(True)
         self.assertEqual(self.in_the_start("v2")["choice"], b"3\n")
+
+    def test_homes_style_in_the_start(self):
+        """Games or Systems first, or tiles of one's own: the start archive carries a note."""
+        before, signed = u.inventory(self.flash), (self.flash/"bird-releases/v1"/t.ARCHIVE).read_bytes()
+        setting = self.data/t.HOME_SETTING
+        follow = lambda release="v1": t.follow_home(self.flash, self.data, release, self.root/"run")
+        self.assertFalse(follow())  # No file: nothing is written.
+        put(self.data, t.HOME_SETTING, b"games")
+        self.assertTrue(follow())
+        self.assertEqual((self.started()[0], t.built_home(self.flash)), (t.HOME, b"games\n"))
+        archive = next((self.flash/"bird-menu/v1").iterdir()).read_bytes()
+        self.assertTrue(archive.startswith(signed))  # Our menu, byte for byte.
+        self.assertLess(len(archive) - len(signed), 1024)
+        self.assertFalse(follow())
+        setting.write_bytes(b"systems\n")
+        self.assertTrue(follow())
+        self.assertEqual((self.started(), t.built_home(self.flash)), (("home-style", t.number_of(b"systems\n")), b"systems\n"))
+        self.assertEqual([p.name for p in (self.flash/"bird-menu/v1").iterdir()],
+                         [f"home-style-{t.number_of(b'systems\n')}.cpio.gz"])
+        # A theme takes the word along, and keeps it through a change and back.
+        self.theme()
+        self.use()
+        self.assertEqual((self.started(), t.built_home(self.flash)), (("plain", "1"), b"systems\n"))
+        setting.write_bytes(b"games\n")
+        self.assertTrue(follow())
+        self.assertEqual((self.started(), t.built_home(self.flash)), (("plain", "1"), b"games\n"))
+        t.leave(self.flash, self.data, "v1", self.root/"run")
+        self.assertEqual((self.started()[0], t.built_home(self.flash)), (t.HOME, b"games\n"))
+        # A new build gets it too.
+        self.copy("v2", 2, 1)
+        status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual((self.started("v2")[0], t.built_home(self.flash)), (t.HOME, b"games\n"))
+        self.assertFalse(any("OFF FOR NOW" in x for x in shown), shown)
+        self.assertEqual(self.press(True)[0], 0)
+        # Tiles of one's own, as the menu wrote them. A style hides them.
+        tiles = b"play manage quit\nsystem:GBA\tGAME BOY ADVANCE\n"
+        put(self.data, t.HOME_TILES, tiles)
+        self.assertFalse(follow("v2"))
+        setting.unlink()
+        self.assertTrue(follow("v2"))
+        self.assertEqual((self.started("v2")[0], t.built_home(self.flash)), (t.HOME, tiles))
+        put(self.data, t.HOME_TILES, b"x"*(t.HOME_LIMIT+1))  # Too long: left out.
+        self.assertTrue(follow("v2"))
+        self.assertIsNone(self.started("v2"))
+        put(self.data, t.HOME_TILES, tiles)
+        self.assertTrue(follow("v2"))
+        (self.data/t.HOME_TILES).unlink()  # Everything again: the build as signed, and nothing left.
+        self.assertTrue(follow("v2"))
+        self.assertIsNone(self.started("v2"))
+        self.assertFalse((self.flash/u.THEMES).exists())
+
+    def home_card(self, charged=lambda: True):
+        return SimpleNamespace(flash=self.flash, data=self.data, running="v1", work=self.root/"run",
+                               volume=None, disk=None, charged=charged,
+                               change=lambda act, *args: act(self.flash, self.data, *args))
+
+    def test_a_menu_that_stops_loses_the_note(self):
+        put(self.data, t.HOME_SETTING, b"games")
+        card = self.home_card()
+        self.assertTrue(t.follow_home(self.flash, self.data, "v1", card.work))
+        self.assertTrue(t.note_failed(self.flash, self.data, "v1", card.work))
+        self.assertIsNone(self.started())  # The signed file, and it is not written again.
+        self.assertFalse(t.follow_home(self.flash, self.data, "v1", card.work))
+        self.assertFalse(t.note_failed(self.flash, self.data, "v1", card.work))
+        put(self.data, t.HOME_SETTING, b"systems")  # Another note is tried.
+        self.assertTrue(t.follow_home(self.flash, self.data, "v1", card.work))
+        self.assertEqual(t.built_home(self.flash), b"systems\n")
+        # With a theme, the theme stays and only the note goes.
+        self.theme()
+        self.use()
+        self.assertTrue(t.note_failed(self.flash, self.data, "v1", card.work))
+        self.assertEqual((self.started(), t.built_home(self.flash)), (("plain", "1"), None))
+
+    def test_a_note_that_cannot_be_written_waits(self):
+        put(self.data, t.HOME_SETTING, b"games")
+        card = self.home_card(lambda: False)
+        retry = self.data/t.HOME_RETRY
+        def again():
+            card.work = self.root/"run"
+            with contextlib.redirect_stdout(io.StringIO()):
+                t.update_home(card, True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            t.update_home(card)  # Nothing on any screen: this card has none to show on.
+        self.assertIsNone(self.started())
+        self.assertEqual(retry.read_bytes(), b"0\n")
+        again()
+        again()
+        self.assertEqual(retry.read_bytes(), b"2\n")
+        again()  # The third retry is the last.
+        self.assertFalse(retry.exists())
+        card.charged = lambda: True
+        card.work = self.root/"run"
+        with patch.object(h.card_map, "look", return_value=[]), patch.object(h, "check_loader"):
+            t.update_home(card)  # A change asks again.
+        self.assertEqual(t.built_home(self.flash), b"games\n")
+        self.assertFalse(retry.exists())
+        self.assertFalse((self.root/t.HOME_WORK).exists())
+        put(self.data, t.HOME_SETTING, b"systems")
+        put(self.data, t.HOME_RETRY, b"\0\0x")  # Damaged: the last try.
+        card.charged = lambda: False
+        again()
+        self.assertFalse(retry.exists())
+
+    def test_the_start_rewrite_only_looks_at_the_card(self):
+        put(self.data, t.HOME_SETTING, b"games")
+        card = self.home_card()
+        fault = [("broken", "Bird/updates/new.partial")]  # A download being written looks like this.
+        with patch.object(h.card_map, "look", return_value=fault), patch.object(h.card_map, "aside") as aside, \
+                patch.object(h, "check_loader"), contextlib.redirect_stdout(io.StringIO()):
+            t.update_home(card)
+        aside.assert_not_called()
+        self.assertIsNone(self.started())
+        self.assertEqual((self.data/t.HOME_RETRY).read_bytes(), b"0\n")  # A later try.
+
+    def test_a_refused_note_and_a_new_build(self):
+        # As the installer writes it: 16 bytes, padded with spaces; blank is no file.
+        put(self.data, t.HOME_SETTING, b"games\n".ljust(16))
+        self.assertEqual(t.home_note(self.data), b"games\n")
+        put(self.data, t.HOME_SETTING, b" "*16)
+        self.assertIsNone(t.home_note(self.data))
+        put(self.data, t.HOME_SETTING, b"games")
+        put(self.data, t.HOME_REFUSED, b"v1\ngames\n")
+        self.assertIsNone(t.home_note(self.data, "v1"))
+        self.assertEqual(t.home_note(self.data, "v2"), b"games\n")
+        card = self.home_card(lambda: False)
+        with contextlib.redirect_stdout(io.StringIO()):
+            t.update_home(card)  # The person changed Home: forgotten.
+        self.assertFalse((self.data/t.HOME_REFUSED).exists())
+
+    def test_a_new_card_without_tiles_of_its_own_has_no_note(self):
+        catalog = json.loads((ROOT/"site/catalog.json").read_text())
+        self.assertEqual([t.encode() for t in catalog["menu"]["tiles"]], t.HOME_USUAL)
+        for content in (b" "*127+b"\n", b"\n", (b" ".join(t.HOME_USUAL)+b"\n").ljust(128)):
+            put(self.data, t.HOME_TILES, content)
+            self.assertIsNone(t.home_note(self.data), content)
+            self.assertFalse(t.follow_home(self.flash, self.data, "v1", self.root/"run"))
+        # The same tiles in another order are the person's own, without the padding.
+        put(self.data, t.HOME_TILES, b"listen play read watch create tools recent manage quit\n".ljust(128))
+        self.assertEqual(t.home_note(self.data), b"listen play read watch create tools recent manage quit\n")
+
+    def test_a_usb_install_waits_for_the_start_being_written(self):
+        spec = importlib.util.spec_from_file_location("bird_update", ROOT/"bird-update.py")
+        update = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(update)
+        home = self.root/t.HOME_WORK
+        home.mkdir()
+        for action in ("install", "receive", "revert", "accept"):
+            with self.assertRaisesRegex(ValueError, "writing its start"):
+                update.device(action, None, None, disk=self.root/"no-disk", home=home)  # Nothing is read.
 
     def test_a_damaged_start_still_leads_back(self):
         put(self.data, "Bird/state/theme-choice-plain", b"5\n")
