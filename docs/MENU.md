@@ -145,7 +145,7 @@ It costs two small writes to memory when a game is opened, and one search throug
 
 ## A game that still closes
 
-**Off**, and [tried on C](RETURN_PATH.md#the-menu-first-on-c) with ports: today the menu comes back when the game is gone. When a port or a PSP game closes
+**Off**, and [tried on C](RETURN_PATH.md#the-menu-first-on-c) with ports and PSP games: today the menu comes back when the game is gone. When a game closes
 [behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
 menu ([bird-closing.h](../launcher/bird-closing.h)) works as always:
 
@@ -201,8 +201,8 @@ asks `bar_battery_icon()` and `bar_battery_percent()` what to draw of it, and ca
 calls `draw_bar_smooth`, with antialiased icons in three weights, drawn ahead of time by
 [tools/mark-icons.py](../tools/mark-icons.py). A look whose text is pixels, and the plain menu, call `draw_bar_marks`.
 Every look that shows a battery has them. Avocet, Cormorant, Egret, Heron, Merlin, Oriole, Plover, Puffin, Sandpiper,
-Siskin and Toucan show no status. Looks with a clock also have a row for it. Not built: a download or music mark, and
-the order of the marks.
+Siskin and Toucan show no status. Looks with a clock also have a row for it. A download has one more mark, with no choice to hide it
+([background jobs](BACKGROUND_JOBS.md#in-the-menu)). Not built: a music mark, and the order of the marks.
 
 ## The level bar
 

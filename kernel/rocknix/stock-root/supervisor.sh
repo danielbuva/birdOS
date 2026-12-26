@@ -1372,6 +1372,14 @@ run_update() {
 	return 0
 }
 
+# Settings > Applications > Downloads (docs/BACKGROUND_JOBS.md). The row is there
+# only while the runner lists a job. The screen starts the runner itself.
+run_downloads() {
+	python3 -B "/flash/bird-releases/$RELEASE_ID/update/handheld.py" downloads "$CONTENT_CLIENT" ||
+		printf 'bird downloads screen failed; returning to launcher\n'
+	return 0
+}
+
 # Settings > Applications > Emulators (docs/CHOICES.md). Its screen runs the updater
 # for the ones that are parts.
 run_emulators() {
@@ -1689,6 +1697,7 @@ dispatch_handoff_action() {
 		27) consume_handoff_action && run_players ;;
 		28) consume_handoff_action && run_theme picture ;;
 		29) consume_handoff_action && run_emulators ;;
+		30) consume_handoff_action && run_downloads ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -1701,7 +1710,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -2323,6 +2332,7 @@ while :; do
 		27) run_players ;;
 		28) run_theme picture ;;
 		29) run_emulators ;;
+		30) run_downloads ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			menu_crashed
