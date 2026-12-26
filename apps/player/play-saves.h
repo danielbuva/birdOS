@@ -544,7 +544,8 @@ static void slot_finish(bool wait)
     slot_job.running = false;
     free(slot_job.data);
     free((void *)slot_job.picture.frame);
-    if (slot_job.ok && (slot_job.before.fd >= 0 || !strcmp(slot_job.path, undo_save.path))) {
+    /* A file that was replaced can come back, also when the new one may not last. */
+    if (slot_job.before.fd >= 0 || (slot_job.ok && !strcmp(slot_job.path, undo_save.path))) {
         undo_save_forget();
         undo_save.fd = slot_job.before.fd;
         undo_save.length = slot_job.before.length;
