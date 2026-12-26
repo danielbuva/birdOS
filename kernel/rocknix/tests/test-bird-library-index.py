@@ -515,21 +515,26 @@ index["main"](["--no-normalize", str(card)])
         favorites.write_text("/storage/roms/SNES/Old.sfc\n")
         run_index(str(self.card))
         (snes / "Old.sfc").rename(snes / "New.sfc")
-        flush = os.fsync
+        flush, presses = os.fsync, []
 
         def press(fd) -> None:
             flush(fd)
-            if os.readlink(f"/proc/self/fd/{fd}").endswith(".favorites.txt.tmp"):
-                favorites.write_text("/storage/roms/SNES/Old.sfc\nsystem:SNES\n")
+            if len(presses) < many and os.readlink(f"/proc/self/fd/{fd}").endswith(".favorites.txt.tmp"):
+                presses.append(f"system:S{len(presses)}\n")
+                favorites.write_text("/storage/roms/SNES/Old.sfc\n" + "".join(presses))
 
+        many = 9
         with patch.object(os, "fsync", press):
             run_index(str(self.card))
-        self.assertEqual(favorites.read_text(), "/storage/roms/SNES/Old.sfc\nsystem:SNES\n")
+        self.assertEqual(favorites.read_text(), "/storage/roms/SNES/Old.sfc\nsystem:S0\nsystem:S1\nsystem:S2\n")
         self.assertEqual([p.name for p in state.glob(".favorites*")], [])
-        # The next change on the card follows it.
+        # The next change on the card follows it, one press later.
+        many = 4
         (snes / "Another.sfc").write_bytes(b"another")
-        run_index(str(self.card))
-        self.assertEqual(favorites.read_text(), "/storage/roms/SNES/New.sfc\nsystem:SNES\n")
+        with patch.object(os, "fsync", press):
+            run_index(str(self.card))
+        self.assertEqual(favorites.read_text(),
+                         "/storage/roms/SNES/New.sfc\nsystem:S0\nsystem:S1\nsystem:S2\nsystem:S3\n")
 
     def test_added_and_removed_files_are_picked_up(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
