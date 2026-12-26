@@ -76,7 +76,11 @@ static void due_now(void *unused)
     (void)!read(due.fd, &times, sizeof(times));
     struct clock_data copy;
     int64_t when;
-    if (saved_elsewhere() || clock_next(&data)) {
+    if (saved_elsewhere()) {
+        kit_post();             /* Wake a page with no tick of its own. */
+        return;
+    }
+    if (clock_next(&data)) {
         due_arm();
         return;
     }
@@ -108,12 +112,14 @@ static void digits_draw(struct digits *d, const char *text, uint32_t color)
 {
     int step = 6 * d->scale, length = (int)strlen(text), x = (KIT_W - length * step + d->scale) / 2;
     bool all = strlen(d->shown) != (size_t)length;
-    if (all)
+    /* A page starts blank. Only a change of width needs to erase the whole line. */
+    if (all && *d->shown)
         kit_fill(0, d->y, KIT_W, 9 * d->scale, KIT_BACK);
     for (int i = 0; i < length; i++)
         if (all || d->shown[i] != text[i]) {
             char one[2] = { text[i], 0 };
-            kit_fill(x + i * step, d->y, step, 9 * d->scale, KIT_BACK);
+            if (!all)
+                kit_fill(x + i * step, d->y, step, 9 * d->scale, KIT_BACK);
             kit_text(x + i * step, d->y, d->scale, color, one);
         }
     snprintf(d->shown, sizeof(d->shown), "%s", text);
@@ -235,13 +241,15 @@ static void ring_here(enum ring what, int64_t when)
 /* Every page waits through this. True: draw the page again. */
 static bool page_wait(int limit, struct kit_event *event)
 {
+    unsigned long before = saved_as;
     /* A question may have taken the note that something is due. */
     *event = clock_next(&data) ? kit_wait_press(limit) : (struct kit_event){ KIT_TIME, 0 };
     if (event->type == KIT_QUIT) {
         quit = true;
         return false;
     }
-    bool again = saved_elsewhere();
+    /* due_now may already have loaded the change during this wait. */
+    bool again = saved_elsewhere() || before != saved_as;
     if (!clock_next(&data)) {
         int64_t when;
         int misses = data.misses;
@@ -396,6 +404,25 @@ static void when_text(char *out, int size, int64_t when)
     snprintf(out, size, "%s %s", day_names[tm.tm_wday], at);
 }
 
+/* A tick only changes the digits. A new alarm opens the page again. */
+static void clock_status(void)
+{
+    char text[96] = "", at[24];
+    int64_t alarm = data.snooze;
+    for (int i = 0; i < data.alarms; i++)
+        if (data.alarm[i].on && (!alarm || data.alarm[i].due < alarm))
+            alarm = data.alarm[i].due;
+    if (data.misses) {
+        when_text(at, sizeof(at), data.missed[data.misses - 1].when);
+        snprintf(text, sizeof(text), kit_word("MISSED: %s, %s   Y OK"),
+                 data.missed[data.misses - 1].what == RING_ALARM ? "ALARM" : "TIMER", at);
+    } else if (alarm) {
+        when_text(at, sizeof(at), alarm);
+        snprintf(text, sizeof(text), kit_word("NEXT ALARM: %s"), at);
+    }
+    kit_status(text);
+}
+
 static void clock_page(enum page *page)
 {
     struct digits time_digits = { .y = DIGITS_Y - 20, .scale = data.twelve ? 9 : 13 };
@@ -403,6 +430,7 @@ static void clock_page(enum page *page)
     bool hidden = false;        /* only the time, until any button */
     head(CLOCK);
     kit_help("A CHANGE   X HIDE   L1 R1 ALARM, TIMER   B BACK");
+    clock_status();
     while (!quit) {
         struct timespec now;
         clock_gettime(CLOCK_REALTIME, &now);
@@ -418,28 +446,14 @@ static void clock_page(enum page *page)
         if (!hidden && day != tm.tm_mday) {
             static const char *const days[] = { "SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY",
                 "SATURDAY" };
+            if (day != -1)
+                kit_fill(0, 268, KIT_W, 80, KIT_BACK);
             day = tm.tm_mday;
-            kit_fill(0, 268, KIT_W, 80, KIT_BACK);
             snprintf(text, sizeof(text), "%s, %s %d", days[tm.tm_wday], month_names[tm.tm_mon], tm.tm_mday);
             kit_text_center(270, 3, KIT_TEXT, text);
             snprintf(text, sizeof(text), kit_word("%s TIME"), zone_city());
             kit_text_center(312, 2, KIT_QUIET, text);
         }
-        int64_t alarm = data.snooze;
-        for (int i = 0; i < data.alarms; i++)
-            if (data.alarm[i].on && (!alarm || data.alarm[i].due < alarm))
-                alarm = data.alarm[i].due;
-        if (data.misses) {
-            when_text(at, sizeof(at), data.missed[data.misses - 1].when);
-            snprintf(text, sizeof(text), kit_word("MISSED: %s, %s   Y OK"),
-                     data.missed[data.misses - 1].what == RING_ALARM ? "ALARM" : "TIMER", at);
-        } else if (alarm) {
-            when_text(at, sizeof(at), alarm);
-            snprintf(text, sizeof(text), kit_word("NEXT ALARM: %s"), at);
-        } else
-            *text = 0;
-        if (!hidden)
-            kit_status(text);
         struct kit_event e;
         clock_gettime(CLOCK_REALTIME, &now);
         if (page_wait(1001 - (int)(now.tv_nsec / 1000000), &e))
@@ -464,6 +478,7 @@ static void clock_page(enum page *page)
         if (e.type == KIT_PRESS && e.code == KIT_Y && data.misses) {
             data.misses = 0;
             save();
+            clock_status();
         }
     }
 }

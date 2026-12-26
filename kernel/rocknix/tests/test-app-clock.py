@@ -168,6 +168,36 @@ class Clock(unittest.TestCase):
         app.press("b")
         self.assertEqual(app.end(), 0)
 
+    def test_missed_alarm_gives_way_to_the_next_one(self):
+        now = int(time.time())
+        self.data("zone\tUTC", f"alarm\t1\t7\t30\t127\t{now + 3600}", f"missed\t1\t{now - 7200}")
+        app = App([str(self.build / "bin/clock")], env=self.env)
+        time.sleep(0.4)
+        status = lambda: app.pixels()[400 * 720 * 4:426 * 720 * 4]
+        missed = status()
+        app.press("y")
+        upcoming = status()
+        self.assertNotEqual(upcoming, missed)
+        time.sleep(1.1)
+        self.assertEqual(status(), upcoming)
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+        self.assertFalse(any(line.startswith("missed") for line in self.saved()))
+
+    def test_alarm_changed_while_the_page_was_waiting(self):
+        self.soon(3)
+        app = App([str(self.build / "bin/clock"), "alarm"], env=self.env)
+        try:
+            time.sleep(0.4)
+            before = app.pixels()
+            # As when clock-wait has already handled the alarm in standby.
+            self.data("zone\tUTC")
+            self.until(lambda: app.pixels() != before, 5)
+            self.assertFalse(self.pcm.exists())
+        finally:
+            app.press("b")
+            self.assertEqual(app.end(), 0)
+
     def test_timer_rings_on_screen(self):
         self.data("length\t1")
         app = App([str(self.build / "bin/clock"), "timer"], env=self.env)
