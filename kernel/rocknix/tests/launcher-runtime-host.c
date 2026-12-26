@@ -2809,7 +2809,7 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     open_test_page(MENU_NODE_HOME, 0U);
     selected_status = "DIRECT FRAMEBUFFER READY";
-    ok &= check_full_render_golden(0xfeab20540bf3b7bcUL,
+    ok &= check_full_render_golden(0x8165e02e14831bf8UL,
                                    "Phase 9 main-view pixels changed");
 
     setup_full_render_golden();
@@ -2885,7 +2885,7 @@ static int run_full_render_golden_tests(void) {
     battery_percent = 100;
     charging_state = 1;
     selected_status = "DIRECT FRAMEBUFFER READY";
-    ok &= check_full_render_golden(0x8ea2e3796320745cUL,
+    ok &= check_full_render_golden(0xf8efac978ae63fd8UL,
                                    "Phase 9 charging pixels changed");
 
     return ok;
@@ -4205,7 +4205,7 @@ static int run_pending_launch_ui_tests(void) {
     reset_fake_file(FAKE_FD, 0, 0);
     action = dispatch_pending_launch();
     ok &= check(action == ACTION_WIFI &&
-                    on_node(MENU_NODE_SETTINGS, MENU_NODE_MANAGE_NETWORK) && dispatch_pending_launch() == ACTION_NONE &&
+                    on_node(MENU_NODE_MANAGE, MENU_NODE_MANAGE_NETWORK) && dispatch_pending_launch() == ACTION_NONE &&
                     capture_frame_resume_state(&frame_state) == 0,
                 "queued Wi-Fi lost its identity, return page or single dispatch");
     ok &= dirty_framebuffer_matches_full(1U, "dispatched Wi-Fi footer differs");
@@ -4696,6 +4696,7 @@ static int run_setting_row_tests(void) {
            LIMIT = MENU_NODE_MANAGE_BATTERY_LIMIT,
            PASSTHROUGH = MENU_NODE_MANAGE_BATTERY_PASSTHROUGH,
            POWER = MENU_NODE_MANAGE_GAMES_POWER,
+           GAMES = MENU_NODE_MANAGE_GAMES,
            SLEEP = MENU_NODE_MANAGE_BATTERY,
            AUTO = MENU_NODE_MANAGE_BATTERY_AUTO };
     struct input_event event = { .type = EV_KEY, .value = 1 };
@@ -4708,27 +4709,27 @@ static int run_setting_row_tests(void) {
                     fake_rename_calls == 1 &&
                     strstr(fake_rename_new_path, "menu-dim") != 0 &&
                     strcmp(fake_rename_new_path, fake_rename_old_path) != 0 &&
-                    !strcmp(current_selected_text(), "MENU DIMMING  OFF") &&
+                    !strcmp(current_selected_text(), "DIM THE MENU  OFF") &&
                     note_is("THE MENU STAYS BRIGHT"),
                 "Menu dimming did not turn off in place");
     action = press_row(DISPLAY, DIM, "D10");
     ok &= check(action == ACTION_NONE && !captured("D10") &&
-                    !strcmp(current_selected_text(), "MENU DIMMING  ON"),
+                    !strcmp(current_selected_text(), "DIM THE MENU  ON"),
                 "Menu dimming did not turn back on");
 
-    action = press_row(BATTERY, POWER, "");
+    action = press_row(GAMES, POWER, "");
     ok &= check(action == ACTION_NONE && captured("performance") &&
                     strstr(fake_rename_new_path, "power-mode") != 0,
                 "Power did not move from balanced to performance");
-    (void)press_row(BATTERY, POWER, "performance\n");
+    (void)press_row(GAMES, POWER, "performance\n");
     ok &= check(captured("saver") && note_is("BATTERY LASTS LONGER, FROM THE NEXT GAME"),
                 "Power did not move from performance to saver");
-    (void)press_row(BATTERY, POWER, "saver");
+    (void)press_row(GAMES, POWER, "saver");
     ok &= check(fake_rename_calls == 0 && fake_unlink_calls >= 1 &&
                     !captured("saver") && !captured("performance") &&
                     !strcmp(current_selected_text(), "POWER  BALANCED"),
                 "Power did not go back to balanced by removing its file");
-    (void)press_row(BATTERY, POWER, "turbo");
+    (void)press_row(GAMES, POWER, "turbo");
     ok &= check(captured("performance"),
                 "an unknown power mode was not read as balanced");
 
@@ -4737,26 +4738,26 @@ static int run_setting_row_tests(void) {
     open_test_page(SLEEP, AUTO);
     reset_fake_file(FAKE_FD, "", 0);
     (void)read_page_settings();
-    ok &= check(!strcmp(current_selected_text(), BIRD_RELEASE_BUILD ? "AUTO SLEEP  10 MIN" : "AUTO SLEEP  OFF"),
+    ok &= check(!strcmp(current_selected_text(), BIRD_RELEASE_BUILD ? "IDLE SLEEP  10 MIN" : "IDLE SLEEP  OFF"),
                 "Auto sleep did not start as its kind of build does");
     (void)press_row(SLEEP, AUTO, "30");
     ok &= check(captured("0") && !fake_unlink_calls &&
                     strstr(fake_rename_new_path, "auto-sleep") != 0 &&
-                    !strcmp(current_selected_text(), "AUTO SLEEP  OFF"),
+                    !strcmp(current_selected_text(), "IDLE SLEEP  OFF"),
                 "Auto sleep off was not written down");
     (void)press_row(SLEEP, AUTO, "0");
-    ok &= check(captured("5") && !strcmp(current_selected_text(), "AUTO SLEEP  5 MIN"),
+    ok &= check(captured("5") && !strcmp(current_selected_text(), "IDLE SLEEP  5 MIN"),
                 "a chosen off was not read as off");
 
     /* Left and right step through the values, both ways. */
     for (int right = 0; right < 2; right++) {
-        open_test_page(BATTERY, POWER);
+        open_test_page(GAMES, POWER);
         reset_fake_file(FAKE_FD, "", 0);
         begin_fake_file_write_capture();
         event.code = right ? BTN_DPAD_RIGHT : BTN_DPAD_LEFT;
         action = handle_event(&event);
         end_fake_file_write_capture();
-        ok &= check(action == ACTION_NONE && on_node(BATTERY, POWER) &&
+        ok &= check(action == ACTION_NONE && on_node(GAMES, POWER) &&
                         captured(right ? "performance" : "saver"),
                     "left or right did not step the setting");
     }
@@ -4769,11 +4770,11 @@ static int run_setting_row_tests(void) {
     storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);
     open_test_page(BATTERY, LIMIT);
-    for (u32 i = 0U; i < 6U; i++) {
+    for (u32 i = 0U; i < 24U; i++) {
         fake_read_script[i].result = 4;
         fake_read_script[i].payload = "B1\x50\x00";
     }
-    fake_read_script_count = 6U;
+    fake_read_script_count = 24U;
     begin_fake_file_write_capture();
     (void)select_current();
     end_fake_file_write_capture();
@@ -4784,17 +4785,17 @@ static int run_setting_row_tests(void) {
                 "the charge limit was not saved with passthrough");
     reset_fake_file(FAKE_FD, 0, 0);
     open_test_page(BATTERY, PASSTHROUGH);
-    for (u32 i = 0U; i < 6U; i++) {
+    for (u32 i = 0U; i < 24U; i++) {
         fake_read_script[i].result = 4;
         fake_read_script[i].payload = "B1\x55\x00";
     }
-    fake_read_script_count = 6U;
+    fake_read_script_count = 24U;
     begin_fake_file_write_capture();
     (void)select_current();
     end_fake_file_write_capture();
     ok &= check(fake_write_capture_bytes >= 4U &&
                     !memcmp(fake_write_capture, "B1\x55\x01", 4U) &&
-                    !strcmp(current_selected_text(), "PASSTHROUGH  ON"),
+                    !strcmp(current_selected_text(), "CABLE POWER  ON"),
                 "passthrough was not saved with the charge limit");
 
     /* The new value shows before the card is written, and a write that
@@ -4813,7 +4814,7 @@ static int run_setting_row_tests(void) {
     ok &= check(favorite_visible_at_create,
                 "a setting was written before it was drawn");
     ok &= check(note_is("SETTING NOT SAVED") &&
-                    !strcmp(current_selected_text(), "MENU DIMMING  ON"),
+                    !strcmp(current_selected_text(), "DIM THE MENU  ON"),
                 "a failed setting write was not noticed");
     ok &= dirty_framebuffer_matches_full(1U, "a failed setting differs from a full render");
 
@@ -4841,8 +4842,10 @@ static int run_setting_row_tests(void) {
     draw_screen();
     storage_ready = 1;
     reset_fake_file(FAKE_FD, "D10", 0);
+    for (u32 i = 0U; i < 3U; i++) fake_read_script[i] = (struct fake_read_step){3, "D10"};
+    fake_read_script_count = 3U;
     refresh_menu();
-    ok &= check(!strcmp(current_selected_text(), "MENU DIMMING  OFF"),
+    ok &= check(!strcmp(current_selected_text(), "DIM THE MENU  OFF"),
                 "an open settings page stayed without a value");
     ok &= dirty_framebuffer_matches_full(1U, "values that arrived differ from a full render");
 
@@ -4897,7 +4900,7 @@ static menu_mask hidden_by(const char *choices) {
 static int run_card_menu_tests(void) {
 #define ROW(name) HIDDEN_BIT(MENU_NODE_##name)
     static char padded[4096];
-    const menu_mask ports = ROW(PLAY_PORTS_PORTMASTER), saves = ROW(MANAGE_CONTENT_SAVES_IMPORT),
+    const menu_mask ports = ROW(PLAY_PORTS_PORTMASTER), saves = ROW(MANAGE_GAMES_SAVES_IMPORT),
               radios = ROW(MANAGE_NETWORK_WIFI) | ROW(MANAGE_NETWORK_BLUETOOTH) |
                        ROW(PLAY_TOGETHER);
     const struct { const char *choices; menu_mask hidden; } cards[] = {
@@ -4952,18 +4955,18 @@ static int run_card_menu_tests(void) {
     /* A page whose rows are all left out goes as well, and the next row
      * opens what it says. */
     (void)hidden_by("bird-choices 1\n-bluetooth\n-save-import\n-wifi\n");
-    open_test_page(MENU_NODE_SETTINGS, 0U);
+    open_test_page(MENU_NODE_MANAGE, 0U);
     for (u32 row = 0U; row < menu_row_count; row++)
         ok &= check(menu_row[row] != MENU_NODE_MANAGE_NETWORK,
                     "a page with nothing in it is still listed");
     open_test_page(MENU_NODE_MANAGE_GAMES, 0U);
-    ok &= check(menu_row_count == 3U &&
-                    selected_node() == MENU_NODE_MANAGE_GAMES_RECENT,
+    ok &= check(menu_row_count == 5U &&
+                    selected_node() == MENU_NODE_MANAGE_GAMES_POWER,
                 "Saves without Import saves is still listed");
     own_drastic = -ENOENT;
-    ok &= check(hidden_by(0) == ROW(MANAGE_CONTENT_DS3D) &&
+    ok &= check(hidden_by(0) == ROW(MANAGE_GAMES_DS3D) &&
                     strstr(fake_open_path[2], "bird-data/DraStic") &&
-                    hidden_by("bird-choices 1\nds\n") == ROW(MANAGE_CONTENT_DS3D),
+                    hidden_by("bird-choices 1\nds\n") == ROW(MANAGE_GAMES_DS3D),
                 "the DS 3D row is there without a DraStic");
     own_drastic = FAKE_FD;
     (void)hidden_by("bird-choices 1\n-bluetooth\n");
@@ -5057,14 +5060,14 @@ static int run_card_menu_tests(void) {
     home_tile[1] = MENU_NODE_FAVORITES;
     favorites_loaded = 1;
     clear_favorites();
-    open_test_page(MENU_NODE_SETTINGS, 0U);
+    open_test_page(MENU_NODE_MANAGE, 0U);
     ok &= check(menu_row[menu_row_count - 1U] == MENU_NODE_LISTEN,
                 "a root without a tile can't be reached");
     selection = menu_row_count - 1U;
     ok &= check(select_current() == ACTION_NONE && view == VIEW_MEDIA_CATEGORIES,
                 "a root without a tile did not open");
     (void)handle_back();
-    ok &= check(on_node(MENU_NODE_SETTINGS, MENU_NODE_LISTEN),
+    ok &= check(on_node(MENU_NODE_MANAGE, MENU_NODE_LISTEN),
                 "B from a root without a tile went elsewhere");
 
     /* Changing a tile swaps it with the tile that has the new root, and going
@@ -5143,7 +5146,7 @@ static int run_card_menu_tests(void) {
         /* Back from a game started on that tile: the same tile is lit. */
         steps[0] = (struct fake_read_step){sizeof(note), (const char *)&note};
         steps[1] = (struct fake_read_step){(long)strlen(text), text};
-        open_test_page(MENU_NODE_SETTINGS, 0U);
+        open_test_page(MENU_NODE_MANAGE, 0U);
         reset_fake_file(FAKE_FD, 0, 0);
         set_fake_read_script(steps, 2U);
         ok &= check(load_ui_resume() == 1 && on_node(MENU_NODE_HOME, node),
@@ -5232,7 +5235,7 @@ static int run_card_menu_tests(void) {
          * saved and read, one more byte is not written. */
         {
             static char address[CATALOG_PATH_MAX_BYTES + 1U];
-            static const u8 full[] = {HOME_NEW, MENU_NODE_SETTINGS, MENU_NODE_QUIT};
+            static const u8 full[] = {HOME_NEW, MENU_NODE_MANAGE, MENU_NODE_QUIT};
             for (u32 length = 4076U; length <= 4077U; length++) {
                 memset(address, 'a', length);
                 memcpy(address, "system:", 7U);
@@ -5592,7 +5595,7 @@ static int run_unlock_code_tests(void) {
     int ok = 1;
 
     menu_lock = 0U;
-    open_test_page(MENU_NODE_MANAGE_SYSTEM, MENU_NODE_MANAGE_SYSTEM_MENULOCK_CODE);
+    open_test_page(MENU_NODE_MANAGE_SYSTEM_MENULOCK, MENU_NODE_MANAGE_SYSTEM_MENULOCK_CODE);
     reset_fake_file(-ENOENT, 0, 0);
     (void)select_current();
     ok &= check(code_state == CODE_NEW, "A on an unset code did not ask for one");
@@ -5752,14 +5755,14 @@ static int run_help_width_tests(void) {
 
 static int run_menu_tree_tests(void) {
     static const char *const home[MENU_TILES] = {
-        "PLAY", "LISTEN", "READ", "WATCH", "CREATE", "TOOLS", "RECENT", "MANAGE", "QUIT"};
+        "PLAY", "LISTEN", "READ", "WATCH", "CREATE", "TOOLS", "RECENT", "SETTINGS", "QUIT"};
     static const struct { u32 page, node; int action; const char *published; } app[] = {
         {MENU_NODE_PLAY_PORTS, MENU_NODE_PLAY_PORTS_PORTMASTER, ACTION_PORTMASTER, "12\n"},
         {MENU_NODE_MANAGE_CONTROLS, MENU_NODE_MANAGE_CONTROLS_TESTER, ACTION_INPUT_TESTER, "15\n"},
-        {MENU_NODE_MANAGE_APPLICATIONS, MENU_NODE_MANAGE_SYSTEM_UPDATES, ACTION_UPDATE, "17\n"},
+        {MENU_NODE_MANAGE_SYSTEM, MENU_NODE_MANAGE_SYSTEM_UPDATES, ACTION_UPDATE, "17\n"},
         {MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_BLUETOOTH, ACTION_BLUETOOTH, "18\n"},
         {MENU_NODE_MANAGE_GAMES_SAVES, MENU_NODE_MANAGE_GAMES_SAVES_IMPORT, ACTION_IMPORT_SAVES, "19\n"},
-        {MENU_NODE_MANAGE_SYSTEM_REPORT, MENU_NODE_MANAGE_SYSTEM_REPORT, ACTION_PROBLEM_REPORT, "20\n"},
+        {MENU_NODE_MANAGE_SYSTEM, MENU_NODE_MANAGE_SYSTEM_REPORT, ACTION_PROBLEM_REPORT, "20\n"},
         {MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI, ACTION_WIFI, "21\n"},
         {MENU_NODE_MANAGE_SYSTEM_ABOUT, MENU_NODE_MANAGE_SYSTEM_ABOUT_LICENSES, ACTION_LICENSES, "24\n"},
         {MENU_NODE_PLAY, MENU_NODE_PLAY_TOGETHER, ACTION_TOGETHER, "25\n"},

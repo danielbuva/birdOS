@@ -100,7 +100,7 @@ manage.system.menulock.code	UNLOCK CODE	setting	lock-code
 manage.system.reset	RESET SETTINGS	later
 manage.system.about	ABOUT	page
 manage.system.about.version	VERSION	later
-manage.system.about.reserve	MEMORY RESERVE	info	reserve
+manage.system.about.reserve	RAM RESERVE	info	reserve
 manage.system.about.licenses	LICENSES	open	licenses
 manage.system.report	REPORT A PROBLEM	open	problem-report
 manage.system.benchmarks	BENCHMARKS	later

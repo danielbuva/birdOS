@@ -1586,7 +1586,7 @@ static void buzzed_move(void) {
 }
 static void buzzed_open_and_back(void) { expect(haptic_ticks == 3U, "not one tick for each press"); }
 static void at_haptics_row(void) {
-    (void)go_to_menu_page(MENU_NODE_MANAGE_APPEARANCE, MENU_NODE_MANAGE_SCREEN_HAPTICS);
+    (void)go_to_menu_page(MENU_NODE_MANAGE_SCREEN, MENU_NODE_MANAGE_SCREEN_HAPTICS);
     draw_screen();
 }
 static void haptics_started(void) {
@@ -1605,7 +1605,7 @@ static void heard_move(void) { expect(!strcmp(card->chimes, "hm"), "not the star
 static void heard_open_and_back(void) { expect(!strcmp(card->chimes, "hmsb"), "not select and back"); }
 static void heard_gone(void) { size_t n = strlen(card->chimes); expect(n && card->chimes[n - 1U] == 'g', "not told to stop"); }
 static void at_sound_row(void) {
-    (void)go_to_menu_page(MENU_NODE_MANAGE_APPEARANCE, MENU_NODE_MANAGE_SCREEN_SOUND);
+    (void)go_to_menu_page(MENU_NODE_MANAGE_SCREEN, MENU_NODE_MANAGE_SCREEN_SOUND);
     draw_screen();
 }
 static void chime_started(void) {

@@ -25,7 +25,8 @@
 900 b
 900 b
 900 p 10-back-home
-500 r
+500 l
+500 l
 900 p 10b-home-manage
 600 a
 900 p 11-manage
