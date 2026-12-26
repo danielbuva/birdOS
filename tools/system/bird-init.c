@@ -80,8 +80,10 @@ struct service {
 #include "bird-init.h"
 #endif
 #include "bird-unfinished.h"
-#if __has_include("bird-charger-start.h")
+#if __has_include("bird-charger-start.h") /* the image's build: -I/contract */
 #include "bird-charger-start.h"
+#else
+#include "../../launcher/bird-charger-start.h"
 #endif
 
 /* Transient services from systemd-run: a fixed pool after the table,
@@ -872,9 +874,23 @@ static bool detach_free_loops(void)
 }
 
 /* Detach what lies below the second card's own folder, or the folders of its
- * games (docs/SECOND_CARD.md). Those are read-only and lie below the first
- * card's, so they keep that one mounted. They are links in memory: detaching
- * them asks nothing of the second card. */
+ * games (docs/SECOND_CARD.md) and the folders shown under another name
+ * (docs/LIBRARY_INDEX.md). Those lie below the first card's, so they keep that
+ * one mounted. They are links in memory: detaching them asks nothing of the
+ * second card. */
+/* A space in a mounted folder's name is \040 in /proc/self/mounts. */
+static void unspell(char *text)
+{
+    char *to = text;
+    for (const char *at = text; *at;)
+        if (*at == '\\' && at[1] >= '0' && at[1] <= '7' && at[2] >= '0' && at[2] <= '7' && at[3] >= '0' && at[3] <= '7') {
+            *to++ = (char)((at[1] - '0') * 64 + (at[2] - '0') * 8 + at[3] - '0');
+            at += 4;
+        } else
+            *to++ = *at++;
+    *to = 0;
+}
+
 static bool detach_second_card(bool folders)
 {
     bool any = false;
@@ -884,8 +900,9 @@ static bool detach_second_card(bool folders)
         FILE *f = fopen("/proc/self/mounts", "re");
         char dev[256], where[256];
         while (f && fscanf(f, "%255s %255s %*[^\n]", dev, where) == 2) {
+            unspell(where);
             const char *name = strrchr(where, '/');
-            if (folders ? name && !strcmp(name, "/.sd2") : !strncmp(dev, SECOND_DEVICE, sizeof SECOND_DEVICE - 1))
+            if (folders ? (name && !strcmp(name, "/.sd2")) || strstr(where, "/.as/") : !strncmp(dev, SECOND_DEVICE, sizeof SECOND_DEVICE - 1))
                 again |= !umount2(where, MNT_DETACH);
         }
         if (f)
@@ -924,7 +941,6 @@ static void sync_device(const char *dev)
     }
 }
 
-#if BIRD_CHARGER_START
 static char first_byte(const char *file)
 {
     char c = 0;
@@ -936,13 +952,11 @@ static char first_byte(const char *file)
     close(fd);
     return c;
 }
-#endif
 
 /* Everything that waits for the first card, and nothing that waits for the second. */
 static void put_card_away(void)
 {
     static struct mnt m[64];
-#if BIRD_CHARGER_START
     /* Really off: the next start the cable makes is one again. A restart says
      * so in the mark, for the menu (docs/CHARGER_START.md). Off for an empty
      * battery with the cable in, from a start the cable made and nobody woke
@@ -964,7 +978,6 @@ static void put_card_away(void)
             close(fd);
         }
     }
-#endif
     sync_mounts(m, writable_mounts(m, 64, false));
     off_mark("saves on the card");
     /* Only now is every save on the card. What follows writes the note. */
@@ -1336,7 +1349,7 @@ static void static_nodes(void)
  * the change time of /dev/input is not 0, in seconds. The kernel makes our
  * buttons in the first second, so a clock that starts at 1970 (flat clock
  * battery) leaves it at 0 and that program finds no buttons. Any other time
- * will do. Seen in BaseOS (MIT, Prashant Vaibhav), docs/BASEOS_BOOT.md. */
+ * will do. Seen in BaseOS (MIT, Prashant Vaibhav); docs/SUPERVISOR.md. */
 #ifdef INPUT_SCAN_TIME
 static void input_scan_time(const char *path)
 {

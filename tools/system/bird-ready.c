@@ -765,7 +765,9 @@ static void in_memory(const char *name, size_t each, bool last, const char *part
                 parts = *end == ' ' && end > parts ? end + 1 : NULL;
             }
             for (off_t at = (off_t)from << 17; at < st.st_size && at >> 17 <= to; at += sizeof block)
-                if (give_way() || (last && at % (1 << 20) == 0 && any("/run/bird", "content-runner-", ".state")) ||
+                /* A large file is asked about at every block, so that a game gets the card sooner. */
+                if (give_way() || (last && (st.st_size > DISC || at % (1 << 20) == 0) &&
+                                   any("/run/bird", "content-runner-", ".state")) ||
                     (st.st_size > DISC && at % (1 << 20) == 0 && short_of_memory()) ||
                     pread(file, block, each, at) <= 0)
                     break;

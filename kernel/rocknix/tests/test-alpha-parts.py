@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as d:
     full = tmp/"SYSTEM"
     for part, (_, _, _, paths) in parts.items():
         for name in paths:
-            directory = name in ("usr/lib/koreader", "usr/share/box86", "usr/share/box64",
+            directory = name in ("usr/lib/koreader", "usr/lib32", "usr/share/box86", "usr/share/box64",
                                  "usr/config/PortMaster", "usr/config/ppsspp",
                                  "usr/share/ppsspp-defaults", "usr/config/drastic",
                                  "usr/lib/bird-import", "usr/share/scummvm-core",
@@ -67,7 +67,10 @@ with tempfile.TemporaryDirectory() as d:
     # ScummVM links into two parts it can do without (cores.sh).
     for name, part in (("fonts-cjk.dat", "cjk"), ("ultima.dat", "ultima")):
         (full/"usr/share/scummvm-core"/name).symlink_to(f"/usr/share/scummvm-{part}/{name}")
-    put(full, "usr/lib32/libc.so.6")
+    # The loader's name for 32-bit programs stays in the base and dangles
+    # on a card without the part.
+    put(full, "usr/lib/keep")
+    (full/"usr/lib/ld-linux-armhf.so.3").symlink_to("../lib32/payload")
     put(full, "usr/lib/libretro/fbneo_libretro.info")
     put(full, "usr/lib/python3.13/site.py")
     put(full, "usr/config/ppsspp/assets/lang/en_US.ini")
@@ -78,9 +81,15 @@ with tempfile.TemporaryDirectory() as d:
     p = plan(full, parts)["parts"]
     assert p.keys() == parts.keys()
     assert p["compat32"]["requires"] == ["portmaster-runtime"]
+    # What build 22 had comes with every update. A part that is new since is only offered,
+    # or a card would get systems that nobody chose (docs/CHOICES.md).
+    assert {name for name, row in tool["PARTS"].items() if row[0]} - set(tool["OFFERED"]) <= {
+        "arcade", "compat32", "ds", "koreader", "portmaster-runtime", "ppsspp", "save-import",
+        "scummvm", "scummvm-cjk", "scummvm-ultima"}
+    assert {name for name, row in p.items() if row.get("extra")} == set(tool["OFFERED"]) >= {"dsperate", "core-opera"}
     leaves = [name for bundle in p.values() for name in bundle["entries"]]
     assert len(leaves) == len(set(leaves))
-    assert not set(leaves) & {"usr/bin/retroarch32", "usr/lib32/libc.so.6",
+    assert not set(leaves) & {"usr/bin/retroarch32", "usr/lib/ld-linux-armhf.so.3",
                               "usr/lib/libretro/fbneo_libretro.info", "usr/lib/python3.13/site.py"}
     original = []
     for path in sorted(full.rglob("*")):
@@ -118,10 +127,10 @@ with tempfile.TemporaryDirectory() as d:
         assert sum(row["packed"] for row in embedded.values()) == len(parts) - 1
 
     # The three layouts (docs/CHOICES.md). What stays in SYSTEM is no one's prerequisite.
-    alone = {"compat32", "koreader", "portmaster-runtime", "save-import", "ds", "ppsspp",
+    alone = {"compat32", "koreader", "portmaster-runtime", "save-import", "ds", "dsperate", "ppsspp",
              "arcade", "scummvm", "scummvm-cjk", "scummvm-ultima"}
     for layout, packed in (("parts", parts.keys()), ("retroarch-in-system", parts.keys() - {"retroarch"}),
-                           ("in-system", alone)):
+                           ("in-system", alone | tool["CHOSEN"])):
         rows = plan(full, tool["lay_out"](parts, layout))["parts"]
         assert {name for name, row in rows.items() if row["packed"]} == packed, layout
         assert all(set(row["requires"]) <= packed for row in rows.values()), layout
@@ -135,6 +144,8 @@ with tempfile.TemporaryDirectory() as d:
     # Every core is a part or in one, and brings RetroArch with it.
     cores = {row.split()[1] for row in (ROOT/"tools/system/cores.lock").read_text().splitlines()
              if row.split()[3] == "."}
+    # The second GBA emulator has no part of its own: it is in SYSTEM, on every card.
+    cores.remove("arq_gba")
     held = {path for row in parts.values() for path in row[3]}
     assert cores and all(f"usr/lib/libretro/{core}_libretro.so" in held for core in cores)
     assert all(p[name]["requires"] == ["retroarch"] for name in p
@@ -229,7 +240,7 @@ with tempfile.TemporaryDirectory() as d:
                 fail(verify, "changed file metadata")
             for path in made:
                 path.unlink()
-        removed = tree/"usr/lib32/libc.so.6"
+        removed = tree/"usr/lib/keep"
         removed.rename(tmp/"saved-base")
         fail(verify, "base file inventory differs")
         (tmp/"saved-base").rename(removed)

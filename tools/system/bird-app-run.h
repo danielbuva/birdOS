@@ -5,6 +5,11 @@
  * mounted at its first start and stays until power-off or an update. As with
  * SYSTEM and the parts, its bytes were checked when it was added. */
 #include "bird-app.h"
+#if __has_include("../../launcher/bird-layout.h")
+#include "../../launcher/bird-layout.h"
+#else
+#include "bird-layout.h" /* the build's copy of launcher/, -I/kit/launcher */
+#endif
 #include <sched.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
@@ -18,7 +23,7 @@
 struct package {
     struct app_package file;
     char id[APP_ID + 1], word[APP_ADDRESS + 1], name[20], dir[160], home[160], program[220];
-    bool window, sound;
+    bool window, sound, wifi;
 };
 
 enum { PACKAGE_READY, PACKAGE_ABSENT, PACKAGE_DAMAGED, PACKAGE_PART, PACKAGE_UNFINISHED };
@@ -66,9 +71,10 @@ static int package_open(struct package *p, const char *id, const char *word)
         goto out;
     p->window = !strcmp(f[1], "window");
     snprintf(p->program, sizeof(p->program), "%s", f[2]);
-    p->sound = false;
+    p->sound = p->wifi = false;
     for (at = p->file.text; (n = app_line(&at, "needs", line, sizeof(line), f)); ) {
         p->sound |= !strcmp(f[1], "sound");
+        p->wifi |= !strcmp(f[1], "wifi");
         /* An app that uses the player when the card has it: the radio, the
          * decks, the scraper's film clips. It starts either way, and a build
          * without parts ignores the line. */
@@ -215,13 +221,37 @@ static void package_say(const struct package *p, const char *title, const char *
         waitpid(pid, NULL, 0);
 }
 
+/* The pad as SDL is to see it: A is the button that says yes in the person's layout
+ * (bird-layout.h). b0 is printed B, b1 A, b2 Y, b3 X. */
+static void pad_mapping(char *out, size_t size)
+{
+    static const int number[AT_COUNT] = { 1, 0, 3, 2 };     /* right, bottom, top, left */
+    static const char *const file[2] = { LAYOUT_SETTING, LAYOUT_STYLE_SETTING };
+    char text[2][16];
+    ssize_t count[2];
+    for (int i = 0; i < 2; i++) {
+        int fd = open(file[i], O_RDONLY | O_CLOEXEC);
+        count[i] = fd < 0 ? 0 : read(fd, text[i], sizeof(text[i]));
+        if (fd >= 0)
+            close(fd);
+    }
+    unsigned layout = layout_named(text[0], count[0], text[1], count[1]);
+    snprintf(out, size,
+             "SDL_GAMECONTROLLERCONFIG=190000004b480000df14000000010000,H700 Gamepad,platform:Linux,"
+             "a:b%d,b:b%d,x:b%d,y:b%d,back:b8,start:b9,guide:b10,leftshoulder:b4,rightshoulder:b5,"
+             "lefttrigger:b6,righttrigger:b7,leftstick:b11,rightstick:b12,dpup:b13,dpdown:b14,"
+             "dpleft:b15,dpright:b16,leftx:a0,lefty:a1,rightx:a2,righty:a3,",
+             number[layout_at(layout, DOES_A)], number[layout_at(layout, DOES_B)],
+             number[layout_at(layout, DOES_X)], number[layout_at(layout, DOES_Y)]);
+}
+
 /* Replace this process with one program of the package. */
 static _Noreturn void package_exec(const struct package *p, const char *program, const char *argument,
                                    const char *invocation)
 {
     static const char *const own[] = { "HOME=", "PATH=" };
     static const char *const display[] = { "WAYLAND_DISPLAY=", "SDL_VIDEODRIVER=", "SWAYSOCK=" };
-    const char *env[sizeof(profile) / sizeof(*profile) + 12];
+    const char *env[sizeof(profile) / sizeof(*profile) + 13];
     char extra[10][400], path[380];
     size_t n = 0, m = 0;
     for (size_t i = 0; i < sizeof(profile) / sizeof(*profile); i++) {
@@ -248,6 +278,12 @@ static _Noreturn void package_exec(const struct package *p, const char *program,
     env[n++] = "BIRD_MEDIA=" DATA "/MEDIA";
     env[n++] = "BIRD_ROMS=" DATA "/ROMS";
     env[n++] = "BIRD_CHANGED=" APP_CHANGED;
+    /* The pad by the person's layout, also when SDL finds no list of pads: its own guess
+     * for this one swaps A with B and X with Y. Only for apps: a port may bring its own
+     * list, which this would override. */
+    char pad[400];
+    pad_mapping(pad, sizeof(pad));
+    env[n++] = pad;
     env[n] = NULL;
     snprintf(path, sizeof(path), "%s/%s", p->dir, program);
     umask(022);
@@ -426,6 +462,13 @@ static void hook_quiet(const char *id)
     hook_stop(name);
 }
 
+/* The two events that may run without a file, with the flag "-": neither comes
+ * from playing or starting, and the program looks for itself. */
+static bool hook_unflagged(const char *event, const char *flag)
+{
+    return !strcmp(flag, "-") && (!strcmp(event, "fetch") || !strcmp(event, "ask"));
+}
+
 /* on ID EVENT FLAG PROGRAM, while the app keeps the file HOME/FLAG. Without it
  * the app isn't set up, and nothing of it is opened or mounted. Nor is an older
  * package's line without a flag. */
@@ -435,7 +478,7 @@ static bool hook_marked(char *const *f, const char *event)
     if (strcmp(f[2], event) || !f[4] || !app_id_ok(f[1]) || !app_path_ok(f[3]) || !app_path_ok(f[4]))
         return false;
     snprintf(path, sizeof(path), APP_HOMES "/%s/%s", f[1], f[3]);
-    return !access(path, F_OK);
+    return hook_unflagged(event, f[3]) || !access(path, F_OK);
 }
 
 /* One program after the other, each with its own limit. In the group, and with
@@ -475,15 +518,22 @@ static _Noreturn void hook_programs(const char *event, const char *argument, int
     _exit(0);
 }
 
-/* bird-scope hook start|online|after-game [ADDRESS]|waiting|wifi, or hook stop EVENT, where
+/* bird-scope hook start|online|after-game [ADDRESS]|ask|waiting|wifi, or hook stop EVENT, where
  * the store says app-ID for the programs of one app that stay.
  * Without an installed app this opens one missing file, and without one that is
  * set up for the event it only looks for their flags. */
+static int hook_done(pid_t beside, int result)
+{
+    if (beside > 0)
+        waitpid(beside, NULL, 0);
+    return result;
+}
+
 static int hook(const char *event, const char *argument)
 {
     static char list[APP_LIST_TEXT + 1];
     static const struct { const char *name; int seconds; } known[] = {
-        { "start", 10 }, { "online", 60 }, { "after-game", 60 },
+        { "start", 10 }, { "online", 60 }, { "after-game", 60 }, { "ask", 90 }, { "fetch", 75 },
     };
     char line[600], *f[APP_FIELDS];
     const char *at = list;
@@ -517,18 +567,29 @@ static int hook(const char *event, const char *argument)
             seconds = known[i].seconds;
     if (!seconds)
         return 2;
+    /* What fetches for itself on a new connection runs beside the online programs
+     * in a group of its own, so that a game can end it and nothing else
+     * (supervisor.sh art_stop). The connection waits for both. */
+    pid_t beside = 0;
+    if (!strcmp(event, "online")) {
+        fflush(stdout);
+        beside = fork();
+        if (!beside)
+            _exit(hook("fetch", NULL));
+    }
     if (!app_list(list))
-        return 0;
+        return hook_done(beside, 0);
     if (!strcmp(event, "start"))
         hook_waiting(NULL);
     while (app_line(&at, "on", line, sizeof(line), f))
         wanted |= hook_marked(f, event);
     if (!wanted || !hook_group(event))
-        return 0;
+        return hook_done(beside, 0);
     fflush(stdout);
     pid_t pid = fork();
     if (!pid) {
-        hook_child(event, true);
+        /* A question is on the screen while somebody waits for it. */
+        hook_child(event, strcmp(event, "ask") != 0);
         hook_programs(event, argument, seconds);
     }
     int status = 0;
@@ -537,7 +598,7 @@ static int hook(const char *event, const char *argument)
     hook_write(event, "cgroup.kill", "1");
     hook_remove(event);
     /* Ended from outside before all had their turn. */
-    return WIFSIGNALED(status) ? 75 : 0;
+    return hook_done(beside, WIFSIGNALED(status) ? 75 : 0);
 }
 
 /* Standby froze or is about to release the foreground. If that is an app with
@@ -553,3 +614,5 @@ static void hook_paused(bool paused)
     else
         hook_quiet(id);
 }
+
+#include "bird-jobs.h"

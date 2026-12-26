@@ -92,6 +92,10 @@ static const struct { const char *path, *target; } links[] = {
  * have no interface at boot. */
 static const struct { const char *file, *value; } sysctls[] = {
     { "/proc/sys/kernel/sysrq", "16" },
+    /* The selector says 20, so that a kernel that crashes in its first moments leaves the
+     * restart to the loader's 16 s watchdog: the firmware of older loaders can't restart
+     * while that runs (kernel/uboot-fast/jump/patches/restart-bl31.py). Here it is off. */
+    { "/proc/sys/kernel/panic", "5" },
     { "/proc/sys/kernel/core_uses_pid", "1" },
     { "/proc/sys/kernel/pid_max", "4194304" },
     { "/proc/sys/fs/protected_hardlinks", "1" },
@@ -305,6 +309,11 @@ static const struct service services[] = {
     /* Bluetooth that was left on comes back once the adapter can exist. */
     { .name = "bird-bluetooth", .kind = ONESHOT, .after = "bird-coldplug", .ignore_failure = true,
       .argv = ARGV("/usr/bin/bird-bluetooth", "start") },
+    /* Wi-Fi that was left switched on (docs/WIFI.md) comes back once the menu
+     * and applications are up. The test is one look at the card's switch file. */
+    { .name = "bird-wifi", .kind = ONESHOT, .after = "bird-coldplug bird-last-game", .nice = 19,
+      .ignore_failure = true, .if_exists = "/storage/bird-data/Bird/state/wifi-on",
+      .argv = ARGV("/bin/bash", "/flash/bird/bird-network.sh", "wifi-start", "kept") },
     /* The network stack, from bird-network.sh. As with systemd's Type=dbus
      * and notify units, a start returns once the daemon is on the bus. */
     { .name = "systemd-rfkill", .kind = SIMPLE, .on_demand = true,
@@ -317,10 +326,11 @@ static const struct service services[] = {
       .ready_bus = "org.freedesktop.timesync1" },
     { .name = "iwd", .kind = SIMPLE, .on_demand = true, .after = "dbus", .requires = "dbus",
       .if_exists = "/run/bird/network-request", .argv = ARGV("/usr/lib/iwd"),
-      .restart = ON_FAILURE, .restart_ms = 1000, .ready_bus = "net.connman.iwd", .stop_ms = 2000 },
+      /* iwd waits one fixed second after TERM and saves nothing that lasts. */
+      .restart = ON_FAILURE, .restart_ms = 1000, .ready_bus = "net.connman.iwd", .stop_ms = 100 },
     { .name = "NetworkManager", .kind = SIMPLE, .on_demand = true, .after = "dbus iwd", .requires = "dbus",
       .argv = ARGV("/usr/sbin/NetworkManager", "--no-daemon"), .restart = ON_FAILURE, .restart_ms = 1000,
-      .ready_bus = "org.freedesktop.NetworkManager" },
+      .ready_bus = "org.freedesktop.NetworkManager", .stop_ms = 1000 },
 #ifdef BIRD_INIT_CHECK
     /* Guest checks only (tools/system/check-system.py --bird-init). */
     { .name = "bird-check", .kind = ONESHOT,

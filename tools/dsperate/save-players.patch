@@ -1,0 +1,351 @@
+diff --git a/src/frontend/sdl/config.cpp b/src/frontend/sdl/config.cpp
+index 4888fedc..b9bb7535 100644
+--- a/src/frontend/sdl/config.cpp
++++ b/src/frontend/sdl/config.cpp
+@@ -577,12 +577,12 @@ R"(# DSperate settings. Command-line flags override this file. Two files next
+                                 # Not when the battery save was written since (another emulator's
+                                 # progress, or a crash after a save): the game then starts from its
+                                 # save and the state is put aside as <GAMECODE>.auto.old.dss
+-# keep_first_save = false       # true: before this program writes over a battery save for the first time, the
++# keep_first_save = false       # true: before this program writes over a battery save it did not make, the
+                                 # save is copied beside it as <save>.first, once, and the copy is never touched
+                                 # again. For a save another emulator goes on using
+ # save_file = auto              # auto | sav | dsv | srm: the file a game's battery save is in. sav is
+                                 # ours (the bare chip image), dsv DraStic's (DeSmuME's footer kept
+-                                # when the file has one), srm RetroArch's (melonDS DS; its compressed
++                                # when the file has one, and put on a new one), srm RetroArch's (melonDS DS; its compressed
+                                 # files are read, and written back bare, which RetroArch also reads).
+                                 # Looked for in paths.saves, then beside the ROM. auto: the one file
+                                 # there is; with more than one, the game asks before it starts, the
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index 0f9a8a10..edc9f52f 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -441,15 +441,20 @@ std::vector<std::string> camera_images(const ds::sdl::Config& cfg) {
+ // parameters, a version and a cookie, and DraStic writes it too. The save
+ // loaded from such a file is written back with it, so the other emulator goes
+ // on reading the file; a .dsv without one stays bare. Empty for any other save.
++// A .dsv that does not exist yet gets one with the game's first save.
+ std::vector<u8> g_dsv_footer;
++bool g_dsv_new = false;
+ constexpr size_t kDsvFooter = 122;
+ 
+ std::string prestate_bak(const std::string& path);
+ bool g_keep_first_save = false;   // emu.keep_first_save
++bool g_save_theirs = true;        // the save file on disk is not one this program wrote, as far as it can tell (save_mark.h)
+ 
+ bool load_save(NDS& nds, const std::string& path) {
+   const ds::sdl::OffRealtime off_rt;
+   g_dsv_footer.clear();
++  g_dsv_new = false;
++  g_save_theirs = true;
+   if (!nds.cart) return true;
+   std::vector<u8> data;
+   std::string read_err;
+@@ -458,6 +463,7 @@ bool load_save(NDS& nds, const std::string& path) {
+   // A read cut short is not a save of another size: nothing is loaded, and no .bak is made from the part read.
+   switch (ds::sdl::read_save_file(path, data, read_err)) {
+     case ds::sdl::ReadResult::Missing:
++      g_dsv_new = path.size() > 4 && path.compare(path.size() - 4, 4, ".dsv") == 0;
+       if (!nds.cart->save_type_listed()) VLOG("save: game code not in the save list; the chip is detected on first use\n");
+       return true;
+     case ds::sdl::ReadResult::Error: std::fprintf(stderr, "save: %s\n", read_err.c_str()); return false;
+@@ -491,22 +497,27 @@ std::string prestate_bak(const std::string& path) { return path + ".prestate.bak
+ // Dirty stays set on a failure, so the next flush tries again.
+ std::vector<u8> save_image(const NDS& nds) {
+   const std::vector<u8>& sram = nds.cart->sram();
++  // Made anew each time: a chip that is being found out may still grow.
++  const std::vector<u8> footer = g_dsv_new ? ds::sdl::dsv_footer(static_cast<uint32_t>(sram.size())) : g_dsv_footer;
+   std::vector<u8> out;
+-  out.reserve(sram.size() + g_dsv_footer.size());
++  out.reserve(sram.size() + footer.size());
+   out.assign(sram.begin(), sram.end());
+-  out.insert(out.end(), g_dsv_footer.begin(), g_dsv_footer.end());
++  out.insert(out.end(), footer.begin(), footer.end());
+   return out;
+ }
+ 
+ // What the background write did (save_writer.h). After a failure the flags are
+ // as they were, so the next flush tries again; a write the game made meanwhile
+ // has set the dirty one already.
+-void take_save(NDS& nds, ds::sdl::SaveWriter& writer) {
++// False: a write failed.
++bool take_save(NDS& nds, ds::sdl::SaveWriter& writer) {
+   ds::sdl::SaveWriter::Result r;
+-  if (!writer.take(r) || r.ok) return;
++  if (!writer.take(r) || r.ok) return true;
+   std::fprintf(stderr, "save: %s\n", r.err.c_str());
+   g_save_failed = "GAME SAVE NOT WRITTEN";
++  g_save_theirs = r.theirs;
+   if (nds.cart) nds.cart->set_sram_flags(true, r.from_state || nds.cart->sram_from_state());
++  return false;
+ }
+ 
+ // The save written while the game plays on. False: the last one is still being
+@@ -514,7 +525,8 @@ void take_save(NDS& nds, ds::sdl::SaveWriter& writer) {
+ bool write_save_behind(NDS& nds, const std::string& path, ds::sdl::SaveWriter& writer) {
+   if (!nds.cart || nds.cart->sram().empty()) return true;
+   const bool keep = nds.cart->sram_from_state();
+-  if (!writer.start(path, save_image(nds), keep ? prestate_bak(path) : std::string(), keep, g_keep_first_save)) return false;
++  if (!writer.start(path, save_image(nds), keep ? prestate_bak(path) : std::string(), keep, g_keep_first_save && g_save_theirs)) return false;
++  g_save_theirs = false;
+   if (keep) std::fprintf(stderr, "save: the game writes its save after a state was loaded; the file it replaces is kept as %s\n", prestate_bak(path).c_str());
+   nds.cart->clear_sram_from_state();
+   nds.cart->clear_sram_dirty();
+@@ -526,13 +538,14 @@ void write_save(NDS& nds, const std::string& path) {
+   const bool keep = nds.cart->sram_from_state();
+   std::string err;
+   const std::vector<u8> out = save_image(nds);
+-  if (g_keep_first_save && !ds::sdl::keep_first_copy(path, err)) std::fprintf(stderr, "save: no copy of the first save: %s\n", err.c_str());
++  if (g_keep_first_save && g_save_theirs && !ds::sdl::keep_first_copy(path, err)) std::fprintf(stderr, "save: no copy of the first save: %s\n", err.c_str());
+   err.clear();
+-  if (!ds::write_file_atomic(path, out.data(), out.size(), err, keep ? prestate_bak(path) : std::string())) {
++  if (!ds::sdl::replace_save(path, out, err, keep ? prestate_bak(path) : std::string())) {
+     std::fprintf(stderr, "save: %s\n", err.c_str());
+     g_save_failed = "GAME SAVE NOT WRITTEN";
+     return;
+   }
++  g_save_theirs = false;
+   if (keep) std::fprintf(stderr, "save: the game wrote its save after a state was loaded; the file it replaced is kept as %s\n", prestate_bak(path).c_str());
+   nds.cart->clear_sram_from_state();
+   nds.cart->clear_sram_dirty();
+@@ -821,7 +834,9 @@ std::string autoload_path(NDS& nds, const std::string& dir, bool enabled, const
+   if (!f) return {};
+   std::fclose(f);
+   ds::sdl::SaveMark then;
+-  if (ds::sdl::read_save_mark(path, then) && !then.same(ds::sdl::mark_save(sav))) {   // no mark: a state from before there were any
++  const bool marked = ds::sdl::read_save_mark(path, then), same = marked && then.same(ds::sdl::mark_save(sav));
++  if (same) g_save_theirs = then.kind == ds::sdl::SaveMark::Theirs;
++  if (marked && !same) {   // no mark: a state from before there were any
+     std::string aside = path;
+     aside.replace(aside.size() - 3, 3, "old.dss");
+     if (std::rename(path.c_str(), aside.c_str()) != 0) aside = path;
+@@ -3076,8 +3091,10 @@ sdl_ready:
+   auto choose_cart_save = [&]() -> std::string {
+     if (session.sav_pinned || !nds.cart) return session.sav;
+     using ds::sdl::SaveKind;
++    // A saves folder that was named is the only place: a save beside the ROM may be another player's.
++    const std::string saves = cfg.str("paths.saves");
+     return choose_save_file("emu.save_file", {SaveKind::Sav, SaveKind::Dsv, SaveKind::Srm},
+-                            {strip_ext(save_path(session.rom_path, cfg.str("paths.saves"))), rom_stem(session.rom_path)}, "save");
++                            {strip_ext(save_path(session.rom_path, saves)), saves.empty() ? rom_stem(session.rom_path) : std::string()}, "save");
+   };
+   auto fill_slot2 = [&](const std::string& gba) {
+     nds.slot2.reset();
+@@ -3699,6 +3716,7 @@ sdl_ready:
+   };
+   bool saves_blocked = false;   // the game's save file could not be read: nothing is written beside it, the auto state included
+   ds::sdl::SaveWriter save_writer;
++  u64 save_retry_at = 0;
+   auto flush_save = [&] {
+     save_writer.wait();   // a write already under way goes first, and its failure is seen here
+     take_save(nds, save_writer);
+@@ -3731,7 +3749,8 @@ sdl_ready:
+     // The battery save first: it is small, and it is what must not be lost
+     // if the launcher's patience runs out while the state is being written.
+     flush_save();
+-    const ds::sdl::SaveMark mark = ds::sdl::mark_save(session.sav);
++    ds::sdl::SaveMark mark = ds::sdl::mark_save(session.sav);
++    if (g_save_theirs && mark.kind == ds::sdl::SaveMark::File) mark.kind = ds::sdl::SaveMark::Theirs;
+     if (!save_state_file(nds, auto_state_path(nds, session.states_dir), display.current_layout(), &mark)) return;
+     if (!autosave_png) return;
+     const bool beside = autosave_png_cfg == "true" || autosave_png_cfg == "1";
+@@ -6342,9 +6361,9 @@ sdl_ready:
+     if (static const char* la = std::getenv("DS_LAUNCH_AT"); la && std::strchr(la, ':') && frames == std::strtoull(la, nullptr, 10)) launch_game(std::strchr(la, ':') + 1);
+     if (nds.cart && nds.cart->sram_dirty()) {
+       if (nds.cart->sram_writes() != sram_writes_seen) { sram_writes_seen = nds.cart->sram_writes(); sram_quiet_since = frames; }
+-      else if (frames - sram_quiet_since >= 60 && !saves_blocked && !save_readonly) write_save_behind(nds, session.sav, save_writer);
++      else if (frames - sram_quiet_since >= 60 && frames >= save_retry_at && !saves_blocked && !save_readonly) write_save_behind(nds, session.sav, save_writer);
+     }
+-    take_save(nds, save_writer);
++    if (!take_save(nds, save_writer)) save_retry_at = frames + 300;   // a full card is not asked again at every picture
+     if (const ds::slot2::GameCart* g = nds.gba_cart(); g && g->save_dirty()) {
+       if (g->save_writes() != gba_writes_seen) { gba_writes_seen = g->save_writes(); gba_quiet_since = frames; }
+       else if (frames - gba_quiet_since >= 60) flush_save();
+diff --git a/src/frontend/sdl/save_file.cpp b/src/frontend/sdl/save_file.cpp
+index 3bd01516..65f8a4ac 100644
+--- a/src/frontend/sdl/save_file.cpp
++++ b/src/frontend/sdl/save_file.cpp
+@@ -116,6 +116,21 @@ bool rzip_decode(const uint8_t* p, size_t n, std::vector<uint8_t>& out) {
+   return true;
+ }
+ 
++std::vector<uint8_t> dsv_footer(uint32_t chip_bytes) {
++  static const char text[] = "|<--Snip above here to create a raw sav by excluding this DeSmuME savedata footer:";
++  static const char cookie[] = "|-DESMUME SAVE-|";
++  // The data's size, the padded one, the kind of chip in DeSmuME's list (0: it
++  // has none of this size), address bytes, the memory's size, a version.
++  static constexpr uint32_t kListed[][2] = {{512, 1}, {8192, 2}, {65536, 3}, {262144, 5}, {524288, 6}, {1048576, 7}};
++  uint32_t kind = 0;
++  for (const auto& k : kListed) if (k[0] == chip_bytes) kind = k[1];
++  const uint32_t fields[] = {chip_bytes, chip_bytes, kind, chip_bytes <= 512 ? 1u : chip_bytes <= 65536 ? 2u : 3u, chip_bytes, 0};
++  std::vector<uint8_t> out(text, text + sizeof text - 1);
++  for (uint32_t f : fields) for (int i = 0; i < 4; ++i) out.push_back(static_cast<uint8_t>(f >> (8 * i)));
++  out.insert(out.end(), cookie, cookie + sizeof cookie - 1);
++  return out;
++}
++
+ ReadResult read_save_file(const std::string& path, std::vector<uint8_t>& out, std::string& err) {
+   out.clear();
+   FILE* f = std::fopen(path.c_str(), "rb");
+diff --git a/src/frontend/sdl/save_file.h b/src/frontend/sdl/save_file.h
+index 062cdd06..4d888bd2 100644
+--- a/src/frontend/sdl/save_file.h
++++ b/src/frontend/sdl/save_file.h
+@@ -5,8 +5,9 @@
+ //   .dsv  DraStic's (DeSmuME's before it): the image and DeSmuME's 122-byte
+ //         footer, which DraStic writes too. DraStic reads the chip's size
+ //         from the front of the file and adds the footer itself when the
+-//         file lacks one, so the bare .dsv a forced save_file = dsv makes
+-//         here is read there (checked against DraStic's NSMB save, 2026-11-27)
++//         file lacks one (checked against DraStic's NSMB save, 2026-11-27).
++//         DeSmuME takes a file without it for an empty chip and writes over
++//         it, so the .dsv a forced save_file = dsv makes here has one
+ //   .srm  RetroArch's (melonDS DS, mGBA, ...): the bare image, or the same in
+ //         RetroArch's rzip when its save_file_compression is on
+ // emu.save_file (slot2.gba_save_file for the GBA game) forces one; under auto
+@@ -47,6 +48,9 @@ enum class ReadResult { Ok, Missing, Error };
+ // The save's bytes, a RetroArch rzip inflated. Error carries the reason in `err`.
+ ReadResult read_save_file(const std::string& path, std::vector<uint8_t>& out, std::string& err);
+ 
++// DeSmuME's footer for a chip of that many bytes, as DeSmuME writes it.
++std::vector<uint8_t> dsv_footer(uint32_t chip_bytes);
++
+ bool is_rzip(const uint8_t* p, size_t n);
+ bool is_rzip_file(const std::string& path);
+ // False on a malformed stream (or a zstd one, RetroArch's version 2, which is not read).
+diff --git a/src/frontend/sdl/save_mark.h b/src/frontend/sdl/save_mark.h
+index f239c958..32d632e6 100644
+--- a/src/frontend/sdl/save_mark.h
++++ b/src/frontend/sdl/save_mark.h
+@@ -9,7 +9,9 @@
+ //    newer one. So the position ends with a mark of the file, and it is loaded
+ //    only while the file is still that one. The content decides, never a date:
+ //    a handheld's clock may be wrong.
+-// 2. The save as it was before we first wrote it stays beside it, once.
++// 2. The other emulator's save as it was before we first wrote over it stays
++//    beside it, once. A save that we made is not kept: the mark also says
++//    whether the file was ours, so the copy waits for the other's first one.
+ #pragma once
+ 
+ #include "core/safe_file.h"
+@@ -27,10 +29,10 @@
+ namespace ds::sdl {
+ 
+ struct SaveMark {
+-  enum Kind : u64 { None = 0, File = 1, Unreadable = 2 };   // None: there was no save file
++  enum Kind : u64 { None = 0, File = 1, Unreadable = 2, Theirs = 3 };   // None: there was no save file; Theirs: one we have not written
+   u64 kind = Unreadable, size = 0, hash = 0;
+   // An unreadable file is never the same as anything, itself included.
+-  bool same(const SaveMark& o) const { return kind != Unreadable && kind == o.kind && size == o.size && hash == o.hash; }
++  bool same(const SaveMark& o) const { return kind != Unreadable && (kind == None) == (o.kind == None) && o.kind != Unreadable && size == o.size && hash == o.hash; }
+ };
+ 
+ // The whole file. False with errno: it is not there (ENOENT) or cannot be read.
+@@ -83,8 +85,8 @@ inline bool read_save_mark(const std::string& state, SaveMark& m) {
+ 
+ inline std::string first_copy_name(const std::string& save) { return save + ".first"; }
+ 
+-// Before the first write of ours over a save: a copy of it, on the card before
+-// anything touches the original. Never replaced, and nothing to do for a save
++// Before the first write of ours over another's save: a copy of it, on the card
++// before anything touches the original. Never replaced, and nothing to do for a save
+ // that does not exist yet. False: there is a save and it could not be copied.
+ inline bool keep_first_copy(const std::string& save, std::string& err) {
+   const std::string kept = first_copy_name(save);
+@@ -99,6 +101,19 @@ inline bool keep_first_copy(const std::string& save, std::string& err) {
+   return write_file_atomic(kept, data.data(), data.size(), err);
+ }
+ 
++// The save that is being replaced stays as `kept`: a copy, so that the save is
++// under its own name at every moment and another emulator never finds none.
++// Only when the copy cannot be made is it moved (see put_back_save).
++inline bool replace_save(const std::string& save, const std::vector<u8>& data, std::string& err, const std::string& kept) {
++  std::vector<u8> old;
++  if (kept.empty()) return write_file_atomic(save, data.data(), data.size(), err);
++  if (!read_whole(save, old)) return errno == ENOENT ? write_file_atomic(save, data.data(), data.size(), err)
++                                                     : write_file_atomic(save, data.data(), data.size(), err, kept);
++  const bool copied = write_file_atomic(kept, old.data(), old.size(), err);
++  err.clear();
++  return write_file_atomic(save, data.data(), data.size(), err, copied ? std::string() : kept);
++}
++
+ // write_file_atomic moves the old save to `kept` and then the new one into its
+ // place. Power lost in between leaves no save under its own name, and both
+ // emulators would start from nothing. The new one was whole and on the card
+diff --git a/src/frontend/sdl/save_writer.h b/src/frontend/sdl/save_writer.h
+index cc79172d..0786ff44 100644
+--- a/src/frontend/sdl/save_writer.h
++++ b/src/frontend/sdl/save_writer.h
+@@ -35,6 +35,7 @@ public:
+   struct Result {
+     bool ok = true;
+     bool from_state = false;   // as given to start(): the caller puts it back after a failure
++    bool theirs = false;       // the same, for keep_first
+     std::string err;
+   };
+ 
+@@ -50,7 +51,7 @@ public:
+       std::lock_guard<std::mutex> lk(m_);
+       if (state_ != Idle) return false;
+       path_ = std::move(path); data_ = std::move(data); keep_as_ = std::move(keep_as); keep_first_ = keep_first;
+-      result_ = Result{true, from_state, {}};
++      result_ = Result{true, from_state, keep_first, {}};
+       state_ = Queued;
+     }
+     if (!thread_.joinable()) thread_ = std::thread([this] { loop(); });
+@@ -90,7 +91,7 @@ private:
+       lk.unlock();   // path_, data_ and keep_as_ are this thread's until Done
+       std::string err;
+       if (keep_first_ && !keep_first_copy(path_, err)) std::fprintf(stderr, "save: no copy of the first save: %s\n", err.c_str());
+-      const bool ok = write_file_atomic(path_, data_.data(), data_.size(), err, keep_as_);
++      const bool ok = replace_save(path_, data_, err, keep_as_);
+       std::vector<u8>().swap(data_);
+       lk.lock();
+       result_.ok = ok;
+diff --git a/tests/save_file_test.cpp b/tests/save_file_test.cpp
+index 4f0e0590..581e6283 100644
+--- a/tests/save_file_test.cpp
++++ b/tests/save_file_test.cpp
+@@ -108,6 +108,17 @@ int main() {
+     CHECK(read_save_file(saves + "/Bad.srm", out, err) == ReadResult::Error && !err.empty());
+   }
+ 
++  // The footer as DeSmuME 0.9.11 wrote it for a 64 KB chip and for a 512 KB one.
++  const auto footer = [](uint32_t size, uint32_t kind, uint32_t address) {
++    std::string t = "|<--Snip above here to create a raw sav by excluding this DeSmuME savedata footer:";
++    for (uint32_t v : {size, size, kind, address, size, 0u}) t.append(reinterpret_cast<const char*>(&v), 4);
++    t += "|-DESMUME SAVE-|";
++    return std::vector<uint8_t>(t.begin(), t.end());
++  };
++  CHECK(dsv_footer(65536) == footer(65536, 3, 2) && dsv_footer(65536).size() == 122);
++  CHECK(dsv_footer(524288) == footer(524288, 6, 3) && dsv_footer(512) == footer(512, 1, 1));
++  CHECK(dsv_footer(131072) == footer(131072, 0, 3));
++
+   SaveKind k;
+   CHECK(parse_save_kind("srm", k) && k == SaveKind::Srm);
+   CHECK(parse_save_kind(".DSV", k) && k == SaveKind::Dsv);
+diff --git a/tests/save_mark_test.cpp b/tests/save_mark_test.cpp
+index 7e3de9f7..8e551fdb 100644
+--- a/tests/save_mark_test.cpp
++++ b/tests/save_mark_test.cpp
+@@ -53,6 +53,19 @@ int main() {
+     CHECK(!read_save_mark(state + ".none", got));
+   }
+ 
++  // A file we have not written is the same file, but not nothing and not an unreadable one.
++  write(sav, Bytes(8192, 9));
++  {
++    const SaveMark now = mark_save(sav);
++    SaveMark theirs = now; theirs.kind = SaveMark::Theirs;
++    CHECK(theirs.same(now) && now.same(theirs) && !theirs.same(SaveMark{SaveMark::None, 0, 0}) && !theirs.same(SaveMark{SaveMark::Unreadable, now.size, now.hash}));
++  }
++  // The save that is replaced stays under its other name, and is a copy.
++  CHECK(replace_save(sav, Bytes(8192, 10), err, bak) && read(sav) == Bytes(8192, 10) && read(bak) == Bytes(8192, 9));
++  CHECK(replace_save(sav, Bytes(8192, 11), err, "") && read(sav) == Bytes(8192, 11) && read(bak) == Bytes(8192, 9));
++  fs::remove(sav); CHECK(replace_save(sav, Bytes(8192, 12), err, bak) && read(sav) == Bytes(8192, 12) && read(bak) == Bytes(8192, 9));
++  fs::remove(sav); fs::remove(bak);
++
+   // The first copy: none for a save that is not there yet, then once and never again.
+   CHECK(keep_first_copy(sav, err) && !fs::exists(first));
+   {

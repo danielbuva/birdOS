@@ -24,6 +24,24 @@ header = (SYSTEM / "bird-psp-ready.h").read_text()
 assert re.findall(r'"(\w+ = [^"]+)"', header) == WANTED
 
 with tempfile.TemporaryDirectory() as folder:
+    # The script's own copy, with the edit that the build makes to it.
+    at = Path(folder)
+    edit = re.search(r"(sed -i -e 's/\^if \\\[ ! -d .*?) usr/bin/start_ppsspp\.sh$",
+                     (SYSTEM / "console.sh").read_text(), re.M | re.S)[1].replace("sed -i", "sed")
+    script = subprocess.run(["bash", "-c", edit], check=True, capture_output=True, text=True, input='''if [ ! -d "${CONF_DIR}" ]
+then
+  cp -rf ${SOURCE_DIR} ${CONF_DIR}
+fi
+''').stdout.replace("\\n", "\n")
+    (at / "real").mkdir()
+    (at / "real/x").write_text("x")
+    (at / "src").symlink_to(at / "real")
+    (at / "dst").symlink_to(at / "real")
+    for _ in range(2):
+        subprocess.run(["bash", "-ec", script], check=True, env={"PATH": os.environ["PATH"], "SOURCE_DIR": f"{at}/src", "CONF_DIR": f"{at}/dst"})
+        assert not (at / "dst").is_symlink() and (at / "dst/x").read_text() == "x" and (at / "real/x").exists()
+
+with tempfile.TemporaryDirectory() as folder:
     at = Path(folder)
     program = at / "check"
     subprocess.run([os.environ.get("CC", "cc"), "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined",
@@ -55,6 +73,18 @@ with tempfile.TemporaryDirectory() as folder:
     assert (at / "config/ppsspp/PSP/Cheats/A.ini").exists() and not (at / "config/ppsspp.new").exists()
     assert (at / "roms/savestates/psp/ppsspp-sa").is_dir()
 
+    # The defaults are a link into a read-only part (build 21 copied the link itself, and nothing could be kept).
+    (at / "defaults").rename(at / "part")
+    (at / "defaults").symlink_to(at / "part")
+    shutil.rmtree(at / "config/ppsspp")
+    (at / "config/ppsspp").symlink_to(at / "part")
+    for _ in range(2):  # a card that has that link, then a new one
+        assert ask() == (1, 1, 1)
+        assert not (at / "config/ppsspp").is_symlink() and ini.read_bytes().decode() == right
+        assert "222" in (at / "part/PSP/SYSTEM/ppsspp.ini").read_text()
+        shutil.rmtree(at / "config/ppsspp")
+    assert ask() == (1, 1, 1)
+
     # In order: nothing is written. One line changed in PPSSPP: written, the rest untouched.
     assert ask() == (1, 1, 0)
     ini.write_text(right.replace("InternalResolution = 1", "InternalResolution = 2"))
@@ -69,6 +99,6 @@ with tempfile.TemporaryDirectory() as folder:
     (at / "roms").write_text("")
     assert ask() == (0, 0, 0)
     shutil.rmtree(at / "config/ppsspp")
-    shutil.rmtree(at / "defaults")
+    (at / "defaults").unlink()
     assert ask(False)[1] == 0 and not (at / "config/ppsspp").exists()
 print("ok - PSP settings and folders before a start")

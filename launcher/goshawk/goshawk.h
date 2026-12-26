@@ -588,14 +588,33 @@ static void gos_list(int dx, int reach) {
     if (selection + 2U < count) gos_peek(selection + 2U, 40 + dx, 330, 34, GOS_S);
 }
 
+/* What is known of the game, on a plate whose right edge is `right`. */
+static void gos_told(const struct look_lines *told, int right, int y) {
+    const char *word[2] = {told->who, told->what};
+    for (int i = 0; i < 2 && word[i][0]; i++) {
+        const char *kept = gos_keep(word[i], (u32)string_length(word[i]));
+        int wide = gos_length(GOS_S, kept), most = right - GOS_PLATE + 14;
+        if (wide > most) wide = most;
+        gos_box(right - wide - 12, y + i * 24 - 2, wide + 16, 24, GOS_INK);
+        (void)gos_line(GOS_S, right - wide - 4, y + i * 24 + 2, kept, wide, GOS_PAPER);
+    }
+}
+
 /* The picture of the chosen game, in a frame of light over the machine. */
 static void gos_picture(int dx) {
+    struct look_lines told;
+    int lines = view != VIEW_ADD && look_lines(&told, 0) ? told.what[0] ? 2 : 1 : 0;
+    int room = lines * 24;
     if (!view_takes_pictures() || view == VIEW_ADD || !picture_width ||
-        picture_item != selected_game())
+        picture_item != selected_game()) {
+        if (lines) gos_told(&told, 704 + dx, 408 - room);
         return;
+    }
     int width = (int)picture_width, height = (int)picture_height;
     if (height > 250) height = 250;
-    int x = 704 - width + dx, y = 408 - height;
+    if (height > 250 - room) height = 250 - room;
+    int x = 704 - width + dx, y = 408 - height - (room ? room + 10 : 0);
+    if (lines) gos_told(&told, 704 + dx, 408 - room);
     if (x < GOS_PLATE + 22) x = GOS_PLATE + 22;
     if (x + width > GOS_W - 6) return;
     gos_box(x - 5, y - 5, width + 10, height + 10, GOS_INK);
@@ -761,22 +780,29 @@ static void gos_cells(int x, int y, int cell, int parts, u32 colour) {
 }
 
 /* The reactor (battery) and the clock, on the right of the top bar. */
+BAR_PUT(goshawk_mark_put, { if (x >= 0 && x < GOS_W && y >= 0 && y < GOS_H) gos_buffer[y * GOS_W + x] = gos_mix(gos_buffer[y * GOS_W + x], colour, share); })
+
 static void gos_top_instruments(void) {
     char text[16];
     u32 length;
     struct timespec now = {0, 0};
-    int known;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    int known, left = 704;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 colour = charging_state == 1 ? GOS_CYAN : battery_percent <= 15 ? GOS_RED : GOS_AMBER;
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         if (charging_state == 1) text[length++] = '+';
         gos_slant(560, 8, 144, 42, 8, GOS_DEEP);
         (void)gos_word(GOS_S, 576, 14, "PWR", GOS_SOFT);
-        (void)gos_put(GOS_S, 696 - gos_width(GOS_S, text, length), 14, gos_keep(text, length),
-                      length, colour);
-        gos_cells(574, 36, 12, battery_percent * (int)gos_power / (int)GOS_POWER, colour);
+        if (bar_battery_percent())
+            (void)gos_put(GOS_S, 696 - gos_width(GOS_S, text, length), 14, gos_keep(text, length),
+                          length, colour);
+        if (bar_battery_icon())
+            gos_cells(574, 36, 12, battery_percent * (int)gos_power / (int)GOS_POWER, colour);
+        left = 560;
     }
+    (void)draw_bar_smooth(goshawk_mark_put, bar_clock() ? 446 : left - 10, 20, GOS_SOFT, BAR_BOLD);
+    if (!bar_clock()) return;
     if (!gos_card.zone[0]) return;
     (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
     u32 year;
@@ -820,8 +846,9 @@ static int gos_hint_width(const char *button, const char *word) {
 static int gos_hint(int x, const char *button, const char *word) {
     int wide = gos_length(GOS_S, button) + 18;
     if (wide < 34) wide = 34;
-    gos_slant(x, 447, wide, 27, 6, GOS_AMBER);
-    (void)gos_word(GOS_S, x + (wide + 6 - gos_length(GOS_S, button)) / 2, 452, button, GOS_INK);
+    gos_slant(x, 447, wide, 27, 6, bird_key_fill(button, GOS_AMBER));
+    (void)gos_word(GOS_S, x + (wide + 6 - gos_length(GOS_S, button)) / 2, 452, bird_key_mark(button), bird_key_ink(button, GOS_INK));
+    bird_key_over(button, x + (wide + 6) / 2, 460, 24, bird_key_ink(button, GOS_INK), gos_box);
     if (word[0]) (void)gos_word(GOS_S, x + wide + 14, 452, word, GOS_PAPER);
     return x + gos_hint_width(button, word);
 }
@@ -1080,9 +1107,9 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         (void)gos_word(GOS_S, at.x + at.w - 40 - gos_width(GOS_S, v->battery, (u32)string_length(v->battery)),
                         at.y + 40 - (int)gos_cap[GOS_S] / 2, v->battery, GOS_SOFT);
     for (int i = 0; i < v->count; i++) {
-        int y = at.y + 78 + i * 50, lit = i == v->at, top = y + 22 - (int)gos_cap[GOS_M] / 2;
+        int pitch = v->count > 5 ? 43 : 50, y = at.y + 78 + i * pitch, lit = i == v->at, top = y + pitch / 2 - 3 - (int)gos_cap[GOS_M] / 2;
         u32 colour = lit ? GOS_INK : GOS_PAPER;
-        if (lit) gos_quick_fill(at.x + 20, y, at.w - 40, 44, 0, GOS_AMBER);
+        if (lit) gos_quick_fill(at.x + 20, y, at.w - 40, pitch > 44 ? 44 : 40, 0, GOS_AMBER);
         (void)gos_line(GOS_M, at.x + 44, top, v->label[i], 270, colour);
         if (i == v->light) {
             int width = gos_width(GOS_M, v->value, (u32)string_length(v->value)), end = at.x + at.w - 66;

@@ -151,7 +151,14 @@ static void bb_plain(int x, int y, const char *text, u32 colour, int limit) {
     volatile u8 *display = fb;
     if (limit < 12) return;
     fb = (volatile u8 *)bb_back;
-    draw_text_limited(x, y - 7, text, 2, colour, (u32)limit / 12U);
+    u32 fits = (u32)limit / 12U;
+    if (string_length(text) > fits && fits >= 3U) {
+        u32 prefix = fits - 3U;
+        if (prefix && (u8)text[prefix - 1U] > menu_glyphs[0] &&
+            (u8)text[prefix - 1U] < 0x20U) prefix--;
+        draw_text_limited(x, y - 7, text, 2, colour, prefix);
+        draw_text(x + (int)prefix * 12, y - 7, "...", 2, colour);
+    } else draw_text_limited(x, y - 7, text, 2, colour, fits);
     fb = display;
 }
 
@@ -489,7 +496,7 @@ static void bb_title(u64 now) {
     width = bb_say_width(name, 20U);
     bb_say((BB_W - (int)width) / 2 / 4 * 4, 24, name, 20U, BB_WHITE);
     x = 606;
-    if (bb_time.known) {
+    if (bb_time.known && bar_clock()) {
         bb_clock_text(small);
         x -= bb_width(&bb_small, small);
         (void)bb_write(&bb_small, x, 59, small, BB_PAPER, 80);
@@ -499,10 +506,22 @@ static void bb_title(u64 now) {
         length = append_number(small, 0U, (u32)battery_percent);
         small[length++] = '%';
         small[length] = 0;
-        x -= bb_width(&bb_small, small);
-        (void)bb_write(&bb_small, x, 59, small, charging_state == 1 ? BB_GREEN : BB_GREY, 60);
-        x -= 16;
+        if (bar_battery_percent()) {
+            x -= bb_width(&bb_small, small);
+            (void)bb_write(&bb_small, x, 59, small, charging_state == 1 ? BB_GREEN : BB_GREY, 60);
+            x -= 16;
+        }
+        if (bar_battery_icon()) {
+            u32 tone = charging_state == 1 ? BB_GREEN : BB_GREY;
+            x -= 22;
+            bb_rect(x, 48, 19, 12, tone);
+            bb_rect(x + 19, 51, 3, 6, tone);
+            bb_rect(x + 2, 50, 15, 8, 0x10162aU);
+            bb_rect(x + 3, 51, battery_percent * 13 / 100, 6, tone);
+            x -= 16;
+        }
     }
+    x = draw_bar_marks(bb_rect, x + 8, 45, BB_GREY) - 8;
     u32 page = bb_lineup() ? BB_CARDS : BB_ROWS;
     if (count > page && view != VIEW_ADD && view != VIEW_SEARCH && view != VIEW_CHOICES) {
         /* In a lineup, which one of how many; on the board, which page. */
@@ -768,9 +787,24 @@ static void bb_panel(void) {
     } else if (!(view_takes_pictures() && item < ITEM_MEDIA && picture_item != item)) {
         bb_shirt(item, selection + 1U);
     } /* else: not read yet, and a shirt would only flash before the picture */
+    struct look_lines details;
+    int told = look_lines(&details, 0);
+    if (told && under == 376) {
+        /* The list names the game: under its picture stand its figures. */
+        (void)bb_write(&bb_small, BB_PANEL_X + 10, under, details.who, BB_WHITE, BB_PANEL_W - 24);
+        (void)bb_write(&bb_small, BB_PANEL_X + 10, under + 22, details.what, BB_WHITE, BB_PANEL_W - 24);
+        if (system)
+            (void)bb_write(&bb_small, BB_PANEL_X + 10, under + 46, system, BB_AMBER, BB_PANEL_W - 24);
+        return;
+    }
     bb_two_lines(BB_PANEL_X + 10, under, name, BB_WHITE, BB_PANEL_W - 24);
     if (system)
         (void)bb_write(&bb_small, BB_PANEL_X + 10, under + 50, system, BB_AMBER, BB_PANEL_W - 24);
+    if (told) {
+        /* The player's card figures. */
+        (void)bb_write(&bb_small, BB_PANEL_X + 10, under + 74, details.who, BB_WHITE, BB_PANEL_W - 24);
+        (void)bb_write(&bb_small, BB_PANEL_X + 10, under + 96, details.what, BB_WHITE, BB_PANEL_W - 24);
+    }
 }
 
 static void bb_cards(void) {
@@ -789,8 +823,9 @@ static int bb_hint(int x, const char *button, const char *word) {
     x -= bb_width(&bb_small, word) + 10;
     (void)bb_write(&bb_small, x, BB_TICKER_Y + 21, word, BB_PAPER, 200);
     x -= 22;
-    bb_disc(x + 8, BB_TICKER_Y + 15, 10, BB_AMBER);
-    (void)bb_write(&bb_small, x + 8 - bb_width(&bb_small, button) / 2, BB_TICKER_Y + 21, button, BB_INK, 20);
+    bb_disc(x + 8, BB_TICKER_Y + 15, 10, bird_key_fill(button, BB_AMBER));
+    (void)bb_write(&bb_small, x + 8 - bb_width(&bb_small, button) / 2, BB_TICKER_Y + 21, bird_key_mark(button), bird_key_ink(button, BB_INK), 20);
+    bird_key_over(button, x + 8, BB_TICKER_Y + 15, 20, bird_key_ink(button, BB_INK), bb_rect);
     return x - 14;
 }
 

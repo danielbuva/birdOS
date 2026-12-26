@@ -4,7 +4,7 @@ What runs between Select+Start in a game and a usable menu, what was cut on
 2026-12-21, and what other owners could cut next. Written from source and
 host tests. The changes are **installed since build 12**, where a Game Boy game
 reaches the menu 111 ms after the exit helper starts (baseline).
-A second round, 2026-12-24, is on `main` for the build after 19: [counted and cut again](#counted-again-2026-12-24).
+A second round, 2026-12-24, is in build 20 and later: [counted and cut again](#counted-again-2026-12-24).
 
 ## The path today
 
@@ -31,7 +31,7 @@ this change touches.
    signalled. The lock guards a record that is still being published. An
    active record already names one exact invocation, which is never reused
    and which `bird-scope` checks again before it signals. So the helper now
-   reads an active record with shell builtins, signals, and logs afterwards
+   reads an active record with shell builtins, signals, and logs afterward
    with the original request time. Any other record still waits for the lock.
 2. **The helper no longer competes for the lock.** After the game ended it
    held the session lock while it queried the scope again and ran up to seven
@@ -91,12 +91,12 @@ trace [below](#where-retroarch-spends-its-exit).
    waits for it where it did before.
 
 3. **RetroArch sees the request one picture sooner, 16 ms, in every system with a drawing thread** (GBA, PlayStation, arcade and all others
-   without the short queue; for the build after 21, in no build yet). It asked only the display, and there the thread answers after its next picture. A game that
+   without the short queue; in build 22 and later). It asked only the display, and there the thread answers after its next picture. A game that
    drew nothing at that moment never heard the request, was killed after 4 s and lost its place. Seen on C with a kept GBA song, 5 of 5. Now the
    request itself counts (`bird-early.patch`). [check-quit.c](../tools/system/check-quit.c) on a computer: 1 picture later before, 0 now,
    and never against 0 with nothing drawn. Owed on C: the exits of a GBA, a PlayStation and an arcade game against 21.
 4. **RetroArch puts the menu's picture back before it takes its own away**, on every exit ([bird-leave.patch](../tools/system/bird-leave.patch),
-   for the build after 21, in no build yet). In RetroArch's own order the panel loses its picture first: black for a refresh, and a refresh of
+   in build 22 and later). In RetroArch's own order the panel loses its picture first: black for a refresh, and a refresh of
    waiting. It frees everything as before, only later, so nothing else changes.
    Expected: no black and the menu 17 ms sooner. Owed on C: [step 9](#needs-c).
 
@@ -147,7 +147,7 @@ TERM to the end of the process, median of 8 exits (range). Not a device result.
 | Neo Geo, Metal Slug | 12.7 (11.1 to 13.4) | 7.4 (6.4 to 8.9) |
 
 - **The names of 24,858 games** are over half of the difference. FBNeo allocates them one by one at start. On leaving it frees them one by one
-  (2.5 ms) and the C library then joins the pieces (2.7 ms). `fbneo-start.patch` (d252fe53, on the gaming branch, in no build) never
+  (2.5 ms) and the C library then joins the pieces (2.7 ms). `fbneo-start.patch` (in build 20 and later) never
   allocates them. The freeing alone is 12 million instructions and 99,000 cache misses in a simulated 512 KB cache, so the handheld pays
   many times the host's figure. How many is not known.
 - **The rest that the host sees** is small: freeing the game's memory, writing its settings and high scores, unloading the core, one checksum.
@@ -182,7 +182,7 @@ writer behind the menu. It only started after the core had closed, because a cor
 position can name those files. That holds for the record, a few hundred bytes, not for the position.
 [bird-early.patch](../tools/system/bird-early.patch), for build 20:
 
-1. For FinalBurn Neo, MAME 2003-Plus, Nestopia and fake-08, checksum and copy run beside the closing, on another processor core. Afterwards only
+1. For FinalBurn Neo, MAME 2003-Plus, Nestopia and fake-08, checksum and copy run beside the closing, on another processor core. Afterward only
    the record is added and the file gets its name. Until then it has none, so a killed game leaves nothing half done. The battery save still goes to the card first
    and waits for nothing of this.
 2. For every core, a position of 4 MB or more is copied into 2 MB pages where the kernel has them free. N64 and Dreamcast positions gain too.
@@ -253,7 +253,8 @@ a `job` belongs to the writer. RetroArch then ends without deleting the claim.
 `BIRDPSP1`, so one implementation owns each state format. `bird-scope run` starts it in `bird-save.scope` before it
 drops its lease, and never waits for it. `bird-scope recover` starts a missing
 one. One queue ([bird-save-queue.h](../tools/system/bird-save-queue.h)) writes the
-claims oldest first. Each writer works beside the old state, syncs, then
+claims oldest first. A claim is as old as its `0.path`, which gets the time since power-on as its date: by the
+wall clock, set back in between, a state the card had refused could pass for newer than the one after it. Each writer works beside the old state, syncs, then
 renames, so the old state stays until the new one is safe. Only then does it
 rename the claim to `done-ID` in one step and delete it. A killed or stuck
 writer (45 seconds) is run once more. After that `job` becomes `failed`, the
@@ -271,7 +272,18 @@ every exit now starts this process, which so far only a saved state did.
 A, build 17 with this `bird-scope`, against its own, 2026-12-24, medians: exit to menu 121 ms against 122 for a Game Boy game and
 282 against 278 for an arcade game, a game started right after leaving another no slower, and a restart from the menu
 after 0.3 s no slower. Both volumes were synced 1.5 to 2.8 s after the exit, before that 5.7 to 6.9 s. With little to
-write the sync takes up to 15 ms. In no build yet.
+write the sync takes up to 15 ms. In build 20 and later.
+
+**ScummVM.** Select, the first button of the chord, opens ScummVM's on-screen keyboard, and that keyboard kept the
+one quit event for itself. The game's main loop asks for the quit another way and ended, 1.6 s later, but an opening
+film looks for the event alone and played on until it was killed after 20 s: C, 2026-12-26, builds 20 and 21, every
+time in a film, never in play. A question before leaving, if someone turns it on in ScummVM, held it the same way.
+[scummvm-leave.patch](../tools/system/scummvm-leave.patch) offers the quit again at every turn until the engine has
+ended, turns that question off, lets the engine's pauses at the end pass at once (Beneath a Steel Sky waits 1.5 s) and
+gives up on an engine that has not ended after 5 s. It also makes ScummVM's own autosave first, unless one is less
+than 5 s old: before, only the one it makes every five minutes was there. On a PC with that game: 10 to 60 ms from
+leaving to the end in a film, in play and with its menus open, and the autosave loads at the same place. In no build
+yet, not tried on a handheld.
 
 **What may run into a pending save**
 
@@ -353,6 +365,135 @@ Starting the launcher before the game has gone could hide at most the roughly
 10 ms before its own 3. It needs a second owner of the panel and input, so
 measure what is left first.
 
+## Who is asked
+
+Read from the sources of PortMaster's helpers and of its 1,603 start scripts, 2026-12-26. In no build yet. Tried on C the same day with
+build 21 and the two changed files, mounted from memory ([`run.sh closing`](../tools/a53/gaming-trial/README.md)).
+
+**What PortMaster does.** `gptokeyb` turns the pad into keys and also ends the game on Select + Start. The older one (1,411 scripts) sends TERM to every
+process whose command line has the game's name, sleeps for 3 s without looking, and then kills what is left. `gptokeyb2` (183 scripts) sends KILL at once, so
+the game gets no chance to save. birdOS answers the same buttons itself, so a port was ended twice.
+
+**What was wrong in birdOS's own exit.** It sent TERM to every process of the port:
+
+- 1,489 scripts send the game's output through `tee`. With `tee` gone, the next line a game prints ends it, in the middle of its save if that is where it was.
+  `test-exit-chord.py` shows it with a program that prints, waits and saves: no save with the old exit, a whole one with the new.
+- About 100 scripts start a display program of their own (weston). Without it the game loses its window at the same moment.
+- The start script ended too, so what it does after the game never ran: 352 lines unmount files, and a few copy the save back to the port's folder.
+
+**Now** ([bird-ask.h](../tools/system/bird-ask.h)):
+
+1. Only the game is asked. `gptokeyb` was started with its name, so the port itself says which program that is. Without a name, or with one that fits
+   nothing, all programs are asked except shells, `tee`, `gptokeyb` and small commands. A group with only scripts is asked as a whole.
+2. The helpers can't end a game any more. They look for `pkill` on a path where there is none. PortMaster's files stay as they are, since it updates itself.
+3. The script then does its rest, as it does when one leaves by the game's own menu. A game it starts after that is asked once it is a second old.
+   What is still there two seconds after the game has gone, and writes nothing, is asked as well.
+4. Force comes after four seconds, as before, but not while the game still writes to the card (`write_bytes` in `/proc/PID/io`), up to 20 seconds.
+   Only emulators with a sign of their own had that until now.
+
+**On C.** Three ports of our own, one for each helper, save in their last second and take 1.1 to 1.4 s for it. Two real ones, 6 Feet Under and A Tower
+in the Forest, were timed only. Milliseconds from Select + Start to the usable menu:
+
+| Port | Before | Now | Closes, before and now | The save before | The save now |
+| --- | ---: | ---: | ---: | --- | --- |
+| `tee` only | 172 to 242 | 1,700 to 1,937 | 6, 6 | lost in all | whole in all |
+| `gptokeyb` | 3,153 to 3,189 | 1,710 to 1,762 | 9, 6 | lost in all | whole in all |
+| `gptokeyb2` | 1,135 to 1,186 | 1,679 to 1,759 | 9, 6 | lost in all | whole in all |
+| 6 Feet Under | 3,161 to 3,190 | 448 to 470 | 6, 6 | not tried | not tried |
+| A Tower in the Forest | 3,168 to 3,193 | 721 to 761 | 6, 6 | not tried | not tried |
+
+In all 18 the script also ran to its end, the log was whole and the mounts were as before; in all 24 before, none of that, and A Tower in the Forest
+left its runtime mounted. The game was asked once each time. What was left in 21: 130 to 150 ms of small commands in `runemu.sh` after the port's own script,
+then 130 ms (6 Feet Under) to 380 ms (A Tower in the Forest) between the empty group and the menu. The first of these is gone from build 22 on: there a
+port starts without `runemu.sh` ([bird-port-ready.h](../tools/system/bird-port-ready.h)), which runs 65 small programs for one port, counted on a computer.
+
+For RetroArch nothing changes: one process, one signal, one `readlink` more. DS games had the same second order to kill (`-sudokill drastic`), but the end of
+our start script removed the helper first, so it never came through in 13 exits on C. Now it can't.
+
+**Which games save when they are asked** (from their sources; TERM reaches SDL programs as a closed window):
+
+| Made with | Scripts | On TERM |
+| --- | ---: | --- |
+| GameMaker (gmloader) | 578 | Leaves its loop after the current picture. Saves are written by the game during play |
+| Godot 2 and 3 on SDL (FRT) | 152 | The game gets Godot's "quit" notice and can save |
+| Godot with its own window | 53 | Ends at once, no notice. PortMaster ends it the same way |
+| LÖVE | 102 | `love.quit()` runs, where many games save |
+| Mono with FNA or MonoGame | 47 | The game's own exit code runs |
+| Java, .NET | 18 | Their end-of-program code runs, not the game's window code |
+| Ren'Py | 9 | Asks "really quit?" on the screen, which nobody can answer: ended after four seconds. Save in the game first |
+| Box64, Box86, Wine | 28 | Passed on to the program inside, which decides |
+| Other native programs | 607 | Most are SDL and close as with a closed window |
+
+## The menu first
+
+A port that saves for two seconds needs those two seconds, but the person doesn't. **Off:** it works
+only while `/run/bird/menu-first` exists. [Tried on C](#the-menu-first-on-c) with test ports, not yet with real ones. Ports only. A PSP and a DS game have the same compositor and could follow; RetroArch has its [own
+way](#saving-behind-the-menu).
+
+**What happens** ([bird-behind.h](../tools/system/bird-behind.h), all of it inside `bird-scope exit`, the program that the exit buttons start):
+
+1. The port can no longer hear a button. Its open controller files are told to deliver nothing (`EVIOCSMASK`), and a pad it kept for itself is let go.
+   With the old kind of controller file (`/dev/input/js0`), which knows no such order, everything stays as [above](#who-is-asked).
+2. The game is asked to end, once, as always. In the same moment the compositor is told `LEAVE`: it puts the menu's last picture back on the panel and gives the
+   display back to the kernel. It lives on without a picture and goes on telling the game "shown" every 16 ms, because many games would otherwise wait
+   for that instead of saving.
+3. `bird-gain silence` mutes the port's own sound streams, and no others. The mute goes when they end, so nothing has to be put back.
+4. The port's record becomes `/run/bird/content-runner-closing.state` with one rename that never replaces another, and the game's owner is told to let go. It
+   ends with 76, "nothing to say", and the supervisor starts the menu.
+5. `bird-scope exit` stays: it waits, ends a port that hangs, ends the compositor, finishes the log and removes the file. It moves into a group of its own
+   first, so a restart of the menu or of the button program doesn't take it along.
+
+If the compositor doesn't answer within 100 ms, or anything else says no, the menu waits for the port as today.
+
+**One file says it all.** Everything that waits until no game is open looks for `content-runner-*.state`: backups, the scraper, the library's
+index, updates, the save queue, the second card, clips. So they wait for this one too, without a change. Only the supervisor lets the menu come beside it.
+
+| Who | Does what while a port closes |
+| --- | --- |
+| The menu | Works. What would leave it [waits](MENU.md#a-game-that-still-closes): a game, an app, a restart |
+| Supervisor | Asks `bird-scope closed` before it starts anything, for what the menu can't know. A reload and sleep don't wait |
+| Restart, power off | Wait for it with `bird-scope closed`, in the same 27 s that an open game would get, then for its save |
+| Sleep | The screen goes dark at once. The processor is slowed only when the port has gone, unless the lid opens before |
+| The exit buttons again | Nothing: the menu leaves out Select and Start for its first two seconds |
+
+**The limits** are those of the ordinary exit, counted from the one request: four seconds, or 20 while it writes to the card. A port that computes for a while and
+draws nothing (it packs its save) gets the 20 seconds too; one that goes on with its pictures didn't hear and doesn't.
+
+**When something dies.** The owner of the file holds a lock on it for as long as it works. If the lock is free, whoever runs `bird-scope closed` takes over with
+the time that is left, and doesn't ask the port again. The supervisor starts one beside each menu that comes while a port closes, because the menu
+itself only waits for the file to go. It stands by for 27 s and is gone. If the game's first owner died too,
+`bird-scope recover` sees the file and leaves the port alone. Whatever happens, nothing waits in the menu for longer than 28 s: then the menu is left
+all the same, and the supervisor asks once more before it starts anything.
+
+**Not for a [switch to another game](GAME_SWITCH.md).** That game comes next, not the menu, and only the owner of the first can say that it ended
+well. So a switch from a port waits for it as before.
+
+### The menu first, on C
+
+2026-12-26, build 21 with this menu, `bird-scope`, `bird-kiosk` and supervisor mounted from memory. Median and range in ms after Start is pressed, saves
+of one second:
+
+| Port | Menu, as always | Menu first | The port is gone |
+| --- | ---: | ---: | ---: |
+| Saves on its own, output through `tee` (5 each way) | 1,472 (1,445 to 1,483) | 12 (11 to 16) | 1,273 |
+| With `gptokeyb` (10 each way) | 1,462 (1,433 to 1,772) | 13 (12 to 15) | 1,277 |
+| With `gptokeyb2` (10 and 11) | 1,447 (1,428 to 1,499) | 14 (12 to 16) | 1,268 |
+
+The menu's column is the time of its ready file. The first press it answered came at 19 to 21 ms, five times out of five. Every save was whole, the panel had
+a picture in every look, and the port's sound was silent from the first look at 78 ms on while the volume stayed as it was.
+
+While a port was still closing, with two kinds of ports: the same port chosen again waited and found the whole save; the exit buttons pressed again changed
+nothing for the port, but opened a page in the menu, which it now leaves out; with the lid shut the screen went dark after 135 ms and the processor stayed
+awake until the save was done; with `bird-scope exit` killed the next start took over; a port that hangs was ended after 4.2 s. A restart asked for while a port had written 0.15 of 1 MB waited 2.9 s for the rest, and the save was whole
+after it (once).
+
+**Measured on C** (build 21, by hand, four times with two real ports): the menu's picture was on the panel 12.1 to 18.7 ms after the port lost the display, with
+no picture between the two, and the ports lived on and could take the display back. Not measured: from the buttons to a usable menu.
+
+`test-menu-first.py` runs the real owner and the real exit program through its twelve cases, `test-shutdown-open-game.py` restarts and switches off
+behind a closing port, `test-bird-gain.py` mutes with a real sound server, and `test-bird-kiosk.sh` asks the real compositor. What only a unit can show:
+the real panel, a real controller file, how the menu feels beside a port that saves, and memory with both open.
+
 ## Needs C
 
 1. `bird-return-latency.py -n 10 --auto-exit 8` for old and new, alternating,
@@ -367,7 +508,7 @@ measure what is left first.
    record must be gone.
 7. Read `content-exit-latest.log` after each. It must hold the request, the
    signal and `state=empty`.
-8. The build after 19, against 19: step 1's ten runs again. The gap from the chord to `provider` shows the shell's end.
+8. Build 20 or later, against 19: step 1's ten runs again. The gap from the chord to `provider` shows the shell's end.
    The probe uses `bird-scope exit` when the build has it.
 9. The new RetroArch against the last build's, each with and without `touch /run/bird/quick-close`, alternating, ten exits each: a Game Boy, an N64 and an arcade
    game, 60 Hz and one at 50 ([`run.sh exits`](../tools/a53/gaming-trial/README.md), which also says how long the panel had no picture). `black` must be 0 with the new
@@ -395,3 +536,8 @@ measure what is left first.
     build before. Then five exits each after `echo never >/sys/kernel/mm/transparent_hugepage/enabled`, and `madvise` to put it back: that
     shows what the large pages do. They must not make a single exit slower than the old range, which could happen when memory is in pieces: try it after an hour
     of play too. Resume must continue at the last picture every time.
+12. **Ports**: done on C, [above](#who-is-asked). Left: a port with a display program of its own, and one real port played, saved and left by a person.
+13. **[The menu first](#the-menu-first)**, with `touch /run/bird/menu-first`: the three ports of our own and two real ones, ten exits each, with and without it,
+    alternating. Milliseconds to the usable menu, every save whole, no black picture, the port's sound gone. Then, while one still closes: move through the menu,
+    choose the same game, choose another, take it back, close the lid, restart. Last, `kill -9` of `bird-scope exit`: the file must be gone within 20 s of the
+    next choice.

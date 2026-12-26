@@ -125,9 +125,11 @@ static void jy_date(int x, int y) {
         "July", "August", "September", "October", "November", "December"};
     struct ink_date now = ink_now();
     char text[40];
-    u32 length = append_number(text, 0U, now.day);
-    text[length++] = ' ';
+    u32 length = 0U;
     for (const char *m = months[(now.month - 1U) % 12U]; *m; m++) text[length++] = *m;
+    text[length++] = ' ';
+    length = append_number(text, length, now.day);
+    text[length++] = ',';
     text[length++] = ' ';
     length = append_number(text, length, now.year);
     text[length] = 0;
@@ -171,6 +173,7 @@ static void jy_front(void) {
         (void)jy_centre(lead ? &jy_mast : &jy_head, x + w / 2, y + (lead ? 26 : 17),
                         ink_title(at->label, words, sizeof(words)), ink, w - 10);
         int top = y + (lead ? 58 : 36);
+        if (lit) look_chosen(y, top);
         jy_rule(x + w / 2 - 20, x + w / 2 + 20, top - 4, 1);
         if (at->kind == MENU_KIND_PAGE) n = menu_page_rows(node, behind, &muted);
         else if (at->kind == MENU_KIND_LIST && list_known(at->target)) n = list_count(at->target);
@@ -259,8 +262,21 @@ static void jy_story(u32 item, const char *name) {
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) node = &menu_node[item & ITEM_INDEX];
     y = jy_headline(cx, JTOP + 18, name, x1 - x0 - 8);
     jy_rule(cx - 30, cx + 30, y - 10, 1);
+    struct game_facts facts;
+    char who[48], what[52], players[20];
+    int told = look_facts(&facts);
+    if (told) {
+        (void)join_facts(who, sizeof(who), facts.maker, ", ", facts.year);
+        (void)join_facts(what, sizeof(what), facts.genre, ". ",
+                         facts.players[0] ? ink_note(facts.players, players, sizeof(players)) : "");
+    }
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
-        jy_print(cx, y + 4, 260, 414 - y);
+        int room = 414 - y - (told ? 40 : 0);
+        jy_print(cx, y + 4, 260, room);
+        if (told) {
+            (void)jy_centre(&jy_note, cx, 405, who, INK_TEXT, x1 - x0);
+            (void)jy_centre(&jy_note, cx, 424, what, INK_SOFT, x1 - x0);
+        }
         return;
     }
     if (node && node->kind == MENU_KIND_PAGE)
@@ -283,7 +299,11 @@ static void jy_story(u32 item, const char *name) {
     } else {
         jy_greek(x0 + 164, y + 8, x1 - x0 - 168, 15, item * 7U);
     }
-    if (y + 160 < 410) {
+    if (told) {
+        jy_rule(cx - 30, cx + 30, y + 160, 1);
+        (void)jy_centre(&jy_note, cx, y + 184, who, INK_TEXT, x1 - x0);
+        (void)jy_centre(&jy_note, cx, y + 204, what, INK_SOFT, x1 - x0);
+    } else if (y + 160 < 410) {
         jy_greek(x0 + 8, y + 160, 150, (422 - y - 160) / 9, item * 3U + 1U);
         jy_greek(x0 + 170, y + 160, x1 - x0 - 174, (422 - y - 160) / 9, item * 5U + 2U);
     }
@@ -302,6 +322,7 @@ static void jy_index(u32 level) {
         const char *name = item_name(item), *value;
         char words[96];
         if (n) ink_fill(18, y - 1, 352, y, JGREY, 256U);
+        if (lit) look_chosen(y, y + JROW);
         if (!name) continue;
         muted = view == VIEW_MENU && row_is_muted(row);
         value = ink_row_value(item, &name);

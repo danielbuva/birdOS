@@ -9,8 +9,6 @@
   const CONVERTER_URL = "";
   // The side-by-side film, once it is published.
   const FILM_URL = "";
-  // Restart to menu, in milliseconds (site/CLAIMS.md, Numbers).
-  const RESTART = 1056;
   const $ = id => document.getElementById(id);
   const all = (q, root) => Array.from((root || document).querySelectorAll(q));
   const STILL = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -89,12 +87,12 @@
     const id = screen.look(), l = id && B.look(id), text = $("says-text"), note = $("says-note");
     $("console").dataset.mode = mode;
     if (!id) {
-      text.replaceChildren(said || "It works. Press the buttons, or the screen.");
+      text.replaceChildren(said);
       note.replaceChildren();
       return;
     }
     // One line. What a press did takes its place for as long as it holds.
-    const line = mode === "clip" ? "A recording. " + (STILL ? "A plays it." : "A pauses it.") : said || l.about.replace(/\.+$/, "") + ".";
+    const line = mode === "clip" ? "This is a recording. " + (STILL ? "Press A to play it." : "Press A to pause it.") : said || l.about.replace(/\.+$/, "") + ".";
     text.replaceChildren(h("b", null, B.pkgs[id].name), h("span", null, line));
     note.replaceChildren(...[l.art && credit(l), birdLooks.has(id) && h("a", { href: "#license-" + id }, "About this theme")].filter(Boolean));
   }
@@ -110,9 +108,16 @@
     else if (mode === "clip" && key !== "a") { const n = $("says-text"); n.classList.remove("nudge"); void n.offsetWidth; n.classList.add("nudge"); }
     return did;
   }
-  // On a phone the lid stays while the looks go by, and its buttons are out of sight.
-  const away = () => $("base").getBoundingClientRect().bottom < $("lid").getBoundingClientRect().bottom + 60;
-  const toTop = () => window.scrollTo({ top: 0, behavior: STILL ? "auto" : "smooth" });
+  // Safari can start a selection beside what can't be selected. None starts while the handheld is held.
+  function keepUnselected(parts) {
+    let held = false;
+    parts.forEach(p => {
+      p.addEventListener("pointerdown", () => { held = true; });
+      p.addEventListener("contextmenu", e => { if (!e.target.closest("a")) e.preventDefault(); });
+    });
+    ["pointerup", "pointercancel"].forEach(n => window.addEventListener(n, () => { held = false; }, true));
+    document.addEventListener("selectstart", e => { if (held) e.preventDefault(); });
+  }
   function wireConsole() {
     const KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "a", " ": "a", Backspace: "b", Escape: "b", x: "x", y: "y", l: "l1", r: "r1" };
     const box = $("screen");
@@ -124,21 +129,19 @@
       press(key, down);
       e.preventDefault();
     }));
-    // Out of sight of its buttons, the lid says so and all of it goes back up to them, with the strip above it.
-    const pinned = () => { $("up").hidden = !away(); };
-    window.addEventListener("scroll", pinned, { passive: true });
-    window.addEventListener("resize", pinned);
-    pinned();
-    $("lid").addEventListener("click", () => { if (away()) toTop(); });
     box.addEventListener("click", e => {
-      if (away()) return;
       const r = box.getBoundingClientRect();
       if (said) { said = ""; drawSays(); }
       screen.tap((e.clientX - r.left) * 720 / r.width, (e.clientY - r.top) * 480 / r.height);
       if (mode === "menu") { drawSays(); $("says-sr").textContent = menu.says(); }
     });
-    // A button answers when it goes down. Held, a direction repeats.
-    all("[data-key]").forEach(b => {
+    keepUnselected([$("lid"), $("base"), $("says")]);
+    const arrows = name => mode === "menu" && /^(up|down|left|right)$/.test(name);
+    all("#base .dpad, #base .faces").forEach(c => birdPad(c, press, arrows));
+    // From the keyboard or a screen reader there is only a click.
+    all("[data-key]").forEach(b => b.addEventListener("click", e => { if (e.detail === 0) { press(b.dataset.key, true); press(b.dataset.key, false); } }));
+    // The small buttons along the top. The page can still be scrolled from them.
+    all("#base .more-keys [data-key]").forEach(b => {
       // "down": told the screen. "wait": a finger is there, and may still turn out to be scrolling the page.
       let timer = 0, state = "", from = 0;
       const name = b.dataset.key;
@@ -146,7 +149,6 @@
         clearTimeout(timer);
         state = "down";
         press(name, true);
-        if (mode === "menu" && /^(up|down|left|right)$/.test(name)) { const again = () => { press(name, true); timer = setTimeout(again, 110); }; timer = setTimeout(again, 380); }
       };
       const up = () => { clearTimeout(timer); b.classList.remove("down"); if (state === "down") { state = ""; press(name, false); } state = ""; };
       b.addEventListener("pointerdown", e => {
@@ -154,7 +156,8 @@
         up();
         b.classList.add("down");
         try { b.setPointerCapture(e.pointerId); } catch (x) { /* it left already */ }
-        if (e.pointerType !== "touch") { down(); return; }
+        // The page never scrolls from the D-pad or a face button (site.css), so those answer at once.
+        if (e.pointerType !== "touch" || b.closest(".dpad, .faces")) { down(); return; }
         state = "wait"; from = e.clientY;
         timer = setTimeout(down, 90);
       });
@@ -167,9 +170,6 @@
         timer = setTimeout(up, 60);
       });
       b.addEventListener("pointercancel", up);
-      b.addEventListener("contextmenu", e => e.preventDefault());
-      // From the keyboard or a screen reader there is only a click.
-      b.addEventListener("click", e => { if (e.detail === 0) { press(name, true); press(name, false); } });
     });
   }
 
@@ -192,7 +192,7 @@
   // Picked with a mouse, a look has the keyboard at once.
   function wear(id, e) {
     if (e && e.detail && matchMedia("(hover: hover)").matches) $("screen").focus({ preventScroll: true });
-    if (!B.wear(id)) { said = "Too many apps for this theme. Take one off first."; drawSays(); }
+    if (!B.wear(id)) { said = "There\u2019s no room for this theme with so many apps. Remove an app first."; drawSays(); }
   }
   function drawLooks() {
     const q = $("look-find").value.trim().toLowerCase(), open = !$("find").hidden;
@@ -203,9 +203,9 @@
     const tile = (id, name, src) => kept("l-" + id, on === id, () => h("button", { type: "button", class: "tile", "data-k": "l-" + id, onclick: e => wear(id, e) },
       h("img", { src, alt: "", width: 360, height: 240, loading: "lazy" }), h("span", null, name), id && B.look(id).art && h("small", null, "Art: " + B.look(id).art)));
     redraw($("look-tiles"), !asked && tile("", "Original", "menu.png"), shown.map(id => tile(id, B.pkgs[id].name, B.look(id).picture)),
-      !list.length && h("p", null, "No theme like that. ", h("a", Object.assign({ href: DISCORD_URL }, ext), "Ask for it")));
+      !list.length && h("p", null, "No themes match your search. ", h("a", Object.assign({ href: DISCORD_URL }, ext), "Request one")));
     $("look-more").hidden = asked || few >= list.length;
-    $("look-more").textContent = open ? "More" : "All " + (B.looks().length + 1);
+    $("look-more").textContent = open ? "Show more" : "Show all " + (B.looks().length + 1);
     redraw($("look-tags"), TAGS.concat(KINDS[tag] ? [[tag, KINDS[tag]]] : []).map(t => h("button", { type: "button", class: "chip", "data-k": "t-" + t[0], "aria-pressed": String(tag === t[0]), onclick: () => { tag = tag === t[0] ? "" : t[0]; drawLooks(); } }, t[1])));
   }
   function moreLooks() {
@@ -218,10 +218,10 @@
   }
 
   // ---------- What it plays ----------
-  const LINES = { "ultra-minimal": "The classics, music and video", standard: "Also PSP, DS, arcade, ports and books", full: "Also point-and-click adventures", custom: "Pick one by one" };
-  const DESC = { books: "EPUB and PDF", arcade: "Neo Geo, CPS, MAME and more", psp: "With PPSSPP", nds: "Add your own DraStic", portmaster: "PC games made to fit. Needs Wi-Fi", "port-compat": "Some need it: Shovel Knight, Super Meat Boy, Iconoclasts", scummvm: "Point-and-click adventures",
-    "scummvm-cjk": "Letters for games in these languages", "scummvm-ultima": "For five of the Ultima games" };
-  const NAMES = { books: "Books", portmaster: "Ports", "scummvm-cjk": "Japanese, Chinese, Korean", "scummvm-ultima": "Ultima" };
+  const LINES = { "ultra-minimal": "Classic consoles, music and video", standard: "Adds PSP, DS, arcade, ports and books", full: "Adds point-and-click adventure games", custom: "Choose every option" };
+  const DESC = { books: "Read EPUB, PDF and comics", arcade: "Neo Geo, CPS, MAME and more", psp: "Uses the PPSSPP emulator", nds: "Requires a copy of DraStic", "nds-dsperate": "Open-source DS emulator", portmaster: "PC games adapted for handhelds. Needs Wi-Fi", "port-compat": "Needed by some ports, such as Shovel Knight, Super Meat Boy and Iconoclasts", scummvm: "Point-and-click adventure games",
+    "scummvm-cjk": "Fonts for ScummVM games in these languages", "scummvm-ultima": "Data for five of the Ultima games" };
+  const NAMES = { books: "Books", nds: "DS with DraStic", "nds-dsperate": "DS with DSperate", portmaster: "Ports", "scummvm-cjk": "Japanese, Chinese, Korean", "scummvm-ultima": "Ultima" };
   let counted = 0, countTimer = 0, moreOpen = false;
   // The best known ones stay in sight, under their short names.
   const FRONT = { "core-gambatte": "Game Boy", "core-mgba": "Game Boy Advance", "core-nestopia": "NES", "core-snes9x": "SNES",
@@ -232,59 +232,104 @@
     $("count").textContent = counted;
   }
   const toggle = (k, name, desc, on, run, under) => h("label", { class: "switch" + (under ? " under" : "") }, h("span", null, h("b", null, name), h("small", null, desc)), h("input", { type: "checkbox", role: "switch", "data-k": k, checked: on, onchange: e => run(e.target.checked) }));
+  function drawStart() {
+    const now = B.chosen(), ids = B.catalog.presets.map(p => p.id).concat("custom");
+    redraw($("choices"), ids.map(id => h("button", { type: "button", class: "choice", "data-k": "p-" + id, "aria-pressed": String(now === id), onclick: () => B.choose(id) },
+      h("b", null, id === "custom" ? "Custom" : B.presetName(id)), h("span", null, LINES[id] || ""))));
+    $("skipline").hidden = step !== "start" || now === "custom";
+  }
   function drawPlays() {
-    const now = B.chosen(), ids = B.catalog.presets.map(p => p.id).concat("custom"), mine = B.mySystems();
-    count(mine.length);
-    redraw($("choices"), ids.map(id => h("button", { type: "button", class: "choice", "data-k": "p-" + id, "aria-pressed": String(now === id), onclick: () => B.choose(id) }, h("b", null, id === "custom" ? "Custom" : B.presetName(id)), h("span", null, LINES[id] || ""))));
-    $("extras").hidden = now !== "custom";
-    $("see-all").hidden = now === "custom";
-    if (now !== "custom") return;
+    count(B.mySystems().length);
     const one = o => toggle("x-" + o.id, NAMES[o.id] || o.name, DESC[o.id] || o.desc || "", B.S.sel.has(o.id), on => B.part(o.id, on), B.UNDER[o.id]);
     const how = o => o.id === "nds" && h("p", { class: "fine how" }, h("a", { href: "#q-drastic" }, "How to add DraStic"));
+    redraw($("extras"), B.catalog.options.filter(o => !B.UNDER[o.id] || B.S.sel.has(B.UNDER[o.id]) || B.S.sel.has(o.id)).flatMap(o => [one(o), how(o)]));
     // The small emulators are on every card: ticked, with nothing to press. "included" is for who can't see the tick.
     const all = B.catalog.emulators || [], mark = name => h("li", null, name, h("span", { class: "sr" }, ", included"));
     const marks = names => h("ul", { class: "included", "aria-label": "Included" }, names.map(mark));
     const front = Object.keys(FRONT).filter(id => all.some(e => e.id === id)).map(id => FRONT[id]);
     const rest = all.filter(e => !FRONT[e.id]).map(e => e.name).sort((a, b) => a.localeCompare(b));
-    redraw($("extras"), B.catalog.options.filter(o => !B.UNDER[o.id] || B.S.sel.has(B.UNDER[o.id]) || B.S.sel.has(o.id)).flatMap(o => [one(o), how(o)]),
-      all.length && h("div", { id: "included" }, marks(front),
-        h("details", { class: "included-more", open: moreOpen, ontoggle: e => { moreOpen = e.target.open; } },
-          h("summary", { "data-k": "more-included", "aria-label": rest.length + " more included" }, h("span", null, "+" + rest.length), h("span", null, "\u2212" + rest.length)),
-          marks(rest))));
+    redraw($("always"), all.length && h("div", { id: "included" }, marks(front),
+      h("details", { class: "included-more", open: moreOpen, ontoggle: e => { moreOpen = e.target.open; } },
+        h("summary", { "data-k": "more-included" }, h("span", null, "Show " + rest.length + " more"), h("span", null, "Show fewer")),
+        marks(rest))));
   }
 
-  // ---------- A little more ----------
-  const START = ["photos", "playtime", "radio", "scraper", "clock", "file-transfer"];
-  let allApps = false;
-  function drawMore() {
-    const S = B.S, mine = B.myApps(), ids = B.apps(), good = START.filter(id => ids.includes(id) && B.pkgs[id].picture);
-    $("apps-is").textContent = mine.length ? mine.length < 3 ? words(mine.map(id => B.pkgs[id].name)) : mine.length + " picked" : "None yet";
-    const set = (id, on) => { const ok = B.app(id, on); $("app-warn").textContent = ok ? "" : "That is as many as one card holds. Take one off first."; if (!ok) drawMore(); };
-    redraw($("app-tiles"), good.map(id => kept("a-" + id, S.apps.has(id), () => h("button", { type: "button", class: "tile", "data-k": "a-" + id, onclick: () => set(id, !B.S.apps.has(id)) },
-      h("img", { src: B.pkgs[id].picture, alt: "", width: 720, height: 480, loading: "lazy" }), h("span", null, B.pkgs[id].name), h("small", null, B.pkgs[id].about)))));
-    const rest = ids.filter(id => !good.includes(id)).sort((a, b) => B.pkgs[a].name.localeCompare(B.pkgs[b].name));
-    redraw($("app-rest"), (allApps ? rest : rest.filter(id => S.apps.has(id))).map(id => toggle("a-" + id, B.pkgs[id].name, B.pkgs[id].about + (B.pkgs[id].needs.includes("wifi") ? ". Uses Wi-Fi" : ""), S.apps.has(id), on => set(id, on))));
-    $("app-more").hidden = allApps || !rest.length;
-    $("app-more").textContent = "All " + ids.length + " apps";
-
+  // ---------- Apps and preferences ----------
+  const GROUPS = [["play", "Games"], ["listen", "Music"], ["watch", "Video"], ["read", "Reading"], ["create", "Creative"], ["tools", "Tools"], ["manage", "Saves, files and settings"]];
+  function drawApps() {
+    const S = B.S, ids = B.apps();
+    const set = (id, on) => { const ok = B.app(id, on); $("app-warn").textContent = ok ? "" : "You\u2019ve reached the limit for apps. Remove one first."; if (!ok) drawApps(); };
+    const tile = id => {
+      const p = B.pkgs[id], wifi = p.needs.includes("wifi");
+      return kept("a-" + id, S.apps.has(id), () => h("button", { type: "button", class: "tile", "data-k": "a-" + id, onclick: () => set(id, !B.S.apps.has(id)) },
+        p.picture ? h("img", { src: p.picture, alt: "", width: 720, height: 480, loading: "lazy" }) : h("i", { class: "blank", "aria-hidden": "true" }, p.name),
+        h("span", null, p.name), h("small", null, p.about + (wifi && !/Wi-Fi/.test(p.about) ? ". Needs Wi-Fi" : ""))));
+    };
+    const known = GROUPS.map(g => g[0]);
+    redraw($("app-groups"), GROUPS.map(([root, title]) => {
+      const mine = ids.filter(id => (known.includes(B.pkgs[id].roots[0]) ? B.pkgs[id].roots[0] : "tools") === root).sort((a, b) => B.pkgs[a].name.localeCompare(B.pkgs[b].name));
+      if (!mine.length) return null;
+      const t = groups[root] = groups[root] || h("section", null, h("h2", null, title), h("div", { class: "tiles" }));
+      redraw(t.lastChild, mine.map(tile));
+      return t;
+    }));
+  }
+  const groups = {};
+  function drawPrefs() {
+    const S = B.S, mine = B.myApps();
     const roots = new Set(mine.flatMap(id => B.pkgs[id].roots)), root = id => B.catalog.menu.roots.find(r => r.id === id).name;
-    $("home").hidden = !B.offer.parts.menu;
-    $("home-is").textContent = B.usual() ? "Usual order" : root(S.tiles[0]) + " first";
+    $("home-screen").hidden = !B.offer.parts.menu;
     $("tiles-reset").hidden = B.usual();
+    // Games first or systems first has its own Home, so the tiles are only for Everything.
+    $("own-home").hidden = !!S.home;
+    redraw($("homes"), [""].concat(B.catalog.menu.homes).map(id => h("button", { type: "button", class: "choice", "data-k": "h-" + (id || "all"), "aria-pressed": String(S.home === id), onclick: () => { S.home = id; B.changed(); } }, h("b", null, HOMES[id][0]), h("span", null, HOMES[id][1]))));
     // Every place there is. The first ones are on the home screen, the rest are not.
+    const must = B.catalog.menu.fixed;
     const many = S.tiles.length, all = S.tiles.concat(B.catalog.menu.roots.map(r => r.id).filter(id => !S.tiles.includes(id)));
     redraw($("tiles"), all.map((id, i) => h("li", { class: i < many ? "" : "off" },
       h("span", { class: "grip", "aria-hidden": "true", onpointerdown: e => drag(e, all, i) }),
       h("span", { class: "what" }, h("b", null, root(id)), h("small", null, i >= many ? "Not shown" : ["create", "tools"].includes(id) && !roots.has(id) ? "Empty" : "")),
       h("button", { type: "button", "data-k": "u-" + id, "aria-label": root(id) + " up", disabled: !i || i > many, onclick: () => place(all, i, i - 1) }, "\u2191"),
-      h("button", { type: "button", "data-k": "d-" + id, "aria-label": root(id) + " down", disabled: i >= many || i === many - 1 && (all.length === many || B.catalog.menu.fixed.includes(id)), onclick: () => place(all, i, i + 1) }, "\u2193"))));
-
+      h("button", { type: "button", "data-k": "d-" + id, "aria-label": root(id) + " down", disabled: i >= many || i === many - 1 && (all.length === many || must.includes(id)), onclick: () => place(all, i, i + 1) }, "\u2193"),
+      h("button", { type: "button", "data-k": "t-" + id, "aria-label": (i < many ? "Take " + root(id) + " off Home" : "Add " + root(id) + " to Home"), disabled: i < many ? must.includes(id) || many <= 2 : many >= 18, onclick: () => shown(id, i >= many) }, i < many ? "\u2212" : "+"))));
+    $("pads").hidden = !B.offer.parts.menu;
+    const at = B.catalog.menu.controllers.find(c => c.id === S.buttons);
+    const choice = (key, on, name, picture, act) => h("button", { type: "button", class: "choice", "data-k": key, "aria-pressed": String(on), onclick: () => { act(); B.changed(); } }, picture, h("b", null, name));
+    redraw($("controllers"), B.catalog.menu.controllers.map(c => choice("c-" + c.id, c === at, PADS[c.id].name, pad(c.id, c.styles[0]), () => { if (c !== at) { S.buttons = c.id; S.letters = c.styles[0]; } })));
+    redraw($("button-styles"), at.styles.map(id => choice("y-" + id, S.letters === id, STYLES[id], pad(at.id, id), () => { S.letters = id; })));
+    $("yes-back").textContent = "Press the " + PADS[at.id].open + " button to open and the " + PADS[at.id].back + " button to go back.";
     const can = B.tongues();
     $("language").hidden = !can.length;
-    $("language-is").textContent = B.tongue(S.start);
     redraw($("tongues"), [""].concat(can).map(c => h("button", { type: "button", class: "choice", "data-k": "s-" + c, lang: c || "en", "aria-pressed": String(S.start === c), onclick: () => B.speak(c) }, h("b", null, B.tongue(c)))));
   }
-
+  // The four face buttons as they sit on the handheld: top, right, bottom, left. Each is its letter and its color.
+  const RED = "#d63639", BLUE = "#2e5bcc", GREEN = "#47bd69", YELLOW = "#ffd43d", GREY = "#b0b2bd", PINK = "#ea80bc";
+  const PADS = {
+    nintendo: { name: "Nintendo", open: "right", back: "bottom", letters: ["X", "A", "B", "Y"], colors: [BLUE, RED, YELLOW, GREEN] },
+    xbox: { name: "Xbox", open: "bottom", back: "right", letters: ["Y", "B", "A", "X"], colors: [YELLOW, RED, GREEN, BLUE] },
+    playstation: { name: "PlayStation", open: "bottom", back: "right", letters: ["\u25b3", "\u25cb", "\u2715", "\u25a1"], colors: [GREEN, RED, BLUE, PINK] },
+    dreamcast: { name: "Dreamcast", open: "bottom", back: "right", letters: ["Y", "B", "A", "X"], colors: [GREEN, BLUE, RED, YELLOW] },
+    gamecube: { name: "GameCube", open: "bottom", back: "left", letters: ["Y", "X", "A", "B"], colors: [GREY, GREY, GREEN, RED] },
+    neogeo: { name: "Neo Geo", open: "bottom", back: "right", letters: ["D", "B", "A", "C"], colors: [BLUE, YELLOW, RED, GREEN] }
+  };
+  const HOMES = { "": ["Everything", "A tile for each section of the menu"], games: ["Games", "Recent and favorite games first"], systems: ["Systems", "A tile for each system with games"] };
+  const STYLES = { plain: "Plain", colour: "Color", purple: "Purple", "no-letters": "No letters" };
+  function pad(id, style) {
+    const p = PADS[id], purple = ["#b3a5da", "#6046a1", "#6046a1", "#b3a5da"];
+    const colors = style === "plain" ? null : style === "purple" ? purple : p.colors;
+    return h("span", { class: "pad", "aria-hidden": "true" }, p.letters.map((l, i) => {
+      const dot = h("i", null, style === "no-letters" ? "" : l);
+      if (colors) { dot.style.background = colors[i]; dot.style.color = [YELLOW, GREEN, GREY, PINK, "#b3a5da"].includes(colors[i]) ? "#16181d" : "#fff"; }
+      return dot;
+    }));
+  }
+  // A new tile goes just before Settings, as on the handheld.
+  function shown(id, on) {
+    const tiles = B.S.tiles.filter(t => t !== id), at = tiles.indexOf("manage");
+    if (on) tiles.splice(at < 0 ? tiles.length : at, 0, id);
+    B.S.tiles = tiles;
+    B.changed();
+  }
   // What has to stay on the home screen takes its last place rather than fall off.
   function place(all, from, to) {
     const now = all.slice(), many = B.S.tiles.length, must = B.catalog.menu.fixed;
@@ -317,18 +362,6 @@
     grip.addEventListener("pointermove", move);
     ["pointerup", "pointercancel"].forEach(n => grip.addEventListener(n, end));
   }
-  // One group at a time. What was pressed stays under the finger when a long one above it closes.
-  function wireFolds() {
-    const folds = all(".folds > details");
-    folds.forEach(d => d.firstElementChild.addEventListener("click", e => {
-      if (d.open) return;
-      e.preventDefault();
-      const was = d.getBoundingClientRect().top;
-      folds.forEach(o => { o.open = o === d; });
-      window.scrollBy({ top: d.getBoundingClientRect().top - was, behavior: "instant" });
-    }));
-  }
-
   // ---------- Your build ----------
   const buildName = () => B.S.name || B.kind() + (B.S.look && B.pkgs[B.S.look] ? " with " + B.pkgs[B.S.look].name : "");
   let posterTurn = 0;
@@ -365,7 +398,7 @@
   let later = 0;
   const paintLater = (draw, pic) => { clearTimeout(later); later = setTimeout(() => draw(pic), 700); };
   function savePicture() {
-    const failed = () => { $("build-warn").textContent = "This browser didn't allow it. A screenshot works too."; };
+    const failed = () => { $("build-warn").textContent = "Your browser didn\u2019t allow saving. You can take a screenshot instead."; };
     const done = b => {
       if (!b) { failed(); return; }
       const file = new File([b], "my-build.png", { type: "image/png" });
@@ -385,7 +418,7 @@
   function share(from) {
     if (!navigator.share) { copy(from, B.link()); return; }
     let p;
-    try { p = navigator.share({ title: buildName(), text: "My handheld. Open it, change it, make it yours.", url: B.link() }); } catch (e) { p = Promise.reject(e); }
+    try { p = navigator.share({ title: buildName(), text: "Here\u2019s my birdOS setup. Open it and change anything you like.", url: B.link() }); } catch (e) { p = Promise.reject(e); }
     p.catch(e => { if (e.name !== "AbortError") copy(from, B.link()); });
   }
 
@@ -394,9 +427,9 @@
   let imageProblem = "";
   const notYet = id => !!B.image && !(B.image.apps && B.image.apps[id]);
   function cannot() {
-    if (typeof CompressionStream !== "function" || !(window.crypto && crypto.subtle)) return "This browser can't make the card file. Use a current Chrome, Edge, Firefox or Safari.";
-    if (!B.image) return imageProblem || "The card's parts aren't available right now.";
-    return room() < 0 ? "Too big for the card size you picked, below." : "";
+    if (typeof CompressionStream !== "function" || !(window.crypto && crypto.subtle)) return "This browser can\u2019t create the card file. Use the latest Chrome, Edge, Firefox or Safari.";
+    if (!B.image) return imageProblem || "The files for your card aren\u2019t available right now.";
+    return room() < 0 ? "This setup is too big for the SD card size chosen below." : "";
   }
   function getImage() {
     imageProblem = "";
@@ -412,14 +445,14 @@
       Object.keys(catalog.packs).forEach(p => { catalog.packs[p].download_bytes = sizes[p]; });
       Object.keys(plan.apps || {}).forEach(id => { plan.apps[id].size = sizes["app:" + id]; });
       B.image = plan;
-    })).catch(() => { imageProblem = "The card's parts can't be reached right now."; });
+    })).catch(() => { imageProblem = "The files for your card can\u2019t be downloaded right now."; });
   }
   // A dropped connection or a busy server gets two more tries.
   function getPart(file, tries) {
     if (job.cancelled) return Promise.reject(new Error("cancelled"));
     return fetch("card/" + file).then(r => {
       if (r.ok) return r.arrayBuffer();
-      const e = new Error("A part could not be fetched (" + r.status + ").");
+      const e = new Error("A file couldn\u2019t be downloaded (" + r.status + ").");
       e.final = r.status < 500 && r.status !== 429;
       throw e;
     }).catch(e => {
@@ -432,6 +465,7 @@
     const texts = { choices: birdPlans.choiceFile(Object.keys(image.packs), packs, B.hidden()), tiles: S.tiles.join(" ") + "\n" };
     if (image.languages) texts.language = S.start;
     if (image.apps) texts.list = birdCompose.apps(image, apps);
+    Object.entries(B.words()).forEach(([file, word]) => { if (image[file]) texts[file] = word; });
     if (image.look) texts.look = apps.includes(S.look) ? S.look : "";
     const chosen = packs.concat(apps.map(id => "app:" + id), image.languages ? [...S.langs].map(c => "lang:" + c) : []);
     return birdCompose.compose(image, chosen, texts, file => getPart(file, 2), (done, total) => { job.done = done; job.total = total; drawJob(); });
@@ -460,56 +494,75 @@
   }
 
   const room = () => B.room(Number($("card-size").value));
-  function drawBuild() {
-    const S = B.S, real = B.real(), acts = [], fine = [], warn = $("build-warn");
-    const btn = (k, label, run, quiet) => h("button", { type: "button", class: "btn" + (quiet ? " quiet" : ""), "data-k": k, onclick: run }, label);
-    // Both words are in the button from the start, so nothing moves when they change.
-    const twice = label => h("span", { class: "twice" }, h("span", null, label), h("span", null, "Link copied"));
-    const about = size(B.total().file);
-    warn.textContent = "";
-    $("build-title").textContent = B.guest ? "Theirs" : "Yours";
+  const btn = (k, label, run, quiet) => h("button", { type: "button", class: "btn" + (quiet ? " quiet" : ""), "data-k": k, onclick: run }, label);
+  // Both words are in the button from the start, so nothing moves when they change.
+  const twice = label => h("span", { class: "twice" }, h("span", null, label), h("span", null, "Link copied"));
+  // The smallest card that takes this build and can still be updated.
+  const smallest = () => [8, 16, 32, 64, 128].find(g => B.room(g) >= B.updateRoom()) || 128;
+  function experimental() {
+    const sys = B.mySystems().filter(o => !B.tried(o.id)).length, apps = B.myApps().length, look = B.S.look ? 1 : 0;
+    return [sys && plural(sys, "system"), apps && plural(apps, "app"), look && "the theme"].filter(Boolean);
+  }
+  function drawReview() {
+    const S = B.S;
+    $("build-title").textContent = B.guest ? "Shared setup" : "Summary";
     document.querySelector(".name").hidden = B.guest;
     if (document.activeElement !== $("build-name")) $("build-name").value = S.name;
     $("link-row").hidden = true;
-    // The one place that says it with the notice closed.
-    if (!real) fine.push("Not out yet. Most of it has only run on computers. ", h("a", { href: "#q-experimental" }, "What we've tried"), " ", h("a", Object.assign({ href: DISCORD_URL }, ext), "Tell me when"));
-    if (B.guest) acts.push(btn("keep", "Make it mine", B.changed));
-    else if (!real) {
-      acts.push(btn("share", twice("Share it"), e => share(e.currentTarget)));
-      acts.push(PHONE ? btn("send", twice("Send to my computer"), e => send(e.currentTarget), true) : btn("save", "Save the picture", savePicture, true));
-    } else {
+    const others = B.myLooks().filter(id => id !== S.look).map(id => B.pkgs[id].name), n = B.hidden().length;
+    const have = B.myExtras().filter(id => !B.UNDER[id]), trying = experimental();
+    const row = (what, says, to) => [h("dt", null, what), h("dd", null, says), h("dd", { class: "edit" }, to && h("a", { href: "#make-" + to, "aria-label": "Change " + what.toLowerCase() }, "Change"))];
+    $("what-list").replaceChildren(...[
+      row("Handheld", "Anbernic RG34XX-SP"),
+      row("Preset", B.kind(), "start"),
+      row("Theme", (S.look ? B.pkgs[S.look].name : "Original") + (others.length ? ", and " + words(others) : ""), "look"),
+      row("Systems", plural(B.mySystems().length, "system") + ", music and video" + (have.length ? ". Also " + words(have.map(id => NAMES[id] || B.byId[id].name)) : ""), "games"),
+      row("Apps", words(B.myApps().map(id => B.pkgs[id].name)) || "None", "apps"),
+      row("Home screen", (S.home ? HOMES[S.home][0] + " first" : B.usual() ? "Default order" : "Custom order") + (n ? ", " + n + " menu items hidden" : "") + ". " + B.tongue(S.start), "prefs"),
+      (S.buttons !== B.catalog.menu.controllers[0].id || S.letters !== "plain") && row("Button layout", PADS[S.buttons].name + ", " + STYLES[S.letters].toLowerCase(), "prefs"),
+      row("Size", (B.image ? "" : "About ") + size(B.total().file) + ". Needs a card of " + smallest() + " GB or more"),
+      trying.length && [h("dt", null, "Experimental"), h("dd", null, words(trying) + " not fully tested yet. "), h("dd", { class: "edit" }, h("a", { href: "#q-experimental" }, "What does this mean?"))]
+    ].filter(Boolean).flat());
+    if (n) $("what-list").append(h("dd", null, h("button", { type: "button", class: "linkish", onclick: () => { S.hide.clear(); B.changed(); } }, "Show hidden menu items")));
+    const left = room();
+    $("room").textContent = left < 0 ? "This card is " + size(-left) + " too small for your setup." : "About " + (left / 1e9).toFixed(left < 1e11 ? 1 : 0) + " GB will be free.";
+    redraw($("review-acts"), B.guest ? btn("keep", "Change this setup", B.changed) : [btn("share", twice("Copy link"), e => copy(e.currentTarget, B.link()), true)],
+      btn("save", "Save image", savePicture, true));
+  }
+  // The code to type on the computer. code.js gives it; without it the link does the work.
+  const code = () => { try { return window.birdCode && codes ? window.birdCode.encode(B.text(), codes) : ""; } catch (e) { return ""; } };
+  function ticket() {
+    const c = code();
+    return h("div", { class: "ticket" }, c && h("small", null, "Your code"), c && h("strong", null, c),
+      h("p", { class: "acts" }, btn("copy", twice(c ? "Copy the link instead" : "Copy link"), e => copy(e.currentTarget, B.link()), true)));
+  }
+  function drawReady() {
+    const real = B.real(), acts = [], fine = [];
+    $("ready-says").textContent = PHONE ? "Open this page on your computer. birdOS Installer will ask for " + (code() ? "your code." : "your link.") : "Download birdOS Installer and enter " + (code() ? "your code." : "your link.");
+    redraw($("ticket"), ticket());
+    if (PHONE) acts.push(btn("send", twice("Send to my computer"), e => send(e.currentTarget)));
+    else acts.push(CONVERTER_URL ? h("a", { class: "btn", "data-k": "installer", href: CONVERTER_URL }, "Download the installer")
+      : btn("installer", "Download the installer", () => { $("build-fine").replaceChildren("Coming soon. We\u2019ll announce it on ", h("a", Object.assign({ href: DISCORD_URL }, ext), "Discord"), "."); }));
+    if (real) {
       const no = cannot(), stale = job.state === "done" && job.of !== B.text();
       if (job.state === "making") acts.push(btn("stop", "Cancel", () => { job.cancelled = true; }, true));
-      else if (job.state === "done" && !stale) {
-        acts.push(h("a", { class: "btn", "data-k": "get", href: job.url, download: "birdOS-" + B.offer.version + ".img.gz", onclick: () => window.removeEventListener("beforeunload", keepOpen) }, "Download my card"));
-        fine.push("Then ", h("a", { href: "#install" }, "put it on a card"), ".");
-      } else {
-        if (job.state === "failed") warn.textContent = job.why + " Your choices are kept.";
-        if (no) { warn.textContent = no; acts.push(btn("again", "Look again", () => getImage().then(() => { B.refresh(); draw(); }))); }
-        else if (PHONE) acts.push(btn("send", twice("Send to my computer"), e => send(e.currentTarget)), btn("make", "Make it here", makeCard, true));
-        else acts.push(btn("make", stale ? "Make it again" : "Make my card", makeCard));
-        const out = [...S.apps].filter(id => B.pkgs[id] && notYet(id)).map(id => B.pkgs[id].name);
-        if (!no) fine.push(h("a", { href: "#q-experimental" }, "What we've tried"), " One file, " + about + "." + (out.length ? " Not in this release yet: " + words(out) + "." : ""));
+      else if (!B.image) { fine.push(no); acts.push(btn("again", "Try again", () => getImage().then(() => { B.refresh(); draw(); }), true)); }
+      else if (job.state === "done" && !stale) acts.push(h("a", { class: "btn quiet", "data-k": "get", href: job.url, download: "birdOS-" + B.offer.version + ".img.gz", onclick: () => window.removeEventListener("beforeunload", keepOpen) }, "Download card file"));
+      else {
+        if (job.state === "failed") fine.push(job.why + " Your choices are saved. ");
+        if (no) fine.push(no);
+        else {
+          const out = [...B.S.apps].filter(id => B.pkgs[id] && notYet(id)).map(id => B.pkgs[id].name);
+          acts.push(btn("make", stale ? "Create the card file again" : "Create the card file only", makeCard, true));
+          fine.push("The card file is " + size(B.total().file) + "." + (out.length ? " Not included in this release yet: " + words(out) + "." : ""));
+        }
       }
-      if (job.state !== "making") acts.push(btn("share", twice("Share it"), e => share(e.currentTarget), true));
     }
     redraw($("build-acts"), acts);
     $("build-fine").replaceChildren(...fine);
     drawJob();
-    // What is in it, one tap away.
-    const others = B.myLooks().filter(id => id !== S.look).map(id => B.pkgs[id].name), n = B.hidden().length;
-    const have = B.myExtras().filter(id => !B.UNDER[id]);
-    const row = (what, says, to) => [h("dt", null, what), h("dd", null, says, to && " ", to && h("a", { href: "#" + to }, "Change"))];
-    $("what-list").replaceChildren(...[row("Theme", (S.look ? B.pkgs[S.look].name : "Original") + (others.length ? ", and " + words(others) : ""), "looks"),
-      row("Plays", plural(B.mySystems().length, "system") + ", music and video" + (have.length ? ". With " + words(have.map(id => NAMES[id] || B.byId[id].name)) : ""), "plays"),
-      row("Apps", words(B.myApps().map(id => B.pkgs[id].name)) || "None", "apps"),
-      row("Home", (B.usual() ? "Usual order" : "Your order") + (n ? ", " + plural(n, "menu entry").replace("entrys", "entries") + " hidden" : ""), "home-screen"),
-      row("Language", B.tongue(S.start), "language"),
-      row("Size", (B.image ? "" : "About ") + about + (!B.image && S.apps.size ? ", and a little for themes and apps" : ""))].flat());
-    if (n) $("what-list").append(h("dd", null, h("button", { type: "button", class: "linkish", onclick: () => { S.hide.clear(); B.changed(); } }, "Show hidden entries again")));
-    const left = room();
-    $("room").textContent = left < 0 ? "Too big by " + size(-left) + "." : "leaves about " + (left / 1e9).toFixed(left < 1e11 ? 1 : 0) + " GB. Keep " + (B.updateRoom() / 1e9).toFixed(1) + " GB free for updates.";
   }
+  function drawBuild() { if (step === "ready") drawReady(); else drawReview(); }
   // The phone's own way to send a link, to oneself.
   function send(from) {
     const link = B.link() + "&to=me";
@@ -517,68 +570,49 @@
     navigator.share({ title: buildName(), url: link }).catch(e => { if (e.name !== "AbortError") copy(from, link); });
   }
   function drawHello() {
-    $("hello").textContent = B.guest ? B.S.name || "Somebody made you this" : HELLO;
     const back = B.before(), box = $("guest");
-    box.hidden = !B.guest;
-    if (B.guest) redraw(box, h("p", null, "Sent to you. Change anything and it's yours."), h("p", { class: "acts" }, h("button", { type: "button", class: "btn", "data-k": "mine", onclick: B.changed }, "Make it mine"),
+    box.hidden = !B.guest && !B.gone;
+    if (B.guest) redraw(box, h("p", null, (B.S.name ? B.S.name + ". " : "") + "Someone shared this setup with you. You can change anything in it."), h("p", { class: "acts" }, h("button", { type: "button", class: "btn", "data-k": "mine", onclick: B.changed }, "Make it mine"),
       back && h("button", { type: "button", class: "btn quiet", "data-k": "back", onclick: B.goBack }, "Back to my own")));
-    else if (B.gone) { box.hidden = false; redraw(box, h("p", null, plural(B.gone, "choice") + " in that link " + (B.gone === 1 ? "isn't" : "aren't") + " here any more.")); }
+    else if (B.gone) redraw(box, h("p", null, plural(B.gone, "choice") + " in that link " + (B.gone === 1 ? "is" : "are") + " no longer available."));
   }
-  const HELLO = $("hello").textContent;
-
   // Everything that shows a choice, after one changed.
   let worn = null;
   function draw() {
     menu.set(B.menuState());
     if (worn !== B.S.look) { worn = B.S.look; said = ""; screen.show(worn); repaint(); }
-    drawHello(); drawLooks(); drawPlays(); drawMore(); drawPoster(); drawBuild();
+    drawHello(); drawStep();
     // The card's list can arrive after the text is open.
     if (reading === "q-update") drawUpdate();
   }
+  // Only the step in sight is drawn.
+  function drawStep() {
+    if (step === "start") drawStart();
+    else { $("skipline").hidden = true; }
+    if (step === "look") drawLooks();
+    else if (step === "games") drawPlays();
+    else if (step === "apps") drawApps();
+    else if (step === "prefs") drawPrefs();
+    else if (step === "review") { drawPoster(); drawReview(); }
+    else if (step === "ready") drawReady();
+    if (place_ === "install") drawInstall();
+  }
 
-  // ---------- Bring your games ----------
+  // ---------- We convert your card ----------
   function wireMove() {
-    const from = ["muOS", "Knulli", "ROCKNIX", "Anbernic\u2019s own"], box = $("cards");
-    let turn = 0;
-    const go = name => {
-      $("old-card").textContent = name.replace("\u2019s own", "");
-      redraw($("from"), from.map(n => h("button", { type: "button", class: "chip", "data-k": n, "aria-pressed": String(n === name), onclick: () => go(n) }, n)));
-      const mine = ++turn;
+    const from = ["muOS", "Knulli", "ROCKNIX", "Anbernic", "Any games"], box = $("cards");
+    let turn = 0, timer = 0;
+    const go = () => {
+      $("old-card").textContent = from[turn % from.length];
+      // Back at once, then across.
       box.classList.remove("moved");
-      setTimeout(() => { if (mine === turn) box.classList.add("moved"); }, STILL ? 0 : 700);
+      void box.offsetWidth;
+      clearTimeout(timer);
+      timer = setTimeout(() => { box.classList.add("moved"); timer = setTimeout(() => { turn++; go(); }, 2400); }, 600);
     };
-    go(from[0]);
-    box.classList.remove("moved"); turn++;
-    seen(box, () => go(from[0]));
-  }
-  function seen(box, run) {
-    const o = new IntersectionObserver(all => { if (all.some(e => e.isIntersecting)) { o.disconnect(); run(); } }, { threshold: .6 });
-    o.observe(box);
-  }
-
-  // ---------- Restart it ----------
-  function wireSpeed() {
-    const x = $("race").getContext("2d"), clock = $("clock"), b = $("restart"), m = birdMenu.make(menuData, art, () => {});
-    // The time was measured with the original menu, so that is what comes up, whatever look is on.
-    const on = () => { m.set(B.menuState()); m.go(""); x.drawImage(m.canvas, 0, 0); };
-    on();
-    const run = () => {
-      if (b.disabled) return;
-      b.disabled = true;
-      x.fillStyle = "#000"; x.fillRect(0, 0, 720, 480);
-      const from = performance.now();
-      const tick = () => {
-        const t = performance.now() - from;
-        clock.textContent = (Math.min(t, RESTART) / 1000).toFixed(2);
-        if (t < RESTART) { requestAnimationFrame(tick); return; }
-        on();
-        b.disabled = false;
-        b.focus({ preventScroll: true });
-      };
-      requestAnimationFrame(tick);
-    };
-    clock.textContent = (RESTART / 1000).toFixed(2);
-    b.addEventListener("click", run);
+    $("old-card").textContent = from[0];
+    if (STILL) { box.classList.add("moved"); return; }
+    new IntersectionObserver(all => { if (all[all.length - 1].isIntersecting) go(); else clearTimeout(timer); }, { threshold: .4 }).observe(box);
   }
 
   // ---------- Short texts ----------
@@ -587,18 +621,19 @@
     ["Home computers", "amiga c64 cpc dos msx x68000 zx81 zxs"], ["Small made-up consoles", "pico tic80 wasm4 vircon32 chip8"], ["Games and engines", "doom quake cavestory scummvm easyrpg openbor portmaster"]];
   const SYS_NAMES = { "sys-atarist": "Atari ST", "sys-easyrpg": "RPG Maker", "sys-scummvm": "ScummVM", "sys-supergrafx": "SuperGrafx", "sys-wasm4": "WASM-4", "sys-zx81": "ZX81", psp: "PSP", nds: "Nintendo DS" };
   // What a person has to know before copying a game, in place of the catalog's words for builders.
-  const SYS_SAYS = { "sys-amiga": "Most games need a Kickstart ROM.", "sys-atarist": "Needs a TOS ROM. The free EmuTOS works as one.", "sys-cavestory": "Copy the free game's folder here, with Doukutsu.exe in it.", "sys-doom": "Copy a WAD file here, for example the free Freedoom.",
-    "sys-easyrpg": "For RPG Maker 2000 and 2003 games, one file for each game.", "sys-neocd": "Needs the Neo Geo CD BIOS, in the folder neocd.", "sys-ps": "Works without a BIOS. A real one is optional.", "sys-quake": "Copy the game's id1 folder here.",
-    "sys-saturn": "Most Saturn games are too heavy for this handheld. Some 2D games are playable, 3D ones mostly are not.", "sys-segacd": "Needs a Sega CD BIOS for each region you play.", "sys-sgb": "Game Boy games with the border and colors they bring.", "sys-vb": "In red and black, as on the original.",
-    psp: "", nds: "Needs your own DraStic, which is not included.", portmaster: "PC games that people have made fit. Getting them needs Wi-Fi." };
+  const SYS_SAYS = { "sys-amiga": "Most games need a Kickstart ROM.", "sys-atarist": "Needs a TOS ROM. You can use the free EmuTOS.", "sys-cavestory": "Copy the free game\u2019s folder here, including Doukutsu.exe.", "sys-doom": "Copy a WAD file here. You can use the free game Freedoom.",
+    "sys-easyrpg": "Plays RPG Maker 2000 and 2003 games, one file for each game.", "sys-neocd": "Needs the Neo Geo CD BIOS in the folder neocd.", "sys-ps": "Works without a BIOS, but you can add a real one.", "sys-quake": "Copy the game\u2019s id1 folder here.",
+    "sys-saturn": "Most Saturn games are too demanding for this handheld. Some 2D games are playable, but most 3D games aren\u2019t.", "sys-segacd": "Needs a Sega CD BIOS for each region you play.", "sys-sgb": "Plays Game Boy games with their borders and colors.", "sys-vb": "Games are shown in red and black, like on the original.",
+    "sys-j2me": "Each game is a single .jar file.", "sys-daphne": "Add each game\u2019s files in the usual Daphne folders (roms, vldp, framefile). Some recorded arcade sounds aren\u2019t played.", "sys-apple2": "Add these Apple II ROM files to bios/apple2: Apple2e_Enhanced.rom, Apple2e_Enhanced_Video.rom and DISK2.rom.", "sys-3do": "Only some games run well. Needs a 3DO BIOS.", "sys-wolf": "Add a copy of Wolfenstein 3D or Spear of Destiny, each in its own folder. The free shareware episode also works.", "sys-outrun": "Add Out Run arcade ROM files in a separate folder.", "sys-onscripter": "Use one folder for each game, with a font named default.ttf in it.", "sys-pc88": "Add the computer\u2019s ROM files to the folder quasi88.", "sys-pc98": "Add the computer\u2019s ROM and font files to the folder np2kai.",
+    psp: "", nds: "Needs DSperate, an optional emulator, or your copy of DraStic, which isn\u2019t included.", portmaster: "PC games adapted for handhelds. Downloading them needs Wi-Fi." };
   // What else people call them. Spaces, hyphens and accents don't matter.
-  const ALSO = { "sys-md": "genesis,sega", "sys-ps": "ps1,psx,psone,playstation 1", "sys-fc": "nintendo entertainment system", "sys-snes": "super nes,super nintendo,super famicom,sfc", "sys-n64": "n64", nds: "ds,drastic",
+  const ALSO = { "sys-md": "genesis,sega", "sys-j2me": "java,j2me,mobile", "sys-daphne": "daphne,laser disc", "sys-apple2": "apple 2,apple ii,//e", "sys-pc88": "nec,pc 8801", "sys-pc98": "nec,pc 9801", "sys-x1": "x1", "sys-plus4": "c16,plus4", "sys-pet": "pet", "sys-ps": "ps1,psx,psone,playstation 1", "sys-fc": "nintendo entertainment system", "sys-snes": "super nes,super nintendo,super famicom,sfc", "sys-n64": "n64", nds: "ds,drastic",
     psp: "ppsspp,playstation portable", "sys-pce": "turbografx,tg16", "sys-pcecd": "turbografx cd", "sys-ms": "sms,sega", "sys-gg": "sega", "sys-segacd": "mega cd,scd", "sys-32x": "mega 32x", "sys-dreamcast": "dc,sega", "sys-ngp": "ngpc,snk",
     "sys-neogeo": "snk,aes,mvs", "sys-a2600": "vcs", "sys-zxs": "spectrum,sinclair", "sys-zx81": "sinclair", "sys-ws": "wsc,swan", "sys-gw": "gnw,game and watch", "sys-mame": "arcade", "sys-fbneo": "fba,arcade", "sys-cps1": "arcade,cps1",
     "sys-cps2": "arcade,cps2", "sys-cps3": "arcade,cps3", "sys-naomi": "arcade", "sys-atomiswave": "arcade", "sys-hbmame": "arcade", "sys-dos": "msdos,pc", portmaster: "ports,pc" };
   // Asked for often, and not played. What isn't here gets an answer that also holds for a misspelt name.
   const NOT_PLAYED = { "PlayStation 2": "ps2", "PlayStation 3": "ps3", "PlayStation 4": "ps4", "PlayStation 5": "ps5", "PlayStation Vita": "ps vita,vita,psv", GameCube: "gamecube,nintendo gamecube,gc,ngc", Wii: "wii,nintendo wii", "Wii U": "wii u,wiiu",
-    "Nintendo 3DS": "3ds,n3ds,new 3ds", "Nintendo Switch": "switch,nsw,switch 2", Xbox: "xbox,original xbox", "Xbox 360": "xbox 360,x360", "Atari Jaguar": "jaguar,jag", "3DO": "3do", "PC-FX": "pcfx", "CD-i": "cdi" };
+    "Nintendo 3DS": "3ds,n3ds,new 3ds", "Nintendo Switch": "switch,nsw,switch 2", Xbox: "xbox,original xbox", "Xbox 360": "xbox 360,x360", "Atari Jaguar": "jaguar,jag", "PC-FX": "pcfx", "CD-i": "cdi" };
   const sysName = o => SYS_NAMES[o.id] || o.name;
   function drawSystems() {
     const part = {}, q0 = $("sys-find").value, plain = s => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""), q = plain(q0), systems = B.systems;
@@ -606,21 +641,21 @@
     // "ps2" is also in CPS2. Whoever types it means the console.
     const not = Object.keys(NOT_PLAYED).find(n => [n].concat(NOT_PLAYED[n].split(",")).some(t => plain(t) === q));
     const list = not ? [] : systems.filter(o => !q || [o.name, sysName(o), o.folder].concat((ALSO[o.id] || "").split(",")).some(t => plain(t).includes(q)));
-    $("sys-count").replaceChildren(...(q ? [list.length ? plural(list.length, "system") : not ? not + " is not supported." : "Nothing here is called \u201c" + q0.trim() + "\u201d. ", !list.length && !not && h("a", Object.assign({ href: DISCORD_URL }, ext), "Ask for it")]
-      : [systems.length + " in all. We have played " + systems.filter(o => B.tried(o.id)).length + " on a real console, marked with a dot. ", h("a", { href: "#q-experimental" }, "And the others?")]).filter(Boolean));
-    const item = o => h("details", { class: "sys" + (B.tried(o.id) ? " tried" : ""), open: q !== "" && list.length < 4 }, h("summary", null, sysName(o), B.tried(o.id) && h("span", { class: "sr" }, ", played by us")), h("div", null,
-      h("p", null, "Games go in ", h("code", null, "ROMS/" + o.folder), (o.types || []).length > 0 && ", as " + words(o.types), "."),
+    $("sys-count").replaceChildren(...(q ? [list.length ? plural(list.length, "system") : not ? not + " isn\u2019t supported." : "No system called \u201c" + q0.trim() + "\u201d was found. ", !list.length && !not && h("a", Object.assign({ href: DISCORD_URL }, ext), "Request it")]
+      : ["birdOS supports " + systems.length + " systems. A dot marks the " + systems.filter(o => B.tried(o.id)).length + " we\u2019ve tested on a real handheld. ", h("a", { href: "#q-experimental" }, "About the others")]).filter(Boolean));
+    const item = o => h("details", { class: "sys" + (B.tried(o.id) ? " tried" : ""), open: q !== "" && list.length < 4 }, h("summary", null, sysName(o), B.tried(o.id) && h("span", { class: "sr" }, ", tested by us")), h("div", null,
+      h("p", null, "Put games in ", h("code", null, "ROMS/" + o.folder), ".", (o.types || []).length > 0 && " File types: " + words(o.types) + "."),
       (SYS_SAYS[o.id] || !(o.id in SYS_SAYS) && !/^(RetroArch .* core|Standalone \w+)\.$/.test(o.desc) && o.desc) && h("p", null, SYS_SAYS[o.id] || o.desc),
       o.bios.length > 0 && h("p", null, "BIOS file: ", h("code", null, o.bios.join(", "))),
-      part[o.id] && h("p", null, "An extra, not in every build. ", h("a", { href: "#parts" }, "Add " + part[o.id].name.replace(/ \(.*/, "")))));
+      part[o.id] && h("p", null, "Optional. ", h("a", { href: "#parts" }, "Add " + part[o.id].name.replace(/ \(.*/, "")))));
     const known = MAKERS.map(m => [m[0], m[1].split(" ").map(i => list.find(o => o.id === "sys-" + i || o.id === i)).filter(Boolean)]), had = known.flatMap(m => m[1]);
     $("sys-list").replaceChildren(...known.concat([["More", list.filter(o => !had.includes(o))]]).filter(m => m[1].length).map(m => h("section", null, h("h2", null, m[0]), m[1].map(item))));
   }
   function drawTried() {
     const yes = B.systems.filter(o => B.tried(o.id)), no = B.systems.filter(o => !B.tried(o.id)), names = l => words(l.map(sysName).sort((a, b) => a.localeCompare(b))) + ".", pk = ids => words(ids.map(id => B.pkgs[id].name).sort((a, b) => a.localeCompare(b))) + ".";
-    $("exp-counts").textContent = "We play " + yes.length + " of the " + B.systems.length + " systems on our own consoles, and the menu, music, films and books. " + words([plural(no.length, "system"), plural(B.looks().length, "theme"), plural(B.apps().length, "app")]) + " are waiting for their first players.";
+    $("exp-counts").textContent = "We\u2019ve tested " + yes.length + " of the " + B.systems.length + " systems on our own handhelds, along with the menu, music, films and books. " + words([plural(no.length, "system"), plural(B.looks().length, "theme"), plural(B.apps().length, "app")]) + " haven\u2019t been tested yet.";
     const more = (name, says) => h("details", { class: "sys" }, h("summary", null, name), h("p", null, says));
-    $("exp-lists").replaceChildren(more("Played by us", names(yes)), more("Systems nobody has tried", names(no)), more("Themes nobody has tried", pk(B.looks())), more("Apps nobody has tried", pk(B.apps())));
+    $("exp-lists").replaceChildren(more("Tested by us", names(yes)), more("Untested systems", names(no)), more("Untested themes", pk(B.looks())), more("Untested apps", pk(B.apps())));
   }
   // What a look on this page is made of: #licenses for all, #license-weaver for one.
   let licensed = "";
@@ -629,11 +664,11 @@
     const id = licensed, l = id && B.look(id);
     $("licenses-title").textContent = id ? "About " + B.pkgs[id].name : "Themes on this page";
     const link = (name, href) => h("li", null, h("a", Object.assign({ href }, ext), name));
-    $("licenses-in").replaceChildren(h("p", null, (id ? "This is" : "The themes here are") + " the real menu, running in your browser and not on a console. " + (B.real() ? "" : "No theme but the original has run on a real console yet. ") + "The games are made up. There is no sound, games and apps don't open, and your home order and language don't show."),
+    $("licenses-in").replaceChildren(h("p", null, (id ? "This is" : "The themes here are") + " the real menu, running in your browser instead of on a handheld. " + "The games and files shown are examples. There\u2019s no sound, games and apps don\u2019t open, and your home screen order and language aren\u2019t shown."),
       ...id ? [l.art && h("h2", null, "Art"), l.art && h("p", null, h("a", Object.assign({ href: l.art_url }, ext), l.art)),
         h("h2", null, "Licenses"), h("ul", { class: "list" }, birdLooks.licenses(id).map(f => link(LICENSE(f.file), f.url))),
-        h("h2", null, "Source"), h("ul", { class: "list" }, link("The menu", birdLooks.source("launcher")), link("This theme", birdLooks.source("apps/" + id)), link("How it is made for a page", birdLooks.source("tools/look-web"))),
-        h("p", null, h("a", { href: "#licenses" }, "The other themes"))].filter(Boolean)
+        h("h2", null, "Source"), h("ul", { class: "list" }, link("The menu", birdLooks.source("launcher")), link("This theme", birdLooks.source("apps/" + id)), link("How it runs in the browser", birdLooks.source("tools/look-web"))),
+        h("p", null, h("a", { href: "#licenses" }, "See other themes"))].filter(Boolean)
       : [h("ul", { class: "list" }, birdLooks.looks().filter(B.isLook).sort((a, b) => B.pkgs[a].name.localeCompare(B.pkgs[b].name)).map(i => h("li", null, h("a", { href: "#license-" + i }, B.pkgs[i].name))))]);
   }
   // An update by copying: the update file, and a new version of each theme on the card (docs/ONE_BUILD_UPDATE.md).
@@ -644,7 +679,7 @@
     const mine = (updateThemes || B.myLooks()).filter(given), get = B.offer.download, build = get && get.build;
     const set = ids => { updateThemes = ids; drawUpdate(); };
     const file = (label, named, asset) => h("li", null, h("span", null, h("b", null, label), h("small", null, named)),
-      !get ? h("small", null, "coming soon") : h("a", { href: REPO + "/releases/" + (build ? "download/" + encodeURIComponent(get.release) + "/" + asset : "tag/" + encodeURIComponent(get.release)) }, "Get"));
+      !get ? h("small", null, "Coming soon") : h("a", { href: REPO + "/releases/" + (build ? "download/" + encodeURIComponent(get.release) + "/" + asset : "tag/" + encodeURIComponent(get.release)) }, "Get"));
     const update = file("The update", build ? "birdOS-" + get.release.slice(1) + "-build" + build + ".birdupdate" : "ends in .birdupdate", build && "birdOS-" + get.release.slice(1) + "-build" + build + ".birdupdate");
     redraw($("update-files"), update, mine.map(id => {
       const asset = build && id + "-" + build + ".birdapp", row = file(name(id), asset || "ends in .birdapp", asset);
@@ -652,7 +687,7 @@
       return row;
     }));
     const add = $("add-theme");
-    add.replaceChildren(h("option", { value: "" }, mine.length ? "Add another theme" : "Add a theme on your card"),
+    add.replaceChildren(h("option", { value: "" }, mine.length ? "Add another theme" : "Choose a theme on your card"),
       ...B.looks().filter(id => given(id) && !mine.includes(id)).sort((a, b) => name(a).localeCompare(name(b))).map(id => h("option", { value: id }, name(id))));
     add.onchange = () => { if (add.value) set(mine.concat(add.value)); };
   }
@@ -661,107 +696,202 @@
     licenses: drawLicenses,
     systems: drawSystems,
     "q-experimental": drawTried,
-    install() {
-      const l = B.S.look && B.pkgs[B.S.look];
-      $("install-look").hidden = !l;
-      if (l) $("install-look").textContent = "The first time it is the original menu. " + l.name + " takes over after you first use Quit > Shutdown or Restart. That one time takes longer, with the screen dark, so let it finish.";
-    },
     about() {
       $("credits").replaceChildren(...B.looks().filter(id => B.look(id).art).map(id => h("li", null, h("strong", null, B.pkgs[id].name + ": "), h("a", Object.assign({ href: B.look(id).art_url }, ext), B.look(id).art))));
     }
   };
 
+  // ---------- The installation guide ----------
+  const use = (id, x, y, w, t, cls) => '<use href="#i-' + id + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + t + '"' + (cls ? ' class="' + cls + '"' : "") + "/>";
+  const arrow = (d, head) => '<path class="move" d="' + d + '"/><path class="move" d="' + head + '"/>';
+  const win = inner => '<rect x="60" y="16" width="240" height="168" rx="12"/><path d="M60 46h240"/><circle cx="76" cy="31" r="4"/><circle cx="90" cy="31" r="4"/><circle cx="104" cy="31" r="4"/>' + inner;
+  const ART = {
+    download: () => use("pc", 84, 40, 192, 140) + arrow("M180 56v44", "M164 86l16 16 16-16"),
+    off: () => use("hand", 130, 6, 100, 138) + '<circle cx="180" cy="172" r="16" class="move"/><path class="move" d="M180 160v12"/>',
+    out: () => use("hand", 70, 16, 120, 165) + use("card", 250, 70, 54, 68, "lit") + arrow("M200 104h38", "M226 92l13 12-13 12"),
+    reader: () => use("card", 40, 66, 54, 68, "lit") + arrow("M108 100h40", "M136 88l13 12-13 12") + use("pc", 160, 40, 170, 124),
+    code: () => win('<text x="180" y="96">Your code</text><rect x="100" y="108" width="160" height="40" rx="8" class="lit"/><text x="180" y="135" class="big">' + "\u2022 \u2022 \u2022 \u2022" + "</text>"),
+    review: () => win([72, 102, 132].map((y, i) => '<path class="move" d="M86 ' + y + 'l6 6 12-13"/><text x="120" y="' + (y + 6) + '" class="left">' + ["Games", "Saves", "Favorites"][i] + "</text>").join("")),
+    write: () => win('<text x="180" y="92">Backup, check, install</text><rect x="90" y="110" width="180" height="16" rx="8"/><rect x="90" y="110" width="120" height="16" rx="8" class="lit bar-fill"/>'),
+    back: () => use("card", 46, 68, 54, 68, "lit") + arrow("M114 102h40", "M142 90l13 12-13 12") + use("hand", 178, 16, 120, 165),
+    on: () => use("hand", 115, 10, 130, 179, "lit") + '<path class="play" d="M169 34v30l27-15z"/>',
+    games: () => use("card", 40, 66, 54, 68, "lit") + win("").replace(/x="60"/, 'x="130"').replace(/M60 46h240/, "M130 46h170").replace(/width="240"/, 'width="170"').replace(/cx="(76|90|104)"/g, (m, n) => 'cx="' + (Number(n) + 70) + '"') + '<text x="215" y="90">BIRD-DATA</text><text x="215" y="122">ROMS</text><path class="move" d="M180 140h70"/>'
+  };
+  const ways = {
+    keep: [
+      [2, "download", "Download birdOS Installer", ["Download it on your computer and open it. Keep your setup code handy."], "installer"],
+      [2, "off", "Turn off your handheld", ["Use the power off option, and wait until the screen is dark."]],
+      [2, "out", "Remove the SD card", ["It\u2019s in slot TF1. Leave a second card in slot TF2 where it is."]],
+      [2, "reader", "Insert it into your computer", ["Use a card reader. If your computer offers to repair or format the card, say no."]],
+      [3, "code", "Enter your code", ["The installer prepares your setup automatically."], "code"],
+      [3, "review", "Check what will be transferred", ["The installer lists your games and saves, and anything it can\u2019t transfer. Nothing has changed yet."]],
+      [3, "write", "Click Install", ["Enter your computer password if asked. The installer backs up your entire card to a file, verifies it, installs birdOS with your games and saves, and checks the card.", "You need as much free space on your computer as the size of your card. Keep the computer on and the card inserted."]],
+      [4, "back", "Put the card back", ["The installer has ejected it. Insert it into slot TF1."]],
+      [4, "on", "Turn it on and play", ["Your games are under Play.", "To go back to your old system, open the installer with the same card and choose Go back to my old system."], "look"]
+    ],
+    fresh: [
+      [2, "download", "Download birdOS Installer", ["Download it on your computer and open it. Keep your setup code handy."], "installer"],
+      [2, "reader", "Insert a new card into your computer", ["Use a card of at least 8 GB in a card reader. Everything on it will be erased."]],
+      [3, "code", "Enter your code", ["The installer prepares your setup automatically."], "code"],
+      [3, "write", "Click Install", ["If the installer finds games, choose Start fresh. Enter your computer password if asked. It installs birdOS, checks the card and ejects it.", "The installer backs up the card first. If you don\u2019t need anything on it, tick Nothing on this card is needed and click Erase and install. This needs no free space, and it can\u2019t be undone."]],
+      [4, "back", "Insert the card into your handheld", ["With the handheld turned off, put the card in slot TF1. Keep your old card somewhere safe."]],
+      [4, "on", "Turn it on", ["When you see the menu, it\u2019s ready."], "look"],
+      [4, "games", "Add your games", ["Choose Quit, then Shutdown. Put the card in your computer and copy your games into each system\u2019s folder under ROMS on the BIRD-DATA drive. Don\u2019t change the drive called BIRD.", "Eject the card, put it back and turn your handheld on."], "games"]
+    ]
+  };
+  const PHASES = [["configure", "Configure"], ["prepare", "Prepare"], ["install", "Install"], ["play", "Play"]];
+  const phaseBar = (now, links) => h("ol", { class: "bar four" }, PHASES.map(([k, name], i) => h("li", { class: "p" + (i + 1) + (i + 1 === now ? " now" : i + 1 < now ? " done" : "") }, links[i] ? h("a", { href: links[i] }, name) : name)));
+  let way = "", at_ = 0;
+  function drawInstall() {
+    const list = ways[way], pick = !list;
+    $("install-pick").hidden = !pick; $("install-step").hidden = pick;
+    const now = pick ? 2 : list[at_][0];
+    $("install-bar").replaceChildren(phaseBar(now, ["#make-review", "#install"]));
+    $("install-prev").href = pick ? "#make-ready" : at_ ? "#install-" + way + "-" + at_ : "#install";
+    const last = !pick && at_ === list.length - 1;
+    $("install-next").hidden = pick;
+    if (pick) return;
+    const [phase, pic, title, texts, extra] = list[at_];
+    $("install-next").href = last ? "#" : "#install-" + way + "-" + (at_ + 2);
+    $("install-next").textContent = last ? "Done" : "Continue";
+    $("install-n").textContent = "Step " + (at_ + 1) + " of " + list.length;
+    $("install-title").textContent = title;
+    $("install-art").className = "p" + phase;
+    $("install-art").innerHTML = '<svg viewBox="0 0 360 200">' + ART[pic]() + "</svg>";
+    const more = [];
+    if (extra === "installer") more.push(h("p", { class: "acts" }, CONVERTER_URL ? h("a", { class: "btn", href: CONVERTER_URL }, "Download the installer") : btn("get", "Download the installer", e => { e.currentTarget.replaceWith(h("span", null, "Coming soon.")); })), ticket());
+    if (extra === "code") more.push(ticket());
+    if (extra === "look" && B.S.look && B.pkgs[B.S.look]) more.push(h("p", null, "The first time, you\u2019ll see the original menu. " + B.pkgs[B.S.look].name + " appears after you choose Quit, then Shutdown or Restart. That first restart takes longer, so let it finish."));
+    if (extra === "games") more.push(h("p", null, h("a", { href: "#systems" }, "Which folder?"), " ", h("a", { href: "#q-drastic" }, "Nintendo DS"), " ", h("a", { href: "#q-games" }, "Games not showing?")));
+    redraw($("install-text"), texts.map((t, i) => h("p", { class: i ? "fine" : "" }, t)), more);
+  }
+
   // ---------- Which place ----------
-  // Every name the earlier page had, and where it is now. A question that is gone opens Help.
-  const OLD = { "": "top", home: "top", start: "plays", get: "build", make: "build", summary: "build", card: "build", share: "build", send: "build", source: "build", add: "plays", parts: "plays", themes: "looks", look: "looks", converter: "move", "q-move": "moving",
-    folders: "systems", included: "systems", languages: "language", "fine-tune": "home", tiles: "home", "menu-layout": "home", "home-screen": "home", "update-file": "q-update", making: "roadmap", "good-to-know": "about" };
+  const STEPS = [["start", "Preset"], ["look", "Theme"], ["games", "Systems"], ["apps", "Apps"], ["prefs", "Settings"], ["review", "Summary"]];
+  // Every name an earlier page had, and where it is now. A question that is gone opens Help.
+  const OLD = { home: "", top: "", start: "make-start", plays: "make-games", add: "make-games", parts: "make-games", looks: "make-look", themes: "make-look", look: "make-look", apps: "make-apps", "home-screen": "make-prefs", language: "make-prefs",
+    languages: "make-prefs", "fine-tune": "make-prefs", tiles: "make-prefs", "menu-layout": "make-prefs", build: "make-review", get: "make-review", make: "make-review", summary: "make-review", card: "make-review", share: "make-review", send: "make-ready", source: "make-review",
+    converter: "moving", "q-move": "moving", folders: "systems", included: "systems", speed: "q-speed", "update-file": "q-update", making: "roadmap", "good-to-know": "about" };
   const TITLE = document.title;
-  let flowAt = 0, clicked = false, reading = "";
-  window.addEventListener("scroll", () => { if (!reading) flowAt = window.scrollY; }, { passive: true });
+  let step = "", place_ = "home", reading = "", port = 0;
+
+  function drawBar() {
+    const i = STEPS.findIndex(s => s[0] === step), ready = step === "ready";
+    $("progressbar").replaceChildren(...[phaseBar(ready ? 2 : 1, ready ? ["#make-review"] : ["", "#make-ready"]),
+      !ready && h("ol", { class: "steps", "aria-label": "Step " + (i + 1) + " of " + STEPS.length }, STEPS.map(([id, name], n) => h("li", { class: n === i ? "now" : n < i ? "done" : "" }, h("a", { href: "#make-" + id, "aria-current": n === i ? "step" : false }, name))))].filter(Boolean));
+    const prev = ready ? "#make-review" : i ? "#make-" + STEPS[i - 1][0] : "#setup";
+    $("prev").href = prev;
+    const next = $("next");
+    next.textContent = ready ? "Show me how to install" : step === "review" ? "Get birdOS" : "Continue";
+    next.href = ready ? port ? "http://127.0.0.1:" + port + "/" + B.text() : "#install" : step === "review" ? "#make-ready" : "#make-" + STEPS[i + 1][0];
+    if (ready && port) next.textContent = "Back to the installer";
+  }
+  function show(view) {
+    place_ = view;
+    ["home", "setup", "make", "install", "read"].forEach(v => { $(v).hidden = v !== view; });
+    document.body.dataset.view = view;
+    // The one handheld goes where it is shown.
+    const slot = document.querySelector('[data-slot="' + view + '"]');
+    if (slot && $("console").parentNode !== slot) slot.append($("console"));
+  }
   function read(name) {
-    reading = name;
-    document.body.classList.toggle("reading", !!name);
-    $("flow").hidden = !!name; $("read").hidden = !name;
+    reading = name; step = "";
+    show("read");
     all("[data-page]").forEach(a => { a.hidden = a.dataset.page !== name; });
-    document.title = TITLE;
-    if (!name) return;
     if (PAGE[name]) PAGE[name]();
     const t = document.querySelector('[data-page="' + name + '"] h1');
     document.title = t.textContent + " \u00B7 " + TITLE;
     t.tabIndex = -1;
     t.focus({ preventScroll: true });
   }
+  let homeAt = 0;
+  window.addEventListener("scroll", () => { if (place_ === "home") homeAt = window.scrollY; }, { passive: true });
   function go(first) {
     let id = location.hash.slice(1);
-    const meant = clicked || first, was = reading;
-    clicked = false;
     try { id = decodeURIComponent(id); } catch (e) { /* as it is */ }
+    reading = "";
+    document.title = TITLE;
+    const from = /(?:^|&)installer=(\d{1,5})(?:&|$)/.exec(id);
+    if (from) {
+      port = Number(from[1]) % 65536;
+      try { sessionStorage.setItem("birdos-installer", port); } catch (e) { /* no storage */ }
+      id = id.replace(/(^|&)installer=\d{1,5}/, "").replace(/^&/, "") || "setup";
+    }
     if (/=/.test(id)) {
-      const fresh = !/^(source|languages|options)=/.test(id) && location.hash !== B.text();
-      if (fresh && !(first && history.state && history.state.c === location.hash) && !B.arrive(location.hash)) said = "";
-      read("");
-      draw();
-      window.scrollTo(0, 0);
-      return;
+      const hash = "#" + id;
+      const fresh = !/^(source|languages|options)=/.test(id) && hash !== B.text();
+      if (fresh && !(first && history.state && history.state.c === hash)) B.arrive(hash);
+      id = /&to=me\b/.test(hash) ? "make-ready" : "make-review";
+      keep({ c: B.text() }, "#" + id);
     }
     const asked = id;
     if (Object.hasOwn(OLD, id)) id = OLD[id];
     const kind = /^looks-([a-z]+)$/.exec(id), one = /^look-([a-z0-9-]+)$/.exec(id), its = /^license-([a-z0-9-]+)$/.exec(id);
     licensed = its && B.isLook(its[1]) && birdLooks.has(its[1]) ? its[1] : "";
     if (its) id = "licenses";
+    if (kind) { if (KINDS[kind[1]]) { tag = kind[1]; $("find").hidden = false; } id = "make-look"; }
+    if (one) { if (B.isLook(one[1])) wear(one[1]); id = "make-look"; }
     if (/^q-/.test(id) && !document.querySelector('[data-page="' + CSS.escape(id) + '"]')) id = "help";
-    if (kind) { if (KINDS[kind[1]]) { tag = kind[1]; $("find").hidden = false; drawLooks(); } id = "looks"; }
-    if (one) { if (meant && B.isLook(one[1])) wear(one[1]); id = "top"; }
-    const page = Object.hasOwn(PAGE, id) || document.querySelector('[data-page="' + CSS.escape(id) + '"]') ? id : "";
-    if (page) {
-      read(page);
-      const to = asked === "update-file" && $(asked);
+    const make = /^make-(start|look|games|apps|prefs|review|ready)$/.exec(id), inst = /^install(?:-(keep|fresh)-(\d+))?$/.exec(id);
+    const was = place_;
+    if (make) {
+      step = make[1];
+      if (step !== "ready") stored("birdos-step", step);
+      $("make").dataset.step = step;
+      all("[data-step]", $("make")).forEach(s => { if (s !== $("make")) s.hidden = s.dataset.step !== step; });
+      show("make"); drawBar(); drawStep(); drawHello();
+    } else if (inst) {
+      step = "";
+      way = inst[1] || "";
+      at_ = way ? Math.max(0, Math.min(ways[way].length - 1, Number(inst[2]) - 1)) : 0;
+      show("install"); drawInstall();
+    } else if (id === "setup") {
+      step = "";
+      show("setup");
+      const last = stored("birdos-step");
+      $("begin").href = "#make-" + (last && last !== "start" ? last : "start");
+      $("begin").textContent = last && last !== "start" ? "Continue setting up" : "Get started";
+    } else if (Object.hasOwn(PAGE, id) || id && document.querySelector('[data-page="' + CSS.escape(id) + '"]')) {
+      read(id);
       window.scrollTo(0, 0);
+      const to = asked === "update-file" && $(asked);
       if (to) to.scrollIntoView();
       return;
+    } else {
+      step = "";
+      show("home");
+      const to = id && $(id) && $("home").contains($(id)) ? $(id) : null;
+      if (to) to.scrollIntoView({ behavior: first || was !== "home" || STILL ? "instant" : "smooth" });
+      else window.scrollTo({ top: was === "read" && !first ? homeAt : 0, behavior: "instant" });
+      return;
     }
-    read("");
-    const to = $(id) && $("flow").contains($(id)) ? $(id) : $("top");
-    if (to.tagName === "DETAILS") to.open = true;
-    if (asked === "parts" || asked === "add") B.choose("custom");
-    // Back from a text, the page is where it was.
-    if (was && !meant) { window.scrollTo({ top: flowAt, behavior: "instant" }); return; }
-    if (first && !location.hash) return;
-    if (to.id === "top") window.scrollTo(0, 0); else to.scrollIntoView();
+    if (!first || asked !== id) window.scrollTo(0, 0);
+    const title = document.querySelector("#" + place_ + " h1:not([hidden])");
+    if (!first && title) { const h1 = all("#" + place_ + " h1").find(n => n.offsetParent); if (h1) h1.focus({ preventScroll: true }); }
   }
 
   function wire() {
-    wireConsole(); wireFolds(); wireMove(); wireSpeed();
+    wireConsole(); wireMove();
     $("look-more").addEventListener("click", moreLooks);
     $("look-find").addEventListener("input", drawLooks);
-    $("dice").addEventListener("click", e => { const l = B.looks().filter(id => id !== B.S.look); wear(l[Math.floor(Math.random() * l.length)], e); });
-    $("app-more").addEventListener("click", () => { allApps = true; drawMore(); });
+    const dice = e => { const l = B.looks().filter(id => id !== B.S.look); wear(l[Math.floor(Math.random() * l.length)], e); };
+    $("dice").addEventListener("click", dice);
+    $("home-dice").addEventListener("click", dice);
     $("tiles-reset").addEventListener("click", () => { B.S.tiles = B.catalog.menu.tiles.slice(); B.changed(); });
     $("build-name").addEventListener("input", () => B.rename($("build-name").value));
-    $("card-size").addEventListener("change", drawBuild);
+    $("card-size").addEventListener("change", drawReview);
     $("share-link").addEventListener("focus", () => $("share-link").select());
     $("sys-find").addEventListener("input", drawSystems);
-    $("back").addEventListener("click", e => { if (history.state && history.state.inside) { e.preventDefault(); e.stopPropagation(); history.back(); } });
-    // The address that is already there does its work again.
-    document.addEventListener("click", e => {
-      const a = e.target.closest && e.target.closest('a[href^="#"]');
-      if (!a || e.defaultPrevented) return;
-      clicked = true;
-      if (a.getAttribute("href") === location.hash || a.getAttribute("href") === "#top" && !reading) {
-        e.preventDefault();
-        if (a.getAttribute("href") === "#top") { clicked = false; toTop(); } else go(false);
-      }
-    });
-    window.addEventListener("hashchange", () => { const c = clicked; go(false); if (c) keep({ inside: true }); });
+    $("back").addEventListener("click", e => { if (history.state && history.state.inside) { e.preventDefault(); history.back(); } });
+    window.addEventListener("hashchange", () => { go(false); keep({ inside: true }); });
   }
   function marks() {
     const real = B.real();
-    all("[data-soon]").forEach(e => { e.hidden = e.dataset.soon === "converter" ? !!CONVERTER_URL : real; });
     all("[data-out]").forEach(e => { e.hidden = !real; });
     all("[data-converter]").forEach(a => { a.hidden = !CONVERTER_URL; if (CONVERTER_URL) a.href = CONVERTER_URL; });
-    if (real) { $("soon").hidden = true; all("[data-release]").forEach(a => { a.href = REPO + "/releases/tag/" + encodeURIComponent(B.offer.download.release); }); }
+    if (real) $("soon").hidden = true;
   }
-  $("soon-close").addEventListener("click", () => { $("soon").hidden = true; stored("birdos-soon", "closed"); keep({ shut: true }); $("screen").focus({ preventScroll: true }); });
+  $("soon-close").addEventListener("click", () => { $("soon").hidden = true; stored("birdos-soon", "closed"); keep({ shut: true }); });
   all("[data-discord]").forEach(a => { a.href = DISCORD_URL; });
   all('a[href^="http"], a[href="credits.txt"]').forEach(a => Object.assign(a, ext));
   all("[data-form]").forEach(a => {
@@ -772,37 +902,35 @@
     };
     ["pointerdown", "focus", "click"].forEach(ev => a.addEventListener(ev, set));
   });
-  $("film").replaceChildren(FILM_URL ? h("a", Object.assign({ href: FILM_URL }, ext), "Watch them side by side") : "We will film it next to other systems on the same handheld. The film is still to come.");
+  $("film").replaceChildren(FILM_URL ? h("a", Object.assign({ href: FILM_URL }, ext), "Watch them side by side") : "A video comparing birdOS with other systems on the same handheld is coming.");
   try { history.scrollRestoration = "manual"; } catch (e) { /* the browser decides */ }
+  try { port = Number(sessionStorage.getItem("birdos-installer")) || 0; } catch (e) { /* no storage */ }
 
   // ---------- Start ----------
-  let menuData;
+  let menuData, codes;
   const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); });
-  Promise.all([getJSON("catalog.json"), getJSON("apps.json").catch(() => ({})), getJSON("menu-data.json"), birdMenu.load("backdrop.png"), birdMenu.load("menu.png"), birdLooks.made()]).then(got => {
+  Promise.all([getJSON("catalog.json"), getJSON("apps.json").catch(() => ({})), getJSON("menu-data.json"), birdMenu.load("backdrop.png"), birdMenu.load("menu.png"), birdLooks.made(), getJSON("codes.json").catch(() => null)]).then(got => {
     B = birdBuild.make(got[0], got[1]);
-    menuData = got[2]; art = { backdrop: got[3], shot: got[4] };
+    menuData = got[2]; codes = got[6]; art = { backdrop: got[3], shot: got[4] };
     return B.real() ? getImage() : null;
   }).then(() => {
     B.start();
     menu = birdMenu.make(menuData, art, t => { said = t; });
     menu.tiles(t => { B.S.tiles = t; B.changed(); });
+    show("home");
     screen = birdScreen.make($("screen"), menu, id => B.look(id), m => { mode = m; drawSays(); },
       name => { said = name ? name + " opens on the handheld, not here." : "That works on the handheld, not here."; drawSays(); $("says-sr").textContent = said; });
-    B.on(draw);
+    B.on(() => { draw(); if (step) drawBar(); });
     marks();
-    // A link's build is there before anything of one's own is drawn.
-    const fromLink = /^#p=|^#[^#]*&/.test(location.hash) && location.hash !== (history.state && history.state.c) && B.arrive(location.hash);
-    draw();
     wire();
-    if (fromLink) read(""); else go(true);
-    // Reloaded, the page is where it was.
-    const y = !reading && !fromLink && history.state && history.state.y;
-    if (y) window.scrollTo({ top: y, behavior: "instant" });
-    window.addEventListener("pagehide", () => keep({ y: flowAt }));
+    menu.set(B.menuState()); worn = B.S.look; screen.show(worn); repaint();
+    go(true);
     document.body.classList.add("ready");
   }).catch(e => {
+    $("keep").hidden = false;
     $("screen").replaceChildren(h("button", { type: "button", class: "btn", onclick: () => location.reload() }, "Try again"));
     document.body.classList.add("ready");
     if (window.console) console.error(e);
   });
 })();
+

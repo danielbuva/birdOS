@@ -15,7 +15,9 @@
  *     trial file is there (docs/GAME_SWITCH.md);
  *   - a tap on Menu alone for the in-game menu, and Menu + Y for the game's
  *     guide (docs/GAME_MENU.md);
- *   - Menu + B to keep the last 30 seconds, while they are being recorded; and
+ *   - Menu + B to keep the last 30 seconds, while they are being recorded;
+ *   - Menu + X to make the D-pad the left stick and back, in a game
+ *     (docs/DPAD_STICK.md); and
  *   - Menu + Select + Start through an on-demand logged UI recovery contract.
  *
  * It never grabs the H700 gamepad, so Bird and selected applications continue
@@ -37,6 +39,7 @@ typedef signed long s64;
 #define O_RDONLY 0
 #define O_WRONLY 1
 #define O_CREAT 0100
+#define O_TRUNC 01000
 #define O_APPEND 02000
 #define O_NONBLOCK 04000
 #define O_DSYNC 010000
@@ -46,7 +49,11 @@ typedef signed long s64;
 #define POLLERR 0x0008
 #define POLLHUP 0x0010
 #define POLLNVAL 0x0020
+#define IN_CLOSE_WRITE 0x00000008U
 #define IN_MOVED_TO 0x00000080U
+#define IN_DELETE 0x00000200U
+#define IN_Q_OVERFLOW 0x00004000U
+#define IN_IGNORED 0x00008000U
 #define IN_CREATE 0x00000100U
 #define WNOHANG 1
 #define EAGAIN 11
@@ -79,7 +86,9 @@ typedef signed long s64;
 #define KEY_VOLUMEUP 115
 #define KEY_POWER 116
 #define BTN_B 304
+#define BTN_X 308 /* the printed X, as in apps/kit */
 #define BTN_Y 307
+#define BTN_THUMBL 317
 #define BTN_THUMBR 318
 #define BTN_DPAD_UP 544
 #define BTN_DPAD_DOWN 545
@@ -102,7 +111,9 @@ typedef signed long s64;
 #define OSD_PROGRAM "/flash/bird/bird-control-osd.sh" /* Sway sessions only */
 #define SWAY_SOCKET "/var/run/0-runtime-dir/sway-ipc.0.sock"
 #define OSD_TARGET "/run/bird/osd-target"
+#define VOLUME_UNSAVED "/run/bird/volume-unsaved" /* the level after a failed change */
 #define KIOSK_SOCKET "bird-kiosk-osd"
+#define MENU_SOCKET "bird-menu-level" /* launcher/bird-level.h */
 #define RETROARCH_COMMAND_PORT 55355
 #define SETTINGS "/storage/.config/system/configs/system.cfg"
 #define BRIGHTNESS_CURRENT BIRD_DEVICE_BACKLIGHT_DIRECTORY "/brightness"
@@ -117,8 +128,14 @@ typedef signed long s64;
 #ifndef EXIT_PROGRAM
 #define EXIT_PROGRAM "/usr/bin/bird-scope"
 #endif
+#define DPAD_STICK "/sys/devices/platform/rocknix-singleadc-joypad/dpad_stick"
 #define SWITCH_ENABLED "/run/bird/game-switch"
 #define MENU_TAP_US 500000 /* held longer it was meant as something else */
+/* A second tap this soon after the first asks for the switcher (docs/GAME_SWITCH.md).
+ * The in-game menu keeps the buttons once it is up and sees that tap itself. This
+ * process hears it only before that, and leaves the menu a word. */
+#define MENU_TWICE_US 350000
+#define MENU_TWICE "/run/bird/menu-twice"
 #define CLIP_ENABLED "/run/bird/clip/ring"
 #ifndef CLIP_PROGRAM
 #define CLIP_PROGRAM "/usr/bin/bird-clip-save"
@@ -182,6 +199,7 @@ struct control_state {
     int switch_latched; /* one switch for each hold of Menu */
     int menu_alone;     /* nothing else was pressed since Menu went down */
     s64 menu_at_us;     /* when that was */
+    s64 twice_until_us; /* a press before this is a second tap */
     int clip_wanted;    /* the last seconds are there to be kept */
     int all_buttons;    /* the pad should report every button */
     int all_reported;   /* it does */
@@ -607,6 +625,7 @@ static void trace_suspend(const char *source, const char *action,
 
 /* The saved volume as bird-volume.sh reads it: the last system.audio.volume,
  * else audio.volume, else global.audio.volume, and 50 for anything else. */
+static int settings_read; /* the file has been opened at least once */
 static u64 saved_volume(void) {
     static const char *const keys[] = {
         "system.audio.volume", "audio.volume", "global.audio.volume"};
@@ -619,6 +638,7 @@ static u64 saved_volume(void) {
     long fd = sys_open(SETTINGS, O_RDONLY | O_CLOEXEC);
 
     if (fd < 0) return 50;
+    settings_read = 1;
     do {
         long index;
         count = sys_read((int)fd, buffer, sizeof(buffer));
@@ -663,6 +683,7 @@ static char *append(char *to, const char *text) {
 /* Tell the program that draws the screen, which the session names in
  * OSD_TARGET. One datagram: it is lost if nobody listens yet. */
 #define PLAYER_ADDRESS_SIZE (2 + 1 + sizeof(KIOSK_SOCKET))
+_Static_assert(sizeof(MENU_SOCKET) <= sizeof(KIOSK_SOCKET) + 1, "the address holds both");
 struct player {
     char address[PLAYER_ADDRESS_SIZE];
     u64 address_size;
@@ -709,38 +730,68 @@ static void tell_player(const struct player *player, const char *text,
     sys_close((int)fd);
 }
 
+/* The bar for a new level, over whatever is on the screen: the game's host draws
+ * it, else the menu if that is what is up. 1: a game's host was told. */
 static int show_level(const char *label, u64 level) {
     struct player player;
     char text[40];
     char *end = text;
+    int found = find_player(&player);
 
-    if (!find_player(&player)) return 0;
-    if (player.family == AF_INET) end = append(end, "SHOW_MSG ");
+    if (!found) {
+        u64 index;
+        for (index = 0; index < sizeof(player.address); index++)
+            player.address[index] = 0;
+        player.family = AF_UNIX;
+        player.address[0] = AF_UNIX;
+        append(player.address + 3, MENU_SOCKET); /* abstract, as the kiosk's */
+        player.address_size = 2 + 1 + sizeof(MENU_SOCKET) - 1;
+    }
+    if (player.family == AF_INET) end = append(end, "BIRD_LEVEL ");
     end = append(end, label);
-    end = append(end, player.family == AF_INET ? ": " : " ");
+    *end++ = ' ';
     if (level >= 100U) *end++ = '1';
     if (level >= 10U) *end++ = (char)('0' + level / 10U % 10U);
     *end++ = (char)('0' + level % 10U);
-    end = append(end, player.family == AF_INET ? "%" : "\n");
+    if (player.family != AF_INET) *end++ = '\n';
     tell_player(&player, text, end);
-    return 1;
+    return found;
 }
 
 /* The program that shows the game pauses it and starts the menu. */
-static void open_menu(int guide) {
+static int open_menu(int guide) {
     struct player player;
     char text[24];
     char *end = text;
 
-    if (!find_player(&player)) return;
+    if (!find_player(&player)) return 0;
     if (player.family == AF_INET)
         end = append(end, guide ? "BIRD_MENU guide" : "BIRD_MENU game");
     else
         end = append(end, guide ? "GUIDE\n" : "MENU\n");
     tell_player(&player, text, end);
+    return 1;
 }
 
-/* The menu shows its own levels. Only a Sway session needs the helper. */
+/* The menu that the first tap asked for becomes the switcher. When it was
+ * said, in milliseconds of the clock that can't be set: an old word means nothing. */
+static void say_twice(void) {
+    char text[24];
+    u64 at = now_ns() / 1000000U;
+    int first = (int)sizeof(text) - 1;
+    long fd = sys_open_mode(MENU_TWICE, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+
+    if (fd < 0) return;
+    text[first] = '\n';
+    do {
+        text[--first] = (char)('0' + at % 10U);
+        at /= 10U;
+    } while (at);
+    (void)sys_write((int)fd, text + first, sizeof(text) - (u64)first);
+    sys_close((int)fd);
+}
+
+/* We draw our own levels. Only a Sway session needs the helper. */
 static int needs_osd_program(const char *label, u64 level) {
     return !show_level(label, level) && sys_faccessat(SWAY_SOCKET) == 0;
 }
@@ -753,6 +804,22 @@ static int report_exec_failure(int fd) {
         result = sys_write(fd, &marker, 1);
     } while (result == -EINTR);
     return result == 1;
+}
+
+/* A worker failed, so the level shown at its press never came. Show the one
+ * that holds, and leave it for the next press to step from (tmpfs). */
+static void report_unsaved(void) {
+    u64 level = saved_volume();
+    long fd = sys_open_mode(VOLUME_UNSAVED, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,
+                            0600);
+
+    if (fd >= 0) {
+        char text[4] = {(char)('0' + level / 100U), (char)('0' + level / 10U % 10U),
+                        (char)('0' + level % 10U), '\n'};
+        write_all((int)fd, text, sizeof(text));
+        sys_close((int)fd);
+    }
+    (void)show_level("Volume", level);
 }
 
 /*
@@ -807,8 +874,13 @@ static int dispatch_action(const char *path, const char *first,
                     do {
                         result = sys_wait4(worker, &status, 0);
                     } while (result == -EINTR);
-                    if (result == worker && status != 127 << 8 &&
-                        needs_osd_program("Volume", saved_volume()))
+                    /* The bar was shown with the press (run_volume). A
+                     * worker that could not start is run_volume's. */
+                    struct player player;
+                    int ran = result == worker && status != 127 << 8;
+                    if (ran && status) report_unsaved();
+                    if (ran && !find_player(&player) &&
+                        sys_faccessat(SWAY_SOCKET) == 0)
                         sys_execve(OSD_PROGRAM, osd);
                     sys_exit(0);
                 }
@@ -849,10 +921,71 @@ static int spawn_action(const char *path, const char *first,
     return dispatch_action(path, first, second, THEN_NOTHING);
 }
 
+/* The chosen step sizes (MENU > settings), read when the card's folder can
+ * first be watched and again only when one of the two files changes. */
+static int input_watch_fd = -1;
+static int step_watch; /* 0 until the folder is watched */
+static u64 volume_step = BIRD_STEP;
+static u64 brightness_step = BIRD_STEP;
+
+static u64 step_in(const char *path) {
+    char text[8];
+    long count;
+    long fd = sys_open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return BIRD_STEP;
+    count = sys_read((int)fd, text, sizeof(text));
+    sys_close((int)fd);
+    return bird_step_of(text, count);
+}
+
+static void read_steps(void) {
+    volume_step = step_in(MENU_DIM_SETTING_DIRECTORY "/" BIRD_VOLUME_STEP_NAME);
+    brightness_step = step_in(MENU_DIM_SETTING_DIRECTORY "/" BIRD_BRIGHTNESS_STEP_NAME);
+}
+
+/* Watch first, then read: a change between the two is read again. */
+static void watch_steps(void) {
+    long watch;
+    if (step_watch || input_watch_fd < 0) return;
+    watch = sys_inotify_add_watch(input_watch_fd, MENU_DIM_SETTING_DIRECTORY,
+                                  IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE);
+    if (watch <= 0) return; /* no card yet */
+    step_watch = (int)watch;
+    read_steps();
+}
+
+/* The bar comes with the press, before the slow worker has saved anything. The
+ * level is read from the card once, then stepped here as the workers, one after
+ * another, step the saved one: a stuck card holds up no later button. */
+static u64 volume_level;
+static int volume_known;
+
 static void run_volume(int direction) {
+    u64 before;
+
+    if (read_number(VOLUME_UNSAVED, &volume_level)) {
+        (void)sys_unlink(VOLUME_UNSAVED);
+        volume_known = 1;
+    }
+    if (!volume_known) {
+        volume_level = saved_volume();
+        volume_known = settings_read; /* not before storage is there */
+    }
+    before = volume_level;
+    watch_steps();
+    if (direction > 0)
+        volume_level = before + volume_step > 100U ? 100U : before + volume_step;
+    else
+        volume_level = before < volume_step ? 0U : before - volume_step;
+    (void)show_level("Volume", volume_level);
+
     int result = dispatch_action(VOLUME_PROGRAM, direction > 0 ? "up" : "down",
                                  0, THEN_SHOW_VOLUME);
 
+    if (result != SPAWN_DISPATCHED) {
+        volume_level = before;
+        (void)show_level("Volume", before);
+    }
     if (result == SPAWN_DISPATCHED)
         log_text(direction > 0
                      ? "bird-fixed-controls: volume-up\n"
@@ -881,7 +1014,8 @@ static void run_brightness(int direction) {
         log_text("bird-fixed-controls: brightness-read-failed\n");
         return;
     }
-    raw = bird_brightness_step(current, maximum, direction);
+    watch_steps();
+    raw = bird_brightness_step(current, maximum, direction, brightness_step);
     if (write_number(BRIGHTNESS_CURRENT, raw)) {
         u64 percent = (raw * 100U + maximum / 2U) / maximum;
         if (needs_osd_program("Brightness", percent ? percent : 1U))
@@ -1029,6 +1163,25 @@ static int open_input_watch(void) {
     return fd;
 }
 
+/* Whether a batch of records says a step file changed or the folder went. */
+static void note_steps(const unsigned char *buffer, long bytes) {
+    long at = 0;
+    int changed = 0;
+    while (at + 16 <= bytes) {
+        const u32 *record = (const u32 *)(const void *)(buffer + at);
+        const char *name = (const char *)buffer + at + 16;
+        if (record[1] & IN_Q_OVERFLOW) changed = 1;
+        if (step_watch && (int)record[0] == step_watch) {
+            if (record[1] & IN_IGNORED) step_watch = 0;
+            else if (record[3] && (strings_equal(name, BIRD_VOLUME_STEP_NAME) ||
+                                   strings_equal(name, BIRD_BRIGHTNESS_STEP_NAME)))
+                changed = 1;
+        }
+        at += 16 + (long)record[3];
+    }
+    if (changed && step_watch) read_steps();
+}
+
 /* Any new node, or a lost record, is a reason to try the missing ones. */
 static int process_input_watch(int watch_fd, struct input_source *sources) {
     _Alignas(8) unsigned char buffer[512];
@@ -1039,6 +1192,7 @@ static int process_input_watch(int watch_fd, struct input_source *sources) {
         if (bytes == -EINTR) continue;
         if (bytes == -EAGAIN) break;
         if (bytes <= 0) return 0;
+        note_steps(buffer, bytes);
     }
     discover_inputs(sources);
     return 1;
@@ -1052,6 +1206,7 @@ static void clear_gamepad_state(struct control_state *state) {
     state->emergency_latched = 0;
     state->switch_latched = 0;
     state->menu_alone = 0;
+    state->twice_until_us = 0;
     state->all_buttons = 0;
 }
 
@@ -1132,22 +1287,30 @@ static void handle_menu(const struct input_event *event,
         state->menu_alone = !state->select_held && !state->start_held;
         state->menu_at_us = at;
         state->all_buttons = 1;
+        /* Not a second menu then: its release opens nothing. */
+        if (state->menu_alone && at < state->twice_until_us &&
+            sys_faccessat(SWITCH_ENABLED) == 0) {
+            say_twice();
+            state->menu_alone = 0;
+        }
+        state->twice_until_us = 0;
     } else if (event->value == 0) {
         if (state->menu_alone &&
-            at - state->menu_at_us <= MENU_TAP_US)
-            open_menu(0);
+            at - state->menu_at_us <= MENU_TAP_US && open_menu(0))
+            state->twice_until_us = at + MENU_TWICE_US;
         state->menu_alone = 0;
         state->all_buttons = 0;
     }
 }
 
 /* Any other button. They only arrive while Menu is held. */
-/* Zoom in a game (docs/ZOOM.md): R3 changes it, the D-pad moves the picture.
+/* Zoom in a game (docs/ZOOM.md): R3 zooms in, L3 out, the D-pad moves the picture.
  * Only RetroArch knows the words; the other players' menus have no zoom. */
 static void send_zoom(u16 code) {
     struct player player;
     char text[24];
-    const char *word = code == BTN_THUMBR ? "next" :
+    const char *word = code == BTN_THUMBR ? "in" :
+                       code == BTN_THUMBL ? "out" :
                        code == BTN_DPAD_UP ? "up" :
                        code == BTN_DPAD_DOWN ? "down" :
                        code == BTN_DPAD_LEFT ? "left" :
@@ -1157,12 +1320,30 @@ static void send_zoom(u16 code) {
     tell_player(&player, text, append(append(text, "BIRD_ZOOM "), word));
 }
 
+/* The driver changes what the D-pad sends. Whoever shows the game says so. */
+static void change_dpad(void) {
+    struct player player;
+    char text[40];
+    char *end = text;
+    u64 stick;
+
+    if (!find_player(&player) || !read_number(DPAD_STICK, &stick) ||
+        !write_number(DPAD_STICK, !stick))
+        return;
+    end = append(end, player.family == AF_INET ? "SHOW_MSG " : "SAY ");
+    end = append(end, stick ? "D-PAD: BUTTONS" : "D-PAD: LEFT STICK");
+    if (player.family != AF_INET) end = append(end, "\n");
+    tell_player(&player, text, end);
+}
+
 static void handle_with_menu(const struct input_event *event,
                              struct control_state *state) {
     if (!state->menu_held || event->value != 1) return;
     state->menu_alone = 0;
     send_zoom(event->code);
-    if (event->code == BTN_Y)
+    if (event->code == BTN_X)
+        change_dpad();
+    else if (event->code == BTN_Y)
         open_menu(1);
     else if (event->code == BTN_B && state->clip_wanted)
         run_clip();
@@ -1261,15 +1442,16 @@ static void handle_volume(const struct input_event *event,
 }
 
 static void queue_power_suspend(struct suspend_state *suspend) {
+    /* The lid is shut meanwhile: that sleep stays, and a press is nothing. */
+    if (suspend->pending_suspend == PENDING_SUSPEND_LID_CLOSE) return;
     suspend->pending_suspend =
         suspend->pending_suspend == PENDING_SUSPEND_POWER
             ? PENDING_SUSPEND_NONE
             : PENDING_SUSPEND_POWER;
 }
 
-static void queue_lid_suspend(struct suspend_state *suspend, int closed) {
-    suspend->pending_suspend =
-        closed ? PENDING_SUSPEND_LID_CLOSE : PENDING_SUSPEND_NONE;
+static void queue_lid_suspend(struct suspend_state *suspend) {
+    suspend->pending_suspend = PENDING_SUSPEND_LID_CLOSE;
 }
 
 static void begin_resume(struct suspend_state *suspend, const char *source,
@@ -1345,11 +1527,11 @@ static void handle_lid(const struct input_event *event,
     if (event->type != EV_SW || event->code != SW_LID) return;
     provider_active = path_exists(POWER_SUSPEND_ACTIVE);
     capture_suspend_trace(&snapshot, event, provider_active);
-    if (suspend->resume_in_flight) {
-        queue_lid_suspend(suspend, event->value == 1);
-        trace_suspend("lid", event->value == 1 ? "close" : "open",
-                      event->value == 1 ? "queued" : "cancelled",
-                      event->value == 1 ? "queued" : "cancelled", &snapshot);
+    /* An open always goes out, also during a wake. Standby doesn't answer a press
+     * behind a shut lid, and that wake would swallow the open that follows it. */
+    if (suspend->resume_in_flight && event->value == 1) {
+        queue_lid_suspend(suspend);
+        trace_suspend("lid", "close", "queued", "queued", &snapshot);
     } else if (event->value == 1) {
         (void)run_suspend("lid", "close", "suspend", &snapshot);
     } else if (event->value == 0) {
@@ -1370,6 +1552,8 @@ static int process_source(struct input_source *source, int source_index,
         bytes = sys_read(source->fd, events, sizeof(events));
         if (bytes <= 0) break;
         count = (int)(bytes / (long)sizeof(events[0]));
+        /* Standby lets Menu up when the lid or Power comes. That is no tap. */
+        if (source_index >= SOURCE_POWER) state->menu_alone = 0;
         for (index = 0; index < count; index++) {
             if (source_index == SOURCE_GAMEPAD)
                 handle_gamepad(&events[index], state);
@@ -1445,7 +1629,7 @@ static void process_boot_lid(const struct input_source *sources,
         !(switches >> SW_LID & 1U))
         return;
     if (suspend->resume_in_flight) {
-        queue_lid_suspend(suspend, 1);
+        queue_lid_suspend(suspend);
         return;
     }
     capture_suspend_trace(&snapshot, 0, path_exists(POWER_SUSPEND_ACTIVE));
@@ -1525,11 +1709,10 @@ static void application(void) {
     struct suspend_state suspend = {0};
     struct pollfd polls[SOURCE_COUNT + 1];
     u64 poll_error_delay_ns = 1000000UL;
-    int watch_fd;
 
     kmsg_fd = (int)sys_open(KMSG_DEVICE, O_WRONLY | O_CLOEXEC);
     log_text("bird-fixed-controls: start\n");
-    watch_fd = open_input_watch();
+    input_watch_fd = open_input_watch();
     discover_inputs(sources);
     suspend.boot_lid_at_ns = now_ns() + BOOT_LID_WAIT_NS;
     for (;;) {
@@ -1540,23 +1723,24 @@ static void application(void) {
         int rescan_required = 0;
         int index;
 
-        if (missing_sources(sources) && watch_fd < 0) {
-            watch_fd = open_input_watch();
+        if (missing_sources(sources) && input_watch_fd < 0) {
+            input_watch_fd = open_input_watch();
             discover_inputs(sources);
         }
+        watch_steps();
         for (index = 0; index < SOURCE_COUNT; index++) {
             polls[index].fd = sources[index].fd;
             polls[index].events = POLLIN;
             polls[index].revents = 0;
         }
-        if (watch_fd >= 0) {
-            polls[SOURCE_COUNT].fd = watch_fd;
+        if (input_watch_fd >= 0) {
+            polls[SOURCE_COUNT].fd = input_watch_fd;
             polls[SOURCE_COUNT].events = POLLIN;
             polls[SOURCE_COUNT].revents = 0;
             poll_count++;
         }
         timeout_pointer = poll_timeout(sources, &state, &suspend,
-                                       watch_fd < 0, &timeout);
+                                       input_watch_fd < 0, &timeout);
         ready = sys_ppoll(polls, poll_count, timeout_pointer);
         if (classify_poll_result(ready) == POLL_RESULT_INTERRUPTED) continue;
         if (classify_poll_result(ready) == POLL_RESULT_FAILED) {
@@ -1564,19 +1748,21 @@ static void application(void) {
              * service into a full-core spin. Drop every descriptor, clear
              * held-key state, sleep with capped backoff, and rediscover the
              * immutable devices on the next iteration. */
-            if (watch_fd >= 0) sys_close(watch_fd);
-            watch_fd = -1;
+            if (input_watch_fd >= 0) sys_close(input_watch_fd);
+            input_watch_fd = -1;
+            step_watch = 0;
             poll_error_delay_ns = recover_poll_failure(
                 sources, &state, poll_error_delay_ns);
             continue;
         }
         poll_error_delay_ns = 1000000UL;
-        if (watch_fd >= 0) {
+        if (input_watch_fd >= 0) {
             if (poll_descriptor_failed(polls[SOURCE_COUNT].revents) ||
                 ((polls[SOURCE_COUNT].revents & POLLIN) &&
-                 !process_input_watch(watch_fd, sources))) {
-                sys_close(watch_fd);
-                watch_fd = -1;
+                 !process_input_watch(input_watch_fd, sources))) {
+                sys_close(input_watch_fd);
+                input_watch_fd = -1;
+                step_watch = 0;
                 rescan_required = 1;
             }
         }
@@ -1595,7 +1781,7 @@ static void application(void) {
             }
         }
         if (rescan_required && missing_sources(sources)) {
-            if (watch_fd < 0) watch_fd = open_input_watch();
+            if (input_watch_fd < 0) input_watch_fd = open_input_watch();
             discover_inputs(sources);
         }
         process_resume_transition(&suspend);

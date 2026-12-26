@@ -8,7 +8,7 @@ that sets up RAM is the same, and a start without the word reads one flag more.
 --- a/arch/arm/mach-sunxi/board.c
 +++ b/arch/arm/mach-sunxi/board.c
 @@ -483,11 +483,21 @@
- bool bird_first __section(".data");		/* watched, and none before it ended here */
+ bool bird_first __section(".data");		/* watched, and the start before it came to its end */
  static bool bird_last __section(".data");	/* stop, don't restart */
  
 +/* opening: a system that let the power chip cut everything but the RAM's supply
@@ -34,10 +34,10 @@ that sets up RAM is the same, and a start without the word reads one flag more.
  	writel(1, (void *)0x030090b4);
  	writel(0xb1, (void *)0x030090b8);
  	writel(0x0a57 << 1 | 1, (void *)0x030090b0);
--	bird_first = !begun;
+-	bird_first = !begun && !(readl((void *)0x07000118) & 0xff);
 +	/* One try: the count has replaced the word, and the clock chip kept it. */
 +	bird_asleep = wake;
-+	bird_first = !begun && !wake;
++	bird_first = !begun && !wake && !(readl((void *)0x07000118) & 0xff);
  }
  
  void board_init_f(ulong dummy)

@@ -1,0 +1,17 @@
+1d94e473ef3484af  tools/system/bird-jobs.h:job_read
+6cd825e1af2d4715  tools/system/bird-jobs.h:job_write
+f76d1c13cda3f8e7  tools/system/bird-jobs.h:job_drop
+e54fdf9d3c5af900  tools/system/bird-jobs.h:jobs_scan
+cb29f2b3d9876f6e  tools/system/bird-jobs.h:job_run
+00d9ab962fe22721  tools/system/bird-jobs.h:jobs_work
+ab7b3a52f4452015  tools/system/bird-jobs.h:jobs_command
+ccbcc12f8ba19282  kernel/rocknix/stock-root/supervisor.sh:jobs_stop
+a52916755b25b2e9  kernel/rocknix/stock-root/supervisor.sh:jobs_start
+1bdfd7669c3d0d26  kernel/rocknix/provision/wireless.py:__init__
+100a834828db101f  kernel/rocknix/provision/wireless.py:read_note
+b0660ae12a6e7668  kernel/rocknix/provision/wireless.py:take
+0b4593913f0d768d  kernel/rocknix/provision/wireless.py:keep
+9dd6a435093764ea  kernel/rocknix/provision/wireless.py:again
+509f415519a5e23c  kernel/rocknix/provision/wireless.py:download
+9364574c940c745d  kernel/rocknix/provision/wireless.py:leave_job
+9b1d6ce71b6dd901  kernel/rocknix/provision/wireless.py:fetch_update

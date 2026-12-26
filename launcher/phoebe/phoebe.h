@@ -452,15 +452,18 @@ static u32 pb_eased(u64 now, u64 began, u32 ms) {
     return 256U - left * left / 256U;
 }
 
+static void pb_key_dot(int x, int y, int w, int h, u32 tone) { dp_fill(x, y, w, h, tone, 256U); }
 /* ---- the buttons' words ---- */
 
 static int pb_hint(int x, const char *button, u32 tone, const char *word) {
     char title[48];
+    tone = bird_key_fill(button, tone);
     const char *name = dp_title(word, title, sizeof(title));
     int w = dp_width(&dp_small, name);
     if (w > 130) w = 130;
     pb_disc(x + 11, 456, 11, 11, tone, 256U);
-    dp_centred(&dp_small, x + 11, 456, button, PB_NIGHT, 256U, 24);
+    dp_centred(&dp_small, x + 11, 456, bird_key_mark(button), bird_key_ink(button, PB_NIGHT), 256U, 24);
+    bird_key_over(button, x + 11, 456, 22, bird_key_ink(button, PB_NIGHT), pb_key_dot);
     (void)dp_text(&dp_small, x + 27, 456, name, DP_CREAM, 256U, 130);
     return x + 27 + w + 16;
 }
@@ -553,24 +556,48 @@ static void pb_banner(const char *title, u32 tone) {
     pb_star(182 + w / 2 + 16, 34, 8, tone, 256U);
 }
 
+BAR_PUT(phoebe_mark_put, dp_fill(x, y, 1, 1, colour, share))
+
 static void pb_battery(void) {
     char text[8];
-    u32 length;
-    if (battery_percent < 0 || battery_percent > 100) return;
+    u32 length = 0U;
+    int shown = battery_percent >= 0 && battery_percent <= 100 && bar_battery();
+    int marks = bar_marks_wide();
+    if (!shown && !marks) return;
+    pb_ribbon((shown ? 644 : 704) - marks, 716, 22, 13, PB_NIGHT, PB_NIGHT, 215U, 1);
+    if (!shown) {
+        (void)draw_bar_smooth(phoebe_mark_put, 706, 13, DP_CREAM, BAR_REGULAR);
+        return;
+    }
     length = append_number(text, 0U, (u32)battery_percent);
     text[length++] = '%';
     text[length] = 0;
-    pb_ribbon(644, 716, 22, 13, PB_NIGHT, PB_NIGHT, 215U, 1);
+    (void)draw_bar_smooth(phoebe_mark_put, 646, 13, DP_CREAM, BAR_REGULAR);
     pb_star(658, 22, 6, charging_state == 1 ? 0x8ee08eU : PB_GOLD, 256U);
     (void)dp_text(&dp_small, 704 - dp_width(&dp_small, text), 22, text,
                   charging_state == 1 ? 0x8ee08eU : DP_CREAM, 256U, 60);
 }
 
 /* A game's own picture, in a gold frame over the painting. */
+static void pb_told(const struct look_lines *told, int y) {
+    const char *word[2] = {told->who, told->what};
+    for (int i = 0; i < 2 && word[i][0]; i++) {
+        int w = dp_width(&dp_small, word[i]);
+        if (w > 290) w = 290;
+        dp_fill(548 - w / 2 - 8, y + i * 24 - 12, w + 16, 24, PB_NIGHT, 190U);
+        (void)dp_text(&dp_small, 548 - w / 2, y + i * 24, word[i], DP_CREAM, 256U, w);
+    }
+}
+
 static void pb_cover(void) {
-    if (!(view_takes_pictures() && picture_width && picture_item == selected_game()) ||
-        view == VIEW_SEARCH || view == VIEW_CHOICES || view == VIEW_ADD)
+    struct look_lines told;
+    if (view == VIEW_SEARCH || view == VIEW_CHOICES || view == VIEW_ADD) return;
+    int known = look_lines(&told, in_small);
+    if (!(view_takes_pictures() && picture_width && picture_item == selected_game())) {
+        if (known) pb_told(&told, 372);
         return;
+    }
+    if (known) pb_told(&told, 240 + (int)picture_height / 2 + 34);
     int x = 548 - (int)picture_width / 2, y = 240 - (int)picture_height / 2;
     dp_fill(x - 10, y - 10, (int)picture_width + 20, (int)picture_height + 20, PB_NIGHT, 180U);
     pb_ornate(x - 16, y - 16, x + (int)picture_width + 16, y + (int)picture_height + 16, PB_ROSE);

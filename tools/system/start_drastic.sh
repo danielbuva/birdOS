@@ -122,7 +122,7 @@ if [[ ! -e own-3d-settings ]]; then
         printf 'The 3D settings in %s could not be changed, the next start tries again.\n' "$profile" >&2
 fi
 
-# Manage > Content > DS 3D. Only a change there is written, once, so a choice made in
+# Settings > Games > DS 3D. Only a change there is written, once, so a choice made in
 # DraStic since then stays. The file holds the word that was written last.
 sharp= shaped=
 { read -r sharp </storage/bird-data/Bird/state/ds-3d; } 2>/dev/null
@@ -215,7 +215,9 @@ fi
 # control-gen only supplied a link to this same database and the command
 # below. The mapper and SDL still discover and handle external controllers.
 export SDL_GAMECONTROLLERCONFIG_FILE=/usr/config/SDL-GameControllerDB/gamecontrollerdb.txt
-/usr/bin/gptokeyb -sudokill drastic -c drastic.gptk &
+# On Select + Start it would also end DraStic, by force and at once, before its save.
+# birdOS does that itself and asks first. Without a path it finds no pidof.
+PATH=/none /usr/bin/gptokeyb -sudokill drastic -c drastic.gptk &
 mapper=$!
 # On SIGTERM it releases the pad, then sleeps for a second. The kernel does the
 # same release when it is killed.

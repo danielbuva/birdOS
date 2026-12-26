@@ -662,12 +662,14 @@ static void nj_read_clock(void) {
 }
 
 /* The hour and the battery, top right. */
+BAR_PUT(nightjar_mark_put, nj_dot(x, y, colour, share))
+
 static void nj_status(void) {
     struct timespec clock = {0, 0};
     char text[16];
     u32 length = 0U;
     int x = 692;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 tone = charging_state == 1 ? 0x8ee08eU : NJ_GREY;
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
@@ -678,6 +680,8 @@ static void nj_status(void) {
         nj_light(x, 28, 7, tone, 256U);
         x -= 20;
     }
+    x = draw_bar_smooth(nightjar_mark_put, x + 6, 19, NJ_GREY, BAR_REGULAR) - 16;
+    if (!bar_clock()) return;
     (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&clock, 0, 0, 0, 0);
     struct nj_date now = nj_date_of((long)clock.sec + nj_offset((long)clock.sec));
     u32 hour = nj_time.twelve ? (now.hour % 12U ? now.hour % 12U : 12U) : now.hour;
@@ -695,6 +699,8 @@ static void nj_status(void) {
     (void)nj_text(&nj_small, x, 28, text, NJ_GREY, 256U, 120);
 }
 
+static void nj_key_dot(int x, int y, int w, int h, u32 tone) { for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) nj_dot(column, row, tone, 256U); }
 static int nj_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = nj_case(word, title, sizeof(title), 1);
@@ -702,9 +708,10 @@ static int nj_hint(int x, const char *button, const char *word) {
     x -= width;
     (void)nj_text(&nj_small, x, 458, name, NJ_WHITE, 200U, width + 4);
     x -= 18;
-    nj_light(x + 3, 458, 11, NJ_CYAN, 110U);
+    nj_light(x + 3, 458, 11, bird_key_fill(button, NJ_CYAN), 110U);
     width = nj_width(&nj_small, button);
-    (void)nj_text(&nj_small, x + 3 - width / 2, 458, button, NJ_WHITE, 256U, width + 4);
+    (void)nj_text(&nj_small, x + 3 - width / 2, 458, bird_key_mark(button), NJ_WHITE, 256U, width + 4);
+    bird_key_over(button, x + 3, 458, 20, NJ_WHITE, nj_key_dot);
     return x - 24;
 }
 
@@ -975,8 +982,19 @@ static void nj_browser(u32 t, u64 now) {
                       nj_title(ITEM_SYSTEM | catalog_entry_system(item), words, sizeof(words)),
                       NJ_WHITE, 220U, 660);
 
+    struct look_lines told;
+    int known = view != VIEW_ADD && look_lines(&told, in_small);
+    if (known) {
+        const char *word[2] = {told.who, told.what};
+        for (int i = 0; i < 2 && word[i][0]; i++) {
+            int w = nj_width(&nj_small, word[i]);
+            if (w > 292) w = 292;
+            (void)nj_text(&nj_small, 560 - w / 2, 394 + i * 22, word[i], NJ_WHITE, i ? 170U : 240U,
+                          w + 4);
+        }
+    }
     if (view_takes_pictures() && picture_width && picture_item == selected_game()) {
-        int x = 560 - (int)picture_width / 2, y = 244 - (int)picture_height / 2;
+        int x = 560 - (int)picture_width / 2, y = (known ? 228 : 244) - (int)picture_height / 2;
         if (x < 412) x = 412;
         if (x + (int)picture_width > NW) x = NW - (int)picture_width;
         art_draw(nj_back + (u32)y * NW + (u32)x, NW, picture_blocks, picture_width, picture_height);

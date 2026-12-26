@@ -17,7 +17,7 @@
 #include "bird-art.h"
 
 struct store {
-    char folder[400], system[32];
+    char folder[400], system[40];
     int pix, slot;              /* slot: the place the next table goes to */
     art_u64 serial, end;
     struct art_entry *entry;
@@ -61,6 +61,22 @@ static void *store_read(const char *name, size_t *size)
     return data;
 }
 
+/* Where the last thing ends that this table names. */
+static art_u64 store_named_end(const void *table)
+{
+    const struct art_head *head = table;
+    const struct art_entry *entry = (const struct art_entry *)(head + 1);
+    art_u64 end = 0;
+    for (unsigned i = 0; i < head->count; i++) {
+        const struct art_entry *e = &entry[i];
+        art_u64 picture = e->width ? art_offset(e, 1) + art_bytes(art_small(e->width), art_small(e->height)) : 0;
+        art_u64 about = e->about ? (e->about + 1ULL) * ART_UNIT : 0;
+        end = picture > end ? picture : end;
+        end = about > end ? about : end;
+    }
+    return end;
+}
+
 static bool store_open(struct store *s, const char *folder, const char *system)
 {
     char name[480];
@@ -75,18 +91,26 @@ static bool store_open(struct store *s, const char *folder, const char *system)
     s->pix = open(name, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
     if (s->pix < 0 || fstat(s->pix, &st))
         return false;
+    art_u64 named = 0;
     for (int i = 0; i < 2; i++) {
         size_t size;
         snprintf(name, sizeof(name), "%s/%s.%c", folder, system, 'a' + i);
         void *table = store_read(name, &size);
         art_u64 serial = table ? art_check(table, size) : 0;
+        if (serial && store_named_end(table) > named)
+            named = store_named_end(table);
         if (serial > s->serial) {
             free(best);
             best = table, s->serial = serial, s->slot = !i;
         } else
             free(table);
     }
-    s->end = ((art_u64)st.st_size + ART_UNIT - 1) / ART_UNIT;
+    /* What lies behind that was added by a run that was ended before it could
+     * name it, and is written over. Never cut off: whoever reads an older
+     * table finds all it names. */
+    if (named > (art_u64)st.st_size)
+        named = (art_u64)st.st_size;
+    s->end = (named + ART_UNIT - 1) / ART_UNIT;
     s->end += !s->end;                  /* nothing is at 0, which means "none" */
     unsigned count = best ? ((struct art_head *)best)->count : 0;
     s->room = count + 256;

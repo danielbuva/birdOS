@@ -113,10 +113,14 @@ recipe_patch "$recipe/h700-pll.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-clock-range.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-pll-search.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-codec.patch" -p1 --fuzz=0
+# Linux restarts the chip itself: the loader's way can miss, and the handheld stays dark (docs/POWER_OFF.md).
+recipe_patch "$recipe/restart-sure.patch" -p1 --fuzz=0
 # The crackle in every game: a misread position stopped the sound (docs/AUDIO_SESSION.md).
 recipe_patch "$recipe/h700-dma-position.patch" -p1 --fuzz=0
 # Changing the brightness slept inside a spinlock, and could restart the handheld (docs/CRASH_LOG.md).
 recipe_patch "$recipe/h700-pwm-lock.patch" -p1 --fuzz=0
+# A graphics clock that is off never locks: 70 ms at every closed lid.
+recipe_patch "$recipe/h700-pll-idle.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-uart.patch" -p1 --fuzz=0
 # Two fixes 7.0.y did not get before it ended (docs/UPSTREAM_SECURITY_REVIEW.md).
 recipe_patch "$recipe/bluetooth-index-list.patch" -p1 --fuzz=0
@@ -179,6 +183,8 @@ recipe_patch "$recipe/exfat-new-file.patch" -p1 --fuzz=0
 # build after 20: A's times are the same with and without (docs/HANDHELD_CHECKS.md, P4b).
 deleted_names=1
 [ "$deleted_names" = 0 ] || recipe_patch "$recipe/exfat-deleted-name.patch" -p1 --fuzz=0
+# One while a file or a folder got its second piece could cut off what it already held.
+recipe_patch "$recipe/exfat-chain-first.patch" -p1 --fuzz=0
 # Looking at a folder on the data partition reads 4 KB first, not 128 (docs/SD_CARD.md#folders-on-the-data-partition).
 # On for the build after 20, with the next two: from memory on A applications were ready at
 # 300 ms instead of 380 (medians of 8), the menu as before.
@@ -193,6 +199,10 @@ closed_list=1
 [ "$closed_list" = 0 ] || recipe_patch "$recipe/ext4-closed-list.patch" -p1 --fuzz=0
 # Drivers that start side by side counted the users of a pin bank's supply wrong.
 recipe_patch "$recipe/sunxi-pin-supply.patch" -p1 --fuzz=0
+# A pin asked for before the pin driver was ready was given back without having been taken.
+recipe_patch "$recipe/sunxi-pin-ready.patch" -p1 --fuzz=0
+# A program that ended while the graphics chip still worked for it could have a buffer freed twice.
+recipe_patch "$recipe/panfrost-gone-buffer.patch" -p1 --fuzz=0
 python3 "$integration/transform-sunxi-mmc-deferred-wifi.py" drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 "$integration/transform-arm64-fixed-xor.py" arch/arm64/include/asm/xor.h
 python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8250_dw.c

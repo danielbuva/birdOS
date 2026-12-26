@@ -97,6 +97,11 @@ static int look_hold_over(u64 now) { (void)now; return 0; }
 #include "bird-quick-style.h"
 static struct quick_rect look_panel_draw(const struct quick_view *v);
 #endif
+#ifdef LOOK_LEVEL
+/* The volume bar is the look's own drawing. */
+#include "bird-quick-style.h"
+static struct quick_rect look_level(const struct level_view *v);
+#endif
 #ifdef LOOK_PANEL
 /* The quick panel in the look's own colours and letters. */
 #include "bird-quick-style.h"

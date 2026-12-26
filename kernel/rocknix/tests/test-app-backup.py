@@ -57,6 +57,46 @@ class Rules(T.Emulators, T.Base):
         self.assertEqual(self.path(self.two, CLOCKED).with_suffix(".rtc").read_bytes(), b"clock")
         self.assertFalse([p for p in self.sd.rglob(".*")])
 
+    def test_places_of_their_own(self):
+        """Another game of one name saves under a mark (docs/SECOND_CARD.md): it goes along and
+        comes back to the same place. What lay under a name before stays here."""
+        a, b, twin = CLOCKED + "@0123abcd", GAME + "@89abcdef", "GBA/Deep/" + GAME.rpartition("/")[2]
+        for number, title in enumerate((CLOCKED, a, GAME, b), 1):
+            self.put(self.one, title, save(number))
+        self.put(self.one, a, save(5), b"clock", T.MGBA)
+        self.put(self.one, GAME + "@was", save(6))
+        for name, seed in ("Pair@11111111", 7), ("Pair@22222222", 8), ("Pair@was", 9):
+            for folder in "AB":
+                game = self.one.data/f"ROMS/NDS/{folder}/Pair.nds"
+                game.parent.mkdir(parents=True, exist_ok=True)
+                game.write_bytes(folder.encode())
+            (self.one.data/f"ROMS/NDS/{name}.dsv").write_bytes(save(seed))
+        self.assertEqual(self.run_(self.one), (7, 0, 0, 0))
+        self.assertEqual(self.run_(self.one), (0, 0, 0, 7))
+        there = {p.name: p.read_bytes() for p in (self.sd/"birdOS/saves").rglob("*") if p.is_file()}
+        stem = Path(CLOCKED).stem
+        self.assertEqual(there, {f"{stem}.srm": save(1), f"{stem}@0123abcd.srm": save(2), "Test Quest (USA).srm": save(3),
+                                 "Test Quest (USA)@89abcdef.srm": save(4), f"{stem}@0123abcd.mgba.srm": save(5),
+                                 f"{stem}@0123abcd.mgba.rtc": b"clock", "Pair@11111111.dsv": save(7), "Pair@22222222.dsv": save(8)})
+        # After a game only its own saves are looked at, wherever it keeps them.
+        self.put(self.one, a, save(11)), self.put(self.one, b, save(12))
+        self.assertEqual(self.run_(self.one, [CLOCKED]), (1, 0, 0, 2))
+        (self.one.data/"ROMS/NDS/Pair@22222222.dsv").write_bytes(save(13))
+        self.assertEqual(self.run_(self.one, ["NDS/B/Pair.nds"]), (1, 0, 0, 1))
+        self.assertEqual(self.run_(self.one), (1, 0, 0, 6))
+        # A new card in slot one.
+        shutil.copytree(self.one.data/"ROMS/NDS", self.two.data/"ROMS/NDS", ignore=shutil.ignore_patterns("*.dsv"))
+        self.assertEqual(self.run_(self.two), (0, 7, 0, 0))
+        for title, seed in (CLOCKED, 1), (a, 11), (GAME, 3), (b, 12):
+            self.assertEqual(self.path(self.two, title).read_bytes(), save(seed))
+        self.assertEqual(self.path(self.two, a, T.MGBA).with_suffix(".rtc").read_bytes(), b"clock")
+        self.assertEqual((self.two.data/"ROMS/NDS/Pair@22222222.dsv").read_bytes(), save(13))
+        self.assertEqual(self.run_(self.two), (0, 0, 0, 7))
+        # Two games of the name in two folders: the mark still says whose it is, the name alone doesn't.
+        three = self.card("three", (GAME, twin))
+        self.put(three, twin + "@89abcdef", save(12))
+        self.assertEqual(self.run_(three), (0, 0, 0, 1))
+
     def test_a_backup_from_before(self):
         """Made when only the usual emulator counted: nothing moves, nothing is asked, the rest is added."""
         now, self.one.more = self.one.more, {}
@@ -256,8 +296,17 @@ class Rules(T.Emulators, T.Base):
         self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet, [GAME]), (1, 0))
         self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (1, 0))
         self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (0, 0))
+        self.state(self.one, STATE, b"new", 1.7e9 + 60.5)
+        self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (1, 0))
+        # Saved again a second later, and equally long.
+        self.state(self.one, STATE, b"two", 1.7e9 + 61)
+        self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (1, 0))
         self.state(self.one, STATE, b"new", 1.7e9 + 60)
         self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (1, 0))
+        # FAT has kept the even second before.
+        os.utime(self.sd/"birdOS/states"/STATE.removeprefix("States/"), (1.7e9 + 60, 1.7e9 + 60))
+        self.state(self.one, STATE, b"new", 1.7e9 + 61.5)
+        self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (0, 0))
         # On another handheld only what it lacks comes back.
         mine = self.state(self.two, STATE, b"its own")
         names = spare.missing_states(self.two.data, self.sd)

@@ -1,7 +1,7 @@
 # Stopover
 
 A theme for the menu: a departures board of split flaps, where the birds' migrations would be the
-flights. The name is where a travelling bird rests. Art, flap code and sounds are our own.
+flights. The name is where a traveling bird rests. Art, flap code and sounds are our own.
 
 State: in the source, **on no unit**. Host runs and the emulated handheld only.
 

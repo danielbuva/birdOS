@@ -328,12 +328,15 @@ static inline uint32_t match_find(const void *table, uint32_t count, uint32_t va
     return low;
 }
 
+/* The release to prefer for a file that names none. The app's settings. */
+static unsigned match_home = R_USA | R_WORLD;
+
 /* How well one release's picture stands in for another release. */
 static inline int match_score(const struct match_index *x, const struct tags *want, uint32_t picture)
 {
     const char *name = match_name(x, picture);
     struct tags t = match_tags(name, (int)strlen(name));
-    unsigned region = want->region ? want->region : R_USA | R_WORLD;
+    unsigned region = want->region ? want->region : match_home;
     int score = match_kind(x, picture) == 'B' ? 60 : match_kind(x, picture) == 'S' ? 20 : 0;
     score += t.region & region ? 20 : (t.region | region) & R_WORLD ? 14
            : t.region & R_USA ? 10 : t.region & R_EUROPE ? 9 : t.region & R_JAPAN ? 5 : 3;
@@ -564,6 +567,15 @@ static const struct match_system match_systems[] = {
     { "CAVESTORY", { "Cave Story" }, 0 },
     { "SCUMMVM", { "ScummVM" }, 0 },
     { "CHANNELF", { "Fairchild - Channel F" }, 0 },
+    { "PC88", { "NEC - PC-8001 - PC-8801" }, 0 },
+    { "PC98", { "NEC - PC-98" }, 0 },
+    { "X1", { "Sharp - X1" }, 0 },
+    { "VIC20", { "Commodore - VIC-20" }, 0 },
+    { "PLUS4", { "Commodore - Plus-4" }, 0 },
+    { "C128", { "Commodore - 128" }, 0 },
+    { "PET", { "Commodore - PET" }, 0 },
+    { "3DO", { "The 3DO Company - 3DO" }, 0 },
+    { "J2ME", { "Mobile - J2ME" }, 0 },
     { "CHIP8", { "CHIP-8" }, 0 },
     { "COLECO", { "Coleco - ColecoVision" }, 0 },
     { "CPC", { "Amstrad - CPC" }, 0 },

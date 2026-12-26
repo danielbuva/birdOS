@@ -1,0 +1,277 @@
+diff --git a/src/core/cpu/jit/runtime.cpp b/src/core/cpu/jit/runtime.cpp
+index e0a65686..845da09b 100644
+--- a/src/core/cpu/jit/runtime.cpp
++++ b/src/core/cpu/jit/runtime.cpp
+@@ -655,13 +655,17 @@ void invalidate_host_range(const u8* host_page, const u8* lo, const u8* hi) {
+   if (it == g_rt.code_pages.end()) return;
+   Runtime::PageBlocks& list = it->second;
+   const u32 slo = static_cast<u32>(lo - host_page), shi = static_cast<u32>(hi - host_page);
++  // Most stores to a page with code are to data beside it (600 DMA runs a frame in one game, 80 blocks each): no hit, and out.
++  const u32* const spans = list.span.data();
++  u32 hit = 0;
++  for (size_t k = 0, n = list.span.size(); k < n; ++k) hit |= static_cast<u32>(slo <= (spans[k] >> 16)) & static_cast<u32>(shi >= (spans[k] & 0xFFFF));
++  if (!hit) { churn::range_miss++; return; }
+   std::vector<Block*> victims;
+   for (size_t k = 0; k < list.span.size();) {
+     const u32 sp = list.span[k];
+     if (slo <= (sp >> 16) && shi >= (sp & 0xFFFF)) { victims.push_back(list.blocks[k]); list.remove_at(k); }
+     else ++k;
+   }
+-  if (victims.empty()) { churn::range_miss++; return; }
+   if (list.empty()) { g_rt.code_pages.erase(it); set_code_tag(host_page, false); }
+   if (churn::on()) for (Block* b : victims) churn::store_sites[(static_cast<u64>(key_pc(b->key)) << 32) | ((key_pc(b->key) & ~(mem::PAGE_SIZE - 1)) + slo)]++;
+   invalidate_blocks(host_page, std::move(victims));
+diff --git a/src/core/gpu/gpu.cpp b/src/core/gpu/gpu.cpp
+index 734a53fa..73051c6e 100644
+--- a/src/core/gpu/gpu.cpp
++++ b/src/core/gpu/gpu.cpp
+@@ -471,9 +471,10 @@ void Gpu::arm_trap() {
+   const bool lcdc = (m & 1) && (((engine[0].dispcnt() >> 16) & 3) == 2 || capture_on_);
+   if (trap_armed_) {
+     if (m == trap_mask_ && lcdc == trap_lcdc_) return;
+-    // Clear the old ranges first, or pages the new arming leaves out stay trapped.
+-    nds_.bus.set_vram_trap(false, trap_lcdc_, trap_mask_);
++    trap_lcdc_ = lcdc; trap_mask_ = m;
++    nds_.bus.move_vram_trap(lcdc, m);
+     prof::add(prof::C_2D_TRAP_NARROWED, 1);
++    return;
+   }
+   trap_lcdc_ = lcdc; trap_mask_ = m;
+   nds_.bus.set_vram_trap(true, trap_lcdc_, trap_mask_);
+diff --git a/src/core/mem/bus.cpp b/src/core/mem/bus.cpp
+index 49954739..429bd30e 100644
+--- a/src/core/mem/bus.cpp
++++ b/src/core/mem/bus.cpp
+@@ -767,8 +767,21 @@ void Bus::io_write(Cpu cpu, u32 addr, u32 width, u32 v) {
+ }
+ 
+ void Bus::set_vram_trap(bool on, bool lcdc, u32 windows) {
+-  PageTable& pt9 = nds_.cpu(Cpu::ARM9).page_table;
+   vram_trap_on_ = on; vram_trap_lcdc_ = lcdc; vram_trap_windows_ = windows;
++  trap_vram(on, lcdc, windows);
++}
++
++// An armed trap over other windows: only those that come or go are written.
++void Bus::move_vram_trap(bool lcdc, u32 windows) {
++  assert(vram_trap_on_);
++  const u32 had = vram_trap_windows_; const bool had_lcdc = vram_trap_lcdc_;
++  vram_trap_lcdc_ = lcdc; vram_trap_windows_ = windows;
++  trap_vram(false, had_lcdc && !lcdc, had & ~windows);
++  trap_vram(true, lcdc && !had_lcdc, windows & ~had);
++}
++
++void Bus::trap_vram(bool on, bool lcdc, u32 windows) {
++  PageTable& pt9 = nds_.cpu(Cpu::ARM9).page_table;
+   // Only over mapped pages (~330 of the 8K in the engine windows).
+   auto range = [&](u32 addr, u32 size) {
+     const u32 first = (addr - 0x06000000) >> PAGE_SHIFT;
+@@ -804,26 +817,30 @@ void Bus::set_bank_read_trap(int bank, bool on) {
+   if (on) {
+     assert(!bank_trap_on_ && vram_hosts_valid_);
+     // Every page whose block the bank backs, alone (a host pointer inside
+-    // the bank) or with others (an OR-read block, no host pointer).
+-    const u8* const lo = vram_bank(bank);
+-    const u8* const hi = lo + VRAM_BANK_SIZES[bank];
+-    u8* const* hosts = vram_hosts_prev_[0].get();   // what the ARM9 table holds now
++    // the bank) or with others (an OR-read block, no host pointer), and its
++    // LCDC slot in every mirror, mapped or not. By blocks from the views: a
++    // look at each of the region's 8,192 pages was 60 us, a dozen a frame
++    // where a game captures its 3D for both screens.
+     bank_trap_save_.clear();
+     std::memset(bank_trap_bits_, 0, sizeof bank_trap_bits_);
+-    for (u32 p = 0; p < VRAM_PAGES; ++p) {
+-      bool backed = hosts[p] && hosts[p] >= lo && hosts[p] < hi;
+-      if (!backed && !hosts[p]) {
+-        int b; u32 off;
+-        const u32 addr = 0x06000000 + (p << PAGE_SHIFT);
+-        if (const gpu::VramView* v = vram_view_for(vram_map_, Cpu::ARM9, addr, b, off)) backed = (v->mask[(off & v->addr_mask()) / gpu::VramView::BLOCK] >> bank) & 1;
+-        else if (b == bank) backed = true;   // its LCDC slot, unmapped
++    constexpr u32 BLOCK_PAGES = gpu::VramView::BLOCK / PAGE_SIZE;
++    static_assert(BLOCK_PAGES == 8);
++    const auto block = [&](u32 p) {
++      for (u32 k = p; k < p + BLOCK_PAGES; ++k) {
++        Entry& e = t[(0x06000000 >> PAGE_SHIFT) + k];
++        if (e & BASE_MASK) { bank_trap_save_.push_back({k, e}); e = TAG_SPECIAL | (e & TAG_CODE); }
+       }
+-      if (!backed) continue;
+-      Entry& e = t[(0x06000000 >> PAGE_SHIFT) + p];
+-      bank_trap_save_.push_back({p, e});
+-      if (e & BASE_MASK) e = TAG_SPECIAL | (e & TAG_CODE);
+-      bank_trap_bits_[p >> 6] |= u64{1} << (p & 63);
+-    }
++      bank_trap_bits_[p >> 6] |= u64{0xFF} << (p & 63);
++    };
++    const gpu::VramView* const window[4] = {&vram_map_.abg, &vram_map_.bbg, &vram_map_.aobj, &vram_map_.bobj};   // 2 MB each
++    constexpr u32 WINDOW_PAGES = 0x200000 / PAGE_SIZE;
++    for (u32 w = 0; w < 4; ++w)
++      for (u32 b = 0; b < window[w]->blocks(); ++b)
++        if (window[w]->mask[b] >> bank & 1)
++          for (u32 p = b * BLOCK_PAGES; p < WINDOW_PAGES; p += window[w]->size / PAGE_SIZE) block(w * WINDOW_PAGES + p);
++    static const u32 lcdc_base[9] = {0x00000, 0x20000, 0x40000, 0x60000, 0x80000, 0x90000, 0x94000, 0x98000, 0xA0000};
++    for (u32 mirror = 0x800000; mirror < 0x1000000; mirror += 0x100000)
++      for (u32 o = 0; o < VRAM_BANK_SIZES[bank]; o += gpu::VramView::BLOCK) block((mirror + lcdc_base[bank] + o) / PAGE_SIZE);
+     bank_trap_on_ = true;
+     return;
+   }
+diff --git a/src/core/mem/bus.h b/src/core/mem/bus.h
+index a1725996..b9fac0e8 100644
+--- a/src/core/mem/bus.h
++++ b/src/core/mem/bus.h
+@@ -65,6 +65,7 @@ public:
+   // deferred render first. `a_only`: engine A only (lag mode).
+   // `windows`: bit 0 engine A's BG/OBJ windows, bit 1 engine B's.
+   void set_vram_trap(bool on, bool lcdc, u32 windows = 3);
++  void move_vram_trap(bool lcdc, u32 windows);
+   // Read trap on one LCDC bank, all mirrors: ARM9 loads/DMA reads take the
+   // slow path while a display capture writing the bank is still in flight
+   // (Gpu::join_worker). Saved/restored; a VRAMCNT remap lifts it first.
+@@ -149,6 +150,7 @@ public:
+   u64 bank_trap_bits_[VRAM_PAGES / 64] = {};
+   // Pages of the ARM9 0x06000000 window with a host (rebuilt by update_vram):
+   // the write trap toggles visit these, not all 8 K entries.
++  void trap_vram(bool on, bool lcdc, u32 windows);
+   u64 vram_mapped9_[VRAM_PAGES / 64] = {};
+   // The last set_vram_trap: update_vram re-applies it over the pages it remaps.
+   bool vram_trap_on_ = false, vram_trap_lcdc_ = false;
+diff --git a/src/core/mem/page_table.cpp b/src/core/mem/page_table.cpp
+index 637a6669..aa9fa636 100644
+--- a/src/core/mem/page_table.cpp
++++ b/src/core/mem/page_table.cpp
+@@ -6,6 +6,9 @@
+ 
+ 
+ #include <cassert>
++#if defined(__ARM_NEON)
++#include <arm_neon.h>
++#endif
+ #include <cstring>
+ #include <vector>
+ #include <sys/mman.h>
+@@ -201,18 +204,40 @@ void PageTable::set_write_trap(u32 guest, u32 size, bool on) {
+ }
+ 
+ void PageTable::set_write_trap_bits(u32 first_page, u32 count, const u64* bits, bool on) {
++  // VRAM only, which no view ever maps (GuestView::note): nothing to tell it. 5,700 pages a frame in any game.
++  assert(first_page >= (0x06000000u >> PAGE_SHIFT) && first_page + count <= (0x07000000u >> PAGE_SHIFT));
++  const bool plain = !fmc::on();
+   for (u32 w = 0; w * 64 < count; ++w) {
+     u64 m = bits[w];
++    if (plain && m == ~u64{0}) {   // whole words: the usual case, a bank and its mirrors
++      Entry* const t = table_ + first_page + w * 64;
++#if defined(__ARM_NEON) && UINTPTR_MAX > 0xFFFFFFFFu
++      const uint64x2_t base = vdupq_n_u64(BASE_MASK), tag = vdupq_n_u64(TAG_SPECIAL);
++      for (u32 k = 0; k < 64; k += 4) {   // on: tag into those with a base; off: out of them
++        u64* const at = reinterpret_cast<u64*>(t + k);
++        const uint64x2_t a = vld1q_u64(at), b = vld1q_u64(at + 2);
++        const uint64x2_t ta = vandq_u64(vtstq_u64(a, base), tag), tb = vandq_u64(vtstq_u64(b, base), tag);
++        vst1q_u64(at, on ? vorrq_u64(a, ta) : vbicq_u64(a, ta));
++        vst1q_u64(at + 2, on ? vorrq_u64(b, tb) : vbicq_u64(b, tb));
++      }
++#else
++      const Entry set = on ? TAG_SPECIAL : 0;
++      for (u32 k = 0; k < 64; ++k) {
++        const Entry e = t[k];
++        t[k] = (e & BASE_MASK) ? (e & ~TAG_SPECIAL) | set : e;
++      }
++#endif
++      continue;
++    }
+     while (m) {
+       const u32 p = first_page + w * 64 + static_cast<u32>(__builtin_ctzll(m));
+       m &= m - 1;
+       const Entry e = table_[p];
+       if (!(e & BASE_MASK)) continue;
+       const Entry want = on ? (e | TAG_SPECIAL) : (e & ~TAG_SPECIAL);
+-      if (want != e) { if (fmc::on()) fmc::entry_changed(p, e, want); if (view_) note_view(p); table_[p] = want; }
++      if (want != e) { if (fmc::on()) fmc::entry_changed(p, e, want); table_[p] = want; }
+     }
+   }
+-  flush_view();
+ }
+ 
+ void PageTable::set_code(u32 guest, u32 size, bool is_code) {
+diff --git a/tests/page_table_test.cpp b/tests/page_table_test.cpp
+index 268e394d..5e9a10a5 100644
+--- a/tests/page_table_test.cpp
++++ b/tests/page_table_test.cpp
+@@ -1,14 +1,80 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ #include "core/mem/page_table.h"
++#include "core/nds.h"
+ #include "check.h"
+ 
+ #include <cstring>
+ #include <memory>
++#include <vector>
+ 
+ using namespace ds;
+ using namespace ds::mem;
+ 
++// The traps over VRAM: random bank mappings, each page of the region against the views one at a time.
++static void test_vram_traps() {
++  NDS nds; nds.reset();
++  u32 x = 2463534242u;
++  auto rnd = [&x](u32 n) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return (x >> 3) % n; };
++  Entry* const t = nds.cpu(Cpu::ARM9).page_table.raw() + (0x06000000 >> PAGE_SHIFT);
++  constexpr u32 N = 0x01000000 >> PAGE_SHIFT;
++  static const u32 slot[9] = {0x00000, 0x20000, 0x40000, 0x60000, 0x80000, 0x90000, 0x94000, 0x98000, 0xA0000};
++  u32 backed_pages = 0, shared = 0;
++  for (u32 round = 0; round < 400; ++round) {
++    for (u32 n = 1 + rnd(4); n; --n) {
++      const u32 k = rnd(9);
++      nds.io.write(Cpu::ARM9, 0x04000240 + (k < 7 ? k : k + 1), 8, rnd(6) ? 0x80 | rnd(32) : 0);
++    }
++    for (u32 n = rnd(8); n; --n) { Entry& e = t[rnd(N)]; if (e & BASE_MASK) e |= TAG_CODE; }
++    const std::vector<Entry> before(t, t + N);
++    const gpu::VramMap& map = nds.bus.vram_map();
++    const u32 bank = rnd(9);
++    nds.bus.set_bank_read_trap(static_cast<int>(bank), true);
++    for (u32 p = 0; p < N; ++p) {
++      const u32 off = p << PAGE_SHIFT;
++      bool backed;
++      if (off < 0x800000) {
++        const gpu::VramView& v = off < 0x200000 ? map.abg : off < 0x400000 ? map.bbg : off < 0x600000 ? map.aobj : map.bobj;
++        const u32 m = v.mask[(off & v.addr_mask()) / gpu::VramView::BLOCK];
++        backed = m >> bank & 1; shared += backed && (m & (m - 1));
++      } else backed = (off & 0xFFFFF) >= slot[bank] && (off & 0xFFFFF) < slot[bank] + Bus::VRAM_BANK_SIZES[bank];
++      backed_pages += backed;
++      CHECK(nds.bus.bank_read_trapped(0x06000000 + off) == backed);
++      if (backed) CHECK(!(t[p] & BASE_MASK) && (t[p] & TAG_CODE) == (before[p] & TAG_CODE)); else CHECK(t[p] == before[p]);
++    }
++    nds.bus.set_bank_read_trap(static_cast<int>(bank), false);
++    for (u32 p = 0; p < N; ++p) CHECK(t[p] == before[p] && !nds.bus.bank_read_trapped(0x06000000 + (p << PAGE_SHIFT)));
++    const u32 windows = rnd(4); const bool lcdc = rnd(2);
++    nds.bus.set_vram_trap(true, lcdc, windows);
++    for (u32 p = 0; p < N; ++p) {
++      const u32 off = p << PAGE_SHIFT;
++      const bool in = off >= 0x800000 ? lcdc : (windows >> (off >> 21 & 1) & 1);
++      CHECK(t[p] == (in && (before[p] & BASE_MASK) ? before[p] | TAG_SPECIAL : before[p]));
++    }
++    const u32 windows2 = rnd(4); const bool lcdc2 = rnd(2);
++    nds.bus.move_vram_trap(lcdc2, windows2);
++    for (u32 p = 0; p < N; ++p) {
++      const u32 off = p << PAGE_SHIFT;
++      const bool in = off >= 0x800000 ? lcdc2 : (windows2 >> (off >> 21 & 1) & 1);
++      CHECK(t[p] == (in && (before[p] & BASE_MASK) ? before[p] | TAG_SPECIAL : before[p]));
++    }
++    nds.bus.set_vram_trap(false, lcdc2, windows2);
++    for (u32 p = 0; p < N; ++p) CHECK(t[p] == before[p]);
++    // Both at once: a page without a base is nobody's to mark.
++    nds.bus.set_bank_read_trap(static_cast<int>(bank), true);
++    const std::vector<Entry> held(t, t + N);
++    nds.bus.set_vram_trap(true, true, 3);
++    for (u32 p = 0; p < N; ++p) CHECK(t[p] == (held[p] & BASE_MASK ? held[p] | TAG_SPECIAL : held[p]));
++    nds.bus.set_vram_trap(false, true, 3);
++    for (u32 p = 0; p < N; ++p) CHECK(t[p] == held[p]);
++    nds.bus.set_bank_read_trap(static_cast<int>(bank), false);
++    for (u32 p = 0; p < N; ++p) CHECK(t[p] == before[p]);
++  }
++  CHECK(shared > 0);
++  std::printf("vram traps: 400 mappings, %u pages trapped, %u of them shared by banks\n", backed_pages, shared);
++}
++
+ int main() {
++  test_vram_traps();
+   PageTable pt;
+   auto ram = alloc_page_buf(64 * 1024);   // PAGE_SIZE-aligned, as map() requires
+ 

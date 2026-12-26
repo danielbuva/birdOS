@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+/// Historical single-program loader experiment. For the candidate see split.blood.
 /// From power on until Linux runs, over as many restarts as it takes: the first stage with the
 /// boot ROM's card session (card-session.patch), bird-boot, U-Boot behind it and Linux's late archive.
 namespace loader
@@ -40,7 +41,7 @@ pub struct S {
     pub at: u8,
     /// The count bird-boot and U-Boot share. It survives a restart.
     pub count: u8,
-    /// The first stage's own word in the count's place: a session was begun.
+    /// Older session experiment using C. The candidate instead charges its own S before setup.
     pub begun: bool,
     /// The card's set-up: 0 none, 1 the ROM's session, 2 today's from CMD0.
     pub card: u8,
@@ -48,6 +49,7 @@ pub struct S {
     /// The controller still fills memory with the archive.
     pub sending: bool,
     pub by_uboot: bool,
+    pub deferred_zero: bool,
     pub restarts: u8,
     /// One failure of any step, once.
     pub glitch: bool,
@@ -69,7 +71,7 @@ pub struct Loader {
     /// Proposed: the session is counted and watched, so a hang in it is tried once.
     pub counts_session: bool = false,
     pub hangs: bool = false,
-    /// In the patch since 2026-12-25: a word of its own before the session, and the watchdog. bird-boot begins its count over it.
+    /// Earlier design with a special value in C before the session and a watchdog.
     pub own_word: bool = false,
     pub word_watched: bool = true,
     /// In bird-boot since 2026-12-24: something odd found while the archive still arrives restarts at once.
@@ -88,6 +90,7 @@ fn restart(s: S) -> S {
     t.watched = false
     t.sending = false
     t.by_uboot = false
+    t.deferred_zero = false
     t.restarts = s.restarts + 1u8
     t
 }
@@ -123,6 +126,8 @@ fn no_uboot(m: Loader, s: S) -> S {
         t.count = s.count + 1u8
         return restart(t)
     }
+    t.count = 0u8
+    t.watched = false
     t.at = BLINKS
     t
 }
@@ -176,7 +181,7 @@ fn goes(m: Loader, s: S) -> S {
     if s.at == TO_UBOOT {
         t.at = UBOOT
         // After something odd it may try everything (count 0). U-Boot counts for itself.
-        t.count = if s.watched { 1u8 } else { s.count + 1u8 }
+        t.count = if s.deferred_zero { 1u8 } else { s.count + 1u8 }
         if t.count > 3u8 { t.count = 3u8 }
         t.watched = t.count < 3u8
         return t
@@ -214,6 +219,7 @@ fn fails(m: Loader, s: S) -> S {
     }
     if s.at == LOAD {
         if s.f.bird == 2u8 {
+            t.deferred_zero = true
             t.at = TO_UBOOT
             return t
         }
@@ -221,6 +227,7 @@ fn fails(m: Loader, s: S) -> S {
     }
     if s.at == JUMP {
         if m.restarts_sending && s.sending { return hang(s) }
+        t.deferred_zero = true
         t.at = TO_UBOOT
         return t
     }
@@ -253,10 +260,10 @@ impl verify.Model<S, A> for Loader {
                 + (if bird != 0u8 { 1u8 } else { 0u8 }) + (if late { 0u8 } else { 1u8 })
             if bad > 1u8 || session == 4u8 && !m.hangs || session == 5u8 && !m.own_word { continue }
             let f = Fault { session, dma, bird, late }
-            out.push(S { f, at: ROM, count: 0u8, begun: false, card: 0u8, watched: false, sending: false, by_uboot: false, restarts: 0u8, glitch: false })
-            if m.own_word { out.push(S { f, at: ROM, count: 0u8, begun: true, card: 0u8, watched: false, sending: false, by_uboot: false, restarts: 0u8, glitch: false }) }
+            out.push(S { f, at: ROM, count: 0u8, begun: false, card: 0u8, watched: false, sending: false, by_uboot: false, deferred_zero: false, restarts: 0u8, glitch: false })
+            if m.own_word { out.push(S { f, at: ROM, count: 0u8, begun: true, card: 0u8, watched: false, sending: false, by_uboot: false, deferred_zero: false, restarts: 0u8, glitch: false }) }
             // Somebody pulled the battery out of a start before this one.
-            out.push(S { f, at: ROM, count: 1u8, begun: false, card: 0u8, watched: false, sending: false, by_uboot: false, restarts: 0u8, glitch: false })
+            out.push(S { f, at: ROM, count: 1u8, begun: false, card: 0u8, watched: false, sending: false, by_uboot: false, deferred_zero: false, restarts: 0u8, glitch: false })
         } } } }
     }
 

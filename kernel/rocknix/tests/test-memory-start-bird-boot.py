@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory() as folder:
     image = TRIAL["image"]
     import runpy as real
     image.__globals__.update(runpy=real, device_tree=lambda blob: blob)
-    release, disk, at = image(boot, uboot=proper)
+    release, disk, at = image(boot, uboot=proper, fed=True)
     assert release == "v1" and disk[at * 512:at * 512 + len(proper)] == proper
-    assert b"UBOOT   BIN" not in image(boot)[1]
+    assert b"UBOOT   BIN" not in image(boot, fed=True)[1]
 print("ok - bird-boot's trials notice another loader, a restart and a start that never gets ready")

@@ -479,6 +479,8 @@ static int wb_bar(char *out, u32 size) {
 
 /* ---- the title bar, the list and the panel ---- */
 
+BAR_PUT(wheelbird_mark_put, { if (x >= wb_left && x < wb_right && y >= wb_top && y < wb_bottom) wb_to[y * wb_stride + x] = wb_mix(wb_to[y * wb_stride + x], colour, share); })
+
 static void wb_title_bar(void) {
     char title[64];
     int right = WW - 12;
@@ -489,7 +491,14 @@ static void wb_title_bar(void) {
     else if (wb_covers) (void)append_text(wb_shelf_title, 0U, head);
     wb_centred(&wb_big, WW / 2, WB_TITLE / 2, head, WB_INK, 440);
     if (pending_launch.kind != PENDING_LAUNCH_NONE) wb_triangle(16, 14, 20, 0x2378d8U);
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery_percent() && !bar_battery_icon()) {
+        char percent[8];
+        u32 n = append_number(percent, 0U, (u32)battery_percent);
+        percent[n++] = '%';
+        percent[n] = 0;
+        right -= 72;
+        wb_centred(&wb_big, right + 36, WB_TITLE / 2, percent, WB_INK, 72);
+    } else if (battery_percent >= 0 && battery_percent <= 100 && bar_battery_icon()) {
         u32 fill = charging_state == 1 || battery_percent > 20 ? 0x5cc43cU : 0xd8402cU;
         right -= 44;
         wb_fill(right, 14, 38, 20, 0x55585cU);
@@ -501,7 +510,17 @@ static void wb_title_bar(void) {
                 wb_fill(right + 21 - i, 16 + i, 4, 1, WB_INK);
                 wb_fill(right + 18 - i + 3, 24 + i, 4, 1, WB_INK);
             }
+        /* wheelbird shows no percent beside its battery: "both" adds it. */
+        if (bar_battery_percent()) {
+            char percent[8];
+            u32 n = append_number(percent, 0U, (u32)battery_percent);
+            percent[n++] = '%';
+            percent[n] = 0;
+            right -= 74;
+            wb_centred(&wb_big, right + 36, WB_TITLE / 2, percent, WB_INK, 72);
+        }
     }
+    right = draw_bar_smooth(wheelbird_mark_put, right - 8, 15, 0x55585cU, BAR_LARGE);
     if (wb_game_view() && !wb_covers && current_count()) { /* covers are at the right */
         right -= 40;
         wb_fill(right, 18, 6, 13, 0x6a6d72U);
@@ -534,6 +553,7 @@ static void wb_row(int slot, int width) {
             (void)wb_text(&wb_big, x, mid, menu_word[WORD_LOADING], WB_GREY, width - 32);
         return;
     }
+    if (lit) look_chosen(y, y + WB_ROW);
     if (lit) wb_shade(0, y, width, WB_ROW, 0x68b4f8U, 0x1560ccU);
     end = width - (count > WB_ROWS ? 22 : 12);
     item = item_on_row(row);
@@ -572,6 +592,20 @@ static void wb_row(int slot, int width) {
     } else if (view == VIEW_ADD && add_row_is_member(row)) {
         end -= 26;
         wb_icon(end + 13, mid, WI_STAR, 22, faint);
+    }
+    /* The lit game's details, small, where its name leaves room. */
+    struct look_lines told;
+    if (lit && !value && !leads && view != VIEW_ADD && look_lines(&told, in_small)) {
+        char line[120];
+        int free = end - x - wb_width(&wb_big, name) - 32;
+        const char *fits = join_facts(line, sizeof(line), told.who, " - ", told.what);
+        if (wb_width(&wb_small, fits) > free) fits = told.who;
+        int wide = wb_width(&wb_small, fits);
+        if (wide <= free) {
+            end -= wide;
+            (void)wb_text(&wb_small, end, mid, fits, faint, wide + 4);
+            end -= 24;
+        }
     }
     (void)wb_text(&wb_big, x, mid, name, ink, end - x);
 }
@@ -757,7 +791,12 @@ static void wb_shelf(void) {
     {
         u32 item = item_on_row(lit);
         wb_centred(&wb_big, WW / 2, 410, wb_title_of(item, title, sizeof(title)), WB_INK, 660);
-        if (item < ITEM_MEDIA && catalog_entry_system(item) < catalog.system_count)
+        struct look_lines told;
+        if (lit == selection && look_lines(&told, in_small))
+            wb_centred(&wb_small, WW / 2, 442,
+                       join_facts(system, sizeof(system), told.who, " - ", told.what),
+                       WB_GREY, 660);
+        else if (item < ITEM_MEDIA && catalog_entry_system(item) < catalog.system_count)
             wb_centred(&wb_small, WW / 2, 442,
                        wb_title_of(ITEM_SYSTEM | catalog_entry_system(item), system, sizeof(system)),
                        WB_GREY, 400);
@@ -928,6 +967,7 @@ static u64 wb_row_sign(int slot, int width) {
             (u64)is_item_favorite(item) << 2 ^
             (u64)(view == VIEW_ADD && add_row_is_member(row)) << 3 ^
             (u64)(count > WB_ROWS) << 4) * 1099511628211UL;
+    if (row == selection && picture_has_about) hash = (hash ^ (picture_item + 1U)) * 1099511628211UL;
     return hash;
 }
 
@@ -1054,7 +1094,7 @@ static void wb_draw(int whole) {
         {
             char title[64];
             u64 top = wb_hash(14695981039346656037UL, wb_header(title, sizeof(title)));
-            top = (top ^ (u64)(u32)(battery_percent + 1) << 8 ^ (u64)(u32)(charging_state + 1) << 20 ^
+            top = (top ^ (u64)(u32)(battery_percent + 1) << 8 ^ (u64)(u32)(charging_state + 1) << 20 ^ (u64)menu_marks << 32 ^
                    (u64)(pending_launch.kind != PENDING_LAUNCH_NONE) << 24 ^
                    (u64)(count != 0U) << 25) * 1099511628211UL;
             if (whole || top != wb_shown.title) {
@@ -1232,6 +1272,7 @@ static u64 look_poll_timeout(u64 timeout_ms) {
     else if (wb_panning(now)) due = wb_pan_next;
     else wb_pan_last = 0U;
     if (wb_letter && wb_awake() && wb_letter_until < due) due = wb_letter_until;
+    if (wb_awake() && !wb_sliding() && !wb_turning(now) && look_about_due()) return 0U;
     if (due == (u64)-1) return timeout_ms;
     wait = due > now ? due - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
@@ -1259,6 +1300,11 @@ static void look_service(void) {
     if (wb_turning(now)) {
         if (now < wb_next_ms) return;
         wb_next_ms = now + WB_SLIDE_FRAME_MS;
+        wb_draw(0);
+        return;
+    }
+    if (look_about_due()) {
+        look_read_about();
         wb_draw(0);
         return;
     }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Build the converter as an app for Mac, Windows and Linux.
+"""Build the installer as an app for Mac, Windows and Linux.
 
     package.py OUT [VERSION]
 
@@ -21,7 +21,7 @@ import tempfile
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-NAME = "birdOS converter"
+NAME = "birdOS Installer"
 
 
 def build(system, arch, out, *flags, cwd=HERE):
@@ -140,15 +140,15 @@ def main(out, version="0.1.0-alpha.1", *more):
         work = Path(name)
         for arch, says in (("amd64", "x86_64"), ("arm64", "arm64")):
             program = build("linux", arch, work/f"linux-{arch}")
-            with tarfile.open(out/f"birdOS-converter-linux-{says}.tar.gz", "w:gz") as t:
+            with tarfile.open(out/f"birdOS-Installer-linux-{says}.tar.gz", "w:gz") as t:
                 t.add(program, NAME.replace(" ", "-"), filter=lambda i: (setattr(i, "uid", 0), setattr(i, "gid", 0), setattr(i, "uname", ""), setattr(i, "gname", ""), i)[-1])
         source = work/"source"
         shutil.copytree(HERE, source, ignore=shutil.ignore_patterns("__pycache__", "*.syso"))
         shutil.copy(resources(work, version), source)
-        build("windows", "amd64", out/"birdOS-converter-windows.exe", "-H=windowsgui", cwd=source)
+        build("windows", "amd64", out/"birdOS-Installer-windows.exe", "-H=windowsgui", cwd=source)
         sealed = shutil.which("codesign") is not None
         if sealed or "--unsealed" in more:
-            mac(work, out/"birdOS-converter-mac.zip", version, sealed)
+            mac(work, out/"birdOS-Installer-mac.zip", version, sealed)
         else:
             print("no Mac app: it has to be sealed on a Mac")
     for p in sorted(out.iterdir()):

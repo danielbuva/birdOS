@@ -40,9 +40,9 @@ def main():
     art.mkdir(parents=True)
     (data / "apps").mkdir()
     (data / "apps/installed.tsv").write_text(
-        "bird-apps 1\napp\tscraper\t1\t1.0\t4096\tSCRAPER\nrow\tscraper\tmanage.content\tSCRAPER\nend\t2\n")
-    for system, ext, games in (("GB", "gb", ["Pebble Quest", "Quiet Harbour", "Reed Runner"]),
-                                ("GBA", "gba", ["Anchor Bay", "Brass Meridian", "Copper Comet"])):
+        "bird-apps 1\napp\tscraper\t1\t1.0\t4096\tSCRAPER\nrow\tscraper\tmanage.games\tSCRAPER\nend\t2\n")
+    for system, ext, games in (("GB", "gb", ["Tobu Tobu Girl", "Deadeus", "uCity"]),
+                                ("GBA", "gba", ["Apotris", "Skyland", "Blind Jump"])):
         pix, entries = bytearray(), []
         for n, name in enumerate(games):
             path = f"/storage/roms/{system}/{name}.{ext}"

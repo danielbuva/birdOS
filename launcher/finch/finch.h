@@ -61,7 +61,7 @@ static int fn_bare;              /* before the buttons work: the room alone */
 static int fn_shown;
 static struct fn_key {
     u32 code, first, count, selection, pending, replacement, period, ready, searched, key,
-        picture, picture_width;
+        picture, picture_width, marks;
     int battery, charging;
 } fn_was;
 static u64 fn_input_ms, fn_next_ms;
@@ -651,20 +651,38 @@ static void fn_window(int x, int y, int w, int h, int bird_hop) {
 }
 
 /* A pill with the battery's level. */
+BAR_PUT(finch_mark_put, fn_box(x, y, 1, 1, colour, share))
+
 static void fn_battery(int x, int y) {
     char text[8];
-    u32 length;
+    u32 length = 0U;
     u32 tone = charging_state == 1 ? 0x3c8c52U : FN_INK;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    fn_round(x, y, 92, 24, 12, FN_CREAM, 236U);
-    fn_round(x + 10, y + 6, 26, 12, 4, tone, 256U);
-    fn_round(x + 12, y + 8, 22, 8, 2, FN_CREAM, 256U);
-    fn_round(x + 36, y + 9, 3, 6, 1, tone, 256U);
-    fn_box(x + 13, y + 9, battery_percent / 5, 6, charging_state == 1 ? 0x6cc07cU : FN_ROSE, 256U);
-    (void)fn_text(&fn_small, x + 44, y + 12, text, tone, 46);
+    int right = x + 92, known = battery_percent >= 0 && battery_percent <= 100;
+    int icon = known && bar_battery_icon(), number = known && bar_battery_percent();
+    int wide = icon && number ? 92 : icon ? 50 : 62;
+    if (icon || number) {
+        x = right - wide;
+        fn_round(x, y, wide, 24, 12, FN_CREAM, 236U);
+    } else {
+        x = right;
+    }
+    if (icon) {
+        fn_round(x + 10, y + 6, 26, 12, 4, tone, 256U);
+        fn_round(x + 12, y + 8, 22, 8, 2, FN_CREAM, 256U);
+        fn_round(x + 36, y + 9, 3, 6, 1, tone, 256U);
+        fn_box(x + 13, y + 9, battery_percent / 5, 6, charging_state == 1 ? 0x6cc07cU : FN_ROSE, 256U);
+    }
+    if (number) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        (void)fn_text(&fn_small, x + (icon ? 44 : 12), y + 12, text, tone, 46);
+    }
+    /* The marks sit on a pill of their own. */
+    int marks = !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+    if (!marks) return;
+    fn_round(x - marks - 16, y, marks + 12, 24, 12, FN_CREAM, 236U);
+    (void)draw_bar_smooth(finch_mark_put, x - 10, y + 3, FN_INK, BAR_BOLD);
 }
 
 /* ---- treats ---- */
@@ -778,6 +796,7 @@ static void fn_cell(u32 row, u32 count) {
     const char *name;
     int x, y, chosen = row == selection, muted, width;
     fn_place(row, count, &x, &y);
+    if (chosen) look_chosen(y, y + 128);
     if (x >= fn_x1 || x + 172 <= fn_x0 || y - 12 >= fn_y1 || y + 130 <= fn_y0) return;
     muted = row_is_muted(row);
     if (chosen) {
@@ -1046,6 +1065,17 @@ static void fn_side(void) {
         fn_window(FN_SIDE + 56, 60, 128, 120, fn_hop() > 4 ? fn_hop() - 4 : 0);
         fn_treat(fn_treat_of(fn_part()), FN_SIDE + 36, 218, 1, 0U, 1);
     }
+    /* What is known of the game is written on the table's front. */
+    struct look_lines told;
+    int known = view != VIEW_ADD && view != VIEW_CHOICES && look_lines(&told, in_small);
+    if (known) {
+        int w = fn_width(&fn_small, told.who);
+        if (w > 196) w = 196;
+        (void)fn_text(&fn_small, FN_SIDE + 120 - w / 2, 401, told.who, FN_CREAM, w);
+        w = fn_width(&fn_small, told.what);
+        if (w > 196) w = 196;
+        (void)fn_text(&fn_small, FN_SIDE + 120 - w / 2, 422, told.what, fn_dim(0xe8b992U), w);
+    }
     /* A name too long for its row is told whole under the table's edge. */
     name = item_name(item);
     if (name && current_count() && view != VIEW_ADD && view != VIEW_CHOICES) {
@@ -1053,14 +1083,16 @@ static void fn_side(void) {
         if (!fn_value(item, &label)) {
             label = fn_title(item, title, sizeof(title));
             if (fn_width(&fn_mid, label) > 330) {
-                fn_round(FN_SIDE, 382, 240, 54, 14, FN_CREAM, 244U);
-                fn_wrap(&fn_small, FN_SIDE + 120, 399, 20, label, FN_INK, 226, 2);
+                int at = known ? 322 : 382;
+                fn_round(FN_SIDE, at, 240, 54, 14, FN_CREAM, 244U);
+                fn_wrap(&fn_small, FN_SIDE + 120, at + 17, 20, label, FN_INK, 226, 2);
             }
         }
     }
     fn_battery(618, 46);
 }
 
+static void fn_dot(int x, int y, int w, int h, u32 tone) { fn_box(x, y, w, h, tone, 256U); }
 /* ---- what the buttons do ---- */
 
 static int fn_hint(int right, const char *button, const char *word) {
@@ -1071,8 +1103,9 @@ static int fn_hint(int right, const char *button, const char *word) {
     right -= width;
     (void)fn_text(&fn_small, right, 460, name, 0xffffffU, width + 4);
     right -= pill + 7;
-    fn_round(right, 448, pill, 24, 12, FN_CREAM, 256U);
-    fn_middle(&fn_small, right + pill / 2, 460, button, FN_INK, pill);
+    fn_round(right, 448, pill, 24, 12, bird_key_fill(button, FN_CREAM), 256U);
+    fn_middle(&fn_small, right + pill / 2, 460, bird_key_mark(button), bird_key_ink(button, FN_INK), pill);
+    bird_key_over(button, right + pill / 2, 460, 22, bird_key_ink(button, FN_INK), fn_dot);
     return right - 18;
 }
 
@@ -1081,8 +1114,9 @@ static int fn_hint_left(int x, const char *button, const char *word) {
     const char *name = fn_case(word, title, sizeof(title), 1);
     int pill = fn_width(&fn_small, button) + 16;
     if (pill < 24) pill = 24;
-    fn_round(x, 448, pill, 24, 12, FN_CREAM, 256U);
-    fn_middle(&fn_small, x + pill / 2, 460, button, FN_INK, pill);
+    fn_round(x, 448, pill, 24, 12, bird_key_fill(button, FN_CREAM), 256U);
+    fn_middle(&fn_small, x + pill / 2, 460, bird_key_mark(button), bird_key_ink(button, FN_INK), pill);
+    bird_key_over(button, x + pill / 2, 460, 22, bird_key_ink(button, FN_INK), fn_dot);
     return fn_text(&fn_small, x + pill + 7, 460, name, 0xffffffU, 130) + 20;
 }
 
@@ -1210,10 +1244,11 @@ static void fn_note_key(struct fn_key *k) {
     k->ready = (u32)storage_ready;
     k->searched = search_length;
     k->key = search_key;
-    k->picture = picture_width ? picture_item : ITEM_NONE;
+    k->picture = picture_width || picture_has_about ? picture_item : ITEM_NONE;
     k->picture_width = picture_width;
     k->battery = battery_percent;
     k->charging = charging_state;
+    k->marks = menu_marks;
 }
 
 static int fn_may_move(u64 now) {

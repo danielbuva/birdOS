@@ -19,7 +19,7 @@ index 113bec4..b4a3167 100644
     /* These functions use achievement addresses and only work if a game with achievements is
      * loaded. READ_CORE_MEMORY and WRITE_CORE_MEMORY are preferred and use system addresses. */
 diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
-index 4be3ad2..07ec90c 100644
+index 7a94fb7..e05ff7f 100644
 --- a/gfx/drivers_context/drm_ctx.c
 +++ b/gfx/drivers_context/drm_ctx.c
 @@ -140,6 +140,27 @@ struct dma_buf_export_sync_file { __u32 flags; __s32 fd; };
@@ -50,6 +50,23 @@ index 4be3ad2..07ec90c 100644
  /* The picture queued last: its GPU work, and when the core and the drawing
   * calls were done. With a spare picture its flip is over one loop later. */
  static int bird_pace_job = -1;
+@@ -900,6 +921,7 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
+          && !access("/run/bird/quick-close", F_OK))
+    {
+       drm_restore_crtc();
++      bird_menu_plane_close();
+       drmDropMaster(g_drm_fd);
+       g_drm_fd         = -1;
+       drm->fd          = -1;
+@@ -914,6 +936,8 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
+        * is on the panel the kernel turns the panel's picture off for that:
+        * black for a refresh, and a refresh of waiting. */
+       drm_restore_crtc();
++      /* birdOS: the in-game menu, when the game ends under it. */
++      bird_menu_plane_close();
+ #ifdef HAVE_EGL
+       egl_destroy(&drm->egl);
+ #endif
 diff --git a/runloop.c b/runloop.c
 index 5ddbae2..60e7049 100644
 --- a/runloop.c
@@ -74,3 +91,28 @@ index 5ddbae2..60e7049 100644
     /* Tick deferred shader compilation (one pass per frame) */
     video_driver_shader_deferred_tick();
  
+diff --git a/menu/menu_driver.c b/menu/menu_driver.c
+index 41f87ff..86ecf2a 100644
+--- a/menu/menu_driver.c
++++ b/menu/menu_driver.c
+@@ -7601,6 +7601,9 @@ static int generic_menu_iterate(
+    return 0;
+ }
+ 
++/* birdOS: runloop.c (bird-menu.h). */
++bool bird_menu_back(size_t depth);
++
+ int generic_menu_entry_action(
+       void *userdata, menu_entry_t *entry, size_t i,
+       enum menu_action action)
+@@ -7628,6 +7631,10 @@ int generic_menu_entry_action(
+    access_state_t *access_st      = access_state_get_ptr();
+ #endif
+ 
++   /* birdOS: B on the first page of ALL SETTINGS goes back to our menu. */
++   if (action == MENU_ACTION_CANCEL && menu_stack && bird_menu_back(menu_stack->size))
++      return 0;
++
+    switch (action)
+    {
+       case MENU_ACTION_UP:

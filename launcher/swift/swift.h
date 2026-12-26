@@ -43,7 +43,7 @@ static const struct sw_deck sw_decks[] = {
 
 /* ---- a frame, written down ---- */
 
-enum { SW_BOX, SW_WORDS, SW_PICT, SW_PATTERN };
+enum { SW_BOX, SW_WORDS, SW_PICT, SW_PATTERN, SW_MARK };
 
 struct sw_op {
     const char *text;
@@ -102,6 +102,11 @@ static struct sw_op *sw_new(u32 kind, int x, int y, int w, int h, u32 colour) {
 
 static void sw_box(int x, int y, int w, int h, u32 colour) {
     if (w > 0 && h > 0) (void)sw_new(SW_BOX, x, y, w, h, colour);
+}
+
+/* A smooth mark (bird-marks.h). */
+static void sw_mark_put(int x, int y, const u8 *mask, int w, int h, u32 colour) {
+    sw_new(SW_MARK, x, y, w, h, colour)->text = (const char *)mask;
 }
 
 static void sw_slab(int x, int y, int w, int h, int skew, u32 colour) {
@@ -470,6 +475,14 @@ static void sw_compose(void) {
         if (op->kind == SW_BOX) sw_draw_box(op);
         else if (op->kind == SW_PICT) sw_draw_sprite(op);
         else if (op->kind == SW_WORDS) sw_draw_words(op);
+        else if (op->kind == SW_MARK) {
+            for (int y = 0; y < op->h; y++) {
+                int row = op->y + y - sw_top;
+                if (row >= 0 && row < SW_STRIP)
+                    bar_blend_row(sw_strip + row * SW_W + op->x,
+                                  (const u8 *)op->text + y * op->w, op->w, op->colour);
+            }
+        }
         else sw_draw_pattern(op);
     }
 }
@@ -765,7 +778,7 @@ static void sw_cover(int x, int y, int w, int h, const char *name, u32 font) {
 }
 
 /* A name under its cover, on at most three lines broken between words. */
-static void sw_name_below(int x, int w, int y, const char *name) {
+static int sw_name_below(int x, int w, int y, const char *name) {
     for (u32 line = 0U; line < 3U && *name; line++, y += 22) {
         int width;
         u32 length = sw_fit(SW_S, name, w, &width);
@@ -776,14 +789,25 @@ static void sw_name_below(int x, int w, int y, const char *name) {
         }
         if (name[length] && line == 2U) {
             (void)sw_text(SW_S, x, y, name, SW_WHITE, w);
-            return;
+            return y + 22;
         }
-        if (!length) return;
+        if (!length) return y;
         const char *part = sw_keep(name, length, 0);
         sw_text_middle(SW_S, x, w, y, part, SW_WHITE);
         name += length;
         while (*name == ' ') name++;
     }
+    return y;
+}
+
+/* What is known of the game, under its name. */
+static void sw_told(int x, int w, int y) {
+    struct look_lines told;
+    if (!look_lines(&told, in_small)) return;
+    sw_text_middle(SW_S, x, w, y + 4, sw_keep(told.who, (u32)string_length(told.who), 0), SW_SOFT);
+    if (told.what[0])
+        sw_text_middle(SW_S, x, w, y + 26, sw_keep(told.what, (u32)string_length(told.what), 0),
+                       SW_FAINT);
 }
 
 /* ---- the bars ---- */
@@ -791,9 +815,10 @@ static void sw_name_below(int x, int w, int y, const char *name) {
 /* A button's name on a black disc, or a longer black tag. Returns its end. */
 static int sw_key(int x, int y, const char *button) {
     int width = sw_width(SW_S, button), w = width > 12 ? width + 14 : 24;
-    sw_box(x + 3, y - 1, w - 6, 24, SW_INK);
-    sw_box(x, y + 2, w, 18, SW_INK);
-    sw_text_middle(SW_S, x, w, y + 4, button, SW_WHITE);
+    sw_box(x + 3, y - 1, w - 6, 24, bird_key_fill(button, SW_INK));
+    sw_box(x, y + 2, w, 18, bird_key_fill(button, SW_INK));
+    sw_text_middle(SW_S, x, w, y + 4, bird_key_mark(button), bird_key_ink(button, SW_WHITE));
+    bird_key_over(button, x + w / 2, y + 11, 20, bird_key_ink(button, SW_WHITE), sw_box);
     return x + w + 6;
 }
 
@@ -807,7 +832,7 @@ static void sw_status_bar(int right_only) {
     char text[16];
     u32 length, year;
     int end = 708;
-    if (sw_clock.known) {
+    if (sw_clock.known && bar_clock()) {
         (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
         struct sw_date date = sw_date_of((long)now.sec + sw_offset((long)now.sec), &year);
         if (sw_clock.twelve) date.hour = date.hour % 12U ? date.hour % 12U : 12U;
@@ -820,18 +845,25 @@ static void sw_status_bar(int right_only) {
         end -= sw_width(SW_M, text) + 18;
     }
     if (battery_percent >= 0 && battery_percent <= 100) {
-        int x = end - 34;
-        sw_box(x, 15, 30, 18, SW_WHITE);
-        sw_box(x + 30, 20, 4, 8, SW_WHITE);
-        sw_box(x + 3, 18, 24, 12, SW_INK);
-        sw_box(x + 3, 18, battery_percent * 24 / 100, 12,
-               charging_state == 1 ? 0x4ade80U : battery_percent <= 15 ? 0xf05252U
-                                                                      : sw_decks[sw_wall.deck].accent);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        sw_text_right(SW_S, x - 8, 17, text, SW_WHITE, 70);
+        if (bar_battery_icon()) {
+            int x = end - 34;
+            sw_box(x, 15, 30, 18, SW_WHITE);
+            sw_box(x + 30, 20, 4, 8, SW_WHITE);
+            sw_box(x + 3, 18, 24, 12, SW_INK);
+            sw_box(x + 3, 18, battery_percent * 24 / 100, 12,
+                   charging_state == 1 ? 0x4ade80U : battery_percent <= 15 ? 0xf05252U
+                                                                          : sw_decks[sw_wall.deck].accent);
+            end = x - 8;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            sw_text_right(SW_S, end, 17, text, SW_WHITE, 70);
+            end -= sw_width(SW_S, text) + 10;
+        }
     }
+    (void)draw_bar_smooth(sw_mark_put, end, 15, SW_WHITE, BAR_BOLD);
     if (right_only) return;
     sw_slab(10, 8, 116, 32, 8, sw_decks[sw_wall.deck].accent);
 #ifdef BIRD_GOODBYE
@@ -922,6 +954,7 @@ static void sw_home(void) {
         sw_middle_of(sw_wall.stick[i].x, sw_wall.stick[i].y, SW_DECAL_0 + sw_wall.stick[i].id);
     if (!sw_wall_on && selection >= first && selection - first < shown) {
         sw_cell(selection - first, shown, &cx, &cy);
+        look_chosen(cy - 60, cy + 70);
         if (sw_anim.kind == SW_POP && sw_anim.step) {
             /* strokes that fly out from the sticker */
             u32 colour = sw_decks[sw_wall.deck].accent;
@@ -1090,11 +1123,11 @@ static void sw_panel(int x) {
         sw_slab(middle - 30, py - 18, 60, 18, 8, 0xe8e0c0U);
         sw_pic.x = (short)px, sw_pic.y = (short)py, sw_pic.w = (short)w, sw_pic.h = (short)h;
         sw_pic.item = picture_item;
-        sw_name_below(x + 8, SW_PANEL_W - 16, py + h + 20, name);
+        sw_told(x + 8, SW_PANEL_W - 16, sw_name_below(x + 8, SW_PANEL_W - 16, py + h + 20, name));
         return;
     }
     sw_cover(middle - 96 + slide, 78, 192, 232, name, SW_HUGE);
-    sw_name_below(x + 8, SW_PANEL_W - 16, 334, name);
+    sw_told(x + 8, SW_PANEL_W - 16, sw_name_below(x + 8, SW_PANEL_W - 16, 334, name));
 }
 
 static void sw_list(void) {
@@ -1358,6 +1391,8 @@ static void sw_move_hand(u32 code) {
 /* Start on Home takes a sticker in the hand; Start again the next one. Kiosk
  * mode changes nothing, so it has no wall; Kids mode keeps it, as it shows and
  * opens nothing. */
+/* Menu closes this first, so the panel is not drawn before it is let go. */
+#define LOOK_MENU_FIRST sw_wall_on
 static int look_press(u32 code, int *redraw) {
     *redraw = 0;
     if (!look_screen()) return 0;
@@ -1461,9 +1496,9 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     if (v->battery[0])
         sw_text_right(SW_S, at.x + at.w - 36, at.y + 38, v->battery, SW_SOFT, 90);
     for (int i = 0; i < v->count; i++) {
-        int y = at.y + 80 + i * 46, lit = i == v->at;
+        int pitch = v->count > 5 ? 40 : 46, y = at.y + 80 + i * pitch, lit = i == v->at;
         u32 ink = lit ? SW_INK : SW_WHITE;
-        if (lit) sw_slab(at.x + 30, y, at.w - 64, 40, 8, deck->accent);
+        if (lit) sw_slab(at.x + 30, y, at.w - 64, pitch > 40 ? 40 : 38, 8, deck->accent);
         (void)sw_text(SW_M, at.x + 50, y + 10, v->label[i], ink, 250);
         if (i == v->light) {
             sw_text_right(SW_M, at.x + at.w - 72, y + 10, v->value, ink, 90);

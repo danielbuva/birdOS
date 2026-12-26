@@ -1,0 +1,1160 @@
+# Screens and apps in Russian: the English text, a tab, this language (docs/LANGUAGES.md).
+# Nobody who reads the language has checked it.
+PLAY / ACHIEVEMENTS	ИГРАТЬ / ДОСТИЖЕНИЯ
+Joining Wi-Fi	ПОДКЛЮЧЕНИЕ WI-FI
+B CANCEL	B ОТМЕНА
+B STOP	B СТОП
+Getting lists: game %d of %d	СПИСКИ: ИГРА %d ИЗ %d
+Sending result %d of %d	СДАЧА %d ИЗ %d
+Asking RetroAchievements	ЗАПРОС К RETROACHIEVEMENTS
+Please sign in to RetroAchievements again. %zu unsent achievement is saved on the card.	RETROACHIEVEMENTS ПРОСИТ ВОЙТИ СНОВА. НИЧЕГО НЕ ПОТЕРЯНО: НА КАРТЕ ОЖИДАЕТ: %zu.
+Please sign in to RetroAchievements again. %zu unsent achievements are saved on the card.	RETROACHIEVEMENTS ПРОСИТ ВОЙТИ СНОВА. НИЧЕГО НЕ ПОТЕРЯНО: НА КАРТЕ ОЖИДАЮТ: %zu.
+Couldn't reach RetroAchievements. Your achievements are saved on the card and will be sent next time.	RETROACHIEVEMENTS НЕ ОТВЕТИЛ. ПОЛУЧЕННОЕ ОСТАНЕТСЯ НА КАРТЕ И УЙДЕТ В СЛЕДУЮЩИЙ РАЗ.
+NOT YET	ПОКА НЕТ
+DONE	ГОТОВО
+On my phone	С ТЕЛЕФОНА
+Type it on this handheld	ЗДЕСЬ, КНОПКАМИ
+SIGN IN	ВОЙТИ
+USER NAME	ИМЯ ПОЛЬЗОВАТЕЛЯ
+Your name on retroachievements.org	ВАШЕ ИМЯ НА RETROACHIEVEMENTS.ORG
+PASSWORD	ПАРОЛЬ
+Your password isn't saved	ОТПРАВЛЯЕТСЯ ОДИН РАЗ И НЕ ХРАНИТСЯ
+Signing in	ВХОД
+Couldn't reach RetroAchievements. Try again in a moment.	RETROACHIEVEMENTS НЕ ОТВЕТИЛ. ПОПРОБУЙТЕ ЧУТЬ ПОЗЖЕ.
+Couldn't sign in. Try again.	НЕ ПОЛУЧИЛОСЬ.
+EARNED	ПОЛУЧЕНО
+This list is damaged. Update your games to download it again.	СПИСОК ПОВРЕЖДЕН. ОБНОВИТЕ ИГРЫ, ЧТОБЫ ПОЛУЧИТЬ ЕГО СНОВА.
+A DETAILS   B BACK	A ЧТО ДЕЛАТЬ   B НАЗАД
+MY GAMES	МОИ ИГРЫ
+No achievement lists yet. Play a game and then update, or download the lists for all your games now.	НИ У ОДНОЙ ИГРЫ НЕТ СПИСКА. СЫГРАЙТЕ И ОБНОВИТЕ ИЛИ ВОЗЬМИТЕ ВСЕ СПИСКИ СРАЗУ.
+ACHIEVEMENTS / MY GAMES	ДОСТИЖЕНИЯ / МОИ ИГРЫ
+A OPEN   B BACK	A ОТКРЫТЬ   B НАЗАД
+ACHIEVEMENTS / HOW IT WORKS	ДОСТИЖЕНИЯ / ЧТО ИДЕТ В ЗАЧЕТ
+Achievements you earn offline are saved on the card and sent the next time you're online.	ПОЛУЧЕННОЕ ХРАНИТСЯ НА КАРТЕ, ДАЖЕ БЕЗ ПИТАНИЯ, И СДАЕТСЯ, КОГДА ВЫ В СЕТИ.
+Send them within 14 days. After that they still count, but they're dated the day you send them.	СДАЙТЕ ЗА 14 ДНЕЙ. ПОЗЖЕ ТОЖЕ ЗАСЧИТАЮТ, НО ДНЕМ СДАЧИ.
+All achievements count as casual (softcore). Hardcore mode, leaderboards and play time don't work offline, because RetroAchievements can't check them without a connection.	ВСЕ ИДЕТ КАК ОБЫЧНЫЙ РЕЖИМ (SOFTCORE). ХАРДКОР, РЕКОРДЫ И ВРЕМЯ ИГРЫ - НЕТ: БЕЗ СЕТИ ИХ НЕ ПРОВЕРИТЬ.
+Each game needs its achievement list first. Lists for recently played games download when you're online.	СНАЧАЛА ИГРЕ НУЖЕН СПИСОК. НЕДАВНИЕ ИГРЫ ПОЛУЧАЮТ ЕГО, КОГДА ВЫ В СЕТИ.
+Not supported for DS games, games in the MAME folder, or .7z files.	НЕ ДЛЯ ИГР DS, АРКАД В ПАПКЕ MAME И ФАЙЛОВ .7Z.
+B BACK	B НАЗАД
+Sign in	ВОЙТИ
+Send and update	СДАТЬ И ОБНОВИТЬ
+My games	МОИ ИГРЫ
+Download all lists	СПИСКИ ВСЕХ ИГР
+How it works	ЧТО ИДЕТ В ЗАЧЕТ
+Sign out	ВЫЙТИ
+Sign in again	ВОЙТИ СНОВА
+Earn RetroAchievements online or offline.	ПОЛУЧАЙТЕ RETROACHIEVEMENTS В ИГРЕ, ДАЖЕ БЕЗ WI-FI.
+Download lists for all games?	ВЗЯТЬ СПИСКИ ВСЕХ ИГР?
+This reads each game once, which takes longer for large disc games. You can stop and finish later.	КАЖДАЯ ИГРА ЧИТАЕТСЯ ОДИН РАЗ, БОЛЬШИЕ ДИСКИ ДОЛГО. МОЖНО ОСТАНОВИТЬ И ПРОДОЛЖИТЬ ПОЗЖЕ.
+DOWNLOAD	ВЗЯТЬ
+NOT NOW	НЕ СЕЙЧАС
+Sign out?	ВЫЙТИ?
+Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	ИГРЫ ПЕРЕСТАНУТ СЧИТАТЬ. ОЖИДАЮЩЕЕ ОСТАНЕТСЯ НА КАРТЕ И УЙДЕТ ПОСЛЕ ВХОДА.
+SIGN OUT	ВЫЙТИ
+STAY	ОСТАТЬСЯ
+Signing out	ВЫХОД
+CAN'T READ THE BATTERY	БАТАРЕЯ НЕ ЧИТАЕТСЯ
+ PLUGGED IN	 НА КАБЕЛЕ
+NOW	СЕЙЧАС
+PLAY TIME LEFT	ОСТАЛОСЬ В ИГРЕ
+TIME LEFT IN MENU AND APPS	ОСТАЛОСЬ В МЕНЮ И ПРОГРАММАХ
+%d%% IN %ld H	%d%% ЗА %ld Ч
+NOT ENOUGH DATA YET	ПОКА МАЛО ДАННЫХ
+USED IN SLEEP MODE	УШЛО ВО СНЕ
+ESTIMATED FROM HOW FAST THE BATTERY DRAINED RECENTLY. THIS HANDHELD CAN'T MEASURE ITS POWER USE.	ОЦЕНКА ПО ТОМУ, КАК ПАДАЛ ПРОЦЕНТ. КОНСОЛЬ НЕ УМЕЕТ ИЗМЕРЯТЬ ТОК.
+24 H AGO	24 Ч НАЗАД
+NOTHING RECORDED YET	ПОКА НИЧЕГО НЕ ЗАПИСАНО
+BATTERY	БАТАРЕЯ
+LAST 24 HOURS	ПОСЛЕДНИЙ ДЕНЬ
+A FULL CHARGE LASTS	ПОЛНОГО ЗАРЯДА ХВАТАЕТ
+GAMES APPEAR AFTER USING 5% OF THE BATTERY	ИГРА ПОЯВИТСЯ, КОГДА ПОТРАТИТ 5% БАТАРЕИ
+L1 R1 PAGES   B BACK	L1 R1 СТРАНИЦЫ   B НАЗАД
+SCREEN COLORS	ЦВЕТА ЭКРАНА
+THIS SCREEN CAN'T CHANGE ITS COLORS	ЭТОТ ЭКРАН НЕ МЕНЯЕТ ЦВЕТА
+A CHANGE   Y RESET   B BACK	A ИЗМЕНИТЬ   Y ОБЫЧНЫЕ   B НАЗАД
+SETTING NOT SAVED	НЕ СОХРАНЕНО
+NIGHT LIGHT	НОЧНОЙ СВЕТ
+NIGHT HOURS	НОЧНЫЕ ЧАСЫ
+COLORS	ЦВЕТА
+COLOR BLIND	ДАЛЬТОНИЗМ
+EXTRA DIM	ОЧЕНЬ ТЕМНО
+OFF	ВЫКЛ
+LOW	СЛАБО
+MEDIUM	СРЕДНЕ
+HIGH	СИЛЬНО
+ALWAYS	ВСЕГДА
+21 TO 7	С 21 ДО 7
+NORMAL	ОБЫЧНО
+VIVID	ЯРКО
+SOFT	МЯГКО
+GRAY	СЕРЫЙ
+AMBER	ЯНТАРЬ
+GREEN	ЗЕЛЕНЫЙ
+RED WEAK	СЛАБЫЙ КРАСНЫЙ
+GREEN WEAK	СЛАБЫЙ ЗЕЛЕНЫЙ
+BLUE WEAK	СЛАБЫЙ СИНИЙ
+DIM	ТЕМНО
+DIMMEST	САМЫЙ ТЕМНЫЙ
+HOME	ГЛАВНАЯ
+UNDER 30 MIN	МЕНЬШЕ 30 МИН
+%s TO %s	ОТ %s ДО %s
+ABOUT %s	ОКОЛО %s
+This card has no Wi-Fi part. Add it in Settings > Applications.	НА КАРТЕ НЕТ WI-FI. ДОБАВЬТЕ ЕГО: НАСТРОЙКИ, ПРИЛОЖЕНИЯ.
+No Wi-Fi network is saved yet. Connect in Settings > Network > Wi-Fi.	НЕТ СОХРАНЕННОЙ СЕТИ WI-FI. ПОДКЛЮЧИТЕСЬ: НАСТРОЙКИ, СЕТЬ, WI-FI.
+Couldn't connect to the saved Wi-Fi network. Make sure it's in range and turned on.	СОХРАНЕННАЯ СЕТЬ НЕ ОТВЕТИЛА. ОНА РЯДОМ И ВКЛЮЧЕНА?
+Wi-Fi stopped working. Exit the browser and open it again.	WI-FI ПЕРЕСТАЛ РАБОТАТЬ. ЗАКРОЙТЕ БРАУЗЕР И ОТКРОЙТЕ СНОВА.
+JOINING WI-FI...	ПОДКЛЮЧЕНИЕ WI-FI...
+NO WI-FI	НЕТ WI-FI
+There is no such address, or Wi-Fi has no internet.	ТАКОГО АДРЕСА НЕТ, ИЛИ В WI-FI НЕТ ИНТЕРНЕТА.
+The site took too long to respond.	СЛИШКОМ ДОЛГИЙ ОТВЕТ.
+The site didn't respond.	НЕТ ОТВЕТА.
+CAN'T OPEN THIS PAGE	СТРАНИЦУ НЕ ОТКРЫТЬ
+NOT SAFE TO OPEN	ОТКРЫВАТЬ НЕБЕЗОПАСНО
+THIS LINK NEEDS ANOTHER PROGRAM	ССЫЛКЕ НУЖНА ДРУГАЯ ПРОГРАММА
+NOT SUPPORTED	ЗДЕСЬ НЕЛЬЗЯ
+The browser can't see the files on your card, so it can't upload one.	БРАУЗЕР НЕ ВИДИТ ФАЙЛЫ НА КАРТЕ И НЕ МОЖЕТ ИХ ОТПРАВЛЯТЬ.
+SAVED: %s	СОХРАНЕНО: %s
+NOT SAVED: %s	НЕ СОХРАНЕНО: %s
+There is not enough room on the card.	НА КАРТЕ МАЛО МЕСТА.
+DOWNLOADING %s	ЗАГРУЗКА %s
+Couldn't save it to the card.	КАРТА НЕ СМОГЛА СОХРАНИТЬ.
+You stopped it.	ВЫ ОСТАНОВИЛИ ЗАГРУЗКУ.
+The connection was lost.	СВЯЗЬ ОБОРВАЛАСЬ.
+NOW: 	СЕЙЧАС: 
+FOR EXAMPLE  ITCH.IO  OR  SNAKE GAME	НАПРИМЕР  ITCH.IO  ИЛИ  SNAKE GAME
+ADDRESS OR SEARCH	АДРЕС ИЛИ ПОИСК
+SAVING	СОХРАНЕНИЕ
+FAILED	НЕ УДАЛОСЬ
+DOWNLOADS	ЗАГРУЗКИ
+NOTHING DOWNLOADED YET	ПОКА НИЧЕГО НЕ ЗАГРУЖЕНО
+SAVED IN THE DOWNLOADS FOLDER ON YOUR CARD	ХРАНИТСЯ В ПАПКЕ DOWNLOADS НА КАРТЕ
+STOP THIS DOWNLOAD?	ОСТАНОВИТЬ ЗАГРУЗКУ?
+STOP	СТОП
+GO ON	ДАЛЬШЕ
+Saved in the Downloads folder. For a game or port, open Tools > Files, press A on it and choose Move to the right folder.	ФАЙЛ В ПАПКЕ DOWNLOADS. ИГРУ ИЛИ ПОРТ: СРЕДСТВА, ФАЙЛЫ, A НА НЕМ И ПОЛОЖИТЬ НА МЕСТО.
+Jump to the next link or field	К СЛЕДУЮЩЕЙ ССЫЛКЕ ИЛИ ПОЛЮ
+LEFT STICK	ЛЕВЫЙ СТИК
+Move the pointer	ДВИГАТЬ УКАЗАТЕЛЬ
+RIGHT STICK	ПРАВЫЙ СТИК
+Select what's highlighted	НАЖАТЬ ОТМЕЧЕННОЕ
+Back, or stop loading	НАЗАД ИЛИ СТОП ЗАГРУЗКИ
+Type an address or search	НАБРАТЬ АДРЕС ИЛИ ЗАПРОС
+Your bookmarks	ВАШИ СТРАНИЦЫ
+Smaller or larger text	ТЕКСТ МЕЛЬЧЕ, КРУПНЕЕ
+Page up or down	СТРАНИЦА ВВЕРХ, ВНИЗ
+BUTTONS	КНОПКИ
+STOP THE DOWNLOAD?	ОСТАНОВИТЬ ЗАГРУЗКУ?
+A download is still running. If you exit, it will stop.	ЗАГРУЗКА ЕЩЕ ИДЕТ. ВЫХОД ПРЕРВЕТ ЕЕ.
+LEAVE	ВЫЙТИ
+EXIT	ВЫЙТИ
+BOOKMARKS	ВАШИ СТРАНИЦЫ
+REMOVE BOOKMARK	УБРАТЬ ИЗ ВАШИХ СТРАНИЦ
+ADD BOOKMARK	ДОБАВИТЬ В ВАШИ СТРАНИЦЫ
+RELOAD	ОБНОВИТЬ
+FORWARD	ВПЕРЕД
+TEXT SIZE	РАЗМЕР ТЕКСТА
+%d RUNNING	%d РАБОТАЕТ
+BLOCK ADS	БЛОК РЕКЛАМЫ
+ON	ВКЛ
+SCRIPTS	СКРИПТЫ
+STAY SIGNED IN	НЕ ВЫХОДИТЬ
+EXIT BROWSER	ЗАКРЫТЬ БРАУЗЕР
+OFF: SIGNS YOU OUT WHEN YOU EXIT	ВЫКЛ: ПРИ ВЫХОДЕ ВСЕ ЗАБЫВАЕТСЯ
+FASTER PAGES, FEWER TRACKERS	СТРАНИЦЫ БЫСТРЕЕ, МЕНЬШЕ СЛЕЖКИ
+OFF: FASTER, BUT MANY SITES WON'T WORK	ВЫКЛ: ЛЕГЧЕ, НО МНОГИМ САЙТАМ ОНИ НУЖНЫ
+A OPEN   B BACK TO THE PAGE	A ОТКРЫТЬ   B К СТРАНИЦЕ
+SIGN OUT EVERYWHERE?	ВЫЙТИ ВЕЗДЕ?
+The browser forgets all sign-ins and starts again.	БРАУЗЕР ЗАБУДЕТ ВСЕ ВХОДЫ И ПЕРЕЗАПУСТИТСЯ.
+FORGET	ЗАБЫТЬ
+KEEP THEM	ОСТАВИТЬ
+STAY SIGNED IN?	НЕ ВЫХОДИТЬ ИЗ САЙТОВ?
+Sites will recognize you, and anyone using this handheld will be signed in. The browser will restart.	САЙТЫ БУДУТ ВАС УЗНАВАТЬ, И ВЛАДЕЛЕЦ КОНСОЛИ ТОЖЕ ВОЙДЕТ. БРАУЗЕР ПЕРЕЗАПУСТИТСЯ.
+YES	ДА
+NO	НЕТ
+BACK TO %s	НАЗАД К %s
+THE PAGE	СТРАНИЦЕ
+RUNNING	РАБОТАЕТ
+BROWSER	БРАУЗЕР
+A OPEN   X TYPE   Y REMOVE   B EXIT	A ОТКРЫТЬ   X НАБОР   Y УБРАТЬ   B ВЫХОД
+A OPEN   X TYPE   B EXIT	A ОТКРЫТЬ   X НАБОР   B ВЫХОД
+REMOVE THIS BOOKMARK?	УБРАТЬ ЭТУ СТРАНИЦУ?
+REMOVE	УБРАТЬ
+KEEP	ОСТАВИТЬ
+PASSWORD FOR %s	ПАРОЛЬ ДЛЯ %s
+CHOOSE ONE	ВЫБЕРИТЕ
+A CHOOSE   B BACK	A ВЫБРАТЬ   B НАЗАД
+%s SAYS	%s СООБЩАЕТ
+OK	ОК
+CANCEL	ОТМЕНА
+LEAVE THIS PAGE?	УЙТИ СО СТРАНИЦЫ?
+What you typed there may be lost.	НАБРАННОЕ МОЖЕТ ПРОПАСТЬ.
+THIS PAGE STOPPED	СТРАНИЦА ОСТАНОВИЛАСЬ
+It ran out of memory or crashed. Everything else is fine.	ЕЙ НЕ ХВАТИЛО ПАМЯТИ ИЛИ В НЕЙ ОШИБКА. ОСТАЛЬНОЕ В ПОРЯДКЕ.
+TEXT %d%%	ТЕКСТ %d%%
+STOPPED	ОСТАНОВЛЕНО
+STARTING...	ЗАПУСК...
+INCOMPLETE CALCULATION	ПРИМЕР НЕ ПОЛОН
+CAN'T DIVIDE BY ZERO	НА НОЛЬ НЕ ДЕЛЯТ
+TOO LARGE	СЛИШКОМ МНОГО
+CALCULATOR	КАЛЬКУЛЯТОР
+CLOCK	ЧАСЫ
+ALARM	БУДИЛЬНИК
+TIMER	ТАЙМЕР
+STOPWATCH	СЕКУНДОМЕР
+SUN	ВС
+MON	ПН
+TUE	ВТ
+WED	СР
+THU	ЧТ
+FRI	ПТ
+SAT	СБ
+JANUARY	ЯНВАРЬ
+FEBRUARY	ФЕВРАЛЬ
+MARCH	МАРТ
+APRIL	АПРЕЛЬ
+MAY	МАЙ
+JUNE	ИЮНЬ
+JULY	ИЮЛЬ
+AUGUST	АВГУСТ
+SEPTEMBER	СЕНТЯБРЬ
+OCTOBER	ОКТЯБРЬ
+NOVEMBER	НОЯБРЬ
+DECEMBER	ДЕКАБРЬ
+NOT SAVED	НЕ СОХРАНЕНО
+Couldn't write to the card. Alarms and timers will be lost when you exit.	НЕ УДАЛОСЬ ЗАПИСАТЬ НА КАРТУ. БУДИЛЬНИКИ И ТАЙМЕРЫ ПРОПАДУТ ПРИ ВЫХОДЕ.
+A SAVE   B CANCEL   ARROWS CHANGE	A СОХРАНИТЬ   B ОТМЕНА   СТРЕЛКИ МЕНЯЮТ
+AT %s	В %s
+A STOP   X SNOOZE 9 MINUTES	A СТОП   X ЕЩЕ РАЗ ЧЕРЕЗ 9 МИНУТ
+A STOP	A СТОП
+DATE	ДАТА
+YEAR, MONTH, DAY	ГОД, МЕСЯЦ, ДЕНЬ
+TIME	ВРЕМЯ
+HOURS FROM 00 TO 23	ЧАСЫ ОТ 00 ДО 23
+NO SUCH DAY	НЕТ ТАКОГО ДНЯ
+That month doesn't have that day. Nothing was changed.	ЭТОТ МЕСЯЦ КОРОЧЕ. НИЧЕГО НЕ ИЗМЕНЕНО.
+The clock didn't save the time. It may be wrong after a restart.	МИКРОСХЕМА ЧАСОВ НЕ ПРИНЯЛА ВРЕМЯ. ПОСЛЕ ПЕРЕЗАПУСКА ОНО МОЖЕТ БЫТЬ НЕВЕРНЫМ.
+WHERE ARE YOU?	ГДЕ ВЫ?
+A CITY IN YOUR TIME ZONE	ГОРОД С ВАШИМ ВРЕМЕНЕМ
+SOUND: BELL	ЗВУК: КОЛОКОЛ
+SOUND: BEEP	ЗВУК: ПИСК
+SOUND: VIBRATION ONLY	ЗВУК: ТОЛЬКО ВИБРАЦИЯ
+CITY	ГОРОД
+DATE AND TIME	ДАТА И ВРЕМЯ
+HOURS: 1 TO 12	ЧАСЫ: ОТ 1 ДО 12
+HOURS: 0 TO 23	ЧАСЫ: ОТ 0 ДО 23
+CHANGE	ИЗМЕНИТЬ
+SOUND PREVIEW	ВОТ КАК ЗВУЧИТ
+A CHANGE   X HIDE   L1 R1 ALARM, TIMER   B BACK	A МЕНЯТЬ  X СКРЫТЬ  L1 R1 СТР.  B НАЗАД
+SUNDAY	ВОСКРЕСЕНЬЕ
+MONDAY	ПОНЕДЕЛЬНИК
+TUESDAY	ВТОРНИК
+WEDNESDAY	СРЕДА
+THURSDAY	ЧЕТВЕРГ
+FRIDAY	ПЯТНИЦА
+SATURDAY	СУББОТА
+%s TIME	ВРЕМЯ: %s
+MISSED: %s, %s   Y OK	ПРОПУЩЕН: %s, %s   Y ОК
+NEXT ALARM: %s	СЛЕДУЮЩИЙ: %s
+NEW ALARM	НОВЫЙ БУДИЛЬНИК
+ONCE	ОДИН РАЗ
+EVERY DAY	КАЖДЫЙ ДЕНЬ
+WEEKDAYS	БУДНИ
+WEEKEND	ВЫХОДНЫЕ
+A SAVE   B CANCEL   Y DELETE	A СОХРАНИТЬ   B ОТМЕНА   Y УДАЛИТЬ
+RINGS ON THE DAYS IN GREEN	ЗВОНИТ В ЗЕЛЕНЫЕ ДНИ
+RINGS ONCE. PRESS RIGHT TO CHOOSE DAYS	ЗВОНИТ РАЗ. ВПРАВО - ДНИ
+UP OR DOWN TURNS A DAY ON OR OFF	ВВЕРХ И ВНИЗ ВКЛЮЧАЮТ И ВЫКЛЮЧАЮТ ДЕНЬ
+DELETE	УДАЛИТЬ
+Delete this alarm?	УДАЛИТЬ ЭТОТ БУДИЛЬНИК?
+RINGS WITH LID CLOSED, NOT WHEN TURNED OFF	ЗВОНИТ С ЗАКРЫТОЙ КРЫШКОЙ, НЕ В ВЫКЛЮЧЕННОЙ
+A NEW   L1 R1 CLOCK, TIMER   B BACK	A НОВЫЙ   L1 R1 ЧАСЫ, ТАЙМЕР   B НАЗАД
+A ON, OFF   X CHANGE   B BACK	A ВКЛ, ВЫКЛ   X ИЗМЕНИТЬ   B НАЗАД
+HOURS, MINUTES, SECONDS	ЧАСЫ, МИНУТЫ, СЕКУНДЫ
+A START   ARROWS CHANGE   B BACK	A СТАРТ   СТРЕЛКИ МЕНЯЮТ   B НАЗАД
+A PAUSE   X 1 MORE MINUTE   Y END   B BACK	A ПАУЗА   X ЕЩЕ 1 МИНУТА   Y КОНЕЦ   B НАЗАД
+A RESUME   X 1 MORE MINUTE   Y END   B BACK	A ДАЛЬШЕ   X ЕЩЕ 1 МИНУТА   Y КОНЕЦ   B НАЗАД
+RINGS %s	ЗВОНОК %s
+ALSO RINGS DURING GAMES	ИГРАЙТЕ. ЗАЗВОНИТ И В ИГРЕ
+PAUSED	ПАУЗА
+LAP %d	КРУГ %d
+A STOP   X LAP   B BACK (KEEPS RUNNING)	A СТОП   X КРУГ   B НАЗАД, ИДЕТ ДАЛЬШЕ
+A RESUME   Y RESET   B BACK	A ДАЛЬШЕ   Y СБРОС   B НАЗАД
+A START   B BACK	A СТАРТ   B НАЗАД
+CALENDAR	КАЛЕНДАРЬ
+ARROWS MOVE   A TODAY   Y WEEK   B BACK	СТРЕЛКИ   A СЕГОДНЯ   Y НЕДЕЛЯ   B НАЗАД
+TIMER DONE. PRESS A VOLUME KEY TO STOP	ТАЙМЕР ВЫШЕЛ. КНОПКА ГРОМКОСТИ ОСТАНОВИТ
+ALARM %s. VOL DOWN: STOP, VOL UP: SNOOZE	БУДИЛЬНИК %s. ТИШЕ - СТОП, ГРОМЧЕ - ЕЩЕ 9 МИН
+SNOOZED FOR 9 MINUTES	ЕЩЕ РАЗ ЧЕРЕЗ 9 МИНУТ
+FILE SHARING	ОБМЕН ФАЙЛАМИ
+The card is full.	КАРТА ЗАПОЛНЕНА.
+Connected. Choose files on your phone or computer.	ПОДКЛЮЧЕНО. ВЫБЕРИТЕ ФАЙЛЫ НА ТЕЛЕФОНЕ ИЛИ ПК.
+FIVE WRONG CODES	ПЯТЬ НЕВЕРНЫХ КОДОВ
+Turned off after five wrong codes.	ВЫКЛЮЧЕНО ПОСЛЕ ПЯТИ НЕВЕРНЫХ КОДОВ.
+NEW CODE	НОВЫЙ КОД
+Another program is still changing files. Try again in a moment.	ДРУГАЯ ПРОГРАММА МЕНЯЕТ ФАЙЛЫ. ПОПРОБУЙТЕ ЧУТЬ ПОЗЖЕ.
+The web page couldn't start.	СТРАНИЦА НЕ ЗАПУСТИЛАСЬ.
+Scan this with your phone, or open it on a computer.	ОТСКАНИРУЙТЕ ТЕЛЕФОНОМ. ПОДОЙДЕТ И ПК.
+Looking for Wi-Fi again...	СНОВА ИЩЕМ WI-FI...
+Connecting to Wi-Fi...	ПОДКЛЮЧЕНИЕ WI-FI...
+B DONE	B ГОТОВО
+TRANSFER IN PROGRESS	ЕЩЕ ОТПРАВЛЯЕТСЯ
+A file is still transferring. Stop it?	ФАЙЛ В ПУТИ. ОСТАНОВИТЬ?
+Turning Wi-Fi off...	ВЫКЛЮЧАЕМ WI-FI...
+Not enough space	МАЛО МЕСТА
+Couldn't write to the card	КАРТА НЕ ПРИНЯЛА
+START: paste %d item here   SELECT: cancel	START: ВСТАВИТЬ %d   SELECT: ОТМЕНА
+START: paste %d items here   SELECT: cancel	START: ВСТАВИТЬ %d   SELECT: ОТМЕНА
+This folder is empty	ПОКА ПУСТО
+FILES	ФАЙЛЫ
+A OPEN   X MORE   Y MARK   B BACK	A ОТКРЫТЬ   X ЕЩЕ   Y ОТМЕТИТЬ   B НАЗАД
+Couldn't open it.	НЕ ЗАПУСТИЛОСЬ.
+MOVING	ПЕРЕНОС
+COPYING	КОПИРОВАНИЕ
+Move to the right folder	ПОЛОЖИТЬ НА МЕСТО
+Restore this save	ВЕРНУТЬ ЭТО СОХРАНЕНИЕ
+New folder	НОВАЯ ПАПКА
+%d MARKED	ОТМЕЧЕНО: %d
+HERE	СЮДА
+NEW NAME	НОВОЕ ИМЯ
+RENAME	ПЕРЕИМЕНОВАТЬ
+NEW FOLDER	НОВАЯ ПАПКА
+DELETE?	УДАЛИТЬ?
+DELETING	УДАЛЕНИЕ
+RESTORE THIS SAVE?	ВЕРНУТЬ ЭТО СОХРАНЕНИЕ?
+Your current save will be kept as an older save.	ТЕКУЩЕЕ ОСТАНЕТСЯ ЕЩЕ ОДНИМ СТАРЫМ СОХРАНЕНИЕМ.
+RESTORE	ВЕРНУТЬ
+SAVE	СОХРАНИТЬ
+MOVE TO THE RIGHT FOLDER	ПОЛОЖИТЬ НА МЕСТО
+GOODBYE	ДО СВИДАНИЯ
+Couldn't start Wi-Fi	WI-FI НЕ ЗАПУСТИЛСЯ
+FREE GAMES	БЕСПЛАТНЫЕ ИГРЫ
+Joining Wi-Fi...	ПОДКЛЮЧЕНИЕ WI-FI...
+Set up Wi-Fi in Settings > Network > Wi-Fi	НАСТРОЙТЕ WI-FI: НАСТРОЙКИ > СЕТЬ > WI-FI
+This card has no Wi-Fi	НА КАРТЕ НЕТ WI-FI
+Couldn't join Wi-Fi	НЕ УДАЛОСЬ ПОДКЛЮЧИТЬ WI-FI
+Downloading...	ЗАГРУЗКА...
+The download didn't work	ЗАГРУЗКА НЕ УДАЛАСЬ
+The download doesn't match. Try again	ФАЙЛ НЕ СОВПАЛ. ПОВТОРИТЕ
+Couldn't unpack it. Is the card full?	НЕ РАСПАКОВАТЬ. КАРТА ПОЛНА?
+ON CARD	НА КАРТЕ
+A GET   X GET ALL   B BACK	A ВЗЯТЬ   X ВСЕ   B НАЗАД
+Already on your card	УЖЕ НА КАРТЕ
+Saved. Find it in Play	СОХРАНЕНО. ОНА В РАЗДЕЛЕ ИГРАТЬ
+GET ALL	ВЗЯТЬ ВСЕ
+Download every game of this system?	СКАЧАТЬ ВСЕ ИГРЫ ЭТОЙ СИСТЕМЫ?
+The list of games is missing.	НЕТ СПИСКА ИГР.
+Free games their makers let anyone share	ХОУМБРЮ, КОТОРЫЕ АВТОРЫ РАЗРЕШАЮТ РАЗДАВАТЬ
+A OPEN   B EXIT	A ОТКРЫТЬ   B ВЫХОД
+Jump to	ПЕРЕЙТИ К
+This file can't be read.	ФАЙЛ НЕ ЧИТАЕТСЯ.
+X CONTENTS  Y SEARCH	X ОГЛАВЛЕНИЕ  Y ПОИСК
+Search this guide	СЛОВА В ЭТОМ ГАЙДЕ
+SELECT NEXT	SELECT ДАЛЬШЕ
+NOT FOUND	НЕ НАЙДЕНО
+Download a guide...	СКАЧАТЬ ГАЙД...
+A %s   B %s	A %s   B %s
+A OK	A ОК
+SPACE	ПРОБЕЛ
+A TYPE  B DELETE  Y PAGE  X HIDE  START DONE	A БУКВА  B СТЕРЕТЬ  Y СТР.  X СКРЫТЬ  START ОК
+A TYPE  B DELETE  Y PAGE  X SPACE  START DONE	A БУКВА  B СТЕРЕТЬ  Y СТР.  X ПРОБЕЛ  START ОК
+NO ROOM FOR MORE	БОЛЬШЕ НЕ ПОМЕСТИТСЯ
+L1 R1 MOVE THE CURSOR	L1 И R1 ХОДЯТ ПО ТЕКСТУ
+SHARP	ЧЕТКО
+LIGHT	ЛЕГКО
+BY LABEL	ПО БУКВАМ
+BY POSITION	ПО МЕСТУ
+RACING	ГОНКИ
+Couldn't join Wi-Fi. X tries again	НЕТ WI-FI. X - ЕЩЕ РАЗ
+This system has no Wi-Fi	В СИСТЕМЕ НЕТ WI-FI
+The PC isn't responding. Make sure it's on and Sunshine is running.	ПК НЕ ОТВЕЧАЕТ. ОН НЕ СПИТ, SUNSHINE ЗАПУЩЕН?
+That game isn't on the PC anymore. Reloading the list.	НА ПК ЭТОГО БОЛЬШЕ НЕТ. СПИСОК ЧИТАЕТСЯ ЗАНОВО.
+The PC couldn't start the game. Check the PC's screen for a message.	ПК НЕ СМОГ ЗАПУСТИТЬ. ПОСМОТРИТЕ НА ЕГО ЭКРАН: ВОЗМОЖНО, ОН ЧТО-ТО СПРАШИВАЕТ.
+Connected to the PC, but no stream arrived. Allow Sunshine in the PC's firewall.	ПК ОТВЕТИЛ, НО ПОТОК НЕ ДОШЕЛ. РАЗРЕШИТЕ SUNSHINE В ЕГО БРАНДМАУЭРЕ.
+No video received. Allow Sunshine in the PC's firewall.	КАРТИНКА НЕ ПРИШЛА. РАЗРЕШИТЕ SUNSHINE В БРАНДМАУЭРЕ ПК.
+The PC can't stream protected content.	ПК НЕ ПОКАЗЫВАЕТ ЗАЩИЩЕННОЕ.
+The connection was lost. Press A on the game to resume.	СВЯЗЬ ОБОРВАЛАСЬ. A НА ИГРЕ ПРОДОЛЖИТ.
+PAIR	СОПРЯЧЬ
+On the PC, open Sunshine from the tray icon, or this page in a browser:	НА ПК ОТКРОЙТЕ SUNSHINE ПО ЗНАЧКУ В ТРЕЕ ИЛИ ЭТУ СТРАНИЦУ В БРАУЗЕРЕ:
+Your browser will show a warning once. This is normal. Then select this handheld and enter:	БРАУЗЕР ПРЕДУПРЕДИТ ОДИН РАЗ: СТРАНИЦА ОТ ВАШЕГО ПК. ВЫБЕРИТЕ ЭТУ КОНСОЛЬ И НАБЕРИТЕ:
+Or do it on your phone	ИЛИ С ТЕЛЕФОНА
+Waiting for the code...	ЖДЕМ КОД...
+NOT PAIRED	НЕ СОПРЯЖЕНО
+The code was wrong or came too late. Try again for a new one.	КОД НЕВЕРЕН ИЛИ ПОЗДНО. ПОВТОРИТЕ ДЛЯ НОВОГО.
+PRESS START + SELECT + L1 + R1 TO EXIT	START + SELECT + L1 + R1 ВЫХОД
+%u MS   %u FPS   NET %u   DECODE %u.%u   LOST %u   %d DBM	%u МС   %u КАДР   СЕТЬ %u   ДЕКОД %u.%u   ПОТЕРИ %u   %d DBM
+Waking the PC...	БУДИМ ПК...
+Looking for the PC...	ИЩЕМ ПК...
+NO ANSWER	НЕТ ОТВЕТА
+NOT STARTED	НЕ ЗАПУЩЕНО
+Moonlight couldn't be started.	MOONLIGHT НЕ ЗАПУСТИЛСЯ.
+Starting the stream...	ЗАПУСК ПОТОКА...
+The stream didn't start.	ПОТОК НЕ ЗАПУСТИЛСЯ.
+STREAM ENDED	ПОТОК ЗАВЕРШЕН
+Closing it on the PC...	ЗАКРЫВАЕМ НА ПК...
+PC asleep? Press A to wake it	СПИТ? A РАЗБУДИТ
+Loading games...	ЧИТАЕМ ЕГО ИГРЫ...
+A PLAY   X CLOSE THE GAME   B BACK	A ИГРАТЬ   X ЗАКРЫТЬ ИГРУ   B НАЗАД
+A PLAY   B BACK	A ИГРАТЬ   B НАЗАД
+CLOSE THE GAME?	ЗАКРЫТЬ ИГРУ?
+CLOSE IT	ЗАКРЫТЬ
+KEEP IT	ОСТАВИТЬ
+STILL RUNNING	ЕЩЕ ЗАПУЩЕНА
+The PC couldn't close the game.	ПК НЕ ЗАКРЫЛ ЕЕ.
+ADD A PC BY ADDRESS	ДОБАВИТЬ ПК ПО АДРЕСУ
+PICTURE	КАРТИНКА
+SHOW THE DELAY	ПОКАЗЫВАТЬ ЗАДЕРЖКУ
+HELP	ПОМОЩЬ
+READY	ГОТОВ
+NEW	НОВЫЙ
+Install Sunshine on your PC (free). PCs on the same network are found automatically.	ПОСТАВЬТЕ SUNSHINE НА ПК. ОН БЕСПЛАТНЫЙ И НАХОДИТСЯ САМ В ОДНОЙ СЕТИ.
+Hold START for a second to use the left stick as a mouse and A to click. Hold it again to switch back.	ДЕРЖИТЕ START СЕКУНДУ: ЛЕВЫЙ СТИК - МЫШЬ, A - КЛИК. ЕЩЕ РАЗ - НАЗАД.
+BUTTONS: BY LABEL matches the letters. BY POSITION makes the bottom button A, like an Xbox controller. RACING uses the right stick for gas and brake.	КНОПКИ: ПО БУКВАМ, A - ЭТО A. ПО МЕСТУ, НИЖНЯЯ - A, КАК НА XBOX. ГОНКИ: ПРАВЫЙ СТИК - ГАЗ И ТОРМОЗ.
+For the least delay, connect the PC to the router with a cable and use 5 GHz Wi-Fi on the handheld.	КАБЕЛЬ ОТ ПК К РОУТЕРУ И WI-FI 5 ГГЦ ЗДЕСЬ ДАЮТ БОЛЬШЕ ЛЮБЫХ НАСТРОЕК.
+No PC found. Is Sunshine running on it?	ПК НЕ НАЙДЕН. SUNSHINE ЗАПУЩЕН?
+Looking for your PC...	ИЩЕМ ВАШ ПК...
+A OPEN   X REFRESH   Y FORGET   B EXIT	A ОТКРЫТЬ   X ИСКАТЬ   Y ЗАБЫТЬ   B ВЫХОД
+A OPEN   X REFRESH   B EXIT	A ОТКРЫТЬ   X ИСКАТЬ   B ВЫХОД
+FORGET THIS PC?	ЗАБЫТЬ ЭТОТ ПК?
+A new code is needed to connect again.	ДЛЯ ИГРЫ ПОНАДОБИТСЯ НОВЫЙ КОД.
+THE PC'S ADDRESS	АДРЕС ПК
+Four numbers, such as 192.168.1.20	ЧЕТЫРЕ ЧИСЛА, НАПРИМЕР 192.168.1.20
+Asking the PC...	СПРАШИВАЕМ ПК...
+WEAK WI-FI. MOVE CLOSER TO THE ROUTER	СЛАБЫЙ WI-FI. БЛИЖЕ К РОУТЕРУ
+2.4 GHZ WI-FI IS CROWDED. TRY 5 GHZ	WI-FI 2,4 ГГЦ ЗАНЯТ. ПОПРОБУЙТЕ 5 ГГЦ
+SLOW NETWORK. IS THE PC ON A CABLE?	СЕТЬ МЕДЛЕННАЯ. ПК НА КАБЕЛЕ?
+THE PC IS SLOW. CLOSE OTHER APPS ON IT	ПК МЕДЛЕННО ШЛЕТ КАРТИНКУ
+TOO DEMANDING. TRY A LOWER PICTURE QUALITY	КОНСОЛИ ТЯЖЕЛО. ВОЗЬМИТЕ КАРТИНКУ ПОЛЕГЧЕ
+NOTES	ЗАМЕТКИ
+Couldn't save the note. Is the card full?	ЗАМЕТКА НЕ СОХРАНЕНА. КАРТА ПОЛНА?
+These notes are too long to edit here. You can only read them.	ФАЙЛ ЗАМЕТОК БОЛЬШЕ ЭКРАНА, ПОЭТОМУ ТОЛЬКО ПОКАЗАН.
+Couldn't make the page for the phone.	НЕ УДАЛОСЬ СОЗДАТЬ СТРАНИЦУ.
+Couldn't start the page for the phone.	СТРАНИЦА ДЛЯ ТЕЛЕФОНА НЕ ЗАПУСТИЛАСЬ.
+NOTE FROM PHONE	ЗАМЕТКА С ТЕЛЕФОНА
+Scan this with your phone.	ОТСКАНИРУЙТЕ ТЕЛЕФОНОМ.
+Your phone is connected. Write the note on it.	ТЕЛЕФОН НА СВЯЗИ. ПИШИТЕ ЗАМЕТКУ НА НЕМ.
+What you type is encrypted with this code.	НАБРАННОЕ ШИФРУЕТСЯ ЭТИМ КОДОМ.
+No note was received.	ЗАМЕТКА НЕ ПРИШЛА.
+SEND FROM YOUR PHONE	ПРИСЛАТЬ С ТЕЛЕФОНА
+WRITE A NOTE	НАПИСАТЬ ЗАМЕТКУ
+No notes. The menu is locked.	ЗАМЕТОК НЕТ. МЕНЮ ЗАПЕРТО.
+A READ   B BACK	A ЧИТАТЬ   B НАЗАД
+A OPEN   Y DELETE   B BACK	A ОТКРЫТЬ   Y УДАЛИТЬ   B НАЗАД
+Delete this note?	УДАЛИТЬ ЗАМЕТКУ?
+NOTE	ЗАМЕТКА
+A EDIT   Y DELETE   B BACK	A ПРАВИТЬ   Y УДАЛИТЬ   B НАЗАД
+EDIT NOTE	ПРАВКА ЗАМЕТКИ
+Notes aren't available for this game.	ДЛЯ ЭТОЙ ИГРЫ НЕТ ЗАМЕТОК.
+NEW NOTE	НОВАЯ ЗАМЕТКА
+HACK	ХАК
+TRANSLATION	ПЕРЕВОД
+TRANSLATIONS AND HACKS	ПЕРЕВОДЫ И ХАКИ
+Checking your games	СМОТРИМ ВАШИ ИГРЫ
+NOT CREATED	НЕ СДЕЛАНО
+WAITING	ОЖИДАНИЕ
+Creating. This pauses while a game is running or this screen is open.	ДЕЛАЕТСЯ. ЖДЕТ, ПОКА ИДЕТ ИГРА ИЛИ ОТКРЫТ ЭТОТ ЭКРАН.
+STOP IT	СТОП
+BACK	НАЗАД
+CREATE	СДЕЛАТЬ
+CREATED	СДЕЛАНО
+CREATED FROM A PATCH	СДЕЛАНО ИЗ ПАТЧА
+Download the patch there. Put it next to the game with the same file name, and it's added automatically.	ВОЗЬМИТЕ ПАТЧ ТАМ. ПОЛОЖИТЕ РЯДОМ С ИГРОЙ С ЕЕ ИМЕНЕМ, И ОН ДОБАВИТСЯ САМ.
+Checking your game	СМОТРИМ ВАШУ ИГРУ
+No patch list on this card yet. Open Patches from the menu once.	НА КАРТЕ НЕТ СПИСКА. ОДИН РАЗ ЗАПУСТИТЕ PATCHES ИЗ МЕНЮ.
+No patches found for this version of the game.	ДЛЯ ЭТОЙ ВЕРСИИ НИЧЕГО НЕ ИЗВЕСТНО.
+No patches found for your games.	ДЛЯ ВАШИХ ИГР НИЧЕГО НЕ ИЗВЕСТНО.
+Searched on this handheld. No data is sent.	ИСКАЛИ НА КОНСОЛИ. НИЧЕГО НЕ ОТПРАВЛЯЕТСЯ.
+TOO BIG TO OPEN	СЛИШКОМ БОЛЬШОЙ
+CAN'T SHOW THIS KIND OF FILE	ЭТОТ ТИП НЕ ПОКАЗАТЬ
+DAMAGED FILE	ФАЙЛ ПОВРЕЖДЕН
+%d OF %d	%d ИЗ %d
+A VIEW   L1 R1 PAGE   START SLIDESHOW   B FOLDERS	A СМОТРЕТЬ  L1 R1 СТР.  START ВСЕ  B ПАПКИ
+A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK	A СМОТРЕТЬ  L1 R1 СТР.  START ВСЕ  B НАЗАД
+%d OF %d%s	%d ИЗ %d%s
+  OPENING	  ОТКРЫВАЕМ
+A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT	A БЛИЖЕ  СТРЕЛКИ  Y ПОВОРОТ  X СКРЫТЬ  B ЦЕЛИКОМ
+A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK	A БЛИЖЕ  СТРЕЛКИ  Y ПОВОРОТ  X СКРЫТЬ  B НАЗАД
+MENU BACKGROUND	ФОТО ПРИ ПУСКЕ
+SHOW THIS WHEN THE HANDHELD STARTS?	ПОКАЗЫВАТЬ ПРИ ВКЛЮЧЕНИИ?
+NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND	ВЫБЕРИТЕ: НАСТРОЙКИ > ВНЕШНИЙ ВИД > ФОН МЕНЮ
+COULDN'T SAVE IT	НЕ УДАЛОСЬ СОХРАНИТЬ
+COULDN'T SAVE	НЕ УДАЛОСЬ СОХРАНИТЬ
+PHOTOS	ФОТО
+No pictures yet.	КАРТИНОК ПОКА НЕТ.
+Add pictures to MEDIA/Photos on the card. Folders appear as albums. Supported formats: JPEG, PNG, WebP, GIF, BMP and HEIC.	ПОЛОЖИТЕ ИХ НА КАРТУ В MEDIA/PHOTOS. ПАПКИ ТАМ СТАНУТ АЛЬБОМАМИ. ВИДНЫ JPEG, PNG, WEBP, GIF, BMP И HEIC С ТЕЛЕФОНОВ.
+ASPECT RATIO	ФОРМА
+INTEGER SCALING	ЦЕЛЫЙ МАСШТАБ
+SMOOTHING	МЯГКИЕ КРАЯ
+FRAME	РАМКА
+EFFECT	ЭФФЕКТ
+ONE GAME	ОДНА ИГРА
+BLACK BORDERS	ЧЕРНОЕ ВОКРУГ КАРТИНКИ
+SLATE	СЛАНЕЦ
+A DARK GRAY FRAME	ТЕМНО-СЕРАЯ РАМКА
+SHELL	КОРПУС
+A FRAME IN THE CONSOLE'S COLOR	РАМКА ЦВЕТА ПРИСТАВКИ
+GLOW	СВЕЧЕНИЕ
+A SOFT GLOW AROUND THE PICTURE	МЯГКИЙ СВЕТ ВОКРУГ КАРТИНКИ
+NO EFFECT ON THE PICTURE	КАРТИНКА КАК ЕСТЬ
+SCANLINES	СТРОКИ РАЗВЕРТКИ
+ADDS DARK LINES. USES INTEGER SCALING	ТЕМНЫЕ ЛИНИИ. ЦЕЛЫЙ МАСШТАБ
+LCD GRID	СЕТКА LCD
+LIKE A HANDHELD SCREEN. USES INTEGER SCALING	КАК У КАРМАННОЙ. ЦЕЛЫЙ МАСШТАБ
+ORIGINAL	ИСХОДНАЯ
+THE CONSOLE'S ORIGINAL ASPECT RATIO	КАК ПОКАЗЫВАЛА СИСТЕМА
+FILL	ЗАПОЛНИТЬ
+STRETCHED TO FILL THE SCREEN	РАСТЯНУТО НА ВЕСЬ ЭКРАН
+SQUARE	КВАДРАТ
+SQUARE PIXELS	КАЖДЫЙ ПИКСЕЛЬ РАВНОЙ ШИРИНЫ И ВЫСОТЫ
+AS LARGE AS THE SCREEN ALLOWS	ТАК КРУПНО, КАК ПОЗВОЛЯЕТ ЭКРАН
+ALL PIXELS THE SAME SIZE, OFTEN WITH A BORDER	ВСЕ ПИКСЕЛИ РАВНЫ, ЧАСТО С КАЙМОЙ
+SHARP PIXELS	ЧЕТКИЕ ПИКСЕЛИ
+SMOOTHED PIXELS	СГЛАЖЕННЫЕ ПИКСЕЛИ
+SAME AS ALL SYSTEMS	КАК ВСЕ
+SAME AS SYSTEM	КАК СИСТЕМА
+COULDN'T WRITE TO THE CARD	НЕ УДАЛОСЬ ЗАПИСАТЬ НА КАРТУ
+USE THE ALL SYSTEMS SETTING	КАК У ВСЕХ СИСТЕМ
+USE THE SYSTEM'S SETTING	КАК У СИСТЕМЫ
+ALL SYSTEMS	ВСЕ СИСТЕМЫ
+NO EFFECT	БЕЗ ЭФФЕКТА
+NO FRAME	БЕЗ РАМКИ
+OTHER	ДРУГОЕ
+STEPS	ШАГИ
+MIXED	РАЗНОЕ
+A FRAME OR EFFECT FOR ONE GAME	РАМКА ИЛИ ЭФФЕКТ ДЛЯ ОДНОЙ ИГРЫ
+DIFFERS BETWEEN SYSTEMS	НЕ ОДИНАКОВО ВО ВСЕХ СИСТЕМАХ
+CUSTOM	ЗАДАНО ВРУЧНУЮ
+GAME PICTURE	КАРТИНКА В ИГРЕ
+A OPEN  B BACK	A ОТКРЫТЬ  B НАЗАД
+PICTURE: %s	КАРТИНКА: %s
+A CHANGE  Y RESET  B BACK	A МЕНЯТЬ  Y СБРОС  B НАЗАД
+ONE GAME: %s	ОДНА ИГРА: %s
+NO GAMES IN THIS FOLDER	В ПАПКЕ НЕТ ИГР
+The settings could not be read.	НАСТРОЙКИ НЕ ЧИТАЮТСЯ.
+There are no games on the card yet.	НА КАРТЕ ПОКА НЕТ ИГР.
+JAN	ЯНВ
+FEB	ФЕВ
+MAR	МАР
+APR	АПР
+JUN	ИЮН
+JUL	ИЮЛ
+AUG	АВГ
+SEP	СЕН
+OCT	ОКТ
+NOV	НОЯ
+DEC	ДЕК
+UNKNOWN	НЕИЗВЕСТНО
+WEEK OF %d %s %d	НЕДЕЛЯ С %d %s %d
+GAME	ИГРА
+SYSTEM	СИСТЕМА
+PLAYED	СЫГРАНО
+TIMES PLAYED	РАЗ
+ON AVERAGE	В СРЕДНЕМ
+FIRST	ПЕРВЫЙ
+LAST	ПОСЛЕДНИЙ
+THIS YEAR	ЭТОТ ГОД
+LAST 30 DAYS	30 ДНЕЙ
+PLAYED %s, SCREEN %s	ИГРА %s, ЭКРАН %s
+X GAMES   B BACK	X ИГРЫ   B НАЗАД
+A DETAILS   X SYSTEMS   B BACK	A ПОДРОБНО   X СИСТЕМЫ   B НАЗАД
+PLAYER %s	ИГРОК %s
+MY	МОЙ
+SO FAR	ПОКА ЧТО
+GAMES	ИГРЫ
+DAYS	ДНИ
+MOST PLAYED: %s.  %d NEW.  LONGEST STREAK: %d DAYS.	ЧАЩЕ %s.  НОВЫХ: %d.  САМАЯ ДЛИННАЯ СЕРИЯ ДНЕЙ: %d.
+PLAYTIME / GAMES	ВРЕМЯ ИГРЫ / ИГРЫ
+PLAYTIME / SYSTEMS	ВРЕМЯ ИГРЫ / СИСТЕМЫ
+PLAYTIME / HISTORY	ВРЕМЯ ИГРЫ / ИСТОРИЯ
+ALL TIME	ЗА ВСЕ ВРЕМЯ
+LAST 7 DAYS	7 ДНЕЙ
+TODAY	СЕГОДНЯ
+BY DAY	ПО ДНЯМ
+BY WEEK	ПО НЕДЕЛЯМ
+BY MONTH	ПО МЕСЯЦАМ
+A SAVE   LEFT RIGHT YEAR   L1 R1 VIEW   B BACK	A СОХР.   ВЛЕВО ВПРАВО ГОД   L1 R1 ВИД   B НАЗАД
+A SAVE PICTURE   L1 R1 VIEW   B BACK	A СОХРАНИТЬ КАРТИНКУ   L1 R1 ВИД   B НАЗАД
+PLAYTIME / YEAR	ВРЕМЯ ИГРЫ / ГОД
+NOTHING PLAYED YET	ПОКА НЕ ИГРАЛИ
+L1 R1 VIEW   B BACK	L1 R1 ВИД   B НАЗАД
+%s. TODAY %s, SCREEN %s	%s. СЕГОДНЯ %s, ЭКРАН %s
+A DETAILS   X PERIOD   L1 R1 VIEW   B BACK	A ПОДРОБНО   X ПЕРИОД   L1 R1 ВИД   B НАЗАД
+X PERIOD   L1 R1 VIEW   B BACK	X ПЕРИОД   L1 R1 ВИД   B НАЗАД
+A OPEN   X DAY WEEK MONTH   L1 R1 VIEW   B BACK	A ОТКР.   X ДЕНЬ НЕД МЕС   L1 R1 ВИД   B НАЗАД
+SAVED	СОХРАНЕНО
+IT'S IN PHOTOS UNDER MY YEAR. SEND IT WITH FILE SHARING.	ЛЕЖИТ В ФОТО, В МОЙ ГОД. ОБМЕН ФАЙЛАМИ МОЖЕТ ПЕРЕСЛАТЬ.
+COULDN'T WRITE TO THE CARD.	КАРТА НЕ СМОГЛА ПРИНЯТЬ.
+SCREEN TIME A DAY	ЭКРАННОЕ ВРЕМЯ В ДЕНЬ
+BEDTIME	ВРЕМЯ СНА
+UNTIL	ДО
+AT THE LIMIT	ПРИ ПРЕДЕЛЕ
+CODE	КОД
+USED TODAY	СЕГОДНЯ ПОТРАЧЕНО
+SLEEP	СОН
+REMIND ONLY	СООБЩИТЬ
+SET	ЗАДАНО
+SCREEN LIMITS	ОГРАНИЧЕНИЯ
+LIMITS NEVER CLOSE A GAME OR CHANGE SAVES.	ИГРЫ НЕ ЗАКРЫВАЮТСЯ. СОХРАНЕНИЯ НЕ ТРОГАЮТСЯ.
+LEFT RIGHT CHANGE   B BACK	ВЛЕВО ВПРАВО МЕНЯЮТ   B НАЗАД
+ENTER CODE	ВВЕДИТЕ КОД
+NEW CODE AGAIN	НОВЫЙ КОД ЕЩЕ РАЗ
+CODES DON'T MATCH	НЕ СОВПАДАЕТ
+NO CODE WAS SET.	КОД НЕ ЗАДАН.
+PLAYTIME	ВРЕМЯ ИГРЫ
+This station isn't working	АДРЕС СТАНЦИИ НЕ РАБОТАЕТ
+Couldn't load. Press A to try again	НЕ ЗАГРУЗИЛОСЬ. A - ЕЩЕ РАЗ
+Loading...	ЗАГРУЗКА...
+Press Y on a station to add it to Favorites	Y НА СТАНЦИИ СОХРАНИТ ЕЕ ЗДЕСЬ
+A PLAY   X STOP   Y FAVORITE   L1 R1 NEXT   B BACK	A СЛУШАТЬ  X СТОП  Y В ИЗБР.  L1 R1 ДАЛЕЕ  B НАЗАД
+No stations found	СТАНЦИИ НЕ НАЙДЕНЫ
+Couldn't save the favorite	НЕ СОХРАНИТЬ В ИЗБРАННОЕ
+A OPEN   L1 R1 NEXT LETTER   X STOP   B BACK	A ОТКРЫТЬ   L1 R1 СЛЕД. БУКВА   X СТОП   B НАЗАД
+RADIO / %s	РАДИО / %s
+FAVORITES	ИЗБРАННОЕ
+COUNTRY	СТРАНА
+STYLE	СТИЛЬ
+SEARCH BY NAME	ПОИСК ПО ИМЕНИ
+SLEEP TIMER	ТАЙМЕР СНА
+%d MIN	%d МИН
+LISTEN / RADIO	СЛУШАТЬ / РАДИО
+A OPEN   X STOP   B EXIT	A ОТКРЫТЬ   X СТОП   B ВЫЙТИ
+RADIO / FAVORITES	РАДИО / ИЗБРАННОЕ
+RADIO / COUNTRY	РАДИО / СТРАНА
+RADIO / STYLE	РАДИО / СТИЛЬ
+Part of the station's name	ЧАСТЬ НАЗВАНИЯ СТАНЦИИ
+RADIO / SEARCH	РАДИО / ПОИСК
+REMOTE ACCESS	УДАЛЕННЫЙ ДОСТУП
+On your computer, run this in a terminal	НА КОМПЬЮТЕРЕ, В ТЕРМИНАЛЕ
+Password, new each time	ПАРОЛЬ, КАЖДЫЙ РАЗ НОВЫЙ
+The first time, your computer should show	В ПЕРВЫЙ РАЗ ПК ДОЛЖЕН ПОКАЗАТЬ
+Someone is	КТО-ТО
+Several are	НЕСКОЛЬКО
+Waiting for a connection. Turns off when you exit.	ОЖИДАНИЕ. ВЫКЛ. ПРИ ВЫХОДЕ.
+B TURN OFF	B ВЫКЛЮЧИТЬ
+THIS WI-FI HAS NO PASSWORD	У ЭТОЙ СЕТИ WI-FI НЕТ ПАРОЛЯ
+Anyone nearby can join this network and try to connect. Turn on remote access anyway?	ЛЮБОЙ РЯДОМ МОЖЕТ ВОЙТИ И ПРОБОВАТЬ. ВСЕ РАВНО ВКЛЮЧИТЬ УДАЛЕННЫЙ ДОСТУП?
+TURN ON	ВКЛЮЧИТЬ
+SOMEONE IS CONNECTED	КТО-ТО ПОДКЛЮЧЕН
+Turning it off ends the connection.	ВЫКЛЮЧЕНИЕ РАЗОРВЕТ СВЯЗЬ.
+TURN OFF	ВЫКЛЮЧИТЬ
+Remote access turned off because the handheld went to sleep.	КОНСОЛЬ УСНУЛА, ДОСТУП ВЫКЛЮЧЕН.
+Remote access turned off because the handheld is locked.	КОНСОЛЬ ЗАПЕРТА, ДОСТУП ВЫКЛЮЧЕН.
+Remote access turned off because the Wi-Fi network changed or was lost.	СЕТЬ WI-FI СМЕНИЛАСЬ ИЛИ ПРОПАЛА, ДОСТУП ВЫКЛЮЧЕН.
+Turned off after five wrong passwords.	ВЫКЛЮЧЕНО ПОСЛЕ ПЯТИ НЕВЕРНЫХ ПАРОЛЕЙ.
+Remote access turned off after 30 minutes with no connection.	ПОЛЧАСА НИКОГО НЕ БЫЛО, ДОСТУП ВЫКЛЮЧЕН.
+Remote access couldn't start or stopped.	УДАЛЕННЫЙ ДОСТУП НЕ ЗАПУСТИЛСЯ ИЛИ ОСТАНОВИЛСЯ.
+Not available while the handheld is locked.	НЕДОСТУПНО, ПОКА КОНСОЛЬ ЗАПЕРТА.
+TURN ON REMOTE ACCESS?	ВКЛЮЧИТЬ УДАЛЕННЫЙ ДОСТУП?
+Anyone with its password can read, change and delete everything here, saves too.	ЗНАЮЩИЙ ПАРОЛЬ МОЖЕТ ЧИТАТЬ, МЕНЯТЬ И УДАЛЯТЬ ЗДЕСЬ ВСЕ, И СОХРАНЕНИЯ.
+A game is still saving. Try again in a moment.	ИГРА ЕЩЕ СОХРАНЯЕТСЯ. ПОПРОБУЙТЕ ЧУТЬ ПОЗЖЕ.
+REMOTE ACCESS IS OFF	УДАЛЕННЫЙ ДОСТУП ВЫКЛЮЧЕН
+WITHOUT A PICTURE	БЕЗ КАРТИНКИ
+To use your own, add images/NAME.png to the games folder	СВОЯ: IMAGES/ИМЯ.PNG РЯДОМ С ИГРАМИ
+SCRAPER	ОБЛОЖКИ
+NO GAMES ON THIS CARD YET	НА КАРТЕ ПОКА НЕТ ИГР
+YOUR GAME HAS A PICTURE	У ВАШЕЙ ИГРЫ ЕСТЬ КАРТИНКА
+ALL %s GAMES HAVE A PICTURE	У ВСЕХ ИГР (%s) ЕСТЬ КАРТИНКА
+%s OF %s GAMES	%s ИЗ %s ИГР
+The card is full or can't be written to. Downloaded pictures are saved.	КАРТА ПОЛНА ИЛИ НЕ ПИШЕТСЯ. СДЕЛАННОЕ СОХРАНЕНО.
+Making video clip %d of %d	ВИДЕОРОЛИК %d ИЗ %d
+For new games, open this again.	НОВЫЕ ИГРЫ: ОТКРОЙТЕ СНОВА.
+Connect to Wi-Fi once, and it continues automatically.	ОДИН РАЗ ПОДКЛЮЧИТЕ WI-FI, ДАЛЬШЕ САМО.
+This card has no Wi-Fi.	НА КАРТЕ НЕТ WI-FI.
+The date is wrong, so the server can't be verified.	ДАТА НЕВЕРНА, СЕРВЕРАМ НЕЛЬЗЯ ДОВЕРЯТЬ.
+No connection. Downloaded pictures are saved.	НЕТ СВЯЗИ. СДЕЛАННОЕ СОХРАНЕНО.
+The picture server is busy. Try again later.	СЕРВЕР КАРТИНОК ПРОСИТ КОРОТКУЮ ПАУЗУ.
+Connecting to Wi-Fi	ПОДКЛЮЧЕНИЕ WI-FI
+A JOIN WI-FI   B BACK	A ПОДКЛЮЧИТЬ WI-FI   B НАЗАД
+A TRY AGAIN   B BACK	A ЕЩЕ РАЗ   B НАЗАД
+This app is damaged. Add it again.	ЧАСТЬ ПРОГРАММЫ ПОВРЕЖДЕНА. ДОБАВЬТЕ ЕЕ СНОВА.
+The list of games isn't ready yet. Go back to the menu and try again in a minute.	СПИСОК ИГР ЕЩЕ НЕ ГОТОВ. ВЕРНИТЕСЬ В МЕНЮ И ПОПРОБУЙТЕ ЧЕРЕЗ МИНУТУ.
+One moment	МИНУТКУ
+HOLD	ДЕРЖАТЬ
+SAVE STATE	СОХРАНИТЬ СОСТОЯНИЕ
+LOAD STATE	ЗАГРУЗИТЬ СОСТОЯНИЕ
+GAME MENU	МЕНЮ ИГРЫ
+SHOW SPEED	ПОКАЗ СКОРОСТИ
+TOGGLE FAST FORWARD	УСКОРЕНИЕ ВКЛ/ВЫКЛ
+HOLD TO FAST FORWARD	УСКОРЕНИЕ, ПОКА ДЕРЖИТЕ
+REWIND	ПЕРЕМОТКА
+SCREENSHOT	СНИМОК ЭКРАНА
+NEXT SAVE SLOT	СЛЕД. СЛОТ
+PREVIOUS SAVE SLOT	ПРЕД. СЛОТ
+SELECT	SELECT
+UP	ВВЕРХ
+DOWN	ВНИЗ
+LEFT	ВЛЕВО
+RIGHT	ВПРАВО
+NONE	НЕТ
+SHORTCUTS IN GAMES	КНОПКИ-КОМАНДЫ В ИГРАХ
+A CHANGE  X NONE  Y RESET  B BACK	A МЕНЯТЬ  X НЕТ  Y СБРОС  B НАЗАД
+START IS ALWAYS USED TO QUIT THE GAME	START ВСЕГДА ЗАВЕРШАЕТ ИГРУ
+THIS BUTTON CAN'T BE USED	ЭТУ КНОПКУ НЕЛЬЗЯ
+HOLD CAN BE SELECT, L3 OR R3	УДЕРЖАНИЕ: SELECT, L3 ИЛИ R3
+THAT'S ALREADY THE HOLD BUTTON	ЭТО КНОПКА УДЕРЖАНИЯ
+%s IS NOW SET TO %s	%s ТЕПЕРЬ НА %s
+%s IS NO LONGER ASSIGNED	%s БЕЗ КНОПКИ
+PRESS THE NEW BUTTON	НАЖМИТЕ НОВУЮ КНОПКУ
+PRESS SELECT, L3 OR R3	НАЖМИТЕ SELECT, L3 ИЛИ R3
+OR WAIT 5 SECONDS	ИЛИ ЖДИТЕ 5 СЕКУНД
+A HOLD BUTTON IS REQUIRED	ОДНУ КНОПКУ НАДО УДЕРЖИВАТЬ
+DEFAULT BUTTONS RESTORED	ОБЫЧНЫЕ КНОПКИ
+SUNVOX BUTTONS	КНОПКИ SUNVOX
+LEFT STICK    POINTER	ЛЕВЫЙ СТИК    УКАЗАТЕЛЬ
+L1 HELD       SLOW POINTER	ДЕРЖАТЬ L1    МЕДЛЕННЫЙ УКАЗАТЕЛЬ
+A             CLICK, HOLD TO DRAG	A             КЛИК, ДЕРЖАТЬ - ТАЩИТЬ
+R1            RIGHT CLICK	R1            ПРАВЫЙ КЛИК
+Y HELD        SHIFT	ДЕРЖАТЬ Y     SHIFT
+D-PAD         ARROW KEYS	D-PAD         СТРЕЛКИ
+RIGHT STICK   SCROLL	ПРАВЫЙ СТИК   ПРОКРУТКА
+START         PLAY / STOP	START         ПУСК / СТОП
+B             ESCAPE	B             ESCAPE
+X             DELETE	X             УДАЛИТЬ
+L2            UNDO	L2            ОТМЕНИТЬ
+R2            EDIT ON / OFF	R2            ПРАВКА ВКЛ / ВЫКЛ
+SELECT        SHOW THIS AGAIN	SELECT        ПОКАЗАТЬ СНОВА
+PRESS ANY BUTTON	НАЖМИТЕ ЛЮБУЮ КНОПКУ
+%d LINES BACK   R2 DOWN   L2 UP   B GO TO END	%d СТРОК НАЗАД   R2 ВНИЗ   L2 ВВЕРХ   B В КОНЕЦ
+CTRL: PRESS ANOTHER KEY   L1 CANCEL	CTRL И ЕЩЕ ОДНА КЛАВИША   L1 НЕТ
+A TYPE  B DELETE  START ENTER  X LIST  Y SHIFT  SELECT HIDE	A БУКВА  B СТЕРЕТЬ  START ВВОД  X СПИСОК  Y SHIFT  SELECT СКРЫТЬ
+A ENTER  B ESC  Y CTRL+C  X LIST  SELECT KEYS  MENU EXIT	A ВВОД  B ESC  Y CTRL+C  X СПИСОК  SELECT КЛАВИШИ  MENU ВЫХОД
+BIG LETTERS	КРУПНЫЕ БУКВЫ
+SMALL LETTERS	МЕЛКИЕ БУКВЫ
+INSERT INTO COMMAND LINE	В КОМАНДНУЮ СТРОКУ
+A program is still running. If you exit, it will stop.	ПРОГРАММА ЕЩЕ РАБОТАЕТ. ВЫХОД ОСТАНОВИТ ЕЕ.
+FULL SYSTEM ACCESS	ВСЯ СИСТЕМА
+Commands here can change and delete anything on the card, also games and saves.	КОМАНДЫ ЗДЕСЬ МОГУТ МЕНЯТЬ И УДАЛЯТЬ ВСЕ НА КАРТЕ, И ИГРЫ, И СОХРАНЕНИЯ.
+POWER	ПИТАНИЕ
+RUMBLE	ВИБРАЦИЯ
+INPUT TEST	ТЕСТ КНОПОК
+DISCONNECTED	ОТКЛЮЧЕНО
+CONNECTED	ПОДКЛЮЧЕНО
+GET READY	ПРИГОТОВЬТЕСЬ
+TESTED	ПРОВЕРЕНО
+RUMBLE FAILED	ВИБРАЦИЯ НЕ РАБОТАЕТ
+RUMBLE OK	ВИБРАЦИЯ ОК
+MENU RUMBLE	ВИБРАЦИЯ МЕНЮ
+RUMBLE DISABLED	ВИБРАЦИЯ ВЫКЛ
+EVENT	СОБЫТИЕ
+INPUT PAUSED	ВВОД НА ПАУЗЕ
+HOLD B TO EXIT	ДЕРЖИТЕ B ДЛЯ ВЫХОДА
+HOLD L1 + R1 TO RESET	ДЕРЖИТЕ L1 + R1 ДЛЯ СБРОСА
+SYSTEM / PROBLEM REPORT	СИСТЕМА / ОТЧЕТ О ПРОБЛЕМЕ
+REPORT SAVED	ОТЧЕТ СОХРАНЕН
+SAVED TO THE BIRD-DATA DRIVE AS	НА ДИСКЕ BIRD-DATA КАК
+IT HAS NO GAME OR NETWORK NAMES	БЕЗ НАЗВАНИЙ ИГР И СЕТЕЙ
+REPORT NOT SAVED	ОТЧЕТ НЕ СОХРАНЕН
+CHECK THAT BIRD-DATA HAS FREE SPACE	ПРОВЕРЬТЕ МЕСТО НА BIRD-DATA
+A OR B BACK	A ИЛИ B НАЗАД
+COULD NOT START	НЕ ЗАПУСТИЛОСЬ
+ITS FILE ON THE CARD IS DAMAGED	ФАЙЛ НА КАРТЕ ПОВРЕЖДЕН
+REPAIR IT WITH AN UPDATE	ИСПРАВЬТЕ ОБНОВЛЕНИЕМ
+NOT ON THIS CARD	НЕТ НА ЭТОЙ КАРТЕ
+IT WASN'T ADDED TO THIS CARD	КАРТА СОБРАНА БЕЗ ЭТОГО
+ADD IT WITH AN UPDATE	ДОБАВЬТЕ ОБНОВЛЕНИЕМ
+A NEXT PAGE   B BACK	A ДАЛЬШЕ   B НАЗАД
+CHARGE LIMIT	ПРЕДЕЛ ЗАРЯДА
+BYPASS CHARGE	ПИТАНИЕ ОТ USB НАПРЯМУЮ
+A OR LEFT/RIGHT TO CHANGE   B BACK	A ИЛИ ВЛЕВО/ВПРАВО МЕНЯЕТ   B НАЗАД
+TOOLS / BATTERY	СРЕДСТВА / БАТАРЕЯ
+LIMIT APPLIES WHEN BYPASS CHARGE IS OFF	ПРЕДЕЛ ДЕЙСТВУЕТ БЕЗ ПРЯМОГО ПИТАНИЯ
+RUN ON USB POWER WITHOUT CHARGING	РАБОТА ОТ USB, ЗАРЯДКА НА ПАУЗЕ
+ADJUST IN 5% STEPS	ШАГ 5%
+SAVING SETTINGS	СОХРАНЯЕМ НАСТРОЙКИ
+SETTINGS SAVED	НАСТРОЙКИ СОХРАНЕНЫ
+COULDN'T SAVE THE SETTINGS	НАСТРОЙКИ НЕ СОХРАНЕНЫ
+BATTERY SETTINGS READY	НАСТРОЙКИ БАТАРЕИ ГОТОВЫ
+OPEN	ОТКРЫТАЯ
+THIS KIND OF SIGN-IN ISN'T SUPPORTED YET	НУЖЕН ВХОД, КОТОРОГО ПОКА НЕТ
+OPEN NETWORK, NO PASSWORD	ОТКРЫТАЯ СЕТЬ, БЕЗ ПАРОЛЯ
+STILL SEARCHING...	ВСЕ ЕЩЕ ИЩЕМ...
+A JOIN  X MORE  Y SCAN AGAIN  B BACK	A ВОЙТИ  X ЕЩЕ  Y ИСКАТЬ  B НАЗАД
+JOIN A HIDDEN NETWORK	СКРЫТАЯ СЕТЬ
+A FORGET   B BACK	A ЗАБЫТЬ   B НАЗАД
+A JOIN   B BACK	A ВОЙТИ   B НАЗАД
+LOOKING FOR NETWORKS	ИЩЕМ СЕТИ
+X MORE   B BACK	X ЕЩЕ   B НАЗАД
+NO NETWORKS FOUND	СЕТИ НЕ НАЙДЕНЫ
+MOVE CLOSER TO THE ROUTER	ПОДОЙДИТЕ БЛИЖЕ К РОУТЕРУ
+X MORE   Y SCAN AGAIN   B BACK	X ЕЩЕ   Y ИСКАТЬ   B НАЗАД
+THE NAME OF THE HIDDEN NETWORK	ИМЯ СКРЫТОЙ СЕТИ
+PASSWORD FOR	ПАРОЛЬ ДЛЯ
+NEXT	ДАЛЕЕ
+JOIN	ВОЙТИ
+CAPITAL LETTERS AND SPACES MATTER	ЗАГЛАВНЫЕ И ПРОБЕЛЫ ВАЖНЫ
+LEAVE IT EMPTY FOR AN OPEN NETWORK	ПУСТО, ЕСЛИ СЕТЬ ОТКРЫТАЯ
+A TYPE  B DELETE  Y PAGE  START NEXT	A БУКВА  B СТЕРЕТЬ  Y СТР.  START ДАЛЕЕ
+A TYPE  B DELETE  Y PAGE  X HIDE  START JOIN	A БУКВА  B СТЕРЕТЬ  Y СТР.  X СКРЫТЬ  START ВОЙТИ
+TURNING WI-FI ON	ВКЛЮЧАЕМ WI-FI
+WI-FI DIDN'T START	WI-FI НЕ ЗАПУСТИЛСЯ
+COULDN'T LOOK FOR NETWORKS	НЕ УДАЛОСЬ ИСКАТЬ СЕТИ
+SEE BIRD/LOG/NETWORK-LATEST.LOG FOR DETAILS	ПОДРОБНОСТИ В BIRD/LOG/NETWORK-LATEST.LOG
+Y TRY AGAIN   B BACK	Y ЕЩЕ РАЗ   B НАЗАД
+CONNECTING TO	ПОДКЛЮЧАЕМСЯ К
+THIS CAN TAKE UP TO 30 SECONDS	ЭТО ЗАЙМЕТ ДО 30 СЕКУНД
+CONNECTED TO	ПОДКЛЮЧЕНО К
+A DONE	A ГОТОВО
+CLOSE THIS SCREEN AND OPEN IT AGAIN	ЗАКРОЙТЕ ЭТОТ ЭКРАН И ОТКРОЙТЕ СНОВА
+CAN'T FIND	НЕ ВИДНО:
+MOVE CLOSER TO THE ROUTER, THEN TRY AGAIN	ПОДОЙДИТЕ К РОУТЕРУ И ПОВТОРИТЕ
+COULDN'T CONNECT TO	НЕ УДАЛОСЬ ПОДКЛЮЧИТЬСЯ К
+CHECK THE NAME AND THE PASSWORD	ПРОВЕРЬТЕ ИМЯ И ПАРОЛЬ
+THE NETWORK REJECTED THE CONNECTION	СЕТЬ НЕ ПУСТИЛА КОНСОЛЬ
+CHECK THE PASSWORD, OR MOVE CLOSER TO THE ROUTER	ПРОВЕРЬТЕ ПАРОЛЬ ИЛИ ПОДОЙДИТЕ БЛИЖЕ
+FORGETTING	ЗАБЫВАЕМ
+COULDN'T FORGET	НЕ УДАЛОСЬ ЗАБЫТЬ
+THE PASSWORD MUST BE ENTERED AGAIN	ДЛЯ ВХОДА ПАРОЛЬ ПРИДЕТСЯ НАБРАТЬ СНОВА
+A FORGET   B KEEP	A ЗАБЫТЬ   B ОСТАВИТЬ
+MAXIMUM NAME LENGTH REACHED	ИМЯ ДЛИННЕЕ НЕЛЬЗЯ
+MAXIMUM PASSWORD LENGTH REACHED	ПАРОЛЬ ДЛИННЕЕ НЕЛЬЗЯ
+USE 8 TO 63 CHARACTERS	ОТ 8 ДО 63 ЗНАКОВ
+PAIRED, BUT COULDN'T CONNECT	СОПРЯЖЕНО, НО НЕ ПОДКЛЮЧЕНО
+PAIRING FAILED. TRY AGAIN	СОПРЯЖЕНИЕ НЕ УДАЛОСЬ. ЕЩЕ РАЗ
+BLUETOOTH IS NOT READY	BLUETOOTH НЕ ГОТОВ
+SEARCH FAILED	ПОИСК НЕ УДАЛСЯ
+NO CONTROLLER FOUND IN PAIRING MODE	НЕТ ГЕЙМПАДА В РЕЖИМЕ СОПРЯЖЕНИЯ
+A TURN BLUETOOTH OFF	A ВЫКЛЮЧАЕТ BLUETOOTH
+A TURN BLUETOOTH ON	A ВКЛЮЧАЕТ BLUETOOTH
+PUT CONTROLLER IN PAIRING MODE, THEN PRESS A	ГЕЙМПАД В РЕЖИМ СОПРЯЖЕНИЯ, ПОТОМ A
+PRESS X AGAIN TO FORGET IT	ЕЩЕ РАЗ X, ЧТОБЫ ЗАБЫТЬ
+A DISCONNECT   X FORGET	A ОТКЛЮЧИТ   X ЗАБУДЕТ
+A CONNECT   X FORGET	A ПОДКЛЮЧИТ   X ЗАБУДЕТ
+BLUETOOTH	BLUETOOTH
+PAIR A CONTROLLER	СОПРЯЧЬ ГЕЙМПАД
+PAIRED	СОПРЯЖЕН
+TURNING ON	ВКЛЮЧЕНИЕ
+BLUETOOTH DIDN'T RESPOND	АДАПТЕР BLUETOOTH НЕ ОТВЕТИЛ
+TURNING OFF	ВЫКЛЮЧЕНИЕ
+COULDN'T TURN IT OFF	НЕ УДАЛОСЬ ВЫКЛЮЧИТЬ
+SEARCHING. B CANCELS	ПОИСК. B ОТМЕНЯЕТ
+PAIRING CANCELED	СОПРЯЖЕНИЕ ОТМЕНЕНО
+PAIRED. IT WILL RECONNECT AUTOMATICALLY	СОПРЯЖЕН. ПОДКЛЮЧАЕТСЯ САМ
+DEVICE FORGOTTEN	ЗАБЫТ
+COULDN'T FORGET THE DEVICE	НЕ УДАЛОСЬ ЗАБЫТЬ
+DISCONNECTING	ОТКЛЮЧЕНИЕ
+COULDN'T DISCONNECT	НЕ УДАЛОСЬ ОТКЛЮЧИТЬ
+CONNECTING. B CANCELS	ПОДКЛЮЧЕНИЕ. B ОТМЕНЯЕТ
+NOT CONNECTED. IS IT TURNED ON?	НЕ ПОДКЛЮЧЕН. ОН ВКЛЮЧЕН?
+CANCELED	ОТМЕНЕНО
+NETWORK / BLUETOOTH	СЕТЬ / BLUETOOTH
+A CHOOSE   X FORGET   B BACK	A ВЫБРАТЬ   X ЗАБЫТЬ   B НАЗАД
+DS NEEDS DRASTIC	ДЛЯ DS НУЖЕН DRASTIC
+ADD YOUR OWN COPY TO THE CARD.	ДОБАВЬТЕ СВОЮ КОПИЮ НА КАРТУ.
+PUT IT IN THE FOLDER DRASTIC, NEXT TO ROMS.	В ПАПКУ DRASTIC РЯДОМ С ROMS.
+DRASTIC IS NOT COMPLETE	DRASTIC НЕПОЛНЫЙ
+SOME FILES ARE MISSING.	НЕ ХВАТАЕТ ФАЙЛОВ.
+COPY THE WHOLE FOLDER TO THE CARD AGAIN.	СКОПИРУЙТЕ ВСЮ ПАПКУ НА КАРТУ ЗАНОВО.
+THIS DRASTIC ISN'T SUPPORTED	ЭТОТ DRASTIC НЕ РАБОТАЕТ
+IT IS THE WRONG VERSION.	ЭТО ДРУГАЯ ВЕРСИЯ.
+USE 2.5.2.2 FOR 64-BIT LINUX.	ВОЗЬМИТЕ 2.5.2.2 ДЛЯ 64-БИТНОГО LINUX.
+UP DOWN LINE   LEFT RIGHT PAGE   B BACK	ВВЕРХ ВНИЗ СТРОКА   ВЛЕВО ВПРАВО СТР.   B НАЗАД
+This file could not be read.	ФАЙЛ НЕ ЧИТАЕТСЯ.
+LICENSES	ЛИЦЕНЗИИ
+No license files on this system.	В СИСТЕМЕ НЕТ ФАЙЛОВ ЛИЦЕНЗИЙ.
+The card is full or could not be written. Your saves are as they were. Make room on it, then start the game again.	КАРТА ПОЛНА ИЛИ НЕ ПИШЕТСЯ. СОХРАНЕНИЯ НЕ ИЗМЕНИЛИСЬ. ОСВОБОДИТЕ МЕСТО И ЗАПУСТИТЕ ИГРУ СНОВА.
+SAVES	СОХРАНЕНИЯ
+SAVING THE LAST GAME	СОХРАНЯЕМ ПРОШЛУЮ ИГРУ
+WHICH SAVE DO YOU WANT?	КАКОЕ СОХРАНЕНИЕ НУЖНО?
+YOUR SAVE CAN'T BE TRANSFERRED	СОХРАНЕНИЕ ОСТАНЕТСЯ
+ONE MORE STEP IS NEEDED	СНАЧАЛА ОДИН ШАГ
+TRANSFER YOUR SAVE?	ВЗЯТЬ СОХРАНЕНИЕ С СОБОЙ?
+This game now uses %s. %s has a different save for it. The save you don't choose is kept.	ИГРА ТЕПЕРЬ ИДЕТ ЧЕРЕЗ %s. У %s ЕСТЬ ДРУГОЕ СОХРАНЕНИЕ. НЕВЫБРАННОЕ СОХРАНИТСЯ.
+This game now uses %s. It used %s last, and both have a save. The save you don't choose is kept.	ИГРА ТЕПЕРЬ ИДЕТ ЧЕРЕЗ %s. РАНЬШЕ - %s, И СОХРАНЕНИЯ ЕСТЬ У ОБОИХ. НЕВЫБРАННОЕ СОХРАНИТСЯ.
+This game now uses %s. Your save was made with %s, and a copy stays there.	ИГРА ТЕПЕРЬ ИДЕТ ЧЕРЕЗ %s. СОХРАНЕНИЕ СДЕЛАНО В %s И ОСТАНЕТСЯ ТАМ ТОЖЕ.
+TRANSFER SAVE	ВЗЯТЬ С СОБОЙ
+START WITHOUT SAVE	НАЧАТЬ БЕЗ НЕГО
+Your newest save is only in a %s save state. To transfer it, switch back, start the game, quit it, and switch again.	НОВЕЙШЕЕ СОХРАНЕНИЕ ЕСТЬ ТОЛЬКО В СОСТОЯНИИ %s. ВЕРНИТЕСЬ НАЗАД, ОДИН РАЗ ЗАПУСТИТЕ ИГРУ, ВЫЙДИТЕ И СМЕНИТЕ СНОВА.
+BACK TO THE MENU	НАЗАД В МЕНЮ
+This game has several saves from %s, and it's unclear which is the newest. They stay where they are.	ЕСТЬ НЕСКОЛЬКО СОХРАНЕНИЙ ИЗ %s, И НЕЯСНО, КАКОЕ ПОСЛЕДНЕЕ. ОНИ ОСТАЮТСЯ ТАМ.
+Your save was made with %s, and %s can't use it. It's kept, and you can use it again if you switch back.	СОХРАНЕНИЕ СДЕЛАНО В %s, А %s ЕГО НЕ ЧИТАЕТ. ОНО ОСТАНЕТСЯ И ВЕРНЕТСЯ, КОГДА ВЫ ПЕРЕКЛЮЧИТЕСЬ НАЗАД.
+START THE GAME	ЗАПУСТИТЬ ИГРУ
+Save states and backup cartridge data aren't transferred.	СОСТОЯНИЯ И РЕЗЕРВНАЯ ПАМЯТЬ КАРТРИДЖА НЕ ПЕРЕНОСЯТСЯ.
+Save states only work with the emulator that created them.	СОСТОЯНИЯ ОСТАЮТСЯ У СВОЕГО ЭМУЛЯТОРА.
+A CHOOSE   B BACK TO THE MENU	A ВЫБРАТЬ   B В МЕНЮ
+BOOKS	КНИГИ
+32-BIT PORTS	32-БИТНЫЕ ПОРТЫ
+PORTS	ПОРТЫ
+RETROARCH	RETROARCH
+THE PLAYER	ПЛЕЕР
+OPENBOR	OPENBOR
+SCUMMVM FONTS	ШРИФТЫ SCUMMVM
+ULTIMA DATA	ДАННЫЕ ULTIMA
+DS	DS
+SAVE IMPORT	ИМПОРТ СОХРАНЕНИЙ
+THIS PART	ЭТА ЧАСТЬ
+THIS EMULATOR	ЭТОТ ЭМУЛЯТОР
+TIME IS UP	ВРЕМЯ ВЫШЛО
+PLAY TIME IS UP. YOUR SAVES ARE SAFE.	НА СЕГОДНЯ ХВАТИТ. ВСЕ СОХРАНЕНИЯ ЦЕЛЫ.
+A 15 MORE MINUTES   B BACK	A ЕЩЕ 15 МИНУТ   B НАЗАД
+Five minutes left	ОСТАЛОСЬ ПЯТЬ МИНУТ
+Time is up. Save now. Sleeping in 1 minute	ВРЕМЯ ВЫШЛО. СОХРАНИТЕСЬ: СОН ЧЕРЕЗ МИНУТУ
+Time is up	ВРЕМЯ ВЫШЛО
+PLAYER 1	ИГРОК 1
+PLAYER %.9s	ИГРОК %.9s
+A game's last save isn't on the card yet, and it's unclear whose it is. Restart the handheld to save it to the card.	ПОСЛЕДНЕЕ СОХРАНЕНИЕ ИГРЫ ЕЩЕ НЕ НА КАРТЕ, И НЕЯСНО, ЧЬЕ ОНО. ПЕРЕЗАПУСТИТЕ: ОНО УЦЕЛЕЕТ.
+The card doesn't have room for a game's last save. Free up space and try again. If that doesn't help, open that game again and quit it.	ПОСЛЕДНЕЕ СОХРАНЕНИЕ НЕ ПОМЕЩАЕТСЯ НА КАРТУ. ОСВОБОДИТЕ МЕСТО И ВЫБЕРИТЕ СНОВА. ЕСЛИ НЕ ПОМОЖЕТ, ЗАПУСТИТЕ ЭТУ ИГРУ ЕЩЕ РАЗ И ВЫЙДИТЕ.
+NOT CHANGED	НЕ ИЗМЕНЕНО
+Couldn't write to the card. It may be full.	КАРТА НЕ ПРИНЯЛА. ВОЗМОЖНО, ОНА ПОЛНА.
+GUEST	ГОСТЬ
+ADD A PLAYER	ДОБАВИТЬ ИГРОКА
+PLAYING	ИГРАЕТ
+CHILD	РЕБЕНОК
+UP TO 16 LETTERS	ДО 16 БУКВ
+NEW PLAYER	КТО-ТО НОВЫЙ
+PLAYER LIMIT REACHED	МЕСТА НЕТ
+Seven players and a guest can share this handheld.	СЕМЬ ИГРОКОВ И ГОСТЬ МОГУТ ДЕЛИТЬ КОНСОЛЬ.
+%s AGAIN	СНОВА %s
+WHO IS PLAYING?	КТО ИГРАЕТ?
+This card has reached its player limit.	НА КАРТЕ БЫЛО СЛИШКОМ МНОГО ИГРОКОВ.
+NOT A CHILD	НЕ РЕБЕНОК
+THIS IS A CHILD	ЭТО РЕБЕНОК
+NAME	ИМЯ
+Choosing this player locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.	С ЭТИМ ИГРОКОМ МЕНЮ ЗАПИРАЕТСЯ И ВИДНО ТОЛЬКО ЕГО ИЗБРАННОЕ. ДЕРЖИТЕ L1 L2 R1 R2 И НАЖМИТЕ SELECT.
+CURRENTLY PLAYING	ЕЩЕ ИГРАЕТ
+Switch to another player first.	СНАЧАЛА ВЫБЕРИТЕ ДРУГОГО.
+REMOVE THIS PLAYER?	УБРАТЬ ЭТОГО ИГРОКА?
+The player is removed from the list. Their saves stay on the card, and ADD A PLAYER restores both.	ИМЯ УЙДЕТ ИЗ СПИСКА. СОХРАНЕНИЯ ОСТАНУТСЯ, А ДОБАВИТЬ ИГРОКА ВЕРНЕТ ВСЕ.
+START FRESH	НАЧАТЬ ЗАНОВО
+KEEP THE LAST SAVES	ОСТАВИТЬ ПРОШЛЫЕ
+START FRESH?	НАЧАТЬ ЗАНОВО?
+This deletes the last guest's saves. Other players' saves aren't affected.	УДАЛИТСЯ ТО, ЧТО СОХРАНИЛ ПРОШЛЫЙ ГОСТЬ. ЧУЖИЕ СОХРАНЕНИЯ НЕ ТРОНУТ.
+The last guest's saves could not be deleted.	СОХРАНЕНИЯ ПРОШЛОГО ГОСТЯ НЕ УДАЛИЛИСЬ.
+PLAYERS	ИГРОКИ
+EACH PLAYER HAS SEPARATE SAVES AND LISTS	У КАЖДОГО СВОИ СОХРАНЕНИЯ И СПИСКИ
+CHOOSE WHO IS PLAYING	ВЫБРАТЬ, КТО ИГРАЕТ
+A PLAY   X CHANGE   B BACK	A ИГРАТЬ   X ИЗМЕНИТЬ   B НАЗАД
+CAN'T PLAY THIS SONG	ЭТУ ПЕСНЮ НЕ СЫГРАТЬ
+%s ISN'T ON THIS CARD	%s НЕТ НА КАРТЕ
+%s NEEDS AN ADD-ON	%s НУЖНА ЧАСТЬ СИСТЕМЫ
+%s IS DAMAGED	%s ПОВРЕЖДЕН
+ADD IT IN SOFTWARE UPDATE.	ДОБАВЬТЕ ЧЕРЕЗ ОБНОВЛЕНИЯ.
+ADD IT AGAIN FROM THE APP STORE.	ДОБАВЬТЕ СНОВА В МАГАЗИНЕ.
+%s IS NOT COMPLETE	%s НЕПОЛНЫЙ
+%s CAN'T START	%s НЕ ЗАПУСКАЕТСЯ
+%s STOPPED WORKING	%s ОСТАНОВИЛСЯ
+%s FPS  %u LATE	%s FPS  %u ПОЗДНО
+SLOWEST %s MS	ХУДШИЙ %s МС
+CPU %s GPU %s	CPU %s GPU %s
+%s C  MEM %s MB	%s C  ОЗУ %s МБ
+BAT %s	БАТ %s
+BAT %s  %d.%02d V	БАТ %s  %d.%02d В
+%s C  BAT %s	%s C  БАТ %s
+NO WI-FI ON THIS CARD	НА КАРТЕ НЕТ WI-FI
+NO WI-FI SET UP YET	WI-FI НЕ НАСТРОЕН
+NO CONNECTION	НЕТ СВЯЗИ
+%.1f GB	%.1f ГБ
+%.0f MB	%.0f МБ
+%.1f MB	%.1f МБ
+%s OF %s	%s ИЗ %s
+CONNECTING	ПОДКЛЮЧЕНИЕ
+ THE PARTIAL DOWNLOAD IS SAVED.	 УЖЕ ПОЛУЧЕННОЕ СОХРАНЕНО.
+NEW VERSION %s, YOU HAVE %s	НОВАЯ ВЕРСИЯ %s, У ВАС %s
+VERSION %s	ВЕРСИЯ %s
+%s, AND A DOWNLOAD OF %s	%s И ЗАГРУЗКА %s
+%s, AND A DOWNLOAD OF %s TO %s	%s И ЗАГРУЗКА ОТ %s ДО %s
+%s FREE ON THE CARD%s	%s СВОБОДНО НА КАРТЕ%s
+, NOT ENOUGH	, НЕ ХВАТАЕТ
+IN THE MENU UNDER %s	В МЕНЮ: %s
+NEEDS WI-FI	НУЖЕН WI-FI
+RECOMMENDED: %s	ВОЗЬМИТЕ ЭТУ: %s
+OR %s: %s	ИЛИ %s: %s
+LICENSE %s	ЛИЦЕНЗИЯ %s
+%s%s%sB BACK	%s%s%sB НАЗАД
+A OPEN   	A ОТКРЫТЬ   
+A ADD   	A ДОБАВИТЬ   
+A UPDATE   	A ОБНОВИТЬ   
+A FINISH   	A ЗАКОНЧИТЬ   
+X REMOVE   	X УБРАТЬ   
+Y DOWNLOADS   	Y ЗАГРУЗКИ   
+IT IS IN THE MENU UNDER %s.	ТЕПЕРЬ В МЕНЮ: %s.
+OPEN IT	ОТКРЫТЬ
+KEEP SETTINGS	ОСТАВИТЬ НАСТРОЙКИ
+DELETE SETTINGS	УДАЛИТЬ И ИХ
+REMOVE %s?	УДАЛИТЬ %s?
+Files you created with this app stay on the card.	СОЗДАННЫЕ В НЕЙ ФАЙЛЫ ОСТАНУТСЯ НА КАРТЕ.
+ADD FROM CARD	ДОБАВИТЬ С КАРТЫ
+UPDATE %s	ОБНОВИТЬ %s
+NOT COMPLETE	НЕ ПОЛНОСТЬЮ
+ADDED	УСТАНОВЛЕНО
+APP STORE	МАГАЗИН
+%s FREE	СВОБОДНО %s
+LOOKING FOR NEW APPS	ИЩЕМ НОВЫЕ ПРОГРАММЫ
+LOOKING FOR APPS	ИЩЕМ ПРОГРАММЫ
+NO APPS YET	ПРОГРАММ ПОКА НЕТ
+Set up Wi-Fi in Settings > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	НАСТРОЙТЕ: НАСТРОЙКИ > СЕТЬ > WI-FI. БЕЗ WI-FI СКОПИРУЙТЕ ФАЙЛ .BIRDAPP С ПК НА КАРТУ И ОТКРОЙТЕ СНОВА.
+Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	БЕЗ WI-FI СКОПИРУЙТЕ ФАЙЛ .BIRDAPP С ПК НА КАРТУ И ОТКРОЙТЕ СНОВА.
+A SHOW   B BACK	A ПОКАЗАТЬ   B НАЗАД
+A SHOW   Y REFRESH   B BACK	A ПОКАЗАТЬ   Y ИСКАТЬ СНОВА   B НАЗАД
+Y REFRESH   B BACK	Y ИСКАТЬ СНОВА   B НАЗАД
+IN USE	ИСПОЛЬЗУЕТСЯ
+NOT ON CARD	НЕТ НА КАРТЕ
+LANGUAGE	ЯЗЫК
+CHECKING	ПРОВЕРКА
+CONNECT TO WI-FI, OR COPY A FILE TO BIRD/LANGUAGES	НУЖЕН WI-FI ИЛИ СКОПИРУЙТЕ ФАЙЛ В BIRD/LANGUAGES
+COPY A FILE TO BIRD/LANGUAGES	СКОПИРУЙТЕ ФАЙЛ В BIRD/LANGUAGES
+A CHOOSE   	A ВЫБРАТЬ   
+Y REFRESH   	Y ИСКАТЬ СНОВА   
+You can add it again later.	ПОЗЖЕ МОЖНО ДОБАВИТЬ СНОВА.
+NOT ENOUGH FREE SPACE	МАЛО СВОБОДНОГО МЕСТА
+THE FILE IS DAMAGED	ФАЙЛ ПОВРЕЖДЕН
+NOT SIGNED FOR THIS HANDHELD	НЕ ПОДПИСАН ДЛЯ ЭТОЙ СИСТЕМЫ
+A NEWER VERSION IS ALREADY ADDED	УЖЕ СТОИТ БОЛЕЕ НОВЫЙ
+ALREADY ADDED	УЖЕ УСТАНОВЛЕНО
+TOO MANY APPS	СЛИШКОМ МНОГО ПРОГРАММ
+THE CONNECTION WAS LOST	СВЯЗЬ ПОТЕРЯНА
+TRYING AGAIN	ПРОБУЕМ СНОВА
+IT'S NOT AVAILABLE ANYMORE	ЭТОГО БОЛЬШЕ НЕТ
+THIS CARD HAS NO WI-FI PART	НА КАРТЕ НЕТ ЧАСТИ WI-FI
+DOWNLOADING	ЗАГРУЗКА
+Bluetooth: slower to connect, a bit more lag	BLUETOOTH: ДОЛЬШЕ ПОДКЛЮЧАТЬСЯ, ЧУТЬ БОЛЬШЕ ЛАГ
+ENTER THE CODE ON THE OTHER HANDHELD	КОД НА ДРУГОМ ЭКРАНЕ
+UP DOWN DIGIT   A JOIN   B BACK	ВВЕРХ ВНИЗ ЦИФРА   A ВОЙТИ   B НАЗАД
+Connected. Getting ready...	ПОДКЛЮЧЕНО. ГОТОВИМСЯ...
+Looking for the other handheld...	ИЩЕМ ВТОРУЮ КОНСОЛЬ...
+HOST	СОЗДАТЬ
+On the other handheld, open Play > Together, choose the same game and Join on shared Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	НА ДРУГОЙ КОНСОЛИ: ИГРАТЬ > ВМЕСТЕ, ТА ЖЕ ИГРА, ВОЙТИ ПО ОБЩЕМУ WI-FI, ЭТОТ КОД. ПОТОМ A ЗДЕСЬ. ТОЛЬКО НАДЕЖНАЯ СЕТЬ.
+On the other handheld, open Play > Together, choose the same game and Join, and enter this code. Then press A here.	НА ДРУГОЙ КОНСОЛИ: ИГРАТЬ > ВМЕСТЕ, ТА ЖЕ ИГРА, ВОЙТИ, ЭТОТ КОД. ПОТОМ A ЗДЕСЬ.
+In the game, open the ad hoc multiplayer menu.	В ИГРЕ ОТКРОЙТЕ СЕТЕВУЮ ИГРУ AD HOC.
+A START THE GAME   B CANCEL	A НАЧАТЬ ИГРУ   B ОТМЕНА
+The other handheld is connected.	ВТОРАЯ КОНСОЛЬ ПОДКЛЮЧЕНА.
+Connecting to your Wi-Fi...	ПОДКЛЮЧАЕМСЯ К ВАШЕМУ WI-FI...
+No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	НЕТ WI-FI. СНАЧАЛА: НАСТРОЙКИ > СЕТЬ > WI-FI.
+Turning Bluetooth on...	ВКЛЮЧАЕМ BLUETOOTH...
+Bluetooth did not start.	BLUETOOTH НЕ ЗАПУСТИЛСЯ.
+Connecting...	ОТКРЫВАЕМ СВЯЗЬ...
+Couldn't connect. Try Host on shared Wi-Fi.	СВЯЗЬ НЕ ОТКРЫЛАСЬ. СОЗДАЙТЕ ПО ОБЩЕМУ WI-FI.
+Getting the game ready...	ГОТОВИМ ИГРУ...
+Couldn't get the game ready. Open it once from Play.	ИГРУ НЕ ПОДГОТОВИТЬ. ОТКРОЙТЕ ЕЕ РАЗ ИЗ ИГРАТЬ.
+Too many wrong codes. The connection was closed.	СЛИШКОМ МНОГО НЕВЕРНЫХ КОДОВ. СВЯЗЬ ЗАКРЫТА.
+Disconnecting...	ЗАКРЫВАЕМ СВЯЗЬ...
+Not found. Check the code, and that both are on the same Wi-Fi.	НЕ НАЙДЕНО. ПРОВЕРЬТЕ КОД И ЧТО WI-FI ОДИН.
+Looking for the other handheld over Bluetooth...	ИЩЕМ ВТОРУЮ КОНСОЛЬ ПО BLUETOOTH...
+Not found. Check the code, and that the other handheld still shows it.	НЕ НАЙДЕНО. ПРОВЕРЬТЕ КОД И ЧТО ОН ЕЩЕ НА ДРУГОМ ЭКРАНЕ.
+Connected. Waiting for the other handheld...	ПОДКЛЮЧЕНО. ЖДЕМ ВТОРУЮ ИГРУ...
+The game didn't start on the other handheld.	ВТОРАЯ ИГРА НЕ ЗАПУСТИЛАСЬ.
+Starting...	ЗАПУСК...
+2 PLAYERS	2 ИГРОКА
+LINK CABLE	ЛИНК-КАБЕЛЬ
+AD HOC	AD HOC
+Host on Bluetooth	СОЗДАТЬ ПО BLUETOOTH
+Join on Bluetooth	ВОЙТИ ПО BLUETOOTH
+Host on shared Wi-Fi	СОЗДАТЬ ПО ОБЩЕМУ WI-FI
+Join on shared Wi-Fi	ВОЙТИ ПО ОБЩЕМУ WI-FI
+PLAY TOGETHER	ИГРАТЬ ВМЕСТЕ
+Getting ready...	ГОТОВИМСЯ...
+Open the game once from Play, then come back. It works with Game Boy, Game Boy Color, NES, SNES, Mega Drive, Master System, PC Engine, Atari 2600, arcade and PSP games.	ОТКРОЙТЕ ИГРУ РАЗ ИЗ ИГРАТЬ И ВЕРНИТЕСЬ. РАБОТАЕТ С GAME BOY, GAME BOY COLOR, NES, SNES, MEGA DRIVE, MASTER SYSTEM, PC ENGINE, ATARI 2600, АРКАДАМИ И PSP.
+SAVE LAST 30 SECONDS	СОХРАНИТЬ 30 СЕКУНД
+SAVES A VIDEO TO WATCH	КАК ФИЛЬМ В СМОТРЕТЬ
+GUIDE	ГАЙД
+DOWNLOAD GUIDE	СКАЧАТЬ ГАЙД
+PRESS MENU + Y TO OPEN IT IN GAME	MENU + Y ОТКРОЕТ ЕГО В ИГРЕ
+SEARCHES ONLINE	ПОИСК ПО WI-FI
+YOUR NOTES FOR THIS GAME	ЧТО ВЫ НАПИСАЛИ ОБ ЭТОЙ ИГРЕ
+PATCHES	ПАТЧИ
+TRANSLATIONS AND HACKS FOR THIS GAME	ПЕРЕВОДЫ И ХАКИ ЭТОЙ ИГРЫ
+QUIT GAME	ВЫЙТИ ИЗ ИГРЫ
+CONTINUE	ПРОДОЛЖИТЬ
+PRESS A AGAIN TO CONFIRM	A ЕЩЕ РАЗ, ЧТОБЫ СДЕЛАТЬ
+%s JUST NOW	%s ТОЛЬКО ЧТО
+%s %lld MIN AGO	%s %lld МИН НАЗАД
+%s %lld H AGO	%s %lld Ч НАЗАД
+%s %lld %s AGO	%s %lld %s НАЗАД
+DAY	ДН.
+AUTO	АВТО
+REPLACES THE CURRENT SAVE	ЗАМЕНИТ СОХРАНЕННОЕ
+REPLACES THE SAVE FROM	ЗАМЕНИТ СОХРАНЕНИЕ:
+OLDER SAVES ARE KEPT	СТАРЫЕ СОХРАНЕНИЯ ОСТАЮТСЯ
+THIS SLOT IS EMPTY	ЭТОТ СЛОТ ПУСТ
+NOTHING SAVED HERE	ЗДЕСЬ ПУСТО
+UNDO LOAD	ОТМЕНИТЬ ЗАГРУЗКУ
+BACK TO WHERE YOU WERE BEFORE LOADING	ВЕРНУТЬСЯ ДО ЗАГРУЗКИ
+UNDO SAVE	ОТМЕНИТЬ СОХРАНЕНИЕ
+RESTORES THE PREVIOUS SAVE STATE	ВЕРНЕТ ЗАМЕНЕННОЕ СОСТОЯНИЕ
+KEEP THIS SONG	СОХРАНИТЬ МЕЛОДИЮ
+ADDS IT TO LISTEN	ПОЛОЖИТ В СЛУШАТЬ
+SHOW STATS	ПОКАЗАТЕЛИ
+FPS AND SYSTEM INFO ON SCREEN	FPS И СВЕДЕНИЯ О СИСТЕМЕ НА ЭКРАНЕ
+RESTART GAME	ПЕРЕЗАПУСТИТЬ ИГРУ
+UNSAVED PROGRESS WILL BE LOST	НЕСОХРАНЕННОЕ БУДЕТ ПОТЕРЯНО
+ALL SETTINGS	ВСЕ НАСТРОЙКИ
+PICTURE, BUTTONS, CHEATS, DISCS, THIS SYSTEM'S OPTIONS	КАРТИНКА, КНОПКИ, ЧИТЫ, ДИСКИ, ОПЦИИ СИСТЕМЫ
+PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS	КАРТИНКА, КНОПКИ, ЧИТЫ, ОПЦИИ ИГРЫ
+DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	МЕНЮ DRASTIC: СОСТОЯНИЯ, ЭКРАНЫ, КНОПКИ
+NEXT 	ДАЛЕЕ: 
+STAY 	ОСТАТЬСЯ 
+NOT CHECKED BY A NATIVE SPEAKER YET	ЕЩЕ НЕ ПРОВЕРЕНО ЧИТАТЕЛЕМ
+ADD IT IN SETTINGS > APPLICATIONS	ДОБАВЬТЕ: НАСТРОЙКИ, ПРИЛОЖЕНИЯ
+Shall I find pictures for new games, whenever Wi-Fi is on?	ИСКАТЬ КАРТИНКИ ДЛЯ НОВЫХ ИГР, КОГДА ЕСТЬ WI-FI?
+PICTURES FOR YOUR GAMES	КАРТИНКИ ДЛЯ ВАШИХ ИГР
+Get pictures for new	ЗАГРУЖАТЬ КАРТИНКИ
+games by themselves?	НОВЫХ ИГР САМИМ?
+Only while Wi-Fi is on anyway.	ТОЛЬКО КОГДА WI-FI УЖЕ ВКЛЮЧЕН.
+Never while you play.	НИКОГДА ВО ВРЕМЯ ИГРЫ.
+A YES   B NO	A ДА   B НЕТ
+New games get theirs while Wi-Fi is on.	НОВЫЕ ИГРЫ ПОЛУЧАТ ИХ ПО WI-FI.
+A OPEN   X STOP   B EXIT, KEEPS PLAYING	A ОТКР.  X СТОП  B НАЗАД, ИГРАЕТ ДАЛЬШЕ
+AS LOUD	КАК ЕСТЬ
+PAUSE	ПАУЗА
+QUIETER	ТИШЕ
+PLAY MUSIC	ИГРАТЬ МУЗЫКУ
+PAUSE MUSIC	ПАУЗА МУЗЫКИ
+NEXT SONG	СЛЕДУЮЩАЯ
+MUSIC VOLUME	ГРОМКОСТЬ
+IN GAMES	В ИГРАХ
+MUSIC WHILE A GAME PLAYS	МУЗЫКА ВО ВРЕМЯ ИГРЫ
+TURN WI-FI OFF	ВЫКЛЮЧИТЬ WI-FI
+TURN WI-FI ON	ВКЛЮЧИТЬ WI-FI
+CONNECTING...	ПОДКЛЮЧЕНИЕ...
+NOT CONNECTED	НЕ ПОДКЛЮЧЕНО
+SIGNAL: STRONG	СИГНАЛ: СИЛЬНЫЙ
+SIGNAL: FAIR	СИГНАЛ: СРЕДНИЙ
+SIGNAL: WEAK	СИГНАЛ: СЛАБЫЙ
+IF THE PASSWORD CHANGED, ENTER THE NEW ONE	ПАРОЛЬ ИЗМЕНИЛСЯ? ВВЕДИТЕ НОВЫЙ
+A TYPE PASSWORD   B BACK	A ВВЕСТИ ПАРОЛЬ   B НАЗАД
+TURNING WI-FI OFF	ВЫКЛЮЧАЕМ WI-FI
+WI-FI STAYS ON UNTIL YOU TURN IT OFF	WI-FI ВКЛЮЧЕН, ПОКА ВЫ ЕГО НЕ ВЫКЛЮЧИТЕ
+START SETTINGS   B BACK	START НАСТРОЙКИ   B НАЗАД
+X SHOW THEM   START SETTINGS   B BACK	X ПОКАЗАТЬ   START НАСТРОЙКИ   B НАЗАД
+ARCADE DATABASE	БАЗА АРКАД
+SOURCES	ИСТОЧНИКИ
+BOX ART	ОБЛОЖКИ
+SCREENSHOTS	СНИМКИ ЭКРАНА
+DESCRIPTIONS	ОПИСАНИЯ
+REGION	РЕГИОН
+REPLACE OLD ART	МЕНЯТЬ СТАРЫЕ
+SYSTEMS	СИСТЕМЫ
+GET ART AUTOMATICALLY	ЗАГРУЖАТЬ САМИМ
+EUROPE	ЕВРОПА
+JAPAN	ЯПОНИЯ
+ALL	ВСЕ
+Create a Client ID and a Client Secret at dev.twitch.tv	СОЗДАЙТЕ CLIENT ID И CLIENT SECRET НА DEV.TWITCH.TV
+Your key is in your SteamGridDB preferences	ВАШ КЛЮЧ В НАСТРОЙКАХ STEAMGRIDDB
+USE YOUR PHONE	С ТЕЛЕФОНА
+TYPE IT HERE	НАБРАТЬ ЗДЕСЬ
+CLIENT ID	CLIENT ID
+From dev.twitch.tv, under your application	С DEV.TWITCH.TV, В ВАШЕМ ПРИЛОЖЕНИИ
+CLIENT SECRET	CLIENT SECRET
+From the same page	С ТОЙ ЖЕ СТРАНИЦЫ
+API KEY	КЛЮЧ API
+From your SteamGridDB preferences	ИЗ НАСТРОЕК STEAMGRIDDB
+SIGN IN AGAIN	ВОЙТИ СНОВА
+This source isn't available yet.	ЭТОТ ПОКА НЕДОСТУПЕН.
+Arcade games only. By motoschifo, adb.arcadeitalia.net	ТОЛЬКО АРКАДЫ. MOTOSCHIFO, ADB.ARCADEITALIA.NET
+Sources are searched from top to bottom.	ИСТОЧНИКИ ПРОБУЮТСЯ СВЕРХУ.
+A PLACE HERE   B CANCEL	A ПОЛОЖИТЬ ЗДЕСЬ   B ОТМЕНА
+X MOVE   B BACK	X ДВИГАТЬ   B НАЗАД
+A SIGN IN   X MOVE   Y ON/OFF   B BACK	A ВОЙТИ   X ДВИГАТЬ   Y ВКЛ/ВЫКЛ   B НАЗАД
+A MOVE   Y ON/OFF   B BACK	A ДВИГАТЬ   Y ВКЛ/ВЫКЛ   B НАЗАД
+SCRAPER SETTINGS	НАСТРОЙКИ ОБЛОЖЕК
+A CHANGE   B BACK	A ИЗМЕНИТЬ   B НАЗАД
+WI-FI: ON	WI-FI: ВКЛ.
+SAVED NETWORKS ARE KEPT	СОХРАНЁННЫЕ СЕТИ ОСТАЮТСЯ
+A TURN ON   B BACK	A ВКЛЮЧИТЬ   B НАЗАД
+Wi-Fi is off	WI-FI ВЫКЛЮЧЕН
+WI-FI: OFF	WI-FI: ВЫКЛ.
+THIS CAN TAKE OVER A MINUTE	ЭТО МОЖЕТ ЗАНЯТЬ БОЛЬШЕ МИНУТЫ
+GAME SHORTCUT: MENU + X	MENU + X В ИГРЕ ДЕЛАЕТ ТО ЖЕ
+MUSIC	МУЗЫКА
+NOW PLAYING	ИГРАЕТ
+THIS GAME	ЭТА ИГРА
+DPAD UP CLOSE	DPAD ВВЕРХ ЗАКРЫТЬ
+X STOP   START SETTINGS   B LEAVE IT RUNNING	X СТОП   START НАСТРОЙКИ   B ПУСТЬ ИДЕТ

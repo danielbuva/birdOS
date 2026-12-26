@@ -47,7 +47,8 @@ static inline void BirdPointSupersede(const std::string &point, const timespec &
         if (strncmp(e->d_name, "unsaved-", 8) || !BirdClaimName(e->d_name + 8))
             continue;
         const std::string claim = std::string(BIRD_SAVE_RUN "/") + e->d_name;
-        if (lstat((claim + "/failed").c_str(), &st) || st.st_mtim.tv_sec > than.tv_sec ||
+        if (access((claim + "/failed").c_str(), F_OK) || lstat((claim + "/0.path").c_str(), &st) ||
+            st.st_mtim.tv_sec > than.tv_sec ||
             (st.st_mtim.tv_sec == than.tv_sec && st.st_mtim.tv_nsec > than.tv_nsec) ||
             BirdClaimRead(claim + "/0.path", path, sizeof(path)) != (ssize_t)point.size() ||
             memcmp(path, point.data(), point.size()))
@@ -55,6 +56,8 @@ static inline void BirdPointSupersede(const std::string &point, const timespec &
         int fd = open((claim + "/superseded").c_str(), O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
         if (fd >= 0)
             close(fd);
+        else    // No room for one more file: the claim has one that does.
+            rename((claim + "/failed").c_str(), (claim + "/superseded").c_str());
     }
     if (dir)
         closedir(dir);

@@ -3,7 +3,7 @@ id	xmbird
 number	1
 version	0.1
 name	xmbird
-about	A cross menu over a slow wave
+about	Cross menu over a moving wave
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

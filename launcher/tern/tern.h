@@ -83,8 +83,8 @@ static struct {
     int whole;              /* the screen holds our last frame */
 } tern_at;
 
-static u16 tern_row[MENU_NODE_COUNT];  /* the row last lit on a page or in a list */
-static u8 tern_deep[MENU_NODE_COUNT];  /* the page a root's column was left on */
+static u16 tern_row[MENU_NODES_ALL];  /* the row last lit on a page or in a list */
+static u8 tern_deep[MENU_NODES_ALL];  /* the page a root's column was left on */
 static int tern_way;                   /* the way the last press went */
 static int tern_shown;
 static u64 tern_next_ms;
@@ -330,17 +330,17 @@ static u32 tern_key_icon(const char *key) {
         {"menu-play-together", XI_USERS}, {"menu-play", XI_PLAY},
         {"menu-listen", XI_LISTEN}, {"menu-read", XI_READ}, {"menu-watch", XI_WATCH},
         {"menu-create", XI_CREATE}, {"menu-tools", XI_TOOLS}, {"menu-recent", XI_CLOCK},
-        {"menu-manage-content-saves", XI_CARD}, {"menu-manage-content", XI_FOLDER},
-        {"menu-manage-storage", XI_CARD}, {"menu-manage-software-updates", XI_DOWNLOAD},
-        {"menu-manage-software", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
+        {"menu-manage-games-saves", XI_CARD}, {"menu-manage-games", XI_FOLDER},
+        {"menu-manage-system-storage", XI_CARD}, {"menu-manage-system-updates", XI_DOWNLOAD},
+        {"menu-manage-applications", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
         {"menu-manage-appearance", XI_PALETTE},
-        {"menu-manage-hardware-display", XI_SCREEN}, {"menu-manage-hardware-tester", XI_PLAY},
-        {"menu-manage-hardware-battery", XI_BATTERY}, {"menu-manage-hardware-sleep", XI_MOON},
-        {"menu-manage-hardware", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
+        {"menu-manage-screen", XI_SCREEN}, {"menu-manage-controls-tester", XI_PLAY},
+        {"menu-manage-battery", XI_BATTERY}, 
+        {"menu-manage-controls", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
         {"menu-manage-network-bluetooth", XI_BLUETOOTH}, {"menu-manage-network", XI_GLOBE},
         {"menu-manage-players", XI_USERS}, {"menu-manage-system-language", XI_GLOBE},
-        {"menu-manage-system-lock", XI_LOCK}, {"menu-manage-system-code", XI_LOCK},
-        {"menu-manage-system-information", XI_INFO}, {"menu-manage", XI_SLIDERS},
+        {"menu-manage-system-menulock-mode", XI_LOCK}, {"menu-manage-system-menulock-code", XI_LOCK},
+        {"menu-manage-system-about", XI_INFO}, {"menu-manage", XI_SLIDERS},
         {"menu-quit-sleep", XI_MOON}, {"menu-quit-restart", XI_RESTART},
         {"menu-quit", XI_POWER}, {"menu-favorites", XI_STAR},
         {"menu-collections", XI_STACK},
@@ -815,6 +815,7 @@ static void tern_rows(struct tern_slot *slot, u32 root, u32 lit, int live) {
         key = tern_hash_text(tern_hash_text(key, name), value);
         /* The card's list arrives: the empty first row says so. */
         if (!name && !n && !count) key = tern_hash(key, &view, sizeof(view));
+        if (live && is_lit) look_chosen(TCOL_Y + y0, TCOL_Y + y0 + TROW);
         if (!tern_band_changed(slot, 1U + n, key)) continue;
         tern_panel(root, y0, y0 + TROW);
         if (!name) {
@@ -857,9 +858,15 @@ static void tern_rows(struct tern_slot *slot, u32 root, u32 lit, int live) {
             if (item < ITEM_MEDIA)
                 note = system = catalog_system_name(catalog_entry_system(item));
         }
+        struct look_lines told;
+        char line[120];
+        /* A game's details, under its list. */
+        if (live && count && (!note || system) && view != VIEW_ADD && look_lines(&told, 0))
+            note = system = join_facts(line, sizeof(line), told.who, " - ", told.what);
         key = tern_hash_text(1469598103934665603UL, note);
         {
-            u32 facts[3] = {count, first, picture ? picture_item + 1U : 0U};
+            u32 facts[4] = {count, first, picture ? picture_item + 1U : 0U,
+                            count > TROWS ? lit + 1U : 0U}; /* the counter */
             key = tern_hash(key, facts, sizeof(facts));
         }
         if (tern_band_changed(slot, TBANDS - 1U, key)) {
@@ -878,7 +885,7 @@ static void tern_rows(struct tern_slot *slot, u32 root, u32 lit, int live) {
                 (void)tern_text(&tern_small, TSPINE + 16, TTAIL + 10,
                                 system ? tern_system(note, words, sizeof(words))
                                        : tern_note(note, words, sizeof(words)),
-                                TSOFT, TINNER - 120);
+                                TSOFT, count > TROWS ? TINNER - 120 : TINNER - 32);
             }
         }
     }
@@ -1049,6 +1056,8 @@ static void tern_focus(struct tern_slot *slot, u32 root) {
 
 /* The map of the strip, the time and the battery. The mark slides with the
  * columns. */
+BAR_PUT(tern_mark_put, tern_fill(x, y, x + 1, y + 1, colour, share))
+
 static void tern_draw_bar(const u8 *row, u32 count, int focus, int pos) {
     int x = 12, status, mark;
     char text[24], words[32];
@@ -1079,26 +1088,38 @@ static void tern_draw_bar(const u8 *row, u32 count, int focus, int pos) {
         text[length++] = 'M';
     }
     text[length] = 0;
-    status = TW - 14 - tern_width(&tern_small, text);
-    (void)tern_text(&tern_small, status, 19, text, TINK, 120);
+    status = TW - 14;
+    if (bar_clock()) {
+        status -= tern_width(&tern_small, text);
+        (void)tern_text(&tern_small, status, 19, text, TINK, 120);
+        status -= 14;
+    }
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 tone = charging_state == 1 ? 0x8ee08eU : TINK;
-        status -= 46;
-        tern_fill(status, 13, status + 24, 15, tone, 256U);
-        tern_fill(status, 25, status + 24, 27, tone, 256U);
-        tern_fill(status, 13, status + 2, 27, tone, 256U);
-        tern_fill(status + 22, 13, status + 24, 27, tone, 256U);
-        tern_fill(status + 24, 17, status + 27, 23, tone, 256U);
-        tern_fill(status + 4, 17, status + 4 + battery_percent * 16 / 100, 23, tone, 256U);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        status -= tern_width(&tern_small, text) + 8;
-        (void)tern_text(&tern_small, status, 19, text, TSOFT, 60);
+        if (bar_battery_icon()) {
+            status -= 32;
+            tern_fill(status, 13, status + 24, 15, tone, 256U);
+            tern_fill(status, 25, status + 24, 27, tone, 256U);
+            tern_fill(status, 13, status + 2, 27, tone, 256U);
+            tern_fill(status + 22, 13, status + 24, 27, tone, 256U);
+            tern_fill(status + 24, 17, status + 27, 23, tone, 256U);
+            tern_fill(status + 4, 17, status + 4 + battery_percent * 16 / 100, 23, tone, 256U);
+            status -= 8;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            status -= tern_width(&tern_small, text);
+            (void)tern_text(&tern_small, status, 19, text, TSOFT, 60);
+            status -= 8;
+        }
     }
+    status = draw_bar_smooth(tern_mark_put, status - 2, 11, TINK, BAR_REGULAR);
     (void)tern_text(&tern_small, x, 19, name, TSOFT, status - x - 12);
 }
 
+static void tern_dot(int x, int y, int w, int h, u32 tone) { tern_box(x, y, x + w, y + h, 0, tone); }
 static int tern_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = tern_note(word, title, sizeof(title));
@@ -1106,16 +1127,17 @@ static int tern_hint(int x, const char *button, const char *word) {
     x -= width;
     (void)tern_text(&tern_small, x, 18, name, TSOFT, width + 4);
     x -= 14;
-    tern_box(x - 10, 8, x + 10, 29, 10, TINK);
+    tern_box(x - 10, 8, x + 10, 29, 10, bird_key_fill(button, TINK));
     width = tern_width(&tern_small, button);
-    (void)tern_text(&tern_small, x - width / 2, 18, button, TBG, width + 4);
+    (void)tern_text(&tern_small, x - width / 2, 18, bird_key_mark(button), bird_key_ink(button, TBG), width + 4);
+    bird_key_over(button, x, 18, 20, bird_key_ink(button, TBG), tern_dot);
     return x - 24;
 }
 
 static u64 tern_foot_key(u32 root, u32 level) {
     u32 facts[9] = {
         (u32)pending_replacement, (u32)pending_launch.kind, level, view, (u32)search_length,
-        selection == SEARCH_KEYS, (u32)selected_can_be_favorite(), (u32)random_scope(), root,
+        selection == SEARCH_KEYS, (u32)selected_can_be_favorite(), (u32)random_scope(), root | button_layout << 24,
     };
     u64 key = tern_hash(1469598103934665603UL, facts, sizeof(facts));
     key = tern_hash_text(key, selected_action());
@@ -1320,8 +1342,8 @@ static void tern_compose(void) {
 
     {
         struct tern_date d = tern_now();
-        u32 facts[8] = {count, (u32)pos, (u32)battery_percent, (u32)charging_state,
-                        d.hour * 60U + d.minute, focus, (u32)tern_clock.twelve, muted};
+        u32 facts[9] = {count, (u32)pos, (u32)battery_percent, (u32)charging_state,
+                        d.hour * 60U + d.minute, focus, (u32)tern_clock.twelve, muted, menu_marks};
         key = tern_hash(1469598103934665603UL, facts, sizeof(facts));
         key = tern_hash(key, row, count) | 1U;
     }

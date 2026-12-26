@@ -26,6 +26,10 @@
 #define DP_JOIN 26.0f         /* how far two shapes reach for each other */
 #define DP_SHADOW 12.0f
 #define DP_ROW_STEP 40
+#define DP_EV_SYN 0U
+#define DP_EV_ABS 3U
+#define DP_ABS_Y 1U           /* the left stick: X is 0, Y is 1, up is negative */
+#define DP_STICK 900          /* of the 1800 the driver reports: half way out */
 
 #define DP_WATER 0x1d2b3aU    /* the liquid */
 #define DP_RIM 0x6fa6b8U      /* light on its edge */
@@ -328,6 +332,11 @@ static const char *dp_title(const char *label, char *out, u32 size) {
     return out;
 }
 
+static void dp_told(const struct look_lines *told, int cx, int y) {
+    if (told->who[0]) dp_centred(&dp_small, cx, y, told->who, DP_CREAM, 256U, 204);
+    if (told->what[0]) dp_centred(&dp_small, cx, y + 20, told->what, DP_DIM, 256U, 204);
+}
+
 /* A node's name is a title, as is a system's: "Game Boy" is words and "SNES"
  * is not. A game's or a file's is its own. */
 static const char *dp_item_title(u32 item, const char *name, char *out, u32 size) {
@@ -387,13 +396,11 @@ static const struct dp_rect dp_big_tab[DP_TILES] = {
     {-40, 66, 150, 166},  {-40, 178, 150, 278}, {-40, 290, 150, 390},
     {140, 366, 284, 520}, {288, 366, 432, 520}, {436, 366, 580, 520},
     {570, 290, 760, 390}, {570, 178, 760, 278}, {570, 66, 760, 166}};
-/* Where each arrow goes from each tile: left, right, up, down. */
-static const u8 dp_walk[DP_TILES][4] = {
-    {8, 8, 8, 1}, {7, 7, 0, 2}, {6, 3, 1, 3},
-    {2, 4, 2, 0}, {3, 5, 1, 1}, {4, 6, 6, 8},
-    {2, 2, 7, 5}, {1, 1, 8, 6}, {0, 0, 0, 7}};
+/* Where Up and Down go from each tile: they follow the border the eye sees. */
+static const u8 dp_walk[DP_TILES][2] = {
+    {8, 1}, {0, 2}, {1, 3}, {2, 0}, {1, 1}, {6, 8}, {7, 5}, {8, 6}, {0, 7}};
 
-static u32 dp_tiles(u8 *row, u32 *muted) { return menu_page_rows(MENU_NODE_HOME, row, muted); }
+static u32 dp_tiles(u8 *row, u32 *muted) { return home_page_rows(row, muted); }
 
 /* Which root this is, how far down, and which tile the root has (DP_TILES for
  * one without a tile, which comes up from the foot). */
@@ -475,12 +482,15 @@ static const char *dp_place(u32 root) {
     return menu_node[view_node() ? view_node() : root].label;
 }
 
+static void dp_dot(int x, int y, int w, int h, u32 tone) { dp_fill(x, y, w, h, tone, 256U); }
 /* A button and what it does; returns where the next one starts. */
 static int dp_hint(int x, int y, const char *button, u32 tone, const char *word) {
     char title[48];
+    tone = bird_key_fill(button, tone);
     const char *name = dp_title(word, title, sizeof(title));
     dp_disc(x + 9, y, 9, 9, tone);
-    dp_centred(&dp_small, x + 9, y, button, 0x0a1016U, 256U, 24);
+    dp_centred(&dp_small, x + 9, y, bird_key_mark(button), bird_key_ink(button, 0x0a1016U), 256U, 24);
+    bird_key_over(button, x + 9, y, 18, bird_key_ink(button, 0x0a1016U), dp_dot);
     return dp_text(&dp_small, x + 24, y, name, DP_DIM, 256U, 130) + 18;
 }
 
@@ -628,6 +638,7 @@ static void dp_list(u32 root, u32 tile, int level) {
         }
         if (view == VIEW_MENU && row_is_muted(i)) alpha = 100U;
         if (lit) {
+            look_chosen(y - 18, y + 18);
             dp_fill(x, y - 18, width, 36, tone, 56U);
             dp_fill(x, y - 18, 4, 36, tone, 256U);
         }
@@ -676,36 +687,49 @@ static void dp_list(u32 root, u32 tile, int level) {
         }
     }
     dp_hints(x + 4, view == VIEW_SEARCH ? 446 : 428, x + width, level);
-    /* The other side: a game's picture, or the root's sign. */
+    struct look_lines told;
+    if (!look_lines(&told, in_small)) told.who[0] = told.what[0] = 0;
+    /* The other side: a game's picture, or the root's sign, and its details. */
     if (edge != 1U) {
         int cx = edge == 0U ? 620 : 100;
         if (view_takes_pictures() && picture_width && picture_item == selected_game() &&
             picture_width <= 196U && picture_height <= 240U) {
             u32 px = (u32)cx - picture_width / 2U, py = 248U - picture_height / 2U;
             art_draw(dp_back + py * DW + px, DW, picture_blocks, picture_width, picture_height);
+            dp_told(&told, cx, (int)(py + picture_height) + 24);
         } else {
             char name[48];
             dp_icon(cx, 224, look.icon, 64, tone, 220U);
             dp_centred(&dp_mid, cx, 292, dp_title(menu_node[root].label, name, sizeof(name)), tone,
                        256U, 180);
+            dp_told(&told, cx, 324);
         }
     } else if (view_takes_pictures() && picture_width && picture_item == selected_game() &&
                picture_width <= 196U && picture_height <= 240U) {
         u32 px = 672U - picture_width, py = 372U - picture_height;
         art_draw(dp_back + py * DW + px, DW, picture_blocks, picture_width, picture_height);
-    }
+        dp_told(&told, 574, (int)py - 34);
+    } else
+        dp_told(&told, 574, 338);
 }
+
+BAR_PUT(dipper_mark_put, dp_fill(x, y, 1, 1, colour, share))
 
 static void dp_status(int home) {
     char text[8];
     u32 length, tone = charging_state == 1 ? 0x8ee08eU : DP_CREAM;
     if (!home) return;
     dp_bird(320, 17);
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    (void)dp_text(&dp_small, 418 - dp_width(&dp_small, text), 19, text, tone, 256U, 60);
+    int x = 418;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        x -= dp_width(&dp_small, text);
+        (void)dp_text(&dp_small, x, 19, text, tone, 256U, 60);
+        x -= 6;
+    }
+    (void)draw_bar_smooth(dipper_mark_put, x, 10, DP_CREAM, BAR_REGULAR);
 }
 
 /* ---- the frame ---- */
@@ -913,7 +937,15 @@ static int look_startup(void) {
  * morph starts from wherever the liquid is. */
 static void look_input(void) {}
 
-/* The d-pad at the top: along the border to the next swelling. 1: done. */
+static void dp_choose(const u8 *row, u32 next) {
+    reset_selected_text_scroll();
+    (void)go_to_menu_page(MENU_NODE_HOME, row[next]);
+    chime(CHIME_MOVE);
+}
+
+/* The d-pad at the top. Left and Right walk the tiles as one list, in Home's
+ * order and round its ends; Up and Down go to the neighbour along the border.
+ * 1: done. */
 static int look_press(u32 code, int *redraw) {
     u8 row[MENU_ROWS_MAX];
     u32 muted, count, next;
@@ -924,14 +956,57 @@ static int look_press(u32 code, int *redraw) {
     count = dp_tiles(row, &muted);
     if (count > DP_TILES) count = DP_TILES;
     if (selection >= count) return 1;
-    next = dp_walk[selection][way];
-    /* A tile that isn't on this card: on to the last one, or from it round. */
-    if (next >= count) next = selection + 1U == count ? 0U : count - 1U;
+    if (way < 2) {
+        next = (selection + (way ? 1U : count - 1U)) % count;
+    } else {
+        next = dp_walk[selection][way - 2];
+        /* A tile that isn't on this card: on to the last one, or from it round. */
+        if (next >= count) next = selection + 1U == count ? 0U : count - 1U;
+    }
     if (next == selection) return 1;
-    reset_selected_text_scroll();
-    (void)go_to_menu_page(MENU_NODE_HOME, row[next]);
     *redraw = 1;
-    chime(CHIME_MOVE);
+    dp_choose(row, next);
+    return 1;
+}
+
+/* How straight the stick, held towards (x, y), points at a tile: 1 is straight. */
+static float dp_aim(u32 tile, float x, float y) {
+    const struct dp_rect *r = &dp_big_tab[tile];
+    /* The middle of the part of the swelling that is on the screen, from the
+     * middle of the screen. */
+    float dx = ((r->x0 > 0.0f ? r->x0 : 0.0f) + (r->x1 < DW ? r->x1 : DW)) * 0.5f - DW / 2;
+    float dy = ((r->y0 > 0.0f ? r->y0 : 0.0f) + (r->y1 < DH ? r->y1 : DH)) * 0.5f - DH / 2;
+    return (x * dx + y * dy) / dp_sqrt((x * x + y * y) * (dx * dx + dy * dy));
+}
+
+/* The left stick at the top: the tile it points at is the chosen one. The stick
+ * let go, the choice stays. Read once both axes of a report are in. 1: chose. */
+static int look_stick(const struct input_event *event) {
+    static s32 x, y;
+    static int moved;
+    u8 row[MENU_ROWS_MAX];
+    u32 muted, count, best = 0U;
+    float aim = -2.0f;
+    if (event->type == DP_EV_ABS && event->code <= DP_ABS_Y) {
+        *(event->code == DP_ABS_Y ? &y : &x) = event->value;
+        moved = 1;
+    }
+    if (event->type != DP_EV_SYN || !moved) return 0;
+    moved = 0;
+    if (view != VIEW_MENU || menu_page || code_state || menu_dim_level ||
+        pending_replacement == PENDING_REPLACEMENT_CONFIRM)
+        return 0;
+    if (x * x + y * y < DP_STICK * DP_STICK) return 0;
+    count = dp_tiles(row, &muted);
+    if (count > DP_TILES) count = DP_TILES;
+    if (selection >= count) return 0;
+    for (u32 i = 0U; i < count; i++) {
+        float here = dp_aim(i, (float)x, (float)y);
+        if (here > aim) aim = here, best = i;
+    }
+    /* Between two tiles the one already chosen stays, so it doesn't flicker. */
+    if (best == selection || aim < dp_aim(selection, (float)x, (float)y) + 0.02f) return 0;
+    dp_choose(row, best);
     return 1;
 }
 

@@ -297,6 +297,8 @@ compile_worker() {
 			INTERP_ERROR='pid waiter unexpectedly has an interpreter'
 			;;
 		bird-powerstate)
+			# A release's Start on charger default (payload.py).
+			[ "${BIRD_RELEASE_BUILD:-0}" = 0 ] || SMALL_COMPILE="$SMALL_COMPILE -DBIRD_RELEASE_BUILD=1"
 			SOURCE_PATH=$ROOT/launcher/bird-powerstate.c
 			STATIC_ERROR='fixed powerstate is not static AArch64'
 			INTERP_ERROR='fixed powerstate unexpectedly has an interpreter'
@@ -368,7 +370,9 @@ compile_worker() {
 	validate_binary "$OUTPUT_PATH" "$STATIC_ERROR" "$INTERP_ERROR"
 	if [ "$COMPONENT" = bird-input-tester ]; then
 		# +5 KB: the screens' other languages. +6 KB: naming a collection.
-		[ "$(file_bytes "$OUTPUT_PATH")" -le 52224 ] || \
+		# +3 KB: button layouts, their marks and colours.
+		# +2 KB: plain wording, in every language.
+		[ "$(file_bytes "$OUTPUT_PATH")" -le 57344 ] || \
 			fail 'input tester exceeded its binary budget'
 	fi
 }

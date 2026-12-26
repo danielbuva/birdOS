@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The feeder trial.py leaves on the handheld: a lease nobody renews ends in an orderly restart."""
+import gzip
 import os
 from pathlib import Path
 import runpy
@@ -35,13 +36,38 @@ def until(what, limit=10):
     return False
 
 
+def early_script(files):
+    """The last /bird-early.sh, the one Linux keeps."""
+    at = files.rindex(b"bird-early.sh\0")
+    return files[at + 14:files.rindex(b"070701")].strip(b"\0")
+
+
+# A start whose storage never comes waits for the timer. Switched off, nobody could be there to switch it on.
+root = Path(__file__).resolve().parents[3]
+record = runpy.run_path(str(root / "kernel/rocknix/trim/test-lean-initramfs.py"))["record"]
+script = (root / "kernel/rocknix/stock-root/bird-early.sh").read_bytes()
+early = b"".join(gzip.compress(files + record("TRAILER!!!") + bytes(512)) + bytes(5) for files in (
+    record("./usr/bin/busybox", b"program"), record("./bird-early.sh", script, 0o100755)))
+trial = TRIAL["stays_on"](early)
+assert trial.startswith(early) and trial[(len(early) + 3) & ~3:][:2] == b"\x1f\x8b"
+kept = early_script(gzip.decompress(trial))
+assert b"poweroff" in script and b"poweroff" not in kept
+assert len(set(script.splitlines()) ^ set(kept.splitlines())) == 2, "more than one line changed"
+try:
+    TRIAL["stays_on"](gzip.compress(record("bird-early.sh", b"poweroff -f\n") + record("TRAILER!!!")))
+except SystemExit:
+    pass
+else:
+    raise AssertionError("an archive that switches off another way was taken")
+
 with tempfile.TemporaryDirectory() as name:
     tmp = Path(name)
     for folder in ("proc/sys/kernel", "run/bird-data/Bird/lab", "dev", "sys/class"):
         (tmp / folder).mkdir(parents=True)
     log, sysrq = tmp / "log", tmp / "proc/sysrq-trigger"
     log.write_text("")
-    program(tmp, "devmem", f'[ $# = 2 ] && {{ cat {tmp}/timer; exit; }}\necho feed >>{log}\n')
+    program(tmp, "devmem", f'[ $# = 2 ] && {{ cat {tmp}/timer; exit; }}\n'
+            f'case $1 in *b0) echo feed ;; *) echo "timer $3" ;; esac >>{log}\n')
     program(tmp, "systemctl", f'echo "$*" >>{log}\n')
     program(tmp, "sleep", "exec /bin/sleep 0.0$1\n")
     (tmp / "timer").write_text("0x0\n")
@@ -71,7 +97,8 @@ with tempfile.TemporaryDirectory() as name:
     assert until(sysrq.exists) and until(lambda: sysrq.read_text() == "u\n")
     lines = log.read_text().splitlines()
     at = lines.index("--no-block start reboot.target")
-    assert lines[at + 1:] == ["feed"] * 10, "the shutdown needs time, then the timer has to end it"
+    assert lines[at - 1] == "timer 0", "the firmware's reset can hang beside a running timer"
+    assert lines[at + 1:] == ["feed", "timer 0xB1"], "the shutdown needs time, then the timer has to end it"
     assert "uptime 176, lease 175" in (tmp / "run/bird-data/Bird/lab/trial-ended").read_text()
     assert (tmp / "proc/sys/kernel/sysrq").read_text() == "1\n"
 print("ok - a lease that ends restarts in order, a hanging shutdown leaves the card read-only")

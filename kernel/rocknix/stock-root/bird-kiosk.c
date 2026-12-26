@@ -16,7 +16,8 @@
 //
 // OSD: one datagram "<Label> <percent>" on the abstract unix socket
 // "@bird-kiosk-osd" shows a bar and label for OSD_TIMEOUT_MS. "NEXT <title>"
-// and "STAY <title>" show that line alone (docs/GAME_SWITCH.md). "MENU" and
+// and "STAY <title>" show that line alone (docs/GAME_SWITCH.md), "SAY <text>"
+// the text alone (docs/DPAD_STICK.md). "MENU" and
 // "GUIDE" stop the game and open the in-game menu over it (docs/GAME_MENU.md).
 //
 // Structure follows wlroots' tinywl example (CC0).
@@ -34,6 +35,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -63,6 +65,7 @@
 #define MENU_HOST
 #include "game-menu.h"
 #include "bird-menu-plane.h"
+#include "bird-level-draw.h"
 #include "bird-pick.h"
 #include "bird-kiosk-keys.h"
 #include "bird-kiosk-pace.h"
@@ -74,13 +77,15 @@
 #define OSD_TIMEOUT_MS 1200
 #define KEYBOARDS_MS 1000
 #define MENU_LOOK_MS 100
+#define MENU_LEAVING_MS 4 /* another game was asked for: its end is coming */
+#define MENU_FIRST "/run/bird/menu-first"
+#define LEFT_FRAME_MS 16
 #define PSP_SLOTS 5
 
 #define OSD_SCALE 3
 #define OSD_GLYPH_W 5
 #define OSD_GLYPH_H 7
 #define OSD_PAD 12
-#define OSD_BAR_H 12
 
 struct kiosk {
 	struct wl_display *display;
@@ -127,10 +132,19 @@ struct kiosk {
 	struct menu_host menu;
 	pid_t menu_pid;		/* the game that stands still, or 0: no menu */
 	bool menu_seen;
+	bool menu_leaving;
 	int menu_slot;		/* of a PSP game, -1 before the first menu */
 	struct bird_pick *pick;
 	struct wl_event_source *menu_source;
 	struct wl_event_source *menu_timer;
+
+	/* The menu first: what the panel showed before our first picture. */
+	drmModeCrtc *before;
+	enum { SHOWN, LEAVING, LEFT } left;
+	unsigned frames;	/* the game drew since */
+	struct sockaddr_un asked;	/* who waits for the panel */
+	socklen_t asked_length;
+	struct wl_event_source *left_timer;
 };
 
 struct kiosk_output {
@@ -211,6 +225,9 @@ static int keyboards_start(void *data) {
 	return 0;
 }
 
+static void game_menu_close(struct kiosk *kiosk, const char *picked);
+static uint32_t panel_crtc(struct wlr_output *panel, int fd);
+
 static void focus_surface(struct kiosk *kiosk, struct wlr_surface *surface) {
 	kiosk->window = true;
 	struct wlr_keyboard *keyboard = wlr_seat_get_keyboard(kiosk->seat);
@@ -236,6 +253,84 @@ static void publish_ready(struct kiosk *kiosk) {
 		kiosk->ready_published = true;
 }
 
+/* ---- the menu first (docs/RETURN_PATH.md) ----------------------------- */
+
+static void left_answer(struct kiosk *kiosk) {
+	char text[PATH_MAX + 64];
+	int length = snprintf(text, sizeof(text), "left %d %u %s\n", (int)getpid(),
+		kiosk->frames, kiosk->game);
+	if (length < (int)sizeof(text))
+		(void)sendto(kiosk->osd_fd, text, (size_t)length, MSG_DONTWAIT,
+			(const struct sockaddr *)&kiosk->asked, kiosk->asked_length);
+}
+
+/* The menu's picture back on the panel, and the panel back to the kernel. While
+ * a picture of ours is still on its way out the kernel refuses, so the frame
+ * event that ends it calls this again, or at the latest the timer. */
+static void leave_panel(struct kiosk *kiosk) {
+	if (wlr_output_is_drm(kiosk->panel)) {
+		int fd = wlr_backend_get_drm_fd(kiosk->panel->backend);
+		drmModeCrtc *before = kiosk->before;
+		uint32_t connector = wlr_drm_connector_get_id(kiosk->panel);
+		int result = before->x || before->y ? -EINVAL :
+			drmModePageFlip(fd, before->crtc_id, before->buffer_id, 0, NULL);
+		if (result == -EBUSY) {
+			wl_event_source_timer_update(kiosk->left_timer, LEFT_FRAME_MS);
+			return;
+		}
+		/* Another pixel format can't be flipped to. This waits for a refresh. */
+		if (result && drmModeSetCrtc(fd, before->crtc_id, before->buffer_id,
+				before->x, before->y, &connector, 1, &before->mode)) {
+			wlr_log(WLR_ERROR, "bird-kiosk: no way back to the menu's picture");
+			kiosk->left = SHOWN;
+			wlr_output_schedule_frame(kiosk->panel);
+			return;
+		}
+		drmDropMaster(fd);
+	}
+	/* Whoever asked ends us. Our owner goes back to the menu now. */
+	prctl(PR_SET_PDEATHSIG, 0);
+	kiosk->left = LEFT;
+	kiosk->frames = 0;
+	left_answer(kiosk);
+	wl_event_source_timer_update(kiosk->left_timer, 1);
+}
+
+/* The game goes on being told that its pictures were shown. It would wait for
+ * that in its next one instead of saving. */
+static int left_frame(void *data) {
+	struct kiosk *kiosk = data;
+	struct wlr_scene_output *scene_output = kiosk->panel ?
+		wlr_scene_get_scene_output(kiosk->scene, kiosk->panel) : NULL;
+	struct timespec now;
+	if (kiosk->left == LEAVING && kiosk->panel)
+		leave_panel(kiosk);
+	if (kiosk->left != LEFT || !scene_output)
+		return 0;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	wlr_scene_output_send_frame_done(scene_output, &now);
+	wl_event_source_timer_update(kiosk->left_timer, LEFT_FRAME_MS);
+	return 0;
+}
+
+/* "LEAVE": asked again later, it says how many pictures the game has drawn since. */
+static void leave(struct kiosk *kiosk, const struct sockaddr_un *from, socklen_t length) {
+	if (!kiosk->game || !kiosk->panel || length <= sizeof(sa_family_t) ||
+			strcmp(kiosk->game_kind, "port") ||
+			(wlr_output_is_drm(kiosk->panel) &&
+			(!kiosk->before || !kiosk->before->buffer_id)))
+		return;
+	kiosk->asked = *from;
+	kiosk->asked_length = length;
+	if (kiosk->left == LEFT) {
+		left_answer(kiosk);
+		return;
+	}
+	game_menu_close(kiosk, "");
+	kiosk->left = LEAVING;
+	leave_panel(kiosk);
+}
+
 /* ---- output ---------------------------------------------------------- */
 
 /* Commit what changed. False when nothing did, so no flip will follow. */
@@ -252,6 +347,8 @@ static int output_deadline(void *data) {
 	struct kiosk_output *output = data;
 	struct wlr_scene_output *scene_output =
 		wlr_scene_get_scene_output(output->kiosk->scene, output->output);
+	if (output->kiosk->left)
+		return 0;
 	if (output->pace.waits) {
 		output->output->frame_pending = false;
 		output->pace.target_ns = output->last_present_ns + output->refresh_ns;
@@ -271,7 +368,9 @@ static void output_frame(struct wl_listener *listener, void *data) {
 	struct kiosk_output *output = wl_container_of(listener, output, frame);
 	struct wlr_scene_output *scene_output =
 		wlr_scene_get_scene_output(output->kiosk->scene, output->output);
-	if (!scene_output)
+	if (output->kiosk->left == LEAVING)
+		leave_panel(output->kiosk);
+	if (output->kiosk->left || !scene_output)
 		return;
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
@@ -313,7 +412,8 @@ static void output_request_state(struct wl_listener *listener, void *data) {
 	struct kiosk_output *output =
 		wl_container_of(listener, output, request_state);
 	const struct wlr_output_event_request_state *event = data;
-	wlr_output_commit_state(output->output, event->state);
+	if (!output->kiosk->left)
+		wlr_output_commit_state(output->output, event->state);
 }
 
 static void output_destroy(struct wl_listener *listener, void *data) {
@@ -338,6 +438,10 @@ static void new_output(struct wl_listener *listener, void *data) {
 	if (strcmp(wlr_output->name, kiosk->panel_name) != 0 || kiosk->panel)
 		return;
 
+	if (kiosk->game && wlr_output_is_drm(wlr_output) && access(MENU_FIRST, F_OK) == 0) {
+		int fd = wlr_backend_get_drm_fd(wlr_output->backend);
+		kiosk->before = drmModeGetCrtc(fd, panel_crtc(wlr_output, fd));
+	}
 	wlr_output_init_render(wlr_output, kiosk->allocator, kiosk->renderer);
 	struct wlr_output_state state;
 	wlr_output_state_init(&state);
@@ -482,6 +586,7 @@ static void toplevel_map(struct wl_listener *listener, void *data) {
 static void toplevel_commit(struct wl_listener *listener, void *data) {
 	(void)data;
 	struct kiosk_toplevel *view = wl_container_of(listener, view, commit);
+	view->kiosk->frames++;
 	if (!view->toplevel->base->initial_commit)
 		return;
 	wlr_xdg_toplevel_set_fullscreen(view->toplevel, true);
@@ -735,15 +840,15 @@ static void menu_rows(struct kiosk *kiosk) {
 			!stat(path, &st) && st.st_size;
 		snprintf(slot, sizeof(slot), "%d", kiosk->menu_slot + 1);
 		if (exists) {
-			menu_age(old, sizeof(old), "REPLACES THE ONE SAVED", st.st_mtime);
+			menu_replaces(old, sizeof(old), st.st_mtime);
 			menu_age(note, sizeof(note), "SAVED", st.st_mtime);
 		}
 		menu_row(m, "save", "SAVE STATE", slot, "k<",
-			exists ? old : "THIS PLACE IS FREE");
+			exists ? old : "THIS SLOT IS EMPTY");
 		menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x",
 			exists ? note : "NOTHING SAVED HERE");
 		menu_row(m, "reset", "RESTART GAME", "", "!",
-			"WHAT ISN'T SAVED IN THE GAME IS LOST");
+			"UNSAVED PROGRESS WILL BE LOST");
 	}
 	if (kiosk->pick && strcmp(kiosk->game_kind, "port"))
 		menu_row(m, "settings", "ALL SETTINGS", "", "", psp ?
@@ -797,7 +902,8 @@ static int game_menu_look(void *data) {
 			1ull << (SIGHUP - 1)))
 		game_menu_close(kiosk, "");
 	else
-		wl_event_source_timer_update(kiosk->menu_timer, MENU_LOOK_MS);
+		wl_event_source_timer_update(kiosk->menu_timer,
+			kiosk->menu_leaving ? MENU_LEAVING_MS : MENU_LOOK_MS);
 	return 0;
 }
 
@@ -820,6 +926,9 @@ static int game_menu_hear(int fd, uint32_t mask, void *data) {
 		kiosk->menu_slot = (kiosk->menu_slot + (*text == 'l' ? PSP_SLOTS - 1 : 1)) %
 			PSP_SLOTS;
 		menu_rows(kiosk);
+	} else if (!strcmp(text, "leaving")) {
+		kiosk->menu_leaving = true;
+		wl_event_source_timer_update(kiosk->menu_timer, MENU_LEAVING_MS);
 	} else if (!strcmp(text, "pick")) {
 		game_menu_close(kiosk, id);
 	}
@@ -856,6 +965,7 @@ static void game_menu_open(struct kiosk *kiosk, bool guide) {
 	}
 	kiosk->menu_pid = pid;
 	kiosk->menu_seen = false;
+	kiosk->menu_leaving = false;
 	if (!kiosk->pick)
 		kiosk->pick = bird_pick_open();
 	snprintf(text, sizeof(text), "paused\t%d", (int)pid);
@@ -948,7 +1058,6 @@ static const struct glyph *find_glyph(char c) {
 }
 
 static const float osd_panel_color[4] = {0.0f, 0.0f, 0.0f, 0.75f};
-static const float osd_track_color[4] = {0.25f, 0.25f, 0.25f, 1.0f};
 static const float osd_fg_color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 /* Draw one glyph as horizontal runs: a handful of rects per row. */
@@ -991,26 +1100,44 @@ static int osd_timeout(void *data) {
 	return 0;
 }
 
-/* percent -1: a line of text without a bar. */
-static void osd_show(struct kiosk *kiosk, const char *label, int percent) {
+/* Volume and brightness: the same bar as over the menu and over RetroArch. */
+static void osd_level_rect(void *tree, int x, int y, int w, int h, unsigned colour) {
+	const float rgba[4] = {(colour >> 16 & 255) / 255.0f, (colour >> 8 & 255) / 255.0f,
+		(colour & 255) / 255.0f, 1.0f};
+	struct wlr_scene_rect *rect = wlr_scene_rect_create(tree, w, h, rgba);
+	if (rect)
+		wlr_scene_node_set_position(&rect->node, x, y);
+}
+
+static void osd_level(struct kiosk *kiosk, int brightness, int percent) {
+	static const struct bird_level_colours colours = {BIRD_LEVEL_GAME_COLOURS};
 	if (!kiosk->width || !kiosk->height)
 		return;
-	if (percent > 100)
-		percent = 100;
+	osd_hide(kiosk);
+	struct wlr_scene_tree *tree = wlr_scene_tree_create(kiosk->osd_layer);
+	if (!tree)
+		return;
+	wlr_scene_node_set_position(&tree->node, (kiosk->width - BIRD_LEVEL_W) / 2, BIRD_LEVEL_TOP);
+	bird_level_draw(osd_level_rect, tree, 0, 0,
+		brightness ? BIRD_LEVEL_BRIGHTNESS : BIRD_LEVEL_VOLUME, (unsigned)percent, &colours);
+	wl_event_source_timer_update(kiosk->osd_timer, OSD_TIMEOUT_MS);
+}
+
+/* A line of text: what plays next (the radio and TV apps). */
+static void osd_show(struct kiosk *kiosk, const char *label) {
+	if (!kiosk->width || !kiosk->height)
+		return;
 	osd_hide(kiosk);
 
 	char text[64];
-	if (percent < 0) {
-		int fits = (kiosk->width - 4 * OSD_PAD) / ((OSD_GLYPH_W + 1) * OSD_SCALE);
-		snprintf(text, sizeof(text), "%.*s", fits > 0 ? fits : 0, label);
-	} else
-		snprintf(text, sizeof(text), "%s %d%%", label, percent);
+	int fits = (kiosk->width - 4 * OSD_PAD) / ((OSD_GLYPH_W + 1) * OSD_SCALE);
+	snprintf(text, sizeof(text), "%.*s", fits > 0 ? fits : 0, label);
 	int text_w = (int)strlen(text) * (OSD_GLYPH_W + 1) * OSD_SCALE;
 	int text_h = OSD_GLYPH_H * OSD_SCALE;
 	int panel_w = kiosk->width / 2;
 	if (panel_w < text_w + 2 * OSD_PAD)
 		panel_w = text_w + 2 * OSD_PAD;
-	int panel_h = OSD_PAD + text_h + OSD_PAD + (percent < 0 ? 0 : OSD_BAR_H + OSD_PAD);
+	int panel_h = OSD_PAD + text_h + OSD_PAD;
 	int panel_x = (kiosk->width - panel_w) / 2;
 	int panel_y = kiosk->height - panel_h - 24;
 
@@ -1018,26 +1145,9 @@ static void osd_show(struct kiosk *kiosk, const char *label, int percent) {
 	if (!tree)
 		return;
 	wlr_scene_node_set_position(&tree->node, panel_x, panel_y);
-	struct wlr_scene_rect *panel =
-		wlr_scene_rect_create(tree, panel_w, panel_h, osd_panel_color);
-	(void)panel;
+	(void)wlr_scene_rect_create(tree, panel_w, panel_h, osd_panel_color);
 	osd_draw_text(tree, text, (panel_w - text_w) / 2, OSD_PAD);
 	wl_event_source_timer_update(kiosk->osd_timer, OSD_TIMEOUT_MS);
-	if (percent < 0)
-		return;
-	int bar_w = panel_w - 2 * OSD_PAD;
-	int bar_y = OSD_PAD + text_h + OSD_PAD;
-	struct wlr_scene_rect *track =
-		wlr_scene_rect_create(tree, bar_w, OSD_BAR_H, osd_track_color);
-	if (track)
-		wlr_scene_node_set_position(&track->node, OSD_PAD, bar_y);
-	int fill_w = bar_w * percent / 100;
-	if (fill_w > 0) {
-		struct wlr_scene_rect *fill =
-			wlr_scene_rect_create(tree, fill_w, OSD_BAR_H, osd_fg_color);
-		if (fill)
-			wlr_scene_node_set_position(&fill->node, OSD_PAD, bar_y);
-	}
 }
 
 static int osd_readable(int fd, uint32_t mask, void *data) {
@@ -1045,19 +1155,30 @@ static int osd_readable(int fd, uint32_t mask, void *data) {
 	(void)mask;
 	char buffer[64];
 	ssize_t length;
-	while ((length = recv(fd, buffer, sizeof(buffer) - 1, MSG_DONTWAIT)) > 0) {
+	struct sockaddr_un from;
+	socklen_t from_length = sizeof(from);
+	while ((length = recvfrom(fd, buffer, sizeof(buffer) - 1, MSG_DONTWAIT,
+			(struct sockaddr *)&from, &from_length)) > 0) {
 		buffer[length] = '\0';
 		char label[16];
 		int percent;
-		if (sscanf(buffer, "%15s %d", label, &percent) == 2 &&
+		if (!strcmp(buffer, "LEAVE\n"))
+			leave(kiosk, &from, from_length);
+		else if (kiosk->left)
+			; /* the menu has the panel */
+		else if (sscanf(buffer, "%15s %d", label, &percent) == 2 &&
 				(strcmp(label, "Volume") == 0 ||
 				 strcmp(label, "Brightness") == 0))
-			osd_show(kiosk, label, percent < 0 ? 0 : percent);
+			osd_level(kiosk, *label == 'B', percent < 0 ? 0 : percent);
 		else if (strncmp(buffer, "NEXT ", 5) == 0 || strncmp(buffer, "STAY ", 5) == 0) {
 			buffer[strcspn(buffer, "\n")] = '\0';
-			osd_show(kiosk, buffer, -1);
+			osd_show(kiosk, buffer);
+		} else if (strncmp(buffer, "SAY ", 4) == 0) {
+			buffer[strcspn(buffer, "\n")] = '\0';
+			osd_show(kiosk, buffer + 4);
 		} else if (!strcmp(buffer, "MENU\n") || !strcmp(buffer, "GUIDE\n"))
 			game_menu_open(kiosk, *buffer == 'G');
+		from_length = sizeof(from);
 	}
 	return 0;
 }
@@ -1179,6 +1300,7 @@ int main(void) {
 	if (!kiosk.game_kind)
 		kiosk.game = NULL;
 	kiosk.menu_timer = wl_event_loop_add_timer(kiosk.loop, game_menu_look, &kiosk);
+	kiosk.left_timer = wl_event_loop_add_timer(kiosk.loop, left_frame, &kiosk);
 	kiosk.osd_fd = osd_open();
 	if (kiosk.osd_fd >= 0)
 		kiosk.osd_source = wl_event_loop_add_fd(kiosk.loop, kiosk.osd_fd,

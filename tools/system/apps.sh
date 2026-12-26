@@ -97,13 +97,17 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-early.patch"
     # Only the core options somebody chose are written down (docs/GAMING_STACK.md#core-options-on-a-card).
     recipe_git_apply "$recipe/bird-options.patch"
+    # Our volume and brightness bar in place of a message (docs/MENU.md, The level bar).
+    recipe_git_apply "$recipe/bird-level.patch"
     if (( soft_edge )); then recipe_git_apply "$recipe/sound-soft-edge.patch"; fi
     cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" .
     cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h
     cp "$cheevos/emulator/bird-cheevos.h" .
     cp "$cheevos/store.h" bird-cheevos-store.h
-    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" "$recipe/bird-arrive.h" "$recipe/bird-udev.h" "$recipe/bird-frame.h" "$recipe/bird-plane-find.h" "$recipe/bird-stats.h" "$recipe/bird-stats-choice.h" "$recipe/bird-recap.h" "$recipe/bird-song.h" "$recipe/bird-picture.h" "$recipe/start-order.awk" "$recipe/retroarch-start.txt" .
+    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-slots.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" "$recipe/bird-arrive.h" "$recipe/bird-udev.h" "$recipe/bird-frame.h" "$recipe/bird-plane-find.h" "$recipe/bird-stats.h" "$recipe/bird-stats-choice.h" "$recipe/bird-recap.h" "$recipe/bird-song.h" "$recipe/bird-picture.h" "$recipe/start-order.awk" "$recipe/retroarch-start.txt" .
     cp "${BIRD_LABEL:-$recipe/../../launcher/bird-label.h}" bird-label.h
+    cp "$recipe/bird-level.h" .
+    cp "${LEVEL_DRAW:-$recipe/../../launcher/bird-level-draw.h}" bird-level-draw.h
     python3 -B "$recipe/h700-pad.py" "../retroarch-joypads/gamepads/H700 Gamepad.cfg" ../setsettings.sh \
         "$contract/bird-device-contract.h" >tasks/bird_h700.h
 }
@@ -174,6 +178,7 @@ kiosk() (
     wayland-scanner client-header "$xdg" xdg-shell-client-protocol.h
     libs=(wlroots-0.19 wayland-server xkbcommon libinput libdrm)
     flags=$(pkg-config --cflags --libs "${libs[@]}")
+    cp "${LEVEL_DRAW:-/project/launcher/bird-level-draw.h}" bird-level-draw.h
     # Keep the launcher's freestanding objects separate from the kiosk.
     "$cc" --sysroot="$sdk" -mcpu=cortex-a53 -O2 -std=c11 -ffunction-sections -fdata-sections \
         -Wall -Wextra -Werror -I. -I"${GAME_MENU:-/project/apps/game-menu}" -I/recipe /bird/bird-kiosk.c $flags \
@@ -268,7 +273,8 @@ bluetooth_audio() (
         cmake -G Ninja -S "$src" -B "$src/build" -DCMAKE_TOOLCHAIN_FILE="$host/share/buildroot/toolchainfile.cmake" \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
             -DCMAKE_C_FLAGS_RELEASE="-O3 -mcpu=cortex-a53 -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-O3 -mcpu=cortex-a53 -DNDEBUG" \
-            -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=ON
+            -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+        python3 -B /recipe/opt-check.py "$src/build" 3
         ninja -C "$src/build" -j4
         DESTDIR=$stage ninja -C "$src/build" install
     done

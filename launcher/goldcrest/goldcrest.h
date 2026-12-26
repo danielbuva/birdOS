@@ -112,6 +112,7 @@ static void gc_home(void) {
             r.x -= 5, r.y -= 5, r.w += 10, r.h += 10;
             ink_box(r.x - 3, r.y - 3, r.x + r.w + 3, r.y + r.h + 3, 17, INK_TEXT);
             gc_at.lit = r;
+            look_chosen(r.y - 3, r.y + r.h + 3);
         }
         gc_box(r, 6, paint, lit ? GWHITE : ink_mix(GWHITE, hue, 22U), 14);
         ink_box(r.x, r.y, r.x + r.w, r.y + 32, 14, paint);
@@ -150,6 +151,8 @@ static void gc_inside(u32 item, struct gc_rect r, u32 hue) {
     char words[96];
     u32 place = view << 16 | (view == VIEW_GAMES ? active_system + 1U : 0U);
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) node = &menu_node[item & ITEM_INDEX];
+    struct look_lines details;
+    int told = ink_details(&details);
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
         int high = r.h, wide = (int)picture_width * high / (int)picture_height;
         if (wide > r.w) wide = r.w, high = (int)picture_height * wide / (int)picture_width;
@@ -162,6 +165,10 @@ static void gc_inside(u32 item, struct gc_rect r, u32 hue) {
             for (int x = 0; x < wide; x++) out[x] = row[((u32)x * sx) >> 16];
         }
         gc_pictured = place;
+        if (told && r.w - wide > 120) {
+            (void)gc_text(&ink_small, r.x + 8, r.y + r.h / 2 + 30, details.who, INK_TEXT, r.w - wide - 24);
+            (void)gc_text(&ink_small, r.x + 8, r.y + r.h / 2 + 52, details.what, INK_SOFT, r.w - wide - 24);
+        }
         if (item < ITEM_MEDIA && r.w - wide > 180)
             (void)gc_text(&ink_mid, r.x + 8, r.y + r.h / 2,
                            ink_system(catalog_system_name(catalog_entry_system(item)), words,
@@ -191,6 +198,10 @@ static void gc_inside(u32 item, struct gc_rect r, u32 hue) {
         list_known(node->target))
         n = list_count(node->target);
     ink_icon(r.x + r.w - 50, r.y + r.h / 2, ink_item_icon(item), 76, ink_mix(GWHITE, hue, 200U));
+    if (told) {
+        (void)gc_text(&ink_small, r.x + 8, r.y + r.h / 2 + 30, details.who, INK_TEXT, r.w - 110);
+        (void)gc_text(&ink_small, r.x + 8, r.y + r.h / 2 + 52, details.what, INK_SOFT, r.w - 110);
+    }
     if (n) {
         u32 length = append_number(words, 0U, n);
         words[length] = 0;
@@ -516,7 +527,8 @@ static void look_service(void) {
 /* One more box, come up out of the others: the rows are boxes in it, and the
  * chosen one stands open in its own colour. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[] = {0xe0583fU, 0x3a86c8U, 0xd9a020U, 0x3f9d62U, 0x8d5cc0U};
+    static const u32 hue[QUICK_ROWS] = {0xe0583fU, 0x3a86c8U, 0xd9a020U, 0x3f9d62U, 0x8d5cc0U,
+                                        0x4f6d7aU, 0xb5567aU};
     char text[64];
     int h = 112 + v->count * 48, x0 = 140, x1 = 580, top = (INK_SH - h) / 2, bottom = top + h;
     ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
@@ -529,7 +541,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     for (int row = 0; row < v->count; row++) {
         int y = top + 64 + row * 48, lit = row == v->at;
         u32 tone = lit ? GWHITE : INK_TEXT;
-        ink_box(x0 + 22, y + 2, x1 - 22, y + 44, 10, hue[row]);
+        ink_box(x0 + 22, y + 2, x1 - 22, y + 44, 10, hue[row % 5U]);
         if (!lit) ink_box(x0 + 25, y + 5, x1 - 25, y + 41, 8, GWHITE);
         else ink_box(x1 - 66, y + 12, x1 - 34, y + 34, 5, GWHITE); /* a box inside */
         gc_text(&ink_mid, x0 + 40, y + 23, ink_title(v->label[row], text, sizeof(text)), tone, 240);

@@ -52,7 +52,7 @@ def main(card):
     art = card / "bird-data/Bird/app-files/scraper"
     art.mkdir(parents=True)
     # apps/scraper/bird-art.h: one table of one entry, and its picture.
-    entry = struct.pack("<QQIHHB3sI", fnv(b"/storage/roms/GB/Pebble Quest.gb"), 1, 0, 208, 208,
+    entry = struct.pack("<QQIHHB3sI", fnv(b"/storage/roms/GB/Tobu Tobu Girl.gb"), 1, 0, 208, 208,
                         ord("B"), bytes(3), 0)
     total = 14695981039346656037 ^ 1 ^ (1 << 32)
     for word in struct.unpack("<4Q", entry):

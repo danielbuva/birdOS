@@ -5,7 +5,8 @@
 usage: check-player.py --retroarch FILE --cores FOLDER [--run "qemu-aarch64 -L ..."]
                        [--cc "cc FLAGS"] [CORE...]
 
-FILE is birdOS's RetroArch with its null drivers, FOLDER holds *_libretro.so for the
+FILE is birdOS's RetroArch with its null drivers (for snes9x its null video driver must
+say that it draws, RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, or that run never ends), FOLDER holds *_libretro.so for the
 same machine. The games are those of save-count/rom.py: each picture changes battery
 memory in a way that only the count explains, so a file alone says how far a game got
 and whether any of it is old or torn. Every check goes both ways: what one program
@@ -298,8 +299,14 @@ def check_harm(make):
 
 
 def check_leave(make):
-    """ALL SETTINGS: RetroArch goes on from the same moment, with the same arguments."""
-    card = make()
+    """RetroArch goes on from the same moment, with the same arguments: in the game when something
+    was plugged in, with its menu open and the game still after ALL SETTINGS."""
+    for step, least, most, how in (("over", 240, 262, "and it goes on there"), ("leave", 185, 205, "with all settings open")):
+        over(make(), step, least, most)
+        good(f"over to RetroArch in the middle of a game, {how}")
+
+
+def over(card, step, least, most):
     other = card.tmp / "retroarch"
     other.write_text(f"""#!/bin/sh
 [ "$1" = --bird-session ] && [ "$BIRD_SAVE_WRITER" = 1 ] || exit 9
@@ -308,11 +315,10 @@ exec {shlex.join(map(str, [*card.ask.run, card.ask.retroarch]))} -v --max-frames
     -L {card.ask.cores}/"$3"_libretro.so "$4"
 """)
     other.chmod(0o755)
-    card.player("run 200", "leave")
+    card.player("run 200", step)
     assert "Resume applied" in card.log and "claims: /run/bird/unsaved-" in card.log and "*" in card.log, card.log[-2000:]
     n, starts = card.count()
-    assert starts == 1 and 240 <= n <= 262, (n, starts)
-    good("over to RetroArch in the middle of a game, and it goes on there")
+    assert starts == 1 and least <= n <= most, (step, n, starts)
 
 
 def check_zip(make):

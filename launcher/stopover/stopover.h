@@ -288,12 +288,8 @@ static int sp_small_width(const char *text) {
 }
 
 /* From x, the middle of the letters at y. Cut at `limit` pixels. */
-static int sp_small(int x, int y, const char *text, u32 tone, int limit) {
+static int sp_small_letters(int x, int y, const char *text, u32 tone, int limit) {
     int end = x + limit;
-    if (sp_coded(text)) {
-        draw_text_limited(x, y - 7, text, 2, tone, (u32)limit / 12U);
-        return x + sp_small_width(text);
-    }
     while (*text) {
         const struct sp_glyph *g = &sp_glyphs[sp_face_of(sp_utf8(&text))];
         if (x + g->advance > end) break;
@@ -311,27 +307,40 @@ static int sp_small(int x, int y, const char *text, u32 tone, int limit) {
     }
     return x;
 }
+static int sp_small(int x, int y, const char *text, u32 tone, int limit) {
+    if (sp_coded(text)) {
+        draw_text_limited(x, y - 7, text, 2, tone, (u32)limit / 12U);
+        return x + sp_small_width(text);
+    }
+    return sp_small_letters(x, y, text, tone, limit);
+}
 
 static void sp_band(int top, int end) {
     for (u32 i = (u32)top * SP_W; i < (u32)end * SP_W; i++) sp_back[i] = SP_BOARD;
 }
 
+static void sp_dot(int x, int y, int w, int h, u32 tone) { for (int row = y < 0 ? 0 : y; row < y + h && row < SP_H; row++)
+        for (int column = x < 0 ? 0 : x; column < x + w && column < SP_W; column++)
+            sp_back[row * SP_W + column] = tone; }
 static int sp_hint(int x, const char *button, const char *word) {
     x -= sp_small_width(word);
     (void)sp_small(x, SP_FOOT_Y, word, 0x98948aU, 200);
     x -= sp_small_width(button) + 6;
-    (void)sp_small(x, SP_FOOT_Y, button, 0xffd35aU, 40);
+    (void)sp_small(x, SP_FOOT_Y, bird_key_mark(button), 0xffd35aU, 40);
+    bird_key_over(button, x + sp_small_width(button) / 2, SP_FOOT_Y, 14, 0xffd35aU, sp_dot);
     return x - 16;
 }
 
 /* Under the header: where we are, the page, the battery. At the foot: what the
  * buttons do, and what is queued or worth knowing. */
+BAR_PUT(stopover_mark_put, { if (x >= 0 && x < SP_W && y >= 0 && y < SP_H) sp_back[y * SP_W + x] = sp_mix(sp_back[y * SP_W + x], colour, share); })
+
 static void sp_print(void) {
     char text[160];
     u32 length = 0U, count = current_count();
     int x = SP_W - SP_LEFT, end;
     sp_band(48, SP_BODY_Y - 1);
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
@@ -339,6 +348,8 @@ static void sp_print(void) {
         (void)sp_small(x, SP_LABEL_Y, text, charging_state == 1 ? 0x8ee08eU : 0x98948aU, 80);
         x -= 18;
     }
+    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH))
+        x = draw_bar_smooth(stopover_mark_put, x + 8, SP_LABEL_Y - 9, 0x98948aU, BAR_REGULAR) - 14;
     if (count > SP_PAGE && view != VIEW_ADD && view != VIEW_SEARCH && view != VIEW_CHOICES) {
         length = append_number(text, 0U, selection / SP_PAGE + 1U);
         text[length++] = '/';
@@ -378,7 +389,31 @@ static void sp_print(void) {
             const char *name = item_name(item_on_row(selection));
             if (name && sp_length(name) > 18U) note = name;
         }
-        if (note) (void)sp_small(SP_LEFT + 1, SP_FOOT_Y, note, 0xf1ece0U, x - SP_LEFT - 12);
+        if (note) {
+            int room = x - SP_LEFT - 12;
+            if (sp_coded(note)) {
+                u32 fits = room > 0 ? (u32)room / 12U : 0U;
+                if (string_length(note) > fits && fits >= 3U && fits <= SP_W / 12U) {
+                    char shortened[SP_W / 12U + 1U];
+                    u32 prefix = fits - 3U;
+                    if (prefix && (u8)note[prefix - 1U] > menu_glyphs[0] &&
+                        (u8)note[prefix - 1U] < 0x20U) prefix--;
+                    for (u32 i = 0; i < prefix; i++) shortened[i] = note[i];
+                    shortened[prefix] = shortened[prefix + 1U] = shortened[prefix + 2U] = '.';
+                    shortened[prefix + 3U] = 0;
+                    (void)sp_small(SP_LEFT + 1, SP_FOOT_Y, shortened, 0xf1ece0U, room);
+                } else if (fits) (void)sp_small(SP_LEFT + 1, SP_FOOT_Y, note, 0xf1ece0U, room);
+            } else {
+                int dots = 3 * sp_glyphs['.' - 32].advance, need = 0;
+                const char *at = note;
+                while (*at && need <= room)
+                    need += sp_glyphs[sp_face_of(sp_utf8(&at))].advance;
+                if (room >= dots && need > room) {
+                    int end = sp_small_letters(SP_LEFT + 1, SP_FOOT_Y, note, 0xf1ece0U, room - dots);
+                    (void)sp_small_letters(end, SP_FOOT_Y, "...", 0xf1ece0U, dots);
+                } else if (room > 0) (void)sp_small_letters(SP_LEFT + 1, SP_FOOT_Y, note, 0xf1ece0U, room);
+            }
+        }
     }
 }
 
@@ -472,7 +507,7 @@ static void sp_clock(void) {
     text[1] = (char)('0' + hour % 10U), text[2] = ':';
     text[3] = (char)('0' + minute / 10U), text[4] = (char)('0' + minute % 10U);
     text[5] = 0;
-    sp_write_right(SP_END, 0U, text, 5U, SP_HEAD);
+    if (bar_clock()) sp_write_right(SP_END, 0U, text, 5U, SP_HEAD);
 }
 
 static void sp_fill(void) {
@@ -495,22 +530,44 @@ static int sp_has_picture(void) {
     return view_takes_pictures() && picture_width && picture_item == selected_game();
 }
 
+/* The room a game's details need on its postcard. */
+static u32 sp_told(struct look_lines *told) {
+    if (view == VIEW_ADD || view == VIEW_SEARCH || view == VIEW_CHOICES ||
+        !look_lines(told, in_small))
+        return 0U;
+    return told->what[0] ? 46U : 24U;
+}
+
 static void sp_picture(void) {
-    u32 x, y;
-    if (!sp_has_picture()) return;
-    x = SP_W - SP_LEFT - 8U - picture_width;
-    y = SP_H - 40U - picture_height;
-    for (u32 row = y - 6U; row < y + picture_height + 6U; row++)
-        for (u32 column = x - 6U; column < x + picture_width + 6U; column++)
+    struct look_lines told;
+    u32 x, y, under = sp_told(&told), wide = sp_has_picture() ? picture_width : 0U;
+    u32 high = sp_has_picture() ? picture_height : 0U;
+    if (!wide && !under) return;
+    if (under && wide < 280U) wide = 280U;
+    x = SP_W - SP_LEFT - 8U - wide;
+    y = SP_H - 40U - high - under;
+    for (u32 row = y - 6U; row < y + high + under + 6U; row++)
+        for (u32 column = x - 6U; column < x + wide + 6U; column++)
             sp_back[row * SP_W + column] = 0xf1ece0U;
+    if (under) {
+        int w = sp_small_width(told.who);
+        if (w > (int)wide) w = (int)wide;
+        (void)sp_small((int)x + ((int)wide - w) / 2, (int)(y + high) + 8, told.who, 0x1c1a16U, w);
+        w = sp_small_width(told.what);
+        if (w > (int)wide) w = (int)wide;
+        (void)sp_small((int)x + ((int)wide - w) / 2, (int)(y + high) + 30, told.what, 0x6a665cU, w);
+    }
+    if (!sp_has_picture()) return;
+    x += (wide - picture_width) / 2U;
     art_draw(sp_back + y * SP_W + x, SP_W, picture_blocks, picture_width, picture_height);
 }
 
 /* The first row the postcard covers. */
 static u32 sp_picture_row(void) {
-    u32 top;
-    if (!sp_has_picture()) return SP_ROWS;
-    top = SP_H - 46U - picture_height;
+    struct look_lines told;
+    u32 top, under = sp_told(&told), high = sp_has_picture() ? picture_height : 0U;
+    if (!high && !under) return SP_ROWS;
+    top = SP_H - 46U - high - under;
     return top < SP_BODY_Y ? 1U : (top - SP_BODY_Y) / SP_PITCH_Y + 1U;
 }
 

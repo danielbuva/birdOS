@@ -518,6 +518,13 @@ static void dk_row(void) {
     if (name && !whole)
         dk_text_middle(DK_L, 24, DK_NAME_Y, DK_W - 48, name, DK_WHITE, DK_BLACK);
     if (note) dk_text_middle(DK_S, 24, DK_NAME_Y + 54, DK_W - 48, note, DK_QUIET, DK_BLACK);
+    struct look_lines told;
+    if (!note && look_lines(&told, 0)) {
+        dk_text_middle(DK_S, 24, DK_NAME_Y + 54, DK_W - 48,
+                       dk_keep(told.who, (u32)string_length(told.who)), DK_QUIET, DK_BLACK);
+        dk_text_middle(DK_S, 24, DK_NAME_Y + 80, DK_W - 48,
+                       dk_keep(told.what, (u32)string_length(told.what)), DK_QUIET, DK_BLACK);
+    }
 }
 
 /* The Start page of a game or a system: its emulator and its power. */
@@ -572,8 +579,10 @@ static void dk_typing(void) {
 static int dk_hint(int x, const char *button, const char *word) {
     int wide = dk_width(DK_S, button, (u32)string_length(button)) + 12;
     if (wide < 26) wide = 26;
-    dk_box(x, DK_HINT_Y, wide, 27, DK_WHITE);
-    (void)dk_word(DK_S, x + 6, DK_HINT_Y + 5, button, DK_BLACK, DK_WHITE);
+    dk_box(x, DK_HINT_Y, wide, 27, bird_key_fill(button, DK_WHITE));
+    (void)dk_word(DK_S, x + 6, DK_HINT_Y + 5, bird_key_mark(button), bird_key_ink(button, DK_BLACK),
+                  bird_key_fill(button, DK_WHITE));
+    bird_key_over(button, x + wide / 2, DK_HINT_Y + 13, 24, bird_key_ink(button, DK_BLACK), dk_box);
     x += wide + 7;
     x = dk_word(DK_S, x, DK_HINT_Y + 5, word, DK_TEXT, DK_BLACK);
     return x + 18;
@@ -614,7 +623,7 @@ static void dk_header(void) {
     char text[24];
     u32 length, count = current_count();
     int end = 696;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         if (charging_state == 1) text[length++] = '+';
@@ -625,6 +634,7 @@ static void dk_header(void) {
                      DK_BLACK);
         end -= 24;
     }
+    end = draw_bar_marks(dk_box, end + 8, 27, DK_QUIET) - 16;
     if (pending_launch.kind != PENDING_LAUNCH_NONE) {
         int x = dk_word(DK_S, DK_X0, 24,
                         menu_word[pending_replacement == PENDING_REPLACEMENT_CONFIRM
@@ -763,7 +773,7 @@ static void look_input(void) {
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), due = (u64)-1, wait;
     if (dk_hold_ms) due = dk_hold_ms;
-    if (storage_ready && dk_wanted() != ITEM_NONE) {
+    if (storage_ready && (dk_wanted() != ITEM_NONE || look_about_due())) {
         if (dk_apps) due = now;
         else if ((!dk_check_end_ms || now < dk_check_end_ms) && dk_check_ms < due)
             due = dk_check_ms;
@@ -784,7 +794,7 @@ static void look_service(void) {
             dk_frame();
         }
     }
-    if (!storage_ready || (item = dk_wanted()) == ITEM_NONE) return;
+    if (!storage_ready || ((item = dk_wanted()) == ITEM_NONE && !look_about_due())) return;
     if (!dk_apps) {
         long fd;
         if (now < dk_check_ms) return;
@@ -795,7 +805,8 @@ static void look_service(void) {
         sys_close((int)fd);
         dk_apps = 1;
     }
-    dk_load(item);
+    if (item != ITEM_NONE) dk_load(item);
+    else look_read_about();
     dk_frame();
 }
 
@@ -819,9 +830,9 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         (void)dk_word(DK_S, at.x + at.w - 28 - dk_width(DK_S, v->battery, (u32)string_length(v->battery)),
                       at.y + 28, v->battery, DK_QUIET, DK_BLACK);
     for (int i = 0; i < v->count; i++) {
-        int y = at.y + 62 + i * 50, lit = i == v->at;
+        int pitch = v->count > 5 ? 44 : 50, y = at.y + 62 + i * pitch, lit = i == v->at;
         u32 back = lit ? DK_WHITE : DK_FACE, ink = lit ? DK_BLACK : DK_TEXT;
-        dk_box(at.x + 16, y, at.w - 32, 44, back);
+        dk_box(at.x + 16, y, at.w - 32, pitch - 6, back);
         (void)dk_word(DK_M, at.x + 32, y + 12, v->label[i], ink, back);
         if (i == v->light) {
             int width = dk_width(DK_M, v->value, (u32)string_length(v->value)), end = at.x + at.w - 56;

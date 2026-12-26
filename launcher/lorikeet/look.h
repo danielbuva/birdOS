@@ -12,3 +12,9 @@
 #define LOOK_FILM_COST(wave) ((wave) ? lo_reveal(128U) : lo_redraw())
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
+/* bird-toast.h: the small message. Back, edge, letters, and how this look writes. */
+#define LOOK_TOAST_COLOURS LO_DARK, LO_WHITE, LO_WHITE
+#define LOOK_TOAST_WIDTH(text) lo_width(LO_SMALL, text, (u32)string_length(text))
+#define LOOK_TOAST_TEXT(x, mid, text, colour) lo_word(LO_SMALL, x, (mid) - 8, text, colour)
+#define LOOK_TOAST_INTO lo_canvas
+#define LOOK_TOAST_BEGIN lo_x0 = 0, lo_y0 = 0, lo_x1 = LO_W, lo_y1 = LO_H

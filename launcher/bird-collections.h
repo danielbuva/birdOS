@@ -14,6 +14,18 @@
 /* Room for the folder of whoever plays (bird-person.h) and a name in it. */
 #define COLLECTION_PATH_BYTES (sizeof(COLLECTIONS_PATH) + PERSON_MAX + COLLECTION_NAME_MAX + 32U)
 
+/* "Finished" is a collection like any other that every game's "Add to" page
+ * offers, and whose games carry a tick in the lists. The file is named in
+ * English in every language; the menu shows the word in its own. */
+#define FINISHED_NAME "Finished"
+
+/* exFAT does not tell capitals apart, and neither does this. */
+static __attribute__((noinline, minsize)) int is_finished_name(const char *name) {
+    const char *word = FINISHED_NAME;
+    while (*word && (*name | 32) == (*word | 32)) name++, word++;
+    return !*word && !*name;
+}
+
 static const char *collections_folder(void) {
     return person_path(COLLECTIONS_PATH);
 }
@@ -52,6 +64,8 @@ static __attribute__((noinline, minsize)) void add_collection_name(const char *f
                    : byte > 126U ? '?' : (char)byte;
     }
     name[length] = label[length] = 0;
+    if (is_finished_name(name))
+        (void)append_text(label, 0U, menu_word[WORD_FINISHED]);
     for (at = collection_count; at && name_before(label, collection_label[at - 1U]); at--) {
         (void)append_text(collection_file[at], 0U, collection_file[at - 1U]);
         (void)append_text(collection_label[at], 0U, collection_label[at - 1U]);
@@ -182,13 +196,16 @@ static __attribute__((noinline, minsize)) int write_collection(
     char path[COLLECTION_PATH_BYTES];
     char temp[COLLECTION_PATH_BYTES];
     struct address_edit edit = {address, -1, 0, 0U};
-    long dir;
+    long dir, walked;
     int failed;
     collection_path(name, COLLECTION_SUFFIX, path);
     collection_path(name, ".tmp", temp);
+    /* "Finished" may be the first there is (mkdirat). */
+    if (add) (void)syscall6(34, AT_FDCWD, (long)collections_folder(), 0700, 0, 0, 0);
     edit.out = (int)fixed_create(temp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (edit.out < 0) return -1;
-    failed = walk_addresses(path, edit_line, &edit) < 0;
+    walked = walk_addresses(path, edit_line, &edit);
+    failed = walked < 0 && walked != -ENOENT;
     if (add && !failed) {
         u32 length = (u32)string_length(address);
         failed = write_exact(edit.out, address, length) < 0 ||
@@ -214,6 +231,56 @@ static __attribute__((noinline, minsize)) int write_collection(
     return 0;
 }
 
+struct address_move {
+    const char *address, *before; /* before 0: to the end */
+    int out, done;
+};
+
+static int move_line(char *line, u32 length, void *context) {
+    struct address_move *move = context;
+    if (line_is(line, length, move->address)) return 0;
+    if (move->before && !move->done && line_is(line, length, move->before)) {
+        move->done = 1;
+        if (write_exact(move->out, move->address, (u32)string_length(move->address)) < 0 ||
+            write_exact(move->out, "\n", 1U) < 0)
+            return -1;
+    }
+    line[length] = '\n';
+    return write_exact(move->out, line, length + 1U);
+}
+
+/* Moves one line of a collection before another. Lines the card can't show
+ * stay where they are. 0: written. */
+static __attribute__((noinline, minsize)) int move_in_collection(
+    const char *name, const char *address, const char *before) {
+    char path[COLLECTION_PATH_BYTES];
+    char temp[COLLECTION_PATH_BYTES];
+    struct address_move move = {address, before, -1, 0};
+    long dir;
+    int failed;
+    collection_path(name, COLLECTION_SUFFIX, path);
+    collection_path(name, ".tmp", temp);
+    move.out = (int)fixed_create(temp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (move.out < 0) return 1;
+    failed = walk_addresses(path, move_line, &move) < 0;
+    if (!failed && !move.done)
+        failed = write_exact(move.out, address, (u32)string_length(address)) < 0 ||
+                 write_exact(move.out, "\n", 1U) < 0;
+    failed = failed || sys_fsync(move.out) < 0;
+    failed = sys_close(move.out) < 0 || failed;
+    failed = failed || fixed_rename(temp, path) < 0;
+    if (failed) {
+        fixed_unlink(temp);
+        return 1;
+    }
+    dir = fixed_open(collections_folder(), O_RDONLY | O_CLOEXEC);
+    if (dir >= 0) {
+        (void)sys_fsync((int)dir);
+        sys_close((int)dir);
+    }
+    return 0;
+}
+
 static __attribute__((noinline, minsize)) int collection_holds(
     const char *name, const char *address) {
     char path[COLLECTION_PATH_BYTES];
@@ -223,20 +290,66 @@ static __attribute__((noinline, minsize)) int collection_holds(
     return edit.found;
 }
 
-/* The rows of the "Add to" page: Favorites, each collection, a new one. */
-static u32 add_rows(void) {
-    return collection_count + 2U;
+/* The games ticked, read while the menu waits for a press: drawing a list
+ * never reads the card. */
+static u32 finished_items[COLLECTION_ROWS_MAX], finished_count;
+static int finished_read;
+
+static int take_finished_line(char *line, u32 length, void *context) {
+    u32 item;
+    (void)context;
+    if (finished_count == COLLECTION_ROWS_MAX ||
+        !item_line_well_formed(line, length))
+        return 0;
+    item = find_item(line, length);
+    if (item < ITEM_MEDIA) finished_items[finished_count++] = item;
+    return 0;
 }
 
-static u32 add_item_on_row(u32 row) {
-    if (!row) return ITEM_NODE | MENU_NODE_FAVORITES;
-    if (row <= collection_count) return ITEM_COLLECTION | (row - 1U);
-    return row == collection_count + 1U ? ITEM_NEW_COLLECTION : ITEM_NONE;
+static __attribute__((noinline, minsize)) void read_finished(void) {
+    char path[COLLECTION_PATH_BYTES];
+    if (finished_read || !storage_ready) return;
+    finished_count = 0U;
+    collection_path(FINISHED_NAME, COLLECTION_SUFFIX, path);
+    (void)walk_addresses(path, take_finished_line, 0);
+    finished_read = 1;
 }
 
-static int add_row_is_member(u32 row) {
-    if (!row) return is_item_favorite(add_item);
-    return row <= collection_count && (add_members >> (row - 1U) & 1U);
+static __attribute__((noinline, minsize)) int is_finished(u32 item) {
+    if (!finished_read) return 0;
+    for (u32 i = 0U; i < finished_count; i++)
+        if (finished_items[i] == item) return 1;
+    return 0;
+}
+
+/* The tick follows the press, before the card is written. */
+static __attribute__((noinline, minsize)) void set_finished(u32 item, int add) {
+    u32 kept = 0U;
+    read_finished(); /* the rest first */
+    for (u32 i = 0U; i < finished_count; i++)
+        if (finished_items[i] != item) finished_items[kept++] = finished_items[i];
+    finished_count = kept;
+    if (add && kept < COLLECTION_ROWS_MAX) finished_items[finished_count++] = item;
+}
+
+/* On a game's "Add to" page Finished stands first among the collections, there
+ * before anyone has made it. */
+static __attribute__((noinline, minsize)) void offer_finished(void) {
+    u32 at = 0U;
+    while (at < collection_count && !is_finished_name(collection_file[at])) at++;
+    if (at == COLLECTION_MAX) return;
+    char name[COLLECTION_NAME_MAX + 1U];
+    (void)append_text(name, 0U, at < collection_count ? collection_file[at]
+                                                      : FINISHED_NAME);
+    if (at == collection_count) collection_count++;
+    for (; at; at--) {
+        (void)append_text(collection_file[at], 0U, collection_file[at - 1U]);
+        (void)append_text(collection_label[at], 0U, collection_label[at - 1U]);
+    }
+    (void)append_text(collection_file[0], 0U, name);
+    (void)append_text(collection_label[0], 0U, menu_word[WORD_FINISHED]);
+    /* The list on the card is as it was: read it again next time. */
+    collections_read = 0;
 }
 
 /* What the keyboard screen is asked to do, in the launch request: "new" and an

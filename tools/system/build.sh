@@ -100,7 +100,10 @@ fi
 if [[ $selected = true ]]; then
     # compose.sh fingerprints Buildroot; cores.sh consumes the other three.
     # The SDK volume and its separately verified Buildroot cache are still required.
-    for needed in buildroot.tar.xz patches.tgz source.tgz info.tgz; do
+    extra=
+    # ONScripter's libraries are one archive of its own.
+    [[ " ${*:2} " != *" onscripter "* ]] || extra=onscripter-deps.tar.xz
+    for needed in buildroot.tar.xz patches.tgz source.tgz info.tgz $extra; do
         row=$(awk -v file="$needed" '$2 == file {print; n++} END {if (n != 1) exit 1}' "$here/sources")
         read -r hash file url <<< "$row"
         archive "$hash" "$file" "$url"
@@ -113,6 +116,11 @@ if [[ $cmd = fetch-cores ]]; then
         if [[ $path != . ]]; then file="core/$owner-${path##*/}.tgz"; fi
         archive "$hash" "$file" "https://codeload.github.com/$repo_name/tar.gz/$revision"
     done <"$here/cores.lock"
+    # ONScripter's libraries are a source of their own, not a core.
+    if [[ $# = 1 || " ${*:2} " = *" onscripter "* ]]; then
+        read -r hash file url <<< "$(awk '$2 == "onscripter-deps.tar.xz"' "$here/sources")"
+        archive "$hash" "$file" "$url"
+    fi
     exit 0
 fi
 if [[ $selected = false ]]; then
@@ -198,6 +206,7 @@ case "$cmd" in
                 -v "$repo/apps/playtime:/kit/apps/playtime:ro" -v "$repo/apps/game-menu:/kit/apps/game-menu:ro"
                 -v "$repo/apps/guide:/kit/apps/guide:ro" -v "$repo/apps/notes:/kit/apps/notes:ro"
                 -v "$repo/tools/phone:/kit/tools/phone:ro" -v "$repo/apps/scraper:/kit/apps/scraper:ro"
+                -v "$repo/tools/music:/kit/tools/music:ro"
                 -v "$repo/apps/player:/kit/apps/player:ro" -v "$repo/apps/patches:/kit/apps/patches:ro"
                 -v "$repo/bird-patch.py:/kit/bird-patch.py:ro")
         # Tools > Import saves: three plain Python files, nothing compiled.
@@ -244,9 +253,10 @@ extract_guest() {
 # the check, over the image's; everything else is the shipped table.
 init_check() {
     docker run --rm --network none --platform linux/arm64 --pull never -v "$volume:/work:ro" \
-        -v "$here:/recipe:ro" "$image" bash -ec '
+        -v "$here:/recipe:ro" -v "$repo/launcher/bird-charger-start.h:/contract/bird-charger-start.h:ro" \
+        "$image" bash -ec '
             source /recipe/alone.sh
-            alone -O2 -DBIRD_INIT_CHECK="\"/run/bird/check\"" -o /tmp/probe /recipe/bird-init.c
+            alone -O2 -I/contract -DBIRD_INIT_CHECK="\"/run/bird/check\"" -o /tmp/probe /recipe/bird-init.c
             cat /tmp/probe' >"$guest/bird-init-check"
 }
 if [[ $cmd = system*-test ]]; then
@@ -436,9 +446,11 @@ fi
 docker run --platform linux/arm64 --rm --pull never --network "$network" --init \
     ${extra[@]+"${extra[@]}"} -v "$volume:/work" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \
     -v "$repo/kernel/rocknix/stock-root:/bird:ro" -e "BIRD_GUIDE_PAGES=${BIRD_GUIDE_PAGES:-1}" \
+    -e "BIRD_PPSSPP_O3=${BIRD_PPSSPP_O3:-0}" \
     -v "$repo/apps/achievements:/cheevos:ro" -e CHEEVOS=/cheevos \
     -v "$repo/apps/game-menu:/game-menu:ro" -e GAME_MENU=/game-menu \
     -v "$repo/launcher/bird-label.h:/bird-label.h:ro" -e BIRD_LABEL=/bird-label.h \
+    -v "$repo/launcher/bird-level-draw.h:/bird-level-draw.h:ro" -e LEVEL_DRAW=/bird-level-draw.h \
     -v "$repo/LICENSE:/own/LICENSE:ro" -v "$repo/LICENSING.md:/own/LICENSING.md:ro" \
     -v "$repo/kernel/rocknix:/integration:ro" -v "$repo/kernel/uboot-fast:/loader:ro" \
     -v "$repo/kernel/uboot-fast:/kernel/uboot-fast:ro" -v "$repo/kernel/bird-boot:/kernel/bird-boot:ro" \

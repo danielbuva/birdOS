@@ -49,6 +49,10 @@ void kit_on_show(void (*shown)(void));
 /* From the next moment on in which no button is held, no other program sees the
  * buttons, until kit_close or the end of this one. */
 void kit_grab(void);
+/* Gives the buttons back, for the moment this program is about to end. Puts into codes
+ * the kernel's names of those that went down after the last event it was told of, and
+ * of Select and Start whenever they are down: no other program has heard of them. */
+int kit_ungrab(int *codes, int most);
 void kit_close(void);
 /* For a program that already has a window and its own buttons, such as one under
  * bird-kiosk: the kit opens nothing and only draws into kit_canvas(). Every wait,
@@ -95,6 +99,7 @@ void kit_post(void);
 void kit_light(void);
 void kit_show(void);            /* now, instead of at the next wait */
 int64_t kit_now(void);          /* milliseconds, never goes back, counts sleep */
+int64_t kit_menu_at(void);      /* when Menu last went down, by that clock; its press is told when let go */
 
 /* ---- Drawing ---- */
 
@@ -116,6 +121,8 @@ void kit_text_center(int y, int scale, uint32_t color, const char *text);
  * them. A button's name at the front stands on a button. behind is the colour it is drawn
  * over. As wide as kit_text at scale 2, and 5 pixels higher and lower. kit_help uses it. */
 void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text);
+/* One round button with its name, its top 5 pixels above y. Returns where it ends. */
+int kit_button(int x, int y, uint32_t color, uint32_t behind, const char *name);
 /* Wrapped at words, one line under the other. Returns the y below it. */
 int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *text);
 int kit_text_width(const char *text, int scale);

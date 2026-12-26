@@ -42,7 +42,6 @@
 1200 p 17-manage
 500 d
 500 d
-500 d
 600 a
 1000 p 18-appearance
 600 d

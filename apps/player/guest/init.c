@@ -307,7 +307,10 @@ static int menu_program(void)
     fflush(stdout);
     send(4, "show\t100\t60\t520\t360", 19, 0);
     sleep(1);
-    send(4, "pick\tsave", 9, 0);
+    if (!access("/run/pick-settings", F_OK))
+        send(4, "pick\tsettings", 13, 0);
+    else
+        send(4, "pick\tsave", 9, 0);
     close(4);
     return 0;
 }
@@ -401,8 +404,9 @@ int main(int argc, char **argv)
     wait_game();
     sleep(2);
     film(480);
-    chord(308);
-    stop(game, 0, "Menu and X go to RetroArch");
+    close(open("/run/pick-settings", O_CREAT | O_WRONLY, 0644));
+    say("BIRD_MENU game");
+    stop(game, 0, "All settings goes to RetroArch");
     puts("done");
     fflush(stdout);
     sync();

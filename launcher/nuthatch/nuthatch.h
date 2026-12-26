@@ -340,9 +340,10 @@ static void nh_window(u32 item, u32 hue) {
     ink_box(x0, 162, x1, 338, 8, NCHROME);
     ink_box(x0 + 3, 165, x1 - 3, 335, 6, INK_PAPER);
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
+        int told = ink_details_narrow(cx, 284, 148, INK_TEXT, INK_SOFT), most = told ? 100 : 164;
         int wide = 148, high = (int)picture_height * wide / (int)picture_width;
-        if (high > 164) high = 164, wide = (int)picture_width * high / (int)picture_height;
-        int px = cx - wide / 2, py = 250 - high / 2;
+        if (high > most) high = most, wide = (int)picture_width * high / (int)picture_height;
+        int px = cx - wide / 2, py = (told ? 222 : 250) - high / 2;
         art_draw(nh_scratch.art, picture_width, picture_blocks, picture_width, picture_height);
         u32 sx = (picture_width << 16) / (u32)wide, sy = (picture_height << 16) / (u32)high;
         for (int y = 0; y < high; y++) {
@@ -361,9 +362,12 @@ static void nh_window(u32 item, u32 hue) {
         if (node && node->kind == MENU_KIND_LIST && node->target != MENU_LIST_SEARCH &&
             list_known(node->target))
             count = list_count(node->target);
-        nh_coil(cx - 60, cx + 64, 322, 18, NLIT);
+        if (ink_details_narrow(cx, 284, 148, INK_TEXT, INK_SOFT))
+            bag.y = 172, bag.h = 100;
+        else
+            nh_coil(cx - 60, cx + 64, 322, 18, NLIT);
         nh_packet(bag, hue);
-        nh_icon(cx, count ? 228 : 242, ink_item_icon(item), 64, INK_TEXT);
+        nh_icon(cx, count ? 228 : bag.h < 124 ? 222 : 242, ink_item_icon(item), 64, INK_TEXT);
         if (count) {
             u32 length = append_number(words, 0U, count);
             words[length] = 0;
@@ -711,7 +715,8 @@ static void look_service(void) {
 /* A second little machine before the big one: a lit sign, a packet a row, and
  * the chosen one pushed forward in its own light. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[] = {0xd0773cU, 0x4f9d8bU, 0xc9a23aU, 0x6d7fd0U, 0xb85a6eU};
+    static const u32 hue[QUICK_ROWS] = {0xd0773cU, 0x4f9d8bU, 0xc9a23aU, 0x6d7fd0U, 0xb85a6eU,
+                                        0x6f9a58U, 0x8a6bb0U};
     char text[64], code[3];
     int h = 112 + v->count * 48, x0 = 140, x1 = 580, top = (INK_SH - h) / 2, bottom = top + h;
     ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
@@ -728,7 +733,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
                             lit ? 44 : 38};
         code[0] = 'A', code[1] = (char)('1' + row), code[2] = 0;
         ink_text(&ink_small, x0 + 26, y + 22, code, lit ? NLIT : INK_SOFT, 30);
-        nh_packet(r, lit ? NLIT : hue[row]);
+        nh_packet(r, lit ? NLIT : hue[row % 5U]);
         ink_text(&ink_mid, r.x + 30, y + 23, ink_title(v->label[row], text, sizeof(text)),
                  lit ? NDARK : INK_TEXT, 220);
         if (row == v->light) {

@@ -9,6 +9,7 @@ import os
 import shutil
 import socket
 import subprocess
+from host_wait import socket_read_until
 import sys
 import tempfile
 import threading
@@ -208,13 +209,13 @@ def screen(tmp: Path, mpv: str) -> None:
             c.settimeout(2)
             c.connect(str(run / "tv.ipc"))
             c.sendall((json.dumps({"command": command}) + "\n").encode())
-            got = b""
-            while True:
-                got += c.recv(65536)
+            def complete(got):
                 for line in got.split(b"\n")[:-1]:
                     answer = json.loads(line)
                     if "error" in answer:
-                        return answer.get("data")
+                        return True, answer.get("data")
+                return False, None
+            return socket_read_until(c, complete, f"TV IPC answer to {command!r}", 20)
 
     def wait(what, check, limit=10):
         end = time.monotonic() + limit

@@ -117,6 +117,7 @@ export function start(module, files, now, date) {
 
 /* options:
  *   base     where LOOK.wasm is (default: beside this file)
+ *   files    [path, bytes] pairs put on the made-up card, such as a theme of one's own. reload() takes new ones
  *   onopen   ({ action, name, path }) when the person opened something: a game or film with its name and path,
  *            both "" for tools, apps and power. action is what the launcher ends with. The menu comes back by itself, as it does after a game.
  *   away     ms until it does (700)
@@ -128,8 +129,10 @@ export async function load(look, canvas, options = {}) {
 	const module = await (WebAssembly.compileStreaming && /application\/wasm/.test(answer.headers.get("content-type"))
 		? WebAssembly.compileStreaming(answer) : answer.arrayBuffer().then((all) => WebAssembly.compile(all)));
 	const files = unpack(module);
+	for (const [path, data] of options.files ?? []) files.set(path, data);
 	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	if (zone) files.set("/storage/.config/bird-apps/clock/clock.tsv", bytes.encode(`bird-clock 1\nzone\t${zone}\n`));
+	const first = new Map(files); // a file is never changed in place, so this keeps the card as it began
 	canvas.width = WIDTH;
 	canvas.height = HEIGHT;
 	const context = canvas.getContext("2d", { alpha: false });
@@ -175,6 +178,17 @@ export async function load(look, canvas, options = {}) {
 	started = true;
 	return {
 		button(name, down) { if (!gone && !away && menu.button(name, down)) turn(); },
+		// Starts the menu again with these files changed, as a card with a new theme would.
+		reload(changed) {
+			if (gone) return;
+			clearTimeout(timer);
+			for (const [path, data] of changed) first.set(path, data);
+			files.clear(); // and what the menu wrote since, such as where it was
+			for (const [path, data] of first) files.set(path, data);
+			menu = boot();
+			away = false;
+			turn();
+		},
 		// Stands still while nobody can see it, and goes on where it was.
 		pause(on) { paused = on; if (!on && !away) turn(); },
 		destroy() {

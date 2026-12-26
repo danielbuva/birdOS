@@ -1,0 +1,28 @@
+Subject: clk: sunxi-ng: don't wait for an unused PLL to lock
+
+birdOS, not in Linux 7.0. After a rate change the notifier waits for the PLL's
+lock. The core has switched a PLL that nobody uses off again before it calls the
+notifier, and one that is off never locks. So each change of the graphics chip's
+speed while the chip was idle waited 70 ms for nothing, with the clock tree's
+mutex held, and ended in "WARNING: ccu_common.c:38 ccu_helper_wait_for_lock".
+Standby makes that change with every closing of the lid. The register in those
+messages (0x28002201) has the PLL's enable bit clear.
+
+The chip itself was never at risk: it is asleep then, and the PLL locks anew when
+it is switched on.
+--- a/drivers/clk/sunxi-ng/ccu_common.c
++++ b/drivers/clk/sunxi-ng/ccu_common.c
+@@ -80,6 +80,13 @@
+ 	if (event != POST_RATE_CHANGE)
+ 		goto out;
+ 
++	/*
++	 * With CLK_SET_RATE_UNGATE the core has switched an unused PLL off
++	 * again by now. It can't lock then, and locks anew when it is enabled.
++	 */
++	if (!clk_hw_is_enabled(&pll->common->hw))
++		goto out;
++
+ 	ccu_gate_helper_disable(pll->common, pll->enable);
+ 
+ 	ret = ccu_gate_helper_enable(pll->common, pll->enable);

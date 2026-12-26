@@ -3,7 +3,7 @@ id	skylark
 number	1
 version	0.1
 name	skylark
-about	One row under a wide sky that follows the clock
+about	One row under a sky that follows the time of day
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

@@ -45,14 +45,17 @@ class Tree(unittest.TestCase):
             return subprocess.run([self.program, "--rows", card, hex(lists)], check=True, text=True,
                                   stdout=subprocess.PIPE).stdout.splitlines()
 
-    def expected(self, tiles, leave_out=(), apps=()):
+    def expected(self, tiles, leave_out=(), apps=(), own=()):
         """The same rules, written a second time from docs/MENU.md."""
+        # The plain menu has no clock, so it has no row for one.
+        leave_out = (*leave_out, "manage.appearance.topbar.clock")
         spares = [node for node in self.home.children if node.id not in tiles]
         out = []
 
         def below(node):
             rows = [(child, below(child)) for child in node.children
-                    if child.id not in leave_out and not child.part.startswith("app:")]
+                    if child.id not in leave_out and not child.part.startswith("app:")
+                    and (child.part in own or not child.part.startswith("own:"))]
             rows = [(c, r) for c, r in rows if r or c.kind != "page"]
             rows += [(label, []) for place, label in apps if place == node.id]
             for spare in spares:
@@ -77,6 +80,12 @@ class Tree(unittest.TestCase):
     def test_the_file(self):
         self.assertEqual(self.rows(), self.expected(self.usual))
 
+    def test_added_by_the_owner(self):
+        """A row for a folder a person adds to the card is there with the folder only."""
+        own = self.expected(self.usual, own=("own:DraStic",))
+        self.assertNotEqual(own, self.expected(self.usual))
+        self.assertEqual(self.rows({"storage/bird-data/DraStic/drastic": ""}), own)
+
     def test_tiles(self):
         tiles = "quit manage favorites play listen read watch tools recent".split()
         self.assertEqual(self.rows({STATE: " ".join(tiles) + "\n"}), self.expected(tiles))
@@ -91,9 +100,9 @@ class Tree(unittest.TestCase):
             self.assertEqual(self.rows({STATE: bad + "\n"}), self.expected(self.usual))
 
     def test_rows_left_out(self):
-        choices = "bird-choices 1\nds\n-menu-manage-system-diagnostics\n-wifi   \n-menu-quit-sleep\n-menu-play\n"
+        choices = "bird-choices 1\nds\n-menu-manage-system-report\n-wifi   \n-menu-quit-sleep\n-menu-play\n"
         self.assertEqual(self.rows({"storage/bird-data/Bird/choices.txt": choices}), self.expected(
-            self.usual, ("manage.system.diagnostics", "manage.network.wifi", "quit.sleep",
+            self.usual, ("manage.system.report", "manage.network.wifi", "quit.sleep",
                                                      "play.together")))
 
     def test_apps(self):
@@ -117,7 +126,7 @@ class Tree(unittest.TestCase):
         rows = self.rows(lists=0)
         self.assertNotIn("  SYSTEMS", rows)
         self.assertIn("  PORTS", rows)  # PortMaster is on it
-        self.assertEqual([r for r in rows if r[0] != " "][-2:], ["MANAGE", "QUIT"])
+        self.assertEqual([r for r in rows if r[0] != " "][-2:], ["SETTINGS", "QUIT"])
 
 
 if __name__ == "__main__":

@@ -40,7 +40,7 @@ def archive(version):
 
 
 def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs=u.REQUIRED_INPUTS, pack=None,
-            panel2=False, start=None):
+            panel2=False, start=None, more=()):
     """start: the build's START file, which its selector then speaks of.
     pack: bird/ as one file. test-packed.py runs the update tests with it for every build but the first."""
     pack = version != "v1" and bool(os.environ.get("BIRD_TEST_PACK")) if pack is None else pack
@@ -52,8 +52,9 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
         put(boot, u.START, start)
     put(boot, u.SELECTOR, selector.encode())
     if panel2:  # A build for both screens (docs/UNIT_SETUP.md).
-        put(boot, u.PANEL2, u.second_panel(selector.encode(), version))
-        put(boot, u.PANEL2_TREE, b"revised"+version.encode())
+        other = u.PANEL2 if panel2 is True else panel2  # or u.RG_SP
+        put(boot, other, u.second_panel(selector.encode(), version, other))
+        put(boot, u.OTHER_STARTS[other], b"revised"+version.encode())
     for path in ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh",
                  "bird/bird-launcher", "bird/run-content.sh"):
         put(boot, path, (path+version).encode())
@@ -73,6 +74,8 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
         put(runtime, "packs/"+name+".birdpack", (name+version).encode())
     if pack:
         put(boot, "bird/"+packed.PICTURE, b"background"+version.encode())
+    for path in more:
+        put(boot, path, path.encode())
     size, sha = u.record(runtime/u.SYSTEM)
     manifest = f"schema\tbird-deploy-v1\nrelease\t{version}\ninput\t{u.SYSTEM}\t644\t{size}\t{sha}\tfixture\n"
     for name in sorted(set(inputs) - {u.SYSTEM, "KERNEL", "dtb.img"}):

@@ -80,6 +80,9 @@ static bool bird_claim_find(const char *path, char claim[64], bool waiting)
                continue;
          }
       }
+      snprintf(file, sizeof(file), "%s/0.path", name);
+      if (lstat(file, &st))
+         continue;
       if ((found && (st.st_mtim.tv_sec < newest.tv_sec ||
                   (st.st_mtim.tv_sec == newest.tv_sec && st.st_mtim.tv_nsec < newest.tv_nsec))))
          continue;
@@ -110,6 +113,12 @@ bool bird_state_held(const char *path)
 {
    char claim[64];
    return bird_claim_find(path, claim, false);
+}
+
+/* No state in RAM, and certainly none on the card: nothing to go on from. */
+bool bird_state_none(const char *path)
+{
+   return !bird_state_held(path) && bird_absent(path);
 }
 
 /* Only one process may replace a state at a time. Older bytes must not land
@@ -263,7 +272,7 @@ static bool bird_early_name(const char *path, const struct bird_record *record)
          return false;
    }
    snprintf(file, sizeof(file), "%s/0.path", bird_pending);
-   if (!bird_save_buffer(file, path, strlen(path), false))
+   if (!bird_save_buffer(file, path, strlen(path), false) || !bird_claim_date(file))
       return false;
    snprintf(from, sizeof(from), "/proc/self/fd/%d", bird_early.fd);
    snprintf(file, sizeof(file), "%s/0.data", bird_pending);
@@ -379,7 +388,7 @@ static int bird_job_run(const char *claim)
        * The copy names its unfinished file where the state's will be. */
       char note[96];
       snprintf(note, sizeof(note), "%s/stage", claim);
-      if (!lstat(path, &st) && bird_state_keep_copy(path, job.slot, note) < 0)
+      if (lstat(path, &st) ? errno != ENOENT : bird_state_keep_copy(path, job.slot, note) < 0)
          goto done;
       if (!bird_save_buffer(file, "1", 1, false))
          goto done;
@@ -405,9 +414,9 @@ static int bird_job_run(const char *claim)
    if (ok)
    {
       bird_recap_pass(claim, path, tail->crc);
-      snprintf(file, sizeof(file), "%s/job", claim);
-      if (!lstat(file, &st))
-         bird_claim_supersede(path, &st.st_mtim, NULL);
+      /* This claim goes only when no older one can come back. */
+      snprintf(file, sizeof(file), "%s/0.path", claim);
+      ok = !lstat(file, &st) && bird_claim_supersede(path, &st.st_mtim, NULL);
    }
 done:
    if (data != MAP_FAILED)

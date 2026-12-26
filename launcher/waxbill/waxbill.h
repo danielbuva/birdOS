@@ -42,7 +42,7 @@
 
 #define WX_FRAME_MS 30U
 
-enum { WX_BOX, WX_WORDS, WX_SYMBOL, WX_PIXELS };
+enum { WX_BOX, WX_WORDS, WX_SYMBOL, WX_PIXELS, WX_MARK };
 
 struct wx_op {
     const char *text; /* WX_SYMBOL: its runs, WX_PIXELS: the pixels */
@@ -105,6 +105,13 @@ static void wx_box(int x, int y, int w, int h, int corner, u32 colour) {
     struct wx_op *op = wx_new();
     *op = (struct wx_op){0, colour, colour, (short)x, (short)y, (short)w, (short)h, 0, WX_BOX,
                          (u8)corner};
+}
+
+/* A smooth mark (bird-marks.h). back says which shape, for the strip's sum. */
+static void wx_mark_put(int x, int y, const u8 *mask, int w, int h, u32 colour) {
+    struct wx_op *op = wx_new();
+    *op = (struct wx_op){(const char *)mask, colour, (u32)(u64)mask, (short)x, (short)y, (short)w,
+                         (short)h, 0, WX_MARK, 0};
 }
 
 static void wx_symbol(int x, int y, u32 icon, u32 layer, u32 colour) {
@@ -311,6 +318,13 @@ static __attribute__((noinline)) void wx_strip_draw(u32 top) {
                 wx_glyph_rows(op, top, WX_STRIP);
         } else if (op->y >= (int)top + WX_STRIP || op->y + op->h <= (int)top) {
             continue;
+        } else if (op->kind == WX_MARK) {
+            for (int y = 0; y < op->h; y++) {
+                int row = op->y + y - (int)top;
+                if (row >= 0 && row < WX_STRIP)
+                    bar_blend_row(wx_strip + row * WX_W + op->x,
+                                  (const u8 *)op->text + y * op->w, op->w, op->colour);
+            }
         } else if (op->kind == WX_BOX) {
             wx_box_rows(op, top);
         } else if (op->kind == WX_SYMBOL) {
@@ -444,6 +458,13 @@ static void wx_panel(void) {
     int width = 256, x = WX_PANEL_X;
     wx_box(x, WX_ROW_Y, width, 308, 14, WX_SOFT);
     if (game == ITEM_NONE) return;
+    /* The menu's letters are capitals only. Its panel is narrow: the maker on
+     * one line, the year and the genre under it. */
+    struct game_facts facts;
+    char second[40];
+    int known = look_facts(&facts);
+    if (known) raise_facts(&facts);
+    if (known) (void)join_facts(second, sizeof(second), facts.year, ", ", facts.genre);
     if (picture_item == game && picture_width) {
         u32 h = picture_height < 292U ? picture_height : 292U;
         u32 w = picture_width;
@@ -456,14 +477,26 @@ static void wx_panel(void) {
             op = wx_new();
             *op = (struct wx_op){(const char *)wx_art, wx_art_of, 0,
                                  (short)(x + (width - (int)w) / 2),
-                                 (short)(WX_ROW_Y + (308 - (int)h) / 2), (short)w, (short)h, 0,
+                                 (short)(WX_ROW_Y + (known && h <= 248U ? 8 : (308 - (int)h) / 2)), (short)w, (short)h, 0,
                                  WX_PIXELS, 0};
+            if (known && h <= 248U) {
+                const char *who = wx_keep(facts.maker, (u32)string_length(facts.maker));
+                const char *what = wx_keep(second, (u32)string_length(second));
+                wx_middle(WX_S, x + 8, WX_ROW_Y + 260, width - 16, who, WX_INK, WX_SOFT);
+                wx_middle(WX_S, x + 8, WX_ROW_Y + 282, width - 16, what, WX_PLUM, WX_SOFT);
+            }
             return;
         }
     }
-    wx_icon(x + (width - WX_ICON) / 2, WX_ROW_Y + 84, WX_ICON_PLAY, 0);
-    wx_middle(WX_S, x + 8, WX_ROW_Y + 212, width - 16,
+    wx_icon(x + (width - WX_ICON) / 2, WX_ROW_Y + (known ? 56 : 84), WX_ICON_PLAY, 0);
+    wx_middle(WX_S, x + 8, WX_ROW_Y + (known ? 184 : 212), width - 16,
               catalog_system_name(catalog_entry_system(game)), WX_PLUM, WX_SOFT);
+    if (known) {
+        const char *who = wx_keep(facts.maker, (u32)string_length(facts.maker));
+        const char *what = wx_keep(second, (u32)string_length(second));
+        wx_middle(WX_S, x + 8, WX_ROW_Y + 230, width - 16, who, WX_INK, WX_SOFT);
+        wx_middle(WX_S, x + 8, WX_ROW_Y + 254, width - 16, what, WX_PLUM, WX_SOFT);
+    }
 }
 
 /* Every page but Home: a quiet list, the chosen row dark with a mark. */
@@ -489,6 +522,7 @@ static void wx_list(void) {
         u32 tone = view == VIEW_MENU && row_is_muted(row) ? WX_GREY : lit ? WX_INK : WX_PLUM;
         char label[64];
         if (!name) continue;
+        if (lit) look_chosen(y + 4, y + 42);
         if (lit) wx_box(14, y + 8, 6, 30, 3, WX_ACCENT);
         value = wx_value(item, label, sizeof(label), &changes);
         if (value) {
@@ -568,12 +602,15 @@ static void wx_typing(void) {
     }
 }
 
+static void wx_dot(int x, int y, int w, int h, u32 tone) { wx_box(x, y, w, h, 0, tone); }
 /* A button's letter in a round mark, then what it does. */
 static int wx_hint(int x, const char *button, const char *word) {
     int across = (int)wx_length(WX_S, button);
     int wide = across + 12 > 26 ? across + 12 : 26;
-    wx_box(x, WX_FOOT + 1, wide, 26, 13, WX_ACCENT);
-    (void)wx_word(WX_S, x + (wide - across) / 2, WX_FOOT + 7, button, WX_PAPER, WX_ACCENT);
+    wx_box(x, WX_FOOT + 1, wide, 26, 13, bird_key_fill(button, WX_ACCENT));
+    (void)wx_word(WX_S, x + (wide - across) / 2, WX_FOOT + 7, bird_key_mark(button), bird_key_ink(button, WX_PAPER),
+                  bird_key_fill(button, WX_ACCENT));
+    bird_key_over(button, x + wide / 2, WX_FOOT + 14, 24, bird_key_ink(button, WX_PAPER), wx_dot);
     return wx_word(WX_S, x + wide + 8, WX_FOOT + 7, word, WX_ACCENT, WX_PAPER) + 22;
 }
 
@@ -606,20 +643,26 @@ static void wx_header(void) {
                       WX_INK, WX_PAPER);
         return;
     }
-    if (percent >= 0 && percent <= 100) {
+    if (percent >= 0 && percent <= 100 && bar_battery()) {
         char text[8];
         u32 length = append_number(text, 0U, (u32)percent);
         u32 tone = charging_state == 1 ? 0x2e7d46U : percent <= 15 ? WX_ACCENT : WX_INK;
         text[length++] = '%';
         if (charging_state == 1) text[length++] = '+';
-        wx_box(end - 34, 17, 30, 17, 3, tone);
-        wx_box(end - 4, 22, 3, 7, 0, tone);
-        wx_box(end - 32, 19, 26, 13, 2, WX_PAPER);
-        wx_box(end - 30, 21, 22 * percent / 100, 9, 0, tone);
-        end -= 44;
-        end -= wx_width(WX_S, text, length);
-        (void)wx_put(WX_S, end, 18, wx_keep(text, length), length, tone, WX_PAPER);
+        if (bar_battery_icon()) {
+            wx_box(end - 34, 17, 30, 17, 3, tone);
+            wx_box(end - 4, 22, 3, 7, 0, tone);
+            wx_box(end - 32, 19, 26, 13, 2, WX_PAPER);
+            wx_box(end - 30, 21, 22 * percent / 100, 9, 0, tone);
+            end -= 44;
+        }
+        if (bar_battery_percent()) {
+            end -= wx_width(WX_S, text, length);
+            (void)wx_put(WX_S, end, 18, wx_keep(text, length), length, tone, WX_PAPER);
+            end -= 10;
+        }
     }
+    (void)draw_bar_smooth(wx_mark_put, end, 17, WX_INK, BAR_BOLD);
     if (view == VIEW_CHOICES || wx_home()) return;
     const char *title = view == VIEW_SEARCH ? menu_node[view_node()].label
                         : view == VIEW_MENU ? menu_node[menu_page].label : current_sidebar_label();

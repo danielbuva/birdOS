@@ -1,0 +1,199 @@
+--- a/backends/platform/libretro/include/libretro-os.h
++++ b/backends/platform/libretro/include/libretro-os.h
+@@ -64,6 +64,9 @@
+ 	float _adjusted_cursor_speed;
+ 	float _inverse_acceleration_time;
+ 	uint32 _startTime;
++	bool _closing;
++	bool _quitDue;
++	uint32 _waitsToSkip;
+ 	uint8 _cursorStatus;
+ 	Common::String s_systemDir;
+ 	Common::String s_saveDir;
+--- a/backends/platform/libretro/src/libretro-core.cpp
++++ b/backends/platform/libretro/src/libretro-core.cpp
+@@ -18,6 +18,7 @@
+ #define FORBIDDEN_SYMBOL_ALLOW_ALL
+ 
+ #include "audio/mixer_intern.h"
++#include "common/config-manager.h"
+ #include "base/main.h"
+ #include "common/scummsys.h"
+ #include "common/str.h"
+@@ -796,10 +797,27 @@
+ 	environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
+ }
+ 
+-static void close_emu_thread(void) {
++/* birdOS: an engine that never listens for the end would be killed much later,
++ * and RetroArch with it. What it had to write, it has written by then. */
++#define CLOSE_LIMIT_USEC (5 * 1000000)
++static bool engine_abandoned = false;
++
++static void close_emu_thread(bool leaving) {
++	retro_time_t begin = cpu_features_get_time_usec();
++
+ 	while (retro_emu_thread_started() && !retro_emu_thread_exited()) {
++		if (leaving && cpu_features_get_time_usec() - begin > CLOSE_LIMIT_USEC) {
++			if (retro_log_cb)
++				retro_log_cb(RETRO_LOG_ERROR, "[scummvm] The engine does not end, leaving without it.\n");
++			ConfMan.flushToDisk();
++			engine_abandoned = true;
++			return;
++		}
+ 		LIBRETRO_G_SYSTEM->requestQuit();
+ 		retro_switch_to_emu_thread();
++		/* The sound goes on, unheard: some engines wait for the end of one. */
++		if (!retro_emu_thread_exited() && audio_sample_buffer && g_system->getMixer())
++			((Audio::MixerImpl *)g_system->getMixer())->mixCallback((byte *) audio_sample_buffer, retro_setting_get_audio_samples_buffer_size() * 2 * sizeof(int16));
+ 	}
+ 	retro_deinit_emu_thread();
+ }
+@@ -1108,6 +1126,8 @@
+ }
+ 
+ void retro_deinit(void) {
++	if (engine_abandoned) // its stack still points at all of this
++		return;
+ 	LIBRETRO_G_SYSTEM->destroy();
+ 
+ 	if (audio_sample_buffer)
+@@ -1328,11 +1348,11 @@
+ }
+ 
+ void retro_unload_game(void) {
+-	close_emu_thread();
++	close_emu_thread(true);
+ }
+ 
+ void retro_reset(void) {
+-	close_emu_thread();
++	close_emu_thread(false);
+ 	init_command_params();
+ 	refresh_authorized_locations();
+ 	if (!retro_load_game(game_buf_ptr) && retro_log_cb)
+--- a/backends/platform/libretro/src/libretro-os-base.cpp
++++ b/backends/platform/libretro/src/libretro-os-base.cpp
+@@ -41,7 +41,7 @@
+ #include "backends/platform/libretro/include/libretro-graphics-opengl.h"
+ #endif
+ 
+-OSystem_libretro::OSystem_libretro() : _mouseX(0), _mouseY(0), _mouseXAcc(0.0), _mouseYAcc(0.0), _dpadXAcc(0.0), _dpadYAcc(0.0), _dpadXVel(0.0f), _dpadYVel(0.0f), _mixer(0), _startTime(0), _cursorStatus(0) {
++OSystem_libretro::OSystem_libretro() : _mouseX(0), _mouseY(0), _mouseXAcc(0.0), _mouseYAcc(0.0), _dpadXAcc(0.0), _dpadYAcc(0.0), _dpadXVel(0.0f), _dpadYVel(0.0f), _mixer(0), _startTime(0), _closing(false), _quitDue(false), _waitsToSkip(0), _cursorStatus(0) {
+ 	_fsFactory = new FS_SYSTEM_FACTORY();
+ 
+ 	setLibretroDir(retro_get_system_dir(), s_systemDir);
+--- a/backends/platform/libretro/src/libretro-os-events.cpp
++++ b/backends/platform/libretro/src/libretro-os-events.cpp
+@@ -20,6 +20,8 @@
+ 
+ #include "common/list.h"
+ #include "common/events.h"
++#include "common/config-manager.h"
++#include "engines/engine.h"
+ 
+ #include "backends/platform/libretro/include/libretro-defs.h"
+ #include "backends/platform/libretro/include/libretro-core.h"
+@@ -38,6 +40,17 @@
+ 		return true;
+ 	}
+ 
++	/* birdOS: once for each turn the core gets while the frontend waits for its
++	 * end. A dialog or the on-screen keyboard may keep one for itself, and an
++	 * engine that looks for the event alone would then play on. */
++	if (_quitDue) {
++		_quitDue = false;
++		ConfMan.setBool("confirm_exit", false, Common::ConfigManager::kTransientDomain);
++		event = Common::Event();
++		event.type = Common::EVENT_QUIT;
++		return true;
++	}
++
+ 	return false;
+ }
+ 
+@@ -46,6 +59,15 @@
+ }
+ 
+ void OSystem_libretro::delayMillis(uint msecs) {
++	/* birdOS: nobody sees the pauses of an engine that is going (Sky waits 1.5 s),
++	 * so the first seconds of them pass at once: the clock moves instead. */
++	if (_closing) {
++		uint32 skipped = MIN<uint32>(msecs, _waitsToSkip);
++		_waitsToSkip -= skipped;
++		_startTime -= skipped;
++		msecs -= skipped;
++	}
++
+ 	uint32 start_time = getMillis();
+ 	uint32 elapsed_time = 0;
+ 
+@@ -62,12 +84,16 @@
+ }
+ 
+ void OSystem_libretro::requestQuit() {
+-	Common::Event ev;
+-	ev.type = Common::EVENT_QUIT;
+-	LIBRETRO_G_SYSTEM->getEventManager()->pushEvent(ev);
++	if (!_closing) {
++		_closing = true;
++		_waitsToSkip = 3000;
++		Engine::_autosaveNow = true;
++	}
++	_quitDue = true;
+ }
+ 
+ void OSystem_libretro::resetQuit() {
++	_closing = _quitDue = Engine::_autosaveNow = false;
+ 	LIBRETRO_G_SYSTEM->getEventManager()->resetQuit();
+ }
+ 
+--- a/engines/engine.cpp
++++ b/engines/engine.cpp
+@@ -620,6 +620,8 @@
+ 	dialog.runModal();
+ }
+ 
++bool Engine::_autosaveNow = false;
++
+ void Engine::handleAutoSave() {
+ #ifdef ENABLE_EVENTRECORDER
+ 	if (!g_eventRec.processAutosave())
+@@ -627,7 +629,11 @@
+ #endif
+ 	const int diff = _system->getMillis() - _lastAutosaveTime;
+ 
+-	if (_autosaveInterval != 0 && diff > (_autosaveInterval * 1000)) {
++	// birdOS: also when the player leaves, unless one was just made.
++	const bool leaving = _autosaveNow && diff > 5000;
++	_autosaveNow = false;
++
++	if (_autosaveInterval != 0 && (leaving || diff > (_autosaveInterval * 1000))) {
+ 		// Save the autosave
+ 		saveAutosaveIfEnabled();
+ 	}
+--- a/engines/engine.h
++++ b/engines/engine.h
+@@ -735,6 +735,11 @@
+ 	void handleAutoSave();
+ 
+ 	/**
++	 * The next event poll makes an autosave: the frontend is about to end the game.
++	 */
++	static bool _autosaveNow;
++
++	/**
+ 	 * Autosave immediately if autosaves are enabled.
+ 	 */
+ 	void saveAutosaveIfEnabled();
+--- a/engines/sky/sky.cpp
++++ b/engines/sky/sky.cpp
+@@ -260,7 +260,7 @@
+ 				_system->updateScreen();
+ 				delay(50);
+ 				handleKey();
+-			} while (_systemVars->paused);
++			} while (_systemVars->paused && !shouldQuit());
+ 			delayCount = _system->getMillis();
+ 		}
+ 

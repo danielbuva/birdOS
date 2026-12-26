@@ -1,6 +1,6 @@
 # Free Games
 
-Manage > Content > FREE GAMES. Pick a system, then a game, and A puts it on the card. X gets every game
+Settings > Games > FREE GAMES. Pick a system, then a game, and A puts it on the card. X gets every game
 of that system. The game is then in Play like any other.
 
 330 games on 2026-12-24, from collections whose terms allow handing them out:

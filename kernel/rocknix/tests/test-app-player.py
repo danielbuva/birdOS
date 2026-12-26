@@ -6,7 +6,9 @@ import array
 import os
 import pathlib
 import re
+import resource
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -67,6 +69,31 @@ size_t retro_get_memory_size(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ?
 void retro_cheat_reset(void) {} void retro_cheat_set(unsigned i, bool e, const char *c) { (void)i; (void)e; (void)c; }
 """
 
+# A card that doesn't answer: the first UPSET_TIMES questions about the file UPSET end in EIO.
+UPSET = r"""
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+static int upset(const char *path)
+{
+    static int times = -1;
+    const char *name = getenv("UPSET"), *leaf = strrchr(path, '/');
+    if (times < 0) times = name ? atoi(getenv("UPSET_TIMES")) : 0;
+    if (!times || strcmp(leaf ? leaf + 1 : path, name)) return 0;
+    times--;
+    errno = EIO;
+    return 1;
+}
+#define REAL(name) ((__typeof__(name) *)dlsym(RTLD_NEXT, #name))
+int stat(const char *p, struct stat *s) { return upset(p) ? -1 : REAL(stat)(p, s); }
+int lstat(const char *p, struct stat *s) { return upset(p) ? -1 : REAL(lstat)(p, s); }
+int access(const char *p, int m) { return upset(p) ? -1 : ((int (*)(const char *, int))dlsym(RTLD_NEXT, "access"))(p, m); }
+"""
+
 
 class Player(unittest.TestCase):
     @classmethod
@@ -76,6 +103,8 @@ class Player(unittest.TestCase):
         cls.cores.mkdir()
         (cls.tmp / "core.c").write_text(CORE)
         subprocess.run([CC, "-shared", "-fPIC", "-I", PLAYER, cls.tmp / "core.c", "-o", cls.cores / "gambatte_libretro.so"], check=True)
+        (cls.tmp / "upset.c").write_text(UPSET)
+        subprocess.run([CC, "-shared", "-fPIC", cls.tmp / "upset.c", "-o", cls.tmp / "upset.so", "-ldl"], check=True)
         (cls.tmp / "retroarch").write_text('#!/bin/sh\necho "RetroArch $*"\n[ -z "$PLAY_SCRIPT" ] || echo "settings $BIRD_ALL_SETTINGS"\n')
         (cls.tmp / "retroarch").chmod(0o755)
         for name, flags in (("bird-play", []), ("test-play", ["-DPLAY_TEST"])):
@@ -267,14 +296,14 @@ class Player(unittest.TestCase):
         self.assertIn("settings \n", out)
         self.assertEqual(self.battery(), 15)
 
-    def play(self, script, writer=False, tool="test-play"):
+    def play(self, script, writer=False, tool="test-play", before=None, **more):
         file = self.tmp / "steps"
         file.write_text(script)
-        env = {**self.env, "PLAY_SCRIPT": str(file), "INVOCATION_ID": uuid.uuid4().hex}
+        env = {**self.env, "PLAY_SCRIPT": str(file), "INVOCATION_ID": uuid.uuid4().hex, **more}
         if writer:
             env["BIRD_SAVE_WRITER"] = "1"
         return subprocess.run([self.tmp / tool, "--bird-session", "gb", "gambatte", *self.args], env=env,
-                              cwd=self.tmp, capture_output=True, text=True, timeout=60)
+                              cwd=self.tmp, capture_output=True, text=True, timeout=60, preexec_fn=before)
 
     def test_becomes_retroarch(self):
         """What it can't do goes to RetroArch with the same words, and nothing was written."""
@@ -317,6 +346,45 @@ class Player(unittest.TestCase):
         self.assertEqual(self.play("run 1\nbattery\n").returncode, 0)
         self.assertEqual(self.battery(), 51)
 
+    def test_a_card_that_does_not_answer_is_no_first_run(self):
+        """A battery file or a state that can't be looked up once was taken for none, and the
+        end of the game put an empty one in its place."""
+        states = pathlib.Path(self.args[2])
+        for times in (1, 2, 3):
+            with self.subTest(times=times):
+                self.system("")
+                (self.config / "system/configs/system.cfg").write_text("system.autohotkeys=1\nglobal.autosave=0\n")
+                self.assertEqual(self.play("run 50\n").returncode, 0)
+                saves = pathlib.Path(self.args[1])
+                self.assertEqual(self.play("battery\n", LD_PRELOAD=str(self.tmp / "upset.so"), UPSET="Game.srm",
+                                           UPSET_TIMES=str(times)).returncode, 0)
+                kept = [f.read_bytes()[8:12] for f in saves.glob("Game.srm*")]
+                self.assertIn((50).to_bytes(4, "little"), kept)
+                shutil.rmtree(saves), saves.mkdir()
+                self.system("")
+                self.assertEqual(self.play("run 50\n").returncode, 0)
+                left = (states / "Game.state.auto").read_bytes()
+                p = self.play("run 7\n", LD_PRELOAD=str(self.tmp / "upset.so"), UPSET="Game.state.auto", UPSET_TIMES=str(times))
+                self.assertIn(p.returncode, (0, 74), p.stderr)      # 74: the new one waits in memory
+                gone_on = b"".join(f.read_bytes() for f in saves.glob("Game.srm"))[8:12] == (57).to_bytes(4, "little")
+                self.assertTrue(gone_on or left in [f.read_bytes() for f in states.iterdir()], sorted(os.listdir(states)))
+                shutil.rmtree(states), states.mkdir()
+                shutil.rmtree(self.tmp / "run"), (self.tmp / "run").mkdir()
+
+    def test_each_new_state_gets_a_free_place(self):
+        """Looking at an older one in LOAD STATE says nothing about where the next one goes."""
+        (self.config / "system/configs/system.cfg").write_text(
+            "system.autohotkeys=1\nglobal.autosave=0\nglobal.incrementalsavestates=1\nglobal.maxincrementalsaves=3\n")
+        states = pathlib.Path(self.args[2])
+        def places():
+            return sorted(f.name for f in states.iterdir() if f.suffix != ".png")
+        self.assertEqual(self.play("run 1\nsave\nrun 1\nsave\nrun 1\nsave\nrun 1\n").returncode, 0)
+        self.assertEqual(places(), ["Game.state", "Game.state1", "Game.state2"])
+        older = (states / "Game.state1").read_bytes()
+        self.assertEqual(self.play("run 1\nslot 0\nload\nsave\nrun 1\nslot 1\nsave\n").returncode, 0)
+        self.assertEqual(places(), ["Game.state", "Game.state2", "Game.state3"])
+        self.assertNotIn(older, [f.read_bytes() for f in states.iterdir()])     # it was the oldest by then
+
     def test_an_older_save_put_back_counts(self):
         """The same bird-pair.h as in RetroArch. The state left with the newer save goes to a slot."""
         file = pathlib.Path(self.args[1], "Game.srm")
@@ -347,6 +415,25 @@ class Player(unittest.TestCase):
         p = self.play("run 5\n")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(sorted(f.name for f in states.iterdir() if f.suffix != ".png"), ["Game.state.auto", "Game.state1"], p.stderr)
+
+    def test_a_full_card_ends_no_game(self):
+        """ALL SETTINGS, PERFORMANCE and what is plugged in close the game to go on in RetroArch.
+        When the card takes no state, the game stays where it is and says so."""
+        def full():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (200 * 1024,) * 2)    # small files still go
+        for word in ("leave", "over"):
+            with self.subTest(word):
+                shutil.rmtree(self.args[1]), shutil.rmtree(self.args[2])
+                pathlib.Path(self.args[1]).mkdir(), pathlib.Path(self.args[2]).mkdir()
+                p = self.play(f"run 5\n{word}\nrun 5\n", before=full)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertNotIn("RetroArch --bird-session", p.stdout)
+                self.assertEqual(self.battery(), 10)    # it went on, and its end was saved
+                p = self.play(f"run 5\n{word}\nrun 5\n")
+                self.assertIn("RetroArch --bird-session", p.stdout)
+                self.assertEqual(self.battery(), 15)
+                self.assertEqual([f for f in os.listdir(self.args[2]) if "try" in f or "bird-save" in f], [])
 
     def test_a_refused_state_stays(self):
         """It could not go to a slot, so nothing may take its place: not after a restart, and

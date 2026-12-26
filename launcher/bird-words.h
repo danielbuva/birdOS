@@ -9,6 +9,7 @@
 static const char *words_text;  /* English, 0, translation, 0, ... */
 static const char *words_end;
 static const char *words_glyphs; /* glyph rows as in glyphs.txt, 0 ended, or 0 */
+static const char *words_glyphs_end; /* its closing 0 */
 
 /* Takes a catalogue of size bytes, turns it into pairs where it is, and keeps it.
  * The buffer has room for one byte more. */
@@ -52,6 +53,7 @@ static int words_file(char *file, long size) {
     if (!part[1] || !part[2] || words[part[1] - 1U] || rows[part[2] - 1U]) return 0;
     words_use(words, (long)part[1] - 1);
     words_glyphs = rows;
+    words_glyphs_end = rows + part[2] - 1U;
     return 1;
 }
 
@@ -87,27 +89,36 @@ static u32 words_decode(const char **text) {
     return c;
 }
 
-/* The rows of a character in glyphs.txt: count of them, 0 when it has none. */
+/* The rows of a character in glyphs.txt: count of them, 0 when it has none.
+ * The lines are in rising order of their codes, so halving finds one: a screen
+ * of Chinese looks up every character it draws among a thousand. */
 static int words_rows(u32 c, u32 rows[12]) {
-    const char *at = words_glyphs;
-    if (!at || c > 0xffffU) return 0;
-    while (*at) {
-        if (at[0] == 'U' && at[1] == '+') {
-            u32 code = 0U;
+    const char *low = words_glyphs, *high = words_glyphs_end;
+    if (!low || c > 0xffffU) return 0;
+    while (low < high) {
+        const char *line = low + (high - low) / 2;
+        while (line > low && line[-1] != '\n') line--;
+        const char *at = line;
+        u32 code = 0U;
+        if (high - at < 2 || at[0] != 'U' || at[1] != '+') return 0;
+        for (at += 2; *at && *at != ' '; at++)
+            code = code * 16U + (u32)(*at <= '9' ? *at - '0' : *at - 'A' + 10);
+        if (code == c) {
             int n = 0;
-            for (at += 2; *at && *at != ' '; at++)
-                code = code * 16U + (u32)(*at <= '9' ? *at - '0' : *at - 'A' + 10);
-            if (code == c) {
-                while (*at == ' ' && n < 12) {
-                    u32 row = 0U;
-                    for (at++; *at && *at != ' ' && *at != '\n'; at++)
-                        row = row * 16U + (u32)(*at <= '9' ? *at - '0' : *at - 'a' + 10);
-                    rows[n++] = row;
-                }
-                return n;
+            while (*at == ' ' && n < 12) {
+                u32 row = 0U;
+                for (at++; *at && *at != ' ' && *at != '\n'; at++)
+                    row = row * 16U + (u32)(*at <= '9' ? *at - '0' : *at - 'a' + 10);
+                rows[n++] = row;
             }
+            return n;
         }
-        while (*at && *at++ != '\n') {}
+        if (code > c) {
+            high = line;
+        } else {
+            while (*at && *at++ != '\n') {}
+            low = at;
+        }
     }
     return 0;
 }

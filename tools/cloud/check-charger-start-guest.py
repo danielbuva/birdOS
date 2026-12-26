@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Starts and power-offs around the charger start (docs/CHARGER_START.md) in a
-guest, with the switch off, on, and on together with the empty battery's
-(docs/LOW_BATTERY.md).
+guest, with Start on charger on (no file, as after an update), off, and off with
+the empty battery's switch built in (docs/LOW_BATTERY.md).
 
 Usage: check-charger-start-guest.py IMAGE BUSYBOX
 
@@ -51,6 +51,10 @@ for i in 1 2 3 4 5 6 7 8 9 10; do [ -b /dev/mmcblk0 ] && break; $b sleep 0.2; do
 $b mount -t vfat /dev/mmcblk0 /storage || echo GUEST-NO-DISK >/dev/console
 $b mkdir -p /storage/bird-data/Bird/log /storage/bird-data/Bird/state
 read -r cmdline </proc/cmdline
+case $cmdline in
+*plug=off*) echo off >/storage/bird-data/Bird/state/plug-in ;;
+*plug=on*) echo on >/storage/bird-data/Bird/state/plug-in ;;
+esac
 reason=${cmdline##*reason=}; reason=${reason%% *}
 cable=${cmdline##*cable=}; cable=${cable%% *}
 capacity=45; status=Charging; cell=3900000
@@ -151,9 +155,9 @@ def run(*args, **kw):
     return subprocess.run([str(a) for a in args], check=True, **kw)
 
 
-def build(tmp, busybox, on, empty=0):
-    """An initramfs with the programs as built with the switches at `on` and `empty`."""
-    work = tmp / f"build{on}{empty}"
+def build(tmp, busybox, empty=0):
+    """An initramfs with the programs, the empty battery's switch at `empty`."""
+    work = tmp / f"build{empty}"
     root = work / "root"
     for d in ("usr/bin", "usr/sbin", "flash/bird", "proc", "sys", "dev", "run", "storage", "bin", "tmp"):
         (root / d).mkdir(parents=True)
@@ -162,9 +166,6 @@ def build(tmp, busybox, on, empty=0):
     shutil.copytree(ROOT / "launcher", launcher)
     (tree / "kernel/rocknix").mkdir(parents=True)
     shutil.copy(ROOT / "kernel/rocknix/build-bird-local-binary.sh", tree / "kernel/rocknix")
-    header = launcher / "bird-charger-start.h"
-    header.write_text(header.read_text().replace("#define BIRD_CHARGER_START 0 ", f"#define BIRD_CHARGER_START {on} "))
-    assert f"#define BIRD_CHARGER_START {on} " in header.read_text()
     header = launcher / "bird-battery-empty.h"
     header.write_text(header.read_text().replace("#define BIRD_BATTERY_EMPTY 0 ", f"#define BIRD_BATTERY_EMPTY {empty} "))
     assert f"#define BIRD_BATTERY_EMPTY {empty} " in header.read_text()
@@ -249,21 +250,28 @@ def start(tmp, image, initrd, card, reason, end, cable=1, more=""):
     return dict(text=text, state=state.groups(), way_out=down[1] - told, how=down[0])
 
 
-def check(tmp, image, initrd, on):
+def check(tmp, image, initrd, off):
     dark, awake = ("yes", "yes", "4"), ("no", "no", "0")
+    row, plug = ("off", "plug=off") if off else ("on", "")
+    marked = ("yes", "no", "0")  # a cable start with the row on: only the mark
 
-    def one(name, reason, end, card=None, want=awake, cable=1):
-        card = card or disk(tmp, f"{on}-" + re.sub(r"\W+", "-", name))
-        r = start(tmp, image, initrd, card, reason, end, cable)
+    def one(name, reason, end, card=None, want=awake, cable=1, more=plug):
+        card = card or disk(tmp, f"{row}-" + re.sub(r"\W+", "-", name))
+        r = start(tmp, image, initrd, card, reason, end, cable, more)
         assert r["state"] == want, (name, r["state"], r["text"][-4000:])
         assert r["way_out"] < 20, (name, r["way_out"], r["text"][-4000:])
-        print(f"ok - switch {on}: {name} (mark/standby/panel {'/'.join(r['state'])}, "
+        print(f"ok - row {row}: {name} (mark/standby/panel {'/'.join(r['state'])}, "
               f"{r['way_out']:.1f} s from the driver's word to {r['how'].lower()})", flush=True)
         return card, r
 
-    if not on:
-        card, _ = one("a cable start is an ordinary one", "04", "poweroff")
+    if not off:
+        card, _ = one("a cable start is an ordinary one", "04", "poweroff", want=marked)
         assert mark(card) is None
+        one("the same with on chosen", "04", "poweroff", more="plug=on", want=marked)
+        card, _ = one("a cable start, then restart", "04", "reboot", want=marked)
+        assert mark(card) == "r\n", mark(card)
+        one("turned off before that restart, it is still an ordinary one", "04", "poweroff",
+            card=card, more="plug=off", want=marked)
         card, r = one("a button start", "01", "reboot")
         assert mark(card) is None and r["how"] == "Restarting"
         return
@@ -287,14 +295,14 @@ def check(tmp, image, initrd, on):
 
 
 def check_empty(tmp, image, initrd):
-    """Nearly empty on a weak cable, both switches on. The cable starts it and the
+    """Nearly empty on a weak cable, the row off and the empty battery's switch on. The cable starts it and the
     empty battery switches it off; the chip would then start it again."""
     card = disk(tmp, "both")
 
     def one(name, want, end="wait", more="battery=empty"):
-        r = start(tmp, image, initrd, card, "04", end, 1, more)
+        r = start(tmp, image, initrd, card, "04", end, 1, more + " plug=off")
         assert r["state"] == want and r["how"] == "Power down", (name, r["state"], r["text"][-4000:])
-        print(f"ok - both switches: {name} (mark/standby/panel {'/'.join(r['state'])}, "
+        print(f"ok - row off, empty battery on: {name} (mark/standby/panel {'/'.join(r['state'])}, "
               f"off after {r['way_out']:.0f} s more, mark {mark(card)!r})", flush=True)
 
     one("nearly empty on a weak cable: dark, then off", ("yes", "yes", "4"))
@@ -308,9 +316,9 @@ def check_empty(tmp, image, initrd):
 
     def other(name, reason, end, cable, more, want):
         card = disk(tmp, "both-" + re.sub(r"\W+", "-", name))
-        r = start(tmp, image, initrd, card, reason, end, cable, more)
+        r = start(tmp, image, initrd, card, reason, end, cable, more + " plug=off")
         assert r["state"] == want and r["how"] == "Power down", (name, r["state"], r["text"][-4000:])
-        print(f"ok - both switches: {name} (mark/standby/panel {'/'.join(r['state'])}, mark {mark(card)!r})", flush=True)
+        print(f"ok - row off, empty battery on: {name} (mark/standby/panel {'/'.join(r['state'])}, mark {mark(card)!r})", flush=True)
         return card, r
 
     # A weak cable that reads 0 at an ordinary start's power off: dark and ordinary
@@ -319,24 +327,24 @@ def check_empty(tmp, image, initrd):
     for name, cable, want in (("weak cable: dark", 1, ("yes", "yes", "4")),
                               ("then ordinary, the cable read as 0", 0, ("yes", "no", "0")),
                               ("still ordinary after that", 1, ("yes", "no", "0"))):
-        r = start(tmp, image, initrd, card, "04", "wait", cable, "battery=empty")
+        r = start(tmp, image, initrd, card, "04", "wait", cable, "battery=empty plug=off")
         assert r["state"] == want and r["how"] == "Power down" and mark(card) == "e\n", (name, r["state"], mark(card))
-        print(f"ok - both switches: {name} (mark/standby/panel {'/'.join(r['state'])}, mark {mark(card)!r})", flush=True)
+        print(f"ok - row off, empty battery on: {name} (mark/standby/panel {'/'.join(r['state'])}, mark {mark(card)!r})", flush=True)
     # A reading above 10 % ends the guard. A restart then writes "r", which it would not over a guard.
-    r = start(tmp, image, initrd, card, "01", "reboot", 0)
+    r = start(tmp, image, initrd, card, "01", "reboot", 0, "plug=off")
     assert r["how"] == "Restarting" and mark(card) == "r\n", (mark(card), r["text"][-3000:])
-    print("ok - both switches: charged past 10 %: the guard is gone")
+    print("ok - row off, empty battery on: charged past 10 %: the guard is gone")
 
     # Really flat, with the guard: a good cable charges it past 10 % and comes out.
     card = disk(tmp, "recharged")
-    other_start = start(tmp, image, initrd, card, "04", "wait", 1, "battery=empty")
+    other_start = start(tmp, image, initrd, card, "04", "wait", 1, "battery=empty plug=off")
     assert mark(card) == "e\n", mark(card)
-    r = start(tmp, image, initrd, card, "04", "charged", 1, "battery=flat-charging")
+    r = start(tmp, image, initrd, card, "04", "charged", 1, "battery=flat-charging plug=off")
     assert r["state"][1:] == ("no", "0") and "GUEST-MARK c" in r["text"], r["text"][-3000:]
     assert r["how"] == "Power down" and mark(card) is None, mark(card)
-    r = start(tmp, image, initrd, card, "01", "poweroff", 0)
+    r = start(tmp, image, initrd, card, "01", "poweroff", 0, "plug=off")
     assert r["state"] == ("no", "no", "0") and mark(card) is None, (r["state"], mark(card))
-    print("ok - both switches: flat, charged past 10 %, cable out: the guard goes, the button start is ordinary")
+    print("ok - row off, empty battery on: flat, charged past 10 %, cable out: the guard goes, the button start is ordinary")
 
     card, _ = other("played until empty, no cable: off and no mark", "01", "wait", 0, "battery=empty",
                     ("no", "no", "0"))
@@ -362,9 +370,10 @@ def main():
     image, busybox = (Path(a).resolve() for a in sys.argv[1:])
     with tempfile.TemporaryDirectory(prefix="bird-charger-guest.") as name:
         tmp = Path(name)
-        for on in (0, 1):
-            check(tmp, image, build(tmp, busybox, on), on)
-        check_empty(tmp, image, build(tmp, busybox, 1, 1))
+        initrd = build(tmp, busybox)
+        for off in (0, 1):
+            check(tmp, image, initrd, off)
+        check_empty(tmp, image, build(tmp, busybox, 1))
 
 
 if __name__ == "__main__":

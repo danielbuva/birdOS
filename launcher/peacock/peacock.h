@@ -484,17 +484,17 @@ static u32 pk_key_icon(const char *key) {
         {"menu-play-together", XI_USERS}, {"menu-play", XI_PLAY},
         {"menu-listen", XI_LISTEN}, {"menu-read", XI_READ}, {"menu-watch", XI_WATCH},
         {"menu-create", XI_CREATE}, {"menu-tools", XI_TOOLS}, {"menu-recent", XI_CLOCK},
-        {"menu-manage-content-saves", XI_CARD}, {"menu-manage-content", XI_FOLDER},
-        {"menu-manage-storage", XI_CARD}, {"menu-manage-software-updates", XI_DOWNLOAD},
-        {"menu-manage-software", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
+        {"menu-manage-games-saves", XI_CARD}, {"menu-manage-games", XI_FOLDER},
+        {"menu-manage-system-storage", XI_CARD}, {"menu-manage-system-updates", XI_DOWNLOAD},
+        {"menu-manage-applications", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
         {"menu-manage-appearance", XI_PALETTE},
-        {"menu-manage-hardware-display", XI_SCREEN}, {"menu-manage-hardware-tester", XI_PLAY},
-        {"menu-manage-hardware-battery", XI_BATTERY}, {"menu-manage-hardware-sleep", XI_MOON},
-        {"menu-manage-hardware", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
+        {"menu-manage-screen", XI_SCREEN}, {"menu-manage-controls-tester", XI_PLAY},
+        {"menu-manage-battery", XI_BATTERY}, 
+        {"menu-manage-controls", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
         {"menu-manage-network-bluetooth", XI_BLUETOOTH}, {"menu-manage-network", XI_GLOBE},
         {"menu-manage-players", XI_USERS}, {"menu-manage-system-language", XI_GLOBE},
-        {"menu-manage-system-lock", XI_LOCK}, {"menu-manage-system-code", XI_LOCK},
-        {"menu-manage-system-information", XI_INFO}, {"menu-manage", XI_SLIDERS},
+        {"menu-manage-system-menulock-mode", XI_LOCK}, {"menu-manage-system-menulock-code", XI_LOCK},
+        {"menu-manage-system-about", XI_INFO}, {"menu-manage", XI_SLIDERS},
         {"menu-quit-sleep", XI_MOON}, {"menu-quit-restart", XI_RESTART},
         {"menu-quit", XI_POWER}, {"menu-favorites", XI_STAR},
         {"menu-collections", XI_STACK},
@@ -981,12 +981,14 @@ static int pk_cards_now(int done, struct pk_shot *shot, int *star_x, int *star_y
     return (int)shots;
 }
 
+static void pk_dot(int x, int y, int w, int h, u32 tone) { pk_box(x, y, w, h, 0, tone, 256U); }
 /* A button's letter in a white circle, then what it does. */
 static int pk_hint(int x, const char *button, const char *word) {
     char words[32];
-    pk_disc(x + 11, KHINT, 11, KINK, 235U);
-    (void)pk_text(&pk_small, x + 11 - pk_width(&pk_small, button) / 2, KHINT, button, 0x101420U,
+    pk_disc(x + 11, KHINT, 11, bird_key_fill(button, KINK), 235U);
+    (void)pk_text(&pk_small, x + 11 - pk_width(&pk_small, button) / 2, KHINT, bird_key_mark(button), bird_key_ink(button, 0x101420U),
                   30, 256);
+    bird_key_over(button, x + 11, KHINT, 22, bird_key_ink(button, 0x101420U), pk_dot);
     return pk_text(&pk_small, x + 29, KHINT, pk_title(word, words, sizeof(words)), KSOFT, 200,
                    256) + 22;
 }
@@ -1011,6 +1013,8 @@ static void pk_footer(void) {
 
 /* Where you are on the left, the place in the row and the battery on the right.
  * Something queued, or a question about it, takes the whole line. */
+BAR_PUT(peacock_mark_put, pk_fill(x, y, x + 1, y + 1, colour, share))
+
 static void pk_header(void) {
     char text[24], words[96];
     const char *title;
@@ -1025,18 +1029,24 @@ static void pk_header(void) {
                       KW - 40 - x, 256);
         return;
     }
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 tone = charging_state == 1 ? 0x8dff9aU : battery_percent <= 15 ? 0xff8a7aU : KINK;
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
         end -= pk_width(&pk_small, text);
-        (void)pk_text(&pk_small, end, 23, text, tone, 80, 256);
-        pk_box(end - 32, 16, 24, 14, 3, tone, 110U);
-        pk_box(end - 8, 20, 3, 6, 1, tone, 110U);
-        pk_box(end - 30, 18, 20 * battery_percent / 100 + 1, 10, 2, tone, 256U);
-        end -= 50;
+        if (bar_battery_percent()) (void)pk_text(&pk_small, end, 23, text, tone, 80, 256);
+        else end += pk_width(&pk_small, text);
+        if (bar_battery_icon()) {
+            pk_box(end - 32, 16, 24, 14, 3, tone, 110U);
+            pk_box(end - 8, 20, 3, 6, 1, tone, 110U);
+            pk_box(end - 30, 18, 20 * battery_percent / 100 + 1, 10, 2, tone, 256U);
+            end -= 32;
+        }
+        end -= 18;
     }
+    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH))
+        end = draw_bar_smooth(peacock_mark_put, end + 8, 14, KINK, BAR_REGULAR) - 14;
     if (view != VIEW_CHOICES && !(view == VIEW_SEARCH && selection == SEARCH_KEYS) && count > 1U &&
         selection < count) {
         length = append_number(text, 0U, selection + 1U);
@@ -1087,6 +1097,10 @@ static void pk_names(int done) {
     if (sub) sub = pk_sentence(sub, value_words, sizeof(value_words));
     else if (!pk_value(item, &changes) && item < ITEM_MEDIA && view != VIEW_GAMES)
         sub = catalog_system_name(catalog_entry_system(item));
+    /* A game's details, under its name. */
+    struct look_lines told;
+    if (!sub && view != VIEW_ADD && look_lines(&told, in_small))
+        sub = join_facts(words, sizeof(words), told.who, " - ", told.what);
     if (sub) pk_centre(&pk_small, KW / 2, KSUB, sub, KSOFT, KW - 48, 256);
 }
 
@@ -1355,6 +1369,12 @@ static int pk_may_read(void) {
            pk_pictures_on() && view != VIEW_CHOICES;
 }
 
+/* The chosen game's details are read at rest, like its picture. */
+static int pk_may_tell(void) {
+    return pk.valid && pk.kind == PK_REST && look_may_animate() && view != VIEW_CHOICES &&
+           look_about_due();
+}
+
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), due;
 #ifdef LOOK_ANIMATE_AFTER_APPS
@@ -1362,7 +1382,7 @@ static u64 look_poll_timeout(u64 timeout_ms) {
 #endif
     if (pk_alone) return 0U;
     if (pk.kind != PK_REST) due = pk_next_ms;
-    else if (pk_may_read()) due = pk_rest_ms;
+    else if (pk_may_read() || pk_may_tell()) due = pk_rest_ms;
     else return timeout_ms;
     due = due > now ? due - now : 0U;
     return due < timeout_ms ? due : timeout_ms;
@@ -1433,6 +1453,12 @@ static void look_service(void) {
         pk_draw(now);
         return;
     }
+    if (pk_may_tell() && now >= pk_rest_ms) {
+        look_read_about();
+        pk_draw(now);
+        pk_remember();
+        return;
+    }
     if (pk_may_read() && now >= pk_rest_ms) pk_read_one(now);
 }
 
@@ -1471,7 +1497,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     for (int row = 0; row < v->count; row++) {
         int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
         u32 tone = lit ? 0x12141eU : KINK;
-        static const u32 hue[QUICK_ROWS] = {0x9a3048U, 0x1f6e62U, 0x8c5c14U, 0x2c4e92U, 0x5c3a86U};
+        static const u32 hue[QUICK_ROWS] = {0x9a3048U, 0x1f6e62U, 0x8c5c14U, 0x2c4e92U, 0x5c3a86U, 0x4f6d7aU};
         pk_slab(lit ? x0 + 8 : x0 + 26, mid - 21, lit ? x1 - 8 : x1 - 26, mid + 21, 14, lit ? KINK : hue[row]);
         if (lit) pk_slab(x0 + 18, mid - 13, x0 + 28, mid + 13, 5, hue[row]);
         if (row == v->light) {

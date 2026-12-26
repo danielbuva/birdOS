@@ -549,7 +549,7 @@ static struct hb_root hb_root_of(u32 node) {
 
 #define HB_TILES 9U
 
-static u32 hb_tiles(u8 *row, u32 *muted) { return menu_page_rows(MENU_NODE_HOME, row, muted); }
+static u32 hb_tiles(u8 *row, u32 *muted) { return home_page_rows(row, muted); }
 
 /* Which root this is and how far down. Returns the root's tile. */
 static u32 hb_where(u32 *root, u32 *level) {
@@ -602,12 +602,15 @@ static const char *hb_place(u32 root) {
 
 /* ---- what is written ---- */
 
+static void hb_dot(int x, int y, int w, int h, u32 tone) { hb_round(x, y, w, h, 0, tone, tone, 256U); }
 /* A button and what it does; returns where the next one starts. */
 static int hb_hint(int x, int y, const char *button, u32 tone, const char *word) {
     char title[48];
+    tone = bird_key_fill(button, tone);
     const char *name = hb_title(word, title, sizeof(title));
     hb_round(x, y - 10, 20, 20, 10, hb_mix(tone, HB_WHITE, 60U), tone, 256U);
-    hb_centred(&hb_small, x + 10, y, button, HB_WHITE, 256U, 20);
+    hb_centred(&hb_small, x + 10, y, bird_key_mark(button), bird_key_ink(button, HB_WHITE), 256U, 20);
+    bird_key_over(button, x + 10, y, 20, bird_key_ink(button, HB_WHITE), hb_dot);
     return hb_text(&hb_small, x + 26, y, name, HB_INK, 256U, 130) + 20;
 }
 
@@ -791,6 +794,7 @@ static void hb_list(u32 root, int level) {
         }
         if (view == VIEW_MENU && row_is_muted(i)) alpha = 110U;
         if (lit) {
+            look_chosen(y - 18, y + 19);
             hb_round(x - 4, y - 18, width + 8, 37, 18, hb_mix(tone, HB_WHITE, 70U), tone, 256U);
             hb_round(x + 12, y - 16, width - 24, 11, 5, HB_WHITE, HB_WHITE, 46U);
         }
@@ -866,25 +870,39 @@ static void hb_list(u32 root, int level) {
     /* Beside the card: the root's charm, and the game's picture or the root's name. */
     hb_link(602, 4, 8, 3);
     hb_piece_draw(&hb_piece[HB_SIDE]);
-    if (hb_pictured()) hb_picture(602, 302);
-    else {
+    struct look_lines told;
+    if (view == VIEW_ADD || !look_lines(&told, in_small)) told.who[0] = told.what[0] = 0;
+    int cy = told.who[0] ? 278 : 302, at = 318;
+    if (hb_pictured()) {
+        hb_picture(602, cy);
+        at = cy + (int)picture_height / 2 + 26;
+    } else {
         char name[48];
         hb_centred(&hb_head, 602, 214, hb_title(menu_node[root].label, name, sizeof(name)), tone,
                    256U, 200);
     }
+    if (told.who[0]) hb_centred(&hb_small, 602, at, told.who, HB_INK, 256U, 210);
+    if (told.what[0]) hb_centred(&hb_small, 602, at + 22, told.what, HB_DIM, 256U, 210);
 }
 
 /* The hummingbird, and the battery beside a little heart. */
+BAR_PUT(hummingbird_mark_put, hb_fill(x, y, 1, 1, colour, share))
+
 static void hb_status(void) {
     char text[8];
     u32 length, tone = charging_state == 1 ? 0x17825aU : HB_INK;
     struct hb_piece bird = {360, 6, 0, HB_CHARM_BIRD, 0, 1, 0.0f, 0.0f, 0U, 0.0f, {0, 0, 0, 0}};
     hb_hang(&bird, 0, 0, 0, 0);
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    (void)hb_text(&hb_small, 700 - hb_width(&hb_small, text), 24, text, tone, 256U, 60);
+    int x = 700;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        x -= hb_width(&hb_small, text);
+        (void)hb_text(&hb_small, x, 24, text, tone, 256U, 60);
+        x -= 8;
+    }
+    (void)draw_bar_smooth(hummingbird_mark_put, x, 15, HB_INK, BAR_REGULAR);
 }
 
 /* ---- the frame ---- */

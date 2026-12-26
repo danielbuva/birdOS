@@ -12,7 +12,8 @@ CODE.birdlang the page may offer, and LANGUAGE_FILE is Bird/state/language, 16 b
 spaces and a newline. A language is cut like a pack, and the browser writes its code into the file.
 Paths are inside DATA: Bird/runtime/RELEASE/packs, Bird/choices.txt and
 Bird/state/home-tiles. The browser fills the last two, so they must be there as
-spaces and a newline, 4096 and 128 bytes. With apps, Bird/state/start-look is 32 such bytes
+spaces and a newline, 4096 and 128 bytes. Beside home-tiles lie home-style, button-layout and
+button-style, 16 such bytes for one word each. With apps, Bird/state/start-look is 32 such bytes
 for the id of the look to start with. APPS_DIRECTORY is Bird/apps with every app the
 page may offer as ID-NUMBER.birdapp and an installed.tsv of 8192 such bytes. An app is cut
 like a pack, and the browser writes the list (docs/APPS.md). Reads regular files only. OUT must not exist.
@@ -32,6 +33,8 @@ SECTOR = 512
 # Uncompressed bytes per part. Stays under the 100 MB file limit of the site.
 CHUNK = 64 << 20
 SUFFIX = ".birdpack"
+# One word each, for what the menu shows. Blank is the same as no file.
+WORDS = (("home", "home-style"), ("buttons", "button-layout"), ("letters", "button-style"))
 
 
 def require(ok, why):
@@ -164,7 +167,8 @@ def split(image, out, name, pack_directory, choices, tiles, apps=None, languages
             _, tongues = data.find(languages)
             folders.append((tongues, ".birdlang"))
             folder = folder + tongues
-        for key, path in (("choices", choices), ("tiles", tiles), *([("list", f"{apps}/installed.tsv"),
+        for key, path in (("choices", choices), ("tiles", tiles),
+                          *((key, f"{Path(tiles).parent.as_posix()}/{file}") for key, file in WORDS), *([("list", f"{apps}/installed.tsv"),
                              ("look", f"{Path(apps).parent.as_posix()}/state/start-look")] if apps else ()),
                           *([("language", language)] if languages else ())):
             (_, _, _, size, _), clusters = data.find(path)

@@ -1,7 +1,7 @@
 # Performance display
 
 A small panel in the top right corner of a game. Off unless chosen, per game or
-for all. State: ran on C with build 20 (2026-12-25, below). In 21 it is a row of the in-game menu, off until chosen.
+for all. State: ran on C with build 20 (2026-12-25, below). In 21 it is a row of the in-game menu (SHOW STATS), off until chosen.
 
 | Size | Shows |
 | --- | --- |
@@ -21,7 +21,7 @@ for all. State: ran on C with build 20 (2026-12-25, below). In 21 it is a row of
 - **No watts.** The power chip can't read the current that leaves the battery,
   so none is made up.
 
-The choice is a row of the in-game menu. It is one line, `<size> <scope>`, in
+The choice is the SHOW STATS row of the in-game menu. It is one line, `<size> <scope>`, in
 `bird-data/Bird/state/perf-look`: the scope is `*`, a folder of ROMS or
 `folder/file` ([bird-stats-choice.h](../tools/system/bird-stats-choice.h)).
 

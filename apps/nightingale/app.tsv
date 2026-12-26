@@ -3,7 +3,7 @@ id	nightingale
 number	1
 version	0.1
 name	Nightingale
-about	A night sky with constellations and tonight's moon
+about	Night sky with constellations and the moon
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

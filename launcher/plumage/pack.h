@@ -237,7 +237,8 @@ static int pl_take(int fd, const u8 *map, u32 bytes) {
     pl_pack.base = head.base;
 #define PL_FITS(at, count, each) ((at) <= words && (count) <= (words - (at)) / (each))
     if (x[8] != PL_OP || !PL_FITS(x[1], x[0], 7U) || !PL_FITS(x[3], x[2], 6U) ||
-        !PL_FITS(x[5], x[4], 10U) || !PL_FITS(x[7], x[6], PL_OP) || x[2] > PL_FONTS)
+        !PL_FITS(x[5], x[4], 10U) || !PL_FITS(x[7], x[6], PL_OP) || x[2] > PL_FONTS ||
+        x[0] > 4096U) /* pl_bad has a bit for each */
         return 0;
     pl_pack.pics = (const struct pl_picture *)(pl_index + x[1]), pl_pack.pic_count = x[0];
     pl_pack.places = (const struct pl_place *)(pl_index + x[5]), pl_pack.place_count = x[4];

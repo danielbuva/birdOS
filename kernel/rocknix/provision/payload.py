@@ -303,14 +303,14 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     private.mkdir()
     # A slot theme build (BIRD_CART_THEME) compiles slot-launcher.c instead.
     for name in ("bird-launcher.c", "slot-launcher.c", "theme.generated.h", "bird-menu-dim.h",
-                 "bird-battery-policy.h", "bird-charger-start.h", "bird-battery-empty.h", "menu.generated.h", "bird-menu-tree.h",
+                 "bird-battery-policy.h", "bird-charger-start.h", "bird-battery-empty.h", "bird-layout.h", "bird-key.h", "menu.generated.h", "bird-menu-tree.h",
                  "bird-pictures.h", "bird-search.h",
                  "bird-choices.h", "emulators.generated.h",
                  "bird-person.h", "bird-menu-extras.h", "bird-ahead.h",
                  "bird-straight.h", "bird-straight-word.h",
-                 "bird-collections.h", "bird-look.h", "bird-quick.h", "bird-quick-style.h",
+                 "bird-collections.h", "bird-home.h", "bird-move.h", "bird-closing.h", "bird-toast.h", "bird-home-style.h", "bird-look.h", "bird-quick.h", "bird-quick-style.h", "bird-marks.h", "bird-mark-icons.generated.h", "bird-details.h", "bird-played.h",
                  "bird-goodbye.h", "goodbye-quail.generated.h",
-                 "bird-label.h", "bird-words.h"):
+                 "bird-label.h", "bird-words.h", "bird-level.h", "bird-level-draw.h"):
         shutil.copyfile(ROOT/"launcher"/name, private/name)
     shutil.copyfile(ROOT/"apps/scraper/bird-art.h", private/"bird-art.h")
     if release_build:
@@ -325,6 +325,10 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
         run("sh", ROCK/"build-bird-local-binary.sh", "--build", variant+"-launcher",
             "--object", work/(variant+".o"), "--output", output,
             env=dict(ENV, BIRD_LOCAL_LAUNCHER_DIR=str(private)))
+    if release_build:
+        run("sh", ROCK/"build-bird-local-binary.sh", "--build", "bird-powerstate",
+            "--object", work/"powerstate.o", "--output", card/"bird/bird-powerstate",
+            env=dict(ENV, BIRD_RELEASE_BUILD="1"))
     for path in (hook, mount, init_script, overlay/"bird-card-mode.sh"):
         run("bash", "-n", path)
     archive = work/"overlay.cpio"

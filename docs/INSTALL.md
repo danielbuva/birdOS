@@ -100,7 +100,7 @@ An update keeps your games, saves, settings and the parts you chose.
 2. On the console, choose **Quit**, then **Shutdown**. Put the card in your computer.
 3. Copy the file to the top of **BIRD-DATA**, next to the ROMS folder, not inside
    it. Eject the card.
-4. On the console, choose **Manage**, **Software**, **Updates**. It shows the new
+4. On the console, choose **Settings**, **System**, **Software update**. It shows the new
    version. Press **A** to install it. This takes a few minutes and needs a
    battery of 30% or more. The console restarts by itself.
 5. Try your games. Then open **Updates** again. **A** keeps the new version and

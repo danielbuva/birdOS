@@ -26,6 +26,10 @@ check 'keropi/iplrom.dat and keropi/cgrom.dat' px68k x68000 a.xdf keropi/iplrom.
 check '' px68k x68000 a.xdf keropi/iplrom30.dat keropi/cgrom.tmp
 check o2rom.bin o2em odyssey2 a.bin
 check '' o2em odyssey2 a.bin c52.bin
+check 'quasi88/n88.rom' quasi88 pc88 a.d88
+check 'np2kai/bios.rom and np2kai/font.bmp' np2kai pc98 a.hdi np2kai/bios.rom
+check 'panafz10.bin' opera 3do a.chd
+check '' opera 3do a.chd panafz1.bin
 check 'sl31253.bin and sl31254.bin' freechaf channelf a.chf sl31253.bin
 check '' freechaf channelf a.chf sl90025.bin sl31254.bin
 check 'exec.bin and grom.bin' freeintv intellivision a.int grom.bin

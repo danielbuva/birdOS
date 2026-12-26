@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """What the tour of Lorikeet wants on its made-up card besides: the scraper's
-box art and facts for invented games (apps/scraper/bird-art.h). The covers are
+box art (drawn here) and facts for the demo card's games (apps/scraper/bird-art.h). The covers are
 drawn here.
 usage: card.py STORAGE  (run by tools/look/demo.py). Needs Pillow."""
 import pathlib
@@ -12,18 +12,18 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = pathlib.Path(__file__).resolve().parent
 UNIT = 512
-# More consoles than demo.py's, so that more colours are seen. Invented titles.
-MORE = {"FC": ["Kite Alley.nes", "Salt Road.nes"], "GBC": ["Juniper Gate.gbc"], "PS": ["Glass Orchard.chd"],
-        "N64": ["Ridge Runner Nine.z64"], "DREAMCAST": ["Neon Estuary.chd"]}
+# More consoles than demo.py's, so that more colours are seen. Free and homebrew games.
+MORE = {"FC": ["Spacegulls.nes", "Streemerz.nes"], "GBC": ["Infinity.gbc"], "PS": ["Blitter Boy.chd"],
+        "N64": ["Xeno Crisis.z64"], "DREAMCAST": ["Alice Dreams Tournament.chd"]}
 # system folder, file, sky, ground, year, players, genre, developer, publisher
 GAMES = [
-    ("GBA", "Anchor Bay.gba", (52, 120, 190), (20, 60, 90), 2003, 1, "Adventure", "Tidewater Works", "Harbor Soft"),
-    ("GBA", "Brass Meridian.gba", (196, 140, 60), (90, 50, 30), 2004, 2, "Strategy", "Copper Lane", ""),
-    ("GBA", "Copper Comet.gba", (40, 30, 80), (200, 110, 60), 2002, 1, "Shooter", "Night Kettle", "Orrery"),
-    ("GBA", "Drift Garden.gba", (130, 200, 190), (50, 110, 70), 2005, 4, "Puzzle", "Mossy Stone", ""),
-    ("SNES", "Lantern Keep.sfc", (30, 40, 70), (60, 40, 50), 1994, 1, "Role playing", "Wick & Flint", "Harbor Soft"),
-    ("SNES", "Mosslight.sfc", (90, 140, 110), (30, 70, 40), 1995, 2, "Platform", "Fernworks", ""),
-    ("GB", "Pebble Quest.gb", (170, 190, 200), (90, 90, 80), 1991, 1, "Adventure", "Small Stream", ""),
+    ("GBA", "Apotris.gba", (52, 120, 190), (20, 60, 90), 0, 1, "Puzzle", "", ""),
+    ("GBA", "Skyland.gba", (196, 140, 60), (90, 50, 30), 0, 1, "Strategy", "Evan Bowman", ""),
+    ("GBA", "Blind Jump.gba", (40, 30, 80), (200, 110, 60), 0, 1, "Action", "Evan Bowman", ""),
+    ("GBA", "Celeste Classic.gba", (130, 200, 190), (50, 110, 70), 0, 1, "Platform", "", ""),
+    ("SNES", "Super Boss Gaiden.sfc", (30, 40, 70), (60, 40, 50), 0, 2, "Fighting", "", ""),
+    ("SNES", "N-Warp Daisakusen.sfc", (90, 140, 110), (30, 70, 40), 0, 4, "Action", "", ""),
+    ("GB", "Tobu Tobu Girl.gb", (170, 190, 200), (90, 90, 80), 2017, 1, "Platform", "Tangram Games", ""),
 ]
 
 

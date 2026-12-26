@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import threading
@@ -235,7 +236,7 @@ def main():
             subprocess.Popen([cc, *flags, "-o", work / "harness", work / "harness.c", APP / "pc.c"]),
             subprocess.Popen([cc, *flags, "-o", work / "app", APP / "app.c", APP / "pc.c", KIT / "bird-kit.c", KIT / "qrcodegen.c"]),
         ]
-        assert not any([b.wait() for b in builds])
+        assert not any([process_wait(b, "moonlight host fixture build", 300) for b in builds])
         (work / "pcs").mkdir()
         subprocess.run([work / "harness", work / "pcs"], check=True, timeout=50)
 

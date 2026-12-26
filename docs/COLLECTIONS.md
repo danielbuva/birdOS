@@ -8,7 +8,7 @@ Host-tested, on no unit (M9).
 - **Y is "Add to"** on everything Y could make a favorite. The page holds Favorites first, then each collection, then
   New collection. `*` marks the ones that hold the row. A adds or takes out and goes back. Y then A is a favorite, as
   quick as before. Y or B leaves without a change.
-- **Play > Collections** lists them by name; A opens one. Rows are in the order they were added, up to 512.
+- **Play > Collections** lists them by name; A opens one. Rows are in the order they were added, up to 512; Y, **Move** changes it ([Moving things](MENU.md#moving-things)).
   B from a game started there comes back to it.
 - **Y on a collection's name** renames or deletes it. Deleting removes the list, never a game.
 - **Taking out the last row** removes the collection.
@@ -21,6 +21,22 @@ Host-tested, on no unit (M9).
 
 The keyboard is Wi-Fi's. It runs in `bird-input-tester --collection`, started by the supervisor when the menu leaves
 with status 26, with `new` and an address or `edit` and a name in `/run/bird/bird-launch-request`.
+
+Home is the last row of the page ([Tiles](MENU.md#tiles)).
+
+## Finished
+
+A game's "Add to" page offers **Finished** right under Favorites, before any such collection exists (Y, down, A).
+It is an ordinary collection, so Play > Collections > Finished is the list of finished games, and X picks one
+at random. In every list of games a finished one carries a tick. The file is `Finished.txt` in every language and
+the menu shows the word in its own; a collection a person had already named Finished is the same one, whatever its
+capitals. Taking the last game out removes the file. Songs, films and books are not offered it.
+
+The tick is drawn by the plain menu only: the other looks list the collection but don't mark the games yet.
+
+The file is read once, while the menu waits for a press, after favorites and recent games. Drawing a list never
+reads the card: a list opened before that read shows its ticks as soon as it is done. Without a file the read is
+a single open that finds nothing.
 
 ## The files
 

@@ -55,6 +55,70 @@ static int settings(void)
     return !symlink("../master.cfg", title);
 }
 
+/* A checkpoint is two files, a level and its script. Until both have changed the
+ * old ones stay under a name of their own: a link to the same file, or a symlink
+ * to nothing for one that wasn't there. */
+static bool keep(const char *path, char *old, size_t room)
+{
+    int n = snprintf(old, room, "%s.old", path);
+    if (n < 0 || (size_t)n >= room || (unlink(old) && errno != ENOENT))
+        return false;
+    return !link(path, old) || (errno == ENOENT && !symlink("nothing", old));
+}
+
+/* The game may have ended in between. The level is the second to change: when
+ * it hasn't, the old script comes back. false: the pair can't be told now. */
+static bool settle(const char *game, const char *script)
+{
+    char level[4096], side[4096];
+    struct stat was, now, st;
+    snprintf(level, sizeof(level), "%s.old", game);
+    snprintf(side, sizeof(side), "%s.old", script);
+    if (lstat(side, &st))
+        return errno == ENOENT;
+    if (!lstat(level, &was)) {
+        bool there = !lstat(game, &now);
+        if (!there && errno != ENOENT)
+            return false;
+        if (S_ISLNK(was.st_mode) ? !there : there && now.st_ino == was.st_ino && now.st_dev == was.st_dev) {
+            if (S_ISLNK(st.st_mode) ? unlink(script) && errno != ENOENT : rename(side, script))
+                return false;
+            char folder[4096];
+            snprintf(folder, sizeof(folder), "%s", script);
+            if (!bird_save_sync(bird_save_parent(folder)))
+                return false;
+        }
+    } else if (errno != ENOENT)
+        return false;
+    /* Two names of one file: a rename leaves both. */
+    return !unlink(side) || errno == ENOENT;
+}
+
+/* After the scripts, which it says how to settle. */
+static bool settled(const char *game)
+{
+    char level[4096];
+    snprintf(level, sizeof(level), "%s.old", game);
+    return !unlink(level) || errno == ENOENT;
+}
+
+/* What the last game of this title left. One lookup when it left nothing. */
+static bool settle_title(void)
+{
+    char game[sizeof(bird_bor_title) + 16], script[sizeof(game)];
+    struct stat st;
+    bool ok = true;
+    snprintf(game, sizeof(game), "Saves/%s.sav.old", bird_bor_title);
+    if (lstat(game, &st))
+        return errno == ENOENT;
+    game[strlen(game) - 4] = 0;
+    for (int set = 0; ok && set < 100; set++) {   /* a script for each set of levels */
+        snprintf(script, sizeof(script), "Saves/%s.s%02d", bird_bor_title, set);
+        ok = settle(game, script);
+    }
+    return ok && settled(game);
+}
+
 int bird_bor_open(const char *path, char *pack, size_t capacity)
 {
     const char *leaf = path ? strrchr(path, '/') : NULL;
@@ -82,7 +146,7 @@ int bird_bor_open(const char *path, char *pack, size_t capacity)
     }
     memcpy(bird_bor_title, leaf, n - 4);
     bird_bor_title[n - 4] = 0;
-    if (!settings()) {
+    if (!settings() || !settle_title()) {
         close(fd);
         return 0;
     }
@@ -306,8 +370,8 @@ int bird_bor_write(enum bird_bor_file type, const char *path, const void *data,
 }
 
 /* The engine saves all difficulties and a script for the active one.
- * Stage both before publishing either. Keep the old companion by inode
- * until the level name changes. These files live on STORAGE (ext4). */
+ * Stage both before publishing either. Keep the old pair by inode until
+ * both names changed. These files live on STORAGE (ext4). */
 int bird_bor_checkpoint(const char *game, const void *levels, size_t bytes,
                         char *script, const void *data, size_t length)
 {
@@ -320,31 +384,15 @@ int bird_bor_checkpoint(const char *game, const void *levels, size_t bytes,
     struct bird_save *state = stage(BOR_GAME, game, levels, bytes, 0);
     struct bird_save *side = state ? stage(BOR_SCRIPT, script, data, length, 0) : NULL;
     enum bird_publication a = BIRD_UNCHANGED, b = BIRD_UNCHANGED;
-    char prior[1024];
-    struct stat replacement, now;
-    bool linked = false;
-    if (side && !fstat(side->fd, &replacement)) {
-        if (side->inode) {
-            int n = snprintf(prior, sizeof(prior), "%s.old", side->stage);
-            linked = n > 0 && (size_t)n < sizeof(prior) && !link(script, prior);
-        }
-        if (!side->inode || linked) {
-            a = bird_save_publish(side, true, NULL);
-            side = NULL;
-        }
+    char old[4096];
+    if (side && keep(game, old, sizeof(old)) && keep(script, old, sizeof(old))) {
+        a = bird_save_publish(side, true, NULL);
+        side = NULL;
     }
     if (side)
         bird_save_end(side, false, NULL);
     b = bird_save_publish(state, a == BIRD_COMMITTED, NULL);
-    if (a != BIRD_UNCHANGED && b == BIRD_UNCHANGED) {
-        /* Restore only our own replacement. Leave the backup on an
-         * unexpected change. Never roll back just one visible member. */
-        if (lstat(script, &now) || now.st_dev != replacement.st_dev ||
-            now.st_ino != replacement.st_ino ||
-            (linked ? rename(prior, script) : unlink(script)) ||
-            !bird_save_sync(bird_save_parent(script)))
-            bird_bor_error(script);
-    } else if (linked && unlink(prior))
+    if (!settle(game, script) || !settled(game))
         bird_bor_error(script);
     if (b != BIRD_COMMITTED) {
         incomplete(BOR_GAME, game, levels, bytes, 0);

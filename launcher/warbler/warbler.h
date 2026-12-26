@@ -243,7 +243,17 @@ static __attribute__((noinline, minsize)) void wb_read_title(void) {
     if (note) {
         length = wb_append(wb_title, length, sizeof(wb_title), " (");
         length = wb_append(wb_title, length, sizeof(wb_title), note);
-        (void)wb_append(wb_title, length, sizeof(wb_title), ")");
+        length = wb_append(wb_title, length, sizeof(wb_title), ")");
+    }
+    /* A game's details ride along in the song title, as a player's do. */
+    struct look_lines told;
+    if (view != VIEW_CHOICES && view != VIEW_ADD && look_lines(&told, 0)) {
+        length = wb_append(wb_title, length, sizeof(wb_title), " - ");
+        length = wb_append(wb_title, length, sizeof(wb_title), told.who);
+        if (told.what[0]) {
+            length = wb_append(wb_title, length, sizeof(wb_title), " - ");
+            (void)wb_append(wb_title, length, sizeof(wb_title), told.what);
+        }
     }
 }
 
@@ -270,6 +280,7 @@ static __attribute__((noinline, minsize)) void wb_line(int row, const char *text
                                                        u32 color, int lit, int width) {
     int y = WB_ROW_Y + row * WB_ROW_H;
     u32 room = (u32)(width / 12), taken = 0U;
+    if (lit) look_chosen(y - 2, y - 2 + WB_ROW_H);
     if (lit) rectangle(WB_ROW_X - 2, y - 2, width + 4, WB_ROW_H, wb_skin.selected);
     if (right) {
         taken = (u32)string_length(right);
@@ -370,13 +381,17 @@ static __attribute__((noinline, minsize)) void wb_strip(void) {
     wb_eq_shut(wb_back, &wb_skin);
     rectangle(WB_X + 40, WB_UNDER_Y + 4, 400, 20, wb_skin.ground);
     draw_text_limited(WB_X + 48, WB_UNDER_Y + 7, wb_place, 2, wb_skin.text, 24U);
-    if (battery_percent < 0 || battery_percent > 100) return;
+    int end = WB_X + 434;
+    if (battery_percent < 0 || battery_percent > 100 || !bar_battery()) {
+        (void)draw_bar_marks(rectangle, end, WB_UNDER_Y + 5, wb_skin.current);
+        return;
+    }
     if (charging_state == 1) battery[length++] = '+';
     length = append_number(battery, length, (u32)battery_percent);
     battery[length++] = '%';
     battery[length] = 0;
-    draw_text_limited(WB_X + 434 - (int)length * 12, WB_UNDER_Y + 7, battery, 2, wb_skin.current,
-                      length);
+    draw_text_limited(end - (int)length * 12, WB_UNDER_Y + 7, battery, 2, wb_skin.current, length);
+    (void)draw_bar_marks(rectangle, end - (int)length * 12 - 8, WB_UNDER_Y + 5, wb_skin.current);
 }
 
 static __attribute__((noinline, minsize)) void wb_copy(int top, int end) {
@@ -563,7 +578,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     rectangle(at.x + (at.w - title) / 2 - 14, at.y + 10, title + 28, 38, wb_skin.ground);
     draw_text_limited(at.x + (at.w - title) / 2, at.y + 19, v->title, 3, wb_skin.current, 16);
     for (int i = 0; i < v->count; i++) {
-        int y = at.y + 62 + i * 50;
+        int y = at.y + 62 + i * (v->count > 5 ? 46 : 50);
         u32 color = i == v->at ? wb_skin.current : wb_skin.text;
         char number[3] = {(char)('1' + i), '.', 0};
         if (i == v->at) rectangle(at.x + 14, y, at.w - 28, 44, wb_skin.selected);

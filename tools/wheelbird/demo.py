@@ -117,7 +117,7 @@ def make_card(card):
         make_art(art, folder, [(name, f"{name}.{ext[folder]}") for name in names])
     apps = card / "bird-data/Bird/apps"
     apps.mkdir(parents=True)
-    (apps / "installed.tsv").write_text("bird-apps 1\nrow\tscraper\tmanage.content\tSCRAPER\nend\t1\n")
+    (apps / "installed.tsv").write_text("bird-apps 1\nrow\tscraper\tmanage.games\tSCRAPER\nend\t1\n")
 
 
 if __name__ == "__main__":

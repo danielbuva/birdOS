@@ -37,6 +37,7 @@ FOLDERS = {
     "turbografx16--1": "PCE", "wonderswan-color": "WS", "zxs": "ZXS", "pokemon-mini": "POKEMINI",
     "sega-master-system": "MS", "genesis-slash-megadrive": "MD", "sega-cd": "SEGACD",
     "watara-slash-quickshot-supervision": "SUPERVISION",
+    "pc-8800-series": "PC88", "pc-9800-series": "PC98", "c-plus-4": "PLUS4", "cpet": "PET", "appleii": "APPLE2",
 }
 ARCADE = ("FBNEO", "MAME", "CPS1", "CPS2", "CPS3", "NEOGEO")
 
@@ -299,7 +300,8 @@ class Romm:
 
     def attach(self, card, items, titles):
         ids = self.match(card) if titles else {}
-        if titles is None or any(t not in ids for t in titles):
+        # A place of its own (sync_engine.OWN) is no game of the server's, and stays here.
+        if titles is None or any(t not in ids and not card.in_place(t) for t in titles):
             self.learn(card)
             ids = self.match(card)
         found = {}

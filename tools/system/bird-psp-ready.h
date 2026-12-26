@@ -24,12 +24,20 @@ static bool psp_states(void)
     return present(PSP_STATES "/psp/ppsspp-sa");
 }
 
+/* The defaults are a link into the PPSSPP part, which is read-only. Build 21 copied
+ * that link instead of the files: such a card kept no settings and no position. */
+static bool psp_link(void)
+{
+    struct stat st;
+    return !lstat(PSP_FOLDER, &st) && S_ISLNK(st.st_mode);
+}
+
 /* The whole folder or none: a copy that was cut off is never taken for one. */
 static bool psp_first(void)
 {
     int status;
     pid_t pid = spawn((char *const[]){ "/bin/sh", "-c",
-        "rm -rf " PSP_FOLDER ".new && cp -r " PSP_DEFAULTS " " PSP_FOLDER ".new && mv " PSP_FOLDER ".new " PSP_FOLDER, NULL });
+        "rm -rf " PSP_FOLDER ".new && cp -rL " PSP_DEFAULTS " " PSP_FOLDER ".new && mv " PSP_FOLDER ".new " PSP_FOLDER, NULL });
     return pid > 0 && waitpid(pid, &status, 0) == pid && !status;
 }
 
@@ -43,6 +51,8 @@ static bool psp_ready(void)
     };
     size_t used = 0;
     bool same = true;
+    if (psp_link() && unlink(PSP_FOLDER))
+        return false;
     if (!present(PSP_FOLDER) && !psp_first())
         return false;
     if (load(PSP_CONFIG, text, sizeof(text)) < 0)

@@ -1,9 +1,9 @@
 # birdOS release configurator
 
-The [site](../site/index.html) is where a person puts their own birdOS together. No choice
-writes to a device, and a same-origin checksum is **not** a signed installer. The
-[public page](https://danielbuva.github.io/birdOS/) can differ from this checkout. See the
-separate private build and [offline update contract](../docs/OFFLINE_UPDATE.md).
+The [site](../site/index.html) is where a person puts their own birdOS together. Nothing they choose there writes
+to a handheld. A checksum served by the same site does **not** make a download a signed installer. The
+[public page](https://danielbuva.github.io/birdOS/) can differ from the copy in your checkout. Builds are made
+separately and privately, and installed as the [offline update contract](../docs/OFFLINE_UPDATE.md) describes.
 
 For switching from another CFW, the experimental [desktop migration utility](../tools/migration/README.md) separately inventories and verifies user data before a simulated restore. It does not write real media or authenticate production releases.
 
@@ -12,12 +12,20 @@ per-unit variation out of the picker. The [loader](../kernel/uboot-fast/README.m
 detects RAM at every start. SD card power-up and identity checks
 remain live even with the [SD-only slot candidate](../kernel/rocknix/trim/README.md#sd-only-boot-slot-experiment).
 
-## The page as one visit
+## The page, step by step
 
-One HTML file. A long page to scroll (`#flow`): the handheld and its looks, what it plays, a little more (apps, home screen,
-language), the build, bring your games, restart it, what's next. Short texts are one tap away (`#read`): what it does,
-systems, moving, licenses, roadmap, help and its questions. The address after `#` says which place. All of it comes from
-`catalog.json`, `apps.json` and `menu-data.json`.
+One HTML file with a few views; the address after `#` says which. A landing page (what it is, the card
+conversion, a drawn walk through the four phases, the roadmap), a setup welcome (`#setup`), a wizard (`#make-start`,
+`-look`, `-games`, `-apps`, `-prefs`, `-review`, `-ready`), an installation guide (`#install`, `#install-keep-N`,
+`#install-fresh-N`) and short texts (systems, moving, licenses, roadmap, help and its questions). The one handheld
+moves to whichever view shows it. All of it comes from `catalog.json`, `apps.json`, `menu-data.json` and `codes.json`.
+The four phases keep their colors everywhere: configure, prepare, install, play. The page never imitates footage of
+birdOS starting: speed is shown only with real clips and measured numbers.
+
+It describes the first release as it should be. What isn't true yet is in the private note, not on the page.
+The last wizard step shows the short code that birdOS Installer takes (`code.js`), and opened with `#installer=PORT`
+its last button hands the build to the installer on the same computer. `CONVERTER_URL` in `app.js` is the installer's
+address once it is published.
 
 How do I update? lists what somebody who copies files needs: the update file and a file for each theme on the card.
 With the optional `build` number beside `download.release`, each one is a link.
@@ -26,6 +34,7 @@ With the optional `build` number beside `download.release`, each one is a link.
 | --- | --- |
 | `app.js` | The page: draws every part, makes the card, knows the addresses |
 | `build.js` | What a person chose, as a text and a link |
+| `code.js`, `codes.json` | That choice as a short code, and back |
 | `screen.js` | The handheld's screen: the menu, a look that runs, or its clip |
 | `menu.js` | Draws the original menu by the launcher's rules |
 | `live.js` | Which looks run here, their licenses and source |
@@ -42,14 +51,13 @@ Nothing in `site/` is served as it lies there: [pages.yml](../.github/workflows/
 release's files if there is one, builds the looks, runs `publish.py` and puts only its folder online. A new page file goes
 into its `PAGE` list. It also runs when `launcher/`, `apps/` or `tools/look*` change on `main`, since a look's screen may
 have changed with them. A look that can't be built stops it, and the page that is online stays.
-What the page says that isn't true yet is in CLAIMS. Read it before the download goes up.
 
 - **Choices** live in one short text, `#p=standard&add=...`, in the browser and in every shared link.
 - **Every choice works at once** and moves nothing. No message lies over the page, and there is no Undo.
-- **Somebody's link** shows their build and leaves one's own alone until Make it mine or the first change.
+- **Somebody's link** opens the summary with their build and leaves one's own alone until "Change this setup" or the first change.
 - **Old addresses** still work: `OLD` in `app.js`.
-- **Addresses other tools read** keep their place and form: `catalog.json` and `card/` (the [converter](../docs/CONVERTER.md)),
-  `update/newest` and `update/languages` (the handheld).
+- **Addresses other tools read** keep their place and form: `catalog.json`, `codes.json` and `card/` (the
+  [converter](../docs/CONVERTER.md)), `update/newest` and `update/languages` (the handheld).
 
 `test_configurator.py` checks the published files and `test_chooser.py` uses them in a browser; it needs
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` where Playwright's own browser is missing.
@@ -65,7 +73,7 @@ stays complete, so switching something on is one line there.
 | `choices` | The parts a card can leave out, one per packed row of [alpha-parts.py](../tools/system/alpha-parts.py), with the older options each covers |
 | `parts` | `menu`, the [tiles and languages](#home-tiles-and-menu-rows), is on. `background` publishes the files of the [menu background](#menu-background-theme-schema-1). The page has no place for it, nor for `zip`, `add` and `source`, which are off, and it doesn't read `apps`: it shows every app and look |
 | `hidden` | Option and the reason. It leaves the list, the presets and old links |
-| `looks` | For each other menu look (a package with `menu`): `picture` and `clip` (360x240, a few seconds, no sound; `clip` may be empty) in `site/looks/`, `about` in the words of someone using it, `like` (what it reminds of, or empty), `moves` (does it move with no button pressed, `null` until known) `kind` (its group on the page: lists, tiles, cards, tech, places or friends), `tags` (the page's filters: dark, light, calm, colourful, big for large words or pictures, old for one like an old console or computer), `words` (more words search should find it by), `off` (true takes the look out of the gallery, for art that may change; move its files from `site/looks/` to `configurator/held/`, which is not published; to put it back, move them again and drop `off`), `easy` (true for a look made for poor eyes), `ages` (such as `"5 to 7"`) and `measured`, which is `null` until A has timed it, then `menu`, `ready`, `battery` and `memory` as words (the page doesn't show them now). One entry adds a look to the gallery; `python3 configurator/build-catalog.py` after |
+| `looks` | For each other menu look (a package with `menu`): `picture` and `clip` (360x240, a few seconds, no sound; `clip` may be empty) in `site/looks/`, `about` in the words of someone using it, `like` (what it reminds of, or empty), `moves` (does it move with no button pressed, `null` until known) `kind` (its group on the page: lists, tiles, cards, tech, places or friends), `tags` (the page's filters: dark, light, calm, colorful, big for large words or pictures, old for one like an old console or computer), `words` (more words search should find it by), `off` (true takes the look out of the gallery, for art that may change; move its files from `site/looks/` to `configurator/held/`, which is not published; to put it back, move them again and drop `off`), `easy` (true for a look made for poor eyes), `ages` (such as `"5 to 7"`) and `measured`, which is `null` until A has timed it, then `menu`, `ready`, `battery` and `memory` as words (the page doesn't show them now). One entry adds a look to the gallery; `python3 configurator/build-catalog.py` after |
 | `tried` | Options tried on a console with birdOS's own build. The page names the rest as waiting for their first player |
 | `later` | Rows (`apps`, `themes`, `tongues`, `menu-layout`) the handheld can really change after the card is written. The page doesn't use it now |
 
@@ -81,9 +89,8 @@ version online, cut the finished image with
 release named after the build, and set `download`. The workflow copies them to the
 site and `check-card.py` refuses a missing, changed or oversized file.
 
-"Put it on a card" gives the four steps of
-[INSTALL.md](../docs/INSTALL.md). Change both together. On a phone the first button sends the build to
-the computer. Making the card shows its progress, asks before the page is
+The installation guide follows birdOS Installer ([CONVERTER](../docs/CONVERTER.md)). Change both together. On a phone
+the last wizard step sends the build to the computer. Making the card shows its progress, asks before the page is
 closed, and tries a part again after a dropped connection or a server error.
 
 Apps come from `apps/*/app.tsv` ([APPS](../docs/APPS.md)), and from the card's own list once there is one. A
@@ -99,11 +106,11 @@ page never reads GitHub's latest release, so publishing one announces nothing.
 ## Home tiles and menu rows
 
 `build-catalog.py` copies the roots and rows of [menu.tsv](../launcher/menu.tsv) into the
-catalog, so a new row appears here by itself. The page sets the nine tiles. It has no list to leave out
+catalog, so a new row appears here by itself. The page offers Home as Everything, Games or Systems (the `home` key). For Everything it sets the tiles of Home: their order, and any from 2 to 18, Settings and Quit among them. It also sets the button layout, then its style, from `controllers` in the catalog (a new card writes `Bird/state/button-layout` and `button-style` only for what isn't the default). It has no list to leave out
 rows, but a link with `hide` still does, and "What's in it" can bring them back. Both end up in `Bird/state/home-tiles` and `Bird/choices.txt` of the card image
 ([what they mean](../docs/MENU.md#tiles)). The link carries them (`tiles`, `hide`).
 
-- Manage and Quit keep a tile. Updates and Shutdown, and the pages above them, can't be hidden.
+- Settings and Quit keep a tile. Updates and Shutdown, and the pages above them, can't be hidden.
 - A row of a part in `hidden`, such as Wi-Fi, isn't listed.
 - Tested on a host only, like the menu itself. `"menu": false` in `parts` takes it off the page.
 
@@ -260,6 +267,12 @@ and exit to menu.
 | EASYRPG | RPG Maker 2000 and 2003 games | easyrpg | none |
 | SCUMMVM | point-and-click adventures (computers group), its own part that a card can leave out | scummvm | none |
 | ATARIST, X68000, ODYSSEY2, CHANNELF | Atari ST, Sharp X68000, Odyssey 2, Channel F | hatari, px68k, o2em, freechaf | tos.img, keropi/iplrom.dat and cgrom.dat, o2rom.bin, sl31253.bin and sl31254.bin |
+| DAPHNE | Laserdisc | hypseushw | each game's own files in `roms/`, `vldp/` and `framefile/` |
+| APPLE2 | Apple II | applewin | three ROM files in `bios/apple2/`: `Apple2e_Enhanced.rom`, `Apple2e_Enhanced_Video.rom`, `DISK2.rom` |
+| PC88, PC98, X1 | PC-8800, PC-9800, Sharp X1 | quasi88, np2kai, x1 | quasi88/n88.rom for PC-8800; np2kai/bios.rom and np2kai/font.bmp for PC-9800 |
+| VIC20, PLUS4, C128, PET | the other Commodore computers | vice_xvic, vice_xplus4, vice_x128, vice_xpet | none |
+| 3DO | 3DO; only some games run well | opera | panafz10.bin or another 3DO BIOS |
+| J2ME | Java phone games, one .jar each | nano_j2me | none, and no Java |
 
 Cost: the new cores add 29.5 MB uncompressed to the release SYSTEM until the
 lazy pack mount exists. They cost no boot or menu time: the launcher's
@@ -292,7 +305,18 @@ downloaded. Its saves go to the save folder, one folder per game (`easyrpg-saves
 without ICU, so text in Japanese or another non-Latin encoding shows wrong. It ran EasyRPG's own test game
 on a computer, not on a handheld.
 
-Not added: Thomson (the theodore core carries Thomson's ROMs, and no permission
+The eleven cores added on 2026-12-25 (quasi88 to nano_j2me above) add about 25 MB uncompressed, 8 MB packed.
+All cross-compile for the Cortex-A53 with the cloud's gcc and drew something on a PC
+(`tools/cloud/core-try.py`); Opera only loaded, for want of a BIOS. None is built with birdOS's own toolchain
+or tried on a handheld. Neo Geo's home-console (AES) mode needs no core of its own: in a game, Menu + X,
+Core Options, Neo-Geo mode.
+
+Three more are games more than machines, each one folder of its own files, for which the library index leaves
+the empty file the menu lists: Wolfenstein 3D (`ROMS/WOLF/<game>/`, ecwolf), Out Run (`ROMS/OUTRUN/` with the
+arcade ROM files, cannonball) and NScripter visual novels (`ROMS/ONSCRIPTER/<game>/` with a `default.ttf`,
+onscripter).
+
+Not added: SAM Coupé (the only libretro core for it loads no game file, has no sound and saves nothing), Thomson (the theodore core carries Thomson's ROMs, and no permission
 for them was found).
 
 PlayStation uses the 64-bit `pcsx_rearmed`, not ROCKNIX's default
@@ -311,8 +335,7 @@ PlayStation uses the 64-bit `pcsx_rearmed`, not ROCKNIX's default
   e718324). Reported results on the RG34XX-SP: a handful of light games at
   35 to 60 fps, most at 10 to 25 fps, some at 0 to 5 fps in busy scenes. Not
   shippable, and not a good experience on this chip.
-* **3DO, Jaguar, PC-FX, other computers.** In the SYSTEM, but slow on the H700
-  (3DO, Jaguar) or niche. Easy to add the same way if wanted.
+* **Jaguar, PC-FX, BBC Micro.** Probably slow on the H700 (Jaguar) or niche. Easy to add the same way if wanted.
 
 ## Candidate packs (pruned, not offered yet)
 
@@ -519,3 +542,12 @@ request, feature, problem, general feedback). Links prefill the `config` field
 with the page's share link, once there is a build, and `release` with the offered version (GitHub
 issue forms prefill a field from a query parameter named after its `id`).
 Filing an issue needs a GitHub account.
+
+## Short codes
+
+`site/code.js` writes a build as a code to type into the installer: 3 letters for a preset, 5 with a look, 2 more for each further choice.
+The code holds the choices, so nothing is stored on a server. `site/codes.json` numbers every choice and only grows: run
+`configurator/build-codes.py` after adding an app, a look, a part, a menu row, a controller or a language. `test-installer-build.py` compares the cards
+that the page, the link and the code make, byte for byte.
+A new kind of choice (a new key in the link) also needs its key in `site/code.js` and its rules in `converter/build.go`. Until then a
+build with it has no code, so nobody gets a code that forgets a choice.

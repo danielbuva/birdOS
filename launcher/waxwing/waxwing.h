@@ -276,6 +276,7 @@ static void wx_rows(const struct wx_pour *p, int home) {
         int star, x = 34, right = WX_LIST - 24;
         u32 ink = lit ? WX_DARK : muted ? ink_mix(p->deep_low, INK_TEXT, 120U) : INK_TEXT;
         if (!name) continue;
+        if (lit) look_chosen(y - WX_STEP / 2, y + WX_STEP / 2);
         value = ink_row_value(item, &name);
         star = !value && view != VIEW_FAVORITES && is_item_favorite(item);
         if (item >= ITEM_NODE && item < ITEM_SYSTEM) name = ink_title(name, small, sizeof(small));
@@ -361,6 +362,15 @@ static void wx_picture(const struct wx_pour *p) {
         }
     }
     wx_pictured = view << 16 | (view == VIEW_GAMES ? active_system + 1U : 0U);
+}
+
+/* A game's details on a dark pill under its drop, like the status. */
+static void wx_details(void) {
+    struct look_lines details;
+    if (!ink_details(&details)) return;
+    int high = details.what[0] ? 48 : 28;
+    ink_box(WX_HEROX - 124, 368, WX_HEROX + 124, 368 + high, 14, INK_BACK);
+    ink_details_centred(&details, &ink_small, WX_HEROX, 382, 232, INK_TEXT, INK_SOFT);
 }
 
 static void wx_centred(int y, const struct ink_font *font, const char *text, u32 tone, int limit) {
@@ -480,6 +490,7 @@ static void wx_compose(int unused) { /* for the film's cost count */
     if (item != ITEM_NONE && item_name(item)) {
         if (picture) wx_picture(p);
         else wx_hero(item);
+        wx_details();
     }
     if (!count && view != VIEW_MENU) {
         char words[48];

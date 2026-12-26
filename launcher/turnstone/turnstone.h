@@ -56,6 +56,7 @@ static struct {
 /* The letter's eight rows of five points: the mark, then the seven. */
 static void ts_letter_rows(u32 code, u8 *rows) {
     for (u32 i = 0U; i < 8U; i++) rows[i] = 0U;
+    if (bird_key_rows(code, rows)) return;
     if (code == ' ') return;
     if (language_byte((char)code)) {
         if (code < 0x20U && code <= menu_glyphs[0])
@@ -308,15 +309,18 @@ static void ts_route(void) {
     }
 }
 
+static void ts_mark_fill(int x, int y, int w, int h, u32 colour) { ts_box(ts_frame, x / 2, y / 2, (w + 1) / 2, (h + 1) / 2, colour, 256U); }
+
 static void ts_header(void) {
     char text[8];
     int end = 232;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
         end = ts_text_end(end, 2, text, charging_state == 1 ? 0x9be08cU : TS_QUIET) - 6;
     }
+    end = draw_bar_marks(ts_mark_fill, end * 2, 2, TS_QUIET) / 2;
     (void)ts_text(8, 2, ts_title(), TS_WARM, (end - 8) / 6);
     ts_route();
 }
@@ -489,7 +493,7 @@ static void ts_choices(void) {
 /* What the buttons do, along the bottom, and what is queued above it. */
 static int ts_key(int x, const char *button, const char *word) {
     if (x > 204) return x;
-    x = ts_text(x, 150, button, TS_BAR, 1) + 3;
+    x = ts_text(x, 150, bird_key_ascii(button), TS_BAR, 1) + 3;
     return ts_text(x, 150, word, TS_QUIET, (240 - x) / 6) + 9;
 }
 
@@ -507,6 +511,19 @@ static void ts_footer(void) {
         if (selected_can_be_favorite())
             x = ts_key(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
         if (random_scope() != RANDOM_NONE) (void)ts_key(x, "X", menu_word[WORD_RANDOM]);
+    }
+    /* A game's details run along the same strip as the menu's notes. */
+    struct look_lines told;
+    if (pending_launch.kind == PENDING_LAUNCH_NONE && view != VIEW_SEARCH &&
+        view != VIEW_CHOICES && view != VIEW_ADD && !selected_note() && look_lines(&told, 0)) {
+        char line[120];
+        (void)join_facts(line, sizeof(line), told.who, " - ", told.what);
+        /* Too long for the line: the players go first. */
+        if (string_length(line) > 37U)
+            for (u64 i = string_length(line); i && line[i - 1U] != '-'; i--)
+                if (line[i - 1U] == ',') { line[i - 1U] = 0; break; }
+        ts_box(ts_frame, 0, 137, TS_W, 11, 0x1d3a44U, 256U);
+        (void)ts_text(8, 139, line, TS_WARM, 37);
     }
     if (pending_launch.kind != PENDING_LAUNCH_NONE ||
         (view != VIEW_SEARCH && view != VIEW_CHOICES && selected_note())) {

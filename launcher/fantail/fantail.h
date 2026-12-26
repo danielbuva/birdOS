@@ -370,6 +370,9 @@ static void ft_board(u32 hue) {
     int x = FBOARD, w = INK_SW - FBOARD - 8;
     char words[96], small[48];
     if (item == ITEM_NONE || !item_name(item)) return;
+    struct look_lines details;
+    if (ink_details(&details))
+        ink_details_centred(&details, &ink_small, x + w / 2, FRY + 150, w, INK_TEXT, INK_SOFT);
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
         int wide = (int)picture_width, high = (int)picture_height;
         art_draw(ft_scratch.art, picture_width, picture_blocks, picture_width, picture_height);
@@ -621,7 +624,7 @@ static void look_service(void) {
 /* Paint swatches pinned by one rivet: each thing is a strip with a white end,
  * and the chosen one is pulled out further in its full colour. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[QUICK_ROWS] = {0xc4483aU, 0x2d7f6eU, 0xb57a14U, 0x35639eU, 0x77498aU};
+    static const u32 hue[QUICK_ROWS] = {0xc4483aU, 0x2d7f6eU, 0xb57a14U, 0x35639eU, 0x77498aU, 0x4f6d7aU};
     char text[64], digit[2];
     int h = 110 + v->count * 50, x0 = 150, x1 = 570, top = (INK_SH - h) / 2, bottom = top + h;
     ink_into((u32 *)(void *)fb, INK_SW, INK_SH);

@@ -30,7 +30,7 @@ Title, time and spectrum are the song's own, and the equalizer changes the sound
 | L2, R2 | The player's volume |
 | Y | Equalizer: Left and Right pick a slider, Up and Down move it, A on or off, X flat |
 | Select | In order, repeat all, shuffle |
-| Start | Next skin |
+| Start | Every button on one card, also shown at the first start. X there takes the next skin |
 | B | Leave. The music stops |
 
 A closed lid keeps playing. While the panel is off nothing is measured or drawn.
@@ -42,7 +42,7 @@ nothing for it.
 ## Your own skin
 
 Copy a classic skin file (`.wsz`) into `MEDIA/LISTEN/Warbler/` on the card. One skin is used by
-itself; with several, Start goes through them and back to ours. The player turns it into
+itself; with several, Start then X goes through them and back to ours. The player turns it into
 `skin.bin` in its own folder, which the menu reads once applications are ready. Until then the
 menu shows our skin, so **with your own skin the menu changes its look once, shortly after it
 appears**. A new choice reaches the menu when you leave the player.
@@ -75,7 +75,7 @@ player: CPU, battery with the lid shut and open, and whether the bars are in tim
 Not legal advice. All art and code are ours. Nothing of Winamp is used: no code (its published
 source may not be reused), no picture, font or default skin, and not its name on screen.
 
-* **Look and layout.** Three stacked windows of these sizes are recognisably Winamp's, whose
+* **Look and layout.** Three stacked windows of these sizes are recognizably Winamp's, whose
   owner may claim the trade dress.
 * **Skin format.** We read the file layout so a person can use a file they have. Skins belong to
   their makers, and many copy other people's art. **Ship none without the right to.**

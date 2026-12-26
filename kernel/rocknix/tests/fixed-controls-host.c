@@ -13,7 +13,7 @@
 #include <unistd.h>
 
 /* The program below brings Linux flag values. This is the host's own. */
-enum { HOST_APPEND = O_WRONLY | O_CREAT | O_APPEND };
+enum { HOST_APPEND = O_WRONLY | O_CREAT | O_APPEND, HOST_CREAT = O_CREAT };
 
 #define timespec bird_timespec
 #define pollfd bird_pollfd
@@ -196,7 +196,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     if (number == 56 && fake_panel[0]) {
         char path[128];
         int fd = open(panel_path((const char *)a1, path, sizeof(path)),
-                      (int)a2 & O_ACCMODE);
+                      ((int)a2 & O_ACCMODE) | ((int)a2 & O_CREAT ? HOST_CREAT : 0), 0600);
         return fd < 0 ? -ENOENT_LINUX : fd;
     }
     if (number == 48 && !strcmp((const char *)a1, SWITCH_ENABLED)) {
@@ -215,12 +215,15 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         /* One line per datagram, also from a detached process. */
         static const unsigned char udp[16] = {2, 0, 55355 >> 8, 55355 & 255, 127, 0, 0, 1};
         static const char name[] = "\1\0\0bird-kiosk-osd";
+        static const char menu[] = "\1\0\0bird-menu-level";
         char path[128], line[64];
         int length, fd;
+        int to_menu = fake_family == 1 && a5 == 18 && !memcmp((void *)a4, menu, 18);
         int known = fake_family == 2 ? a5 == 16 && !memcmp((void *)a4, udp, 16)
-                                     : a5 == 17 && !memcmp((void *)a4, name, 17);
+                                     : to_menu || (a5 == 17 && !memcmp((void *)a4, name, 17));
         if (!known || a3 != MSG_DONTWAIT) return -EBADF_LINUX;
-        length = snprintf(line, sizeof(line), "%d<%.*s>", fake_family, (int)a2, (char *)a1);
+        length = snprintf(line, sizeof(line), "%d<%s%.*s>", fake_family, to_menu ? "menu " : "",
+                          (int)a2, (char *)a1);
         fd = open(panel_path("/sent", path, sizeof(path)), HOST_APPEND, 0600);
         if (fd < 0 || write(fd, line, (size_t)length) != length || close(fd)) abort();
         return a2;
@@ -233,8 +236,9 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         if (!strcmp((const char *)a0, VOLUME_PROGRAM)) {
             if (fake_worker == 1) return -ENOENT_LINUX;
             snprintf(command, sizeof(command),
-                     "sleep .1; printf 'x=1\\naudio.volume=%s\\n' >%s/system.cfg; exit %d",
-                     !strcmp(args[1], "up") ? "45" : "35", fake_panel, fake_worker);
+                     "sleep .1; [ %d = 0 ] && printf 'x=1\\naudio.volume=%s\\n' >%s/system.cfg; exit %d",
+                     fake_worker, !strcmp(args[1], "up") ? "45" : "35", fake_panel,
+                     fake_worker);
         } else if (!strcmp((const char *)a0, OSD_PROGRAM))
             snprintf(command, sizeof(command), "printf '[%s]' >>%s/sent", args[1], fake_panel);
         else if (!strcmp((const char *)a0, CLIP_PROGRAM))
@@ -598,16 +602,16 @@ int main(int argc, char **argv) {
     munmap(fake_switched, sizeof(int));
     fake_switched = 0;
 
-    ok &= check(bird_brightness_step(125, 2499, -1) == 75,
+    ok &= check(bird_brightness_step(125, 2499, -1, 5) == 75,
                 "five-percent brightness did not step down to three percent");
-    ok &= check(bird_brightness_step(75, 2499, -1) == 25,
+    ok &= check(bird_brightness_step(75, 2499, -1, 5) == 25,
                 "three-percent brightness did not step down to one percent");
-    ok &= check(bird_brightness_step(25, 2499, -1) == 25,
+    ok &= check(bird_brightness_step(25, 2499, -1, 5) == 25,
                 "one-percent brightness did not remain lit");
-    ok &= check(bird_brightness_step(25, 2499, 1) == 75 &&
-                    bird_brightness_step(75, 2499, 1) == 125,
+    ok &= check(bird_brightness_step(25, 2499, 1, 5) == 75 &&
+                    bird_brightness_step(75, 2499, 1, 5) == 125,
                 "low-end brightness up ladder is not reversible");
-    ok &= check(bird_brightness_step(2499, 2499, 1) == 2499,
+    ok &= check(bird_brightness_step(2499, 2499, 1, 5) == 2499,
                 "maximum brightness was not clamped");
 
     ok &= check(spawn_action("/usr/bin/true", 0, 0) == SPAWN_DISPATCHED,
@@ -687,12 +691,33 @@ int main(int argc, char **argv) {
     queue_power_suspend(&suspend);
     ok &= check(suspend.pending_suspend == PENDING_SUSPEND_NONE,
                 "second queued power edge did not cancel the toggle");
-    queue_lid_suspend(&suspend, 1);
+    queue_lid_suspend(&suspend);
     ok &= check(suspend.pending_suspend == PENDING_SUSPEND_LID_CLOSE,
                 "resume coordinator did not retain lid close");
-    queue_lid_suspend(&suspend, 0);
-    ok &= check(suspend.pending_suspend == PENDING_SUSPEND_NONE,
-                "lid open did not cancel pending lid close");
+    queue_power_suspend(&suspend);
+    ok &= check(suspend.pending_suspend == PENDING_SUSPEND_LID_CLOSE,
+                "a press behind the shut lid took its sleep away");
+    {
+        struct input_event lid = {.type = EV_SW, .code = SW_LID};
+
+        fake_trace_snapshot = 1;
+        fake_standby_state = 1;
+        fake_trace_clock_ns = 5000000000UL;
+        suspend.resume_in_flight = 1;
+        suspend.resume_deadline_ns = 1;
+        handle_lid(&lid, &suspend);
+        ok &= check(suspend.pending_suspend == PENDING_SUSPEND_NONE &&
+                        suspend.resume_deadline_ns == 5000000000UL + RESUME_READY_TIMEOUT_NS,
+                    "a wake under way swallowed the lid's open");
+        lid.value = 1;
+        handle_lid(&lid, &suspend);
+        process_resume_transition(&suspend);
+        ok &= check(suspend.resume_in_flight &&
+                        suspend.pending_suspend == PENDING_SUSPEND_LID_CLOSE,
+                    "a lid shut during a wake did not wait for it");
+        fake_standby_state = 0;
+        fake_trace_snapshot = 0;
+    }
 
     suspend.resume_in_flight = 1;
     suspend.pending_suspend = PENDING_SUSPEND_LID_CLOSE;
@@ -870,6 +895,7 @@ int main(int argc, char **argv) {
         ok &= check(mkdir(fake_panel, 0700) == 0, "no panel directory");
         put_level("/max_brightness", 2499);
         put_level("/brightness", 25);
+        put_text("/system.cfg", "audio.volume=50\n");
         put_level(MENU_DIM_RECORD, 1250);
         keys.menu_held = 1;
         handle_volume(&press, &keys);
@@ -900,25 +926,63 @@ int main(int argc, char **argv) {
                     "a volume key took Menu for held");
         keys.menu_held = 0;
         fake_menu_down = -1;
-        ok &= check(shown(""), "a key at the menu started a message");
+        /* With no game the menu hears each level. */
+        ok &= check(shown("1<menu Brightness 45\n>1<menu Volume 45\n>1<menu Volume 40\n>"
+                          "1<menu Brightness 3\n>1<menu Volume 35\n>"),
+                    "the levels the menu was told at its keys");
 
-        /* The program that owns the screen gets the level that now holds. */
+        /* The program that owns the screen gets the new level with the press,
+         * before the worker has saved it. The card is read once: later presses
+         * step from the level last shown, whatever the file says meanwhile.
+         * The pauses let earlier workers finish writing it. */
         fake_worker = 0;
+        usleep(300000);
+        put_text("/system.cfg", "audio.volume=40\n");
+        volume_known = 0;
         put_text(OSD_TARGET, "kiosk\n");
         run_volume(1);
         ok &= check(shown("1<Volume 45\n>"), "kiosk volume message");
         put_text(OSD_TARGET, "retroarch\n");
+        usleep(300000);
+        put_text("/system.cfg", "audio.volume=10\n");
+        run_volume(1);
+        ok &= check(shown("2<BIRD_LEVEL Volume 50>"), "a second press read the card again");
         run_volume(-1);
-        ok &= check(shown("2<SHOW_MSG Volume: 35%>"), "RetroArch volume message");
-        fake_worker = 3;
+        ok &= check(shown("2<BIRD_LEVEL Volume 45>"), "RetroArch volume message");
+        usleep(300000);
+        put_text("/system.cfg", "audio.volume=100\n");
+        volume_known = 0;
         run_volume(1);
-        ok &= check(shown("2<SHOW_MSG Volume: 45%>"), "a failed worker hid the level");
-        fake_worker = 1;
+        ok &= check(shown("2<BIRD_LEVEL Volume 100>"), "the bar went past the top");
+        usleep(300000);
+        put_text("/system.cfg", "audio.volume=0\n");
+        volume_known = 0;
+        run_volume(-1);
+        ok &= check(shown("2<BIRD_LEVEL Volume 0>"), "the bar went past the bottom");
+        /* A failed change ends at the level that holds, and so does the next
+         * press: a worker that ran and failed, then one that cannot start. */
+        usleep(300000);
+        put_text("/system.cfg", "audio.volume=40\n");
+        volume_known = 0;
+        for (fake_worker = 3; fake_worker > 0; fake_worker -= 2) {
+            run_volume(1);
+            ok &= check(shown("2<BIRD_LEVEL Volume 45>2<BIRD_LEVEL Volume 40>"),
+                        "a failed change left its level on the bar");
+            run_volume(1);
+            ok &= check(shown("2<BIRD_LEVEL Volume 45>2<BIRD_LEVEL Volume 40>"),
+                        "a press stepped from a level that never came");
+        }
+        fake_worker = 0;
+        /* No game: the menu is told. */
+        put_text(OSD_TARGET, "none\n");
+        put_text("/system.cfg", "audio.volume=60\n");
+        volume_known = 0;
         run_volume(1);
-        ok &= check(shown(""), "a missing worker showed a level");
+        ok &= check(shown("1<menu Volume 65\n>"), "the menu was not told");
+        put_text(OSD_TARGET, "retroarch\n");
         fake_worker = 0;
         run_brightness(1);
-        ok &= check(shown("2<SHOW_MSG Brightness: 10%>"), "RetroArch brightness message");
+        ok &= check(shown("2<BIRD_LEVEL Brightness 10>"), "RetroArch brightness message");
         put_text(OSD_TARGET, "kiosk\n");
         put_level("/brightness", 2499);
         run_brightness(1);
@@ -929,9 +993,9 @@ int main(int argc, char **argv) {
         put_text(OSD_TARGET, "kiosk2\n");
         fake_sway = 1;
         run_brightness(-1);
-        ok &= check(shown("[brightness]"), "Sway brightness helper");
+        ok &= check(shown("1<menu Brightness 1\n>[brightness]"), "Sway brightness helper");
         run_volume(1);
-        ok &= check(shown("[volume]"), "Sway volume helper");
+        ok &= check(shown("1<menu Volume 70\n>[volume]"), "Sway volume helper");
         fake_sway = 0;
 
         /* Menu alone opens the in-game menu. */
@@ -990,6 +1054,62 @@ int main(int argc, char **argv) {
             pad_at(&menu, 11200, BTN_MODE, 0);
             ok &= check(shown("[clip]"), "Menu and B did not keep the clip");
             fake_clip = 0;
+            /* Menu and X: the D-pad is the left stick (docs/DPAD_STICK.md). */
+            u64 stick = 9;
+            put_text(DPAD_STICK, "0\n");
+            put_text(OSD_TARGET, "retroarch\n");
+            pad_at(&menu, 12000, BTN_MODE, 1);
+            pad_at(&menu, 12100, BTN_X, 1);
+            pad_at(&menu, 12150, BTN_X, 0);
+            ok &= check(shown("2<SHOW_MSG D-PAD: LEFT STICK>") && read_number(DPAD_STICK, &stick) && stick == 1,
+                        "Menu and X in RetroArch");
+            put_text(OSD_TARGET, "kiosk\n");
+            pad_at(&menu, 12200, BTN_X, 1);
+            pad_at(&menu, 12300, BTN_MODE, 0);
+            ok &= check(shown("1<SAY D-PAD: BUTTONS\n>") && read_number(DPAD_STICK, &stick) && stick == 0,
+                        "Menu and X under the kiosk, and no menu after it");
+            forget(OSD_TARGET);
+            pad_at(&menu, 12400, BTN_MODE, 1);
+            pad_at(&menu, 12500, BTN_X, 1);
+            pad_at(&menu, 12600, BTN_MODE, 0);
+            ok &= check(shown("") && read_number(DPAD_STICK, &stick) && stick == 0, "Menu and X at the main menu");
+            forget(DPAD_STICK);
+        }
+        /* A second tap soon after the first: the in-game menu that was asked
+         * for is to become the switcher, and no other one opens. */
+        {
+            struct control_state menu = {0};
+            put_text(OSD_TARGET, "kiosk\n");
+            forget(MENU_TWICE);
+            fake_switch = 1;
+            pad_at(&menu, 1000, BTN_MODE, 1);
+            pad_at(&menu, 1100, BTN_MODE, 0);
+            ok &= check(shown("1<MENU\n>") && get_level(MENU_TWICE) == -1, "one tap said twice");
+            pad_at(&menu, 1449, BTN_MODE, 1);
+            pad_at(&menu, 1550, BTN_MODE, 0);
+            ok &= check(shown("") && get_level(MENU_TWICE) >= 0, "a double tap");
+            /* A third is a first one again. */
+            forget(MENU_TWICE);
+            pad_at(&menu, 1600, BTN_MODE, 1);
+            pad_at(&menu, 1700, BTN_MODE, 0);
+            ok &= check(shown("1<MENU\n>") && get_level(MENU_TWICE) == -1, "a tap after a double tap");
+            /* Too late, another button between, or no trial file: as before. */
+            pad_at(&menu, 2051, BTN_MODE, 1);
+            pad_at(&menu, 2100, BTN_MODE, 0);
+            ok &= check(shown("1<MENU\n>") && get_level(MENU_TWICE) == -1, "a slow second tap");
+            pad_at(&menu, 2150, BTN_SELECT, 1);
+            pad_at(&menu, 2200, BTN_MODE, 1);
+            pad_at(&menu, 2250, BTN_MODE, 0);
+            pad_at(&menu, 2300, BTN_SELECT, 0);
+            (void)shown("");
+            ok &= check(get_level(MENU_TWICE) == -1, "Menu with Select said twice");
+            fake_switch = 0;
+            pad_at(&menu, 3000, BTN_MODE, 1);
+            pad_at(&menu, 3100, BTN_MODE, 0);
+            pad_at(&menu, 3200, BTN_MODE, 1);
+            pad_at(&menu, 3300, BTN_MODE, 0);
+            ok &= check(shown("1<MENU\n>1<MENU\n>") && get_level(MENU_TWICE) == -1,
+                        "a double tap without the trial file");
         }
         {
             static const struct { const char *text; u64 level; } saved[] = {
@@ -1015,6 +1135,55 @@ int main(int argc, char **argv) {
             }
             forget(SETTINGS);
             ok &= check(saved_volume() == 50, "a missing settings file");
+        }
+        {
+            /* The chosen step sizes (docs/MENU.md). */
+            static const struct { const char *text; unsigned step; } said[] = {
+                {"2", 2}, {"10\n", 10}, {"10  ", 10}, {"", 5}, {"5", 5},
+                {"20", 5}, {"1", 5}, {"junk", 5},
+            };
+            _Alignas(4) unsigned char record[32] = {0};
+            u32 *head = (u32 *)(void *)record;
+            for (step = 0; step < sizeof(said) / sizeof(*said); step++)
+                ok &= check(bird_step_of(said[step].text, (long)strlen(said[step].text)) ==
+                                said[step].step, "a step size's word");
+            ok &= check(bird_brightness_step(1250, 2500, 1, 10) == 1500 &&
+                            bird_brightness_step(1250, 2500, -1, 2) == 1200 &&
+                            bird_brightness_step(200, 2500, -1, 10) == 125 &&
+                            bird_brightness_step(125, 2500, 1, 2) == 175,
+                        "brightness with a chosen step");
+            /* No card yet: nothing watched, 5. */
+            step_watch = 0;
+            input_watch_fd = 90;
+            fake_inotify_add_result = -EBADF_LINUX;
+            watch_steps();
+            ok &= check(!step_watch && volume_step == 5, "steps without a card");
+            put_text("/volume-step", "2");
+            put_text("/brightness-step", "10");
+            fake_inotify_add_result = 2;
+            watch_steps();
+            ok &= check(step_watch == 2 && volume_step == 2 && brightness_step == 10,
+                        "steps were not read with the card");
+            /* Another file of the folder is not a reason to read. */
+            put_text("/volume-step", "10");
+            head[0] = 2;
+            head[1] = IN_MOVED_TO;
+            head[3] = 16;
+            strcpy((char *)record + 16, "resume");
+            note_steps(record, sizeof(record));
+            ok &= check(volume_step == 2, "read again for another file");
+            strcpy((char *)record + 16, "volume-step");
+            note_steps(record, sizeof(record));
+            ok &= check(volume_step == 10, "a changed step was not read");
+            forget("/volume-step");
+            forget("/brightness-step");
+            head[1] = IN_DELETE;
+            note_steps(record, sizeof(record));
+            ok &= check(volume_step == 5 && brightness_step == 5, "a removed step file");
+            head[1] = IN_IGNORED;
+            note_steps(record, sizeof(record));
+            ok &= check(!step_watch, "a pulled card kept its watch");
+            input_watch_fd = -1;
         }
         forget(OSD_TARGET);
         forget("/brightness");

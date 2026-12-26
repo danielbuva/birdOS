@@ -310,7 +310,7 @@ def bird_image(work):
     (data/"Bird/runtime/v1/packs").mkdir()
     for part in ("koreader", "ppsspp", "scummvm", "ds"):
         (data/f"Bird/runtime/v1/packs/{part}.birdpack").write_bytes(rng.randbytes(300_000))
-    for name, size in (("choices.txt", 4096), ("state/home-tiles", 128)):
+    for name, size in (("choices.txt", 4096), ("state/home-tiles", 128), *((f"state/{file}", 16) for _, file in card_parts.WORDS)):
         (data/"Bird"/name).write_bytes(b" "*(size-1) + b"\n")
     assemble_files(work, geometry("A", (144 + 2048)*2048), work/"birdos.img", host_fs=True, grow=True)
     return work/"birdos.img"
@@ -367,7 +367,7 @@ def as_the_page(work, app, bird):
     """Leaving parts out gives the very card that site/compose.js makes."""
     page = work/"page"
     catalog = json.loads((page/"catalog.json").read_text())
-    catalog["presets"] = []
+    catalog["presets"] = [{"id": "standard", "options": []}]
     (page/"catalog.json").write_text(json.dumps(catalog))
     card_parts.split(bird, page/"card2", "v1", "Bird/runtime/v1/packs", "Bird/choices.txt", "Bird/state/home-tiles")
     shutil.rmtree(page/"card")

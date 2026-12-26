@@ -25,11 +25,13 @@ with a counter on every instruction of the locked part ([check-bird-boot.py](../
 
 ## What the map found
 
+**This page is the map of `da698e313fec`, which will not be locked.** A second review found faults in it. The repairs are on `main`, in no loader file yet, and change the rows about the count, the first stage's fourth start and U-Boot ([rule](LOADER_LOCK.md#how-a-chain-of-failed-starts-ends)). The map is made again for the next file.
+
 **A crash in the locked part's own read came back for ever.** Before the split, a start after an unfinished one went to U-Boot at once. Now it first looks for the selector and `START`, and the count stands still until that is done.
 An exception or an endless loop there (a program error that only a certain card shows) restarted into the same read, twice a second, and U-Boot never had its turn. Shown with a planted fault. No card is known that causes it.
 
 Repaired in 76b4c0971, for the ordinary read, the spare's and U-Boot's: the word says how many starts in a row ended in such a read. **After two, straight to U-Boot. After three more in U-Boot's own read, the light blinks**, and the word is cleared,
-so the next switch-on has all tries again. A read that fails is an error and no crash, and is counted as before. [lock-crash.c](../tools/loader-model/lock-crash.c) lets each of the seven reads crash at every start, once, or twice:
+so the next switch-on has all tries again. A read that fails is an error and no crash, and is counted as before. A test let each of the seven reads crash at every start, once, or twice ([chain.c](../kernel/bird-boot/check/chain.c) does now):
 2.2 million rows of starts, at most 11 long, none without an end.
 
 ## Where each failure ends
@@ -104,5 +106,7 @@ It may come back to the locked part or restart. The [agreement](LOADER_LOCK.md#t
 ## Open
 
 - [The model](../tools/loader-model/README.md) has the three crashes of the locked part in it and agrees: at most 12 starts without a person.
-- The emulated screen said twice, in some 400 starts, that U-Boot's first command came 2 ms too early after its reset. U-Boot waits by the clock and reads right, and 81 repeats with the emulator's clock written down beside it were all clean.
-  So the cause isn't known, and nobody looks for it now. Each time it was U-Boot's part, which is on every unit today.
+- The emulated screen says now and then that a command came too early after its reset. **It isn't the loader's.** 370 repeats with every wait written down (2026-12-26): 3 of 340 beside two other emulators
+  waited 8.7 to 9.7 ms instead of 10, and none of 30 alone, where the shortest was 13.8. Each time Linux's own screen driver was waiting, which does so only if the loader left the screen alone. It counts Linux's ticks,
+  and a busy emulator delivers those late, so the wait begins with an old tick. A handheld could cut it short by as much as its ticks are late, for which interrupts would have to be off that long.
+  Linux's own driver for the original screen's chip waits only 5 ms there, so 5 are to spare. The revised screen's chip isn't known.

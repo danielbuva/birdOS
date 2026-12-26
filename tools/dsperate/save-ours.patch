@@ -1,0 +1,219 @@
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index edc9f52f..6e734c63 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -450,6 +450,8 @@ std::string prestate_bak(const std::string& path);
+ bool g_keep_first_save = false;   // emu.keep_first_save
+ bool g_save_theirs = true;        // the save file on disk is not one this program wrote, as far as it can tell (save_mark.h)
+ 
++std::string g_our_save;           // KEY.saved beside the positions (save_mark.h), for emu.keep_first_save
++
+ bool load_save(NDS& nds, const std::string& path) {
+   const ds::sdl::OffRealtime off_rt;
+   g_dsv_footer.clear();
+@@ -525,7 +527,7 @@ bool take_save(NDS& nds, ds::sdl::SaveWriter& writer) {
+ bool write_save_behind(NDS& nds, const std::string& path, ds::sdl::SaveWriter& writer) {
+   if (!nds.cart || nds.cart->sram().empty()) return true;
+   const bool keep = nds.cart->sram_from_state();
+-  if (!writer.start(path, save_image(nds), keep ? prestate_bak(path) : std::string(), keep, g_keep_first_save && g_save_theirs)) return false;
++  if (!writer.start(path, save_image(nds), keep ? prestate_bak(path) : std::string(), keep, g_keep_first_save && g_save_theirs, g_keep_first_save ? g_our_save : std::string())) return false;
+   g_save_theirs = false;
+   if (keep) std::fprintf(stderr, "save: the game writes its save after a state was loaded; the file it replaces is kept as %s\n", prestate_bak(path).c_str());
+   nds.cart->clear_sram_from_state();
+@@ -538,13 +540,14 @@ void write_save(NDS& nds, const std::string& path) {
+   const bool keep = nds.cart->sram_from_state();
+   std::string err;
+   const std::vector<u8> out = save_image(nds);
+-  if (g_keep_first_save && g_save_theirs && !ds::sdl::keep_first_copy(path, err)) std::fprintf(stderr, "save: no copy of the first save: %s\n", err.c_str());
++  if (g_keep_first_save && g_save_theirs && !ds::sdl::keep_first_copy(path, g_our_save, err)) std::fprintf(stderr, "save: no copy of the first save: %s\n", err.c_str());
+   err.clear();
+   if (!ds::sdl::replace_save(path, out, err, keep ? prestate_bak(path) : std::string())) {
+     std::fprintf(stderr, "save: %s\n", err.c_str());
+     g_save_failed = "GAME SAVE NOT WRITTEN";
+     return;
+   }
++  if (g_keep_first_save) ds::sdl::note_our_save(g_our_save, path, out, false);
+   g_save_theirs = false;
+   if (keep) std::fprintf(stderr, "save: the game wrote its save after a state was loaded; the file it replaced is kept as %s\n", prestate_bak(path).c_str());
+   nds.cart->clear_sram_from_state();
+@@ -1074,6 +1077,7 @@ void Session::open(NDS& nds, const ds::sdl::Config& cfg, const std::string& rom,
+   states_dir = cfg.str("paths.states", rom_dir);
+   shots_dir = cfg.str("paths.screenshots", states_dir);
+   g_state_key = state_key_for(nds, states_dir, rom_path);
++  g_our_save = states_dir + "/" + g_state_key + ".saved";
+   sav = save_arg ? std::string(save_arg) : save_path(rom_path, cfg.str("paths.saves"));
+   sav_pinned = save_arg != nullptr;
+   game_ini.clear();
+diff --git a/src/frontend/sdl/save_mark.h b/src/frontend/sdl/save_mark.h
+index 32d632e6..a6fc7298 100644
+--- a/src/frontend/sdl/save_mark.h
++++ b/src/frontend/sdl/save_mark.h
+@@ -12,6 +12,9 @@
+ // 2. The other emulator's save as it was before we first wrote over it stays
+ //    beside it, once. A save that we made is not kept: the mark also says
+ //    whether the file was ours, so the copy waits for the other's first one.
++//    A session that ended without a position (power lost, or none kept) leaves
++//    no such mark. So the hash of the last save we wrote stands in a file of
++//    its own beside the positions, KEY.saved.
+ #pragma once
+ 
+ #include "core/safe_file.h"
+@@ -49,10 +52,8 @@ inline bool read_whole(const std::string& path, std::vector<u8>& out) {
+   return !bad;
+ }
+ 
+-inline SaveMark mark_save(const std::string& path) {
+-  std::vector<u8> data;
++inline SaveMark mark_data(const std::vector<u8>& data) {
+   SaveMark m;
+-  if (!read_whole(path, data)) { if (errno == ENOENT) m.kind = SaveMark::None; return m; }
+   m.kind = SaveMark::File;
+   m.size = data.size();
+   m.hash = 0xCBF29CE484222325ull;   // FNV-1a
+@@ -60,6 +61,39 @@ inline SaveMark mark_save(const std::string& path) {
+   return m;
+ }
+ 
++inline SaveMark mark_save(const std::string& path) {
++  std::vector<u8> data;
++  SaveMark m;
++  if (!read_whole(path, data)) { if (errno == ENOENT) m.kind = SaveMark::None; return m; }
++  return mark_data(data);
++}
++
++inline std::string first_copy_name(const std::string& save) { return save + ".first"; }
++
++// `ours` is KEY.saved, empty for none. It is written after the save, so it never holds
++// one up, and losing it costs no more than a copy too many.
++// Nothing to note once the other's save has its copy: no question is left to answer.
++inline void note_our_save(const std::string& ours, const std::string& save, const std::vector<u8>& data, bool to_card) {
++  struct stat st;
++  if (ours.empty() || ::lstat(first_copy_name(save).c_str(), &st) == 0) return;
++  const SaveMark m = mark_data(data);
++  char line[64];
++  const int n = std::snprintf(line, sizeof line, "%llu %016llx\n", static_cast<unsigned long long>(m.size), static_cast<unsigned long long>(m.hash));
++  std::string err;
++  if (to_card) { write_file_atomic(ours, reinterpret_cast<const u8*>(line), static_cast<size_t>(n), err); return; }
++  if (std::FILE* f = std::fopen(ours.c_str(), "wb")) { std::fwrite(line, 1, static_cast<size_t>(n), f); std::fclose(f); }
++}
++
++inline bool is_our_save(const std::string& ours, const std::vector<u8>& data) {
++  std::FILE* f = ours.empty() ? nullptr : std::fopen(ours.c_str(), "rb");
++  if (!f) return false;
++  unsigned long long size = 0, hash = 0;
++  const bool got = std::fscanf(f, "%llu %llx", &size, &hash) == 2;
++  std::fclose(f);
++  const SaveMark m = mark_data(data);
++  return got && m.size == size && m.hash == hash;
++}
++
+ // The mark is the state's last chunk, so it is read from the file's end without the machine.
+ constexpr char SAVE_MARK_TAG[5] = "SAVF";
+ constexpr size_t SAVE_MARK_BYTES = 8 + 3 * sizeof(u64);
+@@ -83,12 +117,11 @@ inline bool read_save_mark(const std::string& state, SaveMark& m) {
+   return r.ok();
+ }
+ 
+-inline std::string first_copy_name(const std::string& save) { return save + ".first"; }
+-
+ // Before the first write of ours over another's save: a copy of it, on the card
+ // before anything touches the original. Never replaced, and nothing to do for a save
+-// that does not exist yet. False: there is a save and it could not be copied.
+-inline bool keep_first_copy(const std::string& save, std::string& err) {
++// that does not exist yet or that is ours after all. False: there is a save and it
++// could not be copied.
++inline bool keep_first_copy(const std::string& save, const std::string& ours, std::string& err) {
+   const std::string kept = first_copy_name(save);
+   struct stat st;
+   if (::lstat(kept.c_str(), &st) == 0) return true;
+@@ -98,7 +131,7 @@ inline bool keep_first_copy(const std::string& save, std::string& err) {
+     err = "cannot read " + save + ": " + std::strerror(errno);
+     return false;
+   }
+-  return write_file_atomic(kept, data.data(), data.size(), err);
++  return is_our_save(ours, data) || write_file_atomic(kept, data.data(), data.size(), err);
+ }
+ 
+ // The save that is being replaced stays as `kept`: a copy, so that the save is
+diff --git a/src/frontend/sdl/save_writer.h b/src/frontend/sdl/save_writer.h
+index 0786ff44..1a549416 100644
+--- a/src/frontend/sdl/save_writer.h
++++ b/src/frontend/sdl/save_writer.h
+@@ -46,11 +46,12 @@ public:
+   }
+ 
+   // False while the last write is running or its result has not been taken.
+-  bool start(std::string path, std::vector<u8> data, std::string keep_as, bool from_state, bool keep_first = false) {
++  bool start(std::string path, std::vector<u8> data, std::string keep_as, bool from_state, bool keep_first = false, std::string ours = {}) {
+     {
+       std::lock_guard<std::mutex> lk(m_);
+       if (state_ != Idle) return false;
+       path_ = std::move(path); data_ = std::move(data); keep_as_ = std::move(keep_as); keep_first_ = keep_first;
++      ours_ = std::move(ours);
+       result_ = Result{true, from_state, keep_first, {}};
+       state_ = Queued;
+     }
+@@ -90,8 +91,9 @@ private:
+       if (state_ != Queued) return;
+       lk.unlock();   // path_, data_ and keep_as_ are this thread's until Done
+       std::string err;
+-      if (keep_first_ && !keep_first_copy(path_, err)) std::fprintf(stderr, "save: no copy of the first save: %s\n", err.c_str());
++      if (keep_first_ && !keep_first_copy(path_, ours_, err)) std::fprintf(stderr, "save: no copy of the first save: %s\n", err.c_str());
+       const bool ok = replace_save(path_, data_, err, keep_as_);
++      if (ok) note_our_save(ours_, path_, data_, true);
+       std::vector<u8>().swap(data_);
+       lk.lock();
+       result_.ok = ok;
+@@ -106,7 +108,7 @@ private:
+   std::thread thread_;
+   State state_ = Idle;
+   bool quit_ = false, keep_first_ = false;
+-  std::string path_, keep_as_;
++  std::string path_, keep_as_, ours_;
+   std::vector<u8> data_;
+   Result result_;
+ };
+diff --git a/tests/save_mark_test.cpp b/tests/save_mark_test.cpp
+index 8e551fdb..8389a95c 100644
+--- a/tests/save_mark_test.cpp
++++ b/tests/save_mark_test.cpp
+@@ -67,7 +67,7 @@ int main() {
+   fs::remove(sav); fs::remove(bak);
+ 
+   // The first copy: none for a save that is not there yet, then once and never again.
+-  CHECK(keep_first_copy(sav, err) && !fs::exists(first));
++  CHECK(keep_first_copy(sav, "", err) && !fs::exists(first));
+   {
+     SaveWriter w; SaveWriter::Result r;
+     const auto put = [&](ds::u8 v, const std::string& keep) { CHECK(w.start(sav, Bytes(8192, v), keep, false, true)); w.wait(); CHECK(w.take(r) && r.ok); };
+@@ -78,9 +78,29 @@ int main() {
+     CHECK(read(first) == Bytes(8192, 1) && read(sav) == Bytes(8192, 3) && read(bak) == Bytes(8192, 2));
+   }
+   fs::remove(first); fs::create_directory(sav + ".first.tmp");   // it cannot be made: said, and nothing half made
+-  CHECK(!keep_first_copy(sav, err) && !err.empty() && !fs::exists(first));
++  CHECK(!keep_first_copy(sav, "", err) && !err.empty() && !fs::exists(first));
+   fs::remove(sav + ".first.tmp");
+ 
++  // A session that ended without a position: the save on the card is still known to be ours, so the
++  // copy waits for the other emulator's.
++  {
++    const std::string ours = (dir / "KEY.saved").string();
++    SaveWriter w; SaveWriter::Result r;
++    const auto put = [&](ds::u8 v) { CHECK(w.start(sav, Bytes(8192, v), "", false, true, ours)); w.wait(); CHECK(w.take(r) && r.ok); };
++    fs::remove(sav);
++    put(5); CHECK(fs::exists(ours) && !fs::exists(first));      // nothing was there
++    put(6); CHECK(!fs::exists(first));                          // a new session over our own save
++    note_our_save(ours, sav, read(sav), false);                 // as on leaving
++    put(7); CHECK(!fs::exists(first));
++    write(sav, Bytes(8192, 70));                                // now the other one saved
++    put(8); CHECK(read(first) == Bytes(8192, 70) && read(sav) == Bytes(8192, 8));
++    fs::remove(ours); put(9); CHECK(!fs::exists(ours));         // it has its copy: nothing more to note
++    fs::remove(first); write(ours, Bytes(3, 'x'));              // a damaged note counts as none
++    CHECK(keep_first_copy(sav, ours, err) && read(first) == Bytes(8192, 9));
++    fs::remove(first); fs::remove(ours);
++  }
++  write(bak, Bytes(8192, 2)); write(sav, Bytes(8192, 3));
++
+   // Power lost between the two renames: the new save was whole, and it is what the game goes on with.
+   err.clear();
+   CHECK(!put_back_save(sav, bak, err) && err.empty());                    // nothing is missing

@@ -1,5 +1,7 @@
 # Host suite scheduling
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Verified host, 2026-12-22; task 55.** Run the full suite twice against
 one immutable checkout, `3ccde20725a9fb5a5dc8dd4a7de7b91602e67135`,
 with the same Linux x86-64 cloud environment: 9 vCPUs, 9 GiB RAM,

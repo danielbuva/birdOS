@@ -146,6 +146,7 @@ static __attribute__((noinline, minsize)) int ow_read_zone(void) {
 /* The letter's eight rows of five points: the mark, then the seven. */
 static void ow_letter_rows(u32 code, u8 *rows) {
     for (u32 i = 0U; i < 8U; i++) rows[i] = 0U;
+    if (bird_key_rows(code, rows)) return;
     if (code == ' ') return;
     if (language_byte((char)code)) {
         if (code < 0x20U && code <= menu_glyphs[0])
@@ -354,15 +355,18 @@ static const char *ow_title(void) {
     return menu_node[node].label;
 }
 
+static void ow_mark_fill(int x, int y, int w, int h, u32 colour) { ow_box(ow_frame, x / 2, y / 2, (w + 1) / 2, (h + 1) / 2, colour, 256U); }
+
 static void ow_header(int right) {
     char text[8];
     int end = right - 6;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
         end = ow_text_end(end, 8, text, charging_state == 1 ? 0x9be08cU : OW_QUIET) - 6;
     }
+    end = draw_bar_marks(ow_mark_fill, end * 2, 14, OW_QUIET) / 2;
     (void)ow_text(12, 8, ow_title(), OW_WARM, (end - 12) / 6);
     ow_box(ow_frame, 9, 17, right - 12, 1, OW_WARM, 70U);
 }
@@ -420,7 +424,7 @@ static void ow_choices(void) {
 /* What the buttons do, along the bottom, and what is queued above it. */
 static int ow_key(int x, const char *button, const char *word) {
     if (x > 204) return x;
-    x = ow_text(x, 151, button, OW_BAR, 1) + 3;
+    x = ow_text(x, 151, bird_key_ascii(button), OW_BAR, 1) + 3;
     return ow_text(x, 151, word, OW_QUIET, (240 - x) / 6) + 9;
 }
 
@@ -478,7 +482,15 @@ static void ow_compose(void) {
         (void)ow_text(12, OW_LIST_Y + 1, item_name(add_item), OW_QUIET, 22);
         ow_list(OW_LIST_Y + 14, 8U, end);
     } else {
-        ow_list(OW_LIST_Y + 1, OW_ROWS, end);
+        /* What is known of the game takes the last two rows' place. */
+        struct look_lines told;
+        if (!look_lines(&told, 0)) ow_list(OW_LIST_Y + 1, OW_ROWS, end);
+        else {
+            u32 rows = (u32)((116 - OW_LIST_Y) / OW_PITCH);
+            ow_list(OW_LIST_Y + 1, rows, end);
+            (void)ow_text(12, 118, told.who, OW_TEXT, (end - 12) / 6);
+            (void)ow_text(12, 128, told.what, OW_QUIET, (end - 12) / 6);
+        }
     }
     ow_footer();
 }

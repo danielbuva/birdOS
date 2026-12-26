@@ -196,7 +196,9 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
     }
     if (n == 64 || n == 68) return a2;
     if (n == 63 || n == 67) return 0;
-    return n == 57 || n == 215 || n == 200 || n == 35 || n == 38 || n == 82 ? 0 : -22;
+    /* bind: the uevent socket only, so the menu has no level socket here. */
+    if (n == 200) return *(const unsigned short *)a1 == 1 ? -22 : 0;
+    return n == 57 || n == 215 || n == 35 || n == 38 || n == 82 ? 0 : -22;
 }
 
 static void event(u16 type, u16 code, s32 value) {
@@ -243,6 +245,13 @@ static void sleep_after_5(void) { strcpy(auto_sleep, "5"); sleeps_at = 65000 + 5
 static void chose_off(void) { strcpy(auto_sleep, "0"); }
 static void sleep_after_10(void) { sleeps_at = 65000 + 10 * 60000; }
 static void later(void) { sleeps_at = clock_ms + 6 * 60000; press_down(); }
+static void open_panel(void) {
+    framebuffer_path = FRAMEBUFFER_PATH_RG34XX_XRGB8888; /* only this screen has one */
+    event(EV_KEY, BTN_MODE, 1); event(0, 0, 0);
+    event(EV_KEY, BTN_MODE, 0); event(0, 0, 0);
+    sleeps_at = clock_ms + 6 * 60000;
+}
+static void panel_open(void) { expect(saver == SAVER_PANEL, "no panel"); }
 static void on_cable(void) { strcpy(usb, "1\n"); sleeps_at = 0; }
 static void off_cable(void) { strcpy(usb, "0\n"); sleeps_at = 65000 + 15 * 60000; }
 /* The lid or the power button, which the menu doesn't see. Asking for sleep
@@ -291,6 +300,8 @@ static const struct { const char *name; const struct step *steps; } cases[] = {
     CASE("auto sleep", {6000, sleep_after_5}, {66000, dimmed}, {364000, quiet}),
     CASE("auto sleep starts over with a press", {6000, sleep_after_5}, {300000, later}, {370000, dimmed}),
     CASE("auto sleep without dimming", {6000, sleep_after_5}, {6001, turn_off}, {364000, lit}),
+    CASE("auto sleep with the panel left open", {6000, sleep_after_5}, {10000, open_panel}, {69000, panel_open},
+         {71000, dimmed}, {369000, panel_open}),
     CASE("auto sleep waits for the cable to go", {6000, sleep_after_5}, {6001, on_cable},
          {66000, dimmed}, {800000, looked_twice}, {800001, off_cable}),
     CASE("auto sleep leaves a sleeping handheld alone", {6000, sleep_after_5}, {30000, fall_asleep},

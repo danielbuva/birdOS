@@ -175,6 +175,22 @@ static int cube_width(const struct cube_font *font, const char *text) {
     return width;
 }
 
+/* A language's own fixed-cell letters. Keep their overflow path out of
+ * the ordinary proportional font painter. */
+static __attribute__((noinline, cold)) int cube_coded_text(int x, int y, const char *text,
+                                                      u32 tone, u32 alpha, int limit) {
+    u32 fits = (u32)(limit / 12), length = (u32)string_length(text);
+    u32 colour = cube_mix(0x000000U, tone, alpha);
+    if (length > fits && fits >= 3U) {
+        u32 prefix = fits - 3U;
+        if (prefix && menu_glyphs && (u8)text[prefix - 1U] > menu_glyphs[0] &&
+            (u8)text[prefix - 1U] < 0x20U) prefix--;
+        draw_text_limited(x, y - 7, text, 2, colour, prefix);
+        draw_text(x + (int)prefix * 12, y - 7, "...", 2, colour);
+    } else draw_text_limited(x, y - 7, text, 2, colour, fits);
+    return x + (int)length * 12;
+}
+
 /* Words on the screen, their middle at y. Returns where they ended. */
 static int cube_text(const struct cube_font *font, int x, int y, const char *text,
                      u32 tone, u32 alpha, int limit) {
@@ -182,9 +198,7 @@ static int cube_text(const struct cube_font *font, int x, int y, const char *tex
     if (!alpha) return x;
     if (cube_coded(text)) {
         /* A language's own letters, which only the menu's font knows. */
-        draw_text_limited(x, y - 7, text, 2, cube_mix(0x000000U, tone, alpha),
-                          (u32)(limit / 12));
-        return x + cube_width(font, text);
+        return cube_coded_text(x, y, text, tone, alpha, limit);
     }
     cut = cube_width(font, text) > limit;
     if (cut) end -= 3 * cube_glyph(font, '.')->advance;
@@ -296,7 +310,9 @@ static struct cube_look cube_look_of(u32 node) {
 
 static u32 cube_rows(u8 *row, u32 *muted) { return menu_page_rows(MENU_NODE_HOME, row, muted); }
 
-/* The tile one step from here, round the end of its row or column. */
+/* The tile one step from here, round the end of its row or column. A tile alone
+ * in its row (Quit, on a card with seven tiles) has nothing beside it, so Left
+ * and Right go on to the tile before and after it in Home's order. */
 static u32 cube_neighbour(u32 at, u32 count, int turn) {
     u32 column = at % CUBE_COLUMNS, row = at / CUBE_COLUMNS;
     u32 rows = (count + CUBE_COLUMNS - 1U) / CUBE_COLUMNS;
@@ -304,6 +320,7 @@ static u32 cube_neighbour(u32 at, u32 count, int turn) {
     if (turn == CUBE_TURN_LEFT || turn == CUBE_TURN_RIGHT) {
         u32 start = row * CUBE_COLUMNS, length = count - start;
         if (length > CUBE_COLUMNS) length = CUBE_COLUMNS;
+        if (length == 1U) return (at + (turn == CUBE_TURN_LEFT ? count - 1U : 1U)) % count;
         return start + (column + (turn == CUBE_TURN_LEFT ? length - 1U : 1U)) % length;
     }
     row = (row + (turn == CUBE_TURN_UP ? rows - 1U : 1U)) % rows;
@@ -553,32 +570,45 @@ static void cube_grid(u32 tone, u32 alpha) {
 
 /* ---- the corners and the foot ---- */
 
+BAR_PUT(birdcube_mark_put, cube_fill(x, y, 1, 1, colour, share))
+
 static void cube_status(void) {
     char text[24];
-    u32 length;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    u32 tone = charging_state == 1 ? 0x8ee08eU : 0xc0c0d0U;
-    int x = 696 - cube_width(&cube_small, text);
-    (void)cube_text(&cube_small, x, 24, text, tone, 256U, 80);
-    x -= 32;
-    cube_fill(x, 18, 22, 2, tone, 256U), cube_fill(x, 28, 22, 2, tone, 256U);
-    cube_fill(x, 18, 2, 12, tone, 256U), cube_fill(x + 20, 18, 2, 12, tone, 256U);
-    cube_fill(x + 22, 22, 3, 4, tone, 256U);
-    cube_fill(x + 4, 22, battery_percent * 14 / 100, 4, tone, 256U);
+    u32 length, tone = charging_state == 1 ? 0x8ee08eU : 0xc0c0d0U;
+    int x = 696;
+    if (battery_percent >= 0 && battery_percent <= 100) {
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            x -= cube_width(&cube_small, text);
+            (void)cube_text(&cube_small, x, 24, text, tone, 256U, 80);
+            x -= 7;
+        }
+        if (bar_battery_icon()) {
+            x -= 25;
+            cube_fill(x, 18, 22, 2, tone, 256U), cube_fill(x, 28, 22, 2, tone, 256U);
+            cube_fill(x, 18, 2, 12, tone, 256U), cube_fill(x + 20, 18, 2, 12, tone, 256U);
+            cube_fill(x + 22, 22, 3, 4, tone, 256U);
+            cube_fill(x + 4, 22, battery_percent * 14 / 100, 4, tone, 256U);
+            x -= 8;
+        }
+    }
+    (void)draw_bar_smooth(birdcube_mark_put, x, 15, 0xc0c0d0U, BAR_REGULAR);
 }
 
+static void cube_dot(int x, int y, int w, int h, u32 tone) { cube_fill(x, y, w, h, tone, 256U); }
 /* A round button and what it does; returns where the next one starts. */
 static int cube_hint(int x, const char *button, u32 tone, const char *word) {
     char title[48];
+    tone = bird_key_fill(button, tone);
     const char *name = cube_title(word, title, sizeof(title));
     for (int dy = -9; dy <= 9; dy++)
         for (int dx = -9; dx <= 9; dx++)
             if (dx * dx + dy * dy <= 82) cube_back[(460 + dy) * CW + x + 9 + dx] = tone;
-    (void)cube_text(&cube_small, x + 9 - cube_width(&cube_small, button) / 2, 460, button,
-                    0x08080cU, 256U, 24);
+    (void)cube_text(&cube_small, x + 9 - cube_width(&cube_small, button) / 2, 460, bird_key_mark(button),
+                    bird_key_ink(button, 0x08080cU), 256U, 24);
+    bird_key_over(button, x + 9, 460, 18, bird_key_ink(button, 0x08080cU), cube_dot);
     x = cube_text(&cube_small, x + 24, 460, name, 0xd0d0dcU, 256U, 150);
     return x + 22;
 }
@@ -715,10 +745,23 @@ static void cube_list(u32 root, float come, float gather, u32 under) {
     }
     {
         /* The name of the screen, as big as fits. */
-        int cell = cube_dot_width(place, 6) <= 600 ? 6 : cube_dot_width(place, 4) <= 600 ? 4 : 3;
-        int width = cube_dot_width(place, cell);
+        int letters = (int)string_length(place);
+        int cell = letters * 36 - 6 <= 600 ? 6 : letters * 24 - 4 <= 600 ? 4 : 3;
+        int width = letters * 6 * cell - cell;
+        u32 room = (u32)(600 / (6 * cell));
+        char clipped[34];
+        if (letters > (int)room) {
+            u32 prefix = room - 3U;
+            /* A pending wide-language glyph takes two cells. */
+            if (menu_glyphs && (u8)place[prefix - 1U] > menu_glyphs[0] &&
+                (u8)place[prefix - 1U] < 0x20U) prefix--;
+            for (u32 i = 0; i < prefix; ++i) clipped[i] = place[i];
+            clipped[prefix] = clipped[prefix + 1U] = clipped[prefix + 2U] = '.';
+            clipped[prefix + 3U] = 0;
+            place = clipped;
+        }
         cube_dot_text(width < 600 ? 360 - width / 2 : 60, 56, place, cell, tone, 256U,
-                      (u32)(600 / (6 * cell)), fly);
+                      room, fly);
     }
     if (!count && view != VIEW_SEARCH) {
         (void)cube_text(&cube_mid, 300, 220, menu_word[WORD_LOADING], 0xd0d0dcU, fade, 300);
@@ -796,6 +839,10 @@ static void cube_list(u32 root, float come, float gather, u32 under) {
         const char *note = view == VIEW_CHOICES ? choices_note() : selected_note();
         u32 item = view == VIEW_CHOICES || view == VIEW_ADD || chosen >= count ? ITEM_NONE
                                                                                 : item_on_row(chosen);
+        struct look_lines details;
+        char told[120];
+        if (!note && view != VIEW_CHOICES && view != VIEW_ADD && look_lines(&details, 0))
+            note = join_facts(told, sizeof(told), details.who, "   ", details.what);
         if (!note && item < ITEM_MEDIA && view != VIEW_GAMES)
             note = catalog_system_name(catalog_entry_system(item));
         cube_fill(72, 392, 576, 46, 0x2830a0U, 110U * fade >> 8);

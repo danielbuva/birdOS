@@ -9,7 +9,7 @@ import time
 import get
 
 
-def titles(ask=get.ask, pause=get.PAUSE):
+def titles(ask=get.ask, pause=get.SOURCES["strategywiki"]["pause"]):
     seen, parents, more = set(), set(), {}
     while True:
         data = ask(dict({"action": "query", "list": "allpages", "apnamespace": "0", "aplimit": "500",

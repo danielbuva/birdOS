@@ -368,8 +368,15 @@ static void wv_detail(u32 item) {
             }
         }
     }
-    wv_centre(&ink_small, cx, cy + r + 22, "DETAIL A", INK_SOFT, 160);
-    wv_line(cx - 40, cy + r + 34, cx + 40, cy + r + 34, WDIM, 1);
+    struct look_lines details;
+    if (ink_details(&details)) {
+        /* The part's specification, where the circle's name stood. */
+        wv_centre(&ink_small, cx, cy + r + 16, details.who, INK_TEXT, 240);
+        wv_centre(&ink_small, cx, cy + r + 36, details.what, INK_SOFT, 240);
+    } else {
+        wv_centre(&ink_small, cx, cy + r + 22, "DETAIL A", INK_SOFT, 160);
+        wv_line(cx - 40, cy + r + 34, cx + 40, cy + r + 34, WDIM, 1);
+    }
 }
 
 /* The dimension line beside the list: the window's share of the whole. */
@@ -418,6 +425,7 @@ static void wv_list(u32 level) {
         if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) name = ink_system(name, words, sizeof(words));
         else if (!(item >= ITEM_NODE && item < ITEM_SYSTEM)) name = ink_name(name, words, sizeof(words));
         if (lit) {
+            look_chosen(y, y + WROW);
             ink_fill(38, y + 2, WLIST - 1, y + WROW - 1, WRED, 256U);
             wv_at.px = 240, wv_at.py = middle;
             /* The leader from the row to its detail. */

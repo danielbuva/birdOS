@@ -49,10 +49,10 @@ sooner (estimate, 4.2 ms per 100 KB).
 
 Checked 2026-12-24 on the emulated handheld: `tools/frontend/check.py ... adaaa=10 laa=22 laua=11`.
 
-**Owed on a handheld:** time to a usable menu and to ready games in both builds, tearing during the fold, the small italic and the grey columns on the real screen, and the
+**Owed on a handheld:** time to a usable menu and to ready games in both builds, tearing during the fold, the small italic and the gray columns on the real screen, and the
 sounds.
 
-**Not there:** game clips and the in-game menu's colours (a `look` file).
+**Not there:** game clips and the in-game menu's colors (a `look` file).
 
 ## Files
 

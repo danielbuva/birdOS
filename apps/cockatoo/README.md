@@ -27,8 +27,8 @@ readers (SIL Open Font License). These are general findings. No child has used t
 | Side cards | The row before and the row after |
 | Dots | Where you are. Past eleven rows, a bar and two numbers |
 | Top left | B, an arrow and "back", whenever there is a way back |
-| Bottom | What A, Y and X do, on the buttons' own colours |
-| Sky | A colour for each part of the menu. Quit is evening, with stars |
+| Bottom | What A, Y and X do, on the buttons' own colors |
+| Sky | A color for each part of the menu. Quit is evening, with stars |
 
 * **The bird** looks the way you move, cheers on A, waves on B, loves a Y, spins on X and looks puzzled when a button
   does nothing. Small finds: Select makes it hide its eyes, and again makes it pop out. L2 and R2 make it sing where
@@ -70,7 +70,7 @@ bird's corner. Game pictures take 0.5 MB more; four are kept and one is read per
 | --- | --- |
 | [`launcher/cockatoo/`](../../launcher/cockatoo) | The look |
 | [`tools/cockatoo/`](../../tools/cockatoo) | Pictures and letters, the film's presses and card, the extra build for the joint start trial |
-| `apps/cockatoo/` | The package, and `look`, the colours of the in-game menu and our app screens |
+| `apps/cockatoo/` | The package, and `look`, the colors of the in-game menu and our app screens |
 
 ```sh
 python3 -B tools/look/demo.py cockatoo /tmp/out      # film the real menu on a computer, invented titles

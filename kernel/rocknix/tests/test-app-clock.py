@@ -8,6 +8,7 @@ import signal
 import socket
 import struct
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import time
@@ -79,7 +80,7 @@ class Clock(unittest.TestCase):
     def tearDown(self):
         if self.waiter and self.waiter.poll() is None:
             self.waiter.kill()
-            self.waiter.wait()
+            process_wait(self.waiter, "killed clock waiter exit")
         os.close(self.keys)
         shutil.rmtree(self.home)
 
@@ -100,8 +101,11 @@ class Clock(unittest.TestCase):
     def until(self, what, seconds=6):
         end = time.time() + seconds
         while time.time() < end:
-            if what():
-                return
+            try:
+                if what():
+                    return
+            except FileNotFoundError:       # the app hasn't saved anything yet
+                pass
             time.sleep(0.02)
         self.fail("didn't happen in time")
 
@@ -137,6 +141,30 @@ class Clock(unittest.TestCase):
         self.assertEqual(app.pixels(), first, "today again")
         app.press("y")
         self.until(lambda: "week\t1" in self.saved(), 2)
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+
+    def test_only_the_time(self):
+        self.soon(3)
+        app = App([str(self.build / "bin/clock")], env=self.env)
+        time.sleep(0.4)
+        # Rows of the panel that have anything but the background on them.
+        def rows():
+            pixels, back = app.pixels(), app.pixels()[:4]
+            return [y for y in range(480) if pixels[y * 2880:(y + 1) * 2880] != back * 720]
+        full = len(rows())
+        app.press("x", settle=0.3)
+        self.assertTrue(rows())
+        self.assertLessEqual(rows()[-1] - rows()[0], 13 * 9, "only the digits")
+        app.press("b", settle=0.3)              # brings the page back, doesn't leave
+        self.assertIsNone(app.process.poll())
+        self.assertEqual(len(rows()), full)
+        app.press("x")
+        self.until(self.pcm.exists, 5)          # the alarm rings over the bare clock
+        time.sleep(0.2)
+        self.assertGreater(rows()[-1] - rows()[0], 13 * 9)
+        app.press("a", settle=0.3)
+        self.assertEqual(len(rows()), full, "the whole page after ringing")
         app.press("b")
         self.assertEqual(app.end(), 0)
 
@@ -192,7 +220,7 @@ class Clock(unittest.TestCase):
             time.sleep(0.3)
             self.assertNotEqual(subprocess.run(["flock", "-n", self.run_folder / "stay-on", "true"]).returncode, 0,
                                 "standby must not switch off")
-            self.assertEqual(osd.recv(200), b"ALARM %s. VOLUME DOWN STOPS, UP GIVES 9 MINUTES\n" %
+            self.assertEqual(osd.recv(200), b"ALARM %s. VOL DOWN: STOP, VOL UP: SNOOZE\n" %
                              time.strftime("%H:%M", time.gmtime()).encode())
         self.until(self.pcm.exists)
         self.key(114)

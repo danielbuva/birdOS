@@ -32,14 +32,24 @@ about 49 MB and too large for `check-bird-boot.py`, so use the KCSAN one there.
 kernels test it. Neither sees what KASAN would, and KCSAN does not see the writes made by the patch's
 inline assembly.
 
+**Clocks:** Linux's clock code tries its lock before it waits for it, so lockdep and the sleep check
+miss a driver that asks for a clock while it may not sleep, unless another program holds the lock at
+that moment. That is how the backlight fault repaired by
+[h700-pwm-lock.patch](../../system/h700-pwm-lock.patch) got through the runs below. `build.sh` adds one
+line that reports it every time. To see it work, take that patch out of the prepared source with
+`patch -R -p1 < tools/system/h700-pwm-lock.patch`: `STEP light` must then bring a report.
+Run once each on `577ad4d2`'s source with `locks`, 2026-12-26: 12 reports from `sun20i_pwm_apply` without the
+patch, the first when the driver starts, and none with it (40 brightness steps). The power-off report below came
+in both, so `run.sh` still ends with 1.
+
 **What a run does:** mounts FAT, exFAT, ext4, a squashfs image and an overlay; creates, renames to a
-shorter name and deletes files; sets up the sound card; blanks the screen; presses buttons with
+shorter name and deletes files; sets up the sound card; blanks the screen; steps the brightness; presses buttons with
 bounces; runs rumble; reads power, thermal and clock values; unloads and reloads the gamepad driver
 while a program holds it; powers off.
 It also fills 70% of free memory twice and reads it back, listens for device events, and on exFAT
 replaces 200 saves five times each, replaces from two programs in one folder while a third reads it,
 replaces on a full card and renames by case only. It reads every save back after a remount, and
-`fsck.exfat` checks the card afterwards (`LOG.fsck`).
+`fsck.exfat` checks the card afterward (`LOG.fsck`).
 
 **Not covered:** real timing, caches and memory ordering; Wi-Fi, Bluetooth, USB, the GPU in use,
 sound playing, sleep and the second card; birdOS's own programs (the guest runs `init.c`); and the

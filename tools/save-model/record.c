@@ -519,13 +519,11 @@ static int shared;
 static const char *small_record;
 static bool in_small;
 
-struct claim { int st, ver, bat; struct timespec at; };
+struct claim { int st, ver, bat; long game; };
 
 static int later(const void *a, const void *b)
 {
-   const struct timespec *x = &((const struct claim*)a)->at, *y = &((const struct claim*)b)->at;
-   return x->tv_sec != y->tv_sec ? (x->tv_sec > y->tv_sec ? 1 : -1) :
-          x->tv_nsec != y->tv_nsec ? (x->tv_nsec > y->tv_nsec ? 1 : -1) : 0;
+   return ((const struct claim*)a)->game - ((const struct claim*)b)->game;
 }
 
 static int claims(struct claim *list)
@@ -553,7 +551,6 @@ static int claims(struct claim *list)
       snprintf(name, sizeof(name), "run/%s/0.data", e->d_name);
       assert(look(name, &list[n].ver, &list[n].bat));
       list[n].st = k + 1;
-      list[n].at = st.st_mtim;
       snprintf(name, sizeof(name), "run/%s/superseded", e->d_name);
       if (k && !access(name, F_OK))
          list[n].st = 4;
@@ -561,6 +558,8 @@ static int claims(struct claim *list)
       snprintf(name, sizeof(name), "run/%s/0.path", e->d_name);
       if (access(name, F_OK))
          list[n].st = 4;
+      /* start_game() counts the games in this name. The dates are the code's business. */
+      list[n].game = strtol(e->d_name + 8, NULL, 16);
       n++;
    }
    closedir(dir);

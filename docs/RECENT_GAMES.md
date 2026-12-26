@@ -34,7 +34,7 @@ trial, off).
 
 ## The setting
 
-**Manage > Content > RECENT LIST** changes it in place: 9, 18, 36, OFF.
+**Settings > Games > RECENT LIST** changes it in place: 9, 18, 36, OFF.
 
 `Bird/state/recent-games` on BIRD-DATA holds it, as a whole number in plain text.
 
@@ -48,7 +48,7 @@ trial, off).
 - **One number, not two.** Zero games and hidden are the same thing.
 - **9 by default** because nine rows are one screen: no paging, a move redraws two
   rows, and going up from the first row wraps to the last, so every game is at most
-  four presses away. PaperPlane shows 20.
+  four presses away.
 - **An on-device settings screen can take it over** without a change here. Write the
   file (temp, sync, rename, as `store_setting()` does). The menu reads it at its next
   start or after any tool, so it may offer every number, not only the row's four.
@@ -130,7 +130,7 @@ usable. LAST adds one read of the log and one small synced write before the game
 State: on `main`, host-tested, in no build, on no unit. The menu still shows before the game; starting on the
 game's last picture instead is designed and not built.
 
-Manage > Hardware > Sleep holds the choices, [plain rows](MENU.md): RESUME GAME, OFF AFTER (5 minutes to 4 hours, for
+Settings > Power & sleep holds the choices, [plain rows](MENU.md): RESUME GAME, OFF AFTER (5 minutes to 4 hours, for
 menu and game alike; no "never", because an empty battery saves nothing) and AUTO SLEEP. It counts
 from the moment the menu dims with one timer, not on a cable, and wakes the menu no more often than before.
 
@@ -202,7 +202,7 @@ The next start opens it, from RAM if the card doesn't have it yet. Nothing is sa
 
 A point is used only when it fits, and one that doesn't is never deleted:
 
-- **A newer save wins.** The point names the game's save folders as they were: names, sizes and dates. If a sync, a
+- **A newer save wins.** The point names the game's save folders as they were: names, sizes and dates, to a hundredth of a second. If a sync, a
   phone or a computer changed them, the game starts normally and its own menu offers the new save. The folder is
   `ROMS/PSP/PSP/SAVEDATA`. A game that keeps saves under another disc's code is not covered.
 - **One that can't be read** (damaged, or from another PPSSPP) costs one restart of the game, once. One that took PPSSPP

@@ -67,7 +67,7 @@ static bool drastic_needed(void)
                              "PUT IT IN THE FOLDER DRASTIC, NEXT TO ROMS." },
         [DRASTIC_PARTLY] = { "DRASTIC IS NOT COMPLETE", "SOME FILES ARE MISSING.",
                              "COPY THE WHOLE FOLDER TO THE CARD AGAIN." },
-        [DRASTIC_OTHER] = { "THIS DRASTIC DOES NOT WORK", "THIS IS ANOTHER VERSION.",
+        [DRASTIC_OTHER] = { "THIS DRASTIC ISN'T SUPPORTED", "IT IS THE WRONG VERSION.",
                             "USE 2.5.2.2 FOR 64-BIT LINUX." },
     };
     enum drastic found = drastic_copy();

@@ -86,10 +86,20 @@ static int rl_dots(int x, int y, const char *text, int pitch, u32 tone, int limi
     if (!fits) return 0;
     for (u32 i = 0U; i < INK_SW * 16U; i++) ink_line_of_text[i] = 0U;
     fb = (volatile u8 *)ink_line_of_text;
-    draw_text_limited(0, 3, text, 1, 1U, fits);
-    fb = display;
     width = (int)string_length(text);
-    if (width > (int)fits) width = (int)fits;
+    if (width > (int)fits && fits >= 3U) {
+        u32 prefix = fits - 3U;
+        /* Never leave the first byte of a wide-language glyph on its own. */
+        if (prefix && menu_glyphs && (u8)text[prefix - 1U] > menu_glyphs[0] &&
+            (u8)text[prefix - 1U] < 0x20U) prefix--;
+        draw_text_limited(0, 3, text, 1, 1U, prefix);
+        draw_text((int)prefix * 6, 3, "...", 1, 1U);
+        width = (int)prefix + 3;
+    } else {
+        draw_text_limited(0, 3, text, 1, 1U, fits);
+        if (width > (int)fits) width = (int)fits;
+    }
+    fb = display;
     width *= 6;
     for (int row = 0; row < 16; row++)
         for (int column = 0; column < width; column++)
@@ -246,6 +256,7 @@ static void rl_home(void) {
         if (width > 130) width = 130;
         rl_bumper_at(i, &x, &y);
         cap = lit ? hue : ink_mix(INK_PAPER, hue, muted ? 60U : 120U);
+        if (lit) look_chosen(y - 56, y + 60);
         if (lit) rl_glow(x, y, 70, hue);
         if (lit) {
             static const signed char round[12][2] = {{0, -52}, {26, -45}, {45, -26}, {52, 0}, {45, 26}, {26, 45},
@@ -299,6 +310,7 @@ static void rl_lamps(u32 hue) {
         ink = lit ? 0x14152aU : muted ? INK_SOFT : INK_TEXT;
         if (lit) {
             /* The insert: an arrow of light under the name. */
+            look_chosen(y - 19, y + 20);
             rl_glow(lamp, y, 36, hue);
             ink_box(lamp + 16, y - 19, right + 10, y + 20, 19, ink_mix(hue, RLWHITE, 190U));
         }
@@ -342,11 +354,16 @@ static void rl_board(u32 hue) {
     if (item == ITEM_NONE || !item_name(item)) return;
     ink_box(x, top, x + w, bottom, 14, ink_mix(INK_PAPER, hue, 190U));
     ink_box(x + 4, top + 4, x + w - 4, bottom - 4, 11, 0x0f1022U);
+    struct look_lines details;
+    if (ink_details(&details)) {
+        ink_details_centred(&details, &ink_small, x + w / 2, bottom - 40, w - 20, RLAMBER, INK_SOFT);
+        bottom -= 50;
+    }
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
         int wide = (int)picture_width, high = (int)picture_height;
         art_draw(rl_scratch.art, picture_width, picture_blocks, picture_width, picture_height);
         if (wide > 204) high = high * 204 / wide, wide = 204;
-        if (high > 290) wide = wide * 290 / high, high = 290;
+        if (high > bottom - top - 12) wide = wide * (bottom - top - 12) / high, high = bottom - top - 12;
         int px = x + (w - wide) / 2, py = (top + bottom - high) / 2;
         u32 sx = (picture_width << 16) / (u32)wide, sy = (picture_height << 16) / (u32)high;
         for (int y = 0; y < high; y++) {

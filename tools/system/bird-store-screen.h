@@ -24,7 +24,7 @@ static struct entry {
 static int entry_count;
 static char catalogue[STORE_CATALOGUE_TEXT + 1];
 static bool quit;
-static char catalogue_help[96];
+static char catalogue_help[192];
 
 /* ---- the connection ---- */
 static struct {
@@ -449,7 +449,7 @@ static const char *finish(const char *id, bool again)
         copy(done[groups++], sizeof(*done), f[0][1]);
         if (there >= 0 && (!again || count == 1))
             continue;
-        int take = count == 1 ? 0 : kit_choose("WHICH ONE?", items, count);
+        int take = count == 1 ? 0 : kit_choose("CHOOSE ONE", items, count);
         if (take < 0)
             return SAY_STOPPED;
         const char *file = strrchr(f[take][3], '/'), *why = NULL;
@@ -492,7 +492,7 @@ static void say(const struct entry *e, const char *why)
     char text[128];
     if (!why || !strcmp(why, SAY_STOPPED) || quit)
         return;
-    snprintf(text, sizeof(text), "%s.%s", why, !strcmp(why, SAY_NETWORK) ? " WHAT CAME SO FAR IS KEPT." : "");
+    snprintf(text, sizeof(text), "%s.%s", why, !strcmp(why, SAY_NETWORK) ? " THE PARTIAL DOWNLOAD IS SAVED." : "");
     kit_message(e->app.name, text);
 }
 
@@ -528,7 +528,7 @@ static void draw_entry(const struct entry *e)
     if (e->wifi)
         LINE(KIT_QUIET, "NEEDS WI-FI");
     if (*e->pick) {
-        LINE(KIT_TEXT, kit_word("TAKE THIS ONE: %s"), e->pick);
+        LINE(KIT_TEXT, kit_word("RECOMMENDED: %s"), e->pick);
         for (int i = 0; i < entry_count && y < 370; i++)
             if (&entries[i] != e && !strcmp(entries[i].job, e->job))
                 LINE(KIT_QUIET, kit_word("OR %s: %s"), entries[i].app.name, entries[i].pick);
@@ -568,11 +568,11 @@ static bool add_entry(struct entry e)
 
 static bool remove_entry(const struct entry *e)
 {
-    static const char *const choices[] = { "KEEP ITS SETTINGS", "DELETE THEM TOO" };
-    char title[40], path[256];
+    static const char *const choices[] = { "KEEP SETTINGS", "DELETE SETTINGS" };
+    char title[96], path[256];
     int settings = 0;
     snprintf(title, sizeof(title), kit_word("REMOVE %s?"), e->app.name);
-    if (!kit_confirm(title, "Files you made with it stay on the card.", "REMOVE", "KEEP IT"))
+    if (!kit_confirm(title, "Files you created with this app stay on the card.", "REMOVE", "KEEP IT"))
         return false;
     snprintf(path, sizeof(path), APP_HOMES "/%s", e->app.id);
     if (!access(path, F_OK) && (settings = kit_choose(title, choices, 2)) < 0)
@@ -647,7 +647,7 @@ static const char *row_value(void *data, int row)
     if (e->installed && e->offered)
         snprintf(text, sizeof(text), kit_word("UPDATE %s"), e->app.version);
     else
-        snprintf(text, sizeof(text), "%s", e->incomplete ? "NOT COMPLETE" : e->installed ? "INSTALLED" :
+        snprintf(text, sizeof(text), "%s", e->incomplete ? "NOT COMPLETE" : e->installed ? "ADDED" :
                  size_text(e->bytes + e->least));
     return text;
 }
@@ -666,11 +666,11 @@ static void draw_list(struct kit_list *list)
         kit_text_center(150, 3, KIT_TEXT, net.joining || net.listing ? "LOOKING FOR APPS" : *net.say ? net.say : "NO APPS YET");
         if (!net.joining && !net.listing)
             kit_text_wrap(50, 210, 620, 2, KIT_QUIET, !strcmp(net.say, "NO WI-FI SET UP YET") ?
-                          "Set it up in Manage > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card from a computer and open this again." :
-                          "Without Wi-Fi, copy a .birdapp file to the card from a computer and open this again.");
+                          "Set up Wi-Fi in Settings > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again." :
+                          "Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.");
     }
-    kit_help(entry_count ? net.joining || net.listing || net.online ? "A SHOW   B BACK" : "A SHOW   Y LOOK AGAIN   B BACK" :
-             net.joining || net.listing ? "B BACK" : "Y LOOK AGAIN   B BACK");
+    kit_help(entry_count ? net.joining || net.listing || net.online ? "A SHOW   B BACK" : "A SHOW   Y REFRESH   B BACK" :
+             net.joining || net.listing ? "B BACK" : "Y REFRESH   B BACK");
 }
 
 static int screen(void)
@@ -739,12 +739,16 @@ static int screen(void)
     return open_it ? STORE_OPENS : 0;
 }
 
-/* ---- Language: Manage > System (docs/LANGUAGES.md) ---- */
+/* ---- Language: Settings > System (docs/LANGUAGES.md) ---- */
+#include "language-names.generated.h"
 /* English, which the menu holds, and the released ones, as under `language` in
  * launcher/menu.tsv; a test holds the two together. A card can't choose a
  * language its menu doesn't know. */
-static const struct { const char *code, *name; } released[] = {
-    { "", "ENGLISH" }, { "es", "ESPAÑOL" }, { "pt", "BRASIL" },
+static const struct { const char *code, *name; bool unread; } released[] = {
+    { "", "ENGLISH", false }, { "es", "ESPAÑOL", false }, { "pt", "BRASIL", false },
+    /* Offered before anybody who reads them has checked them, and marked so. */
+    { "fr", "FRANÇAIS", true }, { "de", "DEUTSCH", true }, { "it", "ITALIANO", true }, { "ru", "RUSSIAN", true },
+    { "zh", "CHINESE", true }, { "ja", "JAPANESE", true }, { "ko", "KOREAN", true },
 };
 #define RELEASED ((int)(sizeof(released) / sizeof(*released)))
 
@@ -783,6 +787,22 @@ static const char *language_value(void *data, int row)
            tongues[row].there ? "ON CARD" : tongues[row].offered ? size_text(tongues[row].offer.bytes) : "NOT ON CARD";
 }
 
+/* Each row's name in its own letters, where ours don't have them: a small
+ * picture, so no font of that language has to be on the card. */
+static void draw_language_names(const struct kit_list *list)
+{
+    for (int i = list->top; i < list->top + list->rows && i < RELEASED; i++)
+        for (size_t n = 0; n < sizeof(language_names) / sizeof(*language_names); n++) {
+            if (strcmp(released[i].code, language_names[n].code))
+                continue;
+            for (int row = 0; row < LANGUAGE_NAME_ROWS; row++)
+                for (int x = 0; x < 64; x++)
+                    if (language_names[n].row[row] >> (63 - x) & 1)
+                        kit_fill(320 + 2 * x, list->y + (i - list->top) * 32 + 2 + 2 * row, 2, 2,
+                                 i == list->selected ? KIT_ACTIVE_TEXT : KIT_TEXT);
+        }
+}
+
 static void draw_languages(struct kit_list *list, const char *said)
 {
     int i = list->selected < 0 || list->selected >= RELEASED ? 0 : list->selected;
@@ -790,18 +810,22 @@ static void draw_languages(struct kit_list *list, const char *said)
     kit_page("LANGUAGE");
     list->count = RELEASED;
     kit_list_draw(list);
+    draw_language_names(list);
     /* What a press did, or else how looking for the others goes. */
     if (!said && tongue_url)
         said = net.joining ? "CONNECTING" : net.listing ? "CHECKING" :
                !net.online ? *net.say ? net.say : "NO CONNECTION" : net.say;
     kit_status(said ? said : "");
+    /* One line under the list: where it comes from, or else that nobody has checked it. */
     if (!tongues[i].there && !tongues[i].offered)
-        kit_text_center(330, 2, KIT_QUIET, tongue_url && !net.online && !net.joining ?
-                        "NEEDS WI-FI, OR COPY A FILE TO BIRD/LANGUAGES" : "COPY A FILE TO BIRD/LANGUAGES");
+        kit_text_center(388, 2, KIT_QUIET, tongue_url && !net.online && !net.joining ?
+                        "CONNECT TO WI-FI, OR COPY A FILE TO BIRD/LANGUAGES" : "COPY A FILE TO BIRD/LANGUAGES");
+    else if (released[i].unread)
+        kit_text_center(388, 2, KIT_QUIET, "NOT CHECKED BY A NATIVE SPEAKER YET");
     snprintf(catalogue_help, sizeof(catalogue_help), kit_word("%s%s%sB BACK"),
              fetch ? kit_word("A ADD   ") : tongues[i].there ? kit_word("A CHOOSE   ") : "",
              *released[i].code && tongues[i].there ? kit_word("X REMOVE   ") : "",
-             tongue_url && !net.online && !net.joining ? kit_word("Y LOOK AGAIN   ") : "");
+             tongue_url && !net.online && !net.joining ? kit_word("Y REFRESH   ") : "");
     kit_help(catalogue_help);
     kit_show();
 }
@@ -809,7 +833,8 @@ static void draw_languages(struct kit_list *list, const char *said)
 /* url names the signed list, or is NULL. */
 static int languages_screen(const char *url)
 {
-    struct kit_list list = { .label = language_label, .value = language_value };
+    struct kit_list list = { .label = language_label, .value = language_value,
+                             .y = 70, .rows = 10, .scale = 2 }; /* all of them on one page */
     const char *said = NULL;
     if (!kit_open(0))
         return 1;
@@ -853,7 +878,7 @@ static int languages_screen(const char *url)
             if (!(said = language_choose(released[i].code)))
                 break;
         } else if (e.type == KIT_PRESS && e.code == KIT_X && *released[i].code && tongues[i].there) {
-            char title[40];
+            char title[96];
             snprintf(title, sizeof(title), kit_word("REMOVE %s?"), released[i].name);
             if (kit_confirm(title, "You can add it again later.", "REMOVE", "KEEP IT")) {
                 said = language_remove(released[i].code);

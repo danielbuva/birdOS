@@ -62,7 +62,7 @@ static struct {
 
 struct cd_face {
     const char *name, *value, *sub;
-    u32 hue, item, number, muted, star, chevrons, front, art, inner;
+    u32 hue, item, number, muted, star, chevrons, front, art, inner, told;
 };
 
 /* The ordinary glyphs are drawn at their native mask size. The generic
@@ -184,6 +184,11 @@ static void cd_inside(const struct cd_face *f, int x, int w) {
                                         sizeof(words));
         (void)cd_text(ink_width(&ink_mid, system) > w ? &ink_small : &ink_mid, x, CBAND + 44, system,
                        0x3a2c36U, w);
+        struct look_lines details;
+        if (f->told && ink_details(&details)) {
+            (void)cd_text(&ink_small, x, CBAND + 166, details.who, 0x3a2c36U, w);
+            (void)cd_text(&ink_small, x, CBAND + 188, details.what, 0x6e5c68U, w);
+        }
         /* The whole name, on two lines if it takes them. */
         const char *at = f->name;
         if (ink_width(&ink_big, f->name) <= CW - 60) at = "";
@@ -241,7 +246,8 @@ static void cd_feather(float ax, float ay, float bx, float by, u32 tone) {
 
 static struct cd_slot *cd_card(const struct cd_face *f) {
     struct cd_slot *old = &cd_slot[0];
-    u32 facts[9] = {f->hue, f->item, f->number, f->muted, f->star, f->chevrons, f->front, f->art, f->inner};
+    u32 facts[10] = {f->hue, f->item, f->number, f->muted, f->star, f->chevrons, f->front, f->art, f->inner,
+                     f->told};
     u64 key = ink_hash(1469598103934665603UL, facts, sizeof(facts));
     key = ink_hash_text(ink_hash_text(ink_hash_text(key, f->name), f->value), f->sub) | 1U;
     for (u32 i = 0U; i < CSLOTS; i++) {
@@ -331,6 +337,8 @@ static struct cd_slot *cd_row(u32 row, u32 hue, int front, int home) {
         else if (picture_item != item && cd_pictured == list)
             f.art = 2U;
     }
+    struct look_lines details;
+    if (front && item < ITEM_MEDIA && ink_details(&details)) f.told = 1U;
     /* What the card shows of the place behind it can change under the same name. */
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) {
         const struct menu_node *node = &menu_node[item & ITEM_INDEX];

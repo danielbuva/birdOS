@@ -25,6 +25,13 @@ in-step
 bursts
 translate-less
 sound-queue
-sound-notice
 sound-refill
 no-lists
+vram-traps
+rest-waiting
+save-players
+no-stick-codes
+save-ours
+in-flight
+save-size
+kept-texture

@@ -75,6 +75,8 @@ static u32 pt_mix(u32 under, u32 over, u32 part) { /* part of 256 */
     return rb | g;
 }
 
+BAR_PUT(shearwater_mark_put, { if (x >= pt_x0 && x < pt_x1 && y >= pt_y0 && y < pt_y1) pt_to[y * pt_stride + x] = pt_mix(pt_to[y * pt_stride + x], colour, share); })
+
 static int pt_advance(u32 size, u8 c) {
     if (language_byte((char)c)) {
         if (c < 0x20U) return c > menu_glyphs[0] ? 0 : (int)(pt_cap[size] / 7U) * 6;
@@ -409,7 +411,7 @@ static void pt_top_now(struct pt_top *top) {
     }
     top->at[length] = 0;
     length = 0U;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         length = append_number(top->charge, 0U, (u32)battery_percent);
         top->charge[length++] = '%';
         if (charging_state == 1) top->charge[length++] = '+';
@@ -419,15 +421,17 @@ static void pt_top_now(struct pt_top *top) {
 
 static u64 pt_top_key(const struct pt_top *top) {
     return pt_hash_text(pt_hash_text(pt_hash_text(pt_hash_text(1U, top->title), top->note), top->at),
-                        top->charge);
+                        top->charge) ^ (u64)menu_marks << 40;
 }
 
+static void pt_dot(int x, int y, int w, int h, u32 tone) { pt_round(x, y, w, h, 0, tone); }
 /* A button in a circle, then what it does. */
 static int pt_hint(int x, int y, const char *button, const char *word) {
     int wide = pt_wide(PT_SMALL, button) + 12;
     if (wide < 24) wide = 24;
-    pt_round(x, y, wide, 24, 12, PT_PANEL);
-    (void)pt_word(PT_SMALL, x + (wide - pt_wide(PT_SMALL, button)) / 2, y + 5, button, PT_ACCENT);
+    pt_round(x, y, wide, 24, 12, bird_key_fill(button, PT_PANEL));
+    (void)pt_word(PT_SMALL, x + (wide - pt_wide(PT_SMALL, button)) / 2, y + 5, bird_key_mark(button), bird_key_ink(button, PT_ACCENT));
+    bird_key_over(button, x + wide / 2, y + 12, 22, bird_key_ink(button, PT_ACCENT), pt_dot);
     return pt_word(PT_SMALL, x + wide + 6, y + 5, word, PT_QUIET) + 18;
 }
 
@@ -436,7 +440,7 @@ static int pt_hint(int x, int y, const char *button, const char *word) {
 static u64 pt_hints(int y, int draw) {
     const char *button[5], *word[5], *action = selected_action();
     u32 count = 0U;
-    u64 key = 7U;
+    u64 key = 7U + button_layout;
     int x = 18;
 #define PT_HINT(b, w) (button[count] = (b), word[count] = (w), count++)
     if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {

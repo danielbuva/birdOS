@@ -1,0 +1,106 @@
+A file that lies in one piece has no chain in the FAT, and its entry says so. When it
+can't grow in one piece any more, the chain for what it already has is written and the
+entry changed, in any order. A power cut with only the entry on the card left a file whose
+old content can't be found either: its old part leads into the FAT's zeros. Linux writes
+such an entry by itself at any time, so a program's own fsync does not help.
+Seen with a DOS game's saves that grow in place, 84 of 4,128 cuts, 9 of them with every
+write in order (tools/cloud/check-exfat-append.py). It holds for every program that adds to
+a file, and for a folder that gets its second piece, which would take all of its files along.
+Here that chain, in both copies of the FAT, goes to the card before the entry changes.
+It costs one short write and a flush, once in the life of a file, and only when another
+file lies right behind it. One that fails leaves the file as it was.
+A folder of 200 small files showed it too: 2,605 of 49,656 cuts left a chain that leads to a free
+block, where Linux reports an error and makes the card read-only.
+Goes after exfat-deleted-name.patch.
+
+--- a/fs/exfat/exfat_fs.h
++++ b/fs/exfat/exfat_fs.h
+@@ -459,6 +459,8 @@
+ 		unsigned int content);
+ int exfat_chain_cont_cluster(struct super_block *sb, unsigned int chain,
+ 		unsigned int len);
++int exfat_chain_old_clusters(struct super_block *sb, unsigned int chain,
++		unsigned int len);
+ int exfat_zeroed_cluster(struct inode *dir, unsigned int clu);
+ int exfat_find_last_cluster(struct super_block *sb, struct exfat_chain *p_chain,
+ 		unsigned int *ret_clu);
+--- a/fs/exfat/fatent.c
++++ b/fs/exfat/fatent.c
+@@ -160,6 +160,36 @@
+ 	return 0;
+ }
+ 
++/*
++ * A file in one piece has no chain on the card and gets one when it can't grow
++ * in one piece any more. The chain goes first and the entry that asks for it
++ * after it. Happens once in the life of a file or folder.
++ */
++int exfat_chain_old_clusters(struct super_block *sb, unsigned int chain,
++		unsigned int len)
++{
++	struct exfat_sb_info *sbi = EXFAT_SB(sb);
++	unsigned int bits = sb->s_blocksize_bits, last = chain + len - 1;
++	loff_t from, to, second;
++	int err;
++
++	if (!len)
++		return 0;
++	if (exfat_chain_cont_cluster(sb, chain, len))
++		return -EIO;
++
++	from = (loff_t)FAT_ENT_OFFSET_SECTOR(sb, chain) << bits;
++	to = ((loff_t)FAT_ENT_OFFSET_SECTOR(sb, last) + 1) << bits;
++	second = (loff_t)(sbi->FAT2_start_sector - sbi->FAT1_start_sector) << bits;
++	err = sync_blockdev_range(sb->s_bdev, from, to - 1);
++	if (!err && second)
++		err = sync_blockdev_range(sb->s_bdev, from + second,
++				to + second - 1);
++	if (!err)
++		err = blkdev_issue_flush(sb->s_bdev);
++	return err;
++}
++
+ static inline void exfat_discard_cluster(struct super_block *sb,
+ 		unsigned int clu, unsigned int num_clusters)
+ {
+--- a/fs/exfat/file.c
++++ b/fs/exfat/file.c
+@@ -61,7 +61,7 @@
+ 	/* Append new clusters to chain */
+ 	if (num_clusters) {
+ 		if (clu.flags != ei->flags)
+-			if (exfat_chain_cont_cluster(sb, ei->start_clu, num_clusters))
++			if (exfat_chain_old_clusters(sb, ei->start_clu, num_clusters))
+ 				goto free_clu;
+ 
+ 		if (clu.flags == ALLOC_FAT_CHAIN)
+--- a/fs/exfat/inode.c
++++ b/fs/exfat/inode.c
+@@ -204,8 +204,11 @@
+ 				 * so fat-chain should be synced with
+ 				 * alloc-bitmap
+ 				 */
+-				exfat_chain_cont_cluster(sb, ei->start_clu,
+-					num_clusters);
++				if (exfat_chain_old_clusters(sb, ei->start_clu,
++						num_clusters)) {
++					exfat_free_cluster(inode, &new_clu);
++					return -EIO;
++				}
+ 				ei->flags = ALLOC_FAT_CHAIN;
+ 			}
+ 			if (new_clu.flags == ALLOC_FAT_CHAIN)
+--- a/fs/exfat/namei.c
++++ b/fs/exfat/namei.c
+@@ -366,7 +366,10 @@
+ 			/* no-fat-chain bit is disabled,
+ 			 * so fat-chain should be synced with alloc-bitmap
+ 			 */
+-			exfat_chain_cont_cluster(sb, p_dir->dir, p_dir->size);
++			if (exfat_chain_old_clusters(sb, p_dir->dir, p_dir->size)) {
++				exfat_free_cluster(inode, &clu);
++				return -EIO;
++			}
+ 			p_dir->flags = ALLOC_FAT_CHAIN;
+ 			hint_femp.cur.flags = ALLOC_FAT_CHAIN;
+ 		}

@@ -78,7 +78,7 @@ def main():
             out += ['    ""', "}"]
         out += [f'test "replay: the model allows what the code did" {{ assert refused({len(logs)}u32, 0u8, true) == 0u32 }}',
                 'test "replay: a rule less is noticed" {',
-                f"    for how: u8 in 1..10u8 {{ assert refused({len(logs)}u32, how, false) != 0u32 }}", "}",
+                f"    for how: u8 in 1..11u8 {{ assert refused({len(logs)}u32, how, false) != 0u32 }}", "}",
                 f'test "replay: slots, the model allows what the code did" {{ assert slots_refused({len(slots)}u32, 0u8, true) == 0u32 }}',
                 'test "replay: slots, a rule less is noticed" {',
                 f"    for how: u8 in 1..6u8 {{ assert slots_refused({len(slots)}u32, how, false) != 0u32 }}", "}"]

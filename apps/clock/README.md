@@ -19,6 +19,8 @@ the system's time-zone rules and audio library under it.
 - **It rings in a game, in the menu and with the lid closed.** The game goes on and shows one line. A volume key stops it, and
   for an alarm volume up means nine more minutes. Opening the lid stops it too.
 - **It can't ring when the handheld is off**, and the alarm page says so. Whatever was missed is shown on the clock's page.
+- **X on the clock page leaves only the time**, in the middle of the screen. Any button brings the page back and does
+  nothing else. Alarms and timers ring as usual.
 - Eight alarms, once or on chosen days, by the city's own time, across summer time and trips.
 - A calendar: one month, today marked. Left and right move a month, up and down a year, Y starts the week on Monday.
   It holds no appointments.
@@ -46,7 +48,7 @@ rings for two minutes.
 - `HOME/clock.tsv` holds everything. `HOME/waiting` holds only the next times and exists only while something is to ring.
   Both are written beside the old file, synced and renamed.
 - birdOS starts `clock-wait` through the hook `on waiting` whenever that file exists and the app itself can't run: after it
-  ends, after a restart, and while standby has it frozen. At the time it becomes `clock ring`, and afterwards itself again.
+  ends, after a restart, and while standby has it frozen. At the time it becomes `clock ring`, and afterward itself again.
 - A timer counts on the clock that nobody can set. After a restart its end as a date is used.
 - **Asleep:** standby mutes the speaker, so ringing unmutes it and mutes it again if the lid is still closed.
 - **Staying asleep:** standby switches off after 15 minutes. While something is due within a day, `clock-wait` holds a shared lock on

@@ -110,11 +110,11 @@ class BuildFixture(unittest.TestCase):
         u.sign_build(path, key or self.key, number, follows)
         return path
 
-    def with_panel2(self):
+    def with_panel2(self, other=True):
         """The same card as setUp's, of a build for both screens."""
         for path in (self.v1, *u.paths(self.flash, self.data, "v1")):
             shutil.rmtree(path)
-        self.v1 = self.bundle("v1", 1, 0, panel2=True)
+        self.v1 = self.bundle("v1", 1, 0, panel2=other)
         boot, runtime = u.paths(self.flash, self.data, "v1")
         shutil.copytree(self.v1/"boot", boot)
         shutil.copytree(self.v1/"runtime", runtime)
@@ -302,9 +302,10 @@ class Retiring(BuildFixture):
 
 class Packs(BuildFixture):
     """A build whose optional parts a card may leave out (docs/CHOICES.md)."""
-    def packed(self, release, number, follows, extras=(), *, cli_layout=False):
+    def packed(self, release, number, follows, extras=(), *, cli_layout=False, libraries=False):
         path = self.root/f"bundle-{release}"
-        fixture(path/"boot", path/"runtime", release, ["music"])
+        # As handheld.parts() puts it into every build whose compat32 holds the libraries.
+        fixture(path/"boot", path/"runtime", release, ["music"], more=list(u.MOVED) if libraries else ())
         shutil.rmtree(path/"runtime/packs")
         (path/"runtime/components.json").unlink()
         for name in NEEDS:
@@ -437,6 +438,30 @@ class Packs(BuildFixture):
     def test_a_card_that_had_everything_keeps_everything(self):
         self.install(self.packed("v2", 2, 1))
         self.assertEqual(self.held("v2"), sorted(NEEDS))
+
+    def test_a_card_with_ports_gets_what_left_system(self):
+        """The 32-bit libraries were in every SYSTEM and are in compat32 now. A
+        card with PortMaster gets them with that update, though it left the part
+        out when that cost nothing. After it the card's choice holds again."""
+        self.choose("bird-choices 1\nbooks\n-compat32\nports\n")
+        self.install(self.packed("v2", 2, 1))
+        self.assertEqual(self.held("v2"), ["books", "ports"])
+        u.accept_build(self.flash, self.data, self.pub)
+        v3 = self.packed("v3", 3, 2, cli_layout=True, libraries=True)
+        self.assertIn("update/lib32-in-part", u.verify_build(v3, self.pub)["boot"])
+        self.install(v3)
+        self.assertEqual(self.held("v3"), ["books", "compat32", "ports"])
+        self.assertEqual(self.choice(), ["books", "compat32", "ports"])
+        u.accept_build(self.flash, self.data, self.pub)
+        self.choose("bird-choices 1\nbooks\n-compat32\nports\n")  # Deleted on the card.
+        (u.paths(self.flash, self.data, "v3")[1]/"packs/compat32.birdpack").unlink()
+        self.install(self.packed("v4", 4, 3, cli_layout=True, libraries=True))
+        self.assertEqual(self.held("v4"), ["books", "ports"])
+
+    def test_what_left_system_comes_only_with_ports(self):
+        self.choose("bird-choices 1\nbooks\n-compat32\n-ports\n")
+        self.install(self.packed("v2", 2, 1, cli_layout=True, libraries=True))
+        self.assertEqual(self.held("v2"), ["books"])
 
     def test_a_part_the_card_never_heard_of_was_in_its_build(self):
         # books became a part after this card was made.
@@ -717,9 +742,34 @@ class OneBuild(BuildFixture):
         text = (self.flash/u.SELECTOR).read_bytes()[:-1]+b" bird.unfinished=1 bird.start=1\n"
         put(self.flash, u.SELECTOR, text)
         u.keep_spare(self.flash)
-        self.assertEqual(spare.read_bytes(), text)
+        marked = text[:-1]+b" bird.spare=1\n"  # So that Linux knows it was started.
+        self.assertEqual(spare.read_bytes(), marked)
+        put(self.flash, u.SELECTOR, marked)
+        u.keep_spare(self.flash)
+        self.assertEqual(spare.read_bytes(), marked)
+        put(self.flash, u.SELECTOR, text)
         u.drop_spare(self.flash)
         self.assertFalse(spare.exists())
+
+    def test_going_back_leaves_only_a_build_that_ran_as_the_spare(self):
+        words = b" bird.unfinished=1 bird.start=1\n"
+        spare, second = self.flash/u.SPARE_SELECTOR, self.flash/u.SECOND
+        u.install_build(self.flash, self.data, self.bundle("v2", 2, 1), self.pub)
+        new, stale = (self.flash/u.SELECTOR).read_bytes()[:-1]+words, b"names v1"
+        for running, fallback, left in (("v2", True, new), ("v1", True, None), (None, True, None), ("v2", False, None)):
+            with self.subTest(running=running, fallback=fallback):
+                put(self.flash, u.SELECTOR, new)
+                put(self.flash, u.SPARE_SELECTOR, stale)
+                second.unlink(missing_ok=True)
+                if fallback:
+                    put(self.flash, u.SECOND, new)
+                u.spare_for_going_back(self.flash, running)
+                self.assertEqual(spare.read_bytes() if spare.exists() else None,
+                                 left and left[:-1]+b" bird.spare=1\n")
+        put(self.flash, u.SPARE_SELECTOR, stale)
+        with patch.object(u, "erase", side_effect=OSError("read error")), contextlib.redirect_stdout(io.StringIO()):
+            u.spare_for_going_back(self.flash, "v2")  # Going back goes on.
+        self.assertEqual(spare.read_bytes(), stale)
 
     def test_install_accept(self):
         v2 = self.bundle("v2", 2, 1, options=("portmaster", "sys-gb"))
@@ -990,6 +1040,23 @@ class OneBuild(BuildFixture):
         u.repair_build(self.flash, self.data, self.v1, self.pub)
         self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.PANEL2))
 
+    def test_an_rg_sp_takes_only_its_own_builds(self):
+        self.with_panel2(u.RG_SP)
+        boot = u.paths(self.flash, self.data, "v1")[0]
+        put(self.flash, u.SELECTOR, (boot/u.RG_SP).read_bytes())  # as bird-rescue leaves it
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.RG_SP))
+        # The revised RG34XX-SP's tree would light its screen, and have sticks.
+        for other in (False, True):
+            before = u.inventory(self.flash), u.inventory(self.data)
+            with self.assertRaisesRegex(ValueError, "does not support this handheld's screen"):
+                u.install_build(self.flash, self.data, self.bundle("v2", 2, 1, panel2=other), self.pub)
+            self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), before)
+            shutil.rmtree(self.root/"bundle-v2")
+        u.install_build(self.flash, self.data, self.bundle("v2", 2, 1, panel2=u.RG_SP), self.pub)
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v2", u.RG_SP))
+        u.revert_build(self.flash, self.data, self.pub)
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.RG_SP))
+
     def test_the_known_screen_never_notices(self):
         self.with_panel2()
         for bundle in (self.bundle("v2", 2, 1, panel2=True), self.bundle("v3", 3, 2)):
@@ -1018,6 +1085,12 @@ class OneBuild(BuildFixture):
             shutil.rmtree(self.root/"bad-v2")
             with self.assertRaisesRegex(ValueError, "invalid start file for the revised screen"):
                 signed("v2", change)
+
+        def both(boot):
+            put(boot, u.RG_SP_TREE, b"tree")
+            put(boot, u.RG_SP, u.second_panel((boot/u.SELECTOR).read_bytes(), "v2", u.RG_SP))
+        shutil.rmtree(self.root/"bad-v2")
+        self.assertRaisesRegex(ValueError, "RG SP at once", signed, "v2", both)
 
     def test_altered_bundle(self):
         v2 = self.bundle("v2", 2, 1)

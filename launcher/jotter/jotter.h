@@ -157,6 +157,9 @@ static u32 jot_item_icon(u32 item) {
     return item < ITEM_CATEGORY ? JI_GAME : JI_FOLDER;
 }
 
+/* The marks are drawn in the panel's own pixels; this screen is drawn doubled. */
+static void jot_mark_fill(int x, int y, int w, int h, u32 colour) { jot_fill(x / 2, y / 2, (w + 1) / 2, (h + 1) / 2, colour); }
+
 static void jot_title_bar(u32 root, u32 level) {
     char text[64], title[64];
     struct jot_date now = jot_now();
@@ -178,19 +181,26 @@ static void jot_title_bar(u32 root, u32 level) {
             (void)jot_text(end + 3, 2, under, JOT_PAPER, 224 - end);
         }
     }
-    if (battery_percent >= 0 && battery_percent <= 100) {
-        int x = right - 17;
-        jot_box(x, 5, 15, 8, JOT_PAPER);
-        jot_fill(x + 15, 7, 2, 4, JOT_PAPER);
-        jot_fill(x + 2, 7, battery_percent * 11 / 100, 4, JOT_PAPER);
-        if (charging_state == 1) (void)jot_text(x - 9, 2, "+", JOT_PAPER, 7);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        right = x - (charging_state == 1 ? 12 : 4);
-        jot_right(right, 2, text, JOT_PAPER);
-        right -= jot_width(text) + 10;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        if (bar_battery_icon()) {
+            int x = right - 17;
+            jot_box(x, 5, 15, 8, JOT_PAPER);
+            jot_fill(x + 15, 7, 2, 4, JOT_PAPER);
+            jot_fill(x + 2, 7, battery_percent * 11 / 100, 4, JOT_PAPER);
+            if (charging_state == 1) (void)jot_text(x - 9, 2, "+", JOT_PAPER, 7);
+            right = x - (charging_state == 1 ? 12 : 4);
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            jot_right(right, 2, text, JOT_PAPER);
+            right -= jot_width(text) + 4;
+        }
+        right -= 6;
     }
+    right = draw_bar_marks(jot_mark_fill, right * 2, 8, JOT_PAPER) / 2;
+    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) right -= 4;
     length = append_number(text, 0U, now.month);
     text[length++] = '/';
     length = append_number(text, length, now.day);
@@ -204,7 +214,7 @@ static void jot_title_bar(u32 root, u32 level) {
         jot_minute = now.minute;
     }
     text[length] = 0;
-    jot_right(right, 2, text, JOT_PAPER);
+    if (bar_clock()) jot_right(right, 2, text, JOT_PAPER);
 }
 
 /* The roots as tabs along the top of the page. The open one has its name. */
@@ -241,13 +251,32 @@ static void jot_tabs(u32 root) {
     }
 }
 
+/* What is known of the game, in two short lines under its picture's place. */
+static int jot_told_high(void) {
+    struct look_lines told;
+    return view != VIEW_ADD && look_lines(&told, in_small) ? told.what[0] ? 32 : 17 : 0;
+}
+
+static void jot_told(void) {
+    struct look_lines told;
+    if (view == VIEW_ADD || !look_lines(&told, in_small)) return;
+    const char *word[2] = {told.who, told.what};
+    int y = JOT_FOOT_Y - jot_told_high() - 1;
+    for (int i = 0; i < 2 && word[i][0]; i++, y += 15) {
+        int wide = jot_width(word[i]);
+        if (wide > 170) wide = 170;
+        jot_fill(342 - wide - 4, y, wide + 8, 15, JOT_PAPER);
+        (void)jot_text(342 - wide, y + 2, word[i], i ? JOT_PENCIL : JOT_INK, wide);
+    }
+}
+
 /* Where the list and a game's picture go. */
 static int jot_picture_place(int *x, int *y, int *w, int *h) {
     if (!view_takes_pictures() || !picture_width || picture_item != selected_game()) return 0;
     *w = (int)(picture_width + 1U) / 2;
     *h = (int)(picture_height + 1U) / 2;
     *x = 342 - *w;
-    *y = JOT_FOOT_Y - 8 - *h;
+    *y = JOT_FOOT_Y - 8 - *h - jot_told_high();
     return 1;
 }
 
@@ -292,6 +321,7 @@ static void jot_list(u32 root) {
         char title[96], system[48], words[64];
         const char *name, *value;
         u32 tone = lit ? JOT_PAPER : JOT_INK;
+        if (lit) look_chosen(2 * y, 2 * (y + JOT_ROW_H));
         if (y >= jot_bottom || y + JOT_ROW_H <= jot_top) continue;
         item = item_on_row(i);
         name = item_name(item);
@@ -344,8 +374,9 @@ static void jot_list(u32 root) {
                      first + JOT_ROWS < count ? JOT_INK : JOT_RULE);
         }
     }
+    jot_told();
     if (picture) jot_picture(px, py, pw, ph);
-    else if (count <= 5U) /* room for a bird */
+    else if (count <= 5U && !jot_told_high()) /* room for a bird */
         jot_bits(274, JOT_FOOT_Y - 56, jot_birds + root % JOT_BIRDS * 384U, 64, 48, 1,
                  JOT_PENCIL);
 }
@@ -357,9 +388,10 @@ static int jot_hint(int x, const char *button, const char *word) {
     x -= width;
     (void)jot_text(x, JOT_FOOT_Y + 4, name, JOT_INK, width);
     x -= 17;
-    jot_fill(x + 1, JOT_FOOT_Y + 3, 11, 15, JOT_INK);
-    jot_fill(x, JOT_FOOT_Y + 4, 13, 13, JOT_INK);
-    (void)jot_text(x + 3, JOT_FOOT_Y + 4, button, JOT_PAPER, 7);
+    jot_fill(x + 1, JOT_FOOT_Y + 3, 11, 15, bird_key_fill(button, JOT_INK));
+    jot_fill(x, JOT_FOOT_Y + 4, 13, 13, bird_key_fill(button, JOT_INK));
+    (void)jot_text(x + 3, JOT_FOOT_Y + 4, bird_key_mark(button), bird_key_ink(button, JOT_PAPER), 7);
+    bird_key_over(button, x + 6, JOT_FOOT_Y + 10, 13, bird_key_ink(button, JOT_PAPER), jot_fill);
     return x - 10;
 }
 

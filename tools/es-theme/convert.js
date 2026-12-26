@@ -12,7 +12,7 @@ const OP = { pic: 1, text: 2, gamepic: 3, favorite: 4, help: 5, clock: 6, status
 const BIND = { name: 1, fullname: 2, games: 3, gamesnumber: 4, about: 5, developer: 6, publisher: 7, genre: 8, players: 9, year: 10, system: 11, position: 12 };
 const CASE = { none: 0, uppercase: 1, lowercase: 2, capitalize: 3 };
 const SIDE = { left: 0, top: 0, center: 1, right: 2, bottom: 2 };
-const LETTERS = [...Array(95).keys()].map((i) => i + 32).concat([...Array(96).keys()].map((i) => i + 160), [0x2019, 0x2013, 0x2026, 0x2022]);
+export const LETTERS = [...Array(95).keys()].map((i) => i + 32).concat([...Array(96).keys()].map((i) => i + 160), [0x2019, 0x2013, 0x2026, 0x2022]);
 const F = 16; // positions that need more than a pixel are in sixteenths
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
@@ -40,9 +40,9 @@ export function pictureSize(b) {
   return null;
 }
 
-class Painter {
+export class Painter {
   constructor(theme, note, fallback) {
-    this.theme = theme; this.note = note; this.fallback = fallback;
+    this.theme = theme; this.note = note; this.fallback = fallback; this.added = [];
     this.pictures = new Map(); this.faces = new Map(); this.pack = new Pack(); this.runs = new Map(); this.fontIds = new Map(); this.widths = canvas(4, 4).getContext('2d');
   }
   exists(path) { return !!path && this.theme.files.has(path); }
@@ -85,7 +85,7 @@ class Painter {
         try {
           name = `theme-${this.faces.size}`;
           const one = new FontFace(name, await this.theme.files.bytes(path));
-          await one.load(); document.fonts.add(one);
+          await one.load(); document.fonts.add(one); this.added.push(one);
         } catch { this.note(`font not usable: ${path}`); name = 'plumage-own'; }
       else if (path) this.note(`font not found: ${path}`);
       this.faces.set(path, name);
@@ -501,6 +501,7 @@ export async function convert(files, options = {}, tell = () => {}) {
   steps.sort((a, b) => a[0] - b[0]);
   const step = { usual: steps[steps.length >> 1] || [0, 0], most: steps[steps.length - 1] || [0, 0] };
   const full = paint.pack.write(title), start = write(keep);
+  for (const face of paint.added) document.fonts.delete(face);
   if (full.length > LIMIT.pack) throw new Error('the finished pack is too big');
   return { full, start, report: { title, kind: theme.kind, ratio: theme.ratio, variants: theme.variants, schemes: theme.schemes, subsets: theme.subsets, views: theme.views, pick, list: listFound ? (esde ? listPick.variant : listPick.view) || 'default' : 'our own list',
     pictures: paint.pack.pics.length, fonts: paint.pack.fonts.length, places: paint.pack.places.length, full: full.length, start: start.length, packed: await packed(keep), fewer, light: letters !== paint.pack.fonts, step, rawPictures: paint.pack.pics.reduce((a, p) => a + p.raw, 0),

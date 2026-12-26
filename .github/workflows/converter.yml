@@ -22,11 +22,12 @@ jobs:
           python3 -m pip install --break-system-packages FATtools==1.1.23
           python3 kernel/rocknix/tests/test-converter.py --make "$PWD/cards"
           python3 converter/package.py "$PWD/apps"
-          mkdir linux && tar -xzf apps/birdOS-converter-linux-x86_64.tar.gz -C linux
-          sudo sh converter/check-linux.sh "$PWD/linux/birdOS-converter" "$PWD/cards"
+          mkdir linux && tar -xzf apps/birdOS-Installer-linux-x86_64.tar.gz -C linux
+          sudo sh converter/check-linux.sh "$PWD/linux/birdOS-Installer" "$PWD/cards"
       - uses: actions/upload-artifact@v4
         with: { name: cards, path: cards, retention-days: 1 }
 
+  # A program that is called "birdOS Installer 21BN-3" knows the build.
   windows:
     needs: cards
     runs-on: windows-2025
@@ -42,6 +43,8 @@ jobs:
           cd converter; go build -ldflags "-H=windowsgui" -o ../bird-converter.exe .; cd ..
           python -c "import glob,gzip,shutil; [shutil.copyfileobj(gzip.open(p), open(p[:-3], 'wb')) for p in glob.glob('cards/*.card.gz')]"
           ./converter/check-windows.ps1 "$PWD/bird-converter.exe" "$PWD/cards"
+      - shell: bash
+        run: cp bird-converter.exe "birdOS Installer 21BN-3 (1).exe" && sh converter/check-name.sh "./birdOS Installer 21BN-3 (1).exe" 21BN-3
 
   mac:
     needs: cards
@@ -56,6 +59,9 @@ jobs:
       - run: |
           brew install llvm
           PATH="$(brew --prefix llvm)/bin:$PATH" python3 converter/package.py "$PWD/apps"
-          ditto -x -k apps/birdOS-converter-mac.zip app
-          codesign --verify --strict --verbose=2 "app/birdOS converter.app"
-          sh converter/check-mac.sh "$PWD/app/birdOS converter.app/Contents/MacOS/bird-converter" "$PWD/cards"
+          ditto -x -k apps/birdOS-Installer-mac.zip app
+          codesign --verify --strict --verbose=2 "app/birdOS Installer.app"
+          sh converter/check-mac.sh "$PWD/app/birdOS Installer.app/Contents/MacOS/bird-converter" "$PWD/cards"
+          mv "app/birdOS Installer.app" "app/birdOS Installer 21BN-3.app"
+          codesign --verify --strict --verbose=2 "app/birdOS Installer 21BN-3.app"
+          sh converter/check-name.sh "app/birdOS Installer 21BN-3.app/Contents/MacOS/bird-converter" 21BN-3

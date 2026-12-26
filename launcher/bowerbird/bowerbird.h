@@ -439,25 +439,37 @@ static void bw_menu_bar(const char *where) {
     if (date.minute < 10U) text[length++] = '0';
     length = append_number(text, length, date.minute);
     text[length] = 0;
-    bw_text_right(708, 7, text, BW_INK, 100);
-    if (battery_percent >= 0 && battery_percent <= 100) {
-        int x = 708 - bw_width(text, 2) - 20 - 34;
-        bw_frame_rect(x, 8, 30, 13, 2, BW_INK);
-        bw_fill(x + 30, 11, 3, 7, BW_INK);
-        bw_fill(x + 3, 11, battery_percent * 24 / 100, 7,
-                charging_state == 1 ? 0x2f8f4fU : battery_percent <= 15 ? 0xc03030U : BW_INK);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        bw_text_right(x - 8, 7, text, BW_INK, 80);
+    int x = 708;
+    if (bar_clock()) {
+        bw_text_right(x, 7, text, BW_INK, 100);
+        x -= bw_width(text, 2) + 20;
     }
+    if (battery_percent >= 0 && battery_percent <= 100) {
+        if (bar_battery_icon()) {
+            x -= 34;
+            bw_frame_rect(x, 8, 30, 13, 2, BW_INK);
+            bw_fill(x + 30, 11, 3, 7, BW_INK);
+            bw_fill(x + 3, 11, battery_percent * 24 / 100, 7,
+                    charging_state == 1 ? 0x2f8f4fU : battery_percent <= 15 ? 0xc03030U : BW_INK);
+            x -= 8;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            bw_text_right(x, 7, text, BW_INK, 80);
+            x -= bw_width(text, 2) + 10;
+        }
+    }
+    (void)draw_bar_marks(bw_fill, x, 6, BW_INK);
 }
 
 /* A button's letter and what it does, in the bar at the bottom. */
 static int bw_hint(int x, const char *button, const char *word) {
-    bw_fill(x + 2, 456, 16, 20, BW_INK);
-    bw_fill(x, 458, 20, 16, BW_INK);
-    bw_text_middle(x, 20, 459, button, BW_WHITE, 0);
+    bw_fill(x + 2, 456, 16, 20, bird_key_fill(button, BW_INK));
+    bw_fill(x, 458, 20, 16, bird_key_fill(button, BW_INK));
+    bw_text_middle(x, 20, 459, bird_key_mark(button), bird_key_ink(button, BW_WHITE), 0);
+    bird_key_over(button, x + 10, 466, 18, bird_key_ink(button, BW_WHITE), bw_fill);
     return bw_text(x + 26, 459, word, 2, BW_INK, 180, 0) + 22;
 }
 
@@ -504,7 +516,7 @@ static void bw_icons(void) {
         int lit = row == selection, muted = row_is_muted(row), width;
         if (!name) continue;
         struct bw_rect icon = {x + (BW_CELL_W - 64) / 2, y + 30, 64, 64};
-        if (lit) bw_selected = icon;
+        if (lit) bw_selected = icon, look_chosen(y + 26, y + BW_CELL_H);
         if (bw_off(y, BW_CELL_H)) continue;
         bw_icon(icon.x, icon.y, bw_item_icon(item), 2,
                 muted ? BW_ICON_FAINT : lit ? BW_ICON_CHOSEN : BW_ICON_PLAIN);
@@ -543,7 +555,7 @@ static void bw_window(const char *title, u32 depth) {
     /* The close box, which B stands for. */
     bw_box(BW_WIN_X + 12, BW_WIN_Y + 6, 18, 18, BW_FACE, 0);
     bw_frame_rect(BW_WIN_X + 11, BW_WIN_Y + 5, 20, 20, 1, BW_INK);
-    bw_text_middle(BW_WIN_X, BW_WIN_W, BW_WIN_Y + 8, title, BW_INK, 1);
+    (void)bw_text(BW_WIN_X + (BW_WIN_W - width) / 2, BW_WIN_Y + 8, title, 2, BW_INK, width, 1);
     bw_fill(BW_WIN_X + 2, BW_WIN_Y + BW_TITLE_H, BW_WIN_W - 4, 2, BW_GREY);
 }
 
@@ -629,6 +641,8 @@ static void bw_list(void) {
     int x = BW_WIN_X + 9, w = BW_WIN_W - 18;
     int picture = view_takes_pictures() && picture_width && picture_item == selected_game() &&
                   view != VIEW_ADD;
+    struct game_facts facts;
+    int told = view != VIEW_ADD && look_facts(&facts);
     char text[24];
     bw_paper();
     if (count) {
@@ -652,6 +666,25 @@ static void bw_list(void) {
                                                      (u32)bw_pic.at.x, 0x200U));
         bw_frame_rect(bw_pic.at.x - 2, bw_pic.at.y - 2, bw_pic.at.w + 4, bw_pic.at.h + 4, 2,
                       BW_INK);
+    } else if (told) {
+        /* No cover: the game's own icon stands in its place. */
+        w -= 256;
+        bw_fill(x + w, BW_LIST_Y - 2, 1, (int)(MENU_PAGE_ROWS * BW_ROW_H), BW_GREY);
+        bw_icon(x + w + 96, BW_LIST_Y + 24, BW_ICON_GAME, 2, BW_ICON_PLAIN);
+    }
+    if (told) {
+        int left = x + w + 10, wide = (picture ? (int)picture_width : 240) - 4;
+        int at = picture ? BW_LIST_Y + (int)picture_height + 18 : BW_LIST_Y + 108;
+        int end = BW_LIST_Y - 2 + (int)(MENU_PAGE_ROWS * BW_ROW_H);
+        char first[32];
+        raise_facts(&facts);
+        const char *line[3] = {join_facts(first, sizeof(first), facts.year, "  ", facts.players),
+                               facts.maker, facts.genre};
+        for (u32 i = 0U; i < 3U; i++) {
+            if (!line[i][0] || at + 16 > end) continue;
+            (void)bw_text(left, at, line[i], 2, i ? BW_GREY : BW_INK, wide, 0);
+            at += 19;
+        }
     }
     if (count > MENU_PAGE_ROWS) {
         w -= 18;

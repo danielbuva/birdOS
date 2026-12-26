@@ -153,6 +153,7 @@ static void tm_home(float turn) {
         int lit = i == selection;
         u32 hue = ink_hue(node);
         if (row_is_muted(i)) hue = ink_mix(hue, INK_PAPER, 140U);
+        if (lit) look_chosen((int)(cy + r) - 27, (int)(cy + r) + 27);
         tm_cabin((int)(cx + r * tm_cos(a)), (int)(cy + r * tm_sin(a)), lit ? 76 : 58,
                  lit ? 54 : 42, hue, ink_node_icon(node), lit);
     }
@@ -209,6 +210,12 @@ static void tm_ride(u32 level, u32 root, float turn) {
     char words[96], note[64];
     tm_wheel(cx, cy, r, turn);
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) tm_board();
+    struct game_facts facts;
+    if (look_facts(&facts)) {
+        /* The placard below the hub. */
+        ink_box(6, 336, 164, 398, 10, INK_BACK);
+        (void)ink_details_narrow(85, 348, 150, TLAMP, INK_TEXT);
+    }
     for (int d = -5; d <= 5; d++) {
         int row = (int)selection + d;
         float a = (float)d * TSTEP + turn;
@@ -422,7 +429,7 @@ static void look_service(void) {
 /* The evening at the wheel: a string of lamps, and each thing in a cabin of its
  * own that hangs from the rim. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[QUICK_ROWS] = {0xd9486eU, 0x2f8f8aU, 0xc9821fU, 0x4f63c4U, 0x8a4fb0U};
+    static const u32 hue[QUICK_ROWS] = {0xd9486eU, 0x2f8f8aU, 0xc9821fU, 0x4f63c4U, 0x8a4fb0U, 0x4f6d7aU};
     char text[64];
     int h = 118 + v->count * 50, x0 = 170, x1 = 550, top = (INK_SH - h) / 2, bottom = top + h;
     ink_into((u32 *)(void *)fb, INK_SW, INK_SH);

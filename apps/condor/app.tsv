@@ -3,7 +3,7 @@ id	condor
 number	1
 version	0.1
 name	Condor
-about	The biggest letters the screen can carry
+about	Large text for low vision
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

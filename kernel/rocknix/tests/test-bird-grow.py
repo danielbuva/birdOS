@@ -237,22 +237,30 @@ with tempfile.TemporaryDirectory() as directory:
         assert grow(card) == 0 and hashlib.sha256(card.open("rb").read(192 << 20)).digest() == was
 
     # A power cut before, or halfway through, every write. Each is finished by
-    # the next start, with the same result.
-    for name in (64, 512):  # bitmap grows in place, bitmap moves
+    # the next start, with the same result. Also when one boot region was bad.
+    def damaged(name, region):
         clone(image, card, cards[name])
+        if region is not None:
+            with card.open("r+b") as f:
+                f.seek((START+12*region+11)*SECTOR)
+                f.write(b"\xff"*4)
+
+    # The bitmap grows in place on 64, and moves on 512.
+    for name, region in ((64, None), (512, None), (64, 0), (64, 1), (512, 0)):
+        damaged(name, region)
         assert grow(card) == 0
         expected = state(card)
         stops = 0
         while True:
-            clone(image, card, cards[name])
+            damaged(name, region)
             status = grow(card, stops)
             if status == 0:
                 break
             assert status == 99
             again = grow(card, 1) if stops % 2 else 99  # cut the second try too
             assert again in (0, 99)
-            assert grow(card) == 0, (name, stops)
-            assert state(card) == expected, (name, stops)
+            assert grow(card) == 0, (name, region, stops)
+            assert state(card) == expected, (name, region, stops)
             check(card)
             stops += 1
         assert stops >= 5, stops

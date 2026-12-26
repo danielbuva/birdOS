@@ -32,6 +32,17 @@ static inline bool bird_zoom_word(struct bird_zoom *z, const char *word)
          z->right = z->up = 0;
       return true;
    }
+   /* The buttons stop at both ends; the menu's row goes round, as every setting does. */
+   if (!strcmp(word, "in") || !strcmp(word, "out"))
+   {
+      int level = z->level + (*word == 'i' ? 1 : -1);
+      if (level < 0 || level >= BIRD_ZOOM_LEVELS)
+         return false;
+      z->level = level;
+      if (!level)
+         z->right = z->up = 0;
+      return true;
+   }
    if (!strcmp(word, "right"))
       right = 1;
    else if (!strcmp(word, "left"))

@@ -21,9 +21,14 @@
 #define PL_FRAME_MS 16U
 #define PL_NAME_REST_MS 1200U /* then a long name runs by, twice */
 #define PL_START "/opt/bird/theme/start.bird"
-#define PL_CARD LIVE_STORAGE_ROOT "/bird-data/Bird/app-files/plumage/theme.bird"
+#ifndef PL_APP
+#define PL_APP "plumage" /* the package, and so its folder on the card */
+#endif
+#define PL_CARD LIVE_STORAGE_ROOT "/bird-data/Bird/app-files/" PL_APP "/theme.bird"
 
 static int pl_shown, pl_tried_card, pl_missing;
+static int pl_themed; /* what is on the screen is the theme's own list */
+static u32 pl_own; /* the things on the page before anything of ours */
 static int pl_missing_id[32];
 static u32 pl_bad[128]; /* pictures that could not be read, until another page */
 static u32 pl_ahead_at, pl_ahead_serial;
@@ -193,6 +198,8 @@ static const struct pl_place *pl_place_of(u32 row) {
     return pl_root_place(pl_root());
 }
 
+static int pl_program(void);
+
 static const int *pl_primary(const int (*ops)[PL_OP], u32 count) {
     for (u32 i = 0U; i < count; i++)
         if (ops[i][0] >= PL_LIST && ops[i][0] <= PL_GRID) return ops[i];
@@ -205,6 +212,8 @@ static const int *pl_current_primary(void) {
     return ops ? pl_primary(ops, count) : 0;
 }
 
+static int ms_move(u32 code, int *direction, u32 *steps);
+
 /* The D-pad: along a row, about a grid, by pages in a list. */
 static int look_move(u32 code, int *direction, u32 *steps) {
     const int *p;
@@ -212,6 +221,7 @@ static int look_move(u32 code, int *direction, u32 *steps) {
     if (!pl_pack.place_count || view == VIEW_ADD) return 0;
     if (code != BTN_DPAD_LEFT && code != BTN_DPAD_RIGHT && code != BTN_DPAD_UP && code != BTN_DPAD_DOWN) return 0;
     if (view == VIEW_MENU && menu_page && selected_kind() == MENU_KIND_SETTING && (code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT)) return 0;
+    if (pl_program()) return ms_move(code, direction, steps);
     p = pl_current_primary();
     if (!p) return 0;
     *direction = code == BTN_DPAD_LEFT || code == BTN_DPAD_UP ? -1 : 1;
@@ -238,8 +248,13 @@ static int look_press(u32 code, int *redraw) {
 
 static struct pl_slot *pl_get(int id) {
     u32 reads = pl_reads;
-    struct pl_slot *slot = pl_picture_of(id, pl_pack.map != 0 && !pl_enough());
+    struct pl_slot *slot = pl_picture_of(id, pl_pack.map != 0 && !pl_enough() &&
+                                             !(PL_PROGRAMS && pl_program() && (u32)id / 32U < 128U && (pl_bad[(u32)id / 32U] >> ((u32)id % 32U) & 1U)));
     if (pl_reads != reads) pl_page.left -= (int)pl_pack.pics[id].raw;
+    if (PL_PROGRAMS && pl_program() && !slot && id >= 0 && (u32)id < pl_pack.pic_count && (u32)id / 32U < 128U && pl_pack.map && !pl_enough()) {
+        if (!(pl_bad[id / 32] >> (id % 32) & 1U)) pl_page.left -= (int)pl_pack.pics[id].raw;
+        pl_bad[id / 32] |= 1U << (id % 32);
+    }
     if (!slot && id >= 0 && (u32)id < pl_pack.pic_count && (u32)id / 32U < 128U &&
         !(pl_bad[id / 32] >> (id % 32) & 1U) && (u32)pl_missing < sizeof(pl_missing_id) / sizeof(pl_missing_id[0]))
         pl_missing_id[pl_missing++] = id;
@@ -676,12 +691,17 @@ static void pl_game_box_op(const int *o) {
     pl_put_game(slot, o[2] + (int)(o[16] * (s64)(o[4] - w) / 256) + w / 2, o[3] + (int)(o[17] * (s64)(o[5] - h) / 256) + h / 2, 256, o[6], (u32)o[7] + 1U);
 }
 
+static void pl_key_dot(int x, int y, int w, int h, u32 tone) { pl_fill(x, y, w, h, 0, tone); }
 /* A round button with its letter cut out. */
 static void pl_button(const struct pl_font *font, int x, int y, int size, char letter, u32 tone) {
-    char text[2] = {letter, 0};
+    const char key[2] = {letter, 0};
+    const char *text = bird_key_mark(key);
+    tone = (bird_key_fill(key, tone) & 0xffffffU) | (tone & 0xff000000U);
     u32 c = tone, light = ((c >> 16 & 255U) * 3U + (c >> 8 & 255U) * 6U + (c & 255U)) / 10U;
     pl_fill(x, y, size, size, size / 2, tone);
     (void)pl_say(font, x + (size - pl_width(font, text)) / 2, pl_base(font, y, size), text, 0, (light > 110U ? 0x101014U : 0xffffffU) | (tone & 0xff000000U), size, 0);
+    bird_key_over(key, x + size / 2, y + size / 2, size,
+                  ((light > 110U ? 0x101014U : 0xffffffU) | (tone & 0xff000000U)), pl_key_dot);
 }
 
 static void pl_help(const int *o) {
@@ -731,6 +751,8 @@ static void pl_hour(const int *o) {
     (void)pl_say(font, x, pl_base(font, y, high), text, 0, (u32)o[7], wide + 4, 0);
 }
 
+static void pl_mark_fill(int x, int y, int w, int h, u32 colour) { pl_fill(x, y, w, h, 0, colour); }
+
 static void pl_battery(const int *o) {
     char text[8];
     const struct pl_font *font = pl_font_of(o[6]);
@@ -739,15 +761,21 @@ static void pl_battery(const int *o) {
     if (battery_percent < 0 || battery_percent > 100) return;
     n = append_number(text, 0U, (u32)battery_percent);
     text[n++] = '%', text[n] = 0;
-    wide = body + line * 2 + o[18] + pl_width(font, text);
+    int icon = bar_battery_icon() ? body + line * 2 : 0;
+    if (!bar_battery_percent()) text[0] = 0;
+    wide = icon + (icon && text[0] ? o[18] : 0) + (text[0] ? pl_width(font, text) : 0);
     x = o[2] - (int)(o[16] * (s64)wide / 256), y = o[3] - (int)(o[17] * (s64)high / 256);
+    (void)draw_bar_marks(pl_mark_fill, wide ? x - o[13] - 6 : o[2], y + high / 2 - 9, tone);
+    if (!wide) return;
     if ((u32)o[12] >> 24) pl_fill(x - o[13], y - o[20], wide + o[13] + o[14], high + o[20] + o[21], o[15], (u32)o[12]);
     top = y + (high - tall) / 2;
-    pl_fill(x, top, body, line, 0, tone), pl_fill(x, top + tall - line, body, line, 0, tone);
-    pl_fill(x, top + line, line, tall - 2 * line, 0, tone), pl_fill(x + body - line, top + line, line, tall - 2 * line, 0, tone);
-    pl_fill(x + body, top + tall / 3, line * 2, tall - tall / 3 * 2, 0, tone);
-    pl_fill(x + line * 2, top + line * 2, (body - line * 4) * battery_percent / 100, tall - line * 4, 0, charging_state == 1 ? 0xff60c060U : tone);
-    (void)pl_say(font, x + body + line * 2 + o[18], pl_base(font, y, high), text, 0, tone, 90, 0);
+    if (icon) {
+        pl_fill(x, top, body, line, 0, tone), pl_fill(x, top + tall - line, body, line, 0, tone);
+        pl_fill(x, top + line, line, tall - 2 * line, 0, tone), pl_fill(x + body - line, top + line, line, tall - 2 * line, 0, tone);
+        pl_fill(x + body, top + tall / 3, line * 2, tall - tall / 3 * 2, 0, tone);
+        pl_fill(x + line * 2, top + line * 2, (body - line * 4) * battery_percent / 100, tall - line * 4, 0, charging_state == 1 ? 0xff60c060U : tone);
+    }
+    if (text[0]) (void)pl_say(font, x + (icon ? icon + o[18] : 0), pl_base(font, y, high), text, 0, tone, 90, 0);
 }
 
 /* ---- pages a theme knows nothing of, on its background ---- */
@@ -831,6 +859,12 @@ static void pl_notice(int said) {
     (void)pl_say(font, (PLW - wide) / 2, pl_base(font, 398, 28), note, 0, 0xfff0f0f0U, wide + 1, 0);
 }
 
+/* ---- a theme that is a program ---- */
+
+#include "script.h"
+
+static int pl_program(void) { return ms.code != 0; }
+
 /* ---- the frame ---- */
 
 /* Notes what changed since the last frame and starts moving towards it. */
@@ -843,6 +877,7 @@ static void pl_follow(u64 now) {
         pl_at.started = 0U;
         pl_at.direction = 1;
         pl_name_ms = now;
+        ms_changed_ms = now;
         __builtin_memset(pl_bad, 0, sizeof(pl_bad));
     } else if (selection != pl_at.row) {
         int turn = (int)count * 256, by = to - (pl_at.to % turn + turn) % turn;
@@ -858,6 +893,7 @@ static void pl_follow(u64 now) {
         pl_at.from = here, pl_at.to = to;
         pl_at.started = now - PL_FRAME_MS; /* one step already: the first frame shows the press */
         pl_name_ms = now;
+        ms_changed_ms = now;
     } else return;
     pl_at.place = place, pl_at.count = count, pl_at.row = selection, pl_at.view = view;
     pl_ahead_at = 0U;
@@ -887,6 +923,7 @@ static void pl_ops(const int (*ops)[PL_OP], u32 count, int cam) {
         default: break;
         }
     }
+    pl_own = pl_page.count;
     pl_notice(said);
 }
 
@@ -913,12 +950,40 @@ static PL_COUNTED void pl_compose(u64 now) {
         ops = pl_screen(pl_root_place(pl_root()), 2U, &count);
         for (u32 i = 0U; i < count; i++)
             if (ops[i][0] == PL_HELP) pl_help(ops[i]);
+        pl_themed = 0;
         pl_show();
         return;
     }
-    ops = pl_screen(pl_place_of(selection), pl_kind(), &count);
-    pl_ops(ops, count, pl_at.from + (pl_at.to - pl_at.from) * (int)eased / 256);
+    if (ms_serial != pl_pack.serial) ms_serial = pl_pack.serial, ms_find();
+    int blank = 0;
+    if (ms.code) {
+        int ran = !ms.failed && ms_frame(now);
+        /* A late frame (script.h) is not shown: what was there stays. When
+         * nothing of the theme's is there, the plain list is. */
+        if (!ran && !ms.failed && pl_themed) return;
+        blank = !ran;
+        pl_own = pl_page.count;
+    } else {
+        ops = pl_screen(pl_place_of(selection), pl_kind(), &count);
+        pl_ops(ops, count, pl_at.from + (pl_at.to - pl_at.from) * (int)eased / 256);
+    }
+    /* pl_begin() has put the background there: the theme's own things come after
+     * it. Stopped, or a blank screen: a plain list, in a theme with a program or
+     * without one. */
+    if (pl_own <= 1U && current_count()) blank = 1;
+    if (blank) {
+        static const int plain[PL_OP] = {PL_LIST, 0, 80, 60, 560, 360, 0, (int)0xffc8c8c8U, 0, 0, (int)0xffffffffU, 0, 36 * 16, 10, 8, -1, 0, 0, 30, (int)0xff303038U, 10, 10, 6, 0, 0};
+        pl_begin();
+        pl_ours = 1;
+        pl_list(plain);
+    }
+    if (blank || ms.code) {
+        pl_ours = 1;
+        pl_notice(0);
+    }
+    pl_themed = !blank;
     pl_show();
+    pl_ours = 0;
 #ifdef PL_MEASURE
     fprintf(stderr, "m frame %u %d\n", (u32)now, pl_missing);
 #endif
@@ -988,7 +1053,11 @@ static int look_startup(void) {
     return look_frame();
 }
 
-static void look_input(void) {}
+static void look_input(void) { ms_pressed_ms = boot_ms(); }
+
+/* A program's movement: frames while it eases, then when it asked. */
+static int ms_idle(u64 now) { return ms.code && now - ms_pressed_ms >= MS_IDLE_MS; }
+static int ms_busy(u64 now) { return ms.code && !ms.failed && !ms_idle(now) && (ms_moving || (ms_wake_at && now >= ms_wake_at)); }
 
 static int pl_moving(u64 now) { return pl_at.started && now < pl_at.started + PL_MOVE_MS + PL_FRAME_MS; }
 static int pl_running(u64 now) { /* a long name */
@@ -996,7 +1065,7 @@ static int pl_running(u64 now) { /* a long name */
 }
 static int pl_awake(void) { return pl_shown && !saver && !menu_dim_level; }
 static int pl_reading(void) { /* something is still to be fetched */
-    return pl_awake() && (pl_missing || (pl_game_wait && view_takes_pictures()) ||
+    return pl_awake() && !ms_idle(boot_ms()) && (pl_missing || (pl_game_wait && view_takes_pictures()) ||
                           (look_may_animate() && pl_pack.fd >= 0 && pl_ahead_at != 0xffffffffU && pl_kind() == 0U));
 }
 
@@ -1006,7 +1075,13 @@ static u64 look_poll_timeout(u64 timeout_ms) {
     if (saver || menu_dim_level) pl_page.whole = 1; /* something else was on the screen */
     if (!pl_awake()) return timeout_ms;
     if (pl_reading() && look_may_animate()) return 0U;
-    if (!pl_moving(now) && !pl_running(now)) return timeout_ms;
+    /* Play times a program asked for, until applications are ready. */
+    if (ms.code && ms_played_wanted && !ms_played_read && !ms_idle(now) && timeout_ms > 200U) timeout_ms = 200U;
+    if (ms.code && !ms.failed && pl_pack.place_count && ms_wake_at && !ms_idle(now) && !ms_moving && !pl_running(now)) {
+        wait = ms_wake_at > now ? ms_wake_at - now : 0U;
+        return wait < timeout_ms ? wait : timeout_ms;
+    }
+    if (!pl_moving(now) && !pl_running(now) && !ms_busy(now)) return timeout_ms;
     wait = pl_next_ms > now ? pl_next_ms - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
 }
@@ -1032,9 +1107,13 @@ static void look_service(void) {
         }
     }
     if (!pl_awake() || !pl_pack.place_count) return;
-    due = pl_moving(now) || pl_running(now);
+    if (ms.code && ms_played_wanted && !ms_played_read && ms_fetch_played()) {
+        pl_compose(now);
+        return;
+    }
+    due = pl_moving(now) || pl_running(now) || ms_busy(now);
     if (due && now >= pl_next_ms) {
-        pl_next_ms = now + (pl_moving(now) ? PL_FRAME_MS : 33U);
+        pl_next_ms = now + (pl_moving(now) || ms_moving ? PL_FRAME_MS : ms_wake_at ? 16U : 33U);
         pl_compose(now);
         return;
     }
@@ -1067,7 +1146,19 @@ static int pl_try_all(void) {
         pl_compose(now);
         most = pl_least(most, pl_page.left);
     }
-    for (u32 i = 0U; i < 3U * pl_pack.place_count; i++) {
+    if (ms.code) {
+        battery_percent = 64; /* a program may look: it is tried as on a handheld */
+        static const u32 pages[] = {MENU_NODE_PLAY, 0U};
+        for (u32 p = 0U; p < sizeof(pages) / sizeof(pages[0]); p++) {
+            menu_page = pages[p], selection = 0U;
+            refresh_menu();
+            for (u32 i = 0U; i < current_count() && i < 64U; i++, now += 60U) selection = i, pl_compose(now);
+        }
+        menu_page = 0U, selection = 0U;
+        refresh_menu();
+        if (ms_stopped) return 0;
+    }
+    for (u32 i = 0U; i < 3U * pl_pack.place_count && !ms.code; i++) {
         u32 count, which = i % 3U;
         const int (*ops)[PL_OP] = pl_screen(&pl_pack.places[i / 3U], which, &count);
         menu_page = which ? MENU_NODE_PLAY : 0U, selection = 0U;
@@ -1112,42 +1203,3 @@ static int look_try(const char *path) {
     return pl_try_all() ? 0 : 2;
 }
 #endif
-
-/* ---- the panel on the Menu button (bird-quick.h) ---- */
-
-static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    const struct { int x, y, w, h; } at = {128, 60, 464, 360};
-    const struct pl_font *font = pl_plain();
-    u32 things = pl_page.count, words = pl_page.word;
-    u8 whole = pl_page.whole;
-    int left = pl_page.left;
-    pl_page.left = PL_WORK;
-    pl_fill(at.x, at.y, at.w, at.h, 18, 0xf8101014U);
-    (void)pl_say(font, at.x + 28, pl_base(font, at.y + 14, 40), v->title, 0, 0xffffffffU, 250, 0);
-    if (v->battery[0])
-        (void)pl_say(font, at.x + at.w - 28 - pl_width(font, v->battery), pl_base(font, at.y + 14, 40), v->battery,
-                     0, 0xff9a9aa4U, 100, 0);
-    for (int i = 0; i < v->count; i++) {
-        int y = at.y + 62 + i * 50, lit = i == v->at, base = pl_base(font, y, 44);
-        u32 tone = lit ? 0xff101014U : 0xffe8e8e8U;
-        if (lit) pl_fill(at.x + 16, y, at.w - 32, 44, 10, 0xfff0f0f0U);
-        (void)pl_say(font, at.x + 34, base, v->label[i], 0, tone, 270, 0);
-        if (i == v->light) {
-            int end = at.x + at.w - 56, x = end - pl_width(font, v->value);
-            (void)pl_say(font, x, base, v->value, 0, tone, 100, 0);
-            (void)pl_say(font, x - 24, base, "<", 0, tone, 30, 0);
-            (void)pl_say(font, end + 10, base, ">", 0, tone, 30, 0);
-        }
-    }
-    (void)pl_say(font, at.x + 28, pl_base(font, at.y + at.h - 44, 34), "A", 0, 0xffffffffU, 30, 0);
-    (void)pl_say(font, at.x + 52, pl_base(font, at.y + at.h - 44, 34), v->open, 0, 0xff9a9aa4U, 100, 0);
-    (void)pl_say(font, at.x + 180, pl_base(font, at.y + at.h - 44, 34), "B", 0, 0xffffffffU, 30, 0);
-    (void)pl_say(font, at.x + 204, pl_base(font, at.y + at.h - 44, 34), v->back, 0, 0xff9a9aa4U, 100, 0);
-    {
-        const struct pl_rect clip = {at.x, at.y, at.x + at.w, at.y + at.h};
-        pl_paint(&clip);
-    }
-    pl_page.count = things, pl_page.word = words, pl_page.left = left, pl_page.whole = whole;
-    quick_swap(pl_back, (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h});
-    return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
-}

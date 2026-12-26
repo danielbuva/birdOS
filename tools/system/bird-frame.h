@@ -374,6 +374,9 @@ static void bird_frame_hide(void)
    bird_frame.shown = false;
 }
 
+/* The in-game menu has the plane: a picture drawn behind it leaves it alone. */
+static bool bird_plane_held;
+
 /* Before each picture goes to the panel. In a game without a choice this is one
  * comparison. With one it is a few more, until the picture's place or the game's
  * own size changes: then the plane is drawn again and set, which waits for up
@@ -385,7 +388,7 @@ static void bird_frame_step_at(int fd, uint32_t crtc, const struct bird_view *vi
    const struct bird_view *last = &bird_frame.view;
    int frame = bird_frame.frame, effect = bird_frame.effect;
    struct bird_box box;
-   if (bird_frame.chosen <= 0 || fd < 0)
+   if (bird_plane_held || bird_frame.chosen <= 0 || fd < 0)
       return;
    if (menu)
    {

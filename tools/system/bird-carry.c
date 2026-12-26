@@ -16,6 +16,8 @@
 #pragma GCC diagnostic ignored "-Wunused-function"
 #include "play-files.h"
 #include "bird-seal.h"
+#define BIRD_SAVE_RAW
+#include "bird-save.h"
 #pragma GCC diagnostic pop
 #include <dirent.h>
 #include <limits.h>
@@ -45,11 +47,12 @@ enum { GO_BACK = 3 };
 
 /* Which files a pair of cores can share. The generated table of cores says
  * which pairs exist at all. */
-enum kind { NONE, GAME_BOY, MEGA_DRIVE, SEGA_8, MEGA_CD };
+enum kind { NONE, GAME_BOY, MEGA_DRIVE, SEGA_8, MEGA_CD, ADVANCE };
 static const struct { const char *folder, *endings; enum kind kind; } systems[] = {
     { "GB", "gb|gbc|dmg|sgb", GAME_BOY },     { "GBC", "gb|gbc|dmg|sgb", GAME_BOY },
     { "MD", "md|gen|smd|bin|68k|sgd|mdx", MEGA_DRIVE }, { "SEGACD", "", MEGA_CD },
     { "MS", "sms|bin", SEGA_8 },              { "GG", "gg|bin", SEGA_8 },
+    { "GBA", "", ADVANCE },
 };
 struct file { uint8_t *data; size_t size; struct timespec when; };
 struct part { char leaf[NAME_MAX + 1]; struct file file; };
@@ -65,7 +68,7 @@ static const struct { const char *folder, *platform, *core, *program, *saves, *s
 #define ROWS (sizeof(rows) / sizeof(*rows))
 
 static const char *folder, *title, *rom;
-static char stem[NAME_MAX - 20];     /* with room for .state.auto.png and .srm.bird-999 */
+static char stem[NAME_MAX + 1];     /* every name made from it is checked on its own */
 static enum kind kind;
 static uint8_t *game;
 static size_t game_size;
@@ -170,9 +173,10 @@ static bool readable(void)
     if (known >= 0)
         return known;
     for (size_t i = 0; i < sizeof(systems) / sizeof(*systems); i++)
-        if (kind == systems[i].kind && kind != MEGA_CD && !game)
+        if (kind == systems[i].kind && kind != MEGA_CD && kind != ADVANCE && !game)
             read_game(systems[i].endings);
-    if (kind == MEGA_CD)
+    /* mGBA and arqGBA find a cartridge's memory the same way, and their files are the same bytes. */
+    if (kind == MEGA_CD || kind == ADVANCE)
         known = 1;
     else
         known = game && (kind == GAME_BOY ? game_boy() : kind == MEGA_DRIVE ? mega_drive() : kind == SEGA_8 && sega_8());
@@ -243,13 +247,16 @@ static bool newer(struct timespec a, struct timespec b)
 static bool half_synced(const struct part one[3], const bool full[3])
 {
     char path[ROOM] = DATA "/Bird/sync/stage";
-    bool half = false;
+    bool half = false, unread = false;
     DIR *players = opendir(DATA "/Bird/players");
+    unread = !players && errno != ENOENT;
     for (struct dirent *e = NULL; !half; ) {
         struct part staged = {0};
         if (e)
             snprintf(path, sizeof(path), DATA "/Bird/players/%s/sync/stage", e->d_name);
-        if (take(path, "0", &staged) > 0) {
+        int found = take(path, "0", &staged);
+        unread |= found == -1;
+        if (found > 0) {
             int done = 0;
             for (int i = 0; i < 3; i++)
                 done += full[i] && one[i].file.size == staged.file.size &&
@@ -257,12 +264,12 @@ static bool half_synced(const struct part one[3], const bool full[3])
             half = done == 1 || done == 2;
         }
         free(staged.file.data);
-        if (!players || !(e = readdir(players)))
+        if (!players || !(e = bird_next(players, &unread)))
             break;
     }
     if (players)
         closedir(players);
-    return half;
+    return half || unread;
 }
 
 /* genesis_plus_gx has a file for each region. bird-carry writes all three alike, because
@@ -319,12 +326,16 @@ static bool look_any(struct side *s)
 {
     DIR *dir = opendir(s->dir);
     struct dirent *e;
-    bool ok = dir || errno == ENOENT;
-    while (ok && dir && (e = readdir(dir))) {
+    bool failed = !dir && errno != ENOENT;
+    while (dir && (e = bird_next(dir, &failed))) {
         struct part one = {0};
         struct stat st;
-        if (*e->d_name == '.' || strstr(e->d_name, ".bird-") || fstatat(dirfd(dir), e->d_name, &st, AT_SYMLINK_NOFOLLOW))
+        if (*e->d_name == '.' || bird_kept(e->d_name))
             continue;
+        if (fstatat(dirfd(dir), e->d_name, &st, AT_SYMLINK_NOFOLLOW)) {
+            failed |= errno != ENOENT;
+            continue;
+        }
         int found = S_ISREG(st.st_mode) ? take(s->dir, e->d_name, &one) : 0;
         if ((found > 0 && !no_progress(&one.file)) || found < 0) {
             if (!s->there || newer(st.st_mtim, s->save.file.when))
@@ -335,7 +346,7 @@ static bool look_any(struct side *s)
     }
     if (dir)
         closedir(dir);
-    return ok;
+    return !failed;
 }
 
 static bool look(struct side *s, const char *core)
@@ -432,10 +443,20 @@ static bool convert(const struct side *old, const struct side *new)
         free(need[--needs].file.data);
     if (old->broken || old->unsure || !readable() || !from->size)
         return false;
-    snprintf(leaf, sizeof(leaf), "%s.srm", stem);
+    if ((size_t)snprintf(leaf, sizeof(leaf), "%s.srm", stem) >= sizeof(leaf))
+        return false;
     if (two_nibbles()) {
         if (!nibbles(from, new->core, &needed(leaf)->file))
             return false;
+    } else if (kind == ADVANCE) {
+        /* The sizes a cartridge has: EEPROM, SRAM and Flash. */
+        if (from->size != 0x200 && from->size != 0x2000 && from->size != 0x8000 && from->size != 0x10000 &&
+            from->size != 0x20000)
+            return false;
+        struct part *p = needed(leaf);
+        if (!make(&p->file, from->size, from))
+            return false;
+        memcpy(p->file.data, from->data, from->size);
     } else if (kind == MEGA_CD) {
         if (from->size != 0x2000)
             return false;
@@ -463,7 +484,7 @@ static bool convert(const struct side *old, const struct side *new)
         memcpy(p->file.data, from->data, from->size);
     }
     if (has_clock() && old->clock.file.size) {
-        snprintf(leaf, sizeof(leaf), "%s.rtc", stem);
+        strcpy(strrchr(leaf, '.'), ".rtc");
         struct part *p = needed(leaf);
         if (!clock_for(&old->clock.file, new->core, &p->file)) {
             free(p->file.data);
@@ -571,7 +592,8 @@ static bool keep(const char *dir, const struct part *p)
 }
 
 /* The folder and name of this core's resume point for the game. 1, 0 or -1 as take().
- * Only the folder this build uses: one for an older form of its states loads nowhere. */
+ * Only the folder this build uses: one for an older form of its states loads nowhere. A core
+ * this build doesn't know, or a name too long for a file, has none. */
 static int resume_point(const char *core, char dir[ROOM], char leaf[NAME_MAX + 1])
 {
     char path[ROOM + NAME_MAX + 2];
@@ -580,7 +602,7 @@ static int resume_point(const char *core, char dir[ROOM], char leaf[NAME_MAX + 1
         i++;
     if (i == ROWS || (size_t)snprintf(leaf, NAME_MAX + 1, "%s.state.auto", stem) > NAME_MAX ||
         (size_t)snprintf(dir, ROOM, STATES "%s/%s", rows[i].states, title) >= ROOM)
-        return -1;
+        return 0;
     snprintf(path, sizeof(path), "%s/%s", dir, leaf);
     return !access(path, F_OK) ? 1 : errno == ENOENT || errno == ENOTDIR ? 0 : -1;
 }
@@ -635,14 +657,20 @@ struct pair_head { char tag[4]; uint32_t length, version, parts; char writer[72]
 struct pair_part { uint32_t type, size, flags, inside; char old[72]; };
 enum { PAIR_HELD = 1, PAIR_TAIL = 16 };
 
-static bool resume_knows_more(const struct side *s)
+/* 1, 0, or -1 when the card can't say. */
+static int resume_knows_more(const struct side *s)
 {
     char dir[ROOM], leaf[NAME_MAX + 1], now[72] = "";
     struct part state = {0};
     int64_t size;
     bool more = false;
-    if (resume_point(s->core, dir, leaf) <= 0 || take_most(dir, leaf, &state, LARGEST_STATE) <= 0)
-        return false;
+    int found = resume_point(s->core, dir, leaf);
+    if (found > 0)
+        found = take_most(dir, leaf, &state, LARGEST_STATE);
+    if (found <= 0) {
+        free(state.file.data);
+        return found == -1 ? -1 : 0;
+    }
     size = (int64_t)state.file.size;
     uint8_t *all = unpack(state.file.data, &size), *p = all ? all + 8 : NULL, *end = all ? all + size : NULL;
     while (all && size >= 24 && !memcmp(all, "RASTATE\1", 8) && end - p >= 8 && memcmp(p, "BIRD", 4) && memcmp(p, "END ", 4)) {
@@ -738,17 +766,19 @@ static bool carry(const struct side *new, bool equal)
 }
 
 /* A save of this game by this core that only RAM has. Another game's is no reason to
- * wait, nor is one whose later one is on the card. */
-static bool on_its_way(const char *core)
+ * wait, nor is one whose later one is on the card. A claim that is gone meanwhile has
+ * arrived. 1, 0, or -1 when one can't be read. */
+static int on_its_way(const char *core)
 {
     char path[ROOM], text[ROOM], mark[ROOM], game_mark[ROOM];
     struct dirent *e, *in;
-    bool waiting = false;
+    bool waiting = false, failed = false;
     DIR *dir = opendir(BIRD_RUN), *claim;
+    failed = !dir && errno != ENOENT;
     snprintf(mark, sizeof(mark), "/%s_p2", core);
     if ((size_t)snprintf(game_mark, sizeof(game_mark), "/%s/", title) >= sizeof(game_mark))
         return true;
-    while (dir && !waiting && (e = readdir(dir))) {
+    while (dir && !waiting && (e = bird_next(dir, &failed))) {
         if (strncmp(e->d_name, "unsaved-", 8))
             continue;
         snprintf(path, sizeof(path), BIRD_RUN "/%s/superseded", e->d_name);
@@ -756,12 +786,14 @@ static bool on_its_way(const char *core)
             continue;
         snprintf(path, sizeof(path), BIRD_RUN "/%s", e->d_name);
         claim = opendir(path);
-        while (claim && !waiting && (in = readdir(claim))) {
+        failed |= !claim && errno != ENOENT && errno != ENOTDIR;
+        while (claim && !waiting && (in = bird_next(claim, &failed))) {
             const char *dot = strrchr(in->d_name, '.');
             if (!dot || strcmp(dot, ".path"))
                 continue;
             int fd = openat(dirfd(claim), in->d_name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-            ssize_t n = fd < 0 ? 0 : read(fd, text, sizeof(text) - 1);
+            ssize_t n = fd < 0 ? errno == ENOENT ? 0 : -1 : read(fd, text, sizeof(text) - 1);
+            failed |= n < 0;
             if (fd >= 0)
                 close(fd);
             text[n > 0 ? n : 0] = 0;
@@ -772,7 +804,7 @@ static bool on_its_way(const char *core)
     }
     if (dir)
         closedir(dir);
-    return waiting;
+    return waiting ? 1 : failed ? -1 : 0;
 }
 
 static void save_again(void)
@@ -789,7 +821,7 @@ static void save_again(void)
 /* ---- The screen ---- */
 
 enum answer { BACK, START, BRING };
-enum question { ONLY_OLD, BOTH, EITHER, CANNOT, UNSURE, FIRST_THERE };
+enum question { ONLY_OLD, BOTH, EITHER, CANNOT, UNSURE, FIRST_THERE, POSITIONS };
 
 #ifdef CARRY_TEST
 static void card_trouble(void) { puts("SAY not now"); }
@@ -798,7 +830,7 @@ static enum answer ask(enum question q, const struct side *old, const struct sid
 {
     static int turn;
     const char *all = getenv("ANSWERS"), *hook = getenv("WHILE_ASKED");
-    printf("ASK %s old=%s new=%s cart=%d\n", q == ONLY_OLD ? "only-old" : q == BOTH ? "both" : q == EITHER ? "either" : q == CANNOT ? "cannot" : q == UNSURE ? "unsure" : "first-there", old->core, new->core, old->cart);
+    printf("ASK %s old=%s new=%s cart=%d\n", q == ONLY_OLD ? "only-old" : q == BOTH ? "both" : q == EITHER ? "either" : q == CANNOT ? "cannot" : q == UNSURE ? "unsure" : q == POSITIONS ? "positions" : "first-there", old->core, new->core, old->cart);
     if (hook && !turn && system(hook))
         abort();
     char c = all && strlen(all) > (size_t)turn ? all[turn] : 'b';
@@ -859,12 +891,17 @@ static bool folder_is(const char *name)
     return !strcmp(folder, name);
 }
 
+/* Progress of this core that its save on the card doesn't show. 1, 0 or -1 as below. */
+static int knows_more(const struct side *s)
+{
+    int found = kind == NONE ? 0 : on_its_way(s->core);
+    return found || kind == NONE ? found : resume_knows_more(s);
+}
+
 /* Anything to ask about? 1, 0, or -1 when the card can't say. */
 static int has_some(struct side *s, const char *core)
 {
-    if (!look(s, core))
-        return -1;
-    return s->there || (kind != NONE && (on_its_way(core) || resume_knows_more(s)));
+    return !look(s, core) ? -1 : s->there ? 1 : knows_more(s);
 }
 
 /* Nobody knows which core ran the game last: the other one with something for it. If
@@ -881,7 +918,9 @@ static int who_had_it(const char *new, struct side *s, const char **who)
             return -1;
         if (!some)
             continue;
-        bool more = kind != NONE && (on_its_way(rows[i].core) || resume_knows_more(s));
+        int more = knows_more(s);
+        if (more < 0)
+            return -1;
         if (*who && !more && !newer(s->save.file.when, best))
             continue;
         *who = rows[i].core;
@@ -890,6 +929,182 @@ static int who_had_it(const char *new, struct side *s, const char **who)
             break;
     }
     return *who != NULL;
+}
+
+/* ---- GBA: arqGBA opens mGBA's saved positions (arqgba-states.patch) ---- */
+
+/* A folder's .carried names what was copied into it, "size seconds nanoseconds name" a line:
+ * such a file, still as it was copied, may be replaced by a newer one, and is no position of
+ * the emulator whose folder it is. */
+#define CARRIED ".carried"
+#define MOST_CARRIED (64 << 10)   /* 999 positions with pictures and long names lose their line, no more */
+
+static bool states_of(const char *core, char dir[ROOM])
+{
+    for (size_t i = 0; i < ROWS; i++)
+        if (folder_is(rows[i].folder) && !strcmp(rows[i].core, core))
+            return (size_t)snprintf(dir, ROOM, STATES "%s/%s", rows[i].states, title) < ROOM;
+    return false;
+}
+
+static void read_carried(const char *dir, char list[MOST_CARRIED])
+{
+    char path[ROOM + sizeof(CARRIED) + 1];
+    snprintf(path, sizeof(path), "%s/" CARRIED, dir);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    ssize_t n = fd < 0 ? 0 : read(fd, list, MOST_CARRIED - 1);
+    if (fd >= 0)
+        close(fd);
+    list[n > 0 ? n : 0] = 0;
+}
+
+static bool as_copied(const char *list, const char *dir, const char *leaf)
+{
+    char path[ROOM + NAME_MAX + 2];
+    struct stat st;
+    snprintf(path, sizeof(path), "%s/%s", dir, leaf);
+    if (lstat(path, &st))
+        return false;
+    for (const char *line = list; *line; ) {
+        long long size, seconds;
+        int at = 0;
+        const char *end = strchr(line, '\n');
+        if (!end)
+            break;
+        /* FAT and exFAT keep a time to ten milliseconds or two seconds. */
+        if (sscanf(line, "%lld %lld %n", &size, &seconds, &at) == 2 && at && (size_t)(end - line - at) == strlen(leaf) &&
+            !memcmp(line + at, leaf, strlen(leaf)) && size == st.st_size && llabs(seconds - (long long)st.st_mtim.tv_sec) <= 2)
+            return true;
+        line = end + 1;
+    }
+    return false;
+}
+
+/* NAME.state, NAME.state1 and so on, with their pictures. Not the one a game resumes from by
+ * itself. */
+static bool position_file(const char *leaf)
+{
+    size_t n = strlen(stem);
+    if (strncmp(leaf, stem, n) || strncmp(leaf + n, ".state", 6))
+        return false;
+    const char *rest = leaf + n + 6;
+    while (*rest >= '0' && *rest <= '9')
+        rest++;
+    return !*rest || !strcmp(rest, ".png");
+}
+
+static void add_carried(char list[MOST_CARRIED], size_t *used, const struct stat *st, const char *leaf)
+{
+    int n = snprintf(list + *used, MOST_CARRIED - *used, "%lld %lld %s\n", (long long)st->st_size,
+                     (long long)st->st_mtim.tv_sec, leaf);
+    if (n <= 0 || (size_t)n >= MOST_CARRIED - *used) {
+        list[*used] = 0;
+        return;
+    }
+    *used += (size_t)n;
+}
+
+/* Copies what arqGBA doesn't have yet, or has only as an older copy. The originals are only
+ * read. The list is on the card first and names each file as it is and as it will be: after a
+ * cut a copy without its line would pass for arqGBA's own and never be renewed. False when the
+ * card can't say or won't take one. */
+static bool bring_positions(void)
+{
+    static char from[ROOM], to[ROOM], list[MOST_CARRIED], kept[MOST_CARRIED];
+    if (!states_of("mgba", from) || !states_of("arq_gba", to))
+        return false;
+    int lock = hold();
+    if (lock < 0)
+        return false;
+    read_carried(to, list);
+    size_t used = 0;
+    DIR *dir = opendir(from);
+    bool ok = dir || bird_no_such(errno), some = false, unread = false;
+    for (int copying = 0; ok && dir && copying < 2; copying++) {
+        for (struct dirent *e; ok && (e = bird_next(dir, &unread)); ) {
+            static struct part old;
+            char path[ROOM + NAME_MAX + 2];
+            struct stat st, there;
+            if (!position_file(e->d_name))
+                continue;
+            snprintf(path, sizeof(path), "%s/%s", from, e->d_name);
+            if (lstat(path, &st) || !S_ISREG(st.st_mode) || !st.st_size)
+                continue;       /* an empty one is no position */
+            snprintf(path, sizeof(path), "%s/%s", to, e->d_name);
+            bool absent = lstat(path, &there);
+            if (absent && !bird_no_such(errno)) {
+                ok = false;
+                break;
+            }
+            bool copy = !absent && as_copied(list, to, e->d_name);
+            bool wanted = absent || (copy && newer(st.st_mtim, there.st_mtim));
+            if (copying) {
+                if (wanted)
+                    ok = take_most(from, e->d_name, &old, LARGEST_STATE) > 0 && put(path, &old.file);
+                continue;
+            }
+            some |= wanted;
+            if (copy)
+                add_carried(kept, &used, &there, e->d_name);
+            if (wanted)
+                add_carried(kept, &used, &st, e->d_name);
+        }
+        rewinddir(dir);
+        ok &= !unread;
+        if (!copying && some && ok) {
+            char path[ROOM + sizeof(CARRIED) + 1];
+            snprintf(path, sizeof(path), "%s/" CARRIED, to);
+            struct file f = { .data = (uint8_t *)kept, .size = used };
+            ok = put(path, &f);
+        }
+    }
+    if (dir)
+        closedir(dir);
+    close(lock);
+    return ok;
+}
+
+/* The core whose saved positions the new one can't read, or NULL. `last` ran it last, if known. */
+static const char *positions_of(const char *new, const char *last)
+{
+    for (size_t i = 0; i < ROWS; i++) {
+        char path[ROOM];
+        if (!folder_is(rows[i].folder) || !strcmp(rows[i].core, new) || (last && strcmp(rows[i].core, last)) ||
+            (size_t)snprintf(path, sizeof(path), STATES "%s/%s", rows[i].states, title) >= sizeof(path))
+            continue;
+        static char list[MOST_CARRIED];
+        read_carried(path, list);
+        DIR *dir = opendir(path);
+        struct dirent *e = NULL;
+        bool unread = !dir && !bird_no_such(errno);
+        /* What was copied from the other one is its own position still. */
+        while (dir && (e = bird_next(dir, &unread)) && (*e->d_name == '.' || as_copied(list, path, e->d_name)))
+            ;
+        if (dir)
+            closedir(dir);
+        if (e || unread)
+            return rows[i].core;
+    }
+    return NULL;
+}
+
+/* The start of the game. Saved positions never come along, and a GBA player is told so before the
+ * first start with the other emulator, also when there was no save to ask about. */
+static int begin(const char *new, const char *last, bool asked)
+{
+    static struct side old, now;
+    /* mGBA's come along to arqGBA. If the card won't take them, the screen says they stay. */
+    bool brought = kind == ADVANCE && !strcmp(new, "arq_gba") && bring_positions();
+    /* The question about the save says that positions stay, but not on the way to arqGBA. */
+    bool told = asked && strcmp(new, "arq_gba");
+    const char *from = kind == ADVANCE && !told ? positions_of(new, last) : NULL;
+    if (from && !(brought && !strcmp(from, "mgba"))) {
+        old.core = from;
+        now.core = new;
+        if (ask(POSITIONS, &old, &now) != START)
+            return GO_BACK;
+    }
+    return settle(new);
 }
 
 int main(int argc, char **argv)
@@ -906,14 +1121,16 @@ int main(int argc, char **argv)
             kind = systems[i].kind;
     const char *leaf = strrchr(rom, '/');
     if ((size_t)snprintf(stem, sizeof(stem), "%s", leaf ? leaf + 1 : rom) >= sizeof(stem))
-        return 2;
+        return trouble();
     char *dot = strrchr(stem, '.');
     if (dot)
         *dot = 0;
     /* "?" is a sync's note: nobody knows, but ask (docs/SAVE_CARRY.md). */
-    bool noted = strcmp(from, "-") && strcmp(from, "?"), waits = on_its_way(to);
+    bool noted = strcmp(from, "-") && strcmp(from, "?"), waits = on_its_way(to) > 0;
+    const char *last = noted ? from : NULL;
+    bool asked = false;
     for (size_t i = 0; i < ROWS && !waits; i++)
-        waits = folder_is(rows[i].folder) && on_its_way(rows[i].core);
+        waits = folder_is(rows[i].folder) && on_its_way(rows[i].core) > 0;
     if (waits) {
         busy();
         save_again();
@@ -925,7 +1142,7 @@ int main(int argc, char **argv)
         return trouble();
     /* Only it can say what is wrong with its file. */
     if (new.broken)
-        return settle(to);
+        return begin(to, last, false);
     /* A core that ran without making a save says nothing about the others. */
     int some = noted ? has_some(&old, from) : 0;
     if (!some) {
@@ -935,20 +1152,23 @@ int main(int argc, char **argv)
     if (some < 0)
         return trouble();
     if (!some)
-        return settle(to);
+        return begin(to, last, false);
     for (int tries = 0;; tries++) {
         if (!look(&old, from) || !look(&new, to))
             return trouble();
-        bool first = kind != NONE && (on_its_way(from) || resume_knows_more(&old));
+        int first = knows_more(&old);
+        if (first < 0)
+            return trouble();
         if (first) {
             if (ask(FIRST_THERE, &old, &new) != START)
                 return GO_BACK;
-            return settle(to);
+            return settle(to);      /* the screen says what stays behind */
         }
         if (!old.there)
             break;
         bool can = convert(&old, &new);
         bool equal = can && new.there && !new.unsure && same(&new.save.file, &need[0].file);
+        asked |= !equal;
         enum answer a = equal ? BRING : ask(old.unsure ? UNSURE : !can ? CANNOT : !new.there ? ONLY_OLD : noted ? BOTH : EITHER, &old, &new);
         if (a == BACK)
             return GO_BACK;
@@ -967,5 +1187,5 @@ int main(int argc, char **argv)
             break;
         /* A sync brought another save meanwhile: ask about that one. */
     }
-    return settle(to);
+    return begin(to, last, asked);
 }

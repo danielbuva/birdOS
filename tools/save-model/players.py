@@ -37,7 +37,7 @@ def steps(s, rules):
         whose, ver = s.claim
         card = tuple(max(v, ver) if i == s.seen else v for i, v in enumerate(s.card))
         yield "write", a(card=card, claim=None), None if whose == s.seen else "saved into another's folder"
-    # Manage > Players: the choice is written last, so a cut in between keeps the old one.
+    # Settings > Profiles: the choice is written last, so a cut in between keeps the old one.
     if not s.step and not s.game and (s.claim is None or "wait" not in rules):
         yield "change", a(step=1, to=1 - s.choice), None
     if s.step == 1:

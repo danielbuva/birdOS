@@ -187,12 +187,12 @@ they come from the free memory of that moment.
 
 - **Memory runs out during the walk,** when no zone can grow. At least 32 MB have to be free before it starts. The initcalls up to the wait take under 2 MB.
   Passed with the walk slowed to 0.9 s, 28 MB taken in the middle of it and most of the first 64 MB reserved.
-- **A freed block looks at a neighbour whose record isn't written yet,** and finds what the last start left in RAM. Only the DMA pool is freed that early,
+- **A freed block looks at a neighbor whose record isn't written yet,** and finds what the last start left in RAM. Only the DMA pool is freed that early,
   so it now begins and ends at whole 4 MB blocks.
 - **Something reads a zone's size too early.** Only the watermarks do, and they are set again after the wait.
 
 A second reader found no fault. In the emulator every record not written yet was filled with a false free block, the walk was slowed to between 0.7 and 1.5 s,
-and four cores took, filled, checked and gave back memory beside it (up to 126,000 requests, none failed). Afterwards every free page was in exactly one list, the sum
+and four cores took, filled, checked and gave back memory beside it (up to 126,000 requests, none failed). Afterward every free page was in exactly one list, the sum
 was right and all 8,668 records of reserved memory were as Linux makes them. The same test stops at once when the walk is made to free a block before
 the next one is written. The boot core has about 20 million instructions to do before the wait, the walk under 4 million, so the walk should be done by then on A (E).
 
@@ -203,7 +203,7 @@ but no one has tried it. Try each alone from memory with `early_marks=1` in two 
 menu by Linux's clock 92 to 88, applications 430 both. No new line in the log, the same devices and free memory. It is **on for the build after 20** since
 twenty clean starts with everything together, each followed by filling 1.6 GB of memory and checking it three times, 0 wrong.
 
-**Everything together on A,** eight each in turn: this kernel's switches as they were on 24 December, then with `power_chip_first`, `packet_numbers`, `early_records` and the two exFAT
+**Everything together on A,** eight each in turn: this kernel's switches as they were on December 24, then with `power_chip_first`, `packet_numbers`, `early_records` and the two exFAT
 patches, then with `records_beside` too. Jump to the menu 384 → 377.9 → **370.6 ms**. Menu by Linux's clock 92.5 → 91 → **84.5** (twenty starts: 85.5, 82–91). Storage 278.5 → 275 → 270.5. The same kernel in
 [two halves](../kernel/bird-boot/README.md#two-halves-on-two-cores) on both cores: **334.8 ms** (331–337.7, ten starts), storage 270, applications 440, memory test 0 wrong. The halves need the loader file that is written nowhere yet.
 Three standbys and wake-ups with the power chip's bus in its new order passed, started by the button's event over USB. The button and the lid themselves are owed by hand.

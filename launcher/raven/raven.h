@@ -59,6 +59,7 @@ static struct {
 /* The letter's eight rows of five points: the mark, then the seven. */
 static void rv_letter_rows(u32 code, u8 *rows) {
     for (u32 i = 0U; i < 8U; i++) rows[i] = 0U;
+    if (bird_key_rows(code, rows)) return;
     if (code == ' ') return;
     if (language_byte((char)code)) {
         if (code < 0x20U && code <= menu_glyphs[0])
@@ -239,19 +240,24 @@ static void rv_name(int place, const char *name, u32 tone, u32 board) {
     (void)rv_text(x + (74 - wide) / 2, y + 1, name, tone, 12);
 }
 
+static void rv_mark_fill(int x, int y, int w, int h, u32 colour) { rv_box(rv_still, x / 2, y / 2, (w + 1) / 2, (h + 1) / 2, colour, 256U); }
+
 static void rv_battery(u32 tone) {
     char text[8];
-    if (battery_percent < 0 || battery_percent > 100) return;
-    u32 length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    (void)rv_text_end(236, 2, text, charging_state == 1 ? 0x9be08cU : tone);
+    int x = 236;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        u32 length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        x = rv_text_end(x, 2, text, charging_state == 1 ? 0x9be08cU : tone) - 4;
+    }
+    (void)draw_bar_marks(rv_mark_fill, x * 2, 2, tone);
 }
 
 /* What the buttons do, along the bottom. */
 static int rv_key(int x, const char *button, const char *word) {
     if (x > 204) return x;
-    x = rv_text(x, 150, button, RV_GOLD, 1) + 3;
+    x = rv_text(x, 150, bird_key_ascii(button), RV_GOLD, 1) + 3;
     return rv_text(x, 150, word, RV_QUIET, (240 - x) / 6) + 9;
 }
 
@@ -554,7 +560,14 @@ static void rv_compose(void) {
         (void)rv_text(11, RV_LIST_Y + 1, item_name(add_item), RV_FADED, 22);
         rv_list(RV_LIST_Y + 14, 8U, end);
     } else {
-        rv_list(RV_LIST_Y + 1, RV_ROWS, end);
+        /* What is known of the game takes the last rows' place. */
+        struct look_lines told;
+        if (!look_lines(&told, 0)) rv_list(RV_LIST_Y + 1, RV_ROWS, end);
+        else {
+            rv_list(RV_LIST_Y + 1, (u32)((112 - RV_LIST_Y) / RV_PITCH), end);
+            (void)rv_text(11, 114, told.who, RV_INK, (end - 11) / 6);
+            (void)rv_text(11, 124, told.what, RV_FADED, (end - 11) / 6);
+        }
     }
     rv_footer();
     if (view != VIEW_SEARCH) rv_battery(RV_CREAM); /* search needs the wall */

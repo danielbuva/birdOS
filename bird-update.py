@@ -60,10 +60,13 @@ def receive(stream, into):
 
 
 def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/bird-data"),
-           disk="/dev/mmcblk0", volume="/dev/mmcblk0p2", cmdline=Path("/proc/cmdline"), power=Path("/sys/class/power_supply/battery")):
+           disk="/dev/mmcblk0", volume="/dev/mmcblk0p2", cmdline=Path("/proc/cmdline"), power=Path("/sys/class/power_supply/battery"),
+           home=Path("/run/bird-home")):
     import offline as u
     import themes
     from handheld import Writable, check_files, check_loader
+    # The handheld is writing its start beside the menu (themes.py home).
+    u.require(not home.exists(), "the handheld is writing its start: try again, or restart it first")
     loader = check_loader(disk)
     check_files(volume, data)
     if action == "receive":
@@ -85,7 +88,8 @@ def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/b
                     why = str(error)
                 result["theme"] = why or "kept"
         else:
-            result = {"accept": u.accept_build, "revert": u.revert_build}[action](bird, data, public)
+            result = (u.accept_build(bird, data, public) if action == "accept" else
+                      u.revert_build(bird, data, public, running=running))
         kernel = u.paths(bird, data, result["release"])[0]/"KERNEL"
         result["kernel_extents"] = extents(kernel)
     result["running"] = running

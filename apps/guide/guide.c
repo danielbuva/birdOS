@@ -671,7 +671,7 @@ static int read_text(const char *path)
         case CONTENTS: contents(&t); break;
         case SEARCH:
         case NEXT: {
-            if ((a == SEARCH || !*find) && !kit_ask("Search", "Words in this guide", find, sizeof(find), 0))
+            if ((a == SEARCH || !*find) && !kit_ask("Search", "Search this guide", find, sizeof(find), 0))
                 break;
             if (!*find)
                 break;

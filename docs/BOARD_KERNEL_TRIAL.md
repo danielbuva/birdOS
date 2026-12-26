@@ -1,5 +1,7 @@
 # Board kernel step 6 — ext2 compatibility experiment
 
+**History.** This kernel trial was rejected. The page records why.
+
 **Rejected; baseline retained.** Review branch only. Source base 07646ac6;
 installed Build 15 is 607a8df1 on A and C. The earlier 5,914,456→5,248,893 B
 combined kernel comparison without vendor patches does not establish a gain

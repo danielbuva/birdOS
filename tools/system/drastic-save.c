@@ -6,6 +6,7 @@
 #include <zlib.h>
 #define BIRD_SAVE_RAW
 #include "bird-save.h"
+#include "bird-close.h"
 
 #define FOOTER 122
 #define SNAPSHOT (2 * 256 * 192 * 2)
@@ -53,16 +54,55 @@ static void drop(void)
     game.dirty = false;
 }
 
+/* Do not create an incomplete first file on a short initial flush. */
+static bool whole(void)
+{
+    return game.inode || (game.length >= 512 + FOOTER &&
+        !memcmp(game.image + game.length - 16, "|-DESMUME SAVE-|", 16));
+}
+
+/* What the card refused stays in RAM after DraStic has gone, as with any other
+ * game (bird-close.h). Only a failed write comes here. The game may write again,
+ * so there is one copy, of the newest save. */
+static bool rescued;
+static void rescue(void)
+{
+    char path[PATH_MAX], folder[PATH_MAX];
+    if (game.blocked || !game.dirty || !whole())
+        return;
+    /* A first save has no file yet, only its folder. */
+    if (!realpath(game.path, path)) {
+        const char *leaf = strrchr(game.path, '/');
+        int n = snprintf(path, sizeof(path), "%.*s", (int)(leaf - game.path), game.path);
+        if (n < 0 || n >= (int)sizeof(path) || !realpath(path, folder) ||
+            (n = snprintf(path, sizeof(path), "%s%s", folder, leaf)) < 0 || n >= (int)sizeof(path))
+            return;
+    }
+    if (!rescued && !(rescued = bird_save_start()))
+        return;
+    if (*bird_pending && !bird_rescue_write(0, path, game.image, game.length, NULL, 0, false))
+        fputs("DraStic could not keep the save in RAM either.\n", stderr);
+}
+
+static void retire(void)
+{
+    char file[96];
+    if (!rescued)
+        return;
+    for (int i = 0; *bird_pending && i < 2; i++) {
+        snprintf(file, sizeof(file), "%s/0.%s", bird_pending, i ? "path" : "data");
+        if (unlink(file) && errno != ENOENT)
+            return;
+    }
+    rescued = *bird_pending && rmdir(bird_pending);
+}
+
 static bool publish(void)
 {
     struct stat st;
     if (!game.dirty)
         return true;
-    if (game.blocked)
-        return false;
-    /* Do not create an incomplete first file on a short initial flush. */
-    if (!game.inode && (game.length < 512 + FOOTER ||
-        memcmp(game.image + game.length - 16, "|-DESMUME SAVE-|", 16)))
+    if (game.blocked || !whole())
         return false;
     struct bird_save *out = bird_save_begin(game.path, false);
     bool ok = out && out->inode == game.inode && (!game.inode || out->device == game.device) &&
@@ -80,6 +120,7 @@ static bool publish(void)
     if (result != BIRD_COMMITTED)
         return false;
     drop();
+    retire();
     __atomic_store_n(&drastic_save_failed, false, __ATOMIC_RELAXED);
     return true;
 }
@@ -203,6 +244,7 @@ static int cart_close(void *data)
     free(c);
     if (!game.blocked && publish())
         return 0;
+    rescue();
     fault();
     return -1;
 }

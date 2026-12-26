@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* Manage > Content > Scraper: a picture for every game, with one press.
+/* Settings > Games > Scraper: a picture for every game, with one press.
  * docs/SCRAPER.md
  *
  *   plan     one thread: the menu's list, what the card already has, the match
@@ -9,7 +9,18 @@
  *   main     the screen
  *
  * Wi-Fi is asked for only once a picture is missing, and let go with the last
- * one. Leaving at any moment keeps what is done; the next run goes on there. */
+ * one. Leaving at any moment keeps what is done; the next run goes on there.
+ *
+ * Sources that have to be asked game by game (online.h) get a thread of their
+ * own, the asker, and a game waits there for its turn. START opens the
+ * settings (settings-screen.h).
+ *
+ * With screenshots on, each system has a second store, NAME.snap, and each game
+ * a second entry for it behind the real ones.
+ *
+ *   scraper --auto   no screen: new games, while Wi-Fi is on anyway
+ *   scraper --job    no screen: the rest of a run somebody left (docs/BACKGROUND_JOBS.md)
+ *   scraper --ask    the one question, for who was never asked */
 #define _GNU_SOURCE
 #include <curl/curl.h>
 #include <dirent.h>
@@ -21,10 +32,14 @@
 #include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <zlib.h>
+#include "../../launcher/bird-notice.h"
+#include "auto-words.h"
 #include "bird-kit.h"
+#include "bird-online.h"
 #include "match.h"
 #include "picture.h"
 #include "store.h"
@@ -65,12 +80,16 @@ static struct match_index list;
 static art_u64 list_id;
 static struct game *games;
 static int game_count, system_count;
-static struct { char directory[32]; const char *label; const struct match_system *match; int first, count; bool open; struct store store; } *systems;
+static bool shots;                      /* HOME/shots says "on" */
+static int shots_failed;
+static struct { char directory[40]; const char *label; const struct match_system *match; int first, count; bool open; struct store store; } *systems;
 static const char *roms, *files, *state;
 
 /* Everything below is shared, under this lock. */
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t makers_wake = PTHREAD_COND_INITIALIZER, network_wake = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t makers_wake = PTHREAD_COND_INITIALIZER, network_wake = PTHREAD_COND_INITIALIZER,
+                      asker_wake = PTHREAD_COND_INITIALIZER;
+static int wishes_left;                 /* games waiting for a source that is asked */
 static struct job **jobs, **ready;      /* to fetch, in order; and fetched or on the card */
 static int job_count, job_room, job_next, ready_count, ready_room, open_jobs, network_jobs, network_done;
 static int have, none, given_up;
@@ -94,11 +113,170 @@ static void tell_screen(void)
     if (write(wake_screen, &one, sizeof(one)) < 0) {}
 }
 
+/* ---- by itself or not ---- */
+
+/* HOME/auto says "on" or "off". No file: nobody was asked yet, and nothing is
+ * fetched by itself until somebody was. The welcome writes it too. */
+enum { UNASKED, OFF, ON };
+
+static const char *home_file(const char *name)
+{
+    static char path[2][512];
+    static int turn;
+    turn ^= 1;
+    snprintf(path[turn], sizeof(path[turn]), "%s/%s",
+             env("HOME", "/storage/.config/bird-apps/scraper"), name);
+    return path[turn];
+}
+
+static int setting(void)
+{
+    char text[4] = "";
+    int fd = open(home_file("auto"), O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return UNASKED;
+    ssize_t n = read(fd, text, sizeof(text) - 1);
+    close(fd);
+    return n >= 2 && !memcmp(text, "on", 2) ? ON : OFF;
+}
+
+/* HOME is on ext4: a rename replaces the file in one step. */
+static void home_write(const char *name, const char *text)
+{
+    const char *path = home_file(name);
+    char temp[520];
+    snprintf(temp, sizeof(temp), "%s.new", path);
+    int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0)
+        return;
+    bool ok = write(fd, text, strlen(text)) == (ssize_t)strlen(text) && !fsync(fd);
+    if (!close(fd) && ok)
+        rename(temp, path);
+}
+
+/* HOME/shots, "on" or anything else: a second picture for each game, from
+ * the game itself. Off unless somebody turned it on: it takes card space. */
+static bool shots_wanted(void)
+{
+    char text[4] = "";
+    int fd = open(home_file("shots"), O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return false;
+    ssize_t n = read(fd, text, sizeof(text) - 1);
+    close(fd);
+    return n >= 2 && !memcmp(text, "on", 2);
+}
+
+#include "settings.h"
+
+/* The menu's list as it stands: its size and when it was written. */
+static bool list_stamp(char *to, size_t size)
+{
+    char name[512];
+    struct stat st;
+    snprintf(name, sizeof(name), "%s/library.catalog", state);
+    if (stat(name, &st))
+        return false;
+    snprintf(to, size, "%lld %lld.%09ld\n", (long long)st.st_size, (long long)st.st_mtim.tv_sec, st.st_mtim.tv_nsec);
+    return true;
+}
+
+/* Everything on this list was looked at, so nothing is done until it changes. */
+static void seen_list(const char *stamp)
+{
+    if (*stamp)
+        home_write("seen", stamp);
+}
+
+static bool new_games(const char *stamp)
+{
+    char text[80] = "";
+    int fd = open(home_file("seen"), O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        if (read(fd, text, sizeof(text) - 1) < 0)
+            text[0] = 0;
+        close(fd);
+    }
+    return strcmp(text, stamp) != 0;
+}
+
+/* A game, a port or a film runs: every runner keeps such a file for as long
+ * (content-runner-TOKEN.state). Apps have none. */
+static bool playing(void)
+{
+    DIR *dir = opendir(env("BIRD_RUN_FOLDER", "/run/bird"));
+    bool found = false;
+    for (struct dirent *e; dir && !found && (e = readdir(dir));)
+        found = !strncmp(e->d_name, "content-runner-", 15) && strstr(e->d_name, ".state");
+    if (dir)
+        closedir(dir);
+    return found;
+}
+
+/* What it stays out of: a game, also one whose start its end by the supervisor
+ * just missed; streaming, radio and TV, which need the air to themselves; two
+ * handhelds playing together; and the screen of this app, which does the same job. */
+static bool in_the_way(void)
+{
+    static const char *const others[] = { "moonlight", "radio", "tv", "browser", "scraper" };
+    char id[48] = "";
+    int fd = open(env("BIRD_APP_OPEN", "/run/bird/app-open"), O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        if (read(fd, id, sizeof(id) - 1) < 0)
+            id[0] = 0;
+        close(fd);
+    }
+    id[strcspn(id, "\n")] = 0;
+    for (unsigned i = 0; i < sizeof(others) / sizeof(*others); i++)
+        if (!strcmp(id, others[i]))
+            return true;
+    return playing() || !access(env("BIRD_NETPLAY", "/run/bird/netplay"), F_OK);
+}
+
+static bool wifi_is_on(void)
+{
+    char text[8] = "";
+    int fd = open(env("BIRD_WIFI_STATE", "/run/bird/wifi-jobs/state"), O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        if (read(fd, text, sizeof(text) - 1) < 0)
+            text[0] = 0;
+        close(fd);
+    }
+    return !strncmp(text, "ready ", 6);
+}
+
+/* A run that was left goes on behind the menu: the base runs "scraper --job"
+ * while this file is there, and ends it for a game or any app. */
+static const char *job_file(void)
+{
+    static char path[512];
+    snprintf(path, sizeof(path), "%s/app-scraper", env("BIRD_JOBS", "/storage/.config/bird-jobs"));
+    return path;
+}
+
+static void hand_over(void)
+{
+    const char *folder = env("BIRD_JOBS", "/storage/.config/bird-jobs");
+    char temp[512];
+    snprintf(temp, sizeof(temp), "%s/.app-scraper", folder);
+    mkdir(folder, 0755);
+    int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0)
+        return;
+    bool ok = write(fd, "go\n", 3) == 3 && !fsync(fd);
+    if (!close(fd) && ok)
+        rename(temp, job_file());
+}
+
 /* ---- what the card has ---- */
 
 /* library.catalog, docs/LIBRARY_INDEX.md#catalogue-file-v1 */
+static char every[64][40];              /* all of the card's, for the settings */
+static int every_count;
+
 static bool read_catalog(void)
 {
+    system_count = game_count = every_count = 0;
     char name[512];
     size_t size;
     snprintf(name, sizeof(name), "%s/library.catalog", state);
@@ -137,12 +315,46 @@ static bool read_catalog(void)
             systems[system_count].count++;
         }
         systems[system_count].match = match_system(systems[system_count].directory);
+        if (systems[system_count].count && every_count < 64)
+            memcpy(every[every_count++], systems[system_count].directory, sizeof(every[0]));
+        /* One system chosen: the others are not looked at. */
+        if (*chosen.system && strcmp(chosen.system, systems[system_count].directory)) {
+            game_count -= systems[system_count].count;
+            systems[system_count].count = 0, systems[system_count].directory[0] = 0;
+        }
         if (systems[system_count].count)
             system_count++;
     }
 #undef WORD
     return true;
 }
+
+/* The screenshots' stores, and the entries that go into them. */
+static bool add_shots(void)
+{
+    void *more = realloc(systems, (size_t)(2 * system_count + 1) * sizeof(*systems));
+    if (!more)
+        return false;
+    systems = more;
+    struct game *twice = realloc(games, (size_t)(2 * game_count + 1) * sizeof(*games));
+    if (!twice)
+        return false;
+    games = twice;
+    for (int i = 0; i < system_count; i++) {
+        __typeof__(*systems) *to = &systems[system_count + i];
+        *to = systems[i];
+        snprintf(to->directory, sizeof(to->directory), "%.31s.snap", systems[i].directory);
+        to->first += game_count;
+    }
+    for (int i = 0; i < game_count; i++) {
+        games[game_count + i] = games[i];
+        games[game_count + i].system += system_count;
+        games[game_count + i].first = false;
+    }
+    return true;
+}
+
+static int store_count(void) { return shots ? 2 * system_count : system_count; }
 
 static void real_path(char *to, size_t size, const char *path)
 {
@@ -378,7 +590,8 @@ static void settle(int game, bool picture)
     if (games[game].settled)
         return;
     games[game].settled = true;
-    picture ? have++ : none++;
+    if (game < game_count)              /* the count is of games, not screenshots */
+        picture ? have++ : none++;
 }
 
 /* One picture for one game. A picture that is already wanted gets one more game. */
@@ -389,11 +602,12 @@ static void want(struct job *found, int game, struct job **seen, int *seen_count
     struct job *j;
     bool known = false;
     pthread_mutex_lock(&lock);
-    if (store_get(s, games[game].hash, &e) && e.picture == found->picture) {
+    if (!chosen.replace && store_get(s, games[game].hash, &e) && e.picture == found->picture) {
         settle(game, e.width > 0);
         goto done;
     }
-    known = store_get_picture(s, found->picture, &e);   /* a renamed game, or one more that shares it */
+    /* a renamed game, or one more that shares it */
+    known = (!chosen.replace || found->file) && store_get_picture(s, found->picture, &e);
     for (int i = *seen_count - 1; i >= 0 && !known; i--)
         if (seen[i]->picture == found->picture && seen[i]->system == found->system) {
             if (!seen[i]->over) {
@@ -436,6 +650,8 @@ done:
     found->file = NULL;
 }
 
+#include "online.h"
+
 static const char *index_real_name(uint32_t picture)
 {
     const char *name = match_name(&list, picture), *after = name + strlen(name) + 1;
@@ -452,6 +668,16 @@ static void describe(int g, const char *stem, const struct match_answer *a)
     struct art_entry e = { .game = games[g].hash }, at = { 0 };
     if (!f)
         return;
+    /* A description from a source stays when the index is read again. */
+    struct art_entry had = { 0 };
+    if (store_get(s, e.game, &had) && had.about &&
+        pread(s->pix, &about, sizeof(about), (off_t)had.about * ART_UNIT) == (ssize_t)sizeof(about)) {
+        char text[sizeof(about.text)];
+        memcpy(text, about.text, sizeof(text));
+        memset(&about, 0, sizeof(about));
+        memcpy(about.text, text, sizeof(text));
+    } else
+        memset(&about, 0, sizeof(about));
     about.year = f->year, about.players = f->players;
     snprintf(about.genre, sizeof(about.genre), "%s", match_fact_text(&list, f->genre));
     snprintf(about.developer, sizeof(about.developer), "%s", match_fact_text(&list, f->developer));
@@ -471,6 +697,48 @@ static void describe(int g, const char *stem, const struct match_answer *a)
     pthread_mutex_lock(&s->lock);
     store_set(s, &e, &games[g].place);
     pthread_mutex_unlock(&s->lock);
+}
+
+/* The same game in play, by the name its box was found by. A server that has
+ * none says so, and the entry remembers it. */
+static void want_shot(int g, int set, uint32_t picture, struct job **seen, int *seen_count)
+{
+    if (!shots || match_kind(&list, picture) == 'S')     /* its box is one already */
+        return;
+    struct job j = { .system = games[g].system + system_count, .set = set, .name = picture, .kind = 'S' };
+    char file[1100];
+    snprintf(file, sizeof(file), "%s/S/%s", list.sets[set].name, index_real_name(picture));
+    j.picture = art_hash(file);
+    want(&j, g + game_count, seen, seen_count);
+}
+
+static bool lacks_text(int g)
+{
+    struct store *s = &systems[games[g].system].store;
+    struct art_entry e = { 0 };
+    char first = 0;
+    if (!chosen.about)
+        return false;
+    if (store_get(s, games[g].hash, &e) && e.about &&
+        pread(s->pix, &first, 1, (off_t)e.about * ART_UNIT + offsetof(struct art_about, text)) == 1 && first)
+        return false;
+    return !was_missed(games[g].hash);
+}
+
+/* libretro has nothing for this game, or isn't asked: the sources that are
+ * asked game by game, or nothing. had: it has a picture from before. */
+static void elsewhere(int g, bool had)
+{
+    int system = games[g].system;
+    bool box = chosen.boxart && (!had || chosen.replace) && !was_missed(games[g].hash) &&
+               (any_source(system, true, false) || any_source(system, false, false));
+    bool text = lacks_text(g) && (any_source(system, true, true) || any_source(system, false, true));
+    pthread_mutex_lock(&lock);
+    if (box || text)
+        wish_for(g, NULL, box, text);
+    if (!box)
+        settle(g, had);
+    pthread_mutex_unlock(&lock);
 }
 
 static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int *seen_count)
@@ -496,22 +764,26 @@ static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int
             j.kind = 'O';
             j.picture = art_hash(file) ^ (art_u64)st.st_size * 31 ^ (art_u64)st.st_mtime * 1000003;
             want(&j, g, seen, seen_count);
+            /* A person's own box says nothing about which game it is: the name does. */
+            if (shots && systems[games[g].system].match) {
+                struct match_answer own = match_game(&list, systems[games[g].system].match, stem, NULL, NULL);
+                if (own.how && own.how != 'l')
+                    want_shot(g, own.set, own.picture, seen, seen_count);
+            }
             return true;
         }
     }
     if (!systems[j.system].match) {
-        pthread_mutex_lock(&lock);
-        settle(g, false);
-        pthread_mutex_unlock(&lock);
+        struct art_entry had = { 0 };
+        store_get(&systems[j.system].store, games[g].hash, &had);
+        elsewhere(g, had.width);
         return true;
     }
     struct art_entry old = { 0 };
     bool known = store_get(&systems[j.system].store, games[g].hash, &old);
     struct rom rom = { path, !strcmp(systems[j.system].directory, "N64") };
     if (deep && known && !old.width && old.picture == list_id) {
-        pthread_mutex_lock(&lock);
-        settle(g, false);               /* read before, and unknown to this list */
-        pthread_mutex_unlock(&lock);
+        elsewhere(g, false);            /* read before, and unknown to this list */
         return true;
     }
     struct match_answer a = match_game(&list, systems[j.system].match, stem, deep ? rom_crc : NULL, &rom);
@@ -532,26 +804,49 @@ static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int
         if (!old.width)
             store_set(s, &e, &games[g].place);
         pthread_mutex_unlock(&s->lock);
-        pthread_mutex_lock(&lock);
-        settle(g, old.width);
-        pthread_mutex_unlock(&lock);
+        elsewhere(g, old.width);
         return true;
     }
     j.set = a.set, j.name = a.picture, j.kind = match_kind(&list, a.picture);
-    want(&j, g, seen, seen_count);
+    bool text = lacks_text(g) && (any_source(j.system, true, true) || any_source(j.system, false, true));
+    bool turn = chosen.on[S_LIBRETRO] && chosen.boxart;
+    if (!turn) {
+        elsewhere(g, old.width);
+    } else if (any_source(j.system, true, false) && (!old.width || chosen.replace) && !was_missed(games[g].hash)) {
+        /* Another source comes first: libretro's picture waits behind it. */
+        struct job *held = malloc(sizeof(*held));
+        if (held) {
+            *held = j, held->game = g;
+            pthread_mutex_lock(&lock);
+            wish_for(g, held, true, text);
+            pthread_mutex_unlock(&lock);
+        }
+    } else if (old.width && !chosen.replace && old.picture != j.picture && any_source(j.system, true, false)) {
+        pthread_mutex_lock(&lock);
+        settle(g, true);                /* the earlier source's picture stays */
+        pthread_mutex_unlock(&lock);
+    } else {
+        want(&j, g, seen, seen_count);
+        if (text) {
+            pthread_mutex_lock(&lock);
+            wish_for(g, NULL, false, true);
+            pthread_mutex_unlock(&lock);
+        }
+    }
+    want_shot(g, a.set, a.picture, seen, seen_count);
     return true;
 }
 
 static void *plan(void *unused)
 {
-    struct job **seen = calloc((size_t)game_count + 1, sizeof(*seen));
+    struct job **seen = calloc(2 * (size_t)game_count + 1, sizeof(*seen));
     struct locals *own = calloc((size_t)system_count + 1, sizeof(*own));
     bool *later = calloc((size_t)game_count + 1, 1);
     int seen_count = 0;
     (void)unused;
     if (!seen || !own || !later)
         goto out;
-    for (int s = 0; s < system_count; s++) {
+    for (int s = 0; s < store_count(); s++) {
         systems[s].open = store_open(&systems[s].store, files, systems[s].directory);
         if (!systems[s].open)
             goto out;
@@ -609,7 +904,7 @@ static void finish(struct job *j, const struct art_entry *e, bool failed)
             store_set(s, &mine, &games[g].place);
         pthread_mutex_unlock(&s->lock);
         if (failed)
-            given_up++;
+            g < game_count ? given_up++ : shots_failed++;
         else
             settle(g, mine.width || keeps);
     }
@@ -639,6 +934,7 @@ static void *maker(void *unused)
         }
         struct job *j = ready[0];
         memmove(ready, ready + 1, (size_t)--ready_count * sizeof(*ready));
+        pthread_cond_signal(&asker_wake);
         pthread_mutex_unlock(&lock);
         if (j->file)
             j->data = store_read(j->file, &j->size);
@@ -672,7 +968,7 @@ static void *keeper(void *unused)
     for (int turn = 1;; turn++) {
         bool last = made;
         if (turn % 20 == 0 || last)
-            for (int s = 0; s < system_count; s++)
+            for (int s = 0; s < store_count(); s++)
                 if (systems[s].open && !store_keep(&systems[s].store)) {
                     pthread_mutex_lock(&lock);
                     full = true;
@@ -825,9 +1121,9 @@ static void *network(void *unused)
         pthread_mutex_lock(&lock);
         for (int i = 0; i < TRANSFERS; i++)
             active += running[i] || again[i];
-        while (!stop && (!online || lost || full || (!active && job_next == job_count && !planned) || (!active && ready_count > WAITING)))
+        while (!stop && (!online || lost || full || (!active && job_next == job_count && (!planned || wishes_left)) || (!active && ready_count > WAITING)))
             pthread_cond_wait(&network_wake, &lock);
-        bool over = stop || (!active && job_next == job_count && planned);
+        bool over = stop || (!active && job_next == job_count && planned && !wishes_left);
         for (int i = 0; i < TRANSFERS && !over; i++)
             if (!running[i] && !again[i] && job_next < job_count && ready_count <= WAITING) {
                 again[i] = jobs[job_next++];
@@ -972,6 +1268,7 @@ static void on_ready(void *unused)
                     online = true;
                     lost = false;
                     pthread_cond_signal(&network_wake);
+                    pthread_cond_signal(&asker_wake);
                     pthread_mutex_unlock(&lock);
                 }
                 phone.length = 0;
@@ -1061,7 +1358,7 @@ static bool show_missing(void)
     }
     struct kit_list l = { .count = count, .label = missing_label, .value = missing_value, .data = rows, .scale = 2 };
     kit_page("WITHOUT A PICTURE");
-    kit_status("Your own: images/NAME.png beside the games");
+    kit_status("To use your own, add images/NAME.png to the games folder");
     kit_help("B BACK");
     kit_list_draw(&l);
     for (;;) {
@@ -1086,7 +1383,9 @@ static void run_wifi_screen(void)
     kit_open(0);
 }
 
-static void screen(void)
+/* 0: left, perhaps to go on behind the menu. 1: to the settings, and then start
+ * over. 3: stopped. */
+static int screen(void)
 {
     int64_t began = 0, drawn = -1000;
     int done_before = 0, automatic = 0;
@@ -1104,6 +1403,7 @@ static void screen(void)
         if (fetch && !asked_wifi && !over) {
             asked_wifi = true;
             phone_answer = -1;
+            wifi_ask_on("SCRAPER");
             if (phone_start())
                 watched[1] = (struct pollfd){ phone.out, POLLIN, 0 };
             else
@@ -1121,7 +1421,7 @@ static void screen(void)
         bool problem = !over && (is_full || is_lost || phone_answer > 0);
         if (is_online && !began)
             began = kit_now(), done_before = fetched;
-        if (fresh || over || problem || kit_now() - drawn >= 200) {
+        if (fresh || over || problem || kit_now() - drawn >= 200) {     /* Y sets drawn back */
             int settled = got + nothing + bad;
             drawn = kit_now();
             kit_progress(338, over ? 1 : settled, over ? 1 : game_count ? game_count : 1);
@@ -1132,25 +1432,26 @@ static void screen(void)
             else
                 line(364, 3, over ? KIT_GOOD : KIT_TEXT, "%s OF %s GAMES", number(got), number(game_count));
             if (is_full)
-                line(398, 2, KIT_BAD, "The card is full or can't be written. What is done is kept.");
+                line(398, 2, KIT_BAD, "The card is full or can't be written to. Downloaded pictures are saved.");
             else if (over && filming && videos)
                 line(398, 2, KIT_QUIET, "Making video clip %d of %d", filmed + 1, videos);
             else if (over)
                 line(398, 2, KIT_QUIET, bad ? "%s could not be fetched. Open this again later." : nothing ?
-                     "%s without one. X shows them." : "New games: open this again.", number(bad ? bad : nothing));
+                     "%s without one. X shows them." : setting() == ON ? AUTO_NEW_GAMES
+                     : "For new games, open this again.", number(bad ? bad : nothing));
             else if (phone_answer == 78)
-                line(398, 2, KIT_ACTIVE, "Join your Wi-Fi once, then it goes on by itself.");
+                line(398, 2, KIT_ACTIVE, "Connect to Wi-Fi once, and it continues automatically.");
             else if (phone_answer == 69)
                 line(398, 2, KIT_BAD, "This card has no Wi-Fi.");
             else if (phone_answer > 0 || is_lost)
-                line(398, 2, KIT_ACTIVE, clock_wrong ? "The date is wrong, so no server can be trusted." :
-                     "No connection. What is done is kept.");
+                line(398, 2, KIT_ACTIVE, clock_wrong ? "The date is wrong, so the server can't be verified." :
+                     "No connection. Downloaded pictures are saved.");
             else if (is_waiting && is_online && fetch)
-                line(398, 2, KIT_QUIET, "The picture server asks for a short break.");
+                line(398, 2, KIT_QUIET, "The picture server is busy. Try again later.");
             else if (!is_online && fetch)
                 line(398, 2, KIT_QUIET, "Connecting to Wi-Fi");
             else if (!all_planned && !fetch)
-                line(398, 2, KIT_QUIET, "Looking at your games");
+                line(398, 2, KIT_QUIET, "Checking your games");
             else if (where >= 0) {
                 int64_t spent = kit_now() - began;
                 int done = fetched - done_before;
@@ -1160,8 +1461,10 @@ static void screen(void)
                 else
                     line(398, 2, KIT_QUIET, "%s", systems[where].label);
             }
-            const char *help = is_full || phone_answer == 69 ? "B BACK" : over ? nothing || bad ? "X SHOW THEM   B BACK" : "B BACK"
-                : phone_answer == 78 ? "A JOIN WI-FI   B BACK" : problem ? "A TRY AGAIN   B BACK" : "B STOP, KEEPS WHAT IS DONE";
+            const char *help = is_full || phone_answer == 69 ? "START SETTINGS   B BACK"
+                : phone_answer == 78 ? "A JOIN WI-FI   B BACK" : problem ? "A TRY AGAIN   B BACK"
+                : over ? nothing || bad ? "X SHOW THEM   START SETTINGS   B BACK" : "START SETTINGS   B BACK"
+                : "X STOP   START SETTINGS   B LEAVE IT RUNNING";
             static const char *shown;
             if (fresh || shown != help)
                 kit_help(shown = help);
@@ -1174,10 +1477,14 @@ static void screen(void)
         if (alone && e.type == KIT_TIME)
             automatic++, e = (struct kit_event){ KIT_PRESS, KIT_A };
         if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
-            return;
+            return 0;
+        if (e.type == KIT_PRESS && e.code == KIT_START)
+            return 1;                   /* the settings, then from the top */
+        if (e.type == KIT_PRESS && e.code == KIT_X && !over && !problem)
+            return 3;                   /* stop: what is done is kept */
         if (e.type == KIT_PRESS && e.code == KIT_X && over && (nothing || bad)) {
             if (show_missing())
-                return;
+                return 0;
             fresh = true;
         }
         if (e.type == KIT_PRESS && e.code == KIT_A && given && !is_full && phone_answer != 69) {
@@ -1197,29 +1504,142 @@ static void screen(void)
     }
 }
 
-int main(void)
+#include "settings-screen.h"
+
+/* The one question for who skipped the welcome, or added this app later. The
+ * handheld runs it between two screens, once. Not answered in a minute: No, so
+ * that nobody is asked a third time. */
+static int ask(void)
 {
-    char name[512];
+    const char *marker = env("BIRD_ASK", "/run/bird/art-ask");
+    if (setting() != UNASKED || !kit_open(0)) {
+        unlink(marker);
+        return 0;
+    }
+    kit_page(ASK_TITLE);
+    kit_text(50, 150, 3, KIT_TEXT, ASK_LINE_1);
+    kit_text(50, 190, 3, KIT_TEXT, ASK_LINE_2);
+    kit_text(50, 260, 2, KIT_QUIET, ASK_NOTE_1);
+    kit_text(50, 290, 2, KIT_QUIET, ASK_NOTE_2);
+    kit_help(ASK_BUTTONS);
+    for (int64_t until = kit_now() + 60000;;) {
+        int64_t left = until - kit_now();
+        struct kit_event e = left > 0 ? kit_wait((int)left) : (struct kit_event){ KIT_TIME, 0 };
+        if (e.type == KIT_QUIT)
+            break;                      /* taken away: it comes again */
+        bool no = (e.type == KIT_PRESS && e.code == KIT_B) || (e.type == KIT_TIME && kit_now() >= until);
+        if (no || (e.type == KIT_PRESS && e.code == KIT_A)) {
+            home_write("auto", no ? "off\n" : "on\n");
+            unlink(marker);
+            break;
+        }
+    }
+    kit_close();
+    return 0;
+}
+
+/* No screen: the menu, an app or a game has it. Ends with the last picture,
+ * after a minute of fetching, or as soon as something needs the air. A game
+ * ends it from outside. What isn't done goes on the next time. */
+static void quiet(void)
+{
+    int64_t until = 0;
+    for (;;) {
+        pthread_mutex_lock(&lock);
+        bool over = planned && !open_jobs, stuck = full || lost;
+        int fetch = network_jobs;
+        pthread_mutex_unlock(&lock);
+        if (over || stuck || in_the_way() || setting() != ON || (until && kit_now() >= until))
+            return;
+        if (fetch && !until) {
+            if (!wifi_is_on() || !phone_start())
+                return;                 /* never switches it on */
+            watched[1] = (struct pollfd){ phone.out, POLLIN, 0 };
+            until = kit_now() + 60000;
+        }
+        if (poll(watched, 2, 250) > 0)
+            on_ready(NULL);
+        if (until && !phone.pid)
+            return;
+    }
+}
+
+/* The whole of what is left, for as long as the base lets us. It hears
+ * "progress DONE TOTAL", and nothing for a minute would end us. */
+static int as_job(void)
+{
+    int64_t said = 0;
+    if (!phone_start())
+        return 75;
+    watched[1] = (struct pollfd){ phone.out, POLLIN, 0 };
+    for (;;) {
+        pthread_mutex_lock(&lock);
+        bool over = planned && !open_jobs, is_full = full, is_lost = lost;
+        bool missed = given_up || shots_failed;
+        int done = have + none + given_up;
+        pthread_mutex_unlock(&lock);
+        if (is_full)
+            return 1;
+        if (over)
+            return missed ? 75 : 0;
+        if (is_lost || !phone.pid || in_the_way())
+            return 75;
+        if (kit_now() - said >= 5000) {
+            said = kit_now();
+            printf("progress %d %d\n", done, game_count);
+            fflush(stdout);
+        }
+        if (poll(watched, 2, 250) > 0)
+            on_ready(NULL);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    bool job = argc > 1 && !strcmp(argv[1], "--job"), again = false;
+    bool automatic = job || (argc > 1 && !strcmp(argv[1], "--auto"));    /* no screen */
+    int result = 0;
+    char name[512], stamp[80] = "";
     size_t size;
-    pthread_t planner, net, keep, clips, make[MAKERS];
-    int awake = open(env("BIRD_STAY_AWAKE", "/run/bird/stay-awake"), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-    if (awake >= 0)
-        flock(awake, LOCK_EX | LOCK_NB);        /* a closed lid only darkens the screen */
+    pthread_t planner, net, ask_thread, keep, clips, make[MAKERS];
     roms = env("BIRD_ROMS", "/storage/roms");
     files = env("BIRD_FILES", "/storage/bird-data/Bird/app-files/scraper");
     state = env("BIRD_STATE", "/storage/bird-data/Bird/state");
     signal(SIGPIPE, SIG_IGN);
-    if (!kit_open(0))
-        return 1;
-    kit_page("SCRAPER");
-    kit_help("B BACK");
-    kit_show();
+    if (argc > 1 && !strcmp(argv[1], "--ask"))
+        return ask();
+    if (!list_stamp(stamp, sizeof(stamp)) && automatic)
+        return job ? 75 : 0;
+    if (automatic && !job) {
+        /* Nearly every time this ends here, having read two short files. */
+        /* A run that was left is the base's to finish. */
+        if (setting() == OFF || in_the_way() || !new_games(stamp) || !access(job_file(), F_OK))
+            return 0;
+        if (setting() == UNASKED) {
+            int fd = open(env("BIRD_ASK", "/run/bird/art-ask"), O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+            return fd < 0 || close(fd) ? 1 : 0;
+        }
+        setpriority(PRIO_PROCESS, 0, 19);
+        syscall(SYS_ioprio_set, 1, 0, 3 << 13);
+        sched_setscheduler(0, SCHED_IDLE, &(struct sched_param){ 0 });
+    } else if (!job) {
+        if (!kit_open(0))
+            return 1;
+        int awake = open(env("BIRD_STAY_AWAKE", "/run/bird/stay-awake"), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+        if (awake >= 0)
+            flock(awake, LOCK_EX | LOCK_NB);        /* a closed lid only darkens the screen */
+        kit_page("SCRAPER");
+        kit_help("B BACK");
+        kit_show();
+    }
     snprintf(name, sizeof(name), "%s", env("BIRD_PICTURE_INDEX", "picture-index.bin"));
     int fd = open(name, O_RDONLY | O_CLOEXEC);
     struct stat st;
     void *data = fd < 0 || fstat(fd, &st) ? MAP_FAILED : mmap(NULL, size = (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
     if (data == MAP_FAILED || !match_open(&list, data, size)) {
-        kit_message("SCRAPER", "A part of this app is damaged. Add it again.");
+        if (automatic)
+            return 1;
+        kit_message("SCRAPER", "This app is damaged. Add it again.");
         kit_close();
         return 1;
     }
@@ -1227,12 +1647,34 @@ int main(void)
     for (unsigned i = 0; i < list.head->sets; i++)
         for (int k = 0; k < 40; k++)
             list_id = (list_id ^ (art_u8)list.sets[i].commit[k]) * 1099511628211ULL;
+    settings_load();
+    match_home = chosen.region == 1 ? R_EUROPE | R_WORLD : chosen.region == 2 ? R_JAPAN : R_USA | R_WORLD;
     if (!read_catalog()) {
+        if (automatic)
+            return job ? 75 : 0;
         kit_message("SCRAPER", "The list of games isn't ready yet. Go back to the menu and try again in a minute.");
         kit_close();
         return 0;
     }
+    /* The one system that was chosen has left the card: all of them again. */
+    if (!system_count && *chosen.system && every_count) {
+        chosen.system[0] = 0;
+        if (!read_catalog())
+            return 0;
+    }
+    shots = shots_wanted();
+    missed_load();
+    if (shots && !add_shots())
+        shots = false;
     mkdir(files, 0755);
+    /* One at a time in the store. The screen waits the moment it takes the one
+     * without a screen to see that it is open, and end. */
+    snprintf(name, sizeof(name), "%s/lock", files);
+    int alone = open(name, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (alone >= 0 && flock(alone, automatic ? LOCK_EX | LOCK_NB : LOCK_EX) && automatic)
+        return job ? 75 : 0;
+    if (!automatic)
+        unlink(job_file());             /* the screen does it from here */
     curl_global_init(CURL_GLOBAL_DEFAULT);
     multi = curl_multi_init();
     curl_multi_setopt(multi, CURLMOPT_MAX_HOST_CONNECTIONS, (long)TRANSFERS);
@@ -1242,32 +1684,68 @@ int main(void)
     kit_watch(watched, 2, on_ready, NULL);
     pthread_create(&planner, NULL, plan, NULL);
     pthread_create(&net, NULL, network, NULL);
+    pthread_create(&ask_thread, NULL, asker, NULL);
     pthread_create(&keep, NULL, keeper, NULL);
-    pthread_create(&clips, NULL, clipper, NULL);
+    if (!automatic)
+        pthread_create(&clips, NULL, clipper, NULL);
     for (int i = 0; i < MAKERS; i++)
         pthread_create(&make[i], NULL, maker, NULL);
-    screen();
-    line(398, 2, KIT_QUIET, "One moment");
-    kit_show();
+    int left = 0;
+    if (job) {
+        result = as_job();
+    } else if (automatic) {
+        quiet();
+    } else {
+        left = screen();
+        again = left == 1;
+        line(398, 2, KIT_QUIET, "One moment");
+        kit_show();
+    }
     pthread_mutex_lock(&lock);
+    bool complete = planned && !open_jobs && !given_up && !shots_failed && !full && !lost && !again;
+    bool unfinished = !(planned && !open_jobs) && !full && phone_answer != 69 && phone_answer != 78;
+    int fetched = network_done;
     stop = true;
     pthread_cond_broadcast(&makers_wake);
     pthread_cond_broadcast(&network_wake);
+    pthread_cond_broadcast(&asker_wake);
     curl_multi_wakeup(multi);
     pthread_mutex_unlock(&lock);
-    stop_clip_player();
-    pthread_join(clips, NULL);
+    if (!automatic) {
+        stop_clip_player();
+        pthread_join(clips, NULL);
+    }
     pthread_join(planner, NULL);
     pthread_join(net, NULL);
+    pthread_join(ask_thread, NULL);
     for (int i = 0; i < MAKERS; i++)
         pthread_join(make[i], NULL);
     made = true;
     pthread_join(keep, NULL);
     phone_end();
+    if (complete && !full) {
+        seen_list(stamp);
+        if (chosen.replace)             /* once over the whole card, not at every run */
+            chosen.replace = false, settings_save();
+    }
+    if (!automatic && left == 0 && unfinished)
+        hand_over();
+    if (job && complete && fetched)
+        bird_notice("notice", 3000, "box-art-finished");
+    if (again) {
+        bool leaving = settings_page();
+        kit_close();
+        if (leaving)
+            return 0;
+        execv("/proc/self/exe", argv);
+        perror("again");
+        return 1;
+    }
     /* The rest goes with the process. */
     struct rusage use;
     getrusage(RUSAGE_SELF, &use);
-    printf("games %d with %d without %d failed %d memory %ld KB\n", game_count, have, none, given_up, use.ru_maxrss);
+    if (!job)
+        printf("games %d with %d without %d failed %d memory %ld KB\n", game_count, have, none, given_up, use.ru_maxrss);
     kit_close();
-    return 0;
+    return result;
 }

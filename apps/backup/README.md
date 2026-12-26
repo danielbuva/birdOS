@@ -1,6 +1,6 @@
 # Backup
 
-Saves and save states on a second SD card, from **Manage > Storage > Backup** and, if you say yes, after each game. No Wi-Fi, no computer.
+Saves and save states on a second SD card, from **Settings > System > Storage > Backup** and, if you say yes, after each game. No Wi-Fi, no computer.
 
 State: tested on a computer with a folder in place of the card. In no build, on no handheld.
 

@@ -344,10 +344,19 @@ async function look(path) {
           const field = make("input", { value: f.name }), save = make("button", { className: "quiet", textContent: "Save" });
           row.replaceChildren(field, save);
           field.focus();
+          let agreed = "";
+          field.oninput = () => { agreed = ""; save.textContent = "Save"; };
           save.onclick = async () => {
             const to = cleanPath(`${path}/${field.value.replace(/\//g, "_")}`);
             try {
-              const word = to === full ? "ok" : (await hand.ask("/api/rename", `${full}\n${to}`)).trim();
+              const word = to === full ? "ok" : (await hand.ask("/api/rename", `${full}\n${to}${agreed && "\nanyway"}`)).trim();
+              if (word === "saves" || word === "others") {
+                agreed = "yes";
+                save.textContent = "Rename all the same";
+                note(word === "saves" ? "This game has saves, and they stay under the old name. Renamed, it starts without them. The old name brings them back."
+                  : "There are saves under that name already, and the game would go on with them. Are they its own?");
+                return;
+              }
               if (word !== "ok") note(word === "exists" ? "That name is taken." : "That name doesn't work.");
               look(path);
             } catch (error) { lost(error); }

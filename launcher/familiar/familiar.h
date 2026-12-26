@@ -263,20 +263,31 @@ static u32 fam_system(const char *name, const char **short_name) {
 
 /* ---- the two bars ---- */
 
+BAR_PUT(familiar_mark_put, fam_blend(x, y, colour, share))
+
 static void fam_battery(int right, int y) {
     char text[8];
     u32 length;
-    int x = right - 30;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    fam_fill(x, y - 8, 26, 2, FAM_WHITE), fam_fill(x, y + 6, 26, 2, FAM_WHITE);
-    fam_fill(x, y - 8, 2, 16, FAM_WHITE), fam_fill(x + 24, y - 8, 2, 16, FAM_WHITE);
-    fam_fill(x + 26, y - 4, 3, 8, FAM_WHITE);
-    fam_fill(x + 4, y - 4, battery_percent * 18 / 100, 8,
-             charging_state == 1 ? 0x5cc878U : FAM_WHITE);
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    fam_right(&fam_font_small, x - 8, y, text, FAM_WHITE);
+    int x = right;
+    if (battery_percent >= 0 && battery_percent <= 100) {
+        if (bar_battery_icon()) {
+            x -= 30;
+            fam_fill(x, y - 8, 26, 2, FAM_WHITE), fam_fill(x, y + 6, 26, 2, FAM_WHITE);
+            fam_fill(x, y - 8, 2, 16, FAM_WHITE), fam_fill(x + 24, y - 8, 2, 16, FAM_WHITE);
+            fam_fill(x + 26, y - 4, 3, 8, FAM_WHITE);
+            fam_fill(x + 4, y - 4, battery_percent * 18 / 100, 8,
+                     charging_state == 1 ? 0x5cc878U : FAM_WHITE);
+            x -= 8;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            fam_right(&fam_font_small, x, y, text, FAM_WHITE);
+            x -= fam_width(&fam_font_small, text) + 8;
+        }
+    }
+    (void)draw_bar_smooth(familiar_mark_put, x - 2, y - 9, FAM_WHITE, BAR_REGULAR);
 }
 
 /* The title at the left, the time in the middle, the battery at the right. */
@@ -284,7 +295,7 @@ static void fam_top_bar(const char *title) {
     char text[8];
     if (title) (void)fam_text(&fam_font_small, 14, 17, title, FAM_WHITE, 290);
     /* Not before the Clock app's zone is read: the time would be UTC. */
-    if (jot_clock.known) {
+    if (jot_clock.known && bar_clock()) {
         struct jot_date now = jot_now();
         u32 hour = jot_clock.twelve ? (now.hour % 12U ? now.hour % 12U : 12U) : now.hour;
         u32 length = 0U;
@@ -308,9 +319,10 @@ static int fam_hint(int x, const char *button, const char *word) {
     for (int row = -12; row <= 12; row++)
         for (int column = -12; column <= 12; column++) {
             int d = row * row + column * column;
-            if (d <= 144 + 8 && d >= 100) fam_blend(x + 12 + column, 460 + row, FAM_WHITE, 255U);
+            if (d <= 144 + 8 && d >= 100) fam_blend(x + 12 + column, 460 + row, bird_key_fill(button, FAM_WHITE), 255U);
         }
-    fam_centred(&fam_font_small, x + 12, 460, button, FAM_WHITE, 24);
+    fam_centred(&fam_font_small, x + 12, 460, bird_key_mark(button), FAM_WHITE, 24);
+    bird_key_over(button, x + 12, 460, 24, FAM_WHITE, fam_fill);
     return fam_text(&fam_font_small, x + 31, 460, name, FAM_WHITE, 160) + 22;
 }
 
@@ -356,7 +368,7 @@ static void fam_home(void) {
     char title[48];
     first = fam_first_root = fam_window();
     for (u32 n = 0U; n < FAM_PER && first + n < count; n++) {
-        u32 row = first + n, node = item_on_row(row) & ITEM_INDEX;
+        u32 row = first + n, node = menu_row[row]; /* a root or a tile, on Home */
         int x = fam_slot_x(n);
         u32 lit = row == selection;
         fam_picture_art(x + (FAM_SLOT - FAM_BIG_W) / 2, FAM_ART_Y - (lit ? 8 : 0),
@@ -425,7 +437,10 @@ static void fam_list(void) {
             (void)fam_text(&fam_font_mid, 24, FAM_LIST_Y + 20, menu_word[WORD_LOADING], FAM_SOFT, 300);
         return;
     }
+    struct look_lines told;
+    if (!look_lines(&told, in_small)) told.who[0] = told.what[0] = 0;
     if (picture && px - 16 < width) width = px - 16;
+    else if (told.who[0] && width > 440) width = 440;
     for (u32 n = 0U; n < FAM_ROWS && first + n < count; n++) {
         u32 i = first + n, item;
         int y = FAM_LIST_Y + (int)n * FAM_ROW_H, mid = y + 20, lit = i == selection;
@@ -433,6 +448,7 @@ static void fam_list(void) {
         char title[96], words[64], system[48];
         const char *name, *value;
         u32 tone = lit ? FAM_WHITE : 0xd6d4ceU;
+        if (lit) look_chosen(y, y + FAM_ROW_H);
         if (y >= fam_bottom || y + FAM_ROW_H <= fam_top) continue;
         item = item_on_row(i);
         name = item_name(item);
@@ -485,6 +501,18 @@ static void fam_list(void) {
         /* art_draw writes whole pictures: draw it when the frame covers it. */
         if (py < fam_bottom && py + (int)picture_height > fam_top)
             art_draw(fam_back + py * FW + px, FW, picture_blocks, picture_width, picture_height);
+    }
+    /* What is known of the game, under its picture or in its place. */
+    if (told.who[0]) {
+        int cx = picture ? px + (int)picture_width / 2 : 576;
+        int y = picture ? py + (int)picture_height + 26 : 222;
+        const char *lines[2] = {told.who, told.what};
+        for (int i = 0; i < 2; i++) {
+            int w = fam_width(&fam_font_small, lines[i]);
+            if (w > 244) w = 244;
+            (void)fam_text(&fam_font_small, cx - w / 2, y + i * 24, lines[i],
+                           i ? FAM_SOFT : FAM_WHITE, w);
+        }
     }
 }
 

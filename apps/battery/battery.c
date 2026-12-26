@@ -112,24 +112,24 @@ static void draw_now(void)
 {
     char text[64];
     if (percent < 0) {
-        kit_text_center(200, 3, KIT_TEXT, "THE BATTERY CAN NOT BE READ");
+        kit_text_center(200, 3, KIT_TEXT, "CAN'T READ THE BATTERY");
         return;
     }
-    snprintf(text, sizeof(text), "%d%%%s", percent, cable ? " ON THE CABLE" : "");
+    snprintf(text, sizeof(text), "%d%%%s", percent, cable ? " PLUGGED IN" : "");
     line(70, "NOW", text);
     history_range(text, sizeof(text), history.games, percent);
-    line(140, "LEFT IF YOU PLAY", text);
+    line(140, "PLAY TIME LEFT", text);
     history_range(text, sizeof(text), history.menu, percent);
-    line(210, "LEFT IN THE MENU AND APPS", text);
+    line(210, "TIME LEFT IN MENU AND APPS", text);
     if (history.asleep.seconds >= 3600) {
         int lost = history.asleep.percent < 0 ? 0 : history.asleep.percent;
         snprintf(text, sizeof(text), kit_word("%d%% IN %ld H"), lost, history.asleep.seconds / 3600);
     } else {
-        snprintf(text, sizeof(text), "NOT ENOUGH USE YET");
+        snprintf(text, sizeof(text), "NOT ENOUGH DATA YET");
     }
-    line(280, "LOST WHILE ASLEEP", text);
+    line(280, "USED IN SLEEP MODE", text);
     kit_text_wrap(40, 350, 640, 2, KIT_QUIET,
-                  "ESTIMATES FROM HOW FAST THE PERCENT FELL LATELY. THIS HANDHELD CAN NOT MEASURE ITS CURRENT.");
+                  "ESTIMATED FROM HOW FAST THE BATTERY DRAINED RECENTLY. THIS HANDHELD CAN'T MEASURE ITS POWER USE.");
 }
 
 /* The percent over the last 24 hours. Green: on the cable. Nothing where the
@@ -167,7 +167,7 @@ static void draw_day(void)
 
 static void draw(int page)
 {
-    static const char *const title[PAGES] = {"BATTERY", "THE LAST DAY", "A FULL CHARGE LASTS"};
+    static const char *const title[PAGES] = {"BATTERY", "LAST 24 HOURS", "A FULL CHARGE LASTS"};
     kit_page(title[page]);
     if (page == NOW)
         draw_now();
@@ -176,7 +176,7 @@ static void draw(int page)
     else if (listed)
         kit_list_draw(&list);
     else
-        kit_text_wrap(40, 160, 640, 3, KIT_TEXT, "A GAME APPEARS AFTER IT HAS USED 5% OF THE BATTERY");
+        kit_text_wrap(40, 160, 640, 3, KIT_TEXT, "GAMES APPEAR AFTER USING 5% OF THE BATTERY");
     kit_help("L1 R1 PAGES   B BACK");
 }
 

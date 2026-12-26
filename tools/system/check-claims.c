@@ -140,6 +140,25 @@ static int write_claim(int n, bool full)
    return WEXITSTATUS(status);
 }
 
+/* The clock was set back by an hour before this session ended. */
+static void clock_set_back(int n)
+{
+   static const char *const files[] = { "job", "0.data" };
+   int i;
+   for (i = 0; i < 2; i++)
+   {
+      char file[96];
+      struct stat st;
+      snprintf(file, sizeof(file), "run/unsaved-%032x/%s", n, files[i]);
+      if (!stat(file, &st))
+      {
+         struct timespec at[2] = { st.st_mtim, st.st_mtim };
+         at[0].tv_sec = at[1].tv_sec -= 3600;
+         assert(!utimensat(AT_FDCWD, file, at, 0));
+      }
+   }
+}
+
 /* The state a start would load: its mark. */
 static char resumes(void)
 {
@@ -210,6 +229,25 @@ int main(void)
       assert((fd = open(game, O_RDONLY)) >= 0 && read(fd, data, 9) == 9 && data[8] == 'h');
       close(fd);
    }
+
+   /* The clock goes back while the card refuses a state. The later session is still the later one. */
+   keep_next = false;
+   leave(10, 'j', false);
+   assert(write_claim(10, true) == 74 && resumes() == 'j');
+   leave(11, 'k', false);
+   {
+      struct timespec now;
+      struct stat st;
+      assert(!stat("run/unsaved-0000000000000000000000000000000b/0.path", &st) && !clock_gettime(CLOCK_BOOTTIME, &now));
+      assert(st.st_mtim.tv_sec <= now.tv_sec && now.tv_sec - st.st_mtim.tv_sec < 60 && "dated since power-on");
+   }
+   clock_set_back(11);
+   assert(resumes() == 'k' && "the clock doesn't decide which state is newer");
+   assert(!write_claim(11, false) && resumes() == 'k' && "nor whether the refused one still counts");
+   assert(!access("run/unsaved-0000000000000000000000000000000a/superseded", F_OK));
+   leave(12, 'l', true);
+   clock_set_back(12);
+   assert(resumes() == 'l');
    puts("claims: ok");
    return 0;
 }

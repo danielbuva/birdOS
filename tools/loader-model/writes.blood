@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-/// A loader file being written to a card, with the power cut at any moment and the write tried again as often as it
-/// takes. The boot ROM reads the first stage at sector 16, and at sector 512 if that one's checksum is wrong.
-/// The first stage reads its images from the same distance behind it, and nothing checks those.
-/// Only on the way to a file with two copies. The way back to one without is run with the real script: write-cuts.py.
+/// Earlier layout experiments. This writer tests alternative orders, including a second
+/// rescue location. For the actual writer and restore order see install.blood.
+/// Assumed ROM policy: try 16 then 512. The fixed reader checks the alternate
+/// image against its own CRC. See fixed_image for the full-length primary case.
 namespace loader
 
 // What a piece of the card holds.
@@ -40,7 +40,7 @@ pub struct Writer {
     pub two: bool = true,
     /// Proposed: the new file's U-Boot goes where the old file's is not.
     pub other_uboot: bool = true,
-    /// What of the old file lies at sector 512: 0 a copy like the new one's, 1 its U-Boot (A today), 2 its images (fe50103b).
+    /// What of the old file lies at sector 512: 0 a copy like the new one's, 1 its U-Boot (older single copy), 2 its images (fe50103b).
     pub under: u8 = 0u8,
     /// Ask for more than "never runs a mixture": it always starts.
     pub must_start: bool = true,
@@ -48,7 +48,7 @@ pub struct Writer {
     /// A sector is written whole or not at all. If not, a torn header may stop the ROM before it looks at sector 512,
     /// which BaseOS has seen.
     pub whole_sectors: bool = true,
-    /// Proposed (F8): a first stage that can't read its images twice takes the other copy's.
+    /// Enable the alternate image read here. The candidate includes it.
     pub borrows: bool = false,
     /// It carries the checksum of its own file's images. False: any whole ones will do.
     pub borrows_own: bool = true,
@@ -126,7 +126,7 @@ impl verify.Model<W, WA> for Writer {
         match (a) {
             WA.Look => {
                 let fresh = s.first.head == NEW && whole(s.first)
-                if fresh && (!m.two || s.second.head == NEW && whole(s.second)) { t.at = 3u8; return .Some(t) }
+                if fresh && (!m.two || s.second.head == NEW && whole(s.second)) && (if m.other_uboot { s.uboot2 == NEW } else { s.uboot == NEW }) { t.at = 3u8; return .Some(t) }
                 // One copy is touched only while the other one is whole. Over fe50103b that can't be.
                 t.on_second = m.two && !(m.under == 2u8 && !fresh) && whole(s.first) && !(s.second.head == NEW && whole(s.second))
                 t.at = 1u8
@@ -150,7 +150,7 @@ impl verify.Model<W, WA> for Writer {
         }
         let c = target(t)
         let u = if m.other_uboot { t.uboot2 } else { t.uboot }
-        if t.at == 1u8 && u == NEW && c.images == NEW && c.stage == NEW && (m.clears || c.head == NEW) { t.at = 2u8 }
+        if t.at == 1u8 && u == NEW && c.images == NEW && c.stage == NEW && (if m.clears { c.head == CLEAR } else { c.head == NEW }) { t.at = 2u8 }
         .Some(t)
     }
 
@@ -160,7 +160,7 @@ impl verify.Model<W, WA> for Writer {
         if !m.whole_sectors && s.first.head == JUNK { broken.push(rule("torn", move "the ROM stops at a torn header")) }
         let runs = if taken(s.first) { s.first } else { s.second }
         if !taken(runs) {
-            if m.must_start { broken.push(rule("usb", move "no first stage to start: dark, and the ROM waits for USB")) }
+            if m.must_start { broken.push(rule("usb", move "neither location supplies a first stage")) }
             return
         }
         if runs.images != runs.head {

@@ -54,9 +54,9 @@ def table(art, system, games):
 
 
 # Enough games for a second page, so the film can turn one.
-MORE = ["Fable Ferry", "Glass Orchard", "Harbor Kite", "Iron Meadow", "Juniper Run", "Kettle Moon",
-        "Lost Semaphore", "Marble Tide", "Nimbus Court", "Opal Station", "Paper Comet",
-        "Quartz Valley", "Rune Cycle", "Saffron Skies", "Thimble Fort"]
+MORE = ["3D SnowTank", "A Werewolf Tale", "Apothecary Larry", "Broken Link", "Entangled", "Ex Machina",
+        "Fred Firefighter", "Kadu Bird", "MeteoRain", "Moonquake", "Naturette Advance",
+        "Ninja Sack", "Snow Fight", "Space Twins", "Swapple"]
 
 
 def main(card):
@@ -71,12 +71,12 @@ def main(card):
     art = card / "bird-data/Bird/app-files/scraper"
     art.mkdir(parents=True)
     table(art, "GBA", [
-        ("/storage/roms/GBA/Anchor Bay.gba", cover((250, 170, 110), (60, 90, 140), (255, 240, 180), 2)),
-        ("/storage/roms/GBA/Copper Comet.gba", cover((40, 30, 80), (200, 110, 60), (255, 190, 90), 0)),
-        ("/storage/roms/GBA/Drift Garden.gba", cover((150, 215, 230), (70, 150, 80), (255, 225, 90), 2)),
+        ("/storage/roms/GBA/Apotris.gba", cover((250, 170, 110), (60, 90, 140), (255, 240, 180), 2)),
+        ("/storage/roms/GBA/Blind Jump.gba", cover((40, 30, 80), (200, 110, 60), (255, 190, 90), 0)),
+        ("/storage/roms/GBA/Celeste Classic.gba", cover((150, 215, 230), (70, 150, 80), (255, 225, 90), 2)),
     ])
     table(art, "SNES", [
-        ("/storage/roms/SNES/Mosslight.sfc", cover((30, 60, 70), (90, 160, 90), (220, 255, 200), 1)),
+        ("/storage/roms/SNES/N-Warp Daisakusen.sfc", cover((30, 60, 70), (90, 160, 90), (220, 255, 200), 1)),
     ])
 
 

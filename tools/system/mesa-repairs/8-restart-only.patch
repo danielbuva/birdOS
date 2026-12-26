@@ -1,0 +1,21 @@
+panfrost: survive a draw whose indices are all restart indices
+
+Not repaired upstream (main of 2026-12-26). The lowest index stays at its
+start value above the highest one, their difference wraps to about four
+billion vertices, the memory for their varyings is refused by the kernel and
+the program ends in the driver. Seen on a handheld with mesa-index-pixels.c.
+---
+--- a/src/gallium/drivers/panfrost/pan_helpers.c
++++ b/src/gallium/drivers/panfrost/pan_helpers.c
+@@ -174,4 +174,11 @@
+    }
+ 
++   /* Nothing but restart indices: no vertex at all. Told as such, or the
++    * varyings of four billion vertices would be asked for, which ends the
++    * program.
++    */
++   if (*min_index > *max_index)
++      *min_index = *max_index = 0;
++
+    return panfrost_get_index_buffer(batch, info, draw);
+ }

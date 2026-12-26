@@ -46,7 +46,7 @@ gzip -9 /tmp/out/label-font.atlas
 The pack birdOS builds uses birdOS's own pixel font
 (`../../cart-bird/pixel_font.py`) by default; `label-font.atlas.gz` is kept so
 `theme.json` `"font"` can point back to slot's lettering. The `gb-plain` and
-`gba-plain` shells are `gb` and `gba` with the moulded logo painted out at
+`gba-plain` shells are `gb` and `gba` with the molded logo painted out at
 build time (`derived_faces` in `theme.json`).
 
 `background.png` is slot's `assets/background_default.png` and

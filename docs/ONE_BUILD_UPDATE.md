@@ -1,5 +1,7 @@
 # Updates and recovery with one build
 
+How a handheld gets a new version of birdOS, how it goes back if something is wrong, and how it repairs itself.
+
 **Proposed design.** The updater, the rescue tool and the one-build steps are
 built; each section says where they were tested. It turns the owner's rule of
 2026-12-21 into an update and recovery contract: the latest stable build is
@@ -7,6 +9,9 @@ the only build, and it is also what repairs itself. Existing behavior is
 marked **Today** and keeps its evidence in the linked pages. The loader and
 the BIRD size stay the owner's deferred decisions.
 This page lists their options and does not choose.
+
+This page says **Tools > Update** for the update screen. In the current menu it is
+**Settings > System > Software update**.
 
 ## The design in short
 
@@ -26,8 +31,8 @@ This page lists their options and does not choose.
 
 "Its own recovery" does not mean a second copy on the card. A copy in the
 same files' place cannot help a kernel that fails to start, and a spare
-SYSTEM would cost about 330 MB. The bundle on the owner's computer or the
-release page is the second copy.
+SYSTEM would cost about 330 MB. A copy of the bundle off the card, or the
+release page, is the second copy.
 
 ## What exists today
 
@@ -111,7 +116,7 @@ on a zstd kernel than zstd gains. Before writing one of the three files, `place(
 (`fallocate`) and looks where they are (`FIBMAP`). If they are split, it takes all
 free clusters for a moment to see the holes, picks the first place with the fewest
 pieces, holds only the clusters before it, and asks again. Linux gives clusters out
-in order, so the file lands there. The data is written once, afterwards.
+in order, so the file lands there. The data is written once, afterward.
 
 - A split kernel never fails an update or repair, because it starts all the same.
   The updater and the rescue log report `kernel pieces: N`.
@@ -146,7 +151,7 @@ stops below 20% battery, on a loader that is not [supported](#supported-loaders)
 before the new build has run. It reports how many extents KERNEL has.
 
 Passed on a real read-only FAT volume in a Linux VM, including the clean
-volume flag afterwards, and on A, B and C (record). A build that does not start
+volume flag afterward, and on A, B and C (record). A build that does not start
 far enough for SSH still needs L2+R2 or a reader.
 
 A, B and C use a development key that the owner approved on 2026-12-21. It is for
@@ -157,7 +162,7 @@ these units only. The owner chooses another key before any public release.
 *Built 2026-12-22. Works on C the same day ([results](#on-c)). Not yet done with real hands.*
 
 A tester copies one `.birdupdate` file to the top of the games drive
-(BIRD-DATA), opens **Manage > Software > Updates** and confirms. Nothing looks for the file
+(BIRD-DATA), opens **Settings > System > Software update** and confirms. Nothing looks for the file
 at boot or in the menu.
 
 | Step | What happens |
@@ -167,7 +172,7 @@ at boot or in the menu.
 | Ask | "Install this update?" with the version and commit. A installs, B cancels |
 | Check | Battery 30%, or 20% while charging. Free space on BIRD-DATA for two unpacked copies |
 | Install | Unpack to `Bird/incoming/update`, then [installing a build](#installing-a-build) steps 2 to 5 with `offline.py`. Remove the unpacked copy and the file. Restart |
-| Keep or go back | The next **Manage > Software > Updates** asks "Keep this new version?". A accepts it. B, then A, goes back and restarts. L2+R2 can also go back |
+| Keep or go back | The next **Settings > System > Software update** asks "Keep this new version?". A accepts it. B, then A, goes back and restarts. L2+R2 can also go back |
 
 **What can never change after a build ships** is small: the menu entry, the
 signature check, the version comparison and the file format (a ZIP of the
@@ -197,7 +202,7 @@ build signed with `--packs alpha-layout.json` lists every pack and what each
 needs. An update drops only the parts a card left out
 ([the rule](CHOICES.md#what-an-update-keeps)) and offers the ones that are
 [new](CHOICES.md#new-parts-in-an-update). After choosing more, copy the
-same update file again and **Manage > Software > Updates** adds them, without unpacking the rest.
+same update file again and **Settings > System > Software update** adds them, without unpacking the rest.
 [Deleting or adding one part](CHOICES.md#delete-or-add-one-part-on-the-handheld) uses the same code. Builds without packs
 work as before.
 
@@ -234,7 +239,7 @@ for ever. An update has two halves. The **old half** runs in the installed build
 | A file without a signature by one of its keys | Yes, once a key is replaced | Stays, it protects the card. Sign with a key that every public build knows, or keep a build in between |
 | A name other than `*.birdupdate`, a file that is no ZIP, `build.json` over 1 MiB, `build.sig` over 8 KiB | No | Fixed format |
 | `build.json` without `release`, `build`, `follows`, `boot`, `runtime` (each file with size and SHA-256), or with a release name other than `v` and a digit first, 64 characters at most | No. More words are fine | Fixed format |
-| An update without `update/handheld.py` and `update/trust.pubs` | No | Fixed format. It is started as `handheld.py apply FILE KEYS`, with `BIRD_UPDATE_AGREED` and `BIRD_UPDATE_NEW` set after a download |
+| An update without `update/handheld.py` and `update/trust.pubs` | No | Fixed format. It is started as `handheld.py apply FILE KEYS` |
 | A build number that isn't higher | No | Going back is its own way |
 | Two files on one block, a damaged list of used blocks | No | Stays, it protects saves |
 | A card where the selector names another build than the running one | No | Stays: "restart first" |
@@ -367,15 +372,20 @@ tool refuses it as it is. A few of these need only a small chip that the core ma
 Nothing is published, so there is nothing to fetch yet.*
 
 It does what a person otherwise does with a computer: put the signed `.birdupdate` file on the card.
-Everything after that is the path above, unchanged.
+Everything after that is the path above, unchanged. The download runs behind the menu as a
+[background job](BACKGROUND_JOBS.md), so the person can go on playing.
 
 | Step | What happens |
 | --- | --- |
-| Ask | **Manage > Software > Updates**, when the card holds no newer file: "Look for a new version?". Until A is pressed nothing uses the network. There is no check in the background and no setting for one |
+| Ask | **Settings > System > Software update**, when the card holds no newer file: "Look for a new version?". Until A is pressed nothing uses the network. There is no check in the background and no setting for one |
 | Look | Wi-Fi comes on through [bird-phone](TRANSFER.md#wi-fi-for-a-job). One small file, `update/newest` on the release page, holds the newest build's signed description, and where its update file is and how long. The signature is checked with the running build's keys first |
-| Offer | Version, commit and size. Battery and free space for the whole update are checked before the download, not after |
-| Download | To `Bird/update/` on BIRD-DATA. B stops for now. A lost connection or a stop goes on later where it was |
-| Install | Wi-Fi goes off, and the update's own installer takes over as for a copied file. It doesn't ask a second time, and restarts into the new version. Then "Keep this new version?" as always |
+| Offer | "Download it?" with version and size. Free space for the whole update is checked before anything is downloaded |
+| Download | The screen leaves a job and closes. The job (`handheld.py fetch`) looks again and puts the file into `Bird/update/` on BIRD-DATA. A game stops it at once, and it goes on later where it was. Opening Updates shows how far it is and can cancel it |
+| Install | Updates finds the file, as it finds a copied one, checks all of it again and asks "Install this update?". It restarts into the new version. Then "Keep this new version?" as always |
+
+Nothing is downloaded while an update waits to be kept or a restart is owed, and "Keep this version" leaves a
+half download and a finished file alone. Once a start, before its first byte, the job looks the card over
+without writing to it, and stops if the card needs checking.
 
 - **Only a release build looks.** `finalize_layout(release_build=True)` writes the address into `update/newest` of the
   build. A development build has no such file, and its screen is the old one.
@@ -383,9 +393,9 @@ Everything after that is the path above, unchanged.
 - **What the page can do.** Nothing that a signed file couldn't. A changed page can hide an update or make a download fail. The
   length has to fit the signed list of files, so it can't fill the card either. curl takes `https` only, and says `birdOS` to the server
   and nothing about the console.
-- **Power cuts.** The whole length is marked used on the card before the first byte, as for unpacking. Every 16 MB
-  the bytes are flushed and then a note of 13 bytes is overwritten in place. The next try goes on from the note, never from the file's length.
-- **A closed lid** only darkens the screen until the install is done, through the lock of [the apps](APPS.md#hooks).
+- **Power cuts.** The whole length is marked used on the card before the first byte, as for unpacking. Every 4 MB
+  the bytes are flushed and then a note of 13 bytes is overwritten in place, so a kill leaves at most that much
+  to write out before a game starts. The next try goes on from the note, never from the file's length.
 - **A damaged file** goes, so that the next look fetches it again. Files of older builds go the next time Updates is opened.
 - **Free space:** the file and two unpacked copies, about 1 GB for today's 313 MB, as for a copied file.
 
@@ -395,10 +405,11 @@ Everything after that is the path above, unchanged.
 and says that there is no newer version. Taking a bad release back means naming the one before it.
 
 [test-wireless.py](../kernel/rocknix/tests/test-wireless.py) runs it with a real curl against a pretend page: broken and slow
-connections, wrong keys and lies about length and address, B at every wait, a program end at every step. The power-cut check is case `wifi-install` in
-[check-update-writes.py](../tools/cloud/check-update-writes.py). Passed 2026-12-24 with small builds in the emulated console: 65,025
+connections, wrong keys and lies about length and address, B at every wait, the job ended at every step. The power-cut check is case `wifi-install` in
+[check-update-writes.py](../tools/cloud/check-update-writes.py). It passed on 2026-12-24, when the screen did the download itself, with small builds in the emulated console: 65,025
 cuts from the first byte of the download to the end of the install, 619 different cards, no file on blocks marked free, and pressing
-A again got every card tried to the new build with all 120 saves made in between.
+A again got every card tried to the new build with all 120 saves made in between. **It has not been run since the
+download moved behind the menu.**
 
 **Owed on a handheld.** No release is needed: serve `newest` and the update file of a signed build from a computer on the same
 network, lay a changed copy of `wireless.py` over the unit's own until its next start, and open Updates in the menu:
@@ -409,9 +420,9 @@ f=/flash/bird-releases/RELEASE/update/wireless.py  # Over SSH.
 mount --bind /run/wireless.py $f
 ```
 
-- **UW1** A 313 MB update from A to the restart, beside the same file copied by hand. Also how fast it comes, against `curl` alone.
-- **UW2** B during the download, then again: it goes on. The radio is off after B and before the install.
-- **UW3** The lid closed during the download: it ends in the new version. Out of range and back: it goes on.
+- **UW1** A 313 MB download behind the menu, beside the same file copied by hand. Also how fast it comes, against `curl` alone.
+- **UW2** A game started during the download: how long it takes to open, with and without. It goes on after the game.
+- **UW3** The lid closed during the download: it goes on. Out of range and back: it goes on. The radio is off once it has ended.
 - **UW4** A wrong clock and the first start of Wi-Fi after power-on: `https` works once the clock is set.
 
 ### Supported loaders
@@ -458,9 +469,9 @@ Such a card is checked in the emulated console (2026-12-23) with
 are signed for the first loader only, on a card with the second. Random bytes of the real
 lengths stand in for both loaders. Build 15's **Tools > Update** refuses and changes nothing.
 Over the link, install refuses while an older build is there, accept removes that one, and
-install puts the new build beside build 15. Going back works from **Manage > Software > Updates** and over
+install puts the new build beside build 15. Going back works from **Settings > System > Software update** and over
 the link, and installing again after it. Keep and the update after that work from
-**Manage > Software > Updates**. Ten power cuts, in accept, install and keep, each end in the kept build
+**Settings > System > Software update**. Ten power cuts, in accept, install and keep, each end in the kept build
 after the same steps again. All of it passed again on Linux 7.0.11 with the
 [power-cut fix](#power-cuts-between-two-writes).
 
@@ -476,7 +487,7 @@ framebuffer.
 
 | Check | Result |
 | --- | --- |
-| Manage > Software > Updates without a file | "No update file found". B returns to the same menu row |
+| Settings > System > Software update without a file | "No update file found". B returns to the same menu row |
 | A file signed with another key | "This update can not be used, signature verification failed" |
 | Install from a 313 MB file | 61 s from A to the new build answering over USB, n=1. The file and the unpacked copy are gone |
 | Go back | 37 s, n=1 |
@@ -491,11 +502,11 @@ real power cut, and L2+R2 on a trial build made by this path.
 
 The full list (layout A, two test-key builds assembled with `--signed`):
 
-1. Manage > Software shows UPDATES (Tools > UPDATE up to build 15). With no file it says so, and A or B returns to the menu.
+1. Settings > Applications shows UPDATES (Tools > UPDATE up to build 15). With no file it says so, and A or B returns to the menu.
 2. Copy the file to BIRD-DATA from a Mac, install it. The screens are readable
    and upright, A and B match the printed buttons, the console restarts into
    the new version. Time it, and note the free space used.
-3. Manage > Software > Updates: keep it. Repeat with another file and go back instead.
+3. Settings > System > Software update: keep it. Repeat with another file and go back instead.
 4. Pull power once during "Installing", start, run it again.
 5. A file signed with another key is refused. L2+R2 on a trial build offers to
    go back.
@@ -703,7 +714,7 @@ What [offline.py](../kernel/rocknix/provision/offline.py) (install, go back, kee
 the updater and rescue tool as they are. It logs every card write of a run, then takes the
 card as a power cut after each of them would leave it, for file tables and folders after each
 512-byte sector. Each time the loader's three files, and after the start-up check the whole
-selected build on both volumes, must be there, and installing and keeping the update afterwards
+selected build on both volumes, must be there, and installing and keeping the update afterward
 must end with exactly the right files:
 
 | Run | Cut points | Lost blocks, at most | Really started, twice each |
@@ -894,6 +905,12 @@ every such cut point tried, "keep" then finished and no save was lost.
 Linux does not notice this, and the exFAT driver keeps saying "not properly unmounted" from
 one bad stop until a repair tool clears it, so that message is no sign either.
 
+**May the mark be cleared?** Nothing clears it yet. `card_map.py` alone is no ground for it: on a small volume damaged
+one place at a time it called 14 of 26 kinds of damage clean that `fsck.exfat` 1.2.2 objects to, such as checksums, names and the
+first sectors. [card_whole.py](../kernel/rocknix/provision/card_whole.py) reads by those rules too and only reads. In 27 kinds of
+damage, 60 times each with two seeds, it called nothing whole that `fsck.exfat` objects to
+([test-card-whole.py](../kernel/rocknix/tests/test-card-whole.py)). It has read no real card yet. `fsck.exfat -n` calls a volume clean that has only the mark.
+
 **Half a name.** With the full-size builds 1 of 1.2 million cut points falls inside the name of
 the new build's signature, because the entry spans two sectors. In the guest main's updater, which
 installs as build 16's does, was used on that card after 120 new saves: the build is complete and
@@ -924,7 +941,7 @@ them with the marks. It only reads, and believes a fault only if a second look a
 
 It takes 0.3 to 0.5 s on C and A, 1.4 s the first time, at idle priority and never before the
 menu. A save rewritten this way was checked on a Linux volume with the real driver, at three
-places for the missing mark, and `fsck.exfat` called the card clean afterwards.
+places for the missing mark, and `fsck.exfat` called the card clean afterward.
 What it can't do: a block that two files already share needs a person, because one of them
 has lost data. A fault made and used within one session is found only at the next start.
 
@@ -1046,7 +1063,7 @@ before any handheld gets it. `KERNEL` in the build must start with the bytes `28
    sums of saves and settings.
 2. Copy the `.birdupdate` file to the top folder of BIRD-DATA over SSH, never through
    macOS on BIRD.
-3. Manage > Software > Updates, with [unit-ui.py](../tools/system/unit-ui.py). Take a shot before
+3. Settings > System > Software update, with [unit-ui.py](../tools/system/unit-ui.py). Take a shot before
    every press, because the first question depends on the card:
    - "KEEP THIS NEW VERSION?" means an older build is still beside the running one.
      A deletes it and goes on.
@@ -1064,9 +1081,9 @@ before any handheld gets it. `KERNEL` in the build must start with the bytes `28
    - Saves and settings are the same as before, and `bird-bench.py boot` is no slower.
      Measure from the second start: the first one after an update checks all of BIRD
      ([the FAT gate](BOOT_STAGES.md#next-boot-work)).
-6. On C only, once: Manage > Software > Updates, B, then A goes back to build 13. Check it started,
+6. On C only, once: Settings > System > Software update, B, then A goes back to build 13. Check it started,
    copy the file again and install again.
-7. After all checks on a unit: Manage > Software > Updates, A keeps the build and deletes the old one.
+7. After all checks on a unit: Settings > System > Software update, A keeps the build and deletes the old one.
    Time it: it no longer reads the old build. L2+R2 cannot go back after this.
 8. Then remove every build that nothing uses, on the Mac too: signed folder, update file, `guest`, looks, and the
    worktrees and Docker volumes made only for it (decided 2026-12-25: keep no more builds than are in use). In use

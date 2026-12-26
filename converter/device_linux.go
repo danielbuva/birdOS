@@ -188,7 +188,7 @@ func askOpen(name string, write bool) (*os.File, error) {
 	}
 	tool, err := exec.LookPath("pkexec")
 	if err != nil {
-		return nil, errors.New("there is no permission to open the card. Start the converter with sudo")
+		return nil, errors.New("there is no permission to open the card. Start the installer with sudo")
 	}
 	f, err := received(func(out *os.File) *exec.Cmd {
 		c := exec.Command(tool, self, "open-disk", name, strconv.FormatBool(write))
@@ -244,7 +244,7 @@ func openLink(link string) error { return exec.Command("xdg-open", link).Start()
 
 // awake keeps the computer from sleeping until the returned function is called.
 func awake() func() {
-	c := exec.Command("systemd-inhibit", "--what=sleep:idle", "--who=birdOS converter", "--why=Writing a card", "sleep", "infinity")
+	c := exec.Command("systemd-inhibit", "--what=sleep:idle", "--who=birdOS Installer", "--why=Writing a card", "sleep", "infinity")
 	c.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
 	if c.Start() != nil {
 		return func() {}

@@ -36,6 +36,8 @@ static void test_play(void)
             restart();
         else if (!strcmp(word, "leave"))
             leave();
+        else if (!strcmp(word, "over"))         /* as after a pad has come */
+            go_on_there("no");
         else if (!strcmp(word, "battery")) {    /* now, not in ten seconds */
             battery.next = 0;
             battery_step();

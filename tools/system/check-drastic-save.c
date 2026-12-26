@@ -138,6 +138,57 @@ static void slot(int flags, bool preview, int byte, bool short_body)
     free(tmp);
 }
 
+/* The card refuses the last save and DraStic ends. The bytes are still in RAM,
+ * and gone from there once a later write succeeds. */
+#define CLAIM "run/unsaved-00000000000000000000000000000001"
+static void refused(size_t pos, int byte, bool refuse)
+{
+    reset();
+    fault = refuse;
+    assert(update(pos, byte) == refuse && drastic_save_failed == refuse);
+    assert(!access(CLAIM, F_OK) == refuse);
+    reset();
+}
+
+static void kept(void)
+{
+    char path[4096] = "", want[4096];
+    assert(!mkdir("run", 0700) && !setenv("INVOCATION_ID", strrchr(CLAIM, '-') + 1, 1) && realpath(SAVE, want));
+    for (int first = 0; first < 2; first++) {
+        pid_t child = fork();
+        int status, fd;
+        assert(child >= 0);
+        if (!child && !first) {
+            refused(0, 101, true);
+            refused(512, 102, false);
+            refused(1024, 103, true);
+            refused(1536, 104, true);
+            _exit(0);
+        }
+        if (!child) {       /* no file yet */
+            assert(!unlink(SAVE) && !fopen(SAVE, "rb") && !fopen(SAVE, "rb+"));
+            FILE *f = fopen(SAVE, "wb");
+            assert(f && !fclose(f) && (f = fopen(SAVE, "rb+")));
+            fault = 1;
+            assert(fwrite(data, TOTAL, 1, f) == 1 && fclose(f) && drastic_save_failed && access(SAVE, F_OK));
+            _exit(0);
+        }
+        assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && !WEXITSTATUS(status));
+        for (int i = 0; !first && i < 4; i++) {
+            if (i == 2)
+                verify();   /* the card has what it took */
+            memset(data + 512 * i, 101 + i, 512);
+        }
+        assert((fd = open(CLAIM "/0.data", O_RDONLY)) >= 0 && read(fd, got, TOTAL) == TOTAL && !__real_close(fd));
+        assert(!memcmp(got, data, TOTAL));
+        assert((fd = open(CLAIM "/0.path", O_RDONLY)) >= 0 && read(fd, path, sizeof(path) - 1) > 0 && !__real_close(fd));
+        assert(!strcmp(path, want) && !unlink(CLAIM "/0.data") && !unlink(CLAIM "/0.path") && !rmdir(CLAIM));
+    }
+    assert(!unsetenv("INVOCATION_ID"));
+    seed(SAVE, data, TOTAL);
+    load();
+}
+
 int main(void)
 {
     assert(!mkdir("backup", 0700) && !mkdir("savestates", 0700));
@@ -220,6 +271,7 @@ int main(void)
         verify();
     }
     reset();
+    kept();
     /* Don't write a stale session over a replacement or a short file. */
     data[0] = 99;
     seed("replaced", data, sizeof(data));

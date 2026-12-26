@@ -18,7 +18,8 @@ import tempfile
 # A new top-level owner needs an explicit root; descendants share that owner.
 PARTS = {
     "koreader": (True, "zstd", (), ("usr/lib/koreader",)),
-    "compat32": (True, "zstd", ("portmaster-runtime",), ("usr/bin/box86", "usr/bin/bash-x86", "usr/share/box86", "usr/bin/box64", "usr/bin/bash-x64", "usr/share/box64")),
+    "compat32": (True, "zstd", ("portmaster-runtime",), ("usr/lib32", "usr/bin/box86", "usr/bin/bash-x86", "usr/share/box86",
+                                                     "usr/bin/box64", "usr/bin/bash-x64", "usr/share/box64")),
     "portmaster-runtime": (True, "zstd", (), ("usr/config/PortMaster",)),
     "ppsspp": (True, "zstd", (), ("usr/bin/ppsspp", "usr/config/ppsspp", "usr/share/ppsspp-defaults")),
     # RetroArch's program. No choice of its own: it comes with the first emulator
@@ -36,12 +37,15 @@ PARTS = {
     "scummvm-cjk": (True, "zstd", (), ("usr/share/scummvm-cjk",)),
     "scummvm-ultima": (True, "zstd", (), ("usr/share/scummvm-ultima",)),
     "ds": (True, "zstd", (), ("usr/config/drastic", "usr/lib/libdrastouch.so")),
+    # DS games without a copy of DraStic, or beside one. Only offered: whoever wants it adds it.
+    "dsperate": (True, "zstd", (), ("usr/bin/dsperate", "usr/share/dsperate")),
     "save-import": (True, "lz4", (), ("usr/lib/bird-import",)),
 }
 # Every other core this build compiles is a part of its own, core-NAME.
 for _line in Path(__file__).with_name("cores.lock").read_text().splitlines():
     _core, _source = _line.split()[1:4:2]
-    if _source == "." and _core not in ("fbneo", "mame2003_plus", "scummvm"):
+    # arq_gba is the second GBA emulator, part of SYSTEM with no part of its own: no card goes without it.
+    if _source == "." and _core not in ("fbneo", "mame2003_plus", "scummvm", "arq_gba"):
         PARTS["core-" + _core.replace("_", "-")] = (True, "zstd", ("retroarch",),
                                                     (f"usr/lib/libretro/{_core}_libretro.so",))
 # Which emulators leave SYSTEM (docs/CHOICES.md). dani chose: the small ones,
@@ -50,11 +54,20 @@ for _line in Path(__file__).with_name("cores.lock").read_text().splitlines():
 LAYOUT = "in-system"
 
 
+# The cores added after that are a choice each, small as they are (the owner, 2026-12-25).
+CHOSEN = {"core-" + name for name in (
+    "quasi88", "x1", "np2kai", "opera", "nano-j2me", "vice-xvic", "vice-xplus4", "vice-x128", "vice-xpet", "ecwolf", "cannonball", "onscripter", "applewin", "hypseushw")}
+# Parts an update only offers: no card gets one that did not ask. No build before
+# had them. The row says "extra" in alpha-layout.json, so the signed description
+# lists it in "extras".
+OFFERED = CHOSEN | {"dsperate"}
+
+
 def lay_out(parts, layout):
     keeps = {
         "parts": lambda name: False,
         "retroarch-in-system": lambda name: name == "retroarch",
-        "in-system": lambda name: name in ("retroarch", "mpv", "openbor") or name.startswith("core-"),
+        "in-system": lambda name: name in ("retroarch", "mpv", "openbor") or name.startswith("core-") and name not in CHOSEN,
     }[layout]
     return {name: (False, *row[1:]) if keeps(name) else row for name, row in parts.items()}
 
@@ -135,6 +148,8 @@ def plan(root, parts=PARTS):
             roots=list(paths), entries=sorted(files),
             links={p: f"{MOUNT_ROOT}/{part}/{p}" for p in paths} if packed else {},
         )
+        if packed and part in OFFERED:
+            result[part]["extra"] = True
     return dict(schema=1, parts=result)
 
 
