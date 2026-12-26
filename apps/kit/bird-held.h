@@ -3,7 +3,9 @@
  * something go down has to see it come up, or a game keeps it until the next
  * press. That is every button, and a stick too: the D-pad as a stick
  * (docs/DPAD_STICK.md) is no button. A stick counts from half way out, so one
- * that drifts can't keep the menu from ever taking the pad. */
+ * that drifts can't keep the menu from ever taking the pad.
+ * Only for our own pad, whose sticks rest at 0: an outside controller whose
+ * axes rest at 128 would count as held for good. */
 #ifndef BIRD_HELD_H
 #define BIRD_HELD_H
 #include <linux/input.h>
