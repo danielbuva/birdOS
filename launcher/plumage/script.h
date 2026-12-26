@@ -1,0 +1,482 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* A theme that is a program (docs/THEME_EDITOR.md). A pack may carry one, made
+ * by tools/theme-script/compile.js. It is numbers for a small machine of ours,
+ * not machine code: it can read what the menu shows and ask paint.h to draw,
+ * and nothing else. It has no pointer, file, button or clock to set.
+ *
+ * The file is a stranger's: every word is checked once when it is loaded, every
+ * index again when it is used, and a frame ends after MS_FUEL steps.
+ *
+ * Included by plumage.h, after its rows, pictures and letters. */
+
+#define MS_MAGIC 0x3153524dU /* "MRS1" */
+#define MS_BYTES (128U * 1024U)
+#define MS_GLOBALS 4096U
+#define MS_STACK 512U
+#define MS_CALLS 32U
+#define MS_FUEL 600000
+#define MS_SLOTS 64U
+#define MS_TEXT 6144U
+#define MS_STATIC 0x40000000 /* a string of the program's own */
+#define MS_DYNAMIC 0x20000000 /* one made during this frame */
+#define MS_IDLE_MS 60000U /* wake() stops this long after the last press */
+
+struct ms_head { u32 magic, words, strings, text, globals, names, entry, init; };
+struct ms_name { u32 hash; int picture; };
+
+enum { MS_PUSH = 1, MS_WIDE, MS_LOADG, MS_STOREG, MS_LOADL, MS_STOREL, MS_LOADX, MS_STOREX,
+       MS_ADD, MS_SUB, MS_MUL, MS_DIV, MS_MOD, MS_NEG, MS_NOT, MS_INV, MS_AND, MS_OR, MS_XOR, MS_SHL, MS_SHR,
+       MS_EQ, MS_NE, MS_LT, MS_LE, MS_GT, MS_GE, MS_JMP, MS_JZ, MS_CALL, MS_ENTER, MS_RET, MS_POP, MS_SYS, MS_OPS };
+
+/* The order is tools/theme-script/compile.js's BUILTINS. */
+enum { S_FILL, S_GRAD, S_CIRCLE, S_TRI, S_QUAD, S_LINE, S_PIC, S_PICSIZE, S_PICW, S_PICH, S_TEXT, S_TEXTW, S_NUM, S_GAMEPIC,
+       S_COUNT, S_SEL, S_KIND, S_DEPTH, S_HOME, S_ROWNAME, S_ROWVALUE, S_ROWFAV, S_ROWPIC, S_ROWGAMES, S_TITLE, S_ROOT, S_DETAIL, S_POSITION,
+       S_EASE, S_SNAP, S_WAKE, S_AGE, S_TIME, S_DIR, S_PLACE,
+       S_HOUR, S_MINUTE, S_MONTH, S_DAY, S_WEEKDAY, S_BATTERY, S_CHARGING,
+       S_SIN, S_COS, S_SQRT, S_RAND, S_ABS, S_MIN, S_MAX, S_CLAMP, S_MIX, S_ALPHA, S_DOTS, S_CHAR, S_LEN, S_CHAROF, S_SYSTEMS };
+
+static u8 ms_room[MS_BYTES] __attribute__((aligned(4)));
+static struct {
+    const u32 *code;
+    const u32 *string; /* offsets into text */
+    const char *text;
+    const struct ms_name *name;
+    u32 words, strings, text_bytes, globals, names, entry, init;
+    int started, failed;
+} ms;
+static int ms_global[MS_GLOBALS];
+static u32 ms_mark_of, ms_serial;
+static int ms_stopped; /* a frame was cut short */
+static struct { int from, to; u32 start, ms; u8 set; } ms_slot[MS_SLOTS];
+static char ms_dynamic[MS_TEXT];
+static u32 ms_dynamic_used;
+static u64 ms_wake_at, ms_pressed_ms, ms_changed_ms;
+static int ms_moving;
+
+/* No C library. */
+static void ms_clear(void *at, u32 bytes) {
+    u8 *out = at;
+    while (bytes--) {
+        *out++ = 0;
+        __asm__ volatile("" : : : "memory");
+    }
+}
+
+static int ms_load(const u8 *blob, u32 bytes) {
+    const struct ms_head *h = (const struct ms_head *)(const void *)blob;
+    u64 need;
+    ms.code = 0, ms.failed = 0, ms.started = 0;
+    if (bytes < sizeof(*h) || h->magic != MS_MAGIC || h->words > bytes / 4U || h->strings > 4096U ||
+        h->text > bytes || h->names > 1024U || h->globals > MS_GLOBALS || h->entry >= h->words || h->init >= h->words) return 0;
+    need = sizeof(*h) + (u64)h->words * 4U + (u64)h->strings * 4U + (u64)h->names * sizeof(struct ms_name) + h->text;
+    if (need > bytes || !h->text) return 0;
+    ms.code = (const u32 *)(const void *)(blob + sizeof(*h));
+    ms.string = ms.code + h->words;
+    ms.name = (const struct ms_name *)(const void *)(ms.string + h->strings);
+    ms.text = (const char *)(ms.name + h->names);
+    ms.words = h->words, ms.strings = h->strings, ms.text_bytes = h->text, ms.globals = h->globals, ms.names = h->names;
+    ms.entry = h->entry, ms.init = h->init;
+    if (ms.text[ms.text_bytes - 1U]) return ms.code = 0, 0;
+    for (u32 i = 0U; i < ms.words; i++) {
+        u32 op = ms.code[i] & 255U;
+        if (!op || op >= MS_OPS) return ms.code = 0, 0;
+        if (op == MS_WIDE || op == MS_LOADX || op == MS_STOREX) i++; /* a number follows */
+    }
+    {   /* the same program from the card keeps what it had */
+        u32 mark = 2166136261U;
+        for (u32 i = 0U; i < (u32)need; i++) mark = (mark ^ blob[i]) * 16777619U;
+        if (mark == ms_mark_of) ms.started = 1;
+        else {
+            ms_clear(ms_global, sizeof(ms_global));
+            ms_clear(ms_slot, sizeof(ms_slot));
+            ms_mark_of = mark;
+        }
+    }
+    return 1;
+}
+
+/* The program's picture, if the pack has one. Called once a pack is open. */
+static void ms_find(void) {
+    const struct pl_place *place = pl_place_named(pl_name("program", ""));
+    const struct pl_picture *p;
+    ms.code = 0;
+    if (!PL_PROGRAMS || !place || place->item[0] < 0 || (u32)place->item[0] >= pl_pack.pic_count) return;
+    p = &pl_pack.pics[place->item[0]];
+    if (p->raw > MS_BYTES || !pl_expand(p->at, p->stored, p->raw, ms_room, MS_BYTES)) return;
+    (void)ms_load(ms_room, p->raw);
+}
+
+static const char *ms_string(int handle) {
+    u32 at = (u32)handle & 0xffffffU;
+    if (handle & MS_DYNAMIC) return at < ms_dynamic_used ? ms_dynamic + at : "";
+    if (handle & MS_STATIC) return at < ms.strings && ms.string[at] < ms.text_bytes ? ms.text + ms.string[at] : "";
+    return "";
+}
+
+static int ms_keep(const char *text) {
+    u32 at = ms_dynamic_used, n = 0U;
+    if (!text || !*text) return 0;
+    while (text[n] && at + n + 1U < MS_TEXT) ms_dynamic[at + n] = text[n], n++;
+    if (at + n + 1U > MS_TEXT) return 0;
+    ms_dynamic[at + n] = 0;
+    ms_dynamic_used = at + n + 1U;
+    return (int)(MS_DYNAMIC | at);
+}
+
+/* A number from the program, kept near the screen so that sums don't overflow. */
+static int ms_c(int v) { return v < -4096 ? -4096 : v > 4096 ? 4096 : v; }
+
+static void ms_grad(int x, int y, int w, int h, u32 top, u32 bottom) {
+    struct pl_thing t = {.box = {x, y, x + w, y + h}, .kind = PL_GRAD, .x = x, .y = y, .w = w, .h = h, .tone = top, .extra = (int)bottom};
+    if (w <= 0 || h <= 0 || !((top | bottom) >> 24)) return;
+    t.solid = top >> 24 == 255U && bottom >> 24 == 255U;
+    pl_add(&t, 0U);
+}
+
+static void ms_shape(int sides, const int *p, u32 tone) {
+    struct pl_thing t = {.box = {p[0], p[1], p[0], p[1]}, .kind = PL_TRI, .sides = sides, .tone = tone};
+    u64 id = (u64)sides;
+    int c[8] = {0};
+    if (!(tone >> 24)) return;
+    for (int i = 0; i < sides * 2; i++) {
+        c[i] = ms_c(p[i]), id = pl_mark(id, (u64)(u32)c[i]);
+        if (i & 1) t.box.y0 = pl_least(t.box.y0, c[i]), t.box.y1 = pl_most(t.box.y1, c[i] + 1);
+        else t.box.x0 = pl_least(t.box.x0, c[i]), t.box.x1 = pl_most(t.box.x1, c[i] + 1);
+    }
+    t.x = c[0], t.y = c[1], t.w = c[2], t.h = c[3], t.extra = c[4], t.corner = c[5], t.x3 = c[6], t.y3 = c[7];
+    pl_add(&t, id);
+}
+
+/* sin of a in 1024ths of a turn, -1024..1024. */
+static int ms_sin(int a) {
+    u32 at = (u32)a & 1023U, half = at & 511U;
+    /* Bhaskara's approximation over half a turn. */
+    int product = (int)(half * (512U - half)), value = (int)(((s64)4096 * product) / (327680 - product));
+    return at & 512U ? -value : value;
+}
+
+static int ms_sqrt(int v) {
+    u32 x = v > 0 ? (u32)v : 0U, root = 0U, bit = 1U << 30;
+    while (bit > x) bit >>= 2;
+    for (; bit; bit >>= 2) {
+        if (x >= root + bit) x -= root + bit, root = (root >> 1) + bit;
+        else root >>= 1;
+    }
+    return (int)root;
+}
+
+static u32 ms_fade(u32 tone, int share) { /* share of 256 */
+    u32 a = (tone >> 24) * (u32)(share < 0 ? 0 : share > 256 ? 256 : share) >> 8;
+    return (tone & 0xffffffU) | a << 24;
+}
+
+static int ms_row(int row) { return row >= 0 && (u32)row < current_count(); }
+
+static int ms_row_picture(int row) {
+    u32 item, hash;
+    const char *key = 0;
+    if (!ms_row(row)) return -1;
+    item = item_on_row((u32)row);
+    if (item >= ITEM_NODE && item < ITEM_SYSTEM) {
+        key = menu_node[item & ITEM_INDEX].key;
+        if (key && string_starts_with(key, "menu-")) key += 5;
+    } else if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) key = catalog_system_name(item & ITEM_INDEX);
+    else if (view == VIEW_GAMES) key = catalog_system_name(active_system);
+    if (!key) return -1;
+    hash = pl_name("", key);
+    for (u32 i = 0U; i < ms.names; i++)
+        if (ms.name[i].hash == hash) return ms.name[i].picture;
+    return -1;
+}
+
+static int ms_ease(u32 slot, int to, int duration, u64 now) {
+    int value;
+    u32 t, left;
+    if (slot >= MS_SLOTS) return to;
+    if (duration <= 0 || !ms_slot[slot].set) {
+        ms_slot[slot].set = 1, ms_slot[slot].from = ms_slot[slot].to = to, ms_slot[slot].ms = 0U;
+        return to;
+    }
+    if (duration > 5000) duration = 5000;
+    t = (u32)now - ms_slot[slot].start;
+    if (t >= ms_slot[slot].ms) value = ms_slot[slot].to;
+    else {
+        left = 256U - t * 256U / ms_slot[slot].ms;
+        value = ms_slot[slot].from + (int)((s64)(ms_slot[slot].to - ms_slot[slot].from) * (16777216 - (int)(left * left * left)) >> 24);
+    }
+    if (to != ms_slot[slot].to) {
+        ms_slot[slot].from = value, ms_slot[slot].to = to;
+        ms_slot[slot].start = (u32)now - PL_FRAME_MS, ms_slot[slot].ms = (u32)duration;
+        value += (to - value) * 3 * PL_FRAME_MS / duration; /* the first frame already answers */
+        t = PL_FRAME_MS;
+    }
+    if (t < ms_slot[slot].ms && value != ms_slot[slot].to) ms_moving = 1;
+    return value;
+}
+
+/* What a game's details say: 0 maker, 1 publisher, 2 genre, 3 year, 4 players, 5 about. */
+static int ms_detail(int what) {
+    static const u8 bind[] = {6, 7, 8, 10, 9, 5};
+    static char out[420];
+    if (what < 0 || what > 5) return 0;
+    return ms_keep(pl_bound(bind[what], out, sizeof(out), 0U));
+}
+
+static int ms_call_out(u32 id, const int *a, u64 now) {
+    static char out[160];
+    struct pl_words w;
+    const char *value = 0;
+    switch (id) {
+    case S_FILL: pl_fill(ms_c(a[0]), ms_c(a[1]), ms_c(a[2]), ms_c(a[3]), ms_c(a[5]), (u32)a[4]); break;
+    case S_GRAD: ms_grad(ms_c(a[0]), ms_c(a[1]), ms_c(a[2]), ms_c(a[3]), (u32)a[4], (u32)a[5]); break;
+    case S_CIRCLE: { int r = ms_c(a[2]); pl_fill(ms_c(a[0]) - r, ms_c(a[1]) - r, r * 2, r * 2, r, (u32)a[3]); } break;
+    case S_TRI: ms_shape(3, a, (u32)a[6]); break;
+    case S_QUAD: ms_shape(4, a, (u32)a[8]); break;
+    case S_LINE: {
+        int x0 = ms_c(a[0]), y0 = ms_c(a[1]), x1 = ms_c(a[2]), y1 = ms_c(a[3]), wide = ms_c(a[4]);
+        int dx = x1 - x0, dy = y1 - y0, length = ms_sqrt(dx * dx + dy * dy), nx, ny;
+        if (!length || wide <= 0) break;
+        nx = -dy * wide / length, ny = dx * wide / length;
+        if (!nx && !ny) { if (dx > dy || dx < -dy) ny = 1; else nx = 1; }
+        const int p[8] = {x0 - nx / 2, y0 - ny / 2, x0 + (nx - nx / 2), y0 + (ny - ny / 2), x1 + (nx - nx / 2), y1 + (ny - ny / 2), x1 - nx / 2, y1 - ny / 2};
+        ms_shape(4, p, (u32)a[5]);
+    } break;
+    case S_PIC: pl_draw(a[0], ms_c(a[1]), ms_c(a[2]), (u32)(a[3] < 0 ? 0 : a[3] > 256 ? 256 : a[3])); break;
+    case S_PICSIZE: {
+        const struct pl_slot *slot = pl_get(a[0]);
+        int w_ = ms_c(a[3]), h_ = ms_c(a[4]);
+        if (slot && w_ > 0 && h_ > 0 && w_ <= 2 * PLW && h_ <= 2 * PLH)
+            pl_put_scaled(slot, &pl_pack.pics[a[0]], ms_c(a[1]), ms_c(a[2]), w_, h_, (u32)(a[5] < 0 ? 0 : a[5] > 256 ? 256 : a[5]));
+    } break;
+    case S_PICW: return a[0] >= 0 && (u32)a[0] < pl_pack.pic_count ? pl_pack.pics[a[0]].w : 0;
+    case S_PICH: return a[0] >= 0 && (u32)a[0] < pl_pack.pic_count ? pl_pack.pics[a[0]].h : 0;
+    case S_TEXT: {
+        const struct pl_font *font = pl_font_of(a[0]);
+        const char *text = ms_string(a[1]);
+        int x = ms_c(a[2]), limit = ms_c(a[5]) > 0 ? ms_c(a[5]) : PLW, wide;
+        if (!*text) return x;
+        wide = pl_width(font, text);
+        if (wide > limit) wide = limit;
+        if (a[6] == 1) x -= wide / 2;
+        if (a[6] == 2) x -= wide;
+        return pl_say(font, x, ms_c(a[3]), text, 0, (u32)a[4], limit, 0);
+    }
+    case S_TEXTW: return pl_width(pl_font_of(a[0]), ms_string(a[1]));
+    case S_NUM: { u32 n = 0U; if (a[0] < 0) out[n++] = '-'; (void)append_number(out, n, (u32)(a[0] < 0 ? -(s64)a[0] : a[0])); return ms_keep(out); }
+    case S_GAMEPIC: {
+        const struct pl_slot *slot;
+        u32 item;
+        int x = ms_c(a[1]), y = ms_c(a[2]), w_ = ms_c(a[3]), h_ = ms_c(a[4]);
+        if (!ms_row(a[0]) || pl_kind() == 0U || w_ <= 0 || h_ <= 0 || w_ > PLW || h_ > PLH) return 0;
+        item = item_on_row((u32)a[0]);
+        slot = item < ITEM_MEDIA ? pl_game_picture(item, w_, h_, a[5] >= 0 && a[5] <= 2 ? a[5] : 0, 0) : 0;
+        if (!slot) return 0;
+        pl_put_game(slot, x + w_ / 2, y + h_ / 2, 256, ms_c(a[6]), (u32)(a[7] < 0 ? 0 : a[7] > 256 ? 256 : a[7]));
+        return 1;
+    }
+    case S_COUNT: return (int)current_count();
+    case S_SEL: return (int)selection;
+    case S_KIND: return (int)pl_kind();
+    case S_DEPTH:
+        if (view == VIEW_MENU) { u32 at = menu_page, n = 0U; while (at && n < 8U) at = menu_parent(at), n++; return (int)n; }
+        return view == VIEW_GAMES || view == VIEW_MEDIA_ENTRIES ? 3 : 2;
+    case S_HOME: return view == VIEW_MENU && !menu_page;
+    case S_ROWNAME: return ms_row(a[0]) ? ms_keep(pl_row(item_on_row((u32)a[0]), 0U, &w, &value)) : 0;
+    case S_ROWVALUE:
+        if (!ms_row(a[0])) return 0;
+        (void)pl_row(item_on_row((u32)a[0]), 0U, &w, &value);
+        return value ? ms_keep(value) : 0;
+    case S_ROWFAV: return ms_row(a[0]) && view != VIEW_FAVORITES && is_item_favorite(item_on_row((u32)a[0]));
+    case S_ROWPIC: return ms_row_picture(a[0]);
+    case S_ROWGAMES: {
+        u32 item = ms_row(a[0]) ? item_on_row((u32)a[0]) : ITEM_NONE;
+        return item >= ITEM_SYSTEM && item < ITEM_CATEGORY ? (int)catalog_system_entry_count(item & ITEM_INDEX) : 0;
+    }
+    case S_TITLE: return ms_keep(pl_bound(2, out, sizeof(out), 0U));
+    case S_ROOT: {
+        u32 root = pl_root();
+        for (u32 i = 0U; i < menu_row_count; i++)
+            if (menu_row[i] == root) return (int)i;
+        return 0;
+    }
+    case S_DETAIL: return ms_detail(a[0]);
+    case S_POSITION: return ms_keep(pl_bound(12, out, sizeof(out), 0U));
+    case S_EASE: return ms_ease((u32)a[0], a[1], a[2], now);
+    case S_SNAP: if ((u32)a[0] < MS_SLOTS) ms_slot[a[0]].set = 1, ms_slot[a[0]].from = ms_slot[a[0]].to = a[1], ms_slot[a[0]].ms = 0U; break;
+    case S_WAKE: { /* something keeps moving: ask again in this many ms */
+        u64 at = now + (u32)(a[0] < 16 ? 16 : a[0]);
+        if (now - ms_pressed_ms < MS_IDLE_MS && (!ms_wake_at || at < ms_wake_at)) ms_wake_at = at;
+    } break;
+    case S_AGE: return (int)(now - ms_changed_ms < 1000000U ? now - ms_changed_ms : 1000000U);
+    case S_TIME: return (int)(now & 0x3fffffffU);
+    case S_DIR: return pl_at.direction;
+    case S_PLACE: return (int)(pl_at.place & 0x7fffffffU);
+    case S_HOUR: return (int)pl_now().hour;
+    case S_MINUTE: return (int)pl_now().minute;
+    case S_MONTH: return (int)pl_now().month;
+    case S_DAY: return (int)pl_now().day;
+    case S_WEEKDAY: { struct pl_date d = pl_now(); return (int)((pl_days(d.year, d.month, d.day) + 4) % 7); }
+    case S_BATTERY: return (int)battery_percent;
+    case S_CHARGING: return charging_state != 0;
+    case S_SIN: return ms_sin(a[0]);
+    case S_COS: return ms_sin((int)((u32)a[0] + 256U));
+    case S_SQRT: return ms_sqrt(a[0]);
+    case S_RAND: { /* the same for the same number, 0..32767 */
+        u32 v = (u32)a[0] * 2654435761U + 12345U;
+        v ^= v >> 15, v *= 0x2c1b3c6dU, v ^= v >> 12;
+        return (int)(v & 0x7fffU);
+    }
+    case S_ABS: return a[0] < 0 ? (int)(0U - (u32)a[0]) : a[0];
+    case S_MIN: return a[0] < a[1] ? a[0] : a[1];
+    case S_MAX: return a[0] > a[1] ? a[0] : a[1];
+    case S_CLAMP: return a[0] < a[1] ? a[1] : a[0] > a[2] ? a[2] : a[0];
+    case S_MIX: { int s = a[2] < 0 ? 0 : a[2] > 256 ? 256 : a[2]; return (int)pl_between((u32)a[0], (u32)a[1], (u32)s); }
+    case S_ALPHA: return (int)ms_fade((u32)a[0], a[1]);
+    case S_DOTS: { /* one row of a letter of the menu's own 5x7, five bits, the left one highest */
+        char c = (char)a[0];
+        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+        if (c < ' ' || c > 'Z' || a[1] < 0 || a[1] > 6) return 0;
+        return font[c - ' '].row[a[1]];
+    }
+    case S_CHAR: { const char *s = ms_string(a[0]); int i = 0; while (s[i] && i < a[1]) i++; return a[1] >= 0 ? (u8)s[i] : 0; }
+    case S_LEN: return (int)string_length(ms_string(a[0]));
+    case S_CHAROF: { /* that one character as a string of its own */
+        int c = 0;
+        const char *s = ms_string(a[0]);
+        for (int i = 0; s[i] && i <= a[1]; i++)
+            if (i == a[1]) c = (u8)s[i];
+        out[0] = (char)c, out[1] = 0;
+        return ms_keep(out);
+    }
+    case S_SYSTEMS: return view == VIEW_SYSTEMS;
+    default: break;
+    }
+    return 0;
+}
+
+/* How many arguments each takes, checked against the program's own count. */
+static const u8 ms_arity[] = {6, 6, 4, 7, 9, 6, 4, 6, 1, 1, 7, 2, 1, 8,
+                              0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 0,
+                              3, 2, 1, 0, 0, 0, 0,
+                              0, 0, 0, 0, 0, 0, 0,
+                              1, 1, 1, 1, 1, 2, 2, 3, 3, 2, 2, 2, 1, 2, 0};
+_Static_assert(sizeof(ms_arity) == S_SYSTEMS + 1, "one for each");
+
+/* 1: it ran to its end. 0: it was stopped. */
+static int ms_run(u32 pc, u64 now) {
+    static int stack[MS_STACK];
+    static struct { u32 pc, base; } call[MS_CALLS];
+    u32 sp = 0U, base = 0U, depth = 0U;
+    int fuel = MS_FUEL;
+#define MS_NEED(n) do { if (sp < (n)) return 0; } while (0)
+#define MS_PUSHV(v) do { int value_ = (v); if (sp >= MS_STACK) return 0; stack[sp++] = value_; } while (0)
+#define MS_BINARY(expr) do { MS_NEED(2U); int b = stack[--sp], a = stack[sp - 1U]; stack[sp - 1U] = (expr); } while (0)
+    for (;;) {
+        u32 word, op;
+        int arg;
+        if (pc >= ms.words || --fuel < 0) return 0;
+        word = ms.code[pc++], op = word & 255U, arg = (int)word >> 8;
+        switch (op) {
+        case MS_PUSH: MS_PUSHV(arg); break;
+        case MS_WIDE: if (pc >= ms.words) return 0; MS_PUSHV((int)ms.code[pc++]); break;
+        case MS_LOADG: MS_PUSHV((u32)arg < ms.globals ? ms_global[arg] : 0); break;
+        case MS_STOREG: MS_NEED(1U); sp--; if ((u32)arg < ms.globals) ms_global[arg] = stack[sp]; break;
+        case MS_LOADL: if (base + (u32)arg >= sp) return 0; MS_PUSHV(stack[base + (u32)arg]); break;
+        case MS_STOREL: MS_NEED(1U); sp--; if (base + (u32)arg >= sp) return 0; stack[base + (u32)arg] = stack[sp]; break;
+        case MS_LOADX: case MS_STOREX: { /* an array: the next word is its length */
+            u32 length, at;
+            if (pc >= ms.words) return 0;
+            length = ms.code[pc++];
+            if (op == MS_LOADX) {
+                MS_NEED(1U);
+                at = (u32)stack[sp - 1U];
+                stack[sp - 1U] = at < length && (u32)arg + at < ms.globals ? ms_global[(u32)arg + at] : 0;
+            } else {
+                MS_NEED(2U);
+                sp -= 2U, at = (u32)stack[sp];
+                if (at < length && (u32)arg + at < ms.globals) ms_global[(u32)arg + at] = stack[sp + 1U];
+            }
+        } break;
+        case MS_ADD: MS_BINARY((int)((u32)a + (u32)b)); break;
+        case MS_SUB: MS_BINARY((int)((u32)a - (u32)b)); break;
+        case MS_MUL: MS_BINARY((int)((u32)a * (u32)b)); break;
+        case MS_DIV: MS_BINARY(b == 0 ? 0 : b == -1 ? (int)(0U - (u32)a) : a / b); break;
+        case MS_MOD: MS_BINARY(b == 0 || b == -1 ? 0 : a % b); break;
+        case MS_AND: MS_BINARY(a & b); break;
+        case MS_OR: MS_BINARY(a | b); break;
+        case MS_XOR: MS_BINARY(a ^ b); break;
+        case MS_SHL: MS_BINARY((int)((u32)a << (b & 31))); break;
+        case MS_SHR: MS_BINARY(a >> (b & 31)); break;
+        case MS_EQ: MS_BINARY(a == b); break;
+        case MS_NE: MS_BINARY(a != b); break;
+        case MS_LT: MS_BINARY(a < b); break;
+        case MS_LE: MS_BINARY(a <= b); break;
+        case MS_GT: MS_BINARY(a > b); break;
+        case MS_GE: MS_BINARY(a >= b); break;
+        case MS_NEG: MS_NEED(1U); stack[sp - 1U] = (int)(0U - (u32)stack[sp - 1U]); break;
+        case MS_NOT: MS_NEED(1U); stack[sp - 1U] = !stack[sp - 1U]; break;
+        case MS_INV: MS_NEED(1U); stack[sp - 1U] = ~stack[sp - 1U]; break;
+        case MS_JMP: pc = (u32)arg; break;
+        case MS_JZ: MS_NEED(1U); if (!stack[--sp]) pc = (u32)arg; break;
+        case MS_CALL: /* the arguments are on the stack; MS_ENTER says how many */
+            if (depth >= MS_CALLS) return 0;
+            call[depth].pc = pc, call[depth].base = base, depth++, pc = (u32)arg;
+            break;
+        case MS_ENTER: { /* arguments | locals << 12 */
+            u32 args = (u32)arg & 4095U, locals = (u32)arg >> 12;
+            if (sp < args || locals > MS_STACK) return 0;
+            base = sp - args;
+            for (u32 i = 0U; i < locals; i++) MS_PUSHV(0);
+        } break;
+        case MS_RET: { /* the value on top goes back */
+            int result;
+            MS_NEED(1U);
+            result = stack[sp - 1U];
+            if (!depth) return 1;
+            sp = base, depth--, pc = call[depth].pc, base = call[depth].base;
+            MS_PUSHV(result);
+        } break;
+        case MS_POP: MS_NEED(1U); sp--; break;
+        case MS_SYS: {
+            u32 id = (u32)arg & 255U, count = (u32)arg >> 8;
+            int result;
+            if (id >= sizeof(ms_arity) || count != ms_arity[id] || sp < count) return 0;
+            sp -= count, fuel -= 40;
+            result = ms_call_out(id, stack + sp, now);
+            MS_PUSHV(result);
+        } break;
+        default: return 0;
+        }
+    }
+#undef MS_NEED
+#undef MS_PUSHV
+#undef MS_BINARY
+}
+
+/* One frame of the theme's own. 0: it was stopped; what it drew stays. */
+static int ms_frame(u64 now) {
+    ms_dynamic_used = 0U, ms_wake_at = 0U, ms_moving = 0;
+    if (!ms.started) {
+        ms.started = 1;
+        if (!ms_run(ms.init, now)) ms.failed = 1;
+    }
+    if (!ms_run(ms.entry, now)) ms_stopped = 1, ms.failed = 1;
+    return !ms.failed;
+}
+
+/* The program's "columns": 0 a list (Up and Down, as the menu does), 1 a row
+ * (Left and Right), more a grid. The compiler puts it first. */
+static int ms_move(u32 code, int *direction, u32 *steps) {
+    int columns = ms.globals ? ms_global[0] : 0;
+    u32 count = current_count(), step = 1U;
+    int sideways = code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT;
+    if (columns < 1 || columns > 64 || (columns == 1 && !sideways)) return 0;
+    *direction = code == BTN_DPAD_LEFT || code == BTN_DPAD_UP ? -1 : 1;
+    if (columns > 1 && !sideways) {
+        step = (u32)columns;
+        if (*direction < 0 && selection < step) step = 0U;
+        else if (*direction > 0 && selection + step >= count) step = selection / step == (count ? count - 1U : 0U) / step ? 0U : count - 1U - selection;
+    }
+    *steps = step;
+    return 1;
+}
