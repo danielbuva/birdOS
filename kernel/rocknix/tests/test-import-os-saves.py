@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Import battery saves from muOS, Knulli and ROCKNIX cards without replacing any."""
 import contextlib
+import fcntl
 import hashlib
 import io
 import json
@@ -219,6 +220,22 @@ class Import(unittest.TestCase):
         self.assertEqual(Path(self.data, imports[0][2]).read_bytes(), b"new progress")
         self.assertNotIn(imports[0][2], done)
         self.assertEqual(report.items["conflict"][-1]["dest"], imports[0][2])
+
+    def test_other_writers_of_saves_wait(self):
+        """On a handheld: a sync behind the menu waits, and we wait for the last game."""
+        run = self.data.parent/"run"
+        put(run/"unsaved-1/job", b"")
+        report, imports = self.run_plan(self.muos)
+        with patch.object(ios.time, "sleep"), patch.object(ios.time, "monotonic", side_effect=[0, 1, 40]):
+            self.assertRaisesRegex(ValueError, "still saving", ios.apply, self.data, imports, report, run=run)
+        self.assertFalse(Path(self.data, imports[0][2]).exists())
+        (run/"unsaved-1/job").unlink()
+
+        def held():
+            with open(run/"save-adopt.lock") as lock:
+                self.assertRaises(BlockingIOError, fcntl.flock, lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        self.assertEqual(len(ios.apply(self.data, imports, report, held, run)), len(imports))
 
     def test_refuses_without_space(self):
         report, imports = self.run_plan(self.muos)

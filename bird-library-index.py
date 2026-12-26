@@ -1389,6 +1389,22 @@ def renamed_to(paths: Paths, address: str, mark: list, files, gate: ContentGate)
     return found[0] if len(found) == 1 else None
 
 
+def with_new_names(data: bytes, moved: dict[bytes, bytes]) -> bytes:
+    """One list with the new names. Without a renamed file it stays as it is."""
+    lines, seen = [], set()
+    if not any(line.rstrip(b"\r") in moved for line in data.split(b"\n")):
+        return data
+    for line in data.split(b"\n"):
+        bare = line.rstrip(b"\r")
+        new = moved.get(bare, bare)
+        # The new name may be in the list already.
+        if new and new in seen:
+            continue
+        seen.add(new)
+        lines.append(line if new == bare else new)
+    return b"\n".join(lines)
+
+
 def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
     """Lists keep a file's path, so a file renamed on a computer would drop out
     of them. Each listed file's size and digest are noted while it is there;
@@ -1414,6 +1430,7 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
         old = {}
     marks: dict = {}
     moved: dict[bytes, bytes] = {}
+    before: dict = {}
     for _path, data in lists:
         for line in data.split(b"\n"):
             try:
@@ -1447,25 +1464,21 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
                 continue
             moved[address.encode("utf-8")] = target.encode("utf-8")
             marks[target] = mark
+            before[address] = mark
     for path, data in lists:
-        lines, seen = [], set()
-        for line in data.split(b"\n"):
-            bare = line.rstrip(b"\r")
-            new = moved.get(bare, bare)
-            # The new name may be in the list already.
-            if new and new in seen:
-                continue
-            seen.add(new)
-            lines.append(line if new == bare else new)
-        written = b"\n".join(lines)
-        if written == data or not any(line.rstrip(b"\r") in moved for line in data.split(b"\n")):
-            continue
-        try:
-            # The menu may have changed the list meanwhile. The next run sees it.
-            if path.read_bytes() == data:
-                CATALOG.write_atomic(path, written)
-        except OSError:
-            pass
+        for _ in range(3):
+            written = with_new_names(data, moved)
+            if written == data:
+                break
+            try:
+                if CATALOG.write_atomic(path, written, data):
+                    break
+                data = path.read_bytes()    # the menu changed it meanwhile
+            except OSError:
+                marks.update(before)        # the next run tries again
+                break
+        else:
+            marks.update(before)
     if marks != old:
         CATALOG.write_atomic(store, json.dumps(marks, ensure_ascii=False).encode("utf-8"))
     append_moves(paths, [(a.decode(), b.decode()) for a, b in moved.items()])

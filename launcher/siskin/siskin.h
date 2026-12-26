@@ -11,6 +11,7 @@
 #define INK_HUE 0xc0532fU
 #define LK_MS 120U
 #define LK_RADIUS 0
+#define LK_IDLE
 /* The hints stand on the shelf itself. */
 #define INK_OWN_FOOT
 #define FOOT_WORD 0xf3e8d2U
@@ -27,6 +28,13 @@
 #define SI_PALE 0xc9b79cU
 #define SI_AMBER 0xf2b35aU
 #define SI_PITCH 42
+
+/* The game's own cover stands on its tape's label, read between presses. */
+#define COVER_PIX 160U
+#define COVER_SLOTS 6U
+#include "../bird-covers.h"
+static int lk_idle_wanted(void) { return cover_due(); }
+static void lk_idle(void) { cover_read(); }
 
 static const u32 si_hues[] = {0xd9534fU, 0xe8963aU, 0xe6c53fU, 0x7fae4fU, 0x3f9e93U, 0x4f7fc0U,
                               0x8a68b5U, 0xc05f8cU, 0x8c8c8cU};
@@ -151,24 +159,46 @@ static void si_list(const struct fk *s) {
     words[0] = line[0] = 0;
     int is_game = fk_game(&game);
     if (is_game) {
-        (void)join_facts(line, sizeof(line), game.system, " \xc2\xb7 ", game.year);
+        (void)join_facts(line, sizeof(line), game.system, "", "");
     } else if (row.value[0]) {
         u32 at = 0U;
         for (; row.value[at] && at + 1U < sizeof(line); at++) line[at] = row.value[at];
         line[at] = 0;
     }
-    (void)fk_text_c(&siskin_note, mid, 108, line, INK_TEXT, room);
-    int wx = mid - 114;
-    ink_box(wx, 132, wx + 228, 198, 33, SI_CASE);
+    /* With its box at the left, the rest stands beside it: in a list the
+     * whole picture, on Home a square of it, read between presses. */
+    int cx = mid, half = 114, left = x + 24, art = 0;
+    if (is_game && !s->home) art = fk_art(left, 98, COVER_PIX, 168);
+    else if (is_game) {
+        const u32 *cover = cover_of(item_on_row(s->sel));
+        if (cover) cover_put(ink_to, ink_w, 0, ink_top, ink_w, ink_end, left, 100, 8, cover), art = 1;
+    }
+    if (art) {
+        cx = (left + (int)COVER_PIX + x1 - 24) / 2, half = 87;
+        room = x1 - 24 - left - (int)COVER_PIX - 12;
+    }
+    (void)fk_text_c(&siskin_note, cx, 108, line, INK_TEXT, room);
+    int wx = cx - half;
+    ink_box(wx, 132, wx + 2 * half, 198, 33, SI_CASE);
     int turn = ((int)s->sel * 256 - s->off) * 40;
-    ink_fill(mid - 42, 147, mid + 42, 183, 0x4a3b31U, 256U);
+    if (!art) ink_fill(cx - 42, 147, cx + 42, 183, 0x4a3b31U, 256U);
     si_reel(wx + 36, 165, turn);
-    si_reel(wx + 192, 165, turn * 13 / 10);
+    si_reel(wx + 2 * half - 36, 165, turn * 13 / 10);
     if (is_game) {
         const char *players = game.players[0] ? ink_note(game.players, words, sizeof(words)) : "";
-        (void)fk_text_c(&siskin_note, mid, 228,
-                        join_facts(line, sizeof(line), game.genre, " \xc2\xb7 ", players), INK_TEXT, room);
-        (void)fk_text_c(&siskin_note, mid, 256, game.maker, INK_TEXT, room);
+        if (art) { /* narrower: one fact a line */
+            (void)fk_text_c(&siskin_note, cx, 218, game.genre, INK_TEXT, room);
+            (void)fk_text_c(&siskin_note, cx, 240, players, INK_TEXT, room);
+            (void)fk_text_c(&siskin_note, cx, 262,
+                            join_facts(line, sizeof(line), game.maker, " ", game.year), INK_TEXT, room);
+        } else {
+            (void)fk_text_c(&siskin_note, mid, 228,
+                            join_facts(line, sizeof(line), game.genre, " \xc2\xb7 ", players),
+                            INK_TEXT, room);
+            (void)fk_text_c(&siskin_note, mid, 256,
+                            join_facts(line, sizeof(line), game.maker, " \xc2\xb7 ", game.year),
+                            INK_TEXT, room);
+        }
     } else {
         u32 found = fk_behind(s->sel, behind, 2U);
         for (u32 i = 0U; i < found; i++)

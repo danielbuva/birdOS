@@ -408,7 +408,7 @@ interrupted import. Each copy is staged beside the title as
 `.bird-import-*`, synced, checked against the source hash, published and
 read back. A cut-off copy never appears as a save; its scratch file is left
 alone (do not delete by prefix). The tool checks for a new save again
-right before each publication and refuses to start without enough space.
+right before each publication, while no game or sync can write one, and refuses to start without enough space.
 Save states stay on the old card: they need the exact same emulator build.
 DraStic, PPSSPP, OpenBOR and ports keep their own layouts and are not
 imported yet.
