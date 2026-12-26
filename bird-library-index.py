@@ -358,6 +358,9 @@ class SecondCard:
             self.found.append((root, directory, label, pathlib.Path(path), self.scanner.walk(
                 pathlib.Path(path), f"{root}/{directory}/{label}", tuple(only or extensions), not only)))
 
+        if self.said == "same":  # Older caches said this for empty folders too.
+            self.sum_up()
+
     def names(self) -> dict:
         return {key: names for key, (_, *names) in self.scanner.new.items()}
 
@@ -372,7 +375,8 @@ class SecondCard:
         elif self.listed or self.unlisted:
             self.said = f"{'some' if self.unlisted else 'files'} {self.listed}"
         else:
-            self.said = "same" if any(files for *_, files in self.found) else "empty"
+            # The iterators in self.found are always truthy, even if empty.
+            self.said = "same" if any(files for _, _, files in self.scanner.new.values()) else "empty"
 
     def tell(self) -> None:
         if self.id and self.said:

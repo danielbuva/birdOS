@@ -304,6 +304,27 @@ class IndexerTests(unittest.TestCase):
         run_index(self.second_card(other), str(self.card))
         self.assertEqual(self.said(), "same")
 
+    def test_empty_second_card_and_all_duplicates_are_different(self) -> None:
+        touch(self.card / "ROMS/GBA/nested/Match.gba")
+        other = self.card.parent / "other"
+        touch(other / "gba/nested/notes.txt")
+        second = self.second_card(other)
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "empty")
+        # An older index could have cached "same" for that empty folder.
+        cache = self.card / "Bird/library/index-state.json"
+        data = json.loads(cache.read_bytes())
+        data["second"]["said"] = "same"
+        cache.write_text(json.dumps(data))
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "empty")
+        touch(other / "gba/nested/Match.gba")
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "same")
+        (other / "gba/nested/Match.gba").rename(other / "gba/nested/Match.hidden")
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "empty")
+
     def test_one_long_address_does_not_hide_the_second_card(self) -> None:
         # A short limit lets the real files fit on hosts with shorter paths.
         limit = 70
