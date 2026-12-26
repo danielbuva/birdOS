@@ -76,6 +76,30 @@ with tempfile.TemporaryDirectory() as temporary:
         assert muted("codec"), "a wake that is over changed the output"
         print("ok - a wake releases the output that standby muted, in use or not, and no other")
 
+        # A port that closes behind the menu: its streams end, those of others don't.
+        players = [subprocess.Popen(["pacat", "/dev/zero"], env=env, stderr=subprocess.DEVNULL) for _ in range(3)]
+        try:
+            def streams():
+                heard = {}
+                for part in pactl("list", "sink-inputs").split("Sink Input #")[1:]:
+                    heard[int(part.split('application.process.id = "')[1].split('"')[0])] = "Mute: yes" in part
+                return heard
+            for _ in range(100):
+                if len(streams()) == 3:
+                    break
+                time.sleep(0.05)
+            programs = tmp / "cgroup.procs"
+            programs.write_text(f"1\n{players[0].pid}\n{players[2].pid}\n")
+            assert not gain("silence", programs)[0], "the port's streams were not muted"
+            assert streams() == {players[0].pid: True, players[1].pid: False, players[2].pid: True}, streams()
+            programs.write_text("")
+            assert gain("silence", programs)[0] and gain("silence", tmp / "nothing")[0]
+        finally:
+            for player in players:
+                player.kill()
+                process_wait(player, "a player's end")
+        print("ok - the streams of a port that closes behind the menu are silent, and no others")
+
         # The small player (apps/player) plays straight to the chip the service lets go of.
         def state_of(name):
             return next(line.split()[-1] for line in pactl("list", "short", "sinks").splitlines() if name in line)
