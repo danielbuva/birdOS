@@ -40,6 +40,28 @@ static void test_play(void)
             battery.next = 0;
             battery_step();
             battery_join();
+        } else if (!strcmp(word, "zoom")) {     /* as "BIRD_ZOOM next" and so on */
+            char how[16] = "";
+            sscanf(line, "%*s %15s", how);
+            bird_zoom_word(&screen.zoom, how);
+        } else if (!strcmp(word, "plug")) {     /* something came half a second ago */
+            play.look_at = 1;
+        } else if (!strcmp(word, "shot")) {     /* the last picture as the panel gets it, in turn */
+            static struct picture at[2];
+            static unsigned turn;
+            struct picture *p = at + turn++ % 2;
+            char name[200] = "";
+            sscanf(line, "%*s %199s", name);
+            screen.width = 720;
+            screen.height = 480;
+            screen.pitch = 720 * 4;
+            p->bytes = 720 * 480 * 4;
+            if (!p->map)
+                p->map = memset(malloc(p->bytes), 0x55, p->bytes);
+            draw(p, play_frame.frame, play_frame.width, play_frame.height, play_frame.pitch, play_frame.format);
+            FILE *to = fopen(name, "wb");
+            fwrite(p->map, 1, p->bytes, to);
+            fclose(to);
         } else if (!strcmp(word, "sum")) {
             size_t size;
             void *state = state_take(&size);

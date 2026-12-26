@@ -15,7 +15,9 @@ for name, title in (('build20.jsonl', 'build 20'), ('player.jsonl', 'small playe
         print(f'{title} | {core} | {way} | sound {med(0)} | picture {med(1)} | n={len(v)}')
     if bad: print(f'{title}: {bad} starts FAILED')
 E = collections.defaultdict(list)
-for d in rows('exits.jsonl'): E[d['label']].append(d['menu'])
-for k, v in E.items(): print(f'exit | {k} | menu {round(S.median(v))} ({min(v)} to {max(v)}) | n={len(v)}')
+for d in rows('exits.jsonl'): E[d['label']].append(d)
+for k, v in sorted(E.items()):
+    show = lambda what: f"{what} {S.median(d[what] for d in v):.0f} ({min(d[what] for d in v):.0f} to {max(d[what] for d in v):.0f})"
+    print(f"exit | {k} | {' | '.join(map(show, ('black', 'picture', 'menu')))} | n={len(v)}")
 for l in open(os.path.join(D, 'run.log')):
     if re.search('SP1|PASS|STOP|FAILED|MISSING', l): print(l.rstrip())
