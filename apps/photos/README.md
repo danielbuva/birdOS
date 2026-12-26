@@ -38,6 +38,8 @@ There is no delete button. The file browser does that.
 - **Ahead of the person.** In the grid the chosen picture is already being opened. While looking, the next two and the one before are.
 - **Up to four short-lived workers,** one for each core. They write into shared memory, and moving on ends work nobody needs.
   The viewer itself only draws. Without a press nothing runs.
+- **Only an open album holds pictures.** Its 96 thumbnails share one memory mapping. Each larger picture has its own.
+  Going back to the album list frees them all.
 
 ## Safe with files from anywhere
 

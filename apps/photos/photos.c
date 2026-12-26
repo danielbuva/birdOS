@@ -117,39 +117,48 @@ struct place {
 };
 static struct place thumb[THUMBS], fit[FITS], zoom[2];
 static unsigned now_used;
-static int thumbs_file = -1;
 
-static int memory(size_t size)
-{
-    int fd = memfd_create("photos", MFD_CLOEXEC);
-    if (fd >= 0 && ftruncate(fd, (off_t)size)) {
-        close(fd);
-        fd = -1;
-    }
-    return fd;
-}
-
-static bool place_open(struct place *p, int file, off_t offset, int w, int h)
+/* The thumbnails already share one file. Map it once, keeping each worker's
+ * page-aligned offset and length. Larger pictures still have a file apiece. */
+static bool place_open(struct place *p, int n, int w, int h)
 {
     size_t size = (ROOM(w, h) + 4095) & ~(size_t)4095;
-    void *at = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, file, offset);
-    *p = (struct place){ .picture = at, .file = file, .entry = NOTHING, .box_w = w, .box_h = h,
-                         .offset = offset, .size = size };
-    return at != MAP_FAILED;
+    size_t total = size * (size_t)n;
+    int fd = memfd_create("photos", MFD_CLOEXEC);
+    if (fd < 0)
+        return false;
+    void *at = ftruncate(fd, (off_t)total) ? MAP_FAILED :
+               mmap(NULL, total, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (at == MAP_FAILED) {
+        close(fd);
+        return false;
+    }
+    for (int i = 0; i < n; i++) {
+        size_t offset = size * (size_t)i;
+        p[i] = (struct place){ .picture = (struct picture *)((char *)at + offset), .file = fd,
+                               .entry = NOTHING, .box_w = w, .box_h = h, .offset = (off_t)offset, .size = size };
+    }
+    return true;
+}
+
+static void place_close(struct place *p, int n)
+{
+    if (!p->picture)
+        return;
+    munmap(p->picture, p->size * (size_t)n);
+    close(p->file);
+    p->picture = NULL;
 }
 
 static bool places_open(void)
 {
-    size_t size = (ROOM(CELL_W, CELL_H) + 4095) & ~(size_t)4095;
-    bool ok = (thumbs_file = memory(size * THUMBS)) >= 0;
-    for (int i = 0; ok && i < THUMBS; i++)
-        ok = place_open(&thumb[i], thumbs_file, (off_t)(size * (size_t)i), CELL_W, CELL_H);
+    bool ok = place_open(thumb, THUMBS, CELL_W, CELL_H);
     /* None of this takes memory before a picture is written into it. */
     for (int i = 0; ok && i < FITS; i++)
-        ok = place_open(&fit[i], memory(ROOM(KIT_W, KIT_H) + 4096), 0, KIT_W, KIT_H);
+        ok = place_open(&fit[i], 1, KIT_W, KIT_H);
     for (int i = 0; ok && i < 2; i++) {
         int w = KIT_W * (2 << i), h = KIT_H * (2 << i);
-        ok = place_open(&zoom[i], memory(ROOM(w, h) + 4096), 0, w, h);
+        ok = place_open(&zoom[i], 1, w, h);
     }
     return ok;
 }
@@ -761,26 +770,40 @@ static bool open_album(struct album *a)
     struct dirent *e;
     album = a;
     count = chosen = top = 0;
-    if (!dir)
+    if (!dir) {
+        kit_message("PHOTOS", reason(DAMAGED));
         return false;
+    }
     entry = NULL;
     int room = 0;
+    bool ok = true;
     while ((e = readdir(dir))) {
         if (!picture_name(e->d_name) || e->d_type == DT_DIR)
             continue;
         if (count == room) {
             room = room ? room * 2 : 256;
             struct entry *more = realloc(entry, sizeof(*entry) * (size_t)room);
-            if (!more)
+            if (!more) {
+                ok = false;
                 break;
+            }
             entry = more;
         }
-        entry[count++] = (struct entry){ strdup(e->d_name), NOTHING, NOTHING, 0 };
+        char *name = strdup(e->d_name);
+        if (!name) {
+            ok = false;
+            break;
+        }
+        entry[count++] = (struct entry){ name, NOTHING, NOTHING, 0 };
     }
     closedir(dir);
-    if (count)
-        qsort(entry, (size_t)count, sizeof(*entry), by_name);
-    return count > 0;
+    if (!ok || !count || !places_open()) {
+        kit_message("PHOTOS", reason(ok && !count ? DAMAGED : TOO_BIG));
+        return false;
+    }
+    qsort(entry, (size_t)count, sizeof(*entry), by_name);
+    kit_watch(pipes, JOBS, ready, NULL);
+    return true;
 }
 
 static void close_album(void)
@@ -788,11 +811,12 @@ static void close_album(void)
     for (int i = 0; i < JOBS; i++)
         if (worker[i].pid)
             stop(i);
-    for (int i = 0; i < THUMBS; i++)
-        thumb[i].entry = NOTHING;
+    kit_watch(NULL, 0, NULL, NULL);
+    place_close(thumb, THUMBS);
     for (int i = 0; i < FITS; i++)
-        fit[i].entry = NOTHING;
-    zoom[0].entry = zoom[1].entry = NOTHING;
+        place_close(&fit[i], 1);
+    for (int i = 0; i < 2; i++)
+        place_close(&zoom[i], 1);
     for (int i = 0; i < count; i++)
         free(entry[i].name);
     free(entry);
@@ -911,11 +935,10 @@ int main(int argc, char **argv)
     const char *media = getenv("BIRD_MEDIA"), *roms = getenv("BIRD_ROMS");
     for (int i = 0; i < JOBS; i++)
         pipes[i].fd = -1;
-    if (!kit_open(0) || !places_open()) {
+    if (!kit_open(0)) {
         fputs("photos: no panel, no buttons or no memory\n", stderr);
         return 1;
     }
-    kit_watch(pipes, JOBS, ready, NULL);
     char *slash = argc > 1 ? strrchr(argv[1], '/') : NULL;
     if (slash) {                        /* one picture, and its neighbours */
         static struct album one;

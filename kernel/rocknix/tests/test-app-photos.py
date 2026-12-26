@@ -161,6 +161,14 @@ class Photos(unittest.TestCase):
     def workers(self):
         return subprocess.run(["pgrep", "-P", str(self.app.process.pid)], capture_output=True, text=True).stdout.split()
 
+    def picture_maps(self, expected):
+        maps = pathlib.Path(f"/proc/{self.app.process.pid}/maps")
+        end = time.monotonic() + 3
+        while (seen := maps.read_text().count("/memfd:photos ")) != expected:
+            if time.monotonic() > end:
+                self.fail(f"{seen} picture mappings, expected {expected}")
+            time.sleep(0.02)
+
     def look(self, upper_left, upper_right, lower_left, lower_right, x=(180, 540), y=(100, 380)):
         for at, color in (((x[0], y[0]), upper_left), ((x[1], y[0]), upper_right),
                           ((x[0], y[1]), lower_left), ((x[1], y[1]), lower_right)):
@@ -317,9 +325,16 @@ class Photos(unittest.TestCase):
             jpeg(self.folder / name / "2.jpg", 800, 600, bytes(GREEN) * 800 * 600)
         self.open()
         time.sleep(0.3)
+        self.picture_maps(0)                     # only the album names
         self.app.press("down")                  # Beach, then Zoo
         self.app.press("a")
         self.until(120, 120, RED)
+        self.picture_maps(8)                     # thumbnails, five pictures and two zoom levels
+        self.app.press("b")
+        self.picture_maps(0)
+        self.app.press("up")
+        self.app.press("a")
+        self.until(120, 120, BLUE)
         self.leave()
         self.open(str(self.folder / "Beach/2.jpg"))
         self.until(360, 200, GREEN)
