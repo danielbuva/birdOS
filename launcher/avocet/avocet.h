@@ -12,6 +12,12 @@
 #define INK_HUE 0xffd24aU
 #define LK_MS 170U
 #define LK_RADIUS 0
+/* The hints stand on the console under the screen: a lit rule and its scale. */
+#define INK_OWN_FOOT
+#define FOOT_WORD 0xbffff6U
+#define FOOT_DISC 0x8df7e8U
+#define FOOT_LETTER 0x02070aU
+#define FOOT_TEXT 0xbffff6U
 #include "../flock/kit.h"
 #include "assets.generated.h"
 #include "shapes.h"
@@ -51,8 +57,10 @@ static void av_line(int ax, int ay, int bx, int by, u32 tone, u32 share) {
 static void av_beam(int ax, int ay, int bx, int by, u32 tone, u32 share) {
     int wide = (ax > bx ? ax - bx : bx - ax) > (ay > by ? ay - by : by - ay);
     int ox = wide ? 0 : 1, oy = wide ? 1 : 0;
-    av_line(ax - ox, ay - oy, bx - ox, by - oy, tone, share / 3U);
-    av_line(ax + ox, ay + oy, bx + ox, by + oy, tone, share / 3U);
+    av_line(ax - 2 * ox, ay - 2 * oy, bx - 2 * ox, by - 2 * oy, tone, share / 7U);
+    av_line(ax + 2 * ox, ay + 2 * oy, bx + 2 * ox, by + 2 * oy, tone, share / 7U);
+    av_line(ax - ox, ay - oy, bx - ox, by - oy, tone, share * 2U / 5U);
+    av_line(ax + ox, ay + oy, bx + ox, by + oy, tone, share * 2U / 5U);
     av_line(ax, ay, bx, by, tone, share);
 }
 
@@ -64,19 +72,46 @@ static void av_floor(void) {
         for (int i = 0; i < FW * FH; i++) ink_to[i] = kept[i];
         return;
     }
-    ink_fill(0, 0, FW, FH, INK_PAPER, 256U);
-    for (int i = 0; i < 70; i++) { /* a few stars */
+    fk_gradient(0, 0, FW, AV_HORIZON, INK_PAPER, 0x072a30U);
+    fk_gradient(0, AV_HORIZON, FW, FH, 0x06222aU, INK_PAPER);
+    for (int i = 0; i < 170; i++) { /* stars, a few of them bright */
         u32 h = (u32)i * 2654435761U;
-        int x = (int)(h >> 8) % FW, y = (int)(h >> 20) % (AV_HORIZON - 10);
-        ink_fill(x, y, x + 2, y + 2, 0x8df7e8U, 40U + (h & 63U));
+        h = (h ^ h >> 15) * 0x2c1b3c6dU;
+        int x = (int)(h % FW), y = (int)((h >> 12) % (AV_HORIZON - 26));
+        ink_fill(x, y, x + 1 + !(i % 5), y + 1 + !(i % 5), 0xbffff6U, 40U + (h & 127U));
+        if (!(i % 23)) {
+            ink_fill(x - 3, y, x + 5, y + 1, 0xbffff6U, 80U);
+            ink_fill(x, y - 3, x + 1, y + 5, 0xbffff6U, 80U);
+        }
     }
-    for (int k = -8; k <= 8; k++)
-        av_line(FW / 2 + k * 18, AV_HORIZON, FW / 2 + k * 190, FH + 60, 0x17767dU, 130U);
-    for (int k = 1; k < 9; k++) {
-        int y = AV_HORIZON + k * k * 4;
-        if (y < FH) av_line(0, y, FW - 1, y, 0x17767dU, 70U + (u32)k * 12U);
+    /* Mountains far off, in wire: a ridge, its ribs and a second behind. */
+    for (int layer = 0; layer < 2; layer++) {
+        int px = 0, py = AV_HORIZON - 6, step = layer ? 46 : 62;
+        for (int k = 1; k * step <= FW + step; k++) {
+            u32 h = (u32)(k * 977 + layer * 4093) * 2654435761U;
+            int x = k * step, y = AV_HORIZON - 4 - (int)(h >> 26) / (1 + !layer) - ((k & 1) ? 16 - layer * 8 : 0);
+            if (x >= FW) x = FW - 1;
+            av_line(px, py, x, y, 0x1fa7a0U, layer ? 150U : 90U);
+            av_line(x, y, x - step / 3, AV_HORIZON, 0x17767dU, layer ? 110U : 70U);
+            px = x, py = y;
+        }
     }
-    av_beam(0, AV_HORIZON, FW - 1, AV_HORIZON, 0x1fa7a0U, 200U);
+    for (int k = -14; k <= 14; k++)
+        av_line(FW / 2 + k * 14, AV_HORIZON, FW / 2 + k * 136, FH + 60, 0x1c8f97U, 140U);
+    for (int k = 1; k < 14; k++) {
+        int y = AV_HORIZON + k * k * 3 / 2 + k;
+        if (y < FH) av_line(0, y, FW - 1, y, 0x1c8f97U, 70U + (u32)k * 12U);
+    }
+    for (int k = 1; k < 10; k++) /* the glow along the horizon */
+        ink_fill(0, AV_HORIZON - k, FW, AV_HORIZON - k + 1, 0x1fa7a0U, (u32)(10 - k) * 7U);
+    av_beam(0, AV_HORIZON, FW - 1, AV_HORIZON, 0x6ff0e4U, 230U);
+    /* The tube's dark corners and its lines. */
+    for (int y = 0; y < FH; y += 3) ink_fill(0, y, FW, y + 1, 0x000000U, 42U);
+    for (int k = 0; k < 40; k++) {
+        u32 share = (u32)(40 - k) * 3U;
+        ink_fill(k, 0, k + 1, FH, 0x000000U, share);
+        ink_fill(FW - 1 - k, 0, FW - k, FH, 0x000000U, share);
+    }
     for (int i = 0; i < FW * FH; i++) kept[i] = ink_to[i];
     painted = 1;
 }
@@ -100,6 +135,11 @@ static void av_thing(u32 which, int cx, int cy, int size, int turn, u32 tone, u3
         if (glow) av_beam(a[0], a[1], b[0], b[1], tone, share);
         else av_line(a[0], a[1], b[0], b[1], tone, share);
     }
+    if (glow) /* the corners burn brightest */
+        for (int i = 0; i < shape->points; i += shape->points > 30 ? 3 : 1) {
+            ink_fill(at[i][0] - 2, at[i][1] - 2, at[i][0] + 3, at[i][1] + 3, tone, 60U);
+            ink_fill(at[i][0] - 1, at[i][1] - 1, at[i][0] + 2, at[i][1] + 2, 0xffffffU, 190U);
+        }
 }
 
 static char *av_up(char *s) {
@@ -156,7 +196,16 @@ static void av_home(const struct fk *s) {
         int size = 16 + (int)((long)f * f * (56 - crowd * 3) / (512 * 512));
         int on = i == (int)s->sel;
         av_thing(av_shape_of(row.icon), px, py, size, i * 9000 + s->off * 96, on ? INK_HUE : INK_TEXT,
-                 on ? 256U : 60U + (u32)f * 160U / 512U, on);
+                 on ? 256U : 110U + (u32)f * 140U / 512U, on || f > 340);
+    }
+    for (int k = 0; k < 2; k++) { /* the pad it stands on */
+        int rx = 96 - k * 24, ry = 15 - k * 4, px = FW / 2 + rx, py = 290;
+        for (int i = 1; i <= 24; i++) {
+            int x2 = FW / 2 + fk_cos(i * 65536 / 24) * rx / 32768;
+            int y2 = 290 + fk_sin(i * 65536 / 24) * ry / 32768;
+            av_line(px, py, x2, y2, INK_HUE, 180U - (u32)k * 80U);
+            px = x2, py = y2;
+        }
     }
     if (!fk_row(s->sel, &row)) return;
     av_up(row.name);
@@ -183,7 +232,7 @@ static void av_list(const struct fk *s) {
     struct fk_row row;
     struct fk_game game;
     av_floor();
-    ink_fill(0, 0, FW, FH, INK_PAPER, 120U); /* the grid stays faint behind words */
+    ink_fill(0, 0, FW, FH, INK_PAPER, 110U); /* the grid stays faint behind words */
     int right = ink_status(FW - 18, 24, INK_TEXT);
     av_copy(words, sizeof(words), ink_place(s->root, behind[0], sizeof(behind[0])));
     (void)ink_text(&avocet_text, 18, 24, av_up(words), INK_SOFT, right - 40);
@@ -244,6 +293,14 @@ static void av_list(const struct fk *s) {
     length = append_number(words, length, s->count);
     words[length] = 0;
     (void)fk_text_r(&avocet_note, x + w - 10, FH - 28, words, INK_SOFT, 120);
+}
+
+static void ink_own_foot(void) {
+    int h = INK_SH - INK_FOOT;
+    ink_fill(0, 0, INK_SW, h, 0x06181dU, 256U);
+    ink_fill(0, 0, INK_SW, 1, 0x6ff0e4U, 256U);
+    ink_fill(0, 1, INK_SW, 4, 0x1fa7a0U, 110U);
+    for (int x = 8; x < 240; x += 8) ink_fill(x, 6, x + 1, x % 40 == 8 ? 18 : 12, 0x1fa7a0U, 210U);
 }
 
 static void lk_draw(const struct fk *s) {
