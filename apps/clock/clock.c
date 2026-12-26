@@ -96,6 +96,12 @@ static void due_now(void *unused)
 static void save(void)
 {
     kit_show();                 /* the answer to a button first, then the card */
+    /* A question can move or delete the ringing alarm. With nothing else due,
+     * page_wait() will have no ringing screen to stop its sound. */
+    if (sound && clock_next(&data) != 0) {
+        sound_stop(sound);
+        sound = 0;
+    }
     bool saved = clock_save(&data);
     saved_as = clock_saved_as();
     due_arm();

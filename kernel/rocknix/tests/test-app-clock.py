@@ -198,6 +198,40 @@ class Clock(unittest.TestCase):
             app.press("b")
             self.assertEqual(app.end(), 0)
 
+    def test_alarm_rings_during_an_edit(self):
+        for action in ("save", "delete", "edit another"):
+            with self.subTest(action=action):
+                self.pcm.unlink(missing_ok=True)
+                due = int(time.time()) + 3
+                hour = (time.gmtime().tm_hour + 1) % 24
+                alarms = [f"alarm\t1\t{hour}\t30\t127\t{due}"]
+                if action == "edit another":
+                    alarms.insert(0, f"alarm\t1\t{hour}\t0\t127\t{due + 3600}")
+                self.data("zone\tUTC", *alarms)
+                app = App([str(self.build / "bin/clock"), "alarm"], env=self.env)
+                try:
+                    self.until(lambda: any(app.pixels()))
+                    app.press("x")
+                    app.press("y" if action == "delete" else "up")
+                    self.until(lambda: self.pcm.stat().st_size > 0, 5)
+                    app.press("a")  # save the new hour or confirm deletion
+                    if action == "delete":
+                        self.until(lambda: not any(row.startswith("alarm\t") for row in self.saved()))
+                    else:
+                        changed = f"alarm\t1\t{(hour + 1) % 24}\t"
+                        self.until(lambda: any(row.startswith(changed) for row in self.saved()))
+                    size = self.pcm.stat().st_size
+                    if action == "edit another":
+                        self.until(lambda: self.pcm.stat().st_size > size, 3)
+                        app.press("a")  # the other alarm still needs an answer
+                        size = self.pcm.stat().st_size
+                    time.sleep(1.2)
+                    self.assertEqual(self.pcm.stat().st_size, size)
+                finally:
+                    app.press("b")
+                    status = app.end(2)
+                self.assertEqual(status, 0)
+
     def test_timer_rings_on_screen(self):
         self.data("length\t1")
         app = App([str(self.build / "bin/clock"), "timer"], env=self.env)
