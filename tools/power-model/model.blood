@@ -260,8 +260,8 @@ impl verify.Named<A> for M {
             A.Start => "game starts",
             A.Quit => "game exits, save still in RAM",
             A.Saved => "save reaches the card",
-            A.Play => "app holds stay-awake",
-            A.Silent => "app lets stay-awake go",
+            A.Play => "sound that goes on in the dark",
+            A.Silent => "that sound ends",
             A.Ring => "app holds stay-on",
             A.Quiet => "app lets stay-on go",
             A.Timer => "standby's timer: switch off",
@@ -317,7 +317,8 @@ impl verify.Model<S, A> for M {
         if s.st == 0u8 {
             if s.game == 0u8 && !s.lid_closed && !s.claim { out.push(A.Start) }
             if s.game == 1u8 { out.push(A.Quit) }
-            if s.game == 1u8 && !s.playing { out.push(A.Play) }
+            // An app's sound, or music that goes on without its app and stops the game (docs/MUSIC.md).
+            if !s.playing { out.push(A.Play) }
             if !s.ringing { out.push(A.Ring) }
         }
         if s.claim { out.push(A.Saved) }
@@ -389,8 +390,7 @@ impl verify.Model<S, A> for M {
             },
             A.Start => { t.game = 1u8 },
             A.Quit => { t.game = 0u8
-                t.claim = true
-                t.playing = false },
+                t.claim = true },
             A.Saved => { t.claim = false },
             A.Play => { t.playing = true },
             A.Silent => { t.playing = false },
@@ -400,7 +400,6 @@ impl verify.Model<S, A> for M {
             A.GameLeaves => {
                 t.game = 0u8
                 t.claim = true
-                t.playing = false
             },
             A.GameStays | A.SaveFails => { t = failed(m, t) },
             A.OffNow => { t = if s.leaving == 1u8 && held_on(m, s) { failed(m, t) } else { off(m, t, s.leaving == 2u8) } },
