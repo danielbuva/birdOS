@@ -24,17 +24,17 @@ def cover(sky, ground, thing):
 
 
 COVERS = {
-    "Lantern Keep": cover((40, 50, 110), (60, 90, 80), lambda d: (
+    "Super Boss Gaiden": cover((40, 50, 110), (60, 90, 80), lambda d: (
         d.rectangle((78, 50, 130, 140), (190, 170, 150)), d.polygon([(70, 52), (104, 16), (138, 52)], (200, 80, 70)),
         d.rectangle((94, 74, 114, 100), (255, 214, 90)), d.ellipse((160, 18, 188, 46), (250, 240, 200)))),
-    "Mosslight": cover((150, 215, 230), (90, 170, 80), lambda d: (
+    "N-Warp Daisakusen": cover((150, 215, 230), (90, 170, 80), lambda d: (
         d.rectangle((96, 80, 112, 140), (140, 100, 70)), d.ellipse((58, 28, 150, 100), (60, 140, 70)),
         d.ellipse((88, 52, 100, 64), (255, 240, 120)), d.ellipse((118, 70, 128, 80), (255, 240, 120)))),
-    "Night Ferry": cover((30, 36, 90), (30, 90, 140), lambda d: (
+    "Skipp and Friends": cover((30, 36, 90), (30, 90, 140), lambda d: (
         d.polygon([(40, 100), (170, 100), (150, 132), (62, 132)], (230, 100, 90)),
         d.rectangle((76, 72, 138, 100), (240, 236, 220)), d.rectangle((96, 46, 112, 72), (240, 180, 70)),
         d.ellipse((30, 20, 62, 52), (250, 240, 200)))),
-    "Orbit Parade": cover((60, 40, 100), (110, 80, 150), lambda d: (
+    "Sydney Hunter and the Caverns of Death": cover((60, 40, 100), (110, 80, 150), lambda d: (
         d.ellipse((64, 36, 140, 112), (255, 180, 80)), d.arc((30, 52, 176, 104), 0, 360, (240, 230, 250), 7),
         d.ellipse((168, 22, 184, 38), (150, 230, 220)), d.ellipse((24, 112, 36, 124), (255, 255, 255)))),
 }
