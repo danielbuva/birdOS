@@ -342,7 +342,7 @@ static void rl_board(u32 hue) {
     if (item == ITEM_NONE || !item_name(item)) return;
     ink_box(x, top, x + w, bottom, 14, ink_mix(INK_PAPER, hue, 190U));
     ink_box(x + 4, top + 4, x + w - 4, bottom - 4, 11, 0x0f1022U);
-    struct ink_details details;
+    struct look_lines details;
     if (ink_details(&details)) {
         ink_details_centred(&details, &ink_small, x + w / 2, bottom - 40, w - 20, RLAMBER, INK_SOFT);
         bottom -= 50;
