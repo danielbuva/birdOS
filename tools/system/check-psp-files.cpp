@@ -299,6 +299,12 @@ int main() {
     assert(BirdFinishSave(top) && !access((top + BIRD_SAVE_LOST).c_str(), F_OK));
     unreadable = false;
     assert(!unlink((top + BIRD_SAVE_LOST).c_str()) && save("next"));
+    // And the next one gets its own time.
+    assert(play(KILL, 15, "last") == 9);
+    unreadable = true;
+    assert(!BirdFinishSave(top) && !access((top + BIRD_SAVE_NOTE).c_str(), F_OK));
+    unreadable = false;
+    assert(BirdFinishSave(top) && save("next"));
     assert(save("three"));
     foreign();
     older();

@@ -259,6 +259,7 @@ static inline bool BirdFinishSave(const std::string &saves, std::string *half = 
         if (first.compare_exchange_strong(none, now.tv_sec + 1) || now.tv_sec - none < BIRD_NOTE_PATIENCE)
             return false;
         // The card never gives it back. It is kept, out of the way, so that games can save again.
+        first = 0;
         return !rename(note.c_str(), (saves + BIRD_SAVE_LOST).c_str());
     }
     std::vector<BirdPart> parts;
