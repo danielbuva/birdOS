@@ -8,7 +8,7 @@ import tempfile
 import time
 import unittest
 
-from host_wait import WaitExpired, process_read, process_wait, read_with_deadline, wait_until
+from host_wait import WaitExpired, process_read, process_wait, read_with_deadline, socket_read_until, wait_until
 
 
 class Deadlines(unittest.TestCase):
@@ -71,6 +71,33 @@ class Deadlines(unittest.TestCase):
             self.assertEqual(read_with_deadline(lambda: receive.recv(5), "socket bytes", 1), b"ready")
             self.promptly_fails("socket bytes", lambda: read_with_deadline(
                 lambda: receive.recv(5), "socket bytes", .1, on_timeout=lambda: receive.shutdown(socket.SHUT_RDWR)))
+
+    def test_socket_whole_response_and_excess(self):
+        receive, send = socket.socketpair()
+        with receive, send:
+            receive.settimeout(2)
+            send.sendall(b"ready-extra")
+            self.assertEqual(socket_read_until(
+                receive, lambda data: (len(data) >= 5, bytes(data)),
+                "whole response", 1), b"ready-extra")
+            self.assertEqual(receive.gettimeout(), 2)
+
+    def test_socket_partial_eof(self):
+        receive, send = socket.socketpair()
+        with receive, send:
+            send.sendall(b"partial")
+            send.shutdown(socket.SHUT_WR)
+            with self.assertRaisesRegex(AssertionError, "response: socket closed before completion"):
+                socket_read_until(receive, lambda data: (False, None), "response", 1)
+
+    def test_socket_whole_deadline_keeps_per_read_limit(self):
+        receive, send = socket.socketpair()
+        with receive, send:
+            receive.settimeout(2)
+            send.sendall(b"partial")
+            self.promptly_fails("unfinished response", lambda: socket_read_until(
+                receive, lambda data: (False, None), "unfinished response", .1))
+            self.assertEqual(receive.gettimeout(), 2)
 
 
 if __name__ == "__main__":

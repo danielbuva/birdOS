@@ -7,6 +7,7 @@ may already hold bytes which are not present at the descriptor.
 import os
 import queue
 import signal
+import socket
 import subprocess
 import threading
 import time
@@ -81,3 +82,32 @@ def wait_until(predicate, what, seconds=20, *, interval=0.02):
             return value
         time.sleep(min(interval, max(0, end - time.monotonic())))
     raise expired(what, seconds)
+
+
+def socket_read_until(sock, complete, what, seconds):
+    """Keep native per-receive timeout and bound the entire response.
+
+    complete(buffer) returns (done, value). Do not truncate a receive at the
+    expected length: callers must still detect excess or unexpected bytes.
+    """
+    def receive():
+        data = bytearray()
+        while True:
+            try:
+                block = sock.recv(65536)
+            except TimeoutError:
+                raise expired(what, sock.gettimeout() or seconds) from None
+            if not block:
+                raise AssertionError(f"{what}: socket closed before completion")
+            data += block
+            done, value = complete(data)
+            if done:
+                return value
+
+    def stop_reading():
+        try:
+            sock.shutdown(socket.SHUT_RD)
+        except OSError:
+            pass
+
+    return read_with_deadline(receive, what, seconds, on_timeout=stop_reading)
