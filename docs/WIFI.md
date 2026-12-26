@@ -44,7 +44,8 @@ Only a person on the Wi-Fi page switches it on (`Bird/state/wifi-on`): by joinin
 by leaving the page while connected. An app, PortMaster or a background job brings Wi-Fi up for its own use and never
 changes the switch. Every start but a job's leaves a mark (`/run/bird/wifi-jobs/held`), and a job's `stop job` does
 nothing while it is there, so a job never takes the radio from a screen, PortMaster or Playing together. The other way
-round, their `stop` leaves the radio to a job that is running. Once on, it
+round, their `stop` leaves the radio to a job that is running. A job's keeper that is killed can't say "stop job",
+so a small script sleeps on the keeper's lock and says it for it. Once on, it
 stays on:
 
 - Leaving the screen, an app or PortMaster only lets go (`bird-network.sh stop`); the services and the radio stay, and

@@ -968,6 +968,15 @@ case "${1:-}" in
 			exit 69
 		fi
 		mark_held
+		# A job's keeper takes the radio down itself. One that is killed can't.
+		# Without its pipe on fd 3, and in a session of its own, so that ending the
+		# keeper's programs leaves this one.
+		if [ "${BIRD_NETWORK_FOR:-}" = keeper ]; then
+			(
+				[ -z "$TURN" ] || exec {TURN}>&-
+				exec setsid "$BASH" "$0" keeper-watch
+			) </dev/null >/dev/null 2>&1 3>&- &
+		fi
 		# Wi-Fi left on and connected: nothing to start, nobody waits.
 		if [ "$START_MODE" = start ] && [ -e "$FLAG" ] && wifi_connected; then
 			printf 'Bird network request readiness=ready mode=start already=connected uptime='
@@ -1317,6 +1326,16 @@ case "${1:-}" in
 		# The switch. "stop" then takes everything down.
 		wifi_unwant || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
 		exec "$BASH" "$0" stop force
+		;;
+	keeper-watch)
+		# Sleeps until the keeper lets its lock go, however it ended. A keeper
+		# that ended well has taken everything down by then.
+		mkdir -p -m 700 "${HELD%/*}" && flock "${HELD%/*}/keeper" true || exit 1
+		"$USLEEP_PROGRAM" 2000000
+		# Another keeper has its own watcher.
+		flock -n "${HELD%/*}/keeper" true && [ -e "$FLAG" ] || exit 0
+		printf '%s\n' 'Bird network step=keeper-gone'
+		exec "$BASH" "$0" stop job
 		;;
 	want)
 		# The switch alone, for an app's "Turn on": the app brings Wi-Fi up.
