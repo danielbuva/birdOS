@@ -105,6 +105,12 @@ typedef signed long s64;
 #define BTN_SELECT 314
 #define BTN_START 315
 #define BTN_MODE 316
+#define BTN_THUMBR 318 /* a click of the right stick */
+/* What opens a game's page (bird-details.h). A look that has a use of its own
+ * for Select names another button in its look.h. */
+#ifndef LOOK_PAGE_BUTTON
+#define LOOK_PAGE_BUTTON BTN_SELECT
+#endif
 #define H700_BTN_TL 310
 #define H700_BTN_TR 311
 #define H700_BTN_TL2 312
@@ -7802,7 +7808,8 @@ static int input_event_is_action_boundary(const struct input_event *event) {
     if (code_state || view == VIEW_SEARCH || view == VIEW_CHOICES) return 1;
     if (event->code == BTN_EAST || event->code == BTN_SOUTH ||
         event->code == BTN_MODE || event->code == BTN_SELECT ||
-        event->code == BTN_START || event_changes_setting(event))
+        event->code == BTN_START || event->code == LOOK_PAGE_BUTTON ||
+        event_changes_setting(event))
         return 1;
     if (LOOK_OWNS_LEFT_RIGHT && (event->code == BTN_DPAD_LEFT || event->code == BTN_DPAD_RIGHT))
         return 1;
@@ -7906,14 +7913,17 @@ static int handle_event(const struct input_event *event) {
             choices_open();
             return 0;
         }
-        if (event->code == BTN_SELECT) {
-            /* With the four shoulders it locks; alone, on a game, its page. */
+        if (event->code == LOOK_PAGE_BUTTON && details_row()) {
+            /* Select with the four shoulders is the lock, not the page. */
             u64 held[12] = {0};
-            if (details_row() && sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0 &&
-                !(held[H700_BTN_TL / 64] & LOCK_SHOULDERS)) {
+            if (event->code != BTN_SELECT ||
+                (sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0 &&
+                 !(held[H700_BTN_TL / 64] & LOCK_SHOULDERS))) {
                 details_open();
                 return 0;
             }
+        }
+        if (event->code == BTN_SELECT) {
             if (view == VIEW_ADD) close_add();
             toggle_menu_lock();
             return 0;
