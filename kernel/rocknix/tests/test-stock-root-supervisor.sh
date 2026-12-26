@@ -715,8 +715,30 @@ for RESULT in 10 13 23 24; do
 	HEALTH_REASON=
 done
 crashes '' 100 101
-for RESULT in 0 1 9 29 139; do chosen; done
+for RESULT in 0 1 9 31 139; do chosen; done
 [ "$MENU_CRASHES" -eq 2 ]
+# Every action the loop knows is a normal choice in each of its three lists, and
+# nothing else is: 29 and 30 came later and were left out.
+actions=$(sed -n '/^while :; do$/,$p' "$SUPERVISOR" | sed -n 's/^\t\t\([0-9][0-9]\)) .*/\1/p;s/^\t\t\([0-9][0-9]\))$/\1/p' | sort -u)
+[ "$(echo "$actions" | head -1)" = 10 ] && [ "$(echo "$actions" | wc -l)" -ge 21 ]
+eval "listed() { case \"\$1\" in $(sed -n 's/^\t\t\(1\[0-9\].*\))$/\1/p' "$SUPERVISOR")) return 0 ;; esac; return 1; }"
+eval "noted() { $(grep -F 'update_note "$RESULT" || RESULT=13' "$SUPERVISOR"); }"
+update_note() { NOTED=1; }
+RESULT=0
+while [ "$RESULT" -lt 100 ]; do
+	known=1
+	echo "$actions" | grep -qx "$RESULT" || known=
+	MENU_CRASHES=2 NOTED= waits=
+	chosen
+	noted
+	! listed "$RESULT" || waits=1
+	case "$known:$MENU_CRASHES:$NOTED:$waits" in 1:0:1:1|:2::) ;; *)
+		echo "action $RESULT: known=$known crashes=$MENU_CRASHES note=$NOTED waits=$waits" >&2
+		exit 1 ;;
+	esac
+	RESULT=$((RESULT + 1))
+done
+unset -f update_note
 # Refused, with a save unfinished: the menu came back and crashed again.
 crashes 'screen 60s --notice;off;screen 60s --notice;off;' 1 2 3 4
 for LAUNCHER_RESULT in 129 130 143; do
@@ -844,7 +866,25 @@ echo "$TMP/outside" >"$TMP/theme-added"
 	home_write_wait
 	[ "$((SECONDS - BEGAN))" -lt 10 ]
 )
-grep -A2 -Fx '	home_write_wait' "$SUPERVISOR" | grep -Fq 'case "$RESULT" in'
+# A game starts while a theme is still written. Anything else waits for it, and
+# so does a game beside the writing of Home.
+(
+	eval "gate() { $(sed -n '/^while :; do$/,$p' "$SUPERVISOR" | sed -n '/^	if \[ "$RESULT" = 10 \] && /,/^	fi$/p'); }"
+	home_write_wait() { echo wait >>"$TMP/gate"; }
+	theme_refused() { echo "refused $1" >>"$TMP/gate"; }
+	: >"$TMP/gate"
+	THEME_PLAYED=$TMP/gate-played
+	rm -f "$THEME_PLAYED"
+	THEME_WRITING=shelf THEME_FAILED=1
+	RESULT=10; gate
+	[ ! -s "$TMP/gate" ] && [ -e "$THEME_PLAYED" ]
+	RESULT=11; gate
+	[ "$(tr '\n' ';' <"$TMP/gate")" = 'wait;refused 11;' ]
+	: >"$TMP/gate"
+	THEME_WRITING= THEME_FAILED=
+	RESULT=10; gate
+	[ "$(cat "$TMP/gate")" = wait ]
+)
 # A later try and a new build's one try both write the start files: the build is
 # settled first, and the try comes once a start.
 (
@@ -1097,10 +1137,10 @@ unset -f timeout app
 # the start is written behind it once it has drawn, and it gives way to the one
 # before when it stops or the start can not take it.
 (
-	eval "$(sed -n '/^use_menu() {$/,/^}$/p;/^own_look() {$/,/^}$/p;/^switch_menu() {$/,/^}$/p;/^theme_write_start() {$/,/^}$/p;/^theme_refused() {/,/^}$/p;/^home_write_wait() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#notice#')"
+	eval "$(sed -n '/^use_menu() {$/,/^}$/p;/^own_look() {$/,/^}$/p;/^switch_menu() {$/,/^}$/p;/^theme_write_start() {$/,/^}$/p;/^drop_wall() {$/,/^}$/p;/^theme_write_again() {$/,/^}$/p;/^theme_refused() {/,/^}$/p;/^home_write_wait() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#notice#')"
 	eval "$(sed -n '/^menu_crashed() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#notice#')"
 	CALLS=$TMP/switch-calls THEMES=$TMP/write.py CONTENT_CLIENT=$TMP/theme-client
-	THEME_SWITCH=$TMP/theme-switch THEME_WHY=$TMP/theme-why START_WALL=$TMP/wall CARD_SILENT=$TMP/no-silent
+	THEME_PLAYED=$TMP/theme-played THEME_SWITCH=$TMP/theme-switch THEME_WHY=$TMP/theme-why START_WALL=$TMP/wall CARD_SILENT=$TMP/no-silent WALL_OURS=$TMP/wall-ours
 	OUR_LAUNCHER=/ours LAUNCHER=/ours MENU_NAME= MENU_PROGRAM= HOME_WRITER= THEME_WRITE= THEME_BACK= INPUT_TESTER=screen
 	HEALTH_REASON= LAUNCHER_RESULT=139 MENU_CRASHES=0 MENU_CRASHED_AT=0
 	printf '#!/bin/sh\n[ -x "%s/menu-$2" ] && echo "%s/menu-$2"\n' "$TMP" "$TMP" >"$CONTENT_CLIENT"
@@ -1123,8 +1163,29 @@ unset -f timeout app
 	home_write_wait
 	[ -z "$THEME_WRITE$HOME_WRITER$THEME_FAILED" ]
 	told 'write shelf;'
-	# To ours: a picture behind our menu goes with the start that held it.
+	# A game ran beside it and the card could not be judged: written again.
+	cp "$THEMES" "$THEMES.keep"
+	printf '%s\n' 'import sys' 'sys.exit(3)' >"$THEMES"
+	chosen 'shelf shelf -'
+	theme_write_start
+	[ "$THEME_WRITING" = shelf ]
+	home_write_wait
+	[ "$THEME_WRITE:$THEME_AGAIN:$THEME_FAILED" = shelf:1: ]
+	mv "$THEMES.keep" "$THEMES"
+	: >"$CALLS"
+	theme_write_again
+	told 'write shelf;'
+	[ -z "$THEME_WRITE$THEME_AGAIN$THEME_FAILED" ]
+	theme_write_again
+	told ''
+	# To ours, with nothing of ours over the background: the start's own mount stays.
 	chosen '- - shelf'
+	told ''
+	chosen 'shelf shelf -'; theme_write_start; home_write_wait; : >"$CALLS"
+	# To ours: a picture behind our menu goes with the start that held it.
+	: >"$WALL_OURS"
+	chosen '- - shelf'
+	[ ! -e "$WALL_OURS" ]
 	[ "$LAUNCHER:$MENU_NAME:$THEME_BACK_NAME" = /ours::shelf ]
 	told 'umount;'
 	# Ours stops: the theme comes back, and the start gets it again.
@@ -1166,7 +1227,6 @@ THE MENU BEFORE IT IS BACK.;'
 )
 # It is written after the first frame and a new build's try, before Home's.
 sed -n '/^while :; do$/,$p' "$SUPERVISOR" | grep -A20 -x '	settle_selectors' | grep -Fqx '		theme_write_start'
-grep -Fqx '	[ -z "${THEME_FAILED:-}" ] || theme_refused "$RESULT"' "$SUPERVISOR"
 
 # The look chosen with the card is put in place at a power off or restart, and
 # only while its file says one. A failure, one that never ends and a card that
@@ -1408,7 +1468,7 @@ awk '
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
 	/^(CLOSING|SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED|START_LOOK)=/ {print; next}
-	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look|home_write_wait)\(\) \{/,/^}/ {print; next}
+	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look|home_write_wait|theme_write_again)\(\) \{/,/^}/ {print; next}
 	/^(closing_wait|close_game)\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
 	/^request_poweroff\(\) \{/,/^}/ {print; next}
