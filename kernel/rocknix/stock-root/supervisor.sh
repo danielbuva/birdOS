@@ -1539,6 +1539,50 @@ run_theme() {
 	return 0
 }
 
+# The welcome (apps/welcome/README.md). The menu of a new card asks for it once,
+# having taken the card's mark, and Settings > System > Welcome asks for it
+# again. It writes each answer itself as it is given, and draws the rest.
+WELCOME=${BIRD_WELCOME:-/usr/bin/bird-welcome}
+WELCOME_STATE=${BIRD_WELCOME_STATE:-/storage/bird-data/Bird/state}
+# There once the Wi-Fi screen was opened from it.
+WELCOME_WIFI=${BIRD_WELCOME_WIFI:-/run/bird/welcome-wifi}
+run_welcome() {
+	local result=0 has= word= ask=()
+	[ -x "$WELCOME" ] || return 0
+	# A card that has a language keeps it without being asked. Played again,
+	# Language has a row of its own.
+	[ ! -s "$WELCOME_STATE/language" ] || IFS=' ' read -r word <"$WELCOME_STATE/language" || :
+	[ -n "$word" ] || [ "$1" = welcome-again ] ||
+		ask+=(--language --language-file "$WELCOME_STATE/language")
+	if [ -x /usr/sbin/NetworkManager ]; then
+		has=wifi
+		# As run_wifi does it: the welcome may open the Wi-Fi screen.
+		jobs_stop
+		[ -z "$WIFI_STOP_PID" ] || wait "$WIFI_STOP_PID"
+		rm -f "$WELCOME_WIFI"
+		ask+=(--wifi-screen ": >'$WELCOME_WIFI'; '$INPUT_TESTER' --wifi >&2; nmcli -t -f STATE general | grep -q '^connected'")
+		# Box art by itself is the scraper's own setting, in its home.
+		if grep -q $'^row\tscraper\t' "$APPS_LIST" 2>/dev/null && mkdir -p "$AFTER_HOMES/scraper"; then
+			has=$has,scraper
+			ask+=(--pictures-file "$AFTER_HOMES/scraper/auto")
+		fi
+	fi
+	[ ! -x "$BLUETOOTH" ] || has=$has,bluetooth
+	"$WELCOME" "${ask[@]}" --has "$has" || result=$?
+	# 1: the handheld took the screen away, so it comes again. A screen or
+	# buttons that would not open is 3, and does not.
+	[ "$result" -ne 1 ] || [ "$1" = welcome-again ] || printf '1\n' >"$WELCOME_STATE/welcome"
+	if [ -e "$WELCOME_WIFI" ]; then
+		rm -f "$WELCOME_WIFI"
+		{ /flash/bird/bird-network.sh stop page ||
+			printf 'bird wifi network stop unresolved status=%s\n' "$?"; } &
+		WIFI_STOP_PID=$!
+	fi
+	printf 'bird welcome result=%s uptime=' "$result"
+	uptime_now
+	return 0
+}
+
 # A menu chosen on the handheld takes over at once. themes.py left "menu pick
 # back" ("-": ours). The start is given `pick` behind the new menu, and only once
 # that has drawn. THEME_BACK stays set while this boot lasts: should the chosen
@@ -1617,6 +1661,12 @@ APP_STORE=${BIRD_APP_STORE:-/usr/bin/bird-store}
 run_app() {
 	local address= result=0
 	IFS= read -r address 2>/dev/null <"$REQUEST" || :
+	if [ "$address" = welcome ] || [ "$address" = welcome-again ]; then
+		rm -f "$REQUEST"
+		run_welcome "$address"
+		settle_launcher
+		return 0
+	fi
 	# The screen behind Settings > System > Language is in the same program.
 	if [ "$address" = store ] || [ "$address" = languages ]; then
 		rm -f "$REQUEST"
