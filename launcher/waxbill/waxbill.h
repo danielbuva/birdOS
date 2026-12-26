@@ -444,6 +444,13 @@ static void wx_panel(void) {
     int width = 256, x = WX_PANEL_X;
     wx_box(x, WX_ROW_Y, width, 308, 14, WX_SOFT);
     if (game == ITEM_NONE) return;
+    /* The menu's letters are capitals only. Its panel is narrow: the maker on
+     * one line, the year and the genre under it. */
+    struct game_facts facts;
+    char second[40];
+    int known = look_facts(&facts);
+    if (known) raise_facts(&facts);
+    if (known) (void)join_facts(second, sizeof(second), facts.year, ", ", facts.genre);
     if (picture_item == game && picture_width) {
         u32 h = picture_height < 292U ? picture_height : 292U;
         u32 w = picture_width;
@@ -456,14 +463,26 @@ static void wx_panel(void) {
             op = wx_new();
             *op = (struct wx_op){(const char *)wx_art, wx_art_of, 0,
                                  (short)(x + (width - (int)w) / 2),
-                                 (short)(WX_ROW_Y + (308 - (int)h) / 2), (short)w, (short)h, 0,
+                                 (short)(WX_ROW_Y + (known && h <= 248U ? 8 : (308 - (int)h) / 2)), (short)w, (short)h, 0,
                                  WX_PIXELS, 0};
+            if (known && h <= 248U) {
+                const char *who = wx_keep(facts.maker, (u32)string_length(facts.maker));
+                const char *what = wx_keep(second, (u32)string_length(second));
+                wx_middle(WX_S, x + 8, WX_ROW_Y + 260, width - 16, who, WX_INK, WX_SOFT);
+                wx_middle(WX_S, x + 8, WX_ROW_Y + 282, width - 16, what, WX_PLUM, WX_SOFT);
+            }
             return;
         }
     }
-    wx_icon(x + (width - WX_ICON) / 2, WX_ROW_Y + 84, WX_ICON_PLAY, 0);
-    wx_middle(WX_S, x + 8, WX_ROW_Y + 212, width - 16,
+    wx_icon(x + (width - WX_ICON) / 2, WX_ROW_Y + (known ? 56 : 84), WX_ICON_PLAY, 0);
+    wx_middle(WX_S, x + 8, WX_ROW_Y + (known ? 184 : 212), width - 16,
               catalog_system_name(catalog_entry_system(game)), WX_PLUM, WX_SOFT);
+    if (known) {
+        const char *who = wx_keep(facts.maker, (u32)string_length(facts.maker));
+        const char *what = wx_keep(second, (u32)string_length(second));
+        wx_middle(WX_S, x + 8, WX_ROW_Y + 230, width - 16, who, WX_INK, WX_SOFT);
+        wx_middle(WX_S, x + 8, WX_ROW_Y + 254, width - 16, what, WX_PLUM, WX_SOFT);
+    }
 }
 
 /* Every page but Home: a quiet list, the chosen row dark with a mark. */
