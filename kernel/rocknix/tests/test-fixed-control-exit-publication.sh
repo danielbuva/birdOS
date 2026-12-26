@@ -4,6 +4,7 @@ set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../../.." && pwd)
 HELPER=$ROOT/kernel/rocknix/stock-root/bird-fixed-control-exit.sh
+. "$ROOT/kernel/rocknix/tests/host_wait.sh"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-exit-publication.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 mkdir -p "$TMP/bin" "$TMP/state" "$TMP/log"
@@ -65,6 +66,9 @@ from pathlib import Path
 import sys
 import time
 
+sys.path.insert(0, sys.argv[-1])
+from host_wait import wait_until
+
 lock_path, session_path, ready_path, release_path = map(Path, sys.argv[1:5])
 boot_id, token, invocation, unit = sys.argv[5:9]
 
@@ -86,8 +90,7 @@ with lock_path.open("a+") as lock_file:
     fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
     publish("starting", "pending", "")
     ready_path.touch()
-    while not release_path.exists():
-        time.sleep(0.005)
+    wait_until(release_path.exists, "publisher release file", 60, interval=.005)
     publish("active", invocation, "/bird-test.scope")
     fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 PY
@@ -136,9 +139,13 @@ done
 printf '%s\n' "$BOOT_ID" >"$TMP/boot-id"
 
 python3 "$TMP/publisher.py" "$LOCK" "$SESSION" "$READY" "$RELEASE" \
-	"$BOOT_ID" "$TOKEN" "$INVOCATION" "$UNIT" &
+	"$BOOT_ID" "$TOKEN" "$INVOCATION" "$UNIT" "$ROOT/kernel/rocknix/tests" &
 PUBLISHER_PID=$!
-while [ ! -e "$READY" ]; do sleep 0.01; done
+if ! host_wait_path "$READY" 20 "publisher ready file"; then
+    kill "$PUBLISHER_PID" 2>/dev/null || :
+    host_wait_pid "$PUBLISHER_PID" 5 "unready publisher exit" || :
+    exit 1
+fi
 
 run_helper 0 &
 EXIT_PID=$!
@@ -153,8 +160,8 @@ if [ -s "$SIGNALS" ] || ! kill -0 "$EXIT_PID" 2>/dev/null; then
 fi
 
 : >"$RELEASE"
-wait "$PUBLISHER_PID"
-wait "$EXIT_PID"
+host_wait_pid "$PUBLISHER_PID" 20 "publisher exit after release"
+host_wait_pid "$EXIT_PID" 20 "exit helper after publication"
 [ "$(cat "$SIGNALS")" = TERM ]
 [ ! -e "$SESSION" ]
 grep -q 'state=empty' "$LOG"
@@ -198,7 +205,11 @@ with open(sys.argv[1], "a+") as lock:
     time.sleep(60)
 HOLD_END
 HOLDER=$!
-while [ ! -e "$TMP/held" ]; do sleep 0.01; done
+if ! host_wait_path "$TMP/held" 20 "publication lock held file"; then
+    kill "$HOLDER" 2>/dev/null || :
+    host_wait_pid "$HOLDER" 5 "unready lock holder exit" || :
+    exit 1
+fi
 MOCK_RUNNER_AFTER=2 BIRD_SCOPE_CLIENT=$CLIENT run_helper 1 &
 EXIT_PID=$!
 COUNT=0
@@ -207,9 +218,16 @@ while kill -0 "$EXIT_PID" 2>/dev/null && [ "$COUNT" -lt 500 ]; do
 	sleep 0.01
 done
 kill "$HOLDER"
-wait "$HOLDER" 2>/dev/null || :
-wait "$EXIT_PID"
-[ "$COUNT" -lt 500 ] || { printf '%s\n' 'exit helper waited for the lock' >&2; exit 1; }
+HOLDER_STATUS=0
+host_wait_pid "$HOLDER" 5 "publication lock holder exit" || HOLDER_STATUS=$?
+[ "$HOLDER_STATUS" -ne 124 ] || exit 1
+if [ "$COUNT" -ge 500 ]; then
+    printf '%s\n' 'exit helper waited for the lock' >&2
+    kill "$EXIT_PID" 2>/dev/null || :
+    host_wait_pid "$EXIT_PID" 5 "blocked exit helper exit" || :
+    exit 1
+fi
+host_wait_pid "$EXIT_PID" 20 "exit helper with held publication lock"
 [ "$(cat "$TMP/state/client")" = "stop $UNIT $INVOCATION" ]
 [ ! -e "$SESSION" ]
 [ "$(sed -n 1p "$LOG")" = 'Bird foreground exit request uptime=1.00' ]

@@ -1314,7 +1314,7 @@ static bool ask_phone(char *url, size_t size)
 
 static void add_link(void)
 {
-    static const char *const ways[] = { "On my phone", "Here, with the buttons" };
+    static const char *const ways[] = { "On my phone", "Type it on this handheld" };
     static char url[TV_URL];
     int way = kit_choose("ADD A LINK", ways, 2);
     if (way < 0)
@@ -1588,7 +1588,7 @@ int main(int argc, char **argv)
                 kit_text_wrap(24, 300, KIT_W - 48, 2, KIT_QUIET,
                               "Add a link, or copy your channel list (.m3u) to MEDIA/WATCH/TV on the card.");
             kit_status(note ? note : current >= 0 && !have_list ? empty_text() : "");
-            kit_help("A OPEN   B LEAVE");
+            kit_help("A OPEN   B EXIT");
             redraw = false;
         }
         if (!warm) {

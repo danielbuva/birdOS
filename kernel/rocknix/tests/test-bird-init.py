@@ -14,6 +14,7 @@ import shutil
 import signal
 import socket
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import time
@@ -188,7 +189,7 @@ def check_order(cc, tmp):
                 init.wait(10)
             except subprocess.TimeoutExpired:
                 init.kill()
-                init.wait()
+                process_wait(init, "killed supervisor fixture exit")
     assert not early - KNOWN_GAPS, f"used before it is ready: {sorted(early - KNOWN_GAPS)}"
     assert not KNOWN_GAPS - early, f"ordered now, take it out of KNOWN_GAPS: {sorted(KNOWN_GAPS - early)}"
 
@@ -502,7 +503,7 @@ def main():
                     init.wait(3)
                 except subprocess.TimeoutExpired:
                     init.kill()
-                    init.wait()
+                    process_wait(init, "killed supervisor fixture exit")
         print("ok - bird-init ordering, restarts, control socket and ordered stop")
         check_whole_build(cc)
         check_order(cc, tmp)

@@ -6,6 +6,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../../.." && pwd)
 VOLUME=$ROOT/kernel/rocknix/stock-root/bird-volume.sh
 RUNNER=$ROOT/kernel/rocknix/stock-root/run-content.sh
+. "$ROOT/kernel/rocknix/tests/host_wait.sh"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-media-audio.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 
@@ -422,11 +423,11 @@ for phase in read write; do
 	"$TMP/volume-test.sh" up &
 	key_pid=$!
 	if [ "$phase" = read ]; then
-		wait "$key_pid"
+		host_wait_pid "$key_pid" 20 "volume key while restore is $phase"
 	fi
 	rm "$BIRD_TEST_EVENTS.blocked"
-	wait "$restore_pid"
-	if [ "$phase" = write ]; then wait "$key_pid"; fi
+	host_wait_pid "$restore_pid" 20 "delayed volume restore ($phase)"
+	if [ "$phase" = write ]; then host_wait_pid "$key_pid" 20 "volume key after restore write"; fi
 	grep -qx audio.volume=35 "$BIRD_TEST_CONFIG"
 	grep -qx 35 "$BIRD_TEST_EVENTS.gain"
 	[ "$(grep -c '^save ' "$BIRD_TEST_EVENTS")" = 1 ]
