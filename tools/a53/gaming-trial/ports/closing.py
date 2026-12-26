@@ -2,6 +2,8 @@
   closing.py make                 three ports of our own, ZZTEST, that differ in what runs beside the game, as PortMaster's do
   closing.py run OUT KIND ARM N   N times: start it, leave with Select + Start, and look whether its save, the script's own
                                   last steps, its log and the mounts are whole, and how long the menu took
+  closing.py while OUT            the menu first, on the port the menu stands on: what a person does while it still closes. The same port chosen at once, the
+                                  buttons pressed again, the lid closed, and the program that waits for it killed
   closing.py away                 their folder and scripts are gone"""
 import os, shutil, sys
 
@@ -36,6 +38,7 @@ def make():
     shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'zzgame'), HOME)
     open(HOME + 'keys.gptk', 'w').write('back = esc\nstart = enter\na = z\nb = x\n')
     open(HOME + 'number', 'w').write('0')
+    open(HOME + 'pieces', 'w').write('10')
     for kind, mapper in KINDS.items():
         open(f'{PORTS}ZZTEST-{kind}.sh', 'w').write(SCRIPT.replace('MAPPER', mapper))
         os.chmod(f'{PORTS}ZZTEST-{kind}.sh', 0o755)
@@ -56,12 +59,98 @@ def text(name):
         return b''
 
 
-def main_run(out, kind, arm, n):
+def drive_py():
     here = os.path.dirname(os.path.abspath(__file__)) + '/'
     sys.argv = [here + 'drive.py', 'nothing']
     drive = {'__file__': here + 'drive.py', '__name__': 'drive'}
     exec(compile(open(here + 'drive.py').read(), 'drive.py', 'exec'), drive)
+    return drive
+
+
+CLOSING = '/run/bird/content-runner-closing.state'
+
+
+def meanwhile(out):
+    import json, subprocess, time
+    drive = drive_py()
+    wait, busy, claims, menu, now, key, tap = (drive[k] for k in ('wait', 'busy', 'claims', 'menu', 'now', 'key', 'tap'))
+    whole = lambda number, pieces: text('save.bin') == b''.join(f'{number} piece {k}\n'.encode() * 2000 for k in range(pieces))
+    marker = lambda: os.stat(drive['MARKER']).st_mtime_ns if os.path.exists(drive['MARKER']) else 0
+    power = '/sys/class/backlight/backlight/bl_power'
+
+    def begin(number, pieces):
+        wait(lambda: not busy() and not claims() and menu(), 60, 'something is open')
+        for name in ('notes.txt', 'save.new', 'save.bin', 'log.txt', 'copied.bin'):
+            if os.path.exists(HOME + name):
+                os.unlink(HOME + name)
+        open(HOME + 'number', 'w').write(number)
+        open(HOME + 'pieces', 'w').write(str(pieces))
+        tap(305)
+        wait(lambda: f'{number} runs'.encode() in text('notes.txt'), 60, 'the port did not start')
+        time.sleep(3)
+
+    def chord():
+        key(314, 1); time.sleep(.1); key(315, 1); t = now(); time.sleep(.1); key(315, 0); key(314, 0)
+        return t
+
+    def left(pieces):  # until the menu works
+        old = marker(); t = chord(); wait(lambda: menu() and marker() > old, 20, 'no menu')
+        usable = round((marker() / 1e9 - time.time() + now() - t) * 1000)
+        assert os.path.exists(CLOSING), 'it did not close behind the menu'
+        return t, usable
+
+    def say(what, **more):
+        row = dict(what=what, notes=text('notes.txt').decode().split('\n')[:-1], **more)
+        print(json.dumps(row), file=open(out, 'a'), flush=True)
+        print(json.dumps(row), flush=True)
+
+    # 1. The same port at once. It has to wait for the save, and then find it.
+    begin('one', 20)
+    t, usable = left(20)
+    open(HOME + 'number', 'w').write('two')
+    tap(305)
+    wait(lambda: b'two runs' in text('notes.txt'), 60, 'the same port did not start again')
+    say('the same port at once', menu_ms=usable, second_ms=round((now() - t) * 1000), save_whole=whole('one', 20))
+    time.sleep(3)
+    # 2. The buttons again, in the menu.
+    t, usable = left(20)
+    chord(); chord()
+    old = marker()
+    wait(lambda: not busy() and not claims(), 60, 'the port stayed')
+    say('the buttons again', menu_ms=usable, gone_ms=round((now() - t) * 1000), save_whole=whole('two', 20), menu_stayed=marker() == old and bool(menu()))
+    # 3. The lid, by its program and not by the switch.
+    begin('three', 30)
+    t, usable = left(30)
+    lid = subprocess.Popen(['/usr/bin/bird-standby', 'native', 'lid', 'close'])
+    seen = []
+    while now() - t < 9:
+        row = (open(power).read().strip(), open('/sys/devices/system/cpu/online').read().strip(), os.path.exists(CLOSING))
+        if not seen or seen[-1][1:] != list(row):
+            seen.append([round((now() - t) * 1000), *row])
+        time.sleep(.01)
+    subprocess.run(['/usr/bin/bird-standby', 'native', 'lid', 'open'], timeout=10)
+    lid.wait(10)
+    say('the lid', menu_ms=usable, screen_cores_closing=seen, save_whole=whole('three', 30), after=[open(power).read().strip(), open('/sys/devices/system/cpu/online').read().strip()])
+    time.sleep(3)
+    # 4. Whoever waits for it dies. The next choice takes over.
+    begin('four', 30)
+    t, usable = left(30)
+    lock = [l.split()[4] for l in open('/proc/locks') if l.split()[5].split(':')[2] == str(os.stat(CLOSING).st_ino)]
+    assert len(lock) == 1 and 'bird-scope' in open(f'/proc/{lock[0]}/comm').read(), lock
+    os.kill(int(lock[0]), 9)
+    open(HOME + 'number', 'w').write('five')
+    tap(305)
+    wait(lambda: b'five runs' in text('notes.txt'), 60, 'the next port did not start')
+    say('its keeper killed', menu_ms=usable, second_ms=round((now() - t) * 1000), save_whole=whole('four', 30))
+    open(HOME + 'pieces', 'w').write('10')
+    time.sleep(3)
+    left(10)
+    wait(lambda: not busy() and not claims(), 60, 'the port stayed')
+
+
+def main_run(out, kind, arm, n):
     import json, time
+    drive = drive_py()
     wait, busy, claims, menu, now, key = (drive[k] for k in ('wait', 'busy', 'claims', 'menu', 'now', 'key'))
     mounts = lambda: sorted(' '.join(l.split()[:3]) for l in open('/proc/mounts'))
     for i in range(n):
@@ -81,14 +170,17 @@ def main_run(out, kind, arm, n):
         watch = drive['Group']('/sys/fs/cgroup' + group + '/cgroup.procs')
         watch.start()
         time.sleep(.05)
+        old = os.stat(drive['MARKER']).st_mtime_ns if os.path.exists(drive['MARKER']) else 0
         key(314, 1); time.sleep(.1); key(315, 1); t = now(); time.sleep(.1); key(315, 0); key(314, 0)
-        wait(menu, 40, 'no menu')
+        wait(lambda: menu() and os.path.exists(drive['MARKER']) and os.stat(drive['MARKER']).st_mtime_ns > old, 40, 'no menu')
+        behind = os.path.exists(CLOSING)
         usable = round((os.stat(drive['MARKER']).st_mtime - time.time() + now() - t) * 1000)
         wait(lambda: not busy() and not claims(), 60, 'the port stayed')
+        gone = round((now() - t) * 1000)
         watch.join(5); watch.go = False; watch.join(1)
         want = b''.join(f'{number} piece {k}\n'.encode() * 2000 for k in range(10))
         notes = text('notes.txt').decode()
-        row = dict(kind=kind, arm=arm, n=i, menu_ms=usable, save_whole=text('save.bin') == want,
+        row = dict(kind=kind, arm=arm, n=i, menu_ms=usable, gone_ms=gone, behind=behind, save_whole=text('save.bin') == want,
                    script_went_on='script ended' in notes and text('copied.bin') == want, log_whole=b'saved ' + number.encode() in text('log.txt'),
                    mounts_same=mounts() == before, notes=notes.split('\n')[:-1],
                    group=[(round((x - t) * 1000), names) for x, names in watch.seen])
@@ -99,4 +191,5 @@ def main_run(out, kind, arm, n):
 
 if sys.argv[1] == 'make': make()
 elif sys.argv[1] == 'away': away()
+elif sys.argv[1] == 'while': meanwhile(sys.argv[2])
 elif sys.argv[1] == 'run': main_run(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]))
