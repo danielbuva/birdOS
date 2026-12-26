@@ -691,12 +691,17 @@ static void pl_game_box_op(const int *o) {
     pl_put_game(slot, o[2] + (int)(o[16] * (s64)(o[4] - w) / 256) + w / 2, o[3] + (int)(o[17] * (s64)(o[5] - h) / 256) + h / 2, 256, o[6], (u32)o[7] + 1U);
 }
 
+static void pl_key_dot(int x, int y, int w, int h, u32 tone) { pl_fill(x, y, w, h, 0, tone); }
 /* A round button with its letter cut out. */
 static void pl_button(const struct pl_font *font, int x, int y, int size, char letter, u32 tone) {
-    char text[2] = {letter, 0};
+    const char key[2] = {letter, 0};
+    const char *text = bird_key_mark(key);
+    tone = (bird_key_fill(key, tone) & 0xffffffU) | (tone & 0xff000000U);
     u32 c = tone, light = ((c >> 16 & 255U) * 3U + (c >> 8 & 255U) * 6U + (c & 255U)) / 10U;
     pl_fill(x, y, size, size, size / 2, tone);
     (void)pl_say(font, x + (size - pl_width(font, text)) / 2, pl_base(font, y, size), text, 0, (light > 110U ? 0x101014U : 0xffffffU) | (tone & 0xff000000U), size, 0);
+    bird_key_over(key, x + size / 2, y + size / 2, size,
+                  ((light > 110U ? 0x101014U : 0xffffffU) | (tone & 0xff000000U)), pl_key_dot);
 }
 
 static void pl_help(const int *o) {

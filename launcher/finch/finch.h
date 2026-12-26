@@ -1074,6 +1074,7 @@ static void fn_side(void) {
     fn_battery(618, 46);
 }
 
+static void fn_dot(int x, int y, int w, int h, u32 tone) { fn_box(x, y, w, h, tone, 256U); }
 /* ---- what the buttons do ---- */
 
 static int fn_hint(int right, const char *button, const char *word) {
@@ -1084,8 +1085,9 @@ static int fn_hint(int right, const char *button, const char *word) {
     right -= width;
     (void)fn_text(&fn_small, right, 460, name, 0xffffffU, width + 4);
     right -= pill + 7;
-    fn_round(right, 448, pill, 24, 12, FN_CREAM, 256U);
-    fn_middle(&fn_small, right + pill / 2, 460, button, FN_INK, pill);
+    fn_round(right, 448, pill, 24, 12, bird_key_fill(button, FN_CREAM), 256U);
+    fn_middle(&fn_small, right + pill / 2, 460, bird_key_mark(button), bird_key_ink(button, FN_INK), pill);
+    bird_key_over(button, right + pill / 2, 460, 22, bird_key_ink(button, FN_INK), fn_dot);
     return right - 18;
 }
 
@@ -1094,8 +1096,9 @@ static int fn_hint_left(int x, const char *button, const char *word) {
     const char *name = fn_case(word, title, sizeof(title), 1);
     int pill = fn_width(&fn_small, button) + 16;
     if (pill < 24) pill = 24;
-    fn_round(x, 448, pill, 24, 12, FN_CREAM, 256U);
-    fn_middle(&fn_small, x + pill / 2, 460, button, FN_INK, pill);
+    fn_round(x, 448, pill, 24, 12, bird_key_fill(button, FN_CREAM), 256U);
+    fn_middle(&fn_small, x + pill / 2, 460, bird_key_mark(button), bird_key_ink(button, FN_INK), pill);
+    bird_key_over(button, x + pill / 2, 460, 22, bird_key_ink(button, FN_INK), fn_dot);
     return fn_text(&fn_small, x + pill + 7, 460, name, 0xffffffU, 130) + 20;
 }
 

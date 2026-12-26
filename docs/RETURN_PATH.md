@@ -367,7 +367,8 @@ measure what is left first.
 
 ## Who is asked
 
-Read from the sources of PortMaster's helpers and of its 1,603 start scripts, 2026-12-26. In no build yet, and not tried on a unit.
+Read from the sources of PortMaster's helpers and of its 1,603 start scripts, 2026-12-26. In no build yet. Tried on C the same day with
+build 21 and the two changed files, mounted from memory ([`run.sh closing`](../tools/a53/gaming-trial/README.md)).
 
 **What PortMaster does.** `gptokeyb` turns the pad into keys and also ends the game on Select + Start. The older one (1,411 scripts) sends TERM to every
 process whose command line has the game's name, sleeps for 3 s without looking, and then kills what is left. `gptokeyb2` (183 scripts) sends KILL at once, so
@@ -389,6 +390,22 @@ the game gets no chance to save. birdOS answers the same buttons itself, so a po
    What is still there two seconds after the game has gone, and writes nothing, is asked as well.
 4. Force comes after four seconds, as before, but not while the game still writes to the card (`write_bytes` in `/proc/PID/io`), up to 20 seconds.
    Only emulators with a sign of their own had that until now.
+
+**On C.** Three ports of our own, one for each helper, save in their last second and take 1.1 to 1.4 s for it. Two real ones, 6 Feet Under and A Tower
+in the Forest, were timed only. Milliseconds from Select + Start to the usable menu:
+
+| Port | Before | Now | Closes, before and now | The save before | The save now |
+| --- | ---: | ---: | ---: | --- | --- |
+| `tee` only | 172 to 242 | 1,700 to 1,937 | 6, 6 | lost in all | whole in all |
+| `gptokeyb` | 3,153 to 3,189 | 1,710 to 1,762 | 9, 6 | lost in all | whole in all |
+| `gptokeyb2` | 1,135 to 1,186 | 1,679 to 1,759 | 9, 6 | lost in all | whole in all |
+| 6 Feet Under | 3,161 to 3,190 | 448 to 470 | 6, 6 | not tried | not tried |
+| A Tower in the Forest | 3,168 to 3,193 | 721 to 761 | 6, 6 | not tried | not tried |
+
+In all 18 the script also ran to its end, the log was whole and the mounts were as before; in all 24 before, none of that, and A Tower in the Forest
+left its runtime mounted. The game was asked once each time. What was left in 21: 130 to 150 ms of small commands in `runemu.sh` after the port's own script,
+then 130 ms (6 Feet Under) to 380 ms (A Tower in the Forest) between the empty group and the menu. The first of these is gone from build 22 on: there a
+port starts without `runemu.sh` ([bird-port-ready.h](../tools/system/bird-port-ready.h)), which runs 65 small programs for one port, counted on a computer.
 
 For RetroArch nothing changes: one process, one signal, one `readlink` more. DS games had the same second order to kill (`-sudokill drastic`), but the end of
 our start script removed the helper first, so it never came through in 13 exits on C. Now it can't.
@@ -449,6 +466,4 @@ our start script removed the helper first, so it never came through in 13 exits 
     build before. Then five exits each after `echo never >/sys/kernel/mm/transparent_hugepage/enabled`, and `madvise` to put it back: that
     shows what the large pages do. They must not make a single exit slower than the old range, which could happen when memory is in pieces: try it after an hour
     of play too. Resume must continue at the last picture every time.
-12. **Ports**, each left with Select + Start one second after its own save: one that prints while it saves, one with `gptokeyb2`, one with a display program of its
-    own. The save must be whole, the port's `log.txt` must go on past the request, `/proc/mounts` must be as before the start, and the exit log must not say
-    `action=kill`. Time the chord to the menu against the build before ([`run.sh port`](../tools/a53/gaming-trial/README.md)): the start script's rest is new in it.
+12. **Ports**: done on C, [above](#who-is-asked). Left: a port with a display program of its own, and one real port played, saved and left by a person.
