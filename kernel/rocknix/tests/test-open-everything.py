@@ -227,7 +227,7 @@ with tempfile.TemporaryDirectory(prefix="bird-open.") as tmp:
     backup = card.top / "storage/.config/drastic/backup"
     backup.parent.mkdir(parents=True, exist_ok=True)
     backup.symlink_to(card.top / "storage/roms/NDS")
-    play("/storage/.config/drastic/backup")
+    play()              # a link to the usual folder is that folder (bird-ds-saves.h)
     backup.unlink()
     card.put("storage/.config/drastic/backup/A Game.dsv", "old")
     play("/storage/.config/drastic/backup")
