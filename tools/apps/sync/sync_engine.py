@@ -476,8 +476,13 @@ class Card:
                     # A save that was cut off is half new until PPSSPP finishes it from this
                     # note (bird-psp.h), over whatever is there then. A finished one is zeros.
                     note = self.data/self.at(PSP_SAVES)/".bird-save-note"
-                    ios.check(not os.path.lexists(note) or not any(note.read_bytes()[:8]),
-                              "A PSP game was cut off while it saved. Start any PSP game, that finishes the save")
+                    if os.path.lexists(note):
+                        with open(note, "rb") as file:
+                            begun = any(file.read(8))
+                        # It is written once more, beside what is there.
+                        full = shutil.disk_usage(note.parent).free < note.stat().st_size + (1 << 20)
+                        ios.check(not begun, "The card is full. Free some space, then start any PSP game to finish the save."
+                                  if full else "A PSP game was cut off while it saved. Start any PSP game to finish the save.")
             except (OSError, ValueError) as error:
                 why = str(error)
             if folder not in OTHERS:
@@ -759,7 +764,8 @@ class Card:
             if playing(self.run, self.own) or self.copying():
                 raise Busy
             self.unfinished()
-            ios.check(not self.shut(item.system), self.shut(item.system))
+            self.trouble.pop(item.system, None)         # a game may have been cut off since the sync began
+            ios.check(not self.shut(item.system), self.trouble.get(item.system))
             before = item.here
             if self.look(item).here != before:
                 raise Busy

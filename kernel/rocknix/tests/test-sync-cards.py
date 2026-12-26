@@ -372,9 +372,17 @@ class Ways(Handhelds):
         self.assertEqual(self.names(result)[:3], [[], [], []])
         self.assertIn("Start any PSP game", result.failed[0][1])
         self.assertEqual(self.files(one, "ULUS10064DATA00"), half)
+        with mock.patch.object(shutil, "disk_usage", return_value=mock.Mock(free=1000)):
+            self.assertIn("The card is full", self.go(one).failed[0][1])
+        # The game was cut off while the sync already ran.
+        cut = note.read_bytes()
+        note.unlink()
         card = self.again(one)
+        item = card.look(card.item(RALLY, ".zip"))
+        self.assertIsNone(card.shut("PSP"))
+        note.write_bytes(cut)
         with self.assertRaises(ValueError):
-            card.replace(card.look(card.item(RALLY, ".zip")), self.lab.files["/birdOS/saves/PSP/ULUS10064.zip"], 1e9)
+            card.replace(item, self.lab.files["/birdOS/saves/PSP/ULUS10064.zip"], 1e9)
         self.assertEqual(self.files(one, "ULUS10064DATA00"), half)
         # A finished one that could not be removed says nothing. Both were played: it asks.
         note.write_bytes(bytes(8) + b"the rest")
