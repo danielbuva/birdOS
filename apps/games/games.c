@@ -18,19 +18,24 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define MAX_GAMES 1000
-#define MAX_SYSTEMS 24
+/* The package already knows which systems and games it offers. Offsets
+ * keep the loader from having to fix up pointers for every game. */
+struct shelf { const char *system; int first, count; };
+struct entry { unsigned file, size, sha256, license, title, author, url, member; };
+#include "games-catalog.h"
+static bool here[MAX_SHELF];
 
 struct game {
-    char *system, *file, *size, *sha256, *license, *title, *author, *url, *member;
-    bool here;
+    const char *system, *file, *size, *sha256, *license, *title, *author, *url, *member;
 };
-static struct game games[MAX_GAMES];
-static int total;
 
-struct shelf { const char *system; int first, count; };
-static struct shelf shelves[MAX_SYSTEMS];
-static int shelf_count;
+static struct game game_at(const struct shelf *shelf, int row)
+{
+    const struct entry *e = &entries[shelf->first + row];
+    return (struct game){ shelf->system, words + e->file, words + e->size, words + e->sha256,
+                         words + e->license, words + e->title, words + e->author, words + e->url,
+                         words + e->member };
+}
 
 static const char *roms, *changed;
 
@@ -50,41 +55,6 @@ static const char *names(const char *system)
         if (!strcmp(system, known[i][0]))
             return known[i][1];
     return system;
-}
-
-/* One line a game, tabs between, sorted by system. */
-static bool load(const char *path)
-{
-    static char text[1 << 19];
-    FILE *file = fopen(path, "re");
-    if (!file)
-        return false;
-    size_t n = fread(text, 1, sizeof(text) - 1, file);
-    fclose(file);
-    text[n] = 0;
-    char *rest = text;
-    for (char *line; total < MAX_GAMES && (line = strsep(&rest, "\n"));) {
-        struct game *g = &games[total];
-        char **field[] = { &g->system, &g->file, &g->size, &g->sha256, &g->license,
-                           &g->title, &g->author, &g->url, &g->member };
-        size_t i = 0;
-        if (!*line || *line == '#')
-            continue;
-        for (; i < sizeof(field) / sizeof(*field) && line; i++)
-            *field[i] = strsep(&line, "\t");
-        /* A name is a file in its folder, never a way out of it. */
-        if (i < sizeof(field) / sizeof(*field) || strchr(g->system, '/') || *g->system == '.' ||
-            strchr(g->file, '/') || *g->file == '.' || !*g->file)
-            continue;
-        if (!shelf_count || strcmp(shelves[shelf_count - 1].system, g->system)) {
-            if (shelf_count == MAX_SYSTEMS)
-                break;
-            shelves[shelf_count++] = (struct shelf){ g->system, total, 0 };
-        }
-        shelves[shelf_count - 1].count++;
-        total++;
-    }
-    return total > 0;
 }
 
 static void target(const struct game *g, char *path, size_t size, const char *suffix)
@@ -221,7 +191,7 @@ static int unpack(const char *archive, const char *member, const char *path)
 }
 
 /* Fetch, check, then give it its name. NULL: on the card. */
-static const char *fetch(struct game *g)
+static const char *fetch(const struct game *g, int row)
 {
     char folder[600], path[600], part[620], archive[620];
     const char *wrong = online();
@@ -267,7 +237,7 @@ static const char *fetch(struct game *g)
         unlink(part);
         return "Couldn't write to the card";
     }
-    g->here = true;
+    here[row] = true;
     if (changed) {
         int mark = open(changed, O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
         if (mark >= 0)
@@ -294,28 +264,32 @@ static const char *shelf_value(void *data, int row)
 
 static const char *game_label(void *data, int row)
 {
-    return games[((struct shelf *)data)->first + row].title;
+    const struct shelf *shelf = data;
+    return words + entries[shelf->first + row].title;
 }
 
 static const char *game_value(void *data, int row)
 {
-    return games[((struct shelf *)data)->first + row].here ? "ON CARD" : NULL;
+    (void)data;
+    return here[row] ? "ON CARD" : NULL;
 }
 
-static void shelf_screen(struct shelf *shelf)
+static void shelf_screen(struct shelf shelf)
 {
-    struct kit_list list = { .count = shelf->count, .label = game_label, .value = game_value,
-                             .data = shelf };
-    for (int i = 0; i < shelf->count; i++)
-        games[shelf->first + i].here = present(&games[shelf->first + i]);
+    struct kit_list list = { .count = shelf.count, .label = game_label, .value = game_value,
+                             .data = &shelf };
+    for (int i = 0; i < shelf.count; i++) {
+        struct game g = game_at(&shelf, i);
+        here[i] = present(&g);
+    }
     const char *note = NULL;
     for (;;) {
-        struct game *g = &games[shelf->first + list.selected];
+        struct game g = game_at(&shelf, list.selected);
         char by[200];
-        snprintf(by, sizeof(by), "%s%s%s", g->author, strcmp(g->author, "-") ? ", " : "", g->license);
-        kit_page(names(shelf->system));
+        snprintf(by, sizeof(by), "%s%s%s", g.author, strcmp(g.author, "-") ? ", " : "", g.license);
+        kit_page(names(shelf.system));
         kit_list_draw(&list);
-        kit_status(note ? note : strcmp(g->author, "-") ? by : g->license);
+        kit_status(note ? note : strcmp(g.author, "-") ? by : g.license);
         kit_help("A GET   X GET ALL   B BACK");
         struct kit_event event = kit_wait_press(-1);
         if (kit_list_event(&list, event)) {
@@ -327,16 +301,20 @@ static void shelf_screen(struct shelf *shelf)
         if (event.type != KIT_PRESS)
             continue;
         if (event.code == KIT_A) {
-            note = g->here ? "Already on your card" : fetch(g);
+            note = here[list.selected] ? "Already on your card" : fetch(&g, list.selected);
             if (!note)
                 note = "Saved. Find it in Play";
         } else if (event.code == KIT_X &&
                    kit_confirm("GET ALL", "Download every game of this system?", "GET", "NO")) {
             int got = 0;
             note = NULL;
-            for (int i = 0; i < shelf->count && !note; i++)
-                if (!games[shelf->first + i].here && !(note = fetch(&games[shelf->first + i])))
+            for (int i = 0; i < shelf.count && !note; i++) {
+                if (here[i])
+                    continue;
+                struct game item = game_at(&shelf, i);
+                if (!(note = fetch(&item, i)))
                     got++;
+            }
             static char text[80];
             if (!note) {
                 snprintf(text, sizeof(text), "%d saved. They are in Play", got);
@@ -350,14 +328,14 @@ int main(void)
 {
     roms = getenv("BIRD_ROMS");
     changed = getenv("BIRD_CHANGED");
-    if (!roms || !kit_open(0))
+    if (!kit_open(0))
         return 1;
-    if (!load("catalog.tsv")) {
-        kit_message("FREE GAMES", "The list of games is missing.");
+    if (!roms || !*roms) {
+        kit_message("FREE GAMES", "Couldn't write to the card");
         kit_close();
         return 1;
     }
-    struct kit_list list = { .count = shelf_count, .label = shelf_label, .value = shelf_value };
+    struct kit_list list = { .count = sizeof(shelves) / sizeof(*shelves), .label = shelf_label, .value = shelf_value };
     for (;;) {
         kit_page("FREE GAMES");
         kit_list_draw(&list);
@@ -369,7 +347,7 @@ int main(void)
         if (event.type == KIT_QUIT || (event.type == KIT_PRESS && event.code == KIT_B))
             break;
         if (event.type == KIT_PRESS && event.code == KIT_A)
-            shelf_screen(&shelves[list.selected]);
+            shelf_screen(shelves[list.selected]);
     }
     char leftover[600];
     snprintf(leftover, sizeof(leftover), "%s/.games-download", roms);

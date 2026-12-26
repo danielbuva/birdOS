@@ -3,6 +3,12 @@
 Settings > Games > FREE GAMES. Pick a system, then a game, and A puts it on the card. X gets every game
 of that system. The game is then in Play like any other.
 
+`pack.py` turns `catalog.tsv` into a temporary C header when the package is
+built. The first screen reads the system names and counts from that table.
+The game details stay in the program file until you open a system. Only the
+marks for games already on the card need room to change, one byte per game
+in the largest list.
+
 330 games on 2026-12-24, from collections whose terms allow handing them out:
 
 | System | Games | From | Terms |

@@ -13,6 +13,10 @@ import time
 
 ROOT = Path(__file__).resolve().parents[3]
 APP = ROOT/"apps/games"
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("games_pack", APP/"pack.py")
+pack = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pack)
 
 # The list itself: known systems, one file each, https, a sum and a license.
 rows = [x.split("\t") for x in (APP/"catalog.tsv").read_text().splitlines() if not x.startswith("#")]
@@ -26,6 +30,25 @@ for system, name, size, sha, license_, title, author, url, member in rows:
     seen.add((system, name.lower()))
 assert rows == sorted(rows, key=lambda r: r[0]), "systems must be together"
 
+# Rebuild the rows from the exact bytes and offsets that go into the program.
+shelves, entries, words = pack.pack((APP/"catalog.tsv").read_bytes())
+rebuilt = []
+for system, first, count in shelves:
+    assert first == len(rebuilt)
+    for offsets in entries[first:first + count]:
+        rebuilt.append([system.decode(), *(words[o:words.index(0, o)].decode() for o in offsets)])
+assert rebuilt == rows
+one = b"GB\tExample.gb\t5\tchecksum\tMIT\tTitle\t-\turl\t-\n"
+bad = [b"", b"GB\tExample\n", one.replace(b"Example", b"../Example"),
+       one.replace(b"GB", b".hidden"), one.replace(b"Example.gb", b""), one.replace(b"GB", b"a/b")]
+assert pack.pack(b"".join(bad) + one) == pack.pack(one)
+for data in (b"".join(bad), b"\0" + one, one * 1001, b" " * (1 << 19)):
+    try:
+        pack.pack(data)
+    except ValueError:
+        continue
+    raise AssertionError("the package accepted a missing or invalid list")
+
 if sys.platform != "linux" or not shutil.which("cc") or not shutil.which("curl"):
     print("PASS the list of free games\nskip - running the app needs Linux, a C compiler and curl")
     raise SystemExit
@@ -35,16 +58,24 @@ kit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(kit)
 with tempfile.TemporaryDirectory() as temp:
     temp = Path(temp)
-    subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", ROOT/"apps/kit",
-                    "-I", ROOT/"launcher", "-o", temp/"games", APP/"games.c", ROOT/"apps/kit/bird-kit.c",
-                    ROOT/"apps/kit/qrcodegen.c"], check=True)
+
+    def build(text):
+        catalog = temp/"catalog.tsv"
+        catalog.write_text(text)
+        with (temp/"games-catalog.h").open("w") as header:
+            subprocess.run([sys.executable, "-B", APP/"pack.py", catalog], stdout=header, check=True)
+        catalog.unlink()
+        subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", temp,
+                        "-I", ROOT/"apps/kit", "-I", ROOT/"launcher", "-o", temp/"games",
+                        APP/"games.c", ROOT/"apps/kit/bird-kit.c", ROOT/"apps/kit/qrcodegen.c"], check=True)
+
     (temp/"good.gb").write_bytes(b"a game" * 100)
     (temp/"bad.gb").write_bytes(b"not what was listed")
     good = hashlib.sha256((temp/"good.gb").read_bytes()).hexdigest()
     line = lambda name, file: "\t".join(("GB", name, "600", good, "MIT", name[:-3], "someone",
                                          (temp/file).as_uri(), "-"))
-    (temp/"catalog.tsv").write_text("\n".join((line("Good.gb", "good.gb"), line("Other.gb", "bad.gb"),
-                                                line("../Out.gb", "good.gb"))) + "\n")
+    build("\n".join((line("Good.gb", "good.gb"), line("Other.gb", "bad.gb"), line("../Out.gb", "good.gb"),
+                     line("Next.gbc", "good.gb").replace("GB\t", "GBC\t"))) + "\n")
     roms, changed = temp/"ROMS", temp/"changed"
     app = kit.App([temp/"games"], cwd=temp, env={
         "BIRD_ROMS": str(roms), "BIRD_CHANGED": str(changed), "BIRD_GAMES_ONLINE": "1"})
@@ -62,11 +93,20 @@ with tempfile.TemporaryDirectory() as temp:
     assert (roms/"GB/Good.gb").read_bytes() == (temp/"good.gb").read_bytes() and changed.exists()
     app.press("down", settle=0.3)
     app.press("a", settle=1.0)
+    # Switching systems must not carry the first row's ON CARD mark across.
+    for button in ("b", "down", "a", "a"):
+        app.press(button, settle=0.3)
+    wait(lambda: (roms/"GBC/Next.gbc").exists())
     for button in ("b", "b"):
         app.press(button, settle=0.3)
     assert app.end() == 0
-    assert sorted(p.name for p in roms.rglob("*") if p.is_file()) == ["Good.gb"]
+    assert sorted(p.name for p in roms.rglob("*") if p.is_file()) == ["Good.gb", "Next.gbc"]
     assert not (temp/"Out.gb").exists()
+
+    app = kit.App([temp/"games"], cwd=temp, env={"BIRD_ROMS": ""})
+    wait(lambda: any(app.pixels()))
+    app.press("b")
+    assert app.end() == 1
 
     # A full card says so, not that the download failed. Needs a mount.
     full = temp/"full"
@@ -75,13 +115,10 @@ with tempfile.TemporaryDirectory() as temp:
                       capture_output=True).returncode == 0:
         try:
             (temp/"big.gb").write_bytes(b"x" * 100000)
-            (temp/"catalog.tsv").write_text("\t".join(("GB", "Big.gb", "100000",
-                hashlib.sha256((temp/"big.gb").read_bytes()).hexdigest(), "MIT", "Big", "someone",
-                (temp/"big.gb").as_uri(), "-")) + "\n")
             shots = []
             for name, folder, url in (("full", full, (temp/"big.gb").as_uri()),
                                       ("failed", temp/"other", (temp/"gone.gb").as_uri())):
-                (temp/"catalog.tsv").write_text("\t".join(("GB", "Big.gb", "100000",
+                build("\t".join(("GB", "Big.gb", "100000",
                     hashlib.sha256((temp/"big.gb").read_bytes()).hexdigest(), "MIT", "Big",
                     "someone", url, "-")) + "\n")
                 app = kit.App([temp/"games"], cwd=temp, env={
