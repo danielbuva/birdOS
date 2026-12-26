@@ -15,7 +15,7 @@ CHANGED 2026-12-26 after the first try: both emulators now start from ONE mGBA p
 - Run `python3 late.py GBA=off,arqgba,arqgba,off > cores.jsonl`. Check that shot pictures of both show the same screen.
 
 1. `bash shadow.sh on`, `bash lab.sh on`, `echo probe2.so > mode` (as the B6 trial is run, under quiet.sh).
-2. `python3 late.py cores >> cores.jsonl` (about 15 min: 4 launches and 1 to 2 fixture launches a game).
+2. `python3 late.py GBA=off,arqgba,arqgba,off >> cores.jsonl` (about 15 min: 4 launches and 1 to 2 fixture launches a game).
    Look at shot-GBA / shot-CASTLE after the prep launches: both cores must have reached the same scene.
 3. NOT NOW (nobody can pull the cable before January). Battery: `sh power-cores.sh` (needs shadow still on and step 2 done). Someone pulls the cable once. About 20 min.
 4. Send back cores.jsonl, the power/ folder and the shots. `bash lab.sh off`, `bash shadow.sh off`.
