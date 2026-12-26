@@ -743,6 +743,78 @@ def test_screens():
     assert card.queue() == kept
     assert len(set(seen.values())) == len(seen), "two screens look the same"
 
+    # The order on disk may change. Keep the same titles, sort order and
+    # achievement lists when there are enough games to grow the table.
+    card = Card("local")
+    (card.home / "on").write_text("Local\t0\t4\n")
+    (card.home / "sets").mkdir()
+    (card.home / "sets" / f"{0:032x}.json").write_text(json.dumps(site.sets(7)))
+    (card.home / "sets" / f"{1:032x}.json").write_text("{")
+    lines = [f"{card.roms}/GB/Sample {n:02}.gb\t1\t0\t{n:032x}\t{7 + n}\t4\t0\n" for n in range(40)]
+    for order in ("in-order", "reversed"):
+        (card.home / "games").write_text("".join(lines) + "ignored\t0\t0\tx\t0\t0\t0\n")
+        app = App([str(work / "achievements")], env=card.env)
+        shot(order + "-home")
+        app.press("down")
+        app.press("a")
+        shot(order + "-list")
+        app.press("a")
+        shot(order + "-first")
+        app.press("b")
+        app.press("down")
+        app.press("a")
+        shot(order + "-damaged")
+        for key in "bbb":
+            app.press(key)
+        assert app.end(5) == 0
+        lines.reverse()
+    for page in ("home", "list", "first", "damaged"):
+        assert seen["in-order-" + page] == seen["reversed-" + page], page
+
+    # An unreadable queue gives a message and still lets us leave.
+    os.mkfifo(card.home / "queue")
+    app = App([str(work / "achievements")], env=card.env)
+    shot("queue-error")
+    assert seen["queue-error"] != seen["in-order-home"]
+    app.press("b")
+    shot("queue-back")
+    assert seen["queue-back"] == seen["in-order-home"]
+    app.press("b")
+    assert app.end(5) == 0
+    (card.home / "queue").unlink()
+
+    # An absent file is normal. A file that cannot be read must not look
+    # like a signed-out account or an empty list.
+    for name, limit in (("on", 256), ("games", 16 << 20)):
+        path = card.home / name
+        original = path.read_bytes()
+        path.unlink()
+        app = App([str(work / "achievements")], env=card.env)
+        shot("missing-" + name)
+        app.press("b")
+        assert app.end(5) == 0
+        assert last != seen["queue-error"]
+        assert (last == seen["first"]) == (name == "on")
+        for kind in ("directory", "pipe", "large"):
+            if kind == "directory":
+                path.mkdir()
+            elif kind == "pipe":
+                os.mkfifo(path)
+            else:
+                with path.open("wb") as f:
+                    f.truncate(limit + 1)
+            last = b""
+            app = App([str(work / "achievements")], env=card.env)
+            shot(kind + "-" + name)
+            app.press("b")
+            assert app.end(5) == 0
+            assert last == seen["queue-error"], (kind, name)
+            if kind == "directory":
+                path.rmdir()
+            else:
+                path.unlink()
+        path.write_bytes(original)
+
 
 BORN = 1797984000
 try:

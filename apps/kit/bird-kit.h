@@ -136,6 +136,10 @@ void kit_image(int x, int y, int w, int h, const uint32_t *pixels, int stride, i
 /* True if it fitted. Black on white with its quiet border, size pixels wide. */
 bool kit_qr(int x, int y, int size, const char *text);
 uint32_t *kit_canvas(void);     /* KIT_W * KIT_H, for your own drawing... */
+/* For drawing just these rows. As wide as the canvas, beginning at row y.
+ * Finish writing and call kit_changed before drawing with the kit again.
+ * NULL for an empty band or one outside the screen. */
+uint32_t *kit_rows(int y, int height);
 void kit_changed(int x, int y, int w, int h); /* ...then say where */
 
 /* ---- The usual screen ---- */

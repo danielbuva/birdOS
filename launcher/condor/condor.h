@@ -594,7 +594,7 @@ static void condor_typing(void) {
 /* A game's or a system's emulator and power: two halves. */
 static void condor_choices(u32 colour) {
     const char *note = choices_note();
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = CONDOR_HEAD + 6 + (int)row * 172, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 back = lit ? colour : CONDOR_BLACK;

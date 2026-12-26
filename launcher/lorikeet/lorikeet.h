@@ -655,7 +655,7 @@ static void lo_choose(u32 colour) {
     u32 ink = lo_ink_on(colour);
     const char *note = choices_note();
     lo_fill(0, LO_TOP, LO_W, LO_FOOT - LO_TOP, colour);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = LO_TOP + 16 + (int)row * 140, lit = row == selection, fixed = !row && !choices.emulators;
         u32 back = lit ? ink : lo_mix(colour, LO_DARK, 40U);
         u32 tone = lit ? colour : ink;
