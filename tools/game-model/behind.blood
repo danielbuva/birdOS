@@ -1,0 +1,359 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// **A design, not built (2026-12-26).** The menu comes back at once while the game closes behind it, and one
+/// action that would harm its save waits. Its rules are what the code has to keep.
+///
+/// Three games: 1 needs the memory or the graphics chip until it is gone, 2 needs neither, 3 holds the screen itself
+/// until it is gone (a port without the kiosk).
+namespace game
+
+pub const NOTHING: u8 = 0u8
+/// 1 to 3: that game is to start.
+pub const DELETES: u8 = 4u8     // game 1 with its saves
+pub const SWITCHES: u8 = 5u8    // another player
+pub const UPDATES: u8 = 6u8
+pub const TURNS_OFF: u8 = 7u8   // or restarts
+pub const SLEEPS: u8 = 8u8
+
+pub const ENDS: u8 = 1u8        // its programs still run
+pub const SAVES: u8 = 2u8       // they are gone, the writer has its save
+pub const IN_MEMORY: u8 = 3u8     // the card didn't take it: it is in memory, and nobody was told
+
+/// A game that was left.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Left {
+    pub game: u8,
+    pub phase: u8,
+    /// It writes a file of its own right now.
+    pub writes: bool,
+    /// 0: it works and will end. 1: it stands still for good. 2: it is busy for good.
+    pub ill: u8,
+    /// The first limit has passed, and the last.
+    pub limit: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct B {
+    /// The game on the screen, 0: none.
+    pub plays: u8,
+    pub menu: bool,
+    pub last: Left,
+    pub before: Left,
+    pub waits: u8,
+    pub player: u8,
+    /// The lid is closed.
+    pub shut: bool,
+    /// An empty battery or 15 minutes asleep: nobody is there to be asked.
+    pub must: bool,
+    /// The supervisor started again and knows of no game that was left.
+    pub forgot: bool,
+    pub off: bool,
+    pub wrong: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum BA {
+    Pick { what: u8 },
+    Cancel, Read, Go, Leave, PressBehind,
+    Write { late: bool }, Written { late: bool }, HangsStill { late: bool }, HangsBusy { late: bool },
+    First { late: bool }, Final { late: bool }, Force { late: bool }, Ended { late: bool }, Handed { late: bool },
+    OnCard { late: bool }, Refuses { late: bool },
+    Shut, Unshut, Must, OwnerDies,
+}
+
+@derive(Copy)
+pub struct Behind {
+    /// The same game waits until its save is on the card, not only until its programs are gone.
+    pub same_waits: bool = true,
+    /// Another game waits while one that is closing has the memory or the graphics chip.
+    pub room_waits: bool = true,
+    /// Everything that touches saves looks at every game that was left, not only at the last one.
+    pub all_left: bool = true,
+    /// Off, sleep, update and another player wait for the save.
+    pub risky_wait: bool = true,
+    /// The game that was left has no buttons any more before the menu shows.
+    pub no_buttons: bool = true,
+    /// The menu waits for a port that drives the panel itself.
+    pub panel_waits: bool = true,
+    /// Before the last limit only a game that neither writes nor uses the processor is ended by force.
+    pub sees_work: bool = true,
+    /// Whatever it does, after the last limit it is ended.
+    pub last_limit: bool = true,
+    /// A refused save drops what waits and is shown first.
+    pub stops_on_failure: bool = true,
+    /// But not a power off that nobody is there to confirm. It copies what is in memory to the card first.
+    pub off_goes_on: bool = true,
+    /// A closed lid freezes neither the game that is closing nor its writer.
+    pub lid_spares: bool = true,
+    /// A supervisor that starts again looks for games that still close and for their saves.
+    pub finds: bool = true,
+}
+
+pub fn nobody_left() -> Left { Left { game: 0u8, phase: 0u8, writes: false, ill: 0u8, limit: 0u8 } }
+
+pub fn is_open(l: Left) -> bool { l.phase == ENDS || l.phase == SAVES }
+
+/// May this action begin? `m` says what is looked at, and with no rule left out this is what is right.
+pub fn is_clear(m: Behind, last: Left, before: Left, what: u8) -> bool {
+    let earlier = m.all_left && !one_clear(m, before, what)
+    one_clear(m, last, what) && !earlier
+}
+
+pub fn one_clear(m: Behind, l: Left, what: u8) -> bool {
+    if !is_open(l) { return true }
+    if what <= 3u8 || what == DELETES {
+        let game = if what == DELETES { 1u8 } else { what }
+        if l.game == game { return if m.same_waits { false } else { l.phase != ENDS } }
+        if what == DELETES { return true }
+        // Two games that hold the panel or the memory at once.
+        return !m.room_waits || l.phase != ENDS || l.game == 2u8
+    }
+    !m.risky_wait
+}
+
+/// What the owner sees after it started again without looking.
+pub fn sees(m: Behind, s: B) -> bool { m.finds || !s.forgot }
+
+pub fn at(s: B, late: bool) -> Left { if late { s.before } else { s.last } }
+
+pub fn put_left(s: B, late: bool, l: Left) -> B {
+    let t = s
+    if late { t.before = l } else { t.last = l }
+    t
+}
+
+/// The save of this game is done, one way or the other.
+pub fn settled(m: Behind, s: B, late: bool, good: bool) -> B {
+    let l = at(s, late)
+    if good { return put_left(s, late, nobody_left()) }
+    l.phase = IN_MEMORY
+    l.writes = false
+    l.ill = 0u8
+    l.limit = 0u8
+    let t = put_left(s, late, l)
+    if m.stops_on_failure { t.waits = NOTHING }
+    t
+}
+
+pub fn can_begin(m: Behind, s: B) -> bool {
+    if s.waits == NOTHING || s.plays != 0u8 || !s.menu { return false }
+    if s.shut && s.waits <= 3u8 { return false }
+    // One game more that closes than there is room for here: the bound of this model.
+    if s.waits <= 3u8 && s.before.phase != 0u8 && s.last.phase != 0u8 { return false }
+    !sees(m, s) || is_clear(m, s.last, s.before, s.waits)
+}
+
+/// Can this game still get on without a person?
+pub fn frozen(m: Behind, s: B) -> bool { s.shut && !m.lid_spares }
+
+impl verify.Named<BA> for Behind {
+    fn action_name(_m: Self, a: BA) -> str {
+        match (a) {
+            BA.Pick { what } => match (what) {
+                1u8 => "chosen: game 1", 2u8 => "chosen: game 2", 3u8 => "chosen: game 3", 4u8 => "chosen: delete game 1",
+                5u8 => "chosen: another player", 6u8 => "chosen: the update", 7u8 => "chosen: power off", _ => "chosen: sleep",
+            },
+            BA.Cancel => "B takes it back",
+            BA.Read => "the message about the save is read",
+            BA.Go => "what waited begins",
+            BA.Leave => "the game is left",
+            BA.PressBehind => "a button is pressed in the menu",
+            BA.Write { late } => if late { "the earlier game writes" } else { "the game writes" },
+            BA.Written { late } => if late { "the earlier game has written" } else { "the game has written" },
+            BA.HangsStill { late } => if late { "the earlier game stands still for good" } else { "the game stands still for good" },
+            BA.HangsBusy { late } => if late { "the earlier game is busy for good" } else { "the game is busy for good" },
+            BA.First { late } => if late { "the earlier game's first limit" } else { "the first limit" },
+            BA.Final { late } => if late { "the earlier game's last limit" } else { "the last limit" },
+            BA.Force { late } => if late { "the earlier game is ended by force" } else { "it is ended by force" },
+            BA.Ended { late } => if late { "the earlier game ends, saved" } else { "it ends, saved" },
+            BA.Handed { late } => if late { "the earlier game ends, its save goes to the writer" } else { "it ends, its save goes to the writer" },
+            BA.OnCard { late } => if late { "the earlier game's save is on the card" } else { "the save is on the card" },
+            BA.Refuses { late } => if late { "the card refuses the earlier game's save" } else { "the card refuses the save" },
+            BA.Shut => "the lid closes",
+            BA.Unshut => "the lid opens",
+            BA.Must => "the battery is empty, or 15 minutes asleep",
+            BA.OwnerDies => "the supervisor starts again",
+        }
+    }
+}
+
+impl verify.Model<B, BA> for Behind {
+    fn init(_m: Self, mut out: Vec<B>) {
+        out.push(B { plays: 0u8, menu: true, last: nobody_left(), before: nobody_left(), waits: NOTHING, player: 1u8,
+            shut: false, must: false, forgot: false, off: false, wrong: 0u8 })
+    }
+
+    fn actions(m: Self, s: B, mut out: Vec<BA>) {
+        if s.off || s.wrong != 0u8 { return }
+        let told = s.last.phase != IN_MEMORY && s.before.phase != IN_MEMORY
+        if s.plays == 0u8 && s.menu && !s.shut && !s.must {
+            if told { for what in 1u8..9u8 { if what != s.waits { out.push(BA.Pick { what }) } } } else { out.push(BA.Read) }
+            if s.waits != NOTHING { out.push(BA.Cancel) }
+            if s.last.phase == ENDS || s.before.phase == ENDS { out.push(BA.PressBehind) }
+        }
+        if can_begin(m, s) { out.push(BA.Go) }
+        // Asleep with a game open: it is left for the power off.
+        if s.plays != 0u8 && (!s.shut || s.must) { out.push(BA.Leave) }
+        for late in [false, true] {
+            let l = at(s, late)
+            if l.phase == 0u8 || l.phase == IN_MEMORY || frozen(m, s) { continue }
+            if l.phase == SAVES {
+                out.push(BA.OnCard { late })
+                out.push(BA.Refuses { late })
+                continue
+            }
+            if l.ill != 1u8 {
+                if l.writes { out.push(BA.Written { late }) } else { out.push(BA.Write { late }) }
+            }
+            if l.ill == 0u8 {
+                if !l.writes {
+                    out.push(BA.Ended { late })
+                    out.push(BA.Handed { late })
+                }
+                if l.limit == 0u8 {
+                    if !l.writes { out.push(BA.HangsStill { late }) }
+                    out.push(BA.HangsBusy { late })
+                }
+            }
+            if l.limit == 0u8 { out.push(BA.First { late }) }
+            // The last limit is longer than any save takes.
+            if l.limit == 1u8 && l.ill != 0u8 { out.push(BA.Final { late }) }
+            if l.limit == 1u8 && (l.ill == 1u8 || !m.sees_work) { out.push(BA.Force { late }) }
+            if l.limit == 2u8 && (l.ill == 1u8 || m.last_limit) { out.push(BA.Force { late }) }
+        }
+        if s.shut { out.push(BA.Unshut) } else { out.push(BA.Shut) }
+        if !s.must { out.push(BA.Must) }
+        if !s.forgot { out.push(BA.OwnerDies) }
+    }
+
+    fn step(m: Self, s: B, a: BA) -> Option<B> {
+        let t = s
+        match (a) {
+            BA.Pick { what } => { t.waits = what },
+            BA.Cancel => { t.waits = NOTHING },
+            BA.Read => {
+                // The save stays in memory, and the person may start that game again to keep it (save-model).
+                if s.last.phase == IN_MEMORY { t.last = nobody_left() }
+                if s.before.phase == IN_MEMORY { t.before = nobody_left() }
+            },
+            BA.Go => {
+                let right = Behind {}
+                if !is_clear(right, s.last, s.before, s.waits) {
+                    t.wrong = if s.waits <= 3u8 {
+                        if s.last.game == s.waits && is_open(s.last) || s.before.game == s.waits && is_open(s.before) { 1u8 } else { 2u8 }
+                    } else { 2u8 + s.waits - 3u8 }
+                }
+                // What a person asked for doesn't go on over a message that nobody saw.
+                let untold = s.last.phase == IN_MEMORY || s.before.phase == IN_MEMORY
+                if untold && !s.must { t.wrong = 9u8 }
+                t.waits = NOTHING
+                if s.waits <= 3u8 {
+                    t.plays = s.waits
+                    t.menu = false
+                    if s.last.phase != 0u8 {
+                        t.before = s.last
+                        t.last = nobody_left()
+                    }
+                }
+                if s.waits == SWITCHES { t.player = 3u8 - s.player }
+                if s.waits == TURNS_OFF { t.off = true }
+            },
+            BA.Leave => {
+                t.last = Left { game: s.plays, phase: ENDS, writes: false, ill: 0u8, limit: 0u8 }
+                if s.last.phase != 0u8 { t.before = s.last }
+                t.plays = 0u8
+                t.menu = s.plays != 3u8 || !m.panel_waits
+                if s.plays == 3u8 && t.menu { t.wrong = 10u8 }
+                t.forgot = false
+                if s.must { t.waits = TURNS_OFF }
+            },
+            BA.PressBehind => { if !m.no_buttons { t.wrong = 11u8 } },
+            BA.Write { late } => {
+                let l = at(s, late)
+                l.writes = true
+                t = put_left(s, late, l)
+            },
+            BA.Written { late } => {
+                let l = at(s, late)
+                l.writes = false
+                t = put_left(s, late, l)
+            },
+            BA.HangsStill { late } => {
+                let l = at(s, late)
+                l.ill = 1u8
+                t = put_left(s, late, l)
+            },
+            BA.HangsBusy { late } => {
+                let l = at(s, late)
+                l.ill = 2u8
+                t = put_left(s, late, l)
+            },
+            BA.First { late } => {
+                let l = at(s, late)
+                l.limit = 1u8
+                t = put_left(s, late, l)
+            },
+            BA.Final { late } => {
+                let l = at(s, late)
+                l.limit = 2u8
+                t = put_left(s, late, l)
+            },
+            BA.Force { late } => {
+                if at(s, late).ill == 0u8 { t.wrong = 12u8 }
+                t = settled(m, t, late, false)
+                t.menu = t.menu || s.plays == 0u8
+            },
+            BA.Ended { late } => {
+                t = settled(m, s, late, true)
+                t.menu = t.menu || s.plays == 0u8
+            },
+            BA.Handed { late } => {
+                let l = at(s, late)
+                l.phase = SAVES
+                l.limit = 0u8
+                t = put_left(s, late, l)
+                t.menu = t.menu || s.plays == 0u8
+            },
+            BA.OnCard { late } => { t = settled(m, s, late, true) },
+            BA.Refuses { late } => { t = settled(m, s, late, false) },
+            BA.Shut => { t.shut = true },
+            BA.Unshut => { t.shut = false },
+            BA.Must => {
+                t.must = true
+                if s.plays == 0u8 { t.waits = TURNS_OFF }
+            },
+            BA.OwnerDies => {
+                t.waits = if s.must { TURNS_OFF } else { NOTHING }
+                t.forgot = s.last.phase != 0u8 || s.before.phase != 0u8
+                t.menu = s.plays == 0u8 && (s.menu || !m.finds)
+            },
+        }
+        if t.must && t.plays == 0u8 && m.off_goes_on { t.waits = TURNS_OFF }
+        if t.last.phase == 0u8 && t.before.phase == 0u8 { t.forgot = false }
+        .Some(t)
+    }
+
+    fn check(m: Self, s: B, mut broken: Vec<verify.FailureId>) {
+        if s.wrong == 1u8 { broken.push(rule("same", move "a game starts again before its save is on the card")) }
+        if s.wrong == 2u8 { broken.push(rule("room", move "a game starts while the one that closes has the memory, the chip or the panel")) }
+        if s.wrong == 3u8 { broken.push(rule("deleted", move "a game is deleted while it still saves")) }
+        if s.wrong == 4u8 { broken.push(rule("player", move "another player's folders come while a save is on its way")) }
+        if s.wrong == 5u8 { broken.push(rule("update", move "an update begins while a game still saves")) }
+        if s.wrong == 6u8 { broken.push(rule("cut", move "it switches off while a game still saves")) }
+        if s.wrong == 7u8 { broken.push(rule("asleep", move "it sleeps while a game still saves")) }
+        if s.wrong == 9u8 { broken.push(rule("untold", move "an action goes on over a save that failed, and nobody was told")) }
+        if s.wrong == 10u8 { broken.push(rule("panel", move "the menu draws while the game has the panel")) }
+        if s.wrong == 11u8 { broken.push(rule("buttons", move "a button for the menu reaches the game that closes")) }
+        if s.wrong == 12u8 { broken.push(rule("killed", move "a game that still worked was ended by force")) }
+        // Whatever happens, an empty battery and a closed lid end in a power off, and nothing waits for ever.
+        if s.off || s.wrong != 0u8 || s.plays != 0u8 { return }
+        let moves = can_begin(m, s)
+        for late in [false, true] {
+            let l = at(s, late)
+            if l.phase == SAVES && !frozen(m, s) { moves = true }
+            if l.phase == ENDS && !frozen(m, s) && (l.ill != 2u8 || l.limit < 2u8 || m.last_limit) { moves = true }
+        }
+        if s.must && !moves { broken.push(rule("for ever", move "it should switch off, and nothing happens any more")) }
+        if !s.menu && !moves && !s.shut { broken.push(rule("dark", move "no game and no menu")) }
+        if s.waits != NOTHING && !moves && !(s.shut && s.waits <= 3u8) { broken.push(rule("waits", move "an action waits for ever")) }
+    }
+}

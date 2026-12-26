@@ -44,10 +44,11 @@ if [[ -f $LAB/hold ]]; then exec sleep 20; fi
 exit 17
 """)
     executable(root / "mapper", """
-[[ $# == 4 && $1 == -sudokill && $2 == drastic && $3 == -c && $4 == drastic.gptk &&
+# It must not find what it would end DraStic with.
+[[ $PATH == /none && $# == 4 && $1 == -sudokill && $2 == drastic && $3 == -c && $4 == drastic.gptk &&
    $SDL_GAMECONTROLLERCONFIG_FILE == "$LAB/defaults/SDL-GameControllerDB/gamecontrollerdb.txt" ]] || exit 3
 echo "$$" >"$LAB/pid"
-exec sleep 20
+exec /bin/sleep 20
 """)
     settings = root / "system.cfg"
     base = ("global.hires_3d=1\nhires_3d=0\nthreaded_3d=0\nsystem.threaded_3d=1\n"
