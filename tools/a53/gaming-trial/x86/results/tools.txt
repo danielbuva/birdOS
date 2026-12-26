@@ -1,0 +1,148 @@
+7z-pack old exit 255 s 0.169 0.048 0.044
+box-tools.sh: line 7: /run/bird-lab/bt/x.7z: No such file or directory
+sum  0
+7z-unpack old exit 255 s 0.063 0.051 0.017
+cmp: /run/bird-lab/bt/o/b: No such file or directory
+whole 
+xdelta-pack old exit 0 s 2.695 2.358 0.320
+sum 8e9b95a69230
+xdelta-unpack old exit 0 s 0.746 0.554 0.175
+whole yes
+7z-bench old exit 255 s 0.064 0.047 0.021
+inno old exit 0 s 0.409 0.282 0.055
+innoextract 1.10-dev + 6e9e34e
+Extracts installers created by Inno Setup 1.2.10 to 6.3.3
+heat 47852
+7z-pack new exit 255 s 0.034 0.009 0.030
+box-tools.sh: line 7: /run/bird-lab/bt/x.7z: No such file or directory
+sum  0
+7z-unpack new exit 255 s 0.033 0.013 0.024
+cmp: /run/bird-lab/bt/o/b: No such file or directory
+whole 
+xdelta-pack new exit 0 s 2.575 2.220 0.322
+sum 8e9b95a69230
+xdelta-unpack new exit 0 s 0.632 0.431 0.195
+whole yes
+7z-bench new exit 255 s 0.033 0.018 0.020
+inno new exit 0 s 0.164 0.120 0.042
+innoextract 1.10-dev + 6e9e34e
+Extracts installers created by Inno Setup 1.2.10 to 6.3.3
+heat 47042
+7z-pack new exit 255 s 0.033 0.007 0.031
+box-tools.sh: line 7: /run/bird-lab/bt/x.7z: No such file or directory
+sum  0
+7z-unpack new exit 255 s 0.033 0.018 0.020
+cmp: /run/bird-lab/bt/o/b: No such file or directory
+whole 
+xdelta-pack new exit 0 s 2.508 2.176 0.322
+sum 8e9b95a69230
+xdelta-unpack new exit 0 s 0.630 0.418 0.207
+whole yes
+7z-bench new exit 255 s 0.033 0.022 0.015
+inno new exit 0 s 0.166 0.119 0.046
+innoextract 1.10-dev + 6e9e34e
+Extracts installers created by Inno Setup 1.2.10 to 6.3.3
+heat 46070
+7z-pack old exit 255 s 0.065 0.051 0.018
+box-tools.sh: line 7: /run/bird-lab/bt/x.7z: No such file or directory
+sum  0
+7z-unpack old exit 255 s 0.064 0.045 0.023
+cmp: /run/bird-lab/bt/o/b: No such file or directory
+whole 
+xdelta-pack old exit 0 s 2.652 2.328 0.308
+sum 8e9b95a69230
+xdelta-unpack old exit 0 s 0.728 0.526 0.198
+whole yes
+7z-bench old exit 255 s 0.063 0.059 0.009
+inno old exit 0 s 0.338 0.280 0.057
+innoextract 1.10-dev + 6e9e34e
+Extracts installers created by Inno Setup 1.2.10 to 6.3.3
+heat 46637
+7z-pack old exit 255 s 0.063 0.047 0.021
+box-tools.sh: line 7: /run/bird-lab/bt/x.7z: No such file or directory
+sum  0
+7z-unpack old exit 255 s 0.064 0.053 0.016
+cmp: /run/bird-lab/bt/o/b: No such file or directory
+whole 
+xdelta-pack old exit 0 s 2.645 2.326 0.309
+sum 8e9b95a69230
+xdelta-unpack old exit 0 s 0.731 0.546 0.180
+whole yes
+heat 46799
+7z-pack new exit 255 s 0.033 0.012 0.026
+box-tools.sh: line 7: /run/bird-lab/bt/x.7z: No such file or directory
+sum  0
+7z-unpack new exit 255 s 0.033 0.019 0.018
+cmp: /run/bird-lab/bt/o/b: No such file or directory
+whole 
+xdelta-pack new exit 0 s 2.513 2.203 0.298
+sum 8e9b95a69230
+xdelta-unpack new exit 0 s 0.634 0.445 0.184
+whole yes
+heat 46475
+7z-pack new exit 255 s 0.033 0.021 0.017
+box-tools.sh: line 7: /run/bird-lab/bt/x.7z: No such file or directory
+sum  0
+7z-unpack new exit 255 s 0.033 0.026 0.012
+cmp: /run/bird-lab/bt/o/b: No such file or directory
+whole 
+xdelta-pack new exit 0 s 2.516 2.183 0.317
+sum 8e9b95a69230
+xdelta-unpack new exit 0 s 0.630 0.458 0.167
+whole yes
+heat 46313
+7z-pack old exit 255 s 0.064 0.054 0.014
+box-tools.sh: line 7: /run/bird-lab/bt/x.7z: No such file or directory
+sum  0
+7z-unpack old exit 255 s 0.063 0.058 0.010
+cmp: /run/bird-lab/bt/o/b: No such file or directory
+whole 
+xdelta-pack old exit 0 s 2.652 2.321 0.316
+sum 8e9b95a69230
+xdelta-unpack old exit 0 s 0.735 0.520 0.208
+whole yes
+heat 46313
+7z-pack old exit 255 s 0.063 0.042 0.027
+box-tools.sh: line 7: /run/bird-lab/bt/x.7z: No such file or directory
+sum  0
+7z-unpack old exit 255 s 0.064 0.058 0.011
+cmp: /run/bird-lab/bt/o/b: No such file or directory
+whole 
+xdelta-pack old exit 0 s 2.652 2.318 0.318
+sum 8e9b95a69230
+xdelta-unpack old exit 0 s 0.744 0.529 0.201
+whole yes
+heat 46151
+7z-pack new exit 255 s 0.033 0.011 0.027
+box-tools.sh: line 7: /run/bird-lab/bt/x.7z: No such file or directory
+sum  0
+7z-unpack new exit 255 s 0.032 0.025 0.012
+cmp: /run/bird-lab/bt/o/b: No such file or directory
+whole 
+xdelta-pack new exit 0 s 2.509 2.187 0.313
+sum 8e9b95a69230
+xdelta-unpack new exit 0 s 0.630 0.447 0.178
+whole yes
+heat 46232
+7z-pack new exit 255 s 0.033 0.020 0.017
+box-tools.sh: line 7: /run/bird-lab/bt/x.7z: No such file or directory
+sum  0
+7z-unpack new exit 255 s 0.033 0.032 0.005
+cmp: /run/bird-lab/bt/o/b: No such file or directory
+whole 
+xdelta-pack new exit 0 s 2.545 2.218 0.302
+sum 8e9b95a69230
+xdelta-unpack new exit 0 s 0.642 0.444 0.185
+whole yes
+heat 46313
+7z-pack old exit 255 s 0.063 0.051 0.017
+box-tools.sh: line 7: /run/bird-lab/bt/x.7z: No such file or directory
+sum  0
+7z-unpack old exit 255 s 0.064 0.047 0.022
+cmp: /run/bird-lab/bt/o/b: No such file or directory
+whole 
+xdelta-pack old exit 0 s 2.689 2.338 0.308
+sum 8e9b95a69230
+xdelta-unpack old exit 0 s 0.730 0.530 0.195
+whole yes
+heat 45989
