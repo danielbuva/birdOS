@@ -140,6 +140,10 @@ with tempfile.TemporaryDirectory(prefix="bird-dsperate.") as tmp:
     assert out[-2:] == ["closed", "seen 1 picked  slot 9 locked 0"], out
     print("ok - closed without a choice, the guide, and no states where none can be made")
 
+    out, _ = visit(f"{show}+quit")
+    assert out[-2:] == ["closed", "seen 1 picked quit slot 9 locked 0"], out
+    print("ok - leaving the game from the menu")
+
     begin = time.monotonic()
     out, _ = visit("wait", END="1")
     assert out[-2:] == ["closed", "seen 0 picked  slot 9 locked 0"] and time.monotonic() - begin < 3, out

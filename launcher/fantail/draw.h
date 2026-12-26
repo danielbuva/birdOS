@@ -571,7 +571,7 @@ static void ink_add(u32 hue) {
 
 static void ink_choices(u32 hue) {
     int left = 16, right = INK_W - 16;
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = ink_title(row ? choices_power_text() : choices_core_text(),
                                        words, sizeof(words));

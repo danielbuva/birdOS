@@ -7,7 +7,7 @@
  * clang -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function,shift,alignment,pointer-overflow \
  *       -fno-sanitize-recover=all '-DBIRD_LOOK="plumage/look.h"' -DPL_PROGRAMS=1 -o reader tools/plumage/reader.c
  * usage: reader GOOD COUNT SEED     A crash names the seed that repeats it.
- *        reader GOOD 0 0 rules               what a made theme may not do to the menu
+ *        reader GOOD 0 0 rules [ROOT]              what a made theme may not do to the menu
  *        reader GOOD COUNT SEED programs     random programs for a theme's machine
  *                                            (script.h) instead, drawn with GOOD's pictures. */
 #define main film_main
@@ -110,7 +110,7 @@ static u8 *repacked(const u8 *good, u32 size, const u32 *tables, u32 raw, u32 *b
     return made;
 }
 
-static void rules(const u8 *good, u32 size, const u32 *index, u32 words) {
+static void rules(const u8 *good, u32 size, const u32 *index, u32 words, const char *root) {
     static const u32 nothing[] = {MS_PUSH, MS_RET};
     /* 20000 rounds, so that the clock is looked at, then an end. */
     static const u32 round[] = {MS_PUSH | 20000U << 8, MS_STOREG, MS_LOADG, MS_PUSH | 1U << 8, MS_SUB, MS_STOREG, MS_LOADG, MS_JZ | 9U << 8, MS_JMP | 2U << 8, MS_PUSH, MS_RET};
@@ -179,6 +179,14 @@ static void rules(const u8 *good, u32 size, const u32 *index, u32 words) {
         must(!pl_take(-1, made, bytes), "4097 pictures were taken");
         free(t), free(made);
     }
+    /* A theme chosen since the start: the tried file under root is drawn, and
+     * it is a start's file, whose program counts. */
+    if (root) {
+        framebuffer_path = FRAMEBUFFER_PATH_RG34XX_XRGB8888;
+        film_root = root, pl_pack.place_count = 0U, pl_pack.from_card = 1;
+        must(look_frame() && !pl_pack.from_card && pl_pack.place_count, "the waiting start file was not taken");
+        film_root = "/nowhere";
+    }
     printf("rules: a blank theme with and without a program, late frames, the card's program and too many pictures are all held\n");
 }
 
@@ -199,7 +207,7 @@ int main(int argc, char **argv) {
     refresh_menu();
     signal(SIGALRM, slow);
     if (argc > 4 && !strcmp(argv[4], "rules")) {
-        rules(good, size, index, words);
+        rules(good, size, index, words, argc > 5 ? argv[5] : 0);
         return 0;
     }
     if (argc > 4) {

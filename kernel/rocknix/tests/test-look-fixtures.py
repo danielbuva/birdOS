@@ -83,8 +83,9 @@ with tempfile.TemporaryDirectory() as tmp:
         picture = io.BytesIO()
         Image.new("RGB", (361, 237), (26, 100, 170)).save(picture, "PNG")
         entry = dict(folder="GB", name="Example", cover="box", year=2000, players=1, genre="", maker="")
-        with patch.object(demo.library, "games", return_value=[entry]):
-            demo.library.dress(root / "large", read=lambda *_: picture.getvalue())
+        with patch.object(demo.library, "games", return_value=[entry]), \
+                patch.object(demo.library, "fetch", lambda *_: picture.getvalue()):
+            demo.library.dress(root / "large")
         table = (root / "large/bird-data/Bird/app-files/scraper/GB.a").read_bytes()
         assert struct.unpack_from("<HH", table, 52) == (208, 128)
 

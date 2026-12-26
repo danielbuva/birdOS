@@ -710,6 +710,7 @@ static s64 menu_down_us; /* the kernel's stamp: how long it was held */
 #define MENU_TAP_MS 500U /* held longer it was meant as something else */
 static void menu_cancel(void);
 static struct pending_launch_state pending_launch;
+static u8 welcome_due; /* a new card's first menu opens the welcome */
 static u32 pending_replacement;
 static u32 pending_render_invalid;
 static u64 footer_background[(MENU_TOP_BAR_WIDTH * MENU_FOOTER_H) / 2U];
@@ -3344,6 +3345,7 @@ static int item_can_be_favorite(u32 item);
 #include "bird-home.h"
 #include "bird-home-style.h"
 static void choices_behind(u32 *under_view, u32 *under_selection);
+static int choices_opens(void);
 
 __attribute__((noinline, minsize)) static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->magic = UI_RESUME_MAGIC;
@@ -4949,7 +4951,7 @@ static __attribute__((noinline, minsize)) u32 current_count(void) {
     if (view == VIEW_COLLECTION) return open_count;
     if (view == VIEW_ADD) return add_rows();
     if (view == VIEW_SEARCH) return search_count;
-    if (view == VIEW_CHOICES) return 3U;
+    if (view == VIEW_CHOICES) return 2U + (u32)choices_opens();
     if (view == VIEW_MEDIA_CATEGORIES) return media_row_count();
     return catalog_media_category_entry_count(active_media_category);
 }
@@ -5789,11 +5791,23 @@ static __attribute__((noinline, minsize)) int selected_can_go_home(void) {
 #define RANDOM_INSIDE 2U /* open the row, then one of its rows */
 #define RANDOM_GAMES 3U  /* any game */
 /* What X picks from. */
+static int choices_of_game(void);
+
 static __attribute__((noinline, minsize)) u32 random_scope(void) {
     u32 item = item_on_row(selection);
     /* On a page the row's own node: a Home tile's item may not be a node. */
     u32 node = view == VIEW_MENU ? selected_node() : 0U;
+    /* On a game's Start page X opens the game's page, so the footer every
+     * look draws for X says so. Put back at the next footer elsewhere. */
+    static const char *x_word;
+    if (x_word) menu_word[WORD_RANDOM] = x_word, x_word = 0;
     if (view == VIEW_ADD || view == VIEW_SEARCH) return RANDOM_NONE;
+    if (view == VIEW_CHOICES) {
+        if (!choices_of_game()) return RANDOM_NONE;
+        x_word = menu_word[WORD_RANDOM];
+        menu_word[WORD_RANDOM] = menu_word[WORD_DETAILS];
+        return RANDOM_HERE;
+    }
     /* A kid stays in the list on the screen. */
     if (menu_lock == MENU_LOCK_KIDS)
         return view != VIEW_MENU && view != VIEW_SYSTEMS &&
@@ -6518,8 +6532,8 @@ static __attribute__((noinline)) void queue_pending_launch(
 
 static int pending_launch_dispatch_ready(void) {
     return storage_ready &&
-           pending_launch.kind != PENDING_LAUNCH_NONE &&
-           pending_replacement == PENDING_REPLACEMENT_NONE;
+           (welcome_due || (pending_launch.kind != PENDING_LAUNCH_NONE &&
+                            pending_replacement == PENDING_REPLACEMENT_NONE));
 }
 
 /* Settings are rows of the menu (docs/MENU.md). Most are one word in a file of
@@ -7245,11 +7259,12 @@ static __attribute__((noinline, minsize)) int launch_tool(u32 node) {
     return menu_node[node].target;
 }
 
-/* The screen may change the choice, so the menu that comes back reads it again. */
+/* The languages and the welcome may change the choice, so the menu that comes
+ * back reads it again. */
 static void open_brightness_panel(void); /* bird-quick.h */
-static __attribute__((noinline, minsize)) int open_languages(void) {
+static __attribute__((noinline, minsize)) int open_screen(const char *name) {
     u32 shown = language;
-    if (write_app_request("languages") < 0) {
+    if (write_app_request(name) < 0) {
         selected_status = "APP REQUEST FAILED";
         return ACTION_NONE;
     }
@@ -7270,7 +7285,7 @@ static __attribute__((noinline, minsize)) int start_launch(const struct pending_
     if (launch->kind == PENDING_LAUNCH_MEDIA)
         return launch_media_entry(launch->active_index, launch->index);
     if (launch->kind == PENDING_LAUNCH_TOOL)
-        return menu_node[launch->index].kind == MENU_KIND_SETTING ? open_languages() : launch_tool(launch->index);
+        return menu_node[launch->index].kind == MENU_KIND_SETTING ? open_screen("languages") : launch_tool(launch->index);
     return ACTION_NONE;
 }
 
@@ -7278,6 +7293,10 @@ __attribute__((noinline, minsize)) static int dispatch_pending_launch(void) {
     struct pending_launch_state request;
     int action;
     if (!pending_launch_dispatch_ready()) return ACTION_NONE;
+    if (welcome_due) {
+        welcome_due = 0;
+        return open_screen("welcome");
+    }
     request = take_pending_launch();
     /* Once the queue is visible, retire it before diagnostics, path probes or
      * request publication. A successful exit can therefore publish only a
@@ -9229,6 +9248,19 @@ static __attribute__((noinline, minsize)) void take_resume_note(void) {
     open_at_start(item);
 }
 
+/* A new card carries this mark, and its first menu takes it and opens the
+ * welcome (apps/welcome/README.md). Any other card pays one failed open a start.
+ * Someone already at the buttons keeps the mark for the next start. */
+#define WELCOME_MARK MENU_DIM_SETTING_DIRECTORY "/welcome"
+static __attribute__((noinline, minsize)) void take_welcome(void) {
+    char mark[2];
+    if (read_small_file(WELCOME_MARK, mark, sizeof(mark)) < 0) return;
+    if (someone_at_the_buttons() || menu_lock) return;
+    /* Gone before it opens: a welcome that fails never comes round again. */
+    if (fixed_unlink(WELCOME_MARK) < 0) return;
+    welcome_due = 1;
+}
+
 /* A start straight into a game: not in any build (bird-straight.h). */
 #ifdef BIRD_STRAIGHT
 #include "bird-straight.h"
@@ -9342,8 +9374,10 @@ static void probe_storage(void) {
     LOOK((void)look_frame();)
     /* This menu is the start's own, or it follows a game or a tool: then
      * the handheld got through. */
-    if (STORAGE_READY_SIGNAL[0]) take_resume_note();
-    else (void)fixed_unlink(RESUME_TRIED);
+    if (STORAGE_READY_SIGNAL[0]) {
+        take_resume_note();
+        take_welcome();
+    } else (void)fixed_unlink(RESUME_TRIED);
     STRAIGHT(straight_show_game();)
 }
 

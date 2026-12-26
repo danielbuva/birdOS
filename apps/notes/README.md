@@ -18,6 +18,11 @@ its file is packed another way. A file with more or longer lines than the screen
 holds is shown and never rewritten. A new file is on the card before it replaces
 the old one.
 
+Opening Notes fills only the rows it finds. The reader keeps at most 480
+bytes of a line for display, even if a file from a computer has no line
+breaks. Once it finds more than 64 notes, it stops reading and leaves the
+file read-only.
+
 ## For the in-game menu
 
 Compile [notes.c](notes.c) in, with [apps/kit](../kit/README.md) and

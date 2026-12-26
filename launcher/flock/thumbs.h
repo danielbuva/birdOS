@@ -20,7 +20,15 @@ static int bs_find(u32 item) {
     return -1;
 }
 
+#ifdef THUMBS_MORE /* a look's own reading, once no cover waits */
+static int more_due(void);
+static void more_read(void);
+#endif
+
 static int lk_idle_wanted(void) {
+#ifdef THUMBS_MORE
+    if (bs_want == ITEM_NONE && !saver && !menu_dim_level && more_due()) return 1;
+#endif
 #ifdef THUMBS_ABOUT /* and the chosen game's details, once no cover waits */
     if (look_about_due()) return 1;
 #endif
@@ -29,6 +37,12 @@ static int lk_idle_wanted(void) {
 
 static void lk_idle(void) {
     u32 item = bs_want, old = 0U, w = 0U, h = 0U;
+#ifdef THUMBS_MORE
+    if (item == ITEM_NONE && more_due()) {
+        more_read();
+        return;
+    }
+#endif
 #ifdef THUMBS_ABOUT
     if (item == ITEM_NONE || !pictures_installed) {
         look_read_about();
@@ -43,11 +57,11 @@ static void lk_idle(void) {
     bs_slot[old].there = 0U;
     if (!look_read_picture(item, 0, picture_blocks, &w, &h) || w < 4U || h < 4U) return;
     art_draw(bs_large, w, picture_blocks, w, h);
-    u32 side = w < h ? w : h;
+    u32 side = w < h ? w : h; /* cut square, nearer the top: titles sit there */
     for (u32 y = 0U; y < BS_PIX; y++)
         for (u32 x = 0U; x < BS_PIX; x++)
             bs_slot[old].pixel[y * BS_PIX + x] =
-                bs_large[((h - side) / 2U + y * side / BS_PIX) * w + (w - side) / 2U +
+                bs_large[((h - side) / 4U + y * side / BS_PIX) * w + (w - side) / 2U +
                          x * side / BS_PIX];
     bs_slot[old].there = 1U;
 }

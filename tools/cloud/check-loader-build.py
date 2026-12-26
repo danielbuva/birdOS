@@ -168,8 +168,12 @@ def main():
         run("aarch64-linux-gnu-gcc", "-O2", "-ffreestanding", "-nostdlib", "-static", "-mgeneral-regs-only",
             "-fno-stack-protector", "-Wl,-e,begin", "-Wl,-Ttext=0x4c000000", "-Wl,--build-id=none",
             ROOT/"kernel/bird-boot/check/first-stage.c", "-o", stage)
+        lists = [(ROOT/name).read_text() for name in ("kernel/rocknix/provision/offline.py", "tools/system/bird-loaders.h")]
         for loader in loaders:
             body = loader.read_bytes()
+            if not all(hashlib.sha256(body).hexdigest() in text for text in lists):
+                failed = True
+                print(f"FAIL {loader.name} is not in LOADERS of offline.py and in bird-loaders.h: updates would refuse its card", flush=True)
             name = hashlib.sha256(body).hexdigest()[:8]
             copy = work/f"card-{name}"
             run("cp", "--sparse=always", card, copy)

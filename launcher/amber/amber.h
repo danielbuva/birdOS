@@ -1091,7 +1091,7 @@ static void am_add(void) {
 
 static void am_choices(void) {
     am_sheet_head(choices.item, "");
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = am_title(row ? choices_power_text() : choices_core_text(), words,
                                      sizeof(words));

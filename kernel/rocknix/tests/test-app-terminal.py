@@ -132,6 +132,22 @@ class Terminal(unittest.TestCase):
         self.until_gone("$ e")
         self.leave()
 
+    def test_first_time_then_prompt(self):
+        (self.home / "seen").unlink()
+        self.app = App([str(WORK / "out/bin/terminal")],
+                       env={"HOME": str(self.home), "TERMINAL_HOME": str(self.home / "s")})
+        self.wait_for(lambda: any(self.app.pixels()), lambda: "the first message is missing")
+        self.app.press("a")
+        self.until("$")
+        self.assertTrue((self.home / "seen").exists())
+        self.leave()
+
+    def test_shell_that_stops_before_a_prompt(self):
+        (self.home / "s/.bash_profile").write_text("exec >/dev/null 2>&1\nexit 127\n")
+        self.app = App([str(WORK / "out/bin/terminal")],
+                       env={"HOME": str(self.home), "TERMINAL_HOME": str(self.home / "s")})
+        self.assertEqual(self.app.end(), 1)  # the supervisor shows the app error
+
     def test_a_command_from_the_list(self):
         self.open("echo one$((40+2))")
         self.run_newest()

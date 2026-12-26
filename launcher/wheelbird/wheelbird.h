@@ -825,7 +825,7 @@ static void wb_flip(void) {
     wb_fill(180, 64, 360, 336, 0xf4f4f6U);
     wb_centred(&wb_big, WW / 2, 92, wb_title_of(choices.item, title, sizeof(title)), WB_INK, 336);
     wb_fill(196, 118, 328, 1, 0xc4c6caU);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         const char *shown = wb_case(row ? choices_power_text() : choices_core_text(), value,
                                     sizeof(value), 0);
         int y = 184 + (int)row * 96, fixed = !row && !choices.emulators;
@@ -906,7 +906,7 @@ static void wb_choices(void) {
     char title[96];
     wb_fill(0, WB_TITLE, WW, WH - WB_TITLE, WB_WHITE);
     wb_centred(&wb_big, WW / 2, 96, wb_title_of(choices.item, title, sizeof(title)), WB_INK, 660);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = wb_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

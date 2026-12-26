@@ -99,6 +99,7 @@ manage.system.menulock	MENU LOCK	page
 manage.system.menulock.mode	LOCK MODE	setting	lock-mode
 manage.system.menulock.code	UNLOCK CODE	setting	lock-code
 manage.system.reset	RESET SETTINGS	later
+manage.system.welcome	WELCOME	open	app:welcome-again
 manage.system.about	ABOUT	page
 manage.system.about.version	VERSION	info	version
 manage.system.about.reserve	RAM RESERVE	info	reserve
@@ -260,6 +261,7 @@ page	PAGE
 add-to	ADD TO
 edit	EDIT
 random	RANDOM
+details	DETAILS
 add	ADD
 remove	REMOVE
 new-collection	NEW COLLECTION

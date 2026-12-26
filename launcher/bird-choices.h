@@ -399,6 +399,8 @@ static __attribute__((noinline, minsize)) void choices_change(int direction) {
 }
 
 /* A press on this page. Returns 0 for Select, which may lock the menu. */
+static void details_open(void);
+
 static __attribute__((noinline, minsize)) int choices_input(u32 code) {
     if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN) {
         u32 next = selection;
@@ -412,6 +414,13 @@ static __attribute__((noinline, minsize)) int choices_input(u32 code) {
         choices_change(-1);
     } else if (code == BTN_DPAD_RIGHT || code == BTN_EAST) {
         choices_change(1);
+    } else if (code == BTN_WEST && choices_of_game()) {
+        /* The game's page (docs/MENU.md). Here as well as on Select, so a
+         * look may give Select to something else. */
+        choices_leave();
+        show_view();
+        preserve_early_handoff_state();
+        details_open();
     } else if (code == BTN_SOUTH || code == BTN_START || code == BTN_SELECT) {
         choices_leave();
         if (code == BTN_SELECT) {

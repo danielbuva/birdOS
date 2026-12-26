@@ -23,8 +23,14 @@ static const char *value(void *data, int row)
 static void show(void)
 {
     int m[9];
-    screen_matrix(&screen, screen_evening(), m);
-    refused = !regs || !screen_write(regs, m);
+    if (!regs) {
+        refused = true;
+        return;
+    }
+    /* A fixed color needs no clock or time zone file. */
+    bool scheduled = screen.value[NIGHT] && screen.value[WHEN];
+    screen_matrix(&screen, scheduled && screen_evening(), m);
+    refused = !screen_write(regs, m);
 }
 
 /* The settings, and the file that has birdOS set them again after a start. */

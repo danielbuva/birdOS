@@ -17,13 +17,28 @@
 #include <unistd.h>
 
 #include "bird-kit.h"
+#include "bird-read.h"
+#include "bird-write.h"
 
 enum { KNOWN = 1024, FOUND = 256, PATH = 512, ASKS = 32 };
+enum { KIND = 24, ABOUT = 92, PAGE = 92 };
 
 struct known {                  /* one line of the list */
-    uint32_t crc, out_crc;
-    long long size, out_size;
-    char folder[8], kind[24], about[92], page[92];
+    long long size;
+    uint32_t crc;
+    int next;                   /* next line for this system, in file order */
+    char folder[8];
+    const char *kind, *about, *page;
+};
+/* A search needs the list and one file at a time. The screen keeps copies
+ * of the matching rows, so it can give all of this back before the list. */
+struct search {
+    struct known known[KNOWN];
+    char text[KNOWN * (KIND + ABOUT + PAGE)];
+    union {
+        unsigned char block[1 << 18];
+        struct { unsigned char tail[65536 + 22], list[65536]; } zip;
+    };
 };
 struct row {
     char label[64], value[24], title[64], about[200], page[92];
@@ -33,12 +48,13 @@ struct ask {                    /* a game made only when its owner asks */
     char patch[PATH], game[PATH];
 };
 static struct {
-    struct known *known;
+    struct search *search;
+    char *next;
     int count;
     struct row *rows;
     struct ask *asks;
     int shown, asked;
-    bool menu_down, stop, to_game;
+    bool menu_down, stop, to_game, unreadable;
 } p;
 
 static const char *setting(const char *name, const char *otherwise)
@@ -71,14 +87,23 @@ static bool split(const char *game, char *folder, size_t size, const char **name
     return true;
 }
 
+static void list_error(void)
+{
+    kit_page("TRANSLATIONS AND HACKS");
+    kit_message("TRANSLATIONS AND HACKS", "Couldn't open it.");
+}
+
 /* The records of one folder (NULL: all), one line at a time. */
 static bool records(const char *folder, void (*each)(char *const field[5]))
 {
-    FILE *file = fopen(RECORDS, "re");
+    FILE *file = bird_read(RECORDS);
     char line[2048], want[PATH];
     bool any = false;
-    if (!file)
+    if (!file) {
+        if (each && errno != ENOENT)    /* patches_has may run without a screen */
+            list_error();
         return false;
+    }
     snprintf(want, sizeof(want), "ROMS/%s", folder ? folder : "");
     while (fgets(line, sizeof(line), file)) {
         char *rest = line, *field[5];
@@ -91,6 +116,8 @@ static bool records(const char *folder, void (*each)(char *const field[5]))
         if (each)
             each(field);
     }
+    if (each && ferror(file))
+        list_error();
     fclose(file);
     return any;
 }
@@ -102,32 +129,71 @@ bool patches_has(const char *game)
     return !access(INDEX, F_OK) || (game && split(game, folder, sizeof(folder), &name) && records(folder, NULL));
 }
 
-static void load(void)
+/* At most KNOWN rows. Even if all columns are full they fit in search.text. */
+static const char *keep_column(const char *from, size_t room)
 {
-    FILE *file = fopen(INDEX, "re");
-    char line[512];
-    p.count = 0;
-    if (!file)
+    char *to = p.next;
+    size_t n = strnlen(from, room - 1);
+    memcpy(to, from, n);
+    to[n] = 0;
+    p.next += n + 1;
+    return to;
+}
+
+enum { UNGROUPED = -2 };
+
+static void load_row(char *line)
+{
+    if (p.count >= KNOWN)
         return;
-    while (p.count < KNOWN && fgets(line, sizeof(line), file)) {
-        char *rest = line, *field[8];
-        struct known *k = p.known + p.count;
-        line[strcspn(line, "\n")] = 0;
-        for (int i = 0; i < 8; i++)
-            field[i] = rest ? strsep(&rest, "\t") : "";
-        if (!*field[7])
-            continue;
-        k->crc = (uint32_t)strtoul(field[0], NULL, 16);
-        k->size = atoll(field[1]);
-        snprintf(k->folder, sizeof(k->folder), "%s", field[2]);
-        snprintf(k->kind, sizeof(k->kind), "%s", field[3]);
-        snprintf(k->about, sizeof(k->about), "%s", field[4]);
-        snprintf(k->page, sizeof(k->page), "%s", field[5]);
-        k->out_crc = (uint32_t)strtoul(field[6], NULL, 16);
-        k->out_size = atoll(field[7]);
-        p.count++;
+    char *rest = line, *field[8];
+    struct known *k = p.search->known + p.count;
+    line[strcspn(line, "\n")] = 0;
+    for (int i = 0; i < 8; i++)
+        field[i] = rest ? strsep(&rest, "\t") : "";
+    if (!*field[7])
+        return;
+    k->crc = (uint32_t)strtoul(field[0], NULL, 16);
+    k->size = atoll(field[1]);
+    size_t n = strnlen(field[2], sizeof(k->folder) - 1);
+    memcpy(k->folder, field[2], n);
+    k->folder[n] = 0;
+    k->kind = keep_column(field[3], KIND);
+    k->about = keep_column(field[4], ABOUT);
+    k->page = keep_column(field[5], PAGE);
+    k->next = UNGROUPED;
+    p.count++;
+}
+
+static void installed_list(void)
+{
+    FILE *file = bird_read(INDEX);
+    char line[PATCHES_LINE];
+    if (!file) {
+        if (errno != ENOENT)
+            list_error();
+        return;
     }
+    while (p.count < KNOWN && fgets(line, sizeof(line), file))
+        load_row(line);
+    if (ferror(file))
+        list_error();
     fclose(file);
+}
+
+/* Link a system's lines once, so each file in its folders only has to check
+ * those lines. The list of systems and the matches both stay in file order. */
+static int group_system(const char *folder)
+{
+    int first = -1;
+    for (int i = p.count; i--;) {
+        struct known *k = p.search->known + i;
+        if (k->next == UNGROUPED && !strcmp(k->folder, folder)) {
+            k->next = first;
+            first = i;
+        }
+    }
+    return first;
 }
 
 /* B stops a long look; Menu goes to the game. Looks without waiting. */
@@ -143,8 +209,8 @@ static void listen_stop(void)
 static uint32_t crc_table[256];
 static bool crc_file(const char *path, uint32_t *crc)
 {
-    static unsigned char block[1 << 18];
-    int fd = open(path, O_RDONLY | O_CLOEXEC), times = 0;
+    unsigned char *block = p.search->block;
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK), times = 0;
     uint32_t c = 0xffffffffu;
     ssize_t n;
     if (fd < 0)
@@ -156,7 +222,7 @@ static bool crc_file(const char *path, uint32_t *crc)
                 v = v & 1 ? 0xedb88320u ^ v >> 1 : v >> 1;
             crc_table[i] = v;
         }
-    while ((n = read(fd, block, sizeof(block))) > 0 && !p.stop) {
+    while ((n = read(fd, block, sizeof(p.search->block))) > 0 && !p.stop) {
         for (ssize_t i = 0; i < n; i++)
             c = crc_table[(c ^ block[i]) & 255] ^ c >> 8;
         if (!(++times % 16))
@@ -178,14 +244,15 @@ static uint32_t le(const unsigned char *at, int bytes)
 /* Size and CRC32 of each file a zip lists, from its directory: no unpacking. */
 static int zip_facts(const char *path, long long size[8], uint32_t crc[8])
 {
-    static unsigned char tail[65536 + 22], list[65536];
-    int fd = open(path, O_RDONLY | O_CLOEXEC), count = 0;
+    unsigned char *tail = p.search->zip.tail, *list = p.search->zip.list;
+    const off_t room = sizeof(p.search->zip.tail);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK), count = 0;
     off_t whole = fd < 0 ? -1 : lseek(fd, 0, SEEK_END);
-    ssize_t n = whole < 22 ? 0 : pread(fd, tail, sizeof(tail), whole > (off_t)sizeof(tail) ? whole - (off_t)sizeof(tail) : 0);
+    ssize_t n = whole < 22 ? 0 : pread(fd, tail, room, whole > room ? whole - room : 0);
     for (ssize_t at = n - 22; at >= 0; at--) {
         if (memcmp(tail + at, "PK\5\6", 4))
             continue;
-        ssize_t got = pread(fd, list, sizeof(list), le(tail + at + 16, 4));
+        ssize_t got = pread(fd, list, sizeof(p.search->zip.list), le(tail + at + 16, 4));
         for (ssize_t i = 0; count < 8 && i + 46 <= got && !memcmp(list + i, "PK\1\2", 4);
              i += 46 + le(list + i + 28, 2) + le(list + i + 30, 2) + le(list + i + 32, 2)) {
             crc[count] = le(list + i + 16, 4);
@@ -199,13 +266,13 @@ static int zip_facts(const char *path, long long size[8], uint32_t crc[8])
 }
 
 /* A .cue stands for its first track. */
-static void track_of(const char *cue, char *out, size_t size)
+static bool track_of(const char *cue, char *out, size_t size)
 {
-    FILE *file = fopen(cue, "re");
+    FILE *file = bird_read(cue);
     char line[512];
     snprintf(out, size, "%s", cue);
     if (!file)
-        return;
+        return false;
     while (fgets(line, sizeof(line), file)) {
         char *from = strstr(line, "FILE \""), *to = from ? strchr(from + 6, '"') : NULL;
         const char *slash = strrchr(cue, '/');
@@ -214,7 +281,9 @@ static void track_of(const char *cue, char *out, size_t size)
             break;
         }
     }
+    bool ok = !ferror(file);
     fclose(file);
+    return ok;
 }
 
 static void add(const char *label, const char *value, const char *title, const char *about, const char *page)
@@ -245,39 +314,66 @@ static void short_name(const char *file, char *out, size_t size)
         out[n] = 0;
 }
 
-/* One game file: a row for each translation or hack its content is known for.
- * every: the row is named after the game. */
-static void look_at(const char *path, const char *system, bool every)
+/* When walking a folder we already have the size and name the row after the
+ * game. For a single game the row names the translation or hack instead. */
+static void look_at(const char *path, int first, const struct stat *info)
 {
     const char *name = strrchr(path, '/') + 1, *ending = strrchr(name, '.');
     long long size[8];
     uint32_t crc[8];
     char data[PATH];
     int facts = 0;
-    if (!ending)
+    bool every = info != NULL;
+    struct stat st;
+    if (first < 0 || !ending)
         return;
+    const struct known *known = p.search->known;
+    bool cue = !strcasecmp(ending, ".cue");
+    if (!info) {
+        if (stat(path, &st))
+            return;
+        info = &st;
+    }
+    if (!S_ISREG(info->st_mode)) {
+        if (cue)
+            p.unreadable = true;
+        return;
+    }
     if (!strcasecmp(ending, ".zip")) {
         facts = zip_facts(path, size, crc);
     } else {
-        struct stat st;
-        bool sized = false;
-        snprintf(data, sizeof(data), "%s", path);
-        if (!strcasecmp(ending, ".cue"))
-            track_of(path, data, sizeof(data));
-        if (stat(data, &st) || !S_ISREG(st.st_mode))
+        if (cue) {
+            /* A track that isn't there is an ordinary broken set: say nothing. */
+            if (!track_of(path, data, sizeof(data)) || stat(data, &st)) {
+                if (errno != ENOENT)
+                    p.unreadable = true;
+                return;
+            }
+            if (!S_ISREG(st.st_mode)) {
+                p.unreadable = true;
+                return;
+            }
+            info = &st;
+            path = data;
+        }
+        int i = first;
+        while (i >= 0 && known[i].size != info->st_size)
+            i = known[i].next;
+        if (i < 0)
             return;
-        for (int i = 0; i < p.count; i++)
-            sized |= p.known[i].size == st.st_size && !strcmp(p.known[i].folder, system);
-        if (!sized || !crc_file(data, crc))
+        if (!crc_file(path, crc)) {
+            if (cue && !p.stop)
+                p.unreadable = true;
             return;
-        size[0] = st.st_size;
+        }
+        size[0] = info->st_size;
         facts = 1;
     }
     for (int f = 0; f < facts; f++)
-        for (int i = 0; i < p.count; i++) {
-            const struct known *k = p.known + i;
+        for (int i = first; i >= 0; i = known[i].next) {
+            const struct known *k = known + i;
             char label[64], game[64];
-            if (k->crc != crc[f] || k->size != size[f] || strcmp(k->folder, system))
+            if (k->crc != crc[f] || k->size != size[f])
                 continue;
             short_name(name, game, sizeof(game));
             snprintf(label, sizeof(label), "%s", every ? game : k->kind);
@@ -285,7 +381,7 @@ static void look_at(const char *path, const char *system, bool every)
         }
 }
 
-static void walk(const char *folder, const char *system, int depth)
+static void walk(const char *folder, int first, int depth)
 {
     DIR *dir = opendir(folder);
     struct dirent *entry;
@@ -300,9 +396,9 @@ static void walk(const char *folder, const char *system, int depth)
             continue;
         if (S_ISDIR(st.st_mode)) {
             if (depth < 3)
-                walk(path, system, depth + 1);
+                walk(path, first, depth + 1);
         } else if (!ending || strcasecmp(ending, ".bin")) {      /* a track: the .cue stands for it */
-            look_at(path, system, true);
+            look_at(path, first, &st);
         }
         listen_stop();
     }
@@ -311,56 +407,66 @@ static void walk(const char *folder, const char *system, int depth)
 
 static void look_everywhere(void)
 {
+    const struct known *known = p.search->known;
     for (int i = 0; i < p.count && !p.stop; i++) {
         char folder[PATH];
-        bool seen = false;
-        for (int j = 0; j < i; j++)
-            seen |= !strcmp(p.known[j].folder, p.known[i].folder);
-        if (seen)
+        if (known[i].next != UNGROUPED)
             continue;
-        snprintf(folder, sizeof(folder), "%s/%s", ROMS, p.known[i].folder);
+        int first = group_system(known[i].folder);
+        snprintf(folder, sizeof(folder), "%s/%s", ROMS, known[i].folder);
         kit_page("TRANSLATIONS AND HACKS");
-        kit_text_center(200, 3, KIT_TEXT, p.known[i].folder);
+        kit_text_center(200, 3, KIT_TEXT, known[i].folder);
         kit_text_center(250, 2, KIT_QUIET, "Checking your games");
         kit_help("B STOP");
         kit_show();
-        walk(folder, p.known[i].folder, 0);
+        walk(folder, first, 0);
     }
 }
 
 /* How far the job is with this patch: -2 not asked for, -1 waiting. */
-static int making(const struct ask *a)
+static bool making(const struct ask *a, int *done)
 {
     char line[2 * PATH + 4], want[2 * PATH + 4], progress[PATH];
-    const char *slash = strrchr(QUEUE, '/');
-    FILE *file = fopen(QUEUE, "re");
-    int done = -2;
+    const char *queue = QUEUE, *slash = strrchr(queue, '/');
+    FILE *file = bird_read(queue);
+    *done = -2;
     if (!file)
-        return done;
+        return errno == ENOENT;
     snprintf(want, sizeof(want), "%s\t%s\n", a->patch, a->game);
-    while (done == -2 && fgets(line, sizeof(line), file))
+    while (*done == -2 && fgets(line, sizeof(line), file))
         if (!strcmp(line, want))
-            done = -1;
+            *done = -1;
+    bool ok = !ferror(file);
     fclose(file);
-    snprintf(progress, sizeof(progress), "%.*s/progress", slash ? (int)(slash - QUEUE) : 0, QUEUE);
-    if (done == -1 && (file = fopen(progress, "re"))) {
-        size_t n = strlen(a->patch);
-        if (fgets(line, sizeof(line), file) && !strncmp(line, a->patch, n) && line[n] == '\t')
-            done = atoi(line + n + 1);
-        fclose(file);
-    }
-    return done;
+    if (!ok || *done != -1)
+        return ok;
+    if (snprintf(progress, sizeof(progress), "%.*s/progress", slash ? (int)(slash - queue) : 0, queue) >= PATH)
+        return false;
+    file = bird_read(progress);
+    if (!file)
+        return errno == ENOENT;
+    size_t n = strlen(a->patch);
+    if (fgets(line, sizeof(line), file) && !strncmp(line, a->patch, n) && line[n] == '\t')
+        *done = atoi(line + n + 1);
+    ok = !ferror(file);
+    fclose(file);
+    return ok;
 }
 
-static void state_of(struct row *r)
+static bool state_of(struct row *r)
 {
-    int done = making(p.asks + r->ask - 1);
+    int done;
+    if (!making(p.asks + r->ask - 1, &done)) {
+        snprintf(r->value, sizeof(r->value), "Couldn't open it.");
+        return false;
+    }
     if (done == -2)
         snprintf(r->value, sizeof(r->value), "NOT CREATED");
     else if (done < 0)
         snprintf(r->value, sizeof(r->value), "WAITING");
     else
         snprintf(r->value, sizeof(r->value), "%d%%", done);
+    return true;
 }
 
 /* Adds or removes this patch's line. The file goes with its last line. */
@@ -369,25 +475,40 @@ static bool ask_for(const struct ask *a, bool wanted)
     static char kept[ASKS * (2 * PATH + 4)];
     char line[2 * PATH + 4], want[2 * PATH + 4], temporary[PATH], folder[PATH];
     size_t n = 0;
-    FILE *file = fopen(QUEUE, "re");
+    FILE *file = bird_read(QUEUE);
+    if (!file && errno != ENOENT)
+        return false;
     snprintf(want, sizeof(want), "%s\t%s\n", a->patch, a->game);
-    while (file && fgets(line, sizeof(line), file))
-        if (strcmp(line, want) && n + strlen(line) < sizeof(kept))
+    while (file && fgets(line, sizeof(line), file)) {
+        if (!strcmp(line, want))
+            continue;
+        if (n + strlen(line) < sizeof(kept))
             n += (size_t)snprintf(kept + n, sizeof(kept) - n, "%s", line);
-    if (file)
-        fclose(file);
-    if (wanted && n + strlen(want) < sizeof(kept))
+        else {
+            fclose(file);
+            return false;
+        }
+    }
+    if (file) {
+        bool bad = ferror(file);
+        if (fclose(file) || bad)
+            return false;
+    }
+    if (wanted) {
+        if (n + strlen(want) >= sizeof(kept))
+            return false;
         n += (size_t)snprintf(kept + n, sizeof(kept) - n, "%s", want);
+    }
     if (!n)
-        return !unlink(QUEUE);
+        return !unlink(QUEUE) || errno == ENOENT;
     snprintf(folder, sizeof(folder), "%s", QUEUE);
     char *slash = strrchr(folder, '/');
     if (slash) {
         *slash = 0;
         mkdir(folder, 0755);
     }
-    snprintf(temporary, sizeof(temporary), "%s.new", QUEUE);
-    if (!(file = fopen(temporary, "we")))
+    if (snprintf(temporary, sizeof(temporary), "%s.new", QUEUE) >= (int)sizeof(temporary) ||
+        !(file = bird_create(temporary)))
         return false;
     int bad = fwrite(kept, 1, n, file) != n || fflush(file) || fsync(fileno(file));
     if (fclose(file) || bad || rename(temporary, QUEUE)) {
@@ -419,7 +540,10 @@ static void stop_making(const struct ask *a)
 {
     char work[2 * PATH + 16], stem[PATH];
     const char *slash = strrchr(a->game, '/');
-    ask_for(a, false);
+    if (!ask_for(a, false)) {
+        kit_message("NOT SAVED", "COULDN'T WRITE TO THE CARD.");
+        return;
+    }
     snprintf(stem, sizeof(stem), "%s", strrchr(a->patch, '/') + 1);
     char *dot = strrchr(stem, '.');
     if (dot)
@@ -440,7 +564,7 @@ static long long unpacked_size(const char *game)
     struct stat st;
     if (!ending || strcasecmp(ending, ".chd"))
         return stat(game, &st) ? 0 : st.st_size;
-    int fd = open(game, O_RDONLY | O_CLOEXEC);
+    int fd = open(game, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     ssize_t n = fd < 0 ? 0 : read(fd, head, sizeof(head));
     if (fd >= 0)
         close(fd);
@@ -461,7 +585,12 @@ static bool offer(struct row *r)
     const struct ask *a = p.asks + r->ask - 1;
     char text[520], folder[PATH];
     const char *name;
-    if (making(a) != -2) {
+    int done;
+    if (!making(a, &done)) {
+        list_error();
+        return false;
+    }
+    if (done != -2) {
         if (kit_confirm(r->label, "Creating. This pauses while a game is running or this screen is open.",
                         "STOP IT", "BACK"))
             stop_making(a);
@@ -480,10 +609,11 @@ static bool offer(struct row *r)
             snprintf(text + n, sizeof(text) - (size_t)n,
                      " The copy uses the same saves as the original. A hack that changes how saves work "
                      "can break them.");
-        if (kit_confirm(r->label, text, "CREATE", "BACK"))
-            ask_for(a, true);
+        if (kit_confirm(r->label, text, "CREATE", "BACK") && !ask_for(a, true))
+            kit_message("NOT SAVED", "COULDN'T WRITE TO THE CARD.");
     }
-    state_of(r);
+    if (!state_of(r))
+        list_error();
     return false;
 }
 
@@ -502,7 +632,8 @@ static void one_record(char *const field[5])
         short_name(field[1], label, sizeof(label));
         add(label, "", "", "", "");
         p.rows[p.shown - 1].ask = ++p.asked;
-        state_of(p.rows + p.shown - 1);
+        if (!state_of(p.rows + p.shown - 1))
+            p.unreadable = true;
         return;
     }
     if (!refused) {             /* a game that was deleted since is not told of */
@@ -567,7 +698,11 @@ static bool details(const struct row *r)
 
 int patches_open(const char *game)
 {
-    static struct known known[KNOWN];
+    return patches_open_from(game, NULL);
+}
+
+int patches_open_from(const char *game, bool (*read_list)(patches_row))
+{
     static struct row rows[FOUND];
     static struct ask asks[ASKS];
     struct kit_list list = { .label = label_of, .value = value_of, .scale = 3 };
@@ -575,10 +710,21 @@ int patches_open(const char *game)
     const char *name;
     int to = PATCHES_TO_MENU;
     memset(&p, 0, sizeof(p));
-    p.known = known;
+    p.search = malloc(sizeof(*p.search));
+    if (!p.search) {
+        list_error();
+        return PATCHES_TO_MENU;
+    }
+    p.next = p.search->text;
     p.rows = rows;
     p.asks = asks;
-    load();
+    if (!read_list)
+        installed_list();
+    else if (!read_list(load_row)) {
+        free(p.search);
+        list_error();
+        return PATCHES_TO_MENU;
+    }
     if (game) {
         if (split(game, folder, sizeof(folder), &name)) {
             snprintf(system, sizeof(system), "%.*s", (int)strcspn(folder, "/"), folder);
@@ -586,14 +732,19 @@ int patches_open(const char *game)
             kit_page("TRANSLATIONS AND HACKS");
             kit_text_center(220, 2, KIT_QUIET, "Checking your game");
             kit_show();
-            look_at(game, system, false);
+            look_at(game, group_system(system), NULL);
         }
     } else {
         records(NULL, one_record);
         look_everywhere();
     }
+    free(p.search);
+    p.search = NULL;
+    p.next = NULL;
     if (p.to_game)
         return PATCHES_TO_GAME;
+    if (p.unreadable)
+        list_error();
     list.count = p.shown;
     for (;;) {
         kit_page("TRANSLATIONS AND HACKS");
