@@ -124,6 +124,7 @@ LOADING	ЗАГРУЗКА
 MENU	МЕНЮ
 BRIGHTNESS	ЯРКОСТЬ
 RANDOM GAME	СЛУЧАЙНАЯ ИГРА
+BUILT-IN MENU	ВСТРОЕННОЕ МЕНЮ
 SELECT	ВЫБОР
 CHANGE	СМЕНИТЬ
 OPEN	ОТКРЫТЬ
@@ -178,6 +179,8 @@ RANDOM	СЛУЧ
 ADD	ДОБ
 REMOVE	УДАЛ
 NEW COLLECTION	НОВАЯ ПОДБОРКА
+MOVE EARLIER	РАНЬШЕ
+MOVE LATER	ПОЗЖЕ
 FINISHED	ПРОЙДЕНО
 1	1
 2	2

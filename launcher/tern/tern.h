@@ -83,8 +83,8 @@ static struct {
     int whole;              /* the screen holds our last frame */
 } tern_at;
 
-static u16 tern_row[MENU_NODE_COUNT];  /* the row last lit on a page or in a list */
-static u8 tern_deep[MENU_NODE_COUNT];  /* the page a root's column was left on */
+static u16 tern_row[MENU_NODES_ALL];  /* the row last lit on a page or in a list */
+static u8 tern_deep[MENU_NODES_ALL];  /* the page a root's column was left on */
 static int tern_way;                   /* the way the last press went */
 static int tern_shown;
 static u64 tern_next_ms;

@@ -824,7 +824,14 @@ def check_psp(client, helper):
     finally:
         SYSTEM_CFG.write_text(settings)
         PSP_INI.write_text(ini)
-    for path in (Path(PSP_GAME).with_suffix(".txt"), KIOSK_READY, RUN / "sway-owner",
+    # A guide beside the game changes nothing: the in-game menu finds it itself.
+    guide = Path(PSP_GAME).with_suffix(".txt")
+    guide.parent.mkdir(parents=True, exist_ok=True)
+    guide.write_text("")
+    assert start("exit 0").wait(10) == 0 and guide.exists()
+    clean()
+    guide.unlink()
+    for path in (KIOSK_READY, RUN / "sway-owner",
                  DATA / "Bird/dev/compositor-sway"):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("")

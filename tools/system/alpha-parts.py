@@ -52,11 +52,16 @@ for _line in Path(__file__).with_name("cores.lock").read_text().splitlines():
 LAYOUT = "in-system"
 
 
+# The cores added after that are a choice each, small as they are (the owner, 2026-12-25).
+CHOSEN = {"core-" + name for name in (
+    "quasi88", "x1", "np2kai", "opera", "nano-j2me", "vice-xvic", "vice-xplus4", "vice-x128", "vice-xpet", "ecwolf", "cannonball", "onscripter", "applewin", "hypseushw")}
+
+
 def lay_out(parts, layout):
     keeps = {
         "parts": lambda name: False,
         "retroarch-in-system": lambda name: name == "retroarch",
-        "in-system": lambda name: name in ("retroarch", "mpv", "openbor") or name.startswith("core-"),
+        "in-system": lambda name: name in ("retroarch", "mpv", "openbor") or name.startswith("core-") and name not in CHOSEN,
     }[layout]
     return {name: (False, *row[1:]) if keeps(name) else row for name, row in parts.items()}
 

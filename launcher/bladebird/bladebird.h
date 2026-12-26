@@ -51,7 +51,7 @@ static struct {
     u64 swept, faded, slid;  /* when each movement started; 0: none */
 } blade_at = {.root = 99999U};
 
-static u16 blade_memory[MENU_NODE_COUNT]; /* the row last lit in a category */
+static u16 blade_memory[MENU_NODES_ALL]; /* the row last lit in a category */
 static u32 blade_alpha = 256U;            /* of the page's words */
 
 /* The colour of each category's page. */
