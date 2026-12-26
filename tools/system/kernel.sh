@@ -196,7 +196,8 @@ folder_pages=1
 # sooner on a card where it lies in pieces (docs/SD_CARD.md#a-large-file-in-many-pieces). Off, not tried on a handheld.
 chain_ahead=0
 [ "$chain_ahead" = 0 ] || recipe_patch "$recipe/exfat-chain-ahead.patch" -p1 --fuzz=0
-# A file that gets its whole length at once lies in one piece when there is room for it. Off, not tried either.
+# A file that gets its whole length at once lies in one piece when there is room for it. Both stay off once
+# the updater places SYSTEM itself, which also helps with an update installed under an older kernel.
 one_piece=0
 [ "$one_piece" = 0 ] || recipe_patch "$recipe/exfat-one-piece.patch" -p1 --fuzz=0
 # Attaching SYSTEM and bird.sqfs without reading BIRD's whole FAT: docs/SD_CARD.md.

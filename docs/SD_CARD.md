@@ -150,7 +150,8 @@ trial, 4 above them, and 16 that macOS left (`.Spotlight-V100`, `.fseventsd`), a
 
 ## A large file in many pieces
 
-**Found on 2026-12-26. Two repairs are written, both off (`chain_ahead` and `one_piece` in [kernel.sh](../tools/system/kernel.sh)). They are for cards with holes: a file in one piece is opened as before.**
+**Found on 2026-12-26. The way chosen is the updater's: it is to give SYSTEM one free place itself, as it does for the kernel file on BIRD. That also helps with an update installed under an older kernel.
+Two kernel patches are written and stay off (`chain_ahead` and `one_piece` in [kernel.sh](../tools/system/kernel.sh)): don't turn them on beside it without a card that needs them. A file in one piece is opened as before with either.**
 exFAT needs no list for a file in one piece. For one in several pieces it keeps a chain in its table, with an entry for each 128 KB, and Linux walks it one 512-byte block at a time and
 waits for each. squashfs has its tables at the end of the file, so attaching SYSTEM goes through the whole chain. The last 4 KB of three such files on A's card, read with nothing in memory:
 
