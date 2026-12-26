@@ -2395,6 +2395,12 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-games-folders",
+    "name": "Unknown folders",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-applications",
     "name": "Applications",
     "root": "manage",
