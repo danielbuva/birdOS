@@ -60,6 +60,7 @@ are on the handhelds, but most have not been opened there.
   performance display and a quick switch to another game. Build 20 carries an
   early part of it, switched off.
 - **A quick panel** on Menu from anywhere in the menu.
+- **The D-pad as a stick** with Menu + X, for N64 games and ports with a cursor.
 - **Carry on where you left off** after holding Power in a game, or start in your
   last game every time.
 - **Saves that move** when you change a game's emulator.

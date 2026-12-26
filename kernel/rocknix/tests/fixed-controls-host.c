@@ -990,6 +990,26 @@ int main(int argc, char **argv) {
             pad_at(&menu, 11200, BTN_MODE, 0);
             ok &= check(shown("[clip]"), "Menu and B did not keep the clip");
             fake_clip = 0;
+            /* Menu and X: the D-pad is the left stick (docs/DPAD_STICK.md). */
+            u64 stick = 9;
+            put_text(DPAD_STICK, "0\n");
+            put_text(OSD_TARGET, "retroarch\n");
+            pad_at(&menu, 12000, BTN_MODE, 1);
+            pad_at(&menu, 12100, BTN_X, 1);
+            pad_at(&menu, 12150, BTN_X, 0);
+            ok &= check(shown("2<SHOW_MSG D-PAD: LEFT STICK>") && read_number(DPAD_STICK, &stick) && stick == 1,
+                        "Menu and X in RetroArch");
+            put_text(OSD_TARGET, "kiosk\n");
+            pad_at(&menu, 12200, BTN_X, 1);
+            pad_at(&menu, 12300, BTN_MODE, 0);
+            ok &= check(shown("1<SAY D-PAD: BUTTONS\n>") && read_number(DPAD_STICK, &stick) && stick == 0,
+                        "Menu and X under the kiosk, and no menu after it");
+            forget(OSD_TARGET);
+            pad_at(&menu, 12400, BTN_MODE, 1);
+            pad_at(&menu, 12500, BTN_X, 1);
+            pad_at(&menu, 12600, BTN_MODE, 0);
+            ok &= check(shown("") && read_number(DPAD_STICK, &stick) && stick == 0, "Menu and X at the main menu");
+            forget(DPAD_STICK);
         }
         {
             static const struct { const char *text; u64 level; } saved[] = {

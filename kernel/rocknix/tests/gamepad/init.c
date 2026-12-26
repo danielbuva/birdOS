@@ -129,6 +129,102 @@ static int conversions(void)
 	return atoi(text);
 }
 
+/* What one press or release reports: "key CODE VALUE" and "axis X Y" lines up
+ * to its sync. The stick's own polls stay silent while it rests. */
+static double report(int *key, int *value, int *x, int *y)
+{
+	struct pollfd p = { pad, POLLIN, 0 };
+	struct input_event e;
+	struct input_absinfo info;
+	double stamp = 0;
+
+	*key = 0;
+	while (poll(&p, 1, 100) == 1) {
+		need(read(pad, &e, sizeof(e)) == sizeof(e));
+		if (e.type == EV_KEY)
+			*key = e.code, *value = e.value;
+		else if (e.type == EV_SYN) {
+			stamp = e.input_event_sec * 1e3 + e.input_event_usec / 1e3;
+			break;
+		}
+	}
+	need(!ioctl(pad, EVIOCGABS(ABS_X), &info));
+	*x = info.value;
+	need(!ioctl(pad, EVIOCGABS(ABS_Y), &info));
+	*y = info.value;
+	return stamp;
+}
+
+/* The D-pad as the left stick (docs/DPAD_STICK.md). Lines 13 to 16 are up,
+ * down, left and right, line 10 is Menu. */
+static void dpad(void)
+{
+	const char *mode = "/sys/devices/platform/pad/dpad_stick";
+	double ms[N];
+	int key, value, x, y;
+
+	while (event(EV_KEY, &value, 30)) {}
+	put(mode, 1);
+	/* As fast as any press: the same interrupt, the same first edge. */
+	for (int i = 0; i < N; i++) {
+		double at = drive(13, 1), stamp = report(&key, &value, &x, &y);
+		need(stamp && !key && !x && y == -1800);
+		ms[i] = stamp - at;
+		wait_ms(12);
+		drive(13, 0);
+		need(report(&key, &value, &x, &y) && !key && !x && !y);
+		wait_ms(12);
+	}
+	show("stick press", ms);
+	drive(13, 1);
+	need(report(&key, &value, &x, &y) && !x && y == -1800);
+	drive(16, 1);
+	need(report(&key, &value, &x, &y) && !key && x == 1272 && y == -1272);
+	/* Off while held: the releases still centre it. */
+	put(mode, 0);
+	wait_ms(12);
+	drive(13, 0);
+	need(report(&key, &value, &x, &y) && x == 1800 && !y);
+	drive(16, 0);
+	need(report(&key, &value, &x, &y) && !key && !x && !y);
+	/* On while held: it stays a button. */
+	drive(14, 1);
+	need(report(&key, &value, &x, &y) && key == BTN_DPAD_DOWN && value == 1);
+	put(mode, 1);
+	drive(14, 0);
+	need(report(&key, &value, &x, &y) && key == BTN_DPAD_DOWN && !value && !y);
+	/* With Menu held, and while somebody has the pad for itself. */
+	drive(10, 1);
+	need(report(&key, &value, &x, &y) && key == BTN_MODE);
+	drive(15, 1);
+	need(report(&key, &value, &x, &y) && key == BTN_DPAD_LEFT && !x);
+	drive(15, 0);
+	need(report(&key, &value, &x, &y));
+	drive(10, 0);
+	need(report(&key, &value, &x, &y));
+	need(!ioctl(pad, EVIOCGRAB, 1));
+	wait_ms(12);
+	drive(15, 1);
+	need(report(&key, &value, &x, &y) && key == BTN_DPAD_LEFT && !x);
+	drive(15, 0);
+	need(report(&key, &value, &x, &y));
+	need(!ioctl(pad, EVIOCGRAB, 0));
+	/* Let go while the pad is closed: centred when it opens again. */
+	wait_ms(12);
+	drive(16, 1);
+	need(report(&key, &value, &x, &y) && x == 1800);
+	close(pad);
+	drive(16, 0);
+	wait_ms(20);
+	pad = open("/dev/input/event0", O_RDONLY | O_NONBLOCK);
+	int clock = CLOCK_MONOTONIC;
+	need(pad >= 0 && !ioctl(pad, EVIOCSCLOCKID, &clock));
+	struct input_absinfo info;
+	need(!ioctl(pad, EVIOCGABS(ABS_X), &info) && !info.value);
+	put(mode, 0);
+	puts("the D-pad is a stick and a D-pad again");
+}
+
 /* Returns the real time between scans of the four axes. */
 static double stick(int interval, int from, int to)
 {
@@ -262,6 +358,8 @@ int main(void)
 	need(held == 1);
 	drive(5, 0);
 	need(event(EV_KEY, &value, 100) && value == 0);
+
+	dpad();
 
 	if (!STICKS) {
 		/* Whatever the ADC input floats to, no axis moves and nothing reads it. */
