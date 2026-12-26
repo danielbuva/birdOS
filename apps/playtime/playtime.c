@@ -108,15 +108,32 @@ static const char *file_path(const char *name)
     return path[i];
 }
 
-static char *slurp(const char *path, size_t *size)
+static FILE *read_optional(const char *path)
 {
 #ifdef PLAYTIME_SCREEN
     FILE *f = bird_read(path);
     if (!f && errno != ENOENT)
         cannot_count();
+    return f;
 #else
-    FILE *f = fopen(path, "r");
+    return fopen(path, "r");
 #endif
+}
+
+static void finish_read(FILE *f)
+{
+#ifdef PLAYTIME_SCREEN
+    bool failed = ferror(f);
+    if (fclose(f) || failed)
+        cannot_count();
+#else
+    fclose(f);
+#endif
+}
+
+static char *slurp(const char *path, size_t *size)
+{
+    FILE *f = read_optional(path);
     char *text = NULL;
     size_t n = 0, cap = 0, got;
     if (!f) {
@@ -550,10 +567,10 @@ static void read_now(void)
     }
     /* The person chosen now (Bird/state/player). No file, or 1: the first. */
     *person = 0;
-    if ((f = fopen(file_path("player"), "r"))) {
+    if ((f = read_optional(file_path("player")))) {
         if (fscanf(f, "%16[a-z0-9]", person) != 1 || !strcmp(person, "1"))
             *person = 0;
-        fclose(f);
+        finish_read(f);
     }
     struct timespec up = {0};
     clock_gettime(CLOCK_BOOTTIME, &up);
@@ -627,7 +644,7 @@ static struct limits limits(void)
 {
     struct limits l = { 0, -1, 7 * 60, 0, "" };
     char line[64];
-    FILE *f = fopen(file_path("play-limit"), "r");
+    FILE *f = read_optional(file_path("play-limit"));
     if (!f)
         return l;
     while (fgets(line, sizeof(line), f)) {
@@ -642,7 +659,7 @@ static struct limits limits(void)
         else if (!strncmp(line, "code=", 5))
             snprintf(l.code, sizeof(l.code), "%.*s", (int)strcspn(line + 5, "\n"), line + 5);
     }
-    fclose(f);
+    finish_read(f);
     return l;
 }
 
@@ -656,13 +673,13 @@ static struct extra extra(void)
     int date = 0;
     long seconds = 0;
     long long until = 0;
-    FILE *f = fopen(file_path("play-extra"), "r");
+    FILE *f = read_optional(file_path("play-extra"));
     if (!f)
         return x;
     if (fscanf(f, "%d %ld %lld", &date, &seconds, &until) == 3 &&
         date == (now_epoch >= PLAUSIBLE ? date_of(now_epoch, NULL) : 0))
         x = (struct extra){ seconds, until };
-    fclose(f);
+    finish_read(f);
     return x;
 }
 

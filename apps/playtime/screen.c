@@ -378,7 +378,7 @@ static void read_name(void)
     char line[128], path[512];
     const char *id = *person ? person : "1";
     snprintf(path, sizeof(path), "%s/../players/names", state_dir);
-    FILE *f = fopen(path, "r");
+    FILE *f = read_optional(path);
     if (!f)
         return;
     while (fgets(line, sizeof(line), f)) {
@@ -389,7 +389,7 @@ static void read_name(void)
                  tab + 1);
         break;
     }
-    fclose(f);
+    finish_read(f);
     if (!*name_of_person)
         snprintf(name_of_person, sizeof(name_of_person), "PLAYER %s", id);
 }
@@ -721,13 +721,13 @@ static void show_limits(void)
 int main(int argc, char **argv)
 {
     bool limit_screen = argc > 1 && !strcmp(argv[1], "limits");
-    read_now();
     if (!kit_open(0)) {
         fputs("bird-playtime: no panel or no buttons\n", stderr);
         return 1;
     }
     kit_page(limit_screen ? "SCREEN LIMITS" : "PLAYTIME");
     kit_show();
+    read_now();
     bool counted = collect();
     free(positions);
     positions = NULL;

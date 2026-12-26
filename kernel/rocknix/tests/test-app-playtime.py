@@ -122,6 +122,16 @@ with tempfile.TemporaryDirectory() as folder:
     totals.unlink()
     totals.write_bytes(good)
 
+    for path, page in (("player", "time"), ("play-limit", "limits")):
+        os.mkfifo(state / path)
+        app = try_app.App([command[0], page], env=env)
+        atexit.register(app.process.kill)
+        shown(0xFFD24A, "the settings error")
+        assert struct.pack("<I", 0x1B2530) * 10 in app.pixels()
+        app.press("b")
+        assert app.end(1) == 0
+        (state / path).unlink()
+
     # The other counter never lets go. A message replaces the empty page and
     # B exits without touching the journal or the totals.
     with (state / "playtime.lock").open("w") as locked:
