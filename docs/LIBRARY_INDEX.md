@@ -45,9 +45,16 @@ under birdOS's name for it (`arcade` under FinalBurn Neo), its files at
 Names that differ only in capitals (`snes`) need none of this, because exFAT
 already reads them as `SNES`. Loose files directly in `ROMS/` or `MEDIA/` still
 move into the one folder their extension belongs to (`.gba` to `GBA`): they are
-in no folder of anybody's. Ambiguous extensions (`.zip`, `.bin`, `.iso`, `.chd`,
-`.cue`) and ambiguous folder names (`atari`, `pc`) are left alone and listed in
-`report.txt`. Cards that earlier builds renamed stay as they are.
+in no folder of anybody's. Ambiguous ones (`.zip`, `.bin`, `.iso`, `.chd`,
+`.cue`) stay where they are and are listed in `report.txt`. Cards that earlier
+builds renamed stay as they are.
+
+A folder whose name says nothing (`atari`, `Favorites`) goes by its files, in
+the background. A file whose ending only one system has names that system. With
+one system named, all of that system's files in the folder are listed, a `.zip`
+beside them too. With several, the folder is listed under each, with the files
+only it can be. A folder with no such file is listed in `report.txt`. Folders
+such as `screenshots`, `saves` or `backup` are never read as games (`NOT_GAMES`).
 
 - The folder is mounted at that address **read-only**, and under `/storage/roms` and `/storage/media` only: by
   `bird-scope` just before a game starts, a few system calls once a start, and by the indexer after each run

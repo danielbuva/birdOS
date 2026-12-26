@@ -694,6 +694,32 @@ index["main"](["--no-normalize", str(card)])
         run_index(str(self.card))
         self.assertEqual(favorites.read_text(), "/storage/media/LISTEN/.as/Music/The Song.mp3\n")
 
+    def test_a_folder_whose_name_says_nothing_goes_by_its_files(self) -> None:
+        for name in ("Favs/Sonic.md", "Favs/Shelf/Streets.md", "Favs/Packed.zip",
+                     "atari/Combat.a26", "atari/Centipede.a52", "atari/Unsure.bin",
+                     "mystery/game.zip", "screenshots/x.md", "bios/y.gba"):
+            touch(self.card / "ROMS" / name)
+        run_index(str(self.card))
+        inventory = (self.card / "Bird/library/inventory.tsv").read_text()
+        for path in ("MD/.as/Favs/Sonic.md", "MD/.as/Favs/Shelf/Streets.md", "MD/.as/Favs/Packed.zip",
+                     "A2600/.as/atari/Combat.a26", "A5200/.as/atari/Centipede.a52"):
+            self.assertIn(path, inventory)
+        for gone in ("Unsure.bin", "mystery", "screenshots", "bios"):
+            self.assertNotIn(gone, inventory)
+        report = (self.card / "Bird/library/report.txt").read_text()
+        self.assertIn("ROMS/mystery/", report)
+        self.assertNotIn("ROMS/Favs/", report)
+        self.assertEqual(self.summary(run_index(str(self.card)))["catalog"], "unchanged")
+        # A favorite there follows its file's new name.
+        favorites = self.card / "Bird/state/favorites.txt"
+        favorites.parent.mkdir(parents=True, exist_ok=True)
+        (self.card / "ROMS/Favs/Sonic.md").write_bytes(b"a game")
+        favorites.write_bytes(b"/storage/roms/MD/.as/Favs/Sonic.md\n")
+        run_index("--force", str(self.card))
+        (self.card / "ROMS/Favs/Sonic.md").rename(self.card / "ROMS/Favs/Sonic 1.md")
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_text(), "/storage/roms/MD/.as/Favs/Sonic 1.md\n")
+
     def test_empty_card_gets_folders_and_empty_catalogue(self) -> None:
         self.card.mkdir()
         run_index(str(self.card))

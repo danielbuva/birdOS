@@ -235,13 +235,13 @@ class Library:
             # Folders that keep their own names, whose games go by the
             # system's folder (docs/LIBRARY_INDEX.md).
             paths = self.index.Paths(self.data, None)
-            for root, directory, name in self.index.as_folders(paths):
+            for root, directory, name, listed in self.index.as_folders(paths):
                 if (root, directory) != ("ROMS", folder):
                     continue
                 other = self.data/"ROMS"/name
                 for path in walk(other):
                     rel = f"{folder}/{path.relative_to(other).as_posix()}"
-                    if path.suffix.lower() in exts and rel not in table.get(nfc(path.stem), ()):
+                    if path.suffix.lower() in listed and rel not in table.get(nfc(path.stem), ()):
                         table.setdefault(nfc(path.stem), []).append(rel)
             try:
                 roots = json.loads(self.second.read_text())["roots"]

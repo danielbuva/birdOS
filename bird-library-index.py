@@ -725,7 +725,7 @@ HOOKS = (
 )
 
 
-def folder_hooks(paths: Paths, scanner: Scanner, kept: list[tuple[str, str, str]]) -> int:
+def folder_hooks(paths: Paths, scanner: Scanner, kept: list) -> int:
     """Leave the empty file in a game folder that has none. Only folders without
     one are looked into, and nothing that exists is written over."""
 
@@ -734,7 +734,7 @@ def folder_hooks(paths: Paths, scanner: Scanner, kept: list[tuple[str, str, str]
               for system, ending, is_game in HOOKS]
     places += [(system, ending, is_game, f"ROMS/{system}/{AS_MARK}/{name}", paths.roms / name)
                for system, ending, is_game in HOOKS
-               for root, directory, name in kept if (root, directory) == ("ROMS", system)]
+               for root, directory, name, _ in kept if (root, directory) == ("ROMS", system)]
     for system, ending, is_game, key, top in places:
         _, subfolders, listed = scanner.new.get(key, [None, [], []])
         # Out Run is one game: its files may lie in the system's folder itself.
@@ -795,26 +795,56 @@ def shown_as(root: str, name: str) -> str | None:
     return None if directory == "Ports" else directory
 
 
-def as_folders(paths: Paths) -> list[tuple[str, str, str]]:
-    """(ROMS or MEDIA, birdOS folder, the folder's own name), for each folder
-    to show as it is."""
+# Folders beside the games that hold none, whatever lies in them.
+NOT_GAMES = frozenset(("bios", "ports", "portmaster", "saves", "states", "savestates", "screenshots",
+                       "images", "media", "covers", "manuals", "videos", "bezels", "downloaded_images",
+                       "downloaded_media", "es-de", "backup", "backups", "old", "trash"))
+
+
+class AsFolder(typing.NamedTuple):
+    root: str                       # ROMS or MEDIA
+    directory: str                  # the birdOS folder
+    name: str                       # what the folder is called on the card
+    extensions: tuple[str, ...]     # which of its files are listed there
+
+
+def as_folders(paths: Paths, scanner: Scanner | None = None) -> list[AsFolder]:
+    """Each folder to show as it is. A folder of a known name has all of that
+    system's files. One whose name says nothing goes by what is in it: a file
+    whose ending only one system has names that system. With one system named,
+    all of that system's files count (a .zip beside them too). With more (an
+    "atari" folder), each gets the files only it can be."""
+    scanner = scanner or Scanner({}, ContentGate(None), time.time_ns())
+    all_games = {system.directory: system.extensions for system in CATALOG.SYSTEMS}
+    all_media = {kind.directory: kind.extensions for kind in CATALOG.MEDIA_KINDS}
     found = []
-    for root, top in (("ROMS", paths.roms), ("MEDIA", paths.media)):
+    for root, top, own in (("ROMS", paths.roms, all_games), ("MEDIA", paths.media, all_media)):
         for entry in sorted(list_dir(top), key=lambda e: e.name):
             if hidden(entry.name) or not entry.is_dir(follow_symlinks=False):
                 continue
             if directory := shown_as(root, entry.name):
-                found.append((root, directory, entry.name))
+                found.append(AsFolder(root, directory, entry.name, own[directory]))
+                continue
+            folded = entry.name.casefold()
+            if (root != "ROMS" or folded in NOT_GAMES or rom_folder(entry.name) is not None
+                    or any(folded == name.casefold() for name in own)):
+                continue
+            named: dict[str, set[str]] = {}
+            for path in scanner.walk(top / entry.name, f"ROMS/?/{entry.name}", tuple(ROM_ROUTES), True):
+                suffix = path.suffix.lower()
+                named.setdefault(ROM_ROUTES[suffix], set()).add(suffix)
+            named.pop("Ports", None)
+            for directory, endings in sorted(named.items()):
+                found.append(AsFolder(root, directory, entry.name,
+                                      own[directory] if len(named) == 1 else tuple(sorted(endings))))
     return found
 
 
-def scan_as(paths: Paths, scanner: Scanner, folders: list[tuple[str, str, str]]) -> dict:
-    extensions = {("ROMS", system.directory): system.extensions for system in CATALOG.SYSTEMS}
-    extensions |= {("MEDIA", kind.directory): kind.extensions for kind in CATALOG.MEDIA_KINDS}
+def scan_as(paths: Paths, scanner: Scanner, folders: list[AsFolder]) -> dict:
     return {(root, directory, name): scanner.walk(
                 (paths.roms if root == "ROMS" else paths.media) / name,
-                f"{root}/{directory}/{AS_MARK}/{name}", extensions[root, directory], True)
-            for root, directory, name in folders}
+                f"{root}/{directory}/{AS_MARK}/{name}", extensions, True)
+            for root, directory, name, extensions in folders}
 
 
 def show_as(paths: Paths, listed: dict, kernel=None, roms: pathlib.Path = DEVICE_ROMS,
@@ -1103,7 +1133,8 @@ def renamed_to(paths: Paths, address: str, mark: list, files, gate: ContentGate)
     prefix, root = next(pair for pair in ADDRESS_ROOTS if address.startswith(pair[0]))
     top = getattr(paths, root)
     found = []
-    for folder in files[0 if root == "roms" else 1].values():
+    # files: by birdOS folder, or (ROMS or MEDIA, folder, name) for a shown one.
+    for key, folder in files[0 if root == "roms" else 1].items():
         for path in folder:
             try:
                 if path.stat().st_size != mark[0]:
@@ -1113,8 +1144,8 @@ def renamed_to(paths: Paths, address: str, mark: list, files, gate: ContentGate)
             except OSError:
                 continue
             parts = list(path.relative_to(top).parts)
-            if directory := shown_as("ROMS" if root == "roms" else "MEDIA", parts[0]):
-                parts = [directory, AS_MARK, *parts]
+            if isinstance(key, tuple):
+                parts = [key[1], AS_MARK, *parts]
             if parts[0] == "Ports" and root == "roms":
                 parts[0] = "ports"
             found.append(prefix + CATALOG.composed("/".join(parts)))
@@ -1292,7 +1323,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     if not args.dry_run and args.patches and not (paths.library / "keep-patches").exists():
         patcher = scanner.patcher = Patcher(paths, gate)
     sources = scan_folders(paths, scanner)
-    as_shown = as_folders(paths)
+    as_shown = as_folders(paths, scanner)
     as_sources = scan_as(paths, scanner, as_shown)
     if patcher:
         patcher.save()
@@ -1394,6 +1425,10 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
                 ensure_ascii=False,
             ).encode("utf-8"),
         )
+    if normalizer:
+        # Known by their files, if not by their names.
+        read = {f"{folder.root}/{folder.name}/" for folder in as_shown}
+        normalizer.unsorted = [line for line in normalizer.unsorted if line not in read]
     write_report(paths, normalizer, summary, changed, second.trouble + second.unlisted, twice_named)
     if args.data_root == DEVICE_DATA:
         show_as(paths, as_sources)
