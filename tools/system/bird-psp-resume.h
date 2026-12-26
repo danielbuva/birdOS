@@ -71,8 +71,9 @@ static std::string BirdPending(const std::string &point) {
         if (strncmp(e->d_name, "unsaved-", 8) || !BirdClaimName(e->d_name + 8))
             continue;
         const std::string claim = std::string(BIRD_SAVE_RUN "/") + e->d_name;
-        if ((lstat((claim + "/job").c_str(), &st) &&
-             (!access((claim + "/superseded").c_str(), F_OK) || lstat((claim + "/failed").c_str(), &st))) ||
+        if ((access((claim + "/job").c_str(), F_OK) &&
+             (!access((claim + "/superseded").c_str(), F_OK) || access((claim + "/failed").c_str(), F_OK))) ||
+            lstat((claim + "/0.path").c_str(), &st) ||
             BirdClaimRead(claim + "/0.path", path, sizeof(path)) != (ssize_t)point.size() ||
             memcmp(path, point.data(), point.size()))
             continue;
@@ -135,6 +136,7 @@ void BirdLeave() {
     bird_psp_job job{ { 'B', 'I', 'R', 'D', 'P', 'S', 'P', '1' }, birdKeep, (uint32_t)g_Config.iSaveStateSlotCount, 0 };
     bool ok = CChunkFileReader::BirdSave(claim + "/0.data", BirdMark(), PPSSPP_GIT_VERSION, state, &job.size) &&
         bird_save_buffer((claim + "/0.path").c_str(), point.data(), point.size(), false) &&
+        bird_claim_date((claim + "/0.path").c_str()) &&
         bird_save_buffer((claim + "/job").c_str(), &job, sizeof(job), false);
     if (ok) {
         bird_handed = true;

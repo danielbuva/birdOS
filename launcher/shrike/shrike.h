@@ -446,13 +446,30 @@ static void shrike_scene(int hero_dx) {
 /* ---- the words ---- */
 
 /* The picture of the chosen game, framed, in front of the hero. */
+static void shrike_told(const struct look_lines *told, int right, int y) {
+    const char *word[2] = {told->who, told->what};
+    for (int i = 0; i < 2 && word[i][0]; i++) {
+        const char *kept = shrike_keep(word[i], (u32)string_length(word[i]));
+        int w = shrike_length(shrike_has(SHRIKE_S, kept), kept);
+        if (w > 300) w = 300;
+        shrike_quad(y + i * 26 - 3, y + i * 26 + 22, right - w - 10, right - w - 14, right + 8,
+                    right + 4, SHRIKE_INK);
+        (void)shrike_line(SHRIKE_S, right - w - 4, y + i * 26, kept, w, SHRIKE_PAPER);
+    }
+}
+
 static void shrike_picture(int dx) {
-    if (!view_takes_pictures() || view == VIEW_ADD || !picture_width ||
-        picture_item != selected_game())
+    struct look_lines told;
+    if (view == VIEW_ADD) return;
+    int known = look_lines(&told, 0);
+    if (!view_takes_pictures() || !picture_width || picture_item != selected_game()) {
+        if (known) shrike_told(&told, 696 + dx, 352);
         return;
+    }
+    if (known) shrike_told(&told, 696 + dx, 366);
     int width = (int)picture_width, height = (int)picture_height;
-    if (height > 272) height = 272;
-    int x = 702 - width + dx, y = 270 - height / 2;
+    if (height > (known ? 248 : 272)) height = known ? 248 : 272;
+    int x = 702 - width + dx, y = (known ? 222 : 270) - height / 2;
     if (x < SHRIKE_TEXT + 16) x = SHRIKE_TEXT + 16;
     if (x + width > SHRIKE_W - 4) return;
     shrike_quad(y - 8, y + height + 8, x - 4, x - 12, x + width + 12, x + width + 4, SHRIKE_INK);

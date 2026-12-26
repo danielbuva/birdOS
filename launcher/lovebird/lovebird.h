@@ -329,7 +329,7 @@ static void lv_above(u32 root, u32 level, u32 hue, int home) {
             at += cut + 1U, y += 34;
         }
     }
-    struct ink_details details;
+    struct look_lines details;
     if (r.item < ITEM_MEDIA && ink_details(&details)) {
         (void)ink_text(&ink_small, x, 168, details.who, INK_TEXT, w);
         (void)ink_text(&ink_small, x, 188, details.what, INK_SOFT, w);

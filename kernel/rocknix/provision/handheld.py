@@ -69,7 +69,9 @@ def parts():
     names = ("handheld.py", "offline.py", "components.py", "layout.py", "pack-mount.sh", "card_map.py",
              "themes.py", "wireless.py")
     return {**{n: here/n for n in names}, "catalog.json": here.parents[2]/"site/catalog.json",
-            "parts.tsv": here.parents[2]/"tools/system/parts.tsv"}
+            "parts.tsv": here.parents[2]/"tools/system/parts.tsv",
+            # That it is there says the 32-bit libraries are in compat32 (offline.MOVED).
+            "lib32-in-part": here/"lib32-in-part"}
 
 
 # ---- BIRD ----

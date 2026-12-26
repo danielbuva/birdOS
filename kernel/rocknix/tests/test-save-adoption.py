@@ -73,7 +73,8 @@ int main(int argc, char **argv)
             g.tuple = &tuples[i];
     g.app = RETROARCH;
     apply_choice(&g);
-    printf("%s %s %s\n", g.tuple->core, g.tuple->saves, perf_override ? perf_override : "-");
+    printf("%s %s %s%s\n", g.tuple->core, g.tuple->saves, perf_override ? perf_override : "-",
+           all_extras ? " extras" : "");
     return 0;
 }
 '''
@@ -123,7 +124,12 @@ with tempfile.TemporaryDirectory() as tmp:
             (False, "system:GB\tmgba\tsaver\n", "gambatte gambatte_p2 saver"),
             (True, "system:GB\tsnes9x\t-\n", "gambatte gambatte_p2 -"),
             (True, f"system:GB\tmgba\tsaver\n{pet}\tgambatte\t-\n", "gambatte gambatte_p2 saver"),
-            (True, f"{pet}\tmgba\tperformance", "mgba mgba_p2 performance")):
+            (True, f"{pet}\tmgba\tperformance", "mgba mgba_p2 performance"),
+            # How it opens: the game's own word, then its system's.
+            (True, "system:GB\tmgba\tsaver\textras\n", "mgba mgba_p2 saver extras"),
+            (True, "system:GBC\t-\t-\textras\n", "gambatte gambatte_p2 -"),
+            (True, f"{pet}\t-\t-\tfastest\nsystem:GB\t-\tsaver\textras\n", "gambatte gambatte_p2 saver"),
+            (True, f"system:GB\t-\t-\n{pet}\t-\tperformance\textras", "gambatte gambatte_p2 performance extras")):
         (data / "Bird/state").mkdir(parents=True, exist_ok=True)
         (data / "Bird/state/play-choices").write_text(line)
         (data / "Bird/state/save-profile").write_text("bird-saves-v1\n" if profile else "no\n")

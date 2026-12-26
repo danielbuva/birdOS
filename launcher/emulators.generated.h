@@ -27,3 +27,5 @@ static const struct play_system play_systems[PLAY_SYSTEM_COUNT] = {
     {"NEOGEO", 2U, 1U, {3U, 7U}},
     {"SEGACD", 2U, 0U, {6U, 9U}},
 };
+/* The systems of our small player (apps/player), each with a space behind it. */
+#define PLAY_SMALL "FC GB GBA GBC GG MD MS SEGACD SEGAPICO SG1000 SGB SNES "

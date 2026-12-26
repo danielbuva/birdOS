@@ -8,8 +8,17 @@
 
 #define PLW 720
 #define PLH 480
-#define PL_THINGS 512U
-#define PL_WORDS 8192U
+/* A theme that is a program (script.h) is drawn only by builds made with PL_PROGRAMS=1:
+ * the web page's, and the tests'. No handheld build has it (docs/THEME_EDITOR.md). */
+#ifndef PL_PROGRAMS
+#define PL_PROGRAMS 0
+#endif
+/* A program draws its own letters one by one, so it needs room for more on a page. */
+#define PL_THINGS (PL_PROGRAMS ? 1536U : 512U)
+#define PL_WORDS (PL_PROGRAMS ? 12288U : 8192U)
+/* Room a theme cannot fill, for the menu's own panel and messages. */
+#define PL_SPARE_THINGS (PL_PROGRAMS ? 96U : 0U)
+#define PL_SPARE_WORDS (PL_PROGRAMS ? 1024U : 0U)
 #define PL_WORK (16 * PLW * PLH)
 #define PL_RECTS 10U
 #define PL_VSYNC 0x40044620UL
@@ -17,11 +26,13 @@
 static u32 pl_back[PLW * PLH] __attribute__((aligned(4096)));
 
 struct pl_rect { int x0, y0, x1, y1; };
-enum { PL_FILL = 1, PL_PUT, PL_SCALED, PL_GAMES, PL_SAY };
+enum { PL_FILL = 1, PL_PUT, PL_SCALED, PL_GAMES, PL_SAY, PL_GRAD, PL_TRI };
 struct pl_thing {
     struct pl_rect box;
     u8 kind, solid;            /* solid: covers all of its box */
     int x, y, w, h, extra;     /* extra: a radius, or how far a text has run by */
+    int corner, x3, y3;        /* a shape's last numbers */
+    int sides;                 /* 3 or 4 */
     u32 tone;                  /* or the share of a picture, of 256 */
     const void *what;          /* the picture in memory, or the letters */
     const char *text;
@@ -29,9 +40,9 @@ struct pl_thing {
 };
 struct pl_was { u64 mark; struct pl_rect box; };
 static struct {
-    struct pl_thing thing[PL_THINGS];
-    struct pl_was now[PL_THINGS], was[PL_THINGS];
-    char words[PL_WORDS];
+    struct pl_thing thing[PL_THINGS + PL_SPARE_THINGS];
+    struct pl_was now[PL_THINGS + PL_SPARE_THINGS], was[PL_THINGS + PL_SPARE_THINGS];
+    char words[PL_WORDS + PL_SPARE_WORDS];
     u32 count, was_count, word;
     int left;                  /* of PL_WORK */
     int whole;                 /* all of the screen has to be drawn */
@@ -102,6 +113,11 @@ static void pl_paint_fill(const struct pl_thing *t) {
         from = pl_most(t->x + in, pl_clip.x0), to = pl_least(t->x + t->w - in, pl_clip.x1);
         if (from >= to) continue;
         out = pl_back + (t->y + row) * PLW + from, end = pl_back + (t->y + row) * PLW + to;
+        if (!keep) { /* nothing shows through: written, not mixed */
+            for (; out + 4 <= end; out += 4) *(pl_four *)out = lights;
+            while (out < end) *out++ = light;
+            continue;
+        }
         for (; out + 4 <= end; out += 4) *(pl_four *)out = pl_over_four(*(pl_four *)out, lights, keeps);
         for (; out < end; out++) *out = pl_over(*out, light, keep);
     }
@@ -192,6 +208,52 @@ static void pl_paint_game(const struct pl_thing *t) {
     }
 }
 
+/* ---- a program's shapes (script.h) ---- */
+
+/* From one colour at the top to another at the bottom (extra). */
+static void pl_paint_grad(const struct pl_thing *t) {
+    for (int row = pl_most(0, pl_clip.y0 - t->y); row < t->h && t->y + row < pl_clip.y1; row++) {
+        u32 tone = pl_between(t->tone, (u32)t->extra, t->h > 1 ? (u32)row * 256U / (u32)(t->h - 1) : 0U);
+        u32 light = pl_ready(tone), keep = pl_keep(tone);
+        int from = pl_most(t->x, pl_clip.x0), to = pl_least(t->x + t->w, pl_clip.x1);
+        u32 *out = pl_back + (t->y + row) * PLW + from;
+        int n = to - from;
+        if (keep) for (; n > 0; n--, out++) *out = pl_over(*out, light, keep);
+        else { /* covers what is under it: four at a time */
+            const pl_four lights = {light, light, light, light};
+            for (; n >= 4; n -= 4, out += 4) *(pl_four *)out = lights;
+            for (; n > 0; n--) *out++ = light;
+        }
+    }
+}
+
+/* A shape with no dents: (x, y), (w, h), (extra, corner), (x3, y3), in order round
+ * it. Its sides are smooth along a row. */
+static void pl_paint_tri(const struct pl_thing *t) {
+    const int px[4] = {t->x, t->w, t->extra, t->x3}, py[4] = {t->y, t->h, t->corner, t->y3};
+    u32 light = pl_ready(t->tone), keep = pl_keep(t->tone);
+    int top = t->box.y0, bottom = t->box.y1;
+    for (int y = pl_most(top, pl_clip.y0); y < bottom && y < pl_clip.y1; y++) {
+        int middle = y * 16 + 8, left = 1 << 30, right = -(1 << 30);
+        u32 *line = pl_back + y * PLW;
+        for (int i = 0; i < t->sides; i++) {
+            int j = i + 1 < t->sides ? i + 1 : 0, ax = px[i] * 16, ay = py[i] * 16, bx = px[j] * 16, by = py[j] * 16, x;
+            if (ay == by || middle < pl_least(ay, by) || middle > pl_most(ay, by)) continue;
+            x = ax + (int)((long long)(bx - ax) * (middle - ay) / (by - ay));
+            left = pl_least(left, x), right = pl_most(right, x);
+        }
+        if (left >= right) continue;
+        for (int x = pl_most(left >> 4, pl_clip.x0); x < pl_clip.x1 && x * 16 < right; x++) {
+            int from = pl_most(left, x * 16), to = pl_least(right, x * 16 + 16);
+            if (to - from >= 16) line[x] = pl_over(line[x], light, keep);
+            else if (to > from) {
+                u32 part = pl_part_of(light, (u32)(to - from) * 16U);
+                line[x] = pl_over(line[x], part, pl_keep(part));
+            }
+        }
+    }
+}
+
 /* ---- letters ---- */
 
 static const struct pl_font *pl_font_of(int id) {
@@ -244,6 +306,7 @@ static int pl_letters(const struct pl_thing *t, struct pl_rect *box) {
         if (pen + g->advance > t->w + 16) break;
         if (pen < t->x * 16 - 8) { /* has run by */
         } else if (box) {
+            if (PL_PROGRAMS) pl_page.left -= g->w * g->h / 2; /* letters on one spot are work each */
             box->x0 = pl_least(box->x0, gx), box->x1 = pl_most(box->x1, gx + g->w);
             box->y0 = pl_least(box->y0, gy), box->y1 = pl_most(box->y1, gy + g->h);
         } else
@@ -279,7 +342,8 @@ static u64 pl_mark(u64 mark, u64 with) {
 }
 
 /* No more fits, or enough is drawn. */
-static int pl_enough(void) { return pl_page.left <= 0 || pl_page.count >= PL_THINGS; }
+static int pl_ours; /* the menu is drawing, not the theme */
+static int pl_enough(void) { return pl_ours ? pl_page.count >= PL_THINGS + PL_SPARE_THINGS : pl_page.left <= 0 || pl_page.count >= PL_THINGS; }
 
 /* id: what the picture or the text is, for telling this thing from another. */
 static void pl_add(struct pl_thing *t, u64 id) {
@@ -291,7 +355,7 @@ static void pl_add(struct pl_thing *t, u64 id) {
     pl_page.left -= 400; /* looking at it is work too */
     if (t->box.x0 >= t->box.x1 || t->box.y0 >= t->box.y1 || pl_enough()) return;
     area = (t->box.x1 - t->box.x0) * (t->box.y1 - t->box.y0);
-    if (area > pl_page.left) {
+    if (area > pl_page.left && !pl_ours) {
         pl_page.left = 0;
         return;
     }
@@ -351,7 +415,7 @@ static int pl_say(const struct pl_font *font, int x, int base, const char *text,
     if (!(tone >> 24) || limit <= 0 || pl_enough()) return x;
     t.text = pl_page.words + pl_page.word;
     for (const char *at = text; *at && (!end || at < end); at++) {
-        if (pl_page.word + 2U > PL_WORDS) return x;
+        if (pl_page.word + 2U > PL_WORDS + (pl_ours ? PL_SPARE_WORDS : 0U)) return x;
         pl_page.words[pl_page.word++] = *at, mark = pl_mark(mark, (u8)*at);
     }
     pl_page.words[pl_page.word++] = 0;
@@ -395,6 +459,8 @@ static void pl_paint(const struct pl_rect *clip) {
         case PL_PUT: pl_paint_put(t); break;
         case PL_SCALED: pl_paint_scaled(t); break;
         case PL_GAMES: pl_paint_game(t); break;
+        case PL_GRAD: if (PL_PROGRAMS) pl_paint_grad(t); break;
+        case PL_TRI: if (PL_PROGRAMS) pl_paint_tri(t); break;
         default: pl_paint_say(t); break;
         }
     }

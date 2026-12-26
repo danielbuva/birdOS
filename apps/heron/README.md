@@ -20,10 +20,8 @@ frames and placard over it, then writes the lines that differ. That costs about 
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A whole frame composed again | 5.1 million |
-| The same without the kept room | 7.9 million |
-| Egret, for scale | 3.8 million |
-| Fantail, a heavy look, for scale | 7.5 million |
+| A frame composed, on average over the look's frames | 2.0 million |
+| Fantail's moving frame, a heavy look, for scale | 6.1 million |
 
 **Never measured on a handheld**, where a frame has to fit 16 ms: the thing to measure before this
 look is offered.

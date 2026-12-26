@@ -1,0 +1,57 @@
+/* The theme maker. Colours and buttons are the page's own (site.css). */
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; padding: .5rem var(--side); }
+.top .logo img { width: 7rem; height: auto; display: block; }
+.top h1 { font-size: 1.25rem; }
+.mk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-left: auto; }
+.top .btn, .tools .btn { min-height: 2.5rem; padding: .25rem 1rem; }
+.maker { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 30rem); gap: 1rem; padding: 0 var(--side) 2rem; align-items: start; }
+@media (max-width: 60rem) { .maker { grid-template-columns: minmax(0, 1fr); } }
+.mk-view { position: sticky; top: 0; z-index: 2; background: var(--page); padding: .5rem 0; max-width: min(34rem, 100%, 80svh); width: 100%; justify-self: center; }
+@media (max-width: 60rem) { .mk-view { position: static; } }
+.stage { position: relative; background: #000; border: .625rem solid var(--key); border-radius: 1rem; }
+.stage canvas { display: block; width: 100%; height: auto; touch-action: none; }
+#frame { position: absolute; border: 2px dashed #fff; outline: 2px dashed #000; pointer-events: none; }
+#frame i { position: absolute; right: -9px; bottom: -9px; width: 16px; height: 16px; background: #fff; border: 2px solid #000; }
+#status { min-height: 1.5em; margin: .25rem 0; font-size: .9375rem; color: var(--soft); }
+#status.bad { color: var(--warn); font-weight: 650; }
+/* The buttons sit as on the handheld (site.css, .base), all of them shown. */
+.mk-view .base { margin-top: .375rem; }
+.mk-view .more-keys { display: block; }
+.mk-view .dpad, .mk-view .faces { translate: 0 -40%; }
+.mk-view .faces button { width: 14cqw; height: 14cqw; }
+.mk-view .faces [data-key="a"] { top: 12cqw; }
+.mk-view .faces [data-key="b"] { left: 13cqw; bottom: 0; }
+.mk-view .faces [data-key="x"] { left: 13cqw; top: 0; }
+.mk-view .faces [data-key="y"] { left: 0; top: 12cqw; }
+.goto { margin: .5rem 0; }
+.goto button, .note button { border: 0; background: var(--paper); border-radius: 1rem; padding: .25rem .75rem; }
+.fine, .note { color: var(--soft); font-size: .875rem; margin: .25rem 0 .75rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .75rem; }
+.tabs button { border: 0; border-radius: 1.25rem; padding: .375rem .875rem; background: var(--paper); }
+.tabs button[aria-selected="true"] { background: var(--act); color: var(--on-act); }
+.tools h2 { font-size: 1.125rem; margin: .5rem 0 .25rem; }
+.tools input, .tools select, .top select, .tools textarea { min-height: 2.25rem; padding: .25rem .5rem; border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent); border-radius: .5rem; background: var(--paper); color: var(--ink); font-size: .9375rem; }
+.tools input[type="color"] { width: 2.75rem; padding: 2px; }
+.tools input[type="checkbox"] { min-height: 0; }
+#tree { list-style: none; margin: 0 0 .5rem; padding: 0; max-height: 16rem; overflow: auto; border-radius: .75rem; background: var(--paper); }
+#tree li { display: flex; align-items: center; gap: .25rem; padding-right: .25rem; }
+#tree li.deep { padding-left: 1.5rem; }
+#tree li.on { background: color-mix(in srgb, var(--act) 25%, transparent); }
+#tree li > button:first-child { flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: .375rem .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tree li > button:first-child small { color: var(--soft); }
+#tree li > button + button, .x { border: 0; background: none; min-width: 1.75rem; }
+.field { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: .5rem; align-items: center; margin: .25rem 0; font-size: .9375rem; }
+.field > span:last-child { display: flex; gap: .25rem; }
+.field > span:last-child > input:not([type="color"]):not(.glide), .field > span:last-child > select { flex: 1; min-width: 0; }
+input.glide { width: 4.5rem; }
+.knob { display: flex; gap: .25rem; align-items: center; margin: .25rem 0; }
+.knob input { min-width: 0; width: 6rem; }
+.knob input.wide { flex: 1; }
+.mk-files { list-style: none; padding: 0; }
+.mk-files li { display: flex; align-items: center; gap: .5rem; margin: .25rem 0; }
+.mk-files img { width: 2.5rem; height: 2.5rem; object-fit: contain; background: #0003; border-radius: .25rem; }
+#code { width: 100%; height: 32rem; font: .8125rem/1.45 ui-monospace, monospace; white-space: pre; tab-size: 2; }
+.mk-help { margin-top: 1rem; font-size: .875rem; }
+#card-help { border: 0; border-radius: 1rem; background: var(--paper); color: var(--ink); max-width: 30rem; }
+/* The letters a theme is painted with when it brings none of its own. */
+@font-face { font-family: plumage-own; src: url(create-lib/Nunito.ttf) format("truetype"); }

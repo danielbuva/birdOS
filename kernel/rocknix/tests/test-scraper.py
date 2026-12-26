@@ -204,8 +204,8 @@ class Scraper(unittest.TestCase):
                 systems.append((system, entries))
         (self.state / "library.catalog").write_bytes(catalog.render_binary(systems, []))
 
-    def start(self, env=None, **options):
-        return try_app.App(self.command, env={**(env or {}),
+    def start(self, env=None, argument=None, **options):
+        return try_app.App(self.command + ([argument] if argument else []), env={**(env or {}),
             "BIRD_ROMS": str(self.roms), "BIRD_FILES": str(self.files), "BIRD_STATE": str(self.state),
             "BIRD_PHONE": str(self.folder / "phone"), "BIRD_STAY_AWAKE": str(self.folder / "awake"),
             "BIRD_WIFI_SCREEN": str(self.folder / "wifi-screen"), "ASAN_OPTIONS": "detect_leaks=0",
@@ -273,6 +273,113 @@ class Scraper(unittest.TestCase):
         self.assertIsNotNone(picture, name)
         for got, wanted in zip(picture[2], color_of(name)):
             self.assertLessEqual(abs(got - wanted), 9, name)
+
+    # ---- by itself (docs/SCRAPER.md#by-itself) ----
+
+    def by_itself(self, setting=None, wifi=True, app_open=None, *args):
+        home = self.folder / "home"
+        home.mkdir(exist_ok=True)
+        if setting:
+            (home / "auto").write_text(setting + "\n")
+        state = self.folder / "wifi-state"
+        state.write_text("ready 10.0.0.2 locked\n" if wifi else "starting\n")
+        if app_open:
+            (self.folder / "app-open").write_text(app_open)
+        env = {"HOME": str(home), "BIRD_WIFI_STATE": str(state), "BIRD_APP_OPEN": str(self.folder / "app-open"),
+               "BIRD_ASK": str(self.folder / "ask"), "BIRD_NETPLAY": str(self.folder / "netplay"),
+               "BIRD_RUN_FOLDER": str(self.folder)}
+        return env
+
+    def auto(self, **kwargs):
+        env = self.by_itself(**kwargs)
+        app = self.start(env=env, argument="--auto")
+        out, err = app.process.communicate(timeout=30)
+        app.end()
+        self.assertEqual(app.process.returncode, 0, err)
+        self.assertNotIn("Sanitizer", err)
+        self.assertNotIn("runtime error", err)
+
+    def test_by_itself_fetches_new_games_and_then_rests(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})
+        self.auto(setting="on")
+        self.assertColor(self.picture("SNES", "Chrono Trigger (USA).sfc"), "Chrono Trigger (USA)")
+        self.assertEqual(self.phone_runs(), 1)
+        asked = len(self.server.asked)
+        self.auto(setting="on")     # nothing new: two files read, nothing opened or asked for
+        self.assertEqual((len(self.server.asked), self.phone_runs()), (asked, 1))
+        time.sleep(0.02)
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x", "Final Fight 2 (USA).sfc": b"x"}})
+        self.auto(setting="on")
+        self.assertColor(self.picture("SNES", "Final Fight 2 (USA).sfc"), "Final Fight 2 (USA)")
+
+    def test_by_itself_never_switches_wifi_on_or_gets_in_the_way(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})
+        for kwargs in (dict(setting="on", wifi=False), dict(setting="off"), dict(setting="on", app_open="moonlight\n")):
+            self.auto(**kwargs)
+            self.assertEqual((self.server.asked, self.phone_runs()), ([], 0), kwargs)
+        (self.folder / "app-open").unlink()
+        (self.folder / "netplay").mkdir()
+        self.auto(setting="on")
+        self.assertEqual((self.server.asked, self.phone_runs()), ([], 0))
+
+    def test_a_game_keeps_it_away_and_stops_it(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})
+        running = self.folder / "content-runner-1234.state"
+        running.touch()
+        self.auto(setting="on")
+        self.assertEqual((self.server.asked, self.phone_runs()), ([], 0))
+        running.unlink()
+        # A game that starts while it fetches, and that nothing told it about.
+        self.server.delay = 30
+        app = self.start(env=self.by_itself(setting="on"), argument="--auto")
+        self.until(lambda: self.server.asked)
+        running.touch()
+        app.process.communicate(timeout=5)
+        app.end()
+        self.assertEqual(app.process.returncode, 0)
+
+    def test_what_a_killed_run_added_is_written_over(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})
+        self.run_once()
+        pix = self.files / "SNES.pix"
+        size = pix.stat().st_size
+        with pix.open("ab") as f:       # added, and ended before a table named it
+            f.write(b"\xaa" * 200000)
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x", "Final Fight 2 (USA).sfc": b"x"}})
+        self.run_once()
+        self.assertEqual(pix.stat().st_size, size + 200000)
+        for name in ("Chrono Trigger (USA)", "Final Fight 2 (USA)"):
+            self.assertColor(self.picture("SNES", name + ".sfc"), name)
+        self.assertLess(self.table("SNES")[0][fnv("/storage/roms/SNES/Final Fight 2 (USA).sfc")][1] * 512, size + 512)
+
+    def test_nothing_is_fetched_before_the_answer(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})
+        self.auto()
+        self.assertEqual((self.server.asked, self.phone_runs()), ([], 0))
+        self.assertTrue((self.folder / "ask").exists())
+        for press, wanted in (("a", "on\n"), ("b", "off\n")):
+            (self.folder / "home/auto").unlink(missing_ok=True)
+            app = self.start(env=self.by_itself(), argument="--ask")
+            self.until(lambda: any(app.pixels()))
+            time.sleep(0.3)
+            app.press(press)
+            app.process.communicate(timeout=20)
+            app.end()
+            self.assertEqual((self.folder / "home/auto").read_text(), wanted)
+            self.assertFalse((self.folder / "ask").exists())
+        app = self.start(env=self.by_itself(), argument="--ask")     # answered: it never comes again
+        app.process.communicate(timeout=10)
+        self.assertFalse(any(app.pixels()))
+        app.end()
+
+    def test_y_turns_it_off_and_on(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})
+        app = self.start(env=self.by_itself())
+        self.finished(app)
+        for wanted in ("off\n", "on\n"):
+            app.press("y", settle=0.5)
+            self.assertEqual((self.folder / "home/auto").read_text(), wanted)
+        self.leave(app)
 
     # ---- matching ----
 
