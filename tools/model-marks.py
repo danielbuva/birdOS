@@ -159,7 +159,7 @@ MODELS = {
             wifi_unwant wifi_release_kept wifi_start_over wifi_connect wifi_join"""),
         SYSTEM + "bird-link.sh": ("s", "radio_up lan stop"),
         SYSTEM + "bird-wifi-rest.h": ("f", "wifi_radio_wanted"),
-        "tools/phone/bird-phone.c": ("f", "network network_stop online"),
+        "tools/phone/bird-phone.c": ("f", "network network_stop keep start_keeper online"),
     },
     "tools/home-model": {
         "launcher/bird-home.h": ("f", "home_place_of item_can_be_home write_home add_rows add_item_on_row add_row_is_member add_home_rows change_home"),
