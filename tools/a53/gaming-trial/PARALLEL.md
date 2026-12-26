@@ -494,7 +494,20 @@ translator and then the new one:
 | WD | 2, 2 → 2, 2 | 11, 9 → **3, 3** | 25.3 → 24.2 s | 18.99 → 18.94 ms |
 | RS | 77, 78 → 80, 74 | 450, 446 → 433, 433 | 49.5 → 48.6 s | 23.97 → 23.85 ms |
 
-So the long pauses become fewer, and the speed between them stays. RS's have another cause. The new one always ran after the old one,
+The same pauses picture by picture (the shorter of both rounds, the longest pause that the translator causes in each game):
+
+| Game | Before | After |
+| --- | --- | --- |
+| WD | 405 ms | **137 ms** |
+| SR | 334 ms | **106 ms** |
+| KC | 327 ms | **121 ms** |
+| BN | 319 ms | **115 ms** |
+| RS | 295 ms | **109 ms** |
+| MT | 274 ms | **86 ms** |
+
+In all six games together 160 pictures of more than 40 ms became shorter by more than 4 ms, 5.3 s altogether, 19 became longer, 0.2 s. The speed between the pauses
+stays. What is left has other causes: RS shows one scene at a picture every 117 ms because it is that slow, and MT
+stands still four times for 300 to 450 ms when a match begins (not explained yet). The new one always ran after the old one,
 so a part of the difference could be the order. The memory of the six games says less: only WD leaves the same memory
 twice with today's translator, and the new one leaves that too (99 sums). The other five differ from themselves already.
 **Owed:** what of the five games' memory differs only with the new one, and the pictures on C.
