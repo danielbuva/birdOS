@@ -11,18 +11,20 @@ export const TAKEN = ['n', 'sel', 'home', 'games', 'name', 'arrived', 'i', 'lit'
 
 const F = (key, label, value, kind = 'number', more = {}) => ({ key, label, value, kind, ...more });
 const place = (x, y, w, h) => [F('x', 'Left', x), F('y', 'Top', y), F('w', 'Width', w), F('h', 'Height', h)];
+const turned = () => F('angle', 'Turned, degrees', 0);
+const leaning = () => F('tilt', 'Leans back on one side, points', 0);
 const letters = (size) => [F('font', 'Letters', 'Nunito', 'font'), F('size', 'Size', size, 'fixed', { min: 6, max: 120 })];
 
 // What each part offers. kind: number (may be a formula), color, content, font, fixed, pick, words.
 export const PARTS = {
-  box: { label: 'Box', fields: [...place(60, 60, 200, 100), F('color', 'Colour', '#ffffff', 'color'), F('radius', 'Round corners', 16)] },
+  box: { label: 'Box', fields: [...place(60, 60, 200, 100), F('color', 'Colour', '#ffffff', 'color'), F('radius', 'Round corners', 16), turned()] },
   gradient: { label: 'Fading colour', fields: [...place(0, 0, 720, 480), F('color', 'Top colour', '#20304a', 'color'), F('color2', 'Bottom colour', '#0a0d14', 'color')] },
   circle: { label: 'Circle', fields: [F('x', 'Middle, across', 360), F('y', 'Middle, down', 240), F('r', 'Radius', 40), F('color', 'Colour', '#ffd34d', 'color')] },
   line: { label: 'Line', fields: [F('x', 'From, across', 60), F('y', 'From, down', 240), F('x1', 'To, across', 660), F('y1', 'To, down', 240), F('width', 'Thickness', 3), F('color', 'Colour', '#ffffff', 'color')] },
   shape: { label: 'Four corners', fields: [F('x', 'Corner 1, across', 300), F('y', 'Corner 1, down', 100), F('x1', 'Corner 2, across', 420), F('y1', 'Corner 2, down', 120), F('x2', 'Corner 3, across', 440), F('y2', 'Corner 3, down', 220), F('x3', 'Corner 4, across', 280), F('y3', 'Corner 4, down', 200), F('color', 'Colour', '#6b4fd8', 'color')] },
-  text: { label: 'Words', fields: [F('content', 'Says', '"Hello"', 'content'), F('x', 'Across', 360), F('y', 'Line it stands on', 80), F('w', 'Widest', 400), ...letters(28), F('align', 'Lined up', 'CENTER', 'pick', { options: [['LEFT', 'From the left'], ['CENTER', 'Middle'], ['RIGHT', 'To the right']] }), F('color', 'Colour', '#ffffff', 'color')] },
-  picture: { label: 'Your picture', fields: [F('picture', 'Picture', '', 'picture'), ...place(280, 160, 160, 160), F('alpha', 'Solid, 0 to 256', 256)] },
-  cover: { label: "Game's picture", fields: [...place(470, 100, 210, 260), F('row', 'Of which row', 'sel'), F('fit', 'Fit', 'CONTAIN', 'pick', { options: [['CONTAIN', 'All of it'], ['COVER', 'Fill the space'], ['STRETCH', 'Stretched']] }), F('radius', 'Round corners', 12)] },
+  text: { label: 'Words', fields: [F('content', 'Says', '"Hello"', 'content'), F('x', 'Across', 360), F('y', 'Line it stands on', 80), F('w', 'Widest', 400), ...letters(28), F('align', 'Lined up', 'CENTER', 'pick', { options: [['LEFT', 'From the left'], ['CENTER', 'Middle'], ['RIGHT', 'To the right']] }), F('color', 'Colour', '#ffffff', 'color'), turned()] },
+  picture: { label: 'Your picture', fields: [F('picture', 'Picture', '', 'picture'), ...place(280, 160, 160, 160), F('alpha', 'Solid, 0 to 256', 256), turned(), leaning()] },
+  cover: { label: "Game's picture", fields: [...place(470, 100, 210, 260), F('row', 'Of which row', 'sel'), F('fit', 'Fit', 'CONTAIN', 'pick', { options: [['CONTAIN', 'All of it'], ['COVER', 'Fill the space'], ['STRETCH', 'Stretched']] }), F('radius', 'Round corners', 12), turned(), leaning()] },
   cube: { label: 'Turning cube', fields: [F('x', 'Middle, across', 360), F('y', 'Middle, down', 228), F('r', 'Size', 150), F('turn', 'Turning time, ms', 300), F('sway', 'Idle sway', 40), F('color', 'Glass', '#6b4fd8', 'color'), F('color2', 'Edges', '#c9bcff', 'color'), F('color3', 'Letters', '#ffffff', 'color')] },
   trail: { label: 'Stroke of characters', fields: [F('x', 'From, across', 360), F('y', 'From, down', 420), F('x1', 'To, across', 360), F('y1', 'To, down', 140), F('chars', 'Characters (empty: follow the slope)', '', 'words'), F('grown', 'Drawn so far, 0 to 256', 256), ...letters(18), F('color', 'Colour', '#b08050', 'color')] },
   scatter: { label: 'Cloud of characters', fields: [F('x', 'Middle, across', 360), F('y', 'Middle, down', 150), F('w', 'Half as wide', 60), F('h', 'Half as high', 30), F('count', 'How many', 60), F('chars', 'Characters', '@&', 'words'), F('seed', 'Which scatter', 1), ...letters(18), F('color', 'Colour', '#5fbf5f', 'color'), F('color2', 'Second colour', '#b8e06a', 'color'), F('share2', 'Second, in 100', 30), F('color3', 'Third colour', '#ff9ac0', 'color'), F('share3', 'Third, in 100', 8)] },
@@ -147,8 +149,30 @@ export function write(project) {
     const face = () => `font(${quoted(p.font || 'Nunito')}, ${Math.max(6, Math.min(120, parseInt(p.size, 10) || 18))})`;
     const when = WHEN[p.show] ?? p.show;
     if (when) { line(`${pad}if (${when}) {`); pad += '  '; }
+    // Turned or leaning, it is drawn from its corners: named once, so a gliding number stays one.
+    const angle = PARTS[p.type].fields.some((f) => f.key === 'angle') ? v('angle') : '0';
+    const lean = PARTS[p.type].fields.some((f) => f.key === 'tilt') ? v('tilt') : '0';
+    const placed = angle !== '0' || lean !== '0';
+    let bx, by, bw, bh;
+    if (placed) {
+      line(`${pad}{`);
+      pad += '  ';
+      line(`${pad}var bx = ${X('x')}, by = ${Y('y')};`);
+      bx = 'bx', by = 'by';
+      if (p.type !== 'text') {
+        line(`${pad}var bw = ${num('w')}, bh = ${num('h')};`);
+        bw = 'bw', bh = 'bh';
+        if (angle !== '0') line(`${pad}turn(bx + bw / 2, by + bh / 2, (${angle}) * 1024 / 360);`);
+      } else if (angle !== '0') line(`${pad}turn(bx, by, (${angle}) * 1024 / 360);`);
+    }
+    const left = () => bx ?? X('x'), top = () => by ?? Y('y'), wide = () => bw ?? num('w'), high = () => bh ?? num('h');
+    let corners = '';
+    if (lean !== '0') {
+      line(`${pad}var far = max(${lean}, 0), near = max(-(${lean}), 0);`);
+      corners = 'bx, by + near, bx + bw, by + far, bx + bw, by + bh - far, bx, by + bh - near';
+    }
     switch (p.type) {
-      case 'box': line(`${pad}fill(${X('x')}, ${Y('y')}, ${num('w')}, ${num('h')}, ${v('color')}, ${num('radius')});`); break;
+      case 'box': line(`${pad}fill(${left()}, ${top()}, ${wide()}, ${high()}, ${v('color')}, ${num('radius')});`); break;
       case 'gradient': line(`${pad}gradient(${X('x')}, ${Y('y')}, ${num('w')}, ${num('h')}, ${v('color')}, ${v('color2')});`); break;
       case 'circle': line(`${pad}circle(${X('x')}, ${Y('y')}, ${num('r')}, ${v('color')});`); break;
       case 'line': line(`${pad}line(${X('x')}, ${Y('y')}, ${X('x1')}, ${Y('y1')}, ${num('width')}, ${v('color')});`); break;
@@ -158,16 +182,23 @@ export function write(project) {
         if (content === 'clock') {
           line(`${pad}{`);
           line(`${pad}  var tf = ${face()}, tm = minute(), tw = textWidth(tf, "00:00");`);
-          line(`${pad}  var tx = ${X('x')} - tw * ${v('align')} / 2;`);
-          line(`${pad}  text(tf, number(hour()), tx + tw * 2 / 5, ${Y('y')}, ${v('color')}, 200, RIGHT);`);
-          line(`${pad}  text(tf, ":", tx + tw / 2, ${Y('y')}, ${v('color')}, 40, CENTER);`);
-          line(`${pad}  text(tf, number(tm / 10), tx + tw * 3 / 5, ${Y('y')}, ${v('color')}, 40, LEFT);`);
-          line(`${pad}  text(tf, number(tm % 10), tx + tw * 4 / 5, ${Y('y')}, ${v('color')}, 40, LEFT);`);
+          line(`${pad}  var tx = ${left()} - tw * ${v('align')} / 2;`);
+          line(`${pad}  text(tf, number(hour()), tx + tw * 2 / 5, ${top()}, ${v('color')}, 200, RIGHT);`);
+          line(`${pad}  text(tf, ":", tx + tw / 2, ${top()}, ${v('color')}, 40, CENTER);`);
+          line(`${pad}  text(tf, number(tm / 10), tx + tw * 3 / 5, ${top()}, ${v('color')}, 40, LEFT);`);
+          line(`${pad}  text(tf, number(tm % 10), tx + tw * 4 / 5, ${top()}, ${v('color')}, 40, LEFT);`);
           line(`${pad}}`);
-        } else line(`${pad}text(${face()}, ${content}, ${X('x')}, ${Y('y')}, ${v('color')}, ${num('w')}, ${v('align')});`);
+        } else line(`${pad}text(${face()}, ${content}, ${left()}, ${top()}, ${v('color')}, ${num('w')}, ${v('align')});`);
       } break;
-      case 'picture': if (p.picture) line(`${pad}pictureSized(${p.picture === 'row' ? `rowPicture(${cell ? 'i' : 'sel'})` : `pic(${quoted(p.picture)})`}, ${X('x')}, ${Y('y')}, ${num('w')}, ${num('h')}, ${v('alpha')});`); break;
-      case 'cover': line(`${pad}gamePicture(${v('row')}, ${X('x')}, ${Y('y')}, ${num('w')}, ${num('h')}, ${v('fit')}, ${num('radius')});`); break;
+      case 'picture': if (p.picture) {
+        const which = p.picture === 'row' ? `rowPicture(${cell ? 'i' : 'sel'})` : `pic(${quoted(p.picture)})`;
+        if (corners) line(`${pad}pictureCorners(${which}, ${corners}, ${v('alpha')});`);
+        else line(`${pad}pictureSized(${which}, ${left()}, ${top()}, ${wide()}, ${high()}, ${v('alpha')});`);
+      } break;
+      case 'cover':
+        if (corners) line(`${pad}gameCorners(${v('row')}, ${wide()}, ${high()}, ${corners});`);
+        else line(`${pad}gamePicture(${v('row')}, ${left()}, ${top()}, ${wide()}, ${high()}, ${v('fit')}, ${num('radius')});`);
+        break;
       case 'trail':
         uses.add('glyph').add('trail');
         line(`${pad}trail(${face()}, ${X('x')}, ${Y('y')}, ${X('x1')}, ${Y('y1')}, ${num('grown')}, ${v('color')}, ${quoted(p.chars)});`);
@@ -197,6 +228,11 @@ export function write(project) {
       } break;
       case 'repeat': repeat(p, pad, v); break;
       default: break;
+    }
+    if (placed) {
+      if (angle !== '0') line(`${pad}turn(0, 0, 0);`);
+      pad = pad.slice(2);
+      line(`${pad}}`);
     }
     at = p;
     if (when) line(`${pad.slice(2)}}`);

@@ -702,6 +702,20 @@
     "moves": true,
     "about": "Rounded tiles over a slowly turning disk of dust, with amber lists"
    },
+   "avocet": {
+    "picture": "looks/avocet.jpg",
+    "clip": "looks/avocet.mp4",
+    "kind": "tech",
+    "tags": [
+     "dark",
+     "old"
+    ],
+    "words": "vector wireframe arcade 1980s neon grid retro space lines",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "Vector lines in the dark: a ring of wire things over a grid swings to your choice"
+   },
    "bellbird": {
     "picture": "looks/bellbird.jpg",
     "clip": "looks/bellbird.mp4",
@@ -1352,6 +1366,20 @@
     "like": "",
     "moves": false,
     "about": "A small planet: every part of the menu is a place on it, and a press turns the world"
+   },
+   "puffin": {
+    "picture": "looks/puffin.jpg",
+    "clip": "looks/puffin.mp4",
+    "kind": "places",
+    "tags": [
+     "colourful",
+     "light"
+    ],
+    "words": "isometric miniature diorama cute tiles toys 3d blocks",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A floor of tiles with a little thing for each part; a red pointer hops between them"
    },
    "raven": {
     "picture": "looks/raven.jpg",
@@ -2067,7 +2095,14 @@
   ],
   "languages": [
    "es",
-   "pt"
+   "pt",
+   "fr",
+   "de",
+   "it",
+   "ru",
+   "zh",
+   "ja",
+   "ko"
   ]
  },
  "groups": [
