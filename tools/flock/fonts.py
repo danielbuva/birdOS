@@ -20,6 +20,9 @@ LOOKS = {
               ("title", 38, "archivo-black-400", None),
               ("text", 26, "space-grotesk-700", None),
               ("note", 19, "space-grotesk-500", None)),
+    "heron": (("title", 34, "eb-garamond-500", None),
+              ("text", 27, "eb-garamond-500", None),
+              ("note", 21, "eb-garamond-500", None)),
 }
 
 
