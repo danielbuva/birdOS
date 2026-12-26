@@ -101,8 +101,11 @@ class Clock(unittest.TestCase):
     def until(self, what, seconds=6):
         end = time.time() + seconds
         while time.time() < end:
-            if what():
-                return
+            try:
+                if what():
+                    return
+            except FileNotFoundError:       # the app hasn't saved anything yet
+                pass
             time.sleep(0.02)
         self.fail("didn't happen in time")
 
