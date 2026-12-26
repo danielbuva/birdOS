@@ -75,6 +75,7 @@
 #define OSD_TIMEOUT_MS 1200
 #define KEYBOARDS_MS 1000
 #define MENU_LOOK_MS 100
+#define MENU_LEAVING_MS 4 /* another game was asked for: its end is coming */
 #define PSP_SLOTS 5
 
 #define OSD_SCALE 3
@@ -127,6 +128,7 @@ struct kiosk {
 	struct menu_host menu;
 	pid_t menu_pid;		/* the game that stands still, or 0: no menu */
 	bool menu_seen;
+	bool menu_leaving;
 	int menu_slot;		/* of a PSP game, -1 before the first menu */
 	struct bird_pick *pick;
 	struct wl_event_source *menu_source;
@@ -797,7 +799,8 @@ static int game_menu_look(void *data) {
 			1ull << (SIGHUP - 1)))
 		game_menu_close(kiosk, "");
 	else
-		wl_event_source_timer_update(kiosk->menu_timer, MENU_LOOK_MS);
+		wl_event_source_timer_update(kiosk->menu_timer,
+			kiosk->menu_leaving ? MENU_LEAVING_MS : MENU_LOOK_MS);
 	return 0;
 }
 
@@ -820,6 +823,9 @@ static int game_menu_hear(int fd, uint32_t mask, void *data) {
 		kiosk->menu_slot = (kiosk->menu_slot + (*text == 'l' ? PSP_SLOTS - 1 : 1)) %
 			PSP_SLOTS;
 		menu_rows(kiosk);
+	} else if (!strcmp(text, "leaving")) {
+		kiosk->menu_leaving = true;
+		wl_event_source_timer_update(kiosk->menu_timer, MENU_LEAVING_MS);
 	} else if (!strcmp(text, "pick")) {
 		game_menu_close(kiosk, id);
 	}
@@ -856,6 +862,7 @@ static void game_menu_open(struct kiosk *kiosk, bool guide) {
 	}
 	kiosk->menu_pid = pid;
 	kiosk->menu_seen = false;
+	kiosk->menu_leaving = false;
 	if (!kiosk->pick)
 		kiosk->pick = bird_pick_open();
 	snprintf(text, sizeof(text), "paused\t%d", (int)pid);

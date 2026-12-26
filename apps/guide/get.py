@@ -50,7 +50,9 @@ def ask(params, source="strategywiki"):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=30) as answer:
                 data = json.load(answer)
-        except (OSError, ValueError):
+        except (OSError, ValueError) as error:
+            if getattr(error, "code", None) == 429:     # asking again at once is what it objects to
+                raise Failed(name + " is busy. Try again in a minute.")
             if attempt == 2:
                 raise Failed(name + " didn't answer. Try again later.")
             time.sleep(pause(source))

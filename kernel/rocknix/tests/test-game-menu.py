@@ -406,6 +406,13 @@ class Menu(unittest.TestCase):
     def switcher(self, host):
         self.box(host, 720)
 
+    def chosen(self, host):
+        """After A: the menu says it leaves, the card grows, and the menu is gone."""
+        parts = []
+        while part := host.hear():
+            parts.append(part)
+        self.assertEqual(parts, [["leaving", ""], ["show", "0", "0", "720", "480"]])
+
     def test_a_second_tap_is_the_switcher(self):
         host = self.ready()
         host.switch(*self.GAMES)
@@ -415,7 +422,7 @@ class Menu(unittest.TestCase):
         time.sleep(0.4)                         # resting on a game reads it ahead
         self.assertEqual(host.asked()[1:], [f"switch-warm {host.folder}/roms/GB/{self.GAMES[0]}.gb"])
         host.press("right", "right", "right", "a")           # the third one only gives
-        self.assertEqual(host.hear(), [])
+        self.chosen(host)
         self.assertEqual(host.picked(), f"{host.folder}/roms/GB/MOON GARDEN.gb")
         self.assertEqual(host.injected(), self.CHORD)
         host.end()
@@ -451,6 +458,45 @@ class Menu(unittest.TestCase):
         self.assertEqual(host.injected(314, 315), [(314, 0), (315, 0), (314, 1), (315, 1)])
         self.assertIsNone(host.picked())
         host.end()
+
+    def test_the_word_to_end_stops_the_growing_card(self):
+        host = self.ready()
+        host.switch(*self.GAMES)
+        host.press("menu")
+        self.switcher(host)
+        host.press("a")
+        self.assertEqual(host.hear(), ["leaving", ""])
+        start = time.monotonic()
+        host.process.terminate()
+        self.assertEqual(host.process.wait(5), 0)
+        self.assertLess(time.monotonic() - start, 0.1)
+        host.end()
+
+    def test_the_grown_card_waits_for_its_games_end(self):
+        """A word to end that comes late: the menu is still there, so the old game
+        is not seen in between. One that never comes: the game goes on."""
+        for late in (True, False):
+            host = self.ready()
+            host.switch(*self.GAMES)
+            host.press("menu")
+            self.switcher(host)
+            host.press("a")
+            start = time.monotonic()
+            self.assertEqual(host.hear(), ["leaving", ""])
+            self.assertEqual(host.hear(), ["show", "0", "0", "720", "480"])
+            time.sleep(0.3)
+            self.assertIsNone(host.process.poll())
+            still = host.pixels()
+            if late:
+                time.sleep(0.1)
+                self.assertEqual(host.pixels(), still)
+                host.process.terminate()
+                self.assertEqual(host.process.wait(0.2), 0)
+            else:
+                self.assertEqual(host.process.wait(3), 0)
+                self.assertGreater(time.monotonic() - start, 1)
+                self.assertEqual(host.pixels(), still)
+            host.end()
 
     def test_the_switcher_stays(self):
         for button in ("b", "menu"):
