@@ -462,6 +462,31 @@ class IndexerTests(unittest.TestCase):
             self.assertEqual(self.summary(run_index(str(self.card)))["folders_listed"], "1")
             self.assertEqual(self.summary(run_index(str(self.card)))["folders_listed"], "0")
 
+    def test_folder_time_change_resolves_every_ambiguous_rename(self) -> None:
+        games = self.card / "ROMS/GBA"
+        for name, content in (("One", b"one"), ("Two", b"two!")):
+            (games / name).with_suffix(".gba").parent.mkdir(parents=True, exist_ok=True)
+            (games / f"{name}.gba").write_bytes(content)
+        favorites = self.card / "Bird/state/favorites.txt"
+        favorites.parent.mkdir(parents=True)
+        favorites.write_bytes(b"/storage/roms/GBA/One.gba\n/storage/roms/GBA/Two.gba\n")
+        age_tree(self.card)
+        run_index(str(self.card))
+        for name in ("One", "Two"):
+            (games / f"{name}.gba").rename(games / f"{name} first.gba")
+            (games / f"{name} second.gba").write_bytes((games / f"{name} first.gba").read_bytes())
+        os.utime(games, (OLD + 60,) * 2)
+        run_index(str(self.card))
+        # The copies are told apart later, with the list reused.
+        for name in ("One", "Two"):
+            (games / f"{name} second.gba").write_bytes(b"different")
+        os.utime(games, (OLD + 120,) * 2)
+        with patch.object(INDEX, "build_model", side_effect=AssertionError("rebuilt catalog")):
+            with patch.object(time, "time_ns", return_value=games.stat().st_mtime_ns):
+                run_index(str(self.card))
+        self.assertEqual(favorites.read_bytes(),
+                         b"/storage/roms/GBA/One first.gba\n/storage/roms/GBA/Two first.gba\n")
+
     def test_folder_time_change_can_mean_different_games_on_two_cards(self) -> None:
         games = self.card / "ROMS/GBA"
         other = self.card.parent / "other"

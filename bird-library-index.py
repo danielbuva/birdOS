@@ -1403,7 +1403,11 @@ def renamed_to(paths: Paths, address: str, mark: list, files, gate: ContentGate)
     top = getattr(paths, root)
     found = []
     # files: by birdOS folder, or (ROMS or MEDIA, folder, name) for a shown one.
-    for key, folder in files[0 if root == "roms" else 1].items():
+    listed = files[0 if root == "roms" else 1]
+    for key in listed:
+        # Where nothing was rebuilt a folder's files are still a walk that
+        # can be read once, and the next missing file reads it again.
+        folder = listed[key] = list(listed[key])
         for path in folder:
             try:
                 if path.stat().st_size != mark[0]:
