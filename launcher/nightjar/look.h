@@ -18,3 +18,5 @@ static int nj_grid_view(void);
 #define LOOK_TOAST_INTO nj_back
 #define LOOK_TOAST_NAME nj_name
 #define LOOK_TOAST_WORDS(words, out, size) nj_case(words, out, size, 1)
+#define LOOK_LEVEL_COLOURS 0x080b1dU, 0x485064U, 0x8490daU, 0x303647U, 0xdfe4f4U
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

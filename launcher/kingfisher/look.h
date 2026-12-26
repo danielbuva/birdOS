@@ -21,3 +21,4 @@
 #define LOOK_TOAST_BEGIN kf_to = saver_hold, kf_top = 0, kf_clip(0, 0, KF_W, KF_H)
 #define LOOK_TOAST_NAME(name, out, size) kf_case(name, out, size, 0)
 #define LOOK_TOAST_WORDS(words, out, size) kf_case(words, out, size, 1)
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

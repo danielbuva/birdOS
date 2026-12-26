@@ -16,3 +16,5 @@
 #define LOOK_TOAST_NAME pg_name
 #define LOOK_TOAST_WORDS(words, out, size) pg_case(words, out, size, 1)
 #define LOOK_TOAST_MID 359
+#define LOOK_LEVEL_COLOURS 0xffffffU, 0xc0c5cbU, 0x2fa6e0U, 0xd5d9deU, 0x3b4046U
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

@@ -21,3 +21,4 @@
 #define LOOK_TOAST_BEGIN abn_top = 0, abn_bottom = ABN_H
 #define LOOK_TOAST_NAME(text, out, size) (abn_ready ? abn_cased(text, out, size) : (text))
 #define LOOK_TOAST_WORDS(words, out, size) (abn_ready ? toast_sentence(words, out, size) : (words))
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

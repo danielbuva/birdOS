@@ -14,4 +14,5 @@
  * before applications are ready. */
 #ifndef LOOK_ANIMATE_AFTER_APPS
 #define LOOK_ANIMATE_AFTER_APPS
+#define LOOK_LEVEL_Y 388 /* the title is at the top */
 #endif

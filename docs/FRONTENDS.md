@@ -152,7 +152,8 @@ keep our menu and offer the other as a row. Hand over by itself only if they cho
 
 A theme is an [app package](APPS.md) with the line `menu 1`. The store, a file on the card or the configurator add it like
 any app. Its one row is on Settings > Appearance > Themes, a page that shows only when a theme is installed. Opening the row asks
-"USE PLAIN?", or for the one in use "GO BACK TO THE BUILT-IN MENU?", then writes the choice and restarts.
+"USE PLAIN?", or for the one in use "GO BACK TO THE BUILT-IN MENU?". After A the chosen menu is up at once, on the
+same page and row, [without a restart](#switching-without-a-restart).
 
 | On BIRD | What it is |
 | --- | --- |
@@ -163,6 +164,26 @@ any app. Its one row is on Settings > Appearance > Themes, a page that shows onl
 [`themes.py`](../kernel/rocknix/provision/themes.py) in the build's `update/` folder does this, in the order that a power cut can't
 hurt: check the build's archive against its signed description, make the new one, write it, read it back, then exchange
 the start file. **With our menu every byte that starts is the same as without this feature.**
+
+### Switching without a restart
+
+The person waits only for what decides whether the menu is accepted. Writing the start comes after.
+
+| Step | Where | What |
+| --- | --- | --- |
+| 1. Refusals | `themes.py ID`, in the foreground | Battery, the build's signed start, the package's signed list and menu tree, a converted theme's trial. It leaves `menu pick back` in `/run/bird/theme-switch` and exits 11 |
+| 2. The new menu | `supervisor.sh` | It starts that package's `bin/menu`, or ours, as it does after any app. Menus keep their place in the same format, so it opens where the old one was |
+| 3. The next start | `themes.py write pick`, beside the menu | Only once the new menu has drawn: the card is looked at, then the start archive and selector are written in the same order as before. Whatever is chosen next in the menu waits for it |
+
+* **A new menu that stops** (crashes, or never draws) gives way to the one before, with a message, and the start is
+  given the old choice again. This holds until the next start.
+* **A start that can't be written** (too big, no room, the card needs checking) brings the menu before it back, with
+  the reason, the next time something is chosen. At power off nothing is shown, and the next start has the old menu.
+* **A power cut** before the write has finished starts the menu before it.
+* A picture behind our menu is taken off the screen's menu when ours is chosen, as the start no longer has it.
+  Choosing a [picture](START_PICTURE.md) still restarts.
+* **Not proven by the switch:** the menu's program for the early start. It runs first at the next start, with the
+  rules below for one that crashes or hangs there.
 
 * **A look chosen with the card** ([CHOICES](CHOICES.md)) is put in place by `themes.py start` at the first power off
   or restart: the same steps as from the row, with nothing asked and nothing shown, once. A choice made on the
@@ -212,6 +233,7 @@ All three are estimates until [A has run them](#on-a-handheld).
 | --- | --- | --- |
 | Early one missing or crashes before storage | The start waits its 0.5 s for it, then the supervisor starts the final launcher | Same, and that is always **our** menu |
 | It hangs without a frame | Stopped after 20 s, then the same | Shorter for a frontend that isn't ours |
+| One chosen just now crashes or never draws | The one before comes back, on the screen and in the start (guest, in no build) | Nothing |
 | Later one crashes | Ours starts again; the third crash in a row says so and switches off. **Another menu gets one crash**: a message, then ours until the next start (guest) | Nothing |
 | The menu that draws a [converted theme](ES_THEMES.md#a-persons-own-theme-in-the-start) crashes, early or late, or never draws | The start gets our menu for good, a message says so (guest, in no build) | Nothing |
 | Broken so badly that the start stops, or it hangs after its first frame | L2+R2, read by the early archive itself, goes back to our menu | Nothing |
@@ -374,10 +396,10 @@ Read "usable menu" and "games ready" for each. Nobody has run them.
 | TH3 | Four themes installed, ours chosen | The same as TH1 |
 | TH4 | The test menu chosen | Sooner than TH1 by its smaller size, games ready the same |
 | TH5 | A theme with 1 MB of random bytes as a picture | About 42 ms later for each MB, games ready later by the same at most |
-| TH6 | Choose, restart, open and close a game, go back, by hand | Each works. Time from A to the restart |
+| TH6 | Choose, open and close a game, go back, restart, by hand | Each works, with no restart and no black screen. Time from A to the new menu |
 | TH7 | L2+R2 with the test menu chosen | Asks, and starts ours |
 | TH8 | The test menu chosen, and the first thing opened is a quick setting | The return to the menu, against ours. It waits here until the theme's package is mounted |
-| TH9 | A converted theme on the card, chosen from its row | How long the row takes until the restart, then "usable menu" against TH1 |
+| TH9 | A converted theme on the card, chosen from its row | How long the row takes until the new menu, then "usable menu" against TH1 |
 | TH10 | A look's color changed, then its row | Asks, no restart, and the next start has the color in its first picture |
 
 TH1, TH4 and TH5 need no installed theme and no key, only an archive. From `ARCHIVE`, the build's own

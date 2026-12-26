@@ -17,3 +17,5 @@
 #define LOOK_TOAST_BEGIN ng_x0 = 0, ng_x1 = NG_W, ng_y0 = 0, ng_y1 = NG_H
 #define LOOK_TOAST_NAME ng_name
 #define LOOK_TOAST_WORDS(words, out, size) ng_case(words, out, size, 1)
+#define LOOK_LEVEL_COLOURS 0x1a1438U, 0xccc0a6U, 0xfff2ccU, 0x443862U, 0xffffffU
+#define LOOK_LEVEL_Y 388 /* the title is at the top */
