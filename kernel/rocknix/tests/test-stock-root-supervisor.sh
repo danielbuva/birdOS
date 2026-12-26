@@ -883,7 +883,11 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 	# What it left to say is said once, before what was chosen, not before power off.
 	update_note 10
 	said ''
+	# Looked for once: a note that turns up later waits for Updates or the next start.
 	: >"$NOT_STARTED"
+	update_note 10
+	said ''
+	NOTE_DUE=1
 	update_note 11
 	update_note 14
 	said ''

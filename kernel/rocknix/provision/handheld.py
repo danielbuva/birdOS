@@ -292,11 +292,14 @@ def settle_trial(card):
 
     def not_started(name):  # For tell_note(), on disk before the card says anything else.
         note = card.data/NOT_STARTED
-        note.parent.mkdir(parents=True, exist_ok=True)
-        if note.is_file():
-            u.erase([note])  # Not written over: that frees its blocks first.
-        note.write_text(f"{name}\n")
-        u.sync_volume(note.parent)
+        try:
+            note.parent.mkdir(parents=True, exist_ok=True)
+            if note.is_file():
+                u.erase([note])  # Not written over: that frees its blocks first.
+            note.write_text(f"{name}\n")
+            u.sync_volume(note.parent)
+        except OSError as error:  # A full card. The repair goes on without it.
+            print(f"bird update: no note: {error}", flush=True)
 
     first, other = release(selector), release(second)
     # Once a start: after it, the selector is the person's again.
@@ -356,10 +359,11 @@ def tell_note(card):
         u.erase([note])
         return None
     again = card.console.ask(*said, "", "A  TRY THE OTHER ONE AGAIN", "B  STAY ON THIS ONE")
+    if again:  # Refused for the battery, the note stays and asks again.
+        u.require(card.charged(), "charge the battery first")
     u.erase([note])
     if not again:
         return None
-    u.require(card.charged(), "charge the battery first")
     card.console.show("CHECKING THE OTHER VERSION", "DO NOT TURN OFF")
     keys = card.both_keys(other)
     if card.number(other) < card.number(card.running):

@@ -1750,8 +1750,9 @@ NOT_STARTED=${BIRD_NOT_STARTED:-/storage/bird-data/Bird/state/update-not-started
 update_note() { # action
 	local result=0
 	case "$1" in 11|14) return 0 ;; esac
-	[ -n "$NOTE_DUE" ] && [ -e "$NOT_STARTED" ] || return 0
-	NOTE_DUE=
+	[ -n "$NOTE_DUE" ] || return 0
+	NOTE_DUE= # Looked for once a start, there or not.
+	[ -e "$NOT_STARTED" ] || return 0
 	python3 -B "/flash/bird-releases/$RELEASE_ID/update/handheld.py" note || result=$?
 	[ "$result" -ne 10 ] || { request_reboot || :; return 1; }
 }

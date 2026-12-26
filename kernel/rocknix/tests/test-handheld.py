@@ -376,6 +376,42 @@ class Handheld(built.BuildFixture):
         self.assertEqual((card.console.shown, self.selects()), ([], ("v2", "v2")))
         self.assertFalse((self.data/h.NOT_STARTED).exists())
 
+    def full_data(self):
+        """BIRD-DATA takes no note."""
+        write = Path.write_text
+
+        def full(path, *a, **k):
+            if path.name == Path(h.NOT_STARTED).name:
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return write(path, *a, **k)
+        return patch.object(Path, "write_text", full)
+
+    def test_a_full_card_stays_with_the_spare_all_the_same(self):
+        self.updated()
+        with self.full_data():
+            self.settle_spare("v1")
+        self.assertEqual(self.selects(), ("v1", "v1"))
+        self.assertFalse((self.flash/u.SPARE_SELECTOR).exists())
+
+    def test_a_full_card_takes_a_failed_try_back_all_the_same(self):
+        self.tried()
+        self.word.value = u.TRIAL_FAILED
+        with self.full_data():
+            self.settle("v1")
+        self.assertEqual((self.selects(), self.word.value), (("v1", "v1"), 0))
+
+    def test_a_low_battery_keeps_the_note_for_later(self):
+        self.updated()
+        put(self.root, "power/capacity", b"10\n")
+        status, shown = self.spare_start("v1", True)
+        self.assertEqual(status, 1, shown)
+        self.assertIn("charge the battery first", shown[-1])
+        self.assertTrue((self.data/h.NOT_STARTED).exists())
+        put(self.root, "power/capacity", b"80\n")
+        card = self.card(True, running="v1")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(h.said_note(card), h.RESTART, card.console.shown)
+
     def settle_spare(self, running):
         with contextlib.redirect_stdout(io.StringIO()):
             h.settle_trial(self.card(running=running, spared=True))
