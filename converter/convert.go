@@ -368,6 +368,15 @@ func (w *writer) check(progress Progress) error {
 
 const unfinished = "birdOS converter: unfinished, backup "
 
+// unsaved stands where a backup's ID would, on a card that was not saved first.
+const unsaved = "none"
+
+// cutShort tells a half written card that has no backup: only a new start helps.
+func cutShort(card io.ReaderAt) bool {
+	b, err := readAt(card, 0, sector)
+	return err == nil && cString(b) == unfinished+unsaved
+}
+
 // mark replaces the partition table while the card is half written. So no
 // computer or handheld mistakes it for a whole one, and we know it again.
 func mark(card Card, id string) error {
@@ -382,7 +391,10 @@ func mark(card Card, id string) error {
 // whose tells which backup a card belongs to: "" when none.
 func whose(card io.ReaderAt, size int64) (id string, half bool) {
 	if b, err := readAt(card, 0, sector); err == nil && strings.HasPrefix(string(b), unfinished) {
-		return cString(b[len(unfinished):]), true
+		if id = cString(b[len(unfinished):]); id == unsaved {
+			return "", false
+		}
+		return id, true
 	}
 	c, err := look(card, size)
 	if err != nil {
@@ -542,6 +554,7 @@ type Job struct {
 	SHA256  string  `json:"sha256"`
 	Backup  string  `json:"backup"`
 	Answers Answers `json:"answers"`
+	Unsaved bool    `json:"unsaved"` // start fresh without a backup: the person said that nothing is needed
 }
 
 // Preview says what would happen. It changes nothing.
@@ -640,6 +653,9 @@ func (j Job) run(say func(string) Progress) (*Plan, error) {
 }
 
 func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
+	if j.Unsaved {
+		return j.runUnsaved(card, say)
+	}
 	if err := apart(j.Card, j.Backup, j.Image); err != nil {
 		return nil, err
 	}
@@ -710,6 +726,37 @@ func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
 		return nil, err
 	}
 	return plan, writeReport(j.Backup+".txt", b, plan)
+}
+
+// runUnsaved puts birdOS alone on a card and saves nothing first. A run that is
+// cut off can only be started again, and needs nothing from the card for that.
+func (j Job) runUnsaved(card Card, say func(string) Progress) (*Plan, error) {
+	if !j.Answers.Fresh {
+		return nil, errors.New("only a card that starts fresh can go without a backup")
+	}
+	if err := apart(j.Card, j.Backup, j.Image); err != nil {
+		return nil, err
+	}
+	if _, half := whose(card, card.Size()); half {
+		return nil, errors.New("this card is half converted. Choose the backup that was made of it")
+	}
+	base, err := openImage(j.Image, filepath.Dir(j.Backup), j.SHA256)
+	if err != nil {
+		return nil, err
+	}
+	defer base.Close()
+	plan, err := makePlan(&Contents{}, card, base, j.Answers)
+	if err != nil {
+		return nil, err
+	}
+	if err := fits(base, plan, card.Size()); err != nil {
+		return nil, err
+	}
+	v, err := newData(base, plan, Note{From: plan.System, When: time.Now().UTC().Truncate(time.Second), Image: base.sum}, card.Size())
+	if err != nil {
+		return nil, err
+	}
+	return plan, writeBird(card, base, v, unsaved, say)
 }
 
 func fits(base *baseImage, plan *Plan, size int64) error {

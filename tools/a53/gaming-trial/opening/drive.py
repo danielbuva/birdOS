@@ -44,6 +44,11 @@ class Leave(threading.Thread):   # closed the moment the menu's picture is back:
         os.close(s.fd)
 def menu_buffer():
     f = display(); fb = scanned(f); os.close(f); assert fb, 'the menu has no buffer'; return fb
+def probe(t):   # what exit/probe.patch wrote down, ms from the chord
+    p = '/run/bird/exit-probe.log'
+    if not os.path.exists(p): return {}
+    a = r(p).split(); os.unlink(p)
+    return dict(probe={k: float(v) if k in ('failed', 'threaded', 'flips') else round(float(v)-t*1000, 1) for k, v in zip(a[::2], a[1::2])})
 def play(seconds, rel=None, buffer=None):
     wait(lambda: not busy() and not claims() and menu(), 60, 'something is open'); gate()
     tap(305); wait(sounds, 60, 'no sound'); assert not rel or '/storage/roms/'+rel in r('/proc/'+sp.check_output(['pidof', 'retroarch', 'bird-play'], text=True).split()[0]+'/cmdline').split('\0'), 'another game'; time.sleep(seconds)
@@ -53,7 +58,7 @@ def play(seconds, rel=None, buffer=None):
     if not buffer: return
     w.join(5); assert not w.is_alive() and w.seen[-1][1] == buffer, ("the menu's picture did not come back", w.seen[-3:])
     ms = lambda x: round((x-t)*1000, 1); off = [i for i, (x, fb) in enumerate(w.seen) if not fb]
-    return dict(black=round(sum(w.seen[i+1][0]-w.seen[i][0] for i in off)*1000, 1), picture=ms(w.seen[-1][0]), menu=ms(os.stat(MARKER).st_mtime-time.time()+now()))
+    return dict(black=round(sum(w.seen[i+1][0]-w.seen[i][0] for i in off)*1000, 1), picture=ms(w.seen[-1][0]), menu=ms(os.stat(MARKER).st_mtime-time.time()+now()), **probe(t))
 def begin(rel):   # the row under the cursor, and the game's process
     wait(lambda: not busy() and not claims() and menu(), 60, 'something is open'); gate(); tap(305)
     try:

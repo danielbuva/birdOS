@@ -310,27 +310,27 @@ class Chooser(unittest.TestCase):
 
     def test_back_goes_to_where_the_page_was(self):
         self.open()
-        self.go("why")
-        self.sees("why")
-        link = self.page.locator('#why a[href="#q-speed"]')
+        self.go("move")
+        self.sees("move")
+        link = self.page.locator('#move a[href="#moving"]')
         link.scroll_into_view_if_needed()
         was = self.page.evaluate("scrollY")
         link.click()
-        self.reads("q-speed")
+        self.reads("moving")
         self.page.locator("#back").click()
-        self.sees("why")
+        self.sees("move")
         self.page.wait_for_function("was => Math.abs(scrollY - was) < 3", arg=was)
 
     def test_addresses_of_the_pages_before_this_one(self):
         """They are in posts, in issues and in people's bookmarks."""
-        views = dict(top="", home="", speed="why", move="move", news="news", nonsense="", start="make-start", plays="make-games", add="make-games",
+        views = dict(top="", home="", move="move", news="news", nonsense="", start="make-start", plays="make-games", add="make-games",
                      parts="make-games", themes="make-look", looks="make-look", look="make-look", apps="make-apps", tiles="make-prefs",
                      language="make-prefs", languages="make-prefs", get="make-review", make="make-review", summary="make-review",
                      build="make-review", card="make-review", share="make-review", send="make-ready", source="make-review", install="install",
                      **{"fine-tune": "make-prefs", "menu-layout": "make-prefs", "home-screen": "make-prefs",
                         "source=packs&languages=all&options=": "make-review"})
         texts = dict(help="help", features="features", systems="systems", folders="systems", included="systems", roadmap="roadmap",
-                     making="roadmap", converter="moving", **{"good-to-know": "about", "q-move": "moving", "update-file": "q-update", "q-gone": "help"},
+                     making="roadmap", converter="moving", speed="q-speed", **{"good-to-know": "about", "q-move": "moving", "update-file": "q-update", "q-gone": "help"},
                      **{"q-" + q: "q-" + q for q in
                         "back blue change drive experimental files games looks memory speed start undo update worked write".split()})
         for old, now in (views | texts).items():
@@ -342,9 +342,9 @@ class Chooser(unittest.TestCase):
     def test_old_links_name_systems_inside_a_part(self):
         for fragment, chosen, gone in [
                 ("#p=minimal&add=sys-mame,music", ["arcade"], 0), ("#p=ultra-minimal&add=wifi,hdmi,music,sys-mame", ["arcade"], 2),
-                ("#p=minimal&add=nonsense", [], 1), ("#p=standard&del=wifi", ["books", "arcade", "psp", "nds", "portmaster"], 0),
+                ("#p=minimal&add=nonsense", [], 1), ("#p=standard&del=wifi", ["books", "arcade", "psp", "nds", "portmaster", "port-compat"], 0),
                 ("#p=full&del=sys-mame,sys-gb,psp", ["books", "arcade", "nds", "portmaster", "port-compat", "scummvm", "scummvm-cjk", "scummvm-ultima"], 0),
-                ("#p=standard&del=sys-cps1,sys-cps2,sys-cps3,sys-fbneo,sys-hbmame,sys-mame,sys-neogeo", ["books", "psp", "nds", "portmaster"], 0)]:
+                ("#p=standard&del=sys-cps1,sys-cps2,sys-cps3,sys-fbneo,sys-hbmame,sys-mame,sys-neogeo", ["books", "psp", "nds", "portmaster", "port-compat"], 0)]:
             with self.subTest(fragment):
                 self.visit()
                 self.open(fragment + "&to=me")
@@ -506,7 +506,7 @@ class Chooser(unittest.TestCase):
         self.assertFalse([i for i, covers in extras.items() if i not in self.offer["tried"] and set(covers) & set(preset["options"])])
         self.key("p-standard").click()
         # ScummVM is added by whoever wants it (dani): no preset most people take has it.
-        self.assertEqual(self.picked(), ["books", "arcade", "psp", "nds", "portmaster"])
+        self.assertEqual(self.picked(), ["books", "arcade", "psp", "nds", "portmaster", "port-compat"])
         self.visit()
         self.open("#p=full&to=me")
         self.step("games")
@@ -738,7 +738,7 @@ class Chooser(unittest.TestCase):
         self.open(link)
         self.step("prefs")
         self.assertEqual(order(), wanted)
-        parts = {c["part"] for c in self.offer["choices"] if c["id"] in {"books", "arcade", "psp", "nds", "portmaster"}}
+        parts = {c["part"] for c in self.offer["choices"] if c["id"] in {"books", "arcade", "psp", "nds", "portmaster", "port-compat"}}
         self.assert_card(ids, self.plan(), parts, hidden, " ".join(wanted))
         self.step("review")
         expect(self.page.locator("#what-list")).to_contain_text("2 menu entries hidden")

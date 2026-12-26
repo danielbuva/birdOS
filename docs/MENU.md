@@ -136,6 +136,11 @@ Host-tested, on no unit (M9). **Start** on a system in Play > Systems, or on a g
 Favorites, Recent and a search result), opens two rows: the emulator and the power mode. Left, Right or A change the lit
 one, which is saved at once. B goes back. The line under the systems list says so.
 
+While our [small player](../apps/player/README.md) is on (it is off today), its systems have a third row, **Opens**:
+**Fastest**, as it comes, or **With all extras**, which starts the game in RetroArch for rewind, shaders and cheats. No
+program is named, and nothing has to be chosen: a game that asks for an extra gets it by itself. A game shows what its
+system does until it is told otherwise. The words are the owner's (2026-12-26).
+
 | Folder | Usual core | Also offered |
 | --- | --- | --- |
 | GB, GBC | gambatte | mgba |
@@ -154,7 +159,8 @@ isn't on the card is not shown, and a system with one core says **Only one**.
   (`bird-saves-v1`) the choice of core is ignored, and so it is while two handhelds [play together](NETPLAY.md), which need the same one. Arcade cores expect different ROM sets, so a game may not start on the other.
 - **Order.** The game's own line, then its system's, then the usual core and [the power mode in settings](GAMING_STACK.md),
   field by field. A game whose emulator says **As system** follows the system.
-- **The file** is `Bird/state/play-choices`: address, tab, core or `-`, tab, `balanced`, `performance`, `saver` or `-`.
+- **The file** is `Bird/state/play-choices`: address, tab, core or `-`, tab, `balanced`, `performance`, `saver` or `-`,
+  and where it was chosen a tab and `extras` or `fastest`.
   The address is the game's path or `system:` and its folder. A line that chooses nothing is removed.
 - **Cost.** Nothing at start. The menu reads the file when the page opens, a launch reads it once.
 - A locked menu (Kiosk, Kids) has no such page.
@@ -397,6 +403,23 @@ change on the handheld would rewrite a start-up file), and reading the card befo
 and left and right pass over the ones it doesn't. A on the row opens the Language screen (`bird-store languages`, the
 address `languages` of an `open-app` request), where one is also downloaded or removed; a frontend can open it the same
 way and reads the choice again afterwards. The design, the file and how to add texts are in [LANGUAGES](LANGUAGES.md).
+
+## A game's page
+
+Host-tested, on no unit. **Select** on a game in any list (also Favorites, Recent, a collection and a search result) opens a
+page about it: its picture, year, maker, genre, players, the time played and whether it is finished. Left and right (or up and
+down) go to the games beside it, A plays it, B or Select goes back to the list, on the game last shown. A detail that
+isn't known has no line.
+
+- **Every look has it** without knowing about it: like the quick panel it takes the screen while the list is drawn to a copy.
+  A look gives its colours with `LOOK_PAGE`, else they are the plain ones. Magpie uses Select to find things, so there the
+  page is on a click of the right stick (`LOOK_PAGE_BUTTON`).
+- **Not in Kids.** With L1, L2, R1 and R2 held, Select still locks.
+- **Time played** is the [Playtime](PLAYTIME.md) app's totals and the journal since, for the person playing. Without the app
+  there is no journal and no line.
+- The words are drawn first, then the picture, then the time, so a step never waits for a picture. The setting for pictures
+  beside the list doesn't apply here.
+- **Cost:** nothing until Select. Its labels are English only so far.
 
 ## Locking the menu
 

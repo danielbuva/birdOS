@@ -508,6 +508,19 @@ static void ts_footer(void) {
             x = ts_key(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
         if (random_scope() != RANDOM_NONE) (void)ts_key(x, "X", menu_word[WORD_RANDOM]);
     }
+    /* A game's details run along the same strip as the menu's notes. */
+    struct look_lines told;
+    if (pending_launch.kind == PENDING_LAUNCH_NONE && view != VIEW_SEARCH &&
+        view != VIEW_CHOICES && view != VIEW_ADD && !selected_note() && look_lines(&told, 0)) {
+        char line[120];
+        (void)join_facts(line, sizeof(line), told.who, " - ", told.what);
+        /* Too long for the line: the players go first. */
+        if (string_length(line) > 37U)
+            for (u64 i = string_length(line); i && line[i - 1U] != '-'; i--)
+                if (line[i - 1U] == ',') { line[i - 1U] = 0; break; }
+        ts_box(ts_frame, 0, 137, TS_W, 11, 0x1d3a44U, 256U);
+        (void)ts_text(8, 139, line, TS_WARM, 37);
+    }
     if (pending_launch.kind != PENDING_LAUNCH_NONE ||
         (view != VIEW_SEARCH && view != VIEW_CHOICES && selected_note())) {
         ts_box(ts_frame, 0, 137, TS_W, 11, 0x1d3a44U, 256U);

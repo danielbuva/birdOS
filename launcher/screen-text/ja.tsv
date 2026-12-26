@@ -667,10 +667,8 @@ The date is wrong, so no server can be trusted.	日付が違うため、サー�
 No connection. What is done is kept.	接続がありません。完了分は残ります。
 The picture server asks for a short break.	画像サーバーが少し休むよう求めています。
 Connecting to Wi-Fi	WI-FIに接続中
-X SHOW THEM   B BACK	X 表示   B 戻る
 A JOIN WI-FI   B BACK	A WI-FIに接続   B 戻る
 A TRY AGAIN   B BACK	A 再試行   B 戻る
-B STOP, KEEPS WHAT IS DONE	B 中止、完了分は残す
 A part of this app is damaged. Add it again.	アプリの一部が壊れています。追加し直してください。
 The list of games isn't ready yet. Go back to the menu and try again in a minute.	ゲーム一覧の準備中です。メニューに戻り1分後に再試行してください。
 One moment	お待ちください
@@ -1092,3 +1090,19 @@ PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS	画面、ボタン、チート、�
 DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	DRASTICメニュー：ステート、画面、ボタン
 NEXT 	次： 
 STAY 	継続 
+NOT CHECKED BY A READER YET	まだ読者の確認がありません
+ADD IT IN MANAGE, SOFTWARE	管理のソフトで追加してください
+Y AUTO PICTURES: ON   B BACK	Y 画像の自動取得: オン   B 戻る
+Y AUTO PICTURES: OFF   B BACK	Y 画像の自動取得: オフ   B 戻る
+X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X 表示   Y 画像の自動取得: オン   B 戻る
+X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X 表示   Y 画像の自動取得: オフ   B 戻る
+Y AUTO PICTURES: ON   B STOP, KEEPS WHAT IS DONE	Y 画像の自動取得: オン   B 中止、完了分は残す
+Y AUTO PICTURES: OFF   B STOP, KEEPS WHAT IS DONE	Y 画像の自動取得: オフ   B 中止、完了分は残す
+Shall I find pictures for new games, whenever Wi-Fi is on?	Wi-Fiがオンの時、新しいゲームの画像を取得しようか？
+PICTURES FOR YOUR GAMES	ゲームの画像
+Get pictures for new	新しいゲームの画像を
+games by themselves?	自動で取得しますか？
+Only while Wi-Fi is on anyway.	Wi-Fiがオンの時だけです。
+Never while you play.	プレイ中は行いません。
+A YES   B NO	A はい   B いいえ
+New games get theirs while Wi-Fi is on.	新しいゲームの画像はWi-Fiで届きます。

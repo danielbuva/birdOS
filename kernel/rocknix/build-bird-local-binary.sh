@@ -297,6 +297,8 @@ compile_worker() {
 			INTERP_ERROR='pid waiter unexpectedly has an interpreter'
 			;;
 		bird-powerstate)
+			# A release's Start on charger default (payload.py).
+			[ "${BIRD_RELEASE_BUILD:-0}" = 0 ] || SMALL_COMPILE="$SMALL_COMPILE -DBIRD_RELEASE_BUILD=1"
 			SOURCE_PATH=$ROOT/launcher/bird-powerstate.c
 			STATIC_ERROR='fixed powerstate is not static AArch64'
 			INTERP_ERROR='fixed powerstate unexpectedly has an interpreter'

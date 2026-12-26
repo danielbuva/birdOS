@@ -73,7 +73,7 @@ static void film_press(void) {
     static const struct { char name; u16 code; } codes[] = {
         {'u', BTN_DPAD_UP}, {'d', BTN_DPAD_DOWN}, {'l', BTN_DPAD_LEFT}, {'r', BTN_DPAD_RIGHT},
         {'a', BTN_EAST}, {'b', BTN_SOUTH}, {'x', BTN_WEST}, {'y', BTN_NORTH}, {'m', BTN_MODE},
-        {'s', BTN_START}, {'t', BTN_SELECT}, {'L', H700_BTN_TL}, {'R', H700_BTN_TR}, {'Z', H700_BTN_TL2}, {'C', H700_BTN_TR2},
+        {'s', BTN_START}, {'t', BTN_SELECT}, {'T', BTN_THUMBR}, {'L', H700_BTN_TL}, {'R', H700_BTN_TR}, {'Z', H700_BTN_TL2}, {'C', H700_BTN_TR2},
     };
     if (film_button == 'D' || film_button == '^') {
         film_held = film_button == 'D';
