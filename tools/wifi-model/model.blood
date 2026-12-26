@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Who may switch the radio on and off (docs/WIFI.md): the switch, a screen, a job behind the menu and sleep.
+namespace wifi
+
+pub const MENU: u8 = 0u8
+pub const PAGE: u8 = 1u8
+/// PortMaster or an app with a start and a stop of its own.
+pub const APP: u8 = 2u8
+/// Playing together: the radio without NetworkManager.
+pub const LINK: u8 = 3u8
+
+/// How far a start is: not asked, waiting for its turn, at work, done.
+pub const NONE: u8 = 0u8
+pub const WAITS: u8 = 1u8
+pub const WORKS: u8 = 2u8
+pub const UP: u8 = 3u8
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct S {
+    /// The two files on the card.
+    pub on: bool,
+    pub off: bool,
+    pub front: u8,
+    /// The start of what is in front, of a job, and of Wi-Fi that was left on.
+    pub mine: u8,
+    pub job: u8,
+    pub kept: u8,
+    /// The mark of a radio that isn't a job's.
+    pub held: bool,
+    /// The services, and the radio.
+    pub nm: bool,
+    pub radio: bool,
+    pub asleep: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum A {
+    OpenPage, OpenApp, OpenLink, Turn, Done, Join, SwitchOff, SwitchOn, Leave, LeaveJoined,
+    JobAsks, JobTurn, JobDone, JobEnds, KeptTurn, KeptDone, Sleep, Wake,
+}
+
+@derive(Copy)
+pub struct Rules {
+    /// Every start looks at the switch again when it is done: a stop waits 3 s for its turn and then goes ahead.
+    pub looks_again: bool = true,
+    /// What comes back by itself asks for both files. A power cut can leave both.
+    pub both_files: bool = true,
+    /// A job says that it is one, at its start and its stop.
+    pub job_says: bool = true,
+    /// An app that ends leaves the radio to a job that is using it.
+    pub job_kept: bool = true,
+    /// Playing together looks what is running when it is its turn, not before, and whoever started it.
+    pub link_looks: bool = true,
+    /// Nothing else brings Wi-Fi up while two handhelds are linked. That too is asked when its turn has come.
+    pub link_alone: bool = true,
+    /// A start that is done while the handheld sleeps leaves the radio blocked.
+    pub rests: bool = true,
+}
+
+pub fn raise(m: Rules, s: S) -> S {
+    let t = s
+    t.nm = true
+    t.radio = !(m.rests && s.asleep && s.on && s.front != LINK)
+    t
+}
+
+pub fn drop_all(s: S) -> S {
+    let t = s
+    t.nm = false
+    t.radio = false
+    t.held = false
+    t
+}
+
+pub fn working(s: S) -> bool { s.mine == WORKS || s.job == WORKS || s.kept == WORKS }
+
+/// What bird-network.sh stop does for whoever was in front.
+pub fn let_go(m: Rules, s: S) -> S {
+    let t = s
+    t.front = MENU
+    t.mine = NONE
+    t.held = false
+    if s.on || m.job_kept && s.job == UP { return t }
+    drop_all(t)
+}
+
+impl verify.Named<A> for Rules {
+    fn action_name(_m: Self, a: A) -> str {
+        match (a) {
+            A.OpenPage => "the Wi-Fi page is opened",
+            A.OpenApp => "PortMaster is opened",
+            A.OpenLink => "Play together is opened",
+            A.Turn => "it is that one's turn",
+            A.Done => "its radio is up",
+            A.Join => "a network is joined",
+            A.SwitchOff => "Wi-Fi is turned off",
+            A.SwitchOn => "Wi-Fi is turned on",
+            A.Leave => "back to the menu",
+            A.LeaveJoined => "back to the menu while connected",
+            A.JobAsks => "a download wants Wi-Fi",
+            A.JobTurn => "it is the download's turn",
+            A.JobDone => "the download's radio is up",
+            A.JobEnds => "the download is over",
+            A.KeptTurn => "Wi-Fi that was left on has its turn",
+            A.KeptDone => "Wi-Fi that was left on is up",
+            A.Sleep => "the lid closes",
+            A.Wake => "the lid opens",
+        }
+    }
+}
+
+fn first(on: bool, off: bool) -> S {
+    S { on: on, off: off, front: MENU, mine: NONE, job: NONE, kept: if on { WAITS } else { NONE }, held: false,
+        nm: false, radio: false, asleep: false }
+}
+
+impl verify.Model<S, A> for Rules {
+    /// A start of the handheld. Both files: the power went while Wi-Fi was turned off.
+    fn init(_m: Self, mut out: Vec<S>) {
+        out.push(first(false, false))
+        out.push(first(true, false))
+        out.push(first(false, true))
+        out.push(first(true, true))
+    }
+
+    fn actions(m: Self, s: S, mut out: Vec<A>) {
+        if s.job == WAITS && !working(s) { out.push(A.JobTurn) }
+        if s.job == WORKS { out.push(A.JobDone) }
+        if s.job == UP { out.push(A.JobEnds) }
+        if s.kept == WAITS && !working(s) { out.push(A.KeptTurn) }
+        if s.kept == WORKS { out.push(A.KeptDone) }
+        if s.asleep {
+            out.push(A.Wake)
+            return
+        }
+        out.push(A.Sleep)
+        if s.job == NONE && !s.off { out.push(A.JobAsks) }
+        if s.front == MENU {
+            out.push(A.OpenPage)
+            out.push(A.OpenApp)
+            out.push(A.OpenLink)
+            return
+        }
+        if s.mine == WAITS && !working(s) { out.push(A.Turn) }
+        if s.mine == WORKS { out.push(A.Done) }
+        if s.mine == WAITS || s.mine == WORKS { return }
+        out.push(A.Leave)
+        if s.front == PAGE {
+            if s.mine == UP {
+                out.push(A.Join)
+                out.push(A.LeaveJoined)
+            }
+            out.push(if s.off { A.SwitchOn } else { A.SwitchOff })
+        }
+    }
+
+    fn step(m: Self, s: S, a: A) -> Option<S> {
+        let t = s
+        match (a) {
+            A.OpenPage => {
+                t.front = PAGE
+                t.mine = if s.off { NONE } else { WAITS }
+            },
+            A.OpenApp => {
+                t.front = APP
+                t.mine = WAITS
+            },
+            A.OpenLink => {
+                t.front = LINK
+                t.mine = WAITS
+                if !m.link_looks && s.on && s.nm { t = drop_all(t) }
+            },
+            A.Turn => {
+                if s.front == APP && s.off { t.mine = NONE } else {
+                    t.mine = WORKS
+                    t.held = true
+                    if s.front == LINK && m.link_looks {
+                        t = drop_all(t)
+                        t.held = true
+                        if s.job == UP { t.job = NONE }
+                    }
+                }
+            },
+            A.Done => {
+                t.mine = UP
+                if s.front == LINK { t.radio = true } else { t = raise(m, t) }
+            },
+            A.Join => {
+                t.on = true
+                t.off = false
+            },
+            A.SwitchOff => {
+                t.on = false
+                t.off = true
+                t.mine = NONE
+                if s.job == UP { t.job = NONE }
+                t = drop_all(t)
+            },
+            A.SwitchOn => {
+                t.on = true
+                t.off = false
+                t.mine = WAITS
+            },
+            A.Leave => {
+                if s.front == LINK {
+                    t.front = MENU
+                    t.mine = NONE
+                    t = drop_all(t)
+                    if s.on { t.kept = WAITS }
+                } else { t = let_go(m, s) }
+            },
+            A.LeaveJoined => {
+                t.on = true
+                t = let_go(m, t)
+            },
+            A.JobAsks => { t.job = WAITS },
+            A.JobTurn => {
+                if s.off || m.link_alone && s.front == LINK { t.job = NONE } else {
+                    t.job = WORKS
+                    if !m.job_says { t.held = true }
+                }
+            },
+            A.JobDone => {
+                t.job = UP
+                t = raise(m, t)
+                if m.looks_again && s.off {
+                    t.job = NONE
+                    t = drop_all(t)
+                }
+            },
+            A.JobEnds => {
+                t.job = NONE
+                if m.job_says && s.held { return .Some(t) }
+                t.held = false
+                if !s.on { t = drop_all(t) }
+            },
+            A.KeptTurn => { t.kept = if !s.on || m.both_files && s.off || m.link_alone && s.front == LINK { NONE } else { WORKS } },
+            A.KeptDone => {
+                t.kept = NONE
+                t = raise(m, t)
+                if !s.on { t = drop_all(t) }
+            },
+            A.Sleep => {
+                t.asleep = true
+                if s.on && s.front != LINK { t.radio = false }
+            },
+            A.Wake => {
+                t.asleep = false
+                if s.on && s.front != LINK { t.radio = true }
+            },
+        }
+        .Some(t)
+    }
+
+    fn check(_m: Self, s: S, mut broken: Vec<verify.FailureId>) {
+        // A start that is under way may still change everything below.
+        if s.mine == WAITS || s.mine == WORKS || s.job == WAITS || s.job == WORKS || s.kept != NONE { return }
+        if s.off && s.nm { broken.push(rule("off", move "Wi-Fi was turned off, and it is on")) }
+        if s.front == MENU && !s.on && s.job == NONE && s.radio { broken.push(rule("left", move "nobody uses the radio, and it is on")) }
+        if s.front == LINK && s.mine == UP && s.nm { broken.push(rule("alone", move "NetworkManager runs into the link of two handhelds")) }
+        if s.asleep && s.on && s.front != LINK && s.radio { broken.push(rule("sleep", move "the radio is on while the handheld sleeps")) }
+        if s.asleep { return }
+        if s.front != MENU && s.mine == UP && !s.radio { broken.push(rule("taken", move "the radio went away under the screen that uses it")) }
+        if s.job == UP && !s.radio { broken.push(rule("job", move "the radio went away under a download")) }
+        if s.on && s.front == MENU && !s.nm && !s.off { broken.push(rule("back", move "Wi-Fi was left on, and it isn't")) }
+    }
+}
+
+pub fn rule(id: str, move what: str) -> verify.FailureId {
+    verify.FailureId.invariant(id, verify.FailureKind.Custom(what))
+}
