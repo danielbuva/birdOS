@@ -132,6 +132,22 @@ assert read("/sys/class/backlight/backlight/bl_power") == "4"
 assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
 assert "resume" in read("/run/scope").split()
 print("music on its own: the game stands still and goes on with the lid")
+# The same with an app that sounds, such as the radio, beside a download: the
+# app stands still, and the download goes on until it is done.
+app = os.open(root + "/run/bird/stay-awake", os.O_WRONLY | os.O_CREAT, 0o600)
+job = os.open(root + "/run/bird/stay-awake-jobs", os.O_WRONLY | os.O_CREAT, 0o600)
+fcntl.flock(lock, fcntl.LOCK_UN); fcntl.flock(app, fcntl.LOCK_EX); fcntl.flock(job, fcntl.LOCK_EX)
+put("/run/calls", ""); put("/run/scope", ""); put("/run/jack", "1")
+s = standby("lid", "close"); time.sleep(0.5)
+assert read("/run/scope") == "", read("/run/scope")
+put("/run/jack", "0"); time.sleep(3.5)  # looks every second, and longer than the grace
+assert read("/run/scope").split() == ["pause"] and read("/run/calls") == "", (read("/run/scope"), read("/run/calls"))
+os.close(job); time.sleep(2)
+assert "mute" in read("/run/calls"), read("/run/calls")
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+assert read("/run/scope").split() == ["pause", "resume"], read("/run/scope")
+os.close(app); fcntl.flock(lock, fcntl.LOCK_EX)
+print("an app beside a download: headphones pulled out end only the sound")
 # Headphones pulled out behind the lid: the keeper is told.
 import socket
 keeper = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)

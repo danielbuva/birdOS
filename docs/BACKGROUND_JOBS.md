@@ -18,12 +18,12 @@ It may be killed at any moment, so it goes on from what is safely on the card.
 
 `bird-scope jobs run` ([bird-jobs.h](../tools/system/bird-jobs.h)), in a control group of its own at idle priority. It is
 there only while a job can run. The supervisor starts it behind a menu that has drawn, five seconds later, when the folder
-isn't empty. A game, any app, a port and the Wi-Fi, Updates and Together screens end it
-and nothing waits: `/run/bird/jobs-may` is emptied and the group is killed. A runner that is only just starting has no group
+isn't empty. It goes on beside an app, unless that app wants Wi-Fi for itself or is the one whose job it is. A game, a port
+and the Wi-Fi, Updates and Together screens end it and nothing waits: `/run/bird/jobs-may` is emptied and the group is killed. A runner that is only just starting has no group
 yet, and looks at that file once it is in it.
 
 It holds Wi-Fi through `bird-phone online`, whose keeper leaves the group first, and a closed lid's screen lock in
 `/run/bird/stay-awake-jobs`. That lock is held from the runner's first moment, so a lid shut right after a download was
 started doesn't leave it to run asleep. It keeps only the download going: music that isn't allowed behind the lid rests,
-and headphones pulled out silence what sounds without ending the download. The kernel lets go of both when it is killed. Under 15% and not charging it starts nothing.
+and headphones pulled out silence what sounds, also an open app, without ending the download. The kernel lets go of both when it is killed. Under 15% and not charging it starts nothing.
 `/run/bird/jobs` has a line for each job (name, state, percent), and a `change` event on the battery tells the menu to look.

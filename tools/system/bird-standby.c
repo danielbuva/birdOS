@@ -745,11 +745,11 @@ static void play_on(bool for_music)
     grab_inputs();
     pause_sticks();
     unlink(BIRD_MUSIC_LOST);
-    bool stopped = false, slow = false, sound = for_music;
+    bool stopped = false, slow = false, sound = for_music, silenced = false;
     int plugged = headphones();
     int64_t silent = 0;
     while (!waking()) {
-        bool app = stay_awake(), music = music_awake(), job = job_awake();
+        bool app = !silenced && stay_awake(), music = music_awake(), job = job_awake();
         sound |= app || music;
         /* for_music: its lock may be let go before the first look, between two songs. */
         if (!app && (music || for_music || job) && !stopped) {
@@ -772,9 +772,14 @@ static void play_on(bool for_music)
         if ((plugged == 1 && jack == 0) || exists(BIRD_MUSIC_LOST)) {
             if (app || music || !job)
                 bird_music_tell("unplugged");
-            if (app || !job)
+            if (!job)
                 break;
-            unlink(BIRD_MUSIC_LOST); /* the download goes on, in silence */
+            /* The download goes on, in silence. An app that sounds stands still
+             * for it, and its lock says nothing any more. */
+            silenced = true;
+            unlink(BIRD_MUSIC_LOST);
+            plugged = jack;
+            continue;
         }
         plugged = jack;
         if (app || music || job) {
