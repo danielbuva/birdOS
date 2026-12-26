@@ -6579,6 +6579,12 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
         text[end - 1] = 0;
     for (u32 i = 0U; count > 0 && i < setting->count; i++)
         if (string_equal(text, setting->choice[i].value)) return i;
+    /* What a card says from before the steps: Light, Medium and Strong. */
+    if (index == SETTING_HAPTICS && count > 0) {
+        if (string_equal(text, "light")) return 1U;
+        if (string_equal(text, "medium")) return 4U;
+        if (string_equal(text, "strong")) return 10U;
+    }
     /* Otherwise the first choice is the one without a file. */
     if (index == SETTING_PLUG_IN) return CHARGER_DARK_BY_DEFAULT;
     return index == SETTING_AUTO_SLEEP ? AUTO_SLEEP_DEFAULT : 0U;
@@ -8232,7 +8238,12 @@ static int handle_event(const struct input_event *event) {
         if (pending_replacement == PENDING_REPLACEMENT_CONFIRM)
             return ACTION_NONE;
         if (event_changes_setting(event)) {
-            change_setting(event->code == BTN_DPAD_LEFT ? -1 : 1);
+            int way = event->code == BTN_DPAD_LEFT ? -1 : 1;
+            /* Vibration steps like volume: Left and Right stop at the ends,
+             * where A goes round. */
+            if (menu_node[selected_node()].target != SETTING_HAPTICS || !storage_ready ||
+                read_setting(SETTING_HAPTICS) != (way < 0 ? 0U : menu_setting[SETTING_HAPTICS].count - 1U))
+                change_setting(way);
             chime(CHIME_VALUE);
             preserve_early_handoff_state();
             return 0;

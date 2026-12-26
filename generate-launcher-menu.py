@@ -365,8 +365,8 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
     unused = set(known)
 
     def say(english: str, limit: int, prefix: str = "") -> str:
-        if not english:
-            return ""
+        if not english or (prefix == "haptics:" and english.isdigit()):
+            return english  # a step is a number in every language
         # A row or a choice may need another word than the same English one elsewhere.
         key = prefix + english if prefix + english in known else english
         if key not in known:

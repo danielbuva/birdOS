@@ -335,7 +335,7 @@ Three rows under **Settings > Screen & sound** and **Appearance**, all off on a 
 | Row | Choices | File in `Bird/state` |
 | --- | --- | --- |
 | Menu sound | Off, Clicks, Music, Both | `menu-sound` |
-| Vibration | Off, Light, Medium, Strong | `haptics` |
+| Vibration | Off, 1 to 10. Left and Right step and stop at the ends; A goes round | `haptics` |
 | Screensaver | Off, On | `screensaver` |
 
 **Sounds** are a separate program, `bird-chime` (`tools/system/bird-chime.c`). The menu sends it one byte in a
@@ -374,13 +374,15 @@ the start with sounds off tests for it once.
 
 **Haptics** (2026-12-25; in build 21 and later) is a tick of the vibration motor for each press, in the plain
 menu and in every look. The menu drives the motor itself, without the sound service: the pad's driver offers it to
-Linux as a force feedback device, so choosing a strength uploads one effect and each press after that writes one
+Linux as a force feedback device, so choosing a step uploads one effect and each press after that writes one
 event, after the picture. The driver starts the motor from a worker and the kernel stops it, so nothing waits. Off,
 nothing is opened or uploaded, and a press makes the same tests as before. The effect belongs to the menu's
 descriptor: leaving for a game or power off drops it and stops the motor. So the press that starts a game may barely
 be felt. It starts once the card is read; presses before that are still. With the system's `rumble.enabled=0` the
-driver ignores it. Light is 16 ms at 63% power, Medium 22 ms and Strong 40 ms at full power: guesses, because a
-motor's start-up time can only be felt (MS12).
+driver ignores it. Step 1 is 16 ms at 63% power (what was Light), step 4 is
+22 ms at full power (Medium) and step 10 is 40 ms (Strong). From step 4 the motor has full power, so higher steps only
+run longer. The lengths are guesses, because a motor's start-up time can only be felt (MS12). A card that says
+`light`, `medium` or `strong` reads as 1, 4 or 10.
 
 **Screensaver:** after a minute without a press, a random game's box art and name (with the scraper's pictures) at a
 new place every 10 seconds, or a small gray square without one. The first press only ends it. The screen still dims, 5 minutes after the

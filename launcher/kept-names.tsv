@@ -243,9 +243,19 @@ setting	button-style purple
 setting	ds-3d sharper
 setting	game-clips on	pictures has the choice video; off unless chosen, on no handheld
 setting	game-language off
-setting	haptics light
-setting	haptics medium
-setting	haptics strong
+setting	haptics 1
+setting	haptics 10
+setting	haptics 2
+setting	haptics 3
+setting	haptics 4
+setting	haptics 5
+setting	haptics 6
+setting	haptics 7
+setting	haptics 8
+setting	haptics 9
+setting	haptics light	now step 1; read_setting still takes the word
+setting	haptics medium	now step 4; read_setting still takes the word
+setting	haptics strong	now step 10; read_setting still takes the word
 setting	home-style games
 setting	home-style systems
 setting	keep-playing off
