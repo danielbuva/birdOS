@@ -234,7 +234,6 @@ recorded in [core-next-source-review.json](../tools/system/core-next-source-revi
 | `np2kai` | PC-98 | MIT, with fmgen and old MAME sound code under **non-commercial** terms. No NEC ROM |
 | `opera` | 3DO | **Non-commercial** use only (FreeDO's modified LGPL). No 3DO BIOS |
 | `vice_xvic`, `vice_xplus4`, `vice_x128`, `vice_xpet` | VIC-20, Plus/4, C128, PET | GPL-2.0, with **Commodore's ROMs built in**; no grant for them found. The same as the Commodore 64 core |
-| `simcp` | SAM Coupé | GPL-2.0-or-later, with SAM ROMs built in; the manual records their owner's permission |
 | `quasi88` | PC-88 | BSD-3-Clause, with a substitute ROM, no NEC ROM |
 | `x1` | Sharp X1 | BSD-3-Clause, no Sharp ROM |
 | `nano_j2me` | Java phone games | MIT, with MIT, Apache-2.0 and OFL 1.1 parts |

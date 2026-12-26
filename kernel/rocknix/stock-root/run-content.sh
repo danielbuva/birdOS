@@ -2280,7 +2280,6 @@ rocknix_tuple() {
 		/storage/roms/PC88/*)    printf '%s %s %s\n' pc88 retroarch quasi88 ;;
 		/storage/roms/PC98/*)    printf '%s %s %s\n' pc98 retroarch np2kai ;;
 		/storage/roms/X1/*)      printf '%s %s %s\n' x1 retroarch x1 ;;
-		/storage/roms/SAMCOUPE/*) printf '%s %s %s\n' samcoupe retroarch simcp ;;
 		/storage/roms/VIC20/*)   printf '%s %s %s\n' vic20 retroarch vice_xvic ;;
 		/storage/roms/PLUS4/*)   printf '%s %s %s\n' plus4 retroarch vice_xplus4 ;;
 		/storage/roms/C128/*)    printf '%s %s %s\n' c128 retroarch vice_x128 ;;

@@ -497,8 +497,6 @@ one() (
             # Pin the version even when the archive sits inside another Git checkout.
             args=("GIT_VERSION=\" ${sha:0:7}\"") ;;
         beetle_*) output=${core/beetle/mednafen}_libretro; metadata=$output ;;
-        # SimCoupe's file is named the other way around.
-        simcp) output=libretro-simcp; metadata=simcp_libretro; args=(platform=unix) ;;
         fuse|genesis_plus_gx|gw) args=(-f Makefile.libretro) ;;
         gambatte) args=(-f Makefile.libretro platform=unix "GIT_VERSION=\" ${sha:0:10}\"") ;;
         fake08) args=(-C platform/libretro) ;;

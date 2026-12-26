@@ -567,7 +567,6 @@ static const struct match_system match_systems[] = {
     { "PC88", { "NEC - PC-8001 - PC-8801" }, 0 },
     { "PC98", { "NEC - PC-98" }, 0 },
     { "X1", { "Sharp - X1" }, 0 },
-    { "SAMCOUPE", { "MGT - Sam Coupe" }, 0 },
     { "VIC20", { "Commodore - VIC-20" }, 0 },
     { "PLUS4", { "Commodore - Plus-4" }, 0 },
     { "C128", { "Commodore - 128" }, 0 },

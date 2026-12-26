@@ -35,7 +35,6 @@ part	core-vice-xvic
 part	core-vice-xplus4
 part	core-vice-x128
 part	core-vice-xpet
-part	core-simcp
 part	core-freeintv
 part	core-fuse
 part	core-gambatte

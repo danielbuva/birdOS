@@ -1423,19 +1423,6 @@
     "restriction": "redistribution-unconfirmed",
     "sha256": "bb2d86206c7890fe036be79ecbf75cb83051e01ecf6b5b140f4950c0e6304356"
   },
-  "core/simcp.tgz": {
-    "evidence": [
-      "tools/system/cores.sh",
-      "core/simcp.tgz:SimCoupe/License.txt, sha256:ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6",
-      "core/simcp.tgz:SimCoupe/SimCoupe.txt, sha256:b6d9b460d2a614756d4f0ee8d6b638b628ae84537d683dd569d5f40e85a85d13"
-    ],
-    "license": "GPL-2.0-or-later (SimCoupe); SAM ROMs built in, its manual records permission to distribute them from Dr Andy Wright",
-    "patches": [
-      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
-    ],
-    "restriction": "redistribution-limited",
-    "sha256": "0ff2c1663dd46ae8d88e6449b13a7bf368fc3f91866fa3f54ce4179a967fa0c8"
-  },
   "core/cannonball.tgz": {
     "evidence": [
       "tools/system/cores.sh",

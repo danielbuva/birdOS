@@ -98,7 +98,6 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "PC88": ("pc-8800", "pc8800", "pc 88"),
     "PC98": ("pc-9800", "pc9800", "pc-9801"),
     "X1": ("sharp x1", "sharpx1"),
-    "SAMCOUPE": ("sam coupe", "sam-coupe"),
     "VIC20": ("vic20", "vic-20", "commodore vic-20"),
     "PLUS4": ("plus4", "c16", "commodore plus4"),
     "C128": ("commodore 128", "commodore128"),
@@ -202,7 +201,7 @@ ROUTE_ONLY = {
     # A loose Commodore 64 or X68000 game stays one; the other machines take only what is theirs.
     "VIC20": (".20", ".40", ".60", ".a0", ".b0"), "PLUS4": (), "C128": (".d71", ".d81"), "PET": (".d80", ".d82"),
     "PC88": (".u88", ".t88", ".cmt"), "PC98": (".d98", ".98d", ".fdi", ".fdd", ".hdi", ".thd", ".nhd", ".hdd"),
-    "X1": (".dx1", ".2d", ".dup"), "SAMCOUPE": (".sad", ".mgt"),
+    "X1": (".dx1", ".2d", ".dup"),
 }
 ROM_ROUTES = unique_extension_routes(
     [(system.directory, ROUTE_ONLY.get(system.directory, system.extensions))

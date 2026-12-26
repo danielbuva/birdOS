@@ -78,7 +78,6 @@ SYSTEMS = (
     System("PC88", "PC-88", (".d88", ".u88", ".m3u", ".t88", ".cmt", ".zip"), "RETROARCH", "quasi88_libretro.so"),
     System("PC98", "PC-98", (".d88", ".88d", ".d98", ".98d", ".fdi", ".fdd", ".hdm", ".xdf", ".2hd", ".tfd", ".hdi", ".thd", ".nhd", ".hdd", ".m3u", ".zip"), "RETROARCH", "np2kai_libretro.so"),
     System("X1", "SHARP X1", (".dx1", ".2d", ".2hd", ".tfd", ".d88", ".88d", ".hdm", ".xdf", ".dup", ".zip"), "RETROARCH", "x1_libretro.so"),
-    System("SAMCOUPE", "SAM COUPE", (".sad", ".dsk", ".mgt", ".zip"), "RETROARCH", "simcp_libretro.so"),
     System("VIC20", "VIC-20", (".d64", ".t64", ".tap", ".prg", ".crt", ".20", ".40", ".60", ".a0", ".b0", ".zip", ".m3u"), "RETROARCH", "vice_xvic_libretro.so"),
     System("PLUS4", "PLUS 4", (".d64", ".t64", ".tap", ".prg", ".crt", ".bin", ".zip", ".m3u"), "RETROARCH", "vice_xplus4_libretro.so"),
     System("C128", "C128", (".d64", ".d71", ".d81", ".t64", ".tap", ".prg", ".crt", ".zip", ".m3u"), "RETROARCH", "vice_x128_libretro.so"),

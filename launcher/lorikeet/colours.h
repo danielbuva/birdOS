@@ -14,7 +14,6 @@ static const struct { const char *title, *code; u32 colour; } lo_systems[] = {
     {"PC-88", "PC88", 0x0e4f8bU},
     {"PC-98", "PC98", 0x5b2a86U},
     {"PLUS 4", "PLUS4", 0x6e5849U},
-    {"SAM COUPE", "SAM", 0x9d174dU},
     {"SHARP X1", "X1", 0x1f4e5aU},
     {"VIC-20", "VIC20", 0x8a5a00U},
     {"ATARI 2600", "2600", 0xb8321fU},

@@ -54,7 +54,6 @@ keep-core	vice_xvic
 keep-core	vice_xplus4
 keep-core	vice_x128
 keep-core	vice_xpet
-keep-core	simcp
 keep-core	freeintv
 keep-core	fuse
 keep-core	gambatte

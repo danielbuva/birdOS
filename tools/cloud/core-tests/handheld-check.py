@@ -26,7 +26,6 @@ SYSTEMS = (
     ("PC88", "quasi88", "bird-pc88.d88", "the colours change and the beep stops"),
     ("PC98", "np2kai", "pc98.d88", "the colour and the tone change"),
     ("X1", "x1", "bird-x1.d88", "four colours become eight and the tone drops"),
-    ("SAMCOUPE", "simcp", "sam.mgt", None),
     ("VIC20", "vice_xvic", "vic20.prg", "A RECEIVED, and the tone changes"),
     ("PLUS4", "vice_xplus4", "plus4.prg", "A RECEIVED, and the tone changes"),
     ("C128", "vice_x128", "c128.prg", "A RECEIVED, and the tone changes"),

@@ -86,7 +86,6 @@ OUTRUN	outrun retroarch cannonball
 PC88	pc88 retroarch quasi88
 PC98	pc98 retroarch np2kai
 X1	x1 retroarch x1
-SAMCOUPE	samcoupe retroarch simcp
 VIC20	vic20 retroarch vice_xvic
 PLUS4	plus4 retroarch vice_xplus4
 C128	c128 retroarch vice_x128

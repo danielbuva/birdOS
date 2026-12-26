@@ -290,19 +290,6 @@
     "requires": [],
     "bios": [],
     "shared": [],
-    "id": "core-simcp",
-    "part": "core-simcp",
-    "bytes": 380928,
-    "name": "SAM Coup\u00e9",
-    "desc": "",
-    "covers": [
-     "sys-samcoupe"
-    ]
-   },
-   {
-    "requires": [],
-    "bios": [],
-    "shared": [],
     "id": "core-x1",
     "part": "core-x1",
     "bytes": 167936,
@@ -3291,26 +3278,6 @@
    "requires": []
   },
   {
-   "id": "sys-samcoupe",
-   "group": "computers",
-   "name": "SAM Coup\u00e9",
-   "desc": "SimCoupe.",
-   "packs": [
-    "core-simcp"
-   ],
-   "folder": "SAMCOUPE",
-   "core": "simcp",
-   "bios": [],
-   "status": "untested",
-   "types": [
-    ".sad",
-    ".dsk",
-    ".mgt",
-    ".zip"
-   ],
-   "requires": []
-  },
-  {
    "id": "sys-saturn",
    "group": "consoles",
    "name": "Sega Saturn",
@@ -4225,10 +4192,6 @@
    "bytes": 170907224,
    "download_bytes": 76000000
   },
-  "core-simcp": {
-   "bytes": 747720,
-   "download_bytes": 380928
-  },
   "core-snes9x": {
    "bytes": 2244030,
    "download_bytes": 851968
@@ -4519,7 +4482,6 @@
     "sys-pokemini",
     "sys-ps",
     "sys-quake",
-    "sys-samcoupe",
     "sys-saturn",
     "sys-scummvm",
     "sys-segacd",
