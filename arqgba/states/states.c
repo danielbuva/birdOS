@@ -91,10 +91,10 @@ int main(int argc, char** argv) {
 		if (!retro_serialize_(d, s)) { puts("no serialize"); return 1; }
 		f = fopen(argv[6], "wb"); fwrite(d, 1, s, f); fclose(f);
 	} else {
-		for (int i = 0; i < N; ++i) { retro_run_(); }
+		for (int i = 0; i < N; ++i) { if (getenv("NOLOAD")) frame = i; retro_run_(); }   /* NOLOAD: play there instead, as make did */
 		static unsigned char d[1 << 22]; f = fopen(argv[6], "rb"); size_t s = fread(d, 1, sizeof(d), f); fclose(f);
 		if (sram) sram[100] = 0x5A;
-		if (!retro_unserialize_(d, s)) { puts("refused"); return 1; }
+		if (!getenv("NOLOAD") && !retro_unserialize_(d, s)) { puts("refused"); return 1; }
 		if (sram && sram[100] != 0x5A) puts("SAVE CHANGED");
 	}
 	f = fopen(argv[7], "w"); live = 1;
