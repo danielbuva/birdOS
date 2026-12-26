@@ -1,0 +1,14 @@
+# step core SYSTEM/FILE        (step: fit = SP1 only, time = step 2 and SP1, both = step 2, step 3 and SP1)
+# Names are pace2.py's. Change them to the files on C. PSP is not here: firsts.py only reads RetroArch games.
+both gambatte GB/KirbysDreamLand.gb
+both snes9x SNES/YoshisIsland.sfc
+time pcsx_rearmed PS/VagrantStory.chd
+time fbneo CPS3/ARCADE-GAME.zip
+time mupen64plus_next N64/SuperMario64.z64
+time flycast2021 DREAMCAST/CrazyTaxi.chd
+fit mgba GBA/VRally3.gba
+fit nestopia FC/Recca.nes
+fit genesis_plus_gx MD/BatmanRobin.md
+fit gearsystem GG/GunstarHeroes.gg
+# b48's packed game: a zip of at most 32 MB.
+pack fbneo CPS1/ARCADE-SMALL.zip
