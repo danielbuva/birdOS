@@ -25,6 +25,7 @@ static struct {
     bool renew;                 /* what a start that was cut had copied is out of date (bird-owner.h) */
     int64_t before;             /* leave out what was written since, 0 for nothing (bird-owner.h) */
     bool left_out;
+    bool aside;                 /* the person starts without what can't be read: that file gets another name */
     int trouble;                /* what went wrong: UNREADABLE, or errno of the first failed write */
 } adopting;
 
@@ -220,7 +221,8 @@ static bool place(const char *from, const char *to, bool replace)
         close(in);
         return S_ISREG(old.st_mode) || went_wrong(EEXIST);
     }
-    if (!ok)
+    bool unread = !ok;
+    if (!ok && !adopting.aside)
         went_wrong(UNREADABLE);
     errno = there ? 0 : errno;
     /* A power cut can leave a name without its bytes. That is no save. */
@@ -230,7 +232,11 @@ static bool place(const char *from, const char *to, bool replace)
         errno = 0;
         ok = write(out, data, n) == n || went_wrong(errno);
     }
-    ok = ok && (!n || went_wrong(UNREADABLE)) &&
+    if (ok && n) {
+        unread = true;
+        ok = adopting.aside ? false : went_wrong(UNREADABLE);
+    }
+    ok = ok &&
          ((!futimens(out, (struct timespec[]){ st.st_mtim, st.st_mtim }) && !fsync(out)) || went_wrong(errno));
     if (in >= 0)
         close(in);
@@ -242,6 +248,10 @@ static bool place(const char *from, const char *to, bool replace)
         printf("Bird save brought over from=%s\n", from);
     else
         unlink(staged);
+    if (!ok && unread && adopting.aside) {
+        ok = set_aside(from) || went_wrong(errno);
+        adopting.left_out |= ok;
+    }
     return ok;
 }
 

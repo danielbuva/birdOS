@@ -99,8 +99,8 @@ The model takes it that the copy is done before the new game's first save is on 
 before the game runs, and without the copy it doesn't. A long copy of the states cut short, or a full card, can still miss one, but what the new game
 wrote is no longer taken for it (the note's time tells). Not in the model, and tested instead: several emulators, a returning game that starts from the
 kept copy or from the place of the game its file replaced, names that belong to nobody (two DS games on one card), and a person who starts
-without an old save that can't be read. They only add copies, but for one rename: another emulator's unreadable old save under a name that is
-already this game's goes to `.bird-1` beside it.
+without an old save that can't be read. They only add copies, but for one rename: another emulator's unreadable old file, older than the note, under a
+name that is already this game's goes to `.bird-1` beside it.
 **The new order lost one** (found with the model and repaired the same day): the start that takes the name was cut after the copy, the older game came back
 and was played, and the next start kept the older copy and gave the name away. Whoever takes the name now copies what lies there, and sets the older copy aside.
 Only a start with a copy of its own to make waits for the one before it. Were that wait in the background, the game would run before

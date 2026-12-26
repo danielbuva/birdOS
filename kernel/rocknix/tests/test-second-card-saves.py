@@ -28,9 +28,10 @@ CUT = re.search(r"CUT = r'''\n(.*?)'''", (ROOT/"kernel/rocknix/tests/test-save-a
 
 # One failure of the card: OPEN names a file that gives an I/O error, SHORT one that is
 # read short, FULL a part of a name nothing can be renamed to, UNREAD a file that opens and gives
-# nothing back, STUCK a name nothing can be renamed to because the card takes no more writes.
+# nothing back, NODIR a folder that can't be listed, STUCK a name nothing can be renamed to because the card takes no more writes.
 BAD = r'''
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -52,6 +53,11 @@ int open(const char *path, int flags, ...)
     va_end(a);
     if (is("OPEN", path)) return errno = EIO, -1;
     return ((int (*)(const char *, int, ...))dlsym(RTLD_NEXT, "open"))(path, flags, mode);
+}
+DIR *opendir(const char *path)
+{
+    if (is("NODIR", path)) return errno = EIO, NULL;
+    return ((DIR *(*)(const char *))dlsym(RTLD_NEXT, "opendir"))(path);
 }
 int access(const char *path, int mode)
 {
@@ -147,7 +153,8 @@ with tempfile.TemporaryDirectory() as tmp:
         question = (tmp/"asked").read_text() if (tmp/"asked").exists() else ""
         assert ok or shown or question, (r.stdout, r.stderr)
         assert not why or why in shown, (why, shown, question, r.stderr)
-        assert question.count("confirm|") == (asked is not None) and (asked or "") in question, (asked, question)
+        asked = [asked] if isinstance(asked, str) else asked or []
+        assert [q.split("|")[0] for q in question.split("confirm|")[1:]] == asked, (asked, question)
         if shown:
             _, title, text = shown.split("|")[:3]
             assert len(title) <= 33 and all(len(line) <= 52 for line in text.split("\n")) and text == text.upper(), shown
@@ -535,9 +542,9 @@ with tempfile.TemporaryDirectory() as tmp:
     put(roms/ONE, "game c")
     before = files()
     for path in ONE, SFC:
-        start(path, ok=False, bad={"OPEN": ".games/" + ONE}, asked="WHOSE SAVES")
-        start(path, ok=False, bad={"UNREAD": ".games/" + ONE}, asked="WHOSE SAVES")
-        start(path, ok=False, bad={"OPEN": ".games/" + ONE}, asked="WHOSE SAVES", answer=3, why="WHOSE SAVES ARE THESE?")
+        start(path, ok=False, bad={"OPEN": ".games/" + ONE}, asked="WHOSE SAVES ARE THESE?")
+        start(path, ok=False, bad={"UNREAD": ".games/" + ONE}, asked="WHOSE SAVES ARE THESE?")
+        start(path, ok=False, bad={"OPEN": ".games/" + ONE}, asked="WHOSE SAVES ARE THESE?", answer=3, why="WHOSE SAVES ARE THESE?")
     assert files() == before and "@" in start(ONE)[0]
     # A damaged one gives the name to nobody.
     put(data/"Saves/.games"/ONE, "")
@@ -631,14 +638,45 @@ with tempfile.TemporaryDirectory() as tmp:
             assert start(SFC, bad=bad)[0] == title == start(SFC)[0] and (SAVES/title/"Zelda.srm").read_text() == "b's own"
     # The name is this game's already, and it is another emulator's old save.
     gb()
+    put(data/"States/mgba_p2_s1/GB/Pair.gb/Pair.state", "theirs")
     assert start(GB)[0] == "GB/Pair.gb"
     kept(data/"Saves/.games/GB/Pair.gb@was")
-    put(data/"States/mgba_p2_s1/GB/Pair.gb/Pair.state", "theirs")
     unread = {"OPEN": "mgba_p2/GB/Pair.gb/Pair.srm"}
     other_core(GB, ok=False, bad=unread, asked="OLD SAVES CAN'T BE READ")
     assert other_core(GB, bad=unread, asked="OLD SAVES CAN'T BE READ", answer=0)[0] == "GB/Pair.gb"
-    assert (GBB.parent/"Pair.gb.bird-1/Pair.srm").read_text() == "mgba" and not GBB.exists()
-    assert other_core(GB)[0] == "GB/Pair.gb"
+    state = data/"States/mgba_p2_s1/GB/Pair.gb/Pair.state"
+    assert (GBB/"Pair.srm.bird-1").read_text() == "mgba" and not (GBB/"Pair.srm").exists()
+    # Only that file. What can be read stays, and is copied as ever.
+    note = data/"Saves/.games/.emulators/mgba_p2/GB/Pair.gb@was"
+    for _ in range(500):
+        if note.exists() and int(note.read_text(), 16) == 3:
+            break
+        time.sleep(0.01)
+    assert state.read_text() == "theirs" == (state.parent.parent/"Pair.gb@was/Pair.state").read_text()
+    put(GBB/"Pair.srm", "b's own")
+    assert other_core(GB)[0] == "GB/Pair.gb" and (GBB/"Pair.srm").read_text() == "b's own"
+    # What this game wrote since it has the name is nobody's old save, readable or not, and never moves.
+    gb()
+    assert start(GB)[0] == "GB/Pair.gb"
+    kept(data/"Saves/.games/GB/Pair.gb@was")
+    time.sleep(0.02)
+    put(GBB/"Pair.rtc", "b's clock")
+    assert other_core(GB, bad=unread, asked="OLD SAVES CAN'T BE READ", answer=0)[0] == "GB/Pair.gb"
+    assert sorted(p.name for p in GBB.iterdir()) == ["Pair.rtc", "Pair.srm.bird-1"]
+    gb()
+    assert start(GB)[0] == "GB/Pair.gb"
+    kept(data/"Saves/.games/GB/Pair.gb@was")
+    time.sleep(0.02)
+    put(GBB/"Pair.srm", "b's own")
+    assert other_core(GB, bad=unread)[0] == "GB/Pair.gb" and (GBB/"Pair.srm").read_text() == "b's own"
+
+    # A yes to one question is none to the next.
+    fresh()
+    put(roms/ONE, "game a"), put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b"), put(SAVES/ONE/"Zelda.srm", "a's")
+    start(ONE), put(data/"Saves/.games"/ONE, "%016x\n" % 77)
+    both = {"OPEN": ".games/" + ONE, "UNREAD": ONE + "/Zelda.srm"}
+    title = start(SFC, bad=both, asked=["WHOSE SAVES ARE THESE?", "OLD SAVES CAN'T BE READ"], answer=0)[0]
+    assert "@" in title and not (SAVES/title/"Zelda.srm").exists() and (SAVES/ONE/"Zelda.srm").read_text() == "a's"
 
     # A card that takes no writes, which is not a full one.
     fresh()
@@ -701,6 +739,19 @@ with tempfile.TemporaryDirectory() as tmp:
     put(roms/"NDS/A/Pair.nds", "game c"), list_pair("A", "B", "C")
     c = ds("A")[0]
     assert c not in (a, b) and c.read_text() == "stars" and ds("C")[0] == a and a.read_text() == "a's"
+    # The one that moved is replaced there before it was started there: it still has its path.
+    pair(), list_pair("A", "B")
+    put(ds("A")[0], "a's")
+    (roms/"NDS/C").mkdir(), (roms/"NDS/A/Pair.nds").rename(roms/"NDS/C/Pair.nds")
+    put(roms/"NDS/A/Pair.nds", "game c"), list_pair("A", "B", "C")
+    assert ds("A")[0].read_text() == "stars"
+    put(roms/"NDS/C/Pair.nds", "game a, version 2")
+    assert ds("C")[0].read_text() == "a's"
+    # The notes can't be listed: nobody knows, and that is not "none".
+    put(roms/"NDS/B/Pair.nds", "game b, version 2")
+    start("NDS/B/Pair.nds", ok=False, bad={"NODIR": ".emulators/nds/NDS"}, asked="WHOSE SAVES ARE THESE?", answer=1)
+    link = Path(start("NDS/B/Pair.nds", bad={"NODIR": ".emulators/nds/NDS"}, asked="WHOSE SAVES ARE THESE?", answer=0)[1])
+    assert (roms/"NDS"/(link.stem + ".dsv")).read_text() == "stars"
     # Nobody can tell while the moved one can't be read: the person says.
     for answer, want in (0, "a's"), (1, "stars"):
         pair(), list_pair("A", "B")
