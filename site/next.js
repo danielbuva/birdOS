@@ -489,7 +489,7 @@
       !B.guest && PHONE && btn("save", "Save the picture", savePicture, true));
   }
   // The code to type on the computer. code.js gives it; without it the link does the work.
-  const code = () => { try { return window.birdCode ? window.birdCode.encode(B.text()) : ""; } catch (e) { return ""; } };
+  const code = () => { try { return window.birdCode && codes ? window.birdCode.encode(B.text(), codes) : ""; } catch (e) { return ""; } };
   function ticket() {
     const c = code();
     return h("div", { class: "ticket" }, c && h("small", null, "Your code"), c && h("strong", null, c),
@@ -890,11 +890,11 @@
   try { port = Number(sessionStorage.getItem("birdos-installer")) || 0; } catch (e) { /* no storage */ }
 
   // ---------- Start ----------
-  let menuData;
+  let menuData, codes;
   const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); });
-  Promise.all([getJSON("catalog.json"), getJSON("apps.json").catch(() => ({})), getJSON("menu-data.json"), birdMenu.load("backdrop.png"), birdMenu.load("menu.png"), birdLooks.made()]).then(got => {
+  Promise.all([getJSON("catalog.json"), getJSON("apps.json").catch(() => ({})), getJSON("menu-data.json"), birdMenu.load("backdrop.png"), birdMenu.load("menu.png"), birdLooks.made(), getJSON("codes.json").catch(() => null)]).then(got => {
     B = birdBuild.make(got[0], got[1]);
-    menuData = got[2]; art = { backdrop: got[3], shot: got[4] };
+    menuData = got[2]; codes = got[6]; art = { backdrop: got[3], shot: got[4] };
     return B.real() ? getImage() : null;
   }).then(() => {
     B.start();

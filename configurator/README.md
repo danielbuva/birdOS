@@ -528,3 +528,10 @@ request, feature, problem, general feedback). Links prefill the `config` field
 with the page's share link, once there is a build, and `release` with the offered version (GitHub
 issue forms prefill a field from a query parameter named after its `id`).
 Filing an issue needs a GitHub account.
+
+## Short codes
+
+`site/code.js` writes a build as a code to type into the installer: 3 letters for a preset, 5 with a look, 2 more for each further choice.
+The code holds the choices, so nothing is stored on a server. `site/codes.json` numbers every choice and only grows: run
+`configurator/build-codes.py` after adding an app, a look, a part, a menu row or a language. `test-installer-build.py` compares the cards
+that the page, the link and the code make, byte for byte.

@@ -26,6 +26,10 @@
 #define DP_JOIN 26.0f         /* how far two shapes reach for each other */
 #define DP_SHADOW 12.0f
 #define DP_ROW_STEP 40
+#define DP_EV_SYN 0U
+#define DP_EV_ABS 3U
+#define DP_ABS_Y 1U           /* the left stick: X is 0, Y is 1, up is negative */
+#define DP_STICK 900          /* of the 1800 the driver reports: half way out */
 
 #define DP_WATER 0x1d2b3aU    /* the liquid */
 #define DP_RIM 0x6fa6b8U      /* light on its edge */
@@ -387,11 +391,9 @@ static const struct dp_rect dp_big_tab[DP_TILES] = {
     {-40, 66, 150, 166},  {-40, 178, 150, 278}, {-40, 290, 150, 390},
     {140, 366, 284, 520}, {288, 366, 432, 520}, {436, 366, 580, 520},
     {570, 290, 760, 390}, {570, 178, 760, 278}, {570, 66, 760, 166}};
-/* Where each arrow goes from each tile: left, right, up, down. */
-static const u8 dp_walk[DP_TILES][4] = {
-    {8, 8, 8, 1}, {7, 7, 0, 2}, {6, 3, 1, 3},
-    {2, 4, 2, 0}, {3, 5, 1, 1}, {4, 6, 6, 8},
-    {2, 2, 7, 5}, {1, 1, 8, 6}, {0, 0, 0, 7}};
+/* Where Up and Down go from each tile: they follow the border the eye sees. */
+static const u8 dp_walk[DP_TILES][2] = {
+    {8, 1}, {0, 2}, {1, 3}, {2, 0}, {1, 1}, {6, 8}, {7, 5}, {8, 6}, {0, 7}};
 
 static u32 dp_tiles(u8 *row, u32 *muted) { return menu_page_rows(MENU_NODE_HOME, row, muted); }
 
@@ -913,7 +915,15 @@ static int look_startup(void) {
  * morph starts from wherever the liquid is. */
 static void look_input(void) {}
 
-/* The d-pad at the top: along the border to the next swelling. 1: done. */
+static void dp_choose(const u8 *row, u32 next) {
+    reset_selected_text_scroll();
+    (void)go_to_menu_page(MENU_NODE_HOME, row[next]);
+    chime(CHIME_MOVE);
+}
+
+/* The d-pad at the top. Left and Right walk the tiles as one list, in Home's
+ * order and round its ends; Up and Down go to the neighbour along the border.
+ * 1: done. */
 static int look_press(u32 code, int *redraw) {
     u8 row[MENU_ROWS_MAX];
     u32 muted, count, next;
@@ -924,14 +934,57 @@ static int look_press(u32 code, int *redraw) {
     count = dp_tiles(row, &muted);
     if (count > DP_TILES) count = DP_TILES;
     if (selection >= count) return 1;
-    next = dp_walk[selection][way];
-    /* A tile that isn't on this card: on to the last one, or from it round. */
-    if (next >= count) next = selection + 1U == count ? 0U : count - 1U;
+    if (way < 2) {
+        next = (selection + (way ? 1U : count - 1U)) % count;
+    } else {
+        next = dp_walk[selection][way - 2];
+        /* A tile that isn't on this card: on to the last one, or from it round. */
+        if (next >= count) next = selection + 1U == count ? 0U : count - 1U;
+    }
     if (next == selection) return 1;
-    reset_selected_text_scroll();
-    (void)go_to_menu_page(MENU_NODE_HOME, row[next]);
     *redraw = 1;
-    chime(CHIME_MOVE);
+    dp_choose(row, next);
+    return 1;
+}
+
+/* How straight the stick, held towards (x, y), points at a tile: 1 is straight. */
+static float dp_aim(u32 tile, float x, float y) {
+    const struct dp_rect *r = &dp_big_tab[tile];
+    /* The middle of the part of the swelling that is on the screen, from the
+     * middle of the screen. */
+    float dx = ((r->x0 > 0.0f ? r->x0 : 0.0f) + (r->x1 < DW ? r->x1 : DW)) * 0.5f - DW / 2;
+    float dy = ((r->y0 > 0.0f ? r->y0 : 0.0f) + (r->y1 < DH ? r->y1 : DH)) * 0.5f - DH / 2;
+    return (x * dx + y * dy) / dp_sqrt((x * x + y * y) * (dx * dx + dy * dy));
+}
+
+/* The left stick at the top: the tile it points at is the chosen one. The stick
+ * let go, the choice stays. Read once both axes of a report are in. 1: chose. */
+static int look_stick(const struct input_event *event) {
+    static s32 x, y;
+    static int moved;
+    u8 row[MENU_ROWS_MAX];
+    u32 muted, count, best = 0U;
+    float aim = -2.0f;
+    if (event->type == DP_EV_ABS && event->code <= DP_ABS_Y) {
+        *(event->code == DP_ABS_Y ? &y : &x) = event->value;
+        moved = 1;
+    }
+    if (event->type != DP_EV_SYN || !moved) return 0;
+    moved = 0;
+    if (view != VIEW_MENU || menu_page || code_state || menu_dim_level ||
+        pending_replacement == PENDING_REPLACEMENT_CONFIRM)
+        return 0;
+    if (x * x + y * y < DP_STICK * DP_STICK) return 0;
+    count = dp_tiles(row, &muted);
+    if (count > DP_TILES) count = DP_TILES;
+    if (selection >= count) return 0;
+    for (u32 i = 0U; i < count; i++) {
+        float here = dp_aim(i, (float)x, (float)y);
+        if (here > aim) aim = here, best = i;
+    }
+    /* Between two tiles the one already chosen stays, so it doesn't flicker. */
+    if (best == selection || aim < dp_aim(selection, (float)x, (float)y) + 0.02f) return 0;
+    dp_choose(row, best);
     return 1;
 }
 

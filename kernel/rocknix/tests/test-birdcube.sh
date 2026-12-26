@@ -18,4 +18,14 @@ command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run";
 python3 -B "$ROOT/tools/look/demo.py" birdcube "$TMP/out" >"$TMP/log"
 grep -q 'menu left' "$TMP/log"
 [ -s "$TMP/out/11-add-to.png" ]
+# Quit is alone in its row on a card with seven tiles: Left and Right go on to
+# Manage and Play, the tiles before and after it. Held still, so that frames of
+# one tile are the same picture.
+printf '%s\n' '2000 .' '900 p play' '900 d' '900 l' '900 p manage' '900 d' '900 p quit' \
+	'900 r' '900 p right' '900 u' '900 l' '900 p left' '500 .' >"$TMP/quit.txt"
+BIRD_FILM_CRF=0 BIRD_LOOK_FLAGS=-DCUBE_SWAY_MS=0U \
+	python3 -B "$ROOT/tools/look/demo.py" birdcube "$TMP/quit" "$TMP/quit.txt" >"$TMP/log-quit"
+! cmp -s "$TMP/quit/quit.png" "$TMP/quit/right.png" || { echo "Right did nothing on Quit"; exit 1; }
+cmp -s "$TMP/quit/right.png" "$TMP/quit/play.png" || { echo "Right from Quit is not Play"; exit 1; }
+cmp -s "$TMP/quit/left.png" "$TMP/quit/manage.png" || { echo "Left from Quit is not Manage"; exit 1; }
 echo "birdcube: ok"
