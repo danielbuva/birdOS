@@ -50,10 +50,8 @@ if [[ -f $ours/profile.tar.xz ]]; then
     cmake -S src -B build "${opts[@]}" >/dev/null 2>&1 || true
     sed -i "s/^fingerprint .*/fingerprint $(cat build/pgo-fingerprint)/" profile/MANIFEST
 fi
-cmake -S src -B build "${opts[@]}"
-# The last -O of a file's flags is the one that counts.
-awk '/^  FLAGS = / { o = ""; for (i = 3; i <= NF; i++) if ($i ~ /^-O/) o = $i; if (o != "-O3") bad = 1 } END { exit bad }' \
-    build/build.ninja || { echo 'DSperate would be built without -O3' >&2; exit 1; }
+cmake -S src -B build "${opts[@]}" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+python3 -B "$recipe/opt-check.py" build 3 --last
 ninja -C build -j"${JOBS:-3}" >build.log 2>&1 || { tail -30 build.log >&2; exit 1; }
 if [[ -d profile ]]; then
     # The counts belong to these files, and at most a few functions differ from what was counted.

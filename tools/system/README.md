@@ -186,6 +186,13 @@ case in cores.sh, rebuild the affected core directories from their locked
 inputs and regenerate the relevant images and packs. Never edit an
 installed pack.
 
+**Optimization of CMake builds.** Buildroot's toolchain file takes a Release build's
+`-O3` away, and a recipe that sets `CMAKE_C_FLAGS` without an `-O` got none at all
+(Box64 and Box86, up to build 22). [opt-check.py](opt-check.py) stops a build whose
+compile lines lack the level its recipe wants, and a host test asks for it after every
+configure. PPSSPP and its SDL3 stay at `-O2` unless `BIRD_PPSSPP_O3=1`, until a
+handheld has compared both.
+
 ## Firmware, kernel and early userspace
 
 After base, run each build step once on the same volume. A recipe refuses to write into an older output.
