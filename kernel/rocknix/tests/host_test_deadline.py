@@ -1,53 +1,33 @@
-#!/usr/bin/env python3
-"""Last-resort watchdog for an entire host test, including external tools.
-
-Explicit readiness deadlines inside tests give more precise diagnostics.
-The deliberately generous whole-test limit catches overlooked waits without
-relying on GNU timeout or changing the test's own environment/stdio.
-"""
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""One watchdog for all host tests. Each test owns a process group and a scratch folder."""
+from contextlib import ExitStack
 import os
+import select
 import signal
 import subprocess
-import sys
+import tempfile
 import time
 
 
-def run(seconds, command):
-    canceled = None
+def command(test):
+    if test.suffix == ".py":
+        return "python3", test
+    with test.open("rb") as script:
+        shell = "/bin/sh" if script.readline().rstrip(b"\n") == b"#!/bin/sh" else "/bin/bash"
+    return shell, test
 
-    def cancel(signum, _frame):
-        nonlocal canceled
-        canceled = signum
 
-    # Only this small wrapper handles cancellation; the test keeps its normal
-    # signal dispositions and runs in a new, owned process group.
-    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(signum, cancel)
-    child = subprocess.Popen(command, start_new_session=True)
-    deadline = time.monotonic() + seconds
-    while canceled is None:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            break
-        try:
-            status = child.wait(timeout=min(remaining, 1))
-        except subprocess.TimeoutExpired:
-            continue
-        return status if status >= 0 else 128 - status
-
-    name = command[-1]
-    if canceled is None:
-        print(f"FAIL: timed out waiting for test process {name} after {seconds:g}s",
-              file=sys.stderr, flush=True)
+def stop(child, name, log, seconds, canceled):
+    if canceled:
+        print(f"Canceled test process {name}", file=log, flush=True)
     else:
-        print(f"Canceled test process {name}", file=sys.stderr, flush=True)
-    # Do not reap the group leader before sending the final signal: its PID
-    # remains reserved during cleanup. No signal is sent to a caller's group.
+        print(f"FAIL: timed out waiting for test process {name} after {seconds}s", file=log, flush=True)
+    # Keep the leader's PID reserved until the last signal to its group.
     try:
         os.killpg(child.pid, signal.SIGTERM)
     except ProcessLookupError:
         pass
-    time.sleep(1)
+    time.sleep(1)  # Allow the test's own cleanup handlers to run.
     try:
         os.killpg(child.pid, signal.SIGKILL)
     except ProcessLookupError:
@@ -55,9 +35,67 @@ def run(seconds, command):
     try:
         child.wait(timeout=5)
     except subprocess.TimeoutExpired:
-        print(f"FAIL: timed out reaping test process {name}", file=sys.stderr)
-    return 124 if canceled is None else 128 + canceled
+        print(f"FAIL: timed out reaping test process {name}", file=log)
 
 
-if __name__ == "__main__":
-    sys.exit(run(float(sys.argv[1]), sys.argv[2:]))
+def run(groups, seconds, logs, env, finished):
+    """Wake on exit, cancellation or the nearest deadline. No per-test Python wrapper."""
+    canceled = 0
+
+    def wake(signum, _frame):
+        nonlocal canceled
+        if signum != signal.SIGCHLD:
+            canceled = 130 if signum == signal.SIGINT else 143
+
+    # A signal just before select() also leaves the pipe readable.
+    active = {}
+    with ExitStack() as cleanup:
+        read, write = os.pipe()
+        cleanup.callback(os.close, read)
+        cleanup.callback(os.close, write)
+        os.set_blocking(write, False)
+        cleanup.callback(signal.set_wakeup_fd, signal.set_wakeup_fd(write, warn_on_full_buffer=False))
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGCHLD):
+            cleanup.callback(signal.signal, sig, signal.signal(sig, wake))
+        try:
+            for jobs, pending in groups:
+                while pending or active:
+                    while pending and len(active) < jobs and not canceled:
+                        test = pending.popleft()
+                        started = time.monotonic()
+                        with ExitStack() as files:
+                            log = files.enter_context((logs / (test.name + ".log")).open("w"))
+                            try:
+                                tmp = files.enter_context(tempfile.TemporaryDirectory(prefix="bird-test."))
+                                child = subprocess.Popen(command(test), stdin=subprocess.DEVNULL, stdout=log,
+                                                         stderr=subprocess.STDOUT, env=dict(env, TMPDIR=tmp),
+                                                         start_new_session=True)
+                            except OSError as error:
+                                print(f"Cannot start {test}: {error}", file=log, flush=True)
+                                finished(test, 125, time.monotonic() - started)
+                                continue
+                            active[child] = test, started, log, files.pop_all()
+                    if canceled:
+                        return canceled
+                    if not active:
+                        break
+                    due = min(start for _, start, _, _ in active.values()) + seconds
+                    if select.select([read], [], [], max(0, due - time.monotonic()))[0]:
+                        os.read(read, 4096)
+                    for child, (test, started, log, files) in list(active.items()):
+                        if canceled:
+                            return canceled
+                        status = child.poll()
+                        if status is None:
+                            if time.monotonic() < started + seconds:
+                                continue
+                            stop(child, str(test), log, seconds, False)
+                            status = 124
+                        del active[child]
+                        files.close()
+                        finished(test, status if status >= 0 else 128 - status, time.monotonic() - started)
+        finally:
+            for child, (test, _, log, files) in active.items():
+                stop(child, str(test), log, seconds, True)
+                files.close()
+    return canceled

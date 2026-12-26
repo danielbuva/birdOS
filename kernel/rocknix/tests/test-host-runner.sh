@@ -6,7 +6,7 @@ root=$(mktemp -d "${TMPDIR:-/tmp}/bird-runner.XXXXXX")
 trap 'rm -rf "$root"' EXIT
 cp run-host-tests.sh "$root/"
 mkdir -p "$root/kernel/rocknix/tests"
-cp kernel/rocknix/tests/host_test_deadline.py "$root/kernel/rocknix/tests/"
+cp kernel/rocknix/tests/host_runner.py kernel/rocknix/tests/host_test_deadline.py "$root/kernel/rocknix/tests/"
 cd "$root"
 mkdir -p kernel/rocknix/tests "caller logs" temp
 export TMPDIR="$PWD/temp"
@@ -33,7 +33,7 @@ grep -qx result temp/bird-host-tests.*/test-small.sh.log
 rm -f kernel/rocknix/tests/test-small.sh
 cat >kernel/rocknix/tests/test-cart-theme.py <<'PY'
 import os, pathlib, time
-assert "BIRD_TEST_LOGS" not in os.environ and "BIRD_TEST_JOBS" not in os.environ
+assert not {"BIRD_TEST_LOGS", "BIRD_TEST_JOBS", "BIRD_TEST_TIMES"} & os.environ.keys()
 assert pathlib.Path(os.environ["TMPDIR"]).is_dir()
 pathlib.Path("markers/python-start").mkdir()
 if os.environ.get("EXPECT_OVERLAP") == "1":
@@ -90,7 +90,7 @@ for jobs in 1 2; do
     rm -rf markers
     mkdir markers
     if [ "$jobs" = 1 ]; then overlap=0; else overlap=1; fi
-    if EXPECT_OVERLAP="$overlap" BIRD_TEST_JOBS=$jobs BIRD_TEST_LOGS="$PWD/logs-$jobs" \
+    if EXPECT_OVERLAP="$overlap" BIRD_TEST_JOBS=$jobs BIRD_TEST_LOGS="$PWD/logs-$jobs" BIRD_TEST_TIMES="times-$jobs" \
         bash run-host-tests.sh >"result-$jobs"; then
         echo 'runner lost a failing status' >&2
         exit 1
@@ -100,6 +100,18 @@ for jobs in 1 2; do
     grep -q '^SKIP .*test-core-options.sh: NOT TESTED (fixture facility)' "result-$jobs"
     grep -q '^  test-core-options.sh: fixture facility' "result-$jobs"
     grep -q '^  test-launcher-runtime-c.sh: fixture partial' "result-$jobs"
+    python3 - "times-$jobs" <<'PY'
+from pathlib import Path
+import sys
+
+header, *rows = Path(sys.argv[1]).read_text().splitlines()
+assert header == "test\texit\tseconds"
+parsed = [row.split("\t") for row in rows]
+assert [(Path(name).name, int(code)) for name, code, _ in parsed] == [
+    ("test-alpha-serial.sh", 42), ("test-cart-theme.py", 0),
+    ("test-core-options.sh", 77), ("test-launcher-runtime-c.sh", 0)]
+assert all(float(duration) > 0 for _, _, duration in parsed)
+PY
     for marker in python-start python-end shell-start shell-end skip-once serial-once; do
         test -d "markers/$marker"
     done
