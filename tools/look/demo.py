@@ -134,12 +134,17 @@ def build_film(look, tmp):
 
 
 def record(program, tmp, script, video):
+    settings = ["-crf", os.environ.get("BIRD_FILM_CRF", "20")]
+    if os.environ.get("BIRD_TEST_FIXTURES"):
+        # Test films are short-lived. Keep every YUV sample for the redraw
+        # comparisons and spend less time trying to make a small file.
+        settings = ["-preset", "ultrafast", "-threads", "1", "-crf", "0"]
     # Save the menu log separately so a full pipe can never block the next frame.
     with tempfile.TemporaryFile() as log:
         with subprocess.Popen([program, tmp, script], stdout=subprocess.PIPE, stderr=log) as film:
             encoder = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt",
                                       "bgr0", "-s", "720x480", "-r", "30", "-i", "-", "-pix_fmt", "yuv420p",
-                                      "-crf", os.environ.get("BIRD_FILM_CRF", "20"), video], stdin=film.stdout)
+                                      *settings, video], stdin=film.stdout)
         log.seek(0)
         said = log.read().decode()
     print(said, end="")

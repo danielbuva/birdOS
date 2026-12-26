@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Check that each tour picture still shows its named video frame."""
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -20,7 +21,9 @@ with tempfile.TemporaryDirectory() as tmp:
     film.write_text("""#!/usr/bin/env python3
 import sys
 for number in range(8):
-    sys.stdout.buffer.write(bytes((number * 30, 240 - number * 27, number * 16, 0)) * (720 * 480))
+    tile = bytes(c % 256 for x in range(720 * 16)
+                 for c in (x + number * 30, 240 - x // 5, number * 16 + x // 13, 0))
+    sys.stdout.buffer.write(tile * 30)
 print("frame 7 last\\nframe 0 first\\nframe 3 middle\\nframe 3 copy\\nframe 7 copy", file=sys.stderr)
 sys.exit(int(sys.argv[2]))
 """)
@@ -39,6 +42,18 @@ sys.exit(int(sys.argv[2]))
         assert picture(name) == picture("reference"), (number, name)
     assert len({picture("first"), picture("middle"), picture("last")}) == 3
     assert picture("another") == picture("middle") and picture("copy") == picture("last")
+
+    # Host checks compare decoded frames. A small change anywhere in the
+    # YUV picture must survive compression, even between two named frames.
+    os.environ["BIRD_TEST_FIXTURES"] = tmp
+    assert demo.record(film, root, "0", video) == said
+    raw = subprocess.run([film, root, "0"], capture_output=True, check=True).stdout
+    decode = ["ffmpeg", "-loglevel", "error", "-threads", "1"]
+    output = ["-pix_fmt", "yuv420p", "-threads", "1", "-f", "rawvideo", "-"]
+    expected = subprocess.check_output([*decode, "-f", "rawvideo", "-pix_fmt", "bgr0",
+                                        "-s", "720x480", "-r", "30", "-i", "-", *output], input=raw)
+    assert len(expected) == 8 * 720 * 480 * 3 // 2
+    assert subprocess.check_output([*decode, "-i", video, *output]) == expected
 
     try:
         demo.pictures(video, "frame 0 real\nframe 8 missing\n")
