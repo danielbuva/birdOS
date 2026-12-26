@@ -275,6 +275,8 @@ def fingerprint(path: pathlib.Path, depth: int = 0) -> bytes:
         for piece in range(8):
             file.seek(max(0, size - 4096) * piece // 7)
             pieces.append(file.read(4096))
+            if len(pieces[-1]) != min(size, 4096):
+                raise OSError(errno.EIO, "short read", str(path))
     name = {".cue": rb'"([^"\r\n]+)', ".m3u": rb"^([^#\r\n][^\r\n]*)"}.get(path.suffix.lower())
     named = name and depth < 2 and re.search(name, pieces[1], re.M)
     if named and (other := path.parent / os.fsdecode(named[1])).is_file():
@@ -748,6 +750,45 @@ def scan_folders(paths: Paths, scanner: Scanner):
 BY_NAME = ("NDS", "OPENBOR")
 
 
+def same_names(paths: Paths, files: list[pathlib.Path], gate: ContentGate) -> None:
+    """DS games of one file name in different folders would share one save. Bird/library/same-name
+    lists those names, and at its first start each of the games gets a place of its own
+    (bird-owner.h). Written before the menu's list, so no such game can be chosen earlier."""
+
+    def spelled(path: pathlib.Path) -> str:
+        return CATALOG.composed(path.stem) + ".dsv"
+
+    groups: dict[str, list[pathlib.Path]] = {}
+    for path in files:
+        groups.setdefault(spelled(path).casefold(), []).append(path)
+    folder = paths.library / "same-name/NDS"
+    listed = {entry.name for entry in folder.iterdir()} if folder.is_dir() else set()
+    wanted = set()
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        names = {spelled(path) for path in group}
+        try:
+            gate.wait()
+            # The same game twice may share its save.
+            if len({path.stat().st_size for path in group}) == 1 and len({fingerprint(path) for path in group}) == 1:
+                continue
+        except OSError:
+            names &= listed         # it stays as it was
+        wanted |= names
+    for name in sorted(listed - wanted):
+        (folder / name).unlink()
+    if wanted - listed:
+        folder.mkdir(parents=True, exist_ok=True)
+        for name in wanted - listed:
+            (folder / name).touch()
+        directory = os.open(folder, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
+
 def build_model(paths: Paths, game_files, media_files, second: SecondCard):
     systems = []
     for system in CATALOG.SYSTEMS:
@@ -1105,7 +1146,8 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     # folder data with another catalogue and skip the rebuild.
     inventory_missing = not paths.inventory.is_file()
     if (previous and state.get("catalog_id") == previous[0].hex()
-            and scanner.new == scanner.old and second.unchanged(state) and not inventory_missing and not args.header_output):
+            and scanner.new == scanner.old and second.unchanged(state) and not inventory_missing and not args.header_output
+            and state.get("same_names")):
         new_id, system_count, games, media = previous
         changed = False
     else:
@@ -1150,6 +1192,8 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         print(f"dry run: {summary}")
         return 0
 
+    if files:
+        same_names(paths, files[0]["NDS"], gate)
     gate.wait()
     if changed:
         CATALOG.write_atomic(paths.catalog, binary)
@@ -1165,13 +1209,13 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     if renamed:
         print(f"library index followed {renamed} renamed files in lists")
     if (changed or scanner.new != scanner.old or not second.unchanged(state)
-            or state.get("catalog_id") != new_id.hex()):
+            or state.get("catalog_id") != new_id.hex() or not state.get("same_names")):
         CATALOG.write_atomic(
             paths.state,
             json.dumps(
                 {"version": STATE_VERSION, "schema": schema,
                  "catalog_id": new_id.hex(), "dirs": scanner.new,
-                 "second": second.state()},
+                 "second": second.state(), "same_names": True},
                 separators=(",", ":"),
                 ensure_ascii=False,
             ).encode("utf-8"),

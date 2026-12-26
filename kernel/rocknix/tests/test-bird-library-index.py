@@ -199,6 +199,41 @@ class IndexerTests(unittest.TestCase):
         self.assertIn(b"A.sfc", self.catalog.read_bytes())
         self.assertEqual(favorites.read_text(), "/storage/roms/SNES/.sd2/sfc/Zelda.sfc\n")
 
+    def test_ds_games_of_one_name(self) -> None:
+        """Their saves would be one file, so the start is told (bird-owner.h)."""
+        names = self.card / "Bird/library/same-name/NDS"
+        def listed():
+            return sorted(p.name for p in names.iterdir()) if names.is_dir() else []
+        for name, content in (("A/Pair.nds", b"one"), ("Alone.nds", b"x"), ("Twice.nds", b"same"), ("B/Twice.nds", b"same")):
+            touch(self.card / "ROMS/NDS" / name)
+            (self.card / "ROMS/NDS" / name).write_bytes(content)
+        run_index(str(self.card))
+        self.assertEqual(listed(), [])
+        touch(self.card / "ROMS/NDS/B/pair.nds")
+        (self.card / "ROMS/NDS/B/pair.nds").write_bytes(b"two")
+        run_index(str(self.card))
+        self.assertEqual(listed(), ["Pair.dsv", "pair.dsv"])
+        # Can't be read: neither forgotten nor made up.
+        with patch.object(INDEX, "fingerprint", side_effect=OSError(5, "I/O")):
+            touch(self.card / "ROMS/NDS/More.nds")
+            run_index(str(self.card))
+        self.assertEqual(listed(), ["Pair.dsv", "pair.dsv"])
+        # An index from before it knew this looks once more, with no folder changed.
+        state = self.card / "Bird/library/index-state.json"
+        if not state.exists():
+            state = next(p for p in (self.card / "Bird/library").glob("*.json") if "same_names" in p.read_text())
+        (names / "Pair.dsv").unlink(), (names / "pair.dsv").unlink()
+        run_index(str(self.card))
+        self.assertEqual(listed(), [])
+        facts = json.loads(state.read_text())
+        del facts["same_names"]
+        state.write_text(json.dumps(facts))
+        run_index(str(self.card))
+        self.assertEqual(listed(), ["Pair.dsv", "pair.dsv"])
+        (self.card / "ROMS/NDS/B/pair.nds").unlink()
+        run_index(str(self.card))
+        self.assertEqual(listed(), [])
+
     def test_game_on_both_cards(self) -> None:
         other = self.card.parent / "other"
         def game(path: pathlib.Path, content: bytes) -> None:

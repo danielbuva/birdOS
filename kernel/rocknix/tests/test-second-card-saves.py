@@ -26,12 +26,60 @@ ROOT = Path(__file__).resolve().parents[3]
 CC, CFLAGS, LIBS = systemd_flags()
 CUT = re.search(r"CUT = r'''\n(.*?)'''", (ROOT/"kernel/rocknix/tests/test-save-adoption.py").read_text(), re.S)[1]
 
+# One failure of the card: OPEN names a file that gives an I/O error, SHORT one that is
+# read short, FULL a part of a name nothing can be renamed to.
+BAD = r'''
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+static int is(const char *which, const char *path)
+{
+    const char *want = getenv(which);
+    return want && strstr(path, want) != 0;
+}
+int open(const char *path, int flags, ...)
+{
+    va_list a;
+    va_start(a, flags);
+    int mode = flags & O_CREAT ? va_arg(a, int) : 0;
+    va_end(a);
+    if (is("OPEN", path)) return errno = EIO, -1;
+    return ((int (*)(const char *, int, ...))dlsym(RTLD_NEXT, "open"))(path, flags, mode);
+}
+int access(const char *path, int mode)
+{
+    if (is("OPEN", path)) return errno = EIO, -1;
+    return ((int (*)(const char *, int))dlsym(RTLD_NEXT, "access"))(path, mode);
+}
+ssize_t pread(int fd, void *data, size_t n, off_t at)
+{
+    char link[64], path[4096] = "";
+    snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
+    if (readlink(link, path, sizeof(path) - 1) > 0 && is("SHORT", path)) n = 1;
+    return ((ssize_t (*)(int, void *, size_t, off_t))dlsym(RTLD_NEXT, "pread"))(fd, data, n, at);
+}
+int rename(const char *from, const char *to)
+{
+    if (is("FULL", to)) return errno = ENOSPC, -1;
+    return ((int (*)(const char *, const char *))dlsym(RTLD_NEXT, "rename"))(from, to);
+}
+'''
+
 with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)
     run, data, roms, client, shim = tmp/"run", tmp/"data", tmp/"data/ROMS", tmp/"bird-scope", tmp/"cut.so"
     table = subprocess.run(["bash", ROOT/"tools/system/content-tuples.sh", ROOT/"kernel/rocknix/stock-root/run-content.sh"],
                            check=True, capture_output=True, text=True).stdout
     (tmp/"content-tuples.h").write_text(table)
+    (tmp/"content-others.h").write_text(subprocess.run(
+        ["bash", ROOT/"tools/system/content-tuples.sh", ROOT/"kernel/rocknix/stock-root/run-content.sh", "others"],
+        check=True, capture_output=True, text=True).stdout)
     said = tmp/"said"
     for name, text in (("screen", f'printf "%s|" "$@" >{said}'), ("attach", f"mv {tmp}/late {tmp}/two/snes/Late.sfc")):
         (tmp/name).write_text(f"#!/bin/sh\n{text}\n")
@@ -40,19 +88,24 @@ with tempfile.TemporaryDirectory() as tmp:
                     "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
                     f'-DBIRD_RUN="{run}"', f'-DDATA="{data}"', f'-DROMS="{roms}/"', f'-DPART_SCREEN="{tmp}/screen"',
                     f'-DSECOND_DISK="{tmp}/disk"', f'-DSECOND_ATTACH="{tmp}/attach"', "-DSECOND_SECONDS=1", f"-I{tmp}", "-o", client,
+                    f'-DPROVIDERS="{tmp}/cores/"', f'-DDS_PROFILE="{tmp}/drastic"', f'-DDS_PLAYERS="{tmp}/players/"',
                     ROOT/"tools/system/bird-scope.c", *LIBS], check=True)
     (tmp/"cut.c").write_text(CUT)
     subprocess.run([CC, "-shared", "-fPIC", "-o", shim, tmp/"cut.c", "-ldl"], check=True)
+    (tmp/"bad.c").write_text(BAD)
+    subprocess.run([CC, "-shared", "-fPIC", "-o", tmp/"bad.so", tmp/"bad.c", "-ldl"], check=True)
     plain = tmp/"plain"
     subprocess.run([CC, *CFLAGS, "-O1", "-w", f'-DBIRD_RUN="{run}"', f'-DDATA="{data}"', f'-DROMS="{roms}/"', f"-I{tmp}",
-                    "-o", plain, ROOT/"tools/system/bird-scope.c", *LIBS], check=True)
+                    f'-DPART_SCREEN="{tmp}/screen"', f'-DPROVIDERS="{tmp}/cores/"', f'-DDS_PROFILE="{tmp}/drastic"',
+                    f'-DDS_PLAYERS="{tmp}/players/"', "-o", plain, ROOT/"tools/system/bird-scope.c", *LIBS], check=True)
 
     def put(path, text):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
 
     def fresh():
-        for path in (run, data, tmp/"two"):
+        said.unlink(missing_ok=True)
+        for path in (run, data, tmp/"two", tmp/"drastic", tmp/"players"):
             shutil.rmtree(path, ignore_errors=True)
         for path in (run, data/"Saves", data/"States", data/"Bird/state", roms/"SNES/.sd2", roms/"NDS/.sd2", roms/"PS/.sd2"):
             path.mkdir(parents=True)
@@ -60,10 +113,12 @@ with tempfile.TemporaryDirectory() as tmp:
             (tmp/"two"/folder).mkdir(parents=True)
             (roms/system/".sd2"/folder).symlink_to(tmp/"two"/folder)
 
-    def start(path, cut=0, ok=True):
-        """What a start would use: (title, file), or None when it was cut."""
+    def start(path, cut=0, ok=True, bad=None):
+        """What a start would use: (title, file), or None when it was cut. bad: one failure, see BAD."""
         env = dict(os.environ, LD_PRELOAD=str(shim), CUT=str(cut)) if cut else None
-        r = subprocess.run([plain if cut else client, "owner", roms/path], capture_output=True, text=True, env=env, timeout=30)
+        if bad:
+            env = dict(os.environ, LD_PRELOAD=str(tmp/"bad.so"), **bad)
+        r = subprocess.run([plain if cut or bad else client, "owner", roms/path], capture_output=True, text=True, env=env, timeout=30)
         if cut and r.returncode == 99:
             return None
         assert (r.returncode == 0) == ok, (r.returncode, r.stdout, r.stderr)
@@ -128,8 +183,12 @@ with tempfile.TemporaryDirectory() as tmp:
     was = SAVES/(ONE + "@was")/"Zelda.srm", STATES/(ONE + "@was")/"Zelda.state.auto"
     assert [p.read_text() for p in was] == ["forty hours", "by the door"]
     # A copy that a cut stopped is finished later, and keeps what it had.
+    def cut_off(note):
+        """As a cut leaves it, also in a build without a note for each emulator."""
+        shutil.rmtree(data/"Saves/.games/.emulators", ignore_errors=True)
+        put(note, "%016x\n" % 2)
     was[1].unlink()
-    put(data/"Saves/.games"/(ONE + "@was"), "%016x\n" % 2)
+    cut_off(data/"Saves/.games"/(ONE + "@was"))
     assert start(SFC)[0] == ONE
     kept(data/"Saves/.games"/(ONE + "@was"))
     assert [p.read_text() for p in was] == ["forty hours", "b's"]
@@ -139,7 +198,7 @@ with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["mount", "-t", "tmpfs", "tmpfs", data/"States"], check=True)
         put(STATES/ONE/"Zelda.state.auto", "theirs")
         (run/"player").write_text("2\n")
-        put(data/"Saves/.games"/(ONE + "@was"), "%016x\n" % 2)
+        cut_off(data/"Saves/.games"/(ONE + "@was"))
         assert start(SFC)[0] == ONE
         kept(data/"Saves/.games"/(ONE + "@was"))
         assert was[1].read_text() == "theirs"
@@ -247,8 +306,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (SAVES/(ONE + "@was")/"Zelda.srm").read_text() == "forty hours"
     # Started again during its first copy: once that is through, nothing is left to do.
     shutil.rmtree(SAVES/(ONE + "@was"))
-    note.write_text(f"{2:016x}\n")
-    waits(lambda: note.write_text(f"{1:016x}\n"))
+    emulator = data/"Saves/.games/.emulators"/SAVES.name/(ONE + "@was")
+    cut_off(note)
+    waits(lambda: put(emulator, f"{1:016x}\n"))
     assert not (SAVES/(ONE + "@was")).exists()
 
     # A card that fails between two files of a disc: no start, and no name taken
@@ -269,6 +329,190 @@ with tempfile.TemporaryDirectory() as tmp:
     put(SAVES/ONE/"Zelda.srm", "forty hours"), put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
     start(SFC, ok=False)
     assert not list(data.rglob(".games/SNES/*"))
+
+    # ---- What the review of every way to lose a save found (2026-12-26) ----
+
+    # Two players' DS saves: each one's own is kept and copied, also in an old card's real folder.
+    TWO, TAGGED = data/"Bird/players/2/nds", re.compile(r"Pair@[0-9a-f]{8}\.nds")
+    def real(folder):
+        (tmp/"players/2/drastic").mkdir(parents=True)
+        (tmp/"players/2/drastic/backup").symlink_to(folder)
+    def old_card(folder):
+        folder.mkdir(parents=True)
+    for theirs, place in ((TWO, None), (TWO, real), (tmp/"players/2/drastic/backup", old_card)):
+        fresh()
+        if place:
+            place(theirs) if place is old_card else (TWO.mkdir(parents=True), place(TWO))
+        put(run/"player", "2\n")
+        put(roms/"NDS/Pair.dsv", "one"), put(theirs/"Pair.dsv", "two")
+        put(data/"Bird/players/2/savestates/nds/Pair_0.dss", "two's slot"), put(roms/"savestates/nds/Pair_0.dss", "one's slot")
+        put(tmp/"two/nds/Pair.nds", "game a")
+        assert start("NDS/.sd2/nds/Pair.nds")[1] == str(roms/"NDS/.sd2/nds/Pair.nds")
+        kept(data/"Saves/.games/NDS/Pair.dsv@was")
+        assert (theirs/"Pair@was.dsv").read_text() == "two"
+        assert (data/"Bird/players/2/savestates/nds/Pair@was_0.dss").read_text() == "two's slot"
+        put(tmp/"two/nds/Pair.nds", "game b")
+        link = Path(start("NDS/.sd2/nds/Pair.nds")[1])
+        assert TAGGED.fullmatch(link.name) and (theirs/(link.stem + ".dsv")).read_text() == "two"
+        assert [p.name for p in (roms/"NDS").glob("*.dsv")] == ["Pair.dsv"] and (roms/"NDS/Pair.dsv").read_text() == "one"
+        assert not list((roms/"savestates/nds").glob("*@*"))
+    # Two different saves in the two places, or nobody knows who plays: nothing starts, nothing changes.
+    put(TWO/"Pair.dsv", "another")
+    put(tmp/"two/nds/Pair.nds", "game c")
+    before = files()
+    start("NDS/.sd2/nds/Pair.nds", ok=False)
+    put(run/"player", "-\n")
+    start("NDS/.sd2/nds/Pair.nds", ok=False)
+    assert files() == before
+
+    # Two DS games of one name on the first card. The index says so before the menu shows both. Whose
+    # the old save is can't be told, so each gets a copy of it and nobody writes the old one again.
+    def pair():
+        fresh()
+        put(roms/"NDS/A/Pair.nds", "game a"), put(roms/"NDS/B/Pair.nds", "game b"), put(roms/"NDS/Else.nds", "game")
+        put(roms/"NDS/Pair.dsv", "stars"), put(roms/"savestates/nds/Pair_3.dss", "slot"), put(roms/"savestates/nds/Pair of_1.dss", "no")
+        put(data/"Bird/library/same-name/NDS/Pair.dsv", "")
+    def whole(links):
+        assert (roms/"NDS/Pair.dsv").read_text() == "stars" and (roms/"savestates/nds/Pair_3.dss").read_text() == "slot"
+        for link in links:
+            assert TAGGED.fullmatch(link.name), link
+            assert (roms/"NDS"/(link.stem + ".dsv")).read_text() == "stars"
+            assert (roms/"savestates/nds"/(link.stem + "_3.dss")).read_text() == "slot"
+    pair()
+    links = [Path(start(f"NDS/{x}/Pair.nds")[1]) for x in "AB"]
+    assert links[0] != links[1] and [p.read_text() for p in links] == ["game a", "game b"]
+    whole(links)
+    assert start("NDS/Else.nds")[1] == str(roms/"NDS/Else.nds") and len(list((roms/"savestates/nds").glob("Pair of*"))) == 1
+    for link, text in zip(links, ("a's", "b's")):
+        put(roms/"NDS"/(link.stem + ".dsv"), text)
+    shutil.rmtree(data/"Bird/library")          # the list can go, what was decided stays
+    assert [Path(start(f"NDS/{x}/Pair.nds")[1]) for x in "AB"] == links
+    assert [(roms/"NDS"/(p.stem + ".dsv")).read_text() for p in links] == ["a's", "b's"]
+    # Another player's saves were shared as well.
+    pair()
+    put(run/"player", "2\n")
+    put(TWO/"Pair.dsv", "theirs")
+    links = [Path(start(f"NDS/{x}/Pair.nds")[1]) for x in "AB"]
+    assert links[0] != links[1] and all((TWO/(p.stem + ".dsv")).read_text() == "theirs" for p in links)
+    for cut in range(1, 200):
+        pair()
+        done = start("NDS/A/Pair.nds", cut)
+        whole([Path(start(f"NDS/{x}/Pair.nds")[1]) for x in "AB"])
+        if done:
+            break
+    assert cut > 8, cut
+
+    # Each emulator has saves of its own, so each one's old saves are looked after.
+    GB, GBS, GBB = "GB/.sd2/gb/Pair.gb", data/"Saves/gambatte_p2/GB/Pair.gb", data/"Saves/mgba_p2/GB/Pair.gb"
+    def other_core(path):
+        """The start with mGBA chosen for this game."""
+        put(tmp/"cores/mgba_libretro.so", "core"), put(tmp/"cores/mgba_libretro.info", "info")
+        put(data/"Bird/state/save-profile", "bird-saves-v1\n")
+        choice = data/"Bird/state/play-choices"
+        put(choice, f"{roms/path}\tmgba\t-\n")
+        try:
+            return start(path)
+        finally:
+            choice.unlink()
+    def gb():
+        fresh()
+        (roms/"GB/.sd2").mkdir(parents=True), (tmp/"two/gb").mkdir(), (roms/"GB/.sd2/gb").symlink_to(tmp/"two/gb")
+        put(tmp/"two/gb/Pair.gb", "game b"), put(GBS/"Pair.srm", "gambatte"), put(GBB/"Pair.srm", "mgba")
+    gb()
+    put(roms/"GB/Pair.gb", "game a")
+    title = start(GB)[0]
+    assert "@" in title and (GBS.parent.parent/title/"Pair.srm").read_text() == "gambatte"
+    assert other_core(GB)[0] == title and (GBB.parent.parent/title/"Pair.srm").read_text() == "mgba"
+    # A note of a build before 23 names no emulator. One that has a save there is left alone.
+    shutil.rmtree(data/"Saves/.games/.emulators")
+    put(data/"Saves/.games"/title, "%016x\n" % 1)
+    shutil.rmtree(GBB.parent.parent/title)
+    put(GBS.parent.parent/title/"Pair.srm", "played on"), put(GBS/"Pair.srm", "a went on"), put(GBS/"Pair.rtc", "a's clock")
+    assert start(GB)[0] == title and sorted(p.name for p in (GBS.parent.parent/title).iterdir()) == ["Pair.srm"]
+    assert (GBS.parent.parent/title/"Pair.srm").read_text() == "played on"
+    assert other_core(GB)[0] == title and (GBB.parent.parent/title/"Pair.srm").read_text() == "mgba"
+    # The same for what is kept of a game nobody can name, also if only the other emulator has a save.
+    for both in True, False:
+        gb()
+        if not both:
+            shutil.rmtree(GBS)
+        assert start(GB)[0] == "GB/Pair.gb"
+        if both:
+            kept(data/"Saves/.games/GB/Pair.gb@was")
+        put(GBS/"Pair.srm", "b's own")
+        assert other_core(GB)[0] == "GB/Pair.gb"
+        kept(data/"Saves/.games/.emulators/mgba_p2/GB/Pair.gb@was")
+        assert (data/"Saves/mgba_p2/GB/Pair.gb@was/Pair.srm").read_text() == "mgba"
+        assert start(GB)[0] == "GB/Pair.gb"
+        assert not both or (data/"Saves/gambatte_p2/GB/Pair.gb@was/Pair.srm").read_text() == "gambatte"
+
+    # No room for the copy of the old save: no start, and the old save is what a later copy finds.
+    fresh()
+    put(SAVES/ONE/"Zelda.srm", "forty hours"), put(STATES/ONE/"Zelda.state.auto", "by the door")
+    put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
+    start(SFC, ok=False, bad={"FULL": "@was/"})
+    assert "OLD SAVES COULD NOT BE KEPT" in said.read_text() and not (data/"Saves/.games"/ONE).exists()
+    assert start(SFC)[0] == ONE
+    kept(data/"Saves/.games"/(ONE + "@was"))
+    assert [p.read_text() for p in was] == ["forty hours", "by the door"]
+    # The states' copy failed after the game began, and the game wrote its own: that is not the old one.
+    fresh()
+    put(SAVES/ONE/"Zelda.srm", "forty hours"), put(STATES/ONE/"Zelda.state.auto", "by the door"), put(STATES/ONE/"Zelda.state1", "old slot")
+    put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
+    assert start(SFC, bad={"FULL": "@was/Zelda.state"})[0] == ONE
+    with open(run/"save-was.lock") as copying:
+        fcntl.flock(copying, fcntl.LOCK_EX)
+    assert int((data/"Saves/.games"/(ONE + "@was")).read_text(), 16) == 2 and was[0].read_text() == "forty hours"
+    time.sleep(0.02)
+    put(SAVES/ONE/"Zelda.srm", "b's own"), put(STATES/ONE/"Zelda.state.auto", "b's")
+    assert start(SFC)[0] == ONE
+    kept(data/"Saves/.games"/(ONE + "@was"))
+    assert was[0].read_text() == "forty hours" and [p.name for p in was[1].parent.iterdir()] == ["Zelda.state1"]
+    assert int((data/"Saves/.games/.emulators"/SAVES.name/(ONE + "@was")).read_text(), 16) == 3
+    # The note keeps its time, so another emulator's first start still knows which saves are older.
+    assert (data/"Saves/.games"/(ONE + "@was")).stat().st_mtime_ns < (STATES/ONE/"Zelda.state.auto").stat().st_mtime_ns
+
+    # The first card's game comes back after another one took its name: it finds its own saves.
+    put(roms/ONE, "game a")
+    title = start(ONE)[0]
+    assert "@" in title and (SAVES/title/"Zelda.srm").read_text() == "forty hours"
+
+    # A note that can't be read says nothing: no start, and nothing is written.
+    fresh()
+    put(roms/ONE, "game a"), put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b"), put(SAVES/ONE/"Zelda.srm", "a's")
+    title = start(SFC)[0]
+    put(roms/ONE, "game c")
+    before = files()
+    for path in ONE, SFC:
+        start(path, ok=False, bad={"OPEN": ".games/" + ONE})
+    assert files() == before and "@" in start(ONE)[0]
+    # A damaged one gives the name to nobody.
+    put(data/"Saves/.games"/ONE, "")
+    put(roms/ONE, "game a")
+    titles = [start(path)[0] for path in (ONE, SFC)]
+    assert titles[1] == title and "@" in titles[0] and (SAVES/titles[0]/"Zelda.srm").read_text() == "a's"
+
+    # A short read is no other game.
+    fresh()
+    put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
+    assert start(SFC)[0] == ONE
+    before = files()
+    start(SFC, ok=False, bad={"SHORT": "Zelda.sfc"})
+    assert files() == before and not list(data.rglob("*@*"))
+
+    # A track that is gone for now makes no other game of a disc, and gives it no other place.
+    fresh()
+    put(tmp/"two/psx/Game.cue", cue), put(tmp/"two/psx/Track.bin", "disc a")
+    assert start("PS/.sd2/psx/Game.cue")[0] == "PS/Game.cue"
+    (tmp/"two/psx/Track.bin").rename(tmp/"two/psx/away")
+    start("PS/.sd2/psx/Game.cue", ok=False)
+    assert "A FILE OF THIS GAME IS MISSING" in said.read_text() and not list(data.rglob("*@*"))
+    (tmp/"two/psx/away").rename(tmp/"two/psx/Track.bin")
+    assert start("PS/.sd2/psx/Game.cue")[0] == "PS/Game.cue"
+    # One that was always gone keeps its place.
+    fresh()
+    put(tmp/"two/psx/Game.cue", cue)
+    assert [start("PS/.sd2/psx/Game.cue")[0] for _ in range(2)] == ["PS/Game.cue"] * 2
 
     # A save that can't be kept apart is no permission to start.
     fresh()

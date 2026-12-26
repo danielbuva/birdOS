@@ -758,9 +758,27 @@ static void reread(void)
     draw();
 }
 
+/* A new name or place means a game starts without its saves, or with those that
+ * already have that name. False: leave it. */
+static bool saves_agreed(char **from, int count, const char *folder, const char *name)
+{
+    char target[FILES_PATH + 260];
+    bool leaves = false, takes = false;
+    for (int i = 0; i < count; i++) {
+        const char *leaf = strrchr(from[i], '/');
+        struct stat taken;
+        snprintf(target, sizeof(target), "%s/%s", folder, name ? name : leaf ? leaf + 1 : from[i]);
+        bool there = !files_stat(root, target, &taken); /* a move gets a number then, a rename is refused */
+        leaves = leaves || (!(there && name) && files_leaves_saves(root, from[i], target));
+        takes = takes || (!there && files_leaves_saves(root, target, from[i]));
+    }
+    return (!leaves || kit_confirm("LEAVE THE SAVES BEHIND?", "Saves stay under the old name and place, and the game starts without them. Put it back and they are there again.", "GO ON", "LEAVE IT")) &&
+           (!takes || kit_confirm("TAKE OVER SAVES?", "There are saves under the new name already, and the game would go on with them. Are they its own?", "GO ON", "LEAVE IT"));
+}
+
 static void paste(void)
 {
-    if (!held_count || !*here)
+    if (!held_count || !*here || (held_moves && !saves_agreed(held, held_count, here, NULL)))
         return;
     if (run_on(held_moves ? "MOVING" : "COPYING", held_moves ? "move" : "copy", here, held, held_count) || held_moves)
         forget();
@@ -852,7 +870,7 @@ static void more(void)
         if (ask_name("NEW NAME", name)) {
             snprintf(target, sizeof(target), "%s/%s", here, name);
             char *both[2] = {path, target};
-            if (strcmp(path, target) && run_on("RENAME", "rename", NULL, both, 2)) {
+            if (strcmp(path, target) && saves_agreed(both, 1, here, name) && run_on("RENAME", "rename", NULL, both, 2)) {
                 read_folder(name);
                 draw();
                 break;

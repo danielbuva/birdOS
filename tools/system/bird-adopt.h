@@ -22,6 +22,8 @@ static struct {
     bool replace, failed;
     int64_t newest;
     uint64_t seen;
+    int64_t before;             /* leave out what was written since, 0 for nothing (bird-owner.h) */
+    bool left_out;
 } adopting;
 
 static int64_t changed(const struct stat *st)
@@ -178,6 +180,12 @@ static bool beside;
 static const char *staging(const char *to)
 {
     static const char states[] = DATA "/States/";
+    static char near[4200];
+    /* An old card's DS folder lies on the other partition (bird-ds-saves.h). */
+    if (strncmp(to, DATA "/", sizeof(DATA))) {
+        snprintf(near, sizeof(near), "%.*s/%s", (int)(strrchr(to, '/') - to), to, beside ? ".bird-was" : ".bird-adopt");
+        return near;
+    }
     return strncmp(to, states, sizeof(states) - 1) || access(BIRD_RUN "/player", F_OK) ? STAGED_NAME :
            beside ? DATA "/States/.bird-was" : DATA "/States/.bird-adopt";
 }
@@ -216,6 +224,15 @@ static bool place(const char *from, const char *to, bool replace)
     return ok;
 }
 
+/* Written since the copy fell due, and no copy of an older one there: not the old save. */
+static bool too_new(const struct stat *st, const char *to)
+{
+    struct stat old;
+    if (!adopting.before || changed(st) <= adopting.before || (!lstat(to, &old) && old.st_size))
+        return false;
+    return adopting.left_out = true;
+}
+
 static int bring(const char *path, const struct stat *st, int type, struct FTW *at)
 {
     char to[4096], *leaf;
@@ -225,6 +242,8 @@ static int bring(const char *path, const struct stat *st, int type, struct FTW *
         adopting.failed = true;
         return 0;
     }
+    if (too_new(st, to))
+        return 0;
     leaf = strrchr(to, '/');
     *leaf = 0;
     bool ok = folders(to);

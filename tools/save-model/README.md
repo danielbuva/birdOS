@@ -95,7 +95,10 @@ returns, and a power cut at every step (7,057 states, five planted faults found)
 copied. A cut between the two left saves that nobody copied. `test-second-card-saves.py` stops the real code at every change and shows it with
 the old one. It also shows two faults without a model: a card that failed between the list of a disc and its first track gave the game another
 mark, and with it another place, and a game on the first card that couldn't be read counted as gone.
-The model takes it that the copy is done before the new game's first save is on the card. A long copy cut short, or a full card, can still miss a save state.
+The model takes it that the copy is done before the new game's first save is on the card. Since 2026-12-26 that is so for the battery save: it is copied
+before the game runs, and without the copy it doesn't. A long copy of the states cut short, or a full card, can still miss one, but what the new game
+wrote is no longer taken for it (the note's time tells). Not in the model, and tested instead: several emulators, a returning game that starts from the
+kept copy, and names that belong to nobody (two DS games on one card). They only add copies.
 Only a start with a copy of its own to make waits for the one before it. Were that wait in the background, the game would run before
 its copy begins and could write over the old save (planted, found). A sync puts nothing in place during a copy. After a copy that a
 power cut ended it does, and the copy finished later holds the synced save: the one it replaced is among the sync's own older saves.

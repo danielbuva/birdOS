@@ -27,6 +27,7 @@ Files on the card (`BIRD-DATA`, seen as `/storage/bird-data` on device):
 - `Bird/library/inventory.tsv`: the card's list as text.
 - `Bird/library/report.txt`: last summary, files it could not place, conflicts.
 - `Bird/library/moves.tsv`: every rename the indexer made (from, to), for undo.
+- `Bird/library/same-name/NDS/`: an empty file for each save name that several different DS games would share ([SECOND_CARD](SECOND_CARD.md#saves)).
 - `Bird/library/keep-layout`: create it to stop the indexer moving anything.
 - `Bird/dev/no-library-index`: create it to stop the background run entirely.
 

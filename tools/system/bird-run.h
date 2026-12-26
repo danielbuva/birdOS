@@ -43,7 +43,9 @@
 #define PLAYER "/flash/bird/bird-mpv-player.sh"
 #define READER_DIR "/usr/lib/koreader"
 #ifndef PROVIDERS
+#ifndef PROVIDERS
 #define PROVIDERS "/usr/lib/libretro/"
+#endif
 #endif
 #ifndef DSPERATE
 #define DSPERATE "/usr/bin/dsperate"
