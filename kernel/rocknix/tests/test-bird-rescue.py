@@ -586,6 +586,15 @@ class Rescue(fixtures.BuildFixture):
             self.offer_bundle()
             self.assertEqual(self.run_tool("repair", "v1", BIRD_RESCUE_SCREEN=answer), DONE, self.log)
             self.assertEqual((self.flash/u.SELECTOR).read_bytes(), want)
+        # One damaged further down still names a tree. The screen's answer counts more, and
+        # without an answer the tree it names is the best guess there is.
+        plain = (self.boot/u.SELECTOR).read_bytes()
+        for whole in (plain, chosen):
+            for answer, want in (("0", plain), ("1", chosen), ("-1", whole)):
+                (self.flash/u.SELECTOR).write_bytes(whole.replace(b"INITRD /", b"INITRD x"))
+                self.offer_bundle()
+                self.assertEqual(self.run_tool("repair", "v1", BIRD_RESCUE_SCREEN=answer), DONE, self.log)
+                self.assertEqual((self.flash/u.SELECTOR).read_bytes(), want, answer)
         # The update keeps it, and so does going back.
         v2 = self.bundle("v2", 2, 1, panel2=kind)
         u.install_build(self.flash, self.data, v2, self.pub)

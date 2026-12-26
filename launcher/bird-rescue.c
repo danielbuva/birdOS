@@ -1093,7 +1093,10 @@ static int repair(const char *release) {
     if (!same(target.release, release)) return refuse("the bundle is another build: ", target.release);
     if ((status = check_layout())) return status;
     if ((active = selected()) && !same(active, release)) return refuse("another build is selected: ", active);
-    if (!active && revised_of(&target) && which_panel() == REVISED_PANEL) unit = revised_of(&target);
+    if (!active) {  /* A torn start file may still name a tree. The screen's answer counts more. */
+        int other = revised_of(&target), answer = other ? which_panel() : ORIGINAL_PANEL;
+        if (answer != UNKNOWN_PANEL) unit = answer ? other : 0;
+    }
     join(root, flash, "/bird-releases", 0, 0);
     join(path, data, "/Bird/runtime", 0, 0);
     if (entry(root, release) != 1 || entry(path, release) < 0) return refuse("missing or ambiguous build folder", 0);
