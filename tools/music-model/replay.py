@@ -65,7 +65,8 @@ class Keeper:
         self.script("spawn", '#!/bin/sh\nwhile [ "${1#--}" != "$1" ]; do shift; done\n"$@" >/dev/null 2>&1 &\n')
         self.script("phone", f"#!/bin/sh\n: >{folder}/wifi.$$\ncat >/dev/null\nrm {folder}/wifi.$$\n")
         names = {"RUN": self.run, "MPV": folder/"mpv", "PHONE": folder/"phone", "SELF": self.exe,
-                 "SPAWN": folder/"spawn", "GAMES": folder/"games"}
+                 "SPAWN": folder/"spawn", "GAMES": folder/"games",
+                 "LID_SETTING": folder/"lid-sound", "LID": folder/"lid-closed"}
         subprocess.run(["cc", "-std=gnu11", "-O1", *[f'-DBIRD_MUSIC_{k}="{v}"' for k, v in names.items()],
                         f"-I{source}", f"-I{ROOT}/tools/system", str(source/"bird-music.c"), "-o", str(self.exe)], check=True)
 
@@ -93,7 +94,7 @@ class Keeper:
         except (FileNotFoundError, ConnectionError):
             return None
         try:
-            with open(self.run/"stay-awake", "w") as lock:
+            with open(self.run/"music-awake", "w") as lock:
                 fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
             awake = False
         except OSError:
@@ -127,16 +128,34 @@ def one(k, chance, steps):
     else:
         at = chance.choice([0, 5])
         assert k.tell(f"take {at}\n{k.song}")
-        while not (k.run/"music.sock").exists():    # a word before that is lost: nobody is that fast
+        while not (k.run/"music.now").exists():     # a word before that is lost: nobody is that fast
             time.sleep(.002)
         said.append(f"a song is left playing at {at} s")
-    wish, held, card = True, False, "off"
+    wish, held, card, shut, rests = True, False, "off", False, False
+    lid_plays = chance.random() < .7
+    (k.top/"lid-sound").write_text("on\n" if lid_plays else "off\n")
+    (k.top/"lid-closed").unlink(missing_ok=True)
     if chance.random() < .5:                        # else the next word comes before it has loaded
-        k.settled((True, True, stream, "playing"))
+        k.settled((True, lid_plays, stream, "playing"))
     try:
         for _ in range(steps):
-            what = chance.choice(["toggle", "toggle", "card", "card", "card", "games"])
-            if what == "toggle" and card in ("off", "game"):
+            what = chance.choice(["toggle", "toggle", "card", "card", "card", "games", "lid", "lid"])
+            if shut:                                # what bird-standby says, and nobody presses anything
+                (k.top/"lid-closed").unlink()
+                k.tell("wake")
+                what, shut, rests = "the lid opens", False, False
+            elif what == "lid":
+                shut, what = True, "the lid closes"
+                (k.top/"lid-closed").touch()
+                if lid_plays and wish and not held:
+                    k.tell("alone")
+                    if chance.random() < .5:
+                        k.tell("unplugged")
+                        what, wish = "the lid closes, headphones are pulled out", False
+                rests = not (lid_plays and wish and not held)
+                if rests:
+                    k.tell("rest")
+            elif what == "toggle" and card in ("off", "game"):
                 if held:                            # the row says PLAY when nothing sounds
                     what, wish, held = "toggle (PLAY, while the game holds it)", True, False
                 else:
@@ -155,8 +174,8 @@ def one(k, chance, steps):
             else:
                 continue
             said.append(what)
-            sound = wish and not held
-            want = sound, sound and card != "game", sound and stream, "playing" if sound else "paused"
+            sound = wish and not held and not rests
+            want = sound, sound and lid_plays, sound and stream, "playing" if sound else "paused"
             if chance.random() < .3:
                 continue                            # the next word at once
             time.sleep(.05)

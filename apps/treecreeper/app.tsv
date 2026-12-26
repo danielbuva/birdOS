@@ -3,7 +3,7 @@ id	treecreeper
 number	1
 version	0.1
 name	Treecreeper
-about	A tree in text characters that grows as you play
+about	Text-character bonsai that grows as you play
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

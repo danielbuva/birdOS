@@ -3,7 +3,7 @@ id	roadrunner
 number	1
 version	0.1
 name	roadrunner
-about	The menu beside a road into a neon sunset
+about	Neon sunset road
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

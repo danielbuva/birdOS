@@ -189,7 +189,7 @@ function key(name) {
   if (pressed.length > 400) pressed = [];
   press(name);
 }
-function opened() { pressed.pop(); say('On the handheld, this would open it. The menu returns by itself.'); }
+function opened() { pressed.pop(); say('On the handheld, this would open it. The menu returns automatically.'); }
 
 // ---- the panels ----
 const describe = (p) => {

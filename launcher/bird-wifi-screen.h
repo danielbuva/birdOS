@@ -408,15 +408,15 @@ static void wifi_list_status(const struct wifi_screen *screen) {
     wifi_draw_state(screen);
     wifi_draw_switch(screen->selected == WIFI_SWITCH_ROW);
     if (screen->selected == WIFI_SWITCH_ROW) {
-        screen_line(400, "YOUR SAVED NETWORKS ARE KEPT", 2, COLOR_MUTED);
+        screen_line(400, "SAVED NETWORKS ARE KEPT", 2, COLOR_MUTED);
         return;
     }
     network = &wifi_networks[screen->selected];
     screen_line(400, network->security == WIFI_OTHER
-                       ? "THIS ONE NEEDS A SIGN-IN THIS CAN'T DO YET"
+                       ? "THIS KIND OF SIGN-IN ISN'T SUPPORTED YET"
                        : (network->security == WIFI_OPEN
                               ? "OPEN NETWORK, NO PASSWORD"
-                              : (screen->radio.scanning ? "STILL LOOKING..." : "")),
+                              : (screen->radio.scanning ? "STILL SEARCHING..." : "")),
               2, COLOR_MUTED);
 }
 
@@ -579,7 +579,7 @@ static void wifi_draw_keyboard(struct wifi_screen *screen, const struct wifi_net
     screen->keys.stars = screen->hidden && !screen->naming;
     screen->keys.done = screen->naming ? "NEXT" : "JOIN";
     keyboard_draw(&screen->keys);
-    keyboard_status(&screen->keys, screen->naming ? "CAPITALS AND SPACES COUNT"
+    keyboard_status(&screen->keys, screen->naming ? "CAPITAL LETTERS AND SPACES MATTER"
                                  : screen->unseen && !screen->keys.length
                                        ? "LEAVE IT EMPTY FOR AN OPEN NETWORK" : 0);
     wifi_hint(screen->naming ? "A TYPE  B DELETE  Y PAGE  START NEXT"
@@ -685,18 +685,18 @@ static int wifi_connect(struct wifi_screen *screen, const struct wifi_network *n
         return 1;
     }
     if (status == 69) {
-        wifi_message("WI-FI DIDN'T START", 0, "LEAVE THIS SCREEN AND OPEN IT AGAIN",
+        wifi_message("WI-FI DIDN'T START", 0, "CLOSE THIS SCREEN AND OPEN IT AGAIN",
                      "B BACK", COLOR_DANGER);
         return 0;
     }
     if (status == 70) {
-        wifi_message("CAN'T SEE", network, "MOVE CLOSER TO THE ROUTER, THEN TRY AGAIN",
+        wifi_message("CAN'T FIND", network, "MOVE CLOSER TO THE ROUTER, THEN TRY AGAIN",
                      "B BACK", COLOR_DANGER);
         return 0;
     }
     wifi_message("COULDN'T CONNECT TO", network,
-                 network->security == WIFI_OPEN ? "THE NETWORK DIDN'T LET THIS HANDHELD IN"
-                                                : "IF ITS PASSWORD CHANGED, TYPE THE NEW ONE",
+                 network->security == WIFI_OPEN ? "THE NETWORK REJECTED THE CONNECTION"
+                                                : "IF THE PASSWORD CHANGED, ENTER THE NEW ONE",
                  network->security == WIFI_OPEN ? "B BACK" : "A TYPE PASSWORD   B BACK",
                  COLOR_DANGER);
     return 0;
@@ -710,7 +710,7 @@ static void wifi_draw_off(struct wifi_screen *screen) {
     screen->message_looking = 0;
     screen_clear();
     wifi_draw_switch(1);
-    screen_line(400, "YOUR SAVED NETWORKS ARE KEPT", 2, COLOR_MUTED);
+    screen_line(400, "SAVED NETWORKS ARE KEPT", 2, COLOR_MUTED);
     wifi_hint("A TURN ON   B BACK");
 }
 
@@ -754,7 +754,7 @@ static int wifi_scan(struct wifi_screen *screen) {
     screen->view = WIFI_VIEW_MESSAGE;
     if (status != 0) {
         wifi_message(status == 69 ? "WI-FI DIDN'T START" : "COULDN'T LOOK FOR NETWORKS", 0,
-                     "THE DETAILS ARE IN BIRD/LOG/NETWORK-LATEST.LOG",
+                     "SEE BIRD/LOG/NETWORK-LATEST.LOG FOR DETAILS",
                      "Y TRY AGAIN   B BACK", COLOR_DANGER);
         return 0;
     }
@@ -783,18 +783,18 @@ static int wifi_join(struct wifi_screen *screen, const struct wifi_network *netw
         return 1;
     }
     if (status == 69) {
-        wifi_message("WI-FI DIDN'T START", 0, "LEAVE THIS SCREEN AND OPEN IT AGAIN",
+        wifi_message("WI-FI DIDN'T START", 0, "CLOSE THIS SCREEN AND OPEN IT AGAIN",
                      "A TRY AGAIN   B BACK", COLOR_DANGER);
         return 0;
     }
     if (status == 70) {
-        wifi_message("CAN'T SEE", network, "MOVE CLOSER TO THE ROUTER, THEN TRY AGAIN",
+        wifi_message("CAN'T FIND", network, "MOVE CLOSER TO THE ROUTER, THEN TRY AGAIN",
                      "A TRY AGAIN   B BACK", COLOR_DANGER);
         return 0;
     }
     wifi_message("COULDN'T CONNECT TO", network,
                  screen->unseen ? "CHECK THE NAME AND THE PASSWORD"
-                 : network->security == WIFI_OPEN ? "THE NETWORK DIDN'T LET THIS HANDHELD IN"
+                 : network->security == WIFI_OPEN ? "THE NETWORK REJECTED THE CONNECTION"
                                                 : "CHECK THE PASSWORD, OR MOVE CLOSER TO THE ROUTER",
                  network->security == WIFI_OPEN ? "B BACK" : "A TRY AGAIN   B BACK",
                  COLOR_DANGER);
@@ -911,7 +911,7 @@ static void wifi_session(struct wifi_screen *screen) {
             } else if (code == BIRD_BUTTON_A && screen->more_selected >= WIFI_MORE_SAVED) {
                 screen->view = WIFI_VIEW_ASK;
                 wifi_message("FORGET", &wifi_saved[screen->more_selected - WIFI_MORE_SAVED],
-                             "ITS PASSWORD HAS TO BE TYPED AGAIN TO JOIN", "A FORGET   B KEEP", COLOR_TEXT);
+                             "THE PASSWORD MUST BE ENTERED AGAIN", "A FORGET   B KEEP", COLOR_TEXT);
             } else if (code == BIRD_BUTTON_A && screen->more_selected == WIFI_MORE_SWITCH) {
                 wifi_switch(screen);
                 network = 0;
@@ -936,8 +936,8 @@ static void wifi_session(struct wifi_screen *screen) {
             if (result == KEYBOARD_TYPED) {
                 keyboard_status(&screen->keys, 0);
             } else if (result == KEYBOARD_FULL) {
-                keyboard_status(&screen->keys, screen->naming ? "THAT'S THE LONGEST A NAME CAN BE"
-                                                              : "THAT'S THE LONGEST A PASSWORD CAN BE");
+                keyboard_status(&screen->keys, screen->naming ? "MAXIMUM NAME LENGTH REACHED"
+                                                              : "MAXIMUM PASSWORD LENGTH REACHED");
             } else if (result == KEYBOARD_LEAVE) {
                 network = 0;
                 screen->naming = 0;

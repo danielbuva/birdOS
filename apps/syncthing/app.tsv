@@ -3,7 +3,7 @@ id	syncthing
 number	3
 version	2.2.0-3
 name	Syncthing
-about	Keeps saves the same on all your devices
+about	Sync saves between devices
 license	MPL-2.0
 source	https://github.com/syncthing/syncthing
 start	screen	bin/syncthing-app
