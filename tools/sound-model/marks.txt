@@ -28,6 +28,6 @@ a4b1bd14e03c0a5e  tools/system/bird-gain.c:current
 b8b8de8fd009868a  tools/system/bird-gain.c:main
 b8d13e18b232e624  tools/system/bird-standby.c:mute
 ecbb1073aa1b392e  tools/system/bird-standby.c:unmute
-279c37827862b066  tools/system/bird-standby.c:restore
+f36f83e8597d7fe6  tools/system/bird-standby.c:restore
 6e6b917c7ae815ba  tools/system/bird-amp.h:amp_off
 8b38ed08f225f307  tools/system/bird-amp.h:amp_back

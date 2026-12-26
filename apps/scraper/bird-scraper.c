@@ -19,6 +19,7 @@
  * a second entry for it behind the real ones.
  *
  *   scraper --auto   no screen: new games, while Wi-Fi is on anyway
+ *   scraper --job    no screen: the rest of a run somebody left (docs/BACKGROUND_JOBS.md)
  *   scraper --ask    the one question, for who was never asked */
 #define _GNU_SOURCE
 #include <curl/curl.h>
@@ -35,6 +36,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <zlib.h>
+#include "../../launcher/bird-notice.h"
 #include "auto-words.h"
 #include "bird-kit.h"
 #include "bird-online.h"
@@ -241,6 +243,29 @@ static bool wifi_is_on(void)
         close(fd);
     }
     return !strncmp(text, "ready ", 6);
+}
+
+/* A run that was left goes on behind the menu: the base runs "scraper --job"
+ * while this file is there, and ends it for a game or any app. */
+static const char *job_file(void)
+{
+    static char path[512];
+    snprintf(path, sizeof(path), "%s/app-scraper", env("BIRD_JOBS", "/storage/.config/bird-jobs"));
+    return path;
+}
+
+static void hand_over(void)
+{
+    const char *folder = env("BIRD_JOBS", "/storage/.config/bird-jobs");
+    char temp[512];
+    snprintf(temp, sizeof(temp), "%s/.app-scraper", folder);
+    mkdir(folder, 0755);
+    int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0)
+        return;
+    bool ok = write(fd, "go\n", 3) == 3 && !fsync(fd);
+    if (!close(fd) && ok)
+        rename(temp, job_file());
 }
 
 /* ---- what the card has ---- */
@@ -1358,7 +1383,8 @@ static void run_wifi_screen(void)
     kit_open(0);
 }
 
-/* 1: to the settings, and then start over. */
+/* 0: left, perhaps to go on behind the menu. 1: to the settings, and then start
+ * over. 3: stopped. */
 static int screen(void)
 {
     int64_t began = 0, drawn = -1000;
@@ -1437,7 +1463,7 @@ static int screen(void)
             const char *help = is_full || phone_answer == 69 ? "START SETTINGS   B BACK"
                 : phone_answer == 78 ? "A JOIN WI-FI   B BACK" : problem ? "A TRY AGAIN   B BACK"
                 : over ? nothing || bad ? "X SHOW THEM   START SETTINGS   B BACK" : "START SETTINGS   B BACK"
-                : "START SETTINGS   B STOP, SAVE AND QUIT";
+                : "X STOP   START SETTINGS   B LEAVE IT RUNNING";
             static const char *shown;
             if (fresh || shown != help)
                 kit_help(shown = help);
@@ -1453,6 +1479,8 @@ static int screen(void)
             return 0;
         if (e.type == KIT_PRESS && e.code == KIT_START)
             return 1;                   /* the settings, then from the top */
+        if (e.type == KIT_PRESS && e.code == KIT_X && !over && !problem)
+            return 3;                   /* stop: what is done is kept */
         if (e.type == KIT_PRESS && e.code == KIT_X && over && (nothing || bad)) {
             if (show_missing())
                 return 0;
@@ -1535,9 +1563,41 @@ static void quiet(void)
     }
 }
 
+/* The whole of what is left, for as long as the base lets us. It hears
+ * "progress DONE TOTAL", and nothing for a minute would end us. */
+static int as_job(void)
+{
+    int64_t said = 0;
+    if (!phone_start())
+        return 75;
+    watched[1] = (struct pollfd){ phone.out, POLLIN, 0 };
+    for (;;) {
+        pthread_mutex_lock(&lock);
+        bool over = planned && !open_jobs, is_full = full, is_lost = lost;
+        bool missed = given_up || shots_failed;
+        int done = have + none + given_up;
+        pthread_mutex_unlock(&lock);
+        if (is_full)
+            return 1;
+        if (over)
+            return missed ? 75 : 0;
+        if (is_lost || !phone.pid || in_the_way())
+            return 75;
+        if (kit_now() - said >= 5000) {
+            said = kit_now();
+            printf("progress %d %d\n", done, game_count);
+            fflush(stdout);
+        }
+        if (poll(watched, 2, 250) > 0)
+            on_ready(NULL);
+    }
+}
+
 int main(int argc, char **argv)
 {
-    bool automatic = argc > 1 && !strcmp(argv[1], "--auto"), again = false;
+    bool job = argc > 1 && !strcmp(argv[1], "--job"), again = false;
+    bool automatic = job || (argc > 1 && !strcmp(argv[1], "--auto"));    /* no screen */
+    int result = 0;
     char name[512], stamp[80] = "";
     size_t size;
     pthread_t planner, net, ask_thread, keep, clips, make[MAKERS];
@@ -1548,10 +1608,11 @@ int main(int argc, char **argv)
     if (argc > 1 && !strcmp(argv[1], "--ask"))
         return ask();
     if (!list_stamp(stamp, sizeof(stamp)) && automatic)
-        return 0;
-    if (automatic) {
+        return job ? 75 : 0;
+    if (automatic && !job) {
         /* Nearly every time this ends here, having read two short files. */
-        if (setting() == OFF || in_the_way() || !new_games(stamp))
+        /* A run that was left is the base's to finish. */
+        if (setting() == OFF || in_the_way() || !new_games(stamp) || !access(job_file(), F_OK))
             return 0;
         if (setting() == UNASKED) {
             int fd = open(env("BIRD_ASK", "/run/bird/art-ask"), O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
@@ -1560,7 +1621,7 @@ int main(int argc, char **argv)
         setpriority(PRIO_PROCESS, 0, 19);
         syscall(SYS_ioprio_set, 1, 0, 3 << 13);
         sched_setscheduler(0, SCHED_IDLE, &(struct sched_param){ 0 });
-    } else {
+    } else if (!job) {
         if (!kit_open(0))
             return 1;
         int awake = open(env("BIRD_STAY_AWAKE", "/run/bird/stay-awake"), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
@@ -1589,7 +1650,7 @@ int main(int argc, char **argv)
     match_home = chosen.region == 1 ? R_EUROPE | R_WORLD : chosen.region == 2 ? R_JAPAN : R_USA | R_WORLD;
     if (!read_catalog()) {
         if (automatic)
-            return 0;
+            return job ? 75 : 0;
         kit_message("SCRAPER", "The list of games isn't ready yet. Go back to the menu and try again in a minute.");
         kit_close();
         return 0;
@@ -1610,7 +1671,9 @@ int main(int argc, char **argv)
     snprintf(name, sizeof(name), "%s/lock", files);
     int alone = open(name, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
     if (alone >= 0 && flock(alone, automatic ? LOCK_EX | LOCK_NB : LOCK_EX) && automatic)
-        return 0;
+        return job ? 75 : 0;
+    if (!automatic)
+        unlink(job_file());             /* the screen does it from here */
     curl_global_init(CURL_GLOBAL_DEFAULT);
     multi = curl_multi_init();
     curl_multi_setopt(multi, CURLMOPT_MAX_HOST_CONNECTIONS, (long)TRANSFERS);
@@ -1626,15 +1689,21 @@ int main(int argc, char **argv)
         pthread_create(&clips, NULL, clipper, NULL);
     for (int i = 0; i < MAKERS; i++)
         pthread_create(&make[i], NULL, maker, NULL);
-    if (automatic) {
+    int left = 0;
+    if (job) {
+        result = as_job();
+    } else if (automatic) {
         quiet();
     } else {
-        again = screen();
+        left = screen();
+        again = left == 1;
         line(398, 2, KIT_QUIET, "One moment");
         kit_show();
     }
     pthread_mutex_lock(&lock);
     bool complete = planned && !open_jobs && !given_up && !shots_failed && !full && !lost && !again;
+    bool unfinished = !(planned && !open_jobs) && !full && phone_answer != 69 && phone_answer != 78;
+    int fetched = network_done;
     stop = true;
     pthread_cond_broadcast(&makers_wake);
     pthread_cond_broadcast(&network_wake);
@@ -1658,6 +1727,10 @@ int main(int argc, char **argv)
         if (chosen.replace)             /* once over the whole card, not at every run */
             chosen.replace = false, settings_save();
     }
+    if (!automatic && left == 0 && unfinished)
+        hand_over();
+    if (job && complete && fetched)
+        bird_notice("notice", 3000, "box-art-finished");
     if (again) {
         bool leaving = settings_page();
         kit_close();
@@ -1670,7 +1743,8 @@ int main(int argc, char **argv)
     /* The rest goes with the process. */
     struct rusage use;
     getrusage(RUSAGE_SELF, &use);
-    printf("games %d with %d without %d failed %d memory %ld KB\n", game_count, have, none, given_up, use.ru_maxrss);
+    if (!job)
+        printf("games %d with %d without %d failed %d memory %ld KB\n", game_count, have, none, given_up, use.ru_maxrss);
     kit_close();
-    return 0;
+    return result;
 }

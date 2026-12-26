@@ -52,7 +52,8 @@ NOT_SOURCE = {
 # repacked without them; the manifest names the original's digest.
 # Box's repositories carry x86 programs without source; the image replaces them
 # (x86.tsv), and the bundle does not pass them on. ParaLLEl N64's archive holds
-# Angrylion, which has no license file; cores.sh builds without it.
+# Angrylion, which has no license file; cores.sh builds without it. DSperate's
+# holds stick codes without a license; dsperate.sh removes them.
 BOX = r"/(tests/(box64-)?bash|x8[6]lib/lib(stdc\+\+|gcc_s)\.[^/]*|x64lib/lib(stdc\+\+|gcc_s)\.[^/]*)$"
 # AppleWin's repository carries Apple's and the clone makers' firmware and Apple's
 # system disks. applewin-roms.patch builds without them.
@@ -69,7 +70,8 @@ STRIP = {"patches.tgz": r"/projects/ROCKNIX/packages/emulators/libretro/retroarc
          "core/hypseushw-SDL3_image.tgz": r"/VisualC/external/",
          "core/np2kai.tgz": r"/np2tool/",
          "core/x1.tgz": r"/adv/agb/advlibc/lib/",
-         "onscripter-deps.tar.xz": r"/(VisualC/external|Xcode/Frameworks)/|\.(dll|exe|lib|jar|zip|sea\.bin)$"}
+         "onscripter-deps.tar.xz": r"/(VisualC/external|Xcode/Frameworks)/|\.(dll|exe|lib|jar|zip|sea\.bin)$",
+         "providers/dsperate-6e87946d.tar.gz": r"/src/core/cheat/analog_db/"}
 # Buildroot host packages whose code ends up on the card (libgcc, libstdc++).
 HOST_SHIPPED = ("gcc-final-",)
 # Legal-info folders in the build volumes, and the volume they come from.

@@ -691,12 +691,33 @@ int main(int argc, char **argv) {
     queue_power_suspend(&suspend);
     ok &= check(suspend.pending_suspend == PENDING_SUSPEND_NONE,
                 "second queued power edge did not cancel the toggle");
-    queue_lid_suspend(&suspend, 1);
+    queue_lid_suspend(&suspend);
     ok &= check(suspend.pending_suspend == PENDING_SUSPEND_LID_CLOSE,
                 "resume coordinator did not retain lid close");
-    queue_lid_suspend(&suspend, 0);
-    ok &= check(suspend.pending_suspend == PENDING_SUSPEND_NONE,
-                "lid open did not cancel pending lid close");
+    queue_power_suspend(&suspend);
+    ok &= check(suspend.pending_suspend == PENDING_SUSPEND_LID_CLOSE,
+                "a press behind the shut lid took its sleep away");
+    {
+        struct input_event lid = {.type = EV_SW, .code = SW_LID};
+
+        fake_trace_snapshot = 1;
+        fake_standby_state = 1;
+        fake_trace_clock_ns = 5000000000UL;
+        suspend.resume_in_flight = 1;
+        suspend.resume_deadline_ns = 1;
+        handle_lid(&lid, &suspend);
+        ok &= check(suspend.pending_suspend == PENDING_SUSPEND_NONE &&
+                        suspend.resume_deadline_ns == 5000000000UL + RESUME_READY_TIMEOUT_NS,
+                    "a wake under way swallowed the lid's open");
+        lid.value = 1;
+        handle_lid(&lid, &suspend);
+        process_resume_transition(&suspend);
+        ok &= check(suspend.resume_in_flight &&
+                        suspend.pending_suspend == PENDING_SUSPEND_LID_CLOSE,
+                    "a lid shut during a wake did not wait for it");
+        fake_standby_state = 0;
+        fake_trace_snapshot = 0;
+    }
 
     suspend.resume_in_flight = 1;
     suspend.pending_suspend = PENDING_SUSPEND_LID_CLOSE;

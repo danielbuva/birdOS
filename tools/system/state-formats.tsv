@@ -2,6 +2,9 @@
 # The number is part of the folder under States. An update keeps it while the old and
 # new core can each load or refuse the other's states. See docs/DATA_V1.md.
 # 1 is the starting point of 2026-12-22, not the result of a test.
+# 2026-12-26, the added cores, numbers kept: eight got a corrected sum for the same commits (the
+# archives equal their commits file for file, only the folder name inside differed). onscripter's
+# libretro-common moved to the commit its makers pin; it has no save states. None was in a card's build.
 81	1	-	e1c0eb176a2b22e5c6166e4643840951137d1242a6f1010cc27391da046af71d
 a5200	1	-	20b8a29e140a6610942d1e6adcbed8ddec3f4738859df53da7e910bb30d01fe7
 arq_gba	1	arqgba-crc.patch,arqgba-arrive.patch,arqgba-states.patch,arqgba-sound.patch	f8b80fde5a76ec579b55ad57baf953d6dbf3ea3eff6429e388ded31a43608e79
