@@ -738,7 +738,7 @@ static void menu_rows(struct kiosk *kiosk) {
 			!stat(path, &st) && st.st_size;
 		snprintf(slot, sizeof(slot), "%d", kiosk->menu_slot + 1);
 		if (exists) {
-			menu_age(old, sizeof(old), "REPLACES THE ONE SAVED", st.st_mtime);
+			menu_age(old, sizeof(old), "REPLACES THE CURRENT SAVE", st.st_mtime);
 			menu_age(note, sizeof(note), "SAVED", st.st_mtime);
 		}
 		menu_row(m, "save", "SAVE STATE", slot, "k<",

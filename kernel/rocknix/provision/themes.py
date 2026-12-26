@@ -49,7 +49,7 @@ import offline as u
 # start's contract (the number in app.tsv's menu line) it has to be made from the
 # same menu tree: its rows and their actions. generate-launcher-menu.py keeps
 # MENU_TREE; a theme from another tree gets our menu and the reason.
-MENU_TREE = "6da2d666"
+MENU_TREE = "0467107a"
 
 
 def contract(menu):
@@ -86,6 +86,9 @@ HOME_REFUSED = f"{STATE}/home-refused"
 # The start could not be rewritten: the failed tries at a later start, so far.
 HOME_RETRY = f"{STATE}/home-retry"
 HOME_TRIES = 3  # Then only a change of Home asks again.
+# The tiles our menu has without a file, so a card that holds just these has no
+# note: nothing is written for it (test-themes.py keeps this in step).
+HOME_USUAL = b"play listen read watch create tools recent manage quit".split()
 HOME_WORK = "bird-home"  # Beside the updater's work folder, /run/bird-update.
 # A theme the person converted themselves, for the package that draws such files.
 OWN, OWN_APP = "own-theme", "plumage"
@@ -501,7 +504,13 @@ def home_note(data, release=None):
         except (OSError, ValueError):
             return b""
     word = read(HOME_SETTING).strip()
-    note = word+b"\n" if word in (b"games", b"systems") else read(HOME_TILES)
+    note = word+b"\n" if word in (b"games", b"systems") else None
+    if not note:
+        # A new card holds the file whether or not anyone chose: padded, blank
+        # or the usual tiles all mean none of the person's own.
+        tiles = read(HOME_TILES).rstrip()
+        if tiles and tiles.split() != HOME_USUAL:
+            note = tiles+b"\n"
     if not note or release and read(HOME_REFUSED) == f"{release}\n".encode()+note:
         return None
     return note

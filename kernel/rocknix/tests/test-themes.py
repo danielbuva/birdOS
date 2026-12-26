@@ -6,6 +6,7 @@ import errno
 import importlib
 import importlib.util
 import io
+import json
 import os
 from pathlib import Path
 import shutil
@@ -21,6 +22,7 @@ if not shutil.which("cpio"):
     print("SKIP: needs cpio")
     sys.exit(77)
 
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import offline as u
 import themes as t
@@ -746,6 +748,27 @@ class Themes(console.Handheld):
         with contextlib.redirect_stdout(io.StringIO()):
             t.update_home(card)  # The person changed Home: forgotten.
         self.assertFalse((self.data/t.HOME_REFUSED).exists())
+
+    def test_a_new_card_without_tiles_of_its_own_has_no_note(self):
+        catalog = json.loads((ROOT/"site/catalog.json").read_text())
+        self.assertEqual([t.encode() for t in catalog["menu"]["tiles"]], t.HOME_USUAL)
+        for content in (b" "*127+b"\n", b"\n", (b" ".join(t.HOME_USUAL)+b"\n").ljust(128)):
+            put(self.data, t.HOME_TILES, content)
+            self.assertIsNone(t.home_note(self.data), content)
+            self.assertFalse(t.follow_home(self.flash, self.data, "v1", self.root/"run"))
+        # The same tiles in another order are the person's own, without the padding.
+        put(self.data, t.HOME_TILES, b"listen play read watch create tools recent manage quit\n".ljust(128))
+        self.assertEqual(t.home_note(self.data), b"listen play read watch create tools recent manage quit\n")
+
+    def test_a_usb_install_waits_for_the_start_being_written(self):
+        spec = importlib.util.spec_from_file_location("bird_update", ROOT/"bird-update.py")
+        update = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(update)
+        home = self.root/t.HOME_WORK
+        home.mkdir()
+        for action in ("install", "receive", "revert", "accept"):
+            with self.assertRaisesRegex(ValueError, "writing its start"):
+                update.device(action, None, None, disk=self.root/"no-disk", home=home)  # Nothing is read.
 
     def test_a_damaged_start_still_leads_back(self):
         put(self.data, "Bird/state/theme-choice-plain", b"5\n")

@@ -18,6 +18,10 @@ across starts). Two parts of that wait, and of a start in a window, are work nob
 - [mesa-few-configs.patch](../tools/system/mesa-few-configs.patch): the driver compared every config with every format of
   the compositor by reading 48 values of each pair. Now it reads the eight that decide first. RetroArch goes straight to the
   panel and has its own filter, so this is for apps, ports and whatever else runs in the compositor.
+- [mesa-few-steps.patch](../tools/system/mesa-few-steps.patch): two loops of the shader compiler that ran for nothing, at
+  the end of every hash and over 4,096 words of every buffer of constants. With counts that include making programs
+  ([mesa-shaders](../tools/cloud/mesa-shaders)), eight programs like those of our emulators take 14% fewer instructions
+  than today, some 15 million each. Counted in emulation, same machine code for the chip.
 
 ## Checked
 

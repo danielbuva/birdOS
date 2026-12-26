@@ -1333,7 +1333,7 @@ static bool show_missing(void)
     }
     struct kit_list l = { .count = count, .label = missing_label, .value = missing_value, .data = rows, .scale = 2 };
     kit_page("WITHOUT A PICTURE");
-    kit_status("Your own: images/NAME.png beside the games");
+    kit_status("To use your own, add images/NAME.png to the games folder");
     kit_help("B BACK");
     kit_list_draw(&l);
     for (;;) {
@@ -1405,26 +1405,26 @@ static int screen(void)
             else
                 line(364, 3, over ? KIT_GOOD : KIT_TEXT, "%s OF %s GAMES", number(got), number(game_count));
             if (is_full)
-                line(398, 2, KIT_BAD, "The card is full or can't be written. What is done is kept.");
+                line(398, 2, KIT_BAD, "The card is full or can't be written to. Downloaded pictures are saved.");
             else if (over && filming && videos)
                 line(398, 2, KIT_QUIET, "Making video clip %d of %d", filmed + 1, videos);
             else if (over)
                 line(398, 2, KIT_QUIET, bad ? "%s could not be fetched. Open this again later." : nothing ?
                      "%s without one. X shows them." : setting() == ON ? AUTO_NEW_GAMES
-                     : "New games: open this again.", number(bad ? bad : nothing));
+                     : "For new games, open this again.", number(bad ? bad : nothing));
             else if (phone_answer == 78)
-                line(398, 2, KIT_ACTIVE, "Join your Wi-Fi once, then it goes on by itself.");
+                line(398, 2, KIT_ACTIVE, "Connect to Wi-Fi once, and it continues automatically.");
             else if (phone_answer == 69)
                 line(398, 2, KIT_BAD, "This card has no Wi-Fi.");
             else if (phone_answer > 0 || is_lost)
-                line(398, 2, KIT_ACTIVE, clock_wrong ? "The date is wrong, so no server can be trusted." :
-                     "No connection. What is done is kept.");
+                line(398, 2, KIT_ACTIVE, clock_wrong ? "The date is wrong, so the server can't be verified." :
+                     "No connection. Downloaded pictures are saved.");
             else if (is_waiting && is_online && fetch)
-                line(398, 2, KIT_QUIET, "The picture server asks for a short break.");
+                line(398, 2, KIT_QUIET, "The picture server is busy. Try again later.");
             else if (!is_online && fetch)
                 line(398, 2, KIT_QUIET, "Connecting to Wi-Fi");
             else if (!all_planned && !fetch)
-                line(398, 2, KIT_QUIET, "Looking at your games");
+                line(398, 2, KIT_QUIET, "Checking your games");
             else if (where >= 0) {
                 int64_t spent = kit_now() - began;
                 int done = fetched - done_before;
@@ -1577,7 +1577,7 @@ int main(int argc, char **argv)
     if (data == MAP_FAILED || !match_open(&list, data, size)) {
         if (automatic)
             return 1;
-        kit_message("SCRAPER", "A part of this app is damaged. Add it again.");
+        kit_message("SCRAPER", "This app is damaged. Add it again.");
         kit_close();
         return 1;
     }

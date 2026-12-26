@@ -185,7 +185,7 @@ only what the task needs:
 | Is a newer Mesa worth it on the Mali-G31? | [MESA](docs/MESA.md) |
 | How a picture gets from a program to the GPU, and the shorter way (off) | [MESA_UPLOAD](docs/MESA_UPLOAD.md) |
 | The graphics driver built from counts of real drawing: numbers, the switch (off), new counts | [MESA_COUNTED](docs/MESA_COUNTED.md) |
-| Eight drawing faults of the graphics driver, repaired (off), with a picture test for each | [MESA_REPAIRS](docs/MESA_REPAIRS.md) |
+| Nine faults of the graphics driver, repaired (off), with a picture test for each | [MESA_REPAIRS](docs/MESA_REPAIRS.md) |
 | The first time a picture needs a new shader: less waiting in the driver (off) | [MESA_FIRST](docs/MESA_FIRST.md) |
 | Software games on the display plane, without the GPU (experiment) | [PLANE_DISPLAY](docs/PLANE_DISPLAY.md) |
 | Films on the H700 video decoder (experiment) | [VIDEO_DECODE](docs/VIDEO_DECODE.md) |

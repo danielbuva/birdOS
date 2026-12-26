@@ -436,7 +436,8 @@ tiles file as it was. The start's menu reads it before its first picture, withou
   - The card check reads the data partition while the menu, and no program the menu asked for, is writing.
     It believes a fault only if two looks agree, and a fault only means no rewrite.
 - With our own menu the note is one small part after the signed archive, under the name `home-style`. The note is
-  at most 4,094 bytes; a longer tiles file is left out.
+  at most 4,094 bytes; a longer tiles file is left out. A tiles file that is blank or holds the usual nine in
+  their order is no note, so a new card is not rewritten for it.
 - Cost (estimates): one open and read before the first picture, and one 512-byte block in the archive for the
   style word. One rewrite of the archive per change; its time is not measured. An action chosen during it waits
   for the rest of it (about a second at most, a guess).

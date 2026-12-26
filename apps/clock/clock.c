@@ -78,7 +78,7 @@ static void save(void)
     saved_as = clock_saved_as();
     due_arm();
     if (!saved)
-        kit_message("NOT SAVED", "Couldn't write to the card. Alarms and timers will be lost when you leave.");
+        kit_message("NOT SAVED", "Couldn't write to the card. Alarms and timers will be lost when you exit.");
 }
 
 /* ---- Big digits: only the ones that changed are drawn ---- */
@@ -305,7 +305,7 @@ static void ask_time(void)
                          .tm_hour = t[0].value, .tm_min = t[1].value, .tm_isdst = -1 };
     time_t when = mktime(&wanted);
     if (wanted.tm_mday != f[2].value) {
-        kit_message("NO SUCH DAY", "That month is shorter. Nothing was changed.");
+        kit_message("NO SUCH DAY", "That month doesn't have that day. Nothing was changed.");
         return;
     }
     if (!set_time(when))
@@ -329,7 +329,7 @@ static void ask_zone(void)
             at[cities] = i;
             city[cities++] = zones[i].city;
         }
-    int c = cities == 1 ? 0 : kit_choose("A CITY WITH YOUR TIME", city, cities);
+    int c = cities == 1 ? 0 : kit_choose("A CITY IN YOUR TIME ZONE", city, cities);
     if (c < 0)
         return;
     snprintf(data.zone, sizeof(data.zone), "%s", zones[at[c]].zone);
@@ -351,7 +351,7 @@ static void clock_menu(void)
     case 3: {
         data.sound = (kind + 1) % SOUNDS;
         save();
-        kit_status("THIS IS HOW IT SOUNDS");
+        kit_status("SOUND PREVIEW");
         pid_t heard = sound_start(data.sound, false);
         kit_wait_press(2500);
         sound_stop(heard);
@@ -499,7 +499,7 @@ static int alarm_edit(struct alarm *alarm, bool fresh)
             kit_fill(x, 300, 74, 44, on ? KIT_GOOD : KIT_PANEL);
             kit_text(x + 10, 309, 3, on ? KIT_BACK : KIT_QUIET, day_names[day]);
         }
-        kit_status(at < 2 ? days ? "RINGS ON THE GREEN DAYS" : "RINGS ONCE. PRESS RIGHT TO PICK DAYS"
+        kit_status(at < 2 ? days ? "RINGS ON THE DAYS IN GREEN" : "RINGS ONCE. PRESS RIGHT TO CHOOSE DAYS"
                           : "UP OR DOWN TURNS A DAY ON OR OFF");
         struct kit_event e = kit_wait_press(-1);
         if (e.type == KIT_QUIT) {
@@ -534,7 +534,7 @@ static void alarm_page(enum page *page)
         list.selected = list.count - 1;
     head(ALARM);
     kit_list_draw(&list);
-    kit_status("RINGS WITH THE LID CLOSED, BUT NOT WHEN OFF");
+    kit_status("RINGS WITH LID CLOSED, NOT WHEN TURNED OFF");
     while (!quit) {
         row = list.selected;
         bool fresh = row == data.alarms;
@@ -602,7 +602,7 @@ static void timer_page(enum page *page)
     if (runs) {
         when_text(at, sizeof(at), data.end);
         snprintf(text, sizeof(text), kit_word("RINGS %s"), at);
-        kit_status("GO PLAY. IT RINGS DURING GAMES TOO");
+        kit_status("ALSO RINGS DURING GAMES");
     } else
         snprintf(text, sizeof(text), "%s", kit_word("PAUSED"));
     kit_text_center(DIGITS_Y + 140, 3, KIT_QUIET, text);
@@ -707,7 +707,7 @@ static void stopwatch_page(enum page *page)
     struct kit_list list = { .count = watch.laps, .label = lap_label, .value = lap_value, .y = 220, .rows = 4 };
     bool runs = watch.start;
     head(STOPWATCH);
-    kit_help(runs ? "A STOP   X LAP   B BACK, KEEPS RUNNING" : watch_ms() ? "A RESUME   Y RESET   B BACK"
+    kit_help(runs ? "A STOP   X LAP   B BACK (KEEPS RUNNING)" : watch_ms() ? "A RESUME   Y RESET   B BACK"
                                                                          : "A START   B BACK");
     if (list.count)
         kit_list_draw(&list);
