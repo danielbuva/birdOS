@@ -1,0 +1,68 @@
+--- a/cpuops.cpp
++++ b/cpuops.cpp
+@@ -807,8 +807,8 @@
+ rOPX (B6Slow,   DirectIndexedYSlow,               WRAP_BANK, LDX)
+ 
+ rOP8 (AEX1,     Absolute,                         WRAP_BANK, LDX)
+-rOP16(AEX0,     Absolute,                         WRAP_BANK, LDX)
+-rOPX (AESlow,   AbsoluteSlow,                     WRAP_BANK, LDX)
++rOP16(AEX0,     Absolute,                         WRAP_NONE, LDX)
++rOPX (AESlow,   AbsoluteSlow,                     WRAP_NONE, LDX)
+ 
+ rOP8 (BEX1,     AbsoluteIndexedYX1,               WRAP_BANK, LDX)
+ rOP16(BEX0,     AbsoluteIndexedYX0,               WRAP_BANK, LDX)
+@@ -852,8 +852,8 @@
+ rOPX (B4Slow,   DirectIndexedXSlow,               WRAP_BANK, LDY)
+ 
+ rOP8 (ACX1,     Absolute,                         WRAP_BANK, LDY)
+-rOP16(ACX0,     Absolute,                         WRAP_BANK, LDY)
+-rOPX (ACSlow,   AbsoluteSlow,                     WRAP_BANK, LDY)
++rOP16(ACX0,     Absolute,                         WRAP_NONE, LDY)
++rOPX (ACSlow,   AbsoluteSlow,                     WRAP_NONE, LDY)
+ 
+ rOP8 (BCX1,     AbsoluteIndexedXX1,               WRAP_BANK, LDY)
+ rOP16(BCX0,     AbsoluteIndexedXX0,               WRAP_BANK, LDY)
+@@ -1296,8 +1296,8 @@
+ wOPX (96Slow,   DirectIndexedYSlow,               WRAP_BANK, STX)
+ 
+ wOP8 (8EX1,     Absolute,                         WRAP_BANK, STX)
+-wOP16(8EX0,     Absolute,                         WRAP_BANK, STX)
+-wOPX (8ESlow,   AbsoluteSlow,                     WRAP_BANK, STX)
++wOP16(8EX0,     Absolute,                         WRAP_NONE, STX)
++wOPX (8ESlow,   AbsoluteSlow,                     WRAP_NONE, STX)
+ 
+ /* STY ********************************************************************* */
+ 
+@@ -1311,8 +1311,8 @@
+ wOPX (94Slow,   DirectIndexedXSlow,               WRAP_BANK, STY)
+ 
+ wOP8 (8CX1,     Absolute,                         WRAP_BANK, STY)
+-wOP16(8CX0,     Absolute,                         WRAP_BANK, STY)
+-wOPX (8CSlow,   AbsoluteSlow,                     WRAP_BANK, STY)
++wOP16(8CX0,     Absolute,                         WRAP_NONE, STY)
++wOPX (8CSlow,   AbsoluteSlow,                     WRAP_NONE, STY)
+ 
+ /* STZ ********************************************************************* */
+ 
+@@ -1342,8 +1342,8 @@
+ mOPM (14Slow,   DirectSlow,                       WRAP_BANK, TRB)
+ 
+ mOP8 (1CM1,     Absolute,                         WRAP_BANK, TRB)
+-mOP16(1CM0,     Absolute,                         WRAP_BANK, TRB)
+-mOPM (1CSlow,   AbsoluteSlow,                     WRAP_BANK, TRB)
++mOP16(1CM0,     Absolute,                         WRAP_NONE, TRB)
++mOPM (1CSlow,   AbsoluteSlow,                     WRAP_NONE, TRB)
+ 
+ /* TSB ********************************************************************* */
+ 
+@@ -1352,8 +1352,8 @@
+ mOPM (04Slow,   DirectSlow,                       WRAP_BANK, TSB)
+ 
+ mOP8 (0CM1,     Absolute,                         WRAP_BANK, TSB)
+-mOP16(0CM0,     Absolute,                         WRAP_BANK, TSB)
+-mOPM (0CSlow,   AbsoluteSlow,                     WRAP_BANK, TSB)
++mOP16(0CM0,     Absolute,                         WRAP_NONE, TSB)
++mOPM (0CSlow,   AbsoluteSlow,                     WRAP_NONE, TSB)
+ 
+ /* Branch Instructions ***************************************************** */
+ 
