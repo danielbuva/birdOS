@@ -10,26 +10,8 @@ import sys
 import tempfile
 import time
 
+from host_schedule import LONG, PARALLEL
 from host_test_deadline import run
-
-# Only reviewed, disposable fixtures may overlap. Unknown tests run alone.
-PARALLEL = set("""
-test-albatross.sh test-bellbird.sh test-bird-library-index.py test-birdcube.sh test-birdtext.sh
-test-bladebird.sh test-bowerbird.sh test-cardinal.sh test-cart-theme.py test-chorus.sh
-test-condor.sh test-core-options.sh test-cormorant.sh test-courser.sh test-crossbill.sh
-test-dipper.sh test-duckling.sh test-dunnock.sh test-egret.sh test-fantail.sh
-test-fetch-cart-labels.py test-finch.sh test-fixed-controls-c.sh test-gannet.sh test-goldcrest.sh
-test-goshawk.sh test-halcyon.sh test-heron.sh test-hummingbird.sh test-jay.sh test-jotter.sh
-test-kestrel.sh test-kingfisher.sh test-lark.sh test-launcher-boot-frame.sh test-launcher-catalog.py
-test-launcher-runtime-c.sh test-launcher-theme.py test-lifelist.sh test-linnet.sh test-lorikeet.sh
-test-lovebird.sh test-merlin.sh test-nightingale.sh test-nightjar.sh test-nuthatch.sh test-oriole.sh
-test-owlet.sh test-peacock.sh test-pigeonholes.sh test-plover.sh test-post-flash-transactions.sh
-test-puffin.sh test-raven.sh test-roadrunner.sh test-robin.sh test-roller.sh test-roost.sh
-test-sandpiper.sh test-shearwater.sh test-shrike.sh test-siskin.sh test-skylark.sh test-stopover.sh
-test-swift.sh test-tanager.sh test-tern.sh test-toucan.sh test-treecreeper.sh test-tumbler.sh
-test-turnstone.sh test-uboot-fel.py test-violetear.sh test-warbler.sh test-waxbill.sh
-test-waxwing.sh test-weaver.sh test-xmbird.sh
-""".split())
 
 
 def discover(words):
@@ -43,7 +25,9 @@ def groups(tests, jobs):
     if jobs == 1:
         yield 1, deque(tests)
     else:
-        yield jobs, deque(t for t in tests if t.name in PARALLEL)
+        independent = (t for t in tests if t.name in PARALLEL)
+        first = {name: i for i, name in enumerate(LONG)}
+        yield jobs, deque(sorted(independent, key=lambda t: first.get(t.name, len(first))))
         yield 1, deque(t for t in tests if t.name not in PARALLEL)
 
 

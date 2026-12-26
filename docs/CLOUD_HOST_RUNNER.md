@@ -7,6 +7,29 @@
 four workers. `BIRD_TEST_PART=1/4` selects a quarter of the suite. The other
 three quarters still need to run.
 
+With two or more workers, the longer independent tests start first.
+The report and the time table stay in file name order. The list in
+`kernel/rocknix/tests/host_schedule.py` names tests that can overlap.
+Keep a test off the list if it uses a fixed port or socket, looks at
+other processes, mounts files, or starts several large jobs of its own.
+New tests run alone.
+
+For a local change, preview the tests and then run them.
+
+```sh
+./run-host-tests.sh --list --changed HEAD
+BIRD_TEST_JOBS=2 ./run-host-tests.sh --changed HEAD
+```
+
+Use a common ancestor in place of `HEAD` to include commits on your branch.
+The comparison includes staged and unstaged edits. The rules in
+`kernel/rocknix/tests/host_selection.py` list which tests read a file,
+including checks that read many files. When you add a reader, add it to
+the rule or drop the rule. A file without a rule, a new or missing file,
+a rename, an incomplete checkout, a bad comparison or an empty change
+list runs everything. Use the full run for a final check. Name filters
+and parts cannot narrow a run with `--changed`.
+
 To keep the times and logs from a run, choose a new folder outside the checkout.
 
 ```sh

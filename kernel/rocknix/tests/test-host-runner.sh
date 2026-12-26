@@ -6,7 +6,7 @@ root=$(mktemp -d "${TMPDIR:-/tmp}/bird-runner.XXXXXX")
 trap 'rm -rf "$root"' EXIT
 cp run-host-tests.sh "$root/"
 mkdir -p "$root/kernel/rocknix/tests"
-cp kernel/rocknix/tests/host_runner.py kernel/rocknix/tests/host_test_deadline.py "$root/kernel/rocknix/tests/"
+cp kernel/rocknix/tests/host_*.py "$root/kernel/rocknix/tests/"
 cd "$root"
 mkdir -p kernel/rocknix/tests "caller logs" temp
 export TMPDIR="$PWD/temp"
@@ -31,7 +31,7 @@ grep -qx result temp/bird-host-tests.*/test-small.sh.log
 # They rendezvous in this fixture cwd only in parallel mode. Every test must
 # run exactly once, receive a private TMPDIR, and preserve its raw log.
 rm -f kernel/rocknix/tests/test-small.sh
-cat >kernel/rocknix/tests/test-cart-theme.py <<'PY'
+cat >kernel/rocknix/tests/test-handheld.py <<'PY'
 import os, pathlib, time
 assert not {"BIRD_TEST_LOGS", "BIRD_TEST_JOBS", "BIRD_TEST_TIMES"} & os.environ.keys()
 assert pathlib.Path(os.environ["TMPDIR"]).is_dir()
@@ -108,8 +108,8 @@ header, *rows = Path(sys.argv[1]).read_text().splitlines()
 assert header == "test\texit\tseconds"
 parsed = [row.split("\t") for row in rows]
 assert [(Path(name).name, int(code)) for name, code, _ in parsed] == [
-    ("test-alpha-serial.sh", 42), ("test-cart-theme.py", 0),
-    ("test-core-options.sh", 77), ("test-launcher-runtime-c.sh", 0)]
+    ("test-alpha-serial.sh", 42), ("test-core-options.sh", 77),
+    ("test-handheld.py", 0), ("test-launcher-runtime-c.sh", 0)]
 assert all(float(duration) > 0 for _, _, duration in parsed)
 PY
     for marker in python-start python-end shell-start shell-end skip-once serial-once; do
@@ -200,7 +200,7 @@ python3 child.py hold deadline &
 wait "$!"
 SH
 # This would finish during the other test's one-second cleanup period.
-cat >kernel/rocknix/tests/test-cart-theme.py <<'PY'
+cat >kernel/rocknix/tests/test-bird-library-index.py <<'PY'
 import time
 time.sleep(1.5)
 PY
@@ -209,7 +209,7 @@ if BIRD_TEST_JOBS=2 BIRD_TEST_DEADLINE_SECONDS=1 BIRD_TEST_LOGS="$PWD/deadline-l
     echo 'runner did not fail a never-ready test' >&2
     exit 1
 fi
-grep -q '^FAIL .* test-cart-theme.py (exit 124)' deadline-result || {
+grep -q '^FAIL .* test-bird-library-index.py (exit 124)' deadline-result || {
     echo "The runner gave a second test extra time during cleanup." >&2
     exit 1
 }
