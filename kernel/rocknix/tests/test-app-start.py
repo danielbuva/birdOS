@@ -122,7 +122,8 @@ class Start(unittest.TestCase):
         APPS.mkdir(parents=True)
         rows = "".join(f"row\ttools\t{w.upper()}\t{w}\n" for w in ("env", "fail", "segv", "leave", "change", "stay", "deaf"))
         cls.package("clock", rows + "row\ttools\tCLOCK\nfolder\tCREATE/Clock\non\twaiting\talarm\tbin/wait\n"
-                    "on\tstart\tarm\tbin/hook\non\tonline\tsync\tbin/hook\non\twifi\ttunnel\tbin/wait\n")
+                    "on\tstart\tarm\tbin/hook\non\tonline\tsync\tbin/hook\non\twifi\ttunnel\tbin/wait\n"
+                    "on\task\t-\tbin/hook\n")
         cls.package("movie", "row\twatch\tMOVIE\nrow\twatch\tENV\tenv\nneeds\tsound\nfolder\tWATCH/Movie\nopens\tWATCH/Movie\n", "window")
         cls.package("log", "row\ttools\tLOG\non\tafter-game\tauto\tbin/slow\n"
                     "on\tafter-game\tnest\tbin/nest\n")
@@ -345,6 +346,10 @@ class Start(unittest.TestCase):
 
     def hook(self, *args, expect=0):
         self.assertEqual(subprocess.run([SCOPE, "hook", *args], timeout=20).returncode, expect)
+
+    def test_a_hook_without_a_flag_needs_no_file(self):
+        self.hook("ask")
+        self.assertEqual(self.hooks(), "hook \n")
 
     def test_flagged_hooks(self):
         self.hook("start")

@@ -626,6 +626,24 @@ after_game_keep() {
 	done <<<"$APPS_TEXT"
 }
 
+# Box art by itself (docs/SCRAPER.md#by-itself). Without the app both are one
+# missing file.
+ART_ASK=${BIRD_ART_ASK:-/run/bird/art-ask}
+ART_GROUP=/sys/fs/cgroup/system.slice/bird-hook-wifi-scraper.scope
+# Before a game: what fetches pictures ends now. Read, not asked: no program
+# runs for it unless it still does.
+art_stop() {
+	local key= value=
+	{ read -r key value <"$ART_GROUP/cgroup.events"; } 2>/dev/null || return 0
+	[ "$value" != 1 ] || "$CONTENT_CLIENT" hook stop app-scraper || :
+}
+# Between a screen that had Wi-Fi and the menu, once: by itself or not?
+art_ask() {
+	[ -e "$ART_ASK" ] || return 0
+	rm -f "$ART_ASK"
+	"$CONTENT_CLIENT" hook ask </dev/null || :
+}
+
 # A game that just closed may still be writing its state behind the menu. The
 # screen is already dark. A save that failed keeps its claim, so the second
 # check refuses and lights the panel again.
@@ -1119,6 +1137,7 @@ run_content() {
 		play_limit_begin || return 0
 		play_note g "$address"
 	fi
+	art_stop
 	# Not in the middle of a game that chose its own.
 	[ -n "$first" ] || transition_boost
 	# The source system starts games and ports in one process. It
@@ -1450,6 +1469,7 @@ run_app() {
 	printf 'bird app result=%s uptime=' "$result"
 	uptime_now
 	[ ! -e "$LIBRARY_CHANGED" ] || renew_library app
+	art_ask
 	return 0
 }
 
