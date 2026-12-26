@@ -63,6 +63,8 @@ enum { RETRO_LANGUAGE_FRENCH = 2, RETRO_LANGUAGE_SPANISH, RETRO_LANGUAGE_GERMAN,
 #define BIRD_LANGUAGE bird_test_language
 #define BIRD_GAME_LANGUAGE bird_test_game_language
 static char bird_test_language[64] = "/nonexistent", bird_test_game_language[64] = "/nonexistent";
+#define BIRD_NOTIFICATIONS bird_test_notifications
+static char bird_test_notifications[64] = "/nonexistent";
 #define BIRD_LOCK bird_test_lock
 static char bird_test_lock[64] = "/nonexistent";
 #include "bird-session.h"
@@ -391,6 +393,20 @@ int main(int argc, char **argv)
    EXPECT("cheevos_token", "card");
    EXPECT("cheevos_hardcore_mode_enable", "false");
    EXPECT("cheevos_badges_enable", "false");
+   assert(!config_get_entry(&cfg, "cheevos_visibility_unlock"));
+   /* Settings > System > Notifications, off. */
+   {
+      FILE *f;
+      strcpy(bird_test_notifications, "/tmp/bird-check-XXXXXX");
+      int fd = mkstemp(bird_test_notifications);
+      assert(fd >= 0 && (f = fdopen(fd, "w")) && fputs("off", f) >= 0 && !fclose(f));
+      assert(bird_session_apply(&cfg));
+      EXPECT("cheevos_visibility_summary", "2");
+      EXPECT("cheevos_visibility_unlock", "false");
+      EXPECT("cheevos_visibility_mastery", "false");
+      EXPECT("cheevos_visibility_progress_tracker", "false");
+      assert(!unlink(bird_test_notifications));
+   }
    cheevos = false;
    /* Bluetooth has no helper to pause around a game. */
    assert(accepted("controllers.bluetooth.enabled=1", "gb", "gambatte"));
