@@ -50,7 +50,7 @@ def main():
         profiles.mkdir()
         log.touch()
         network.write_text(f"""#!/bin/sh
-echo "$1" >>{log}
+echo $* >>{log}
 [ "$1" = start ] && {{ [ ! -e {temporary}/slow ] || sleep 30; [ ! -e {temporary}/broken ] || exit 69; }}
 exit 0
 """)
@@ -90,7 +90,19 @@ exit 0
         check("its keeper moved first", outside.stdout.readline().startswith("ready") and (away / "cgroup.procs").read_text() == "0")
         outside.stdin.close()
         outside.wait()
-        until(lambda: words() == ["start", "stop"])
+        check("only a job used it: the stop says so", until(lambda: words() == ["start", "stop", "job"]))
+        time.sleep(0.2)
+        log.write_text("")
+
+        outside = job(env=dict(os.environ, BIRD_PHONE_CGROUP=str(away)))
+        check("a job again", outside.stdout.readline().startswith("ready"))
+        mine = job()
+        check("and an app of the person's", mine.stdout.readline().startswith("ready"))
+        mine.stdin.close()
+        outside.stdin.close()
+        mine.wait()
+        outside.wait()
+        check("then it is the person's stop", until(lambda: words() == ["start", "stop"]))
         time.sleep(0.2)
         log.write_text("")
 

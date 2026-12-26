@@ -34,6 +34,7 @@ FOLDER = "Bird/update"    # On BIRD-DATA. File sharing empties Bird/incoming.
 PHONE, CURL, PROTO = "/usr/bin/bird-phone", "/usr/bin/curl", "=https"
 JOBS = Path("/storage/.config/bird-jobs")
 STATUS = Path("/run/bird/jobs")          # What the runner last said (bird-jobs.h).
+WAITS = Path("/run/bird/update-waits")   # An update is to be finished first.
 CHECKED = Path("/run/bird/update-card")  # The card was looked over since this start.
 # Bytes on the card before the note says so, and the most that a kill can leave
 # unwritten: a game that is starting shares the card with no more than this.
@@ -510,13 +511,17 @@ def unsettled(card):
 
 
 def fetch_update(card):
-    """The job. 0: done, or nothing to do. 75: try later. 1: it can not be done."""
+    """The job. 0: done, or nothing to do. 65: not before the person has
+    finished the last update, which counts as no failed try. 75: try later.
+    1: it can not be done."""
     from handheld import (ALONG_LIST, PACKAGE, SUFFIX, at_hand, missing_parts, read_update, signed_text, to_bring)
     try:
         url = place(card)
         u.require(url is not None, "this version does not look for updates")
         if unsettled(card):
-            raise Later("finish the last update first")
+            WAITS.touch()
+            print("bird update: download: finish the last update first")
+            return 65
         if not CHECKED.exists():
             # Once a start, before the first byte: a damaged card is for Updates to
             # repair. Only looked at here, as the menu may be writing.

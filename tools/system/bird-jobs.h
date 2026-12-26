@@ -15,6 +15,7 @@
 #define JOBS_STATUS BIRD_RUN "/jobs"
 #define JOBS_AWAKE BIRD_RUN "/stay-awake-jobs" /* bird-standby.c */
 #define JOBS_WIFI BIRD_RUN "/wifi-jobs"        /* bird-phone's folder */
+#define JOBS_WAITS BIRD_RUN "/update-waits"    /* wireless.py; Updates clears it */
 #define JOBS_KEEPER "/sys/fs/cgroup/system.slice/bird-wifi.scope"
 #ifndef JOBS_BATTERY
 #define JOBS_BATTERY "/sys/class/power_supply/battery"
@@ -303,6 +304,10 @@ static void job_run(struct job *j, const char *release)
         j->percent = 100;
         return;
     }
+    if (code == 65) { /* not now, and nothing is wrong: an update to finish first */
+        j->state = "waiting";
+        return;
+    }
     if (stalled || code == 75) {
         j->stalls = moved || j->percent != before ? 0 : j->stalls + 1;
         j->state = j->stalls >= JOBS_STALLS ? "stuck" : "waiting";
@@ -325,6 +330,12 @@ static _Noreturn void jobs_work(const char *release)
                 next = &jobs[i];
         if (!next)
             break;
+        /* Asked before Wi-Fi comes on: nothing for it to do. */
+        if (!strcmp(next->name, "update") && !access(JOBS_WAITS, F_OK)) {
+            next->state = "waiting";
+            next->tried = true;
+            continue;
+        }
         if (!jobs_battery() || !jobs_online()) {
             const char *why = jobs_battery() ? "waiting" : "battery";
             for (int i = 0; i < job_count; i++)

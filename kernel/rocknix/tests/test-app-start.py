@@ -101,7 +101,7 @@ while os.path.exists("/tmp/slow"):
 if sys.argv[2] == "silent":
     time.sleep(30)
 print("progress 4 4", flush=True)
-sys.exit({"later": 75, "broken": 1}.get(sys.argv[2], 0))
+sys.exit({"later": 75, "broken": 1, "notnow": 65}.get(sys.argv[2], 0))
 """
 JOBS = Path("/storage/.config/bird-jobs")
 
@@ -619,6 +619,17 @@ class Start(unittest.TestCase):
         self.done(self.jobs())
         self.assertEqual(self.says(), [["update", "waiting", "0"]])
         self.assertNotIn("fetch", self.heard())
+
+    def test_an_update_to_finish_first_is_no_failed_try(self):
+        self.job("update", "notnow")
+        self.done(self.jobs())
+        self.assertEqual((JOBS/"update").read_text(), "notnow\n0 0 0\n")
+        self.assertEqual(self.says()[0][1], "waiting")
+        Path("/tmp/hooks").unlink()
+        (RUN/"update-waits").touch()  # As the job leaves it: nothing until Updates was opened.
+        self.addCleanup((RUN/"update-waits").unlink, missing_ok=True)
+        self.done(self.jobs())
+        self.assertEqual(self.heard(), "")  # not even Wi-Fi
 
     def test_silent_job_is_ended(self):
         self.job("update", "silent")

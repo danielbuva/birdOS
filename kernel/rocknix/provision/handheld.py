@@ -1080,6 +1080,7 @@ def main(argv):
         return wireless.fetch_update(Card(console=wireless.Quiet()))
     if argv and not (argv[0] == "apply" and len(argv) == 3):
         sys.exit(__doc__)
+    wireless.WAITS.unlink(missing_ok=True)  # Keep or restart is this screen's to do.
     return run(Card(), argv)
 
 

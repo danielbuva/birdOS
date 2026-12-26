@@ -118,7 +118,8 @@ class Wireless(base.Handheld):
         self.addCleanup(self.environment.stop)
         for name, value in (("PHONE", str(self.root/"phone")), ("CURL", shutil.which("curl")), ("PROTO", "=http"),
                             ("JOBS", self.root/"jobs"), ("STATUS", self.root/"status"),
-                            ("CHECKED", self.root/"checked"), ("STEP", 64 << 10), ("WAIT", 0.02)):
+                            ("CHECKED", self.root/"checked"),
+                            ("WAITS", self.root/"waits"), ("STEP", 64 << 10), ("WAIT", 0.02)):
             patcher = patch.object(w, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -230,8 +231,8 @@ exit {status}
         self.assertEqual(self.over_wifi()[0], h.RESTART)  # v2 is in, v1 still beside it.
         path = self.publish("v3", 3, 1)
         Page.asked.clear()
-        self.assertEqual(self.job(), 75)
-        self.assertIn("finish the last update first", self.said)
+        self.assertEqual(self.job(), 65)
+        self.assertTrue((self.root/"waits").exists())
         self.assertEqual((Page.asked, self.folder()), ([], []))
 
     def test_keep_leaves_a_download_alone(self):
