@@ -7,7 +7,7 @@
  * Part of bird-launcher.c. The file is there before the menu starts or not at all:
  * without it this is one look for it at the start, and nothing after. */
 
-#define CLOSING_GAME LIVE_ROOT "/run/bird/closing-game"
+#define CLOSING_GAME LIVE_ROOT "/run/bird/content-runner-closing.state"
 enum { CLOSING_WAITS_MS = 300, CLOSING_ALONE_MS = 1000, CLOSING_LOOK_MS = 20, CLOSING_IDLE_MS = 100 };
 
 static char closing_name[64];                    /* as the menu keeps names, in capitals */

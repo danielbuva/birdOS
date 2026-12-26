@@ -555,6 +555,11 @@ after_games() {
 	trap '[ "${!:-}" = "$before" ] || kill "$!" 2>/dev/null || :; wait; exit "$((finished + 20))"' TERM
 	sleep "$AFTER_GAME_DELAY" &
 	wait "$!"
+	# Its last save may still be on its way.
+	while [ -e "$CLOSING" ]; do
+		sleep 1 &
+		wait "$!"
+	done
 	[ ! -e "$AFTER_KEPT" ] || rm -f "$AFTER_KEPT"
 	while IFS= read -r address; do
 		# Standby came first, and it ends only what already runs.
@@ -747,6 +752,29 @@ transition_settle() {
 	"$PERFORMANCE_PROGRAM" governor </dev/null >/dev/null 2>&1 &
 }
 
+# A port that was left may still close behind the menu (tools/system/bird-behind.h).
+# Everything else that waits for a game's end finds its file among the runners'.
+# Only the menu comes beside it, and the menu waits by itself with what is chosen
+# there. This asks once more before anything begins, for what the menu can't know:
+# one that crashed, a battery that is empty. It costs one look for a file, takes
+# over from an owner that died, and fails when the port is still there after 27 s.
+CLOSING=${BIRD_CLOSING:-$CONTENT_STATE_DIR/content-runner-closing.state}
+closing_wait() {
+	local result=0
+	[ -e "$CLOSING" ] || [ -L "$CLOSING" ] || return 0
+	/usr/bin/timeout --signal=TERM --kill-after=1s 30s "$CONTENT_CLIENT" closed || result=$?
+	uptime_now "bird waited for a closing game result=$result uptime="
+	return "$result"
+}
+
+# One that was closing behind the last menu, in case its owner is gone too. The menu
+# doesn't wait for it, only what was chosen there does.
+closing_left() {
+	[ -e "$CLOSING" ] || return 0
+	"$CONTENT_CLIENT" closed </dev/null >/dev/null 2>&1 &
+	[ ! -e "$HANDOFF_ACTION" ] || closing_wait || :
+}
+
 # A game still open: end it as its exit buttons do, before anything else. PID 1's
 # TERM would reach it and its owner, which sends its own, and a second one ends
 # RetroArch in the middle of its save (docs/POWER_OFF.md). The menu has no game
@@ -760,10 +788,15 @@ close_game() {
 	local result
 	# No other game may follow one that ends from here on.
 	: >"$SWITCH_STOP" || :
-	[ -e "$SESSION_RECORD" ] || return 0
-	/usr/bin/timeout --signal=TERM --kill-after=1s 27s "$EXIT_PROGRAM"
-	result=$?
-	uptime_now "bird shutdown closed the open game result=$result uptime="
+	if [ -e "$CLOSING" ]; then
+		closing_wait
+		result=$?
+	else
+		[ -e "$SESSION_RECORD" ] || return 0
+		/usr/bin/timeout --signal=TERM --kill-after=1s 27s "$EXIT_PROGRAM"
+		result=$?
+		uptime_now "bird shutdown closed the open game result=$result uptime="
+	fi
 	# 1: killed, and only a card that does not answer holds it. PID 1 has its own
 	# limits for that, and refusing would save nothing.
 	[ "$result" -ne 1 ] || : >"$GAME_REFUSED"
@@ -998,6 +1031,7 @@ content_cleanup_pending() {
 	BACKGROUND_NETWORK_CLEANUP_GUARD=
 	BACKGROUND_NETWORK_CLEANUP_LOG=
 	for state in "$CONTENT_STATE_DIR"/content-runner-*.state; do
+		[ "$state" != "$CLOSING" ] || continue
 		# A malformed dangling symlink is still an unresolved lease. Only absence
 		# of every matching directory entry permits foreground handoff. The sole
 		# exception is a strictly validated network-only lease: its exact scope and
@@ -1965,6 +1999,7 @@ run_portmaster() {
 # predecessor waited for is ours to wait for again, now without its result.
 [ ! -s "$FIRST_GAME" ] || [ -e "$HANDOFF_ACTION" ] || join_first_game || :
 wait_content_cleanup
+closing_left
 player_enter
 tidy_link
 start_save_adoption
@@ -2076,6 +2111,17 @@ while :; do
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
+	# A reload and sleep don't wait for a port that still closes, and switching off
+	# has its own word when one doesn't end. The menu has asked before all others.
+	case "$RESULT" in
+		11|13|14|22) ;;
+		1[0-9]|2[0-9])
+			closing_wait || {
+				rm -f "$REQUEST"
+				continue
+			}
+			;;
+	esac
 	case "$RESULT" in
 		10) run_games ;;
 		11) request_poweroff menu ;;

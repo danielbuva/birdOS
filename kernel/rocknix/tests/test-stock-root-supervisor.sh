@@ -78,6 +78,7 @@ cat "$BIRD_TEST_GUARD_ACTIVE"
 EOF
 chmod 0755 "$TMP/fake-timeout" "$TMP/fake-systemctl"
 CONTENT_STATE_DIR=$TMP/content-state
+CLOSING=$CONTENT_STATE_DIR/content-runner-closing.state
 NETWORK_OWNER=$TMP/network-owner
 PROCESS_PROC_ROOT=$TMP/proc
 CONTENT_TIMEOUT_PROGRAM=$TMP/fake-timeout
@@ -1216,9 +1217,9 @@ awk '
 	/^fast_checkpoint\(\) \{/,/^}/ {print; next}
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
-	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED|START_LOOK)=/ {print; next}
+	/^(CLOSING|SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED|START_LOOK)=/ {print; next}
 	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look)\(\) \{/,/^}/ {print; next}
-	/^close_game\(\) \{/,/^}/ {print; next}
+	/^(closing_wait|close_game)\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
 	/^request_poweroff\(\) \{/,/^}/ {print; next}
 	/^GOODBYE=/ {print; next}
@@ -1645,6 +1646,22 @@ notice bl_power=0 A GAME IS STILL OPEN' ] && [ "$(cat "$TMP/bl_power")" = 0 ]
 		fi
 	done
 	rm "$GAME_GROUP/cgroup.events"
+	# A port that already closes behind the menu was asked. It is only waited for, and
+	# the same words follow when it doesn't end.
+	: >"$TMP/content-runner-closing.state"
+	cat >"$FAKE_BIN/closes" <<-'FAKE'
+		#!/bin/sh
+		[ "$*" = closed ] || exit 0
+		echo waits >>"$BIRD_TEST_EVENTS"
+		exit "$BIRD_TEST_EXIT"
+	FAKE
+	chmod +x "$FAKE_BIN/closes"
+	reset_shutdown_case
+	(export BIRD_TEST_EXIT=0; CONTENT_CLIENT=$FAKE_BIN/closes; run_shutdown_case "$action") >/dev/null 2>&1
+	[ "$(cat "$EVENTS")" = "waits
+save bl_power=4
+systemctl --force ${action#request_}" ] || { cat "$EVENTS" >&2; exit 1; }
+	rm "$TMP/content-runner-closing.state"
 	reset_shutdown_case
 	(export BIRD_TEST_EXIT=2; run_shutdown_case "$action") >/dev/null 2>&1
 	grep -Fqx "systemctl --force ${action#request_}" "$EVENTS"

@@ -49,9 +49,9 @@ def run(tmp, film, name, script, closing=GAME, many=0, ready=True):
     (at/"run/bird").mkdir(parents=True)
     if ready:
         (at/"run/bird/application-contract-ready").touch()
-    file = at/"run/bird/closing-game"
+    file = at/"run/bird/content-runner-closing.state"
     if closing == "unreadable":
-        file.symlink_to("closing-game")     # neither there nor missing
+        file.symlink_to("content-runner-closing.state")     # neither there nor missing
     elif closing:
         file.write_text(f"version=2\npath={closing}\n")
     (at/"script").write_text(script)

@@ -4,12 +4,16 @@
 // and for wp_presentation feedback: "frame-done", then "presented" or
 // "discarded". The two presentation-time interfaces are written out here
 // because the sysroot carries no wayland-scanner output for them.
+// "go-on" draws a picture for every frame until TERM, and then for another 0.6 seconds,
+// as a port that saves. Its last line is "pictures N longest-wait MS".
 #define _POSIX_C_SOURCE 200809L
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 #include <wayland-client.h>
 #include "xdg-shell-client-protocol.h"
@@ -121,7 +125,46 @@ static void frame_done(void *d, struct wl_callback *c, uint32_t t) {
 }
 static const struct wl_callback_listener frame_listener = {frame_done};
 
-int main(void) {
+static volatile sig_atomic_t asked;
+static void ask(int number) { (void)number; asked = 1; }
+
+static long now_ms(void) {
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static void go_on(struct wl_display *display, struct wl_surface *surface,
+		struct wl_buffer *buffer) {
+	long last = now_ms(), end = 0, longest = 0;
+	unsigned pictures = 0;
+	signal(SIGTERM, ask);
+	puts("going-on");
+	fflush(stdout);
+	while (!end || now_ms() < end) {
+		framed = 0;
+		wl_surface_attach(surface, buffer, 0, 0);
+		wl_surface_damage_buffer(surface, 0, 0, width, height);
+		struct wl_callback *callback = wl_surface_frame(surface);
+		wl_callback_add_listener(callback, &frame_listener, NULL);
+		wl_surface_commit(surface);
+		while (!framed)
+			if (wl_display_dispatch(display) == -1) {
+				puts("display-gone");
+				return;
+			}
+		long now = now_ms();
+		if (now - last > longest)
+			longest = now - last;
+		last = now;
+		pictures++;
+		if (asked && !end)
+			end = now + 600;
+	}
+	printf("pictures %u longest-wait %ld\n", pictures, longest);
+}
+
+int main(int argc, char **argv) {
 	struct wl_display *display = wl_display_connect(NULL);
 	if (!display) { puts("connect-failed"); return 1; }
 	struct wl_registry *registry = wl_display_get_registry(display);
@@ -164,6 +207,9 @@ int main(void) {
 			wl_display_dispatch(display) != -1) {}
 	puts(framed ? "frame-done" : "frame-missing");
 	puts(presented ? "presented" : discarded ? "discarded" : "feedback-missing");
+	fflush(stdout);
+	if (argc == 2 && strcmp(argv[1], "go-on") == 0)
+		go_on(display, surface, buffer);
 	wl_display_disconnect(display);
 	return framed && presented ? 0 : 1;
 }

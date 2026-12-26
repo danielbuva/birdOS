@@ -129,9 +129,9 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 
 ## A game that still closes
 
-Written and run on a computer, **on no unit, and nothing uses it yet**: today the menu comes back when the game is gone.
-When a game closes behind the menu, the file `/run/bird/closing-game` says which one, and the menu
-([bird-closing.h](../launcher/bird-closing.h)) works as always:
+Written and run on a computer, **on no unit, and off**: today the menu comes back when the game is gone. When a port closes
+[behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
+menu ([bird-closing.h](../launcher/bird-closing.h)) works as always:
 
 - **A [toast](#the-toast)** says "Closing Celeste Classic" once it has taken a second, for three seconds. A game that
   closes in less is never spoken of.

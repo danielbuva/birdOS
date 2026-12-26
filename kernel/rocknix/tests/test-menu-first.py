@@ -1,0 +1,421 @@
+#!/usr/bin/env python3
+"""A port that closes behind the menu (tools/system/bird-behind.h): the real owner and the
+real exit program, with a compositor and ports that stand in. Each case has its own files,
+sockets and groups, so they run beside each other. Root on Linux with cgroup2."""
+import ctypes
+import fcntl
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+RUN = Path("/run/bird")
+CLOSING = RUN / "content-runner-closing.state"
+RECORD = RUN / "content-session.pid"
+CHECK = RUN / "check"
+PORT = Path("/storage/roms/ports/Port (A) & B.sh")
+LATEST = Path("/storage/bird-data/Bird/log/stock-root-content-latest.log")
+EXIT_LOG = LATEST.with_name("content-exit-latest.log")
+TOLD = 76
+CGROUP = next((p for p in map(Path, ("/sys/fs/cgroup", "/sys/fs/cgroup/unified"))
+               if (p / "cgroup.controllers").exists()), None)
+
+
+def until(what, why, seconds=10):
+    end = time.monotonic() + seconds
+    while not what():
+        assert time.monotonic() < end, f"{why}: {log()}"
+        time.sleep(.002)
+
+
+def log():
+    return "\n".join(p.read_text(errors="replace") for p in LATEST.parent.glob("*.log"))
+
+
+# ---- what stands in ---------------------------------------------------------------
+
+GAME = r"""
+#define _GNU_SOURCE
+#include <fcntl.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+static volatile sig_atomic_t asked;
+static void ask(int s) { (void)s; asked++; }
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
+int main(int argc, char **argv)
+{
+    /* The key mapper sleeps three seconds after it was asked, as PortMaster's. */
+    signal(SIGTERM, ask);
+    if (strstr(argv[0], "gptokeyb")) { while (!asked) pause(); sleep(3); return 0; }
+    int seconds = argc > 2 ? atoi(argv[2]) : 0;
+    close(open("/run/bird/check/ready", O_CREAT | O_WRONLY, 0644));
+    while (!asked || !strcmp(argv[1], "deaf")) usleep(1000);
+    int fd = open("/run/bird/check/save", O_CREAT | O_TRUNC | O_WRONLY, 0644);
+    double end = now() + seconds;
+    while (now() < end)
+        if (strcmp(argv[1], "packs")) { if (write(fd, "x", 1) != 1) return 1; puts("saving"); fflush(stdout); usleep(50000); }
+    if (dprintf(fd, "end asked=%d", (int)asked) < 0 || close(fd)) return 1;
+    puts("saved");
+    return 0;
+}
+"""
+KIOSK = r"""#!/usr/bin/python3 -I
+import ctypes, os, signal, socket
+os.chdir("/run/bird")
+def end(*_):
+    os.unlink("kiosk-ready")
+    os._exit(0)
+signal.signal(signal.SIGTERM, end)
+open("check/kiosk", "w").write(str(os.getpid()))
+s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+s.bind("\0bird-kiosk-osd")
+open("ready.tmp", "w").close()
+os.rename("ready.tmp", "kiosk-ready")
+drawn = 0
+while True:
+    text, who = s.recvfrom(64)
+    if text != b"LEAVE\n" or os.path.exists("check/silent"):
+        continue
+    ctypes.CDLL(None).prctl(1, 0, 0, 0, 0)
+    drawn += 15 * os.path.exists("check/draws")
+    s.sendto(f"left {os.getpid()} {drawn} {os.environ['BIRD_GAME']}\n".encode(), who)
+"""
+SCRIPT = """#!/bin/bash
+exec > >(tee /run/bird/check/log.txt) 2>&1
+/storage/roms/ports/PortMaster/gptokeyb -1 game -c x &
+%s
+/run/bird/check/bin/game %s
+"""
+
+
+def init_socket():
+    """bird-init, as far as a port asks it: the sound service runs."""
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    s.bind(str(RUN / "init.sock"))
+    if os.fork():
+        return
+    os.closerange(0, s.fileno())
+    ctypes.CDLL(None).prctl(1, signal.SIGKILL, 0, 0, 0)
+    while True:
+        _, who = s.recvfrom(256)
+        s.sendto(b"running", who)
+
+
+def place(tools, game, extra=""):
+    for path in ("/storage", "/flash", "/run/bird", "/var/log", "/run/0-runtime-dir"):
+        os.makedirs(path, exist_ok=True)
+        subprocess.run(["mount", "-t", "tmpfs", "tmpfs", path], check=True)
+    if not os.path.exists("/var/run/0-runtime-dir"):
+        raise AssertionError("/var/run isn't /run here")
+    group = CGROUP / f"bird-menu-first-{os.getpid()}"
+    group.mkdir()
+    subprocess.run(["mount", "--bind", group, CGROUP / "system.slice"], check=True)
+    for path in (CHECK, PORT.parent / "PortMaster", LATEST.parent, "/flash/bird", "/storage/bird-data/Bird/state",
+                 "/storage/.config/profile.d", "/storage/.config/system/configs"):
+        os.makedirs(path)
+    shutil.copytree(tools, CHECK / "bin")
+    shutil.copy(CHECK / "bin/game", PORT.parent / "PortMaster/gptokeyb")
+    for path, text in {
+            PORT: SCRIPT % (extra, game), "/flash/bird/bird-kiosk": KIOSK,
+            "/flash/bird/bird-volume.sh": "#!/bin/sh\n",
+            CHECK / "gain": '#!/bin/sh\necho "$*" >>/run/bird/check/gain-asked\n'}.items():
+        Path(path).write_text(text)
+        os.chmod(path, 0o755)
+    for path in (PORT.parent / "PortMaster/.bird-release-complete", RUN / "ports-ready"):
+        path.write_text("bird-portmaster-v3:test\n")
+    Path("/storage/.config/system/configs/system.cfg").write_text("")
+    Path("/storage/bird-data/Bird/state/save-profile").write_text("bird-saves-v1\n")
+    (RUN / "application-contract-ready").write_text("contract_revision=bird-application-v1\npublished_uptime=1.0\n")
+    init_socket()
+    return group
+
+
+def program(*args):
+    return subprocess.Popen([CHECK / "bin/bird-scope", *args], env={"PATH": "/usr/bin:/bin"})
+
+
+def start(tools, game, extra="", first=True):
+    group = place(tools, game, extra)
+    if first:
+        (RUN / "menu-first").touch()
+    (RUN / "request").write_text(f"3\nx\nTest\n{PORT}\n")
+    owner = program("run", RUN / "request")
+    until(lambda: (CHECK / "ready").exists() or owner.poll() is not None, "the port did not start", 20)
+    assert owner.poll() is None, log()
+    time.sleep(.1)
+    return owner, group
+
+
+def leases():
+    return [p for p in RUN.glob("content-runner-*.state")]
+
+
+def in_front(owner):
+    """The supervisor may start the menu: what it looks for is gone, but the port isn't."""
+    code = owner.wait(5)
+    assert code == TOLD, (code, log())
+    assert leases() == [CLOSING] and not RECORD.exists() and not (RUN / "osd-target").exists(), leases()
+    text = CLOSING.read_text()
+    assert re.fullmatch(r"version=4\nstate=closing\nunit=bird-content-\S+\.scope\ninvocation_id=[0-9a-f]{32}\n"
+                        r"asked=\d+\npath=" + re.escape(str(PORT)) + "\n", text), text
+    with CLOSING.open() as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            raise AssertionError("nobody holds the port's file")
+        except BlockingIOError:
+            pass
+
+
+def all_gone(group, whole=True, logged=True):
+    assert not leases() and not RECORD.exists() and not (RUN / "kiosk-ready").exists(), leases()
+    assert not Path("/run/0-runtime-dir/wayland-1").exists()
+    kiosk = int((CHECK / "kiosk").read_text())
+    assert not Path(f"/proc/{kiosk}").exists() or "\nState:\tZ" in Path(f"/proc/{kiosk}/status").read_text()
+    until(lambda: not list(group.glob("bird-content-*")), "the port's group stayed", 3)
+    if whole:
+        assert (CHECK / "save").read_text().endswith("end asked=1"), (CHECK / "save").read_text()[-40:]
+    if logged:
+        assert "Bird game closed behind the menu" in LATEST.read_text(), LATEST.read_text()
+        assert not whole or "\nsaved\n" in LATEST.read_text(), LATEST.read_text()
+
+
+# ---- the cases --------------------------------------------------------------------
+
+def saves(tools):
+    """The menu may come at once, and the save goes on to its end."""
+    owner, group = start(tools, "saves 3")
+    begin = time.monotonic()
+    leaving = program("exit")
+    in_front(owner)
+    menu = time.monotonic() - begin
+    assert menu < 1 and leaving.poll() is None and "end" not in (CHECK / "save").read_text(), menu
+    assert "bird-closing.scope" in Path(f"/proc/{leaving.pid}/cgroup").read_text()
+    until((CHECK / "gain-asked").exists, "nobody silenced the port")
+    assert re.fullmatch(r"silence \S+/bird-content-\S+\.scope/cgroup\.procs\n", (CHECK / "gain-asked").read_text())
+    # Pressed again, in the menu. Then something that has to wait: a game, a restart.
+    assert program("exit").wait(2) == 0 and leaving.poll() is None and CLOSING.exists()
+    waits = program("closed")
+    assert waits.wait(8) == 0 and time.monotonic() - begin > 3
+    all_gone(group)
+    assert leaving.wait(2) == 0 and time.monotonic() - begin < 5.5  # not the mapper's three seconds
+    assert program("closed").wait(2) == 0
+    assert EXIT_LOG.read_text().endswith("state=empty\n"), EXIT_LOG.read_text()
+    # The next game finds everything free.
+    for name in ("ready", "save"):
+        (CHECK / name).unlink()
+    (RUN / "request").write_text(f"3\nx\nTest\n{PORT}\n")
+    owner = program("run", RUN / "request")
+    until((CHECK / "ready").exists, "the next game did not start")
+    time.sleep(.1)
+    leaving = program("exit")
+    in_front(owner)
+    assert leaving.wait(8) == 0
+    all_gone(group)
+    return f"the owner was back after {menu * 1000:.0f} ms"
+
+
+def waits_as_before(tools, first, extra="", silent=False):
+    owner, group = start(tools, "saves 2", extra, first)
+    if silent:
+        (CHECK / "silent").touch()
+    begin = time.monotonic()
+    leaving = program("exit")
+    time.sleep(1)
+    assert owner.poll() is None and not CLOSING.exists() and RECORD.exists()
+    assert owner.wait(5) == 0 and leaving.wait(2) == 0, log()
+    assert time.monotonic() - begin > 1.9 and not leases()
+    assert (CHECK / "save").read_text().endswith("end asked=1")
+    assert "closed behind the menu" not in log()
+    return "the menu waited for the port"
+
+
+def off(tools):
+    """Without its file nothing changes."""
+    return waits_as_before(tools, False)
+
+
+def silent(tools):
+    """A compositor that doesn't answer still shows the port."""
+    return waits_as_before(tools, True, silent=True)
+
+
+def old_buttons(tools):
+    """The old kind of controller file can't be made silent: it would go on hearing them."""
+    Path("/dev/input/js7").touch()
+    return waits_as_before(tools, True, "exec 7</dev/input/js7")
+
+
+def refuses(tools):
+    """The same with one that says no. Here it isn't a controller at all."""
+    Path("/dev/input/event97").touch()
+    return waits_as_before(tools, True, "exec 7</dev/input/event97")
+
+
+def deaf(tools):
+    """It goes on with its pictures instead of ending: four seconds, as always."""
+    owner, group = start(tools, "deaf")
+    (CHECK / "draws").touch()
+    begin = time.monotonic()
+    leaving = program("exit")
+    in_front(owner)
+    assert leaving.wait(12) == 0 and 4 <= time.monotonic() - begin < 8, log()
+    assert "action=kill" in EXIT_LOG.read_text()
+    all_gone(group, whole=False)
+    return "ended after its limit"
+
+
+def packs(tools):
+    """It computes for six seconds before it writes its save. Behind the menu it may."""
+    owner, group = start(tools, "packs 6")
+    leaving = program("exit")
+    in_front(owner)
+    assert leaving.wait(15) == 0
+    all_gone(group)
+    return "its save is whole"
+
+
+def closer_dies(tools):
+    """Who waits next takes over. The port isn't asked twice."""
+    owner, group = start(tools, "saves 3")
+    leaving = program("exit")
+    in_front(owner)
+    leaving.kill()
+    leaving.wait()
+    begin = time.monotonic()
+    waits = [program("closed") for _ in range(2)]
+    time.sleep(.3)
+    with CLOSING.open() as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            raise AssertionError("nobody took over")
+        except BlockingIOError:
+            pass
+    assert [w.wait(8) for w in waits] == [0, 0] and time.monotonic() - begin > 2
+    all_gone(group, logged=False)
+    return "somebody else saw it out"
+
+
+def owner_dies(tools):
+    """The game's owner is gone before it hears. What cleans up after it leaves the port alone."""
+    owner, group = start(tools, "saves 3")
+    owner.send_signal(signal.SIGSTOP)
+    leaving = program("exit")
+    until(CLOSING.exists, "the port did not close behind the menu")
+    until(lambda: not RECORD.exists(), "its record stayed")
+    owner.kill()
+    owner.wait()
+    assert len(leases()) == 2
+    program("recover").wait(5)
+    assert leases() == [CLOSING] and leaving.poll() is None and "end" not in (CHECK / "save").read_text()
+    assert leaving.wait(8) == 0
+    all_gone(group)
+    return "the port went on saving"
+
+
+def another_closes(tools):
+    """One at a time. The second one's end is waited for."""
+    owner, group = start(tools, "saves 1")
+    CLOSING.write_text("version=4\nstate=closing\nunit=bird-content-00000000-1-1.scope\n")
+    held = CLOSING.open()
+    fcntl.flock(held, fcntl.LOCK_EX)
+    # The chord means the menu while one closes, so whoever ends this one names it.
+    assert program("exit").wait(2) == 0 and owner.poll() is None and RECORD.exists()
+    held.close()
+    assert program("closed").wait(5) == 0 and not CLOSING.exists()  # a file that says nothing useful
+    assert program("exit").wait(8) == 0 and owner.wait(5) == TOLD
+    all_gone(group)
+    return "the first file was never replaced"
+
+
+CASES = [saves, off, silent, old_buttons, refuses, deaf, packs, closer_dies, owner_dies, another_closes]
+
+
+def main():
+    def skip(reason):
+        print(f"SKIP: {reason}")
+        sys.exit(77)
+    if sys.platform != "linux" or os.getuid() or not CGROUP:
+        skip("needs root on Linux and cgroup2")
+    if subprocess.run(["unshare", "-mn", "mount", "-t", "tmpfs", "tmpfs", "/mnt"], stderr=subprocess.DEVNULL).returncode:
+        skip("mounts of one's own aren't allowed here")
+    probe = CGROUP / f"bird-menu-first-{os.getpid()}"
+    try:
+        probe.mkdir()
+        probe.rmdir()
+    except OSError as error:
+        skip(f"needs a writable cgroup2: {error}")
+    from systemd_fixture import systemd_flags
+    cc, flags, libs = systemd_flags()
+    made = [p for p in map(Path, ("/dev/input", "/storage", "/flash", "/run/bird", "/run/0-runtime-dir",
+                                CGROUP / "system.slice")) if not p.exists()]
+    for path in made:
+        path.mkdir()
+    try:
+        with tempfile.TemporaryDirectory() as name:
+            tools = Path(name, "tools")
+            tools.mkdir()
+            Path(name, "content-tuples.h").write_text(subprocess.run(
+                ["bash", ROOT / "tools/system/content-tuples.sh", ROOT / "kernel/rocknix/stock-root/run-content.sh"],
+                check=True, capture_output=True, text=True).stdout)
+            Path(name, "game.c").write_text(GAME)
+            subprocess.run([cc, "-O1", "-Wall", "-Wextra", "-Werror", "-o", tools / "game", Path(name, "game.c")], check=True)
+            subprocess.run([cc, *flags, "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
+                            f'-DCGROUP_SLICE="{CGROUP}/system.slice/"', '-DGAIN_PROGRAM="/run/bird/check/gain"',
+                            '-DSAVE_VOLUMES="/storage"', f"-I{name}", "-o", tools / "bird-scope",
+                            ROOT / "tools/system/bird-scope.c", *libs], check=True)
+            wanted = [c for c in CASES if len(sys.argv) < 2 or c.__name__ in sys.argv[1:]]
+            runs = [(c, subprocess.Popen(["unshare", "-mn", "--propagation", "private", sys.executable, "-B", __file__,
+                                          "--case", c.__name__, tools], stdout=subprocess.PIPE,
+                                         stderr=subprocess.STDOUT, text=True)) for c in wanted]
+            failed = 0
+            for case, run in runs:
+                text = run.communicate(timeout=120)[0]
+                failed += run.returncode != 0
+                print(f"{'ok' if not run.returncode else 'FAILED'} - {case.__name__}: {text.strip()}", flush=True)
+            if failed:
+                sys.exit(1)
+    finally:
+        for path in made:
+            for left in path.iterdir() if path == Path("/dev/input") else ():
+                left.unlink()
+            path.rmdir()
+    print("a port that closes behind the menu: PASS")
+
+
+def one(name, tools):
+    before = set(CGROUP.glob("bird-menu-first-*"))
+    try:
+        print(globals()[name](tools))
+    finally:
+        subprocess.run(["umount", CGROUP / "system.slice"], stderr=subprocess.DEVNULL)
+        group = CGROUP / f"bird-menu-first-{os.getpid()}"
+        assert group not in before or not group.exists()
+        if group.exists():
+            (group / "cgroup.kill").write_text("1")
+            for _ in range(200):
+                for path in (*group.glob("*/"), group):
+                    try:
+                        path.rmdir()
+                    except OSError:
+                        pass
+                if not group.exists():
+                    break
+                time.sleep(.02)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--case"]:
+        one(sys.argv[2], sys.argv[3])
+    else:
+        main()
