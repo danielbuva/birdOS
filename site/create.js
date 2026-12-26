@@ -201,7 +201,7 @@ const input = (value, onchange, props = {}) => {
   return node;
 };
 
-const SAYS = [['"Hello"', 'My own words'], ['name', "Chosen row's name"], ['rowName(i)', "This row's name"], ['rowValue(i)', "This row's setting"], ['title()', "Page's title"], ['position()', 'Which of how many'], ['clock', 'Clock'], ['number(battery())', 'Battery'], ['detail(MAKER)', "Game's maker"], ['detail(GENRE)', "Game's kind"], ['detail(YEAR)', "Game's year"], ['detail(ABOUT)', 'About the game']];
+const SAYS = [['"Hello"', 'My own words'], ['name', "Chosen row's name"], ['rowName(i)', "This row's name"], ['rowValue(i)', "This row's setting"], ['title()', "Page's title"], ['position()', 'Which of how many'], ['clock', 'Clock'], ['number(battery())', 'Battery'], ['number(playedAll() / 60)', 'Hours played'], ['number(played(sel) / 60)', 'Hours on the chosen row'], ['detail(MAKER)', "Game's maker"], ['detail(GENRE)', "Game's kind"], ['detail(YEAR)', "Game's year"], ['detail(ABOUT)', 'About the game']];
 
 function control(p, f) {
   const set = (v) => { p[f.key] = v; changed(); };
