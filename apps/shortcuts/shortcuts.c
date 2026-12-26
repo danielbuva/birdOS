@@ -36,7 +36,7 @@ static const struct { const char *word, *label; int code; } button[] = {
 #define PADS (int)(sizeof(button) / sizeof(*button))
 
 static int chosen[ACTIONS]; /* a kit_button, 0: none */
-static char path[512], temp[520];
+static char path[512];
 static struct kit_list list;
 
 static int pad_of(int code)
@@ -100,6 +100,8 @@ static bool save(void)
     if (is_usual()) {
         ok = !unlink(path) || errno == ENOENT;
     } else {
+        char temp[sizeof(path) + 4];
+        snprintf(temp, sizeof(temp), "%s.tmp", path);
         int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
         if (fd < 0)
             return false;
@@ -193,7 +195,6 @@ int main(void)
                  folder ? folder : "/storage/bird-data/Bird/state") >= (int)sizeof(path) ||
         !kit_open(0))
         return 1;
-    snprintf(temp, sizeof(temp), "%s.tmp", path);
     load();
     list = (struct kit_list){ .count = ACTIONS, .label = label, .value = value };
     draw(status);
