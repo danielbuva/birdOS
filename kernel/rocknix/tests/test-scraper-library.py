@@ -81,12 +81,29 @@ def priorities(work, exe):
     print("ok - Favorites and Recent by exact path")
 
 
+def selected(work, exe):
+    catalog = runpy.run_path(str(ROOT / "generate-launcher-catalog.py"))
+    systems = []
+    for system in catalog["SYSTEMS"]:
+        size = {"A2600": 4097, "GB": 5, "GBA": 97, "GG": 12}.get(system.directory)
+        if size:
+            systems.append((system, [(str(i), f"/storage/roms/{system.directory}/{i}.zip", str(i))
+                                     for i in range(size)]))
+    (work / "library.catalog").write_bytes(catalog["render_binary"](systems, []))
+    for wanted in ("GB", "gone"):
+        found = subprocess.check_output([exe, wanted], cwd=work).decode().splitlines()
+        assert found == [path for system, entries in systems if wanted in ("gone", system.directory)
+                         for _, path, _ in entries]
+    print("ok - One system after a longer name, then a missing choice")
+
+
 def run(work):
     exe = build(work)
     for case in ("sharing", "completed", "queue", "missing"):
         subprocess.run([exe, case], check=True, cwd=work)
         print("ok -", case)
     priorities(work, exe)
+    selected(work, exe)
 
 
 if __name__ == "__main__":

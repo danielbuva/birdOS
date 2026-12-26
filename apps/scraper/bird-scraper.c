@@ -286,6 +286,15 @@ static struct {
     uint32_t count, bytes;
 } catalog;
 
+static const char *game_path(uint32_t row, const char **end)
+{
+    uint32_t at = catalog.paths[row];
+    const char *path = at < catalog.bytes ? catalog.pool + at : "";
+    if (strncmp(path, "/storage/roms/", 14) || !(*end = strchr(path + 14, '/')) || *end - path - 14 > 30)
+        return NULL;
+    return path;
+}
+
 static bool read_catalog(void)
 {
     system_count = game_count = every_count = 0;
@@ -312,40 +321,60 @@ static bool read_catalog(void)
     catalog.count = h[4], catalog.bytes = h[7];
 #define WORD(at) (*(const uint32_t *)(const void *)(data + (at)))
     systems = calloc(h[3] + 1, sizeof(*systems));
-    games = calloc(h[4] + 1, sizeof(*games));
-    if (!systems || !games)
+    if (!systems)
         return false;
+    /* Only the first usable path gives the system its name. Keep each range
+     * intact until we know whether the chosen system is still on the card. */
+    int selected = -1;
     for (uint32_t s = 0; s < h[3]; s++) {
         uint32_t first = WORD(firsts + 4 * s), count = WORD(counts + 4 * s), label = WORD(names + 4 * s);
         if (first != cursor || count > h[4] - first || label >= h[7])
             return false;
         cursor += count;
-        systems[system_count].first = game_count;
-        systems[system_count].label = (char *)data + pool + label;
-        for (uint32_t i = first; i < first + count; i++) {
-            uint32_t at = catalog.paths[i];
-            const char *path = at < catalog.bytes ? catalog.pool + at : "", *end;
-            if (strncmp(path, "/storage/roms/", 14) || !(end = strchr(path + 14, '/')) || end - path - 14 > 30)
+        for (uint32_t i = first; i < cursor; i++) {
+            const char *end, *path = game_path(i, &end);
+            if (!path)
                 continue;
-            if (!systems[system_count].directory[0])
-                memcpy(systems[system_count].directory, path + 14, (size_t)(end - path - 14));
-            games[game_count++] = (struct game){ .path = path, .hash = art_hash(path), .system = system_count,
-                                                .next = -1, .place = -1, .row = (uint16_t)i };
-            systems[system_count].count++;
+            char *name = systems[system_count].directory;
+            size_t length = (size_t)(end - path - 14);
+            memcpy(name, path + 14, length);
+            name[length] = 0;
+            if (every_count < 64)
+                memcpy(every[every_count++], name, length + 1);
+            if (*chosen.system && !strcmp(chosen.system, name))
+                selected = system_count;
+            systems[system_count].label = catalog.pool + label;
+            systems[system_count].first = (int)i;
+            systems[system_count++].count = (int)(cursor - i);
+            break;
         }
-        systems[system_count].match = match_system(systems[system_count].directory);
-        if (systems[system_count].count && every_count < 64)
-            memcpy(every[every_count++], systems[system_count].directory, sizeof(every[0]));
-        /* One system chosen: the others are not looked at. */
-        if (*chosen.system && strcmp(chosen.system, systems[system_count].directory)) {
-            game_count -= systems[system_count].count;
-            systems[system_count].count = 0, systems[system_count].directory[0] = 0;
-        }
-        if (systems[system_count].count)
-            system_count++;
     }
 #undef WORD
-    return cursor == h[4];
+    if (cursor != h[4])
+        return false;
+    if (selected >= 0) {
+        systems[0] = systems[selected];
+        system_count = 1;
+    } else if (every_count) {
+        chosen.system[0] = 0;           /* a missing choice means all systems again */
+    }
+    size_t room = selected >= 0 ? (size_t)systems[0].count : h[4];
+    games = malloc((room + 1) * sizeof(*games));
+    if (!games)
+        return false;
+    for (int s = 0; s < system_count; s++) {
+        int first = systems[s].first, end = first + systems[s].count;
+        systems[s].first = game_count;
+        systems[s].match = match_system(systems[s].directory);
+        for (int i = first; i < end; i++) {
+            const char *slash, *path = game_path((uint32_t)i, &slash);
+            if (path)
+                games[game_count++] = (struct game){ .path = path, .hash = art_hash(path), .system = s,
+                                                     .next = -1, .place = -1, .row = (uint16_t)i };
+        }
+        systems[s].count = game_count - systems[s].first;
+    }
+    return true;
 }
 
 /* The screenshots' stores, and the entries that go into them. */
@@ -1824,12 +1853,6 @@ int main(int argc, char **argv)
         kit_message("SCRAPER", "The list of games isn't ready yet. Go back to the menu and try again in a minute.");
         kit_close();
         return 0;
-    }
-    /* The one system that was chosen has left the card: all of them again. */
-    if (!system_count && *chosen.system && every_count) {
-        chosen.system[0] = 0;
-        if (!read_catalog())
-            return 0;
     }
     shots = shots_wanted();
     missed_load();

@@ -195,6 +195,23 @@ static void priorities(const char *which)
             puts(games[i].path);
 }
 
+static void selected(const char *wanted)
+{
+    state = ".";
+    strcpy(chosen.system, wanted);
+    assert(read_catalog());
+    assert(every_count == 4 && !strcmp(every[0], "A2600") && !strcmp(every[1], "GB") &&
+           !strcmp(every[2], "GBA") && !strcmp(every[3], "GG"));
+    assert(!strcmp(wanted, "GB") ? !strcmp(chosen.system, "GB") : !*chosen.system);
+    for (int s = 0, at = 0; s < system_count; s++) {
+        assert(systems[s].first == at);
+        for (int i = 0; i < systems[s].count; i++, at++) {
+            assert(games[at].system == s && games[at].hash == art_hash(games[at].path));
+            puts(games[at].path);
+        }
+    }
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -208,6 +225,8 @@ int main(int argc, char **argv)
         missing();
     else if (!strcmp(argv[1], "all") || !strcmp(argv[1], "one") || !strcmp(argv[1], "invalid"))
         priorities(argv[1]);
+    else if (!strcmp(argv[1], "GB") || !strcmp(argv[1], "gone"))
+        selected(argv[1]);
     else
         return 2;
     return 0;

@@ -143,6 +143,9 @@ START on the app's screen, also in the middle of a run: the run stops, and start
 | SYSTEMS | ALL, or one | |
 | GET ART AUTOMATICALLY | ON, OFF | [By itself](#by-itself) |
 
+When you choose one system, the scraper reads the catalog once. It finds the names of all systems for the settings
+page but only prepares the games you chose. If that system is gone, it goes back to all systems.
+
 The language of descriptions is English: neither source that gives them takes a language we use yet.
 
 ## Sources
