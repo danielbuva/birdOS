@@ -9,6 +9,7 @@
 static u32 px_glyph(char c, int row) { return find_glyph(c)->row[row]; }
 #include "psx.h"
 #include "shop3d.h"
+#include "door.generated.h"
 struct xmb_glyph { unsigned int at; unsigned char width, height, advance; signed char left, top; };
 struct ink_font { const struct xmb_glyph *glyphs; const unsigned char *bits; int ascent, old_scale; };
 #include "assets.generated.h"
@@ -38,6 +39,11 @@ static struct {
     u8 back, reading, built, seen, redraw;
     u32 view, page, place, sel;
 } pp;
+
+/* Standing where the game began, nothing pressed yet: the view from there is
+ * kept in the program (door.generated.h), so that the first picture does not
+ * wait for the store to be built. */
+static u8 pp_at_door;
 
 static struct sh_library pp_lib;
 static u8 pp_row_of[SH_KINDS], pp_stand_row[4];
@@ -112,11 +118,8 @@ static u32 pp_kind_of(u32 node) {
 }
 
 /* Only on Home: the rows are Home's then. */
-static void pp_build(void) {
+static int pp_home(void) { /* Home's rows: which corners the store has */
     int play = 0;
-    u64 sum = pp_signature();
-    if (pp.built && pp.shop == sum) return;
-    pp.shop = sum, pp.built = 1U;
     pp_lib.consoles = 0U, pp_lib.corners = 0U, pp_lib.stands = 0U, pp_lib.title = pp_title;
     for (u32 row = 0U; row < menu_row_count; row++) {
         u32 item = item_on_row(row), kind = SH_AT_STAND;
@@ -136,6 +139,14 @@ static void pp_build(void) {
         }
         pp_lib.corners |= 1U << kind;
     }
+    return play;
+}
+
+static void pp_build(void) {
+    u64 sum = pp_signature();
+    if (pp.built && pp.shop == sum) return;
+    pp.shop = sum, pp.built = 1U;
+    int play = pp_home();
     for (u32 i = 0U; play && i < catalog.system_count && pp_lib.consoles < SH_CONSOLES; i++) {
         if (!catalog_system_entry_count(i)) continue;
         u32 c = pp_lib.consoles++;
@@ -377,10 +388,31 @@ static void pp_tag(const char *name, const char *hint) {
 
 static void pp_view_from(const struct pp_pose *p) { px_look_from(p->x, PP_EYE, p->z, p->yaw, p->pitch); }
 
+/* Whether the kept view is what would be drawn: it shows these three corners and
+ * their signs in English, so another Home or another language is drawn live. */
+static int pp_door_kept(void) {
+    static const struct { u8 kind; const char *sign; } seen[3] = {
+        {SH_AT_READ, "READ"}, {SH_AT_LISTEN, "LISTEN"}, {SH_AT_NEW, "RECENT"}};
+    (void)pp_home();
+    for (u32 i = 0U; i < 3U; i++) {
+        if (!(pp_lib.corners >> seen[i].kind & 1U)) return 0;
+        const char *is = pp_lib.label[seen[i].kind], *was = seen[i].sign;
+        for (; *is && *was; is++, was++)
+            if ((*is >= 'a' && *is <= 'z' ? *is - 32 : *is) != *was) return 0;
+        if (*is || *was) return 0;
+    }
+    return 1;
+}
+
 static void pp_draw_shop(void) {
     char name[64], hint[64];
-    pp_view_from(&pp.at);
-    sh_draw();
+    if (pp_at_door && !pp.built && pp_door_kept()) {
+        for (u32 i = 0U; i < PX_W * PX_H; i++) px_screen[i] = pp_door_tones[pp_door_dots[i]];
+    } else {
+        if (!pp.built) pp_build();
+        pp_view_from(&pp.at);
+        sh_draw();
+    }
     const char *what = "WALK WITH THE D-PAD", *does = "L1 R1 NEXT PLACE";
     if (pp.game != SH_NO_GAME) what = catalog_entry_name(pp.game), does = "A PICK IT UP   L1 R1 NEXT PLACE";
     else if (pp.spot >= 0) {
@@ -390,6 +422,7 @@ static void pp_draw_shop(void) {
         else if (s->kind != SH_AT_CONSOLE) what = pp_lib.label[s->kind];
         does = "A OPEN   L1 R1 NEXT PLACE";
     }
+    if (pp_at_door) what = pp_name(item_on_row(selection)), does = "A OPEN   L1 R1 NEXT PLACE";
     if (pending_launch.kind != PENDING_LAUNCH_NONE) what = pending_launch_name(&pending_launch);
     else if (selected_note()) what = selected_note();
     pp_upper(name, sizeof(name), what);
@@ -550,8 +583,12 @@ static void pp_compose(u64 now) {
         pp.at.pitch = pp.from.pitch + (pp.to.pitch - pp.from.pitch) * t;
         if (now >= pp.glide + PP_GLIDE_MS) pp.glide = 0U, pp.at = pp.to;
     }
-    if (pp_in_room()) pp_draw_shop();
-    else if (pp_in_list()) pp_draw_box(now);
+    if (pp_in_room()) {
+        pp_draw_shop();
+        return;
+    }
+    if (!pp.built) pp_build();
+    if (pp_in_list()) pp_draw_box(now);
     else pp_draw_card();
 }
 
@@ -564,7 +601,14 @@ static void pp_go(struct pp_pose to, int may, u64 now) {
     else pp.glide = 0U, pp.at = to;
 }
 
-static const struct pp_pose pp_door = {0.15f, 0.45f, -0.02f, 6.0f};
+static const struct pp_pose pp_door = {PP_DOOR_X, PP_DOOR_Z, PP_DOOR_YAW, PP_DOOR_PITCH};
+
+/* Before anything that looks or moves away from where the game began. */
+static void pp_leave_door(void) {
+    if (!pp_at_door) return;
+    pp_at_door = 0U;
+    pp_build();
+}
 
 static int look_frame(void) {
     u64 now = boot_ms();
@@ -572,8 +616,9 @@ static int look_frame(void) {
     if (!look_screen()) return 0;
     may = pp.seen && look_may_animate() && !saver && !menu_dim_level;
     room = pp_in_room();
-    if (!pp.seen) pp.me = pp.at = pp_door, pp.held = SH_NO_GAME, pp.spot = -1, pp.game = SH_NO_GAME;
-    if (room) pp_build();
+    if (!pp.seen) pp.me = pp.at = pp_door, pp.held = SH_NO_GAME, pp.spot = -1, pp.game = SH_NO_GAME, pp_at_door = 1U;
+    if (room && (!pp_at_door || pp.built)) pp_build();
+    else if (room) (void)0; /* the kept view, or pp_draw_shop builds */
     else if (!pp.built) pp_build(); /* started inside a list: the shop from what there is */
     int same = pp.seen && view == pp.view && menu_page == pp.page;
     if (!same) pp.reading = 0U, pp_shown_right = 0U;
@@ -582,8 +627,7 @@ static int look_frame(void) {
         /* from a list or a page, back to where the feet are */
         if (!same) {
             pp_go(pp.me, may, now);
-            pp_look_for();
-            pp_choose();
+            if (!pp_at_door) pp_look_for(), pp_choose();
         }
     } else if (pp_in_list() && (!same || pp.sel != selection)) {
         pp_go(pp_before_box(item_on_row(selection)), may, now);
@@ -601,9 +645,7 @@ static int look_frame(void) {
 static int look_startup(void) {
     if (!look_screen()) return 0;
     if (input_fd >= 0) return 1;
-    pp.me = pp.at = pp_door, pp.held = SH_NO_GAME, pp.spot = -1, pp.game = SH_NO_GAME;
-    pp_build();
-    pp_look_for();
+    pp.me = pp.at = pp_door, pp.held = SH_NO_GAME, pp.spot = -1, pp.game = SH_NO_GAME, pp_at_door = 1U;
     pp_draw_shop();
     pending_render_invalid = 0U;
     framebuffer_barrier();
@@ -658,6 +700,7 @@ static void pp_walk(u64 now) {
 }
 
 static void pp_start_walking(u64 now) {
+    pp_leave_door();
     if (!pp.walked) pp.walked = now - PP_MS;
     pp.glide = 0U, pp.at = pp.me;
     pp.next = now;
@@ -697,6 +740,7 @@ static int look_press(u32 code, int *redraw) {
         return 1;
     }
     if (code != BTN_EAST) return 0;
+    if (pp_at_door) return 0; /* the menu's own A: the row the price card names */
     if (pp.spot < 0 && pp.game == SH_NO_GAME) return 1; /* facing nothing */
     if (pp.spot >= 0 && sh_spot[pp.spot].kind != SH_AT_CONSOLE && pp.game == SH_NO_GAME) return 0;
     /* A console's shelves, or one box off them: its list of games. */
@@ -723,6 +767,7 @@ static int look_move(u32 code, int *direction, u32 *steps) {
         if (code != BTN_DPAD_UP && code != BTN_DPAD_DOWN && code != BTN_DPAD_LEFT && code != BTN_DPAD_RIGHT && !shoulder)
             return 0;
         *direction = 0, *steps = 0U;
+        if (shoulder) pp_leave_door();
         if (shoulder && sh_spots) {
             u32 spot = pp.spot < 0 ? 0U : (u32)pp.spot;
             if (pp.spot >= 0) spot = (spot + (code == H700_BTN_TR ? 1U : sh_spots - 1U)) % sh_spots;
@@ -793,6 +838,7 @@ static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
     timeout_ms = look_hold_timeout(now, timeout_ms);
     /* pictures wait while something moves: the loop sleeps until the next frame */
+    if (!pp_moving(now) && pp.seen && !pp.built && storage_ready) return 0U;
     if (!pp_moving(now)) return pp_waiting() < SH_CACHE || pp.redraw ? 0U : timeout_ms;
     wait = pp.next > now ? pp.next - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
@@ -808,6 +854,12 @@ static void look_service(void) {
         if (pp_in_room()) pp_walk(now);
         (void)sys_ioctl(fb_fd, PP_VSYNC, &unused);
         pp_frame(now);
+        return;
+    }
+    /* The card is read and nothing else waits: build behind the kept view,
+     * which stays the same dots. */
+    if (pp.seen && !pp.built && storage_ready) {
+        pp_build();
         return;
     }
     /* one picture each turn of the loop, so that a press never waits for them */
