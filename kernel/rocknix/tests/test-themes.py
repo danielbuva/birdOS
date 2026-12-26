@@ -856,6 +856,30 @@ class Themes(console.Handheld):
         again()
         self.assertFalse(retry.exists())
 
+    def test_a_rewrite_that_is_killed_is_tried_again(self):
+        put(self.data, t.HOME_SETTING, b"games")
+        card = self.home_card()
+        retry = self.data/t.HOME_RETRY
+
+        class Killed(BaseException):
+            pass
+
+        def run(again, killed):
+            card.work = self.root/"run"
+            with patch.object(h.card_map, "look", return_value=[]), patch.object(h, "check_loader"), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                if not killed:
+                    return t.update_home(card, again)
+                with patch.object(card, "change", side_effect=Killed), self.assertRaises(Killed):
+                    t.update_home(card, again)
+        run(False, True)
+        self.assertEqual(retry.read_bytes(), b"0\n")
+        run(True, True)
+        self.assertEqual(retry.read_bytes(), b"1\n")
+        run(True, False)
+        self.assertEqual(t.built_home(self.flash), b"games\n")
+        self.assertFalse(retry.exists())
+
     def test_the_start_rewrite_only_looks_at_the_card(self):
         put(self.data, t.HOME_SETTING, b"games")
         card = self.home_card()

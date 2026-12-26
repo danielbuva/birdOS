@@ -89,7 +89,8 @@ HOME, HOME_SETTING, HOME_TILES, HOME_FILE = "home-style", f"{STATE}/home-style",
 HOME_LIMIT = 4094  # What the menu reads (HOME_TEXT_MAX).
 # A release and, under it, the note its start's menu stopped with.
 HOME_REFUSED = f"{STATE}/home-refused"
-# The start could not be rewritten: the failed tries at a later start, so far.
+# The start is still to be rewritten: the tries at a later start, so far. Written
+# before each try and erased once it worked, so one that was cut off or killed counts.
 HOME_RETRY = f"{STATE}/home-retry"
 HOME_TRIES = 3  # Then only a change of Home asks again.
 # The tiles our menu has without a file, so a card that holds just these has no
@@ -814,8 +815,22 @@ def update_home(card, again=False):
     retry = card.data/HOME_RETRY
     card.work = card.work.parent/HOME_WORK
     try:
-        if not again:  # A change: a note refused before is tried once more.
-            u.erase([p for p in (retry, card.data/HOME_REFUSED) if os.path.lexists(p)])
+        tried = 0
+        if again and retry.is_file():
+            text = retry.read_bytes().strip()
+            tried = int(text)+1 if text.isdigit() else HOME_TRIES  # Damaged: the last.
+        if tried < HOME_TRIES:
+            with retry.open("wb") as f:
+                f.write(f"{tried}\n".encode())
+                f.flush()
+                os.fsync(f.fileno())
+        elif os.path.lexists(retry):
+            u.erase([retry])
+    except (OSError, ValueError) as error:
+        print(f"bird theme: no note of a later try: {error}", flush=True)
+    try:
+        if not again and os.path.lexists(card.data/HOME_REFUSED):  # A change: a refused note is tried once more.
+            u.erase([card.data/HOME_REFUSED])
         card.work.mkdir(parents=True, exist_ok=True)
         if built_home(card.flash) != home_note(card.data, card.running):
             u.require(card.charged(), "the battery is low")
@@ -828,17 +843,6 @@ def update_home(card, again=False):
     except (OSError, ValueError, KeyError, UnicodeError, StopIteration, zlib.error,
             subprocess.SubprocessError) as error:
         print(f"bird theme: Home is not in the start yet: {error}", flush=True)
-        try:
-            tried = 0
-            if again and retry.is_file():
-                text = retry.read_bytes().strip()
-                tried = int(text)+1 if text.isdigit() else HOME_TRIES  # Damaged: the last.
-            if tried < HOME_TRIES:
-                retry.write_bytes(f"{tried}\n".encode())
-            elif os.path.lexists(retry):
-                u.erase([retry])
-        except (OSError, ValueError):
-            pass
     finally:
         for folder in (card.work/"flash", card.work):
             with contextlib.suppress(OSError):
