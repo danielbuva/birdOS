@@ -116,7 +116,7 @@ only what the task needs:
 | RetroAchievements without Wi-Fi: rules, card, emulators, cost | [ACHIEVEMENTS](docs/ACHIEVEMENTS.md) |
 | Scraper: matching, the picture index, the files a frontend reads | [SCRAPER](docs/SCRAPER.md) |
 | A second SD card: its games, whose save it is, pulling it | [SECOND_CARD](docs/SECOND_CARD.md) |
-| Models of the start, saves, power, updates, emulators as parts, sound, music, a game's life, the converter, the loader, the split kernel, save states on a second card, filling a new card and the Vulkan driver's handover to the graphics chip, and `tools/model-marks.py`, which says when code they describe changed | [start](tools/start-model/README.md), [saves](tools/save-model/README.md), [power](tools/power-model/README.md), [updates](tools/update-model/README.md), [parts](tools/parts-model/README.md), [sound](tools/sound-model/README.md), [music](tools/music-model/README.md), [a game's life](tools/game-model/README.md), [converter](tools/converter-model/README.md), [loader](tools/loader-model/README.md), [split kernel](tools/kernel-split/model), [state backup](tools/backup-model/README.md), [first start](tools/grow-model/README.md), [graphics chip](tools/gpu-model/README.md) |
+| Models of the start, saves, power, updates, emulators as parts, sound, music, Wi-Fi, background jobs, a game's life, playtime, the converter, the loader, the split kernel, save states on a second card, filling a new card and the Vulkan driver's handover to the graphics chip, and `tools/model-marks.py`, which says when code they describe changed | [start](tools/start-model/README.md), [saves](tools/save-model/README.md), [power](tools/power-model/README.md), [updates](tools/update-model/README.md), [parts](tools/parts-model/README.md), [sound](tools/sound-model/README.md), [music](tools/music-model/README.md), [Wi-Fi](tools/wifi-model/README.md), [background jobs](tools/jobs-model/README.md), [a game's life](tools/game-model/README.md), [playtime](tools/playtime-model/README.md), [converter](tools/converter-model/README.md), [loader](tools/loader-model/README.md), [split kernel](tools/kernel-split/model), [state backup](tools/backup-model/README.md), [first start](tools/grow-model/README.md), [graphics chip](tools/gpu-model/README.md) |
 | Can a save be lost: model, exFAT power-cut test, all-night run on a handheld | [tools/save-model](tools/save-model/README.md) |
 | Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
@@ -175,6 +175,7 @@ only what the task needs:
 | Threads in play: cores, priority, what wakes them | [SCHEDULING](docs/SCHEDULING.md) |
 | One press from the button to the picture and the sound: every stage, what can go, ranked, and the film that would settle it | [PRESS_PATH](docs/PRESS_PATH.md) |
 | Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |
+| Menu + X: the D-pad as the left stick, for games on a handheld without sticks | [DPAD_STICK](docs/DPAD_STICK.md) |
 | Press to light on each display path, and the kiosk's commit timing | [frame latency](docs/FRAME_LATENCY.md) |
 | A game shown row by row just ahead of the panel's light: what it gains, the rule that keeps a late row off the screen, the changed cores, a kit for a unit (study and lab, in no build) | [AHEAD_OF_LIGHT](docs/AHEAD_OF_LIGHT.md), [lab](tools/a53/ahead/README.md) |
 | From a program to the panel: every copy and redraw, and what can go | [FRAME_PATH](docs/FRAME_PATH.md) |
@@ -183,7 +184,8 @@ only what the task needs:
 | Is a newer Mesa worth it on the Mali-G31? | [MESA](docs/MESA.md) |
 | How a picture gets from a program to the GPU, and the shorter way (off) | [MESA_UPLOAD](docs/MESA_UPLOAD.md) |
 | The graphics driver built from counts of real drawing: numbers, the switch (off), new counts | [MESA_COUNTED](docs/MESA_COUNTED.md) |
-| Eight drawing faults of the graphics driver, repaired (off), with a picture test for each | [MESA_REPAIRS](docs/MESA_REPAIRS.md) |
+| Nine faults of the graphics driver, repaired (off), with a picture test for each | [MESA_REPAIRS](docs/MESA_REPAIRS.md) |
+| The first time a picture needs a new shader: less waiting in the driver (off) | [MESA_FIRST](docs/MESA_FIRST.md) |
 | Software games on the display plane, without the GPU (experiment) | [PLANE_DISPLAY](docs/PLANE_DISPLAY.md) |
 | Films on the H700 video decoder (experiment) | [VIDEO_DECODE](docs/VIDEO_DECODE.md) |
 | How the Cortex-A53 runs code: pairing, delays, branches, caches, and what it changed | [CORTEX_A53](docs/CORTEX_A53.md) |

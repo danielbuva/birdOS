@@ -3,7 +3,7 @@ id	lovebird
 number	1
 version	0.1
 name	Lovebird
-about	Two panels: what is chosen above, little doors below
+about	Two-panel layout
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

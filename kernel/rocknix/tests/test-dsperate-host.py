@@ -131,7 +131,7 @@ with tempfile.TemporaryDirectory(prefix="bird-dsperate.") as tmp:
     assert first == ["row\tsave\tSAVE STATE\t9\tk<\tTHIS SLOT IS EMPTY", "row\tload\tLOAD STATE\t9\tk<x\tNOTHING SAVED HERE",
                      "row\treset\tRESTART GAME\t\t!\tUNSAVED PROGRESS WILL BE LOST",
                      "row\tsettings\tALL SETTINGS\t\t\tPICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS"], first
-    assert second[:2] == ["row\tsave\tSAVE STATE\t0\tk<\tREPLACES THE ONE SAVED 2 MIN AGO",
+    assert second[:2] == ["row\tsave\tSAVE STATE\t0\tk<\tREPLACES THE CURRENT SAVE 2 MIN AGO",
                           "row\tload\tLOAD STATE\t0\tk<\tSAVED 2 MIN AGO"], second
     print("ok - the menu's rows, another place, and what was picked")
 

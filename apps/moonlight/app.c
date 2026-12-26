@@ -29,7 +29,7 @@
 #define NOTICE_H 34
 
 enum { W_WIFI, W_FIND, W_JOB, WATCHED };
-enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI };
+enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI, NET_OFF };
 
 static struct pollfd watched[WATCHED];
 static enum net net = NET_JOINING;
@@ -99,7 +99,7 @@ static void end_child(struct child *c, int signal)
 static struct { int picture, controls, details; } set;
 static const struct { const char *name; int kbps; } pictures[] = {
     { "NORMAL", 6000 }, { "SHARP", 12000 }, { "LIGHT", 3000 } };
-static const char *const control_names[CONTROLS] = { "BY LETTER", "BY PLACE", "RACING" };
+static const char *const control_names[CONTROLS] = { "BY LABEL", "BY POSITION", "RACING" };
 
 static void settings(bool save)
 {
@@ -232,7 +232,7 @@ static void wifi_ready(void)
         wifi.pid = 0;
         close(wifi.out);
         wifi.out = watched[W_WIFI].fd = -1;
-        net = code == 69 ? NET_NO_WIFI : code == 75 ? NET_FAILED : code == 78 ? NET_NONE_SAVED : NET_UP;
+        net = code == 69 ? NET_NO_WIFI : code == 77 ? NET_OFF : code == 75 ? NET_FAILED : code == 78 ? NET_NONE_SAVED : NET_UP;
     }
     if (net == NET_UP && finder.pid <= 0)
         look(false);
@@ -381,7 +381,8 @@ static const char *net_text(void)
     return net == NET_JOINING ? "Joining Wi-Fi..." :
            net == NET_NONE_SAVED ? "Set up Wi-Fi in Manage > Network > Wi-Fi" :
            net == NET_FAILED ? "Couldn't join Wi-Fi. X tries again" :
-           net == NET_NO_WIFI ? "This system has no Wi-Fi" : NULL;
+           net == NET_NO_WIFI ? "This system has no Wi-Fi" :
+           net == NET_OFF ? "Wi-Fi is off" : NULL;
 }
 
 /* False: the person left with the exit chord. */
@@ -395,16 +396,16 @@ static const char *trouble(const char *what)
 {
     int stage = 0, error = 0;
     if (!strncmp(what, "failed connect", 14))
-        return "The PC doesn't answer. Is it awake, and is Sunshine running?";
+        return "The PC isn't responding. Make sure it's on and Sunshine is running.";
     if (!strncmp(what, "failed app", 10))
-        return "That game isn't on the PC any more. Reloading the list.";
+        return "That game isn't on the PC anymore. Reloading the list.";
     if (!strncmp(what, "failed start", 12))
-        return "The PC couldn't start it. Look at the PC's own screen: it may ask something.";
+        return "The PC couldn't start the game. Check the PC's screen for a message.";
     if (sscanf(what, "failed stream %d %d", &stage, &error) == 2)
-        return "The PC answered, but the stream didn't come through. Allow Sunshine in the PC's firewall.";
+        return "Connected to the PC, but no stream arrived. Allow Sunshine in the PC's firewall.";
     if (sscanf(what, "ended %d", &error) == 1 && error)
-        return error == -100 ? "No picture arrived. Allow Sunshine in the PC's firewall." :
-               error == -103 ? "The PC refuses to show protected content." :
+        return error == -100 ? "No video received. Allow Sunshine in the PC's firewall." :
+               error == -103 ? "The PC can't stream protected content." :
                "The connection was lost. Press A on the game to resume.";
     return NULL;
 }
@@ -426,7 +427,7 @@ static bool pair(struct pc *pc)
     char local[64];
     snprintf(local, sizeof(local), "https://localhost:%d/pin", pc->port + 1);
     y = kit_text_wrap(50, y + 6, 410, 2, KIT_ACTIVE, local);
-    y = kit_text_wrap(50, y + 6, 410, 2, KIT_TEXT, "Your browser will warn you once, which is normal for your own PC. Then pick this handheld and type:");
+    y = kit_text_wrap(50, y + 6, 410, 2, KIT_TEXT, "Your browser will show a warning once. This is normal. Then select this handheld and enter:");
     kit_text(50, y + 20, 8, KIT_ACTIVE, pin);
     kit_qr(480, 80, 200, link);
     kit_text_wrap(480, 290, 220, 2, KIT_QUIET, "Or do it on your phone");
@@ -550,7 +551,7 @@ static void watch_stream(char *result, size_t size)
     kit_close();
     catch_leave();
     wifi_power_save(false);
-    notice("START + SELECT + L1 + R1 LEAVES");
+    notice("PRESS START + SELECT + L1 + R1 TO EXIT");
     for (;;) {
         struct pollfd file = { job.fd, POLLIN, 0 };
         char *line;
@@ -738,8 +739,8 @@ static bool pc_screen(struct pc *pc)
             if (rows.count)
                 kit_list_draw(&rows);
             const char *text = net_text();
-            kit_status(text ? text : !pc->answers ? (*pc->mac ? "Asleep? Press A to wake it" : "Looking for the PC...") :
-                       !pc->apps ? "Reading its games..." : "");
+            kit_status(text ? text : !pc->answers ? (*pc->mac ? "PC asleep? Press A to wake it" : "Looking for the PC...") :
+                       !pc->apps ? "Loading games..." : "");
             kit_help(running(pc) ? "A PLAY   X CLOSE THE GAME   B BACK" : "A PLAY   B BACK");
             redraw = false;
         }
@@ -806,7 +807,7 @@ static bool pc_screen(struct pc *pc)
                 snprintf(text, sizeof(text), "%s is running on the PC. What isn't saved there is lost.", busy->name);
                 if (kit_confirm("CLOSE THE GAME?", text, "CLOSE IT", "KEEP IT")) {
                     if (!close_game(pc))
-                        say("STILL RUNNING", "The PC didn't close it.");
+                        say("STILL RUNNING", "The PC couldn't close the game.");
                     else if (e.code == KIT_A && !play(pc, app.name))
                         return false;
                 }
@@ -847,11 +848,11 @@ static bool help(void)
     kit_page("HELP");
     int y = 70;
     static const char *const text[] = {
-        "Put Sunshine on your PC. It is free, and this finds it by itself when both are on the same network.",
+        "Install Sunshine on your PC (free). PCs on the same network are found automatically.",
         "START + SELECT + L1 + R1 leaves the stream. The game keeps running on the PC until you close it here.",
-        "Hold START for a second: the left stick becomes a mouse, A clicks. Again to go back.",
-        "BUTTONS: BY LETTER, A is A. BY PLACE, the bottom button is A as on an Xbox pad. RACING, the right stick is gas and brake.",
-        "A cable from the PC to the router, and 5 GHz Wi-Fi here, do more against delay than any setting.",
+        "Hold START for a second to use the left stick as a mouse and A to click. Hold it again to switch back.",
+        "BUTTONS: BY LABEL matches the letters. BY POSITION makes the bottom button A, like an Xbox controller. RACING uses the right stick for gas and brake.",
+        "For the least delay, connect the PC to the router with a cable and use 5 GHz Wi-Fi on the handheld.",
     };
     for (size_t i = 0; i < sizeof(text) / sizeof(*text); i++)
         y = kit_text_wrap(50, y, 620, 2, KIT_TEXT, text[i]) + 10;
@@ -914,8 +915,8 @@ int main(void)
             kit_list_draw(&rows);
             const char *text = net_text();
             kit_status(text ? text : count ? "" : none ? "No PC found. Is Sunshine running on it?" : "Looking for your PC...");
-            kit_help(rows.selected < count && list[rows.selected].known ? "A OPEN   X LOOK AGAIN   Y FORGET   B LEAVE" :
-                     "A OPEN   X LOOK AGAIN   B LEAVE");
+            kit_help(rows.selected < count && list[rows.selected].known ? "A OPEN   X REFRESH   Y FORGET   B EXIT" :
+                     "A OPEN   X REFRESH   B EXIT");
             redraw = false;
         }
         struct kit_event e = kit_wait_press(-1);
@@ -926,8 +927,8 @@ int main(void)
             continue;
         }
         if (kit_list_event(&rows, e)) {
-            kit_help(rows.selected < count && list[rows.selected].known ? "A OPEN   X LOOK AGAIN   Y FORGET   B LEAVE" :
-                     "A OPEN   X LOOK AGAIN   B LEAVE");
+            kit_help(rows.selected < count && list[rows.selected].known ? "A OPEN   X REFRESH   Y FORGET   B EXIT" :
+                     "A OPEN   X REFRESH   B EXIT");
             continue;
         }
         if (e.type != KIT_PRESS)
@@ -941,7 +942,7 @@ int main(void)
             } else
                 look(true);
         } else if (e.code == KIT_Y && pc && pc->known) {
-            if (kit_confirm("FORGET THIS PC?", "It needs a new code to play from it again.", "FORGET", "KEEP")) {
+            if (kit_confirm("FORGET THIS PC?", "A new code is needed to connect again.", "FORGET", "KEEP")) {
                 if (pc->answers && run(pc, "unpair", NULL, NULL)) {
                     for (int i = 0; i < 20 && watched[W_JOB].fd >= 0; i++)
                         kit_wait(100);

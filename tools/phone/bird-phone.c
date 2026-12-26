@@ -31,6 +31,9 @@
 #ifndef PHONE_RUN
 #define PHONE_RUN "/run/bird/wifi-jobs"
 #endif
+#ifndef PHONE_OFF
+#define PHONE_OFF "/storage/bird-data/Bird/state/wifi-off"
+#endif
 #ifndef PHONE_NETWORK
 #define PHONE_NETWORK "/flash/bird/bird-network.sh"
 #endif
@@ -352,6 +355,8 @@ static int online(void)
         return 0;
     if (access(PHONE_MANAGER, X_OK))
         return ONLINE_NO_WIFI;
+    if (!access(PHONE_OFF, F_OK))
+        return ONLINE_OFF;
     if (!saved_network(NULL, NULL))
         return ONLINE_NO_NETWORK;
     if (!open_run())

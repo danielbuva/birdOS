@@ -58,7 +58,7 @@ static bool from_phone(int s, char value[2][200])
     if (!file)
         return false;
     fprintf(file, "title\t%s\nnote\t%s\n", sources[s].label,
-            s == S_IGDB ? "Make a Client ID and a Client Secret at dev.twitch.tv" : "Your key is in your SteamGridDB preferences");
+            s == S_IGDB ? "Create a Client ID and a Client Secret at dev.twitch.tv" : "Your key is in your SteamGridDB preferences");
     if (s == S_IGDB)
         fprintf(file, "text\ta\tClient ID\t\nsecret\tb\tClient Secret\n");
     else
@@ -158,9 +158,9 @@ static bool sources_page(void)
             kit_page("SOURCES");
         fresh = false;
         kit_list_draw(&l);
-        kit_status(sources[s].not_yet ? "This one can't be used yet." :
-                   s == S_ARCADE ? "Arcade games only. By motoschifo, adb.arcadeitalia.net" : "Sources are tried from the top.");
-        kit_help(moving >= 0 ? "A PUT IT HERE   B CANCEL" : sources[s].not_yet ? "X MOVE   B BACK"
+        kit_status(sources[s].not_yet ? "This source isn't available yet." :
+                   s == S_ARCADE ? "Arcade games only. By motoschifo, adb.arcadeitalia.net" : "Sources are searched from top to bottom.");
+        kit_help(moving >= 0 ? "A PLACE HERE   B CANCEL" : sources[s].not_yet ? "X MOVE   B BACK"
                  : sources[s].key[0] ? "A SIGN IN   X MOVE   Y ON/OFF   B BACK" : "A MOVE   Y ON/OFF   B BACK");
         struct kit_event e = kit_wait_press(-1);
         if (e.type == KIT_QUIT)

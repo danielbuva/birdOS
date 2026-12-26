@@ -3,7 +3,7 @@ id	remote-access
 number	1
 version	1.0
 name	Remote access
-about	Reach the card from a computer over SSH
+about	Access the SD card over SSH and SFTP
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/remote

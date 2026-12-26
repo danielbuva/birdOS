@@ -106,21 +106,51 @@ static void add(const char *id, const char *label, const char *value, const char
     snprintf(r->note, sizeof(r->note), "%s", note);
 }
 
+/* The D-pad as the left stick (docs/DPAD_STICK.md). While this menu has the
+ * buttons the pad driver reports them as ever, so the mode needs no change here. */
+#define DPAD_STICK (getenv("MENU_DPAD") ? getenv("MENU_DPAD") : \
+                    "/sys/devices/platform/rocknix-singleadc-joypad/dpad_stick")
+
+/* 0 or 1, or -1 where the kernel has no such thing. */
+static int dpad_stick(void)
+{
+    char c = 0;
+    int fd = open(DPAD_STICK, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    ssize_t n = read(fd, &c, 1);
+    close(fd);
+    return n == 1 ? c == '1' : -1;
+}
+
+static void change_dpad(void)
+{
+    int on = dpad_stick();
+    int fd = open(DPAD_STICK, O_WRONLY | O_CLOEXEC);
+    if (fd < 0)
+        return;
+    (void)!write(fd, on == 1 ? "0\n" : "1\n", 2);
+    close(fd);
+}
+
 /* What this program can do by itself, below the host's rows. */
 static void own_rows(void)
 {
     count = theirs;
+    int stick = dpad_stick();
+    if (stick >= 0)
+        add("dpad", "D-PAD", stick ? "LEFT STICK" : "BUTTONS", "k<", "GAME SHORTCUT: MENU + X");
     if (!access(MENU_CLIP_RING, F_OK))
-        add("clip", "SAVE LAST 30 SECONDS", "", "k", "AS A FILM IN WATCH");
+        add("clip", "SAVE LAST 30 SECONDS", "", "k", "SAVES A VIDEO TO WATCH");
 #if HAS_GUIDE
     bool there = *game && guide_has(game);
     if (*game)
         add("guide", there ? "GUIDE" : "DOWNLOAD GUIDE", "", "k",
-            there ? "MENU + Y OPENS IT FROM THE GAME" : "FINDS ONE OVER WI-FI");
+            there ? "PRESS MENU + Y TO OPEN IT IN GAME" : "SEARCHES ONLINE");
 #endif
 #if HAS_NOTES
     if (*game)
-        add("notes", "NOTES", "", "k", notes_has(game) ? "WHAT YOU WROTE ABOUT THIS GAME" : "");
+        add("notes", "NOTES", "", "k", notes_has(game) ? "YOUR NOTES FOR THIS GAME" : "");
 #endif
 #if HAS_PATCHES
     if (*game && patches_has(game))     /* a list or a patch is on the card */
@@ -258,7 +288,7 @@ static void draw_row(int i)
     if (*value && !ask)
         kit_text_right(right - 12, y + 5, 3, on ? KIT_ACTIVE_TEXT : KIT_QUIET, value);
     kit_text_cut(left + 12, y + 5, right - left - 24 - (ask ? 0 : kit_text_width(value, 3)), 3,
-                 text, ask ? "A AGAIN TO DO IT" : r->label);
+                 text, ask ? "PRESS A AGAIN TO CONFIRM" : r->label);
 }
 
 /* The D-pad, small: a cross, with the middle marked. */
@@ -501,7 +531,12 @@ int main(void)
             move(first || selected > 0 ? -1 : 0);
         else if (e.code == KIT_DOWN || e.code == KIT_STICK_DOWN)
             move(first || selected < count - 1 ? 1 : 0);
-        else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT) && has(r, MENU_VALUES)) {
+        else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT || (first && e.code == KIT_A)) &&
+                 !strcmp(r->id, "dpad")) {
+            change_dpad();
+            own_rows();
+            draw();
+        } else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT) && has(r, MENU_VALUES)) {
             say(e.code == KIT_LEFT ? "left" : "right", r->id);
             if (!gone && listen_to_host())
                 draw();
@@ -540,7 +575,7 @@ int main(void)
             if (!strcmp(r->id, "clip")) {
                 bool ok = save_clip();
                 snprintf(rows[selected].note, sizeof(rows[selected].note), "%s",
-                         ok ? "SAVED" : "IT COULD NOT BE SAVED");
+                         ok ? "SAVED" : "COULDN'T SAVE");
                 draw_note();
                 continue;
             }

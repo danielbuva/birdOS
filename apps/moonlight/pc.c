@@ -643,8 +643,8 @@ const char *const verdict_text[] = {
     [WIFI_WEAK] = "WEAK WI-FI. MOVE CLOSER TO THE ROUTER",
     [WIFI_CROWDED] = "2.4 GHZ WI-FI IS CROWDED. TRY 5 GHZ",
     [WIFI_SLOW] = "SLOW NETWORK. IS THE PC ON A CABLE?",
-    [PC_SLOW] = "THE PC IS SLOW TO SEND ITS PICTURE",
-    [DECODER_SLOW] = "TOO MUCH FOR THE HANDHELD. TRY A LIGHTER PICTURE",
+    [PC_SLOW] = "THE PC IS SLOW. CLOSE OTHER APPS ON IT",
+    [DECODER_SLOW] = "TOO DEMANDING. TRY A LOWER PICTURE QUALITY",
 };
 
 enum verdict judge(struct judge *j, const struct second *s, int dbm, int mhz, int fps)

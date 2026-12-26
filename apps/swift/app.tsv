@@ -3,7 +3,7 @@ id	swift
 number	1
 version	0.1
 name	Swift
-about	Stickers, comic covers and a wall of your own
+about	Sticker and comic book design
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

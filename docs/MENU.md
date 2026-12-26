@@ -123,6 +123,12 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 - **Cost:** nothing while closed. Opening copies the screen once (720 x 480 read from the framebuffer; not timed on a
   unit). The menu program is 3.7 KB larger in both copies, about 1.6 KB compressed: an estimated 0.07 ms of each start.
 
+## The top bar
+
+The plain menu shows the battery and, while joined to a network, a Wi-Fi mark beside it. The marks are one list and one
+drawing function ([bird-marks.h](../launcher/bird-marks.h)); a look may define `LOOK_DRAWS_MARKS` and draw them its own
+way. Looks draw their own corner and show no mark yet. Choosing what the bar shows is not built.
+
 ## The level bar
 
 Volume and brightness, our own, everywhere. Written and run on a computer, **on no unit**.

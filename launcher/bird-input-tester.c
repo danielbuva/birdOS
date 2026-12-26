@@ -1399,13 +1399,13 @@ static void draw_report_result(const char *name) {
     rectangle(88, 130, 544, 176, panel);
     if (saved) {
         draw_text(108, 150, "REPORT SAVED", 3, paper);
-        draw_text(108, 196, "ON THE BIRD-DATA DRIVE AS", 2, paper);
+        draw_text(108, 196, "SAVED TO THE BIRD-DATA DRIVE AS", 2, paper);
         draw_text(108, 226, path, 3, paper);
-        draw_text(108, 272, "NO GAME OR NETWORK NAMES IN IT", 2, paper);
+        draw_text(108, 272, "IT HAS NO GAME OR NETWORK NAMES", 2, paper);
     } else {
         draw_text(108, 150, "REPORT NOT SAVED", 3, paper);
         draw_text(108, 196, "COULDN'T WRITE TO THE CARD", 2, paper);
-        draw_text(108, 226, "CHECK THAT BIRD-DATA HAS SPACE", 2, paper);
+        draw_text(108, 226, "CHECK THAT BIRD-DATA HAS FREE SPACE", 2, paper);
     }
     draw_text(108, 405, "A OR B BACK", 2, paper);
 #ifndef BIRD_HOST_TEST
@@ -1432,7 +1432,7 @@ static void draw_part_result(const char *title, int damaged) {
         if (strings_equal(title, "SAVE IMPORT"))
             draw_text(108, 226, "ADD IT WITH AN UPDATE", 2, paper);
         else
-            draw_text(108, 226, "ADD IT IN MANAGE, SOFTWARE", 2, paper);
+            draw_text(108, 226, "ADD IT IN MANAGE > SOFTWARE", 2, paper);
     }
     draw_text(108, 405, "A OR B BACK", 2, paper);
 #ifndef BIRD_HOST_TEST
@@ -1546,7 +1546,7 @@ static void draw_battery_settings(const struct battery_settings *settings,
         const char *value = !available ? "--" :
             (row == 0 ? percent : (settings->passthrough ? "ON" : "OFF"));
         rectangle(88, y, 544, 60, row == selected ? paper : panel);
-        draw_text(108, y + 19, row == 0 ? "CHARGE LIMIT" : "USB PASSTHROUGH", 3, ink);
+        draw_text(108, y + 19, row == 0 ? "CHARGE LIMIT" : "BYPASS CHARGE", 3, ink);
         draw_text(608 - 18 * words_length(value), y + 19, value, 3, ink);
     }
     rectangle(88, 319, 544, 48, panel);
@@ -1575,7 +1575,7 @@ static void battery_application(void) {
         draw_text(108, 70, "TOOLS / BATTERY", 3, 0x00240a12U);
         draw_text(108, 405, help, 2, 0x00efe2d9U);
         draw_battery_settings(&settings, selected, available,
-                              available ? "LIMIT APPLIES WHEN PASSTHROUGH IS OFF"
+                              available ? "LIMIT APPLIES WHEN BYPASS CHARGE IS OFF"
                                         : "BATTERY SERVICE UNAVAILABLE");
         for (;;) {
             struct input_event event;

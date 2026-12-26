@@ -15,10 +15,16 @@ test "core, first boot" { assert safe("first boot", .{ play: core_set(), press: 
 // All of it at once no longer fits in memory, so twice: every service with a
 // power off, and with a press everything a game can wait for. The script's
 // game is left to the core.
-test "whole table, no press" {
-    let r = plain(boot_set())
+// Nobody waits for the second card or for Wi-Fi, so one of them at a time.
+test "whole table but Wi-Fi, no press" {
+    let r = plain(boot_set() & ~bit(BIRD_WIFI))
     r.press = false
-    assert safe("whole table", r)
+    assert safe("whole table but Wi-Fi", r)
+}
+test "whole table but the second card, no press" {
+    let r = plain(boot_set() & ~bit(BIRD_SECOND_CARD))
+    r.press = false
+    assert safe("whole table but the second card", r)
 }
 test "whole table but what runs after applications, a press" {
     let r = plain(boot_set() & ~late_set())
