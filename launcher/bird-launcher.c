@@ -8700,14 +8700,16 @@ static __attribute__((noinline, minsize)) void take_last_game(void) {
     open_at_start(item);
 }
 
-/* Whether this start goes dark (docs/CHARGER_START.md): the cable alone made it,
- * the row is off, it is no restart after such a start, and no TV shows the
- * picture. */
+/* Whether this start goes dark (docs/CHARGER_START.md): the row is off, the
+ * cable alone made it, it is no restart after such a start, and no TV shows the
+ * picture. The row is asked first: with it on, nothing asks the power chip
+ * before a waiting game opens. */
 static __attribute__((noinline, minsize)) int charger_goes_dark(void) {
     char text[48];
-    long n = read_small_file(CHARGER_START_REASON, text, sizeof(text));
-    if (!charger_reason(text, n)) return 0;
+    long n;
     if (read_setting(SETTING_PLUG_IN) != PLUG_IN_DARK) return 0;
+    n = read_small_file(CHARGER_START_REASON, text, sizeof(text));
+    if (!charger_reason(text, n)) return 0;
     if (read_small_file(CHARGER_START_MARK, text, sizeof(text)) > 0) return 0;
     n = read_small_file("/sys/module/bird_tv/parameters/picture", text, sizeof(text));
     return n <= 0 || text[0] != 'c';

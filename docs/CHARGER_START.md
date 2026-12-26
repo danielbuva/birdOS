@@ -83,8 +83,8 @@ running. A press on Power during the picture brings the menu and goes no further
 
 **Telling it apart costs an ordinary start nothing before the menu.** The cause is one register read. `bird-crashlog`
 already makes it once after the menu; `bird-powerstate` makes the same read, also after the menu, and reads the setting
-only when the cable made the start. The menu asks only when there is a game to go back to, and then looks for the
-setting, the mark and a TV too. The menu's program grows by about 0.4 KB (clang 18; the row and the compiled-in code).
+only when the cable made the start. The menu asks only when there is a game to go back to: it looks for the setting
+first, and only with OFF does it read the chip, then the mark and a TV. The menu's program grows by about 0.4 KB (clang 18; the row and the compiled-in code).
 
 **The mark** is there because the chip keeps the cause through a restart. A restart after a charger start finds it and
 starts as usual. So does the start after one that fell over, was forced off or lost the battery: **one failed charger
