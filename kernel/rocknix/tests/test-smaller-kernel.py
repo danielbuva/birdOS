@@ -76,4 +76,16 @@ for path in sorted(TRIM.glob("expected/tier*.config")):
 for stays in ("CRYPTO_USER_API_HASH", "FUSE_FS", "CUSE", "SND_SEQUENCER", "HID", "SQUASHFS", "OVERLAY_FS", "EXFAT_FS", "VFAT_FS",
               "EXT4_FS", "KEYS", "CRYPTO_SHA256", "PACKET", "UNIX", "INET"):
     assert stays not in changes, stays
-print("ok - a smaller kernel: ten switches, all off, and nothing a start needs becomes a module")
+
+# unused_parts_off leaves out for good, so it names every option and may take none that a feature of ours needs.
+assert re.findall(r"^unused_parts_off=(.*)$", RECIPE, re.M) == ["0"]
+step = RECIPE.split('if [ "$unused_parts_off" = 1 ]; then', 1)[1].split("\nfi\n", 1)[0]
+assert "bird-unused.config" in step and "expected/unused-parts.txt" in step
+off = re.findall(r"^# CONFIG_(\w+) is not set$", (TRIM / "bird-unused.config").read_text(), re.M)
+listed = [line for line in (TRIM / "expected/unused-parts.txt").read_text().splitlines() if not line.startswith("#")]
+assert listed == sorted(set(listed)) and set(off) <= set(listed) and len(off) == len(set(off))
+for stays in ("USB_CONFIGFS_NCM", "USB_CONFIGFS_MASS_STORAGE", "USB_F_NCM", "USB_F_MASS_STORAGE", "GPIO_CDEV", "IOMMU_IO_PGTABLE_LPAE",
+              "PWM_SUN20I", "BACKLIGHT_PWM", "LEDS_GPIO", "LEDS_USER", "MMC_SUNXI", "PWRSEQ_SIMPLE", "NET_SCHED", "INOTIFY_USER", "PERF_EVENTS",
+              "DRM_DW_HDMI", "SND_SOC_HDMI_CODEC", "VT", "SECCOMP"):
+    assert stays not in listed, stays
+print("ok - a smaller kernel: the switches stand as decided, and nothing a start or a feature needs goes")

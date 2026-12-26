@@ -527,7 +527,7 @@ Owed: the complete guest, then eight starts each way from memory on A, a game's 
 ## Bytes before the menu
 
 Every start reads the whole kernel before the menu: 42 ms for each packed MB at 23.8 MB/s. Written on
-2026-12-26, three switches in [kernel.sh](../tools/system/kernel.sh). `a53_plain` and `drop_unreached` are **on for build 23, on no unit yet**, `on_demand` is off. Each needs the modules of its
+2026-12-26, four switches in [kernel.sh](../tools/system/kernel.sh). `a53_plain` and `drop_unreached` are **on for build 23, on no unit yet**, `on_demand` and `unused_parts_off` are off. Each needs the modules of its
 own build. Counted on top of `small_parts`, `nameless`, `unused_calls_off` and `only_a53`, packed with `branch.py` and zstd 19:
 
 | Kernel | Packed bytes | Less | Card time (E) |
@@ -565,12 +565,36 @@ These stay in the kernel, although a start doesn't need them: FUSE and CUSE, the
 lists them, and hashes for programs, because the early check of a release asks the kernel for them. Nor does anything move that iwd and
 bluetoothd ask the kernel for: AES, GHASH, MD4 and ciphers for programs (12 KB packed, 0.5 ms). A Wi-Fi login must not wait for a module.
 
+**`unused_parts_off`** ([list](../kernel/rocknix/trim/bird-unused.config), [every option it changes](../kernel/rocknix/trim/expected/unused-parts.txt)), written
+2026-12-26, off, for the build after 23. It leaves out for good what nothing on this handheld can use. On build 23's kernel the card's file goes from 4,181,745 to
+4,022,223 bytes: **159,522 less, 6.7 ms (E)**, and 0.4 MB of RAM. No module goes. What each cut takes away, looked for in build 18's 9,374 system files, our own programs and the board's
+device tree:
+
+| Out | Who would miss it |
+| --- | --- |
+| ethtool's second interface (netlink). The first, `ioctl`, stays | Only NetworkManager knows it, for settings of wired cards that nobody can make here |
+| Sorting packets by rules (`tc filter`, `tc action`) | NetworkManager for settings nobody can make here. No `tc` is on the card |
+| A network set up from the boot line (`ip=`) | A handheld without a card |
+| The TV's remote over HDMI (CEC). Our HDMI driver is built without it already | [Left out on purpose](HDMI.md#left-out-on-purpose) |
+| The handheld as another kind of USB network card (ECM, EEM, RNDIS) or as a USB device a program makes up (FunctionFS) | Nobody: the cable link is NCM and card mode a drive, and both stay |
+| Watching a whole file system (fanotify) | Nobody. inotify stays |
+| The chip's own address translator, and the page tables of 32-bit ones | No device of our tree is behind it. The graphics chip has its own, which stays |
+| Drivers for chips on other boards: EEPROMs, switches for signals, another PWM block, the message box to a second processor, SPMI, eMMC helpers, an LED behind a regulator, a backlight on a pin | Hardware nobody can plug in |
+| Ten ways for a light to blink by itself (network, processor, pattern and so on). Steady, `timer`, `heartbeat` and the card's own stay | Nobody: ours only switch the two lights on and off |
+| Reading a sensor as a stream, a processor trace, turning the text console around, the penguin | Nobody |
+
+`uleds` stays, though nobody uses it: without it five other files in `/dev` get another number. `perf` (52 KB packed) stays for our own measuring, and the text console because
+programs look for `/dev/tty0`.
+**Owed:** A, and `tools/cloud/check-tv.py` once `tv_out` and this are on together.
+
 **Checked in the emulator (2026-12-26):** every device keeps its number in three starts each at three bus speeds. Complete starts to applications ready, each kernel with its own
 modules, against today's kernel with its 9,287 names in `/sys` and `/dev`: the same numbers, the same 72 voltages and charger values, no new error line, no new name.
 
 - `nameless`, `unused_calls_off`, `only_a53`, `a53_plain` and `drop_unreached`: 40 names less. They are the two doors that are closed (`/sys/fs/bpf`, FUSE's setting for
   io_uring, eight settings of a lock only BPF uses), a driver for an interrupt controller we don't have, and each module's `sections` and `notes`, which are for debuggers. Nothing
   of ours reads them.
+- `unused_parts_off` on top of build 23's: 113 names less, all of the drivers and doors above, the same 72 values, and one number that moves: `/dev/watchdog0` gets another major number
+  because CEC no longer takes one. Linux hands it out at each start and nothing of ours names it.
 - With `on_demand` too: 255 names less, all of parts that come as modules now. Before applications are ready Linux loads only the USB host drivers, as today.
 
 **Owed:** A.

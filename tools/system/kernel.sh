@@ -595,6 +595,19 @@ if [ "$on_demand" = 1 ]; then
     scripts/diffconfig .config.before .config | sed -E 's/^-([^ ]+) (.*)/\1 \2 -> gone/; s/^ //; s/ -> / /; s/ /\t/g' | LC_ALL=C sort |
         diff <(grep -v '^#' /integration/trim/expected/on-demand.tsv) -
 fi
+# Parts that nothing on this handheld can use: hardware the board doesn't have and doors no program opens. Off, see
+# docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu.
+unused_parts_off=0
+if [ "$unused_parts_off" = 1 ]; then
+    cp .config .config.before
+    scripts/kconfig/merge_config.sh -m .config /integration/trim/bird-unused.config
+    make olddefconfig
+    ! grep -E "^($(sed -n 's/^# \(CONFIG_[A-Z0-9_]*\) is not set$/\1/p' /integration/trim/bird-unused.config | paste -sd'|'))=" .config
+    # Nothing else may go with them. on_demand has taken some already, so only names count.
+    scripts/diffconfig .config.before .config | sed -E 's/^[-+ ]([^ ]+) .*/\1/' | LC_ALL=C sort |
+        LC_ALL=C comm -23 - <(grep -v '^#' /integration/trim/expected/unused-parts.txt) >.config.other
+    [ ! -s .config.other ] || { cat .config.other; exit 1; } >&2
+fi
 [ "$a53_plain" = 0 ] || scripts/config --enable ARM64_CORTEX_A53_CAPS
 [ "$drop_unreached" = 0 ] || scripts/config --enable LD_DEAD_CODE_DATA_ELIMINATION
 if [ "$a53_plain$drop_unreached" != 00 ]; then

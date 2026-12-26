@@ -36,8 +36,8 @@ a driver put off must have missed something the table names, one that came up mu
 python3 -B check.py LOG...        # "initcall_debug loglevel=8 log_buf_len=2M" on the kernel's line
 ```
 
-Emulated starts, 2026-12-26: twelve ordinary ones and 40 with random delays (1,397 tries put off), all fit. No log of a handheld has been compared yet.
-[random-delays.patch](random-delays.patch) makes those 40 out of one kernel: with `dd.jitter=SEED,40,8` each driver's first try waits up to 40 ms and
+Emulated starts, 2026-12-26: thirteen ordinary ones and 46 with random delays (1,579 tries put off), all fit. No log of a handheld has been compared yet.
+[random-delays.patch](random-delays.patch) makes those out of one kernel: with `dd.jitter=SEED,40,8` each driver's first try waits up to 40 ms and
 one in eight is put off once. It is for a test kernel only.
 
 It also lists what the logs never showed as the only reason. Those needs come from the device tree and the driver's source.
