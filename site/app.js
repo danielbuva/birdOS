@@ -610,7 +610,7 @@
     const id = licensed, l = id && B.look(id);
     $("licenses-title").textContent = id ? "About " + B.pkgs[id].name : "Themes on this page";
     const link = (name, href) => h("li", null, h("a", Object.assign({ href }, ext), name));
-    $("licenses-in").replaceChildren(h("p", null, (id ? "This is" : "The themes here are") + " the real menu, running in your browser and not on a console. " + "The games are made up. There is no sound, games and apps don't open, and your home order and language don't show."),
+    $("licenses-in").replaceChildren(h("p", null, (id ? "This is" : "The themes here are") + " the real menu, running in your browser and not on a console. " + "What is on the card is an example. There is no sound, games and apps don't open, and your home order and language don't show."),
       ...id ? [l.art && h("h2", null, "Art"), l.art && h("p", null, h("a", Object.assign({ href: l.art_url }, ext), l.art)),
         h("h2", null, "Licenses"), h("ul", { class: "list" }, birdLooks.licenses(id).map(f => link(LICENSE(f.file), f.url))),
         h("h2", null, "Source"), h("ul", { class: "list" }, link("The menu", birdLooks.source("launcher")), link("This theme", birdLooks.source("apps/" + id)), link("How it is made for a page", birdLooks.source("tools/look-web"))),

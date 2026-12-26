@@ -3,7 +3,9 @@
  * page). Part of bird-launcher.c. Like the quick panel it takes the screen
  * while the list is drawn to a copy, so every look has it without knowing
  * about it. Left and right go to the games beside this one, A plays, B or
- * Select closes. Closed it costs nothing: all it reads is read when it opens. */
+ * Select closes. Closed it costs nothing: all it reads is read when it opens.
+ * With a screenshot (the scraper's choice, docs/SCRAPER.md) the box and the
+ * game in play stand side by side and the facts go under them. */
 
 /* The page's colours. A look names its own with #define LOOK_PAGE in its
  * look.h: the ground, words, quiet words, the accent and words on the accent. */
@@ -76,6 +78,35 @@ static __attribute__((noinline, minsize)) void details_arrows(int *x, const char
     *x += 48 + (int)string_length(word) * 12 + 22;
 }
 
+/* The game's screenshot, in a store of its own beside the boxes'
+ * (SYSTEM.snap). Opening it puts that table in place of the boxes'. */
+static __attribute__((noinline, minsize)) int details_shot(u32 item, struct art_entry *to) {
+    const char *path = catalog_entry_path(item);
+    char system[sizeof(art_system)];
+    const struct art_entry *entry;
+    if (!string_starts_with(path, CATALOG_GAME_ROOT "/") || !art_system_of(path, system))
+        return 0;
+    u64 length = string_length(system);
+    if (length + 6U > sizeof(system)) return 0;
+    (void)append_text(system, (u32)length, ".snap");
+    if (!open_art(system)) return 0;
+    entry = art_find(art_table, art_hash(path));
+    if (!entry || !entry->width || !entry->height || entry->width > PICTURE_MAX_WIDTH ||
+        entry->height > PICTURE_MAX_HEIGHT)
+        return 0;
+    *to = *entry;
+    return 1;
+}
+
+/* One fact after another along a line, for the page with a screenshot. */
+static __attribute__((noinline, minsize)) void details_along(int *x, int y, const char *value) {
+    int room = (696 - *x) / 12;
+    if (!value[0] || room < 4) return;
+    u32 length = (u32)string_length(value);
+    draw_text_limited(*x, y, value, 2, details_colour.text, (u32)room);
+    *x += ((int)length < room ? (int)length : room) * 12 + 30;
+}
+
 /* Draws on the screen itself: the words first, so that a step to the next game
  * never waits for its picture, then the picture, then the time played. */
 static __attribute__((noinline, minsize)) void details_draw(void) {
@@ -85,8 +116,10 @@ static __attribute__((noinline, minsize)) void details_draw(void) {
     struct art_about about;
     char text[48];
     const char *name = item_name(item);
-    int y = 100, x = 24, known;
+    int y = 100, x = 24, known, shot, along = 24;
+    struct art_entry snap;
 
+    shot = details_shot(item, &snap);
     /* The setting for pictures beside the list does not hide anything from a
      * page that was asked for. */
     entry = entry_of_game(item);
@@ -111,37 +144,78 @@ static __attribute__((noinline, minsize)) void details_draw(void) {
         details_copy(maker, who, 40U);
         details_copy(genre, about.genre, 28U);
         if (about.players) (void)append_number(players, 0U, about.players % 100U);
-        details_fact(&y, "YEAR", year);
-        details_fact(&y, "MADE BY", maker);
-        details_fact(&y, "GENRE", genre);
-        details_fact(&y, "PLAYERS", players);
+        if (shot) {
+            details_along(&along, 384, year);
+            details_along(&along, 384, maker);
+            along = 24;
+            details_along(&along, 410, genre);
+            if (players[0]) {
+                char line[32];
+                u32 length = append_text(line, append_text(line, 0U, players), " ");
+                details_copy(line + length,
+                             menu_word[about.players == 1U ? WORD_PLAYER : WORD_PLAYERS], 16U);
+                details_along(&along, 410, line);
+            }
+        } else {
+            details_fact(&y, "YEAR", year);
+            details_fact(&y, "MADE BY", maker);
+            details_fact(&y, "GENRE", genre);
+            details_fact(&y, "PLAYERS", players);
+        }
     }
     if (is_finished(item)) {
-        draw_tick(384, 366, details_colour.accent);
-        draw_text(410, 366, "FINISHED", 2, details_colour.text);
+        int tick = shot ? 574 : 384, line = shot ? 410 : 366;
+        draw_tick(tick, line, details_colour.accent);
+        draw_text(tick + 26, line, "FINISHED", 2, details_colour.text);
     }
     details_button(&x, "A", menu_word[WORD_PLAY]);
     details_button(&x, "B", menu_word[WORD_BACK]);
     details_arrows(&x, "OTHER GAMES");
     framebuffer_barrier();
 
-    /* The same store the list reads. */
+    /* The same store the list reads. Without a screenshot the box has the
+     * left half to itself, above the facts' height; with one, both sit higher. */
+    int middle = shot ? 192 : 184, top = shot ? 96 : 100, tall = shot ? 272 : 288;
     read_picture(item);
     if (picture_width)
-        art_draw((u32 *)(void *)fb + (100 + (288 - (int)picture_height) / 2) * (int)RG34XX_FB_WIDTH +
-                     24 + (320 - (int)picture_width) / 2,
+        art_draw((u32 *)(void *)fb + (top + (tall - (int)picture_height) / 2) * (int)RG34XX_FB_WIDTH +
+                     middle - (int)picture_width / 2,
                  RG34XX_FB_WIDTH, picture_blocks, picture_width, picture_height);
     else {
-        rectangle(64, 124, 240, 240, details_colour.quiet);
-        rectangle(67, 127, 234, 234, details_colour.back);
-        draw_text(124, 237, "NO PICTURE", 2, details_colour.quiet);
+        rectangle(middle - 120, top + 24, 240, 240, details_colour.quiet);
+        rectangle(middle - 117, top + 27, 234, 234, details_colour.back);
+        draw_text(middle - 60, top + 137, "NO PICTURE", 2, details_colour.quiet);
     }
     framebuffer_barrier();
+
+    if (shot) {
+        struct art_entry again;
+        if (details_shot(item, &again) &&
+            read_exact(art_pix_fd, picture_blocks, art_bytes(snap.width, snap.height),
+                       art_offset(&snap, 0)) == 0) {
+            art_draw((u32 *)(void *)fb +
+                         (96 + (272 - (int)snap.height) / 2) * (int)RG34XX_FB_WIDTH +
+                         528 - (int)snap.width / 2,
+                     RG34XX_FB_WIDTH, picture_blocks, snap.width, snap.height);
+            framebuffer_barrier();
+        }
+        /* What the list read is gone from the buffer. */
+        picture_item = PICTURE_NOT_READ;
+        picture_width = picture_height = 0U;
+    }
 
     u64 seconds = played_seconds(catalog_entry_path(item));
     if (seconds >= 60U) {
         details_time(text, seconds);
-        details_fact(&y, "PLAYED", text);
+        if (shot) {
+            char line[64];
+            (void)append_text(line, append_text(line, 0U, "PLAYED "), text);
+            /* On the second line, unless the first words and the tick fill it. */
+            if (along + (int)string_length(line) * 12 <= (is_finished(item) ? 560 : 696))
+                details_along(&along, 410, line);
+        } else {
+            details_fact(&y, "PLAYED", text);
+        }
         framebuffer_barrier();
     }
     fb = hold;
