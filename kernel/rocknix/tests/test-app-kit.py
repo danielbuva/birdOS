@@ -76,6 +76,59 @@ class Kit(unittest.TestCase):
         app.press("b")
         app.end()
 
+    def test_canvas_rows(self):
+        source = self.folder / "rows.c"
+        source.write_text(r'''#include "bird-kit.h"
+#include <assert.h>
+#include <stdio.h>
+
+int main(void)
+{
+    assert(kit_open(0));
+    assert(!kit_rows(-1, 1) && !kit_rows(0, 0) && !kit_rows(KIT_H - 1, 2));
+    kit_fill(-5, -1, 12, 3, KIT_TEXT);
+    kit_fill(0, 0, KIT_W, 1, KIT_BACK);
+    kit_fill(0, 0, 7, 1, KIT_BACK);
+    uint32_t *two = kit_rows(1, 2);
+    assert(two[0] == KIT_TEXT && two[7] == KIT_BACK && two[KIT_W] == KIT_BACK);
+    two[KIT_W + 6] = KIT_ACTIVE;
+    kit_changed(6, 2, 1, 1);
+    kit_show();
+    assert(kit_wait_press(-1).code == KIT_A);
+    uint32_t *all = kit_canvas();
+    assert(all[0] == KIT_BACK && all[2 * KIT_W + 6] == KIT_ACTIVE);
+    kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+    assert(all[KIT_W] == KIT_BACK && all[2 * KIT_W + 6] == KIT_BACK);
+    all[KIT_H * KIT_W - 1] = KIT_ACTIVE;
+    kit_changed(KIT_W - 1, KIT_H - 1, 1, 1);
+    assert(kit_wait_press(-1).code == KIT_B);
+    kit_close();
+    assert(kit_open(0));
+    kit_close();
+    return 0;
+}
+''')
+        look = self.folder / "look"
+        look.write_text("back 101216\n")
+        app = try_app.App([build(self.folder, "rows", source)], env={"KIT_LOOK": str(look)})
+        blank = struct.pack("<I", 0x101216)
+        active = struct.pack("<I", ACTIVE)
+        full = blank * (720 * 480)
+        first = bytearray(full)
+        first[720 * 4:727 * 4] = struct.pack("<I", 0xf4f7fa) * 7
+        first[1446 * 4:1447 * 4] = active
+        try:
+            self.wait_pixel(app, 719, 479, 0x101216)
+            self.assertTrue(app.pixels() == first)
+            app.press("a")
+            self.wait_pixel(app, 719, 479, ACTIVE)
+            self.assertTrue(app.pixels() == full[:-4] + active)
+            app.press("b")
+            self.assertEqual(process_wait(app.process, "reopening the panel"), 0)
+            self.assertTrue(app.pixels() == full)
+        finally:
+            app.end(0)
+
     def test_box_gives_the_screen_back(self):
         app = try_app.App([self.demo])
         self.wait_pixel(app, 52, 82, ACTIVE)
