@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Sound that goes on after its app was left: one keeper, one player without a picture.
+namespace music
+
+pub const HOME: u8 = 0u8
+pub const GAME: u8 = 1u8
+/// A film, a channel or another app with sound of its own.
+pub const FILM: u8 = 2u8
+
+/// What the music does in games: 0 quieter, 1 as loud, 2 pause.
+pub const PAUSES: u8 = 2u8
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct S {
+    /// 0 none, 1 a file, 2 a stream.
+    pub song: u8,
+    /// The app that brought it still drives the player.
+    pub app: bool,
+    pub card: u8,
+    pub choice: u8,
+    /// What the person wanted last: the word on the row they pressed.
+    pub wish: bool,
+    /// The keeper's two reasons to be silent.
+    pub paused: bool,
+    pub held: bool,
+    /// The player makes a sound, whatever the keeper thinks.
+    pub loud: bool,
+    /// The file is still being opened, to go on from the middle.
+    pub opening: bool,
+    pub shut: bool,
+    /// The game stands still behind the closed lid.
+    pub still: bool,
+    pub low: bool,
+    pub off: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum A {
+    LeavesFile, OpensRadio, LeavesRadio, RadioKilled, Opened, StartsGame, StartsFilm, Ends, Toggle, Choice,
+    Shut, Unshut, Low, HalfHour, SongEnds, PowerOff,
+}
+
+@derive(Copy)
+pub struct Rules {
+    /// The lock that keeps a closed lid from sleeping isn't held over a game.
+    pub game_sleeps: bool = true,
+    /// A file that was opened in the middle begins only if nothing stopped it meanwhile.
+    pub opens_silent: bool = true,
+    /// PLAY pressed while a game holds the music plays it.
+    pub press_counts: bool = true,
+    /// bird-scope says what is on the screen, and also when it is gone.
+    pub told: bool = true,
+    pub told_end: bool = true,
+    /// At 10 percent it sleeps after all.
+    pub low_sleeps: bool = true,
+}
+
+pub fn is_blocked(s: S) -> bool { s.card == FILM || s.card == GAME && s.choice == PAUSES }
+
+/// The lock, the player and what the lid does follow from the rest.
+pub fn follow(s: S) -> S {
+    let t = s
+    if !s.app && s.song != 0u8 && !s.opening { t.loud = !s.paused && !s.held }
+    if s.opening { t.loud = false }
+    if s.song == 0u8 { t.loud = false }
+    t
+}
+
+/// A closed lid only darkens the screen.
+pub fn stays_on(m: Rules, s: S) -> bool {
+    let lock = s.app || s.song != 0u8 && !s.paused && !s.held && (s.card != GAME || !m.game_sleeps)
+    lock && !(s.low && m.low_sleeps)
+}
+
+pub fn ended(s: S) -> S {
+    let t = s
+    t.song = 0u8
+    t.app = false
+    t.loud = false
+    t.opening = false
+    t.paused = false
+    t.held = false
+    t.wish = false
+    t
+}
+
+impl verify.Named<A> for Rules {
+    fn action_name(_m: Self, a: A) -> str {
+        match (a) {
+            A.LeavesFile => "a song from Listen is left with B",
+            A.OpensRadio => "the radio is opened and plays",
+            A.LeavesRadio => "the radio is left with B",
+            A.RadioKilled => "the radio is ended by force",
+            A.Opened => "the song is open and goes on from where it was",
+            A.StartsGame => "a game starts",
+            A.StartsFilm => "a film starts",
+            A.Ends => "back in the menu",
+            A.Toggle => "the music's row is pressed",
+            A.Choice => "another choice for games",
+            A.Shut => "the lid closes",
+            A.Unshut => "the lid opens",
+            A.Low => "the battery is at 10 percent",
+            A.HalfHour => "half an hour of silence",
+            A.SongEnds => "the last song is over",
+            A.PowerOff => "power off",
+        }
+    }
+}
+
+impl verify.Model<S, A> for Rules {
+    fn init(_m: Self, mut out: Vec<S>) {
+        out.push(S { song: 0u8, app: false, card: HOME, choice: 0u8, wish: false, paused: false, held: false,
+            loud: false, opening: false, shut: false, still: false, low: false, off: false })
+    }
+
+    fn actions(_m: Self, s: S, mut out: Vec<A>) {
+        if s.off { return }
+        if s.opening { out.push(A.Opened) }
+        if !s.low { out.push(A.Low) }
+        out.push(A.PowerOff)
+        if s.song != 0u8 && !s.app && !s.loud && !s.opening { out.push(A.HalfHour) }
+        if s.song == 1u8 && s.loud { out.push(A.SongEnds) }
+        if s.app { out.push(A.RadioKilled) }
+        if s.shut {
+            out.push(A.Unshut)
+            return
+        }
+        out.push(A.Shut)
+        if s.app {
+            out.push(A.LeavesRadio)
+            return
+        }
+        if s.card == HOME {
+            out.push(A.LeavesFile)
+            out.push(A.OpensRadio)
+            out.push(A.StartsGame)
+            out.push(A.StartsFilm)
+        } else { out.push(A.Ends) }
+        if s.song != 0u8 && s.card != FILM { out.push(A.Toggle) }
+        if s.song != 0u8 && s.card == GAME { out.push(A.Choice) }
+    }
+
+    fn step(m: Self, s: S, a: A) -> Option<S> {
+        let t = s
+        match (a) {
+            A.LeavesFile => {
+                t = ended(s)
+                t.song = 1u8
+                t.opening = true
+                t.wish = true
+            },
+            A.OpensRadio => {
+                t = ended(s)
+                t.song = 2u8
+                t.app = true
+                t.loud = true
+                t.wish = true
+            },
+            A.LeavesRadio => { t.app = false },
+            A.RadioKilled => { t = ended(s) },
+            A.Opened => {
+                t.opening = false
+                if !m.opens_silent {
+                    // Told to play, whatever happened meanwhile. It stays so until the next word.
+                    t.loud = true
+                    return .Some(t)
+                }
+            },
+            A.StartsGame => {
+                t.card = GAME
+                if m.told { t.held = is_blocked(t) }
+            },
+            A.StartsFilm => {
+                t.card = FILM
+                if m.told { t.held = true }
+            },
+            A.Ends => {
+                t.card = HOME
+                t.still = false
+                if m.told_end { t.held = false }
+            },
+            A.Toggle => {
+                // The row says PLAY when it is silent for either reason.
+                t.wish = s.paused || s.held
+                if m.press_counts {
+                    t.paused = !s.paused && !s.held
+                    t.held = false
+                } else { t.paused = !s.paused }
+            },
+            A.Choice => {
+                t.choice = (s.choice + 1u8) % 3u8
+                t.held = is_blocked(t)
+            },
+            A.Shut => { t.shut = true },
+            A.Unshut => {
+                t.shut = false
+                t.still = false
+            },
+            A.Low => { t.low = true },
+            A.HalfHour => { t = ended(s) },
+            A.SongEnds => { t = ended(s) },
+            A.PowerOff => {
+                t = ended(s)
+                t.off = true
+            },
+        }
+        t = follow(t)
+        // The lid sleeps at once, or as soon as nothing plays any more. A sleep freezes the game.
+        if t.shut && !stays_on(m, t) && !t.off {
+            if t.card != HOME { t.still = true }
+            if t.low { t = ended(t) }
+        }
+        .Some(t)
+    }
+
+    fn check(_m: Self, s: S, mut broken: Vec<verify.FailureId>) {
+        if s.off { return }
+        if s.shut && s.card == GAME && !s.still { broken.push(rule("lid", move "a game goes on behind a closed lid")) }
+        if s.card == FILM && s.loud { broken.push(rule("film", move "music over a film")) }
+        if !s.app && s.song != 0u8 && s.loud && (s.paused || s.held) { broken.push(rule("shown", move "it sounds, and the menu says that it is paused")) }
+        let silent = !s.loud && !s.opening
+        if s.card == HOME && s.song != 0u8 && s.wish && silent { broken.push(rule("wish", move "PLAY was pressed last, and in the menu it stays silent")) }
+        if s.song != 0u8 && !s.wish && s.loud { broken.push(rule("unwished", move "it sounds after PAUSE was pressed")) }
+        if s.shut && s.low && s.loud { broken.push(rule("battery", move "music empties the battery in a bag")) }
+    }
+}
+
+pub fn rule(id: str, move what: str) -> verify.FailureId {
+    verify.FailureId.invariant(id, verify.FailureKind.Custom(what))
+}

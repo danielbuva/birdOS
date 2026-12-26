@@ -120,6 +120,10 @@ The others have no gain worth a change. mGBA is newer here than in ROCKNIX.
 
 ## Leave
 
+- **Panfrost in Linux gathers a job's dependencies after arming it**, though from then on nothing may fail (`panfrost_job_push`,
+  the same in Linux's development branch on 2026-12-26; read by Codex). It takes a refused allocation of a few bytes, and then our kernel's
+  `drm_sched_job_cleanup` frees the armed job, whose signal nobody has been told of. The program gets the same error either way.
+  Nothing to gain.
 - **RetroArch's head.** Thousands of changes since our pin and dozens a day this
   week. Take single fixes when a fault here names one.
 - **A whole newer Mesa.** [Decided](MESA.md).
