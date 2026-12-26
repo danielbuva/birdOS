@@ -500,7 +500,7 @@ REPAIR IT WITH AN UPDATE	CONSERTE COM UMA ATUALIZAÇÃO
 NOT ON THIS CARD	NÃO ESTÁ NESTE CARTÃO
 IT WASN'T ADDED TO THIS CARD	O CARTÃO FOI FEITO SEM ISSO
 ADD IT WITH AN UPDATE	ADICIONE COM UMA ATUALIZAÇÃO
-ADD IT IN MANAGE > SOFTWARE	ADICIONE EM AJUSTES, SOFTWARE
+ADD IT IN SETTINGS > APPLICATIONS	ADICIONE EM AJUSTES, APLICATIVOS
 A NEXT PAGE   B BACK	A PRÓXIMA PÁGINA   B VOLTAR
 CHARGE LIMIT	LIMITE DE CARGA
 BYPASS CHARGE	USB DIRETO
@@ -717,8 +717,8 @@ This reads each game once, which takes longer for large disc games. You can stop
 Sign out?	SAIR DA CONTA?
 Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	OS JOGOS PARAM DE SOMAR. O PENDENTE FICA NO CARTÃO E VAI QUANDO VOCÊ ENTRAR DE NOVO.
 Signing out	SAINDO DA CONTA
-This card has no Wi-Fi part. Add it in Manage > Software.	ESTE CARTÃO NÃO TEM A PARTE WI-FI. ADICIONE EM AJUSTES, SOFTWARE.
-No Wi-Fi network is saved yet. Connect in Manage > Network > Wi-Fi.	NENHUMA REDE WI-FI SALVA. CONECTE EM AJUSTES, REDE, WI-FI.
+This card has no Wi-Fi part. Add it in Settings > Applications.	ESTE CARTÃO NÃO TEM A PARTE WI-FI. ADICIONE EM AJUSTES, APLICATIVOS.
+No Wi-Fi network is saved yet. Connect in Settings > Network > Wi-Fi.	NENHUMA REDE WI-FI SALVA. CONECTE EM AJUSTES, REDE, WI-FI.
 Couldn't connect to the saved Wi-Fi network. Make sure it's in range and turned on.	A REDE WI-FI SALVA NÃO RESPONDEU. ESTÁ PERTO E LIGADA?
 Wi-Fi stopped working. Exit the browser and open it again.	O WI-FI PAROU. SAIA DO NAVEGADOR E ABRA DE NOVO.
 There is no such address, or Wi-Fi has no internet.	ENDEREÇO NÃO EXISTE, OU WI-FI SEM INTERNET.
@@ -766,7 +766,7 @@ New folder	NOVA PASTA
 Your current save will be kept as an older save.	O ATUAL FICA COMO OUTRO SAVE ANTIGO.
 Couldn't start Wi-Fi	NÃO DEU PARA INICIAR O WI-FI
 Joining Wi-Fi...	CONECTANDO AO WI-FI...
-Set up Wi-Fi in Manage > Network > Wi-Fi	CONFIGURE EM AJUSTES > REDE > WI-FI
+Set up Wi-Fi in Settings > Network > Wi-Fi	CONFIGURE EM AJUSTES > REDE > WI-FI
 This card has no Wi-Fi	ESTE CARTÃO NÃO TEM WI-FI
 Couldn't join Wi-Fi	NÃO DEU PARA CONECTAR AO WI-FI
 The download didn't work	O DOWNLOAD NÃO FUNCIONOU
@@ -903,7 +903,7 @@ EACH PLAYER HAS SEPARATE SAVES AND LISTS	CADA UM COM SEUS SAVES E LISTAS
 CHOOSE WHO IS PLAYING	ESCOLHA QUEM JOGA
 A PLAY   X CHANGE   B BACK	A JOGAR   X MUDAR   B VOLTAR
 Files you created with this app stay on the card.	OS ARQUIVOS FEITOS COM ELE FICAM NO CARTÃO.
-Set up Wi-Fi in Manage > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	CONFIGURE EM AJUSTES > REDE > WI-FI. SEM WI-FI, COPIE UM ARQUIVO .BIRDAPP DO COMPUTADOR PARA O CARTÃO E ABRA ISTO DE NOVO.
+Set up Wi-Fi in Settings > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	CONFIGURE EM AJUSTES > REDE > WI-FI. SEM WI-FI, COPIE UM ARQUIVO .BIRDAPP DO COMPUTADOR PARA O CARTÃO E ABRA ISTO DE NOVO.
 Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	SEM WI-FI, COPIE UM ARQUIVO .BIRDAPP DO COMPUTADOR PARA O CARTÃO E ABRA ISTO DE NOVO.
 You can add it again later.	VOCÊ PODE ADICIONAR DE NOVO DEPOIS.
 Bluetooth: slower to connect, a bit more lag	BLUETOOTH: DEMORA A ENTRAR E ATRASA MAIS
@@ -913,7 +913,7 @@ On the other handheld, open Play > Together, choose the same game and Join, and 
 In the game, open the ad hoc multiplayer menu.	NO JOGO, ABRA O MULTIJOGADOR AD HOC.
 The other handheld is connected.	O OUTRO PORTÁTIL ESTÁ LIGADO.
 Connecting to your Wi-Fi...	CONECTANDO AO SEU WI-FI...
-No Wi-Fi. Set it up in Manage > Network > Wi-Fi first.	SEM WI-FI. CONFIGURE ANTES EM AJUSTES > REDE > WI-FI.
+No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	SEM WI-FI. CONFIGURE ANTES EM AJUSTES > REDE > WI-FI.
 Turning Bluetooth on...	LIGANDO O BLUETOOTH...
 Bluetooth did not start.	O BLUETOOTH NÃO INICIOU.
 Connecting...	ABRINDO A LIGAÇÃO...
@@ -976,9 +976,9 @@ IN USE	EM USO
 LANGUAGE	IDIOMA
 COPY A FILE TO BIRD/LANGUAGES	COPIE O ARQUIVO PARA BIRD/LANGUAGES
 A CHOOSE   	A ESCOLHER   
-START PICTURE	IMAGEM INICIAL
+MENU BACKGROUND	IMAGEM INICIAL
 SHOW THIS WHEN THE HANDHELD STARTS?	MOSTRAR ESTA AO LIGAR O APARELHO?
-NOW CHOOSE IT AT MANAGE > APPEARANCE > START PICTURE	ESCOLHA EM AJUSTES > APARÊNCIA > IMAGEM INICIAL
+NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND	ESCOLHA EM AJUSTES > APARÊNCIA > FUNDO DO MENU
 CAN'T READ THE BATTERY	NÃO DÁ PARA LER A BATERIA
  PLUGGED IN	 NO CABO
 PLAY TIME LEFT	RESTA JOGANDO

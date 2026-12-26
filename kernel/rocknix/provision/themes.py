@@ -2,8 +2,8 @@
 """Start with an added theme's menu, or with ours again (docs/FRONTENDS.md), or
 with a picture of one's own behind our menu (docs/START_PICTURE.md).
 
-themes.py ID       Manage > Appearance > Themes: ask, then change the start
-themes.py picture  Manage > Appearance > Start picture
+themes.py ID       Settings > Appearance > Themes: ask, then change the start
+themes.py picture  Settings > Appearance > Menu background
 themes.py renew    after the chosen theme was updated or removed
 themes.py failed   the menu stopped: leave a theme of one's own, 0 when it did
 themes.py start    at the first power off or restart: the look chosen with the card
@@ -42,7 +42,7 @@ import offline as u
 # start's contract (the number in app.tsv's menu line) it has to be made from the
 # same menu tree: its rows and their actions. generate-launcher-menu.py keeps
 # MENU_TREE; a theme from another tree gets our menu and the reason.
-MENU_TREE = "ed50150f"
+MENU_TREE = "9d6e8f10"
 
 
 def contract(menu):
@@ -683,8 +683,8 @@ def choose_picture(card, desc_boot):
         choices.append(("THE BUILT-IN PICTURE", None))
     for name, rgb in choices:
         if rgb is None:
-            if not console.ask("START WITH THE BUILT-IN PICTURE?", "", "THE HANDHELD RESTARTS", "",
-                               "A  USE IT", "B  NEXT"):
+            if not console.ask("USE THE BUILT-IN PICTURE BEHIND THE MENU?", "", "THE HANDHELD RESTARTS", "",
+                               "A  USE IT", "B  SHOW ANOTHER"):
                 continue
             return lambda: card.change(back_to_ours, card.running, card.work)
         photo = name == "YOUR PHOTO"
@@ -694,8 +694,8 @@ def choose_picture(card, desc_boot):
         if not photo and now == (PICTURE, number_of(fitted(signed_archive, rgb, shade=shade)[0])):
             continue
         note = "THE CHOSEN MENU THEME IS LEFT" if now and now[0] != PICTURE else "THE HANDHELD RESTARTS"
-        hint = () if staged.is_file() else ("YOUR OWN: OPEN ONE IN PHOTOS, PRESS SELECT",)
-        if not console.ask(f"START WITH {name}?", "", note, *hint, "", "A  USE IT", "B  NEXT"):
+        hint = () if staged.is_file() else ("FOR YOUR OWN: OPEN IT IN PHOTOS, PRESS SELECT",)
+        if not console.ask(f"USE {name} BEHIND THE MENU?", "", note, *hint, "", "A  USE IT", "B  SHOW ANOTHER"):
             continue
         # Off unless asked for, and only a photo has colours to give. They come
         # from the photo as it is, not from the plainer one the start shows.

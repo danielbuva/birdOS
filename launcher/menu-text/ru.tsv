@@ -3,6 +3,29 @@
 #
 # Rows
 HOME	ГЛАВНАЯ
+SETTINGS	НАСТРОЙКИ
+SCREEN & SOUND	ЭКРАН И ЗВУК
+CONTROLS	УПРАВЛЕНИЕ
+POWER & SLEEP	ПИТАНИЕ И СОН
+GAMES	ИГРЫ
+APPLICATIONS	ПРИЛОЖЕНИЯ
+PROFILES	ПРОФИЛИ
+DIM THE MENU	ТУСКЛОЕ МЕНЮ
+MENU BACKGROUND	ФОН МЕНЮ
+PLUG TURNS ON	ОТ СЕТИ
+GAME LANGUAGE	ЯЗЫК ИГР
+EMULATORS	ЭМУЛЯТОРЫ
+SOFTWARE UPDATE	ОБНОВЛЕНИЕ
+MENU LOCK	БЛОКИРОВКА
+VIDEO	ВИДЕО
+SHOWS ART, THEN A SHORT VIDEO	КАРТИНКА, ПОТОМ ВИДЕО
+VIBRATION	ВИБРАЦИЯ
+RAM RESERVE	РЕЗЕРВ ОЗУ
+ABOUT	СВЕДЕНИЯ
+IDLE SLEEP	АВТОСОН
+LOAD EARLY	ЗАРАНЕЕ
+TEST BUTTONS	ТЕСТ КНОПОК
+REPORT A PROBLEM	ОТЧЕТ О СБОЕ
 PLAY	ИГРАТЬ
 LISTEN	СЛУШАТЬ
 READ	ЧИТАТЬ
@@ -10,7 +33,6 @@ WATCH	СМОТРЕТЬ
 CREATE	ТВОРИТЬ
 TOOLS	СРЕДСТВА
 RECENT	НЕДАВНЕЕ
-MANAGE	УПРАВЛЕНИЕ
 QUIT	ВЫХОД
 FAVORITES	ИЗБРАННОЕ
 SYSTEMS	СИСТЕМЫ
@@ -18,10 +40,7 @@ PORTS	ПОРТЫ
 ART	РИСОВАНИЕ
 MUSIC	МУЗЫКА
 WRITING	ТЕКСТЫ
-CONTENT	КОНТЕНТ
-SOFTWARE	ПРОГРАММЫ
 APPEARANCE	ВНЕШНИЙ ВИД
-HARDWARE	УСТРОЙСТВО
 NETWORK	СЕТЬ
 SYSTEM	СИСТЕМА
 SLEEP	СОН
@@ -31,36 +50,22 @@ INSTALLED	УСТАНОВЛЕНО
 PORTMASTER	PORTMASTER
 SAVES	СОХРАНЕНИЯ
 RECENT LIST	ИСТОРИЯ
-UPDATES	ОБНОВЛЕНИЯ
-ADD OR DELETE	ДОБАВИТЬ, УДАЛИТЬ
 HOME TILES	БЛОКИ
 PICTURES	КАРТИНКИ
-START PICTURE	ФОТО ПРИ ПУСКЕ
 THEMES	ТЕМЫ
-DISPLAY	ЭКРАН
-INPUT TESTER	ТЕСТ КНОПОК
-BATTERY	БАТАРЕЯ
 WI-FI	WI-FI
 BLUETOOTH	BLUETOOTH
 LANGUAGE	ЯЗЫК
-INFORMATION	СВЕДЕНИЯ
-DIAGNOSTICS	ДИАГНОСТИКА
 IMPORT SAVES	ИМПОРТ
-MENU DIMMING	ЗАТЕМНЕНИЕ
 CHARGE LIMIT	ЗАРЯД ДО
 BYPASS CHARGE	ПИТАНИЕ USB
-PLUG-IN START	ОТ ЗАРЯДКИ
 RED LIGHT AT	КРАСНЫЙ С
 POWER	РЕЖИМ
-AUTO SLEEP	АВТОСОН
 OFF AFTER	АВТОВЫКЛ
 RESUME GAME	ПРОДОЛЖАТЬ
 STORAGE	ПАМЯТЬ
 CARD 2	SD 2
-RAM RESERVE	РЕЗЕРВ ОЗУ
-manage.players:PLAYERS	ИГРОКИ
 LICENSES	ЛИЦЕНЗИИ
-PROBLEM REPORT	ОТЧЕТ О СБОЕ
 #
 # The values of the settings
 9	9
@@ -210,12 +215,10 @@ CODE	КОД
 WRONG CODE	НЕВЕРНЫЙ КОД
 TO UNLOCK, HOLD L1 L2 R1 R2 AND PRESS SELECT	L1 L2 R1 R2, SELECT: СНЯТЬ
 YOU NEED A 4-BUTTON CODE TO UNLOCK	ДЛЯ СНЯТИЯ НУЖНЫ 4 КНОПКИ
-USE IN GAMES	И В ИГРАХ
 GAMES USE THE SYSTEM LANGUAGE IF SUPPORTED	ИГРЫ МЕНЯЮТСЯ, ГДЕ МОГУТ
 GAMES USE THEIR DEFAULT LANGUAGE	У ИГР СВОЙ ЯЗЫК
 
 # Sounds, screensaver and clips
-GAME CLIPS	РОЛИКИ
 MENU SOUND	ЗВУК МЕНЮ
 SCREENSAVER	ЗАСТАВКА
 MENU SOUNDS ARE OFF	МЕНЮ БЕЗ ЗВУКА
@@ -226,11 +229,8 @@ BOTH	ВСЁ
 PLAYS CLICKS AND MUSIC	ЩЕЛЧКИ И МУЗЫКА
 NO SCREENSAVER. THE MENU ONLY DIMS	МЕНЮ ТОЛЬКО ГАСНЕТ
 STARTS AFTER 1 MINUTE, DIMS AFTER 5 MINUTES	ЧЕРЕЗ 1 МИН, ГАСНЕТ 5
-SHOWS PICTURES ONLY	ТОЛЬКО КАРТИНКА
-PLAYS A SHORT VIDEO NEXT TO THE LIST	ВИДЕО РЯДОМ СО СПИСКОМ
 
 # Haptics
-HAPTICS	ВИБРАЦИЯ
 MENU VIBRATION IS OFF	МЕНЮ НЕ ВИБРИРУЕТ
 LIGHT	СЛАБАЯ
 LIGHT VIBRATION WHEN YOU MOVE	ЛЁГКИЙ ТОЛЧОК
@@ -238,7 +238,6 @@ MEDIUM	СРЕДНЯЯ
 MEDIUM VIBRATION WHEN YOU MOVE	ТОЛЧОК ПРИ КАЖДОМ ШАГЕ
 STRONG	СИЛЬНАЯ
 STRONG VIBRATION WHEN YOU MOVE	СИЛЬНЫЙ ТОЛЧОК
-READ AHEAD	ЗАРАНЕЕ
 GAMES LOAD WHEN YOU PRESS A	ИГРА ГРУЗИТСЯ ПОСЛЕ A
 GAMES LOAD FASTER, BUT USE MORE BATTERY	БЫСТРЕЕ, НО РАСХОД БОЛЬШЕ
 DS 3D	3D В DS
@@ -251,8 +250,7 @@ WI-FI: OFF	WI-FI: ВЫКЛ.
 SHARPER 3D, BUT SOME GAMES MAY STUTTER	ТЯЖЁЛЫЕ ИГРЫ МОГУТ ТОРМОЗИТЬ
 #
 # Buttons
-BUTTON LAYOUT	КНОПКИ
-manage.hardware.controls.pad:TYPE	ТИП
+manage.controls.pad:TYPE	ТИП
 STYLE	СТИЛЬ
 NINTENDO	NINTENDO
 XBOX	XBOX
@@ -271,7 +269,6 @@ BUTTON HINTS WITHOUT COLOR	ПОДСКАЗКИ БЕЗ ЦВЕТА
 BUTTON HINTS IN COLOR	ПОДСКАЗКИ В ЦВЕТЕ
 PURPLE BUTTON HINTS	ДВА ФИОЛЕТОВЫХ
 COLORED BUTTON HINTS WITHOUT LETTERS	ЦВЕТА БЕЗ БУКВ
-AUDIO	ЗВУК
 BRIGHT STEP	ШАГ ЯРКОСТИ
 VOLUME STEP	ШАГ ЗВУКА
 HOW MUCH ONE PRESS CHANGES THE BRIGHTNESS	НА СКОЛЬКО МЕНЯЕТСЯ ЯРКОСТЬ ЗА НАЖАТИЕ

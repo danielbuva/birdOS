@@ -152,7 +152,7 @@ for (const diff of [
         self.assertEqual(len(menu["roots"]), 11)
         self.assertLess(set(menu["fixed"]), set(menu["tiles"]))
         # Nothing here may take away updating or switching off.
-        for kept in ("menu-manage-software-updates", "menu-quit-shutdown"):
+        for kept in ("menu-manage-system-updates", "menu-quit-shutdown"):
             self.assertIn(f'"{kept}"', header)
             self.assertFalse([r for r in ids if kept == r or kept.startswith(r + "-")])
         # Nor speak of what the page doesn't offer yet.

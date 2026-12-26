@@ -1,0 +1,60 @@
+From birdOS: two loops of the shader compiler that ran for nothing.
+
+The end of a short hash was a loop over what is left, in a function of its own.
+Nearly every hash here is of 4 or 8 bytes, known where it is built: then nothing
+of the loop is left. And the search for constants that a shader reads went
+through all 4,096 words of every buffer, however few were read.
+
+Mesa 24.0.9. License: MIT and BSD-2-Clause (xxhash), like the files.
+
+---
+--- a/src/panfrost/compiler/bi_opt_push_ubo.c
++++ b/src/panfrost/compiler/bi_opt_push_ubo.c
+@@ -51,6 +51,9 @@
+ struct bi_ubo_block {
+    BITSET_DECLARE(pushed, MAX_UBO_WORDS);
+    uint8_t range[MAX_UBO_WORDS];
++
++   /* One more than the last word with a range */
++   unsigned end;
+ };
+ 
+ struct bi_ubo_analysis {
+@@ -86,6 +89,7 @@
+        * counts, which is possible with nir_opt_shrink_vectors */
+       uint8_t *range = res.blocks[ubo].range;
+       range[word] = MAX2(range[word], channels);
++      res.blocks[ubo].end = MAX2(res.blocks[ubo].end, word + 1);
+    }
+ 
+    return res;
+@@ -101,7 +105,7 @@
+    for (signed ubo = analysis->nr_blocks - 1; ubo >= 0; --ubo) {
+       struct bi_ubo_block *block = &analysis->blocks[ubo];
+ 
+-      for (unsigned r = 0; r < MAX_UBO_WORDS; ++r) {
++      for (unsigned r = 0; r < block->end; ++r) {
+          unsigned range = block->range[r];
+ 
+          /* Don't push something we don't access */
+--- a/src/util/xxhash.h
++++ b/src/util/xxhash.h
+@@ -704,7 +704,8 @@
+ 
+ #define XXH_get32bits(p) XXH_readLE32_align(p, align)
+ 
+-static xxh_u32
++/* Nearly all calls hash 4 or 8 bytes, and know that where they are built. */
++XXH_FORCE_INLINE xxh_u32
+ XXH32_finalize(xxh_u32 h32, const xxh_u8* ptr, size_t len, XXH_alignment align)
+ {
+ #define PROCESS1               \
+@@ -812,7 +813,7 @@
+ }
+ 
+ 
+-XXH_PUBLIC_API XXH32_hash_t XXH32 (const void* input, size_t len, XXH32_hash_t seed)
++XXH_FORCE_INLINE XXH32_hash_t XXH32 (const void* input, size_t len, XXH32_hash_t seed)
+ {
+ #if 0
+     /* Simple version, good for code maintenance, but unfortunately slow for small inputs */

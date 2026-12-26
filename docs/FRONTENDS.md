@@ -151,7 +151,7 @@ keep our menu and offer the other as a row. Hand over by itself only if they cho
 ## Choosing one, and keeping it
 
 A theme is an [app package](APPS.md) with the line `menu 1`. The store, a file on the card or the configurator add it like
-any app. Its one row is on Manage > Appearance > Themes, a page that shows only when a theme is installed. Opening the row asks
+any app. Its one row is on Settings > Appearance > Themes, a page that shows only when a theme is installed. Opening the row asks
 "USE PLAIN?", or for the one in use "GO BACK TO THE BUILT-IN MENU?", then writes the choice and restarts.
 
 | On BIRD | What it is |

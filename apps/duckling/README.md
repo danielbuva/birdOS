@@ -7,9 +7,9 @@ Left and Right go to the next one, A opens it, Menu shows a present that A opens
 
 ## For the grown-up
 
-1. Choose it under **Manage > Appearance > Themes**. Unlocked, the menu looks and works as before: that is your side of it.
+1. Choose it under **Settings > Appearance > Themes**. Unlocked, the menu looks and works as before: that is your side of it.
 2. Press **Y** on the games, music, books or films the child may have. That makes them favorites.
-3. Turn **Manage > Appearance > Menu sound** to Clicks if you want it to make sounds. It is off on a new card.
+3. Turn **Settings > Screen & sound > Menu sound** to Clicks if you want it to make sounds. It is off on a new card.
 4. **Hold L1, L2, R1 and R2 and press Select.** Now it is the child's. The same buttons give you the menu back.
 
 It is the menu's own [lock](../../docs/MENU.md#locking-the-menu), with no second one: Kids or Kiosk, the child sees the

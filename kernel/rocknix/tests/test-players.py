@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manage > Players (tools/system/bird-players.c, docs/PLAYERS.md): the real
+"""Settings > Profiles (tools/system/bird-players.c, docs/PLAYERS.md): the real
 program with real mounts, on a small root of its own. Nothing outside it is
 touched: it needs a private mount namespace."""
 import fcntl

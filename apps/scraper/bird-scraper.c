@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* Manage > Content > Scraper: a picture for every game, with one press.
+/* Settings > Games > Scraper: a picture for every game, with one press.
  * docs/SCRAPER.md
  *
  *   plan     one thread: the menu's list, what the card already has, the match

@@ -7,5 +7,5 @@ about	Back up saves to a second SD card
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/backup
-row	manage.storage	BACKUP
+row	manage.system.storage	BACKUP
 on	after-game	auto	bin/backup-after

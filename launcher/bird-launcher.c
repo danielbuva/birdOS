@@ -770,7 +770,13 @@ static int pictures_installed; /* the scraper is one of the installed apps */
 #define PICTURES_BEHIND 1U
 #define PICTURES_ROWS 2U
 #define PICTURES_OFF 3U
+/* The setting's last choice: beside, with the short video after the picture. */
+#define PICTURES_VIDEO 4U
 static u32 pictures_mode;
+static void set_pictures(u32 value) {
+    clips_on = value == PICTURES_VIDEO;
+    pictures_mode = clips_on ? PICTURES_BESIDE : value;
+}
 #define BESIDE_CLOSED 0
 #define BESIDE_SLIDING 1
 #define BESIDE_OPEN 2
@@ -6752,7 +6758,8 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         setting_failed = 1;
         show_setting(node, previous);
     } else if (index == SETTING_PICTURES) {
-        pictures_mode = value;
+        set_pictures(value);
+        clip_stop();
     } else if (index == SETTING_BRIGHTNESS_STEP) {
         use_light_step(value);
     } else if (index == SETTING_MENU_SOUND) {
@@ -6776,9 +6783,6 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         show_view();
     } else if (index == SETTING_READ_AHEAD) {
         set_read_ahead(value == 1U);
-    } else if (index == SETTING_GAME_CLIPS) {
-        clips_on = value == 1U;
-        clip_stop();
     } else if (index == SETTING_RECENT_GAMES) {
         /* A hidden list holds nothing. Read it behind the menu when it shows. */
         recent_limit = value;
@@ -6953,8 +6957,7 @@ __attribute__((noinline, minsize)) static void read_installed_apps(void) {
     read_app_rows();
     pictures_installed = find_menu_node("app:scraper", 11U) != 0U;
     if (pictures_installed) {
-        pictures_mode = read_setting(SETTING_PICTURES);
-        clips_on = read_setting(SETTING_GAME_CLIPS) == 1U;
+        set_pictures(read_setting(SETTING_PICTURES));
     }
 }
 
@@ -7840,8 +7843,8 @@ static __attribute__((noinline, minsize)) void apply_menu_lock(void) {
     preserve_early_handoff_state();
 }
 
-/* L1, L2, R1 and R2 held, then Select: lock the menu in the mode Manage >
- * System names, or unlock it. No code to forget, and nothing else uses it. */
+/* L1, L2, R1 and R2 held, then Select: lock the menu in the mode Settings >
+ * System > Menu lock names, or unlock it. No code to forget, and nothing else uses it. */
 #define LOCK_SHOULDERS (15UL << (H700_BTN_TL % 64))
 static __attribute__((noinline, minsize)) void change_menu_lock(u32 next) {
     u32 previous = menu_lock;

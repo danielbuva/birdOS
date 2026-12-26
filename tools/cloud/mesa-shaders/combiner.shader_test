@@ -1,0 +1,39 @@
+[require]
+GLSL ES >= 3.00
+
+[vertex shader]
+#version 310 es
+precision highp float;
+in vec4 aPosition; in vec4 aColor; in vec2 aTexCoord; in float aLights;
+uniform vec2 uScreenScale, uTexScale; uniform vec4 uTexOffset, uTexSize; uniform vec3 uLight[8]; uniform int uLighting, uLightCount; uniform float uFogScale;
+out vec4 vShade; out vec2 vTexCoord0, vTexCoord1; out float vFog;
+void main() {
+  gl_Position = vec4(aPosition.xy * uScreenScale, aPosition.zw);
+  vShade = aColor;
+  if (uLighting != 0) { vec3 sum = vec3(0.0); for (int i = 0; i < uLightCount; i++) sum += uLight[i] * max(0.0, dot(aColor.xyz, uLight[(i + 1) & 7])); vShade.rgb = min(sum, vec3(1.0)); }
+  vec2 t = aTexCoord * uTexScale;
+  vTexCoord0 = (t - uTexOffset.xy) / uTexSize.xy; vTexCoord1 = (t - uTexOffset.zw) / uTexSize.zw;
+  vFog = clamp(aPosition.z / aPosition.w * uFogScale + aLights, 0.0, 1.0);
+}
+[fragment shader]
+#version 310 es
+precision mediump float;
+in vec4 vShade; in highp vec2 vTexCoord0, vTexCoord1; in float vFog; out vec4 fragColor;
+uniform sampler2D uTex0, uTex1; uniform vec4 uPrim, uEnv, uFogColor, uBlend; uniform float uPrimLod, uK5, uAlphaCut; uniform int uFilter, uDither; uniform highp vec2 uTexel;
+vec4 filter3(sampler2D s, highp vec2 at) {
+  highp vec2 off = fract(at / uTexel - vec2(0.5)); off -= step(1.0, off.x + off.y);
+  vec4 c0 = texture(s, at - off * uTexel); vec4 c1 = texture(s, at - vec2(off.x - sign(off.x), off.y) * uTexel); vec4 c2 = texture(s, at - vec2(off.x, off.y - sign(off.y)) * uTexel);
+  return c0 + abs(off.x) * (c1 - c0) + abs(off.y) * (c2 - c0);
+}
+float noise(highp vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main() {
+  vec4 t0 = uFilter == 0 ? texture(uTex0, vTexCoord0) : filter3(uTex0, vTexCoord0);
+  vec4 t1 = uFilter == 0 ? texture(uTex1, vTexCoord1) : filter3(uTex1, vTexCoord1);
+  vec4 c = vec4(mix(t0.rgb, t1.rgb, uPrimLod), t0.a * t1.a);
+  c = vec4((c.rgb - uEnv.rgb) * vShade.rgb + uK5, c.a * vShade.a);
+  c = clamp(c * uPrim + uEnv * (1.0 - c.a), 0.0, 1.0);
+  if (c.a < uAlphaCut) discard;
+  if (uDither != 0) c.rgb = floor(c.rgb * 31.0 + noise(gl_FragCoord.xy)) / 31.0;
+  c.rgb = mix(c.rgb, uFogColor.rgb, vFog * uBlend.a);
+  fragColor = c;
+}
