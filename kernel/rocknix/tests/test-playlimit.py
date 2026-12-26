@@ -3,6 +3,7 @@
 import os
 import socket
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import time
@@ -96,7 +97,7 @@ def main():
         watcher = subprocess.Popen([binary, "watch"], env=env)
         time.sleep(4)
         watcher.kill()
-        watcher.wait()
+        process_wait(watcher, "killed playlimit watcher exit")
         assert suspended.read_text() == "power\n"
 
         # Without any limit it ends at once.

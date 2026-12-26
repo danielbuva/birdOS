@@ -26,7 +26,7 @@ same pond with the favorites. The lock's unlock code works too, and is asked for
 | B | Back out of a system or an album. On the child's own list, a hop |
 | Y, Start, Menu, Select | A hop and a peep |
 
-Nothing under Manage opens, nothing is added, removed or changed, and there is no Quit. The list goes round, so there is no
+Nothing under Settings opens, nothing is added, removed or changed, and there is no Quit. The list goes round, so there is no
 end to get stuck at. While something is still loading, every button just hops, so pressing A again does not cancel it.
 The power button sleeps and wakes as always.
 

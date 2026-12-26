@@ -86,10 +86,20 @@ static int rl_dots(int x, int y, const char *text, int pitch, u32 tone, int limi
     if (!fits) return 0;
     for (u32 i = 0U; i < INK_SW * 16U; i++) ink_line_of_text[i] = 0U;
     fb = (volatile u8 *)ink_line_of_text;
-    draw_text_limited(0, 3, text, 1, 1U, fits);
-    fb = display;
     width = (int)string_length(text);
-    if (width > (int)fits) width = (int)fits;
+    if (width > (int)fits && fits >= 3U) {
+        u32 prefix = fits - 3U;
+        /* Never leave the first byte of a wide-language glyph on its own. */
+        if (prefix && menu_glyphs && (u8)text[prefix - 1U] > menu_glyphs[0] &&
+            (u8)text[prefix - 1U] < 0x20U) prefix--;
+        draw_text_limited(0, 3, text, 1, 1U, prefix);
+        draw_text((int)prefix * 6, 3, "...", 1, 1U);
+        width = (int)prefix + 3;
+    } else {
+        draw_text_limited(0, 3, text, 1, 1U, fits);
+        if (width > (int)fits) width = (int)fits;
+    }
+    fb = display;
     width *= 6;
     for (int row = 0; row < 16; row++)
         for (int column = 0; column < width; column++)

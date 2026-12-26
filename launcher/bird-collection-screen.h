@@ -252,7 +252,7 @@ static int collection_press(struct collection_screen *screen, u16 code) {
         } else if (result == KEYBOARD_TYPED) {
             keyboard_status(&screen->keys, 0);
         } else if (result == KEYBOARD_FULL) {
-            keyboard_status(&screen->keys, "THAT'S THE LONGEST A NAME CAN BE");
+            keyboard_status(&screen->keys, "MAXIMUM NAME LENGTH REACHED");
         } else if (result == KEYBOARD_DONE) {
             char name[KEYBOARD_TEXT_MAX + 1];
             const char *fault;

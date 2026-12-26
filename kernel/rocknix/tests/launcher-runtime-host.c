@@ -5259,6 +5259,24 @@ static int run_card_menu_tests(void) {
             ok &= check(add_item_on_row(row) != (ITEM_HOME | HOME_ROW_ON),
                         "Manage can be taken off Home");
 
+        /* The game on a tile is gone: Y still offers Move, and Home to take it off. */
+        {
+            struct input_event key = {.type = EV_KEY, .code = BTN_NORTH, .value = 1};
+            reset_fake_file(FAKE_FD, "play\n/storage/roms/gba/Gone.gba\tGONE\nmanage quit\n", 0);
+            read_home_tiles();
+            open_test_page(MENU_NODE_HOME, home_tile[1]);
+            (void)handle_event(&key);
+            ok &= check(view == VIEW_ADD && add_rows() == 2U &&
+                            add_item_on_row(0U) == (ITEM_HOME | HOME_ROW_MOVE) &&
+                            add_item_on_row(1U) == (ITEM_HOME | HOME_ROW_ON),
+                        "Y does nothing on a tile whose game is gone");
+            selection = 1U;
+            reset_fake_file(FAKE_FD, 0, 0);
+            fake_capture_file_writes = 1;
+            if (view == VIEW_ADD) (void)choose_add();
+            ok &= check(captured("play manage quit") == 0, "a tile whose game is gone stayed on Home");
+        }
+
         /* The writer stops where the reader does: a file of 4,094 bytes is
          * saved and read, one more byte is not written. */
         {

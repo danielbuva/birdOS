@@ -5723,7 +5723,10 @@ static __attribute__((noinline, minsize)) int selected_can_be_favorite(void) {
 }
 
 static __attribute__((noinline, minsize)) int selected_can_go_home(void) {
-    return !menu_lock && view == VIEW_MENU && item_can_be_home(item_on_row(selection));
+    if (menu_lock || view != VIEW_MENU) return 0;
+    u32 item = item_on_row(selection);
+    /* A tile whose game or system is gone is its own item: it can be moved and taken off. */
+    return item_can_be_home(item) || (item >= (ITEM_NODE | HOME_TILE_FIRST) && item < ITEM_SYSTEM);
 }
 
 #define RANDOM_NONE 0U
