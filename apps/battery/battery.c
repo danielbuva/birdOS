@@ -225,20 +225,29 @@ int main(int argc, char **argv)
     int page = NOW;
     draw(page);
     for (;;) {
-        /* A minute, only to move what is on screen. A dark screen waits for a press. */
-        struct kit_event e = kit_wait_press(60000);
+        /* The graph and game list are snapshots. Refresh an overdue gauge
+         * on the next press instead of waking when nobody can see it. */
+        int64_t start = kit_now();
+        struct kit_event e = kit_wait_press(page == NOW ? 60000 : -1);
         if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
             break;
+        if (page != NOW && kit_now() - start >= 60000)
+            read_sys();
         if (e.type == KIT_PRESS && (e.code == KIT_R1 || e.code == KIT_RIGHT))
             page = (page + 1) % PAGES;
         else if (e.type == KIT_PRESS && (e.code == KIT_L1 || e.code == KIT_LEFT))
             page = (page + PAGES - 1) % PAGES;
-        else if (e.type == KIT_TIME)
+        else if (e.type == KIT_TIME) {
+            int was = percent;
+            bool plugged = cable;
             read_sys();
-        else if (page != GAMES || !kit_list_event(&list, e))
+            if (was == percent && plugged == cable)
+                continue;
+        } else {
+            if (page == GAMES)
+                kit_list_event(&list, e);
             continue;
-        else
-            continue;
+        }
         draw(page);
     }
     kit_close();
