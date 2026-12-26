@@ -1619,6 +1619,7 @@ int main(int argc, char **argv)
         if (meter.tour_ms && have_list && net == NET_UP && list.channels) {
             view_all(-1, NULL);
             stay = watch(&list, view, view_count, 0);
+            read_last();
             redraw = true;
             continue;
         }

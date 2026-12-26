@@ -203,6 +203,33 @@ class Apps(unittest.TestCase):
         self.assertFalse(re.search(pattern, "/n64-1/gles2n64/src/RDP.c"))
         self.assertTrue(set(bundle.STRIP) - {"box86.tgz"} <= set(locked.entries(SYSTEM)))
 
+    def test_firmware_recordings_and_built_programs_are_not_passed_on(self):
+        for key, gone, kept in (
+                ("core/applewin.tgz", ("resource/Apple2e.rom", "bin/BLANK.DSK", "ddraw_lib/x86/ddraw.lib"),
+                 ("resource/Hddrvr.bin", "source/CPU.cpp")),
+                ("core/hypseushw.tgz", ("core/sound/saveme.wav",), ("core/fonts/daphne.ttf",)),
+                ("core/np2kai.tgz", ("np2tool/npmouse/npmouse.hdm",), ("bios/itfrom.res",)),
+                ("core/x1.tgz", ("adv/agb/advlibc/lib/makegba.exe",), ("font/fontdata.c",)),
+                ("core/hypseushw-SDL3_image.tgz", ("VisualC/external/optional/x64/libwebp-7.dll",), ("src/IMG.c",)),
+                ("onscripter-deps.tar.xz", ("sdl/Borland.zip", "sdl-mixer/Xcode/Frameworks/Ogg.framework/Ogg"),
+                 ("sdl/src/hermes/COPYING.LIB", "sdl/src/SDL.c"))):
+            for name in gone:
+                self.assertTrue(re.search(bundle.STRIP[key], "/top-1/"+name), name)
+            for name in kept:
+                self.assertFalse(re.search(bundle.STRIP[key], "/top-1/"+name), name)
+
+    def test_an_xz_archive_stays_xz_without_its_members(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            source, dest = Path(scratch)/"a.tar.xz", Path(scratch)/"b.tar.xz"
+            with tarfile.open(source, "w:xz") as archive:
+                for name in ("sdl/SDL.c", "sdl/x.dll"):
+                    member = tarfile.TarInfo(name)
+                    member.size = 1
+                    archive.addfile(member, io.BytesIO(b"x"))
+            self.assertEqual(bundle.strip_members(source, dest, r"\.dll$"), 1)
+            with tarfile.open(dest, "r:xz") as archive:
+                self.assertEqual(archive.getnames(), ["sdl/SDL.c"])
+
     def test_go_modules_follow_go_mod(self):
         mod = ("module x\nrequire a.org/b v1.2.0\nrequire (\n\tc.org/d v1.0.0 // indirect\n)\n"
                "replace a.org/b v1.1.0 => e.org/f v1.1.1\nreplace c.org/d => ./local\n")
