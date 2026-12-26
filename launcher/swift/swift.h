@@ -1195,7 +1195,7 @@ static void sw_search(void) {
 static void sw_choices(void) {
     const char *name = item_name(choices.item);
     if (name) sw_text_middle(SW_M, 20, 680, 86, name, SW_WHITE);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = 150 + (int)row * 90, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 ink = lit ? SW_INK : fixed ? SW_FAINT : SW_WHITE;

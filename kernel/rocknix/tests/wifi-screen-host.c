@@ -261,6 +261,8 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
             return 1;
         }
         waits++;
+        /* A wait that ends with nothing takes its whole time. */
+        clock_ns += (u64)((struct bird_timespec *)a2)->nsec;
         if (stage_left && --stage_left == 0) {
             poll[1].revents = POLLIN;
             return 1;
@@ -585,6 +587,21 @@ int main(void) {
             ok &= check(start_count == 1 && start_waited == 1, "services after the scan, ended before leaving");
             ok &= check(wifi_networks[0].in_use && !strcmp(wifi_networks[0].hex, "4D696E65"),
                         "the joined network comes first");
+        }
+        /* C, build 23: the link came up 17 s after the join began, past the
+         * time the page watched for, and it went on saying "Not connected". */
+        {
+            static const u16 leave[] = {BIRD_BUTTON_B};
+            static const struct air late[] = {{"Mine", -60, WIFI_PSK, 0, 0},
+                                              {"Mine", -60, WIFI_PSK, 1, 60}};
+            air = late;
+            air_count = 2;
+            script(leave, 1);
+            press_after[0] = 90;
+            wifi_application(envp);
+            ok &= check(wifi_networks[0].in_use, "a link that comes up late is still seen");
+            air = sky;
+            air_count = 10;
         }
         {
             static const u16 leave[] = {BIRD_BUTTON_B};

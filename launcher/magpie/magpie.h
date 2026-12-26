@@ -866,7 +866,7 @@ static void mp_choice(void) {
     mp_sea();
     mp_head(name ? name : "");
     mp_box(10, 54, 700, 384, 18, MP_PAPER, MP_INK);
-    for (u32 index = 0U; index < CHOICES_ROWS; index++) {
+    for (u32 index = 0U; index < current_count(); index++) {
         int top = 90 + (int)index * 120, lit = index == selection;
         int fixed = !index && !choices.emulators;
         (void)mp_text(&mp_mid, 60, top, menu_word[index ? WORD_POWER : WORD_EMULATOR], MP_WOOD,

@@ -44,12 +44,12 @@ with tempfile.TemporaryDirectory() as folder:
     warn = ["-std=gnu11", "-Wall", "-Wextra", "-Werror", *san]
     kit = [ROOT / "apps/kit/bird-kit.c", ROOT / "apps/kit/qrcodegen.c"]
     subprocess.run([CC, *warn, "-I", APP, "-I", ROOT / "apps/kit", "-o", folder / "sums", folder / "sums.c",
-                    *kit, "-lm"], check=True)
+                    *kit], check=True)
     got = subprocess.check_output([folder / "sums", *CASES], text=True).splitlines()
     wrong = [(sum_, want, have) for (sum_, want), have in zip(CASES.items(), got) if want != have]
     assert len(got) == len(CASES) and not wrong, wrong
 
-    subprocess.run([CC, *warn, "-I", ROOT / "apps/kit", "-o", folder / "calculator", APP / "calculator.c", *kit, "-lm"], check=True)
+    subprocess.run([CC, *warn, "-I", ROOT / "apps/kit", "-o", folder / "calculator", APP / "calculator.c", *kit], check=True)
     sys.path.insert(0, str(ROOT / "apps/kit"))
     import time
 
@@ -59,8 +59,15 @@ with tempfile.TemporaryDirectory() as folder:
     time.sleep(0.4)
     empty = app.pixels()
     app.press("a")          # 7
-    assert app.pixels() != empty
+    seven = app.pixels()
+    assert seven != empty and seven[182 * 720 * 4:] == empty[182 * 720 * 4:]
+    app.press("right")
+    moved = app.pixels()
+    assert moved != seven and moved[:182 * 720 * 4] == seven[:182 * 720 * 4]
+    app.press("left")
+    assert app.pixels() == seven
     app.press("select")
+    assert app.pixels() == empty
     app.press("b")
     assert app.end() == 0
 print("ok - sums come out right and keys reach them")

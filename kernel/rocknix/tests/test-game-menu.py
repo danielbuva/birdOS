@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """The in-game menu's own program (apps/game-menu): its rows, its answers, the lock and
-the way out. A stand-in plays the host. Needs Linux and a compiler; the guide's letters
-come from the network once, without them the menu is tried without its guide row."""
+the way out. A stand-in plays the host. Needs Linux and a compiler."""
 import os
 import pathlib
 import re
@@ -18,8 +17,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.dont_write_bytecode = True
-sys.path[:0] = [str(ROOT / "apps/kit"), str(ROOT / "tools/apps")]
-import app as birdapp  # noqa: E402
+sys.path.insert(0, str(ROOT / "apps/kit"))
 from try_app import H, KEYS, W, png  # noqa: E402
 
 CC = shutil.which("clang") or shutil.which("gcc")
@@ -77,25 +75,9 @@ def scraper_files(folder, system, pictures):
     (pathlib.Path(folder) / f"{system}.pix").write_bytes(pix)
 
 
-def letters(work):
-    """The guide's font header, or None. SPLEEN names a copy of its source."""
-    spleen = pathlib.Path(os.environ.get("SPLEEN", work / "spleen"))
-    if not spleen.is_dir():
-        try:
-            for source in birdapp.upstream("guide"):
-                if source["name"] == "spleen":
-                    birdapp.fetch(source, spleen)
-        except (OSError, subprocess.CalledProcessError):
-            return None
-    header = work / "guide-font.h"
-    header.write_bytes(subprocess.run([sys.executable, "-B", ROOT / "apps/terminal/font.py", spleen],
-                                      check=True, stdout=subprocess.PIPE).stdout)
-    return header
-
-
 def build(work, guide):
     program = work / ("with-guide" if guide else "without-guide")
-    more = [f"-I{work}", ROOT / "apps/guide/guide.c"] if guide else ["-DMENU_NO_GUIDE"]
+    more = [ROOT / "apps/guide/guide.c"] if guide else ["-DMENU_NO_GUIDE"]
     subprocess.run([CC, "-O1", "-std=gnu11", "-Wall", "-Wextra", "-Werror", f"-I{ROOT / 'apps/kit'}", "-o", program,
                     ROOT / "apps/game-menu/game-menu.c", f"-I{ROOT}/tools/system", f'-DBIRD_MUSIC_RUN="{work}/run"', *more, ROOT / "apps/kit/bird-kit.c",
                     ROOT / "apps/kit/qrcodegen.c", ROOT / "apps/notes/notes.c", f"-I{ROOT / 'tools/phone'}",
@@ -807,22 +789,11 @@ class WithGuide(Menu):
         self.assertEqual(host.end(), 0)
 
 
-def load_tests(loader, tests, pattern):
-    suite = loader.loadTestsFromTestCase(Menu)
-    if PROGRAMS.get(True):
-        suite.addTests(loader.loadTestsFromTestCase(WithGuide))
-    else:
-        print("skip - the guide row: could not fetch Spleen")
-    return suite
-
-
 if __name__ == "__main__":
     if sys.platform != "linux" or not CC:
         print("SKIP: the in-game menu needs Linux and a compiler")
         sys.exit(77)
     with tempfile.TemporaryDirectory(prefix="bird-menu-build-") as work:
         work = pathlib.Path(work)
-        PROGRAMS = {False: build(work, False)}
-        if letters(work):
-            PROGRAMS[True] = build(work, True)
+        PROGRAMS = {guide: build(work, guide) for guide in (False, True)}
         unittest.main()

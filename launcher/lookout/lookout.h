@@ -544,7 +544,7 @@ static u32 lk_place(void) {
 
 static u32 lk_count(void) {
     if (view == VIEW_ADD) return add_rows();
-    if (view == VIEW_CHOICES) return CHOICES_ROWS;
+    if (view == VIEW_CHOICES) return current_count();
     return current_count();
 }
 
