@@ -113,6 +113,11 @@ static void pl_paint_fill(const struct pl_thing *t) {
         from = pl_most(t->x + in, pl_clip.x0), to = pl_least(t->x + t->w - in, pl_clip.x1);
         if (from >= to) continue;
         out = pl_back + (t->y + row) * PLW + from, end = pl_back + (t->y + row) * PLW + to;
+        if (!keep) { /* nothing shows through: written, not mixed */
+            for (; out + 4 <= end; out += 4) *(pl_four *)out = lights;
+            while (out < end) *out++ = light;
+            continue;
+        }
         for (; out + 4 <= end; out += 4) *(pl_four *)out = pl_over_four(*(pl_four *)out, lights, keeps);
         for (; out < end; out++) *out = pl_over(*out, light, keep);
     }

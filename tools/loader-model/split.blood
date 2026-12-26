@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-/// The loader that is to be locked (docs/LOADER_LOCK.md), before it is written: a locked part, the
+/// The loader that is to be locked (docs/LOADER_LOCK.md), the candidate: a locked part, the
 /// file START of each build, one trial of a new build, an update cut anywhere, and the wake from the
 /// deeper sleep. One update from OLD to NEW, over as many starts as it takes.
 namespace loader
@@ -8,19 +8,38 @@ namespace loader
 pub const X_RUNS: u8 = 0u8     // a build runs, `runs` says which
 pub const X_STAGE: u8 = 1u8    // first stage and BL31
 pub const X_LOCK: u8 = 2u8     // the locked part looks at the words
-pub const X_FILE: u8 = 3u8     // it reads a selector and START
+pub const X_FILE: u8 = 3u8     // layout and selector read
 pub const X_START: u8 = 4u8    // START, up to the jump
-pub const X_UBOOT: u8 = 5u8
+pub const X_UBOOT: u8 = 5u8    // go(), before bird_safe_begin
 pub const X_LINUX: u8 = 6u8    // Linux, before it says that it runs
-pub const X_SAYS: u8 = 7u8     // it runs, and has something to write before it clears the words
-pub const X_SLEEPS: u8 = 8u8   // the deeper sleep: only RAM has power
+pub const X_SAYS: u8 = 7u8     // promotion selected, before saving the old selector
+pub const X_SLEEPS: u8 = 8u8   // proposed sleep with retained RAM
 pub const X_WAKES: u8 = 9u8    // the wake program
 pub const X_DARK: u8 = 10u8
 pub const X_BLINKS: u8 = 11u8
-pub const X_STOPS: u8 = 13u8   // the light blinks until a person switches it off and on
+pub const X_STOPS: u8 = 13u8   // the locked part blinks until a person switches it off and on
 pub const X_SPARE: u8 = 15u8   // it reads the spare's selector and START
 pub const X_COPY: u8 = 14u8    // the locked part reads U-Boot and checks it
 pub const X_WRONG: u8 = 12u8   // Linux goes on with wrong memory or another card's files
+
+pub const X_TRIAL: u8 = 16u8   // T advanced, before clearing the stage word
+pub const X_CHARGE: u8 = 17u8  // stage word cleared, before counting
+pub const X_HEAD: u8 = 18u8    // selector succeeded, START still to read
+pub const X_STRIPPED: u8 = 19u8 // rescue CRC passed, before the deferred store
+pub const X_COMMAND: u8 = 20u8 // bird_safe_begin has counted and chosen the watchdog
+pub const X_PROBE: u8 = 21u8   // Linux's watchdog driver ran
+pub const X_PUBLISH: u8 = 22u8 // after keep_spare, before promoting second over first
+pub const X_CLEAR: u8 = 23u8   // publication done, before clearing T
+pub const X_MIRROR: u8 = 24u8  // clear T before copying first to second
+pub const X_RETURN: u8 = 25u8  // switch() changed first, second still names the running build
+pub const X_UNCLAIMED: u8 = 26u8 // settlement missed the running trial watchdog
+pub const X_OPEN: u8 = 27u8    // SPL has stored its word but may still be reading images
+
+pub const X_UCOUNT: u8 = 28u8  // U-Boot has stored C, before arming or disabling W
+pub const X_REVERT: u8 = 29u8  // after mirroring the running build, before selecting OLD
+pub const X_RETIRE: u8 = 30u8  // spare erased before retiring the old files
+
+pub const X_SETTLE: u8 = 31u8  // C was handled separately, before selector settlement
 
 pub const B_OLD: u8 = 0u8
 pub const B_NEW: u8 = 1u8
@@ -49,6 +68,7 @@ pub const DAMAGED_ALONE: u8 = 10u8 // START is no good or gone, though its selec
 pub const DAMAGED: u8 = 11u8       // the same, and U-Boot can
 pub const UNREAD: u8 = 12u8        // START can never be read. U-Boot can start it
 pub const UNREAD_ALONE: u8 = 13u8  // and U-Boot can't
+pub const EARLY_HANG: u8 = 16u8  // before the driver probe, on either route
 pub const RESTARTS: u8 = 14u8      // its Linux restarts by itself before it runs, as after a panic
 pub const DAMAGED_RESTARTS: u8 = 15u8 // START is no good, U-Boot can start it, and its Linux restarts by itself
 
@@ -56,11 +76,14 @@ fn no_start(how: u8) -> bool { how == NO_START || how == DAMAGED || how == DAMAG
 fn uboot_cannot(how: u8) -> bool { how == NOT_FOR_UBOOT || how == HANGS_ALONE || how == DAMAGED_ALONE || how == UNREAD_ALONE }
 
 @derive(Eq, Ord, Hash, Copy)
+pub struct Step { pub next: u8, pub write: bool, pub count: u8 }
+
+@derive(Eq, Ord, Hash, Copy)
 pub struct X {
     pub at: u8,
     pub old: u8,
     pub new: u8,
-    pub kept: u8,          // the spare build. NO_START: there is none
+    pub kept: u8,          // original spare, unless spare names another. NO_START means absent
     // On the card.
     pub written: bool,     // NEW is there and whole
     pub old_there: bool,
@@ -72,16 +95,25 @@ pub struct X {
     pub begun: u8,         // the first stage's own word: starts that ended in there
     pub trial: u8,
     pub wake: bool,
+    pub session: bool,    // stage may try the ROM session on this boot
     // This start.
     pub build: u8,
     pub before: u8,        // the count it found, 0 in a trial and in the start behind it
     pub watched: bool,
+    pub will_watch: bool,  // software decision at safe_begin
     pub from_start: bool,
     pub ram: bool,         // what sleeps in RAM is whole
     pub card_same: bool,
     pub slept: u8,         // the build that sleeps
     pub todo: u8,          // the update's next step
-    pub without: u8,       // what comes if the spare build gives up
+    pub without: Step,     // saved action at the spare, deferred action at the U-Boot read
+    pub which: u8,         // 0 primary, 1 second, 2 spare, even when two name the same build
+    pub on_trial: bool,    // successful ARMED -> TRIED and still using second
+    pub fresh: bool,       // ignore the incoming byte, including its marks, for NEW or AFTER
+    pub uncounted: bool,   // initial count store was attempted and did not stick
+    pub spare: u8,         // the build that spare.conf names. B_KEPT: the one that the test gives
+    pub proven: bool,      // NEW has run: only then may it be the spare
+    pub dirty: bool,       // caller continued after a BROKEN return
     pub spared: bool,      // it had its turn, and since then nothing ran or gave up, and U-Boot reached no Linux
     pub starts: u8,        // since a build last ran
     pub lights: u8,        // how often it gave up since
@@ -102,7 +134,11 @@ pub const RAM_LOST: u8 = 9u8
 pub const CARD_CHANGED: u8 = 10u8
 pub const READS_BADLY: u8 = 11u8
 pub const ENDS: u8 = 13u8      // switched off or restarted in order before Linux said that it runs: bird-init clears the count
-pub const TEARS_BACK: u8 = 12u8 // the same, while a person goes back
+pub const TEARS_LOST: u8 = 14u8
+pub const TEARS_SECOND: u8 = 16u8
+pub const TEARS_SECOND_LOST: u8 = 17u8
+pub const TEARS_SPARE: u8 = 18u8
+pub const TEARS_SPARE_LOST: u8 = 19u8
 
 @derive(Eq, Ord, Hash, Copy)
 pub struct Y { pub does: u8, pub from: X }
@@ -118,11 +154,11 @@ pub struct Split {
     pub back_again: bool = false,
     /// A power cut may also empty the clock chip's words.
     pub words_lost: bool = true,
-    /// extlinux.conf can't be read: the locked part takes the second selector.
+    /// ODD at the selector (not BROKEN or EDITED) tries the other slot once.
     pub reads_second: bool = true,
     /// Before extlinux.conf is written, the second selector names the build that runs now, not the one to come.
     pub second_runs: bool = true,
-    /// Linux keeps the loader's watchdog going until it says that it runs.
+    /// Trial-watchdog patch at probe. True in the proposed trial protocol, false in the current recipe.
     pub linux_watched: bool = true,
     pub tears: bool = true,
     /// OLD can be a build that U-Boot can't start, and START's head says so.
@@ -148,6 +184,15 @@ pub struct Split {
     /// The first stage never gets through: 1 it gives up and restarts by itself (memory, a rail), 2 it hangs.
     pub stage_ill: u8 = 0u8,
     pub counts_giving_up: bool = true,
+    /// The one failure may also come where the watchdog is off by design: U-Boot's last try and its Linux, and the
+    /// first stage after three in a row that ended in there.
+    /// A hang there stays dark and a failed read blinks, until a person switches it off and on.
+    pub last_try_fails: bool = false,
+    /// keep_spare replaces the spare with the build that extlinux.conf names, or a power cut there leaves none.
+    /// Keeping a new build takes the spare away. False: the spare stays the one that the test gives.
+    pub spare_rewritten: bool = false,
+    /// The updater before d90d8a0dd: going back leaves the spare alone, which names the build that is gone back to.
+    pub spare_forgets_return: bool = false,
     /// The clock chip keeps no word at all.
     pub dead_clock: bool = false,
     pub tries_unwatched: bool = true,
@@ -182,7 +227,7 @@ pub struct Split {
     /// A start may give up or stay dark, if a later switch-on goes on.
     pub person_helps: bool = false,
     pub glitches: bool = true,
-    /// Linux keeps the watchdog in every start, or only in a new build's try.
+    /// Historical alternative with watchdog coverage for every build.
     pub linux_always: bool = false,
     /// A try that fails restarts, and never goes to U-Boot.
     pub try_restarts: bool = true,
@@ -192,24 +237,73 @@ pub struct Split {
     pub damaged_restarts: bool = false,
     /// So many starts without a person or a build that runs are no loop yet.
     pub longest: u8 = 9u8,
-    /// A program error: the locked part's read of the card never ends, at every start. 1: of a selector or START, 2: only of the spare's, 3: of U-Boot.
+    /// A program error: the locked part's read of the card never ends, at every start. 1: of a selector or START, 2: only of the spare's, 3: of U-Boot, 4: all three.
     pub read_crashes: u8 = 0u8,
     /// Those starts are counted. After two U-Boot's read comes at once, and after five the light.
     pub marks: bool = true,
     /// The mark stays until a count is written or U-Boot is there. False: it goes when its read ends.
     pub marks_stay: bool = true,
-    /// The clock chip's count takes no change. Only for steps.py.
+    /// Separate fault inputs. count_stuck can hold a nonzero value.
     pub count_stuck: bool = false,
+    pub trial_stuck: bool = false,
+    pub stage_stuck: bool = false,
+    pub session_hangs: bool = false,
+    pub raw_low_nonzero: bool = false, // extra veto e.g. invalid prefix with nonzero byte
+    pub rejected_wake: bool = false,
+    pub mark_bit_low: bool = false,
+    pub forget_count: bool = false,
+    pub no_dog: bool = false,
+    pub missing_tree: bool = false,
+    pub rescue_hangs: bool = false,    // after go, before bird_safe_begin
+    pub command_hangs: bool = false,   // after the watchdog decision
+    pub rescue_bad: bool = false,      // read error or CRC mismatch
+    pub bad_layout: bool = false,
+    pub layout_io: bool = false,
+    pub old_alone: bool = false,     // flag independent of the result of calling START
+    pub old_no_promise: bool = false,
+    pub old_no_unfinished: bool = false, // affects the writer's spare eligibility
+    pub command_bad: bool = false,  // independent parser or command failure
+    pub records_differ: bool = false, // same ID, different selector bytes
+    pub gate_equal: bool = false,   // shell reads appear equal despite different files
+    pub promotion_fails: bool = false,
+    pub first_read: u8 = 0u8,         // a persistent selector result, independent of START
+    pub second_read: u8 = 0u8,
+    pub alias_ram: bool = false,
+    pub direct_install: bool = false,  // no arm callback
+    pub spare_write_fails: bool = false,
+    pub misses_clear: bool = false,
+    /// Single starting situation. The broad update experiment uses its own init below.
+    pub focus: bool = false,
+    pub initial_old: u8 = FINE,
+    pub initial_new: u8 = FINE,
+    pub initial_main: u8 = B_OLD,
+    pub initial_second: u8 = B_NONE,
+    pub initial_trial: u8 = T_NO,
+    pub initial_count: u8 = 0u8,
+    pub initial_marks: u8 = 0u8,
+    pub initial_stage: u8 = 0u8,
+    pub pending_new: bool = false,    // NEW is a candidate, not a committed mirror
+    pub require_old: bool = false,    // recovery must not publish a failed or unarmed NEW
+    pub require_trial: bool = false,  // a sound trial must reach its release
+    pub require_spare: bool = false,  // a usable spare must prevent a terminal stop
+    pub require_visible: bool = false, // even permanent SPL failure must give a visible stop
 }
 
 fn again(s: X) -> X {
     let t = s
     t.at = X_STAGE
     t.watched = false
+    t.session = false
     t.from_start = false
+    t.will_watch = false
     t.build = B_NONE
     t.before = 0u8
-    t.without = NEXT_START
+    t.without = kept(NEXT_START)
+    t.which = 0u8
+    t.fresh = false
+    t.on_trial = false
+    t.uncounted = false
+    t.dirty = false
     t.starts = s.starts + 1u8
     t
 }
@@ -237,8 +331,7 @@ pub const S_OK: u8 = 0u8
 pub const S_ODD: u8 = 1u8
 pub const S_BROKEN: u8 = 2u8
 
-@derive(Eq, Copy)
-pub struct Step { pub next: u8, pub write: bool, pub count: u8 }
+pub const S_EDITED: u8 = 3u8
 
 fn counted(next: u8, count: u8) -> Step { Step { next, write: true, count } }
 fn kept(next: u8) -> Step { Step { next, write: false, count: 0u8 } }
@@ -261,12 +354,12 @@ pub fn step_no_uboot(unfinished: u8) -> Step {
     if unfinished != 0u8 && unfinished < 3u8 { counted(NEXT_RESTART, unfinished + 1u8) } else { counted(NEXT_STOP, 0u8) }
 }
 
-/// U-Boot can't start this build: START's head says so, or its selector is one that U-Boot doesn't read. In a try U-Boot is the way to the old one.
+/// The slot matters even if both selectors contain the same name.
 fn alone(m: Split, s: X) -> bool {
-    m.head_says && s.build != B_NONE && uboot_cannot(ill(s, s.build)) || m.second_is_alone && s.build != s.main && s.trial != T_TRIED
+    m.head_says && s.build != B_NONE && (uboot_cannot(ill(s, s.build)) || s.build == B_OLD && m.old_alone) || m.second_is_alone && s.which != 0u8 && !s.on_trial
 }
 
-fn trying(m: Split, s: X) -> bool { m.proven_first && m.try_restarts && s.trial == T_TRIED && s.second != B_NONE }
+fn trying(m: Split, s: X) -> bool { m.proven_first && m.try_restarts && s.on_trial }
 
 fn unless_trying(m: Split, s: X, step: Step) -> Step { if trying(m, s) && step.next == NEXT_UBOOT { kept(NEXT_RESTART) } else { step } }
 
@@ -282,68 +375,69 @@ pub fn step_back_spare(said: u8, without: Step) -> Step {
     if without.next == NEXT_UBOOT { kept(NEXT_UBOOT) } else { without }
 }
 
-/// The spare build, if this start is to take it. Without a count that works there is none.
-fn spare(m: Split, s: X, read: u8) -> u8 {
-    if trying(m, s) || m.dead_clock || m.count_stuck { return B_NONE }
-    let due = !m.spare_asks_word || s.build == B_NONE || ill(s, s.build) != NO_START
-    let asked = step_spare(s.before, read, alone(m, s), due, m.spare_at_three) || m.spare_after_any && s.before != 0u8 && s.before != SPARED && read == S_OK
-    if !asked && (m.spare_once || read != S_ODD) { return B_NONE }
-    let b = if m.spare_is_second { there(s, s.second) } else { B_KEPT }
-    if b == B_NONE || no_start(ill(s, b)) || ill(s, b) == UNREAD || m.spare_is_second && b == s.build { B_NONE } else { b }
-}
-
-/// What lock.c does with an answer.
-fn obeys(m: Split, s: X, step: Step) -> X {
+// C is represented as two nibbles. A frozen register may already equal the requested word.
+fn store_count(m: Split, s: X, count: u8) -> X {
     let t = s
-    if m.count_stuck && step.write && step.count != s.count && step.next != NEXT_UBOOT {
-        t.watched = false
-        t.at = X_STOPS
-        return t
-    }
-    // The count for U-Boot is written when U-Boot is there. A restart in between finds the old one.
-    if step.write && (step.next != NEXT_UBOOT) && !m.dead_clock && (step.next != NEXT_STOP || m.starts_over) {
-        t.count = step.count
+    if !m.dead_clock && !m.count_stuck {
+        t.count = count
         t.reading = 0u8
     }
-    if step.next == NEXT_RESTART { return again(t) }
-    if step.next == NEXT_STOP {
-        if !m.stops {
-            t.count = s.count
-            t.at = X_START
-            return t
-        }
-        t.watched = false
-        t.at = X_STOPS
-        return t
-    }
-    if step.next == NEXT_UBOOT {
-        t.from_start = false
-        if s.reading >= 5u8 && m.marks {
-            t.count = 0u8
-            t.reading = 0u8
-            t.watched = false
-            t.at = X_STOPS
-            return t
-        }
-        if m.marks && !m.dead_clock && !m.count_stuck { t.reading = s.reading + 1u8 }
-        t.at = X_COPY
-        t.watched = !m.dead_clock
-        // 0: it may try everything.
-        t.before = if step.write { 0u8 } else { s.count }
-        return t
-    }
-    t.at = X_START
     t
 }
 
-fn tries(s: X, name: u8, before: u8) -> X {
+fn confirmed(m: Split, t: X, count: u8) -> bool {
+    !m.dead_clock && t.reading == 0u8 && t.count == count
+}
+
+fn mark_read(m: Split, s: X) -> X {
     let t = s
-    t.at = X_FILE
-    t.build = name
-    t.before = before
-    if before == 0u8 { t.count = 1u8 }
-    t.reading = if before == 0u8 { 0u8 } else { s.reading + 1u8 }
-    t.watched = true
+    if m.marks && !m.dead_clock && !m.count_stuck {
+        t.reading = s.reading + 1u8
+        if m.mark_bit_low && t.reading % 2u8 != 0u8 { t.reading = t.reading - 1u8 }
+    }
+    t
+}
+
+fn light(s: X) -> X {
+    let t = s
+    t.watched = false
+    t.at = X_STOPS
+    t
+}
+
+fn short_reset(m: Split, s: X) -> X {
+    let t = s
+    t.watched = !m.no_dog
+    return stops(t)
+}
+
+/// What lock.c does with an answer. Keep the complete deferred action until the CRC succeeds.
+fn obeys(m: Split, s: X, step: Step) -> X {
+    let t = s
+    if step.next == NEXT_UBOOT {
+        t.from_start = false
+        t.watched = !s.uncounted && !m.no_dog
+        if s.reading >= 5u8 && m.marks { return light(store_count(m, t, 0u8)) }
+        t = mark_read(m, t)
+        t.at = X_COPY
+        t.without = step
+        return t
+    }
+    if step.write && (step.next != NEXT_STOP || m.starts_over) {
+        t = store_count(m, t, step.count)
+        if !confirmed(m, t, step.count) { return light(t) }
+    }
+    if step.next == NEXT_RESTART { return short_reset(m, t) }
+    if step.next == NEXT_STOP {
+        if !m.stops {
+            t.count = s.count
+            t.build = s.main // a look for the spare may have been in between
+            t.at = X_START
+            return t
+        }
+        return light(t)
+    }
+    t.at = X_START
     t
 }
 
@@ -351,7 +445,8 @@ fn tries(s: X, name: u8, before: u8) -> X {
 /// word, so that the next switch-on is watched again.
 fn begins(m: Split, s: X) -> X {
     let t = s
-    if m.dead_clock {
+    if m.dead_clock || m.stage_stuck {
+        t.session = false
         t.watched = false
         return t
     }
@@ -360,75 +455,187 @@ fn begins(m: Split, s: X) -> X {
         return t
     }
     if !m.own_place { t.count = 0u8 }
-    t.watched = s.begun < m.stage_tries && (m.watched_with_count || s.count == 0u8)
+    t.watched = !m.no_dog && s.begun < m.stage_tries && (m.watched_with_count || s.count == 0u8)
+    // Assume MMC1 and an eligible OCR/RCA. The low-byte test ignores the prefix.
+    t.session = s.begun == 0u8 && !s.wake && m.stage_tries != 0u8 && !m.raw_low_nonzero && s.count == 0u8 && s.reading == 0u8
     t.begun = if s.begun >= m.stage_tries { 0u8 } else { s.begun + 1u8 }
+    if m.wake_cleared_first { t.wake = false }
     t
 }
 
-/// The words, and what they say.
-fn lock(m: Split, s: X) -> X {
+/// The trial word is consumed before the stage word is cleared. A refused store means NONE.
+pub fn lock(m: Split, s: X) -> X {
     let t = s
-    t.begun = 0u8 // the first stage got through
-    let usual = if s.main == B_NONE && m.reads_second { s.second } else { s.main }
+    t.at = X_TRIAL
     if m.dead_clock {
-        // Without a count a restart could go round for ever, so nothing is watched.
-        t.count = 0u8
         t.trial = T_NO
-        t = tries(t, usual, 0u8)
+        t.reading = 0u8
         t.count = 0u8
-        t.watched = false
-        return t
     }
+    t.before = t.count
+    t.on_trial = false
+    t.fresh = false
+    if m.dead_clock || m.trial_stuck { return t }
     if s.trial == T_ARMED {
         t.trial = if m.one_trial { T_TRIED } else { T_ARMED }
-        // No second selector: nothing to try, so the usual one.
-        return tries(t, if m.proven_first && s.second != B_NONE { s.second } else { usual }, 0u8)
-    }
-    if s.trial == T_TRIED {
+        t.on_trial = m.proven_first
+        t.fresh = true
+    } else if s.trial == T_TRIED {
         t.trial = if m.proven_first { T_FAILED } else { T_BACK }
-        return tries(t, if m.proven_first { usual } else { s.second }, 0u8)
-    }
-    if s.trial == T_BACK && m.back_again { return tries(t, s.second, 0u8) }
-    if m.marks && s.reading >= 2u8 && s.count != 0u8 {
-        t.watched = true
-        return obeys(m, t, step_begin(s.count))
-    }
-    t = tries(t, usual, s.count)
-    if !m.marks { t.reading = 0u8 }
+        t.fresh = true
+    } else if s.trial == T_BACK && m.back_again { t.fresh = true }
+    if t.fresh { t.before = 0u8 }
     t
 }
 
-/// The selector and START were read, or not.
-fn was_read(m: Split, was: X, read: u8) -> X {
+pub fn clear_stage(m: Split, s: X) -> X {
+    let t = s
+    if !m.stage_stuck { t.begun = 0u8 }
+    t.at = X_CHARGE
+    t
+}
+
+pub fn charge(m: Split, s: X) -> X {
+    let t = s
+    let step = step_begin(s.before)
+    if step.write {
+        t = store_count(m, t, step.count)
+        if !confirmed(m, t, step.count) {
+            if s.on_trial { return short_reset(m, t) }
+            t.uncounted = true
+            t.watched = false
+            t.at = X_FILE
+            return t
+        }
+    }
+    t.watched = !m.no_dog
+    // The shortcut tests the saved whole byte, even if its low nibble was zero.
+    if m.marks && !s.fresh && s.reading >= 2u8 {
+        let shortcut = step
+        shortcut.next = NEXT_UBOOT
+        return obeys(m, t, shortcut)
+    }
+    if s.before != 0u8 { t = mark_read(m, t) }
+    t.at = X_FILE
+    t
+}
+
+/// EDITED becomes ODD only for step_read. due is a selector result, independent of the START read.
+fn was_read(m: Split, was: X, read: u8, due: bool) -> X {
     let s = was
     if !m.marks_stay { s.reading = 0u8 }
-    if m.dead_clock { return obeys(m, s, step_uncounted(read, m.tries_unwatched && alone(m, s))) }
-    let step = unless_trying(m, s, step_read(s.before, read, alone(m, s), m.reads_again))
-    let other = spare(m, s, read)
-    if other == B_NONE { return obeys(m, s, step) }
+    s.on_trial = s.on_trial && s.which != 0u8
+    let only = read == S_OK && alone(m, s)
+    if s.uncounted { return obeys(m, s, step_uncounted(read, m.tries_unwatched && only)) }
+    let mapped = if read == S_EDITED { S_ODD } else { read }
+    let step = unless_trying(m, s, step_read(s.before, mapped, only, m.reads_again))
+    let asked = step_spare(s.before, read, only, due || !m.spare_asks_word, m.spare_at_three)
+        || m.spare_after_any && s.before != 0u8 && s.before != SPARED && read == S_OK
+    if trying(m, s) || !asked && (m.spare_once || read != S_ODD) { return obeys(m, s, step) }
+    // Even a missing spare costs a lookup. A crash there retains the ordinary read's mark.
     let t = s
-    t.build = other
-    t.without = step.next
-    t.reading = if s.before == 0u8 || !m.marks { 0u8 } else if m.marks_stay { was.reading } else { 1u8 }
+    t.build = if m.spare_is_second { s.second } else { s.spare }
+    if m.spare_is_second && t.build == s.build { t.build = B_NONE }
+    t.which = 2u8
+    t.without = step
+    if !m.marks_stay && s.before != 0u8 && m.marks { t.reading = 1u8 }
+    t.watched = !m.no_dog
     t.at = X_SPARE
     t
 }
 
-/// It runs, and the words go.
-fn runs(s: X) -> X {
+fn selector_result(m: Split, s: X, which: u8) -> u8 {
+    let result = if which == 0u8 { m.first_read } else { m.second_read }
+    if result != S_OK { return result }
+    let b = if which == 0u8 { s.main } else { s.second }
+    if b == B_NONE { S_ODD } else { S_OK }
+}
+
+fn selector(m: Split, s: X) -> X {
+    let t = s
+    // No assignment to told.which on layout failure or when the tree test skips the read.
+    if m.missing_tree && s.before == 0u8 && !s.uncounted { return was_read(m, t, S_BROKEN, false) }
+    if m.layout_io { return was_read(m, t, S_BROKEN, false) }
+    if m.bad_layout { return was_read(m, t, S_ODD, false) }
+    t.which = if s.on_trial || !m.proven_first && s.trial == T_BACK && s.fresh { 1u8 } else { 0u8 }
+    let result = selector_result(m, s, t.which)
+    if result == S_ODD && m.reads_second {
+        t.which = 1u8 - t.which
+        result = selector_result(m, s, t.which)
+    }
+    if result != S_OK { return was_read(m, t, result, result == S_ODD) }
+    t.build = if t.which == 0u8 { s.main } else { s.second }
+    t.at = X_HEAD
+    t
+}
+
+fn no_spare(m: Split, s: X) -> X {
+    let t = s
+    t.without = kept(NEXT_START)
+    return obeys(m, t, s.without)
+}
+
+fn read_spare(m: Split, s: X) -> X {
+    let b = there(s, s.build)
+    if b == B_NONE || no_start(ill(s, b)) || ill(s, b) == UNREAD || ill(s, b) == UNREAD_ALONE { return no_spare(m, s) }
+    let t = s
+    if m.spare_once {
+        t = store_count(m, s, SPARED)
+        if !confirmed(m, t, SPARED) { return no_spare(m, t) }
+    }
+    t.at = X_START
+    t
+}
+
+fn rescue_read(m: Split, s: X) -> X {
+    if m.rescue_bad { return obeys(m, s, step_no_uboot(s.count)) }
+    let t = store_count(m, s, s.count)
+    t.at = X_STRIPPED
+    t
+}
+
+fn handoff(m: Split, s: X) -> X {
+    let t = s
+    if s.without.write { t = store_count(m, t, s.without.count) } // return value ignored
+    t.without = kept(NEXT_START)
+    t.at = X_UBOOT
+    t
+}
+
+fn safe_begin(m: Split, s: X) -> X {
+    // U-Boot clamps the entire decoded byte, not just its low nibble.
+    let q = if s.reading != 0u8 || s.count >= 3u8 { 3u8 } else { s.count }
+    let next_count = if q >= 2u8 { 3u8 } else { q + 1u8 }
+    let t = store_count(m, s, next_count)
+    t.will_watch = q < 2u8 && confirmed(m, t, next_count)
+    t.at = X_UCOUNT
+    t
+}
+
+fn command_failed(m: Split, s: X) -> X {
+    if s.watched { return short_reset(m, s) }
+    let t = s
+    t.at = X_BLINKS
+    t
+}
+
+/// Reaching applications clears C separately from settlement of the trial.
+fn runs(_m: Split, s: X) -> X {
     let t = s
     t.at = X_RUNS
-    t.without = NEXT_START
+    t.without = kept(NEXT_START)
     t.spared = false
     t.lights = 0u8
-    t.count = 0u8
-    t.reading = 0u8
-    t.trial = T_NO
-    t.begun = 0u8
     t.starts = 0u8
     t.watched = false
+    t.will_watch = false
+    t.session = false
     t.from_start = false
-    // The updater begins again behind the files.
+    t.which = 0u8
+    t.before = 0u8
+    t.fresh = false
+    t.on_trial = false
+    t.uncounted = false
     if s.todo > 1u8 { t.todo = 1u8 }
     t.slept = B_NONE
     t.ram = false
@@ -436,111 +643,200 @@ fn runs(s: X) -> X {
     t
 }
 
-/// What this build has to write into extlinux.conf before the words go, or NONE.
-fn owes(m: Split, s: X) -> u8 {
-    if s.main == B_NONE { return s.build }
-    if m.proven_first && s.trial == T_TRIED && s.build == s.second && s.main != s.build { return s.build }
-    if !m.proven_first && m.puts_back && s.trial == T_BACK && s.main != s.build { return s.build }
-    B_NONE
+fn clear_trial(m: Split, s: X) -> X {
+    let t = s
+    if !m.trial_stuck && !m.dead_clock { t.trial = T_NO }
+    t
 }
 
-fn goes_on(m: Split, s: X) -> X {
+fn promised(m: Split, s: X) -> bool {
+    ill(s, s.build) != NO_START && !(s.build == B_OLD && m.old_no_promise)
+}
+
+fn can_keep(m: Split, s: X) -> bool {
+    m.spare_rewritten && s.main == B_OLD && s.old != NO_START && !m.old_no_promise && !m.old_no_unfinished
+}
+
+/// supervisor.sh:settle_selectors and handheld.py:settle_trial. The shell gate
+/// compares its reads. The release checks and the record comparison come later.
+fn settle_build(m: Split, s: X) -> X {
     let t = s
-    if s.at == X_RUNS { return again(s) } // somebody restarts it, or switches off and on
+    if !m.proven_first {
+        if s.main == B_NONE || m.puts_back && s.trial == T_BACK && s.main != s.build {
+            t.at = X_PUBLISH
+            return t
+        }
+        return runs(m, clear_trial(m, s))
+    }
+    if s.second == B_NONE || m.gate_equal || s.main == s.second && !m.records_differ {
+        if s.trial == T_TRIED && s.watched {
+            t.at = X_UNCLAIMED
+            return t
+        }
+        return runs(m, s)
+    }
+    if s.second == s.build && s.main != s.build && (s.trial == T_TRIED || s.main == B_NONE) {
+        t.at = X_SAYS
+        return t
+    }
+    if s.main == s.build && (s.trial != T_ARMED || s.main == s.second) {
+        t = clear_trial(m, s)
+        t.at = X_MIRROR
+        return t
+    }
+    return runs(m, s)
+}
+
+fn start_return(m: Split, s: X, said: u8) -> X {
+    let t = s
+    if s.without.next != NEXT_START {
+        t.without = kept(NEXT_START)
+        return obeys(m, t, step_back_spare(said, s.without))
+    }
+    if s.uncounted {
+        // lock.c:322-324 discards even BROKEN. Keep the resulting U-Boot read visible.
+        t.dirty = said == S_BROKEN
+        return obeys(m, t, kept(NEXT_UBOOT))
+    }
+    return obeys(m, t, unless_trying(m, s, step_back(said, alone(m, s))))
+}
+
+pub fn goes_on(m: Split, s: X) -> X {
+    let t = s
+    if s.at == X_RUNS { return again(s) }
     if s.at == X_STAGE {
         t = begins(m, s)
-        if m.stage_ill == 1u8 && !t.watched && m.counts_giving_up || m.stage_ill == 2u8 && !t.watched {
-            t.at = X_STOPS
-            return t
-        }
-        if m.stage_ill != 0u8 { return again(t) }
-        if s.wake {
-            if m.wake_cleared_first { t.wake = false }
-            t.watched = m.wake_watched
+        if s.wake && !m.dead_clock && !m.stage_stuck && s.begun < m.stage_tries {
+            t.watched = t.watched && m.wake_watched
             t.at = X_WAKES
-            return t
-        }
+        } else { t.at = X_OPEN }
+        return t
+    }
+    if s.at == X_OPEN {
+        // Last stage does not turn on PI12 or blink. reset_cpu spins there.
+        if m.stage_ill == 1u8 && !m.counts_giving_up { return again(s) }
+        if m.stage_ill != 0u8 || s.session && m.session_hangs { return stops(s) }
         t.at = X_LOCK
         return t
     }
     if s.at == X_LOCK { return lock(m, s) }
+    if s.at == X_TRIAL { return clear_stage(m, s) }
+    if s.at == X_CHARGE { return charge(m, s) }
     if s.at == X_SPARE {
-        if m.read_crashes == 1u8 || m.read_crashes == 2u8 { return stops(s) }
-        t.reading = 0u8
-        t.count = if m.spare_once { SPARED } else { s.count }
-        t.at = X_START
-        return t
+        if m.read_crashes == 1u8 || m.read_crashes == 2u8 || m.read_crashes == 4u8 { return stops(s) }
+        return read_spare(m, s)
     }
     if s.at == X_FILE {
-        if m.read_crashes == 1u8 { return stops(s) }
+        if (m.read_crashes == 1u8 || m.read_crashes == 4u8) && (!m.missing_tree || s.before != 0u8 || s.uncounted) { return stops(s) }
+        return selector(m, s)
+    }
+    if s.at == X_HEAD {
         let b = there(s, s.build)
+        let due = promised(m, s)
         if b == B_NONE || no_start(ill(s, b)) {
             if !m.checks_file {
                 t.at = X_DARK
                 return t
             }
-            return was_read(m, s, S_ODD)
+            return was_read(m, s, S_ODD, due)
         }
-        if ill(s, b) == UNREAD || ill(s, b) == UNREAD_ALONE { return was_read(m, s, S_BROKEN) }
-        return was_read(m, s, S_OK)
+        if ill(s, b) == UNREAD || ill(s, b) == UNREAD_ALONE { return was_read(m, s, S_BROKEN, due) }
+        return was_read(m, s, S_OK, due)
     }
     if s.at == X_COPY {
-        if m.read_crashes == 3u8 { return stops(s) }
-        t.reading = 0u8
-        if s.before == 0u8 && !m.count_stuck { t.count = 0u8 }
-        t.at = X_UBOOT
-        return t
+        if m.read_crashes == 3u8 || m.read_crashes == 4u8 { return stops(s) }
+        return rescue_read(m, s)
     }
+    if s.at == X_STRIPPED { return handoff(m, s) }
     if s.at == X_START {
         let how = ill(s, s.build)
-        if s.without != NEXT_START && (how == UNKNOWN || how == BAD_KERNEL || how == BROKEN) {
-            t.without = NEXT_START
-            let said = if how == BROKEN { S_BROKEN } else { S_ODD }
-            return obeys(m, t, step_back_spare(said, if s.without == NEXT_STOP { counted(NEXT_STOP, 0u8) } else { kept(NEXT_UBOOT) }))
-        }
-        // Nothing counts restarts then.
-        if m.dead_clock && (how == UNKNOWN || how == BAD_KERNEL || how == BROKEN) { return obeys(m, s, kept(NEXT_UBOOT)) }
-        if how == UNKNOWN || how == BAD_KERNEL { return obeys(m, s, unless_trying(m, s, step_back(S_ODD, alone(m, s)))) }
-        if how == BROKEN { return obeys(m, s, step_back(S_BROKEN, alone(m, s))) }
+        if m.alias_ram || how == UNKNOWN || how == BAD_KERNEL { return start_return(m, s, S_ODD) }
+        if how == BROKEN { return start_return(m, s, S_BROKEN) }
         if how == HANGS || how == HANGS_ALONE { return stops(s) }
         t.at = X_LINUX
         t.from_start = true
         return t
     }
     if s.at == X_UBOOT {
-        let b = there(s, s.main)
-        let tried = if s.count >= 3u8 { 3u8 } else { s.count + 1u8 }
-        t.watched = s.count < 2u8 && !m.dead_clock
-        t.build = b
-        if b == B_NONE || ill(s, b) == BAD_KERNEL || uboot_cannot(ill(s, b)) {
-            t.count = tried
-            if t.watched { return again(t) }
-            t.at = X_BLINKS
-            return t
+        if m.rescue_hangs { return stops(s) }
+        return safe_begin(m, s)
+    }
+    if s.at == X_UCOUNT {
+        t.watched = s.will_watch && !m.no_dog
+        t.build = there(s, s.main)
+        t.at = X_COMMAND
+        return t
+    }
+    if s.at == X_COMMAND {
+        if m.command_hangs { return stops(s) }
+        let b = s.build
+        if b == B_NONE || m.command_bad || m.layout_io || m.bad_layout || m.first_read == S_BROKEN || m.first_read == S_ODD || ill(s, b) == BAD_KERNEL || uboot_cannot(ill(s, b)) {
+            return command_failed(m, s)
         }
-        // It clears the count itself. The watchdog runs on into Linux only if it was started.
-        t.count = 0u8
+        // bird_safe_done clears the word even for a Linux that will never reach readiness.
+        t = store_count(m, t, 0u8)
         t.spared = false
         t.at = X_LINUX
         return t
     }
     if s.at == X_LINUX {
         let how = ill(s, s.build)
-        // A build that extlinux.conf names has run. The model takes its Linux as watched.
-        t.watched = s.watched && m.linux_watched && (m.linux_always || s.trial == T_TRIED || s.build == s.main)
-        if how == RESTARTS || how == DAMAGED_RESTARTS { return again(t) }
-        if how == LINUX_HANGS || how == HANGS_FROM_START && s.from_start { return stops(t) }
-        if owes(m, s) != B_NONE {
-            t.at = X_SAYS
-            return t
-        }
-        return runs(s)
+        if how == RESTARTS || how == DAMAGED_RESTARTS { return again(s) }
+        if how == EARLY_HANG || how == HANGS_FROM_START && s.from_start { return stops(s) }
+        // Normal probe stops the timer. The optional trial patch starts it based on T alone.
+        t.watched = !m.no_dog && (m.linux_always || m.linux_watched && s.trial == T_TRIED)
+        t.at = X_PROBE
+        return t
     }
+    if s.at == X_PROBE {
+        if ill(s, s.build) == LINUX_HANGS { return stops(s) }
+        if !m.misses_clear {
+            t = store_count(m, t, 0u8)
+            t.spared = false // the chain ends here, and not only when the selectors are settled
+        }
+        if m.spare_rewritten && s.build == B_NEW { t.proven = true }
+        t.at = X_SETTLE
+        return t
+    }
+    if s.at == X_SETTLE { return settle_build(m, s) }
+    if s.at == X_UNCLAIMED { return stops(s) }
     if s.at == X_SAYS {
-        // The second selector first, then extlinux.conf.
-        t.second = s.build
+        // keep_spare is best effort. A missing primary is not repaired from an unrelated spare.
+        if can_keep(m, s) && !m.spare_write_fails {
+            t.spare = s.main
+            t.kept = NO_START
+        }
+        t.at = X_PUBLISH
+        return t
+    }
+    if s.at == X_PUBLISH {
+        // Failure still passes through finally for a sampled TRIED, leaving T unchanged.
+        if m.promotion_fails { return runs(m, s) }
+        if !m.proven_first { t.second = s.build }
         t.main = s.build
-        return runs(t)
+        t.at = X_CLEAR
+        return t
+    }
+    if s.at == X_CLEAR { return runs(m, clear_trial(m, s)) }
+    if s.at == X_MIRROR {
+        if !m.trial_stuck || s.trial == T_NO { t.second = s.main }
+        return runs(m, t)
+    }
+    if s.at == X_RETIRE {
+        t.old_there = false
+        return runs(m, t)
+    }
+    if s.at == X_REVERT {
+        t.main = B_OLD
+        t.at = X_RETURN
+        return t
+    }
+    if s.at == X_RETURN {
+        if s.second != B_NONE && (s.second != s.main || m.records_differ) {
+            t = clear_trial(m, t)
+            if t.trial == T_NO { t.second = s.main }
+        }
+        return again(t)
     }
     if s.at == X_STOPS || s.at == X_BLINKS || s.at == X_DARK {
         let u = again(s)
@@ -549,19 +845,24 @@ fn goes_on(m: Split, s: X) -> X {
         u.lights = s.lights + 1u8
         return u
     }
-    if s.at == X_SLEEPS { return again(s) } // the power button
-    // The wake program.
-    if m.wake_hangs {
-        if m.wake_clears_begun { t.begun = 0u8 }
-        return stops(t)
+    if s.at == X_SLEEPS { return again(s) }
+    // Only the opening is in SPL. A proposed wake program may return to this same SPL.
+    if m.rejected_wake {
+        t.wake = false
+        t.at = X_OPEN
+        return t
     }
+    if m.wake_hangs { return stops(t) }
     t.wake = false
-    if m.wake_clears_begun { t.begun = 0u8 }
-    if m.wake_checks_ram && !s.ram || m.wake_checks_card && !s.card_same { return again(t) }
+    if m.wake_checks_ram && !s.ram || m.wake_checks_card && !s.card_same {
+        t.at = X_OPEN
+        return t
+    }
     if !s.ram || !s.card_same {
         t.at = X_WRONG
         return t
     }
+    if m.wake_clears_begun { t.begun = 0u8 }
     t.at = X_RUNS
     t.starts = 0u8
     t.watched = false
@@ -571,14 +872,42 @@ fn goes_on(m: Split, s: X) -> X {
     t
 }
 
+/// offline.py:revert_build. spare_for_going_back removes the spare and names the build that runs, if extlinux.conf
+/// does. Without a second selector no loader reads one. The second selector then names the build that runs, too.
+pub fn goes_back(m: Split, s: X) -> X {
+    let t = s
+    if m.spare_rewritten && !m.spare_forgets_return {
+        let good = s.second != B_NONE && s.build == s.main && promised(m, s) && !m.spare_write_fails
+        t.spare = if good { s.build } else { B_KEPT }
+        t.kept = NO_START
+    }
+    if s.second != B_NONE {
+        t.second = if m.second_runs { s.build } else { B_OLD }
+    }
+    t.at = X_REVERT
+    t
+}
+
 /// One step of the update, on the running OLD.
-fn updates(m: Split, s: X) -> X {
+pub fn updates(m: Split, s: X) -> X {
     let t = s
     t.todo = s.todo + 1u8
     if s.todo == 0u8 { t.written = true }
+    if m.direct_install {
+        if s.todo == 1u8 && s.second != B_NONE && s.second != s.main {
+            t = clear_trial(m, t)
+            if t.trial != T_NO { return s }
+            t.second = s.main
+        }
+        if s.todo == 2u8 {
+            t.main = B_NEW
+            t.at = X_RETURN
+        }
+        return t
+    }
     if m.proven_first {
         if s.todo == 1u8 { t.second = B_NEW }
-        if s.todo == 2u8 { t.trial = T_ARMED }
+        if s.todo == 2u8 && !m.dead_clock && !m.trial_stuck { t.trial = T_ARMED }
         return t
     }
     if s.todo == 1u8 { t.second = B_OLD }
@@ -590,13 +919,23 @@ fn updates(m: Split, s: X) -> X {
 fn last_step(m: Split) -> u8 { if m.proven_first { 3u8 } else { 4u8 } }
 
 fn writes_main(m: Split, s: X) -> bool {
-    s.at == X_SAYS || s.at == X_RUNS && !m.proven_first && s.build == B_OLD && s.todo == (if m.arms_first { 3u8 } else { 2u8 })
+    s.at == X_PUBLISH || s.at == X_REVERT || s.at == X_RUNS && s.build == B_OLD && (
+        m.direct_install && s.todo == 2u8 || !m.proven_first && s.todo == (if m.arms_first { 3u8 } else { 2u8 }))
 }
 
-fn powered_off(s: X, lost: bool) -> X {
+fn writes_second(m: Split, s: X) -> bool {
+    if s.at == X_MIRROR || s.at == X_RETURN { return s.second != B_NONE && (s.second != s.main || m.records_differ) && s.trial == T_NO }
+    if s.at != X_RUNS || s.build != B_OLD || s.todo != 1u8 { return false }
+    if m.direct_install { return s.second != B_NONE && s.second != s.main }
+    true
+}
+
+pub fn powered_off(s: X, lost: bool) -> X {
     let t = again(s)
     t.cuts = s.cuts + 1u8
     t.starts = 0u8
+    // U-Boot's last try counts 3 over the spare's 4 and runs unwatched, so only a person ends it.
+    if s.at == X_UCOUNT && !s.will_watch || s.at == X_COMMAND && !s.watched { t.spared = false }
     t.ram = false
     if lost {
         t.count = 0u8
@@ -613,22 +952,48 @@ impl verify.Named<Y> for Split {
     fn action_name(_m: Self, a: Y) -> str {
         let s = a.from
         let place = match (s.at) {
-            0u8 => "runs ${build_name(s.build)}", 1u8 => "first stage", 2u8 => "locked part: words", 3u8 => "locked part: START of ${build_name(s.build)}",
-            4u8 => "START of ${build_name(s.build)}", 5u8 => "U-Boot", 6u8 => "Linux of ${build_name(s.build)}", 7u8 => "${build_name(s.build)} writes extlinux.conf",
-            8u8 => "sleeps", 10u8 => "STAYS DARK", 11u8 => "U-BOOT GIVES UP, the light blinks", 13u8 => "STOPS, the light blinks", 14u8 => "locked part: reads U-Boot", 15u8 => "locked part: reads the spare", _ => "wake program",
+            0u8 => "runs ${build_name(s.build)}", 1u8 => "first stage", 2u8 => "locked part: words", 3u8 => "read selector",
+            4u8 => "START of ${build_name(s.build)}", 5u8 => "U-Boot", 6u8 => "Linux of ${build_name(s.build)}", 7u8 => "keep previous as spare",
+            8u8 => "sleeps", 10u8 => "STAYS DARK", 11u8 => "U-BOOT GIVES UP, the light blinks", 13u8 => "STOPS, the light blinks", 14u8 => "locked part: reads U-Boot", 15u8 => "locked part: reads the spare",
+            16u8 => "clear S", 17u8 => "charge C", 18u8 => "read START", 19u8 => "apply deferred count",
+            20u8 => "U-Boot command", 21u8 => "after Linux probe", 22u8 => "publish first", 23u8 => "clear T",
+            24u8 => "mirror first", 25u8 => "mirror after switch", 26u8 => "watchdog unclaimed",
+            27u8 => "SPL after stage word", 28u8 => "U-Boot sets watchdog", 29u8 => "select OLD", 30u8 => "retire OLD", 31u8 => "settle selectors", _ => "wake program",
         }
         let what = match (a.does) {
             0u8 => "goes on", 1u8 => "HANGS ONCE", 2u8 => "POWER CUT", 3u8 => "POWER CUT, WORDS LOST", 4u8 => "POWER CUT IN THE SELECTOR", 5u8 => "update step ${s.todo}",
-            6u8 => "keep", 7u8 => "go back", 8u8 => "sleep", 9u8 => "RAM is lost", 10u8 => "CARD CHANGED ELSEWHERE", 12u8 => "go back, POWER CUT IN THE SELECTOR", 13u8 => "switched off in order", _ => "READ FAILS ONCE",
+            6u8 => "keep", 7u8 => "go back", 8u8 => "sleep", 9u8 => "RAM is lost", 10u8 => "CARD CHANGED ELSEWHERE", 13u8 => "switched off in order",
+            14u8 => "tear first and lose words", 16u8 => "tear second", 17u8 => "tear second and lose words",
+            18u8 => "tear spare", 19u8 => "tear spare and lose words", _ => "READ FAILS ONCE",
         }
-        "old=${s.old} new=${s.new} | conf=${build_name(s.main)} second=${build_name(s.second)} count=${s.count} trial=${s.trial} begun=${s.begun} reading=${s.reading} | ${place}: ${what}"
+        "old=${s.old} new=${s.new} | conf=${build_name(s.main)} second=${build_name(s.second)} count=${s.count} trial=${s.trial} begun=${s.begun} reading=${s.reading} slot=${s.which} W=${if s.watched { "on" } else { "off" }} | ${place}: ${what}"
     }
 }
 
 fn build_name(b: u8) -> str { if b == B_OLD { "OLD" } else if b == B_NEW { "NEW" } else if b == B_KEPT { "KEPT" } else { "none" } }
 
+pub fn initial(old: u8, new: u8, spare: u8) -> X {
+    X { at: X_RUNS, old, new, kept: spare, written: false, old_there: true, main: B_OLD, second: B_NONE,
+        count: 0u8, reading: 0u8, begun: 0u8, trial: T_NO, wake: false, session: false, build: B_OLD, before: 0u8,
+        watched: false, will_watch: false, from_start: false, ram: false, card_same: true, slept: B_NONE, todo: 0u8,
+        without: kept(NEXT_START), which: 0u8, on_trial: false, fresh: false, uncounted: false, spare: B_KEPT, proven: false,
+        dirty: false, spared: false, lights: 0u8, starts: 0u8, glitch: false, cuts: 0u8 }
+}
+
 impl verify.Model<X, Y> for Split {
     fn init(m: Self, mut out: Vec<X>) {
+        if m.focus {
+            let s = again(initial(m.initial_old, m.initial_new, m.kept))
+            s.main = m.initial_main
+            s.second = m.initial_second
+            s.written = true
+            s.trial = m.initial_trial
+            s.count = m.initial_count
+            s.reading = m.initial_marks
+            s.begun = m.initial_stage
+            out.push(s)
+            return
+        }
         for old: u8 in 0u8..16u8 { for new: u8 in 0u8..15u8 {
             if new == UNREAD || new == UNREAD_ALONE { continue }
             if m.damaged_restarts != (old == DAMAGED_RESTARTS) { continue }
@@ -639,30 +1004,49 @@ impl verify.Model<X, Y> for Split {
             if uboot_cannot(new) && !m.not_for_uboot { continue }
             // The other way back leads through OLD's START: the updater asks for one.
             if old != FINE && !m.proven_first { continue }
-            out.push(X { at: X_RUNS, old, new, kept: m.kept, written: false, old_there: true, main: B_OLD, second: B_NONE, count: 0u8, reading: 0u8, begun: 0u8,
-                trial: T_NO, wake: false, build: B_OLD, before: 0u8, watched: false, from_start: false, ram: false, card_same: true, slept: B_NONE, todo: 0u8,
-                without: NEXT_START, spared: false, lights: 0u8, starts: 0u8, glitch: false, cuts: 0u8 })
-            // It breaks after a start that did not finish.
-            if m.stage_ill != 0u8 { out.push(X { at: X_STAGE, old, new, kept: m.kept, written: false, old_there: true, main: B_OLD, second: B_NONE, count: 1u8, reading: 0u8, begun: 0u8,
-                trial: T_NO, wake: false, build: B_OLD, before: 0u8, watched: false, from_start: false, ram: false, card_same: true, slept: B_NONE, todo: 0u8,
-                without: NEXT_START, spared: false, lights: 0u8, starts: 0u8, glitch: false, cuts: 0u8 }) }
+            let s = initial(old, new, m.kept)
+            out.push(s)
+            if m.stage_ill != 0u8 {
+                s.at = X_STAGE
+                s.count = 1u8
+                out.push(s)
+            }
         } }
     }
 
     fn actions(m: Self, s: X, mut out: Vec<Y>) {
         if s.at == X_WRONG || (s.at == X_DARK || s.at == X_BLINKS) && !m.person_helps || s.lights > 3u8 || s.starts > m.longest { return }
+        if m.focus && (s.at == X_RUNS || s.at == X_STOPS || s.at == X_DARK || s.at == X_BLINKS) { return }
         out.push(Y { does: GOES, from: s })
+        if m.focus { return }
         if s.cuts < m.max_cuts && s.at != X_RUNS && s.at != X_SLEEPS && s.at != X_STOPS && s.at != X_BLINKS && s.at != X_DARK {
             out.push(Y { does: CUT, from: s })
             if m.words_lost { out.push(Y { does: CUT_LOST, from: s }) }
-            if s.at == X_LINUX || s.at == X_SAYS { out.push(Y { does: ENDS, from: s }) }
+            if s.at == X_PROBE || s.at == X_SAYS { out.push(Y { does: ENDS, from: s }) }
         }
         if s.cuts < m.max_cuts && s.at == X_RUNS && s.todo > 0u8 && m.words_lost { out.push(Y { does: CUT_LOST, from: s }) }
-        if m.tears && s.cuts < m.max_cuts && writes_main(m, s) { out.push(Y { does: TEARS, from: s }) }
-        // Once, a step hangs or a read fails.
-        if m.glitches && !s.glitch && !m.dead_clock && s.at != X_RUNS && s.at != X_SLEEPS && s.at != X_LOCK && s.at != X_SAYS && s.at != X_STOPS && s.at != X_BLINKS && s.at != X_DARK {
-            out.push(Y { does: FAILS, from: s })
-            if s.at == X_FILE || s.at == X_SPARE || s.at == X_COPY || s.at == X_UBOOT || s.at == X_WAKES { out.push(Y { does: READS_BADLY, from: s }) }
+        if m.tears && s.cuts < m.max_cuts {
+            if writes_main(m, s) {
+                out.push(Y { does: TEARS, from: s })
+                if m.words_lost { out.push(Y { does: TEARS_LOST, from: s }) }
+            }
+            if writes_second(m, s) {
+                out.push(Y { does: TEARS_SECOND, from: s })
+                if m.words_lost { out.push(Y { does: TEARS_SECOND_LOST, from: s }) }
+            }
+            if s.at == X_SAYS && can_keep(m, s) {
+                out.push(Y { does: TEARS_SPARE, from: s })
+                if m.words_lost { out.push(Y { does: TEARS_SPARE_LOST, from: s }) }
+            }
+        }
+        let reads = s.at == X_FILE || s.at == X_HEAD || s.at == X_SPARE || s.at == X_COPY || s.at == X_COMMAND || s.at == X_WAKES
+        // By design, so not where a test takes a safeguard of the first stage away.
+        let last_try = !s.watched && (s.at == X_COMMAND || s.at == X_LINUX && !s.from_start || s.at == X_OPEN && s.begun == 0u8 && m.stage_tries >= 3u8 && m.wake_clears_begun)
+        if m.glitches && !s.glitch && !m.dead_clock && (!last_try || m.last_try_fails) {
+            if reads || s.at == X_OPEN || s.at == X_UBOOT || s.at == X_START || s.at == X_LINUX {
+                out.push(Y { does: FAILS, from: s })
+            }
+            if reads { out.push(Y { does: READS_BADLY, from: s }) }
         }
         if s.at == X_RUNS {
             if s.build == B_OLD && s.main == B_OLD && s.todo < last_step(m) || s.build == B_OLD && !m.proven_first && s.todo < last_step(m) && s.todo > 0u8 {
@@ -671,7 +1055,6 @@ impl verify.Model<X, Y> for Split {
             if s.build == B_NEW && s.main == B_NEW && s.old_there {
                 out.push(Y { does: KEEPS, from: s })
                 out.push(Y { does: GOES_BACK, from: s })
-                if m.tears && s.cuts < m.max_cuts { out.push(Y { does: TEARS_BACK, from: s }) }
             }
             if m.deep { out.push(Y { does: SLEEPS, from: s }) }
         }
@@ -683,38 +1066,48 @@ impl verify.Model<X, Y> for Split {
 
     fn step(m: Self, from: X, a: Y) -> Option<X> {
         let s = from
-        if s.at == X_START && s.without != NEXT_START { s.spared = true }
+        if s.at == X_START && s.without.next != NEXT_START { s.spared = true }
         let t = s
-        if a.does == GOES { return .Some(goes_on(m, s)) }
+        if a.does == GOES {
+            t = goes_on(m, s)
+            if m.forget_count && t.at == X_STAGE {
+                t.count = 0u8
+                t.reading = 0u8
+            }
+            return .Some(t)
+        }
         if a.does == CUT { return .Some(powered_off(s, false)) }
         if a.does == ENDS {
             t = powered_off(s, false)
-            t.count = 0u8
-            t.reading = 0u8
+            if !m.misses_clear { t = store_count(m, t, 0u8) }
             t.spared = false // its Linux worked well enough for that
             return .Some(t)
         }
         if a.does == CUT_LOST { return .Some(powered_off(s, true)) }
-        if a.does == TEARS {
-            // Whoever writes extlinux.conf has written the second selector before it.
-            if s.at == X_SAYS { t.second = s.build }
+        if a.does == TEARS || a.does == TEARS_LOST {
             t.main = B_NONE
-            return .Some(powered_off(t, m.words_lost))
+            return .Some(powered_off(t, a.does == TEARS_LOST))
         }
-        if a.does == TEARS_BACK {
-            t.second = if m.second_runs { s.build } else { B_OLD }
-            t.main = B_NONE
-            return .Some(powered_off(t, m.words_lost))
+        if a.does == TEARS_SECOND || a.does == TEARS_SECOND_LOST {
+            t.second = B_NONE
+            return .Some(powered_off(t, a.does == TEARS_SECOND_LOST))
+        }
+        if a.does == TEARS_SPARE || a.does == TEARS_SPARE_LOST {
+            t.spare = B_KEPT
+            t.kept = NO_START
+            return .Some(powered_off(t, a.does == TEARS_SPARE_LOST))
         }
         if a.does == UPDATES { return .Some(updates(m, s)) }
         if a.does == KEEPS {
-            t.old_there = false
+            if m.spare_rewritten { // drop_spare, before any build is deleted
+                t.spare = B_KEPT
+                t.kept = NO_START
+            }
+            t.at = X_RETIRE
             return .Some(t)
         }
         if a.does == GOES_BACK {
-            t.second = if m.second_runs { s.build } else { B_OLD }
-            t.main = B_OLD
-            return .Some(again(t))
+            return .Some(goes_back(m, s))
         }
         if a.does == SLEEPS {
             t.at = X_SLEEPS
@@ -732,56 +1125,47 @@ impl verify.Model<X, Y> for Split {
             return .Some(t)
         }
         t.glitch = true
-        if a.does == FAILS {
-            if s.at == X_STAGE {
-                // It hangs after it has started the watchdog.
-                t = begins(m, t)
-                if s.wake && m.wake_watched { t.watched = true }
-                if s.wake && m.wake_cleared_first { t.wake = false }
-            }
-            return .Some(stops(t))
-        }
-        if s.at == X_FILE { return .Some(was_read(m, t, S_BROKEN)) }
-        if s.at == X_SPARE {
-            // As if there were none.
-            t.without = NEXT_START
-            return .Some(obeys(m, t, if s.without == NEXT_STOP { counted(NEXT_STOP, 0u8) } else if s.without == NEXT_RESTART { kept(NEXT_RESTART) } else { kept(NEXT_UBOOT) }))
-        }
+        if a.does == FAILS { return .Some(stops(t)) }
+        if s.at == X_FILE { return .Some(was_read(m, t, S_BROKEN, false)) }
+        if s.at == X_HEAD { return .Some(was_read(m, t, S_BROKEN, promised(m, s))) }
+        if s.at == X_SPARE { return .Some(no_spare(m, t)) }
         if s.at == X_COPY { return .Some(obeys(m, t, step_no_uboot(s.count))) }
-        // A read that fails: U-Boot restarts if a try is left.
-        if s.at == X_UBOOT {
-            t.count = if s.count >= 3u8 { 3u8 } else { s.count + 1u8 }
-            if s.count >= 2u8 {
-                t.at = X_BLINKS
-                return .Some(t)
-            }
-        }
-        if s.at == X_WAKES {
-            t.wake = false
-            if m.wake_clears_begun { t.begun = 0u8 }
-        }
-        .Some(again(t))
+        if s.at == X_COMMAND { return .Some(command_failed(m, t)) }
+        // Rejected wake input continues ordinary initialization on this attempt.
+        t.wake = false
+        t.at = X_OPEN
+        .Some(t)
     }
 
     fn check(m: Self, s: X, mut broken: Vec<verify.FailureId>) {
-        if s.at == X_DARK && m.stage_ill == 0u8 && !m.person_helps { broken.push(rule("dark", move "it hangs with nothing to restart it")) }
+        if s.spare == B_NEW && !s.proven { broken.push(rule("spare never ran", move "the spare names a build that has never run")) }
+        if s.dirty && s.at == X_COPY { broken.push(rule("broken-reuse", move "the controller is reused after an uncounted BROKEN")) }
+        if s.at == X_UNCLAIMED { broken.push(rule("trial-watchdog", move "the tried watchdog has no stop request")) }
+        if m.pending_new && s.at == X_START && s.build == B_NEW && !s.on_trial { broken.push(rule("unarmed", move "pending NEW starts without a live trial")) }
+        if m.require_old && s.at == X_CLEAR && s.main == B_NEW { broken.push(rule("promotion", move "unconfirmed NEW replaced the missing primary")) }
+        if m.require_trial && s.at == X_RUNS && s.build != B_NEW { broken.push(rule("trial-lost", move "the trial was consumed without running NEW")) }
+        if m.require_spare && !s.spared && (s.at == X_STOPS || s.at == X_BLINKS) { broken.push(rule("spare-idle", move "a working spare remained unused")) }
+        if s.at == X_DARK && (m.stage_ill == 0u8 || m.require_visible) && !m.person_helps { broken.push(rule("dark", move "it hangs with nothing to restart it")) }
         if s.at == X_BLINKS && !m.hopeless && !m.person_helps { broken.push(rule("blinks", move "it gives up, though a build could start")) }
         if s.at == X_STOPS && m.stage_ill == 0u8 && (!m.may_stop || !m.starts_over && !m.hopeless) { broken.push(rule("stops", move "it stops, and every later start does too or it was too soon")) }
         if s.at == X_WRONG { broken.push(rule("wrong", move "Linux goes on with wrong memory or a changed card: saves can be damaged")) }
         if s.lights > 3u8 && !m.hopeless && !(m.read_crashes != 0u8 && uboot_cannot(ill(s, s.main))) && !(m.read_crashes == 3u8 && ill(s, s.main) != FINE) && m.stage_ill == 0u8 { broken.push(rule("for good", move "it gives up at every switch-on, though a build could start")) }
-        if s.spared && s.at == X_START && s.without != NEXT_START { broken.push(rule("spare twice", move "the spare build has a second turn before the chain has ended")) }
-        if s.at == X_START && s.build == B_KEPT && s.main == B_OLD && ((s.old < DAMAGED_ALONE || s.old == RESTARTS) && !uboot_cannot(s.old)) && !s.glitch { broken.push(rule("spare for nothing", move "the spare starts, though the chosen START is whole or was never promised, and U-Boot can start that build")) }
-        if s.starts > m.longest { broken.push(rule("loops", move "it restarts again and again")) }
+        if s.spared && s.at == X_START && s.without.next != NEXT_START { broken.push(rule("spare twice", move "the spare build has a second turn before the chain has ended")) }
+        if s.at == X_START && s.build == B_KEPT && s.main == B_OLD && m.first_read == S_OK && !m.old_alone && ((s.old < DAMAGED_ALONE || s.old == RESTARTS) && !uboot_cannot(s.old)) && !s.glitch { broken.push(rule("spare for nothing", move "the spare starts, though the chosen START is whole or was never promised, and U-Boot can start that build")) }
+        if s.starts > m.longest { broken.push(rule("loops", move "more consecutive starts than the configured bound")) }
     }
 }
 
 /// The locked part from its first instruction to where it gives the machine away, for steps.py.
-fn locked(m: Split, from: X, read_fails: bool, uboot_fails: bool) -> X {
-    let s = lock(m, from)
-    if s.at == X_FILE { s = if read_fails { was_read(m, s, S_BROKEN) } else { goes_on(m, s) } }
+pub fn locked(m: Split, from: X, read_fails: bool, uboot_fails: bool) -> X {
+    let s = charge(m, clear_stage(m, lock(m, from)))
+    // steps.py removes the spare in rows with no promise. This bit covers several read sites.
+    if s.at == X_FILE { s = if read_fails { was_read(m, s, S_BROKEN, true) } else { selector(m, s) } }
+    if s.at == X_HEAD { s = goes_on(m, s) }
     if s.at == X_SPARE { s = goes_on(m, s) }
     if s.at == X_START && (ill(s, s.build) == UNKNOWN || ill(s, s.build) == BROKEN) { s = goes_on(m, s) }
     if s.at == X_COPY { s = if uboot_fails { obeys(m, s, step_no_uboot(s.count)) } else { goes_on(m, s) } }
+    if s.at == X_STRIPPED { s = handoff(m, s) }
     s
 }
 
@@ -792,19 +1176,17 @@ pub fn where_to(main: u8, second: u8, trial: u8, kept: u8) -> str {
     let kinds = [FINE, NO_START, UNKNOWN, BROKEN, NOT_FOR_UBOOT, DAMAGED]
     for old in kinds { for new in kinds {
         for count: u8 in 0u8..5u8 { for fails: u8 in 0u8..4u8 {
-            // A count that can't be written and doesn't hold already is as none.
-            let stuck = trial >= 5u8 && count != 1u8 && (count == 0u8 || trial == 6u8)
-            let m: Split = .{ dead_clock: trial == 4u8 || trial == 5u8 && stuck, count_stuck: trial >= 5u8 }
-            let from = X { at: X_LOCK, old, new, kept: [NO_START, FINE, UNKNOWN, BROKEN][kept], written: true, old_there: true, main, second, count, reading: 0u8, begun: 0u8,
-                trial: if trial == 3u8 { T_FAILED } else if trial == 6u8 { T_ARMED } else if trial >= 4u8 { T_NO } else { trial }, wake: false, build: B_NONE, before: 0u8,
-                watched: !m.dead_clock, from_start: false, ram: false, card_same: true, slept: B_NONE, todo: 0u8, without: NEXT_START, spared: false, lights: 0u8, starts: 0u8, glitch: false, cuts: 0u8 }
+            let m: Split = .{ dead_clock: trial == 4u8, count_stuck: trial >= 5u8 }
+            let from = initial(old, new, [NO_START, FINE, UNKNOWN, BROKEN][kept])
+            from.at = X_LOCK
+            from.written = true
+            from.main = main
+            from.second = second
+            from.count = if m.dead_clock { 0u8 } else { count }
+            from.trial = if trial == 3u8 { T_FAILED } else if trial == 6u8 { T_ARMED } else if trial >= 4u8 { T_NO } else { trial }
+            from.build = B_NONE
+            from.watched = !m.dead_clock
             let s = locked(m, from, fails == 1u8 || fails == 3u8, fails >= 2u8)
-            // The try's own word took the change, so this restart comes once.
-            if trial == 6u8 && stuck {
-                s = again(from)
-                s.trial = T_TRIED
-            }
-            if trial >= 5u8 { s.count = count }
             // A restart is the watchdog's.
             let end = if s.at == X_START { if s.build == B_OLD { "So" } else if s.build == B_NEW { "Sn" } else { "Sk" } } else if s.at == X_UBOOT { "U-" } else if s.at == X_STAGE { "R-" } else { "B-" }
             all = "${all} ${end}${s.count}${if s.trial == T_FAILED { 3u8 } else { s.trial }}${if s.watched || s.at == X_STAGE { "w" } else { "-" }}"

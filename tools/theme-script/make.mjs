@@ -51,12 +51,14 @@ try {
     const made = await buildTheme({ source, pictures: map });
     let s = '';
     for (let i = 0; i < made.theme.length; i += 32768) s += String.fromCharCode(...made.theme.subarray(i, i + 32768));
-    return { ...made, theme: btoa(s) };
+    let t = '';
+    for (let i = 0; i < made.start.length; i += 32768) t += String.fromCharCode(...made.start.subarray(i, i + 32768));
+    return { ...made, theme: btoa(s), start: btoa(t) };
   }, { source: await read(program), names: pictures.map((p) => path.basename(p)) });
   fs.mkdirSync(out, { recursive: true });
   const bytes = Buffer.from(made.theme, 'base64');
   fs.writeFileSync(path.join(out, 'theme.bird'), bytes);
-  fs.writeFileSync(path.join(out, 'start.bird'), bytes);
-  console.log(`${bytes.length} bytes, ${made.gzip} gzip; program ${made.program} bytes, ${made.words} words, ${made.fonts} letter sizes${made.fits ? '' : ', TOO BIG for a start'}`);
+  fs.writeFileSync(path.join(out, 'start.bird'), Buffer.from(made.start, 'base64'));
+  console.log(`${bytes.length} bytes, start ${Buffer.from(made.start, 'base64').length}, ${made.gzip} gzip; program ${made.program} bytes, ${made.words} words, ${made.fonts} letter sizes${made.fits ? '' : ', TOO BIG for a start'}`);
   for (const note of made.notes) console.log(`  note: ${note}`);
 } finally { await browser.close(); }

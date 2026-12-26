@@ -388,14 +388,15 @@ static int ms_run(u32 pc, u64 now) {
     static struct { u32 pc, base; } call[MS_CALLS];
     u32 sp = 0U, base = 0U, depth = 0U;
     u32 tick = 0U;
+    int fuel = ms_fuel; /* kept here while it runs: it is counted at every step */
 #define MS_NEED(n) do { if (sp < (n)) return 0; } while (0)
 #define MS_PUSHV(v) do { int value_ = (v); if (sp >= MS_STACK) return 0; stack[sp++] = value_; } while (0)
 #define MS_BINARY(expr) do { MS_NEED(2U); int b = stack[--sp], a = stack[sp - 1U]; stack[sp - 1U] = (expr); } while (0)
     for (;;) {
         u32 word, op;
         int arg;
-        if (pc >= ms.words || --ms_fuel < 0) return 0;
-        if (!(++tick & 255U) && boot_ms() > ms_deadline) return 0;
+        if (pc >= ms.words || --fuel < 0) return 0;
+        if (!(++tick & 1023U) && boot_ms() > ms_deadline) return 0;
         word = ms.code[pc++], op = word & 255U, arg = (int)word >> 8;
         switch (op) {
         case MS_PUSH: MS_PUSHV(arg); break;
@@ -453,7 +454,7 @@ static int ms_run(u32 pc, u64 now) {
             int result;
             MS_NEED(1U);
             result = stack[sp - 1U];
-            if (!depth) return 1;
+            if (!depth) return ms_fuel = fuel, 1;
             sp = base, depth--, pc = call[depth].pc, base = call[depth].base;
             MS_PUSHV(result);
         } break;
@@ -462,9 +463,10 @@ static int ms_run(u32 pc, u64 now) {
             u32 id = (u32)arg & 255U, count = (u32)arg >> 8;
             int result;
             if (id >= sizeof(ms_arity) || count != ms_arity[id] || sp < count) return 0;
-            sp -= count, ms_fuel -= 40, tick += 32U;
+            sp -= count, ms_fuel = fuel - 40;
             result = ms_call_out(id, stack + sp, now);
-            if (!(tick & 255U) && boot_ms() > ms_deadline) return 0;
+            fuel = ms_fuel; /* it takes what it cost */
+            if (!(++tick & 63U) && boot_ms() > ms_deadline) return 0;
             MS_PUSHV(result);
         } break;
         default: return 0;

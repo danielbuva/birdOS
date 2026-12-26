@@ -53,6 +53,10 @@ LOOKS = {
                "A small planet: every part of the menu is a place on it, and a press turns the world",
                "places", ["colourful", "dark"], "planet world houses trees space sky cute turn", "",
                False, ("nunito",)),
+    "puffin": ("The menu as little things on a floor of tiles",
+               "A floor of tiles with a little thing for each part; a red pointer hops between them",
+               "places", ["colourful", "light"], "isometric miniature diorama cute tiles toys 3d blocks", "",
+               False, ("nunito",)),
 }
 
 
