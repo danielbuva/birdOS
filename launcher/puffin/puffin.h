@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Puffin: the menu as little things on a floor of tiles (apps/puffin/README.md).
  * Home is the floor, and a red pointer hops from tile to tile with the D-pad. A
- * list is a stair of books, the chosen one pulled out, beside a card with what
- * is known. Nothing moves at rest. */
+ * list of games is a stair of books, the chosen one pulled out, beside a card with
+ * what is known; any other list is books with their names on the spines. Nothing moves at rest. */
 
 #define INK_PAPER 0xffe8d6U
 #define INK_TEXT 0x3d2b56U
@@ -59,8 +59,10 @@ static u32 lk_columns(void) {
     return view == VIEW_MENU && !menu_page ? pf_columns_for(current_count()) : 0U;
 }
 
-/* A thing standing at (x,y) on the floor. */
+/* A thing standing at (x,y) on Home's floor, in its big pixels. */
 static void pf_put(int x, int y, u32 which, int big) {
+    int half = (big ? PF_BIG : PF_SMALL) / 2, foot = big ? PF_BIG_FOOT : PF_SMALL_FOOT;
+    x = (x - half) / PF_PX * PF_PX + half, y = (y - foot) / PF_PX * PF_PX + foot;
     if (big) fk_part(x - PF_BIG / 2, y - PF_BIG_FOOT, pf_big[which], PF_BIG, PF_BIG);
     else fk_part(x - PF_SMALL / 2, y - PF_SMALL_FOOT, pf_small[which], PF_SMALL, PF_SMALL);
 }
@@ -167,27 +169,48 @@ static void pf_book(int x, int y, u32 cover, u32 edge) {
     fk_poly(l, 4, cover, 256U);
     fk_poly(r, 4, 0x333333U, 256U);
     fk_poly(top, 4, edge, 256U);
-    /* The pages between its boards, and light on the near edges. */
-    for (int k = 9; k <= 18; k += 3)
-        fn_line(x + 3, y - h + q + k - 1, x + w - 3, y - h + k + 1, k == 9 || k == 18 ? 0x6a6560U : 0x87817aU, 256U);
-    fn_line(x - w + 1, y - h, x, y - h + q, ink_mix(edge, 0xffffffU, 140U), 256U);
-    fn_line(x, y - h + q, x + w - 1, y - h, ink_mix(edge, 0xffffffU, 90U), 256U);
-    fn_line(x - w + 1, y - 5, x, y + q - 5, ink_mix(cover, 0xffffffU, 60U), 256U);
 }
 
-static void pf_list(const struct fk *s) {
-    static const u32 covers[][2] = {{0x3f7d52U, 0xd9e8a0U}, {0x1f6fa8U, 0xffd36bU}, {0x6a4c93U, 0xf4d8ffU},
-                                    {0xa83b2cU, 0xffcf9eU}, {0x1d2b53U, 0x8fd3ffU}, {0xd9822bU, 0xfff1c9U},
-                                    {0xc2457aU, 0xffd6e8U}, {0x4a4a4aU, 0xff8a3dU}};
-    char behind[6][48], words[96], line[96];
+/* A book seen from its spine, for a list that is not games: its front at (x,y). */
+static void pf_slab(int x, int y, int w, int h, u32 face, u32 cover) {
+    int top[4][2] = {{x, y}, {x + 10, y - 8}, {x + w + 10, y - 8}, {x + w, y}};
+    int side[4][2] = {{x + w, y}, {x + w + 10, y - 8}, {x + w + 10, y + h - 8}, {x + w, y + h}};
+    ink_fill(x + 6, y + h, x + w + 6, y + h + 4, 0x3d2b56U, 40U);
+    ink_fill(x + 12, y + h + 4, x + w + 4, y + h + 8, 0x3d2b56U, 20U);
+    fk_poly(top, 4, ink_mix(face, 0xffffffU, 120U), 256U);
+    fk_poly(side, 4, ink_mix(face, 0x3d2b56U, 90U), 256U);
+    fk_gradient(x, y, x + w, y + h, ink_mix(face, 0xffffffU, 46U), ink_mix(face, 0x3d2b56U, 16U));
+    ink_fill(x, y, x + 12, y + h, cover, 256U);
+    ink_fill(x, y, x + w, y + 2, 0xffffffU, 170U);
+    ink_fill(x, y + h - 2, x + w, y + h, 0x3d2b56U, 50U);
+}
+
+#define PF_SPINES 7
+static void pf_spines(const struct fk *s, const u32 (*covers)[2]) {
     struct fk_row row;
-    struct fk_game game;
+    int most = ((int)s->count - PF_SPINES) * 256;
+    int pos = (int)s->sel * 256 + s->off, base = pos - 3 * 256;
+    if (base > most) base = most;
+    if (base < 0) base = 0;
+    for (int i = base / 256; i <= base / 256 + PF_SPINES && i < (int)s->count; i++) {
+        if (i < 0 || !fk_row((u32)i, &row)) continue;
+        int k = i * 256 - base, d = i * 256 - pos;
+        int out = d < 0 ? 256 + d : 256 - d;
+        if (out < 0) out = 0;
+        if (k > (PF_SPINES - 1) * 256 + 128) continue;
+        int x = 14 + (6 * k + 48 * out) / 256, y = 66 + (52 * k - 4 * out) / 256;
+        u32 face = covers[i % 8][1];
+        pf_slab(x, y, FW - 336 - 116, 42, face, covers[i % 8][0]);
+        int end = x + FW - 336 - 128, middle = y + 21;
+        if (row.star) ink_icon(end - 9, middle, XI_STAR, 18, INK_TEXT), end -= 26;
+        if (row.value[0]) end = fk_text_r(&puffin_note, end, middle, row.value, INK_TEXT, 130) - 10;
+        (void)ink_text(&puffin_text, x + 24, middle, row.name, row.muted ? INK_SOFT : INK_TEXT,
+                       end - x - 24);
+    }
+}
+
+static void pf_stair(const struct fk *s, const u32 (*covers)[2]) {
     int move = (FW - 720) / 4;
-    pf_flat(PF_MINT);
-    int right = ink_status(FW - 18, 24, INK_TEXT);
-    (void)ink_text(&puffin_title, 18, 26, ink_place(s->root, words, sizeof(words)), INK_TEXT,
-                   (right < FW - 336 ? right : FW - 336) - 30);
-    if (!s->count) return;
     /* Where the chosen book is, and the first one on the stair, both in 1/256. */
     int pos = (int)s->sel * 256 + s->off;
     int base = pos - 3 * 256, most = ((int)s->count - 8) * 256;
@@ -203,12 +226,30 @@ static void pf_list(const struct fk *s) {
         if (k > 7 * 256 + 128) continue;
         pf_book(x, y, covers[i % 8][0], covers[i % 8][1]);
     }
+}
+
+static void pf_list(const struct fk *s) {
+    static const u32 covers[8][2] = {{0x3f7d52U, 0xd9e8a0U}, {0x1f6fa8U, 0xffd36bU}, {0x6a4c93U, 0xf4d8ffU},
+                                    {0xa83b2cU, 0xffcf9eU}, {0x1d2b53U, 0x8fd3ffU}, {0xd9822bU, 0xfff1c9U},
+                                    {0xc2457aU, 0xffd6e8U}, {0x4a4a4aU, 0xff8a3dU}};
+    char behind[6][48], words[96], line[96];
+    struct fk_row row;
+    struct fk_game game;
+    pf_flat(PF_MINT);
+    int right = ink_status(FW - 18, 24, INK_TEXT);
+    (void)ink_text(&puffin_title, 18, 26, ink_place(s->root, words, sizeof(words)), INK_TEXT,
+                   (right < FW - 336 ? right : FW - 336) - 30);
+    if (!s->count) return;
+    /* Games lie on the sketch's stair and are named on the card; any other list
+     * shows its names on the books' spines. */
+    if (fk_row(0U, &row) && !row.game) pf_spines(s, covers);
+    else pf_stair(s, covers);
     if (!fk_row(s->sel, &row)) return;
     int x = FW - 336, w = 312, y = 262, room = w - 36;
     ink_box(x, 46, x + w, FH - 6, 24, INK_BACK);
     if (!fk_art(x + 18, 64, w - 36, 168)) {
         pf_tile(x + w / 2, 190, 150, PF_LILAC);
-        pf_put(x + w / 2, 190, pf_thing(row.icon), 1);
+        fk_part(x + w / 2 - PF_CARD / 2, 190 - PF_CARD_FOOT, pf_card[pf_thing(row.icon)], PF_CARD, PF_CARD);
     }
     (void)ink_text(&puffin_title, x + 18, y, row.name, 0x22333bU, room);
     if (fk_game(&game)) {
