@@ -87,6 +87,10 @@ chip, 512 bytes to 1 MB, behind an infrared eye as in Pokemon Black 2, and with 
 chip at the start, and a press of A writes the next turn over all of it, so a save that got lost, came back old or was
 read wrong shows at the next turn. `chip-test.py read SAVE` checks every byte of a save file.
 
+On a handheld the saves of these cartridges went back and forth between DSperate and DraStic for chips of
+128 KB to 1 MB, for a second player, and in Chrono Trigger (64 KB) with its own progress. DraStic does not take our
+cartridge with a 512-byte or 8 KB chip, and no real game with such a chip has been tried.
+
 Tried and dropped: letting a read of DISP3DCNT go on without waiting for the 3D commands (a7cfe508).
 Mario Kart's waiting reads fell from 5,642 to 912, but a picture took 6.73 ms instead of 6.61 in all three
 rounds, and Chrono Trigger and Pokemon Black 2 gained nothing (B, slot9). The game then ran into the same wait a little later.
