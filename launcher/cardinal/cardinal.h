@@ -584,6 +584,38 @@ static void cd_flight(u32 hue, int home, int off, int arrive) {
     }
 }
 
+/* The other view, on Select: the names down the left, each on a slip of card,
+ * and the chosen one's card standing still beside them. */
+#define CLIST 8U
+static void cd_list(u32 hue, int home) {
+    u32 count = current_count(), first = selection > CLIST / 2U ? selection - CLIST / 2U : 0U;
+    if (!count) return;
+    if (count > CLIST && first > count - CLIST) first = count - CLIST;
+    if (count <= CLIST) first = 0U;
+    for (u32 i = 0U; i < CLIST && first + i < count; i++) {
+        char small[96];
+        u32 item = item_on_row(first + i);
+        const char *name = item_name(item);
+        int y = 92 + (int)i * 40, lit = first + i == selection;
+        u32 band = home ? ink_hue(item & ITEM_INDEX) : hue;
+        if (!name) continue;
+        (void)ink_row_value(item, &name);
+        if (item >= ITEM_NODE && item < ITEM_SYSTEM) name = ink_title(name, small, sizeof(small));
+        else if (item < ITEM_SYSTEM || item >= ITEM_CATEGORY) name = ink_name(name, small, sizeof(small));
+        else name = ink_system(name, small, sizeof(small));
+        ink_box(18, y, lit ? 372 : 356, y + 36, 9, lit ? CCREAM : INK_BACK);
+        ink_box(18, y, 30, y + 36, 5, band);
+        (void)cd_text(&ink_mid, 42, y + 18, name, lit ? 0x201820U : INK_TEXT, 302);
+    }
+    u32 *screen = ink_to;
+    struct cd_slot *slot = cd_row(selection, hue, 1, home);
+    ink_into(screen, INK_SW, INK_FOOT);
+    if (!slot) return;
+    u32 haze = ink_mix(0x2b1c33U, hue, 120U);
+    cd_stand(slot, 546.0f, 340.0f, 0.74f, 0U, haze, 0U, 0, 1, 0); /* its reflection */
+    cd_stand(slot, 546.0f, 340.0f, 0.74f, 0U, haze, 0U, 0, 0, 0);
+}
+
 static void cd_header(u32 root, u32 level, u32 hue) {
     char words[96], crumb[64];
     u32 count = current_count(), length;
@@ -626,6 +658,8 @@ static void cd_compose(int off, int arrive) {
         for (int y = 0; y < 384; y++)
             for (int x = 0; x < INK_W; x++)
                 to[(52 + y) * INK_SW + (INK_SW - INK_W) / 2 + x] = cd_scratch.sheet[y * INK_W + x];
+    } else if (look_view) {
+        cd_list(hue, !level);
     } else {
         cd_flight(hue, !level, off, arrive);
         ink_into(to, INK_SW, INK_FOOT);
@@ -726,7 +760,7 @@ static int look_frame(void) {
     place = view == VIEW_GAMES ? active_system
             : view == VIEW_MEDIA_ENTRIES ? active_media_category : 0U;
     count = current_count();
-    may = cd_at.shown && look_may_animate() && !saver && !menu_dim_level;
+    may = cd_at.shown && look_may_animate() && !saver && !menu_dim_level && !look_view;
     same = cd_at.shown && view == cd_at.view && menu_page == cd_at.page && place == cd_at.place &&
            count == cd_at.count;
     if (same) {
@@ -785,10 +819,21 @@ static int look_startup(void) {
 
 static void look_input(void) {}
 
+/* Select changes between the flight of cards and the names with one card. With
+ * the four shoulders it is the menu's lock instead. */
 static int look_press(u32 code, int *redraw) {
-    (void)code;
+    u64 held[12] = {0};
     *redraw = 0;
-    return 0;
+    if (code != BTN_SELECT || !look_screen() || view == VIEW_ADD || view == VIEW_CHOICES ||
+        view == VIEW_SEARCH || code_state)
+        return 0;
+    if (sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0 &&
+        held[H700_BTN_TL / 64] & 15UL << (H700_BTN_TL % 64))
+        return 0;
+    look_choose_view(look_view ^ 1U);
+    cd_at.view = ~0U;
+    *redraw = 1;
+    return 1;
 }
 
 static u64 look_poll_timeout(u64 timeout_ms) {
