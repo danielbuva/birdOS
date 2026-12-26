@@ -125,6 +125,7 @@ cores_prepare_source() {
         # what no register tells, and don't let saving move the machine.
         gambatte)
             recipe_patch "$recipe/gambatte-refuse.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/gambatte-palette.patch" -p1 --fuzz=0
             recipe_patch "$recipe/gambatte-state.patch" -p1 --fuzz=0
             recipe_patch "$recipe/gambatte-steps.patch" -p1 --fuzz=0
             # The game's clock when the handheld's went back.
