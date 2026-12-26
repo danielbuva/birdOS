@@ -13,15 +13,20 @@ export TMPDIR="$PWD/temp"
 cat >kernel/rocknix/tests/test-small.sh <<'EOF'
 #!/bin/sh
 test -z "${BIRD_TEST_LOGS+x}" || exit 2
+test "${SPLEEN:-}" = "${EXPECT_FONT:-}" || exit 3
 echo result
 EOF
 
 echo retain >"caller logs/existing"
-BIRD_TEST_LOGS="$PWD/caller logs" bash run-host-tests.sh
+mkdir fonts
+SPLEEN="$PWD/fonts" EXPECT_FONT="$PWD/fonts" BIRD_TEST_LOGS="$PWD/caller logs" bash run-host-tests.sh
 grep -qx retain "caller logs/existing"
 grep -qx result "caller logs/test-small.sh.log"
 unset BIRD_TEST_LOGS
-bash run-host-tests.sh
+if ! SPLEEN="$PWD/missing" bash run-host-tests.sh; then
+    echo 'Two tests could try to fill the same missing font folder.' >&2
+    exit 1
+fi
 test -z "$(ls -A temp)"
 echo 'exit 1' >>kernel/rocknix/tests/test-small.sh
 if bash run-host-tests.sh >/dev/null; then exit 1; fi

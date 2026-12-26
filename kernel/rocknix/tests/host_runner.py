@@ -109,6 +109,10 @@ def main(words):
     logs.mkdir(exist_ok=True, parents=True)
     overrides = {"DATA", "OUTPUT", "CLANG", "LLD", "READELF", "CC", "CFLAGS", "CPPFLAGS", "LDFLAGS"}
     env = {k: v for k, v in os.environ.items() if not k.startswith("BIRD_") and k not in overrides}
+    # The guide and game menu can read the same font source. If it is
+    # missing, each test must fetch it in its own temporary folder.
+    if "SPLEEN" in env and (not env["SPLEEN"] or not Path(env["SPLEEN"]).is_dir()):
+        del env["SPLEEN"]
     results = {}
 
     def finished(test, status, duration):
