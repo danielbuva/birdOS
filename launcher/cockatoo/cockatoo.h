@@ -1145,7 +1145,7 @@ static void ckt_sun(int x, int y, int r) {
 
 /* One big card a row, each with a picture and a word. The chosen one is gold. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    int row_h = v->count > 3U ? 80 : 112, icon = row_h - 14;
+    int row_h = v->count > 5U ? 66 : v->count > 3U ? 80 : 112, icon = row_h - 14;
     int h = v->count * row_h + 68, x0 = 176, x1 = 604, top = (CKT_HIGH - h) / 2;
     char text[48];
     ckt_panel(x0, top, x1 - x0, h, 30, 5, CKT_PAPER, CKT_INK);
@@ -1161,7 +1161,8 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
             ckt_friend("?", cx, cy, icon);
         } else {
             u32 sprite = what == MENU_NODE_PLAY_SEARCH ? CKT_I_SEARCH
-                         : what == MENU_NODE_MANAGE_NETWORK_WIFI ? CKT_I_WIFI : CKT_I_SLEEP;
+                         : what == MENU_NODE_MANAGE_NETWORK_WIFI ? CKT_I_WIFI
+                         : what == MENU_NODE_MANAGE ? CKT_I_MANAGE : CKT_I_SLEEP;
             ckt_sprite_draw(CKT_ICON(sprite, 0), cx - CKT_ICON_SMALL / 2, cy - CKT_ICON_SMALL / 2);
         }
         ckt_case(text, sizeof(text), v->label[row], 0);

@@ -1496,9 +1496,9 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     if (v->battery[0])
         sw_text_right(SW_S, at.x + at.w - 36, at.y + 38, v->battery, SW_SOFT, 90);
     for (int i = 0; i < v->count; i++) {
-        int y = at.y + 80 + i * 46, lit = i == v->at;
+        int pitch = v->count > 5 ? 40 : 46, y = at.y + 80 + i * pitch, lit = i == v->at;
         u32 ink = lit ? SW_INK : SW_WHITE;
-        if (lit) sw_slab(at.x + 30, y, at.w - 64, 40, 8, deck->accent);
+        if (lit) sw_slab(at.x + 30, y, at.w - 64, pitch > 40 ? 40 : 38, 8, deck->accent);
         (void)sw_text(SW_M, at.x + 50, y + 10, v->label[i], ink, 250);
         if (i == v->light) {
             sw_text_right(SW_M, at.x + at.w - 72, y + 10, v->value, ink, 90);

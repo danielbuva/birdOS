@@ -20,6 +20,8 @@ Numbers stand for addresses and people. The local calendar supplies two
 midnights. The model leaves out the text parser, file writes, history
 screens, the launcher's separate game details reader and how a screen
 limit is chosen. `fold` follows a single boot's entry in the saved totals.
+[shorten.blood](shorten.blood) tries every order of one line written while the
+journal is shortened, without power cuts.
 
 ## Questions
 
@@ -37,8 +39,10 @@ time of one day. 900 of 900 agreed on 2026-12-26.
 
 ## What it found
 
-Both are repaired, each with a test in `kernel/rocknix/tests/test-playtime.py`.
+All are repaired, each with a test in `kernel/rocknix/tests/test-playtime.py`.
 
 - Playtime remembered only the last 128 starts it had added to its totals.
   Older starts still in the journal were added again each time it was opened.
-- A line written while Playtime shortened its journal was lost.
+- A line written while Playtime shortened its journal was lost. The first repair
+  still lost one whose writer had opened the old journal and wrote after the
+  copy. Playtime now waits until nobody has the old one open for writing.

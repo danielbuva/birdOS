@@ -578,7 +578,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     rectangle(at.x + (at.w - title) / 2 - 14, at.y + 10, title + 28, 38, wb_skin.ground);
     draw_text_limited(at.x + (at.w - title) / 2, at.y + 19, v->title, 3, wb_skin.current, 16);
     for (int i = 0; i < v->count; i++) {
-        int y = at.y + 62 + i * 50;
+        int y = at.y + 62 + i * (v->count > 5 ? 46 : 50);
         u32 color = i == v->at ? wb_skin.current : wb_skin.text;
         char number[3] = {(char)('1' + i), '.', 0};
         if (i == v->at) rectangle(at.x + 14, y, at.w - 28, 44, wb_skin.selected);

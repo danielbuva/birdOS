@@ -529,7 +529,7 @@ static void al_redraw(void) {
 /* The accordion: folded slats, and the chosen one opens into a banner wider
  * than the rest. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[QUICK_ROWS] = {0x2f6f62U, 0x7a3b62U, 0x86591fU, 0x2d5a8cU, 0x4b4a86U};
+    static const u32 hue[QUICK_ROWS] = {0x2f6f62U, 0x7a3b62U, 0x86591fU, 0x2d5a8cU, 0x4b4a86U, 0x4f6d7aU};
     int h = 108 + (v->count - 1) * 40 + 90, x0 = 150, x1 = 570, top = (PT_H - h) / 2, bottom = top + h;
     pt_into((u32 *)(void *)fb, PT_W, PT_H);
     pt_fill(x0, top, x1 - x0, h, 0x000000U);
