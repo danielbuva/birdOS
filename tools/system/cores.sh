@@ -125,6 +125,7 @@ cores_prepare_source() {
         gambatte)
             recipe_patch "$recipe/gambatte-refuse.patch" -p1 --fuzz=0
             recipe_patch "$recipe/gambatte-state.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/gambatte-steps.patch" -p1 --fuzz=0
             # The game's clock when the handheld's went back.
             recipe_patch "$recipe/gambatte-clock.patch" -p1 --fuzz=0
             # The link cable over Wi-Fi: docs/NETPLAY.md.
