@@ -325,6 +325,10 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
         run("sh", ROCK/"build-bird-local-binary.sh", "--build", variant+"-launcher",
             "--object", work/(variant+".o"), "--output", output,
             env=dict(ENV, BIRD_LOCAL_LAUNCHER_DIR=str(private)))
+    if release_build:
+        run("sh", ROCK/"build-bird-local-binary.sh", "--build", "bird-powerstate",
+            "--object", work/"powerstate.o", "--output", card/"bird/bird-powerstate",
+            env=dict(ENV, BIRD_RELEASE_BUILD="1"))
     for path in (hook, mount, init_script, overlay/"bird-card-mode.sh"):
         run("bash", "-n", path)
     archive = work/"overlay.cpio"
