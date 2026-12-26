@@ -367,7 +367,7 @@ def as_the_page(work, app, bird):
     """Leaving parts out gives the very card that site/compose.js makes."""
     page = work/"page"
     catalog = json.loads((page/"catalog.json").read_text())
-    catalog["presets"] = []
+    catalog["presets"] = [{"id": "standard", "options": []}]
     (page/"catalog.json").write_text(json.dumps(catalog))
     card_parts.split(bird, page/"card2", "v1", "Bird/runtime/v1/packs", "Bird/choices.txt", "Bird/state/home-tiles")
     shutil.rmtree(page/"card")

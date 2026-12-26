@@ -561,7 +561,8 @@ func (s *server) handler() http.Handler {
 	})
 	type wanted struct {
 		Job
-		Needs []Need `json:"needs"` // without an image: what to fetch it with
+		Build string `json:"build"` // without an image: what to fetch, a link's text or a code
+		Needs []Need `json:"needs"` // and what the card's files need besides
 	}
 	job := func(d *json.Decoder) (j wanted, err error) {
 		if err = d.Decode(&j); err == nil && j.Backup != "" {
@@ -606,7 +607,11 @@ func (s *server) handler() http.Handler {
 				if o == nil {
 					return nil, errors.New("the birdOS page can't be reached. Check your connection")
 				}
-				if j.Image, err = getImage(o, o.parts(j.Needs), filepath.Dir(j.Backup), s.say("get")); err != nil {
+				b, err := o.read(j.Build)
+				if err != nil {
+					return nil, err
+				}
+				if j.Image, err = getImage(o, b.with(j.Needs), filepath.Dir(j.Backup), s.say("get")); err != nil {
 					return nil, err
 				}
 			}
