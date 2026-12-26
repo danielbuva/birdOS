@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* rook as a look, the classic frontend CLASSIC 3 (launcher/harrier/harrier.h). Up and down change
+ * console in a game row; left and right move along it.
+ * Home is the consoles unless the person chose otherwise. */
+#define LOOK_NAME "rook"
+#define LOOK_CODE "harrier/harrier.h"
+#define CLASSIC 3
+#define LOOK_PICTURES 2
+#define LOOK_MOVES 1
+#define LOOK_OWNS_LEFT_RIGHT (view == VIEW_GAMES || view == VIEW_SYSTEMS || \
+                              (view == VIEW_MENU && !menu_page))
+#define LOOK_OWNS_UP_DOWN (view == VIEW_GAMES)
+#define LOOK_HOME_DEFAULT HOME_STYLE_SYSTEMS
+#define LOOK_PANEL 1
+#define LOOK_FILM_COST(wave) ((void)(wave), fk_frame_at(boot_ms()))

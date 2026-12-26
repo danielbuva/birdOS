@@ -99,7 +99,7 @@ only what the task needs:
 | Plover, a small planet: places that turn, its cost | [plover](apps/plover/README.md) |
 | Puffin, little things on a floor of tiles: the objects, the hopping pointer, its cost | [puffin](apps/puffin/README.md) |
 | Bunting, Wagtail and Sparrow: a cover grid, a row and a console wall, each with a dock; the drawing is shared (`launcher/basics`) | [bunting](apps/bunting/README.md), [wagtail](apps/wagtail/README.md), [sparrow](apps/sparrow/README.md) |
-| Harrier, a classic frontend: a carousel of consoles, then games beside box art | [harrier](apps/harrier/README.md) |
+| Harrier, Osprey and Rook, classic frontends: consoles then games with covers and details (one program) | [harrier](apps/harrier/README.md), [osprey](apps/osprey/README.md), [rook](apps/rook/README.md) |
 | Avocet, vector lines: a ring of wire things over a grid, its cost | [avocet](apps/avocet/README.md) |
 | Screen colors and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
 | Zoom in a game | [ZOOM](docs/ZOOM.md) |

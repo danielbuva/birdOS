@@ -8100,7 +8100,7 @@ static int decode_navigation_event(const struct input_event *event,
             *steps = 1U;
             return NAVIGATION_EVENT_MOVEMENT;
         }
-        if (view_has_pages() &&
+        if (!LOOK_OWNS_SHOULDERS && view_has_pages() &&
             (event->code == H700_BTN_TL || event->code == H700_BTN_TR)) {
             *direction = event->code == H700_BTN_TL ? -1 : 1;
             *steps = MENU_PAGE_ROWS;
@@ -8127,6 +8127,8 @@ static int input_event_is_action_boundary(const struct input_event *event) {
     if (LOOK_OWNS_LEFT_RIGHT && (event->code == BTN_DPAD_LEFT || event->code == BTN_DPAD_RIGHT))
         return 1;
     if (LOOK_OWNS_UP_DOWN && (event->code == BTN_DPAD_UP || event->code == BTN_DPAD_DOWN))
+        return 1;
+    if (LOOK_OWNS_SHOULDERS && (event->code == H700_BTN_TL || event->code == H700_BTN_TR))
         return 1;
     if (LOOK_OWNS_X && event->code == BTN_WEST) return 1;
     if (event->code == BTN_WEST) return random_scope() != RANDOM_NONE;
