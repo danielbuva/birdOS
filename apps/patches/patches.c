@@ -21,12 +21,24 @@
 #include "bird-write.h"
 
 enum { KNOWN = 1024, FOUND = 256, PATH = 512, ASKS = 32 };
+enum { KIND = 24, ABOUT = 92, PAGE = 92 };
 
 struct known {                  /* one line of the list */
     long long size;
     uint32_t crc;
     int next;                   /* next line for this system, in file order */
-    char folder[8], kind[24], about[92], page[92];
+    char folder[8];
+    const char *kind, *about, *page;
+};
+/* A search needs the list and one file at a time. The screen keeps copies
+ * of the matching rows, so it can give all of this back before the list. */
+struct search {
+    struct known known[KNOWN];
+    char text[KNOWN * (KIND + ABOUT + PAGE)];
+    union {
+        unsigned char block[1 << 18];
+        struct { unsigned char tail[65536 + 22], list[65536]; } zip;
+    };
 };
 struct row {
     char label[64], value[24], title[64], about[200], page[92];
@@ -36,7 +48,8 @@ struct ask {                    /* a game made only when its owner asks */
     char patch[PATH], game[PATH];
 };
 static struct {
-    struct known *known;
+    struct search *search;
+    char *next;
     int count;
     struct row *rows;
     struct ask *asks;
@@ -116,11 +129,15 @@ bool patches_has(const char *game)
     return !access(INDEX, F_OK) || (game && split(game, folder, sizeof(folder), &name) && records(folder, NULL));
 }
 
-static void copy_column(char *to, size_t room, const char *from)
+/* At most KNOWN rows. Even if all columns are full they fit in search.text. */
+static const char *keep_column(const char *from, size_t room)
 {
+    char *to = p.next;
     size_t n = strnlen(from, room - 1);
     memcpy(to, from, n);
     to[n] = 0;
+    p.next += n + 1;
+    return to;
 }
 
 enum { UNGROUPED = -2 };
@@ -130,7 +147,7 @@ static void load_row(char *line)
     if (p.count >= KNOWN)
         return;
     char *rest = line, *field[8];
-    struct known *k = p.known + p.count;
+    struct known *k = p.search->known + p.count;
     line[strcspn(line, "\n")] = 0;
     for (int i = 0; i < 8; i++)
         field[i] = rest ? strsep(&rest, "\t") : "";
@@ -138,10 +155,12 @@ static void load_row(char *line)
         return;
     k->crc = (uint32_t)strtoul(field[0], NULL, 16);
     k->size = atoll(field[1]);
-    copy_column(k->folder, sizeof(k->folder), field[2]);
-    copy_column(k->kind, sizeof(k->kind), field[3]);
-    copy_column(k->about, sizeof(k->about), field[4]);
-    copy_column(k->page, sizeof(k->page), field[5]);
+    size_t n = strnlen(field[2], sizeof(k->folder) - 1);
+    memcpy(k->folder, field[2], n);
+    k->folder[n] = 0;
+    k->kind = keep_column(field[3], KIND);
+    k->about = keep_column(field[4], ABOUT);
+    k->page = keep_column(field[5], PAGE);
     k->next = UNGROUPED;
     p.count++;
 }
@@ -168,7 +187,7 @@ static int group_system(const char *folder)
 {
     int first = -1;
     for (int i = p.count; i--;) {
-        struct known *k = p.known + i;
+        struct known *k = p.search->known + i;
         if (k->next == UNGROUPED && !strcmp(k->folder, folder)) {
             k->next = first;
             first = i;
@@ -190,7 +209,7 @@ static void listen_stop(void)
 static uint32_t crc_table[256];
 static bool crc_file(const char *path, uint32_t *crc)
 {
-    static unsigned char block[1 << 18];
+    unsigned char *block = p.search->block;
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK), times = 0;
     uint32_t c = 0xffffffffu;
     ssize_t n;
@@ -203,7 +222,7 @@ static bool crc_file(const char *path, uint32_t *crc)
                 v = v & 1 ? 0xedb88320u ^ v >> 1 : v >> 1;
             crc_table[i] = v;
         }
-    while ((n = read(fd, block, sizeof(block))) > 0 && !p.stop) {
+    while ((n = read(fd, block, sizeof(p.search->block))) > 0 && !p.stop) {
         for (ssize_t i = 0; i < n; i++)
             c = crc_table[(c ^ block[i]) & 255] ^ c >> 8;
         if (!(++times % 16))
@@ -225,14 +244,15 @@ static uint32_t le(const unsigned char *at, int bytes)
 /* Size and CRC32 of each file a zip lists, from its directory: no unpacking. */
 static int zip_facts(const char *path, long long size[8], uint32_t crc[8])
 {
-    static unsigned char tail[65536 + 22], list[65536];
+    unsigned char *tail = p.search->zip.tail, *list = p.search->zip.list;
+    const off_t room = sizeof(p.search->zip.tail);
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK), count = 0;
     off_t whole = fd < 0 ? -1 : lseek(fd, 0, SEEK_END);
-    ssize_t n = whole < 22 ? 0 : pread(fd, tail, sizeof(tail), whole > (off_t)sizeof(tail) ? whole - (off_t)sizeof(tail) : 0);
+    ssize_t n = whole < 22 ? 0 : pread(fd, tail, room, whole > room ? whole - room : 0);
     for (ssize_t at = n - 22; at >= 0; at--) {
         if (memcmp(tail + at, "PK\5\6", 4))
             continue;
-        ssize_t got = pread(fd, list, sizeof(list), le(tail + at + 16, 4));
+        ssize_t got = pread(fd, list, sizeof(p.search->zip.list), le(tail + at + 16, 4));
         for (ssize_t i = 0; count < 8 && i + 46 <= got && !memcmp(list + i, "PK\1\2", 4);
              i += 46 + le(list + i + 28, 2) + le(list + i + 30, 2) + le(list + i + 32, 2)) {
             crc[count] = le(list + i + 16, 4);
@@ -307,6 +327,7 @@ static void look_at(const char *path, int first, const struct stat *info)
     struct stat st;
     if (first < 0 || !ending)
         return;
+    const struct known *known = p.search->known;
     bool cue = !strcasecmp(ending, ".cue");
     if (!info) {
         if (stat(path, &st))
@@ -330,8 +351,8 @@ static void look_at(const char *path, int first, const struct stat *info)
             path = data;
         }
         int i = first;
-        while (i >= 0 && p.known[i].size != info->st_size)
-            i = p.known[i].next;
+        while (i >= 0 && known[i].size != info->st_size)
+            i = known[i].next;
         if (i < 0)
             return;
         if (!crc_file(path, crc)) {
@@ -343,8 +364,8 @@ static void look_at(const char *path, int first, const struct stat *info)
         facts = 1;
     }
     for (int f = 0; f < facts; f++)
-        for (int i = first; i >= 0; i = p.known[i].next) {
-            const struct known *k = p.known + i;
+        for (int i = first; i >= 0; i = known[i].next) {
+            const struct known *k = known + i;
             char label[64], game[64];
             if (k->crc != crc[f] || k->size != size[f])
                 continue;
@@ -380,14 +401,15 @@ static void walk(const char *folder, int first, int depth)
 
 static void look_everywhere(void)
 {
+    const struct known *known = p.search->known;
     for (int i = 0; i < p.count && !p.stop; i++) {
         char folder[PATH];
-        if (p.known[i].next != UNGROUPED)
+        if (known[i].next != UNGROUPED)
             continue;
-        int first = group_system(p.known[i].folder);
-        snprintf(folder, sizeof(folder), "%s/%s", ROMS, p.known[i].folder);
+        int first = group_system(known[i].folder);
+        snprintf(folder, sizeof(folder), "%s/%s", ROMS, known[i].folder);
         kit_page("TRANSLATIONS AND HACKS");
-        kit_text_center(200, 3, KIT_TEXT, p.known[i].folder);
+        kit_text_center(200, 3, KIT_TEXT, known[i].folder);
         kit_text_center(250, 2, KIT_QUIET, "Checking your games");
         kit_help("B STOP");
         kit_show();
@@ -675,7 +697,6 @@ int patches_open(const char *game)
 
 int patches_open_from(const char *game, bool (*read_list)(patches_row))
 {
-    static struct known known[KNOWN];
     static struct row rows[FOUND];
     static struct ask asks[ASKS];
     struct kit_list list = { .label = label_of, .value = value_of, .scale = 3 };
@@ -683,12 +704,18 @@ int patches_open_from(const char *game, bool (*read_list)(patches_row))
     const char *name;
     int to = PATCHES_TO_MENU;
     memset(&p, 0, sizeof(p));
-    p.known = known;
+    p.search = malloc(sizeof(*p.search));
+    if (!p.search) {
+        list_error();
+        return PATCHES_TO_MENU;
+    }
+    p.next = p.search->text;
     p.rows = rows;
     p.asks = asks;
     if (!read_list)
         installed_list();
     else if (!read_list(load_row)) {
+        free(p.search);
         list_error();
         return PATCHES_TO_MENU;
     }
@@ -705,6 +732,9 @@ int patches_open_from(const char *game, bool (*read_list)(patches_row))
         records(NULL, one_record);
         look_everywhere();
     }
+    free(p.search);
+    p.search = NULL;
+    p.next = NULL;
     if (p.to_game)
         return PATCHES_TO_GAME;
     if (p.unreadable)

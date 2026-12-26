@@ -95,6 +95,16 @@ class Screen(unittest.TestCase):
         self.game.with_suffix(".cue").write_text(f'FILE "{track.name}" BINARY\n')
         self.assertEqual(self.run_screen("down", "down", "a", "b", "b"), expected)
 
+    def test_all_columns_full_on_the_last_row(self):
+        fields = self.index.read_text().split("\t")
+        fields[3:6] = ["K" * 40, "A" * 120, "P" * 120]
+        match = "\t".join(fields)
+        other = match.replace("\tGBA\t", "\tGB\t")
+        self.index.write_text(match)
+        expected = self.run_screen("down", "a", "b", "b")
+        self.index.write_text(other * 1023 + match * 2)
+        self.assertEqual(self.run_screen("down", "a", "b", "b"), expected)
+
     def test_only_publish_changes(self):
         expected = self.run_screen("b")
         app = self.work / "package"
