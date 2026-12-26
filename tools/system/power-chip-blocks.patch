@@ -1,44 +1,10 @@
-Five longer questions to the power chip instead of 29 short ones.
-Linux reads the AXP717's supplies and interrupts one register at a time, and the boot core waits
-for that (docs/LINUX_BEFORE_MENU.md#fewer-questions-to-the-power-chip). A read of one register is
-38 bits on the 400 kHz bus and an interrupt for each byte, a longer one adds only 9 bits for each
-further register. The chip counts up by itself, its voltage reader (axp20x_adc.c) takes two at a
-time already. No register is read that was not read before, and none that changes by being read.
-Every register gets the writes it got before. The five interrupt registers are now all switched
-off before the first old state is cleared, not one after the other.
---- a/drivers/base/regmap/regmap-irq.c
-+++ b/drivers/base/regmap/regmap-irq.c
-@@ -677,6 +677,7 @@
- {
- 	struct regmap_irq_chip_data *d;
- 	int i;
-+	bool bulk;
- 	int ret = -ENOMEM;
- 	u32 reg;
- 
-@@ -848,14 +849,20 @@
- 				goto err_mutex;
- 			}
- 		}
-+	}
- 
--		if (!chip->init_ack_masked)
--			continue;
-+	/* birdOS: one read for all of them, where each is a byte beside the next. */
-+	bulk = chip->init_ack_masked && !chip->no_status && map->format.val_bytes == 1 &&
-+	       regmap_irq_can_bulk_read_status(d) &&
-+	       !regmap_bulk_read(map, chip->status_base, d->status_reg_buf, chip->num_regs);
- 
-+	for (i = 0; chip->init_ack_masked && i < chip->num_regs; i++) {
- 		/* Ack masked but set interrupts */
- 		if (d->chip->no_status) {
- 			/* no status register so default to all active */
- 			d->status_buf[i] = UINT_MAX;
-+		} else if (bulk) {
-+			d->status_buf[i] = ((u8 *)d->status_reg_buf)[i];
- 		} else {
- 			reg = d->get_irq_reg(d, d->chip->status_base, i);
- 			ret = regmap_read(map, reg, &d->status_buf[i]);
+Four longer questions to the power chip instead of 24 short ones.
+Linux reads the AXP717's supplies and interrupt switches one register at a time, and the boot core
+waits for that (docs/LINUX_BEFORE_MENU.md#fewer-questions-to-the-power-chip). A read of one register
+is 38 bits on the 400 kHz bus and an interrupt for each byte, a longer one adds only 9 bits for each
+further register. The chip counts up by itself, its voltage reader (axp20x_adc.c) takes two at a time
+already. No register is read that was not read before, and none that changes by being read. The writes,
+their values and their order stay as they are.
 --- a/drivers/mfd/axp20x-i2c.c
 +++ b/drivers/mfd/axp20x-i2c.c
 @@ -22,6 +22,37 @@

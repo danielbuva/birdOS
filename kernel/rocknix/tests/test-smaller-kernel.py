@@ -22,7 +22,7 @@ PATCHES = {
     "quiet_retry": ("quiet-retry", ["drivers/gpu/drm/sun4i/sun4i_drv.c", "drivers/phy/allwinner/phy-sun4i-usb.c"]),
     "retry_early": ("retry-early", ["drivers/base/dd.c", "drivers/iio/adc/Makefile", "drivers/iio/adc/axp20x_adc.c",
                                     "include/linux/async.h", "kernel/async.c"]),
-    "power_chip_blocks": ("power-chip-blocks", ["drivers/base/regmap/regmap-irq.c", "drivers/mfd/axp20x-i2c.c"]),
+    "power_chip_blocks": ("power-chip-blocks", ["drivers/mfd/axp20x-i2c.c"]),
     "drop_unreached": ("drop-unreached", ["arch/arm64/Kconfig", "arch/arm64/kernel/vmlinux.lds.S"]),
 }
 for switch, (name, files) in PATCHES.items():

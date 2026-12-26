@@ -337,7 +337,7 @@ quiet_retry=0
 # core, and not after them all while the boot core waits (docs/LINUX_BEFORE_MENU.md#drivers-that-are-tried-twice).
 retry_early=0
 [ "$retry_early" = 0 ] || recipe_patch "$recipe/retry-early.patch" -p1 --fuzz=0
-# Five longer reads of the power chip instead of 29 short ones, while the boot core waits for it
+# Four longer reads of the power chip instead of 24 short ones, while the boot core waits for it
 # (docs/LINUX_BEFORE_MENU.md#fewer-questions-to-the-power-chip). It only reads.
 power_chip_blocks=0
 [ "$power_chip_blocks" = 0 ] || recipe_patch "$recipe/power-chip-blocks.patch" -p1 --fuzz=0

@@ -32,7 +32,7 @@ A: use them to compare two variants, not as a forecast.
 | 14 | No error line for a driver that is only early. **Written, off** (`quiet_retry=1`) | 6 ms (E, from a gap measured in 42 starts) | Low | As above | [Below](#a-line-on-the-serial-port) |
 | 15 | Drivers that missed the pin controller tried again at once, on another core. **Written, off** (`retry_early=1`) | 8 ms (E) | Medium: driver order | As above | [Below](#drivers-that-are-tried-twice) |
 | 16 | The graphics chip starts beside the others. **Written, off** (`graphics_beside=1`) | 4 ms (E) | Low | As above | [Below](#drivers-that-are-tried-twice) |
-| 17 | Five longer reads of the power chip in place of 29 short ones. **Written, off** (`power_chip_blocks=1`) | 2 to 3 ms (E) | Low: it only reads | As above | [Below](#fewer-questions-to-the-power-chip) |
+| 17 | Four longer reads of the power chip in place of 24 short ones. **Written, off** (`power_chip_blocks=1`) | about 2 ms (E) | Low: it only reads | As above | [Below](#fewer-questions-to-the-power-chip) |
 
 Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
 rest, so the sum is not exact: about 35 ms without row 2 and 45 to 50 with it
@@ -396,19 +396,21 @@ The boot core waits about 5 ms for the power chip (row 6), and most of that is a
 reads before the first voltage is set. A single read is 38 bits and four interrupts. Each further register in the same read is 9 bits.
 
 [`power_chip_blocks`](../tools/system/power-chip-blocks.patch) reads the interrupt switches (0x40 to 0x44), the voltages of the big supplies (0x83 to 0x86), the
-switches of the small ones (0x90, 0x91), their voltages (0x93 to 0x9f) and the interrupt states (0x48 to 0x4c) in one read each. The first four go into the register
-cache that Linux keeps anyway, before anybody asks.
+switches of the small ones (0x90, 0x91) and their voltages (0x93 to 0x9f) in one read each. They go into the register cache that Linux keeps anyway, before anybody
+asks.
 
-- **No new register:** each of these 29 is read by itself at every start today. 0x81, 0x82 and 0x92, which Linux never reads, lie between them, so the reads stop
+- **No new register:** each of these 24 is read by itself at every start today. 0x81, 0x82 and 0x92, which Linux never reads, lie between them, so the reads stop
   before them.
-- **None changes by being read.** The switches and voltages are plain settings, not among the registers Linux treats as changing by themselves. An interrupt state is
-  cleared by writing a one to it, not by reading, and Linux already reads all five in one go at every interrupt of the chip.
+- **None changes by being read.** They are plain settings, not among the registers Linux treats as changing by themselves.
 - **Not the battery gauge.** Its percentage is at 0xa4, its curve goes through 0xa1 and 0xa2. The last read ends at 0x9f, where a single read ends today.
-- **Counted:** 5 transfers instead of 29, all on the path the boot core waits for. 1.7 ms less on the bus, and 24 waits for a transfer less.
-- **The same writes** in each register. One order differs: today Linux switches off the interrupts of one register, clears its old states and goes on to the next. Now
-  all five are off before the first is cleared. If a long read fails, Linux asks one by one as today. The values read count as the cache's starting values. That
-  matters only when a driver writes its whole cache back, and none of this chip's drivers does.
-- **Checked in the emulator:** a complete start gives the same 72 voltages, switches and charger values and the same device numbers.
+- **The same writes** with the same values in the same order. The five interrupt states (0x48 to 0x4c) are still read one by one: Linux switches off the interrupts of one
+  register, reads and clears its old states and goes on to the next. One read for all five would have to change that order. It would save another 0.3 ms.
+- **Counted:** 4 transfers instead of 24, all on the path the boot core waits for. 1.5 ms less on the bus, and 20 waits for a transfer less.
+- **If a long read fails,** Linux asks one by one as today. The values read count as the cache's starting values. That matters only when a driver writes its whole cache
+  back, and none of this chip's drivers does.
+- **Checked in the emulator:** a complete start gives the same 72 voltages, switches and charger values and the same device numbers, and every write to the chip has the
+  same value. Drivers that start beside each other (`drivers_beside`, on since build 20) write in an order of their own at every start, with this switch or
+  without: today's kernel gave five orders in six starts. Within each driver the order never changes.
 - **Owed on A:** one look that a long read gives what single reads give (`i2ctransfer`, reading only), then starts as for the others.
 
 ## Two serial ports, one name
