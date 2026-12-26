@@ -101,6 +101,7 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 | Random game | A game from the system or the games on the screen, otherwise any game |
 | Brightness | Left and right (or A) change it in the steps of Menu + volume |
 | Wi-Fi | The Wi-Fi screen. Only on a card with Wi-Fi |
+| Settings | The Settings page. Not under a menu lock |
 | Sleep | The same standby as Quit > Sleep |
 
 - **Locked:** Kiosk leaves out Wi-Fi, as it is under Settings. Kids have Search, Random game and Brightness only. Both
@@ -180,8 +181,12 @@ Volume and brightness, our own, everywhere. Written and run on a computer, **on 
 | RetroArch games, in place of its message | [bird-level.h](../tools/system/bird-level.h), as cleared boxes into the GL picture |
 | PSP, DS and ports | `bird-kiosk` |
 
-- **One drawing:** [bird-level-draw.h](../launcher/bird-level-draw.h) is a list of rectangles. A sign, twenty steps (one
-  a press) and the number.
+- **One drawing:** [bird-level-draw.h](../launcher/bird-level-draw.h) is a list of rectangles. A sign, twenty marks of five
+  percent each and the number.
+- **How far one press goes** is a setting for each: 5 percent, or 10 or 2 (`Bird/state/volume-step` and
+  `brightness-step`; no file means 5, and below 5 percent brightness always goes 3, then 1). `bird-fixed-controls` reads
+  the two files when the card's folder can first be watched and again when one changes, never for a press.
+  `bird-volume.sh` reads the volume one as it saves, and the menu the brightness one for its quick panel.
 - **With the press.** `bird-fixed-controls` says the new level before the slow volume worker has saved it, as a datagram:
   to the game's host, else to the menu. It reads the saved level from the card once and steps its own copy from then
   on, so a stuck card holds up no later button. A change that fails is followed by the level that holds. Known: very

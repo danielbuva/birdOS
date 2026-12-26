@@ -9,7 +9,7 @@
 #include "bird-quick-style.h"
 
 static const u8 quick_offer[] = {MENU_NODE_PLAY_SEARCH, QUICK_RANDOM, QUICK_BRIGHTNESS,
-                                 MENU_NODE_MANAGE_NETWORK_WIFI, MENU_NODE_QUIT_SLEEP,
+                                 MENU_NODE_MANAGE_NETWORK_WIFI, MENU_NODE_MANAGE, MENU_NODE_QUIT_SLEEP,
 #ifdef LOOK_WAY_BACK
                                  QUICK_WAY_BACK,
 #endif
@@ -366,7 +366,8 @@ static __attribute__((noinline, minsize)) int quick_open(int hidden) {
             /* The kid lock takes the Search row, not the panel's search. */
             : what == MENU_NODE_PLAY_SEARCH && menu_lock == MENU_LOCK_KIDS
                 ? (menu_hidden & HIDDEN_BIT(what)) != 0U
-                : menu_lock == MENU_LOCK_KIDS || node_is_hidden(what))
+                : menu_lock == MENU_LOCK_KIDS || node_is_hidden(what) ||
+                  (what == MENU_NODE_MANAGE && menu_lock)) /* no setting under a lock */
             continue;
         quick_row[quick_count++] = (u8)what;
     }
@@ -470,6 +471,17 @@ static __attribute__((noinline, minsize)) void quick_kid_random(void) {
     preserve_early_handoff_state();
 }
 
+/* The Settings page, from wherever the panel was opened. B goes Home, as from
+ * its tile. */
+static __attribute__((noinline, minsize)) void quick_settings(void) {
+    if (view == VIEW_RECENT) return_from_recent();
+    if (selected_note()) pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
+    (void)go_to_menu_page(MENU_NODE_MANAGE, 0U);
+    reset_selected_text_scroll();
+    show_view();
+    preserve_early_handoff_state();
+}
+
 /* Wi-Fi and Sleep, as their rows in the tree do them: queued before the card. */
 static __attribute__((noinline, minsize)) int quick_launch(u32 node) {
     struct pending_launch_state launch = launch_of_item(ITEM_NODE | node);
@@ -486,7 +498,7 @@ static __attribute__((noinline, minsize)) int quick_launch(u32 node) {
 
 static __attribute__((noinline, minsize)) void quick_brightness(int direction) {
     u32 raw = (u32)bird_brightness_step(read_menu_dim_number(menu_dim_light_fd),
-                                        quick_light_max, direction);
+                                        quick_light_max, direction, light_step);
     (void)write_menu_dim_number(menu_dim_light_fd, raw);
     quick_draw(0);
     chime(CHIME_VALUE);
@@ -532,6 +544,8 @@ static __attribute__((noinline, minsize)) int quick_press(u32 code) {
                             : RANDOM_GAMES);
         } else if (what == MENU_NODE_PLAY_SEARCH) {
             quick_search();
+        } else if (what == MENU_NODE_MANAGE) {
+            quick_settings();
         } else {
             return quick_launch(what);
         }
