@@ -67,6 +67,8 @@ class Card:
                 # What follows a game in the background is not for this test.
                 text = text.replace("start_saves(true);", "")
             (source / old.name).write_text(text)
+        # What the build mounts from launcher/ beside them.
+        (source / "bird-layout.h").write_text((ROOT / "launcher/bird-layout.h").read_text().replace('"/storage/', f'"{self.top}/storage/'))
         for name, more in (("tuples", ()), ("others", ("others",))):
             (source / f"content-{name}.h").write_bytes(subprocess.check_output(
                 ["bash", ROOT / "tools/system/content-tuples.sh", ROOT / "kernel/rocknix/stock-root/run-content.sh", *more]))
