@@ -32,8 +32,9 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "together": 25,
            "collections": 26,  # what to do is in the request file
            "players": 27, "start-picture": 28,
-           "emulators": 29,
-           "home-tiles": 30}  # the launcher's own: A starts arranging Home
+           "emulators": 29}
+# Rows the menu acts on itself. It never leaves one for the supervisor.
+OWN_ACTIONS = ("home-tiles",)  # A starts arranging Home
 STORES = ("word", "battery", "code")  # code: ON with a saved unlock code
 LABELLED = ("word", "code")  # their choices have texts of their own
 HOME_MAX = 18      # the most tiles Home can hold
@@ -211,7 +212,7 @@ def live(home: Node, settings: dict[str, Setting]) -> list[Node]:
     for node in order:
         if node.kind == "info" and node.target not in INFOS:
             fail(node.line, f"unknown info {node.target!r}")
-        if node.kind in ("open", "power") and node.action not in ACTIONS:
+        if node.kind in ("open", "power") and node.action not in ACTIONS and node.action not in OWN_ACTIONS:
             fail(node.line, f"unknown action {node.target!r}")
     return order
 
@@ -486,6 +487,8 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
               "setting": "SETTING_", "info": "MENU_INFO_"}
     for n in order:
         target = macro(prefix[n.kind], n.action) if n.kind in prefix else "0"
+        if n.kind == "open" and n.action in OWN_ACTIONS:
+            target = "0"
         first = n.children[0].index if n.children else 0
         out.append(f"    [{macro('MENU_NODE_', n.id or 'home')}] = {{{text(n.label)}, "
                    f"{text(n.key if n.id else '')}, {text(n.part)}, "

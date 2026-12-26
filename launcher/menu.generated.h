@@ -37,8 +37,7 @@
 #define ACTION_PLAYERS 27
 #define ACTION_START_PICTURE 28
 #define ACTION_EMULATORS 29
-#define ACTION_HOME_TILES 30
-#define ACTION_LAST 30
+#define ACTION_LAST 29
 
 #define MENU_INFO_RESERVE 0U
 #define MENU_INFO_SECOND_CARD 1U
@@ -359,7 +358,7 @@ static struct menu_node menu_node[MENU_NODES_ALL] = {
     [MENU_NODE_MANAGE_STORAGE_CARDS] = {"CARD 2", "menu-manage-storage-cards", 0, 0, MENU_KIND_INFO, MENU_INFO_SECOND_CARD, 20, 0, 0, 0},
     [MENU_NODE_MANAGE_SOFTWARE_UPDATES] = {"UPDATES", "menu-manage-software-updates", 0, 0, MENU_KIND_OPEN, ACTION_UPDATE, 21, 0, 0, 0},
     [MENU_NODE_MANAGE_SOFTWARE_EMULATORS] = {"ADD OR DELETE", "menu-manage-software-emulators", 0, 0, MENU_KIND_OPEN, ACTION_EMULATORS, 21, 0, 0, 0},
-    [MENU_NODE_MANAGE_APPEARANCE_TILES] = {"HOME TILES", "menu-manage-appearance-tiles", 0, 0, MENU_KIND_OPEN, ACTION_HOME_TILES, 22, 0, 0, 0},
+    [MENU_NODE_MANAGE_APPEARANCE_TILES] = {"HOME TILES", "menu-manage-appearance-tiles", 0, 0, MENU_KIND_OPEN, 0, 22, 0, 0, 0},
     [MENU_NODE_MANAGE_APPEARANCE_PICTURES] = {"PICTURES", "menu-manage-appearance-pictures", "app:scraper", 0, MENU_KIND_SETTING, SETTING_PICTURES, 22, 0, 0, 0},
     [MENU_NODE_MANAGE_APPEARANCE_PICTURE] = {"START PICTURE", "menu-manage-appearance-picture", 0, 0, MENU_KIND_OPEN, ACTION_START_PICTURE, 22, 0, 0, 0},
     [MENU_NODE_MANAGE_APPEARANCE_CLIPS] = {"GAME CLIPS", "menu-manage-appearance-clips", "app:scraper", 0, MENU_KIND_SETTING, SETTING_GAME_CLIPS, 22, 0, 0, 0},

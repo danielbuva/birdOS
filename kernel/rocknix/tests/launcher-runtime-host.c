@@ -4634,6 +4634,8 @@ static int run_back_and_handoff_tests(void) {
         if (menu_node[node].kind != MENU_KIND_OPEN &&
             menu_node[node].kind != MENU_KIND_POWER)
             continue;
+        if (node == MENU_NODE_MANAGE_APPEARANCE_TILES)
+            continue; /* the menu's own: it arranges Home and leaves nothing */
         snprintf(wanted, sizeof(wanted), "%02u\n", (unsigned)menu_node[node].target % 100U);
         reset_fake_file(FAKE_FD, 0, 0);
         begin_fake_file_write_capture();
