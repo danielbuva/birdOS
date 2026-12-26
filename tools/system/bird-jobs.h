@@ -15,6 +15,7 @@
 #define JOBS_STATUS BIRD_RUN "/jobs"
 #define JOBS_AWAKE BIRD_RUN "/stay-awake-jobs" /* bird-standby.c */
 #define JOBS_WIFI BIRD_RUN "/wifi-jobs"        /* bird-phone's folder */
+#define JOBS_MAY BIRD_RUN "/jobs-may"          /* empty: stopped (supervisor.sh) */
 #define JOBS_WAITS BIRD_RUN "/update-waits"    /* wireless.py; Updates clears it */
 #define JOBS_KEEPER "/sys/fs/cgroup/system.slice/bird-wifi.scope"
 #ifndef JOBS_BATTERY
@@ -62,7 +63,7 @@ static bool job_read(struct job *j)
             j->fails = 0;
     }
     j->paused = paused != 0;
-    snprintf(j->arg, sizeof(j->arg), "%s", text);
+    snprintf(j->arg, sizeof(j->arg), "%.*s", (int)sizeof(j->arg) - 1, text);
     return true;
 }
 
@@ -97,7 +98,7 @@ static void jobs_scan(void)
             continue;
         struct job *j = &jobs[job_count];
         memset(j, 0, sizeof(*j));
-        snprintf(j->name, sizeof(j->name), "%s", e->d_name);
+        snprintf(j->name, sizeof(j->name), "%.*s", (int)sizeof(j->name) - 1, e->d_name);
         if (!job_read(j))
             continue;
         j->state = j->paused ? "paused" : j->fails >= JOBS_FAILS ? "failed" : j->stalls >= JOBS_STALLS ? "stuck" : "queued";
@@ -370,7 +371,7 @@ static int jobs_command(int argc, char **argv)
     for (int i = 0; i < job_count; i++)
         any |= !strcmp(jobs[i].state, "queued");
     if (!any) {
-        if (job_count)
+        if (job_count || !access(JOBS_STATUS, F_OK)) /* also that a job was cancelled */
             jobs_say(true);
         return 0;
     }
@@ -380,6 +381,11 @@ static int jobs_command(int argc, char **argv)
     pid_t pid = fork();
     if (!pid) {
         hook_child("jobs", true);
+        /* Whoever stops us says so first and then kills the group: from here
+         * on one of the two reaches us. */
+        struct stat may;
+        if (argc == 5 && !stat(JOBS_MAY, &may) && !may.st_size)
+            _exit(0);
         /* Behind a menu that has just come up. */
         sleep(argc == 5 ? (unsigned)atoi(argv[4]) : 0);
         jobs_work(argv[3]);

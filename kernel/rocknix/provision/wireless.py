@@ -386,8 +386,9 @@ def pending(card):
                                                                                          "THE NEW VERSION IS DOWNLOADING")
     if console.ask(head, f"{percent}%", "", "CANCEL THE DOWNLOAD?", "", "A  YES", "B  NO"):
         u.erase([job])
+        STATUS.unlink(missing_ok=True)
         u.clear(card.data/FOLDER)
-        console.tell("THE DOWNLOAD IS CANCELLED")
+        console.tell("THE DOWNLOAD IS CANCELED")
     return False
 
 

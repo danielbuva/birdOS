@@ -213,7 +213,7 @@ exit {status}
         self.assertIn("WAITING FOR WI-FI", self.press(False)[1][0])
         self.assertTrue((self.root/"jobs/update").exists())
         put(self.data/w.FOLDER, "2-9.part", b"")
-        self.assertIn("THE DOWNLOAD IS CANCELLED", self.press(True)[1][-1])
+        self.assertIn("THE DOWNLOAD IS CANCELED", self.press(True)[1][-1])
         self.assertEqual((self.folder(), (self.root/"jobs/update").exists()), ([], False))
 
     def test_a_download_that_failed_can_be_tried_again(self):

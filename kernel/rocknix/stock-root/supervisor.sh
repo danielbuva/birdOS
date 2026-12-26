@@ -635,8 +635,7 @@ ART_GROUP=${BIRD_ART_GROUP:-/sys/fs/cgroup/system.slice/bird-hook-fetch.scope}
 # keeps on the card is safe against a cut at any point (apps/scraper/store.h).
 art_stop() {
 	[ ! -e "$ART_GROUP" ] || { echo 1 >"$ART_GROUP/cgroup.kill"; } 2>/dev/null || :
-	# And the long jobs, the same way (below).
-	[ ! -e "${JOBS_GROUP-}" ] || { echo 1 >"$JOBS_GROUP/cgroup.kill"; } 2>/dev/null || :
+	jobs_stop
 }
 
 # Long jobs behind the menu (docs/BACKGROUND_JOBS.md). One glob without any.
@@ -644,7 +643,11 @@ art_stop() {
 JOBS_DIR=${BIRD_JOBS_DIR:-/storage/.config/bird-jobs}
 JOBS_GROUP=${BIRD_JOBS_GROUP:-/sys/fs/cgroup/system.slice/bird-hook-jobs.scope}
 JOBS_DELAY=${BIRD_JOBS_DELAY:-5}
+# Empty: no. The runner starts beside us, so a game chosen before the menu was
+# up can come before its group is there to kill. It looks here once it is in it.
+JOBS_MAY=${BIRD_JOBS_MAY:-/run/bird/jobs-may}
 jobs_stop() {
+	[ ! -s "${JOBS_MAY-}" ] || { : >"$JOBS_MAY"; } 2>/dev/null || :
 	[ ! -e "${JOBS_GROUP-}" ] || { echo 1 >"$JOBS_GROUP/cgroup.kill"; } 2>/dev/null || :
 }
 jobs_start() {
@@ -654,6 +657,7 @@ jobs_start() {
 		break
 	done
 	[ -x "$CONTENT_CLIENT" ] || return 0
+	{ echo 1 >"$JOBS_MAY"; } 2>/dev/null || :
 	"$CONTENT_CLIENT" jobs run "/flash/bird-releases/$RELEASE_ID" "$JOBS_DELAY" </dev/null >/dev/null 2>&1 &
 }
 # Between a screen that had Wi-Fi and the menu, once: by itself or not?

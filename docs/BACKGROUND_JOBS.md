@@ -18,8 +18,9 @@ It may be killed at any moment, so it goes on from what is safely on the card.
 
 `bird-scope jobs run` ([bird-jobs.h](../tools/system/bird-jobs.h)), in a control group of its own at idle priority. It is
 there only while a job can run. The supervisor starts it behind a menu that has drawn, five seconds later, when the folder
-isn't empty. A game, a port, the Wi-Fi, Updates and Together screens, an app that needs Wi-Fi and the job's own app end it
-with one write, and nothing waits.
+isn't empty. A game, any app, a port and the Wi-Fi, Updates and Together screens end it
+and nothing waits: `/run/bird/jobs-may` is emptied and the group is killed. A runner that is only just starting has no group
+yet, and looks at that file once it is in it.
 
 It holds Wi-Fi through `bird-phone online`, whose keeper leaves the group first, and a closed lid's screen lock in
 `/run/bird/stay-awake-jobs`. The kernel lets go of both when it is killed. Under 15% and not charging it starts nothing.

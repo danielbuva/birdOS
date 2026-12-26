@@ -878,7 +878,7 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 [ "$(grep -c '^settle_selectors$' "$SUPERVISOR")" = 0 ]
 
 # The menu's list is renewed after PortMaster only when Ports changed.
-eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^art_stop() {$/,/^}$/p;/^art_ask() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^art_stop() {$/,/^}$/p;/^jobs_stop() {$/,/^}$/p;/^art_ask() {$/,/^}$/p' "$SUPERVISOR")"
 ART_ASK=$TMP/art-ask ART_GROUP=$TMP/art-group
 LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py
 LIBRARY_CHANGED=$TMP/changed
@@ -935,7 +935,7 @@ rm -r "$ART_GROUP"
 # (docs/BACKGROUND_JOBS.md).
 (
 	eval "$(sed -n '/^jobs_stop() {$/,/^}$/p;/^jobs_start() {$/,/^}$/p' "$SUPERVISOR")"
-	JOBS_DIR=$TMP/jobs JOBS_GROUP=$TMP/jobs-group JOBS_DELAY=5 RELEASE_ID=r
+	JOBS_DIR=$TMP/jobs JOBS_GROUP=$TMP/jobs-group JOBS_MAY=$TMP/jobs-may JOBS_DELAY=5 RELEASE_ID=r
 	printf '#!/bin/sh\necho "scope $*" >>"%s"\n' "$CALLS" >"$TMP/scope"
 	chmod +x "$TMP/scope"
 	CONTENT_CLIENT=$TMP/scope
@@ -945,6 +945,10 @@ rm -r "$ART_GROUP"
 	: >"$JOBS_DIR/update"
 	jobs_start; wait
 	[ "$(cat "$CALLS")" = 'scope jobs run /flash/bird-releases/r 5' ]
+	# A game that comes before the runner has its group: the file says it.
+	[ -s "$JOBS_MAY" ]
+	jobs_stop
+	[ -e "$JOBS_MAY" ] && [ ! -s "$JOBS_MAY" ]
 	mkdir "$JOBS_GROUP"
 	art_stop
 	[ "$(cat "$JOBS_GROUP/cgroup.kill")" = 1 ]

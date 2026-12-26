@@ -674,6 +674,28 @@ class Start(unittest.TestCase):
                 self.done(self.jobs())
                 self.assertFalse((JOBS/"update").exists())
 
+    def test_a_game_right_behind_the_menu(self):
+        """The supervisor's jobs_stop (first the file, then the group) at any
+        moment of a runner that is only just starting: no job goes on."""
+        may = RUN/"jobs-may"
+        self.addCleanup(may.unlink, missing_ok=True)
+        for step in range(40):
+            self.job("update", "v2")
+            may.write_text("1\n")
+            runner = self.jobs(1)
+            time.sleep(step/4000)
+            may.write_text("")
+            try:
+                (SLICE/"bird-hook-jobs.scope/cgroup.kill").write_text("1")
+            except OSError:
+                pass
+            self.assertEqual(runner.wait(timeout=20), 0)
+            self.assertNotIn("fetch", self.heard())
+            self.assertTrue((JOBS/"update").exists())
+        may.write_text("1\n")
+        self.done(self.jobs())
+        self.assertFalse((JOBS/"update").exists())
+
     def test_second_runner_leaves_the_first(self):
         Path("/tmp/slow").touch()
         self.job("update", "v2")
