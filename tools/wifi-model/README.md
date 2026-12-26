@@ -19,7 +19,7 @@ out of the link of two handhelds, that the radio rests with the handheld, and th
 
 [replay.py](replay.py) runs the real `bird-network.sh` and `bird-link.sh` through ten such orders, with services and a
 radio that only pretend, in about 40 seconds (`--tree CHECKOUT` for another checkout). On 2026-12-26 eight of them were
-wrong on `main`. With the repair on the Wi-Fi branch and the background jobs' own words none is.
+wrong. Since the repairs none is.
 
 Not described: the driver and its recovery, wrong passwords, Bluetooth.
 

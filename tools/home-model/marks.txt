@@ -12,10 +12,10 @@ b10ef80226d379f0  launcher/bird-move.h:move_count
 cfcd30d8726c89a7  launcher/bird-move.h:move_pick
 44dc936bba10d10c  launcher/bird-move.h:move_save
 acc716204e29c35d  launcher/bird-move.h:move_put_back
-2ac0056013fe9922  launcher/bird-move.h:move_end
+90ea141344a14f6d  launcher/bird-move.h:move_end
 f93d3981aa3407c5  launcher/bird-move.h:move_start
 4d563106a11e927b  launcher/bird-move.h:move_still
-c0dfa28a5802be2b  launcher/bird-move.h:move_input
+55fa6484a8ef0162  launcher/bird-move.h:move_input
 69ef1ee7c3c31ff3  launcher/bird-menu-tree.h:root_has_no_tile
 267ed235af46fcec  launcher/bird-menu-tree.h:menu_parent
 43d1c92437335ef7  launcher/bird-menu-tree.h:tiles_are_valid
