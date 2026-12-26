@@ -9,7 +9,8 @@
  * so no moment is without a save: a game may start after a cut, before we run again.
  *
  * exFAT has no journal, so every step reaches the card before the next one
- * that depends on it. The number of syncs is the same for 1 and 500 files. */
+ * that depends on it. The number of syncs is the same for 1 and 500 files, but
+ * each replaced save adds those of its copy. */
 #ifndef BIRD_FILES_H
 #define BIRD_FILES_H
 #include <dirent.h>
@@ -583,7 +584,11 @@ static void files_commit(struct files *files, struct files_item *items, int coun
                 items[i].result = FILES_FAILED;
         }
         FILES_STEP("moved aside");
-        files_settle(files->root);
+        /* The card may not have the copies: then their saves stay as they are. */
+        if (files_settle(files->root))
+            for (int i = 0; i < count; i++)
+                if (items[i].copy && items[i].result == FILES_OK)
+                    items[i].result = FILES_FAILED;
         FILES_STEP("aside synced");
     }
     for (int i = 0; i < count; i++) {
@@ -593,8 +598,10 @@ static void files_commit(struct files *files, struct files_item *items, int coun
         snprintf(stage, sizeof(stage), "Bird/incoming/%u", items[i].stage);
         if (items[i].copy ? files_place_save(files, &items[i], stage) : files_move(files->root, stage, items[i].path)) {
             items[i].result = errno == ENOSPC ? FILES_FULL : FILES_FAILED;
-            if (items[i].kept && !(items[i].copy ? files_remove(files->root, items[i].kept)
-                                                 : files_move(files->root, items[i].kept, items[i].path))) {
+            /* An error says nothing about which save is in place now. */
+            if (items[i].kept && !(!items[i].copy ? files_move(files->root, items[i].kept, items[i].path)
+                                   : !files_same(files->root, items[i].kept, items[i].path) ||
+                                     files_remove(files->root, items[i].kept))) {
                 free(items[i].kept);
                 items[i].kept = NULL;
             }
