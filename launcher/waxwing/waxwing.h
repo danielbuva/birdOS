@@ -62,7 +62,7 @@ static const struct wx_pour wx_pours[] = {
     {MENU_NODE_WATCH,     0x8ff0ffU, 0x38a6f5U, 0x070c2cU, 0x10285aU},
     {MENU_NODE_CREATE,    0xd9ff7aU, 0x3fd68aU, 0x05201fU, 0x0b3f3aU},
     {MENU_NODE_TOOLS,     0xa8ffe0U, 0x2fc4c9U, 0x0a1626U, 0x123247U},
-    {MENU_NODE_SETTINGS,    0xd9b8ffU, 0x9a6cf5U, 0x120a2aU, 0x271050U},
+    {MENU_NODE_MANAGE,    0xd9b8ffU, 0x9a6cf5U, 0x120a2aU, 0x271050U},
     {MENU_NODE_QUIT,      0xffd0c0U, 0xe8847cU, 0x10141fU, 0x262c40U},
     {MENU_NODE_FAVORITES, 0xfff0a0U, 0xffb62eU, 0x2a0818U, 0x5c0f2aU},
     {0U,                  0xffb08aU, 0xff5a5aU, 0x0c0f2aU, 0x2c1446U}, /* Recent, and any other */

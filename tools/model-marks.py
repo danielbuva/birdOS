@@ -129,6 +129,19 @@ MODELS = {
         "launcher/bird-grow.c": ("a", ""),
         "kernel/rocknix/stock-root/bird-card-mode.sh": ("s", "grow ask_screen consume"),
     },
+    "tools/home-model": {
+        "launcher/bird-home.h": ("f", "home_place_of item_can_be_home write_home add_rows add_item_on_row add_row_is_member add_home_rows change_home"),
+        "launcher/bird-move.h": ("f", "move_index move_count move_shift move_pick move_save move_put_back move_end move_start move_still move_input"),
+        "launcher/bird-menu-tree.h": ("f", "root_has_no_tile menu_parent tiles_are_valid menu_node_leads_somewhere menu_page_rows read_home_tiles"),
+        "launcher/bird-launcher.c": ("f", "item_can_be_favorite selected_can_be_favorite selected_can_go_home item_on_row open_add close_add choose_home"),
+    },
+    "tools/charging-model": {
+        "launcher/bird-battery-policy.h": ("a", ""),
+        "launcher/bird-powerstate.c": ("f", """refresh_power_state reload_settings healthy_supplies data_link healthy_input charger_detected disconnected
+            cable_changed apply_input charger_control update_charger settings_changed lower_charge_voltage restore_charge_voltage
+            charge_stop charge_tick power_event gauge_changed run"""),
+        SYSTEM + "axp717-charge.h": ("f", "axp717_charge"),
+    },
     "tools/playtime-model": {
         "apps/playtime/playtime.c": ("f", "read_now add_boot awake account date_of still_needed fold save_totals add_finished collect"),
         "launcher/bird-playlog.h": ("a", ""),

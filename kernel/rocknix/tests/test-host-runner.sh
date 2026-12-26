@@ -5,6 +5,8 @@ cd "$(dirname "$0")/../../.."
 root=$(mktemp -d "${TMPDIR:-/tmp}/bird-runner.XXXXXX")
 trap 'rm -rf "$root"' EXIT
 cp run-host-tests.sh "$root/"
+mkdir -p "$root/kernel/rocknix/tests"
+cp kernel/rocknix/tests/host_test_deadline.py "$root/kernel/rocknix/tests/"
 cd "$root"
 mkdir -p kernel/rocknix/tests "caller logs" temp
 export TMPDIR="$PWD/temp"
@@ -142,3 +144,60 @@ grep -q '^1 passed, 0 failed, 0 skipped, parts left out: 1, in ' said
 grep -q '^  test-cases.py: 1 of its cases' said
 test "$(status nosuchname)" = 2
 grep -q '^NOTHING WAS TESTED: no test has' said
+
+# An intentionally never-ending child and a normal test take the ordinary
+# runner path. The watchdog must fail (not skip), name the wait, terminate
+# the owned group, keep the raw log, and run the following entrypoint.
+rm kernel/rocknix/tests/test-*
+cat >kernel/rocknix/tests/test-a-never-ready.sh <<'SH'
+#!/bin/sh
+echo 'began waiting'
+# This child ignores TERM; it must still be stopped with its owned group.
+(trap '' TERM; sleep 4; touch escaped-deadline-child; sleep 60) &
+wait "$!"
+SH
+echo 'echo next' >kernel/rocknix/tests/test-b-after.sh
+if BIRD_TEST_DEADLINE_SECONDS=1 BIRD_TEST_LOGS="$PWD/deadline-logs" bash run-host-tests.sh >deadline-result; then
+    echo 'runner did not fail a never-ready test' >&2
+    exit 1
+fi
+grep -q '^1 passed, 1 failed, 0 skipped ' deadline-result
+grep -q '^FAIL .* test-a-never-ready.sh (exit 124)' deadline-result
+grep -qx 'began waiting' deadline-logs/test-a-never-ready.sh.log
+grep -q 'timed out waiting for test process .*test-a-never-ready.sh after 1s' deadline-logs/test-a-never-ready.sh.log
+grep -qx next deadline-logs/test-b-after.sh.log
+# A surviving child would now reach the marker.
+sleep 3
+test ! -e escaped-deadline-child
+if BIRD_TEST_DEADLINE_SECONDS=0 bash run-host-tests.sh >/dev/null 2>&1; then
+    echo 'runner accepted zero deadline' >&2
+    exit 1
+fi
+
+# Cancel the runner during a named fixture, without touching other processes.
+rm kernel/rocknix/tests/test-*
+cat >kernel/rocknix/tests/test-a-cancel.sh <<'SH'
+#!/bin/sh
+touch cancel-ready
+(trap '' TERM; sleep 4; touch escaped-cancel-child; sleep 60) &
+wait "$!"
+SH
+BIRD_TEST_LOGS="$PWD/cancel-logs" bash run-host-tests.sh >cancel-result &
+runner=$!
+for _ in $(seq 100); do
+    [ ! -e cancel-ready ] || break
+    sleep .02
+done
+if [ ! -e cancel-ready ]; then
+    kill -TERM "$runner" 2>/dev/null || :
+    wait "$runner" || :
+    echo 'runner cancellation fixture never became ready' >&2
+    exit 1
+fi
+kill -TERM "$runner"
+status=0
+wait "$runner" || status=$?
+test "$status" -eq 143
+grep -q 'Canceled test process .*test-a-cancel.sh' cancel-logs/test-a-cancel.sh.log
+sleep 3
+test ! -e escaped-cancel-child

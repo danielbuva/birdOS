@@ -10,6 +10,9 @@ marked **Today** and keeps its evidence in the linked pages. The loader and
 the BIRD size stay the owner's deferred decisions.
 This page lists their options and does not choose.
 
+This page says **Tools > Update** for the update screen. In the current menu it is
+**Settings > System > Software update**.
+
 ## The design in short
 
 1. A card holds **one** build. During an update it briefly holds two: the
