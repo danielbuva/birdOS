@@ -95,10 +95,10 @@ game-menu-edge 2f5d8a           the border's colour, else active
 ```
 
 One `name value` a line in the file; the columns above are only to save room. What is left out is ours. Without `button` the
-circle is a dimmed shade of the hint's own colour.
+circle is a dimmed shade of the hint's own color.
 
 * **A look can't take a row, a save or the way out away.** It has no say in what the menu does.
-* **One wrong value, or two colours too close to read, and the whole file is refused.** Then it is our look.
+* **One wrong value, or two colors too close to read, and the whole file is refused.** Then it is our look.
 * Names a birdOS doesn't know are passed over, so a newer theme still works.
 
 **Next, after the first version ran on C** ( a theme replaces the visuals completely). These names are kept free for it:

@@ -277,7 +277,7 @@ balanced (n=8 each), and all three ways out restore the defaults. The CPU coolin
 trips on C, not yet seen working in heat. [bird-perf.h](../tools/system/bird-perf.h)
 is compiled into `bird-scope run` and applies a mode to every launch that
 owner takes (RetroArch direct, PSP, DS, ports, the player and the reader).
-Launches that fall back to `run-content.sh` keep today's behaviour.
+Launches that fall back to `run-content.sh` keep today's behavior.
 
 | | Performance | Balanced (default) | Saver |
 | --- | --- | --- | --- |

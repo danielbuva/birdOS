@@ -152,7 +152,7 @@ ext4 before 2021. What a power cut can cost is the same.
 **Cards in use: way A is on for the build after 20 (`closed_list` in [kernel.sh](../tools/system/kernel.sh)), installed nowhere.** It touches how a file system
 with settings in it is opened, so it first passed the check of every recorded write below and eight clean starts [on A](SD_CARD.md#all-three-together-on-a).
 
-| Way | What happens to the card | Judgement |
+| Way | What happens to the card | Judgment |
 | --- | --- | --- |
 | **A. Linux skips the empty list** | **Nothing is converted.** ext4 has a flag, `orphan_present`, which is set while the file system is in use and cleared when it is closed cleanly. Clear means that the list is empty. [A few lines](../tools/system/ext4-closed-list.patch) in the mount leave the file unread then, and Linux falls back to the list in the superblock by itself, code that is already there for a full file. After a power cut the flag is set, and that one start reads the file as today | **Recommended.** Works on every card, can be taken back with the kernel. Tried in a test Linux, see below |
 | B. `tune2fs -O ^orphan_file` once | Several blocks of the file system change, while `/storage` is closed. A power cut in the middle needs an undo file and a repair at the next start. Can't run from the updater's screen, where `/storage` is open | Same gain, more that can go wrong |

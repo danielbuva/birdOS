@@ -1,10 +1,11 @@
 # Lark
 
-A theme for the menu as the front panel of an old workstation: a teal backdrop, grey bevelled faces and
-copper title bars. Home is a dock with a button for each part of the menu; the chosen one raises a
-drawer that shows what is inside before anything is pressed. A list is a window with its rows on the
-left, the picture on the right and labelled fields under it: name, system, year, kind and players, as
-far as they are known. A lark is up before the others.
+A theme for the menu as the front panel of an old workstation: a dotted teal backdrop, flat gray
+bevelled faces and copper title bars. Home has a clock panel with the battery and a dock with a button
+for each part of the menu; the chosen one raises a drawer that shows what is inside before anything is
+pressed. A list is a window with its rows on the left, the picture on the right and labeled fields
+under it: name, system and year, kind, players and maker, as far as they are known. A lark is up
+before the others.
 
 State: in the source, **on no unit**. It runs on a computer.
 
@@ -21,10 +22,10 @@ A frame is composed whole and only the lines that differ are written.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 3.4 million (1.0 before it was finished) |
-| Everything up to the first picture at rest, the backgrounds painted once | about 23 million (4) |
-| The early-start program, packed | 186 KB (179) |
-| Memory set aside for kept drawings | 1.3 MB more |
+| A frame composed, on average over the look's frames | 1.1 million |
+| Everything up to the first picture at rest | about 7 million |
+| The early-start program, packed | 213 KB |
+| Memory set aside for kept drawings | 1.3 MB |
 | Fantail's moving frame, a heavy look, for scale | 6.1 million |
 
 **Never measured on a handheld.**

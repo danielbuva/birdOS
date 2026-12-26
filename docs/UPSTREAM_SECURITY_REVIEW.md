@@ -141,7 +141,7 @@ Still to show:
 ### Comics in the book reader
 
 2026-12-25, both arm64 readers (libarchive 3.7.9 and 3.8.12) in a container on the Mac, small comics made for this, every page drawn
-and its colour compared. Both readers do the same:
+and its color compared. Both readers do the same:
 
 | Comic | Page names | Result |
 | --- | --- | --- |

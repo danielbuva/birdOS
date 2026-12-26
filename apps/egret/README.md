@@ -11,14 +11,14 @@ State: in the source, **on no unit**. It runs on a computer. Sketched in the res
 
 Every button does what it does in the plain menu. Moving within a page changes only what changed, at
 once. Opening or leaving a page comes in as soft grain, like a paper screen's refresh: in 0.14 s, cell
-by cell, what differs turns a light paper grey and then into the new picture. Nothing flashes and
+by cell, what differs turns a light paper gray and then into the new picture. Nothing flashes and
 nothing slides; pages opened close together cut straight. At rest nothing moves.
 
 ## Cost
 
 One composed frame a press, only the changed lines written. No moving frames at all, so it should be
 the cheapest look we have after Dunnock (**estimate**, not measured). **Owed on a handheld:** time to
-a usable menu, and the colours on the real screen.
+a usable menu, and the colors on the real screen.
 
 ## Files
 

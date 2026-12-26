@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Cormorant: the menu as a see-through pocket player (apps/cormorant/README.md).
- * A blue shell, a green-grey segment screen holding the list in big dot letters,
- * and a jog wheel that turns one notch with each press. Nothing moves at rest. */
+ * A blue shell, a green-grey segment screen in big dot letters and a jog wheel
+ * that turns one notch with each press. A menu is the list on that screen; a
+ * list of games shows one track at a time, its picture on the disc below.
+ * Nothing moves at rest. */
 
 #define INK_PAPER 0xa9bd9aU
 #define INK_TEXT 0x1d2a1aU
@@ -10,7 +12,7 @@
 #define INK_HUE 0x2f6a94U
 #define LK_MS 100U
 #define LK_RADIUS 8
-/* The hints stand on the lower lip of the clear shell. */
+/* The hints stand on the shell itself. */
 #define INK_OWN_FOOT
 #define FOOT_WORD 0xf2faffU
 #define FOOT_DISC 0xeaf6ffU
@@ -19,281 +21,215 @@
 #include "../flock/kit.h"
 #include "../flock/finish.h"
 #include "assets.generated.h"
-#include "parts.generated.h" /* the jog wheel and the shell's screws */
 
 #define CO_GLASS 0xa9bd9aU
-#define CO_DIM 0x6d8162U
+#define CO_DIM 0x5d7153U
+#define CO_RULE 0x2c3b28U
 #define CO_WHITE 0xeaf6ffU
-#define CO_PITCH 44
 
-/* The clear shell: moulded blue plastic with the board faintly showing through,
- * its rounded edges catching the light, and a gleam across the top. It is painted
- * once and kept. */
-static void co_paint_shell(void) {
-    fk_gradient(0, 0, FW, FH, 0x6fa9ceU, 0x1f4a70U);
-    /* The board behind: traces, pads, a chip and the gears of the drive. */
-    for (int i = 0; i < 26; i++) {
-        int x = (i * 211 + 40) % (FW - 120) + 20, y = (i * 97 + 30) % (FH - 90) + 30;
-        int run = 40 + i * 37 % 120, drop = 16 + i * 23 % 50;
-        ink_fill(x, y, x + run, y + 3, 0x8fc4e4U, 46U);
-        fk_line(x + run, y + 1, x + run + drop, y + 1 + drop, 3, ink_mix(0x6fa9ceU, 0x8fc4e4U, 80U));
-        ink_disc((float)(x + run + drop), (float)(y + 1 + drop), 5.0f, 0x6b9fc2U);
-    }
-    /* Small parts soldered to the board, each with its shade and its light. */
-    for (int i = 0; i < 46; i++) {
-        u32 n = fn_noise((u32)i, 9U), m = fn_noise((u32)i, 41U);
-        int x = 24 + (int)(n * 13U % (u32)(FW - 60)), y = 16 + (int)(m * 7U % (u32)(FH - 44));
-        int w = 8 + (int)(n % 12U), h = 5 + (int)(m % 6U);
-        if (i & 1) w = h, h = 8 + (int)(n % 10U);
-        ink_fill(x + 3, y + 4, x + w + 3, y + h + 4, 0x08243cU, 60U);
-        ink_fill(x, y, x + w, y + h, i % 3 ? 0x34648aU : 0x7f9c86U, 170U);
-        ink_fill(x, y, x + w, y + 1, 0xd8f0ffU, 110U);
-        ink_fill(x - 2, y + 1, x, y + h - 1, 0xc6dceaU, 150U);
-        ink_fill(x + w, y + 1, x + w + 2, y + h - 1, 0xc6dceaU, 150U);
-    }
-    ink_box(560, 320, 660, 400, 4, 0x2b5576U);
-    for (int k = 0; k < 8; k++) {
-        ink_fill(550, 328 + k * 9, 560, 332 + k * 9, 0x9cbfd6U, 160U);
-        ink_fill(660, 328 + k * 9, 670, 332 + k * 9, 0x9cbfd6U, 160U);
-    }
-    static const int gears[3][3] = {{636, 368, 40}, {96, 414, 26}, {188, 430, 16}};
-    for (int i = 0; i < 3; i++) {
-        float x = (float)gears[i][0], y = (float)gears[i][1], r = (float)gears[i][2];
-        for (int t = 0; t < 14; t++) {
-            int a = t * 65536 / 14;
-            ink_disc(x + (float)fk_cos(a) * r / 32768.0f, y + (float)fk_sin(a) * r / 32768.0f, r / 7.0f,
-                     0x6c9ec0U);
+/* A disc or a ring with a soft edge, `share` of 256 of `tone`. */
+static void co_ring(int cx, int cy, int out, int in, u32 tone, u32 share) {
+    for (int y = cy - out - 1; y <= cy + out + 1; y++) {
+        if (y < ink_top || y >= ink_end || y < 0) continue;
+        for (int x = cx - out - 1; x <= cx + out + 1; x++) {
+            if (x < 0 || x >= ink_w) continue;
+            float dx = (float)(x - cx), dy = (float)(y - cy);
+            float d = ink_sqrt(dx * dx + dy * dy);
+            float c = (float)out + 0.5f - d, i = d - (float)in + 0.5f;
+            if (in && i < c) c = i;
+            if (c <= 0.0f) continue;
+            u32 *at = ink_to + y * ink_w + x;
+            *at = ink_mix(*at, tone, (u32)((float)share * (c > 1.0f ? 1.0f : c)));
         }
-        ink_disc(x, y, r, 0x6c9ec0U);
-        ink_disc(x, y, r * 0.7f, 0x3f739aU);
-        ink_disc(x, y, r * 0.22f, 0xc6dceaU);
     }
-    /* The plastic over it all: frosted, and thicker toward the foot. */
-    for (int y = 0; y < FH; y++) ink_fill(0, y, FW, y + 1, 0x7fbbe0U, 30U + (u32)(y * 26 / FH));
-    fn_grain(0, 0, FW, FH, 4);
-    int glint[4][2] = {{FW - 250, 0}, {FW - 190, 0}, {FW - 330, FH}, {FW - 390, FH}};
-    fk_poly(glint, 4, 0xffffffU, 14U);
-    int glint2[4][2] = {{FW - 170, 0}, {FW - 150, 0}, {FW - 290, FH}, {FW - 310, FH}};
-    fk_poly(glint2, 4, 0xffffffU, 11U);
-    /* The moulded edge. */
-    for (int k = 0; k < 10; k++) {
-        u32 share = (u32)(10 - k) * 16U;
-        ink_fill(k, k, FW - k, k + 1, 0xffffffU, share);
-        ink_fill(k, k, k + 1, FH - k, 0xffffffU, share * 3U / 4U);
-        ink_fill(k, FH - 1 - k, FW - k, FH - k, 0x001828U, share);
-        ink_fill(FW - 1 - k, k, FW - k, FH - k, 0x001828U, share);
-    }
-    /* The gleam of the plastic. */
-    for (int y = 10; y < 46; y++) ink_fill(40, y, FW - 40, y + 1, 0xffffffU, (u32)(46 - y) * 2U);
-    fk_part(12, 12, co_screw, CO_SCREW, CO_SCREW);
-    fk_part(FW - 30, 12, co_screw, CO_SCREW, CO_SCREW);
-    fk_part(12, FH - 30, co_screw, CO_SCREW, CO_SCREW);
-    fk_part(FW - 30, FH - 30, co_screw, CO_SCREW, CO_SCREW);
 }
 
+/* The shell's slanted shade, for `rows` rows from the screen's `top`. */
+static void co_shade(int top, int rows) {
+    u32 step[257];
+    for (int t = 0; t <= 256; t++)
+        step[t] = 0xff000000U | (t < 115 ? ink_mix(0x7fb6d9U, 0x3f7faeU, (u32)(t * 256 / 115))
+                                        : ink_mix(0x3f7faeU, 0x27567fU, (u32)((t - 115) * 256 / 141)));
+    const long length = 720L * 720L + 480L * 480L;
+    u32 across = (u32)(720L * 256 * 65536 / length), down = (u32)(480L * 256 * 65536 / length);
+    for (int y = 0; y < rows; y++) {
+        u32 at = (u32)(y + top) * down;
+        for (int x = 0; x < FW; x++, at += across)
+            ink_to[y * FW + x] = step[at >> 16 > 256U ? 256U : at >> 16];
+    }
+}
+
+static void co_solid(int x, int y, int r, u32 tone) {
+    ink_disc((float)x, (float)y, (float)r, tone);
+}
+
+/* The clear blue shell: the sketch's slanted shade, its gears faintly inside and
+ * a gleam along the top. Painted once and kept. */
 static void co_shell(void) {
     static u32 kept[FW * FH] __attribute__((aligned(16)));
     static int painted;
-    if (!painted) {
-        co_paint_shell();
-        for (int i = 0; i < FW * FH; i++) kept[i] = ink_to[i];
-        painted = 1;
+    if (painted) {
+        for (int i = 0; i < FW * FH; i++) ink_to[i] = kept[i];
         return;
     }
-    for (int i = 0; i < FW * FH; i++) ink_to[i] = kept[i];
+    co_shade(0, FH);
+    static const short gears[3][3] = {{615, 354, 90}, {90, 405, 42}, {180, 420, 27}};
+    for (int i = 0; i < 3; i++) {
+        int x = gears[i][0] - (720 - FW), y = gears[i][1], r = gears[i][2];
+        if (i) x = gears[i][0];
+        co_ring(x, y, r + 4, r - 5, 0xe8f6ffU, 64U);
+        co_ring(x, y, r * 35 / 100, 0, 0xe8f6ffU, 64U);
+    }
+    ink_box(24, 9, FW - 24, 27, 9, ink_mix(0x77afd3U, 0xffffffU, 90U));
+    /* The shell's round corners, dark beyond them. */
+    for (int y = 0; y < 30; y++)
+        for (int x = 0; x < 30; x++) {
+            int d = (30 - x) * (30 - x) + (30 - y) * (30 - y);
+            if (d <= 900) continue;
+            ink_to[y * FW + x] = ink_to[y * FW + FW - 1 - x] = 0xff0d1c2aU;
+        }
+    /* The wheel's still parts; its dimples are drawn as it turns. */
+    co_solid(FW - 114, 240, 78, 0xdfe8eeU);
+    co_solid(FW - 114, 240, 63, 0xaebcc6U);
+    co_solid(FW - 114, 240, 27, 0xeef4f8U);
+    for (int i = 0; i < FW * FH; i++) kept[i] = ink_to[i];
+    painted = 1;
 }
 
+/* The screen in its pale rim. */
 static void co_glass(int x, int y, int w, int h) {
-    fn_shadow(x - 11, y - 11, x + w + 11, y + h + 11, 8, 12, 130U);
-    ink_box(x - 11, y - 11, x + w + 11, y + h + 11, 15, 0x8ea2b2U);
-    ink_box(x - 10, y - 10, x + w + 10, y + h + 8, 14, 0xf4f8fbU);
-    ink_box(x - 8, y - 8, x + w + 8, y + h + 8, 12, 0xc3d1dcU);
-    ink_box(x - 3, y - 3, x + w + 3, y + h + 3, 8, 0x42524aU);
+    fn_shadow(x - 12, y - 12, x + w + 12, y + h + 12, 6, 10, 80U);
+    ink_box(x - 12, y - 12, x + w + 12, y + h + 12, 15, 0xc9d6deU);
     ink_box(x, y, x + w, y + h, 6, CO_GLASS);
-    /* The backlight, brighter in the middle, and the dots that are off. */
-    for (int k = 0; k < 6; k++)
-        ink_fill(x + 14 + k * 16, y + 14 + k * 12, x + w - 14 - k * 16, y + h - 14 - k * 12, 0xe4f4c8U, 9U);
-    for (int py = y + 4; py < y + h - 3; py += 4)
-        for (int px = x + 4; px < x + w - 3; px += 4) ink_fill(px, py, px + 3, py + 3, 0x5a6e50U, 13U);
-    ink_fill(x + 2, y + 1, x + w - 2, y + 7, 0x243020U, 70U);
-    ink_fill(x + 1, y + 2, x + 6, y + h - 2, 0x243020U, 50U);
-    ink_fill(x + 6, y + h - 3, x + w - 6, y + h - 1, 0xeef8e0U, 150U);
+    ink_fill(x + 4, y, x + w - 4, y + 3, 0x243020U, 46U);
 }
 
-/* The window over a screen catches the light in two slanted bands. */
-static void co_glare(int x, int y, int w, int h) {
-    int a[4][2] = {{x + w - 120, y}, {x + w - 70, y}, {x + w - 180, y + h}, {x + w - 230, y + h}};
-    fk_poly(a, 4, 0xffffffU, 20U);
-    int b[4][2] = {{x + w - 54, y}, {x + w - 42, y}, {x + w - 152, y + h}, {x + w - 164, y + h}};
-    fk_poly(b, 4, 0xffffffU, 26U);
-}
-
-/* The well a wheel sits in, and the blue light round it. */
-static void co_well(int x, int y, int r) {
-    int size = r > 60 ? CO_WHEEL : CO_WHEEL_SMALL;
-    for (int k = 0; k < 4; k++)
-        ink_disc((float)x, (float)y, (float)(size / 2 + 10 - k * 2), ink_mix(0x4a86b0U, 0x8fe0ffU, (u32)k * 50U));
-    ink_disc((float)x, (float)y + 2.0f, (float)(size / 2), 0x14334fU);
-}
-
-/* The wheel: chrome drawn at build time, and twelve dimples that stand where the
- * presses have left them. */
-static void co_wheel(const struct fk *s, int x, int y, int r) {
-    int big = r > 60, size = big ? CO_WHEEL : CO_WHEEL_SMALL;
-    fk_part(x - size / 2 + 3, y - size / 2 + 3, big ? co_wheel_face : co_wheel_small_face, size, size);
-    int turn = ((int)s->sel * 256 - s->off) * 65536 / (12 * 256);
+static void co_wheel(const struct fk *s) {
+    int x = FW - 114, y = 240;
+    int turn = ((int)s->sel * 256 - s->off) * 5215 / 256; /* half a radian a press */
     for (int k = 0; k < 12; k++) {
         int a = turn + k * 65536 / 12;
-        fk_part(x + fk_cos(a) * (r * 2 / 3) / 32768 - CO_DIMPLE / 2,
-                y + fk_sin(a) * (r * 2 / 3) / 32768 - CO_DIMPLE / 2, k ? co_dimple : co_dimple_lit,
-                CO_DIMPLE, CO_DIMPLE);
+        co_solid(x + fk_cos(a) * 48 / 32768, y + fk_sin(a) * 48 / 32768, 5, 0x7b8b97U);
     }
-    if (big) (void)fk_text_c(&cormorant_note, x, y + r + 24, "JOG", CO_WHITE, 80);
+    (void)fk_text_c(&cormorant_note, x, 345, "JOG", CO_WHITE, 80);
 }
 
-static void co_status_glass(int x, int y) {
-    fn_shadow(x, y, x + 180, y + 36, 5, 8, 100U);
-    ink_box(x - 3, y - 3, x + 183, y + 39, 10, 0xc3d1dcU);
-    ink_box(x, y, x + 180, y + 36, 8, CO_GLASS);
-    ink_fill(x + 4, y + 1, x + 176, y + 4, 0x243020U, 60U);
+static void co_plate(void) {
+    (void)ink_text(&cormorant_note, 42, 420, "PLAY BIRD  MZ-34", CO_WHITE, 320);
 }
 
-/* Everything that stays where it is on Home, or in a list: the shell, its
- * screens and the well of the wheel. Painted once for each and kept. */
-static void co_back(int list) {
-    static u32 kept[2][FW * FH] __attribute__((aligned(16)));
-    static int painted[2];
-    if (painted[list]) {
-        for (int i = 0; i < FW * FH; i++) ink_to[i] = kept[list][i];
-        return;
-    }
-    co_shell();
-    if (list) {
-        co_glass(30, 56, 400, 340);
-        co_glass(460, 66, FW - 490, 236);
-        co_status_glass(FW - 210, 16);
-        co_well(460 + (FW - 490) / 2, 372, 50);
-    } else {
-        co_glass(36, 56, 456, 340);
-        co_status_glass(FW - 210, 40);
-        co_well(FW - 120, 210, 74);
-    }
-    for (int i = 0; i < FW * FH; i++) kept[list][i] = ink_to[i];
-    painted[list] = 1;
-}
-
-static void co_status(int x, int y) { (void)ink_status(x + 170, y + 18, INK_TEXT); }
-
-/* The rows on the glass, the chosen one in the middle and large. */
-static void co_rows(const struct fk *s, int x, int y, int w, int bottom) {
-    int n = (int)s->count, middle = y + 3 * CO_PITCH - 6;
-    ink_top = y, ink_end = bottom;
+/* A menu: the rows on the glass, the chosen one in the middle and large. */
+static void co_menu(const struct fk *s) {
+    char words[160], behind[9][48];
+    struct fk_row row;
+    int x = 42, y = 66, w = FW - 270;
+    co_glass(x, y, w, 312);
+    const char *head = s->home ? ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words))
+                               : ink_place(s->root, words, sizeof(words));
+    (void)ink_text(&cormorant_note, x + 12, 86, head, CO_RULE, w - 190);
+    (void)ink_status(x + w - 10, 86, CO_RULE);
+    ink_fill(x + 12, 102, x + w - 12, 104, CO_RULE, 256U);
+    ink_fill(x + 12, 345, x + w - 12, 347, CO_RULE, 256U);
+    co_wheel(s);
+    co_plate();
+    if (!s->count) return;
+    int n = (int)s->count;
+    ink_top = 108, ink_end = 342;
     for (int k = -3; k <= 3; k++) {
-        struct fk_row row;
         int i = (int)s->sel + k;
         if (s->home && n >= 7) i = ((i % n) + n) % n;
         else if (i < 0 || i >= n) continue;
         if (!fk_row((u32)i, &row)) continue;
-        int at = middle + k * CO_PITCH - s->off * CO_PITCH / 256;
-        if (k < 0) at -= 8;
-        else if (k > 0) at += 8;
+        int at = 224 + k * 57 - s->off * 57 / 256;
         u32 tone = !k ? INK_TEXT : CO_DIM;
         int end = x + w - 14;
-        if (row.star) ink_icon(end - 9, at, XI_STAR, 18, tone), end -= 26;
-        if (row.value[0]) end = fk_text_r(&cormorant_note, end, at, row.value, tone, w / 2 - 30) - 8;
-        else if (row.leads && !k) end = fk_text_r(&cormorant_note, end, at, ">", tone, 40) - 8;
+        if (row.star) ink_icon(end - 9, at, XI_STAR, 20, tone), end -= 28;
+        if (row.value[0]) end = fk_text_r(&cormorant_note, end, at, row.value, tone, w / 2 - 30) - 10;
         if (!k) {
-            int p[3][2] = {{x + 12, at - 10}, {x + 26, at}, {x + 12, at + 10}};
+            int p[3][2] = {{x + 10, at - 10}, {x + 23, at}, {x + 10, at + 10}};
             fk_poly(p, 3, INK_TEXT, 256U);
         }
-        (void)ink_text(!k ? &cormorant_big : &cormorant_text, x + 36, at, row.name,
-                       row.muted && k ? CO_DIM : tone, end - x - 36);
+        (void)ink_text(!k ? &cormorant_big : &cormorant_text, x + 30, at, row.name, tone, end - x - 30);
     }
     ink_top = 0, ink_end = FH;
-}
-
-static void co_home(const struct fk *s) {
-    char words[96], behind[9][48];
-    int x = 36, y = 56, w = 456;
-    co_back(0);
-    (void)ink_text(&cormorant_note, x + 12, y + 20,
-                   ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), INK_TEXT, 200);
-    ink_fill(x + 10, y + 36, x + w - 10, y + 38, INK_TEXT, 256U);
-    if (s->count) {
-        co_rows(s, x, y + 42, w, y + 282);
-        u32 n = fk_behind(s->sel, behind, 9U), length = 0U;
-        for (u32 i = 0U; i < n; i++) {
-            if (length && length + 3U < sizeof(words)) words[length++] = ' ', words[length++] = ' ';
-            for (u32 j = 0U; behind[i][j] && length + 1U < sizeof(words); j++)
-                words[length++] = behind[i][j];
-        }
-        words[length] = 0;
-        ink_fill(x + 10, y + 308, x + w - 10, y + 310, INK_TEXT, 256U);
-        (void)ink_text(&cormorant_note, x + 12, y + 325, words, INK_SOFT, w - 24);
-    }
-    co_glare(x, y, w, 340);
-    co_status(FW - 210, 40);
-    co_wheel(s, FW - 120, 210, 74);
-}
-
-static void co_list(const struct fk *s) {
-    char words[96], behind[9][48];
-    struct fk_row row;
-    struct fk_game game;
-    int x = 30, y = 56, w = 400;
-    co_back(1);
-    (void)ink_text(&cormorant_note, x + 12, y + 20, ink_place(s->root, words, sizeof(words)),
-                   INK_TEXT, w - 150);
-    u32 length = 0U;
-    if (s->count) {
-        length = append_number(words, 0U, s->sel + 1U);
-        words[length++] = '/';
-        length = append_number(words, length, s->count);
+    if (!fk_row(s->sel, &row)) return;
+    u32 found = fk_behind(s->sel, behind, 9U), length = 0U;
+    for (u32 i = 0U; i < found; i++) {
+        if (length && length + 3U < sizeof(words)) words[length++] = ',', words[length++] = ' ';
+        for (u32 j = 0U; behind[i][j] && length + 1U < sizeof(words); j++) words[length++] = behind[i][j];
     }
     words[length] = 0;
-    (void)fk_text_r(&cormorant_note, x + w - 12, y + 20, words, INK_TEXT, 130);
-    ink_fill(x + 10, y + 36, x + w - 10, y + 38, INK_TEXT, 256U);
-    co_status(FW - 210, 16);
-    if (!s->count) return;
-    co_rows(s, x, y + 40, w, y + 334);
-    co_glare(x, y, w, 340);
+    (void)ink_text(&cormorant_note, x + 12, 364, words, CO_RULE, w - 24);
+}
+
+/* The disc, with the chosen game's picture set square on it, or the row's icon. */
+static void co_disc(int cx, int cy, u32 icon) {
+    co_solid(cx, cy, 68, 0xdfe8eeU);
+    if (!fk_art(cx - 40, cy - 40, 80, 80)) ink_icon(cx, cy, icon, 72, 0x27567fU);
+    co_solid(cx, cy, 14, 0xdfe8eeU);
+}
+
+static void co_triangle(int x, int y) {
+    int p[3][2] = {{x, y - 12}, {x + 19, y}, {x, y + 12}};
+    fk_poly(p, 3, 0xffffffU, 256U);
+}
+
+/* One track at a time: a game. */
+static void co_track(const struct fk *s) {
+    char words[96], line[96];
+    struct fk_row row;
+    struct fk_game game;
+    int x = 42, y = 48, w = FW - 270, room = w - 24;
+    co_glass(x, y, w, 246);
+    co_wheel(s);
     if (!fk_row(s->sel, &row)) return;
-    /* The second glass: the picture and what is known. */
-    int rx = 460, rw = FW - rx - 30;
-    int is_game = fk_game(&game);
-    int shown = fk_art(rx + 8, 72, rw - 16, 128);
-    int ty = shown ? 216 : 86, room = rw - 20;
-    if (is_game) {
-        char line[64];
-        (void)ink_text(&cormorant_note, rx + 10, ty,
-                       join_facts(line, sizeof(line), game.year, " ", game.players), INK_TEXT, room);
-        (void)ink_text(&cormorant_note, rx + 10, ty += 24, game.genre, INK_TEXT, room);
-        (void)ink_text(&cormorant_note, rx + 10, ty += 24, game.maker, INK_SOFT, room);
-        (void)ink_text(&cormorant_note, rx + 10, ty += 24, game.system, INK_SOFT, room);
-    } else if (row.value[0]) {
-        (void)ink_text(&cormorant_text, rx + 10, ty + 20, row.value, INK_TEXT, room);
-    } else {
-        u32 n = fk_behind(s->sel, behind, 7U);
-        for (u32 i = 0U; i < n; i++, ty += 28)
-            (void)ink_text(&cormorant_note, rx + 10, ty, behind[i], INK_TEXT, room);
-        if (!n) ink_icon(rx + rw / 2, 184, row.icon, 90, INK_TEXT);
+    u32 length = 0U;
+    for (const char *t = "TRACK "; *t; t++) words[length++] = *t;
+    if (s->sel + 1U < 10U) words[length++] = '0';
+    length = append_number(words, length, s->sel + 1U);
+    words[length++] = '/';
+    length = append_number(words, length, s->count);
+    words[length] = 0;
+    (void)ink_text(&cormorant_note, x + 12, 70, words, CO_RULE, w - 190);
+    (void)ink_status(x + w - 10, 70, CO_RULE);
+    (void)ink_text(&cormorant_name, x + 12, 118, row.name, INK_TEXT, room);
+    if (fk_game(&game)) {
+        (void)ink_text(&cormorant_text, x + 12, 163,
+                       join_facts(line, sizeof(line), game.system, "  ", game.year), INK_TEXT, room);
+        const char *players = game.players[0] ? ink_note(game.players, words, sizeof(words)) : "";
+        (void)ink_text(&cormorant_note, x + 12, 197,
+                       join_facts(line, sizeof(line), game.genre, "  ", players), INK_TEXT, room);
+        (void)ink_text(&cormorant_text, x + 12, 236, game.maker, INK_TEXT, room);
     }
-    co_wheel(s, rx + rw / 2, 372, 50);
+    if (row.star) {
+        ink_icon(x + 20, 273, XI_STAR, 18, CO_RULE);
+    }
+    co_disc(180, 368, row.icon);
+    int tx = 276;
+    ink_box(tx, 332, tx + 216, 404, 12, 0x6296bcU);
+    co_triangle(tx + 36, 368);
+    ink_fill(tx + 92, 358, tx + 112, 378, 0xffffffU, 256U);
+    co_triangle(tx + 150, 368);
+    co_triangle(tx + 169, 368);
 }
 
 static void ink_own_foot(void) {
-    int h = INK_SH - INK_FOOT;
-    fk_gradient(0, 0, INK_SW, h, 0x3f78a2U, 0x17405fU);
-    ink_fill(0, 0, INK_SW, 2, 0x0d2a44U, 256U);
-    ink_fill(0, 2, INK_SW, 4, 0xdaf2ffU, 200U);
-    ink_fill(0, 4, INK_SW, 14, 0xffffffU, 20U);
-    for (int k = 0; k < 9; k++) /* the grille moulded into the lip */
-        ink_box(24 + k * 11, 12, 30 + k * 11, 30, 3, 0x123250U);
+    co_shade(INK_FOOT, INK_SH - INK_FOOT);
+    for (int y = 10; y < INK_SH - INK_FOOT; y++)
+        for (int x = 0; x < 30; x++) {
+            int d = (30 - x) * (30 - x) + (y - 9) * (y - 9);
+            if (d > 900) ink_to[y * INK_SW + x] = ink_to[y * INK_SW + INK_SW - 1 - x] = 0xff0d1c2aU;
+        }
 }
 
 static void lk_draw(const struct fk *s) {
-    if (s->home) co_home(s);
-    else co_list(s);
+    struct fk_row first;
+    co_shell();
+    if (!s->home && s->count && fk_row(0U, &first) && first.game) co_track(s);
+    else co_menu(s);
 }
 
-static void lk_start(void) { co_back(0); }
+static void lk_start(void) {
+    co_shell();
+    co_glass(42, 66, FW - 270, 312);
+}

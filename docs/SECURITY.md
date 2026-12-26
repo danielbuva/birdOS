@@ -59,7 +59,7 @@ Ranked by what it could have cost.
 - **Our own code, read:** updates, rescue, the app store and its signatures,
   file sharing and its page, SSH, network play, all sync modules, the scraper,
   achievements, radio, guides, photos, PC streaming, Wi-Fi, Bluetooth, the
-  menu's catalogue, lists, settings and search, and how each game and app is
+  menu's catalog, lists, settings and search, and how each game and app is
   started. No file name is run as a command.
 - **Damaged input, with memory checks on:** radio lists 288,000 inputs, app
   packages 766,000, looks 8.0 million, the picture index 1.8 million, PC

@@ -1306,7 +1306,7 @@ static void show_menu(void)
         } else if (at == stay) {
             /* Which store a page writes to is fixed when it opens, so this takes a fresh start. */
             if (keep ? kit_confirm("SIGN OUT EVERYWHERE?", "The browser forgets all sign-ins and starts again.", "FORGET", "KEEP THEM")
-                     : kit_confirm("STAY SIGNED IN?", "Sites can then recognise you, and whoever has this handheld is signed in too. The browser starts again.", "YES", "NO"))
+                     : kit_confirm("STAY SIGNED IN?", "Sites can then recognize you, and whoever has this handheld is signed in too. The browser starts again.", "YES", "NO"))
                 if (may_leave()) {
                     keep = !keep;
                     save_settings();
