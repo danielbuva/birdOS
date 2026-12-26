@@ -193,6 +193,110 @@ func TestRefusals(t *testing.T) {
 }
 
 // Damaged cards must end in an error or a whole backup, never in a crash.
+func TestFresh(t *testing.T) {
+	cards, image := fixtures(t)
+	card := copyOf(t, cards[0])
+	job := Job{Card: card.Name(), Image: image, Backup: filepath.Join(t.TempDir(), "old.birdbackup"), Answers: Answers{Fresh: true}}
+	plan, err := job.runOn(card, quiet)
+	must(t, err)
+	c, err := look(card, card.Size())
+	must(t, err)
+	now, err := makePlan(c, card, &baseImage{cores: starts}, Answers{})
+	must(t, err)
+	if len(plan.Moves) > 0 || len(plan.Kept) == 0 || now.System != "birdos" || now.Counts["games"]+now.Counts["saves"]+now.Counts["listen"] > 0 {
+		t.Fatalf("a fresh card has something on it: %+v, now %v", plan.Counts, now.Counts)
+	}
+	must(t, goBackOn(card, job.Backup, "", loseBird, quiet))
+	old, err := openCard(cards[0], false)
+	must(t, err)
+	defer old.Close()
+	equalUsed(t, old, card)
+
+	// A card with nothing on it at all, as some are sold.
+	name := filepath.Join(t.TempDir(), "blank.img")
+	must(t, os.WriteFile(name, nil, 0o600))
+	must(t, os.Truncate(name, 3<<30))
+	blank, err := openCardImage(name, true)
+	must(t, err)
+	defer blank.Close()
+	job.Card, job.Backup = name, filepath.Join(t.TempDir(), "blank.birdbackup")
+	_, err = job.runOn(blank, quiet)
+	must(t, err)
+}
+
+// Without a backup: only when asked for, and a run that is cut off starts again.
+func TestUnsaved(t *testing.T) {
+	cards, image := fixtures(t)
+	card := copyOf(t, cards[0])
+	job := Job{Card: card.Name(), Image: image, Backup: filepath.Join(t.TempDir(), "old.birdbackup"), Unsaved: true}
+	was, err := readAt(card, 0, mib)
+	must(t, err)
+	if _, err := job.runOn(card, quiet); err == nil {
+		t.Fatal("files to keep went without a backup")
+	}
+	job.Answers.Fresh = true
+	stopAt := func(stage string, after int) func(string) Progress {
+		return func(now string) Progress {
+			return func(int64, int64) error {
+				if now == stage {
+					if after--; after < 0 {
+						return errStopped
+					}
+				}
+				return nil
+			}
+		}
+	}
+	if _, err := job.runOn(card, stopAt("write", 0)); !errors.Is(err, errStopped) {
+		t.Fatal(err)
+	}
+	if now, _ := readAt(card, 0, mib); !bytes.Equal(was, now) {
+		t.Fatal("stopping before the first write changed the card")
+	}
+	for _, at := range []struct {
+		stage string
+		after int
+	}{{"write", 1}, {"write", 3}, {"check", 0}} {
+		if _, err := job.runOn(card, stopAt(at.stage, at.after)); !errors.Is(err, errStopped) {
+			t.Fatal(at, err)
+		}
+		if id, half := whose(card, card.Size()); id != "" || half || !cutShort(card) {
+			t.Fatalf("%v: a half done card is taken for %q %v", at, id, half)
+		}
+		if _, err := study(card); err != nil {
+			t.Fatal(at, err)
+		}
+	}
+	_, err = job.runOn(card, quiet)
+	must(t, err)
+	c, err := look(card, card.Size())
+	must(t, err)
+	now, err := makePlan(c, card, &baseImage{cores: starts}, Answers{})
+	must(t, err)
+	if cutShort(card) || now.System != "birdos" || now.Counts["games"]+now.Counts["saves"]+now.Counts["listen"] > 0 {
+		t.Fatalf("not a fresh birdOS card: %s %v", now.System, now.Counts)
+	}
+	if _, err := os.Lstat(job.Backup); err == nil {
+		t.Fatal("there is a backup")
+	}
+	// A card that is half done with a backup still needs that backup.
+	must(t, mark(card, newID()))
+	if _, err := job.runOn(card, quiet); err == nil {
+		t.Fatal("a card with a backup lost its way back")
+	}
+}
+
+func TestInName(t *testing.T) {
+	for name, want := range map[string]string{
+		"/x/birdOS Installer 21BN-3": "21BN-3", `birdOS Installer 0010-5071-B324-VHY (2).exe`: "0010-5071-B324-VHY",
+		"/a/birdOS Installer 27A 2.app/Contents/MacOS/bird-converter": "27A", "birdOS Installer.exe": "", "birdOS Installer (1).exe": "", "/usr/bin/bird-converter": "",
+	} {
+		if got := named(name); got != want {
+			t.Errorf("%s: %q, not %q", name, got, want)
+		}
+	}
+}
+
 func TestDamage(t *testing.T) {
 	cards, _ := fixtures(t)
 	for _, name := range cards {

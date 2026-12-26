@@ -329,6 +329,11 @@ static void lv_above(u32 root, u32 level, u32 hue, int home) {
             at += cut + 1U, y += 34;
         }
     }
+    struct look_lines details;
+    if (r.item < ITEM_MEDIA && ink_details(&details)) {
+        (void)ink_text(&ink_small, x, 168, details.who, INK_TEXT, w);
+        (void)ink_text(&ink_small, x, 188, details.what, INK_SOFT, w);
+    }
     int end = ink_text(&ink_big, x, y, at, INK_TEXT, w - (r.star ? 30 : 0));
     if (r.star) ink_icon(end + 18, y, XI_STAR, 22, 0xd59a00U);
     y += 28;
