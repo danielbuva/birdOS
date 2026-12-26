@@ -1399,13 +1399,13 @@ static void draw_report_result(const char *name) {
     rectangle(88, 130, 544, 176, panel);
     if (saved) {
         draw_text(108, 150, "REPORT SAVED", 3, paper);
-        draw_text(108, 196, "ON THE BIRD-DATA DRIVE AS", 2, paper);
+        draw_text(108, 196, "SAVED TO THE BIRD-DATA DRIVE AS", 2, paper);
         draw_text(108, 226, path, 3, paper);
-        draw_text(108, 272, "NO GAME OR NETWORK NAMES IN IT", 2, paper);
+        draw_text(108, 272, "IT HAS NO GAME OR NETWORK NAMES", 2, paper);
     } else {
         draw_text(108, 150, "REPORT NOT SAVED", 3, paper);
         draw_text(108, 196, "COULDN'T WRITE TO THE CARD", 2, paper);
-        draw_text(108, 226, "CHECK THAT BIRD-DATA HAS SPACE", 2, paper);
+        draw_text(108, 226, "CHECK THAT BIRD-DATA HAS FREE SPACE", 2, paper);
     }
     draw_text(108, 405, "A OR B BACK", 2, paper);
 #ifndef BIRD_HOST_TEST
@@ -1432,7 +1432,7 @@ static void draw_part_result(const char *title, int damaged) {
         if (strings_equal(title, "SAVE IMPORT"))
             draw_text(108, 226, "ADD IT WITH AN UPDATE", 2, paper);
         else
-            draw_text(108, 226, "ADD IT IN MANAGE, SOFTWARE", 2, paper);
+            draw_text(108, 226, "ADD IT IN MANAGE > SOFTWARE", 2, paper);
     }
     draw_text(108, 405, "A OR B BACK", 2, paper);
 #ifndef BIRD_HOST_TEST

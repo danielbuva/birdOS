@@ -201,7 +201,7 @@ static void details(const char *path)
     duration(text, sizeof(text), t->total);
     fact(x, &y, "PLAYED", text);
     snprintf(text, sizeof(text), "%ld", t->sessions);
-    fact(x, &y, "TIMES", text);
+    fact(x, &y, "TIMES PLAYED", text);
     duration(text, sizeof(text), t->sessions ? t->total / t->sessions : 0);
     fact(x, &y, "ON AVERAGE", text);
     date_text(text, sizeof(text), t->first);
@@ -386,7 +386,7 @@ static void draw_card(int which, bool so_far)
         centered(x + 100, 310, 2, KIT_QUIET, value);
     }
 
-    snprintf(text, sizeof(text), kit_word("MOSTLY %s.  %d NEW.  LONGEST STREAK: %d DAYS."), y.system,
+    snprintf(text, sizeof(text), kit_word("MOST PLAYED: %s.  %d NEW.  LONGEST STREAK: %d DAYS."), y.system,
              y.new_games, y.streak);
     centered(360, 338, 2, KIT_TEXT, text);
 
@@ -517,7 +517,7 @@ static void show_time(void)
             bool so_far = now_epoch >= PLAUSIBLE && date_of(now_epoch, NULL) / 10000 == found[at] &&
                           date_of(now_epoch, NULL) % 10000 < 1231;
             if (save_card(found[at], so_far))
-                kit_message("SAVED", "FIND IT IN PHOTOS, UNDER MY YEAR. FILE SHARING CAN SEND IT.");
+                kit_message("SAVED", "IT'S IN PHOTOS UNDER MY YEAR. SEND IT WITH FILE SHARING.");
             else
                 kit_message("NOT SAVED", "COULDN'T WRITE TO THE CARD.");
             moved = false;
@@ -583,7 +583,7 @@ static const char *setting_value(void *data, int i)
         snprintf(text[i], sizeof(text[i]), "%02d:%02d", set.morning / 60, set.morning % 60);
         break;
     case AT_LIMIT:
-        return set.sleep ? "SLEEP" : "JUST TELL ME";
+        return set.sleep ? "SLEEP" : "REMIND ONLY";
     case CODE:
         return *set.code ? "SET" : "OFF";
     default:
@@ -624,7 +624,7 @@ static void draw_limits(struct kit_list *list)
 {
     kit_page("SCREEN LIMITS");
     kit_list_draw(list);
-    kit_status("GAMES ARE NEVER CLOSED AND SAVES ARE NEVER TOUCHED.");
+    kit_status("LIMITS NEVER CLOSE A GAME OR CHANGE SAVES.");
     kit_help("LEFT RIGHT CHANGE   B BACK");
 }
 
