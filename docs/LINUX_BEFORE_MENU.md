@@ -346,6 +346,13 @@ On A, 2026-12-24, [page-records](../tools/a53/page-records.c) wrote the same byt
 
 The single pass writes 4.3 GB/s, so memory is the limit and more cores don't help. At 1008 MHz it takes the same 7.2 ms.
 
+## Two serial ports, one name
+
+Those random delays found a fault that is in today's builds too, since drivers start side by side. The console's port waits for the pin controller, Bluetooth's port as
+well, and only the console's has a number in the device tree. If the pins come up exactly between the two, the console is put off, Bluetooth's port takes the first free
+name, `ttyS0`, and Linux writes its console to the Bluetooth chip. On A the pins were ready 0.7 to 0.9 ms before the first port in 40 of 42 starts, so it never
+happened there, but every faster start makes that distance smaller. [uart-number.patch](../tools/system/uart-number.patch) gives Bluetooth's port its number, 1, and is always on.
+
 ## What the start waits for
 
 The model above counts work. Waiting is the other half, and only a unit can show it. A test kernel with `early_marks=1`, `boot_waits=1` and `early_spans=1`

@@ -120,6 +120,8 @@ recipe_patch "$recipe/h700-pwm-lock.patch" -p1 --fuzz=0
 # A graphics clock that is off never locks: 70 ms at every closed lid.
 recipe_patch "$recipe/h700-pll-idle.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-uart.patch" -p1 --fuzz=0
+# Drivers that start side by side could give the console's name to the Bluetooth port.
+recipe_patch "$recipe/uart-number.patch" -p1 --fuzz=0
 # Two fixes 7.0.y did not get before it ended (docs/UPSTREAM_SECURITY_REVIEW.md).
 recipe_patch "$recipe/bluetooth-index-list.patch" -p1 --fuzz=0
 recipe_patch "$recipe/rtw88-sdio-tx-padding.patch" -p1 --fuzz=0
