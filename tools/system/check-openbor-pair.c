@@ -92,6 +92,7 @@ int main(void)
     int ends = 0;
     assert((cut = mmap(NULL, 2 * sizeof(*cut), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0)) != MAP_FAILED);
     fails = cut + 1;
+    unsetenv("INVOCATION_ID");   /* no claim in RAM here, also where a service runs this */
     assert(getcwd(root, sizeof(root)));
     snprintf(pak, sizeof(pak), "%s/Pair.pak", root);
     assert(bird_save_buffer(pak, "PACK\0\0\0\0test", 12, false) && bird_save_buffer("seed", seed, sizeof(seed), false));
