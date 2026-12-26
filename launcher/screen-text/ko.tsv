@@ -100,8 +100,8 @@ HOME	홈
 UNDER 30 MIN	30분 미만
 %s TO %s	%s~%s
 ABOUT %s	약 %s
-This card has no Wi-Fi part. Add it in Manage > Software.	이 카드에 WI-FI가 없습니다. 관리, 소프트웨어에서 추가하세요.
-No Wi-Fi network is saved yet. Connect in Manage > Network > Wi-Fi.	저장된 WI-FI가 없습니다. 관리, 네트워크, WI-FI에서 연결하세요.
+This card has no Wi-Fi part. Add it in Settings > Applications.	이 카드에 WI-FI가 없습니다. 설정, 앱에서 추가하세요.
+No Wi-Fi network is saved yet. Connect in Settings > Network > Wi-Fi.	저장된 WI-FI가 없습니다. 설정, 네트워크, WI-FI에서 연결하세요.
 Couldn't connect to the saved Wi-Fi network. Make sure it's in range and turned on.	저장된 WI-FI가 응답하지 않습니다. 가까이에 켜져 있나요?
 Wi-Fi stopped working. Exit the browser and open it again.	WI-FI가 멈췄습니다. 브라우저를 닫고 다시 여세요.
 JOINING WI-FI...	WI-FI 연결 중...
@@ -330,7 +330,7 @@ GOODBYE	안녕
 Couldn't start Wi-Fi	WI-FI를 시작하지 못함
 FREE GAMES	무료 게임
 Joining Wi-Fi...	WI-FI 연결 중...
-Set up Wi-Fi in Manage > Network > Wi-Fi	관리 > 네트워크 > WI-FI에서 설정
+Set up Wi-Fi in Settings > Network > Wi-Fi	설정 > 네트워크 > WI-FI에서 설정
 This card has no Wi-Fi	이 카드에는 WI-FI가 없음
 Couldn't join Wi-Fi	WI-FI에 연결하지 못함
 Downloading...	다운로드 중...
@@ -474,9 +474,9 @@ A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK	A 보기   L1 R1 페이지   STAR
   OPENING	  여는 중
 A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT	A 확대  방향키 이동  Y 회전  X 숨김  B 전체
 A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK	A 확대  방향키 다음  Y 회전  X 숨김  B 뒤로
-START PICTURE	시작 그림
+MENU BACKGROUND	시작 그림
 SHOW THIS WHEN THE HANDHELD STARTS?	켤 때 이 그림을 보일까요?
-NOW CHOOSE IT AT MANAGE > APPEARANCE > START PICTURE	관리 > 화면 꾸미기 > 시작 그림에서 고르세요
+NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND	설정 > 화면 꾸미기 > 메뉴 배경에서 고르세요
 COULDN'T SAVE IT	저장하지 못함
 COULDN'T SAVE	저장하지 못함
 PHOTOS	사진
@@ -982,7 +982,7 @@ APP STORE	앱 스토어
 LOOKING FOR NEW APPS	새 앱 찾는 중
 LOOKING FOR APPS	앱 찾는 중
 NO APPS YET	아직 앱 없음
-Set up Wi-Fi in Manage > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	관리 > 네트워크 > WI-FI에서 설정. WI-FI가 없으면 PC에서 .BIRDAPP 파일을 카드에 복사하고 다시 여세요.
+Set up Wi-Fi in Settings > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	설정 > 네트워크 > WI-FI에서 설정. WI-FI가 없으면 PC에서 .BIRDAPP 파일을 카드에 복사하고 다시 여세요.
 Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	WI-FI가 없으면 PC에서 .BIRDAPP 파일을 카드에 복사하고 다시 여세요.
 A SHOW   B BACK	A 보기   B 뒤로
 A SHOW   Y REFRESH   B BACK	A 보기   Y 다시 검색   B 뒤로
@@ -1019,7 +1019,7 @@ In the game, open the ad hoc multiplayer menu.	게임에서 AD HOC 멀티플레�
 A START THE GAME   B CANCEL	A 게임 시작   B 취소
 The other handheld is connected.	상대 기기와 연결되었습니다.
 Connecting to your Wi-Fi...	WI-FI에 연결 중...
-No Wi-Fi. Set it up in Manage > Network > Wi-Fi first.	WI-FI 없음. 관리 > 네트워크 > WI-FI에서 설정.
+No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	WI-FI 없음. 설정 > 네트워크 > WI-FI에서 설정.
 Turning Bluetooth on...	BLUETOOTH 켜는 중...
 Bluetooth did not start.	BLUETOOTH가 시작되지 않았습니다.
 Connecting...	연결 여는 중...
@@ -1083,7 +1083,7 @@ DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	DRASTIC 메뉴: 상태 저장, 화
 NEXT 	다음: 
 STAY 	유지 
 NOT CHECKED BY A NATIVE SPEAKER YET	아직 원어민 확인을 받지 않음
-ADD IT IN MANAGE > SOFTWARE	관리의 소프트웨어에서 추가하세요
+ADD IT IN SETTINGS > APPLICATIONS	설정의 앱에서 추가하세요
 Shall I find pictures for new games, whenever Wi-Fi is on?	Wi-Fi가 켜지면 새 게임 그림을 찾아 줄까?
 PICTURES FOR YOUR GAMES	게임 그림
 Get pictures for new	새 게임의 그림을

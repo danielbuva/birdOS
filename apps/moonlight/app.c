@@ -379,7 +379,7 @@ static bool pressed(struct kit_event e, int button) { return e.type == KIT_PRESS
 static const char *net_text(void)
 {
     return net == NET_JOINING ? "Joining Wi-Fi..." :
-           net == NET_NONE_SAVED ? "Set up Wi-Fi in Manage > Network > Wi-Fi" :
+           net == NET_NONE_SAVED ? "Set up Wi-Fi in Settings > Network > Wi-Fi" :
            net == NET_FAILED ? "Couldn't join Wi-Fi. X tries again" :
            net == NET_NO_WIFI ? "This system has no Wi-Fi" :
            net == NET_OFF ? "Wi-Fi is off" : NULL;

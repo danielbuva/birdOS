@@ -2,7 +2,7 @@
 
 The goal, set on 2026-12-23: a scraper that is very simple and complete, as easy, responsive and quick for the person as we can make it. An app of our own, [added like any other](APPS.md), in no build and on no unit yet.
 
-**What a person does:** opens Manage > Content > Scraper. That is all. Nothing has to be chosen and no account is
+**What a person does:** opens Settings > Games > Scraper. That is all. Nothing has to be chosen and no account is
 needed; who wants to choose presses START ([Settings](#settings)). Pictures appear on the screen as they arrive. B leaves at any moment
 and keeps everything so far, and opening it again goes on there. A card that is already done says so at once,
 without Wi-Fi.
@@ -103,7 +103,7 @@ left), get theirs the next time something else brings Wi-Fi up.
 - **Asked once:** the welcome of a new card asks, with Yes chosen (not wired yet: nothing opens the welcome). Who was
   not asked there is asked the first time Wi-Fi comes on with new games on the card: the question shows between the
   screen that had Wi-Fi and the menu. No answer in a minute counts as No. Never a third time. It comes only after an
-  app's screen, not after Manage > Network > Wi-Fi, which doesn't go through `bird-phone`.
+  app's screen, not after Settings > Network > Wi-Fi, which doesn't go through `bird-phone`.
 - **How:** `on fetch - bin/auto` in [app.tsv](../apps/scraper/app.tsv) runs `scraper --auto` when `bird-phone` brings
   Wi-Fi up. It compares the size and time of `library.catalog` with `HOME/seen`, and nearly always ends there.
   Otherwise it runs at idle priority, without a screen and without clips, holds Wi-Fi for up to 60 s of fetching, and
@@ -179,7 +179,7 @@ screen sizes, not measured on a full card).
 
 ## Clips
 
-With **Game clips** on in the menu ([MENU](MENU.md#sounds-screensaver-and-clips)), opening the scraper also takes the
+With **Settings > Appearance > Pictures** set to Video ([MENU](MENU.md#sounds-screensaver-and-clips)), opening the scraper also takes the
 videos already on the card apart (`clips.h`): `ROMS/<system>/videos` or `media/videos`, named like the game, with or
 without `-video`, as other systems' scrapers leave them. mpv writes the first 15 seconds as 12 pictures a second, at
 most 256x192, and they are stored as BC1 frames in `clips/<hash of the game's path>.clp`. That is about **4.4 MB a
@@ -246,7 +246,7 @@ Not in any build. Once the app format and `bird-phone` are on a unit:
 5. **S5** Open it with nothing new: finished at once, and Wi-Fi stays off.
 6. **S6** Time `art_draw` and the read of one large picture with the menu's own timer.
 
-7. **S7** With Game clips on, a few real videos in `ROMS/SNES/videos`: note the seconds each takes, and that B
+7. **S7** With Pictures set to Video, a few real videos in `ROMS/SNES/videos`: note the seconds each takes, and that B
    leaves at once in the middle of one.
 
 8. **S8** By itself, including the time from A to a game's first picture while it downloads: add a game, open File sharing and leave, then open Radio or Updates. The question comes once.

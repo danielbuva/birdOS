@@ -123,7 +123,7 @@ purpose: 60 °C is far from harmful. 30 minutes of Crazy Taxi at 1416 MHz on USB
 
 ## Modes
 
-Performance, balanced (the default) and battery saver, chosen in **Manage > Hardware > Battery**.
+Performance, balanced (the default) and battery saver, chosen in **Settings > Power & sleep**.
 Battery saver is the only mode allowed to give up latency, and only because the user asked for it. No mode gives up
 accuracy, saves or full game speed without saying so. The rules behind it:
 
@@ -176,7 +176,7 @@ a normal exit, a forced stop and a killed owner all restore the defaults.
   counts over the one below.
 - **The choice** is one word in `Bird/state/power-mode` on BIRD-DATA,
   absent by default, like [menu dimming](IDLE_POWER.md#menu-dimming).
-  **Manage > Hardware > Battery > POWER** cycles balanced, performance and saver in place; the
+  **Settings > Power & sleep > POWER** cycles balanced, performance and saver in place; the
   menu stays open, balanced removes the file, and the choice applies from the
   next launch. Over SSH:
   `echo saver >/storage/bird-data/Bird/state/power-mode`.

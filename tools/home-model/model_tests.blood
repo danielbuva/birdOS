@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace home
+
+fn start() -> State { read(.{}) }
+fn toggle(s: State, tile: Tile) -> State { step(step(s, .YElsewhere(tile)), .ChooseHome) }
+fn lift(s: State, row: u64) -> State { step(step(s, .YOnTile(row)), .ChooseMove) }
+fn move_to(s: State, row: u64, to: u64) -> State { step(lift(s, row), .Go(to)) }
+
+test "H01 the first Home has the first nine roots in order" {
+    let o = start().live
+    assert o.count == 9 && o.row[0] == .Play && o.row[1] == .Listen && o.row[2] == .Read
+    assert o.row[3] == .Watch && o.row[4] == .Create && o.row[5] == .Tools
+    assert o.row[6] == .Recent && o.row[7] == .Manage && o.row[8] == .Quit
+}
+test "H02 the card brings back a saved order with a system in it" {
+    let edited = toggle(start(), .System(7))
+    let next = read(edited.saved)
+    assert next.live.count == 10 && next.live.row[7] == .System(7)
+    assert next.live == edited.live
+}
+test "H03 empty Create and Tools remain in the saved order" {
+    let s = State { create_empty: true, tools_empty: true, ..start() }
+    assert selected(step(s, .YOnTile(4))) == .Recent
+    assert s.saved.row[4] == .Create && s.saved.row[5] == .Tools
+}
+test "H04 roots without tiles still have a parent" {
+    let s = toggle(start(), .Read)
+    assert parent(s.live, .Read) == .Manage && parent(s.live, .Watch) == .Home
+    assert parent(s.live, .Favorites) == .Play && parent(s.live, .Collections) == .Play
+}
+test "H05 a locked menu leaves Y alone" {
+    let s = State { locked: true, ..start() }
+    assert step(s, .YOnTile(1)).mode == .Browse
+    assert step(s, .YElsewhere(.Game(3))).mode == .Browse
+}
+test "H06 Y waits for the card and Favorites" {
+    let early = State { storage: false, favorites_loaded: false, ..start() }
+    let s = step(early, .YOnTile(2))
+    assert s.mode == .Browse && s.result == .Waiting
+    let card = State { storage: true, ..s }
+    assert step(card, .YOnTile(2)).result == .Waiting
+    assert step(State { favorites_loaded: true, ..card }, .YOnTile(2)).mode == .AddTo
+}
+test "H07 roots and things Favorites takes can go on Home" {
+    let s = start()
+    assert home_row(step(s, .YElsewhere(.Favorites))) == .Add
+    assert home_row(step(s, .YElsewhere(.Album(4)))) == .Add
+    assert home_row(step(s, .YElsewhere(.App(5)))) == .Add
+    assert home_row(step(s, .YElsewhere(.Media(1)))) == .Add
+    assert home_row(step(s, .YElsewhere(.Place(2)))) == .Add
+    assert step(s, .YElsewhere(.Setting)).mode == .Browse
+}
+test "H08 Y on a tile offers Move and a checked Home row" {
+    let s = step(start(), .YOnTile(1))
+    assert s.mode == .AddTo && s.item == .Listen
+    assert rows(s) == .MoveThenHome && home_row(s) == .Remove
+    assert rows(step(start(), .YElsewhere(.Game(2)))) == .HomeLast
+}
+test "H09 Manage and Quit can move but stay on Home" {
+    let manage = step(start(), .YOnTile(7))
+    let quit = step(start(), .YOnTile(8))
+    assert offers_move(manage) && home_row(manage) == .Hidden
+    assert offers_move(quit) && home_row(quit) == .Hidden
+}
+test "H10 closing Add to returns to the same tile" {
+    let s = step(start(), .YOnTile(2))
+    let b = step(s, .B)
+    let y = step(s, .CloseAdd)
+    assert b.mode == .Browse && selected(b) == .Read && b.saved == s.saved
+    assert y.mode == .Browse && selected(y) == .Read && y.result == .None
+}
+test "H11 a new game goes before Manage even after Manage moved" {
+    let s = step(move_to(start(), 7, 1), .A)
+    let t = toggle(s, .Game(3))
+    assert t.mode == .Browse && t.result == .Saved && t.live == t.saved
+    assert t.live.row[0] == .Play && t.live.row[1] == .Game(3) && t.live.row[2] == .Manage
+}
+test "H12 the same address in another list finds the tile and takes it off" {
+    let a = toggle(start(), .Game(1))
+    let b = toggle(a, .Game(2))
+    let y = step(b, .YElsewhere(.Game(1)))
+    assert home_row(y) == .Remove && !offers_move(y)
+    assert step(y, .ChooseHome).saved == toggle(start(), .Game(2)).saved
+}
+test "H13 removing a tile keeps the cursor on its row" {
+    let s = step(step(start(), .YOnTile(1)), .ChooseHome)
+    assert s.cursor == 1 && selected(s) == .Read && s.live.count == 8
+    assert s.live == s.saved && parent(s.live, .Listen) == .Manage
+}
+test "H14 removing the last tile selects the one just before it" {
+    let s = step(move_to(start(), 1, 8), .A)
+    let t = step(step(s, .YOnTile(8)), .ChooseHome)
+    assert t.cursor == 7 && selected(t) == .Quit
+}
+test "H15 an unsaved addition leaves the old Home in place" {
+    let s = State { can_save: false, ..start() }
+    let t = toggle(s, .System(8))
+    assert t.mode == .Browse && t.result == .NotSaved
+    assert t.live == s.live && t.saved == s.saved
+}
+test "H16 Move on a tile picks it up straight away" {
+    let s = lift(start(), 2)
+    assert s.mode == .Holding && s.once && s.picked == 2
+    assert selected(s) == .Read && s.kept == s.live
+}
+test "H17 carrying a tile slides the others along without saving yet" {
+    let s = move_to(start(), 0, 3)
+    assert s.mode == .Holding && s.cursor == 3 && selected(s) == .Play
+    assert s.live.row[0] == .Listen && s.live.row[1] == .Read && s.live.row[2] == .Watch
+    assert s.saved == start().live && s.result == .None
+}
+test "H18 moving across a hidden row uses the full order" {
+    let s = State { tools_empty: true, ..start() }
+    let t = move_to(s, 5, 4)
+    assert selected(t) == .Recent
+    assert t.live.row[4] == .Recent && t.live.row[5] == .Create && t.live.row[6] == .Tools
+}
+test "H19 A drops the tile and finishes a move begun with Y" {
+    let s = move_to(start(), 3, 1)
+    let t = step(s, .A)
+    assert t.mode == .Browse && t.result == .Saved && t.saved == s.live
+    assert t.saved.row[1] == .Watch && t.saved.row[2] == .Listen && t.saved.row[3] == .Read
+}
+test "H20 putting a tile down on its starting row skips the write" {
+    let s = step(move_to(start(), 1, 2), .Go(1))
+    let t = step(s, .A)
+    assert t.mode == .Browse && t.result == .None && t.saved == start().saved
+}
+test "H21 B puts the tile and cursor back and ends the one move" {
+    let t = step(move_to(start(), 1, 5), .B)
+    assert t.mode == .Browse && t.cursor == 1 && selected(t) == .Listen
+    assert t.live == start().live && t.result == .None
+}
+test "H22 Home tiles in Appearance lets you choose before picking up" {
+    let s = step(start(), .Arrange)
+    let t = step(s, .Go(4))
+    assert t.mode == .Arranging && selected(t) == .Create && t.live == start().live
+    let held = step(t, .A)
+    assert held.mode == .Holding && !held.once && held.picked == 4
+}
+test "H23 a saved move survives cancelling the next move in Appearance" {
+    let held = step(step(start(), .Arrange), .A)
+    let first = step(step(held, .Go(2)), .A)
+    assert first.mode == .Arranging && first.saved.row[2] == .Play
+    let second = step(step(step(first, .A), .Go(3)), .B)
+    assert second.mode == .Arranging && second.live == first.saved && second.cursor == 2
+    assert step(second, .B).mode == .Appearance
+}
+test "H24 a drop the card cannot save restores the order" {
+    let held = move_to(start(), 1, 3)
+    let t = step(State { can_save: false, ..held }, .A)
+    assert t.result == .NotSaved && t.live == start().live && t.mode == .Browse
+}
+test "H25 leaving the view while carrying a tile ends the move" {
+    let t = step(move_to(start(), 3, 0), .LeaveView)
+    assert t.mode == .Browse && t.live == t.saved && t.result == .None
+}
+test "H26 a tile whose game has gone can be moved and taken off" {
+    let gone = read(.{ count: 3, row: [.Game(9001), .Manage, .Quit, .Empty, .Empty, .Empty, .Empty, .Empty, .Empty,
+                                      .Empty, .Empty, .Empty, .Empty, .Empty, .Empty, .Empty, .Empty, .Empty] })
+    let s = step(gone, .YOnTile(0))
+    assert rows(s) == .MoveThenHome
+    assert step(s, .ChooseHome).saved.count == 2
+}

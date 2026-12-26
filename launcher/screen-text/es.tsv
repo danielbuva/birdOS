@@ -500,7 +500,7 @@ REPAIR IT WITH AN UPDATE	REPÁRALO CON UNA ACTUALIZACIÓN
 NOT ON THIS CARD	NO ESTÁ EN ESTA TARJETA
 IT WASN'T ADDED TO THIS CARD	LA TARJETA SE HIZO SIN ESTO
 ADD IT WITH AN UPDATE	AÑÁDELO CON UNA ACTUALIZACIÓN
-ADD IT IN MANAGE > SOFTWARE	AÑÁDELO EN AJUSTES, SOFTWARE
+ADD IT IN SETTINGS > APPLICATIONS	AÑÁDELO EN AJUSTES, APLICACIONES
 A NEXT PAGE   B BACK	A PÁGINA SIGUIENTE   B ATRÁS
 CHARGE LIMIT	LÍMITE DE CARGA
 BYPASS CHARGE	USB DIRECTO
@@ -717,8 +717,8 @@ This reads each game once, which takes longer for large disc games. You can stop
 Sign out?	¿CERRAR SESIÓN?
 Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.	LOS JUEGOS DEJAN DE SUMAR. LO PENDIENTE SIGUE EN LA TARJETA Y SE ENVÍA AL VOLVER A ENTRAR.
 Signing out	CERRANDO SESIÓN
-This card has no Wi-Fi part. Add it in Manage > Software.	ESTA TARJETA NO TIENE LA PARTE WI-FI. AÑÁDELA EN AJUSTES, SOFTWARE.
-No Wi-Fi network is saved yet. Connect in Manage > Network > Wi-Fi.	AÚN NO HAY RED WI-FI GUARDADA. CONÉCTATE EN AJUSTES, RED, WI-FI.
+This card has no Wi-Fi part. Add it in Settings > Applications.	ESTA TARJETA NO TIENE LA PARTE WI-FI. AÑÁDELA EN AJUSTES, APLICACIONES.
+No Wi-Fi network is saved yet. Connect in Settings > Network > Wi-Fi.	AÚN NO HAY RED WI-FI GUARDADA. CONÉCTATE EN AJUSTES, RED, WI-FI.
 Couldn't connect to the saved Wi-Fi network. Make sure it's in range and turned on.	LA RED WI-FI GUARDADA NO RESPONDIÓ. ¿ESTÁ CERCA Y ENCENDIDA?
 Wi-Fi stopped working. Exit the browser and open it again.	EL WI-FI DEJÓ DE FUNCIONAR. SAL DEL NAVEGADOR Y ÁBRELO OTRA VEZ.
 There is no such address, or Wi-Fi has no internet.	NO EXISTE ESA DIRECCIÓN, O EL WI-FI SIN INTERNET.
@@ -766,7 +766,7 @@ New folder	CARPETA NUEVA
 Your current save will be kept as an older save.	LA ACTUAL QUEDA COMO OTRA PARTIDA ANTIGUA.
 Couldn't start Wi-Fi	NO SE PUDO ARRANCAR EL WI-FI
 Joining Wi-Fi...	CONECTANDO AL WI-FI...
-Set up Wi-Fi in Manage > Network > Wi-Fi	CONFIGURA EL WI-FI EN AJUSTES > RED > WI-FI
+Set up Wi-Fi in Settings > Network > Wi-Fi	CONFIGURA EL WI-FI EN AJUSTES > RED > WI-FI
 This card has no Wi-Fi	ESTA TARJETA NO TIENE WI-FI
 Couldn't join Wi-Fi	NO SE PUDO CONECTAR AL WI-FI
 The download didn't work	LA DESCARGA NO FUNCIONÓ
@@ -903,7 +903,7 @@ EACH PLAYER HAS SEPARATE SAVES AND LISTS	CADA UNO CON SUS PARTIDAS Y LISTAS
 CHOOSE WHO IS PLAYING	ELIGE QUIÉN JUEGA
 A PLAY   X CHANGE   B BACK	A JUGAR   X CAMBIAR   B ATRÁS
 Files you created with this app stay on the card.	TUS ARCHIVOS HECHOS CON ELLA SIGUEN AHÍ.
-Set up Wi-Fi in Manage > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	CONFIGÚRALO EN AJUSTES > RED > WI-FI. SIN WI-FI, COPIA UN ARCHIVO .BIRDAPP A LA TARJETA DESDE UN ORDENADOR Y ABRE ESTO OTRA VEZ.
+Set up Wi-Fi in Settings > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	CONFIGÚRALO EN AJUSTES > RED > WI-FI. SIN WI-FI, COPIA UN ARCHIVO .BIRDAPP A LA TARJETA DESDE UN ORDENADOR Y ABRE ESTO OTRA VEZ.
 Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	SIN WI-FI, COPIA UN ARCHIVO .BIRDAPP A LA TARJETA DESDE UN ORDENADOR Y ABRE ESTO OTRA VEZ.
 You can add it again later.	PUEDES AÑADIRLO OTRA VEZ MÁS TARDE.
 Bluetooth: slower to connect, a bit more lag	BLUETOOTH: UNIR TARDA MÁS Y HAY MÁS RETRASO
@@ -913,7 +913,7 @@ On the other handheld, open Play > Together, choose the same game and Join, and 
 In the game, open the ad hoc multiplayer menu.	EN EL JUEGO, ABRE SU MULTIJUGADOR AD HOC.
 The other handheld is connected.	LA OTRA CONSOLA ESTÁ ENLAZADA.
 Connecting to your Wi-Fi...	CONECTANDO A TU WI-FI...
-No Wi-Fi. Set it up in Manage > Network > Wi-Fi first.	SIN WI-FI. CONFIGÚRALO ANTES EN AJUSTES > RED > WI-FI.
+No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	SIN WI-FI. CONFIGÚRALO ANTES EN AJUSTES > RED > WI-FI.
 Turning Bluetooth on...	ENCENDIENDO BLUETOOTH...
 Bluetooth did not start.	BLUETOOTH NO ARRANCÓ.
 Connecting...	ABRIENDO EL ENLACE...
@@ -976,9 +976,9 @@ IN USE	EN USO
 LANGUAGE	IDIOMA
 COPY A FILE TO BIRD/LANGUAGES	COPIA EL ARCHIVO A BIRD/LANGUAGES
 A CHOOSE   	A ELEGIR   
-START PICTURE	FOTO DE INICIO
+MENU BACKGROUND	FOTO DE INICIO
 SHOW THIS WHEN THE HANDHELD STARTS?	¿MOSTRAR ESTA AL ENCENDER LA CONSOLA?
-NOW CHOOSE IT AT MANAGE > APPEARANCE > START PICTURE	ELÍGELA EN AJUSTES > APARIENCIA > FOTO DE INICIO
+NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND	ELÍGELA EN AJUSTES > APARIENCIA > FONDO DEL MENÚ
 CAN'T READ THE BATTERY	NO SE PUEDE LEER LA BATERÍA
  PLUGGED IN	 CON EL CABLE
 PLAY TIME LEFT	QUEDA JUGANDO

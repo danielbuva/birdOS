@@ -7,6 +7,6 @@ about	View battery life and usage
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/battery
-row	manage.hardware.battery	HISTORY
+row	manage.battery	HISTORY
 use	battery-log
 use	play-log

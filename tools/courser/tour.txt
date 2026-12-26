@@ -48,7 +48,6 @@
 900 p 15-manage-line
 300 d
 300 d
-300 d
 600 a
 900 p 16-appearance
 300 d
