@@ -164,7 +164,7 @@ static bool listen_to_host(void)
             continue;
         }
         if (!strncmp(text, "at\t", 3)) {        /* the row to open on */
-            snprintf(old, sizeof(old), "%s", text + 3);
+            snprintf(old, sizeof(old), "%.*s", (int)sizeof(old) - 1, text + 3);
             continue;
         }
         char *rest = text, *field[6];
