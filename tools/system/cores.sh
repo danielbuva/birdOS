@@ -107,6 +107,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/mgba-arrive.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-fast.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-small-save.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/mgba-lists.patch" -p1 --fuzz=0
             if (( mgba_rest )); then recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0; fi ;;
         # Keep the copy unit and the bank of a loaded state inside their memory.
         potator) recipe_patch "$recipe/potator-bounds.patch" -p1 --fuzz=0 ;;
@@ -166,7 +167,8 @@ cores_prepare_source() {
         snes9x)
             recipe_patch "$recipe/snes9x-load.patch" -p1 --fuzz=0
             recipe_patch "$recipe/snes9x-pixels.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/snes9x-start.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/snes9x-start.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/snes9x-cpu.patch" -p1 --fuzz=0 ;;
         # Load a state right after saving one, as undo does. Tell the driver each
         # draw's vertex range. Unpack large disc reads beside the game, at a steady
         # pace, which pays for the pictures the range adds: they belong together. The

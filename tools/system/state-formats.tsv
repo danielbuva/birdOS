@@ -34,7 +34,7 @@ handy	1	handy-battery.patch	70253ef6b957d8a24e26a29d6b097087d8a7960665ed7eec62ac
 hatari	1	-	ce0029e70ebacbb3320d07f50801729064f77a61f0368dc21b464a849e02a47c
 jaxe	1	-	5b0e52c2d71b7534403b94ba87d9cfce4a749e9d7b8e8aad19e60ded512b0e2e
 mame2003_plus	1	mame-start.patch	687373f5a4365ec325eb4fe7974925e9d2cc59d023b1f3e8567d8cfa28f42631
-mgba	1	mgba-bank.patch,mgba-settle.patch,mgba-arrive.patch,mgba-fast.patch,mgba-small-save.patch,mgba-rest.patch	07a9e8c18a94b6c8095fac1231ee0f87270fe979f116dcaae7fe48395fac2512
+mgba	1	mgba-bank.patch,mgba-settle.patch,mgba-arrive.patch,mgba-fast.patch,mgba-small-save.patch,mgba-lists.patch,mgba-rest.patch	442b6553f1a5a6fa5308d20238269353dbf3a6ad07b952ad2f92d0c14cdaef68
 mupen64plus_next	2	parallel-again.patch,parallel-angrylion.patch,parallel-area.patch,parallel-aside.patch,parallel-backgrounds.patch,parallel-border.patch,parallel-boss.patch,parallel-colours.patch,parallel-commands.patch,parallel-direct.patch,parallel-dots.patch,parallel-drawing.patch,parallel-edges.patch,parallel-factor5.patch,parallel-files.patch,parallel-fog.patch,parallel-gamma.patch,parallel-haze.patch,parallel-interrupts.patch,parallel-joined.patch,parallel-late.patch,parallel-leave.patch,parallel-left.patch,parallel-lookups.patch,parallel-mask.patch,parallel-memory.patch,parallel-microcode.patch,parallel-nearer.patch,parallel-ordinary.patch,parallel-pixels.patch,parallel-programs.patch,parallel-readback.patch,parallel-rectangles.patch,parallel-renderer.patch,parallel-repeat.patch,parallel-return.patch,parallel-rows.patch,parallel-screen.patch,parallel-second.patch,parallel-sky.patch,parallel-small.patch,parallel-start.patch,parallel-textures.patch,parallel-turn.patch,parallel-twice.patch,parallel-wrap.patch	8497f3b2d5aa00e42d8f75ac5f8364525e10d79fe5bb6d7326e4295de7f39981
 neocd	1	-	3cdb9b654a8ea6dec0216c5ce4ca687898a39b3e8f8a7d795c495fc780141402
 nestopia	1	nestopia-state.patch,nestopia-pixels.patch,nestopia-start.patch	c4ae08a6c5d8b1e8e31a9d5e8687f76999460de4ceda66572c94cd32ff0701f1
@@ -50,7 +50,7 @@ puae2021	1	puae-refuse.patch,puae-load.patch	0fff8bab2e3e59973b66f3a4918741a5e7d
 px68k	1	-	4f9a57d58c11f9a032a762267e9d46b9266218a0a9a30345549bb52724f85725
 sameduck	1	-	32dd719c712f40037af4f5fc335f4fcc8f0a9526433e3bbebe5d13184ff0c2c2
 scummvm	1	scummvm-data.patch,scummvm-hook.patch,scummvm-leave.patch,scummvm-saves.patch	065bab8b3e84728e69155d4e2ea4381ea3c93785b352df6c3b80a9fd10d5061c
-snes9x	1	snes9x-load.patch,snes9x-pixels.patch,snes9x-start.patch	55999506954775a49a188217f49976b59ed25218a6d9e2cd93bc048a69fda518
+snes9x	1	snes9x-load.patch,snes9x-pixels.patch,snes9x-start.patch,snes9x-cpu.patch	95dbe7490ce7e208d3889d5a5d5702d169f7a030ef8c67b8d9a4e6e14df05eeb
 stella	1	stella-state.patch,stella-start.patch	f664817d8151b5762d3e67c494634c379b4022bb79a0ce3a859d11e3ed16c927
 tic80	1	-	047c173250546dfd9ee2c616c9307444ef67a72478487b2a08c90f513fee23d6
 tyrquake	1	-	0b5b747ea62b837a3f053b0ba5bbf337c8faba5c570127f6534ea84b34e86d06
