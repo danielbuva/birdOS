@@ -4,10 +4,11 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "host.inc"
 
-enum { CARD_READ = 61, CARD_WRITE = 62 };
+enum { CARD_READ = 61, CARD_WRITE = 62, STYLE_READ = 63 };
 static char card[HOME_TEXT_MAX], half[HOME_TEXT_MAX];
 static u32 card_size, half_size, card_at;
 static int refuses;
+static const char *style; /* a Home made from the card's games or systems, or none */
 
 /* The tile file is a real one here: written beside, then renamed. */
 long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4, long a5) {
@@ -15,6 +16,20 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
         if ((int)a2 & O_CREAT) { half_size = 0U; return CARD_WRITE; }
         card_at = 0U;
         return card_size ? CARD_READ : -ENOENT;
+    }
+    if (number == 56 && strstr((const char *)a1, "home-style")) {
+        card_at = 0U;
+        return style ? STYLE_READ : -ENOENT;
+    }
+    if (number == 63 && a0 == STYLE_READ) {
+        u32 n = card_at ? 0U : (u32)strlen(style);
+        memcpy((void *)a1, style, n);
+        card_at = 1U;
+        return n;
+    }
+    if (number == 35 && strstr((const char *)a1, "home-style")) {
+        style = 0;
+        return 0;
     }
     if (number == 63 && a0 == CARD_READ) {
         u32 n = card_size - card_at < (u32)a2 ? card_size - card_at : (u32)a2;
@@ -80,7 +95,10 @@ static void say_saved(void) {
         live[i] = home_tile[i];
         if (live[i] > MENU_ROOTS) snprintf(kept[side][i], sizeof(kept[side][i]), "%s", menu_node[live[i]].app);
     }
+    int card = storage_ready;
+    storage_ready = 1;
     read_home_tiles();
+    storage_ready = card;
     say_order("    assert s.saved == ", home_tile, home_count);
     puts("");
     for (u32 i = 0U; i < count; i++) {
@@ -262,10 +280,17 @@ int main(int argc, char **argv) {
         menu_hidden = one_of(2) ? 0U : ~(menu_mask)0U;
         printf("test \"run %d\" {\n", run);
         make_card();
-        say_card();
+        style = one_of(3) ? 0 : one_of(2) ? "games" : "systems";
+        if (!style) say_card();
         move_mode = MOVE_NONE;
         view = VIEW_MENU;
+        storage_ready = favorites_loaded = 1;
         read_home_tiles();
+        if (style) {
+            if (!home_made) return 3;
+            say_order("    let s = read(", home_tile, home_count);
+            puts(")");
+        }
         open_test_page(MENU_NODE_HOME, 0U);
         printf("    s.create_empty = %s\n    s.tools_empty = %s\n",
                menu_node_leads_somewhere(MENU_NODE_CREATE) ? "false" : "true",

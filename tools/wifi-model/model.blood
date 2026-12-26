@@ -25,6 +25,10 @@ pub struct S {
     pub mine: u8,
     pub job: u8,
     pub kept: u8,
+    /// The start of a download whose keeper was killed: it goes on by itself.
+    pub orphan: u8,
+    /// Who sees to the radio of a killed keeper: waits, or has looked (WORKS).
+    pub gone: u8,
     /// The mark of a radio that isn't a job's.
     pub held: bool,
     /// The services, and the radio.
@@ -37,6 +41,7 @@ pub struct S {
 pub enum A {
     OpenPage, OpenApp, OpenLink, Turn, Done, Join, SwitchOff, SwitchOn, Leave, LeaveJoined,
     JobAsks, JobTurn, JobDone, JobEnds, KeptTurn, KeptDone, Sleep, Wake,
+    KeeperDies, OrphanTurn, OrphanDone, GoneLooks, GoneStops,
 }
 
 @derive(Copy)
@@ -55,6 +60,10 @@ pub struct Rules {
     pub link_alone: bool = true,
     /// A start that is done while the handheld sleeps leaves the radio blocked.
     pub rests: bool = true,
+    /// Somebody sees that a job's keeper was killed, and takes the radio down for it.
+    pub watched: bool = true,
+    /// That one looks for a new keeper when its turn has come, and stops the radio within the same turn.
+    pub gone_turn: bool = true,
 }
 
 pub fn raise(m: Rules, s: S) -> S {
@@ -72,7 +81,7 @@ pub fn drop_all(s: S) -> S {
     t
 }
 
-pub fn working(s: S) -> bool { s.mine == WORKS || s.job == WORKS || s.kept == WORKS }
+pub fn working(s: S) -> bool { s.mine == WORKS || s.job == WORKS || s.kept == WORKS || s.orphan == WORKS }
 
 /// What bird-network.sh stop does for whoever was in front.
 pub fn let_go(m: Rules, s: S) -> S {
@@ -81,6 +90,15 @@ pub fn let_go(m: Rules, s: S) -> S {
     t.mine = NONE
     t.held = false
     if s.on || m.job_kept && s.job == UP { return t }
+    drop_all(t)
+}
+
+/// bird-network.sh stop job.
+pub fn job_stop(m: Rules, s: S) -> S {
+    let t = s
+    if m.job_says && s.held { return t }
+    t.held = false
+    if s.on { return t }
     drop_all(t)
 }
 
@@ -105,12 +123,17 @@ impl verify.Named<A> for Rules {
             A.KeptDone => "Wi-Fi that was left on is up",
             A.Sleep => "the lid closes",
             A.Wake => "the lid opens",
+            A.KeeperDies => "the download's keeper is killed",
+            A.OrphanTurn => "it is the turn of the start it left",
+            A.OrphanDone => "the radio of that start is up",
+            A.GoneLooks => "its watcher looks for a new keeper",
+            A.GoneStops => "its watcher stops the radio",
         }
     }
 }
 
 fn first(on: bool, off: bool) -> S {
-    S { on: on, off: off, front: MENU, mine: NONE, job: NONE, kept: if on { WAITS } else { NONE }, held: false,
+    S { on: on, off: off, front: MENU, mine: NONE, job: NONE, kept: if on { WAITS } else { NONE }, orphan: NONE, gone: NONE, held: false,
         nm: false, radio: false, asleep: false }
 }
 
@@ -127,6 +150,11 @@ impl verify.Model<S, A> for Rules {
         if s.job == WAITS && !working(s) { out.push(A.JobTurn) }
         if s.job == WORKS { out.push(A.JobDone) }
         if s.job == UP { out.push(A.JobEnds) }
+        if s.job != NONE && s.orphan == NONE && s.gone == NONE { out.push(A.KeeperDies) }
+        if s.orphan == WAITS && !working(s) { out.push(A.OrphanTurn) }
+        if s.orphan == WORKS { out.push(A.OrphanDone) }
+        if s.gone == WAITS && !(m.gone_turn && working(s)) { out.push(A.GoneLooks) }
+        if s.gone == WORKS { out.push(A.GoneStops) }
         if s.kept == WAITS && !working(s) { out.push(A.KeptTurn) }
         if s.kept == WORKS { out.push(A.KeptDone) }
         if s.asleep {
@@ -230,9 +258,33 @@ impl verify.Model<S, A> for Rules {
             },
             A.JobEnds => {
                 t.job = NONE
-                if m.job_says && s.held { return .Some(t) }
-                t.held = false
-                if !s.on { t = drop_all(t) }
+                t = job_stop(m, t)
+            },
+            A.KeeperDies => {
+                t.job = NONE
+                if s.job != UP { t.orphan = s.job }
+                if s.job != WAITS && m.watched { t.gone = WAITS }
+            },
+            A.OrphanTurn => {
+                if s.off || m.link_alone && s.front == LINK { t.orphan = NONE } else {
+                    t.orphan = WORKS
+                    if m.watched { t.gone = WAITS }
+                }
+            },
+            A.OrphanDone => {
+                t.orphan = NONE
+                t = raise(m, t)
+                if m.looks_again && s.off { t = drop_all(t) }
+            },
+            A.GoneLooks => {
+                t.gone = NONE
+                if s.job == NONE {
+                    if m.gone_turn { t = job_stop(m, t) } else { t.gone = WORKS }
+                }
+            },
+            A.GoneStops => {
+                t.gone = NONE
+                t = job_stop(m, t)
             },
             A.KeptTurn => { t.kept = if !s.on || m.both_files && s.off || m.link_alone && s.front == LINK { NONE } else { WORKS } },
             A.KeptDone => {
@@ -255,6 +307,7 @@ impl verify.Model<S, A> for Rules {
     fn check(_m: Self, s: S, mut broken: Vec<verify.FailureId>) {
         // A start that is under way may still change everything below.
         if s.mine == WAITS || s.mine == WORKS || s.job == WAITS || s.job == WORKS || s.kept != NONE { return }
+        if s.orphan != NONE || s.gone != NONE { return }
         if s.off && s.nm { broken.push(rule("off", move "Wi-Fi was turned off, and it is on")) }
         if s.front == MENU && !s.on && s.job == NONE && s.radio { broken.push(rule("left", move "nobody uses the radio, and it is on")) }
         if s.front == LINK && s.mine == UP && s.nm { broken.push(rule("alone", move "NetworkManager runs into the link of two handhelds")) }

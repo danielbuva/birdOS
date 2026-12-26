@@ -147,7 +147,7 @@ def main():
         source = generated / "transfer.c"
         shutil.copy(ROOT / "apps/file-transfer/transfer.c", source)
         program = temporary / "transfer"
-        compile_(source, program, *KIT, f'-DTRANSFER_CORES="{temporary}/cores.sh"', f'-DTRANSFER_UNSAVED="{temporary}/unsaved-*"')
+        compile_(source, program, *KIT, f'-DTRANSFER_CORES="{temporary}/cores.sh"', f'-DFILES_UNSAVED="{temporary}/unsaved-*"')
 
         without_phone(temporary, source)
         door(program, card)
@@ -363,10 +363,36 @@ def replays(program, card):
 STEPS = ["written", "synced", "moved aside", "aside synced", "named", "names synced", "cleaned"]
 CUT = r"""
 #define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
 #include <string.h>
 #include <unistd.h>
-static const char *cut_at;
-#define FILES_STEP(name) do { if (cut_at && !strcmp(cut_at, name)) _exit(9); } while (0)
+static const char *cut_at, *last = "";
+#define FILES_STEP(name) do { last = name; if (cut_at && !strcmp(cut_at, name)) _exit(9); } while (0)
+/* The card says no: to the flush of the copies, or to the new names, one of them after it lost the old file. */
+static int refused(const char *how, const char *step)
+{
+    if (!cut_at || strcmp(cut_at, how) || strcmp(last, step))
+        return 0;
+    errno = EIO;
+    return 1;
+}
+static int sim_syncfs(int fd) { return refused("no flush", "moved aside") ? -1 : syncfs(fd); }
+static int sim_renameat(int a, const char *from, int b, const char *to)
+{
+    if (refused("no name", "aside synced"))
+        return -1;
+    if (refused("half a name", "aside synced")) {
+        if (!strcmp(to, "Old.srm"))
+            unlinkat(b, to, 0);
+        errno = EIO;
+        return -1;
+    }
+    return renameat(a, from, b, to);
+}
+#define syncfs sim_syncfs
+#define renameat sim_renameat
 #include "bird-files.h"
 int main(int argc, char **argv)
 {
@@ -396,7 +422,7 @@ int main(int argc, char **argv)
 def cuts(temporary, card):
     """The program dies at each step. The next one has to find every old file."""
     (temporary / "cut.c").write_text(CUT)
-    compile_(temporary / "cut.c", temporary / "cut", "-Wno-unused-function")
+    compile_(temporary / "cut.c", temporary / "cut", "-Wno-unused-function", f'-DFILES_UNSAVED="{temporary}/unsaved-*"')
     for step in [*STEPS, "never"]:
         shutil.rmtree(card)
         old, save = card / "ROMS/GBA/Old.gba", card / "Saves/c/Old/Old.srm"
@@ -405,6 +431,7 @@ def cuts(temporary, card):
             path.write_bytes(b"old")
         status = subprocess.run([temporary / "cut", card, step]).returncode
         check(f"cut at {step}", status == (0 if step == "never" else 9))
+        check(f"{step}: a game that starts now has its save", save.exists() and save.read_bytes() in (b"old", b"new"))
         check("repaired", subprocess.run([temporary / "cut", card]).returncode == 0)
         done = STEPS.index(step) >= STEPS.index("named") if step != "never" else True
         want = b"new" if done else b"old"
@@ -414,6 +441,24 @@ def cuts(temporary, card):
         check(f"{step}: the old save is kept once", kept.exists() == done and (not done or kept.read_bytes() == b"old"))
         check(f"{step}: no other leftovers", not list(old.parent.glob("*.bird-*")) and not list((card / "Bird/incoming").iterdir()))
         check(f"{step}: the new game", (card / "ROMS/GBA/New.gba").exists() == done)
+    # The card refuses in the middle. A copy goes only when the save it was made from is in place.
+    for how, there, copies in (("no flush", True, 1), ("no name", True, 0), ("half a name", False, 1)):
+        shutil.rmtree(card)
+        save.parent.mkdir(parents=True)
+        save.write_bytes(b"old")
+        check(f"{how}: it says so", subprocess.run([temporary / "cut", card, how]).returncode == 1)
+        kept = list(save.parent.glob("*.bird-*"))
+        check(f"{how}: the old save", save.exists() == there and (not there or save.read_bytes() == b"old"))
+        check(f"{how}: its copy", len(kept) == copies and all(k.read_bytes() == b"old" for k in kept))
+    # The last game's save is still on its way to the card.
+    shutil.rmtree(card)
+    save.parent.mkdir(parents=True)
+    save.write_bytes(b"old")
+    (temporary / "unsaved-1").write_text("")
+    subprocess.run([temporary / "cut", card, "never"])
+    (temporary / "unsaved-1").unlink()
+    check("a save waits for the last game's", save.read_bytes() == b"old" and not Path(f"{save}.bird-1").exists())
+    check("a game doesn't", (card / "ROMS/GBA/New.gba").read_bytes() == b"new")
 
 
 if __name__ == "__main__":

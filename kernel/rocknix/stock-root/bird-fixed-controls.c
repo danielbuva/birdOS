@@ -85,6 +85,7 @@ typedef signed long s64;
 #define KEY_VOLUMEDOWN 114
 #define KEY_VOLUMEUP 115
 #define KEY_POWER 116
+#define BTN_A 305
 #define BTN_B 304
 #define BTN_X 308 /* the printed X, as in apps/kit */
 #define BTN_Y 307
@@ -110,6 +111,7 @@ typedef signed long s64;
 #define VOLUME_PROGRAM "/flash/bird/bird-volume.sh"
 #define OSD_PROGRAM "/flash/bird/bird-control-osd.sh" /* Sway sessions only */
 #define SWAY_SOCKET "/var/run/0-runtime-dir/sway-ipc.0.sock"
+#define PIP_WINDOW "/run/bird/pip"
 #define OSD_TARGET "/run/bird/osd-target"
 #define VOLUME_UNSAVED "/run/bird/volume-unsaved" /* the level after a failed change */
 #define KIOSK_SOCKET "bird-kiosk-osd"
@@ -1336,6 +1338,16 @@ static void change_dpad(void) {
     tell_player(&player, text, end);
 }
 
+/* Menu + A with a video window open (docs/PIP.md): the game's program stops the
+ * game and the window takes the buttons. Without one, A pauses as it did. */
+static void move_video(void) {
+    struct player player;
+    char text[24];
+
+    if (sys_faccessat(PIP_WINDOW) != 0 || !find_player(&player) || player.family != AF_INET) return;
+    tell_player(&player, text, append(text, "BIRD_MENU pip"));
+}
+
 static void handle_with_menu(const struct input_event *event,
                              struct control_state *state) {
     if (!state->menu_held || event->value != 1) return;
@@ -1345,6 +1357,8 @@ static void handle_with_menu(const struct input_event *event,
         change_dpad();
     else if (event->code == BTN_Y)
         open_menu(1);
+    else if (event->code == BTN_A)
+        move_video();
     else if (event->code == BTN_B && state->clip_wanted)
         run_clip();
 }
@@ -1442,15 +1456,16 @@ static void handle_volume(const struct input_event *event,
 }
 
 static void queue_power_suspend(struct suspend_state *suspend) {
+    /* The lid is shut meanwhile: that sleep stays, and a press is nothing. */
+    if (suspend->pending_suspend == PENDING_SUSPEND_LID_CLOSE) return;
     suspend->pending_suspend =
         suspend->pending_suspend == PENDING_SUSPEND_POWER
             ? PENDING_SUSPEND_NONE
             : PENDING_SUSPEND_POWER;
 }
 
-static void queue_lid_suspend(struct suspend_state *suspend, int closed) {
-    suspend->pending_suspend =
-        closed ? PENDING_SUSPEND_LID_CLOSE : PENDING_SUSPEND_NONE;
+static void queue_lid_suspend(struct suspend_state *suspend) {
+    suspend->pending_suspend = PENDING_SUSPEND_LID_CLOSE;
 }
 
 static void begin_resume(struct suspend_state *suspend, const char *source,
@@ -1526,11 +1541,11 @@ static void handle_lid(const struct input_event *event,
     if (event->type != EV_SW || event->code != SW_LID) return;
     provider_active = path_exists(POWER_SUSPEND_ACTIVE);
     capture_suspend_trace(&snapshot, event, provider_active);
-    if (suspend->resume_in_flight) {
-        queue_lid_suspend(suspend, event->value == 1);
-        trace_suspend("lid", event->value == 1 ? "close" : "open",
-                      event->value == 1 ? "queued" : "cancelled",
-                      event->value == 1 ? "queued" : "cancelled", &snapshot);
+    /* An open always goes out, also during a wake. Standby doesn't answer a press
+     * behind a shut lid, and that wake would swallow the open that follows it. */
+    if (suspend->resume_in_flight && event->value == 1) {
+        queue_lid_suspend(suspend);
+        trace_suspend("lid", "close", "queued", "queued", &snapshot);
     } else if (event->value == 1) {
         (void)run_suspend("lid", "close", "suspend", &snapshot);
     } else if (event->value == 0) {
@@ -1551,6 +1566,8 @@ static int process_source(struct input_source *source, int source_index,
         bytes = sys_read(source->fd, events, sizeof(events));
         if (bytes <= 0) break;
         count = (int)(bytes / (long)sizeof(events[0]));
+        /* Standby lets Menu up when the lid or Power comes. That is no tap. */
+        if (source_index >= SOURCE_POWER) state->menu_alone = 0;
         for (index = 0; index < count; index++) {
             if (source_index == SOURCE_GAMEPAD)
                 handle_gamepad(&events[index], state);
@@ -1626,7 +1643,7 @@ static void process_boot_lid(const struct input_source *sources,
         !(switches >> SW_LID & 1U))
         return;
     if (suspend->resume_in_flight) {
-        queue_lid_suspend(suspend, 1);
+        queue_lid_suspend(suspend);
         return;
     }
     capture_suspend_trace(&snapshot, 0, path_exists(POWER_SUSPEND_ACTIVE));

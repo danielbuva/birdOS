@@ -19,9 +19,10 @@ other: Y can move it and take it off.
 
 `python3 -B replay.py --runs 300 --seed 1` presses random buttons in the
 real menu, `launcher/bird-launcher.c`, with random tile files, a card that
-now and then refuses a write, and tiles whose game has gone. After each press it
+now and then refuses a write, tiles whose game has gone, and a third of the time a Home made from the
+card's games or systems. After each press it
 asks the model for the same order, the same file, the same page and the same
-lit row. 800 of 800 runs of 14 presses agree.
+lit row. 900 of 900 runs of 14 presses agree. With the made Home left in place after a change, a fifth are refused.
 
 It found one fault, now repaired: Y did nothing on a tile whose game or
 system had gone, so nobody could take it off. The page behind Y knew such a
@@ -34,6 +35,7 @@ without the button.
 The model takes the destination from the look and an item's address from
 the catalog. It skips drawing, file parsing, label changes, early startup
 caches, the other choices on Add to and edits to Favorites or collections.
+What a made Home holds, and the note for the first picture, are left out too.
 `can_save` includes the space for the text and the result of writing the file.
 
 ## Run it

@@ -41,11 +41,11 @@ for switch, ready, side, names in (("0", "0", "system", []), ("1", "0", "system"
 guard = compose[compose.index("case $mesa_repairs$mesa_few$mesa_counted$mesa_ready in"):]
 guard = guard[:guard.index("esac") + 4]
 passed = [f"{n:04b}" for n in range(16) if not subprocess.run(["bash", "-euc", "mesa_repairs=$1 mesa_few=$2 mesa_counted=$3 mesa_ready=$4\n" + guard, "guard", *f"{n:04b}"], stderr=subprocess.DEVNULL).returncode]
-assert passed == ["0000", "1110", "1111"], passed
+assert passed == ["0000", "1000", "1111"], passed
 # The lists of programs: what the core reads at a game's start, numbers and nothing else.
 lines = (SYSTEM / "n64-programs/gliden64.keys").read_text().splitlines()
 assert lines[0] == "0x00000005" and int(lines[2], 16) == len(lines) - 3 == len(set(lines[3:]))
-assert all(re.fullmatch(r"0x[13][0-9a-f]{15}", x) for x in lines[3:])
+assert all(re.fullmatch(r"0x[23][0-9a-f]{15}", x) for x in lines[3:])
 lines = (SYSTEM / "n64-programs/gln64.keys").read_text().splitlines()
 assert lines[0] == "gliden64-combiner-keys 00000002" and len(set(lines)) == len(lines)
 assert all(re.fullmatch(r"00[0-9a-f]{14} [0-9a-f]", x) for x in lines[1:])

@@ -4,7 +4,16 @@
  * and draw menu_marks its own way. Part of bird-launcher.c. Nothing is read
  * before the first frame: the marks are looked at when the battery is. */
 
-#define MARK_WIFI 1U /* joined to a network */
+/* The bits of menu_marks. All clear is the bar as it comes: the battery as an
+ * icon and a percent, and no mark. */
+#define MARK_WIFI 1U      /* joined to a network */
+#define MARK_BLUETOOTH 2U /* on */
+#define MARK_NO_ICON 4U   /* Settings, Top bar: the battery without its icon */
+#define MARK_NO_PERCENT 8U
+#define MARK_NO_CLOCK 16U  /* only looks that show one have the row */
+
+#define BAR_LOW_PERCENT 15 /* a hidden battery shows again from here down */
+#define BLUETOOTH_PATH "/sys/class/bluetooth/hci0"
 
 #define WIFI_LINK_PATH "/sys/class/net/wlan0/operstate"
 #define WIFI_SWITCH_PATH "/storage/bird-data/Bird/state/wifi-on"
@@ -14,8 +23,28 @@
 #define WIFI_IS_UP 2
 
 static void rectangle(int x, int y, int width, int height, u32 value);
+static u32 read_setting(u32 index);
 static u32 menu_marks;
 static __attribute__((unused)) u32 displayed_marks;
+/* A look draws with its own, which may go to a picture of its own. */
+typedef void (*bar_fill_fn)(int x, int y, int width, int height, u32 value);
+
+static __attribute__((unused)) int bar_battery_low(void) {
+    return battery_percent >= 0 && battery_percent <= BAR_LOW_PERCENT && charging_state != 1;
+}
+static __attribute__((unused)) int bar_battery_icon(void) {
+    return !(menu_marks & MARK_NO_ICON) || bar_battery_low();
+}
+static __attribute__((unused)) int bar_battery_percent(void) {
+    return !(menu_marks & MARK_NO_PERCENT) || bar_battery_low();
+}
+/* For a look whose battery is one thing only: hidden or not. */
+static __attribute__((unused)) int bar_battery(void) { return bar_battery_icon() || bar_battery_percent(); }
+/* How wide the marks come out, for a look that draws a frame around them. */
+static __attribute__((unused)) int bar_marks_wide(void) {
+    return !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+}
+static __attribute__((unused)) int bar_clock(void) { return !(menu_marks & MARK_NO_CLOCK); }
 
 static __attribute__((noinline, minsize)) int wifi_joined(void) {
     char value[2] = {0, 0};
@@ -36,16 +65,111 @@ static __attribute__((noinline, minsize)) int wifi_link_state(void) {
     return WIFI_IS_WAITING;
 }
 
-/* One open, taken when the battery is read. */
+/* A few opens, taken when the battery is read and when a setting changes. A
+ * hidden mark is not looked for. */
 static __attribute__((noinline, minsize)) void read_menu_marks(void) {
-    menu_marks = wifi_joined() ? MARK_WIFI : 0U;
+    /* bar-battery's choices: both, percent, icon, hidden. */
+    static const u8 battery[4] = {0U, MARK_NO_ICON, MARK_NO_PERCENT, MARK_NO_ICON | MARK_NO_PERCENT};
+    u32 marks = battery[read_setting(SETTING_BAR_BATTERY) & 3U];
+    long fd;
+    if (!read_setting(SETTING_BAR_WIFI) && wifi_joined()) marks |= MARK_WIFI;
+    if (read_setting(SETTING_BAR_CLOCK)) marks |= MARK_NO_CLOCK;
+    if (!read_setting(SETTING_BAR_BLUETOOTH)) {
+        fd = fixed_open(BLUETOOTH_PATH, O_RDONLY | O_CLOEXEC);
+        if (fd >= 0) {
+            sys_close((int)fd);
+            marks |= MARK_BLUETOOTH;
+        }
+    }
+    menu_marks = marks;
+}
+
+/* The marks, ending at right, 18 high from y. Returns where they begin. */
+static __attribute__((noinline, minsize, unused)) int draw_bar_marks(bar_fill_fn fill, int right, int y, u32 colour) {
+    if (menu_marks & MARK_WIFI) {
+        /* The fan, in cells of two pixels: the dot is 0, the arcs 1 to 3. No
+         * signal strength: the kernel holds a lock for it while it connects. */
+        static const char fan[7][11] = {"  333333  ", "33      33", "   2222   ", "  22  22  ",
+                                        "    11    ", "    00    ", "    00    "};
+        right -= 20;
+        for (int row = 0; row < 7; row++)
+            for (int cell = 0; cell < 10; cell++)
+                if (fan[row][cell] != ' ')
+                    fill(right + cell * 2, y + 2 + row * 2, 2, 2, colour);
+        right -= 8;
+    }
+    if (menu_marks & MARK_BLUETOOTH) {
+        /* The rune: a stem, and two points to its right that cross to the left. */
+        right -= 10;
+        fill(right + 4, y, 2, 18, colour);
+        for (int step = 0; step < 4; step++) {
+            fill(right + 6 + (step < 2 ? step : 3 - step) * 2, y + 1 + step * 2, 2, 2, colour);
+            fill(right + 6 + (step < 2 ? step : 3 - step) * 2, y + 9 + step * 2, 2, 2, colour);
+        }
+        for (int step = 0; step < 2; step++) {
+            fill(right + step * 2, y + 5 + step * 2, 2, 2, colour);
+            fill(right + step * 2, y + 11 - step * 2, 2, 2, colour);
+        }
+        right -= 8;
+    }
+    return right;
 }
 
 #ifndef LOOK_DRAWS_MARKS
 /* The marks end at right, and sit on the battery's baseline. */
+/* The same marks, smooth, for a look whose text is smooth: the shapes are made
+ * beforehand (tools/mark-icons.py), so a look only blends them. put lays one
+ * mask of wide by high points, 0 to 15, at x, y. */
+#include "bird-mark-icons.generated.h"
+typedef void (*bar_put_fn)(int x, int y, const u8 *mask, int wide, int high, u32 colour);
+
+/* put for a look that can lay one point: dot sees x, y, colour and share, 1 to 256. */
+#define BAR_PUT(name, dot) \
+    static void name(int left, int top, const u8 *mask, int wide, int high, u32 colour) { \
+        for (int row = 0; row < high; row++) \
+            for (int column = 0; column < wide; column++) { \
+                u32 share = mask[row * wide + column] * 17U; \
+                int x = left + column, y = top + row; \
+                share += share >> 7; \
+                if (share) dot; \
+            } \
+    }
+
+/* One row of a mask over pixels, for a look that draws from a list. */
+static inline __attribute__((unused)) void bar_blend_row(u32 *to, const u8 *mask, int count, u32 colour) {
+    for (int at = 0; at < count; at++) {
+        u32 share = mask[at] * 17U;
+        if (!share) continue;
+        share += share >> 7;
+        u32 keep = 256U - share;
+        u32 rb = ((to[at] & 0xff00ffU) * keep + (colour & 0xff00ffU) * share) >> 8;
+        u32 g = ((to[at] & 0x00ff00U) * keep + (colour & 0x00ff00U) * share) >> 8;
+        to[at] = (to[at] & 0xff000000U) | (rb & 0xff00ffU) | (g & 0x00ff00U);
+    }
+}
+
+/* As draw_bar_marks: ends at right, y is the top of an 18 point row, and what
+ * each mark takes of the line is the same. style: BAR_REGULAR, BAR_BOLD, or
+ * BAR_LARGE for large text, which takes a little more. */
+static __attribute__((noinline, unused)) int draw_bar_smooth(bar_put_fn put, int right, int y,
+                                                             u32 colour, u32 style) {
+    int wide = bar_icons[style].wide, high = bar_icons[style].high;
+    int narrow = bar_icons[style].narrow;
+    y -= (high - 18) / 2;
+    if (menu_marks & MARK_WIFI) {
+        right -= wide;
+        put(right, y, bar_icons[style].fan, wide, high, colour);
+        right -= 8;
+    }
+    if (menu_marks & MARK_BLUETOOTH) {
+        right -= narrow;
+        put(right, y, bar_icons[style].rune, narrow, high, colour);
+        right -= 8;
+    }
+    return right;
+}
+
 static __attribute__((noinline, minsize)) void draw_menu_marks(int right, int y, u32 colour) {
-    if (menu_marks & MARK_WIFI)
-        for (int bar = 0; bar < 3; bar++)
-            rectangle(right - 16 + bar * 6, y + 12 - bar * 6, 4, 6 + bar * 6, colour);
+    (void)draw_bar_marks(rectangle, right, y - 2, colour); /* y: the battery's body */
 }
 #endif

@@ -74,6 +74,7 @@ part	core-wasm4
 part	core-x1
 part	core-yabasanshiro
 part	ds
+part	dsperate
 part	koreader
 part	mpv
 part	openbor
@@ -101,6 +102,7 @@ row	create-writing
 row	manage-appearance
 row	manage-appearance-clips	the row is gone; nothing is released, so at most a hidden row shows again
 row	manage-appearance-haptics	moved to manage-screen-haptics; nothing is released, so at most a hidden row shows again
+row	manage-appearance-home
 row	manage-appearance-picture
 row	manage-appearance-pictures
 row	manage-appearance-saver
@@ -116,6 +118,11 @@ row	manage-appearance-tiles-6	home-tiles is unchanged; Home tiles is now arrange
 row	manage-appearance-tiles-7	home-tiles is unchanged; Home tiles is now arranged on Home itself
 row	manage-appearance-tiles-8	home-tiles is unchanged; Home tiles is now arranged on Home itself
 row	manage-appearance-tiles-9	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-topbar
+row	manage-appearance-topbar-battery
+row	manage-appearance-topbar-bluetooth
+row	manage-appearance-topbar-clock
+row	manage-appearance-topbar-wifi
 row	manage-applications
 row	manage-applications-emulators
 row	manage-battery
@@ -171,6 +178,9 @@ row	manage-screen
 row	manage-screen-brightness
 row	manage-screen-dimming
 row	manage-screen-haptics
+row	manage-screen-keepplaying
+row	manage-screen-lid
+row	manage-screen-pip
 row	manage-screen-sound
 row	manage-screen-step
 row	manage-screen-step-brightness
@@ -214,6 +224,12 @@ setting	auto-sleep 0
 setting	auto-sleep 10
 setting	auto-sleep 30
 setting	auto-sleep 5
+setting	bar-battery icon
+setting	bar-battery off
+setting	bar-battery percent
+setting	bar-bluetooth off
+setting	bar-clock off
+setting	bar-wifi off
 setting	brightness-step 10
 setting	brightness-step 2
 setting	button-layout dreamcast
@@ -230,6 +246,9 @@ setting	game-language off
 setting	haptics light
 setting	haptics medium
 setting	haptics strong
+setting	home-style games
+setting	home-style systems
+setting	keep-playing off
 setting	language de
 setting	language es
 setting	language fr
@@ -239,6 +258,7 @@ setting	language ko
 setting	language pt
 setting	language ru
 setting	language zh
+setting	lid-sound off
 setting	lock-mode kids
 setting	low-light 10
 setting	low-light 15
@@ -262,6 +282,7 @@ setting	pictures behind
 setting	pictures off
 setting	pictures rows
 setting	pictures video
+setting	pip off
 setting	plug-in off
 setting	plug-in on
 setting	power-mode performance

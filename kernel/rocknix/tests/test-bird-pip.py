@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""The video window's player (tools/pip/bird-pip.c, docs/PIP.md) with the real
+MPV library: a generated video with subtitles, buttons written into a pipe, and
+the shared file read as the game's program reads it."""
+import os
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+PIP, KIT = ROOT / "tools/pip", ROOT / "apps/kit"
+BAR, PX = 720 * 52, 400 * 300
+HEAD = struct.Struct("<IiIIiiiiiiiii")
+NAMES = "magic pid seq front x y w h focus covered game_sound leaving bar_y".split()
+A, B, X, Y, L1, R1, UP, DOWN, LEFT, RIGHT, MENU = 305, 304, 308, 307, 310, 311, 544, 545, 546, 547, 316
+
+cc = os.environ.get("CC") or shutil.which("cc")
+if not cc or not shutil.which("ffmpeg"):
+    print("SKIP: no C compiler or ffmpeg")
+    sys.exit(77)
+if subprocess.run([cc, "-E", "-"], input="#include <mpv/render.h>\n", text=True,
+                  capture_output=True).returncode:
+    print("SKIP: no MPV headers (libmpv-dev)")
+    sys.exit(77)
+
+
+def until(holds, what, seconds=10):
+    end = time.monotonic() + seconds
+    while not holds():
+        if time.monotonic() > end:
+            raise AssertionError(what)
+        time.sleep(0.02)
+
+
+with tempfile.TemporaryDirectory(prefix="bird-pip-") as temporary:
+    top = Path(temporary)
+    paths = {"BIRD_PIP_FILE": top / "pip", "BIRD_PIP_PLACE": top / "place", "BIRD_PIP_INPUT": top / "pad",
+             "BIRD_PIP_RECENT": top / "recent.txt"}
+    program = top / "bird-pip"
+    subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror",
+                    *[f'-D{name}="{path}"' for name, path in paths.items()],
+                    f"-I{ROOT}/tools/system", f"-I{KIT}", "-o", str(program), str(PIP / "bird-pip.c"),
+                    str(KIT / "bird-kit.c"), str(KIT / "qrcodegen.c"), "-lmpv", "-lm"], check=True)
+
+    # Black with a line of subtitles: anything bright in the window is the subtitle.
+    video = top / "film one.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=640x360:r=30:d=120",
+                    "-c:v", "libx264", "-preset", "ultrafast", str(video)], check=True)
+    (top / "film one.srt").write_text("1\n00:00:00,000 --> 00:02:00,000\nSUBTITLES SURVIVE\n")
+    # The log of launches: the video watched last, then games.
+    (top / "recent.txt").write_text(f"/gone/old.mkv\n{video}\n/storage/roms/GB/a.gb\napp:clock\n")
+
+    os.mkfifo(top / "pad")
+    pad = os.open(top / "pad", os.O_RDWR)
+    environment = dict(os.environ, KIT_PAD="/dev/null", KIT_FB="/dev/null", HOME=str(top))
+
+    def read():
+        try:
+            data = paths["BIRD_PIP_FILE"].read_bytes()
+        except FileNotFoundError:
+            return {}, b""
+        return dict(zip(NAMES, HEAD.unpack_from(data))), data
+
+    def shared():
+        return read()[0]
+
+    def poke(name, value):
+        with open(paths["BIRD_PIP_FILE"], "r+b") as file:
+            file.seek(NAMES.index(name) * 4)
+            file.write(struct.pack("<i", value))
+
+    def bright():
+        """Pixels of the window that are far from black."""
+        s, data = read()
+        start = HEAD.size + BAR * 2 + s["front"] * PX * 2
+        pixels = memoryview(data)[start:start + s["w"] * s["h"] * 2].cast("H")
+        return sum(1 for p in pixels if (p >> 12) > 9 and (p >> 8 & 15) > 9)
+
+    def event(kind, code, value):
+        os.write(pad, struct.pack("qqHHi", 0, 0, kind, code, value))
+
+    def press(code):
+        event(1, code, 1)
+        time.sleep(0.03)
+        event(1, code, 0)
+        time.sleep(0.15)
+
+    def still(seconds=0.6):
+        time.sleep(0.3)
+        before = shared()["seq"]
+        time.sleep(seconds)
+        return shared()["seq"] == before
+
+    # No file named: the last video in the log.
+    player = subprocess.Popen([str(program)], env=environment, stderr=subprocess.DEVNULL)
+    until(lambda: shared().get("w"), "no picture")
+    s = shared()
+    assert (s["w"], s["h"], s["x"], s["y"]) == (300, 168, 409, 11), s
+    until(lambda: bright() > 100, "no subtitle in the window")
+    assert bright() < 300 * 168 // 3, "the window is not black around its subtitle"
+    # A second one leaves at once: one window at a time.
+    assert subprocess.run([str(program)], env=environment, timeout=5).returncode == 0 and shared()["pid"] == player.pid
+
+    # Without the buttons, presses are the game's.
+    press(R1)
+    assert shared()["w"] == 300
+
+    # Menu + A: the game's program sets focus while the two are still held.
+    event(1, MENU, 1)
+    event(1, A, 1)
+    poke("focus", 1)
+    time.sleep(0.3)
+    event(1, A, 0)
+    event(1, MENU, 0)
+    time.sleep(0.3)
+    press(R1)
+    until(lambda: shared()["w"] == 400 and bright() > 100, "R1 did not make it bigger")
+    assert (shared()["h"], shared()["x"], shared()["y"]) == (224, 309, 11), shared()
+    press(L1)
+    press(L1)
+    until(lambda: shared()["w"] == 220, "L1 did not make it smaller")
+    until(lambda: bright() > 60, "no subtitle in the small window")
+    press(DOWN)
+    press(LEFT)
+    assert (shared()["x"], shared()["y"], shared()["bar_y"]) == (11, 480 - 122 - 11, 4), shared()
+    press(UP)
+    assert (shared()["y"], shared()["bar_y"]) == (11, 424), shared()
+    # The left stick moves it as far as it is pushed; a slight touch does nothing.
+    event(3, 0, 4000)
+    time.sleep(0.3)
+    assert shared()["x"] == 11
+    event(3, 0, 32767)
+    time.sleep(0.25)
+    event(3, 0, 0)
+    time.sleep(0.1)
+    moved = shared()["x"]
+    assert 60 < moved < 300, moved
+    event(3, 1, 20000)
+    time.sleep(0.25)
+    event(3, 1, 0)
+    time.sleep(0.1)
+    assert shared()["y"] > 20 and shared()["x"] == moved, shared()
+    press(RIGHT)
+    assert shared()["x"] == 720 - 220 - 11
+    press(Y)
+    assert shared()["game_sound"] == 1
+    press(A)
+    assert still(), "A did not pause"
+    press(A)
+    assert not still(), "A did not play again"
+    # Back only once nothing is held.
+    event(1, B, 1)
+    time.sleep(0.2)
+    assert shared()["focus"] == 1
+    event(1, B, 0)
+    until(lambda: shared()["focus"] == 0, "B did not give the buttons back")
+    assert (top / "place").read_text().split()[0] == "0"
+
+    # The in-game menu covers the game: the video waits for it.
+    poke("covered", 1)
+    assert still(), "the video went on under the menu"
+    poke("covered", 0)
+    assert not still(), "the video did not go on"
+    # A shut lid pauses it too.
+    event(5, 0, 1)
+    assert still(), "the video went on behind a shut lid"
+    event(5, 0, 0)
+    assert not still()
+
+    # X closes it, and the window is where it was the next time.
+    place = (shared()["x"], shared()["y"], shared()["w"])
+    poke("focus", 1)
+    time.sleep(0.3)
+    press(X)
+    player.wait(10)
+    assert player.returncode == 0 and not paths["BIRD_PIP_FILE"].exists()
+    player = subprocess.Popen([str(program), str(video)], env=environment, stderr=subprocess.DEVNULL)
+    until(lambda: shared().get("w"), "no picture the second time")
+    assert (shared()["x"], shared()["y"], shared()["w"]) == place, (shared(), place)
+    player.send_signal(signal.SIGTERM)
+    player.wait(10)
+    assert player.returncode == 0 and not paths["BIRD_PIP_FILE"].exists()
+
+    # The game ends without closing the window: the player goes with it.
+    subprocess.run(["sh", "-c", f'"{program}" 2>/dev/null & sleep 1.5'], env=environment, check=True)
+    until(lambda: not paths["BIRD_PIP_FILE"].exists(), "the player outlived its game")
+
+    # Nothing to play, or a broken file: it says so and leaves nothing behind.
+    (top / "bad.mp4").write_text("not a video")
+    bad = subprocess.run([str(program), str(top / "bad.mp4")], env=environment, timeout=20,
+                         stderr=subprocess.DEVNULL)
+    assert not paths["BIRD_PIP_FILE"].exists(), bad
+    (top / "recent.txt").write_text("/storage/roms/GB/a.gb\n")
+    assert subprocess.run([str(program)], env=environment, timeout=5).returncode == 1
+
+print("ok")

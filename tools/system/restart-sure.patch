@@ -1,0 +1,17 @@
+Linux restarts the chip itself, before the firmware. The firmware in loader fe50103b (B, C, every new card) sets the
+watchdog to 0.5 s but does not start its count again: once the watchdog has been used in that start, the count may
+already be past 0.5 s, and the chip never restarts (A 2026-12-23, C 2026-12-26). Linux's own way starts the count again.
+birdOS, GPL-2.0.
+
+--- a/drivers/watchdog/sunxi_wdt.c
++++ b/drivers/watchdog/sunxi_wdt.c
+@@ -282,7 +282,8 @@
+ 
+ 	watchdog_init_timeout(&sunxi_wdt->wdt_dev, timeout, dev);
+ 	watchdog_set_nowayout(&sunxi_wdt->wdt_dev, nowayout);
+-	watchdog_set_restart_priority(&sunxi_wdt->wdt_dev, 128);
++	/* Before the firmware's (129), which can miss (birdOS, docs/POWER_OFF.md) */
++	watchdog_set_restart_priority(&sunxi_wdt->wdt_dev, 200);
+ 
+ 	watchdog_set_drvdata(&sunxi_wdt->wdt_dev, sunxi_wdt);
+ 

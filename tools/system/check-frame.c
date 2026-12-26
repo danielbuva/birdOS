@@ -12,6 +12,8 @@
 
 static char choices[512];
 #define BIRD_FRAME_CHOICES choices
+static char pip_file[520];
+#define BIRD_PIP_FILE pip_file
 #include "bird-frame.h"
 #include "bird-menu-plane.h"
 
@@ -140,6 +142,8 @@ static void reset(const char *text)
    bird_frame_close();
    memset(&bird_frame, 0, sizeof(bird_frame));
    bird_frame.fd = -1;
+   bird_pip_unmap(bird_pip.map);
+   memset(&bird_pip, 0, sizeof(bird_pip));
    memset(&fake, 0, sizeof(fake));
    remove(choices);
    if (text)
@@ -196,6 +200,7 @@ int main(int argc, char **argv)
 {
    const char *tmp = getenv("TMPDIR");
    snprintf(choices, sizeof(choices), "%s/bird-frame-check.%d", tmp ? tmp : "/tmp", (int)getpid());
+   snprintf(pip_file, sizeof(pip_file), "%s.pip", choices);
 
    /* The narrowest line wins, each half on its own; junk changes nothing. */
    const char *lines = "slate scanlines *\nshell - GB\n- off GB/Tetris (World).gb\n"
@@ -389,5 +394,72 @@ int main(int argc, char **argv)
    }
    remove(choices);
    puts("PASS frame and effect: choices, drawing and the plane on a pretend display");
+   /* The video window (docs/PIP.md): a player's file in memory, over a game
+    * with and without a frame. */
+   for (int framed = 0; framed < 2; framed++)
+   {
+      const struct bird_box guest = {0};
+      struct bird_pip_shared *p;
+      (void)guest;
+      reset(framed ? "shell off *\n" : NULL);
+      bird_frame_read("/storage/roms/GB/a.gb");
+      CHECK((p = bird_pip_map(true)));
+      memset(p, 0, sizeof(*p));
+      p->magic = BIRD_PIP_MAGIC;
+      p->pid = getpid();
+      p->x = 409, p->y = 11, p->w = 300, p->h = 168, p->bar_y = 424;
+      for (int i = 0; i < BIRD_PIP_MAX_W * BIRD_PIP_MAX_H; i++)
+         p->px[0][i] = 0xf00f, p->px[1][i] = 0x0f0f;
+      for (int i = 0; i < BIRD_PIP_BAR_W * BIRD_PIP_BAR_H; i++)
+         p->bar[i] = 0xfffe;
+      /* Nobody asked for a window: a game without a frame looks for none. */
+      if (!framed)
+      {
+         bird_frame_step_at(card, CRTC, &gb, false);
+         CHECK(!fake.sets && !bird_pip.looks);
+      }
+      bird_pip_wake();
+      bird_frame_step_at(card, CRTC, &gb, false);
+      CHECK(fake.on && at(409, 11) == 0xf00f && at(708, 178) == 0xf00f && at(406, 8) == 0x000f);
+      if (framed)
+         CHECK(fake.w == 720 && fake.h == 480);
+      else
+         CHECK(fake.x == 406 && fake.y == 8 && fake.w == 306 && fake.h == 174 && at(0, 0) == 0);
+      /* The video's next picture changes its box and asks nothing of the kernel. */
+      unsigned sets = fake.sets;
+      p->front = 1, p->seq++;
+      bird_frame_step_at(card, CRTC, &gb, false);
+      CHECK(at(409, 11) == 0x0f0f && fake.sets == sets);
+      /* Moved: the old place is clear, or the frame's again. */
+      p->x = 11, p->seq++;
+      bird_frame_step_at(card, CRTC, &gb, false);
+      CHECK(at(11, 11) == 0x0f0f && at(700, 100) != 0x0f0f && at(700, 11) != 0x000f);
+      if (!framed)
+         CHECK(at(700, 100) == 0 && fake.x == 8);
+      /* With the buttons: a yellow edge, the help lines, the game behind darkened. */
+      p->focus = 1, p->seq++;
+      bird_frame_step_at(card, CRTC, &gb, false);
+      CHECK(fake.x == 0 && fake.y == 0 && fake.w == 720 && fake.h == 480);
+      CHECK(at(8, 8) == bird_frame_pixel(0xffcc33, 15) && at(360, 430) == 0xfffe);
+      CHECK(at(360, 240) == bird_frame_pixel(0, 8));
+      p->focus = 0, p->seq++;
+      bird_frame_step_at(card, CRTC, &gb, false);
+      CHECK(at(8, 8) == 0x000f && at(360, 240) == 0 && at(360, 430) != 0xfffe);
+      /* Numbers that would leave the panel or the file's buffer show nothing. */
+      p->w = 500, p->seq++;
+      bird_frame_step_at(card, CRTC, &gb, false);
+      CHECK(at(11, 11) != 0x0f0f && fake.on == (framed != 0));
+      p->w = 300, p->seq++;
+      bird_frame_step_at(card, CRTC, &gb, false);
+      CHECK(at(11, 11) == 0x0f0f && fake.on);
+      /* It closes. */
+      p->leaving = 1;
+      bird_frame_step_at(card, CRTC, &gb, false);
+      CHECK(at(11, 11) != 0x0f0f && fake.on == (framed != 0));
+      bird_pip_unmap(p);
+   }
+   reset(NULL);
+   remove(pip_file);
+
    return 0;
 }

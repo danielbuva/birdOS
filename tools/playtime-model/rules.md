@@ -47,6 +47,7 @@ Each row has one [Blood example](model_tests.blood) with the same number.
 | P24 | The calendar splits awake seconds at local midnight. A game that spans two dates still has one start. | [playtime.c][play] `date_of`, `account`, `awake`, `add_boot` |
 | P25 | Playtime adds the running boot in memory. It remembers the IDs of finished boots added to saved totals and skips those IDs on the next read. | [playtime.c][play] `collect`, `add_finished`, `folded`, `fold` |
 | P26 | A clock of exactly January 1, 2026 UTC is the first one believed. An event that writes no line adds no time. | [playtime.c][play] `add_boot`, `read_now` |
+| P27 | A line written while Playtime shortens the journal is kept once, also when its writer opened the old journal before the swap and writes after it. | [playtime.c][play] `fold`, `late_lines`<br>[supervisor.sh][supervisor] `play_note` |
 
 [supervisor]: ../../kernel/rocknix/stock-root/supervisor.sh
 [plog]: ../../launcher/bird-playlog.h

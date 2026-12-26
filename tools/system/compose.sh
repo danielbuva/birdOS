@@ -63,9 +63,9 @@ if [[ $mesa_ready = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/mesa-ready.patch)
 fi
 # Only sets of the four switches whose very driver has passed the picture tests on a handheld or is today's. The
-# counts were taken with the repairs and mesa_few in the source, so without one of these they no longer fit.
+# counts were taken with all four in the source, so without one of them they no longer fit.
 case $mesa_repairs$mesa_few$mesa_counted$mesa_ready in
-    0000|1110|1111) ;;
+    0000|1000|1111) ;;
     *) echo "This set of graphics driver switches was never tested together" >&2; exit 1 ;;
 esac
 if [[ $1 == port-libs ]]; then

@@ -156,6 +156,7 @@ run() {
 		BIRD_UPTIME_PATH="$CASE/uptime" \
 		BIRD_WIFI_WANTED="$CASE/wifi-on" \
 		BIRD_SYS_CLASS_NET="$CASE/sys-net" \
+		BIRD_IPV6_PATH=/dev/null \
 		BIRD_SDIO_BUS="$CASE/sdio" \
 		BIRD_MMC_DRIVER="$CASE/mmc-driver" \
 		BIRD_TIMEOUT_PROGRAM="$TIMEOUT_PROGRAM" \
@@ -525,6 +526,34 @@ mkdir -p "$TMP/kept-both/state"
 : >"$TMP/kept-both/wifi-off"
 run kept-both ready 0 wifi-start kept
 [ ! -s "$TMP/kept-both/state/systemctl" ] || fail 'off wins over a left switch'
+
+mkdir -p "$TMP/want/state"
+: >"$TMP/want/wifi-off"
+run want ready 0 want
+[ -e "$TMP/want/wifi-on" ] && [ ! -e "$TMP/want/wifi-off" ] && [ ! -s "$TMP/want/state/systemctl" ] ||
+	fail 'want switches Wi-Fi on and starts nothing'
+
+# A job's keeper is killed and never says "stop job": the radio still goes down.
+mkdir -p "$TMP/keeper-dies/state" "$TMP/keeper-dies/wifi-jobs"
+flock "$TMP/keeper-dies/wifi-jobs/watch" sleep 30 &
+KEEPER=$!
+until ! flock -n "$TMP/keeper-dies/wifi-jobs/watch" true; do sleep 0.02; done
+BIRD_NETWORK_FOR=keeper run keeper-dies ready 69 start
+! grep -q '^stop ' "$TMP/keeper-dies/state/systemctl" || fail 'the radio stays while the keeper lives'
+pkill -P "$KEEPER" || :
+kill "$KEEPER" 2>/dev/null || :
+for _ in $(seq 1 200); do
+	! grep -q '^stop .*NetworkManager' "$TMP/keeper-dies/state/systemctl" || break
+	sleep 0.05
+done
+grep -q '^stop .*NetworkManager' "$TMP/keeper-dies/state/systemctl" ||
+	{ tail -30 "$TMP/keeper-dies/network.log" >&2; fail 'a killed keeper leaves no radio on'; }
+! grep -q 'step=turn status=1' "$TMP/keeper-dies/network.log" || fail 'the watcher holds no lock'
+# Its stop, against services that never stop here, ends in its own time.
+for _ in $(seq 1 200); do
+	! grep -q 'Bird network release unresolved\|Bird network release kept' "$TMP/keeper-dies/network.log" || break
+	sleep 0.05
+done
 
 mkdir -p "$TMP/connect-gone/conn"
 cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/connect-gone/conn/"

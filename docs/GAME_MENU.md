@@ -18,6 +18,7 @@ everything the emulator's menu had, and what birdOS adds: song, guide, notes, th
 | Menu + R3, Menu + L3, Menu + D-pad | [Zoom](ZOOM.md) in, out, and moves the zoomed picture |
 | Menu + X | [The D-pad as the left stick](DPAD_STICK.md), and back. In no build yet: until then it opens RetroArch's menu |
 | Menu + Select, Start, volume, L1, R1, L2, R2, A | As before: other game, quit, brightness, load, save, rewind, faster, pause |
+| Menu + A with a video window open | Gives the buttons to the [video](PIP.md) and back |
 
 While the menu is open, Menu closes it on its press. Volume then still means brightness, and Select + Start still
 ends the game: both repaired after the first round on C, in no build yet (20 changes the volume, and only closes the menu).
@@ -69,6 +70,11 @@ PSP and DS open their emulator's own menu, and B there still goes back to the ga
 
 **Asleep, a press does nothing.** Standby takes the buttons from everybody, but it can't take them from this menu,
 which has them alone. So the kit drops what arrives while `/run/bird/standby.state` exists.
+
+## Music
+
+While something [plays on](MUSIC.md) the menu adds pause or play, next, its volume and what it does in games
+(quieter, as loud, or pause). While locked the last of these is left out.
 
 ## Adding a row
 
@@ -125,7 +131,7 @@ They run under `bird-kiosk`, which is the second host, with the same menu progra
 
 The Show stats row, Keep this song and undo are RetroArch's only.
 
-DSperate, the open emulator for DS (in no build), draws to the panel
+DSperate, the open emulator for DS (an optional part), draws to the panel
 itself, so it is a host of its own ([`bird_host.c`](../tools/dsperate/bird_host.c)): save, load, restart, all settings.
 
 ## Tested

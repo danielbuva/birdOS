@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Familiar as a look (launcher/bird-look.h). */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "familiar"
 #define LOOK_CODE "familiar/familiar.h"
 /* Up and Down step a row of cards on the systems page, where Left and Right are

@@ -552,6 +552,7 @@ static __attribute__((noinline, minsize)) void show_wallpaper(int what) {
     load_launcher_palette(&palette);
     move_wallpaper(what);
     footer_background_captured = 1;
+    note_above = 1U; /* both bands of a note are put back, long note or not */
     redraw_pending_status_region(&palette);
     redraw_help_region(&palette);
 }

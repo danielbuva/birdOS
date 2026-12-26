@@ -38,6 +38,7 @@ def link_script(at):
     stub = 'echo "${0##*/} $*" >>"%s"\n' % calls
     for name in ("systemctl", "rfkill", "network"):
         program(at/name, stub)
+    program(at/"systemctl", stub + '[ "$1" != is-active ] || [ -e "%s" ]\n' % (at/"nm"))
     program(at/"udhcpd", stub + "exec sleep 30\n")
     program(at/"iwctl", stub + 'case "$*" in\n"device list") echo "  wlan0  station" ;;\n'
             '*get-networks*) [ ! -e "%s" ] || echo "  birdOS-link  psk" ;;\n*connect*) [ -e "%s" ] ;;\nesac\n'
@@ -58,7 +59,8 @@ def link_script(at):
            "BIRD_SAVES_RUN": str(at/"claims"),
            "BIRD_PSP_CONFIG": str(at/"ppsspp.ini"), "BIRD_LINK_GRACE": "0",
            "BIRD_LINKD_PROGRAM": str(at/"btlink"), "BIRD_BLUETOOTH_PROGRAM": str(at/"bluetooth"),
-           "BIRD_SYS_CLASS_BLUETOOTH": str(at/"bt"), "BIRD_LINK_BT_MARK": str(at/"bt-mark")}
+           "BIRD_SYS_CLASS_BLUETOOTH": str(at/"bt"), "BIRD_LINK_BT_MARK": str(at/"bt-mark"),
+           "BIRD_SETTINGS": str(at/"settings")}
 
     def link(*words):
         calls.write_text("")
@@ -70,7 +72,7 @@ def link_script(at):
     for line in ("systemctl start dbus.service iwd.service", "iwctl device wlan0 set-property Mode ap",
                  "iwctl ap wlan0 start birdOS-link birdlink-4821", "ip addr add 10.42.42.1/24 dev wlan0"):
         check(line in did, f"host did not run: {line}\n{did}")
-    check("NetworkManager" not in did, "the link started NetworkManager")
+    check("start NetworkManager" not in did and "network stop" not in did, "the link started NetworkManager")
     check((at/"flag").exists(), "iwd needs the network request flag")
 
     check(link("join", "4821")[0] == 1, "joined a network that is not there")
@@ -115,13 +117,18 @@ def link_script(at):
     # Wi-Fi switched on: the link takes the radio, and gives it back.
     link("stop")
     (at/"wifi-on").write_text("")
-    (at/"flag").write_text("")
+    (at/"nm").write_text("")
     check("network stop force" in link("host", "4821")[1], "the link's radio is not shared")
+    (at/"nm").unlink()
     code, did = link("stop")
     time.sleep(0.3)
     did = calls.read_text()
     check(code == 0 and "network stop force" in did and "network wifi-start kept" in did, f"Wi-Fi comes back: {did}")
     (at/"wifi-on").unlink()
+    (at/"nm").write_text("")        # a download's, with Wi-Fi not switched on
+    check("network stop force" in link("host", "4821")[1], "a download shares the link's radio")
+    link("stop")
+    (at/"nm").unlink()
 
     # A Wi-Fi stop still running holds the lock: the link's radio comes after it.
     link("stop")
@@ -182,6 +189,12 @@ def link_script(at):
     (at/"bt/hci0").mkdir(parents=True, exist_ok=True)
     check("bluetooth on" not in link("bt-host", "4821")[1] and "bluetooth off" not in link("stop")[1],
           "a Bluetooth that was on must stay on")
+    # Left on, but its adapter is not there yet.
+    (at/"bt/hci0").rmdir()
+    (at/"settings").write_text("controllers.bluetooth.enabled=1\n")
+    check("bluetooth on" in link("bt-host", "4821")[1] and not (at/"bt-mark").exists()
+          and "bluetooth off" not in link("stop")[1], "a Bluetooth that was left on was switched off")
+    (at/"settings").unlink()
     (at/"bt-mark").write_text("")
     check("bluetooth off" in link("tidy")[1], "a cut-off session left Bluetooth on")
 
