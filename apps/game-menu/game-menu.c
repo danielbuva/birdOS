@@ -209,16 +209,16 @@ static void own_rows(void)
     if (stick >= 0)
         add("dpad", "D-PAD", stick ? "LEFT STICK" : "BUTTONS", "k<", "MENU + X IN THE GAME DOES THE SAME");
     if (!access(MENU_CLIP_RING, F_OK))
-        add("clip", "SAVE LAST 30 SECONDS", "", "k", "AS A FILM IN WATCH");
+        add("clip", "SAVE LAST 30 SECONDS", "", "k", "SAVES A VIDEO TO WATCH");
 #if HAS_GUIDE
     bool there = *game && guide_has(game);
     if (*game)
         add("guide", there ? "GUIDE" : "DOWNLOAD GUIDE", "", "k",
-            there ? "MENU + Y OPENS IT FROM THE GAME" : "FINDS ONE OVER WI-FI");
+            there ? "PRESS MENU + Y TO OPEN IT IN GAME" : "SEARCHES ONLINE");
 #endif
 #if HAS_NOTES
     if (*game)
-        add("notes", "NOTES", "", "k", notes_has(game) ? "WHAT YOU WROTE ABOUT THIS GAME" : "");
+        add("notes", "NOTES", "", "k", notes_has(game) ? "YOUR NOTES FOR THIS GAME" : "");
 #endif
 #if HAS_PATCHES
     if (*game && patches_has(game))     /* a list or a patch is on the card */
@@ -356,7 +356,7 @@ static void draw_row(int i)
     if (*value && !ask)
         kit_text_right(right - 12, y + 5, 3, on ? KIT_ACTIVE_TEXT : KIT_QUIET, value);
     kit_text_cut(left + 12, y + 5, right - left - 24 - (ask ? 0 : kit_text_width(value, 3)), 3,
-                 text, ask ? "A AGAIN TO DO IT" : r->label);
+                 text, ask ? "PRESS A AGAIN TO CONFIRM" : r->label);
 }
 
 /* The D-pad, small: a cross, with the middle marked. */
@@ -652,7 +652,7 @@ int main(void)
             if (!strcmp(r->id, "clip")) {
                 bool ok = save_clip();
                 snprintf(rows[selected].note, sizeof(rows[selected].note), "%s",
-                         ok ? "SAVED" : "IT COULD NOT BE SAVED");
+                         ok ? "SAVED" : "COULDN'T SAVE");
                 draw_note();
                 continue;
             }
