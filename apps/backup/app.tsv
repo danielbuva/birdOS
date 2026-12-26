@@ -1,9 +1,9 @@
 birdapp	1
 id	backup
-number	3
-version	1.2
+number	4
+version	1.3
 name	Backup
-about	Copies your saves to a second SD card
+about	Back up saves to a second SD card
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/backup

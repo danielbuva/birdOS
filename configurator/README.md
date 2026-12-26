@@ -1,9 +1,9 @@
 # birdOS release configurator
 
-The [site](../site/index.html) is where a person puts their own birdOS together. No choice
-writes to a device, and a same-origin checksum is **not** a signed installer. The
-[public page](https://danielbuva.github.io/birdOS/) can differ from this checkout. See the
-separate private build and [offline update contract](../docs/OFFLINE_UPDATE.md).
+The [site](../site/index.html) is where a person puts their own birdOS together. Nothing they choose there writes
+to a handheld. A checksum served by the same site does **not** make a download a signed installer. The
+[public page](https://danielbuva.github.io/birdOS/) can differ from the copy in your checkout. Builds are made
+separately and privately, and installed as the [offline update contract](../docs/OFFLINE_UPDATE.md) describes.
 
 For switching from another CFW, the experimental [desktop migration utility](../tools/migration/README.md) separately inventories and verifies user data before a simulated restore. It does not write real media or authenticate production releases.
 

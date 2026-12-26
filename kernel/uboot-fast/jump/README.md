@@ -385,7 +385,7 @@ Median [min–max] ms, including every start. Savings use paired differences.
 
 Position medians were 54.71 and 52.86 ms (five pairs each). The interval to Linux
 includes the archive read. The harness unpacked the source files and ran
-the installed programs. See the separate RAM and guest execution checks. The extra installed member, names, paths, kernel and jump entry
+the installed programs. The extra installed member, names, paths, kernel and jump entry
 all limit extrapolation to a cold start. Keep the earlier fair 1 ms gzip
 versus zstd result separate. Do not add timings from different series.
 
@@ -461,7 +461,10 @@ raises it and starts the 16 s watchdog before anything else, and clears it
 right before Linux. No card write. The first unfinished start is followed by a
 safe start with the watchdog, the second by a safe start without it, so a
 lasting fault stops and shows instead of looping. Switching off in the middle
-of a start costs one slow start. `/chosen/bird,boot-safe` reports the count
+of a start costs one slow start. `count.patch` (after `safe`, in no loader yet) leaves the
+count to a build that says `bird.unfinished=1` and watches later starts too, for a bird-boot
+that ends the chain itself ([rule](../../../docs/LOADER_LOCK.md#how-a-chain-of-failed-starts-ends)).
+`/chosen/bird,boot-safe` reports the count
 and whether the watchdog was armed.
 
 Harness on B, once each, all as designed:

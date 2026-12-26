@@ -1,5 +1,7 @@
 # Updates and recovery with one build
 
+How a handheld gets a new version of birdOS, how it goes back if something is wrong, and how it repairs itself.
+
 **Proposed design.** The updater, the rescue tool and the one-build steps are
 built; each section says where they were tested. It turns the owner's rule of
 2026-12-21 into an update and recovery contract: the latest stable build is
@@ -26,8 +28,8 @@ This page lists their options and does not choose.
 
 "Its own recovery" does not mean a second copy on the card. A copy in the
 same files' place cannot help a kernel that fails to start, and a spare
-SYSTEM would cost about 330 MB. The bundle on the owner's computer or the
-release page is the second copy.
+SYSTEM would cost about 330 MB. A copy of the bundle off the card, or the
+release page, is the second copy.
 
 ## What exists today
 

@@ -34,6 +34,7 @@ typedef signed long s64;
 #include "bird-battery-policy.h"
 #include "bird-charger-start.h"
 #include "bird-battery-empty.h"
+#include "bird-layout.h"
 #include "menu.generated.h"
 #ifdef BIRD_CATALOG_HEADER /* host tests: a made-up library */
 #include BIRD_CATALOG_HEADER
@@ -433,8 +434,9 @@ static unsigned char note_above;
 #define MENU_CONTROL_TEXT_GAP 6
 #define MENU_BATTERY_ICON_MIN_X (MENU_FRAME_X + 329)
 #define MENU_BATTERY_ICON_Y 47
+#define MENU_MARKS_MIN_X (MENU_BATTERY_ICON_MIN_X - 26)
 #define MENU_BATTERY_TEXT_RIGHT (MENU_FRAME_X + 392)
-#define MENU_SCROLL_INITIAL_DELAY_MS 2500U
+#define MENU_SCROLL_INITIAL_DELAY_MS 1800U
 #define MENU_SCROLL_STEP_MS 150U
 #define MENU_SCROLL_GAP 3U
 
@@ -669,6 +671,10 @@ static u32 favorites_retry_count;
 static u32 favorite_places[FAVORITE_PLACES_MAX];
 static u32 favorite_place_count;
 static u32 favorite_removed = ITEM_NONE;
+enum { MOVE_NONE, MOVE_ARRANGING, MOVE_HOLDING };
+static u8 move_mode, move_once; /* bird-move.h */
+static int move_still(void);
+static int move_end(void);
 /* Names are shown in capitals, the only letters the menu has for names. */
 static char collection_file[COLLECTION_MAX][COLLECTION_NAME_MAX + 1U];
 static char collection_label[COLLECTION_MAX][COLLECTION_NAME_MAX + 1U];
@@ -697,7 +703,11 @@ struct menu_place {
 static struct menu_place recent_origin = {
     VIEW_MENU, MENU_NODE_RECENT, 0U, 0U, 0U, MENU_NODE_HOME};
 static int menu_press_woke; /* the last press lit a dimmed panel */
-static int menu_chord;      /* Menu is still held after opening or closing */
+static int menu_armed;      /* Menu is down alone: it acts when let go */
+static u64 menu_down_ms;
+static s64 menu_down_us; /* the kernel's stamp: how long it was held */
+#define MENU_TAP_MS 500U /* held longer it was meant as something else */
+static void menu_cancel(void);
 static struct pending_launch_state pending_launch;
 static u32 pending_replacement;
 static u32 pending_render_invalid;
@@ -786,7 +796,6 @@ static int card_watched;
 #ifdef BIRD_TILE_WORD
 static int tile_word_fd = -1;
 #endif
-static int tile_base_ready;
 /* The texts on screen, once the card has said which. */
 #define LANGUAGE_UNKNOWN 0xffU
 static u32 language = LANGUAGE_UNKNOWN;
@@ -2081,11 +2090,7 @@ static int menu_button_seen;
 static void note_menu_input(const struct input_event *event) {
     if (event->type != EV_KEY) return;
     if (catalog_refresh_ms) catalog_refresh_ms = boot_ms() + CATALOG_QUIET_MS;
-    if (event->value != 1) {
-        if (event->code == BTN_MODE && !event->value) menu_chord = 0;
-        return;
-    }
-    menu_chord = 0;
+    if (event->value != 1) return;
     menu_button_seen = 1;
     menu_sleep_ms = 0U;
     menu_press_woke = menu_dim_level != 0U;
@@ -2700,6 +2705,8 @@ static int read_battery_percent_cached_first(void) {
     return read_battery_percent_direct();
 }
 
+#include "bird-marks.h"
+
 static int open_power_events(void) {
     struct sockaddr_nl address;
     long fd = sys_socket(AF_NETLINK, SOCK_DGRAM | SOCK_NONBLOCK,
@@ -2992,8 +2999,7 @@ static const char *item_name(u32 item) {
     if (item < ITEM_COLLECTION) return catalog_media_category_name(index);
     if (item < ITEM_NEW_COLLECTION) return collection_label[index];
     if (item >= ITEM_HOME)
-        return index ? menu_word[index == 1U ? WORD_MOVE_EARLIER : WORD_MOVE_LATER]
-                     : menu_node[MENU_NODE_HOME].label;
+        return index ? menu_word[WORD_MOVE] : menu_node[MENU_NODE_HOME].label;
     return menu_word[WORD_NEW_COLLECTION];
 }
 
@@ -3601,7 +3607,6 @@ static __attribute__((noinline, minsize)) int go_to_menu_page(u32 page, u32 node
 #if LOOK_HOME_CAP
     if (!page) home_window(selection);
 #endif
-    tile_base_ready = 0;
     return storage_ready && read_page_settings();
 }
 
@@ -4868,6 +4873,9 @@ static void draw_battery_status(u32 charging, u32 idle, u32 panel) {
     }
     draw_text(label_x,
               MENU_TOP_BAR_Y + 13, label, MENU_LABEL_SCALE, tone);
+#ifndef LOOK_DRAWS_MARKS
+    draw_menu_marks(icon_x - 8, MENU_BATTERY_ICON_Y + 2, idle);
+#endif
 }
 
 static const char *selected_note(void);
@@ -5559,14 +5567,29 @@ static void draw_content(const struct launcher_palette *palette) {
     draw_content_rows(palette, 0U, MENU_PAGE_ROWS);
 }
 
+static u32 button_layout; /* a row of bird_layouts (docs/BUTTONS.md) */
+#include "bird-key.h"
+
+static void key_dot(int x, int y, int w, int h, u32 tone) { rectangle(x, y, w, h, tone); }
+
+/* The button that does the job of this letter, as the person's layout has it. */
 static void draw_face_button(int x, int y, char button,
                              const struct launcher_palette *palette) {
-    rectangle(x + 4, y, 6, 2, palette->primary);
-    rectangle(x + 2, y + 2, 10, 2, palette->primary);
-    rectangle(x, y + 4, 14, 6, palette->primary);
-    rectangle(x + 2, y + 10, 10, 2, palette->primary);
-    rectangle(x + 4, y + 12, 6, 2, palette->primary);
-    draw_character(x + 5, y + 3, button, 1, palette->ink);
+    char name[2] = {button, 0};
+    char mark = bird_key_letter(name);
+    u32 fill = bird_key_fill(name, palette->primary);
+    u32 ink = bird_key_ink(name, palette->ink);
+    if (!mark && !bird_layouts[button_layout].mark[bird_key_at(name)]) {
+        bird_key_shape(name, x + 7, y + 7, 14, palette->muted, key_dot);
+        return;
+    }
+    rectangle(x + 4, y, 6, 2, fill);
+    rectangle(x + 2, y + 2, 10, 2, fill);
+    rectangle(x, y + 4, 14, 6, fill);
+    rectangle(x + 2, y + 10, 10, 2, fill);
+    rectangle(x + 4, y + 12, 6, 2, fill);
+    if (mark) draw_character(x + 5, y + 3, mark, 1, ink);
+    else bird_key_shape(name, x + 7, y + 7, 14, ink, key_dot);
 }
 
 static void draw_shoulder_button(int x, int y, char side,
@@ -5622,7 +5645,8 @@ __attribute__((noinline, minsize)) static struct pending_launch_state launch_of_
         launch.kind = PENDING_LAUNCH_MEDIA;
         launch.active_index = catalog_media_entry_category(index);
         launch.index = index - catalog_media_category_first(launch.active_index);
-    } else if (item < ITEM_SYSTEM && menu_node[index].kind == MENU_KIND_OPEN) {
+    } else if (item < ITEM_SYSTEM && menu_node[index].kind == MENU_KIND_OPEN &&
+               index != MENU_NODE_MANAGE_APPEARANCE_TILES) { /* arranges Home itself */
         launch.kind = PENDING_LAUNCH_TOOL;
         launch.index = index;
     }
@@ -5920,8 +5944,8 @@ static __attribute__((noinline, minsize)) void show_view(void);
 #include "bird-choices.h"
 
 static void redraw_battery_region(const struct launcher_palette *palette) {
-    rectangle(MENU_BATTERY_ICON_MIN_X - 2, MENU_TOP_BAR_Y + 6,
-              MENU_FRAME_RIGHT - MENU_BATTERY_ICON_MIN_X + 2,
+    rectangle(MENU_MARKS_MIN_X - 2, MENU_TOP_BAR_Y + 6,
+              MENU_FRAME_RIGHT - MENU_MARKS_MIN_X + 2,
               MENU_TOP_BAR_H - 12, palette->panel);
     draw_battery_status(palette->charging, palette->ink, palette->panel);
 }
@@ -6123,6 +6147,7 @@ static void draw_battery_update(void) {
     framebuffer_barrier();
     displayed_charging_state = charging_state;
     displayed_battery_percent = battery_percent;
+    displayed_marks = menu_marks;
 }
 
 static void draw_content_and_status_update(void) {
@@ -6488,10 +6513,6 @@ static __attribute__((noinline, minsize)) int read_battery_settings(struct batte
                                    count);
 }
 
-static int setting_is_tile(u32 setting) {
-    return setting >= SETTING_TILE_1 && setting < SETTING_TILE_1 + MENU_TILES;
-}
-
 /* Four of A to J, one a button. Anything else is no code: a damaged file must
  * not keep a grown-up out. */
 static __attribute__((noinline, minsize)) u32 read_lock_code(char *code) {
@@ -6510,8 +6531,6 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
     long count;
     if (index == SETTING_RECENT_GAMES) return read_recent_limit();
     if (index == SETTING_LOCK_CODE) return read_lock_code(text);
-    if (setting_is_tile(index))
-        return index - SETTING_TILE_1 < home_count ? home_tile[index - SETTING_TILE_1] : 0U;
     if (index == SETTING_CHARGE_LIMIT || index == SETTING_PASSTHROUGH) {
         if (!read_battery_settings(&battery)) return SETTING_UNKNOWN;
         return index == SETTING_CHARGE_LIMIT ? battery.limit
@@ -6555,9 +6574,7 @@ static __attribute__((noinline, minsize)) int set_setting_value(u32 node, u32 va
     if (value == SETTING_UNKNOWN) return 1;
     length = append_text(text, 0U, menu_node[node].label);
     length = append_text(text, length, "  "); /* room for a chevron */
-    if (setting_is_tile(index))
-        (void)append_text(text, length, value ? menu_node[value].label : "-");
-    else if (index == SETTING_CHARGE_LIMIT)
+    if (index == SETTING_CHARGE_LIMIT)
         (void)append_text(text, append_number(text, length, value), "%");
     else if (index == SETTING_PASSTHROUGH)
         (void)append_text(text, length, menu_word[value ? WORD_ON : WORD_OFF]);
@@ -6588,36 +6605,23 @@ static u32 step_value(u32 value, u32 count, int direction) {
     return direction > 0 ? (value + 1U) % count : (value + count - 1U) % count;
 }
 
-/* The tile takes the next root, and that root's own tile takes what was here.
- * Steps count from the tiles as they were when this row was first changed, so
- * going past a root leaves it where it was. */
-static __attribute__((noinline, minsize)) u32 next_tile_root(u32 tile, int direction) {
-    static u8 base[HOME_MAX];
-    u32 root = home_tile[tile], other;
-    /* A row past the last tile, or one that holds a console or a game: Y on
-     * Home changes those, and this page must not drop them. */
-    if (tile >= home_count) return 0U;
-    if (root > MENU_ROOTS) return root;
-    if (!tile_base_ready) {
-        for (u32 i = 0U; i < home_count; i++) base[i] = home_tile[i];
-        tile_base_ready = 1;
-    }
-    do {
-        root = step_value(root - 1U, MENU_ROOTS, direction) + 1U;
-        for (other = 0U; other < home_count && base[other] != root; other++) {}
-        for (u32 i = 0U; i < home_count; i++) home_tile[i] = base[i];
-        if (other < home_count) home_tile[other] = base[tile];
-        home_tile[tile] = (u8)root;
-    } while (!tiles_are_valid(home_tile, home_count));
-    return root;
+/* The two button settings, once the card is there and after a change. */
+static __attribute__((noinline, minsize)) void use_layout(void) {
+    button_layout = layout_row(read_setting(SETTING_BUTTON_LAYOUT),
+                               read_setting(SETTING_BUTTON_STYLE));
 }
 
 static __attribute__((noinline, minsize)) u32 next_setting_value(u32 index, u32 value, int direction) {
+    if (index == SETTING_BUTTON_STYLE) {
+        /* Only the styles this controller comes in. */
+        u32 pad = read_setting(SETTING_BUTTON_LAYOUT);
+        do value = step_value(value, menu_setting[index].count, direction);
+        while (!layout_offers(pad, value));
+        return value;
+    }
     if (index == SETTING_CHARGE_LIMIT)
         return 50U + 5U * step_value((value - 50U) / 5U, 11U, direction);
     if (index == SETTING_PASSTHROUGH) return !value;
-    if (setting_is_tile(index))
-        return next_tile_root(index - SETTING_TILE_1, direction);
     if (index == SETTING_RECENT_GAMES) {
         static const u8 limit[4] = {RECENT_DEFAULT, 2U * RECENT_DEFAULT,
                                     RECENT_MAX, 0U};
@@ -6631,7 +6635,6 @@ static __attribute__((noinline, minsize)) u32 next_setting_value(u32 index, u32 
 static __attribute__((noinline, minsize)) int write_setting(u32 index, u32 value) {
     const struct menu_setting *setting = &menu_setting[index];
     char text[8];
-    if (setting_is_tile(index)) return write_home(home_tile, home_count, 0, 0);
     if (index == SETTING_CHARGE_LIMIT || index == SETTING_PASSTHROUGH) {
         text[0] = 'B';
         text[1] = '1';
@@ -6650,20 +6653,11 @@ static __attribute__((noinline, minsize)) int write_setting(u32 index, u32 value
 static __attribute__((noinline, minsize)) void draw_setting(void) {
     pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
-    if (setting_is_tile(menu_node[selected_node()].target))
-        draw_content_and_status_update(); /* two rows read differently */
-    else
-        draw_selection_update(selection, viewport_first(view, selection));
+    draw_selection_update(selection, viewport_first(view, selection));
 }
 
 static __attribute__((noinline, minsize)) void show_setting(u32 node, u32 value) {
-    if (setting_is_tile(menu_node[node].target)) {
-        for (u32 row = 0U; row < menu_row_count; row++)
-            (void)set_setting_value(menu_row[row],
-                                    read_setting(menu_node[menu_row[row]].target));
-    } else {
-        (void)set_setting_value(node, value);
-    }
+    (void)set_setting_value(node, value);
     draw_setting();
 }
 
@@ -6715,7 +6709,6 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     u32 node = selected_node();
     u32 index = menu_node[node].target;
     u32 previous, value;
-    u8 tiles[HOME_MAX];
     int failed;
     if (!storage_ready) {
         selected_status = "SETTINGS WAIT FOR THE CARD";
@@ -6740,7 +6733,6 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         show_setting(node, previous);
         return;
     }
-    for (u32 i = 0U; i < HOME_MAX; i++) tiles[i] = home_tile[i];
     value = next_setting_value(index, previous, direction);
     if (index == SETTING_LANGUAGE) {
         change_language(node, previous, value, direction);
@@ -6754,13 +6746,8 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     log_number(value);
     log_text(failed ? " result=failed\n" : " result=ready\n");
     if (failed) {
-        for (u32 i = 0U; i < HOME_MAX; i++) home_tile[i] = tiles[i];
         setting_failed = 1;
         show_setting(node, previous);
-#ifdef BIRD_TILE_WORD
-    } else if (setting_is_tile(index)) {
-        remember_home_tiles();
-#endif
     } else if (index == SETTING_PICTURES) {
         set_pictures(value);
         clip_stop();
@@ -6774,6 +6761,15 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         if (haptic_fd >= 0) haptic_tick();
         chime_mode = (u8)((chime_mode & CHIME_SOUND) | value * CHIME_HAPTICS);
         chime_known = 1;
+    } else if (index == SETTING_BUTTON_LAYOUT ||
+               index == SETTING_BUTTON_STYLE) {
+        /* A controller picked anew comes in its usual style. */
+        if (index == SETTING_BUTTON_LAYOUT)
+            setting_failed = write_setting(SETTING_BUTTON_STYLE,
+                                           layout_usual_style(value));
+        use_layout();
+        (void)read_page_settings();
+        show_view();
     } else if (index == SETTING_READ_AHEAD) {
         set_read_ahead(value == 1U);
     } else if (index == SETTING_RECENT_GAMES) {
@@ -7018,16 +7014,17 @@ static __attribute__((noinline, minsize)) void turn_home_page(u32 code, int step
     if (skip + to >= menu_row_count) to = menu_row_count - 1U - skip;
     home_window(skip + to);
     reset_selected_text_scroll();
-    tile_base_ready = 0;
 }
 #endif
 
-/* The choice of menu sounds, read once, when the card is there. */
+/* The choices of menu sounds and buttons, read once, when the card is there. */
 static __attribute__((noinline, minsize)) void read_chime_mode(void) {
     static u8 done;
     u32 value;
     if (done) return;
     done = 1;
+    use_layout();
+    if (button_layout) show_view(); /* the hints are drawn its way */
     value = read_setting(SETTING_MENU_SOUND);
     chime_mode = value == SETTING_UNKNOWN ? 0U : (u8)value;
     value = read_setting(SETTING_HAPTICS);
@@ -7420,18 +7417,25 @@ static __attribute__((noinline, minsize)) void open_add(void) {
 
 /* A on the "Add to" page: one choice, then back to the list. The answer shows
  * before the card is written. */
-/* A on a HOME, MOVE EARLIER or MOVE LATER row. */
+/* A on the HOME or the MOVE row. */
+static void move_start(int hold);
+static void move_draw(void);
 static __attribute__((noinline, minsize)) void choose_home(u32 what) {
     u32 under = add_view, row = add_selection;
     int place;
     view = add_view;
     selection = add_selection;
     selected_status = "DIRECT EVDEV INPUT READY";
-    place = change_home(what, row + home_skip);
+    if (what == HOME_ROW_MOVE) {
+        move_start(1);
+        move_draw();
+        return;
+    }
+    place = change_home();
     if (place >= 0 && under == VIEW_MENU) {
         u32 node = menu_page ? menu_row[row] : 0U;
         if (!menu_page) {
-            /* A moved tile stays lit; else the row keeps its place. */
+            /* The row keeps its place. */
             u8 all[MENU_ROWS_MAX];
             u32 muted, rows = menu_page_rows(0U, all, &muted);
             u32 at = row + home_skip;
@@ -7597,6 +7601,13 @@ static __attribute__((noinline, minsize)) int select_current(void) {
     } else if (row_is_muted(selection)) {
         BIRD_PROFILE_CANCEL_SELECTION();
         rendered = 1; /* nothing behind it */
+    } else if (view == VIEW_MENU && selected_node() == MENU_NODE_MANAGE_APPEARANCE_TILES) {
+        if (storage_ready) {
+            (void)go_to_menu_page(0U, menu_row[0]);
+            move_start(0);
+            move_draw();
+            rendered = 1;
+        }
     } else if (on_language_row() && storage_ready) {
         action = open_languages();
     } else if (view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING) {
@@ -7656,7 +7667,6 @@ static void stage_selection_move(struct navigation_batch *batch,
         if (direction > 0) selection = selection + 1U < count ? selection + 1U : 0U;
     }
     if (view == VIEW_MENU) {
-        tile_base_ready = 0;
         setting_failed = 0;
     }
     if (action != selected_action() || favorite != selected_can_be_favorite() ||
@@ -8022,6 +8032,7 @@ static int input_event_is_action_boundary(const struct input_event *event) {
         return 1;
     if (LOOK_OWNS_UP_DOWN && (event->code == BTN_DPAD_UP || event->code == BTN_DPAD_DOWN))
         return 1;
+    if (LOOK_OWNS_X && event->code == BTN_WEST) return 1;
     if (event->code == BTN_WEST) return random_scope() != RANDOM_NONE;
     return event->code == BTN_NORTH &&
            (view == VIEW_ADD || selected_can_be_favorite() || selected_can_go_home());
@@ -8154,15 +8165,16 @@ static int handle_event(const struct input_event *event) {
             toggle_menu_lock();
             return 0;
         }
-        /* On the press, not the release. Menu is also the brightness chord:
-         * see service_power_poll_event(). */
+        /* Comes when Menu is let go: menu_button(). */
         if (event->code == BTN_MODE) {
-            if (quick_open()) menu_chord = !menu_press_woke;
+            (void)quick_open(0);
             return 0;
         }
     }
     return 0;
 }
+
+#include "bird-move.h"
 
 static void finish_navigation_batch(struct navigation_batch *batch) {
     if (!batch->active) return;
@@ -8170,8 +8182,8 @@ static void finish_navigation_batch(struct navigation_batch *batch) {
     BIRD_PROFILE_FINISH_EVENT();
 }
 
-static int handle_batched_input_event(struct navigation_batch *batch,
-                                      const struct input_event *event) {
+static int dispatch_input_event(struct navigation_batch *batch,
+                                const struct input_event *event) {
 #ifdef BIRD_PROFILE
     struct bird_profile_event_start input_start;
     int input_start_captured = 0;
@@ -8190,13 +8202,17 @@ static int handle_batched_input_event(struct navigation_batch *batch,
         navigation = decode_navigation_event(event, &direction, &steps);
         if (navigation == NAVIGATION_EVENT_MOVEMENT ||
             (event->type == EV_KEY && event->value == 1)) {
-            menu_chord = 0;
             stop_saver();
         }
         return ACTION_NONE;
     }
     if (event->type == EV_KEY && event->value == 1 && clip_item != PICTURE_NOT_READ)
         clip_stop();
+    if (__builtin_expect(move_mode, 0) && move_still()) {
+        finish_navigation_batch(batch);
+        move_input(event);
+        return ACTION_NONE;
+    }
 #ifdef LOOK_STICK
     if (event->type != EV_KEY && look_stick(event)) {
         /* A choice made with the stick is someone here, as a button is. */
@@ -8273,6 +8289,48 @@ static int handle_batched_input_event(struct navigation_batch *batch,
             finish_navigation_batch(batch);
     }
     return ACTION_NONE;
+}
+
+#ifndef LOOK_MENU_FIRST /* a look's own layer that Menu closes is open */
+#define LOOK_MENU_FIRST 0
+#endif
+
+/* Menu acts when it is let go after a tap: not when it was held longer, and not
+ * when another button or a brightness step came while it was down. Its panel is
+ * drawn at the press, so it is there at once. */
+static int handle_batched_input_event(struct navigation_batch *batch,
+                                      const struct input_event *event) {
+    struct input_event press;
+    if (event->type != EV_KEY) return dispatch_input_event(batch, event);
+    if (event->code != BTN_MODE) {
+        if (event->value == 1) menu_cancel();
+        return dispatch_input_event(batch, event);
+    }
+    /* A screensaver ends at the press, as with any button. */
+    if (event->value == 1 && saver == SAVER_PICTURE) return dispatch_input_event(batch, event);
+    if (event->value == 1) {
+        menu_armed = 1;
+        menu_down_ms = boot_ms();
+        menu_down_us = event->sec * 1000000 + event->usec;
+        if (!saver && !code_state && view != VIEW_SEARCH && view != VIEW_CHOICES &&
+            view != VIEW_ADD && !LOOK_MENU_FIRST) {
+            finish_navigation_batch(batch);
+            (void)quick_open(1);
+        }
+        return ACTION_NONE;
+    }
+    if (event->value || !menu_armed) return ACTION_NONE;
+    if (event->sec * 1000000 + event->usec - menu_down_us > (s64)MENU_TAP_MS * 1000)
+        menu_cancel();
+    if (!menu_armed) return ACTION_NONE;
+    menu_armed = 0;
+    if (quick_screen) {
+        quick_present();
+        return ACTION_NONE;
+    }
+    press = *event;
+    press.value = 1;
+    return dispatch_input_event(batch, &press);
 }
 
 static void receive_storage_handoff_signal(void) {
@@ -8843,8 +8901,14 @@ static __attribute__((noinline, minsize)) void follow_catalog_change(
 }
 
 static void adopt_card_catalog_after_storage(void) {
-    if (catalog_runtime_active || catalog_load_runtime_once() != CATALOG_LOAD_ADOPTED) return;
+    if (catalog_runtime_active) return;
+    int moving = move_end(); /* before the numbers change */
+    if (catalog_load_runtime_once() != CATALOG_LOAD_ADOPTED) {
+        if (moving) draw_screen();
+        return;
+    }
     follow_catalog_change(&catalog_embedded, ITEM_NONE, ITEM_NONE);
+    if (moving) draw_screen();
 }
 
 /* The card's list was replaced behind the open menu. The one on the screen
@@ -8869,6 +8933,7 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
         if (outcome != CATALOG_LOAD_SAME) log_catalog_load(result, bytes);
         return;
     }
+    int moving = move_end(); /* first: its numbers are the old list's */
     if (view == VIEW_ADD) close_add();
     listed = place_listed_item(&here);
     origin_listed = place_listed_item(&recent_origin);
@@ -8887,6 +8952,7 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
     forget_pictures();
     follow_catalog_change(&previous, listed, origin_listed);
     refresh_menu();
+    if (moving) draw_screen(); /* the strip goes */
     preserve_early_handoff_state();
     if (previous.pool != catalog_embedded.pool)
         discard_pages(catalog_runtime_storage[slot ^ 1U],
@@ -9604,10 +9670,11 @@ static void service_startup_work_step(struct startup_work_state *work) {
     case STARTUP_TASK_POWER_PERCENT:
         battery_percent = work->resume_loaded ?
             read_battery_percent_cached_first() : read_battery_percent();
+        read_menu_marks();
         break;
     case STARTUP_TASK_POWER_RENDER:
         if (charging_state != work->previous_charging ||
-            battery_percent != work->previous_battery) {
+            battery_percent != work->previous_battery || menu_marks != displayed_marks) {
             BIRD_PROFILE_RENDER(PROFILE_RENDER_BATTERY);
             draw_battery_update();
         }
@@ -9781,18 +9848,18 @@ __attribute__((noinline, minsize)) static int service_power_poll_event(short rev
             break;
         }
         notice_menu_light();
-        /* Menu was held for a volume key, to change the brightness. The panel
-         * opened with the press, so take that back. */
-        if (light_changed && menu_chord) {
-            menu_chord = 0;
-            if (saver == SAVER_PANEL) stop_saver();
-        }
+        /* Menu is held for a volume key, to change the brightness: letting go
+         * does nothing then. A press that lit a dimmed panel changes the light
+         * itself: there only the level said by the button program counts
+         * (level_show). */
+        if (light_changed && menu_armed && !menu_press_woke) menu_cancel();
         if (power_changed) {
             charging_state = read_charging_state();
             battery_percent = read_battery_percent();
+            read_menu_marks();
         }
         if (power_changed && (charging_state != previous ||
-                              battery_percent != previous_percent)) {
+                              battery_percent != previous_percent || menu_marks != displayed_marks)) {
             log_text("power battery_state=");
             log_text(charging_state == 1 ? "charging" :
                      (charging_state == 0 ? "not-charging" : "unavailable"));
@@ -10150,6 +10217,8 @@ service_events:
         for (;;) {
             count = sys_read(input_fd, &event, sizeof(event));
             if (count == (long)sizeof(event)) {
+                if (button_layout && event.type == EV_KEY)
+                    event.code = (u16)layout_code(button_layout, event.code);
                 note_menu_input(&event);
                 STRAIGHT(if (straight_press(&event)) continue;)
                 LOOK(if (event.type == EV_KEY) look_input();)
@@ -10191,6 +10260,9 @@ service_events:
             preserve_early_handoff_state();
         }
         LOOK(look_service();)
+        /* A look that moves may have drawn over the strip that says what A and
+         * B do while something is carried: it goes back on top. */
+        LOOK(if (__builtin_expect(move_mode, 0) && !saver) move_strip();)
         if (service_startup_work_after_input_sample(
                 &startup_work, exit_action, count,
                 input_reconnect_after_drain)) {

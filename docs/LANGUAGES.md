@@ -1,6 +1,6 @@
 # Languages
 
-Host-tested, on no unit (M5). Decided 2026-12-24: the whole system can follow a language, a
+Host-tested, and in build 20 and later. The check on a handheld is still owed (M5). Decided 2026-12-24: the whole system can follow a language, a
 card holds only the chosen ones, and more can be fetched later.
 
 **Settings > System > Language.** Left and right go through the languages the card has, and the menu changes with the
@@ -96,8 +96,8 @@ Korean breaks at spaces.
 
 ## In games
 
-Where a console had a language of its own, a game that starts in it starts in the menu's. On `main` for build 20,
-compiled and checked on a computer, on no unit.
+Where a console had a language of its own, a game that starts in it starts in the menu's. In build 20 and later,
+checked on a computer and not yet on a handheld.
 
 | Console | Languages | A choice that stays |
 | --- | --- | --- |

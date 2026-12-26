@@ -46,24 +46,15 @@ manage.screen.dimming	DIM THE MENU	setting	menu-dim
 manage.appearance	APPEARANCE	page
 manage.appearance.themes	THEMES	apps
 manage.appearance.home	HOME SCREEN	later
-manage.appearance.tiles	HOME TILES	page
-manage.appearance.tiles.1	1	setting	tile-1
-manage.appearance.tiles.2	2	setting	tile-2
-manage.appearance.tiles.3	3	setting	tile-3
-manage.appearance.tiles.4	4	setting	tile-4
-manage.appearance.tiles.5	5	setting	tile-5
-manage.appearance.tiles.6	6	setting	tile-6
-manage.appearance.tiles.7	7	setting	tile-7
-manage.appearance.tiles.8	8	setting	tile-8
-manage.appearance.tiles.9	9	setting	tile-9
+manage.appearance.tiles	HOME TILES	open	home-tiles
 manage.appearance.topbar	TOP BAR	later
 manage.appearance.picture	MENU BACKGROUND	open	start-picture
 manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
 manage.appearance.saver	SCREENSAVER	setting	screensaver
 manage.appearance.frontends	FRONTENDS	later
 manage.controls	CONTROLS	page
-manage.controls.style	BUTTON STYLE	later
-manage.controls.buttons	CHANGE BUTTONS	later
+manage.controls.pad	TYPE	setting	button-layout
+manage.controls.style	STYLE	setting	button-style
 manage.controls.tester	TEST BUTTONS	open	input-tester		recent
 manage.battery	POWER & SLEEP	page
 manage.battery.left	TIME LEFT	info	time-left
@@ -189,15 +180,16 @@ read-ahead	word	OFF		LOADS A GAME WHEN YOU PRESS A
 read-ahead	word	ON	on	LOADS GAMES FASTER BUT USES MORE BATTERY
 ds-3d	word	DS SIZE		3D LOOKS AS SHARP AS ON A REAL DS
 ds-3d	word	SHARPER	sharper	SHARPER, BUT HEAVY GAMES MAY STUTTER
-tile-1	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
-tile-2	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
-tile-3	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
-tile-4	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
-tile-5	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
-tile-6	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
-tile-7	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
-tile-8	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
-tile-9	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
+button-layout	word	NINTENDO		RIGHT BUTTON IS YES
+button-layout	word	XBOX	xbox	BOTTOM BUTTON IS YES
+button-layout	word	PLAYSTATION	playstation	BOTTOM BUTTON IS YES
+button-layout	word	DREAMCAST	dreamcast	BOTTOM BUTTON IS YES
+button-layout	word	GAMECUBE	gamecube	BOTTOM IS YES, LEFT IS BACK
+button-layout	word	NEO GEO	neogeo	BOTTOM BUTTON IS YES
+button-style	word	PLAIN		BUTTON HINTS WITHOUT COLOR
+button-style	word	COLOR	colour	BUTTON HINTS IN COLOR
+button-style	word	PURPLE	purple	TWO PURPLES
+button-style	word	NO LETTERS	no-letters	COLORS WITHOUT LETTERS
 #
 # word	text
 # What the menu says besides its rows. The other languages, row by row and word
@@ -207,6 +199,9 @@ code	CODE
 wrong-code	WRONG CODE
 quick-title	MENU
 brightness	BRIGHTNESS
+wifi-connected	WI-FI: CONNECTED
+wifi-waiting	WI-FI: NOT CONNECTED
+wifi-off	WI-FI: OFF
 random-game	RANDOM GAME
 built-in-menu	BUILT-IN MENU
 select	SELECT
@@ -222,8 +217,9 @@ random	RANDOM
 add	ADD
 remove	REMOVE
 new-collection	NEW COLLECTION
-move-earlier	MOVE EARLIER
-move-later	MOVE LATER
+move	MOVE
+move-pick	A PICK UP, B FINISH
+move-drop	A PUT DOWN, B PUT BACK
 finished	FINISHED
 type	TYPE
 erase	ERASE

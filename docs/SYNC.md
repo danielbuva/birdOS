@@ -166,7 +166,7 @@ Before going on with a game from another device, sync by hand. Forgetting it los
 - An unchanged file isn't read again: its ETag says so. A server without ETags is read each time.
 - A new save is uploaded under another name and moved into place, so a cut upload never becomes somebody's save. If the file there changed
   meanwhile, the person is asked.
-- Two games with one name in different folders stay on the handheld, because there both would be one file.
+- Two games with one name in different folders stay on the handheld, because there both would be one file. One that has a place of its own (`Zelda.sfc@04552b55`, [SECOND_CARD](SECOND_CARD.md#saves)) goes along as `Zelda@04552b55.srm`, but not to RomM, which has one game of the name. `@was` copies stay.
 - Between two devices that write in the same instant, plain WebDAV has no lock that all servers honor. The save that loses is still on its own
   handheld, and in "Older saves" there after the next sync.
 

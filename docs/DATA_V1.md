@@ -1,5 +1,8 @@
 # Library and state ownership v1
 
+This page says where birdOS keeps your games, saves and settings on the card, and what an update or a change of
+emulator must never touch.
+
 ROCKNIX previously put SRAM next to a ROM and tried to put states
 under ROMS/savestates/<platform>. When the parent was absent, our first
 fresh-card launch wrote Test.state.auto to the small ext4 volume. This

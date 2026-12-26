@@ -993,6 +993,11 @@ static bool folders(char *path)
     }
 }
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#define BIRD_SAVE_RAW
+#include "bird-save.h"
+#pragma GCC diagnostic pop
 #include "bird-adopt.h"
 
 static int session_lock(void)
@@ -1032,6 +1037,7 @@ static pid_t spawn(char *const args[])
 #include "bird-app-run.h"
 #include "bird-owner.h"
 #include "bird-carry.h"
+#include "bird-dpad.h"
 
 /* Use the same client as the exit control, with its save grace, its
  * standby lock and its proof of absence. Uncertainty is never an exit. */
@@ -1606,8 +1612,8 @@ static int session(struct game *g, struct scope *s, const char *request)
     /* What follows the core's own folder is the title. */
     saves_quiet();
     size_t owner = sizeof(DATA "/Saves/") + (g->app ? 0 : strlen(g->tuple->saves)); /* a book or a film has none */
-    if ((!g->app && !adopted(g->tuple, g->saves + owner)) || !owned_saves(g))
-        result = 1;
+    if ((!g->app && !adopted(g->tuple, g->saves + owner) && !without_older(g->signals)) || !owned_saves(g))
+        result = TOLD;
     else if (!g->app && !*g->song && !carried(g->tuple, g->saves + owner, g->path, g->signals))
         result = TOLD;
     else
@@ -1705,7 +1711,9 @@ static int run_game(const char *request)
     printf("session_mode=content\nkind=%d core=%s name=%s host=%s content=%s\n",
            g.kind, g.tuple->core, g.name, g.path, g.path);
     int display = g.app ? -1 : hold_display();
+    dpad_begin(g.path);
     int result = session(&g, &s, request);
+    dpad_end(g.path);
     bird_perf_end();
     /* One that failed may have left its own picture up. */
     if (display >= 0 && result)

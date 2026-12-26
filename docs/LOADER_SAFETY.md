@@ -21,7 +21,7 @@ copy written at a time a cut leaves the old or the new loader. What stays unsafe
 | --- | --- |
 | A new first stage with a good checksum that hangs | The ROM takes it every time and never looks at sector 512. A watchdog only restarts into it. Card in a reader |
 | A new BL31 or locked part that is wrong behind a good first stage | The first stage does not check them. Card in a reader |
-| Sector 16 torn in the middle | Others saw the ROM [stop there](BASEOS_BOOT.md#for-the-loader). Not tried by us |
+| Sector 16 torn in the middle | BaseOS's author saw the ROM [stop there](https://github.com/pvaibhav/BaseOS/blob/9ec61bc/experiments/h700-boot-speed/HANDOFF.md). Not tried by us |
 | A read error behind the first stage | The ROM does not know. It does not try the copy |
 | The first such write over `fe50103b` | Its images cover sector 512, so one cut there can still leave a dark unit |
 

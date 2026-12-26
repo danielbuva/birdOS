@@ -18,10 +18,10 @@ Looked at on 2026-12-23, from pages and source, not tried on a handheld.
 
 | | Good | What we do instead |
 | --- | --- | --- |
-| PaperPlane (GPL-3, ideas only) | Runs only while its screen is open. New password each time. Works as a network drive | You must know the right folder, ZIPs stay packed, one question covers games and saves |
-| [muOS](https://muos.dev/web) | Page, SFTP, Syncthing and terminal | The page is on by default. Ours isn't there until opened |
 | dufs, filebrowser, SFTPGo | Complete, proven | Plain file lists of several MB. None sorts, none asks about saves |
 | DinguxCommander and OD Commander | Two panes, on many handhelds | Two panes are narrow on 720 x 480, and delete and replace know nothing of saves. No license file where we looked, so no code from it |
+
+PaperPlane (GPL-3) was read for ideas only; no code comes from it.
 
 So the hard part isn't moving bytes. It is **where a file goes and what may be replaced**, and that is what we wrote.
 
@@ -33,6 +33,8 @@ file goes before it sends. B ends it, the radio goes off, and the new games are 
 The phone or computer does the work: it opens ZIPs, sorts and compares. The handheld receives finished files and only
 writes them. It still checks every path itself. Small files travel many to a request, big ones in pieces that go on
 after a break. The page also lists, downloads, renames and deletes, and gives a copy of all saves as one ZIP.
+Saves go by a game's folder and name. Renaming or moving a game that has some, here or in Files, asks first: they stay under the old name, and the old name
+brings them back. It also asks when the new name has saves already. Taking the saves along is not built.
 
 - **Where a file goes** is one set of rules, from the tables the menu's index uses: [sort.js](../apps/file-transfer/page/sort.js) on
   the page and [place.py](../apps/files/place.py) on the handheld. The same 46 cases test both. Change them together.
@@ -138,7 +140,7 @@ about a handheld.
 
 T1 to T8, when a unit is free. None is installed.
 
-1. **T1 Speed**, in one room: 700 MB, and a port of 2,000 small files, from a phone and a computer. Beside PaperPlane on a card of its own. Not slower with the first, faster with the second.
+1. **T1 Speed**, in one room: 700 MB, and a port of 2,000 small files, from a phone and a computer.
 2. **T2 Wi-Fi**: time from the row to the QR code. After B the radio is off and `/run/bird/network-request` is gone.
 3. **T3 A real power cut** while a game, a port and a save are replaced. The old or the new file is there, whole, never half, and a save always has its old one.
 4. **T4 exFAT**: a rename to another spelling of the same name, and a 5 GB file.

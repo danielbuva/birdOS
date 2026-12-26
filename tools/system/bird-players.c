@@ -158,7 +158,9 @@ static void nobody(void)
 static bool in_place(const char *id)
 {
     char on[PLAYER_ID + 1];
-    return access(PLAYER_NOW, F_OK) ? !strcmp(id, FIRST) : player_read(PLAYER_NOW, on) && !strcmp(on, id);
+    if (access(PLAYER_NOW, F_OK))
+        return errno == ENOENT && !strcmp(id, FIRST);
+    return player_read(PLAYER_NOW, on) && !strcmp(on, id);
 }
 
 /* A save on its way to the card is still going to the folders of before. The
@@ -176,7 +178,11 @@ static bool after_the_writer(void)
     static const char *const locks[] = { "/run/bird/save-queue.lock", "/run/bird/save-writer.lock" };
     for (int i = 0; i < 2; i++) {
         int lock = open(locks[i], O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-        while (lock >= 0 && flock(lock, LOCK_EX | LOCK_NB) && (errno == EWOULDBLOCK || errno == EINTR)) {
+        if (lock < 0)
+            return false;       /* nobody knows whether it still writes */
+        while (flock(lock, LOCK_EX | LOCK_NB)) {
+            if (errno != EWOULDBLOCK && errno != EINTR)
+                return false;
             clock_gettime(CLOCK_BOOTTIME, &t);
             if (t.tv_sec >= end)
                 return false;
@@ -420,7 +426,8 @@ static bool only_for_rescue(const char *claim)
 }
 
 /* A save that only RAM has. It is kept by its path, and the next game at that
- * path takes it, so it must be on the card before the path is someone else's. */
+ * path takes it, so it must be on the card before the path is someone else's.
+ * A folder that can't be read to its end may hold one more. */
 static bool saves_waiting(void)
 {
     char path[300];
@@ -429,7 +436,12 @@ static bool saves_waiting(void)
     DIR *dir = opendir("/run/bird");
     if (!dir)
         return true;
-    while (!waiting && (e = readdir(dir))) {
+    while (!waiting) {
+        errno = 0;
+        if (!(e = readdir(dir))) {
+            waiting = errno;
+            break;
+        }
         if (strncmp(e->d_name, "unsaved-", 8))
             continue;
         snprintf(path, sizeof(path), "/run/bird/%s", e->d_name);
@@ -439,8 +451,14 @@ static bool saves_waiting(void)
         /* An empty one is a game that crashed before it wrote anything. */
         if (!claim)
             waiting = errno != ENOENT;
-        while (claim && !waiting && (in = readdir(claim)))
+        while (claim && !waiting) {
+            errno = 0;
+            if (!(in = readdir(claim))) {
+                waiting = errno;
+                break;
+            }
             waiting = strcmp(in->d_name, ".") && strcmp(in->d_name, "..");
+        }
         if (claim)
             closedir(claim);
     }

@@ -20,8 +20,8 @@ floor boards, frames and placard over them, then writes the lines that differ. T
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 4.1 million |
-| Everything up to the first picture at rest | about 18 million |
+| A frame composed, on average over the look's frames | 2.0 million |
+| Everything up to the first picture at rest | about 9 million |
 | The early-start program, packed | 212 KB |
 | Memory set aside for kept drawings | 1.3 MB |
 | Fantail's moving frame, a heavy look, for scale | 6.1 million |

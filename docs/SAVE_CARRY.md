@@ -49,7 +49,7 @@ Order in `bird-scope`, after `adopted()` and `owned_saves()`, before the game's 
 
 1. Usual core and no note, or the note names this core: start.
 2. Two handhelds playing together: start. The note stays as it is.
-3. Otherwise `bird-carry` decides and draws. It ends with "start" or "back to the menu".
+3. Otherwise `bird-carry` decides and draws. It ends with "start" or "back to the menu". If it crashes, the game does not start either, and the screen says COULDN'T CHECK YOUR SAVES.
 4. "Start": write the note (staged, `fsync`, rename), then start.
 
 `run-content.sh` starts games the native owner declines. It calls the same check through `bird-scope carry`.
@@ -128,9 +128,10 @@ no real game and no handheld yet.
   may not ask. Both saves are still in their folders.
 - The way back to the usual emulator, chosen before this build and first started after it, asks nothing: there is no note, and looking would cost
   every start.
-- A game whose file name is over about 230 bytes without its ending starts without question or note: `bird-carry` has no room for its other names.
+- A game whose file name is over 251 bytes without its ending has no room for a save's name and doesn't start with another emulator. The menu's list takes 235.
 - With three emulators and no note, two others with a save: only the newest is offered.
-- If `bird-carry` can't run at all, the game starts as before, with a line in the log. The question comes at the next start.
+- If `bird-carry` can't run, or fails, the game doesn't start and the menu returns, with a line in the log. An older save would run otherwise, and nobody would know (before 2026-12-26 it did).
+- What can't be read is not missing: a note, a resume point, a save only RAM has or a folder. Only "no such file" means that there is none.
 
 ## What was checked, all on a computer
 

@@ -107,15 +107,15 @@ row	manage-appearance-saver
 row	manage-appearance-sound	moved to manage-screen-sound; nothing is released, so at most a hidden row shows again
 row	manage-appearance-themes
 row	manage-appearance-tiles
-row	manage-appearance-tiles-1
-row	manage-appearance-tiles-2
-row	manage-appearance-tiles-3
-row	manage-appearance-tiles-4
-row	manage-appearance-tiles-5
-row	manage-appearance-tiles-6
-row	manage-appearance-tiles-7
-row	manage-appearance-tiles-8
-row	manage-appearance-tiles-9
+row	manage-appearance-tiles-1	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-tiles-2	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-tiles-3	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-tiles-4	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-tiles-5	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-tiles-6	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-tiles-7	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-tiles-8	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-tiles-9	home-tiles is unchanged; Home tiles is now arranged on Home itself
 row	manage-applications
 row	manage-applications-emulators
 row	manage-battery
@@ -134,6 +134,8 @@ row	manage-content-recent	moved to manage-games-recent; nothing is released, so 
 row	manage-content-saves	moved to manage-games-saves; nothing is released, so at most a hidden row shows again
 row	manage-content-saves-import	moved to manage-games-saves-import; nothing is released, so at most a hidden row shows again
 row	manage-controls
+row	manage-controls-pad
+row	manage-controls-style
 row	manage-controls-tester
 row	manage-games
 row	manage-games-ahead
@@ -151,6 +153,9 @@ row	manage-hardware-battery-limit	moved to manage-battery-limit; nothing is rele
 row	manage-hardware-battery-passthrough	moved to manage-battery-passthrough; nothing is released, so at most a hidden row shows again
 row	manage-hardware-battery-plugin	moved to manage-battery-plugin; nothing is released, so at most a hidden row shows again
 row	manage-hardware-battery-power	moved to manage-games-power; nothing is released, so at most a hidden row shows again
+row	manage-hardware-controls	moved to manage-controls; nothing is released, so at most a hidden row shows again
+row	manage-hardware-controls-pad	moved to manage-controls-pad; nothing is released, so at most a hidden row shows again
+row	manage-hardware-controls-style	moved to manage-controls-style; nothing is released, so at most a hidden row shows again
 row	manage-hardware-display	moved to manage-screen; nothing is released, so at most a hidden row shows again
 row	manage-hardware-display-dimming	moved to manage-screen-dimming; nothing is released, so at most a hidden row shows again
 row	manage-hardware-sleep	moved to manage-battery; nothing is released, so at most a hidden row shows again
@@ -204,6 +209,14 @@ setting	auto-sleep 0
 setting	auto-sleep 10
 setting	auto-sleep 30
 setting	auto-sleep 5
+setting	button-layout dreamcast
+setting	button-layout gamecube
+setting	button-layout neogeo
+setting	button-layout playstation
+setting	button-layout xbox
+setting	button-style colour
+setting	button-style no-letters
+setting	button-style purple
 setting	ds-3d sharper
 setting	game-clips on	pictures has the choice video; off unless chosen, on no handheld
 setting	game-language off

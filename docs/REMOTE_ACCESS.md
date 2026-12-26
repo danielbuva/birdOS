@@ -20,7 +20,7 @@ listens or takes memory until a person turns it on, so start-up pays nothing.
 | Wrong passwords | After five it shuts until a person presses A. `sshd` also makes an address wait after each failure |
 | Unknown network | It joins only networks the person saved. On one without a password it asks again first. A changed or lost network turns it off |
 | Sleep | Lid or power button turns it off. Waking doesn't turn it on |
-| Kid and kiosk mode | The row is hidden with the rest of Manage. The program also refuses while `Bird/state/lock` exists, and turns off if it appears |
+| Kid and kiosk mode | The row is hidden with the rest of Settings. The program also refuses while `Bird/state/lock` exists, and turns off if it appears |
 | A game still saving | It doesn't start until the save has landed |
 
 **How the password stays private.** The card's `/etc/shadow` is read-only and is never changed. The program makes a

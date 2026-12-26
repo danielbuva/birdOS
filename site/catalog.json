@@ -876,7 +876,7 @@
     "measured": null,
     "like": "a widening home screen",
     "moves": false,
-    "about": "The chosen game opens wide and long lists fold up"
+    "about": "The chosen game opens into a wide banner, and long lists fold up."
    },
    "amber": {
     "picture": "looks/amber.jpg",
@@ -889,7 +889,7 @@
     "measured": null,
     "like": "",
     "moves": true,
-    "about": "Rounded tiles over a slowly turning disk of dust, with amber lists"
+    "about": "The menu has rounded tiles over a slowly turning disk of dust, and amber lists."
    },
    "avocet": {
     "picture": "looks/avocet.jpg",
@@ -903,7 +903,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "Vector lines in the dark: a ring of wire things over a grid swings to your choice"
+    "about": "The menu is drawn in glowing lines, with a ring of wireframe objects over a grid."
    },
    "bellbird": {
     "picture": "looks/bellbird.jpg",
@@ -916,7 +916,7 @@
     "measured": null,
     "like": "stadium scoreboards",
     "moves": false,
-    "about": "A night at an arena, with a light-bulb scoreboard and lineups"
+    "about": "The menu looks like a stadium at night, with a scoreboard and team lineups."
    },
    "birdcube": {
     "picture": "looks/birdcube.jpg",
@@ -930,7 +930,7 @@
     "measured": null,
     "like": "the cube menus of early 2000s consoles",
     "moves": true,
-    "about": "A glass cube that turns a quarter at a time"
+    "about": "The menu is a glass cube that turns to show each section."
    },
    "birdtext": {
     "picture": "looks/birdtext.jpg",
@@ -944,7 +944,7 @@
     "measured": null,
     "like": "television text pages",
     "moves": false,
-    "about": "Television text pages in eight colors, a number for every row"
+    "about": "The menu looks like old TV text pages, with a number on every line."
    },
    "bladebird": {
     "picture": "looks/bladebird.jpg",
@@ -958,7 +958,7 @@
     "measured": null,
     "like": "the blade dashboards of 2005",
     "moves": false,
-    "about": "Colored blades that sweep in from the side, one for each part of the menu"
+    "about": "Each section of the menu is a colored panel that slides in from the side."
    },
    "bowerbird": {
     "picture": "looks/bowerbird.jpg",
@@ -972,7 +972,7 @@
     "measured": null,
     "like": "early 1990s computers",
     "moves": false,
-    "about": "A desktop with icons and windows"
+    "about": "The menu looks like a desktop computer from the early 1990s, with icons and windows."
    },
    "cardinal": {
     "picture": "looks/cardinal.jpg",
@@ -983,7 +983,7 @@
     "measured": null,
     "like": "a deck of cards",
     "moves": false,
-    "about": "Big cards one behind the other, walked through"
+    "about": "The menu shows large cards, one behind the other."
    },
    "chorus": {
     "picture": "looks/chorus.jpg",
@@ -996,7 +996,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A radio dial: tune between stations, then turn a drum of names"
+    "about": "The menu works like a radio dial, and you tune from one station to the next."
    },
    "cockatoo": {
     "picture": "looks/cockatoo.jpg",
@@ -1012,7 +1012,7 @@
     "like": "",
     "moves": false,
     "ages": "5 to 7",
-    "about": "Three big cards, each a picture and a word, and a cockatoo that answers every button"
+    "about": "The menu shows three big cards, and a cockatoo reacts to every button."
    },
    "condor": {
     "picture": "looks/condor.jpg",
@@ -1026,7 +1026,7 @@
     "like": "",
     "moves": false,
     "easy": true,
-    "about": "The biggest letters the screen can carry, black on yellow"
+    "about": "The menu uses very large black letters on yellow, so it is easy to read."
    },
    "cormorant": {
     "picture": "looks/cormorant.jpg",
@@ -1040,7 +1040,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A clear blue pocket player: dot letters on a green screen and a jog wheel"
+    "about": "The menu looks like a clear blue music player with a small green screen."
    },
    "courser": {
     "picture": "looks/courser.jpg",
@@ -1054,7 +1054,7 @@
     "measured": null,
     "like": "subway maps",
     "moves": false,
-    "about": "The menu as a subway map, each part a line"
+    "about": "The menu looks like a subway map, and each section is a line."
    },
    "crossbill": {
     "picture": "looks/crossbill.jpg",
@@ -1067,7 +1067,7 @@
     "measured": null,
     "like": "crossword puzzles",
     "moves": false,
-    "about": "A crossword: every choice is a word in letter squares"
+    "about": "The menu looks like a crossword, and every choice is a word in the grid."
    },
    "dipper": {
     "picture": "looks/dipper.jpg",
@@ -1080,7 +1080,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "Panels that swell out of the edge of the screen"
+    "about": "Tiles and panels grow out from the edge of the screen."
    },
    "duckling": {
     "picture": "looks/duckling.jpg",
@@ -1096,7 +1096,7 @@
     "like": "",
     "moves": false,
     "ages": "2 to 4",
-    "about": "One big friend at a time, for a child who cannot read. It shows only while the menu is locked: hold L1, L2, R1 and R2 and press Select"
+    "about": "This menu is for young children who can\u2019t read yet. It appears when the menu is locked: hold L1, L2, R1 and R2 and press Select."
    },
    "dunnock": {
     "picture": "looks/dunnock.jpg",
@@ -1110,7 +1110,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "One row of squares on black and nothing else"
+    "about": "The menu is a single row of squares on a black background."
    },
    "egret": {
     "picture": "looks/egret.jpg",
@@ -1124,7 +1124,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "One huge number and word on paper, black and one red; nothing moves"
+    "about": "The menu shows one large number and word at a time, in black and red, without animation."
    },
    "familiar": {
     "picture": "looks/familiar.jpg",
@@ -1138,7 +1138,7 @@
     "measured": null,
     "like": "the system the handheld is sold with",
     "moves": false,
-    "about": "A row of pictures, systems as cards and box art beside the list"
+    "about": "The menu looks like the system that comes with the handheld, with box art beside each list."
    },
    "fantail": {
     "picture": "looks/fantail.jpg",
@@ -1151,7 +1151,7 @@
     "measured": null,
     "like": "paint swatches",
     "moves": false,
-    "about": "A fan of paint swatches, one color for each part of the menu"
+    "about": "The menu is a fan of paint swatches, with one color for each section."
    },
    "finch": {
     "picture": "looks/finch.jpg",
@@ -1165,7 +1165,7 @@
     "measured": null,
     "like": "",
     "moves": true,
-    "about": "A small cafe in soft colors, with a finch in the window"
+    "about": "The menu is a small caf\u00e9 in soft colors, with a finch in the window."
    },
    "gannet": {
     "picture": "looks/gannet.jpg",
@@ -1179,7 +1179,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A dive into the sea: each level of the menu lies deeper"
+    "about": "The menu is under the sea, and each level takes you deeper."
    },
    "goldcrest": {
     "picture": "looks/goldcrest.jpg",
@@ -1192,7 +1192,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "Boxes inside boxes: A brings one up to fill the screen"
+    "about": "The menu is made of boxes inside boxes, and pressing A zooms into one."
    },
    "goshawk": {
     "picture": "looks/goshawk.jpg",
@@ -1205,7 +1205,7 @@
     "measured": null,
     "like": "mecha anime",
     "moves": false,
-    "about": "A robot cockpit with machines in its hangar",
+    "about": "The menu is a robot cockpit with large machines in a hangar.",
     "art": "piacenti, Skorpio and Julius, changed, CC BY-SA",
     "art_url": "https://opengameart.org/content/mech"
    },
@@ -1221,7 +1221,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A quiet sea and one small island that grows into the menu"
+    "about": "The menu is a small island in a calm sea, and the island grows as you open it."
    },
    "heron": {
     "picture": "looks/heron.jpg",
@@ -1235,7 +1235,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A museum wall at night: each game a framed work with a placard"
+    "about": "The menu is a museum at night, and each game is a framed picture with a label."
    },
    "hummingbird": {
     "picture": "looks/hummingbird.jpg",
@@ -1249,7 +1249,7 @@
     "measured": null,
     "like": "charm bracelets of the early 2000s",
     "moves": false,
-    "about": "Glossy charms on a bracelet that swing and come to rest"
+    "about": "The menu is a bracelet with shiny charms that swing as you move."
    },
    "jay": {
     "picture": "looks/jay.jpg",
@@ -1262,7 +1262,7 @@
     "measured": null,
     "like": "newspapers",
     "moves": false,
-    "about": "A newspaper whose pages unfold, with your choice circled in red"
+    "about": "The menu looks like a newspaper, and your choice is circled in red."
    },
    "jotter": {
     "picture": "looks/jotter.jpg",
@@ -1276,7 +1276,7 @@
     "measured": null,
     "like": "pocket organizers",
     "moves": false,
-    "about": "Black ink on pale green, tabs across the top and a ruled list"
+    "about": "The menu looks like a pocket organizer, with tabs at the top and a lined list."
    },
    "kestrel": {
     "picture": "looks/kestrel.jpg",
@@ -1289,7 +1289,7 @@
     "measured": null,
     "like": "computer screens in films",
     "moves": false,
-    "about": "A film computer in thin glowing frames"
+    "about": "The menu looks like a computer screen in a science fiction film."
    },
    "kingfisher": {
     "picture": "looks/kingfisher.jpg",
@@ -1303,7 +1303,7 @@
     "measured": null,
     "like": "glossy water styles of the mid-2000s",
     "moves": false,
-    "about": "Glass tiles in bright water, with bubbles"
+    "about": "The menu has glass tiles in bright blue water, with bubbles."
    },
    "lark": {
     "picture": "looks/lark.jpg",
@@ -1317,7 +1317,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "An old workstation's front panel: a drawer shows what is inside before you press"
+    "about": "The menu looks like an old workstation, with drawers that show what\u2019s inside."
    },
    "lifelist": {
     "picture": "looks/lifelist.jpg",
@@ -1331,7 +1331,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A book of birds: a plate on the left page, the menu on the right"
+    "about": "The menu is a book about birds, with a picture on one page and the list on the other."
    },
    "linnet": {
     "picture": "looks/linnet.jpg",
@@ -1345,7 +1345,7 @@
     "measured": null,
     "like": "a flower press journal",
     "moves": false,
-    "about": "A journal of pressed flowers, a page for each part of the menu"
+    "about": "The menu is a journal of pressed flowers, with a page for each section."
    },
    "lookout": {
     "picture": "looks/lookout.jpg",
@@ -1358,7 +1358,7 @@
     "measured": null,
     "like": "slide viewers",
     "moves": false,
-    "about": "A round card of bird slides clicked past a lens"
+    "about": "The menu is a round viewer with picture slides of birds."
    },
    "lorikeet": {
     "picture": "looks/lorikeet.jpg",
@@ -1371,7 +1371,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "One strong color for each console, with box art and details"
+    "about": "Each console has its own color, and games show their box art and details."
    },
    "lovebird": {
     "picture": "looks/lovebird.jpg",
@@ -1385,7 +1385,7 @@
     "measured": null,
     "like": "two-screen handhelds",
     "moves": false,
-    "about": "Two panels: the chosen thing above, little doors below"
+    "about": "The top half shows the selected item, and the bottom half shows your choices as small doors."
    },
    "lyrebird": {
     "picture": "looks/lyrebird.jpg",
@@ -1399,7 +1399,7 @@
     "like": "",
     "moves": false,
     "ages": "14 to 17",
-    "about": "Your own picture and color, with favorites in a row"
+    "about": "You choose the picture and color, and your favorites appear in a row."
    },
    "magpie": {
     "picture": "looks/magpie.jpg",
@@ -1413,7 +1413,7 @@
     "like": "",
     "moves": false,
     "ages": "8 to 10",
-    "about": "An island map to explore, with twelve small things to find"
+    "about": "The menu is an island map with twelve small things to find."
    },
    "merlin": {
     "picture": "looks/merlin.jpg",
@@ -1426,7 +1426,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A patch panel: an orange cable goes to the socket you choose"
+    "about": "The menu looks like a synthesizer, and a cable plugs into your choice."
    },
    "nightingale": {
     "picture": "looks/nightingale.jpg",
@@ -1440,7 +1440,7 @@
     "measured": null,
     "like": "old star atlases",
     "moves": false,
-    "about": "Constellations in fine gold lines and tonight's moon"
+    "about": "The menu is a night sky with constellations and tonight\u2019s moon."
    },
    "nightjar": {
     "picture": "looks/nightjar.jpg",
@@ -1454,7 +1454,7 @@
     "measured": null,
     "like": "the glowing menus of 2000s consoles",
     "moves": true,
-    "about": "Lights circling in the dark and shelves of small turning things"
+    "about": "The menu has circling lights and shelves of small spinning objects."
    },
    "nuthatch": {
     "picture": "looks/nuthatch.jpg",
@@ -1468,7 +1468,7 @@
     "measured": null,
     "like": "vending machines",
     "moves": false,
-    "about": "A vending machine: packets on coils behind glass, and a keypad"
+    "about": "The menu is a vending machine, and each item is a packet behind the glass."
    },
    "oriole": {
     "picture": "looks/oriole.jpg",
@@ -1482,7 +1482,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A card catalog drawer: leaf through tabbed index cards"
+    "about": "The menu is a library card catalog, and you flip through its cards."
    },
    "owlet": {
     "picture": "looks/owlet.jpg",
@@ -1496,7 +1496,7 @@
     "measured": null,
     "like": "",
     "moves": true,
-    "about": "A rainy window with a small owl beside a large list"
+    "about": "The menu is a large list beside a rainy window with a small owl."
    },
    "peacock": {
     "picture": "looks/peacock.jpg",
@@ -1510,7 +1510,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "One level at a time, in very large cards of art"
+    "about": "The menu shows one section at a time on very large picture cards."
    },
    "phoebe": {
     "picture": "looks/phoebe.jpg",
@@ -1524,7 +1524,7 @@
     "measured": null,
     "like": "magical girl anime",
     "moves": false,
-    "about": "A magical anime menu with a painting for each part",
+    "about": "Each section of the menu has its own painting in a magical anime style.",
     "art": "paintings by David Revoy, cropped and faded, CC BY 4.0",
     "art_url": "https://www.peppercarrot.com/"
    },
@@ -1540,7 +1540,7 @@
     "measured": null,
     "like": "the channel grids of motion-control consoles",
     "moves": true,
-    "about": "A wall of little animated scenes; the one you pick lifts and opens to fill the screen"
+    "about": "The menu is a wall of small animated tiles, and the one you choose opens to fill the screen."
    },
    "pipit": {
     "picture": "looks/pipit.jpg",
@@ -1554,7 +1554,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A little game store you walk in: go up to a corner, take a game off the shelf"
+    "about": "You walk through a game store that has your own games on its shelves."
    },
    "plover": {
     "picture": "looks/plover.jpg",
@@ -1568,7 +1568,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A small planet: every part of the menu is a place on it, and a press turns the world"
+    "about": "The menu is a small planet, and it turns to each section."
    },
    "puffin": {
     "picture": "looks/puffin.jpg",
@@ -1582,7 +1582,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A floor of tiles with a little thing for each part; a red pointer hops between them"
+    "about": "The menu is a floor of tiles with a small object for each section."
    },
    "raven": {
     "picture": "looks/raven.jpg",
@@ -1595,7 +1595,7 @@
     "measured": null,
     "like": "doll's houses",
     "moves": true,
-    "about": "A haunted house cut open, with a room for each part"
+    "about": "The menu is a haunted house with a room for each section."
    },
    "roadrunner": {
     "picture": "looks/roadrunner.jpg",
@@ -1609,7 +1609,7 @@
     "measured": null,
     "like": "neon sunset themes",
     "moves": false,
-    "about": "A road into a neon sunset that rolls as you move"
+    "about": "The menu is a road toward a neon sunset that moves as you scroll."
    },
    "robin": {
     "picture": "looks/robin.jpg",
@@ -1623,7 +1623,7 @@
     "measured": null,
     "like": "",
     "moves": true,
-    "about": "A garden that follows the seasons, beside a large list"
+    "about": "The menu is a large list beside a garden that changes with the seasons."
    },
    "roller": {
     "picture": "looks/roller.jpg",
@@ -1636,7 +1636,7 @@
     "measured": null,
     "like": "pinball tables",
     "moves": false,
-    "about": "A pinball table: bumpers, lit inserts and a ball"
+    "about": "The menu looks like a pinball table with bumpers, lights and a ball."
    },
    "roost": {
     "picture": "looks/roost.jpg",
@@ -1649,7 +1649,7 @@
     "measured": null,
     "like": "",
     "moves": true,
-    "about": "Starlings at dusk fly into the shape of what you pick"
+    "about": "A flock of starlings forms the shape of the item you choose."
    },
    "sandpiper": {
     "picture": "looks/sandpiper.jpg",
@@ -1663,7 +1663,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A shore: shells on the tide line, and games as photos with footprints under them"
+    "about": "The menu is a beach, with shells for sections and photos for games."
    },
    "shearwater": {
     "picture": "looks/shearwater.jpg",
@@ -1676,7 +1676,7 @@
     "measured": null,
     "like": "cover shelves",
     "moves": false,
-    "about": "A shelf of turned covers; the one you reach stands upright"
+    "about": "Games are shown as covers on a shelf, and the selected one faces you."
    },
    "siskin": {
     "picture": "looks/siskin.jpg",
@@ -1690,7 +1690,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A shelf of tapes: the chosen one slides out, with its inlay card beside it"
+    "about": "The menu is a shelf of cassette tapes, and the selected one slides out."
    },
    "skylark": {
     "picture": "looks/skylark.jpg",
@@ -1703,7 +1703,7 @@
     "measured": null,
     "like": "a simple row under a big sky",
     "moves": false,
-    "about": "One row over still water, under a sky that is the time of day"
+    "about": "The menu is one row over calm water, and the sky changes with the time of day."
    },
    "shrike": {
     "picture": "looks/shrike.jpg",
@@ -1717,7 +1717,7 @@
     "measured": null,
     "like": "action anime",
     "moves": false,
-    "about": "An action anime, with slanted slashes and a masked bird",
+    "about": "The menu is styled like an action anime, with a masked bird.",
     "art": "Morevna Project, changed, CC BY-SA 4.0",
     "art_url": "https://morevnaproject.org/"
    },
@@ -1732,7 +1732,7 @@
     "measured": null,
     "like": "departure boards",
     "moves": false,
-    "about": "A departures board of split flaps"
+    "about": "The menu looks like an airport departure board with flipping letters."
    },
    "swift": {
     "picture": "looks/swift.jpg",
@@ -1746,7 +1746,7 @@
     "like": "comic books",
     "moves": false,
     "ages": "11 to 13",
-    "about": "A wall of stickers and comic panels"
+    "about": "The menu is a wall of stickers and comic panels."
    },
    "tanager": {
     "picture": "looks/tanager.jpg",
@@ -1760,7 +1760,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "Pages of big bright icons with a clock and your last game"
+    "about": "The menu has pages of large bright icons, with a clock and your last game."
    },
    "toucan": {
     "picture": "looks/toucan.jpg",
@@ -1774,7 +1774,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "Loud color blocks with hard black shadows; the chosen one lifts"
+    "about": "The menu has bright color blocks with black shadows."
    },
    "tumbler": {
     "picture": "looks/tumbler.jpg",
@@ -1788,7 +1788,7 @@
     "measured": null,
     "like": "a Ferris wheel",
     "moves": false,
-    "about": "A Ferris wheel at dusk: it turns until your choice is at the bottom"
+    "about": "The menu is a Ferris wheel that turns to your choice."
    },
    "turnstone": {
     "picture": "looks/turnstone.jpg",
@@ -1801,7 +1801,7 @@
     "measured": null,
     "like": "a view from a train window",
     "moves": true,
-    "about": "A seat on an evening train: every press rides one stop past the city"
+    "about": "The menu is a train window in the evening, and each press moves one stop."
    },
    "tern": {
     "picture": "looks/tern.jpg",
@@ -1814,7 +1814,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "An endless strip of columns, with the next ones peeking in"
+    "about": "The menu is one long strip of columns that you scroll through."
    },
    "treecreeper": {
     "picture": "looks/treecreeper.jpg",
@@ -1828,7 +1828,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A tree drawn in text characters that grows as you play"
+    "about": "A bonsai tree made of text characters grows as you play."
    },
    "violetear": {
     "picture": "looks/violetear.jpg",
@@ -1841,7 +1841,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "Thin violet tiles that divide anew as you go deeper"
+    "about": "The menu has violet tiles that split into smaller ones as you go deeper."
    },
    "warbler": {
     "picture": "looks/warbler.jpg",
@@ -1855,7 +1855,7 @@
     "measured": null,
     "like": "music players on 1990s computers",
     "moves": true,
-    "about": "A small yellow bird on a music player with green digits"
+    "about": "The menu looks like a 1990s computer music player."
    },
    "waxbill": {
     "picture": "looks/waxbill.jpg",
@@ -1868,7 +1868,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "Soft, light and friendly, with four icons to a page",
+    "about": "The menu is light and friendly, with four large icons on each page.",
     "art": "GamePal icons by vacarotti, CC0",
     "art_url": "https://github.com/vacarotti/muOS_GamePal_Theme"
    },
@@ -1884,7 +1884,7 @@
     "measured": null,
     "like": "a lava lamp",
     "moves": false,
-    "about": "A lava lamp whose wax moves a step with each press"
+    "about": "The menu is inside a lava lamp, and the wax moves with each press."
    },
    "weaver": {
     "picture": "looks/weaver.jpg",
@@ -1897,7 +1897,7 @@
     "measured": null,
     "like": "technical drawings",
     "moves": false,
-    "about": "A technical drawing of the handheld, with a numbered label for each part"
+    "about": "The menu is a technical drawing of the handheld, with a label for each section."
    },
    "wheelbird": {
     "picture": "looks/wheelbird.jpg",
@@ -1911,7 +1911,7 @@
     "measured": null,
     "like": "click-wheel music players",
     "moves": true,
-    "about": "White lists that slide sideways, and a shelf of tilted covers for games"
+    "about": "The menu has white lists and a shelf of game covers, like a click-wheel music player."
    },
    "xmbird": {
     "picture": "looks/xmbird.jpg",
@@ -1925,7 +1925,7 @@
     "measured": null,
     "like": "the cross menus of 2000s consoles",
     "moves": true,
-    "about": "Icons across and lists down, over a gently moving wave"
+    "about": "Sections run across the screen and lists run down, over a slowly moving wave."
    }
   },
   "hidden": [
@@ -2104,6 +2104,18 @@
     "depth": 0
    },
    {
+    "id": "menu-manage-controls-pad",
+    "name": "Type",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-controls-style",
+    "name": "Style",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-controls-tester",
     "name": "Test buttons",
     "root": "manage",
@@ -2261,7 +2273,7 @@
    },
    {
     "id": "menu-manage-system-about-reserve",
-    "name": "Memory reserve",
+    "name": "RAM reserve",
     "root": "manage",
     "depth": 1
    },

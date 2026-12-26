@@ -3,7 +3,7 @@
 Development units A, B and C all report 2048 MiB. USB slots are 1 for A,
 2 for B and 0 for C. B and C use layout A with DATA on p2. Shipping units
 with less, and different, RAM [exist](docs/BOOT_CONTRACT.md#ram-types-in-shipping-units-public-sources). Do not infer RAM geometry from
-that sample. Detect it on every start. Keep C open.
+that sample. Detect it on every start.
 
 This document records the RG34XX-SP hardware and behavior contract.
 See `bird-device-contract.tsv` for machine-readable facts, [ACTIVE_PATH.md](ACTIVE_PATH.md)
@@ -47,8 +47,8 @@ Protect responsiveness through the entire transition, including regaining
 input on return. Defer unrelated cleanup. Measure the launch benefit,
 memory and idle energy of warm services before changing their lifetime.
 
-- Launcher language: English only. Applications can ship other languages as
-  a build choice.
+- Launcher language: English is built in. Any other language is one optional
+  file on the card ([LANGUAGES](docs/LANGUAGES.md)).
 - Startup destination: the custom launcher's main menu.
 - Network: completely off at boot; loaded only for the explicit PortMaster
   network task.
@@ -100,8 +100,8 @@ Favorites is an exact-path cache, not a scan. Y adds or removes the selected
 title, album, system, app or page, an atomic text file persists the selection across boots and catalog
 reordering, and the cache is loaded only after ROM storage becomes ready.
 
-Menu opens [Recent](docs/RECENT_GAMES.md) from any page, unless Settings > Games >
-RECENT LIST hides it or nothing was opened yet. Menu with a volume key stays the brightness chord.
+Menu opens the [quick panel](docs/MENU.md#the-quick-panel) from any page (build 21 and later; in build 20 it
+opens [Recent](docs/RECENT_GAMES.md)). Menu with a volume key stays the brightness chord.
 
 Ready titles use their compiled launch mappings, including RetroArch cores,
 standalone PPSSPP, DraStic, OpenBOR and Port scripts. The custom launcher
@@ -185,6 +185,5 @@ storage use in that order. Preserve supported optional configurations.
   budget without adding an ordinary idle wakeup.
 - Animation motion and duration.
 - Boot sound.
-- Whether History/Resume gets a permanent first-level entry.
 - Exact game-system grouping and emulator mappings after the real library is
   added.

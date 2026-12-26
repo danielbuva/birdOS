@@ -2219,7 +2219,7 @@ case "$1" in
 		# Publish sole activation ownership before either cold or warm start.
 		: >"$STATE/start-requested"
 		grep -Fqx '[device-bird-wifi]' "$BIRD_NM_POLICY_DIR/90-bird-wifi.conf"
-		grep -Fqx 'match-device=interface-name:wlan0' "$BIRD_NM_POLICY_DIR/90-bird-wifi.conf"
+		grep -Fqx 'match-device=interface-name:wlan*' "$BIRD_NM_POLICY_DIR/90-bird-wifi.conf"
 		grep -Fqx 'wifi.iwd.autoconnect=false' "$BIRD_NM_POLICY_DIR/90-bird-wifi.conf"
 		if [ -e "$STATE/recovery-stop" ]; then
 			# Recovery owns NetworkManager only. IWD/radio remain untouched.
@@ -2414,6 +2414,8 @@ run_network_fixture() {
 		BIRD_NETWORK_TEST_MODE="$NETWORK_CASE_MODE" \
 		BIRD_NETWORK_TEST_STATE="$NETWORK_CASE/state" \
 		BIRD_NETWORK_FLAG="$NETWORK_CASE/network-request" \
+		BIRD_WIFI_WANTED="$NETWORK_CASE/wifi-on" \
+		BIRD_NM_TIMESTAMPS="$NETWORK_CASE/timestamps" \
 		BIRD_NETWORK_LOG="$NETWORK_CASE/network.log" \
 		BIRD_NM_POLICY_DIR="$NETWORK_CASE/nm-conf.d" \
 		BIRD_UPTIME_PATH="$NETWORK_CASE/uptime" \
@@ -2574,6 +2576,8 @@ done
 STOP_RETRY_CASE=$NETWORK_FIXTURE/stop-partial-stop
 mkdir -p "$STOP_RETRY_CASE/state" "$STOP_RETRY_CASE/sys-net/wlan0"
 : >"$STOP_RETRY_CASE/network-request"
+# Turned off by hand, so a connection does not keep it up.
+: >"$STOP_RETRY_CASE/wifi-off"
 run_network_fixture stop-partial stop 1
 [ -e "$STOP_RETRY_CASE/network-request" ]
 grep -Fq 'release unresolved request=retained' "$STOP_RETRY_CASE/network.log"

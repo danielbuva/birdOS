@@ -76,7 +76,7 @@ anywhere; the guest's `check` still covers the commands it calls.
    rounds: loaded with `on`, gone after `off`. No controller has used it there
    yet.
 2. **Bluetooth did not return after a restart**, even when left on. Nothing in
-   the image called the enable command. Hook 2 below fixes it.
+   the image called the enable command. bird-init now [runs it at start](#start-up).
 3. **Anybody could pair at any time.** The agent accepted every request while
    it ran. Now BlueZ refuses to pair unless `pair` is running, and `pair` only
    accepts the device it chose.
@@ -142,7 +142,7 @@ time or real latency.
 
 ## Low Energy controllers
 
-an 8BitDo Ultimate 2 Wireless on A, December 21, 2026, `uhid` loaded by
+An 8BitDo Ultimate 2 Wireless on A, December 21, 2026, `uhid` loaded by
 hand, stock BlueZ unless noted:
 
 - It reached the kernel as a joystick with udev's joystick properties. 17
@@ -168,15 +168,10 @@ input service is not the whole cause. Next: record the radio traffic with
 runs it, CVE-2026-105460), so copy it over from the build tree for that trace,
 with BlueZ patched for that fault first if the other end is not our own pad.
 
-## Hooks for bird-init
+## Start-up
 
-1. Remove `bluetooth-agent` from the table. Its program has left SYSTEM. Keep
-   `bluetooth` and `wireplumber-bluetooth`; bird-bluetooth starts both by name.
-2. Add an ignored-failure one-shot that runs `/usr/bin/bird-bluetooth start`
-   after `bird-coldplug`, which loads the radio's driver. With Bluetooth off
-   it reads one file and exits.
-3. In `bird-run.h`, drop `controllers.bluetooth.enabled=1` from
-   `default_settings`.
+bird-init runs `/usr/bin/bird-bluetooth start` once the radio's driver is loaded.
+With Bluetooth off it reads one file and exits.
 
 ## Proposals
 

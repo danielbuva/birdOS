@@ -1458,7 +1458,7 @@ static void in_rpg(void) {
 }
 static void add_page_in_rpg(void) {
     expect(view == VIEW_ADD && add_item == games[1] && add_members == 2U && !selection &&
-               add_rows() == 5U && !strcmp(collection_label[0], "FINISHED"), "Y did not open Add to");
+               add_rows() == 6U && !strcmp(collection_label[0], "FINISHED"), "Y did not open Add to");
     shot("add-to");
 }
 static void one_left(void) {
@@ -1504,6 +1504,65 @@ static void any_game(void) {
 }
 static void left_empty(void) {
     expect(view == VIEW_MENU && menu_page == MENU_NODE_PLAY, "an emptied collection stayed open");
+}
+
+static void press_up(void);
+static void held_second(void) {
+    expect(view == VIEW_COLLECTION && move_mode == MOVE_HOLDING && selection == 1U &&
+               open_items[1] == games[1] && open_items[0] == games[2], "the game was not carried down");
+    shot("moving");
+}
+static void put_down(void) {
+    expect(view == VIEW_COLLECTION && !move_mode && selection == 1U && open_items[1] == games[1],
+           "the game was not put down");
+}
+static void put_back(void) {
+    expect(view == VIEW_COLLECTION && !move_mode && selection == 1U && open_items[1] == games[1] &&
+               open_items[0] == games[2], "B did not put it back");
+}
+static void arranging(void) {
+    expect(view == VIEW_MENU && !menu_page && move_mode == MOVE_ARRANGING && !selection,
+           "Home tiles did not start arranging Home");
+}
+static void holding_tile(void) {
+    expect(move_mode == MOVE_HOLDING && selection == 1U && menu_row[1] == MENU_NODE_PLAY &&
+               !strcmp(menu_node_label(menu_row[1]), "> PLAY <"), "the tile is not shown held");
+    shot("tile-held");
+}
+static void tile_down(void) {
+    expect(move_mode == MOVE_ARRANGING && menu_row[1] == MENU_NODE_PLAY &&
+               !strcmp(menu_node_label(MENU_NODE_PLAY), "PLAY"), "the tile was not put down");
+}
+static void left_arranging(void) {
+    expect(!move_mode && view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_APPEARANCE &&
+               selected_node() == MENU_NODE_MANAGE_APPEARANCE_TILES, "B did not leave");
+}
+static void on_tiles_row(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_APPEARANCE, MENU_NODE_MANAGE_APPEARANCE_TILES);
+    draw_screen();
+}
+
+static void moving(void) {
+    char text[1024];
+    const char *a, *b;
+    scenario = "moving things";
+    new_card();
+    a = catalog_entry_path(games[1]);
+    b = catalog_entry_path(games[2]);
+    snprintf(text, sizeof(text), "%s\n/storage/roms/GB/Gone.gb\n%s\n", a, b);
+    put("RPG.txt", text);
+    RUN(0, {6000, on_collections_row}, {6001, press_a}, {6002, press_a}, {6003, press_y}, {6004, press_up},
+        {6004, press_up}, {6005, press_a}, {6006, press_down}, {6007, held_second}, {6008, press_a},
+        {6009, put_down}, {6010, press_y}, {6011, press_up}, {6011, press_up}, {6012, press_a},
+        {6013, press_up}, {6014, press_b}, {6015, put_back}, {6016, done});
+    snprintf(text, sizeof(text), "/storage/roms/GB/Gone.gb\n%s\n%s\n", b, a);
+    expect(holds("RPG.txt", text), "the new order was not saved, or a line was lost");
+
+    restart();
+    RUN(0, {6000, on_tiles_row}, {6001, press_a}, {6002, arranging}, {6003, press_a}, {6004, press_down},
+        {6005, holding_tile}, {6006, press_a}, {6007, tile_down}, {6008, press_b}, {6009, left_arranging},
+        {6010, done});
+    printf("ok - moving: a tile and a row of a collection, put down and put back\n");
 }
 
 static void collections(void) {
@@ -2014,6 +2073,8 @@ int main(void) {
     extras();
     languages();
     collections();
+    moving();
+    moving();
     power_cuts();
     go_on_after_power_off();
     open_the_last_game();

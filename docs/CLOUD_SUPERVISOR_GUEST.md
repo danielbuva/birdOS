@@ -1,5 +1,7 @@
 # Minimal AArch64 supervisor guest
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Verified (guest / QEMU TCG), task 12.** The unmodified production
 `bird-init` and `bird-dev` at `c47e247` ran on QEMU `virt`, Cortex-A53,
 2 vCPUs and 2048 MiB. Compiler: Debian AArch64 GCC 14.2.0, binutils 2.44.

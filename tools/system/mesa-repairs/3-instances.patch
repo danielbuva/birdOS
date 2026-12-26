@@ -1,0 +1,42 @@
+panfrost: describe the vertex attributes anew for draws with instances
+
+After upstream 7a30a999e0a (2026-08-20), which always emits them on Midgard
+and Bifrost. The descriptors hold the padded vertex count, whether there are
+instances, the first vertex and the base instance, and none of these marks
+state as dirty. A draw without instances uses none of them, so it still
+keeps what the draw before it had: upstream pays for every draw, this only
+for instanced ones and the first after one.
+---
+--- a/src/gallium/drivers/panfrost/pan_cmdstream.c
++++ b/src/gallium/drivers/panfrost/pan_cmdstream.c
+@@ -2689,11 +2689,16 @@
+ 
+    /* Vertex data, vertex shader and images accessed by the vertex shader have
+     * an impact on the attributes array, we need to re-emit anytime one of these
+-    * parameters changes. */
+-   if ((dirty & PAN_DIRTY_VERTEX) ||
++    * parameters changes. With instances it also depends on the number of
++    * vertices and instances and on where they start, which nothing marks as
++    * dirty, so then it is emitted for each draw, and for the one after. */
++   bool instanced = ctx->instance_count > 1 || ctx->base_instance;
++
++   if ((dirty & PAN_DIRTY_VERTEX) || instanced || batch->attribs_instanced ||
+        (vt_shader_dirty & (PAN_DIRTY_STAGE_IMAGE | PAN_DIRTY_STAGE_SHADER))) {
+       batch->attribs[PIPE_SHADER_VERTEX] = panfrost_emit_vertex_data(
+          batch, &batch->attrib_bufs[PIPE_SHADER_VERTEX]);
++      batch->attribs_instanced = instanced;
+    }
+ #endif
+ }
+--- a/src/gallium/drivers/panfrost/pan_job.h
++++ b/src/gallium/drivers/panfrost/pan_job.h
+@@ -163,6 +163,9 @@
+    mali_ptr textures[PIPE_SHADER_TYPES];
+    mali_ptr samplers[PIPE_SHADER_TYPES];
+    mali_ptr attribs[PIPE_SHADER_TYPES];
++
++   /* The vertex attributes describe a draw with instances */
++   bool attribs_instanced;
+    mali_ptr attrib_bufs[PIPE_SHADER_TYPES];
+    mali_ptr uniform_buffers[PIPE_SHADER_TYPES];
+    mali_ptr push_uniforms[PIPE_SHADER_TYPES];

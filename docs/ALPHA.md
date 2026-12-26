@@ -1,7 +1,7 @@
 # birdOS alpha
 
-The alpha is a small public test, shared in a Discord. **It is not out yet.**
-Nothing is published yet. To install it, see
+The alpha is a small public test, shared in a Discord. **It is not out yet**, and there is nothing
+to download. When there is, install it with
 [INSTALL.md](INSTALL.md).
 
 ## Known problems
@@ -125,5 +125,7 @@ card ([growable.py](../kernel/rocknix/provision/growable.py)). The tool sits on
 BIRD as `bird-grow`. Early start-up runs it before anything mounts BIRD-DATA and
 deletes it after success ([bird-grow.c](../launcher/bird-grow.c)). No file
 moves. The partition length is written last, so a power cut at any write is
-finished by the next start. After that an ordinary start only checks that the
-file is absent.
+finished by the next start, also when one of the two boot regions was damaged
+([its model](../tools/grow-model/README.md)). A card that gives a read error in
+either region never grows, and loses nothing. After growing, an ordinary start
+only checks that the file is absent.

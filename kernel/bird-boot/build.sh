@@ -41,6 +41,8 @@ data = open(sys.argv[1], 'rb').read()
 sector = '' if sys.argv[2] == 'lab' else f'#define UBOOT_SECTOR {int(sys.argv[2])}u\n'
 print(f'{sector}#define UBOOT_BYTES {len(data)}u\n#define UBOOT_CRC {zlib.crc32(data):#x}u')
 PY
+# The count of unfinished starts only ends with a U-Boot that goes on with it: jump/patches/count.patch.
+[ "$sector" = lab ] || grep -aqF bird.unfinished=1 "$uboot" || { echo "this U-Boot is built without the item count" >&2; exit 1; }
 s=$out/source
 # No floating point and no NEON: Linux gets those registers as BL31 left them.
 # Both fixes are for our processor's revision, r0p4, and no compiler is sure to have them on.

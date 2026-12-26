@@ -60,9 +60,13 @@ def main():
         for row in rows:
             before, after = (gpu_reads.price(row['driver'], *row[when]) for when in ('before', 'after'))
             assert abs(100 * (after / before - 1) - row['predicted']) < 0.06, row
-        wrong = [abs(row['measured'] - row['predicted']) for row in rows if 'measured' in row]
-        assert len(wrong) >= 8 and max(wrong) < 4, wrong
-        print(f'ok - {len(wrong)} measured driver changes, the prices at most {max(wrong):.1f} points off')
+        done = [row for row in rows if 'measured' in row]
+        fitted = [abs(row['measured'] - row['predicted']) for row in done if row.get('fitted')]
+        foretold = [abs(row['measured'] - row['predicted']) for row in done if not row.get('fitted')]
+        assert len(fitted) >= 8 and max(fitted) < 3, fitted
+        assert max(foretold) < 6 and all(row['measured'] * row['predicted'] > 0 for row in done), foretold
+        print(f'ok - driver changes on a handheld: {len(fitted)} the prices were made from, at most {max(fitted):.1f} points off, '
+              f'{len(foretold)} foretold, at most {max(foretold):.1f}')
 
         compiler = shutil.which('aarch64-linux-gnu-gcc')
         emulator = os.environ.get('QEMU_AARCH64') or shutil.which('qemu-aarch64')

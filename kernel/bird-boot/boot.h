@@ -80,6 +80,18 @@ static inline void watchdog(u32 mode)
 	writel(0x0a57 << 1 | 1, WATCHDOG + 0x10);
 }
 #endif
+#ifdef __aarch64__
+/* BL31 does it, as for Linux: PSCI's SYSTEM_OFF. */
+static inline void power_off(void)
+{
+	register u64 call asm("x0") = 0x84000008;
+
+	asm volatile("smc #0" : "+r" (call) : : "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12",
+		     "x13", "x14", "x15", "x16", "x17", "memory");
+}
+#else
+static inline void power_off(void) {}
+#endif
 #define TICKS_MS	24000UL
 #define TICKS_US	24UL
 

@@ -1,5 +1,7 @@
 # exFAT upstream maintenance (host source verification; proposed review)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 Exact Linux7.0.11 locked archive, normal b2ebed3 source preparation
 (23 vendor patches, all Bird patches/transforms, both panel hashes).
 The eight defensive source reviews are separate, unselected and ordered

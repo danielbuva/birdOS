@@ -576,7 +576,7 @@ EOF
         -e '/^set_retroarch_key() {$/,/^}$/p' -e '/^prepare_retroarch_osd() {$/,/^}$/p' \
         -e '/^run_selected() {$/,/^}$/p' "$runner" |
         sed -e 's|/storage/bird-data|data|g' -e 's|/storage/roms/bezels|bezels|g' \
-            -e 's|/storage/\.config/retroarch|retroarch|g' >direct.sh
+            -e 's|/storage/\.config/retroarch|retroarch|g' -e 's|/usr/bin/bird-scope carry|true|' >direct.sh
     source ./direct.sh
     SESSION_MODE=content KIND=1 BIRD_EMULATOR=retroarch BIRD_PLATFORM=gb BIRD_CORE=gambatte
     CONTENT='/storage/roms/GB/A & B.gb' RUN_CONTENT=/flash/bird/run-content.sh
@@ -1288,6 +1288,13 @@ done
 VK_DRIVER_FILES=/run/bird/apps/vulkan-1/lib/driver.json bash -c \
     ". '$fixture/control.txt'; get_controls; echo \"\$LD_LIBRARY_PATH\"" >"$fixture/seen"
 echo "/run/bird/apps/vulkan-1/lib:/usr/lib/compat/:$fixture/libs.aarch64" | cmp - "$fixture/seen"
+
+# PortMaster's helpers get everything but a pkill to end the game with.
+for helper in GPTOKEYB GPTOKEYB2; do
+    env -u DEVICE_INFO_VERSION bash -c ". '$fixture/control.txt'; set -- \$$helper game
+        [ \"\$1 \$2\" = 'env PATH=/none' ] && [ \"\${*: -2}\" = '-1 game' ]"
+done
+if env PATH=/none /bin/sh -c "pkill -9 'game'" 2>"$fixture/seen"; then exit 1; fi
 
 # Only prepare-ports owns installation. Even a broken local directory must
 # survive cancellation, missing preparation, and mismatched checkpoints.

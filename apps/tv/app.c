@@ -27,7 +27,7 @@
 #define HELD_MS 220          /* while a button repeats, only the last channel is opened */
 
 enum { W_PLAYER, W_TIMER, W_LIST, W_GUIDE, W_PROBE, W_WIFI, WATCHED };
-enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI };
+enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI, NET_OFF };
 
 static struct radio_player player;
 static struct pollfd watched[WATCHED];
@@ -803,7 +803,7 @@ static void wifi_ready(void)
     wifi.pid = 0;
     watched[W_WIFI].fd = -1;
     close(wifi.out);
-    network_is(code == ONLINE_NO_WIFI ? NET_NO_WIFI : code == ONLINE_NOT_CONNECTED ? NET_FAILED :
+    network_is(code == ONLINE_OFF ? NET_OFF : code == ONLINE_NO_WIFI ? NET_NO_WIFI : code == ONLINE_NOT_CONNECTED ? NET_FAILED :
                code == ONLINE_NO_NETWORK ? NET_NONE_SAVED : NET_UP);
 }
 
@@ -1045,6 +1045,8 @@ static const char *empty_text(void)
         return "Set up Wi-Fi in Settings > Network > Wi-Fi";
     if (net == NET_NO_WIFI)
         return "This system has no Wi-Fi";
+    if (net == NET_OFF)
+        return "Wi-Fi is off";
     if (listing.failed || net == NET_FAILED)
         return "Couldn't load your list";
     return "Getting your list...";

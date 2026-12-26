@@ -1,5 +1,7 @@
 # A birdOS made from your choices
 
+This page is about choosing what goes on your card: which systems and features, picked on the website.
+
 > **Read before changing the page.** The thread "Release a small birdOS alpha" owns it.
 > It is connected to the packs since 2026-12-22, with the download still off.
 >
@@ -9,8 +11,8 @@
 >   `hidden` list of [options.json](../configurator/options.json) until they have been
 >   tried on a handheld. [What each needs](#before-an-option-appears-on-the-page).
 
-State: **the page is ready with its download off. The split is built but installed
-nowhere, and the console side is being written.**
+State: **the page is ready with its download off.** Since build 21 the big emulators are
+separate parts that the handheld can delete and add.
 The owner set the goal on 2026-12-22: a person picks a preset, adjusts options and gets
 a birdOS made from those choices. The first alpha [waits for it](ALPHA.md).
 
@@ -23,7 +25,7 @@ Judged by what ends up on the card, not by what the page can export.
 
 | Choice | In the image | What is missing |
 | --- | --- | --- |
-| GB, GBA, SNES, Mega Drive, PC Engine, PlayStation, N64, Dreamcast, DS, PSP, music, video, books | Yes, tried on a console with our own build | Choosing them: everyone gets all of them |
+| GB, GBA, SNES, Mega Drive, PC Engine, PlayStation, N64, Dreamcast, DS, PSP, music, video, books | Yes, tried on a console with our own build | Choosing them on the website: its download is off |
 | Every other game system and OpenBOR | Yes, never tried on a console with our own build | A try on a console, and choosing them |
 | Wi-Fi | Drivers, NetworkManager and [Settings > Network > Wi-Fi](WIFI.md), host-tested only | A try on a handheld |
 | PortMaster, 32-bit ports | Yes | Wi-Fi |
@@ -45,7 +47,7 @@ the menu.
 
 ### Every emulator is a choice
 
-Decided 2026-12-24, for builds after 20. Built on a branch, in no build.
+Decided 2026-12-24, for builds after 20. In build 21 and later.
 
 The owner chose (2026-12-25): **the small emulators are always on the card**, with no switch and no
 choice. They are RetroArch and its single cores, OpenBOR and the player, all inside SYSTEM, so no
@@ -230,7 +232,7 @@ from the base, needs `"extra": true` in its `alpha-layout.json` row.
 
 ### New parts in an update
 
-*For the build after 20. Host tests and emulator, on no unit.*
+*In build 21 and later. Checked on a computer and in the emulator, not yet on a handheld.*
 
 Before it installs, an update that has `extra` parts the card never heard of names them and asks once: "NEW IN THIS
 VERSION", their names, "ADD ALL 3? 12 MB". B or no answer leaves them out and writes `-name`, so no later update asks again.
@@ -260,7 +262,7 @@ Only 32-bit and x86 ports used the libraries. DraStic, PortMaster itself and the
 
 ### Delete or add one part on the handheld
 
-*For the build after 20. Host tests and emulator, on no unit.* The menu's screen calls the running build's `handheld.py`:
+*In build 21 and later. Checked on a computer and in the emulator, not yet on a handheld.* The menu's screen calls the running build's `handheld.py`:
 
 | Call | What it does |
 | --- | --- |
@@ -498,7 +500,7 @@ written from the code and have **not been run**.
 Step 5 decides whether a part may be a pack: if its launch gets slower in a way that
 can be measured, it stays in the base. Steps 8 to 10 don't hold up 1 to 7.
 
-### The launch path (task 44, built, on no unit)
+### The launch path
 
 [`bird-part.h`](../tools/system/bird-part.h) mounts a part in `bird-scope`, at
 the first launch that needs it, before anything looks for its files. It stays
