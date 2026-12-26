@@ -104,7 +104,7 @@ apps_patch_frontend() {
     cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h
     cp "$cheevos/emulator/bird-cheevos.h" .
     cp "$cheevos/store.h" bird-cheevos-store.h
-    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-slots.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" "$recipe/bird-arrive.h" "$recipe/bird-udev.h" "$recipe/bird-frame.h" "$recipe/bird-plane-find.h" "$recipe/bird-stats.h" "$recipe/bird-stats-choice.h" "$recipe/bird-recap.h" "$recipe/bird-song.h" "$recipe/bird-picture.h" "$recipe/start-order.awk" "$recipe/retroarch-start.txt" .
+    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-slots.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" "$recipe/bird-arrive.h" "$recipe/bird-udev.h" "$recipe/bird-frame.h" "$recipe/bird-plane-find.h" "$recipe/bird-pip.h" "$recipe/bird-stats.h" "$recipe/bird-stats-choice.h" "$recipe/bird-recap.h" "$recipe/bird-song.h" "$recipe/bird-picture.h" "$recipe/start-order.awk" "$recipe/retroarch-start.txt" .
     cp "${BIRD_LABEL:-$recipe/../../launcher/bird-label.h}" bird-label.h
     cp "$recipe/bird-level.h" .
     cp "${LEVEL_DRAW:-$recipe/../../launcher/bird-level-draw.h}" bird-level-draw.h
@@ -161,7 +161,7 @@ media() {
     # The SDK's top-level lua.h belongs to WirePlumber's Lua 5.4. Meson
     # puts that directory before LuaJIT's even with -Dlua=luajit.
     apps_prepare_mpv_lua
-    meson_build mpv -Dbuild-date=false -Dsdl2=enabled -Dlua=luajit -Dpipewire=enabled \
+    meson_build mpv -Dbuild-date=false -Dlibmpv=true -Dsdl2=enabled -Dlua=luajit -Dpipewire=enabled \
         -Dalsa=enabled -Dpulse=enabled -Ddrm=enabled -Dwayland=enabled -Dx11=disabled \
         -Degl=enabled -Degl-wayland=enabled -Degl-drm=enabled -Dvulkan=disabled
     ninja -C mpv/build -t deps >mpv.headers
@@ -170,6 +170,12 @@ media() {
     cp mpv/LICENSE.* licenses/
     cp -a "$sdk"/usr/lib/{libluajit-5.1,libplacebo}.so.* "$dest/usr/lib/"
     cp "$sdk/usr/bin/mpv" "$dest/usr/bin/"
+    # The video window over a game (docs/PIP.md): MPV as a library, and the program
+    # that draws with it into the game's top layer. Nothing runs until it is chosen.
+    cp -a "$sdk"/usr/lib/libmpv.so.* "$dest/usr/lib/"
+    "$cc" --sysroot="$sdk" -mcpu=cortex-a53 -O2 -std=gnu11 -Wall -Wextra -Werror -s -fpie -pie \
+        -Wl,-z,relro,-z,now -I/recipe -I/kit/apps/kit /kit/tools/pip/bird-pip.c \
+        /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c -lmpv -o "$dest/usr/bin/bird-pip"
 }
 kiosk() (
     export PKG_CONFIG_SYSROOT_DIR=$sdk PKG_CONFIG_LIBDIR=$sdk/usr/lib/pkgconfig:$sdk/usr/share/pkgconfig

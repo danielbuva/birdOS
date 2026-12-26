@@ -175,6 +175,22 @@ static int cube_width(const struct cube_font *font, const char *text) {
     return width;
 }
 
+/* A language's own fixed-cell letters. Keep their overflow path out of
+ * the ordinary proportional font painter. */
+static __attribute__((noinline, cold)) int cube_coded_text(int x, int y, const char *text,
+                                                      u32 tone, u32 alpha, int limit) {
+    u32 fits = (u32)(limit / 12), length = (u32)string_length(text);
+    u32 colour = cube_mix(0x000000U, tone, alpha);
+    if (length > fits && fits >= 3U) {
+        u32 prefix = fits - 3U;
+        if (prefix && menu_glyphs && (u8)text[prefix - 1U] > menu_glyphs[0] &&
+            (u8)text[prefix - 1U] < 0x20U) prefix--;
+        draw_text_limited(x, y - 7, text, 2, colour, prefix);
+        draw_text(x + (int)prefix * 12, y - 7, "...", 2, colour);
+    } else draw_text_limited(x, y - 7, text, 2, colour, fits);
+    return x + (int)length * 12;
+}
+
 /* Words on the screen, their middle at y. Returns where they ended. */
 static int cube_text(const struct cube_font *font, int x, int y, const char *text,
                      u32 tone, u32 alpha, int limit) {
@@ -182,9 +198,7 @@ static int cube_text(const struct cube_font *font, int x, int y, const char *tex
     if (!alpha) return x;
     if (cube_coded(text)) {
         /* A language's own letters, which only the menu's font knows. */
-        draw_text_limited(x, y - 7, text, 2, cube_mix(0x000000U, tone, alpha),
-                          (u32)(limit / 12));
-        return x + cube_width(font, text);
+        return cube_coded_text(x, y, text, tone, alpha, limit);
     }
     cut = cube_width(font, text) > limit;
     if (cut) end -= 3 * cube_glyph(font, '.')->advance;

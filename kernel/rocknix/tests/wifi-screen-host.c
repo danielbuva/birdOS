@@ -74,6 +74,8 @@ static int forget_count;
 static char last_action[16]; /* the last connect, join or switch */
 static char forgot[80];
 static int marked_off; /* the file that says Wi-Fi was turned off */
+static int marked_on;  /* and the one that says it was left on */
+static int want_count;
 static char stdin_seen[256];
 static int stdin_length;
 static char argv_seen[8][80];
@@ -214,6 +216,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         if (strings_equal(path, "/dev/input/event4")) return FD_INPUT;
         if (strings_equal(path, "/dev/rfkill") && radio_present) return FD_RFKILL;
         if (strings_equal(path, WIFI_OFF_MARK) && marked_off) return FD_NULL;
+        if (strings_equal(path, WIFI_ON_MARK) && marked_on) return FD_NULL;
         return -ENOENT;
     }
     if (number == 222) return (long)host_frame;
@@ -306,6 +309,10 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
             exit_status = scan_status;
         } else if (!strcmp(wifi_argv[2], "wifi-saved")) {
             answer = saved_answer;
+            exit_status = 0;
+        } else if (!strcmp(wifi_argv[2], "want")) {
+            want_count++;
+            answer = "";
             exit_status = 0;
         } else if (!strcmp(wifi_argv[2], "wifi-forget")) {
             snprintf(forgot, sizeof(forgot), "%s", wifi_argv[3]);
@@ -660,6 +667,31 @@ int main(void) {
         wifi_application(envp);
         ok &= check(join_count == 1 && !strcmp(last_action, "off"), "the row turns Wi-Fi off");
         ok &= check(press_next == press_count, "B leaves the off page");
+    }
+
+    /* A saved network and neither mark: the page's "ON" is made true. */
+    {
+        static const u16 codes[] = {BIRD_BUTTON_B};
+        saved_answer = "0\t0\tpsk\t43616665\n";
+        want_count = 0;
+        script(codes, 1);
+        wifi_application(envp);
+        ok &= check(want_count == 1, "a saved network keeps Wi-Fi on");
+        marked_on = 1;
+        script(codes, 1);
+        wifi_application(envp);
+        marked_on = 0;
+        ok &= check(want_count == 1, "left on already: nothing to say");
+        saved_answer = "";
+        script(codes, 1);
+        wifi_application(envp);
+        ok &= check(want_count == 1, "no saved network, nothing to keep on");
+        marked_off = 1;
+        saved_answer = "0\t0\tpsk\t43616665\n";
+        script(codes, 1);
+        wifi_application(envp);
+        marked_off = 0;
+        ok &= check(want_count == 1, "turned off stays off");
     }
 
     /* Off: nothing is looked for until A turns it on. */

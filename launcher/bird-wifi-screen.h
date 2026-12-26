@@ -21,6 +21,7 @@
 /* There while Wi-Fi is switched on (bird-network.sh). */
 /* There once Wi-Fi was turned off by hand. */
 #define WIFI_OFF_MARK "/storage/bird-data/Bird/state/wifi-off"
+#define WIFI_ON_MARK "/storage/bird-data/Bird/state/wifi-on"
 #define WIFI_MAX_NETWORKS 32
 #define WIFI_SSID_MAX 32
 #define WIFI_PASSWORD_MAX 64
@@ -254,6 +255,17 @@ static int wifi_switched_on(void) {
     if (fd < 0) return 1;
     sys_close((int)fd);
     return 0;
+}
+
+/* A card with neither mark, such as one whose networks an older build saved,
+ * reads "ON" here but would not keep Wi-Fi on or join after a restart. With a
+ * network to join, opening the page makes the row true. */
+static void wifi_keep_saved(const struct wifi_screen *screen) {
+    long fd;
+    if (!screen->saved_count) return;
+    fd = sys_open(WIFI_ON_MARK, O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) sys_close((int)fd);
+    else (void)wifi_helper("want", 0, 0, 0, 0, 0);
 }
 
 static void wifi_read_saved(struct wifi_screen *screen) {
@@ -850,8 +862,10 @@ static void wifi_session(struct wifi_screen *screen) {
     const struct wifi_network *network = 0;
     int connected = 0;
     wifi_read_saved(screen);
-    if (wifi_switched_on()) (void)wifi_scan(screen);
-    else wifi_draw_off(screen);
+    if (wifi_switched_on()) {
+        wifi_keep_saved(screen);
+        (void)wifi_scan(screen);
+    } else wifi_draw_off(screen);
     for (;;) {
         u16 code = wifi_wait_press(screen);
         if (!code) return;

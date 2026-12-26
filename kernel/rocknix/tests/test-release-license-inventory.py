@@ -135,7 +135,7 @@ assert rows["core/tic80-blip-buf.tgz"]["license"].startswith("LGPL-2.1-or-later"
 assert rows["core/tic80-blip-buf.tgz"]["restriction"] == "redistribution-limited"
 assert any("lpeg.html" in item for item in rows["core/tic80-lpeg.tgz"]["evidence"])
 assert rows["core/mgba.tgz"]["license"].startswith("MPL-2.0")
-assert len(rows["core/pcsx_rearmed.tgz"]["patches"]) == 2
+assert len(rows["core/pcsx_rearmed.tgz"]["patches"]) == 4
 assert rows["core/nestopia.tgz"]["license"].startswith("GPL-2.0-or-later")
 for arcade in ("core/fbneo.tgz", "core/mame2003_plus.tgz"):
     assert rows[arcade]["restriction"] == "non-commercial"
