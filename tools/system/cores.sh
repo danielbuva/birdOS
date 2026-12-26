@@ -105,6 +105,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-settle.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-arrive.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/mgba-thumb.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-fast.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-small-save.patch" -p1 --fuzz=0
             if (( mgba_rest )); then recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0; fi ;;
