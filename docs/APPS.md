@@ -194,6 +194,7 @@ Nothing of an app runs unless a person opened it. The exceptions are these, and 
 | `on online FLAG PROGRAM` | Once per Wi-Fi connection that something else made, only if `HOME/FLAG` exists. 60 seconds at most, and Wi-Fi stays on until it ends |
 | `on wifi FLAG PROGRAM` | As long as Wi-Fi is on, whoever turned it on, and only if `HOME/FLAG` exists. For a private network such as Tailscale. No time limit, one per app, at normal priority. It doesn't keep Wi-Fi on. SIGTERM ends it before the network goes down, and SIGKILL two seconds later |
 | `on after-game FLAG PROGRAM` | After a game, five seconds after the next menu came up, and only if the file `HOME/FLAG` exists: the app makes it when it is set up and removes it when that is undone. Without it nothing of the package is opened. It gets the game's address as its argument. 60 seconds at most. SIGTERM ends it before the next launch, standby or shutdown, and SIGKILL a second later. A game whose turn didn't come, or was cut short by a launch, gets it after the next menu, also when the handheld was switched off in between |
+| `on fetch - PROGRAM` | Beside the `online` programs on a new connection, in a group of its own that a game start kills without waiting. Idle priority, 75 seconds at most, its mounts go with it. Today only the [scraper](SCRAPER.md#by-itself) |
 | `on ask - PROGRAM` | A question the app has for the person, on its own screen, between an app's screen and the menu. The supervisor runs it when the app left `/run/bird/art-ask`; today only the [scraper](SCRAPER.md#by-itself) does. 90 seconds at most |
 | `on waiting FILE PROGRAM` | While `HOME/FILE` exists and the app itself can't run: after the start, after the app was left, and while standby holds the app. No time limit, one per app. It should sleep on a kernel timer. SIGTERM ends it before the app opens or goes on. Games, the lid and standby neither freeze nor end it |
 | Stay awake | Not lines but locks (`flock`) that end with the app. Shared on `/run/bird/stay-on`: standby works, but the handheld doesn't switch itself off after 15 minutes. On `/run/bird/stay-awake`: closing the lid only darkens the screen. bird-standby's half belongs to the clock and radio threads |
@@ -201,11 +202,11 @@ Nothing of an app runs unless a person opened it. The exceptions are these, and 
 | `use battery-log` | While an app with this line is installed, birdOS writes one short line when the battery percent or charging changes, and at sleep and wake. The [battery app](../apps/battery/README.md) reads them when it is opened. Nothing wakes for it |
 | `use vulkan` | Only for the app with the id `vulkan`, whose `lib/` holds the driver, the loader and SDL and nothing else. Ports find them before the system's, also after PortMaster's `get_controls`, and keep Vulkan's compiled shaders in `HOME/shaders` (32 MB at most). Read when a port opens and at no other time. A start script that later sets `LD_LIBRARY_PATH` without the old value loses it. A package of the wrong size leaves the port as it was. One that is damaged inside can stop every port that uses SDL; removing the add-on repairs that |
 
-A flag written `-` needs no file: the program looks for itself.
+For `fetch` and `ask` alone, a flag written `-` needs no file: the program looks for itself.
 
 All but `on wifi` and `on ask` run at idle priority for CPU and card. They start with the same variables as the app and no output kept.
 What a `start`, `online` or `after-game` program had mounted, its own package too, is gone when it ends.
-They work through `bird-scope hook start|online|after-game ADDRESS|ask|waiting|wifi`, which returns when all of them have ended (at once for
+They work through `bird-scope hook start|online|after-game ADDRESS|ask|fetch|waiting|wifi`, which returns when all of them have ended (at once for
 `waiting` and `wifi`), and `bird-scope hook stop after-game|online|wifi`, which returns when nothing of them is left.
 
 Need another one? Ask in "Build the birdOS app store" before building it.

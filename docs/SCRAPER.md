@@ -102,14 +102,15 @@ left), get theirs the next time something else brings Wi-Fi up.
   not asked there is asked the first time Wi-Fi comes on with new games on the card: the question shows between the
   screen that had Wi-Fi and the menu. No answer in a minute counts as No. Never a third time. It comes only after an
   app's screen, not after Manage > Network > Wi-Fi, which doesn't go through `bird-phone`.
-- **How:** `on wifi - bin/auto` in [app.tsv](../apps/scraper/app.tsv) runs `scraper --auto` when `bird-phone` brings
+- **How:** `on fetch - bin/auto` in [app.tsv](../apps/scraper/app.tsv) runs `scraper --auto` when `bird-phone` brings
   Wi-Fi up. It compares the size and time of `library.catalog` with `HOME/seen`, and nearly always ends there.
   Otherwise it runs at idle priority, without a screen and without clips, holds Wi-Fi for up to 60 s of fetching, and
   goes on the next time if that wasn't enough.
-- **Stays out of the way:** it ends before a game starts (the supervisor's `art_stop`), and by itself while Moonlight,
+- **Stays out of the way:** a game start kills it without waiting (the supervisor's `art_stop`), and it ends by itself while Moonlight,
   Radio, TV, the browser, this app or two-handheld play needs the air.
 - **Cost:** nothing at start or in the menu. Without the app, a game start is one failed open more. While it fetches,
-  the radio stays on up to 60 s longer. None of it is measured on a handheld.
+  the radio stays on up to 60 s longer. On a computer (x86, not the handheld), killing it in the middle of a download held
+  the game start for 0.19 ms (median; worst 3.0 ms, n=15). None of it is measured on a handheld.
 
 ## Clips
 

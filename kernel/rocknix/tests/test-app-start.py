@@ -122,8 +122,7 @@ class Start(unittest.TestCase):
         APPS.mkdir(parents=True)
         rows = "".join(f"row\ttools\t{w.upper()}\t{w}\n" for w in ("env", "fail", "segv", "leave", "change", "stay", "deaf"))
         cls.package("clock", rows + "row\ttools\tCLOCK\nfolder\tCREATE/Clock\non\twaiting\talarm\tbin/wait\n"
-                    "on\tstart\tarm\tbin/hook\non\tonline\tsync\tbin/hook\non\twifi\ttunnel\tbin/wait\n"
-                    "on\task\t-\tbin/hook\n")
+                    "on\tstart\tarm\tbin/hook\non\tonline\tsync\tbin/hook\non\twifi\ttunnel\tbin/wait\n")
         cls.package("movie", "row\twatch\tMOVIE\nrow\twatch\tENV\tenv\nneeds\tsound\nfolder\tWATCH/Movie\nopens\tWATCH/Movie\n", "window")
         cls.package("log", "row\ttools\tLOG\non\tafter-game\tauto\tbin/slow\n"
                     "on\tafter-game\tnest\tbin/nest\n")
@@ -348,8 +347,21 @@ class Start(unittest.TestCase):
         self.assertEqual(subprocess.run([SCOPE, "hook", *args], timeout=20).returncode, expect)
 
     def test_a_hook_without_a_flag_needs_no_file(self):
-        self.hook("ask")
-        self.assertEqual(self.hooks(), "hook \n")
+        saved = (APPS/"installed.tsv").read_text()
+        text = saved.splitlines()
+        more = [f"on\tclock\t{event}\t-\tbin/hook" for event in ("ask", "fetch", "after-game")]
+        (APPS/"installed.tsv").write_text("\n".join([*text[:-1], *more, f"end\t{len(text) + 1}"]) + "\n")
+        try:
+            self.hook("ask")
+            self.assertEqual(self.hooks(), "hook \n")
+            # A new connection runs what fetches, beside the online programs.
+            self.hook("online")
+            self.assertEqual(self.hooks(), "hook \nhook \n")
+            # No other event may do without its file, even if the list says so.
+            self.hook("after-game", "x")
+            self.assertEqual(self.hooks(), "hook \nhook \n")
+        finally:
+            (APPS/"installed.tsv").write_text(saved)
 
     def test_flagged_hooks(self):
         self.hook("start")

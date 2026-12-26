@@ -922,16 +922,13 @@ app clock/timer "client app $REQUEST;"
 : >"$ART_ASK"
 app file-transfer "client app $REQUEST;client hook ask;"
 app file-transfer "client app $REQUEST;"
-# Before a game, what still fetches is ended. Nothing runs for it otherwise.
+# Before a game, what still fetches is killed. No program runs for it.
 : >"$CALLS"
 art_stop
+[ ! -e "$ART_GROUP" ]
 mkdir "$ART_GROUP"
-printf 'populated 0\nfrozen 0\n' >"$ART_GROUP/cgroup.events"
 art_stop
-[ ! -s "$CALLS" ]
-printf 'populated 1\nfrozen 0\n' >"$ART_GROUP/cgroup.events"
-art_stop
-[ "$(cat "$CALLS")" = 'client hook stop app-scraper' ]
+[ "$(cat "$ART_GROUP/cgroup.kill")" = 1 ] && [ ! -s "$CALLS" ]
 rm -r "$ART_GROUP"
 [ "$(sed -n '/^run_content() {$/,/^}$/p' "$SUPERVISOR" | grep -n -e '^	art_stop$' -e '"$CONTENT_CLIENT" run "$REQUEST"' | sed 's/.*://' | tr -d '\t' | tr '\n' ';')" = 'art_stop;"$CONTENT_CLIENT" run "$REQUEST";' ]
 # Moonlight is refused once the screen time is up. A tool is not asked about.
