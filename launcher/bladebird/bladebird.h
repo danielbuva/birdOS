@@ -813,6 +813,7 @@ static void blade_list(int x, int right, const struct blade_look *look) {
         int y = BROW_Y + n * BROW_STEP, lit = row == selection, is_name = 0;
         int text_x = x + 40, end, limit, from = 0;
         name = item_name(item);
+        if (lit) look_chosen(y - 19, y + 20);
         if (!name) continue;
         if (view == VIEW_MENU && row_is_muted(row)) a = a * 2U / 5U;
         value = blade_row_value(item, &name);

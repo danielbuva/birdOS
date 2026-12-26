@@ -12,3 +12,10 @@
 
 /* The panel on the Menu button, in this look's own character. */
 #define LOOK_PANEL_DRAWS 1
+/* bird-toast.h: the small message. Back, edge, letters, and how this look writes. */
+#define LOOK_TOAST_COLOURS 0xf6f4eeU, 0x15181dU, 0x15181dU
+#define LOOK_TOAST_WIDTH(text) cr_width(&cr_small, text)
+#define LOOK_TOAST_TEXT(x, mid, text, colour) cr_text(&cr_small, x, mid, text, colour, 640)
+#define LOOK_TOAST_BEGIN cr_into(saver_hold, CW, CW, CH)
+#define LOOK_TOAST_NAME cr_name
+#define LOOK_TOAST_WORDS(words, out, size) cr_case(words, out, size, 1)

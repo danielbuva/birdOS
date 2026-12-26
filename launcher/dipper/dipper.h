@@ -635,6 +635,7 @@ static void dp_list(u32 root, u32 tile, int level) {
         }
         if (view == VIEW_MENU && row_is_muted(i)) alpha = 100U;
         if (lit) {
+            look_chosen(y - 18, y + 18);
             dp_fill(x, y - 18, width, 36, tone, 56U);
             dp_fill(x, y - 18, 4, 36, tone, 256U);
         }

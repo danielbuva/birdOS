@@ -436,6 +436,7 @@ static void fam_list(void) {
         char title[96], words[64], system[48];
         const char *name, *value;
         u32 tone = lit ? FAM_WHITE : 0xd6d4ceU;
+        if (lit) look_chosen(y, y + FAM_ROW_H);
         if (y >= fam_bottom || y + FAM_ROW_H <= fam_top) continue;
         item = item_on_row(i);
         name = item_name(item);
