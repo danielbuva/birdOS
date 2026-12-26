@@ -72,8 +72,8 @@ visited at random, three rounds within 7%. Cycles that each further line of a bl
 | Data, each load waits for the last | 291 | 290 | 290 | 40 to 50 | 66 to 69 |
 | Code, run in order | 292 to 307 | 293 | 6 to 31 | 299 | 14, then 310, 2, 302 |
 
-- **Data is fetched ahead only from the fourth line.** A structure of two or three lines pays the whole wait for each, upwards
-  or downwards. Ask for the next lines with `prfm` when the address is known early, or keep what is read together in one line.
+- **Data is fetched ahead only from the fourth line.** A structure of two or three lines pays the whole wait for each, upward
+  or downward. Ask for the next lines with `prfm` when the address is known early, or keep what is read together in one line.
 - **Code is fetched ahead one line, and only from the second.** So a function that isn't in the cache costs about 145 cycles a line
   if it is run in order, not a few. Short code beats well-ordered code: putting functions that call each other side by side saves
   at most every second wait.
