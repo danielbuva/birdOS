@@ -3,7 +3,7 @@ id	merlin
 number	1
 version	0.1
 name	merlin
-about	The menu as a patch panel: a cable to the chosen socket
+about	Synthesizer patch panel design
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

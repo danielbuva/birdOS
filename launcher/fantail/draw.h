@@ -507,7 +507,7 @@ static u32 ink_hue(u32 node) {
         {MENU_NODE_PLAY, 0x0f9950U},   {MENU_NODE_LISTEN, 0xee7d00U},
         {MENU_NODE_READ, 0x9a6235U},   {MENU_NODE_WATCH, 0x0a70cfU},
         {MENU_NODE_CREATE, 0xd42f86U}, {MENU_NODE_TOOLS, 0x00969aU},
-        {MENU_NODE_MANAGE, 0x7a44b8U}, {MENU_NODE_QUIT, 0x596273U},
+        {MENU_NODE_SETTINGS, 0x7a44b8U}, {MENU_NODE_QUIT, 0x596273U},
         {MENU_NODE_FAVORITES, 0xc98f00U},
     };
     for (u32 i = 0U; i < sizeof(hues) / sizeof(hues[0]); i++)

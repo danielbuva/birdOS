@@ -449,7 +449,7 @@ static const char *finish(const char *id, bool again)
         copy(done[groups++], sizeof(*done), f[0][1]);
         if (there >= 0 && (!again || count == 1))
             continue;
-        int take = count == 1 ? 0 : kit_choose("WHICH ONE?", items, count);
+        int take = count == 1 ? 0 : kit_choose("CHOOSE ONE", items, count);
         if (take < 0)
             return SAY_STOPPED;
         const char *file = strrchr(f[take][3], '/'), *why = NULL;
@@ -492,7 +492,7 @@ static void say(const struct entry *e, const char *why)
     char text[128];
     if (!why || !strcmp(why, SAY_STOPPED) || quit)
         return;
-    snprintf(text, sizeof(text), "%s.%s", why, !strcmp(why, SAY_NETWORK) ? " WHAT DOWNLOADED SO FAR IS KEPT." : "");
+    snprintf(text, sizeof(text), "%s.%s", why, !strcmp(why, SAY_NETWORK) ? " THE PARTIAL DOWNLOAD IS SAVED." : "");
     kit_message(e->app.name, text);
 }
 
@@ -528,7 +528,7 @@ static void draw_entry(const struct entry *e)
     if (e->wifi)
         LINE(KIT_QUIET, "NEEDS WI-FI");
     if (*e->pick) {
-        LINE(KIT_TEXT, kit_word("WE SUGGEST: %s"), e->pick);
+        LINE(KIT_TEXT, kit_word("RECOMMENDED: %s"), e->pick);
         for (int i = 0; i < entry_count && y < 370; i++)
             if (&entries[i] != e && !strcmp(entries[i].job, e->job))
                 LINE(KIT_QUIET, kit_word("OR %s: %s"), entries[i].app.name, entries[i].pick);
@@ -568,11 +568,11 @@ static bool add_entry(struct entry e)
 
 static bool remove_entry(const struct entry *e)
 {
-    static const char *const choices[] = { "KEEP ITS SETTINGS", "DELETE THEM TOO" };
+    static const char *const choices[] = { "KEEP SETTINGS", "DELETE SETTINGS" };
     char title[96], path[256];
     int settings = 0;
     snprintf(title, sizeof(title), kit_word("REMOVE %s?"), e->app.name);
-    if (!kit_confirm(title, "Files you made with it stay on the card.", "REMOVE", "KEEP IT"))
+    if (!kit_confirm(title, "Files you created with this app stay on the card.", "REMOVE", "KEEP IT"))
         return false;
     snprintf(path, sizeof(path), APP_HOMES "/%s", e->app.id);
     if (!access(path, F_OK) && (settings = kit_choose(title, choices, 2)) < 0)
@@ -647,7 +647,7 @@ static const char *row_value(void *data, int row)
     if (e->installed && e->offered)
         snprintf(text, sizeof(text), kit_word("UPDATE %s"), e->app.version);
     else
-        snprintf(text, sizeof(text), "%s", e->incomplete ? "NOT COMPLETE" : e->installed ? "INSTALLED" :
+        snprintf(text, sizeof(text), "%s", e->incomplete ? "NOT COMPLETE" : e->installed ? "ADDED" :
                  size_text(e->bytes + e->least));
     return text;
 }
@@ -666,11 +666,11 @@ static void draw_list(struct kit_list *list)
         kit_text_center(150, 3, KIT_TEXT, net.joining || net.listing ? "LOOKING FOR APPS" : *net.say ? net.say : "NO APPS YET");
         if (!net.joining && !net.listing)
             kit_text_wrap(50, 210, 620, 2, KIT_QUIET, !strcmp(net.say, "NO WI-FI SET UP YET") ?
-                          "Set it up in Settings > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card from a computer and open this again." :
-                          "Without Wi-Fi, copy a .birdapp file to the card from a computer and open this again.");
+                          "Set up Wi-Fi in Settings > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again." :
+                          "Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.");
     }
-    kit_help(entry_count ? net.joining || net.listing || net.online ? "A SHOW   B BACK" : "A SHOW   Y LOOK AGAIN   B BACK" :
-             net.joining || net.listing ? "B BACK" : "Y LOOK AGAIN   B BACK");
+    kit_help(entry_count ? net.joining || net.listing || net.online ? "A SHOW   B BACK" : "A SHOW   Y REFRESH   B BACK" :
+             net.joining || net.listing ? "B BACK" : "Y REFRESH   B BACK");
 }
 
 static int screen(void)
@@ -819,13 +819,13 @@ static void draw_languages(struct kit_list *list, const char *said)
     /* One line under the list: where it comes from, or else that nobody has checked it. */
     if (!tongues[i].there && !tongues[i].offered)
         kit_text_center(388, 2, KIT_QUIET, tongue_url && !net.online && !net.joining ?
-                        "NEEDS WI-FI, OR COPY A FILE TO BIRD/LANGUAGES" : "COPY A FILE TO BIRD/LANGUAGES");
+                        "CONNECT TO WI-FI, OR COPY A FILE TO BIRD/LANGUAGES" : "COPY A FILE TO BIRD/LANGUAGES");
     else if (released[i].unread)
-        kit_text_center(388, 2, KIT_QUIET, "NOT CHECKED BY A READER YET");
+        kit_text_center(388, 2, KIT_QUIET, "NOT CHECKED BY A NATIVE SPEAKER YET");
     snprintf(catalogue_help, sizeof(catalogue_help), kit_word("%s%s%sB BACK"),
              fetch ? kit_word("A ADD   ") : tongues[i].there ? kit_word("A CHOOSE   ") : "",
              *released[i].code && tongues[i].there ? kit_word("X REMOVE   ") : "",
-             tongue_url && !net.online && !net.joining ? kit_word("Y LOOK AGAIN   ") : "");
+             tongue_url && !net.online && !net.joining ? kit_word("Y REFRESH   ") : "");
     kit_help(catalogue_help);
     kit_show();
 }

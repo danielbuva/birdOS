@@ -468,7 +468,7 @@ static u64 pk_hash(u64 key, const char *text) {
 static u32 pk_node_hue(u32 node) {
     static const struct { u8 node, pair; } roots[] = {
         {MENU_NODE_PLAY, 3}, {MENU_NODE_LISTEN, 5}, {MENU_NODE_READ, 9}, {MENU_NODE_WATCH, 4},
-        {MENU_NODE_CREATE, 8}, {MENU_NODE_TOOLS, 6}, {MENU_NODE_MANAGE, 1},
+        {MENU_NODE_CREATE, 8}, {MENU_NODE_TOOLS, 6}, {MENU_NODE_SETTINGS, 1},
         {MENU_NODE_QUIT, 2}, {MENU_NODE_FAVORITES, 7},
     };
     while (node && menu_parent(node)) node = menu_parent(node);

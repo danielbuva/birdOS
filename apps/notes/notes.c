@@ -180,7 +180,7 @@ static bool may_change(void)
     if (notes.locked)
         return false;
     if (!notes.whole) {
-        kit_message("NOTES", "This game's notes are too long to edit here, so you can only read them.");
+        kit_message("NOTES", "These notes are too long to edit here. You can only read them.");
         return false;
     }
     return true;
@@ -295,7 +295,7 @@ static int from_phone(bool *game)
                                                        : "%d notes saved. Send another, or press B.", came);
                 kit_status(notes.count == NOTES ? "64 notes is the most for one game. Press B."
                            : came ? said
-                           : there ? "Your phone is there. Write the note on it."
+                           : there ? "Your phone is connected. Write the note on it."
                                    : "What you type is encrypted with this code.");
             }
             kit_help(came ? "B DONE" : "B BACK");
@@ -323,7 +323,7 @@ static int from_phone(bool *game)
               WEXITSTATUS(status) == ONLINE_NO_NETWORK))
         online_trouble("NOTE FROM PHONE", WEXITSTATUS(status));
     else if (!left)
-        kit_message("NOTE FROM PHONE", "No note arrived.");
+        kit_message("NOTE FROM PHONE", "No note was received.");
     return row;
 }
 
@@ -405,7 +405,7 @@ int notes_open(const char *game)
     struct kit_list list = { .label = label, .scale = 3 };
     memset(&notes, 0, sizeof(notes));
     if (!note_path(game, notes.path, sizeof(notes.path), notes.name, sizeof(notes.name))) {
-        kit_message("NOTES", "This game can't have notes.");
+        kit_message("NOTES", "Notes aren't available for this game.");
         return NOTES_TO_MENU;
     }
     notes.locked = !access(setting("BIRD_LOCK", "/storage/bird-data/Bird/state/lock"), F_OK);

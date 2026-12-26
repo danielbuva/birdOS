@@ -168,7 +168,7 @@ var birdMenu = (function () {
     }
 
     const LISTS = { listen: "Your music shows here.", read: "Your books show here.", watch: "Your films show here.", recent: "What you opened last shows here.", favorites: "Your favorites show here.",
-      collections: "Your own lists show here.", search: "Type a name with the buttons and the game is there.", ports: "The ports you installed show here." };
+      collections: "Your lists show here.", search: "Type a name with the buttons and the game is there.", ports: "The ports you installed show here." };
     // Not on a handheld yet (CLAIMS.md). Until the release the page says so when one is opened.
     const COMING = ["play.search", "play.together", "collections", "manage.players", "manage.appearance.picture", "manage.applications.store"];
     function act() {

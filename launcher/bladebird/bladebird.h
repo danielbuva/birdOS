@@ -60,7 +60,7 @@ static u32 blade_tone(u32 node) {
         {MENU_NODE_PLAY, 0x62c11e},  {MENU_NODE_LISTEN, 0xf09418},
         {MENU_NODE_READ, 0xb8862c},  {MENU_NODE_WATCH, 0x1f7fe0},
         {MENU_NODE_CREATE, 0xe0447c},{MENU_NODE_TOOLS, 0x10a89c},
-        {MENU_NODE_MANAGE, 0x8a4ee0},{MENU_NODE_QUIT, 0x64748a},
+        {MENU_NODE_SETTINGS, 0x8a4ee0},{MENU_NODE_QUIT, 0x64748a},
         {MENU_NODE_FAVORITES, 0xd8a400},
     };
     for (u32 i = 0U; i < sizeof(tones) / sizeof(tones[0]); i++)

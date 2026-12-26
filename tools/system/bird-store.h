@@ -46,9 +46,9 @@ typedef unsigned long long u64;
 #define SAY_CARD "COULDN'T WRITE TO THE CARD"
 #define SAY_SPACE "NOT ENOUGH FREE SPACE"
 #define SAY_DAMAGED "THE FILE IS DAMAGED"
-#define SAY_UNTRUSTED "NOT SIGNED FOR THIS SYSTEM"
-#define SAY_OLDER "A NEWER ONE IS INSTALLED"
-#define SAY_SAME "ALREADY INSTALLED"
+#define SAY_UNTRUSTED "NOT SIGNED FOR THIS HANDHELD"
+#define SAY_OLDER "A NEWER VERSION IS ALREADY ADDED"
+#define SAY_SAME "ALREADY ADDED"
 #define SAY_FULL "TOO MANY APPS"
 #define SAY_NETWORK "THE CONNECTION WAS LOST"
 
@@ -719,7 +719,7 @@ static const char *store_curl(const char *url, const char *path, u64 bytes, cons
         else if (code == 23)
             return store_free() < STORE_MARGIN ? SAY_SPACE : SAY_CARD;
         else if (code == 22)
-            return "IT'S NO LONGER AVAILABLE";
+            return "IT'S NOT AVAILABLE ANYMORE";
         else if (code == 127)
             return "THIS CARD HAS NO WI-FI PART";
     }

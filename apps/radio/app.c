@@ -451,7 +451,7 @@ static bool station_list(const char *title, const struct source *src)
             if (count)
                 kit_list_draw(&list);
             else
-                kit_text_center(220, 2, KIT_QUIET, src ? empty_text() : "Press Y on a station to add it here");
+                kit_text_center(220, 2, KIT_QUIET, src ? empty_text() : "Press Y on a station to add it to Favorites");
             status();
             kit_help("A PLAY   X STOP   Y FAVORITE   L1 R1 NEXT   B BACK");
             redraw = false;
@@ -678,7 +678,7 @@ int main(int argc, char **argv)
             list.count = R_SLEEP + 1 - first_row();
             kit_list_draw(&list);
             status();
-            kit_help("A OPEN   X STOP   B LEAVE");
+            kit_help("A OPEN   X STOP   B EXIT");
             redraw = false;
         }
         if (!warm) {

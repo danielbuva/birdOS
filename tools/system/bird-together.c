@@ -26,7 +26,7 @@
  * while. The guest waits for this many answers in a row before its game. */
 #define STEADY 40
 /* The one line where the link is chosen. To be fitted to what two units measure. */
-#define LINK_NOTE "Bluetooth: slower to join, a bit more lag"
+#define LINK_NOTE "Bluetooth: slower to connect, a bit more lag"
 enum way { DIRECT, BLUE, SHARED };
 
 /* What runs where. A folder that is not here can't be played together. */
@@ -172,7 +172,7 @@ static bool ask_code(char code[5])
     int at = 0;
     for (;;) {
         kit_page("JOIN");
-        kit_text_center(110, 3, KIT_TEXT, "THE CODE ON THE OTHER SCREEN");
+        kit_text_center(110, 3, KIT_TEXT, "ENTER THE CODE ON THE OTHER HANDHELD");
         for (int i = 0; i < 4; i++) {
             char digit[2] = {code[i], 0};
             kit_fill(196 + i * 86, 190, 70, 90, i == at ? KIT_ACTIVE : KIT_PANEL);
@@ -344,11 +344,10 @@ static enum waited show_code(const struct game *g, const char *code, bool shared
     kit_text_center(100, 3, KIT_QUIET, "CODE");
     kit_text_center(135, 8, KIT_ACTIVE, code);
     int y = kit_text_wrap(60, 240, 600, 2, KIT_TEXT, shared
-        ? "On the other handheld: Play > Together, the same game, Join on shared Wi-Fi, this code. "
-          "Then press A here. Use a Wi-Fi you trust."
-        : "On the other handheld: Play > Together, the same game, Join, this code. Then press A here.");
+        ? "On the other handheld, open Play > Together, choose the same game and Join on shared Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust."
+        : "On the other handheld, open Play > Together, choose the same game and Join, and enter this code. Then press A here.");
     if (g->system->kind == ADHOC)
-        kit_text_wrap(60, y + 12, 600, 2, KIT_QUIET, "In the game, open its ad hoc multiplayer.");
+        kit_text_wrap(60, y + 12, 600, 2, KIT_QUIET, "In the game, open the ad hoc multiplayer menu.");
     kit_help("A START THE GAME   B CANCEL");
     for (;;) {
         struct kit_event event = kit_wait_press(100);
@@ -361,7 +360,7 @@ static enum waited show_code(const struct game *g, const char *code, bool shared
         /* Over Bluetooth the relay says so, after the other side confirmed. */
         if (fd < 0 ? link_file("linked", NULL, 0) != told : heard >= STEADY && !told) {
             told = !told;
-            kit_text_center(380, 2, told ? KIT_ACTIVE : KIT_BACK, "The other handheld is linked.");
+            kit_text_center(380, 2, told ? KIT_ACTIVE : KIT_BACK, "The other handheld is connected.");
         }
         if (wrong >= GUESSES || link_file("locked", NULL, 0))
             return CLOSED;
@@ -386,8 +385,8 @@ static bool host(struct game *g, enum way way)
                 kit_message("HOST", "Bluetooth did not start.");
                 return false;
             }
-        } else if (!WORK("HOST", "Opening the link...", "host", code)) {
-            kit_message("HOST", "The link did not open. Try Host on shared Wi-Fi.");
+        } else if (!WORK("HOST", "Connecting...", "host", code)) {
+            kit_message("HOST", "Couldn't connect. Try Host on shared Wi-Fi.");
             return false;
         }
         if (!WORK("HOST", "Getting the game ready...", "session", "host",
@@ -405,9 +404,9 @@ static bool host(struct game *g, enum way way)
         if (waited == GO)
             return request(g);
         if (waited == BACK ||
-            !kit_confirm("HOST", "Too many wrong codes. The link is closed.", "NEW CODE", "BACK"))
+            !kit_confirm("HOST", "Too many wrong codes. The connection was closed.", "NEW CODE", "BACK"))
             return false;
-        WORK("HOST", "Closing the link...", "stop");
+        WORK("HOST", "Disconnecting...", "stop");
     }
 }
 
@@ -429,11 +428,11 @@ static bool join(struct game *g, enum way way)
     } else if (way == BLUE) {
         snprintf(address, sizeof(address), "127.0.0.1");
         if (!WORK("JOIN", "Looking for the other handheld over Bluetooth...", "bt-join", code)) {
-            kit_message("JOIN", "Not found. Check the code, and that the other screen still shows it.");
+            kit_message("JOIN", "Not found. Check the code, and that the other handheld still shows it.");
             return false;
         }
     } else if (!WORK("JOIN", "Looking for the other handheld...", "join", code)) {
-        kit_message("JOIN", "Not found. Check the code, and that the other screen still shows it.");
+        kit_message("JOIN", "Not found. Check the code, and that the other handheld still shows it.");
         return false;
     }
     /* A cable's client tries again by itself and ad hoc asks from the game;
@@ -443,12 +442,12 @@ static bool join(struct game *g, enum way way)
     /* Over Bluetooth both do: the other game must be there to carry to. */
     bool waited = true;
     if (way == BLUE)
-        waited = WORK("JOIN", "Connected. Waiting for the other game...", "bt-wait",
+        waited = WORK("JOIN", "Connected. Waiting for the other handheld...", "bt-wait",
                       (char *)kind_word[g->system->kind]);
     else if (g->system->kind == NETPLAY)
-        waited = WORK("JOIN", "Connected. Waiting for the other game...", "wait", address);
+        waited = WORK("JOIN", "Connected. Waiting for the other handheld...", "wait", address);
     if (!waited) {
-        kit_message("JOIN", "The other game did not start.");
+        kit_message("JOIN", "The game didn't start on the other handheld.");
         return false;
     }
     if (!WORK("JOIN", "Starting...", "session", "join", (char *)kind_word[g->system->kind], g->path, address)) {
@@ -528,7 +527,7 @@ int main(void)
                 break;
             }
             /* Left half way: the radio goes off again. */
-            WORK("PLAY TOGETHER", "Closing the link...", "stop");
+            WORK("PLAY TOGETHER", "Disconnecting...", "stop");
         }
     }
     kit_close();
