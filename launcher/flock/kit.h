@@ -269,6 +269,28 @@ static __attribute__((unused)) int fk_art(int x, int y, int w, int h) {
     return 1;
 }
 
+/* A part drawn at build time (premultiplied ARGB), its top left at (x0,y0). */
+static __attribute__((unused)) void fk_part(int x0, int y0, const u32 *part, int w, int h) {
+    for (int row = 0; row < h; row++) {
+        int y = y0 + row;
+        if (y < ink_top || y >= ink_end) continue;
+        u32 *out = ink_to + y * ink_w;
+        for (int column = 0; column < w; column++) {
+            u32 from = part[row * w + column], rest = 255U - (from >> 24);
+            int x = x0 + column;
+            if (rest == 255U || x < 0 || x >= ink_w) continue;
+            if (!rest) {
+                out[x] = from & 0xffffffU;
+                continue;
+            }
+            u32 under = out[x];
+            u32 rb = ((under & 0xff00ffU) * rest >> 8) & 0xff00ffU;
+            u32 g = ((under & 0xff00U) * rest >> 8) & 0xff00U;
+            out[x] = (from & 0xffffffU) + rb + g;
+        }
+    }
+}
+
 /* ---- the composed screen ---- */
 
 static void fk_state(struct fk *s, int off, int t, int enter) {
