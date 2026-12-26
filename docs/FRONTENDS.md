@@ -182,6 +182,10 @@ The person waits only for what decides whether the menu is accepted. Writing the
 * **A power cut** before the write has finished starts the menu before it.
 * A picture behind our menu is taken off the screen's menu when ours is chosen, as the start no longer has it.
   Choosing a [picture](START_PICTURE.md) still restarts.
+* **A theme made in the maker** reads its program from a tried start file alone. Its start is not in the running
+  system yet, so `themes.py` leaves the tried bytes in `/run/bird/theme-start-wren.bird` for the menu that starts now
+  ([THEME_EDITOR](THEME_EDITOR.md)).
+* **Sounds** follow the menu that is up, and come back with the menu before if the new one never draws.
 * **Not proven by the switch:** the menu's program for the early start. It runs first at the next start, with the
   rules below for one that crashes or hangs there.
 
