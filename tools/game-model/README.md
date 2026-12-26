@@ -12,7 +12,7 @@ Saves have [their own model](../save-model/README.md), players' folders too.
 [join.blood](join.blood): joining over Bluetooth until the games meet, with a lost link, a lid, leaving, and another pair nearby.
 [linked.blood](linked.blood): what a linked game starts from, and what is left after it, a power cut or a supervisor that died.
 [window.blood](window.blood): [the video window](#the-video-window) over a game, whose player may crash and whose lid may close.
-[behind.blood](behind.blood): [the menu back at once](#the-menu-back-while-the-game-closes) while the game still closes, with one action that waits. Built, off.
+[behind.blood](behind.blood): [the menu back at once](#the-menu-back-while-the-game-closes) while the game still closes, with one action that waits. On for PSP games from build 24, off for ports and RetroArch.
 
 ## Result, 2026-12-24 (host, on no handheld)
 

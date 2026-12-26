@@ -12,13 +12,14 @@ A side check like [kernel-split/model](../kernel-split/model): no birdOS build o
 | `restart.blood` | The supervisor ending and starting again: a crash, emergency recovery's restart, a power off, the early menu |
 | `first.blood`, `first.py` | The first game beside the supervisor (off), and the same with the real `supervisor.sh` and `bird-first.h`, killed at random |
 | `theme.blood` | A theme the person converted: which start, and which crash, takes it out |
+| `switch.blood` | Another menu chosen on the handheld, without a restart: which menu comes back, and what the next start shows |
 | `cards.blood` | A card going in and out of the second slot: the kernel's report, `bird-dev watch`, PID 1's restart, `bird-second-card.py`, the index, a game chosen meanwhile |
 | `replay.py`, `replay.blood` | Follows recorded starts, see [below](#compared-with-real-starts) |
 | `*_tests.blood`, `run.blood` | The checks, and the planted mistakes that must be found |
 
 ```sh
 python3 ../model-marks.py                    # which of the five models describe code that has changed
-blood test --show-output --timeout=1500      # Blood 0.0.21, under a minute
+blood test --show-output --timeout=1500      # Blood 0.0.21, about 3 minutes; one test alone takes 11 GB, so run a killed one again with -k
 python3 replay.py --runs 300                 # or a handheld's log: --at COMMIT LOG
 ```
 
@@ -86,6 +87,17 @@ that refuses the change and a cut (2,995 states).
 
 Assumed: only a crash or no picture ends the start's menu without an action. A pad that vanishes and does not come back within the menu's own
 tries ends it too and counts as a crash. A menu that hangs with its picture up is not seen by anybody: L2+R2.
+
+### Another menu without a restart
+
+In no build yet. `switch.blood`: the new menu comes up at once and the start is written behind it. It may stop, the card may refuse twice, a game or
+another menu may be chosen, the power may be cut (673 states, 1,193 with a game that starts beside the write).
+
+- **The menu on the screen and the next start agree** once nothing is being written, and a menu that works is never taken away. Where the way back
+  itself can't be written, they differ until the next choice.
+- **One thing in the code breaks this, and it takes two faults:** the card refuses the start of the new menu, and that menu then stops. The refusal brings
+  the one before back first, and `menu_crashed` takes that one for the menu that stopped: the built-in menu comes up, and a theme of one's
+  own also leaves the start (`names_it`).
 
 ### RetroArch's views, now that applications do not wait for them
 
