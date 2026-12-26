@@ -302,9 +302,10 @@ class Retiring(BuildFixture):
 
 class Packs(BuildFixture):
     """A build whose optional parts a card may leave out (docs/CHOICES.md)."""
-    def packed(self, release, number, follows, extras=(), *, cli_layout=False):
+    def packed(self, release, number, follows, extras=(), *, cli_layout=False, libraries=False):
         path = self.root/f"bundle-{release}"
-        fixture(path/"boot", path/"runtime", release, ["music"])
+        # As handheld.parts() puts it into every build whose compat32 holds the libraries.
+        fixture(path/"boot", path/"runtime", release, ["music"], more=list(u.MOVED) if libraries else ())
         shutil.rmtree(path/"runtime/packs")
         (path/"runtime/components.json").unlink()
         for name in NEEDS:
@@ -437,6 +438,30 @@ class Packs(BuildFixture):
     def test_a_card_that_had_everything_keeps_everything(self):
         self.install(self.packed("v2", 2, 1))
         self.assertEqual(self.held("v2"), sorted(NEEDS))
+
+    def test_a_card_with_ports_gets_what_left_system(self):
+        """The 32-bit libraries were in every SYSTEM and are in compat32 now. A
+        card with PortMaster gets them with that update, though it left the part
+        out when that cost nothing. After it the card's choice holds again."""
+        self.choose("bird-choices 1\nbooks\n-compat32\nports\n")
+        self.install(self.packed("v2", 2, 1))
+        self.assertEqual(self.held("v2"), ["books", "ports"])
+        u.accept_build(self.flash, self.data, self.pub)
+        v3 = self.packed("v3", 3, 2, cli_layout=True, libraries=True)
+        self.assertIn("update/lib32-in-part", u.verify_build(v3, self.pub)["boot"])
+        self.install(v3)
+        self.assertEqual(self.held("v3"), ["books", "compat32", "ports"])
+        self.assertEqual(self.choice(), ["books", "compat32", "ports"])
+        u.accept_build(self.flash, self.data, self.pub)
+        self.choose("bird-choices 1\nbooks\n-compat32\nports\n")  # Deleted on the card.
+        (u.paths(self.flash, self.data, "v3")[1]/"packs/compat32.birdpack").unlink()
+        self.install(self.packed("v4", 4, 3, cli_layout=True, libraries=True))
+        self.assertEqual(self.held("v4"), ["books", "ports"])
+
+    def test_what_left_system_comes_only_with_ports(self):
+        self.choose("bird-choices 1\nbooks\n-compat32\n-ports\n")
+        self.install(self.packed("v2", 2, 1, cli_layout=True, libraries=True))
+        self.assertEqual(self.held("v2"), ["books"])
 
     def test_a_part_the_card_never_heard_of_was_in_its_build(self):
         # books became a part after this card was made.

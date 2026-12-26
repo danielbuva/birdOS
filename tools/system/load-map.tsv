@@ -142,4 +142,4 @@ XML parser	expat	keep	Mesa, fontconfig, D-Bus, Python	Small	usr/lib/libexpat.so*
 Time zones	tzdata	keep	The C library, for file times and logs	Every zone is there two or three times (posix, right). Keep one copy	usr/share/zoneinfo/* etc/localtime etc/timezone
 Accounts and names	skeleton-init-common skeleton-init-systemd	keep	The C library and daemons	A few small files	etc/passwd etc/group etc/shadow etc/gshadow etc/hostname etc/hosts etc/issue etc/protocols etc/services etc/fstab etc/mtab etc/resolv.conf etc/machine-id etc/securetty etc/subuid etc/subgid etc/login.defs etc/default/* etc/environment* usr/share/licenses/* usr/lib/locale etc/hdparm.conf etc/skel/* etc/xdg/*
 ## 32-bit copies
-32-bit libraries	libpcap	part	Box86 and 32-bit ports	No 32-bit core is left, so it can go to the compat32 part	usr/lib32/* usr/lib/ld-linux-armhf.so.3
+32-bit libraries	libpcap	part	Box86 and 32-bit ports	Already the compat32 part	usr/lib32/* usr/lib/ld-linux-armhf.so.3
