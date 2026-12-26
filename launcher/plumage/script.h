@@ -38,7 +38,7 @@ enum { S_FILL, S_GRAD, S_CIRCLE, S_TRI, S_QUAD, S_LINE, S_PIC, S_PICSIZE, S_PICW
        S_EASE, S_SNAP, S_WAKE, S_AGE, S_TIME, S_DIR, S_PLACE,
        S_HOUR, S_MINUTE, S_MONTH, S_DAY, S_WEEKDAY, S_BATTERY, S_CHARGING,
        S_SIN, S_COS, S_SQRT, S_RAND, S_ABS, S_MIN, S_MAX, S_CLAMP, S_MIX, S_ALPHA, S_DOTS, S_CHAR, S_LEN, S_CHAROF, S_SYSTEMS,
-       S_TURN, S_PICCORNERS, S_GAMECORNERS };
+       S_TURN, S_PICCORNERS, S_GAMECORNERS, S_CLOUD };
 
 static u8 ms_room[MS_BYTES] __attribute__((aligned(4)));
 static struct {
@@ -75,8 +75,8 @@ static const u8 ms_arity[] = {6, 6, 4, 7, 9, 6, 4, 6, 1, 1, 7, 2, 1, 8,
                               3, 2, 1, 0, 0, 0, 0,
                               0, 0, 0, 0, 0, 0, 0,
                               1, 1, 1, 1, 1, 2, 2, 3, 3, 2, 2, 2, 1, 2, 0,
-                              5, 10, 12};
-_Static_assert(sizeof(ms_arity) == S_GAMECORNERS + 1, "one for each");
+                              5, 10, 12, 13};
+_Static_assert(sizeof(ms_arity) == S_CLOUD + 1, "one for each");
 
 static int ms_load(const u8 *blob, u32 bytes) {
     const struct ms_head *h = (const struct ms_head *)(const void *)blob;
@@ -336,6 +336,37 @@ static void ms_turned_words(const struct pl_font *font, const char *text, int x,
     }
 }
 
+/* The same for the same number, 0..32767. */
+static int ms_random(u32 n) {
+    u32 v = n * 2654435761U + 12345U;
+    v ^= v >> 15, v *= 0x2c1b3c6dU, v ^= v >> 12;
+    return (int)(v & 0x7fffU);
+}
+
+/* Characters strewn over an oval, the same way for the same seed: leaves,
+ * stars, snow. Written here because the same in the program's own steps cost
+ * several times as much. s2, s3: how many of a hundred take the other colours. */
+static void ms_cloud(const int *a) {
+    const struct pl_font *font = pl_font_of(a[0]);
+    const char *chars = ms_string(a[6]);
+    int cx = ms_c(a[1]), cy = ms_c(a[2]), rx = ms_c(a[3]), ry = ms_c(a[4]), many = a[5] > 400 ? 400 : a[5];
+    u32 count = ms_length(chars), seed = (u32)a[7];
+    if (!count || count >= MS_STRING || rx <= 0 || ry <= 0) return;
+    for (int i = 0; i < many && !pl_enough() && ms_fuel > 0; i++) {
+        int r = ms_random(seed * 977U + (u32)i), q = ms_random(seed * 331U + (u32)i * 7U);
+        int x = r % (rx * 2 + 1) - rx, y = q % (ry * 2 + 1) - ry, ex = x * 64 / rx, ey = y * 64 / ry;
+        int share = (r >> 7) % 100, wide;
+        u32 tone = (u32)(share < a[12] ? a[11] : share < (int)((u32)a[12] + (u32)a[10]) ? a[9] : a[8]);
+        char one[2] = {chars[(u32)(r >> 3) % count], 0};
+        ms_fuel -= 20;
+        if (ex * ex + ey * ey > 4096 || !one[0]) continue;
+        wide = pl_width(font, one);
+        x += cx - (wide > 80 ? 80 : wide) / 2, y += cy;
+        if (ms_way.on && !pl_coded(one)) ms_turned_words(font, one, x, y, tone, 80);
+        else (void)pl_say(font, x, y, one, 0, tone, 80, 0);
+    }
+}
+
 static int ms_call_out(u32 id, const int *a, u64 now) {
     static char out[160];
     struct pl_words w;
@@ -482,11 +513,8 @@ static int ms_call_out(u32 id, const int *a, u64 now) {
     case S_SIN: return ms_sin(a[0]);
     case S_COS: return ms_sin((int)((u32)a[0] + 256U));
     case S_SQRT: return ms_sqrt(a[0]);
-    case S_RAND: { /* the same for the same number, 0..32767 */
-        u32 v = (u32)a[0] * 2654435761U + 12345U;
-        v ^= v >> 15, v *= 0x2c1b3c6dU, v ^= v >> 12;
-        return (int)(v & 0x7fffU);
-    }
+    case S_RAND: return ms_random((u32)a[0]);
+    case S_CLOUD: ms_cloud(a); break;
     case S_ABS: return a[0] < 0 ? (int)(0U - (u32)a[0]) : a[0];
     case S_MIN: return a[0] < a[1] ? a[0] : a[1];
     case S_MAX: return a[0] > a[1] ? a[0] : a[1];

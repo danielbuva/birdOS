@@ -60,19 +60,6 @@ const HELPERS = {
     glyph(f, c, x + random(i * 31 + x1) % 5 - 2, y, color);
   }
 }`,
-  scatter: `fn scatter(f, cx, cy, rx, ry, many, chars, seed, c1, c2, s2, c3, s3) {
-  var k = length(chars);
-  if (k == 0 || rx <= 0 || ry <= 0) return 0;
-  for (var i = 0; i < min(many, 400); i++) {
-    var r = random(seed * 977 + i), q = random(seed * 331 + i * 7);
-    var x = r % (rx * 2 + 1) - rx, y = q % (ry * 2 + 1) - ry;
-    var ex = x * 64 / rx, ey = y * 64 / ry;
-    if (ex * ex + ey * ey > 4096) continue;
-    var share = (r >> 7) % 100;
-    var color = share < s3 ? c3 : share < s3 + s2 ? c2 : c1;
-    glyph(f, charOf(chars, (r >> 3) % k), cx + x, cy + y, color);
-  }
-}`,
   cube: `var cb_x[8], cb_y[8];
 fn cb_turn(mx, my, size, yaw, pitch) {
   var sa = sin(yaw), ca = cos(yaw), sb = sin(pitch), cb = cos(pitch);
@@ -204,8 +191,7 @@ export function write(project) {
         line(`${pad}trail(${face()}, ${X('x')}, ${Y('y')}, ${X('x1')}, ${Y('y1')}, ${num('grown')}, ${v('color')}, ${quoted(p.chars)});`);
         break;
       case 'scatter':
-        uses.add('glyph').add('scatter');
-        line(`${pad}scatter(${face()}, ${X('x')}, ${Y('y')}, ${num('w')}, ${num('h')}, ${num('count')}, ${quoted(p.chars)}, ${v('seed')}, ${v('color')}, ${v('color2')}, ${v('share2')}, ${v('color3')}, ${v('share3')});`);
+        line(`${pad}cloud(${face()}, ${X('x')}, ${Y('y')}, ${num('w')}, ${num('h')}, ${num('count')}, ${quoted(p.chars)}, ${v('seed')}, ${v('color')}, ${v('color2')}, ${v('share2')}, ${v('color3')}, ${v('share3')});`);
         break;
       case 'cube': {
         uses.add('cube');
@@ -288,7 +274,7 @@ export function write(project) {
     else line(`tune int ${k.id} = ${k.value | 0} [${k.min | 0}, ${k.max | 0}] ${quoted(k.label || k.id)};`);
   }
   line('var since, last;');
-  for (const h of ['glyph', 'trail', 'scatter', 'cube']) if (uses.has(h)) line(HELPERS[h]);
+  for (const h of ['glyph', 'trail', 'cube']) if (uses.has(h)) line(HELPERS[h]);
   line('fn frame() {');
   line('  var n = count(), sel = selected(), home = atHome(), games = kind() == GAMES, name = rowName(sel);');
   line('  if (place() != last) { last = place(); since = time(); }');
