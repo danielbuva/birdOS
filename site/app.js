@@ -513,7 +513,7 @@
       row("Plays", plural(B.mySystems().length, "system") + ", music and video" + (have.length ? ". With " + words(have.map(id => NAMES[id] || B.byId[id].name)) : ""), "games"),
       row("Apps", words(B.myApps().map(id => B.pkgs[id].name)) || "None", "apps"),
       row("Home", (B.usual() ? "Usual order" : "Your order") + (n ? ", " + n + " menu entries hidden" : "") + ". " + B.tongue(S.start), "prefs"),
-      (S.buttons !== B.catalog.menu.controllers[0].id || S.letters !== "plain") && row("Buttons", PADS[S.buttons].name + ", " + STYLES[S.letters].toLowerCase(), "prefs"),
+      (S.buttons !== B.catalog.menu.controllers[0].id || S.letters !== "plain") && row("Button layout", PADS[S.buttons].name + ", " + STYLES[S.letters].toLowerCase(), "prefs"),
       row("Size", (B.image ? "" : "About ") + size(B.total().file) + ". A card of " + smallest() + " GB or more"),
       trying.length && [h("dt", null, "New"), h("dd", null, words(trying) + " still experimental. "), h("dd", { class: "edit" }, h("a", { href: "#q-experimental" }, "What's that?"))]
     ].filter(Boolean).flat());

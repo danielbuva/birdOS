@@ -48,8 +48,8 @@ static const char *const title[ROWS] = {"SHAPE", "WHOLE STEPS", "SOFT EDGES", "F
 /* As bird-frame.h reads them. */
 #define LOOKS 2
 static const struct look { const char *word, *label, *note; } looks[LOOKS][4] = {
-    {{"off", "OFF", "BLACK AROUND THE PICTURE"}, {"slate", "SLATE", "A DARK GREY FRAME"},
-     {"shell", "SHELL", "A FRAME IN THE MACHINE'S COLOUR"}, {"glow", "GLOW", "A SOFT LIGHT AROUND THE PICTURE"}},
+    {{"off", "OFF", "BLACK AROUND THE PICTURE"}, {"slate", "SLATE", "A DARK GRAY FRAME"},
+     {"shell", "SHELL", "A FRAME IN THE MACHINE'S COLOR"}, {"glow", "GLOW", "A SOFT LIGHT AROUND THE PICTURE"}},
     {{"off", "OFF", "THE PICTURE AS IT IS"}, {"scanlines", "SCANLINES", "DARK LINES. USES WHOLE STEPS"},
      {"grid", "LCD GRID", "A HANDHELD'S SCREEN. USES WHOLE STEPS"}, {NULL, NULL, NULL}},
 };

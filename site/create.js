@@ -246,7 +246,7 @@ function control(p, f) {
   }
   if (f.kind === 'color') {
     const literal = /^#[0-9a-f]{6}$/i.test(value) ? value : project.knobs.find((k) => k.id === value && k.kind === 'color')?.value;
-    return [el('input', { type: 'color', value: literal ?? '#888888', title: 'Pick a colour', onchange: (e) => set(e.target.value) }), input(value, set, { list: 'colour-names' })];
+    return [el('input', { type: 'color', value: literal ?? '#888888', title: 'Pick a color', onchange: (e) => set(e.target.value) }), input(value, set, { list: 'colour-names' })];
   }
   const out = [input(value, set, f.kind === 'fixed' ? { type: 'number', min: f.min, max: f.max } : {})];
   const inRepeat = !project.parts.includes(p);
@@ -475,8 +475,8 @@ $('add').addEventListener('click', () => {
   changed();
 });
 for (const b of document.querySelectorAll('[data-add-knob]')) b.addEventListener('click', () => {
-  const color = b.dataset.addKnob === 'color', id = `${color ? 'colour' : 'number'}${project.knobs.length + 1}`;
-  project.knobs.push(color ? { id, kind: 'color', label: 'A colour', value: '#e0563f' } : { id, kind: 'int', label: 'A number', value: 100, min: 0, max: 720 });
+  const color = b.dataset.addKnob === 'color', id = `${color ? 'color' : 'number'}${project.knobs.length + 1}`;
+  project.knobs.push(color ? { id, kind: 'color', label: 'A color', value: '#e0563f' } : { id, kind: 'int', label: 'A number', value: 100, min: 0, max: 720 });
   changed();
 });
 $('add-value').addEventListener('click', () => { project.values.push({ id: `value${project.values.length + 1}`, formula: '0', glide: '' }); changed(); });

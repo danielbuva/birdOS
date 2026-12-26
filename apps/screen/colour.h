@@ -30,12 +30,12 @@
 
 enum { NIGHT, WHEN, STYLE, VISION, DIM, SETTINGS };
 static const char *const setting_key[SETTINGS] = {"night", "when", "style", "vision", "dim"};
-static const char *const setting_title[SETTINGS] = {"NIGHT LIGHT", "NIGHT HOURS", "COLOURS", "COLOUR BLIND", "EXTRA DIM"};
+static const char *const setting_title[SETTINGS] = {"NIGHT LIGHT", "NIGHT HOURS", "COLORS", "COLOR BLIND", "EXTRA DIM"};
 static const int setting_count[SETTINGS] = {4, 2, 6, 4, 3};
 static const char *const setting_label[SETTINGS][6] = {
     {"OFF", "LOW", "MEDIUM", "HIGH"},
     {"ALWAYS", "21 TO 7"},
-    {"NORMAL", "VIVID", "SOFT", "GREY", "AMBER", "GREEN"},
+    {"NORMAL", "VIVID", "SOFT", "GRAY", "AMBER", "GREEN"},
     {"OFF", "RED WEAK", "GREEN WEAK", "BLUE WEAK"},
     {"OFF", "DIM", "DIMMEST"},
 };
