@@ -2,7 +2,7 @@
 // Compare the actual ARMRun and ARMRunLoop from two mGBA trees. The test
 // bus records the arguments and timing of each call using synthetic memory.
 // Build each OLD.so and NEW.so with its own include directory.
-// gcc -std=gnu11 -mcpu=cortex-a53 -O3 -ffast-math -flto -fPIC -fstack-protector-strong -shared -Wl,-Bsymbolic -I"$src/include" "$src"/src/arm/{arm,isa-arm,isa-thumb}.c -o "$lib"
+// gcc -std=gnu11 -mcpu=cortex-a53 -O3 -fwrapv -ffast-math -flto -fPIC -fstack-protector-strong -shared -Wl,-Bsymbolic -I"$src/include" "$src"/src/arm/{arm,isa-arm,isa-thumb}.c -o "$lib"
 // gcc -std=gnu11 -O2 -I"$src/include" check-thumb.c -ldl -o check-thumb
 // ./check-thumb OLD.so NEW.so [cpu|bus|event]  (a fault must return 3)
 #include <dlfcn.h>
@@ -17,7 +17,7 @@ struct Machine {
     unsigned n;
     struct Event events[48];
 };
-enum { LOAD = 1, STORE, LDM, STM, STALL, JUMP, IRQ, SWI, BKPT, ILLEGAL };
+enum { LOAD = 1, STORE8, STORE16, STORE32, LDM, STM, STALL, JUMP, IRQ, SWI, BKPT, ILLEGAL };
 static const uint32_t code[16] = {
     0x30016008, 0x420a4140, 0x436a1c42, 0x8808554a, 0x60823225, 0x41884511,
     0x082a5e4a, 0x70180821, 0x68486008, 0x21ff4211, 0x28003001, 0x01c1079a,
@@ -45,7 +45,7 @@ static uint32_t load##W(CPU *c, uint32_t addr, int *t) \
 static void store##W(CPU *c, uint32_t addr, int##W##_t value, int *t) \
 { \
     struct Machine *m = (struct Machine *)c; \
-    log_call(c, STORE, addr, value, *t); \
+    log_call(c, STORE##W, addr, value, *t); \
     memcpy((uint8_t *)m->words + (addr & (64 - sizeof value)), &value, sizeof value); \
     *t += 2; \
 }
