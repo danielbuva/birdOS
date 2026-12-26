@@ -1,0 +1,175 @@
+Two ways fsck.fat 4.2 damaged long names, not fixed upstream when this was written.
+
+Removing a long name wrote over one run of bytes from its first slot to its short
+entry. A folder's clusters need not follow each other, so a name that spanned two
+clusters took whatever lay between them with it.
+
+Giving an entry a new short name (two entries with one short name, as macOS can
+write, or a short name that is not allowed) removed the long name. The long name
+is now kept, with the checksum of the new short name.
+
+tools/system/check-fsck.py shows both. GPL-3.0+, as dosfstools.
+
+diff --git a/src/check.c b/src/check.c
+index eb5bc39..38b4ed0 100644
+--- a/src/check.c
++++ b/src/check.c
+@@ -198,9 +198,33 @@ static int bad_name(DOS_FILE * file)
+     return 0;
+ }
+ 
+-static void lfn_remove(off_t from, off_t to)
++/*
++ * The entry after the one at "offset" in the same directory. A directory is a
++ * cluster chain: the next cluster need not follow on the disk, so the slots of
++ * a long name that spans two clusters are not one run of bytes. The fixed root
++ * directory of FAT12 and FAT16 lies before the data area and is one run.
++ */
++static off_t next_slot(DOS_FS * fs, off_t offset)
++{
++    off_t next = offset + sizeof(DIR_ENT);
++    uint32_t cluster;
++
++    if (offset < fs->data_start ||
++	(next - fs->data_start) % fs->cluster_size)
++	return next;
++    cluster = next_cluster(fs, (offset - fs->data_start) / fs->cluster_size + 2);
++    if (!cluster || cluster == -1)
++	return 0;
++    return cluster_start(fs, cluster);
++}
++
++/* A long name has at most 20 slots, and its short entry follows them. */
++#define LFN_MAX_SLOTS 20
++
++static void lfn_remove(DOS_FS * fs, off_t from, off_t to)
+ {
+     DIR_ENT empty;
++    int slot;
+ 
+     /* New dir entry is zeroed except first byte, which is set to 0xe5.
+      * This is to avoid that some FAT-reading OSes (not Linux! ;) stop reading
+@@ -209,18 +233,38 @@ static void lfn_remove(off_t from, off_t to)
+     memset(&empty, 0, sizeof(empty));
+     empty.name[0] = DELETED_FLAG;
+ 
+-    for (; from < to; from += sizeof(empty)) {
++    for (slot = 0; slot < LFN_MAX_SLOTS && from && from != to;
++	 slot++, from = next_slot(fs, from)) {
+ 	fs_write(from, sizeof(DIR_ENT), &empty);
+     }
+ }
+ 
+-static void drop_file(DOS_FS * fs, DOS_FILE * file)
++/* A new short name keeps the long name: its slots take the new checksum. */
++static void lfn_keep(DOS_FS * fs, DOS_FILE * file)
+ {
+-    (void) fs;
++    off_t from = file->lfn_offset;
++    uint8_t sum = 0;
++    int slot;
++
++    for (slot = 0; slot < MSDOS_NAME; slot++)
++	sum = (((sum & 1) << 7) | ((sum & 0xfe) >> 1)) + file->dir_ent.name[slot];
++    for (slot = 0; slot < LFN_MAX_SLOTS && from && from != file->offset;
++	 slot++, from = next_slot(fs, from)) {
++	DIR_ENT de;
++
++	fs_read(from, sizeof(de), &de);
++	if (de.attr != VFAT_LN_ATTR || de.name[0] == DELETED_FLAG)
++	    continue;
++	/* byte 13 of a long name slot is its short name's checksum */
++	fs_write(from + 13, sizeof(sum), &sum);
++    }
++}
+ 
++static void drop_file(DOS_FS * fs, DOS_FILE * file)
++{
+     MODIFY(file, name[0], DELETED_FLAG);
+     if (file->lfn)
+-	lfn_remove(file->lfn_offset, file->offset);
++	lfn_remove(fs, file->lfn_offset, file->offset);
+     --n_files;
+ }
+ 
+@@ -242,7 +286,7 @@ static void truncate_file(DOS_FS * fs, DOS_FILE * file, uint32_t clusters)
+     }
+ }
+ 
+-static void auto_rename(DOS_FILE * file)
++static void auto_rename(DOS_FS * fs, DOS_FILE * file)
+ {
+     DOS_FILE *first, *walk;
+     uint32_t number;
+@@ -265,10 +309,8 @@ static void auto_rename(DOS_FILE * file)
+ 		break;
+ 	if (!walk) {
+ 	    fs_write(file->offset, MSDOS_NAME, file->dir_ent.name);
+-	    if (file->lfn) {
+-		lfn_remove(file->lfn_offset, file->offset);
+-		file->lfn = NULL;
+-	    }
++	    if (file->lfn)
++		lfn_keep(fs, file);
+ 	    return;
+ 	}
+ 	number++;
+@@ -279,7 +321,7 @@ static void auto_rename(DOS_FILE * file)
+     die("Can't generate a unique name.");
+ }
+ 
+-static void rename_file(DOS_FILE * file)
++static void rename_file(DOS_FS * fs, DOS_FILE * file)
+ {
+     unsigned char name[46];
+     unsigned char *walk, *here;
+@@ -299,7 +341,7 @@ static void rename_file(DOS_FILE * file)
+ 	    if (file_cvt(walk, file->dir_ent.name)) {
+ 		fs_write(file->offset, MSDOS_NAME, file->dir_ent.name);
+ 		if (file->lfn) {
+-		    lfn_remove(file->lfn_offset, file->offset);
++		    lfn_remove(fs, file->lfn_offset, file->offset);
+ 		    file->lfn = NULL;
+ 		}
+ 		return;
+@@ -679,11 +721,11 @@ static int check_dir(DOS_FS * fs, DOS_FILE ** root, int dots)
+ 		walk = &(*walk)->next;
+ 		continue;
+ 	    case 2:
+-		rename_file(*walk);
++		rename_file(fs, *walk);
+ 		redo = 1;
+ 		break;
+ 	    case 3:
+-		auto_rename(*walk);
++		auto_rename(fs, *walk);
+ 		printf("  Renamed to %s\n", file_name((*walk)->dir_ent.name));
+ 		break;
+ 	    case 4:
+@@ -719,22 +761,22 @@ static int check_dir(DOS_FS * fs, DOS_FILE ** root, int dots)
+ 			*scan = (*scan)->next;
+ 			continue;
+ 		    case 3:
+-			rename_file(*walk);
++			rename_file(fs, *walk);
+ 			printf("  Renamed to %s\n", path_name(*walk));
+ 			redo = 1;
+ 			break;
+ 		    case 4:
+-			rename_file(*scan);
++			rename_file(fs, *scan);
+ 			printf("  Renamed to %s\n", path_name(*walk));
+ 			redo = 1;
+ 			break;
+ 		    case 5:
+-			auto_rename(*walk);
++			auto_rename(fs, *walk);
+ 			printf("  Renamed to %s\n",
+ 			       file_name((*walk)->dir_ent.name));
+ 			break;
+ 		    case 6:
+-			auto_rename(*scan);
++			auto_rename(fs, *scan);
+ 			printf("  Renamed to %s\n",
+ 			       file_name((*scan)->dir_ent.name));
+ 			break;
