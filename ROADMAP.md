@@ -40,7 +40,7 @@ are on the handhelds, but most have not been opened there.
 - **Kid and kiosk lock.**
 - **A core and a power mode** for each system or game.
 - **Themes and apps**, among them play history with a year in review, night light
-  and screen colours, and bezels and screen filters.
+  and screen colors, and bezels and screen filters.
 - **A picture of your own** behind the menu from the start.
 - **The menu in Spanish and Brazilian Portuguese.**
 - **More systems:** Atari ST, Atari 8-bit, Sharp X68000, ZX81, Odyssey 2,

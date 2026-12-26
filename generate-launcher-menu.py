@@ -465,7 +465,7 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
             "    unsigned char kind;",
             "    unsigned char target; /* a list, an action, a setting or an info */",
             "    unsigned char parent;",
-            "    unsigned char first; /* its rows are neighbours */",
+            "    unsigned char first; /* its rows are neighbors */",
             "    unsigned char count;",
             "    unsigned char recent; /* opening it counts as activity */",
             "};", "",

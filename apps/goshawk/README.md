@@ -24,10 +24,10 @@ State: in the source, **on no unit**. Run on a computer and in an emulated handh
 Buttons do what they do in the plain menu, except that Left and Right jump letters in a list of games.
 "LAUNCH", "PWR", "CARGO" and "GB FREE" are in English in every language.
 
-## The machines and their licences
+## The machines and their licenses
 
 The four machines are other people's 3D models, drawn here as cel pictures by
-[`render.py`](../../tools/goshawk/render.py) with our own colours. Authors, links and licences are in
+[`render.py`](../../tools/goshawk/render.py) with our own colors. Authors, links and licenses are in
 [CREDITS.txt](CREDITS.txt), which goes into the package. The panels, motion and sounds are our own. Nothing is taken
 from any game or series.
 

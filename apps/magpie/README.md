@@ -15,7 +15,7 @@ State: in the source, **on no unit**, in no build. Host runs and the emulated ha
 | Between 8 and 10 children reason back from an outcome to its cause and take part in elaborate make-believe play ([Scholastic](https://www.scholastic.com/parents/resources/article/developmental-checklist-8-10-year-olds)) | The riddles say where to look and not what to press there. The menu is a place, not a form |
 | From 7 to 11 children learn to draw conclusions by logic, and children up to 11 lean on forgiving search because they mistype ([Nielsen Norman Group](https://www.nngroup.com/articles/kids-cognition/)) | The map is a plain grid under the drawing. Search stays the menu's own |
 | About 6 to 9, reading ability varies widely; about 10 to 12, children respond strongly to reward systems ([ICO, ages and stages](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/age-appropriate-design-a-code-of-practice-for-online-services/annex-b-age-and-developmental-stages/)) | Big pictures beside the words. **No streaks, no daily anything, nothing earned by time played** |
-| Design for this age should nudge towards breaks, not towards staying ([ICO, nudge techniques](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/age-appropriate-design-a-code-of-practice-for-online-services/13-nudge-techniques/)) | Nothing counts, times or calls back. The twelve things are found by looking round the menu, once |
+| Design for this age should nudge toward breaks, not toward staying ([ICO, nudge techniques](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/age-appropriate-design-a-code-of-practice-for-online-services/13-nudge-techniques/)) | Nothing counts, times or calls back. The twelve things are found by looking round the menu, once |
 
 These are general sources about children, not tests of this look. No child has used it.
 
@@ -24,7 +24,7 @@ These are general sources about children, not tests of this look. No child has u
 | Screen | Shows |
 | --- | --- |
 | Home | An island with a place for each root: a castle (Play), a bandstand (Listen), a book house (Read), an observatory (Watch), a windmill (Create), a workshop (Tools), a camp fire (Recent), a lighthouse (Manage), a boat (Quit). A home tile that is no root is a chest. The magpie flies to the chosen one |
-| Any list | A journal page, nine rows. Beside it the game's picture; without one, **a postage stamp of its own**, its colour and emblem made from its name, with the whole name under it |
+| Any list | A journal page, nine rows. Beside it the game's picture; without one, **a postage stamp of its own**, its color and emblem made from its name, with the whole name under it |
 | Search, a game's emulator and power | The same things as the plain menu |
 | The nest | Twelve cups. A found thing lies in its cup; an empty one gives a riddle |
 
@@ -53,7 +53,7 @@ A press is answered at once: the new place or row is lit in the same frame, with
 flies for a quarter of a second between places and hops between rows. At rest nothing wakes. A dimmed screen and the
 screensaver stop it.
 
-Three things to compare on a handheld (2026-12-24: build both, decide afterwards):
+Three things to compare on a handheld (2026-12-24: build both, decide afterward):
 
 | Build | The magpie |
 | --- | --- |
@@ -83,7 +83,7 @@ equal pixel for pixel.
 | --- | --- |
 | [`launcher/magpie/`](../../launcher/magpie) | The look. Everything else is the launcher ([Adding a look](../../docs/FRONTENDS.md#adding-a-look)) |
 | [`tools/magpie/`](../../tools/magpie) | All the art, drawn by `generate-assets.py`; the film's tour and made-up card; the variants for the joint handheld trial |
-| `apps/magpie/` | The package, and `look`, the colours of the in-game menu and our app screens |
+| `apps/magpie/` | The package, and `look`, the colors of the in-game menu and our app screens |
 
 Art and sounds are our own, drawn and computed by code; they copy no game or children's brand. The letters are Nunito
 (SIL Open Font License).

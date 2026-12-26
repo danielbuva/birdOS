@@ -125,7 +125,7 @@ Up to three cards one after another, pulled at any moment, with one game chosen 
 ### Other things the old order might have carried
 
 - Read-ahead: `bird-warm` and `bird-readahead` keep their entries. `bird-coldplug` and `bird-readahead` may now run
-  beside `bird-mounts`: card contention, a matter of time only, not modelled.
+  beside `bird-mounts`: card contention, a matter of time only, not modeled.
 - Sound: an app with sound waits 3 s for PipeWire, and that window now covers the rest of `bird-mounts` too. A card
   slow enough to matter is the only case.
 - `bird-usb-hosts` loads the USB host drivers after the application job. `bird-dev watch` is listening long before, and
@@ -148,7 +148,7 @@ Up to three cards one after another, pulled at any moment, with one game chosen 
 | `rocknix-automount` hangs or cannot be killed | The same, because `essway` waits for it |
 | `bird-mounts` hangs | RetroArch games end in the message after 30 s; other games and apps with sound wait for PipeWire, which never starts |
 | `bird-mounts` or `bird-dev` fails | The table lets a game start anyway, without the views or the device records |
-| `rocknix-automount` fails | The supervisor and a game start without storage; the launch is expected to end back in the menu (not modelled) |
+| `rocknix-automount` fails | The supervisor and a game start without storage; the launch is expected to end back in the menu (not modeled) |
 | `bird-readahead` hangs | Games start. The Wi-Fi, Bluetooth and crash-log drivers load after its time limit |
 | PipeWire hangs before it is ready | After 10 s it is counted as up and a game starts on it |
 
@@ -165,7 +165,7 @@ Needed: `bird-dev-watch` after `bird-dev`, PipeWire after `bird-dev` and after `
 `bird-dev`. The others are covered by another order, order a service that counts as up at once (no time cost), or are
 there to keep quiet until a game can start.
 
-## Not modelled
+## Not modeled
 
 `bird-click` (menu clicks on): PipeWire is up without it and only opens the codec once it has ended, at the latest 8 s after its
 copy from BIRD is done, or at once when the menu leaves for a game. Until then a client plays on the dummy output, as it does behind the `aplay` job.

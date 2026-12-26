@@ -14,7 +14,7 @@ must not get weaker.
 
 ## What the manager costs today
 
-Integrated build v6.23-i08fe2b7 on C, idle at the menu, 20 December 2026,
+Integrated build v6.23-i08fe2b7 on C, idle at the menu, December 20, 2026,
 n=1, PSS in KiB from `smaps_rollup`:
 
 | Process | PSS |
@@ -38,7 +38,7 @@ the first frame.
 
 ## First result on C
 
-Isolated trial on C, 20 December 2026: the **installed** v6.23-i08fe2b7
+Isolated trial on C, December 20, 2026: the **installed** v6.23-i08fe2b7
 SYSTEM and early archive, a fresh copy of its STORAGE seed, all in RAM,
 four CPUs, installed kernel, alternated, n=5 each. The only difference is
 PID 1: systemd, or bird-init bound over it with the
@@ -175,7 +175,7 @@ loop devices it freed, and remounts what is left read-only; a refused
 remount is written to `Bird/log/bird-init-shutdown.log` on that
 filesystem. Request to last USB reply: 265 ms median (n=5) against 478 ms
 under systemd (n=5, 412–587). The storage ext4 mounts without journal
-recovery afterwards. The data partition's exFAT reports "not properly
+recovery afterward. The data partition's exFAT reports "not properly
 unmounted" at every boot under both managers, but that flag is sticky:
 Linux keeps a dirty flag found at mount until `fsck.exfat` clears it, and
 nothing on the card runs it. A clean shutdown cannot be read from that
@@ -305,7 +305,7 @@ binary run as `systemctl` accepts only the verbs those scripts use (`start`,
 Unit names keep their systemd spelling without `.service`.
 
 User units and drop-ins in `/storage/.config/system.d` are local overrides
-that bird-init cannot honour. While systemd remains in SYSTEM, `/init`
+that bird-init cannot honor. While systemd remains in SYSTEM, `/init`
 should choose systemd when that directory holds anything, and bird-init
 otherwise. Removing systemd needs a replacement for that override path or a
 decision that it is unsupported.

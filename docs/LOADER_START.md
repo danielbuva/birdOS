@@ -50,7 +50,7 @@ then reads BL31 and U-Boot proper straight to their final address.
 | | Today | `fit-direct` |
 | --- | --- | --- |
 | Card reads | 2 | 5, for about one sector more in total |
-| Bytes copied afterwards | 431,209, 1 at a time | 35,848 (the DTB), 8 at a time |
+| Bytes copied afterward | 431,209, 1 at a time | 35,848 (the DTB), 8 at a time |
 
 An earlier version of this fix, `fit-align`, only shifted the parts by 4 bytes.
 It kept an eighth of the accesses, so `fit-direct` replaces it.

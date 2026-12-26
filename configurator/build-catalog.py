@@ -88,7 +88,7 @@ NOTES = {
     "NEOCD": "NeoCD. Needs the Neo Geo CD BIOS in bios/neocd/.",
     "AMIGA": "PUAE 2021. Most games need a Kickstart ROM (kick34005.A500).",
     "SEGACD": "Genesis Plus GX. Needs the Sega CD BIOS (bios_CD_U.bin, plus _E/_J for other regions).",
-    "SGB": "mGBA as a Super Game Boy, with the border and colours a game brings. Copy those Game Boy games here.",
+    "SGB": "mGBA as a Super Game Boy, with the border and colors a game brings. Copy those Game Boy games here.",
     "VB": "Beetle VB, shown in red and black on the normal screen.",
 }
 # Non-RetroArch dispatcher folders and the hand-authored option that owns each.
@@ -106,7 +106,7 @@ PARTS = {"zip", "add", "source", "background", "menu", "apps"}
 LOOK = {"picture", "clip", "kind", "about", "like", "moves", "measured"}
 # The page's groups, one for each look.
 KINDS = {"lists", "tiles", "cards", "tech", "places", "friends"}
-TAGS = {"dark", "light", "calm", "colourful", "big", "old"}
+TAGS = {"dark", "light", "calm", "colorful", "big", "old"}
 MEASURES = {"menu", "ready", "battery", "memory"}
 MENU_TOOL = ROOT / "generate-launcher-menu.py"
 # Without these rows a card could no longer be updated or switched off, and the

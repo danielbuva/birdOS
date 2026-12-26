@@ -67,7 +67,7 @@ Host measurements of 2026-12-24. **Nothing was timed on a handheld, and battery 
 | --- | --- |
 | [`launcher/raven/`](../../launcher/raven) | `house.h` draws the rooms, portraits and what moves; `raven.h` the list and the buttons. Everything else is the launcher ([Adding a look](../../docs/FRONTENDS.md#adding-a-look)) |
 | `tools/raven/` | The film's tour, made-up box art and the variant for the joint trial |
-| `apps/raven/` | The package, and `look`, the colours of the in-game menu and our app screens |
+| `apps/raven/` | The package, and `look`, the colors of the in-game menu and our app screens |
 
 ```sh
 python3 -B tools/look/demo.py raven /tmp/out        # film the real menu on a computer
