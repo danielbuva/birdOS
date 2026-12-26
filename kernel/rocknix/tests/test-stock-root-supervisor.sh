@@ -715,8 +715,30 @@ for RESULT in 10 13 23 24; do
 	HEALTH_REASON=
 done
 crashes '' 100 101
-for RESULT in 0 1 9 29 139; do chosen; done
+for RESULT in 0 1 9 31 139; do chosen; done
 [ "$MENU_CRASHES" -eq 2 ]
+# Every action the loop knows is a normal choice in each of its three lists, and
+# nothing else is: 29 and 30 came later and were left out.
+actions=$(sed -n '/^while :; do$/,$p' "$SUPERVISOR" | sed -n 's/^\t\t\([0-9][0-9]\)) .*/\1/p;s/^\t\t\([0-9][0-9]\))$/\1/p' | sort -u)
+[ "$(echo "$actions" | head -1)" = 10 ] && [ "$(echo "$actions" | wc -l)" -ge 21 ]
+eval "listed() { case \"\$1\" in $(sed -n 's/^\t\t\(1\[0-9\].*\))$/\1/p' "$SUPERVISOR")) return 0 ;; esac; return 1; }"
+eval "noted() { $(grep -F 'update_note "$RESULT" || RESULT=13' "$SUPERVISOR"); }"
+update_note() { NOTED=1; }
+RESULT=0
+while [ "$RESULT" -lt 100 ]; do
+	known=1
+	echo "$actions" | grep -qx "$RESULT" || known=
+	MENU_CRASHES=2 NOTED= waits=
+	chosen
+	noted
+	! listed "$RESULT" || waits=1
+	case "$known:$MENU_CRASHES:$NOTED:$waits" in 1:0:1:1|:2::) ;; *)
+		echo "action $RESULT: known=$known crashes=$MENU_CRASHES note=$NOTED waits=$waits" >&2
+		exit 1 ;;
+	esac
+	RESULT=$((RESULT + 1))
+done
+unset -f update_note
 # Refused, with a save unfinished: the menu came back and crashed again.
 crashes 'screen 60s --notice;off;screen 60s --notice;off;' 1 2 3 4
 for LAUNCHER_RESULT in 129 130 143; do
