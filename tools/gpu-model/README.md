@@ -9,6 +9,7 @@ depends on it, and nothing in Blood ships.** Written by hand from the source, co
 - [events.blood](events.blood): set, wait and reset. In this driver an event is a kernel fence, handled at the submit.
 - [indices.blood](indices.blood): when a draw's indices may be looked through for the lowest and highest, and how long the
   OpenGL driver may remember the answer.
+- [chain.blood](chain.blood): the jobs inside one batch, some of which complete the draws after them.
 
 ## Result, 2026-12-26 (host, on no handheld)
 
@@ -28,7 +29,8 @@ depends on it, and nothing in Blood ships.** Written by hand from the source, co
   still fills or reads its tiles. Then that picture can be wrong, with or without a fault line.
 - **A repair for all three:** wait for the queue's last fence before the clearing, only for recordings made with
   `SIMULTANEOUS_USE`. All others pay nothing. A program that does use it loses the overlap, so for events alone
-  0040 stays the better one. Not written.
+  0040 stays the better one. Written as patch 0041, which waits once for each submit of such a recording. That is enough:
+  every job waits for the one before it, so the queue's last fence covers the whole last run.
 - A wait *after* the clearing doesn't help. So as a trial on the chip it tells this fault from one in the caches.
 - Set, wait and reset in the queue's order are right, also repeated: a wait always finds a fence, and "set" is never told early.
 - **"Reset" is told early:** the event reads as reset as soon as the command is submitted, while the work before it still runs.
