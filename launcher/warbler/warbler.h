@@ -280,6 +280,7 @@ static __attribute__((noinline, minsize)) void wb_line(int row, const char *text
                                                        u32 color, int lit, int width) {
     int y = WB_ROW_Y + row * WB_ROW_H;
     u32 room = (u32)(width / 12), taken = 0U;
+    if (lit) look_chosen(y - 2, y - 2 + WB_ROW_H);
     if (lit) rectangle(WB_ROW_X - 2, y - 2, width + 4, WB_ROW_H, wb_skin.selected);
     if (right) {
         taken = (u32)string_length(right);

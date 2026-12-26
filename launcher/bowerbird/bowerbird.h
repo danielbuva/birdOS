@@ -504,7 +504,7 @@ static void bw_icons(void) {
         int lit = row == selection, muted = row_is_muted(row), width;
         if (!name) continue;
         struct bw_rect icon = {x + (BW_CELL_W - 64) / 2, y + 30, 64, 64};
-        if (lit) bw_selected = icon;
+        if (lit) bw_selected = icon, look_chosen(y + 26, y + BW_CELL_H);
         if (bw_off(y, BW_CELL_H)) continue;
         bw_icon(icon.x, icon.y, bw_item_icon(item), 2,
                 muted ? BW_ICON_FAINT : lit ? BW_ICON_CHOSEN : BW_ICON_PLAIN);

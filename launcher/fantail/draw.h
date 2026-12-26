@@ -891,3 +891,12 @@ static int ink_ease(int from, int to, u32 t, u32 ms) {
     u32 left = 256U - t * 256U / ms;
     return to - (to - from) * (int)(left * left) / 65536;
 }
+/* bird-toast.h: the small message in these looks. Back, edge, letters, and how they write. */
+#ifndef LOOK_TOAST_COLOURS
+#define LOOK_TOAST_COLOURS INK_PAPER, ink_mix(INK_PAPER, INK_TEXT, 90U), INK_TEXT
+#endif
+#define LOOK_TOAST_WIDTH(text) ink_width(&ink_small, text)
+#define LOOK_TOAST_TEXT(x, mid, text, colour) ink_text(&ink_small, x, mid, text, colour, 640)
+#define LOOK_TOAST_BEGIN ink_into(saver_hold, INK_SW, INK_SH)
+#define LOOK_TOAST_NAME ink_name
+#define LOOK_TOAST_WORDS(words, out, size) ink_case(words, out, size, 1)

@@ -251,6 +251,15 @@ options-hint	START: EMULATOR, POWER
 replace	REPLACE
 keep	KEEP
 queued	QUEUED
+closing	CLOSING %
+opens-next	% OPENS NEXT
+opens-again-next	OPENS AGAIN NEXT
+restarts-next	RESTARTS NEXT
+turns-off-next	TURNS OFF NEXT
+update-available	UPDATE AVAILABLE
+download-finished	DOWNLOAD FINISHED
+wifi-disconnected	WI-FI DISCONNECTED
+box-art-finished	BOX ART FINISHED
 on	ON
 off	OFF
 player	PLAYER

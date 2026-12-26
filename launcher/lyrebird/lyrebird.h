@@ -739,6 +739,7 @@ static void lb_highlight(const struct lb_box *b, int ring) {
     u32 accent = lb_accent();
     int w = b->x1 - b->x0, h = b->y1 - b->y0;
     if (w <= 0 || h <= 0) return;
+    look_chosen(b->y0, b->y1 + (ring ? 30 : 0));
     if (ring) {
         lb_fill(b->x0 - 5, b->y0 - 5, w + 10, 5, accent, 256U);
         lb_fill(b->x0 - 5, b->y1, w + 10, 5, accent, 256U);

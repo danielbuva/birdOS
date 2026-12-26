@@ -246,6 +246,7 @@ static void rl_home(void) {
         if (width > 130) width = 130;
         rl_bumper_at(i, &x, &y);
         cap = lit ? hue : ink_mix(INK_PAPER, hue, muted ? 60U : 120U);
+        if (lit) look_chosen(y - 56, y + 60);
         if (lit) rl_glow(x, y, 70, hue);
         if (lit) {
             static const signed char round[12][2] = {{0, -52}, {26, -45}, {45, -26}, {52, 0}, {45, 26}, {26, 45},
@@ -299,6 +300,7 @@ static void rl_lamps(u32 hue) {
         ink = lit ? 0x14152aU : muted ? INK_SOFT : INK_TEXT;
         if (lit) {
             /* The insert: an arrow of light under the name. */
+            look_chosen(y - 19, y + 20);
             rl_glow(lamp, y, 36, hue);
             ink_box(lamp + 16, y - 19, right + 10, y + 20, 19, ink_mix(hue, RLWHITE, 190U));
         }

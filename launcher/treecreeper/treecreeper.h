@@ -461,6 +461,7 @@ static void tc_front(void) {
         if (places > 11) places = 11;
         column = side < 0 ? 24 - 2 * places : 56;
         if (lit) {
+            look_chosen(row * TC_H, (row + 2) * TC_H);
             tc_letter(column - 2, row, ' ' | style);
             tc_letter(column + 2 * places, row, ' ' | style);
         }

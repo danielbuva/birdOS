@@ -175,7 +175,7 @@ static __attribute__((noinline, minsize)) int start_saver(void) {
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 ||
         !storage_ready || read_setting(SETTING_SCREENSAVER) != 1U)
         return 0;
-    level_hide();
+    level_clear();
     finish_slide();
     clip_stop();
     copy_screen(saver_hold, (volatile u32 *)fb);

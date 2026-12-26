@@ -6,3 +6,5 @@
 #define LOOK_PICTURES 1
 /* 0: a whole board. 1: one frame with every flap turning. */
 #define LOOK_FILM_COST(turning) sp_cost(turning)
+/* bird-toast.h: the small message. Back, edge, letters. */
+#define LOOK_TOAST_COLOURS SP_BOARD, 0x5a5a5aU, 0xf4efe0U
