@@ -40,6 +40,7 @@ type server struct {
 	stop      bool
 	job       string    // "convert" or "back": kept with its result until the page moves on
 	saves     bool      // the job makes a backup
+	unsaved   bool      // the person let it go without one
 	touched   bool      // the card is marked, now or by an earlier run
 	told      bool      // the page has seen the result
 	away      bool      // the person is choosing on the website
@@ -77,7 +78,7 @@ func (s *server) start(job, stage string, work func() (any, error)) error {
 		return errors.New("still busy")
 	}
 	s.busy, s.stop, s.failed, s.result, s.stage, s.done, s.all = true, false, "", nil, stage, 0, 0
-	s.job, s.saves, s.told, s.touched = job, true, false, s.seen != nil && s.seen.half
+	s.job, s.saves, s.unsaved, s.told, s.touched = job, true, false, false, s.seen != nil && s.seen.half
 	go func() {
 		result, err := work()
 		s.mu.Lock()
@@ -117,6 +118,7 @@ type Seen struct {
 	Rate    int64   `json:"rate"`    // bytes a second it was read with just now, 0 unknown
 	Suggest string  `json:"suggest"` // a new backup of it
 	Blank   bool    `json:"blank"`   // nothing on it can be read
+	Cut     bool    `json:"cut"`     // half done without a backup: it can only start again
 	Birds   bool    `json:"birds"`   // it was made by this program
 }
 
@@ -142,7 +144,7 @@ func (s *server) open(name string) (any, error) {
 		return nil, err
 	}
 	_, real := card.(*deviceCard)
-	out := &Seen{Card: name, Copy: !real, Size: card.Size(), Half: seen.half, Birds: seen.id != ""}
+	out := &Seen{Card: name, Copy: !real, Size: card.Size(), Half: seen.half, Cut: cutShort(card), Birds: seen.id != ""}
 	if d, ok := card.(*deviceCard); ok {
 		if name, err = d.code(); err != nil {
 			card.Close()
@@ -628,7 +630,7 @@ func (s *server) handler() http.Handler {
 			}
 			s.mu.Lock()
 			o := s.offer
-			s.saves = !seen.half
+			s.saves, s.unsaved = !seen.half && !j.Unsaved, j.Unsaved
 			s.mu.Unlock()
 			if j.Image == "" { // until this is done the card stays open: the page can try again
 				if o == nil {
@@ -643,8 +645,12 @@ func (s *server) handler() http.Handler {
 				}
 			}
 			defer s.release()
-			remember(filepath.Dir(j.Backup))
 			j.Card = name
+			if j.Unsaved {
+				_, err := j.runOn(card, s.say)
+				return map[string]any{"copy": copyOfCard(card, name)}, err
+			}
+			remember(filepath.Dir(j.Backup))
 			plan, err := j.runOn(card, s.say)
 			if b, e := openBackup(j.Backup); e == nil {
 				note("made", b.ID, j.Backup)
@@ -703,7 +709,7 @@ func (s *server) handler() http.Handler {
 		defer s.mu.Unlock()
 		s.told = !s.busy
 		return map[string]any{"stage": s.stage, "done": s.done, "all": s.all, "busy": s.busy, "failed": s.failed, "result": s.result,
-			"job": s.job, "saves": s.saves, "touched": s.touched, "open": s.card != nil}, nil
+			"job": s.job, "saves": s.saves, "unsaved": s.unsaved, "touched": s.touched, "open": s.card != nil}, nil
 	})
 	api("stop", func(*json.Decoder) (any, error) {
 		s.mu.Lock()

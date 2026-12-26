@@ -224,7 +224,7 @@ static void details(const char *path)
 static void draw_period(struct kit_list *list, const char *title, long play, long screen,
                         bool systems)
 {
-    char status[64], a[16], b[16];
+    char status[128], a[16], b[16];
     duration(a, sizeof(a), play);
     duration(b, sizeof(b), screen);
     snprintf(status, sizeof(status), kit_word("PLAYED %s, SCREEN %s"), a, b);
@@ -416,7 +416,7 @@ static void draw_view(struct kit_list *list, enum view view, enum period period,
                                           "PLAYTIME / HISTORY" };
     static const char *const periods[] = { "ALL TIME", "LAST 7 DAYS", "TODAY" };
     static const char *const spans[] = { "BY DAY", "BY WEEK", "BY MONTH" };
-    char status[64], play[16], screen[16];
+    char status[128], play[16], screen[16];
     if (view == YEAR) {
         if (which) {
             draw_card(which, now_epoch >= PLAUSIBLE && date_of(now_epoch, NULL) / 10000 == which &&
