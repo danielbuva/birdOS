@@ -164,6 +164,7 @@ cores_prepare_source() {
         # Each channel's last level and the sound still on its way. Look before a load.
         beetle_pce_fast)
             sed -i 's/\r$//' mednafen/pce_fast/pcecd.h
+            recipe_patch "$recipe/pce-io.patch" -p1 --fuzz=0
             recipe_patch "$recipe/pce-fast-state.patch" -p1 --fuzz=0
             recipe_patch "$recipe/pce-pixels.patch" -p1 --fuzz=0
             recipe_patch "$recipe/pce-start.patch" -p1 --fuzz=0 ;;

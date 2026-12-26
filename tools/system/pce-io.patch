@@ -1,0 +1,9 @@
+Keep one PC Engine I/O table. GCC copied all 32 addresses to the stack on every read.
+
+--- a/libretro.cpp
++++ b/libretro.cpp
+@@ -718,3 +718,3 @@
+-   const void * const IOReadHandlers[0x20] =
++   static const void * const IOReadHandlers[0x20] =
+    {
+       &&VDC_00, &&VDC_01, &&VDC_02, &&VDC_03,
