@@ -554,7 +554,8 @@ one() (
         nestopia|snes9x) args=(-C libretro) ;;
         pcsx_rearmed) args=(-f Makefile.libretro platform=H700 GIT_VERSION="$sha") ;;
         picodrive)
-            args=(-f Makefile.libretro)
+            # Its own Ogg reader, whatever the SDK has.
+            args=(-f Makefile.libretro PLATFORM_TREMOR=1)
             export CFLAGS="$CFLAGS -Wno-error=incompatible-pointer-types" ;;
         potator) args=(-C platform/libretro platform=unix "GIT_VERSION=\" ${sha:0:7}\"") ;;
         stella) args=(-C src/os/libretro platform=aarch64) ;;
