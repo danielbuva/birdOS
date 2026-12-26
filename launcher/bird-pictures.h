@@ -175,6 +175,23 @@ static __attribute__((noinline, minsize)) int look_read_picture(u32 item, int sm
 #endif
 
 #ifdef BIRD_LOOK
+/* For a look that reads its own pictures (LOOK_PICTURES 2): the chosen game's
+ * details, to be read when it has nothing else to do, never on a press. */
+static __attribute__((unused)) int look_about_due(void) {
+    return view_takes_pictures() && pictures_mode == PICTURES_BESIDE &&
+           selected_game() != picture_item && selected_game() < ITEM_MEDIA;
+}
+
+static __attribute__((noinline, minsize, unused)) void look_read_about(void) {
+    const struct art_entry *entry;
+    if (!look_about_due()) return;
+    picture_item = selected_game();
+    entry = entry_of_game(picture_item);
+    picture_has_about = entry && entry->about &&
+        read_exact(art_pix_fd, &picture_about, sizeof(picture_about),
+                   (u64)entry->about * ART_UNIT) == 0;
+}
+
 /* The chosen game's details in words, for a look to set as it likes. Each may
  * be empty. The names are as the list has them, players in the menu's language. */
 struct game_facts {
@@ -236,6 +253,16 @@ static __attribute__((noinline, minsize)) const char *join_facts(char *out, u32 
  * look's way of writing a word of the menu, 0 for capitals throughout. 0:
  * nothing to show. The second line may be empty, the first then isn't. */
 struct look_lines { char who[56], what[56]; };
+
+/* cased, for a look that writes words as they come: the players word, which the
+ * menu holds in capitals, in small letters. */
+static __attribute__((unused)) const char *in_small(const char *word, char *out, u32 size) {
+    u32 i = 0U;
+    for (; word[i] && i + 1U < size; i++)
+        out[i] = word[i] >= 'A' && word[i] <= 'Z' ? (char)(word[i] + 32) : word[i];
+    out[i] = 0;
+    return out;
+}
 
 static __attribute__((noinline, minsize)) int look_lines(
     struct look_lines *lines, const char *(*cased)(const char *, char *, u32)) {

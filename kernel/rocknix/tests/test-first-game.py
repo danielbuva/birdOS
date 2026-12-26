@@ -253,10 +253,11 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
     # Whatever may refuse a game or takes part in it stands in run_content before its start. A
     # line that is new here is one that bird-first.h has to know: then leave the game to the
     # shell there (first_shells), or say why it needn't, and renew this list.
+    # art_stop needn't: it ends a fetch that could only have begun after a menu.
     body = re.search(r"^run_content\(\) \{\n(.*?)\tif \[ -n \"\$first\" \]; then\n\t\tjoin_first_game", shell, re.M | re.S)[1]
     ours = set(re.findall(r"^([a-z_]+)\(\) \{", shell, re.M))
     asks = {word for word in re.findall(r"[a-z_]+", re.sub(r"^\s*#.*", "", body, flags=re.M)) if word in ours}
-    assert asks == {"uptime_now", "battery_may_start", "player_may_start", "read_apps", "play_limit_begin", "play_note",
+    assert asks == {"art_stop", "uptime_now", "battery_may_start", "player_may_start", "read_apps", "play_limit_begin", "play_note",
                     "transition_boost"}, asks
     assert set(re.findall(r'"\$\{?([A-Z_]+)[^"]*"(?= [a-z])', body)) == {"CONTENT_CLIENT", "LINK"}
     before = re.search(r"^wait_content_cleanup\n(.*?)^$", shell, re.M | re.S)[1].split()

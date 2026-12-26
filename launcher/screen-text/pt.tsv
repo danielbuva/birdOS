@@ -697,7 +697,6 @@ Joining Wi-Fi	CONECTANDO AO WI-FI
 Getting lists: game %d of %d	BAIXANDO LISTAS: JOGO %d DE %d
 Handing in %d of %d	ENVIANDO %d DE %d
 Asking RetroAchievements	CONSULTANDO O RETROACHIEVEMENTS
-RetroAchievements wants you to sign in again. Nothing is lost: %zu wait%s on the card.	O RETROACHIEVEMENTS PEDE QUE VOCÊ ENTRE DE NOVO. NADA SE PERDE: %zu CONQUISTA%s NO CARTÃO.
 RetroAchievements didn't answer. What you earned stays on the card and goes next time.	O RETROACHIEVEMENTS NÃO RESPONDEU. O QUE VOCÊ GANHOU FICA NO CARTÃO E VAI DA PRÓXIMA VEZ.
 On my phone	NO MEU TELEFONE
 Here, with the buttons	AQUI, COM OS BOTÕES
@@ -1072,3 +1071,28 @@ COPY THE WHOLE FOLDER TO THE CARD AGAIN.	COPIE A PASTA INTEIRA PARA O CARTÃO DE
 THIS DRASTIC DOES NOT WORK	ESTE DRASTIC NÃO SERVE
 THIS IS ANOTHER VERSION.	É OUTRA VERSÃO.
 USE 2.5.2.2 FOR 64-BIT LINUX.	USE A 2.5.2.2 PARA LINUX DE 64 BITS.
+RetroAchievements wants you to sign in again. Nothing is lost: %zu waits on the card.	O RETROACHIEVEMENTS PEDE PARA ENTRAR DE NOVO. NADA SE PERDE: %zu CONQUISTA ESPERA NO CARTÃO.
+RetroAchievements wants you to sign in again. Nothing is lost: %zu wait on the card.	O RETROACHIEVEMENTS PEDE PARA ENTRAR DE NOVO. NADA SE PERDE: %zu CONQUISTAS ESPERAM NO CARTÃO.
+HACK	HACK
+TRANSLATION	TRADUÇÃO
+TRANSLATIONS AND HACKS	TRADUÇÕES E HACKS
+NOT MADE	NÃO CRIADO
+It is being made. It waits while a game runs or this screen is open.	ESTÁ SENDO CRIADO. ESPERA ENQUANTO HOUVER UM JOGO OU ESTA TELA ABERTA.
+STOP IT	PARAR
+MAKE IT	CRIAR
+MADE	CRIADO
+MADE FROM A PATCH	CRIADO COM UM PATCH
+Get the patch there. Put it next to the game with the game's name, and it is added by itself.	BAIXE O PATCH LÁ. COLOQUE-O AO LADO DO JOGO COM O MESMO NOME E ELE ENTRA SOZINHO.
+Looking at your game	VENDO SEU JOGO
+There is no list on this card yet. Start Patches from the menu once.	AINDA NÃO HÁ LISTA NESTE CARTÃO. ABRA PATCHES PELO MENU UMA VEZ.
+None is known for this version of the game.	NENHUM CONHECIDO PARA ESTA VERSÃO.
+None is known for your games.	NENHUM CONHECIDO PARA SEUS JOGOS.
+Looked up on the handheld. Nothing is sent.	PROCURADO NO APARELHO. NADA É ENVIADO.
+RETROARCH	RETROARCH
+THE PLAYER	O REPRODUTOR
+OPENBOR	OPENBOR
+SCUMMVM FONTS	FONTES DO SCUMMVM
+ULTIMA DATA	DADOS DE ULTIMA
+THIS EMULATOR	ESTE EMULADOR
+PATCHES	PATCHES
+TRANSLATIONS AND HACKS FOR THIS GAME	TRADUÇÕES E HACKS DESTE JOGO
