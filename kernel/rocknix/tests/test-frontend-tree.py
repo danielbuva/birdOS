@@ -45,14 +45,15 @@ class Tree(unittest.TestCase):
             return subprocess.run([self.program, "--rows", card, hex(lists)], check=True, text=True,
                                   stdout=subprocess.PIPE).stdout.splitlines()
 
-    def expected(self, tiles, leave_out=(), apps=()):
+    def expected(self, tiles, leave_out=(), apps=(), own=()):
         """The same rules, written a second time from docs/MENU.md."""
         spares = [node for node in self.home.children if node.id not in tiles]
         out = []
 
         def below(node):
             rows = [(child, below(child)) for child in node.children
-                    if child.id not in leave_out and not child.part.startswith("app:")]
+                    if child.id not in leave_out and not child.part.startswith("app:")
+                    and (child.part in own or not child.part.startswith("own:"))]
             rows = [(c, r) for c, r in rows if r or c.kind != "page"]
             rows += [(label, []) for place, label in apps if place == node.id]
             for spare in spares:
@@ -76,6 +77,12 @@ class Tree(unittest.TestCase):
 
     def test_the_file(self):
         self.assertEqual(self.rows(), self.expected(self.usual))
+
+    def test_added_by_the_owner(self):
+        """A row for a folder a person adds to the card is there with the folder only."""
+        own = self.expected(self.usual, own=("own:DraStic",))
+        self.assertNotEqual(own, self.expected(self.usual))
+        self.assertEqual(self.rows({"storage/bird-data/DraStic/drastic": ""}), own)
 
     def test_tiles(self):
         tiles = "quit manage favorites play listen read watch tools recent".split()

@@ -262,6 +262,19 @@ check. The old glibc archive also used that fallback because it omitted the
 gconv modules. Keep the pinned fortify-headers 3.0.2 (0BSD) for the checker.
 Review all four sources and their notices together on upgrades.
 
+The checker is patched where 4.2 loses data: a folder Windows had marked became
+a file, a file of 4 GiB less one byte was cut to nothing (both upstream's,
+`dosfstools-83name.patch` and `dosfstools-4gib.patch`), and repairing a long
+name could write over what lay between its two clusters or drop the name
+(`dosfstools-long-name.patch`, ours). [check-fsck.py](check-fsck.py) makes a
+card image for each and the build runs it. `fsck.fat` checks the start
+partition (BIRD) and nothing else on the handheld; no build has these yet.
+
+RetroArch is built without Cloud Sync (`HAVE_CLOUDSYNC=0`). Its one record of
+what it last saw covers one save folder, and each system has its own here, so
+it would delete the other systems' saves from the server. Own cloud, Backup and
+RomM are our own programs and do not use it.
+
 The archive shares a single loader and libc between the 88-applet BusyBox
 and `fsck.fat`. The export map comes from both programs' actual imports,
 including weak symbols, and the name lookups in musl's `ldso/dynlink.c`.
