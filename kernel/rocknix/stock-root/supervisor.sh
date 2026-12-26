@@ -1523,33 +1523,43 @@ run_theme() {
 
 # The welcome (apps/welcome/README.md). The menu of a new card asks for it once,
 # having taken the card's mark, and Settings > System > Welcome asks for it
-# again. It prints what was answered and draws the rest.
+# again. It writes each answer itself as it is given, and draws the rest.
 WELCOME=${BIRD_WELCOME:-/usr/bin/bird-welcome}
 WELCOME_STATE=${BIRD_WELCOME_STATE:-/storage/bird-data/Bird/state}
-WELCOME_ANSWERS=${BIRD_WELCOME_ANSWERS:-/run/bird/welcome}
+# There once the Wi-Fi screen was opened from it.
+WELCOME_WIFI=${BIRD_WELCOME_WIFI:-/run/bird/welcome-wifi}
 run_welcome() {
-	local result=0 has= word= value= ask=()
+	local result=0 has= word= ask=()
 	[ -x "$WELCOME" ] || return 0
 	# A card that has a language keeps it without being asked. Played again,
 	# Language has a row of its own.
 	[ ! -s "$WELCOME_STATE/language" ] || IFS=' ' read -r word <"$WELCOME_STATE/language" || :
-	[ -n "$word" ] || [ "$1" = welcome-again ] || ask+=(--language)
+	[ -n "$word" ] || [ "$1" = welcome-again ] ||
+		ask+=(--language --language-file "$WELCOME_STATE/language")
 	if [ -x /usr/sbin/NetworkManager ]; then
 		has=wifi
-		ask+=(--wifi-screen "'$INPUT_TESTER' --wifi >&2; nmcli -t -f STATE general | grep -q '^connected'")
-		! grep -q $'^row\tscraper\t' "$APPS_LIST" 2>/dev/null || has=$has,scraper
+		# As run_wifi does it: the welcome may open the Wi-Fi screen.
+		jobs_stop
+		[ -z "$WIFI_STOP_PID" ] || wait "$WIFI_STOP_PID"
+		rm -f "$WELCOME_WIFI"
+		ask+=(--wifi-screen ": >'$WELCOME_WIFI'; '$INPUT_TESTER' --wifi >&2; nmcli -t -f STATE general | grep -q '^connected'")
+		# Box art by itself is the scraper's own setting, in its home.
+		if grep -q $'^row\tscraper\t' "$APPS_LIST" 2>/dev/null && mkdir -p "$AFTER_HOMES/scraper"; then
+			has=$has,scraper
+			ask+=(--pictures-file "$AFTER_HOMES/scraper/auto")
+		fi
 	fi
 	[ ! -x "$BLUETOOTH" ] || has=$has,bluetooth
-	"$WELCOME" "${ask[@]}" --has "$has" >"$WELCOME_ANSWERS" || result=$?
-	while IFS=' ' read -r word value; do
-		case "$word $value" in
-			'language '[a-z][a-z] | 'pictures off') printf '%s' "$value" >"$WELCOME_STATE/$word" ;;
-		esac
-	done <"$WELCOME_ANSWERS"
-	# 1: the handheld took the screen away, so it comes again.
+	"$WELCOME" "${ask[@]}" --has "$has" || result=$?
+	# 1: the handheld took the screen away, so it comes again. A screen or
+	# buttons that would not open is 3, and does not.
 	[ "$result" -ne 1 ] || [ "$1" = welcome-again ] || printf '1\n' >"$WELCOME_STATE/welcome"
-	[ ! -x /usr/sbin/NetworkManager ] || /flash/bird/bird-network.sh stop ||
-		printf 'bird wifi network stop unresolved status=%s\n' "$?"
+	if [ -e "$WELCOME_WIFI" ]; then
+		rm -f "$WELCOME_WIFI"
+		{ /flash/bird/bird-network.sh stop page ||
+			printf 'bird wifi network stop unresolved status=%s\n' "$?"; } &
+		WIFI_STOP_PID=$!
+	fi
 	printf 'bird welcome result=%s uptime=' "$result"
 	uptime_now
 	return 0

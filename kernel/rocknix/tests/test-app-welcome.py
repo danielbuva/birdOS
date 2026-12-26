@@ -100,6 +100,10 @@ with tempfile.TemporaryDirectory() as folder:
     scraper = ["--has", "wifi,scraper", "--wifi-screen", "true"]
     for presses, wanted in ((["a"], "pictures on\n"), (["right", "a"], "pictures off\n")):
         assert run(scraper, to_wifi + ["right", "a", "a"] + presses)[1] == wanted
+        # On the card at once, while the talk goes on: the scraper's own word.
+        auto = folder / "auto"
+        status, _, _ = run([*scraper, "--pictures-file", str(auto)], to_wifi + ["right", "a", "a"] + presses)
+        assert status is None and auto.read_text() == wanted.split()[1] + "\n" and not list(folder.glob("*.new"))
     assert "pictures" not in run(["--has", "scraper"], path + ["a"])[1]
     assert run([*wifi, f"touch {ran}"], to_wifi + ["skip"])[0] == 0 and not ran.exists()
     # Without Wi-Fi chosen for the card there is nothing about it, also when the caller has its screen.
@@ -134,6 +138,11 @@ with tempfile.TemporaryDirectory() as folder:
         status, said, shots = run(["--language"], presses)
         assert said == f"language {code}\n" and status is None and shots[-1] != shots[0], (presses, said)
     assert run(["--language"], ["skip"])[:2] == (0, "")
+    chosen = folder / "language"
+    status, _, _ = run(["--language", "--language-file", str(chosen)], ["down", "a"])
+    assert status is None and chosen.read_text() == "es" and not list(folder.glob("*.new"))
+    # A screen that won't open is not "taken away": the caller doesn't ask for it again.
+    assert subprocess.run([str(binary)], env={**os.environ, "KIT_FB": str(folder / "none")}).returncode == 3
     # Where Tangi's lines are filed he talks; where only a welcome is, one word of it and no English.
     english = run([], [])[2][0]
     for code in ("es", "pt", "fr", "de", "it", "ru", "zh", "ja", "ko"):
@@ -175,32 +184,42 @@ with tempfile.TemporaryDirectory() as folder:
     assert run(["--language"], ["a"])[1] == ""
 print("ok - the welcome's talk, skip and language")
 
-# The supervisor opens it for the menu and writes down what was answered.
+# The supervisor opens it for the menu. It writes its own answers as they are given.
 supervisor = (ROOT / "kernel/rocknix/stock-root/supervisor.sh").read_text()
 function = supervisor[supervisor.index("\nrun_welcome() {") + 1:]
 function = function[:function.index("\n}\n") + 3]
 with tempfile.TemporaryDirectory() as folder:
     folder = pathlib.Path(folder)
-    welcome, state, asked = folder / "welcome", folder / "state", folder / "asked"
+    welcome, state, asked, stops = folder / "welcome", folder / "state", folder / "asked", folder / "stops"
     state.mkdir()
-    welcome.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >"$ASKED"\nprintf "$SAYS"\nexit "$EXIT"\n')
-    welcome.chmod(0o755)
+    welcome.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >"$ASKED"\n[ -z "$WIFI" ] || : >"$WELCOME_WIFI"\nexit "$EXIT"\n')
+    network = folder / "network"
+    network.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >>"$STOPS"\n')
+    for file in (welcome, network):
+        file.chmod(0o755)
+    (folder / "apps").write_text("row\tscraper\tSCRAPER\n")
+    function = function.replace("/usr/sbin/NetworkManager", str(welcome)).replace("/flash/bird/bird-network.sh", str(network))
 
-    def opened(says, exit=0, address="welcome"):
-        subprocess.run(["bash", "-euc", function + f"uptime_now() {{ :; }}; run_welcome {address}"], check=True,
-                       stdout=subprocess.DEVNULL, env={
+    def opened(exit=0, address="welcome", wifi=""):
+        stops.unlink(missing_ok=True)
+        script = f"jobs_stop() {{ :; }}; uptime_now() {{ :; }}; WIFI_STOP_PID=; {function}run_welcome {address}; wait"
+        subprocess.run(["bash", "-euc", script], check=True, stdout=subprocess.DEVNULL, env={
             "PATH": os.environ["PATH"], "WELCOME": str(welcome), "WELCOME_STATE": str(state),
-            "WELCOME_ANSWERS": str(folder / "answers"), "INPUT_TESTER": "tester", "BLUETOOTH": str(folder / "none"),
-            "APPS_LIST": str(folder / "none"), "ASKED": str(asked), "SAYS": says, "EXIT": str(exit)})
-        return asked.read_text(), {f.name: f.read_text() for f in state.iterdir()}
+            "WELCOME_WIFI": str(folder / "wifi"), "AFTER_HOMES": str(folder / "homes"), "INPUT_TESTER": "tester",
+            "BLUETOOTH": str(folder / "none"), "APPS_LIST": str(folder / "apps"), "ASKED": str(asked),
+            "STOPS": str(stops), "EXIT": str(exit), "WIFI": wifi})
+        return (asked.read_text().split("\n"), (state / "welcome").exists(),
+                stops.read_text() if stops.exists() else "")
 
-    flags, files = opened("language fr\\npictures off\\n")
-    assert "--language" in flags and files == {"language": "fr", "pictures": "off"}, (flags, files)
-    flags, files = opened("language ../x\\npictures on\\n")
-    assert "--language" not in flags and files["language"] == "fr", (flags, files)
-    assert opened("", 1)[1]["welcome"] == "1\n"      # taken away: it comes again
+    flags, mark, stopped = opened()
+    assert str(state / "language") in flags and str(folder / "homes/scraper/auto") in flags, flags
+    assert not mark and not stopped, (mark, stopped)      # no Wi-Fi screen, nothing to stop
+    assert opened(wifi="1")[2] == "stop page\n" and not (folder / "wifi").exists()
+    assert opened(3)[1] is False                          # it can't open: not at every start
+    assert opened(1)[1]                                   # taken away: it comes again
     (state / "welcome").unlink()
-    (state / "language").unlink()
-    flags, files = opened("", 1, "welcome-again")       # from Manage: no list, no mark
-    assert "--language" not in flags and "welcome" not in files, (flags, files)
-print("ok - the supervisor opens the welcome and keeps its answers")
+    flags, mark, _ = opened(1, "welcome-again")           # from Settings: no list, no mark
+    assert "--language" not in flags and not mark, flags
+    (state / "language").write_text("fr")
+    assert "--language" not in opened()[0]
+print("ok - the supervisor opens the welcome, keeps the mark right and stops only the Wi-Fi it opened")

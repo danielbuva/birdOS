@@ -29,6 +29,7 @@
 #include "quail.h"
 #include "quail3d.h"
 #include "voice.h"
+#include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -73,6 +74,8 @@ static const struct { const char *code, *name; } languages[] = {
     { "ru", "" }, { "zh", "" }, { "ja", "" }, { "ko", "" },    /* drawn as pictures of their names */
 };
 static int held[COUNT(languages)], holding;
+/* Not 1, which is "taken away, show it again": a welcome that can never open must not come at every start. */
+#define CANNOT_OPEN 3
 static bool plain;              /* Tangi's lines are not in this language: one word of welcome */
 
 static void find_languages(void)
@@ -110,6 +113,32 @@ static void name_of(int i, int y, uint32_t color)
     kit_text_center(y + 1, 3, color, languages[i].name);
 }
 
+static const char *language_file, *pictures_file;
+
+/* An answer goes to its setting the moment it is given, so that a power cut
+ * later in the talk loses nothing: a new file, then renamed over the old one. */
+static void keep(const char *path, const char *text)
+{
+    char temp[512];
+    size_t length = strlen(text);
+    if (!path || !length || (size_t)snprintf(temp, sizeof(temp), "%s.new", path) >= sizeof(temp))
+        return;
+    int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0)
+        return;
+    bool ok = write(fd, text, length) == (ssize_t)length && !fsync(fd);
+    if (close(fd) || !ok || rename(temp, path)) {
+        unlink(temp);
+        return;
+    }
+    *strrchr(temp, '/') = 0;    /* the rename itself */
+    int folder = open(temp, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (folder >= 0) {
+        fsync(folder);
+        close(folder);
+    }
+}
+
 /* The question before the first word, where nobody has answered it. Nothing of any language is
  * read until one is taken. False: the person left, with *status to say how. */
 static bool pick_language(int *status)
@@ -137,6 +166,7 @@ static bool pick_language(int *status)
             at = (at + (e.code == KIT_UP ? holding - 1 : 1)) % holding;
         else if (e.type == KIT_PRESS && (e.code == KIT_A || e.code == KIT_B)) {
             int taken = e.code == KIT_A ? held[at] : 0;
+            keep(language_file, languages[taken].code);
             printf("language %s\n", languages[taken].code);
             fflush(stdout);
             kit_language(languages[taken].code);
@@ -628,7 +658,8 @@ static int talk(void)
             st.pick = e.code == KIT_RIGHT;
             repaint = true;
         } else if (e.type == KIT_PRESS && e.code == KIT_A) {
-            if (st.turn == PICTURES) {     /* the caller writes it, as the language */
+            if (st.turn == PICTURES) {     /* the scraper's own word for it */
+                keep(pictures_file, st.pick ? "off\n" : "on\n");
                 printf("pictures %s\n", st.pick ? "off" : "on");
                 fflush(stdout);
             }
@@ -637,7 +668,7 @@ static int talk(void)
                 bool lost;
                 next = connect_wifi(&lost) ? ONLINE : OFFLINE;
                 if (lost)
-                    return 1;
+                    return CANNOT_OPEN;
                 repaint = true;
             }
             if (next == END)
@@ -714,9 +745,13 @@ int main(int argc, char **argv)
         flat |= !strcmp(argv[i], "--flat");
         if (!strcmp(argv[i], "--wifi-screen") && i + 1 < argc)
             wifi_screen = argv[i + 1];
+        if (!strcmp(argv[i], "--language-file") && i + 1 < argc)
+            language_file = argv[i + 1];
+        if (!strcmp(argv[i], "--pictures-file") && i + 1 < argc)
+            pictures_file = argv[i + 1];
     }
     if (!kit_open(0))
-        return 1;
+        return CANNOT_OPEN;
     if (ask)
         find_languages();
     int status = 0;
