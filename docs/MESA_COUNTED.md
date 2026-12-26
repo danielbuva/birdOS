@@ -20,7 +20,7 @@ the first step alone, "whole" is all that the switch does. The upload is in all 
 | Without saying which vertices a draw uses | ports | 15.57 ms | 9.48 ms | 9.08 ms | −42% |
 
 In the last row the driver has to look through the indices of every draw, in memory that the
-processor doesn't cache: each load is a trip to RAM, about 0.2 µs. [gpu_reads.py](../tools/a53/README.md#where-a-driver-reads-back-from-graphics-memory)
+processor doesn't cache: each load is a trip to RAM, about 0.25 µs. [gpu_reads.py](../tools/a53/README.md#where-a-driver-reads-back-from-graphics-memory)
 counts 36 such loads a draw today and 8 with counts, because the compiler then reads 16 bytes at a time.
 The index patch below, added after this table was measured, makes it 6 (counted, not yet on a handheld).
 
