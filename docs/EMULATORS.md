@@ -158,7 +158,7 @@ have the right names, sizes and checksums, and compares every large block of mem
 ## PlayStation: two faults of the translator
 
 Mortal Kombat Trilogy stopped for good after its title in 5 of 15 starts on C. With both repairs none of 40 starts did, by turns with the old emulator.
-Tobal 2 and Wild Arms draw and sound the same with the first repair as before when the second thread is off, and are as fast with it on.
+Tobal 2, Wild Arms and Castlevania Chronicles draw and sound exactly the same with both repairs as before when the second thread is off, and take the same time for a picture with it on.
 
 **A call left its return address out.** This is what stopped the game. The translator keeps constants in registers. When the register for the return address held a
 constant right before a call, the call took that for its own address and didn't write it, and the function came back to a wrong place (here address 1). It depends on where a block of
@@ -173,8 +173,8 @@ it translated already": a translation that was done between them was missed. [pc
 No game is known yet that this one helps. On C a small program that changes its own code 3,000 times ran the old code after almost every change before, and never after.
 The project's own test program shows it too: 42 of 100 runs of our version failed, 0 of 200 with the repair. The project had not repaired it by December 26, 2026.
 
-**Without the second thread** (`pcsx_rearmed_drc_thread` off) neither fault shows in this game. Tobal 2 takes the same time on average then, but its longest picture takes 87 ms instead of 27, because the game
-waits while its new code is translated.
+**Without the second thread** (`pcsx_rearmed_drc_thread` off) neither fault shows in this game. The three games take the same time on average then, but the longest picture takes 87 ms instead of 25 in Tobal 2, 32 instead of 15 in
+Wild Arms and 24 instead of 10 in Castlevania Chronicles, because the game waits while its new code is translated.
 
 **To find such a fault:** a freeze that comes in one of four starts can be made to repeat. A lab version of the emulator waited for the thread for a number of blocks drawn from a seed instead of for as long as
 the thread needed. One seed froze every time, and one run for each candidate was enough
