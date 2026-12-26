@@ -80,6 +80,19 @@ static __attribute__((noinline, minsize)) int quick_has_light(void) {
     return quick_light_max != 0U;
 }
 
+/* The button program owns the volume (bird-fixed-controls): it is asked with
+ * "+", "-" or "?" and answers on the level socket (bird-level.h). */
+static u8 quick_volume = 255U; /* not known */
+static u8 quick_for_volume;    /* opened by Settings' Volume row */
+
+static __attribute__((noinline, minsize)) void quick_volume_ask(const char *what) {
+    static const struct unix_address address = {1, "\0" "bird-controls-volume"};
+    int fd = extras_socket();
+    if (fd < 0) return;
+    extras_send(fd, &address, sizeof("\0" "bird-controls-volume") - 1U, what, 1U);
+    sys_close(fd);
+}
+
 static __attribute__((noinline, minsize)) void quick_percent_text(char *out, u64 percent,
                                                                   const char *after) {
     u32 length = 0U;
@@ -96,6 +109,19 @@ static __attribute__((noinline, minsize)) const char *quick_wifi_label(void) {
                      : state == WIFI_IS_WAITING ? WORD_WIFI_WAITING : WORD_WIFI_OFF];
 }
 
+/* The level a row shows: empty for the other rows, and until the volume is told. */
+static __attribute__((noinline, minsize)) void quick_level_text(char *out, u32 what) {
+    out[0] = 0;
+    if (what == QUICK_BRIGHTNESS)
+        quick_percent_text(out, quick_light_percent(), "%");
+    else if (what == QUICK_VOLUME && quick_volume <= 100U)
+        quick_percent_text(out, quick_volume, "%");
+}
+
+static __attribute__((noinline, minsize)) int quick_is_level(u32 what) {
+    return what == QUICK_BRIGHTNESS || what == QUICK_VOLUME;
+}
+
 #ifdef LOOK_PANEL_DRAWS
 /* Only the panel's rectangle goes from the page to the screen. */
 static __attribute__((noinline, minsize)) void quick_show(struct quick_rect at) {
@@ -110,6 +136,7 @@ static __attribute__((noinline, minsize)) const char *quick_label(u32 what) {
     return what == MENU_NODE_MANAGE_NETWORK_WIFI ? quick_wifi_label()
            : what == QUICK_RANDOM ? menu_word[WORD_RANDOM_GAME]
            : what == QUICK_BRIGHTNESS ? menu_word[WORD_BRIGHTNESS]
+           : what == QUICK_VOLUME ? menu_word[WORD_VOLUME]
            : what == QUICK_MUSIC ? quick_music_word()
                                       : menu_node_label(what);
 }
@@ -119,7 +146,7 @@ static __attribute__((noinline, minsize)) void quick_draw_look(void) {
     struct quick_view v;
     volatile u8 *hold = fb;
     v.title = quick_title();
-    v.open = menu_word[quick_row[quick_at] == QUICK_BRIGHTNESS ? WORD_CHANGE : WORD_OPEN];
+    v.open = menu_word[quick_is_level(quick_row[quick_at]) ? WORD_CHANGE : WORD_OPEN];
     v.back = menu_word[WORD_BACK];
     v.count = (u8)quick_count;
     v.at = (u8)quick_at;
@@ -128,9 +155,9 @@ static __attribute__((noinline, minsize)) void quick_draw_look(void) {
     for (u32 row = 0U; row < quick_count; row++) {
         v.label[row] = quick_label(quick_row[row]);
         v.what[row] = quick_row[row];
-        if (quick_row[row] != QUICK_BRIGHTNESS) continue;
+        if (!quick_is_level(quick_row[row])) continue;
         v.light = (u8)row;
-        quick_percent_text(v.value, quick_light_percent(), "%");
+        quick_level_text(v.value, quick_row[row]);
     }
     if (battery_percent >= 0) quick_percent_text(v.battery, (u64)battery_percent, "%");
     copy_screen(quick_page, (volatile u32 *)saver_hold);
@@ -328,17 +355,18 @@ static __attribute__((noinline, minsize)) void quick_draw(int whole) {
                    what == MENU_NODE_MANAGE_NETWORK_WIFI ? quick_wifi_label()
                    : what == QUICK_RANDOM ? menu_word[WORD_RANDOM_GAME]
                    : what == QUICK_BRIGHTNESS ? menu_word[WORD_BRIGHTNESS]
+                   : what == QUICK_VOLUME ? menu_word[WORD_VOLUME]
                    : what == QUICK_MUSIC ? quick_music_word()
 #ifdef LOOK_WAY_BACK
                    : what == QUICK_WAY_BACK ? menu_word[WORD_BUILT_IN_MENU]
 #endif
                                               : menu_node_label(what),
                    tone, back);
-        if (what == QUICK_BRIGHTNESS || what == QUICK_MUSIC) {
+        if (quick_is_level(what) || what == QUICK_MUSIC) {
             int right = left + s.width - 34, from;
             if (!lit) tone = s.quiet;
-            text[0] = 0; /* music: the chevrons alone, for the song before and after */
-            if (what == QUICK_BRIGHTNESS) quick_percent_text(text, quick_light_percent(), "%");
+            /* Music: the chevrons alone, for the song before and after. */
+            quick_level_text(text, what);
             from = right - quick_width(&s, 0, text);
             quick_text(&s, 0, from, mid, text, tone, back);
             /* Chevrons as on a setting: the menu's letters have no "<". */
@@ -351,7 +379,7 @@ static __attribute__((noinline, minsize)) void quick_draw(int whole) {
     }
     /* What A and B do, small and centred at the bottom. */
     y = top + height - 2 - s.foot_h / 2;
-    action = menu_word[quick_row[quick_at] == QUICK_BRIGHTNESS ? WORD_CHANGE : WORD_OPEN];
+    action = menu_word[quick_is_level(quick_row[quick_at]) ? WORD_CHANGE : WORD_OPEN];
     badge_w = s.button;
     buttons = s;
     buttons.letters = 0; /* a button is named as it is printed */
@@ -396,6 +424,7 @@ static __attribute__((noinline, minsize)) int quick_open(int hidden) {
     quick_music_read();
     for (u32 i = 0U; i < sizeof(quick_offer); i++) {
         u32 what = quick_offer[i];
+        if (what == QUICK_BRIGHTNESS && quick_for_volume) what = QUICK_VOLUME;
 #ifdef LOOK_PANEL_SURPRISE
         if (menu_lock && what != QUICK_RANDOM) continue;
 #endif
@@ -412,6 +441,7 @@ static __attribute__((noinline, minsize)) int quick_open(int hidden) {
         }
         if (what == QUICK_RANDOM ? !catalog.entry_count
             : what == QUICK_BRIGHTNESS ? !quick_has_light()
+            : what == QUICK_VOLUME ? 0
             /* The kid lock takes the Search row, not the panel's search. */
             : what == MENU_NODE_PLAY_SEARCH && menu_lock == MENU_LOCK_KIDS
                 ? (menu_hidden & HIDDEN_BIT(what)) != 0U
@@ -445,6 +475,25 @@ static __attribute__((noinline, minsize)) void open_brightness_panel(void) {
     quick_twice_until = 0U; /* Menu closes it, as this was no first tap */
     while (quick_at + 1U < quick_count && quick_row[quick_at] != QUICK_BRIGHTNESS) quick_at++;
     quick_draw(0);
+}
+
+/* Its Volume row: the same, with Volume where Brightness stands, as the panel
+ * has room for six rows and the volume has its own keys. */
+static __attribute__((noinline, minsize)) void open_volume_panel(void) {
+    quick_for_volume = 1U;
+    if (quick_open(0)) {
+        quick_twice_until = 0U;
+        while (quick_at + 1U < quick_count && quick_row[quick_at] != QUICK_VOLUME) quick_at++;
+        quick_draw(0);
+        quick_volume_ask("?");
+    }
+    quick_for_volume = 0U;
+}
+
+/* The button program told a level (bird-level.h). */
+static void quick_level_told(int volume, u32 percent) {
+    if (volume) quick_volume = (u8)percent;
+    if (saver == SAVER_PANEL && !quick_screen) quick_draw(0);
 }
 
 /* Menu was let go with nothing else pressed: the panel that waits is shown. */
@@ -585,6 +634,10 @@ static __attribute__((noinline, minsize)) int quick_press(u32 code) {
     } else if (what == QUICK_BRIGHTNESS &&
                (code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT || code == BTN_EAST)) {
         quick_brightness(code == BTN_DPAD_LEFT ? -1 : 1);
+    } else if (what == QUICK_VOLUME &&
+               (code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT || code == BTN_EAST)) {
+        quick_volume_ask(code == BTN_DPAD_LEFT ? "-" : "+");
+        chime(CHIME_VALUE);
     } else if (code == BTN_MODE && quick_twice()) {
         return ACTION_NONE;
     } else if (code == BTN_SOUTH || code == BTN_MODE) {

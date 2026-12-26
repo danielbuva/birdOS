@@ -56,7 +56,8 @@ TRIAL_ARMED, TRIAL_TRIED, TRIAL_FAILED = 0x42545231, 0x42545232, 0x42545230
 FALLBACK_LOADERS = frozenset()
 SYSTEM = "ROCKNIX-SYSTEM"
 SCRATCH = ".bird-write"
-GAP = SCRATCH+"-gap"  # Holds the holes before a boot file's place, for a moment.
+GAP = SCRATCH+"-gap"  # Holds the holes before a file's place, for a moment.
+PLACE_ROOM = 64 << 20  # What others keep on BIRD-DATA meanwhile.
 FAT_ATTRIBUTES = 0x80047210  # FAT_IOCTL_GET_ATTRIBUTES: FAT and exFAT answer.
 # The revised screen's display tree and the start file that names it (docs/UNIT_SETUP.md).
 # In update/, which no start reads whole and every earlier updater accepts.
@@ -780,10 +781,67 @@ def place(fd, size, gap):
         os.ftruncate(fd, 0)
 
 
-def kernel_pieces(root):
+def free_runs(bitmap, count, after):
+    """Free clusters in each piece, in the order exFAT gives them out once it
+    gave out number after. The end of the card and its start are two pieces."""
+    bits = bin(int.from_bytes(bitmap, "little") | 1 << len(bitmap)*8)[:2:-1][:count]
+    return [len(run) for part in (bits[after+1:], bits[:after]) for run in part.split("1") if run]
+
+
+def place_data(fd, size, gap):
+    """The same for a large new file on BIRD-DATA. SYSTEM in many pieces costs
+    time at every start (docs/SD_CARD.md, "A large file in many pieces").
+
+    A save or a download may need room meanwhile. So the holes are read from the
+    card's own map, only those before the chosen place are held, and with less
+    than PLACE_ROOM left beside them nothing is. Whoever else writes at that
+    moment can move the place. Then the file is split, as without this.
+    """
+    if sys.platform != "linux":
+        return
+    import fcntl
+    try:
+        info = os.fstat(fd)
+        device = f"/sys/dev/block/{os.major(info.st_dev)}:{os.minor(info.st_dev)}/uevent"
+        name = re.search(r"^DEVNAME=(.+)$", Path(device).read_text(), re.M)[1]
+        drop(gap)
+        try:
+            # Through Linux's own memory of the card, so what is not written yet counts too.
+            with open("/dev/"+name, "rb") as card, gap.open("xb", buffering=0) as hold:
+                boot = card.read(512)
+                heap, count, root = struct.unpack_from("<III", boot, 88)
+                sector = 1 << boot[108]
+                cluster = sector << boot[109]
+                heap *= sector
+                if boot[3:11] != b"EXFAT   ":
+                    return
+                hold.write(b"\0")  # Where Linux is now: it goes on from here.
+                step, = struct.unpack("i", fcntl.ioctl(hold, 2, bytes(4)))  # FIGETBSZ
+                block, = struct.unpack("i", fcntl.ioctl(hold, 1, bytes(4)))  # FIBMAP
+                card.seek(heap + (root-2)*cluster)
+                top = card.read(cluster)
+                at = next(i for i in range(0, len(top), 32) if top[i] == 0x81)
+                first, length = struct.unpack_from("<IQ", top, at+20)
+                card.seek(heap + (first-2)*cluster)
+                runs = free_runs(card.read(length), count, (block*step-heap)//cluster)
+                best = best_start(runs, (size+cluster-1)//cluster)
+                if not best or not best[1]:
+                    return
+                room = os.fstatvfs(fd)
+                if room.f_bavail*room.f_frsize < size + best[1]*cluster + PLACE_ROOM:
+                    return
+                os.ftruncate(hold.fileno(), (1+best[1])*cluster)
+                os.ftruncate(fd, size)
+        finally:
+            drop(gap)
+    except (OSError, ValueError, TypeError, LookupError, StopIteration, struct.error):
+        pass  # The caller gives the file its length.
+
+
+def pieces(path):
     """For the report only. None where the volume cannot say."""
     try:
-        with (root/"KERNEL").open("rb") as f:
+        with path.open("rb") as f:
             return len(fat_runs(f.fileno()))
     except OSError:
         return None
@@ -895,6 +953,8 @@ def publish(source, target, expected, path):
                 if target.name in PLACED or target.name.endswith(".cpio.gz"):
                     place(temp.fileno(), expected[0], path.with_name(GAP))
                 elif not on_fat(path):  # Marked used on the card before anything fills them.
+                    if target.name == SYSTEM:
+                        place_data(temp.fileno(), expected[0], path.with_name(GAP))
                     temp.truncate(expected[0])
                     sync_volume(path.parent)
                 shutil.copyfileobj(f, temp)
@@ -1703,7 +1763,8 @@ def install_build(flash, data, bundle, public, *, loader=None, add=(), checkpoin
         select_build(flash, data, target, public)
     checkpoint("activated")
     return dict(action="installed", release=target["release"], previous=active["release"],
-                kernel_pieces=kernel_pieces(boot))
+                kernel_pieces=pieces(boot/"KERNEL"),
+                system_pieces=pieces(runtime/SYSTEM))
 
 
 def add_packs(bundle, runtime, target, names, capacity, checkpoint):
@@ -1903,7 +1964,8 @@ def repair_build(flash, data, bundle, public, *, loader=None,
     if not (os.path.lexists(flash/SELECTOR) and record(flash/SELECTOR) == target["boot"][start]):
         select_build(flash, data, target, public)
     require(installed_build(flash, data, public) == target, "repair failed")
-    return dict(action="repaired", release=target["release"], kernel_pieces=kernel_pieces(boot))
+    return dict(action="repaired", release=target["release"], kernel_pieces=pieces(boot/"KERNEL"),
+                system_pieces=pieces(runtime/SYSTEM))
 
 
 def build_main(argv):

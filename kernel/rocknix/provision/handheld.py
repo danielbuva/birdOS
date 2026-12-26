@@ -1106,6 +1106,7 @@ def apply(card, path, trust):
     keep_left_out(card, desc, archive)
     # The loader reads a kernel in one piece fastest.
     print(f"bird update: kernel pieces: {done.get('kernel_pieces')}", flush=True)
+    print(f"bird update: SYSTEM pieces: {done.get('system_pieces')}", flush=True)
     if (left := bring(card, archive, along)) == NOT_LISTED:  # No fault: the new build's own program takes them.
         console.tell("THE NEW VERSION STARTS NOW", "", f"FOR THE NEW VERSION OF {counted(list(filter(PACKAGE.fullmatch, along)))}",
                      "OPEN UPDATES AFTER THE RESTART")

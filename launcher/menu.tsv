@@ -37,7 +37,7 @@ manage.network.bluetooth	BLUETOOTH	open	bluetooth	bluetooth
 manage.network.sharing	FILE SHARING	later
 manage.screen	SCREEN & SOUND	page
 manage.screen.brightness	BRIGHTNESS	open	brightness
-manage.screen.volume	VOLUME	later
+manage.screen.volume	VOLUME	open	volume
 manage.screen.step	STEP SIZE	page
 manage.screen.step.brightness	BRIGHTNESS	setting	brightness-step
 manage.screen.step.volume	VOLUME	setting	volume-step
@@ -244,6 +244,7 @@ code	CODE
 wrong-code	WRONG CODE
 quick-title	MENU
 brightness	BRIGHTNESS
+volume	VOLUME
 wifi-connected	WI-FI: CONNECTED
 wifi-waiting	WI-FI: NOT CONNECTED
 wifi-off	WI-FI: OFF

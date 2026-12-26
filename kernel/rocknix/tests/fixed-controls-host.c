@@ -979,6 +979,17 @@ int main(int argc, char **argv) {
         volume_known = 0;
         run_volume(1);
         ok &= check(shown("1<menu Volume 65\n>"), "the menu was not told");
+        /* Its Volume row asks: the answer is for the menu, whoever has the screen. */
+        put_text(OSD_TARGET, "kiosk\n");
+        menu_ask('?');
+        ok &= check(shown("1<menu Is 65\n>"), "the menu's question about the volume");
+        usleep(300000);
+        menu_ask('-');
+        ok &= check(shown("1<menu Is 60\n>"), "the menu's step down");
+        menu_ask('+');
+        ok &= check(shown("1<menu Is 65\n>"), "the menu's step up");
+        menu_ask('x');
+        ok &= check(shown(""), "something else was answered");
         put_text(OSD_TARGET, "retroarch\n");
         fake_worker = 0;
         run_brightness(1);
