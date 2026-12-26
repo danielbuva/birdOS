@@ -7,7 +7,10 @@ const MINUTE: u64 = 60000
 pub const DIM: u64 = 25
 
 @derive(Eq, Copy)
-pub enum Touch { Press, Volume(u64), Sleep, Wake, Plug, Unplug }
+pub enum Over { Nothing, Screensaver, Panel }
+
+@derive(Eq, Copy)
+pub enum Touch { Press, OpenPanel, Volume(u64), Sleep, Wake, Plug, Unplug }
 
 @derive(Eq, Copy)
 pub struct Light {
@@ -20,6 +23,9 @@ pub struct Light {
     /// Zero: it has dimmed, or was told not to, and waits for a button.
     pub dim_at: u64 = 0,
     pub sleep_minutes: u64 = 0,
+    pub saver_on: bool = false,
+    /// What covers the menu. The panel is any page that stays open by itself.
+    pub over: Over = .Nothing,
     pub sleep_at: u64 = 0,
     /// A sleep deadline passed while the handheld slept.
     pub slept: bool = false,
@@ -33,20 +39,35 @@ pub struct Light {
 /// The menu starts, or something lit it.
 pub fn fresh(l: Light, now: u64) -> Light { Light { dimmed: false, dim_at: now + MINUTE, ..l } }
 
+fn lit(l: Light, now: u64) -> Light { Light { sleep_at: 0, ..fresh(l, now) } }
+
 fn plan(l: Light, now: u64) -> Light {
     Light { sleep_at: if l.sleep_minutes == 0 { 0 } else { now + l.sleep_minutes * MINUTE }, ..l }
+}
+
+/// Behind a screensaver the sleep may come before the dimming.
+fn dim_is_next(l: Light) -> bool {
+    l.dim_at != 0 && !(l.over == .Screensaver && l.sleep_at != 0 && l.sleep_at < l.dim_at)
 }
 
 /// The next deadline alone, at its own time.
 fn deadline(l: Light) -> Light {
     let t = l
-    if l.dim_at != 0 {
+    if dim_is_next(l) {
+        if l.saver_on && l.over == .Nothing {
+            t.over = .Screensaver
+            t.dim_at = l.dim_at + 4 * MINUTE
+            t.slept = false
+            return plan(t, l.dim_at)
+        }
         t.dim_at = 0
         if l.dim_on && l.level > DIM {
             t.record = l.level
             t.level = DIM
             t.dimmed = true
         }
+        // The wait for sleep began with the screensaver.
+        if l.sleep_at != 0 { return t }
         t.slept = false
         return plan(t, l.dim_at)
     }
@@ -60,7 +81,7 @@ fn deadline(l: Light) -> Light {
 /// Everything that is due before `now`.
 pub fn until(l: Light, now: u64) -> Light {
     let t = l
-    while t.asked is .None && (t.dim_at != 0 && t.dim_at < now || t.dim_at == 0 && t.sleep_at != 0 && t.sleep_at < now) {
+    while t.asked is .None && (dim_is_next(t) && t.dim_at < now || !dim_is_next(t) && t.sleep_at != 0 && t.sleep_at < now) {
         t = deadline(t)
     }
     t
@@ -69,16 +90,19 @@ pub fn until(l: Light, now: u64) -> Light {
 pub fn touch(l: Light, what: Touch, now: u64) -> Light {
     let t = l
     match what {
-        .Press => {
+        .Press | .OpenPanel => {
             if l.record != 0 { t.level = l.record }
             t.record = 0
+            t.sleep_at = 0
+            if l.over == .Screensaver { t.over = .Nothing }
+            if what == .OpenPanel { t.over = .Panel }
             t = fresh(t, now)
         },
         // The volume keys with Menu held, in another program.
         .Volume(level) => {
             t.level = level
             t.record = 0
-            if l.dimmed { t = fresh(t, now) }
+            if l.dimmed { t = lit(t, now) }
         },
         // bird-standby. The panel is off, its level stays.
         .Sleep => {
@@ -89,7 +113,7 @@ pub fn touch(l: Light, what: Touch, now: u64) -> Light {
             t.asleep = false
             t.record = 0
             t.level = l.saved
-            if l.dimmed { t = fresh(t, now) }
+            if l.dimmed { t = lit(t, now) }
         },
         .Plug => { t.cable = true },
         .Unplug => { t.cable = false },
