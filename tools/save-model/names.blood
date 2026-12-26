@@ -5,7 +5,7 @@ namespace saves
 
 /// How far a start has got. Due and Owned are the two notes of a game that takes a name nobody can vouch for.
 @derive(Eq, Ord, Hash, Copy)
-pub enum NP { Off, Claim, Due, Owned, Apart, Apart2, Plays }
+pub enum NP { Off, Claim, Due, Copied, Owned, Apart, Apart2, Plays }
 
 @derive(Eq, Ord, Hash, Copy)
 pub struct NS {
@@ -52,6 +52,10 @@ pub struct NameRules {
     pub leaves: bool = true,
     /// The start waits for the copy before its own, not the copy itself once the game runs.
     pub waits: bool = true,
+    /// The battery save is copied before the game gets the name, not beside it (2026-12-26).
+    pub battery_first: bool = true,
+    /// A game that takes the name copies what lies there now, whatever a start that was cut had copied. That one stays as .bird-N.
+    pub renews: bool = true,
 }
 
 fn is_one(s: NS, id: u8) -> bool { (s.ones & bit(id)) != 0u8 }
@@ -152,6 +156,15 @@ impl verify.Model<NS, NZ> for NameRules {
                         }
                     },
                     NP.Due => {
+                        if m.battery_first {
+                            if y.was == 0u8 || m.renews { t.was = y.main }
+                            t.at = NP.Copied
+                        } else {
+                            t.owner = y.game
+                            t = plays(m, t)
+                        }
+                    },
+                    NP.Copied => {
                         t.owner = y.game
                         t = plays(m, t)
                     },

@@ -29,11 +29,11 @@ db518ac78a58fd2c  tools/system/bird-owner.h:game_facts
 7204f6ea902f7678  tools/system/bird-owner.h:note_at
 671cc879267da69f  tools/system/bird-owner.h:note_read
 484dfa5ccbb8ce25  tools/system/bird-owner.h:owner_tag
-ce0dd45a1d5a3fcd  tools/system/bird-owner.h:copy_saves
+c941c1809b60450a  tools/system/bird-owner.h:copy_saves
 4ce9917717daa495  tools/system/bird-owner.h:copy_place
-6545a985b4e2198f  tools/system/bird-owner.h:own_place
+1f35ef5ff0c214e5  tools/system/bird-owner.h:own_place
 ec23af4825989882  tools/system/bird-owner.h:others_hold
-fb216fe869fed3ce  tools/system/bird-owner.h:keep_was
+cf8719b1c832bc57  tools/system/bird-owner.h:keep_was
 d3fc0464ec5fdc34  tools/system/bird-owner.h:owned_saves
 e6b6a43bba3e9db3  tools/system/bird-carry.c:main
 675e26c2f7b347c3  tools/system/bird-carry.c:settle

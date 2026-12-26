@@ -330,16 +330,17 @@ static bool note_read(const char *note, uint64_t damaged, uint64_t *mark, int64_
  * line for each file that has the name. */
 #define SAME_NAME DATA "/Bird/library/same-name/"
 
-/* A save file, or a game's folder of them. What is already there stays. */
+/* A save file, or a game's folder of them. What is already there stays, or is set aside to renew it. */
 static bool copy_saves(const char *from, const char *to)
 {
     struct stat st;
-    adopting.failed = adopting.replace = false;
+    adopting.failed = false;
+    adopting.replace = adopting.renew;
     adopting.trouble = 0;
     if (lstat(from, &st))
         return absent() || went_wrong(UNREADABLE);
     if (S_ISREG(st.st_mode))
-        return !st.st_size || too_new(&st, to) || place(from, to, false);
+        return !st.st_size || too_new(&st, to) || place(from, to, adopting.renew);
     adopting.from = from;
     adopting.to = to;
     return !nftw(from, bring, ADOPT_DEPTH, FTW_PHYS) && !adopting.failed;
@@ -387,7 +388,7 @@ static int slots(const char *from, const char *to)
         count++;
         if (to && ((size_t)snprintf(a, sizeof(a), "%s%s", from, rest) >= sizeof(a) ||
                    (size_t)snprintf(b, sizeof(b), "%s%s", to, rest) >= sizeof(b) || lstat(a, &st) ||
-                   (S_ISREG(st.st_mode) && st.st_size && !too_new(&st, b) && !place(a, b, false))))
+                   (S_ISREG(st.st_mode) && st.st_size && !too_new(&st, b) && !place(a, b, adopting.renew))))
             count = -1;
     }
     if (count >= 0 && errno)
@@ -560,6 +561,7 @@ static bool own_place(const struct game *g, const char *title, const char *tag, 
     if (here > 0 || (here < 0 && new_version == 1))
         from_tag = last;
     adopting.before = 0;
+    adopting.renew = false;
     if (!copy_place(g, title, from_tag, tag, SAVES) && !unread())
         return not_copied();
     if (path && g->app == DS && !copy_place(g, title, from_tag, tag, STATES) && !unread())
@@ -714,7 +716,7 @@ static bool keep_was(const struct game *g, const char *title, const char *was, u
     if (!saves && !states) {      /* nothing to keep with this emulator */
         if (claim && !due && !others_hold(g, title))
             return note_owner(owner, claim);
-        return (due || note_owner(was, DONE)) && note_owner(note, DONE) && (!claim || note_owner(owner, claim));
+        return ((due && !claim) || note_owner(was, DONE)) && note_owner(note, DONE) && (!claim || note_owner(owner, claim));
     }
     int lock = one_at_a_time(BIRD_RUN "/save-was.lock");
     if (lock < 0)
@@ -726,13 +728,16 @@ static bool keep_was(const struct game *g, const char *title, const char *was, u
     }
     if (ok && claim && states && g->app != DS && !room_for(from[1]))
         ok = no(WHY_ROOM);
-    ok = ok && (due || (note_owner(was, DUE) && note_read(was, DUE, &due, &since, NULL)));
+    /* Whoever takes the name copies what lies there now. A start that was cut may have done so
+     * already, and the older game was played since. */
+    ok = ok && ((due && !claim) || (note_owner(was, DUE) && note_read(was, DUE, &due, &since, NULL)));
     if (!ok) {
         close(lock);
         return false;
     }
     adopting.before = claim ? 0 : since;
     adopting.left_out = false;
+    adopting.renew = claim;
     beside = true;
     bool kept = copy_place(g, title, "", "@was", SAVES);
     beside = false;

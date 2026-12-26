@@ -311,6 +311,24 @@ with tempfile.TemporaryDirectory() as tmp:
             break
     assert cut > 8, cut
 
+    # The start that takes the name is cut, and the first game comes back and is played before another one.
+    for cut in range(1, 100):
+        fresh()
+        put(SAVES/ONE/"Zelda.srm", "forty hours"), put(STATES/ONE/"Zelda.state.auto", "by the door")
+        put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
+        done = start(SFC, cut)
+        if done:
+            break
+        put(roms/ONE, "game a")
+        if start(ONE)[0] == ONE and not (data/"Saves/.games"/ONE).exists():
+            put(SAVES/ONE/"Zelda.srm", "fifty hours"), put(STATES/ONE/"Zelda.state.auto", "at the boss")
+            (roms/ONE).unlink()
+            assert start(SFC)[0] == ONE
+            kept(data/"Saves/.games"/(ONE + "@was"))
+            put(SAVES/ONE/"Zelda.srm", "b's own"), put(STATES/ONE/"Zelda.state.auto", "b's")
+            held = set(files().values())
+            assert {"fifty hours", "at the boss"} <= held, (cut, held)
+
     # A copy that stands still: a start with nothing to copy goes on, one whose old
     # saves are to be copied waits before its game can write over them.
     def waits(change=None):
@@ -603,7 +621,8 @@ with tempfile.TemporaryDirectory() as tmp:
             for answer in 1, 3:
                 start(SFC, ok=False, bad=bad, asked="OLD SAVES CAN'T BE READ", answer=answer, why=answer == 3 and "OLD SAVES CAN'T BE READ")
             # A yes to that is no yes to a full card.
-            start(SFC, ok=False, bad={**bad, "FULL": "Zelda.rtc"}, asked="OLD SAVES CAN'T BE READ", answer=0)
+            if not owner:
+                start(SFC, ok=False, bad={**bad, "FULL": title + "/Zelda.rtc"}, asked="OLD SAVES CAN'T BE READ", answer=0, why="NO ROOM FOR A COPY")
             title = start(SFC, bad=bad, asked="OLD SAVES CAN'T BE READ", answer=0)[0]
             assert "@" in title and "@was" not in title and not (SAVES/title/"Zelda.srm").exists(), title
             assert (SAVES/title/"Zelda.rtc").read_text() == "clock"             # what could be read came along

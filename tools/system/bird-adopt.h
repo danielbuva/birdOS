@@ -22,6 +22,7 @@ static struct {
     bool replace, failed;
     int64_t newest;
     uint64_t seen;
+    bool renew;                 /* what a start that was cut had copied is out of date (bird-owner.h) */
     int64_t before;             /* leave out what was written since, 0 for nothing (bird-owner.h) */
     bool left_out;
     int trouble;                /* what went wrong: UNREADABLE, or errno of the first failed write */
