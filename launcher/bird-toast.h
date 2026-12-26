@@ -137,7 +137,7 @@ static __attribute__((noinline, minsize)) u32 toast_cover(int x, int y, int w, i
     return n;
 }
 
-/* "% OPENS NEXT" as "% opens next", for a look whose letters have both. A small letter
+/* "OPENING %" as "Opening %", for a look whose letters have both. A small letter
  * in the menu's words is a capital with a mark (menu-text): it stays. */
 static __attribute__((noinline, minsize, unused)) const char *toast_sentence(const char *words, char *out, u32 size) {
     u32 at = 0U;

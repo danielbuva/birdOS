@@ -142,10 +142,9 @@ REPLACE	置換
 KEEP	維持
 QUEUED	予約
 CLOSING %	% を終了中
-% OPENS NEXT	次に % を開く
-OPENS AGAIN NEXT	次にもう一度開く
-RESTARTS NEXT	次に再起動
-TURNS OFF NEXT	次に電源を切る
+OPENING %	% を起動中
+RESTARTING	再起動中
+SHUTTING DOWN	電源を切っています
 PLAYER	人
 PLAYERS	人
 NONE	なし

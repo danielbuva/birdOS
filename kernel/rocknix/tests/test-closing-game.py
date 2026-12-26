@@ -97,7 +97,7 @@ def check(tmp, look):
     # A game picked meanwhile waits, says so, and starts when the other has gone.
     held = go("held", LIST + "300 a\n1500 p held\n1000 p still\n100 G\n2000 .\n")
     assert held["action"] == none["action"] and held["request"] == none["request"]
-    assert held["at"]("still") != alone["at"]("again"), "nothing says what opens next"
+    assert held["at"]("still") != alone["at"]("again"), "nothing says what is opening"
     assert 0 <= held["end"] - held["marks"]["still"] - 3 <= 3, "the game didn't start when the other had gone"
 
     # B takes it back, and so does moving on. Another pick takes its place.

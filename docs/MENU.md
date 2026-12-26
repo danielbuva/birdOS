@@ -137,8 +137,9 @@ menu ([bird-closing.h](../launcher/bird-closing.h)) works as always:
 
 - **A [toast](#the-toast)** says "Closing Celeste Classic" once it has taken a second, for three seconds. A game that
   closes in less is never spoken of.
-- **What would leave the menu waits:** a game, also the same one, an app, a restart. The toast says so after 0.3 s, "Alter
-  Ego opens next", and stays. It starts within 20 ms of the other game's end. Sleep never waits.
+- **What would leave the menu waits:** a game, also the same one, an app, a restart. The toast says after 0.3 s
+  what is wanted, "Opening Alter Ego", "Restarting" or "Shutting down", and stays. It starts within 20 ms of the other
+  game's end. Sleep never waits.
 - **Taking it back:** B, or moving on. Another choice replaces it. A restart or power off is taken back by B only.
 - **The exit buttons pressed twice:** for the first two seconds Select and Start do nothing in the menu. Without that a
   second Select + Start opens the game's page (seen on C, 2026-12-26).

@@ -142,10 +142,9 @@ REPLACE	교체
 KEEP	유지
 QUEUED	대기 중
 CLOSING %	% 종료 중
-% OPENS NEXT	다음: %
-OPENS AGAIN NEXT	다음: 다시 열기
-RESTARTS NEXT	다음: 재시작
-TURNS OFF NEXT	다음: 전원 끄기
+OPENING %	% 여는 중
+RESTARTING	재시작 중
+SHUTTING DOWN	전원 끄는 중
 PLAYER	명
 PLAYERS	명
 NONE	없음
