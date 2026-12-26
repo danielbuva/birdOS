@@ -22,8 +22,8 @@ copies it, draws the screen over it, and writes the lines that differ.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 1.9 million |
-| Everything up to the first picture at rest, the shell painted once | about 13 million |
+| A frame composed, on average over the look's frames | 1.5 million |
+| Everything up to the first picture at rest, the shell painted once | about 11 million |
 | The early-start program, packed | about 170 KB |
 
 **Never measured on a handheld.**
