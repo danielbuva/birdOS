@@ -89,6 +89,22 @@ Some jobs write into the draws after them: they look for the index range and com
 Read in the source, not modeled: every draw has descriptors and constants of its own, and a second run writes the same values
 again, so one job may complete many draws at once.
 
+### Old depth, loaded again: measured on the chip, not modeled
+
+A pass that goes on with a picture first loads the depth the last pass left, in every tile (`ALWAYS`) or only where something is drawn (`INTERSECT`).
+By the driver's reading both are right. On a real Mali-G31 (B, 2026-12-26, random scenes drawn in one pass and in several, compared bit for bit):
+
+| Driver | Loads with | One load after the clear | Two and more |
+| --- | --- | --- | --- |
+| OpenGL, Mesa 24.0.9 | `INTERSECT` | Right, 240 scenes | **Old depth gone in some tiles**, 16 of 24 kinds of framebuffer |
+| OpenGL, Mesa 24.0.9 | `ALWAYS` (our repair) | Right | Right, 2,400 scenes |
+| Vulkan, 26.3.3 | `INTERSECT` | Right | Right, 640 scenes |
+
+- So for OpenGL a model has to take "a tile that a loading pass has written can be loaded again with `INTERSECT`" as **false**. For Vulkan it held.
+  A pass doesn't go wrong by itself: it leaves a depth that the next load can't use.
+- Not the cause, each tried alone without changing one pixel: loaded pixels counted as clean, clean pixels not written back, color and depth in the other order.
+- What the two drivers do differently isn't known, so there is nothing to explore yet. A model that only repeats the table would prove nothing.
+
 ## What it leaves out
 
 - Whether "done" in a header is what the chip calls a fault. The trial of 0040 on a handheld has to say that.
