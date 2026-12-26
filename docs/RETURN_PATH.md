@@ -272,7 +272,7 @@ every exit now starts this process, which so far only a saved state did.
 A, build 17 with this `bird-scope`, against its own, 2026-12-24, medians: exit to menu 121 ms against 122 for a Game Boy game and
 282 against 278 for an arcade game, a game started right after leaving another no slower, and a restart from the menu
 after 0.3 s no slower. Both volumes were synced 1.5 to 2.8 s after the exit, before that 5.7 to 6.9 s. With little to
-write the sync takes up to 15 ms. In no build yet.
+write the sync takes up to 15 ms. In build 20 and later.
 
 **ScummVM.** Select, the first button of the chord, opens ScummVM's on-screen keyboard, and that keyboard kept the
 one quit event for itself. The game's main loop asks for the quit another way and ended, 1.6 s later, but an opening
@@ -379,7 +379,7 @@ measure what is left first.
    record must be gone.
 7. Read `content-exit-latest.log` after each. It must hold the request, the
    signal and `state=empty`.
-8. The build after 19, against 19: step 1's ten runs again. The gap from the chord to `provider` shows the shell's end.
+8. Build 20 or later, against 19: step 1's ten runs again. The gap from the chord to `provider` shows the shell's end.
    The probe uses `bird-scope exit` when the build has it.
 9. The new RetroArch against the last build's, each with and without `touch /run/bird/quick-close`, alternating, ten exits each: a Game Boy, an N64 and an arcade
    game, 60 Hz and one at 50 ([`run.sh exits`](../tools/a53/gaming-trial/README.md), which also says how long the panel had no picture). `black` must be 0 with the new
