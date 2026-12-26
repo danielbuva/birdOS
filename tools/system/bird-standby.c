@@ -43,6 +43,9 @@
 #define STATE RUN "/standby.state"
 #define STAY_ON RUN "/stay-on"
 #define SESSION RUN "/content-session.pid"
+/* A port that closes behind the menu (bird-behind.h). It isn't the game in front, so
+ * nothing freezes it. */
+#define CLOSING RUN "/content-runner-closing.state"
 #define AWAKE RUN "/stay-awake"
 #define SMALL_PLAYER "/storage/bird-data/Bird/dev/small-player"
 #define SCOPE "/usr/bin/bird-scope"
@@ -438,6 +441,13 @@ static bool resume_app(void)
 {
     paused = false;
     return !exists(RUN "/standby.scope") || !run(2000, false, SCOPE, "resume");
+}
+
+/* It saves faster on four cores, and a cut would hurt it. The light is off already. It
+ * gets the time that it would get behind the menu, unless somebody opens the lid. */
+static bool closed_first(void)
+{
+    return !exists(CLOSING) || !run(28000, true, SCOPE, "closed");
 }
 
 static void mute(void)
@@ -1095,6 +1105,7 @@ static bool poweroff(enum policy policy, struct settings s)
         saving = false;
         return forget_asked();
     }
+    ok &= closed_first();
     bool left = false;
     if ((ok || empty) && exists(SESSION) && !waking())
         left = true,
@@ -1274,6 +1285,7 @@ static bool standby(enum policy policy, struct settings s)
     if (!off) {
         boot_audio();
         mute();
+        closed_first();
         if (!waking())
             park();
         pause_sticks();

@@ -5,7 +5,10 @@
  * Standby remembers an audible output before muting that same index.
  * Resolve the default again after writing. Mutate only by server index.
  * release has the service let go of the sound chip, for a program that plays straight
- * to it (apps/player). The next stream opens it again. */
+ * to it (apps/player). The next stream opens it again.
+ * silence LIST ends the sound of the programs in a list of process numbers, for a port
+ * that closes behind the menu (bird-behind.h). The mute goes with their streams, so
+ * nobody has to take it back and the menu keeps its own sounds. */
 #include <pulse/pulseaudio.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -238,14 +241,64 @@ static bool apply(struct sink *s, int percent, const char *lease, bool boot)
            complete(pa_context_set_sink_mute_by_index(context, s->index, false, done, &ok)) && ok;
 }
 
+enum { PROGRAMS = 256, STREAMS = 32 };
+static struct { int pids[PROGRAMS], count; uint32_t clients[PROGRAMS], streams[STREAMS]; int known, found; } port;
+
+static bool ports_own(const pa_proplist *properties)
+{
+    const char *pid = pa_proplist_gets(properties, PA_PROP_APPLICATION_PROCESS_ID);
+    for (int i = 0; pid && i < port.count; i++)
+        if (atoi(pid) == port.pids[i])
+            return true;
+    return false;
+}
+
+static void client(pa_context *c, const pa_client_info *i, int end, void *data)
+{
+    (void)c;
+    (void)data;
+    if (!end && i && port.known < PROGRAMS && ports_own(i->proplist))
+        port.clients[port.known++] = i->index;
+}
+
+static void stream(pa_context *c, const pa_sink_input_info *i, int end, void *data)
+{
+    (void)c;
+    (void)data;
+    if (end || !i || port.found == STREAMS)
+        return;
+    bool own = ports_own(i->proplist);
+    for (int k = 0; k < port.known; k++)
+        own |= port.clients[k] == i->client;
+    if (own)
+        port.streams[port.found++] = i->index;
+}
+
+static bool silence(const char *list)
+{
+    FILE *f = fopen(list, "re");
+    while (f && port.count < PROGRAMS && fscanf(f, "%d", &port.pids[port.count]) == 1)
+        port.count++;
+    if (f)
+        fclose(f);
+    bool ok = port.count && complete(pa_context_get_client_info_list(context, client, NULL)) &&
+              complete(pa_context_get_sink_input_info_list(context, stream, NULL));
+    for (int i = 0; i < port.found; i++) {
+        bool muted = false;
+        ok &= complete(pa_context_set_sink_input_mute(context, port.streams[i], true, done, &muted)) && muted;
+    }
+    return ok;
+}
+
 int main(int argc, char **argv)
 {
     bool inspect = argc == 2 && !strcmp(argv[1], "audible");
     bool mute = argc == 3 && !strcmp(argv[1], "mute");
     bool wake = argc == 3 && !strcmp(argv[1], "wake");
     bool release = argc == 2 && !strcmp(argv[1], "release");
+    bool quiet = argc == 3 && !strcmp(argv[1], "silence");
     int percent = 0;
-    if (argc > 1 && !inspect && !mute && !wake && !release) {
+    if (argc > 1 && !inspect && !mute && !wake && !release && !quiet) {
         if (argc > 4 || (argc == 3 && strcmp(argv[2], "boot")) ||
             (argc == 4 && !strcmp(argv[3], STANDBY)) ||
             strlen(argv[1]) > 3 || (percent = percentage(argv[1])) < 0)
@@ -262,6 +315,8 @@ int main(int argc, char **argv)
         if (!PA_CONTEXT_IS_GOOD(pa_context_get_state(context)) ||
             pa_mainloop_iterate(loop, 1, NULL) < 0)
             return 1;
+    if (quiet)
+        return !silence(argv[2]);
     struct sink s;
     if (!current(&s))
         return 1;

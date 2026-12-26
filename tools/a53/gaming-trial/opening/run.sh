@@ -13,7 +13,13 @@ stop() { say "STOP: $*"; touch $O/stopped; exit 1; }   # inside a "while" only t
 look() { [ -z "${LOOK:-}" ] || [ "$1" != 1 ] || { say "LOOK $2: go or no"; for i in $(seq 1800); do [ ! -e no ] || stop "no after the look"; [ ! -e go ] || { rm go; return 0; }; sleep 1; done; stop "nobody looked"; }; }
 scope() { local pm; case $1 in   # another bird-scope and PortMaster file over the build's, from the folder new-scope/
     new) mount --bind new-scope/bird-scope /usr/bin/bird-scope || stop "bird-scope"; python3 -B inns.py on || stop "exit program"; for pm in /storage/roms/Ports /storage/.config; do [ ! -f $pm/PortMaster/control.txt ] || mount --bind new-scope/portmaster-control.txt $pm/PortMaster/control.txt || stop "control.txt"; done ;;
-    *) python3 -B inns.py off; for pm in /usr/bin/bird-scope /storage/roms/Ports/PortMaster/control.txt /storage/.config/PortMaster/control.txt; do ! mountpoint -q $pm || umount $pm 2>/dev/null || umount -l $pm; done ;; esac; }
+    first) # the menu first (docs/RETURN_PATH.md): new-scope/ also has bird-gain, bird-standby, bird-kiosk and supervisor.sh. drive.py's "recent" starts the menu with them
+        for pm in /usr/bin/bird-scope /usr/bin/bird-gain /usr/bin/bird-standby /flash/bird/bird-kiosk /flash/bird/supervisor.sh; do mount --bind new-scope/${pm##*/} $pm || stop "$pm"; done
+        for pm in /storage/roms/Ports /storage/.config; do [ ! -f $pm/PortMaster/control.txt ] || mount --bind new-scope/portmaster-control.txt $pm/PortMaster/control.txt || stop "control.txt"; done
+        python3 -B inns.py on bird-scope bird-gain || stop "exit program"; touch /run/bird/menu-first ;;
+    *) python3 -B inns.py off bird-scope bird-gain; had=; [ ! -e /run/bird/menu-first ] || had=1; rm -f /run/bird/menu-first
+        for pm in /usr/bin/bird-gain /usr/bin/bird-standby /flash/bird/bird-kiosk /flash/bird/supervisor.sh /usr/bin/bird-scope /storage/roms/Ports/PortMaster/control.txt /storage/.config/PortMaster/control.txt; do ! mountpoint -q $pm || umount $pm 2>/dev/null || umount -l $pm; done
+        [ -z "$had" ] || systemctl restart essway ;; esac; }
 end() { [ ! -f closing.py ] || { scope old; python3 -B closing.py away; }; sh small-player/trial.sh off >/dev/null 2>&1; rm -f /run/bird/quick-close /run/bird/exit-probe; ! mountpoint -q /usr/bin/retroarch || umount -l /usr/bin/retroarch
     for p in /storage/roms/*/ZZTEST-*.*; do [ ! -f "$p" ] || rm -f "$p"; done; for p in $MADE; do rmdir /storage/roms/$p; done
     ! mountpoint -q $STATE || umount $STATE 2>/dev/null || { umount -l $STATE; systemctl restart essway; }   # the menu holds a file in it
@@ -78,10 +84,11 @@ for i in range(12):
 port) # PORT='PORTS/Name.sh' [N=5] [PLAY=15]: how long closing it takes, and whom it waited for
     [ -f "/storage/roms/${PORT:?}" ] || stop "MISSING $PORT"
     python3 -B drive.py recent "$PORT" && python3 -B drive.py port $O/port.jsonl ${N:-5} "$PORT" ${PLAY:-15} || stop "port" ;;
-closing) # ../ports: is a save made in a port's last second whole, with the build's bird-scope and with new-scope's. Then REAL='ports/A.sh|ports/B.sh' (small letters, as the menu's list has it), as port does
+closing) # ../ports: is a save made in a port's last second whole, with the build's bird-scope and with new-scope's. ARMS='new first first new': the menu first. Then REAL='ports/A.sh|ports/B.sh' (small letters, as the menu's list has it), as port does
     python3 -B closing.py make && python3 /flash/bird/bird-library-index.py --wait /storage/bird-data || stop "closing"
     for arm in ${ARMS:-old new new old}; do scope $arm; for kind in ${KIND:-tee map1 map2}; do say "closing $arm $kind"
             python3 -B drive.py recent "ports/ZZTEST-$kind.sh" </dev/null || stop "menu"; python3 -B closing.py run $O/closing.jsonl $kind $arm ${N:-3} </dev/null || say "FAILED closing $arm $kind"; done
+        [ $arm != first ] || python3 -B closing.py while $O/while.jsonl </dev/null || say "FAILED while it closes"   # what a person does meanwhile
         printf '%s' "${REAL:-}" | tr '|' '\n' | while read -r rel || [ -n "$rel" ]; do say "closing $arm $rel"
             python3 -B drive.py recent "$rel" </dev/null && python3 -B drive.py port $O/port.jsonl ${N:-3} "$arm $rel" ${PLAY:-15} </dev/null || say "FAILED port $arm $rel"; done
         scope old; done ;;
