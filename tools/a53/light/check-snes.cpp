@@ -4,6 +4,7 @@
 // Compare the actual tile and backdrop rows with the single-pixel implementation.
 #include "tileimpl-n1x1.cpp"
 #include <cstdio>
+#include <cstring>
 
 SGFX GFX;
 SBG BG;
@@ -101,7 +102,39 @@ static bool check(const char *name)
     return true;
 }
 
-int main()
+template<class Math, class Operation>
+static bool allPairs(const char *name)
+{
+    static uint16 palette[65536 + 16];
+    for (unsigned c = 0; c < 65536; ++c)
+        palette[c + 1] = c;
+    uint8 indices[] = {1, 2, 3, 4, 5, 6, 7, 8};
+    Line row = {}, sub = {};
+    row.select();
+    GFX.SubScreen = sub.color;
+    GFX.SubZBuffer = sub.depth;
+    GFX.ClipColors = false;
+    BG.PaletteMask = 112;
+    GFX.Z1 = 1;
+    GFX.Z2 = 0;
+    for (unsigned fixed = 0; fixed < 65536; ++fixed) {
+        GFX.FixedColour = fixed;
+        for (unsigned base = 0; base < 65536; base += 8) {
+            GFX.ScreenColors = palette + base;
+            TileImpl::TileRow<TileImpl::Normal1x1<Math>>::Draw(indices, false, 0, 0);
+            for (unsigned i = 0; i < 8; ++i) {
+                if (row.color[i] != Operation::fn1_2(base + i, fixed)) {
+                    std::fprintf(stderr, "%s mismatch at %04x %04x\n", name, base + i, fixed);
+                    return false;
+                }
+            }
+        }
+    }
+    std::printf("ok - %s, all 4294967296 color pairs\n", name);
+    return true;
+}
+
+int main(int argc, char **argv)
 {
     // Construct the half-subtraction reference table by component, as in gfx.cpp.
     static_assert(MAX_RED == 31 && MAX_GREEN == 63 && MAX_BLUE == 31, "Use RGB565");
@@ -121,4 +154,11 @@ int main()
     TEST(SubS1_2);
     TEST(AddBrightness);
     TEST(AddS1_2Brightness);
+    if (argc == 2 && !std::strcmp(argv[1], "--all-pairs")) {
+        if (!allPairs<TileImpl::Blend_AddF1_2, COLOR_ADD>("half addition") ||
+            !allPairs<TileImpl::Blend_SubF1_2, COLOR_SUB>("half subtraction"))
+            return 1;
+    } else if (argc != 1) {
+        return 2;
+    }
 }
