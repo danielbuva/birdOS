@@ -721,6 +721,7 @@ static u8 clips_on;
 /* Something drawn over the menu: the screensaver or the quick panel. */
 #define SAVER_PICTURE 1U
 #define SAVER_PANEL 2U
+#define SAVER_DETAILS 3U /* a game's page (bird-details.h) */
 static u8 saver;
 static int start_saver(void);
 static void stop_saver(void);
@@ -7723,6 +7724,7 @@ static void abandon_input(void) {
 }
 
 #include "bird-quick.h"
+#include "bird-details.h"
 
 /* Left and right go down and up in value on a setting, and move elsewhere. */
 __attribute__((noinline, minsize)) static int event_changes_setting(const struct input_event *event) {
@@ -7905,6 +7907,13 @@ static int handle_event(const struct input_event *event) {
             return 0;
         }
         if (event->code == BTN_SELECT) {
+            /* With the four shoulders it locks; alone, on a game, its page. */
+            u64 held[12] = {0};
+            if (details_row() && sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0 &&
+                !(held[H700_BTN_TL / 64] & LOCK_SHOULDERS)) {
+                details_open();
+                return 0;
+            }
             if (view == VIEW_ADD) close_add();
             toggle_menu_lock();
             return 0;
@@ -7937,6 +7946,9 @@ static int handle_batched_input_event(struct navigation_batch *batch,
 
     if (saver == SAVER_PANEL)
         return event->type == EV_KEY && event->value == 1 ? quick_press(event->code)
+                                                          : ACTION_NONE;
+    if (saver == SAVER_DETAILS)
+        return event->type == EV_KEY && event->value == 1 ? details_press(event->code)
                                                           : ACTION_NONE;
     if (saver) {
         navigation = decode_navigation_event(event, &direction, &steps);
