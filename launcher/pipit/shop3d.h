@@ -9,6 +9,13 @@
 
 static struct px_quad sh_quad[SH_QUADS];
 static u32 sh_quads;
+/* What a face stands for: 0 always drawn, 1 only from near by, 2 the same
+ * things as one flat strip, only from further off. */
+static u8 sh_range[SH_QUADS];
+static u8 sh_ranging;
+static float sh_range_x[SH_QUADS], sh_range_z[SH_QUADS];
+static float sh_from_x, sh_from_z;
+#define SH_FAR 4.2f
 
 /* ---- textures ---- */
 
@@ -58,7 +65,6 @@ static struct px_tex sh_sign(u32 w, u32 h, const char *text, u32 ground, u32 ink
     return t;
 }
 
-static struct px_tex sh_edge;
 static struct px_tex sh_white, sh_carpet, sh_wall, sh_slat, sh_ceiling, sh_lamp, sh_board, sh_wood,
     sh_dark, sh_metal, sh_door, sh_night, sh_screen, sh_crt, sh_poster[3], sh_brand, sh_cover[24], sh_spines[4];
 
@@ -94,27 +100,6 @@ static struct px_tex sh_make_cover(u32 i) {
     sh_fill(&t, 7, 19, 18, 2, 0xf4f4f4);
     sh_fill(&t, 0, 0, 1, 64, 0x20222a);
     sh_fill(&t, 31, 0, 1, 64, 0x20222a);
-    return t;
-}
-
-/* The case in the hand: larger, with its name on it. */
-static struct px_tex sh_make_held(const char *first, const char *second, const char *system) {
-    struct px_tex t = sh_new(96, 136);
-    for (int y = 0; y < 136; y++) sh_fill(&t, 0, y, 96, 1, sh_shade(0x1c6a8a, 40 - y));
-    for (int x = 0; x < 96; x++) {
-        int ridge = 76 + (x < 56 ? (56 - x) / 2 : x - 56) + (int)(sh_noise((u32)x / 4U, 9) % 6U);
-        sh_fill(&t, x, ridge, 1, 136, 0x14324a);
-        sh_fill(&t, x, 108 + (int)(sh_noise((u32)x / 7U, 4) % 8U), 1, 40, 0x081420);
-    }
-    for (int y = -10; y <= 10; y++)
-        for (int x = -10; x <= 10; x++)
-            if (x * x + y * y <= 100) sh_fill(&t, 68 + x, 70 + y, 1, 1, 0xf8e8a0);
-    sh_fill(&t, 40, 96, 7, 9, 0xf0a030), sh_fill(&t, 42, 100, 3, 5, 0x301808); /* a lantern */
-    sh_fill(&t, 0, 0, 96, 14, 0xb8bcc4);
-    px_write(t.px, 96, 136, (96 - (int)sh_length(system) * 6) / 2, 4, system, 0x20222a, 1);
-    px_write(t.px, 96, 136, (96 - (int)sh_length(first) * 12) / 2, 22, first, 0xfff0c0, 2);
-    px_write(t.px, 96, 136, (96 - (int)sh_length(second) * 12) / 2, 40, second, 0xfff0c0, 2);
-    sh_fill(&t, 0, 0, 2, 136, 0x20222a), sh_fill(&t, 94, 0, 2, 136, 0x20222a);
     return t;
 }
 
@@ -215,6 +200,8 @@ static void sh_face(struct sh_v o, struct sh_v across, struct sh_v up, const str
             if (sh_quads >= SH_QUADS) return;
             struct px_quad *q = &sh_quad[sh_quads++];
             q->tex = tex;
+            sh_range[sh_quads - 1U] = sh_ranging;
+            sh_range_x[sh_quads - 1U] = sh_from_x, sh_range_z[sh_quads - 1U] = sh_from_z;
             for (u32 k = 0U; k < 4U; k++) {
                 float a = (float)(i + (k == 1U || k == 2U)) / (float)nx;
                 float b = (float)(j + (k >= 2U)) / (float)ny;
@@ -242,6 +229,10 @@ static void sh_block(float x0, float y0, float z0, float x1, float y1, float z1,
     sh_face(SH_P(x0, y1, z0), SH_P(w, 0, 0), SH_P(0, 0, d), tex, w, d, piece, 0);
 }
 
+#define SH_STRIPS 700
+static struct px_tex sh_strip[SH_STRIPS];
+static u32 sh_strips;
+
 /* A shelving run seen from one side: "o" is its bottom left corner on the
  * floor, "along" runs to the right, "out" points at the person looking. Boards
  * at every step, cases face out, and on the lowest board spines. */
@@ -259,12 +250,31 @@ static void sh_shelves(struct sh_v o, struct sh_v along, struct sh_v out, float 
                     len / 0.64f, 1, 0.64f, 0);
             continue;
         }
-        for (float a = 0.05f; a + 0.135f < len - 0.03f; a += 0.158f, k++) {
-            u32 pick = sh_noise(k, (u32)(row * 7)) % 24U;
-            if (sh_noise(k, 77) < 14U) continue; /* one is out */
-            struct sh_v c = {o.x + r.x * a + out.x * 0.09f, y, o.z + r.z * a + out.z * 0.09f};
-            sh_face(c, SH_P(r.x * 0.135f, 0, r.z * 0.135f), SH_P(out.x * -0.03f, 0.19f, out.z * -0.03f),
-                    &sh_cover[pick], 1, 1, 1.0f, 0);
+        /* In runs of five: each case by itself near by, and one strip with the
+         * same five painted on it for further off, where a case is a few dots. */
+        for (float run = 0.05f; run + 0.135f < len - 0.03f; run += 0.79f) {
+            struct px_tex strip = sh_new(40, 12);
+            u32 cases = 0U;
+            sh_fill(&strip, 0, 0, 40, 12, 0xff000000U);
+            sh_from_x = o.x + r.x * (run + 0.39f), sh_from_z = o.z + r.z * (run + 0.39f);
+            sh_ranging = 1U;
+            for (float a = run; cases < 5U && a + 0.135f < len - 0.03f; a += 0.158f, k++, cases++) {
+                u32 pick = sh_noise(k, (u32)(row * 7)) % 24U;
+                if (sh_noise(k, 77) < 14U) continue; /* one is out */
+                struct sh_v c = {o.x + r.x * a + out.x * 0.09f, y, o.z + r.z * a + out.z * 0.09f};
+                sh_face(c, SH_P(r.x * 0.135f, 0, r.z * 0.135f), SH_P(out.x * -0.03f, 0.19f, out.z * -0.03f),
+                        &sh_cover[pick], 1, 1, 1.0f, 0);
+                for (int sy = 0; sy < 12; sy++)
+                    for (int sx = 0; sx < 7; sx++)
+                        strip.px[sy * 40 + (int)cases * 8 + sx] = sh_cover[pick].px[(sy * 5 + 3) * 32 + sx * 4 + 3];
+            }
+            if (!cases) break;
+            sh_ranging = 2U;
+            struct px_tex *kept = &sh_strip[sh_strips < SH_STRIPS ? sh_strips++ : 0U];
+            *kept = strip;
+            struct sh_v c = {o.x + r.x * run + out.x * 0.09f, y, o.z + r.z * run + out.z * 0.09f};
+            sh_face(c, SH_P(r.x * 0.79f, 0, r.z * 0.79f), SH_P(out.x * -0.03f, 0.19f, out.z * -0.03f), kept, 1, 1, 1.0f, 0);
+            sh_ranging = 0U;
         }
     }
 }
@@ -339,9 +349,8 @@ static void sh_front(void) {
 }
 
 static void sh_build(void) {
-    sh_used = 0, sh_quads = 0, sh_words = 0;
+    sh_used = 0, sh_quads = 0, sh_words = 0, sh_strips = 0, sh_ranging = 0;
     sh_textures();
-    sh_edge = sh_grain(8, 8, 0xffd048, 0);
 
     /* the box */
     sh_face(SH_P(-4.5f, 0, 0), SH_P(9, 0, 0), SH_P(0, 0, 12), &sh_carpet, 9, 12, 0.5f, 0);
@@ -404,30 +413,31 @@ static void sh_build(void) {
     sh_front();
 }
 
-/* The picked case, taken off the shelf and held up where the eye is. */
-static struct px_quad sh_held[2];
-static void sh_hold(const struct px_tex *face, float x, float y, float z, float yaw, float wide, float tall) {
-    float cx = px_sin(yaw + 1.5707963f) * wide / 2, cz = -px_sin(yaw) * wide / 2; /* to the right */
-    float nx = -px_sin(yaw) * 0.004f, nz = -px_sin(yaw + 1.5707963f) * 0.004f;
-    for (u32 n = 0U; n < 2U; n++) {
-        float grow = n ? 1.0f : 1.07f, high = n ? tall : tall + wide * 0.07f, lift = n ? 0.0f : wide * -0.035f;
-        struct px_quad *q = &sh_held[n];
-        q->tex = n ? face : &sh_edge;
-        for (u32 k = 0U; k < 4U; k++) {
-            float side = (k == 1U || k == 2U) ? 1.0f : -1.0f, top = k >= 2U ? 1.0f : 0.0f;
-            q->p[k].x = x + cx * side * grow + (n ? nx : 0.0f);
-            q->p[k].z = z + cz * side * grow + (n ? nz : 0.0f);
-            q->p[k].y = y + lift + high * top;
-            q->p[k].u = side > 0 ? (float)q->tex->w - 0.02f : 0.0f;
-            q->p[k].v = top > 0 ? 0.0f : (float)q->tex->h - 0.02f;
-            q->p[k].light = 256.0f;
+/* Nearest first, so that what is behind is passed over at once: the faces are
+ * put into bins by how far their middle is. */
+static void sh_draw_near_first(void) {
+    static u16 next[SH_QUADS];
+    u16 head[64];
+    for (u32 b = 0U; b < 64U; b++) head[b] = 0xffffU;
+    for (u32 i = 0U; i < sh_quads; i++) {
+        const struct px_quad *q = &sh_quad[i];
+        float dx = (q->p[0].x + q->p[2].x) * 0.5f - px_cam.x, dz = (q->p[0].z + q->p[2].z) * 0.5f - px_cam.z;
+        float z = dx * px_cam.sin + dz * px_cam.cos;
+        if (sh_range[i]) {
+            float rx = sh_range_x[i] - px_cam.x, rz = sh_range_z[i] - px_cam.z;
+            if ((sh_range[i] == 2U) != (rx * rx + rz * rz > SH_FAR * SH_FAR)) continue;
         }
+        int bin = (int)(z * 5.0f);
+        bin = bin < 0 ? 0 : bin > 63 ? 63 : bin;
+        next[i] = head[bin], head[bin] = (u16)i;
     }
+    for (u32 b = 0U; b < 64U; b++)
+        for (u32 i = head[b]; i != 0xffffU; i = next[i]) px_draw(&sh_quad[i]);
 }
 
 static void sh_draw(void) {
     px_clear();
-    for (u32 i = 0U; i < sh_quads; i++) px_draw(&sh_quad[i]);
+    sh_draw_near_first();
     for (u32 i = 0U; i < sh_words; i++)
         px_label(sh_word[i].x, sh_word[i].y, sh_word[i].z, sh_word[i].text, sh_word[i].tone, 1);
 }
@@ -441,4 +451,37 @@ static void sh_say(const char *name, const char *hint) {
         }
     px_write(px_screen, PX_W, PX_H, 8, PX_H - 24, name, 0xfff4d0, 1);
     px_write(px_screen, PX_W, PX_H, 8, PX_H - 12, hint, 0x9aa0b4, 1);
+}
+
+/* ---- a box in the hand ---- */
+
+/* One face of a box turned about its upright middle: the face "out" away from
+ * the middle along its own facing, "wide" across. */
+static void sh_side(const struct px_tex *tex, float x, float y, float z, float yaw, float out, float wide,
+                    float tall, float light) {
+    float fx = -px_sin(yaw), fz = -px_sin(yaw + 1.5707963f); /* towards who looks */
+    float rx = px_sin(yaw + 1.5707963f), rz = -px_sin(yaw);  /* and to their right */
+    struct px_quad q;
+    q.tex = tex;
+    for (u32 k = 0U; k < 4U; k++) {
+        float side = (k == 1U || k == 2U) ? 0.5f : -0.5f, top = k >= 2U ? 0.5f : -0.5f;
+        q.p[k].x = x + fx * out + rx * wide * side, q.p[k].z = z + fz * out + rz * wide * side;
+        q.p[k].y = y + tall * top;
+        q.p[k].u = side > 0 ? (float)tex->w - 0.02f : 0.0f;
+        q.p[k].v = top > 0 ? 0.0f : (float)tex->h - 0.02f;
+        q.p[k].light = light;
+    }
+    px_draw(&q);
+}
+
+/* A box held up at (x,y,z): yaw is where its front faces (0: at someone looking
+ * along +z), turn how far it is turned from there. */
+static void sh_box(float x, float y, float z, float yaw, float w, float h, float d, float turn,
+                   const struct px_tex *front, const struct px_tex *back, const struct px_tex *spine) {
+    float a = yaw + turn;
+    for (u32 i = 0U; i < PX_W * PX_H; i++) px_near_of[i] = 0.0f; /* the hand is in front of the room */
+    sh_side(front, x, y, z, a, d / 2, w, h, 262.0f);
+    sh_side(back, x, y, z, a + 3.14159265f, d / 2, w, h, 262.0f);
+    sh_side(spine, x, y, z, a + 1.5707963f, w / 2, d, h, 190.0f);
+    sh_side(spine, x, y, z, a - 1.5707963f, w / 2, d, h, 190.0f);
 }

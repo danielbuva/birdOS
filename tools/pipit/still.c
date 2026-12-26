@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Stills of the shop, drawn on a computer by the renderer the look uses:
- * tools/pipit/still.sh OUT writes two pictures into OUT, 720 x 480. */
+ * tools/pipit/still.sh OUT writes its pictures into OUT, 720 x 480. */
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -16,39 +17,158 @@ static u32 px_glyph(char c, int row) {
 #include "../../launcher/pipit/psx.h"
 #include "../../launcher/pipit/shop3d.h"
 
+static u32 full[720 * 480];
+
+static void show(void) {
+    for (int y = 0; y < 480; y++)
+        for (int x = 0; x < 720; x++) full[y * 720 + x] = px_screen[y / 2 * PX_W + x / 2];
+}
 static void save(const char *dir, const char *name) {
     char path[512];
     snprintf(path, sizeof(path), "%s/%s.ppm", dir, name);
     FILE *f = fopen(path, "wb");
     if (!f) return;
     fprintf(f, "P6 720 480 255\n");
-    for (int y = 0; y < 480; y++)
-        for (int x = 0; x < 720; x++) {
-            u32 c = px_screen[y / 2 * PX_W + x / 2];
-            fputc((int)(c >> 16), f), fputc((int)(c >> 8 & 255U), f), fputc((int)(c & 255U), f);
-        }
+    for (int i = 0; i < 720 * 480; i++)
+        fputc((int)(full[i] >> 16), f), fputc((int)(full[i] >> 8 & 255U), f), fputc((int)(full[i] & 255U), f);
     fclose(f);
 }
+
+/* ---- a made-up game's box art, sharp, as the scraper would keep it ---- */
+
+#define ART_W 356
+#define ART_H 254
+static u32 art[ART_W * ART_H];
+
+static void paint(u32 *to, int wide, int high, int x, int y, int w, int h, u32 tone) {
+    for (int j = y < 0 ? 0 : y; j < y + h && j < high; j++)
+        for (int i = x < 0 ? 0 : x; i < x + w && i < wide; i++) to[j * wide + i] = tone;
+}
+static void make_art(void) {
+    for (int y = 0; y < ART_H; y++)
+        paint(art, ART_W, ART_H, 0, y, ART_W, 1, sh_shade(0x2a7a9a, 30 - y / 3));
+    for (int y = -34; y <= 34; y++)
+        for (int x = -34; x <= 34; x++)
+            if (x * x + y * y <= 34 * 34) paint(art, ART_W, ART_H, 262 + x, 112 + y, 1, 1, sh_shade(0xf8e8a8, -(x + y) / 3));
+    for (int x = 0; x < ART_W; x++) {
+        int a = x < 150 ? 150 - x : x - 150, b = x < 300 ? 300 - x : x - 300;
+        paint(art, ART_W, ART_H, x, 128 + a / 2, 1, ART_H, 0x1c4460);
+        paint(art, ART_W, ART_H, x, 170 + b / 3, 1, ART_H, 0x10283c);
+        paint(art, ART_W, ART_H, x, 214 + (int)(sh_noise((u32)x / 9U, 2) % 10U), 1, ART_H, 0x081420);
+        if (x % 17 == 3) /* pines */
+            for (int k = 0; k < 30; k++) paint(art, ART_W, ART_H, x - k / 4, 190 + k + (int)(sh_noise((u32)x, 4) % 14U), k / 2 + 1, 1, 0x06101a);
+    }
+    for (u32 i = 0U; i < 70U; i++)
+        paint(art, ART_W, ART_H, (int)(sh_noise(i, 61) * ART_W / 256U), (int)(sh_noise(i, 62) % 130U), 2, 2, 0xc8e8f0);
+    /* a small traveller with a lantern */
+    paint(art, ART_W, ART_H, 120, 168, 22, 46, 0x301c14), paint(art, ART_W, ART_H, 124, 152, 14, 18, 0xe8b890);
+    paint(art, ART_W, ART_H, 118, 146, 26, 8, 0x802820), paint(art, ART_W, ART_H, 144, 180, 14, 18, 0xf8b030);
+    paint(art, ART_W, ART_H, 147, 184, 8, 10, 0xfff0a0);
+    px_write(art, ART_W, ART_H, (ART_W - 14 * 24 + 4) / 2 + 3, 17, "LANTERN HOLLOW", 0x081420, 4);
+    px_write(art, ART_W, ART_H, (ART_W - 14 * 24 + 4) / 2, 14, "LANTERN HOLLOW", 0xfff0c0, 4);
+}
+/* The same picture at the size it has on the box in the hand. */
+static struct px_tex shrink(const u32 *from, int fw, int fh, u32 w, u32 h) {
+    struct px_tex t = sh_new(w, h);
+    for (u32 y = 0U; y < h; y++)
+        for (u32 x = 0U; x < w; x++) {
+            u32 r = 0U, g = 0U, b = 0U, n = 0U;
+            for (u32 v = y * (u32)fh / h; v < (y + 1U) * (u32)fh / h; v++)
+                for (u32 u = x * (u32)fw / w; u < (x + 1U) * (u32)fw / w; u++) {
+                    u32 tone = from[v * (u32)fw + u];
+                    r += tone >> 16 & 255U, g += tone >> 8 & 255U, b += tone & 255U, n++;
+                }
+            t.px[y * w + x] = (r / n) << 16 | (g / n) << 8 | b / n;
+        }
+    return t;
+}
+
+static struct px_tex make_back(void) {
+    struct px_tex t = sh_new(150, 108);
+    sh_fill(&t, 0, 0, 150, 108, 0x12324a);
+    sh_fill(&t, 0, 0, 150, 1, 0x061420);
+    px_write(t.px, 150, 108, 6, 6, "LANTERN HOLLOW", 0xfff0c0, 1);
+    sh_fill(&t, 6, 16, 138, 1, 0x6090a8);
+    /* the screenshot, if the card has one */
+    sh_fill(&t, 6, 21, 62, 46, 0x061420);
+    sh_fill(&t, 8, 23, 58, 42, 0x2a5a3a);
+    for (int i = 0; i < 9; i++) sh_fill(&t, 8 + (int)(sh_noise((u32)i, 7) % 50U), 23 + (int)(sh_noise((u32)i, 8) % 34U), 8, 8, 0x1c4028);
+    sh_fill(&t, 34, 44, 6, 9, 0xf0a030), sh_fill(&t, 10, 25, 22, 3, 0xe04040);
+    px_write(t.px, 150, 108, 74, 23, "1994", 0xf4f4f4, 1);
+    px_write(t.px, 150, 108, 74, 34, "MOTH AND CO", 0xc8e0f0, 1);
+    px_write(t.px, 150, 108, 74, 45, "ADVENTURE", 0xc8e0f0, 1);
+    px_write(t.px, 150, 108, 74, 56, "1 PLAYER", 0xc8e0f0, 1);
+    sh_fill(&t, 6, 74, 138, 1, 0x6090a8);
+    px_write(t.px, 150, 108, 6, 80, "YOUR TIME  6 H 20 MIN", 0xffd048, 1);
+    px_write(t.px, 150, 108, 6, 93, "LAST PLAYED  TUESDAY", 0x90b8c8, 1);
+    return t;
+}
+static struct px_tex make_spine(void) {
+    struct px_tex t = sh_new(20, 108);
+    sh_fill(&t, 0, 0, 20, 108, 0x1c4460);
+    sh_fill(&t, 0, 0, 20, 14, 0xb8bcc4);
+    for (int i = 0; i < 9; i++) px_write(t.px, 20, 108, 7, 20 + i * 9, (char[2]){"LANTERN H"[i], 0}, 0xfff0c0, 1);
+    return t;
+}
+
+/* The shelf's price card: what the shop says, in the shop's own things. */
+static void tag(const char *name, const char *hint) {
+    sh_fill(&(struct px_tex){px_screen, PX_W, PX_H}, 6, PX_H - 31, PX_W - 12, 26, 0x14141a);
+    sh_fill(&(struct px_tex){px_screen, PX_W, PX_H}, 5, PX_H - 33, PX_W - 12, 26, 0xe8dcb8);
+    sh_fill(&(struct px_tex){px_screen, PX_W, PX_H}, 5, PX_H - 33, 4, 26, 0x801830);
+    px_write(px_screen, PX_W, PX_H, 16, PX_H - 29, name, 0x201810, 1);
+    px_write(px_screen, PX_W, PX_H, 16, PX_H - 17, hint, 0x6a5a40, 1);
+}
+
+static void big(int x, int y, const char *text, u32 tone, int size) { px_write(full, 720, 480, x, y, text, tone, size); }
 
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : ".";
     sh_build();
+    make_art();
+    struct px_tex front = shrink(art, ART_W, ART_H, 150, 108), back = make_back(), spine = make_spine();
+
     px_look_from(0.1f, 1.65f, -3.7f, 0.0f, -22.0f);
     sh_draw();
-    sh_say("PIPIT GAMES", "A COME IN");
-    save(dir, "front");
+    show(), save(dir, "front");
     px_look_from(0.15f, 1.65f, 0.35f, -0.02f, 6.0f);
     sh_draw();
     sh_say("PIPIT GAMES", "D-PAD WALK   L1 R1 NEXT PLACE   A ENTER THE AISLE");
-    save(dir, "entrance");
-    struct px_tex held = sh_make_held("LANTERN", "HOLLOW", "SUPER NES");
-    px_look_from(-2.6f, 1.65f, 5.2f, -0.62f, 4.0f);
-    sh_hold(&held, -2.93f, 1.46f, 5.72f, -0.62f, 0.235f, 0.335f);
+    show(), save(dir, "entrance");
+
+    /* the box in the hand: a wide cardboard one, 17.8 x 12.7 x 3.2 cm */
+    float yaw = -0.62f, hx = -2.6f - 0.581f * 0.30f, hz = 5.2f + 0.814f * 0.30f;
+    for (int side = 0; side < 2; side++) {
+        px_look_from(-2.6f, 1.65f, 5.2f, yaw, 4.0f);
+        sh_draw();
+        sh_box(hx, 1.62f, hz, yaw, 0.178f, 0.127f, 0.032f, side ? 3.14159265f - 0.30f : 0.38f, &front, &back, &spine);
+        tag("LANTERN HOLLOW   SUPER NES", side ? "A PLAY  L1 R1 TURN  X READ  Y ADD TO  B PUT BACK"
+                                              : "A PLAY  L1 R1 TURN  X LOOK  Y ADD TO  B PUT BACK");
+        show(), save(dir, side ? "held-back" : "held-front");
+    }
+
+    /* the same, read: the room dims and the picture and words are sharp */
+    px_look_from(-2.6f, 1.65f, 5.2f, yaw, 4.0f);
     sh_draw();
-    px_draw(&sh_held[0]), px_draw(&sh_held[1]);
-    sh_say("LANTERN HOLLOW   SUPER NES", "A PLAY   B STEP BACK   X FAVORITE");
-    save(dir, "aisle");
+    show();
+    for (int i = 0; i < 720 * 480; i++) full[i] = (full[i] >> 2 & 0x3f3f3fU) - (full[i] >> 4 & 0x0f0f0fU);
+    paint(full, 720, 480, 24, 56, ART_W + 8, ART_H + 8, 0xffd048);
+    for (int y = 0; y < ART_H; y++) memcpy(&full[(60 + y) * 720 + 28], &art[y * ART_W], ART_W * 4);
+    big(416, 60, "LANTERN", 0xfff0c0, 4);
+    big(416, 96, "HOLLOW", 0xfff0c0, 4);
+    big(416, 140, "SUPER NES", 0x90b8c8, 2);
+    static const char *const fact[4][2] = {{"YEAR", "1994"}, {"MADE BY", "MOTH AND CO"}, {"GENRE", "ADVENTURE"}, {"PLAYERS", "1"}};
+    for (int i = 0; i < 4; i++) {
+        big(416, 170 + i * 42, fact[i][0], 0x8890a8, 2);
+        big(416, 187 + i * 42, fact[i][1], 0xf4f4f4, 3);
+    }
+    paint(full, 720, 480, 24, 350, 672, 2, 0x505870);
+    big(28, 366, "YOU HAVE PLAYED 6 H 20 MIN, LAST ON TUESDAY.", 0xffd048, 2);
+    big(28, 430, "A PLAY     B OR X BACK TO THE BOX     Y ADD TO", 0xc8ccd8, 2);
+    save(dir, "reading");
+
     struct timespec a, b;
+    px_look_from(0.15f, 1.65f, 0.35f, -0.02f, 6.0f);
     clock_gettime(CLOCK_MONOTONIC, &a);
     for (int i = 0; i < 100; i++) sh_draw();
     clock_gettime(CLOCK_MONOTONIC, &b);
