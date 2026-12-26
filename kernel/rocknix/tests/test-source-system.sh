@@ -240,6 +240,9 @@ grep -Fq '+	if (!clk_hw_is_enabled(&pll->common->hw))' "$dir/h700-pll-idle.patch
 # A pin is refused until the pin driver is ready, or it is given back without having been taken.
 grep -Fq 'recipe_patch "$recipe/sunxi-pin-ready.patch" -p1 --fuzz=0' "$dir/kernel.sh"
 grep -Fq '+	pctl->chip->request = sunxi_pinctrl_gpio_request;' "$dir/sunxi-pin-ready.patch"
+# A buffer whose last user is gone is not taken up again by the graphics chip's fault handler.
+grep -Fq 'recipe_patch "$recipe/panfrost-gone-buffer.patch" -p1 --fuzz=0' "$dir/kernel.sh"
+grep -Fq '+			if (!kref_get_unless_zero(&mapping->refcount))' "$dir/panfrost-gone-buffer.patch"
 # The sound engine's position must be right at a block's end, where Linux 7.0.11's is not.
 (
     cd "$BIRD_SOURCE_DIR"

@@ -1,0 +1,25 @@
+Panfrost: don't revive a buffer whose last user is gone
+
+The chip's fault handler looks up which buffer an address belongs to and takes a reference to it. A closed buffer
+stays in that list until its release has taken it out, with a count of zero. The handler then raised the zero to one,
+put it back, and the buffer was freed twice. Seen on handheld A on 2026-12-26, when a program was killed while the chip
+was still working for it: "refcount_t: addition on 0; use-after-free", then "underflow". The release takes mm_lock to take
+the buffer out before it frees it, so under that lock the count can still be read. A buffer that is gone is now "not found",
+as if the handler had come a moment later.
+
+--- a/drivers/gpu/drm/panfrost/panfrost_mmu.c
++++ b/drivers/gpu/drm/panfrost/panfrost_mmu.c
+@@ -571,7 +571,12 @@
+ 		    offset < (node->start + node->size)) {
+ 			mapping = drm_mm_node_to_panfrost_mapping(node);
+ 
+-			kref_get(&mapping->refcount);
++			/*
++			 * Its last user may be gone already: the release takes
++			 * mm_lock before it frees this, so look, but don't revive it.
++			 */
++			if (!kref_get_unless_zero(&mapping->refcount))
++				mapping = NULL;
+ 			break;
+ 		}
+ 	}
