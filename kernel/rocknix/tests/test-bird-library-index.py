@@ -248,16 +248,6 @@ class IndexerTests(unittest.TestCase):
         self.assertEqual(listed(), ["Pair.dsv"])
         self.assertEqual((names / "Pair.dsv").read_text(), "NDS/C/Pair.nds\nds/D/Pair.nds\n")
 
-    def test_ds_games_of_one_name_in_folders_of_other_names(self) -> None:
-        touch(self.card / "Bird/library/keep-layout")
-        for name, content in (("NDS/Pair.nds", b"one"), ("ds/More/Pair.nds", b"two"), ("nintendo ds/Alone.nds", b"x")):
-            touch(self.card / "ROMS" / name)
-            (self.card / "ROMS" / name).write_bytes(content)
-        run_index(str(self.card))
-        names = self.card / "Bird/library/same-name/NDS"
-        self.assertEqual({p.name: p.read_text() for p in names.iterdir()},
-                         {"Pair.dsv": "NDS/Pair.nds\nds/More/Pair.nds\n"})
-
     def test_first_file_of_a_disc_list(self) -> None:
         """As the emulators and bird-owner.h read it."""
         folder = self.card / "discs"

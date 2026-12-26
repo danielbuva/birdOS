@@ -46,14 +46,6 @@ static bool plain_title(char *title)
     return false;
 }
 
-/* Where a game of the first card lies, for its notes: NDS/.as/ds/Game.nds is
- * ds/Game.nds, which is there whether or not the folder is shown yet. */
-static const char *lies_at(const char *title)
-{
-    const char *mark = strstr(title, AS_MARK);
-    return mark && strchr(title, '/') == mark ? mark + sizeof(AS_MARK) - 1 : title;
-}
-
 /* A folder that keeps its own name on the card (keep-layout) is listed as
  * MD/.as/megadrive/...: mount ROMS/megadrive there before anything opens it.
  * Two system calls once a start, none for any other game. */
