@@ -2,9 +2,11 @@
  *
  * The playtime screens (docs/PLAYTIME.md): "time" shows what was played, when,
  * and a year in review; "limits" sets the gentle limits. Built with the app kit. */
+#define _GNU_SOURCE
 #define PLAYTIME_LIBRARY
+#define PLAYTIME_SCREEN
+#include "bird-lock.h"
 #include "playtime.c"
-#include "bird-kit.h"
 #include "code.h"
 #include "past.h"
 #include "cover.h"
@@ -691,11 +693,12 @@ int main(int argc, char **argv)
     }
     kit_page(limit_screen ? "SCREEN LIMITS" : "PLAYTIME");
     kit_show();
-    collect();
-    if (limit_screen)
-        show_limits();
-    else
-        show_time();
+    if (collect()) {
+        if (limit_screen)
+            show_limits();
+        else
+            show_time();
+    }
     kit_close();
     return 0;
 }

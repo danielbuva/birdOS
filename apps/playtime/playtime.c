@@ -531,16 +531,24 @@ static void forget_all(void)
     totals.days.n = totals.titles.n = totals.title_days.n = totals.folded.n = 0;
 }
 
-static void collect(void)
+static bool collect(void)
 {
     size_t size = 0;
     forget_all();
     /* Two readers at once would fold the same boot twice. */
     int lock = open(file_path("playtime.lock"), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+#ifdef PLAYTIME_SCREEN
+    if (!kit_lock(lock, "PLAYTIME")) {
+        if (lock >= 0)
+            close(lock);
+        return false;
+    }
+#else
     if (lock < 0 || flock(lock, LOCK_EX)) {
         perror("bird-playtime: lock");
         exit(1);
     }
+#endif
     load_totals();
     char *lines = NULL, *journal = load_journal(&size, &lines);
     if (journal && read_only)
@@ -557,6 +565,7 @@ static void collect(void)
     if (lines != journal)
         free(lines);
     free(journal);
+    return true;
 }
 
 /* code: up to four buttons of the app kit, none when 0. sleep: at the limit

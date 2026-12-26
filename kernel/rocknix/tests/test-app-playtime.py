@@ -76,14 +76,14 @@ with tempfile.TemporaryDirectory() as folder:
                     "-o", folder / "playtime", ROOT / "apps/playtime/screen.c", ROOT / "apps/kit/bird-kit.c",
                     ROOT / "apps/kit/qrcodegen.c"], check=True)
     sys.path.insert(0, str(ROOT / "apps/kit"))
+    import fcntl
     import try_app
 
-    app = try_app.App([str(folder / "playtime"), "time"], env=dict(
+    env = dict(
         TZ="UTC", BIRD_PLAYTIME_STATE=str(state), BIRD_HOME=str(state), BIRD_PLAYTIME_BOOT="ffffffff",
         BIRD_PLAYTIME_UPTIME="10", BIRD_PLAYTIME_EPOCH=str(NOON + 3600), BIRD_PLAYTIME_ART=str(arts),
-        BIRD_MEDIA=str(media)))
-
-    atexit.register(app.process.kill)
+        BIRD_MEDIA=str(media))
+    command = [str(folder / "playtime"), "time"]
 
     def shown(color, what):
         end = time.time() + 10
@@ -93,6 +93,34 @@ with tempfile.TemporaryDirectory() as folder:
             time.sleep(0.05)
         raise AssertionError(f"not on the screen: {what}")
 
+    # The other counter never lets go. A message replaces the empty page and
+    # B exits without touching the journal or the totals.
+    with (state / "playtime.lock").open("w") as locked:
+        fcntl.flock(locked, fcntl.LOCK_EX)
+        kept = {p: p.read_bytes() for p in (state / "play-log", state / "playtime-totals")}
+        app = try_app.App(command, env=env)
+        atexit.register(app.process.kill)
+        shown(0xFFD24A, "the message")
+        assert struct.pack("<I", 0x1B2530) * 10 in app.pixels()  # the message box
+        app.press("b")
+        assert app.end() == 0
+        assert all(p.read_bytes() == text for p, text in kept.items())
+
+        # B during the wait returns right away, without a second press to
+        # dismiss a message. The same lock is still held by this test.
+        app = try_app.App(command, env=env)
+        atexit.register(app.process.kill)
+        shown(0xEFE2D9, "the title while waiting")
+        app.press("b")
+        assert app.end(1) == 0
+
+        # A short overlap should still give the normal list when the other
+        # counter is done. Leave the lock held until the page is visible.
+        app = try_app.App(command, env=env)
+        atexit.register(app.process.kill)
+        shown(0xEFE2D9, "the title on the next try")
+        time.sleep(0.15)
+        assert struct.pack("<I", 0xFFD24A) not in app.pixels()
     shown(0xFFD24A, "the list")
     app.press("left", settle=0.2)  # at the beginning, while the first frame finishes
     first = app.pixels()
