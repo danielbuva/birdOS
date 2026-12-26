@@ -3,17 +3,7 @@
  * worker threads or handheld. Only the generated files in this directory. */
 #define _GNU_SOURCE
 #include <assert.h>
-#ifdef __APPLE__
-/* Linux calls in the unused screen and service entry points. */
-#define pipe2(a, b) pipe(a)
-#define eventfd(a, b) (-1)
-#define SYS_ioprio_set 0
-#define sched_setscheduler(a, b, c) ((void)0)
-#define st_mtim st_mtimespec
-#define explicit_bzero(b, n) memset((b), 0, (n))
-#define SOCK_NONBLOCK 0
-#define SOCK_CLOEXEC 0
-#endif
+#include "scraper-host.h"
 #include <unistd.h>
 #include <errno.h>
 #include <stdlib.h>

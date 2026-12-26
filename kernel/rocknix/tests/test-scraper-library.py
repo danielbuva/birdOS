@@ -15,17 +15,18 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 
 
-def build(work):
+def host_compiler():
     compiler = shutil.which("clang") or shutil.which("gcc")
     if not compiler:
         print("SKIP: the scraper needs a C compiler")
         sys.exit(77)
-    match = work / "scraper-match"
-    subprocess.run([compiler, "-std=c11", "-O2", "-I", ROOT / "apps/scraper",
-                    HERE / "scraper-match-host.c", "-lm", "-o", match], check=True)
-    subprocess.run([match], check=True, cwd=work)
+    return compiler
+
+
+def build(work, driver=HERE / "scraper-library-host.c", source=ROOT):
+    compiler = host_compiler()
     flags = ["-std=gnu11", "-O2", "-Wno-parentheses", "-ffunction-sections",
-             "-I", ROOT / "apps/kit", "-I", ROOT / "tools/phone", "-I", ROOT / "apps/scraper"]
+             "-I", source / "apps/kit", "-I", source / "tools/phone", "-I", source / "apps/scraper"]
     link = ["-lm", "-lpthread", "-lcurl", "-lpng", "-ljpeg", "-lz"]
     if sys.platform == "darwin":
         # Only the unused Linux entry point needs this include.
@@ -46,7 +47,7 @@ def build(work):
         print("SKIP: the scraper needs the development headers for curl, PNG, JPEG and zlib")
         sys.exit(77)
     exe = work / "scraper-library"
-    subprocess.run([compiler, *flags, HERE / "scraper-library-host.c", "-o", exe, *link], check=True)
+    subprocess.run([compiler, *flags, driver, "-o", exe, *link], check=True)
     return exe
 
 
@@ -102,6 +103,10 @@ def selected(work, exe):
 
 
 def run(work):
+    match = work / "scraper-match"
+    subprocess.run([host_compiler(), "-std=c11", "-O2", "-I", ROOT / "apps/scraper",
+                    HERE / "scraper-match-host.c", "-lm", "-o", match], check=True)
+    subprocess.run([match], check=True, cwd=work)
     exe = build(work)
     for case in ("sharing", "completed", "queue", "missing", "blocked", "short"):
         subprocess.run([exe, case], check=True, cwd=work)
