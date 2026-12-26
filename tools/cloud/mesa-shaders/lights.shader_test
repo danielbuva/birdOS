@@ -1,0 +1,37 @@
+[require]
+GLSL ES >= 3.00
+
+[vertex shader]
+#version 300 es
+precision highp float;
+in vec3 position; in mediump vec3 normal; in vec2 texcoord; in lowp vec4 color0; in mediump vec4 w1;
+uniform mat4 u_proj, u_view, u_world; uniform mat4 u_bone[4]; uniform vec4 u_uvscaleoffset; uniform vec2 u_fogcoef; uniform lowp vec4 u_matambientalpha, u_ambient; uniform mediump vec4 u_matspecular; uniform lowp vec3 u_matemissive;
+uniform vec3 u_lightpos[3]; uniform mediump vec3 u_lightatt[3], u_lightdir[3]; uniform lowp vec3 u_lightambient[3], u_lightdiffuse[3], u_lightspecular[3]; uniform mediump vec2 u_lightangle[3];
+out lowp vec4 v_color0; out lowp vec3 v_color1; out mediump vec3 v_texcoord; out highp float v_fogdepth;
+void main() {
+  mat4 skin = w1.x * u_bone[0] + w1.y * u_bone[1] + w1.z * u_bone[2] + w1.w * u_bone[3];
+  vec3 world = (u_world * (skin * vec4(position, 1.0))).xyz; mediump vec3 n = normalize(mat3(u_world) * (mat3(skin) * normal));
+  vec4 view = u_view * vec4(world, 1.0);
+  lowp vec4 sum0 = u_ambient * u_matambientalpha + vec4(u_matemissive, 0.0); lowp vec3 sum1 = vec3(0.0);
+  for (int i = 0; i < 3; i++) {
+    vec3 to = u_lightpos[i] - world; float d = length(to); to /= d;
+    mediump float at = clamp(1.0 / dot(u_lightatt[i], vec3(1.0, d, d * d)), 0.0, 1.0); mediump float dl = dot(to, n);
+    if (i == 2) { mediump float angle = dot(normalize(u_lightdir[i]), to); at *= angle >= u_lightangle[i].x ? pow(angle, u_lightangle[i].y) : 0.0; }
+    if (dl > 0.0) { sum0.rgb += u_lightdiffuse[i] * color0.rgb * dl * at; mediump float s = dot(normalize(to + vec3(0.0, 0.0, 1.0)), n); if (s > 0.0) sum1 += u_lightspecular[i] * u_matspecular.rgb * (pow(s, u_matspecular.a) * at); }
+    sum0.rgb += u_lightambient[i] * u_matambientalpha.rgb * at;
+  }
+  v_color0 = clamp(sum0, 0.0, 1.0); v_color1 = clamp(sum1, 0.0, 1.0);
+  v_texcoord = vec3(texcoord * u_uvscaleoffset.xy + u_uvscaleoffset.zw, 1.0); v_fogdepth = (view.z + u_fogcoef.x) * u_fogcoef.y; gl_Position = u_proj * view;
+}
+[fragment shader]
+#version 300 es
+precision mediump float;
+in lowp vec4 v_color0; in lowp vec3 v_color1; in mediump vec3 v_texcoord; in highp float v_fogdepth; out vec4 fragColor0;
+uniform sampler2D tex; uniform lowp vec3 u_fogcolor, u_texenv; uniform lowp vec4 u_alphacolorref; uniform lowp ivec4 u_alphacolormask; uniform highp vec4 u_texclamp; uniform highp vec2 u_texclampoff;
+int roundAndScale(in float x) { return int(floor(x * 255.0 + 0.5)); }
+void main() {
+  highp vec2 fixedcoord = vec2(clamp(v_texcoord.x, u_texclamp.z, u_texclamp.x - u_texclamp.z), mod(v_texcoord.y, u_texclamp.y)) + u_texclampoff;
+  vec4 t = texture(tex, fixedcoord); vec4 p = v_color0; vec4 v = vec4(mix(p.rgb, t.rgb, t.a), p.a) + vec4(v_color1, 0.0);
+  if ((roundAndScale(v.a) & u_alphacolormask.a) <= int(u_alphacolorref.a)) discard;
+  float fogCoef = clamp(v_fogdepth, 0.0, 1.0); fragColor0 = mix(vec4(u_fogcolor, v.a), v, fogCoef);
+}
