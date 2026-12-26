@@ -96,6 +96,12 @@ STANDALONE = {"NDS": "nds", "OPENBOR": "openbor", "PSP": "psp", "Ports": "portma
 SYSTEMS_SOURCE = ROOT / "generate-launcher-catalog.py"
 STATUSES = {"supported", "untested", "planned", "included"}
 SELECTABLE = {"supported", "untested"}
+# Words a new card can hold in Bird/state (docs/MENU.md): what Home shows, the controller whose
+# buttons the screens draw, and how. The first controller, and each one's first style, is the usual one.
+HOMES = ["games", "systems"]
+CONTROLLERS = {"nintendo": ["plain", "colour", "purple", "no-letters"], "xbox": ["plain", "colour"],
+               "playstation": ["plain", "colour"], "dreamcast": ["colour", "plain"],
+               "gamecube": ["colour", "plain"], "neogeo": ["colour", "plain"]}
 PARTS = {"zip", "add", "source", "background", "menu", "apps"}
 LOOK = {"picture", "clip", "kind", "about", "like", "moves", "measured"}
 # The page's groups, one for each look.
@@ -479,7 +485,8 @@ def menu(offered: dict) -> dict:
             "tiles": [n.id for n in roots[:tool.TILES]], "fixed": ["manage", "quit"],
             "rows": [row for n in roots for row in rows(n.id, n.id)],
             # Only languages a reader has checked have a line in menu.tsv. English is built in.
-            "languages": [value for _, value, _ in settings["language"].choices if value]}
+            "languages": [value for _, value, _ in settings["language"].choices if value],
+            "homes": HOMES, "controllers": [{"id": c, "styles": s} for c, s in CONTROLLERS.items()]}
 
 
 def source_choices(model: dict) -> dict:
