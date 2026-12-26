@@ -181,7 +181,7 @@ haptics	word	STRONG	strong	A STRONG TICK AS YOU MOVE
 screensaver	word	OFF		ONLY THE MENU DIMS
 screensaver	word	ON	on	AT 1 MIN, DIMS AT 5 MIN
 read-ahead	word	OFF		GAMES LOAD WHEN YOU PRESS A
-read-ahead	word	ON	on	FASTER, BUT MORE CARD READS
+read-ahead	word	ON	on	FASTER, MORE CARD AND BATTERY
 ds-3d	word	DS SIZE		AS SHARP AS ON A REAL DS
 ds-3d	word	SHARPER	sharper	HEAVY GAMES MAY DROP PICTURES
 game-clips	word	OFF		ONLY THE PICTURE
@@ -205,6 +205,7 @@ wrong-code	WRONG CODE
 quick-title	MENU
 brightness	BRIGHTNESS
 random-game	RANDOM GAME
+built-in-menu	BUILT-IN MENU
 select	SELECT
 change	CHANGE
 open	OPEN

@@ -27,8 +27,18 @@ var birdMenu = (function () {
       }));
       return known.map(n => Object.assign(n, { page: parentOf(n.id) })).concat(extra);
     }
+    // What is on the demo card. A folder, a system or a collection is a page of its own.
+    const card = data.card, pages = {};
+    const items = names => names.map(n => ({ id: "item:" + n, label: n.toUpperCase(), kind: "item" }));
+    const folder = (id, label, names) => { pages[id] = { label: label.toUpperCase(), rows: items(names) }; return { id, label: label.toUpperCase(), kind: "folder" }; };
+    ["listen", "read", "watch"].forEach(k => { pages[k] = { rows: card[k].map(f => folder(k + "/" + f[0], f[0], f[1])) }; });
+    pages.collections = { rows: card.collections.map(c => folder("collections/" + c[0], c[0], c[1])) };
+    pages.recent = { rows: items(card.recent) };
+    pages.favorites = { rows: items(card.favorites) };
+    data.systems.forEach(s => { if (card.systems[s[0]]) folder("system:" + s[0], s[1], card.systems[s[0]]); });
     // A row whose part is missing and a page without rows are not there.
     function rowsOf(id, list) {
+      if (pages[id]) return pages[id].rows.concat(list.filter(n => n.id.includes(":") && n.page === id));
       if (id === "play.systems") return data.systems.filter(s => S.systems.has(s[0])).map(s => ({ id: "system:" + s[0], label: s[1], kind: "system" }));
       const mine = list.filter(n => n.id.includes(":") ? n.page === id : n.page === id && n.id.includes("."));
       const own = mine.filter(n => n.kind === "app"), fixed = mine.filter(n => n.kind !== "app" && shows(n, list));
@@ -108,7 +118,7 @@ var birdMenu = (function () {
     let hints = [];
     function help(list, n) {
       const system = page === "play.systems", root = (n && (n.page || n.id) || "").split(".")[0];
-      const act = !n || n.kind === "info" ? "" : system ? word("open") : n.kind === "setting" ? word(n.target === "language" ? "open" : "change") : word("select");
+      const act = !n || n.kind === "info" ? "" : system || n.kind === "folder" || n.kind === "item" ? word("open") : n.kind === "setting" ? word(n.target === "language" ? "open" : "change") : word("select");
       const fav = system || n && page && !["manage", "quit"].includes(root) && ["page", "list", "app", "apps", "open"].includes(n.kind);
       const dice = system || n && n.id === "play.systems";
       const groups = [act && ["A", act], fav && ["Y", word("add-to")], dice && ["X", word("random")], page && ["B", word("back")]].filter(Boolean);
@@ -134,7 +144,7 @@ var birdMenu = (function () {
       box(160, 36, 400, 40, LIGHT);
       ctx.drawImage(art.shot, 480, 36, 80, 40, 480, 36, 80, 40);
       box(160, 104, 32, 288, LIGHT); box(192, 104, 10, 288, WELL); box(202, 104, 358, 288, INK); box(163, 392, 397, 3, SHADOW);
-      const find = id => tr((data.nodes.find(n => n[0] === id) || [])[1] || "", id);
+      const find = id => pages[id] && pages[id].label || tr((data.nodes.find(n => n[0] === id) || [])[1] || "", id);
       let label = page ? find(page) : tr("HOME");
       if (label.length > 14) label = label.slice(0, 12) + "..";
       const high = (label.length - 1) * 20 + 15, top = 104 + Math.trunc((288 - high) / 2);
@@ -166,10 +176,11 @@ var birdMenu = (function () {
       if (!n) return;
       if (n.kind === "page" || n.kind === "apps" || n.id === "play.systems") { trail.push([page, at]); page = n.id; at = 0; }
       else if (n.kind === "setting") change(n, 1);
-      else if (["listen", "read", "watch"].includes(n.id) && rowsOf(n.id, nodes()).length) { trail.push([page, at]); page = n.id; at = 0; }
+      else if (pages[n.id] && rowsOf(n.id, nodes()).length) { trail.push([page, at]); page = n.id; at = 0; }
       else if (S.soon && (n.kind === "app" || COMING.includes(n.id))) say(n.label + " is still coming. It opens from here.");
       else if (n.kind === "list") say(LISTS[n.target]);
       else if (n.kind === "system") say("Your " + n.label + " games show here.");
+      else if (n.kind === "item") say(n.label + " opens on the handheld, not here.");
       else if (n.kind === "power" && n.target === "shutdown" || n.target === "sleep") { off = true; say(n.target === "sleep" ? "Asleep. Press anything to wake it." : "Off. Press anything to turn it on."); }
       else if (n.kind === "power") { page = ""; at = 0; trail = []; }
       else if (n.kind === "app" || n.kind === "open") say(n.label + " opens from here.");

@@ -1,0 +1,67 @@
+diff -ru a/core/src/sound/samples.cpp b/core/src/sound/samples.cpp
+--- a/core/src/sound/samples.cpp	2026-12-26 03:49:27.779909443 +0000
++++ b/core/src/sound/samples.cpp	2026-12-26 03:49:27.809683747 +0000
+@@ -183,7 +183,7 @@
+     data_s *state = NULL;
+ 
+     // range check
+-    if ((uChannels == 1) || (uChannels == 2)) {
++    if (pu8Buf && ((uChannels == 1) || (uChannels == 2))) {
+ 
+         // if we should automatically find a free slot
+         if (iSlot < 0) {
+diff -ru a/core/src/sound/sound.cpp b/core/src/sound/sound.cpp
+--- a/core/src/sound/sound.cpp	2026-12-26 03:49:27.772010976 +0000
++++ b/core/src/sound/sound.cpp	2026-12-26 03:49:27.809526092 +0000
+@@ -276,8 +276,8 @@
+         // TODO : add .OGG loading support in here
+ 
+         else {
+-            LOGW << fmt("ERROR: Could not open sample file %s", filename.c_str());
+-            result = 0;
++            // birdOS does not ship recorded arcade samples: that one is silent.
++            LOGW << fmt("Could not open sample file %s", filename.c_str());
+         }
+     }
+ 
+@@ -285,7 +285,6 @@
+     if (!SDL_LoadWAV(LR_ASSET("sound/grumble.wav").c_str(), &spec, &g_sample_saveme.pu8Buf,
+                      &g_sample_saveme.uLength)) {
+         LOGW << "Loading 'grumble.wav' failed...";
+-        result = 0;
+     }
+ 
+     // if something went wrong, eject ...
+diff -ru a/core/src/video/video.cpp b/core/src/video/video.cpp
+--- a/core/src/video/video.cpp	2026-12-26 03:49:27.794797491 +0000
++++ b/core/src/video/video.cpp	2026-12-26 03:49:27.810677902 +0000
+@@ -2623,7 +2623,7 @@
+     bool m_quit = false;
+ };
+ 
+-compose_pool g_compose_pool;
++compose_pool &g_compose_pool = *new compose_pool;
+ }
+ 
+ void lr_compose_shutdown() { g_compose_pool.stop(); }
+diff -ru a/libretro/lr_core.cpp b/libretro/lr_core.cpp
+--- a/libretro/lr_core.cpp	2026-12-26 03:49:27.787910544 +0000
++++ b/libretro/lr_core.cpp	2026-12-26 03:49:27.810324377 +0000
+@@ -948,7 +948,7 @@
+     {"daphne_prefer_samples", "Prefer Sound Samples", NULL,
+      "Use recorded sound samples instead of emulated sound hardware where a game has both. "
+      "Takes effect when a game is loaded.",
+-     NULL, "system", LR_ON_OFF, "enabled"},
++     NULL, "system", LR_ON_OFF, "disabled"},
+     {"daphne_service_buttons", "Service and Test on L3/R3", NULL,
+      "Map the operator's Service and Test switches to the stick clicks. Off by default: on many "
+      "setups the stick clicks also carry Coin or Start, and Test reboots most games into their "
+@@ -1656,7 +1656,7 @@
+     g_args.push_back(home);
+     g_args.push_back("-noissues");
+     if (option_enabled("daphne_fastboot", true))         g_args.push_back("-fastboot");
+-    if (option_enabled("daphne_prefer_samples", true))   g_args.push_back("-prefer_samples");
++    if (option_enabled("daphne_prefer_samples", false))   g_args.push_back("-prefer_samples");
+     if (option_enabled("daphne_blank_searches", true))   g_args.push_back("-blank_searches");
+     if (!use_batch) append_preset(name); // a batch file has its own settings
+ 

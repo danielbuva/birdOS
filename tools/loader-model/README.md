@@ -234,7 +234,13 @@ That holds for the files tested here. From one loader without a second copy to a
 usual dark moment. Going through a file with a copy avoids it. `fe50103b` has only one place, so a moment
 without any loader stays. U-Boot can be missing behind a first stage that starts, until the write is done.
 **Not covered:** a header sector that tears (`--torn` shows it), and the backup. A second try saves the card as the first one left it, so its newest backup may have
-a broken U-Boot behind a good first stage. The first backup is the way back, and the writer names it.
+a broken U-Boot behind a good first stage. The first whole backup is the way back, and the writer names it.
+
+**A wrong or short file, or a backup like that** (since 2026-12-26): [bird-uboot-check.py](../../firmware/bird-uboot-check.py) compares the
+checksums of the first stage, BL31, bird-boot and U-Boot, the second copy and the length, before a write and before a restore
+([tested](../../kernel/rocknix/tests/test-uboot-check.py)). `1c9d2aa6` and `fe50103b` are known by their digest. Another loader from before
+bird-boot has no checksum of its images, and the writer says so. **A write that the card drops without a word:** the zeroed
+header is read back like everything else, so the writer stops at the first one.
 
 The second copy needs no new code: the ROM looks there by itself, a first stage without fixed places then reads its images 496 sectors further on
 (U-Boot's own code, and [the linked replay](../../kernel/uboot-fast/check/spl_session.py) runs it), and it costs no time at a start. It needs

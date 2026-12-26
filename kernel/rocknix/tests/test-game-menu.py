@@ -206,18 +206,47 @@ class Menu(unittest.TestCase):
         self.assertIn("zoom", rows)
         self.assertEqual(rows.count("zoom"), 1)
 
+    def grabbing(self):
+        """The pad here is a pipe, which has no grab. What the kernel says is down stands in a file."""
+        host = Host(PROGRAMS[self.guide])
+        shim = host.folder / "grab.so"
+        shim.with_suffix(".c").write_text(
+            "#include <fcntl.h>\n#include <stdarg.h>\n#include <stdlib.h>\n#include <sys/ioctl.h>\n#include <linux/input.h>\n"
+            "#include <sys/syscall.h>\n#include <unistd.h>\nint ioctl(int fd, unsigned long what, ...) { va_list a; va_start(a, what);"
+            " void *p = va_arg(a, void *); va_end(a); if (what == EVIOCGRAB) return 0;"
+            " if ((what >> 8 & 0xff) == 'E' && (what & 0xff) == 0x18) { int f = open(getenv(\"DOWN\"), O_RDONLY);"
+            " if (f >= 0) { if (read(f, p, _IOC_SIZE(what)) < 0) {} close(f); } return 0; }"
+            " return (int)syscall(SYS_ioctl, fd, what, p); }\n")
+        subprocess.run([CC, "-shared", "-fPIC", "-o", shim, shim.with_suffix(".c")], check=True)
+        host.environment.update(LD_PRELOAD=str(shim), DOWN=str(host.folder / "down"))
+        return host
+
+    def test_a_press_while_it_closes_is_the_games(self):
+        """Select + Start in the moment B closes the menu: the menu alone has the buttons
+        still, so nobody else heard of them. B itself stays the menu's."""
+        for down, asleep, said in (((304, 314, 315), False, [(314, 0), (315, 0), (314, 1), (315, 1)]),
+                                   ((304, 305), False, [(305, 0), (305, 1)]),
+                                   ((304,), False, []), ((), False, []), ((304, 314, 315), True, [])):
+            host = self.grabbing().open()
+            self.addCleanup(lambda h=host: h.process.poll() is None and h.process.kill())
+            self.box(host)
+            bits = bytearray(96)
+            for code in down:
+                bits[code // 8] |= 1 << code % 8
+            (host.folder / "down").write_bytes(bits)
+            if asleep:
+                (host.folder / "standby.state").touch()
+                host.process.terminate()
+            else:
+                os.write(host.pad, struct.pack("<qqHHi", 0, 0, 1, 304, 1) + bytes(24))
+            self.assertEqual(host.hear(), [])
+            self.assertEqual(host.injected(*down), said, (down, asleep))
+            host.end()
+
     def test_a_bag_presses_nothing(self):
         """Standby can't take the buttons from a menu that has them alone, and its
         presses arrive at the wake: none may act, whatever was held."""
-        host = Host(PROGRAMS[self.guide])
-        shim = host.folder / "grab.so"          # the pad here is a pipe, which has no grab
-        shim.with_suffix(".c").write_text(
-            "#include <stdarg.h>\n#include <sys/ioctl.h>\n#include <linux/input.h>\n#include <sys/syscall.h>\n"
-            "#include <unistd.h>\nint ioctl(int fd, unsigned long what, ...) { va_list a; va_start(a, what);"
-            " void *p = va_arg(a, void *); va_end(a);"
-            " return what == EVIOCGRAB || (what >> 8 & 0xff) == 'E' && (what & 0xff) == 0x18 ? 0 : (int)syscall(SYS_ioctl, fd, what, p); }\n")
-        subprocess.run([CC, "-shared", "-fPIC", "-o", shim, shim.with_suffix(".c")], check=True)
-        host.environment["LD_PRELOAD"] = str(shim)
+        host = self.grabbing()
         host.open()
         self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
         self.box(host)
@@ -239,19 +268,42 @@ class Menu(unittest.TestCase):
         chord = [(314, 1), (315, 1), (315, 0), (314, 0)]
         host = self.ready()
         host.press("up", "a")
+        self.assertEqual(host.hear(), ["quit", ""])
         self.assertEqual(host.hear(), [])
         self.assertEqual(host.injected(), chord)
         host.end()
         host = self.ready()                     # and the buttons themselves
         os.write(host.pad, struct.pack("<qqHHi", 0, 0, 1, 314, 1) + bytes(24))
         host.press("start")
+        self.assertEqual(host.hear(), ["quit", ""])
         self.assertEqual(host.hear(), [])
         self.assertEqual(host.injected(314, 315)[-4:], chord)
         host.end()
 
+    def test_a_game_that_ends_is_not_seen_or_heard_again(self):
+        """RetroArch's side, with one that only writes down what it is asked."""
+        work = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shutil.copy(ROOT / "tools/system/bird-menu.h", work)        # without its neighbors, whose rows need RetroArch
+        shutil.copy(ROOT / "apps/game-menu/game-menu.h", work / "bird-game-menu.h")
+        subprocess.run([CC, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+                        f'-DMENU_PROGRAM="{work}/host"', f"-I{work}", "-o", work / "host",
+                        ROOT / "kernel/rocknix/tests/check-game-menu-host.c"], check=True)
+        def ways(how):
+            *steps, took = subprocess.run([work / "host", how], check=True, capture_output=True, text=True).stdout.split()
+            self.assertEqual(steps[:3], ["still", "quiet", "show"])
+            return steps[3:], int(took)
+        self.assertEqual(ways("close")[0], ["hide", "sound"])
+        self.assertEqual(ways("save")[0], ["hide", "sound", "save"])
+        self.assertEqual(ways("end")[0], ["over"])          # Select and Start, or a power off
+        self.assertEqual(ways("quit")[0], ["over"])         # the menu's own Quit
+        steps, took = ways("nothing")                       # nobody ends it: the game goes on
+        self.assertEqual(steps, ["hide", "sound"])
+        self.assertGreaterEqual(took, 500)
+
     def test_lock_leaves_only_its_rows(self):
         host = self.ready(lock=True)            # CONTINUE, save, load, QUIT GAME
         host.press("down", "down", "down", "a")
+        self.assertEqual(host.hear(), ["quit", ""])
         self.assertEqual(host.hear(), [])
         self.assertEqual(len(host.injected()), 4)
         host.end()
@@ -298,6 +350,7 @@ class Menu(unittest.TestCase):
         self.assertEqual((int(x) + int(w), int(y) + int(h), w), (W, H, "400"))
         self.assertEqual(self.color(host, int(x) + 2, int(y) + 2), 0xf0f0f0)
         host.press("up", "a")                   # no row is lost: the last one still quits
+        self.assertEqual(host.hear(), ["quit", ""])
         self.assertEqual(host.hear(), [])
         self.assertEqual(len(host.injected()), 4)
         host.end()
