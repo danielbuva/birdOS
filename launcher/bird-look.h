@@ -16,6 +16,8 @@
  *                          2: and reads them itself too, with look_read_picture
  *   LOOK_MOVES             1: look_move says what the D-pad, L1 and R1 do (a grid)
  *   LOOK_STICK             1: look_stick reads the left stick
+ *   LOOK_HOME_CAP          how many Home tiles it draws at once, if not all
+ *                          (home_page_rows gives the ones on screen)
  *   LOOK_DRAWS             whether the look has the screen now, for a look that
  *                          leaves it to the plain menu at times (look_frame 0)
  */
@@ -67,6 +69,11 @@ static int look_stick(const struct input_event *event);
 #endif
 #ifndef LOOK_DRAWS
 #define LOOK_DRAWS 1
+#endif
+
+/* How many Home tiles the look draws at once; 0: all of them. */
+#ifndef LOOK_HOME_CAP
+#define LOOK_HOME_CAP 0
 #endif
 
 #endif

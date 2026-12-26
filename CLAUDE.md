@@ -159,6 +159,7 @@ only what the task needs:
 | Sound: the one audio process, routes and volume | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
 | HDMI out: TV mode, sound route, device checks | [HDMI](docs/HDMI.md) |
 | Languages: one optional file each, adding a text, releasing one | [LANGUAGES](docs/LANGUAGES.md) |
+| Writing any text a person reads: screens, menu, website, docs | [WORDING](docs/WORDING.md) |
 | The menu's tree: roots, rows, settings, home tiles, favorites, for every frontend | [MENU](docs/MENU.md) |
 | Collections, "Add to" on Y, the random game on X | [COLLECTIONS](docs/COLLECTIONS.md) |
 | Carrying an in-game save to another emulator after a switch: which pairs can, when it asks, safety | [SAVE_CARRY](docs/SAVE_CARRY.md) |

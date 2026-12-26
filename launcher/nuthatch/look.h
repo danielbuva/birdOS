@@ -3,6 +3,7 @@
  * compartment to compartment; on the shelves it keeps the menu's own meaning. */
 #define LOOK_NAME "nuthatch"
 #define LOOK_CODE "nuthatch/nuthatch.h"
+#define LOOK_HOME_CAP 9U /* more are a page on */
 #define LOOK_OWNS_LEFT_RIGHT (view == VIEW_MENU && !menu_page)
 #define LOOK_OWNS_UP_DOWN (view == VIEW_MENU && !menu_page)
 #define LOOK_PICTURES 1

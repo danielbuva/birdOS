@@ -752,7 +752,7 @@ static void lb_highlight(const struct lb_box *b, int ring) {
 
 /* ---- the top screen ---- */
 
-static u32 lb_roots(u8 *row, u32 *muted) { return menu_page_rows(MENU_NODE_HOME, row, muted); }
+static u32 lb_roots(u8 *row, u32 *muted) { return home_page_rows(row, muted); }
 
 /* Where root i of count stands. */
 static struct lb_box lb_root_box(u32 i, u32 count) {
