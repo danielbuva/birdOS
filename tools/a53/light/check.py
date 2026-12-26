@@ -2,14 +2,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Compare generated cartridges in two libretro builds and test the reader itself."""
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import re
 import subprocess
 
-SYSTEMS = {"gb": "gambatte", "gba": "mgba", "nes": "nestopia", "snes": "snes9x",
-           "md": "genesis_plus_gx", "pce": "beetle_pce_fast"}
+from frames import EXTRA, SYSTEMS, TESTS, digest
 
 
 def run(exe, left, right, game, frames, work, *flags, fault=None):
@@ -35,8 +33,8 @@ def run(exe, left, right, game, frames, work, *flags, fault=None):
     raise SystemExit(f"{work} exited {p.returncode}\n{p.stderr[-2000:]}\n{p.stdout[-500:]}")
 
 
-def check(exe, left, right, game, frames, work):
-    hashes = {key: hashlib.sha256(path.read_bytes()).hexdigest()
+def check(exe, left, right, game, frames, work, others):
+    hashes = {key: digest(path)
               for key, path in (("old", left), ("new", right), ("rom", game), ("probe", exe))}
     if hashes["old"] == hashes["new"]:
         raise SystemExit(f"{game.name} needs two different libraries for the comparison")
@@ -54,8 +52,13 @@ def check(exe, left, right, game, frames, work):
                                *(["--reload"] if kind == "reload" else []), fault=kind)
                       for kind in faults}
     rows["sha256"] = hashes
-    (work / "results.json").write_text(json.dumps(rows, indent=2) + "\n")
     print(game.name, rows["play"], "caught", *faults, flush=True)
+    for rom, flags in others:
+        result = run(exe, left, right, rom.resolve(), frames, work / rom.name, *flags)
+        result["rom_sha256"] = digest(rom)
+        rows.setdefault("programs", {})[rom.name] = result
+        print(rom.name, result, flush=True)
+    (work / "results.json").write_text(json.dumps(rows, indent=2) + "\n")
 
 
 def main():
@@ -64,6 +67,8 @@ def main():
         parser.add_argument(name, type=Path)
     parser.add_argument("--frames", type=int, default=3600)
     parser.add_argument("--system", action="append", choices=SYSTEMS)
+    parser.add_argument("--extra", type=Path, help="also compare the generated scenes with a reload")
+    parser.add_argument("--assets", type=Path, help="also compare the wide accuracy programs")
     a = parser.parse_args()
     if not 480 <= a.frames <= 1000000:
         parser.error("choose 480 to 1000000 frames")
@@ -71,8 +76,14 @@ def main():
     for system in a.system or SYSTEMS:
         library = SYSTEMS[system] + "_libretro.so"
         game = a.old / "games" / ("Frame." + ("sfc" if system == "snes" else system))
+        others = []
+        if a.extra:
+            others.extend((a.extra / name, ("--active", "--reload")) for name in EXTRA[system].split())
+        if a.assets:
+            # A diagnostic can legitimately stop at one silent result screen.
+            others.extend((a.assets / name, ()) for name in TESTS[system].split())
         check(a.exe.resolve(), a.old.resolve() / library, a.new.resolve() / library, game.resolve(),
-              a.frames, a.out / system)
+              a.frames, a.out / system, others)
 
 
 if __name__ == "__main__":

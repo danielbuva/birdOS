@@ -62,7 +62,7 @@ the reader has compared the current one.
   repeated pictures, audio batch sizes and input polls. This checks the
   timing seen by the frontend. It cannot measure device latency.
 
-Each run needs changing pictures, nonzero sound and a button read. The
+Each training run needs changing pictures, nonzero sound and a button read. The
 reader then has to catch a flipped bit in each available byte stream,
 a changed sample rate, a changed audio callback boundary and a skipped
 reload. An unexpected error or a mismatch in the wrong stream fails the
@@ -72,6 +72,28 @@ mismatch for each fault.
 For a single comparison, run `compare OLD.so NEW.so ROM FRAMES` in a new
 scratch directory. Add `--active`, `--plain` or `--reload` as needed.
 `--set KEY=VALUE` requires a listed option that the core actually reads.
+
+### Run the full comparison
+
+Install the [accuracy suite](../../cloud/core-accuracy/) prerequisites
+and the assemblers listed under [other scenes](#test-other-scenes). Keep
+the cache and output outside the source tree. Run these commands in Bash.
+
+```sh
+python3 -B "$src/programs.py" "$lab/extra"
+python3 -B tools/cloud/core-accuracy/compare.py "$lab/accuracy" \
+    --cache "$lab/cache" --before-dir "$lab/old" --after-dir "$lab/new" \
+    --wide --identical --jobs 2
+python3 -B "$src/check.py" "$lab/compare" "$lab/old" "$lab/new" "$lab/full" \
+    --extra "$lab/extra" --assets "$lab/accuracy/assets"
+```
+
+This repeats the six training comparisons and adds 3,600 frames per
+program. The 17 extra scenes include a two-way reload. The 18 distinct
+diagnostics run straight through with the core defaults. Some stop at
+a silent result screen. Compare every frame even then. The separate
+accuracy run checks the expected answers, including both palette settings
+for one diagnostic. An unchanged failure still counts as a failure.
 
 ## Count the work
 
@@ -86,7 +108,7 @@ python3 -B tools/a53/cycles.py build "$lab/cycles.so" --headers "$HEADERS"
 gcc -O2 -mcpu=cortex-a53 -rdynamic -I"$lab/old" -Wall -Wextra -Werror \
     "$src/play.c" -ldl -o "$lab/play"
 python3 -B "$src/measure.py" "$QEMU" "$lab/cycles.so" "$lab/play" \
-    "$lab/old/gambatte_libretro.so" "$lab/old/games/Frame.gb" 120 120 "$lab/profile"
+    "$lab/old/gambatte_libretro.so" "$lab/old/games/Frame.gb" 120 24 "$lab/profile"
 python3 -B tools/a53/cycles.py report "$lab/profile/run" --top 10
 ```
 

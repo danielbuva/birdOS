@@ -9,7 +9,8 @@ import re
 import struct
 import subprocess
 
-from check import SYSTEMS
+SYSTEMS = {"gb": "gambatte", "gba": "mgba", "nes": "nestopia", "snes": "snes9x",
+           "md": "genesis_plus_gx", "pce": "beetle_pce_fast"}
 
 # Use the ordinary options and identical button sequence for every cartridge.
 # The accuracy suite has its own options and checks the reference palette too.
