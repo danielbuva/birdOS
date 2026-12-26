@@ -19,7 +19,7 @@ cap32	1	-	6582e2805dea3f14672e182e7c177b16b986a365dca5c7a1cb78801802cde471
 dosbox_pure	1	dosbox-saves.patch	1dbd0bad3c5add7495b9cdd96756bbd2ae28f87e112c83fed88cb9073ea8375a
 easyrpg	1	easyrpg-saves.patch,easyrpg-beside.patch	3ca8bb66a447a68ab9ed500b63341a37585639cfb4dd8000a01a6214726ef060
 fake08	1	-	1340e03d8c09d252ec18962efbad41a044fa61cb39fa64c9748a80d1b302aae8
-fbneo	1	fbneo-start.patch,fbneo-z80.patch,fbneo-pan.patch,fbneo-sh2.patch,fbneo-cv1k.patch	188a8e5db55bb3c5fc0f594f2bfb2e51fdbb1abbf468c12e5800a9587ea056b7
+fbneo	1	fbneo-start.patch	436d55c35a230c630e3d8dbe47f4d7dba003059657b639486769653b3ebc061f
 flycast2021	1	flycast-lock.patch,flycast-range.patch,flycast-ahead.patch,flycast-language.patch,flycast-voices.patch,flycast-lists.patch	09ead16e02cc2cf3679b5b3912246ceee599b1e850c7d930713a0cdc424398f4
 fmsx	1	-	604695a92a77d27dd914efc194e038e86b14962b65e5e67c96961d70c70cfd97
 freechaf	1	-	b27d652244ba3a3d04298db0f4b12e2272c1fe579ef8e96f90b68bae58dae32d
