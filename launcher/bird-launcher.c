@@ -10264,6 +10264,9 @@ service_events:
             preserve_early_handoff_state();
         }
         LOOK(look_service();)
+        /* A look that moves may have drawn over the strip that says what A and
+         * B do while something is carried: it goes back on top. */
+        LOOK(if (__builtin_expect(move_mode, 0) && !saver) move_strip();)
         if (service_startup_work_after_input_sample(
                 &startup_work, exit_action, count,
                 input_reconnect_after_drain)) {
