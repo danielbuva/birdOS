@@ -798,7 +798,6 @@ Y TRY AGAIN   B BACK	Y ЕЩЕ РАЗ   B НАЗАД
 CONNECTING TO	ПОДКЛЮЧАЕМСЯ К
 THIS CAN TAKE UP TO 30 SECONDS	ЭТО ЗАЙМЕТ ДО 30 СЕКУНД
 CONNECTED TO	ПОДКЛЮЧЕНО К
-SAVED. PORTMASTER WILL USE IT FROM NOW ON.	СОХРАНЕНО. PORTMASTER БУДЕТ ЕЕ ИСПОЛЬЗОВАТЬ.
 A DONE	A ГОТОВО
 LEAVE THIS SCREEN AND OPEN IT AGAIN	ЗАКРОЙТЕ ЭТОТ ЭКРАН И ОТКРОЙТЕ СНОВА
 CAN'T SEE	НЕ ВИДНО:
@@ -1108,3 +1107,16 @@ A YES   B NO	A ДА   B НЕТ
 New games get theirs while Wi-Fi is on.	НОВЫЕ ИГРЫ ПОЛУЧАТ ИХ ПО WI-FI.
 SELECT SCREENSHOTS: ON	SELECT СНИМКИ ИГР: ДА
 SELECT SCREENSHOTS: OFF	SELECT СНИМКИ ИГР: НЕТ
+TURN WI-FI OFF	ВЫКЛЮЧИТЬ WI-FI
+TURN WI-FI ON	ВКЛЮЧИТЬ WI-FI
+CONNECTING...	ПОДКЛЮЧЕНИЕ...
+NOT CONNECTED	НЕ ПОДКЛЮЧЕНО
+SIGNAL: STRONG	СИГНАЛ: СИЛЬНЫЙ
+SIGNAL: FAIR	СИГНАЛ: СРЕДНИЙ
+SIGNAL: WEAK	СИГНАЛ: СЛАБЫЙ
+IF ITS PASSWORD CHANGED, TYPE THE NEW ONE	ПАРОЛЬ ИЗМЕНИЛСЯ? ВВЕДИТЕ НОВЫЙ
+A TYPE PASSWORD   B BACK	A ВВЕСТИ ПАРОЛЬ   B НАЗАД
+TURNING WI-FI OFF	ВЫКЛЮЧАЕМ WI-FI
+WI-FI IS OFF	WI-FI ВЫКЛЮЧЕН
+IT COMES BACK WHEN YOU JOIN A NETWORK	ВКЛЮЧИТСЯ, КОГДА ВЫ ПОДКЛЮЧИТЕСЬ К СЕТИ
+WI-FI STAYS ON UNTIL YOU TURN IT OFF	WI-FI ВКЛЮЧЕН, ПОКА ВЫ ЕГО НЕ ВЫКЛЮЧИТЕ

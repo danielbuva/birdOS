@@ -798,7 +798,6 @@ Y TRY AGAIN   B BACK	Y 再試行   B 戻る
 CONNECTING TO	接続中：
 THIS CAN TAKE UP TO 30 SECONDS	最大30秒かかります
 CONNECTED TO	接続しました：
-SAVED. PORTMASTER WILL USE IT FROM NOW ON.	保存しました。今後PORTMASTERも使います。
 A DONE	A 完了
 LEAVE THIS SCREEN AND OPEN IT AGAIN	この画面を閉じて開き直してください
 CAN'T SEE	見つかりません：
@@ -1108,3 +1107,16 @@ A YES   B NO	A はい   B いいえ
 New games get theirs while Wi-Fi is on.	新しいゲームの画像はWi-Fiで届きます。
 SELECT SCREENSHOTS: ON	SELECT スクリーンショット: オン
 SELECT SCREENSHOTS: OFF	SELECT スクリーンショット: オフ
+TURN WI-FI OFF	WI-FIをオフにする
+TURN WI-FI ON	WI-FIをオンにする
+CONNECTING...	接続中...
+NOT CONNECTED	未接続
+SIGNAL: STRONG	信号: 強い
+SIGNAL: FAIR	信号: 中
+SIGNAL: WEAK	信号: 弱い
+IF ITS PASSWORD CHANGED, TYPE THE NEW ONE	パスワードが変わった場合は入力してください
+A TYPE PASSWORD   B BACK	A パスワード入力   B 戻る
+TURNING WI-FI OFF	WI-FIをオフにしています
+WI-FI IS OFF	WI-FIはオフです
+IT COMES BACK WHEN YOU JOIN A NETWORK	ネットワークに接続すると再びオンになります
+WI-FI STAYS ON UNTIL YOU TURN IT OFF	オフにするまでWI-FIはオンのままです

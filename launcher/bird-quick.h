@@ -48,6 +48,13 @@ static __attribute__((noinline, minsize)) void quick_percent_text(char *out, u64
     (void)append_text(out, length, after);
 }
 
+/* The Wi-Fi row says how Wi-Fi is, in every look. */
+static __attribute__((noinline, minsize)) const char *quick_wifi_label(void) {
+    int state = wifi_link_state();
+    return menu_word[state == WIFI_IS_UP ? WORD_WIFI_CONNECTED
+                     : state == WIFI_IS_WAITING ? WORD_WIFI_WAITING : WORD_WIFI_OFF];
+}
+
 #ifdef LOOK_PANEL_DRAWS
 /* Only the panel's rectangle goes from the page to the screen. */
 static __attribute__((noinline, minsize)) void quick_show(struct quick_rect at) {
@@ -59,7 +66,8 @@ static __attribute__((noinline, minsize)) void quick_show(struct quick_rect at) 
 }
 
 static __attribute__((noinline, minsize)) const char *quick_label(u32 what) {
-    return what == QUICK_RANDOM ? menu_word[WORD_RANDOM_GAME]
+    return what == MENU_NODE_MANAGE_NETWORK_WIFI ? quick_wifi_label()
+           : what == QUICK_RANDOM ? menu_word[WORD_RANDOM_GAME]
            : what == QUICK_BRIGHTNESS ? menu_word[WORD_BRIGHTNESS]
                                       : menu_node_label(what);
 }
@@ -273,7 +281,8 @@ static __attribute__((noinline, minsize)) void quick_draw(int whole) {
             if (s.lit_bar != s.lit) rectangle(left + 10, y + 5, 4, s.row_h - 12, s.lit_bar);
         }
         quick_text(&s, 0, left + 24, mid,
-                   what == QUICK_RANDOM ? menu_word[WORD_RANDOM_GAME]
+                   what == MENU_NODE_MANAGE_NETWORK_WIFI ? quick_wifi_label()
+                   : what == QUICK_RANDOM ? menu_word[WORD_RANDOM_GAME]
                    : what == QUICK_BRIGHTNESS ? menu_word[WORD_BRIGHTNESS]
 #ifdef LOOK_WAY_BACK
                    : what == QUICK_WAY_BACK ? menu_word[WORD_BUILT_IN_MENU]
