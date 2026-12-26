@@ -705,6 +705,8 @@ static struct menu_place recent_origin = {
     VIEW_MENU, MENU_NODE_RECENT, 0U, 0U, 0U, MENU_NODE_HOME};
 /* Recent can open over Search. Each needs its own way back. */
 static struct menu_place search_origin;
+/* Search opened from the quick panel returns to the place under it. */
+static u8 search_from_panel;
 static int menu_press_woke; /* the last press lit a dimmed panel */
 static int menu_armed;      /* Menu is down alone: it acts when let go */
 static u64 menu_down_ms;
@@ -7331,6 +7333,35 @@ static void draw_status_with(const char *status) {
     draw_status_update();
 }
 
+/* A list can still be open under Recent, Search, or both. */
+static struct menu_place *covered_list(void) {
+    struct menu_place *under = view == VIEW_RECENT ? &recent_origin : 0;
+    if ((under ? under->view : view) == VIEW_SEARCH && search_from_panel)
+        return &search_origin;
+    return under;
+}
+
+static __attribute__((noinline, minsize)) int select_listed_item(
+    struct menu_place *place, u32 item) {
+    if (item == ITEM_NONE) return 0;
+    if (place->view == VIEW_FAVORITES && item < ITEM_MEDIA) {
+        if (!is_favorite(item)) return 0;
+        place->selection = favorite_place_count +
+            game_index_lower_bound(favorite_indices, favorite_count, item);
+        return 1;
+    }
+    u32 count = place->view == VIEW_FAVORITES ? favorite_place_count
+                : place->view == VIEW_COLLECTION ? open_count : recent_shown();
+    for (u32 row = 0U; row < count; row++)
+        if ((place->view == VIEW_FAVORITES ? favorite_item(row)
+             : place->view == VIEW_COLLECTION ? open_items[row]
+                                              : recent_items[row]) == item) {
+            place->selection = row;
+            return 1;
+        }
+    return 0;
+}
+
 /* Favorites holds whatever has an address: a game, a song, an album, a
  * system, an app or a page. */
 static __attribute__((noinline, minsize)) void toggle_current_favorite(void) {
@@ -7356,6 +7387,8 @@ static __attribute__((noinline, minsize)) void toggle_current_favorite(void) {
     }
     line[length] = 0;
 
+    struct menu_place *under = covered_list();
+    u32 marked = under && under->view == VIEW_FAVORITES ? favorite_item(under->selection) : ITEM_NONE;
     was_favorite = is_item_favorite(item);
     if (!set_item_favorite(item, !was_favorite)) {
         draw_status_with("NO ROOM FOR ANOTHER FAVORITE");
@@ -7391,6 +7424,7 @@ static __attribute__((noinline, minsize)) void toggle_current_favorite(void) {
     }
     log_text(line);
     log_text("\n");
+    if (marked != ITEM_NONE) (void)select_listed_item(under, marked);
     if (leave_empty_list()) show_view();
     preserve_early_handoff_state();
 }
@@ -7398,8 +7432,8 @@ static __attribute__((noinline, minsize)) void toggle_current_favorite(void) {
 static void open_recent(void);
 static void move_selection(int direction, u32 steps);
 
-/* Search was opened by the quick panel: B goes back to where that was. */
-static u8 search_from_panel;
+#define EXIT_TO_COLLECTION 0x8000U
+#define EXIT_TO_HOME 0x4000U
 
 /* A place in the menu: a page, a list, a system or an album. */
 static __attribute__((noinline, minsize)) void open_place(u32 item) {
@@ -7582,9 +7616,15 @@ static __attribute__((noinline, minsize)) int choose_add(void) {
                  : "collection_save result=removed path=");
     log_text(line);
     log_text("\n");
-    if (view == VIEW_COLLECTION &&
+    struct menu_place *under = covered_list();
+    if ((view == VIEW_COLLECTION || (under && under->view == VIEW_COLLECTION)) &&
         string_equal(open_name, collection_file[row - 1U])) {
+        u32 marked = under && under->selection < open_count ? open_items[under->selection] : ITEM_NONE;
         u32 count = load_open_collection();
+        if (under) {
+            (void)select_listed_item(under, marked);
+            return ACTION_NONE;
+        }
         if (selection >= count) selection = count ? count - 1U : 0U;
         (void)leave_empty_list();
         show_view();
@@ -8964,22 +9004,7 @@ static __attribute__((noinline, minsize)) int remap_place(
             }
             return 0;
         }
-        if (place->view == VIEW_FAVORITES && match < ITEM_MEDIA) {
-            if (!is_favorite(match)) return 0;
-            place->selection = favorite_place_count +
-                game_index_lower_bound(favorite_indices, favorite_count, match);
-            return 1;
-        }
-        u32 count = place->view == VIEW_FAVORITES ? favorite_place_count
-                    : place->view == VIEW_COLLECTION ? open_count : recent_shown();
-        for (u32 row = 0U; match != ITEM_NONE && row < count; row++)
-            if ((place->view == VIEW_FAVORITES ? favorite_item(row)
-                 : place->view == VIEW_COLLECTION ? open_items[row]
-                                                  : recent_items[row]) == match) {
-                place->selection = row;
-                retained = 1;
-                break;
-            }
+        return select_listed_item(place, match);
     }
     return retained;
 }
