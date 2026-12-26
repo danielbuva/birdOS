@@ -17,6 +17,8 @@ says birdOS. It takes the colours of the look in use.
   welcome as it asks for any app. With someone at the buttons, or the menu locked, the file stays for a later start.
 - `run_welcome` in the supervisor runs it, writes down the language and the pictures answer, and brings the menu back.
   Exit 1 puts the file back.
+- **Again:** Manage > System > Welcome plays the talk once more, without the language list (Language has its own
+  row) and without a mark left behind.
 - **Cost on every other card:** one `openat` that finds nothing, once a start, after the menu takes buttons
   (`launcher-runtime-host.c` counts it). No later menu looks.
 
@@ -60,7 +62,7 @@ Nothing is half set: the language is printed only when answered, and Wi-Fi is it
 - **The quail** is `quail3d.h`, big blocks. `quail.h` is the flat one, made by `quail.py`.
 - **Cost:** only while the welcome is on screen. An ordinary start reads none of it.
 
-Still to do: the row Manage > System > Welcome (`--again`), and on a handheld: a start timed, the voice heard on the
+Still to do on a handheld: a start timed, the voice heard on the
 speaker so soon after a start, the Wi-Fi hand-off, and one frame of the moving quail under 16 ms (none measured).
 
 Check: `python3 kernel/rocknix/tests/test-app-welcome.py`

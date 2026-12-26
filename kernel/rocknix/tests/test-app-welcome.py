@@ -186,8 +186,8 @@ with tempfile.TemporaryDirectory() as folder:
     welcome.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >"$ASKED"\nprintf "$SAYS"\nexit "$EXIT"\n')
     welcome.chmod(0o755)
 
-    def opened(says, exit=0):
-        subprocess.run(["bash", "-euc", function + "uptime_now() { :; }; run_welcome"], check=True,
+    def opened(says, exit=0, address="welcome"):
+        subprocess.run(["bash", "-euc", function + f"uptime_now() {{ :; }}; run_welcome {address}"], check=True,
                        stdout=subprocess.DEVNULL, env={
             "PATH": os.environ["PATH"], "WELCOME": str(welcome), "WELCOME_STATE": str(state),
             "WELCOME_ANSWERS": str(folder / "answers"), "INPUT_TESTER": "tester", "BLUETOOTH": str(folder / "none"),
@@ -199,4 +199,8 @@ with tempfile.TemporaryDirectory() as folder:
     flags, files = opened("language ../x\\npictures on\\n")
     assert "--language" not in flags and files["language"] == "fr", (flags, files)
     assert opened("", 1)[1]["welcome"] == "1\n"      # taken away: it comes again
+    (state / "welcome").unlink()
+    (state / "language").unlink()
+    flags, files = opened("", 1, "welcome-again")       # from Manage: no list, no mark
+    assert "--language" not in flags and "welcome" not in files, (flags, files)
 print("ok - the supervisor opens the welcome and keeps its answers")

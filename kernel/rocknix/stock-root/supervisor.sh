@@ -1427,17 +1427,19 @@ run_theme() {
 	return 0
 }
 
-# The welcome of a new card (apps/welcome/README.md). The menu asks for it once,
-# having taken the card's mark. It prints what was answered and draws the rest.
+# The welcome (apps/welcome/README.md). The menu of a new card asks for it once,
+# having taken the card's mark, and Manage > System > Welcome asks for it
+# again. It prints what was answered and draws the rest.
 WELCOME=${BIRD_WELCOME:-/usr/bin/bird-welcome}
 WELCOME_STATE=${BIRD_WELCOME_STATE:-/storage/bird-data/Bird/state}
 WELCOME_ANSWERS=${BIRD_WELCOME_ANSWERS:-/run/bird/welcome}
 run_welcome() {
 	local result=0 has= word= value= ask=()
 	[ -x "$WELCOME" ] || return 0
-	# A card that has a language keeps it without being asked.
+	# A card that has a language keeps it without being asked. Played again,
+	# Language has a row of its own.
 	[ ! -s "$WELCOME_STATE/language" ] || IFS=' ' read -r word <"$WELCOME_STATE/language" || :
-	[ -n "$word" ] || ask+=(--language)
+	[ -n "$word" ] || [ "$1" = welcome-again ] || ask+=(--language)
 	if [ -x /usr/sbin/NetworkManager ]; then
 		has=wifi
 		ask+=(--wifi-screen "'$INPUT_TESTER' --wifi >&2; nmcli -t -f STATE general | grep -q '^connected'")
@@ -1451,7 +1453,7 @@ run_welcome() {
 		esac
 	done <"$WELCOME_ANSWERS"
 	# 1: the handheld took the screen away, so it comes again.
-	[ "$result" -ne 1 ] || printf '1\n' >"$WELCOME_STATE/welcome"
+	[ "$result" -ne 1 ] || [ "$1" = welcome-again ] || printf '1\n' >"$WELCOME_STATE/welcome"
 	[ ! -x /usr/sbin/NetworkManager ] || /flash/bird/bird-network.sh stop ||
 		printf 'bird wifi network stop unresolved status=%s\n' "$?"
 	printf 'bird welcome result=%s uptime=' "$result"
@@ -1465,9 +1467,9 @@ APP_STORE=${BIRD_APP_STORE:-/usr/bin/bird-store}
 run_app() {
 	local address= result=0
 	IFS= read -r address 2>/dev/null <"$REQUEST" || :
-	if [ "$address" = welcome ]; then
+	if [ "$address" = welcome ] || [ "$address" = welcome-again ]; then
 		rm -f "$REQUEST"
-		run_welcome
+		run_welcome "$address"
 		settle_launcher
 		return 0
 	fi

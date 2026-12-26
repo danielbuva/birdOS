@@ -94,6 +94,7 @@ manage.system.language	LANGUAGE	setting	language
 manage.system.gamelanguage	USE IN GAMES	setting	game-language
 manage.system.lock	LOCK MODE	setting	lock-mode
 manage.system.code	UNLOCK CODE	setting	lock-code
+manage.system.welcome	WELCOME	open	app:welcome-again
 manage.system.information	INFORMATION	page
 manage.system.information.reserve	RAM RESERVE	info	reserve
 manage.system.information.licenses	LICENSES	open	licenses
