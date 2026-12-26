@@ -48,9 +48,9 @@ static inline void *history_more(void *at, size_t count, size_t size)
 static inline FILE *history_open(const char *path, long limit);
 
 /* A new card has no journals. An unreadable one needs the app error screen. */
-static inline FILE *history_file(const char *path)
+static inline FILE *history_file(const char *path, off_t *size)
 {
-    FILE *f = bird_read(path);
+    FILE *f = bird_read_size(path, size);
     if (!f && errno != ENOENT)
         exit(1);
     return f;
@@ -86,7 +86,7 @@ static inline void history_plays(struct history *h, const char *path)
     bool open = false;
     if (h->count < 2)           /* No interval to match to a game. */
         return;
-    FILE *f = history_file(path);
+    FILE *f = history_file(path, NULL);
     if (!f)
         return;
     while (fgets(line, sizeof(line), f)) {
@@ -244,15 +244,13 @@ static inline void history_range(char *out, size_t size, struct use use, int per
 static inline FILE *history_open(const char *path, long limit)
 {
     char temp[560];
-    struct stat st;
-    FILE *f = history_file(path), *out;
-    if (!f)
-        return NULL;
-    if (fstat(fileno(f), &st) || st.st_size <= limit)
+    off_t size;
+    FILE *f = history_file(path, &size), *out;
+    if (!f || size <= limit)
         return f;
     if (fseek(f, -limit / 2, SEEK_END)) {
         fclose(f);
-        return history_file(path);
+        return history_file(path, NULL);
     }
     for (int c; (c = fgetc(f)) != EOF && c != '\n';)
         ;
@@ -269,7 +267,7 @@ static inline FILE *history_open(const char *path, long limit)
             remove(temp);
     }
     fclose(f);
-    return history_file(path);
+    return history_file(path, NULL);
 }
 
 #endif
