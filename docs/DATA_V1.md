@@ -89,8 +89,9 @@ writer inside each state. The frontend already uses that name:
   and never replaced by an empty one.
 - A new state with an automatic number takes the place after the newest one
   ([bird-slots.h](../tools/system/bird-slots.h)), whichever slot is chosen for
-  loading. If the folder can't be read to its end, nothing is saved and the
-  game says so.
+  loading. A state asked for while another one or its picture is still being
+  written waits for it. If the folder can't be read to its end, nothing is
+  saved and the game says so.
 
 The remaining risk is a core that accepts an incompatible state without
 noticing. [state-formats.tsv](../tools/system/state-formats.tsv) lists each

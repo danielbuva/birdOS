@@ -1248,8 +1248,8 @@ writes `ports`, the table below `Ports` (found on C, 2026-12-25). Stardew Valley
 path. `gptokeyb` turns the pad into keys. When it is asked to stop it sleeps
 for 1 s, and for 3 s after it saw Select+Start and ended the game itself, so
 the owner kills it once nothing else is left in the scope. With build 21 the
-menu waited for it: 3.06 of the 3.20 s from the buttons to the menu, twice (C,
-2026-12-26).
+menu waited 3.06 of 3.20 s for the scope to empty, twice (C, 2026-12-26). The
+log doesn't name the program, but only `gptokeyb` sleeps that long.
 
 Every port sources PortMaster's `control.txt`.
 [portmaster-control.txt](portmaster-control.txt) replaces ROCKNIX's copy. It

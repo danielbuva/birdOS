@@ -93,7 +93,8 @@ The models take every lookup as true. Read beside the code (2026-12-26), nine pl
 that couldn't be looked up at the start was a first run, and the end of the game wrote an empty one over it. Likewise for the resume point, for the state
 a start had refused and the next exit replaces, and for the note of who plays. A folder read half showed free slots that weren't, and an older
 slot chosen for loading sent the next new state over the one after it. An older state that waits in RAM came back if it couldn't be marked as overtaken, or if
-the game was killed right after a state saved at an interval. A battery file set aside for one that then had no room left no save under its name.
+the game was killed right after a state saved at an interval. Such a state now waits in RAM too, as a closing one does, until the older one is marked:
+`check-commit.c` kills a session at every step of its saves and goes on from the last one. A battery file set aside for one that then had no room left no save under its name.
 All are repaired, for a build after 22, with `bird_there` as the one question and `test-state-slots.py` and `test-app-player.py` for a card that says EIO. Still open: a
 power cut between setting a battery file aside and its successor leaves only the copy, `.bird-1`, beside it.
 
