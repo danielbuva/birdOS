@@ -18,6 +18,7 @@
 
 #include "bird-kit.h"
 #include "bird-read.h"
+#include "bird-write.h"
 
 enum { KNOWN = 1024, FOUND = 256, PATH = 512, ASKS = 32 };
 
@@ -225,7 +226,7 @@ static uint32_t le(const unsigned char *at, int bytes)
 static int zip_facts(const char *path, long long size[8], uint32_t crc[8])
 {
     static unsigned char tail[65536 + 22], list[65536];
-    int fd = open(path, O_RDONLY | O_CLOEXEC), count = 0;
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK), count = 0;
     off_t whole = fd < 0 ? -1 : lseek(fd, 0, SEEK_END);
     ssize_t n = whole < 22 ? 0 : pread(fd, tail, sizeof(tail), whole > (off_t)sizeof(tail) ? whole - (off_t)sizeof(tail) : 0);
     for (ssize_t at = n - 22; at >= 0; at--) {
@@ -446,15 +447,30 @@ static bool ask_for(const struct ask *a, bool wanted)
     static char kept[ASKS * (2 * PATH + 4)];
     char line[2 * PATH + 4], want[2 * PATH + 4], temporary[PATH], folder[PATH];
     size_t n = 0;
-    FILE *file = fopen(QUEUE, "re");
+    FILE *file = bird_read(QUEUE);
+    if (!file && errno != ENOENT)
+        return false;
     snprintf(want, sizeof(want), "%s\t%s\n", a->patch, a->game);
-    while (file && fgets(line, sizeof(line), file))
-        if (strcmp(line, want) && n + strlen(line) < sizeof(kept))
+    while (file && fgets(line, sizeof(line), file)) {
+        if (!strcmp(line, want))
+            continue;
+        if (n + strlen(line) < sizeof(kept))
             n += (size_t)snprintf(kept + n, sizeof(kept) - n, "%s", line);
-    if (file)
-        fclose(file);
-    if (wanted && n + strlen(want) < sizeof(kept))
+        else {
+            fclose(file);
+            return false;
+        }
+    }
+    if (file) {
+        bool bad = ferror(file);
+        if (fclose(file) || bad)
+            return false;
+    }
+    if (wanted) {
+        if (n + strlen(want) >= sizeof(kept))
+            return false;
         n += (size_t)snprintf(kept + n, sizeof(kept) - n, "%s", want);
+    }
     if (!n)
         return !unlink(QUEUE);
     snprintf(folder, sizeof(folder), "%s", QUEUE);
@@ -463,8 +479,8 @@ static bool ask_for(const struct ask *a, bool wanted)
         *slash = 0;
         mkdir(folder, 0755);
     }
-    snprintf(temporary, sizeof(temporary), "%s.new", QUEUE);
-    if (!(file = fopen(temporary, "we")))
+    if (snprintf(temporary, sizeof(temporary), "%s.new", QUEUE) >= (int)sizeof(temporary) ||
+        !(file = bird_create(temporary)))
         return false;
     int bad = fwrite(kept, 1, n, file) != n || fflush(file) || fsync(fileno(file));
     if (fclose(file) || bad || rename(temporary, QUEUE)) {
@@ -496,7 +512,10 @@ static void stop_making(const struct ask *a)
 {
     char work[2 * PATH + 16], stem[PATH];
     const char *slash = strrchr(a->game, '/');
-    ask_for(a, false);
+    if (!ask_for(a, false)) {
+        kit_message("NOT SAVED", "COULDN'T WRITE TO THE CARD.");
+        return;
+    }
     snprintf(stem, sizeof(stem), "%s", strrchr(a->patch, '/') + 1);
     char *dot = strrchr(stem, '.');
     if (dot)
@@ -517,7 +536,7 @@ static long long unpacked_size(const char *game)
     struct stat st;
     if (!ending || strcasecmp(ending, ".chd"))
         return stat(game, &st) ? 0 : st.st_size;
-    int fd = open(game, O_RDONLY | O_CLOEXEC);
+    int fd = open(game, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     ssize_t n = fd < 0 ? 0 : read(fd, head, sizeof(head));
     if (fd >= 0)
         close(fd);
@@ -562,8 +581,8 @@ static bool offer(struct row *r)
             snprintf(text + n, sizeof(text) - (size_t)n,
                      " The copy uses the same saves as the original. A hack that changes how saves work "
                      "can break them.");
-        if (kit_confirm(r->label, text, "CREATE", "BACK"))
-            ask_for(a, true);
+        if (kit_confirm(r->label, text, "CREATE", "BACK") && !ask_for(a, true))
+            kit_message("NOT SAVED", "COULDN'T WRITE TO THE CARD.");
     }
     if (!state_of(r))
         list_error();

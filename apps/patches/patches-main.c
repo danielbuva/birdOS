@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "bird-kit.h"
+#include "bird-write.h"
 #include "patches.h"
 
 enum { BLOCK = 16384 };
@@ -18,7 +19,7 @@ static bool replace_list(int in, const char *to, char *text)
     char temporary[512];
     if (snprintf(temporary, sizeof(temporary), "%s.new", to) >= (int)sizeof(temporary))
         return false;
-    int out = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW, 0666);
+    int out = bird_output(temporary, O_TRUNC, 0666);
     if (out < 0)
         return false;
     ssize_t n;

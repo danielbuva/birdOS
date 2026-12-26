@@ -202,6 +202,22 @@ class Screen(unittest.TestCase):
         self.assertEqual(progress[:2], seen[:2])
         self.assertEqual(queue.read_text(), waiting)
 
+    def test_cannot_write_the_queue(self):
+        self.index.write_text("")
+        patch = self.game.with_suffix(".bps")
+        patch.touch()
+        self.records.write_text(f"ROMS/GBA\t{patch.name}\tasks\t{self.game.name}\t\n")
+        queue = self.work / "queue"
+        self.env["BIRD_PATCH_QUEUE"] = str(queue)
+        os.mkfifo(self.work / "queue.new")
+        for old in ("other\n", f"{patch}\t{self.game}\nother\n"):
+            queue.write_text(old)
+            status, seen = self.run_screen("a", "a", "b", "b")
+            self.assertEqual(status, 0)
+            self.assertNotEqual(seen[2], seen[0])
+            self.assertEqual(seen[3], seen[0])
+            self.assertEqual(queue.read_text(), old)
+
     def test_a_pipe_in_place_of_a_cue_or_its_track(self):
         cue = self.game.with_suffix(".cue")
         os.mkfifo(cue)
