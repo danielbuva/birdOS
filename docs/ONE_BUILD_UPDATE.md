@@ -234,7 +234,7 @@ for ever. An update has two halves. The **old half** runs in the installed build
 | A file without a signature by one of its keys | Yes, once a key is replaced | Stays, it protects the card. Sign with a key that every public build knows, or keep a build in between |
 | A name other than `*.birdupdate`, a file that is no ZIP, `build.json` over 1 MiB, `build.sig` over 8 KiB | No | Fixed format |
 | `build.json` without `release`, `build`, `follows`, `boot`, `runtime` (each file with size and SHA-256), or with a release name other than `v` and a digit first, 64 characters at most | No. More words are fine | Fixed format |
-| An update without `update/handheld.py` and `update/trust.pubs` | No | Fixed format. It is started as `handheld.py apply FILE KEYS`, with `BIRD_UPDATE_AGREED` and `BIRD_UPDATE_NEW` set after a download |
+| An update without `update/handheld.py` and `update/trust.pubs` | No | Fixed format. It is started as `handheld.py apply FILE KEYS` |
 | A build number that isn't higher | No | Going back is its own way |
 | Two files on one block, a damaged list of used blocks | No | Stays, it protects saves |
 | A card where the selector names another build than the running one | No | Stays: "restart first" |
@@ -367,15 +367,20 @@ tool refuses it as it is. A few of these need only a small chip that the core ma
 Nothing is published, so there is nothing to fetch yet.*
 
 It does what a person otherwise does with a computer: put the signed `.birdupdate` file on the card.
-Everything after that is the path above, unchanged.
+Everything after that is the path above, unchanged. The download runs behind the menu as a
+[background job](BACKGROUND_JOBS.md), so the person can go on playing.
 
 | Step | What happens |
 | --- | --- |
 | Ask | **Manage > Software > Updates**, when the card holds no newer file: "Look for a new version?". Until A is pressed nothing uses the network. There is no check in the background and no setting for one |
 | Look | Wi-Fi comes on through [bird-phone](TRANSFER.md#wi-fi-for-a-job). One small file, `update/newest` on the release page, holds the newest build's signed description, and where its update file is and how long. The signature is checked with the running build's keys first |
-| Offer | Version, commit and size. Battery and free space for the whole update are checked before the download, not after |
-| Download | To `Bird/update/` on BIRD-DATA. B stops for now. A lost connection or a stop goes on later where it was |
-| Install | Wi-Fi goes off, and the update's own installer takes over as for a copied file. It doesn't ask a second time, and restarts into the new version. Then "Keep this new version?" as always |
+| Offer | "Download it?" with version and size. Free space for the whole update is checked before anything is downloaded |
+| Download | The screen leaves a job and closes. The job (`handheld.py fetch`) looks again and puts the file into `Bird/update/` on BIRD-DATA. A game stops it at once, and it goes on later where it was. Opening Updates shows how far it is and can cancel it |
+| Install | Updates finds the file, as it finds a copied one, checks all of it again and asks "Install this update?". It restarts into the new version. Then "Keep this new version?" as always |
+
+Nothing is downloaded while an update waits to be kept or a restart is owed, and "Keep this version" leaves a
+half download and a finished file alone. Once a start, before its first byte, the job looks the card over
+without writing to it, and stops if the card needs checking.
 
 - **Only a release build looks.** `finalize_layout(release_build=True)` writes the address into `update/newest` of the
   build. A development build has no such file, and its screen is the old one.
@@ -383,9 +388,9 @@ Everything after that is the path above, unchanged.
 - **What the page can do.** Nothing that a signed file couldn't. A changed page can hide an update or make a download fail. The
   length has to fit the signed list of files, so it can't fill the card either. curl takes `https` only, and says `birdOS` to the server
   and nothing about the console.
-- **Power cuts.** The whole length is marked used on the card before the first byte, as for unpacking. Every 16 MB
-  the bytes are flushed and then a note of 13 bytes is overwritten in place. The next try goes on from the note, never from the file's length.
-- **A closed lid** only darkens the screen until the install is done, through the lock of [the apps](APPS.md#hooks).
+- **Power cuts.** The whole length is marked used on the card before the first byte, as for unpacking. Every 4 MB
+  the bytes are flushed and then a note of 13 bytes is overwritten in place, so a kill leaves at most that much
+  to write out before a game starts. The next try goes on from the note, never from the file's length.
 - **A damaged file** goes, so that the next look fetches it again. Files of older builds go the next time Updates is opened.
 - **Free space:** the file and two unpacked copies, about 1 GB for today's 313 MB, as for a copied file.
 
@@ -395,10 +400,11 @@ Everything after that is the path above, unchanged.
 and says that there is no newer version. Taking a bad release back means naming the one before it.
 
 [test-wireless.py](../kernel/rocknix/tests/test-wireless.py) runs it with a real curl against a pretend page: broken and slow
-connections, wrong keys and lies about length and address, B at every wait, a program end at every step. The power-cut check is case `wifi-install` in
-[check-update-writes.py](../tools/cloud/check-update-writes.py). Passed 2026-12-24 with small builds in the emulated console: 65,025
+connections, wrong keys and lies about length and address, B at every wait, the job ended at every step. The power-cut check is case `wifi-install` in
+[check-update-writes.py](../tools/cloud/check-update-writes.py). It passed on 2026-12-24, when the screen did the download itself, with small builds in the emulated console: 65,025
 cuts from the first byte of the download to the end of the install, 619 different cards, no file on blocks marked free, and pressing
-A again got every card tried to the new build with all 120 saves made in between.
+A again got every card tried to the new build with all 120 saves made in between. **It has not been run since the
+download moved behind the menu.**
 
 **Owed on a handheld.** No release is needed: serve `newest` and the update file of a signed build from a computer on the same
 network, lay a changed copy of `wireless.py` over the unit's own until its next start, and open Updates in the menu:
@@ -409,9 +415,9 @@ f=/flash/bird-releases/RELEASE/update/wireless.py  # Over SSH.
 mount --bind /run/wireless.py $f
 ```
 
-- **UW1** A 313 MB update from A to the restart, beside the same file copied by hand. Also how fast it comes, against `curl` alone.
-- **UW2** B during the download, then again: it goes on. The radio is off after B and before the install.
-- **UW3** The lid closed during the download: it ends in the new version. Out of range and back: it goes on.
+- **UW1** A 313 MB download behind the menu, beside the same file copied by hand. Also how fast it comes, against `curl` alone.
+- **UW2** A game started during the download: how long it takes to open, with and without. It goes on after the game.
+- **UW3** The lid closed during the download: it goes on. Out of range and back: it goes on. The radio is off once it has ended.
 - **UW4** A wrong clock and the first start of Wi-Fi after power-on: `https` works once the clock is set.
 
 ### Supported loaders

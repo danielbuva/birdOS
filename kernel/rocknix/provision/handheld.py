@@ -813,12 +813,12 @@ def offer(card):
             card.console.tell(*why)
             return 0
         wireless.tidy(card, number)
+        if not wireless.pending(card):
+            return 0
         if not card.console.ask(*why, "", "LOOK FOR A NEW VERSION?", "", "A  LOOK OVER WI-FI", "B  BACK"):
             return 0
-        path = wireless.get(card, url)
-        if path is None:
-            return 0
-        desc = read_update(path, card.trust())[0]
+        wireless.get(card, url)
+        return 0
     else:
         _, path, desc = found
     into = card.work/"installer"
@@ -875,9 +875,7 @@ def apply(card, path, trust):
         console.tell("THIS UPDATE DOES NOT", "SUPPORT THIS SCREEN")
         return 0
     question = "ADD THE CHOSEN PARTS?" if adding else "FINISH THIS UPDATE?" if more else "INSTALL THIS UPDATE?"
-    # Whoever had it downloaded over Wi-Fi said yes to both, and may have walked away.
-    agreed = os.environ.get("BIRD_UPDATE_AGREED") == desc["release"]
-    if not agreed and not console.ask(question, *label(desc["release"]), "", "SAVES AND GAMES ARE KEPT", "",
+    if not console.ask(question, *label(desc["release"]), "", "SAVES AND GAMES ARE KEPT", "",
                                       "A  INSTALL", "B  CANCEL"):
         return 0
     u.require(card.charged(), "charge the battery first")
@@ -903,11 +901,7 @@ def apply(card, path, trust):
         u.erase([path])
         console.tell("THE PARTS ARE ADDED" if adding else "THE UPDATE IS FINISHED")
         return 0
-    if agreed and "BIRD_UPDATE_NEW" in os.environ:  # Asked before the download.
-        add = [n for n in u.new_packs(card.data, desc, running_build(card))
-               if n in os.environ["BIRD_UPDATE_NEW"].split()]
-    else:
-        add = offer_new(card, desc, archive, fits, **(dict(seconds=30) if agreed else {}))
+    add = offer_new(card, desc, archive, fits)
     console.show("CHECKING THE UPDATE", "DO NOT TURN OFF")
     files = {f"{tree}/{name}": record
              for tree, listed in (("boot", desc["boot"]), ("runtime", to_copy(card, desc, add)))
@@ -1080,6 +1074,8 @@ def main(argv):
     if argv[:2] == ["part", "forget"] and len(argv) == 2 or \
             argv[:1] == ["part"] and len(argv) == 3 and argv[1] in ("delete", "add"):
         return part(Card(), *argv[1:])
+    if argv[:1] == ["fetch"] and len(argv) == 2:  # The job (bird-jobs.h); the argument says for which release.
+        return wireless.fetch_update(Card(console=wireless.Quiet()))
     if argv and not (argv[0] == "apply" and len(argv) == 3):
         sys.exit(__doc__)
     return run(Card(), argv)

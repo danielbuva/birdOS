@@ -5,6 +5,10 @@ build that names a place to look, update/newest. Nothing here decides what may
 be installed: it brings the same signed file that a person could copy to the
 card, and handheld.py goes on with that.
 
+The screen asks and leaves a job; bird-scope runs the download behind the menu
+(docs/BACKGROUND_JOBS.md, fetch() here). It is killed at any game start and goes
+on later from what is on the card.
+
 The place holds one small file: the signed description of the newest build with
 where its update file is and how long. So what the screen says before a
 download is already signed, and an unsigned word can only make a download fail.
@@ -22,13 +26,18 @@ import subprocess
 import time
 import zipfile
 
+import card_map
 import offline as u
 
 NEWEST = "update/newest"  # In a release: the address to look at.
 FOLDER = "Bird/update"    # On BIRD-DATA. File sharing empties Bird/incoming.
 PHONE, CURL, PROTO = "/usr/bin/bird-phone", "/usr/bin/curl", "=https"
-AWAKE = Path("/run/bird/stay-awake")
-STEP = 16 << 20           # Bytes on the card before the note says so.
+JOBS = Path("/storage/.config/bird-jobs")
+STATUS = Path("/run/bird/jobs")          # What the runner last said (bird-jobs.h).
+CHECKED = Path("/run/bird/update-card")  # The card was looked over since this start.
+# Bytes on the card before the note says so, and the most that a kill can leave
+# unwritten: a game that is starting shares the card with no more than this.
+STEP = 4 << 20
 TRIES, WAIT = 6, 3        # In a row without a byte, and seconds between them.
 SMALL = 2 << 20
 GONE = 404, 410
@@ -36,6 +45,10 @@ GONE = 404, 410
 
 class Stopped(Exception):
     """The person pressed B."""
+
+
+class Later(ValueError):
+    """The connection, not the file: the same download works another time."""
 
 
 class Damaged(ValueError):
@@ -46,15 +59,6 @@ def place(card):
     """The address this build looks at, or None: then nothing of this shows."""
     path = card.flash/"bird-releases"/card.running/NEWEST
     return path.read_text().strip() if path.is_file() else None
-
-
-def stay_awake():
-    """A closed lid only darkens the screen, until this process and the
-    installer it becomes have ended (docs/APPS.md, "Stay awake")."""
-    with contextlib.suppress(OSError):
-        fd = os.open(AWAKE, os.O_RDWR | os.O_CREAT, 0o600)
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        os.set_inheritable(fd, True)
 
 
 def wait(console, fd, seconds):
@@ -82,8 +86,10 @@ def online(console):
             wait(console, phone.stdout.fileno(), 3600)
             part = os.read(phone.stdout.fileno(), 4096)
             if not part:
-                raise ValueError({69: "this card has no wi-fi", 78: "join a wi-fi network in manage first"}
-                                 .get(phone.wait(), "no wi-fi connection"))
+                status = phone.wait()
+                if status in (69, 78):
+                    raise ValueError("this card has no wi-fi" if status == 69 else "join a wi-fi network in manage first")
+                raise Later("no wi-fi connection")
             said += part
         yield
     finally:
@@ -125,6 +131,12 @@ def trouble(status):
             "the connection was lost" if status < 100 else "the server has a problem, try later")
 
 
+def answered(status):
+    """Raise what is wrong when an address did not give what it was asked for."""
+    if status:
+        raise (ValueError if status in GONE else Later)(trouble(status))
+
+
 def announced(card, url):
     """(description, address, size, archive) of the newest build, or None before there is one."""
     from handheld import ALONG_LIST, read_update, signed_text
@@ -140,7 +152,7 @@ def announced(card, url):
         wait(card.console, None, WAIT)  # Also until the clock is set over Wi-Fi.
     if status in GONE:
         return None
-    u.require(status == 0, trouble(status))
+    answered(status)
     desc, archive = read_update(io.BytesIO(bytes(body)), card.trust())
     lines = archive.read("where").decode("ascii").split("\n") if archive.getinfo("where").file_size < 2048 else []
     u.require(len(lines) >= 3 and re.fullmatch(r"https?://[!-~]+", lines[0]) and re.fullmatch("[1-9][0-9]{0,11}", lines[1]),
@@ -194,6 +206,7 @@ class Part:
         """The bytes first, then the note, in place: neither takes a new block."""
         if self.kept != self.done:
             os.fsync(self.out.fileno())
+            os.posix_fadvise(self.out.fileno(), 0, self.done, os.POSIX_FADV_DONTNEED)
             with self.note.open("r+b", buffering=0) as out:
                 out.write(self.line())
                 os.fsync(out.fileno())
@@ -206,22 +219,22 @@ class Part:
 
 
 def download(card, desc, url, size):
-    """The whole update file, under its real name."""
-    from handheld import SUFFIX, label
+    """The whole update file, under its real name. Says how far it is."""
+    from handheld import SUFFIX
     console, folder = card.console, card.data/FOLDER
     part, shown, tries = Part(folder, desc["build"], size), 0, 0
 
-    def show(*words):
-        console.show(*label(desc["release"]), "", *words, f"{part.done >> 20} OF {size >> 20} MB", "", "B  STOP FOR NOW")
+    def say():
+        print(f"progress {part.done} {size}", flush=True)
 
     def take(data):
         nonlocal shown
         part.take(data)
         if time.monotonic() - shown >= 1:
-            show(f"DOWNLOADING {part.done*100//size}%")
+            say()
             shown = time.monotonic()
     try:
-        show("DOWNLOADING")
+        say()
         while part.done < size:
             before = part.done
             status = curl(console, url, before, size, take)
@@ -232,13 +245,15 @@ def download(card, desc, url, size):
             if status == 33:  # This server can't go on in the middle.
                 part.again()
             tries = 1 if part.done > before else tries + 1
-            u.require(tries < TRIES and status not in GONE, trouble(status))
-            show("TRYING AGAIN")
+            if tries >= TRIES or status in GONE:
+                answered(status or 1)
+            say()
             wait(console, None, WAIT)
     finally:
         with contextlib.suppress(OSError):
             part.keep()
         part.out.close()
+    say()
     whole = folder/f"{desc['build']}{SUFFIX}"
     os.rename(part.path, whole)
     u.sync_volume(folder)
@@ -290,11 +305,11 @@ def need(card, desc, archive, size, add=()):
 
 
 def get(card, url):
-    """Look, ask, download. The update file, or None when there is nothing to do."""
-    from handheld import (ALONG_LIST, PACKAGE, at_hand, counted, label, missing_parts, offer_new, read_update, renew_looks,
+    """Look and ask. A yes leaves a job that downloads behind the menu, and
+    Updates installs the file once it is there."""
+    from handheld import (ALONG_LIST, at_hand, counted, label, missing_parts, read_update, renew_looks,
                           signed_text, to_bring)
     console = card.console
-    stay_awake()
     try:
         console.show("CONNECTING TO WI-FI", "", "B  STOP")
         with online(console):
@@ -307,13 +322,13 @@ def get(card, url):
             here = found is not None and found[0]["release"] == card.running
             if found is None or found[0]["build"] <= number and not (here and (missing_parts(card, found[0]) or wanted)):
                 console.tell("THERE IS NO NEWER VERSION", "", *label(card.running))
-                return None
+                return
             desc, address, size, archive = found
             if here and not missing_parts(card, desc):  # Never the whole file for a look or a language.
                 more = sum(n for n, _ in wanted.values())
                 if not console.ask(f"GET THE NEW VERSION OF {counted(wanted)}?", f"{max(1, more >> 20)} MB", "",
                                    "A  YES", "B  NO"):
-                    return None
+                    return
                 u.require(card.charged(), "charge the battery first")
                 u.require(shutil.disk_usage(card.data).free > 2*more + (1 << 20), "the card is full")
                 failed = fetch(card, address, wanted)
@@ -321,20 +336,113 @@ def get(card, url):
                     renew_looks(card, came)
                 if failed:
                     console.tell(f"{counted(failed)} DID NOT COME", "OPEN UPDATES TO TRY AGAIN")
-                return None
+                return
             if number < desc["follows"]:
                 console.tell("THE NEW VERSION CAN NOT FOLLOW THIS ONE", "SEE THE DOWNLOAD PAGE")
-                return None
+                return
             missing = need(card, desc, archive, size) - shutil.disk_usage(card.data).free
             u.require(missing <= 0, f"free up {-(-missing >> 20)} mb more on the card")
-            if not console.ask("DOWNLOAD AND INSTALL?", *label(desc["release"]), f"{size >> 20} MB", "",
-                               "SAVES AND GAMES ARE KEPT", "", "A  YES", "B  NO"):
-                return None
-            u.require(card.charged(), "charge the battery first")
-            new = [] if desc["build"] <= number else offer_new(
-                card, desc, archive, lambda add: shutil.disk_usage(card.data).free >= need(card, desc, archive, size, add))
-            path = download(card, desc, address, size)
-            room = shutil.disk_usage(card.data).free - need(card, desc, archive, 0, new)
+            if not console.ask("DOWNLOAD IT?", *label(desc["release"]), f"{size >> 20} MB", "",
+                               "SAVES AND GAMES ARE KEPT", "", "A  DOWNLOAD", "B  NOT NOW"):
+                return
+            leave_job(desc["release"])
+            console.tell("IT DOWNLOADS WHILE YOU DO OTHER THINGS", "", "OPEN UPDATES TO INSTALL IT")
+    except Stopped:
+        return
+
+
+def leave_job(release):
+    """The runner takes it up once the menu is back. A name with a dot until whole."""
+    JOBS.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temp = JOBS/"update.new"
+    with temp.open("w") as out:
+        out.write(release+"\n")
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(temp, JOBS/"update")
+
+
+def pending(card):
+    """Updates was opened while a download is under way. True to go on and look
+    for a new version, False to leave. The supervisor holds the job meanwhile."""
+    job, console = JOBS/"update", card.console
+    if not job.is_file():
+        return True
+    lines = job.read_text().split("\n")
+    failed = len(lines) > 1 and lines[1][:1].isdigit() and int(lines[1].split()[0]) >= 3
+    state, percent = "failed" if failed else "queued", 0
+    with contextlib.suppress(OSError, ValueError):
+        for line in STATUS.read_text().splitlines():
+            name, said, number = line.split("\t")
+            if name == "update":
+                state, percent = "failed" if failed else said, int(number)
+    if state in ("failed", "stuck"):
+        if not console.ask("THE DOWNLOAD DID NOT WORK", "", "TRY AGAIN?", "", "A  YES", "B  NO"):
+            return False
+        u.erase([job])
+        return True
+    head = {"waiting": "WAITING FOR WI-FI", "battery": "CHARGE TO GO ON DOWNLOADING"}.get(state,
+                                                                                         "THE NEW VERSION IS DOWNLOADING")
+    if console.ask(head, f"{percent}%", "", "CANCEL THE DOWNLOAD?", "", "A  YES", "B  NO"):
+        u.erase([job])
+        u.clear(card.data/FOLDER)
+        console.tell("THE DOWNLOAD IS CANCELLED")
+    return False
+
+
+class Quiet:
+    """The screen and buttons of a job: none."""
+    pad = None
+
+    def show(self, *lines):
+        pass
+
+    tell = working = show
+
+    def ask(self, *lines, **kwargs):
+        return False
+
+
+def unsettled(card):
+    """An install or a Keep that isn't done: nothing is downloaded beside it."""
+    second = card.flash/u.SECOND
+    return (any(n != card.running for n in u.stored_builds(card.data))
+            or u.selected(card.flash/u.SELECTOR) != card.running
+            or os.path.lexists(second) and u.selected(second) != card.running)
+
+
+def fetch_update(card):
+    """The job. 0: done, or nothing to do. 75: try later. 1: it can not be done."""
+    from handheld import (ALONG_LIST, PACKAGE, SUFFIX, at_hand, missing_parts, read_update, signed_text, to_bring)
+    try:
+        url = place(card)
+        u.require(url is not None, "this version does not look for updates")
+        if unsettled(card):
+            raise Later("finish the last update first")
+        if not CHECKED.exists():
+            # Once a start, before the first byte: a damaged card is for Updates to
+            # repair. Only looked at here, as the menu may be writing.
+            u.sync_volume(card.data)
+            u.require(not card_map.look(card.volume), "the card needs checking")
+            CHECKED.touch()
+        with online(card.console):
+            found = announced(card, url)
+            number = card.number(card.running)
+            if found is None:
+                return 0
+            desc, address, size, archive = found
+            wanted = to_bring(card, signed_text(archive, desc, ALONG_LIST))
+            there = at_hand(card, None, wanted)
+            wanted = {n: r for n, r in wanted.items() if n not in there}
+            here = desc["release"] == card.running
+            if number < desc["follows"] or desc["build"] <= number and not (here and missing_parts(card, desc)):
+                return 0
+            whole = card.data/FOLDER/f"{desc['build']}{SUFFIX}"
+            if not whole.is_file():
+                missing = need(card, desc, archive, size) - shutil.disk_usage(card.data).free
+                u.require(missing <= 0, "the card is full")
+                whole = download(card, desc, address, size)
+            room = shutil.disk_usage(card.data).free - need(card, desc, archive, 0)
             looks = {n: r for n, r in sorted(wanted.items()) if PACKAGE.fullmatch(n)}
             for name, (more, _) in list(looks.items()):  # Fetched, then put in its place.
                 if 2*more > room:
@@ -344,19 +452,22 @@ def get(card, url):
                     room -= 2*more
             fetch(card, address, looks)
         try:
-            whole = read_update(path, card.trust())[0] == desc
+            good = read_update(whole, card.trust())[0] == desc
         except (ValueError, KeyError, EOFError, zipfile.BadZipFile):
-            whole = False
-        if not whole:
+            good = False
+        if not good:
             raise Damaged("damaged download, try again")
-    except Stopped:
-        return None
-    except Damaged:
+        return 0
+    except Later as error:
+        print(f"bird update: {error}", flush=True)
+        return 75
+    except Damaged as error:
+        print(f"bird update: {error}", flush=True)
         u.clear(card.data/FOLDER)
-        raise
-    os.environ["BIRD_UPDATE_AGREED"] = desc["release"]  # Asked once is enough.
-    os.environ["BIRD_UPDATE_NEW"] = " ".join(new)
-    return path
+        return 1
+    except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile) as error:
+        print(f"bird update: {error}", flush=True)
+        return 1
 
 
 def tidy(card, number):

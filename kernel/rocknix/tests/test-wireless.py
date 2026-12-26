@@ -116,7 +116,8 @@ class Wireless(base.Handheld):
         self.environment.start()
         self.addCleanup(self.environment.stop)
         for name, value in (("PHONE", str(self.root/"phone")), ("CURL", shutil.which("curl")), ("PROTO", "=http"),
-                            ("AWAKE", self.root/"awake"), ("STEP", 64 << 10), ("WAIT", 0.02)):
+                            ("JOBS", self.root/"jobs"), ("STATUS", self.root/"status"),
+                            ("CHECKED", self.root/"checked"), ("STEP", 64 << 10), ("WAIT", 0.02)):
             patcher = patch.object(w, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -161,20 +162,85 @@ exit {status}
     def ranges(self, path):
         return [r for p, r, _ in Page.asked if p == path]
 
+    def job(self):
+        """What bird-scope runs behind the menu: the download, with no screen."""
+        card = self.card()
+        card.console = w.Quiet()
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            status = w.fetch_update(card)
+        self.said = output.getvalue()
+        return status
+
+    def over_wifi(self, *more):
+        """Look, download, let the job run, open Updates and install."""
+        status, shown = self.press(True, True)
+        self.assertEqual((status, (self.root/"jobs/update").exists()), (0, True), shown)
+        self.assertEqual(self.job(), 0, self.said)
+        (self.root/"jobs/update").unlink()
+        return self.press(True, *more)
+
     # ---- the whole way ----
-    def test_look_download_install_with_two_answers(self):
+    def test_look_download_and_install_later(self):
         path = self.publish()
-        status, shown = self.press(True, True)  # Look, and download and install. No third question.
-        self.assertEqual((status, self.active()), (h.RESTART, "v2"), shown)
-        self.assertEqual(self.folder(), [])
+        status, shown = self.press(True, True)  # Look, and download.
+        self.assertEqual((status, self.active(), self.folder()), (0, "v1", []), shown)
+        self.assertIn("DOWNLOAD IT?", shown[-2])
+        self.assertEqual((self.root/"jobs/update").read_text(), "v2\n")
+        self.assertEqual([p for p, _, _ in Page.asked], ["/newest"])  # Nothing is downloaded on the screen.
         self.assertEqual(self.wifi.read_text(), "on\noff\n")
-        self.assertEqual([p for p, _, _ in Page.asked], ["/newest", "/get"+path, path])
+        self.assertEqual(self.job(), 0, self.said)
+        self.assertIn(f"progress {len(self.update)} {len(self.update)}", self.said)
+        self.assertEqual(self.folder(), ["2"+h.SUFFIX])
+        self.assertEqual([p for p, _, _ in Page.asked], ["/newest", "/newest", "/get"+path, path])
         self.assertTrue(all(sent["User-Agent"] == "birdOS" for _, _, sent in Page.asked))
-        self.assertIn("LOOK FOR A NEW VERSION?", shown[0])
-        self.assertTrue(any("DOWNLOADING" in x for x in shown), shown)
-        os.environ.pop("BIRD_UPDATE_AGREED")
+        (self.root/"jobs/update").unlink()  # The runner does, after exit 0.
+        status, shown = self.press(True)  # Install.
+        self.assertEqual((status, self.active(), self.folder()), (h.RESTART, "v2", []), shown)
+        self.assertIn("INSTALL THIS UPDATE?", shown[0])
         self.assertEqual(self.press(True, False)[0], 0)  # Keep it, and don't look again.
         self.assertEqual(u.stored_builds(self.data), ["v2"])
+
+    def test_updates_while_it_downloads(self):
+        self.publish()
+        self.press(True, True)
+        put(self.root, "status", b"update\trunning\t42\n")
+        status, shown = self.press(False)
+        self.assertEqual((status, shown), (0, ["THE NEW VERSION IS DOWNLOADING / 42% / CANCEL THE DOWNLOAD? / A  YES / B  NO"]))
+        put(self.root, "status", b"update\twaiting\t42\n")
+        self.assertIn("WAITING FOR WI-FI", self.press(False)[1][0])
+        self.assertTrue((self.root/"jobs/update").exists())
+        put(self.data/w.FOLDER, "2-9.part", b"")
+        self.assertIn("THE DOWNLOAD IS CANCELLED", self.press(True)[1][-1])
+        self.assertEqual((self.folder(), (self.root/"jobs/update").exists()), ([], False))
+
+    def test_a_download_that_failed_can_be_tried_again(self):
+        self.publish()
+        self.press(True, True)
+        put(self.root, "jobs/update", b"v2\n3 0 0\n")
+        status, shown = self.press(False)
+        self.assertEqual((status, shown[0].split(" / ")[0]), (0, "THE DOWNLOAD DID NOT WORK"), shown)
+        self.assertTrue((self.root/"jobs/update").exists())
+        status, shown = self.press(True, True, True)  # Try again, look, download.
+        self.assertEqual((self.root/"jobs/update").read_text(), "v2\n", shown)
+
+    def test_nothing_is_downloaded_beside_an_unfinished_install(self):
+        self.publish()
+        self.assertEqual(self.over_wifi()[0], h.RESTART)  # v2 is in, v1 still beside it.
+        path = self.publish("v3", 3, 1)
+        Page.asked.clear()
+        self.assertEqual(self.job(), 75)
+        self.assertIn("finish the last update first", self.said)
+        self.assertEqual((Page.asked, self.folder()), ([], []))
+
+    def test_keep_leaves_a_download_alone(self):
+        self.publish()
+        self.assertEqual(self.over_wifi()[0], h.RESTART)
+        for name in ("9-500.part", "9-500.note", "9"+h.SUFFIX):
+            put(self.data/w.FOLDER, name, b"x")
+        keys = self.card().both_keys("v1")
+        u.accept_build(self.flash, self.data, keys)
+        self.assertEqual(self.folder(), ["9-500.note", "9-500.part", "9"+h.SUFFIX])
 
     def test_nothing_is_asked_of_the_network_before_a(self):
         self.publish()
@@ -183,6 +249,7 @@ exit {status}
         self.assertEqual((Page.asked, self.wifi.exists()), ([], False))
         self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), before)
         self.assertEqual(self.press(True, False)[0], 0)  # Looked, then no.
+        self.assertFalse((self.root/"jobs").exists())
         self.assertEqual([p for p, _, _ in Page.asked], ["/newest"])
         self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), before)
 
@@ -197,12 +264,6 @@ exit {status}
         self.copy("v2", 2, 1)
         self.assertEqual(self.press(True)[0], h.RESTART)
         self.assertEqual((self.active(), Page.asked), ("v2", []))
-
-    def test_an_answer_for_one_build_agrees_to_no_other(self):
-        self.copy("v2", 2, 1)
-        os.environ["BIRD_UPDATE_AGREED"] = "v3"
-        self.assertEqual(self.press(False)[0], 0)
-        self.assertEqual(self.active(), "v1")
 
     # ---- what the page may say ----
     def test_nothing_newer(self):
@@ -222,6 +283,14 @@ exit {status}
         self.assertEqual((u.inventory(self.flash), self.active()), (before, "v1"))
         self.assertEqual(self.wifi.read_text().split()[-1], "off")
         return shown
+
+    def failed(self, words, status=1):
+        before = u.inventory(self.flash)
+        self.assertEqual(self.job(), status, self.said)
+        self.assertIn(words, self.said)
+        self.assertEqual((u.inventory(self.flash), self.active()), (before, "v1"))
+        if self.wifi.exists():  # Not turned on at all when the card says no first.
+            self.assertEqual(self.wifi.read_text().split()[-1], "off")
 
     def test_a_strangers_build_is_never_fetched(self):
         self.publish(key=self.other)
@@ -263,7 +332,7 @@ exit {status}
         Page.files["/newest"] = body.getvalue()
         status, shown = self.press(True, False)
         self.assertEqual((status, self.folder()), (0, []))
-        self.assertIn("DOWNLOAD AND INSTALL?", shown[-1])
+        self.assertIn("DOWNLOAD IT?", shown[-1])
 
     def test_a_build_that_can_not_follow(self):
         self.publish("v3", 3, 2)
@@ -279,46 +348,61 @@ exit {status}
         for body in (lie[:len(real)].ljust(len(real), b"\0"), real[:-9000], real + bytes(9000), os.urandom(len(real))):
             with self.subTest(len(body)):
                 Page.files[path] = body
-                self.refused_online("damaged download", True)
+                self.failed("damaged download")
                 self.assertEqual(self.folder(), [])
         Page.files[path] = real
-        self.assertEqual(self.press(True, True)[0], h.RESTART)
+        self.assertEqual(self.over_wifi()[0], h.RESTART)
 
-    def test_a_flipped_bit_is_found_and_fetched_again(self):
-        """Only unpacking sees it. The file must not stay in the way."""
+    def test_a_flipped_bit_is_found_at_install(self):
+        """Every byte is checked again when it is used: the card may have been in a
+        computer since the download. The file must not stay in the way."""
         path = self.publish()
         real = self.update
+        self.assertEqual(self.job(), 0, self.said)
+        whole = self.data/w.FOLDER/("2"+h.SUFFIX)
         with zipfile.ZipFile(io.BytesIO(real)) as archive:
             at = archive.getinfo("runtime/"+u.SYSTEM).header_offset + 5000
-        Page.files[path] = real[:at] + bytes([real[at] ^ 1]) + real[at+1:]
-        status, shown = self.press(True, True)
+        with whole.open("r+b") as f:
+            f.seek(at)
+            f.write(bytes([real[at] ^ 1]))
+        status, shown = self.press(True)
         self.assertEqual((status, self.active()), (1, "v1"), shown)
         self.assertEqual(self.folder(), [])
         self.assertFalse((self.data/"Bird/incoming/update").exists())
-        Page.files[path] = real
-        self.assertEqual(self.press(True, True)[0], h.RESTART)
+        self.assertEqual(self.over_wifi()[0], h.RESTART)
+
+    def test_a_card_that_needs_checking_gets_nothing(self):
+        self.publish()
+        self.faults = [("cross", 1, "a", "b")]
+        with patch.object(h.card_map, "say", lambda fault: "two files on one block"):
+            self.failed("the card needs checking")
+        self.assertEqual((Page.asked, self.folder()), ([], []))
+        self.faults = []
+        self.assertEqual(self.job(), 0, self.said)
+        self.faults = [("cross", 1, "a", "b")]  # Looked over once a start.
+        self.assertEqual(self.job(), 0, self.said)
 
     # ---- the network ----
     def test_a_connection_that_breaks_goes_on(self):
         path = self.publish()
         Page.breaks = [100000, 0, 0, 250000, 1]
-        self.assertEqual(self.press(True, True)[0], h.RESTART)
+        self.assertEqual(self.job(), 0, self.said)
         self.assertEqual(self.ranges(path), [None, "bytes=100000-", "bytes=100000-", "bytes=100000-",
                                              "bytes=350000-", "bytes=350001-"])
 
     def test_a_server_that_only_starts_from_the_front(self):
         path = self.publish()
         Page.breaks, Page.ranges = [100000], False
-        self.assertEqual(self.press(True, True)[0], h.RESTART)
+        self.assertEqual(self.job(), 0, self.said)
         self.assertEqual(len(self.ranges(path)), 3)
 
     def test_a_lost_connection_keeps_what_came(self):
         path = self.publish()
         Page.breaks = [200000] + [0]*(w.TRIES-1)
-        self.refused_online("connection was lost", True)
+        self.failed("connection was lost", 75)
         self.assertEqual(len(self.folder()), 2)
         Page.asked.clear()
-        self.assertEqual(self.press(True, True)[0], h.RESTART)
+        self.assertEqual(self.job(), 0, self.said)
         self.assertEqual(self.ranges(path), ["bytes=200000-"])
 
     def test_a_busy_or_empty_server(self):
@@ -327,10 +411,12 @@ exit {status}
         self.assertEqual(self.press(True, False)[0], 0)
         Page.status = {"/newest": [503]*w.TRIES}
         self.refused_online("server has a problem")
+        Page.status = {"/newest": [503]*w.TRIES}
+        self.failed("server has a problem", 75)
         Page.status = {path: [404]}
-        self.refused_online("not there any more", True)
+        self.failed("not there any more")
         Page.status = {}
-        self.assertEqual(self.press(True, True)[0], h.RESTART)
+        self.assertEqual(self.job(), 0, self.said)
 
     def test_no_wifi(self):
         self.publish()
@@ -338,6 +424,7 @@ exit {status}
             self.phone(status=status)
             shown = self.press(True)[1]
             self.assertIn(words, shown[-1])
+            self.assertEqual(self.job(), 75 if status == 75 else 1, self.said)
         with patch.object(w, "PHONE", "/nowhere"):
             self.assertIn("this card has no wi-fi", self.press(True)[1][-1])
         self.assertEqual(Page.asked, [])
@@ -352,32 +439,21 @@ exit {status}
         Page.hang = "/newest"
         self.on_show = lambda text: self.screen.press_b() if "LOOKING" in text else None
         self.assertEqual(self.press(True)[0], 0)
-        self.assertEqual(self.folder(), [])
-        Page.hang = path
-
-        def later(text):
-            if "DOWNLOADING" in text and "%" in text:
-                self.screen.press_b()
-        self.on_show = later
-        self.assertEqual(self.press(True, True)[0], 0)
-        self.assertEqual(self.active(), "v1")
-        self.assertEqual(len(self.folder()), 2)
-        self.assertEqual(self.wifi.read_text().split()[-1], "off")
-        Page.hang, Page.asked = None, []
-        self.on_show = lambda text: None
-        self.assertEqual(self.press(True, True)[0], h.RESTART)
-        first, = self.ranges(path)
-        self.assertGreater(int(first.split("=")[1][:-1]), 0)
+        self.assertEqual((self.folder(), (self.root/"jobs").exists()), ([], False))
 
     def test_low_battery_and_a_full_card(self):
         path = self.publish()
-        put(self.root, "power/capacity", b"25\n")
-        self.refused_online("charge the battery", True)
-        put(self.root, "power/capacity", b"80\n")
         full = shutil._ntuple_diskusage(1 << 30, 1 << 30, 1 << 20)
         with patch.object(h.shutil, "disk_usage", lambda path: full):
             self.refused_online("free up")
+        with patch.object(w.shutil, "disk_usage", lambda path: full):
+            self.failed("the card is full")
         self.assertEqual((self.folder(), self.ranges(path)), ([], []))
+        self.assertEqual(self.job(), 0, self.said)
+        put(self.root, "power/capacity", b"25\n")  # Downloading is the runner's floor. Installing needs more.
+        status, shown = self.press(True)
+        self.assertEqual((status, self.active()), (1, "v1"), shown)
+        self.assertIn("charge the battery", shown[-1])
 
     def test_the_space_asked_for_is_enough(self):
         """What is free when the download starts must also do for the installer."""
@@ -390,34 +466,12 @@ exit {status}
         w.Part(self.data/w.FOLDER, 2, size).out.close()
         self.assertEqual(w.need(card, desc, archive, size), 2*unpacked + h.SPARE)
 
-    def test_a_closed_lid_stays_a_dark_screen_until_the_end(self):
-        """The lock is there while it downloads and passes to the installer."""
-        path = self.publish()
-        held = []
-
-        def look(text):
-            held.append((text, subprocess.run(["flock", "-n", self.root/"awake", "true"]).returncode))
-        self.on_show = look
-        inherited = []
-
-        def execv(python, argv):
-            inherited.extend(fd for fd in os.listdir("/proc/self/fd")
-                             if os.path.realpath(f"/proc/self/fd/{fd}") == str(self.root/"awake")
-                             and os.get_inheritable(int(fd)))
-            raise SystemExit
-        with patch.object(os, "execv", execv), contextlib.redirect_stdout(io.StringIO()):
-            self.assertRaises(SystemExit, h.run, self.card(True, True), [])
-        self.assertTrue(all(status for text, status in held if "DOWNLOADING" in text), held)
-        self.assertEqual(len(inherited), 1)
-        os.close(int(inherited[0]))
-        self.assertEqual(len(self.ranges(path)), 1)
-
     def test_a_newer_release_replaces_half_of_an_older_one(self):
         self.publish()
         Page.breaks = [200000] + [0]*(w.TRIES-1)
-        self.press(True, True)
+        self.job()
         path = self.publish("v3", 3, 1)
-        self.assertEqual(self.press(True, True)[0], h.RESTART)
+        self.assertEqual(self.over_wifi()[0], h.RESTART)
         self.assertEqual((self.active(), self.ranges(path), self.folder()), ("v3", [None], []))
 
     def test_files_of_old_builds_go_and_newer_ones_stay(self):
@@ -430,33 +484,29 @@ exit {status}
         self.press(False)
         self.assertFalse(folder.exists())
 
-    def test_new_parts_are_offered_before_the_download(self):
+    def test_new_parts_are_offered_at_install(self):
         for release, number, needs, extras, answers, held in (
                 ("v2", 2, {"books": []}, (), (), ["books"]),
                 ("v3", 3, {"books": [], "ds": []}, ("ds",), (False,), ["books"]),
                 ("v4", 4, {"arcade": [], "books": [], "ds": []}, ("arcade", "ds"), (True,), ["arcade", "books"])):
             self.publish(release, number, number-1, needs=needs, extras=extras)
-            status, shown = self.press(True, True, *answers)
+            status, shown = self.over_wifi(*answers)
             self.assertEqual(status, h.RESTART, shown)
             said = [n for n, text in enumerate(shown) if text.startswith("NEW IN THIS VERSION")]
             self.assertEqual(len(said), len(answers), shown)
             if answers:
                 self.assertIn({"v3": "Nintendo DS", "v4": "Arcade"}[release], shown[said[0]])
-                self.assertLess(said[0], next(n for n, text in enumerate(shown) if "DOWNLOADING" in text))
             self.assertEqual(sorted(p.stem for p in (self.data/"Bird/runtime"/release/"packs").iterdir()), held)
-            os.environ.pop("BIRD_UPDATE_AGREED")
-            os.environ.pop("BIRD_UPDATE_NEW")
             self.press(True, False)  # Keep it.
 
     def test_chosen_parts_come_over_wifi_too(self):
         needs = {"books": [], "ports": []}
         put(self.data, u.CHOICES, b"bird-choices 1\nbooks\n-compat32\n-ports\n")
         self.publish(needs=needs)
-        self.assertEqual(self.press(True, True)[0], h.RESTART)
-        os.environ.pop("BIRD_UPDATE_AGREED")
+        self.assertEqual(self.over_wifi()[0], h.RESTART)
         self.press(True, False)  # Keep it.
         put(self.data, u.CHOICES, b"bird-choices 1\nbooks\nports\n-compat32\n")
-        status, shown = self.press(True, True)
+        status, shown = self.over_wifi()
         self.assertEqual((status, shown[-1]), (0, "THE PARTS ARE ADDED"), shown)
         self.assertEqual(self.folder(), [])
 
@@ -491,8 +541,9 @@ exit {status}
         self.assertEqual(with_look, w.need(card, desc, archive, size))
         (self.data/"Bird/apps/other-1.birdapp").rename(self.data/"Bird/apps/linnet-1.birdapp")
         Page.asked.clear()
-        self.assertEqual(self.press(True, True)[0], h.RESTART)
+        self.assertEqual(self.job(), 0, self.said)
         self.assertEqual(self.fetched(), ["/newest", "/get"+path, path, "/get/linnet-2.birdapp"])
+        self.assertEqual(self.press(True)[0], h.RESTART)
         self.assertTrue(self.has_look())
         self.assertFalse((self.data/"Bird/apps/jay-2.birdapp").exists())
         self.assertEqual(self.folder(), [])
@@ -509,16 +560,15 @@ exit {status}
                 for tree in (self.flash, self.data):
                     shutil.rmtree(tree)
                     shutil.copytree(saved/tree.name, tree)
-                os.environ.pop("BIRD_UPDATE_AGREED", None)
                 Page.files["/get/linnet-2.birdapp"] = body
                 if body is None:
                     del Page.files["/get/linnet-2.birdapp"]
                 Page.status = {"/get/linnet-2.birdapp": status}
-                status, shown = self.press(True, True)
+                self.assertEqual(self.job(), 0, self.said)
+                status, shown = self.press(True)
                 self.assertEqual((status, self.active(), self.has_look()), (h.RESTART, "v2", False), shown)
                 self.assertEqual(self.folder(), [])
         # Later: only the look, never the file again. It was fetched for this build, which is the newest.
-        os.environ.pop("BIRD_UPDATE_AGREED")
         Page.files["/get/linnet-2.birdapp"], Page.status = good, {}
         Page.asked.clear()
         status, shown = self.press(True, True, False)  # Keep it, look, but not now.
@@ -541,14 +591,14 @@ exit {status}
                 for tree in (self.flash, self.data):
                     shutil.copytree(tree, saved/tree.name)
                 Page.asked.clear()
-                os.environ.pop("BIRD_UPDATE_AGREED", None)
                 need = w.need(card, desc, archive, size)
 
                 def usage(path):
                     here = any(p.name.endswith(h.SUFFIX) for p in self.folder_paths())
                     return types.SimpleNamespace(free=need - size*here + more)
                 with patch.object(shutil, "disk_usage", usage):
-                    status, shown = self.press(True, True)
+                    self.assertEqual(self.job(), 0, self.said)
+                    status, shown = self.press(True)
                 self.assertEqual((status, self.active(), self.has_look()), (h.RESTART, "v2", comes), shown)
                 self.assertEqual("/get/linnet-2.birdapp" in self.fetched(), comes)
                 for tree in (self.flash, self.data):
@@ -564,15 +614,20 @@ exit {status}
         for name in ("jay", "linnet"):
             put(self.data/"Bird", f"apps/{name}-1.birdapp", b"old")
         Page.status = {f"/get/{name}-2.birdapp": [503]*99 for name in ("jay", "linnet")}
-        self.assertEqual(self.press(True, True)[0], h.RESTART)
+        self.assertEqual(self.job(), 0, self.said)
         self.assertEqual(len([p for p in self.fetched() if p.endswith(".birdapp")]), 1)
 
     def test_b_while_a_look_comes_goes_on_without_it(self):
+        """A card that has the new build already asks for its look on the screen."""
         self.with_looks()
+        Page.files["/get/linnet-2.birdapp"], good = b"", Page.files["/get/linnet-2.birdapp"]
+        self.assertEqual(self.over_wifi()[0], h.RESTART)
+        self.press(True, False)  # Keep it.
+        Page.files["/get/linnet-2.birdapp"] = good
         Page.hang = "/get/linnet-2.birdapp"
         self.on_show = lambda text: "GETTING THE NEW" in text and self.screen.press_b()
         status, shown = self.press(True, True)
-        self.assertEqual((status, self.active(), self.has_look()), (h.RESTART, "v2", False), shown)
+        self.assertEqual(self.has_look(), False, shown)
         self.assertEqual(self.wifi.read_text().split()[-1], "off")
 
     # ---- the power ----
@@ -580,7 +635,7 @@ exit {status}
         """After a cut the part can hold rubbish behind the noted byte."""
         path = self.publish()
         Page.breaks = [300000] + [0]*(w.TRIES-1)
-        self.press(True, True)
+        self.job()
         part, = (self.data/w.FOLDER).glob("*.part")
         note, = (self.data/w.FOLDER).glob("*.note")
         self.assertEqual(part.stat().st_size, len(self.update))  # Every block marked used from the start.
@@ -590,7 +645,7 @@ exit {status}
             f.seek(131072)
             f.write(os.urandom(168928))
         Page.asked.clear()
-        self.assertEqual(self.press(True, True)[0], h.RESTART)
+        self.assertEqual(self.job(), 0, self.said)
         self.assertEqual(self.ranges(path), ["bytes=131072-"])
         for torn in (b"", b"0000", b"999999999999\n", b"\0"*13):
             shutil.rmtree(self.data/w.FOLDER, ignore_errors=True)
@@ -600,8 +655,8 @@ exit {status}
             fresh.out.close()
             self.assertEqual(fresh.done, 0)
 
-    def test_the_program_ends_at_any_step(self):
-        """Die at each change to the card, then press A again until it is in."""
+    def test_the_job_ends_at_any_step(self):
+        """Killed at each change to the card, as a game start does, and run again."""
         self.publish()
         saved = self.root/"saved"
         for tree in (self.flash, self.data):
@@ -612,6 +667,7 @@ exit {status}
                 for tree in (self.flash, self.data):
                     shutil.rmtree(tree)
                     shutil.copytree(saved/tree.name, tree)
+                (self.root/"checked").unlink(missing_ok=True)
                 child = multiprocessing.get_context("fork").Process(target=self.die_at, args=(operation, nth))
                 child.start()
                 child.join()
@@ -621,11 +677,11 @@ exit {status}
                 total += 1
                 with self.subTest(operation=operation, nth=nth):
                     self.assertEqual(self.active(), "v1")
-                    self.assertIsNotNone(self.again())
-        self.assertGreater(total, 15)
+                    self.assertEqual(self.job(), 0, self.said)
+                    self.assertEqual((self.data/w.FOLDER/("2"+h.SUFFIX)).read_bytes(), self.update)
+        self.assertGreater(total, 10)
 
     def die_at(self, operation, nth):
-        """Only the download: from the hand-over on it is test-handheld.py's."""
         owner = Path if operation in ("mkdir", "unlink") else os
         original, calls = getattr(owner, operation), 0
 
@@ -636,23 +692,8 @@ exit {status}
             if calls == nth:
                 os._exit(91)
             return result
-        with patch.object(owner, operation, die), patch.object(os, "execv", side_effect=lambda *a: os._exit(0)):
-            h.run(self.card(True, True), [])
-        os._exit(92)
-
-    def again(self):
-        handed = []
-
-        def execv(python, argv):
-            handed.append(argv)
-            raise SystemExit
-        console = self.card(True, True)
-        with patch.object(os, "execv", execv), contextlib.redirect_stdout(io.StringIO()):
-            with contextlib.suppress(SystemExit):
-                h.run(console, [])
-        self.assertTrue(handed, console.console.shown)
-        self.assertEqual(Path(handed[0][4]).read_bytes(), self.update)
-        return handed
+        with patch.object(owner, operation, die):
+            os._exit(0 if self.job() == 0 else 92)
 
 
 class Release(unittest.TestCase):
