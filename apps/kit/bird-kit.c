@@ -472,6 +472,8 @@ static void *watched_data;
 static struct input_event queue[64];
 static int queued, queue_at, queue_source;
 static struct kit_event pending[8];     /* one input event can mean several */
+static bool stamped;
+static int64_t menu_at;
 static int pendings;
 
 static struct kit_event (*outer_wait)(int, void *);
@@ -484,6 +486,11 @@ void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
     outer_wait = wait;
     outer_data = data;
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+}
+
+int64_t kit_menu_at(void)
+{
+    return menu_at;
 }
 
 int64_t kit_now(void)
@@ -583,6 +590,10 @@ bool kit_open_on(int fd, int flags)
     if (map == MAP_FAILED)
         return false;
     pad = open_pad();
+    /* Presses stamped by the clock of kit_now (kit_menu_at). At once: changing it
+     * drops what already waits. */
+    int clock = CLOCK_BOOTTIME;
+    stamped = pad >= 0 && !ioctl(pad, EVIOCSCLOCKID, &clock);
     if (pad < 0) {
         munmap(map, sizeof(canvas));
         return false;
@@ -842,6 +853,9 @@ static void pad_event(const struct input_event *e)
         return;
     else if (e->type == EV_KEY && e->value != 2) {
         int button = kit_button_of(e->code);
+        if (button == KIT_MENU && e->value)
+            menu_at = stamped && !queue_source ?
+                      (int64_t)e->input_event_sec * 1000 + e->input_event_usec / 1000 : kit_now();
         if (button)
             set_button(button, e->value);
     } else if (e->type == EV_ABS) {
