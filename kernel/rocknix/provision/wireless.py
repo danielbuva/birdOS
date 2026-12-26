@@ -1,6 +1,6 @@
 """Get the newest update over Wi-Fi (docs/ONE_BUILD_UPDATE.md#over-wi-fi).
 
-Only for a person who pressed A in Manage > Software > Updates, and only in a
+Only for a person who pressed A in Settings > System > Software update, and only in a
 build that names a place to look, update/newest. Nothing here decides what may
 be installed: it brings the same signed file that a person could copy to the
 card, and handheld.py goes on with that.

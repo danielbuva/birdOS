@@ -160,7 +160,7 @@ join() {
 }
 
 # The fallback where the radio cannot host: both on one network, the one saved
-# under Manage > Network > Wi-Fi (a router or a phone's hotspot).
+# under Settings > Network > Wi-Fi (a router or a phone's hotspot).
 lan() {
 	local here
 	mkdir -p "$RUN" || return 1

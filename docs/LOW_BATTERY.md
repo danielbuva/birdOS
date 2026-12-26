@@ -31,7 +31,7 @@ levels are guesses until then.
 
 | | In play | Lid closed |
 | --- | --- | --- |
-| Warning | The light turns red at 35% (Manage > Hardware > Battery > RED LIGHT AT). Nothing on the screen in a game. The menu shows the percent | None |
+| Warning | The light turns red at 35% (Settings > Power & sleep > RED LIGHT AT). Nothing on the screen in a game. The menu shows the percent | None |
 | Saving | RetroArch writes changed battery saves [every 10 s](IDLE_MEMORY.md) | The game is frozen. After OFF AFTER (15 minutes) it is saved and the handheld is off |
 | At the end | The power goes, as if the battery were pulled | The same, if it comes before OFF AFTER ends |
 

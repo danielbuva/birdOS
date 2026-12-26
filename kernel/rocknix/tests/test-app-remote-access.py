@@ -8,6 +8,7 @@ import shutil
 import signal
 import socket
 import subprocess
+from host_wait import process_read, process_wait
 import sys
 import tempfile
 import time
@@ -107,12 +108,12 @@ class Server:
     def __init__(self, program):
         self.process = subprocess.Popen([program, "serve", "127.0.0.1"], env=ENV, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, text=True)
-        line = self.process.stdout.readline().rstrip("\n").split("\t")
+        line = process_read(self.process, self.process.stdout.readline, "remote-access server ready").rstrip("\n").split("\t")
         check("ready", line[0] == "ready" and len(line) == 3)
         self.password, self.fingerprint = line[1:]
 
     def line(self):
-        return self.process.stdout.readline().rstrip("\n")
+        return process_read(self.process, self.process.stdout.readline, "remote-access server notification").rstrip("\n")
 
     def end(self):
         self.process.stdin.close()
@@ -292,7 +293,7 @@ try:
     until("and then it opens", lambda: listening(PORT))
     time.sleep(0.3)
     app.process.kill()
-    app.process.wait()
+    process_wait(app.process, "killed remote-access screen exit")
     until("a screen ended by force takes the server with it", lambda: not listening(PORT))
     app.end(0)
 

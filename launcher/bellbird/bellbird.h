@@ -151,7 +151,14 @@ static void bb_plain(int x, int y, const char *text, u32 colour, int limit) {
     volatile u8 *display = fb;
     if (limit < 12) return;
     fb = (volatile u8 *)bb_back;
-    draw_text_limited(x, y - 7, text, 2, colour, (u32)limit / 12U);
+    u32 fits = (u32)limit / 12U;
+    if (string_length(text) > fits && fits >= 3U) {
+        u32 prefix = fits - 3U;
+        if (prefix && (u8)text[prefix - 1U] > menu_glyphs[0] &&
+            (u8)text[prefix - 1U] < 0x20U) prefix--;
+        draw_text_limited(x, y - 7, text, 2, colour, prefix);
+        draw_text(x + (int)prefix * 12, y - 7, "...", 2, colour);
+    } else draw_text_limited(x, y - 7, text, 2, colour, fits);
     fb = display;
 }
 

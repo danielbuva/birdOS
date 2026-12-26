@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// One Menu press, from the button down to the screen or request it leaves.
+/// Times are whole milliseconds. A request ends at the program that receives it.
+namespace button
+
+@derive(Eq, Copy)
+pub enum Page { Browse, Picture, Panel, Recent, Game, Opening, Overlay, Cards, App, Video }
+
+@derive(Eq, Copy)
+pub enum Press { Up, Alone, Prepared, Used }
+
+@derive(Eq, Copy)
+pub enum Key {
+    Menu, Release, Other, VolumeUp, VolumeDown, A, B, X, Y, L1, R1, L2, R2,
+    L3, R3, Left, Right, Up, Down, Select, SelectUp, Start, StartUp,
+    Opened, WriteWord, ReadAgain, Timeout,
+}
+
+@derive(Eq, Copy)
+pub enum Request {
+    None, KitTap, Brighter, Dimmer, Menu, Guide, Clip, ZoomIn, ZoomOut,
+    PanLeft, PanRight, PanUp, PanDown, Load, Save, Rewind, Fast, Pause, Stick,
+    QuitHotkey, Exit, Recovery, Switch, VideoDarker, VideoLighter,
+    LessContrast, MoreContrast, LessColor, MoreColor,
+}
+
+@derive(Copy)
+pub struct State {
+    pub page: Page = .Browse,
+    pub press: Press = .Up,
+    pub down: u64 = 0,
+    pub until: u64 = 0,
+    pub request: Request = .None,
+    /// The trial file, the launcher list and the other games bird-scope can offer.
+    pub trial: bool = false,
+    pub kids: bool = false,
+    pub from_recent: bool = false,
+    pub recent_loaded: bool = true,
+    pub recent_shown: bool = true,
+    pub others: u64 = 0,
+    /// The game here has either RetroArch's usual H700 profile or the kiosk.
+    pub retro: bool = true,
+    pub recording: bool = false,
+    pub clip_at_press: bool = false,
+    pub select_down: bool = false,
+    pub start_down: bool = false,
+    pub kit_key_down: bool = false,
+    pub exit_sent: bool = false,
+    pub recovery_sent: bool = false,
+    /// An early second press can leave a time for the menu to read once.
+    pub writing: bool = false,
+    pub word: bool = false,
+    pub written: u64 = 0,
+    pub opened: u64 = 0,
+    /// A single switch helper per hold. Slot zero is the running game.
+    pub latched: bool = false,
+    pub choosing: bool = false,
+    pub slot: u64 = 0,
+    pub stop_at: u64 = 0,
+}
+
+fn offers(s: State) -> bool { s.trial && !s.kids && s.recent_shown && s.others > 0 }
+
+fn read_word(s: State, now: u64) -> State {
+    let t = s
+    if s.word && now >= s.written && now - s.written <= 2000 && offers(s) {
+        t.page = .Cards
+        t.slot = 1
+    }
+    t.word = false
+    t
+}
+
+fn down(s: State, now: u64) -> State {
+    let t = s
+    t.down = now
+    t.press = .Alone
+    match s.page {
+        .Picture => {
+            t.page = .Browse
+            t.press = .Up
+        },
+        .Browse | .Recent => {
+            t.from_recent = s.page == .Recent
+            t.press = .Prepared
+            t.until = now + 400
+        },
+        .Game | .Opening => {
+            t.clip_at_press = s.recording
+            if s.select_down || s.start_down { t.press = .Used }
+            else if s.trial && now < s.until {
+                t.writing = true
+                t.press = .Used
+            }
+            t.until = 0
+        },
+        .App | .Overlay | .Cards => {
+            if s.kit_key_down || s.select_down || s.start_down { t.press = .Used }
+        },
+        _ => {},
+    }
+    t
+}
+
+fn release(s: State, now: u64) -> State {
+    let t = s
+    t.press = .Up
+    t.latched = false
+    if s.choosing {
+        t.choosing = false
+        if s.slot != 0 && now < s.stop_at { t.request = .Switch }
+    }
+    if s.press == .Used || s.press == .Up || now - s.down > 500 { return t }
+    match s.page {
+        .Browse | .Recent => { t.page = .Panel },
+        .Panel => {
+            t.page = if s.from_recent { Page.Recent }
+            else if s.trial && !s.kids && s.down <= s.until && (!s.recent_loaded || s.recent_shown) {
+                Page.Recent
+            } else { Page.Browse }
+        },
+        .Game | .Opening => {
+            t.request = .Menu
+            t.page = .Opening
+            t.until = now + 350
+        },
+        .Overlay => {
+            if s.down < s.opened + 300 && offers(s) {
+                t.page = .Cards
+                t.slot = 1
+            } else { t.page = .Game }
+        },
+        .Cards => { t.page = .Game },
+        .App => { t.request = .KitTap },
+        _ => {},
+    }
+    t
+}
+
+/// The usual pad. These are requests, including RetroArch's own hotkeys.
+/// For a kiosk game the guide, the clip and the D-pad as a stick still belong to bird-fixed-controls.
+fn game_key(s: State, k: Key) -> Request {
+    if k == .Y { return .Guide }
+    if k == .B && s.clip_at_press { return .Clip }
+    if k == .X { return .Stick }
+    if !s.retro { return .None }
+    match k {
+        .R3 => .ZoomIn, .L3 => .ZoomOut,
+        .Left => .PanLeft, .Right => .PanRight, .Up => .PanUp, .Down => .PanDown,
+        .L1 => .Load, .R1 => .Save, .L2 => .Rewind, .R2 => .Fast,
+        .A => .Pause,
+        .Start => .QuitHotkey,
+        _ => .None,
+    }
+}
+
+fn video_key(k: Key) -> Request {
+    match k {
+        .L1 => .VideoDarker, .R1 => .VideoLighter,
+        .Left => .LessContrast, .Right => .MoreContrast,
+        .Down => .LessColor, .Up => .MoreColor,
+        _ => .None,
+    }
+}
+
+fn pair(s: State) -> State {
+    let t = s
+    if !s.select_down || !s.start_down {
+        t.exit_sent = false
+        t.recovery_sent = false
+    } else if s.press != .Up && !s.recovery_sent {
+        t.recovery_sent = true
+        t.exit_sent = true
+        t.request = .Recovery
+    } else if !s.exit_sent {
+        t.exit_sent = true
+        t.request = .Exit
+    }
+    t
+}
+
+pub fn step(s: State, k: Key, now: u64) -> State {
+    let t = s
+    t.request = .None
+    if k == .WriteWord && s.writing {
+        t.writing = false
+        t.word = true
+        t.written = now
+        return t
+    }
+    if k == .Opened && s.page == .Opening {
+        t.page = .Overlay
+        t.opened = now
+        return read_word(t, now)
+    }
+    if k == .ReadAgain && s.page == .Overlay && now >= s.opened + 300 {
+        return read_word(t, now)
+    }
+    if k == .Timeout {
+        if now >= s.stop_at { t.choosing = false }
+        return t
+    }
+    if k == .Menu { t = down(t, now) }
+    else if k == .Release { t = release(t, now) }
+    else if k == .SelectUp { t.select_down = false }
+    else if k == .StartUp { t.start_down = false }
+    else {
+        if k == .Select { t.select_down = true }
+        if k == .Start { t.start_down = true }
+        if s.press != .Up {
+            t.press = .Used
+            if k == .VolumeUp { t.request = .Brighter }
+            else if k == .VolumeDown { t.request = .Dimmer }
+            else if s.page == .Video { t.request = video_key(k) }
+            else if s.page == .Game || s.page == .Opening {
+                t.request = game_key(s, k)
+                if k == .Select && !s.start_down {
+                    if !s.latched {
+                        t.latched = true
+                        if offers(s) {
+                            t.choosing = true
+                            t.slot = 1
+                            t.stop_at = now + 10000
+                        }
+                    } else if s.choosing { t.slot = (s.slot + 1) % (s.others + 1) }
+                }
+                if k == .B || k == .Start { t.choosing = false }
+            }
+        }
+        if k == .B && s.page == .Panel {
+            t.page = if s.from_recent { Page.Recent } else { Page.Browse }
+        }
+        if k == .B && (s.page == .Overlay || s.page == .Cards) { t.page = .Game }
+        if s.page == .Cards {
+            if k == .Right && s.slot < s.others { t.slot += 1 }
+            if k == .Left && s.slot > 1 { t.slot -= 1 }
+            if k == .A { t.request = .Switch }
+        }
+    }
+    if s.page == .Game || s.page == .Opening { return pair(t) }
+    t
+}

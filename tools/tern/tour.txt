@@ -41,7 +41,6 @@
 900 p 14-manage
 300 d
 300 d
-300 d
 600 a
 900 p 15-appearance
 600 a

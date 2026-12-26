@@ -771,7 +771,7 @@ def renew_looks(card, files):
         card.console.tell(*NOT_ALL, why, "", "OPEN UPDATES TO TRY AGAIN")
         return
     os.sync()
-    card.console.tell("THE NEW VERSIONS ARE ADDED", "", "CHOOSE A THEME UNDER", "MANAGE > APPEARANCE > THEMES")
+    card.console.tell("THE NEW VERSIONS ARE ADDED", "", "CHOOSE A THEME UNDER", "SETTINGS > APPEARANCE > THEMES")
 
 
 def offer(card):

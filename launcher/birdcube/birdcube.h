@@ -718,10 +718,23 @@ static void cube_list(u32 root, float come, float gather, u32 under) {
     }
     {
         /* The name of the screen, as big as fits. */
-        int cell = cube_dot_width(place, 6) <= 600 ? 6 : cube_dot_width(place, 4) <= 600 ? 4 : 3;
-        int width = cube_dot_width(place, cell);
+        int letters = (int)string_length(place);
+        int cell = letters * 36 - 6 <= 600 ? 6 : letters * 24 - 4 <= 600 ? 4 : 3;
+        int width = letters * 6 * cell - cell;
+        u32 room = (u32)(600 / (6 * cell));
+        char clipped[34];
+        if (letters > (int)room) {
+            u32 prefix = room - 3U;
+            /* A pending wide-language glyph takes two cells. */
+            if (menu_glyphs && (u8)place[prefix - 1U] > menu_glyphs[0] &&
+                (u8)place[prefix - 1U] < 0x20U) prefix--;
+            for (u32 i = 0; i < prefix; ++i) clipped[i] = place[i];
+            clipped[prefix] = clipped[prefix + 1U] = clipped[prefix + 2U] = '.';
+            clipped[prefix + 3U] = 0;
+            place = clipped;
+        }
         cube_dot_text(width < 600 ? 360 - width / 2 : 60, 56, place, cell, tone, 256U,
-                      (u32)(600 / (6 * cell)), fly);
+                      room, fly);
     }
     if (!count && view != VIEW_SEARCH) {
         (void)cube_text(&cube_mid, 300, 220, menu_word[WORD_LOADING], 0xd0d0dcU, fade, 300);

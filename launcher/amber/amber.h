@@ -1025,6 +1025,7 @@ static void am_list(void) {
     }
     if (selection >= first && selection < first + AM_ROWS && selection < count) {
         int y = AM_ROW_Y + (int)(selection - first) * AM_ROW_STEP;
+        look_chosen(y, y + AM_ROW_H);
         if (y - 6 < am_bottom && y + AM_ROW_STEP + 6 > am_top)
             am_row(y, item_on_row(selection), 1, view == VIEW_MENU && row_is_muted(selection));
     }

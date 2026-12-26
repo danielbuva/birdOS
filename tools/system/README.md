@@ -95,6 +95,8 @@ driver, after the list in [mesa-start.txt](mesa-start.txt). See
 the driver [built from counts of real drawing](../../docs/MESA_COUNTED.md), `mesa_counted` in compose.sh.
 [mesa-few-builtins.patch](mesa-few-builtins.patch), [mesa-few-configs.patch](mesa-few-configs.patch) and [mesa-few-steps.patch](mesa-few-steps.patch) are off too, in no build:
 less work before [the first new shader and the first window](../../docs/MESA_FIRST.md), `mesa_few` in compose.sh.
+[mesa-ready.patch](mesa-ready.patch) is off too: the driver can read programs that were [compiled with the build](../../docs/MESA_FIRST.md#compiled-with-the-build),
+`mesa_ready` in compose.sh. [n64-programs](n64-programs) lists those of Nintendo 64 games.
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
 GUID. Upstream walks the whole list twice for each line of the controller
@@ -827,7 +829,7 @@ goes to sleep, `bird-fixed-controls` also reads it once, 10 s after it starts,
 and sends a shut lid on as a close. Host-tested only.
 
 The power light is green, and red at or below a level: 35%, or the choice in
-Manage > Hardware > Battery > RED LIGHT AT (`Bird/state/low-light`). The charge
+Settings > Power & sleep > RED LIGHT AT (`Bird/state/low-light`). The charge
 alone decides, on the cable or off it, with one percent of slack on the way
 back to green. It is steady, as on the Game Boy Advance SP. Until the charging
 thread of 2026-12-24 it flashed red three times every 40 s at 41% and below.

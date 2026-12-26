@@ -90,18 +90,18 @@ static void ordinary_controls(const char *mode) {
         set_favorite(0, 1);
         if (save_favorites()) sys_exit(5);
         controls_screen();
-        press_control(MENU_NODE_MANAGE_HARDWARE_DISPLAY_DIMMING);
-        press_control(MENU_NODE_MANAGE_HARDWARE_BATTERY_POWER);
+        press_control(MENU_NODE_MANAGE_SCREEN_DIMMING);
+        press_control(MENU_NODE_MANAGE_GAMES_POWER);
     } else if (string_equal(mode, "controls-clear")) {
         if (favorite_count != 1 || !is_favorite(0) || menu_dim_allowed() ||
             read_power_mode() != 1U) sys_exit(5);
         set_favorite(0, 0);
         if (save_favorites()) sys_exit(5);
         controls_screen();
-        press_control(MENU_NODE_MANAGE_HARDWARE_DISPLAY_DIMMING);
-        press_control(MENU_NODE_MANAGE_HARDWARE_BATTERY_POWER); /* performance -> saver */
+        press_control(MENU_NODE_MANAGE_SCREEN_DIMMING);
+        press_control(MENU_NODE_MANAGE_GAMES_POWER); /* performance -> saver */
         if (read_power_mode() != 2U) sys_exit(5);
-        press_control(MENU_NODE_MANAGE_HARDWARE_BATTERY_POWER); /* saver -> balanced: real unlink */
+        press_control(MENU_NODE_MANAGE_GAMES_POWER); /* saver -> balanced: real unlink */
     } else if (string_equal(mode, "controls-balanced")) {
         /* Already balanced: acknowledge the desired state without cycling
          * to performance. This is a read-only test-driver no-op, not a

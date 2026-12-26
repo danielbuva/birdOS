@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -B
-"""Manage > Storage > Backup."""
+"""Settings > System > Storage > Backup."""
 import os
 import sys
 

@@ -666,7 +666,7 @@ static int ask(const char *path)
             bool again = seal.wrong >= 5;
             seal.wrong = 0;
             if (!new_code()) {
-                kit_message(form.title, "The page couldn't start.");
+                kit_message(form.title, "The web page couldn't start.");
                 break;
             }
             for (int i = 0; i < HTTP_CONNS + 1; i++)
