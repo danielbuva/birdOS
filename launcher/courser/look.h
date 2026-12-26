@@ -5,6 +5,7 @@
 #define LOOK_NAME "courser"
 #define LOOK_CODE "courser/courser.h"
 #define LOOK_HOME_CAP 9U /* more are a page on */
+#define LOOK_HOME_DEFAULT HOME_STYLE_SYSTEMS /* a line for each console */
 #define LOOK_OWNS_LEFT_RIGHT 1
 #define LOOK_PICTURES 1
 #define LOOK_MOVES 1

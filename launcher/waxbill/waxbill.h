@@ -167,6 +167,8 @@ static int wx_line(u32 size, int x, int y, const char *text, int room, u32 colou
     int dots = wx_width(size, "...", 3U);
     u32 tail = length < 9U ? length / 3U : 9U;
     int end = wx_width(size, text + length - tail, tail);
+    /* A narrow place keeps a shorter end, so that the words stay inside it. */
+    while (tail && end > (room - dots) / 2) tail--, end = wx_width(size, text + length - tail, tail);
     u32 head = 0U;
     int width = 0;
     while (head + tail < length) {
@@ -409,21 +411,65 @@ static u32 wx_icon_of(u32 item) {
 
 static int wx_home(void) { return view == VIEW_MENU && !menu_page; }
 
+/* A game's cover where its icon would be, on the flat paper. */
+#define COVER_PIX 96U
+#define COVER_SLOTS 8U
+#define COVER_CORNER 16
+#define COVER_BACK WX_PAPER
+#include "../bird-covers.h"
+
+#define WX_NAME 140 /* the room for a name under an icon */
+
+static void wx_cover(int x, int y, u32 item, const u32 *pixel) {
+    struct wx_op *op = wx_new();
+    *op = (struct wx_op){(const char *)pixel, (u32)cover_key(item), 0, (short)x, (short)y,
+                         COVER_PIX, COVER_PIX, 0, WX_PIXELS, 0};
+}
+
+/* A name under an icon: what doesn't fit goes from its end. 1: it was cut. */
+static int wx_under(u32 size, int middle, const char *text, int room, u32 colour) {
+    u32 length = (u32)string_length(text), head = length;
+    u32 drawn = wx_has(size, text);
+    int dots = 0;
+    if (wx_width(drawn, text, length) > room) {
+        dots = wx_width(drawn, "...", 3U);
+        while (head && wx_width(drawn, text, head) + dots > room) head--;
+        while (head && text[head - 1U] == ' ') head--;
+    }
+    int wide = wx_width(drawn, text, head), x = middle - (wide + dots) / 2;
+    (void)wx_put(drawn, x, 266, text, head, colour, WX_PAPER);
+    if (dots) (void)wx_put(drawn, x + wide, 266, "...", 3U, colour, WX_PAPER);
+    return dots != 0;
+}
+
 /* Home: four icons to a page, and a dot for each page. */
 static void wx_grid(void) {
     u32 count = current_count(), first, pages;
     if (selection >= count) return;
     first = selection / WX_PAGE * WX_PAGE;
     pages = (count + WX_PAGE - 1U) / WX_PAGE;
+    /* One size for the row: the smaller one once any name on it is long. */
+    u32 size = WX_M;
+    for (u32 i = 0U; i < WX_PAGE && first + i < count; i++) {
+        const char *name = item_name(item_on_row(first + i));
+        if (name && (int)wx_length(WX_M, name) > WX_NAME) size = WX_S;
+    }
     for (u32 i = 0U; i < WX_PAGE && first + i < count; i++) {
         u32 row = first + i, item = item_on_row(row);
         int middle = 138 + (int)i * 148, lit = row == selection;
         const char *name = item_name(item);
         int up = lit ? wx_rise[wx_frames_left] : 0;
-        wx_icon(middle - WX_ICON / 2, 144 - up, wx_icon_of(item), lit);
-        if (name)
-            wx_middle(WX_M, middle - 70, 266, 140, name,
-                      row_is_muted(row) ? WX_GREY : lit ? WX_INK : WX_PLUM, WX_PAPER);
+        const u32 *cover = cover_of(item);
+        if (cover)
+            wx_cover(middle - (int)COVER_PIX / 2, 144 - up + (WX_ICON - (int)COVER_PIX) / 2, item,
+                     cover);
+        else
+            wx_icon(middle - WX_ICON / 2, 144 - up, wx_icon_of(item), lit);
+        if (name &&
+            wx_under(size, middle, name, WX_NAME,
+                     row_is_muted(row) ? WX_GREY : lit ? WX_INK : WX_PLUM) && lit)
+            /* The chosen one's whole name, on the line below. */
+            wx_middle(WX_M, 24, 304, WX_W - 48, name, WX_INK, WX_PAPER);
     }
     for (u32 i = 0U; pages > 1U && i < pages; i++)
         wx_box(WX_W / 2 - (int)pages * 8 + (int)i * 16 + 4, 344, 8, 8, 4,
@@ -753,6 +799,7 @@ static void look_input(void) {}
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
     timeout_ms = look_hold_timeout(now, timeout_ms);
+    if (wx_drawn && cover_due()) return 0U;
     if (!wx_frames_left) return timeout_ms;
     wait = wx_next_ms > now ? wx_next_ms - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
@@ -761,6 +808,11 @@ static u64 look_poll_timeout(u64 timeout_ms) {
 static void look_service(void) {
     u64 now = boot_ms();
     (void)look_hold_over(now);
+    if (wx_drawn && cover_due()) { /* the presses are handled: one cover */
+        cover_read();
+        if (look_screen()) wx_frame();
+        return;
+    }
     if (!wx_frames_left || now < wx_next_ms) return;
     if (menu_dim_level || saver) {
         wx_frames_left = 0;

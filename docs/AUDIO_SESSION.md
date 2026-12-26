@@ -32,6 +32,7 @@ build time.
 | Follow a TV | An attached TV outranks the codec; unplugged, the codec returns. The connector decides ([HDMI](HDMI.md#sound)) |
 | Connect streams | Named target or default, moved when either changes |
 | Close idle devices | Five seconds after the last sound, as WirePlumber did |
+| Hold its place in a busy game | The server's main thread runs at round-robin 5 while a Pulse program plays ([why](SCHEDULING.md#sound-under-load)) |
 
 It works from events and has no periodic wakeup. Node names match
 WirePlumber's, so `bird-volume.sh`, `bird-gain` and `bird-standby` need no

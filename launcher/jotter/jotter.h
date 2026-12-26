@@ -200,7 +200,7 @@ static void jot_title_bar(u32 root, u32 level) {
         right -= 6;
     }
     right = draw_bar_marks(jot_mark_fill, right * 2, 8, JOT_PAPER) / 2;
-    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) right -= 4;
+    if (menu_marks & (MARK_SHOWN)) right -= 4;
     length = append_number(text, 0U, now.month);
     text[length++] = '/';
     length = append_number(text, length, now.day);

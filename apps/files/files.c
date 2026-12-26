@@ -66,7 +66,8 @@ static void trouble(const char *path, const char *why)
 
 static const char *reason(int error)
 {
-    return error == ENOSPC ? "the card is full" : error == ENOENT ? "it's gone" : error == EROFS ? "the card can't be written" : "it didn't work";
+    return error == ENOSPC ? "the card is full" : error == ENOENT ? "it's gone" : error == EROFS ? "the card can't be written"
+         : error == EBUSY ? "the last game is still being saved" : "it didn't work";
 }
 
 static void flush(void)
@@ -79,6 +80,7 @@ static void flush(void)
         else {
             trouble(batch[i].path, batch[i].result == FILES_FULL ? "the card is full" : batch[i].result == FILES_CHANGED ? "there is one already"
                                    : batch[i].result == FILES_BAD_NAME ? "the name doesn't work there"
+                                   : batch[i].result == FILES_PSP ? "the files of a PSP save belong together. Delete the old save here first"
                                    : batch[i].result == FILES_BUSY ? "the last game is still being saved" : "it didn't work");
             files_drop(&files, batch[i].stage);
         }
@@ -282,7 +284,7 @@ static void job_remove(char **paths, int count)
         step(paths[i], true);
         if (!files_may_change(paths[i]))
             trouble(paths[i], "it has to stay");
-        else if (files_remove(files.root, paths[i]))
+        else if (files_delete(files.root, paths[i]))
             trouble(paths[i], reason(errno));
         else
             written++;
@@ -296,11 +298,11 @@ static void job_again(const char *kept)
     struct files_seen seen = {0};
     char path[FILES_PATH];
     const char *end = strstr(kept, ".bird-"), *leaf;
-    if (!files_may_change(kept) || !files_is_save(kept) || !end || end[6 + strspn(end + 6, "0123456789")]) {
+    snprintf(path, sizeof(path), "%.*s", end ? (int)(end - kept) : 0, kept);
+    if (!files_may_change(kept) || !files_keeps_old(path) || !end || end[6 + strspn(end + 6, "0123456789")]) {
         trouble(kept, "it isn't an old save");
         return;
     }
-    snprintf(path, sizeof(path), "%.*s", (int)(end - kept), kept);
     if (!files_stat(files.root, path, &info))
         seen = (struct files_seen){true, (uint64_t)info.st_size, info.st_mtime};
     int folder = files_folder(files.root, kept, false, &leaf);
@@ -830,10 +832,12 @@ static bool ask_name(const char *title, char name[256])
     return name[0] != 0;
 }
 
-static bool kept_save(const char *name)
+static bool kept_save(const char *path)
 {
-    const char *end = strstr(name, ".bird-");
-    return end && end[6] && !end[6 + strspn(end + 6, "0123456789")];
+    const char *end = strstr(path, ".bird-");
+    char now[FILES_PATH];
+    snprintf(now, sizeof(now), "%.*s", end ? (int)(end - path) : 0, path);
+    return end && end[6] && !end[6 + strspn(end + 6, "0123456789")] && files_keeps_old(now);
 }
 
 /* Something a game, port or film could be in, lying where the menu doesn't look. */
@@ -858,7 +862,7 @@ static void more(void)
             what[count] = PLACE;
             names[count++] = "Move to the right folder";
         }
-        if (save && !several && kept_save(name)) {
+        if (!several && kept_save(path)) {
             what[count] = AGAIN;
             names[count++] = "Restore this save";
         }

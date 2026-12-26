@@ -679,7 +679,7 @@ static void fn_battery(int x, int y) {
         (void)fn_text(&fn_small, x + (icon ? 44 : 12), y + 12, text, tone, 46);
     }
     /* The marks sit on a pill of their own. */
-    int marks = !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+    int marks = bar_marks_wide();
     if (!marks) return;
     fn_round(x - marks - 16, y, marks + 12, 24, 12, FN_CREAM, 236U);
     (void)draw_bar_smooth(finch_mark_put, x - 10, y + 3, FN_INK, BAR_BOLD);
