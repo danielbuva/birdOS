@@ -15,6 +15,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "../../../../apps/kit/bird-held.h"
+
 #define N 200
 #define BENCH "/sys/bus/platform/devices/bench/"
 #define POLL "/sys/class/input/event0/device/poll"
@@ -221,6 +223,26 @@ static void dpad(void)
 	need(pad >= 0 && !ioctl(pad, EVIOCSCLOCKID, &clock));
 	struct input_absinfo info;
 	need(!ioctl(pad, EVIOCGABS(ABS_X), &info) && !info.value);
+	/* Two readers: the game holds the pad open, the in-game menu takes it,
+	 * and only once a held direction has been let go, or the game never
+	 * hears of it. A diagonal counts too. */
+	put(mode, 1);
+	wait_ms(12);
+	int menu = open("/dev/input/event0", O_RDONLY | O_NONBLOCK);
+	need(menu >= 0 && nothing_held(menu));
+	/* Each step: the line changes, the game reads all there is, then look. */
+	static const struct { int line, level, x, y; } steps[] = {
+		{ 16, 1, 1800, 0 }, { 13, 1, 1272, -1272 }, { 13, 0, 1800, 0 }, { 16, 0, 0, 0 },
+	};
+	for (size_t i = 0; i < sizeof(steps) / sizeof(*steps); i++) {
+		wait_ms(12);
+		drive(steps[i].line, steps[i].level);
+		wait_ms(12);
+		while (report(&key, &value, &x, &y)) {}
+		need(x == steps[i].x && y == steps[i].y && nothing_held(menu) == (!x && !y));
+	}
+	need(!ioctl(menu, EVIOCGRAB, 1) && !ioctl(menu, EVIOCGRAB, 0));
+	close(menu);
 	put(mode, 0);
 	puts("the D-pad is a stick and a D-pad again");
 }

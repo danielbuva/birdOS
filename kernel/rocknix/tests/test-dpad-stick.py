@@ -63,7 +63,7 @@ static void play(const char *game, int starts, int by)
 
 int main(void)
 {
-    const char *gb = ROMS "gb/A.gb", *longer = ROMS "gb/A.gb2", *n64 = ROMS "n64/B.z64";
+    const char *gb = ROMS "gb/A.gb", *longer = ROMS "gb/A.gb2", *n64 = ROMS "N64/B.z64";
 
     /* A kernel without the mode: nothing is read or written. */
     dpad_begin(gb);
@@ -88,7 +88,7 @@ int main(void)
     put(DPAD_STICKS, "0\n");
     play(gb, 0, 0);
     play(n64, 1, 1);
-    holds(DPAD_GAMES, "0\t" ROMS "n64/B.z64\n");
+    holds(DPAD_GAMES, "0\t" ROMS "N64/B.z64\n");
     play(n64, 0, 0);
     play(n64, 0, 1);
     holds(DPAD_GAMES, "");

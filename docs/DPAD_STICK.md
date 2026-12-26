@@ -28,6 +28,8 @@ cursor, above all on a handheld without sticks such as the RG SP.
   direction is let go when the pad is closed and opened.
 - **No menu needs to know the stick.** A screen of ours takes the pad for itself (`EVIOCGRAB`), and the
   driver sends a D-pad to whoever holds it. The kernel ends the hold when the screen dies.
+- **A screen takes the pad only when nothing is held** (`apps/kit/bird-held.h`): no button, and no
+  stick more than half way out, or the game would never hear that it was let go.
 - **With sticks**, a held direction stands in for the left stick. Released, the stick is itself again.
 - A program that reads the pad and is none of ours sees only the stick. A RetroArch system whose own
   "stick as D-pad" is off then has no direction until the mode is turned back.

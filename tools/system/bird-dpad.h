@@ -5,6 +5,7 @@
  * supervisor.sh turns it off again before every menu, also after a crash. */
 #ifndef BIRD_DPAD_H
 #define BIRD_DPAD_H
+#include <strings.h>
 #ifndef DPAD_STICK
 #define DPAD_STICK "/sys/devices/platform/rocknix-singleadc-joypad/dpad_stick"
 #endif
@@ -39,7 +40,7 @@ static void dpad_set(int on)
 static int dpad_usual(const char *game)
 {
     static const char n64[] = ROMS "n64/";
-    return !strncmp(game, n64, sizeof(n64) - 1) && !dpad_flag(DPAD_STICKS);
+    return !strncasecmp(game, n64, sizeof(n64) - 1) && !dpad_flag(DPAD_STICKS);
 }
 
 /* This game's line in the list, "0\tPATH\n" or "1\tPATH\n". */
