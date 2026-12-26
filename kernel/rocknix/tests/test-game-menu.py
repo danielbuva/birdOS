@@ -325,6 +325,13 @@ class Menu(unittest.TestCase):
     def switcher(self, host):
         self.box(host, 720)
 
+    def chosen(self, host):
+        """After A: the card grows to the whole screen, and the menu is gone."""
+        parts = []
+        while part := host.hear():
+            parts.append(part)
+        self.assertEqual(parts, [["show", "0", "0", "720", "480"]])
+
     def test_a_second_tap_is_the_switcher(self):
         host = self.ready()
         host.switch(*self.GAMES)
@@ -334,7 +341,7 @@ class Menu(unittest.TestCase):
         time.sleep(0.4)                         # resting on a game reads it ahead
         self.assertEqual(host.asked()[1:], [f"switch-warm {host.folder}/roms/GB/{self.GAMES[0]}.gb"])
         host.press("right", "right", "right", "a")           # the third one only gives
-        self.assertEqual(host.hear(), [])
+        self.chosen(host)
         self.assertEqual(host.picked(), f"{host.folder}/roms/GB/MOON GARDEN.gb")
         self.assertEqual(host.injected(), self.CHORD)
         host.end()
@@ -347,7 +354,7 @@ class Menu(unittest.TestCase):
         host.press("menu")
         self.switcher(host)
         host.press("a")
-        self.assertEqual(host.hear(), [])
+        self.chosen(host)
         self.assertEqual(host.process.wait(5), 0)
         self.assertEqual((host.picked(), (host.folder / "switch-pick.new").exists()), (None, False))
         host.end()

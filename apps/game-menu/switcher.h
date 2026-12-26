@@ -21,6 +21,7 @@
 #define SETTLE_MS 45  /* the row covers two thirds of what is left in this long */
 #define GIVE .16f     /* past an end, in cards */
 #define ENTER_MS 130
+#define GROW_MS 150   /* the chosen card to the whole screen, while its game opens */
 
 #define RUN_DIR (getenv("KIT_RUN") ? getenv("KIT_RUN") : "/run/bird")
 #define SCOPE (getenv("MENU_SCOPE") ? getenv("MENU_SCOPE") : "/usr/bin/bird-scope")
@@ -335,10 +336,40 @@ static void switch_to(const char *path)
         unlink(file);
 }
 
-/* From the second tap until a choice. The path to go to, or NULL to stay. */
-static const char *switcher(bool *quit)
+/* The chosen card fills the screen while its game opens. The game's end ends
+ * this program too, so a quick one cuts it short. */
+static void grow(void)
 {
-    const char *to = NULL;
+    struct other *o = others + other_at;
+    struct box b = switcher_box(), screen = whole;
+    float from_y = b.y + kit_look.border + GAP + CARD_H / 2.f;
+    float fw = o->picture ? o->w : CARD_W, fh = o->picture ? o->h : CARD_H;
+    float small = CARD_W / fw < CARD_H / fh ? CARD_W / fw : CARD_H / fh;
+    float large = KIT_W / fw < KIT_H / fh ? KIT_W / fw : KIT_H / fh;
+    int64_t start = kit_now();
+    seen = screen;
+    for (float t = 0; t < 1 && !gone;) {
+        t = (kit_now() - start) / (float)GROW_MS;
+        t = t > 1 ? 1 : t;
+        float eased = t * (2 - t), scale = small + (large - small) * eased;
+        float centre_y = from_y + (KIT_H / 2.f - from_y) * eased;
+        kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+        if (o->picture)
+            stretch(o->picture, o->w, o->h, KIT_W / 2.f - fw * scale / 2, centre_y - fh * scale / 2,
+                    fw * scale, fh * scale, &screen);
+        else
+            card(o, KIT_W / 2.f, centre_y, scale, &screen);
+        kit_changed(0, 0, KIT_W, KIT_H);
+        bool paced = next_picture();
+        kit_show();
+        if (!paced)
+            kit_wait(16);
+    }
+}
+
+/* From the second tap until a choice. */
+static void switcher(bool *quit)
+{
     bool warm = true;
     float position = 0, give = 0;
     int64_t entered = kit_now(), last = entered;
@@ -391,12 +422,13 @@ static const char *switcher(bool *quit)
             } else if (e.type == KIT_PRESS)
                 give = by * GIVE; /* it gives, and settles back */
         } else if (e.type == KIT_PRESS && e.code == KIT_A) {
-            to = others[other_at].path;
+            kit_release(); /* so the keys below are heard */
+            switch_to(others[other_at].path);
+            grow();
             break;
         } else if (e.type == KIT_PRESS && (e.code == KIT_B || e.code == KIT_MENU))
             break;
     }
     if (screen_card >= 0)
         close(screen_card);
-    return to;
 }

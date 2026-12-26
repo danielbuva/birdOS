@@ -43,6 +43,8 @@ always did, at once: nothing waits to see whether a second one comes. Off with t
   gives a little and settles. It arrives from a little too large.
 - While it moves, a picture is copied to the panel as the panel begins a new one (`DRM_IOCTL_WAIT_VBLANK`), so nothing
   tears. At rest nothing is drawn. Not timed on a handheld: 60 pictures a second is the aim, not a measurement.
+- With **A** the choice is asked for at once, and while the game it was made over ends, the chosen card grows to the
+  whole screen (150 ms at most: the game's end cuts it short).
 - The running game doesn't shrink into a card: the menu has no picture of it.
 
 - A game rested on for a quarter of a second begins to be read (`bird-scope switch-warm`).

@@ -381,7 +381,6 @@ static int guide(const char *path)
 int main(void)
 {
     bool quit = false, twice;
-    const char *to = NULL;
     /* A menu that hangs would keep the buttons. The kernel gives them back when it dies. */
     signal(SIGALRM, SIG_DFL);
     alarm(10);
@@ -402,7 +401,7 @@ int main(void)
         goto out;
 #endif
     if (twice && !straight && read_others()) {
-        to = switcher(&quit);
+        switcher(&quit);
         goto out;
     }
     draw();
@@ -431,7 +430,7 @@ int main(void)
             else
                 break;
         } else if (first && e.code == KIT_MENU && kit_now() - opened < TWICE_MS && read_others()) {
-            to = switcher(&quit);
+            switcher(&quit);
             break;
         } else if (first && (e.code == KIT_B || e.code == KIT_MENU))
             break;
@@ -484,7 +483,5 @@ out:
     kit_close();
     if (quit)
         quit_game();
-    else if (to)
-        switch_to(to);
     return 0;
 }

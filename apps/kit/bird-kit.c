@@ -790,6 +790,13 @@ void kit_grab(void)
     try_grab();
 }
 
+void kit_release(void)
+{
+    if (grabbed)
+        ioctl(pad, EVIOCGRAB, 0);
+    grab_wanted = grabbed = false;
+}
+
 static void pad_event(const struct input_event *e)
 {
     if (e->type == EV_SYN && grab_wanted)

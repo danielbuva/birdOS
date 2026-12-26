@@ -49,6 +49,7 @@ void kit_on_show(void (*shown)(void));
 /* From the next moment on in which no button is held, no other program sees the
  * buttons, until kit_close or the end of this one. */
 void kit_grab(void);
+void kit_release(void);        /* others hear the buttons again, and this program still does */
 void kit_close(void);
 /* For a program that already has a window and its own buttons, such as one under
  * bird-kiosk: the kit opens nothing and only draws into kit_canvas(). Every wait,
