@@ -468,6 +468,10 @@ it small ([Bunting](../apps/bunting/README.md), Wagtail, Sparrow); any other dra
   category each. The person's own tiles are as before.
 - On a handheld: not tried. To check there: how long the first Home takes to change, and recent order after a game.
 
+A look with a Home of its own names `LOOK_HOME_DEFAULT`
+([harrier](../apps/harrier/README.md): the consoles). It has that Home while the card holds no word under
+Home and no moved tiles, and writes `everything` when a person chooses Everything.
+
 ### Home in the first picture
 
 The start archive carries one note, `/opt/bird/theme/home`: the word `games` or `systems`, or else the person's
