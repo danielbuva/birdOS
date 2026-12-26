@@ -99,6 +99,7 @@ only what the task needs:
 | Plover, a small planet: places that turn, its cost | [plover](apps/plover/README.md) |
 | Puffin, little things on a floor of tiles: the objects, the hopping pointer, its cost | [puffin](apps/puffin/README.md) |
 | Bunting, Wagtail and Sparrow: a cover grid, a row and a console wall, each with a dock; the drawing is shared (`launcher/basics`) | [bunting](apps/bunting/README.md), [wagtail](apps/wagtail/README.md), [sparrow](apps/sparrow/README.md) |
+| Harrier, Osprey and Rook, classic frontends: consoles then games with covers and details (one program) | [harrier](apps/harrier/README.md), [osprey](apps/osprey/README.md), [rook](apps/rook/README.md) |
 | Avocet, vector lines: a ring of wire things over a grid, its cost | [avocet](apps/avocet/README.md) |
 | Screen colors and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
 | Zoom in a game | [ZOOM](docs/ZOOM.md) |
@@ -180,6 +181,7 @@ only what the task needs:
 | One press from the button to the picture and the sound: every stage, what can go, ranked, and the film that would settle it | [PRESS_PATH](docs/PRESS_PATH.md) |
 | Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |
 | Menu + X: the D-pad as the left stick, for games on a handheld without sticks | [DPAD_STICK](docs/DPAD_STICK.md) |
+| Tilt and turn games (WarioWare: Twisted!) with the left stick | [TILT](docs/TILT.md) |
 | Press to light on each display path, and the kiosk's commit timing | [frame latency](docs/FRAME_LATENCY.md) |
 | A game shown row by row just ahead of the panel's light: what it gains, the rule that keeps a late row off the screen, the changed cores, a kit for a unit (study and lab, in no build) | [AHEAD_OF_LIGHT](docs/AHEAD_OF_LIGHT.md), [lab](tools/a53/ahead/README.md) |
 | From a program to the panel: every copy and redraw, and what can go | [FRAME_PATH](docs/FRAME_PATH.md) |

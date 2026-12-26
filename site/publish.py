@@ -129,6 +129,8 @@ def live(out, built, offered):
         if changed:
             print(f"Not committed, so the source the page links differs from what runs on it:\n{changed}", file=sys.stderr)
         shutil.copyfile(built / "look.mjs", out / "look.mjs")
+        if (built / "covers.bin").is_file():
+            shutil.copyfile(built / "covers.bin", out / "covers.bin")
         for look in offered:
             if not (built / f"{look}.wasm").is_file():
                 continue

@@ -40,3 +40,7 @@ has what the look's package carries. `site/publish.py` puts it online and the pa
 ("About this look"). A look marked `off` in the catalog is built only when named, and never published, because its art isn't.
 
 **In CI** `pages.yml` builds them with Ubuntu 24.04's clang 18. A look that doesn't build stops the page from going up.
+
+The games' pictures and details are not in each look: `covers.bin` holds the sample library's
+([library.tsv](../look/library.tsv)) once, and `look.mjs` lays it over a look's card. Building it
+fetches the covers from the libretro-thumbnails project; they are never committed.
