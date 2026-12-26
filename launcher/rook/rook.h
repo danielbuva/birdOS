@@ -57,7 +57,10 @@ static void rk_disc(u32 item, int cx, int cy, int r, int turn) {
     pl_shadow(cx - r, cy - r, cx + r, cy + r, r, r / 10, r / 6 + 3, 150U);
     pl_box(cx - r, cy - r, cx + r, cy + r, r, 0xeef0f7U, 0x8a90a4U, 256U);
     int in = r - 3, c = fk_cos(turn), sn = fk_sin(turn);
-    int step = (BS_PIX << 15) / (2 * in);
+    /* A PlayStation box has the console's strip down its left side: the disc
+     * takes the square beside it. */
+    int strip = bs_named(catalog_system_name(catalog_entry_system(item)), "PLAYSTATION") ? BS_PIX / 8 : 0;
+    int step = ((BS_PIX - strip) << 15) / (2 * in);
     for (int dy = -in; dy < in; dy++) {
         int y = cy + dy, py = dy * 2 + 1;
         if (y < ink_top || y >= ink_end || y < 0 || y >= ink_h) continue;
@@ -69,7 +72,7 @@ static void rk_disc(u32 item, int cx, int cy, int r, int turn) {
             if (art) {
                 int u = (int)(((long)(px * c + py * sn) * step) >> 23),
                     v = (int)(((long)(py * c - px * sn) * step) >> 23);
-                tone = pl_sample(art, BS_PIX, BS_PIX, BS_PIX * 128 + u, BS_PIX * 128 + v);
+                tone = pl_sample(art, BS_PIX, BS_PIX, (BS_PIX + strip) * 128 + u, BS_PIX * 128 + v);
             } else {
                 int v = (py * c - px * sn) >> 16; /* bands that turn with it */
                 tone = ink_mix(light, dark, (u32)((v + in) * 255 / (2 * in)) & 255U);
@@ -139,6 +142,19 @@ static void rk_media(u32 item, int cx, int cy, int r, int turn, int open) {
     else rk_cart(item, cx, cy, r, open);
 }
 
+/* A console's name where there is no logo for it: all capitals. */
+static const char *rk_console(u32 system, char *out, u32 size) {
+    char words[96];
+    const char *name = catalog_system_name(system);
+    if (bs_named(name, "NES FAMICOM")) name = "NES";
+    else name = ink_system(name, words, sizeof(words));
+    u32 n = 0U;
+    for (; name[n] && n + 1U < size; n++)
+        out[n] = name[n] >= 'a' && name[n] <= 'z' ? (char)(name[n] - 32) : name[n];
+    out[n] = 0;
+    return out;
+}
+
 /* The short name large, with its shadow. */
 static void rk_title(int cx, int cy, const char *text, u32 tone) {
     static u32 aside[240 * 36];
@@ -175,7 +191,7 @@ static void rk_tabs(u32 chosen) {
     for (int y = 0; y < 60; y++) ink_fill(0, y, FW, y + 1, 0x05060aU, (u32)(150 - y * 5 / 2));
     /* Outwards from the chosen one; with many consoles they go round, so the
      * row is full on both sides. */
-    int mid = ink_width(&ink_small, ink_system(catalog_system_name(list[at]), words, sizeof(words))) + 26;
+    int mid = ink_width(&ink_small, rk_console(list[at], words, sizeof(words))) + 26;
     for (int way = -1; way <= 1; way += 2) {
         int x = way < 0 ? FW / 2 - mid / 2 - 8 : FW / 2 + mid / 2 + 8;
         for (u32 k = way < 0 ? 1U : 0U; k < n; k++) {
@@ -186,7 +202,7 @@ static void rk_tabs(u32 chosen) {
                 i = (i + (int)n) % (int)n;
             }
             if (k > n / 2U) break;
-            const char *name = ink_system(catalog_system_name(list[i]), words, sizeof(words));
+            const char *name = rk_console(list[i], words, sizeof(words));
             int w = ink_width(&ink_small, name) + 26, left;
             if (way > 0 && !k) left = FW / 2 - mid / 2, x = left + w + 8;
             else if (way < 0) left = x - w, x = left - 8;
@@ -225,13 +241,13 @@ static void rk_counter(int cx, const char *words) {
     (void)fk_text_c(&ink_small, cx, 413, words, INK_TEXT, w);
 }
 
-static void rk_dock(const struct fk *s, u32 front) {
+static void rk_dock(const struct fk *s, u32 front, u32 solid) {
     u32 n = s->count - front;
     if (!n) return;
     int step = 54, x = FW / 2 + 40 - (int)n * step / 2, y = 406;
     if (x + (int)n * step + 10 > FW - 8) x = FW - 18 - (int)n * step;
     pl_shadow(x - 10, y - 24, x + (int)n * step + 10, y + 24, 18, 5, 12, 150U);
-    pl_box(x - 10, y - 24, x + (int)n * step + 10, y + 24, 18, 0x181c28U, 0x0a0c12U, 240U);
+    pl_box(x - 10, y - 24, x + (int)n * step + 10, y + 24, 18, 0x181c28U, 0x0a0c12U, solid);
     pl_ring(x - 10, y - 24, x + (int)n * step + 10, y + 24, 18, 1, 0xffffffU, 46U);
     for (u32 i = 0U; i < n; i++) {
         int cx = x + (int)i * step + step / 2, lit = front + i == s->sel;
@@ -264,14 +280,14 @@ static void rk_page(const struct fk *s) {
         rk_title(FW / 2 + slide, 318, ink_item_title(item, words, sizeof(words)), INK_TEXT);
         (void)ink_status(FW - 16, 26, INK_TEXT);
         rk_hint("WALL");
-        rk_dock(s, front);
+        rk_dock(s, front, 240U);
         return;
     }
     u32 system = item & ITEM_INDEX, games = catalog_system_entry_count(system);
     u32 base = catalog_system_first(system);
     rk_country(at, slide);
     rk_tabs(system);
-    rk_title(FW / 2 + slide, 98, ink_system(catalog_system_name(system), words, sizeof(words)),
+    rk_title(FW / 2 + slide, 98, rk_console(system, words, sizeof(words)),
              INK_TEXT);
     /* The count and the random pick on one line. */
     rk_count(games, line);
@@ -303,7 +319,7 @@ static void rk_page(const struct fk *s) {
         }
     (void)ink_status(FW - 16, 62, INK_TEXT);
     rk_hint("WALL");
-    rk_dock(s, front);
+    rk_dock(s, front, 240U);
 }
 
 #define RK_TILE 166
@@ -350,7 +366,7 @@ static void rk_painted(u32 row, int x, int y) {
                  (u32)(80 - (k < 32 ? 32 - k : k - 32) * 5 / 2));
     int cx = x + RK_TILE / 2;
     if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
-        const char *shown = ink_system(catalog_system_name(item & ITEM_INDEX), words, sizeof(words));
+        const char *shown = rk_console(item & ITEM_INDEX, words, sizeof(words));
         rk_name(shown, cx, y + 80, RK_TILE - 16);
         rk_count(catalog_system_entry_count(item & ITEM_INDEX), line);
         pl_text(&ink_small, cx, y + RK_TILE - 18, line, RK_CREAM, RK_TILE - 12);
@@ -386,7 +402,7 @@ static void rk_wall_page(const struct fk *s) {
             rk_painted(i, x, y);
         }
     }
-    rk_dock(s, front);
+    rk_dock(s, front, 150U);
 }
 
 /* The chosen cover, very soft and dim, behind a console's games: made small and

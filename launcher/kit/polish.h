@@ -219,6 +219,35 @@ static void pl_water(u32 *seed, int from, u32 tint) {
     }
 }
 
+/* The last coat: a warm glow along the horizon, a lit edge on every shape
+ * against what is above it and a dark one under it, grain, and shade towards
+ * the corners. */
+static void pl_light(u32 *seed, u32 *to, int w, int h) {
+    for (int y = h - 1; y >= 0; y--) {
+        int horizon = y - h * 9 / 16;
+        if (horizon < 0) horizon = -horizon;
+        u32 glow = horizon < h / 4 ? (u32)((h / 4 - horizon) * 56 / (h / 4)) : 0U;
+        for (int x = 0; x < w; x++) {
+            u32 tone = to[y * w + x] & 0xffffffU;
+            if (y > 1) {
+                u32 up = to[(y - 2) * w + x] & 0xffffffU;
+                int now = (int)((tone >> 16) + (tone >> 8 & 255U) * 2U + (tone & 255U)),
+                    above = (int)((up >> 16) + (up >> 8 & 255U) * 2U + (up & 255U));
+                if (above - now > 90) tone = ink_mix(tone, up, 70U);
+                else if (now - above > 90) tone = ink_mix(tone, 0x05060cU, 50U);
+            }
+            tone = ink_mix(tone, 0xffc890U, glow);
+            u32 grain = pl_noise(seed) & 7U;
+            if (grain == 0U) tone = ink_mix(tone, 0xffffffU, 20U);
+            else if (grain == 1U) tone = ink_mix(tone, 0x000000U, 26U);
+            int dx = (2 * x - w) * 128 / w, dy = (2 * y - h) * 128 / h;
+            int far = (dx * dx + dy * dy) >> 7;
+            if (far > 90) tone = ink_mix(tone, 0x04040aU, (u32)(far - 90) / 2U + 8U);
+            to[y * w + x] = 0xff000000U | tone;
+        }
+    }
+}
+
 #define PL_COUNTRIES 9U
 /* One of nine countries, drawn into `to`, w by h: our own. */
 static __attribute__((unused)) void pl_country(u32 kind, u32 *to, int w, int h) {
@@ -391,6 +420,7 @@ static __attribute__((unused)) void pl_country(u32 kind, u32 *to, int w, int h) 
         }
         break;
     }
+    pl_light(&seed, to, w, h);
     ink_to = keep, ink_w = kw, ink_h = kh, ink_top = top, ink_end = end;
 }
 
