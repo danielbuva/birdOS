@@ -1,0 +1,43 @@
+From 54a5dcd9340f66a79761347ec66e32f8d31a0085 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 16:35:54 +0000
+Subject: [PATCH] panvk/jm: reload depth in every tile on a Mali-G31
+
+INTERSECT loses the old depth in some of the tiles that a large triangle
+covers. Seen with the OpenGL driver, which has the same rule: a Nintendo 64
+game draws 384 by 224 into 384 by 480 and whole tiles of the ground were
+missing; with ALWAYS the picture is the software renderer's.
+
+How to see it: tools/cloud/frame-path/mesa-ground-pixels.c for OpenGL. With
+Vulkan nobody has seen it yet.
+---
+ src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c b/src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c
+index 26018ab..db9a03a 100644
+--- a/src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c
+@@ -834,6 +834,10 @@ cmd_preload_zs_attachments(struct panvk_cmd_buffer *cmdbuf,
+     * preferable (saving bandwidth vs having ZS preloaded earlier), so let's
+     * leave it like that for now.  HOWEVER, EARLY_ZS_ALWAYS doesn't exist on
+     * 7.0, only on 7.2 and later, so check for that!
++    *
++    * On 7.0 (G31) INTERSECT loses the old depth in some of the tiles that a
++    * large triangle covers, and whole tiles of a surface go missing. Reload
++    * every tile there.
+     */
+    struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
+    struct panvk_physical_device *pdev =
+@@ -843,7 +847,7 @@ cmd_preload_zs_attachments(struct panvk_cmd_buffer *cmdbuf,
+ 
+    if (arch_major > 7 || (arch_major == 7 && arch_minor >= 2))
+       fs->modes[dcd_idx] = MALI_PRE_POST_FRAME_SHADER_MODE_EARLY_ZS_ALWAYS;
+-   else if (always_load(load, &key))
++   else if (arch_major == 7 || always_load(load, &key))
+       fs->modes[dcd_idx] = MALI_PRE_POST_FRAME_SHADER_MODE_ALWAYS;
+    else
+       fs->modes[dcd_idx] = MALI_PRE_POST_FRAME_SHADER_MODE_INTERSECT;
+-- 
+2.43.0
+
