@@ -45,7 +45,8 @@ by leaving the page while connected. An app, PortMaster or a background job brin
 changes the switch. Every start but a job's leaves a mark (`/run/bird/wifi-jobs/held`), and a job's `stop job` does
 nothing while it is there, so a job never takes the radio from a screen, PortMaster or Playing together. The other way
 round, their `stop` leaves the radio to a job that is running. A job's keeper that is killed can't say "stop job",
-so a small script sleeps on the keeper's lock and says it for it. Once on, it
+so a small script sleeps on a second lock the keeper holds, `watch`, and says it for it. It never takes the
+keeper's own lock: held even briefly, an app asking just then would find no new keeper. Once on, it
 stays on:
 
 - Leaving the screen, an app or PortMaster only lets go (`bird-network.sh stop`); the services and the radio stay, and

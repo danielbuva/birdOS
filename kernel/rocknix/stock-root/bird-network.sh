@@ -655,7 +655,7 @@ mark_held() {
 
 # A background job still uses the radio. "stop job" takes its state away.
 job_runs() {
-	[ -e "${HELD%/*}/state" ] && ! flock -n "${HELD%/*}/keeper" true
+	[ -e "${HELD%/*}/state" ] && ! flock -n "${HELD%/*}/watch" true
 }
 
 # Turned off by hand. Then leaving the page does not switch Wi-Fi back on.
@@ -1328,12 +1328,13 @@ case "${1:-}" in
 		exec "$BASH" "$0" stop force
 		;;
 	keeper-watch)
-		# Sleeps until the keeper lets its lock go, however it ended. A keeper
-		# that ended well has taken everything down by then.
-		mkdir -p -m 700 "${HELD%/*}" && flock "${HELD%/*}/keeper" true || exit 1
+		# Sleeps until the keeper lets its watch lock go, however it ended. A
+		# keeper that ended well has taken everything down by then. Never the
+		# "keeper" lock: held even briefly, no new keeper would be started.
+		mkdir -p -m 700 "${HELD%/*}" && flock "${HELD%/*}/watch" true || exit 1
 		"$USLEEP_PROGRAM" 2000000
 		# Another keeper has its own watcher.
-		flock -n "${HELD%/*}/keeper" true && [ -e "$FLAG" ] || exit 0
+		flock -n "${HELD%/*}/watch" true && [ -e "$FLAG" ] || exit 0
 		printf '%s\n' 'Bird network step=keeper-gone'
 		exec "$BASH" "$0" stop job
 		;;

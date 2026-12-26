@@ -11,13 +11,11 @@
 #define MARK_NO_ICON 4U   /* Settings, Top bar: the battery without its icon */
 #define MARK_NO_PERCENT 8U
 #define MARK_NO_CLOCK 16U  /* only looks that show one have the row */
-#define MARK_STRENGTH 5U   /* bits 5 and 6: the signal, 1 to 3 arcs */
 
 #define BAR_LOW_PERCENT 15 /* a hidden battery shows again from here down */
 #define BLUETOOTH_PATH "/sys/class/bluetooth/hci0"
 
 #define WIFI_LINK_PATH "/sys/class/net/wlan0/operstate"
-#define WIFI_SIGNAL_PATH LIVE_STORAGE_ROOT "/../proc/net/wireless"
 #define WIFI_SWITCH_PATH "/storage/bird-data/Bird/state/wifi-on"
 
 #define WIFI_IS_OFF 0
@@ -67,24 +65,6 @@ static __attribute__((noinline, minsize)) int wifi_link_state(void) {
     return WIFI_IS_WAITING;
 }
 
-/* 1 to 3 arcs, from the level in dBm that the kernel gives for wlan0:
- * " wlan0: 0000   52.  -58.  -256 ...". Without it, all three. */
-static __attribute__((noinline, minsize)) u32 wifi_strength(void) {
-    char text[256];
-    int dashes = 0;
-    u32 level = 0U;
-    if (read_small_file(WIFI_SIGNAL_PATH, text, sizeof(text)) <= 0) return 3U;
-    /* The first minus sign after the interface's colon is the level. */
-    for (const char *at = text; *at; at++) {
-        if (*at == ':') dashes = 1;
-        else if (dashes && *at == '-') {
-            while (*++at >= '0' && *at <= '9') level = level * 10U + (u32)(*at - '0');
-            break;
-        }
-    }
-    return !level || level <= 55U ? 3U : level <= 70U ? 2U : 1U;
-}
-
 /* A few opens, taken when the battery is read and when a setting changes. A
  * hidden mark is not looked for. */
 static __attribute__((noinline, minsize)) void read_menu_marks(void) {
@@ -92,7 +72,7 @@ static __attribute__((noinline, minsize)) void read_menu_marks(void) {
     static const u8 battery[4] = {0U, MARK_NO_ICON, MARK_NO_PERCENT, MARK_NO_ICON | MARK_NO_PERCENT};
     u32 marks = battery[read_setting(SETTING_BAR_BATTERY) & 3U];
     long fd;
-    if (!read_setting(SETTING_BAR_WIFI) && wifi_joined()) marks |= MARK_WIFI | wifi_strength() << MARK_STRENGTH;
+    if (!read_setting(SETTING_BAR_WIFI) && wifi_joined()) marks |= MARK_WIFI;
     if (read_setting(SETTING_BAR_CLOCK)) marks |= MARK_NO_CLOCK;
     if (!read_setting(SETTING_BAR_BLUETOOTH)) {
         fd = fixed_open(BLUETOOTH_PATH, O_RDONLY | O_CLOEXEC);
@@ -107,15 +87,14 @@ static __attribute__((noinline, minsize)) void read_menu_marks(void) {
 /* The marks, ending at right, 18 high from y. Returns where they begin. */
 static __attribute__((noinline, minsize, unused)) int draw_bar_marks(bar_fill_fn fill, int right, int y, u32 colour) {
     if (menu_marks & MARK_WIFI) {
-        /* The fan, in cells of two pixels: the dot is 0, the arcs 1 to 3. As
-         * many arcs as the signal is strong. */
+        /* The fan, in cells of two pixels: the dot is 0, the arcs 1 to 3. No
+         * signal strength: the kernel holds a lock for it while it connects. */
         static const char fan[7][11] = {"  333333  ", "33      33", "   2222   ", "  22  22  ",
                                         "    11    ", "    00    ", "    00    "};
-        char strength = (char)('0' + (menu_marks >> MARK_STRENGTH & 3U));
         right -= 20;
         for (int row = 0; row < 7; row++)
             for (int cell = 0; cell < 10; cell++)
-                if (fan[row][cell] != ' ' && fan[row][cell] <= strength)
+                if (fan[row][cell] != ' ')
                     fill(right + cell * 2, y + 2 + row * 2, 2, 2, colour);
         right -= 8;
     }
@@ -178,9 +157,8 @@ static __attribute__((noinline, unused)) int draw_bar_smooth(bar_put_fn put, int
     int narrow = bar_icons[style].narrow;
     y -= (high - 18) / 2;
     if (menu_marks & MARK_WIFI) {
-        u32 strength = menu_marks >> MARK_STRENGTH & 3U;
         right -= wide;
-        put(right, y, bar_icons[style].fan[strength ? strength - 1U : 0U], wide, high, colour);
+        put(right, y, bar_icons[style].fan, wide, high, colour);
         right -= 8;
     }
     if (menu_marks & MARK_BLUETOOTH) {

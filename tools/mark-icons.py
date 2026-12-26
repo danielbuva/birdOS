@@ -24,9 +24,9 @@ def near_line(px, py, a, b):
     return math.hypot(px - ax - share * dx, py - ay - share * dy)
 
 
-def fan(strength, scale, stroke):
+def fan(scale, stroke):
     cx, cy = 10.0 * scale, 14.8 * scale
-    radii = [4.6 * scale, 8.2 * scale, 11.8 * scale][:strength]
+    radii = [4.6 * scale, 8.2 * scale, 11.8 * scale]
 
     def inside(x, y):
         dx, dy = x - cx, y - cy
@@ -70,19 +70,18 @@ def text():
     table = []
     for name, scale, stroke in STYLES:
         wide, high, narrow = round(20 * scale), round(18 * scale), round(10 * scale)
-        masks = [("fan%d" % n, fan(n, scale, stroke), wide) for n in (1, 2, 3)]
-        masks.append(("rune", rune(scale, stroke), narrow))
+        masks = [("fan", fan(scale, stroke), wide), ("rune", rune(scale, stroke), narrow)]
         for part, shape, across in masks:
             cells = cover(shape, across, high)
             lines.append("static const u8 bar_%s_%s[%d] = {" % (name.lower(), part, len(cells)))
             for row in range(high):
                 lines.append("    " + "".join("%d," % c for c in cells[row * across:(row + 1) * across]))
             lines.append("};")
-        table.append("    {%d, %d, %d, {bar_%s_fan1, bar_%s_fan2, bar_%s_fan3}, bar_%s_rune}," %
-                     ((wide, narrow, high) + (name.lower(),) * 4))
+        table.append("    {%d, %d, %d, bar_%s_fan, bar_%s_rune}," %
+                     ((wide, narrow, high) + (name.lower(),) * 2))
     for i, (name, _, _) in enumerate(STYLES):
         lines.append("#define BAR_%s %dU" % (name, i))
-    lines.append("static const struct { u8 wide, narrow, high; const u8 *fan[3], *rune; } bar_icons[%d] = {" % len(STYLES))
+    lines.append("static const struct { u8 wide, narrow, high; const u8 *fan, *rune; } bar_icons[%d] = {" % len(STYLES))
     lines += table + ["};"]
     return "\n".join(lines) + "\n"
 

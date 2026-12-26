@@ -109,7 +109,7 @@ static void kes_box(int x, int y, int w, int h, u32 colour) {
 static void kes_mark_put(int x, int y, const u8 *mask, int w, int h, u32 colour) {
     struct kes_op *op = kes_new();
     *op = (struct kes_op){(const char *)mask, colour, (short)x, (short)y, (short)w, (short)h, 0,
-                          KES_MARK, (u8)(menu_marks >> MARK_STRENGTH & 3U)};
+                          KES_MARK, 0};
 }
 
 static void kes_frame_op(int x, int y, int w, int h, int draws) {

@@ -534,9 +534,9 @@ run want ready 0 want
 
 # A job's keeper is killed and never says "stop job": the radio still goes down.
 mkdir -p "$TMP/keeper-dies/state" "$TMP/keeper-dies/wifi-jobs"
-flock "$TMP/keeper-dies/wifi-jobs/keeper" sleep 30 &
+flock "$TMP/keeper-dies/wifi-jobs/watch" sleep 30 &
 KEEPER=$!
-until ! flock -n "$TMP/keeper-dies/wifi-jobs/keeper" true; do sleep 0.02; done
+until ! flock -n "$TMP/keeper-dies/wifi-jobs/watch" true; do sleep 0.02; done
 BIRD_NETWORK_FOR=keeper run keeper-dies ready 69 start
 ! grep -q '^stop ' "$TMP/keeper-dies/state/systemctl" || fail 'the radio stays while the keeper lives'
 pkill -P "$KEEPER" || :
