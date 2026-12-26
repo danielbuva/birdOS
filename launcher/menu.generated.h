@@ -160,6 +160,7 @@
 #define MENU_APPS 64U
 #define MENU_PAGE_MAX 9U
 #define MENU_TILES 9U
+#define HOME_MAX 18U
 #define MENU_ROOTS 11U /* nodes 1 to this */
 #define MENU_TEXT_MAX 18U
 
@@ -310,7 +311,7 @@ struct menu_setting {
 };
 
 /* The launcher fills the last ones with the rows of installed apps. */
-static struct menu_node menu_node[MENU_NODE_COUNT + MENU_APPS] = {
+static struct menu_node menu_node[MENU_NODE_COUNT + MENU_APPS + HOME_MAX] = {
     [MENU_NODE_HOME] = {"HOME", 0, 0, 0, MENU_KIND_PAGE, 0, 0, 1, 11, 0},
     [MENU_NODE_PLAY] = {"PLAY", "menu-play", 0, 0, MENU_KIND_PAGE, 0, 0, 12, 4, 0},
     [MENU_NODE_LISTEN] = {"LISTEN", "menu-listen", 0, 0, MENU_KIND_LIST, MENU_LIST_LISTEN, 0, 0, 0, 0},

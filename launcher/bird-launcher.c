@@ -511,7 +511,8 @@ struct ui_resume_state {
     u32 language; /* a choice of the setting, or LANGUAGE_UNKNOWN */
     u32 lock;     /* menu_lock, so the next menu starts locked and reads nothing */
     char person[PERSON_MAX + 4U]; /* person_id, for the same reason */
-    u8 home_tile[(MENU_TILES + 3U) & ~3U];
+    u8 home_tile[(HOME_MAX + 3U) & ~3U];
+    u32 home_count;
     char collection[COLLECTION_NAME_MAX + 1U]; /* the open one */
     u32 search_length;
     char search_query[(SEARCH_MAX + 3U) & ~3U];
@@ -3300,7 +3301,8 @@ __attribute__((noinline, minsize)) static void capture_ui_resume_state(struct ui
     state->lock = menu_lock;
     for (u32 i = 0U; i < sizeof(state->person); i++) state->person[i] = person_id[i];
     for (u32 i = 0U; i < sizeof(state->home_tile); i++)
-        state->home_tile[i] = i < MENU_TILES ? home_tile[i] : 0U;
+        state->home_tile[i] = i < home_count ? home_tile[i] : 0U;
+    state->home_count = home_count;
     /* The "Add to" page is not a place to come back to. */
     u32 shown = view == VIEW_ADD ? add_view : view;
     u32 row = view == VIEW_ADD ? add_selection : selection;
@@ -3493,12 +3495,15 @@ static __attribute__((noinline, minsize)) void recall_home_tiles(void) {
         tile[i] = (u8)(word % TILE_WORD_BASE + 1U);
         word /= TILE_WORD_BASE;
     }
-    if (word || !tiles_are_valid(tile)) return;
+    if (word || !tiles_are_valid(tile, MENU_TILES)) return;
     for (u32 i = 0U; i < MENU_TILES; i++) home_tile[i] = tile[i];
 }
 
 static __attribute__((noinline, minsize)) void remember_home_tiles(void) {
     u32 word = 0U;
+    if (home_count != MENU_TILES) return;
+    for (u32 i = 0U; i < MENU_TILES; i++)
+        if (home_tile[i] > MENU_ROOTS) return;
     for (u32 i = MENU_TILES; i--;) word = word * TILE_WORD_BASE + home_tile[i] - 1U;
     (void)sys_pwrite(tile_word_file(), &word, sizeof(word), 0U);
 }
@@ -3545,8 +3550,12 @@ static __attribute__((noinline, minsize)) u32 view_code(void) {
 
 static u32 item_on_row(u32 row) {
     u32 item = ITEM_NONE;
-    if (view == VIEW_MENU)
-        return row < menu_row_count ? ITEM_NODE | menu_row[row] : ITEM_NONE;
+    if (view == VIEW_MENU) {
+        if (row >= menu_row_count) return ITEM_NONE;
+        if (menu_row[row] < HOME_TILE_FIRST) return ITEM_NODE | menu_row[row];
+        const char *address = menu_node[menu_row[row]].app;
+        return find_item(address, (u32)string_length(address));
+    }
     if (view == VIEW_FAVORITES) return favorite_item(row);
     if (view == VIEW_CHOICES) return ITEM_NONE;
     if (view == VIEW_SEARCH)
@@ -3610,7 +3619,7 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
              ((u64)state.hidden[1] << 32 | state.hidden[0]);
     if (MENU_NODE_COUNT - MENU_ROOTS < 128U &&
         hidden >> ((MENU_NODE_COUNT - MENU_ROOTS) & 127U)) goto invalid;
-    if (!tiles_are_valid(state.home_tile)) goto invalid;
+    if (!tiles_are_valid(state.home_tile, state.home_count)) goto invalid;
     if (state.lock > MENU_LOCK_KIDS || !person_is_valid(state.person)) goto invalid;
     menu_lock = state.lock;
     for (u32 i = 0U; i < sizeof(state.person); i++) person_id[i] = state.person[i];
@@ -3622,7 +3631,14 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
         (!state.language || use_language(state.language)))
         language = state.language;
     menu_hidden = hidden;
-    for (u32 i = 0U; i < MENU_TILES; i++) home_tile[i] = state.home_tile[i];
+    /* Item tiles keep their address and name in the card's file, not here. */
+    for (u32 i = 0U; i < state.home_count; i++)
+        if (state.home_tile[i] >= HOME_TILE_FIRST) {
+            read_home_tiles();
+            break;
+        }
+    for (u32 i = 0U; i < state.home_count; i++) home_tile[i] = state.home_tile[i];
+    home_count = state.home_count;
     if (state.view == VIEW_MENU) {
         if (state.active_index >= MENU_NODE_COUNT || !state.selection ||
             menu_node[state.active_index].kind != MENU_KIND_PAGE)
@@ -6447,19 +6463,19 @@ static u32 step_value(u32 value, u32 count, int direction) {
  * Steps count from the tiles as they were when this row was first changed, so
  * going past a root leaves it where it was. */
 static __attribute__((noinline, minsize)) u32 next_tile_root(u32 tile, int direction) {
-    static u8 base[MENU_TILES];
+    static u8 base[HOME_MAX];
     u32 root = home_tile[tile], other;
     if (!tile_base_ready) {
-        for (u32 i = 0U; i < MENU_TILES; i++) base[i] = home_tile[i];
+        for (u32 i = 0U; i < home_count; i++) base[i] = home_tile[i];
         tile_base_ready = 1;
     }
     do {
         root = step_value(root - 1U, MENU_ROOTS, direction) + 1U;
-        for (other = 0U; other < MENU_TILES && base[other] != root; other++) {}
-        for (u32 i = 0U; i < MENU_TILES; i++) home_tile[i] = base[i];
-        if (other < MENU_TILES) home_tile[other] = base[tile];
+        for (other = 0U; other < home_count && base[other] != root; other++) {}
+        for (u32 i = 0U; i < home_count; i++) home_tile[i] = base[i];
+        if (other < home_count) home_tile[other] = base[tile];
         home_tile[tile] = (u8)root;
-    } while (!tiles_are_valid(home_tile));
+    } while (!tiles_are_valid(home_tile, home_count));
     return root;
 }
 
@@ -6481,15 +6497,28 @@ static __attribute__((noinline, minsize)) u32 next_setting_value(u32 index, u32 
 
 static __attribute__((noinline, minsize)) int write_setting(u32 index, u32 value) {
     const struct menu_setting *setting = &menu_setting[index];
-    char text[16U * MENU_TILES];
+    static char text[HOME_TEXT_MAX];
     u32 length = 0U;
     if (setting_is_tile(index)) {
-        for (u32 i = 0U; i < MENU_TILES; i++) {
-            /* The id of a root is its key without menu-. */
-            length = append_text(text, length,
-                                 menu_node[home_tile[i]].key + 5);
-            length = append_text(text, length, i + 1U < MENU_TILES ? " " : "\n");
+        for (u32 i = 0U; i < home_count; i++) {
+            u32 node = home_tile[i];
+            /* A root's id is its key without menu-. */
+            const char *id = node < HOME_TILE_FIRST ? menu_node[node].key + 5
+                                                    : menu_node[node].app;
+            if (length + string_length(id) + MENU_TEXT_MAX + 3U > sizeof(text))
+                return 1;
+            /* Roots share a line, as older builds wrote them. */
+            if (i)
+                length = append_text(text, length,
+                                     node < HOME_TILE_FIRST && home_tile[i - 1U] < HOME_TILE_FIRST
+                                         ? " " : "\n");
+            length = append_text(text, length, id);
+            if (node >= HOME_TILE_FIRST) {
+                length = append_text(text, length, "\t");
+                length = append_text(text, length, menu_node[node].label);
+            }
         }
+        (void)append_text(text, length, "\n");
         return store_setting(setting->temp, setting->path, text);
     }
     if (index == SETTING_CHARGE_LIMIT || index == SETTING_PASSTHROUGH) {
@@ -6575,7 +6604,7 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     u32 node = selected_node();
     u32 index = menu_node[node].target;
     u32 previous, value;
-    u8 tiles[MENU_TILES];
+    u8 tiles[HOME_MAX];
     int failed;
     if (!storage_ready) {
         selected_status = "SETTINGS WAIT FOR THE CARD";
@@ -6600,7 +6629,7 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         show_setting(node, previous);
         return;
     }
-    for (u32 i = 0U; i < MENU_TILES; i++) tiles[i] = home_tile[i];
+    for (u32 i = 0U; i < HOME_MAX; i++) tiles[i] = home_tile[i];
     value = next_setting_value(index, previous, direction);
     if (index == SETTING_LANGUAGE) {
         change_language(node, previous, value, direction);
@@ -6614,7 +6643,7 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     log_number(value);
     log_text(failed ? " result=failed\n" : " result=ready\n");
     if (failed) {
-        for (u32 i = 0U; i < MENU_TILES; i++) home_tile[i] = tiles[i];
+        for (u32 i = 0U; i < HOME_MAX; i++) home_tile[i] = tiles[i];
         setting_failed = 1;
         show_setting(node, previous);
 #ifdef BIRD_TILE_WORD
@@ -7137,6 +7166,7 @@ static void open_recent(void);
 static void move_selection(int direction, u32 steps);
 
 #define EXIT_TO_COLLECTION 0x8000U
+#define EXIT_TO_HOME 0x4000U
 /* Search was opened by the quick panel: B goes back to where that was. */
 static u8 search_from_panel;
 
@@ -7147,6 +7177,9 @@ static __attribute__((noinline, minsize)) void open_place(u32 item) {
     u32 from = view == VIEW_FAVORITES ? selection + 1U
                : view == VIEW_COLLECTION ? (selection + 1U) | EXIT_TO_COLLECTION
                                          : 0U;
+    /* And to Home, from a tile that is not a root. */
+    if (view == VIEW_MENU && !menu_page && menu_row[selection] >= HOME_TILE_FIRST)
+        from = (selection + 1U) | EXIT_TO_HOME;
     if (selected_note()) pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
     if (item >= ITEM_COLLECTION) {
         (void)append_text(open_name, 0U, collection_file[index]);
@@ -7538,6 +7571,12 @@ static __attribute__((noinline, minsize)) int handle_back(void) {
     } else if (view == VIEW_SEARCH && search_from_panel) {
         search_from_panel = 0;
         return_from_recent();
+    } else if (favorite_exit && (favorite_exit & 0xffffU) == view_code() &&
+               favorite_exit >> 16 & EXIT_TO_HOME) {
+        u32 row = (favorite_exit >> 16 & ~EXIT_TO_HOME) - 1U;
+        (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+        selection = row < menu_row_count ? row : 0U;
+        favorite_exit = 0U;
     } else if (favorite_exit && (favorite_exit & 0xffffU) == view_code()) {
         u32 rows;
         view = favorite_exit >> 16 & EXIT_TO_COLLECTION ? VIEW_COLLECTION
