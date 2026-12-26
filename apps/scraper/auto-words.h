@@ -25,4 +25,8 @@
 #define HELP_STOP_ON "Y AUTO PICTURES: ON   B STOP, KEEPS WHAT IS DONE"
 #define HELP_STOP_OFF "Y AUTO PICTURES: OFF   B STOP, KEEPS WHAT IS DONE"
 #define AUTO_NEW_GAMES "New games get theirs while Wi-Fi is on."
+
+/* A second picture for each game, on its page (Select on the game). */
+#define SHOTS_ON "SELECT SCREENSHOTS: ON"
+#define SHOTS_OFF "SELECT SCREENSHOTS: OFF"
 #endif

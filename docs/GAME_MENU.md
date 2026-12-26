@@ -20,6 +20,10 @@ everything the emulator's menu had, and what birdOS adds: song, guide, notes, th
 While the menu is open, Menu closes it on its press. Volume then still means brightness, and Select + Start still
 ends the game: both repaired after the first round on C, in no build yet (20 changes the volume, and only closes the menu).
 
+What is pressed in the moment the menu closes goes to the game. The menu still has the buttons alone then, so nobody
+else heard of it, and Select + Start was lost in 4 of 7 tries at 0 ms (C, build 21), never from 2 ms on. Now the menu asks
+the kernel what is down before it lets go, and says what it was not told of once more. Host test only, in no build yet.
+
 Menu + Y showed RetroArch's speed before. With this menu that has a row of its own.
 
 ## How it works

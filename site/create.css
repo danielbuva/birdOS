@@ -3,12 +3,14 @@
 .top .logo img { width: 7rem; height: auto; display: block; }
 .top h1 { font-size: 1.25rem; }
 .mk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-left: auto; }
+#name { min-height: 2.25rem; padding: .25rem .5rem; border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent); border-radius: .5rem; background: var(--paper); color: var(--ink); }
 .top .btn, .tools .btn { min-height: 2.5rem; padding: .25rem 1rem; }
 .maker { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 30rem); gap: 1rem; padding: 0 var(--side) 2rem; align-items: start; }
 @media (max-width: 60rem) { .maker { grid-template-columns: minmax(0, 1fr); } }
 .mk-view { position: sticky; top: 0; z-index: 2; background: var(--page); padding: .5rem 0; max-width: min(34rem, 100%, 80svh); width: 100%; justify-self: center; }
-@media (max-width: 60rem) { .mk-view { position: static; } }
-.stage { position: relative; background: #000; border: .625rem solid var(--key); border-radius: 1rem; }
+/* On a narrow screen the preview alone stays in sight while the panels scroll under the buttons. */
+@media (max-width: 60rem) { .mk-view { display: contents; } .maker { gap: .25rem; } .maker .stage { position: sticky; top: 0; z-index: 3; width: 100%; max-width: min(34rem, 80svh); justify-self: center; } }
+.stage { position: relative; overflow: hidden; background: #000; border: .625rem solid var(--key); border-radius: 1rem; }
 .stage canvas { display: block; width: 100%; height: auto; touch-action: none; }
 #frame { position: absolute; border: 2px dashed #fff; outline: 2px dashed #000; pointer-events: none; }
 #frame i { position: absolute; right: -9px; bottom: -9px; width: 16px; height: 16px; background: #fff; border: 2px solid #000; }
@@ -48,6 +50,7 @@ input.glide { width: 4.5rem; }
 .knob input { min-width: 0; width: 6rem; }
 .knob input.wide { flex: 1; }
 .mk-files { list-style: none; padding: 0; }
+.mk-files input { flex: 1; min-width: 0; }
 .mk-files li { display: flex; align-items: center; gap: .5rem; margin: .25rem 0; }
 .mk-files img { width: 2.5rem; height: 2.5rem; object-fit: contain; background: #0003; border-radius: .25rem; }
 #code { width: 100%; height: 32rem; font: .8125rem/1.45 ui-monospace, monospace; white-space: pre; tab-size: 2; }
