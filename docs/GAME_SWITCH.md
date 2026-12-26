@@ -17,18 +17,22 @@ always did, at once: nothing waits to see whether a second one comes. Off with t
 
 | Where | The second tap |
 | --- | --- |
-| In a game or a port | The [in-game menu](GAME_MENU.md) that just opened becomes the games played before this one: the chosen one's picture large in the middle, its neighbours small. Left and right pick, **A** goes there, **B** or Menu stays. A later tap closes the menu as before |
-| On the main menu | The [quick panel](MENU.md#the-quick-panel) becomes [Recent](RECENT_GAMES.md), games and apps, with the game left last on top. **A** opens it, **B** goes back to where you were |
+| In a game or a port | The [in-game menu](GAME_MENU.md) that just opened becomes the games played before this one: the chosen one's picture large in the middle, its neighbours small, the console's folder name under the name. Left and right pick, **A** goes there, **B** or Menu stays. A later tap closes the menu as before |
+| On the main menu | The [quick panel](MENU.md#the-quick-panel) becomes [Recent](RECENT_GAMES.md), games and apps, with the game left last on top. **A** opens it, **B** goes back to where you were. Before the card is there, Recent opens and fills when it comes |
 | In an app | Nothing new. Menu belongs to the app, which has its own way out that keeps unsaved work |
 | Kids' lock, RECENT LIST off, nothing else played | Nothing new: the second tap closes what the first opened |
 
 - **How soon.** 350 ms from the first tap's release in a game, 400 ms from press to press on the main menu.
 - **In a game** the menu program has the buttons once it is up and sees the second tap itself (within 300 ms). One that
   comes before that is heard by `bird-fixed-controls`, which writes `/run/bird/menu-twice` instead of asking for a second menu.
+  The word holds the time on the clock that can't be set, and counts for 2 seconds.
 - **The same switch.** The list comes from `bird-scope switch-list`, with every refusal of the chord. A leaves the path in
   `/run/bird/switch-pick` and taps Menu + Select, so the controls start `bird-scope switch`, which takes that game in place of
   the taps. From there it is the chord's own way, and [the same rules for saves](#saves). The program that asks can't be
   started by the menu itself, which is one of the game's programs and ends with it.
+- **A choice can't be left behind.** `switch-pick` holds the invocation of the game it was made over, the time, and the
+  path. It is taken only over that game and for 2 seconds, and it is deleted by the next `bird-scope switch` whatever
+  becomes of it. The menu deletes it itself when the keys can't be written. Any other chord is an ordinary one.
 - A game rested on for a quarter of a second begins to be read (`bird-scope switch-warm`).
 - Pictures are the [scraper's](SCRAPER.md#the-files). A game without one shows its name.
 
@@ -40,7 +44,8 @@ always did, at once: nothing waits to see whether a second one comes. Off with t
 | The second tap | One program for the list, one for reading ahead, and the pictures' files. Not timed on a handheld |
 
 Tested: `test-game-menu.py`, `test-fixed-controls-c.sh`, `test-game-switch.py` and `recent-games-host.c` on a computer. The
-whole way, from two taps to the next game, has run on no handheld and in no guest.
+whole way, from two taps to the next game and its save, runs in the guest (`tools/cloud/check-game-switch-guest.sh`,
+with the real in-game menu and stand-ins for the games). It has run on no handheld.
 
 ## What others do
 

@@ -7,8 +7,8 @@
  * choice is made: nothing of it is in memory during play.
  *
  * The in-game menu's switcher (a second tap on Menu) asks here too: `switch-list`
- * says which games it may offer, `switch-warm` reads one ahead, and a name left in
- * switch-pick is taken by the next `switch` instead of the taps.
+ * says which games it may offer, `switch-warm` reads one ahead, and a choice left in
+ * switch-pick is taken by the `switch` that follows at once, instead of the taps.
  *
  * Two files under /run/bird carry the choice:
  *   switch-wanted  from here: the invocation being left, then a launch request
@@ -41,6 +41,7 @@
 #define SWITCH_SECONDS 10
 #endif
 #define SWITCH_READ (32 << 20) /* a larger file is a disc, read as it plays */
+#define SWITCH_PICK_MS 2000    /* the keys follow the choice at once */
 
 /* RECENT LIST counts here too: 9 without a choice, 0 is hidden. Kids see no
  * Recent, so nothing leads there from a game either. Any lock but the kiosk's,
@@ -244,14 +245,16 @@ static int switch_ready(struct scope *s, struct lease *l, char *text, char *game
     return count < 2 ? 0 : count;
 }
 
-/* For the switcher: one line for each other game it may offer, newest first,
- * the name as the chord says it and the path. */
+/* For the switcher: the running game's invocation, then one line for each other
+ * game it may offer, newest first, the name as the chord says it and the path. */
 static int switch_list(struct scope *s)
 {
     static char text[SWITCH_LOG + 1];
     char *games[SWITCH_GAMES], name[512], kind;
     struct lease l = {0};
     int count = present(SWITCH_ENABLED) ? switch_ready(s, &l, text, games) : 0;
+    if (count)
+        printf("%s\n", l.invocation);
     for (int i = 1; i < count; i++)
         if (switch_request(games[i], name, sizeof(name), &kind))
             printf("%s\t%s\n", name, games[i]);
@@ -269,28 +272,48 @@ static int switch_ahead(const char *path)
     return !t;
 }
 
+/* The switcher's choice is three lines: the invocation it was made over, when
+ * by the clock that can't be set, and the path. It counts only over that game
+ * and for a moment: one that was left behind must never turn a later, ordinary
+ * chord into a switch. NULL: not a choice for now. */
+static const char *switch_picked(char *text, const char *invocation)
+{
+    struct timespec t;
+    char *when = strchr(text, '\n'), *end;
+    if (!when || when - text != (ptrdiff_t)strlen(invocation) || strncmp(text, invocation, when - text))
+        return NULL;
+    long long then = strtoll(when + 1, &end, 10);
+    if (end == when + 1 || *end != '\n' || clock_gettime(CLOCK_BOOTTIME, &t))
+        return NULL;
+    long long age = (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000 - then;
+    if (age < 0 || age > SWITCH_PICK_MS)
+        return NULL;
+    end[1 + strcspn(end + 1, "\n")] = 0;
+    return end + 1;
+}
+
 static int end_foreground(struct scope *s, struct lease *l, const struct timespec *t);
 static int switch_game(struct scope *s)
 {
     static char text[SWITCH_LOG + 1];
-    char *games[SWITCH_GAMES], request[8192], name[512], picked[4096], kind;
+    char *games[SWITCH_GAMES], request[8192], name[512], pick[4096], kind;
     unsigned char held[KEY_CNT / 8] = {0};
     struct lease l = {0};
     struct timespec t = {0};
     const struct tuple *to;
     clock_gettime(CLOCK_BOOTTIME, &t);
+    /* Gone before anything can end this early. */
+    ssize_t left = load(SWITCH_PICK, pick, sizeof(pick));
+    unlink(SWITCH_PICK);
     int lock = open(SWITCH_LOCK, O_RDWR | O_CREAT | O_CLOEXEC, 0600), pad = switch_pad();
     if (lock < 0 || flock(lock, LOCK_EX | LOCK_NB) || pad < 0)
         return 1;
-    /* A choice left by the switcher is good once, whatever becomes of it. */
-    ssize_t wanted = load(SWITCH_PICK, picked, sizeof(picked));
-    unlink(SWITCH_PICK);
     int count = switch_ready(s, &l, text, games);
     if (!count)
         return 1;
     int at = 0, what = SWITCH_TAP;
-    if (wanted > 0) {
-        picked[strcspn(picked, "\n")] = 0;
+    const char *picked = left > 0 ? switch_picked(pick, l.invocation) : NULL;
+    if (picked) {
         for (at = count - 1; at && strcmp(games[at], picked); at--) {}
         if (!at || !(to = switch_request(games[at], name, sizeof(name), &kind)))
             return 1;

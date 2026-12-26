@@ -150,6 +150,8 @@ class Host:
         """What bird-scope would answer: the games for the switcher, or a refusal."""
         lines = "".join(f"{name}\\t{self.folder}/roms/GB/{name}.gb\\n" for name in names)
         script = self.folder / "scope"
+        if names:
+            lines = "a" * 32 + "\\n" + lines
         script.write_text(f'#!/bin/sh\necho "$1 $2" >>{self.folder}/scope.log\n'
                           f'[ "$1" = switch-list ] || exit 0\nprintf "{lines}"\nexit {0 if names else 1}\n')
         script.chmod(0o755)
@@ -159,8 +161,13 @@ class Host:
         return log.read_text().split("\n")[:-1] if log.exists() else []
 
     def picked(self):
+        """The path chosen, checking what stands before it."""
         pick = self.folder / "switch-pick"
-        return pick.read_text() if pick.exists() else None
+        if not pick.exists():
+            return None
+        front, when, path = pick.read_text().split("\n")[:3]
+        assert front == "a" * 32 and 0 <= time.clock_gettime(time.CLOCK_BOOTTIME) * 1000 - int(when) < 5000
+        return path
 
     def send(self, *fields):
         self.socket.send("\t".join(fields).encode())
@@ -328,8 +335,21 @@ class Menu(unittest.TestCase):
         self.assertEqual(host.asked()[1:], [f"switch-warm {host.folder}/roms/GB/{self.GAMES[0]}.gb"])
         host.press("right", "right", "right", "left", "a")   # round, and one back
         self.assertEqual(host.hear(), [])
-        self.assertEqual(host.picked(), f"{host.folder}/roms/GB/MOON GARDEN.gb\n")
+        self.assertEqual(host.picked(), f"{host.folder}/roms/GB/MOON GARDEN.gb")
         self.assertEqual(host.injected(), self.CHORD)
+        host.end()
+
+    def test_a_choice_that_can_not_be_asked_for_is_taken_back(self):
+        host = self.ready()
+        host.switch(*self.GAMES)
+        host.keys.unlink()
+        host.keys.mkdir()                       # nothing can be written there
+        host.press("menu")
+        self.switcher(host)
+        host.press("a")
+        self.assertEqual(host.hear(), [])
+        self.assertEqual(host.process.wait(5), 0)
+        self.assertEqual((host.picked(), (host.folder / "switch-pick.new").exists()), (None, False))
         host.end()
 
     def test_the_switcher_stays(self):
@@ -360,12 +380,11 @@ class Menu(unittest.TestCase):
         host.end()
 
     def test_the_word_of_the_button_program(self):
-        for age, width in ((0, 680), (60, 440)):
+        for age, width in ((0, 680), (60, 440), (-60, 440)):
             host = Host(PROGRAMS[self.guide])
             host.switch(*self.GAMES)
             word = host.folder / "menu-twice"
-            word.write_text("2\n")
-            os.utime(word, (time.time() - age,) * 2)
+            word.write_text(f"{int((time.clock_gettime(time.CLOCK_BOOTTIME) - age) * 1000)}\n")
             host.open()
             self.addCleanup(lambda h=host: h.process.poll() is None and h.process.kill())
             self.box(host, width)

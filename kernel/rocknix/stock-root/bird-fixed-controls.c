@@ -37,6 +37,7 @@ typedef signed long s64;
 #define O_RDONLY 0
 #define O_WRONLY 1
 #define O_CREAT 0100
+#define O_TRUNC 01000
 #define O_APPEND 02000
 #define O_NONBLOCK 04000
 #define O_DSYNC 010000
@@ -747,12 +748,21 @@ static int open_menu(int guide) {
     return 1;
 }
 
-/* The menu that the first tap asked for becomes the switcher. */
+/* The menu that the first tap asked for becomes the switcher. When it was
+ * said, in milliseconds of the clock that can't be set: an old word means nothing. */
 static void say_twice(void) {
-    long fd = sys_open_mode(MENU_TWICE, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+    char text[24];
+    u64 at = now_ns() / 1000000U;
+    int first = (int)sizeof(text) - 1;
+    long fd = sys_open_mode(MENU_TWICE, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
 
     if (fd < 0) return;
-    (void)sys_write((int)fd, "2\n", 2);
+    text[first] = '\n';
+    do {
+        text[--first] = (char)('0' + at % 10U);
+        at /= 10U;
+    } while (at);
+    (void)sys_write((int)fd, text + first, sizeof(text) - (u64)first);
     sys_close((int)fd);
 }
 

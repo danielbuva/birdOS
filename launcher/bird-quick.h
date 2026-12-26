@@ -357,7 +357,8 @@ static __attribute__((noinline, minsize)) int quick_open(void) {
 }
 
 /* The second tap: Recent, as from its root, with the game left last on top, so A
- * goes back to it and B to where one was. Where Recent is not to be had, kids'
+ * goes back to it and B to where one was. Before the card is there it opens all the
+ * same and fills when the card comes, as from its root. Where Recent is not to be had, kids'
  * menus and RECENT LIST off, the second press closes the panel as ever. */
 static __attribute__((noinline, minsize)) int quick_twice(void) {
     long fd;
@@ -366,8 +367,9 @@ static __attribute__((noinline, minsize)) int quick_twice(void) {
     fd = fixed_open(QUICK_TWICE_FILE, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return 0;
     sys_close((int)fd);
-    if (!recent_loaded) load_recent();
-    if (!recent_shown()) return 0;
+    /* Loading without the card would call the list empty for good. */
+    if (storage_ready && !recent_loaded) load_recent();
+    if (recent_loaded && !recent_shown()) return 0;
     stop_saver();
     open_recent();
     reset_selected_text_scroll();

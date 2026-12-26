@@ -22,18 +22,30 @@
 static struct other { char *name, *path; } others[SWITCH_MAX];
 static char other_text[16384];
 static int other_count, other_at;
+static const char *front; /* the running game's invocation, as bird-scope named it */
+
+/* The clock that can't be set, and counts sleep. */
+static long long boot_time_ms(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_BOOTTIME, &t);
+    return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
 
 /* bird-fixed-controls heard the second tap before this program had the buttons.
  * An old word means nothing: that menu never opened. */
 static bool told_twice(void)
 {
-    char path[256];
-    struct stat st;
+    char path[256], text[32] = "";
     snprintf(path, sizeof(path), "%s/menu-twice", RUN_DIR);
-    if (stat(path, &st))
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
         return false;
+    ssize_t n = read(fd, text, sizeof(text) - 1);
+    close(fd);
     unlink(path);
-    return time(NULL) - st.st_mtime <= 2;
+    long long age = boot_time_ms() - atoll(text);
+    return n > 0 && age >= 0 && age <= 2000;
 }
 
 static pid_t run_scope(const char *what, const char *path, int out)
@@ -72,13 +84,20 @@ static bool read_others(void)
         return false;
     other_text[used] = 0;
     other_count = 0;
-    for (char *line = other_text, *end; other_count < SWITCH_MAX && (end = strchr(line, '\n')); line = end + 1) {
+    char *first = strchr(other_text, '\n');
+    if (!first)
+        return false;
+    *first = 0;
+    front = other_text;
+    for (char *line = first + 1, *end; other_count < SWITCH_MAX && (end = strchr(line, '\n')); line = end + 1) {
         *end = 0;
         char *tab = strchr(line, '\t');
         if (!tab || tab[1] != '/')
             continue;
         *tab = 0;
-        line[strcspn(line, "([")] = 0; /* "(USA)" and the like only take room */
+        size_t cut = strcspn(line, "([");
+        if (cut) /* "(USA)" and the like only take room, unless they are all there is */
+            line[cut] = 0;
         for (size_t l = strlen(line); l && line[l - 1] == ' '; l--)
             line[l - 1] = 0;
         others[other_count++] = (struct other){ line, tab + 1 };
@@ -151,17 +170,30 @@ static void neighbour(int at, int middle, int y)
         kit_fill(middle - SIDE_W / 2, y - SIDE_H / 2, SIDE_W, SIDE_H, KIT_PANEL);
 }
 
+/* The console's name is its folder below the games, as the menu lists it. It
+ * tells two games of one name apart. */
+static void console_of(const char *path, char *name, size_t size)
+{
+    const char *root = getenv("MENU_ROMS") ? getenv("MENU_ROMS") : "/storage/roms";
+    size_t skip = strlen(root);
+    *name = 0;
+    if (strncmp(path, root, skip) || path[skip] != '/')
+        return;
+    snprintf(name, size, "%.*s", (int)strcspn(path + skip + 1, "/"), path + skip + 1);
+    capitals(name);
+}
+
 /* The chosen game large in the middle, the ones beside it small. Drawn in the
  * look's colours, always at this size. */
 static void draw_switcher(void)
 {
     int edge = kit_look.border, inside = edge + GAP;
     struct box b = { (KIT_W - SWITCHER_W) / 2, 0, SWITCHER_W,
-                     2 * edge + 4 * GAP + BAR + ART_HEIGHT + 30 + FOOT };
+                     2 * edge + 4 * GAP + BAR + ART_HEIGHT + 52 + FOOT };
     b.y = (KIT_H - b.h) / 2;
     int l = b.x + inside, r = b.x + b.w - inside, pictures = b.y + inside + BAR + GAP;
     int middle = pictures + ART_HEIGHT / 2;
-    char count[24];
+    char count[24], console[32];
     const struct other *o = others + other_at;
     seen = b;
     kit_fill(b.x, b.y, b.w, b.h, kit_look.edge);
@@ -187,13 +219,16 @@ static void draw_switcher(void)
         else
             kit_text_wrap(KIT_W / 2 - TILE_W / 2 + 12, middle - 40, TILE_W - 24, 3, KIT_TEXT, o->name);
     }
+    console_of(o->path, console, sizeof(console));
+    kit_text(KIT_W / 2 - kit_text_width(console, 2) / 2, pictures + ART_HEIGHT + GAP + 32, 2, KIT_QUIET, console);
     const char *help = kit_word("A CHOOSE   B BACK");
     kit_hint(b.x + (b.w - kit_text_width(help, 2)) / 2, b.y + b.h - edge - FOOT + 5, KIT_QUIET, KIT_BACK, help);
 }
 
 /* The choice goes where the chord's own program looks for it, and that program is
  * started the one way it has: Menu held and Select tapped, which bird-fixed-controls
- * hears outside the game's group of programs. */
+ * hears outside the game's group of programs. A choice whose keys could not be
+ * written is taken back. */
 static void switch_to(const char *path)
 {
     static const struct { int code, value; } keys[] = {
@@ -206,21 +241,25 @@ static void switch_to(const char *path)
     FILE *f = fopen(temp, "we");
     if (!f)
         return;
-    bool ok = fprintf(f, "%s\n", path) > 0;
-    if (fclose(f) || !ok || rename(temp, file))
+    bool ok = fprintf(f, "%s\n%lld\n%s\n", front, boot_time_ms(), path) > 0;
+    if (fclose(f) || !ok || rename(temp, file)) {
+        unlink(temp);
         return;
+    }
     const char *test = getenv("MENU_KEYS");
     int fd = open(test ? test : "/dev/input/event4", O_WRONLY | O_CLOEXEC);
-    for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); i++) {
+    ok = fd >= 0;
+    for (size_t i = 0; ok && i < sizeof(keys) / sizeof(*keys); i++) {
         struct input_event e[2] = {
             { .type = EV_KEY, .code = (uint16_t)keys[i].code, .value = keys[i].value },
             { .type = EV_SYN, .code = SYN_REPORT },
         };
-        if (fd < 0 || write(fd, e, sizeof(e)) != sizeof(e))
-            break;
+        ok = write(fd, e, sizeof(e)) == sizeof(e);
     }
     if (fd >= 0)
         close(fd);
+    if (!ok)
+        unlink(file);
 }
 
 /* From the second tap until a choice. The path to go to, or NULL to stay. */

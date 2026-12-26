@@ -214,7 +214,8 @@ with tempfile.TemporaryDirectory() as name:
         # The switcher's list: what the chord would walk, newest first.
         code, ended, choice, names = asked("switch-list")
         assert (code, ended, choice, names) == (0, False, None, []), (code, names)
-        assert printed() == f"POKE NANDU \t{sfc}\nTOWER\t{port}\n", printed()
+        front, listed = printed().split("\n", 1)
+        assert len(front) == 32 and listed == f"POKE NANDU \t{sfc}\nTOWER\t{port}\n", printed()
         for what, change in {"kids": {"before": lambda: (state / "lock").write_text("kids")},
                              "an app is open": {"before": (run / "app-open").touch},
                              "no trial file": {"before": (run / "game-switch").unlink}}.items():
@@ -224,12 +225,30 @@ with tempfile.TemporaryDirectory() as name:
 
         # What the switcher chose is asked for without a press, once.
         pick = run / "switch-pick"
-        code, ended, choice, names = chord([], before=lambda: pick.write_text(f"{port}\n"))
+
+        def chose(path, age=0.0, over=None):
+            """As the menu leaves it, over the game that `chord` is about to start."""
+            def write():
+                now = time.clock_gettime(time.CLOCK_BOOTTIME) - age
+                pick.write_text(f"{over or f'{group.stat().st_ino:016x}' * 2}\n{int(now * 1000)}\n{path}\n")
+            return write
+
+        code, ended, choice, names = chord([], before=chose(port))
         assert (code, ended, choice, names) == (0, True, requests[port], []) and not pick.exists(), (code, choice)
         # Not the running game, not one that is no choice, and not past a refusal.
-        for text, change in ((f"{gb}\n", {}), (f"{odd}\n", {}), ("/etc/passwd\n", {}), (f"{port}\n", {"version": 2})):
-            code, ended, choice, names = chord([], before=lambda t=text: pick.write_text(t), **change)
-            assert (code, ended, choice, names) == (1, False, None, []) and not pick.exists(), (text, code)
+        for path, change in ((gb, {}), (odd, {}), ("/etc/passwd", {}), (port, {"version": 2})):
+            code, ended, choice, names = chord([], before=chose(path), **change)
+            assert (code, ended, choice, names) == (1, False, None, []) and not pick.exists(), (path, code)
+        # One that was left behind, over another game, too old or from the future,
+        # changes nothing about an ordinary chord, and is gone.
+        for what, left in (("another game", chose(port, over="b" * 32)), ("old", chose(port, age=3)),
+                           ("from the future", chose(port, age=-60)), ("cut short", lambda: pick.write_text("a\n"))):
+            code, ended, choice, names = chord([GO], before=left)
+            assert (code, ended, choice) == (0, True, requests[sfc]) and not pick.exists(), (what, code, choice)
+        # Gone also when the program can't get as far as choosing.
+        code, ended, choice, names = chord([GO], before=lambda: (chose(port)(), (tmp / "pad").rename(tmp / "no-pad")))
+        assert (code, ended, choice) == (1, False, None) and not pick.exists(), (code, choice)
+        (tmp / "no-pad").rename(tmp / "pad")
 
         # Reading ahead: only games, and it says nothing.
         assert subprocess.run([client, "switch-warm", sfc]).returncode == 0

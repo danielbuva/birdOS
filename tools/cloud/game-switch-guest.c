@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  * Stand-ins for check-game-switch-guest.sh, one program under several names:
  *   retroarch, ppsspp  a game that counts how often it was played. TERM leaves
- *                      its count in the claim, as docs/RETURN_PATH.md says
+ *                      its count in the claim, as docs/RETURN_PATH.md says.
+ *                      Asked for the menu, it (the kiosk, for ppsspp) starts
+ *                      the real bird-game-menu on a picture nobody sees
  *   retroarch --bird-write-save ID   brings a count to the card, slowly
  *   bird-kiosk         opens the door for ppsspp and shows what it is told
  *   pad                the buttons, and somebody who uses them */
@@ -19,9 +21,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -104,14 +108,64 @@ static int listen_at(int kiosk)
     return fd;
 }
 
-static void show_until_term(int fd)
+/* What a program that shows a game does for its menu (apps/game-menu): a
+ * picture on fd 3, a socket on fd 4, the game and "go". */
+static void menu(const char *path)
+{
+    int pair[2];
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET, 0, pair))
+        return;
+    pid_t child = fork();
+    if (!child) {
+        int panel = memfd_create("panel", 0);
+        if (ftruncate(panel, 720 * 480 * 4))
+            _exit(126);
+        /* Out of the way first: either may already be 3 or 4. */
+        int high = fcntl(panel, F_DUPFD, 10), host = fcntl(pair[1], F_DUPFD, 10);
+        dup2(high, 3);
+        dup2(host, 4);
+        closefrom(5);
+        execl("/usr/bin/bird-game-menu", "bird-game-menu", (char *)0);
+        _exit(127);
+    }
+    close(pair[1]);
+    char text[1100];
+    int n = snprintf(text, sizeof(text), "game\t%s", path);
+    (void)!send(pair[0], text, n, 0);
+    (void)!send(pair[0], "go", 2, 0);
+    int up = 0, switcher = 0;
+    for (ssize_t got; (got = recv(pair[0], text, sizeof(text) - 1, 0)) > 0 || (got < 0 && errno == EINTR);) {
+        if (got <= 0)
+            continue;
+        text[got] = 0;
+        int x, y, width = 0, height;
+        if (sscanf(text, "show\t%d\t%d\t%d\t%d", &x, &y, &width, &height) != 4)
+            continue;
+        if (!up++)
+            keep(RUN "/menu-up", 1);
+        if (width == 680 && !switcher++)
+            say("switcher up");
+    }
+    close(pair[0]);
+    int status = 0;
+    while (waitpid(child, &status, 0) < 0 && errno == EINTR)
+        ;
+    if (status)
+        say("FAIL the menu ended with %x", status);
+    unlink(RUN "/menu-up");
+}
+
+static void show_until_term(int fd, const char *path)
 {
     char text[128];
     while (!over) {
         ssize_t n = recv(fd, text, sizeof(text) - 1, 0);
         if (n > 0) {
             text[n - (text[n - 1] == '\n')] = 0;
-            say("shows %s", text);
+            if (!strcmp(text, "BIRD_MENU game") || !strcmp(text, "MENU"))
+                menu(path);
+            else
+                say("shows %s", text);
         }
     }
     close(fd);
@@ -127,7 +181,7 @@ static int game(const char *path)
     int count = played(name, &from), fd = strstr(path, "/PSP/") ? -1 : listen_at(0);
     say("game %s played=%d from=%s", name, count, from);
     if (fd >= 0)
-        show_until_term(fd);
+        show_until_term(fd, path);
     while (!over)
         pause();
     snprintf(file, sizeof(file), "%s/%s", claim, name);
@@ -165,7 +219,7 @@ static int kiosk(void)
 {
     int fd = listen_at(1);
     keep(RUN "/kiosk-ready", 1);
-    show_until_term(fd);
+    show_until_term(fd, "/storage/roms/PSP/Three.iso"); /* its only game */
     unlink(RUN "/kiosk-ready");
     return 0;
 }
@@ -173,7 +227,8 @@ static int kiosk(void)
 /* The pad has to become event4, so others take the numbers before it. */
 static int button_device(const char *name)
 {
-    static const int keys[] = { BTN_SOUTH, BTN_EAST, BTN_SELECT, BTN_START, BTN_MODE };
+    static const int keys[] = { BTN_SOUTH, BTN_EAST, BTN_SELECT, BTN_START, BTN_MODE,
+                                BTN_DPAD_LEFT, BTN_DPAD_RIGHT };
     struct uinput_setup setup = { .id = { .bustype = BUS_VIRTUAL, .vendor = 1, .product = 1 } };
     int fd = open("/dev/uinput", O_WRONLY | O_CLOEXEC);
     snprintf(setup.name, sizeof(setup.name), "%s", name);
@@ -191,10 +246,24 @@ static void button(int code, int value)
     struct input_event e[2] = { { .type = EV_KEY, .code = code, .value = value }, { .type = EV_SYN } };
     (void)!write(pad, e, sizeof(e));
     say("button %s %s", code == BTN_MODE ? "menu" : code == BTN_SELECT ? "select" :
-        code == BTN_START ? "start" : "b", value ? "down" : "up");
+        code == BTN_START ? "start" : code == BTN_EAST ? "a" : code == BTN_SOUTH ? "b" : "right",
+        value ? "down" : "up");
     usleep(60000);
 }
 static void tap(int code) { button(code, 1); button(code, 0); }
+
+/* Two taps on Menu and time for the switcher to be there. Fast: the second is
+ * before the menu has the buttons, so bird-fixed-controls tells it. Else it is
+ * pressed once the menu is on the screen, and the menu hears it itself. */
+static void twice(int fast)
+{
+    tap(BTN_MODE);
+    if (!fast)
+        for (int i = 0; i < 300 && access(RUN "/menu-up", F_OK); i++)
+            usleep(5000);
+    tap(BTN_MODE);
+    sleep(2);
+}
 
 /* The driver may go on once this game is the running one. */
 static void in_game(const char *name)
@@ -253,6 +322,19 @@ static int somebody(void)
     say("step out to the menu");
     button(BTN_SELECT, 1); button(BTN_START, 1); button(BTN_START, 0); button(BTN_SELECT, 0);
     in_game("Two");
+    say("step two taps, then B stays");
+    twice(1);
+    tap(BTN_SOUTH);
+    sleep(1);
+    say("step two taps and A");
+    twice(1);
+    tap(BTN_EAST);
+    in_game("Three");
+    say("step two taps the menu hears, right and A");
+    twice(0);
+    tap(BTN_DPAD_RIGHT);
+    tap(BTN_EAST);
+    in_game("One");
     say("step a switch while the power goes off");
     if (!fork()) {
         execl("/usr/bin/systemctl", "systemctl", "--no-block", "start", "poweroff.target", (char *)0);

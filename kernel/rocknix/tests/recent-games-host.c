@@ -625,6 +625,12 @@ static void double_tap_list(void) {
     expect(!saver && view == VIEW_RECENT && selection == 0U && item_on_row(0) == games[0],
            "a double tap didn't open Recent on the game left last");
 }
+static void card_not_ready(void) { storage_ready = 0; recent_loaded = 0; recent_count = 0U; }
+static void list_waits(void) {
+    expect(!saver && view == VIEW_RECENT && !recent_loaded, "a double tap before the card read the list");
+}
+/* The card wakes the menu, here with a release that means nothing. */
+static void card_arrives(void) { storage_ready = 1; release_menu(); }
 static void quick_twice_tap(void) {
     scenario = "a double tap on Menu";
     new_card();
@@ -635,6 +641,11 @@ static void quick_twice_tap(void) {
     RUN(0, {6000, press_menu}, {6001, panel_open}, {6100, again}, {6101, double_tap_list},
         {6102, press_b}, {6103, at_home}, {6104, done});
     RUN(ACTION_LAUNCH, {6000, press_menu}, {6100, again}, {6102, press_a});
+    scenario = "a double tap before the card is ready";
+    restart();
+    put("game-switch", "");
+    RUN(0, {6000, card_not_ready}, {6001, press_menu}, {6100, again}, {6101, list_waits},
+        {6200, card_arrives}, {7000, double_tap_list}, {7001, done});
     scenario = "a slow second tap";
     restart();
     put("game-switch", "");
