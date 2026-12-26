@@ -19,9 +19,8 @@ battery in a bag.
 | `bird-scope` says what is on the screen, and when it is over | Music over a film, or none afterward |
 | At 10 percent the handheld sleeps after all | An empty battery |
 
-The program itself is not on `main` yet. [replay.py](replay.py) tells the real one (`--source FOLDER` with
-`bird-music.c` and `bird-music.h`) random words, also those that `bird-standby` says at the lid, with a player that only
-pretends to play, and compares it with the model after each. On 2026-12-26, 240 of 240 runs agree.
+[replay.py](replay.py) tells the real [program](../../docs/MUSIC.md) random words, also those that `bird-standby` says at the lid, with a player that only
+pretends to play, and compares it with the model after each. On 2026-12-26, 300 of 300 runs agree.
 
 ## The menu's own music
 
@@ -30,7 +29,7 @@ real functions with a sound process that only counts and a player that only slee
 events agree.
 
 Found where the two meet: with Menu sound on Music or Both, a song kept from Listen and the menu's own music would have sounded at
-once. Repaired before kept music is on `main`: while there is a `/run/bird/music.now`, also a paused one, the menu's music is silent
+once. Repaired before kept music came to `main`: while there is a `/run/bird/music.now`, also a paused one, the menu's music is silent
 and only its clicks stay. The program before that disagrees in 169 of 300 runs.
 
 Not described: how loud the music is, two songs in a queue, sound mixing, the clicks of a look, and `bird-click` before the sound process is there.

@@ -29,8 +29,8 @@ and stopping the charger before deep sleep (with a cable that fails to wake).
 ## Compared with the real program
 
 `replay.py` runs `bird-standby` itself in disposable chroots of plain files: random orders of lid, button, cable, TV, games,
-apps that hold a lock, and power offs whose game or save fails, now and then two at once. Whatever it settles in has to be a
-state the model can settle in. The program before the last fix is refused, and so are three models with a rule taken out.
+apps or [music](../music-model/README.md) that sound on in the dark, and power offs whose game or save fails, now and then two at once. Whatever it settles in has to be a
+state the model can settle in: 100 of 100 runs on 2026-12-26. The program before the last fix is refused, and so are three models with a rule taken out.
 Deep sleep and `bird-fixed-controls` are still only read here, not run.
 
 ## The idle menu
