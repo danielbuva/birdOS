@@ -21,7 +21,10 @@
 #define PL_FRAME_MS 16U
 #define PL_NAME_REST_MS 1200U /* then a long name runs by, twice */
 #define PL_START "/opt/bird/theme/start.bird"
-#define PL_CARD LIVE_STORAGE_ROOT "/bird-data/Bird/app-files/plumage/theme.bird"
+#ifndef PL_APP
+#define PL_APP "plumage" /* the package, and so its folder on the card */
+#endif
+#define PL_CARD LIVE_STORAGE_ROOT "/bird-data/Bird/app-files/" PL_APP "/theme.bird"
 
 static int pl_shown, pl_tried_card, pl_missing;
 static int pl_missing_id[32];

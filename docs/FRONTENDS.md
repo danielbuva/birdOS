@@ -295,10 +295,16 @@ afterwards). With `LOOK_PICTURES` the launcher reads the selected game's picture
 `LOOK_PICTURES 2` the launcher reads none itself, for a look that asks for each one it shows.
 
 **A game's details** (year, maker, genre, players, from the [scraper](SCRAPER.md#details)) have a place in a look's own
-style. `look_facts(&facts)` gives the chosen game's as short texts and returns 0 when there is nothing to show. With
-`LOOK_PICTURES 1` they are already read with the picture, so they cost no further read. The place has to work for a game
-without a picture, without details, and without both. So far: xmbird (two lines under the name), Jay (a caption),
-Bowerbird (a slip under the cover) and Kestrel (readouts).
+style. Every look shows them except duckling, which is for children who don't read. `look_facts(&facts)` gives the
+chosen game's as short texts and returns 0 when there is nothing to show; `look_lines(&told, cased)` makes two lines of
+them, "maker, year" and "genre, players". Pass `in_small` for a font with small letters and 0 for one with capitals
+only, where small letters draw as other glyphs. With `LOOK_PICTURES 1` the details are already read with the picture,
+so they cost no further read. A `LOOK_PICTURES 2` look calls `look_read_about()` from `look_service` while
+`look_about_due()`, at rest and never on a press, and its `look_poll_timeout` must let that call run, or the loop
+spins. A look that keeps what it has drawn has to draw again when the details arrive. The place has to work for a game
+without a picture, without details, and without both. The details also have a page of their own on Select
+([MENU](MENU.md#a-games-page)); a look sets its colours with `LOOK_PAGE` and, if it uses Select itself, another button
+with `LOOK_PAGE_BUTTON`.
 The clock with time zones, the smooth letters and the icons are in xmbird's files for now: copy what you need.
 
 **Keep:** read nothing from the card between storage ready and applications ready (step 3 under
