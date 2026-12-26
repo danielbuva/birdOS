@@ -19,6 +19,11 @@ for d in rows('exits.jsonl'): E[d['label']].append(d)
 for k, v in sorted(E.items()):
     show = lambda what: f"{what} {S.median(d[what] for d in v):.0f} ({min(d[what] for d in v):.0f} to {max(d[what] for d in v):.0f})"
     print(f"exit | {k} | {' | '.join(map(show, ('black', 'picture', 'menu')))} | n={len(v)}")
+E = collections.defaultdict(list)
+for d in rows('port.jsonl'): E[d['label']].append(d)
+for k, v in sorted(E.items()):
+    print(f"port | {k} | " + ' | '.join(f"{w} {S.median(d[w] for d in v):.0f} ({min(d[w] for d in v):.0f} to {max(d[w] for d in v):.0f})" for w in ('first', 'picture', 'menu')) + f' | n={len(v)}')
+    print('  the last to close: ' + ', '.join(f"{at:.0f} {'+'.join(names) or 'nobody'}" for at, names in v[-1]['group'][-6:]))
 E = collections.defaultdict(lambda: ([], []))
 for d in rows('button.jsonl'): E[d['label']][0].extend(d['press']); E[d['label']][1].extend(d['release'])
 for k, v in sorted(E.items()): print(f'button | {k} | ' + ' | '.join(f'{n} {S.median(x):.1f}, slowest tenth from {sorted(x)[len(x)*9//10]:.1f}' for n, x in zip(('press', 'release'), v)) + f' | n={len(v[0])}')
