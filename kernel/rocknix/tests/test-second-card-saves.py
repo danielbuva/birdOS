@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Whose save it is when games come and go with a second card: the real
 bird-scope against folders, and stopped before each of its changes."""
+import errno
 import fcntl
 import os
 from pathlib import Path
@@ -167,7 +168,7 @@ with tempfile.TemporaryDirectory() as tmp:
     SFC, ONE = "SNES/.sd2/sfc/Shelf/Zelda.sfc", "SNES/Shelf/Zelda.sfc"
     SAVES, PS = (data/"Saves"/next(row.split('"')[9] for row in table.splitlines() if f'"{x}"' in row) for x in ("SNES", "PS"))
 
-    # A folder of another name (keep-layout) is mounted at the start of its
+    # A folder of another name is mounted at the start of its
     # game, and saves go by the system's own name.
     if own_mounts():
         fresh()
@@ -178,7 +179,24 @@ with tempfile.TemporaryDirectory() as tmp:
         assert subprocess.run(["grep", "-c", "/MD/.as/megadrive", "/proc/self/mounts"],
                               capture_output=True, text=True).stdout.strip() == "1"
         assert not list(data.rglob(".games"))
-        subprocess.run(["umount", roms/"MD/.as/megadrive"], check=True)
+
+        # Read-only for everybody. A computer's game saves onto its own disk, so
+        # the process that becomes it, and no other, can write its folder.
+        def write(path):
+            return subprocess.run([client, "writable", roms/path, "--", "/bin/sh", "-c", 'echo saved >>"$0"', roms/path],
+                                  capture_output=True, text=True).returncode
+        put(roms/"amiga1200/Game.adf", "disk\n")
+        assert start("AMIGA/.as/amiga1200/Game.adf")[0] == "AMIGA/Game.adf"
+        assert write("AMIGA/.as/amiga1200/Game.adf") == 0
+        assert (roms/"amiga1200/Game.adf").read_text() == "disk\nsaved\n"
+        for path in ("AMIGA/.as/amiga1200/Game.adf", "MD/.as/megadrive/Sonic.md"):
+            try:
+                (roms/path).open("a").close()
+                raise AssertionError(f"{path} can be written from outside the game")
+            except OSError as error:
+                assert error.errno == errno.EROFS, error
+        assert write("MD/.as/megadrive/Sonic.md") != 0                     # a console's stays read-only
+        subprocess.run(["umount", roms/"MD/.as/megadrive", roms/"AMIGA/.as/amiga1200"], check=True)
 
     # A card that never met another: nothing is looked at or written.
     fresh()
@@ -752,7 +770,7 @@ with tempfile.TemporaryDirectory() as tmp:
     put(roms/"NDS/A/Pair.nds", "game c"), list_pair("A", "B", "C")
     c = ds("A")[0]
     assert c not in (a, b) and c.read_text() == "stars" and ds("C")[0] == a and a.read_text() == "a's"
-    # A folder of another name (keep-layout): the list says where the file really lies.
+    # A folder of another name : the list says where the file really lies.
     if own_mounts():
         pair(), put(roms/"ds/E/Pair.nds", "game e")
         put(data/"Bird/library/same-name/NDS/Pair.dsv", "NDS/A/Pair.nds\nds/E/Pair.nds\n")
@@ -773,7 +791,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert ds("A")[0].read_text() == "stars"
     put(roms/"NDS/C/Pair.nds", "game a, version 2")
     assert ds("C")[0].read_text() == "a's"
-    # The same in folders that keep their own names (keep-layout), of which only the one in play is shown.
+    # The same in folders that keep their own names, of which only the one in play is shown.
     if own_mounts():
         pair()
         shown = ("ds", "nintendo ds")

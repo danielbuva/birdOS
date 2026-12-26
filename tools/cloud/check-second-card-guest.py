@@ -9,7 +9,7 @@ compared afterwards: only the backup may have written. Then it is switched off
 with a card in, in order, at once as the menu does, and with one that stopped
 answering, and the first card has to be clean. Its table of services
 and the finished start are stand-ins, and so is the slot's address. A folder that
-keeps its own name (keep-layout) is shown, its system's folder deleted, and it is
+keeps its own name is shown, its system's folder deleted, and it is
 switched off with a game of it open.
 
 ROOT is a folder with these AArch64 packages unpacked over each other:
@@ -120,12 +120,12 @@ python3 /flash/bird/bird-library-index.py $D >/dev/null || fail index
 python3 -c "import ctypes, fcntl, json, shutil, subprocess"
 has Same.sfc || fail "first card's own list"
 
-# A folder that keeps its own name (keep-layout, docs/LIBRARY_INDEX.md) is shown
+# A folder that keeps its own name (docs/LIBRARY_INDEX.md) is shown
 # read-only under the games' mount. Deleting the system's folder, by file sharing
 # or a shell, takes nothing out of it.
 A=/storage/roms/MD/.as/megadrive
 kept() { [ "$(cat $D/ROMS/megadrive/Sonic.md)" = sonic ] && [ "$(cat $D/ROMS/megadrive/Shelf/Two.md)" = two ] || fail "lost after $1"; }
-has "MD/.as/megadrive/Sonic.md" && has "MD/Own.md" || fail "keep-layout list"
+has "MD/.as/megadrive/Sonic.md" && has "MD/Own.md" || fail "folder of another name in the list"
 [ "$(cat $A/Sonic.md)" = sonic ] || fail "shown folder"
 touch $A/new 2>/dev/null && fail "the shown folder can be written"
 [ -z "$(ls -A $D/ROMS/MD/.as/megadrive)" ] || fail "shown under the data mount"
@@ -413,7 +413,7 @@ def build(work, system):
         (root/name).chmod(0o755)
     tree(root/"trees/one", {"ROMS/SNES/Same.sfc": "same", "ROMS/GB/x.gb": "x", "ROMS/PS/y.cue": "y", "ROMS/GBA/z.gba": "z",
                             "MEDIA/LISTEN/a.mp3": "a", "Bird/state/save-profile": "bird-saves-v1\n", "Bird/log/x": "",
-                            "Saves/x": "", "States/x": "", "Bird/library/keep-layout": "", "ROMS/MD/Own.md": "own",
+                            "Saves/x": "", "States/x": "", "ROMS/MD/Own.md": "own",
                             "ROMS/snesna/Chrono.sfc": "chrono", "ROMS/megadrive/Sonic.md": "sonic", "ROMS/megadrive/Shelf/Two.md": "two"})
     with open(root/"trees/one/storage.img", "wb") as file:
         file.truncate(8 * MIB)

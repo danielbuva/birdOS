@@ -61,18 +61,23 @@ struct game {
     int system, next;                   /* next: another game with the same picture */
     int place;                          /* its entry in the store, once known */
     bool first, settled;                /* first: a favorite or opened lately */
+    uint16_t row;                       /* before filtering to one system */
 };
 struct job {
     int system, set, game, tries, host, missing;   /* missing: hosts without it, as bits */
     uint32_t name;                      /* in the index, or 0 for a file on the card */
-    char *file;
+    char *file;                         /* a local job keeps its path right after the job */
     art_u64 picture;
     char kind;
-    bool cart, over;
+    bool cart, over, retained;          /* retained: in jobs[] for later lookups */
+    int previous;                       /* one-based index of the next request in this bucket */
     struct art_entry result;            /* once over: what any further game gets */
     uint8_t *data;
     size_t size, room;
-    CURL *curl;
+    union {
+        CURL *curl;                     /* cleared before the job goes to a maker */
+        struct job *next_ready;
+    };
 };
 struct cell { uint32_t pixel[80 * 80]; int width, height; };
 
@@ -81,8 +86,8 @@ static art_u64 list_id;
 static struct game *games;
 static int game_count, system_count;
 static bool shots;                      /* HOME/shots says "on" */
-static int shots_failed;
-static struct { char directory[40]; const char *label; const struct match_system *match; int first, count; bool open; struct store store; } *systems;
+static int extras_failed;               /* screenshots and descriptions have no game of their own to count */
+static struct { char directory[40]; const char *label; const struct match_system *match; int first, count; _Atomic bool open; struct store store; } *systems;
 static const char *roms, *files, *state;
 
 /* Everything below is shared, under this lock. */
@@ -90,8 +95,9 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t makers_wake = PTHREAD_COND_INITIALIZER, network_wake = PTHREAD_COND_INITIALIZER,
                       asker_wake = PTHREAD_COND_INITIALIZER;
 static int wishes_left;                 /* games waiting for a source that is asked */
-static struct job **jobs, **ready;      /* to fetch, in order; and fetched or on the card */
-static int job_count, job_room, job_next, ready_count, ready_room, open_jobs, network_jobs, network_done;
+static struct job **jobs;               /* to fetch, in order */
+static struct job *ready, **ready_tail = &ready;  /* fetched or on the card */
+static int job_count, job_room, job_next, ready_count, open_jobs, network_jobs, network_done;
 static int have, none, given_up;
 static _Atomic bool stop, made;         /* leave; and nothing more will be added */
 static bool planned, online, lost, full, waiting, broken_clock;
@@ -100,6 +106,22 @@ static struct cell wall[WALL_COLUMNS * WALL_ROWS];
 static unsigned wall_in, wall_out;
 static CURLM *multi;
 static int wake_screen = -1;
+
+/* With the lock held. Stop accepting new work. The keeper still tries to
+ * publish what fit before the card filled up. */
+static void card_full(void)
+{
+    full = true;
+    stop = true;
+}
+
+/* Release any store lock first. Other workers take lock before the store. */
+static void write_failed(void)
+{
+    pthread_mutex_lock(&lock);
+    card_full();
+    pthread_mutex_unlock(&lock);
+}
 
 static const char *env(const char *name, const char *other)
 {
@@ -273,6 +295,21 @@ static void hand_over(void)
 /* library.catalog, docs/LIBRARY_INDEX.md#catalogue-file-v1 */
 static char every[64][40];              /* all of the card's, for the settings */
 static int every_count;
+static struct {
+    const uint16_t *order;
+    const uint32_t *paths;
+    const char *pool;
+    uint32_t count, bytes;
+} catalog;
+
+static const char *game_path(uint32_t row, const char **end)
+{
+    uint32_t at = catalog.paths[row];
+    const char *path = at < catalog.bytes ? catalog.pool + at : "";
+    if (strncmp(path, "/storage/roms/", 14) || !(*end = strchr(path + 14, '/')) || *end - path - 14 > 30)
+        return NULL;
+    return path;
+}
 
 static bool read_catalog(void)
 {
@@ -281,7 +318,7 @@ static bool read_catalog(void)
     size_t size;
     snprintf(name, sizeof(name), "%s/library.catalog", state);
     unsigned char *data = store_read(name, &size);
-    uint32_t h[8], pool, names, firsts, counts, paths;
+    uint32_t h[8], pool, names, firsts, counts, paths, order, cursor = 0;
     if (!data || size < 128 || memcmp(data, "BIRDCAT", 8))
         return free(data), false;
     memcpy(h, data + 8, sizeof(h));     /* version, header, size, systems, games, media..., pool */
@@ -290,42 +327,69 @@ static bool read_catalog(void)
     names = 128;
     firsts = names + 8 * h[3], counts = firsts + 4 * h[3];
     paths = counts + 4 * h[3] + (h[3] + 3) / 4 * 4 + 4 * h[4];
+    order = paths + 4 * h[4] + (h[4] + 3) / 4 * 4;
     pool = h[2] - h[7];
-    if (paths + 4 * h[4] > pool || data[size - 1])
+    if (order + 2 * h[4] > pool || data[size - 1])
         return free(data), false;
+    catalog.order = (const void *)(data + order);
+    catalog.paths = (const void *)(data + paths);
+    catalog.pool = (const char *)data + pool;
+    catalog.count = h[4], catalog.bytes = h[7];
 #define WORD(at) (*(const uint32_t *)(const void *)(data + (at)))
     systems = calloc(h[3] + 1, sizeof(*systems));
-    games = calloc(h[4] + 1, sizeof(*games));
-    if (!systems || !games)
+    if (!systems)
         return false;
+    /* Only the first usable path gives the system its name. Keep each range
+     * intact until we know whether the chosen system is still on the card. */
+    int selected = -1;
     for (uint32_t s = 0; s < h[3]; s++) {
         uint32_t first = WORD(firsts + 4 * s), count = WORD(counts + 4 * s), label = WORD(names + 4 * s);
-        if (first > h[4] || count > h[4] - first || label >= h[7])
+        if (first != cursor || count > h[4] - first || label >= h[7])
             return false;
-        systems[system_count].first = game_count;
-        systems[system_count].label = (char *)data + pool + label;
-        for (uint32_t i = first; i < first + count; i++) {
-            uint32_t at = WORD(paths + 4 * i);
-            const char *path = at < h[7] ? (char *)data + pool + at : "", *end;
-            if (strncmp(path, "/storage/roms/", 14) || !(end = strchr(path + 14, '/')) || end - path - 14 > 30)
+        cursor += count;
+        for (uint32_t i = first; i < cursor; i++) {
+            const char *end, *path = game_path(i, &end);
+            if (!path)
                 continue;
-            if (!systems[system_count].directory[0])
-                memcpy(systems[system_count].directory, path + 14, (size_t)(end - path - 14));
-            games[game_count++] = (struct game){ .path = path, .hash = art_hash(path), .system = system_count, .next = -1, .place = -1 };
-            systems[system_count].count++;
+            char *name = systems[system_count].directory;
+            size_t length = (size_t)(end - path - 14);
+            memcpy(name, path + 14, length);
+            name[length] = 0;
+            if (every_count < 64)
+                memcpy(every[every_count++], name, length + 1);
+            if (*chosen.system && !strcmp(chosen.system, name))
+                selected = system_count;
+            systems[system_count].label = catalog.pool + label;
+            systems[system_count].first = (int)i;
+            systems[system_count++].count = (int)(cursor - i);
+            break;
         }
-        systems[system_count].match = match_system(systems[system_count].directory);
-        if (systems[system_count].count && every_count < 64)
-            memcpy(every[every_count++], systems[system_count].directory, sizeof(every[0]));
-        /* One system chosen: the others are not looked at. */
-        if (*chosen.system && strcmp(chosen.system, systems[system_count].directory)) {
-            game_count -= systems[system_count].count;
-            systems[system_count].count = 0, systems[system_count].directory[0] = 0;
-        }
-        if (systems[system_count].count)
-            system_count++;
     }
 #undef WORD
+    if (cursor != h[4])
+        return false;
+    if (selected >= 0) {
+        systems[0] = systems[selected];
+        system_count = 1;
+    } else if (every_count) {
+        chosen.system[0] = 0;           /* a missing choice means all systems again */
+    }
+    size_t room = selected >= 0 ? (size_t)systems[0].count : h[4];
+    games = malloc((room + 1) * sizeof(*games));
+    if (!games)
+        return false;
+    for (int s = 0; s < system_count; s++) {
+        int first = systems[s].first, end = first + systems[s].count;
+        systems[s].first = game_count;
+        systems[s].match = match_system(systems[s].directory);
+        for (int i = first; i < end; i++) {
+            const char *slash, *path = game_path((uint32_t)i, &slash);
+            if (path)
+                games[game_count++] = (struct game){ .path = path, .hash = art_hash(path), .system = s,
+                                                     .next = -1, .place = -1, .row = (uint16_t)i };
+        }
+        systems[s].count = game_count - systems[s].first;
+    }
     return true;
 }
 
@@ -334,11 +398,11 @@ static bool add_shots(void)
 {
     void *more = realloc(systems, (size_t)(2 * system_count + 1) * sizeof(*systems));
     if (!more)
-        return false;
+        goto failed;
     systems = more;
     struct game *twice = realloc(games, (size_t)(2 * game_count + 1) * sizeof(*games));
     if (!twice)
-        return false;
+        goto failed;
     games = twice;
     for (int i = 0; i < system_count; i++) {
         __typeof__(*systems) *to = &systems[system_count + i];
@@ -352,6 +416,9 @@ static bool add_shots(void)
         games[game_count + i].first = false;
     }
     return true;
+failed:
+    extras_failed++;
+    return false;
 }
 
 static int store_count(void) { return shots ? 2 * system_count : system_count; }
@@ -359,6 +426,39 @@ static int store_count(void) { return shots ? 2 * system_count : system_count; }
 static void real_path(char *to, size_t size, const char *path)
 {
     snprintf(to, size, "%s/%s", roms, path + 14);
+}
+
+/* The same path order the menu uses. A single-system scrape or a skipped
+ * record can leave catalog rows out, but the ones left are still in order. */
+static void mark_path(const char *path)
+{
+    uint32_t low = 0, high = catalog.count;
+    while (low < high) {
+        uint32_t mid = (low + high) / 2, row = catalog.order[mid] ^ mid;
+        if (row >= catalog.count || catalog.paths[row] >= catalog.bytes)
+            return;
+        int order = strcmp(path, catalog.pool + catalog.paths[row]);
+        if (order < 0)
+            high = mid;
+        else if (order > 0)
+            low = mid + 1;
+        else {
+            uint32_t at = row;
+            if ((uint32_t)game_count != catalog.count) {
+                at = 0, high = (uint32_t)game_count;
+                while (at < high) {
+                    mid = (at + high) / 2;
+                    if (games[mid].row < row)
+                        at = mid + 1;
+                    else
+                        high = mid;
+                }
+            }
+            if (at < (uint32_t)game_count && games[at].row == row)
+                games[at].first = true;
+            return;
+        }
+    }
 }
 
 /* Favorites and what was opened lately come first. */
@@ -373,17 +473,14 @@ static void mark_first(const char *file)
         char *path = strstr(line, "/storage/roms/");
         if (!path)
             continue;
-        path[strcspn(path, "\t")] = 0;
-        art_u64 hash = art_hash(path);
-        for (int i = 0; i < game_count; i++)
-            if (games[i].hash == hash)
-                games[i].first = true;
+        path[strcspn(path, "\t\r")] = 0;
+        mark_path(path);
     }
     free(data);
 }
 
-struct local { art_u64 stem; char *file; };
-struct locals { struct local *item; int count, room; };
+struct local { art_u64 stem; char *file; int rank; };   /* 0: the person's own */
+struct locals { struct local *item; int count, room; bool failed; };
 
 static art_u64 stem_hash(const char *stem, size_t length)
 {
@@ -393,35 +490,43 @@ static art_u64 stem_hash(const char *stem, size_t length)
     return h;
 }
 
-static int local_order(const void *a, const void *b)
+static int local_order(const void *a_, const void *b_)
 {
-    art_u64 x = ((const struct local *)a)->stem, y = ((const struct local *)b)->stem;
-    return x < y ? -1 : x > y;
+    art_u64 x = ((const struct local *)a_)->stem, y = ((const struct local *)b_)->stem;
+    int a = ((const struct local *)a_)->rank, b = ((const struct local *)b_)->rank;
+    return x < y ? -1 : x > y ? 1 : a - b;
 }
 
-static void local_add(struct locals *l, art_u64 stem, const char *file)
+static void local_add(struct locals *l, art_u64 stem, const char *file, int rank)
 {
+    if (l->failed)
+        return;
     if (l->count == l->room) {
         struct local *more = realloc(l->item, (size_t)(l->room + 256) * sizeof(*more));
-        if (!more)
+        if (!more) {
+            l->failed = true;
             return;
+        }
         l->item = more, l->room += 256;
     }
-    l->item[l->count++] = (struct local){ stem, strdup(file) };
+    char *copy = strdup(file);
+    if (copy)
+        l->item[l->count++] = (struct local){ stem, copy, rank };
+    else
+        l->failed = true;
 }
 
-/* Pictures a person brought, in the folders other firmware and scrapers use. */
-static void find_locals(struct locals *l, const char *directory)
+static void find_pictures(struct locals *l, const char *directory)
 {
     static const char *const folders[] = { "images", "media/images", "media/box2dfront", "media/covers", "boxart",
                                            "downloaded_images", "imgs", "Imgs" };
     static const char *const ends[] = { "-image", "-boxart", "-thumb", "" };
     char name[1024];
-    for (unsigned f = 0; f < sizeof(folders) / sizeof(*folders); f++) {
+    for (unsigned f = 0; !l->failed && f < sizeof(folders) / sizeof(*folders); f++) {
         snprintf(name, sizeof(name), "%s/%s/%s", roms, directory, folders[f]);
         size_t base = strlen(name);
         DIR *d = opendir(name);
-        for (struct dirent *e; d && (e = readdir(d));) {
+        for (struct dirent *e; d && !l->failed && (e = readdir(d));) {
             size_t length = strlen(e->d_name);
             if (e->d_name[0] == '.' || length < 5 || strcasecmp(e->d_name + length - 4, ".png"))
                 continue;
@@ -430,7 +535,7 @@ static void find_locals(struct locals *l, const char *directory)
             for (unsigned i = 0; i < sizeof(ends) / sizeof(*ends); i++) {
                 size_t end = strlen(ends[i]);
                 if (length > end && !strncasecmp(e->d_name + length - end, ends[i], end)) {
-                    local_add(l, stem_hash(e->d_name, length - end), name);
+                    local_add(l, stem_hash(e->d_name, length - end), name, 0);
                     break;
                 }
             }
@@ -442,6 +547,86 @@ static void find_locals(struct locals *l, const char *directory)
     }
 }
 
+static struct local *first_local(const struct locals *l, art_u64 stem)
+{
+    int low = 0, high = l->count;
+    while (low < high) {
+        int middle = (low + high) / 2;
+        if (l->item[middle].stem < stem)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    return low < l->count && l->item[low].stem == stem ? &l->item[low] : NULL;
+}
+
+/* A folder of ES-DE's pictures, with the games' own folders below it. */
+static void find_es_pictures(struct locals *l, const char *directory, int rank, int depth)
+{
+    DIR *d = opendir(directory);
+    for (struct dirent *e; d && (e = readdir(d));) {
+        char name[1024];
+        const char *dot = strrchr(e->d_name, '.');
+        if (e->d_name[0] == '.' ||
+            (size_t)snprintf(name, sizeof(name), "%s/%s", directory, e->d_name) >= sizeof(name))
+            continue;
+        struct stat st;
+        if (e->d_type == DT_DIR || (e->d_type == DT_UNKNOWN && !stat(name, &st) && S_ISDIR(st.st_mode))) {
+            if (depth < 3)
+                find_es_pictures(l, name, rank, depth + 1);
+        } else if (dot && (!strcasecmp(dot, ".png") || !strcasecmp(dot, ".jpg") || !strcasecmp(dot, ".jpeg"))) {
+            local_add(l, stem_hash(e->d_name, (size_t)(dot - e->d_name)), name, rank);
+        }
+    }
+    if (d)
+        closedir(d);
+}
+
+/* What ES-DE downloaded, where the index found it (docs/LIBRARY_INDEX.md): box
+ * art, and its mix of art where there is no box. */
+static void find_es_media(struct locals *l, const char *system)
+{
+    static const char *const kinds[] = { "covers", "miximages" };
+    char line[1100], name[1200];
+    snprintf(name, sizeof(name), "%s/../library/es-media", state);
+    FILE *f = fopen(name, "re");
+    while (f && fgets(line, sizeof(line), f)) {
+        char *folder = strchr(line, '\t');
+        if (!folder)
+            continue;
+        *folder++ = 0;
+        folder[strcspn(folder, "\n")] = 0;
+        if (strcasecmp(line, system))
+            continue;
+        for (int k = 0; k < 2; k++) {
+            snprintf(name, sizeof(name), "%s/%s", folder, kinds[k]);
+            find_es_pictures(l, name, k + 1, 0);
+        }
+    }
+    if (f)
+        fclose(f);
+}
+
+/* Pictures a person brought, in the folders other firmware and scrapers use.
+ * A folder that keeps its own name (megadrive under MD) has its own
+ * (docs/LIBRARY_INDEX.md). */
+static void find_locals(struct locals *l, const char *directory)
+{
+    char name[1024];
+    find_pictures(l, directory);
+    snprintf(name, sizeof(name), "%s/%s/.as", roms, directory);
+    DIR *d = opendir(name);
+    for (struct dirent *e; d && (e = readdir(d));) {
+        if (e->d_name[0] == '.')
+            continue;
+        snprintf(name, sizeof(name), "%s/.as/%s", directory, e->d_name);
+        find_pictures(l, name);
+    }
+    if (d)
+        closedir(d);
+    find_es_media(l, directory);
+}
+
 #include "clips.h"
 
 /* A port brings its picture and names both in its gameinfo.xml. */
@@ -450,7 +635,7 @@ static void find_port_pictures(struct locals *l, const char *directory)
     char name[1024], file[2048];
     snprintf(name, sizeof(name), "%s/%s", roms, directory);
     DIR *d = opendir(name);
-    for (struct dirent *e; d && (e = readdir(d));) {
+    for (struct dirent *e; d && !l->failed && (e = readdir(d));) {
         size_t size;
         if (e->d_name[0] == '.')
             continue;
@@ -468,7 +653,7 @@ static void find_port_pictures(struct locals *l, const char *directory)
                 size_t length = strlen(path);
                 if (length > 3 && !strcasecmp(path + length - 3, ".sh") && !strstr(image, "..") && *image) {
                     snprintf(file, sizeof(file), "%s/%s", name, image);
-                    local_add(l, stem_hash(path, length - 3), file);
+                    local_add(l, stem_hash(path, length - 3), file, 0);
                 }
             }
             at = end + 1;
@@ -582,7 +767,29 @@ static bool push(struct job ***queue, int *count, int *room, struct job *j)
         *queue = more, *room += 1024;
     }
     (*queue)[(*count)++] = j;
+    j->retained = true;
     return true;
+}
+
+/* With the lock held. A folder of local pictures can all arrive at once.
+ * Link the jobs in order so a maker never has to move the rest of the line. */
+static void queue_ready(struct job *j)
+{
+    j->next_ready = NULL;
+    *ready_tail = j;
+    ready_tail = &j->next_ready;
+    ready_count++;
+    pthread_cond_signal(&makers_wake);
+}
+
+static struct job *take_ready(void)
+{
+    struct job *j = ready;
+    ready = j->next_ready;
+    if (!ready)
+        ready_tail = &ready;
+    ready_count--;
+    return j;
 }
 
 static void settle(int game, bool picture)
@@ -594,8 +801,16 @@ static void settle(int game, bool picture)
         picture ? have++ : none++;
 }
 
+/* The network queue keeps each job until the end, even after a transfer
+ * finishes. Use its one-based positions as links so growing the queue never
+ * invalidates them. The newest request for this picture wins, as before. */
+static size_t wanted_buckets(void)
+{
+    return (size_t)game_count * 2 + 1;
+}
+
 /* One picture for one game. A picture that is already wanted gets one more game. */
-static void want(struct job *found, int game, struct job **seen, int *seen_count)
+static void want(const struct job *found, int game, int *seen)
 {
     struct store *s = &systems[found->system].store;
     struct art_entry e;
@@ -608,46 +823,61 @@ static void want(struct job *found, int game, struct job **seen, int *seen_count
     }
     /* a renamed game, or one more that shares it */
     known = (!chosen.replace || found->file) && store_get_picture(s, found->picture, &e);
-    for (int i = *seen_count - 1; i >= 0 && !known; i--)
-        if (seen[i]->picture == found->picture && seen[i]->system == found->system) {
-            if (!seen[i]->over) {
-                games[game].next = seen[i]->game;
-                seen[i]->game = game;
-                goto done;
-            }
-            e = seen[i]->result;
-            known = e.width > 0;
-            break;
+    size_t bucket = (found->picture ^ (unsigned)found->system) % wanted_buckets();
+    for (int i = seen[bucket]; i && !known; i = j->previous) {
+        j = jobs[i - 1];
+        if (j->picture != found->picture || j->system != found->system)
+            continue;
+        if (!j->over) {
+            games[game].next = j->game;
+            j->game = game;
+            goto done;
         }
+        e = j->result;
+        known = e.width > 0;
+        break;
+    }
     if (known) {
         e.game = games[game].hash, e.about = 0;
         pthread_mutex_lock(&s->lock);
-        store_set(s, &e, &games[game].place);
+        bool saved = store_set(s, &e, &games[game].place);
         pthread_mutex_unlock(&s->lock);
-        settle(game, true);
+        if (saved)
+            settle(game, true);
+        else
+            card_full();
         goto done;
     }
-    j = malloc(sizeof(*j));
+    /* Borrow the path until we know a maker needs it. A missing copy
+     * must never turn a local picture into a download. */
+    size_t length = found->file ? strlen(found->file) + 1 : 0;
+    j = malloc(sizeof(*j) + length);
     if (!j)
-        goto done;
+        goto failed;
     *j = *found;
     j->game = game;
-    found->file = NULL;
-    if (j->file)
-        push(&ready, &ready_count, &ready_room, j), open_jobs++, pthread_cond_signal(&makers_wake);
-    else if (push(&jobs, &job_count, &job_room, j)) {
+    if (length) {
+        j->file = memcpy(j + 1, found->file, length);
+        queue_ready(j), open_jobs++;
+    } else if (push(&jobs, &job_count, &job_room, j)) {
         open_jobs++, network_jobs++;
-        seen[(*seen_count)++] = j;
+        j->previous = seen[bucket];
+        seen[bucket] = job_count;
         pthread_cond_signal(&network_wake);
         if (multi)
             curl_multi_wakeup(multi);
         if (network_jobs == 1)
             tell_screen();
+    } else {
+        free(j);
+        goto failed;
     }
 done:
     pthread_mutex_unlock(&lock);
-    free(found->file);
-    found->file = NULL;
+    return;
+failed:
+    game < game_count ? given_up++ : extras_failed++;
+    goto done;
 }
 
 #include "online.h"
@@ -687,21 +917,21 @@ static void describe(int g, const char *stem, const struct match_answer *a)
     if (e.about && !memcmp(e.about_sum, &sum, sizeof(e.about_sum)))
         return;
     if (!store_add(s, &about, sizeof(about), &at)) {
-        pthread_mutex_lock(&lock);
-        full = true;
-        pthread_mutex_unlock(&lock);
+        write_failed();
         return;
     }
     e.about = at.at;
     memcpy(e.about_sum, &sum, sizeof(e.about_sum));
     pthread_mutex_lock(&s->lock);
-    store_set(s, &e, &games[g].place);
+    bool saved = store_set(s, &e, &games[g].place);
     pthread_mutex_unlock(&s->lock);
+    if (!saved)
+        write_failed();
 }
 
 /* The same game in play, by the name its box was found by. A server that has
  * none says so, and the entry remembers it. */
-static void want_shot(int g, int set, uint32_t picture, struct job **seen, int *seen_count)
+static void want_shot(int g, int set, uint32_t picture, int *seen)
 {
     if (!shots || match_kind(&list, picture) == 'S')     /* its box is one already */
         return;
@@ -709,7 +939,7 @@ static void want_shot(int g, int set, uint32_t picture, struct job **seen, int *
     char file[1100];
     snprintf(file, sizeof(file), "%s/S/%s", list.sets[set].name, index_real_name(picture));
     j.picture = art_hash(file);
-    want(&j, g + game_count, seen, seen_count);
+    want(&j, g + game_count, seen);
 }
 
 static bool lacks_text(int g)
@@ -741,7 +971,7 @@ static void elsewhere(int g, bool had)
     pthread_mutex_unlock(&lock);
 }
 
-static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int *seen_count)
+static bool plan_game(int g, struct locals *l, bool deep, int *seen)
 {
     struct job j = { .system = games[g].system, .set = -1 };
     const char *path = games[g].path, *name = strrchr(path, '/') + 1, *dot = strrchr(name, '.');
@@ -752,7 +982,8 @@ static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int
     if (!deep) {
         struct local key = { .stem = stem_hash(stem, strlen(stem)) }, *own;
         file[0] = 0;
-        if (l->count && (own = bsearch(&key, l->item, (size_t)l->count, sizeof(key), local_order)))
+        /* Of one name, the first by rank: the person's own, then ES-DE's box. */
+        if ((own = first_local(l, key.stem)))
             snprintf(file, sizeof(file), "%s", own->file);
         else if (!strcasecmp(systems[j.system].directory, "PICO") && dot && !strcasecmp(dot, ".png")) {
             real_path(file, sizeof(file), path);
@@ -760,15 +991,15 @@ static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int
         }
         if (file[0] && !stat(file, &st) && st.st_size > 0 && st.st_size < (off_t)PNG_MOST) {
             describe(g, stem, &(struct match_answer){ -1, 0, 0 });
-            j.file = strdup(file);
+            j.file = file;
             j.kind = 'O';
             j.picture = art_hash(file) ^ (art_u64)st.st_size * 31 ^ (art_u64)st.st_mtime * 1000003;
-            want(&j, g, seen, seen_count);
+            want(&j, g, seen);
             /* A person's own box says nothing about which game it is: the name does. */
             if (shots && systems[games[g].system].match) {
                 struct match_answer own = match_game(&list, systems[games[g].system].match, stem, NULL, NULL);
                 if (own.how && own.how != 'l')
-                    want_shot(g, own.set, own.picture, seen, seen_count);
+                    want_shot(g, own.set, own.picture, seen);
             }
             return true;
         }
@@ -801,9 +1032,12 @@ static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int
         if (stop)
             return true;
         pthread_mutex_lock(&s->lock);
-        if (!old.width)
-            store_set(s, &e, &games[g].place);
+        bool saved = old.width || store_set(s, &e, &games[g].place);
         pthread_mutex_unlock(&s->lock);
+        if (!saved) {
+            write_failed();
+            return true;
+        }
         elsewhere(g, old.width);
         return true;
     }
@@ -814,43 +1048,81 @@ static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int
         elsewhere(g, old.width);
     } else if (any_source(j.system, true, false) && (!old.width || chosen.replace) && !was_missed(games[g].hash)) {
         /* Another source comes first: libretro's picture waits behind it. */
-        struct job *held = malloc(sizeof(*held));
-        if (held) {
-            *held = j, held->game = g;
-            pthread_mutex_lock(&lock);
-            wish_for(g, held, true, text);
-            pthread_mutex_unlock(&lock);
-        }
+        j.game = g;
+        pthread_mutex_lock(&lock);
+        wish_for(g, &j, true, text);
+        pthread_mutex_unlock(&lock);
     } else if (old.width && !chosen.replace && old.picture != j.picture && any_source(j.system, true, false)) {
         pthread_mutex_lock(&lock);
         settle(g, true);                /* the earlier source's picture stays */
         pthread_mutex_unlock(&lock);
     } else {
-        want(&j, g, seen, seen_count);
+        want(&j, g, seen);
         if (text) {
             pthread_mutex_lock(&lock);
             wish_for(g, NULL, false, true);
             pthread_mutex_unlock(&lock);
         }
     }
-    want_shot(g, a.set, a.picture, seen, seen_count);
+    want_shot(g, a.set, a.picture, seen);
     return true;
+}
+
+/* A full table can outlive many changes of games. Reserve room for the
+ * current catalog before any worker holds an entry number. Only when the
+ * two lists might overflow do we need a bit for each old entry. */
+static bool prepare_store(int system)
+{
+    struct store *s = &systems[system].store;
+    unsigned count = (unsigned)systems[system].count;
+    if (count > ART_MAX_ENTRIES || !store_open(s, files, systems[system].directory))
+        return false;
+    if (s->count + count <= ART_MAX_ENTRIES)
+        return true;
+    unsigned extra = s->count + count - ART_MAX_ENTRIES;
+    uint8_t *present = calloc((s->count + 7) / 8, 1);
+    if (!present)
+        return false;
+    const struct game *current = games + systems[system].first;
+    for (unsigned i = 0; i < count && extra; i++) {
+        const struct art_entry *e = store_find(s, current[i].hash);
+        if (e) {
+            unsigned k = (unsigned)(e - s->entry);
+            present[k / 8] |= 1U << (k % 8);
+            extra--;
+        }
+    }
+    if (extra) {
+        /* Keep game order. The old table and all the pixels it names stay
+         * on the card until the usual publication of the next table. */
+        s->pictures = s->count = 0;
+        for (unsigned i = 0; i < s->old; i++) {
+            if (extra && !(present[i / 8] & (1U << (i % 8))))
+                extra--;
+            else
+                store_load_entry(s, s->entry[i]);
+        }
+        store_loaded(s);
+    }
+    free(present);
+    return extra == 0;
 }
 
 static void *plan(void *unused)
 {
-    struct job **seen = calloc(2 * (size_t)game_count + 1, sizeof(*seen));
+    int *seen = calloc(wanted_buckets(), sizeof(*seen));
     struct locals *own = calloc((size_t)system_count + 1, sizeof(*own));
     bool *later = calloc((size_t)game_count + 1, 1);
-    int seen_count = 0;
+    bool opened = false;
     (void)unused;
     if (!seen || !own || !later)
         goto out;
     for (int s = 0; s < store_count(); s++) {
-        systems[s].open = store_open(&systems[s].store, files, systems[s].directory);
+        systems[s].open = prepare_store(s);
         if (!systems[s].open)
             goto out;
     }
+    opened = true;
     mark_first("favorites.txt");
     mark_first("recent.txt");
     /* Names first: they cost no reading, so pictures come at once. */
@@ -860,15 +1132,25 @@ static void *plan(void *unused)
                 find_locals(&own[s], systems[s].directory);
                 if (!strcasecmp(systems[s].directory, "Ports"))
                     find_port_pictures(&own[s], systems[s].directory);
-                if (own[s].count)
+                if (own[s].failed) {
+                    /* Do not replace a person's own pictures on the strength
+                     * of an incomplete list. Try this system again later. */
+                    pthread_mutex_lock(&lock);
+                    given_up += systems[s].count;
+                    pthread_mutex_unlock(&lock);
+                } else if (own[s].count)
                     qsort(own[s].item, (size_t)own[s].count, sizeof(*own[s].item), local_order);
             }
+            if (own[s].failed)
+                continue;
             for (int g = systems[s].first; g < systems[s].first + systems[s].count && !stop; g++)
                 if (turn == 2 ? later[g] : games[g].first == !turn)
-                    later[g] = !plan_game(g, &own[s], turn == 2, seen, &seen_count);
+                    later[g] = !plan_game(g, &own[s], turn == 2, seen);
         }
 out:
     pthread_mutex_lock(&lock);
+    if (!opened)
+        card_full();                  /* the next run must try this catalog again */
     planned = true;
     pthread_cond_broadcast(&network_wake);
     pthread_cond_broadcast(&makers_wake);
@@ -891,27 +1173,34 @@ static void finish(struct job *j, const struct art_entry *e, bool failed)
 {
     struct store *s = &systems[j->system].store;
     pthread_mutex_lock(&lock);
-    j->over = true;                     /* the job itself stays: want() may still look at it */
-    if (!failed)
-        j->result = *e;
+    if (j->retained) {
+        j->over = true;                 /* want() may still look at it */
+        if (!failed)
+            j->result = *e;
+    }
     for (int g = j->game; g >= 0; g = games[g].next) {
         struct art_entry *old, mine = *e;
         mine.game = games[g].hash;
         pthread_mutex_lock(&s->lock);
         old = games[g].place >= 0 ? &s->entry[games[g].place] : store_find(s, mine.game);
         bool keeps = old && old->width;
-        if (!failed && (mine.width || !keeps))
-            store_set(s, &mine, &games[g].place);
+        if (!failed && (mine.width || !keeps) && !store_set(s, &mine, &games[g].place)) {
+            card_full();
+            failed = true;
+        }
         pthread_mutex_unlock(&s->lock);
         if (failed)
-            g < game_count ? given_up++ : shots_failed++;
+            g < game_count ? given_up++ : extras_failed++;
         else
             settle(g, mine.width || keeps);
     }
     open_jobs--;
     network_done += !j->file;
-    free(j->file), free(j->data);
-    j->file = NULL, j->data = NULL;
+    free(j->data);
+    if (j->retained)
+        j->file = NULL, j->data = NULL;
+    else
+        free(j);                        /* local or delivered straight to a maker */
     pthread_cond_signal(&network_wake);
     if (multi)
         curl_multi_wakeup(multi);
@@ -932,20 +1221,22 @@ static void *maker(void *unused)
             pthread_mutex_unlock(&lock);
             return NULL;
         }
-        struct job *j = ready[0];
-        memmove(ready, ready + 1, (size_t)--ready_count * sizeof(*ready));
+        struct job *j = take_ready();
         pthread_cond_signal(&asker_wake);
         pthread_mutex_unlock(&lock);
-        if (j->file)
+        if (j->file) {
             j->data = store_read(j->file, &j->size);
+            if (!j->data) {
+                finish(j, &e, true);     /* the file itself may still be good */
+                continue;
+            }
+        }
         e.picture = j->picture, e.kind = (art_u8)j->kind;
         if (j->data && picture_make(&p, j->data, j->size, j->cart)) {
             e.width = (art_u16)p.width, e.height = (art_u16)p.height;
             if (!store_add(&systems[j->system].store, p.blocks, p.size, &e)) {
                 fprintf(stderr, "card: %s\n", strerror(errno));
-                pthread_mutex_lock(&lock);
-                full = true;
-                pthread_mutex_unlock(&lock);
+                write_failed();
                 free(p.blocks);
                 finish(j, &e, true);
                 continue;
@@ -970,9 +1261,7 @@ static void *keeper(void *unused)
         if (turn % 20 == 0 || last)
             for (int s = 0; s < store_count(); s++)
                 if (systems[s].open && !store_keep(&systems[s].store)) {
-                    pthread_mutex_lock(&lock);
-                    full = true;
-                    pthread_mutex_unlock(&lock);
+                    write_failed();
                     tell_screen();
                 }
         if (last)
@@ -1075,8 +1364,7 @@ static bool ended(struct job *j, CURLcode result)
         if (j->missing >> first_host & 1 && ++host_lacks >= 2)
             first_host = j->host, host_lacks = 0;       /* don't ask an empty server for every game */
         pthread_mutex_lock(&lock);
-        push(&ready, &ready_count, &ready_room, j);
-        pthread_cond_signal(&makers_wake);
+        queue_ready(j);
         pthread_mutex_unlock(&lock);
         return true;
     }
@@ -1343,19 +1631,28 @@ static const char *missing_value(void *data, int row)
     return systems[games[((int *)data)[row]].system].directory;
 }
 
+/* Only after planning and all jobs have finished. Games changed in this
+ * run know their slot. The rest can use the sorted part of the store. */
+static int missing_rows(int *rows)
+{
+    int count = 0;
+    for (int system = 0; system < system_count; system++) {
+        struct store *s = &systems[system].store;
+        int first = systems[system].first, end = first + systems[system].count;
+        pthread_mutex_lock(&s->lock);
+        for (int g = first; g < end; g++)
+            if (!entry_now(s, g).width)
+                rows[count++] = g;
+        pthread_mutex_unlock(&s->lock);
+    }
+    return count;
+}
+
 static bool show_missing(void)
 {
-    int *rows = malloc((size_t)(game_count + 1) * sizeof(*rows)), count = 0;
+    int *rows = malloc((size_t)(game_count + 1) * sizeof(*rows));
+    int count = rows ? missing_rows(rows) : 0;
     bool leave = false;
-    for (int g = 0; rows && g < game_count; g++) {
-        struct art_entry *e = NULL;
-        struct store *s = &systems[games[g].system].store;
-        for (unsigned i = 0; i < s->count && !e; i++)
-            if (s->entry[i].game == games[g].hash && s->entry[i].width)
-                e = &s->entry[i];
-        if (!e)
-            rows[count++] = g;
-    }
     struct kit_list l = { .count = count, .label = missing_label, .value = missing_value, .data = rows, .scale = 2 };
     kit_page("WITHOUT A PICTURE");
     kit_status("To use your own, add images/NAME.png to the games folder");
@@ -1427,7 +1724,7 @@ static int screen(void)
             kit_progress(338, over ? 1 : settled, over ? 1 : game_count ? game_count : 1);
             if (over && !game_count)
                 line(364, 3, KIT_TEXT, "NO GAMES ON THIS CARD YET");
-            else if (over && !nothing && !bad)
+            else if (over && !nothing && !bad && !is_full)
                 line(364, 3, KIT_GOOD, got == 1 ? "YOUR GAME HAS A PICTURE" : "ALL %s GAMES HAVE A PICTURE", number(got));
             else
                 line(364, 3, over ? KIT_GOOD : KIT_TEXT, "%s OF %s GAMES", number(got), number(game_count));
@@ -1482,7 +1779,7 @@ static int screen(void)
             return 1;                   /* the settings, then from the top */
         if (e.type == KIT_PRESS && e.code == KIT_X && !over && !problem)
             return 3;                   /* stop: what is done is kept */
-        if (e.type == KIT_PRESS && e.code == KIT_X && over && (nothing || bad)) {
+        if (e.type == KIT_PRESS && e.code == KIT_X && over && !is_full && (nothing || bad)) {
             if (show_missing())
                 return 0;
             fresh = true;
@@ -1575,7 +1872,7 @@ static int as_job(void)
     for (;;) {
         pthread_mutex_lock(&lock);
         bool over = planned && !open_jobs, is_full = full, is_lost = lost;
-        bool missed = given_up || shots_failed;
+        bool missed = given_up || extras_failed;
         int done = have + none + given_up;
         pthread_mutex_unlock(&lock);
         if (is_full)
@@ -1656,12 +1953,6 @@ int main(int argc, char **argv)
         kit_close();
         return 0;
     }
-    /* The one system that was chosen has left the card: all of them again. */
-    if (!system_count && *chosen.system && every_count) {
-        chosen.system[0] = 0;
-        if (!read_catalog())
-            return 0;
-    }
     shots = shots_wanted();
     missed_load();
     if (shots && !add_shots())
@@ -1702,7 +1993,7 @@ int main(int argc, char **argv)
         kit_show();
     }
     pthread_mutex_lock(&lock);
-    bool complete = planned && !open_jobs && !given_up && !shots_failed && !full && !lost && !again;
+    bool complete = planned && !open_jobs && !given_up && !extras_failed && !full && !lost && !again;
     bool unfinished = !(planned && !open_jobs) && !full && phone_answer != 69 && phone_answer != 78;
     int fetched = network_done;
     stop = true;
@@ -1723,7 +2014,13 @@ int main(int argc, char **argv)
     made = true;
     pthread_join(keep, NULL);
     phone_end();
-    if (complete && !full) {
+    /* The last table can fail after all pictures were made. */
+    if (full) {
+        complete = false;
+        if (job)
+            result = 1;
+    }
+    if (complete) {
         seen_list(stamp);
         if (chosen.replace)             /* once over the whole card, not at every run */
             chosen.replace = false, settings_save();

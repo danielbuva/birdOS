@@ -274,6 +274,9 @@ static __attribute__((noinline, minsize)) void toast_end(void) {
 #define TOAST_ASLEEP LIVE_ROOT "/run/bird/standby.state" /* bird-standby: the screen is dark, and it says "Notice" after that */
 #define TOAST_APPS_READY LIVE_ROOT "/run/bird/application-contract-ready"
 
+/* bird-closing.h: words with a name where their % is, cut to fit. */
+static void closing_say(u32 stay_ms, const char *words, const char *name);
+
 static __attribute__((noinline, minsize)) void toast_receive(void) {
     /* always: a warning that progress could be lost. It is said each time and may not be turned off. */
     static const struct { char name[18]; u8 always, word; } known[] = {
@@ -300,7 +303,6 @@ static __attribute__((noinline, minsize)) void toast_receive(void) {
     }
     (void)read_small_file(TOAST_FILE, line, sizeof(line));
     fixed_unlink(TOAST_FILE);
-    if (menu_lock == MENU_LOCK_KIDS) return;
     while (line[at] && line[at] != ' ') at++;
     while (line[at] == ' ') at++;
     for (; line[at] >= '0' && line[at] <= '9'; at++) stay = stay * 10U + (u32)(line[at] - '0');
@@ -310,8 +312,24 @@ static __attribute__((noinline, minsize)) void toast_receive(void) {
     line[at] = 0;
     length = (u32)(line + at - name);
     if (stay < 1000U || stay > 10000U) stay = TOAST_STAY_MS;
+    /* A folder only the player can name. The index says each once, and its
+     * list is written by now, so the row is there (Settings > Games). */
+    if (string_starts_with(name, "unknown-folder ")) {
+        if (menu_lock == MENU_LOCK_KIDS) return;
+        menu_hidden &= ~HIDDEN_BIT(MENU_NODE_MANAGE_GAMES_FOLDERS);
+        if (read_setting(SETTING_NOTIFICATIONS) == 1U) return;
+        closing_say(stay, menu_word[WORD_NEW_FOLDER], name + 15);
+        return;
+    }
     for (u32 i = 0U; i < sizeof(known) / sizeof(known[0]); i++) {
         if (!string_equal(known[i].name, name)) continue;
+        /* The files changed even if this notice is hidden or was already
+         * shown. The usual idle work will fetch only visible pictures. */
+        if (known[i].word == WORD_BOX_ART_FINISHED) {
+            close_art();
+            forget_pictures();
+        }
+        if (menu_lock == MENU_LOCK_KIDS) return;
         /* Every other program's note comes through here, so this is where Settings >
          * System > Notifications decides (docs/MENU.md, Notifications). */
         if (!known[i].always && read_setting(SETTING_NOTIFICATIONS) == 1U) return;

@@ -795,10 +795,10 @@ Every start boots the archive that the card's own selector names. It covers goin
 a removal of the theme, a damaged archive, a theme file the person converted (tried first, left for good after a crash), a look's digits, and power cuts
 while choosing. About eight minutes. PYTHON_ROOT must not share symbolic links with ROOT (`cp -rL`).
 
-## PPSSPP's sound buffer
+## PPSSPP's speed limiter
 
-`check-psp-sound.py PPSSPP-TREE` plays eight made-up games through the tree's own `StereoResampler.cpp`, steady ones and
-ones that stumble. It counts how often the sound runs dry and how much of it is held. Ten seconds, no PSP file needed.
+`check-psp-limiter.py PPSSPP-TREE` runs the tree's own `DoFrameTiming` with seven made-up games, some of which flip twice for one
+picture as one action game does. A game that fits into its time must reach full speed and need no skipping. It fails without our change.
 
 ## What a game's start runs
 

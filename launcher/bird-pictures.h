@@ -27,9 +27,21 @@ static u32 picture_item = PICTURE_NOT_READ;
 static u32 picture_rest_item = PICTURE_NOT_READ;
 static u64 picture_due_ms;
 
-/* The table of one system and its open .pix file. */
-static u64 art_table[(512U * 1024U) / 8U];
-static char art_system[32];
+/* Up to one system per visible row and a screenshot table. They share
+ * room for a full catalog of covers and screenshots, including headers.
+ * Only the part read takes memory. Keep both ends on page boundaries. */
+#define ART_SLOTS (MENU_PAGE_ROWS + 1U)
+#define ART_SYSTEM_BYTES 32U
+#define ART_TABLE_BYTES (ART_SLOTS * sizeof(struct art_head) + 2U * ART_MAX_ENTRIES * sizeof(struct art_entry))
+static u64 art_tables[(ART_TABLE_BYTES + RETURN_PAGE - 1U) / RETURN_PAGE * RETURN_PAGE / sizeof(u64)]
+    __attribute__((aligned(RETURN_PAGE)));
+static struct art_store {
+    char name[ART_SYSTEM_BYTES + 5U]; /* also SYSTEM.snap */
+    int fd;
+    u64 *table;
+    u32 words;
+} art_stores[ART_SLOTS], *current_art;
+static u32 art_next, art_used;
 static int art_pix_fd = -1;
 static u32 picture_width, picture_height; /* 0: the game has none */
 static u8 picture_blocks[PICTURE_MAX_WIDTH * PICTURE_MAX_HEIGHT / 2U];
@@ -69,7 +81,7 @@ static __attribute__((noinline, minsize)) long read_exact(int fd, void *to, u64 
 }
 
 static __attribute__((noinline, minsize)) int open_art_file(const char *system, const char *ending) {
-    char path[sizeof(PICTURE_FOLDER) + sizeof(art_system) + 5U];
+    char path[sizeof(PICTURE_FOLDER) + sizeof(current_art->name) + 5U];
     (void)append_text(path, append_text(path, append_text(path, 0U, PICTURE_FOLDER),
                                         system), ending);
     return (int)fixed_open(path, O_RDONLY | O_CLOEXEC);
@@ -80,7 +92,7 @@ static __attribute__((noinline, minsize)) int art_system_of(const char *path, ch
     u32 length = 0U;
     path += sizeof(CATALOG_GAME_ROOT); /* and the slash after it */
     while (path[length] && path[length] != '/') {
-        if (length + 1U == sizeof(art_system)) return 0;
+        if (length + 1U == ART_SYSTEM_BYTES) return 0;
         system[length] = path[length];
         length++;
     }
@@ -88,20 +100,39 @@ static __attribute__((noinline, minsize)) int art_system_of(const char *path, ch
     return length && path[length] == '/';
 }
 
+static void drop_art(struct art_store *store) {
+    if (store->name[0] && store->fd >= 0) sys_close(store->fd);
+    store->name[0] = 0;
+    store->fd = -1;
+}
+
 static void close_art(void) {
-    if (art_pix_fd >= 0) sys_close(art_pix_fd);
+    if (!current_art) return;
+    for (u32 i = 0; i < ART_SLOTS; i++) drop_art(&art_stores[i]);
+    current_art = 0;
     art_pix_fd = -1;
-    art_system[0] = 0;
+    art_next = art_used = 0U;
+    discard_pages(art_tables, sizeof(art_tables));
+}
+
+/* Write at the next free word. On wrapping, retire only tables whose
+ * space is about to be reused. No pictures or tables need to move. */
+static u64 *art_space(u32 words) {
+    if (art_used + words > sizeof(art_tables) / sizeof(u64)) art_used = 0U;
+    u64 *start = art_tables + art_used;
+    for (u32 i = 0; i < ART_SLOTS; i++) {
+        struct art_store *other = &art_stores[i];
+        if (other->name[0] && other->fd >= 0 && other->table < start + words &&
+            other->table + other->words > start) drop_art(other);
+    }
+    return start;
 }
 
 /* Two files hold the table in turns. The newest whole one counts, so a power
  * cut while the scraper wrote costs its last step and no more. */
-static __attribute__((noinline, minsize)) int open_art(const char *system) {
+static __attribute__((noinline, minsize)) int read_art_table(const char *system) {
     struct art_head head[2];
     int fd[2], found = 0;
-    if (art_system[0] && string_equal(system, art_system)) return art_pix_fd >= 0;
-    close_art();
-    (void)append_text(art_system, 0U, system);
     for (u32 i = 0U; i < 2U; i++) {
         fd[i] = open_art_file(system, i ? ".b" : ".a");
         if (fd[i] < 0 || read_exact(fd[i], &head[i], sizeof(head[i]), 0U) < 0 ||
@@ -110,22 +141,50 @@ static __attribute__((noinline, minsize)) int open_art(const char *system) {
     }
     for (u32 turn = 0U; turn < 2U && !found; turn++) {
         u32 i = head[1].serial > head[0].serial;
-        u64 bytes = sizeof(head[i]) +
-                    (u64)head[i].count * sizeof(struct art_entry);
-        found = head[i].serial && bytes <= sizeof(art_table) &&
-                read_exact(fd[i], art_table, bytes, 0U) == 0 &&
-                art_check(art_table, bytes) == head[i].serial;
+        if (!head[i].serial) break;
+        if (head[i].count <= ART_MAX_ENTRIES) {
+            u64 bytes = (u64)head[i].count * sizeof(struct art_entry);
+            u32 words = (u32)((sizeof(head[i]) + bytes) / sizeof(u64));
+            struct art_head *table = (struct art_head *)art_space(words);
+            *table = head[i];
+            found = read_exact(fd[i], table + 1, bytes, sizeof(*table)) == 0 &&
+                    art_check(table, sizeof(*table) + bytes) == head[i].serial;
+            if (found) {
+                current_art->table = (u64 *)table;
+                current_art->words = words;
+                art_used += words;
+            }
+        }
         head[i].serial = 0U;
     }
     for (u32 i = 0U; i < 2U; i++)
         if (fd[i] >= 0) sys_close(fd[i]);
-    if (found) art_pix_fd = open_art_file(system, ".pix");
+    return found ? open_art_file(system, ".pix") : -1;
+}
+
+static __attribute__((noinline, minsize)) int open_art(const char *system) {
+    if (!storage_ready) return 0;
+    if (current_art) {
+        if (string_equal(system, current_art->name)) return art_pix_fd >= 0;
+        for (u32 i = 0; i < ART_SLOTS; i++) {
+            if (art_stores[i].name[0] && string_equal(system, art_stores[i].name)) {
+                current_art = &art_stores[i];
+                art_pix_fd = current_art->fd;
+                return art_pix_fd >= 0;
+            }
+        }
+    }
+    current_art = &art_stores[art_next];
+    art_next = (art_next + 1U) % ART_SLOTS;
+    drop_art(current_art);
+    art_pix_fd = current_art->fd = read_art_table(system);
+    (void)append_text(current_art->name, 0U, system);
     return art_pix_fd >= 0;
 }
 
-/* What the scraper has on a game. Reads a table only for another system. */
+/* What the scraper has on a game. */
 static __attribute__((noinline, minsize)) const struct art_entry *entry_of_game(u32 item) {
-    char system[sizeof(art_system)];
+    char system[ART_SYSTEM_BYTES];
     const char *path;
     const struct art_entry *entry;
     if (item >= ITEM_MEDIA) return 0;
@@ -133,14 +192,12 @@ static __attribute__((noinline, minsize)) const struct art_entry *entry_of_game(
     if (!string_starts_with(path, CATALOG_GAME_ROOT "/") ||
         !art_system_of(path, system) || !open_art(system))
         return 0;
-    entry = art_find(art_table, art_hash(path));
+    entry = art_find(current_art->table, art_hash(path));
     return entry && entry->width <= PICTURE_MAX_WIDTH &&
            entry->height <= PICTURE_MAX_HEIGHT ? entry : 0;
 }
 
-/* One read for the picture and one short one for the details. */
-static __attribute__((noinline, minsize)) void read_picture(u32 item) {
-    const struct art_entry *entry = entry_of_game(item);
+static __attribute__((noinline, minsize)) void read_cover(u32 item, const struct art_entry *entry) {
     clip_stop();
     picture_item = item;
     picture_width = picture_height = 0U;
@@ -153,7 +210,13 @@ static __attribute__((noinline, minsize)) void read_picture(u32 item) {
         picture_width = entry->width;
         picture_height = entry->height;
     }
-    picture_has_about = pictures_mode == PICTURES_BESIDE && entry->about &&
+}
+
+/* One read for the picture and one short one for the details. */
+static __attribute__((noinline, minsize)) void read_picture(u32 item) {
+    const struct art_entry *entry = entry_of_game(item);
+    read_cover(item, entry);
+    picture_has_about = pictures_mode == PICTURES_BESIDE && entry && entry->about &&
         read_exact(art_pix_fd, &picture_about, sizeof(picture_about),
                    (u64)entry->about * ART_UNIT) == 0;
 }
@@ -783,13 +846,12 @@ static __attribute__((noinline, minsize)) void forget_pictures(void) {
 
 static __attribute__((noinline, minsize)) void leave_pictures(void) {
     clip_stop();
-    if (!beside && !behind && !art_system[0]) return;
+    if (!beside && !behind && !current_art) return;
     close_beside();
     restore_wallpaper();
     picture_item = PICTURE_NOT_READ;
     close_art();
     discard_pages(canvas, sizeof(canvas));
-    discard_pages(art_table, sizeof(art_table));
 }
 
 

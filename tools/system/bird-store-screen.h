@@ -906,3 +906,158 @@ static int languages_screen(const char *url)
     }
     return 0;
 }
+
+/* Settings > Games > Unknown folders (docs/LIBRARY_INDEX.md): a folder whose
+ * name and files do not say which console it is for. The list is the index's,
+ * one "name, choice, SYSTEM=Name;..." a line; the choices are ours. */
+#ifndef FOLDER_DATA
+#define FOLDER_DATA STORAGE "/bird-data/Bird/"
+#endif
+#define FOLDER_LIST FOLDER_DATA "library/unknown-folders"
+#define FOLDER_CHOICES FOLDER_DATA "state/folder-consoles"
+#ifndef FOLDER_CHANGED
+#define FOLDER_CHANGED "/run/bird/library-changed"
+#endif
+enum { FOLDERS = 64, FOLDER_CONSOLES = 96 };
+static struct folder {
+    char *name, *choice, *consoles; /* into the list's text */
+    char chosen[24];
+} folders[FOLDERS];
+
+static int folder_consoles(char *list, const char **code, const char **name)
+{
+    int count = 0;
+    for (char *next = list, *one; count < FOLDER_CONSOLES - 1 && (one = strsep(&next, ";"));) {
+        char *plain = strchr(one, '=');
+        if (!plain)
+            continue;
+        *plain = 0;
+        code[count] = one;
+        name[count++] = plain + 1;
+    }
+    return count;
+}
+
+static const char *folder_label(void *data, int row)
+{
+    (void)data;
+    return folders[row].name;
+}
+
+static const char *folder_value(void *data, int row)
+{
+    (void)data;
+    const char *chosen = folders[row].chosen, *at = folders[row].consoles;
+    static char value[64];
+    if (!*chosen)
+        return kit_word("NOT SET");
+    if (!strcmp(chosen, "-"))
+        return kit_word("NOT GAMES");
+    for (size_t length = strlen(chosen); at && *at; at = strchr(at, ';'), at += at != NULL)
+        if (!strncmp(at, chosen, length) && at[length] == '=') {
+            snprintf(value, sizeof(value), "%.*s", (int)strcspn(at + length + 1, ";"), at + length + 1);
+            return value;
+        }
+    return chosen;
+}
+
+/* Whole file, then rename. Lines for folders that are not on the list now are kept. */
+static bool folder_save(int count)
+{
+    static char old[16384], text[24576];
+    size_t length = 0;
+    errno = 0;
+    if (app_load(FOLDER_CHOICES, old, sizeof(old)) < 0) {
+        if (errno != ENOENT)
+            return false; /* choices that can't be read are not written over */
+        old[0] = 0;
+    }
+    for (char *next = old, *line; (line = strsep(&next, "\n"));) {
+        size_t name = strcspn(line, "\t");
+        bool listed = !line[name];
+        for (int i = 0; i < count; i++)
+            listed |= strlen(folders[i].name) == name && !memcmp(folders[i].name, line, name);
+        if (!listed && length + strlen(line) + 2 < sizeof(text))
+            length += (size_t)sprintf(text + length, "%s\n", line);
+    }
+    for (int i = 0; i < count; i++)
+        if (*folders[i].chosen && length + strlen(folders[i].name) + 27 < sizeof(text))
+            length += (size_t)sprintf(text + length, "%s\t%s\n", folders[i].name, folders[i].chosen);
+    int fd = open(FOLDER_CHOICES ".new", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0)
+        return false;
+    bool ok = write(fd, text, length) == (ssize_t)length && !fsync(fd);
+    ok = !close(fd) && ok && !rename(FOLDER_CHOICES ".new", FOLDER_CHOICES);
+    /* The new name reaches the card only with its folder. */
+    if (ok && (fd = open(FOLDER_DATA "state", O_RDONLY | O_DIRECTORY | O_CLOEXEC)) >= 0) {
+        ok = !fsync(fd);
+        close(fd);
+    } else {
+        ok = false;
+    }
+    if (ok && (fd = open(FOLDER_CHANGED, O_WRONLY | O_CREAT | O_CLOEXEC, 0644)) >= 0)
+        close(fd);
+    return ok;
+}
+
+static void draw_folders(struct kit_list *list, const char *said)
+{
+    kit_page("UNKNOWN FOLDERS");
+    kit_list_draw(list);
+    kit_status(said ? said : "");
+    kit_text_center(388, 2, KIT_QUIET, "THE FOLDER AND ITS FILES STAY AS THEY ARE");
+    kit_help(list->count ? "A CHOOSE CONSOLE   B BACK" : "B BACK");
+    kit_show();
+}
+
+static int folders_screen(void)
+{
+    static char text[32768];
+    static char consoles[2048];
+    struct kit_list list = { .label = folder_label, .value = folder_value, .y = 70, .rows = 9, .scale = 2 };
+    const char *said = NULL;
+    int count = 0;
+    if (app_load(FOLDER_LIST, text, sizeof(text)) < 0)
+        text[0] = 0;
+    for (char *next = text, *line; count < FOLDERS && (line = strsep(&next, "\n"));) {
+        struct folder *f = &folders[count];
+        f->name = strsep(&line, "\t");
+        f->choice = strsep(&line, "\t");
+        f->consoles = strsep(&line, "\t");
+        if (!f->consoles)
+            continue;
+        snprintf(f->chosen, sizeof(f->chosen), "%s", f->choice);
+        count++;
+    }
+    if (!kit_open(0))
+        return 1;
+    list.count = count;
+    draw_folders(&list, NULL);
+    while (!quit) {
+        struct kit_event e = kit_wait_press(-1);
+        if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
+            break;
+        if (kit_list_event(&list, e)) {
+            said = NULL;
+        } else if (e.type == KIT_PRESS && e.code == KIT_A && count) {
+            struct folder *f = &folders[list.selected];
+            const char *code[FOLDER_CONSOLES], *name[FOLDER_CONSOLES];
+            char title[96];
+            snprintf(consoles, sizeof(consoles), "%s", f->consoles);
+            int offered = folder_consoles(consoles, code, name);
+            name[offered] = kit_word("NOT GAMES");
+            code[offered] = "-";
+            snprintf(title, sizeof(title), kit_word("WHICH CONSOLE IS %.20s?"), f->name);
+            int picked = kit_choose(title, name, offered + 1);
+            if (picked >= 0) {
+                snprintf(f->chosen, sizeof(f->chosen), "%s", code[picked]);
+                said = folder_save(count) ? NULL : "COULD NOT SAVE";
+            }
+        } else {
+            continue;
+        }
+        draw_folders(&list, said);
+    }
+    kit_close();
+    return 0;
+}

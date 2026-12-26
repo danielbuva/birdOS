@@ -615,6 +615,27 @@ static void kid_finds_favorites_only(void) {
     for (u32 i = 0U; i < catalog.entry_count; i++)
         expect(kid_may_play(i) == (i == games[1]), "a kid's search looks past the favorites");
 }
+static void kid_favorites_arrive(void) {
+    char lines[512];
+    u32 single = catalog_system_first(1U);
+    snprintf(lines, sizeof(lines), "%s\nsystem:%s\n", catalog_entry_path(single), catalog_system_name(2U));
+    clear_favorites();
+    favorites_loaded = 0;
+    search_type(0U); /* A, before Favorites could be read */
+    expect(!search_count, "a kid saw a result before Favorites loaded");
+    put("favorites.txt", lines);
+    load_favorites_and_update_view();
+    expect(search_count && selection == SEARCH_KEYS, "a kid's open search missed the new favorites");
+    search_type(12U); /* AM */
+    u32 expected = 0U;
+    for (u32 i = 0U; i < catalog.entry_count; i++)
+        if ((i == single || catalog_entry_system(i) == 2U) && strstr(catalog_entry_name(i), "AM"))
+            expected++;
+    expect(expected > 1U && search_count == expected, "a kid's narrower search missed games");
+    for (u32 i = 0U; i < search_count; i++)
+        expect(search_result[i] == single || catalog_entry_system(search_result[i]) == 2U,
+               "a kid saw a game outside the allowed lists");
+}
 static void on_the_favorite(void) {
     expect(view == VIEW_FAVORITES && item_on_row(selection) == games[1],
            "a kid's Random game didn't stay in Favorites");
@@ -636,6 +657,10 @@ static void quick_panel(void) {
     RUN(0, {6000, kid_locked}, {6001, press_menu}, {6002, kid_rows}, {6003, kid_finds_favorites_only},
         {6004, press_a}, {6005, on_search}, {6006, press_b}, {6007, kid_at_home},
         {6008, press_menu}, {6009, press_down}, {6010, press_a}, {6011, on_the_favorite}, {6012, done});
+    scenario = "a kid searches before Favorites arrives";
+    new_card();
+    RUN(0, {6000, kid_locked}, {6001, press_menu}, {6002, press_a}, {6003, on_search},
+        {6004, kid_favorites_arrive}, {6005, done});
 }
 
 /* A second press right after the panel opened (docs/GAME_SWITCH.md, A double tap). */
@@ -1605,6 +1630,45 @@ static void moving(void) {
     printf("ok - moving: a tile and a row of a collection, put down and put back\n");
 }
 
+/* The collection or Favorites stays open under the panel's Search.
+ * Take a game out or insert a star before the game left highlighted. */
+static void edit_below_search(void) {
+    int collection = view == VIEW_COLLECTION;
+    if (collection) {
+        expect(open_count == 3U, "the test collection lost a game");
+        selection = 1U;
+    } else {
+        view = VIEW_FAVORITES;
+        selection = 0U;
+    }
+    expect(item_on_row(selection) == 2U, "wrong game under Search");
+    quick_search();
+    const char *letter = catalog_entry_name(1U);
+    while (*letter && (*letter < 'A' || *letter > 'Z')) letter++;
+    expect(*letter != 0, "no letter to search for");
+    search_type((u32)(*letter - 'A'));
+    for (selection = 0U; selection < search_count && item_on_row(selection) != 1U; selection++) {}
+    expect(selection < search_count, "the game to edit is missing");
+    if (!collection) {
+        /* Recent can cover Search too. */
+        recent_items[0] = 1U;
+        recent_count = recent_loaded = 1;
+        open_recent();
+    }
+    open_add();
+    expect(view == VIEW_ADD, "could not edit a list from the panel");
+    u32 choice = collection ? ITEM_COLLECTION | find_collection("Trip") : ITEM_NODE | MENU_NODE_FAVORITES;
+    for (selection = 0U; selection < add_rows() && add_item_on_row(selection) != choice; selection++) {}
+    expect(selection < add_rows(), "the edited list is missing");
+    (void)choose_add();
+    if (!collection) (void)go_back();
+    expect(view == VIEW_SEARCH && item_on_row(selection) == 1U, "the edit lost the result");
+    (void)go_back();
+    expect(view == (collection ? VIEW_COLLECTION : VIEW_FAVORITES) && current_count() == 2U &&
+           selection == (collection ? 0U : 1U) && item_on_row(selection) == 2U,
+           "B after an edit showed stale rows or the wrong game");
+}
+
 static void collections(void) {
     char text[1024];
     const char *a, *b;
@@ -1674,6 +1738,17 @@ static void collections(void) {
     RUN(0, {6000, on_collections_row}, {6001, press_a}, {6002, press_a}, {6003, press_y},
         {6004, press_down}, {6004, press_down}, {6005, press_a}, {6006, left_empty}, {6007, done});
     expect(!find("RPG.txt", 0), "an empty collection was kept");
+    scenario = "removing a game from the collection under Search";
+    new_card();
+    snprintf(text, sizeof(text), "%s\n%s\n%s\n", catalog_entry_path(1U), catalog_entry_path(2U),
+             catalog_entry_path(3U));
+    put("Trip.txt", text);
+    RUN(0, {6000, on_collections_row}, {6001, press_a}, {6002, press_a}, {6003, edit_below_search}, {6004, done});
+    scenario = "adding a game to Favorites under Search and Recent";
+    new_card();
+    snprintf(text, sizeof(text), "%s\n", catalog_entry_path(2U));
+    put("favorites.txt", text);
+    RUN(0, {6000, edit_below_search}, {6001, done});
     printf("ok - collections: open, add, remove, new, edit, play and a random game\n");
 }
 

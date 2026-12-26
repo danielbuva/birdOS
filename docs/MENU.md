@@ -274,8 +274,10 @@ digits, so the list changes with every letter. Code: `launcher/bird-search.h`.
 - **Keyboard:** the D-pad moves, A types, B erases, and leaves once nothing is typed. Up from the top row and Down from the bottom row go to the results.
 - **Results:** Up and Down move, L1 and R1 turn pages, A plays, Y marks a favorite, B goes back to the letters. The system of the lit game stands above the help line.
 - **After a game** the same search and the same row are there again. B from the keyboard then leads to Play.
-- **Cost:** nothing until the screen is opened. A letter reads every name once: under a millisecond for a few thousand games (estimate, not measured on a unit).
-  The program grows by the code and 200 KB of untouched memory. No index, no file.
+- **Cost** starts with the first letter. Search checks the whole name, including text past the first 96 letters and digits.
+  The next letter checks only games that still match. Erasing a letter or replacing the catalog checks all names again.
+  In Kids, the list also fills in when Favorites arrives. Results and the bits used to put them in order take up to
+  153 KiB in memory. Search reads no file.
 - The slot menu and `tools/frontend/plain.c` have no Search row.
 
 ## Emulator and power
@@ -372,7 +374,12 @@ For all of them:
 - **The row of the setting** is there only with the scraper installed.
   Its `part` is `app:scraper`: such a row needs that installed app. The menu reads the setting with the rows of installed apps.
 - **The files** are the scraper's, read with [bird-art.h](../apps/scraper/bird-art.h) and drawn as they are
-  beside the list: at most 288 by 272. A larger one counts as none. So does a system whose table is over 512 KB (16,000 games).
+  beside the list, at most 288 by 272. A larger picture counts as none. A system can have up to 65,536 entries
+  in its picture table. The menu reads the newest complete copy and checks its sum before using it.
+- **Mixed lists** can keep a table for each of the nine visible rows and one more for screenshots.
+  Together the tables use up to 4 MiB plus one page. A missing table also gets a spot so a step to the
+  next game can skip a failed lookup. Leaving the lists or replacing the catalog clears them.
+  The scraper's completion notice clears them too, even when the menu hides the notice.
 - **Code:** `launcher/bird-pictures.h`. The open menu is composed out of sight and copied, so the slide draws no text twice.
 
 ## Sounds, screensaver and clips
@@ -683,7 +690,8 @@ look that gives Select to something else. On a system's Start page X does nothin
 - The words are drawn first, then the picture, then the time, so a step never waits for a picture. The setting for pictures
   beside the list doesn't apply here.
 - **Screenshot.** If the [Scraper](SCRAPER.md#screenshots) was told to fetch them, the box and the game in play stand side
-  by side and the facts go under them.
+  by side and the facts go under them. The page reads each picture and the facts once.
+  If the list has pictures off, closing the page releases the picture files and their tables.
 - **Cost:** nothing until Select. Its labels are English only so far.
 
 ## Locking the menu
@@ -710,6 +718,7 @@ So for a child: unlocked, press Y on the games, systems or albums they may have,
 - **Cost:** a cold start reads that file once, when the card is there, before anything queued can start. A return from a game reads
   nothing: the mode travels in the return record. Nothing is added before the first picture, so for the moment until the card is
   there (about 0.3 s on A, estimate) a locked cold start still shows the usual Home. Nothing under Settings can be changed in that time.
+  If the card calls for a lock, a game page or quick panel opened before the card was ready closes.
 - **Inside a game** the menus are locked too: RetroArch's (its hold-button shortcuts to save, load and quit stay), the
   PSP pause menu and the DS menu button. The [game switcher](GAME_SWITCH.md) is off in Kids.
 - **Unlock code** (Settings > System > Unlock code, off by default): turning it on asks for four presses of A, B, X, Y,

@@ -2,6 +2,7 @@
 """The menu tree (docs/MENU.md): the header is current, and lines the launcher
 could not show are refused where they are written."""
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -27,6 +28,17 @@ for name, number in menu.ACTIONS.items():
     if name == "open-app" and "run_app" not in supervisor:
         continue  # reserved: its half comes with the app installer
     assert f"|{number}" in supervisor or f"{number}|" in supervisor, (name, number)
+
+# Two rows never share a number (one would open the other's screen), and the
+# supervisor's two tables and the handoff's list hold the same numbers.
+numbers = list(menu.ACTIONS.values())
+assert len(set(numbers)) == len(numbers), sorted(numbers)
+listed = [int(n) for n in re.search(r"^\t\t([0-9|]+)\) return 0 ;;$", supervisor, re.M).group(1).split("|")]
+handoff = [int(n) for n in re.findall(r"^\t\t([0-9]+)\) consume_handoff_action", supervisor, re.M)]
+after = supervisor.split('case "$RESULT" in\n\t\t10) run_games', 1)[1].split("esac", 1)[0]
+later = [10] + [int(n) for n in re.findall(r"^\t\t([0-9]+)\)", after, re.M)]
+assert listed == handoff == later, (listed, handoff, later)
+assert set(numbers) <= set(listed), sorted(set(numbers) - set(listed))
 
 # A row that arrives: one changed line, and the page above it appears.
 grown = text.replace("tools.clock\tCLOCK\tlater", "tools.clock\tCLOCK\topen\tupdate\t\trecent")
