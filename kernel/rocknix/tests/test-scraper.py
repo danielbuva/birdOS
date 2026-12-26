@@ -286,7 +286,8 @@ class Scraper(unittest.TestCase):
         if app_open:
             (self.folder / "app-open").write_text(app_open)
         env = {"HOME": str(home), "BIRD_WIFI_STATE": str(state), "BIRD_APP_OPEN": str(self.folder / "app-open"),
-               "BIRD_ASK": str(self.folder / "ask"), "BIRD_NETPLAY": str(self.folder / "netplay")}
+               "BIRD_ASK": str(self.folder / "ask"), "BIRD_NETPLAY": str(self.folder / "netplay"),
+               "BIRD_RUN_FOLDER": str(self.folder)}
         return env
 
     def auto(self, **kwargs):
@@ -320,6 +321,36 @@ class Scraper(unittest.TestCase):
         (self.folder / "netplay").mkdir()
         self.auto(setting="on")
         self.assertEqual((self.server.asked, self.phone_runs()), ([], 0))
+
+    def test_a_game_keeps_it_away_and_stops_it(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})
+        running = self.folder / "content-runner-1234.state"
+        running.touch()
+        self.auto(setting="on")
+        self.assertEqual((self.server.asked, self.phone_runs()), ([], 0))
+        running.unlink()
+        # A game that starts while it fetches, and that nothing told it about.
+        self.server.delay = 30
+        app = self.start(env=self.by_itself(setting="on"), argument="--auto")
+        self.until(lambda: self.server.asked)
+        running.touch()
+        app.process.communicate(timeout=5)
+        app.end()
+        self.assertEqual(app.process.returncode, 0)
+
+    def test_what_a_killed_run_added_is_written_over(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})
+        self.run_once()
+        pix = self.files / "SNES.pix"
+        size = pix.stat().st_size
+        with pix.open("ab") as f:       # added, and ended before a table named it
+            f.write(b"\xaa" * 200000)
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x", "Final Fight 2 (USA).sfc": b"x"}})
+        self.run_once()
+        self.assertEqual(pix.stat().st_size, size + 200000)
+        for name in ("Chrono Trigger (USA)", "Final Fight 2 (USA)"):
+            self.assertColor(self.picture("SNES", name + ".sfc"), name)
+        self.assertLess(self.table("SNES")[0][fnv("/storage/roms/SNES/Final Fight 2 (USA).sfc")][1] * 512, size + 512)
 
     def test_nothing_is_fetched_before_the_answer(self):
         self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})

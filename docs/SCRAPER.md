@@ -96,6 +96,8 @@ New games get their pictures without the app being opened, **only while Wi-Fi is
 never switches Wi-Fi on. So games copied in on a computer, and games sent by File sharing (which ends Wi-Fi as it is
 left), get theirs the next time something else brings Wi-Fi up.
 
+- **The words**, all of them, are in [auto-words.h](../apps/scraper/auto-words.h). They are placeholders until the owner
+  writes them.
 - **The setting** is `HOME/auto`, "on" or "off". The screen shows it as **Y AUTO PICTURES**, standing on ON. No file
   means nobody was asked, and then nothing is fetched by itself.
 - **Asked once:** the welcome of a new card asks, with Yes chosen (not wired yet: nothing opens the welcome). Who was
@@ -106,7 +108,9 @@ left), get theirs the next time something else brings Wi-Fi up.
   Wi-Fi up. It compares the size and time of `library.catalog` with `HOME/seen`, and nearly always ends there.
   Otherwise it runs at idle priority, without a screen and without clips, holds Wi-Fi for up to 60 s of fetching, and
   goes on the next time if that wasn't enough.
-- **Stays out of the way:** a game start kills it without waiting (the supervisor's `art_stop`), and it ends by itself while Moonlight,
+- **Stays out of the way:** a game start kills it without waiting (the supervisor's `art_stop`). Should it come up just behind that,
+  it sees the game's `content-runner-*.state` within 250 ms and ends; what a killed run had added to a `.pix` file
+  without naming it is written over by the next one. It also ends by itself while Moonlight,
   Radio, TV, the browser, this app or two-handheld play needs the air.
 - **Cost:** nothing at start or in the menu. Without the app, a game start is one failed open more. While it fetches,
   the radio stays on up to 60 s longer. On a computer (x86, not the handheld), killing it in the middle of a download held
@@ -185,7 +189,7 @@ Not in any build. Once the app format and `bird-phone` are on a unit:
 7. **S7** With Game clips on, a few real videos in `ROMS/SNES/videos`: note the seconds each takes, and that B
    leaves at once in the middle of one.
 
-8. **S8** By itself: add a game, open File sharing and leave, then open Radio or Updates. The question comes once.
+8. **S8** By itself, including the time from A to a game's first picture while it downloads: add a game, open File sharing and leave, then open Radio or Updates. The question comes once.
    Answer Yes, add another, bring Wi-Fi up again: its picture appears. Start a game while it fetches: it starts as fast
    as ever and `bird-scope` shows nothing of the scraper left.
 

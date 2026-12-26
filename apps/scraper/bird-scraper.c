@@ -28,6 +28,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <zlib.h>
+#include "auto-words.h"
 #include "bird-kit.h"
 #include "match.h"
 #include "picture.h"
@@ -170,8 +171,22 @@ static bool new_games(const char *stamp)
     return strcmp(text, stamp) != 0;
 }
 
-/* What it stays out of: streaming, radio and TV need the air to themselves, two
- * handhelds playing together too, and the screen of this app does the same job. */
+/* A game, a port or a film runs: every runner keeps such a file for as long
+ * (content-runner-TOKEN.state). Apps have none. */
+static bool playing(void)
+{
+    DIR *dir = opendir(env("BIRD_RUN_FOLDER", "/run/bird"));
+    bool found = false;
+    for (struct dirent *e; dir && !found && (e = readdir(dir));)
+        found = !strncmp(e->d_name, "content-runner-", 15) && strstr(e->d_name, ".state");
+    if (dir)
+        closedir(dir);
+    return found;
+}
+
+/* What it stays out of: a game, also one whose start its end by the supervisor
+ * just missed; streaming, radio and TV, which need the air to themselves; two
+ * handhelds playing together; and the screen of this app, which does the same job. */
 static bool in_the_way(void)
 {
     static const char *const others[] = { "moonlight", "radio", "tv", "browser", "scraper" };
@@ -186,7 +201,7 @@ static bool in_the_way(void)
     for (unsigned i = 0; i < sizeof(others) / sizeof(*others); i++)
         if (!strcmp(id, others[i]))
             return true;
-    return !access(env("BIRD_NETPLAY", "/run/bird/netplay"), F_OK);
+    return playing() || !access(env("BIRD_NETPLAY", "/run/bird/netplay"), F_OK);
 }
 
 static bool wifi_is_on(void)
@@ -1244,7 +1259,7 @@ static void screen(void)
                 line(398, 2, KIT_QUIET, "Making video clip %d of %d", filmed + 1, videos);
             else if (over)
                 line(398, 2, KIT_QUIET, bad ? "%s could not be fetched. Open this again later." : nothing ?
-                     "%s without one. X shows them." : setting() == ON ? "New games get theirs while Wi-Fi is on."
+                     "%s without one. X shows them." : setting() == ON ? AUTO_NEW_GAMES
                      : "New games: open this again.", number(bad ? bad : nothing));
             else if (phone_answer == 78)
                 line(398, 2, KIT_ACTIVE, "Join your Wi-Fi once, then it goes on by itself.");
@@ -1271,9 +1286,9 @@ static void screen(void)
             bool itself = setting() != OFF;     /* never asked reads as on: docs/SCRAPER.md */
             const char *help = is_full || phone_answer == 69 ? "B BACK"
                 : phone_answer == 78 ? "A JOIN WI-FI   B BACK" : problem ? "A TRY AGAIN   B BACK"
-                : over ? nothing || bad ? itself ? "X SHOW THEM   Y AUTO PICTURES: ON   B BACK" : "X SHOW THEM   Y AUTO PICTURES: OFF   B BACK"
-                : itself ? "Y AUTO PICTURES: ON   B BACK" : "Y AUTO PICTURES: OFF   B BACK"
-                : itself ? "Y AUTO PICTURES: ON   B STOP, KEEPS WHAT IS DONE" : "Y AUTO PICTURES: OFF   B STOP, KEEPS WHAT IS DONE";
+                : over ? nothing || bad ? itself ? "X SHOW THEM   " AUTO_ON "   B BACK" : "X SHOW THEM   " AUTO_OFF "   B BACK"
+                : itself ? AUTO_ON "   B BACK" : AUTO_OFF "   B BACK"
+                : itself ? AUTO_ON "   B STOP, KEEPS WHAT IS DONE" : AUTO_OFF "   B STOP, KEEPS WHAT IS DONE";
             static const char *shown;
             if (fresh || shown != help)
                 kit_help(shown = help);
@@ -1323,12 +1338,12 @@ static int ask(void)
         unlink(marker);
         return 0;
     }
-    kit_page("PICTURES FOR YOUR GAMES");
-    kit_text(50, 150, 3, KIT_TEXT, "Get pictures for new");
-    kit_text(50, 190, 3, KIT_TEXT, "games by themselves?");
-    kit_text(50, 260, 2, KIT_QUIET, "Only while Wi-Fi is on anyway.");
-    kit_text(50, 290, 2, KIT_QUIET, "Never while you play.");
-    kit_help("A YES   B NO");
+    kit_page(ASK_TITLE);
+    kit_text(50, 150, 3, KIT_TEXT, ASK_LINE_1);
+    kit_text(50, 190, 3, KIT_TEXT, ASK_LINE_2);
+    kit_text(50, 260, 2, KIT_QUIET, ASK_NOTE_1);
+    kit_text(50, 290, 2, KIT_QUIET, ASK_NOTE_2);
+    kit_help(ASK_BUTTONS);
     for (int64_t until = kit_now() + 60000;;) {
         int64_t left = until - kit_now();
         struct kit_event e = left > 0 ? kit_wait((int)left) : (struct kit_event){ KIT_TIME, 0 };
