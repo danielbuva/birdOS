@@ -83,8 +83,10 @@ person's own file apply ([ES_THEMES](ES_THEMES.md#a-persons-own-theme-in-the-sta
 A separate review on 2026-12-26 found no way to read or write memory or files. It found that a frame's time was
 not bounded and that the trial before a theme is chosen is easy to pass: both limits above answer the first.
 The trial is only a filter. Random programs go through the address and behavior checkers
-(`test-plumage.sh`). The supervisor's reading of `script.h` is owed before a build carries it.
-[fuzz.c](../tools/plumage/fuzz.c) does the same following coverage, over programs, a pack's tables and whole files.
+(`test-plumage.sh`). A second review, the supervisor's, read `script.h` twice on 2026-12-26; its repairs are in.
+[fuzz.c](../tools/plumage/fuzz.c) follows coverage over programs, a pack's tables and whole files, with the same
+checkers. On 2026-12-26 (commit 9d81accc) it ran 1.4 million inputs in 29 minutes on four cores of a computer and
+found no fault. That is a sample, not a proof.
 
 A theme can still be ugly or unreadable. Holding L2 and R2 at a start leads back to our menu.
 
@@ -94,4 +96,4 @@ A theme can still be ugly or unreadable. Holding L2 and R2 at a start leads back
 * The `wren` package on a card: no download installs it, and its files go to
   `Bird/app-files/wren/`. `themes.py` takes them as it takes a converted theme, under the name `own-theme-made`,
   with the same size limit, trial and way back ([ES_THEMES](ES_THEMES.md#a-persons-own-theme-in-the-start)).
-* A second reading of `script.h`, a fuzzer that follows coverage, and a run on a handheld, with the time a frame takes.
+* A run on a handheld: the time a frame takes, a start with a made theme, a crash on purpose, and L2+R2.
