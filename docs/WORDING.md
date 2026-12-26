@@ -40,8 +40,8 @@ Nothing playful and nothing clever. A line that tries to charm reads as a riddle
 
 ## Room
 
-A menu row holds 18 columns and the note under the list 30
-(`generate-launcher-menu.py` refuses more). An app's help line holds 51 letters.
+A menu row holds 18 columns. The note under the list takes two
+lines of 30 (`generate-launcher-menu.py` refuses more). An app's help line holds 51 letters.
 When a sentence does not fit, change the layout: give it two lines or more
 room. Don't clip it or change what it says.
 

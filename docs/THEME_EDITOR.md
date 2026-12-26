@@ -74,7 +74,7 @@ The menu runs as root and a theme can come from a stranger. When a program is lo
 of the menu's functions is checked, and a version number refuses one made for a newer menu. When it runs,
 every index is checked, and a frame ends after a set number of steps or 100 ms. A frame that is only late is
 left out; five in a row, too many steps or a failed check stop the program, and a plain list takes its place, as
-it does for a theme that draws nothing. A program is read from the start's copy alone, the one that was tried;
+it does for a theme that draws nothing, with a program or without one, and while the first picture is late. A program is read from the start's copy alone, the one that was tried;
 the card's file brings pictures and letters. The panel on the Menu button is the menu's own and has **Built-in
 menu** ([MENU](MENU.md#the-quick-panel)), so a theme that shows nothing one can use has a way out besides L2+R2.
 The menu's messages have room a theme cannot fill. Nothing a theme moves goes on 60 seconds after the last press. The start's safeguards for a

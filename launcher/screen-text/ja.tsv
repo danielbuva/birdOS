@@ -1052,7 +1052,7 @@ AS A FILM IN WATCH	「観る」に動画として
 GUIDE	攻略
 DOWNLOAD GUIDE	攻略をダウンロード
 MENU + Y OPENS IT FROM THE GAME	ゲーム中MENU + Yで開く
-FROM STRATEGYWIKI, OVER WI-FI	STRATEGYWIKIからWI-FIで
+FINDS ONE OVER WI-FI	WI-FIで検索します
 WHAT YOU WROTE ABOUT THIS GAME	このゲームのメモ
 PATCHES	パッチ
 TRANSLATIONS AND HACKS FOR THIS GAME	このゲームの翻訳と改造版
@@ -1087,12 +1087,6 @@ NEXT 	次：
 STAY 	継続 
 NOT CHECKED BY A READER YET	まだ読者の確認がありません
 ADD IT IN MANAGE, SOFTWARE	管理のソフトで追加してください
-Y AUTO PICTURES: ON   B BACK	Y 画像の自動取得: オン   B 戻る
-Y AUTO PICTURES: OFF   B BACK	Y 画像の自動取得: オフ   B 戻る
-X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X 表示   Y 画像の自動取得: オン   B 戻る
-X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X 表示   Y 画像の自動取得: オフ   B 戻る
-Y AUTO PICTURES: ON   B STOP, SAVE AND QUIT	Y 画像の自動取得: オン   B 中止、保存して終了
-Y AUTO PICTURES: OFF   B STOP, SAVE AND QUIT	Y 画像の自動取得: オフ   B 中止、保存して終了
 Shall I find pictures for new games, whenever Wi-Fi is on?	Wi-Fiがオンの時、新しいゲームの画像を取得しようか？
 PICTURES FOR YOUR GAMES	ゲームの画像
 Get pictures for new	新しいゲームの画像を
@@ -1101,5 +1095,38 @@ Only while Wi-Fi is on anyway.	Wi-Fiがオンの時だけです。
 Never while you play.	プレイ中は行いません。
 A YES   B NO	A はい   B いいえ
 New games get theirs while Wi-Fi is on.	新しいゲームの画像はWi-Fiで届きます。
-SELECT SCREENSHOTS: ON	SELECT スクリーンショット: オン
-SELECT SCREENSHOTS: OFF	SELECT スクリーンショット: オフ
+START SETTINGS   B BACK	START 設定   B 戻る
+X SHOW THEM   START SETTINGS   B BACK	X 表示   START 設定   B 戻る
+START SETTINGS   B STOP, SAVE AND QUIT	START 設定   B 中止、保存して終了
+ARCADE DATABASE	アーケードDB
+SOURCES	取得元
+BOX ART	パッケージ画像
+SCREENSHOTS	画面写真
+DESCRIPTIONS	説明文
+REGION	地域
+REPLACE OLD ART	古い画像を置換
+SYSTEMS	機種
+GET ART AUTOMATICALLY	画像の自動取得
+EUROPE	欧州
+JAPAN	日本
+ALL	すべて
+Make a Client ID and a Client Secret at dev.twitch.tv	dev.twitch.tvでClient IDとSecretを作成
+Your key is in your SteamGridDB preferences	キーはSteamGridDBの設定にあります
+USE YOUR PHONE	スマホを使う
+TYPE IT HERE	ここで入力
+CLIENT ID	CLIENT ID
+From dev.twitch.tv, under your application	dev.twitch.tvのアプリ画面から
+CLIENT SECRET	CLIENT SECRET
+From the same page	同じページから
+API KEY	APIキー
+From your SteamGridDB preferences	SteamGridDBの設定から
+SIGN IN AGAIN	再ログイン
+This one can't be used yet.	これはまだ使えません。
+Arcade games only. By motoschifo, adb.arcadeitalia.net	アーケード専用。motoschifo, adb.arcadeitalia.net
+Sources are tried from the top.	上から順に試します。
+A PUT IT HERE   B CANCEL	A ここに置く   B やめる
+X MOVE   B BACK	X 移動   B 戻る
+A SIGN IN   X MOVE   Y ON/OFF   B BACK	A ログイン   X 移動   Y オン/オフ   B 戻る
+A MOVE   Y ON/OFF   B BACK	A 移動   Y オン/オフ   B 戻る
+SCRAPER SETTINGS	スクレイパー設定
+A CHANGE   B BACK	A 変更   B 戻る

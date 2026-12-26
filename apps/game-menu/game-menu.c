@@ -116,7 +116,7 @@ static void own_rows(void)
     bool there = *game && guide_has(game);
     if (*game)
         add("guide", there ? "GUIDE" : "DOWNLOAD GUIDE", "", "k",
-            there ? "MENU + Y OPENS IT FROM THE GAME" : "FROM STRATEGYWIKI, OVER WI-FI");
+            there ? "MENU + Y OPENS IT FROM THE GAME" : "FINDS ONE OVER WI-FI");
 #endif
 #if HAS_NOTES
     if (*game)
@@ -164,7 +164,7 @@ static bool listen_to_host(void)
             continue;
         }
         if (!strncmp(text, "at\t", 3)) {        /* the row to open on */
-            snprintf(old, sizeof(old), "%s", text + 3);
+            snprintf(old, sizeof(old), "%.*s", (int)sizeof(old) - 1, text + 3);
             continue;
         }
         char *rest = text, *field[6];
@@ -448,7 +448,7 @@ static int guide(const char *path)
 int main(void)
 {
     bool quit = false, twice;
-    const char *to = NULL;
+    bool gone_on = false; /* to another game */
     /* A menu that hangs would keep the buttons. The kernel gives them back when it dies. */
     signal(SIGALRM, SIG_DFL);
     alarm(10);
@@ -468,17 +468,28 @@ int main(void)
         goto out;
 #endif
     if (twice && !straight && read_others()) {
-        to = switcher(&quit);
+        gone_on = switcher(&quit);
         goto out;
     }
     draw();
+    /* A busy button program may say "twice" only after this one looked: it looks
+     * once more when the time for a second tap is over. */
+    bool late = !twice && !straight;
     while (!gone) {
         const struct row *r = rows + selected;
+        int64_t rest = opened + TWICE_MS - kit_now();
         alarm(0);
-        struct kit_event e = kit_wait(-1);
+        struct kit_event e = kit_wait(!late ? -1 : rest > 0 ? (int)rest : 0);
         alarm(10);
         if (e.type == KIT_QUIT)
             break;
+        if (e.type == KIT_TIME && late) {
+            late = false;
+            if (told_twice() && read_others()) {
+                gone_on = switcher(&quit);
+                break;
+            }
+        }
         if (e.type != KIT_PRESS && e.type != KIT_REPEAT)
             continue;
         bool first = e.type == KIT_PRESS;
@@ -496,8 +507,8 @@ int main(void)
                 draw();
             else
                 break;
-        } else if (first && e.code == KIT_MENU && kit_now() - opened < TWICE_MS && read_others()) {
-            to = switcher(&quit);
+        } else if (first && e.code == KIT_MENU && kit_menu_at() - opened < TWICE_MS /* when pressed, not when seen */ && read_others()) {
+            gone_on = switcher(&quit);
             break;
         } else if (first && (e.code == KIT_B || e.code == KIT_MENU))
             break;
@@ -546,18 +557,13 @@ int main(void)
     }
 out:
     told_twice(); /* a word for this menu is not for the next one */
-    int codes[KIT_BUTTONS], held_down = 0;
-    if (to)
-        held_down = kit_ungrab(codes, KIT_BUTTONS);
-    else if (quit)
+    if (quit)
         say("quit", "");        /* so that no sound and no picture of the game comes back for a moment */
-    else
-        give_back();
+    else if (!gone_on)
+        give_back(); /* a choice that failed has given back already */
     kit_on_show(NULL);
     kit_close();
     if (quit)
         quit_game();
-    else if (to && !switch_to(to))
-        press_again(codes, held_down); /* the game goes on: what is held is its own */
     return 0;
 }

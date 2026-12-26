@@ -437,6 +437,14 @@ function show(which) {
   for (const p of document.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== which;
   frameShow();
 }
+// The handheld is played, not read (site.css). Safari can start a selection beside it, so none starts while it is held.
+let holding = false;
+for (const part of document.querySelectorAll('.stage, .mk-view .base')) {
+  part.addEventListener('pointerdown', () => { holding = true; });
+  part.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { holding = false; }, true);
+document.addEventListener('selectstart', (e) => { if (holding) e.preventDefault(); });
 for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => show(b.dataset.tab));
 for (const b of document.querySelectorAll('[data-key]')) b.addEventListener('click', () => key(b.dataset.key));
 for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => { pressed = b.dataset.go ? b.dataset.go.split(',') : []; build(); });

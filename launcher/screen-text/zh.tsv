@@ -1052,7 +1052,7 @@ AS A FILM IN WATCH	成为“观看”里的短片
 GUIDE	攻略
 DOWNLOAD GUIDE	下载攻略
 MENU + Y OPENS IT FROM THE GAME	游戏中按 MENU + Y 打开
-FROM STRATEGYWIKI, OVER WI-FI	来自 STRATEGYWIKI，经WI-FI
+FINDS ONE OVER WI-FI	通过 Wi-Fi 查找
 WHAT YOU WROTE ABOUT THIS GAME	你为此游戏写的内容
 PATCHES	补丁
 TRANSLATIONS AND HACKS FOR THIS GAME	此游戏的翻译和改版
@@ -1087,12 +1087,6 @@ NEXT 	接着：
 STAY 	保持 
 NOT CHECKED BY A READER YET	尚未经母语读者检查
 ADD IT IN MANAGE, SOFTWARE	请在管理的软件中添加
-Y AUTO PICTURES: ON   B BACK	Y 自动图片: 开   B 返回
-Y AUTO PICTURES: OFF   B BACK	Y 自动图片: 关   B 返回
-X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X 查看   Y 自动图片: 开   B 返回
-X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X 查看   Y 自动图片: 关   B 返回
-Y AUTO PICTURES: ON   B STOP, SAVE AND QUIT	Y 自动图片: 开   B 停止，保存并退出
-Y AUTO PICTURES: OFF   B STOP, SAVE AND QUIT	Y 自动图片: 关   B 停止，保存并退出
 Shall I find pictures for new games, whenever Wi-Fi is on?	开着 Wi-Fi 时，要自动找新游戏的图片吗？
 PICTURES FOR YOUR GAMES	游戏图片
 Get pictures for new	要自动获取
@@ -1101,5 +1095,38 @@ Only while Wi-Fi is on anyway.	只在 Wi-Fi 已开启时进行。
 Never while you play.	游戏时绝不进行。
 A YES   B NO	A 是   B 否
 New games get theirs while Wi-Fi is on.	开着 Wi-Fi 时，新游戏会获得图片。
-SELECT SCREENSHOTS: ON	SELECT 游戏截图: 开
-SELECT SCREENSHOTS: OFF	SELECT 游戏截图: 关
+START SETTINGS   B BACK	START 设置   B 返回
+X SHOW THEM   START SETTINGS   B BACK	X 查看   START 设置   B 返回
+START SETTINGS   B STOP, SAVE AND QUIT	START 设置   B 停止，保存并退出
+ARCADE DATABASE	街机数据库
+SOURCES	来源
+BOX ART	游戏封面
+SCREENSHOTS	游戏截图
+DESCRIPTIONS	游戏简介
+REGION	地区
+REPLACE OLD ART	替换旧图片
+SYSTEMS	机种
+GET ART AUTOMATICALLY	自动获取图片
+EUROPE	欧洲
+JAPAN	日本
+ALL	全部
+Make a Client ID and a Client Secret at dev.twitch.tv	在 dev.twitch.tv 创建 Client ID 和 Secret
+Your key is in your SteamGridDB preferences	密钥在你的 SteamGridDB 设置里
+USE YOUR PHONE	使用手机
+TYPE IT HERE	在这里输入
+CLIENT ID	CLIENT ID
+From dev.twitch.tv, under your application	来自 dev.twitch.tv 的应用页面
+CLIENT SECRET	CLIENT SECRET
+From the same page	来自同一页面
+API KEY	API 密钥
+From your SteamGridDB preferences	来自你的 SteamGridDB 设置
+SIGN IN AGAIN	重新登录
+This one can't be used yet.	这个还不能用。
+Arcade games only. By motoschifo, adb.arcadeitalia.net	仅限街机。motoschifo, adb.arcadeitalia.net
+Sources are tried from the top.	从上到下依次查找。
+A PUT IT HERE   B CANCEL	A 放在这里   B 取消
+X MOVE   B BACK	X 移动   B 返回
+A SIGN IN   X MOVE   Y ON/OFF   B BACK	A 登录   X 移动   Y 开/关   B 返回
+A MOVE   Y ON/OFF   B BACK	A 移动   Y 开/关   B 返回
+SCRAPER SETTINGS	封面设置
+A CHANGE   B BACK	A 更改   B 返回
