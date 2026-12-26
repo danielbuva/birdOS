@@ -43,7 +43,9 @@ There is no delete button. The file browser does that.
 
 ## Safe with files from anywhere
 
-Each worker may use 512 MB, gives up root before it reads the first byte, and dies alone. Refused as too big: over 200 megapixels, over 100
+Each worker may use 512 MB, gives up root before it reads the first byte, and dies alone.
+If it takes a minute, it stops and the viewer marks the picture as damaged.
+Refused as too big: over 200 megapixels, over 100
 for HEIC, 40 for GIF, BMP and interlaced PNG, and progressive JPEGs that would need more than 220 MB.
 
 ## Measured on an x86-64 computer

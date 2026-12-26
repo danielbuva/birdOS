@@ -207,6 +207,10 @@ static void work(struct place *p)
     char path[1200];
     prctl(PR_SET_PDEATHSIG, SIGKILL);
     signal(SIGTERM, SIG_DFL);
+    /* Even a decoder that never returns gives its slot back. The alarm
+     * follows the HEIC helper across exec, and the pipe closes on exit. */
+    signal(SIGALRM, SIG_DFL);
+    alarm(60);
     if (snprintf(path, sizeof(path), "%s/%s", album->folder, entry[p->entry].name) >= (int)sizeof(path))
         _exit(1);
     int file = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);

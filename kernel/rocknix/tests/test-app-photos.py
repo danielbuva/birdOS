@@ -135,11 +135,11 @@ class Photos(unittest.TestCase):
             process_wait(self.app.process, "killed photo fixture exit")
         shutil.rmtree(self.media)
 
-    def open(self, *words):
+    def open(self, *words, app=WORK, **options):
         self.app = App([str(WORK / "bin/photos"), *words],
                        env={"BIRD_MEDIA": str(self.media), "BIRD_ROMS": str(self.media),
-                            "BIRD_APP": str(WORK), "HOME": str(self.media),
-                            "BIRD_START_PICTURE": str(self.media / "start.rgb")})
+                            "BIRD_APP": str(app), "HOME": str(self.media),
+                            "BIRD_START_PICTURE": str(self.media / "start.rgb")}, **options)
 
     def pixel(self, x, y):
         at = (y * 720 + x) * 4
@@ -233,6 +233,38 @@ class Photos(unittest.TestCase):
         self.app.press("right", settle=0.03)
         self.until(360, 200, GREEN, 0.05)
         self.leave()
+
+    def test_decoder_deadline(self):
+        # Check the alarm after exec and deliver it without waiting a minute.
+        (self.media / "bin").mkdir()
+        source = self.media / "deadline.c"
+        source.write_text(r"""
+#include <signal.h>
+#include <unistd.h>
+int main(void)
+{
+    if (alarm(0) && write(1, "armed", 5) == 5)
+        raise(SIGALRM);
+    pause();
+}
+""")
+        cc("-o", self.media / "bin/photos-heic", source)
+        (self.folder / "a.heic").write_bytes(b"\0\0\0\x18ftypheic")
+        (self.folder / "b.jpg").touch()
+        png(self.folder / "c.png", 300, 200, bytes(BLUE) * 300 * 200)
+        with tempfile.TemporaryFile() as marker:
+            self.open(str(self.folder / "a.heic"), app=self.media, stdout=marker)
+            end = time.monotonic() + 5
+            band = slice(195 * 2880, 230 * 2880)
+            while not marker.tell() or self.workers() or not any(self.app.pixels()[band]):
+                self.assertLess(time.monotonic(), end)
+                time.sleep(0.02)
+            failed = self.app.pixels()[band]
+            self.app.press("right")
+            self.assertEqual(self.app.pixels()[band], failed)  # same message as a damaged file
+            self.app.press("right")
+            self.until(360, 200, BLUE)
+            self.leave(1)
 
     def test_damaged_files_end_nothing(self):
         jpeg(self.folder / "1.jpg", 1600, 1200)
