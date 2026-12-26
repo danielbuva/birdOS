@@ -761,6 +761,21 @@ class Chooser(unittest.TestCase):
         self.assertEqual(order(), usual)
         self.assertEqual(self.mine(), "#p=standard")
 
+    def test_buttons(self):
+        """A layout brings its usual style, the link carries only what differs, and the link reads back."""
+        self.open("#p=standard")
+        self.step("prefs")
+        press = lambda k: self.page.locator(f'[data-k="{k}"]').click()
+        press("c-dreamcast")
+        self.assertEqual(self.mine(), "#p=standard&buttons=dreamcast")
+        press("y-plain")
+        self.assertEqual(self.mine(), "#p=standard&buttons=dreamcast&letters=plain")
+        expect(self.page.locator("#yes-back")).to_contain_text("bottom button")
+        self.open("#make-prefs")
+        expect(self.page.locator('[data-k="y-plain"]')).to_have_attribute("aria-pressed", "true")
+        press("c-nintendo")
+        self.assertEqual(self.mine(), "#p=standard")
+
     def test_apps_and_looks_reach_the_card(self):
         self.card()
         plan = self.plan()
