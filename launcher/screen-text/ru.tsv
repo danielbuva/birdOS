@@ -926,7 +926,7 @@ CAN'T PLAY THIS SONG	ЭТУ ПЕСНЮ НЕ СЫГРАТЬ
 %s ISN'T ON THIS CARD	%s НЕТ НА КАРТЕ
 %s NEEDS AN ADD-ON	%s НУЖНА ЧАСТЬ СИСТЕМЫ
 %s IS DAMAGED	%s ПОВРЕЖДЕН
-ADD IT IN SOFTWARE UPDATES.	ДОБАВЬТЕ ЧЕРЕЗ ОБНОВЛЕНИЯ.
+ADD IT IN SOFTWARE UPDATE.	ДОБАВЬТЕ ЧЕРЕЗ ОБНОВЛЕНИЯ.
 ADD IT AGAIN FROM THE APP STORE.	ДОБАВЬТЕ СНОВА В МАГАЗИНЕ.
 %s IS NOT COMPLETE	%s НЕПОЛНЫЙ
 %s CAN'T START	%s НЕ ЗАПУСКАЕТСЯ
@@ -1091,6 +1091,16 @@ Only while Wi-Fi is on anyway.	ТОЛЬКО КОГДА WI-FI УЖЕ ВКЛЮЧЕ
 Never while you play.	НИКОГДА ВО ВРЕМЯ ИГРЫ.
 A YES   B NO	A ДА   B НЕТ
 New games get theirs while Wi-Fi is on.	НОВЫЕ ИГРЫ ПОЛУЧАТ ИХ ПО WI-FI.
+A OPEN   X STOP   B EXIT, KEEPS PLAYING	A ОТКР.  X СТОП  B НАЗАД, ИГРАЕТ ДАЛЬШЕ
+AS LOUD	КАК ЕСТЬ
+PAUSE	ПАУЗА
+QUIETER	ТИШЕ
+PLAY MUSIC	ИГРАТЬ МУЗЫКУ
+PAUSE MUSIC	ПАУЗА МУЗЫКИ
+NEXT SONG	СЛЕДУЮЩАЯ
+MUSIC VOLUME	ГРОМКОСТЬ
+IN GAMES	В ИГРАХ
+MUSIC WHILE A GAME PLAYS	МУЗЫКА ВО ВРЕМЯ ИГРЫ
 TURN WI-FI OFF	ВЫКЛЮЧИТЬ WI-FI
 TURN WI-FI ON	ВКЛЮЧИТЬ WI-FI
 CONNECTING...	ПОДКЛЮЧЕНИЕ...
@@ -1144,3 +1154,7 @@ Wi-Fi is off	WI-FI ВЫКЛЮЧЕН
 WI-FI: OFF	WI-FI: ВЫКЛ.
 THIS CAN TAKE OVER A MINUTE	ЭТО МОЖЕТ ЗАНЯТЬ БОЛЬШЕ МИНУТЫ
 GAME SHORTCUT: MENU + X	MENU + X В ИГРЕ ДЕЛАЕТ ТО ЖЕ
+MUSIC	МУЗЫКА
+NOW PLAYING	ИГРАЕТ
+THIS GAME	ЭТА ИГРА
+DPAD UP CLOSE	DPAD ВВЕРХ ЗАКРЫТЬ

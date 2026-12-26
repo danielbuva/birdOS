@@ -826,12 +826,15 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 # A new build's one try is settled once, as soon as a menu has drawn
 # (docs/LOADER_SAFETY.md): not after that menu or its game ends.
 (
-	eval "$(sed -n '/^settle_selectors() {$/,/^}$/p;/^adopt_early_launcher() {$/,/^}$/p;/^service_handoff_action() {$/,/^}$/p;/^accept_completed_early_action() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
+	eval "$(sed -n '/^settle_selectors() {$/,/^}$/p;/^update_note() {/,/^}$/p;/^adopt_early_launcher() {$/,/^}$/p;/^service_handoff_action() {$/,/^}$/p;/^accept_completed_early_action() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
 	EXTLINUX=$TMP/extlinux RELEASE_ID=v2 FIRST_FRAME=$TMP/drawn HANDOFF_ACTION=$TMP/try-action
 	mkdir -p "$EXTLINUX"
 	echo old >"$EXTLINUX/extlinux.conf"
 	echo new >"$EXTLINUX/trial.conf"
 	python3() { echo "settle ${*: -1}" >>"$CALLS"; }
+	NOT_STARTED=$TMP/not-started NOTE_DUE=1
+	request_reboot() { echo reboot >>"$CALLS"; }
+	consume_handoff_action() { rm -f "$HANDOFF_ACTION"; }
 	dispatch_handoff_action() { [ ! -e "$HANDOFF_ACTION" ] || echo "dispatch $(cat "$HANDOFF_ACTION")" >>"$CALLS"; }
 	early_launcher_adoptable() { :; }
 	settle_logs() { :; }
@@ -870,8 +873,35 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 	# Alike on every other start: nothing runs.
 	cp "$EXTLINUX/extlinux.conf" "$EXTLINUX/trial.conf"
 	TRIAL_DUE=1
+	echo 'APPEND bird_release=v2 quiet' | tee "$EXTLINUX/trial.conf" >"$EXTLINUX/extlinux.conf"
 	settle_selectors
 	said ''
+	# Alike about another build than the one that runs: the loader's spare.
+	TRIAL_DUE=1
+	echo 'APPEND bird_release=v3 quiet' | tee "$EXTLINUX/trial.conf" >"$EXTLINUX/extlinux.conf"
+	settle_selectors
+	said 'settle trial;'
+	# What it left to say is said once, before what was chosen, not before power off.
+	update_note 10
+	said ''
+	# Looked for once: a note that turns up later waits for Updates or the next start.
+	: >"$NOT_STARTED"
+	update_note 10
+	said ''
+	NOTE_DUE=1
+	update_note 11
+	update_note 14
+	said ''
+	update_note 10
+	update_note 10
+	said 'settle note;'
+	# The answer asks for a restart: what was chosen does not run.
+	python3() { echo "settle ${*: -1}" >>"$CALLS"; return 10; }
+	NOTE_DUE=1 TRIAL_DUE=1
+	: >"$FIRST_FRAME"
+	printf '10\n' >"$HANDOFF_ACTION"
+	service_handoff_action >/dev/null
+	said 'settle trial;settle note;reboot;'
 )
 # The menus after it: only after one has drawn, before its action is waited for.
 [ "$(sed -n '/^while :; do$/,$p' "$SUPERVISOR" | grep -n -e 'mark_healthy' -e '^	settle_selectors$' -e 'reap_launcher "$LAUNCHER_PID"$' |
