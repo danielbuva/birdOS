@@ -906,25 +906,34 @@ static void xmb_category_row(int cat_q8) {
 }
 
 /* The date, the hour and the battery, top right. */
+BAR_PUT(xmbird_mark_put, { if (x >= 0 && x < XW && y >= 0 && y < XH) xmb_back[(u32)y * XW + x] = xmb_mix(xmb_back[(u32)y * XW + x], colour, share); })
+
 static void xmb_status(void) {
     char text[24];
     struct xmb_date now = xmb_now();
     u32 length = 0U, hour = now.hour;
     int x = 696, y = 30;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && (bar_battery_percent() || bar_battery_icon())) {
         u32 tone = charging_state == 1 ? 0x8ee08eU : 0xffffffU;
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        x -= xmb_width(&xmb_small, text);
-        (void)xmb_text(&xmb_small, x, y, text, 230U, 60, 0);
-        x -= 36;
-        rectangle(x, y - 7, 26, 2, tone), rectangle(x, y + 5, 26, 2, tone);
-        rectangle(x, y - 7, 2, 14, tone), rectangle(x + 24, y - 7, 2, 14, tone);
-        rectangle(x + 26, y - 3, 3, 6, tone);
-        rectangle(x + 4, y - 3, battery_percent * 18 / 100, 6, tone);
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            x -= xmb_width(&xmb_small, text);
+            (void)xmb_text(&xmb_small, x, y, text, 230U, 60, 0);
+            x -= bar_battery_icon() ? 36 : 0;
+        } else {
+            x -= 29;
+        }
+        if (bar_battery_icon()) {
+            rectangle(x, y - 7, 26, 2, tone), rectangle(x, y + 5, 26, 2, tone);
+            rectangle(x, y - 7, 2, 14, tone), rectangle(x + 24, y - 7, 2, 14, tone);
+            rectangle(x + 26, y - 3, 3, 6, tone);
+            rectangle(x + 4, y - 3, battery_percent * 18 / 100, 6, tone);
+        }
         x -= 22;
     }
+    x = draw_bar_smooth(xmbird_mark_put, x + 8, y - 9, 0xffffffU, BAR_REGULAR) - 8;
     length = append_number(text, 0U, now.month);
     text[length++] = '/';
     length = append_number(text, length, now.day);
@@ -941,8 +950,10 @@ static void xmb_status(void) {
         text[length++] = 'M';
     }
     text[length] = 0;
-    x -= xmb_width(&xmb_small, text);
-    (void)xmb_text(&xmb_small, x, y, text, 230U, 220, 0);
+    if (bar_clock()) {
+        x -= xmb_width(&xmb_small, text);
+        (void)xmb_text(&xmb_small, x, y, text, 230U, 220, 0);
+    }
 }
 
 static void xmb_key_dot(int x, int y, int w, int h, u32 tone) { for (int row = y; row < y + h; row++)

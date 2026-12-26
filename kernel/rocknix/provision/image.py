@@ -224,6 +224,9 @@ def stage_signed(bundle, public, seed, loader, loader_sha, start, work, data, ap
         for name, size in ((offline.CHOICES, 4096), ("Bird/state/home-tiles", 128), ("Bird/state/language", 16),
                            *((f"Bird/state/{name}", 16) for name in ("home-style", "button-layout", "button-style"))):
             (data/name).write_bytes(b" "*(size-1) + b"\n")
+        # The first start gives the start's menu the chosen Home, so the next
+        # one shows it in its first picture (docs/MENU.md).
+        (data/"Bird/state/home-retry").write_bytes(b"0\n")
         # Every released menu language, for the page to leave out what isn't chosen.
         subprocess.run([sys.executable, "-B", Path(__file__).resolve().parents[3]/"generate-launcher-menu.py",
                         "--languages", data/"Bird/languages"], check=True)

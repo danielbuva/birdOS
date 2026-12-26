@@ -840,6 +840,24 @@ close_game() {
 # that stopped answering: whoever waits for that one is stuck too.
 THEMES=${BIRD_THEMES:-/flash/bird-releases/$RELEASE_ID/update/themes.py}
 START_LOOK=${BIRD_START_LOOK:-/storage/bird-data/Bird/state/start-look}
+HOME_RETRY=${BIRD_HOME_RETRY:-/storage/bird-data/Bird/state/home-retry}
+# The start is given a changed Home beside the menu (docs/MENU.md). Nothing
+# else locks the start files, so whatever comes next waits for it. A card that
+# stopped answering is not waited for, and one that stops meanwhile holds
+# nothing up for longer than the limit (KILL first, as in card_work).
+HOME_WRITER=
+HOME_LATER=1
+home_write_wait() {
+	[ -n "$HOME_WRITER" ] || return 0
+	[ -e "$CARD_SILENT" ] || wait "$HOME_WRITER" 2>/dev/null || :
+	HOME_WRITER=
+}
+# home_write_start [again]
+home_write_start() {
+	home_write_wait
+	nice -n 19 /usr/bin/timeout --signal=KILL 120s python3 -B "$THEMES" home "$@" </dev/null &
+	HOME_WRITER=$!
+}
 use_start_look() {
 	local look=
 	[ -z "$CARD_GIVEN_UP" ] && [ ! -e "$CARD_SILENT" ] || return 0
@@ -864,6 +882,7 @@ request_reboot() {
 	play_note q
 	finish_saves || return $?
 	after_game_keep
+	home_write_wait
 	use_start_look
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_reboot_client
@@ -910,6 +929,7 @@ request_poweroff() {
 	play_note q
 	finish_saves || return $?
 	after_game_keep
+	home_write_wait
 	use_start_look
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_poweroff_client
@@ -1522,6 +1542,13 @@ run_app() {
 		result=0
 		IFS= read -r address 2>/dev/null <"$REQUEST" || :
 	fi
+	# Home's style or tiles changed: the start archive is rewritten to match
+	# (docs/MENU.md, Home). It asks nothing and wants no restart.
+	if [ "$address" = home-style ]; then
+		rm -f "$REQUEST"
+		home_write_start
+		return 0
+	fi
 	# An app that plays games is refused like a game once the time is up. The
 	# others, such as the clock and the calculator, stay open.
 	local limited=
@@ -1658,6 +1685,7 @@ settle_launcher() {
 		LAUNCHER=$program
 	fi
 	[ "$LAUNCHER" != "$OUR_LAUNCHER" ] && [ ! -x "$LAUNCHER" ] || return 0
+	home_write_wait
 	python3 -B "$THEMES" renew || :
 	LAUNCHER=$("$CONTENT_CLIENT" menu "$MENU_NAME" 2>/dev/null </dev/null) || LAUNCHER=
 	[ -x "$LAUNCHER" ] || LAUNCHER=$OUR_LAUNCHER
@@ -1672,7 +1700,9 @@ START_SELECTOR=${BIRD_START_SELECTOR:-/flash/extlinux/extlinux.conf}
 leave_own_theme() {
 	local selector=
 	{ IFS= read -r -d '' selector <"$START_SELECTOR"; } 2>/dev/null || :
-	case "$selector" in */bird-menu/*/own-theme-*) ;; *) return 1 ;; esac
+	case "$selector" in */bird-menu/*) ;; *) return 1 ;; esac
+	# 3: only the start's note of Home was taken out (docs/MENU.md).
+	home_write_wait
 	python3 -B "$THEMES" failed || return 1
 	/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'YOUR THEME STOPPED' \
 		'THE BUILT-IN MENU IS BACK.
@@ -2152,9 +2182,17 @@ while :; do
 	after_game_start
 	jobs_start
 	settle_selectors
+	# The start could not be given a changed Home last time (docs/MENU.md).
+	# Tried once a start, and only now: a new build's one try is settled above,
+	# and both write the start files.
+	if [ -n "$HOME_LATER" ]; then
+		HOME_LATER=
+		[ ! -e "$HOME_RETRY" ] || home_write_start again
+	fi
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
+	home_write_wait
 	case "$RESULT" in 1[0-9]|2[0-8]) MENU_CRASHES=0 ;; esac
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"

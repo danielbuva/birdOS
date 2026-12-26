@@ -679,7 +679,8 @@ CONTENT_CLIENT=$TMP/client
 # A crashed menu starts again. The third crash, each within a minute of the
 # last, shows the message and switches off. check-menu-crash-guest.sh runs it.
 START_SELECTOR=$TMP/selector
-eval "$(sed -n '/^menu_crashed() {$/,/^}$/p;/^leave_own_theme() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#timeout 60s#')"
+HOME_WRITER=
+eval "$(sed -n '/^menu_crashed() {$/,/^}$/p;/^leave_own_theme() {$/,/^}$/p;/^home_write_wait() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#timeout 60s#')"
 MENU_CRASH_TEXT=text INPUT_TESTER=screen LAUNCHER=/ours OUR_LAUNCHER=/ours
 timeout() { echo "screen $1 $3" >>"$CALLS"; }
 request_poweroff() { echo off >>"$CALLS"; return 74; }
@@ -767,11 +768,19 @@ printf '10\n' >"$HANDOFF_ACTION"; stopped; left ''
 # Its game was chosen and runs. A supervisor that comes back now finds no action.
 rm "$HANDOFF_ACTION"
 early_menu_stopped; left ''
-for NAME in bird-menu/v1/plain-1.cpio.gz bird-menu/v1/start-picture-7.cpio.gz bird-releases/v1/bird-initramfs.cpio.gz; do
-	starts_with "$NAME"
-	stopped; left ''
-	LAUNCHER=/other/shelf; menu_crashed >/dev/null; left 'screen 60s --notice;'
+# Another start of ours under bird-menu is asked about too: it may carry a note of
+# Home (docs/MENU.md). 1: nothing to leave. 3: the note is out, no theme to name.
+for CODE in 1 3; do
+	printf 'import sys; open(__file__ + ".ran", "a").write(sys.argv[1] + "\\n")\nsys.exit(%s)\n' $CODE >"$THEMES"
+	for NAME in bird-menu/v1/plain-1.cpio.gz bird-menu/v1/home-style-7.cpio.gz; do
+		starts_with "$NAME"
+		stopped; left 'failed;'
+		LAUNCHER=/other/shelf; menu_crashed >/dev/null; left 'screen 60s --notice;failed;'
+	done
 done
+starts_with bird-releases/v1/bird-initramfs.cpio.gz
+stopped; left ''
+LAUNCHER=/other/shelf; menu_crashed >/dev/null; left 'screen 60s --notice;'
 rm "$START_SELECTOR"
 stopped; left ''
 LAUNCHER=/other/shelf
@@ -780,11 +789,11 @@ uptime_now() { echo 1.00; }
 
 # Its own later program follows a menu that wrote its name and left properly.
 # choose NAME ACTION: what starts next.
-eval "$(sed -n '/^choose_launcher() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^choose_launcher() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^home_write_wait() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
 choose() {
 	(
 		FIRST_FRAME=$TMP/frame HANDOFF_ACTION=$TMP/frame-action LAUNCHER=/ours
-		OUR_LAUNCHER=/ours MENU_NAME= MENU_PROGRAM= CONTENT_CLIENT=$TMP/menus THEMES=$TMP/themes.py
+		OUR_LAUNCHER=/ours MENU_NAME= MENU_PROGRAM= CONTENT_CLIENT=$TMP/menus THEMES=$TMP/themes.py HOME_WRITER=
 		rm -f "$FIRST_FRAME" "$HANDOFF_ACTION"
 		[ "$1" = none ] || printf "$1" >"$FIRST_FRAME"
 		[ "$2" = none ] || printf "$2" >"$HANDOFF_ACTION"
@@ -817,6 +826,41 @@ rm "$TMP/themes.py.ran"
 echo "$TMP/outside" >"$TMP/theme-added"
 [ "$(choose 'added\n' '10\n')" = "$TMP/outside" ]
 [ ! -e "$TMP/themes.py.ran" ]
+# A changed Home is written beside the menu, and what comes next waits for it.
+(
+	eval "$(sed -n '/^home_write_wait() {$/,/^}$/p;/^home_write_start() {$/,/^}$/p' "$SUPERVISOR")"
+	HOME_WRITER= CARD_SILENT=$TMP/no-silent THEMES=$TMP/slow.py
+	printf '%s\n' 'import sys, time; time.sleep(1); open(__file__ + ".ran", "a").write(" ".join(sys.argv[1:]) + "\n")' >"$THEMES"
+	home_write_start again
+	[ -n "$HOME_WRITER" ] && [ ! -e "$THEMES.ran" ]
+	home_write_wait
+	[ -z "$HOME_WRITER" ] && [ "$(cat "$THEMES.ran")" = 'home again' ]
+	home_write_wait
+	# Stuck in a card that died meanwhile: it can't be ended, and isn't waited for.
+	eval "$(sed -n '/^home_write_start() {$/,/^}$/p' "$SUPERVISOR" | sed 's# 120s # 1s #')"
+	printf '%s\n' 'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(15)' >"$THEMES"
+	BEGAN=$SECONDS
+	home_write_start
+	home_write_wait
+	[ "$((SECONDS - BEGAN))" -lt 10 ]
+)
+grep -A1 -Fx '	home_write_wait' "$SUPERVISOR" | grep -Fq 'case "$RESULT" in'
+# A later try and a new build's one try both write the start files: the build is
+# settled first, and the try comes once a start.
+(
+	eval "later() { $(sed -n '/^while :; do$/,$p' "$SUPERVISOR" | sed -n '/^	settle_selectors$/,/^	transition_settle$/p' | sed '$d'); }"
+	HOME_RETRY=$TMP/due-retry HOME_LATER=1
+	: >"$HOME_RETRY"
+	: >"$TMP/due"
+	settle_selectors() { echo settle >>"$TMP/due"; }
+	home_write_start() { echo "home $*" >>"$TMP/due"; }
+	later
+	later
+	[ "$(tr '\n' ';' <"$TMP/due")" = 'settle;home again;settle;' ]
+)
+[ "$(grep -c 'home_write_start again' "$SUPERVISOR")" = 1 ]
+grep -Fqx 'HOME_LATER=1' "$SUPERVISOR"
+[ "$(grep -c '^	home_write_wait$' "$SUPERVISOR")" = 6 ]
 # Removed while the handheld runs, with the page it opened.
 echo "$TMP/no-more" >"$TMP/theme-added"
 [ "$(choose 'added\n' '10\n')" = /ours ]
@@ -924,9 +968,9 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 [ "$(sed -n '/^run_content() {$/,/^}$/p' "$SUPERVISOR" | grep -A1 -x '	wait_content_cleanup' | tail -n 1)" = '	dpad_reset' ]
 
 # The menu's list is renewed after PortMaster only when Ports changed.
-eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^art_stop() {$/,/^}$/p;/^jobs_stop() {$/,/^}$/p;/^art_ask() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^art_stop() {$/,/^}$/p;/^jobs_stop() {$/,/^}$/p;/^home_write_wait() {$/,/^}$/p;/^home_write_start() {$/,/^}$/p;/^art_ask() {$/,/^}$/p' "$SUPERVISOR")"
 ART_ASK=$TMP/art-ask ART_GROUP=$TMP/art-group
-LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py
+LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py HOME_WRITER=
 LIBRARY_CHANGED=$TMP/changed
 CLIP_SAVED=$TMP/clip-saved
 PORTS_FOLDER=$TMP/Ports LIBRARY_INDEX=$TMP/index.py LIBRARY_INDEX_LOG=$TMP/index.log LIBRARY_INDEX_DISABLE=$TMP/no-index
@@ -1274,7 +1318,7 @@ awk '
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
 	/^(CLOSING|SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED|START_LOOK)=/ {print; next}
-	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look)\(\) \{/,/^}/ {print; next}
+	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look|home_write_wait)\(\) \{/,/^}/ {print; next}
 	/^(closing_wait|close_game)\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
 	/^request_poweroff\(\) \{/,/^}/ {print; next}

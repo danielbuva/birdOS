@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Dawn Chorus as a look (launcher/bird-look.h). */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "chorus"
 #define LOOK_CODE "chorus/chorus.h"
 #define LOOK_OWNS_LEFT_RIGHT 1
@@ -15,3 +16,4 @@
 #define LOOK_TOAST_BEGIN ch_top = 0, ch_end = CH
 #define LOOK_TOAST_NAME ch_name
 #define LOOK_TOAST_WORDS(words, out, size) ch_case(words, out, size, 1)
+#define LOOK_GROUPED_HOME 1 /* a made Home is one category, before the roots */

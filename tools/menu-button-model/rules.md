@@ -22,9 +22,9 @@ Each row has one [Blood example](model_tests.blood) with the same number.
 | M09 | If Start or Select was already down, Menu does not start an isolated game tap. | [bird-fixed-controls.c][controls] `handle_menu` |
 | M10 | The kit reports press and release together on a tap of at most 500 ms. Another held or newly pressed pad button, or a volume press during the tap, cancels it. | [bird-kit.c][kit] `menu_button`, `set_button`, `volume_pressed` |
 | M11 | Menu or B returns to play from the in-game menu unless Menu selects the switcher. | [game-menu.c][menu] `main`<br>[bird-kit.c][kit] `pad_event`, `menu_button` |
-| M12 | With the trial on, a second Menu press less than 350 ms after the first release writes a timestamp if fixed controls still hear it. The opening menu consumes it and shows cards when available. | [bird-fixed-controls.c][controls] `handle_menu`, `say_twice`<br>[switcher.h][cards] `told_twice`, `read_others`<br>[game-menu.c][menu] `main` |
+| M12 | With the trial on, a second Menu press less than 350 ms after the first release writes a timestamp if fixed controls still hear it. The opening menu consumes it and shows cards when available. | [bird-fixed-controls.c][controls] `handle_menu`, `say_twice`<br>[switcher.h][cards] `told_twice`, `read_cards`<br>[game-menu.c][menu] `main` |
 | M13 | If no word arrived at opening, the ordinary game menu checks again after 300 ms. Reading removes the word. It counts for up to two seconds. | [game-menu.c][menu] `main`<br>[switcher.h][cards] `told_twice` |
-| M14 | Once the menu hears the tap itself, it uses the press time. Less than 300 ms after opening and an available list give cards. Otherwise the tap closes the menu. | [bird-kit.c][kit] `kit_menu_at`<br>[game-menu.c][menu] `main`<br>[switcher.h][cards] `read_others`<br>[bird-switch.h][sw] `switch_list`, `switch_ready` |
+| M14 | Once the menu hears the tap itself, it uses the press time. Less than 300 ms after opening and an available list give cards. Otherwise the tap closes the menu. | [bird-kit.c][kit] `kit_menu_at`<br>[game-menu.c][menu] `main`<br>[switcher.h][cards] `read_cards`<br>[bird-switch.h][sw] `switch_list`, `switch_ready` |
 | M15 | Left and Right choose a card. A asks to switch. B or Menu stays in the current game. | [switcher.h][cards] `switcher`, `go_to` |
 
 ## Hold Menu and press another button

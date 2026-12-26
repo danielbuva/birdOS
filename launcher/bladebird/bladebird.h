@@ -916,6 +916,8 @@ static void blade_picture(int right, int bottom) {
 /* ---- header and footer ---- */
 
 /* The time and the battery, ending at right. Returns where they start. */
+BAR_PUT(bladebird_mark_put, blade_fill(x, y, x + 1, y + 1, colour, share))
+
 static int blade_status(int right, u32 ink) {
     char text[24];
     struct blade_date now = blade_now();
@@ -932,22 +934,31 @@ static int blade_status(int right, u32 ink) {
         text[length++] = 'M';
     }
     text[length] = 0;
-    x -= blade_width(&blade_small, text);
-    (void)blade_text(&blade_small, x, y, text, ink, 256U, 120, 0);
+    if (bar_clock()) {
+        x -= blade_width(&blade_small, text);
+        (void)blade_text(&blade_small, x, y, text, ink, 256U, 120, 0);
+        x -= 14;
+    }
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 tone = charging_state == 1 ? 0x8ee08eU : ink;
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
-        x -= blade_width(&blade_small, text) + 14;
-        (void)blade_text(&blade_small, x, y, text, ink, 256U, 60, 0);
-        x -= 34;
-        blade_fill(x, y - 7, x + 24, y - 5, tone, 256U), blade_fill(x, y + 5, x + 24, y + 7, tone, 256U);
-        blade_fill(x, y - 7, x + 2, y + 7, tone, 256U), blade_fill(x + 22, y - 7, x + 24, y + 7, tone, 256U);
-        blade_fill(x + 24, y - 3, x + 27, y + 3, tone, 256U);
-        blade_fill(x + 4, y - 3, x + 4 + battery_percent * 16 / 100, y + 3, tone, 256U);
+        if (bar_battery_percent()) {
+            x -= blade_width(&blade_small, text);
+            (void)blade_text(&blade_small, x, y, text, ink, 256U, 60, 0);
+            x -= 7;
+        }
+        if (bar_battery_icon()) {
+            x -= 27;
+            blade_fill(x, y - 7, x + 24, y - 5, tone, 256U), blade_fill(x, y + 5, x + 24, y + 7, tone, 256U);
+            blade_fill(x, y - 7, x + 2, y + 7, tone, 256U), blade_fill(x + 22, y - 7, x + 24, y + 7, tone, 256U);
+            blade_fill(x + 24, y - 3, x + 27, y + 3, tone, 256U);
+            blade_fill(x + 4, y - 3, x + 4 + battery_percent * 16 / 100, y + 3, tone, 256U);
+            x -= 7;
+        }
     }
-    return x;
+    return draw_bar_smooth(bladebird_mark_put, x - 3, y - 9, ink, BAR_REGULAR);
 }
 
 static void blade_dot(int x, int y, int w, int h, u32 tone) { blade_fill(x, y, x + w, y + h, tone, 256U); }

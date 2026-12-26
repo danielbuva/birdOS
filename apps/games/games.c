@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #define _GNU_SOURCE
 #include "bird-kit.h"
+#include "../../tools/phone/bird-wifi-ask.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -166,6 +167,7 @@ static const char *online(void)
     if (pipe2(in, O_CLOEXEC) || pipe2(out, O_CLOEXEC))
         return "Couldn't start Wi-Fi";
     const char *const argv[] = { "bird-phone", "online", NULL };
+    wifi_ask_on("FREE GAMES");
     busy("FREE GAMES", "Joining Wi-Fi...");
     wifi = start(argv, in[0], out[1]);
     close(in[0]);

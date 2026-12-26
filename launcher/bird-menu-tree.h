@@ -23,6 +23,9 @@ static int list_known(u32 list);
  * own after the apps, with the address and the name the card's list gave it, so
  * Home can be drawn before the catalogue is read. */
 #define HOME_TILE_FIRST (MENU_NODE_COUNT + MENU_APPS)
+/* For a look built as a strip of categories (LOOK_GROUPED_HOME): the page that
+ * holds a made Home's games or systems, first of the categories. */
+#define HOME_SHELF (HOME_TILE_FIRST + HOME_MAX)
 
 /* The most rows a page can have: fixed ones, every app and the roots without a tile. */
 #define MENU_ROWS_MAX (MENU_PAGE_MAX + MENU_APPS + MENU_ROOTS - MENU_TILES)
@@ -153,6 +156,9 @@ static __attribute__((noinline, minsize)) int tiles_are_valid(const u8 *tile, u3
 static __attribute__((noinline, minsize)) int menu_node_leads_somewhere(u32 index) {
     const struct menu_node *node = &menu_node[index];
     if (node_is_hidden(index)) return 0;
+#ifdef LOOK_GROUPED_HOME
+    if (index == HOME_SHELF) return home_made;
+#endif
     if (node->kind == MENU_KIND_LIST)
         return list_count(node->target) || !list_known(node->target);
     if (node->kind != MENU_KIND_PAGE) return 1;
@@ -180,9 +186,22 @@ static __attribute__((noinline, minsize)) u32 menu_page_rows(u32 page, u8 *row, 
         *muted = !menu_node_leads_somewhere(MENU_NODE_FAVORITES);
         return 2U;
     }
+#ifdef LOOK_GROUPED_HOME
+    if (page == HOME_SHELF) {
+        for (u32 tile = 0U; tile < home_count; tile++)
+            if (home_tile[tile] >= HOME_TILE_FIRST) row[count++] = home_tile[tile];
+        return count;
+    }
+#endif
     if (!page) {
+#ifdef LOOK_GROUPED_HOME
+        if (home_made) row[count++] = HOME_SHELF;
+#endif
         for (u32 tile = 0U; tile < home_count; tile++) {
             u32 root = home_tile[tile];
+#ifdef LOOK_GROUPED_HOME
+            if (home_made && root >= HOME_TILE_FIRST) continue;
+#endif
             if (node_is_locked(root)) continue;
             if (!menu_node_leads_somewhere(root)) {
                 if (root == MENU_NODE_CREATE || root == MENU_NODE_TOOLS) continue;
@@ -242,6 +261,10 @@ static void remember_home_tiles(void);
  * is read whole into a buffer the item tiles' names point into. Anything wrong
  * in it gives the usual nine. */
 #define HOME_TEXT_MAX 4096U
+#ifdef MENU_HOME_STYLE
+/* Fills a buffer of HOME_TEXT_MAX with a Home made from the card, or 0. */
+static long menu_home_style(char *text);
+#endif
 static __attribute__((noinline, minsize)) void read_home_tiles(void) {
     static char text[HOME_TEXT_MAX];
     static char name[HOME_MAX][MENU_TEXT_MAX + 1U];
@@ -249,6 +272,17 @@ static __attribute__((noinline, minsize)) void read_home_tiles(void) {
     u32 count = 0U, bad = 0U;
     char *at = text;
     long size = read_small_file(HOME_TILES_PATH, text, sizeof(text));
+#ifdef MENU_HOME_STYLE
+    /* A made Home takes the tiles' place. Before the card, when their file
+     * can't be there, it is what the start archive says. */
+    if (storage_ready || size <= 0) {
+        long made = menu_home_style(text);
+        if (made > 0) {
+            size = made;
+            text[made] = 0;
+        }
+    }
+#endif
     /* A list that fills the buffer is cut off: not used. */
     if (size <= 0 || size >= (long)sizeof(text) - 1) text[0] = 0;
     while (*at && !bad) {
@@ -522,6 +556,9 @@ static __attribute__((noinline, minsize)) void read_menu_from_card(void) {
     read_app_rows();
     if (menu_hidden & 1U) return;
     menu_hidden = 1U;
+#ifndef LOOK_HAS_CLOCK
+    menu_hidden |= HIDDEN_BIT(MENU_NODE_MANAGE_APPEARANCE_TOPBAR_CLOCK);
+#endif
     read_home_tiles();
     if (read_small_file(CARD_CHOICES_PATH, text, sizeof(text)) <= 0 ||
         !string_starts_with(text, "bird-choices 1\n"))

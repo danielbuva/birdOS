@@ -102,6 +102,7 @@ row	create-writing
 row	manage-appearance
 row	manage-appearance-clips	the row is gone; nothing is released, so at most a hidden row shows again
 row	manage-appearance-haptics	moved to manage-screen-haptics; nothing is released, so at most a hidden row shows again
+row	manage-appearance-home
 row	manage-appearance-picture
 row	manage-appearance-pictures
 row	manage-appearance-saver
@@ -117,6 +118,11 @@ row	manage-appearance-tiles-6	home-tiles is unchanged; Home tiles is now arrange
 row	manage-appearance-tiles-7	home-tiles is unchanged; Home tiles is now arranged on Home itself
 row	manage-appearance-tiles-8	home-tiles is unchanged; Home tiles is now arranged on Home itself
 row	manage-appearance-tiles-9	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-topbar
+row	manage-appearance-topbar-battery
+row	manage-appearance-topbar-bluetooth
+row	manage-appearance-topbar-clock
+row	manage-appearance-topbar-wifi
 row	manage-applications
 row	manage-applications-emulators
 row	manage-battery
@@ -215,6 +221,12 @@ setting	auto-sleep 0
 setting	auto-sleep 10
 setting	auto-sleep 30
 setting	auto-sleep 5
+setting	bar-battery icon
+setting	bar-battery off
+setting	bar-battery percent
+setting	bar-bluetooth off
+setting	bar-clock off
+setting	bar-wifi off
 setting	brightness-step 10
 setting	brightness-step 2
 setting	button-layout dreamcast
@@ -232,6 +244,8 @@ setting	haptics light
 setting	haptics medium
 setting	haptics strong
 setting	keep-playing off
+setting	home-style games
+setting	home-style systems
 setting	language de
 setting	language es
 setting	language fr

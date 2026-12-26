@@ -4,6 +4,7 @@ is waited for without a shell. Whatever is in doubt goes to the script. Uses
 real cgroup2 groups, so it needs root on Linux with a writable cgroup2."""
 import os
 import re
+import shutil
 import signal
 import subprocess
 from host_wait import process_wait, wait_until
@@ -111,6 +112,11 @@ int main(int argc, char **argv)
     return 0;
 }
 """)
+    # On the handheld every small command is one program, coreutils, and no game (bird-ask.h).
+    # Where sleep is a program of its own it would now and then be taken for one.
+    pause = Path(shutil.which("sleep")).resolve()
+    pause = "sleep" if pause.name in ("coreutils", "busybox") else shutil.copy(pause, tmp / "coreutils")
+
     program = tmp / "game"
     subprocess.run([CC, "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation", "-o", program, tmp / "game.c"],
                    check=True)
@@ -131,7 +137,7 @@ int main(int argc, char **argv)
             game.stdin.close()
         else:
             game = subprocess.Popen(["/bin/sh", "-c", f"trap '{on_term}' TERM; echo >{ready}; "
-                                     "while :; do sleep .02; done"])
+                                     f"while :; do {pause} .02; done"])
             (group / "cgroup.procs").write_text(str(game.pid))
         try:
             wait_until(ready.exists, "exit-chord game ready marker", 20, interval=.005)
@@ -217,7 +223,7 @@ int main(int argc, char **argv)
         for called in ("game", "nobody"):
             (tmp / "other.save").unlink(missing_ok=True)
             code, took, _ = chord("", port=f'"{other}" "{tmp}/other" 0 &\n"{keys}" -1 {called} -c x &\n'
-                                  f'"{program}" "{tmp}/ready" 0\n[ -e "{tmp}/other.save" ] || echo alone >"{rest}"\n')
+                                  f'"{program}" "{tmp}/ready" 0\nsleep 0.5\n[ -e "{tmp}/other.save" ] || echo alone >"{rest}"\n')  # asked at once, either may be first
             assert code == 0 and save.read_text() == "end" and "action=kill" not in log.read_text(), (called, code, took)
             assert (rest.exists(), took > 1) == ((True, True) if called == "game" else (False, True)), (called, took)
             save.unlink()
@@ -268,7 +274,7 @@ int main(int argc, char **argv)
         for recorded in (True, False):
             for left in (False, True):
                 group.mkdir()
-                game = subprocess.Popen(["/bin/sh", "-c", "while :; do sleep .02; done"])
+                game = subprocess.Popen(["/bin/sh", "-c", f"while :; do {pause} .02; done"])
                 (group / "cgroup.procs").write_text(str(game.pid))
                 inode = f"{group.stat().st_ino:016x}"
                 token = f"{BOOT[:8]}-{os.getpid()}-1"

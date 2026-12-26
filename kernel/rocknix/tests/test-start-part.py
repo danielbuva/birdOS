@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """A build that carries START, the loader's part that comes with it (off, card.py)."""
+import re
 import runpy
 import tempfile
 import zlib
@@ -7,6 +8,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 card = runpy.run_path(str(ROOT / "tools/system/card.py"))
+
+# start.sh has only a stand-in for U-Boot. build.sh refuses one without its words.
+build = (ROOT / "kernel/bird-boot/build.sh").read_text()
+stand_in = re.search(r'echo (.+) >"\$out/no-uboot"', (ROOT / "tools/system/start.sh").read_text())[1]
+asked = re.findall(r'grep -aqF (\S+) "\$uboot"', build)
+assert asked and all(word in stand_in for word in asked), "build.sh refuses the stand-in of start.sh"
 
 with tempfile.TemporaryDirectory() as name:
     work, out = Path(name) / "work", Path(name) / "card"

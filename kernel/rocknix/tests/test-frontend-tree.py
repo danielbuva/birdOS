@@ -47,6 +47,8 @@ class Tree(unittest.TestCase):
 
     def expected(self, tiles, leave_out=(), apps=(), own=()):
         """The same rules, written a second time from docs/MENU.md."""
+        # The plain menu has no clock, so it has no row for one.
+        leave_out = (*leave_out, "manage.appearance.topbar.clock")
         spares = [node for node in self.home.children if node.id not in tiles]
         out = []
 

@@ -110,9 +110,9 @@ LIGHT TURNS RED AT THIS LEVEL	ВЫШЕ ЗЕЛЕНЫЙ, НИЖЕ КРАСНЫЙ
 AUTO SLEEP IS OFF	МЕНЮ НЕ ЗАСЫПАЕТ
 SLEEPS AFTER THIS LONG WHEN UNPLUGGED	СПИТ В ПРОСТОЕ БЕЗ КАБЕЛЯ
 SAVES AND TURNS OFF AFTER THIS LONG ASLEEP	СОН, ПОТОМ СОХРАНИТ И ВЫКЛ
-IF YOU TURN OFF DURING A GAME, IT REOPENS NEXT TIME	ЕСЛИ ВЫКЛЮЧИТЬ В ИГРЕ, ОНА ОТКРОЕТСЯ СНОВА
+IF YOU TURN OFF DURING A GAME, IT REOPENS NEXT TIME	ВЫКЛЮЧИЛИ В ИГРЕ? ОНА ВЕРНЕТСЯ
 LAST	ВСЕГДА
-OPENS YOUR LAST GAME WHEN YOU TURN THE HANDHELD ON	ОТКРЫВАЕТ ПОСЛЕДНЮЮ ИГРУ ПРИ ВКЛЮЧЕНИИ
+OPENS YOUR LAST GAME WHEN YOU TURN THE HANDHELD ON	ПРИ ВКЛЮЧЕНИИ: ПОСЛЕДНЯЯ ИГРА
 ALWAYS STARTS IN THE MENU	СТАРТ С МЕНЮ
 CHARGING STOPS AT THIS LEVEL	ЗАРЯДКА ДО ЭТОГО УРОВНЯ
 RUNS FROM USB WITHOUT CHARGING THE BATTERY	ВКЛ: ОТ USB, БЕЗ ЗАРЯДА
@@ -249,8 +249,8 @@ KEEP PLAYING	НЕ СТОПАТЬ
 LISTEN KEEPS PLAYING AFTER YOU LEAVE	МУЗЫКА ИГРАЕТ И ПОСЛЕ ВЫХОДА
 LISTEN STOPS WHEN YOU LEAVE	ПРИ ВЫХОДЕ МУЗЫКА СТИХАЕТ
 LID AUDIO	ЗВУК ЗАКР.
-KEEPS PLAYING AUDIO WHEN THE LID IS CLOSED	ЗВУК ИГРАЕТ ПРИ ЗАКРЫТОЙ КРЫШКЕ
-THE HANDHELD SLEEPS AND YOUR AUDIO IS PAUSED	УСТРОЙСТВО СПИТ, А ЗВУК НА ПАУЗЕ
+KEEPS PLAYING AUDIO WHEN THE LID IS CLOSED	ЗВУК ИДЕТ С ЗАКРЫТОЙ КРЫШКОЙ
+THE HANDHELD SLEEPS AND YOUR AUDIO IS PAUSED	СОН, А ЗВУК НА ПАУЗЕ
 GAMES LOAD WHEN YOU PRESS A	ИГРА ГРУЗИТСЯ ПОСЛЕ A
 GAMES LOAD FASTER, BUT USE MORE BATTERY	БЫСТРЕЕ, НО РАСХОД БОЛЬШЕ
 DS 3D	3D В DS
@@ -287,7 +287,28 @@ DOWNLOAD FINISHED	ЗАГРУЗКА ЗАВЕРШЕНА
 WI-FI DISCONNECTED	WI-FI ОТКЛЮЧЁН
 BOX ART FINISHED	КАРТИНКИ ЗАГРУЖЕНЫ
 HOW MUCH ONE PRESS CHANGES THE BRIGHTNESS	НА СКОЛЬКО МЕНЯЕТСЯ ЯРКОСТЬ ЗА НАЖАТИЕ
-HOW MUCH ONE PRESS CHANGES THE VOLUME	НА СКОЛЬКО МЕНЯЕТСЯ ГРОМКОСТЬ ЗА НАЖАТИЕ
+HOW MUCH ONE PRESS CHANGES THE VOLUME	ШАГ ГРОМКОСТИ ЗА ОДНО НАЖАТИЕ
 2%	2%
 STEP SIZE	ШАГ
 VOLUME	ГРОМКОСТЬ
+TOP BAR	ВЕРХНЯЯ СТРОКА
+PERCENT	%
+ICON	ЗНАЧОК
+HIDDEN	НЕТ
+SHOWN	ДА
+SHOWS A MARK WHEN WI-FI IS CONNECTED	ЗНАЧОК, КОГДА WI-FI ПОДКЛЮЧЕН
+NO WI-FI MARK IN THE TOP BAR	БЕЗ ЗНАЧКА WI-FI СВЕРХУ
+SHOWS A MARK WHEN BLUETOOTH IS ON	ЗНАЧОК, КОГДА BLUETOOTH ВКЛЮЧЕН
+NO BLUETOOTH MARK IN THE TOP BAR	БЕЗ ЗНАЧКА BLUETOOTH СВЕРХУ
+BATTERY ICON AND PERCENTAGE	ЗНАЧОК И ПРОЦЕНТЫ
+BATTERY PERCENTAGE	ЗАРЯД В ПРОЦЕНТАХ
+BATTERY ICON	ЗНАЧОК БАТАРЕИ
+HIDDEN UNTIL THE BATTERY IS LOW	СКРЫТО, ПОКА ЗАРЯДА ХВАТАЕТ
+SHOWS THE TIME IN THE TOP BAR	ВРЕМЯ В ВЕРХНЕЙ СТРОКЕ
+NO CLOCK IN THE TOP BAR	БЕЗ ЧАСОВ СВЕРХУ
+CLOCK	ЧАСЫ
+BATTERY	БАТАРЕЯ
+EVERYTHING	ВСЁ
+SHOWS PLAY, LISTEN, READ AND MORE	ИГРЫ, МУЗЫКА, КНИГИ И ДР.
+PUTS YOUR GAMES FIRST	СНАЧАЛА ВАШИ ИГРЫ
+PUTS YOUR CONSOLES FIRST	СНАЧАЛА КОНСОЛИ

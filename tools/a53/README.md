@@ -43,6 +43,7 @@ phase lead keeps this table true.
 | A rest at the lowest voltage between frames ([FRAME_POWER](../../docs/FRAME_POWER.md)), a study: nothing is in a build | `frame-rest --arms top,frame,rest` | [frame-rest](#power-inside-a-frame-isolated-lab-only): the time of every step change, frames that began before the top step was back, the work's own time after a rest, and what each arm saves in busy cores by the chip's thermometer. [frame_power.py](frame_power.py) `read` gives the verdict | Milliwatts, and a real game: it plays a loop of its own |
 | Code for the A53 itself ([CORTEX_A53](../../docs/CORTEX_A53.md)) | `zstd_registers=1`, `only_a53=1`, a compiler flag | [why](#why-a-program-takes-its-cycles) for a core or a program outside a game, [core_model.py](#what-the-core-does-with-short-sequences) for a rule, [cycles.py](#where-a-program-would-lose-cycles) to find the line without a handheld. A complete start decides for the kernel | Kernel code by cause: `why` counts user time |
 | Graphics drivers: a draw's cost ([MESA_COUNTED](../../docs/MESA_COUNTED.md)) | a build | [gpu_reads.py](#where-a-driver-reads-back-from-graphics-memory) for loads from uncached memory, `tools/cloud/mesa-draws.c` for processor time a picture on a unit | Time of the graphics chip |
+| Graphics drivers: is every picture right | a build | [gl-replay](gl-replay/README.md): a recorded game through both drivers and the software renderer, bit for bit. Its first day found tiles missing with the installed driver and the new one | Ports, Vulkan |
 | Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
 
 ## Build and review
@@ -344,6 +345,12 @@ What found the drawing faults of 2026-12-26 ([MESA_REPAIRS](../../docs/MESA_REPA
 - A program that crashes can hide a wrong picture before it. The control had both, and only its crash was seen, because its
   output was still in memory. Picture tests write each line out at once.
 - When a new driver shows a wrong picture, run the control as far as the same picture before blaming the new one.
+
+What a test scene hides (2026-12-26). 800 small draws a picture showed little time left for the graphics chip in the Vulkan
+driver's search for each draw's vertices. A real PSP scene on A spent 22 of 50 s on its vertex engine, OpenGL 3.7. The scene has some 14 draws
+in each piece of work and one of them has more than 1,024 indices, for which one thread still went through them one
+by one: about 0.7 ms (computed from two samples, no chip has run the repair yet). So count what a real game sends first, the
+sizes of its draws and of its pieces of work, and give the test the same mix. `BIG=3000 vk-draws port 100 14` does.
 
 [test-a53-gpu-reads.py](../../kernel/rocknix/tests/test-a53-gpu-reads.py) checks the counting and the prices.
 

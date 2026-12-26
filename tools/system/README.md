@@ -89,13 +89,13 @@ driver, after the list in [mesa-start.txt](mesa-start.txt). See
 [laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).
 [mesa-mapped-bo.patch](mesa-mapped-bo.patch) keeps a buffer mapped while it waits to be used again
 ([measured on A](../../docs/UPSTREAM_FIXES.md#measure-before-deciding)).
-[mesa-upload.patch](mesa-upload.patch) comes with the next set: a program's picture goes to the GPU
+[mesa-upload.patch](mesa-upload.patch) is in no build: a program's picture goes to the GPU
 [without a copy](../../docs/MESA_UPLOAD.md).
-[mesa-counted.mk](mesa-counted.mk), [mesa-half.patch](mesa-half.patch), [mesa-index.patch](mesa-index.patch) and `mesa-counts.tar.xz` are on for the build after 22:
+[mesa-counted.mk](mesa-counted.mk), [mesa-half.patch](mesa-half.patch), [mesa-index.patch](mesa-index.patch) and `mesa-counts.tar.xz` are off, in no build:
 the driver [built from counts of real drawing](../../docs/MESA_COUNTED.md), `mesa_counted` in compose.sh.
-[mesa-few-builtins.patch](mesa-few-builtins.patch), [mesa-few-configs.patch](mesa-few-configs.patch) and [mesa-few-steps.patch](mesa-few-steps.patch) are on too:
+[mesa-few-builtins.patch](mesa-few-builtins.patch), [mesa-few-configs.patch](mesa-few-configs.patch) and [mesa-few-steps.patch](mesa-few-steps.patch) are off too, in no build:
 less work before [the first new shader and the first window](../../docs/MESA_FIRST.md), `mesa_few` in compose.sh.
-[mesa-ready.patch](mesa-ready.patch) is on too: the driver can read programs that were [compiled with the build](../../docs/MESA_FIRST.md#compiled-with-the-build),
+[mesa-ready.patch](mesa-ready.patch) is off too: the driver can read programs that were [compiled with the build](../../docs/MESA_FIRST.md#compiled-with-the-build),
 `mesa_ready` in compose.sh. [n64-programs](n64-programs) lists those of Nintendo 64 games.
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
@@ -145,6 +145,9 @@ and a scratch blank disk. Only the test intercepts CPU execution.
 Stella, Fuse, Gearsystem, Genesis Plus GX, Beetle PCE Fast and Gambatte run [check-continuity.py](check-continuity.py) after
 their build: a resumed authored game must repeat every picture and sample
 of the one that saved.
+PCSX-ReARMed runs [check-pcsx-code.py](check-pcsx-code.py): an authored program changes its own code 3,000 times while the
+second thread translates it, and the new code has to run each time
+([evidence](../../docs/EMULATORS.md#playstation-two-faults-of-the-translator)).
 Snes9x runs [check-snes9x.py](check-snes9x.py): authored files with wrong headers and odd sizes may
 not end it, and interleaved ones must play
 ([evidence](../../docs/RETROARCH_LATENCY.md#a-snes-file-may-not-end-the-program)).
@@ -540,6 +543,14 @@ warning in the kernel's log. Closing the lid does that. In build 22 and later.
 [sunxi-pin-ready.patch](sunxi-pin-ready.patch): a driver that asked for a pin while the pin
 driver was still starting got it without the bank's supply being counted, and giving it back
 left the count one short. It is told to come again instead. In build 22 and later.
+
+### A graphics buffer whose program is gone
+
+[panfrost-gone-buffer.patch](panfrost-gone-buffer.patch): when a program was killed while the graphics chip still
+worked for it, the chip's fault handler could take up a buffer that was already being freed, and it was freed twice. That can
+damage any memory. It came up once, on handheld A on 2026-12-26, with test pictures that ran over the half second a job may take
+("refcount_t: addition on 0", then "underflow"). Such a buffer now counts as not found. Linux itself has no repair yet.
+From build 23 on. It compiles and was read by a second session, and has not run on a handheld.
 
 ### H700 gamepad
 

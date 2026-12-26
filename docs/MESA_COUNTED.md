@@ -1,6 +1,6 @@
 # The graphics driver, built from counts of real drawing
 
-2026-12-26. **On for the build after 22, in no build yet.** `mesa_counted=1` in [compose.sh](../tools/system/compose.sh)
+2026-12-26. **On main, off, in no build.** `mesa_counted=1` in [compose.sh](../tools/system/compose.sh)
 builds Mesa's OpenGL ES driver from counts of what it really runs. Every program that draws through
 OpenGL uses it: the Nintendo 64, Dreamcast, PSP and Saturn emulators, the frontend and the compositor.
 It needs a fresh base volume. The library does what it did, only its machine code is laid out and
@@ -24,6 +24,20 @@ processor doesn't cache: each load is a trip to RAM, about 0.25 µs. [gpu_reads.
 counts 36 such loads a draw today and 8 with counts, because the compiler then reads 16 bytes at a time.
 The index patch below makes it 6. Measured on B in a later run, three rounds: today 15.71 ms, whole without that patch
 8.89, whole with it 8.04 (−49%). The other three ways stay as they are, within 1%.
+
+**The driver of the build after 22 itself**, the file from its base, measured on B on 2026-12-26 against build 20's (four rounds, a draw):
+
+| | Build 20 | The build after 22 | |
+| --- | ---: | ---: | ---: |
+| Own memory | 13.37 µs | 12.06 µs | −10% |
+| One buffer a picture | 9.52 µs | 8.66 µs | −9% |
+| Mapped buffer | 9.41 µs | 8.59 µs | −9% |
+| Without a range | 19.52 µs | 11.01 µs | −44% |
+| Constants in a buffer | 18.02 µs | 13.06 µs | −28% |
+
+No picture is wrong in the eight tests of [MESA_REPAIRS](MESA_REPAIRS.md), also with kept programs. It gains less than the tables here, because
+the compiler dropped a part of the counts: they came from a build with other flags in a folder of another name. A lab build whose counts all fit took
+10.87, 7.82, 7.69, 9.93 and 12.26 µs beside it.
 
 **Counted in the cloud** with the base's own compiler (GCC 14.4.0), its exact patches and settings, today's
 driver against the switch's:

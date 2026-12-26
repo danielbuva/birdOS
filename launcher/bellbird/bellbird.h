@@ -496,7 +496,7 @@ static void bb_title(u64 now) {
     width = bb_say_width(name, 20U);
     bb_say((BB_W - (int)width) / 2 / 4 * 4, 24, name, 20U, BB_WHITE);
     x = 606;
-    if (bb_time.known) {
+    if (bb_time.known && bar_clock()) {
         bb_clock_text(small);
         x -= bb_width(&bb_small, small);
         (void)bb_write(&bb_small, x, 59, small, BB_PAPER, 80);
@@ -506,10 +506,22 @@ static void bb_title(u64 now) {
         length = append_number(small, 0U, (u32)battery_percent);
         small[length++] = '%';
         small[length] = 0;
-        x -= bb_width(&bb_small, small);
-        (void)bb_write(&bb_small, x, 59, small, charging_state == 1 ? BB_GREEN : BB_GREY, 60);
-        x -= 16;
+        if (bar_battery_percent()) {
+            x -= bb_width(&bb_small, small);
+            (void)bb_write(&bb_small, x, 59, small, charging_state == 1 ? BB_GREEN : BB_GREY, 60);
+            x -= 16;
+        }
+        if (bar_battery_icon()) {
+            u32 tone = charging_state == 1 ? BB_GREEN : BB_GREY;
+            x -= 22;
+            bb_rect(x, 48, 19, 12, tone);
+            bb_rect(x + 19, 51, 3, 6, tone);
+            bb_rect(x + 2, 50, 15, 8, 0x10162aU);
+            bb_rect(x + 3, 51, battery_percent * 13 / 100, 6, tone);
+            x -= 16;
+        }
     }
+    x = draw_bar_marks(bb_rect, x + 8, 45, BB_GREY) - 8;
     u32 page = bb_lineup() ? BB_CARDS : BB_ROWS;
     if (count > page && view != VIEW_ADD && view != VIEW_SEARCH && view != VIEW_CHOICES) {
         /* In a lineup, which one of how many; on the board, which page. */
