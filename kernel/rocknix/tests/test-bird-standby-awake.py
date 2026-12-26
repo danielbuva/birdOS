@@ -69,6 +69,39 @@ os.close(lock); time.sleep(2)  # The same short grace as for sound.
 assert "mute" in read("/run/calls"), read("/run/calls")
 assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
 print("a download: screen off and on, then ordinary standby once it is done")
+# With music whose own setting says off: it rests, also while the download runs.
+# Headphones pulled out don't end the download, and a game that opens stands still.
+import socket
+keeper = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+keeper.bind(root + "/run/bird/music.sock"); keeper.settimeout(3)
+lock = os.open(root + "/run/bird/stay-awake-jobs", os.O_WRONLY)
+fcntl.flock(lock, fcntl.LOCK_EX)
+music = os.open(root + "/run/bird/music-awake", os.O_WRONLY | os.O_CREAT, 0o600)
+os.remove(root + "/run/calls")
+for sounds in (False, True):
+    put("/run/jack", "1")
+    put("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor", "schedutil")
+    if sounds:
+        fcntl.flock(music, fcntl.LOCK_EX)
+    s = standby("lid", "close")
+    assert keeper.recv(64) == (b"alone" if sounds else b"rest")
+    time.sleep(0.5)
+    put("/run/jack", "0")
+    if sounds:
+        assert keeper.recv(64) == b"unplugged"
+        fcntl.flock(music, fcntl.LOCK_UN)
+    time.sleep(2.5)
+    assert s.poll() is None and read("/run/calls") == "", read("/run/calls")
+    assert read("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor") == "schedutil"
+    assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+    assert keeper.recv(64) == b"wake"
+    os.remove(root + "/run/calls") if os.path.exists(root + "/run/calls") else None
+put("/run/calls", "")  # the next part removes it
+os.close(music); os.close(lock)
+keeper.close(); os.remove(root + "/run/bird/music.sock")
+os.remove(root + "/run/bird/music-awake"); os.remove(root + "/run/jack")
+os.remove(root + "/sys/devices/system/cpu/cpufreq/policy0/scaling_governor")
+print("a download beside music: the music keeps its own rule, the download goes on")
 # A low battery ends it, unless a cable charges (docs/MUSIC.md).
 lock = os.open(root + "/run/bird/stay-awake", os.O_WRONLY)
 fcntl.flock(lock, fcntl.LOCK_EX)

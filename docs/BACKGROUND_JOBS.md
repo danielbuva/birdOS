@@ -23,5 +23,7 @@ and nothing waits: `/run/bird/jobs-may` is emptied and the group is killed. A ru
 yet, and looks at that file once it is in it.
 
 It holds Wi-Fi through `bird-phone online`, whose keeper leaves the group first, and a closed lid's screen lock in
-`/run/bird/stay-awake-jobs`. The kernel lets go of both when it is killed. Under 15% and not charging it starts nothing.
+`/run/bird/stay-awake-jobs`. That lock is held from the runner's first moment, so a lid shut right after a download was
+started doesn't leave it to run asleep. It keeps only the download going: music that isn't allowed behind the lid rests,
+and headphones pulled out silence what sounds without ending the download. The kernel lets go of both when it is killed. Under 15% and not charging it starts nothing.
 `/run/bird/jobs` has a line for each job (name, state, percent), and a `change` event on the battery tells the menu to look.
