@@ -400,7 +400,7 @@ static const struct dp_rect dp_big_tab[DP_TILES] = {
 static const u8 dp_walk[DP_TILES][2] = {
     {8, 1}, {0, 2}, {1, 3}, {2, 0}, {1, 1}, {6, 8}, {7, 5}, {8, 6}, {0, 7}};
 
-static u32 dp_tiles(u8 *row, u32 *muted) { return menu_page_rows(MENU_NODE_HOME, row, muted); }
+static u32 dp_tiles(u8 *row, u32 *muted) { return home_page_rows(row, muted); }
 
 /* Which root this is, how far down, and which tile the root has (DP_TILES for
  * one without a tile, which comes up from the foot). */

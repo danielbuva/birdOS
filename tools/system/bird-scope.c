@@ -827,6 +827,10 @@ int main(int argc, char **argv)
         return exit_chord(&s);
     if (argc == 2 && !strcmp(argv[1], "switch"))
         return switch_game(&s);
+    if (argc == 2 && !strcmp(argv[1], "switch-list"))
+        return switch_list(&s);
+    if (argc == 3 && !strcmp(argv[1], "switch-warm"))
+        return switch_ahead(argv[2]);
     if (argc == 3 && !strcmp(argv[1], "run"))
         return run_game(argv[2]);
     if (argc == 2 && !strcmp(argv[1], "first"))

@@ -71,7 +71,7 @@ Each case has its own notice, so nobody deletes a healthy game (`tell()` in [bir
 | OLDER SAVES CAN'T BE READ | The same for saves of a build before 2026-12 ([DATA_V1](DATA_V1.md)) | Asks: start without them |
 | A NEW VERSION OF THE GAME? | See above | Asks: yes or no |
 
-After a yes the copy is tried once more first, and what can be read comes along. The game then gets a place of its own and nothing writes under the old name again. Only where the name is already this game's and another emulator's old save is the one that can't be read, that save gets another name beside it (`.bird-1`).
+After a yes the copy is tried once more first, and what can be read comes along. The game then gets a place of its own and nothing writes under the old name again. Only where the name is already this game's and another emulator's old save is the one that can't be read, that one file gets another name beside it (`.bird-1`). What can be read, the save states and anything newer than the note `@was` stay where they are. A yes answers only its own question.
 
 ## Not from the second card
 

@@ -23,6 +23,7 @@ static struct {
     bool renew;                 /* what a start that was cut had copied is out of date (bird-owner.h) */
     int64_t before;             /* leave out what was written since, 0 for nothing (bird-owner.h) */
     bool left_out;
+    bool aside;                 /* the person starts without what can't be read: that file gets another name */
     int trouble;                /* what went wrong: UNREADABLE, or errno of the first failed write */
 } adopting;
 
@@ -207,21 +208,22 @@ static const char *staging(const char *to)
 /* The copy keeps its time, so a later look still knows which is newer. The
  * caller holds the lock, so one staging name is enough and a cut leaves
  * nothing beside the saves. */
-static bool copy(int in, const char *to)
+static bool copy(int in, const char *to, bool *unread)
 {
     const char *staged = staging(to);
     char data[65536];
     struct stat st;
     ssize_t n = -1;
-    if (fstat(in, &st) || lseek(in, 0, SEEK_SET))
-        return went_wrong(UNREADABLE);
+    if ((*unread = fstat(in, &st) || lseek(in, 0, SEEK_SET)))
+        return false;
     int out = open(staged, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644);
     bool ok = out >= 0 || went_wrong(errno);
     while (ok && (n = read(in, data, sizeof(data))) > 0) {
         errno = 0;
         ok = write(out, data, n) == n || went_wrong(errno);
     }
-    ok = ok && (!n || went_wrong(UNREADABLE)) &&
+    *unread = ok && n;
+    ok = ok && !n &&
          ((!futimens(out, (struct timespec[]){ st.st_mtim, st.st_mtim }) && !fsync(out)) || went_wrong(errno));
     if (out >= 0 && close(out))
         ok = went_wrong(errno);
@@ -249,7 +251,7 @@ static bool set_aside(const char *path)
 static bool keep_aside(const char *path)
 {
     char name[4096], byte[65536];
-    bool ok = false;
+    bool ok = false, unread = false;
     ssize_t n;
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     while (fd >= 0 && (n = read(fd, byte, sizeof(byte))) > 0)
@@ -264,7 +266,7 @@ static bool keep_aside(const char *path)
             break;
         bool free = bird_absent(name);
         if (free || same_bytes(fd, name)) {
-            ok = free ? copy(fd, name) : sync_parent(name) || went_wrong(errno);
+            ok = free ? copy(fd, name, &unread) || (unread && went_wrong(UNREADABLE)) : sync_parent(name) || went_wrong(errno);
             break;
         }
     }
@@ -285,15 +287,17 @@ static bool place(const char *from, const char *to, bool replace)
         close(in);
         return S_ISREG(old.st_mode) || went_wrong(EEXIST);
     }
-    if (!ok)
-        went_wrong(UNREADABLE);
-    else if (!there && errno != ENOENT)
+    bool unread = !ok;
+    if (ok && !there && errno != ENOENT)
         ok = went_wrong(errno);
     /* A power cut can leave a name without its bytes. That is no save. */
-    ok = ok && (!there || !old.st_size || blank(to) || keep_aside(to)) && copy(in, to);
+    ok = ok && (!there || !old.st_size || blank(to) || keep_aside(to)) && copy(in, to, &unread);
     if (in >= 0)
         close(in);
-    if (ok)
+    if (unread) {
+        ok = adopting.aside ? set_aside(from) || went_wrong(errno) : went_wrong(UNREADABLE);
+        adopting.left_out |= ok;
+    } else if (ok)
         printf("Bird save brought over from=%s\n", from);
     return ok;
 }

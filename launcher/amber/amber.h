@@ -826,6 +826,8 @@ struct am_grid { int columns, size, step_x, step_y, top; };
 static struct am_grid am_grid(u32 count) {
     struct am_grid g = {4, 140, 170, 160, 60};
     if (count > 8U) g.columns = 5, g.size = 124, g.step_x = 139, g.step_y = 154, g.top = 66;
+    /* Two rows of five is all the big sizes hold: past ten, rows of six. */
+    if (count > 10U) g.columns = 6, g.size = 96, g.step_x = 114, g.step_y = 105, g.top = 60;
     return g;
 }
 

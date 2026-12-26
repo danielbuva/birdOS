@@ -148,8 +148,9 @@ enum why {
     WHY_READ, WHY_WHOSE, WHY_OLDER, WHY_VERSION     /* and these ask */
 };
 static enum why refused;
-/* The person said to start without what can't be read. */
-static bool agreed;
+/* What the person said yes to at this start, a bit for each reason: a yes to one question answers no other. */
+static unsigned agreed;
+#define SAID_YES(why) (agreed >> (why) & 1)
 /* Is it a new version of the game that was here? 0 not asked, 1 yes, 2 no. */
 static int new_version;
 
@@ -231,15 +232,17 @@ static bool tell(int signals)
     };
     enum why why = refused;
     printf("Bird saves not settled reason=%d\n", why);
-    if (why >= WHY_READ && !(why == WHY_VERSION ? new_version : agreed)) {
+    if (why >= WHY_READ && !(why == WHY_VERSION ? new_version != 0 : SAID_YES(why))) {
         int said = shown(spawn((char *const[]){ ASK, "confirm", (char *)ask[why][0], (char *)ask[why][1],
                                                 (char *)ask[why][2], (char *)ask[why][3], NULL }), signals);
         if (why == WHY_VERSION && (said == 0 || said == 1)) {
             new_version = said + 1;
             return true;
         }
-        if (said == 0)
-            return agreed = true;
+        if (said == 0) {
+            agreed |= 1u << why;
+            return true;
+        }
         if (said == 1 || said == TURNED_OFF)
             return false;
     }
@@ -305,7 +308,7 @@ static bool note_read(const char *note, uint64_t damaged, uint64_t *mark, int64_
     int fd = open(note, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
     if (fd < 0 && absent())
         return true;
-    if (fd < 0 && !agreed)
+    if (fd < 0 && !SAID_YES(WHY_WHOSE))
         return no(WHY_WHOSE);
     if (fd >= 0) {
         fstat(fd, &st);
@@ -316,7 +319,7 @@ static bool note_read(const char *note, uint64_t damaged, uint64_t *mark, int64_
     text[used] = 0;
     bool whole = !n && used >= 17 && text[16] == '\n' && text[used - 1] == '\n' && sscanf(text, "%16llx", &found) == 1 && found;
     /* An owner that can't be read just now is not a name without an owner. */
-    if (n && damaged == NOBODY && !agreed)
+    if (n && damaged == NOBODY && !SAID_YES(WHY_WHOSE))
         return no(WHY_WHOSE);
     *mark = whole ? found : damaged;
     if (when)
@@ -456,7 +459,8 @@ static bool placed(const struct game *g, const char *title, const char *tag)
 }
 
 /* The other place of this name whose game was the last one at this path, so this file
- * took that one's place: a newer version of it. 0 none, 1 found, -1 nobody knows. */
+ * took that one's place: a newer version of it. 0 none, 1 found, -1 nobody knows: is it the
+ * one found, or, with none found, is there one? */
 static int last_here(const struct game *g, const char *title, const char *tag, const char *path, char found[12])
 {
     char dir[1200], note[1500], game[1024], text[8192], other[12], file[sizeof(ROMS) + sizeof(text)];
@@ -468,23 +472,27 @@ static int last_here(const struct game *g, const char *title, const char *tag, c
     *leaf++ = 0;
     size_t n = strlen(leaf);
     DIR *d = opendir(dir);
+    bool unsure = !d && !absent();
     *found = 0;
-    bool unread = !d && !absent();
-    while (d && !*found && (e = bird_next(d, &unread))) {
+    while (d && !*found && (e = bird_next(d, &unsure))) {
         const char *end = e->d_name + n;
         if (strncmp(e->d_name, leaf, n) || *end != '@' || strlen(end) != 9 || strspn(end + 1, "0123456789abcdef") != 8 ||
             !strcmp(end, tag))
             continue;
         snprintf(note, sizeof(note), "%s/%s", dir, e->d_name);
         enum why before = refused;
-        if (note_read(note, DUE, &mark, NULL, game) && !strcasecmp(game, path))
+        if (!note_read(note, DUE, &mark, NULL, game))
+            unsure = true;
+        else if (!strcasecmp(game, path))
             strcpy(found, end);
         refused = before;       /* another place's note is not this start's trouble */
     }
     if (d)
         closedir(d);
-    if (!*found || g->app != DS)
-        return *found ? 1 : unread ? -1 : 0;
+    if (!*found)
+        return unsure ? -1 : 0;
+    if (g->app != DS)
+        return 1;
     /* A DS game keeps its name in another folder. If its file is there now, this one is another game. */
     snprintf(note, sizeof(note), SAME_NAME "%s", title);
     ssize_t size = load(note, text, sizeof(text));
@@ -505,6 +513,7 @@ static int last_here(const struct game *g, const char *title, const char *tag, c
             continue;
         if (done_note(g, title, found, note, sizeof(note)))
             note_at(note, DONE, 0, line);
+        *found = 0;     /* its path is right now, and stays */
         return 0;
     }
     return result;
@@ -522,7 +531,7 @@ static bool settled(const struct game *g, const char *title, const char *note, c
 /* A copy that did not work. True: the person starts without what can't be read. */
 static bool unread(void)
 {
-    return agreed && !refused && adopting.trouble <= 0;
+    return SAID_YES(WHY_READ) && !refused && adopting.trouble <= 0;
 }
 
 /* The first start in a place of its own. A cut only repeats it. path: where the game
@@ -542,7 +551,8 @@ static bool own_place(const struct game *g, const char *title, const char *tag, 
     int here = path ? last_here(g, title, tag, path, last) : 0;
     if (done == DONE) {
         /* Another file was here meanwhile, or this one was moved. Not worth a start that fails. */
-        settled(g, title, note, last, path);
+        if (here >= 0 || *last)
+            settled(g, title, note, last, path);
         refused = WHY_NONE;
         return true;
     }
@@ -560,9 +570,11 @@ static bool own_place(const struct game *g, const char *title, const char *tag, 
         if (!note_owner(note, DUE))
             return false;
     }
-    if (here < 0 && !new_version)
+    if (here < 0 && !*last && !SAID_YES(WHY_WHOSE))
+        return no(WHY_WHOSE);
+    if (here < 0 && *last && !new_version)
         return no(WHY_VERSION);
-    if (here > 0 || (here < 0 && new_version == 1))
+    if (here > 0 || (*last && new_version == 1))
         from_tag = last;
     adopting.before = 0;
     adopting.renew = false;
@@ -632,13 +644,13 @@ static bool owner_tag(const struct game *g, const char *title, bool second, char
     if ((size_t)snprintf(note, sizeof(note), OWNERS "%s", title) >= 1024)
         return no(WHY_NAME);
     *part = false;
-    if (!note_read(note, NOBODY, owner, NULL, NULL) || (agreed && *owner == NOBODY && !note_owner(note, NOBODY)))
+    if (!note_read(note, NOBODY, owner, NULL, NULL) || (SAID_YES(WHY_WHOSE) && *owner == NOBODY && !note_owner(note, NOBODY)))
         return false;
     if (!*owner && by_name) {
         snprintf(first, sizeof(first), SAME_NAME "%s", title);
         bool listed = !access(first, F_OK);
         if (!listed && !absent()) {
-            if (!agreed)
+            if (!SAID_YES(WHY_WHOSE))
                 return no(WHY_WHOSE);
             listed = true;
         }
@@ -664,7 +676,7 @@ static bool owner_tag(const struct game *g, const char *title, bool second, char
         if (*part)
             return no(WHY_PART);
         if (!(*owner = game_mark(first))) {
-            if (!agreed)
+            if (!SAID_YES(WHY_WHOSE))
                 return no(WHY_WHOSE);
             *owner = NOBODY;
         }
@@ -740,9 +752,12 @@ static bool keep_was(const struct game *g, const char *title, const char *was, u
     adopting.before = claim ? 0 : since;
     adopting.left_out = false;
     adopting.renew = claim;
+    /* A name that is this game's already: a file nobody can read and that is older than the note
+     * makes room for the game's own, and keeps its bytes beside it. Nothing else moves. */
+    adopting.aside = !claim && SAID_YES(WHY_READ);
     beside = true;
     bool kept = copy_place(g, title, "", "@was", SAVES);
-    beside = false;
+    beside = adopting.aside = false;
     if (!kept && !unread()) {
         close(lock);
         return not_copied();
@@ -752,12 +767,8 @@ static bool keep_was(const struct game *g, const char *title, const char *was, u
         close(lock);
         return note_owner(owner, *taken = NOBODY);
     }
-    if (!kept) {
-        /* The name is this game's already. They keep their bytes under another one. */
-        ok = (set_aside(from[0]) && (g->app == DS || !states || set_aside(from[1]))) || not_written(errno);
-        close(lock);
-        return ok && note_owner(note, PARTLY);
-    }
+    if (!kept)
+        adopting.left_out = true;       /* a folder that can't be read, so it stays where it is */
     if (claim && !note_owner(owner, claim)) {
         close(lock);
         return false;
@@ -812,7 +823,7 @@ static bool settle_saves(struct game *g)
     uint64_t claim = 0, owner = 0, due = 0;
     if (!second && access(from, F_OK)) {
         if (!absent()) {
-            if (!agreed)
+            if (!SAID_YES(WHY_WHOSE))
                 return no(WHY_WHOSE);
         } else if (g->app != DS) {
             return true;
@@ -833,8 +844,8 @@ static bool settle_saves(struct game *g)
     else if (ok && (ok = note_read(was, DUE, &due, NULL, NULL)) && (claim || due) && owner != NOBODY) {
         if (*tag) {
             /* It writes nothing under the name, so a copy that fails is not its trouble. */
-            bool said = agreed;
-            agreed = false;
+            unsigned said = agreed;
+            agreed = 0;
             keep_was(g, title, was, 0, &owner);
             refused = WHY_NONE;
             agreed = said;
@@ -875,7 +886,7 @@ static bool settle_saves(struct game *g)
  * been told why, or chose to go back. No lock is held while a screen is up. */
 static bool owned_saves(struct game *g)
 {
-    agreed = false;
+    agreed = 0;
     new_version = 0;
     do {
         refused = WHY_NONE;
@@ -888,7 +899,7 @@ static bool owned_saves(struct game *g)
 /* The saves of older builds were not brought over. True: start without them. */
 static bool without_older(int signals)
 {
-    agreed = false;
+    agreed = 0;
     refused = WHY_NONE;
     if (adopting.trouble > 0)
         not_copied();

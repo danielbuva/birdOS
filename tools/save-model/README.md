@@ -100,7 +100,7 @@ before the game runs, and without the copy it doesn't. A long copy of the states
 wrote is no longer taken for it (the note's time tells). Not in the model, and tested instead: several emulators, a returning game that starts from the
 kept copy or from the place of the game its file replaced, and two DS games of one name on one card. They only add copies.
 A save that can't be read any more is in the model. The person may start without it. Then the name goes to nobody and each game gets a place of its
-own, or, where the name is this game's already and the save is another emulator's, that save is renamed to `.bird-1`. Without either rule the game
+own, or, where the name is this game's already and the save is another emulator's, that one file is renamed to `.bird-1`. Without either rule the game
 would write over it.
 **The new order lost one** (found with the model and repaired the same day): the start that takes the name was cut after the copy, the older game came back
 and was played, and the next start kept the older copy and gave the name away. Whoever takes the name now copies what lies there, and sets the older copy aside.
