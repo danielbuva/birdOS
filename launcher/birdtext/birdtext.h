@@ -404,7 +404,7 @@ static void ttx_header(u32 number) {
     struct ttx_date date = ttx_date_of((long)now.sec + ttx_offset((long)now.sec), &year);
     /* The weekday makes room for the marks. */
     length = 0U;
-    if (!(menu_marks & (MARK_WIFI | MARK_BLUETOOTH))) {
+    if (!(menu_marks & (MARK_SHOWN))) {
         for (; length < 3U; length++) text[length] = days[date.weekday * 3U + length];
         text[length++] = ' ';
     }

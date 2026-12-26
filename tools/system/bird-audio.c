@@ -7,12 +7,15 @@
  *   - the default output and input;
  *   - connecting each application's stream to its output;
  *   - closing an output 5 s after its last sound;
+ *   - its own thread ahead of a busy game while a Pulse program plays;
  *   - an attached TV first, the codec again when it is unplugged.
  * It keeps no state files, runs on the daemon's main loop and never wakes
  * while nothing changes. Bluetooth audio still comes from WirePlumber's own
  * instance, started with bluetoothd. See docs/AUDIO_SESSION.md. */
+#define _GNU_SOURCE             /* SCHED_RESET_ON_FORK */
 #include <errno.h>
 #include <fcntl.h>
+#include <sched.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,6 +57,7 @@ PW_LOG_TOPIC_STATIC(topic, "mod.bird-audio");
 #define SUSPEND_SECONDS 5
 #define LINK_RETRIES 5
 #define MAX_PORTS 64
+#define PULSE_PRIORITY 5            /* pulse-thread.patch: the same at the program's end */
 
 enum kind { SINK, SOURCE, PLAYBACK, CAPTURE };
 
@@ -79,6 +83,7 @@ struct impl {
     char hdmi_status[256];          /* whether a TV takes sound */
     struct spa_source *hdmi;        /* kernel uevents, once an HDMI output exists */
     bool tv, tv_arrived;
+    bool ahead;                     /* this thread is at real-time PULSE_PRIORITY */
 };
 
 /* A card stands between ACP and the daemon's device: it names the nodes
@@ -124,6 +129,7 @@ struct node {
     char wanted[256];               /* target.object metadata */
     struct spa_audio_info_raw format;   /* the ports we asked for */
     bool configured, synced, hdmi;
+    bool pulse_plays;               /* streams */
 };
 
 struct connection {
@@ -1196,6 +1202,25 @@ static void run(void *data, uint64_t count)
 
 /* ---- Nodes ---- */
 
+/* The Pulse server asks a program for its next piece of sound on this
+ * thread, and takes it here. At normal priority that waits behind the threads
+ * of a busy game, a piece of 3 ms is missed and the sound breaks. Only while
+ * such a stream plays: finding the sound cards at the start is long work. */
+static void stay_ahead(struct impl *impl)
+{
+    struct node *n;
+    bool ahead = false;
+    spa_list_for_each(n, &impl->nodes, link)
+        ahead |= n->pulse_plays;
+    if (ahead == impl->ahead)
+        return;
+    impl->ahead = ahead;
+    /* The nice level from bird.conf stays and counts again afterwards. */
+    if (sched_setscheduler(0, ahead ? SCHED_RR | SCHED_RESET_ON_FORK : SCHED_OTHER,
+                           &(struct sched_param){ .sched_priority = ahead ? PULSE_PRIORITY : 0 }) < 0)
+        pw_log_warn("priority: %m");
+}
+
 static void node_destroy(void *data)
 {
     struct node *n = data, *s;
@@ -1215,6 +1240,7 @@ static void node_destroy(void *data)
     if (n->timer)
         pw_loop_destroy_source(impl->loop, n->timer);
     free(n);
+    stay_ahead(impl);
     schedule(impl);
 }
 
@@ -1230,6 +1256,11 @@ static void node_state(void *data, enum pw_node_state old, enum pw_node_state st
 {
     struct node *n = data;
     struct timespec after = { 0 };
+    if (n->kind == PLAYBACK) {
+        const char *api = prop(n, PW_KEY_CLIENT_API);
+        n->pulse_plays = state == PW_NODE_STATE_RUNNING && api && !strcmp(api, "pipewire-pulse");
+        stay_ahead(n->impl);
+    }
     if (!n->timer)
         return;
     if (state == PW_NODE_STATE_IDLE || state == PW_NODE_STATE_ERROR)

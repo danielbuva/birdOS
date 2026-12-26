@@ -56,6 +56,9 @@
 #define KIOSK_LOCK BIRD_RUN "/kiosk.lock"
 #define MENU_FIRST BIRD_RUN "/menu-first" /* the game in front may close behind the menu */
 #define MENU_FIRST_ASKED DATA "/Bird/dev/menu-first" /* on a card that asks for it */
+#ifndef DISPLAY_CARD
+#define DISPLAY_CARD "/dev/dri/card1"
+#endif
 #define DISPLAY_SOCKET "/var/run/0-runtime-dir/wayland-1"
 #define DRASTIC "/usr/bin/start_drastic.sh"
 #define SYSTEM_CFG "/storage/.config/system/configs/system.cfg"
@@ -898,6 +901,19 @@ static bool audio_ready(struct scope *s, int cancel)
     }
 }
 
+/* A port, a PSP game and one in RetroArch close behind the menu (bird-behind.h) on a card
+ * that asks for it, until a handheld has shown that it's safe. */
+static void menu_may_come_first(const struct game *g)
+{
+    char text[sizeof("panel\n\n") + sizeof(g->path)] = "";
+    bool may = (g->app == PORT || g->app == PSP || (!g->app && !*g->song && !small_player(g))) &&
+               !access(MENU_FIRST_ASKED, F_OK);
+    if (may && !kiosk(g))
+        snprintf(text, sizeof(text), "panel\n%s\n", g->path);
+    if (!may || !store(MENU_FIRST, text))
+        unlink(MENU_FIRST);
+}
+
 /* The compositor for one application. It holds the lock for as long as it
  * lives, and the kernel kills it with its owner. */
 static bool kiosk_start(struct game *g)
@@ -922,12 +938,7 @@ static bool kiosk_start(struct game *g)
     unlink(DISPLAY_SOCKET);
     unlink(KIOSK_READY);
     unlink(BIRD_RUN "/menu-pick");
-    /* A port or a PSP game closes behind the menu (bird-behind.h) on a card that asks for it. */
-    int first = -1;
-    if ((g->app != PORT && g->app != PSP) || access(MENU_FIRST_ASKED, F_OK))
-        unlink(MENU_FIRST);
-    else if ((first = open(MENU_FIRST, O_WRONLY | O_CREAT | O_CLOEXEC, 0600)) >= 0)
-        close(first);
+    menu_may_come_first(g);
     snprintf(game, sizeof(game), "BIRD_GAME=%s", g->path);
     display = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (display < 0 || bind(display, (const struct sockaddr *)&address, sizeof(address)) ||
@@ -1505,6 +1516,8 @@ static int play(struct game *g, struct scope *s)
     else if (needs_audio(g))
         volume = restore_volume(g);
     pid_t clip = clip_start(g);
+    if (!kiosk(g))
+        menu_may_come_first(g);
     bool shown = !early || kiosk_wait(g);
     if (early && shown)
         stage("kiosk-ready");
@@ -1584,9 +1597,6 @@ out:
  * again, and that waits for a refresh. Held open here, a game that ended well
  * leaves the wait to the process that writes its saves behind the menu. Off
  * unless the file is there, as RetroArch's own part (bird-leave.patch). */
-#ifndef DISPLAY_CARD
-#define DISPLAY_CARD "/dev/dri/card1"
-#endif
 static int hold_display(void)
 {
     if (access(BIRD_RUN "/quick-close", F_OK))

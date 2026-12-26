@@ -86,6 +86,7 @@ manage.games.saves.import	IMPORT SAVES	open	import-saves	save-import
 manage.applications	APPLICATIONS	page
 manage.applications.store	APP STORE	later
 manage.applications.emulators	EMULATORS	open	emulators
+manage.applications.downloads	DOWNLOADS	open	downloads
 manage.players	PROFILES	open	players
 manage.system	SYSTEM	page
 manage.system.language	LANGUAGE	setting	language

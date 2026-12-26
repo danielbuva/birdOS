@@ -28,6 +28,12 @@
 #define JOBS_FAILS 3   /* in a row */
 #define JOBS_STALLS 10 /* runs that brought nothing */
 #define JOBS_LOW 15    /* percent of battery, unless charging */
+#define BIRD_NOTICE_FILE BIRD_RUN "/menu-notice"
+#if __has_include("bird-notice.h") /* the build adds the folder */
+#include "bird-notice.h"
+#else
+#include "../../launcher/bird-notice.h"
+#endif
 
 struct job {
     char name[APP_ID + 8], arg[128];
@@ -298,6 +304,10 @@ static void job_run(struct job *j, const char *release)
         j->state = NULL;
         return;
     }
+    /* Said once until the handheld is switched off, and only for bytes that
+     * came: the menu decides when, and whether (docs/MENU.md, Notifications). */
+    if (!code && moved && !strcmp(j->name, "update"))
+        bird_notice("notice", 3000, "download-finished");
     if (!code || code == 66) {
         job_drop(j);
         j->state = !code && !strcmp(j->name, "update") ? "ready" : NULL;
@@ -387,6 +397,7 @@ static int jobs_command(int argc, char **argv)
             _exit(0);
         /* From here on: whoever starts a download shuts the lid at once. */
         jobs_awake();
+        jobs_say(true); /* the menu's row and mark, before any wait */
         /* Behind a menu that has just come up. */
         sleep(argc == 5 ? (unsigned)atoi(argv[4]) : 0);
         jobs_work(argv[3]);

@@ -237,8 +237,23 @@ def files(program, card, unsaved):
     answer = page.put((name, b"second", seen(save)))
     check("the old save stays beside it", answer == [["ok", name + ".bird-1"]])
     check("both are whole", save.read_bytes() == b"second" and Path(f"{save}.bird-1").read_bytes() == b"first")
+    # Other emulators and ports keep theirs under ROMS.
+    for name_ in ("ROMS/NDS/Mario.dsv", "ROMS/bios/dc/vmu_save_A1.bin", "ROMS/Ports/celeste/Saves/0.celeste"):
+        one = card / name_
+        check("a save under ROMS", page.put((name_, b"first")) == [["ok", ""]])
+        check("its old one stays too", page.put((name_, b"second", seen(one))) == [["ok", name_ + ".bird-1"]])
+        check("both are there", one.read_bytes() == b"second" and Path(f"{one}.bird-1").read_bytes() == b"first")
+    port = card / "ROMS/Ports/celeste/game.data"
+    page.put((str(port.relative_to(card)), b"first"))
+    check("the rest of a port", page.put((str(port.relative_to(card)), b"second", seen(port))) == [["ok", ""]])
+    psp = card / "ROMS/PSP/PSP/SAVEDATA/ULUS10064DATA00/DATA.BIN"
+    check("a PSP save", page.put((str(psp.relative_to(card)), b"first")) == [["ok", ""]])
+    check("no file of it is replaced alone",
+          page.put((str(psp.relative_to(card)), b"second", seen(psp))) == [["psp", ""]] and psp.read_bytes() == b"first")
     unsaved.mkdir()
     check("not while a game still saves", page.put((name, b"third", seen(save))) == [["busy", ""]])
+    kart = card / "ROMS/NDS/Mario.dsv"
+    check("nor is one deleted", "busy" in str(page.post("/api/remove", "ROMS/NDS/Mario.dsv")) and kart.exists())
     unsaved.rmdir()
     check("one name twice asks", page.put(("ROMS/GBA/A.gba", b"1"), ("ROMS/GBA/a.gba", b"2")) == [["ok", ""], ["changed", ""]])
 

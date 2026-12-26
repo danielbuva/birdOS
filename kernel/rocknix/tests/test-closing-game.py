@@ -37,7 +37,7 @@ def box(shown, usual):
     return min(columns), rows[0], max(columns) + 1, rows[-1] + 1
 
 
-def run(tmp, film, name, script, closing=GAME, many=0, ready=True, watched=True, asleep=False):
+def run(tmp, film, name, script, closing=GAME, many=0, ready=True, watched=True, asleep=False, jobs=None):
     """What the menu did: where it ended, its frames by number, and the noted ones."""
     at = tmp/name
     make_card(at/"storage")
@@ -51,6 +51,8 @@ def run(tmp, film, name, script, closing=GAME, many=0, ready=True, watched=True,
         (at/"run/bird/application-contract-ready").touch()
     if asleep:
         (at/"run/bird/standby.state").touch()
+    if jobs:                                             # what the job runner last said
+        (at/"run/bird/jobs").write_text(jobs)
     file = at/"run/bird/content-runner-closing.state"
     if closing == "unreadable":
         file.symlink_to("content-runner-closing.state")     # neither there nor missing
@@ -121,6 +123,21 @@ def check(tmp, look):
         assert above[3] <= usual[1] - 20 and above[3] - above[1] == usual[3] - usual[1], (usual, above)
     if look != "plain":
         return look
+
+    # Settings > Applications has Downloads only while the runner lists a job, and the top bar a
+    # mark only while one runs, filled by quarters.
+    page = "600 .\n600 u\n600 l\n900 a\n" + "200 d\n" * 6 + "400 a\n600 p page\n"
+    screens = {name: go(f"jobs-{name}", page, closing=None, jobs=said)["at"]("page") for name, said in (
+        ("none", None), ("ready", "update\tready\t100\n"), ("waiting", "update\twaiting\t60\n"),
+        ("early", "update\trunning\t10\n"), ("late", "update\trunning\t60\n"))}
+    usual = screens["none"]
+    assert screens["ready"] == usual, "a downloaded update left something on screen"
+    x0, y0, x1, y1 = box(screens["waiting"], usual)
+    assert 130 <= y0 and y1 <= 172 and x1 <= 560, (x0, y0, x1, y1)        # the second row alone
+    bar = box(screens["early"], screens["waiting"])
+    assert bar[3] <= 80 and bar[2] - bar[0] <= 16, bar                    # the mark alone
+    fill = box(screens["late"], screens["early"])
+    assert fill[0] >= bar[0] and fill[3] - fill[1] <= 4, (bar, fill)
 
     # The exit buttons pressed a second time are the game's: for two seconds they do nothing.
     fast = "100 .\n200 a\n200 a\n200 a\n"

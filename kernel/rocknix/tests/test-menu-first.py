@@ -25,6 +25,9 @@ LATEST = Path("/storage/bird-data/Bird/log/stock-root-content-latest.log")
 EXIT_LOG = LATEST.with_name("content-exit-latest.log")
 PSP = Path("/storage/roms/PSP/Game (A) & B.iso")
 PPSSPP = Path("/usr/bin/ppsspp")
+SNES = Path("/storage/roms/SNES/Game (A) & B.sfc")
+RETROARCH = Path("/usr/bin/retroarch")
+CORES = [Path("/usr/lib/libretro"), Path("/usr/lib/bird")]
 TOLD = 76
 CGROUP = next((p for p in map(Path, ("/sys/fs/cgroup", "/sys/fs/cgroup/unified"))
                if (p / "cgroup.controllers").exists()), None)
@@ -88,7 +91,23 @@ int __wrap_ioctl(int fd, unsigned long request, ...)
     va_end(more);
     char name[32], link[64] = "";
     snprintf(name, sizeof(name), "/proc/self/fd/%d", fd);
-    if (readlink(name, link, sizeof(link) - 1) < 0 || strcmp(link, "/dev/input/event98"))
+    if (readlink(name, link, sizeof(link) - 1) < 0)
+        return __real_ioctl(fd, request, to);
+    /* The display and the panel are files too, and note what was asked of them. */
+    if (!strcmp(link, DISPLAY_CARD) || !strcmp(link, PANEL)) {
+        const char *what = request == DRM_DROP_MASTER ? "taken\n" : request == DRM_SET_MASTER ? "given back\n" :
+                           request == FBIOPAN_DISPLAY ? "menu\n" : "";
+        FILE *said = fopen("/run/bird/check/panel", "a");
+        if (request == DRM_DROP_MASTER && !access("/run/bird/check/not-master", F_OK))
+            what = NULL;
+        if (request == FBIOPAN_DISPLAY && !unlink("/run/bird/check/looked-at"))
+            what = "somebody looks\n";
+        fputs(what ? what : "refused\n", said);
+        fclose(said);
+        errno = what ? EBUSY : EINVAL;
+        return !what || *what == 's' ? -1 : 0;
+    }
+    if (strcmp(link, "/dev/input/event98"))
         return __real_ioctl(fd, request, to);
     if (request == EVIOCSMASK) {
         const struct input_mask *mask = to;
@@ -132,7 +151,8 @@ exec > >(tee /run/bird/check/log.txt) 2>&1
 /run/bird/check/bin/game %s
 """
 
-# PPSSPP leaves its position in memory as it ends, and is started again to write it. A game
+# PPSSPP leaves its position in memory as it ends, and is started again to write it. So does
+# RetroArch, which has the display open itself. A game
 # goes on from the newest one, in memory or on the card (bird-psp-resume.h).
 PSP_GAME = """#!/bin/bash
 cd /run/bird
@@ -148,6 +168,7 @@ if [ "$1" = --bird-write-save ]; then
     exit 0
 fi
 trap : TERM
+[ ! -e check/card1 ] || exec 7<>check/card1
 point=/storage/$(basename "${!#}").point
 from=$point
 for claim in $(ls -tr); do
@@ -163,7 +184,7 @@ mkdir "$claim"
 printf %s "$point" >"$claim/0.path"
 echo $((${room:-0} + 1)) >"$claim/0.data"
 [ ! -e check/large ] || head -c 300000 /dev/zero | tr '\\0' '\\n' >>"$claim/0.data"
-printf BIRDPSP1 >"$claim/.job"
+[[ $0 != *ppsspp ]] && echo job >"$claim/.job" || printf BIRDPSP1 >"$claim/.job"
 mv "$claim/.job" "$claim/job"
 """
 
@@ -177,12 +198,12 @@ def init_socket():
     os.closerange(0, s.fileno())
     ctypes.CDLL(None).prctl(1, signal.SIGKILL, 0, 0, 0)
     while True:
-        _, who = s.recvfrom(256)
-        s.sendto(b"running", who)
+        text, who = s.recvfrom(256)
+        s.sendto(b"done" if b"bird-mounts" in text else b"running", who)
 
 
 def place(tools, game, extra=""):
-    for path in ("/storage", "/flash", "/run/bird", "/var/log", "/run/0-runtime-dir"):
+    for path in ("/storage", "/flash", "/run/bird", "/var/log", "/run/0-runtime-dir", *CORES):
         os.makedirs(path, exist_ok=True)
         subprocess.run(["mount", "-t", "tmpfs", "tmpfs", path], check=True)
     if not os.path.exists("/var/run/0-runtime-dir"):
@@ -214,7 +235,7 @@ def place(tools, game, extra=""):
 def program(*args):
     """The exit buttons' program has mounts of its own, from before any emulator was mounted."""
     old = ["unshare", "-m", "--propagation", "private", "sh", "-c",
-           f'umount {PPSSPP} 2>/dev/null; exec "$@"', "sh"] if args == ("exit",) else []
+           f'umount {PPSSPP} {RETROARCH} 2>/dev/null; exec "$@"', "sh"] if args == ("exit",) else []
     return subprocess.Popen([*old, CHECK / "bin/bird-scope", *args], env={"PATH": "/usr/bin:/bin"})
 
 
@@ -226,16 +247,30 @@ def start(tools, game, extra="", first=True, request=f"3\nx\nTest\n{PORT}\n"):
             path.write_text(PSP_GAME)
             path.chmod(0o755)
         subprocess.run(["mount", "--bind", CHECK / "ppsspp", PPSSPP], check=True)
-    asked = Path("/storage/bird-data/Bird/dev/menu-first")
-    asked.parent.mkdir(exist_ok=True)
-    asked.touch() if first else (RUN / "menu-first").touch()    # a port before it left this
+    if str(SNES) in request:
+        for path, text in {
+                SNES: "game", "/storage/.config/retroarch/retroarch.cfg":
+                'video_fullscreen_x = "0"\nvideo_fullscreen_y = "0"\nnetwork_cmd_enable = "true"\n'
+                'network_cmd_port = "55355"\nconfig_save_on_exit = "false"\n',
+                "/usr/lib/libretro/snes9x_libretro.so": "x", "/usr/lib/libretro/snes9x_libretro.info": "x",
+                "/usr/lib/bird/core-id/snes9x": "0" * 64 + "_" + "0" * 64 + "\n",
+                "/storage/bird-data/Bird/state/saves-p2": "", CHECK / "card1": "", CHECK / "fb0": "",
+                CHECK / "retroarch": PSP_GAME}.items():
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            Path(path).write_text(text)
+        (CHECK / "retroarch").chmod(0o755)
+        subprocess.run(["mount", "--bind", CHECK / "retroarch", RETROARCH], check=True)
+    dev = Path("/storage/bird-data/Bird/dev")
+    dev.mkdir(exist_ok=True)
+    (dev / "menu-first").touch() if first else (RUN / "menu-first").touch()    # a port before it left this
     (RUN / "request").write_text(request)
     owner = program("run", RUN / "request")
     until(lambda: (CHECK / "ready").exists() or owner.poll() is not None, "the port did not start", 20)
     assert owner.poll() is None, log()
     # A port waits for the compositor, a PSP game starts beside it.
-    until((RUN / "kiosk-ready").exists, "no compositor")
-    assert (RUN / "menu-first").exists() == first
+    if str(SNES) not in request:
+        until((RUN / "kiosk-ready").exists, "no compositor")
+    until(lambda: (RUN / "menu-first").exists() == first, "menu-first")
     time.sleep(.1)
     return owner, group
 
@@ -263,8 +298,9 @@ def in_front(owner, game=PORT):
 def all_gone(group, whole=True, logged=True):
     assert not leases() and not RECORD.exists() and not (RUN / "kiosk-ready").exists(), leases()
     assert not Path("/run/0-runtime-dir/wayland-1").exists()
-    kiosk = int((CHECK / "kiosk").read_text())
-    assert not Path(f"/proc/{kiosk}").exists() or "\nState:\tZ" in Path(f"/proc/{kiosk}/status").read_text()
+    if (CHECK / "kiosk").exists():
+        kiosk = int((CHECK / "kiosk").read_text())
+        assert not Path(f"/proc/{kiosk}").exists() or "\nState:\tZ" in Path(f"/proc/{kiosk}/status").read_text()
     until(lambda: not list(group.glob("bird-content-*")), "the port's group stayed", 3)
     if whole:
         assert (CHECK / "save").read_text().endswith("end asked=1"), (CHECK / "save").read_text()[-40:]
@@ -324,10 +360,11 @@ def psp_next(game):
     assert (CHECK / "save").read_text().endswith("end asked=1")  # what the game itself saved
     for name in ("ready", "save", "from"):
         (CHECK / name).unlink()
-    (RUN / "request").write_text(f"1\nx\nTest\n{game}\n")
+    (RUN / "request").write_text(f"1\n{'snes9x' if game == SNES else 'x'}\nTest\n{game}\n")
     owner = program("run", RUN / "request")
     until((CHECK / "ready").exists, "the next game did not start", 20)
-    until((RUN / "kiosk-ready").exists, "no compositor")
+    if game != SNES:
+        until((RUN / "kiosk-ready").exists, "no compositor")
     time.sleep(.1)
     return owner, time.monotonic() - begin
 
@@ -403,7 +440,8 @@ def psp_full(tools):
     program("save").wait(5)
     assert leaving.wait(2) == 0
     # What stays there makes a power off refuse, and say why (select_shutdown_mode()).
-    # The menu that the person came back to says it now.
+    # The menu that the person came back to says it, from the writer in the background.
+    until((RUN / "menu-notice").exists, "nobody says that the save isn't on the card")
     assert (RUN / "menu-notice").read_text() == "warning 8000 save-not-on-card\n"
     assert [(p / "failed").exists() for p in left()] == [True] and not point(), log()
     owner, _ = psp_next(PSP)
@@ -415,6 +453,73 @@ def psp_full(tools):
     all_gone(group)
     assert not left() and point() == "2" and not (RUN / "menu-notice").exists(), (point(), log())
     return "kept in memory, and written when there was room"
+
+
+PANEL_GAME = f"1\nsnes9x\nTest\n{SNES}\n"
+
+
+def panel():
+    path = CHECK / "panel"
+    return path.read_text().split("\n")[:-1] if path.exists() else []
+
+
+def retroarch(tools):
+    """A game in RetroArch, which has the panel to itself: it is taken from it, and the game
+    goes on saving. Then the same game at once, and another start of the same."""
+    owner, group = start(tools, "", request=PANEL_GAME)
+    (CHECK / "slow").write_text("1.5")
+    begin = time.monotonic()
+    leaving = program("exit")
+    in_front(owner, SNES)
+    menu = time.monotonic() - begin
+    assert menu < 1 and not left() and leaving.poll() is None, menu
+    until(lambda: panel() == ["taken", "menu"], f"the panel: {panel()}")
+    until((CHECK / "gain-asked").exists, "nobody silenced the game")
+    owner, _ = psp_next(SNES)
+    assert (CHECK / "from").read_text().split() == [left()[0].name, "1"], (CHECK / "from").read_text()
+    assert leaving.wait(2) == 0
+    (CHECK / "looked-at").touch()   # another program has the display open for a moment
+    leaving = program("exit")
+    in_front(owner, SNES)
+    assert program("closed").wait(8) == 0 and program("save").wait(10) == 0 and leaving.wait(2) == 0
+    all_gone(group)
+    assert panel()[2:] == ["taken", "somebody looks", "menu"], panel()
+    assert not left() and point(SNES) == "2" and not (RUN / "menu-notice").exists(), log()
+    return f"the owner was back after {menu * 1000:.0f} ms, and both positions were written"
+
+
+def retroarch_waits(tools):
+    """Without the file that asks for it, and with a game that doesn't own the display."""
+    owner, group = start(tools, "", request=PANEL_GAME)
+    (CHECK / "not-master").touch()
+    leaving = program("exit")
+    time.sleep(1)
+    assert owner.poll() is None and not CLOSING.exists() and RECORD.exists() and panel() == ["refused"]
+    assert owner.wait(5) == 0 and leaving.wait(2) == 0 and program("save").wait(5) == 0, log()
+    assert point(SNES) == "1" and not leases()
+    (CHECK / "not-master").unlink()
+    Path("/storage/bird-data/Bird/dev/menu-first").unlink()
+    owner, _ = psp_next(SNES)
+    assert not (RUN / "menu-first").exists()
+    leaving = program("exit")
+    time.sleep(1)
+    assert owner.poll() is None and not CLOSING.exists() and panel() == ["refused"]
+    assert owner.wait(5) == 0 and leaving.wait(2) == 0 and program("save").wait(5) == 0, log()
+    assert point(SNES) == "2" and not leases() and "closed behind the menu" not in log()
+    return "the menu waited for the game"
+
+
+def retroarch_closer_dies(tools):
+    """Who takes over needs nothing of the display. The game saves to its end."""
+    owner, group = start(tools, "", request=PANEL_GAME)
+    leaving = program("exit")
+    in_front(owner, SNES)
+    leaving.kill()
+    leaving.wait()
+    assert program("closed").wait(8) == 0 and program("save").wait(5) == 0
+    all_gone(group, logged=False)
+    assert point(SNES) == "1", log()
+    return "somebody else saw it out"
 
 
 def waits_as_before(tools, first, extra="", silent=False):
@@ -433,7 +538,7 @@ def waits_as_before(tools, first, extra="", silent=False):
 
 
 def off(tools):
-    """Without its file nothing changes."""
+    """A card that says no: nothing changes."""
     return waits_as_before(tools, False)
 
 
@@ -594,7 +699,7 @@ def switches(tools):
     return "the next game was confirmed"
 
 
-CASES = [saves, psp, psp_again, psp_another, psp_full, off, silent, buttons, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
+CASES = [saves, psp, psp_again, psp_another, psp_full, retroarch, retroarch_waits, retroarch_closer_dies, off, silent, buttons, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
          another_closes, switches]
 
 
@@ -619,12 +724,12 @@ def main():
     from systemd_fixture import systemd_flags
     cc, flags, libs = systemd_flags()
     made = [p for p in map(Path, ("/dev/input", "/storage", "/flash", "/run/bird", "/run/0-runtime-dir",
-                                CGROUP / "system.slice")) if not p.exists()]
+                                CGROUP / "system.slice", *CORES)) if not p.exists()]
     for path in made:
         path.mkdir()
-    program_made = not PPSSPP.exists()
-    if program_made:
-        PPSSPP.touch()
+    programs_made = [p for p in (PPSSPP, RETROARCH) if not p.exists()]
+    for path in programs_made:
+        path.touch()
     try:
         with tempfile.TemporaryDirectory() as name:
             tools = Path(name, "tools")
@@ -637,6 +742,7 @@ def main():
             subprocess.run([cc, "-O1", "-Wall", "-Wextra", "-Werror", "-o", tools / "game", Path(name, "game.c")], check=True)
             subprocess.run([cc, *flags, "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                             f'-DCGROUP_SLICE="{CGROUP}/system.slice/"', '-DGAIN_PROGRAM="/run/bird/check/gain"',
+                            '-DDISPLAY_CARD="/run/bird/check/card1"', '-DPANEL="/run/bird/check/fb0"',
                             '-DSAVE_VOLUMES="/storage"', '-DSWITCH_PAD="/run/bird/check/pad"',
                             '-DSWITCH_VIEW="/run/bird/check/view"', "-Wl,--wrap=ioctl", f"-I{name}", f"-I{ROOT}",
                             "-o", tools / "bird-scope", Path(name, "scope.c"), *libs], check=True)
@@ -652,8 +758,8 @@ def main():
             if failed:
                 sys.exit(1)
     finally:
-        if program_made:
-            PPSSPP.unlink()
+        for path in programs_made:
+            path.unlink()
         for path in made:
             for left in path.iterdir() if path == Path("/dev/input") else ():
                 left.unlink()

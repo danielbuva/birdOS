@@ -33,7 +33,7 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "collections": 26,  # what to do is in the request file
            "players": 27, "start-picture": 28,
            "emulators": 29,
-           "folders": 30}
+           "downloads": 30, "folders": 31}
 # Rows the menu acts on itself. It never leaves one for the supervisor.
 OWN_ACTIONS = ("home-tiles",)  # A starts arranging Home
 STORES = ("word", "battery", "code")  # code: ON with a saved unlock code

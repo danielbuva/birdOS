@@ -32,6 +32,12 @@ libc_copy_ahead=0
 if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/glibc-copy.patch)
 fi
+# A busy game no longer breaks its own sound (docs/SCHEDULING.md#sound-under-load), for both sides. On, the
+# bases need fresh volumes. bird-audio.c does the server's half whatever this says.
+pulse_thread=1
+if [[ $pulse_thread = 1 ]]; then
+    fingerprint+=$(sha256sum /recipe/pulse-thread.patch)
+fi
 # FFmpeg's way to the video decoder (docs/VIDEO_DECODE.md), for the 64-bit side only.
 # kernel.sh's video_decoder. On, the base needs a fresh volume. Off, nothing here changes.
 video_decoder=0
@@ -117,6 +123,9 @@ if [[ ! -f prepared ]]; then
     cp /recipe/pipewire-alloca.patch fresh/package/pipewire/0001-bound-alloca.patch
     cp /recipe/pipewire-midi.patch fresh/package/pipewire/0002-midi-finalize.patch
     cp /recipe/pipewire-tables.patch fresh/package/pipewire/0003-buffer-tables.patch
+    if [[ $pulse_thread = 1 ]]; then
+        cp /recipe/pulse-thread.patch fresh/package/pulseaudio/0002-bird-thread.patch
+    fi
     cp /recipe/wlroots-class.patch fresh/package/wlroots/0001-xwm-wm-class-bounds.patch
     cp /recipe/xkbcommon-compose.patch fresh/package/libxkbcommon/0001-bird-compose.patch
     cp /recipe/systemd-syspath.patch fresh/package/systemd/0100-bird-syspath.patch
