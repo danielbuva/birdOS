@@ -258,6 +258,16 @@ So the music rests while the volume is 0 or muted. `bird-chime` asks the sound p
 each change. It keeps the stream for 8 s, so someone who only passes 0 closes nothing. While a game has the screen a
 change is only noted, and asked for once the menu is back. Clicks keep their way at any volume.
 
+The same program on C with build 23, laid over in memory (2026-12-26), Menu sound on Both:
+
+- At volume 0 the sound card closes 13 s after the last press, and nothing wakes any more.
+- From the call that turns the volume up to a running sound card: 38 ms (36 to 40, n = 10), starting that program included. A
+  press at volume 0 with the card closed: 26 ms (25 to 27, n = 10), as before.
+- Twenty changes between 0 and 3% in 5 s: the card stays open.
+- Turned up during a game, the music is there 12 ms after the menu.
+
+Nobody has listened to the first note, or tried headphones that come while it rests.
+
 With clicks on, `bird-click` opens the codec directly before the service starts, and the service waits for it in
 place of its own `aplay` job ([MENU](MENU.md#the-first-press)).
 
