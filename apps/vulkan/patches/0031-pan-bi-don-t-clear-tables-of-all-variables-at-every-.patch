@@ -1,0 +1,339 @@
+From b836f2f3c821fd606165a7ac9a41e63372a54177 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 06:27:43 +0000
+Subject: [PATCH 31/36] pan/bi: don't clear tables of all variables at every
+ block
+
+The scheduler for register pressure and the choice of what enters a block in
+registers each allocated and cleared tables with room for every variable of the
+shader, once for every block, to look at the few variables of that block.
+Liveness allocated a set for every edge and kept it. Keep one table and leave
+it empty after use, use bit sets where a flag is enough, and one scratch set
+for liveness.
+
+Trivial phis are replaced once at the end instead of going through the whole
+shader after every round.
+
+RT64's shaders, empty cache: 600 MB less is cleared, 7% fewer L2 misses in a
+simulated Cortex-A53, 5% fewer instructions. The text of all shaders is the
+same.
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/panfrost/compiler/bifrost/bi_liveness.c   | 11 ++--
+ .../compiler/bifrost/bi_pressure_schedule.c   | 22 ++++++--
+ src/panfrost/compiler/bifrost/bi_repair_ssa.c | 28 +++++-----
+ src/panfrost/compiler/bifrost/bi_spill_ssa.c  | 52 ++++++++++++-------
+ 4 files changed, 72 insertions(+), 41 deletions(-)
+
+diff --git a/src/panfrost/compiler/bifrost/bi_liveness.c b/src/panfrost/compiler/bifrost/bi_liveness.c
+index 4075f50..086ef63 100644
+--- a/src/panfrost/compiler/bifrost/bi_liveness.c
++++ b/src/panfrost/compiler/bifrost/bi_liveness.c
+@@ -45,6 +45,7 @@ bi_compute_liveness_ssa(bi_context *ctx)
+ 
+    /* Free any previous liveness, and allocate */
+    unsigned words = BITSET_WORDS(ctx->ssa_alloc);
++   BITSET_WORD *live = ralloc_array(NULL, BITSET_WORD, words);
+ 
+    bi_foreach_block(ctx, block) {
+       ralloc_free(block->ssa_live_in);
+@@ -63,7 +64,7 @@ bi_compute_liveness_ssa(bi_context *ctx)
+ 
+       /* Update its liveness information */
+       __bitset_copy(blk->ssa_live_in, blk->ssa_live_out, words);
+-      unsigned live = __bitset_count(blk->ssa_live_in, words);
++      unsigned nr_live = __bitset_count(blk->ssa_live_in, words);
+ 
+       bi_foreach_instr_in_block_rev(blk, I) {
+          /* Phi nodes are handled separately, so we skip them. As phi nodes are
+@@ -73,9 +74,9 @@ bi_compute_liveness_ssa(bi_context *ctx)
+          if (I->op == BI_OPCODE_PHI)
+             break;
+ 
+-         blk->ssa_max_live = MAX2(live, blk->ssa_max_live);
+-         live += liveness_ins_update(blk->ssa_live_in, I);
+-         assert(live == __bitset_count(blk->ssa_live_in, words));
++         blk->ssa_max_live = MAX2(nr_live, blk->ssa_max_live);
++         nr_live += liveness_ins_update(blk->ssa_live_in, I);
++         assert(nr_live == __bitset_count(blk->ssa_live_in, words));
+       }
+ 
+       /* Propagate the live in of the successor (blk) to the live out of
+@@ -86,7 +87,6 @@ bi_compute_liveness_ssa(bi_context *ctx)
+        * corresponding sources.
+        */
+       bi_foreach_predecessor(blk, pred) {
+-         BITSET_WORD *live = ralloc_array(blk, BITSET_WORD, words);
+          __bitset_copy(live, blk->ssa_live_in, words);
+ 
+          /* Kill write */
+@@ -115,5 +115,6 @@ bi_compute_liveness_ssa(bi_context *ctx)
+       }
+    }
+ 
++   ralloc_free(live);
+    u_worklist_fini(&worklist);
+ }
+diff --git a/src/panfrost/compiler/bifrost/bi_pressure_schedule.c b/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
+index 9ed37e6..a21f25d 100644
+--- a/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
++++ b/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
+@@ -31,12 +31,11 @@ add_dep(struct sched_node *a, struct sched_node *b)
+ }
+ 
+ static struct dag *
+-create_dag(bi_context *ctx, bi_block *block, void *memctx)
++create_dag(bi_context *ctx, bi_block *block, struct sched_node **last_write,
++           void *memctx)
+ {
+    struct dag *dag = dag_create(ctx);
+ 
+-   struct sched_node **last_write =
+-      calloc(ctx->ssa_alloc, sizeof(struct sched_node *));
+    struct sched_node *coverage = NULL;
+    struct sched_node *preload = NULL;
+ 
+@@ -158,7 +157,16 @@ create_dag(bi_context *ctx, bi_block *block, void *memctx)
+       }
+    }
+ 
+-   free(last_write);
++   /* Leave the map empty for the next block. It has room for every variable of
++    * the shader, of which one block writes few.
++    */
++   bi_foreach_instr_in_block(block, I) {
++      if (I->op == BI_OPCODE_JUMP || bi_get_opcode_props(I)->branch)
++         break;
++
++      bi_foreach_dest(I, d)
++         last_write[I->dest[d].value] = NULL;
++   }
+ 
+    return dag;
+ }
+@@ -282,8 +290,12 @@ bi_pressure_schedule(bi_context *ctx)
+    BITSET_WORD *live =
+       ralloc_array(memctx, BITSET_WORD, BITSET_WORDS(ctx->ssa_alloc));
+ 
++   /* Last write of each variable in the current block */
++   struct sched_node **last_write =
++      rzalloc_array(memctx, struct sched_node *, ctx->ssa_alloc);
++
+    bi_foreach_block(ctx, block) {
+-      struct sched_ctx sctx = {.dag = create_dag(ctx, block, memctx),
++      struct sched_ctx sctx = {.dag = create_dag(ctx, block, last_write, memctx),
+                                .live = live};
+ 
+       pressure_schedule_block(ctx, block, &sctx);
+diff --git a/src/panfrost/compiler/bifrost/bi_repair_ssa.c b/src/panfrost/compiler/bifrost/bi_repair_ssa.c
+index 2fb3641..e55f932 100644
+--- a/src/panfrost/compiler/bifrost/bi_repair_ssa.c
++++ b/src/panfrost/compiler/bifrost/bi_repair_ssa.c
+@@ -221,10 +221,12 @@ seal_loop_headers(struct repair_ctx *ctx, struct bi_block *exit)
+ static void
+ bi_opt_trivial_phi(bi_context *ctx)
+ {
++   /* What to read instead of the phis that are gone */
+    bi_index *remap = calloc(ctx->ssa_alloc, sizeof(*remap));
+-   for (;;) {
+-      bool progress = false;
+-      memset(remap, 0, ctx->ssa_alloc * sizeof(*remap));
++   bool any = false, progress;
++
++   do {
++      progress = false;
+ 
+       bi_foreach_block(ctx, block) {
+          bi_foreach_phi_in_block_safe(block, phi) {
+@@ -232,12 +234,12 @@ bi_opt_trivial_phi(bi_context *ctx)
+             bool all_same = true;
+ 
+             bi_foreach_src(phi, s) {
++               /* Phis that are gone may have read phis that are gone now */
++               while (bi_is_ssa(phi->src[s]) &&
++                      !bi_is_null(remap[phi->src[s].value]))
++                  bi_replace_src(phi, s, remap[phi->src[s].value]);
++
+                const bi_index src = phi->src[s];
+-               /* TODO: Handle cycles faster */
+-               if (bi_is_ssa(src) && !bi_is_null(remap[src.value])) {
+-                  all_same = false;
+-                  break;
+-               }
+ 
+                /* Same value or self-reference */
+                if (bi_is_equiv(src, same) ||
+@@ -272,14 +274,16 @@ bi_opt_trivial_phi(bi_context *ctx)
+          }
+       }
+ 
+-      if (!progress)
+-         break;
++      any |= progress;
++   } while (progress);
+ 
++   /* Going through the whole shader once is enough */
++   if (any) {
+       bi_foreach_instr_global(ctx, I) {
+          bi_foreach_ssa_src(I, s) {
+-            if (!bi_is_null(remap[I->src[s].value])) {
++            while (bi_is_ssa(I->src[s]) &&
++                   !bi_is_null(remap[I->src[s].value]))
+                bi_replace_src(I, s, remap[I->src[s].value]);
+-            }
+          }
+       }
+    }
+diff --git a/src/panfrost/compiler/bifrost/bi_spill_ssa.c b/src/panfrost/compiler/bifrost/bi_spill_ssa.c
+index 9f05745..bcf1f8d 100644
+--- a/src/panfrost/compiler/bifrost/bi_spill_ssa.c
++++ b/src/panfrost/compiler/bifrost/bi_spill_ssa.c
+@@ -186,6 +186,12 @@ struct spill_ctx {
+    /* Scratch space for a next-use map, empty between uses */
+    struct dist_map *dists;
+ 
++   /* Scratch space for the choice of W_entry, one element for each variable.
++    * The counts are zero between uses, the candidates are not initialized.
++    */
++   unsigned *freq;
++   struct candidate *candidates;
++
+    /* Current local IP relative to the start of the block */
+    uint32_t ip;
+ 
+@@ -804,10 +810,8 @@ compute_w_entry_loop_header(struct spill_ctx *ctx)
+    bi_block *block = ctx->block;
+    struct spill_block *sb = spill_block(ctx, block);
+ 
+-   const uint32_t flags_len = ctx->n_alloc;
+-   bool *flag_mem = calloc(2 * flags_len, sizeof(bool));
+-   bool *alive = flag_mem;
+-   bool *used_in_loop = flag_mem + flags_len;
++   BITSET_WORD *alive = BITSET_RZALLOC(NULL, ctx->n_alloc);
++   BITSET_WORD *used_in_loop = BITSET_RZALLOC(NULL, ctx->n_alloc);
+ 
+    struct dist_map *dists = ctx->dists;
+    load_next_uses(dists, &sb->next_use_in, 0);
+@@ -815,16 +819,15 @@ compute_w_entry_loop_header(struct spill_ctx *ctx)
+    /* alive := live-in + defined by phis */
+    uint32_t i = 0;
+    BITSET_FOREACH_SET(i, ctx->block->ssa_live_in, ctx->n_alloc) {
+-      alive[i] = true;
++      BITSET_SET(alive, i);
+    }
+    bi_foreach_phi_in_block(ctx->block, phi)
+    {
+-      alive[phi->dest[0].value] = true;
++      BITSET_SET(alive, phi->dest[0].value);
+    }
+ 
+    /* Start with candidates := { v : v ∈ alive and used_in_loop(v) }. */
+-   struct candidate *candidates =
+-      calloc(ctx->n_alloc, sizeof(struct candidate));
++   struct candidate *candidates = ctx->candidates;
+    uint32_t n_ca = 0;
+ 
+    uint32_t max_loop_pressure = 0;
+@@ -841,12 +844,13 @@ compute_w_entry_loop_header(struct spill_ctx *ctx)
+                const bool is_reg = I->src[s].type == BI_INDEX_NORMAL;
+ 
+                /* Only add live register values, and only add them once. */
+-               if (!is_reg || !alive[v] || used_in_loop[v])
++               if (!is_reg || !BITSET_TEST(alive, v) ||
++                   BITSET_TEST(used_in_loop, v))
+                   continue;
+ 
+                const dist_t d = dists->dist[v];
+                candidates[n_ca++] = (struct candidate){.node = v, .dist = d};
+-               used_in_loop[v] = true;
++               BITSET_SET(used_in_loop, v);
+             }
+          }
+       }
+@@ -861,8 +865,8 @@ compute_w_entry_loop_header(struct spill_ctx *ctx)
+ 
+    /* Find live-through values in case we want to add any. */
+    if (n_ca < ctx->k) {
+-      for (i = 0; i < ctx->n_alloc; ++i) {
+-         const bool live_through = alive[i] && !used_in_loop[i];
++      BITSET_FOREACH_SET(i, alive, ctx->n_alloc) {
++         const bool live_through = !BITSET_TEST(used_in_loop, i);
+          if (live_through) {
+             const dist_t d = dists->dist[i];
+             candidates[n_ca++] = (struct candidate){.node = i, .dist = d};
+@@ -898,8 +902,8 @@ compute_w_entry_loop_header(struct spill_ctx *ctx)
+    assert(ctx->nW <= ctx->k && "invariant");
+ 
+    clear_dist_map(dists);
+-   free(candidates);
+-   free(flag_mem);
++   ralloc_free(alive);
++   ralloc_free(used_in_loop);
+ }
+ 
+ /*
+@@ -913,7 +917,7 @@ compute_w_entry_usual(struct spill_ctx *ctx)
+    bi_block *block = ctx->block;
+    struct spill_block *sb = spill_block(ctx, block);
+ 
+-   unsigned *freq = calloc(ctx->n_alloc, sizeof(unsigned));
++   unsigned *freq = ctx->freq;
+ 
+    /* Record what's written at the end of each predecessor */
+    bi_foreach_predecessor(ctx->block, P) {
+@@ -925,7 +929,7 @@ compute_w_entry_usual(struct spill_ctx *ctx)
+       }
+    }
+ 
+-   struct candidate *candidates = calloc(ctx->n_alloc, sizeof(struct candidate));
++   struct candidate *candidates = ctx->candidates;
+    unsigned j = 0;
+ 
+    /* Variables that are in all predecessors are assumed in W_entry. Phis and
+@@ -940,6 +944,14 @@ compute_w_entry_usual(struct spill_ctx *ctx)
+       }
+    }
+ 
++   /* Leave the counts empty for the next block */
++   bi_foreach_predecessor(ctx->block, P) {
++      struct spill_block *sp = spill_block(ctx, *P);
++
++      for (unsigned i = 0; i < sp->nW_exit; ++i)
++         freq[sp->W_exit[i]] = 0;
++   }
++
+    struct dist_map *dists = ctx->dists;
+    load_next_uses(dists, &sb->next_use_in, 0);
+ 
+@@ -995,9 +1007,6 @@ compute_w_entry_usual(struct spill_ctx *ctx)
+    }
+ 
+    assert(ctx->nW <= ctx->k && "invariant");
+-
+-   free(freq);
+-   free(candidates);
+ }
+ 
+ /*
+@@ -1607,6 +1616,9 @@ bi_spill_ssa(bi_context *ctx, unsigned k)
+    bi_block **ssa_def_blocks = rzalloc_array(memctx, bi_block *, n);
+    record_ssa_defs(ctx, ssa_defs, ssa_def_blocks);
+ 
++   unsigned *freq = rzalloc_array(memctx, unsigned, n);
++   struct candidate *candidates = ralloc_array(memctx, struct candidate, n);
++
+    /* initialize to FFFFFFFF */
+    memset(spill_map, 0xff, sizeof(uint32_t) * n);
+    memset(mem_map, 0xff, sizeof(uint32_t) * n);
+@@ -1625,6 +1637,8 @@ bi_spill_ssa(bi_context *ctx, unsigned k)
+          .remat = remat,
+          .next_uses = next_uses,
+          .dists = &dists,
++         .freq = freq,
++         .candidates = candidates,
+          .block = block,
+          .blocks = blocks,
+          .k = k,
+-- 
+2.43.0
+

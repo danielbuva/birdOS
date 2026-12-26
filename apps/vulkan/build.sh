@@ -14,9 +14,9 @@ mkdir -p "$out/bin" "$out/lib" "$out/LICENSES"
 
 # Only this app needs these, so they are not in the toolbox. Mesa compiles a few shaders of its
 # own on the build computer, which takes LLVM.
-packages=(python3-mako python3-yaml python3-packaging python3-ply ninja-build bison flex glslang-tools
+packages=(xz-utils python3-mako python3-yaml python3-packaging python3-ply ninja-build bison flex glslang-tools
     libwayland-bin llvm-18-dev libclang-18-dev clang-18 libclang-cpp18-dev libclc-18-dev libllvmspirvlib-18-dev
-    libclang-rt-18-dev spirv-tools zlib1g-dev libdrm-dev libexpat1-dev libelf-dev)
+    libclang-rt-18-dev spirv-tools zlib1g-dev libdrm-dev libexpat1-dev libelf-dev "gcc-14-$cross" "g++-14-$cross")
 for p in zlib1g libzstd libdrm libwayland libudev libgbm libgles libegl libxkbcommon libasound2; do packages+=("$p-dev:arm64"); done
 if ! dpkg -s "${packages[@]}" >/dev/null 2>&1; then
     apt-get update -qq
@@ -38,16 +38,20 @@ export PATH=$b/host/bin:$PATH
 PKG_CONFIG_LIBDIR=/usr/lib/$native/pkgconfig meson setup "$b/protocols" "$src/wayland-protocols" -Dtests=false --prefix "$b/wp" >/dev/null
 ninja -C "$b/protocols" install >/dev/null
 libs=$b/wp/share/pkgconfig:/usr/lib/$cross/pkgconfig:/usr/share/pkgconfig
+# driver-counts.tar.xz says which paths the driver takes while it draws and compiles shaders, so that GCC
+# makes those fast (README.md). It fits this compiler and these sources. Changed functions are built without it.
+args="'-mcpu=cortex-a53', '-mno-outline-atomics', '-fprofile-partial-training', '-Wno-missing-profile', \
+'-Wno-error=coverage-mismatch', '-ffunction-sections', '-fno-ipa-cp-clone', '-fno-unroll-loops', '-fno-tracer'"
 cat >"$b/cross.ini" <<T
 [binaries]
-c = '$cross-gcc'
-cpp = '$cross-g++'
-ar = '$cross-gcc-ar'
+c = '$cross-gcc-14'
+cpp = '$cross-g++-14'
+ar = '$cross-gcc-ar-14'
 strip = '$cross-strip'
 pkg-config = 'pkg-config'
 [built-in options]
-c_args = ['-mcpu=cortex-a53']
-cpp_args = ['-mcpu=cortex-a53']
+c_args = [$args]
+cpp_args = [$args]
 [properties]
 pkg_config_libdir = '$libs'
 needs_exe_wrapper = true
@@ -57,10 +61,11 @@ cpu_family = 'aarch64'
 cpu = 'cortex-a53'
 endian = 'little'
 T
-meson setup "$b/mesa" "$src/mesa" --cross-file "$b/cross.ini" "${mesa[@]}" -Doptimization=2 -Db_ndebug=true \
+meson setup "$b/mesa" "$src/mesa" --cross-file "$b/cross.ini" "${mesa[@]}" -Doptimization=2 -Db_ndebug=true -Db_pgo=use \
     -Dplatforms=wayland -Dvulkan-drivers=panfrost -Dvulkan-layers= -Dmesa-clc=system -Dprecomp-compiler=system \
     -Dllvm=disabled -Dxmlconfig=disabled -Dexpat=disabled -Dpanfrost-rust=false -Ddisplay-info=disabled \
     -Dzstd=enabled -Dshader-cache-max-size=32M >/dev/null
+tar -xJf "$recipe/driver-counts.tar.xz" -C "$b/mesa"
 ninja -C "$b/mesa" >/dev/null
 $cross-strip --strip-unneeded -o "$out/lib/libvulkan_panfrost.so" "$b/mesa/src/panfrost/vulkan/libvulkan_panfrost.so"
 printf '{"file_format_version":"1.0.1","ICD":{"api_version":"1.3.0","library_path":"./libvulkan_panfrost.so"}}\n' >"$out/lib/driver.json"

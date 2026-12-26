@@ -1,6 +1,6 @@
 upstream	1
 # Mesa's PanVK, for this app alone. birdOS's own OpenGL driver is another, older Mesa and stays as it is.
-# Patches 1 to 15 come from other people (README.md says from where), 16 to 30 are ours.
+# Patches 1 to 15 come from other people (README.md says from where), 16 to 36 are ours.
 git	mesa	https://gitlab.freedesktop.org/mesa/mesa.git	26.3.3	fdf425f62482414d8de33b623f2519819b5cb6a0
 patch	mesa	patches/0001-spirv-OpImage-keeps-the-non-uniformity-of-its.patch	Keeps a texture list's index per pixel when a shader reads single texels
 patch	mesa	patches/0002-bifrost-count-every-register-write-in-a-clause.patch	A shader could need two register writes where the chip has room for one
@@ -32,6 +32,12 @@ patch	mesa	patches/0027-pan-bi-next-use-distances-as-lists-and-ties-decided-.pat
 patch	mesa	patches/0028-pan-bi-one-table-for-all-blocks-when-SSA-is-repaired.patch	Part 6 of 7: one table for all blocks when values get new names
 patch	mesa	patches/0029-pan-bi-nir-don-t-repeat-passes-that-found-nothing-ma.patch	Part 7 of 7: leaves out passes that found nothing the last time
 patch	mesa	patches/0030-panvk-no-more-texel-buffers-in-a-table-than-Bifrost-.patch	A list of texel buffers longer than the chip can number no longer stops the chip
+patch	mesa	patches/0031-pan-bi-don-t-clear-tables-of-all-variables-at-every-.patch	Compiling shaders again faster: one table for all blocks instead of a cleared one for each
+patch	mesa	patches/0032-pan-bi-nir-fetch-the-next-instructions-ahead.patch	Asks for the next instructions ahead, because this processor waits for each
+patch	mesa	patches/0033-pan-bi-store-instructions-in-one-piece-look-for-loop.patch	The compiler's instructions lie in one piece of memory
+patch	mesa	patches/0034-panvk-allocate-from-the-topmost-BO-without-a-call.patch	A draw's small allocations are an addition, not three calls
+patch	mesa	patches/0035-panvk-read-nothing-back-from-uncached-memory-while-r.patch	Reads nothing back from slow memory while a draw is recorded
+patch	mesa	patches/0036-panvk-PANVK_DEBUG-cpu_index-reads-the-indices-of-a-d.patch	A switch, off: the processor finds the vertices of an indexed draw, not three jobs on the chip
 git	wayland-protocols	https://gitlab.freedesktop.org/wayland/wayland-protocols.git	1.49	ee78491a237eaff9389a0ccf8680521d074407d3
 git	vulkan-headers	https://github.com/KhronosGroup/Vulkan-Headers	1.4.372	b32b336a4e540ca06c830c48deee337b6f5bca20
 git	vulkan-loader	https://github.com/KhronosGroup/Vulkan-Loader	1.4.372	624db06fcf3e47160a13aa9651601dc0f147c0dd

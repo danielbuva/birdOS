@@ -1,0 +1,260 @@
+From 4f46dfd3b390544256fbd2facd13cd900bcc732b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 06:27:44 +0000
+Subject: [PATCH 36/36] panvk: PANVK_DEBUG=cpu_index reads the indices of a
+ draw on the CPU
+
+An indexed draw needs its lowest and highest index before Bifrost can shade
+its vertices. The GPU finds them because indices may still change until the
+command buffer is submitted: two compute jobs and a write job for every draw,
+one after the other, even if it has six indices.
+
+With cpu_index they are read when the draw is recorded, if the buffer is
+mapped. That is right only for programs that write indices before they record
+the draw that uses them, which nearly all do, but Vulkan does not ask for it.
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c | 114 ++++++++++++++++++++-
+ src/panfrost/vulkan/panvk_buffer.c         |   2 +
+ src/panfrost/vulkan/panvk_buffer.h         |   6 ++
+ src/panfrost/vulkan/panvk_cmd_draw.h       |   2 +
+ src/panfrost/vulkan/panvk_instance.c       |   1 +
+ src/panfrost/vulkan/panvk_instance.h       |   1 +
+ src/panfrost/vulkan/panvk_vX_cmd_draw.c    |   5 +
+ 7 files changed, 129 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index 7df80b3..7866ea8 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -85,8 +85,7 @@ struct panvk_draw_data {
+ static bool
+ is_indirect_draw(const struct panvk_draw_data *draw)
+ {
+-   return draw->info.indirect.buffer_dev_addr != 0 ||
+-          draw->info.index.index_size != 0;
++   return draw->info.indirect.buffer_dev_addr != 0;
+ }
+ 
+ static bool
+@@ -915,6 +914,14 @@ panvk_emit_tiler_primitive(struct panvk_cmd_buffer *cmdbuf,
+          default:
+             UNREACHABLE("Invalid index size");
+          }
++
++         if (!is_indirect_draw(draw)) {
++            cfg.indices = draw->info.index.buffer_dev_addr +
++                          (uint64_t)draw->info.index.offset *
++                             draw->info.index.index_size;
++            cfg.base_vertex_offset =
++               (int64_t)draw->info.vertex.base - draw->info.vertex.raw_offset;
++         }
+       }
+ 
+       /* In case of indirect draw, the descriptor will be patched at runtime */
+@@ -1767,6 +1774,76 @@ panvk_per_arch(CmdDraw)(VkCommandBuffer commandBuffer, uint32_t vertexCount,
+    panvk_cmd_draw(cmdbuf, &draw);
+ }
+ 
++/* The lowest and highest index of a draw, or min > max if there is none. The
++ * memory is likely uncached, so each piece is read once, with big loads, and
++ * padded with its first index so that the loops have a fixed length and are
++ * turned into vector code. */
++#define INDEX_RANGE(sz)                                                        \
++   static void index_range_##sz(const void *indices, uint32_t count,           \
++                                bool restart, uint32_t *min, uint32_t *max)    \
++   {                                                                           \
++      enum { N = 32 * 8 / sz };                                                \
++      uint##sz##_t lo[N], hi[N], piece[N];                                     \
++      const uint##sz##_t none = restart ? UINT##sz##_MAX : 0;                  \
++                                                                               \
++      memset(lo, 0xff, sizeof(lo));                                            \
++      memset(hi, 0, sizeof(hi));                                               \
++      for (uint32_t at = 0; at < count; at += N) {                             \
++         const uint8_t *src = (const uint8_t *)indices + at * (sz / 8);        \
++         if (likely(count - at >= N)) {                                        \
++            memcpy(piece, src, sizeof(piece));                                 \
++         } else {                                                              \
++            memcpy(piece, src, (count - at) * (sz / 8));                       \
++            for (uint32_t i = count - at; i < N; i++)                          \
++               piece[i] = piece[0];                                            \
++         }                                                                     \
++         for (uint32_t i = 0; i < N; i++)                                      \
++            lo[i] = MIN2(lo[i], piece[i]);                                     \
++         /* Without restart this never replaces anything that matters: the     \
++          * index is 0 then. */                                                \
++         for (uint32_t i = 0; i < N; i++)                                      \
++            piece[i] = piece[i] == none ? 0 : piece[i];                        \
++         for (uint32_t i = 0; i < N; i++)                                      \
++            hi[i] = MAX2(hi[i], piece[i]);                                     \
++      }                                                                        \
++                                                                               \
++      uint##sz##_t low = lo[0], high = hi[0];                                  \
++      for (uint32_t i = 1; i < N; i++) {                                       \
++         low = MIN2(low, lo[i]);                                               \
++         high = MAX2(high, hi[i]);                                             \
++      }                                                                        \
++      *min = low;                                                              \
++      *max = high;                                                             \
++      if (restart && low == UINT##sz##_MAX) {                                  \
++         *min = 1;                                                             \
++         *max = 0;                                                             \
++      }                                                                        \
++   }
++
++INDEX_RANGE(8)
++INDEX_RANGE(16)
++INDEX_RANGE(32)
++#undef INDEX_RANGE
++
++static void
++index_range(const void *indices, uint32_t count, uint32_t index_size,
++            bool restart, uint32_t *min, uint32_t *max)
++{
++   switch (index_size) {
++   case 1:
++      index_range_8(indices, count, restart, min, max);
++      return;
++   case 2:
++      index_range_16(indices, count, restart, min, max);
++      return;
++   case 4:
++      index_range_32(indices, count, restart, min, max);
++      return;
++   default:
++      UNREACHABLE("Invalid index size");
++   }
++}
++
+ VKAPI_ATTR void VKAPI_CALL
+ panvk_per_arch(CmdDrawIndexed)(VkCommandBuffer commandBuffer,
+                                uint32_t indexCount, uint32_t instanceCount,
+@@ -1782,6 +1859,39 @@ panvk_per_arch(CmdDrawIndexed)(VkCommandBuffer commandBuffer,
+     * firstInstnace. */
+    assert(firstInstance < INT32_MAX);
+ 
++   const uint32_t index_size = cmdbuf->state.gfx.ib.index_size;
++   if (PANVK_DEBUG(CPU_INDEX) && cmdbuf->state.gfx.ib.host &&
++       ((uint64_t)firstIndex + indexCount) * index_size <=
++          cmdbuf->state.gfx.ib.size) {
++      uint32_t min, max;
++
++      index_range((const uint8_t *)cmdbuf->state.gfx.ib.host +
++                     (uint64_t)firstIndex * index_size,
++                  indexCount, index_size,
++                  cmdbuf->vk.dynamic_graphics_state.ia.primitive_restart_enable,
++                  &min, &max);
++      if (min > max)
++         return;
++
++      struct panvk_draw_data draw = {
++         .info = {
++            .index = panvk_draw_info_index(cmdbuf, firstIndex),
++            .vertex.base = vertexOffset,
++            .vertex.raw_offset = min + vertexOffset,
++            .vertex.count = indexCount,
++            .instance.base = firstInstance,
++            .instance.count = instanceCount,
++            .prim = panvk_get_client_prim(cmdbuf),
++         },
++         .vertex_range = max - min + 1,
++         .padded_vertex_count =
++            padded_vertex_count(cmdbuf, max - min + 1, instanceCount),
++      };
++
++      panvk_cmd_draw(cmdbuf, &draw);
++      return;
++   }
++
+    struct pan_ptr indirect_index_alloc = panvk_cmd_alloc_dev_mem(
+       cmdbuf, desc, sizeof(struct VkDrawIndexedIndirectCommand), 8);
+ 
+diff --git a/src/panfrost/vulkan/panvk_buffer.c b/src/panfrost/vulkan/panvk_buffer.c
+index 9301fc7..69970c1 100644
+--- a/src/panfrost/vulkan/panvk_buffer.c
++++ b/src/panfrost/vulkan/panvk_buffer.c
+@@ -89,6 +89,8 @@ panvk_BindBufferMemory2(VkDevice _device, uint32_t bindInfoCount,
+          *bind_status->pResult = VK_SUCCESS;
+ 
+       buffer->vk.device_address = mem->addr.dev + pBindInfos[i].memoryOffset;
++      buffer->mem = mem;
++      buffer->mem_offset = pBindInfos[i].memoryOffset;
+ 
+       panvk_address_binding_report(device, &buffer->vk.base,
+                                    buffer->vk.device_address, buffer->vk.size,
+diff --git a/src/panfrost/vulkan/panvk_buffer.h b/src/panfrost/vulkan/panvk_buffer.h
+index 5b3b47f..928eacd 100644
+--- a/src/panfrost/vulkan/panvk_buffer.h
++++ b/src/panfrost/vulkan/panvk_buffer.h
+@@ -12,8 +12,14 @@
+ 
+ struct panvk_priv_bo;
+ 
++struct panvk_device_memory;
++
+ struct panvk_buffer {
+    struct vk_buffer vk;
++
++   /* What the buffer is bound to, NULL for sparse buffers. */
++   const struct panvk_device_memory *mem;
++   uint64_t mem_offset;
+ };
+ 
+ VK_DEFINE_NONDISP_HANDLE_CASTS(panvk_buffer, vk.base, VkBuffer,
+diff --git a/src/panfrost/vulkan/panvk_cmd_draw.h b/src/panfrost/vulkan/panvk_cmd_draw.h
+index 735d1e7..cd069f0 100644
+--- a/src/panfrost/vulkan/panvk_cmd_draw.h
++++ b/src/panfrost/vulkan/panvk_cmd_draw.h
+@@ -214,6 +214,8 @@ struct panvk_cmd_graphics_state {
+ 
+    /* Index buffer */
+    struct {
++      /* Set if the CPU can read the indices. */
++      const void *host;
+       uint64_t dev_addr;
+       uint64_t size;
+       uint8_t index_size;
+diff --git a/src/panfrost/vulkan/panvk_instance.c b/src/panfrost/vulkan/panvk_instance.c
+index 4febea9..f893431 100644
+--- a/src/panfrost/vulkan/panvk_instance.c
++++ b/src/panfrost/vulkan/panvk_instance.c
+@@ -54,6 +54,7 @@ static const struct debug_control panvk_debug_options[] = {
+    {"no_extended_va_range", PANVK_DEBUG_NO_EXTENDED_VA_RANGE},
+    {"hsr_prepass", PANVK_DEBUG_HSR_PREPASS},
+    {"copy_desc_jobs", PANVK_DEBUG_COPY_DESC_JOBS},
++   {"cpu_index", PANVK_DEBUG_CPU_INDEX},
+    {"no_crc", PANVK_DEBUG_NO_CRC},
+    {NULL, 0},
+ };
+diff --git a/src/panfrost/vulkan/panvk_instance.h b/src/panfrost/vulkan/panvk_instance.h
+index e2b0387..085bca7 100644
+--- a/src/panfrost/vulkan/panvk_instance.h
++++ b/src/panfrost/vulkan/panvk_instance.h
+@@ -36,6 +36,7 @@ enum panvk_debug_flags {
+    PANVK_DEBUG_HSR_PREPASS = 1 << 18,
+    PANVK_DEBUG_NO_CRC = 1 << 19,
+    PANVK_DEBUG_COPY_DESC_JOBS = 1 << 20,
++   PANVK_DEBUG_CPU_INDEX = 1 << 21,
+ };
+ 
+ extern uint64_t panvk_debug;
+diff --git a/src/panfrost/vulkan/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/panvk_vX_cmd_draw.c
+index 596ada0..6c5c777 100644
+--- a/src/panfrost/vulkan/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_draw.c
+@@ -1066,7 +1066,12 @@ panvk_per_arch(CmdBindIndexBuffer2)(VkCommandBuffer commandBuffer,
+       cmdbuf->state.gfx.ib.size = panvk_buffer_range(buf, offset, size);
+       assert(cmdbuf->state.gfx.ib.size <= UINT32_MAX);
+       cmdbuf->state.gfx.ib.dev_addr = panvk_buffer_gpu_ptr(buf, offset);
++      cmdbuf->state.gfx.ib.host =
++         buf->mem && buf->mem->addr.host
++            ? (const uint8_t *)buf->mem->addr.host + buf->mem_offset + offset
++            : NULL;
+    } else {
++      cmdbuf->state.gfx.ib.host = NULL;
+       cmdbuf->state.gfx.ib.size = 0;
+       /* In case of NullDescriptors, we need to set a non-NULL address and rely
+        * on out-of-bounds behavior against the zero size of the buffer. Note
+-- 
+2.43.0
+

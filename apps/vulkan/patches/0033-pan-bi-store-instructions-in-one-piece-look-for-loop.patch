@@ -1,0 +1,154 @@
+From a343ac08a207d969bbf27aa6d4ecd7053027ea17 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 06:27:44 +0000
+Subject: [PATCH 33/36] pan/bi: store instructions in one piece, look for loops
+ from their ends
+
+Instructions of the back end came from ralloc one by one, with a header of 48
+bytes each. They are never freed on their own, so take them from a linear
+context: they lie next to each other in the order the passes walk them.
+
+The blocks of a loop are found by walking backwards from the jump to its
+header instead of asking for every block who dominates it.
+
+The text of all shaders is the same.
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/panfrost/compiler/bifrost/bi_builder.h.py |  3 +-
+ .../compiler/bifrost/bifrost_compile.c        | 60 +++++++------------
+ src/panfrost/compiler/bifrost/compiler.h      | 18 ++++++
+ 3 files changed, 40 insertions(+), 41 deletions(-)
+
+diff --git a/src/panfrost/compiler/bifrost/bi_builder.h.py b/src/panfrost/compiler/bifrost/bi_builder.h.py
+index 1ab15b4..32bbfbb 100644
+--- a/src/panfrost/compiler/bifrost/bi_builder.h.py
++++ b/src/panfrost/compiler/bifrost/bi_builder.h.py
+@@ -80,8 +80,7 @@ bi_instr * bi_${opcode.replace('.', '_').lower()}${to_suffix(ops[opcode])}(${sig
+     nr_dests = "nr_dests" if op["variable_dests"] else op["dests"]
+     nr_srcs = "nr_srcs" if op["variable_srcs"] else src_count(op)
+ %>
+-    size_t size = sizeof(bi_instr) + sizeof(bi_index) * (${nr_dests} + ${nr_srcs});
+-    bi_instr *I = (bi_instr *) rzalloc_size(b->shader, size);
++    bi_instr *I = bi_alloc_instr(b->shader, ${nr_dests} + ${nr_srcs});
+ 
+     I->op = BI_OPCODE_${opcode.replace('.', '_').upper()};
+     I->nr_dests = ${nr_dests};
+diff --git a/src/panfrost/compiler/bifrost/bifrost_compile.c b/src/panfrost/compiler/bifrost/bifrost_compile.c
+index 3ce5c4c..eb62129 100644
+--- a/src/panfrost/compiler/bifrost/bifrost_compile.c
++++ b/src/panfrost/compiler/bifrost/bifrost_compile.c
+@@ -4694,54 +4694,36 @@ bi_compile_variant(nir_shader *nir,
+    ralloc_free(ctx);
+ }
+ 
+-/* Find all predecessors of b that are dominated by b. */
+-static void
+-find_all_dominated_predecessors(const bi_context *ctx, bi_block *b,
+-                                BITSET_WORD *out, BITSET_WORD *dominators)
++/* Blocks of the loop with this header: those that the header dominates and that
++ * can get back to it without leaving these blocks. Going backwards from the
++ * header looks at the blocks of the loop alone.
++ */
++void
++bi_find_loop_blocks(const bi_context *ctx, bi_block *header, BITSET_WORD *out)
+ {
+-   assert(out);
+-   assert(b);
+-   assert(dominators);
++   bi_block **stack = malloc(ctx->num_blocks * sizeof(*stack));
++   unsigned count = 0;
+ 
+    BITSET_CLEAR_COUNT(out, 0, ctx->num_blocks);
+ 
+-   /* The info travels from a block to its predecessors, so going backwards it
+-    * is complete after a pass or two, unless there are more loops inside. */
+-   bool progress;
+-   do {
+-      progress = false;
+-      bi_foreach_block_rev(ctx, block) {
+-         if (BITSET_TEST(out, block->index) ||
+-             !BITSET_TEST(dominators, block->index))
+-            continue;
++   /* The header is part of it whether or not anything gets back */
++   BITSET_SET(out, header->index);
++   stack[count++] = header;
+ 
+-         bi_foreach_successor(block, succ) {
+-            if (succ == b || BITSET_TEST(out, succ->index)) {
+-               BITSET_SET(out, block->index);
+-               progress = true;
+-               break;
+-            }
+-         }
+-      }
+-   } while (progress);
+-}
++   while (count) {
++      bi_block *block = stack[--count];
+ 
+-void
+-bi_find_loop_blocks(const bi_context *ctx, bi_block *header, BITSET_WORD *out)
+-{
+-   BITSET_WORD *dominators = BITSET_RZALLOC(NULL, ctx->num_blocks);
+-   bi_foreach_block(ctx, b) {
+-      if (bi_block_dominates(header, b)) {
+-         BITSET_SET(dominators, b->index);
++      bi_foreach_predecessor(block, pred) {
++         if (BITSET_TEST(out, (*pred)->index) ||
++             !bi_block_dominates(header, *pred))
++            continue;
++
++         BITSET_SET(out, (*pred)->index);
++         stack[count++] = *pred;
+       }
+    }
+ 
+-   find_all_dominated_predecessors(ctx, header, out, dominators);
+-
+-   /* The header is not a predecessor of itself, so add it separately. */
+-   BITSET_SET(out, header->index);
+-
+-   ralloc_free(dominators);
++   free(stack);
+ }
+ 
+ static void
+diff --git a/src/panfrost/compiler/bifrost/compiler.h b/src/panfrost/compiler/bifrost/compiler.h
+index e0a8a9a..c9084e2 100644
+--- a/src/panfrost/compiler/bifrost/compiler.h
++++ b/src/panfrost/compiler/bifrost/compiler.h
+@@ -1309,6 +1309,9 @@ typedef struct {
+     */
+    bi_index preloaded[BI_MAX_REGS];
+ 
++   /* Memory of the instructions, created with the first */
++   linear_ctx *instrs;
++
+    /* For creating temporaries */
+    unsigned ssa_alloc;
+    unsigned reg_alloc;
+@@ -1350,6 +1353,21 @@ typedef struct {
+    unsigned constant_pool_offset_B;
+ } bi_context;
+ 
++/* Instructions stay until the shader is done, so they can lie one behind the
++ * other, in the order they are made, with nothing between them.
++ */
++static inline bi_instr *
++bi_alloc_instr(bi_context *ctx, unsigned nr_dests_and_srcs)
++{
++   if (unlikely(!ctx->instrs)) {
++      const linear_opts opts = {.min_buffer_size = 32 * 1024};
++      ctx->instrs = linear_context_with_opts(ctx, &opts);
++   }
++
++   return (bi_instr *)linear_zalloc_child(
++      ctx->instrs, sizeof(bi_instr) + sizeof(bi_index) * nr_dests_and_srcs);
++}
++
+ static inline enum bi_round
+ bi_round_mode(bi_context *ctx, unsigned bit_size)
+ {
+-- 
+2.43.0
+
