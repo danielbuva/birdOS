@@ -348,7 +348,7 @@ static void sp_print(void) {
         (void)sp_small(x, SP_LABEL_Y, text, charging_state == 1 ? 0x8ee08eU : 0x98948aU, 80);
         x -= 18;
     }
-    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH))
+    if (menu_marks & (MARK_SHOWN))
         x = draw_bar_smooth(stopover_mark_put, x + 8, SP_LABEL_Y - 9, 0x98948aU, BAR_REGULAR) - 14;
     if (count > SP_PAGE && view != VIEW_ADD && view != VIEW_SEARCH && view != VIEW_CHOICES) {
         length = append_number(text, 0U, selection / SP_PAGE + 1U);

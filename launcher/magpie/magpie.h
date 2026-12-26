@@ -550,8 +550,8 @@ static void mp_battery(void) {
     char text[8];
     u32 length;
     int shown = battery_percent >= 0 && battery_percent <= 100 && bar_battery();
-    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) {
-        int wide = !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+    if (menu_marks & (MARK_SHOWN)) {
+        int wide = bar_marks_wide();
         int end = shown ? 606 : 712;
         mp_box(end - wide - 12, 8, wide + 12, 28, 12, MP_INK, 0U);
         (void)draw_bar_smooth(magpie_mark_put, end - 6, 13, MP_WHITE, BAR_BOLD);
