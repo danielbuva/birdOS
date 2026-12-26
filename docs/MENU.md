@@ -109,10 +109,15 @@ A second press within 400 ms opens [Recent](RECENT_GAMES.md) in its place ([a do
   ([bird-quick-style.h](../launcher/bird-quick-style.h)). Robin, Lyrebird, Condor and Waxbill have them.
 - **A panel a look draws itself:** `#define LOOK_PANEL_DRAWS 1` and `look_panel_draw`, which returns the rectangle
   to show (`LOOK_PANEL_WHEN` names when the plain one is drawn instead). Every look has its own panel except Robin,
-  Lyrebird, Condor and Waxbill, which keep the in-game menu's shape in their own colours and letters, and Phoebe,
-  which is on hold. Artbook without its art pack and Plumage without its pack show the plain one. Cockatoo has big
+  Lyrebird, Condor and Waxbill, which keep the in-game menu's shape in their own colours and letters, Plumage and
+  the looks made with its machine, which keep the plain one (below), and Phoebe,
+  which is on hold. Artbook without its art pack shows the plain one. Cockatoo has big
   cards with a picture and a word each. Only the panel's rectangle goes to the screen. A language with letters of
   its own uses the menu's letters.
+- **A way out of a theme.** While Plumage draws a theme from a file (converted or made in the theme maker), the
+  panel is the menu's own, with nothing from that file, and has a row **Built-in menu**. It opens the theme's own
+  question, "go back to the built-in menu?" ([themes.py](../kernel/rocknix/provision/themes.py)). The row is there
+  once the card is, and not under a lock (`LOOK_WAY_BACK`).
 - **Cost:** nothing while closed. Opening copies the screen once (720 x 480 read from the framebuffer; not timed on a
   unit). The menu program is 3.7 KB larger in both copies, about 1.6 KB compressed: an estimated 0.07 ms of each start.
 

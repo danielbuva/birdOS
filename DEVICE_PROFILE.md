@@ -111,7 +111,7 @@ device.
 
 Listen, Read and Watch open their own compiled category/file catalogues.
 Listen and Watch use the firmware-native MPV bridge; Read opens the exact
-selected EPUB or PDF through the installed KOReader PortMaster application.
+selected book or comic (EPUB, PDF, FB2, MOBI, CBZ, CBR, CBT) through the installed KOReader PortMaster application.
 None of these views scans storage at boot.
 
 The fixed MPV control contract follows the documented regular and one-handed

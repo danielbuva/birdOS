@@ -508,7 +508,9 @@ out:
     int codes[KIT_BUTTONS], held_down = 0;
     if (to)
         held_down = kit_ungrab(codes, KIT_BUTTONS);
-    else if (!quit)
+    else if (quit)
+        say("quit", "");        /* so that no sound and no picture of the game comes back for a moment */
+    else
         give_back();
     kit_on_show(NULL);
     kit_close();
