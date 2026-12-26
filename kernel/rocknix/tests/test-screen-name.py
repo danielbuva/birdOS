@@ -42,7 +42,8 @@ ALLOWED = {
     "apps/backup/backup_app.py": ['"birdOS/players"', "a folder called birdOS"],
     # What we tell servers we are.
     "apps/achievements/achievements.c": ["birdOS-Offline/"],
-    "apps/guide/get.py": ["birdOS-guide/"],
+    # The second is the contact Wikibooks asks for, sent to it and never shown.
+    "apps/guide/get.py": ["birdOS-guide/", "github.com/danielbuva/birdOS"],
     "apps/radio/radio-data.c": ["birdOS-radio/"],
     "apps/radio/radio-player.c": ["birdOS-radio/"],
     "apps/tv/app.c": ["birdOS-tv/"],
