@@ -78,7 +78,10 @@ chosen, so it touches every sharp picture: only with a picture that shows the ne
 
 ## The 32-bit driver
 
-Ports of 32 bits draw with a driver of their own, which has the same faults. It keeps them for now: nobody has tried it with the
-patches. Next step, for the build after 23: the picture tests built for 32 bits and one 32-bit port on a handheld, at first with
-the two repairs of crashes alone (patches 8 and 9). Then `$1 != *armhf` goes from this switch in
-compose.sh, and the 32-bit base needs a fresh volume.
+Ports of 32 bits draw with a driver of their own, which has the same faults. It keeps them for now, for the build after 23:
+
+- Built for 32 bits from the same source, with the nine patches and with all of `mesa_repairs`, `mesa_counted` and `mesa_few`
+  but the counts, which belong to 64-bit code. Without a chip today's driver ends the program in `mesa-block-pixels.c` and both others
+  go to the end (2026-12-26, emulated, so it says nothing about the pictures).
+- Owed: the eight picture tests and the times on a handheld, all three drivers, then one 32-bit port. Then `$1 != *armhf` goes from this
+  switch in compose.sh, and the 32-bit base needs a fresh volume.
