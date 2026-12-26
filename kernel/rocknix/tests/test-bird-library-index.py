@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import errno
 import importlib.util
 import io
 import json
@@ -374,6 +375,53 @@ class IndexerTests(unittest.TestCase):
         self.catalog.write_bytes(expected[:-1] + bytes([expected[-1] ^ 1]))
         self.assertEqual(self.summary(run_index("--force", str(self.card)))["catalog"], "written")
         self.assertEqual(self.catalog.read_bytes(), expected)
+
+    def test_full_card_leaves_no_partial_index_files(self) -> None:
+        # Fail partway through writing a replacement, then at the rename.
+        # The previous file must still be usable and the space reclaimable.
+        for name in ("Bird/state/library.catalog", "Bird/library/inventory.tsv",
+                     "Bird/library/index-state.json"):
+            for failure in ("write", "replace"):
+                with self.subTest(file=name, failure=failure):
+                    if self.card.exists():
+                        shutil.rmtree(self.card)
+                    touch(self.card / "ROMS/GBA/First.gba")
+                    age_tree(self.card)
+                    run_index(str(self.card))
+                    target = self.card / name
+                    before = target.read_bytes()
+                    temp = target.with_name(f".{target.name}.tmp")
+                    touch(self.card / "ROMS/GBA/Second.gba")
+
+                    def limited_open(path, mode):
+                        handle = open(path, mode)
+                        if path == temp and failure == "write":
+                            write = handle.write
+
+                            def partial(data):
+                                write(data[:73])
+                                raise OSError(errno.ENOSPC, "full")
+
+                            handle.write = partial
+                        return handle
+
+                    replace = os.replace
+
+                    def limited_replace(source, destination):
+                        if source == temp and failure == "replace":
+                            raise OSError(errno.ENOSPC, "full")
+                        replace(source, destination)
+
+                    with patch.object(CATALOG, "open", limited_open, create=True), \
+                         patch.object(os, "replace", limited_replace), \
+                         self.assertRaises(OSError) as error:
+                        run_index(str(self.card))
+                    self.assertEqual(error.exception.errno, errno.ENOSPC)
+                    self.assertEqual(target.read_bytes(), before)
+                    self.assertFalse(temp.exists())
+                    self.assertEqual(self.summary(run_index(str(self.card)))["games"], "2")
+                    self.assertNotEqual(target.read_bytes(), before)
+                    self.assertIn(b"Second.gba", self.catalog.read_bytes())
 
     def test_publication_interruption_recovers_catalog_and_cache(self) -> None:
         # Process-death boundaries between the real atomic publishers. This

@@ -117,7 +117,9 @@ sorting titles and rendering the binary. A changed generator, a missing or
 truncated catalog, a missing inventory, `--force` or `--header-output`
 triggers a rebuild. Use `--force` to check every catalog byte and repair
 a damaged body even if its header looks intact. The indexer publishes the
-catalog and inventory before updating the cache.
+catalog and inventory before updating the cache. If the card fills up during
+a write or rename, the indexer removes its unfinished copy and leaves the
+previous file in place. The next run finishes any updates still needed.
 
 ## Catalog file (v1)
 

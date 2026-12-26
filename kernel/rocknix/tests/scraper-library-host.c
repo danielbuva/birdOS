@@ -72,6 +72,9 @@ static ssize_t card_pwrite(int fd, const void *data, size_t size, off_t offset)
 #define pthread_cond_wait(cond, mutex) ((void)(stop = true)) /* one maker, no other producer */
 #define main scraper_main
 #include "bird-scraper.c"
+
+/* The screen is not built here; a word is itself. */
+const char *kit_word(const char *english) { return english; }
 #undef main
 #undef pthread_cond_wait
 #undef pwrite

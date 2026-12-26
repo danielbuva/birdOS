@@ -986,14 +986,24 @@ def write_atomic(path: pathlib.Path, data: bytes, expected: bytes | None = None)
     import os
 
     temporary = path.with_name(f".{path.name}.tmp")
-    with open(temporary, "wb") as handle:
-        handle.write(data)
-        handle.flush()
-        os.fsync(handle.fileno())
-    if expected is not None and not (path.exists() and path.read_bytes() == expected):
-        temporary.unlink()
-        return False
-    os.replace(temporary, path)
+    handle = open(temporary, "wb")
+    try:
+        with handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if expected is not None and not (path.exists() and path.read_bytes() == expected):
+            temporary.unlink()
+            return False
+        os.replace(temporary, path)
+    except OSError:
+        # A nearly full card needs back the space the unfinished copy took.
+        # Keep the original error even if the card no longer answers.
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise
     try:
         directory = os.open(path.parent, os.O_RDONLY)
     except OSError:
