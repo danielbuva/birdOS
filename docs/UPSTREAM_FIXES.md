@@ -58,7 +58,8 @@ the single fixes first.
 - **Mesa tiles uploaded pictures without a copy** (ours, off): [MESA_UPLOAD](MESA_UPLOAD.md). Mesa's own
   main branch had nothing for it on 2026-12-25.
 - **Mesa remembers a wrong index range** (repair ours, off): after a part of a buffer of 16 or 32 bit indices was
-  replaced, 24.0.9 could go on with the old lowest and highest index. In `mesa_counted` with wider loads for the
+  replaced, 24.0.9 could go on with the old lowest and highest index. The same after the graphics chip wrote the indices
+  itself, also in 26.3.3. In `mesa_counted` with wider loads for the
   look through the indices, [MESA_COUNTED](MESA_COUNTED.md#what-the-switch-does), item 5. Found while reading the
   malisx2 driver (MIT, ARMSX2), 2026-12-26.
 - **A varying load on the G31 that overwrites its own sample index** (malisx2, MIT): left out for OpenGL ES. It
