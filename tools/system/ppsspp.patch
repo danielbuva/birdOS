@@ -1,8 +1,10 @@
 birdOS in PPSSPP 2.0.2. The fixed folders, the hidden mouse and the sound of a
 second copy come from ROCKNIX's patches 001, 003 and 004 (GPL-2.0-or-later).
 Saves, the resume point, the end of a dry movie queue, a sound reserve that follows
-the game, the console's language from the handheld's menu and drawing every picture
-while a PSP dialog is up are ours. SDL has read the list of controllers already.
+the game, the console's language from the handheld's menu, drawing every picture while a PSP
+dialog is up, and a speed limiter that remembers how late a game is when it flips twice
+and skips no picture for being a little late are ours. SDL has read the list of
+controllers already.
 
 So is a shorter start. Until they are needed, a game waits no more for the tables
 of Basis texture packs, the 2048x2048 font of the debug displays and the font of
@@ -432,7 +434,33 @@ translated code are not filled with stop marks: they are zeros, which stop as we
  	// This normally calls NativeShutdownGraphics()
 --- a/Core/HLE/sceDisplay.cpp
 +++ b/Core/HLE/sceDisplay.cpp
-@@ -998,6 +998,12 @@ void __DisplayFlip(int cyclesLate) {
+@@ -629,7 +629,13 @@ static void DoFrameTiming(bool throttle, bool *skipFrame, float scaledTimestep,
+ 		// but don't let it get too far behind as things can get very jumpy.
+ 		const double maxFallBehindFrames = 5.5;
+ 
+-		nextFrameTime = std::max(lastFrameTime + scaledTimestep, time_now_d() - maxFallBehindFrames * scaledTimestep);
++		nextFrameTime = lastFrameTime + scaledTimestep;
++		// A game can flip twice between two vblanks. The second flip takes no time, so it must not move
++		// the clock: a limit of 5.5 steps of zero would forget all lag, and the next frame would wait a
++		// full step however late it is. The next flip with a step applies the limit.
++		if (scaledTimestep > 0.0f) {
++			nextFrameTime = std::max(nextFrameTime, time_now_d() - maxFallBehindFrames * scaledTimestep);
++		}
+ 	}
+ 	curFrameTime = time_now_d();
+ 
+@@ -641,7 +647,9 @@ static void DoFrameTiming(bool throttle, bool *skipFrame, float scaledTimestep,
+ 	if (autoFrameSkip) {
+ 		// autoframeskip
+ 		// Argh, we are falling behind! Let's skip a frame and see if we catch up.
+-		if (curFrameTime > nextFrameTime && doFrameSkip) {
++		// Not for a moment's lateness: DoFrameIdleTiming sleeps through a frame's first vblanks, so a heavy
++		// frame ends a little late although there is time to spare. The next one catches up by itself.
++		if (curFrameTime > nextFrameTime + timePerVblank && doFrameSkip) {
+ 			*skipFrame = true;
+ 		}
+ 	} else {
+@@ -998,6 +1006,12 @@ void __DisplayFlip(int cyclesLate) {
  	if (numSkippedFrames >= maxFrameskip || gpu->GetRecorder()->IsActivePending()) {
  		skipFrame = false;
  	}
