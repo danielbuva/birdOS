@@ -247,7 +247,7 @@ the ROM may stop before it looks at sector 512, as [BaseOS saw](../../docs/BASEO
 has arrived. If it has not come when core 0 is done, core 0 takes its half. Every order of their single writes and reads (156 states):
 **never both on that half, never nobody, never Linux with a piece missing or with core 1 in the loader's code, and core 0 never needs core 1 to go on.**
 A core that comes under Linux finds only its page. U-Boot comes only by a restart once a core was asked for. Nine rules left out are each found.
-What the caches do is taken from the [table there](../../kernel/bird-boot/README.md), not checked. `held-core.patch` is read, not modelled.
+What the caches do is taken from the [table there](../../kernel/bird-boot/README.md), not checked. `held-core.patch` is read, not modeled.
 The model takes it that the U-Boot behind it can start the same kernel file. For the halves that needs a U-Boot with
 [small-kernel.patch](../../kernel/bird-boot/uboot/small-kernel.patch).
 

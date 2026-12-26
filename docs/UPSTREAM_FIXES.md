@@ -25,7 +25,7 @@ ROCKNIX's July copy was a snapshot, not a promise. Three different things happen
 
 | # | Fix | Fault in birdOS | Cost and risk | Check |
 | --- | --- | --- | --- | --- |
-| 1 | **PPSSPP without GPU waits**, found by nuubOS in `libretro-ppsspp` [0001 to 0003](https://github.com/baf93/nuubOS/tree/7be237d/package/libretro/libretro-ppsspp) (PPSSPP's own licence) | Present in 1.20.2: draws without an index range, CPU copies allowed on Mali, push buffers that wait | Taken with [PPSSPP 2.0.2](GAMING_STACK.md#wipeout-on-psp), which holds the first. It reaches full speed without the other two. In source, in no build | B27 |
+| 1 | **PPSSPP without GPU waits**, found by nuubOS in `libretro-ppsspp` [0001 to 0003](https://github.com/baf93/nuubOS/tree/7be237d/package/libretro/libretro-ppsspp) (PPSSPP's own license) | Present in 1.20.2: draws without an index range, CPU copies allowed on Mali, push buffers that wait | Taken with [PPSSPP 2.0.2](GAMING_STACK.md#wipeout-on-psp), which holds the first. It reaches full speed without the other two. In source, in no build | B27 |
 | 2 | **Card slow after one read error**, Linux [`dac0fab3a9`](https://github.com/torvalds/linux/commit/dac0fab3a9) | Present: `queue.c` clears only the retry count, so that request slot reads 512 bytes at a time until restart | One line, applies cleanly, no cost | B28 |
 | 3 | **Wi-Fi interrupt storm that locks the system**, [`a468dc9416`](https://github.com/torvalds/linux/commit/a468dc9416), seen on the RTL8821CS, our chip | Present: `rtw_sdio_handle_interrupt` never acknowledges the receive bit | Only with Wi-Fi on. Does not apply as is: needs [`07eb79021c`](https://github.com/torvalds/linux/commit/07eb79021c) first, and [`2fc87b00da`](https://github.com/torvalds/linux/commit/2fc87b00da) belongs with it. All three need fitting by hand | B29 |
 | 4 | **Wi-Fi power saving off while Wi-Fi is on** (ROCKNIX did this) | The kernel turns saving on by default. nuubOS measured 6 KB/s uploads and 380 ms round trips from it on this chip | Some battery, only while Wi-Fi is on. Not ROCKNIX's extra process: use iwd's own `PowerSaveDisable` driver quirk if our iwd 3.0 takes it, which is unchecked. nuubOS's [0108](https://github.com/baf93/nuubOS/blob/7be237d/patches/linux/h700/0108-wifi-rtw88-leave-lps-on-light-traffic-with-hysteresis.patch) is the fallback | B29 |
@@ -57,6 +57,13 @@ the single fixes first.
   does nothing here, because it still unmaps when the kernel supports `madvise`, as ours does.
 - **Mesa tiles uploaded pictures without a copy** (ours, off): [MESA_UPLOAD](MESA_UPLOAD.md). Mesa's own
   main branch had nothing for it on 2026-12-25.
+- **Mesa remembers a wrong index range** (repair ours, off): after a part of a buffer of 16 or 32 bit indices was
+  replaced, 24.0.9 could go on with the old lowest and highest index. In `mesa_counted` with wider loads for the
+  look through the indices, [MESA_COUNTED](MESA_COUNTED.md#what-the-switch-does), item 5. Found while reading the
+  malisx2 driver (MIT, ARMSX2), 2026-12-26.
+- **A varying load on the G31 that overwrites its own sample index** (malisx2, MIT): left out for OpenGL ES. It
+  touches only shaders that ask for one sample's value, which none of our programs does, and it changes the function that
+  hands out registers, so its counts would be lost. Take it with the next counts. The Vulkan driver has its own repair.
 - **Mesa checksums only on shown pictures**, nuubOS Mesa 0009. In God of War the GPU
   was busy 63% before and 47 to 56% after. No change in lighter games.
 - **Saturn texture uploads and dynarec**, nuubOS `libretro-yabasanshiro`
@@ -105,7 +112,7 @@ One core at a time.
 | Nestopia | Sound accuracy and state fixes |
 | NeoCD | Sound driver fixes and fewer environment look-ups |
 | WonderSwan, Atari 5200, Fuse, DOSBox Pure, Gearsystem, Gearcoleco | Save, state and memory fixes |
-| MAME 2003-Plus | CPS state fixes and an SH-2 fault on ARM. Not the head: 22 December is a run of undone experiments |
+| MAME 2003-Plus | CPS state fixes and an SH-2 fault on ARM. Not the head: December 22 is a run of undone experiments |
 
 The others have no gain worth a change. mGBA is newer here than in ROCKNIX.
 
@@ -158,9 +165,9 @@ birdOS pins are in [cores.lock](../tools/system/cores.lock) and the `.sources` f
 | Project | Read to |
 | --- | --- |
 | ROCKNIX | `3e4ee585` to `20082445` |
-| Linux | `204d9a62`, 22 December, titles for the drivers we use since 7.0 |
+| Linux | `204d9a62`, December 22, titles for the drivers we use since 7.0 |
 | Mesa, PipeWire, Flycast, PPSSPP | `e5ffd07c`, `3181412`, `6c97987`, `facf1f4` |
-| nuubOS | `7be237d`, patches and developer notes. Patches carry the patched project's licence |
+| nuubOS | `7be237d`, patches and developer notes. Patches carry the patched project's license |
 | Batocera, LibreELEC, Armbian | `f858249`, `d6cd2fb`, `ae98f5d`, change lists for this chip |
 | Knulli, muOS, JELOS | Change lists |
 | RetroArch, BlueZ, SDL2, U-Boot | Change lists. BlueZ `fc302ab`, RetroArch `ae76aa72` |

@@ -944,21 +944,21 @@
     "measured": null,
     "like": "television text pages",
     "moves": false,
-    "about": "Television text pages in eight colours, a number for every row"
+    "about": "Television text pages in eight colors, a number for every row"
    },
    "bladebird": {
     "picture": "looks/bladebird.jpg",
     "clip": "looks/bladebird.mp4",
     "kind": "tech",
     "tags": [
-     "colourful",
+     "colorful",
      "old"
     ],
     "words": "retro green",
     "measured": null,
     "like": "the blade dashboards of 2005",
     "moves": false,
-    "about": "Coloured blades that sweep in from the side, one for each part of the menu"
+    "about": "Colored blades that sweep in from the side, one for each part of the menu"
    },
    "bowerbird": {
     "picture": "looks/bowerbird.jpg",
@@ -990,7 +990,7 @@
     "clip": "looks/chorus.mp4",
     "kind": "tech",
     "tags": [
-     "colourful"
+     "colorful"
     ],
     "words": "retro brown orange",
     "measured": null,
@@ -1004,7 +1004,7 @@
     "kind": "tiles",
     "tags": [
      "light",
-     "colourful",
+     "colorful",
      "big"
     ],
     "words": "cute toddler little child poor eyesight mode blue white baby",
@@ -1033,7 +1033,7 @@
     "clip": "looks/cormorant.mp4",
     "kind": "tech",
     "tags": [
-     "colourful",
+     "colorful",
      "old"
     ],
     "words": "y2k player lcd clear blue jog wheel minidisc mp3 2001",
@@ -1048,7 +1048,7 @@
     "kind": "places",
     "tags": [
      "light",
-     "colourful"
+     "colorful"
     ],
     "words": "mode white",
     "measured": null,
@@ -1088,7 +1088,7 @@
     "kind": "friends",
     "tags": [
      "light",
-     "colourful",
+     "colorful",
      "big"
     ],
     "words": "cute toddler little child poor eyesight mode cartoon blue green baby",
@@ -1145,13 +1145,13 @@
     "clip": "looks/fantail.mp4",
     "kind": "cards",
     "tags": [
-     "colourful"
+     "colorful"
     ],
     "words": "black",
     "measured": null,
     "like": "paint swatches",
     "moves": false,
-    "about": "A fan of paint swatches, one colour for each part of the menu"
+    "about": "A fan of paint swatches, one color for each part of the menu"
    },
    "finch": {
     "picture": "looks/finch.jpg",
@@ -1165,7 +1165,7 @@
     "measured": null,
     "like": "",
     "moves": true,
-    "about": "A small cafe in soft colours, with a finch in the window"
+    "about": "A small cafe in soft colors, with a finch in the window"
    },
    "gannet": {
     "picture": "looks/gannet.jpg",
@@ -1173,7 +1173,7 @@
     "kind": "places",
     "tags": [
      "calm",
-     "colourful"
+     "colorful"
     ],
     "words": "ocean sea peaceful cozy blue cosy",
     "measured": null,
@@ -1243,7 +1243,7 @@
     "kind": "places",
     "tags": [
      "light",
-     "colourful"
+     "colorful"
     ],
     "words": "cute pink mode white",
     "measured": null,
@@ -1297,7 +1297,7 @@
     "kind": "tiles",
     "tags": [
      "light",
-     "colourful"
+     "colorful"
     ],
     "words": "aquarium mode blue",
     "measured": null,
@@ -1365,13 +1365,13 @@
     "clip": "looks/lorikeet.mp4",
     "kind": "lists",
     "tags": [
-     "colourful"
+     "colorful"
     ],
     "words": "red pink blue orange",
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "One strong colour for each console, with box art and details"
+    "about": "One strong color for each console, with box art and details"
    },
    "lovebird": {
     "picture": "looks/lovebird.jpg",
@@ -1399,14 +1399,14 @@
     "like": "",
     "moves": false,
     "ages": "14 to 17",
-    "about": "Your own picture and colour, with favorites in a row"
+    "about": "Your own picture and color, with favorites in a row"
    },
    "magpie": {
     "picture": "looks/magpie.jpg",
     "clip": "looks/magpie.mp4",
     "kind": "friends",
     "tags": [
-     "colourful"
+     "colorful"
     ],
     "words": "cute cartoon green blue",
     "measured": null,
@@ -1462,7 +1462,7 @@
     "kind": "tiles",
     "tags": [
      "dark",
-     "colourful"
+     "colorful"
     ],
     "words": "mode red green orange blue",
     "measured": null,
@@ -1548,7 +1548,7 @@
     "kind": "places",
     "tags": [
      "dark",
-     "colourful"
+     "colorful"
     ],
     "words": "video game store shop first person 3d blocky low poly pixel retro walk mall",
     "measured": null,
@@ -1561,7 +1561,7 @@
     "clip": "looks/plover.mp4",
     "kind": "places",
     "tags": [
-     "colourful",
+     "colorful",
      "dark"
     ],
     "words": "planet world houses trees space sky cute turn",
@@ -1575,7 +1575,7 @@
     "clip": "looks/puffin.mp4",
     "kind": "places",
     "tags": [
-     "colourful",
+     "colorful",
      "light"
     ],
     "words": "isometric miniature diorama cute tiles toys 3d blocks",
@@ -1603,7 +1603,7 @@
     "kind": "places",
     "tags": [
      "dark",
-     "colourful"
+     "colorful"
     ],
     "words": "mode purple violet pink",
     "measured": null,
@@ -1710,7 +1710,7 @@
     "clip": "looks/shrike.mp4",
     "kind": "friends",
     "tags": [
-     "colourful",
+     "colorful",
      "big"
     ],
     "words": "poor eyesight cartoon green purple",
@@ -1753,7 +1753,7 @@
     "clip": "looks/tanager.mp4",
     "kind": "tiles",
     "tags": [
-     "colourful",
+     "colorful",
      "big"
     ],
     "words": "poor eyesight blue",
@@ -1768,13 +1768,13 @@
     "kind": "tiles",
     "tags": [
      "light",
-     "colourful"
+     "colorful"
     ],
-    "words": "brutalist blocks grid bold colour shadow poster loud",
+    "words": "brutalist blocks grid bold color shadow poster loud",
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "Loud colour blocks with hard black shadows; the chosen one lifts"
+    "about": "Loud color blocks with hard black shadows; the chosen one lifts"
    },
    "tumbler": {
     "picture": "looks/tumbler.jpg",
@@ -1782,7 +1782,7 @@
     "kind": "places",
     "tags": [
      "dark",
-     "colourful"
+     "colorful"
     ],
     "words": "mode purple violet orange blue pink fairground sky",
     "measured": null,
@@ -2306,6 +2306,56 @@
    "zh",
    "ja",
    "ko"
+  ],
+  "homes": [
+   "games",
+   "systems"
+  ],
+  "controllers": [
+   {
+    "id": "nintendo",
+    "styles": [
+     "plain",
+     "colour",
+     "purple",
+     "no-letters"
+    ]
+   },
+   {
+    "id": "xbox",
+    "styles": [
+     "plain",
+     "colour"
+    ]
+   },
+   {
+    "id": "playstation",
+    "styles": [
+     "plain",
+     "colour"
+    ]
+   },
+   {
+    "id": "dreamcast",
+    "styles": [
+     "colour",
+     "plain"
+    ]
+   },
+   {
+    "id": "gamecube",
+    "styles": [
+     "colour",
+     "plain"
+    ]
+   },
+   {
+    "id": "neogeo",
+    "styles": [
+     "colour",
+     "plain"
+    ]
+   }
   ]
  },
  "groups": [
@@ -3636,7 +3686,7 @@
    "id": "sys-sgb",
    "group": "consoles",
    "name": "Super Game Boy",
-   "desc": "mGBA as a Super Game Boy, with the border and colours a game brings. Copy those Game Boy games here.",
+   "desc": "mGBA as a Super Game Boy, with the border and colors a game brings. Copy those Game Boy games here.",
    "packs": [
     "core-mgba"
    ],
@@ -4265,6 +4315,10 @@
   "core-arduous": {
    "bytes": 203536,
    "download_bytes": 73728
+  },
+  "core-arq-gba": {
+   "bytes": 1752608,
+   "download_bytes": 761856
   },
   "core-atari800": {
    "bytes": 1002721,

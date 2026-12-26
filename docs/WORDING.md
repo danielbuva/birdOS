@@ -4,8 +4,11 @@ How we write everything a person reads: screens, the menu, the website and the
 public pages. State: the guide is a proposal until the examples are agreed. The
 texts themselves are not changed yet.
 
-**The test:** say it aloud to somebody holding the handheld. If you wouldn't say
-it that way, don't write it.
+**The test:** a friend holds the handheld and asks "what does this do?". Write
+your answer. Resume game, set to the last game: "Opens your last game when you
+turn the handheld on."
+
+Nothing playful and nothing clever. A line that tries to charm reads as a riddle.
 
 ## Rules
 
@@ -35,11 +38,25 @@ it that way, don't write it.
 | START ALL IN TURN | START SLIDESHOW |
 | Somebody typed five wrong passwords, so the door is shut. | Turned off after five wrong passwords. |
 
+## American English
+
+Everything people read is in American English: color, favorite, gray, center,
+license, catalog, customize, canceled, toward. Dates put the month first:
+December 26, 2026, and DEC 26 on the handheld. This covers screens, apps,
+themes, pages, the installer, public docs and captions.
+
+Names in code, file names, saved files and settings keys stay as they are, so
+nothing saved breaks. So do names that their owners spell the British way.
+
+`python3 -B tools/american.py` lists British spellings and `--fix` rewrites
+them. A host test runs it. A name it must leave alone goes in its `NAMES`.
+
 ## Room
 
-A menu row holds 18 columns and the note under the list 30
-(`generate-launcher-menu.py` refuses more). An app's help line holds 51 letters.
-When a sentence does not fit, say less; don't clip it.
+A menu row holds 18 columns. The note under the list takes two
+lines of 30 (`generate-launcher-menu.py` refuses more). An app's help line holds 51 letters.
+When a sentence does not fit, change the layout: give it two lines or more
+room. Don't clip it or change what it says.
 
 ## Changing a text
 

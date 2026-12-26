@@ -1,9 +1,9 @@
 # Finch
 
-A theme for the menu: a small café in soft colours. Home is a counter of drinks and treats, one for each part
+A theme for the menu: a small café in soft colors. Home is a counter of drinks and treats, one for each part
 of the menu. Every other page is a menu card beside an arched window, with the treat of its part on the table.
 
-All drawings, movement and sounds are our own, made for birdOS. It is modelled on no game, brand or character.
+All drawings, movement and sounds are our own, made for birdOS. It is modeled on no game, brand or character.
 The letters are [Nunito](https://github.com/googlefonts/nunito) (SIL Open Font License).
 
 State: in the source, **on no unit**, in no build. Host runs and the emulated handheld only: the
@@ -25,7 +25,7 @@ State: in the source, **on no unit**, in no build. Host runs and the emulated ha
 | Quit | Warm milk and a moon biscuit |
 | Favorites, Collections (when on a tile) | Macarons, the biscuit jar |
 
-* Home: three to a shelf, and the D-pad goes where it points. A shelf that is not full is centred.
+* Home: three to a shelf, and the D-pad goes where it points. A shelf that is not full is centered.
 * Lists: nine rows. A name too long for its row is told whole beside the card.
 * A game with a picture has it pinned up as a photograph. **A game without one gets a cup to take away with the
   console's name on the sleeve.**
@@ -70,7 +70,7 @@ Host figures of 2026-12-24. **Nothing was timed on a handheld, and battery was n
 | --- | --- |
 | [`launcher/finch/`](../../launcher/finch) | `finch.h` draws; `assets.generated.h` is made by `tools/finch/generate-assets.py` |
 | [`tools/finch/`](../../tools/finch) | `art.py` has the drawings, then the film's tour, made-up box art and the trial variant |
-| `apps/finch/` | The package, and `look`, the colours of the in-game menu and our app screens |
+| `apps/finch/` | The package, and `look`, the colors of the in-game menu and our app screens |
 
 ```sh
 python3 -B tools/look/demo.py finch /tmp/out                    # film it on a computer

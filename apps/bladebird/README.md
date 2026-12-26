@@ -29,7 +29,7 @@ Different on purpose: nine blades instead of four, so blades far from the open o
 the right half of a short menu shows the lit row; a long lit name takes two small lines instead
 of running by.
 
-**Not there:** game clips, the in-game menu's colours (a `look` file), accented letters in the smooth font
+**Not there:** game clips, the in-game menu's colors (a `look` file), accented letters in the smooth font
 (Spanish and Portuguese use the plain menu's letters, and their tabs have no names).
 
 ## The two ways to start
@@ -55,7 +55,7 @@ tearing; the look on the real screen.
 
 This is the owner's decision (2026-12-24) and not legal advice. What remains:
 
-* **Look and layout.** The arrangement, motion and colours are recognisably Microsoft's dashboard,
+* **Look and layout.** The arrangement, motion and colors are recognizably Microsoft's dashboard,
   as was asked for. Copyright in the look, or trade dress, could be claimed.
 * **Patents.** Not searched properly. Microsoft filed on the console's interface around 2005, for
   example [US20060205517](https://patents.google.com/patent/US20060205517A1/en) (its status was not

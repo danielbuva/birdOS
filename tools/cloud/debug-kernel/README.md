@@ -49,7 +49,7 @@ while a program holds it; powers off.
 It also fills 70% of free memory twice and reads it back, listens for device events, and on exFAT
 replaces 200 saves five times each, replaces from two programs in one folder while a third reads it,
 replaces on a full card and renames by case only. It reads every save back after a remount, and
-`fsck.exfat` checks the card afterwards (`LOG.fsck`).
+`fsck.exfat` checks the card afterward (`LOG.fsck`).
 
 **Not covered:** real timing, caches and memory ordering; Wi-Fi, Bluetooth, USB, the GPU in use,
 sound playing, sleep and the second card; birdOS's own programs (the guest runs `init.c`); and the

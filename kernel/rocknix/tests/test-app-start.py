@@ -207,6 +207,8 @@ class Start(unittest.TestCase):
         self.assertTrue(env["PATH"].startswith("/run/bird/apps/clock-1/bin:"))
         self.assertNotIn("WAYLAND_DISPLAY", env)
         self.assertNotIn("LD_LIBRARY_PATH", env)
+        # The pad by printed letters: A is the right button (b1), X the top one (b3).
+        self.assertIn(",a:b1,b:b0,x:b3,y:b2,", env["SDL_GAMECONTROLLERCONFIG"])
         self.assertEqual((HOMES/"clock").stat().st_mode & 0o777, 0o700)
         self.assertTrue(Path("/storage/bird-data/MEDIA/CREATE/Clock").is_dir())
         self.assertIn("log line from", Path("/storage/bird-data/Bird/log/app-clock.log").read_text())

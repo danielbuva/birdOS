@@ -21,7 +21,7 @@ buttons as late as the core allows (`bird-pace.h`), `log` writes every message, 
 | File | What it does |
 | --- | --- |
 | `bird-play.c` | Start, loop, hold button, in-game menu, the end |
-| `play-fit.h` | Reads the settings RetroArch would get. At the first one it can't honour it becomes RetroArch, with the same arguments, before anything was opened or written |
+| `play-fit.h` | Reads the settings RetroArch would get. At the first one it can't honor it becomes RetroArch, with the same arguments, before anything was opened or written |
 | `play-core.h` | The core: loading, options (the same `.opt` files), games in a `.zip` |
 | `play-saves.h` | Battery files, states, slots, undo. It compiles the files RetroArch gets as patches (`bird-save.h`, `bird-pair.h`, `bird-handover.h`, `bird-resume.h`), so there is one save code and one set of guarantees ([saves](../../tools/save-model/README.md)) |
 | `play-screen.h` | The kernel's display calls. Two pictures, for GBA three. RetroArch's picture size, refresh rates and pacing (`bird-pace.h`) |
@@ -107,7 +107,7 @@ refreshes filmed one by one, on a game whose picture is its count:
   was late. Game Boy: none twice, none out of step (its count shows only four shades). On GBA with three pictures the camera
   sees a picture as soon as it is queued, so it can only say that none came back.
 - The first picture and the open sound chip, a slot saved and loaded by buttons, the in-game menu's panel over the game and
-  silence meanwhile, an alarm that takes the sound, the way to RetroArch, and the menu's picture afterwards: all as meant.
+  silence meanwhile, an alarm that takes the sound, the way to RetroArch, and the menu's picture afterward: all as meant.
 - Found there and mended: with a game that doesn't read the buttons, the hold button did nothing.
 
 **Trying it without installing:** [trial.sh](trial.sh) builds the program and lays it over RetroArch until a restart.
@@ -121,7 +121,7 @@ Read on 2026-12-24 for ideas. No code was taken.
 | Player | License | How it plays |
 | --- | --- | --- |
 | minarch in [NextUI](https://github.com/LoveRetro/NextUI) | PolyForm Noncommercial | Not usable in GPL code, not read closely |
-| minarch in [MinUI](https://github.com/shauninman/MinUI) | none given, so ideas only | One SDL file. Writes the battery file over the old one, then `sync()`. States without a container. Nearest-neighbour sound, waits in steps of 1 ms. The core can run on its own thread |
+| minarch in [MinUI](https://github.com/shauninman/MinUI) | none given, so ideas only | One SDL file. Writes the battery file over the old one, then `sync()`. States without a container. Nearest-neighbor sound, waits in steps of 1 ms. The core can run on its own thread |
 | [picoarch](https://github.com/shauninman/picoarch) | GPL, LGPL or MAME | SDL, the same way to save |
 | [nanoarch](https://github.com/heuripedes/nanoarch) | BSD-like | 600 lines, OpenGL and ALSA, no saves |
 | [ludo](https://github.com/libretro/ludo) | GPL-3.0 | Go and OpenGL, a desktop program |

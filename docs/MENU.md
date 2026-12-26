@@ -105,11 +105,11 @@ A second press within 400 ms opens [Recent](RECENT_GAMES.md) in its place ([a do
 - **Before the card is there** the panel opens with the buttons. Wi-Fi waits for the card, like its own row.
 - **Every look has it** without any code of its own: the box is drawn over the look's screen, and while it is open all
   other drawing goes to a copy, which is put back when it closes (the screensaver's way).
-- **A look's own colours, letters and corners:** `#define LOOK_PANEL 1` and two functions
+- **A look's own colors, letters and corners:** `#define LOOK_PANEL 1` and two functions
   ([bird-quick-style.h](../launcher/bird-quick-style.h)). Robin, Lyrebird, Condor and Waxbill have them.
 - **A panel a look draws itself:** `#define LOOK_PANEL_DRAWS 1` and `look_panel_draw`, which returns the rectangle
   to show (`LOOK_PANEL_WHEN` names when the plain one is drawn instead). Every look has its own panel except Robin,
-  Lyrebird, Condor and Waxbill, which keep the in-game menu's shape in their own colours and letters, Plumage and
+  Lyrebird, Condor and Waxbill, which keep the in-game menu's shape in their own colors and letters, Plumage and
   the looks made with its machine, which keep the plain one (below), and Phoebe,
   which is on hold. Artbook without its art pack shows the plain one. Cockatoo has big
   cards with a picture and a word each. Only the panel's rectangle goes to the screen. A language with letters of
@@ -137,7 +137,7 @@ The keys' side (`bird-fixed-controls`) is not on `main` yet, so nothing calls th
 - **With the press.** `bird-fixed-controls` says the new level before the slow volume worker has saved it, as a datagram:
   to the game's host, else to the menu. Presses that follow each other step from the level last shown.
 - **It leaves by itself** after 1.2 s. In the menu any button takes it away at once and then does what it does.
-- **A look's colours:** its quick panel's, or `LOOK_LEVEL_COLOURS` in its `look.h` (back, edge, filled, empty, sign and
+- **A look's colors:** its quick panel's, or `LOOK_LEVEL_COLOURS` in its `look.h` (back, edge, filled, empty, sign and
   number). A look that draws its own panel and names none gets a neutral dark bar.
 - **A look's own drawing**, a knob that turns: `#define LOOK_LEVEL 1` and `look_level()`
   ([bird-quick-style.h](../launcher/bird-quick-style.h)).
@@ -177,12 +177,17 @@ system does until it is told otherwise. The words are the owner's (2026-12-26).
 | Folder | Usual core | Also offered |
 | --- | --- | --- |
 | GB, GBC | gambatte | mgba |
+| GBA | mgba | arq_gba (arqGBA: much less processor time, opens mGBA's saved positions) |
 | MD, SEGACD | genesis_plus_gx | picodrive |
 | MS | gearsystem | genesis_plus_gx, picodrive |
 | GG | gearsystem | genesis_plus_gx |
 | MAME | mame2003_plus | fbneo |
 | FBNEO, CPS1, CPS2, NEOGEO | fbneo | mame2003_plus |
 | NDS | DraStic, where a person added it | DSperate, in no build yet (DSPERATE). Both play on one save |
+
+The GBA page also says what each emulator trades, under the one shown: two short lines for mGBA (one while the small player adds OPENS) and
+four for arqGBA, which the small player cannot run, only things that were measured. It drops the note about kept saves there, and nothing
+is shown under a game's AS SYSTEM.
 
 The pairs are `other_cores()` in `run-content.sh`; `generate-launcher-emulators.py` gives them their names and holds the one for DS. A core that
 isn't on the card is not shown, and a system with one core says **Only one**.
@@ -306,7 +311,7 @@ driver ignores it. Light is 16 ms at 63% power, Medium 22 ms and Strong 40 ms at
 motor's start-up time can only be felt (MS12).
 
 **Screensaver:** after a minute without a press, a random game's box art and name (with the scraper's pictures) at a
-new place every 10 seconds, or a small grey square without one. The first press only ends it. The screen still dims, 5 minutes after the
+new place every 10 seconds, or a small gray square without one. The first press only ends it. The screen still dims, 5 minutes after the
 last press instead of 1, and auto sleep counts from the same moment as before. A locked Kids menu shows the square only.
 
 **Clips:** when the highlight has rested a second on a game with its picture beside the list, the clip takes the
@@ -318,7 +323,7 @@ no video: it draws frames the [scraper](SCRAPER.md#clips) made earlier.
 A setting that is a choice belongs in the tree. The menu draws it like every other row, so
 it lines up, costs no start of a program, and A or left and right change it while the page
 stays open. The value stands between chevrons, `< 9 >`, on every setting whose value is known. Both are
-always there, because every setting goes round from its last value to its first. The line under the list says what the value does. The value shows first and
+always there, because every setting goes round from its last value to its first. The note under the list says what the value does, in one or two lines. The value shows first and
 the card is written after it. If that fails the old value comes back.
 
 On a card that was read and holds no game, the line under the list on Play, on Home and on Play's own rows, says
@@ -446,7 +451,7 @@ change on the handheld would rewrite a start-up file), and reading the card befo
 **Manage > System > Language**. English is built in. Every other language is one file the card may or may not hold,
 and left and right pass over the ones it doesn't. A on the row opens the Language screen (`bird-store languages`, the
 address `languages` of an `open-app` request), where one is also downloaded or removed; a frontend can open it the same
-way and reads the choice again afterwards. The design, the file and how to add texts are in [LANGUAGES](LANGUAGES.md).
+way and reads the choice again afterward. The design, the file and how to add texts are in [LANGUAGES](LANGUAGES.md).
 
 ## A game's page
 
@@ -456,7 +461,7 @@ down) go to the games beside it, A plays it, B or Select goes back to the list, 
 isn't known has no line.
 
 - **Every look has it** without knowing about it: like the quick panel it takes the screen while the list is drawn to a copy.
-  A look gives its colours with `LOOK_PAGE`, else they are the plain ones. Magpie uses Select to find things, so there the
+  A look gives its colors with `LOOK_PAGE`, else they are the plain ones. Magpie uses Select to find things, so there the
   page is on a click of the right stick (`LOOK_PAGE_BUTTON`).
 - **Not in Kids.** With L1, L2, R1 and R2 held, Select still locks.
 - **Time played** is the [Playtime](PLAYTIME.md) app's totals and the journal since, for the person playing. Without the app

@@ -734,6 +734,16 @@ class Chooser(unittest.TestCase):
         self.assertIn(name, wanted)
         self.assertEqual(len(wanted), 9)
         self.assertLessEqual({"manage", "quit"}, set(wanted))
+        # Home can also hold fewer or more tiles than nine.
+        self.key("t-" + name).click()
+        self.assertEqual(order(), [tile for tile in wanted if tile != name])
+        self.assertTrue(self.key("t-quit").is_disabled())
+        self.key("t-" + name).click()
+        wanted = order()
+        self.assertEqual(wanted[wanted.index("manage") - 1], name)
+        self.key("t-play").click()
+        wanted = order()
+        self.assertEqual(len(wanted), 8)
         # Rows that an older link hides stay hidden, one that is gone is skipped, and they can all come back.
         hidden = ["menu-manage-hardware", "menu-quit-sleep"]
         link = self.mine() + "&hide=menu-gone,menu-manage-hardware-tester," + ",".join(hidden) + "&to=me"
@@ -750,6 +760,33 @@ class Chooser(unittest.TestCase):
         self.page.locator("#tiles-reset").click()
         self.assertEqual(order(), usual)
         self.assertEqual(self.mine(), "#p=standard")
+
+    def test_buttons(self):
+        """A layout brings its usual style, the link carries only what differs, and the link reads back."""
+        self.open("#p=standard")
+        self.step("prefs")
+        press = lambda k: self.page.locator(f'[data-k="{k}"]').click()
+        press("c-dreamcast")
+        self.assertEqual(self.mine(), "#p=standard&buttons=dreamcast")
+        press("y-plain")
+        self.assertEqual(self.mine(), "#p=standard&buttons=dreamcast&letters=plain")
+        expect(self.page.locator("#yes-back")).to_contain_text("bottom button")
+        self.open("#make-prefs")
+        expect(self.page.locator('[data-k="y-plain"]')).to_have_attribute("aria-pressed", "true")
+        press("c-nintendo")
+        self.assertEqual(self.mine(), "#p=standard")
+
+    def test_the_handheld_is_not_selected(self):
+        self.open("#make-look")
+        styles = self.page.evaluate("""() => ["#screen", "#base [data-key=a]", "#base", "#says-text"].map(q =>
+            getComputedStyle(document.querySelector(q)).userSelect)""")
+        self.assertEqual(styles, ["none"] * 4)
+        # Held on the handheld, a selection can't start in the text beside it.
+        started = """() => document.querySelector("#make h1").dispatchEvent(new Event("selectstart", { bubbles: true, cancelable: true }))"""
+        self.page.locator("#base").dispatch_event("pointerdown")
+        self.assertFalse(self.page.evaluate(started))
+        self.page.locator("#base").dispatch_event("pointerup")
+        self.assertTrue(self.page.evaluate(started))
 
     def test_apps_and_looks_reach_the_card(self):
         self.card()

@@ -38,7 +38,7 @@ change with the next press. In a list with pictures the frame stays empty until 
 
 The first frame of a start is always whole, so at a start nobody touches the first two draw the same. They differ
 only when a press lands before applications are ready: one frame against about 21 frames of drawing
-(2026-12-24: build both, decide afterwards).
+(2026-12-24: build both, decide afterward).
 
 ## Cost
 
@@ -68,7 +68,7 @@ the quarter lines that changed are written to the screen.
 | --- | --- |
 | [`launcher/nightingale/`](../../launcher/nightingale) | The look. Everything else is the launcher ([Adding a look](../../docs/FRONTENDS.md#adding-a-look)). The clock's time zones are xmbird's |
 | `tools/nightingale/` | The generator of the figures, the moon and the letters (`--sheet out.png` shows the figures), the film's tour and card, the variant for the joint trial |
-| `apps/nightingale/` | The package, and `look`, the colours of the in-game menu and our app screens |
+| `apps/nightingale/` | The package, and `look`, the colors of the in-game menu and our app screens |
 
 ```sh
 python3 -B tools/look/demo.py nightingale /tmp/out                       # film it on a computer, invented titles

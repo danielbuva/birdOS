@@ -272,8 +272,8 @@ about half a minute, so take a few hundred frames.
 
 ## Where a driver reads back from graphics memory
 
-Our kernel maps the graphics chip's memory uncached, so one load from it waits for RAM, about
-0.2 µs, as long as 280 instructions. Counts of instructions and the model above don't show that.
+A driver that maps the graphics chip's memory uncached waits for RAM at every load from it, about
+0.25 µs, as long as 280 instructions. Counts of instructions and the model above don't show that.
 `gpu-reads.c` finds those loads while a program draws with Mesa's stand-in for the chip
 (`-Dtools=drm-shim`), and `gpu_reads.py` names them. Take away a run that only starts and stops.
 
@@ -284,9 +284,37 @@ python3 -B tools/a53/gpu_reads.py build "$out/gpu-reads.so" --headers "$qemu/inc
 python3 -B tools/a53/gpu_reads.py report "$out/run" --less "$out/start" --per 4800
 ```
 
-2026-12-26: the Vulkan driver read 6 to 39 times a draw (descriptors out of their sets), now never.
-The OpenGL ES driver reads only the indices of draws that name no range, 8 times a draw.
-[test-a53-gpu-reads.py](../../kernel/rocknix/tests/test-a53-gpu-reads.py) checks both parts.
+2026-12-26: the OpenGL ES driver (24.0.9, all uncached) reads only the indices of draws that name no
+range: 36 times a draw today, 6 with `mesa_counted`. **Look at the driver's flags first.** The Vulkan
+driver (26.3.3) reads 6 to 39 descriptors a draw, and B showed that this costs nothing: on our kernel it
+maps its own buffers cached (`PAN_KMOD_BO_FLAG_WB_MMAP`). The stand-in claims an older kernel and can't tell.
+
+### What a change of a driver will bring
+
+`gpu_reads.py price gl 6198 7.8 6169 5.8` turns counted instructions and uncached reads of a draw into time.
+The prices come from B at 1416 MHz with small draws. Every change goes into `predictions.jsonl` as a line with
+`"model": "draw"`, the counts before and after, what the price says and later what B measured. `"fitted"`
+marks those that the prices were made from: they show how well two prices describe eight changes (within
+2.8 points), not that they foretell. The lines without `measured` are the first real test.
+`variants.py` leaves all of them out of the cycle model's usual error.
+
+| What | Price | Where from |
+| --- | --- | --- |
+| An instruction, OpenGL ES 24.0.9 | 1.5 ns | B, fitted |
+| An instruction, Vulkan 26.3.3 | 1.1 ns | B, fitted |
+| An uncached load of up to 16 bytes | 0.25 µs | B, fitted, and 0.26 µs from reading long index lists |
+| A graphics job that others wait for, however small | about 0.08 ms of the graphics chip | B, Vulkan, one job or three before each draw against none |
+
+What didn't pay, so nobody tries it again without a new reason:
+
+- Fewer reads from the Vulkan driver's own buffers: cached already, see above.
+- One small graphics job before a draw instead of three: 5% of 0.12 ms. The waiting costs, not the work. Only
+  fewer jobs help.
+- Fewer threads for such a job: 1 to 2% with short index lists.
+- Copying a shader before every round of the compiler's passes, or skipping repeated matches of
+  commutative operations: no gain in compile time.
+
+[test-a53-gpu-reads.py](../../kernel/rocknix/tests/test-a53-gpu-reads.py) checks the counting and the prices.
 
 ## Trying many forms of one function
 

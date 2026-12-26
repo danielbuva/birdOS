@@ -91,7 +91,7 @@ driver, after the list in [mesa-start.txt](mesa-start.txt). See
 ([measured on A](../../docs/UPSTREAM_FIXES.md#measure-before-deciding)).
 [mesa-upload.patch](mesa-upload.patch) is in no build: a program's picture goes to the GPU
 [without a copy](../../docs/MESA_UPLOAD.md).
-[mesa-counted.mk](mesa-counted.mk), [mesa-half.patch](mesa-half.patch) and `mesa-counts.tar.xz` are off, in no build:
+[mesa-counted.mk](mesa-counted.mk), [mesa-half.patch](mesa-half.patch), [mesa-index.patch](mesa-index.patch) and `mesa-counts.tar.xz` are off, in no build:
 the driver [built from counts of real drawing](../../docs/MESA_COUNTED.md), `mesa_counted` in compose.sh.
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
@@ -119,7 +119,7 @@ failure handling and recovery all require integration before installation.
 
 After base, use `tools/system/build.sh fetch-cores gambatte` then
 `tools/system/build.sh cores gambatte`. Omit the ID for the complete
-catalogue or pass several IDs. Each row of cores.lock pins a tarball
+catalog or pass several IDs. Each row of cores.lock pins a tarball
 digest, core, patch package, relative source directory, repository and
 revision. The dot rows select the main sources. Additional rows populate
 only the gitlinks needed for the selected builds.
@@ -329,7 +329,7 @@ In 7.0.11 the USB health path used bit 5 as an address, reading power-on
 status at 0x20. Battery health missed combined faults and its read-modify-write
 could acknowledge unrelated events. Both drivers read 0x08 without
 acknowledging it. Read the input limit live.
-The standard [charge_behaviour](https://github.com/torvalds/linux/blob/master/Documentation/ABI/testing/sysfs-class-power#L471-L484)
+The standard [charge_behavior](https://github.com/torvalds/linux/blob/master/Documentation/ABI/testing/sysfs-class-power#L471-L484)
 attribute exposes the live enable bit (0x19 bit 1) as auto or inhibit-charge.
 This separates the requested mode from the direction reported by status.
 Encode and decode the poweroff threshold in bits 6–4 of 0x24 and reject
@@ -545,7 +545,7 @@ Presses report on their first edge and only releases wait 5 ms. Linux
 input-core owns the stick interval, including pause at zero. The reasons,
 guest timings and device checks are in [input latency](../../docs/INPUT_LATENCY.md).
 Keep the memless FF callback atomic. The worker alone starts PWM.
-Block new effects before cancelling work and never pass the managed
+Block new effects before canceling work and never pass the managed
 pad as private storage to FF, which frees that argument on teardown.
 
 The v1 manifest still carries `linux/rocknix-singleadc-joypad.c`.
@@ -793,7 +793,7 @@ Reconcile the enable bit only on divergence. Preserve the previous
 decision at 69% for a saved 70% ceiling. Never enable on a failed
 control read or unhealthy supplies. Older kernels retain the status
 interface. A retained local service can use the new control as well.
-On H700 the MUSB gadget forwards its power request to the generic USB
+On H700 the MUSB gadget forward its power request to the generic USB
 PHY, which has no AXP717 setter. The limiter checks the live PMIC
 ceiling on its powered tick. It bounds a configured 500 mA birdlink
 even with a DCP label or a later increase. It defers restoration during
@@ -833,7 +833,7 @@ back to green. It is steady, as on the Game Boy Advance SP. Until the charging
 thread of 2026-12-24 it flashed red three times every 40 s at 41% and below.
 
 `bird-powerstate` writes no LED while `/run/bird/standby.state` exists, so
-standby can't save a colour that changed under it. The next battery check after
+standby can't save a color that changed under it. The next battery check after
 a wake corrects the light, up to 40 s later on battery.
 
 At power-on the loader lights it. The source of both loaders now drives the
@@ -861,7 +861,7 @@ This is scheduling work, not a measured battery saving.
   a start, or a replug, that finds 100 mA with a healthy cable waits ten
   seconds and sets 500 mA, never more, if a host is configured, or if there is
   none and the chip detects a charger. The label is still not proof: an
-  ordinary port wrongly labelled a charger would be asked for 500 mA.
+  ordinary port wrongly labeled a charger would be asked for 500 mA.
 
   | On the cable | `usb_type` ([driver](https://github.com/torvalds/linux/blob/master/drivers/power/supply/axp20x_usb_power.c)) | Data link | Input after |
   | --- | --- | --- | --- |
@@ -1063,7 +1063,7 @@ profiles. Keep these trees separate from the real DATA partition.
 [trial.py](trial.py) pauses the launcher and the installed audio, input and
 power services, gives the new system its own cgroup, mount, PID, UTS, IPC and
 network namespaces, and restores every changed knob, sysctl, mixer and
-service afterwards. [trial-early.sh](trial-early.sh) takes the place of
+service afterward. [trial-early.sh](trial-early.sh) takes the place of
 initramfs `/init` and sources the release's real mount-storage.sh. Mount
 namespaces share devtmpfs inodes. Use a private tmpfs and recreate only
 the device nodes a trial uses so udev cannot change installed permissions.
@@ -1376,7 +1376,7 @@ OpenBOR opens one selected PAK before SDL. The engine's independent
 asset seeks use the open descriptor through procfs. Only the original
 basename reaches title and save code. Reject stems over 246 bytes rather
 than truncating a controls filename. Never clean or populate Paks or
-fall back to a second catalogue. Keep per-title settings or link missing
+fall back to a second catalog. Keep per-title settings or link missing
 ones to the seeded master. The game owns its keyboard helper and drops
 the old one-second exit delay. Both provider builds link the engine to
 `check-openbor.c` and run it in a disposable profile.
@@ -1672,7 +1672,7 @@ on boot, new processes at idle or changes to installed trust.
   [Languages](../../docs/LANGUAGES.md#in-games).
   KOReader also derives keyboard and font defaults from its preference.
   PPSSPP's GetPSPLanguage uses sLanguageIni when GameLanguage is auto.
-  RetroArch forwards user_language to RETRO_ENVIRONMENT_GET_LANGUAGE.
+  RetroArch forward user_language to RETRO_ENVIRONMENT_GET_LANGUAGE.
   Trace these consumers before separating UI defaults from emulated state.
 
 See the [reader measurements](../a53/README.md#prepared-language-catalogs).
@@ -2150,7 +2150,7 @@ SDK recipe. The H700 kernel still requires its own trusted signature.
 The boot and restored-update guests use no external network. Check
 a keyless start and a throwaway owner key, USB DHCP service and SSH over
 a private veth pair, degraded Wi-Fi without a radio, teardown with an
-unbound SDIO fixture and SFTP afterwards. An unmanaged gadget must stay
+unbound SDIO fixture and SFTP afterward. An unmanaged gadget must stay
 outside NetworkManager. Require no failed units. This tests neither a USB
 controller nor radio association, country selection, DHCP on a physical
 link, DNS, time synchronization or actual file durability on the card.

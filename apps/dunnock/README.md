@@ -43,7 +43,7 @@ By the [measured rate](../../docs/FRONTENDS.md#size-is-the-start-time) that is a
 | --- | --- |
 | [`launcher/dunnock/`](../../launcher/dunnock) | The look. Everything else is the launcher ([Adding a look](../../docs/FRONTENDS.md#adding-a-look)) |
 | `tools/dunnock/` | The film's tour and its card with invented games and pictures |
-| `apps/dunnock/` | The package, and `look`, the same colours for the in-game menu and our app screens |
+| `apps/dunnock/` | The package, and `look`, the same colors for the in-game menu and our app screens |
 
 ```sh
 python3 -B tools/look/demo.py dunnock /tmp/out        # film the real menu on a computer (needs Pillow)

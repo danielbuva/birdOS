@@ -6,7 +6,7 @@ unit. Chosen in the [Game picture app](../apps/picture/README.md).
 
 | Choice | Looks |
 | --- | --- |
-| Frame | **Slate**, a dark grey frame. **Shell**, a frame in a colour for that kind of machine. **Glow**, a soft light around the picture |
+| Frame | **Slate**, a dark gray frame. **Shell**, a frame in a color for that kind of machine. **Glow**, a soft light around the picture |
 | Effect | **Scanlines**, a dark line at the foot of each of the game's rows. **LCD grid**, a fine line around each of its pixels |
 
 Every look is drawn by [our own code](../tools/system/bird-frame.h) from numbers

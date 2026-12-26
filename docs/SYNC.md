@@ -226,7 +226,7 @@ For Syncthing: a sync with a phone on the same Wi-Fi and with one elsewhere, the
 process is left after the app, after a game and after Wi-Fi off.
 
 1. Time from A on the row to the first screen, and the memory of Python with it. Both are unmeasured.
-2. First sync, sync with nothing to do, and one after a game: seconds, and that Wi-Fi is off afterwards.
+2. First sync, sync with nothing to do, and one after a game: seconds, and that Wi-Fi is off afterward.
 3. Start a game while the after-game sync runs: the game must not start later than without it.
 4. Pull the power during a sync, ten times. Every save is the old or the new one, and "Older saves" has the old one.
 5. Get a disc game of 500 MB or more, stop it with B, go on.

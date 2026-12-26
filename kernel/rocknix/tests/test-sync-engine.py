@@ -306,7 +306,7 @@ class Choices(Base):
         """In a store Game.srm is the usual emulator's. If a build makes another one the
         usual, stores and agreed.json need a step that renames first (docs/SYNC.md)."""
         self.assertEqual({folder: ROUTES[folder][0] for folder in MORE}, {
-            "GB": "gambatte", "GBC": "gambatte", "MD": "genesis_plus_gx", "SEGACD": "genesis_plus_gx",
+            "GB": "gambatte", "GBA": "mgba", "GBC": "gambatte", "MD": "genesis_plus_gx", "SEGACD": "genesis_plus_gx",
             "MS": "gearsystem", "GG": "gearsystem", "MAME": "mame2003_plus", "FBNEO": "fbneo", "CPS1": "fbneo",
             "CPS2": "fbneo", "NEOGEO": "fbneo"})
 

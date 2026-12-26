@@ -3,7 +3,7 @@
 An optional [app](APPS.md) that shows and controls a game running on a PC in the same network. The PC runs
 [Sunshine](https://github.com/LizardByte/Sunshine), which is free. Delay from button to picture is the measure of everything here.
 
-## State, 23 December 2026
+## State, December 23, 2026
 
 | Part | State |
 | --- | --- |
@@ -46,7 +46,7 @@ It also waits for the app format on the unit and for `bird-phone online` ([Wi-Fi
 The Qt client is the better program out of the box and the reference for the KMS path. Here it would cost a toolkit of tens of
 megabytes for screens that we replace anyway.
 
-**What others ship** (source, read 23 December 2026):
+**What others ship** (source, read December 23, 2026):
 
 | | Client | On the H700 |
 | --- | --- | --- |
@@ -110,7 +110,7 @@ its averages in `Bird/log/app-moonlight.log`.
 - **M5 Sound.** Gaps in ten minutes, and sound against picture in the same film as M3. If 30 ms crackles, raise it.
 - **M6 The warnings.** Walk away from the router: weak Wi-Fi is said, and goes away on the way back. No warning in ten good minutes.
 - **M7 Lid closed for a minute** during a stream. Expected: the connection ended, and A continues.
-- **M8 The decoder** (needs a kernel with it): M2 and M3 again, H.264 and HEVC. No streaks, right colours. Then cool-down and battery over half an hour against the processor.
+- **M8 The decoder** (needs a kernel with it): M2 and M3 again, H.264 and HEVC. No streaks, right colors. Then cool-down and battery over half an hour against the processor.
 - **M9 Memory** of both programs in play, and that all of it is back at the menu.
 
 ## Limits

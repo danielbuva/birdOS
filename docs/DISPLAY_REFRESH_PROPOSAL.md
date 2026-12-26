@@ -224,7 +224,7 @@ running, and I could not check whether these registers are double-buffered),
 and how long the retime takes against `panel_rates=0`.
 
 **Exact pacing, later.** One mode could serve every rate: keep the totals
-and alternate the vertical total between two neighbouring values each frame
+and alternate the vertical total between two neighboring values each frame
 from a phase counter in the vblank interrupt (GBA averages 535.44 lines,
 50 Hz 639.61), with a CRTC property for the target rate that the driver
 resets when the DRM master drops. It needs the same register writes, so it
@@ -234,7 +234,7 @@ waits for the retime result.
 
 - *Sound.* RetroArch sets the audio input rate after the video driver has set
   its mode (`drivers_init`), so it follows the record. A core that changes its
-  rate reinitialises the drivers and goes the same way.
+  rate reinitializes the drivers and goes the same way.
 - *Sleep and dimming.* Standby and dimming turn the backlight off or down and
   never change the mode. A system suspend restores the mode with a full mode
   set. The pixel clock is the same at every record, so power should be too.
@@ -264,7 +264,7 @@ the mode list shows the extra 720 × 480 modes; launch and return time against
 and ends; the panel never goes dark; the pixel clock, worked out
 from the measured refresh and the totals, stays 26 MHz (52 for a doubled record) (our kernel has no debugfs
 for `clk_summary`); no torn or rolled frame at the switch, and no tearing,
-rolling, colour shift or edge artefacts after it; vblank intervals steady over
+rolling, color shift or edge artifacts after it; vblank intervals steady over
 ten minutes; the 50 Hz records light at all; the menu back at 60 Hz every
 time, also after the exit chord, a killed RetroArch and standby; sound with no
 crackle; battery draw against today.

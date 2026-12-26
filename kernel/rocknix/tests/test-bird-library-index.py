@@ -240,6 +240,16 @@ class IndexerTests(unittest.TestCase):
         run_index(str(self.card))
         self.assertEqual(listed(), [])
 
+    def test_ds_games_of_one_name_in_folders_of_other_names(self) -> None:
+        touch(self.card / "Bird/library/keep-layout")
+        for name, content in (("NDS/Pair.nds", b"one"), ("ds/More/Pair.nds", b"two"), ("nintendo ds/Alone.nds", b"x")):
+            touch(self.card / "ROMS" / name)
+            (self.card / "ROMS" / name).write_bytes(content)
+        run_index(str(self.card))
+        names = self.card / "Bird/library/same-name/NDS"
+        self.assertEqual({p.name: p.read_text() for p in names.iterdir()},
+                         {"Pair.dsv": "NDS/Pair.nds\nds/More/Pair.nds\n"})
+
     def test_first_file_of_a_disc_list(self) -> None:
         """As the emulators and bird-owner.h read it."""
         folder = self.card / "discs"
@@ -643,6 +653,52 @@ index["main"](["--no-normalize", str(card)])
         touch(self.card / "Bird/library/keep-layout")
         run_index(str(self.card))
         self.assertTrue((self.card / "ROMS/megadrive/Sonic.md").exists())
+
+    def test_keep_layout_lists_other_folder_names_where_they_lie(self) -> None:
+        touch(self.card / "Bird/library/keep-layout")
+        for name in ("MD/Sonic.md", "megadrive/Sonic.md", "megadrive/Shelf/Streets.md", "genesis/Ristar.md",
+                     "genesis/Shelf/Streets.md", "SNES/Zelda.sfc", "arcade/pacman.zip", "weird/a.md"):
+            touch(self.card / "ROMS" / name)
+        run_index(str(self.card))
+        inventory = (self.card / "Bird/library/inventory.tsv").read_text()
+        for path in ("MD/Sonic.md",
+                     "MD/.as/genesis/Ristar.md", "SNES/Zelda.sfc", "FBNEO/.as/arcade/pacman.zip"):
+            self.assertIn(path, inventory)
+        # The same name again is left out and said, never listed twice over one save.
+        self.assertNotIn(".as/megadrive/Sonic.md", inventory)
+        report = (self.card / "Bird/library/report.txt").read_text()
+        self.assertIn("ROMS/megadrive/Sonic.md (also in ROMS/MD)", report)
+        self.assertIn("ROMS/megadrive/Shelf/Streets.md (also in ROMS/genesis)", report)
+        self.assertTrue((self.card / "ROMS/megadrive/Sonic.md").exists())
+        self.assertFalse((self.card / "ROMS/MD/.as").exists())   # mounts are made on the handheld only
+        # Unchanged folders are not listed again, and a removed one leaves the list.
+        self.assertIn("catalog=unchanged", run_index(str(self.card)))
+        shutil.rmtree(self.card / "ROMS/genesis")
+        run_index(str(self.card))
+        self.assertNotIn("Ristar", (self.card / "Bird/library/inventory.tsv").read_text())
+
+    def test_report_names_shown_folders_a_game_cannot_save_into(self) -> None:
+        touch(self.card / "Bird/library/keep-layout")
+        for name in ("amiga1200/Game.adf", "msxturbor/Game.dsk", "genesis/Ristar.md", "amiga/Own.adf"):
+            touch(self.card / "ROMS" / name)
+        run_index(str(self.card))
+        report = (self.card / "Bird/library/report.txt").read_text()
+        self.assertIn("ROMS/amiga1200 -> ROMS/AMIGA", report)
+        self.assertIn("ROMS/msxturbor -> ROMS/MSX", report)
+        self.assertNotIn("ROMS/genesis ->", report)
+        self.assertNotIn("ROMS/amiga ->", report)
+
+    def test_a_favorite_in_another_folder_name_follows_its_rename(self) -> None:
+        touch(self.card / "Bird/library/keep-layout")
+        (self.card / "ROMS/megadrive").mkdir(parents=True)
+        (self.card / "ROMS/megadrive/Sonic.md").write_bytes(b"a game")
+        favorites = self.card / "Bird/state/favorites.txt"
+        favorites.parent.mkdir(parents=True, exist_ok=True)
+        favorites.write_bytes(b"/storage/roms/MD/.as/megadrive/Sonic.md\n")
+        run_index(str(self.card))
+        (self.card / "ROMS/megadrive/Sonic.md").rename(self.card / "ROMS/megadrive/Sonic (USA).md")
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_text(), "/storage/roms/MD/.as/megadrive/Sonic (USA).md\n")
 
     def test_empty_card_gets_folders_and_empty_catalogue(self) -> None:
         self.card.mkdir()

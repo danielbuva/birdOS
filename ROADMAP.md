@@ -2,9 +2,9 @@
 
 birdOS is a console operating system for one handheld, the Anbernic
 RG34XX-SP. It treats the loader, Linux, the menu, games, music, video and
-reading as one product. The goal is the fastest possible console: every
-press answered at once, then less memory, longer battery life and less
-storage, in that order.
+reading as one product. The goal is the fastest possible console, one that
+responds to every press right away. After speed come using less memory, longer
+battery life and using less storage, in that order.
 
 There is no public image yet. The first three parts below are sorted by how far
 each thing has got. "Build 20" is what our development handhelds run now.
@@ -36,11 +36,11 @@ are on the handhelds, but most have not been opened there.
 
 - **Home and lists:** your own Home tiles, favorites, collections, a random game,
   search, recent games and pictures of games in the lists.
-- **The quiet extras:** menu sounds, music, a screensaver, game clips, dimming.
+- **Small extras:** menu sounds, music, a screensaver, game clips, dimming.
 - **Kid and kiosk lock.**
 - **A core and a power mode** for each system or game.
 - **Themes and apps**, among them play history with a year in review, night light
-  and screen colours, and bezels and screen filters.
+  and screen colors, and bezels and screen filters.
 - **A picture of your own** behind the menu from the start.
 - **The menu in Spanish and Brazilian Portuguese.**
 - **More systems:** Atari ST, Atari 8-bit, Sharp X68000, ZX81, Odyssey 2,
@@ -62,7 +62,7 @@ are on the handhelds, but most have not been opened there.
 - **A quick panel** on Menu from anywhere in the menu.
 - **Carry on where you left off** after holding Power in a game, or start in your
   last game every time.
-- **Saves that move** when you change a game's emulator.
+- **Your saves come with you** when you change a game's emulator.
 - **Translations and hacks** as games of their own.
 - **Add or delete big emulators** on the console.
 - **32-bit ports as an option**, so a card without them is smaller.
@@ -76,8 +76,8 @@ are on the handhelds, but most have not been opened there.
   from your computer.
 - **Faster starts and returns**, smoother games and longer battery life.
 - **Recovery** that repairs a damaged system without touching your saves.
-- **Your build, your way.** A [configurator](configurator/README.md) on the
-  release page, where you pick what goes on your card.
+- **Choose what goes on your card** with a
+  [configurator](configurator/README.md) on the release page.
 - **A public release** once updates, recovery and other units and cards are
   qualified.
 
