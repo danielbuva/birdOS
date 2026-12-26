@@ -35,12 +35,17 @@ Deep sleep and `bird-fixed-controls` are still only read here, not run.
 
 ## The idle menu
 
-`light.blood` has the menu's own clock: it dims after a minute, asks for sleep after the chosen wait, and runs on behind a shut
-lid. `light-replay.py` puts the real menu loop and the model through the same presses, volume keys, sleeps and cables: 900 of
-900 random runs agree (2026-12-26, on a PC), and each of three rules taken out of the real menu is noticed. No fault found: the
-brightness always comes back, and a menu that slept past its deadline gets a whole wait again after the wake. Left out: the
-screensaver and a press in the microseconds while `bird-standby` reads the brightness, which could
-bring back the dimmed level until the next brightness key.
+`light.blood` has the menu's own clock: after a minute it dims or shows the screensaver, which dims four minutes later, and it asks for
+sleep after the chosen wait. It runs on behind a shut lid. `light-replay.py` puts the real menu loop and the model through the same
+presses, volume keys, sleeps, cables and open panels: 1,200 of 1,200 random runs agree (2026-12-26, on a PC).
+
+| Found | State |
+| --- | --- |
+| A menu left with the Menu button's panel or a game's page open dimmed but never slept by itself, until the battery was empty | Fixed, `menu-dim-host.c` |
+| Behind a panel or a screensaver, brightness set with the volume keys did not count as somebody being there: sleep could follow seconds later | Fixed with it |
+
+The brightness always comes back, and a menu that slept past its deadline gets a whole wait again after the wake. Left out: a press
+in the microseconds while `bird-standby` reads the brightness, which could bring back the dimmed level until the next brightness key.
 
 ## The empty battery, off
 
