@@ -128,6 +128,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/mgba-settle.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-arrive.patch" -p1 --fuzz=0
             light mgba-thumb
+            light mgba-arm
             recipe_patch "$recipe/mgba-fast.patch" -p1 --fuzz=0
             light mgba-stall
             recipe_patch "$recipe/mgba-small-save.patch" -p1 --fuzz=0
