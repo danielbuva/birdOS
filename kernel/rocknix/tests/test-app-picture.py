@@ -153,6 +153,22 @@ class Picture(unittest.TestCase):
         self.assertIn("audio.volume=40", self.config.read_text())
         self.assertIn("snes.ratio=full", self.config.read_text())
 
+    def test_game_names_only_belong_to_the_open_list(self):
+        folder = self.top / "roms/GB"
+        for n in range(140):
+            (folder / f"Example-{n:03}.gb").touch()
+        app = self.start()
+        for name in ("down", "a", "up", "a"):
+            app.press(name)
+        games = app.pixels()
+        app.press("b")
+        (folder / "Another.gb").touch()
+        app.press("a")
+        self.assertNotEqual(app.pixels(), games)
+        for _ in range(3):
+            app.press("b")
+        self.assertEqual(app.end(), 0)
+
     def test_files_it_must_not_touch(self):
         other = self.top / "other"
         other.write_text(USUAL)

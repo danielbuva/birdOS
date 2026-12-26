@@ -373,6 +373,14 @@ static int by_name(const void *a, const void *b)
     return strcasecmp(*(char *const *)a, *(char *const *)b);
 }
 
+static void free_games(void)
+{
+    while (game_count)
+        free(games[--game_count]);
+    free(games);
+    games = NULL;
+}
+
 /* Files in the system's folder that can be a game. */
 static void read_games(void)
 {
@@ -382,8 +390,7 @@ static void read_games(void)
     bool cue = false;
     struct dirent *e;
     DIR *dir;
-    while (game_count)
-        free(games[--game_count]);
+    size_t capacity = 0;
     snprintf(path, sizeof(path), "%s/%s", folder_of, all[shown[open_row - 1]].folder);
     if (!(dir = opendir(path)))
         return;
@@ -391,12 +398,18 @@ static void read_games(void)
         bool skip = e->d_name[0] == '.' || e->d_type == DT_DIR || strchr(e->d_name, '\n');
         for (int i = 0; !skip && i < (int)(sizeof(other) / sizeof(*other)); i++)
             skip = ends(e->d_name, other[i]);
-        char **more = skip ? NULL : realloc(games, (game_count + 1) * sizeof(*games));
-        if (!more)
+        if (skip)
             continue;
-        games = more;
-        if ((games[game_count] = strdup(e->d_name)))
-            game_count++;
+        if ((size_t)game_count == capacity) {
+            capacity = capacity ? 2 * capacity : 64;
+            games = realloc(games, capacity * sizeof(*games));
+            if (!games)
+                exit(1);
+        }
+        games[game_count] = strdup(e->d_name);
+        if (!games[game_count])
+            exit(1);
+        game_count++;
         cue |= ends(e->d_name, ".cue");
     }
     closedir(dir);
@@ -573,8 +586,13 @@ static bool press(struct kit_event e)
     if (e.code == KIT_B) {
         if (at == SYSTEMS)
             return false;
+        bool leaving_games = at == GAMES;
         at = at == GAME ? GAMES : at == GAMES ? PAGE : SYSTEMS;
         draw("");
+        if (leaving_games) {
+            kit_show();
+            free_games();
+        }
     } else if (at == SYSTEMS && e.code == KIT_A) {
         open_row = list.selected;
         /* All systems have no games of their own. */
