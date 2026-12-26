@@ -89,13 +89,13 @@ driver, after the list in [mesa-start.txt](mesa-start.txt). See
 [laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).
 [mesa-mapped-bo.patch](mesa-mapped-bo.patch) keeps a buffer mapped while it waits to be used again
 ([measured on A](../../docs/UPSTREAM_FIXES.md#measure-before-deciding)).
-[mesa-upload.patch](mesa-upload.patch) is in no build: a program's picture goes to the GPU
+[mesa-upload.patch](mesa-upload.patch) comes with the next set: a program's picture goes to the GPU
 [without a copy](../../docs/MESA_UPLOAD.md).
-[mesa-counted.mk](mesa-counted.mk), [mesa-half.patch](mesa-half.patch), [mesa-index.patch](mesa-index.patch) and `mesa-counts.tar.xz` are off, in no build:
+[mesa-counted.mk](mesa-counted.mk), [mesa-half.patch](mesa-half.patch), [mesa-index.patch](mesa-index.patch) and `mesa-counts.tar.xz` are on for the build after 22:
 the driver [built from counts of real drawing](../../docs/MESA_COUNTED.md), `mesa_counted` in compose.sh.
-[mesa-few-builtins.patch](mesa-few-builtins.patch), [mesa-few-configs.patch](mesa-few-configs.patch) and [mesa-few-steps.patch](mesa-few-steps.patch) are off too, in no build:
+[mesa-few-builtins.patch](mesa-few-builtins.patch), [mesa-few-configs.patch](mesa-few-configs.patch) and [mesa-few-steps.patch](mesa-few-steps.patch) are on too:
 less work before [the first new shader and the first window](../../docs/MESA_FIRST.md), `mesa_few` in compose.sh.
-[mesa-ready.patch](mesa-ready.patch) is off too: the driver can read programs that were [compiled with the build](../../docs/MESA_FIRST.md#compiled-with-the-build),
+[mesa-ready.patch](mesa-ready.patch) is on too: the driver can read programs that were [compiled with the build](../../docs/MESA_FIRST.md#compiled-with-the-build),
 `mesa_ready` in compose.sh. [n64-programs](n64-programs) lists those of Nintendo 64 games.
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
@@ -522,6 +522,12 @@ backlight's PWM driver. Asking for a clock's rate can wait, and waiting inside a
 spinlock leaves the processor's counters wrong until the program's next sleep:
 [what it did](../../docs/CRASH_LOG.md#the-brightness-lock). [check-pwm-lock.sh](../device/check-pwm-lock.sh)
 provokes it on a handheld.
+
+### A restart that comes back
+
+[restart-sure.patch](restart-sure.patch): Linux starts the watchdog's count again and restarts the
+chip itself. The loader's way could leave the handheld dark
+([what it did](../../docs/POWER_OFF.md#ranked-what-is-left)). From build 23 on, not tried on a handheld yet.
 
 ### The idle graphics clock
 
