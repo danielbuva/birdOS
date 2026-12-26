@@ -14,6 +14,12 @@ sh tools/look/build.sh amber /tmp/amber            # both programs
 python3 -B tools/amber/demo.py /tmp/film           # the film: one game has box art, one a long name
 ```
 
+## Buttons
+
+On Home the four directions walk the grid. Select shows Home as a list, as every
+other page is, and back; the choice stays after a game and a restart. Everywhere
+else every button does what it does in the plain menu.
+
 ## What is theirs and what is ours
 
 Read on 2026-12-24: the license files of [MustardOS/internal](https://github.com/MustardOS/internal)
