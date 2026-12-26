@@ -378,10 +378,14 @@ resume_back() {
 	for file in "$save"/*.srm; do
 		[ -z "$copy" ] || [ ! -e "$file" ] || cmp -s "$file" "$copy/${file##*/}" || copy=
 	done
-	for file in ${copy:+"$copy.resume"/*}; do
-		[ ! -e "$file" ] || mv "$file" "$state/" || return 1
+	# Copies, put in place whole: a cut can lose a file that is only renamed on exFAT.
+	# The state itself comes last, as a state that is there counts as newer.
+	for file in ${copy:+"$copy.resume"/*.auto?* "$copy.resume"/*.auto}; do
+		[ ! -e "$file" ] || { cp -p "$file" "$state/.bird-link" && sync &&
+			mv -f "$state/.bird-link" "$state/${file##*/}" && sync; } || return 1
 	done
-	sync
+	rm -f "$state/.bird-link"
+	[ -z "$copy" ] || rm -rf "$copy.resume"
 	rm -f "$RESUME"
 }
 

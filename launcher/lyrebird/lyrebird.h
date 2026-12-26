@@ -1124,7 +1124,7 @@ static void lb_status(void) {
     }
     text[length] = 0;
     int number = length ? lb_width(&lb_small, text) : 0;
-    int marks = !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+    int marks = bar_marks_wide();
     if (!number && !marks) return;
     int x = 704 - number - (number && marks ? 6 : 0) - marks;
     lb_round(x - 14, 12, 704 - x + 22, 26, 12, lb_paper(), 200U);

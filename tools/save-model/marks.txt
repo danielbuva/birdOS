@@ -86,7 +86,7 @@ b2034a780a184935  tools/system/bird-save-queue.h:write_save
 882d31ebd4c58b4f  tools/system/bird-save-queue.h:newest_claim
 bb041dc810b63453  tools/system/bird-save-queue.h:requeue_failed
 26dcbb23ccaac0cc  tools/system/bird-save-queue.h:nobody_plays
-141e4c5c92813806  tools/system/bird-save-queue.h:drain_saves
+c421b18996050b35  tools/system/bird-save-queue.h:drain_saves
 8f53465b9f48b4d6  tools/system/bird-handover.patch
 d0f5196264a5c69f  tools/system/ext4-closed-list.patch
 9c936ded74cf019f  tools/system/bird-run.h:drop_claim

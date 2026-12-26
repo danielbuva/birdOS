@@ -21,3 +21,5 @@
 #define LOOK_TOAST_BEGIN cr_into(saver_hold, CW, CW, CH)
 #define LOOK_TOAST_NAME cr_name
 #define LOOK_TOAST_WORDS(words, out, size) cr_case(words, out, size, 1)
+#define LOOK_LEVEL_COLOURS 0xffffffU, 0x14141cU, 0x0066b0U, 0xd5d1c9U, 0x14141cU
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

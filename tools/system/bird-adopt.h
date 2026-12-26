@@ -181,8 +181,9 @@ static bool same_bytes(int a, const char *path)
         return false;
     while ((n = pread(a, x, sizeof(x), at)) > 0 && pread(b, y, sizeof(y), at) == n && !memcmp(x, y, n))
         at += n;
+    bool same = !n && !pread(b, y, 1, at);      /* the other may go on */
     close(b);
-    return !n;
+    return same;
 }
 
 /* Set in the process that copies old saves aside (bird-owner.h), which works beside

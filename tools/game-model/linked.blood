@@ -37,7 +37,7 @@ pub struct T {
 }
 
 @derive(Eq, Ord, Hash, Copy)
-pub enum D { Alone, Ends, EndsSaved, Writes, Refuses, Retries, LinkOwn, LinkGuest, Saves, LinkEnds, PowerCut, SupervisorDies, Change }
+pub enum D { Alone, Ends, EndsSaved, Writes, Refuses, Retries, LinkOwn, LinkGuest, Saves, LinkEnds, PowerCut, CutAgain, SupervisorDies, Change }
 
 @derive(Copy)
 pub struct Linked {
@@ -51,7 +51,12 @@ pub struct Linked {
     pub puts_aside: bool = true,
     /// Each player has a record and copies of their own.
     pub apart: bool = true,
+    /// A link doesn't start while a resume point still has to go back.
+    pub looks: bool = true,
 }
+
+/// One is aside that belongs back.
+pub fn owed(s: T) -> bool { s.aside > s.save && s.save == s.then && s.resume == 0u8 && s.whose == s.who }
 
 pub fn max(a: u8, b: u8) -> u8 { if a > b { a } else { b } }
 
@@ -97,6 +102,7 @@ impl verify.Named<D> for Linked {
             D.Saves => "the linked game saves, a trade maybe",
             D.LinkEnds => "the linked game ends",
             D.PowerCut => "the power goes",
+            D.CutAgain => "the power goes, and what is aside can't go back yet (another cut, a card that refuses)",
             D.Change => "the other player is chosen",
             D.SupervisorDies => "the supervisor dies in the linked game",
         }
@@ -114,7 +120,7 @@ impl verify.Model<T, D> for Linked {
         if s.bad != 0u8 { return }
         if s.at == 0u8 && s.turns < 5u8 {
             out.push(D.Alone)
-            if !m.waits || s.claim == 0u8 { out.push(D.LinkOwn) }
+            if (!m.waits || s.claim == 0u8) && !(m.looks && owed(s)) { out.push(D.LinkOwn) }
             out.push(D.LinkGuest)
         }
         if s.at == 1u8 {
@@ -131,7 +137,10 @@ impl verify.Model<T, D> for Linked {
             out.push(D.LinkEnds)
             out.push(D.SupervisorDies)
         }
-        if s.turns < 5u8 { out.push(D.PowerCut) }
+        if s.turns < 5u8 {
+            out.push(D.PowerCut)
+            out.push(D.CutAgain)
+        }
         // Never while a save is only in memory (tools/save-model/players.py has the change itself).
         if s.at == 0u8 && s.claim == 0u8 && s.turns < 5u8 { out.push(D.Change) }
     }
@@ -162,7 +171,8 @@ impl verify.Model<T, D> for Linked {
                 t.turns = s.turns + 1u8
                 // Without the last progress: what is saved now stands beside it.
                 if s.claim != 0u8 { t.bad = 2u8 }
-                if t.aside != 0u8 && (t.whose != t.who || t.save == t.then && t.aside > t.save) { t.bad = 4u8 }
+                // One made since is newer, and stays instead.
+                if t.aside != 0u8 && t.resume == 0u8 && (t.whose != t.who || t.save == t.then && t.aside > t.save) { t.bad = 4u8 }
                 t.whose = t.who
                 if m.puts_aside {
                     t.aside = t.resume
@@ -185,14 +195,14 @@ impl verify.Model<T, D> for Linked {
                 t.at = 0u8
                 if s.at == 2u8 { t = back(t) }
             },
-            D.PowerCut => {
+            D.PowerCut | D.CutAgain => {
                 t.at = 0u8
                 t.turns = s.turns + 1u8
                 t.claim = 0u8
                 t.refused = false
                 t.stale = false
                 t.unsaved = false
-                if m.gives_back { t = back(t) }
+                if m.gives_back && a == D.PowerCut { t = back(t) }
             },
             D.Change => {
                 t.turns = s.turns + 1u8
