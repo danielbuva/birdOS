@@ -127,8 +127,12 @@ with tempfile.TemporaryDirectory() as tmp:
             assert (saves, states) == (f"{core}_p2", f"{core}_p2_s{formats[core]}"), core
         else:
             assert saves == states == ""
+    (tmp / "answer").write_text("1")
+    (tmp / "ask").write_text(f'#!/bin/sh\necho "$@" >>{tmp}/asked\nexit $(cat {tmp}/answer)\n')
+    (tmp / "ask").chmod(0o755)
     subprocess.run([CC, *SYSTEMD_CFLAGS, "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                     f'-DBIRD_RUN="{run}"', f'-DDATA="{data}"', f"-I{tmp}", "-o", client,
+                    f'-DASK="{tmp}/ask"', f'-DPART_SCREEN="{tmp}/ask"',
                     ROOT / "tools/system/bird-scope.c", *SYSTEMD_LIBS], check=True)
     subprocess.run([CC, *SYSTEMD_CFLAGS, "-fsyntax-only", "-DBIRD_SPLIT", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                     f"-I{tmp}", ROOT / "tools/system/bird-scope.c"], check=True)
@@ -331,7 +335,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # The new save can't get its name: the one that was there still has it.
     shutil.rmtree(data)
     shutil.copytree(snapshot, data)
-    adopt("gambatte", PET, expected=1, STUCK="1")
+    adopt("gambatte", PET, expected=76, STUCK="1")
     assert read(SAVE + "/Pet & Go.srm") == "forty-one hours"
     adopt("gambatte", PET)
     assert read(SAVE + "/Pet & Go.srm") == "fifty hours" and read(SAVE + "/Pet & Go.srm.bird-1") == "forty-one hours"
@@ -396,8 +400,21 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # A failed copy is no permission to start without the save.
     old_card()
+    broken = dict(UNREAD="3", HIT=str(tmp / "hit"))
+    adopt("gambatte", PET, expected=76, **broken)
+    assert "OLDER SAVES CAN'T BE READ" in (tmp / "asked").read_text()
+    # Unless the person says so. Those saves stay as they are.
+    (tmp / "answer").write_text("0")
+    adopt("gambatte", PET, **broken)
+    adopt("gambatte", PET)
+    assert read(SAVE + "/Pet & Go.srm") == "forty hours"
+
+    # Where the card takes no save, the game could not write one either. That is no question.
+    old_card()
+    (tmp / "asked").unlink()
     (data / "Saves/gambatte_p2").write_text("not a folder")
-    adopt("gambatte", PET, expected=1)
+    adopt("gambatte", PET, expected=76)
+    assert "THE SD CARD DID NOT TAKE THE COPY" in (tmp / "asked").read_text()
     adopt(expected=1)
     assert not marker.exists()
     assert read(f"States/stella_p2_s1/{DIG}/Dig.state.auto") == "level 9"

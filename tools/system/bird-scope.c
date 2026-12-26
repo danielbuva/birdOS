@@ -855,7 +855,7 @@ int main(int argc, char **argv)
     if (argc == 4 && !strcmp(argv[1], "adopt")) {
         for (size_t i = 0; i < sizeof(tuples) / sizeof(*tuples); i++)
             if (*tuples[i].saves && !strcmp(tuples[i].core, argv[2]))
-                return !adopted(&tuples[i], argv[3]);
+                return adopted(&tuples[i], argv[3]) || without_older(-1) ? 0 : TOLD;
         return 1;
     }
     /* For the script: the title a game's saves go by, and what to open. */

@@ -90,14 +90,22 @@ slots: 1,200 runs with 154,000 steps agree. Left out: a slot loaded while anothe
 ## Two games of one name on two cards
 
 [names.blood](names.blood) follows [bird-owner.h](../system/bird-owner.h) with a card that comes and goes, a game that leaves the first card and
-returns, and a power cut at every step (7,057 states, five planted faults found). No game writes over the other's only save. **One order did**
+returns, and a power cut at every step (27,639 states, eight planted faults found). No game writes over the other's only save. **One order did**
 (fixed 2026-12-24, before any build with a second card was on a handheld): the name was given to the new game before the note that the old saves are to be
 copied. A cut between the two left saves that nobody copied. `test-second-card-saves.py` stops the real code at every change and shows it with
 the old one. It also shows two faults without a model: a card that failed between the list of a disc and its first track gave the game another
 mark, and with it another place, and a game on the first card that couldn't be read counted as gone.
-The model takes it that the copy is done before the new game's first save is on the card. A long copy cut short, or a full card, can still miss a save state.
+The model takes it that the copy is done before the new game's first save is on the card. Since 2026-12-26 that is so for the battery save: it is copied
+before the game runs, and without the copy it doesn't. A long copy of the states cut short, or a full card, can still miss one, but what the new game
+wrote is no longer taken for it (the note's time tells). Not in the model, and tested instead: several emulators, a returning game that starts from the
+kept copy or from the place of the game its file replaced, and two DS games of one name on one card. They only add copies.
+A save that can't be read any more is in the model. The person may start without it. Then the name goes to nobody and each game gets a place of its
+own, or, where the name is this game's already and the save is another emulator's, that save is renamed to `.bird-1`. Without either rule the game
+would write over it.
+**The new order lost one** (found with the model and repaired the same day): the start that takes the name was cut after the copy, the older game came back
+and was played, and the next start kept the older copy and gave the name away. Whoever takes the name now copies what lies there, and sets the older copy aside.
 Only a start with a copy of its own to make waits for the one before it. Were that wait in the background, the game would run before
-its copy begins and could write over the old save (planted, found). A sync puts nothing in place during a copy. After a copy that a
+its copy begins and could write over the old state (planted, found, with the copy beside the game). A sync puts nothing in place during a copy. After a copy that a
 power cut ended it does, and the copy finished later holds the synced save: the one it replaced is among the sync's own older saves.
 
 ## Power off with a save the card refused

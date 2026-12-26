@@ -20,7 +20,20 @@ static struct {
     bool replace, failed;
     int64_t newest;
     uint64_t seen;
+    bool renew;                 /* what a start that was cut had copied is out of date (bird-owner.h) */
+    int64_t before;             /* leave out what was written since, 0 for nothing (bird-owner.h) */
+    bool left_out;
+    int trouble;                /* what went wrong: UNREADABLE, or errno of the first failed write */
 } adopting;
+
+#define UNREADABLE (-1)
+static bool went_wrong(int why)
+{
+    /* A person can do without an unreadable save, not without a card that takes writes. */
+    if (adopting.trouble <= 0 && (why != UNREADABLE || !adopting.trouble))
+        adopting.trouble = why ? why : ENOSPC;      /* a short write says no more than that */
+    return false;
+}
 
 static int64_t changed(const struct stat *st)
 {
@@ -60,13 +73,12 @@ static void each(const char *folder, void (*with)(const char *path, const struct
     struct stat st;
     struct dirent *e;
     DIR *dir = depth > ADOPT_DEPTH ? NULL : opendir(folder);
-    if (!dir && (depth || errno != ENOENT))
-        adopting.failed = true;
-    while (dir && (e = bird_next(dir, &adopting.failed))) {
+    bool unread = !dir && (depth || !bird_no_such(errno));
+    while (dir && (e = bird_next(dir, &unread))) {
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
             continue;
         if ((size_t)snprintf(path, sizeof(path), "%s/%s", folder, e->d_name) >= sizeof(path) || lstat(path, &st))
-            adopting.failed = true;
+            unread = true;
         else if (S_ISDIR(st.st_mode))
             each(path, with, depth + 1);
         else if (S_ISREG(st.st_mode))
@@ -74,6 +86,10 @@ static void each(const char *folder, void (*with)(const char *path, const struct
     }
     if (dir)
         closedir(dir);
+    if (unread) {
+        adopting.failed = true;
+        went_wrong(UNREADABLE);
+    }
 }
 
 static void look(const char *path, const struct stat *st)
@@ -178,6 +194,12 @@ static bool beside;
 static const char *staging(const char *to)
 {
     static const char states[] = DATA "/States/";
+    static char near[4200];
+    /* An old card's DS folder lies on the other partition (bird-ds-saves.h). */
+    if (strncmp(to, DATA "/", sizeof(DATA))) {
+        snprintf(near, sizeof(near), "%.*s/%s", (int)(strrchr(to, '/') - to), to, beside ? ".bird-was" : ".bird-adopt");
+        return near;
+    }
     return strncmp(to, states, sizeof(states) - 1) || access(BIRD_RUN "/player", F_OK) ? STAGED_NAME :
            beside ? DATA "/States/.bird-was" : DATA "/States/.bird-adopt";
 }
@@ -191,56 +213,98 @@ static bool copy(int in, const char *to)
     char data[65536];
     struct stat st;
     ssize_t n = -1;
-    int out = fstat(in, &st) || lseek(in, 0, SEEK_SET) ? -1 :
-              open(staged, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644);
-    bool ok = out >= 0;
-    while (ok && (n = read(in, data, sizeof(data))) > 0)
-        ok = write(out, data, n) == n;
-    ok = ok && !n && !futimens(out, (struct timespec[]){ st.st_mtim, st.st_mtim }) && !fsync(out);
+    if (fstat(in, &st) || lseek(in, 0, SEEK_SET))
+        return went_wrong(UNREADABLE);
+    int out = open(staged, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644);
+    bool ok = out >= 0 || went_wrong(errno);
+    while (ok && (n = read(in, data, sizeof(data))) > 0) {
+        errno = 0;
+        ok = write(out, data, n) == n || went_wrong(errno);
+    }
+    ok = ok && (!n || went_wrong(UNREADABLE)) &&
+         ((!futimens(out, (struct timespec[]){ st.st_mtim, st.st_mtim }) && !fsync(out)) || went_wrong(errno));
     if (out >= 0 && close(out))
-        ok = false;
-    ok = ok && !rename(staged, to) && sync_parent(to);
+        ok = went_wrong(errno);
+    ok = ok && ((!rename(staged, to) && sync_parent(to)) || went_wrong(errno));
     if (!ok)
         unlink(staged);
     return ok;
 }
 
-/* A copy too, so that a save is in place at every moment. What a cut left is used again. */
+/* Out of the way, whatever it is and whether or not it can be read. */
 static bool set_aside(const char *path)
 {
     char name[4096];
+    for (int i = 1; i < 1000; i++) {
+        if ((size_t)snprintf(name, sizeof(name), "%s.bird-%d", path, i) >= sizeof(name))
+            return false;
+        if (bird_absent(name))
+            return !rename(path, name) && sync_parent(name);
+    }
+    return false;
+}
+
+/* The same for a save that gets a successor. A copy, so that one is in place at every
+ * moment. What a cut left is used again. One that can't be read has only its name to keep. */
+static bool keep_aside(const char *path)
+{
+    char name[4096], byte[65536];
     bool ok = false;
+    ssize_t n;
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    for (int i = 1; fd >= 0 && i < 1000; i++) {
+    while (fd >= 0 && (n = read(fd, byte, sizeof(byte))) > 0)
+        ;
+    if (fd < 0 || n) {
+        if (fd >= 0)
+            close(fd);
+        return set_aside(path) || went_wrong(errno);
+    }
+    for (int i = 1; i < 1000; i++) {
         if ((size_t)snprintf(name, sizeof(name), "%s.bird-%d", path, i) >= sizeof(name))
             break;
-        if (!bird_absent(name) && !same_bytes(fd, name))
-            continue;
-        ok = bird_absent(name) ? copy(fd, name) : sync_parent(name);
-        break;
+        bool free = bird_absent(name);
+        if (free || same_bytes(fd, name)) {
+            ok = free ? copy(fd, name) : sync_parent(name) || went_wrong(errno);
+            break;
+        }
     }
-    if (fd >= 0)
-        close(fd);
+    close(fd);
     return ok;
 }
 
 static bool place(const char *from, const char *to, bool replace)
 {
     struct stat st, old;
+    /* What is there stays, whether or not the old one can still be read. */
+    if (!replace && !lstat(to, &old) && S_ISREG(old.st_mode) && old.st_size)
+        return true;
     int in = open(from, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     bool ok = in >= 0 && !fstat(in, &st) && S_ISREG(st.st_mode), there = ok && !lstat(to, &old);
     if (there && (!S_ISREG(old.st_mode) || (old.st_size && !replace) ||
                   (old.st_size == st.st_size && same_bytes(in, to)))) {
         close(in);
-        return S_ISREG(old.st_mode);
+        return S_ISREG(old.st_mode) || went_wrong(EEXIST);
     }
+    if (!ok)
+        went_wrong(UNREADABLE);
+    else if (!there && errno != ENOENT)
+        ok = went_wrong(errno);
     /* A power cut can leave a name without its bytes. That is no save. */
-    ok = ok && (there || errno == ENOENT) && (!there || !old.st_size || blank(to) || set_aside(to)) && copy(in, to);
+    ok = ok && (!there || !old.st_size || blank(to) || keep_aside(to)) && copy(in, to);
     if (in >= 0)
         close(in);
     if (ok)
         printf("Bird save brought over from=%s\n", from);
     return ok;
+}
+
+/* Written since the copy fell due, and no copy of an older one there: not the old save. */
+static bool too_new(const struct stat *st, const char *to)
+{
+    struct stat old;
+    if (!adopting.before || changed(st) <= adopting.before || (!lstat(to, &old) && old.st_size))
+        return false;
+    return adopting.left_out = true;
 }
 
 static void bring(const char *path, const struct stat *st)
@@ -252,10 +316,14 @@ static void bring(const char *path, const struct stat *st)
         adopting.failed = true;
         return;
     }
+    if (too_new(st, to))
+        return;
     leaf = strrchr(to, '/');
     *leaf = 0;
     bool ok = folders(to);
     *leaf = '/';
+    if (!ok)
+        went_wrong(errno);
     if (!ok || !place(path, to, adopting.replace && !blank(path)))
         adopting.failed = true;
 }
@@ -393,6 +461,7 @@ static bool adopt_title(const struct tuple *t, const char *title)
     struct dirent *e;
     int64_t best = 0, when, own;
     adopting.failed = adopting.replace = false;
+    adopting.trouble = 0;
     if ((size_t)snprintf(to, sizeof(to), DATA "/Saves/%s/%s", t->saves, title) >= 1024)
         return false;
     struct brought now = { .seen = older_files(t, title) };

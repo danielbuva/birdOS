@@ -20,11 +20,17 @@
 #endif
 
 /* Is there surely no file of this name? Only the card's own "no such file" says
- * so. After any other error it may be there, and nothing may be put in its place. */
+ * so, or a path that no file can have. After any other error it may be there, and
+ * nothing may be put in its place. */
+static inline bool bird_no_such(int error)
+{
+   return error == ENOENT || error == ENOTDIR || error == ENAMETOOLONG;
+}
+
 static inline bool bird_absent(const char *path)
 {
    struct stat info;
-   return lstat(path, &info) && errno == ENOENT;
+   return lstat(path, &info) && bird_no_such(errno);
 }
 
 /* The next name in a folder. A folder that can't be read to its end is not one
