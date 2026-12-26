@@ -69,13 +69,13 @@ def main(card):
     art = data / "Bird/app-files/scraper"
     art.mkdir(parents=True)
     write_art(art, "GBA", [
-        ("/storage/roms/GBA/Copper Comet.gba", picture((28, 24, 70), (90, 60, 120), (255, 150, 90), 140)),
-        ("/storage/roms/GBA/Drift Garden.gba", picture((110, 190, 200), (40, 120, 80), (255, 236, 150), 60))])
+        ("/storage/roms/GBA/Blind Jump.gba", picture((28, 24, 70), (90, 60, 120), (255, 150, 90), 140)),
+        ("/storage/roms/GBA/Celeste Classic.gba", picture((110, 190, 200), (40, 120, 80), (255, 236, 150), 60))])
     write_art(art, "SNES", [
-        ("/storage/roms/SNES/Mosslight.sfc", picture((16, 50, 46), (50, 100, 60), (190, 255, 200), 110))])
+        ("/storage/roms/SNES/N-Warp Daisakusen.sfc", picture((16, 50, 46), (50, 100, 60), (190, 255, 200), 110))])
     (data / "Bird/state/favorites.txt").write_text(
-        "/storage/roms/GBA/Copper Comet.gba\n/storage/media/LISTEN/Evening Tapes/Low Tide.mp3\n"
-        "/storage/roms/GBA/Drift Garden.gba\n/storage/roms/GB/Pebble Quest.gb\n")
+        "/storage/roms/GBA/Blind Jump.gba\n/storage/media/LISTEN/Road Trip/Toto - Africa.mp3\n"
+        "/storage/roms/GBA/Celeste Classic.gba\n/storage/roms/GB/Tobu Tobu Girl.gb\n")
     photo = picture((250, 120, 110), (60, 40, 110), (255, 214, 120), 120).resize((720, 480))
     d = ImageDraw.Draw(photo)
     for x in range(60, 720, 130):

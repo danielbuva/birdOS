@@ -1106,4 +1106,9 @@ Only while Wi-Fi is on anyway.	Seulement si le Wi-Fi est activé.
 Never while you play.	Jamais pendant que vous jouez.
 A YES   B NO	A OUI   B NON
 New games get theirs while Wi-Fi is on.	Les nouveaux jeux les reçoivent en Wi-Fi.
+<<<<<<< HEAD
 Hello there!	BIENVENUE !
+=======
+SELECT SCREENSHOTS: ON	SELECT CAPTURES: OUI
+SELECT SCREENSHOTS: OFF	SELECT CAPTURES: NON
+>>>>>>> origin/main

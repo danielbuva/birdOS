@@ -178,7 +178,8 @@ static __attribute__((noinline, minsize)) int look_read_picture(u32 item, int sm
 /* For a look that reads its own pictures (LOOK_PICTURES 2): the chosen game's
  * details, to be read when it has nothing else to do, never on a press. */
 static __attribute__((unused)) int look_about_due(void) {
-    return view_takes_pictures() && pictures_mode == PICTURES_BESIDE &&
+    /* Nothing is read or drawn under a screensaver, the panel or a game's page. */
+    return !saver && !menu_dim_level && view_takes_pictures() && pictures_mode == PICTURES_BESIDE &&
            selected_game() != picture_item && selected_game() < ITEM_MEDIA;
 }
 
