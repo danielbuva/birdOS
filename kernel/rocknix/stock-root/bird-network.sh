@@ -1333,10 +1333,13 @@ case "${1:-}" in
 		# "keeper" lock: held even briefly, no new keeper would be started.
 		mkdir -p -m 700 "${HELD%/*}" && flock "${HELD%/*}/watch" true || exit 1
 		"$USLEEP_PROGRAM" 2000000
+		# In a turn of its own: the killed keeper's start may still be at work,
+		# and a new keeper's could begin between the look and the stop.
+		network_turn 60
 		# Another keeper has its own watcher.
 		flock -n "${HELD%/*}/watch" true && [ -e "$FLAG" ] || exit 0
 		printf '%s\n' 'Bird network step=keeper-gone'
-		exec "$BASH" "$0" stop job
+		BIRD_NETWORK_TURN=held "$BASH" "$0" stop job
 		;;
 	want)
 		# The switch alone, for an app's "Turn on": the app brings Wi-Fi up.

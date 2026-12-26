@@ -42,8 +42,10 @@ Each row has one [Blood example](model_tests.blood) with the same number.
 | H24 | If a changed order cannot be written, the previous order returns and the launcher says it was not saved. | [bird-move.h][move] `move_input`, `move_save`, `move_put_back` |
 | H25 | Leaving the view while carrying a tile puts it back and ends arranging. Changing catalogs also ends the move before the item numbers change. | [bird-move.h][move] `move_still`, `move_end`, `move_put_back`<br>[bird-launcher.c][launcher] `adopt_card_catalog_after_storage`, `refresh_card_catalog` |
 | H26 | A tile whose game or system has gone keeps its name. Y offers Move and Home, so it can be taken off. | [bird-launcher.c][launcher] `selected_can_go_home`, `item_on_row`, `open_add` |
+| H27 | A Home made from the card's games or systems is an order like any other. Adding, removing or moving a tile saves what was on the screen, and that is Home from then on. If that can't be saved, Home stays the made one. | [bird-home-style.h][style] `menu_home_style`<br>[bird-home.h][home] `write_home` |
 
 [tree]: ../../launcher/bird-menu-tree.h
 [home]: ../../launcher/bird-home.h
+[style]: ../../launcher/bird-home-style.h
 [launcher]: ../../launcher/bird-launcher.c
 [move]: ../../launcher/bird-move.h

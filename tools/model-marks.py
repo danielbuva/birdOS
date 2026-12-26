@@ -159,10 +159,11 @@ MODELS = {
             wifi_unwant wifi_release_kept wifi_start_over wifi_connect wifi_join"""),
         SYSTEM + "bird-link.sh": ("s", "radio_up lan stop"),
         SYSTEM + "bird-wifi-rest.h": ("f", "wifi_radio_wanted"),
-        "tools/phone/bird-phone.c": ("f", "network network_stop online"),
+        "tools/phone/bird-phone.c": ("f", "network network_stop keep start_keeper online"),
     },
     "tools/home-model": {
         "launcher/bird-home.h": ("f", "home_place_of item_can_be_home write_home add_rows add_item_on_row add_row_is_member add_home_rows change_home"),
+        "launcher/bird-home-style.h": ("f", "home_style_add menu_home_style"),
         "launcher/bird-move.h": ("f", "move_index move_count move_shift move_pick move_save move_put_back move_end move_start move_still move_input"),
         "launcher/bird-menu-tree.h": ("f", "root_has_no_tile menu_parent tiles_are_valid menu_node_leads_somewhere menu_page_rows read_home_tiles"),
         "launcher/bird-launcher.c": ("f", "item_can_be_favorite selected_can_be_favorite selected_can_go_home item_on_row open_add close_add choose_home"),
