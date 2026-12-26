@@ -1,0 +1,119 @@
+A game that replaces its own code could get the old code back, and stop for good.
+
+The core translates the game's code on a second thread, while the interpreter goes on with the
+game. If the game wrote over the code meanwhile (loading its next part, for example), the block came
+from the old code, but the copy beside it, taken at the end, from the new. The block was marked as
+outdated, and then try_restore_block() found code and copy alike and used it again.
+
+Now the thread takes the code once, translates that and keeps that as the copy. And who writes over
+code asks the thread first and the list of blocks then: a block that was done between the two
+questions was seen by neither. The answer "done" now also carries what the thread wrote.
+
+Repeat it with the project's own test program (tests/test.exe of notaz/pcsx_rearmed 019418e, HLE BIOS,
+pcsx_rearmed_drc_thread=enabled): one of its self-modifying code tests failed in 42 of 100 runs, now
+in none of 200. With the thread off it never failed.
+diff --git a/libpcsxcore/new_dynarec/emu_if.c b/libpcsxcore/new_dynarec/emu_if.c
+index cefadd2..1828448 100644
+--- a/libpcsxcore/new_dynarec/emu_if.c
++++ b/libpcsxcore/new_dynarec/emu_if.c
+@@ -261,8 +261,10 @@ static void ari64_clear(u32 addr, u32 size)
+ 
+ 	evprintf("ari64_clear %08x %04x\n", addr, size * 4);
+ 
+-	if (!new_dynarec_quick_check_range(addr, end) &&
+-	    !ari64_thread_check_range(addr, end))
++	// the thread first: a block it finishes between the two checks is then
++	// seen by the second one
++	if (!ari64_thread_check_range(addr, end) &&
++	    !new_dynarec_quick_check_range(addr, end))
+ 		return;
+ 
+ 	ari64_thread_sync();
+@@ -317,6 +319,12 @@ static void ari64_apply_config()
+ }
+ 
+ #ifdef NDRC_THREAD
++// ~0: the thread is done, and all it wrote can be seen from here
++static u32 thread_busy_addr(void)
++{
++	return __atomic_load_n(&ndrc_g.thread.busy_addr, __ATOMIC_ACQUIRE);
++}
++
+ static void clear_local_cache(void)
+ {
+ #if defined(__arm__) || defined(__aarch64__)
+@@ -384,7 +392,7 @@ static noinline void ari64_execute_threaded_slow(struct psxRegisters *regs,
+ 	{
+ 		mixed_execute_block(regs, block_caller);
+ 
+-		if (ndrc_g.thread.busy_addr == ~0u)
++		if (thread_busy_addr() == ~0u)
+ 			break;
+ 		if (block_caller == EXEC_CALLER_HLE) {
+ 			if (!psxBiosSoftcallEnded())
+@@ -414,7 +422,7 @@ static void ari64_execute_threaded_once(struct psxRegisters *regs,
+ 		*(void **)((char *)drc_local + LO_hash_table_ptr);
+ 	void *target;
+ 
+-	if (likely(ndrc_g.thread.busy_addr == ~0u)) {
++	if (likely(thread_busy_addr() == ~0u)) {
+ 		target = ndrc_get_addr_ht_param(hash_table, regs->pc,
+ 				ndrc_cm_no_compile);
+ 		if (target) {
+@@ -458,7 +466,7 @@ static void ari64_execute_threaded_block(struct psxRegisters *regs,
+ 
+ static void ari64_thread_sync(void)
+ {
+-	if (!ndrc_g.thread.lock || ndrc_g.thread.busy_addr == ~0u)
++	if (!ndrc_g.thread.lock || thread_busy_addr() == ~0u)
+ 		return;
+ 	for (;;) {
+ 		slock_lock(ndrc_g.thread.lock);
+@@ -471,7 +479,7 @@ static void ari64_thread_sync(void)
+ 
+ static int ari64_thread_check_range(unsigned int start, unsigned int end)
+ {
+-	u32 addr = ndrc_g.thread.busy_addr;
++	u32 addr = thread_busy_addr();
+ 	if (addr == ~0u)
+ 		return 0;
+ 
+@@ -507,7 +515,7 @@ static void ari64_compile_thread(void *unused)
+ 		target = ndrc_get_addr_ht_param(hash_table, addr,
+ 				ndrc_cm_compile_in_thread);
+ 		//printf("c  %08x -> %p\n", addr, target);
+-		ndrc_g.thread.busy_addr = ~0u;
++		__atomic_store_n(&ndrc_g.thread.busy_addr, ~0u, __ATOMIC_RELEASE);
+ 	}
+ 	slock_unlock(ndrc_g.thread.lock);
+ 	(void)target;
+diff --git a/libpcsxcore/new_dynarec/new_dynarec.c b/libpcsxcore/new_dynarec/new_dynarec.c
+index 19df23a..0e40eaf 100644
+--- a/libpcsxcore/new_dynarec/new_dynarec.c
++++ b/libpcsxcore/new_dynarec/new_dynarec.c
+@@ -9246,6 +9246,16 @@ static int noinline new_recompile_block(u_int addr)
+     //abort();
+     return -1;
+   }
++  const u_int *memory = source;
++#ifdef NDRC_THREAD
++  if (ndrc_g.thread.handle) {
++    // The interpreter runs the game meanwhile and may write here. If the block
++    // came from the old code and its copy from the new, try_restore_block()
++    // would take the outdated block for a good one.
++    static u_int snapshot[MAXBLOCK];
++    source = memcpy(snapshot, memory, min(sizeof(snapshot), pagelimit - start));
++  }
++#endif
+ 
+   /* Pass 1: disassemble */
+   /* Pass 2: register dependencies, branch targets */
+@@ -9550,7 +9560,7 @@ static int noinline new_recompile_block(u_int addr)
+   }
+ 
+   struct block_info *block =
+-    new_block_info(start, slen * 4, source, copy, beginning, jump_in_count);
++    new_block_info(start, slen * 4, memory, copy, beginning, jump_in_count);
+   block->reg_sv_flags = state_rflags;
+ 
+   int jump_in_i = 0;
