@@ -1,5 +1,7 @@
 # birdOS regression baselines
 
+What has worked on a handheld before and must keep working, and what has broken it in the past.
+
 ## Private independent checks at 08fe2b7
 
 Use the installed sample table

@@ -1,5 +1,7 @@
 # RG34XX-SP source composition
 
+How to build all of birdOS from pinned source: the kernel, the system and everything in it.
+
 Every `system*` stage builds [bird-init](../../docs/SUPERVISOR.md) and
 `bird-dev` into SYSTEM as PID 1 and its device helper. There is no systemd
 variant. For the installed private multilib build see the component identities

@@ -1,7 +1,10 @@
 # birdOS supervisor
 
+Linux starts one program first, and that program starts and stops everything else. On most systems it is systemd.
+birdOS uses its own small one, bird-init, and this page says how it works.
+
 State: **the only PID 1**. Every SYSTEM build contains bird-init and there is
-no systemd variant. A and C run it (C was first, on 2026-12-21). udevd and hwdb are still
+no systemd variant. A, B and C run it (C was first, on 2026-12-21). udevd and hwdb are still
 in SYSTEM, and the button, hotplug, lid and jack checks are
 [open](#milestones). Sections below keep the systemd figures as the baseline.
 

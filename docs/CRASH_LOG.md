@@ -1,5 +1,7 @@
 # Crash log across restarts
 
+When the handheld restarts by itself, this is how birdOS finds out afterward what happened.
+
 State: **the RAM log is installed since build 4. It works on A and B and not on C.**
 Whether RAM survives a restart [depends on the console](#ram-across-a-restart).
 The [note on the card](#the-note-on-the-card) tells a crash from a normal restart
