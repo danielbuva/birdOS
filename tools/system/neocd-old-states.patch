@@ -1,0 +1,156 @@
+diff --git a/src/3rdparty/ym/ym2610.cpp b/src/3rdparty/ym/ym2610.cpp
+index d822612..25181a7 100644
+--- a/src/3rdparty/ym/ym2610.cpp
++++ b/src/3rdparty/ym/ym2610.cpp
+@@ -3624,3 +3624,8 @@ bool YM2610RestoreState(DataPacker& in)
+ 
+ 	return !in.fail();
+ }
++
++void YM2610NotBusy(void)
++{
++	YM2610.OPN.ST.BusyExpire = 0;
++}
+diff --git a/src/3rdparty/ym/ym2610.h b/src/3rdparty/ym/ym2610.h
+index 6fe731b..eecbd1f 100644
+--- a/src/3rdparty/ym/ym2610.h
++++ b/src/3rdparty/ym/ym2610.h
+@@ -57,5 +57,6 @@ int   YM2610TimerOver(int channel);
+ 
+ bool YM2610SaveState(DataPacker& out);
+ bool YM2610RestoreState(DataPacker& in);
++void YM2610NotBusy(void);
+ 
+ #endif /* _YM2610_H_ */
+diff --git a/src/libretro.cpp b/src/libretro.cpp
+index 2717ee0..c7f103c 100644
+--- a/src/libretro.cpp
++++ b/src/libretro.cpp
+@@ -135,12 +135,15 @@ bool retro_serialize(void *data, size_t size)
+ 
+ bool retro_unserialize(const void *data, size_t size)
+ {
+-    if (size < retro_serialize_size())
++    // birdOS: what this core wrote before August 2026, always with a real BIOS.
++    const bool before2026 = size == 8232116;
++
++    if (size < retro_serialize_size() || (before2026 && neocd->usingHleBios))
+         return false;
+ 
+     DataPacker state(const_cast<char*>(reinterpret_cast<const char*>(data)), size, size);
+ 
+-    if (neocd->restoreState(state))
++    if (neocd->restoreState(state, before2026))
+     {
+         // The disc's track times describe what is in the drive, not
+         // where the machine has got to, and a state restores the memory
+diff --git a/src/neogeocd.cpp b/src/neogeocd.cpp
+index 49b12e4..3d9c431 100644
+--- a/src/neogeocd.cpp
++++ b/src/neogeocd.cpp
+@@ -1,4 +1,6 @@
+ #include <algorithm>
++#include <cstddef>
++#include <cstring>
+ 
+ #include "3rdparty/ym/ym2610.h"
+ #include "3rdparty/z80/z80.h"
+@@ -328,7 +330,40 @@ bool NeoGeoCD::saveState(DataPacker& out) const
+     return !out.fail();
+ }
+ 
+-bool NeoGeoCD::restoreState(DataPacker& in)
++/* birdOS: the processor as versions before August 2026 saved it. They had the newer
++   processors of its family too: more stack pointers, a floating point unit and a memory
++   unit, which this machine never used. */
++struct M68kBefore2026
++{
++    unsigned int upToStacks[1 + 16 + 16 + 1 + 1 + 5]; // cpu_type to sp[4]
++    unsigned int moreStacks[2], newer[5];             // sp[5] and [6], vbr to caar
++    unsigned int ir;
++    struct { uint16_t high; uint64_t low; } fpr[8];
++    unsigned int fp[3], t1, t0, s, m;
++    unsigned int flags[14];                           // x_flag to run_mode
++    unsigned int pmmu[3];
++    unsigned int clocks[1 + 9 + 2];                   // reset_cycles to nmi_pending
++    unsigned int mmu[5];
++    uint16_t mmuStatus;
++    const void* pointers[12];
++};
++
++static void takeM68k(const M68kBefore2026& from)
++{
++    static_assert(offsetof(m68ki_cpu_core, ir) == sizeof(from.upToStacks) &&
++        offsetof(m68ki_cpu_core, reset_cycles) == offsetof(m68ki_cpu_core, x_flag) + sizeof(from.flags) &&
++        offsetof(m68ki_cpu_core, nmi_pending) + 4 == offsetof(m68ki_cpu_core, reset_cycles) + sizeof(from.clocks),
++        "the processor's saved form changed again");
++    std::memset(&m68ki_cpu, 0, sizeof(m68ki_cpu));
++    std::memcpy(&m68ki_cpu, from.upToStacks, sizeof(from.upToStacks));
++    m68ki_cpu.ir = from.ir;
++    m68ki_cpu.t1_flag = from.t1;
++    m68ki_cpu.s_flag = from.s;
++    std::memcpy(&m68ki_cpu.x_flag, from.flags, sizeof(from.flags));
++    std::memcpy(&m68ki_cpu.reset_cycles, from.clocks, sizeof(from.clocks));
++}
++
++bool NeoGeoCD::restoreState(DataPacker& in, bool before2026)
+ {
+     // General machine state
+     in >> cdzIrq1Divisor;
+@@ -344,15 +379,30 @@ bool NeoGeoCD::restoreState(DataPacker& in)
+     in >> z80TimeSlice;
+     in >> z80Disable;
+     in >> z80NMIDisable;
+-    in >> currentTimeCycles;
++    if (before2026)
++    {
++        double seconds = 0.0;
++        in >> seconds;
++        currentTimeCycles = seconds > 0.0 ? static_cast<uint64_t>(seconds * 24168000.0) : 0;
++    }
++    else
++        in >> currentTimeCycles;
+     in >> audioCommand;
+     in >> audioResult;
+     in >> biosType;
+ 
+-    HleBios::restoreState(in);
+-
+     // M68K
+-    in >> m68ki_cpu;
++    if (before2026)
++    {
++        M68kBefore2026 cpu;
++        in >> cpu;
++        takeM68k(cpu);
++    }
++    else
++    {
++        HleBios::restoreState(in);
++        in >> m68ki_cpu;
++    }
+     m68k_set_cpu_type(M68K_CPU_TYPE_68000);
+     // The whole core struct is restored from the state, including its host
+     // callback pointers. m68k_set_cpu_type above already restores the two
+@@ -396,6 +446,8 @@ bool NeoGeoCD::restoreState(DataPacker& in)
+ 
+     // YM2610
+     YM2610RestoreState(in);
++    if (before2026)
++        YM2610NotBusy(); // until when was a time in seconds
+ 
+     // LC8951
+     in >> lc8951;
+diff --git a/src/neogeocd.h b/src/neogeocd.h
+index 52fa056..5ba1c98 100644
+--- a/src/neogeocd.h
++++ b/src/neogeocd.h
+@@ -117,7 +117,7 @@ public:
+     int32_t z80CyclesThisFrame() const;
+ 
+     bool saveState(DataPacker& out) const;
+-    bool restoreState(DataPacker& in);
++    bool restoreState(DataPacker& in, bool before2026 = false);
+ 
+     Memory memory;
+     Video video;
