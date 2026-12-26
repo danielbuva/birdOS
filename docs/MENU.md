@@ -145,6 +145,10 @@ one, which is saved at once. B goes back. The line under the systems list says s
 | FBNEO, CPS1, CPS2, NEOGEO | fbneo | mame2003_plus |
 | NDS | DraStic, where a person added it | DSperate, in no build yet (DSPERATE). Both play on one save |
 
+The GBA page also says what each emulator trades, under the one shown: three short lines for mGBA and
+five for arqGBA, only things that were measured. It drops the note about kept saves there, and nothing
+is shown under a game's AS SYSTEM.
+
 The pairs are `other_cores()` in `run-content.sh`; `generate-launcher-emulators.py` gives them their names and holds the one for DS. A core that
 isn't on the card is not shown, and a system with one core says **Only one**.
 
