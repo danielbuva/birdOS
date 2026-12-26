@@ -216,6 +216,8 @@ grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
 # game on A were as before (docs/KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size).
 small_parts=1
 [ "$small_parts" = 0 ] || recipe_patch "$recipe/small-parts.patch" -p1 --fuzz=0
+# With nameless=1 a crash log says which module an address lies in. A kernel with names compiles none of it.
+recipe_patch "$recipe/module-place.patch" -p1 --fuzz=0
 # Linux may start while the card still copies the early archive, if the loader
 # and the selector say so (kernel/bird-boot/README.md): the menu 29 to 33 ms sooner
 # on A from memory. Every loader on a card today waits itself, so this is off until
@@ -519,15 +521,17 @@ if [ "$video_decoder" = 1 ]; then
 fi
 # The kernel's own names and the exports no module of this build uses: about 0.5
 # of 5.9 MB that every start reads before the menu. Crash logs then hold
-# addresses, and kernel-names.py puts the names back from this build's
-# System.map. BUG and WARN lose their file and line the same way. MODVERSIONS
+# addresses, and kernel-names.py puts the names back from the lists that this
+# build keeps beside its Image. BUG and WARN lose their file and line the same way. MODVERSIONS
 # stays: a kernel tried from memory must not load modules that don't fit it.
+# Modules from outside, which start those trials, name what they need in kept-symbols.txt.
 # Off until the complete guest and A have run it (docs/KERNEL_SPECIALIZATION.md).
 nameless=0
 if [ "$nameless" = 1 ]; then
     absent+=' KALLSYMS DEBUG_BUGVERBOSE'
     for option in KALLSYMS DEBUG_BUGVERBOSE; do scripts/config --disable "$option"; done
-    scripts/config --enable TRIM_UNUSED_KSYMS
+    sed 's/[[:space:]]*#.*//; /^$/d' "$recipe/kept-symbols.txt" >bird-kept-symbols
+    scripts/config --enable TRIM_UNUSED_KSYMS --set-str UNUSED_KSYMS_WHITELIST bird-kept-symbols
 fi
 # Two doors into the kernel that nothing on the card uses: programs for the kernel's
 # own machine (bpf) and io_uring. Packet and seccomp filters stay. About 0.3 MB of the
@@ -629,7 +633,10 @@ fi
 if [ "$tv_out" = 1 ]; then
     for option in DRM_SUN4I_BIRD_TV SND_SUN50I_H616_AHUB_HDMI SND_SIMPLE_CARD; do grep -qx "CONFIG_$option=m" .config; done
 fi
-[ "$nameless" = 0 ] || grep -qx CONFIG_TRIM_UNUSED_KSYMS=y .config
+if [ "$nameless" = 1 ]; then
+    grep -qx CONFIG_TRIM_UNUSED_KSYMS=y .config
+    grep -qx 'CONFIG_UNUSED_KSYMS_WHITELIST="bird-kept-symbols"' .config
+fi
 # Bug checkers are for the guest (tools/cloud/debug-kernel). Each of them slows
 # every start and every frame, so none may reach a kernel that ships.
 checkers='KASAN|KCSAN|KMSAN|UBSAN|KFENCE|LOCKDEP|PROVE_LOCKING|LOCK_STAT|DEBUG_ATOMIC_SLEEP|DEBUG_SPINLOCK'
@@ -683,6 +690,10 @@ order=$("${CROSS_COMPILE}objdump" --disassemble=sun50i_h616_ccu_probe vmlinux |
     sed -n 's/.*<ccu_\(pll\|mux\)_notifier_register>$/\1/p' | paste -sd ' ' -)
 test "$order" = 'pll mux pll mux' || { echo "check H616 notifier order ($order)" >&2; exit 1; }
 cp arch/arm64/boot/Image System.map Module.symvers "$out/"
+# Modules from outside this build, which start trials from memory, still have to load.
+sed 's/[[:space:]]*#.*//; /^$/d' "$recipe/kept-symbols.txt" |
+    awk 'NR == FNR {has[$2] = 1; next} !($1 in has) {print "the kernel lacks " $1 " from kept-symbols.txt"; bad = 1}
+        {n++} END {exit bad || !n}' Module.symvers - >&2
 if [ "$only_a53" = 1 ]; then
     # Poly1305 for WireGuard has one pair written by hand. It does nothing on this processor.
     for file in vmlinux $(find . -name '*.ko' ! -name libpoly1305.ko); do
@@ -707,5 +718,10 @@ zstd=/work/root/host/bin/zstd
 "$zstd" -q -19 -T1 --check "$out/Image" -o "$out/Image.zst"
 "$zstd" -q -t "$out/Image.zst"
 test "$(stat -c %s "$out/Image.zst")" -lt "$(stat -c %s "$out/Image.lz4")"
+# What turns the addresses of a crash log back into names. release.sh keeps it beside the signed build.
+mkdir "$out/names"
+cp System.map "$out/names/"
+python3 -B "$recipe/kernel-names.py" --modules "$out/lib/modules/7.0.11" >"$out/names/modules.map"
 cd "$out"
+sha256sum Image.zst | sed 's/Image.zst$/KERNEL/' >names/KERNEL.sha256
 sha256sum Image Image.lz4 Image.zst *.dtb config

@@ -434,8 +434,22 @@ Cloud build with GCC of main's configuration, zstd 19:
 | The same, packed by branch.py | 4,977,426 | 952,147 | 40 ms |
 
 The names themselves don't pack: 485 KB of text and 274 KB of tables take 404 KB.
-A crash log then holds addresses. [kernel-names.py](../tools/system/kernel-names.py) puts the names back from the
-`System.map` that kernel.sh keeps beside each Image, so keep that file with every build that leaves the Mac.
+
+**A crash log then holds addresses**, and three things keep it readable (2026-12-26):
+
+- [module-place.patch](../tools/system/module-place.patch): modules lie somewhere else at every start, so the kernel writes the module and the distance from the
+  start of its code behind the address: `0xffff800078ae001c [hid+0x1c]`. 407 packed bytes. A kernel with names compiles none of it.
+- kernel.sh writes a folder `names` beside the Image: `System.map`, each module's functions (`modules.map`) and the checksum of the packed kernel. release.sh keeps it as
+  `names-bNUMBER` beside the signed build, never on a card, and stops if it belongs to another KERNEL.
+- [kernel-names.py](../tools/system/kernel-names.py) puts the names back: [how to read such a log](CRASH_LOG.md#names-for-the-addresses).
+
+Proven in the emulator with a module that faults on purpose, once in a function and once while it starts: every line of both traces got the right function. With all 94 modules loaded,
+the running kernel's own list and `modules.map` agree on all 8,039 functions in it. 148 others lie after a module's first section, almost all of them what runs when it is taken out. They keep module and distance.
+
+Exports that modules from outside need stay too. birdjump.ko, which starts trials from memory, needs 23, of which 5 are used by no module of the build. They are listed in
+[kept-symbols.txt](../tools/system/kept-symbols.txt), and kernel.sh stops if one is missing.
+
+What is lost: `/proc/PID/wchan` holds 0. Only two of our tests read it, `many.py` and `check-system.py`, both only to print it.
 Lab kernels for initcall reports should be built with names.
 
 **Packed in [two halves](BOOT_TECHNIQUES.md#brotli) (cloud, 2026-12-25)**, on top of `small_parts`: 4,724,010 to 4,179,143 bytes, **23 ms less reading** (E). It starts

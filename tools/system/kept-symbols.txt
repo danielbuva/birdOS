@@ -1,0 +1,38 @@
+# What modules outside the kernel's own build ask of it. With nameless=1 the kernel keeps only the
+# exports that its own modules use, so kernel.sh hands it this list and then looks each one up.
+# To renew it: nm -u birdjump.ko, built against the new kernel.
+
+# birdjump.ko, which starts trials from memory (kernel/uboot-fast/jump)
+__cpu_online_mask
+__ioremap_prot
+__num_online_cpus
+__stack_chk_fail
+_printk
+arm64_use_ng_mappings
+free_pages
+get_free_pages_noprof
+get_zeroed_page_noprof
+iounmap
+kernel_read_file_from_path
+kimage_voffset
+memcpy
+memset
+memstart_addr
+param_ops_bool
+param_ops_charp
+param_ops_ulong
+register_reboot_notifier
+register_restart_handler
+unregister_reboot_notifier
+unregister_restart_handler
+vfree
+
+# bird_publish.ko, the check of the split kernel (tools/kernel-split/publish), needs these beside them
+__alloc_pages_noprof
+__free_pages
+param_ops_uint
+preempt_schedule
+stop_machine
+vmalloc_noprof
+vmap
+vunmap

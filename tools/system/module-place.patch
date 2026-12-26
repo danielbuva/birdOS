@@ -1,0 +1,63 @@
+A kernel without names says in which module an address lies.
+With nameless=1 a crash log holds bare addresses. Those of the kernel itself get their names back from
+System.map. Modules lie somewhere else at every start, so for them the log needs the module and the
+distance from the start of its code: 0xffff80007a001234 [hid+0x1234]. tools/system/kernel-names.py puts
+the function's name there. A kernel with names doesn't compile any of this.
+--- a/lib/vsprintf.c
++++ b/lib/vsprintf.c
+@@ -987,6 +987,10 @@
+ }
+ #endif
+ 
++#ifndef CONFIG_KALLSYMS
++static char *module_place(char *buf, char *end, unsigned long value);
++#endif
++
+ static noinline_for_stack
+ char *symbol_string(char *buf, char *end, void *ptr,
+ 		    struct printf_spec spec, const char *fmt)
+@@ -1014,7 +1018,7 @@
+ 
+ 	return string_nocheck(buf, end, sym, spec);
+ #else
+-	return special_hex_number(buf, end, value, sizeof(void *));
++	return module_place(special_hex_number(buf, end, value, sizeof(void *)), end, value);
+ #endif
+ }
+ 
+@@ -1029,6 +1033,35 @@
+ 	.flags = SPECIAL | SMALL,
+ };
+ 
++#ifndef CONFIG_KALLSYMS
++/*
++ * birdOS: without names of its own the kernel still says which module an
++ * address lies in and how far from the start of its code: " [hid+0x1234]",
++ * or " [hid init+0x10]". kernel-names.py puts the function's name there.
++ */
++static noinline_for_stack
++char *module_place(char *buf, char *end, unsigned long value)
++{
++	enum mod_mem_type type = MOD_TEXT;
++	struct module *mod;
++
++	guard(rcu)();
++	mod = __module_address(value);
++	if (!mod)
++		return buf;
++	if (!within_module_mem_type(value, mod, type)) {
++		type = MOD_INIT_TEXT;
++		if (!within_module_mem_type(value, mod, type))
++			return buf;
++	}
++	buf = string_nocheck(buf, end, " [", default_str_spec);
++	buf = string_nocheck(buf, end, mod->name, default_str_spec);
++	buf = string_nocheck(buf, end, type == MOD_TEXT ? "+" : " init+", default_str_spec);
++	buf = number(buf, end, value - (unsigned long)mod->mem[type].base, default_flag_spec);
++	return string_nocheck(buf, end, "]", default_str_spec);
++}
++#endif
++
+ static const struct printf_spec default_dec_spec = {
+ 	.base = 10,
+ 	.precision = -1,

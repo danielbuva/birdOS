@@ -334,7 +334,8 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
     docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
         "$image" bash -ec 'cd /work
         tar cf - -C root init.template -C /work/root/target usr/bin/busybox usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6,libresolv.so.2} \
-            -C /work/boot firmware linux/{Image,Image.lz4,Image.zst,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz}' |
+            -C /work/boot firmware linux/{Image,Image.lz4,Image.zst,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz} \
+                $(cd boot; ls -d linux/names || true)' |
         extract_guest
     if grep -q '^PANEL2 = [12]' "$here/card.py"; then
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \

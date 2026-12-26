@@ -4,7 +4,8 @@
 #   release.sh OUT NUMBER FOLLOWS KEYS [STEP [LAST]]
 #
 # Run it from a clean checkout of a pushed commit. OUT gets one log per stage,
-# times.txt and the signed build in bNUMBER. KEYS holds key.pem and key.pub,
+# times.txt, the signed build in bNUMBER and names-bNUMBER, which reads its crash
+# logs: keep that folder as long as anybody runs the build. KEYS holds key.pem and key.pub,
 # and apps.pub once there is a key for apps: without it the store adds none.
 # apps.pem beside it signs the looks made for this build, in OUT/along/apps. The
 # update file only lists them (docs/ONE_BUILD_UPDATE.md): a card gets a new version
@@ -34,7 +35,7 @@
 # checks, and must be that one with files only moved.
 # Nothing here writes to a card or publishes anything.
 set -euo pipefail
-[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,35s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,36s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
@@ -239,6 +240,15 @@ PY
         rm -rf "${out:?}/scratch/signed"
         echo "FAILED: the signed parts build did not pass in the guest, see $out/parts-guest.log"
         tail -25 "$out/parts-guest.log"; exit 1; }
+    # What turns a crash log's addresses back into names stays here, never on a card. It has to
+    # be of this very KERNEL (docs/CRASH_LOG.md#names-for-the-addresses).
+    rm -rf "${out:?}/names-b$number"
+    cp -R "$out/guest/linux/names" "$out/scratch/names"
+    (cd "$out/scratch/signed/boot" && shasum -a 256 -c "$out/scratch/names/KERNEL.sha256") >/dev/null || {
+        rm -rf "${out:?}/scratch/signed"
+        echo "FAILED: the names are of another KERNEL"; exit 1; }
+    { echo "birdOS $release"; echo "build $number"; } >"$out/scratch/names/build.txt"
+    mv "$out/scratch/names" "$out/names-b$number"
     mv "$out/scratch/signed" "$out/b$number"
     rm -rf "${out:?}/scratch" "$out/guest"
     file=$out/birdOS-${release#v}-build$number.birdupdate

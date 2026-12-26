@@ -63,6 +63,23 @@ necessarily the last restart. Pair them with the kind.
 Nothing else empties pstore first. The collector mounts pstore itself when
 bird-init has not.
 
+## Names for the addresses
+
+A kernel built with [`nameless=1`](KERNEL_SPECIALIZATION.md#names-and-unused-exports) (off, in no build) writes addresses where others write function names. Put them back on a computer:
+
+```sh
+tools/system/kernel-names.py OUT/names-bNUMBER CRASH-FOLDER
+```
+
+```
+pc : 0xffff80008006af18 [param_attr_store+0x98]
+lr : 0xffff800078ae001c [hid+0x1c hid_input_report+0x1c]
+```
+
+The folder has to be the one of the build that crashed. **`before` in `last-restart.txt` and in the crash folder's `summary` names that build.** The line
+`birdOS` is the build that started after it, and the kernel's "Linux version" is the same for every build. The tool refuses a log that names another build.
+release.sh writes the folder beside each signed build. Keep it as long as anybody runs that build: without it a crash can't be read.
+
 ## The note on the card
 
 `Bird/log/session.txt` is one 128-byte line: state, boot ID, build. Readable crash records
