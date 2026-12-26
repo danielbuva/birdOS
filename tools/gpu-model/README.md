@@ -56,11 +56,26 @@ of a program share one tiler heap), and the job holding the memory of a header o
 - **Left open there, and in Mesa 26.3.3:** indices written by a shader or by transform feedback don't make the driver forget. No game
   that does this is known. It holds if binding such a buffer for writing by the chip forgets its ranges.
 
+### The jobs inside one batch
+
+Some jobs write into the draws after them: they look for the index range and complete the draw (`chain.blood`).
+
+- One job shared by many draws (patch 0038) is right, also for a draw that is added to it later, behind other work. The chip
+  gets a batch only when its recording has ended, so it never sees the shared job half written.
+- What protects the draws is that the chip reads no further than such a job until it has ended ("suppress prefetch").
+  Without that it draws from a job it read too early, whatever the draw waits for. With it, even a draw that waits for
+  nothing is right, and so is the second shared job, which doesn't wait for the heap to be set back.
+- A job that copies descriptors has no such stop. Upstream only the first draw of a batch waits for it: a later one can start
+  before its descriptors are there. Patch 0037 cures that.
+
+Read in the source, not modeled: every draw has descriptors and constants of its own, and a second run writes the same values
+again, so one job may complete many draws at once.
+
 ## What it leaves out
 
 - Whether "done" in a header is what the chip calls a fault. The trial of 0040 on a handheld has to say that.
 - Wrong contents of a job, shaders, page faults, the chip's own caches, a fault and the restart after it.
-- Drawing: descriptor tables, the order of the jobs inside one chain.
+- What is in descriptor tables. That "suppress prefetch" does what its name says is taken from the driver's use of it.
 - More than one recording between two runs of the same one, and other programs on the chip. The kernel gives each
   program its own memory.
 - That the kernel already puts the next job into the slot's second register while one runs. The chip still

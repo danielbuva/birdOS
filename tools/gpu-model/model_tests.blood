@@ -42,3 +42,31 @@ test "remembered in bytes" { remembered("remembered in bytes", .{}, false) }
 test "remembered in indices" { remembered("remembered in indices", .{ in_bytes: false }, true) }
 test "a shader writes indices" { remembered("a shader writes indices", .{ chip_writes: true }, true) }
 test "a shader writes and it forgets" { remembered("a shader writes and it forgets", .{ chip_writes: true, chip_forgets: true }, false) }
+
+// The jobs of a batch. The shared job of patch 0038 completes draws 3, 4 and 7, a job of its own draw 6.
+pub fn shared(stops: bool, waits: bool) -> Chain {
+    let l: [Link; 8] = [Link {}; 8]
+    let s = if waits { 2u8 } else { 0u8 }
+    l[0] = Link { kind: Kind.Heap }
+    l[1] = Link { kind: Kind.Helper, first: 1u8, stops, completes: 76u8 }
+    l[2] = Link { kind: Kind.Draw, first: s }
+    l[3] = Link { kind: Kind.Draw, first: s, second: 3u8 }
+    l[4] = Link { kind: Kind.Helper, stops, completes: 32u8 }
+    l[5] = Link { kind: Kind.Draw, first: if waits { 5u8 } else { 0u8 }, second: 4u8 }
+    l[6] = Link { kind: Kind.Draw, first: s, second: 6u8 }
+    Chain { links: l }
+}
+test "a shared job" { chain("a shared job", shared(true, true), false) }
+test "a shared job, only the reading waits" { chain("a shared job, only the reading waits", shared(true, false), false) }
+test "a shared job, read ahead" { chain("a shared job, read ahead", shared(false, true), true) }
+// A job that copies descriptors for draw 3, which doesn't stop the reading. Upstream, the draw's wait for it is lost
+// after the first draw (patch 0037). What it copies is read when the draw runs, so nothing is read too early here.
+pub fn copies(kept: bool) -> Chain {
+    let l: [Link; 8] = [Link {}; 8]
+    l[0] = Link { kind: Kind.Draw }
+    l[1] = Link { kind: Kind.Copy }
+    l[2] = Link { kind: Kind.Draw, first: if kept { 2u8 } else { 0u8 }, second: 1u8 }
+    Chain { links: l }
+}
+test "a copy with 0037" { chain("a copy with 0037", copies(true), false) }
+test "a copy upstream" { chain("a copy upstream", copies(false), true) }
