@@ -671,11 +671,10 @@ static void wifi_show_connected(struct wifi_screen *screen, const struct wifi_ne
 /* A saved network needs no password. Returns 1 when connected. */
 static int wifi_connect(struct wifi_screen *screen, const struct wifi_network *network) {
     int status;
-    wifi_message("CONNECTING TO", network, "THIS CAN TAKE UP TO 30 SECONDS", 0, COLOR_TEXT);
+    /* A login that fails is tried once more. */
+    wifi_message("CONNECTING TO", network, "THIS CAN TAKE OVER A MINUTE", 0, COLOR_TEXT);
     wifi_services_wait(screen);
     status = wifi_helper("wifi-connect", network->hex, 0, 0, 0, 0);
-    /* The helper may have loaded the radio's modules again: ask for them anew. */
-    radio_close(&screen->radio);
     wifi_drain_input(screen->input);
     screen->view = WIFI_VIEW_MESSAGE;
     if (status == 0) {

@@ -134,6 +134,9 @@ answer, not tried on a handheld yet:
   range and refuses is tried once more after NetworkManager alone has started
   over. A changed password costs that wait once before the screen asks for the
   new one. Still not known: why the first login sometimes times out.
+- Wi-Fi left on is helped at a start too: it gives the saved networks 30 seconds
+  behind the menu (longer while a login is under way), then starts NetworkManager
+  over once. That happens also when none of them is in range.
 - The rule that leaves joining to NetworkManager covers `wlan*`: the radio gets
   another number when its driver is bound again.
 

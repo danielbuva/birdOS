@@ -22,8 +22,15 @@ if [ -f "$hold" ] && [ "$1" = "$(cat "$hold")" ]; then
 		while [ -f "$hold" ]; do sleep 0.02; done ;;
 	esac
 fi
+case "$*" in
+	'stop NetworkManager.service') : >"$BIRD_WIFI_TEST_STATE/nm-stopped" ;;
+	start*NetworkManager.service) rm -f "$BIRD_WIFI_TEST_STATE/nm-stopped" ;;
+esac
 case "$1" in
 	is-active)
+		# The one unit that a recovery asks about on its own, once stopped.
+		[ "$*" != 'is-active NetworkManager.service' ] || [ ! -e "$BIRD_WIFI_TEST_STATE/nm-stopped" ] ||
+			{ echo inactive; exit 3; }
 		shift
 		for unit; do
 			case "$unit" in --*|-q) continue ;; esac
@@ -491,6 +498,34 @@ bbb=1700000000' ] || fail 'the notes of failed logins are forgotten, the others 
 grep -q 'step=wifi-start-over status=0' "$TMP/connect-stuck/network.log" || fail 'starting over is noted'
 grep -Fxq 'match-device=interface-name:wlan*' "$TMP/connect-stuck/nm-conf.d/90-bird-wifi.conf" ||
 	fail 'the rule holds for a radio of any number'
+# Wi-Fi left on: a start waits for the saved network and, with none connected,
+# starts NetworkManager over once. Both marks left by a power cut mean off.
+mkdir -p "$TMP/kept-stuck/conn" "$TMP/kept-stuck/state"
+cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/kept-stuck/conn/"
+: >"$TMP/kept-stuck/wifi-on"
+printf '[timestamps]\naaa=0\n' >"$TMP/kept-stuck/timestamps"
+run kept-stuck ready 0 wifi-start kept
+grep -q 'step=recovery-start-networkmanager status=0' "$TMP/kept-stuck/network.log" ||
+	fail 'a kept Wi-Fi that did not connect is recovered'
+mkdir -p "$TMP/kept-off/conn" "$TMP/kept-off/state"
+cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/kept-off/conn/"
+: >"$TMP/kept-off/wifi-on"
+printf 'stop\n' >"$TMP/kept-off/state/hold"
+(
+	while [ ! -e "$TMP/kept-off/state/held" ]; do sleep 0.02; done
+	: >"$TMP/kept-off/wifi-off"
+	rm -f "$TMP/kept-off/state/hold"
+) &
+run kept-off ready 0 wifi-start kept
+wait
+! grep -q 'step=recovery-start-networkmanager' "$TMP/kept-off/network.log" ||
+	fail 'off during the recovery stays off'
+mkdir -p "$TMP/kept-both/state"
+: >"$TMP/kept-both/wifi-on"
+: >"$TMP/kept-both/wifi-off"
+run kept-both ready 0 wifi-start kept
+[ ! -s "$TMP/kept-both/state/systemctl" ] || fail 'off wins over a left switch'
+
 mkdir -p "$TMP/connect-gone/conn"
 cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/connect-gone/conn/"
 run connect-gone gone 70 wifi-connect "$(hex Hi)" </dev/null
