@@ -63,6 +63,8 @@ class Shortcuts(unittest.TestCase):
 
     def test_an_unwritable_temporary_file_keeps_the_old_button(self):
         os.mkfifo(self.state / "shortcuts.tmp")
+        reader = os.open(self.state / "shortcuts.tmp", os.O_RDONLY | os.O_NONBLOCK)
+        self.addCleanup(os.close, reader)
         app = App([str(self.app)], {"BIRD_STATE": str(self.state)})
         time.sleep(0.3)
         app.press("down")
@@ -73,6 +75,8 @@ class Shortcuts(unittest.TestCase):
         app.press("b")
         self.assertEqual(app.end(), 0)
         self.assertFalse(self.file.exists())
+        self.assertTrue((self.state / "shortcuts.tmp").is_fifo())
+        self.assertEqual(os.read(reader, 1), b"")
         self.assertEqual(failed[:400 * 720 * 4], before[:400 * 720 * 4])
         self.assertNotEqual(failed[400 * 720 * 4:426 * 720 * 4], before[400 * 720 * 4:426 * 720 * 4])
 

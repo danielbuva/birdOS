@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "clock-data.h"
 #include "../kit/bird-read.h"
+#include "../kit/bird-write.h"
 #include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -107,15 +108,9 @@ static bool replace(const char *name, const char *text)
     char path[512], fresh[520];
     home(name, path, sizeof(path));
     snprintf(fresh, sizeof(fresh), "%s.new", path);
-    int fd = open(fresh, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW, 0600);
+    int fd = bird_output(fresh, O_TRUNC, 0600);
     if (fd < 0)
         return false;
-    /* A pipe must neither block the screen nor receive the settings. */
-    struct stat st;
-    if (fstat(fd, &st) || !S_ISREG(st.st_mode)) {
-        close(fd);
-        return false;
-    }
     size_t length = strlen(text);
     bool ok = write(fd, text, length) == (ssize_t)length && !fsync(fd);
     ok = !close(fd) && ok && !rename(fresh, path);

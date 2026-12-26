@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include "../kit/bird-kit.h"
 #include "../kit/bird-read.h"
+#include "../kit/bird-write.h"
 
 #define WAIT_MS 5000
 
@@ -107,7 +108,7 @@ static bool save(void)
     } else {
         char temp[sizeof(path) + 4];
         snprintf(temp, sizeof(temp), "%s.tmp", path);
-        int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NONBLOCK, 0644);
+        int fd = bird_output(temp, O_TRUNC, 0644);
         if (fd < 0)
             return false;
         for (int i = 0; i < ACTIONS; i++)
