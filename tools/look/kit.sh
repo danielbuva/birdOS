@@ -4,7 +4,9 @@
 # OUT gets one program a look, the plain menu to compare with, a made-up card
 # and run.sh. Needs clang, lld, a C library for AArch64 Linux (Ubuntu:
 # libc6-dev-arm64-cross, libgcc-14-dev-arm64-cross) and Python with Pillow.
-# The card's pictures are flat stand-ins, not anybody's box art.
+# The card's pictures are real covers at the size the Scraper keeps them, fetched
+# from libretro-thumbnails, so a kit is for our own handhelds and is never
+# published. BIRD_COVERS_MARK=1 gives flat stand-ins and needs no network.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out=${1:?usage: kit.sh OUT LOOK...}
@@ -27,7 +29,7 @@ done
 # The card a look sees, and the buttons: move around Home, go three pages down
 # to a list of games, scroll it, come back. A is pressed only on the way down,
 # so that no film or game is started.
-BIRD_HOME_STYLE=everything BIRD_COVERS_MARK=1 python3 -B - "$root" "$work" <<'PY'
+BIRD_HOME_STYLE=everything BIRD_COVERS_BOX=288x272 python3 -B - "$root" "$work" <<'PY'
 import pathlib, sys
 root, work = map(pathlib.Path, sys.argv[1:])
 sys.path.insert(0, str(root / "tools/look"))

@@ -20,7 +20,8 @@ REPOS = {"GBA": "Nintendo_-_Game_Boy_Advance", "SNES": "Nintendo_-_Super_Nintend
          "FC": "Nintendo_-_Nintendo_Entertainment_System", "MD": "Sega_-_Mega_Drive_-_Genesis",
          "PS": "Sony_-_PlayStation"}
 EXT = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PS": "chd", "FC": "nes", "GBC": "gbc"}
-BOX = (208, 208)
+# The room a cover is fitted into. The Scraper's own is 288x272 (bird-art.h).
+BOX = tuple(map(int, os.environ.get("BIRD_COVERS_BOX", "208x208").split("x")))
 
 
 def games():
