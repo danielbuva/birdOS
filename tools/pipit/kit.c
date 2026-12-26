@@ -6,6 +6,7 @@
  *   pipit-kit          the whole run, about 90 seconds
  *   pipit-kit ram      the same into memory, the screen left alone
  *   pipit-kit count GAMES FRAMES   only that much work, to count on a computer
+ *   pipit-kit door TIMES           the same for the kept first picture
  *
  * The menu's own words over the shop and box art from the card are left out. */
 #include <fcntl.h>
@@ -27,9 +28,13 @@ struct glyph {
     u8 row[7];
 };
 #include "font.inc" /* the menu's own 5x7 letters, cut from bird-launcher.c */
-static u32 px_glyph(char c, int row) { return c >= 0 && c < 'x' ? font[(int)c].row[row] : 0U; }
+static u32 px_glyph(char c, int row) {
+    u32 i = (u32)(u8)c - ' ';
+    return i < sizeof(font) / sizeof(font[0]) ? font[i].row[row] : 0U;
+}
 #include "../../launcher/pipit/psx.h"
 #include "../../launcher/pipit/shop3d.h"
+#include "../../launcher/pipit/door.generated.h"
 #include "library.h"
 
 #define WIDE 720U
@@ -55,6 +60,13 @@ static void pose(u32 frame) {
     float t = (float)(frame % 120U) / 120.0f;
     const float *a = at[leg], *b = at[leg + 1U];
     px_look_from(a[0] + (b[0] - a[0]) * t, 1.65f, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, 6.0f);
+}
+
+/* The view the look opens on, kept in the program: what the first picture is. */
+static void door(void) {
+    for (u32 i = 0U; i < PX_W * PX_H; i++) px_screen[i] = pp_door_tones[pp_door_dots[i]];
+    shown_right = 0U;
+    px_show(screen, stride, shown, &shown_right);
 }
 
 static void frame(u32 n) {
@@ -122,6 +134,10 @@ int main(int argc, char **argv) {
     static const u32 sizes[] = {100U, 1000U, 5000U};
     int ram = argc > 1 && strcmp(argv[1], "ram") == 0;
     screen = memory;
+    if (argc > 2 && strcmp(argv[1], "door") == 0) {
+        for (u32 i = 0U; i < (u32)atoi(argv[2]); i++) door();
+        return 0;
+    }
     if (argc > 3 && strcmp(argv[1], "count") == 0) {
         library(&lib, (u32)atoi(argv[2]));
         sh_build(&lib);
@@ -134,6 +150,9 @@ int main(int argc, char **argv) {
     }
     printf("Pipit kit 1, %s\n", ram ? "into memory" : "onto the screen");
     clocks();
+    double from_kept = ms();
+    door();
+    printf("first picture (the kept view): %.1f ms\n", ms() - from_kept);
     for (u32 k = 0U; k < 3U; k++) {
         library(&lib, sizes[k]);
         double start = ms();
@@ -141,7 +160,7 @@ int main(int argc, char **argv) {
         double built = ms();
         shown_right = 0U;
         frame(0U);
-        printf("%u games: shop built in %.1f ms, first picture %.1f ms after that (%u faces)\n", sizes[k],
+        printf("%u games: shop built in %.1f ms, first drawing %.1f ms after that (%u faces)\n", sizes[k],
                built - start, ms() - built, sh_quads);
         u32 over16 = 0U, over33 = 0U;
         for (u32 i = 0U; i < FRAMES; i++) {
