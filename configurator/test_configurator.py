@@ -178,7 +178,7 @@ for (const diff of [
                         parts=[dict(file="000.gz", bytes=4, sha256=hashlib.sha256(body).hexdigest())])
             (folder / "card.json").write_text(json.dumps(plan))
             digest = hashlib.sha256((folder / "card.json").read_bytes()).hexdigest()
-            offer = dict(choices=choices, download=dict(release="v1", sha256=digest))
+            offer = dict(choices=choices, cleared=["original"], download=dict(release="v1", sha256=digest))
             self.assertEqual(check(folder, offer), plan)
             for bad in (dict(release="v2", sha256=digest), dict(release="v1", sha256="0" * 64)):
                 with self.assertRaises(SystemExit):
@@ -192,6 +192,37 @@ for (const diff of [
             (folder / "000.gz").write_bytes(b"trap")
             with self.assertRaises(SystemExit):
                 check(folder, offer)
+
+    def test_a_release_offers_only_cleared_themes(self):
+        tool = runpy.run_path(str(ROOT / "configurator/build-catalog.py"))
+        options = json.loads((ROOT / "configurator/options.json").read_text())
+        release = dict(release="v%s-i0000000" % tool["VERSION"].read_text().strip(), sha256="0" * 64)
+        with tempfile.TemporaryDirectory() as tmp:
+            changed = pathlib.Path(tmp) / "options.json"
+            tool["offer"].__globals__["OPTIONS"] = changed
+
+            def offered(download, cleared):
+                options["offer"].update(download=download, cleared=cleared)
+                changed.write_text(json.dumps(options))
+                return tool["offer"](self.model)["looks"]
+
+            self.assertEqual(set(offered(None, [])), set(options["offer"]["looks"]))
+            self.assertEqual(list(offered(release, ["original", "weaver"])), ["weaver"])
+            self.assertEqual(offered(release, ["original"]), {})
+            for cleared in ([], ["weaver"], ["original", "no-such-theme"]):
+                with self.assertRaises(SystemExit):
+                    offered(release, cleared)
+
+        # Nor may the card a release is made of carry one.
+        check = runpy.run_path(str(ROOT / "configurator/check-card.py"))["check"]
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = pathlib.Path(tmp)
+            plan = dict(schema=1, name="v1", tiles=[0, 128], packs={}, parts=[], apps={"weaver": {"menu": "weaver"}})
+            (folder / "card.json").write_text(json.dumps(plan))
+            download = dict(release="v1", sha256=hashlib.sha256((folder / "card.json").read_bytes()).hexdigest())
+            with self.assertRaisesRegex(SystemExit, "not cleared: weaver"):
+                check(folder, dict(choices=[], cleared=["original"], download=download))
+            self.assertEqual(check(folder, dict(choices=[], cleared=["original", "weaver"], download=download)), plan)
 
     def test_radio_packs_carry_firmware_and_modules(self):
         wifi = self.model["packs"]["wifi"]
