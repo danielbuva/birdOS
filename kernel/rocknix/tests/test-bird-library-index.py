@@ -145,7 +145,8 @@ class IndexerTests(unittest.TestCase):
             "Super Nintendo Entertainment System (SFC)": "SNES", "Sega Genesis (MD)": "MD",
             "Nintendo - Game Boy Advance": "GBA", "Nintendo 64": "N64", "psx": "PS", "PlayStation": "PS",
             "tg16": "PCE", "MDCD": "SEGACD", "megadrive": "MD", "pok\u00e9mon mini": "POKEMINI",
-            "poke\u0301mon mini": "POKEMINI", "arcade": None, "saves": None, "Photos": None, "3do": None,
+            "poke\u0301mon mini": "POKEMINI", "arcade": None, "saves": None, "Photos": None, "3do": "3DO",
+            "jaguar": None,
         }.items():
             self.assertEqual(INDEX.system_for(name), directory, name)
 
@@ -662,6 +663,23 @@ index["main"](["--no-normalize", str(card)])
         age_tree(self.card)
         run_index(str(self.card))
         self.assertEqual(sorted(p.relative_to(games).as_posix() for p in games.rglob("*.scummvm")), hooks)
+
+    def test_wolfenstein_and_out_run_folders_get_their_file(self) -> None:
+        roms = self.card / "ROMS"
+        touch(roms / "WOLF/Wolfenstein 3D/VSWAP.WL6")
+        touch(roms / "WOLF/Spear/sod/vswap.sod")                  # unpacked twice deep
+        touch(roms / "WOLF/Not one/readme.txt")
+        touch(roms / "OUTRUN/epr-10380b.133")                     # loose in the folder itself
+        touch(roms / "OUTRUN/Japan/other.133")
+        touch(roms / "ONSCRIPTER/Novel/nscript.dat")
+        run_index(str(self.card))
+        made = sorted(p.relative_to(roms).as_posix() for p in roms.rglob("*") if p.suffix in (".ecwolf", ".game", ".ons"))
+        self.assertEqual(made, ["ONSCRIPTER/Novel/Novel.ons", "OUTRUN/Out Run.game", "WOLF/Spear/sod/Spear.ecwolf",
+                                "WOLF/Wolfenstein 3D/Wolfenstein 3D.ecwolf"])
+        self.assertEqual(struct.unpack_from("<IIII", self.catalog.read_bytes(), 20)[1], 4)
+        age_tree(self.card)
+        run_index(str(self.card))
+        self.assertEqual(len(list(roms.rglob("*.game"))), 1)
 
     def test_scummvm_hooks_respect_a_kept_layout(self) -> None:
         touch(self.card / "ROMS/SCUMMVM/Game/data")

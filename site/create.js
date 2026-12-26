@@ -19,27 +19,63 @@ const START_PATH = '/opt/bird/theme/start.bird', CARD_PATH = '/storage/bird-data
 const KEPT = 'birdos-theme';
 
 // project: the parts. code: the program written by hand, or null while the parts write it.
-let project = TEMPLATES.halcyon.make(), code = null;
+let project = TEMPLATES.row.make(), code = null, unkept = false;
 const pictures = new Map(), fonts = new Map(); // name -> { url, data: ImageData } and name -> { url, data: Uint8Array }
+const sounds = new Map(); // press -> { url, data: Uint8Array, a WAV the handheld plays }
+// The presses a theme can sound for (themes.py, SOUNDS), and how long each may be, in ms.
+const PRESSES = [['move', 'Moving', 150], ['open', 'Opening', 400], ['back', 'Going back', 400], ['value', 'Changing a setting', 400], ['error', 'What cannot be done', 400]];
 let chosen = null, menu = null, made = null, pressed = [], timer = 0, building = false, again = false, tab = 'parts';
 const undo = [];
-let before = '';
+let before = null; // what Undo would go back to: the parts and code as text, and the files as they were
+const snapshot = () => ({ json: JSON.stringify({ project, code }), pictures: new Map(pictures), fonts: new Map(fonts), sounds: new Map(sounds) });
+const same = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v);
 
 // ---- keeping ----
-const saved = () => ({ ...project, code, pictures: [...pictures].map(([name, p]) => [name, p.url]), fonts: [...fonts].map(([name, f]) => [name, f.url]) });
+const saved = () => ({ ...project, code, pictures: [...pictures].map(([name, p]) => [name, p.url]), fonts: [...fonts].map(([name, f]) => [name, f.url]), sounds: [...sounds].map(([name, s]) => [name, s.url]) });
 const dataUrl = (file) => new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => fail(r.error); r.readAsDataURL(file); });
 
 async function addPicture(name, url) {
-  if (!/^data:image\//.test(url)) return;
+  if (!/^data:image\//.test(url)) throw new Error('not a picture');
   const bitmap = await createImageBitmap(await (await fetch(url)).blob());
   const scale = Math.min(1, 720 / bitmap.width, 480 / bitmap.height);
   const c = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale))), ctx = c.getContext('2d');
   ctx.drawImage(bitmap, 0, 0, c.width, c.height);
+  // Kept no larger than the screen shows it, so a phone's photo doesn't fill the browser's store.
+  if (url.length > 200000) {
+    const type = /^data:image\/jpe?g/.test(url) ? 'image/jpeg' : 'image/png';
+    const smaller = await dataUrl(await c.convertToBlob({ type, quality: 0.9 }));
+    if (smaller.length < url.length) url = smaller;
+  }
   pictures.set(name, { url, data: ctx.getImageData(0, 0, c.width, c.height) });
 }
 async function addFont(name, url) {
-  if (!/^data:/.test(url)) return;
-  fonts.set(name, { url, data: new Uint8Array(await (await fetch(url)).arrayBuffer()) });
+  if (!/^data:/.test(url)) throw new Error('not a font');
+  const data = new Uint8Array(await (await fetch(url)).arrayBuffer());
+  await new FontFace('check', data.slice()).load(); // throws for what is not a font
+  fonts.set(name, { url, data });
+}
+
+// Any sound the browser reads, made the handheld's kind: 48 kHz, one channel, 16 bit, cut to length.
+async function addSound(press, url) {
+  const slot = PRESSES.find(([v]) => v === press);
+  if (!slot || !/^data:/.test(url)) throw new Error('not a sound');
+  const read = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await (await fetch(url)).arrayBuffer());
+  const count = Math.max(1, Math.min(read.length, 48 * slot[2]));
+  const data = new Uint8Array(44 + count * 2), view = new DataView(data.buffer);
+  const text = (at, t) => { for (let i = 0; i < t.length; i++) data[at + i] = t.charCodeAt(i); };
+  text(0, 'RIFF'); view.setUint32(4, 36 + count * 2, true); text(8, 'WAVEfmt ');
+  for (const [at, size, v] of [[16, 4, 16], [20, 2, 1], [22, 2, 1], [24, 4, 48000], [28, 4, 96000], [32, 2, 2], [34, 2, 16]]) view[size === 4 ? 'setUint32' : 'setUint16'](at, v, true);
+  text(36, 'data'); view.setUint32(40, count * 2, true);
+  for (let i = 0; i < count; i++) {
+    let v = 0;
+    for (let c = 0; c < read.numberOfChannels; c++) v += read.getChannelData(c)[i] / read.numberOfChannels;
+    view.setInt16(44 + i * 2, Math.max(-32768, Math.min(32767, Math.round(v * 32767 * Math.min(1, (count - i) / 240)))), true); // no click where it is cut
+  }
+  sounds.set(press, { url: await dataUrl(new Blob([data], { type: 'audio/wav' })), data });
+}
+function play(press) {
+  const s = sounds.get(press);
+  if (s) new Audio(s.url).play().catch(() => {});
 }
 
 // A project someone saved, which may be anybody's file: only what we know is taken.
@@ -50,6 +86,7 @@ async function open(data) {
     if (!Object.hasOwn(PARTS, p?.type)) return null;
     const out = part(p.type);
     for (const f of [...PARTS[p.type].fields, { key: 'show' }]) if (p[f.key] !== undefined) out[f.key] = text(p[f.key]);
+    if (p.name) out.name = String(p.name).slice(0, 40);
     out.glides = Object.fromEntries(Object.entries(p.glides ?? {}).map(([k, v]) => [k, text(v)]));
     if (out.children) {
       out.children = (p.children ?? []).map(clean).filter((c) => c && c.type !== 'repeat' && c.type !== 'cube');
@@ -64,9 +101,10 @@ async function open(data) {
     parts: data.parts.map(clean).filter(Boolean),
   };
   code = typeof data.code === 'string' ? data.code : null;
-  pictures.clear(); fonts.clear(); chosen = null;
-  for (const [name, url] of data.pictures ?? []) await addPicture(String(name), String(url));
-  for (const [name, url] of data.fonts ?? []) await addFont(String(name), String(url));
+  pictures.clear(); fonts.clear(); sounds.clear(); chosen = null;
+  for (const [name, url] of data.pictures ?? []) await addPicture(String(name), String(url)).catch(() => {});
+  for (const [name, url] of data.fonts ?? []) await addFont(String(name), String(url)).catch(() => {});
+  for (const [name, url] of data.sounds ?? []) await addSound(String(name), String(url)).catch(() => {});
 }
 
 function download(name, bytes, type) {
@@ -95,8 +133,8 @@ function zip(files) {
 
 // ---- making and showing ----
 function changed(draw = true) {
-  const now = JSON.stringify({ project, code });
-  if (before && now !== before) { undo.push(before); if (undo.length > 60) undo.shift(); }
+  const now = snapshot();
+  if (before && (now.json !== before.json || !same(now.pictures, before.pictures) || !same(now.fonts, before.fonts) || !same(now.sounds, before.sounds))) { undo.push(before); if (undo.length > 60) undo.shift(); }
   before = now;
   if (draw) panels();
   frameShow();
@@ -132,7 +170,7 @@ async function build() {
     const size = `${Math.ceil(result.start.length / 1024)} of ${START_MOST >> 10} KB`;
     if (code === null && !project.parts.length) say('An empty screen. Add a part below: "One for each row" is the menu.');
     else say([result.fits ? `Ready. ${size}.` : `Too big to start with: ${size}. Use smaller pictures or fewer letter sizes.`, ...result.notes].join(' '), !result.fits);
-    try { localStorage.setItem(KEPT, JSON.stringify(saved())); } catch { say(`Ready. Too big to keep in this browser: use Save.`); }
+    try { localStorage.setItem(KEPT, JSON.stringify(saved())); unkept = false; } catch { unkept = true; say('Not kept: too big for this browser. Press "Save a copy" before you leave.', true); }
   } catch (error) {
     made = null;
     const message = error instanceof ScriptError && from ? where(error.line, from) + error.message.replace(/^line \d+: /, '') : error.message;
@@ -144,6 +182,9 @@ async function build() {
 
 const press = (key) => { menu?.button(key, true); menu?.button(key, false); };
 function key(name) {
+  if (['up', 'down', 'left', 'right', 'l1', 'r1'].includes(name)) play('move');
+  else if (name === 'a') play('open');
+  else if (name === 'b') play('back');
   if (name === 'b' && pressed.at(-1) === 'a') pressed.pop(); else pressed.push(name);
   if (pressed.length > 40) pressed = [];
   press(name);
@@ -152,6 +193,7 @@ function opened() { pressed.pop(); say('That would open it on the handheld. The 
 
 // ---- the panels ----
 const describe = (p) => {
+  if (p.name) return p.name;
   const what = p.type === 'text' ? SAYS.find(([v]) => v === p.content)?.[1].toLowerCase() === 'my own words' ? p.content : SAYS.find(([v]) => v === p.content)?.[1] ?? String(p.content) : p.type === 'picture' ? p.picture : p.type === 'repeat' ? PARTS.repeat.fields[0].options.find(([v]) => v === p.mode)?.[1] : '';
   return what ? `${PARTS[p.type].label}: ${what}` : PARTS[p.type].label;
 };
@@ -173,6 +215,8 @@ function tree() {
   for (const p of project.parts) item(p, project.parts, false);
   if (!items.length) items.push(el('li', {}, el('button', { type: 'button' }, 'Nothing yet. Add a part below.')));
   $('tree').replaceChildren(...items);
+  const on = $('tree').querySelector('li.on'), list = $('tree');
+  if (on && (on.offsetTop < list.scrollTop || on.offsetTop + on.offsetHeight > list.scrollTop + list.clientHeight)) list.scrollTop = on.offsetTop - list.clientHeight / 2;
 }
 
 const row = (label, ...inside) => el('label', { className: 'field' }, el('span', {}, label), el('span', {}, ...inside));
@@ -187,7 +231,7 @@ const input = (value, onchange, props = {}) => {
   return node;
 };
 
-const SAYS = [['"Hello"', 'My own words'], ['name', "Chosen row's name"], ['rowName(i)', "This row's name"], ['rowValue(i)', "This row's setting"], ['title()', "Page's title"], ['position()', 'Which of how many'], ['clock', 'Clock'], ['number(battery())', 'Battery'], ['detail(MAKER)', "Game's maker"], ['detail(GENRE)', "Game's kind"], ['detail(YEAR)', "Game's year"], ['detail(ABOUT)', 'About the game']];
+const SAYS = [['"Hello"', 'My own words'], ['name', "Chosen row's name"], ['rowName(i)', "This row's name"], ['rowValue(i)', "This row's setting"], ['title()', "Page's title"], ['position()', 'Which of how many'], ['clock', 'Clock'], ['number(battery())', 'Battery'], ['number(playedAll() / 60)', 'Hours played'], ['number(played(sel) / 60)', 'Hours on the chosen row'], ['detail(MAKER)', "Game's maker"], ['detail(GENRE)', "Game's kind"], ['detail(YEAR)', "Game's year"], ['detail(ABOUT)', 'About the game']];
 
 function control(p, f) {
   const set = (v) => { p[f.key] = v; changed(); };
@@ -219,6 +263,7 @@ function props() {
   const shown = SHOWS.some(([v]) => v === p.show);
   rows.push(row('Shown', select([...SHOWS, ...(p.children === undefined && !project.parts.includes(p) ? [['lit', 'On the chosen row'], ['!lit', 'On the other rows']] : []), ['?', 'When a formula says so']], shown || ['lit', '!lit'].includes(p.show) ? p.show : '?', (v) => { p.show = v === '?' ? '1' : v; changed(); }),
     ...(shown || ['lit', '!lit'].includes(p.show) ? [] : [input(p.show, (v) => { p.show = v; changed(); })])));
+  rows.push(row('Its name in the list', input(p.name ?? '', (v) => { p.name = v.slice(0, 40); changed(); }, { placeholder: PARTS[p.type].label })));
   for (const f of PARTS[p.type].fields) rows.push(row(f.label, ...control(p, f)));
   if (p.children) {
     rows.push(el('h2', {}, 'Worked out for each row'));
@@ -270,9 +315,41 @@ function settings() {
 }
 
 function files() {
-  const list = (map, show) => [...map].map(([n, f]) => el('li', {}, ...show(f), el('span', {}, n), el('button', { type: 'button', className: 'x', title: 'Remove', onclick: () => { map.delete(n); changed(); } }, '×')));
-  $('picture-list').replaceChildren(...list(pictures, (p) => [el('img', { src: p.url, alt: '' })]));
-  $('font-list').replaceChildren(...list(fonts, () => []));
+  const remove = (map, n) => el('button', { type: 'button', className: 'x', title: 'Remove', onclick: () => { map.delete(n); changed(); } }, '×');
+  const use = (label, onclick) => el('button', { type: 'button', className: 'btn quiet', onclick }, label);
+  $('picture-list').replaceChildren(...[...pictures].map(([n, f]) => el('li', {}, el('img', { src: f.url, alt: '' }),
+    input(n, (to) => rename(n, to), { 'aria-label': 'Name of the picture' }),
+    use('Show on screen', () => {
+      chosen = part('picture', { picture: n, x: 280, y: 160 });
+      project.parts.push(chosen);
+      code = null; show('parts'); changed();
+    }), remove(pictures, n))));
+  $('font-list').replaceChildren(...[...fonts].map(([n]) => el('li', {}, el('span', {}, n), use('Use for all words', () => {
+    const all = (list) => { for (const p of list) { if ('font' in p) p.font = n; all(p.children ?? []); } };
+    all(project.parts); changed();
+  }), remove(fonts, n))));
+  $('sound-list').replaceChildren(...PRESSES.map(([press, label, ms]) => el('li', {}, el('span', {}, `${label} (up to ${ms} ms)`),
+    el('label', { className: 'btn quiet' }, sounds.has(press) ? 'Change' : 'Choose', el('input', { type: 'file', accept: 'audio/*', hidden: true, onchange: async (e) => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      try { await addSound(press, await dataUrl(file)); } catch { say(`${file.name} is not a sound this browser reads.`, true); return; }
+      play(press); changed();
+    } })),
+    ...(sounds.has(press) ? [use('Play', () => play(press)), remove(sounds, press)] : []))));
+}
+
+// A picture's name is what a part asks for, so the parts follow it.
+function rename(from, to) {
+  to = to.replace(/["\\\n]/g, '').trim();
+  if (!to || to === from) { files(); return; }
+  if (pictures.has(to)) { say(`There is a picture called ${to} already.`, true); files(); return; }
+  const entries = [...pictures].map(([n, f]) => [n === from ? to : n, f]);
+  pictures.clear();
+  for (const [n, f] of entries) pictures.set(n, f);
+  const follow = (list) => { for (const p of list) { if (p.picture === from) p.picture = to; follow(p.children ?? []); } };
+  follow(project.parts);
+  changed();
 }
 
 function panels() {
@@ -296,7 +373,14 @@ function room(p) {
   if (p.type === 'cube') return { x: x - n(p.r, 150), y: y - n(p.r, 150), w: n(p.r, 150) * 2, h: n(p.r, 150) * 2, size: [] };
   if (p.type === 'scatter') return { x: x - n(p.w, 40), y: y - n(p.h, 30), w: n(p.w, 40) * 2, h: n(p.h, 30) * 2, size: ['w', 'h'] };
   if (p.type === 'line' || p.type === 'trail') return { x: Math.min(x, n(p.x1, x)), y: Math.min(y, n(p.y1, y)), w: Math.max(8, Math.abs(n(p.x1, x) - x)), h: Math.max(8, Math.abs(n(p.y1, y) - y)), size: ['x1', 'y1'] };
-  if (p.type === 'repeat') return { x: x - 4, y: y - 4, w: Math.max(40, Math.abs(n(p.dx, 40))), h: Math.max(30, Math.abs(n(p.dy, 30))), size: [] };
+  if (p.type === 'repeat') {
+    // All the rows it shows, so a drag from any of them takes hold.
+    const most = n(p.max, 5), dx = Math.abs(n(p.dx, 100)), dy = Math.abs(n(p.dy, 40));
+    if (p.mode === 'list') return { x: x - 10, y: y - 10, w: Math.min(720 - x, 420), h: Math.max(30, dy * most), size: [] };
+    if (p.mode === 'grid') return { x: x - 4, y: y - 4, w: Math.max(40, dx * n(p.cols, 4)), h: Math.max(30, dy * most), size: [] };
+    const w = Math.max(40, dx * (p.mode === 'row' ? most : 6));
+    return { x: x - w / 2, y: y - 70, w, h: 170, size: [] };
+  }
   return { x, y, w: n(p.w, 40), h: n(p.h, 40), size: fixed(p.w) && fixed(p.h) ? ['w', 'h'] : [] };
 }
 
@@ -318,8 +402,14 @@ $('screen').addEventListener('pointerdown', (event) => {
   const sizing = now && now.size.length && Math.hypot(x - now.x - now.w, y - now.y - now.h) < 24;
   if (!sizing && !inside(now)) {
     // The topmost one under the pointer, leaving a background for last.
-    const hit = [...project.parts].reverse().find((p) => { const r = room(p); return r && inside(r) && !(r.w >= 720 && r.h >= 180); });
-    if (!hit) return;
+    // Only what this screen shows: the buttons pressed say which screen it is.
+    const deep = pressed.filter((k) => k === 'a').length, seen = { home: !deep, inside: deep > 0, games: deep >= 3, lists: deep > 0 && deep < 3 };
+    const hit = [...project.parts].reverse().find((p) => { const r = room(p); return r && (seen[p.show] ?? true) && inside(r) && !(r.w >= 720 && r.h >= 180); });
+    if (!hit) {
+      const up = (e) => { const [x2, y2] = at(e); if (Math.hypot(x2 - x, y2 - y) > 20) say('What you dragged is placed by a formula: change its numbers under Parts.'); };
+      canvas.addEventListener('pointerup', up, { once: true });
+      return;
+    }
     chosen = hit; panels(); frameShow();
   }
   const p = chosen, start = { ...p }, size = now?.size ?? [];
@@ -360,6 +450,7 @@ $('start').addEventListener('change', () => {
   $('start').value = '';
   if (!t) return;
   project = t.make(); code = null; chosen = null; pressed = [];
+  $('name').value = project.name;
   changed(); // Undo brings back what was there
 });
 $('add-type').append(...Object.entries(PARTS).map(([id, p]) => el('option', { value: id }, p.label)));
@@ -371,6 +462,7 @@ $('add').addEventListener('click', () => {
     if (type === 'text') p.content = 'rowName(i)';
     holder.children.push(p);
   } else project.parts.push(p);
+  if (type === 'picture' && pictures.size === 1) p.picture = [...pictures.keys()][0];
   chosen = p;
   changed();
 });
@@ -384,43 +476,52 @@ $('code').addEventListener('input', () => {
   code = $('code').value;
   panels();
   clearTimeout(timer);
-  timer = setTimeout(build, 600);
+  timer = setTimeout(() => changed(false), 600); // a pause makes a step Undo can go back to
 });
 $('back-to-parts').addEventListener('click', () => { code = null; changed(); });
 $('undo').addEventListener('click', () => {
   const last = undo.pop();
   if (!last) return;
-  ({ project, code } = JSON.parse(last));
-  before = last; chosen = null;
+  ({ project, code } = JSON.parse(last.json));
+  for (const [map, was] of [[pictures, last.pictures], [fonts, last.fonts], [sounds, last.sounds]]) { map.clear(); for (const [k, v] of was) map.set(k, v); }
+  before = last; chosen = null; $('name').value = project.name;
   if (code !== null) $('code').value = code;
   panels(); frameShow(); build();
 });
 $('pictures').addEventListener('change', async (e) => {
+  let wrong = '';
   for (const file of e.target.files) {
-    try { await addPicture(file.name.replace(/\.[^.]*$/, ''), await dataUrl(file)); } catch { say(`${file.name} is not a picture this browser reads.`, true); }
+    try { await addPicture(file.name.replace(/\.[^.]*$/, '').replace(/["\\]/g, ''), await dataUrl(file)); } catch { wrong = `${file.name} is not a picture this browser reads.`; }
   }
   e.target.value = '';
   changed();
+  if (wrong) setTimeout(() => say(wrong, true), 700);
 });
 $('fonts').addEventListener('change', async (e) => {
-  for (const file of e.target.files) await addFont(file.name.replace(/\.[^.]*$/, '').replace(/["\\]/g, ''), await dataUrl(file));
+  let wrong = '';
+  for (const file of e.target.files) {
+    try { await addFont(file.name.replace(/\.[^.]*$/, '').replace(/["\\]/g, ''), await dataUrl(file)); } catch { wrong = `${file.name} is not a font this browser reads.`; }
+  }
   e.target.value = '';
   changed();
+  if (wrong) setTimeout(() => say(wrong, true), 700);
 });
 $('save').addEventListener('click', () => download(`${project.name.replace(/[^\w -]/g, '') || 'theme'}.json`, JSON.stringify(saved()), 'application/json'));
 $('open').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  try { await open(JSON.parse(await file.text())); } catch (error) { say(error.message, true); return; }
-  pressed = []; $('code').value = code ?? '';
+  try { await open(JSON.parse(await file.text())); } catch { say(`${file.name} is not a theme saved here.`, true); return; }
+  pressed = []; $('code').value = code ?? ''; $('name').value = project.name;
   changed();
 });
 $('card').addEventListener('click', () => {
   if (!made?.fits) { say('Fix what is said here first.', true); return; }
-  download('theme-for-the-card.zip', zip([['Bird/app-files/wren/theme.bird', made.theme], ['Bird/app-files/wren/start.bird', made.start]]), 'application/zip');
+  download('theme-for-the-card.zip', zip([['Bird/app-files/wren/theme.bird', made.theme], ['Bird/app-files/wren/start.bird', made.start], ...[...sounds].map(([press, s]) => [`Bird/app-files/wren/sounds/${press}.wav`, s.data])]), 'application/zip');
   $('card-help').showModal();
 });
+$('name').addEventListener('change', () => { project.name = $('name').value.slice(0, 60) || 'My theme'; changed(); });
+addEventListener('beforeunload', (e) => { if (unkept) e.preventDefault(); });
 $('soon-close').addEventListener('click', () => { $('soon').hidden = true; try { localStorage.setItem('birdos-soon', 'closed'); } catch { /* no storage */ } });
 try { $('soon').hidden = localStorage.getItem('birdos-soon') === 'closed'; } catch { /* no storage */ }
 
@@ -430,7 +531,8 @@ try {
   if (kept) await open(JSON.parse(kept));
 } catch { /* start afresh */ }
 if (code !== null) $('code').value = code;
-before = JSON.stringify({ project, code });
+before = snapshot();
+$('name').value = project.name;
 show('parts');
 panels();
 build();

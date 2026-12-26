@@ -1,0 +1,83 @@
+--- a/src/libretro/libretro.cpp	2026-12-25 18:56:48.800457631 +0000
++++ b/src/libretro/libretro.cpp	2026-12-25 18:57:36.753769452 +0000
+@@ -16,6 +16,8 @@
+  *  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+  */
+ 
++#include <dirent.h>
++#include <strings.h>
+ #include "wl_def.h"
+ #include "c_cvars.h"
+ #include "streams/file_stream.h" // Must be before id_sd.h
+@@ -968,6 +970,33 @@
+ 	(void*) __AF_A_InitSmartAnim
+  };
+ 
++// A game's folder holds many data files and the menu lists one: an empty .ecwolf file beside them. The data
++// says which game it is, by the extension of its VSWAP file.
++static bool marker_extension(const char *directory, char *out, size_t size)
++{
++	static const char *const games[] = {"wl6", "sod", "sdm", "n3d", "wl1"};
++	for (unsigned i = 0; i < sizeof(games) / sizeof(*games); ++i)
++	{
++		DIR *folder = opendir(directory);
++		if (!folder)
++			return false;
++		bool found = false;
++		while (const struct dirent *entry = readdir(folder))
++		{
++			const char *dot = strrchr(entry->d_name, '.');
++			if (dot && dot - entry->d_name == 5 && !strncasecmp(entry->d_name, "vswap", 5) && !strcasecmp(dot + 1, games[i]))
++				found = true;
++		}
++		closedir(folder);
++		if (found)
++		{
++			snprintf(out, size, "%s", games[i]);
++			return true;
++		}
++	}
++	return false;
++}
++
+ bool try_retro_load_game(const struct retro_game_info *info, size_t num_info)
+ {
+ 	Scanner::SetMessageHandler(ScannerMessageHandler);
+@@ -1006,6 +1035,10 @@
+ 		extract_basename(g_basename, info->path, sizeof(g_basename));
+ 		const char *extension = remove_extension(name_without_ext, g_basename, sizeof(name_without_ext));
+ 		config.CreateSetting("BaseDataPaths", g_wad_dir);
++		char marked[8];
++		const bool marker = extension && !strcasecmp(extension, "ecwolf");
++		if (marker && marker_extension(g_wad_dir, marked, sizeof(marked)))
++			extension = marked;
+ 		const char* sysDir = 0;
+ 		environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &sysDir);
+ 		IWad::SelectGame(files, extension, MAIN_PK3, sysDir);
+@@ -1023,7 +1056,7 @@
+ 		}
+ 
+ 		for (size_t i = 0; i < num_info; i++)
+-			if (info[i].path)
++			if (info[i].path && !(marker && i == 0))
+ 				files.Push(info[i].path);
+ 
+ 		printf("W_Init: Init WADfiles.\n");
+@@ -1754,7 +1787,7 @@
+ #endif
+ 	info->library_version  = "v0.01" GIT_VERSION;
+ 	info->need_fullpath    = true;
+-	info->valid_extensions = "wl6|n3d|sod|sdm|wl1|pk3";
++	info->valid_extensions = "wl6|n3d|sod|sdm|wl1|pk3|ecwolf";
+ 	info->block_extract = false;
+ }
+ 
+@@ -1825,7 +1858,7 @@
+ 		subsys[i].roms = rom_info;
+ 		memset (rom_info, 0, sizeof(rom_info[0]) * nroms);
+ 		rom_info[0].desc = "Main pack";
+-		rom_info[0].valid_extensions = "wl6|n3d|sod|sdm|wl1|pk3";
++		rom_info[0].valid_extensions = "wl6|n3d|sod|sdm|wl1|pk3|ecwolf";
+ 		rom_info[0].need_fullpath = true;
+ 		rom_info[0].required = true;
+ 

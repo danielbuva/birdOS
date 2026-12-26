@@ -40,6 +40,9 @@
   "PCE": "card-cream", "PCECD": "disc-dark", "NEOCD": "disc-dark",
   "NGP": "pocket-dark", "WS": "pocket-dark", "SUPERVISION": "pocket-dark", "LYNX": "slim-dark",
   "PICO": "wide-plum", "TIC80": "wide-plum",
+  "PC88": "disc-dark", "PC98": "disc-dark", "X1": "disc-dark",
+  "VIC20": "tall-dark", "PLUS4": "tall-dark", "C128": "tall-dark", "PET": "tall-dark",
+  "WOLF": "disc-dark", "OUTRUN": "box-red", "ONSCRIPTER": "disc-dark", "APPLE2": "disc-dark", "DAPHNE": "disc-dark", "3DO": "disc-dark", "J2ME": "pocket-dark",
   "Ports": "wide-plum", "OPENBOR": "disc-plum"
  },
  "media": {"LISTEN": "disc-plum", "READ": "book-green", "WATCH": "tape-dark"}
