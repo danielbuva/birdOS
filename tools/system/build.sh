@@ -116,6 +116,11 @@ if [[ $cmd = fetch-cores ]]; then
         if [[ $path != . ]]; then file="core/$owner-${path##*/}.tgz"; fi
         archive "$hash" "$file" "https://codeload.github.com/$repo_name/tar.gz/$revision"
     done <"$here/cores.lock"
+    # ONScripter's libraries are a source of their own, not a core.
+    if [[ $# = 1 || " ${*:2} " = *" onscripter "* ]]; then
+        read -r hash file url <<< "$(awk '$2 == "onscripter-deps.tar.xz"' "$here/sources")"
+        archive "$hash" "$file" "$url"
+    fi
     exit 0
 fi
 if [[ $selected = false ]]; then
