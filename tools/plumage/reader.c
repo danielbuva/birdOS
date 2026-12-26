@@ -96,11 +96,24 @@ static void program(const u32 *code, u32 words) {
     ms_serial = pl_pack.serial;
 }
 
+/* GOOD with these tables instead of its own, packed as one run of plain bytes. */
+static u8 *repacked(const u8 *good, u32 size, const u32 *tables, u32 raw, u32 *bytes) {
+    const struct pl_head *head = (const struct pl_head *)(const void *)good;
+    u32 more = (raw - 15U) / 255U + 1U, stored = 1U + more + raw, base = (64U + stored + 3U) & ~3U, o = 64U, rest = size - head->base;
+    u8 *made = calloc(1, base + rest);
+    struct pl_head *h = (struct pl_head *)(void *)made;
+    memcpy(made, good, 64);
+    h->raw = raw, h->stored = stored, h->base = base, h->bytes = *bytes = base + rest;
+    made[o++] = 0xf0;
+    for (u32 left = raw - 15U; more--; left -= left < 255U ? left : 255U) made[o++] = left < 255U ? (u8)left : 255U;
+    memcpy(made + o, tables, raw), memcpy(made + base, good + head->base, rest);
+    return made;
+}
+
 static void rules(const u8 *good, u32 size, const u32 *index, u32 words) {
     static const u32 nothing[] = {MS_PUSH, MS_RET};
     /* 20000 rounds, so that the clock is looked at, then an end. */
     static const u32 round[] = {MS_PUSH | 20000U << 8, MS_STOREG, MS_LOADG, MS_PUSH | 1U << 8, MS_SUB, MS_STOREG, MS_LOADG, MS_JZ | 9U << 8, MS_JMP | 2U << 8, MS_PUSH, MS_RET};
-    const struct pl_head *head = (const struct pl_head *)(const void *)good;
     must(pl_take(-1, good, size), "the good file was refused");
     pl_background = -1, pl_page.whole = 1;
     must(current_count() > 0U, "the menu is empty");
@@ -126,22 +139,18 @@ static void rules(const u8 *good, u32 size, const u32 *index, u32 words) {
     }
     /* One picture more than there are bits for. */
     {
-        u32 table = (words + 4097U * 7U), raw = table * 4U, more = (raw - 15U) / 255U + 1U, stored = 1U + more + raw, base = (64U + stored + 3U) & ~3U, o = 64U, rest = size - head->base;
-        u8 *made = calloc(1, base + rest);
-        u32 *t = calloc(1, raw);
-        must(raw <= PL_INDEX_BYTES, "no room to try too many pictures");
-        memcpy(made, good, 64);
-        ((struct pl_head *)(void *)made)->raw = raw, ((struct pl_head *)(void *)made)->stored = stored, ((struct pl_head *)(void *)made)->base = base, ((struct pl_head *)(void *)made)->bytes = base + rest;
-        made[o++] = 0xf0;
-        for (u32 left = raw - 15U; more--; left -= left < 255U ? left : 255U) made[o++] = left < 255U ? (u8)left : 255U;
+        u32 table = words + 4097U * 7U, bytes, *t = calloc(table, 4U);
+        u8 *made;
+        must(table * 4U <= PL_INDEX_BYTES, "no room to try too many pictures");
         memcpy(t, index, words * 4U), t[0] = 4097U, t[1] = words;
-        memcpy(made + o, t, raw), memcpy(made + base, good + head->base, rest);
-        must(!pl_take(-1, made, base + rest), "4097 pictures were taken");
+        made = repacked(good, size, t, table * 4U, &bytes);
+        must(!pl_take(-1, made, bytes), "4097 pictures were taken");
         free(t), free(made);
     }
     printf("rules: a blank theme, late frames, the card's program and too many pictures are all held\n");
 }
 
+#ifndef READER_AS_PART /* fuzz.c has its own */
 int main(int argc, char **argv) {
     static u32 index[PL_INDEX_BYTES / 4U];
     static u8 good[2U << 20];
@@ -180,21 +189,15 @@ int main(int argc, char **argv) {
             bytes = any(size), made = malloc(bytes ? bytes : 1U), memcpy(made, good, bytes);
             if (any(2U) && bytes >= 64U) ((struct pl_head *)(void *)made)->bytes = bytes;
         } else { /* its tables, packed again as one run of plain bytes */
-            u32 raw = words * 4U, more = (raw - 15U) / 255U + 1U, stored = 1U + more + raw, base = (64U + stored + 3U) & ~3U, o = 64U, rest = size - head.base;
-            u32 *t;
-            bytes = base + rest, made = calloc(1, bytes);
-            memcpy(made, good, 64);
-            ((struct pl_head *)(void *)made)->stored = stored, ((struct pl_head *)(void *)made)->base = base, ((struct pl_head *)(void *)made)->bytes = bytes;
-            made[o++] = 0xf0;
-            for (u32 left = raw - 15U; more--; left -= left < 255U ? left : 255U) made[o++] = left < 255U ? (u8)left : 255U;
-            t = malloc(raw), memcpy(t, index, raw);
+            u32 *t = malloc(words * 4U);
+            memcpy(t, index, words * 4U);
             for (u32 k = 1U + any(8U); k--;) {
                 /* A field of one kind of table, so that small ones are found too. */
                 u32 table = any(5U), start = table ? index[table * 2U - 1U] : 0U, each = table == 1U ? 7U : table == 2U ? 6U : table == 3U ? 10U : table == 4U ? 28U : 10U;
                 u32 rows = table ? index[table * 2U - 2U] : 1U, where = start + any(rows) * each + any(each);
                 if (where < words) t[where] = any(3U) ? (u32)odd[any(sizeof(odd) / sizeof(*odd))] : any(2U) ? any(1000U) : (u32)seed;
             }
-            memcpy(made + o, t, raw), memcpy(made + base, good + head.base, rest);
+            made = repacked(good, size, t, words * 4U, &bytes);
             free(t);
         }
         alarm(10);
@@ -210,3 +213,4 @@ int main(int argc, char **argv) {
     printf("%llu files, %llu taken and drawn, %llu of them refused for too much on a page\n", count, taken, over);
     return 0;
 }
+#endif

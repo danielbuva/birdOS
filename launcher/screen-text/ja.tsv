@@ -1096,8 +1096,8 @@ Y AUTO PICTURES: ON   B BACK	Y 画像の自動取得: オン   B 戻る
 Y AUTO PICTURES: OFF   B BACK	Y 画像の自動取得: オフ   B 戻る
 X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X 表示   Y 画像の自動取得: オン   B 戻る
 X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X 表示   Y 画像の自動取得: オフ   B 戻る
-Y AUTO PICTURES: ON   B STOP, KEEPS WHAT IS DONE	Y 画像の自動取得: オン   B 中止、完了分は残す
-Y AUTO PICTURES: OFF   B STOP, KEEPS WHAT IS DONE	Y 画像の自動取得: オフ   B 中止、完了分は残す
+Y AUTO PICTURES: ON   B STOP, SAVE AND QUIT	Y 画像の自動取得: オン   B 中止、保存して終了
+Y AUTO PICTURES: OFF   B STOP, SAVE AND QUIT	Y 画像の自動取得: オフ   B 中止、保存して終了
 Shall I find pictures for new games, whenever Wi-Fi is on?	Wi-Fiがオンの時、新しいゲームの画像を取得しようか？
 PICTURES FOR YOUR GAMES	ゲームの画像
 Get pictures for new	新しいゲームの画像を
