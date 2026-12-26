@@ -258,7 +258,9 @@ def draw(make, size):
     dusk = Image.new("RGBA", (edge, edge), (50, 24, 70, 0))
     dusk.putalpha(ImageChops.multiply(m.image.getchannel("A"), shade.point(lambda v: max(0, v - 128) // 2)))
     thing = Image.alpha_composite(Image.alpha_composite(m.image, glow), dusk)
-    return Image.alpha_composite(drop, thing).resize((size, size), Image.LANCZOS)
+    done = Image.alpha_composite(drop, thing).resize((size, size), Image.LANCZOS)
+    # Soft light makes every pixel its own; in steps of 8 it packs far smaller.
+    return done.point(lambda v: min(255, (v + 4) & ~7))
 
 
 def text():
