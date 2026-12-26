@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace pw
+
+fn menu(sleep_minutes: u64) -> Light { fresh(.{ sleep_minutes: sleep_minutes }, 0) }
+
+test "light: dims after a minute, and the press that lights it gives the level back" {
+    assert until(menu(0), MINUTE) == menu(0)
+    let dark = until(menu(0), MINUTE + 1)
+    assert dark.level == DIM && dark.record == 250
+    let lit = touch(dark, .Press, 70000)
+    assert lit.level == 250 && lit.record == 0 && until(lit, 130000).level == 250 && until(lit, 130001).level == DIM
+}
+test "light: turned off, or already that low, it leaves the level alone" {
+    assert until(Light { dim_on: false, ..menu(0) }, 5 * MINUTE).level == 250
+    let low = until(Light { level: DIM, ..menu(0) }, 5 * MINUTE)
+    assert low.level == DIM && low.record == 0
+}
+test "light: sleep is asked for the chosen wait after the first idle minute" {
+    assert until(menu(5), 6 * MINUTE).asked is .None
+    assert until(menu(5), 6 * MINUTE + 1).asked == .Some(6 * MINUTE)
+    let busy = touch(until(menu(5), 3 * MINUTE), .Press, 3 * MINUTE)
+    assert until(busy, 20 * MINUTE).asked == .Some(9 * MINUTE)
+}
+test "light: on a cable it waits a whole wait more" {
+    let s = until(touch(menu(5), .Plug, 1), 7 * MINUTE)
+    assert until(touch(s, .Unplug, 7 * MINUTE), 20 * MINUTE).asked == .Some(11 * MINUTE)
+}
+test "light: a sleeping handheld is never asked, and it gets a whole wait after it wakes" {
+    let s = until(touch(menu(5), .Sleep, 1000), 60 * MINUTE)
+    assert s.asked is .None
+    let awake = touch(s, .Wake, 60 * MINUTE)
+    assert awake.level == 250 && awake.record == 0
+    assert until(awake, 61 * MINUTE).level == 250
+    assert until(awake, 90 * MINUTE).asked == .Some(66 * MINUTE)
+}
+test "light: a level set by the volume keys counts from then on" {
+    let s = touch(until(menu(0), 2 * MINUTE), .Volume(300), 2 * MINUTE)
+    assert until(s, 3 * MINUTE).level == 300 && until(s, 3 * MINUTE + 1).record == 300
+    assert touch(until(menu(0), 2 * MINUTE), .Sleep, 2 * MINUTE).saved == 250
+}
+test "light: with dimming off, a deadline slept through still gives a whole wait after the wake" {
+    let s = touch(until(touch(Light { dim_on: false, ..menu(5) }, .Sleep, 1000), 60 * MINUTE), .Wake, 60 * MINUTE)
+    assert until(s, 90 * MINUTE).asked == .Some(66 * MINUTE)
+}
+test "light: only a press starts the minute again while the menu is lit" {
+    let volume = touch(menu(0), .Volume(300), 30000)
+    let slept = touch(touch(menu(0), .Sleep, 20000), .Wake, 30000)
+    let press = touch(menu(0), .Press, 30000)
+    assert until(volume, 60001).level == DIM && until(slept, 60001).level == DIM
+    assert press.level == 250 && until(press, 60001).level == 250
+}
+test "light: after a wake or the volume keys the menu dims again" {
+    let dark = until(menu(0), 2 * MINUTE)
+    let awake = touch(touch(dark, .Sleep, 2 * MINUTE), .Wake, 9 * MINUTE)
+    assert until(awake, 10 * MINUTE + 1).level == DIM
+    assert touch(dark, .Volume(300), 2 * MINUTE).record == 0
+}
