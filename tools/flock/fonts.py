@@ -42,6 +42,9 @@ LOOKS = {
     "oriole": (("title", 30, "eb-garamond-500", None),
                ("text", 21, "ibm-plex-mono-500", None),
                ("note", 18, "eb-garamond-500", None)),
+    "sandpiper": (("title", 36, "eb-garamond-500", None),
+                  ("text", 26, "eb-garamond-500", None),
+                  ("note", 20, "eb-garamond-500", None)),
 }
 
 

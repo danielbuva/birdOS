@@ -1406,6 +1406,20 @@
     "moves": true,
     "about": "Starlings at dusk fly into the shape of what you pick"
    },
+   "sandpiper": {
+    "picture": "looks/sandpiper.jpg",
+    "clip": "looks/sandpiper.mp4",
+    "kind": "places",
+    "tags": [
+     "light",
+     "calm"
+    ],
+    "words": "beach sea shells sand footprints photos summer",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A shore: shells on the tide line, and games as photos with footprints under them"
+   },
    "shearwater": {
     "picture": "looks/shearwater.jpg",
     "clip": "looks/shearwater.mp4",

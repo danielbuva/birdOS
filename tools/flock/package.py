@@ -45,6 +45,10 @@ LOOKS = {
                "A card catalog drawer: leaf through tabbed index cards",
                "cards", ["old", "calm"], "library card catalog index drawer typewriter paper wood", "",
                False, ("eb-garamond", "ibm-plex-mono")),
+    "sandpiper": ("The menu as a shore: shells on the tide line, photos on sand",
+                  "A shore: shells on the tide line, and games as photos with footprints under them",
+                  "places", ["light", "calm"], "beach sea shells sand footprints photos summer", "",
+                  False, ("eb-garamond",)),
 }
 
 
