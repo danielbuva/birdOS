@@ -42,7 +42,7 @@ fi
 # upload patch the counts were taken with. On, the base needs a fresh volume. Off, nothing here changes.
 mesa_counted=0
 if [[ $mesa_counted = 1 && $1 != *armhf ]]; then
-    fingerprint+=$(sha256sum /recipe/mesa-{upload.patch,half.patch,index.patch,counted.mk,counts.tar.xz})
+    fingerprint+=$(sha256sum /recipe/mesa-{upload.patch,half.patch,index.patch,counted.mk,counts.tar.xz,counts-check.sh})
 fi
 # Drawing faults of Mesa 24.0.9 on this graphics chip (docs/MESA_REPAIRS.md), for the 64-bit side only until
 # a 32-bit port has been tried with them. On, the base needs a fresh volume. Off, nothing here changes.
@@ -141,6 +141,27 @@ fi
 bash /recipe/check-config.sh "$config" root/.config
 cd root
 make -s show-info >packages.json
+# Two of these sources exist only as archives a GitLab server packs when asked, and Buildroot's
+# mirror has neither. The packing is the server's choice: in December 2026 PipeWire's came as gzip
+# under its .tar.bz2 name, and no longer matched its recorded hash. The tar inside is what we
+# check. Then pack it as the recorded hash expects; Buildroot still checks that file.
+repacked() { # tar-sha256 packer dl-directory file url
+    local tar=$1 pack=$2 out=$BR2_DL_DIR/$3/$4 url=$5 unpack=bzip2
+    if [[ -e $out ]] || ! grep -qF "\"$4\"" packages.json; then return 0; fi
+    mkdir -p "${out%/*}"
+    curl --proto '=https' -fsSL --retry 3 "$url" -o "$out.served"
+    if gzip -t "$out.served" 2>/dev/null; then unpack=gzip; fi
+    "$unpack" -dc "$out.served" >"$out.tar"
+    echo "$tar  $out.tar" | sha256sum -c --quiet - || { echo "Other contents than recorded: $url" >&2; exit 1; }
+    $pack -c <"$out.tar" >"$out.part"
+    mv "$out.part" "$out"
+    rm "$out.served" "$out.tar"
+}
+gitlab=https://gitlab.freedesktop.org
+repacked 6daaa5d26ffdaebcfb22f9434bd5df522dd608c54ce9011198c1615f9bd6bad0 'bzip2 -9' \
+    pipewire pipewire-1.6.12.tar.bz2 $gitlab/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.bz2
+repacked 4932f780b7de725d7deec7352bec67d8cc7243ce49f3262c3d46a362529d07b6 'gzip -9n' \
+    wlroots wlroots-0.19.3.tar.gz $gitlab/wlroots/wlroots/-/archive/0.19.3/wlroots-0.19.3.tar.gz
 make source
 # Require the exact selected archive set, including host tools and patches.
 python3 - <<'PY' >archives
