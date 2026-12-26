@@ -679,7 +679,9 @@ awk -v table="$PAYLOAD/etc/fstab" '
 # The shell reads all of /init before it looks at the card, and more than half of
 # it is for other machines, starts over a network, updates that don't lie there
 # and repairs. Those functions wait, unchanged, in /init-rest. One that is needed
-# after all brings the whole file, which puts them back as they were. error stays:
+# after all brings the whole file, which puts them back as they were. Without that
+# file, or with half of it, the start goes on as if the function had done nothing:
+# a plain "." would end this shell, and with it the start. error stays:
 # it is also the last line behind switch_root, when these files are gone. An
 # ordinary start calls only check_update, so its two lines that find nothing stay.
 # Comments go too, but for the one by which our checks find the main loop. The
@@ -688,10 +690,20 @@ INIT_REST='get_iscsistart_options mount_iscsi mount_nbd mount_nfs mount_ubifs mo
 	get_project_arch get_project_device get_project_version is_compatible check_is_compatible
 	display_versions update_file update_partition update_bootloader set_consolefont hdmi_con
 	do_reboot force_fsck cleanup_flash update_bootmenu check_out_of_space do_cleanup check_update'
+INIT_REST=$(echo $INIT_REST) # The Mac's awk takes no line ends in -v.
 : >"$PAYLOAD/init-rest"
 awk -v rest="$PAYLOAD/init-rest" -v names="$INIT_REST" '
 	BEGIN { n = split(names, list, /[ \t\n]+/); for (i = 1; i <= n; i++) move[list[i]] = 1 }
 	FNR == 1 { pass++; head = 1 }
+	pass == 2 && !loader && /^[a-z_]+\(\) *\{$/ {
+		loader = 1
+		print "rare() {\n  BIRD_RARE=$1\n  shift\n  unset -f \"$BIRD_RARE\""
+		print "  command . /init-rest"
+		print "  command -v \"$BIRD_RARE\" >/dev/null || {"
+		print "    printf \"bird-init missing=%s\\n\" \"$BIRD_RARE\" >/dev/kmsg || :"
+		print "    return 127\n  }"
+		print "  \"$BIRD_RARE\" \"$@\"\n}"
+	}
 	inside == "" && /^[a-z_]+\(\) *\{$/ {
 		name = $0
 		sub(/\(.*/, "", name)
@@ -703,12 +715,12 @@ awk -v rest="$PAYLOAD/init-rest" -v names="$INIT_REST" '
 		if (looking) {
 			if (pass == 1) kept = kept $0 "\n"; else print
 			if ($0 == "  [ -e \"$1\" ] || return 0") {
-				if (pass == 2) print "  . /init-rest\n  " inside "\n}"
+				if (pass == 2) print "  rare " inside "\n}"
 				looking = 0
 				replaced = 1
 			}
 		} else if (pass == 2 && $0 == "}" && !replaced && kept ~ ("[^a-z_]" inside "[^a-z_]")) {
-			print inside "() { . /init-rest; " inside " \"$@\"; }"
+			print inside "() { rare " inside " \"$@\"; }"
 		}
 		if ($0 == "}") { if (looking) exit 1; inside = "" }
 		next
@@ -859,6 +871,7 @@ for DIR in $INIT_DIRS; do
 	[ -d "$VERIFY/$DIR" ] || fail "missing early directory: $DIR"
 done
 cmp "$PAYLOAD/init" "$VERIFY/init" || fail 'verified init changed'
+cmp "$PAYLOAD/init-rest" "$VERIFY/init-rest" || fail 'verified rare functions of init changed'
 if [ "$NATIVE_EARLY_INIT" -eq 1 ]; then
     cmp "$PAYLOAD/bird-init-shell" "$VERIFY/bird-init-shell" || fail 'verified native continuation changed'
 fi

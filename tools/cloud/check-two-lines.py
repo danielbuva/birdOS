@@ -14,7 +14,10 @@ as the real one's, whose PID 1 reports what it finds.
 All have to arrive with the same mounts. A damaged release, and every step of
 the data partition that can fail, has to stop all with the same reason, with
 nothing left mounted and PID 1 never started. A BIRD that was not closed has to be repaired on
-the card itself, not only in memory. Each of these is a card's first start,
+the card itself, not only in memory. first-start is a small image on a larger card, which
+bird-grow makes larger. forced-repair is a check that gives up, so that /init asks and repairs.
+no-rest and half-rest are an early archive whose /init-rest is missing or cut off: the
+start goes on without what lies there, and card mode is still reached. Each of these is a card's first start,
 with the full check of BIRD. --times compares the marks and the card's reads
 of N starts each, with the emulated card's own speed: ordinary starts, after
 a first one, or with --first the first ones. They show order and
@@ -35,6 +38,7 @@ from pathlib import Path
 import re
 import shutil
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
@@ -44,6 +48,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ROCK, STOCK = ROOT/"kernel/rocknix", ROOT/"kernel/rocknix/stock-root"
 sys.path.insert(0, str(ROCK/"provision"))
 sys.path.insert(0, str(ROCK))
+import growable
 import packed
 import two_lines
 from release_verify import RUNTIME_FILES
@@ -52,6 +57,7 @@ import card as composed
 
 MIB, RELEASE = 1 << 20, "two-lines-test"
 BOOT_AT, BOOT_SIZE, DATA_SIZE = 16*MIB, 128*MIB, 112*MIB
+CARD = 1024*MIB  # What a first start has to fill.
 BUILDER, LOCAL = ROCK/"build-stock-root-early-initramfs.sh", ROCK/"build-bird-local-binary.sh"
 INIT_SHA = "3473415af0cf5df44e70259c3392817b1df421a12a617ec083ec018ff51dbc48"
 LISTED = 6000
@@ -81,7 +87,7 @@ cat /run/bird/boot-watchdog-disarmed
 sed 's/^/MENU /' /run/bird/initramfs-launcher.log
 ls -l /run/bird
 echo "LOADER $(cat /proc/device-tree/chosen/bird,boot-loader)"
-dmesg | grep -E 'bird-(init|handoff|archive)|bird mount_storage|error|EXT4-fs|SQUASHFS|exfat' | sed 's/^/LOG /'
+dmesg | grep -E 'bird-(init|handoff|archive)|bird (mount_storage|card-mode)|error|EXT4-fs|SQUASHFS|exfat' | sed 's/^/LOG /'
 for f in bird-launcher supervisor.sh bird-device-contract.tsv launcher-base.xrgb; do sha256sum "/flash/bird/$f"; done | sed 's/^/SUM /'
 ls -l /flash/bird/supervisor.sh | sed 's/^/MODE /'
 for d in /sys/block/loop*/loop; do echo "LOOP $(cat "$d/backing_file") $(cat "$d/dio") $(cat "$d/../ro")"; done
@@ -201,9 +207,19 @@ class Bench:
         self.shell = self.work/"initrd-shell"
         self.shell.write_bytes(archive(root))
 
-    def archive_for(self, form):
+    def archive_for(self, form, name="whole"):
+        """The early archive of this form. A case's own files lie behind it, and Linux lets the last one win."""
         hints = tuple(hint for hint in HINTS if hint in form)
-        return self.shell if "shell" in form else self.hints.get(hints, self.initrd)
+        found = self.shell if "shell" in form else self.hints.get(hints, self.initrd)
+        if name not in EARLY:
+            return found
+        over = self.work/f"over-{name}-{form}"
+        shutil.rmtree(over, ignore_errors=True)
+        EARLY[name](self.work/"early", over)
+        both = self.work/f"initrd-{name}-{form}"
+        both.write_bytes(found.read_bytes()+archive(over))
+        shutil.rmtree(over)
+        return both
 
     def system(self):
         root = self.work/"system"
@@ -269,17 +285,20 @@ class Bench:
             (data/target).parent.mkdir(parents=True, exist_ok=True)
             run("cp", "--sparse=always", self.work/source, data/target)
         change(card, data)
-        image = work/"card"
+        image, small = work/"card", name.startswith("first-start")
+        data_size = CARD-BOOT_AT-BOOT_SIZE if small else DATA_SIZE
+        if small:
+            shutil.copy(self.grow(), boot/"bird-grow")
         with image.open("wb") as f:
-            f.truncate(BOOT_AT+BOOT_SIZE+DATA_SIZE)
-        run("sfdisk", "-q", image, input=f"label: dos\n{BOOT_AT//512},{BOOT_SIZE//512},c\n{(BOOT_AT+BOOT_SIZE)//512},{DATA_SIZE//512},7\n".encode())
+            f.truncate(BOOT_AT+BOOT_SIZE+data_size)
+        run("sfdisk", "-q", image, input=f"label: dos\n{BOOT_AT//512},{BOOT_SIZE//512},c\n{(BOOT_AT+BOOT_SIZE)//512},{data_size//512},7\n".encode())
         run("mkfs.vfat", "-F", "32", "-n", "BIRD", "--offset", BOOT_AT//512, image, BOOT_SIZE//1024, stdout=subprocess.DEVNULL)
         env = dict(os.environ, MTOOLS_SKIP_CHECK="1")
         run("mcopy", "-s", "-i", f"{image}@@{BOOT_AT}", *sorted(boot.iterdir()), "::", env=env)
         part = work/"part"
         with part.open("wb") as f:
-            f.truncate(DATA_SIZE)
-        run("mkfs.exfat", "-q", part, stdout=subprocess.DEVNULL)
+            f.truncate(data_size)
+        run("mkfs.exfat", "-q", *(("-c", "128K") if small else ()), part, stdout=subprocess.DEVNULL)
         run("dd", f"if={part}", f"of={image}", "bs=1M", f"seek={(BOOT_AT+BOOT_SIZE)//MIB}", "conv=notrunc,sparse", "status=none")
         part.unlink()
         for folder in ("usr/bin", "dev", "proc"):
@@ -290,7 +309,17 @@ class Bench:
         if "FILLED" not in self.start(image, work/"fill.gz", 300):
             raise SystemExit(f"{name}: could not fill the data partition")
         shutil.rmtree(work/"fill")
+        if small:
+            shrink(image)
         return image
+
+    def grow(self):
+        out = self.work/"bird-grow"
+        if not out.exists():
+            run("sh", LOCAL, "--build", "bird-grow", "--object", self.work/"grow.o", "--output", out,
+                env=dict(os.environ, CLANG=shutil.which("clang"), LLD=shutil.which("ld.lld"),
+                         READELF=shutil.which("llvm-readelf") or shutil.which("readelf")), stdout=subprocess.DEVNULL)
+        return out
 
     def late(self, image, initrd, line):
         """Everything on the card, bird-boot where our first stage puts it. Returns what replaces QEMU's own start."""
@@ -315,12 +344,13 @@ class Bench:
         return ["-device", f"loader,file={work/'bird-boot'},addr=0x4a000000,force-raw=on",
                 "-device", f"loader,file={work/'stage'},cpu-num=0"]
 
-    def start(self, image, initrd, limit, slow=False):
+    def start(self, image, initrd, limit, slow=False, loud=False):
         console = image.parent/"console"
         console.unlink(missing_ok=True)
         more = ["-icount", "shift=0"] if slow else []
         line = (f"quiet boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release={RELEASE} panic=5 fbcon=map:1 "
-                "vt.global_cursor_default=0 pty.legacy_count=0 8250.nr_uarts=2 console=ttyS0,115200 "+self.more)
+                "vt.global_cursor_default=0 pty.legacy_count=0 8250.nr_uarts=2 console=ttyS0,115200 "+self.more +
+                " ignore_loglevel"*loud)
         first = self.late(image, initrd, line) if self.args.late and initrd.name != "fill.gz" else \
             ["-kernel", self.args.image, "-initrd", initrd, "-dtb", self.args.dtb, "-append", line]
         command = [self.args.qemu, "-M", "h700", "-m", "2G", "-display", "none", "-monitor", "none",
@@ -351,6 +381,37 @@ class Bench:
             if end > 0:
                 records.append(body[found.start():end])
         return (done.stdout + b"".join(records[-1:])).decode(errors="replace")
+
+
+def shrink(image):
+    """As a fresh image is: the volume cut to a small one, its table with room for the whole card."""
+    at, part = BOOT_AT+BOOT_SIZE, image.with_name("part")
+    run("dd", f"if={image}", f"of={part}", "bs=1M", f"skip={at//MIB}", "conv=sparse", "status=none")
+    with part.open("r+b") as f:
+        region = bytearray(f.read(12*512))
+        struct.pack_into("<Q", region, 64, at//512)
+        region[11*512:] = struct.pack("<I", growable.checksum(region))*128
+        f.seek(0)
+        f.write(region*2)
+    sectors = growable.cut(part, DATA_SIZE//512)
+    with image.open("r+b") as f:
+        f.truncate(at)
+        f.truncate(CARD)
+        f.seek(446+16+12)
+        f.write(struct.pack("<I", sectors))
+    run("dd", f"if={part}", f"of={image}", "bs=1M", f"seek={at//MIB}", "conv=notrunc,sparse", "status=none")
+    part.unlink()
+
+
+def fills_card(image):
+    """The data partition reaches the end of the card, and the tool that did it is gone."""
+    with image.open("rb") as f:
+        f.seek(446+16+8)
+        start, length = struct.unpack("<2I", f.read(8))
+    listed = run("mdir", "-b", "-i", f"{image}@@{BOOT_AT}", "::", capture_output=True, text=True,
+                 env=dict(os.environ, MTOOLS_SKIP_CHECK="1")).stdout
+    return (start+length)*512 > CARD-MIB and "bird-grow" not in listed
+
 
 def flip(path):
     if path.parent.name == "bird" and not path.exists():  # In the pack.
@@ -387,6 +448,7 @@ def cut(card):
     os.truncate(path if path.exists() else card/"launcher-base.xrgb", 1000)
 
 
+CARD_MODE = "card-mode: entering", "card-mode: leaving: no computer connected (reboot)"  # After two minutes.
 DAMAGED = "runtime checksum mismatch: bird/supervisor.sh", "runtime checksum mismatch: bird.sqfs"
 HINTS = "ahead", "tables", "warm"
 FORMS = ("one", "both", "pack", "pack-both", "pack-shell", "tables", "pack-tables", "pack-both-tables",
@@ -396,6 +458,16 @@ CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "open-card": (lambda card, data: None, None),
     "own-firmware": (lambda card, data: own_firmware(data/STORAGE), None),
     "old-update": (lambda card, data: old_update(data/STORAGE), None),
+    "first-start": (lambda card, data: None, None),
+    "forced-repair": (lambda card, data: None, None),
+    "no-rest": (lambda card, data: None, None),
+    "no-rest-old-update": (lambda card, data: old_update(data/STORAGE), None),
+    "half-rest-old-update": (lambda card, data: old_update(data/STORAGE), None),
+    "no-rest-forced-repair": (lambda card, data: None, None),
+    "half-rest-forced-repair": (lambda card, data: None, None),
+    "card-mode": (lambda card, data: put(card.parent.parent, "bird-card-mode"), CARD_MODE),
+    "no-rest-card-mode": (lambda card, data: put(card.parent.parent, "bird-card-mode"), CARD_MODE),
+    "half-rest-card-mode": (lambda card, data: put(card.parent.parent, "bird-card-mode"), CARD_MODE),
     "damaged-file": (lambda card, data: flip(card/"bird/supervisor.sh"), DAMAGED),
     "damaged-mount-storage": (lambda card, data: flip(card/"mount-storage.sh"), "runtime checksum mismatch: mount-storage.sh"),
     "missing-file": (lambda card, data: lose(card/"bird/supervisor.sh"),
@@ -422,7 +494,36 @@ def open_bird(image, mark=None):
     return found & 1
 
 
-AFTER = {"open-card": lambda image: open_bird(image, 1)}  # What is damaged once the card is made.
+# What is damaged once the card is made.
+AFTER = dict.fromkeys(("open-card", "forced-repair"), lambda image: open_bird(image, 1))
+
+
+def no_rest(early, over):
+    over.mkdir(exist_ok=True)
+    (over/"init-rest").symlink_to("nowhere")  # An archive can't take a file away. This can't be opened either.
+
+
+def half_rest(early, over):
+    put(over, "init-rest", (early/"init-rest").read_text().partition("Repairing filesystem")[0])
+
+
+def gives_up(early, over, always=True):
+    """A check of BIRD that finds what it can't repair by itself, once or always. fsck.fat itself says so
+    only when it can't open the card. /init then asks for 120 seconds and the boot watchdog ends the
+    start before that, so here the first time has to call it off."""
+    put(over, "usr/sbin/fsck.vfat", "#!/usr/bin/busybox sh\n" + ("" if always else
+        "[ ! -e /run/gave-up ] || exec /usr/sbin/fsck.own \"$@\"\n: >/run/gave-up\n"
+        "echo test >/run/bird/boot-watchdog-disarmed\n") + "exit 4\n", 0o755)
+    shutil.copy(early/"usr/sbin/fsck.vfat", over/"usr/sbin/fsck.own")
+
+
+EARLY = {  # What differs in the early archive.
+    "forced-repair": lambda early, over: gives_up(early, over, False),
+    **{f"no-rest{x}": no_rest for x in ("", "-old-update", "-card-mode")},
+    **{f"half-rest{x}": half_rest for x in ("-old-update", "-card-mode")},
+    "no-rest-forced-repair": lambda early, over: (gives_up(early, over), no_rest(early, over)),
+    "half-rest-forced-repair": lambda early, over: (gives_up(early, over), half_rest(early, over)),
+}
 
 
 def mounts(text):
@@ -482,23 +583,39 @@ def main():
                 image = bench.card(f"{name}-{form}", form, change)
                 if name in AFTER:
                     AFTER[name](image)
-                text = bench.start(image, bench.archive_for(form), 120)
-                return form, image, text, bench.left(image)
+                text = bench.start(image, bench.archive_for(form, name), 300 if name == "forced-repair" or reason is CARD_MODE else 120,
+                                   loud=reason is CARD_MODE)
+                first = text
+                if name in ("first-start", "forced-repair"):  # And the next one, on what this one left.
+                    text = bench.start(image, bench.archive_for(form), 120)
+                    (image.parent/"first").write_text(first)
+                return form, image, first, text, bench.left(image)
             with concurrent.futures.ThreadPoolExecutor(min(len(forms), os.cpu_count())) as pool:
                 started = list(pool.map(one, forms))
-            for form, image, text, notes in started:
+            for form, image, first, text, notes in started:
                 (image.parent/"notes").write_text(notes)
                 if reason is None:
                     good = all(re.search(rf"{x}$", text, re.M) for x in ("PID1 1", "FOLDERS", "WRITABLE",
                                                                           "storage-anchor-ready", "END")) and \
                         same_files(text, form) and handed_over(text, form.endswith("shell") or name in ("own-firmware", "old-update"))
                     seen[form] = mounts(text), re.findall("^SUM (.*)$", text, re.M)
+                elif reason is CARD_MODE:
+                    good = "PID1" not in text and all(x in text for x in reason) and "reboot: Restarting" in text
+                    seen[form] = None
                 else:
                     good = "PID1" not in text and any(x in notes for x in ([reason] if isinstance(reason, str) else reason))
                     found = (x.split()[1] for x in notes.partition("section=mounts\n")[2].partition("section=")[0].splitlines())
                     seen[form] = sorted(x for x in found if x != "/flash/bird/launcher-base.xrgb")  # Lies beside the pack.
                 if name == "open-card" and open_bird(image) or \
                         name == "old-update" and not re.search(r"Unsupported operating.*\nCleaning up.*done\n(.*\n)*Normal startup in 30s", text):
+                    good = False
+                if name == "first-start" and not (fills_card(image) and "fill the card: 0" in first and re.search("^END$", first, re.M)) or \
+                        name == "forced-repair" and ("Repairing filesystem..." not in first or open_bird(image)):
+                    good = False
+                # The one function that this start asked for in vain, once, or none.
+                if name in EARLY and "rest" in name and reason is None and \
+                        re.findall(r"^LOG .*bird-init missing=(\S+)", text, re.M) != \
+                        ["check_update"]*("update" in name) + ["force_fsck"]*("repair" in name):
                     good = False
                 if args.late and reason is None and not re.search(r"^LOADER bird-boot[^\0]*\0?\n(.*\n)*LOG .*bird-archive: complete", text, re.M):
                     good = False

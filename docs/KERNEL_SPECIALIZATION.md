@@ -587,7 +587,7 @@ device tree:
 | The TV's remote over HDMI (CEC). Our HDMI driver is built without it already | [Left out on purpose](HDMI.md#left-out-on-purpose) |
 | What the handheld can look like to a **computer** at the other end of its cable: three more kinds of network card (ECM, EEM, RNDIS) and a device a program makes up (FunctionFS) | Nobody: the cable link is NCM and card mode a drive, and both stay. **What a person plugs into the handheld is not touched:** every USB network adapter, pad, drive and sound card has a module of its own, and the list of modules is the same with and without this |
 | Watching a whole file system (fanotify) | Nobody. inotify stays |
-| The chip's own address translator, and the page tables of 32-bit ones | No device of our tree is behind it. The graphics chip has its own, which stays |
+| The chip's own address translator, and the page tables of 32-bit ones | No device of our tree is behind it. The graphics chip has its own, which stays. **To be shown on a unit first:** the display's reads pass through this block, and without a driver Linux may switch its clock off, so the picture has to stay for some minutes and over standby |
 | Drivers for chips on other boards: EEPROMs, switches for signals, another PWM block, the message box to a second processor, SPMI, eMMC helpers, an LED behind a regulator, a backlight on a pin | Hardware nobody can plug in |
 | Ten ways for a light to blink by itself (network, processor, pattern and so on). Steady, `timer`, `heartbeat` and the card's own stay | Nobody: ours only switch the two lights on and off |
 | Reading a sensor as a stream, a processor trace, turning the text console around, the penguin | Nobody |

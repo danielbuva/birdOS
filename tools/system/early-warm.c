@@ -92,14 +92,14 @@ static void look(long at, const char *path)
 static void done(long fd) { close((int)fd); }
 static void list(long at, const char *path)
 {
-    char names[4096];
-    long fd = openat((int)at, path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    int fd = openat((int)at, path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    DIR *names = fd < 0 ? 0 : fdopendir(fd);
     printf("list %s\n", path);
-    if (fd < 0)
+    if (!names)
         return;
-    if (getdents64((int)fd, names, sizeof names) < 0)
+    if (!readdir(names))
         perror(path);
-    close((int)fd);
+    closedir(names);
 }
 #else
 static long syscall4(long number, long a0, long a1, long a2, long a3)

@@ -173,10 +173,11 @@ sh -n "$PAYLOAD/init"
 # What an ordinary start never calls waits in /init-rest, and works from there as from /init.
 (
     cd "$PAYLOAD"
-    sed -n '/^mount_part() {/,/^}/p; /^check_update() {/,/^}/p; /() { [.] \/init-rest; /p' init | sed 's|/init-rest|./rest-seen|' >short
+    sed -n '/^mount_part() {/,/^}/p; /^check_update() {/,/^}/p; /^rare() {/,/^}/p; /() { rare /p' init |
+        sed 's|/init-rest|./rest-seen|; s|/dev/kmsg|missed|' >short
     { echo 'echo loaded >>loads'; cat init-rest; } >rest-seen
     # Only the names that something left in /init mentions have a line there. A comment is none.
-    [ "$(sed -n 's/() { .*init-rest; .*//p' init | sort | tr '\n' ' ')" = 'cleanup_flash mount_folder mount_iscsi mount_nbd mount_nfs mount_ubifs ' ] ||
+    [ "$(sed -n 's/() { rare .*//p' init | sort | tr '\n' ' ')" = 'cleanup_flash mount_folder mount_iscsi mount_nbd mount_nfs mount_ubifs ' ] ||
         fail 'the wrong functions have a line in init'
     ! grep -n '^[ \t]*#[^!]' init || fail 'a comment is left for the shell to read'
     BOOT_STEP=some_step UPDATE_DIR=$PAYLOAD/updates
@@ -196,6 +197,20 @@ sh -n "$PAYLOAD/init"
     # Nothing there: no second file, no answer.
     rm updates/a.tar; : >loads
     [ -z "$(. ./short; check_update)" ] && [ ! -s loads ] || fail 'a start without an update read init-rest'
+    # That file missing, empty or cut off: said once, and the shell goes on. A plain "." would end it.
+    touch updates/a.tar
+    mv rest-seen kept
+    for rest in missing empty half; do
+        case $rest in
+            missing) rm -f rest-seen ;;
+            empty) : >rest-seen ;;
+            half) sed '/^check_update() {/,$d' kept >rest-seen; echo 'check_update() { echo "' >>rest-seen ;;
+        esac
+        : >missed
+        [ "$( (set +e; . ./short; check_update; echo "went on $?"; check_update; echo "and on $?") 2>/dev/null)" = \
+            "$(printf '%s\n' 'went on 127' 'and on 127')" ] || fail "init-rest $rest: the start doesn't go on"
+        [ "$(cat missed)" = 'bird-init missing=check_update' ] || fail "init-rest $rest: not said once"
+    done
     # Every function is whole, comments and all.
     for name in $RARE; do sed -n "/^$name() {/,/^}/p" rare; done >want
     for name in $RARE; do sed -n "/^$name() {/,/^}/p" init-rest; done >got
