@@ -227,6 +227,7 @@ static __attribute__((noinline, minsize)) void details_open(void) {
         framebuffer_path = FRAMEBUFFER_PATH_RG34XX_XRGB8888;
 #endif
     if (!details_row() || framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) return;
+    level_clear();
     finish_slide();
     clip_stop();
     copy_screen(saver_hold, (volatile u32 *)fb);

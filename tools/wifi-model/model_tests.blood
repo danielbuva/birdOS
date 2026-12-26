@@ -9,6 +9,8 @@ test "an app takes the radio from a job" { explore("an app takes the radio from 
 test "the link looks before its turn" { explore("the link looks before its turn", .{ link_looks: false }, true) }
 test "something starts during a link" { explore("something starts during a link", .{ link_alone: false }, true) }
 test "a start ends during sleep" { explore("a start ends during sleep", .{ rests: false }, true) }
+test "nobody sees that a keeper was killed" { explore("nobody sees that a keeper was killed", .{ watched: false }, true) }
+test "the watcher looks before its turn" { explore("the watcher looks before its turn", .{ gone_turn: false }, true) }
 
 pub fn explore(name: str, m: Rules, broken: bool) needs { std.test.Asserts } {
     let sp = verify.spec<Rules, S, A>(m)

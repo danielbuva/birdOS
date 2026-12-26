@@ -8,7 +8,7 @@ it, and nothing in Blood ships.**
 ## Attaching a part ([attach.blood](attach.blood))
 
 A background service attaches RetroArch and two emulators one after the other. Two presses come at any moment, also before it
-has begun: a game of either emulator, or Manage deleting one, RetroArch too. One of them may be killed. A port takes and gives back a loop device in between, twice. Power goes off at any step.
+has begun: a game of either emulator, or Settings deleting one, RetroArch too. One of them may be killed. A port takes and gives back a loop device in between, twice. Power goes off at any step.
 
 **With these rules it holds (214,000 states): a pressed game waits for at most one attach, and only for a part it needs itself. No sound part
 is called damaged. Power off lets the one call into the kernel end that is under way. Every part is attached in the end.**

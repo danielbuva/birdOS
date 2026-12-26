@@ -810,11 +810,13 @@ static const char *ll_heading(u32 root, u32 level, char *out, u32 size) {
     return ll_case(menu_node_label(view_node()), out, size, 0);
 }
 
+BAR_PUT(lifelist_mark_put, ll_fill(x, y, 1, 1, colour, share))
+
 static void ll_status(void) {
     char text[32];
     u32 n = 0U;
     int x = 692;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 tone = charging_state == 1 ? LL_LEAF : LL_FADED;
         n = append_number(text, 0U, (u32)battery_percent);
         text[n++] = '%';
@@ -823,6 +825,7 @@ static void ll_status(void) {
         (void)ll_text(&ll_note, x, 20, text, tone, 60);
         x -= 14;
     }
+    x = draw_bar_smooth(lifelist_mark_put, x + 6, 11, LL_FADED, BAR_REGULAR) - 14;
     if (ll_loaded) {
         n = ll_date_text(ll_now(), text, 0);
         x -= ll_width(&ll_note, text);
@@ -916,6 +919,7 @@ static void ll_rows(void) {
     }
 }
 
+static void ll_dot(int x, int y, int w, int h, u32 tone) { ll_fill(x, y, w, h, tone, 256U); }
 static int ll_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = ll_case(word, title, sizeof(title), 1);
@@ -924,7 +928,8 @@ static int ll_hint(int x, const char *button, const char *word) {
     (void)ll_text(&ll_note, x, 458, name, LL_FADED, width + 4);
     width = ll_width(&ll_body, button);
     x -= width + 5;
-    (void)ll_text(&ll_body, x, 458, button, LL_RUST, width + 4);
+    (void)ll_text(&ll_body, x, 458, bird_key_mark(button), LL_RUST, width + 4);
+    bird_key_over(button, x + width / 2, 458, 14, LL_RUST, ll_dot);
     return x - 14;
 }
 

@@ -236,6 +236,9 @@ install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \
 echo 'd /storage/.cache/bluetooth 0700 root root - -' >usr/lib/tmpfiles.d/bird-bluetooth.conf
 # bird-bluetooth loads the radio's driver when Bluetooth is switched on.
 echo 'blacklist hci_uart' >usr/lib/modprobe.d/bird-bluetooth.conf
+# With on_demand=1 (kernel.sh) IPv6 is a module. Any program that asks for it loads it, but the
+# network services look for it once when they start, so it comes with the first network device.
+printf 'softdep %s pre: ipv6\n' cfg80211 usbnet >usr/lib/modprobe.d/bird-network.conf
 # kernel.sh's video_decoder. The device is there from the start, so nothing may load its
 # driver by itself: only the player will (docs/VIDEO_DECODE.md).
 video_decoder=0
@@ -329,7 +332,7 @@ BIRD_RECIPE=/recipe sh /kit/apps/player/build.sh usr/bin/bird-play "$host/aarch6
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
     -o usr/bin/bird-chime /recipe/bird-chime.c -lpulse
-# Manage > Software > Applications (docs/APPS.md). Idle until it is opened.
+# Settings > Applications (docs/APPS.md). Idle until it is opened.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-store /recipe/bird-store.c \
@@ -358,7 +361,7 @@ install -m755 /recipe/emulators.py usr/bin/bird-emulators
 # The Bluetooth link's relay. bird-link starts it for one session.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -o usr/bin/bird-linkd /recipe/bird-linkd.c
-# Manage > Players (docs/PLAYERS.md). Runs from its row, and once behind the menu
+# Settings > Profiles (docs/PLAYERS.md). Runs from its row, and once behind the menu
 # when someone other than the first person plays.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
@@ -388,7 +391,7 @@ install -Dm644 /kit/apps/guide/get.py usr/share/bird/guide/get.py
 menu_flags=(/kit/apps/guide/guide.c -lm)
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -ffunction-sections -fdata-sections -Wl,--gc-sections \
-    -I/kit/apps/kit -I/kit/launcher -I/kit/tools/phone -o usr/bin/bird-game-menu /kit/apps/game-menu/game-menu.c \
+    -I/recipe -I/kit/apps/kit -I/kit/launcher -I/kit/tools/phone -o usr/bin/bird-game-menu /kit/apps/game-menu/game-menu.c \
     /kit/apps/notes/notes.c /kit/apps/patches/patches.c /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c "${menu_flags[@]}"
 # The audio session, a module of the PipeWire daemon (docs/AUDIO_SESSION.md).
 # bird-init's table starts "pipewire -c bird.conf", the one audio process.
@@ -431,9 +434,6 @@ source /recipe/alone.sh
 alone_prepare
 # Their only library goes with them.
 install -Dm644 "$alone_musl/COPYRIGHT" usr/share/licenses/musl/COPYRIGHT
-# DSperate as a second choice for DS (docs/DSPERATE.md), from build.sh dsperate. Off until
-# dani has tried it. On, release.sh and changed-steps.py need its step and alpha-parts.py its files.
-dsperate=0
 # A game's memory in pieces of 64 KB (docs/CORTEX_A53.md#memory-in-larger-pieces). Off until
 # whole starts and full memory have been tried with it.
 large_pieces=0
@@ -448,6 +448,11 @@ python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
     -fno-asynchronous-unwind-tables -fno-unwind-tables -ffunction-sections -fdata-sections -Wl,--gc-sections \
     -I/tmp/phone -I/phone -I/kit/apps/kit -o usr/bin/bird-phone /phone/bird-phone.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+# Sound that goes on after its app is left (docs/MUSIC.md). An idle file until
+# something is handed to it.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -I/recipe \
+    -o usr/bin/bird-music /kit/tools/music/bird-music.c
 # bird-init is PID 1 (docs/SUPERVISOR.md). The same program answers
 # systemctl and systemd-run; bird-dev replays the recorded device set and
 # runs udevd only around device events. bird-scope picks its native backend.
@@ -476,7 +481,7 @@ check_session() {
 }
 check_session usr/bin/retroarch
 bash /recipe/assets.sh "$vendor"
-# The notices of what this image carries, one file a part, for Manage > System >
+# The notices of what this image carries, one file a part, for Settings > System >
 # Information > Licenses. Read by nothing else.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
@@ -508,7 +513,7 @@ if [[ $2 != console && $2 != console-packs ]]; then
         cp -a --no-preserve=ownership /work/native-apps/root/. .
     else
         cp -a --no-preserve=ownership /work/providers/root/. .
-        [ "$dsperate" = 0 ] || cp -a --no-preserve=ownership /work/dsperate/root/. .
+        cp -a --no-preserve=ownership /work/dsperate/root/. .
         # Only explicit legacy library users see these versions. Never add
         # compat to the global loader cache or the base SDK.
         cp -a --no-preserve=ownership /work/port-libs/lib/. usr/lib/compat/

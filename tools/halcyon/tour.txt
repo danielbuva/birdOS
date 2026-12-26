@@ -44,7 +44,6 @@
 900 p 10-manage
 500 d
 500 d
-500 d
 500 a
 900 p 11-appearance
 500 d

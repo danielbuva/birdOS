@@ -16,6 +16,11 @@ which then went on with what was gone. It is sent before the draw begins now.
 A program with fewer buffers than the one before it could also get a leftover
 one in place of the driver's own values.
 
+And one showed wrong pictures: the driver copies constants when they are
+bound. A program that then writes new ones into the same buffer, as is usual
+from draw to draw, got the old ones until it bound something. The driver looks
+again now after each write to a buffer that has ever held constants.
+
 Mesa 24.0.9. Newer Mesa reads no program's buffer here any more, the chip loads
 those itself. License: MIT, like Mesa.
 
@@ -305,3 +310,43 @@ those itself. License: MIT, like Mesa.
  }
  
  static void
+--- a/src/gallium/drivers/panfrost/pan_context.c
++++ b/src/gallium/drivers/panfrost/pan_context.c
+@@ -368,6 +368,9 @@
+       return;
+    }
+ 
++   if (buf->buffer)
++      pan_resource(buf->buffer)->constants = true;
++
+    pbuf->enabled_mask |= mask;
+    ctx->dirty_shader[shader] |= PAN_DIRTY_STAGE_CONST;
+ }
+--- a/src/gallium/drivers/panfrost/pan_resource.c
++++ b/src/gallium/drivers/panfrost/pan_resource.c
+@@ -1123,6 +1123,13 @@
+    if (usage & PIPE_MAP_WRITE)
+       rsrc->constant_stencil = false;
+ 
++   /* Constants are copied out of their buffer for the draws that find them
++    * dirty. A program may write them anew without binding the buffer again. */
++   if ((usage & PIPE_MAP_WRITE) && rsrc->constants) {
++      ctx->dirty_shader[PIPE_SHADER_VERTEX] |= PAN_DIRTY_STAGE_CONST;
++      ctx->dirty_shader[PIPE_SHADER_FRAGMENT] |= PAN_DIRTY_STAGE_CONST;
++   }
++
+    /* We don't have s/w routines for AFBC, so use a staging texture */
+    if (drm_is_afbc(rsrc->image.layout.modifier)) {
+       struct panfrost_resource *staging =
+--- a/src/gallium/drivers/panfrost/pan_resource.h
++++ b/src/gallium/drivers/panfrost/pan_resource.h
+@@ -81,6 +81,9 @@
+ 
+    /* Cached min/max values for index buffers */
+    struct panfrost_minmax_cache *index_cache;
++
++   /* Has been bound as a constant buffer, which the processor copies from */
++   bool constants;
+ };
+ 
+ static inline struct panfrost_resource *

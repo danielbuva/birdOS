@@ -176,6 +176,7 @@ static void to_home(const struct fk *s) {
         u32 hue = fk_hue((u32)i, to_hues, 9U);
         /* The chosen block is black on its own colour, and stands higher. */
         int lift = on ? 7 + 5 * s->t / 256 : 7;
+        if (on) look_chosen(y, y + h + 7);
         if (on) x -= lift - 7, y -= lift - 7;
         to_block(x, y, w, h, on ? INK_TEXT : hue, lift, on ? hue : INK_TEXT);
         u32 ink = on ? hue : INK_TEXT;
@@ -234,6 +235,7 @@ static void to_list(const struct fk *s) {
         if (!fk_row((u32)(first + k), &row)) continue;
         int y = 75 + k * 59, on = first + k == (int)s->sel, lift = on ? 4 + 5 * s->t / 256 : 4;
         int x = 12 - (lift - 4);
+        if (on) look_chosen(y, y + 59);
         u32 hue = fk_hue((u32)(first + k), to_hues, 9U), face = on ? INK_TEXT : INK_BACK;
         u32 ink = on ? TO_CREAM : INK_TEXT;
         to_block(x, y, wide, 50, face, lift, on ? hue : INK_TEXT);

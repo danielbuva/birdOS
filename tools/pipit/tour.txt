@@ -34,6 +34,7 @@
 900 p 13-manage
 600 a
 900 p 14-manage-page
+300 d
 300 a
 900 p 15-content
 600 b

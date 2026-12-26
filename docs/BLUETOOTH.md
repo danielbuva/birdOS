@@ -23,11 +23,11 @@ The timing table under Results is from an emulated guest.
 
 Output is one device a line: address, kind, state and name, separated by tabs.
 Names come over the air, so control characters become spaces. `screen` is
-[Manage > Network > Bluetooth](#the-screen).
+[Settings > Network > Bluetooth](#the-screen).
 
 ## The screen
 
-Manage > Network > Bluetooth in the menu runs `bird-bluetooth screen` (launcher action 18,
+Settings > Network > Bluetooth in the menu runs `bird-bluetooth screen` (launcher action 18,
 `run_bluetooth` in the supervisor). Installed since build 12. **No pad
 has been paired from it on a unit.**
 
@@ -96,6 +96,9 @@ anywhere; the guest's `check` still covers the commands it calls.
   drives the chip's enable (PG19): the SoC resets it undriven with no pull, and
   no source shows a pull on the board. So `start`, finding Bluetooth off, drives
   it low. That is one request from the background one-shot, off the boot path.
+- `on`, `off` and `start` wait for each other (a lock in `/run/bird`). Before, an `off` during the start-up's `start`
+  could leave Bluetooth running while the switch said off. After a power cut in a Bluetooth game both run at every start.
+  Repaired 2026-12-26, tested on a computer.
 - `off` also unloads `hci_uart`. Stopping `bluetoothd` leaves `hci0` listed and
   the chip enabled; unloading removes the adapter, and the driver's close takes
   the enable (PG19) low, which disables the chip's Bluetooth half. Wi-Fi has its
@@ -190,7 +193,7 @@ With Bluetooth off it reads one file and exits.
   found 69, with no firmware errors (n=1 each). ReduxOS saw that load fail with
   the pin low, with its U-Boot cycling the supply.
 - A full power-off with Bluetooth left on.
-- Pair a real controller from Manage > Network > Bluetooth, play, switch it off and on
+- Pair a real controller from Settings > Network > Bluetooth, play, switch it off and on
   again, close and open the lid. On the screen: the pad's row turns connected
   and back without a press, B cancels a search, X twice forgets, and the menu
   returns to its row afterward.

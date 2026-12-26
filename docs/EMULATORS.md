@@ -8,7 +8,7 @@ settings is in the [gaming stack](GAMING_STACK.md).
 | Every RetroArch system | [What a start leaves out](#what-a-retroarch-start-leaves-out) | [RETROARCH_LATENCY](RETROARCH_LATENCY.md) |
 | Game Boy Advance | [Version](#mgba-version), [starting while the file comes in](#starting-while-the-file-comes-in) | |
 | Arcade | [Names, files and graphics](#arcade-games-names-files-and-graphics) | |
-| PlayStation | [The version of December 2026](#pcsx-rearmed-version), waits for a handheld | |
+| PlayStation | [Two faults of the translator](#playstation-two-faults-of-the-translator), repaired. [The version of December 2026](#pcsx-rearmed-version) waits for a handheld | |
 | Nintendo 64 | [Pictures read back by the graphics chip](#why-soulcalibur-and-f-zero-x-show-few-pictures) | [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) |
 | Dreamcast | [Soulcalibur's pictures and sound](#soulcalibur) | [KEPT_CODE](KEPT_CODE.md) |
 | PSP | [PPSSPP 2.0.2](#wipeout-on-psp) | [PPSSPP_HANG](PPSSPP_HANG.md) |
@@ -155,12 +155,39 @@ on a cloud machine (its processors are several times faster than the handheld's;
 have the right names, sizes and checksums, and compares every large block of memory, the pictures and the sound.
 400 random sets of up to 40 MB, 150 of them split from their parent, and eighteen chosen ones: none differs.
 
+## PlayStation: two faults of the translator
+
+Mortal Kombat Trilogy stopped for good after its title in 5 of 15 starts on C. With both repairs none of 40 starts did, by turns with the old emulator.
+Tobal 2, Wild Arms and Castlevania Chronicles draw and sound exactly the same with both repairs as before when the second thread is off, and take the same time for a picture with it on.
+
+**A call left its return address out.** This is what stopped the game. The translator keeps constants in registers. When the register for the return address held a
+constant right before a call, the call took that for its own address and didn't write it, and the function came back to a wrong place (here address 1). It depends on where a block of
+code begins. The emulator translates on a second thread and an interpreter goes on with the game meanwhile, so blocks begin at more places than without the thread.
+The project repaired it on December 19, 2026 (215c4a7, one line): [pcsx-return.patch](../tools/system/pcsx-return.patch).
+
+**Old code came back.** When a game wrote new code to the place that was being translated (loading its next part, for example), the old translation could be kept as the right one.
+The translation read the game's memory, and at the end took a copy of that memory to recognize the code later. With new code written
+in between, the two didn't belong together. The emulator marked the translation as outdated, then found the copy equal to the memory, and used it again. Now the thread takes the
+code once, and translates and keeps that. A second, much shorter gap was in the order of two questions, "is it being translated" and "is
+it translated already": a translation that was done between them was missed. [pcsx-thread.patch](../tools/system/pcsx-thread.patch).
+No game is known yet that this one helps. On C a small program that changes its own code 3,000 times ran the old code after almost every change before, and never after.
+The project's own test program shows it too: 42 of 100 runs of our version failed, 0 of 200 with the repair. The project had not repaired it by December 26, 2026.
+
+**Without the second thread** (`pcsx_rearmed_drc_thread` off) neither fault shows in this game. The thread stays on, because the game then waits while its new code is
+translated. The average over 5,400 pictures from the start is the same, but on C at 1416 MHz the longest picture takes 196 ms instead of 35 in Soul Blade, 87 instead of 23 in Tobal 2, 37 instead of 23 in
+Mortal Kombat Trilogy, 33 instead of 11 in Wild Arms, 33 instead of 8 in Castlevania Chronicles and 23 instead of 18 in Vagrant Story. A refresh is 16.7 ms.
+
+**To find such a fault:** a freeze that comes in one of four starts can be made to repeat. A lab version of the emulator waited for the thread for a number of blocks drawn from a seed instead of for as long as
+the thread needed. One seed froze every time, and one run for each candidate was enough
+([lab patch](../tools/a53/gaming-trial/psx/README.md)). [playstation-random.py](../tools/cloud/core-tests/playstation-random.py) makes up programs and compares the translator with the interpreter.
+Build 22's version goes wrong in 23 of 100, the repaired one in 20, December's in none of 240. Run it on every new version before a handheld gets it.
+
 ## PCSX-ReARMed version
 
 2026-12-26. **Proposal: move the pin** from 228c14e (Aug 2025) to e18c574
 (libretro/pcsx_rearmed, 14 Dec 2026, 304 commits later). The recipe is ready in commit 81c713096,
-which the following commit reverts, and waits for a comparison on a handheld. Until then the pin is unchanged. Everything here ran in qemu-user on
-generated or freely licensed programs, never on a unit and never with a commercial game.
+which the following commit reverts, and waits for a comparison on a handheld. Until then the pin is unchanged. Everything here but the part "On C" ran in qemu-user on
+generated or freely licensed programs.
 
 **A mistake in today's build.** The AArch64 core draws everything on the
 emulation thread. Our recipe sets the "threaded rendering" option to `sync`, but
@@ -249,8 +276,18 @@ runs on a unit. PSn00bSDK builds with Debian's `gcc-mipsel-linux-gnu`
 (`-DPSN00BSDK_TARGET=mipsel-linux-gnu`) once `-Wl,--build-id=none` is added and
 `elf2x` skips segments below 0x80010000.
 
-**Needs a unit.** Speed, late pictures, press to picture, the start, and positions and memory
-cards both ways with real games. Take the newer pin
+**On C, 2026-12-26.** Four minutes a run from the menu, old, new, new, old, the clock free to change:
+
+| Game | Speed by the sound | Emulation thread, share of a core | New drawing thread | Memory, MB |
+| --- | --- | --- | --- | --- |
+| Tobal 2 | 100.1 to 100.2 % in all | 55 % old, 27 % new | 23 % | 67.3 old, 66.6 new |
+| Wild Arms, film | 100.1 % in all | 20 %, 14 % | 5 % | 62.5, 62.3 |
+| Castlevania Chronicles | 100.3 % in all | 26 %, 14 % | 11 % | 65.0, 62.8 |
+
+At a fixed clock a picture takes 6 to 8 % less time (Tobal 2 at 1008 MHz: 12.93 ms old, 12.05 new). From a press to the next picture on the panel it is the same: 40 ms half the time, 50 at worst, 40 presses in play and
+40 after a pause for each. The new version stopped in none of 22 starts of Mortal Kombat Trilogy.
+
+**Still to do on a unit.** The start, positions and memory cards both ways with real games, and the 15-game comparison. Take the newer pin
 unless it loses on frame time, sound or a resume. If it wins, repeat the
 [short queue test](GAMING_STACK.md#retroarch-frame-queue-on-b): PCSX kept the long queue only
 because it fell to 58.7 fps, and it now has less to do before the flip.

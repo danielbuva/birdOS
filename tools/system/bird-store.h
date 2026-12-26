@@ -939,7 +939,7 @@ static const char *store_remove(const char *id, bool settings)
 
 /* ---- languages (docs/LANGUAGES.md) ---- */
 
-/* ---- languages: Manage > System > Language (docs/LANGUAGES.md) ----
+/* ---- languages: Settings > System > Language (docs/LANGUAGES.md) ----
  *
  * Not apps: their list has its own place, beside the one that names the newest
  * update, and is signed with the key the build's updates are signed with. */

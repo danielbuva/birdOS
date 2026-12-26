@@ -30,7 +30,7 @@ MAKER = {"create/model.js": "site/create/model.js", "create/templates.js": "site
          **{f"create-lib/es-theme/{n}.js": f"tools/es-theme/{n}.js" for n in ("convert", "theme", "xml", "layout", "systems", "pack")},
          **{f"create-lib/theme-script/{n}.js": f"tools/theme-script/{n}.js" for n in ("build", "compile")}}
 # Released birdOS has these. The menu still calls them "later" (CLAIMS.md).
-OPENED = {"manage.software.applications.store": "store"}
+OPENED = {"manage.applications.store": "store"}
 
 
 def apps(looks):

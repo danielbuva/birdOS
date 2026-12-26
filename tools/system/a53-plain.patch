@@ -1,0 +1,165 @@
+Linux 7.0.11. A Cortex-A53 has no Armv8.1 atomics, runs this kernel at EL1 and
+needs no acquire on device reads. Linux 7.0 always carries both ways of all
+three and patches 8,000 places at each start. With ARM64_CORTEX_A53_CAPS only
+the A53's way is compiled, and an atomic operation is a loop in its place, not a
+jump to one elsewhere. The interrupt controllers of newer chips go too: this one
+has a GIC-400. docs/KERNEL_SPECIALIZATION.md, "Bytes before the menu".
+--- a/arch/arm64/Kconfig
++++ b/arch/arm64/Kconfig
+@@ -128,9 +128,9 @@
+ 	select ARM_GIC
+ 	select AUDIT_ARCH_COMPAT_GENERIC
+ 	select ARM_GIC_V2M if PCI
+-	select ARM_GIC_V3
+-	select ARM_GIC_V3_ITS if PCI
+-	select ARM_GIC_V5
++	select ARM_GIC_V3 if !ARM64_CORTEX_A53_CAPS
++	select ARM_GIC_V3_ITS if PCI && !ARM64_CORTEX_A53_CAPS
++	select ARM_GIC_V5 if !ARM64_CORTEX_A53_CAPS
+ 	select ARM_PSCI_FW
+ 	select BUILDTIME_TABLE_SORT
+ 	select CLONE_BACKWARDS
+@@ -2346,6 +2346,17 @@
+ 	select UNWIND_TABLES
+ 	select DYNAMIC_SCS
+ 
++config ARM64_CORTEX_A53_CAPS
++	bool "Leave out what a Cortex-A53 does not have"
++	default n
++	help
++	  Every atomic operation carries the instructions of Armv8.1 next to
++	  its own loop, and a place that is patched at boot. A Cortex-A53 has
++	  no such instructions, never runs its kernel at EL2 and needs no
++	  acquire on device reads. With this the compiler leaves those paths
++	  out. The kernel still starts on a newer processor, where it goes on
++	  using the loops, except on one that keeps the kernel at EL2.
++
+ config ARM64_CONTPTE
+ 	bool "Contiguous PTE mappings for user memory" if EXPERT
+ 	depends on TRANSPARENT_HUGEPAGE
+--- a/arch/arm64/include/asm/cpucaps.h
++++ b/arch/arm64/include/asm/cpucaps.h
+@@ -18,6 +18,16 @@
+ 	compiletime_assert(cap < ARM64_NCAPS,
+ 			   "cap must be < ARM64_NCAPS");
+ 
++	if (IS_ENABLED(CONFIG_ARM64_CORTEX_A53_CAPS)) {
++		switch (cap) {
++		case ARM64_HAS_ARMv8_4_TTL:
++		case ARM64_HAS_LSE_ATOMICS:
++		case ARM64_HAS_VIRT_HOST_EXTN:
++		case ARM64_WORKAROUND_DEVICE_LOAD_ACQUIRE:
++			return false;
++		}
++	}
++
+ 	switch (cap) {
+ 	case ARM64_HAS_EPAN:
+ 		return IS_ENABLED(CONFIG_ARM64_EPAN);
+--- a/arch/arm64/include/asm/io.h
++++ b/arch/arm64/include/asm/io.h
+@@ -50,13 +50,19 @@
+ 	asm volatile("str %x0, %1" : : "rZ" (val), "Qo" (*ptr));
+ }
+ 
++#ifdef CONFIG_ARM64_CORTEX_A53_CAPS
++#define __DEVICE_READ_INSN(plain, acquire)	plain
++#else
++#define __DEVICE_READ_INSN(plain, acquire)				\
++	ALTERNATIVE(plain, acquire, ARM64_WORKAROUND_DEVICE_LOAD_ACQUIRE)
++#endif
++
+ #define __raw_readb __raw_readb
+ static __always_inline u8 __raw_readb(const volatile void __iomem *addr)
+ {
+ 	u8 val;
+-	asm volatile(ALTERNATIVE("ldrb %w0, [%1]",
+-				 "ldarb %w0, [%1]",
+-				 ARM64_WORKAROUND_DEVICE_LOAD_ACQUIRE)
++	asm volatile(__DEVICE_READ_INSN("ldrb %w0, [%1]",
++					"ldarb %w0, [%1]")
+ 		     : "=r" (val) : "r" (addr));
+ 	return val;
+ }
+@@ -66,9 +72,8 @@
+ {
+ 	u16 val;
+ 
+-	asm volatile(ALTERNATIVE("ldrh %w0, [%1]",
+-				 "ldarh %w0, [%1]",
+-				 ARM64_WORKAROUND_DEVICE_LOAD_ACQUIRE)
++	asm volatile(__DEVICE_READ_INSN("ldrh %w0, [%1]",
++					"ldarh %w0, [%1]")
+ 		     : "=r" (val) : "r" (addr));
+ 	return val;
+ }
+@@ -77,9 +82,8 @@
+ static __always_inline u32 __raw_readl(const volatile void __iomem *addr)
+ {
+ 	u32 val;
+-	asm volatile(ALTERNATIVE("ldr %w0, [%1]",
+-				 "ldar %w0, [%1]",
+-				 ARM64_WORKAROUND_DEVICE_LOAD_ACQUIRE)
++	asm volatile(__DEVICE_READ_INSN("ldr %w0, [%1]",
++					"ldar %w0, [%1]")
+ 		     : "=r" (val) : "r" (addr));
+ 	return val;
+ }
+@@ -88,9 +92,8 @@
+ static __always_inline u64 __raw_readq(const volatile void __iomem *addr)
+ {
+ 	u64 val;
+-	asm volatile(ALTERNATIVE("ldr %0, [%1]",
+-				 "ldar %0, [%1]",
+-				 ARM64_WORKAROUND_DEVICE_LOAD_ACQUIRE)
++	asm volatile(__DEVICE_READ_INSN("ldr %0, [%1]",
++					"ldar %0, [%1]")
+ 		     : "=r" (val) : "r" (addr));
+ 	return val;
+ }
+--- a/arch/arm64/include/asm/lse.h
++++ b/arch/arm64/include/asm/lse.h
+@@ -22,7 +22,11 @@
+ })
+ 
+ /* In-line patching at runtime */
++#ifdef CONFIG_ARM64_CORTEX_A53_CAPS
++#define ARM64_LSE_ATOMIC_INSN(llsc, lse)	llsc
++#else
+ #define ARM64_LSE_ATOMIC_INSN(llsc, lse)				\
+ 	ALTERNATIVE(llsc, __LSE_PREAMBLE lse, ARM64_HAS_LSE_ATOMICS)
++#endif
+ 
+ #endif	/* __ASM_LSE_H */
+--- a/arch/arm64/include/asm/percpu.h
++++ b/arch/arm64/include/asm/percpu.h
+@@ -12,11 +12,15 @@
+ #include <asm/stack_pointer.h>
+ #include <asm/sysreg.h>
+ 
++#ifdef CONFIG_ARM64_CORTEX_A53_CAPS
++#define __TPIDR_INSN(el1, el2)	el1
++#else
++#define __TPIDR_INSN(el1, el2)	ALTERNATIVE(el1, el2, ARM64_HAS_VIRT_HOST_EXTN)
++#endif
++
+ static inline void set_my_cpu_offset(unsigned long off)
+ {
+-	asm volatile(ALTERNATIVE("msr tpidr_el1, %0",
+-				 "msr tpidr_el2, %0",
+-				 ARM64_HAS_VIRT_HOST_EXTN)
++	asm volatile(__TPIDR_INSN("msr tpidr_el1, %0", "msr tpidr_el2, %0")
+ 			:: "r" (off) : "memory");
+ }
+ 
+@@ -37,9 +41,7 @@
+ 	 * We want to allow caching the value, so avoid using volatile and
+ 	 * instead use a fake stack read to hazard against barrier().
+ 	 */
+-	asm(ALTERNATIVE("mrs %0, tpidr_el1",
+-			"mrs %0, tpidr_el2",
+-			ARM64_HAS_VIRT_HOST_EXTN)
++	asm(__TPIDR_INSN("mrs %0, tpidr_el1", "mrs %0, tpidr_el2")
+ 		: "=r" (off) :
+ 		"Q" (*(const unsigned long *)current_stack_pointer));
+ 

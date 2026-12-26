@@ -37,6 +37,7 @@ SCREENS = {
     "apps/scraper/settings-screen.h": "Box art", "apps/scraper/bird-scraper.c": "Box art", "apps/shortcuts/shortcuts.c": "Button shortcuts",
     "apps/sunvox/pad.c": "SunVox", "apps/terminal/terminal.c": "Terminal",
     "launcher/bird-input-tester.c": "Button test and messages", "launcher/bird-wifi-screen.h": "Wi-Fi",
+    "tools/phone/bird-wifi-ask.h": "Wi-Fi",
     "tools/system/bird-bluetooth.c": "Bluetooth", "tools/system/bird-drastic.h": "Messages", "tools/system/bird-licenses.c": "Licenses",
     "tools/system/bird-carry-screen.h": "Saves and emulators",
     "tools/system/bird-part.h": "Messages", "tools/system/bird-pair.h": "Play together",
@@ -44,7 +45,7 @@ SCREENS = {
     "tools/system/bird-run.h": "Messages",
     "tools/system/bird-stats.h": "Speed display in a game", "tools/system/bird-store-screen.h": "App store",
     "tools/system/bird-store.h": "App store", "tools/system/bird-together.c": "Play together",
-    "tools/system/bird-players.c": "Players", "apps/game-menu/game-menu.c": "Menu in a game",
+    "tools/system/bird-players.c": "Players", "apps/game-menu/game-menu.c": "Menu in a game", "apps/game-menu/switcher.h": "Menu in a game",
     "apps/game-menu/game-menu.h": "Menu in a game", "tools/system/bird-menu.h": "Menu in a game",
     "kernel/rocknix/stock-root/bird-kiosk.c": "Menu in a game",
 }

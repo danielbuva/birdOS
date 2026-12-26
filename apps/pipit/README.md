@@ -39,14 +39,14 @@ place in the store: Listen, Read, Watch and so on stay one A away.
 
 ## Cost
 
-Counted on a computer, not measured on a handheld.
+The table is counted on a computer.
 
 | What (AArch64, counted in an emulator) | 1,000 games | 5,000 games |
 | --- | --- | --- |
 | First picture | about 0.5 million instructions | the same |
 | Building the store, once, after the card is read | about 9 million | about 29 million |
-| A frame while walking | about 8 million | about 13 million |
-| Lifting a box: the room behind, once | about 9 million | about 13 million |
+| A frame while walking | about 8 million | about 12 million |
+| Lifting a box: the room behind, once | about 8 million | about 12 million |
 | A frame of a box lifting or turning | about 0.9 million | about 0.9 million |
 
 The first picture is the aisle with the lights off, drawn ahead of time and kept
@@ -56,15 +56,41 @@ stock too far or too dark to tell apart, and signs without their words. The stor
 is built when the card is ready, or after 3 s without it, and the lights then
 show it. A step or a turn before that walks the dark store.
 
-The early menu program is 213 KB with gzip -9 (the kept view is part of it; the
+The early menu program is 218 KB with gzip -9 (the kept view is part of it; the
 plain menu's is 79 KB, a look with smooth letters about 170 KB). The store holds
-up to about 11 MB more memory than the plain menu. Nothing is drawn while
+up to about 11.5 MB more memory than the plain menu. Nothing is drawn while
 nothing moves. Pictures are read one at a time, after what is on screen.
 
 `tools/pipit/kit.sh OUT` builds a program that walks the store on a handheld,
 with made-up libraries of 100, 1,000 and 5,000 games, and prints the frame
 times, the time to build and the first picture. It draws to the screen and
 changes nothing; `pipit-kit ram` draws into memory.
+
+While something moves the store is drawn 60 times a second with up to 2,000
+games, and 30 times a second with more. Measured on a handheld with the store
+alone (no price card, no box art from the card): a frame takes about 8 ms at
+1,000 games and 14 ms at 5,000, which drawn 60 times a second came late about
+half the time.
+
+On that handheld (governor `ondemand`, the store alone, two runs), in ms a frame:
+
+| Games | Drawn back to back | Drawn 60 a second | Late at 60, of 600 |
+| --- | --- | --- | --- |
+| 100 | 8.0 to 8.3 | 10.8 to 11.1 | 0 |
+| 1,000 | 8.2 | 11.0 | 1 to 5 |
+| 5,000 | 13.9 | 16.6 | 281 to 290 |
+
+A frame takes 20% to 35% longer when there is a pause before it. That fits the
+processor's clock stepping down between frames, but it is not shown: the program
+read the clock only between runs. To settle it, `kit.c` would note the clock at
+each frame. If it is the clock, the look would hold it up while something moves
+and let it go when the store stands still, which costs battery while walking and
+needs the part of the system that owns the clock. Not built.
+
+Faces seen from behind are left out before their corners are turned, and faces
+wholly behind what is already drawn before their dots are looked at (the
+farthest depth in each 8 x 8 square). Neither changes the picture. Together they
+take about a quarter off a frame at 5,000 games.
 
 ## Where things are
 

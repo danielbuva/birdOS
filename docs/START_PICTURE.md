@@ -1,6 +1,6 @@
 # A start picture of one's own
 
-**Manage > Appearance > Start picture** puts another picture behind the menu: the
+**Settings > Appearance > Menu background** puts another picture behind the menu: the
 screen of a photo, a flat dark blue, or plain black. State: tested on a computer. In no build, on no
 unit. For build 20.
 

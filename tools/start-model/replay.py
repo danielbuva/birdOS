@@ -26,6 +26,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parents[1] / "kernel/rocknix/tests"))
 import gen  # noqa: E402
 
 START, SKIPPED, UNMET, ENDED, FAILED, KILLED, STOP, GAVE_UP, SHUTDOWN, OFF, LATE = range(11)

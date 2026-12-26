@@ -482,12 +482,15 @@ static const char *dp_place(u32 root) {
     return menu_node[view_node() ? view_node() : root].label;
 }
 
+static void dp_dot(int x, int y, int w, int h, u32 tone) { dp_fill(x, y, w, h, tone, 256U); }
 /* A button and what it does; returns where the next one starts. */
 static int dp_hint(int x, int y, const char *button, u32 tone, const char *word) {
     char title[48];
+    tone = bird_key_fill(button, tone);
     const char *name = dp_title(word, title, sizeof(title));
     dp_disc(x + 9, y, 9, 9, tone);
-    dp_centred(&dp_small, x + 9, y, button, 0x0a1016U, 256U, 24);
+    dp_centred(&dp_small, x + 9, y, bird_key_mark(button), bird_key_ink(button, 0x0a1016U), 256U, 24);
+    bird_key_over(button, x + 9, y, 18, bird_key_ink(button, 0x0a1016U), dp_dot);
     return dp_text(&dp_small, x + 24, y, name, DP_DIM, 256U, 130) + 18;
 }
 
@@ -635,6 +638,7 @@ static void dp_list(u32 root, u32 tile, int level) {
         }
         if (view == VIEW_MENU && row_is_muted(i)) alpha = 100U;
         if (lit) {
+            look_chosen(y - 18, y + 18);
             dp_fill(x, y - 18, width, 36, tone, 56U);
             dp_fill(x, y - 18, 4, 36, tone, 256U);
         }
@@ -709,16 +713,23 @@ static void dp_list(u32 root, u32 tile, int level) {
         dp_told(&told, 574, 338);
 }
 
+BAR_PUT(dipper_mark_put, dp_fill(x, y, 1, 1, colour, share))
+
 static void dp_status(int home) {
     char text[8];
     u32 length, tone = charging_state == 1 ? 0x8ee08eU : DP_CREAM;
     if (!home) return;
     dp_bird(320, 17);
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    (void)dp_text(&dp_small, 418 - dp_width(&dp_small, text), 19, text, tone, 256U, 60);
+    int x = 418;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        x -= dp_width(&dp_small, text);
+        (void)dp_text(&dp_small, x, 19, text, tone, 256U, 60);
+        x -= 6;
+    }
+    (void)draw_bar_smooth(dipper_mark_put, x, 10, DP_CREAM, BAR_REGULAR);
 }
 
 /* ---- the frame ---- */

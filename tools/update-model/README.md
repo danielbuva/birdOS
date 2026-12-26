@@ -36,7 +36,7 @@ usual file, nobody asks the screen.
    description, install the old one again and lose power before its `build.json`.
    Accept now also removes a build that has only half its description.
 2. **Build 17's menu, after an interrupted install.** `Bird/incoming/update` is left behind. 17 deletes
-   it with its own code, which frees blocks before the name is off the card, when Manage > Software >
+   it with its own code, which frees blocks before the name is off the card, when Settings > Applications >
    Updates is opened, also just to install the next build. After a second power loss a new save can
    share those blocks. The handheld moves the folder aside, a disk check on a computer may empty the save.
    Installing over USB with `main`'s `bird-update.py` is safe in the model.

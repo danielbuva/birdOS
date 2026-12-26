@@ -13,6 +13,7 @@ import shutil
 import signal
 import struct
 import subprocess
+from host_wait import process_wait
 import sys
 import tarfile
 import tempfile
@@ -414,7 +415,7 @@ def test_power_cut():
         p = subprocess.Popen([work / "achievements", "sync"], env=card.env, stdout=subprocess.DEVNULL)
         time.sleep(random.random() * 0.12)
         p.send_signal(signal.SIGKILL)
-        p.wait()
+        process_wait(p, "killed achievements sync exit")
         left = {int(l.split("\t")[1]) for l in card.queue().decode().splitlines() if l[0] == "U"}
         assert left | {a for _, a in site.earned} >= {701, 702}
         card.app("sync")
@@ -631,7 +632,7 @@ def test_together():
     jobs = [subprocess.Popen([work / "achievements", "sync"], env=card.env, stdout=subprocess.DEVNULL)
             for _ in range(3)]
     card.play("earn", 703, "earn", 704)
-    assert not any(j.wait() for j in jobs)
+    assert not any(process_wait(j, "concurrent achievements sync exit", 120) for j in jobs)
     card.app("sync")
     assert {a for _, a in site.earned} == {701, 702, 703, 704}
     assert len([q for q in site.log if q["r"] == "awardachievement"]) == 4

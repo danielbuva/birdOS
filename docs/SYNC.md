@@ -1,7 +1,7 @@
 # Saves and games in step with a server
 
 One set of rules, several ways to connect. Each way is an app of its own, added in the configurator or
-the store, with a row under **Manage > Content > Saves**. Nothing runs unless a person opens it, or asked
+the store, with a row under **Settings > Games > Saves**. Nothing runs unless a person opens it, or asked
 for a sync after each game.
 
 State, 2026-12-23: **RomM is written, for no build and on no handheld.** It ran against a real RomM 5.5.2 with
@@ -123,6 +123,8 @@ Flycast to one card a game, which Knulli forces. muOS leaves saves to Syncthing,
   so dates and packing don't matter. A folder is swapped whole: a cut leaves the old one, the new one or, until the app next runs, none.
   Never a mixture. A slot only one side has is never removed, so **a slot deleted inside a game can come back.** Data that a game
   installed, and homebrew without a disc code, stay out.
+  After a cut in the middle of a game's own save, no PSP save syncs until PPSSPP has finished it, at the next start of any PSP game:
+  half of it is new, and PPSSPP would write it over whatever had come from elsewhere.
 - **Dreamcast:** sending the whole card would make two different games on two handhelds a conflict, and one of them would lose. So each
   save travels alone and is put on the card beside the others. The card is checked before and after: if it isn't
   exactly as expected, or is full, nothing is written and the app says why. The old save and the old card are both kept.
@@ -172,7 +174,7 @@ Before going on with a game from another device, sync by hand. Forgetting it los
 
 ## Tailscale
 
-A row of its own under **Manage > Network**. Not a way to sync, but a road: with it on, the address of a server at home works
+A row of its own under **Settings > Network**. Not a way to sync, but a road: with it on, the address of a server at home works
 anywhere, in every app that uses Wi-Fi.
 
 - **Connect**, scan, sign in on the phone. A person's own Headscale server works too. "Devices" lists who is there, and A tries the way to it.

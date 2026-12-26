@@ -276,7 +276,7 @@ static void me_list(const struct fk *s) {
         if (!fk_row((u32)(first + k), &row)) continue;
         int y = 50 + k * 36, on = first + k == (int)s->sel;
         u32 tone = on ? 0xffffffU : 0xb4b0a6U;
-        if (on) ink_box(52, y - 16, 322, y + 17, 4, 0x55524cU), lit = y;
+        if (on) ink_box(52, y - 16, 322, y + 17, 4, 0x55524cU), look_chosen(y - 16, y + 17), lit = y;
         me_part(38, y, on ? me_lamp_on : me_lamp_off, ME_LAMP_ON);
         int end = 312;
         if (row.star) ink_icon(end - 8, y, XI_STAR, 17, tone), end -= 24;

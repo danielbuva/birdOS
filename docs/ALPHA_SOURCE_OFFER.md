@@ -122,7 +122,7 @@ writes `/usr/share/bird-licenses`. A part without a notice is listed in
 `01 MISSING.txt` there, and a release build fails on it. From the archives
 fetched on a computer: 139 files, 2.6 MB, about 0.6 MB compressed.
 
-On the console: **Manage > System > Information > Licenses**. It shows the
+On the console: **Settings > System > About > Licenses**. It shows the
 system's texts; an app's stay in its own `LICENSES` folder on the card. The viewer,
 `bird-licenses`, loads nothing until opened.
 
@@ -159,7 +159,7 @@ is a package of its own and carries the license of the font it uses.
    print `license texts are missing`.
 2. Run the command above, with the apps, and read `MISSING.txt`. Expected:
    nothing missing.
-3. On a handheld, open Manage > System > Information > Licenses and page
+3. On a handheld, open Settings > System > About > Licenses and page
    through one long text.
 
 Checked on December 24 on a computer: the command fetched every lock and app

@@ -22,7 +22,7 @@ pictures and languages with accents are all the launcher's.
 | B | Closes: the page underneath is there at once, and outlines run back to the icon |
 | The rest | As in the plain menu |
 
-A game's picture stands at the right of its list. "Behind" and "In rows" (Manage > Appearance > Pictures) are not
+A game's picture stands at the right of its list. "Behind" and "In rows" (Settings > Appearance > Pictures) are not
 drawn their own way, and its menu sounds are at the end of this page.
 
 ## Outlines

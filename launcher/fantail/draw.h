@@ -275,17 +275,17 @@ static u32 ink_key_icon(const char *key) {
         {"menu-play-together", XI_USERS}, {"menu-play", XI_PLAY},
         {"menu-listen", XI_LISTEN}, {"menu-read", XI_READ}, {"menu-watch", XI_WATCH},
         {"menu-create", XI_CREATE}, {"menu-tools", XI_TOOLS}, {"menu-recent", XI_CLOCK},
-        {"menu-manage-content-saves", XI_CARD}, {"menu-manage-content", XI_FOLDER},
-        {"menu-manage-storage", XI_CARD}, {"menu-manage-software-updates", XI_DOWNLOAD},
-        {"menu-manage-software", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
+        {"menu-manage-games-saves", XI_CARD}, {"menu-manage-games", XI_FOLDER},
+        {"menu-manage-system-storage", XI_CARD}, {"menu-manage-system-updates", XI_DOWNLOAD},
+        {"menu-manage-applications", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
         {"menu-manage-appearance", XI_PALETTE},
-        {"menu-manage-hardware-display", XI_SCREEN}, {"menu-manage-hardware-tester", XI_PLAY},
-        {"menu-manage-hardware-battery", XI_BATTERY}, {"menu-manage-hardware-sleep", XI_MOON},
-        {"menu-manage-hardware", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
+        {"menu-manage-screen", XI_SCREEN}, {"menu-manage-controls-tester", XI_PLAY},
+        {"menu-manage-battery", XI_BATTERY}, 
+        {"menu-manage-controls", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
         {"menu-manage-network-bluetooth", XI_BLUETOOTH}, {"menu-manage-network", XI_GLOBE},
         {"menu-manage-players", XI_USERS}, {"menu-manage-system-language", XI_GLOBE},
-        {"menu-manage-system-lock", XI_LOCK}, {"menu-manage-system-code", XI_LOCK},
-        {"menu-manage-system-information", XI_INFO}, {"menu-manage", XI_SLIDERS},
+        {"menu-manage-system-menulock-mode", XI_LOCK}, {"menu-manage-system-menulock-code", XI_LOCK},
+        {"menu-manage-system-about", XI_INFO}, {"menu-manage", XI_SLIDERS},
         {"menu-quit-sleep", XI_MOON}, {"menu-quit-restart", XI_RESTART},
         {"menu-quit", XI_POWER}, {"menu-favorites", XI_STAR},
         {"menu-collections", XI_STACK},
@@ -799,7 +799,9 @@ static void ink_segment(float ax, float ay, float bx, float by, float r, u32 ton
 
 static void ink_disc(float x, float y, float r, u32 tone) { ink_segment(x, y, x, y, r, tone); }
 
-/* The time and the battery, ending at x, their middle at y. Returns the left end. */
+BAR_PUT(fantail_mark_put, ink_fill(x, y, x + 1, y + 1, colour, share))
+
+/* The time, the battery and the marks, ending at x, their middle at y. Returns the left end. */
 static int ink_status(int x, int y, u32 tone) {
     char text[16];
     struct ink_date now = ink_now();
@@ -810,24 +812,33 @@ static int ink_status(int x, int y, u32 tone) {
     if (now.minute < 10U) text[length++] = '0';
     length = append_number(text, length, now.minute);
     text[length] = 0;
-    x -= ink_width(&ink_small, text);
-    (void)ink_text(&ink_small, x, y, text, tone, 120);
+    if (bar_clock()) {
+        x -= ink_width(&ink_small, text);
+        (void)ink_text(&ink_small, x, y, text, tone, 120);
+        x -= 13;
+    }
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 body = charging_state == 1 ? 0x2f9e44U : tone;
-        x -= 40;
-        ink_fill(x, y - 6, x + 24, y - 4, body, 256U);
-        ink_fill(x, y + 6, x + 24, y + 8, body, 256U);
-        ink_fill(x, y - 6, x + 2, y + 8, body, 256U);
-        ink_fill(x + 22, y - 6, x + 24, y + 8, body, 256U);
-        ink_fill(x + 24, y - 2, x + 27, y + 4, body, 256U);
-        ink_fill(x + 4, y - 2, x + 4 + battery_percent * 16 / 100, y + 4, body, 256U);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        x -= ink_width(&ink_small, text) + 8;
-        (void)ink_text(&ink_small, x, y, text, tone, 60);
+        if (bar_battery_icon()) {
+            x -= 27;
+            ink_fill(x, y - 6, x + 24, y - 4, body, 256U);
+            ink_fill(x, y + 6, x + 24, y + 8, body, 256U);
+            ink_fill(x, y - 6, x + 2, y + 8, body, 256U);
+            ink_fill(x + 22, y - 6, x + 24, y + 8, body, 256U);
+            ink_fill(x + 24, y - 2, x + 27, y + 4, body, 256U);
+            ink_fill(x + 4, y - 2, x + 4 + battery_percent * 16 / 100, y + 4, body, 256U);
+            x -= 8;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            x -= ink_width(&ink_small, text);
+            (void)ink_text(&ink_small, x, y, text, tone, 60);
+            x -= 8;
+        }
     }
-    return x;
+    return draw_bar_smooth(fantail_mark_put, x - 4, y - 9, tone, BAR_REGULAR);
 }
 
 /* A sheet (search, "Add to" or the Start page) into `to`, INK_W by `height`. */
@@ -891,3 +902,12 @@ static int ink_ease(int from, int to, u32 t, u32 ms) {
     u32 left = 256U - t * 256U / ms;
     return to - (to - from) * (int)(left * left) / 65536;
 }
+/* bird-toast.h: the small message in these looks. Back, edge, letters, and how they write. */
+#ifndef LOOK_TOAST_COLOURS
+#define LOOK_TOAST_COLOURS INK_PAPER, ink_mix(INK_PAPER, INK_TEXT, 90U), INK_TEXT
+#endif
+#define LOOK_TOAST_WIDTH(text) ink_width(&ink_small, text)
+#define LOOK_TOAST_TEXT(x, mid, text, colour) ink_text(&ink_small, x, mid, text, colour, 640)
+#define LOOK_TOAST_BEGIN ink_into(saver_hold, INK_SW, INK_SH)
+#define LOOK_TOAST_NAME ink_name
+#define LOOK_TOAST_WORDS(words, out, size) ink_case(words, out, size, 1)

@@ -154,7 +154,7 @@ static void say_ready(void)
 }
 
 /* A child in its own group whose end shows on done. */
-static pid_t network(const char *word, int *done)
+static pid_t network(const char *word, const char *more, int *done)
 {
     int ends[2];
     if (pipe2(ends, O_CLOEXEC))
@@ -162,8 +162,14 @@ static pid_t network(const char *word, int *done)
     pid_t pid = fork();
     if (!pid) {
         setpgid(0, 0);
-        fcntl(ends[1], F_DUPFD, 3); /* survives exec: the pipe closes with the last of its programs */
-        execl(PHONE_NETWORK, PHONE_NETWORK, word, (char *)NULL);
+        /* Survives exec: the pipe closes with the last of its programs. On fd 3
+         * and nowhere else, so that a script can leave it out of one that goes
+         * on by itself (3>&-). Our fd 3, the folder, is not needed here. */
+        if (ends[1] == 3)
+            fcntl(3, F_SETFD, 0);
+        else
+            dup2(ends[1], 3);
+        execl(PHONE_NETWORK, PHONE_NETWORK, word, more, (char *)NULL);
         _exit(127);
     }
     close(ends[1]);
@@ -228,15 +234,24 @@ static void wifi_hooks(bool start)
 static pid_t network_stop(int *done)
 {
     wifi_hooks(false);
-    return network("stop", done);
+    /* "job", whoever used it: it never says that the person wants Wi-Fi on,
+     * and leaves the radio to a screen that has asked for it since, which may
+     * well be up before our linger is over (docs/WIFI.md). */
+    return network("stop", "job", done);
 }
 
-/* Turns Wi-Fi on, and off again once nobody holds users. Holds keeper. */
+/* Turns Wi-Fi on, and off again once nobody holds users. Holds keeper, and
+ * holds watch until it ends: bird-network.sh sleeps on that one to see a killed
+ * keeper. It may not sleep on keeper, which would look taken to the app that
+ * starts the next keeper just then. */
 static void __attribute__((noreturn)) keep(int users, int keeper)
 {
     int started = -1, alone[2], events;
     struct sockaddr_nl link = {.nl_family = AF_NETLINK, .nl_groups = RTMGRP_IPV4_IFADDR | RTMGRP_LINK};
     setsid();
+    int watch = open_lock("watch"); /* before anything can look for it */
+    while (watch >= 0 && flock(watch, LOCK_EX) && errno == EINTR)
+        ;
     for (int fd = 0; fd < 3; fd++) {
         int null = open("/dev/null", O_RDWR);
         dup2(null, fd);
@@ -245,7 +260,8 @@ static void __attribute__((noreturn)) keep(int users, int keeper)
     }
     signal(SIGPIPE, SIG_IGN);
     say_state("starting\n");
-    pid_t start = network("start", &started);
+    setenv("BIRD_NETWORK_FOR", "keeper", 1); /* our own starts claim nothing */
+    pid_t start = network("start", NULL, &started);
     /* A lock can't be polled. A small child waits for it and then ends. The
      * lock belongs to the file it shares with us, so it stays ours. */
     if (pipe2(alone, O_CLOEXEC))
@@ -255,6 +271,7 @@ static void __attribute__((noreturn)) keep(int users, int keeper)
         prctl(PR_SET_PDEATHSIG, SIGKILL);
         close(alone[0]);
         close(keeper);
+        close(watch);
         for (;;) {
             while (flock(users, LOCK_EX) && errno == EINTR)
                 ;
@@ -322,6 +339,25 @@ static void __attribute__((noreturn)) keep(int users, int keeper)
     _exit(0);
 }
 
+/* A background job's keeper must outlive the job, which is killed as one group
+ * when a game starts: the keeper is the one that turns Wi-Fi off then. Before
+ * anything of the radio is started, so all of that is outside too. */
+static void leave_group(void)
+{
+    const char *group = getenv("BIRD_PHONE_CGROUP");
+    char path[160];
+    if (!group)
+        return;
+    mkdir(group, 0755);
+    snprintf(path, sizeof(path), "%s/cgroup.procs", group);
+    int fd = open(path, O_WRONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        (void)!write(fd, "0", 1);
+        close(fd);
+    }
+    unsetenv("BIRD_PHONE_CGROUP");
+}
+
 static bool start_keeper(int users)
 {
     int keeper = open_lock("keeper");
@@ -337,6 +373,7 @@ static bool start_keeper(int users)
     if (!pid) {
         if (fork())
             _exit(0);
+        leave_group();
         /* A lock file of its own: ours belongs to the job. */
         close(users);
         users = open_lock("users");
@@ -624,6 +661,7 @@ static int ask(const char *path)
     bool was_ready = false, opened = false;
     for (int i = 0; i < HTTP_CONNS + 2; i++)
         set[i].fd = -1;
+    wifi_ask_on(form.title);
     if (!online_start(&wifi)) {
         online_trouble(form.title, wifi.status);
         kit_close();
@@ -642,7 +680,7 @@ static int ask(const char *path)
             bool again = seal.wrong >= 5;
             seal.wrong = 0;
             if (!new_code()) {
-                kit_message(form.title, "The page couldn't start.");
+                kit_message(form.title, "The web page couldn't start.");
                 break;
             }
             for (int i = 0; i < HTTP_CONNS + 1; i++)

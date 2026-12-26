@@ -151,7 +151,7 @@ keep our menu and offer the other as a row. Hand over by itself only if they cho
 ## Choosing one, and keeping it
 
 A theme is an [app package](APPS.md) with the line `menu 1`. The store, a file on the card or the configurator add it like
-any app. Its one row is on Manage > Appearance > Themes, a page that shows only when a theme is installed. Opening the row asks
+any app. Its one row is on Settings > Appearance > Themes, a page that shows only when a theme is installed. Opening the row asks
 "USE PLAIN?", or for the one in use "GO BACK TO THE BUILT-IN MENU?", then writes the choice and restarts.
 
 | On BIRD | What it is |
@@ -288,6 +288,10 @@ name every look can use, run [`check-default.sh`](../tools/look/check-default.sh
 
 A tick while something moves is a shorter time from `look_poll_timeout` and a frame in `look_service`. At rest,
 return `ms` unchanged: no periodic wake-ups.
+
+**Small messages** ("Lizard opens next", "Update available") come by themselves, in the quick panel's colors and letters.
+A look with a panel of its own names `LOOK_TOAST_COLOURS` and its letters. Rows that go down to y 395 call
+`look_chosen(y0, y1)` where the chosen one is drawn, so that a message never covers it ([MENU](MENU.md#the-toast)).
 
 **Shared helpers:** `look_screen()`, and for anything that moves by itself `look_may_animate()`,
 `look_hold_timeout(now, ms)` and `look_hold_over(now)` ([bird-look-run.h](../launcher/bird-look-run.h)).

@@ -161,7 +161,7 @@ Deadlines are ms after Linux starts with the menu at 130, and move with it. Time
 | `supervisor.sh` takes the menu over | Folders | Any game or app | **380 to 530** | Folders are there | not measured on main | Yes | Bash | 700 (M, build 18 on A, median of 8, 680 to 760). **Latest of all** |
 | Sound, with 0.27 s of codec power-up | `bird-dev` | A game's first sound, a launch waits for the socket | A game's first picture, about 0.5 s after the press | Codec driver, 104 | 270 | Yes | Waits | Starts with `bird-ready` |
 | **Files every first game reads** (RetroArch, its libraries, Mesa) | SYSTEM | The first game | **530 to 2200** | Applications ready | up to 0.84 s for 20 MB | **Much** | Unpacking | **After the device replay**, so from about 1.6 s |
-| Device replay: Wi-Fi, Bluetooth, crash log | `bird-dev` | Someone opening Wi-Fi settings, a Bluetooth pad | About 2 s: three pages into Manage | Applications ready | 716 (M, build 15) | Yes | **Much** | **Before the files of the first game** |
+| Device replay: Wi-Fi, Bluetooth, crash log | `bird-dev` | Someone opening Wi-Fi settings, a Bluetooth pad | About 2 s: three pages into Settings | Applications ready | 716 (M, build 15) | Yes | **Much** | **Before the files of the first game** |
 | USB link | `bird-ready` | Us | None. **Safety:** has to come when the menu fails | PID 1 | 550 (M, build 15) | Little | Some | After applications |
 | Menu's background, full digest | BIRD | The next menu | First game left | Applications ready | not measured | Yes | Hashing | Idle priority, right |
 | A new random seed | `/storage` | The next start | Power off | 10 s | small | One write | - | 10 s later, right |
@@ -177,7 +177,7 @@ Being canceled matters in two rows only: the last one, which already stops for a
 | **Move first**, on main in no build | **The first game's files before the device replay**, by exact list and unpacked ([result](SD_CARD.md#needs-c)) | The one clear mistake in the order. The replay keeps the card and the CPU for 0.7 s for something nobody needs within 2 s, and the files are all there only at about 2.4 s (E), when more than half of the 31 had chosen. When they were read in time, the first game started 0.2 to 0.3 s sooner on C ([M](SD_CARD.md)). An exact list instead of SYSTEM's first 20 MB is the next step (row 3 there). Dot's [early trial](FIRST_GAME_PREFETCH.md) moved them before applications are ready and was rejected. This is after it |
 | **Measure, then move** | `supervisor.sh` taking over | It is what a quickly chosen game waits for (build 18's logs on A). Rows 8 and 9 above |
 | **Overlap** | The codec's power-up in the early archive | The only long wait that needs no card. Row 7 above |
-| **Defer** | Wi-Fi, Bluetooth and crash log behind the game's files | They stay automatic, about 0.5 s later. Nobody who opens Manage at a normal speed sees it (E) |
+| **Defer** | Wi-Fi, Bluetooth and crash log behind the game's files | They stay automatic, about 0.5 s later. Nobody who opens Settings at a normal speed sees it (E) |
 | **Later, by what is on the screen**, written, off | The emulator of a console once somebody rests on it or on one of its games | The card is idle while someone reads a list. [Below](#an-emulator-before-its-game-is-chosen) |
 | **Drop** | `orphan_file` | Row 2 above |
 | **Leave** | Library check, background digest, seed, all four safety rows | They are where they belong |
@@ -187,7 +187,7 @@ Being canceled matters in two rows only: the last one, which already stops for a
 
 ### An emulator before its game is chosen
 
-Written for the build after 20. **Off unless the person turns on Manage > Content > Read ahead** (dani, 2026-12-25: a user option, off by default). It holds from that press on; off, nothing is read or started for it. The setting is `Bird/state/read-ahead`.
+Written for the build after 20. **Off unless the person turns on Settings > Games > Load early** (dani, 2026-12-25: a user option, off by default). It holds from that press on; off, nothing is read or started for it. The setting is `Bird/state/read-ahead`.
 
 **What there is to gain** (C, 2026-12-25, first start with nothing in memory, the emulator as a part, without against with its files read before):
 

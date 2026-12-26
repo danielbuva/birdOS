@@ -364,12 +364,12 @@ def blank(path):
 
 def existing(data, dest, sha):
     """Where birdOS already keeps a different save for this title: another
-    build of a core (its own managed folder) or the legacy unmanaged root."""
+    emulator, an older build's folder of a core or the legacy unmanaged root."""
     _, owner, title_file = dest.split("/", 2)
     saves = data/"Saves"
     places = [("Saves", saves/title_file)]
     for d in sorted(saves.iterdir()):
-        if d.name != owner and re.fullmatch(r"[A-Za-z0-9_]+_p1_[0-9a-f]{64}_[0-9a-f]{64}", d.name):
+        if d.name != owner and re.fullmatch(r"[A-Za-z0-9_]+(_p1_[0-9a-f]{64}_[0-9a-f]{64}|_p2)", d.name):
             places.append((d.name, d/title_file))
     for label, path in places:
         if os.path.lexists(path) and not blank(path) and not (path.is_file() and not path.is_symlink()

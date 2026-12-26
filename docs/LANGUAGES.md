@@ -3,7 +3,7 @@
 Host-tested, and in build 20 and later. The check on a handheld is still owed (M5). Decided 2026-12-24: the whole system can follow a language, a
 card holds only the chosen ones, and more can be fetched later.
 
-**Manage > System > Language.** Left and right go through the languages the card has, and the menu changes with the
+**Settings > System > Language.** Left and right go through the languages the card has, and the menu changes with the
 press. A opens [the screen](#the-language-screen) where one is chosen, added or removed. Names of games, folders and
 installed apps stay as they are.
 

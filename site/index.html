@@ -196,9 +196,12 @@
         <h1 tabindex="-1">Home screen, buttons and language</h1>
         <div id="home-screen">
           <h2>Home screen</h2>
+          <div class="choices" id="homes" role="group" aria-label="Home screen"></div>
+          <div id="own-home">
           <p class="fine">Drag the tiles to reorder them, or use the arrows. Press &minus; to remove a tile.</p>
           <ol id="tiles"></ol>
           <p class="acts"><button type="button" class="btn quiet" id="tiles-reset">Reset</button></p>
+          </div>
         </div>
         <div id="pads">
           <h2>Button layout</h2>
@@ -340,7 +343,7 @@
   <h2>Is it free?</h2><p>Yes. birdOS is free and open source. It’s an independent project and isn’t made by Anbernic. <a href="https://github.com/danielbuva/birdOS">Read the code</a> or <a href="https://github.com/danielbuva/birdOS/blob/main/LICENSING.md">the license</a>.</p>
   <h2>What happens to my current system?</h2><p>birdOS runs from the SD card, so your handheld isn’t modified. The installer also backs up your entire card first, unless you choose to start fresh. To go back, put your old card in or restore the backup.</p>
   <h2>When will it be released?</h2><p>There’s no date yet. We’ll announce it on <a data-discord>Discord</a> and in the <a href="https://github.com/danielbuva/birdOS/releases.atom">release feed</a>.</p>
-  <h2>What is birdOS based on?</h2><p>birdOS is built on <a href="https://rocknix.org">ROCKNIX</a>. Nintendo DS games need DraStic by Exophase, which isn’t included. If you have a copy, you can add it. <a data-out hidden href="credits.txt">All licenses and credits</a></p>
+  <h2>What is birdOS based on?</h2><p>birdOS is built on <a href="https://rocknix.org">ROCKNIX</a>. Nintendo DS games use DSperate, an optional emulator, or DraStic by Exophase, which isn’t included. <a data-out hidden href="credits.txt">All licenses and credits</a></p>
   <h2>Art used in the themes</h2><ul id="credits"></ul><p><a href="#licenses">Licenses and source of each theme</a></p>
 </article>
 
@@ -351,7 +354,7 @@
   <h2>Installing</h2>
   <ul class="list"><li><a href="#install">Install it on a card</a></li><li><a href="#q-write">Writing to the card failed</a></li><li><a href="#q-drive">The BIRD-DATA drive is missing</a></li><li><a href="#q-start">The handheld doesn’t start</a></li><li><a href="#q-files">The “Could not open its files” message</a></li><li><a href="#q-blue">The screen is plain blue</a></li><li><a href="#q-games">My games don’t show up</a></li></ul>
   <h2>Using it</h2>
-  <ul class="list"><li><a href="#q-change">Add or remove items later</a></li><li><a href="#q-looks">Change the theme</a></li><li><a href="#q-update">Update</a></li><li><a href="#q-drastic">Add DraStic</a></li><li><a href="#q-undo">Go back to the previous version</a></li><li><a href="#q-worked">It stopped working</a></li></ul>
+  <ul class="list"><li><a href="#q-change">Add or remove items later</a></li><li><a href="#q-looks">Change the theme</a></li><li><a href="#q-update">Update</a></li><li><a href="#q-drastic">Nintendo DS</a></li><li><a href="#q-undo">Go back to the previous version</a></li><li><a href="#q-worked">It stopped working</a></li></ul>
   <p class="acts"><a class="btn" data-discord>Ask on Discord</a><a class="btn quiet" data-form="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">Report a problem</a></p>
 </article>
 
@@ -425,7 +428,7 @@
 </article>
 <article data-page="q-update" hidden>
   <p><a href="#help">Help</a></p><h1>How do I update?</h1>
-  <p>On the handheld, open Manage &gt; Software &gt; Updates. Updating doesn’t erase anything. Your games, saves, settings and choices are kept.</p>
+  <p>On the handheld, open Settings &gt; System &gt; Software update. Updating doesn’t erase anything. Your games, saves, settings and choices are kept.</p>
   <h2>Before you start</h2>
   <ul><li><strong>Battery:</strong> You need at least 30 percent, or 20 percent while charging.</li>
   <li><strong>Free space:</strong> You need about 1 GB free on the card, or more if you installed every optional item. If there isn’t enough, the handheld tells you how much to free up and doesn’t change anything.</li></ul>
@@ -447,15 +450,16 @@
   <h2>If the update doesn’t work</h2><p>Check that you copied the update file, not the card file, that it’s at the top level of BIRD-DATA and that it copied completely. If a theme is missing after the update, copy its file there and open Updates again. If the power went out during the update, open Updates and install it again. <a href="#q-undo">The handheld doesn’t start anymore</a></p>
 </article>
 <article data-page="q-drastic" hidden>
-  <p><a href="#help">Help</a></p><h1>Add DraStic</h1>
-  <p>Nintendo DS games need DraStic, which isn’t included.</p>
+  <p><a href="#help">Help</a></p><h1>Nintendo DS</h1>
+  <p>Nintendo DS games open with DSperate, an open-source emulator you can add during setup. If you add your own copy of DraStic, they open with DraStic. DraStic isn’t included.</p>
+  <h2>Add DraStic</h2>
   <p>If you have a copy, create a folder named <code>DraStic</code> on the BIRD-DATA drive, next to <code>ROMS</code>, and copy all of your DraStic files into it. The <code>drastic</code> program and its <code>system</code> folder should be directly inside that folder.</p>
   <p>You need version 2.5.2.2 for 64-bit Linux. birdOS doesn’t modify your copy, and updates don’t remove it.</p>
 </article>
 <article data-page="q-undo" hidden>
   <p><a href="#help">Help</a></p><h1>Go back to the previous version</h1>
   <p>If an update failed or you don’t like it, you can go back as long as you haven’t confirmed the new version. Your saves and settings are kept.</p>
-  <ul><li><strong>If the handheld starts,</strong> open Manage &gt; Software &gt; Updates and press B, then A.</li>
+  <ul><li><strong>If the handheld starts,</strong> open Settings &gt; System &gt; Software update and press B, then A.</li>
   <li><strong>If it doesn’t start,</strong> hold L2 and R2 while you turn it on. It shows the previous version. Press A to go back to it.</li>
   <li><strong>If the screen is plain blue,</strong> there is probably no previous version to go back to. <a href="#q-blue">Copy your saves with a USB cable</a>, then <a href="#install">install birdOS on the card again</a>.</li>
   <li><strong>If nothing happens at all,</strong> the system can’t start far enough to read the buttons. Remove the card, copy the BIRD-DATA drive to your computer and install birdOS on the card again.</li></ul>
@@ -463,8 +467,8 @@
 </article>
 <article data-page="q-change" hidden>
   <p><a href="#help">Help</a></p><h1>Add or remove items later</h1>
-  <p>With Wi-Fi, you can do this on the handheld: open Manage &gt; Software &gt; Applications &gt; App store.</p>
-  <p>The store has apps, themes and the optional items for games and books. Removing an item doesn’t delete your games or saves. To change the language, open Manage &gt; System &gt; Language. To change your home screen, open Manage &gt; Appearance &gt; Home tiles.</p>
+  <p>With Wi-Fi, you can do this on the handheld: open Settings &gt; Applications &gt; App store.</p>
+  <p>The store has apps, themes and the optional items for games and books. Removing an item doesn’t delete your games or saves. To change the language, open Settings &gt; System &gt; Language. To change your home screen, open Settings &gt; Appearance &gt; Home tiles.</p>
   <h2>Without Wi-Fi</h2><p>You can install birdOS on the card again with a new setup.</p>
   <ol><li>Choose Quit, then Shutdown. Copy the BIRD-DATA drive, including your games and saves, to your computer. If your computer offers to repair or format it, say no. If the drive can’t be read, stop and <a data-discord>ask for help</a> first.</li>
   <li>Open your setup link, or <a href="#make-review">choose your setup again</a>.</li>
@@ -473,7 +477,7 @@
 </article>
 <article data-page="q-looks" hidden>
   <p><a href="#help">Help</a></p><h1>Change the theme</h1>
-  <p>On the handheld, open Manage &gt; Appearance &gt; Themes and choose a theme.</p>
+  <p>On the handheld, open Settings &gt; Appearance &gt; Themes and choose a theme.</p>
   <p>To go back to the original menu, choose the theme you’re using. The handheld asks “Go back to the birdOS menu?” To get more themes, see <a href="#q-change">Add or remove items later</a>.</p>
   <p>If a theme freezes, turn the handheld off. Hold L2 and R2 while you turn it on, and choose to start with the original menu. Then <a data-discord>tell us which theme it was</a>.</p>
 </article>

@@ -8,6 +8,7 @@ import signal
 import socket
 import struct
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import time
@@ -79,7 +80,7 @@ class Clock(unittest.TestCase):
     def tearDown(self):
         if self.waiter and self.waiter.poll() is None:
             self.waiter.kill()
-            self.waiter.wait()
+            process_wait(self.waiter, "killed clock waiter exit")
         os.close(self.keys)
         shutil.rmtree(self.home)
 
@@ -100,8 +101,11 @@ class Clock(unittest.TestCase):
     def until(self, what, seconds=6):
         end = time.time() + seconds
         while time.time() < end:
-            if what():
-                return
+            try:
+                if what():
+                    return
+            except FileNotFoundError:       # the app hasn't saved anything yet
+                pass
             time.sleep(0.02)
         self.fail("didn't happen in time")
 

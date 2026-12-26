@@ -21,7 +21,7 @@ State: in the source, **on no unit**, in no build. Host runs and the emulated ha
 | Create | Cupcake |
 | Tools | Croissant |
 | Recent | A latte, the usual |
-| Manage | Teapot |
+| Settings | Teapot |
 | Quit | Warm milk and a moon biscuit |
 | Favorites, Collections (when on a tile) | Macarons, the biscuit jar |
 

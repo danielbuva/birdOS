@@ -7,7 +7,7 @@ about	Sync saves with a personal cloud or NAS
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/cloud
-row	manage.content.saves	OWN CLOUD
+row	manage.games.saves	OWN CLOUD
 needs	wifi
 on	after-game	auto	bin/cloud-after
 on	online	auto	bin/cloud-after

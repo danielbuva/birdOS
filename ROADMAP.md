@@ -23,7 +23,7 @@ nobody has judged the sound on build 20 yet.
 - **Music and video.**
 - **Saves stay** byte for byte through updates.
 - **Updates on the console.** Copy one signed file to the card and choose
-  Manage > Software > Updates.
+  Settings > System > Software update.
 - **Players.** Several people share a handheld, each with their own saves
   (tried for some systems).
 - **Power modes:** performance, balanced or battery saver.

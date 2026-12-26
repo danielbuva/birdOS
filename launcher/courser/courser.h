@@ -237,11 +237,19 @@ static int cr_text(const struct cr_font *font, int x, int y, const char *text, u
         u32 fits = (u32)(limit / (6 * font->old_scale));
         int width = cr_width(font, text), height = 14 * font->old_scale;
         volatile u8 *display = fb;
-        if (width > (int)fits * 6 * font->old_scale) width = (int)fits * 6 * font->old_scale;
+        int cut = width > (int)fits * 6 * font->old_scale;
+        if (cut) width = (int)fits * 6 * font->old_scale;
         if (width > CW) width = CW;
         for (u32 i = 0U; i < CW * CLINE; i++) cr_line_of_text[i] = 0U;
         fb = (volatile u8 *)cr_line_of_text;
-        draw_text_limited(0, 3 * font->old_scale, text, font->old_scale, 1U, fits);
+        if (cut && fits >= 3U) {
+            u32 prefix = fits - 3U;
+            if (prefix && (u8)text[prefix - 1U] > menu_glyphs[0] &&
+                (u8)text[prefix - 1U] < 0x20U) prefix--;
+            draw_text_limited(0, 3 * font->old_scale, text, font->old_scale, 1U, prefix);
+            draw_text((int)prefix * 6 * font->old_scale, 3 * font->old_scale,
+                      "...", font->old_scale, 1U);
+        } else draw_text_limited(0, 3 * font->old_scale, text, font->old_scale, 1U, fits);
         fb = display;
         for (int row = 0; row < height; row++)
             for (int column = 0; column < width; column++)
@@ -735,6 +743,7 @@ static void cr_map_name(u32 node, u32 slot, int on, int off) {
     if (whole > 200) whole = 200;
     left = x - whole / 2;
     if (left < 4) left = 4;
+    if (on) look_chosen(CTOP + y - 30, CTOP + top + high + 2);
     cr_disc(x, y, on ? 60 : 44, 0, off ? CSOFT : CINK);
     cr_disc(x, y, on ? 42 : 30, 0, CWHITE);
     cr_box(left - 4, top - 2, left + whole + 8, top + high + 2, 9, CPAPER);
@@ -1042,6 +1051,7 @@ static void cr_stops(u32 root, u32 level, u32 top, u32 lit) {
                         !name && !n && !count ? view + 1U : 0U};
         u64 key = cr_hash(CR_SEED, facts, sizeof(facts));
         key = cr_hash_text(cr_hash_text(key, name), value);
+        if (is_lit) look_chosen(CTOP + (int)n * CROW, CTOP + (int)(n + 1U) * CROW);
         if (!cr_begin(n, key, 0, (int)n * CROW, CLIST, CROW)) continue;
         cr_fill(0, 0, CLIST, CROW, CPAPER);
         if (!name) {
@@ -1311,6 +1321,8 @@ static const char *cr_place(u32 root, char *out, u32 size) {
     return cr_title(menu_node[node].label, out, size);
 }
 
+BAR_PUT(courser_mark_put, cr_dot(x, y, colour, share))
+
 static void cr_draw_bar(u32 root, u32 level) {
     int x = 12, status;
     char text[24], words[96], crumb[32];
@@ -1329,23 +1341,34 @@ static void cr_draw_bar(u32 root, u32 level) {
         text[length++] = 'M';
     }
     text[length] = 0;
-    status = CW - 14 - cr_width(&cr_small, text);
-    (void)cr_text(&cr_small, status, 22, text, CWHITE, 120);
+    status = CW - 14;
+    if (bar_clock()) {
+        status -= cr_width(&cr_small, text);
+        (void)cr_text(&cr_small, status, 22, text, CWHITE, 120);
+        status -= 14;
+    }
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 tone = charging_state == 1 ? 0x8ee08eU : CWHITE;
-        status -= 44;
-        cr_fill(status, 15, status + 24, 17, tone);
-        cr_fill(status, 27, status + 24, 29, tone);
-        cr_fill(status, 15, status + 2, 29, tone);
-        cr_fill(status + 22, 15, status + 24, 29, tone);
-        cr_fill(status + 24, 19, status + 27, 25, tone);
-        cr_fill(status + 4, 19, status + 4 + battery_percent * 16 / 100, 25, tone);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        status -= cr_width(&cr_small, text) + 8;
-        (void)cr_text(&cr_small, status, 22, text, CSIGNSOFT, 60);
+        if (bar_battery_icon()) {
+            status -= 30;
+            cr_fill(status, 15, status + 24, 17, tone);
+            cr_fill(status, 27, status + 24, 29, tone);
+            cr_fill(status, 15, status + 2, 29, tone);
+            cr_fill(status + 22, 15, status + 24, 29, tone);
+            cr_fill(status + 24, 19, status + 27, 25, tone);
+            cr_fill(status + 4, 19, status + 4 + battery_percent * 16 / 100, 25, tone);
+            status -= 8;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            status -= cr_width(&cr_small, text);
+            (void)cr_text(&cr_small, status, 22, text, CSIGNSOFT, 60);
+            status -= 8;
+        }
     }
+    status = draw_bar_smooth(courser_mark_put, status - 2, 13, CWHITE, BAR_REGULAR);
     if (cr_at_home()) {
 #ifdef BIRD_GOODBYE
         (void)cr_text(&cr_big, x, 22, LOOK_UNSAID(""), CWHITE, 200);
@@ -1385,6 +1408,7 @@ static u32 cr_neighbor(u32 root, int by) {
     return 0U;
 }
 
+static void cr_key_dot(int x, int y, int w, int h, u32 tone) { cr_fill(x, y, x + w, y + h, tone); }
 static int cr_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = cr_note(word, title, sizeof(title));
@@ -1392,8 +1416,9 @@ static int cr_hint(int x, const char *button, const char *word) {
     x -= width;
     (void)cr_text(&cr_small, x, 21, name, CINK, width + 4);
     x -= 16;
-    cr_disc(x, 20, 44, 0, CINK);
-    cr_text_middle(&cr_small, x, 21, button, CWHITE, 20);
+    cr_disc(x, 20, 44, 0, bird_key_fill(button, CINK));
+    cr_text_middle(&cr_small, x, 21, bird_key_mark(button), bird_key_ink(button, CWHITE), 20);
+    bird_key_over(button, x, 20, 22, bird_key_ink(button, CWHITE), cr_key_dot);
     return x - 26;
 }
 
@@ -1401,7 +1426,7 @@ static u64 cr_foot_key(u32 root, u32 level) {
     u32 facts[9] = {
         (u32)pending_replacement, (u32)pending_launch.kind, level, view, (u32)search_length,
         selection == SEARCH_KEYS, (u32)selected_can_be_favorite(), (u32)random_scope(),
-        root | cr_neighbor(root, -1) << 8 | cr_neighbor(root, 1) << 16,
+        root | cr_neighbor(root, -1) << 8 | cr_neighbor(root, 1) << 16 | button_layout << 24,
     };
     u64 key = cr_hash(CR_SEED, facts, sizeof(facts));
     key = cr_hash_text(key, selected_action());
@@ -1699,8 +1724,8 @@ static void cr_compose(void) {
     /* The sign and the hints. */
     {
         struct cr_date d = cr_now();
-        u32 facts[7] = {(u32)battery_percent, (u32)charging_state, d.hour * 60U + d.minute, root,
-                        level, (u32)cr_clock.twelve, where};
+        u32 facts[8] = {(u32)battery_percent, (u32)charging_state, d.hour * 60U + d.minute, root,
+                        level, (u32)cr_clock.twelve, where, menu_marks};
         key = cr_hash(CR_SEED, facts, sizeof(facts)) | 1U;
     }
     if (!cr_at.whole || key != cr_at.bar) {

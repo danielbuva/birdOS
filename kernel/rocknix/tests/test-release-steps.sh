@@ -75,7 +75,7 @@ release i apps apps || fail 'a step again'
 printf '#!/bin/bash\necho "docker $1 $2" >>"$CALLS"\n[[ "$*" != *" tar cf - "* ]] || tar cf - -T /dev/null\n' >"$work/bin/docker"
 # Nothing is packed from an output that is out of date.
 ! STALE=1 release h system system || fail 'an old output was packed'
-grep -q '^--check one base= boot= cores= apps= providers=$' "$CALLS" || fail 'nobody asked how old the outputs are'
+grep -q '^--check one base= boot= cores= apps= providers= dsperate=$' "$CALLS" || fail 'nobody asked how old the outputs are'
 ! grep -q '^stage' "$CALLS" && grep -q 'run those steps first' "$work/said" || fail 'it went on with an old output'
 # The system step builds and checks the whole SYSTEM first, then the parts one,
 # which only that one stage is told about.

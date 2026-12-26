@@ -14,7 +14,7 @@ search, "Add to", a game's emulator and power, pictures and languages with accen
 
 | On the screen | What it is |
 | --- | --- |
-| P100 to P900 | The roots, always the same: Play 100, Listen 200, Read 300, Watch 400, Create 500, Tools 600, Recent 700, Manage 800, Quit 900. A hidden root keeps its number. Rows below them count on: 130, 131. The front page is P000 |
+| P100 to P900 | The roots, always the same: Play 100, Listen 200, Read 300, Watch 400, Create 500, Tools 600, Recent 700, Settings 800, Quit 900. A hidden root keeps its number. Rows below them count on: 130, 131. The front page is P000 |
 | Header | The page number, the battery, the date and the Clock app's time and zone. It changes with the next press, not by itself: nothing wakes for it |
 | Red, green, yellow, cyan | B, A, Y and X |
 | Right of the title | Which page of a long list this is, such as 2/5 |

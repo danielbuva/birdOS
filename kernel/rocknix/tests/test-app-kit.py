@@ -5,6 +5,7 @@ import pathlib
 import shutil
 import struct
 import subprocess
+from host_wait import process_read, process_wait
 import sys
 import tempfile
 import time
@@ -124,7 +125,7 @@ class Kit(unittest.TestCase):
                           'for (;;) { struct kit_event e = kit_wait(30); if (e.type == KIT_QUIT) return 0;'
                           'if (e.type == KIT_TIME && write(1, ".", 1) != 1) return 2; } }\n')
         app = try_app.App([build(self.folder, "tick", str(source))], stdout=subprocess.PIPE)
-        self.assertEqual(app.process.stdout.read(3), b"...")
+        self.assertEqual(process_read(app.process, lambda: app.process.stdout.read(3), "app clock three ticks"), b"...")
         (app.run / "standby.state").touch()
         time.sleep(0.2)
         os.set_blocking(app.process.stdout.fileno(), False)
@@ -199,7 +200,7 @@ class Kit(unittest.TestCase):
         self.wait_light(app, 900, False)
         self.wait_light(app, 25, True)
         app.process.kill()                              # the next menu finds the record
-        app.process.wait()
+        process_wait(app.process, "killed light fixture exit")
         self.assertEqual((app.run / "menu-dim").read_text(), "900\n")
         app.end()
 
@@ -224,7 +225,7 @@ class Kit(unittest.TestCase):
         app.press("down")
         app.press("a")                                  # W
         app.press("start")
-        self.assertEqual(app.process.stdout.readline(), b"b2 W1\n")
+        self.assertEqual(process_read(app.process, app.process.stdout.readline, "keyboard answer"), b"b2 W1\n")
         app.process.stdout.close()
         self.assertEqual(app.end(), 0)
 
@@ -239,18 +240,18 @@ class Kit(unittest.TestCase):
         self.wait_pixel(app, 52, 82 + 44, ACTIVE)
         app.press("down")
         app.press("a")
-        self.assertEqual(app.process.stdout.readline(), "row\t2\n")
+        self.assertEqual(process_read(app.process, app.process.stdout.readline, "scripted list row"), "row\t2\n")
         for done in range(200):                         # faster than it can draw
             say("progress", "COPY", "Mario", str(done), "200")
         self.wait_pixel(app, 50 + 610, 240, ACTIVE)
         app.press("b")
-        self.assertEqual(app.process.stdout.readline(), "back\n")
+        self.assertEqual(process_read(app.process, app.process.stdout.readline, "scripted back line"), "back\n")
         say("nonsense", "x")
-        self.assertEqual(app.process.stdout.readline(), "error\n")
+        self.assertEqual(process_read(app.process, app.process.stdout.readline, "scripted error line"), "error\n")
         say("confirm", "Sure?", "Really.", "YES", "NO")
         self.wait_pixel(app, 95, 240, PANEL)
         app.press("a")
-        self.assertEqual(app.process.stdout.readline(), "yes\n")
+        self.assertEqual(process_read(app.process, app.process.stdout.readline, "scripted confirm line"), "yes\n")
         app.process.stdin.close()
         app.process.stdout.close()
         self.assertEqual(app.end(), 0)

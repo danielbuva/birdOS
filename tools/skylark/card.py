@@ -40,7 +40,7 @@ def main():
     art.mkdir(parents=True)
     (data / "apps").mkdir()
     (data / "apps/installed.tsv").write_text(
-        "bird-apps 1\napp\tscraper\t1\t1.0\t4096\tSCRAPER\nrow\tscraper\tmanage.content\tSCRAPER\nend\t2\n")
+        "bird-apps 1\napp\tscraper\t1\t1.0\t4096\tSCRAPER\nrow\tscraper\tmanage.games\tSCRAPER\nend\t2\n")
     games = ["Tobu Tobu Girl", "Deadeus", "uCity"]
     pix, entries = bytearray(), []
     for n, name in enumerate(games):

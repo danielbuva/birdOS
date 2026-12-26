@@ -1,4 +1,4 @@
-/* The screen behind Manage > Network > Remote access, and the program that
+/* The screen behind Settings > Network > Remote access, and the program that
  * guards the door while it is open (docs/REMOTE_ACCESS.md).
  *
  *   remote                 the screen, which runs the next one
@@ -601,6 +601,7 @@ static enum why open_door(void)
     show.address[0] = show.password[0] = 0;
     show.size = 0;
     show.clients = 0;
+    wifi_ask_on(TITLE);
     kit_page(TITLE);
     kit_text(50, 200, 3, KIT_TEXT, "Connecting to Wi-Fi...");
     kit_help("B BACK");

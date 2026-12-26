@@ -15,7 +15,7 @@ Wi-Fi stays in the configurator's `hidden` list
 
 ## What a person does
 
-1. Manage > Network > Wi-Fi. The line above the list says what the handheld is on: "Connected to ...", "Connecting..."
+1. Settings > Network > Wi-Fi. The line above the list says what the handheld is on: "Connected to ...", "Connecting..."
    or "Not connected". The screen says "Looking for networks" while the radio starts, then adds nearby networks as they
    are found: the connected one first, then by signal. The highlight stays on its network while the list grows, and a
    network can be picked before the scan has ended. Networks are marked CONNECTED, SAVED or OPEN. Enterprise (802.1X),
@@ -37,12 +37,18 @@ The first row of the Wi-Fi page is the switch, "Wi-Fi: on" or "Wi-Fi: off". Off 
 keeps the saved networks, and nothing turns it back on: the page looks for nothing, and an app, PortMaster or a job
 gets no radio (`bird-network.sh start` answers 69; apps say "Wi-Fi is off"). Turning it on joins saved networks again.
 Playing together is its own press and still works. The Menu panel's Wi-Fi row shows the state and opens this page.
-Still missing: an app offering to turn it on itself.
+An app that needs Wi-Fi asks first: "Wi-Fi is off", A turns it on and the app goes on, B goes back
+(`tools/phone/bird-wifi-ask.h`, one screen for every app). The web browser doesn't ask yet.
 
 Only a person on the Wi-Fi page switches it on (`Bird/state/wifi-on`): by joining, connecting or "Turn Wi-Fi on", or
-by leaving the page while connected. An app, PortMaster or a background job brings Wi-Fi up for its own use and never
+by leaving the page while connected. Opening the page with a saved
+network switches it on too, unless it was turned off: without that a card whose networks an older build saved reads
+"ON" but keeps nothing. An app, PortMaster or a background job brings Wi-Fi up for its own use and never
 changes the switch. Every start but a job's leaves a mark (`/run/bird/wifi-jobs/held`), and a job's `stop job` does
-nothing while it is there, so a job never takes the radio from a screen, PortMaster or Playing together. Once on, it
+nothing while it is there, so a job never takes the radio from a screen, PortMaster or Playing together. The other way
+round, their `stop` leaves the radio to a job that is running. A job's keeper that is killed can't say "stop job",
+so a small script sleeps on a second lock the keeper holds, `watch`, and says it for it. It never takes the
+keeper's own lock: held even briefly, an app asking just then would find no new keeper. Once on, it
 stays on:
 
 - Leaving the screen, an app or PortMaster only lets go (`bird-network.sh stop`); the services and the radio stay, and
@@ -50,10 +56,11 @@ stays on:
 - After a restart PID 1 runs `wifi-start` once the menu and applications are up, and NetworkManager joins the saved
   network by itself. Without the switch file nothing runs.
 - Sleep blocks the radio and wake unblocks it. With music playing on behind a closed lid it stays on.
-- Playing together over the direct link needs the radio alone: it takes Wi-Fi down and brings it back afterward.
+- Playing together over the direct link needs the radio alone: it takes Wi-Fi down, also a job's, and nothing brings it
+  up again until the link ends.
 - One lock (`/run/bird/network.lock`) is held while a script brings the radio up, takes it down or power cycles the
-  chip, so none of them runs through another. What comes back by itself (`wifi-start kept`) does nothing once Wi-Fi
-  is off.
+  chip. Turning Wi-Fi off waits 3 s for it and then goes ahead, so a start looks at the switch again when it is done,
+  and takes down what it brought up. One that ends while the handheld sleeps leaves the radio blocked.
 - "Turn Wi-Fi off" takes everything down and it stays down (`Bird/state/wifi-off`) until a join or a connect.
 
 The Menu panel's Wi-Fi row says connected, not connected or off, in every look. The plain menu also shows a small mark
@@ -66,7 +73,7 @@ NetworkManager, the resolver and the clock service resident, also while a game r
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| Menu entry | `launcher/bird-launcher.c` | Manage > Network > WI-FI ([the tree](MENU.md)), Tools > WI-FI up to build 15. Exits with action 21 |
+| Menu entry | `launcher/bird-launcher.c` | Settings > Network > WI-FI ([the tree](MENU.md)), Tools > WI-FI up to build 15. Exits with action 21 |
 | Supervisor | `kernel/rocknix/stock-root/supervisor.sh` `run_wifi` | Runs `bird-input-tester --wifi`, then `bird-network.sh stop` (which keeps Wi-Fi that is switched on). Returns at once on a card without NetworkManager |
 | Screen | `launcher/bird-wifi-screen.h`, inside `bird-input-tester` | List, keyboard, messages. Runs `bird-network.sh` and reads its one answer |
 | List | `launcher/bird-wifi-radio.h`, inside the same program | Asks the kernel for scans over nl80211, without iwd, NetworkManager or `iw`. Channels 1, 6 and 11 first, then the other 2.4 GHz and non-DFS 5 GHz ones, then 12, 13 and DFS |
@@ -134,6 +141,9 @@ answer, not tried on a handheld yet:
   range and refuses is tried once more after NetworkManager alone has started
   over. A changed password costs that wait once before the screen asks for the
   new one. Still not known: why the first login sometimes times out.
+- A network that would not join while the page was open gets one more try behind the menu once the page is left:
+  the same 30 seconds, then NetworkManager starts over. Once until a connection or the switch, so a wrong password is
+  not tried again and again. Not while a game runs or anyone else uses the radio, and switching Wi-Fi off ends it.
 - Wi-Fi left on is helped at a start too: it gives the saved networks 30 seconds
   behind the menu (longer while a login is under way), then starts NetworkManager
   over once. That happens also when none of them is in range.
@@ -221,7 +231,7 @@ changes that for one card.
 - **A Wi-Fi-less card.** Wi-Fi is in the base today. The plan to make it a
   part a card can leave out is W1 to W3 in
   [OPTIONAL_HARDWARE](OPTIONAL_HARDWARE.md). Until then, `run_wifi` returns
-  straight to the menu on a card without NetworkManager, as Manage > Network > Bluetooth
+  straight to the menu on a card without NetworkManager, as Settings > Network > Bluetooth
   does without its program; that plan asks both screens to say the feature
   isn't on this card instead. The screen and script live on BIRD, where they
   cost the bytes above on every card.
@@ -241,7 +251,7 @@ changes that for one card.
   scripted presses and a fake helper, checks the arguments, that the password
   goes only to stdin, the keyboard covers every printable character, and the
   AArch64 builds with and without Wi-Fi.
-- `test-launcher-runtime-c.sh`: Manage > Network > Wi-Fi hands off action 21.
+- `test-launcher-runtime-c.sh`: Settings > Network > Wi-Fi hands off action 21.
 
 ## On simulated radios
 
@@ -259,7 +269,7 @@ built from source (the handheld has 1.51.4 and 3.0), this script as it is. Guest
 
 ## Needs C (or B)
 
-1. Manage > Network > Wi-Fi in the first build with the fix: the first names appear within
+1. Settings > Network > Wi-Fi in the first build with the fix: the first names appear within
    about 2 s and the list fills while it is on screen.
 2. Join a WPA2 network, once picked within 2 s of opening the screen, then a wrong password (message, the old profile
    still in `system-connections`, also for a network that is already saved), then an open network if one is near.

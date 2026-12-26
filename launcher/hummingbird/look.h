@@ -10,3 +10,11 @@
 #define LOOK_FILM_COST(wave) hb_compose((wave) ? hb_swung : hb_full)
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
+/* bird-toast.h: the small message. Back, edge, letters, and how this look writes. */
+#define LOOK_TOAST_COLOURS 0xfbeaf7U, 0xc9a0e0U, HB_INK
+#define LOOK_TOAST_WIDTH(text) hb_width(&hb_small, text)
+#define LOOK_TOAST_TEXT(x, mid, text, colour) hb_text(&hb_small, x, mid, text, colour, 256U, 640)
+#define LOOK_TOAST_INTO hb_back
+#define LOOK_TOAST_BEGIN hb_clip = (struct hb_box){0, 0, HW, HH}
+#define LOOK_TOAST_NAME hb_title
+#define LOOK_TOAST_WORDS toast_sentence

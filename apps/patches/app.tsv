@@ -7,6 +7,6 @@ about	Find fan translations and ROM hacks
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/patches
-row	manage.content	TRANSLATIONS
+row	manage.games	TRANSLATIONS
 on	waiting	queue	bin/patches-job
 on	after-game	queue	bin/patches-after

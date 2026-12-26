@@ -26,7 +26,7 @@ Our plain menu's rows are 14 pixels high for comparison (host, from the font's s
 * **Settings** show the label, then the value large between `<` and `>`, then the note.
 * **Search** shows what was typed, the best match and keys 72 pixels wide. On a result it is the large list again.
 * **Pictures**, when on, stand at the right of the chosen row, cut off at 220 pixels of height.
-* **Contrast:** black on one light color per root (Play yellow, Manage mint, Quit coral), white on black around it.
+* **Contrast:** black on one light color per root (Play yellow, Settings mint, Quit coral), white on black around it.
   The chosen row is also marked by its place and size, not by color alone.
 * **Nothing moves.** A press shows its result at once and nothing wakes the processor while the menu rests, so there
   is no animated variant to measure.

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #define _GNU_SOURCE
 #include "bird-kit.h"
+#include "../../tools/phone/bird-wifi-ask.h"
 #include "pc.h"
 
 #include <errno.h>
@@ -379,7 +380,7 @@ static bool pressed(struct kit_event e, int button) { return e.type == KIT_PRESS
 static const char *net_text(void)
 {
     return net == NET_JOINING ? "Joining Wi-Fi..." :
-           net == NET_NONE_SAVED ? "Set up Wi-Fi in Manage > Network > Wi-Fi" :
+           net == NET_NONE_SAVED ? "Set up Wi-Fi in Settings > Network > Wi-Fi" :
            net == NET_FAILED ? "Couldn't join Wi-Fi. X tries again" :
            net == NET_NO_WIFI ? "This system has no Wi-Fi" :
            net == NET_OFF ? "Wi-Fi is off" : NULL;
@@ -896,6 +897,7 @@ int main(void)
     for (int i = 0; i < WATCHED; i++)
         watched[i] = (struct pollfd){ .fd = -1, .events = POLLIN };
     kit_watch(watched, WATCHED, ready, NULL);
+    wifi_ask_on("PC GAMES");
     wifi_begin();
 
     struct kit_list rows = { .label = row_label, .value = row_value };

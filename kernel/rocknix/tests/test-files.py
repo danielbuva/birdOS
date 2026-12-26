@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import signal
 import subprocess
+from host_wait import process_read, process_wait
 import sys
 import tempfile
 import time
@@ -98,14 +99,14 @@ def main():
         put("ROMS/PS/Big.chd", b"")
         os.truncate(card / "ROMS/PS/Big.chd", 6 << 30)
         busy = subprocess.Popen([program, "do", "copy", "MEDIA/WATCH", "ROMS/PS/Big.chd"], stdout=subprocess.PIPE, text=True)
-        if busy.stdout.readline().startswith("step"):
+        if process_read(busy, busy.stdout.readline, "big-copy first progress line", 120).startswith("step"):
             other = subprocess.run([program, "do", "remove", "ROMS/GB/One.gba"], capture_output=True, text=True).stdout
             check("one at a time", "Another program" in other and (card / "ROMS/GB/One.gba").exists())
             busy.send_signal(signal.SIGTERM)
             check("B stops a big copy at once", busy.wait(5) is not None and not list((card / "MEDIA/WATCH").iterdir()))
             check("and leaves nothing", not (card / "Bird/incoming/1").exists())
         else:
-            busy.wait()
+            process_wait(busy, "big-copy process exit", 120)
             print("skip - not enough room for the big copy")
         (card / "ROMS/PS/Big.chd").unlink()
 

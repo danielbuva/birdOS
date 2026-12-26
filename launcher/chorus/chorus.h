@@ -789,6 +789,8 @@ static void chorus_heading(u32 root, u32 level) {
 }
 
 /* The name of the set, the date, the hour and the battery. */
+BAR_PUT(chorus_mark_put, ch_blend(x, y, 1, 1, colour, share))
+
 static void chorus_status(void) {
     char text[24];
     struct timespec ts = {0, 0};
@@ -804,15 +806,22 @@ static void chorus_status(void) {
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
-        x -= ch_width(&ch_small, text);
-        (void)ch_text(&ch_small, x, y, text, CCREAM, 220U, 60, 256);
-        x -= 36;
-        ch_blend(x, y - 6, 26, 2, tone, 256U), ch_blend(x, y + 5, 26, 2, tone, 256U);
-        ch_blend(x, y - 6, 2, 13, tone, 256U), ch_blend(x + 24, y - 6, 2, 13, tone, 256U);
-        ch_blend(x + 26, y - 2, 3, 6, tone, 256U);
-        ch_blend(x + 4, y - 2, battery_percent * 18 / 100, 5, tone, 256U);
-        x -= 22;
+        if (bar_battery_percent()) {
+            x -= ch_width(&ch_small, text);
+            (void)ch_text(&ch_small, x, y, text, CCREAM, 220U, 60, 256);
+            x -= 8;
+        }
+        if (bar_battery_icon()) {
+            x -= 28;
+            ch_blend(x, y - 6, 26, 2, tone, 256U), ch_blend(x, y + 5, 26, 2, tone, 256U);
+            ch_blend(x, y - 6, 2, 13, tone, 256U), ch_blend(x + 24, y - 6, 2, 13, tone, 256U);
+            ch_blend(x + 26, y - 2, 3, 6, tone, 256U);
+            ch_blend(x + 4, y - 2, battery_percent * 18 / 100, 5, tone, 256U);
+            x -= 8;
+        }
     }
+    x = draw_bar_smooth(chorus_mark_put, x, y - 9, CCREAM, BAR_REGULAR) - 14;
+    if (!bar_clock()) return;
     length = append_number(text, 0U, now.month);
     text[length++] = '/';
     length = append_number(text, length, now.day);
@@ -833,6 +842,7 @@ static void chorus_status(void) {
     (void)ch_text(&ch_small, x, y, text, CCREAM, 220U, 220, 256);
 }
 
+static void chorus_dot(int x, int y, int w, int h, u32 tone) { ch_blend(x, y, w, h, tone, 256U); }
 static int chorus_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = ch_case(word, title, sizeof(title), 1);
@@ -841,7 +851,8 @@ static int chorus_hint(int x, const char *button, const char *word) {
     (void)ch_text(&ch_small, x, 463, name, CCREAM, 180U, width + 4, 256);
     width = ch_width(&ch_small, button);
     x -= width + 6;
-    (void)ch_text(&ch_small, x, 463, button, CAMBER, 256U, width + 4, 256);
+    (void)ch_text(&ch_small, x, 463, bird_key_mark(button), CAMBER, 256U, width + 4, 256);
+    bird_key_over(button, x + width / 2, 463, 14, CAMBER, chorus_dot);
     return x - 16;
 }
 

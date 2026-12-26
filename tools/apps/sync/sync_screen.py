@@ -269,7 +269,7 @@ class App:
                     return
                 if not line:
                     raise Trouble({69: "This birdOS was made without Wi-Fi.",
-                                   78: "No Wi-Fi network is saved yet. Add one in Manage > Network > Wi-Fi."}
+                                   78: "No Wi-Fi network is saved yet. Add one in Settings > Network > Wi-Fi."}
                                   .get(self.wifi.wait(), "Couldn't join the Wi-Fi network."))
             elif self.screen.back():
                 self.offline()

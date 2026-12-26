@@ -60,7 +60,7 @@ cffcff060efac9a9  tools/apps/sync/sync_engine.py:earlier
 1c467f19120886d8  tools/apps/sync/sync_engine.py:older
 2ee4bd2830000559  tools/apps/sync/sync_engine.py:agree
 1946903c14090b92  tools/apps/sync/sync_engine.py:playing
-63301f4a5d6cf481  tools/apps/sync/sync_engine.py:replace
+03cbcad18a4d9b99  tools/apps/sync/sync_engine.py:replace
 510e9f8b801dbb35  tools/apps/sync/sync_engine.py:place
 18402eb8c143f3d5  tools/apps/sync/sync_engine.py:settle
 a26a0c8d729af324  tools/apps/sync/sync_engine.py:finish
@@ -90,7 +90,7 @@ bb041dc810b63453  tools/system/bird-save-queue.h:requeue_failed
 8f53465b9f48b4d6  tools/system/bird-handover.patch
 d0f5196264a5c69f  tools/system/ext4-closed-list.patch
 9c936ded74cf019f  tools/system/bird-run.h:drop_claim
-04e6d26f64c1ceba  tools/system/bird-run.h:recover
+d8641fff4ebc81a1  tools/system/bird-run.h:recover
 824376e9f03b05d8  kernel/rocknix/stock-root/supervisor.sh:claim_running
 674357fbccd9ec5b  kernel/rocknix/stock-root/supervisor.sh:card_work
 f966112be81ea0db  kernel/rocknix/stock-root/supervisor.sh:claim_settled
@@ -98,11 +98,11 @@ ec25f5e009fba959  kernel/rocknix/stock-root/supervisor.sh:game_refused_once
 ca95c2fdeb6b35cb  kernel/rocknix/stock-root/supervisor.sh:select_shutdown_mode
 efc74cbc48d2076b  kernel/rocknix/stock-root/supervisor.sh:finish_saves
 8228b9485b1a3ad6  kernel/rocknix/stock-root/supervisor.sh:use_start_look
-d045fc16a21bea1a  kernel/rocknix/stock-root/supervisor.sh:close_game
-4eb56691bc8a9219  kernel/rocknix/stock-root/supervisor.sh:request_reboot
-e7f616e712b90cbb  kernel/rocknix/stock-root/supervisor.sh:request_poweroff
+395c72408d63b331  kernel/rocknix/stock-root/supervisor.sh:close_game
+76c06c5780589c6e  kernel/rocknix/stock-root/supervisor.sh:request_reboot
+041c0150915c4dff  kernel/rocknix/stock-root/supervisor.sh:request_poweroff
 828ba375dc5d8ee7  kernel/rocknix/stock-root/supervisor.sh:player_enter
-3147d7b7bc9b0739  kernel/rocknix/stock-root/supervisor.sh:player_may_start
+58d51ff9344afdad  kernel/rocknix/stock-root/supervisor.sh:player_may_start
 9048015f011cab5d  kernel/rocknix/stock-root/supervisor.sh:run_players
 b8118542d7340d16  tools/system/bird-players.c:uncover
 37c25e88aa32bf77  tools/system/bird-players.c:nobody
@@ -114,6 +114,6 @@ df04d8ecd8cb806d  tools/system/bird-players.c:put_in_place
 786221d8d43792f6  tools/system/bird-players.c:enter
 bd48a61e26ac2caa  tools/system/bird-players.c:only_for_rescue
 c92c9baaa9cd5b7c  tools/system/bird-players.c:saves_waiting
-84440bf4449df867  tools/system/bird-players.c:saves_finished
+2dd2cdbbd3950406  tools/system/bird-players.c:saves_finished
 866f4e5526ef4052  tools/system/bird-players.c:change_to
 65293403f4cabf00  tools/system/check-claims-psp.cpp

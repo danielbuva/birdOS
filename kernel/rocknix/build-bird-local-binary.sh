@@ -371,7 +371,8 @@ compile_worker() {
 	if [ "$COMPONENT" = bird-input-tester ]; then
 		# +5 KB: the screens' other languages. +6 KB: naming a collection.
 		# +3 KB: button layouts, their marks and colours.
-		[ "$(file_bytes "$OUTPUT_PATH")" -le 55296 ] || \
+		# +2 KB: plain wording, in every language.
+		[ "$(file_bytes "$OUTPUT_PATH")" -le 57344 ] || \
 			fail 'input tester exceeded its binary budget'
 	fi
 }

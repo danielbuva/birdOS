@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /* The quick switcher: a second tap on Menu turns the in-game menu into the games
- * played before this one (docs/GAME_SWITCH.md, A double tap). Part of
- * game-menu.c. Which games, and every reason to offer none, are bird-scope's
- * (tools/system/bird-switch.h); the switch itself is the one Menu + Select makes. */
+ * played before this one, with the game it was made over and the music that
+ * plays on as cards of their own, which the D-pad closes (docs/GAME_SWITCH.md,
+ * A double tap). Part of game-menu.c. Which earlier games, and every reason to
+ * offer none, are bird-scope's (tools/system/bird-switch.h); the switch itself
+ * is the one Menu + Select makes. */
 #include "../scraper/bird-art.h"
 #include <drm/drm.h>
 #include <math.h>
@@ -21,6 +23,7 @@
 #define SETTLE_MS 45  /* the row covers two thirds of what is left in this long */
 #define GIVE .16f     /* past an end, in cards */
 #define ENTER_MS 130
+#define AWAY_MS 140   /* a closed card leaves at the top */
 
 #ifndef SCREEN_CARD
 #define SCREEN_CARD "/dev/dri/card1" /* the display, as in tools/system/bird-screen.h; card0 is the GPU */
@@ -33,12 +36,15 @@
 #define SCOPE (getenv("MENU_SCOPE") ? getenv("MENU_SCOPE") : "/usr/bin/bird-scope")
 #define ART_DIR (getenv("MENU_ART") ? getenv("MENU_ART") : "/storage/bird-data/Bird/app-files/scraper")
 
+/* The cards, from the left: what is open now, then the games played before. */
+enum { CARD_MUSIC, CARD_NOW, CARD_PAST };
 static struct other {
-    char *name, *path;
+    int kind;
+    const char *name, *path; /* music's name is its song */
     uint32_t *picture; /* decoded when it first comes near, NULL with looked: it has none */
     int w, h;
     bool looked;
-} others[SWITCH_MAX];
+} others[SWITCH_MAX + 2];
 static char other_text[16384];
 static int other_count, other_at;
 static const char *front; /* the running game's invocation, as bird-scope named it */
@@ -85,8 +91,8 @@ static pid_t run_scope(const char *what, const char *path, int out)
     return pid;
 }
 
-/* False: there is nothing to switch to, or it may not be asked. */
-static bool read_others(void)
+/* False: there is no earlier game, or none may be asked for. */
+static bool read_games(void)
 {
     int ends[2], status;
     size_t used = 0;
@@ -102,13 +108,12 @@ static bool read_others(void)
     if (pid <= 0 || waitpid(pid, &status, 0) != pid || status)
         return false;
     other_text[used] = 0;
-    other_count = 0;
     char *first = strchr(other_text, '\n');
     if (!first)
         return false;
     *first = 0;
     front = other_text;
-    for (char *line = first + 1, *end; other_count < SWITCH_MAX && (end = strchr(line, '\n')); line = end + 1) {
+    for (char *line = first + 1, *end; other_count < SWITCH_MAX + 2 && (end = strchr(line, '\n')); line = end + 1) {
         *end = 0;
         char *tab = strchr(line, '\t');
         if (!tab || tab[1] != '/')
@@ -119,10 +124,35 @@ static bool read_others(void)
             line[cut] = 0;
         for (size_t l = strlen(line); l && line[l - 1] == ' '; l--)
             line[l - 1] = 0;
-        others[other_count++] = (struct other){ .name = line, .path = tab + 1 };
+        others[other_count++] = (struct other){ .kind = CARD_PAST, .name = line, .path = tab + 1 };
     }
-    other_at = 0;
-    return other_count > 0;
+    return other_count > 2;
+}
+
+/* The row of cards, resting on the last game played. Without one it rests on the
+ * music, which only this switcher can close. False: neither, so the tap closes
+ * the menu as it always did. */
+static bool read_cards(void)
+{
+    char file[256];
+    snprintf(file, sizeof(file), "%s/game-switch", RUN_DIR);
+    music_read();
+    other_count = 2; /* the places of the two open things */
+    front = "";
+    bool past = read_games();
+    if (!past && !(music.on && !access(file, F_OK)))
+        return false;
+    if (!past)
+        other_count = 2;
+    int first = 2;
+    if (*game)
+        others[--first] = (struct other){ .kind = CARD_NOW, .name = name, .path = game };
+    if (music.on)
+        others[--first] = (struct other){ .kind = CARD_MUSIC, .name = music.title, .path = "" };
+    other_count -= first;
+    memmove(others, others + first, (size_t)other_count * sizeof(*others));
+    other_at = past ? 2 - first : 0;
+    return true;
 }
 
 /* The scraper's picture of a game, decoded once. Without that app these are two
@@ -242,16 +272,14 @@ static void card(struct other *o, float middle, float centre_y, float scale, con
                 o->w * fit, o->h * fit, clip);
         return;
     }
-    static const uint32_t plain[4] = { 0, 0, 0, 0 };
-    uint32_t tile[4];
-    for (int i = 0; i < 4; i++)
-        tile[i] = plain[i] | KIT_PANEL;
+    uint32_t tile[4] = { KIT_PANEL, KIT_PANEL, KIT_PANEL, KIT_PANEL };
+    const char *words = o->kind == CARD_MUSIC ? kit_word("MUSIC") : o->name;
     stretch(tile, 2, 2, middle - w / 2, centre_y - h / 2, w, h, clip);
-    int size = scale > .85f ? 3 : 2, width = kit_text_width(o->name, size), room = (int)w - 24;
+    int size = scale > .85f ? 3 : 2, width = kit_text_width(words, size), room = (int)w - 24;
     if (width <= room)
-        kit_text((int)middle - width / 2, (int)centre_y - 4 * size, size, KIT_TEXT, o->name);
+        kit_text((int)middle - width / 2, (int)centre_y - 4 * size, size, KIT_TEXT, words);
     else if (middle - w / 2 >= clip->x && middle + w / 2 <= clip->x + clip->w)
-        kit_text_wrap((int)(middle - w / 2) + 12, (int)centre_y - 40, room, size, KIT_TEXT, o->name);
+        kit_text_wrap((int)(middle - w / 2) + 12, (int)centre_y - 40, room, size, KIT_TEXT, words);
 }
 
 static struct box switcher_box(void)
@@ -261,8 +289,11 @@ static struct box switcher_box(void)
     return b;
 }
 
-/* The row at a position counted in cards, with `zoom` for its arrival. */
-static void draw_switcher(float position, float zoom)
+static struct other away; /* a card that was closed, on its way out */
+
+/* The row at a position counted in cards, with `zoom` for its arrival, and how
+ * far a closed card has gone, 1 or more: there is none. */
+static void draw_switcher(float position, float zoom, float gone_up)
 {
     struct box b = switcher_box(), inside = b;
     int edge = kit_look.border;
@@ -284,14 +315,25 @@ static void draw_switcher(float position, float zoom)
             card(others + i, KIT_W / 2.f + from * APART * zoom, centre_y,
                  (1 - (1 - SIDE_SCALE) * part) * zoom, &cards);
         }
-    char console[32];
+    if (gone_up < 1) /* it gathers speed and leaves over the top edge */
+        card(&away, KIT_W / 2.f, centre_y - gone_up * gone_up * (CARD_H + GAP), 1, &cards);
+    char under[32];
     const struct other *o = others + other_at;
     int words = (int)centre_y + CARD_H / 2 + GAP, width = kit_text_width(o->name, 3), room = KIT_W - 40;
     kit_text_cut(width < room ? KIT_W / 2 - width / 2 : 20, words, room, 3, KIT_TEXT, o->name);
-    console_of(o->path, console, sizeof(console));
-    kit_text(KIT_W / 2 - kit_text_width(console, 2) / 2, words + 32, 2, KIT_QUIET, console);
-    const char *help = kit_word("A CHOOSE   B BACK");
-    kit_hint((KIT_W - kit_text_width(help, 2)) / 2, b.y + b.h - edge - FOOT + 5, KIT_QUIET, KIT_BACK, help);
+    if (o->kind == CARD_PAST)
+        console_of(o->path, under, sizeof(under));
+    else
+        snprintf(under, sizeof(under), "%s", kit_word(o->kind == CARD_NOW ? "THIS GAME" :
+                                                      music.paused ? "PAUSED" : "NOW PLAYING"));
+    kit_text(KIT_W / 2 - kit_text_width(under, 2) / 2, words + 32, 2, KIT_QUIET, under);
+    /* What is open now can be closed. The D-pad's mark is two letters wide, its name four. */
+    const char *help = kit_word("A CHOOSE   B BACK"), *close_help = o->kind == CARD_PAST ? "" : kit_word("DPAD UP CLOSE");
+    int help_width = kit_text_width(help, 2), more = *close_help ? 36 + kit_text_width(close_help, 2) - 24 : 0;
+    int x = (KIT_W - help_width - more) / 2, y = b.y + b.h - edge - FOOT + 5;
+    kit_hint(x, y, KIT_QUIET, KIT_BACK, help);
+    if (more)
+        kit_hint(x + help_width + 36, y, KIT_QUIET, KIT_BACK, close_help);
     kit_changed(b.x, b.y, b.w, b.h);
 }
 
@@ -411,31 +453,50 @@ static bool go_to(const char *path)
     return true;
 }
 
+/* The music stops at once. Its card flies out and the row closes over the gap.
+ * False: no card is left. */
+static bool close_music(float *position)
+{
+    int at = other_at;
+    bird_music_tell("stop");
+    away = others[at];
+    other_count--;
+    memmove(others + at, others + at + 1, (size_t)(other_count - at) * sizeof(*others));
+    if (at < other_count)
+        *position = at - 1; /* the one on the right comes to the middle */
+    else {
+        other_at = at - 1;
+        *position = at;
+    }
+    return other_count > 0;
+}
+
 /* From the second tap until a choice. True: another game is on its way. */
 static bool switcher(bool *quit)
 {
     bool chosen = false;
     bool warm = true;
     float position = 0, give = 0;
-    int64_t entered = kit_now(), last = entered;
+    int64_t entered = kit_now(), last = entered, closed = entered - AWAY_MS;
     const char *test = getenv("MENU_CARD");
     screen_card = open(test ? test : SCREEN_CARD, O_RDWR | O_CLOEXEC);
     while (!gone) {
         int64_t now = kit_now();
         float passed = (float)(now - last), in = (now - entered) / (float)ENTER_MS;
+        float up = (now - closed) / (float)AWAY_MS;
         float keep = expf(-(passed < 1 ? 16 : passed > 50 ? 50 : passed) / SETTLE_MS);
         float target = other_at + give;
         last = now;
         position = target + (position - target) * keep;
         give *= keep;
         in = in > 1 ? 1 : in;
-        bool moving = in < 1 || fabsf(position - other_at) > .004f || fabsf(give) > .004f;
+        bool moving = in < 1 || up < 1 || fabsf(position - other_at) > .004f || fabsf(give) > .004f;
         if (!moving) {
             position = other_at;
             give = 0;
         }
         /* It arrives from a little too large, as if the game stepped back. */
-        draw_switcher(position, 1 + .25f * (1 - in) * (1 - in));
+        draw_switcher(position, 1 + .25f * (1 - in) * (1 - in), up);
         bool paced = moving && next_picture();
         kit_show();
         alarm(0);
@@ -445,6 +506,8 @@ static bool switcher(bool *quit)
             last = kit_now(); /* the wait was rest, not movement */
         if (e.type == KIT_QUIT)
             break;
+        if (e.type == KIT_TIME && !moving && warm && others[other_at].kind != CARD_PAST)
+            warm = false;
         if (e.type == KIT_TIME && !moving && warm) { /* rested on it: it starts to arrive */
             pid_t pid = run_scope("switch-warm", others[other_at].path, -1);
             int status;
@@ -466,9 +529,23 @@ static bool switcher(bool *quit)
                 warm = true;
             } else if (e.type == KIT_PRESS)
                 give = by * GIVE; /* it gives, and settles back */
+        } else if (e.type == KIT_PRESS && e.code == KIT_A && others[other_at].kind == CARD_MUSIC) {
+            bird_music_tell("toggle");
+            music.paused = !music.paused;
         } else if (e.type == KIT_PRESS && e.code == KIT_A) {
-            chosen = go_to(others[other_at].path);
+            /* The game under this menu is only gone back to. */
+            chosen = others[other_at].kind == CARD_PAST && go_to(others[other_at].path);
             break;
+        } else if (e.type == KIT_PRESS && (e.code == KIT_UP || e.code == KIT_STICK_UP) &&
+                   others[other_at].kind == CARD_NOW) {
+            *quit = true; /* as QUIT GAME leaves it, save and all */
+            break;
+        } else if (e.type == KIT_PRESS && (e.code == KIT_UP || e.code == KIT_STICK_UP) &&
+                   others[other_at].kind == CARD_MUSIC) {
+            if (!close_music(&position))
+                break;
+            closed = last = kit_now();
+            warm = true;
         } else if (e.type == KIT_PRESS && (e.code == KIT_B || e.code == KIT_MENU))
             break;
     }

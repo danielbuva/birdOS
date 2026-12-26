@@ -12,7 +12,7 @@ code.
 ## What it shows
 
 * **Home:** nursery (Play), music room (Listen), library (Read), magic lantern (Watch), studio (Create), workshop
-  (Tools), hall with the clock (Recent), study (Manage) and bedroom (Quit). A root that leads nowhere, or that this
+  (Tools), hall with the clock (Recent), study (Settings) and bedroom (Quit). A root that leads nowhere, or that this
   card has no room for, is under dust sheets and boards. The rooms follow the [Home tiles](../../docs/MENU.md): move a
   tile and its room moves with it. The portraits' eyes turn to the lit room.
 * **A list:** 9 rows of 3x letters, a window, a candle and an ancestor whose eyes look down the list with you.

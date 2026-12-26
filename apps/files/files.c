@@ -78,7 +78,8 @@ static void flush(void)
             written++;
         else {
             trouble(batch[i].path, batch[i].result == FILES_FULL ? "the card is full" : batch[i].result == FILES_CHANGED ? "there is one already"
-                                   : batch[i].result == FILES_BAD_NAME ? "the name doesn't work there" : "it didn't work");
+                                   : batch[i].result == FILES_BAD_NAME ? "the name doesn't work there"
+                                   : batch[i].result == FILES_BUSY ? "the last game is still being saved" : "it didn't work");
             files_drop(&files, batch[i].stage);
         }
         free(batch[i].path);
@@ -618,7 +619,7 @@ static void draw(void)
     trail(654 - 66 - (*room ? kit_text_width(room, 2) + 16 : 0));
     kit_list_draw(&list);
     status();
-    kit_help(*here ? "A OPEN   X MORE   Y MARK   B BACK" : "A OPEN   B LEAVE");
+    kit_help(*here ? "A OPEN   X MORE   Y MARK   B BACK" : "A OPEN   B EXIT");
 }
 
 static void work_line(char *line)

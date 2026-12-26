@@ -367,7 +367,8 @@ measure what is left first.
 
 ## Who is asked
 
-Read from the sources of PortMaster's helpers and of its 1,603 start scripts, 2026-12-26. In no build yet, and not tried on a unit.
+Read from the sources of PortMaster's helpers and of its 1,603 start scripts, 2026-12-26. In no build yet. Tried on C the same day with
+build 21 and the two changed files, mounted from memory ([`run.sh closing`](../tools/a53/gaming-trial/README.md)).
 
 **What PortMaster does.** `gptokeyb` turns the pad into keys and also ends the game on Select + Start. The older one (1,411 scripts) sends TERM to every
 process whose command line has the game's name, sleeps for 3 s without looking, and then kills what is left. `gptokeyb2` (183 scripts) sends KILL at once, so
@@ -390,6 +391,22 @@ the game gets no chance to save. birdOS answers the same buttons itself, so a po
 4. Force comes after four seconds, as before, but not while the game still writes to the card (`write_bytes` in `/proc/PID/io`), up to 20 seconds.
    Only emulators with a sign of their own had that until now.
 
+**On C.** Three ports of our own, one for each helper, save in their last second and take 1.1 to 1.4 s for it. Two real ones, 6 Feet Under and A Tower
+in the Forest, were timed only. Milliseconds from Select + Start to the usable menu:
+
+| Port | Before | Now | Closes, before and now | The save before | The save now |
+| --- | ---: | ---: | ---: | --- | --- |
+| `tee` only | 172 to 242 | 1,700 to 1,937 | 6, 6 | lost in all | whole in all |
+| `gptokeyb` | 3,153 to 3,189 | 1,710 to 1,762 | 9, 6 | lost in all | whole in all |
+| `gptokeyb2` | 1,135 to 1,186 | 1,679 to 1,759 | 9, 6 | lost in all | whole in all |
+| 6 Feet Under | 3,161 to 3,190 | 448 to 470 | 6, 6 | not tried | not tried |
+| A Tower in the Forest | 3,168 to 3,193 | 721 to 761 | 6, 6 | not tried | not tried |
+
+In all 18 the script also ran to its end, the log was whole and the mounts were as before; in all 24 before, none of that, and A Tower in the Forest
+left its runtime mounted. The game was asked once each time. What was left in 21: 130 to 150 ms of small commands in `runemu.sh` after the port's own script,
+then 130 ms (6 Feet Under) to 380 ms (A Tower in the Forest) between the empty group and the menu. The first of these is gone from build 22 on: there a
+port starts without `runemu.sh` ([bird-port-ready.h](../tools/system/bird-port-ready.h)), which runs 65 small programs for one port, counted on a computer.
+
 For RetroArch nothing changes: one process, one signal, one `readlink` more. DS games had the same second order to kill (`-sudokill drastic`), but the end of
 our start script removed the helper first, so it never came through in 13 exits on C. Now it can't.
 
@@ -406,6 +423,87 @@ our start script removed the helper first, so it never came through in 13 exits 
 | Ren'Py | 9 | Asks "really quit?" on the screen, which nobody can answer: ended after four seconds. Save in the game first |
 | Box64, Box86, Wine | 28 | Passed on to the program inside, which decides |
 | Other native programs | 607 | Most are SDL and close as with a closed window |
+
+## The menu first
+
+A port that saves for two seconds needs those two seconds, but the person doesn't. **Off:** it works
+only while `/run/bird/menu-first` exists. [Tried on C](#the-menu-first-on-c) with test ports and two real ones. Ports only. A PSP and a DS game have the same compositor and could follow; RetroArch has its [own
+way](#saving-behind-the-menu).
+
+**What happens** ([bird-behind.h](../tools/system/bird-behind.h), all of it inside `bird-scope exit`, the program that the exit buttons start):
+
+1. The port can no longer hear a button. Its open controller files are told to deliver nothing (`EVIOCSMASK`), and a pad it kept for itself is let go.
+   With the old kind of controller file (`/dev/input/js0`), which knows no such order, everything stays as [above](#who-is-asked).
+2. The game is asked to end, once, as always. In the same moment the compositor is told `LEAVE`: it puts the menu's last picture back on the panel and gives the
+   display back to the kernel. It lives on without a picture and goes on telling the game "shown" every 16 ms, because many games would otherwise wait
+   for that instead of saving.
+3. `bird-gain silence` mutes the port's own sound streams, and no others. The mute goes when they end, so nothing has to be put back.
+4. The port's record becomes `/run/bird/content-runner-closing.state` with one rename that never replaces another, and the game's owner is told to let go. It
+   ends with 76, "nothing to say", and the supervisor starts the menu.
+5. `bird-scope exit` stays: it waits, ends a port that hangs, ends the compositor, finishes the log and removes the file. It moves into a group of its own
+   first, so a restart of the menu or of the button program doesn't take it along.
+
+If the compositor doesn't answer within 100 ms, or anything else says no, the menu waits for the port as today.
+
+**One file says it all.** Everything that waits until no game is open looks for `content-runner-*.state`: backups, the scraper, the library's
+index, updates, the save queue, the second card, clips. So they wait for this one too, without a change. Only the supervisor lets the menu come beside it.
+
+| Who | Does what while a port closes |
+| --- | --- |
+| The menu | Works. What would leave it [waits](MENU.md#a-game-that-still-closes): a game, an app, a restart |
+| Supervisor | Asks `bird-scope closed` before it starts anything, for what the menu can't know. A reload and sleep don't wait |
+| Restart, power off | Wait for it with `bird-scope closed`, in the same 27 s that an open game would get, then for its save |
+| Sleep | The screen goes dark at once. The processor is slowed only when the port has gone, unless the lid opens before |
+| The exit buttons again | Nothing: the menu leaves out Select and Start for its first two seconds |
+
+**The limits** are those of the ordinary exit, counted from the one request: four seconds, or 20 while it writes to the card. A port that computes for a while and
+draws nothing (it packs its save) gets the 20 seconds too; one that goes on with its pictures didn't hear and doesn't.
+
+**When something dies.** The owner of the file holds a lock on it for as long as it works. If the lock is free, whoever runs `bird-scope closed` takes over with
+the time that is left, and doesn't ask the port again. The supervisor starts one beside each menu that comes while a port closes, because the menu
+itself only waits for the file to go. It stands by for 27 s and is gone. If the game's first owner died too,
+`bird-scope recover` sees the file and leaves the port alone. Whatever happens, nothing waits in the menu for longer than 28 s: then the menu is left
+all the same, and the supervisor asks once more before it starts anything.
+
+**Not for a [switch to another game](GAME_SWITCH.md).** That game comes next, not the menu, and only the owner of the first can say that it ended
+well. So a switch from a port waits for it as before.
+
+### The menu first, on C
+
+2026-12-26, build 21 with this menu, `bird-scope`, `bird-kiosk` and supervisor mounted from memory. Median and range in ms after Start is pressed, saves
+of one second:
+
+| Port | Menu, as always | Menu first | The port is gone |
+| --- | ---: | ---: | ---: |
+| Saves on its own, output through `tee` (5 each way) | 1,472 (1,445 to 1,483) | 12 (11 to 16) | 1,273 |
+| With `gptokeyb` (10 each way) | 1,462 (1,433 to 1,772) | 13 (12 to 15) | 1,277 |
+| With `gptokeyb2` (10 and 11) | 1,447 (1,428 to 1,499) | 14 (12 to 16) | 1,268 |
+
+The menu's column is the time of its ready file. The first press it answered came at 19 to 21 ms, five times out of five. Every save was whole, the panel had
+a picture in every look, and the port's sound was silent from the first look at 78 ms on while the volume stayed as it was.
+
+While a port was still closing, with two kinds of ports: the same port chosen again waited and found the whole save; the exit buttons pressed again changed
+nothing for the port, but opened a page in the menu, which it now leaves out; with the lid shut the screen went dark after 135 ms and the processor stayed
+awake until the save was done; with `bird-scope exit` killed the next start took over; a port that hangs was ended after 4.2 s. A restart asked for while a port had written 0.15 of 1 MB waited 2.9 s for the rest, and the save was whole
+after it (once).
+
+**Two real ports**, five exits each way, median and range in ms after the buttons:
+
+| Port | Menu, ordinary way | Menu first | The port is gone, ordinary way | Menu first |
+| --- | ---: | ---: | ---: | ---: |
+| 6 Feet Under (GameMaker) | 205 (197 to 219) | 24 (17 to 30) | 240 | 253 |
+| A Tower in the Forest (Godot) | 475 (466 to 503) | 25 (16 to 31) | 512 | 283 |
+
+"Ordinary way" is the repaired exit of build 23. Build 21 took 3,158 for the first one. In all 40 exits a picture stood on the panel, no program and no mount was left, and every file of both ports was as before. The
+sound was muted at the first look, after about 120 ms. The same port chosen again at once began after 620 ms and ran. The ordinary way ran with build 21's menu, the other with the newer one. No port with .NET or
+another runtime was on the card.
+
+**Measured on C** (build 21, by hand, four times with two real ports): the menu's picture was on the panel 12.1 to 18.7 ms after the port lost the display, with
+no picture between the two, and the ports lived on and could take the display back. Not measured: from the buttons to a usable menu.
+
+`test-menu-first.py` runs the real owner and the real exit program through its twelve cases, `test-shutdown-open-game.py` restarts and switches off
+behind a closing port, `test-bird-gain.py` mutes with a real sound server, and `test-bird-kiosk.sh` asks the real compositor. What only a unit can show:
+the real panel, a real controller file, how the menu feels beside a port that saves, and memory with both open.
 
 ## Needs C
 
@@ -449,6 +547,6 @@ our start script removed the helper first, so it never came through in 13 exits 
     build before. Then five exits each after `echo never >/sys/kernel/mm/transparent_hugepage/enabled`, and `madvise` to put it back: that
     shows what the large pages do. They must not make a single exit slower than the old range, which could happen when memory is in pieces: try it after an hour
     of play too. Resume must continue at the last picture every time.
-12. **Ports**, each left with Select + Start one second after its own save: one that prints while it saves, one with `gptokeyb2`, one with a display program of its
-    own. The save must be whole, the port's `log.txt` must go on past the request, `/proc/mounts` must be as before the start, and the exit log must not say
-    `action=kill`. Time the chord to the menu against the build before ([`run.sh port`](../tools/a53/gaming-trial/README.md)): the start script's rest is new in it.
+12. **Ports**: done on C, [above](#who-is-asked). Left: a port with a display program of its own, and one real port played, saved and left by a person.
+13. **[The menu first](#the-menu-first)**: [done on C](#the-menu-first-on-c) with build 21 and the new files in memory. Left for the build that has them: ten exits with
+    `/run/bird/menu-first`, one port with .NET, and while one still closes, another game chosen and taken back.

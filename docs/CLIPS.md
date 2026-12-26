@@ -8,7 +8,7 @@ Asked for by the owner on 2026-12-24.
 **It does not work yet, and nothing offers it.** One number is missing: how the H700's encoder is
 told that a picture is RGB. No public source has it, so [C has to find it](#on-c) in one run of about
 a minute. The rest is written, on `main`, tested on a computer and in an emulated Linux, on no unit.
-CLIPS under Manage > Content stays hidden until C has passed.
+CLIPS under Settings > Games stays hidden until C has passed.
 
 ## How
 
@@ -90,7 +90,7 @@ Needs a build that has the module and the two programs. Order matters: CL1 decid
 - **CL6, with the owner.** Does the clip open and play on a phone, sent with file sharing?
 
 **When CL1 to CL4 have passed:** write the numbers into `ISP_XRGB` and `ISP_XRGB_STRIDE` in the driver, remove the
-`clip-isp` file from the recorder, and turn `manage.content.clips` in [menu.tsv](../launcher/menu.tsv) into a setting of store
+`clip-isp` file from the recorder, and turn `manage.games.clips` in [menu.tsv](../launcher/menu.tsv) into a setting of store
 `word` in the file `clips` (OFF without a value first, ON with `on`), with its texts in every language.
 
 ## Sources

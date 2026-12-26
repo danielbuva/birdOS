@@ -49,6 +49,7 @@ BLUETOOTH=${BIRD_BLUETOOTH_PROGRAM:-/usr/bin/bird-bluetooth}
 SYS_BT=${BIRD_SYS_CLASS_BLUETOOTH:-/sys/class/bluetooth}
 # On the card: the switch is saved, so a cut-off session must not leave it on.
 BT_OFF=${BIRD_LINK_BT_MARK:-/storage/bird-data/Bird/state/link-bt-was-off}
+SETTINGS=${BIRD_SETTINGS:-/storage/.config/system/configs/system.cfg}
 PSP_INI=${BIRD_PSP_CONFIG:-/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini}
 # Which resume point is aside (retroarch_netplay in run-content.sh), one record
 # for each player. "-", and so no record: nobody's saves are in place.
@@ -72,12 +73,14 @@ say() { printf 'bird link %s\n' "$*"; }
 
 # The radio and its daemon only: no NetworkManager, resolver or clock service.
 radio_up() {
-	if [ -e "$WANTED" ] && [ -e "$FLAG" ]; then
-		"$NETWORK" stop force || return 1
-	fi
 	mkdir -p "$RUN" "${FLAG%/*}" || return 1
 	# bird-network.sh's lock: a stop still running must not block the radio again.
 	exec {turn}>"${FLAG%/*}/network.lock" && flock -w 10 "$turn" || say turn=busy
+	# Whoever had Wi-Fi up, also a background job: NetworkManager would take
+	# the radio from the link. Looked at only now, as it may have just come up.
+	if "$SYSTEMCTL" is-active NetworkManager.service >/dev/null 2>&1; then
+		BIRD_NETWORK_TURN=held "$NETWORK" stop force || { exec {turn}>&-; return 1; }
+	fi
 	local status=0
 	# And its mark: a background job's "stop" leaves this radio alone.
 	[ "${BIRD_NETWORK_FOR:-}" = keeper ] ||
@@ -158,7 +161,7 @@ join() {
 }
 
 # The fallback where the radio cannot host: both on one network, the one saved
-# under Manage > Network > Wi-Fi (a router or a phone's hotspot).
+# under Settings > Network > Wi-Fi (a router or a phone's hotspot).
 lan() {
 	local here
 	mkdir -p "$RUN" || return 1
@@ -173,11 +176,14 @@ lan() {
 	say lan=up
 }
 
+bt_saved() { grep -qx controllers.bluetooth.enabled=1 "$SETTINGS"; } 2>/dev/null
+
 bt_up() {
 	mkdir -p "$RUN" "${BT_OFF%/*}" || return 1
 	[ -x "$BLUETOOTH" ] && [ -x "$LINKD" ] || { say bluetooth=missing; return 69; }
 	if [ ! -e "$SYS_BT/hci0" ]; then
-		: >"$BT_OFF" && sync "$BT_OFF" || return 1
+		# Left on, its adapter only not there yet: it stays on afterward.
+		bt_saved || { : >"$BT_OFF" && sync "$BT_OFF"; } || return 1
 		"$BLUETOOTH" on || return 69
 		for ((i = 0; i < TRIES; i++)); do
 			[ ! -e "$SYS_BT/hci0" ] || break
@@ -190,7 +196,10 @@ bt_up() {
 
 bt_down() {
 	[ -e "$BT_OFF" ] || return 0
-	"$BLUETOOTH" off && rm -f "$BT_OFF"
+	"$BLUETOOTH" off
+	# Also when the driver would not go: kept, the mark would later switch off
+	# what a person has switched on since.
+	! bt_saved && rm -f "$BT_OFF"
 }
 
 relay_lives() {

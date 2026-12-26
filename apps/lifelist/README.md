@@ -32,7 +32,7 @@ Menu and L2, R2 do what they do in the plain menu. The pages are the person's [H
 | Create | Long-tailed Tit | Weaves its nest |
 | Tools | Great Spotted Woodpecker | Uses a crack in a tree as a vice |
 | Recent | Barn Swallow | Comes back |
-| Manage | Eurasian Jay | Keeps stores and finds them |
+| Settings | Eurasian Jay | Keeps stores and finds them |
 | Quit | European Nightjar | Sleeps by day |
 | Favorites (a tile) | Atlantic Puffin | |
 | Any other tile | Mute Swan | |

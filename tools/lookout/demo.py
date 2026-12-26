@@ -56,7 +56,7 @@ def make_art(card):
     apps = card / "bird-data/Bird/apps"
     apps.mkdir(parents=True)
     (apps / "installed.tsv").write_text(
-        "bird-apps 1\napp\tscraper\t1\t1.0\t204800\tSCRAPER\nrow\tscraper\tmanage.content\tSCRAPER\nend\t2\n")
+        "bird-apps 1\napp\tscraper\t1\t1.0\t204800\tSCRAPER\nrow\tscraper\tmanage.games\tSCRAPER\nend\t2\n")
     folder = card / "bird-data/Bird/app-files/scraper"
     folder.mkdir(parents=True)
     font = ImageFont.truetype(str(ROOT / "tools/xmbird/MPLUS1p-Regular.ttf"), 30)

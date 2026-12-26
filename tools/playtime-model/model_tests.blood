@@ -174,3 +174,16 @@ test "P26 a time from before 2026 is not believed and a line that only shows an 
     assert record(true, 3, .Launch(.None)).mark == .Absent
     assert read([start(5), at(40, .Refused)], .{}).screen == 5
 }
+
+/// Every order of one line being written while Playtime shortens the journal.
+fn shorten(m: Shortening, loses: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Shortening, Shorten, Step>(m)
+    let found = sp.try_explore(.{ name: "shorten".clone(), deadlock: false, max_states: .Some(1000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { .. } => { assert !loses },
+        verify.Proof.Violated { .. } => { assert loses },
+        _ => { assert false },
+    }
+}
+test "P27 a line written while the journal is shortened is kept once" { shorten(.{}, false) }
+test "P27 without waiting for the writer it can be lost" { shorten(.{ waits: false }, true) }

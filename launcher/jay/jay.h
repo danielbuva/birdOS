@@ -173,6 +173,7 @@ static void jy_front(void) {
         (void)jy_centre(lead ? &jy_mast : &jy_head, x + w / 2, y + (lead ? 26 : 17),
                         ink_title(at->label, words, sizeof(words)), ink, w - 10);
         int top = y + (lead ? 58 : 36);
+        if (lit) look_chosen(y, top);
         jy_rule(x + w / 2 - 20, x + w / 2 + 20, top - 4, 1);
         if (at->kind == MENU_KIND_PAGE) n = menu_page_rows(node, behind, &muted);
         else if (at->kind == MENU_KIND_LIST && list_known(at->target)) n = list_count(at->target);
@@ -321,6 +322,7 @@ static void jy_index(u32 level) {
         const char *name = item_name(item), *value;
         char words[96];
         if (n) ink_fill(18, y - 1, 352, y, JGREY, 256U);
+        if (lit) look_chosen(y, y + JROW);
         if (!name) continue;
         muted = view == VIEW_MENU && row_is_muted(row);
         value = ink_row_value(item, &name);

@@ -4,8 +4,10 @@ is waited for without a shell. Whatever is in doubt goes to the script. Uses
 real cgroup2 groups, so it needs root on Linux with a writable cgroup2."""
 import os
 import re
+import shutil
 import signal
 import subprocess
+from host_wait import process_wait, wait_until
 import sys
 import tempfile
 import threading
@@ -110,6 +112,11 @@ int main(int argc, char **argv)
     return 0;
 }
 """)
+    # On the handheld every small command is one program, coreutils, and no game (bird-ask.h).
+    # Where sleep is a program of its own it would now and then be taken for one.
+    pause = Path(shutil.which("sleep")).resolve()
+    pause = "sleep" if pause.name in ("coreutils", "busybox") else shutil.copy(pause, tmp / "coreutils")
+
     program = tmp / "game"
     subprocess.run([CC, "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation", "-o", program, tmp / "game.c"],
                    check=True)
@@ -130,21 +137,32 @@ int main(int argc, char **argv)
             game.stdin.close()
         else:
             game = subprocess.Popen(["/bin/sh", "-c", f"trap '{on_term}' TERM; echo >{ready}; "
-                                     "while :; do sleep .02; done"])
+                                     f"while :; do {pause} .02; done"])
             (group / "cgroup.procs").write_text(str(game.pid))
-        while not ready.exists():
-            time.sleep(.005)
+        try:
+            wait_until(ready.exists, "exit-chord game ready marker", 20, interval=.005)
+        except AssertionError:
+            if game.poll() is None:
+                game.kill()
+            process_wait(game, "unready exit-chord game exit")
+            raise
         inode = f"{group.stat().st_ino:016x}"
         record.write_text(change(
             f"version=2\nboundary=systemd-scope\nstate=active\nsession_token={BOOT[:8]}-{os.getpid()}-1\n"
             f"boot_id={BOOT}\nunit={unit}\ninvocation_id={inode * 2}\ncontrol_group=/system.slice/{unit}\n"))
 
+        finish_errors = []
+
         def finish():  # as bird-scope run: collect the game, drop its record
-            game.wait()
-            time.sleep(.03)
-            record.unlink()
-        if owner:
-            threading.Thread(target=finish).start()
+            try:
+                process_wait(game, "exit-chord owner waiting for game", 30)
+                time.sleep(.03)
+                record.unlink()
+            except Exception as error:
+                finish_errors.append(error)
+        owner_thread = threading.Thread(target=finish) if owner else None
+        if owner_thread:
+            owner_thread.start()
         start = time.monotonic()
         result = subprocess.run([client, "exit"], timeout=30, stdout=subprocess.PIPE, text=True)
         took = time.monotonic() - start
@@ -152,7 +170,12 @@ int main(int argc, char **argv)
         alive = game.poll() is None and not owner
         if game.poll() is None:
             game.send_signal(signal.SIGKILL)
-        game.wait()
+        process_wait(game, "exit-chord game exit")
+        if owner_thread:
+            owner_thread.join(timeout=5)
+            assert not owner_thread.is_alive(), "timed out waiting for exit-chord owner thread"
+            if finish_errors:
+                raise finish_errors[0]
         for _ in range(100):
             if not group.exists():
                 break
@@ -200,7 +223,7 @@ int main(int argc, char **argv)
         for called in ("game", "nobody"):
             (tmp / "other.save").unlink(missing_ok=True)
             code, took, _ = chord("", port=f'"{other}" "{tmp}/other" 0 &\n"{keys}" -1 {called} -c x &\n'
-                                  f'"{program}" "{tmp}/ready" 0\n[ -e "{tmp}/other.save" ] || echo alone >"{rest}"\n')
+                                  f'"{program}" "{tmp}/ready" 0\nsleep 0.5\n[ -e "{tmp}/other.save" ] || echo alone >"{rest}"\n')  # asked at once, either may be first
             assert code == 0 and save.read_text() == "end" and "action=kill" not in log.read_text(), (called, code, took)
             assert (rest.exists(), took > 1) == ((True, True) if called == "game" else (False, True)), (called, took)
             save.unlink()
@@ -251,7 +274,7 @@ int main(int argc, char **argv)
         for recorded in (True, False):
             for left in (False, True):
                 group.mkdir()
-                game = subprocess.Popen(["/bin/sh", "-c", "while :; do sleep .02; done"])
+                game = subprocess.Popen(["/bin/sh", "-c", f"while :; do {pause} .02; done"])
                 (group / "cgroup.procs").write_text(str(game.pid))
                 inode = f"{group.stat().st_ino:016x}"
                 token = f"{BOOT[:8]}-{os.getpid()}-1"

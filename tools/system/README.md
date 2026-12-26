@@ -95,6 +95,8 @@ driver, after the list in [mesa-start.txt](mesa-start.txt). See
 the driver [built from counts of real drawing](../../docs/MESA_COUNTED.md), `mesa_counted` in compose.sh.
 [mesa-few-builtins.patch](mesa-few-builtins.patch), [mesa-few-configs.patch](mesa-few-configs.patch) and [mesa-few-steps.patch](mesa-few-steps.patch) are off too, in no build:
 less work before [the first new shader and the first window](../../docs/MESA_FIRST.md), `mesa_few` in compose.sh.
+[mesa-ready.patch](mesa-ready.patch) is off too: the driver can read programs that were [compiled with the build](../../docs/MESA_FIRST.md#compiled-with-the-build),
+`mesa_ready` in compose.sh. [n64-programs](n64-programs) lists those of Nintendo 64 games.
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
 GUID. Upstream walks the whole list twice for each line of the controller
@@ -143,6 +145,9 @@ and a scratch blank disk. Only the test intercepts CPU execution.
 Stella, Fuse, Gearsystem, Genesis Plus GX, Beetle PCE Fast and Gambatte run [check-continuity.py](check-continuity.py) after
 their build: a resumed authored game must repeat every picture and sample
 of the one that saved.
+PCSX-ReARMed runs [check-pcsx-code.py](check-pcsx-code.py): an authored program changes its own code 3,000 times while the
+second thread translates it, and the new code has to run each time
+([evidence](../../docs/EMULATORS.md#playstation-two-faults-of-the-translator)).
 Snes9x runs [check-snes9x.py](check-snes9x.py): authored files with wrong headers and odd sizes may
 not end it, and interleaved ones must play
 ([evidence](../../docs/RETROARCH_LATENCY.md#a-snes-file-may-not-end-the-program)).
@@ -183,6 +188,13 @@ the original values. Keep other providers independent. To revert, remove the opt
 case in cores.sh, rebuild the affected core directories from their locked
 inputs and regenerate the relevant images and packs. Never edit an
 installed pack.
+
+**Optimization of CMake builds.** Buildroot's toolchain file takes a Release build's
+`-O3` away, and a recipe that sets `CMAKE_C_FLAGS` without an `-O` got none at all
+(Box64 and Box86, up to build 22). [opt-check.py](opt-check.py) stops a build whose
+compile lines lack the level its recipe wants, and a host test asks for it after every
+configure. PPSSPP and its SDL3 stay at `-O2` unless `BIRD_PPSSPP_O3=1`, until a
+handheld has compared both.
 
 ## Firmware, kernel and early userspace
 
@@ -514,6 +526,12 @@ spinlock leaves the processor's counters wrong until the program's next sleep:
 [what it did](../../docs/CRASH_LOG.md#the-brightness-lock). [check-pwm-lock.sh](../device/check-pwm-lock.sh)
 provokes it on a handheld.
 
+### A restart that comes back
+
+[restart-sure.patch](restart-sure.patch): Linux starts the watchdog's count again and restarts the
+chip itself. The loader's way could leave the handheld dark
+([what it did](../../docs/POWER_OFF.md#ranked-what-is-left)). From build 23 on, not tried on a handheld yet.
+
 ### The idle graphics clock
 
 [h700-pll-idle.patch](h700-pll-idle.patch): changing the graphics chip's speed while it was
@@ -525,6 +543,14 @@ warning in the kernel's log. Closing the lid does that. In build 22 and later.
 [sunxi-pin-ready.patch](sunxi-pin-ready.patch): a driver that asked for a pin while the pin
 driver was still starting got it without the bank's supply being counted, and giving it back
 left the count one short. It is told to come again instead. In build 22 and later.
+
+### A graphics buffer whose program is gone
+
+[panfrost-gone-buffer.patch](panfrost-gone-buffer.patch): when a program was killed while the graphics chip still
+worked for it, the chip's fault handler could take up a buffer that was already being freed, and it was freed twice. That can
+damage any memory. It came up once, on handheld A on 2026-12-26, with test pictures that ran over the half second a job may take
+("refcount_t: addition on 0", then "underflow"). Such a buffer now counts as not found. Linux itself has no repair yet.
+From build 23 on. It compiles and was read by a second session, and has not run on a handheld.
 
 ### H700 gamepad
 
@@ -827,7 +853,7 @@ goes to sleep, `bird-fixed-controls` also reads it once, 10 s after it starts,
 and sends a shut lid on as a close. Host-tested only.
 
 The power light is green, and red at or below a level: 35%, or the choice in
-Manage > Hardware > Battery > RED LIGHT AT (`Bird/state/low-light`). The charge
+Settings > Power & sleep > RED LIGHT AT (`Bird/state/low-light`). The charge
 alone decides, on the cable or off it, with one percent of slack on the way
 back to green. It is steady, as on the Game Boy Advance SP. Until the charging
 thread of 2026-12-24 it flashed red three times every 40 s at 41% and below.
@@ -1230,8 +1256,8 @@ supplies the environment and settings path, so the starter skips
 `/etc/profile`. Profiles, save folders and the five DS settings stay with the
 starter. A per-game DS entry, performance option or missing component declines.
 
-DSperate is the open second choice for DS ([bird-dsperate.h](bird-dsperate.h)). No build has it, and its
-program is the switch: without `/usr/bin/dsperate` nothing here changes. It plays when `play-choices`
+DSperate is the open second choice for DS ([bird-dsperate.h](bird-dsperate.h)), a part that a person
+adds. Its program is the switch: without `/usr/bin/dsperate` nothing here changes. It plays when `play-choices`
 names it for the game or for DS, or when the card has no `DraStic` folder. It draws to the panel itself,
 so no compositor starts, and it uses the save file in the folder where DraStic has it. Two different saves
 of one game in DraStic's two old places start nothing, as with DraStic.
@@ -1358,6 +1384,7 @@ tools/system/build.sh providers
 tools/system/build.sh port-libs
 tools/system/build.sh fetch-reader
 tools/system/build.sh reader
+tools/system/build.sh dsperate
 tools/system/build.sh system-full
 tools/system/build.sh system-full-test
 ```

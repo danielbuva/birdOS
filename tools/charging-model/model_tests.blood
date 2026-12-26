@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace charging
+
+fn cap() -> State { State { policy: .{ limit: 70 } } }
+fn host(percent: u64, gate: Gate) -> Reading {
+    Reading { cable: .Configured, percent: percent, observed: gate }
+}
+fn wall(percent: u64, gate: Gate, input: u64) -> Reading {
+    Reading { cable: .Powered, charger_detected: true, percent: percent, observed: gate, input: input }
+}
+fn at_limit() -> State { step(cap(), .Start, host(70, .Auto), 0) }
+fn above() -> State { step(cap(), .Start, wall(75, .Auto, 1500), 0) }
+
+test "C01 an unplugged start without a saved policy uses 80 percent" {
+    let s = step(.{}, .Start, .{}, 0)
+    assert s.policy.limit == 80 && !s.policy.passthrough
+    assert s.ready && !s.online && !s.timer && s.write == .Unknown
+}
+test "C02 a plug starts the ten-second check and permits charging below the limit" {
+    let s = step(cap(), .Start, .{}, 0)
+    let online = step(s, .CableChange, host(58, .Inhibit), 4)
+    assert online.online && online.timer && online.write == .Auto
+    let later = step(online, .TenSeconds, host(58, .Auto), 14)
+    assert later.checked && later.decision == .Auto && later.write == .Unknown
+}
+test "C03 a new gauge value reaches the cutoff without waiting for the timer" {
+    let s = step(cap(), .Start, host(68, .Auto), 0)
+    let full = step(s, .Gauge, host(70, .Auto), 4)
+    assert full.checked && full.write == .Inhibit && full.input == 500
+    assert !step(full, .Gauge, host(70, .Inhibit), 5).checked
+}
+test "C04 one point below keeps the previous choice in both directions" {
+    let rising = step(cap(), .Start, host(68, .Auto), 0)
+    assert step(rising, .Gauge, host(69, .Auto), 3).decision == .Auto
+    let falling = step(at_limit(), .Gauge, host(69, .Inhibit), 3)
+    assert falling.decision == .Inhibit && falling.write == .Unknown
+}
+test "C05 two points down permits charging again" {
+    let s = step(at_limit(), .Gauge, host(68, .Inhibit), 9)
+    assert s.decision == .Auto && s.write == .Auto
+}
+test "C06 the first reading in the band follows the driver's live choice" {
+    assert step(cap(), .Start, host(69, .Auto), 0).decision == .Auto
+    assert step(cap(), .Start, host(69, .Inhibit), 0).decision == .Inhibit
+}
+test "C07 the 100 percent setting leaves the charger in automatic mode" {
+    let s = step(.{ policy: .{ limit: 100 } }, .Start, host(100, .Inhibit), 0)
+    assert s.write == .Auto && s.input == 500
+}
+test "C08 the menu changes the limit in five-point steps and applies the edit" {
+    let s = step(at_limit(), .Higher, host(70, .Inhibit), 3)
+    assert s.policy.limit == 75 && s.write == .Auto
+    let back = step(s, .Lower, host(70, .Auto), 6)
+    assert back.policy.limit == 70 && back.write == .Inhibit
+}
+test "C09 passthrough pauses charging but retains the saved limit" {
+    let s = step(cap(), .Passthrough, host(58, .Auto), 1)
+    assert s.policy.passthrough && s.write == .Inhibit && s.policy.limit == 70
+    let normal = step(s, .Passthrough, host(58, .Inhibit), 5)
+    assert !normal.policy.passthrough && normal.write == .Auto
+}
+test "C10 above the limit the service remembers this cable's input budget" {
+    let s = above()
+    assert s.decision == .Inhibit && s.input == 100 && s.saved == 1500
+    let again = step(s, .TenSeconds, wall(75, .Inhibit, 100), 10)
+    assert again.saved == 1500 && again.input == 100
+}
+test "C11 returning to the limit restores input before charging resumes" {
+    let s = step(above(), .Gauge, wall(70, .Inhibit, 100), 8)
+    assert s.decision == .Inhibit && s.saved == 0 && s.input == 1500
+}
+test "C12 passthrough restores the cable budget even above the limit" {
+    let s = step(above(), .Passthrough, wall(75, .Inhibit, 100), 4)
+    assert s.input == 1500 && s.decision == .Inhibit && s.policy.passthrough
+}
+test "C13 unplugging forgets the cable but keeps the last charge decision" {
+    let away = step(above(), .CableChange, .{ percent: 72 }, 5)
+    assert !away.online && !away.timer && away.saved == 0 && away.decision == .Inhibit
+    let back = step(away, .CableChange, host(69, .Auto), 21)
+    assert back.input == 500 && back.write == .Inhibit
+}
+test "C14 a configured data link caps both live and remembered input" {
+    let unbounded = Reading { input: 1500, ..host(60, .Auto) }
+    assert step(cap(), .Start, unbounded, 0).input == 500
+    let current = Reading { input: 100, ..host(70, .Inhibit) }
+    assert step(above(), .CableChange, current, 7).input == 500
+}
+test "C15 a new cable at the minimum gets two healthy readings" {
+    let r = wall(55, .Auto, 100)
+    let first = step(cap(), .Start, r, 0)
+    assert first.input == 100 && first.saved == 0
+    let later = step(first, .TenSeconds, r, 10)
+    assert later.input == 500 && !later.initial
+}
+test "C16 restoring the previous budget waits for USB negotiation" {
+    let busy = Reading { cable: .Negotiating, ..wall(70, .Inhibit, 100) }
+    let s = step(above(), .Gauge, busy, 9)
+    assert s.input == 100 && s.saved == 1500
+    let done = step(s, .TenSeconds, wall(70, .Inhibit, 100), 10)
+    assert done.input == 1500 && done.saved == 0
+}
+test "C17 a health notice can pause charging without a change of percentage" {
+    let s = step(cap(), .Start, host(60, .Auto), 0)
+    let notice = Reading { fault: true, ..host(60, .Auto) }
+    let paused = step(s, .Health, notice, 3)
+    assert paused.checked && paused.write == .Inhibit
+    let clear = step(paused, .TenSeconds, host(60, .Inhibit), 10)
+    assert clear.write == .Auto
+}
+test "C18 the menu indicator follows the reported status" {
+    let plugged = step(cap(), .Start, host(55, .Auto), 0)
+    assert plugged.online && plugged.decision == .Auto && !indicator(plugged)
+    let charging = Reading { status: .Charging, ..host(55, .Auto) }
+    let next = step(plugged, .Gauge, charging, 2)
+    assert indicator(next) && !next.checked
+}
+test "C19 the low battery light follows the gauge even while plugged in" {
+    let red = step(cap(), .Start, host(35, .Auto), 0)
+    let still = step(red, .Gauge, host(36, .Auto), 2)
+    assert red.low && still.low && !step(still, .Gauge, host(37, .Auto), 4).low
+}
+test "C20 the saved policy selects a shutdown voltage" {
+    assert shutdown_mv(cap().policy, 4200, 3900) == 4000
+    assert shutdown_mv(.{ limit: 95 }, 4200, 3900) == 4100
+    assert shutdown_mv(.{ limit: 100 }, 4200, 3900) == 4200
+    assert shutdown_mv(.{ limit: 100, passthrough: true }, 4200, 3900) == 4000
+}
+test "C21 the current cell reading can move that setting up a step" {
+    let p = cap().policy
+    assert shutdown_mv(p, 4200, 4160) == 4100
+    assert shutdown_mv(p, 4000, 3900) == 4000
+}
+test "C22 the running service requests the normal voltage again" {
+    let kept = shutdown_mv(cap().policy, 4200, 3900)
+    assert startup_mv(kept) == 4200 && startup_mv(4200) == 4200
+}

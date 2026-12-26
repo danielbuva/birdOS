@@ -7,5 +7,5 @@ about	Adjust screen colors and night light
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/screen
-row	manage.hardware.display	SCREEN COLORS
+row	manage.screen	SCREEN COLORS
 on	waiting	on	bin/screen-apply

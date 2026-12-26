@@ -12,3 +12,6 @@
 #define LOOK_MOVES 1
 #define LOOK_STICK 1
 #define LOOK_FILM_COST(wave) ((void)(wave), pp_frame(boot_ms()))
+
+/* bird-toast.h: the small message. */
+#define LOOK_TOAST_MID 368

@@ -445,26 +445,11 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 		print "    fi"
 		next
 	}
-	# The built-in volume rocker is the only volume-key source in the
-	# five-device layout. Keep the original search for a different order,
-	# an attached controller or a failed query. Both recovery keys use it.
-	$0 == "is_key_pressed() {" {
-		print
-		print "  if [ ! -e /dev/input/event5 ] &&"
-		print "     IFS= read -r BIRD_KEY_NAME </sys/class/input/event2/device/name &&"
-		print "     [ \"$BIRD_KEY_NAME\" = gpio-keys-volume ]; then"
-		# Ash waits for the sample pipe, leaving evdev close to the
-		# worker. An absent or invalid sample falls through to evtest.
-		print "    if [ \"$1\" = 114 ]; then"
-		print "      case \"$(/opt/bird/bird-card-keys --volume-down &)\" in"
-		print "        1) return 0 ;; 0) return 1 ;;"
-		print "      esac"
-		print "    fi"
-		print "    evtest --query /dev/input/event2 EV_KEY \"$1\""
-		print "    case $? in 10) return 0 ;; 0) return 1 ;; esac"
-		print "  fi"
-		next
-	}
+	# Upstream shares every card as a USB drive, raw, while Volume Down is
+	# held at the start, and waits for Volume Up. L2+R2 is our way.
+	/^(is_key_pressed|recovery_mode)\(\) \{$/ { dropping = 1 }
+	dropping { if ($0 == "}") dropping = 0; next }
+	/^KEY_VOLUME(DOWN|UP)=[0-9]+$/ || $0 == "    recovery_mode \\" { next }
 	# Upstream asks its own PID 1 to power off, which does nothing, and then
 	# starts the system without the mount. An error waits in a console shell
 	# that needs a keyboard. Hand both to the watchdog and never go on.
@@ -687,8 +672,8 @@ mv "$PAYLOAD/init.ordered" "$PAYLOAD/init"
 	fail 'fixed BIRD device resolution changed'
 [ "$(grep -Fxc '      mount_part "/flash/${IMAGE_SYSTEM}" "/sysroot" "ro,loop" squashfs' "$PAYLOAD/init")" = 1 ] || \
 	fail 'bound SYSTEM mount changed'
-[ "$(grep -Fc 'evtest --query /dev/input/event2 EV_KEY "$1"' "$PAYLOAD/init")" = 1 ] || \
-	fail 'fixed volume-key query injection count changed'
+! grep -Eq 'recovery_mode|is_key_pressed|evtest|usb_gadget' "$PAYLOAD/init" || \
+	fail 'the old volume-key recovery is still there'
 [ "$(grep -Fc 'printf "bird-init step=%s\n" "$BOOT_STEP" >/dev/kmsg || :' "$PAYLOAD/init")" = 1 ] || \
 	fail 'boot step marker injection count changed'
 for MARKER in card_mode release_loader release_loader_done done; do

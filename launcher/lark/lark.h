@@ -64,6 +64,8 @@ static u32 la_tint(u32 row) {
     return tints[row % 6U];
 }
 
+BAR_PUT(lark_mark_put, ink_fill(x, y, x + 1, y + 1, colour, share))
+
 /* The clock panel: the time large, the battery under it. */
 static void la_clock(void) {
     char text[32];
@@ -76,8 +78,9 @@ static void la_clock(void) {
     length = append_number(text, length, now.minute);
     text[length] = 0;
     la_bevel(24, 24, 216, 84, LA_FACE, 0);
-    int known = battery_percent >= 0 && battery_percent <= 100;
-    (void)fk_text_c(&lark_clock, 132, known ? 57 : 66, text, LA_INK, 200);
+    int known = battery_percent >= 0 && battery_percent <= 100 && bar_battery();
+    if (bar_clock()) (void)fk_text_c(&lark_clock, 132, known ? 57 : 66, text, LA_INK, 200);
+    (void)draw_bar_smooth(lark_mark_put, 232, 28, LA_INK, BAR_REGULAR);
     if (!known) return;
     length = 0U;
     for (const char *word = charging_state == 1 ? "charging " : "battery "; *word; word++)
@@ -85,7 +88,7 @@ static void la_clock(void) {
     length = append_number(text, length, (u32)battery_percent);
     text[length++] = '%';
     text[length] = 0;
-    (void)fk_text_c(&lark_note, 132, 90, text, LA_INK, 200);
+    (void)fk_text_c(&lark_note, 132, bar_clock() ? 90 : 66, text, LA_INK, 200);
 }
 
 /* The panel writes its own names in capitals; accented ones stay as they are. */
@@ -129,6 +132,7 @@ static void la_home(const struct fk *s) {
         }
         ink_end = FH;
     }
+    look_chosen(LA_DOCK, LA_DOCK + 96);
     la_bevel(x0 - 12, LA_DOCK, n * wide + 24, 96, LA_FACE, 0);
     for (int i = 0; i < n; i++) {
         if (!fk_row((u32)i, &row)) continue;
@@ -178,6 +182,7 @@ static void la_list(const struct fk *s) {
         if (!fk_row((u32)(first + k), &row)) continue;
         int y = 78 + k * 42, on = first + k == (int)s->sel;
         u32 tone = on ? 0xffffffU : row.muted ? INK_SOFT : LA_INK;
+        if (on) look_chosen(y, y + 39);
         if (on) ink_fill(42, y, 36 + wide - 6, y + 39, LA_PICKED, 256U);
         int end = 36 + wide - 14;
         if (row.star) ink_icon(end - 9, y + 20, XI_STAR, 18, tone), end -= 24;

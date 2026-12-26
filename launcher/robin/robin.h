@@ -483,14 +483,22 @@ static const char *rb_title(void) {
     return menu_node[node].label;
 }
 
+BAR_PUT(robin_mark_put, rb_rect(x, y, x + 1, y + 1, colour, share))
+
 static void rb_header(void) {
     char text[8], shown[64];
     int end = RB_END;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
         end = rb_say_end(&rb_small, end, 44, text, charging_state == 1 ? 0x9be08c : RB_QUIET) - 12;
+    }
+    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) {
+        u32 *was = rb_to;
+        rb_to = rb_frame;
+        end = draw_bar_smooth(robin_mark_put, end + 4, 35, RB_QUIET, BAR_REGULAR) - 8;
+        rb_to = was;
     }
     const char *title = rb_title();
     if (view == VIEW_MENU ? menu_page != 0 : view != VIEW_SEARCH)
@@ -556,10 +564,21 @@ static void rb_choices(void) {
 }
 
 /* What the buttons do, along the bottom of the card, and what is queued above. */
+static void rb_key_dot(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h && row < RH; row++)
+        for (int column = x; column < x + w && column < RW; column++)
+            if (row >= 0 && column >= 0) rb_dot(column, row, tone, 256U);
+}
+
 static int rb_key(int x, const char *button, const char *word) {
     char shown[32];
     if (x > RB_END - 40) return x;
-    x = rb_say(&rb_small, x, 446, button, rb_colors[rb_season].accent, 80) + 6;
+    int start = x;
+    x = rb_say(&rb_small, x, 446, bird_key_mark(button), rb_colors[rb_season].accent, 80) + 6;
+    if (!bird_key_letter(button)) { /* a shape: give it room of its own */
+        bird_key_shape(button, start + 6, 454, 14, rb_colors[rb_season].accent, rb_key_dot);
+        x = start + 18;
+    }
     return rb_say(&rb_small, x, 446, rb_title_case(word, shown, sizeof(shown)), RB_QUIET,
                   RB_END - x) + 16;
 }

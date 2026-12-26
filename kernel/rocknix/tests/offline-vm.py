@@ -9,9 +9,9 @@ import re
 import runpy
 import shutil
 import subprocess
+from host_wait import process_read, process_wait
 import sys
 import tempfile
-from threading import Timer
 
 HERE = Path(__file__).resolve().parent
 PROVISION = HERE.parent/"provision"
@@ -152,21 +152,23 @@ def boot(config, tmp, disks, action, ram):
     cutting = action in CUTS or action.startswith("cut-build-")
     with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, errors="replace") as proc:
-        timer = Timer(120, proc.kill)
-        timer.start()
         log = []
-        try:
+
+        def guest_result():
             for line in proc.stdout:
                 log.append(line)
                 if cutting and line.strip() == "CUT " + action:
                     proc.kill()
-                    proc.wait()
+                    process_wait(proc, f"cut guest {action} exit")
                     return
-            if proc.wait() == 0 and not cutting and "VM_OK" in "".join(log).splitlines():
+            if process_wait(proc, f"guest {action} exit") == 0 and not cutting and "VM_OK" in "".join(log).splitlines():
                 return next((s.strip() for s in log if s.startswith("ACTIVE ")), "")
             raise RuntimeError(f"guest failed at {action}:\n" + "".join(log[-30:]))
-        finally:
-            timer.cancel()
+
+        # Same 120-second guest workload limit as the former kill timer,
+        # now with a named failure even if the output pipe never closes.
+        return process_read(proc, guest_result, f"guest {action} serial output and exit", 120)
+
 
 
 def check_cut(disks):

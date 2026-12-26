@@ -27,9 +27,9 @@ Judged by what ends up on the card, not by what the page can export.
 | --- | --- | --- |
 | GB, GBA, SNES, Mega Drive, PC Engine, PlayStation, N64, Dreamcast, DS, PSP, music, video, books | Yes, tried on a console with our own build | Choosing them on the website: its download is off |
 | Every other game system and OpenBOR | Yes, never tried on a console with our own build | A try on a console, and choosing them |
-| Wi-Fi | Drivers, NetworkManager and [Manage > Network > Wi-Fi](WIFI.md), host-tested only | A try on a handheld |
+| Wi-Fi | Drivers, NetworkManager and [Settings > Network > Wi-Fi](WIFI.md), host-tested only | A try on a handheld |
 | PortMaster, 32-bit ports | Yes | Wi-Fi |
-| Bluetooth | Yes, with a Manage > Network > Bluetooth screen | A try on a console |
+| Bluetooth | Yes, with a Settings > Network > Bluetooth screen | A try on a console |
 | TV output | No. The TV module is in no build | The [checks on a TV](HDMI.md#on-a-handheld), then a part |
 | USB pads, drives and sound | Drivers | A try on a console |
 | Books unpacked ahead, homebrew games | No | Building them |
@@ -83,7 +83,7 @@ so its first game mounts it, and a mounted part holds memory (below). The handhe
 
 ### Changing it on the handheld
 
-Manage > Software > Add or delete emulators ([emulators.py](../tools/system/emulators.py), host tests only, on
+Settings > Applications > Emulators emulators ([emulators.py](../tools/system/emulators.py), host tests only, on
 no handheld) lists the big things only, each ON CARD or DELETED: PSP, DS, arcade, ScummVM and its
 two data parts, PortMaster, 32-bit ports, Books, and the systems chosen one by one. The other small emulators have no row. Deleting asks
 first and says what stays; deleting PortMaster takes the 32-bit ports with it. It frees the part
@@ -193,7 +193,7 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
   picture, and the answer travels in `/run`. A line such as `-menu-manage-system-benchmarks`
   leaves out one row or page ([addresses](MENU.md#tiles)).
   A missing or damaged file shows every row, since such a card has every part.
-  If a part was chosen but Manage > Software > Updates has not added it yet, its row shows
+  If a part was chosen but Settings > System > Software update has not added it yet, its row shows
   and returns to the menu. Import saves attaches its part at the press
   (`bird-scope part save-import`).
 - **Wi-Fi and Bluetooth** are in the same table (`tool_part` in
@@ -244,7 +244,8 @@ The names come from [parts.tsv](../tools/system/parts.tsv), which travels in the
 
 ### The 32-bit libraries, moved into their part
 
-*For the build after 22. Host tests only, on no unit.* `usr/lib32` (72 MB unpacked) left SYSTEM for `compat32`, "32-bit
+*For the build after 22. On no unit yet. On a computer the updaters of builds 20, 21 and 22 took a build with its parts
+list: every card with PortMaster got the part, and one without it did not.* `usr/lib32` (72 MB unpacked) left SYSTEM for `compat32`, "32-bit
 ports". Measured on build 21 (zstd 19, 128 KiB blocks, packed on a computer): SYSTEM is 28,246,016 bytes smaller, the part
 28,250,112 larger (39,841,792). The update file stays the same size; a card without the part is 28 MB smaller.
 Only 32-bit and x86 ports used the libraries. DraStic, PortMaster itself and the 64-bit ports are 64-bit.
@@ -319,6 +320,9 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
   `purple` or `no-letters`). Spaces and a newline follow the word. Blank means what a card without the file shows: Nintendo's
   buttons, plain. The allowed pairs and the usual style of each controller are `CONTROLLERS` in
   [build-catalog.py](../configurator/build-catalog.py). A link names only what isn't usual.
+- The page offers Home as Everything, Games or Systems; the tiles can be arranged only for Everything. A new card
+  also carries `Bird/state/home-retry` holding `0`, so the first start writes the start's note of Home
+  ([MENU.md](MENU.md)) and the second start shows the chosen Home in its first picture.
 
 **Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
 layout from `image.py` with made-up contents, choosing everything gives the
@@ -517,7 +521,7 @@ before a restart mounts `retroarch` first.
 | PSP, DS | `ppsspp`, `ds` |
 | FBNeo, MAME 2003-Plus | `arcade` |
 | A port, or Play > Ports > PortMaster | `portmaster-runtime`, then `compat32` if the card has it. A 32-bit port that ends at once without it says so |
-| Manage > Content > Saves | `save-import` |
+| Settings > Games > Saves | `save-import` |
 
 A part gets the same guarantee as SYSTEM: install, repair and Keep verify it,
 and launch checks only that it is a regular file of the signed size whose

@@ -28,6 +28,17 @@ case "$jobs" in
 	*) printf '%s\n' 'BIRD_TEST_JOBS must be 1, 2, 3 or 4' >&2; exit 2 ;;
 esac
 
+# Last-resort whole-entrypoint deadline in seconds. Six hours allows much
+# slower hosts and multiple clean builds; individual tests keep their own
+# workload limits. Raise for exceptionally slow builds.
+deadline=${BIRD_TEST_DEADLINE_SECONDS:-21600}
+case "$deadline" in
+    ''|*[!0-9]*) printf '%s\n' 'BIRD_TEST_DEADLINE_SECONDS must be a positive integer' >&2; exit 2 ;;
+esac
+if ! [ "$deadline" -gt 0 ] 2>/dev/null; then
+    printf '%s\n' 'BIRD_TEST_DEADLINE_SECONDS must be a positive integer' >&2
+    exit 2
+fi
 part=${BIRD_TEST_PART:-1/1}
 case "$part" in
 	1/1|1/2|2/2|1/4|2/4|3/4|4/4) ;;
@@ -151,7 +162,7 @@ run_one() {
 	started=$(date +%s)
 	if tmp=$(mktemp -d "${TMPDIR:-/tmp}/bird-test.XXXXXX"); then
 		active_tmp=$tmp
-		TMPDIR=$tmp "$(command_for "$test")" "$test" </dev/null >"$log" 2>&1 &
+		TMPDIR=$tmp python3 "$ROOT/kernel/rocknix/tests/host_test_deadline.py" "$deadline" "$(command_for "$test")" "$test" </dev/null >"$log" 2>&1 &
 		active_child=$!
 		wait "$active_child"
 		status=$?

@@ -1,6 +1,6 @@
 # Shortcuts
 
-Which buttons save, load, speed up or rewind a game. **Manage > Hardware > Shortcuts** once the app is added.
+Which buttons save, load, speed up or rewind a game. **Settings > Controls > Shortcuts** once the app is added.
 
 State: tested on a computer. **In no build, on no unit.** The half that reads the choice
 (`tools/system/bird-session.h`) is in build 17 (on A), not tried there.

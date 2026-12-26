@@ -63,6 +63,23 @@ necessarily the last restart. Pair them with the kind.
 Nothing else empties pstore first. The collector mounts pstore itself when
 bird-init has not.
 
+## Names for the addresses
+
+A kernel built with [`nameless=1`](KERNEL_SPECIALIZATION.md#names-and-unused-exports) (on for build 23) writes addresses where others write function names. Put them back on a computer:
+
+```sh
+tools/system/kernel-names.py OUT/names-bNUMBER CRASH-FOLDER
+```
+
+```
+pc : 0xffff80008006af18 [param_attr_store+0x98]
+lr : 0xffff800078ae001c [hid+0x1c hid_input_report+0x1c]
+```
+
+The folder has to be the one of the build that crashed. **`before` in `last-restart.txt` and in the crash folder's `summary` names that build.** The line
+`birdOS` is the build that started after it, and the kernel's "Linux version" is the same for every build. The tool refuses a log that names another build.
+release.sh writes the folder beside each signed build. Keep it as long as anybody runs that build: without it a crash can't be read.
+
 ## The note on the card
 
 `Bird/log/session.txt` is one 128-byte line: state, boot ID, build. Readable crash records
@@ -91,7 +108,7 @@ in RAM win over it.
 
 ## Problem report
 
-**Manage > System > Diagnostics > Problem report** saves one text file a tester can post in public:
+**Settings > System > Report a problem** saves one text file a tester can post in public:
 `Bird/reports/report-NN.txt` on BIRD-DATA. State: **host-tested only, not on a
 unit.**
 
@@ -151,7 +168,7 @@ The slot theme's launcher has no row yet, like Update and Bluetooth.
 ./run-host-tests.sh crashlog-report   # redaction cases, a planted-secrets report, numbering, failures
 ```
 
-Needs a unit (B): open Manage > System > Diagnostics > Problem report twice with BIRD-DATA mounted.
+Needs a unit (B): open Settings > System > Report a problem twice with BIRD-DATA mounted.
 Expect the saved screen with report-01 and then report-02, both files on the
 card, A back to its row, `bird problem report saved=` in the menu log,
 and no change to `bird-bench.py` menu numbers. Then read a report on a computer:

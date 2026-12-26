@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// The menu's own clicks and music, bird-chime. The program runs only with one of the two chosen.
+namespace menumusic
+
+@derive(Eq, Copy)
+pub enum Event {
+    /// The launcher's words: it is there, a press, it gives the screen away.
+    Here, Press, Leaves,
+    /// A second after the program began: does a menu run?
+    SecondLook(bool),
+    Sleep, Wake,
+    /// Sound of Listen or the radio is kept after its app was left, also paused. Then it is over.
+    Kept, KeptEnds,
+    /// Eight seconds without a click.
+    Idle,
+    /// The person's files can't be played, or their player died.
+    PlayerEnds,
+    /// The sound process.
+    SoundUp, SoundGone,
+    /// It asks for more samples than a click has.
+    Rendered,
+    Songs(bool),
+}
+
+@derive(Eq, Copy)
+pub struct Chime {
+    pub clicks: bool = false,
+    pub music: bool = false,
+    pub menu: bool = false,
+    pub asleep: bool = false,
+    pub kept: bool = false,
+    pub songs: bool = false,
+    pub failed: bool = false,
+    pub ready: bool = false,
+    /// A click not yet heard.
+    pub click: bool = false,
+    pub player: bool = false,
+    /// The program's own stream: clicks, the built-in tune.
+    pub stream: bool = false,
+}
+
+fn settle(c: Chime) -> Chime {
+    let t = c
+    if !c.menu || c.asleep {
+        t.player = false
+        t.stream = false
+        t.click = false
+        return t
+    }
+    let ours = c.music && !c.kept
+    t.player = ours && (c.player || c.songs && !c.failed)
+    if ours && !t.player { t.stream = c.stream || c.ready }
+    else if !c.clicks { t.stream = false }
+    t
+}
+
+pub fn tune(c: Chime) -> bool { c.stream && c.music && !c.kept && !c.player }
+
+pub fn begin(clicks: bool, music: bool, menu: bool, asleep: bool, kept: bool, songs: bool) -> Chime {
+    settle(.{ clicks: clicks, music: music, menu: menu, asleep: asleep, kept: kept, songs: songs })
+}
+
+fn leaves(c: Chime) -> Chime { settle(Chime { menu: false, failed: false, ..c }) }
+
+pub fn step(c: Chime, e: Event) -> Chime {
+    match e {
+        .Here => settle(Chime { menu: true, click: false, ..c }),
+        .Press => {
+            let t = settle(Chime { menu: true, ..c })
+            if c.clicks && !c.asleep {
+                t.click = true
+                t.stream = t.stream || c.ready
+            }
+            t
+        },
+        .Leaves => leaves(c),
+        .SecondLook(runs) => if c.menu && !runs { leaves(c) } else { c },
+        .Sleep => settle(Chime { asleep: true, ..c }),
+        .Wake => settle(Chime { asleep: false, ..c }),
+        .Kept => settle(Chime { kept: true, ..c }),
+        .KeptEnds => settle(Chime { kept: false, ..c }),
+        .Idle => if c.music && !c.kept { c } else { Chime { stream: false, ..c } },
+        .PlayerEnds => if c.player { settle(Chime { player: false, failed: true, ..c }) } else { c },
+        .SoundUp => {
+            let t = settle(Chime { ready: true, ..c })
+            t.stream = t.stream || t.click
+            t
+        },
+        .SoundGone => Chime { ready: false, stream: false, ..c },
+        .Rendered => if c.stream { Chime { click: false, ..c } } else { c },
+        .Songs(there) => Chime { songs: there, ..c },
+    }
+}

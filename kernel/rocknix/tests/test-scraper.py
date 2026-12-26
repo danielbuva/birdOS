@@ -15,6 +15,7 @@ import signal
 import ssl
 import struct
 import subprocess
+from host_wait import process_communicate
 import sys
 import tempfile
 import threading
@@ -166,6 +167,7 @@ class Scraper(unittest.TestCase):
         flags = ["-std=gnu11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-parentheses", "-Wno-unused-function",
                  "-I", str(KIT), "-I", str(ROOT / "tools/phone"), "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
         cls.program = cls.tools / "bird-scraper"
+        flags.append(f'-DBIRD_NOTICE_FILE="{cls.tools / "notice"}"')
         cls.command = os.environ.get("BIRD_SCRAPER", str(cls.program)).split()
         sources = [APP / "bird-scraper.c", KIT / "bird-kit.c", KIT / "qrcodegen.c"]
         libraries = ["-lcurl", "-lpng", "-ljpeg", "-lz", "-lm", "-lpthread"]
@@ -282,6 +284,7 @@ class Scraper(unittest.TestCase):
             "BIRD_PHONE": str(self.folder / "phone"), "BIRD_STAY_AWAKE": str(self.folder / "awake"),
             "BIRD_WIFI_SCREEN": str(self.folder / "wifi-screen"), "ASAN_OPTIONS": "detect_leaks=0",
             "BIRD_PICTURE_INDEX": str(self.index), "no_proxy": "127.0.0.1",
+            "BIRD_JOBS": str(self.folder / "jobs"),
             "BIRD_PICTURE_HOST": f"{self.scheme}://127.0.0.1:{self.server.server_port}",
             "BIRD_SOURCE_HOST": f"{self.scheme}://127.0.0.1:{self.server.server_port}",
             "HOME": str(self.home()), "BIRD_SCRAPER_FORM": str(self.folder / "form"), **(env or {})},
@@ -527,7 +530,7 @@ class Scraper(unittest.TestCase):
         self.clip_run(env)
         self.assertEqual(self.filmed(), [])
         self.assertFalse((self.files / "clips").exists())
-        (self.state / "game-clips").write_text("on\n")
+        (self.state / "pictures").write_text("video\n")
         self.clip_run(env, ["Chrono Trigger (USA).sfc"])
         data = self.clip("Chrono Trigger (USA).sfc").read_bytes()
         self.assertEqual(data[:8], b"BIRDCLP1")
@@ -554,7 +557,7 @@ class Scraper(unittest.TestCase):
         videos.mkdir(parents=True)
         subprocess.run([ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=30:duration=2",
                         "-pix_fmt", "yuv420p", videos / "Contra.mp4"], check=True)
-        (self.state / "game-clips").write_text("on\n")
+        (self.state / "pictures").write_text("video\n")
         self.clip_run({"BIRD_PLAYER": mpv}, ["Contra.sfc"])
         data = self.clip("Contra.sfc").read_bytes()
         width, height, fps, frames = struct.unpack_from("<HHHH", data, 8)
@@ -792,6 +795,45 @@ class Scraper(unittest.TestCase):
         self.run_once()
         self.assertIsNone(self.picture("SNES", "Chrono Trigger (USA).sfc"))
 
+    def test_a_run_that_is_left_goes_on_as_a_job(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})
+        self.server.delay = 30
+        app = self.start()
+        self.until(lambda: self.server.asked)
+        self.leave(app)
+        job = self.folder / "jobs/app-scraper"
+        self.assertEqual(job.read_text(), "go\n")
+        self.server.delay = 0
+        asked = len(self.server.asked)
+        self.auto(setting="on")                     # by itself stays out of a job's way
+        self.assertEqual(len(self.server.asked), asked)
+        app = self.start(env=self.by_itself(), argument="--job")
+        out, err = app.process.communicate(timeout=30)
+        app.end()
+        self.assertEqual(app.process.returncode, 0, err)
+        self.assertIn("progress ", out)
+        self.assertIn("box-art-finished", (self.tools / "notice").read_text())
+        self.assertColor(self.picture("SNES", "Chrono Trigger (USA).sfc"), "Chrono Trigger (USA)")
+
+    def test_a_job_without_a_network_tries_later(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})
+        self.phone("exit 75")
+        app = self.start(env=self.by_itself(), argument="--job")
+        app.process.communicate(timeout=30)
+        app.end()
+        self.assertEqual(app.process.returncode, 75)
+
+    def test_stop_leaves_no_job(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})
+        self.server.delay = 30
+        app = self.start()
+        self.until(lambda: self.server.asked)
+        app.press("x")
+        out, err = app.process.communicate(timeout=20)
+        self.assertEqual(app.end(), 0, err)
+        self.assertFalse((self.folder / "jobs/app-scraper").exists())
+        self.server.delay = 0
+
     def test_details(self):
         """They need no network and no picture, and a picture that comes later keeps them."""
         trigger, drawn = (1995, 1, "Role-playing", "Square", "", ""), (0, 4, "", "Cafe Games", "", "")
@@ -968,7 +1010,7 @@ class Scraper(unittest.TestCase):
             app = self.start()
             time.sleep(pause)
             app.process.kill()
-            app.process.communicate()
+            process_communicate(app.process, "killed scraper fixture output")
             app.end()
             self.check_all()
         self.server.delay = 0
