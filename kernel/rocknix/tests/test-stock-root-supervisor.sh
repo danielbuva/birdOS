@@ -677,7 +677,8 @@ CONTENT_CLIENT=$TMP/client
 # A crashed menu starts again. The third crash, each within a minute of the
 # last, shows the message and switches off. check-menu-crash-guest.sh runs it.
 START_SELECTOR=$TMP/selector
-eval "$(sed -n '/^menu_crashed() {$/,/^}$/p;/^leave_own_theme() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#timeout 60s#')"
+HOME_WRITER=
+eval "$(sed -n '/^menu_crashed() {$/,/^}$/p;/^leave_own_theme() {$/,/^}$/p;/^home_write_wait() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#timeout 60s#')"
 MENU_CRASH_TEXT=text INPUT_TESTER=screen LAUNCHER=/ours OUR_LAUNCHER=/ours
 timeout() { echo "screen $1 $3" >>"$CALLS"; }
 request_poweroff() { echo off >>"$CALLS"; return 74; }
@@ -786,11 +787,11 @@ uptime_now() { echo 1.00; }
 
 # Its own later program follows a menu that wrote its name and left properly.
 # choose NAME ACTION: what starts next.
-eval "$(sed -n '/^choose_launcher() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^choose_launcher() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^home_write_wait() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
 choose() {
 	(
 		FIRST_FRAME=$TMP/frame HANDOFF_ACTION=$TMP/frame-action LAUNCHER=/ours
-		OUR_LAUNCHER=/ours MENU_NAME= MENU_PROGRAM= CONTENT_CLIENT=$TMP/menus THEMES=$TMP/themes.py HOME_RETRY=$TMP/home-retry
+		OUR_LAUNCHER=/ours MENU_NAME= MENU_PROGRAM= CONTENT_CLIENT=$TMP/menus THEMES=$TMP/themes.py HOME_WRITER=
 		rm -f "$FIRST_FRAME" "$HANDOFF_ACTION"
 		[ "$1" = none ] || printf "$1" >"$FIRST_FRAME"
 		[ "$2" = none ] || printf "$2" >"$HANDOFF_ACTION"
@@ -823,11 +824,20 @@ rm "$TMP/themes.py.ran"
 echo "$TMP/outside" >"$TMP/theme-added"
 [ "$(choose 'added\n' '10\n')" = "$TMP/outside" ]
 [ ! -e "$TMP/themes.py.ran" ]
-# A changed Home that could not get into the start is asked for again.
-: >"$TMP/home-retry"
-[ "$(choose 'added\n' '10\n')" = "$TMP/outside" ]
-[ "$(cat "$TMP/themes.py.ran")" = home ]
-rm "$TMP/themes.py.ran" "$TMP/home-retry"
+# A changed Home is written beside the menu, and what comes next waits for it.
+(
+	eval "$(sed -n '/^home_write_wait() {$/,/^}$/p;/^home_write_start() {$/,/^}$/p' "$SUPERVISOR")"
+	HOME_WRITER= CARD_SILENT=$TMP/no-silent THEMES=$TMP/slow.py
+	printf '%s\n' 'import sys, time; time.sleep(1); open(__file__ + ".ran", "a").write(" ".join(sys.argv[1:]) + "\n")' >"$THEMES"
+	home_write_start again
+	[ -n "$HOME_WRITER" ] && [ ! -e "$THEMES.ran" ]
+	home_write_wait
+	[ -z "$HOME_WRITER" ] && [ "$(cat "$THEMES.ran")" = 'home again' ]
+	home_write_wait
+)
+grep -A1 -Fx '	home_write_wait' "$SUPERVISOR" | grep -Fq 'case "$RESULT" in'
+grep -A2 -Fx 'settle_launcher' "$SUPERVISOR" | grep -Fqx '[ ! -e "$HOME_RETRY" ] || home_write_start again'
+[ "$(grep -c '^	home_write_wait$' "$SUPERVISOR")" = 6 ]
 # Removed while the handheld runs, with the page it opened.
 echo "$TMP/no-more" >"$TMP/theme-added"
 [ "$(choose 'added\n' '10\n')" = /ours ]
@@ -890,9 +900,9 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 [ "$(grep -c '^settle_selectors$' "$SUPERVISOR")" = 0 ]
 
 # The menu's list is renewed after PortMaster only when Ports changed.
-eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^art_stop() {$/,/^}$/p;/^art_ask() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^home_write_wait() {$/,/^}$/p;/^home_write_start() {$/,/^}$/p;/^art_stop() {$/,/^}$/p;/^art_ask() {$/,/^}$/p' "$SUPERVISOR")"
 ART_ASK=$TMP/art-ask ART_GROUP=$TMP/art-group
-LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py HOME_RETRY=$TMP/no-home-retry
+LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py HOME_WRITER=
 LIBRARY_CHANGED=$TMP/changed
 CLIP_SAVED=$TMP/clip-saved
 PORTS_FOLDER=$TMP/Ports LIBRARY_INDEX=$TMP/index.py LIBRARY_INDEX_LOG=$TMP/index.log LIBRARY_INDEX_DISABLE=$TMP/no-index
@@ -1215,7 +1225,7 @@ awk '
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
 	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED|START_LOOK)=/ {print; next}
-	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look)\(\) \{/,/^}/ {print; next}
+	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look|home_write_wait)\(\) \{/,/^}/ {print; next}
 	/^close_game\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
 	/^request_poweroff\(\) \{/,/^}/ {print; next}

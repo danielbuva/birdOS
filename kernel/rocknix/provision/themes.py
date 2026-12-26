@@ -31,6 +31,7 @@ archive, under the name "home-style".
 Our archive and the build's folder are never written. Exit 10 asks for a restart.
 """
 import gzip
+import contextlib
 import hashlib
 import json
 import math
@@ -80,8 +81,12 @@ WALL = "opt/bird/launcher-base.xrgb"
 # it like one. Its number is of what it holds.
 HOME, HOME_SETTING, HOME_TILES, HOME_FILE = "home-style", f"{STATE}/home-style", f"{STATE}/home-tiles", "home"
 HOME_LIMIT = 4094  # What the menu reads (HOME_TEXT_MAX).
-HOME_REFUSED = f"{STATE}/home-refused"  # A note a start's menu stopped with.
-HOME_RETRY = f"{STATE}/home-retry"  # The start could not be rewritten: try later.
+# A release and, under it, the note its start's menu stopped with.
+HOME_REFUSED = f"{STATE}/home-refused"
+# The start could not be rewritten: the failed tries at a later start, so far.
+HOME_RETRY = f"{STATE}/home-retry"
+HOME_TRIES = 3  # Then only a change of Home asks again.
+HOME_WORK = "bird-home"  # Beside the updater's work folder, /run/bird-update.
 # A theme the person converted themselves, for the package that draws such files.
 OWN, OWN_APP = "own-theme", "plumage"
 OWN_FILE = f"Bird/app-files/{OWN_APP}/start.bird"
@@ -487,7 +492,7 @@ def early(folder, theme, number, keys):
     return files
 
 
-def home_note(data):
+def home_note(data, release=None):
     """What the first picture should know of Home, or None for Home as it came."""
     def read(name):
         try:
@@ -497,14 +502,16 @@ def home_note(data):
             return b""
     word = read(HOME_SETTING).strip()
     note = word+b"\n" if word in (b"games", b"systems") else read(HOME_TILES)
-    return note if note and note != read(HOME_REFUSED) else None
+    if not note or release and read(HOME_REFUSED) == f"{release}\n".encode()+note:
+        return None
+    return note
 
 
-def installed(data, theme):
+def installed(data, theme, release=None):
     """The number of an installed app, or None. A picture's is of what it holds,
     and so is that of a theme of one's own, and of the note of Home."""
     if theme == HOME:
-        note = home_note(data)
+        note = home_note(data, release)
         return note and number_of(note)
     if theme == PICTURE:
         found = pictures(data)
@@ -658,10 +665,10 @@ def use(flash, data, release, theme, work, *, folder=mounted):
     on the card before the selector names it, so a cut leaves the old choice."""
     boot, desc = signed(flash, data, release)
     app, package, body = theme, None, None
-    note = home_note(data)
+    note = home_note(data, release)
     if theme == OWN:
         app, body = OWN_APP, own(data)
-    number = own_number(data, body) if body else installed(data, theme)
+    number = own_number(data, body) if body else installed(data, theme, release)
     u.require(number, "the theme is not installed")
     if theme == HOME:
         app, content = None, with_home((boot/ARCHIVE).read_bytes(), note)
@@ -714,7 +721,7 @@ def leave(flash, data, release, work):
     u.require(u.record(flash/u.SELECTOR) == desc["boot"][start], "the choice failed")
     u.tidy(flash)
     keep_sounds(data, work)
-    if home_note(data):
+    if home_note(data, release):
         try:  # Our menu stands whatever happens here.
             use(flash, data, release, HOME, work)
         except (OSError, ValueError) as error:
@@ -723,7 +730,7 @@ def leave(flash, data, release, work):
 
 def follow_home(flash, data, release, work):
     """Make the start's note of Home the card's. True when something was written."""
-    now, note = chosen(flash), home_note(data)
+    now, note = chosen(flash), home_note(data, release)
     if built_home(flash) == note:
         return False
     if now and now[0] != HOME:
@@ -742,7 +749,7 @@ def note_failed(flash, data, release, work):
     note = built_home(flash)
     if not note:
         return False
-    (data/HOME_REFUSED).write_bytes(note)
+    (data/HOME_REFUSED).write_bytes(f"{release}\n".encode()+note)
     now = chosen(flash)
     if now[0] == HOME:
         leave(flash, data, release, work)
@@ -751,28 +758,41 @@ def note_failed(flash, data, release, work):
     return True
 
 
-def update_home(card):
-    """`themes.py home`: asked by the menu after a change, and at a later start
-    when that could not be done. It says nothing on the screen: a start that
-    keeps the old note only shows the older Home until the card is read."""
+def update_home(card, again=False):
+    """`themes.py home`: the menu asks after a change. `home again`: a later
+    start, when that could not be done. It runs beside the menu and says nothing
+    on the screen: a start that keeps the old note only shows the older Home
+    until the card is read. Its work folder of its own tells bird-update.py."""
     from handheld import check_files, check_loader
     retry = card.data/HOME_RETRY
+    card.work = card.work.parent/HOME_WORK
     try:
-        if built_home(card.flash) != home_note(card.data):
+        if not again:  # A change: a note refused before is tried once more.
+            u.erase([p for p in (retry, card.data/HOME_REFUSED) if os.path.lexists(p)])
+        card.work.mkdir(parents=True, exist_ok=True)
+        if built_home(card.flash) != home_note(card.data, card.running):
             u.require(card.charged(), "the battery is low")
             check_files(card.volume, card.data)
             check_loader(card.disk)
             card.change(follow_home, card.running, card.work)
-            u.require(built_home(card.flash) == home_note(card.data), "the note was left out")
+            u.require(built_home(card.flash) == home_note(card.data, card.running), "the note was left out")
         if os.path.lexists(retry):
             u.erase([retry])
     except (OSError, ValueError, KeyError, UnicodeError, StopIteration, zlib.error,
             subprocess.SubprocessError) as error:
         print(f"bird theme: Home is not in the start yet: {error}", flush=True)
         try:
-            retry.write_bytes(b"1\n")
-        except OSError:
+            tried = int(retry.read_bytes())+1 if again and retry.is_file() else 0
+            if tried < HOME_TRIES:
+                retry.write_bytes(f"{tried}\n".encode())
+            elif os.path.lexists(retry):
+                u.erase([retry])
+        except (OSError, ValueError):
             pass
+    finally:
+        for folder in (card.work/"flash", card.work):
+            with contextlib.suppress(OSError):
+                os.rmdir(folder)  # Never a tree: BIRD may still show in it.
 
 
 def renew(flash, data, release, work, theme=None, *, folder=mounted):
@@ -780,11 +800,11 @@ def renew(flash, data, release, work, theme=None, *, folder=mounted):
     that is gone, or does not work here, gives our menu and the reason."""
     now = chosen(flash)
     theme = theme or now and now[0]
-    if theme == HOME and not installed(data, HOME):
+    if theme == HOME and not installed(data, HOME, release):
         if now:
             leave(flash, data, release, work)
         return None
-    if not theme or now and now == (theme, installed(data, theme)):
+    if not theme or now and now == (theme, installed(data, theme, release)):
         return None
     try:
         use(flash, data, release, theme, work, folder=folder)
@@ -872,6 +892,9 @@ def run(card, argv):
     console, work = card.console, card.work
     name = "THE THEME"
     try:
+        if argv[:1] == ["home"]:
+            update_home(card, argv[1:] == ["again"])
+            return 0
         if argv == ["renew"]:
             why = card.change(renew, card.running, work)
             print(f"bird theme: renewed: {why or 'fits'}", flush=True)
@@ -879,9 +902,6 @@ def run(card, argv):
         theme, = argv
         if theme == "start":
             start_look(card)
-            return 0
-        if theme == "home":
-            update_home(card)
             return 0
         # Choosing on the handheld replaces what the card was made with.
         if theme != "failed" and os.path.lexists(card.data/CHOSEN_LOOK):

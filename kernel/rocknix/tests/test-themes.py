@@ -705,15 +705,42 @@ class Themes(console.Handheld):
     def test_a_note_that_cannot_be_written_waits(self):
         put(self.data, t.HOME_SETTING, b"games")
         card = self.home_card(lambda: False)
+        retry = self.data/t.HOME_RETRY
+        def again():
+            card.work = self.root/"run"
+            with contextlib.redirect_stdout(io.StringIO()):
+                t.update_home(card, True)
         with contextlib.redirect_stdout(io.StringIO()):
             t.update_home(card)  # Nothing on any screen: this card has none to show on.
         self.assertIsNone(self.started())
-        self.assertTrue((self.data/t.HOME_RETRY).exists())
+        self.assertEqual(retry.read_bytes(), b"0\n")
+        again()
+        again()
+        self.assertEqual(retry.read_bytes(), b"2\n")
+        again()  # The third retry is the last.
+        self.assertFalse(retry.exists())
         card.charged = lambda: True
+        card.work = self.root/"run"
         with patch.object(h, "check_files"), patch.object(h, "check_loader"):
-            t.update_home(card)
+            t.update_home(card)  # A change asks again.
         self.assertEqual(t.built_home(self.flash), b"games\n")
-        self.assertFalse((self.data/t.HOME_RETRY).exists())
+        self.assertFalse(retry.exists())
+        self.assertFalse((self.root/t.HOME_WORK).exists())
+
+    def test_a_refused_note_and_a_new_build(self):
+        # As the installer writes it: 16 bytes, padded with spaces; blank is no file.
+        put(self.data, t.HOME_SETTING, b"games\n".ljust(16))
+        self.assertEqual(t.home_note(self.data), b"games\n")
+        put(self.data, t.HOME_SETTING, b" "*16)
+        self.assertIsNone(t.home_note(self.data))
+        put(self.data, t.HOME_SETTING, b"games")
+        put(self.data, t.HOME_REFUSED, b"v1\ngames\n")
+        self.assertIsNone(t.home_note(self.data, "v1"))
+        self.assertEqual(t.home_note(self.data, "v2"), b"games\n")
+        card = self.home_card(lambda: False)
+        with contextlib.redirect_stdout(io.StringIO()):
+            t.update_home(card)  # The person changed Home: forgotten.
+        self.assertFalse((self.data/t.HOME_REFUSED).exists())
 
     def test_a_damaged_start_still_leads_back(self):
         put(self.data, "Bird/state/theme-choice-plain", b"5\n")

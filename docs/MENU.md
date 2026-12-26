@@ -410,15 +410,27 @@ tiles file as it was. The start's menu reads it before its first picture, withou
 - `themes.py home` writes it, with the same checks and the same order of writes as choosing a theme. The menu asks
   for it once the person leaves the Appearance page or the "Add to" page after a change. Nothing is written at
   switch-off. A theme's archive carries the note too, and an update renews it.
-- A rewrite shows no screen of its own; the menu's last picture stays. If it can't be done (battery low, a card
-  fault), nothing is said, the start keeps what it had, and `Bird/state/home-retry` has the supervisor ask again
-  at a later start. The next change asks too.
+- The rewrite runs beside the menu, at idle priority, and shows nothing. **Before the supervisor does anything the
+  menu asks next, a power off or restart included, it waits for it.** With nothing running that costs one test.
+- If it can't be done (battery low, a card fault), the start keeps what it had, and `Bird/state/home-retry` has
+  the supervisor try again at the next three starts, beside the menu too. After that only a change of Home asks.
 - If the start's menu stops, `themes.py failed` goes back to the signed start file (or the theme without the
-  note) and keeps that note in `Bird/state/home-refused`, so it is not written again. A different Home is.
+  note) and keeps the release and that note in `Bird/state/home-refused`. A new build tries it again, and so does
+  a change of Home.
+- What keeps running it beside the menu safe, and would not if it changed:
+  - Nothing locks the start files. Whatever writes them must be asked through the supervisor, after the wait.
+    A second writer would share the selector and could turn BIRD read-only under this one.
+  - `bird-update.py` (over USB) does not go through the supervisor: it refuses while `/run/bird-home`, this
+    run's own work folder, exists. A run that was killed leaves the folder until a restart.
+  - The archive is whole on the card before the selector names it, so a power cut or a forced off keeps the old
+    start. A supervisor started by hand beside the first does not wait.
+  - The card check reads the data partition while the menu, and no program the menu asked for, is writing.
+    It believes a fault only if two looks agree, and a fault only means no rewrite.
 - With our own menu the note is one small part after the signed archive, under the name `home-style`. The note is
   at most 4,094 bytes; a longer tiles file is left out.
 - Cost (estimates): one open and read before the first picture, and one 512-byte block in the archive for the
-  style word. One rewrite of the archive per change; its time is not measured.
+  style word. One rewrite of the archive per change; its time is not measured. An action chosen during it waits
+  for the rest of it (about a second at most, a guess).
 - Not covered yet: a freshly made card has no note until the menu has asked once.
 - On a handheld: not tried.
 
