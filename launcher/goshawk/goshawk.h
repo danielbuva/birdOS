@@ -1099,9 +1099,9 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         (void)gos_word(GOS_S, at.x + at.w - 40 - gos_width(GOS_S, v->battery, (u32)string_length(v->battery)),
                         at.y + 40 - (int)gos_cap[GOS_S] / 2, v->battery, GOS_SOFT);
     for (int i = 0; i < v->count; i++) {
-        int y = at.y + 78 + i * 50, lit = i == v->at, top = y + 22 - (int)gos_cap[GOS_M] / 2;
+        int pitch = v->count > 5 ? 43 : 50, y = at.y + 78 + i * pitch, lit = i == v->at, top = y + pitch / 2 - 3 - (int)gos_cap[GOS_M] / 2;
         u32 colour = lit ? GOS_INK : GOS_PAPER;
-        if (lit) gos_quick_fill(at.x + 20, y, at.w - 40, 44, 0, GOS_AMBER);
+        if (lit) gos_quick_fill(at.x + 20, y, at.w - 40, pitch > 44 ? 44 : 40, 0, GOS_AMBER);
         (void)gos_line(GOS_M, at.x + 44, top, v->label[i], 270, colour);
         if (i == v->light) {
             int width = gos_width(GOS_M, v->value, (u32)string_length(v->value)), end = at.x + at.w - 66;

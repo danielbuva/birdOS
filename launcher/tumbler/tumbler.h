@@ -428,7 +428,7 @@ static void look_service(void) {
 /* The evening at the wheel: a string of lamps, and each thing in a cabin of its
  * own that hangs from the rim. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[QUICK_ROWS] = {0xd9486eU, 0x2f8f8aU, 0xc9821fU, 0x4f63c4U, 0x8a4fb0U};
+    static const u32 hue[QUICK_ROWS] = {0xd9486eU, 0x2f8f8aU, 0xc9821fU, 0x4f63c4U, 0x8a4fb0U, 0x4f6d7aU};
     char text[64];
     int h = 118 + v->count * 50, x0 = 170, x1 = 550, top = (INK_SH - h) / 2, bottom = top + h;
     ink_into((u32 *)(void *)fb, INK_SW, INK_SH);

@@ -781,7 +781,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     (void)ttx_text(4, 8, v->title, TTX_FG(TTX_YELLOW) | TTX_BG(TTX_BLUE) | TTX_TALL, 16);
     if (v->battery[0]) (void)ttx_right(5, 32, v->battery, TTX_FG(TTX_WHITE) | TTX_BG(TTX_BLUE));
     for (int i = 0; i < v->count; i++) {
-        int row = 7 + i * 2, lit = i == v->at;
+        int row = (v->count > 5 ? 6 : 7) + i * 2, lit = i == v->at;
         u32 style = TTX_FG(lit ? TTX_BLACK : TTX_WHITE) | TTX_BG(lit ? TTX_CYAN : TTX_BLACK) | TTX_TALL;
         if (lit) ttx_fill(row, 2, 7, 26, TTX_CYAN);
         (void)ttx_text(row, 8, v->label[i], style, 18);

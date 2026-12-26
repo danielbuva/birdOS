@@ -526,7 +526,8 @@ static void look_service(void) {
 /* One more box, come up out of the others: the rows are boxes in it, and the
  * chosen one stands open in its own colour. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[] = {0xe0583fU, 0x3a86c8U, 0xd9a020U, 0x3f9d62U, 0x8d5cc0U};
+    static const u32 hue[QUICK_ROWS] = {0xe0583fU, 0x3a86c8U, 0xd9a020U, 0x3f9d62U, 0x8d5cc0U,
+                                        0x4f6d7aU, 0xb5567aU};
     char text[64];
     int h = 112 + v->count * 48, x0 = 140, x1 = 580, top = (INK_SH - h) / 2, bottom = top + h;
     ink_into((u32 *)(void *)fb, INK_SW, INK_SH);

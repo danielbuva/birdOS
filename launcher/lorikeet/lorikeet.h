@@ -990,7 +990,7 @@ static void lo_redraw(void) {
 /* One strong colour for each thing, edge to edge; the chosen one grows and
  * turns white. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[QUICK_ROWS] = {0xd8344aU, 0x0f8f6aU, 0xd97a00U, 0x2f62c9U, 0x7a3fb0U};
+    static const u32 hue[QUICK_ROWS] = {0xd8344aU, 0x0f8f6aU, 0xd97a00U, 0x2f62c9U, 0x7a3fb0U, 0x4f6d7aU};
     int h = 112 + v->count * 50, x0 = 150, x1 = 570, top = (LO_H - h) / 2, bottom = top + h;
     lo_x0 = 0, lo_y0 = 0, lo_x1 = LO_W, lo_y1 = LO_H;
     lo_fill(x0, top, x1 - x0, h, LO_DARK);

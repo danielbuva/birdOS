@@ -101,6 +101,7 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 | Random game | A game from the system or the games on the screen, otherwise any game |
 | Brightness | Left and right (or A) change it in the steps of Menu + volume |
 | Wi-Fi | The Wi-Fi screen. Only on a card with Wi-Fi |
+| Settings | The Settings page. Not under a menu lock |
 | Sleep | The same standby as Quit > Sleep |
 
 - **Locked:** Kiosk leaves out Wi-Fi, as it is under Settings. Kids have Search, Random game and Brightness only. Both

@@ -1077,10 +1077,10 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     KQ_WORDS(KES_L, at.x + 24, at.y + 20, v->title, KES_INK);
     if (v->battery[0]) KQ_WORDS(KES_M, at.x + at.w - 24 - kes_width(KES_M, v->battery), at.y + 24, v->battery, KES_SOFT);
     for (int i = 0; i < v->count; i++) {
-        int y = at.y + 62 + i * 50, lit = i == v->at;
+        int pitch = v->count > 5 ? 44 : 50, y = at.y + 62 + i * pitch, lit = i == v->at;
         u32 ink = lit ? KES_BACK : KES_INK;
-        if (lit) KQ_BOX(at.x + 20, y, at.w - 40, 44, KES_LIT);
-        else KQ_BOX(at.x + 20, y + 43, at.w - 40, 1, KES_FAINT);
+        if (lit) KQ_BOX(at.x + 20, y, at.w - 40, pitch - 4, KES_LIT);
+        else KQ_BOX(at.x + 20, y + pitch - 7, at.w - 40, 1, KES_FAINT);
         KQ_WORDS(KES_L, at.x + 36, y + 11, v->label[i], ink);
         if (i == v->light) {
             int end = at.x + at.w - 54, x = end - kes_width(KES_L, v->value);

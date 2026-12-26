@@ -848,9 +848,9 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         (void)shrike_word(SHRIKE_S, at.x + at.w - 40 - shrike_width(SHRIKE_S, v->battery, (u32)string_length(v->battery)),
                         at.y + 40 - (int)shrike_cap[SHRIKE_S] / 2, v->battery, SHRIKE_SOFT);
     for (int i = 0; i < v->count; i++) {
-        int y = at.y + 78 + i * 50, lit = i == v->at, top = y + 22 - (int)shrike_cap[SHRIKE_M] / 2;
+        int pitch = v->count > 5 ? 43 : 50, y = at.y + 78 + i * pitch, lit = i == v->at, top = y + pitch / 2 - 3 - (int)shrike_cap[SHRIKE_M] / 2;
         u32 colour = lit ? SHRIKE_INK : SHRIKE_PAPER;
-        if (lit) shrike_quick_fill(at.x + 20, y, at.w - 40, 44, 16, SHRIKE_LIME);
+        if (lit) shrike_quick_fill(at.x + 20, y, at.w - 40, pitch > 44 ? 44 : 40, 16, SHRIKE_LIME);
         (void)shrike_line(SHRIKE_M, at.x + 44, top, v->label[i], 270, colour);
         if (i == v->light) {
             int width = shrike_width(SHRIKE_M, v->value, (u32)string_length(v->value)), end = at.x + at.w - 66;
