@@ -111,6 +111,9 @@ bool bird_host_menu(struct bird_menu *menu, char picked[16]) {
     } else if (!strcmp(text, "pick")) {
       snprintf(picked, 16, "%s", id);
       break;
+    } else if (!strcmp(text, "quit")) {
+      strcpy(picked, "quit");
+      break;
     }
   }
   menu_end(&m);
