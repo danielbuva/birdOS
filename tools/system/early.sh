@@ -33,6 +33,19 @@ done
 # conversion, as in the previous archive without glibc gconv modules.
 tar xf /inputs/boot/fortify-headers-3.0.2.tar.gz
 tar xf /work/cache/dosfstools/dosfstools-4.2.tar.gz
+# The repairs of fsck.fat 4.2 that keep data: two of upstream's after 4.2, then ours.
+for name in 83name 4gib long-name; do
+    patch -d dosfstools-4.2 -p1 --fuzz=0 <"/recipe/dosfstools-$name.patch"
+done
+# Each fault on a card image of its own, with the same source built for this computer.
+cp -a dosfstools-4.2 dosfstools-check
+(
+    cd dosfstools-check
+    env -u CROSS_COMPILE ./configure --without-iconv >/dev/null
+    env -u CROSS_COMPILE make -s -C src CC=/usr/bin/cc AR=/usr/bin/ar RANLIB=/usr/bin/ranlib fsck.fat
+    python3 -B /recipe/check-fsck.py src/fsck.fat
+)
+rm -r dosfstools-check
 (
     cd dosfstools-4.2
     CC="$cc" CFLAGS="-O3 -flto=4 -I$early/fortify-headers-3.0.2/include -D_FORTIFY_SOURCE=2 \
