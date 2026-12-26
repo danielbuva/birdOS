@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /// The menu comes back at once while the game closes behind it, and one action that would harm its save waits.
-/// `one_file` is what was built for ports (bird-behind.h, off): one game closes at a time, and whatever would leave the
-/// menu waits for its file. Without it, it is the wider design, for games whose save goes through the writer.
+/// `one_file` is what was built (bird-behind.h), on for PSP games, off for ports and RetroArch: one game closes at a time, and whatever
+/// would leave the menu waits for its file. Then the writer may still have its position: games start, all else waits.
+/// Without it, it is the wider design.
 ///
 /// Three games: 1 needs the memory or the graphics chip until it is gone, 2 needs neither, 3 holds the screen itself
-/// until it is gone (a port without the kiosk).
+/// until it is gone (a port without the kiosk, and RetroArch).
 namespace game
 
 pub const NOTHING: u8 = 0u8
@@ -91,8 +92,10 @@ pub struct Behind {
     pub finds: bool = true,
     /// Whoever needs the game gone takes over when the one that closes it died (`bird-scope closed`).
     pub taken_over: bool = true,
-    /// As built, for ports.
+    /// As built.
     pub one_file: bool = false,
+    /// The panel is taken from RetroArch before the menu comes.
+    pub takes_panel: bool = false,
 }
 
 pub fn nobody_left() -> Left { Left { game: 0u8, phase: 0u8, writes: false, ill: 0u8, limit: 0u8, alone: false } }
@@ -107,7 +110,12 @@ pub fn is_clear(m: Behind, last: Left, before: Left, what: u8) -> bool {
 
 pub fn one_clear(m: Behind, l: Left, what: u8) -> bool {
     if !is_open(l) { return true }
-    if m.one_file { return false }
+    if m.one_file {
+        if l.phase == ENDS { return false }
+        // The same game goes on from the position in memory: the save model has that.
+        if what <= 3u8 { return true }
+        return !m.risky_wait
+    }
     if what <= 3u8 || what == DELETES {
         let game = if what == DELETES { 1u8 } else { what }
         if l.game == game { return if m.same_waits { false } else { l.phase != ENDS } }
@@ -222,8 +230,7 @@ impl verify.Model<B, BA> for Behind {
             if l.ill == 0u8 {
                 if !l.writes {
                     out.push(BA.Ended { late })
-                    // A port writes its save itself.
-                    if !m.one_file { out.push(BA.Handed { late }) }
+                    out.push(BA.Handed { late })
                 }
                 if l.limit == 0u8 {
                     if !l.writes { out.push(BA.HangsStill { late }) }
@@ -252,7 +259,7 @@ impl verify.Model<B, BA> for Behind {
                 if s.before.phase == IN_MEMORY { t.before = nobody_left() }
             },
             BA.Go => {
-                let right = Behind {}
+                let right = Behind { one_file: m.one_file }
                 if !is_clear(right, s.last, s.before, s.waits) {
                     t.wrong = if s.waits <= 3u8 {
                         if s.last.game == s.waits && is_open(s.last) || s.before.game == s.waits && is_open(s.before) { 1u8 } else { 2u8 }
@@ -277,8 +284,8 @@ impl verify.Model<B, BA> for Behind {
                 t.last = Left { game: s.plays, phase: ENDS, writes: false, ill: 0u8, limit: 0u8, alone: false }
                 if s.last.phase != 0u8 { t.before = s.last }
                 t.plays = 0u8
-                t.menu = s.plays != 3u8 || !m.panel_waits
-                if s.plays == 3u8 && t.menu { t.wrong = 10u8 }
+                t.menu = s.plays != 3u8 || !m.panel_waits || m.takes_panel
+                if s.plays == 3u8 && t.menu && !m.takes_panel { t.wrong = 10u8 }
                 t.forgot = false
                 if s.must { t.waits = TURNS_OFF }
             },

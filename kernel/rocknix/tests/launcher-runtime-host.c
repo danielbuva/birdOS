@@ -1083,7 +1083,7 @@ static void reset_storage_handoff_state(void) {
 static int run_storage_handoff_tests(void) {
     unsigned opens;
     unsigned closes;
-    long open_script[6];
+    long open_script[7];
     int ok = 1;
 
     /* The pending-selection queue covers the whole pre-signal interval. The
@@ -1109,20 +1109,23 @@ static int run_storage_handoff_tests(void) {
     open_script[3] = FAKE_FD;
     open_script[4] = -ENOENT;
     open_script[5] = -ENOENT;
-    set_fake_open_script(open_script, 6U);
+    open_script[6] = -ENOENT;
+    set_fake_open_script(open_script, 7U);
     receive_storage_handoff_signal();
     ok &= check(storage_ready && storage_probe_attempted,
                 "post-signal storage acquisition did not become ready");
-    /* The last two look for a game to go on with: the note, then RESUME GAME. */
-    ok &= check(fake_open_calls == 6,
-                "post-signal storage acquisition did not perform six exact opens");
+    /* The last three look for a game to go on with (the note, then RESUME
+     * GAME) and for a new card's welcome mark, which is all it costs any other. */
+    ok &= check(fake_open_calls == 7,
+                "post-signal storage acquisition did not perform seven exact opens");
     ok &= check(fake_close_calls == 4,
                 "post-signal storage acquisition did not close stale and validation descriptors");
-    ok &= check(fake_open_path_count == 6 &&
+    ok &= check(fake_open_path_count == 7 &&
                     strcmp(fake_open_path[0],
                            "/storage") == 0 &&
                     strcmp(fake_open_path[4], "resume") == 0 &&
                     strcmp(fake_open_path[5], "resume-game") == 0 &&
+                    strcmp(fake_open_path[6], "welcome") == 0 &&
                     strcmp(fake_open_path[1],
                            "/storage/bird-data/Bird/state") == 0 &&
                     strcmp(fake_open_path[2], "roms") == 0,
@@ -4559,7 +4562,8 @@ static int run_art_table_tests(void) {
     const char notice[] = "notice 3000 box-art-finished\n";
     const char told[] = "box-art-finished\n";
     const struct fake_read_step updates[] = {
-        {sizeof(notice) - 1U, notice}, {sizeof(told) - 1U, told}
+        {sizeof(notice) - 1U, notice}, {3U, "on\n"}, /* the Notifications switch */
+        {sizeof(told) - 1U, told}
     };
     u32 lock = menu_lock;
     for (u32 k = 0U; k < 2U; k++) {
@@ -4568,7 +4572,7 @@ static int run_art_table_tests(void) {
         read_picture(0U);
         ok &= check(current_art && picture_item == 0U, "a missing cover was not remembered");
         reset_fake_file(FAKE_FD, 0, 0);
-        set_fake_read_script(updates, 2U);
+        set_fake_read_script(updates, 3U);
         toast_receive();
         ok &= check(!current_art && picture_item == PICTURE_NOT_READ && !toast_now.kind,
                     "a silent scraper completion left a missing cover in the cache");
@@ -5091,8 +5095,8 @@ static int run_back_and_handoff_tests(void) {
         if (menu_node[node].kind != MENU_KIND_OPEN &&
             menu_node[node].kind != MENU_KIND_POWER)
             continue;
-        if (node == MENU_NODE_MANAGE_APPEARANCE_TILES)
-            continue; /* the menu's own: it arranges Home and leaves nothing */
+        if (node == MENU_NODE_MANAGE_APPEARANCE_TILES || node == MENU_NODE_MANAGE_SCREEN_BRIGHTNESS)
+            continue; /* the menu's own: they arrange Home and open the panel */
         snprintf(wanted, sizeof(wanted), "%02u\n", (unsigned)menu_node[node].target % 100U);
         reset_fake_file(FAKE_FD, 0, 0);
         begin_fake_file_write_capture();
@@ -5818,7 +5822,7 @@ static int run_card_menu_tests(void) {
                     "        high     0\n";
         int storage = storage_dir_fd;
         setup_test_framebuffer(1U, fake_framebuffer);
-        open_test_page(MENU_NODE_MANAGE_SYSTEM_ABOUT, 0U);
+        open_test_page(MENU_NODE_MANAGE_SYSTEM_ABOUT, MENU_NODE_MANAGE_SYSTEM_ABOUT_RESERVE);
         draw_screen();
         info_text[MENU_INFO_RESERVE][0] = 0;
         storage_dir_fd = FAKE_FD;

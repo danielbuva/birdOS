@@ -720,6 +720,7 @@ static s64 menu_down_us; /* the kernel's stamp: how long it was held */
 #define MENU_TAP_MS 500U /* held longer it was meant as something else */
 static void menu_cancel(void);
 static struct pending_launch_state pending_launch;
+static u8 welcome_due; /* a new card's first menu opens the welcome */
 static u32 pending_replacement;
 static u32 pending_render_invalid;
 static u64 footer_background[(MENU_TOP_BAR_WIDTH * MENU_FOOTER_H) / 2U];
@@ -5717,7 +5718,8 @@ __attribute__((noinline, minsize)) static struct pending_launch_state launch_of_
         launch.active_index = catalog_media_entry_category(index);
         launch.index = index - catalog_media_category_first(launch.active_index);
     } else if (item < ITEM_SYSTEM && menu_node[index].kind == MENU_KIND_OPEN &&
-               index != MENU_NODE_MANAGE_APPEARANCE_TILES) { /* arranges Home itself */
+               index != MENU_NODE_MANAGE_APPEARANCE_TILES && /* the menu's own */
+               index != MENU_NODE_MANAGE_SCREEN_BRIGHTNESS) {
         launch.kind = PENDING_LAUNCH_TOOL;
         launch.index = index;
     }
@@ -6534,8 +6536,8 @@ static __attribute__((noinline)) void queue_pending_launch(
 
 static int pending_launch_dispatch_ready(void) {
     return storage_ready &&
-           pending_launch.kind != PENDING_LAUNCH_NONE &&
-           pending_replacement == PENDING_REPLACEMENT_NONE;
+           (welcome_due || (pending_launch.kind != PENDING_LAUNCH_NONE &&
+                            pending_replacement == PENDING_REPLACEMENT_NONE));
 }
 
 /* Settings are rows of the menu (docs/MENU.md). Most are one word in a file of
@@ -6618,6 +6620,12 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
         text[end - 1] = 0;
     for (u32 i = 0U; count > 0 && i < setting->count; i++)
         if (string_equal(text, setting->choice[i].value)) return i;
+    /* What a card says from before the steps: Light, Medium and Strong. */
+    if (index == SETTING_HAPTICS && count > 0) {
+        if (string_equal(text, "light")) return 1U;
+        if (string_equal(text, "medium")) return 4U;
+        if (string_equal(text, "strong")) return 10U;
+    }
 #ifdef LOOK_HOME_DEFAULT
     if (index == SETTING_HOME_STYLE && (count <= 0 || !text[0]) && look_home_default())
         return LOOK_HOME_DEFAULT;
@@ -6912,6 +6920,8 @@ static __attribute__((noinline, minsize)) const char *selected_note(void) {
     if (!catalog.system_count && catalog_load_result - 1U < 2U && /* same, adopted */
         (node == &menu_node[MENU_NODE_PLAY] || node->parent == MENU_NODE_PLAY))
         return menu_word[WORD_GAMES_NONE_NOTE];
+    if (node->kind == MENU_KIND_INFO && node->target == MENU_INFO_VERSION)
+        return MENU_VERSION_NOTE;
     if (node->kind == MENU_KIND_INFO)
         return menu_word[node->target == MENU_INFO_RESERVE ? WORD_RESERVE_NOTE :
                          node->target == MENU_INFO_TIME_LEFT ?
@@ -7019,6 +7029,8 @@ static __attribute__((noinline, minsize)) void refresh_page_info(void) {
             u32 mib = info_text[MENU_INFO_RESERVE][0] ? 0U : read_reserve_mib();
             if (!mib || mib > 999U) continue;
             (void)append_text(text, append_number(text, length, mib), " MB");
+        } else if (node->target == MENU_INFO_VERSION) {
+            (void)append_text(text, length, MENU_VERSION);
         } else if (node->target == MENU_INFO_TIME_LEFT) {
             read_time_left(text, length);
         } else {
@@ -7251,10 +7263,12 @@ static __attribute__((noinline, minsize)) int launch_tool(u32 node) {
     return menu_node[node].target;
 }
 
-/* The screen may change the choice, so the menu that comes back reads it again. */
-static __attribute__((noinline, minsize)) int open_languages(void) {
+/* The languages and the welcome may change the choice, so the menu that comes
+ * back reads it again. */
+static void open_brightness_panel(void); /* bird-quick.h */
+static __attribute__((noinline, minsize)) int open_screen(const char *name) {
     u32 shown = language;
-    if (write_app_request("languages") < 0) {
+    if (write_app_request(name) < 0) {
         selected_status = "APP REQUEST FAILED";
         return ACTION_NONE;
     }
@@ -7275,7 +7289,7 @@ static __attribute__((noinline, minsize)) int start_launch(const struct pending_
     if (launch->kind == PENDING_LAUNCH_MEDIA)
         return launch_media_entry(launch->active_index, launch->index);
     if (launch->kind == PENDING_LAUNCH_TOOL)
-        return menu_node[launch->index].kind == MENU_KIND_SETTING ? open_languages() : launch_tool(launch->index);
+        return menu_node[launch->index].kind == MENU_KIND_SETTING ? open_screen("languages") : launch_tool(launch->index);
     return ACTION_NONE;
 }
 
@@ -7283,6 +7297,10 @@ __attribute__((noinline, minsize)) static int dispatch_pending_launch(void) {
     struct pending_launch_state request;
     int action;
     if (!pending_launch_dispatch_ready()) return ACTION_NONE;
+    if (welcome_due) {
+        welcome_due = 0;
+        return open_screen("welcome");
+    }
     request = take_pending_launch();
     /* Once the queue is visible, retire it before diagnostics, path probes or
      * request publication. A successful exit can therefore publish only a
@@ -7768,6 +7786,9 @@ static __attribute__((noinline, minsize)) int select_current(void) {
             move_draw();
             rendered = 1;
         }
+    } else if (view == VIEW_MENU && selected_node() == MENU_NODE_MANAGE_SCREEN_BRIGHTNESS) {
+        open_brightness_panel();
+        rendered = 1;
     } else if (on_language_row() && storage_ready) {
         launch = (struct pending_launch_state){PENDING_LAUNCH_TOOL, selected_node(), 0U};
         action = start_launch(&launch);
@@ -8361,7 +8382,12 @@ static int handle_event(const struct input_event *event) {
         if (pending_replacement == PENDING_REPLACEMENT_CONFIRM)
             return ACTION_NONE;
         if (event_changes_setting(event)) {
-            change_setting(event->code == BTN_DPAD_LEFT ? -1 : 1);
+            int way = event->code == BTN_DPAD_LEFT ? -1 : 1;
+            /* Vibration steps like volume: Left and Right stop at the ends,
+             * where A goes round. */
+            if (menu_node[selected_node()].target != SETTING_HAPTICS || !storage_ready ||
+                read_setting(SETTING_HAPTICS) != (way < 0 ? 0U : menu_setting[SETTING_HAPTICS].count - 1U))
+                change_setting(way);
             chime(CHIME_VALUE);
             preserve_early_handoff_state();
             return 0;
@@ -9341,6 +9367,19 @@ static __attribute__((noinline, minsize)) void take_resume_note(void) {
     open_at_start(item);
 }
 
+/* A new card carries this mark, and its first menu takes it and opens the
+ * welcome (apps/welcome/README.md). Any other card pays one failed open a start.
+ * Someone already at the buttons keeps the mark for the next start. */
+#define WELCOME_MARK MENU_DIM_SETTING_DIRECTORY "/welcome"
+static __attribute__((noinline, minsize)) void take_welcome(void) {
+    char mark[2];
+    if (read_small_file(WELCOME_MARK, mark, sizeof(mark)) < 0) return;
+    if (someone_at_the_buttons() || menu_lock) return;
+    /* Gone before it opens: a welcome that fails never comes round again. */
+    if (fixed_unlink(WELCOME_MARK) < 0) return;
+    welcome_due = 1;
+}
+
 /* A start straight into a game: not in any build (bird-straight.h). */
 #ifdef BIRD_STRAIGHT
 #include "bird-straight.h"
@@ -9454,8 +9493,10 @@ static void probe_storage(void) {
     LOOK((void)look_frame();)
     /* This menu is the start's own, or it follows a game or a tool: then
      * the handheld got through. */
-    if (STORAGE_READY_SIGNAL[0]) take_resume_note();
-    else (void)fixed_unlink(RESUME_TRIED);
+    if (STORAGE_READY_SIGNAL[0]) {
+        take_resume_note();
+        take_welcome();
+    } else (void)fixed_unlink(RESUME_TRIED);
     STRAIGHT(straight_show_game();)
 }
 

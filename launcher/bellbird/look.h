@@ -14,3 +14,5 @@
 #define LOOK_TOAST_WIDTH(text) bb_width(&bb_small, text)
 #define LOOK_TOAST_TEXT(x, mid, text, colour) bb_write(&bb_small, x, (mid) + 6, text, colour, 640)
 #define LOOK_TOAST_INTO bb_back
+#define LOOK_LEVEL_COLOURS 0x0a090eU, 0xfbc040U, 0xfbc040U, 0x373f5bU, 0xe8ebf4U
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

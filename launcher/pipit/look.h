@@ -15,3 +15,4 @@
 
 /* bird-toast.h: the small message. */
 #define LOOK_TOAST_MID 368
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

@@ -16,3 +16,4 @@
 #define LOOK_TOAST_NAME ln_name
 #define LOOK_TOAST_WORDS(words, out, size) ln_case(words, out, size, 1)
 #define LOOK_GROUPED_HOME 1 /* a made Home is one category, before the roots */
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

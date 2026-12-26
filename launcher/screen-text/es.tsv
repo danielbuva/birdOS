@@ -490,6 +490,7 @@ SYSTEM / PROBLEM REPORT	SISTEMA / INFORME DE FALLO
 REPORT SAVED	INFORME GUARDADO
 SAVED TO THE BIRD-DATA DRIVE AS	EN LA UNIDAD BIRD-DATA COMO
 IT HAS NO GAME OR NETWORK NAMES	SIN NOMBRES DE JUEGOS NI DE REDES
+ALSO IN IT: SETTINGS, SYSTEM LOGS	TAMBIÉN: AJUSTES Y REGISTROS DEL SISTEMA
 REPORT NOT SAVED	EL INFORME NO SE GUARDÓ
 CHECK THAT BIRD-DATA HAS FREE SPACE	MIRA QUE BIRD-DATA TENGA ESPACIO
 A OR B BACK	A O B ATRÁS
@@ -1171,3 +1172,54 @@ THE FOLDER AND ITS FILES STAY AS THEY ARE	LA CARPETA Y SUS ARCHIVOS NO CAMBIAN
 A CHOOSE CONSOLE   B BACK	A ELEGIR CONSOLA   B ATRÁS
 WHICH CONSOLE IS %.20s?	¿DE QUÉ CONSOLA ES %.20s?
 COULD NOT SAVE	NO SE PUDO GUARDAR
+A DONE  B BACK	A LISTO  B ATRÁS
+WHAT YOU CAN DO	LO QUE PUEDES HACER
+STILL BEING TESTED	TODAVÍA EN PRUEBAS
+A NEXT  B BACK	A SIGUIENTE  B ATRÁS
+SWITCH OFF MID-GAME, GO ON LATER	APAGA A MEDIO JUEGO Y SIGUE LUEGO
+FIND ANY GAME BY NAME	BUSCA CUALQUIER JUEGO POR NOMBRE
+PLAY YOUR MUSIC AND FILMS	PON TU MÚSICA Y TUS PELÍCULAS
+READ BOOKS IN BED	LEE LIBROS EN LA CAMA
+SHARE IT, EACH WITH THEIR OWN SAVES	COMPÁRTELA, CADA CUAL CON SU PARTIDA
+PUT YOUR PICTURE BEHIND THE MENU	PON TU FOTO DETRÁS DEL MENÚ
+GET NEW VERSIONS OVER WI-FI	RECIBE VERSIONES NUEVAS POR WI-FI
+IT MAY RESTART BY ITSELF	PUEDE REINICIARSE SOLA
+SOME SYSTEMS WERE NEVER TRIED	ALGUNOS SISTEMAS SIN PROBAR
+A FEW GAMES FAIL TO RESUME	ALGÚN JUEGO NO CONTINÚA BIEN
+WI-FI IS BARELY TESTED	EL WI-FI APENAS SE HA PROBADO
+BLUETOOTH PADS MAY NOT CONNECT	UN MANDO BLUETOOTH PUEDE FALLAR
+NOTHING SHOWS ON A TV YET	TODAVÍA NO SE VE EN LA TELE
+SAVE IN THE GAME, AND KEEP A COPY	GUARDA EN EL JUEGO Y HAZ UNA COPIA
+Oh, hi! I'm %s, and this is birdOS.	¡Anda, hola! Soy %s, y esto es birdOS.
+Press (M) for a second. I'll wait.	Pulsa (M) un momento. Te espero.
+See? The quick stuff lives there.	¿Ves? Ahí tienes lo rápido.
+In a game, Select and Start bring you back to me.	En un juego, con Select y Start vuelves conmigo.
+Done playing? Just switch me off. I'll remember where you were.	¿Ya está? Apágame sin más. Me acuerdo de dónde ibas.
+I can do music, films and bedtime books, too.	También me sé música, pelis y libros en la cama.
+I do music and films, too.	También me sé música y pelis.
+Yes	Sí
+No	No
+We're online! Nice one.	¡Ya estamos en línea! Muy bien.
+No luck this time. It's under %s whenever you like.	Esta vez no. Lo tienes en %s cuando quieras.
+No worries. It's under %s when you want it.	Sin problema. Está en %s para cuando quieras.
+So save inside your games too, okay?	Así que guarda también dentro del juego, ¿vale?
+Want to connect to Wi-Fi? It's still new, so be patient.	¿Conectamos el Wi-Fi? Aún está verde, ten paciencia.
+There's an app store under %s. Apps come over Wi-Fi.	Hay una tienda de apps en %s. Las apps bajan por Wi-Fi.
+There's an app store under %s. Put apps at the top of my games drive.	Hay una tienda de apps en %s. Pon las apps arriba del todo en mi unidad de juegos.
+Honestly? I'm fresh out of the egg, so I might restart on you.	¿La verdad? Acabo de salir del huevo, a lo mejor me reinicio.
+Ooh, you've got games on me already!	¡Anda, ya traes juegos!
+I don't see any games yet, here's how to add them:	Aún no veo juegos. Se ponen así:
+Switch me off and take out my card	Apágame y saca mi tarjeta
+Put the card in your computer	Mete la tarjeta en tu ordenador
+Copy your games to BIRD-DATA/ROMS	Copia tus juegos a BIRD-DATA/ROMS
+Card back in, switch me on	Tarjeta dentro y me enciendes
+Or send them over Wi-Fi, from	O mándalos por Wi-Fi, desde
+Is this for a little one? Hold L1 L2 R1 R2 and press Select.	¿Es para peques? Mantén L1 L2 R1 R2 y pulsa Select.
+Have fun!	¡Pásalo bien!
+A NEXT  SELECT + START SKIP INTRODUCTION	A OK  SELECT + START SALTAR INTRODUCCIÓN
+A NEXT  B BACK  SELECT + START SKIP INTRODUCTION	A OK  B ATRÁS  SELECT + START SALTAR INTRODUCCIÓN
+A ANSWER  B BACK  SELECT + START SKIP INTRODUCTION	A OK  B ATRÁS  SELECT + START SALTAR INTRODUCCIÓN
+Hello there!	¡HOLA!
+SETTINGS > NETWORK > WI-FI	AJUSTES > RED > WI-FI
+SETTINGS > NETWORK > FILE SHARING	AJUSTES > RED > FILE SHARING
+SETTINGS > APPLICATIONS	AJUSTES > APLICACIONES

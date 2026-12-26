@@ -278,7 +278,7 @@ static __attribute__((noinline, minsize)) void toast_end(void) {
 static void closing_say(u32 stay_ms, const char *words, const char *name);
 
 static __attribute__((noinline, minsize)) void toast_receive(void) {
-    /* always: each time, and it may not be turned off */
+    /* always: a warning that progress could be lost. It is said each time and may not be turned off. */
     static const struct { char name[18]; u8 always, word; } known[] = {
         {"update-available", 0U, WORD_UPDATE_AVAILABLE}, {"download-finished", 0U, WORD_DOWNLOAD_FINISHED},
         {"wifi-disconnected", 0U, WORD_WIFI_DISCONNECTED}, {"box-art-finished", 0U, WORD_BOX_ART_FINISHED},
@@ -317,6 +317,7 @@ static __attribute__((noinline, minsize)) void toast_receive(void) {
     if (string_starts_with(name, "unknown-folder ")) {
         if (menu_lock == MENU_LOCK_KIDS) return;
         menu_hidden &= ~HIDDEN_BIT(MENU_NODE_MANAGE_GAMES_FOLDERS);
+        if (read_setting(SETTING_NOTIFICATIONS) == 1U) return;
         closing_say(stay, menu_word[WORD_NEW_FOLDER], name + 15);
         return;
     }
@@ -329,6 +330,9 @@ static __attribute__((noinline, minsize)) void toast_receive(void) {
             forget_pictures();
         }
         if (menu_lock == MENU_LOCK_KIDS) return;
+        /* Every other program's note comes through here, so this is where Settings >
+         * System > Notifications decides (docs/MENU.md, Notifications). */
+        if (!known[i].always && read_setting(SETTING_NOTIFICATIONS) == 1U) return;
         told[0] = 0;
         if (!known[i].always) (void)read_small_file(TOAST_TOLD, told, sizeof(told));
         for (const char *c = told; *c; c++)

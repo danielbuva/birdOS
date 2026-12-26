@@ -37,10 +37,15 @@ def box(shown, usual):
     return min(columns), rows[0], max(columns) + 1, rows[-1] + 1
 
 
-def run(tmp, film, name, script, closing=GAME, many=0, ready=True, watched=True, asleep=False, jobs=None):
+def run(tmp, film, name, script, closing=GAME, many=0, ready=True, watched=True, asleep=False, notifications=None,
+        jobs=None):
     """What the menu did: where it ended, its frames by number, and the noted ones."""
     at = tmp/name
     make_card(at/"storage")
+    if notifications:
+        state = at/"storage/bird-data/Bird/state"
+        state.mkdir(parents=True, exist_ok=True)
+        (state/"notifications").write_text(notifications)
     if many:
         for number in range(many):
             (at/f"storage/roms/FC/Zz {number:02}.nes").write_bytes(b"\0" * 512)
@@ -178,6 +183,11 @@ def check(tmp, look):
     assert save["at"]("one") == save["at"]("two") != save["at"]("one-over") == save["at"]("two-over") == told["at"]("over")
     shut = go("shut", "600 .\n400 .\n100 N warning 1000 save-not-on-card\n1500 p dark\n100 W\n700 p light\n", closing=None, asleep=True)
     assert shut["at"]("dark") == save["at"]("one-over") and shut["at"]("light") == save["at"]("one")
+    # Settings > System > Notifications, off: nothing is said, but for a save that isn't on the card.
+    silent = go("silent", said, closing=None, notifications="off")
+    assert silent["at"]("first") == silent["at"]("over") == told["at"]("over")
+    still = go("still", "600 .\n400 .\n100 N warning 1000 save-not-on-card\n700 p one\n", closing=None, notifications="off")
+    assert still["at"]("one") == save["at"]("one")
     # A notice doesn't push a warning out, it comes after it. The other way round it does.
     first = go("first", "600 .\n400 N warning 3000 wifi-disconnected\n700 p warning\n100 N notice 3000 update-available\n"
                "700 p still\n3500 p next\n4000 p over\n", closing=None)

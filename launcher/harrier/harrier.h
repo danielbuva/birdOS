@@ -9,24 +9,35 @@
  *              tab (the Beacon manner)
  *   CLASSIC 3  Rook: a page for each console with a fan of covers and the last
  *              game played, then a row of large covers (the RetroHrai! manner) */
+#ifndef CLASSIC
+#define CLASSIC 1
+#endif
 #define INK_PAPER 0x101218U
 #define INK_TEXT 0xf4f5f8U
 #define INK_SOFT 0x9aa1b2U
 #define INK_BACK 0x1d2130U
 #define INK_HUE 0xf0a030U
+#if CLASSIC == 3
+#define LK_MS 360U
+#else
 #define LK_MS 120U
+#endif
 #define LK_RADIUS 10
 #define LK_OWN_MOVES
 #define LK_OWN_PRESS
-#ifndef CLASSIC
-#define CLASSIC 1
-#endif
 #if CLASSIC > 1
 #define LK_IDLE
 #define THUMBS_ABOUT
 #endif
+#if CLASSIC == 3
+#define THUMBS_MORE
+#define LK_SPINS 900U /* the chosen disc starts turning */
+#endif
 #include "../flock/kit.h"
 #include "../flock/consoles.h"
+#if CLASSIC == 3
+#include "../kit/polish.h"
+#endif
 #if CLASSIC > 1
 #include "../flock/thumbs.h"
 #endif
@@ -153,7 +164,7 @@ static void hr_told(const struct fk_game *g, char *out, u32 size) {
 }
 #endif
 
-#if CLASSIC == 2
+#if CLASSIC > 1
 /* The consoles that have games, as tabs, the chosen one kept in the middle. */
 static void hr_tabs(u32 chosen) {
     char words[64];
@@ -183,6 +194,9 @@ static void hr_tabs(u32 chosen) {
     (void)fk_text_r(&ink_small, FW - 8, 28, "R1", INK_SOFT, 32);
 }
 
+#endif
+
+#if CLASSIC == 2
 /* Eight covers of a console from `first` on; `lit` of them is chosen. */
 static void hr_grid(u32 system, u32 first, int lit) {
     u32 count = catalog_system_entry_count(system), base = catalog_system_first(system);
@@ -191,60 +205,6 @@ static void hr_grid(u32 system, u32 first, int lit) {
         if ((int)i == lit) ink_box(x - 6, y - 6, x + 150, y + 150, 18, INK_HUE);
         hr_cover(base + first + i, x, y, 144);
     }
-}
-#endif
-
-#if CLASSIC == 3
-/* A fan of up to four of a console's covers, the first of them in front. */
-static void hr_fan(u32 system, int cx, int cy) {
-    u32 count = catalog_system_entry_count(system), base = catalog_system_first(system);
-    u32 n = count < 4U ? count : 4U;
-    for (u32 i = n; i; i--) {
-        int x = cx - 100 + (int)(i - 1U) * 56 - (int)n * 20, size = 196 - (int)(i - 1U) * 18;
-        ink_box(x - 3, cy - size / 2 - 3, x + size + 3, cy + size / 2 + 3, size / 12 + 3, 0x07080cU);
-        hr_cover(base + i - 1U, x, cy - size / 2, size);
-    }
-}
-
-/* The newest game of this console on the Recent list, or ITEM_NONE. */
-static u32 hr_last(u32 system) {
-    for (u32 i = 0U; i < recent_shown(); i++)
-        if (recent_items[i] < ITEM_MEDIA && catalog_entry_system(recent_items[i]) == system)
-            return recent_items[i];
-    return ITEM_NONE;
-}
-
-static void hr_page(const struct fk *s) {
-    u32 front = hr_front();
-    int docked = front < s->count, inside = s->sel >= front;
-    int at = inside ? 0 : (int)s->sel, slide = inside ? 0 : s->off * 300 / 256;
-    u32 item = item_on_row((u32)at), tone = hr_tone(item);
-    char words[96], line[24];
-    fk_gradient(0, 0, FW, FH, ink_mix(tone, INK_PAPER, 40U), ink_mix(tone, INK_PAPER, 180U));
-    (void)ink_status(FW - 16, 22, INK_TEXT);
-    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
-        u32 system = item & ITEM_INDEX, games = catalog_system_entry_count(system);
-        u32 last = hr_last(system);
-        (void)ink_text(&ink_big, 36 + slide, 72,
-                       ink_system(catalog_system_name(system), words, sizeof(words)), INK_TEXT, 460);
-        u32 m = append_number(line, 0U, games);
-        for (const char *w = games == 1U ? " GAME" : " GAMES"; *w; w++) line[m++] = *w;
-        line[m] = 0;
-        (void)ink_text(&ink_small, 36 + slide, 110, line, INK_SOFT, 300);
-        if (last != ITEM_NONE) {
-            ink_box(30 + slide, 150, 230 + slide, 370, 16, 0x0b0d13U);
-            (void)fk_text_c(&ink_small, 130 + slide, 172, "LAST PLAYED", INK_HUE, 180);
-            hr_cover(last, 46 + slide, 190, 168);
-        }
-        hr_fan(system, (last != ITEM_NONE ? 500 : 360) + slide, 250);
-    } else {
-        hr_thing((u32)at, FW / 2 + slide, 220, 208, !inside);
-        (void)fk_text_c(&ink_big, FW / 2, 370, ink_item_title(item, words, sizeof(words)), INK_TEXT, 600);
-    }
-    for (int i = 0; front <= 24U && i < (int)front && front > 1U; i++)
-        ink_disc((float)(FW / 2 - (int)front * 7 + i * 14 + 7), (float)(docked ? FH - 70 : FH - 24),
-                 i == at ? 4.f : 2.5f, i == at ? INK_HUE : INK_SOFT);
-    hr_dock(s, front);
 }
 #endif
 
@@ -322,29 +282,6 @@ static void hr_games_grid(const struct fk *s) {
     (void)ink_text(&ink_mid, 30, 394, game.name, INK_TEXT, FW - 220);
     (void)ink_text(&ink_small, 30, 424, told, INK_SOFT, FW - 60);
 }
-#elif CLASSIC == 3
-/* A console's games as a row of large covers. */
-static void hr_games_row(const struct fk *s) {
-    struct fk_game game;
-    char told[120], words[96];
-    u32 base = catalog_system_first(active_system), tone = bs_hue(catalog_system_name(active_system));
-    fk_gradient(0, 0, FW, FH, ink_mix(tone, INK_PAPER, 40U), INK_PAPER);
-    (void)ink_text(&ink_mid, 36, 30,
-                   ink_system(catalog_system_name(active_system), words, sizeof(words)), INK_TEXT, 420);
-    (void)ink_status(FW - 16, 30, INK_TEXT);
-    int slide = s->off * 232 / 256;
-    for (int k = -2; k <= 2; k++) {
-        int i = (int)s->sel + k;
-        if (i < 0 || i >= (int)s->count) continue;
-        int size = k ? 168 : 232, x = FW / 2 - size / 2 + k * 224 + slide;
-        if (!k) ink_box(x - 6, 74, x + size + 6, 318, size / 12 + 6, INK_HUE);
-        hr_cover(base + (u32)i, x, 196 - size / 2, size);
-    }
-    if (!fk_game(&game)) return;
-    hr_told(&game, told, sizeof(told));
-    (void)fk_text_c(&ink_big, FW / 2, 358, game.name, INK_TEXT, FW - 60);
-    (void)fk_text_c(&ink_small, FW / 2, 398, told, INK_SOFT, FW - 60);
-}
 #endif
 
 static void hr_list(const struct fk *s) {
@@ -368,6 +305,10 @@ static void hr_list(const struct fk *s) {
     }
 }
 
+#if CLASSIC == 3
+#include "../rook/rook.h"
+#endif
+
 static void lk_draw(const struct fk *s) {
 #if CLASSIC > 1
     bs_want = ITEM_NONE;
@@ -389,13 +330,22 @@ static void lk_draw(const struct fk *s) {
         hr_dock(s, front);
     } else if (view == VIEW_GAMES) hr_games_grid(s);
 #elif CLASSIC == 3
-    if (s->count && hr_carousel()) hr_page(s);
-    else if (view == VIEW_GAMES && s->count) hr_games_row(s);
+    if (view != VIEW_COLLECTIONS) /* read anew next time: a list may change */
+        for (u32 i = 0U; i < RK_PILES; i++) rk_pile[i].read = 0U;
+    if (s->count && view == VIEW_COLLECTIONS) rk_piles(s);
+    else if (s->count && hr_carousel()) {
+        if (rk_wall) rk_wall_page(s);
+        else rk_page(s);
+    } else if (view == VIEW_GAMES && s->count) rk_games(s);
 #else
     if (s->count && hr_carousel()) hr_turn(s);
 #endif
+#if CLASSIC == 3
+    else rk_list(s);
+#else
     else if (hr_games()) hr_games_page(s);
     else hr_list(s);
+#endif
 }
 
 static void lk_start(void) { fk_gradient(0, 0, FW, FH, 0x222a44U, INK_PAPER); }
@@ -425,8 +375,8 @@ static void hr_next_system(int way) {
 #define HR_BEFORE H700_BTN_TL
 #define HR_AFTER H700_BTN_TR
 #elif CLASSIC == 3
-#define HR_BEFORE BTN_DPAD_UP
-#define HR_AFTER BTN_DPAD_DOWN
+#define HR_BEFORE H700_BTN_TL
+#define HR_AFTER H700_BTN_TR
 #else
 #define HR_BEFORE BTN_DPAD_LEFT
 #define HR_AFTER BTN_DPAD_RIGHT
@@ -434,6 +384,12 @@ static void hr_next_system(int way) {
 
 static int look_press(u32 code, int *redraw) {
     *redraw = 0;
+#if CLASSIC == 3
+    if (code == BTN_SELECT) return rk_select(redraw);
+    /* In large view Up and Down change console too. */
+    if (view == VIEW_GAMES && !rk_way && (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN))
+        code = code == BTN_DPAD_UP ? HR_BEFORE : HR_AFTER;
+#endif
     if (code != HR_BEFORE && code != HR_AFTER) return 0;
     if (view != VIEW_GAMES || !look_screen()) return 0;
     hr_next_system(code == HR_AFTER ? 1 : -1);
@@ -445,13 +401,54 @@ static int look_press(u32 code, int *redraw) {
 static int look_move(u32 code, int *direction, u32 *steps) {
     u32 count = current_count(), at = selection, to = at;
     if (!look_screen() || !count) return 0;
-#if CLASSIC > 1
-    if (view == VIEW_GAMES) {
-        u32 across = CLASSIC == 2 ? 4U : 1U;
+#if CLASSIC == 3
+    if (view == VIEW_COLLECTIONS) { /* piles, three across */
         if (code == BTN_DPAD_LEFT) to = at ? at - 1U : count - 1U;
         else if (code == BTN_DPAD_RIGHT) to = at + 1U < count ? at + 1U : 0U;
-        else if (CLASSIC == 2 && code == BTN_DPAD_UP) to = at >= across ? at - across : at;
-        else if (CLASSIC == 2 && code == BTN_DPAD_DOWN)
+        else if (code == BTN_DPAD_UP) to = at >= 3U ? at - 3U : at;
+        else if (code == BTN_DPAD_DOWN) to = at + 3U < count ? at + 3U : count - 1U;
+        else return 0;
+        *direction = to > at ? 1 : to < at ? -1 : 0;
+        *steps = to > at ? to - at : at - to;
+        return 1;
+    }
+    if (view == VIEW_GAMES) {
+        u32 across = rk_way == 1U ? 5U : 1U;
+        int up = code == BTN_DPAD_UP, down = code == BTN_DPAD_DOWN;
+        if (rk_way != 2U && code == BTN_DPAD_LEFT) to = at ? at - 1U : count - 1U;
+        else if (rk_way != 2U && code == BTN_DPAD_RIGHT) to = at + 1U < count ? at + 1U : 0U;
+        else if (rk_way && up) to = at >= across ? at - across : rk_way == 2U ? count - 1U : at;
+        else if (rk_way && down)
+            to = at + across < count ? at + across : rk_way == 2U ? 0U : count - 1U;
+        else return 0;
+        *direction = to > at ? 1 : to < at ? -1 : 0;
+        *steps = to > at ? to - at : at - to;
+        return 1;
+    }
+    if (hr_carousel()) { /* the shoulders turn the pages; the wall is a grid */
+        u32 front = hr_front(), dock = count - front;
+        if (code == H700_BTN_TL || code == H700_BTN_TR) {
+            if (at < front) to = code == H700_BTN_TL ? (at + front - 1U) % front : (at + 1U) % front;
+        } else if (rk_wall && at < front) {
+            if (code == BTN_DPAD_LEFT) to = at ? at - 1U : front - 1U;
+            else if (code == BTN_DPAD_RIGHT) to = (at + 1U) % front;
+            else if (code == BTN_DPAD_UP) to = at >= 4U ? at - 4U : at;
+            else if (code == BTN_DPAD_DOWN)
+                to = at + 4U < front ? at + 4U : at / 4U < (front - 1U) / 4U ? front - 1U : dock ? front : at;
+            else return 0;
+        } else goto across_home;
+        *direction = to > at ? 1 : to < at ? -1 : 0;
+        *steps = to > at ? to - at : at - to;
+        return 1;
+    }
+across_home:
+#elif CLASSIC == 2
+    if (view == VIEW_GAMES) {
+        u32 across = 4U;
+        if (code == BTN_DPAD_LEFT) to = at ? at - 1U : count - 1U;
+        else if (code == BTN_DPAD_RIGHT) to = at + 1U < count ? at + 1U : 0U;
+        else if (code == BTN_DPAD_UP) to = at >= across ? at - across : at;
+        else if (code == BTN_DPAD_DOWN)
             to = at + across < count ? at + across : count - 1U;
         else return 0;
         *direction = to > at ? 1 : to < at ? -1 : 0;

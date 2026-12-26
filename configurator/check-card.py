@@ -26,6 +26,9 @@ def check(folder: Path, offer: dict) -> dict:
         raise SystemExit("the card has no room for the home tiles")
     if offer.get("parts", {}).get("apps") and not plan.get("apps"):
         raise SystemExit("the page offers apps and the card has none")
+    looks = {name for name, app in plan.get("apps", {}).items() if app.get("menu")}
+    if looks - set(offer["cleared"]):
+        raise SystemExit("the card has themes that are not cleared: " + " ".join(sorted(looks - set(offer["cleared"]))))
     wanted = {p["file"] for p in plan["parts"]} | {"card.json"}
     have = {p.name for p in folder.iterdir()}
     if wanted != have:

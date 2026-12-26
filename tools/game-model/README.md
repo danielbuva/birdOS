@@ -12,7 +12,7 @@ Saves have [their own model](../save-model/README.md), players' folders too.
 [join.blood](join.blood): joining over Bluetooth until the games meet, with a lost link, a lid, leaving, and another pair nearby.
 [linked.blood](linked.blood): what a linked game starts from, and what is left after it, a power cut or a supervisor that died.
 [window.blood](window.blood): [the video window](#the-video-window) over a game, whose player may crash and whose lid may close.
-[behind.blood](behind.blood): [the menu back at once](#the-menu-back-while-the-game-closes) while the game still closes, with one action that waits. Built for ports, off.
+[behind.blood](behind.blood): [the menu back at once](#the-menu-back-while-the-game-closes) while the game still closes, with one action that waits. On for PSP games from build 24, off for ports and RetroArch.
 
 ## Result, 2026-12-24 (host, on no handheld)
 
@@ -55,9 +55,9 @@ Run it like the [others](../power-model/README.md#run-it). A second on four core
 
 ## The menu back while the game closes
 
-The model came before the code. What was [built for ports](../../docs/RETURN_PATH.md#the-menu-first) is its narrower half (`one_file`): one game
-closes at a time, and whatever would leave the menu waits for its file (4,732 states). The wider half is a design for games whose save goes
-through the writer. There the next game can be left while an earlier one still saves, the
+The model came before the code. What was [built](../../docs/RETURN_PATH.md#the-menu-first) for ports, PSP games and RetroArch is its narrower half (`one_file`, 24,340 states): one game
+closes at a time, and whatever would leave the menu waits for its file. While the writer then still has its position, games start, also the same one, which goes on
+from the copy in memory ([save model](../save-model/README.md)). Everything else waits for the writer too. From RetroArch the panel is taken first (30,996 states). In the wider design the next game can be left while an earlier one still saves, the
 lid can close, the battery can run out, the card can refuse a save and the supervisor can start again, all at any moment. With these
 rules nothing is lost and nothing waits for ever (95,572 states). Each one left out is found:
 
@@ -73,7 +73,9 @@ rules nothing is lost and nothing waits for ever (95,572 states). Each one left 
 | A closed lid freezes neither the closing game nor its writer | What waits, waits for ever |
 | A supervisor that starts again looks for games that still close and for their saves | It switches off or starts the same game over them |
 | Whoever needs the game gone takes over when the program that closes it died | A port that hangs is never ended, and what waits, waits for ever |
-| The game that was left has no buttons before the menu shows, and a port that drives the panel itself keeps the menu waiting | It hears the menu's presses, or both draw |
+| The game that was left has no buttons before the menu shows, and a port that drives the panel itself keeps the menu waiting, unless the panel is taken from it | It hears the menu's presses, or both draw |
+
+Read, not modeled: if the kernel refuses the menu's picture, RetroArch gets the display back and the menu is unseen until it has ended.
 
 Assumed: a game that works ends before the last limit, the owner alone starts what waits, and at most two games are left at once.
 
