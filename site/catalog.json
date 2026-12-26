@@ -1378,6 +1378,20 @@
     "moves": false,
     "about": "A shelf of turned covers; the one you reach stands upright"
    },
+   "siskin": {
+    "picture": "looks/siskin.jpg",
+    "clip": "looks/siskin.mp4",
+    "kind": "cards",
+    "tags": [
+     "dark",
+     "old"
+    ],
+    "words": "tape cassette spine shelf mixtape reels retro warm",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A shelf of tapes: the chosen one slides out, with its inlay card beside it"
+   },
    "skylark": {
     "picture": "looks/skylark.jpg",
     "clip": "looks/skylark.mp4",
