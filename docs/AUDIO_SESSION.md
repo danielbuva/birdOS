@@ -243,7 +243,20 @@ PSP, DS, ports, films and books wait as before.
 `bird-chime` ([MENU](MENU.md#sounds-screensaver-and-clips)) is an ordinary Pulse client of the sound process, only
 when a person turns menu sounds on. It holds no stream while a game runs, in standby, or at rest, so it adds nothing
 to a game's sound path. Its buffer is 160 ms at most and it starts after 40 ms. Host-tested against a PulseAudio null
-sink, not yet against our module on a unit.
+sink.
+
+Music that nobody hears costs as much as music at full volume. On C with build 23, in the idle menu with the volume
+at 0 (2026-12-26, windows of 10 s):
+
+| Menu sound | Sound card | `bird-chime` | PipeWire |
+| --- | --- | --- | --- |
+| Both | Runs all the time | 94 wakes a second, 2.7% of one core | 470 wakes a second, 4% |
+| Clicks | Closes 13 s after the last press | None | None |
+| Off | Closed | Not running | None |
+
+So the music rests while the volume is 0 or muted. `bird-chime` asks the sound process once and is then told of
+each change. It keeps the stream for 8 s, so someone who only passes 0 closes nothing. While a game has the screen a
+change is only noted, and asked for once the menu is back. Clicks keep their way at any volume.
 
 With clicks on, `bird-click` opens the codec directly before the service starts, and the service waits for it in
 place of its own `aplay` job ([MENU](MENU.md#the-first-press)).

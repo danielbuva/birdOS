@@ -9,7 +9,8 @@
 /* ---- the sound process ---- */
 static pa_context_state_t line = PA_CONTEXT_CONNECTING;
 static int streams;
-static char a_stream, a_context, an_event;
+static char a_stream, a_context, an_event, an_operation;
+static pa_sink_info_cb_t question; /* about the volume */
 static bool idle_set, second_look;
 
 pa_context *pa_context_new(pa_mainloop_api *a, const char *name) { (void)a, (void)name; return (pa_context *)&a_context; }
@@ -20,6 +21,11 @@ int pa_context_connect(pa_context *c, const char *s, pa_context_flags_t f, const
 pa_context_state_t pa_context_get_state(const pa_context *c) { (void)c; return line; }
 pa_operation *pa_context_get_server_info(pa_context *c, pa_server_info_cb_t f, void *u) { (void)c, (void)f, (void)u; return NULL; }
 void pa_operation_unref(pa_operation *o) { (void)o; }
+void pa_context_set_subscribe_callback(pa_context *c, pa_context_subscribe_cb_t f, void *u) { (void)c, (void)f, (void)u; }
+pa_operation *pa_context_subscribe(pa_context *c, pa_subscription_mask_t m, pa_context_success_cb_t f, void *u) { (void)c, (void)m, (void)f, (void)u; return NULL; }
+pa_operation *pa_context_get_sink_info_by_name(pa_context *c, const char *n, pa_sink_info_cb_t f, void *u)
+{ (void)c, (void)n, (void)u; question = f; return (pa_operation *)&an_operation; }
+pa_volume_t pa_cvolume_max(const pa_cvolume *v) { return v->values[0]; }
 pa_stream *pa_stream_new(pa_context *c, const char *n, const pa_sample_spec *s, const pa_channel_map *m)
 { (void)c, (void)n, (void)s, (void)m; streams++; return (pa_stream *)&a_stream; }
 void pa_stream_set_write_callback(pa_stream *s, pa_stream_request_cb_t f, void *u) { (void)s, (void)f, (void)u; }
@@ -69,8 +75,22 @@ static void say(int from, char what)
         exit(2);
     on_datagram(&loop, NULL, menu_socket, PA_IO_EVENT_INPUT, NULL);
 }
+/* Something about the sound changed. It is asked now, or once the menu is back. */
+static bool volume_zero, volume_mute;
+static void answer(void)
+{
+    pa_sink_info info = { .mute = volume_mute, .volume = { .channels = 1, .values = { volume_zero ? 0 : PA_VOLUME_NORM / 100 } } };
+    while (question) {
+        pa_sink_info_cb_t f = question;
+        question = NULL;
+        printf("    c = step(c, .Level(%s))\n", yes(volume_zero || volume_mute));
+        f(context, &info, 0, NULL);
+        f(context, NULL, 1, NULL);
+    }
+}
 static void see(void)
 {
+    answer();
     printf("    assert c.stream == %s && c.player == %s\n", yes(stream && streams == 1), yes(player && !kill(player, 0)));
     if (streams != !!stream)
         exit(2);
@@ -101,7 +121,7 @@ static void run(int number)
     take_socket();
     see();
     for (int i = 0; i < 30; i++) {
-        switch (one_of(13)) {
+        switch (one_of(15)) {
         case 0: menu_there(true); say(out, 'h'); puts("    c = step(c, .Here)"); break;
         case 1: case 2: case 3: say(out, "msb"[one_of(3)]); puts("    c = step(c, .Press)"); break;
         case 4: say(out, 'g'); puts("    c = step(c, .Leaves)"); break;
@@ -152,6 +172,15 @@ static void run(int number)
             line = up ? PA_CONTEXT_READY : PA_CONTEXT_FAILED;
             on_context(context, NULL);
             printf("    c = step(c, .Sound%s)\n", up ? "Up" : "Gone");
+            if (!up)
+                question = NULL;
+            break;
+        case 12: case 13:
+            volume_zero = one_of(2);
+            volume_mute = !one_of(4);
+            if (!up || !music)
+                continue;
+            on_sound_changed(context, PA_SUBSCRIPTION_EVENT_SINK | PA_SUBSCRIPTION_EVENT_CHANGE, 0, NULL);
             break;
         default:
             songs = !songs;
