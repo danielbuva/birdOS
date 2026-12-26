@@ -234,8 +234,8 @@ Its times say nothing about the handheld.
 
 Behind the same setting (2026-12-25). Resting 0.2 s on a game asks for its own file after the emulator's: the menu writes the path with a
 second line, `game`, and `bird-ready ahead` reads the file if it is at most 32 MB (a bigger one is a disc, read as the game goes). Arcade sets
-(CPS1 to 3, FBNeo, HBMAME, MAME, Neo Geo) and N64 games are read up to 192 MB, here and by `bird-ready last` for the game
-played last: their cores read all of such a file before the first picture, so there is no smaller part to read. On C with build 20 a
+(CPS1 to 3, FBNeo, HBMAME, MAME, Neo Geo) and N64 games are read up to 192 MB, here and, with the setting on, by
+`bird-ready last` for the game played last (without it 32 MB, as before), while 64 MB stay free: their cores read all of such a file before the first picture, so there is no smaller part to read. On C with build 20 a
 CPS3 game showed its picture after 3.95 s from the card, 3.55 s with programs in memory and 1.03 s with its own file there too. Moving
 off the game takes the request away, so the reader stops within one block, and scrolling never rests long enough to ask. On A with build 17
 a SNES game not read before took 848 ms to its picture and 559 read ahead, N64 914 and 476 ([the table](GAME_LAUNCH.md#the-everyday-case-beside-it-a)).

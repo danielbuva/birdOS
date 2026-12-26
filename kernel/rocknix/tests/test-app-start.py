@@ -98,7 +98,8 @@ class Start(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         subprocess.run(["openssl", "genrsa", "-out", "/tmp/key", "2048"], check=True, stderr=subprocess.DEVNULL)
-        Path("/tmp/content-tuples.h").write_text('{ "x", "x", "x", "retroarch", "x", "x" },\n')
+        Path("/tmp/content-tuples.h").write_text('{ "x", "x", "x", "retroarch", "x", "x" },\n'
+                                                   '{ "Ports", "ports", "portmaster", "bash", "Ports", "Ports" },\n')
         subprocess.run([os.environ.get("CC", "clang"), "-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror",
                         "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-I/tmp",
                         f"-I{ROOT}/tools/system", '-DPART_SCREEN="/tmp/screen"', '-DAPP_PHONE="/tmp/phone"', '-DSAVE_VOLUMES="/tmp"',
@@ -127,6 +128,7 @@ class Start(unittest.TestCase):
                     "on\tafter-game\tnest\tbin/nest\n")
         cls.package("model", "row\ttools\tMODEL\nget\tsize\tSmall\ta.bin\t3\t" + "0"*64 + "\thttps://example.org/a\n"
                     "get\tsize\tBig\tb.bin\t5\t" + "0"*64 + "\thttps://example.org/b\n")
+        cls.package("vulkan", "row\ttools\tVULKAN\nuse\tvulkan\n")
         cls.package("part", "row\ttools\tPART\nneeds\tpart\tdoes-not-exist\n")
 
     @classmethod
@@ -139,6 +141,10 @@ class Start(unittest.TestCase):
         script(folder/"bin/wait", WAIT)
         script(folder/"bin/nest", f"#!/bin/bash\nexec {SCOPE} hook waiting clock\n")
         script(folder/"bin/slow", "#!/bin/bash\ntrap '' TERM\necho \"slow $*\" >>/tmp/hooks\nwhile [ -e /tmp/slow ]; do sleep 0.02; done\n")
+        if "use\tvulkan" in more:
+            (folder/"lib").mkdir()
+            for library in A.VULKAN:
+                (folder/"lib"/library).touch()
         (folder/"app.tsv").write_text(
             f"birdapp\t1\nid\t{name}\nnumber\t1\nversion\t1.0\nname\t{name.title()}\nabout\tTest\n"
             f"license\tGPL-2.0-or-later\nsource\thttps://example.org/\nstart\t{kind}\tbin/run\n{more}")
@@ -146,7 +152,7 @@ class Start(unittest.TestCase):
         A.pack(folder, "/tmp/key", out)
         cls.lines[name] = [f"app\t{name}\t1\t1.0\t{out.stat().st_size}\t{name.upper()}"] + [
             f"{key}\t{name}\t{rest}" for key, rest in (line.split("\t", 1) for line in more.splitlines())
-            if key in ("on", "opens")]
+            if key in ("on", "opens", "use")]
         shutil.rmtree(folder)
 
     def setUp(self):
@@ -229,6 +235,50 @@ class Start(unittest.TestCase):
             self.assertEqual(play("/storage/media/" + path), 75)
             self.assertFalse(OUT.exists())
         REQUEST.unlink()
+
+    def port(self):
+        """What a port sees in its environment."""
+        ports, storage = Path("/storage/roms/ports"), Path("/storage/.config")
+        for folder in (ports/"PortMaster", storage/"profile.d", storage/"system/configs"):
+            folder.mkdir(parents=True, exist_ok=True)
+        (storage/"system/configs/system.cfg").touch()
+        for mark in (ports/"PortMaster/.bird-release-complete", RUN/"ports-ready"):
+            mark.write_text("one\n")
+        script(Path("/storage/roms/ports/Test.sh"), "#!/bin/bash\nenv >/tmp/out\n")
+        REQUEST.write_text("3\n\nTest\n/storage/roms/ports/Test.sh\n")
+        p = subprocess.run([SCOPE, "run", REQUEST], capture_output=True, text=True, timeout=20)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        return dict(line.split("=", 1) for line in OUT.read_text().splitlines() if "=" in line)
+
+    def test_vulkan(self):
+        """Ports find the Vulkan add-on, and nothing changes without it."""
+        with_it = self.port()
+        home = HOMES/"vulkan"
+        added = {"LD_LIBRARY_PATH": "/run/bird/apps/vulkan-1/lib", "PANVK_CACHE_DIR": f"{home}/shaders",
+                 "VK_DRIVER_FILES": "/run/bird/apps/vulkan-1/lib/driver.json"}
+        self.assertEqual({k: with_it.get(k) for k in added}, added)
+        self.assertTrue(home.is_dir())
+        ours = [line for line in (APPS/"installed.tsv").read_text().splitlines() if "vulkan" not in line]
+        (APPS/"installed.tsv").write_text("\n".join([*ours[:-1], f"end\t{len(ours) - 2}", ""]))
+        without = self.port()
+        self.assertEqual({k: v for k, v in with_it.items() if k not in added and k != "INVOCATION_ID"},
+                         {k: v for k, v in without.items() if k != "INVOCATION_ID"})
+        self.assertFalse(added.keys() & without.keys())
+
+    def test_vulkan_of_another_app(self):
+        listed = (APPS/"installed.tsv").read_text()
+        (APPS/"installed.tsv").write_text(listed.replace("use\tvulkan\tvulkan", "use\tclock\tvulkan"))
+        self.assertNotIn("LD_LIBRARY_PATH", self.port())
+
+    def test_vulkan_damaged(self):
+        subprocess.run(["umount", "/run/bird/apps/vulkan-1"], stderr=subprocess.DEVNULL)
+        package = APPS/"vulkan-1.birdapp"
+        whole = package.read_bytes()
+        try:
+            package.write_bytes(whole[:-5])
+            self.assertNotIn("LD_LIBRARY_PATH", self.port())
+        finally:
+            package.write_bytes(whole)
 
     def test_crash(self):
         self.run_app("clock/fail", 3, "CLOCK STOPPED")

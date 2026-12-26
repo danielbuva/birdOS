@@ -362,7 +362,7 @@ class Ready(unittest.TestCase):
                 ("/storage/roms/GBC/A game.gbc\n\n/storage/roms/GB/Sub (E)/A game.gb\n\napp:clock\n", [core, game]),
                 ("/storage/roms/GB/Sub (E)/A game.gb\n\n/storage/roms/GBC/A game.gbc", [other, color]),
                 ("/storage/roms/GB/Gone.gb\n", [core]), ("/storage/roms/GB/Disc.gb\n", [core]),
-                ("/storage/roms/N64/Big.z64\n", [whole]),
+                ("/storage/roms/N64/Big.z64\n", []),
                 ("/storage/roms/PSP/Gone.iso\n", [psp]),
                 ("/storage/roms/G/x\n", []), ("/storage/roms/GB\n", [core]),
                 ("/storage/roms/GBC/A game.gbc\n\n" + "/storage/roms/GB/Sub (E)/A game.gb\n\n"*4000, [core, game]),
@@ -394,6 +394,9 @@ class Ready(unittest.TestCase):
         self.assertFalse(mark.exists())
         self.assertEqual(self.run_tool("last").returncode, 0)
         self.assertTrue(mark.exists())
+        # Then an N64 game or an arcade set played last is read whole, though it is large.
+        recent.write_text("/storage/roms/N64/Big.z64\n")
+        check("last", kiosk, whole)
         # A console somebody rests on: its lines, the kiosk's unless it is a core, and what all
         # games share, as long as the menu's wish lies there and no game starts, and only into
         # free memory.
