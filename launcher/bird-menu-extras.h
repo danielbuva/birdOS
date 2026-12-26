@@ -122,6 +122,11 @@ static volatile u8 *saver_display;
 static u32 quick_page[(RG34XX_FB_BYTES + RETURN_PAGE - 1U) / RETURN_PAGE * RETURN_PAGE / 4U]
     __attribute__((aligned(RETURN_PAGE)));
 #endif
+/* The quick panel, drawn out of sight while Menu is down and shown when it is
+ * let go (bird-quick.h). quick_screen is set while it waits: the screen itself. */
+static u32 quick_ready[(RG34XX_FB_BYTES + RETURN_PAGE - 1U) / RETURN_PAGE * RETURN_PAGE / 4U]
+    __attribute__((aligned(RETURN_PAGE)));
+static volatile u8 *quick_screen;
 static u64 saver_due_ms;
 static u32 saver_seed;
 
@@ -170,6 +175,7 @@ static __attribute__((noinline, minsize)) int start_saver(void) {
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 ||
         !storage_ready || read_setting(SETTING_SCREENSAVER) != 1U)
         return 0;
+    level_hide();
     finish_slide();
     clip_stop();
     copy_screen(saver_hold, (volatile u32 *)fb);
@@ -184,6 +190,12 @@ static __attribute__((noinline, minsize)) int start_saver(void) {
 static __attribute__((noinline, minsize)) void stop_saver(void) {
     if (!saver) return;
     saver = 0;
+    level_up = 0; /* the whole screen comes back, a bar over a panel too */
+    if (quick_screen) { /* a panel that was never shown */
+        saver_display = quick_screen;
+        quick_screen = 0;
+        discard_pages(quick_ready, sizeof(quick_ready));
+    }
     fb = saver_display;
     copy_screen((volatile u32 *)fb, saver_hold);
     framebuffer_barrier();

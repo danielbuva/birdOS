@@ -5,11 +5,11 @@ Joining Wi-Fi	WI-FI 연결 중
 B CANCEL	B 취소
 B STOP	B 중지
 Getting lists: game %d of %d	목록 받는 중: 게임 %d / %d
-Handing in %d of %d	보내는 중 %d / %d
+Sending result %d of %d	보내는 중 %d / %d
 Asking RetroAchievements	RETROACHIEVEMENTS에 묻는 중
-RetroAchievements wants you to sign in again. Nothing is lost: %zu waits on the card.	RETROACHIEVEMENTS가 다시 로그인을 요청합니다. 잃은 것은 없습니다: 카드에 %zu개가 대기 중입니다.
-RetroAchievements wants you to sign in again. Nothing is lost: %zu wait on the card.	RETROACHIEVEMENTS가 다시 로그인을 요청합니다. 잃은 것은 없습니다: 카드에 %zu개가 대기 중입니다.
-RetroAchievements didn't answer. What you earned stays on the card and goes next time.	RETROACHIEVEMENTS가 응답하지 않습니다. 얻은 업적은 카드에 남고 다음에 보냅니다.
+RetroAchievements wants you to sign in again. Nothing is lost: %zu is waiting on the card.	RETROACHIEVEMENTS가 다시 로그인을 요청합니다. 잃은 것은 없습니다: 카드에 %zu개가 대기 중입니다.
+RetroAchievements wants you to sign in again. Nothing is lost: %zu are waiting on the card.	RETROACHIEVEMENTS가 다시 로그인을 요청합니다. 잃은 것은 없습니다: 카드에 %zu개가 대기 중입니다.
+RetroAchievements didn't answer. What you earned stays on the card and is sent next time.	RETROACHIEVEMENTS가 응답하지 않습니다. 얻은 업적은 카드에 남고 다음에 보냅니다.
 NOT YET	아직
 DONE	완료
 On my phone	휴대폰으로
@@ -18,7 +18,7 @@ SIGN IN	로그인
 USER NAME	사용자 이름
 Your name on retroachievements.org	RETROACHIEVEMENTS.ORG의 이름
 PASSWORD	비밀번호
-It is sent once and never kept	한 번만 보내고 저장하지 않음
+Sent once and never saved	한 번만 보내고 저장하지 않음
 Signing in	로그인 중
 RetroAchievements didn't answer. Try again in a moment.	RETROACHIEVEMENTS가 응답하지 않습니다. 잠시 후 다시 해 보세요.
 That didn't work.	되지 않았습니다.
@@ -26,14 +26,14 @@ EARNED	획득
 This list is damaged. Update your games to get it again.	목록이 손상되었습니다. 게임을 업데이트해 다시 받으세요.
 A WHAT TO DO   B BACK	A 할 일   B 뒤로
 MY GAMES	내 게임
-No game has its list yet. Play one, then update. Or get the lists of all games at once.	목록이 있는 게임이 없습니다. 게임을 하고 업데이트하거나, 전부 한 번에 받으세요.
+No game has its list yet. Play one and update, or get the lists for all your games now.	목록이 있는 게임이 없습니다. 게임을 하고 업데이트하거나, 전부 한 번에 받으세요.
 ACHIEVEMENTS / MY GAMES	업적 / 내 게임
 A OPEN   B BACK	A 열기   B 뒤로
 ACHIEVEMENTS / WHAT COUNTS	업적 / 인정 범위
-What you earn is kept on the card, also when the power goes, and handed in the next time you are online.	얻은 업적은 카드에 남고, 전원이 꺼져도 유지되며, 다음에 접속하면 보냅니다.
-Hand in within 14 days. Later ones still count, but with the day they were handed in.	14일 안에 보내세요. 늦어도 인정되지만 보낸 날짜가 됩니다.
+What you earn is kept on the card, even if the power goes, and sent the next time you are online.	얻은 업적은 카드에 남고, 전원이 꺼져도 유지되며, 다음에 접속하면 보냅니다.
+Send them in within 14 days. Later ones still count, but they are dated the day you send them.	14일 안에 보내세요. 늦어도 인정되지만 보낸 날짜가 됩니다.
 Everything counts as casual (softcore). Hardcore, leaderboards and time played don't, because RetroAchievements can't check them without a connection.	모두 캐주얼(SOFTCORE)로 인정됩니다. 하드코어, 순위표, 플레이 시간은 연결 없이 확인할 수 없어 제외됩니다.
-A game needs its list first. Games you played last get theirs whenever you are online.	게임은 먼저 목록이 필요합니다. 최근에 한 게임은 접속할 때 받습니다.
+Each game needs its list first. Recently played games get theirs when you're online.	게임은 먼저 목록이 필요합니다. 최근에 한 게임은 접속할 때 받습니다.
 Not for DS games, arcade games in the MAME folder, and .7z files.	DS 게임, MAME 폴더의 아케이드, .7Z 파일은 제외됩니다.
 B BACK	B 뒤로
 Sign in	로그인
@@ -46,23 +46,23 @@ Sign in again	다시 로그인
 Earn RetroAchievements while you play, also without Wi-Fi.	게임하며 RETROACHIEVEMENTS를 얻으세요. WI-FI 없이도 됩니다.
 A OPEN   B LEAVE	A 열기   B 나가기
 Get lists for all games?	모든 게임 목록을 받을까요?
-It reads each game once, which takes a while for big discs. You can stop at any time and go on later.	게임을 하나씩 읽습니다. 큰 디스크는 오래 걸립니다. 언제든 멈추고 나중에 이어 할 수 있습니다.
+This reads each game once, which is slow for big discs. You can stop any time and finish later.	게임을 하나씩 읽습니다. 큰 디스크는 오래 걸립니다. 언제든 멈추고 나중에 이어 할 수 있습니다.
 GET THEM	받기
 NOT NOW	나중에
 Sign out?	로그아웃할까요?
-Games stop collecting. What waits stays on the card and goes when you sign in again.	업적 수집이 멈춥니다. 대기 중인 것은 카드에 남고 다시 로그인하면 보냅니다.
+Games will stop earning. What you have stays on the card and is sent when you sign in again.	업적 수집이 멈춥니다. 대기 중인 것은 카드에 남고 다시 로그인하면 보냅니다.
 SIGN OUT	로그아웃
 STAY	그대로
 Signing out	로그아웃 중
-THE BATTERY CAN NOT BE READ	배터리를 읽을 수 없음
+CAN'T READ THE BATTERY	배터리를 읽을 수 없음
  ON THE CABLE	 케이블 연결됨
 NOW	지금
 LEFT IF YOU PLAY	게임 시 남은 시간
 LEFT IN THE MENU AND APPS	메뉴와 앱에서 남은 시간
 %d%% IN %ld H	%d%% / %ld시간
-NOT ENOUGH USE YET	아직 사용량이 부족함
-LOST WHILE ASLEEP	절전 중 소모
-ESTIMATES FROM HOW FAST THE PERCENT FELL LATELY. THIS HANDHELD CAN NOT MEASURE ITS CURRENT.	최근 줄어든 속도로 추정합니다. 이 기기는 전류를 잴 수 없습니다.
+NOT USED ENOUGH YET	아직 사용량이 부족함
+USED WHILE ASLEEP	절전 중 소모
+ESTIMATED FROM HOW FAST THE BATTERY DRAINED RECENTLY. THIS HANDHELD CAN'T MEASURE ITS POWER USE.	최근 줄어든 속도로 추정합니다. 이 기기는 전류를 잴 수 없습니다.
 24 H AGO	24시간 전
 NOTHING RECORDED YET	아직 기록 없음
 BATTERY	배터리
@@ -70,14 +70,14 @@ THE LAST DAY	최근 하루
 A FULL CHARGE LASTS	완충 시 사용 시간
 A GAME APPEARS AFTER IT HAS USED 5% OF THE BATTERY	배터리를 5% 쓴 게임부터 표시됩니다
 L1 R1 PAGES   B BACK	L1 R1 페이지   B 뒤로
-SCREEN COLOURS	화면 색상
-THIS SCREEN DOES NOT TAKE COLOUR SETTINGS	이 화면은 색상 설정을 지원하지 않음
-A CHANGE   Y USUAL   B BACK	A 변경   Y 기본   B 뒤로
+SCREEN COLORS	화면 색상
+THIS SCREEN CAN'T CHANGE ITS COLORS	이 화면은 색상 설정을 지원하지 않음
+A CHANGE   Y RESET   B BACK	A 변경   Y 기본   B 뒤로
 SETTING NOT SAVED	저장되지 않음
 NIGHT LIGHT	야간 조명
 NIGHT HOURS	야간 시간
-COLOURS	색상
-COLOUR BLIND	색각 보정
+COLORS	색상
+COLOR BLIND	색각 보정
 EXTRA DIM	더 어둡게
 OFF	끔
 LOW	약
@@ -88,7 +88,7 @@ ALWAYS	항상
 NORMAL	보통
 VIVID	선명
 SOFT	부드럽게
-GREY	회색
+GRAY	회색
 AMBER	호박색
 GREEN	녹색
 RED WEAK	적색약
@@ -113,14 +113,14 @@ CAN'T OPEN THIS PAGE	페이지를 열 수 없음
 NOT SAFE TO OPEN	안전하지 않아 열 수 없음
 THIS LINK NEEDS ANOTHER PROGRAM	이 링크는 다른 프로그램이 필요함
 NOT POSSIBLE HERE	여기서는 할 수 없음
-The browser can't see the files on your card, so it can't send one.	브라우저는 카드의 파일을 볼 수 없어 보낼 수 없습니다.
+The browser can't see the files on your card, so it can't upload one.	브라우저는 카드의 파일을 볼 수 없어 보낼 수 없습니다.
 SAVED: %s	저장됨: %s
 NOT SAVED: %s	저장 안 됨: %s
 There is not enough room on the card.	카드 공간이 부족합니다.
 DOWNLOADING %s	%s 다운로드 중
-The card could not store it.	카드에 저장하지 못했습니다.
+Couldn't save it to the card.	카드에 저장하지 못했습니다.
 You stopped it.	중지했습니다.
-The connection broke off.	연결이 끊겼습니다.
+The connection was lost.	연결이 끊겼습니다.
 NOW: 	현재: 
 FOR EXAMPLE  ITCH.IO  OR  SNAKE GAME	예  ITCH.IO  또는  SNAKE GAME
 ADDRESS OR SEARCH	주소 또는 검색
@@ -138,7 +138,7 @@ Jump to the next link or field	다음 링크나 입력칸으로
 LEFT STICK	왼쪽 스틱
 Move the pointer	포인터 이동
 RIGHT STICK	오른쪽 스틱
-Press what has the ring	테두리 친 것 누르기
+Select what's highlighted	테두리 친 것 누르기
 Back, or stop loading	뒤로, 불러오기 중지
 Type an address or search	주소나 검색어 입력
 Your pages	내 페이지
@@ -146,7 +146,7 @@ Text smaller, bigger	글자 작게, 크게
 A page up, down	페이지 위, 아래
 BUTTONS	버튼
 STOP THE DOWNLOAD?	다운로드를 중지할까요?
-A download is still running. Leaving ends it.	다운로드 중입니다. 나가면 중단됩니다.
+A download is still running. If you leave, it stops.	다운로드 중입니다. 나가면 중단됩니다.
 LEAVE	나가기
 YOUR PAGES	내 페이지
 REMOVE FROM YOUR PAGES	내 페이지에서 삭제
@@ -160,7 +160,7 @@ ON	켬
 SCRIPTS	스크립트
 STAY SIGNED IN	로그인 유지
 LEAVE THE BROWSER	브라우저 나가기
-OFF: EVERYTHING IS FORGOTTEN WHEN YOU LEAVE	끔: 나가면 모두 잊습니다
+OFF: SIGNS YOU OUT WHEN YOU LEAVE	끔: 나가면 모두 잊습니다
 FASTER PAGES, FEWER TRACKERS	더 빠른 페이지, 적은 추적기
 OFF: LIGHTER, BUT MANY SITES NEED THEM	끔: 가볍지만 많은 사이트에 필요함
 A OPEN   B BACK TO THE PAGE	A 열기   B 페이지로
@@ -169,7 +169,7 @@ The browser forgets all sign-ins and starts again.	모든 로그인을 잊고 �
 FORGET	잊기
 KEEP THEM	유지
 STAY SIGNED IN?	로그인을 유지할까요?
-Sites can then recognise you, and whoever has this handheld is signed in too. The browser starts again.	사이트가 당신을 기억하고, 이 기기를 가진 사람도 로그인됩니다. 브라우저가 다시 시작합니다.
+Sites can then recognize you, and whoever has this handheld is signed in too. The browser starts again.	사이트가 당신을 기억하고, 이 기기를 가진 사람도 로그인됩니다. 브라우저가 다시 시작합니다.
 YES	예
 NO	아니요
 BACK TO %s	%s(으)로 돌아가기
@@ -190,7 +190,7 @@ CANCEL	취소
 LEAVE THIS PAGE?	페이지를 나갈까요?
 What you typed there may be lost.	입력한 내용이 사라질 수 있습니다.
 THIS PAGE STOPPED	페이지가 멈췄습니다
-It needed more memory than there is, or made a mistake. Everything else is fine.	메모리가 부족했거나 오류가 났습니다. 다른 것은 괜찮습니다.
+It ran out of memory or crashed. Everything else is fine.	메모리가 부족했거나 오류가 났습니다. 다른 것은 괜찮습니다.
 TEXT %d%%	글자 %d%%
 STOPPED	중지됨
 STARTING...	시작 중...
@@ -222,10 +222,10 @@ OCTOBER	10월
 NOVEMBER	11월
 DECEMBER	12월
 NOT SAVED	저장 안 됨
-The card could not be written. Alarms and timers will not survive leaving.	카드에 쓰지 못했습니다. 나가면 알람과 타이머가 사라집니다.
+Couldn't write to the card. Alarms and timers will be lost when you leave.	카드에 쓰지 못했습니다. 나가면 알람과 타이머가 사라집니다.
 A SAVE   B CANCEL   ARROWS CHANGE	A 저장   B 취소   방향키 변경
 AT %s	%s에
-A STOP   X AGAIN IN 9 MINUTES	A 중지   X 9분 뒤 다시
+A STOP   X SNOOZE 9 MINUTES	A 중지   X 9분 뒤 다시
 A STOP	A 중지
 DATE	날짜
 YEAR, MONTH, DAY	년, 월, 일
@@ -233,8 +233,7 @@ TIME	시간
 HOURS FROM 00 TO 23	시는 00부터 23까지
 NO SUCH DAY	없는 날짜
 That month is shorter. Nothing was changed.	그 달은 더 짧습니다. 바뀌지 않았습니다.
-NOT KEPT	유지 안 됨
-The clock chip did not take the time. It may be wrong after a restart.	시계 칩이 시간을 받지 않았습니다. 다시 켜면 틀릴 수 있습니다.
+The clock didn't save the time. It may be wrong after a restart.	시계 칩이 시간을 받지 않았습니다. 다시 켜면 틀릴 수 있습니다.
 WHERE ARE YOU?	어디에 있나요?
 A CITY WITH YOUR TIME	같은 시간대의 도시
 SOUND: BELL	소리: 종
@@ -264,34 +263,34 @@ WEEKDAYS	평일
 WEEKEND	주말
 A SAVE   B CANCEL   Y DELETE	A 저장   B 취소   Y 삭제
 RINGS ON THE GREEN DAYS	초록색 요일에 울림
-RINGS ONCE. GO RIGHT FOR DAYS	한 번만 울림. 오른쪽: 요일
-UP AND DOWN TURN A DAY ON AND OFF	위아래로 요일을 켜고 끔
+RINGS ONCE. PRESS RIGHT TO PICK DAYS	한 번만 울림. 오른쪽: 요일
+UP OR DOWN TURNS A DAY ON OR OFF	위아래로 요일을 켜고 끔
 DELETE	삭제
 Delete this alarm?	이 알람을 삭제할까요?
-RINGS WITH THE LID CLOSED, NOT WHEN SWITCHED OFF	덮어도 울리고, 전원 끄면 안 울림
+RINGS WITH THE LID CLOSED, BUT NOT WHEN OFF	덮어도 울리고, 전원 끄면 안 울림
 A NEW   L1 R1 CLOCK, TIMER   B BACK	A 새로   L1 R1 시계, 타이머   B 뒤로
 A ON, OFF   X CHANGE   B BACK	A 켬, 끔   X 변경   B 뒤로
 HOURS, MINUTES, SECONDS	시, 분, 초
 A START   ARROWS CHANGE   B BACK	A 시작   방향키 변경   B 뒤로
 A PAUSE   X 1 MORE MINUTE   Y END   B BACK	A 일시정지   X 1분 추가   Y 끝   B 뒤로
-A GO ON   X 1 MORE MINUTE   Y END   B BACK	A 계속   X 1분 추가   Y 끝   B 뒤로
+A RESUME   X 1 MORE MINUTE   Y END   B BACK	A 계속   X 1분 추가   Y 끝   B 뒤로
 RINGS %s	%s에 울림
-GO AND PLAY. IT RINGS IN A GAME TOO	게임하세요. 게임 중에도 울립니다
+GO PLAY. IT RINGS DURING GAMES TOO	게임하세요. 게임 중에도 울립니다
 PAUSED	일시정지됨
 LAP %d	랩 %d
-A STOP   X LAP   B BACK, IT RUNS ON	A 중지   X 랩   B 뒤로, 계속 측정
-A GO ON   Y RESET   B BACK	A 계속   Y 초기화   B 뒤로
+A STOP   X LAP   B BACK, KEEPS RUNNING	A 중지   X 랩   B 뒤로, 계속 측정
+A RESUME   Y RESET   B BACK	A 계속   Y 초기화   B 뒤로
 A START   B BACK	A 시작   B 뒤로
 CALENDAR	달력
 ARROWS MOVE   A TODAY   Y WEEK   B BACK	방향키 이동   A 오늘   Y 주간   B 뒤로
 TIMER DONE. A VOLUME KEY STOPS IT	타이머 종료. 음량 버튼으로 중지
-ALARM %s. VOLUME DOWN STOPS, UP GIVES 9 MINUTES	알람 %s. 음량 낮춤 중지, 높임 9분 뒤
-AGAIN IN 9 MINUTES	9분 뒤 다시
+ALARM %s. VOL DOWN: STOP, VOL UP: SNOOZE	알람 %s. 음량 낮춤 중지, 높임 9분 뒤
+SNOOZED FOR 9 MINUTES	9분 뒤 다시
 FILE SHARING	파일 공유
 The card is full.	카드가 가득 찼습니다.
 Connected. Choose files on your phone or computer.	연결됨. 휴대폰이나 PC에서 파일을 고르세요.
 FIVE WRONG CODES	잘못된 코드 5회
-Somebody typed five wrong codes, so the door is shut.	코드를 다섯 번 틀려 문을 닫았습니다.
+Turned off after five wrong codes.	코드를 다섯 번 틀려 꺼졌습니다.
 NEW CODE	새 코드
 Another program is still changing files. Try again in a moment.	다른 프로그램이 파일을 바꾸는 중입니다. 잠시 후 다시 해 보세요.
 The page couldn't start.	페이지를 시작하지 못했습니다.
@@ -300,12 +299,12 @@ Looking for Wi-Fi again...	WI-FI 다시 찾는 중...
 Connecting to Wi-Fi...	WI-FI 연결 중...
 B DONE	B 완료
 STILL SENDING	아직 보내는 중
-A file is on its way. Stop it?	파일을 받는 중입니다. 중지할까요?
+A file is still transferring. Stop it?	파일을 받는 중입니다. 중지할까요?
 Turning Wi-Fi off...	WI-FI 끄는 중...
 Not enough space	공간이 부족함
-The card didn't take it	카드가 받지 않음
-START puts %d item here, SELECT forgets it	START %d개를 여기에 놓기, SELECT 취소
-START puts %d items here, SELECT forgets them	START %d개를 여기에 놓기, SELECT 취소
+Couldn't write to the card	카드가 받지 않음
+START: put %d item here   SELECT: cancel	START: %d개 여기에 놓기   SELECT: 취소
+START: put %d items here   SELECT: cancel	START: %d개 여기에 놓기   SELECT: 취소
 Nothing here yet	아직 아무것도 없음
 FILES	파일
 A OPEN   X MORE   Y MARK   B BACK	A 열기   X 더보기   Y 표시   B 뒤로
@@ -323,9 +322,8 @@ NEW FOLDER	새 폴더
 DELETE?	삭제할까요?
 DELETING	삭제 중
 USE THIS SAVE AGAIN?	이 세이브를 다시 쓸까요?
-The one in place now stays as another old save.	지금 세이브는 다른 옛 세이브로 남습니다.
+Your current save is kept as an older save.	지금 세이브는 다른 옛 세이브로 남습니다.
 USE IT	사용
-LEAVE IT	그대로
 SAVE	저장
 PUT IN ITS PLACE	제자리에 넣기
 GOODBYE	안녕
@@ -337,17 +335,16 @@ This card has no Wi-Fi	이 카드에는 WI-FI가 없음
 Couldn't join Wi-Fi	WI-FI에 연결하지 못함
 Downloading...	다운로드 중...
 The download didn't work	다운로드 실패
-The file isn't the one listed	목록의 파일과 다름
+The download doesn't match. Try again	목록의 파일과 다름. 다시 시도
 Couldn't unpack it. Is the card full?	압축 해제 실패. 카드가 가득 찼나요?
-Couldn't write to the card	카드에 쓸 수 없음
 ON CARD	카드에 있음
 A GET   X GET ALL   B BACK	A 받기   X 모두 받기   B 뒤로
-It is on your card	카드에 있습니다
-Saved. It is in Play	저장됨. 게임에 있습니다
+Already on your card	카드에 있습니다
+Saved. Find it in Play	저장됨. 게임에 있습니다
 GET ALL	모두 받기
 Download every game of this system?	이 기종의 모든 게임을 받을까요?
 The list of games is missing.	게임 목록이 없습니다.
-Homebrew its authors let anyone share	제작자가 공유를 허락한 자작 게임
+Free games their makers let anyone share	제작자가 공유를 허락한 자작 게임
 A OPEN   B EXIT	A 열기   B 종료
 Jump to	이동
 This file can't be read.	파일을 읽을 수 없습니다.
@@ -361,9 +358,8 @@ A OK	A 확인
 SPACE	띄어쓰기
 A TYPE  B DELETE  Y PAGE  X HIDE  START DONE	A 입력  B 지움  Y 전환  X 숨김  START 완료
 A TYPE  B DELETE  Y PAGE  X SPACE  START DONE	A 입력  B 지움  Y 전환  X 공백  START 완료
-THERE IS NO ROOM FOR MORE	더 넣을 자리가 없음
-L1 AND R1 MOVE IN THE TEXT	L1, R1로 글 안에서 이동
-B GOES BACK	B 뒤로
+NO ROOM FOR MORE	더 넣을 자리가 없음
+L1 R1 MOVE THE CURSOR	L1, R1로 글 안에서 이동
 SHARP	선명
 LIGHT	가볍게
 BY LETTER	글자 기준
@@ -372,15 +368,15 @@ RACING	레이싱
 Couldn't join Wi-Fi. X tries again	WI-FI 연결 실패. X 다시 시도
 This system has no Wi-Fi	이 기기에는 WI-FI가 없음
 The PC doesn't answer. Is it awake, and is Sunshine running?	PC가 응답하지 않습니다. 켜져 있고 SUNSHINE이 실행 중인가요?
-The PC no longer has this one. The list is being read again.	PC에 더 이상 없습니다. 목록을 다시 읽습니다.
+That game isn't on the PC any more. Reloading the list.	PC에 더 이상 없습니다. 목록을 다시 읽습니다.
 The PC couldn't start it. Look at the PC's own screen: it may ask something.	PC가 시작하지 못했습니다. PC 화면에 확인 창이 있는지 보세요.
 The PC answered, but the stream didn't come through. Allow Sunshine in the PC's firewall.	PC는 응답했지만 화면이 오지 않았습니다. PC 방화벽에서 SUNSHINE을 허용하세요.
 No picture arrived. Allow Sunshine in the PC's firewall.	화면이 오지 않았습니다. PC 방화벽에서 SUNSHINE을 허용하세요.
 The PC refuses to show protected content.	PC가 보호된 콘텐츠 표시를 거부합니다.
-The connection broke off. A on the game continues where it was.	연결이 끊겼습니다. 게임에서 A를 누르면 이어집니다.
+The connection was lost. Press A on the game to resume.	연결이 끊겼습니다. 게임에서 A를 누르면 이어집니다.
 PAIR	페어링
 On the PC, open Sunshine from the tray icon, or this page in a browser:	PC에서 트레이 아이콘으로 SUNSHINE을 열거나, 브라우저에서 이 페이지를 여세요:
-Your browser warns once, because the page is your PC's own. Then pick this handheld and type:	브라우저가 한 번 경고합니다. 내 PC의 페이지이기 때문입니다. 이 기기를 고르고 입력:
+Your browser will warn you once, which is normal for your own PC. Then pick this handheld and type:	브라우저가 한 번 경고합니다. 내 PC의 페이지이기 때문입니다. 이 기기를 고르고 입력:
 Or do it on your phone	또는 휴대폰에서
 Waiting for the code...	코드 기다리는 중...
 NOT PAIRED	페어링 안 됨
@@ -396,7 +392,7 @@ Starting the stream...	스트림 시작 중...
 The stream didn't start.	스트림이 시작되지 않았습니다.
 STREAM ENDED	스트림 종료
 Closing it on the PC...	PC에서 닫는 중...
-Asleep? A wakes it	절전 중? A로 깨우기
+Asleep? Press A to wake it	절전 중? A로 깨우기
 Reading its games...	게임 읽는 중...
 A PLAY   X CLOSE THE GAME   B BACK	A 플레이   X 게임 닫기   B 뒤로
 A PLAY   B BACK	A 플레이   B 뒤로
@@ -431,14 +427,14 @@ THE PC IS SLOW TO SEND ITS PICTURE	PC의 화면 전송이 느림
 TOO MUCH FOR THE HANDHELD. TRY A LIGHTER PICTURE	기기에 버겁습니다. 가벼운 화질로 하세요
 NOTES	메모
 Couldn't save the note. Is the card full?	메모 저장 실패. 카드가 가득 찼나요?
-This game's note file holds more than this screen can keep, so it is only shown.	이 게임의 메모가 너무 커서 보기만 됩니다.
+This game's notes are too long to edit here, so you can only read them.	이 게임의 메모가 너무 커서 보기만 됩니다.
 Couldn't make the page for the phone.	휴대폰용 페이지를 만들지 못했습니다.
 Couldn't start the page for the phone.	휴대폰용 페이지를 시작하지 못했습니다.
 NOTE FROM PHONE	휴대폰에서 온 메모
 Scan this with your phone.	휴대폰으로 스캔하세요.
 Your phone is there. Write the note on it.	휴대폰이 연결됨. 거기에 메모를 쓰세요.
 What you type is encrypted with this code.	입력한 내용은 이 코드로 암호화됩니다.
-No note came.	메모가 오지 않았습니다.
+No note arrived.	메모가 오지 않았습니다.
 SEND FROM YOUR PHONE	휴대폰에서 보내기
 WRITE A NOTE	메모 쓰기
 No notes. The menu is locked.	메모가 없습니다. 메뉴가 잠겨 있습니다.
@@ -453,34 +449,36 @@ NEW NOTE	새 메모
 HACK	개조판
 TRANSLATION	번역
 TRANSLATIONS AND HACKS	번역과 개조판
+Checking your games	게임 살펴보는 중
 Looking at your games	게임 살펴보는 중
 NOT MADE	안 만듦
 WAITING	대기 중
-It is being made. It waits while a game runs or this screen is open.	만드는 중. 게임 중이거나 이 화면이 열려 있으면 기다립니다.
+It's being made. It pauses while a game runs or this screen is open.	만드는 중. 게임 중이거나 이 화면이 열려 있으면 기다립니다.
 STOP IT	중지
 BACK	뒤로
 MAKE IT	만들기
 MADE	만들어짐
 MADE FROM A PATCH	패치로 만듦
-Get the patch there. Put it next to the game with the game's name, and it is added by itself.	거기서 패치를 받아 게임과 같은 이름으로 옆에 두면 자동으로 추가됩니다.
-Looking at your game	게임 살펴보는 중
+Get the patch there. Put it next to the game, give it the same name, and it's added for you.	거기서 패치를 받아 게임과 같은 이름으로 옆에 두면 자동으로 추가됩니다.
+Checking your game	게임 살펴보는 중
 There is no list on this card yet. Start Patches from the menu once.	카드에 목록이 없습니다. 메뉴에서 PATCHES를 한 번 여세요.
-None is known for this version of the game.	이 버전에 알려진 것이 없습니다.
-None is known for your games.	가진 게임에 알려진 것이 없습니다.
+No patches found for this version of the game.	이 버전에 알려진 것이 없습니다.
+No patches found for your games.	가진 게임에 알려진 것이 없습니다.
 Looked up on the handheld. Nothing is sent.	기기에서 찾습니다. 아무것도 보내지 않습니다.
 TOO BIG TO OPEN	너무 커서 열 수 없음
-THIS KIND CAN'T BE SHOWN	표시할 수 없는 형식
+CAN'T SHOW THIS KIND OF FILE	표시할 수 없는 형식
 DAMAGED FILE	손상된 파일
 %d OF %d	%d / %d
-A LOOK   L1 R1 PAGE   START ALL IN TURN   B FOLDERS	A 보기   L1 R1 페이지   START 차례로   B 폴더
-A LOOK   L1 R1 PAGE   START ALL IN TURN   B BACK	A 보기   L1 R1 페이지   START 차례로   B 뒤로
+A VIEW   L1 R1 PAGE   START SLIDESHOW   B FOLDERS	A 보기   L1 R1 페이지   START 차례로   B 폴더
+A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK	A 보기   L1 R1 페이지   START 차례로   B 뒤로
 %d OF %d%s	%d / %d%s
   OPENING	  여는 중
-A CLOSER  ARROWS MOVE  Y TURN  X HIDE THIS  B WHOLE PICTURE	A 확대  방향키 이동  Y 회전  X 숨김  B 전체
-A CLOSER  ARROWS NEXT  Y TURN  X HIDE THIS  B BACK	A 확대  방향키 다음  Y 회전  X 숨김  B 뒤로
+A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT	A 확대  방향키 이동  Y 회전  X 숨김  B 전체
+A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK	A 확대  방향키 다음  Y 회전  X 숨김  B 뒤로
 START PICTURE	시작 그림
 SHOW THIS WHEN THE HANDHELD STARTS?	켤 때 이 그림을 보일까요?
 NOW CHOOSE IT AT MANAGE > APPEARANCE > START PICTURE	관리 > 화면 꾸미기 > 시작 그림에서 고르세요
+COULDN'T SAVE IT	저장하지 못함
 IT COULD NOT BE SAVED	저장하지 못함
 PHOTOS	사진
 No pictures yet.	아직 사진이 없습니다.
@@ -493,9 +491,9 @@ EFFECT	효과
 ONE GAME	게임 하나
 BLACK AROUND THE PICTURE	화면 주위를 검게
 SLATE	슬레이트
-A DARK GREY FRAME	짙은 회색 테두리
+A DARK GRAY FRAME	짙은 회색 테두리
 SHELL	케이스
-A FRAME IN THE MACHINE'S COLOUR	기기 색 테두리
+A FRAME IN THE MACHINE'S COLOR	기기 색 테두리
 GLOW	발광
 A SOFT LIGHT AROUND THE PICTURE	화면 주위의 부드러운 빛
 THE PICTURE AS IT IS	있는 그대로
@@ -504,20 +502,20 @@ DARK LINES. USES WHOLE STEPS	어두운 선. 정수 배율 사용
 LCD GRID	LCD 격자
 A HANDHELD'S SCREEN. USES WHOLE STEPS	휴대기 화면. 정수 배율 사용
 ORIGINAL	원본
-AS THE SYSTEM SHOWED IT	원래 기기처럼
+THE CONSOLE'S ORIGINAL SHAPE	원래 기기처럼
 FILL	채우기
-STRETCHED OVER THE WHOLE SCREEN	화면 전체로 늘림
+STRETCHED TO FILL THE SCREEN	화면 전체로 늘림
 SQUARE	정사각 픽셀
 EVERY PIXEL AS WIDE AS IT IS HIGH	모든 픽셀의 가로세로가 같음
 AS LARGE AS THE SCREEN ALLOWS	화면이 허락하는 최대 크기
 ALL PIXELS THE SAME SIZE, OFTEN WITH A BORDER	픽셀 크기 균일, 테두리가 생길 수 있음
 SHARP PIXELS	선명한 픽셀
 SMOOTHED PIXELS	매끈한 픽셀
-AS ALL	전체와 같게
-AS SYSTEM	기종과 같게
-THE CARD COULD NOT BE WRITTEN	카드에 쓸 수 없음
-WHAT ALL SYSTEMS SAY	모든 기종의 설정
-WHAT THE SYSTEM SAYS	기종의 설정
+SAME AS ALL	전체와 같게
+SAME AS SYSTEM	기종과 같게
+COULDN'T WRITE TO THE CARD	카드에 쓸 수 없음
+USE THE ALL SYSTEMS SETTING	모든 기종의 설정
+USE THE SYSTEM'S SETTING	기종의 설정
 ALL SYSTEMS	모든 기종
 NO EFFECT	효과 없음
 NO FRAME	테두리 없음
@@ -565,7 +563,7 @@ MY	나의
 SO FAR	지금까지
 GAMES	게임
 DAYS	일
-MOSTLY %s.  %d NEW.  LONGEST RUN OF DAYS: %d.	주로 %s.  새 게임 %d개.  최장 연속 %d일.
+MOSTLY %s.  %d NEW.  LONGEST STREAK: %d DAYS.	주로 %s.  새 게임 %d개.  최장 연속 %d일.
 PLAYTIME / GAMES	플레이 시간 / 게임
 PLAYTIME / SYSTEMS	플레이 시간 / 기종
 PLAYTIME / HISTORY	플레이 시간 / 기록
@@ -585,8 +583,8 @@ A DETAILS   X PERIOD   L1 R1 VIEW   B BACK	A 자세히   X 기간   L1 R1 보기
 X PERIOD   L1 R1 VIEW   B BACK	X 기간   L1 R1 보기   B 뒤로
 A OPEN   X DAY WEEK MONTH   L1 R1 VIEW   B BACK	A 열기   X 일 주 월   L1 R1 보기   B 뒤로
 SAVED	저장됨
-IT IS IN PHOTOS, IN MY YEAR. FILE SHARING CAN SEND IT ON.	사진의 나의 한 해에 있습니다. 파일 공유로 보낼 수 있습니다.
-THE CARD COULD NOT TAKE IT.	카드에 담지 못했습니다.
+FIND IT IN PHOTOS, UNDER MY YEAR. FILE SHARING CAN SEND IT.	사진의 나의 한 해에 있습니다. 파일 공유로 보낼 수 있습니다.
+COULDN'T WRITE TO THE CARD.	카드에 담지 못했습니다.
 SCREEN TIME A DAY	하루 화면 시간
 BEDTIME	취침 시간
 UNTIL	까지
@@ -594,20 +592,20 @@ AT THE LIMIT	한도가 되면
 CODE	코드
 USED TODAY	오늘 사용
 SLEEP	절전
-TELL ME	알림
+JUST TELL ME	알림
 SET	설정됨
 SCREEN LIMITS	화면 제한
-A GAME IS NEVER CLOSED. NO SAVE IS TOUCHED.	게임은 절대 닫지 않고, 세이브는 건드리지 않습니다.
+GAMES ARE NEVER CLOSED AND SAVES ARE NEVER TOUCHED.	게임은 절대 닫지 않고, 세이브는 건드리지 않습니다.
 LEFT RIGHT CHANGE   B BACK	좌우 변경   B 뒤로
 ENTER CODE	코드 입력
 NEW CODE AGAIN	새 코드 다시 입력
-NOT THE SAME	일치하지 않음
+CODES DON'T MATCH	일치하지 않음
 NO CODE WAS SET.	설정된 코드가 없습니다.
 PLAYTIME	플레이 시간
-This station's address doesn't work	이 방송의 주소가 작동하지 않음
-Couldn't load. A tries again	불러오기 실패. A 다시
+This station isn't working	이 방송의 주소가 작동하지 않음
+Couldn't load. Press A to try again	불러오기 실패. A 다시
 Loading...	불러오는 중...
-Press Y on a station to keep it here	방송에서 Y를 누르면 여기에 보관
+Press Y on a station to add it here	방송에서 Y를 누르면 여기에 보관
 A PLAY   X STOP   Y FAVORITE   L1 R1 NEXT   B BACK	A 재생   X 정지   Y 즐겨찾기   L1 R1 다음   B 뒤로
 No stations found	방송을 찾지 못함
 Couldn't save the favorite	즐겨찾기 저장 실패
@@ -632,7 +630,7 @@ Password, new each time	비밀번호는 매번 새로 생성
 First time, your computer should show	처음에는 PC에 이것이 보여야 함
 Someone is	누군가
 Several are	여러 명이
-Waiting. Off when you leave.	대기 중. 나가면 꺼집니다.
+Waiting. Turns off when you leave.	대기 중. 나가면 꺼집니다.
 B TURN OFF	B 끄기
 THIS WI-FI HAS NO PASSWORD	이 WI-FI는 비밀번호가 없음
 Anyone nearby can join it and try to get in. Turn remote access on anyway?	근처의 누구나 접속해 침입을 시도할 수 있습니다. 그래도 켤까요?
@@ -643,7 +641,7 @@ TURN OFF	끄기
 The handheld went to sleep, so it was turned off.	기기가 절전에 들어가 꺼졌습니다.
 The handheld is locked, so it was turned off.	기기가 잠겨 꺼졌습니다.
 The Wi-Fi network changed or was lost, so it was turned off.	WI-FI가 바뀌거나 끊겨 꺼졌습니다.
-Somebody typed five wrong passwords, so the door is shut.	비밀번호를 다섯 번 틀려 문을 닫았습니다.
+Turned off after five wrong passwords.	비밀번호를 다섯 번 틀려 꺼졌습니다.
 Nobody was connected for half an hour, so it was turned off.	30분간 접속이 없어 꺼졌습니다.
 Remote access couldn't start or stopped.	원격 접속이 시작되지 않았거나 멈췄습니다.
 Not available while the handheld is locked.	잠겨 있는 동안은 쓸 수 없습니다.
@@ -724,7 +722,7 @@ A ENTER  B ESC  Y CTRL+C  X LIST  SELECT KEYS  MENU LEAVE	A 엔터  B ESC  Y CTR
 BIG LETTERS	큰 글자
 SMALL LETTERS	작은 글자
 PUT ON THE COMMAND LINE	명령줄에 넣기
-A program is still running. Leaving ends it.	프로그램이 아직 실행 중입니다. 나가면 종료됩니다.
+A program is still running. If you leave, it stops.	프로그램이 아직 실행 중입니다. 나가면 종료됩니다.
 THE WHOLE SYSTEM	시스템 전체
 Commands here can change and delete anything on the card, also games and saves.	여기의 명령은 게임과 세이브를 포함해 카드의 모든 것을 바꾸고 지울 수 있습니다.
 POWER	전원
@@ -747,14 +745,13 @@ REPORT SAVED	보고서 저장됨
 ON THE BIRD-DATA DRIVE AS	BIRD-DATA 드라이브에 저장 이름
 NO GAME OR NETWORK NAMES IN IT	게임과 네트워크 이름은 없음
 REPORT NOT SAVED	보고서 저장 실패
-THE CARD COULD NOT TAKE IT	카드에 담지 못함
 CHECK THAT BIRD-DATA HAS SPACE	BIRD-DATA 공간을 확인하세요
 A OR B BACK	A 또는 B 뒤로
 COULD NOT START	시작하지 못함
 ITS FILE ON THE CARD IS DAMAGED	카드의 파일이 손상됨
 REPAIR IT WITH AN UPDATE	업데이트로 고치세요
 NOT ON THIS CARD	이 카드에 없음
-THIS CARD WAS MADE WITHOUT IT	이 카드는 그것 없이 만들어짐
+IT WASN'T ADDED TO THIS CARD	이 카드는 그것 없이 만들어짐
 ADD IT WITH AN UPDATE	업데이트로 추가하세요
 A NEXT PAGE   B BACK	A 다음 페이지   B 뒤로
 CHARGE LIMIT	충전 상한
@@ -763,11 +760,11 @@ A OR LEFT/RIGHT TO CHANGE   B BACK	A 또는 좌우 변경   B 뒤로
 TOOLS / BATTERY	도구 / 배터리
 LIMIT APPLIES WHEN PASSTHROUGH IS OFF	직접 공급이 꺼져야 상한 적용
 BATTERY SERVICE UNAVAILABLE	배터리 기능 사용 불가
-RUN ON USB WITH CHARGING PAUSED	USB로 작동, 충전 중지
+RUN ON USB POWER WITHOUT CHARGING	USB로 작동, 충전 중지
 ADJUST IN 5% STEPS	5% 단위 조절
 SAVING SETTINGS	설정 저장 중
 SETTINGS SAVED	설정 저장됨
-SETTINGS SAVE FAILED	설정 저장 실패
+COULDN'T SAVE THE SETTINGS	설정 저장 실패
 BATTERY SETTINGS READY	배터리 설정 준비됨
 OPEN	개방
 THIS ONE NEEDS A SIGN-IN THIS CAN'T DO YET	로그인이 필요한 망은 아직 안 됨
@@ -814,34 +811,34 @@ A FORGET   B KEEP	A 잊기   B 유지
 THAT'S THE LONGEST A NAME CAN BE	이름은 더 길 수 없음
 THAT'S THE LONGEST A PASSWORD CAN BE	비밀번호는 더 길 수 없음
 USE 8 TO 63 CHARACTERS	8~63자를 입력하세요
-IT PAIRED BUT DID NOT CONNECT	페어링됐지만 연결 안 됨
+PAIRED, BUT COULDN'T CONNECT	페어링됐지만 연결 안 됨
 PAIRING FAILED. TRY AGAIN	페어링 실패. 다시 하세요
 BLUETOOTH IS NOT READY	BLUETOOTH 준비 안 됨
-SEARCHING FAILED	검색 실패
+SEARCH FAILED	검색 실패
 NO CONTROLLER IN PAIRING MODE	페어링 모드 컨트롤러 없음
-A SWITCHES BLUETOOTH OFF	A로 BLUETOOTH 끄기
-A SWITCHES BLUETOOTH ON	A로 BLUETOOTH 켜기
-PUT THE PAD IN PAIRING MODE, THEN A	패드를 페어링 모드로 하고 A
+A TURN BLUETOOTH OFF	A로 BLUETOOTH 끄기
+A TURN BLUETOOTH ON	A로 BLUETOOTH 켜기
+PUT THE CONTROLLER IN PAIRING MODE, PRESS A	패드를 페어링 모드로 하고 A
 PRESS X AGAIN TO FORGET IT	X를 다시 누르면 잊음
-A DISCONNECTS   X FORGETS	A 연결 해제   X 잊기
-A CONNECTS   X FORGETS	A 연결   X 잊기
+A DISCONNECT   X FORGET	A 연결 해제   X 잊기
+A CONNECT   X FORGET	A 연결   X 잊기
 BLUETOOTH	BLUETOOTH
 PAIR A CONTROLLER	컨트롤러 페어링
 PAIRED	페어링됨
 SWITCHING ON	켜는 중
-NO BLUETOOTH ADAPTER ANSWERED	BLUETOOTH 어댑터 응답 없음
+BLUETOOTH DIDN'T RESPOND	BLUETOOTH 어댑터 응답 없음
 SWITCHING OFF	끄는 중
-SWITCHING OFF FAILED	끄기 실패
+COULDN'T TURN IT OFF	끄기 실패
 SEARCHING. B CANCELS	검색 중. B 취소
-PAIRING CANCELLED	페어링 취소됨
+PAIRING CANCELED	페어링 취소됨
 PAIRED. IT RECONNECTS BY ITSELF	페어링됨. 다음부터 자동 연결
 FORGOTTEN	잊었습니다
-FORGETTING FAILED	잊기 실패
+COULDN'T FORGET IT	잊기 실패
 DISCONNECTING	연결 해제 중
-DISCONNECTING FAILED	연결 해제 실패
+COULDN'T DISCONNECT	연결 해제 실패
 CONNECTING. B CANCELS	연결 중. B 취소
 NOT CONNECTED. IS IT SWITCHED ON?	연결 안 됨. 켜져 있나요?
-CANCELLED	취소됨
+CANCELED	취소됨
 NETWORK / BLUETOOTH	네트워크 / BLUETOOTH
 A CHOOSE   X FORGET   B BACK	A 선택   X 잊기   B 뒤로
 DS NEEDS DRASTIC	DS에는 DRASTIC이 필요
@@ -861,7 +858,7 @@ The card is full or could not be written. Your saves are as they were. Make room
 SAVES	세이브
 SAVING THE LAST GAME	지난 게임 저장 중
 WHICH SAVE DO YOU WANT?	어느 세이브를 쓸까요?
-THE SAVE STAYS BEHIND	세이브는 남겨 둡니다
+YOUR SAVE WON'T COME ALONG	세이브는 남겨 둡니다
 ONE STEP FIRST	먼저 한 단계
 BRING YOUR SAVE ALONG?	세이브를 가져갈까요?
 This game now runs with %s. %s has another save of it. The one you don't pick is kept.	이 게임은 이제 %s(으)로 실행됩니다. %s에 다른 세이브가 있습니다. 고르지 않은 것도 남습니다.
@@ -890,17 +887,17 @@ SAVE IMPORT	세이브 가져오기
 THIS PART	이 부분
 THIS EMULATOR	이 에뮬레이터
 TIME IS UP	시간 종료
-THAT WAS THE TIME FOR NOW. SAVES ARE ALL KEPT.	이번에는 여기까지. 세이브는 모두 남아 있습니다.
+PLAY TIME IS OVER FOR NOW. YOUR SAVES ARE SAFE.	이번에는 여기까지. 세이브는 모두 남아 있습니다.
 A 15 MORE MINUTES   B BACK	A 15분 더   B 뒤로
 Five minutes left	5분 남았습니다
-Time is up. Save now: sleeping in a minute	시간 종료. 지금 저장: 1분 뒤 절전
+Time is up. Save now. Sleeping in a minute	시간 종료. 지금 저장: 1분 뒤 절전
 Time is up	시간 종료
 PLAYER 1	플레이어 1
 PLAYER %.9s	플레이어 %.9s
 A game's last save is not on the card yet, and it is not clear whose it is. Restart: the save is kept on the card.	어떤 게임의 마지막 세이브가 아직 카드에 없고 누구 것인지 알 수 없습니다. 다시 켜면 보관됩니다.
 A game's last save does not fit on the card yet. Make room, then choose again. If that does not help, start that game once more and leave it.	어떤 게임의 마지막 세이브가 들어갈 공간이 없습니다. 비우고 다시 고르세요. 안 되면 그 게임을 한 번 더 켰다 나가세요.
 NOT CHANGED	바뀌지 않음
-The card did not take it. Maybe it is full.	카드가 받지 않았습니다. 가득 찼을 수 있습니다.
+Couldn't write to the card. It may be full.	카드가 받지 않았습니다. 가득 찼을 수 있습니다.
 GUEST	손님
 ADD A PLAYER	플레이어 추가
 PLAYING	플레이 중
@@ -931,13 +928,12 @@ CHOOSE WHO IS PLAYING	누가 할지 고르기
 A PLAY   X CHANGE   B BACK	A 플레이   X 변경   B 뒤로
 THIS SONG CAN NOT PLAY	이 곡은 재생할 수 없음
 %s IS NOT ON THIS CARD	%s: 이 카드에 없음
-%s NEEDS A PART OF THE SYSTEM	%s: 시스템 부품이 필요함
+%s NEEDS AN EXTRA PART	%s: 시스템 부품이 필요함
 %s IS DAMAGED	%s: 손상됨
 ADD IT IN SOFTWARE UPDATES.	소프트웨어 업데이트에서 추가하세요.
 ADD IT AGAIN IN THE APP STORE.	앱 스토어에서 다시 추가하세요.
 %s IS NOT COMPLETE	%s: 불완전함
 %s CAN NOT START	%s: 시작할 수 없음
-THE CARD COULD NOT BE WRITTEN.	카드에 쓰지 못했습니다.
 %s STOPPED	%s: 멈춤
 %s FPS  %u LATE	%sFPS  지연 %u
 SLOWEST %s MS	가장 느림 %sMS
@@ -955,7 +951,7 @@ NO CONNECTION	연결 없음
 %s OF %s	%s / %s
 CONNECTING	연결 중
 WHICH ONE?	어느 것?
- WHAT CAME SO FAR IS KEPT.	 받은 부분은 남습니다.
+ WHAT DOWNLOADED SO FAR IS KEPT.	 받은 부분은 남습니다.
 NEW VERSION %s, YOU HAVE %s	새 버전 %s, 현재 %s
 VERSION %s	버전 %s
 %s, AND A DOWNLOAD OF %s	%s, 다운로드 %s 추가
@@ -964,7 +960,7 @@ VERSION %s	버전 %s
 , NOT ENOUGH	, 부족
 IN THE MENU UNDER %s	메뉴의 %s 안
 NEEDS WI-FI	WI-FI 필요
-TAKE THIS ONE: %s	추천: %s
+WE SUGGEST: %s	추천: %s
 OR %s: %s	또는 %s: %s
 LICENSE %s	라이선스 %s
 %s%s%sB BACK	%s%s%sB 뒤로
@@ -1011,7 +1007,7 @@ ALREADY INSTALLED	이미 설치됨
 TOO MANY APPS	앱이 너무 많음
 THE CONNECTION WAS LOST	연결이 끊김
 TRYING AGAIN	다시 시도 중
-IT IS NOT THERE ANY MORE	더 이상 없음
+IT'S NO LONGER AVAILABLE	더 이상 없음
 THIS CARD HAS NO WI-FI PART	이 카드에 WI-FI 부품이 없음
 DOWNLOADING	다운로드 중
 Bluetooth: slower to join, a bit more lag	BLUETOOTH: 접속이 느리고 지연이 조금 늘어남
@@ -1032,7 +1028,7 @@ Bluetooth did not start.	BLUETOOTH가 시작되지 않았습니다.
 Opening the link...	연결 여는 중...
 The link did not open. Try Host on shared Wi-Fi.	연결 실패. 공유 WI-FI로 방을 만드세요.
 Getting the game ready...	게임 준비 중...
-The game could not be made ready. Open it once from Play.	준비할 수 없습니다. 게임에서 한 번 여세요.
+Couldn't get the game ready. Open it once from Play.	준비할 수 없습니다. 게임에서 한 번 여세요.
 Too many wrong codes. The link is closed.	틀린 코드가 너무 많아 닫았습니다.
 Closing the link...	연결 닫는 중...
 Not found. Check the code, and that both are on the same Wi-Fi.	찾지 못함. 코드와 같은 WI-FI인지 확인하세요.
@@ -1056,7 +1052,7 @@ AS A FILM IN WATCH	보기의 영상으로
 GUIDE	공략
 DOWNLOAD GUIDE	공략 다운로드
 MENU + Y OPENS IT FROM THE GAME	게임 중 MENU + Y로 열기
-FROM STRATEGYWIKI, OVER WI-FI	STRATEGYWIKI에서 WI-FI로
+FINDS ONE OVER WI-FI	Wi-Fi로 찾기
 WHAT YOU WROTE ABOUT THIS GAME	이 게임에 적은 메모
 PATCHES	패치
 TRANSLATIONS AND HACKS FOR THIS GAME	이 게임의 번역과 개조판
@@ -1070,8 +1066,8 @@ A AGAIN TO DO IT	A를 다시 누르면 실행
 DAY	일
 AUTO	자동
 REPLACES THE ONE SAVED	저장된 것을 바꿈
-KEEPS THE OLDER ONES	이전 것은 남음
-THIS PLACE IS FREE	빈 자리
+YOUR OLDER SAVES STAY	이전 저장은 남습니다
+THIS SLOT IS EMPTY	빈 자리
 NOTHING SAVED HERE	저장된 것 없음
 UNDO LOAD	불러오기 취소
 BACK TO WHERE YOU WERE BEFORE LOADING	불러오기 전으로
@@ -1079,11 +1075,10 @@ UNDO SAVE	저장 취소
 BRINGS BACK THE STATE THAT WAS REPLACED	바뀐 상태 저장을 되살림
 KEEP THIS SONG	이 곡 보관
 PUTS IT IN LISTEN	듣기에 넣기
-PERFORMANCE	성능
-SPEED AND LOAD WHILE YOU PLAY THIS GAME	게임 중 속도와 부하
-MENU AND D-PAD MOVE IT, MENU AND R3 CHANGE IT	MENU+방향키 이동, MENU+R3 변경
+SHOW STATS	정보 표시
+FPS AND SYSTEM INFO ON SCREEN	FPS와 시스템 정보를 화면에 표시
 RESTART GAME	게임 다시 시작
-WHAT ISN'T SAVED IN THE GAME IS LOST	게임에서 저장 안 한 것은 사라집니다
+UNSAVED PROGRESS WILL BE LOST	저장 안 한 진행은 사라집니다
 ALL SETTINGS	모든 설정
 PICTURE, BUTTONS, CHEATS, DISCS, THIS SYSTEM'S OPTIONS	화면, 버튼, 치트, 디스크, 기종 설정
 PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS	화면, 버튼, 치트, 이 게임 설정
@@ -1092,12 +1087,6 @@ NEXT 	다음:
 STAY 	유지 
 NOT CHECKED BY A READER YET	아직 원어민 확인을 받지 않음
 ADD IT IN MANAGE, SOFTWARE	관리의 소프트웨어에서 추가하세요
-Y AUTO PICTURES: ON   B BACK	Y 그림 자동: 켬   B 뒤로
-Y AUTO PICTURES: OFF   B BACK	Y 그림 자동: 끔   B 뒤로
-X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X 보기   Y 그림 자동: 켬   B 뒤로
-X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X 보기   Y 그림 자동: 끔   B 뒤로
-Y AUTO PICTURES: ON   B STOP, KEEPS WHAT IS DONE	Y 그림 자동: 켬   B 중지, 완료분 유지
-Y AUTO PICTURES: OFF   B STOP, KEEPS WHAT IS DONE	Y 그림 자동: 끔   B 중지, 완료분 유지
 Shall I find pictures for new games, whenever Wi-Fi is on?	Wi-Fi가 켜지면 새 게임 그림을 찾아 줄까?
 PICTURES FOR YOUR GAMES	게임 그림
 Get pictures for new	새 게임의 그림을
@@ -1107,5 +1096,38 @@ Never while you play.	게임 중에는 받지 않아요.
 A YES   B NO	A 예   B 아니요
 New games get theirs while Wi-Fi is on.	새 게임은 Wi-Fi로 그림을 받아요.
 MENU + X IN THE GAME DOES THE SAME	게임 중 MENU + X 도 같은 기능
-SELECT SCREENSHOTS: ON	SELECT 스크린샷: 켬
-SELECT SCREENSHOTS: OFF	SELECT 스크린샷: 끔
+START SETTINGS   B BACK	START 설정   B 뒤로
+X SHOW THEM   START SETTINGS   B BACK	X 보기   START 설정   B 뒤로
+START SETTINGS   B STOP, SAVE AND QUIT	START 설정   B 중지, 저장하고 종료
+ARCADE DATABASE	아케이드 DB
+SOURCES	출처
+BOX ART	게임 표지
+SCREENSHOTS	스크린샷
+DESCRIPTIONS	설명
+REGION	지역
+REPLACE OLD ART	기존 그림 교체
+SYSTEMS	기종
+GET ART AUTOMATICALLY	그림 자동 받기
+EUROPE	유럽
+JAPAN	일본
+ALL	전체
+Make a Client ID and a Client Secret at dev.twitch.tv	dev.twitch.tv에서 Client ID와 Secret 만들기
+Your key is in your SteamGridDB preferences	키는 SteamGridDB 설정에 있어요
+USE YOUR PHONE	휴대전화 사용
+TYPE IT HERE	여기에 입력
+CLIENT ID	CLIENT ID
+From dev.twitch.tv, under your application	dev.twitch.tv의 내 앱에서
+CLIENT SECRET	CLIENT SECRET
+From the same page	같은 페이지에서
+API KEY	API 키
+From your SteamGridDB preferences	SteamGridDB 설정에서
+SIGN IN AGAIN	다시 로그인
+This one can't be used yet.	아직 사용할 수 없어요.
+Arcade games only. By motoschifo, adb.arcadeitalia.net	아케이드 전용. motoschifo, adb.arcadeitalia.net
+Sources are tried from the top.	위에서부터 차례로 찾아요.
+A PUT IT HERE   B CANCEL	A 여기에 놓기   B 취소
+X MOVE   B BACK	X 이동   B 뒤로
+A SIGN IN   X MOVE   Y ON/OFF   B BACK	A 로그인   X 이동   Y 켬/끔   B 뒤로
+A MOVE   Y ON/OFF   B BACK	A 이동   Y 켬/끔   B 뒤로
+SCRAPER SETTINGS	스크레이퍼 설정
+A CHANGE   B BACK	A 바꾸기   B 뒤로

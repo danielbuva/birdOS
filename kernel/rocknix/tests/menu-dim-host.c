@@ -196,7 +196,9 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
     }
     if (n == 64 || n == 68) return a2;
     if (n == 63 || n == 67) return 0;
-    return n == 57 || n == 215 || n == 200 || n == 35 || n == 38 || n == 82 ? 0 : -22;
+    /* bind: the uevent socket only, so the menu has no level socket here. */
+    if (n == 200) return *(const unsigned short *)a1 == 1 ? -22 : 0;
+    return n == 57 || n == 215 || n == 35 || n == 38 || n == 82 ? 0 : -22;
 }
 
 static void event(u16 type, u16 code, s32 value) {

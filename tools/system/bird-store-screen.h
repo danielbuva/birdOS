@@ -492,7 +492,7 @@ static void say(const struct entry *e, const char *why)
     char text[128];
     if (!why || !strcmp(why, SAY_STOPPED) || quit)
         return;
-    snprintf(text, sizeof(text), "%s.%s", why, !strcmp(why, SAY_NETWORK) ? " WHAT CAME SO FAR IS KEPT." : "");
+    snprintf(text, sizeof(text), "%s.%s", why, !strcmp(why, SAY_NETWORK) ? " WHAT DOWNLOADED SO FAR IS KEPT." : "");
     kit_message(e->app.name, text);
 }
 
@@ -528,7 +528,7 @@ static void draw_entry(const struct entry *e)
     if (e->wifi)
         LINE(KIT_QUIET, "NEEDS WI-FI");
     if (*e->pick) {
-        LINE(KIT_TEXT, kit_word("TAKE THIS ONE: %s"), e->pick);
+        LINE(KIT_TEXT, kit_word("WE SUGGEST: %s"), e->pick);
         for (int i = 0; i < entry_count && y < 370; i++)
             if (&entries[i] != e && !strcmp(entries[i].job, e->job))
                 LINE(KIT_QUIET, kit_word("OR %s: %s"), entries[i].app.name, entries[i].pick);

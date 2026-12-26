@@ -72,7 +72,7 @@
       <p class="acts"><a class="btn big" href="#setup">Get birdOS &rarr;</a></p>
       <p class="fine">Free and open source, for the folding Anbernic RG34XX&#8209;SP.</p>
     </div>
-    <div class="try"><p class="tryme" aria-hidden="true">try me<svg viewBox="0 0 60 40"><path d="M4 4C26 6 44 16 46 34M46 34l-9-7M46 34l5-10"/></svg></p>
+    <div class="try"><p class="tryme" aria-hidden="true">try it<svg viewBox="0 0 60 40"><path d="M4 4C26 6 44 16 46 34M46 34l-9-7M46 34l5-10"/></svg></p>
       <div class="slot" data-slot="home"></div>
       <p class="acts"><button type="button" class="btn quiet" id="home-dice">Another theme</button></p>
       <p class="fine own"><a href="create.html">Make your own theme</a></p>
@@ -106,10 +106,10 @@
         <div class="row"><figure><svg class="art small"><use href="#i-card"/></svg><figcaption>Eject</figcaption></figure><i class="go"></i><figure><svg class="art"><use href="#i-hand"/></svg><figcaption>Card back in</figcaption></figure><i class="go"></i><figure><svg class="art"><use href="#i-hand"/></svg><figcaption>Play</figcaption></figure></div></div>
     </div>
     <ol class="words">
-      <li class="p1"><small>1 &middot; Configure</small><h3>Make it yours.</h3><p>Pick a ready-made build or choose everything yourself: theme, systems, apps and home screen. You get a short code.</p></li>
+      <li class="p1"><small>1 &middot; Configure</small><h3>Choose what you want.</h3><p>Pick a ready-made build or choose everything yourself: theme, systems, apps and home screen. You get a short code.</p></li>
       <li class="p2"><small>2 &middot; Prepare</small><h3>Connect your SD card.</h3><p>Turn the handheld off, take its card out and put it into your computer with a card reader.</p></li>
-      <li class="p3"><small>3 &middot; Install</small><h3>We help you switch.</h3><p>Open birdOS Installer, enter your code, look at what comes along and press one button.</p></li>
-      <li class="p4"><small>4 &middot; Play</small><h3>Welcome home.</h3><p>Put the card back into your handheld and turn it on.</p></li>
+      <li class="p3"><small>3 &middot; Install</small><h3>The installer does the switch.</h3><p>Open birdOS Installer, enter your code, look at what comes along and press one button.</p></li>
+      <li class="p4"><small>4 &middot; Play</small><h3>Start playing.</h3><p>Put the card back into your handheld and turn it on.</p></li>
     </ol>
     <p class="acts"><a class="btn big" href="#setup">Get birdOS &rarr;</a></p>
   </section>
@@ -119,14 +119,14 @@
     <div class="next">
       <article><h3>More handhelds</h3><p>The Anbernic RG SP and RG35XXSP.</p></article>
       <article><h3>Play on a TV</h3><p>Your games on the big screen.</p></article>
-      <article><h3>Keep the last 30 seconds</h3><p>Something good just happened? Two buttons save it as a video.</p></article>
+      <article><h3>Keep the last 30 seconds</h3><p>Press two buttons to save the last 30 seconds of your game as a video.</p></article>
     </div>
     <p class="fine"><a href="#roadmap">The whole roadmap</a></p>
   </section>
 
   <section class="scene" id="ask">
     <img class="quail" src="tangi.svg" alt="" width="200" height="214" loading="lazy">
-    <h2>Got a wish?</h2>
+    <h2>Want something added?</h2>
     <p>Tell us, or get help.</p>
     <p class="acts"><a class="btn" data-discord>Join the Discord</a></p>
   </section>
@@ -197,9 +197,15 @@
         <h1 tabindex="-1">How do you like it?</h1>
         <div id="home-screen">
           <h2>Home screen</h2>
-          <p class="fine">Drag or use the arrows.</p>
+          <p class="fine">Drag or use the arrows. &minus; takes one off Home.</p>
           <ol id="tiles"></ol>
           <p class="acts"><button type="button" class="btn quiet" id="tiles-reset">Reset</button></p>
+        </div>
+        <div id="pads">
+          <h2>Button layout</h2>
+          <div class="choices pads" id="controllers" role="group" aria-label="Button layout"></div>
+          <div class="choices pads" id="button-styles" role="group" aria-label="Button style"></div>
+          <p class="fine" id="yes-back"></p>
         </div>
         <div id="language">
           <h2>Language</h2>
@@ -263,20 +269,20 @@
 <article data-page="features" hidden>
   <h1>What it does</h1>
   <h2>Playing</h2>
-  <ul><li><strong>Stop in mid-game.</strong> Hold Power for a second. The next start goes on from there.</li>
+  <ul><li><strong>Stop in the middle of a game.</strong> Hold Power for a second. Next time, you pick up right where you stopped.</li>
   <li><strong>One menu inside every game.</strong> Save, load, a guide, notes and settings, always in the same place.</li>
   <li><strong>Find a game by name,</strong> or let a button pick one for you.</li>
-  <li><strong>Two handhelds, one game.</strong> Linked over Wi-Fi, without a router or an account.</li>
+  <li><strong>Play together on two handhelds.</strong> Linked over Wi-Fi, without a router or an account.</li>
   <li><strong>Your way for each game.</strong> Press Start on it to choose its emulator and power mode.</li></ul>
   <h2>Sharing it</h2>
   <ul><li><strong>Seven players and a guest.</strong> Each has their own saves and favorites.</li>
   <li><strong>A lock for children.</strong> Only play, or only the games you picked.</li></ul>
-  <h2>Looking after things</h2>
-  <ul><li><strong>Saves you can trust.</strong> A save is written completely or not at all, so a power cut should not cost you one.</li>
-  <li><strong>A kinder battery.</strong> Stop charging at 80 percent, or run from the cable alone.</li>
+  <h2>Saves, battery and updates</h2>
+  <ul><li><strong>Your saves are protected.</strong> A save is written completely or not at all, so a power cut shouldn't lose it.</li>
+  <li><strong>Easier on the battery.</strong> Stop charging at 80 percent, or run from the cable alone.</li>
   <li><strong>Updates without starting over.</strong> You can go back until you keep the new version. <a href="#q-update">How updating works</a></li>
   <li><strong>A second card.</strong> Its games join the menu.</li></ul>
-  <h2>Making it yours</h2>
+  <h2>How it looks and sounds</h2>
   <ul><li><strong>Your own picture</strong> behind the menu, which can take its colors from it.</li>
   <li><strong>Sounds and a screensaver,</strong> off until you want them.</li></ul>
 </article>
@@ -312,7 +318,7 @@
 <article data-page="roadmap" hidden>
   <h1>Roadmap</h1>
   <h2>A patched game becomes a game of its own</h2>
-  <p><time datetime="2026-12-25">25 December 2026</time></p>
+  <p><time datetime="2026-12-25">December 25, 2026</time></p>
   <p>Put a fan translation or a hack beside its game and you get a second game, with saves of its own. The original is only read, never changed. Tested on a computer, not on a console yet.</p>
   <h2>In development</h2>
   <ul><li><strong>Picture and sound on a TV.</strong> Written. It still has to prove itself on real screens.</li>
@@ -439,7 +445,7 @@
   <li>On the handheld choose Quit, then Shutdown. Put the card in the computer. If it asks to repair or format, say no.</li>
   <li>Copy all of them to the top of BIRD-DATA. Leave BIRD alone. Eject.</li>
   <li>Start the handheld and open Updates.</li></ol>
-  <h2>Didn't work?</h2><p>Check that it is the update file and not the card file, that it is at the top of BIRD-DATA and that it copied completely. If a theme is missing afterwards, copy its file there and open Updates again. If the power went off halfway, open Updates and install it again. <a href="#q-undo">It doesn't start any more</a></p>
+  <h2>Didn't work?</h2><p>Check that it is the update file and not the card file, that it is at the top of BIRD-DATA and that it copied completely. If a theme is missing afterward, copy its file there and open Updates again. If the power went off halfway, open Updates and install it again. <a href="#q-undo">It doesn't start any more</a></p>
 </article>
 <article data-page="q-drastic" hidden>
   <p><a href="#help">Help</a></p><h1>Add DraStic</h1>
@@ -491,6 +497,7 @@
 <script src="menu.js"></script>
 <script src="live.js"></script>
 <script src="screen.js"></script>
+<script src="pad.js"></script>
 <script src="build.js"></script>
 <script src="code.js"></script>
 <script src="app.js"></script>

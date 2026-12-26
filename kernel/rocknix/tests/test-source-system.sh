@@ -536,7 +536,7 @@ EOF
     mkdir empty
     (cd empty && ../save)
     if [[ $(uname -s) == Linux ]] && printf '#include <zlib.h>\n#include <features.h>\n#ifndef __GLIBC__\n#error needs glibc\n#endif\n' | cc -E -x c - >/dev/null 2>&1; then
-        cc -O2 -fno-builtin -Wall -Wextra -Werror -Wl,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename \
+        cc -O2 -fno-builtin -Wall -Wextra -Werror -DBIRD_SAVE_RUN='"run"' -Wl,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename \
             "$OLDPWD/$dir/drastic-save.c" "$OLDPWD/$dir/check-drastic-save.c" -ldl -lz -o check-drastic
         mkdir drastic
         (cd drastic && ../check-drastic)
@@ -551,7 +551,8 @@ EOF
             -lz -o commit
         mkdir committed
         (cd committed && ../commit)
-        sed -n '/^static std::string BirdPending(/,/^}$/p' "$OLDPWD/$dir/bird-psp-resume.h" >psp-pending.h
+        sed -n -e '/^#define BIRD_POINT/p' -e '/^template <class Each> static bool BirdNames(/,/^bool BirdResume(/{/^bool/!p}' \
+            -e '/^void BirdLeave(/,/^}$/p' "$OLDPWD/$dir/bird-psp-resume.h" >psp-point.h
         mkdir -p Common/Crypto   # BirdPending asks nothing of the hash
         printf '%s\n' '#include <cstdint>' 'struct sha256_context {};' \
             'void sha256_starts(sha256_context *), sha256_update(sha256_context *, const uint8_t *, size_t),' \
@@ -560,6 +561,13 @@ EOF
             "$OLDPWD/$dir/check-claims-psp.cpp" -o claims-psp
         mkdir claimed-psp
         (cd claimed-psp && ../claims-psp)
+        c++ -std=gnu++17 -Wall -Wextra -Werror -Wno-unused-function -I. "$OLDPWD/$dir/check-psp-files.cpp" -o files-psp
+        mkdir saved-psp
+        (cd saved-psp && ../files-psp)
+        cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function -Wno-missing-field-initializers \
+            "$OLDPWD/$dir/check-openbor-pair.c" -o openbor-pair
+        mkdir saved-openbor
+        (cd saved-openbor && ../openbor-pair)
     else
         echo 'skip - DraStic stdio adapter needs Linux glibc and zlib headers'
     fi
@@ -568,7 +576,7 @@ EOF
         -e '/^set_retroarch_key() {$/,/^}$/p' -e '/^prepare_retroarch_osd() {$/,/^}$/p' \
         -e '/^run_selected() {$/,/^}$/p' "$runner" |
         sed -e 's|/storage/bird-data|data|g' -e 's|/storage/roms/bezels|bezels|g' \
-            -e 's|/storage/\.config/retroarch|retroarch|g' >direct.sh
+            -e 's|/storage/\.config/retroarch|retroarch|g' -e 's|/usr/bin/bird-scope carry|true|' >direct.sh
     source ./direct.sh
     SESSION_MODE=content KIND=1 BIRD_EMULATOR=retroarch BIRD_PLATFORM=gb BIRD_CORE=gambatte
     CONTENT='/storage/roms/GB/A & B.gb' RUN_CONTENT=/flash/bird/run-content.sh
@@ -721,7 +729,7 @@ for row in (base/"cores.lock").read_text().splitlines():
         entries.add(name)
         source = name
     else:
-        assert name in entries and re.fullmatch("[a-z0-9_/-]+", path)
+        assert name in entries and re.fullmatch("[A-Za-z0-9_/-]+", path)
         assert not path.startswith("/")
         source = name + "-" + Path(path).name
     assert source not in sources
@@ -919,7 +927,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert img.read_bytes() == data + bytes(512)
 packs = runpy.run_path(str(root / "packs.py"))
 providers = packs["split"].providers()
-assert len(providers) == 109 and providers["usr/bin/mpv"] == "mpv"
+assert len(providers) == 139 and providers["usr/bin/mpv"] == "mpv"
 assert packs["components"].resolve(["movies", "music"])[1] == ["mpv"]
 for options in (["hdmi"], ["sys-unknown"]):
     try:

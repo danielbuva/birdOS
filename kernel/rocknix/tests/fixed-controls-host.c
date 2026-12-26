@@ -13,7 +13,7 @@
 #include <unistd.h>
 
 /* The program below brings Linux flag values. This is the host's own. */
-enum { HOST_APPEND = O_WRONLY | O_CREAT | O_APPEND };
+enum { HOST_APPEND = O_WRONLY | O_CREAT | O_APPEND, HOST_CREAT = O_CREAT };
 
 #define timespec bird_timespec
 #define pollfd bird_pollfd
@@ -196,7 +196,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     if (number == 56 && fake_panel[0]) {
         char path[128];
         int fd = open(panel_path((const char *)a1, path, sizeof(path)),
-                      (int)a2 & O_ACCMODE);
+                      ((int)a2 & O_ACCMODE) | ((int)a2 & O_CREAT ? HOST_CREAT : 0), 0600);
         return fd < 0 ? -ENOENT_LINUX : fd;
     }
     if (number == 48 && !strcmp((const char *)a1, SWITCH_ENABLED)) {
@@ -215,12 +215,15 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         /* One line per datagram, also from a detached process. */
         static const unsigned char udp[16] = {2, 0, 55355 >> 8, 55355 & 255, 127, 0, 0, 1};
         static const char name[] = "\1\0\0bird-kiosk-osd";
+        static const char menu[] = "\1\0\0bird-menu-level";
         char path[128], line[64];
         int length, fd;
+        int to_menu = fake_family == 1 && a5 == 18 && !memcmp((void *)a4, menu, 18);
         int known = fake_family == 2 ? a5 == 16 && !memcmp((void *)a4, udp, 16)
-                                     : a5 == 17 && !memcmp((void *)a4, name, 17);
+                                     : to_menu || (a5 == 17 && !memcmp((void *)a4, name, 17));
         if (!known || a3 != MSG_DONTWAIT) return -EBADF_LINUX;
-        length = snprintf(line, sizeof(line), "%d<%.*s>", fake_family, (int)a2, (char *)a1);
+        length = snprintf(line, sizeof(line), "%d<%s%.*s>", fake_family, to_menu ? "menu " : "",
+                          (int)a2, (char *)a1);
         fd = open(panel_path("/sent", path, sizeof(path)), HOST_APPEND, 0600);
         if (fd < 0 || write(fd, line, (size_t)length) != length || close(fd)) abort();
         return a2;
@@ -233,8 +236,9 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         if (!strcmp((const char *)a0, VOLUME_PROGRAM)) {
             if (fake_worker == 1) return -ENOENT_LINUX;
             snprintf(command, sizeof(command),
-                     "sleep .1; printf 'x=1\\naudio.volume=%s\\n' >%s/system.cfg; exit %d",
-                     !strcmp(args[1], "up") ? "45" : "35", fake_panel, fake_worker);
+                     "sleep .1; [ %d = 0 ] && printf 'x=1\\naudio.volume=%s\\n' >%s/system.cfg; exit %d",
+                     fake_worker, !strcmp(args[1], "up") ? "45" : "35", fake_panel,
+                     fake_worker);
         } else if (!strcmp((const char *)a0, OSD_PROGRAM))
             snprintf(command, sizeof(command), "printf '[%s]' >>%s/sent", args[1], fake_panel);
         else if (!strcmp((const char *)a0, CLIP_PROGRAM))
@@ -870,6 +874,7 @@ int main(int argc, char **argv) {
         ok &= check(mkdir(fake_panel, 0700) == 0, "no panel directory");
         put_level("/max_brightness", 2499);
         put_level("/brightness", 25);
+        put_text("/system.cfg", "audio.volume=50\n");
         put_level(MENU_DIM_RECORD, 1250);
         keys.menu_held = 1;
         handle_volume(&press, &keys);
@@ -900,25 +905,63 @@ int main(int argc, char **argv) {
                     "a volume key took Menu for held");
         keys.menu_held = 0;
         fake_menu_down = -1;
-        ok &= check(shown(""), "a key at the menu started a message");
+        /* With no game the menu hears each level. */
+        ok &= check(shown("1<menu Brightness 45\n>1<menu Volume 45\n>1<menu Volume 40\n>"
+                          "1<menu Brightness 3\n>1<menu Volume 35\n>"),
+                    "the levels the menu was told at its keys");
 
-        /* The program that owns the screen gets the level that now holds. */
+        /* The program that owns the screen gets the new level with the press,
+         * before the worker has saved it. The card is read once: later presses
+         * step from the level last shown, whatever the file says meanwhile.
+         * The pauses let earlier workers finish writing it. */
         fake_worker = 0;
+        usleep(300000);
+        put_text("/system.cfg", "audio.volume=40\n");
+        volume_known = 0;
         put_text(OSD_TARGET, "kiosk\n");
         run_volume(1);
         ok &= check(shown("1<Volume 45\n>"), "kiosk volume message");
         put_text(OSD_TARGET, "retroarch\n");
+        usleep(300000);
+        put_text("/system.cfg", "audio.volume=10\n");
+        run_volume(1);
+        ok &= check(shown("2<BIRD_LEVEL Volume 50>"), "a second press read the card again");
         run_volume(-1);
-        ok &= check(shown("2<SHOW_MSG Volume: 35%>"), "RetroArch volume message");
-        fake_worker = 3;
+        ok &= check(shown("2<BIRD_LEVEL Volume 45>"), "RetroArch volume message");
+        usleep(300000);
+        put_text("/system.cfg", "audio.volume=100\n");
+        volume_known = 0;
         run_volume(1);
-        ok &= check(shown("2<SHOW_MSG Volume: 45%>"), "a failed worker hid the level");
-        fake_worker = 1;
+        ok &= check(shown("2<BIRD_LEVEL Volume 100>"), "the bar went past the top");
+        usleep(300000);
+        put_text("/system.cfg", "audio.volume=0\n");
+        volume_known = 0;
+        run_volume(-1);
+        ok &= check(shown("2<BIRD_LEVEL Volume 0>"), "the bar went past the bottom");
+        /* A failed change ends at the level that holds, and so does the next
+         * press: a worker that ran and failed, then one that cannot start. */
+        usleep(300000);
+        put_text("/system.cfg", "audio.volume=40\n");
+        volume_known = 0;
+        for (fake_worker = 3; fake_worker > 0; fake_worker -= 2) {
+            run_volume(1);
+            ok &= check(shown("2<BIRD_LEVEL Volume 45>2<BIRD_LEVEL Volume 40>"),
+                        "a failed change left its level on the bar");
+            run_volume(1);
+            ok &= check(shown("2<BIRD_LEVEL Volume 45>2<BIRD_LEVEL Volume 40>"),
+                        "a press stepped from a level that never came");
+        }
+        fake_worker = 0;
+        /* No game: the menu is told. */
+        put_text(OSD_TARGET, "none\n");
+        put_text("/system.cfg", "audio.volume=60\n");
+        volume_known = 0;
         run_volume(1);
-        ok &= check(shown(""), "a missing worker showed a level");
+        ok &= check(shown("1<menu Volume 65\n>"), "the menu was not told");
+        put_text(OSD_TARGET, "retroarch\n");
         fake_worker = 0;
         run_brightness(1);
-        ok &= check(shown("2<SHOW_MSG Brightness: 10%>"), "RetroArch brightness message");
+        ok &= check(shown("2<BIRD_LEVEL Brightness 10>"), "RetroArch brightness message");
         put_text(OSD_TARGET, "kiosk\n");
         put_level("/brightness", 2499);
         run_brightness(1);
@@ -929,9 +972,9 @@ int main(int argc, char **argv) {
         put_text(OSD_TARGET, "kiosk2\n");
         fake_sway = 1;
         run_brightness(-1);
-        ok &= check(shown("[brightness]"), "Sway brightness helper");
+        ok &= check(shown("1<menu Brightness 1\n>[brightness]"), "Sway brightness helper");
         run_volume(1);
-        ok &= check(shown("[volume]"), "Sway volume helper");
+        ok &= check(shown("1<menu Volume 70\n>[volume]"), "Sway volume helper");
         fake_sway = 0;
 
         /* Menu alone opens the in-game menu. */
@@ -1010,6 +1053,42 @@ int main(int argc, char **argv) {
             pad_at(&menu, 12600, BTN_MODE, 0);
             ok &= check(shown("") && read_number(DPAD_STICK, &stick) && stick == 0, "Menu and X at the main menu");
             forget(DPAD_STICK);
+        }
+        /* A second tap soon after the first: the in-game menu that was asked
+         * for is to become the switcher, and no other one opens. */
+        {
+            struct control_state menu = {0};
+            put_text(OSD_TARGET, "kiosk\n");
+            forget(MENU_TWICE);
+            fake_switch = 1;
+            pad_at(&menu, 1000, BTN_MODE, 1);
+            pad_at(&menu, 1100, BTN_MODE, 0);
+            ok &= check(shown("1<MENU\n>") && get_level(MENU_TWICE) == -1, "one tap said twice");
+            pad_at(&menu, 1449, BTN_MODE, 1);
+            pad_at(&menu, 1550, BTN_MODE, 0);
+            ok &= check(shown("") && get_level(MENU_TWICE) >= 0, "a double tap");
+            /* A third is a first one again. */
+            forget(MENU_TWICE);
+            pad_at(&menu, 1600, BTN_MODE, 1);
+            pad_at(&menu, 1700, BTN_MODE, 0);
+            ok &= check(shown("1<MENU\n>") && get_level(MENU_TWICE) == -1, "a tap after a double tap");
+            /* Too late, another button between, or no trial file: as before. */
+            pad_at(&menu, 2051, BTN_MODE, 1);
+            pad_at(&menu, 2100, BTN_MODE, 0);
+            ok &= check(shown("1<MENU\n>") && get_level(MENU_TWICE) == -1, "a slow second tap");
+            pad_at(&menu, 2150, BTN_SELECT, 1);
+            pad_at(&menu, 2200, BTN_MODE, 1);
+            pad_at(&menu, 2250, BTN_MODE, 0);
+            pad_at(&menu, 2300, BTN_SELECT, 0);
+            (void)shown("");
+            ok &= check(get_level(MENU_TWICE) == -1, "Menu with Select said twice");
+            fake_switch = 0;
+            pad_at(&menu, 3000, BTN_MODE, 1);
+            pad_at(&menu, 3100, BTN_MODE, 0);
+            pad_at(&menu, 3200, BTN_MODE, 1);
+            pad_at(&menu, 3300, BTN_MODE, 0);
+            ok &= check(shown("1<MENU\n>1<MENU\n>") && get_level(MENU_TWICE) == -1,
+                        "a double tap without the trial file");
         }
         {
             static const struct { const char *text; u64 level; } saved[] = {

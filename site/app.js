@@ -108,6 +108,16 @@
     else if (mode === "clip" && key !== "a") { const n = $("says-text"); n.classList.remove("nudge"); void n.offsetWidth; n.classList.add("nudge"); }
     return did;
   }
+  // Safari can start a selection beside what can't be selected. None starts while the handheld is held.
+  function keepUnselected(parts) {
+    let held = false;
+    parts.forEach(p => {
+      p.addEventListener("pointerdown", () => { held = true; });
+      p.addEventListener("contextmenu", e => { if (!e.target.closest("a")) e.preventDefault(); });
+    });
+    ["pointerup", "pointercancel"].forEach(n => window.addEventListener(n, () => { held = false; }, true));
+    document.addEventListener("selectstart", e => { if (held) e.preventDefault(); });
+  }
   function wireConsole() {
     const KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "a", " ": "a", Backspace: "b", Escape: "b", x: "x", y: "y", l: "l1", r: "r1" };
     const box = $("screen");
@@ -125,8 +135,13 @@
       screen.tap((e.clientX - r.left) * 720 / r.width, (e.clientY - r.top) * 480 / r.height);
       if (mode === "menu") { drawSays(); $("says-sr").textContent = menu.says(); }
     });
-    // A button answers when it goes down. Held, a direction repeats.
-    all("[data-key]").forEach(b => {
+    keepUnselected([$("lid"), $("base"), $("says")]);
+    const arrows = name => mode === "menu" && /^(up|down|left|right)$/.test(name);
+    all("#base .dpad, #base .faces").forEach(c => birdPad(c, press, arrows));
+    // From the keyboard or a screen reader there is only a click.
+    all("[data-key]").forEach(b => b.addEventListener("click", e => { if (e.detail === 0) { press(b.dataset.key, true); press(b.dataset.key, false); } }));
+    // The small buttons along the top. The page can still be scrolled from them.
+    all("#base .more-keys [data-key]").forEach(b => {
       // "down": told the screen. "wait": a finger is there, and may still turn out to be scrolling the page.
       let timer = 0, state = "", from = 0;
       const name = b.dataset.key;
@@ -134,7 +149,6 @@
         clearTimeout(timer);
         state = "down";
         press(name, true);
-        if (mode === "menu" && /^(up|down|left|right)$/.test(name)) { const again = () => { press(name, true); timer = setTimeout(again, 110); }; timer = setTimeout(again, 380); }
       };
       const up = () => { clearTimeout(timer); b.classList.remove("down"); if (state === "down") { state = ""; press(name, false); } state = ""; };
       b.addEventListener("pointerdown", e => {
@@ -142,7 +156,8 @@
         up();
         b.classList.add("down");
         try { b.setPointerCapture(e.pointerId); } catch (x) { /* it left already */ }
-        if (e.pointerType !== "touch") { down(); return; }
+        // The page never scrolls from the D-pad or a face button (site.css), so those answer at once.
+        if (e.pointerType !== "touch" || b.closest(".dpad, .faces")) { down(); return; }
         state = "wait"; from = e.clientY;
         timer = setTimeout(down, 90);
       });
@@ -155,9 +170,6 @@
         timer = setTimeout(up, 60);
       });
       b.addEventListener("pointercancel", up);
-      b.addEventListener("contextmenu", e => e.preventDefault());
-      // From the keyboard or a screen reader there is only a click.
-      b.addEventListener("click", e => { if (e.detail === 0) { press(name, true); press(name, false); } });
     });
   }
 
@@ -207,7 +219,7 @@
 
   // ---------- What it plays ----------
   const LINES = { "ultra-minimal": "The classics, music and video", standard: "Also PSP, DS, arcade, ports and books", full: "Also point-and-click adventures", custom: "Pick everything yourself" };
-  const DESC = { books: "EPUB and PDF", arcade: "Neo Geo, CPS, MAME and more", psp: "With PPSSPP", nds: "Add your own DraStic", portmaster: "PC games made to fit. Needs Wi-Fi", "port-compat": "Some need it: Shovel Knight, Super Meat Boy, Iconoclasts", scummvm: "Point-and-click adventures",
+  const DESC = { books: "EPUB, PDF and comics", arcade: "Neo Geo, CPS, MAME and more", psp: "With PPSSPP", nds: "Add your own DraStic", portmaster: "PC games made to fit. Needs Wi-Fi", "port-compat": "Some need it: Shovel Knight, Super Meat Boy, Iconoclasts", scummvm: "Point-and-click adventures",
     "scummvm-cjk": "Letters for games in these languages", "scummvm-ultima": "For five of the Ultima games" };
   const NAMES = { books: "Books", portmaster: "Ports", "scummvm-cjk": "Japanese, Chinese, Korean", "scummvm-ultima": "Ultima" };
   let counted = 0, countTimer = 0, moreOpen = false;
@@ -269,15 +281,50 @@
     $("home-screen").hidden = !B.offer.parts.menu;
     $("tiles-reset").hidden = B.usual();
     // Every place there is. The first ones are on the home screen, the rest are not.
+    const must = B.catalog.menu.fixed;
     const many = S.tiles.length, all = S.tiles.concat(B.catalog.menu.roots.map(r => r.id).filter(id => !S.tiles.includes(id)));
     redraw($("tiles"), all.map((id, i) => h("li", { class: i < many ? "" : "off" },
       h("span", { class: "grip", "aria-hidden": "true", onpointerdown: e => drag(e, all, i) }),
       h("span", { class: "what" }, h("b", null, root(id)), h("small", null, i >= many ? "Not shown" : ["create", "tools"].includes(id) && !roots.has(id) ? "Empty" : "")),
       h("button", { type: "button", "data-k": "u-" + id, "aria-label": root(id) + " up", disabled: !i || i > many, onclick: () => place(all, i, i - 1) }, "\u2191"),
-      h("button", { type: "button", "data-k": "d-" + id, "aria-label": root(id) + " down", disabled: i >= many || i === many - 1 && (all.length === many || B.catalog.menu.fixed.includes(id)), onclick: () => place(all, i, i + 1) }, "\u2193"))));
+      h("button", { type: "button", "data-k": "d-" + id, "aria-label": root(id) + " down", disabled: i >= many || i === many - 1 && (all.length === many || must.includes(id)), onclick: () => place(all, i, i + 1) }, "\u2193"),
+      h("button", { type: "button", "data-k": "t-" + id, "aria-label": (i < many ? "Take " + root(id) + " off Home" : "Add " + root(id) + " to Home"), disabled: i < many ? must.includes(id) || many <= 2 : many >= 18, onclick: () => shown(id, i >= many) }, i < many ? "\u2212" : "+"))));
+    $("pads").hidden = !B.offer.parts.menu;
+    const at = B.catalog.menu.controllers.find(c => c.id === S.buttons);
+    const choice = (key, on, name, picture, act) => h("button", { type: "button", class: "choice", "data-k": key, "aria-pressed": String(on), onclick: () => { act(); B.changed(); } }, picture, h("b", null, name));
+    redraw($("controllers"), B.catalog.menu.controllers.map(c => choice("c-" + c.id, c === at, PADS[c.id].name, pad(c.id, c.styles[0]), () => { if (c !== at) { S.buttons = c.id; S.letters = c.styles[0]; } })));
+    redraw($("button-styles"), at.styles.map(id => choice("y-" + id, S.letters === id, STYLES[id], pad(at.id, id), () => { S.letters = id; })));
+    $("yes-back").textContent = "Open with the " + PADS[at.id].open + " button, go back with the " + PADS[at.id].back + " one.";
     const can = B.tongues();
     $("language").hidden = !can.length;
     redraw($("tongues"), [""].concat(can).map(c => h("button", { type: "button", class: "choice", "data-k": "s-" + c, lang: c || "en", "aria-pressed": String(S.start === c), onclick: () => B.speak(c) }, h("b", null, B.tongue(c)))));
+  }
+  // The four face buttons as they sit on the handheld: top, right, bottom, left. Each is its letter and its color.
+  const RED = "#d63639", BLUE = "#2e5bcc", GREEN = "#47bd69", YELLOW = "#ffd43d", GREY = "#b0b2bd", PINK = "#ea80bc";
+  const PADS = {
+    nintendo: { name: "Nintendo", open: "right", back: "bottom", letters: ["X", "A", "B", "Y"], colors: [BLUE, RED, YELLOW, GREEN] },
+    xbox: { name: "Xbox", open: "bottom", back: "right", letters: ["Y", "B", "A", "X"], colors: [YELLOW, RED, GREEN, BLUE] },
+    playstation: { name: "PlayStation", open: "bottom", back: "right", letters: ["\u25b3", "\u25cb", "\u2715", "\u25a1"], colors: [GREEN, RED, BLUE, PINK] },
+    dreamcast: { name: "Dreamcast", open: "bottom", back: "right", letters: ["Y", "B", "A", "X"], colors: [GREEN, BLUE, RED, YELLOW] },
+    gamecube: { name: "GameCube", open: "bottom", back: "left", letters: ["Y", "X", "A", "B"], colors: [GREY, GREY, GREEN, RED] },
+    neogeo: { name: "Neo Geo", open: "bottom", back: "right", letters: ["D", "B", "A", "C"], colors: [BLUE, YELLOW, RED, GREEN] }
+  };
+  const STYLES = { plain: "Plain", colour: "Color", purple: "Purple", "no-letters": "No letters" };
+  function pad(id, style) {
+    const p = PADS[id], purple = ["#b3a5da", "#6046a1", "#6046a1", "#b3a5da"];
+    const colors = style === "plain" ? null : style === "purple" ? purple : p.colors;
+    return h("span", { class: "pad", "aria-hidden": "true" }, p.letters.map((l, i) => {
+      const dot = h("i", null, style === "no-letters" ? "" : l);
+      if (colors) { dot.style.background = colors[i]; dot.style.color = [YELLOW, GREEN, GREY, PINK, "#b3a5da"].includes(colors[i]) ? "#16181d" : "#fff"; }
+      return dot;
+    }));
+  }
+  // A new tile goes just before Manage, as on the handheld.
+  function shown(id, on) {
+    const tiles = B.S.tiles.filter(t => t !== id), at = tiles.indexOf("manage");
+    if (on) tiles.splice(at < 0 ? tiles.length : at, 0, id);
+    B.S.tiles = tiles;
+    B.changed();
   }
   // What has to stay on the home screen takes its last place rather than fall off.
   function place(all, from, to) {
@@ -414,6 +461,7 @@
     const texts = { choices: birdPlans.choiceFile(Object.keys(image.packs), packs, B.hidden()), tiles: S.tiles.join(" ") + "\n" };
     if (image.languages) texts.language = S.start;
     if (image.apps) texts.list = birdCompose.apps(image, apps);
+    Object.entries(B.words()).forEach(([file, word]) => { if (image[file]) texts[file] = word; });
     if (image.look) texts.look = apps.includes(S.look) ? S.look : "";
     const chosen = packs.concat(apps.map(id => "app:" + id), image.languages ? [...S.langs].map(c => "lang:" + c) : []);
     return birdCompose.compose(image, chosen, texts, file => getPart(file, 2), (done, total) => { job.done = done; job.total = total; drawJob(); });
@@ -467,13 +515,14 @@
       row("Plays", plural(B.mySystems().length, "system") + ", music and video" + (have.length ? ". With " + words(have.map(id => NAMES[id] || B.byId[id].name)) : ""), "games"),
       row("Apps", words(B.myApps().map(id => B.pkgs[id].name)) || "None", "apps"),
       row("Home", (B.usual() ? "Usual order" : "Your order") + (n ? ", " + n + " menu entries hidden" : "") + ". " + B.tongue(S.start), "prefs"),
+      (S.buttons !== B.catalog.menu.controllers[0].id || S.letters !== "plain") && row("Button layout", PADS[S.buttons].name + ", " + STYLES[S.letters].toLowerCase(), "prefs"),
       row("Size", (B.image ? "" : "About ") + size(B.total().file) + ". A card of " + smallest() + " GB or more"),
       trying.length && [h("dt", null, "New"), h("dd", null, words(trying) + " still experimental. "), h("dd", { class: "edit" }, h("a", { href: "#q-experimental" }, "What's that?"))]
     ].filter(Boolean).flat());
     if (n) $("what-list").append(h("dd", null, h("button", { type: "button", class: "linkish", onclick: () => { S.hide.clear(); B.changed(); } }, "Show hidden entries again")));
     const left = room();
     $("room").textContent = left < 0 ? "Too big by " + size(-left) + "." : "leaves about " + (left / 1e9).toFixed(left < 1e11 ? 1 : 0) + " GB free.";
-    redraw($("review-acts"), B.guest ? btn("keep", "Make it mine", B.changed) : [btn("share", twice("Copy my link"), e => copy(e.currentTarget, B.link()), true)],
+    redraw($("review-acts"), B.guest ? btn("keep", "Change this setup", B.changed) : [btn("share", twice("Copy my link"), e => copy(e.currentTarget, B.link()), true)],
       btn("save", "Save the picture", savePicture, true));
   }
   // The code to type on the computer. code.js gives it; without it the link does the work.
@@ -519,7 +568,7 @@
   function drawHello() {
     const back = B.before(), box = $("guest");
     box.hidden = !B.guest && !B.gone;
-    if (B.guest) redraw(box, h("p", null, (B.S.name ? B.S.name + ". " : "") + "Somebody made this and sent it to you. Change anything and it's yours."), h("p", { class: "acts" }, h("button", { type: "button", class: "btn", "data-k": "mine", onclick: B.changed }, "Make it mine"),
+    if (B.guest) redraw(box, h("p", null, (B.S.name ? B.S.name + ". " : "") + "Someone shared this setup with you. You can change anything in it."), h("p", { class: "acts" }, h("button", { type: "button", class: "btn", "data-k": "mine", onclick: B.changed }, "Make it mine"),
       back && h("button", { type: "button", class: "btn quiet", "data-k": "back", onclick: B.goBack }, "Back to my own")));
     else if (B.gone) redraw(box, h("p", null, plural(B.gone, "choice") + " in that link " + (B.gone === 1 ? "isn't" : "aren't") + " here any more."));
   }
@@ -571,15 +620,16 @@
   const SYS_SAYS = { "sys-amiga": "Most games need a Kickstart ROM.", "sys-atarist": "Needs a TOS ROM. The free EmuTOS works as one.", "sys-cavestory": "Copy the free game's folder here, with Doukutsu.exe in it.", "sys-doom": "Copy a WAD file here, for example the free Freedoom.",
     "sys-easyrpg": "For RPG Maker 2000 and 2003 games, one file for each game.", "sys-neocd": "Needs the Neo Geo CD BIOS, in the folder neocd.", "sys-ps": "Works without a BIOS. A real one is optional.", "sys-quake": "Copy the game's id1 folder here.",
     "sys-saturn": "Most Saturn games are too heavy for this handheld. Some 2D games are playable, 3D ones mostly are not.", "sys-segacd": "Needs a Sega CD BIOS for each region you play.", "sys-sgb": "Game Boy games with the border and colors they bring.", "sys-vb": "In red and black, as on the original.",
+    "sys-j2me": "One .jar file for each game.", "sys-daphne": "You bring each game's own files, in the usual Daphne folders (roms, vldp, framefile). Some recorded arcade sounds are left out.", "sys-apple2": "You bring three Apple II ROM files: Apple2e_Enhanced.rom, Apple2e_Enhanced_Video.rom and DISK2.rom, in bios/apple2.", "sys-3do": "Only some games run well. You bring the 3DO BIOS.", "sys-wolf": "Your own copy of Wolfenstein 3D or Spear of Destiny, each in a folder of its own. The free shareware episode works too.", "sys-outrun": "Your own Out Run arcade ROM files, in a folder of their own.", "sys-onscripter": "One folder for each game, with a font named default.ttf in it.", "sys-pc88": "You bring the computer's ROM files, in the folder quasi88.", "sys-pc98": "You bring the computer's ROM and font files, in the folder np2kai.",
     psp: "", nds: "Needs your own DraStic, which is not included.", portmaster: "PC games that people have made fit. Getting them needs Wi-Fi." };
   // What else people call them. Spaces, hyphens and accents don't matter.
-  const ALSO = { "sys-md": "genesis,sega", "sys-ps": "ps1,psx,psone,playstation 1", "sys-fc": "nintendo entertainment system", "sys-snes": "super nes,super nintendo,super famicom,sfc", "sys-n64": "n64", nds: "ds,drastic",
+  const ALSO = { "sys-md": "genesis,sega", "sys-j2me": "java,j2me,mobile", "sys-daphne": "daphne,laser disc", "sys-apple2": "apple 2,apple ii,//e", "sys-pc88": "nec,pc 8801", "sys-pc98": "nec,pc 9801", "sys-x1": "x1", "sys-plus4": "c16,plus4", "sys-pet": "pet", "sys-ps": "ps1,psx,psone,playstation 1", "sys-fc": "nintendo entertainment system", "sys-snes": "super nes,super nintendo,super famicom,sfc", "sys-n64": "n64", nds: "ds,drastic",
     psp: "ppsspp,playstation portable", "sys-pce": "turbografx,tg16", "sys-pcecd": "turbografx cd", "sys-ms": "sms,sega", "sys-gg": "sega", "sys-segacd": "mega cd,scd", "sys-32x": "mega 32x", "sys-dreamcast": "dc,sega", "sys-ngp": "ngpc,snk",
     "sys-neogeo": "snk,aes,mvs", "sys-a2600": "vcs", "sys-zxs": "spectrum,sinclair", "sys-zx81": "sinclair", "sys-ws": "wsc,swan", "sys-gw": "gnw,game and watch", "sys-mame": "arcade", "sys-fbneo": "fba,arcade", "sys-cps1": "arcade,cps1",
     "sys-cps2": "arcade,cps2", "sys-cps3": "arcade,cps3", "sys-naomi": "arcade", "sys-atomiswave": "arcade", "sys-hbmame": "arcade", "sys-dos": "msdos,pc", portmaster: "ports,pc" };
   // Asked for often, and not played. What isn't here gets an answer that also holds for a misspelt name.
   const NOT_PLAYED = { "PlayStation 2": "ps2", "PlayStation 3": "ps3", "PlayStation 4": "ps4", "PlayStation 5": "ps5", "PlayStation Vita": "ps vita,vita,psv", GameCube: "gamecube,nintendo gamecube,gc,ngc", Wii: "wii,nintendo wii", "Wii U": "wii u,wiiu",
-    "Nintendo 3DS": "3ds,n3ds,new 3ds", "Nintendo Switch": "switch,nsw,switch 2", Xbox: "xbox,original xbox", "Xbox 360": "xbox 360,x360", "Atari Jaguar": "jaguar,jag", "3DO": "3do", "PC-FX": "pcfx", "CD-i": "cdi" };
+    "Nintendo 3DS": "3ds,n3ds,new 3ds", "Nintendo Switch": "switch,nsw,switch 2", Xbox: "xbox,original xbox", "Xbox 360": "xbox 360,x360", "Atari Jaguar": "jaguar,jag", "PC-FX": "pcfx", "CD-i": "cdi" };
   const sysName = o => SYS_NAMES[o.id] || o.name;
   function drawSystems() {
     const part = {}, q0 = $("sys-find").value, plain = s => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""), q = plain(q0), systems = B.systems;
@@ -610,7 +660,7 @@
     const id = licensed, l = id && B.look(id);
     $("licenses-title").textContent = id ? "About " + B.pkgs[id].name : "Themes on this page";
     const link = (name, href) => h("li", null, h("a", Object.assign({ href }, ext), name));
-    $("licenses-in").replaceChildren(h("p", null, (id ? "This is" : "The themes here are") + " the real menu, running in your browser and not on a console. " + "The games are made up. There is no sound, games and apps don't open, and your home order and language don't show."),
+    $("licenses-in").replaceChildren(h("p", null, (id ? "This is" : "The themes here are") + " the real menu, running in your browser and not on a console. " + "What is on the card is an example. There is no sound, games and apps don't open, and your home order and language don't show."),
       ...id ? [l.art && h("h2", null, "Art"), l.art && h("p", null, h("a", Object.assign({ href: l.art_url }, ext), l.art)),
         h("h2", null, "Licenses"), h("ul", { class: "list" }, birdLooks.licenses(id).map(f => link(LICENSE(f.file), f.url))),
         h("h2", null, "Source"), h("ul", { class: "list" }, link("The menu", birdLooks.source("launcher")), link("This theme", birdLooks.source("apps/" + id)), link("How it is made for a page", birdLooks.source("tools/look-web"))),

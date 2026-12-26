@@ -38,13 +38,17 @@ DRASTIC = Path("/storage/.config/drastic/backup")
 FOOTER = b"|-DESMUME SAVE-|"        # ends the 122 bytes DraStic puts after a DS cartridge
 # The emulators a person can choose instead (docs/MENU.md), as the menu's Start
 # page calls them. Their saves are Game.mgba.srm in a store.
-EMULATORS = {"fbneo": "FBNeo", "gambatte": "Gambatte", "gearsystem": "Gearsystem", "genesis_plus_gx": "Genesis GX",
+EMULATORS = {"arq_gba": "arqGBA", "fbneo": "FBNeo", "gambatte": "Gambatte", "gearsystem": "Gearsystem", "genesis_plus_gx": "Genesis GX",
              "mame2003_plus": "MAME 2003+", "mgba": "mGBA", "picodrive": "PicoDrive"}
 NOBODY = "?"                    # in bird-carry's note
 KEEP = 20                       # replaced saves kept for each game
 PAST = 100                      # earlier common saves remembered for each game
 LARGEST = cards.MOST            # only PSP saves come near this
 RUN = Path("/run/bird")
+# Another game of one name has a place of its own (docs/SECOND_CARD.md): Zelda.sfc@04552b55,
+# and Pair@04552b55.dsv for a DS game. Its save is Zelda@04552b55.srm in a store. NAME@was, what
+# lay under a name before another game took it, stays on the handheld: it is nobody's progress.
+OWN = re.compile(r"(.+)(@[0-9a-f]{8})")
 
 SEND, FETCH, ASK, SAME, REST = "send", "fetch", "ask", "same", "rest"
 
@@ -153,7 +157,10 @@ class Item:
     def name(self):
         """The save's name in a store. A PSP or Dreamcast one has no ending to drop."""
         last = self.title.rpartition("/")[2]
-        return last if self.system in ("PSP", "DREAMCAST") else Path(last).stem
+        if self.system in ("PSP", "DREAMCAST"):
+            return last
+        own = self.system not in OTHERS and OWN.fullmatch(last)
+        return Path(own[1]).stem + own[2] if own else Path(last).stem
 
     @property
     def other(self):
@@ -297,6 +304,7 @@ class Card:
         self.older = (home.parent, "*/" + within) if shared else None
         self._titles = None
         self.second = {}        # {title: where a game on the second card is}
+        self._places = {}
 
     def at(self, place):
         """Where this person's part of a place is."""
@@ -340,6 +348,39 @@ class Card:
         found = self.named(folder, stem)
         return found[0] if len(found) == 1 else None
 
+    @staticmethod
+    def in_place(title):
+        """Matches a game that has a place of its own: [1] is its name without the mark."""
+        return OWN.fullmatch(Path(title).stem if title.startswith("NDS/") else title)
+
+    def places(self, folder):
+        """The places of their own that games of a system have saves in."""
+        if folder not in self._places:
+            top = self.data/self.at("Saves")
+            owners = {f"{core}_p2" if before else self.routes[folder][1] for before, core in self.writers(folder)}
+            found = set()
+            if folder == "NDS":
+                top = self.data/self.at("ROMS/NDS")
+                found = {f"NDS/{p.stem}.nds" for p in top.glob("*@*.dsv") if OWN.fullmatch(p.stem)}
+            elif folder not in OTHERS:
+                found = {p.parent.relative_to(top/owner).as_posix() for owner in owners if (top/owner/folder).is_dir()
+                         for p in ios.walk(top/owner/folder) if OWN.fullmatch(p.parent.name)}
+            self._places[folder] = found
+        return self._places[folder]
+
+    def own_place(self, folder, stem):
+        """The title that Zelda@04552b55 stands for, or None: the one there is, or that of
+        the one game called Zelda, whose saves of this mark are not on this handheld yet."""
+        own = OWN.fullmatch(stem)
+        if not own:
+            return None
+        if folder == "NDS":
+            return f"NDS/{stem}.nds" if self.named(folder, own[1]) else None
+        want = ios.nfc(stem).casefold()
+        found = [t for t in self.places(folder) if ios.nfc(Item(t, "", "", "").name).casefold() == want]
+        game = self.find(folder, own[1])
+        return found[0] if len(found) == 1 else game + own[2] if game and not found else None
+
     def entry(self, folder, name):
         """The save a file in a store belongs to, or None. PSP saves carry the
         disc's code and Dreamcast ones a name of their own, so those need no game."""
@@ -348,7 +389,7 @@ class Card:
         elif folder == "DREAMCAST":
             title = f"DREAMCAST/{name}" if cards.vmu_raw(name) else None
         else:
-            title = self.find(folder, name)
+            title = self.find(folder, name) or self.own_place(folder, name)
         return None if self.shut(folder) or title in self.trouble else title
 
     def save_of(self, folder, name):
@@ -382,10 +423,13 @@ class Card:
         return [k for k in suffixes(folder) if not k.endswith(CD) or core == CD_CORE]
 
     def entries(self, game):
-        """The saves a game may have changed while it ran."""
+        """The saves a game may have changed while it ran. Who plays from a place of its
+        own is not told apart here, so those are looked at as well."""
         folder = game.split("/")[0]
         if folder not in OTHERS or folder == "NDS":
-            return [game]
+            self._places.pop(folder, None)
+            name = Path(game).stem if folder == "NDS" else game
+            return [game, *sorted(t for t in self.places(folder) if self.in_place(t)[1].casefold() == name.casefold())]
         if self.shut(folder):
             return []
         if folder == "PSP":

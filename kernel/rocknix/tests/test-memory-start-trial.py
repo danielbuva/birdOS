@@ -66,7 +66,8 @@ with tempfile.TemporaryDirectory() as name:
         (tmp / folder).mkdir(parents=True)
     log, sysrq = tmp / "log", tmp / "proc/sysrq-trigger"
     log.write_text("")
-    program(tmp, "devmem", f'[ $# = 2 ] && {{ cat {tmp}/timer; exit; }}\necho feed >>{log}\n')
+    program(tmp, "devmem", f'[ $# = 2 ] && {{ cat {tmp}/timer; exit; }}\n'
+            f'case $1 in *b0) echo feed ;; *) echo "timer $3" ;; esac >>{log}\n')
     program(tmp, "systemctl", f'echo "$*" >>{log}\n')
     program(tmp, "sleep", "exec /bin/sleep 0.0$1\n")
     (tmp / "timer").write_text("0x0\n")
@@ -96,7 +97,8 @@ with tempfile.TemporaryDirectory() as name:
     assert until(sysrq.exists) and until(lambda: sysrq.read_text() == "u\n")
     lines = log.read_text().splitlines()
     at = lines.index("--no-block start reboot.target")
-    assert lines[at + 1:] == ["feed"] * 10, "the shutdown needs time, then the timer has to end it"
+    assert lines[at - 1] == "timer 0", "the firmware's reset can hang beside a running timer"
+    assert lines[at + 1:] == ["feed", "timer 0xB1"], "the shutdown needs time, then the timer has to end it"
     assert "uptime 176, lease 175" in (tmp / "run/bird-data/Bird/lab/trial-ended").read_text()
     assert (tmp / "proc/sys/kernel/sysrq").read_text() == "1\n"
 print("ok - a lease that ends restarts in order, a hanging shutdown leaves the card read-only")

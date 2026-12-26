@@ -35,10 +35,13 @@ PRUNE_TOOL = ROOT / "kernel/rocknix/system-prune.py"
 PRUNE_POLICY = ROOT / "kernel/rocknix/system-prune.tsv"
 
 ARCADE = {"ATOMISWAVE", "CPS1", "CPS2", "CPS3", "FBNEO", "HBMAME", "MAME", "NAOMI", "NEOGEO"}
-COMPUTERS = {"AMIGA", "C64", "CPC", "EASYRPG", "SCUMMVM", "TIC80", "ZXS"}
+COMPUTERS = {"PC88", "PC98", "X1", "VIC20", "PLUS4", "C128", "PET", "AMIGA", "C64", "CPC", "EASYRPG", "SCUMMVM", "TIC80", "ZXS"}
 # Systems whose core cannot run without user-supplied BIOS files.
 BIOS = {
     "ATARIST": ["tos.img"],
+    "PC88": ["quasi88/n88.rom"],
+    "PC98": ["np2kai/bios.rom", "np2kai/font.bmp"],
+    "3DO": ["panafz10.bin"],
     "CHANNELF": ["sl31253.bin", "sl31254.bin"],
     "ODYSSEY2": ["o2rom.bin"],
     "X68000": ["keropi/iplrom.dat", "keropi/cgrom.dat"],
@@ -57,10 +60,24 @@ BIOS = {
 }
 # Systems wired up after the first device-tested set. They show an "untested"
 # pill until a device run confirms launch, input, audio, save and exit.
-UNTESTED = {"32X", "A5200", "A7800", "AMIGA", "ARDUBOY", "ATARI800", "ATARIST", "C64", "CAVESTORY", "CHANNELF", "CHIP8", "COLECO", "CPC", "DOOM", "EASYRPG", "INTV", "LYNX", "MEGADUCK", "MS", "NEOCD", "NEOGEO", "NGP", "ODYSSEY2", "PCECD", "POKEMINI", "PS", "QUAKE", "SATURN", "SCUMMVM", "SEGACD", "SEGAPICO", "SG1000", "SGB", "SUPERGRAFX", "SUPERVISION", "TIC80", "UZEBOX", "VB", "VECTREX", "VIRCON32", "WASM4", "WS", "X68000", "ZX81", "ZXS"}
+UNTESTED = {"32X", "A5200", "A7800", "AMIGA", "ARDUBOY", "ATARI800", "ATARIST", "C64", "CAVESTORY", "PC88", "PC98", "X1", "VIC20", "PLUS4", "C128", "PET", "3DO", "J2ME", "WOLF", "OUTRUN", "ONSCRIPTER", "APPLE2", "DAPHNE", "CHANNELF", "CHIP8", "COLECO", "CPC", "DOOM", "EASYRPG", "INTV", "LYNX", "MEGADUCK", "MS", "NEOCD", "NEOGEO", "NGP", "ODYSSEY2", "PCECD", "POKEMINI", "PS", "QUAKE", "SATURN", "SCUMMVM", "SEGACD", "SEGAPICO", "SG1000", "SGB", "SUPERGRAFX", "SUPERVISION", "TIC80", "UZEBOX", "VB", "VECTREX", "VIRCON32", "WASM4", "WS", "X68000", "ZX81", "ZXS"}
 # Honest per-system notes, shown instead of the generic core line.
 NOTES = {
     "ATARIST": "Hatari. Needs a TOS ROM (tos.img); the free EmuTOS works as one.",
+    "PC88": "QUASI88. Add the machine's ROM files in bios/quasi88/ (n88.rom and its companions).",
+    "PC98": "Neko Project II kai. Needs the PC-98 ROM and font files in bios/np2kai/.",
+    "X1": "X Millennium.",
+    "VIC20": "VICE.",
+    "PLUS4": "VICE: Commodore Plus/4 and C16.",
+    "C128": "VICE.",
+    "PET": "VICE.",
+    "3DO": "Opera. Needs a 3DO BIOS (panafz10.bin). Only some games run well on the H700.",
+    "J2ME": "nano_j2me: Java phone games, one .jar each. No Java to install.",
+    "WOLF": "ECWolf. One folder for each game, with its own data files. Spear of Destiny too.",
+    "OUTRUN": "Cannonball. Needs your own Out Run arcade ROM files.",
+    "ONSCRIPTER": "ONScripter: NScripter visual novels. One folder for each, with its script, its data and a default.ttf.",
+    "APPLE2": "AppleWin. You bring three Apple II ROM files, in bios/apple2.",
+    "DAPHNE": "HypseusHW. You bring each game's files. Some recorded arcade sounds are left out.",
     "CAVESTORY": "NXEngine. Copy the free game's folder here, with Doukutsu.exe in it.",
     "DOOM": "PrBoom. Copy a WAD here, for example the free Freedoom.",
     "EASYRPG": "EasyRPG Player, for RPG Maker 2000 and 2003 games: one .zip or .easyrpg per game.",
@@ -71,7 +88,7 @@ NOTES = {
     "NEOCD": "NeoCD. Needs the Neo Geo CD BIOS in bios/neocd/.",
     "AMIGA": "PUAE 2021. Most games need a Kickstart ROM (kick34005.A500).",
     "SEGACD": "Genesis Plus GX. Needs the Sega CD BIOS (bios_CD_U.bin, plus _E/_J for other regions).",
-    "SGB": "mGBA as a Super Game Boy, with the border and colours a game brings. Copy those Game Boy games here.",
+    "SGB": "mGBA as a Super Game Boy, with the border and colors a game brings. Copy those Game Boy games here.",
     "VB": "Beetle VB, shown in red and black on the normal screen.",
 }
 # Non-RetroArch dispatcher folders and the hand-authored option that owns each.
@@ -79,11 +96,17 @@ STANDALONE = {"NDS": "nds", "OPENBOR": "openbor", "PSP": "psp", "Ports": "portma
 SYSTEMS_SOURCE = ROOT / "generate-launcher-catalog.py"
 STATUSES = {"supported", "untested", "planned", "included"}
 SELECTABLE = {"supported", "untested"}
+# Words a new card can hold in Bird/state (docs/MENU.md): what Home shows, the controller whose
+# buttons the screens draw, and how. The first controller, and each one's first style, is the usual one.
+HOMES = ["games", "systems"]
+CONTROLLERS = {"nintendo": ["plain", "colour", "purple", "no-letters"], "xbox": ["plain", "colour"],
+               "playstation": ["plain", "colour"], "dreamcast": ["colour", "plain"],
+               "gamecube": ["colour", "plain"], "neogeo": ["colour", "plain"]}
 PARTS = {"zip", "add", "source", "background", "menu", "apps"}
 LOOK = {"picture", "clip", "kind", "about", "like", "moves", "measured"}
 # The page's groups, one for each look.
 KINDS = {"lists", "tiles", "cards", "tech", "places", "friends"}
-TAGS = {"dark", "light", "calm", "colourful", "big", "old"}
+TAGS = {"dark", "light", "calm", "colorful", "big", "old"}
 MEASURES = {"menu", "ready", "battery", "memory"}
 MENU_TOOL = ROOT / "generate-launcher-menu.py"
 # Without these rows a card could no longer be updated or switched off, and the
@@ -120,7 +143,13 @@ def title(name: str) -> str:
         "Playstation", "PlayStation").replace("Colecovision", "ColecoVision").replace(
         "Pokemon", "Pokémon").replace("Wonderswan", "WonderSwan").replace("Atari St", "Atari ST").replace(
         "Rpg Maker", "RPG Maker").replace("Zx81", "ZX81").replace("Wasm-4", "WASM-4").replace(
-        "Supergrafx", "SuperGrafx").replace("Chip-8", "CHIP-8")
+        "Supergrafx", "SuperGrafx").replace("Chip-8", "CHIP-8").replace(
+        "3do", "3DO").replace("Pc-88", "PC-88").replace("Pc-98", "PC-98").replace("Vic-20", "VIC-20").replace(
+        "Plus 4", "Plus/4").replace("Commodore PET", "PET").replace("Commodore Pet", "Commodore PET").replace(
+        "Wolfenstein 3d", "Wolfenstein 3D").replace("Onscripter", "ONScripter").replace("Java Phone", "Java phone games")
+
+
+ALSO = ("arq_gba",)
 
 
 def core_pack(core: str) -> str:
@@ -132,6 +161,11 @@ def build_model() -> dict:
     tuples = dispatcher_tuples()
     names = display_names()
     packs: dict[str, list[str]] = dict(src["packs"])
+    # A second emulator for a system's games (other_cores in run-content.sh) that no system has as
+    # its usual one, so no option names it. It is in SYSTEM, on every card.
+    for core in ALSO:
+        packs.setdefault(core_pack(core), [f"usr/lib/libretro/{core}_libretro.so",
+                                           f"usr/lib/libretro/{core}_libretro.info"])
     options = []
     for directory, (_platform, emulator, core) in sorted(tuples.items(), key=lambda kv: kv[0].lower()):
         if emulator != "retroarch":
@@ -194,6 +228,9 @@ def build_model() -> dict:
     for oid in by_id:
         visit(oid, ())
 
+    # A core that is a choice of its own (alpha-parts.py CHOSEN) comes only when it is
+    # picked: a named group leaves it out, "@all" takes it.
+    opt_in = runpy.run_path(str(ALPHA_PARTS))["CHOSEN"]
     presets = []
     for p in src["presets"]:
         chosen: list[str] = []
@@ -201,7 +238,8 @@ def build_model() -> dict:
             if item == "@all":
                 chosen += [o["id"] for o in options if o["status"] in SELECTABLE]
             elif item.startswith("@"):
-                chosen += [o["id"] for o in options if o["group"] == item[1:] and o["status"] in SELECTABLE]
+                chosen += [o["id"] for o in options if o["group"] == item[1:] and o["status"] in SELECTABLE
+                           and not opt_in & set(o["packs"])]
             else:
                 if item not in by_id:
                     raise SystemExit(f"preset {p['id']}: unknown option {item}")
@@ -448,7 +486,8 @@ def menu(offered: dict) -> dict:
             "tiles": [n.id for n in roots[:tool.TILES]], "fixed": ["manage", "quit"],
             "rows": [row for n in roots for row in rows(n.id, n.id)],
             # Only languages a reader has checked have a line in menu.tsv. English is built in.
-            "languages": [value for _, value, _ in settings["language"].choices if value]}
+            "languages": [value for _, value, _ in settings["language"].choices if value],
+            "homes": HOMES, "controllers": [{"id": c, "styles": s} for c, s in CONTROLLERS.items()]}
 
 
 def source_choices(model: dict) -> dict:

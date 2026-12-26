@@ -166,7 +166,7 @@ Before going on with a game from another device, sync by hand. Forgetting it los
 - An unchanged file isn't read again: its ETag says so. A server without ETags is read each time.
 - A new save is uploaded under another name and moved into place, so a cut upload never becomes somebody's save. If the file there changed
   meanwhile, the person is asked.
-- Two games with one name in different folders stay on the handheld, because there both would be one file.
+- Two games with one name in different folders stay on the handheld, because there both would be one file. One that has a place of its own (`Zelda.sfc@04552b55`, [SECOND_CARD](SECOND_CARD.md#saves)) goes along as `Zelda@04552b55.srm`, but not to RomM, which has one game of the name. `@was` copies stay.
 - Between two devices that write in the same instant, plain WebDAV has no lock that all servers honor. The save that loses is still on its own
   handheld, and in "Older saves" there after the next sync.
 
@@ -226,7 +226,7 @@ For Syncthing: a sync with a phone on the same Wi-Fi and with one elsewhere, the
 process is left after the app, after a game and after Wi-Fi off.
 
 1. Time from A on the row to the first screen, and the memory of Python with it. Both are unmeasured.
-2. First sync, sync with nothing to do, and one after a game: seconds, and that Wi-Fi is off afterwards.
+2. First sync, sync with nothing to do, and one after a game: seconds, and that Wi-Fi is off afterward.
 3. Start a game while the after-game sync runs: the game must not start later than without it.
 4. Pull the power during a sync, ten times. Every save is the old or the new one, and "Older saves" has the old one.
 5. Get a disc game of 500 MB or more, stop it with B, go on.

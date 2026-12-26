@@ -6,7 +6,7 @@ All nine are by **David Revoy**, from Pepper&Carrot (https://www.peppercarrot.co
 dark violet at the left and foot, stored as 16-bit blocks. The menu draws its own frame and ornaments over them.
 The author does not endorse birdOS.
 
-All were published before 8 October 2026, when the author added a wish that no AI-generated derivations be made
+All were published before October 8, 2026, when the author added a wish that no AI-generated derivations be made
 of his work (https://www.davidrevoy.com/article1178). The pictures here are only cropped and faded by a script.
 
 | Menu root | Title | Date | File |

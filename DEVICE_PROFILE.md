@@ -82,7 +82,7 @@ framebuffer, reads evdev directly, and remains the permanent shell. B from Home
 returns to the first row and is not a UI route into the boot fallback.
 
 Play contains Systems, Ports and Favorites. Systems opens the
-embedded game catalogue. It is browsable before ROM
+embedded game catalog. It is browsable before ROM
 storage mounts; storage readiness and individual ROM availability remain
 separate.
 
@@ -97,7 +97,7 @@ Shutdown. These remain explicit launcher handoffs rather than direct power or
 process-management syscalls from the UI.
 
 Favorites is an exact-path cache, not a scan. Y adds or removes the selected
-title, album, system, app or page, an atomic text file persists the selection across boots and catalogue
+title, album, system, app or page, an atomic text file persists the selection across boots and catalog
 reordering, and the cache is loaded only after ROM storage becomes ready.
 
 Menu opens [Recent](docs/RECENT_GAMES.md) from any page, unless Manage > Content >
@@ -109,9 +109,9 @@ releases display and input ownership while content runs, then returns to the
 exact previous view and row. No automatic core discovery is part of this
 device.
 
-Listen, Read and Watch open their own compiled category/file catalogues.
+Listen, Read and Watch open their own compiled category/file catalogs.
 Listen and Watch use the firmware-native MPV bridge; Read opens the exact
-selected EPUB or PDF through the installed KOReader PortMaster application.
+selected book or comic (EPUB, PDF, FB2, MOBI, CBZ, CBR, CBT) through the installed KOReader PortMaster application.
 None of these views scans storage at boot.
 
 The fixed MPV control contract follows the documented regular and one-handed

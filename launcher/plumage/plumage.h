@@ -27,6 +27,8 @@
 #define PL_CARD LIVE_STORAGE_ROOT "/bird-data/Bird/app-files/" PL_APP "/theme.bird"
 
 static int pl_shown, pl_tried_card, pl_missing;
+static int pl_themed; /* what is on the screen is the theme's own list */
+static u32 pl_own; /* the things on the page before anything of ours */
 static int pl_missing_id[32];
 static u32 pl_bad[128]; /* pictures that could not be read, until another page */
 static u32 pl_ahead_at, pl_ahead_serial;
@@ -908,6 +910,7 @@ static void pl_ops(const int (*ops)[PL_OP], u32 count, int cam) {
         default: break;
         }
     }
+    pl_own = pl_page.count;
     pl_notice(said);
 }
 
@@ -934,26 +937,40 @@ static PL_COUNTED void pl_compose(u64 now) {
         ops = pl_screen(pl_root_place(pl_root()), 2U, &count);
         for (u32 i = 0U; i < count; i++)
             if (ops[i][0] == PL_HELP) pl_help(ops[i]);
+        pl_themed = 0;
         pl_show();
         return;
     }
     if (ms_serial != pl_pack.serial) ms_serial = pl_pack.serial, ms_find();
+    int blank = 0;
     if (ms.code) {
-        if (ms.failed || !ms_frame(now) || (!pl_page.count && current_count())) { /* stopped, or a blank screen: a plain list */
-            static const int plain[PL_OP] = {PL_LIST, 0, 80, 60, 560, 360, 0, (int)0xffc8c8c8U, 0, 0, (int)0xffffffffU, 0, 36 * 16, 10, 8, -1, 0, 0, 30, (int)0xff303038U, 10, 10, 6, 0, 0};
-            pl_begin();
-            pl_ours = 1;
-            pl_list(plain);
-        }
+        int ran = !ms.failed && ms_frame(now);
+        /* A late frame (script.h) is not shown: what was there stays. When
+         * nothing of the theme's is there, the plain list is. */
+        if (!ran && !ms.failed && pl_themed) return;
+        blank = !ran;
+        pl_own = pl_page.count;
+    } else {
+        ops = pl_screen(pl_place_of(selection), pl_kind(), &count);
+        pl_ops(ops, count, pl_at.from + (pl_at.to - pl_at.from) * (int)eased / 256);
+    }
+    /* pl_begin() has put the background there: the theme's own things come after
+     * it. Stopped, or a blank screen: a plain list, in a theme with a program or
+     * without one. */
+    if (pl_own <= 1U && current_count()) blank = 1;
+    if (blank) {
+        static const int plain[PL_OP] = {PL_LIST, 0, 80, 60, 560, 360, 0, (int)0xffc8c8c8U, 0, 0, (int)0xffffffffU, 0, 36 * 16, 10, 8, -1, 0, 0, 30, (int)0xff303038U, 10, 10, 6, 0, 0};
+        pl_begin();
+        pl_ours = 1;
+        pl_list(plain);
+    }
+    if (blank || ms.code) {
         pl_ours = 1;
         pl_notice(0);
-        pl_show();
-        pl_ours = 0;
-        return;
     }
-    ops = pl_screen(pl_place_of(selection), pl_kind(), &count);
-    pl_ops(ops, count, pl_at.from + (pl_at.to - pl_at.from) * (int)eased / 256);
+    pl_themed = !blank;
     pl_show();
+    pl_ours = 0;
 #ifdef PL_MEASURE
     fprintf(stderr, "m frame %u %d\n", (u32)now, pl_missing);
 #endif
@@ -1045,6 +1062,8 @@ static u64 look_poll_timeout(u64 timeout_ms) {
     if (saver || menu_dim_level) pl_page.whole = 1; /* something else was on the screen */
     if (!pl_awake()) return timeout_ms;
     if (pl_reading() && look_may_animate()) return 0U;
+    /* Play times a program asked for, until applications are ready. */
+    if (ms.code && ms_played_wanted && !ms_played_read && !ms_idle(now) && timeout_ms > 200U) timeout_ms = 200U;
     if (ms.code && !ms.failed && pl_pack.place_count && ms_wake_at && !ms_idle(now) && !ms_moving && !pl_running(now)) {
         wait = ms_wake_at > now ? ms_wake_at - now : 0U;
         return wait < timeout_ms ? wait : timeout_ms;
@@ -1075,6 +1094,10 @@ static void look_service(void) {
         }
     }
     if (!pl_awake() || !pl_pack.place_count) return;
+    if (ms.code && ms_played_wanted && !ms_played_read && ms_fetch_played()) {
+        pl_compose(now);
+        return;
+    }
     due = pl_moving(now) || pl_running(now) || ms_busy(now);
     if (due && now >= pl_next_ms) {
         pl_next_ms = now + (pl_moving(now) || ms_moving ? PL_FRAME_MS : ms_wake_at ? 16U : 33U);
@@ -1167,42 +1190,3 @@ static int look_try(const char *path) {
     return pl_try_all() ? 0 : 2;
 }
 #endif
-
-/* ---- the panel on the Menu button (bird-quick.h) ---- */
-
-static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    const struct { int x, y, w, h; } at = {128, 60, 464, 360};
-    const struct pl_font *font = pl_plain();
-    u32 things = pl_page.count, words = pl_page.word;
-    u8 whole = pl_page.whole;
-    int left = pl_page.left;
-    pl_page.left = PL_WORK, pl_ours = 1;
-    pl_fill(at.x, at.y, at.w, at.h, 18, 0xf8101014U);
-    (void)pl_say(font, at.x + 28, pl_base(font, at.y + 14, 40), v->title, 0, 0xffffffffU, 250, 0);
-    if (v->battery[0])
-        (void)pl_say(font, at.x + at.w - 28 - pl_width(font, v->battery), pl_base(font, at.y + 14, 40), v->battery,
-                     0, 0xff9a9aa4U, 100, 0);
-    for (int i = 0; i < v->count; i++) {
-        int y = at.y + 62 + i * 50, lit = i == v->at, base = pl_base(font, y, 44);
-        u32 tone = lit ? 0xff101014U : 0xffe8e8e8U;
-        if (lit) pl_fill(at.x + 16, y, at.w - 32, 44, 10, 0xfff0f0f0U);
-        (void)pl_say(font, at.x + 34, base, v->label[i], 0, tone, 270, 0);
-        if (i == v->light) {
-            int end = at.x + at.w - 56, x = end - pl_width(font, v->value);
-            (void)pl_say(font, x, base, v->value, 0, tone, 100, 0);
-            (void)pl_say(font, x - 24, base, "<", 0, tone, 30, 0);
-            (void)pl_say(font, end + 10, base, ">", 0, tone, 30, 0);
-        }
-    }
-    (void)pl_say(font, at.x + 28, pl_base(font, at.y + at.h - 44, 34), "A", 0, 0xffffffffU, 30, 0);
-    (void)pl_say(font, at.x + 52, pl_base(font, at.y + at.h - 44, 34), v->open, 0, 0xff9a9aa4U, 100, 0);
-    (void)pl_say(font, at.x + 180, pl_base(font, at.y + at.h - 44, 34), "B", 0, 0xffffffffU, 30, 0);
-    (void)pl_say(font, at.x + 204, pl_base(font, at.y + at.h - 44, 34), v->back, 0, 0xff9a9aa4U, 100, 0);
-    {
-        const struct pl_rect clip = {at.x, at.y, at.x + at.w, at.y + at.h};
-        pl_paint(&clip);
-    }
-    pl_page.count = things, pl_page.word = words, pl_page.left = left, pl_page.whole = whole, pl_ours = 0;
-    quick_swap(pl_back, (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h});
-    return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
-}

@@ -154,7 +154,8 @@ with tempfile.TemporaryDirectory(prefix="bird-open.") as tmp:
     media, roms, saves = "storage/media", "storage/roms", "/storage/bird-data"
     everything = (
         ("a book", 7, f"{media}/READ/A Book.epub", "x", "luajit reader.lua {}"),
-        ("a comic", 7, f"{media}/READ/A Comic.pdf", "x", "luajit reader.lua {}"),
+        ("a comic", 7, f"{media}/READ/A Comic.cbz", "x", "luajit reader.lua {}"),
+        ("an old comic", 7, f"{media}/READ/A Comic.CBR", "x", "luajit reader.lua {}"),
         ("a film", 6, f"{media}/WATCH/A Film.mkv", "x", "bird-mpv-player.sh {} kiosk"),
         ("a song", 6, f"{media}/LISTEN/A Song.mp3", "x", "bird-mpv-player.sh {} kiosk"),
         ("a file an app opens", 7, f"{media}/READ/Comics/One.cbz", "x", "app {}"),
@@ -226,7 +227,7 @@ with tempfile.TemporaryDirectory(prefix="bird-open.") as tmp:
     backup = card.top / "storage/.config/drastic/backup"
     backup.parent.mkdir(parents=True, exist_ok=True)
     backup.symlink_to(card.top / "storage/roms/NDS")
-    play("/storage/.config/drastic/backup")
+    play()          # the same folder, by its own name
     backup.unlink()
     card.put("storage/.config/drastic/backup/A Game.dsv", "old")
     play("/storage/.config/drastic/backup")

@@ -66,16 +66,23 @@ _Static_assert(sizeof(struct start_told) == 88, "START knows it");
 typedef int start_fn(const struct start_told *told);
 
 /* What the locked part does next. step.c, also built for the host's test. */
-enum next { NEXT_START, NEXT_UBOOT, NEXT_RESTART, NEXT_STOP };
+enum next {
+	NEXT_START, NEXT_UBOOT, NEXT_RESTART, NEXT_STOP,
+	NEXT_LOOK,		/* read START the slow way, then step_read() */
+	NEXT_SPARE		/* the spare build and nothing else, or step_no_spare() */
+};
 struct step { enum next next; bool write; u32 count; };	/* the count is written first, if at all */
 struct step step_begin(u32 unfinished);
 struct step step_read(u32 unfinished, int read, bool alone);
 struct step step_uncounted(int read, bool alone);
 struct step step_back(int said, bool alone);
 struct step step_try(struct step step);
-bool step_spare(u32 unfinished, int read, bool alone, bool due);
+bool step_other(u32 unfinished, int read);
+bool step_spare(int read, bool due);
 struct step step_count_spare(void);
-struct step step_back_spare(int said, struct step without);
+struct step step_back_spare(int said);
+struct step step_no_spare(void);
+struct step step_no_way(u32 unfinished);
 struct step step_no_uboot(u32 unfinished);
 /*
  * One try for a new build (README.md#a-new-build-that-hangs): the RTC word the

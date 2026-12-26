@@ -427,7 +427,7 @@ static int job(int argc, char **argv)
     } else
         return 2;
     if (files_settle(files.root) && !problems)
-        trouble("", "The card didn't take it");
+        trouble("", "Couldn't write to the card");
     if (problems > 1)
         printf("end\t%.180s, and %d more\n", problem, problems - 1);
     else
@@ -556,8 +556,8 @@ static void status(void)
     char text[400], when[32] = "";
     int count = marked();
     if (held_count)
-        snprintf(text, sizeof(text), held_count == 1 ? kit_word("START puts %d item here, SELECT forgets it")
-                                                      : kit_word("START puts %d items here, SELECT forgets them"), held_count);
+        snprintf(text, sizeof(text), held_count == 1 ? kit_word("START: put %d item here   SELECT: cancel")
+                                                      : kit_word("START: put %d items here   SELECT: cancel"), held_count);
     else if (count)
         snprintf(text, sizeof(text), "%d marked", count);
     else if (!entry_count)
@@ -573,15 +573,49 @@ static void status(void)
     kit_status(text);
 }
 
+/* Where this is: the folders down to here small, this one large. A long trail
+ * loses its middle, then its start, and keeps the folders nearest to here. */
+static void trail(int width)
+{
+    char *part[64] = {(char *)kit_word("FILES")}, names[FILES_PATH], text[FILES_PATH + 256];
+    int count = 1;
+    snprintf(names, sizeof(names), "%s", here);
+    for (char *at = strtok(names, "/"); at && count < 64; at = strtok(NULL, "/"))
+        part[count++] = at;
+    const char *last = part[count - 1];
+    int room = width - kit_text_width(last, 3);
+    /* The whole way, then ever fewer of the nearest folders after the first,
+     * then without the first. Dots stand for what is left out. */
+    for (int root_kept = 1; count > 1 && root_kept >= 0; root_kept--)
+        for (int from = 1; from < count; from++) {
+            int length = root_kept ? snprintf(text, sizeof(text), "%s > ", part[0]) : 0;
+            if (from > 1 || !root_kept)
+                length += snprintf(text + length, sizeof(text) - length, ".. > ");
+            for (int i = from; i < count - 1 && length < (int)sizeof(text); i++)
+                length += snprintf(text + length, sizeof(text) - length, "%s > ", part[i]);
+            if (kit_text_width(text, 2) <= room) {
+                kit_text(66, 32, 2, KIT_BAR_TEXT, text);
+                int used = kit_text_width(text, 2);
+                kit_text_cut(66 + used, 26, width - used, 3, KIT_BAR_TEXT, last);
+                return;
+            }
+        }
+    /* A name that leaves no room at all: cut it, and still say there is more. */
+    if (count > 1)
+        kit_text(66, 32, 2, KIT_BAR_TEXT, ".. > ");
+    int used = count > 1 ? kit_text_width(".. > ", 2) : 0;
+    kit_text_cut(66 + used, 26, width - used, 3, KIT_BAR_TEXT, last);
+}
+
 static void draw(void)
 {
     struct statvfs info;
     char room[48] = "";
     kit_page("");
-    kit_text_cut(66, 26, 430, 3, KIT_BAR_TEXT, *here ? strrchr(here, '/') ? strrchr(here, '/') + 1 : here : "FILES");
     if (!fstatvfs(root, &info))
         snprintf(room, sizeof(room), "%s free", amount((unsigned long long)info.f_bavail * info.f_frsize));
     kit_text_right(654, 32, 2, KIT_BAR_TEXT, room);
+    trail(654 - 66 - (*room ? kit_text_width(room, 2) + 16 : 0));
     kit_list_draw(&list);
     status();
     kit_help(*here ? "A OPEN   X MORE   Y MARK   B BACK" : "A OPEN   B LEAVE");
@@ -758,9 +792,27 @@ static void reread(void)
     draw();
 }
 
+/* A new name or place means a game starts without its saves, or with those that
+ * already have that name. False: leave it. */
+static bool saves_agreed(char **from, int count, const char *folder, const char *name)
+{
+    char target[FILES_PATH + 260];
+    bool leaves = false, takes = false;
+    for (int i = 0; i < count; i++) {
+        const char *leaf = strrchr(from[i], '/');
+        struct stat taken;
+        snprintf(target, sizeof(target), "%s/%s", folder, name ? name : leaf ? leaf + 1 : from[i]);
+        bool there = !files_stat(root, target, &taken); /* a move gets a number then, a rename is refused */
+        leaves = leaves || (!(there && name) && files_leaves_saves(root, from[i], target));
+        takes = takes || (!there && files_leaves_saves(root, target, from[i]));
+    }
+    return (!leaves || kit_confirm("LEAVE THE SAVES BEHIND?", "Saves stay under the old name and place, and the game starts without them. Put it back and they are there again.", "GO ON", "LEAVE IT")) &&
+           (!takes || kit_confirm("TAKE OVER SAVES?", "There are saves under the new name already, and the game would go on with them. Are they its own?", "GO ON", "LEAVE IT"));
+}
+
 static void paste(void)
 {
-    if (!held_count || !*here)
+    if (!held_count || !*here || (held_moves && !saves_agreed(held, held_count, here, NULL)))
         return;
     if (run_on(held_moves ? "MOVING" : "COPYING", held_moves ? "move" : "copy", here, held, held_count) || held_moves)
         forget();
@@ -852,7 +904,7 @@ static void more(void)
         if (ask_name("NEW NAME", name)) {
             snprintf(target, sizeof(target), "%s/%s", here, name);
             char *both[2] = {path, target};
-            if (strcmp(path, target) && run_on("RENAME", "rename", NULL, both, 2)) {
+            if (strcmp(path, target) && saves_agreed(both, 1, here, name) && run_on("RENAME", "rename", NULL, both, 2)) {
                 read_folder(name);
                 draw();
                 break;
@@ -883,7 +935,7 @@ static void more(void)
         break;
     }
     case AGAIN:
-        if (kit_confirm("USE THIS SAVE AGAIN?", "The one in place now stays as another old save.", "USE IT", "LEAVE IT"))
+        if (kit_confirm("USE THIS SAVE AGAIN?", "Your current save is kept as an older save.", "USE IT", "CANCEL"))
             run_on("SAVE", "again", NULL, paths, 1);
         reread();
         break;

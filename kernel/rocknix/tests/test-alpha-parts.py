@@ -124,7 +124,7 @@ with tempfile.TemporaryDirectory() as d:
     alone = {"compat32", "koreader", "portmaster-runtime", "save-import", "ds", "ppsspp",
              "arcade", "scummvm", "scummvm-cjk", "scummvm-ultima"}
     for layout, packed in (("parts", parts.keys()), ("retroarch-in-system", parts.keys() - {"retroarch"}),
-                           ("in-system", alone)):
+                           ("in-system", alone | tool["CHOSEN"])):
         rows = plan(full, tool["lay_out"](parts, layout))["parts"]
         assert {name for name, row in rows.items() if row["packed"]} == packed, layout
         assert all(set(row["requires"]) <= packed for row in rows.values()), layout
@@ -138,6 +138,8 @@ with tempfile.TemporaryDirectory() as d:
     # Every core is a part or in one, and brings RetroArch with it.
     cores = {row.split()[1] for row in (ROOT/"tools/system/cores.lock").read_text().splitlines()
              if row.split()[3] == "."}
+    # The second GBA emulator has no part of its own: it is in SYSTEM, on every card.
+    cores.remove("arq_gba")
     held = {path for row in parts.values() for path in row[3]}
     assert cores and all(f"usr/lib/libretro/{core}_libretro.so" in held for core in cores)
     assert all(p[name]["requires"] == ["retroarch"] for name in p

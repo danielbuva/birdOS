@@ -12,14 +12,26 @@ everything the emulator's menu had, and what birdOS adds: song, guide, notes, th
 | | |
 | --- | --- |
 | Menu, tapped alone (at most half a second) | The menu, and out of it again |
+| Menu, tapped twice | Off: the [switcher](GAME_SWITCH.md#a-double-tap) to the games played before |
 | Menu + Y | The game's [guide](../apps/guide/README.md), and back to the game |
 | Menu + B | Keeps the last 30 seconds, while they are recorded. Needs no menu |
-| Menu + R3, Menu + D-pad | [Zoom](ZOOM.md), and moves the zoomed picture |
+| Menu + R3, Menu + L3, Menu + D-pad | [Zoom](ZOOM.md) in, out, and moves the zoomed picture |
 | Menu + X | [The D-pad as the left stick](DPAD_STICK.md), and back. In no build yet: until then it opens RetroArch's menu |
 | Menu + Select, Start, volume, L1, R1, L2, R2, A | As before: other game, quit, brightness, load, save, rewind, faster, pause |
 
 While the menu is open, Menu closes it on its press. Volume then still means brightness, and Select + Start still
 ends the game: both repaired after the first round on C, in no build yet (20 changes the volume, and only closes the menu).
+
+What is pressed in the moment the menu closes goes to the game. The menu still has the buttons alone then, so nobody
+else heard of it, and Select + Start was lost in 4 of 7 tries at 0 ms (C, build 21), never from 2 ms on. Now the menu asks
+the kernel what is down before it lets go, and says what it was not told of once more. Host test only, in no build yet.
+
+A game that ends while the menu is open, by Quit, Select + Start or a power off, isn't seen or heard again. Before,
+RetroArch took the menu away and started the sound first, then ended: the game's picture for a refresh or two, and with Quit
+about 30 ms of play, since the menu's own Select and Start need that long to come back as a request. Now the menu says
+"quit" before it presses them, the sound stays off, and the menu stays on the panel until the launcher's picture is under it.
+If no request comes within half a second, the game goes on as before. The [small player](../apps/player/README.md) does the same.
+Host test only, in no build yet. On a unit: Quit in a Game Boy and a PlayStation game, filmed or by the panel's planes, and the save after it.
 
 Menu + Y showed RetroArch's speed before. With this menu that has a row of its own.
 
@@ -51,8 +63,9 @@ Menu + Y showed RetroArch's speed before. With this menu that has a row of its o
 | [Locked](MENU.md#locking-the-menu) | Only continue, states, song, guide, notes, clip and quit |
 | A TV | The menu at its usual size in the middle |
 
-**All settings** opens RetroArch's own full menu, so every option of every core is there and none can go
-stale in a copy. Drawing its entries in our look is possible later, from RetroArch's own list.
+**All settings** opens RetroArch's quick menu, so every option of every core is there and none can go
+stale in a copy. B on its first page (or on RetroArch's main page) comes back to our menu, on the same row.
+PSP and DS open their emulator's own menu, and B there still goes back to the game. Drawing its entries in our look is possible later, from RetroArch's own list.
 
 **Asleep, a press does nothing.** Standby takes the buttons from everybody, but it can't take them from this menu,
 which has them alone. So the kit drops what arrives while `/run/bird/standby.state` exists.
@@ -83,10 +96,10 @@ game-menu-edge 2f5d8a           the border's colour, else active
 ```
 
 One `name value` a line in the file; the columns above are only to save room. What is left out is ours. Without `button` the
-circle is a dimmed shade of the hint's own colour.
+circle is a dimmed shade of the hint's own color.
 
 * **A look can't take a row, a save or the way out away.** It has no say in what the menu does.
-* **One wrong value, or two colours too close to read, and the whole file is refused.** Then it is our look.
+* **One wrong value, or two colors too close to read, and the whole file is refused.** Then it is our look.
 * Names a birdOS doesn't know are passed over, so a newer theme still works.
 
 **Next, after the first version ran on C** ( a theme replaces the visuals completely). These names are kept free for it:
@@ -107,10 +120,10 @@ They run under `bird-kiosk`, which is the second host, with the same menu progra
 | | Besides continue, guide, notes, clip and quit |
 | --- | --- |
 | PPSSPP ([`psp-menu.patch`](../tools/system/psp-menu.patch)) | Save and load in its five places, restart, all settings (its own menu) |
-| DraStic (`drastic-touch.patch`) | All settings, which is DraStic's own menu with its save states. A game can be ended while that menu is open: DraStic takes no notice of the request there, so the library closes it, page by page, with the player's own control for that (B) and asks again. Saving straight from our menu needs a key in the player's `drastic.cfg` and a trial on C, so not yet |
+| DraStic (`drastic-touch.patch`) | All settings, which is DraStic's own menu with its save states. A game can be ended while that menu is open: DraStic takes no notice of the request there, so the library closes it, page by page, with the player's own control for that (B) and asks again. A player who put that control on a stick gets no such press: DraStic is then ended after four seconds, and what the game saved just before can be missing. Saving straight from our menu needs a key in the player's `drastic.cfg` and a trial on C, so not yet |
 | Ports | Nothing more: each is different |
 
-The performance row, Keep this song and undo are RetroArch's only.
+The Show stats row, Keep this song and undo are RetroArch's only.
 
 DSperate, the open emulator for DS (in no build), draws to the panel
 itself, so it is a host of its own ([`bird_host.c`](../tools/dsperate/bird_host.c)): save, load, restart, all settings.
@@ -119,7 +132,7 @@ itself, so it is a host of its own ([`bird_host.c`](../tools/dsperate/bird_host.
 
 | Where | What |
 | --- | --- |
-| Host tests | `test-game-menu.py` (rows, picks, lock, quit, look, guide), `test-bird-frame.py` (plane), `test-fixed-controls-c.sh` (tap, chords) |
+| Host tests | `test-game-menu.py` (rows, picks, lock, quit, look, guide, RetroArch's side of each way out), `test-bird-frame.py` (plane), `test-fixed-controls-c.sh` (tap, chords) |
 | The real RetroArch on a PC, a small test core, memory in place of the plane | Freeze and go on, save, load, undo, three slots, restart, all settings and back, guide, power off with the menu open and with a hung menu, a killed menu, 60 times in a row, threaded video. Repeated by hand, no test in the repo |
 | PSP, DS and ports | `test-kiosk-menu.py`: the kiosk's own lines with a real stopped process, rows, picks, power off, killed game. `test-drastic-menu.py`: All settings against a loop that takes every event first, as DraStic does |
 | C | The rest of this page |

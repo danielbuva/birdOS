@@ -26,8 +26,8 @@ Our plain menu's rows are 14 pixels high for comparison (host, from the font's s
 * **Settings** show the label, then the value large between `<` and `>`, then the note.
 * **Search** shows what was typed, the best match and keys 72 pixels wide. On a result it is the large list again.
 * **Pictures**, when on, stand at the right of the chosen row, cut off at 220 pixels of height.
-* **Contrast:** black on one light colour per root (Play yellow, Manage mint, Quit coral), white on black around it.
-  The chosen row is also marked by its place and size, not by colour alone.
+* **Contrast:** black on one light color per root (Play yellow, Manage mint, Quit coral), white on black around it.
+  The chosen row is also marked by its place and size, not by color alone.
 * **Nothing moves.** A press shows its result at once and nothing wakes the processor while the menu rests, so there
   is no animated variant to measure.
 * Capitals only, as every name in the menu is. Accented capitals of the Spanish and Portuguese menus are in the font.
@@ -53,7 +53,7 @@ not drawn, so a battery change redraws the top line only. A move in a list redra
 | --- | --- |
 | [`launcher/condor/`](../../launcher/condor) | The look. Everything else is the launcher ([Adding a look](../../docs/FRONTENDS.md#adding-a-look)) |
 | `tools/condor/` | The film's tour and its card with 303 invented games, and the letters: Atkinson Hyperlegible Bold by the Braille Institute, made for low-vision readers, SIL Open Font License |
-| `apps/condor/` | The package, and `look`, the same colours for the in-game menu and our app screens |
+| `apps/condor/` | The package, and `look`, the same colors for the in-game menu and our app screens |
 
 ```sh
 python3 -B tools/look/demo.py condor /tmp/out         # film the real menu on a computer, invented titles

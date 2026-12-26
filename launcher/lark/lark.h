@@ -11,32 +11,52 @@
 #define INK_HUE 0x3d5a6cU
 #define LK_MS 130U
 #define LK_RADIUS 0
+/* The hints stand on the workstation's own weave. */
+#define INK_OWN_FOOT
+#define FOOT_WORD 0xf2f6f8U
+#define FOOT_DISC 0xaeb8c0U
+#define FOOT_LETTER 0x101418U
+#define FOOT_TEXT 0xf2f6f8U
 #include "../flock/kit.h"
+#include "../flock/finish.h"
 #include "assets.generated.h"
 
 #define LA_FACE 0xaeb8c0U
 #define LA_LIGHT 0xe8eef2U
 #define LA_SHADE 0x4a5560U
 #define LA_COPPER 0xc78b6cU
-#define LA_DOCK 362          /* the top of the dock */
-#define LA_ROWS 10
+#define LA_ROW 0xc3ccd3U
+#define LA_PICKED 0x3d5a6cU
+#define LA_TEAL 0x4f7a80U
+#define LA_DOT 0x456c72U
+#define LA_INK 0x111111U
+#define LA_DOCK 340          /* the top of the dock */
+#define LA_ROWS 8
 
-/* A raised (or, `sunk`, a lowered) face with its two edges. */
+/* A raised (or, `sunk`, a lowered) face: flat, lit on two sides. */
 static void la_bevel(int x, int y, int w, int h, u32 face, int sunk) {
-    u32 high = sunk ? LA_SHADE : LA_LIGHT, low = sunk ? LA_LIGHT : LA_SHADE;
     ink_fill(x, y, x + w, y + h, face, 256U);
-    for (int i = 0; i < 3; i++) {
-        ink_fill(x + i, y + i, x + w - i, y + i + 1, high, 256U);
-        ink_fill(x + i, y + i, x + i + 1, y + h - i, high, 256U);
-        ink_fill(x + i, y + h - i - 1, x + w - i, y + h - i, low, 256U);
-        ink_fill(x + w - i - 1, y + i + 1, x + w - i, y + h - i, low, 256U);
-    }
+    fn_bevel(x, y, x + w, y + h, 4, sunk ? LA_SHADE : LA_LIGHT, sunk ? LA_LIGHT : LA_SHADE, 256U);
+}
+
+/* The workstation's weave, from screen row `from` of the picture being drawn. */
+static void la_weave(int w, int h, int from) {
+    ink_fill(0, 0, w, h, LA_TEAL, 256U);
+    for (int y = -(from % 12); y < h; y += 12)
+        for (int x = (y + from) % 24 ? 6 : 0; x < w; x += 12)
+            ink_fill(x, y, x + 5, y + 5, LA_DOT, 256U);
 }
 
 static void la_back(void) {
-    ink_fill(0, 0, FW, FH, 0x4f7a80U, 256U);
-    for (int y = 0; y < FH; y += 8)
-        for (int x = y % 16 ? 4 : 0; x < FW; x += 8) ink_fill(x, y, x + 3, y + 3, 0x456c72U, 256U);
+    static u32 kept[FW * FH] __attribute__((aligned(16)));
+    static int painted;
+    if (painted) {
+        for (int i = 0; i < FW * FH; i++) ink_to[i] = kept[i];
+        return;
+    }
+    la_weave(FW, FH, 0);
+    for (int i = 0; i < FW * FH; i++) kept[i] = ink_to[i];
+    painted = 1;
 }
 
 static u32 la_tint(u32 row) {
@@ -44,116 +64,155 @@ static u32 la_tint(u32 row) {
     return tints[row % 6U];
 }
 
-static void la_status(void) {
-    la_bevel(FW - 220, 12, 204, 44, LA_FACE, 0);
-    (void)ink_status(FW - 28, 34, INK_TEXT);
+/* The clock panel: the time large, the battery under it. */
+static void la_clock(void) {
+    char text[32];
+    struct ink_date now = ink_now();
+    u32 hour = now.hour, length;
+    if (ink_clock.twelve) hour = hour % 12U ? hour % 12U : 12U;
+    length = append_number(text, 0U, hour);
+    text[length++] = ':';
+    if (now.minute < 10U) text[length++] = '0';
+    length = append_number(text, length, now.minute);
+    text[length] = 0;
+    la_bevel(24, 24, 216, 84, LA_FACE, 0);
+    int known = battery_percent >= 0 && battery_percent <= 100;
+    (void)fk_text_c(&lark_clock, 132, known ? 57 : 66, text, LA_INK, 200);
+    if (!known) return;
+    length = 0U;
+    for (const char *word = charging_state == 1 ? "charging " : "battery "; *word; word++)
+        text[length++] = *word;
+    length = append_number(text, length, (u32)battery_percent);
+    text[length++] = '%';
+    text[length] = 0;
+    (void)fk_text_c(&lark_note, 132, 90, text, LA_INK, 200);
+}
+
+/* The panel writes its own names in capitals; accented ones stay as they are. */
+static const char *la_upper(const char *from, char *to, u32 room) {
+    u32 n = 0U;
+    for (; from[n] && n + 1U < room; n++)
+        to[n] = from[n] >= 'a' && from[n] <= 'z' ? (char)(from[n] - 32) : from[n];
+    to[n] = 0;
+    return to;
 }
 
 static void la_home(const struct fk *s) {
-    char behind[8][48], words[96];
+    char behind[8][48];
     struct fk_row row;
     la_back();
-    la_status();
-    la_bevel(16, 12, 180, 44, LA_FACE, 0);
-    (void)ink_text(&lark_title, 30, 34, ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)),
-                   INK_TEXT, 152);
+    la_clock();
     if (!s->count) return;
     int n = (int)s->count;
-    int wide = n * 100 > FW - 32 ? (FW - 32) / n : 100;
+    int wide = n * 102 > FW - 24 ? (FW - 24) / n : 102;
     int x0 = (FW - n * wide) / 2;
     /* The drawer of the chosen button, rising out of the dock. */
     if (fk_row(s->sel, &row)) {
-        u32 inside = fk_behind(s->sel, behind, 7U);
-        int width = 290, full = 62 + (int)inside * 36 + (inside ? 6 : 0);
+        u32 inside = fk_behind(s->sel, behind, 6U);
+        /* Rows close up when a long drawer would otherwise hide the clock. */
+        int step = inside > 4U ? 31 : 39;
+        int width = 270, full = 51 + (int)inside * step + (inside ? 6 : 3);
+        char name[96];
         int x = x0 + (int)s->sel * wide + wide / 2 - width / 2;
         x = x < 12 ? 12 : x + width > FW - 12 ? FW - 12 - width : x;
         int up = s->t < s->enter ? s->t : s->enter;
-        int y = LA_DOCK - 4 - full * up / 256;
-        ink_end = LA_DOCK - 4;
+        int y = LA_DOCK - 6 - full * up / 256;
+        ink_end = LA_DOCK - 6;
         la_bevel(x, y, width, full, LA_FACE, 0);
-        la_bevel(x + 8, y + 8, width - 16, 44, LA_COPPER, 0);
-        (void)fk_text_c(&lark_title, x + width / 2, y + 30, row.name, INK_TEXT, width - 32);
+        la_bevel(x + 9, y + 9, width - 18, 33, LA_COPPER, 0);
+        (void)fk_text_c(&lark_text, x + width / 2, y + 26, la_upper(row.name, name, sizeof(name)), LA_INK,
+                        width - 30);
         for (u32 i = 0U; i < inside; i++) {
-            la_bevel(x + 8, y + 58 + (int)i * 36, width - 16, 34, 0xc3ccd3U, 0);
-            (void)ink_text(&lark_text, x + 22, y + 75 + (int)i * 36, behind[i], INK_TEXT, width - 40);
+            la_bevel(x + 9, y + 51 + (int)i * step, width - 18, step - 3, LA_ROW, 0);
+            (void)ink_text(&lark_text, x + 27, y + 51 + (int)i * step + (step - 3) / 2, behind[i],
+                           LA_INK, width - 48);
         }
         ink_end = FH;
     }
-    la_bevel(x0 - 8, LA_DOCK - 4, n * wide + 16, FH - LA_DOCK, LA_FACE, 0);
+    la_bevel(x0 - 12, LA_DOCK, n * wide + 24, 96, LA_FACE, 0);
     for (int i = 0; i < n; i++) {
         if (!fk_row((u32)i, &row)) continue;
         int x = x0 + i * wide, on = i == (int)s->sel, cx = x + wide / 2;
-        int square = wide > 52 ? 40 : wide - 10, named = wide >= 70;
-        la_bevel(x + 1, LA_DOCK + 2, wide - 2, FH - LA_DOCK - 10, on ? 0xd5dde3U : LA_FACE, on);
-        int cy = named ? LA_DOCK + 28 : LA_DOCK + 35;
-        la_bevel(cx - square / 2, cy - square / 2, square, square, la_tint((u32)i), 0);
-        ink_icon(cx, cy, row.icon, square * 7 / 10, INK_TEXT);
-        if (named) (void)fk_text_c(&lark_note, cx, LA_DOCK + 58, row.name, INK_TEXT, wide - 8);
+        int square = wide > 50 ? 42 : wide - 8;
+        la_bevel(x + 3, LA_DOCK + 9, wide - 6, 78, on ? 0xd5dde3U : LA_FACE, on);
+        la_bevel(cx - square / 2, LA_DOCK + 18, square, 39, la_tint((u32)i), 0);
+        /* The square holds the name's first letter, whole even when accented. */
+        char letter[8];
+        u32 m = 0U;
+        do letter[m] = row.name[m], m++;
+        while (m < 4U && (row.name[m] & 0xc0) == 0x80);
+        letter[m] = 0;
+        (void)fk_text_c(&lark_title, cx, LA_DOCK + 38, letter, LA_INK, square);
+        char name[96];
+        la_upper(row.name, name, sizeof(name));
+        const struct ink_font *font =
+            ink_width(&lark_note, name) <= wide - 10 ? &lark_note : &lark_tiny;
+        (void)fk_text_c(font, cx, LA_DOCK + 73, name, LA_INK, wide - 8);
     }
 }
 
 static void la_field(int y, const char *label, const char *value) {
     if (!value[0]) return;
-    (void)fk_text_r(&lark_note, 478, y, label, INK_SOFT, 90);
-    la_bevel(488, y - 15, 196, 30, INK_BACK, 1);
-    (void)ink_text(&lark_note, 496, y, value, INK_TEXT, 182);
+    int split = FW * 468 / 720;
+    (void)fk_text_r(&lark_note, split, y, label, 0x333333U, 80);
+    la_bevel(split + 10, y - 15, FW - 36 - split - 10, 30, INK_BACK, 1);
+    (void)ink_text(&lark_note, split + 20, y, value, LA_INK, FW - 66 - split);
 }
 
 static void la_list(const struct fk *s) {
-    char words[96], title[128], behind[9][48];
+    char words[96], line[96], behind[6][48];
     struct fk_row row;
     struct fk_game game;
     la_back();
-    la_bevel(12, 8, FW - 24, FH - 16, LA_FACE, 0);
-    la_bevel(20, 16, FW - 40, 40, LA_COPPER, 0);
-    (void)ink_text(&lark_title, 34, 36, ink_place(s->root, words, sizeof(words)), INK_TEXT, 360);
-    u32 length = 0U;
-    if (s->count) {
-        length = append_number(title, 0U, s->sel + 1U);
-        title[length++] = ' ', title[length++] = '/', title[length++] = ' ';
-        length = append_number(title, length, s->count);
-    }
-    title[length] = 0;
-    int right = ink_status(FW - 34, 36, INK_TEXT);
-    (void)fk_text_r(&lark_note, right - 20, 36, title, INK_TEXT, 160);
-    int wide = FW * 49 / 100 - 24;
-    la_bevel(24, 64, wide, LA_ROWS * 34 + 12, INK_BACK, 1);
+    la_bevel(18, 6, FW - 36, FH - 12, LA_FACE, 0);
+    la_bevel(27, 15, FW - 54, 39, LA_COPPER, 0);
+    (void)fk_text_c(&lark_title, FW / 2, 35, ink_place(s->root, words, sizeof(words)), LA_INK,
+                    FW - 90);
+    int wide = FW * 330 / 720;
+    la_bevel(36, 66, wide, LA_ROWS * 42 + 24, INK_BACK, 1);
     if (!s->count) return;
     int first = (int)s->sel - LA_ROWS / 2;
     if (first > (int)s->count - LA_ROWS) first = (int)s->count - LA_ROWS;
     if (first < 0) first = 0;
     for (int k = 0; k < LA_ROWS && first + k < (int)s->count; k++) {
         if (!fk_row((u32)(first + k), &row)) continue;
-        int y = 70 + k * 34, on = first + k == (int)s->sel;
-        u32 tone = on ? 0xffffffU : row.muted ? INK_SOFT : INK_TEXT;
-        if (on) ink_fill(29, y, 24 + wide - 5, y + 34, INK_HUE, 256U);
-        int end = 24 + wide - 14;
-        if (row.star) ink_icon(end - 9, y + 17, XI_STAR, 18, tone), end -= 24;
-        if (row.value[0]) end = fk_text_r(&lark_note, end, y + 17, row.value, tone, wide / 2) - 10;
-        else if (row.leads) end = fk_text_r(&lark_text, end, y + 17, ">", tone, 20) - 8;
-        (void)ink_text(&lark_text, 38, y + 17, row.name, tone, end - 38);
+        int y = 78 + k * 42, on = first + k == (int)s->sel;
+        u32 tone = on ? 0xffffffU : row.muted ? INK_SOFT : LA_INK;
+        if (on) ink_fill(42, y, 36 + wide - 6, y + 39, LA_PICKED, 256U);
+        int end = 36 + wide - 14;
+        if (row.star) ink_icon(end - 9, y + 20, XI_STAR, 18, tone), end -= 24;
+        if (row.value[0]) end = fk_text_r(&lark_note, end, y + 20, row.value, tone, wide / 2) - 8;
+        (void)ink_text(&lark_text, 54, y + 20, row.name, tone, end - 54);
     }
     /* The right side: the picture and what is known, or what is inside. */
-    int x = FW - 24 - 320 > 24 + wide + 8 ? FW - 24 - 320 : 24 + wide + 8, side = FW - 24 - x;
-    la_bevel(x, 64, side, 208, LA_SHADE, 1);
-    if (!fk_art(x + 6, 70, side - 12, 196)) {
+    int x = 36 + wide + 18, side = FW - 36 - x;
+    la_bevel(x, 66, side, 186, LA_SHADE, 1);
+    if (!fk_art(x + 9, 75, side - 18, 168)) {
         fk_row(s->sel, &row);
-        u32 inside = row.game ? 0U : fk_behind(s->sel, behind, 6U);
-        if (!inside) ink_icon(x + side / 2, 168, row.icon, 96, LA_LIGHT);
+        u32 inside = row.game ? 0U : fk_behind(s->sel, behind, 5U);
+        if (!inside) ink_icon(x + side / 2, 159, row.icon, 90, LA_LIGHT);
         for (u32 i = 0U; i < inside; i++)
-            (void)ink_text(&lark_text, x + 20, 88 + (int)i * 32, behind[i], LA_LIGHT, side - 40);
+            (void)ink_text(&lark_text, x + 20, 92 + (int)i * 33, behind[i], LA_LIGHT, side - 36);
     }
     if (fk_game(&game)) {
-        const char *about[][2] = {{"name", game.name},   {"system", game.system},
-                                  {"year", game.year},   {"kind", game.genre},
-                                  {"players", game.players}};
-        int y = 292;
+        const char *players = ink_note(game.players, words, sizeof(words));
+        const char *about[][2] = {
+            {"name", game.name},
+            {"system", join_facts(line, sizeof(line), game.system, " \xc2\xb7 ", game.year)},
+            {"kind", game.genre},
+            {"players", game.players[0] ? players : ""},
+            {"maker", game.maker}};
+        int y = 276;
         for (u32 i = 0U; i < 5U; i++)
-            if (about[i][1][0]) la_field(y, about[i][0], about[i][1]), y += 31;
+            if (about[i][1][0]) la_field(y, about[i][0], about[i][1]), y += 33;
     } else if (fk_row(s->sel, &row)) {
-        la_field(292, "name", row.name);
-        la_field(325, "set to", row.value);
+        la_field(276, "name", row.name);
+        la_field(309, "set to", row.value);
     }
+}
+
+static void ink_own_foot(void) {
+    la_weave(INK_SW, INK_SH - INK_FOOT, INK_FOOT);
 }
 
 static void lk_draw(const struct fk *s) {
@@ -163,5 +222,4 @@ static void lk_draw(const struct fk *s) {
 
 static void lk_start(void) {
     la_back();
-    la_bevel(12, LA_DOCK - 4, FW - 24, FH - LA_DOCK, LA_FACE, 0);
 }

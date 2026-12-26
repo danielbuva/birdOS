@@ -92,31 +92,31 @@ BEHIND	ФОНОМ
 IN ROWS	В РЯДАХ
 #
 # The line under the list
-THE LAST 9 THINGS YOU OPENED	ПОСЛЕДНИЕ 9 ОТКРЫТЫХ
-THE LAST 18 THINGS YOU OPENED	ПОСЛЕДНИЕ 18 ОТКРЫТЫХ
-THE LAST 36 THINGS YOU OPENED	ПОСЛЕДНИЕ 36 ОТКРЫТЫХ
-NO RECENT LIST	БЕЗ СПИСКА НЕДАВНИХ
-THE MENU DIMS AFTER A MINUTE	ТЕМНЕЕТ ЧЕРЕЗ МИНУТУ
-THE MENU STAYS LIT	МЕНЮ ВСЕГДА ЯРКОЕ
-FROM THE NEXT GAME	СО СЛЕДУЮЩЕЙ ИГРЫ
-FASTEST GRAPHICS, NEXT GAME	МАКС. ГРАФИКА, ПОТОМ
-LONGER BATTERY, NEXT GAME	ДОЛЬШЕ БАТАРЕЯ, ПОТОМ
-GREEN ABOVE IT, RED FROM IT	ВЫШЕ ЗЕЛЕНЫЙ, НИЖЕ КРАСНЫЙ
-THE MENU STAYS AWAKE	МЕНЮ НЕ ЗАСЫПАЕТ
-THE IDLE MENU SLEEPS, NO CABLE	СПИТ В ПРОСТОЕ БЕЗ КАБЕЛЯ
-ASLEEP, THEN SAVES AND IS OFF	СОН, ПОТОМ СОХРАНИТ И ВЫКЛ
-STARTS WHERE POWER OFF LEFT IT	ПРОДОЛЖАЕТ С ТОГО МЕСТА
+SHOWS THE LAST 9 THINGS YOU OPENED	ПОСЛЕДНИЕ 9 ОТКРЫТЫХ
+SHOWS THE LAST 18 THINGS YOU OPENED	ПОСЛЕДНИЕ 18 ОТКРЫТЫХ
+SHOWS THE LAST 36 THINGS YOU OPENED	ПОСЛЕДНИЕ 36 ОТКРЫТЫХ
+DOESN'T KEEP A RECENT LIST	БЕЗ СПИСКА НЕДАВНИХ
+DIMS THE MENU AFTER A MINUTE	ТЕМНЕЕТ ЧЕРЕЗ МИНУТУ
+THE MENU STAYS BRIGHT	МЕНЮ ВСЕГДА ЯРКОЕ
+USED FROM THE NEXT GAME YOU OPEN	СО СЛЕДУЮЩЕЙ ИГРЫ
+FASTEST GRAPHICS, FROM THE NEXT GAME	МАКС. ГРАФИКА, ПОТОМ
+BATTERY LASTS LONGER, FROM THE NEXT GAME	ДОЛЬШЕ БАТАРЕЯ, ПОТОМ
+LIGHT TURNS RED AT THIS LEVEL	ВЫШЕ ЗЕЛЕНЫЙ, НИЖЕ КРАСНЫЙ
+THE MENU NEVER GOES TO SLEEP	МЕНЮ НЕ ЗАСЫПАЕТ
+SLEEPS IF YOU LEAVE IT UNPLUGGED	СПИТ В ПРОСТОЕ БЕЗ КАБЕЛЯ
+AFTER THIS LONG ASLEEP, IT SAVES AND TURNS OFF	СОН, ПОТОМ СОХРАНИТ И ВЫКЛ
+IF YOU TURN IT OFF IN A GAME, THE GAME REOPENS	ЕСЛИ ВЫКЛЮЧИТЬ В ИГРЕ, ОНА ОТКРОЕТСЯ СНОВА
 LAST	ВСЕГДА
-OPENS YOUR LAST GAME AT START	ОТКРОЕТ ПОСЛЕДНЮЮ ИГРУ
-STARTS IN THE MENU	СТАРТ С МЕНЮ
-CHARGING STOPS HERE	ЗАРЯДКА ДО ЭТОГО УРОВНЯ
-ON RUNS FROM USB, NO CHARGING	ВКЛ: ОТ USB, БЕЗ ЗАРЯДА
-PLUGGING IN SWITCHES IT ON	ВКЛЮЧАЕТСЯ ОТ КАБЕЛЯ
-IT ONLY CHARGES, SCREEN OFF	ТОЛЬКО ЗАРЯДКА, БЕЗ ЭКРАНА
-A GAME'S PICTURE, LIST AT LEFT	КАРТИНКА СПРАВА ОТ СПИСКА
-A GAME'S PICTURE BEHIND IT	КАРТИНКА ЗА СПИСКОМ
-SMALL, BESIDE EVERY NAME	МАЛЕНЬКАЯ У КАЖДОГО
-ONLY THE LIST	ТОЛЬКО СПИСОК
+OPENS YOUR LAST GAME WHEN YOU TURN THE HANDHELD ON	ОТКРЫВАЕТ ПОСЛЕДНЮЮ ИГРУ ПРИ ВКЛЮЧЕНИИ
+ALWAYS STARTS IN THE MENU	СТАРТ С МЕНЮ
+CHARGING STOPS AT THIS LEVEL	ЗАРЯДКА ДО ЭТОГО УРОВНЯ
+RUNS FROM USB WITHOUT CHARGING THE BATTERY	ВКЛ: ОТ USB, БЕЗ ЗАРЯДА
+TURNS ON WHEN YOU PLUG IT IN	ВКЛЮЧАЕТСЯ ОТ КАБЕЛЯ
+JUST CHARGES, WITH THE SCREEN OFF	ТОЛЬКО ЗАРЯДКА, БЕЗ ЭКРАНА
+SHOWS BOX ART NEXT TO THE LIST	КАРТИНКА СПРАВА ОТ СПИСКА
+SHOWS BOX ART BEHIND THE LIST	КАРТИНКА ЗА СПИСКОМ
+SHOWS SMALL BOX ART BY EVERY NAME	МАЛЕНЬКАЯ У КАЖДОГО
+SHOWS THE LIST WITHOUT BOX ART	ТОЛЬКО СПИСОК
 SWAPS PLACES IF IT HAS A TILE	МЕНЯЕТ МЕСТАМИ
 #
 # What the menu says besides its rows
@@ -124,6 +124,7 @@ LOADING	ЗАГРУЗКА
 MENU	МЕНЮ
 BRIGHTNESS	ЯРКОСТЬ
 RANDOM GAME	СЛУЧАЙНАЯ ИГРА
+BUILT-IN MENU	ВСТРОЕННОЕ МЕНЮ
 SELECT	ВЫБОР
 CHANGE	СМЕНИТЬ
 OPEN	ОТКРЫТЬ
@@ -170,7 +171,7 @@ NO GAMES FOUND	НИЧЕГО НЕ НАЙДЕНО
 LOCK MODE	БЛОКИРОВКА
 KIOSK	КИОСК
 KIDS	ДЕТИ
-HOLD L1 L2 R1 R2, SELECT LOCKS	L1 L2 R1 R2, SELECT: ЗАМОК
+HOLD L1 L2 R1 R2, THEN SELECT TO LOCK	L1 L2 R1 R2, SELECT: ЗАМОК
 COLLECTIONS	ПОДБОРКИ
 ADD TO	КУДА
 EDIT	ИЗМ
@@ -178,6 +179,8 @@ RANDOM	СЛУЧ
 ADD	ДОБ
 REMOVE	УДАЛ
 NEW COLLECTION	НОВАЯ ПОДБОРКА
+MOVE EARLIER	РАНЬШЕ
+MOVE LATER	ПОЗЖЕ
 FINISHED	ПРОЙДЕНО
 1	1
 2	2
@@ -195,6 +198,12 @@ AS IN SETTINGS	КАК В НАСТРОЙКАХ
 AS ITS SYSTEM	КАК У СИСТЕМЫ
 EACH KEEPS ITS OWN SAVES	У КАЖДОГО СВОИ СОХРАНЕНИЯ
 SOME GAMES FAIL ON THE OTHER	НЕ ВСЕ ИГРЫ ПОЙДУТ
+PLAYED THE MOST: SAFEST	ИГРАЛИ БОЛЬШЕ: НАДЕЖНЕЕ
+SOUND AT 65 KHZ	ЗВУК 65 КГЦ
+CPU ABOUT HALF AS BUSY	НАГРУЗКА ЦП ВДВОЕ МЕНЬШЕ
+SOUND AT 32 KHZ	ЗВУК 32 КГЦ
+NEW: TRIED IN 7 GAMES	НОВЫЙ: ПРОВЕРЕН НА 7 ИГРАХ
+IN-GAME SAVES CARRY OVER	СОХРАНЕНИЯ ИГР ПЕРЕНОСЯТСЯ
 OPENS	ЗАПУСК
 FASTEST	БЫСТРЕЕ
 WITH ALL EXTRAS	СО ВСЕМ НАБОРОМ
@@ -207,41 +216,41 @@ TOGETHER	ВМЕСТЕ
 UNLOCK CODE	КОД СНЯТИЯ
 CODE	КОД
 WRONG CODE	НЕВЕРНЫЙ КОД
-L1 L2 R1 R2 SELECT UNLOCKS	L1 L2 R1 R2, SELECT: СНЯТЬ
-UNLOCKING ASKS FOR 4 BUTTONS	ДЛЯ СНЯТИЯ НУЖНЫ 4 КНОПКИ
+PRESS L1 L2 R1 R2 SELECT TO UNLOCK	L1 L2 R1 R2, SELECT: СНЯТЬ
+UNLOCKING ASKS FOR A 4 BUTTON CODE	ДЛЯ СНЯТИЯ НУЖНЫ 4 КНОПКИ
 USE IN GAMES	И В ИГРАХ
-GAMES FOLLOW WHERE THEY CAN	ИГРЫ МЕНЯЮТСЯ, ГДЕ МОГУТ
+GAMES USE IT IF THEY CAN	ИГРЫ МЕНЯЮТСЯ, ГДЕ МОГУТ
 GAMES KEEP THEIR OWN LANGUAGE	У ИГР СВОЙ ЯЗЫК
 
 # Sounds, screensaver and clips
 GAME CLIPS	РОЛИКИ
 MENU SOUND	ЗВУК МЕНЮ
 SCREENSAVER	ЗАСТАВКА
-THE MENU IS SILENT	МЕНЮ БЕЗ ЗВУКА
+THE MENU MAKES NO SOUND	МЕНЮ БЕЗ ЗВУКА
 CLICKS	ЩЕЛЧКИ
-A CLICK FOR EVERY PRESS	ЩЕЛЧОК НА КНОПКУ
-BIRD/MUSIC, OR OUR TUNE	BIRD/MUSIC ИЛИ НАША
+CLICKS EVERY TIME YOU PRESS	ЩЕЛЧОК НА КНОПКУ
+PLAYS BIRD/MUSIC, OR OUR TUNE	BIRD/MUSIC ИЛИ НАША
 BOTH	ВСЁ
-CLICKS AND MUSIC	ЩЕЛЧКИ И МУЗЫКА
-ONLY THE MENU DIMS	МЕНЮ ТОЛЬКО ГАСНЕТ
-AT 1 MIN, DIMS AT 5 MIN	ЧЕРЕЗ 1 МИН, ГАСНЕТ 5
-ONLY THE PICTURE	ТОЛЬКО КАРТИНКА
-A SHORT VIDEO BESIDE THE LIST	ВИДЕО РЯДОМ СО СПИСКОМ
+PLAYS CLICKS AND MUSIC	ЩЕЛЧКИ И МУЗЫКА
+THE MENU ONLY DIMS	МЕНЮ ТОЛЬКО ГАСНЕТ
+STARTS AFTER 1 MIN, DIMS AFTER 5	ЧЕРЕЗ 1 МИН, ГАСНЕТ 5
+SHOWS ONLY THE PICTURE	ТОЛЬКО КАРТИНКА
+PLAYS A SHORT VIDEO NEXT TO THE LIST	ВИДЕО РЯДОМ СО СПИСКОМ
 
 # Haptics
 HAPTICS	ВИБРАЦИЯ
-THE MENU DOES NOT BUZZ	МЕНЮ НЕ ВИБРИРУЕТ
+THE MENU DOESN'T VIBRATE	МЕНЮ НЕ ВИБРИРУЕТ
 LIGHT	СЛАБАЯ
-A LIGHT TICK AS YOU MOVE	ЛЁГКИЙ ТОЛЧОК
+VIBRATES LIGHTLY AS YOU MOVE	ЛЁГКИЙ ТОЛЧОК
 MEDIUM	СРЕДНЯЯ
-A TICK AS YOU MOVE	ТОЛЧОК ПРИ КАЖДОМ ШАГЕ
+VIBRATES AS YOU MOVE	ТОЛЧОК ПРИ КАЖДОМ ШАГЕ
 STRONG	СИЛЬНАЯ
-A STRONG TICK AS YOU MOVE	СИЛЬНЫЙ ТОЛЧОК
+VIBRATES STRONGLY AS YOU MOVE	СИЛЬНЫЙ ТОЛЧОК
 READ AHEAD	ЗАРАНЕЕ
-GAMES LOAD WHEN YOU PRESS A	ИГРА ГРУЗИТСЯ ПОСЛЕ A
-FASTER, MORE CARD AND BATTERY	БЫСТРЕЕ, НО РАСХОД БОЛЬШЕ
+LOADS A GAME WHEN YOU PRESS A	ИГРА ГРУЗИТСЯ ПОСЛЕ A
+LOADS GAMES FASTER BUT USES MORE BATTERY	БЫСТРЕЕ, НО РАСХОД БОЛЬШЕ
 DS 3D	3D В DS
 DS SIZE	КАК НА DS
-AS SHARP AS ON A REAL DS	ЧЁТКОСТЬ КАК НА DS
+3D LOOKS AS SHARP AS ON A REAL DS	ЧЁТКОСТЬ КАК НА DS
 SHARPER	ЧЁТЧЕ
-HEAVY GAMES MAY DROP PICTURES	ТЯЖЁЛЫЕ ИГРЫ МОГУТ ТОРМОЗИТЬ
+SHARPER, BUT HEAVY GAMES MAY STUTTER	ТЯЖЁЛЫЕ ИГРЫ МОГУТ ТОРМОЗИТЬ

@@ -28,7 +28,7 @@ phase lead keeps this table true.
 | PipeWire and press to sound ([AUDIO_SESSION](../../docs/AUDIO_SESSION.md)) | `--arm q256` | Probe: `W`, the first buffer with sound in it that RetroArch hands to PipeWire. play-trace for the sound threads' wakeups | Underruns inside a real game: press-sound plays its own programs |
 | Buffers under 64 ms, and SDL's sound ([steps](../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit)) | `audio_latency`, `SDL_AUDIO_SAMPLES` | [press-sound](#press-to-sound-isolated-lab-only): button to the speaker's monitor through the whole server, gaps, card underruns, the least that was left. In a RetroArch core and in an SDL program | Headphones on a radio link |
 | Thread placement ([SCHEDULING](../../docs/SCHEDULING.md)) | `--place` | play-trace | |
-| Saturn's sound thread ([GAMING_STACK](../../docs/GAMING_STACK.md#saturns-sound-chip-in-batches)) | `--arm batch` | play-trace: CPU time and wakeups of each thread, late pictures. It marks a thread that never sleeps. In a batch run that means the game keeps the chip's interrupt on, so no gain is expected there | Whether the sound is the same: [check-saturn.py](../system/check-saturn.py) on the host, ears on B |
+| Saturn's sound thread ([GAMING_STACK](../../docs/SATURN.md#saturns-sound-chip-in-batches)) | `--arm batch` | play-trace: CPU time and wakeups of each thread, late pictures. It marks a thread that never sleeps. In a batch run that means the game keeps the chip's interrupt on, so no gain is expected there | Whether the sound is the same: [check-saturn.py](../system/check-saturn.py) on the host, ears on B |
 | Page tables and page size, `va39=1` ([three levels](../../docs/KERNEL_SPECIALIZATION.md#three-level-page-tables)) | `--arm va39` | play-trace: `page_tables` in every run, `--tlb` for translation misses, late pictures, CPU time | How many misses walk the tables: the A53 has no counter for it |
 | Games ahead of the light, sound at their own rate ([PLAYING_GAMES](../../docs/PLAYING_GAMES.md)) | step 0, no build | [light-race](#drawing-ahead-of-the-light-isolated-lab-only): late lines and the time left. [codec-rate](#a-tone-at-a-games-own-rate-isolated-lab-only): the codec's real rate, gaps, and clicks from a recording | |
 | A game's rows shown while the frame is drawn ([AHEAD_OF_LIGHT](../../docs/AHEAD_OF_LIGHT.md)) | lab, no build | [ahead/core-race](ahead/README.md): a changed core against the panel's own clock, drawing nothing. Frames on screen, pictures a refresh late, torn refreshes, the gain, and how long each frame was kept from running | That a write reaches the glass at once: light-race's sweep, with eyes |
@@ -42,6 +42,7 @@ phase lead keeps this table true.
 | Idle cores that power down ([IDLE_POWER](../../docs/IDLE_POWER.md#idle-cores-that-power-down)) | `--arm rest`, `rest=1` | [core-wake](#core-wake-isolated-lab-only): what a wake costs with the state off, on and held. play-trace: `powered_down_pct`, which must be 0 in a game. `idle_power.py rest=1` for [the draw at the menu](../../docs/IDLE_POWER.md#measuring-it) | Milliwatts in a game |
 | A rest at the lowest voltage between frames ([FRAME_POWER](../../docs/FRAME_POWER.md)), a study: nothing is in a build | `frame-rest --arms top,frame,rest` | [frame-rest](#power-inside-a-frame-isolated-lab-only): the time of every step change, frames that began before the top step was back, the work's own time after a rest, and what each arm saves in busy cores by the chip's thermometer. [frame_power.py](frame_power.py) `read` gives the verdict | Milliwatts, and a real game: it plays a loop of its own |
 | Code for the A53 itself ([CORTEX_A53](../../docs/CORTEX_A53.md)) | `zstd_registers=1`, `only_a53=1`, a compiler flag | [why](#why-a-program-takes-its-cycles) for a core or a program outside a game, [core_model.py](#what-the-core-does-with-short-sequences) for a rule, [cycles.py](#where-a-program-would-lose-cycles) to find the line without a handheld. A complete start decides for the kernel | Kernel code by cause: `why` counts user time |
+| Graphics drivers: a draw's cost ([MESA_COUNTED](../../docs/MESA_COUNTED.md)) | a build | [gpu_reads.py](#where-a-driver-reads-back-from-graphics-memory) for loads from uncached memory, `tools/cloud/mesa-draws.c` for processor time a picture on a unit | Time of the graphics chip |
 | Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
 
 ## Build and review
@@ -268,6 +269,52 @@ about half a minute, so take a few hundred frames.
 
 `test-a53-cycles.py` compares 34 sequences with A's numbers when
 `QEMU_PLUGIN_HEADERS` names the folder with `qemu-plugin.h`.
+
+## Where a driver reads back from graphics memory
+
+A driver that maps the graphics chip's memory uncached waits for RAM at every load from it, about
+0.25 µs, as long as 280 instructions. Counts of instructions and the model above don't show that.
+`gpu-reads.c` finds those loads while a program draws with Mesa's stand-in for the chip
+(`-Dtools=drm-shim`), and `gpu_reads.py` names them. Take away a run that only starts and stops.
+
+```sh
+python3 -B tools/a53/gpu_reads.py build "$out/gpu-reads.so" --headers "$qemu/include/qemu"
+"$qemu/build/qemu-aarch64" -plugin "$out/gpu-reads.so,out=$out/start" -E LD_PRELOAD="$shim" ... ./mesa-draws port 0 800
+"$qemu/build/qemu-aarch64" -plugin "$out/gpu-reads.so,out=$out/run" -E LD_PRELOAD="$shim" ... ./mesa-draws port 6 800
+python3 -B tools/a53/gpu_reads.py report "$out/run" --less "$out/start" --per 4800
+```
+
+2026-12-26: the OpenGL ES driver (24.0.9, all uncached) reads only the indices of draws that name no
+range: 36 times a draw today, 6 with `mesa_counted`. **Look at the driver's flags first.** The Vulkan
+driver (26.3.3) reads 6 to 39 descriptors a draw, and B showed that this costs nothing: on our kernel it
+maps its own buffers cached (`PAN_KMOD_BO_FLAG_WB_MMAP`). The stand-in claims an older kernel and can't tell.
+
+### What a change of a driver will bring
+
+`gpu_reads.py price gl 6198 7.8 6169 5.8` turns counted instructions and uncached reads of a draw into time.
+The prices come from B at 1416 MHz with small draws. Every change goes into `predictions.jsonl` as a line with
+`"model": "draw"`, the counts before and after, what the price says and later what B measured. `"fitted"`
+marks those that the prices were made from: they show how well two prices describe eight changes (within
+2.8 points), not that they foretell. The lines without `measured` are the first real test.
+`variants.py` leaves all of them out of the cycle model's usual error.
+
+| What | Price | Where from |
+| --- | --- | --- |
+| An instruction, OpenGL ES 24.0.9 | 1.5 ns | B, fitted |
+| An instruction, Vulkan 26.3.3 | 1.1 ns | B, fitted |
+| An uncached load of up to 16 bytes | 0.25 µs | B, fitted, and 0.26 µs from reading long index lists |
+| A graphics job that others wait for, however small | about 0.08 ms of the graphics chip | B, Vulkan, one job or three before each draw against none |
+
+What didn't pay, so nobody tries it again without a new reason:
+
+- Fewer reads from the Vulkan driver's own buffers: cached already, see above.
+- One small graphics job before a draw instead of three: 5% of 0.12 ms. The waiting costs, not the work. Only
+  fewer jobs help.
+- Fewer threads for such a job: 1 to 2% with short index lists.
+- Copying a shader before every round of the compiler's passes, or skipping repeated matches of
+  commutative operations: no gain in compile time.
+
+[test-a53-gpu-reads.py](../../kernel/rocknix/tests/test-a53-gpu-reads.py) checks the counting and the prices.
 
 ## Trying many forms of one function
 

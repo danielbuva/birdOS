@@ -33,6 +33,8 @@ file goes before it sends. B ends it, the radio goes off, and the new games are 
 The phone or computer does the work: it opens ZIPs, sorts and compares. The handheld receives finished files and only
 writes them. It still checks every path itself. Small files travel many to a request, big ones in pieces that go on
 after a break. The page also lists, downloads, renames and deletes, and gives a copy of all saves as one ZIP.
+Saves go by a game's folder and name. Renaming or moving a game that has some, here or in Files, asks first: they stay under the old name, and the old name
+brings them back. It also asks when the new name has saves already. Taking the saves along is not built.
 
 - **Where a file goes** is one set of rules, from the tables the menu's index uses: [sort.js](../apps/file-transfer/page/sort.js) on
   the page and [place.py](../apps/files/place.py) on the handheld. The same 46 cases test both. Change them together.
@@ -105,7 +107,8 @@ C programs use [bird-online.h](../tools/phone/bird-online.h).
 
 `form` is for a program that already owns the panel, such as [game notes](../apps/notes/README.md) over a paused game. It prints
 `page HOST CODE open|locked` for each new code, `phone` when a phone has opened the form, and `answers` followed by a line for each
-field. Closing its input ends it.
+field. Closing its input ends it. A form with an `again` line stays on the same code and takes one answer after
+another, and the page offers the next.
 
 A form is one line for each field, tabs between:
 

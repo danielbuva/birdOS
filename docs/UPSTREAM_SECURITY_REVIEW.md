@@ -141,7 +141,7 @@ Still to show:
 ### Comics in the book reader
 
 2026-12-25, both arm64 readers (libarchive 3.7.9 and 3.8.12) in a container on the Mac, small comics made for this, every page drawn
-and its colour compared. Both readers do the same:
+and its color compared. Both readers do the same:
 
 | Comic | Page names | Result |
 | --- | --- | --- |
@@ -150,9 +150,13 @@ and its colour compared. Both readers do the same:
 | CBR in the older RAR 4 form | accented | **Doesn't open, or ends the reader with a crash**, depending on how the names are stored |
 | CB7 | any | Doesn't open: this MuPDF doesn't know the ending |
 
-The menu offers only EPUB and PDF, so no row leads there; the reader's own file list could. The crash is older than this update. The reader
-never sets a locale, and with `C.UTF-8` all of the RAR 4 files open. Our SYSTEM has no locale data. So before comics get a row: give the reader a UTF-8
-locale, or have MuPDF skip a name it can't read, and try these files again.
+Repaired on `main` for build 23 (2026-12-26), and the menu lists comics now. The reader never sets a locale, so its libarchive turned names into ASCII.
+A name with an accent then came with a warning, which MuPDF took for a damaged file, or didn't come at all, which it didn't expect.
+MuPDF 1.27.2 still does the same. Now libarchive's names are UTF-8 whatever the locale
+(`bird-names.patch`), and MuPDF goes on after a warning and gives a name in an old PC's letters a readable one (`bird-comic-names.patch`, both in
+[reader.patch](../tools/system/reader.patch)). No locale data is needed. On a PC, with both libraries built from the reader's own sources: the comics of the table,
+11 files, all pages right, where 4 stayed shut and 1 crashed before; and 30,000 damaged ones without a crash. `check-reader.lua` opens two such comics at every build.
+CB7 isn't listed.
 
 ## Linux 7.0 stable follow-up — analysis / needs-owner-review
 

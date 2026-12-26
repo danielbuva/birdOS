@@ -140,6 +140,7 @@ static bool dump_to_file_desperate(const void *data, size_t size, unsigned type)
 }
 
 #include "bird-save.h"
+#include "bird-slots.h"
 #include "bird-pair.h"
 /* The film beside a state (docs/LAST_TIME.md) is RetroArch's alone. */
 #define bird_recap_leave(claim) ((void)0)
@@ -319,13 +320,15 @@ static void battery_load(void)
         struct stat st;
         void *data;
         int64_t size;
-        if (!content_get_memory(&mem, &ram, i) || stat(ram.path, &st) || !st.st_size)
+        if (!content_get_memory(&mem, &ram, i) || bird_absent(ram.path))
             continue;
         if (rzipstream_read_file(ram.path, &data, &size)) {
             memcpy(mem.data, data, (size_t)size < mem.size ? (size_t)size : mem.size);
             free(data);
             continue;
         }
+        if (!stat(ram.path, &st) && !st.st_size)
+            continue;
         const char *text = "The battery save couldn't be read. It is kept next to the new one.";
         if (!bird_set_aside(ram.path)) {
             bird_blocked = true;
@@ -386,7 +389,7 @@ static void resume_begin(void)
     static retro_task_t task;
     char path[PATH_MAX_LENGTH];
     state_path(path, sizeof(path), -1);
-    if (!bird_state_held(path) && access(path, F_OK))
+    if (bird_state_none(path))
         return;
     bird_resume = BIRD_RESUME_FAILED;
     if (bird_blocked || !core.serialize_size() || !(resume_load = calloc(1, sizeof(*resume_load))))
@@ -469,52 +472,16 @@ static bool png_write(const char *state, const struct screenshot_task_state *s)
     return ok;
 }
 
-/* With automatic numbers each state gets the next one: RetroArch's rules (command.c,
- * command_scan_states). Slot 0 is the bare name, the range is 0 to `keep`, and one
- * place in it stays free. The oldest goes only after the newest is safe. */
-static int slots_scan(unsigned keep, int selected, bool *full)
-{
-    const char *base = path_basename(play_state);
-    char folder[sizeof(play_state)];
-    uint32_t used[32] = {0};
-    unsigned highest = 0;
-    struct dirent *e;
-    snprintf(folder, sizeof(folder), "%.*s", (int)(base - play_state), play_state);
-    DIR *dir = keep > 999 ? NULL : opendir(folder);
-    if (!dir)
-        return selected;
-    while ((e = readdir(dir))) {
-        const size_t n = strlen(base);
-        char *end;
-        struct stat st;
-        if (strncmp(e->d_name, base, n) || e->d_name[n] == '0')
-            continue;
-        const char *number = e->d_name + n;
-        if (strspn(number, "0123456789") != strlen(number) || strlen(number) > 9)
-            continue;
-        unsigned index = (unsigned)strtoul(number, &end, 10);
-        if ((keep && index > keep) || fstatat(dirfd(dir), e->d_name, &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode))
-            continue;
-        highest = index > highest ? index : highest;
-        if (keep)
-            used[index / 32] |= 1u << index % 32;
-    }
-    closedir(dir);
-    if (!keep)
-        return (int)highest;
-    for (unsigned gap = 0; gap <= keep; gap++)
-        if (!(used[gap / 32] >> gap % 32 & 1))
-            return gap ? (int)gap - 1 : (int)keep;
-    if (full)
-        *full = true;
-    return (unsigned)selected <= keep ? selected : (int)keep;
-}
-
+/* With automatic numbers each state gets a place of its own (bird-slots.h). The slot in
+ * the settings is the one somebody looks at. */
+static struct bird_slots play_slots = { -1, 0 };
 static bool slots_known;
 static void slots_find(void)
 {
-    if (!slots_known && play_settings.bools.savestate_auto_index)
-        play_settings.ints.state_slot = slots_scan(play_settings.uints.savestate_max_keep, play_settings.ints.state_slot, NULL);
+    if (!slots_known && play_settings.bools.savestate_auto_index) {
+        const int last = bird_slots_start(&play_slots, play_state, play_settings.uints.savestate_max_keep);
+        play_settings.ints.state_slot = last < 0 ? 0 : last;
+    }
     slots_known = true;
 }
 
@@ -529,13 +496,12 @@ static void slot_saved(int slot)
 {
     const unsigned keep = play_settings.uints.savestate_max_keep;
     char path[PATH_MAX_LENGTH + 16];
-    bool full = false;
     play_settings.ints.state_slot = slot;
-    if (!keep || keep > 999 || (unsigned)slot > keep)
+    const int oldest = bird_slots_saved(&play_slots, play_state, keep, slot);
+    if (oldest < 0)
         return;
-    slots_scan(keep, slot, &full);
-    state_path(path, sizeof(path), (unsigned)slot == keep ? 0 : slot + 1);
-    if (full && slot_delete(path))
+    state_path(path, sizeof(path), oldest);
+    if (slot_delete(path))
         slot_delete(strcat(path, ".png"));
 }
 
@@ -578,7 +544,8 @@ static void slot_finish(bool wait)
     slot_job.running = false;
     free(slot_job.data);
     free((void *)slot_job.picture.frame);
-    if (slot_job.ok && (slot_job.before.fd >= 0 || !strcmp(slot_job.path, undo_save.path))) {
+    /* A file that was replaced can come back, also when the new one may not last. */
+    if (slot_job.before.fd >= 0 || (slot_job.ok && !strcmp(slot_job.path, undo_save.path))) {
         undo_save_forget();
         undo_save.fd = slot_job.before.fd;
         undo_save.length = slot_job.before.length;
@@ -599,9 +566,9 @@ static void slot_save(int slot)
     slot_finish(true);
     slots_find();
     slot_job.next = play_settings.bools.savestate_auto_index;
-    if (slot_job.next) {
-        const int last = play_settings.ints.state_slot;
-        slot = keep && (unsigned)last >= keep ? 0 : last + 1;
+    if (slot_job.next && (slot = bird_slots_next(&play_slots, play_state, keep)) < 0) {
+        play_say("The card couldn't be read. The state wasn't saved.", 6000);   /* it might replace an older one */
+        return;
     }
     if (!(slot_job.data = state_take(&slot_job.size))) {
         play_say("Failed to save state.", 3000);

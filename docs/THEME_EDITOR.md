@@ -15,6 +15,9 @@ compiled only with `PL_PROGRAMS=1`, which the page's preview, the tests and the 
 | Pictures, letters and the program in one checked file | `tools/theme-script/build.js`, a converted theme's format ([ES_THEMES](ES_THEMES.md)) |
 | The machine that runs the program inside the menu | `launcher/plumage/script.h` |
 
+A program can also ask what [Playtime](PLAYTIME.md) has added up (`played(row)`, `playedAll()`, in minutes). It
+is read once, after applications are ready, so a game of the same boot may not be in it yet.
+
 A theme is data, never the person's own machine code. The program sees the menu (rows, the chosen one, where
 you are, the clock, the battery) and can only draw: boxes, fades, circles, lines, triangles and four-sided
 shapes, words, pictures and a game's picture. It cannot open, write or start anything. It can set which way the
@@ -37,14 +40,14 @@ Measured on a computer. Nothing is measured on a handheld.
 | --- | --- | --- | --- |
 | Halcyon | 16 M / 23 M | 0.11 M | 143 / 172 KB |
 | birdcube | 85 M / 54 M | 0.17 M | 148 / 154 KB |
-| Treecreeper | 10 M / 41 M | 0.06 M | 83 / 150 KB |
+| Treecreeper | 10 M / 25 M | 0.04 M | 83 / 150 KB |
 
 The counts are x86. A frame at 60 a second has some 25 million cycles of one core, so the step counts leave
 room; what memory traffic costs on the handheld is unmeasured. The start file carries letters without accents,
 which the card's file brings moments later. What is left of the difference is mostly the menu that draws
 converted themes and programs, which is larger than a small look's own program.
 
-The remakes are close, not identical. The bonsai does not grow with the hours played, and the cube shows
+The remakes are close, not identical. The bonsai grows more leaves with the hours played, not more branches, and the cube shows
 words on its face in place of each row's picture.
 
 ## What it cannot make
@@ -52,10 +55,14 @@ words on its face in place of each row's picture.
 * Curved or bent surfaces, such as a page turning. (Words and pictures can be turned and stretched, and a
   picture or a game's picture laid into any four corners. This is flat mapping, not true perspective, and
   glide of an angle is in whole steps. Letters in the menu's own lettering for other scripts stay straight.)
-* Effects worked out pixel by pixel, such as liquid, wax, water or ripples.
+* Effects worked out pixel by pixel, such as liquid or wax. There are two that change what is under them: a
+  ripple and a mirror below a line ("Water below a line" in the editor). With either on the screen, all of it
+  is drawn again for each frame, which is the most a theme can cost; its power on a handheld is unmeasured.
 * Zooming or sliding the whole screen as it was.
-* Anything from data the program is not given: hours played, sightings, several games' pictures of different systems.
-* Sound and video.
+* Anything from data the program is not given: sightings, several games' pictures of different systems.
+* Video, and music. A theme can have short sounds of its own for moving, opening, going back and two other
+  presses: the editor makes them the handheld's kind of WAV and puts them in `Bird/app-files/wren/sounds/`,
+  where `themes.py` takes them as it takes a look's ([FRONTENDS](FRONTENDS.md)).
 * New buttons, pages or places in the menu.
 
 Only the three looks above are remade. Each other look is more work, and one that needs something in this list
@@ -65,15 +72,19 @@ needs a new shape or a new fact in the machine first.
 
 The menu runs as root and a theme can come from a stranger. When a program is loaded, every step, jump and call
 of the menu's functions is checked, and a version number refuses one made for a newer menu. When it runs,
-every index is checked, and a frame ends after a set number of steps or 100 ms. A theme that fails or draws
-nothing gives way to a plain list. The panel on the Menu button and the menu's messages have room a theme
-cannot fill. Nothing a theme moves goes on 60 seconds after the last press. The start's safeguards for a
+every index is checked, and a frame ends after a set number of steps or 100 ms. A frame that is only late is
+left out; five in a row, too many steps or a failed check stop the program, and a plain list takes its place, as
+it does for a theme that draws nothing, with a program or without one, and while the first picture is late. A program is read from the start's copy alone, the one that was tried;
+the card's file brings pictures and letters. The panel on the Menu button is the menu's own and has **Built-in
+menu** ([MENU](MENU.md#the-quick-panel)), so a theme that shows nothing one can use has a way out besides L2+R2.
+The menu's messages have room a theme cannot fill. Nothing a theme moves goes on 60 seconds after the last press. The start's safeguards for a
 person's own file apply ([ES_THEMES](ES_THEMES.md#a-persons-own-theme-in-the-start)).
 
 A separate review on 2026-12-26 found no way to read or write memory or files. It found that a frame's time was
 not bounded and that the trial before a theme is chosen is easy to pass: both limits above answer the first.
-The trial is only a filter. Random programs go through the address and behaviour checkers
+The trial is only a filter. Random programs go through the address and behavior checkers
 (`test-plumage.sh`). The supervisor's reading of `script.h` is owed before a build carries it.
+[fuzz.c](../tools/plumage/fuzz.c) does the same following coverage, over programs, a pack's tables and whole files.
 
 A theme can still be ugly or unreadable. Holding L2 and R2 at a start leads back to our menu.
 

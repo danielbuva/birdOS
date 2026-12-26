@@ -93,8 +93,9 @@ for jobs in 1 2; do
         echo 'runner lost a failing status' >&2
         exit 1
     fi
-    grep -q '^2 passed, 1 failed, 1 skipped ' "result-$jobs"
+    grep -q '^2 passed, 1 failed, 1 SKIPPED (NOT TESTED), parts left out: 1, in ' "result-$jobs"
     grep -q '^FAIL .*test-alpha-serial.sh (exit 42)' "result-$jobs"
+    grep -q '^SKIP .*test-core-options.sh: NOT TESTED (fixture facility)' "result-$jobs"
     grep -q '^  test-core-options.sh: fixture facility' "result-$jobs"
     grep -q '^  test-launcher-runtime-c.sh: fixture partial' "result-$jobs"
     for marker in python-start python-end shell-start shell-end skip-once serial-once; do
@@ -105,7 +106,7 @@ for jobs in 1 2; do
     for scratch in temp/bird-test.* temp/bird-test-state.*; do
         test ! -e "$scratch"
     done
-    grep -E '^(ok|skip|FAIL) |^[0-9]+ passed|^  test' "result-$jobs" |
+    grep -E '^(ok|SKIP|FAIL) |^[0-9]+ passed|^  test' "result-$jobs" |
         sed -E 's/ +[0-9]+s / TIME /; s/ in [0-9]+s / in TIME /' >"normalized-$jobs"
 done
 cmp normalized-1 normalized-2
@@ -125,3 +126,19 @@ done
 cat half-1 half-2 | sort >halves
 (cd kernel/rocknix/tests && ls test-*) | sort | cmp - halves
 if BIRD_TEST_PART=3/2 bash run-host-tests.sh >/dev/null 2>&1; then exit 1; fi
+
+# A skip can't be read as a pass: alone it exits 77, and cases that a Python
+# test leaves out are counted. A name that no test has is an error.
+status() { bash run-host-tests.sh "$@" >said 2>&1 && echo 0 || echo $?; }
+echo 'echo "SKIP: no library"; exit 77' >kernel/rocknix/tests/test-left.sh
+printf '%s\n' 'import unittest' 'class T(unittest.TestCase):' '    def test_a(self): pass' \
+    '    def test_b(self): self.skipTest("no tool")' 'unittest.main()' >kernel/rocknix/tests/test-cases.py
+test "$(status left)" = 77
+grep -q '^NOTHING WAS TESTED' said
+test "$(status left one)" = 0
+grep -q '^1 passed, 0 failed, 1 SKIPPED (NOT TESTED) in ' said
+test "$(status cases)" = 0
+grep -q '^1 passed, 0 failed, 0 skipped, parts left out: 1, in ' said
+grep -q '^  test-cases.py: 1 of its cases' said
+test "$(status nosuchname)" = 2
+grep -q '^NOTHING WAS TESTED: no test has' said

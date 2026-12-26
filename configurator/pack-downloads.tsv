@@ -1,6 +1,7 @@
 # pack	download_bytes	expanded_bytes  (first-use data in addition to the pack)
 bluetooth	2076672	0
 compat32	87470080	0
+core-arq-gba	761856	0
 core-a5200	135168	0
 core-beetle-ngp	126976	0
 core-beetle-pce-fast	761856	0
@@ -67,3 +68,17 @@ core-tyrquake	491520	0
 core-uzem	36864	0
 core-vircon32	516096	0
 core-wasm4	61440	0
+core-quasi88	614400	0
+core-x1	167936	0
+core-np2kai	933888	0
+core-opera	303104	0
+core-nano-j2me	1716224	0
+core-vice-xvic	1073152	0
+core-vice-xplus4	1044480	0
+core-vice-x128	1474560	0
+core-vice-xpet	987136	0
+core-ecwolf	954368	0
+core-cannonball	278528	0
+core-onscripter	1077248	0
+core-applewin	1077248	0
+core-hypseushw	4583424	0

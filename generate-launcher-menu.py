@@ -35,13 +35,15 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "emulators": 29}
 STORES = ("word", "battery", "tiles", "code")  # code: ON with a saved unlock code
 LABELLED = ("word", "code")  # their choices have texts of their own
+HOME_MAX = 18      # the most tiles Home can hold
 TILES = 9          # the first nine roots; at most two more wait for a tile
 MAX_ROWS = 9
 MAX_APPS = 64       # rows that installed apps and themes bring, on top of the fixed ones
 MAX_NODES = 128    # behind the roots: one bit each in the launcher's mask of hidden rows
 MAX_TEXT = 18      # what a row shows without scrolling
 MAX_PAGE_TEXT = 14  # what the name down the side has room for
-MAX_NOTE = 30      # the line under the list
+MAX_NOTE = 60      # the note under the list, in two lines of NOTE_LINE
+NOTE_LINE = 30
 MAX_WORD = 12      # one of the words in the help line
 MAX_INSIDE = 28    # a line under a row of the page that Start opens
 MAX_RESERVE = 11   # its row goes on with ": 999 MB"
@@ -129,7 +131,7 @@ def parse(text: str) -> tuple[Node, dict[str, Setting], dict[str, str]]:
             name, store, label, value, note = fields
             if store not in STORES:
                 fail(number, f"unknown store {store!r}")
-            if not GLYPHS.fullmatch(note) or len(note) > MAX_NOTE:
+            if not GLYPHS.fullmatch(note) or len(note) > MAX_NOTE or not two_lines(note):
                 fail(number, f"note does not fit: {note!r}")
             if store == "word" and not re.fullmatch(r"[A-Za-z0-9-]{0,15}", value):
                 fail(number, f"value is not one short word: {value!r}")
@@ -268,6 +270,14 @@ def wide(c: str) -> bool:
     return ord(c) >= 0x3000
 
 
+def two_lines(note: str) -> bool:
+    """The launcher breaks a long note at the last space that fits."""
+    if columns(note) <= NOTE_LINE:
+        return True
+    cut = note.rfind(" ", 0, NOTE_LINE + 1)
+    return cut > 0 and columns(note[cut + 1:]) <= NOTE_LINE and columns(note[:cut]) <= NOTE_LINE
+
+
 def columns(value: str) -> int:
     """Letter cells a text takes: a wide character takes two."""
     return len(value) + sum(map(wide, value))
@@ -373,6 +383,10 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
         (c[0] if k == "language" or s.store not in LABELLED else say(c[0], MAX_TEXT, k + ":"), c[1],
          c[2] if k == "language" else say(c[2], MAX_NOTE)) for c in s.choices])
         for k, s in settings.items()}
+    for s in mine.values():
+        for c in s.choices:
+            if not two_lines(c[2]):
+                stop(f"does not break into two lines: {c[2]!r}")
     said = {k: say(w, word_limit(w), f"word.{k}:") for k, w in words.items()}
     for k, w in said.items():
         marked = w.translate(MARKS) != w and any(c in ACCENTED + "\u0419\u0401" for c in w)
@@ -435,6 +449,7 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
             f"#define MENU_APPS {MAX_APPS}U",
             f"#define MENU_PAGE_MAX {MAX_ROWS}U",
             f"#define MENU_TILES {TILES}U",
+            f"#define HOME_MAX {HOME_MAX}U",
             f"#define MENU_ROOTS {len(order[0].children)}U /* nodes 1 to this */",
             f"#define MENU_TEXT_MAX {MAX_TEXT}U", ""]
     out += ["/* The texts a language file can replace: the nodes, each choice's label and",
@@ -454,7 +469,7 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
             "    unsigned char kind;",
             "    unsigned char target; /* a list, an action, a setting or an info */",
             "    unsigned char parent;",
-            "    unsigned char first; /* its rows are neighbours */",
+            "    unsigned char first; /* its rows are neighbors */",
             "    unsigned char count;",
             "    unsigned char recent; /* opening it counts as activity */",
             "};", "",
@@ -467,7 +482,10 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
             "    unsigned count;",
             "};", "",
             "/* The launcher fills the last ones with the rows of installed apps. */",
-            "static struct menu_node menu_node[MENU_NODE_COUNT + MENU_APPS] = {"]
+            "/* Every node there can be: the rows here, one an app, one a Home tile that",
+            " * is not a root. A table a frontend keeps by node has this many. */",
+            "#define MENU_NODES_ALL (MENU_NODE_COUNT + MENU_APPS + HOME_MAX)",
+            "static struct menu_node menu_node[MENU_NODES_ALL] = {"]
     prefix = {"list": "MENU_LIST_", "open": "ACTION_", "power": "ACTION_",
               "setting": "SETTING_", "info": "MENU_INFO_"}
     for n in order:

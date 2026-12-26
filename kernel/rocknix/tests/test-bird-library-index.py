@@ -145,7 +145,8 @@ class IndexerTests(unittest.TestCase):
             "Super Nintendo Entertainment System (SFC)": "SNES", "Sega Genesis (MD)": "MD",
             "Nintendo - Game Boy Advance": "GBA", "Nintendo 64": "N64", "psx": "PS", "PlayStation": "PS",
             "tg16": "PCE", "MDCD": "SEGACD", "megadrive": "MD", "pok\u00e9mon mini": "POKEMINI",
-            "poke\u0301mon mini": "POKEMINI", "arcade": None, "saves": None, "Photos": None, "3do": None,
+            "poke\u0301mon mini": "POKEMINI", "arcade": None, "saves": None, "Photos": None, "3do": "3DO",
+            "jaguar": None,
         }.items():
             self.assertEqual(INDEX.system_for(name), directory, name)
 
@@ -198,6 +199,69 @@ class IndexerTests(unittest.TestCase):
         self.assertNotIn(b".sd2", self.catalog.read_bytes())
         self.assertIn(b"A.sfc", self.catalog.read_bytes())
         self.assertEqual(favorites.read_text(), "/storage/roms/SNES/.sd2/sfc/Zelda.sfc\n")
+
+    def test_ds_games_of_one_name(self) -> None:
+        """Their saves would be one file, so the start is told (bird-owner.h)."""
+        names = self.card / "Bird/library/same-name/NDS"
+        def listed():
+            return sorted(p.name for p in names.iterdir()) if names.is_dir() else []
+        for name, content in (("A/Pair.nds", b"one"), ("Alone.nds", b"x"), ("Twice.nds", b"same"), ("B/Twice.nds", b"same")):
+            touch(self.card / "ROMS/NDS" / name)
+            (self.card / "ROMS/NDS" / name).write_bytes(content)
+        run_index(str(self.card))
+        self.assertEqual(listed(), [])
+        touch(self.card / "ROMS/NDS/B/pair.nds")
+        (self.card / "ROMS/NDS/B/pair.nds").write_bytes(b"two")
+        run_index(str(self.card))
+        self.assertEqual(listed(), ["Pair.dsv", "pair.dsv"])
+        # Where they lie tells a new version of one from another game.
+        self.assertEqual((names / "Pair.dsv").read_text(), "NDS/A/Pair.nds\nNDS/B/pair.nds\n")
+        (self.card / "ROMS/NDS/A").rename(self.card / "ROMS/NDS/C")
+        run_index(str(self.card))
+        self.assertEqual((names / "Pair.dsv").read_text(), "NDS/B/pair.nds\nNDS/C/Pair.nds\n")
+        # Can't be read: neither forgotten nor made up.
+        with patch.object(INDEX, "fingerprint", side_effect=OSError(5, "I/O")):
+            touch(self.card / "ROMS/NDS/More.nds")
+            run_index(str(self.card))
+        self.assertEqual(listed(), ["Pair.dsv", "pair.dsv"])
+        # An index from before it knew this looks once more, with no folder changed.
+        state = self.card / "Bird/library/index-state.json"
+        if not state.exists():
+            state = next(p for p in (self.card / "Bird/library").glob("*.json") if "same_names" in p.read_text())
+        (names / "Pair.dsv").unlink(), (names / "pair.dsv").unlink()
+        run_index(str(self.card))
+        self.assertEqual(listed(), [])
+        facts = json.loads(state.read_text())
+        del facts["same_names"]
+        state.write_text(json.dumps(facts))
+        run_index(str(self.card))
+        self.assertEqual(listed(), ["Pair.dsv", "pair.dsv"])
+        (self.card / "ROMS/NDS/B/pair.nds").unlink()
+        run_index(str(self.card))
+        self.assertEqual(listed(), [])
+        # In a folder that keeps its own name, too. One left out of the menu is no other game.
+        touch(self.card / "Bird/library/keep-layout")
+        for name, content in (("ds/D/Pair.nds", b"three"), ("ds/Alone.nds", b"not x")):
+            touch(self.card / "ROMS" / name)
+            (self.card / "ROMS" / name).write_bytes(content)
+        run_index(str(self.card))
+        self.assertEqual(listed(), ["Pair.dsv"])
+        self.assertEqual((names / "Pair.dsv").read_text(), "NDS/C/Pair.nds\nds/D/Pair.nds\n")
+
+    def test_first_file_of_a_disc_list(self) -> None:
+        """As the emulators and bird-owner.h read it."""
+        folder = self.card / "discs"
+        for name in ("One.bin", "Two Three.bin", "sub/x.adf", "List.img"):
+            touch(folder / name)
+        for name, text, want in (
+            ("a.cue", b'TITLE "One.bin"\r\nFILE "Two Three.bin" BINARY\r\n', "Two Three.bin"),
+            ("a.cue", b"\xef\xbb\xbffile One.bin BINARY", "One.bin"),
+            ("a.m3u", b"\xef\xbb\xbf#EXTM3U\r\n\r\nsub\\x.adf|Disk 1\r\nOne.bin\r\n", "sub/x.adf"),
+            ("List.cue", b'FILE "gone.bin" BINARY', "List.img"),
+            ("a.cue", b'TITLE "One.bin"', None), ("a.sfc", b'FILE "One.bin"', None),
+        ):
+            found = INDEX.named_file(folder / name, text)
+            self.assertEqual(found and str(found.relative_to(folder)), want, (name, text))
 
     def test_game_on_both_cards(self) -> None:
         other = self.card.parent / "other"
@@ -588,6 +652,52 @@ index["main"](["--no-normalize", str(card)])
         run_index(str(self.card))
         self.assertTrue((self.card / "ROMS/megadrive/Sonic.md").exists())
 
+    def test_keep_layout_lists_other_folder_names_where_they_lie(self) -> None:
+        touch(self.card / "Bird/library/keep-layout")
+        for name in ("MD/Sonic.md", "megadrive/Sonic.md", "megadrive/Shelf/Streets.md", "genesis/Ristar.md",
+                     "genesis/Shelf/Streets.md", "SNES/Zelda.sfc", "arcade/pacman.zip", "weird/a.md"):
+            touch(self.card / "ROMS" / name)
+        run_index(str(self.card))
+        inventory = (self.card / "Bird/library/inventory.tsv").read_text()
+        for path in ("MD/Sonic.md",
+                     "MD/.as/genesis/Ristar.md", "SNES/Zelda.sfc", "FBNEO/.as/arcade/pacman.zip"):
+            self.assertIn(path, inventory)
+        # The same name again is left out and said, never listed twice over one save.
+        self.assertNotIn(".as/megadrive/Sonic.md", inventory)
+        report = (self.card / "Bird/library/report.txt").read_text()
+        self.assertIn("ROMS/megadrive/Sonic.md (also in ROMS/MD)", report)
+        self.assertIn("ROMS/megadrive/Shelf/Streets.md (also in ROMS/genesis)", report)
+        self.assertTrue((self.card / "ROMS/megadrive/Sonic.md").exists())
+        self.assertFalse((self.card / "ROMS/MD/.as").exists())   # mounts are made on the handheld only
+        # Unchanged folders are not listed again, and a removed one leaves the list.
+        self.assertIn("catalog=unchanged", run_index(str(self.card)))
+        shutil.rmtree(self.card / "ROMS/genesis")
+        run_index(str(self.card))
+        self.assertNotIn("Ristar", (self.card / "Bird/library/inventory.tsv").read_text())
+
+    def test_report_names_shown_folders_a_game_cannot_save_into(self) -> None:
+        touch(self.card / "Bird/library/keep-layout")
+        for name in ("amiga1200/Game.adf", "msxturbor/Game.dsk", "genesis/Ristar.md", "amiga/Own.adf"):
+            touch(self.card / "ROMS" / name)
+        run_index(str(self.card))
+        report = (self.card / "Bird/library/report.txt").read_text()
+        self.assertIn("ROMS/amiga1200 -> ROMS/AMIGA", report)
+        self.assertIn("ROMS/msxturbor -> ROMS/MSX", report)
+        self.assertNotIn("ROMS/genesis ->", report)
+        self.assertNotIn("ROMS/amiga ->", report)
+
+    def test_a_favorite_in_another_folder_name_follows_its_rename(self) -> None:
+        touch(self.card / "Bird/library/keep-layout")
+        (self.card / "ROMS/megadrive").mkdir(parents=True)
+        (self.card / "ROMS/megadrive/Sonic.md").write_bytes(b"a game")
+        favorites = self.card / "Bird/state/favorites.txt"
+        favorites.parent.mkdir(parents=True, exist_ok=True)
+        favorites.write_bytes(b"/storage/roms/MD/.as/megadrive/Sonic.md\n")
+        run_index(str(self.card))
+        (self.card / "ROMS/megadrive/Sonic.md").rename(self.card / "ROMS/megadrive/Sonic (USA).md")
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_text(), "/storage/roms/MD/.as/megadrive/Sonic (USA).md\n")
+
     def test_empty_card_gets_folders_and_empty_catalogue(self) -> None:
         self.card.mkdir()
         run_index(str(self.card))
@@ -616,6 +726,23 @@ index["main"](["--no-normalize", str(card)])
         age_tree(self.card)
         run_index(str(self.card))
         self.assertEqual(sorted(p.relative_to(games).as_posix() for p in games.rglob("*.scummvm")), hooks)
+
+    def test_wolfenstein_and_out_run_folders_get_their_file(self) -> None:
+        roms = self.card / "ROMS"
+        touch(roms / "WOLF/Wolfenstein 3D/VSWAP.WL6")
+        touch(roms / "WOLF/Spear/sod/vswap.sod")                  # unpacked twice deep
+        touch(roms / "WOLF/Not one/readme.txt")
+        touch(roms / "OUTRUN/epr-10380b.133")                     # loose in the folder itself
+        touch(roms / "OUTRUN/Japan/other.133")
+        touch(roms / "ONSCRIPTER/Novel/nscript.dat")
+        run_index(str(self.card))
+        made = sorted(p.relative_to(roms).as_posix() for p in roms.rglob("*") if p.suffix in (".ecwolf", ".game", ".ons"))
+        self.assertEqual(made, ["ONSCRIPTER/Novel/Novel.ons", "OUTRUN/Out Run.game", "WOLF/Spear/sod/Spear.ecwolf",
+                                "WOLF/Wolfenstein 3D/Wolfenstein 3D.ecwolf"])
+        self.assertEqual(struct.unpack_from("<IIII", self.catalog.read_bytes(), 20)[1], 4)
+        age_tree(self.card)
+        run_index(str(self.card))
+        self.assertEqual(len(list(roms.rglob("*.game"))), 1)
 
     def test_scummvm_hooks_respect_a_kept_layout(self) -> None:
         touch(self.card / "ROMS/SCUMMVM/Game/data")

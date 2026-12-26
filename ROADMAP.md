@@ -2,9 +2,9 @@
 
 birdOS is a console operating system for one handheld, the Anbernic
 RG34XX-SP. It treats the loader, Linux, the menu, games, music, video and
-reading as one product. The goal is the fastest possible console: every
-press answered at once, then less memory, longer battery life and less
-storage, in that order.
+reading as one product. The goal is the fastest possible console, one that
+responds to every press right away. After speed come using less memory, longer
+battery life and using less storage, in that order.
 
 There is no public image yet. The first three parts below are sorted by how far
 each thing has got. "Build 20" is what our development handhelds run now.
@@ -36,11 +36,11 @@ are on the handhelds, but most have not been opened there.
 
 - **Home and lists:** your own Home tiles, favorites, collections, a random game,
   search, recent games and pictures of games in the lists.
-- **The quiet extras:** menu sounds, music, a screensaver, game clips, dimming.
+- **Small extras:** menu sounds, music, a screensaver, game clips, dimming.
 - **Kid and kiosk lock.**
 - **A core and a power mode** for each system or game.
 - **Themes and apps**, among them play history with a year in review, night light
-  and screen colours, and bezels and screen filters.
+  and screen colors, and bezels and screen filters.
 - **A picture of your own** behind the menu from the start.
 - **The menu in Spanish and Brazilian Portuguese.**
 - **More systems:** Atari ST, Atari 8-bit, Sharp X68000, ZX81, Odyssey 2,
@@ -63,13 +63,13 @@ are on the handhelds, but most have not been opened there.
 - **The D-pad as a stick** with Menu + X, for N64 games and ports with a cursor.
 - **Carry on where you left off** after holding Power in a game, or start in your
   last game every time.
-- **Saves that move** when you change a game's emulator.
+- **Your saves come with you** when you change a game's emulator.
 - **Translations and hacks** as games of their own.
 - **Add or delete big emulators** on the console.
 - **32-bit ports as an option**, so a card without them is smaller.
 - **Your own DraStic** for Nintendo DS: birdOS will not include it.
-- **Ten more systems:** PC-88, PC-98, Sharp X1, SAM Coupé, VIC-20, Plus/4,
-  C128, PET, Java phone games and 3DO.
+- **More systems:** Apple II, PC-88, PC-98, Sharp X1, VIC-20, Plus/4, C128, PET, Java
+  phone games, 3DO, laserdisc, Wolfenstein 3D, Out Run and ONScripter novels.
 - **arqGBA** as a second choice for Game Boy Advance.
 - **Vulkan** for recompiled ports, as an experimental add-on.
 - **Live TV** over Wi-Fi from your own channel lists.
@@ -77,8 +77,8 @@ are on the handhelds, but most have not been opened there.
   from your computer.
 - **Faster starts and returns**, smoother games and longer battery life.
 - **Recovery** that repairs a damaged system without touching your saves.
-- **Your build, your way.** A [configurator](configurator/README.md) on the
-  release page, where you pick what goes on your card.
+- **Choose what goes on your card** with a
+  [configurator](configurator/README.md) on the release page.
 - **A public release** once updates, recovery and other units and cards are
   qualified.
 

@@ -296,6 +296,15 @@ void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text)
     kit_changed(x - 7, y - 5, letters(text) * 12 + 14, HINT_BUTTON);
 }
 
+int kit_button(int x, int y, uint32_t color, uint32_t behind, const char *name)
+{
+    int n = (int)strlen(name), w = n * 12 - 2 + (n == 1 ? 14 : 10);
+    hint_button(x, y - 5, w, kit_look.buttons ? kit_look.button : hint_mix(color, behind, 5), behind);
+    hint_letters(x + (w - n * 12 + 2) / 2, y, kit_look.buttons ? kit_look.button_text : color, name, n);
+    kit_changed(x, y - 5, w, HINT_BUTTON);
+    return x + w;
+}
+
 /* Bytes and letters of the line that starts at text and has room for n letters. */
 static int line_end(const char *text, int room, int *shown)
 {
@@ -454,6 +463,10 @@ void kit_light(void)
 static int pad = -1, keyboards[KEYBOARDS], plugs = -1, standby_watch = -1;
 static bool wants_keyboard, held[KIT_BUTTONS], shift, ctrl, caps, dropped;
 static int repeat_code, center[4], reach[4];
+#define MENU_TAP_MS 500     /* as in the menu and in games */
+static int volume = -2;     /* the volume keys, from the first press of Menu */
+static bool menu_tap;
+static int64_t menu_up_at;
 static bool repeat_char;
 static int64_t repeat_at;
 static volatile sig_atomic_t quit, posted;
@@ -464,6 +477,8 @@ static void *watched_data;
 static struct input_event queue[64];
 static int queued, queue_at, queue_source;
 static struct kit_event pending[8];     /* one input event can mean several */
+static bool stamped;
+static int64_t menu_at;
 static int pendings;
 
 static struct kit_event (*outer_wait)(int, void *);
@@ -476,6 +491,11 @@ void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
     outer_wait = wait;
     outer_data = data;
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+}
+
+int64_t kit_menu_at(void)
+{
+    return menu_at;
 }
 
 int64_t kit_now(void)
@@ -527,6 +547,25 @@ static int open_pad(void)
     return -1;
 }
 
+static bool volume_pressed(void)
+{
+    struct input_event events[16];
+    bool pressed = false;
+    ssize_t n;
+    if (volume == -2) {
+        const char *test = getenv("KIT_VOLUME");
+        char name[128];
+        volume = test ? open(test, O_RDWR | O_NONBLOCK | O_CLOEXEC) : -1;
+        for (int event = 0; !test && volume < 0 && event < 32; event++)
+            if (device_name(event, name, sizeof(name)) && !strcmp(name, "gpio-keys-volume"))
+                volume = open_event(event);
+    }
+    while (volume >= 0 && (n = read(volume, events, sizeof(events))) > 0)
+        for (size_t i = 0; i < (size_t)n / sizeof(*events); i++)
+            pressed |= events[i].type == EV_KEY && events[i].value == 1;
+    return pressed;
+}
+
 /* A keyboard has the letters. Its key bits are words of hex, highest first. */
 static bool is_keyboard(int event)
 {
@@ -575,6 +614,10 @@ bool kit_open_on(int fd, int flags)
     if (map == MAP_FAILED)
         return false;
     pad = open_pad();
+    /* Presses stamped by the clock of kit_now (kit_menu_at). At once: changing it
+     * drops what already waits. */
+    int clock = CLOCK_BOOTTIME;
+    stamped = pad >= 0 && !ioctl(pad, EVIOCSCLOCKID, &clock);
     if (pad < 0) {
         munmap(map, sizeof(canvas));
         return false;
@@ -661,11 +704,36 @@ static void push(enum kit_type type, int code)
         pending[pendings++] = (struct kit_event){ (int)type, code };
 }
 
+static bool volume_pressed(void);
+
+/* Menu is told as pressed when it is let go after a tap: not when it was held
+ * longer, and not when another button or a volume key came while it was down.
+ * With a volume key it changes the brightness, and nothing else may happen. */
+static void menu_button(bool down)
+{
+    if (down) {
+        menu_tap = true;
+        for (int i = 0; i < KIT_BUTTONS; i++)
+            menu_tap &= i == KIT_MENU || !held[i] || i >= KIT_STICK_UP;
+        (void)volume_pressed();     /* what came before does not count */
+        kit_light();
+    } else if (menu_tap && menu_up_at - menu_at <= MENU_TAP_MS && !volume_pressed()) {
+        push(KIT_PRESS, KIT_MENU);
+        push(KIT_RELEASE, KIT_MENU);
+    }
+}
+
 static void set_button(int button, bool down)
 {
     if (held[button] == down)
         return;
     held[button] = down;
+    if (button == KIT_MENU) {
+        menu_button(down);
+        return;
+    }
+    if (down && button < KIT_STICK_UP)
+        menu_tap = false;
     push(down ? KIT_PRESS : KIT_RELEASE, button);
     if (down) {
         repeat_code = button;
@@ -780,12 +848,41 @@ void kit_grab(void)
     try_grab();
 }
 
+static bool in_standby(void)
+{
+    char path[256];
+    snprintf(path, sizeof(path), "%s/standby.state", KIT_RUN);
+    return !access(path, F_OK);
+}
+
+int kit_ungrab(int *codes, int most)
+{
+    unsigned char keys[KEY_CNT / 8] = {0};
+    int n = 0;
+    if (!grabbed) {
+        grab_wanted = false;
+        return 0;
+    }
+    bool bag = in_standby();
+    /* Nothing between these two: what goes down there would be told to nobody. */
+    bool known = ioctl(pad, EVIOCGKEY(sizeof(keys)), keys) >= 0;
+    ioctl(pad, EVIOCGRAB, 0);
+    grabbed = false;
+    for (int code = 0; known && !bag && code < KEY_CNT && n < most; code++) {
+        int button = keys[code / 8] >> code % 8 & 1 ? kit_button_of(code) : KIT_NO_BUTTON;
+        if (button != KIT_NO_BUTTON && (!held[button] || button == KIT_SELECT || button == KIT_START))
+            codes[n++] = code;
+    }
+    return n;
+}
+
 static void pad_event(const struct input_event *e)
 {
     if (e->type == EV_SYN && grab_wanted)
         try_grab();
     if (e->type == EV_SYN && e->code == SYN_DROPPED) {
         dropped = true;         /* events were lost: let go of everything */
+        menu_tap = false;
         for (int i = 0; i < KIT_BUTTONS; i++)
             held[i] = false;
         repeat_code = 0;
@@ -795,6 +892,14 @@ static void pad_event(const struct input_event *e)
         return;
     else if (e->type == EV_KEY && e->value != 2) {
         int button = kit_button_of(e->code);
+        if (button == KIT_MENU) {       /* by the kernel's stamps: the app may be late */
+            int64_t at = stamped && !queue_source ?
+                         (int64_t)e->input_event_sec * 1000 + e->input_event_usec / 1000 : kit_now();
+            if (e->value)
+                menu_at = at;
+            else
+                menu_up_at = at;
+        }
         if (button)
             set_button(button, e->value);
     } else if (e->type == EV_ABS) {
@@ -803,13 +908,6 @@ static void pad_event(const struct input_event *e)
         if (axis >= 0)
             stick(axis, e->value);
     }
-}
-
-static bool in_standby(void)
-{
-    char path[256];
-    snprintf(path, sizeof(path), "%s/standby.state", KIT_RUN);
-    return !access(path, F_OK);
 }
 
 /* Reads one device's next events. False: it is gone. */
@@ -1519,7 +1617,7 @@ bool kit_ask(const char *title, const char *hint, char *text, size_t size, int f
                                 : "A TYPE  B DELETE  Y PAGE  X SPACE  START DONE");
     for (;;) {
         draw_field(text, at, hidden);
-        kit_status(full ? "THERE IS NO ROOM FOR MORE" : length ? "L1 AND R1 MOVE IN THE TEXT" : "B GOES BACK");
+        kit_status(full ? "NO ROOM FOR MORE" : length ? "L1 R1 MOVE THE CURSOR" : "B BACK");
         full = false;
         struct kit_event e = kit_wait(-1);
         int c = kit_keys_event(&keys, e);

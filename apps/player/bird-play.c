@@ -246,17 +246,17 @@ static void menu_rows(const struct menu_host *m)
             menu_age(old, sizeof(old), "REPLACES THE ONE SAVED", st.st_mtime);
         }
         menu_row(m, "save", "SAVE STATE", fresh ? "NEW" : slot, fresh ? "k" : "k<",
-                 fresh ? "KEEPS THE OLDER ONES" : exists ? old : "THIS PLACE IS FREE");
+                 fresh ? "YOUR OLDER SAVES STAY" : exists ? old : "THIS SLOT IS EMPTY");
         menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x", exists ? note : "NOTHING SAVED HERE");
         if (undo_load.data)
             menu_row(m, "unload", "UNDO LOAD", "", "k", "BACK TO WHERE YOU WERE BEFORE LOADING");
         if (undo_save.fd >= 0)
             menu_row(m, "unsave", "UNDO SAVE", "", "k", "BRINGS BACK THE STATE THAT WAS REPLACED");
     }
-    menu_row(m, "stats", "PERFORMANCE", bird_stats_names[bird_stats_level(play.args[4])], "<",
-             "SPEED AND LOAD WHILE YOU PLAY THIS GAME");
-    menu_row(m, "zoom", "ZOOM", bird_zoom_name(&screen.zoom), "<", "MENU AND D-PAD MOVE IT, MENU AND R3 CHANGE IT");
-    menu_row(m, "reset", "RESTART GAME", "", "!", "WHAT ISN'T SAVED IN THE GAME IS LOST");
+    menu_row(m, "stats", "SHOW STATS", bird_stats_names[bird_stats_level(play.args[4])], "<",
+             "FPS AND SYSTEM INFO ON SCREEN");
+    menu_row(m, "zoom", "ZOOM", bird_zoom_name(&screen.zoom), "<", MENU_ZOOM_NOTE);
+    menu_row(m, "reset", "RESTART GAME", "", "!", "UNSAVED PROGRESS WILL BE LOST");
     menu_row(m, "settings", "ALL SETTINGS", "", "", "PICTURE, BUTTONS, CHEATS, DISCS, THIS SYSTEM'S OPTIONS");
     menu_send(m, "go");
 }
@@ -311,7 +311,7 @@ static bool menu_run(bool guide)
     struct menu_host m;
     char text[MENU_MESSAGE], picked[16] = "", *id;
     int file = panel_open();
-    bool seen = false;
+    bool quit = false, seen = false;
     if (file < 0)
         return false;
     bool ok = menu_start(&m, file);
@@ -348,14 +348,22 @@ static bool menu_run(bool guide)
         } else if (!strcmp(text, "pick")) {
             snprintf(picked, sizeof(picked), "%s", id);
             break;
+        } else if (!strcmp(text, "quit")) {
+            quit = true;
         }
     }
     menu_end(&m);
-    panel_close();
     menu_hold(false);
+    /* As in bird-menu.h: Quit's own request to end is on its way, and a game that ends isn't seen or
+     * heard again. The kernel takes the menu away with the display's file, when the launcher's picture is back. */
+    for (int i = 0; quit && i < 100 && !ended; i++)
+        poll(NULL, 0, 5);
+    if (!ended) {
+        panel_close();
+        sound_pause(false);
+    }
     pad_poll();
     pad.pressed = 0;
-    sound_pause(false);
     bird_pace_idle(&screen.pace);
     screen.sequence = 0;        /* nothing was late meanwhile */
     if (*picked)

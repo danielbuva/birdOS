@@ -303,7 +303,9 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
     case 82:
         if (f) { f->synced = f->size; card->syncs++; }
         return 0;
-    case 57: case 215: case 200: case 233: case 101: return 0;
+    case 200: /* bind: the uevent socket only, so the menu has no level socket here */
+        return *(const unsigned short *)a1 == 1 ? -22 : 0;
+    case 57: case 215: case 233: case 101: return 0;
     }
     return -22;
 }
@@ -448,6 +450,10 @@ static void run(const struct step *script, int want) {
 static void restart(void) {
     for (u32 i = 0; i < 16; i++)
         if (card->file[i].volatile_run) card->file[i].name[0] = 0;
+}
+static void f_remove(const char *name) {
+    struct file *f = find(name, 0);
+    if (f) f->name[0] = 0;
 }
 static void new_card(void) {
     memset(card, 0, sizeof(*card));
@@ -612,6 +618,49 @@ static void quick_panel(void) {
     RUN(0, {6000, kid_locked}, {6001, press_menu}, {6002, kid_rows}, {6003, kid_finds_favorites_only},
         {6004, press_a}, {6005, on_search}, {6006, press_b}, {6007, kid_at_home},
         {6008, press_menu}, {6009, press_down}, {6010, press_a}, {6011, on_the_favorite}, {6012, done});
+}
+
+/* A second press right after the panel opened (docs/GAME_SWITCH.md, A double tap). */
+static void again(void) { press_menu(); }
+static void too_late(void) { clock_ms += 500; press_menu(); }
+static void double_tap_list(void) {
+    expect(!saver && view == VIEW_RECENT && selection == 0U && item_on_row(0) == games[0],
+           "a double tap didn't open Recent on the game left last");
+}
+static void card_not_ready(void) { storage_ready = 0; recent_loaded = 0; recent_count = 0U; }
+static void list_waits(void) {
+    expect(!saver && view == VIEW_RECENT && !recent_loaded, "a double tap before the card read the list");
+}
+/* The card wakes the menu, here with a release that means nothing. */
+static void card_arrives(void) { storage_ready = 1; release_menu(); }
+static void quick_twice_tap(void) {
+    scenario = "a double tap on Menu";
+    new_card();
+    play(0);
+    put("game-switch", "");
+    restart();
+    put("game-switch", "");
+    RUN(0, {6000, press_menu}, {6001, panel_open}, {6100, again}, {6101, double_tap_list},
+        {6102, press_b}, {6103, at_home}, {6104, done});
+    RUN(ACTION_LAUNCH, {6000, press_menu}, {6100, again}, {6102, press_a});
+    scenario = "a double tap before the card is ready";
+    restart();
+    put("game-switch", "");
+    RUN(0, {6000, card_not_ready}, {6001, press_menu}, {6100, again}, {6101, list_waits},
+        {6200, card_arrives}, {7000, double_tap_list}, {7001, done});
+    scenario = "a slow second tap";
+    restart();
+    put("game-switch", "");
+    RUN(0, {6000, press_menu}, {6001, too_late}, {6502, panel_shut}, {6503, done});
+    scenario = "a double tap without the trial file";
+    f_remove("game-switch");
+    RUN(0, {6000, press_menu}, {6100, again}, {6101, panel_shut}, {6102, done});
+    scenario = "a double tap in a kid's menu";
+    put("game-switch", "");
+    RUN(0, {6000, kid_locked}, {6001, press_menu}, {6100, again}, {6101, kid_at_home}, {6102, done});
+    scenario = "a double tap with RECENT LIST off";
+    put("recent-games", "0\n");
+    RUN(0, {6000, press_menu}, {6100, again}, {6101, panel_shut}, {6102, done});
 }
 
 static void damaged_logs(void) {
@@ -1409,7 +1458,7 @@ static void in_rpg(void) {
 }
 static void add_page_in_rpg(void) {
     expect(view == VIEW_ADD && add_item == games[1] && add_members == 2U && !selection &&
-               add_rows() == 4U && !strcmp(collection_label[0], "FINISHED"), "Y did not open Add to");
+               add_rows() == 5U && !strcmp(collection_label[0], "FINISHED"), "Y did not open Add to");
     shot("add-to");
 }
 static void one_left(void) {
@@ -1432,7 +1481,7 @@ static void unticked(void) {
     expect(view == VIEW_GAMES && !is_finished(games[3]), "the tick stayed");
 }
 static void on_new_row(void) {
-    expect(view == VIEW_ADD && selection == add_rows() - 1U, "not on New collection");
+    expect(view == VIEW_ADD && selection == add_rows() - 2U, "not on New collection");
     shot("add-to-new");
 }
 static void on_the_game(void) {
@@ -1957,6 +2006,7 @@ int main(void) {
     on_the_handheld();
     brightness_chord();
     quick_panel();
+    quick_twice_tap();
     damaged_logs();
     long_log();
     installed_apps();

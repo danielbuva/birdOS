@@ -340,10 +340,13 @@ class Chooser(unittest.TestCase):
                 self.reads(now) if old in texts else self.sees(now)
 
     def test_old_links_name_systems_inside_a_part(self):
+        # The systems that are a choice each: "full" takes them, no other preset does.
+        single = runpy.run_path(str(ROOT / "tools/system/alpha-parts.py"))["CHOSEN"]
+        single = [c["id"] for c in self.offer["choices"] if c["part"] in single]
         for fragment, chosen, gone in [
                 ("#p=minimal&add=sys-mame,music", ["arcade"], 0), ("#p=ultra-minimal&add=wifi,hdmi,music,sys-mame", ["arcade"], 2),
                 ("#p=minimal&add=nonsense", [], 1), ("#p=standard&del=wifi", ["books", "arcade", "psp", "nds", "portmaster", "port-compat"], 0),
-                ("#p=full&del=sys-mame,sys-gb,psp", ["books", "arcade", "nds", "portmaster", "port-compat", "scummvm", "scummvm-cjk", "scummvm-ultima"], 0),
+                ("#p=full&del=sys-mame,sys-gb,psp", ["books", "arcade", "nds", "portmaster", "port-compat", "scummvm", "scummvm-cjk", "scummvm-ultima", *single], 0),
                 ("#p=standard&del=sys-cps1,sys-cps2,sys-cps3,sys-fbneo,sys-hbmame,sys-mame,sys-neogeo", ["books", "psp", "nds", "portmaster", "port-compat"], 0)]:
             with self.subTest(fragment):
                 self.visit()
@@ -598,7 +601,7 @@ class Chooser(unittest.TestCase):
         # Two rows can be one part (the players), and some parts have no row.
         ids = list(dict.fromkeys([*(c["part"] for c in self.offer["choices"]), *self.offer["shared"]]))
         wide = (len(ids) + 7) // 8
-        # Edited cluster: a bitmap bit per part, one directory entry per part, 1000 bytes for the choices, 128 for the tiles.
+        # Edited cluster: a bitmap bit per part, one directory entry per part, 4096 bytes for the choices, 128 for the tiles.
         add(b"base" * 1000)
         # The matrix needs distinguishable download sizes even after KB
         # rounding. Keep the small original fixture for the PSP/retry check.
@@ -607,11 +610,11 @@ class Chooser(unittest.TestCase):
                   for n, pack in enumerate(ids)}
         for n, pack in enumerate(ids):
             packs[pack] = dict(bytes=len(bodies[pack]), entries=[4000 + wide + n], bits=[4000, n, 1])
-        add(b"\xff" * wide + b"\x85" * len(ids) + b" " * 999 + b"\n" + b" " * 127 + b"\n", plain=True)
+        add(b"\xff" * wide + b"\x85" * len(ids) + b" " * 4095 + b"\n" + b" " * 127 + b"\n", plain=True)
         for pack in ids:
             add(bodies[pack], pack=pack)
-        plan = dict(schema=1, name="v0.1.0-alpha.1-i0000000", raw=at, choices=[4000 + wide + len(ids), 1000],
-                    tiles=[5000 + wide + len(ids), 128], parts=parts, packs=packs)
+        plan = dict(schema=1, name="v0.1.0-alpha.1-i0000000", raw=at, choices=[4000 + wide + len(ids), 4096],
+                    tiles=[8096 + wide + len(ids), 128], parts=parts, packs=packs)
         data = json.dumps(plan).encode()
         self.files["card/card.json"] = data
         self.offer.update(download=dict(release=plan["name"], sha256=hashlib.sha256(data).hexdigest()))
@@ -731,6 +734,16 @@ class Chooser(unittest.TestCase):
         self.assertIn(name, wanted)
         self.assertEqual(len(wanted), 9)
         self.assertLessEqual({"manage", "quit"}, set(wanted))
+        # Home can also hold fewer or more tiles than nine.
+        self.key("t-" + name).click()
+        self.assertEqual(order(), [tile for tile in wanted if tile != name])
+        self.assertTrue(self.key("t-quit").is_disabled())
+        self.key("t-" + name).click()
+        wanted = order()
+        self.assertEqual(wanted[wanted.index("manage") - 1], name)
+        self.key("t-play").click()
+        wanted = order()
+        self.assertEqual(len(wanted), 8)
         # Rows that an older link hides stay hidden, one that is gone is skipped, and they can all come back.
         hidden = ["menu-manage-hardware", "menu-quit-sleep"]
         link = self.mine() + "&hide=menu-gone,menu-manage-hardware-tester," + ",".join(hidden) + "&to=me"
@@ -747,6 +760,33 @@ class Chooser(unittest.TestCase):
         self.page.locator("#tiles-reset").click()
         self.assertEqual(order(), usual)
         self.assertEqual(self.mine(), "#p=standard")
+
+    def test_buttons(self):
+        """A layout brings its usual style, the link carries only what differs, and the link reads back."""
+        self.open("#p=standard")
+        self.step("prefs")
+        press = lambda k: self.page.locator(f'[data-k="{k}"]').click()
+        press("c-dreamcast")
+        self.assertEqual(self.mine(), "#p=standard&buttons=dreamcast")
+        press("y-plain")
+        self.assertEqual(self.mine(), "#p=standard&buttons=dreamcast&letters=plain")
+        expect(self.page.locator("#yes-back")).to_contain_text("bottom button")
+        self.open("#make-prefs")
+        expect(self.page.locator('[data-k="y-plain"]')).to_have_attribute("aria-pressed", "true")
+        press("c-nintendo")
+        self.assertEqual(self.mine(), "#p=standard")
+
+    def test_the_handheld_is_not_selected(self):
+        self.open("#make-look")
+        styles = self.page.evaluate("""() => ["#screen", "#base [data-key=a]", "#base", "#says-text"].map(q =>
+            getComputedStyle(document.querySelector(q)).userSelect)""")
+        self.assertEqual(styles, ["none"] * 4)
+        # Held on the handheld, a selection can't start in the text beside it.
+        started = """() => document.querySelector("#make h1").dispatchEvent(new Event("selectstart", { bubbles: true, cancelable: true }))"""
+        self.page.locator("#base").dispatch_event("pointerdown")
+        self.assertFalse(self.page.evaluate(started))
+        self.page.locator("#base").dispatch_event("pointerup")
+        self.assertTrue(self.page.evaluate(started))
 
     def test_apps_and_looks_reach_the_card(self):
         self.card()

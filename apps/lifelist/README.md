@@ -83,7 +83,7 @@ Not legal advice; what was checked on 2026-12-24.
 | | |
 | --- | --- |
 | [`launcher/lifelist/lifelist.h`](../../launcher/lifelist/lifelist.h) | The look and what Left, Right and B mean |
-| [`tools/lifelist/prepare-plates.py`](../../tools/lifelist/prepare-plates.py) | Page scans to the pictures in `plates/`: crop, turn, the scan's paper made the page's, 63 colours |
+| [`tools/lifelist/prepare-plates.py`](../../tools/lifelist/prepare-plates.py) | Page scans to the pictures in `plates/`: crop, turn, the scan's paper made the page's, 63 colors |
 | [`tools/lifelist/generate-assets.py`](../../tools/lifelist/generate-assets.py) | Plates and letters to the header the program is built with |
 
 ```sh
@@ -92,7 +92,7 @@ sh tools/look/build.sh lifelist /tmp/ll             # both programs
 sh apps/lifelist/build.sh FOLDER                    # then pack it, as apps/xmbird/README.md shows
 ```
 
-**Not there yet:** the colours of the in-game menu (a `look` file), the time of
+**Not there yet:** the colors of the in-game menu (a `look` file), the time of
 day (the date only, so nothing has to tick), accented letters in the menu's own translations (those
 words use the plain menu's letters).
 

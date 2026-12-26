@@ -118,7 +118,7 @@ retroarch_save_profile() {
 		done
 		# Only until the idle menu has brought every older folder over.
 		[ -e "$RAD_DATA/Bird/state/saves-p2" ] || [ ! -x /usr/bin/bird-scope ] ||
-			/usr/bin/bird-scope adopt "$RAD_CORE" "$RAD_TITLE" || return 1
+			/usr/bin/bird-scope adopt "$RAD_CORE" "$RAD_TITLE" || return
 		export BIRD_PROVIDER_STATES=$RAD_STATE BIRD_PROVIDER_SAVES=$RAD_SAVE
 		export LIBRETRO_DIRECTORY=$BIRD_PROVIDER_DIR
 	fi
@@ -149,6 +149,7 @@ retroarch_save_profile() {
 other_cores() {
 	case $1 in
 		GB|GBC) echo mgba ;;
+		GBA) echo arq_gba ;;
 		MD|SEGACD) echo picodrive ;;
 		MS) echo 'genesis_plus_gx picodrive' ;;
 		GG) echo genesis_plus_gx ;;
@@ -330,7 +331,7 @@ retroarch_direct() {
 	RAD_DATA=$RAD_ROOT/storage/bird-data
 	if [ -n "${BIRD_PROVIDER_DIR:-}" ] || [ -f "$RAD_DATA/Bird/state/save-profile" ]; then
 		RAD_SOURCE=$RAD_KEY.cfg
-		retroarch_save_profile || return 1
+		retroarch_save_profile || return
 	else
 		cp -f "$RAD_KEY.cfg" "$RAD_APPEND" || return 64
 	fi
@@ -1230,6 +1231,13 @@ missing_bios() {
 		freechaf)
 			bios_any sl31253.bin sl90025.bin && bios_any sl31254.bin || BIOS_NEEDED='sl31253.bin and sl31254.bin' ;;
 		freeintv) bios_any exec.bin && bios_any grom.bin || BIOS_NEEDED='exec.bin and grom.bin' ;;
+		quasi88)
+			bios_any quasi88/n88.rom n88.rom || BIOS_NEEDED='quasi88/n88.rom' ;;
+		np2kai) bios_any np2kai/bios.rom && bios_any np2kai/font.bmp np2kai/FONT.ROM np2kai/font.rom || BIOS_NEEDED='np2kai/bios.rom and np2kai/font.bmp' ;;
+		opera) bios_any panafz1.bin panafz10.bin panafz10-norsa.bin panafz10e-anvil.bin panafz10e-anvil-norsa.bin panafz1j.bin panafz1j-norsa.bin goldstar.bin sanyotry.bin 3do_arcade_saot.bin || BIOS_NEEDED='panafz10.bin' ;;
+		applewin)
+			bios_any apple2/Apple2e_Enhanced.rom && bios_any apple2/Apple2e_Enhanced_Video.rom && bios_any apple2/DISK2.rom ||
+				BIOS_NEEDED='apple2/Apple2e_Enhanced.rom, apple2/Apple2e_Enhanced_Video.rom and apple2/DISK2.rom' ;;
 		handy) bios_any lynxboot.img || BIOS_NEEDED='lynxboot.img' ;;
 		gearcoleco) bios_any colecovision.rom || BIOS_NEEDED='colecovision.rom' ;;
 		beetle_pce_fast)
@@ -2273,6 +2281,20 @@ rocknix_tuple() {
 		/storage/roms/ATOMISWAVE/*) printf '%s %s %s\n' atomiswave retroarch flycast2021 ;;
 		/storage/roms/C64/*)        printf '%s %s %s\n' c64 retroarch vice_x64 ;;
 		/storage/roms/CAVESTORY/*)  printf '%s %s %s\n' cavestory retroarch nxengine ;;
+		/storage/roms/PC88/*)    printf '%s %s %s\n' pc88 retroarch quasi88 ;;
+		/storage/roms/PC98/*)    printf '%s %s %s\n' pc98 retroarch np2kai ;;
+		/storage/roms/X1/*)      printf '%s %s %s\n' x1 retroarch x1 ;;
+		/storage/roms/VIC20/*)   printf '%s %s %s\n' vic20 retroarch vice_xvic ;;
+		/storage/roms/PLUS4/*)   printf '%s %s %s\n' plus4 retroarch vice_xplus4 ;;
+		/storage/roms/C128/*)    printf '%s %s %s\n' c128 retroarch vice_x128 ;;
+		/storage/roms/PET/*)     printf '%s %s %s\n' pet retroarch vice_xpet ;;
+		/storage/roms/3DO/*)     printf '%s %s %s\n' 3do retroarch opera ;;
+		/storage/roms/J2ME/*)    printf '%s %s %s\n' j2me retroarch nano_j2me ;;
+		/storage/roms/WOLF/*)    printf '%s %s %s\n' wolf retroarch ecwolf ;;
+		/storage/roms/OUTRUN/*)  printf '%s %s %s\n' outrun retroarch cannonball ;;
+		/storage/roms/ONSCRIPTER/*) printf '%s %s %s\n' onscripter retroarch onscripter ;;
+		/storage/roms/APPLE2/*)  printf '%s %s %s\n' apple2 retroarch applewin ;;
+		/storage/roms/DAPHNE/*)  printf '%s %s %s\n' daphne retroarch hypseushw ;;
 		/storage/roms/CHANNELF/*)   printf '%s %s %s\n' channelf retroarch freechaf ;;
 		/storage/roms/CHIP8/*)      printf '%s %s %s\n' chip8 retroarch jaxe ;;
 		/storage/roms/COLECO/*)     printf '%s %s %s\n' colecovision retroarch gearcoleco ;;
@@ -2855,11 +2877,13 @@ run_selected() {
 			fi
 			local OWNED
 			unset BIRD_SAVE_TITLE
-			# A second card's game (docs/SECOND_CARD.md), or one that
-			# met a namesake from there. OpenBOR has no such table row.
-			if [[ -d /storage/bird-data/Saves/.games || $CONTENT == */.sd2/* ]] &&
+			# A second card's game (docs/SECOND_CARD.md), one that met a
+			# namesake, or one in a folder that keeps its own name
+			# (docs/LIBRARY_INDEX.md). OpenBOR has no such table row.
+			if [[ -d /storage/bird-data/Saves/.games || $CONTENT == */.sd2/* || $CONTENT == */.as/* ||
+				-d /storage/bird-data/Bird/library/same-name ]] &&
 				[[ $BIRD_EMULATOR != OpenBOR ]]; then
-				OWNED=$(/usr/bin/bird-scope owner "$CONTENT") || return 1
+				OWNED=$(/usr/bin/bird-scope owner "$CONTENT") || return
 				export BIRD_SAVE_TITLE=${OWNED%%$'\n'*}
 				CONTENT=${OWNED#*$'\n'}
 			fi
@@ -2870,6 +2894,11 @@ run_selected() {
 				OWNED=0
 				/usr/bin/bird-scope carry "$BIRD_CORE" "${BIRD_SAVE_TITLE:-${CONTENT#/storage/roms/}}" "$CONTENT" || OWNED=$?
 				[ "$OWNED" -ne 3 ] || return 0
+				if [ "$OWNED" -ne 0 ]; then
+					run_managed /usr/bin/bird-ask message "COULDN'T CHECK YOUR SAVES" \
+						"The game didn't start. No save was changed. Try again."
+					return 0
+				fi
 			fi
 			if [[ $BIRD_EMULATOR == retroarch && ${BIRD_ARCH_READY:-} == 1 &&
 				$CONTENT != *.sh && ! -e /storage/roms/bezels &&
@@ -2878,7 +2907,7 @@ run_selected() {
 				( $BIRD_CORE != gambatte || -f /storage/.config/retroarch/config/Gambatte/Gambatte.opt ) ]]; then
 				local RAD_CORE=$BIRD_CORE RAD_ROM=$CONTENT RAD_DATA=/storage/bird-data
 				local RAD_SAVE RAD_STATE RAD_TITLE
-				retroarch_save_profile paths || return 1
+				retroarch_save_profile paths || return
 				run_managed /usr/bin/retroarch --bird-session "$BIRD_PLATFORM" \
 					"$RAD_CORE" "$CONTENT" "$RAD_SAVE" "$RAD_STATE"
 			elif [ "$BIRD_EMULATOR" = retroarch ]; then

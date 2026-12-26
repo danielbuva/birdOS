@@ -1,0 +1,11 @@
+birdapp	1
+id	pipit
+number	1
+version	0.1
+name	pipit
+about	The menu as a little game store you walk in
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	PIPIT
+menu	1

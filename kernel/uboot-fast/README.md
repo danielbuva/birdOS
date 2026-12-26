@@ -150,10 +150,10 @@ each command of the new script failing in each way it can.
 `spl:stage-watchdog` goes after it and is in no loader. The 16 s watchdog then runs from the first stage's
 first lines at every start from a card, so a hang there or in BL31 restarts, where today only a kept
 card session is watched. The stage counts the starts in a row that ended before bird-boot in a clock chip's
-word of its own (`0x07000104`), which bird-boot clears. After three, the next start runs without the watchdog
-and stops where it fails, so a fault that lasts does not restart for ever, and the one after that is watched
-again. A start over USB is not watched. The linked check adds seven hand-overs for it and lets the stage give up
-once before and once after the third start.
+word of its own (`0x07000104`), which bird-boot clears. After three, the next start clears the word and
+stops with the power light blinking, so a fault that lasts does not restart for ever and a person sees it. The next switch-on
+tries again. Only a clock chip that doesn't take the cleared word leads to a start without the watchdog. A start over USB is
+not watched. The linked check has a hand-over for each of these.
 
 `spl:silent` leaves the serial port driver and every text out of the first stage, 5.4 KB
 ([silent.config](jump/patches/silent.config)). It is in no loader. A dead start then says nothing on the serial pads,
@@ -165,7 +165,9 @@ Without package.py's numbers it starts nothing. The package keeps its image form
 
 `spl:second-copy` goes after that and is in no loader. BL31 or bird-boot's piece that can't be read, the driver's own retry included,
 is read from the loader's other copy, 496 sectors on or back, and taken only if its CRC-32 is the one this first stage was packed
-with. Without such a copy it stops as before. The linked check reads each piece from a good, a missing, an unreadable and a damaged copy.
+with. Without such a copy it stops as before. **After a start that did not finish** the checksums of the copy read first are compared too, so
+wrong bytes that the card called right cost one failed start, not every one. An ordinary start doesn't pay for that. The linked check
+reads each piece from a good, a missing, an unreadable and a damaged copy, and with wrong bytes at a first and at a later start.
 
 `spl:opening` goes after `spl:stage-watchdog` and `spl:card-idma` and is in no loader, `program-bl31` goes after `restart-bl31` and is
 in no loader either. Both are [ways in for a build's own deep sleep](../../docs/LOADER_LOCK.md#deep-sleep-what-it-really-costs) and hold no sleep code.

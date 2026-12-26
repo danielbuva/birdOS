@@ -25,12 +25,14 @@ bool bird_save_start(void)
 /* A state for `path` has reached the card. A copy of an earlier one that could
  * not be written stays in RAM for rescue, but no start reads it any more.
  * `than` is the date of the published state's claim (bird_claim_date), NULL for
- * now. `but` is a claim to leave alone, or NULL. */
-static inline void bird_claim_supersede(const char *path, const struct timespec *than,
+ * now. `but` is a claim to leave alone, or NULL. false: one may still be read,
+ * so the newer state's own claim has to stay. */
+static inline bool bird_claim_supersede(const char *path, const struct timespec *than,
       const char *but)
 {
    size_t length = strlen(path);
    DIR *dir      = opendir(BIRD_SAVE_RUN);
+   bool ok       = dir || errno == ENOENT;
    struct dirent *e;
    while (dir && (e = readdir(dir)))
    {
@@ -58,18 +60,32 @@ static inline void bird_claim_supersede(const char *path, const struct timespec 
                (st.st_mtim.tv_sec == than->tv_sec && st.st_mtim.tv_nsec > than->tv_nsec)))
          continue;
       if ((fd = open(file, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)) < 0)
+      {
+         ok = false;
          continue;
+      }
       n = read(fd, target, sizeof(target));
       close(fd);
+      if (n < 0)
+         ok = false;
       if (n != (ssize_t)length || memcmp(target, path, length))
          continue;
       snprintf(file, sizeof(file), BIRD_SAVE_RUN "/%.40s/superseded", e->d_name);
       fd = open(file, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
       if (fd >= 0)
          close(fd);
+      else
+      {
+         /* No room for one more file: the claim has one that does. */
+         char failed[128];
+         snprintf(failed, sizeof(failed), BIRD_SAVE_RUN "/%.40s/failed", e->d_name);
+         if (rename(failed, file))
+            ok = false;
+      }
    }
    if (dir)
       closedir(dir);
+   return ok;
 }
 
 /* A large state takes seconds to compress. Tell bird-scope that this

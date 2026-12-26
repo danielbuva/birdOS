@@ -1,8 +1,8 @@
 #!/bin/bash
-# From game to game without the menu (docs/GAME_SWITCH.md) on an emulated ARM64
-# machine: the real bird-init, supervisor.sh, bird-fixed-controls and
-# bird-scope, and a pad the kernel made. The menu, the games, the compositor
-# and the save writer are stand-ins (game-switch-guest.c) that count how often
+# From game to game without the menu (docs/GAME_SWITCH.md), by the chord and by
+# two taps on Menu, on an emulated ARM64 machine: the real bird-init,
+# supervisor.sh, bird-fixed-controls, bird-scope and in-game menu, and a pad the
+# kernel made. The main menu, the games, the compositor and the save writer are stand-ins (game-switch-guest.c) that count how often
 # each game was played, so a lost save shows.
 #
 #   check-game-switch-guest.sh IMAGE ROOT
@@ -13,7 +13,7 @@
 # aarch64-linux-gnu-gcc and libsystemd's headers. One run is about half a minute. The
 # times are an emulator's and say nothing about a handheld.
 set -euo pipefail
-[[ $# = 2 ]] || { sed -n '2,15s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+[[ $# = 2 ]] || { sed -n '2,16s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 image=$(readlink -f "$1") from=$(readlink -f "$2")
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 cc=${CC:-aarch64-linux-gnu-gcc}
@@ -52,8 +52,11 @@ for name in supervisor.sh first-frame-prep.sh bird-fixed-control-exit.sh; do
     install -m755 "$repo/kernel/rocknix/stock-root/$name" "$root/flash/bird/"
 done
 
+"$cc" -O1 -std=gnu11 -static -Wall -DMENU_NO_GUIDE ${GROW_MS:+-DGROW_MS=$GROW_MS} -I"$repo/apps/kit" -I"$repo/tools/phone" \
+    -o "$root/usr/bin/bird-game-menu" "$repo"/apps/{game-menu/game-menu.c,kit/bird-kit.c,kit/qrcodegen.c,notes/notes.c,patches/patches.c} -lm
+
 # What is not.
-"$cc" -static -O2 -Wall -o "$root/usr/bin/pad" "$repo/tools/cloud/game-switch-guest.c"
+"$cc" -static -O2 -Wall -Wno-unused-function -I"$repo/apps/game-menu" -o "$root/usr/bin/pad" "$repo/tools/cloud/game-switch-guest.c"
 for name in retroarch ppsspp; do ln "$root/usr/bin/pad" "$root/usr/bin/$name"; done
 ln "$root/usr/bin/pad" "$root/flash/bird/bird-kiosk"
 printf '#!/bin/sh\nexit 0\n' | tee "$root"/flash/bird/{fixed-storage.sh,bird-volume.sh,bird-input-tester} >"$root/usr/bin/bird-ready"
@@ -118,26 +121,38 @@ import re
 import sys
 text = open(sys.argv[1], errors="replace").read()
 got = []
+# From A to the game's end: the growing card must not be in it. GROW_MS=0 builds
+# the menu without it, to compare. An emulator's times, so only the difference says anything.
+pressed = None
+for when, what in re.findall(r"GUEST +([\d.]+) (button a down|end \w+|step .*)", text):
+    if what == "button a down":
+        pressed = int(when)
+    elif what.startswith("end ") and pressed:
+        print("from A to the game's end:", int(when) - pressed, "ms", what[4:])
+        pressed = None
 for line in re.findall(r"GUEST +([\d.]+ .*)", text):
     when, what = line.split(" ", 1)
-    if re.match("game|end|saved|menu|shows|FAIL|step", what):
+    if re.match("game|end|saved|menu|shows|switcher|FAIL|step", what):
         got.append((when, what))
 events = [what for _, what in got]
 assert not [e for e in events if e.startswith("FAIL")], "see FAIL above"
 order = [re.sub(" from=.*", "", e) for e in events if re.match("game|menu", e)]
 assert order == ["menu 1 after=", "game One played=0", "game Two played=0", "game One played=1",
-                 "game Three played=0", "menu 2 after=Three.iso", "game Two played=1"], order
+                 "game Three played=0", "menu 2 after=Three.iso", "game Two played=1",
+                 "game Three played=1", "game One played=2"], order
 off = events.index("step off, so nothing may happen")
 assert events[off + 1] == "step to the game before", events[off:off + 3]
 shown = [e[6:] for e in events[:events.index("step a switch while the power goes off")] if e.startswith("shows")]
 assert shown == ["SHOW_MSG NEXT: TWO", "SHOW_MSG NEXT: ONE", "SHOW_MSG NEXT: TWO", "SHOW_MSG NEXT: THREE",
-                 "NEXT ONE", "STAY THREE"], shown
+                 "NEXT ONE", "STAY THREE"], shown  # the switcher says nothing more
+# B left the switcher and the game; A and A after a step to the right went on.
+assert events.count("switcher up") == 3, events
 saved = {}
 for e in events:
     if e.startswith("saved"):
         _, name, count = e.split()
         saved[name] = int(count)
 print("on the card at the end:", saved)
-assert saved == {"One": 2, "Two": 2, "Three": 1}, saved
+assert saved == {"One": 3, "Two": 2, "Three": 2}, saved
 CHECK
 echo 'game switch guest: PASS'
