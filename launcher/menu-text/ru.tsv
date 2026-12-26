@@ -249,6 +249,9 @@ KEEP PLAYING	НЕ СТОПАТЬ
 LISTEN KEEPS PLAYING AFTER YOU LEAVE	МУЗЫКА ИГРАЕТ И ПОСЛЕ ВЫХОДА
 LISTEN STOPS WHEN YOU LEAVE	ПРИ ВЫХОДЕ МУЗЫКА СТИХАЕТ
 LID AUDIO	ЗВУК ЗАКР.
+VIDEO WINDOW	ОКНО ВИДЕО
+PLAY A VIDEO OVER A GAME, FROM THE IN-GAME MENU	ВИДЕО ПОВЕРХ ИГРЫ ИЗ МЕНЮ ИГРЫ
+GAMES HAVE NO VIDEO WINDOW	В ИГРАХ НЕТ ОКНА ВИДЕО
 KEEPS PLAYING AUDIO WHEN THE LID IS CLOSED	ИГРАЕТ И ЗАКРЫТЫМ
 THE HANDHELD SLEEPS AND YOUR AUDIO IS PAUSED	СОН, ЗВУК НА ПАУЗЕ
 GAMES LOAD WHEN YOU PRESS A	ИГРА ГРУЗИТСЯ ПОСЛЕ A

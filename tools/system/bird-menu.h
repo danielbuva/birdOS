@@ -20,6 +20,12 @@
 int bird_menu_panel_open(void);
 bool bird_menu_panel_show(int x, int y, int w, int h);
 void bird_menu_panel_close(void);
+#if __has_include("bird-pip.h")
+#include <spawn.h>
+#include <sys/wait.h>
+#include "bird-pip.h"
+void bird_pip_wake(void);   /* bird-frame.h, in drm_ctx.c */
+#endif
 
 #ifndef BIRD_LOCK
 #define BIRD_LOCK "/storage/bird-data/Bird/state/lock"
@@ -28,7 +34,8 @@ void bird_menu_panel_close(void);
 /* The small player (apps/player) became this program because somebody chose ALL
  * SETTINGS there. The first look tells, so an ordinary game asks once and never again. */
 #define BIRD_MENU_WISH "BIRD_ALL_SETTINGS"
-enum { BIRD_MENU_NOT, BIRD_MENU_GAME, BIRD_MENU_GUIDE, BIRD_MENU_FIRST, BIRD_MENU_SETTINGS };
+enum { BIRD_MENU_NOT, BIRD_MENU_GAME, BIRD_MENU_GUIDE, BIRD_MENU_FIRST, BIRD_MENU_SETTINGS, BIRD_MENU_PIP,
+   BIRD_MENU_WATCH /* a video window's player runs (docs/PIP.md) */ };
 static int bird_menu_wanted = BIRD_MENU_FIRST;
 /* ALL SETTINGS was opened from our menu, so B on its first page leads back to it. */
 static bool bird_menu_from;
@@ -38,7 +45,8 @@ static const char *bird_menu_at;
 bool command_bird_menu(command_t *cmd, const char *arg)
 {
    (void)cmd;
-   bird_menu_wanted = !strcmp(arg, "guide") ? BIRD_MENU_GUIDE : BIRD_MENU_GAME;
+   bird_menu_wanted = !strcmp(arg, "guide") ? BIRD_MENU_GUIDE :
+         !strcmp(arg, "pip") ? BIRD_MENU_PIP : BIRD_MENU_GAME;
    return true;
 }
 
@@ -62,6 +70,109 @@ static void bird_menu_redraw(void)
    video_driver_cached_frame();
    video_driver_cached_frame();
 }
+
+/* ---- Picture in picture (docs/PIP.md) ---- */
+#ifdef BIRD_PIP_H
+
+static struct bird_pip_shared *bird_pip_window;
+static pid_t bird_pip_child;
+/* The game was muted for the video's sound, not by the person. */
+static bool bird_pip_muted;
+
+/* One sound at a time: the video's, or with Y the game's. */
+static void bird_pip_sound(bool video)
+{
+   audio_driver_state_t *audio = audio_state_get_ptr();
+   if (video && !audio->mute_enable)
+      audio->mute_enable = bird_pip_muted = true;
+   else if (!video && bird_pip_muted)
+      audio->mute_enable = bird_pip_muted = false;
+}
+
+/* However the player ended, the game is heard again. */
+static void bird_pip_reap(void)
+{
+   if (bird_pip_child <= 0 || !waitpid(bird_pip_child, NULL, WNOHANG))
+      return;
+   bird_pip_child = 0;
+   bird_pip_sound(false);
+}
+
+/* The window that is open, or NULL. */
+static struct bird_pip_shared *bird_pip_open_now(void)
+{
+   bird_pip_reap();
+   if (!bird_pip_alive(bird_pip_window))
+   {
+      bird_pip_unmap(bird_pip_window);
+      bird_pip_window = bird_pip_map(false);
+   }
+   return bird_pip_alive(bird_pip_window) ? bird_pip_window : NULL;
+}
+
+static void bird_pip_start(void)
+{
+   extern char **environ;
+   char *const arguments[] = { (char *)"bird-pip", NULL };
+   posix_spawn_file_actions_t files;
+   if (posix_spawn_file_actions_init(&files))
+      return;
+   /* It gets none of the game's files, the display least of all. */
+   if (!posix_spawn_file_actions_addclosefrom_np(&files, 3)
+         && !posix_spawn(&bird_pip_child, BIRD_PIP_PROGRAM, &files, NULL, arguments, environ))
+   {
+      static const char hint[] = "Menu + A: move the video";
+      bird_pip_wake();
+      bird_pip_sound(true);
+      runloop_msg_queue_push(hint, sizeof(hint) - 1, 1, 240, true, NULL,
+            MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_INFO);
+   }
+   posix_spawn_file_actions_destroy(&files);
+}
+
+/* Menu + A: the buttons move the window and the game waits. This program only
+ * shows its last picture again, which puts the video's newest one on top
+ * (bird-frame.h). bird-pip clears focus when the person goes back. */
+static void bird_pip_focus(runloop_state_t *runloop_st)
+{
+   struct bird_pip_shared *p = bird_pip_open_now();
+   bool audio;
+   if (!p)
+   {
+      bird_pip_sound(false);
+      return;
+   }
+#ifdef HAVE_NETWORKING
+   /* Netplay began after the window was opened: the game can't stand still for one person. */
+   if (!netplay_driver_ctl(RARCH_NETPLAY_CTL_ALLOW_PAUSE, NULL))
+      return;
+#endif
+   /* The same press paused the game, as Menu + A does without a window. */
+   command_event(CMD_EVENT_UNPAUSE, NULL);
+   video_thread_wait_idle();
+   bird_pip_wake();
+   command_event(CMD_EVENT_RUMBLE_STOP, NULL);
+   audio = command_event(CMD_EVENT_AUDIO_STOP, NULL);
+   p->focus = 1;
+   /* Asked for again each time: a player that crashed only counts as gone once it is waited for. */
+   while ((p = bird_pip_open_now()) && p->focus && !frontend_driver_get_signal_handler_state())
+   {
+      video_driver_cached_frame();
+      poll(NULL, 0, 8);
+   }
+   if (p)
+      p->focus = 0;
+   bird_menu_redraw();
+   if (!frontend_driver_get_signal_handler_state())
+   {
+      if (audio)
+         command_event(CMD_EVENT_AUDIO_START, NULL);
+      bird_pip_sound(p && !p->game_sound);
+   }
+   runloop_st->frame_time_last   = 0;
+   runloop_st->core_runtime_last = cpu_features_get_time_usec();
+}
+#endif
 
 static void bird_menu_rows(const struct menu_host *m, const settings_t *settings)
 {
@@ -97,6 +208,12 @@ static void bird_menu_rows(const struct menu_host *m, const settings_t *settings
 #endif
 #if __has_include("bird-zoom.h")
    menu_row(m, "zoom", "ZOOM", bird_zoom_name(&bird_zoom), "<", MENU_ZOOM_NOTE);
+#endif
+#ifdef BIRD_PIP_H
+   if (bird_pip_open_now())
+      menu_row(m, "pip", "VIDEO WINDOW", "ON", "", "MENU + A MOVES IT. A HERE CLOSES IT");
+   else if (bird_pip_room(path_get(RARCH_PATH_CONTENT)) && bird_pip_offered())
+      menu_row(m, "pip", "VIDEO WINDOW", "", "", "PLAYS YOUR LAST VIDEO OVER THE GAME");
 #endif
    menu_row(m, "reset", "RESTART GAME", "", "!", "UNSAVED PROGRESS WILL BE LOST");
    menu_row(m, "settings", "ALL SETTINGS", "", "", "PICTURE, BUTTONS, CHEATS, DISCS, THIS SYSTEM'S OPTIONS");
@@ -164,6 +281,18 @@ static void bird_menu_pick(const char *id)
    }
    else if (!strcmp(id, "song"))
       bird_song_keep();
+#ifdef BIRD_PIP_H
+   else if (!strcmp(id, "pip"))
+   {
+      if (bird_pip_open_now())
+      {
+         kill(bird_pip_window->pid, SIGTERM);
+         bird_pip_sound(false);
+      }
+      else
+         bird_pip_start();
+   }
+#endif
 }
 
 /* False: no picture for it, or no program. */
@@ -188,6 +317,10 @@ static bool bird_menu_run(runloop_state_t *runloop_st, settings_t *settings, boo
       bird_menu_panel_close();
       return false;
    }
+#ifdef BIRD_PIP_H
+   if (bird_pip_open_now())
+      bird_pip_window->covered = 1;
+#endif
    command_event(CMD_EVENT_RUMBLE_STOP, NULL);
    audio = command_event(CMD_EVENT_AUDIO_STOP, NULL);
    if (content && *content)
@@ -247,6 +380,10 @@ static bool bird_menu_run(runloop_state_t *runloop_st, settings_t *settings, boo
    }
    menu_end(&m);
    menu_hold(false);
+#ifdef BIRD_PIP_H
+   if (bird_pip_window)
+      bird_pip_window->covered = 0;
+#endif
    /* Quit presses Select and Start for the person. The request to end comes a moment later. */
    for (i = 0; quit && i < 100 && !frontend_driver_get_signal_handler_state(); i++)
       poll(NULL, 0, 5);
@@ -270,8 +407,7 @@ static bool bird_menu_run(runloop_state_t *runloop_st, settings_t *settings, boo
    return seen;
 }
 
-/* At the top of the main loop, only when it was asked for. */
-static void bird_menu_open(runloop_state_t *runloop_st, settings_t *settings)
+static void bird_menu_asked(runloop_state_t *runloop_st, settings_t *settings)
 {
    bool guide, wish, locked;
    if (bird_menu_wanted == BIRD_MENU_FIRST)
@@ -280,6 +416,17 @@ static void bird_menu_open(runloop_state_t *runloop_st, settings_t *settings)
       unsetenv(BIRD_MENU_WISH);
       if (!bird_menu_wanted)
          return;
+   }
+   if (bird_menu_wanted == BIRD_MENU_PIP)
+   {
+      bird_menu_wanted = BIRD_MENU_NOT;
+      if ((runloop_st->flags & RUNLOOP_FLAG_CORE_RUNNING) && !(menu_state_get_ptr()->flags & MENU_ST_FLAG_ALIVE))
+#ifdef BIRD_PIP_H
+         bird_pip_focus(runloop_st);
+#else
+         ;
+#endif
+      return;
    }
    guide = bird_menu_wanted == BIRD_MENU_GUIDE;
    wish  = bird_menu_wanted == BIRD_MENU_SETTINGS;
@@ -327,5 +474,19 @@ static void bird_menu_open(runloop_state_t *runloop_st, settings_t *settings)
       RARCH_WARN("[Menu] No in-game menu, RetroArch's own instead.\n");
       command_event(CMD_EVENT_MENU_TOGGLE, NULL);
    }
+}
+
+/* At the top of the main loop, only when it was asked for or a video window's player runs. */
+static void bird_menu_open(runloop_state_t *runloop_st, settings_t *settings)
+{
+   if (bird_menu_wanted != BIRD_MENU_WATCH)
+      bird_menu_asked(runloop_st, settings);
+#ifdef BIRD_PIP_H
+   bird_pip_reap();
+   if (!bird_menu_wanted && bird_pip_child > 0)
+      bird_menu_wanted = BIRD_MENU_WATCH;
+   else if (bird_menu_wanted == BIRD_MENU_WATCH && !bird_pip_child)
+      bird_menu_wanted = BIRD_MENU_NOT;
+#endif
 }
 #endif

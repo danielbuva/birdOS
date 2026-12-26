@@ -218,7 +218,9 @@ class Player(unittest.TestCase):
         theirs = rows("tools/system/bird-menu.h")
         ours = rows("apps/player/bird-play.c")
         self.assertGreater(len(ours), 6)
-        only_there = {"song"}       # it shows only with the word in keep-song, and then RetroArch plays
+        # "song" shows only with the word in keep-song, and then RetroArch plays. "pip", the
+        # video window (docs/PIP.md), is drawn by RetroArch and not yet by the small player.
+        only_there = {"song", "pip"}
         self.assertEqual(ours, [r for r in theirs if r[0] not in only_there])
 
     def shot(self, script, *names):

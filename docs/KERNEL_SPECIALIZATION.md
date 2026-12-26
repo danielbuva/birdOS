@@ -553,7 +553,8 @@ After each build [kernel.sh](../tools/system/kernel.sh) links once more and list
 constants, variables or notes that never reach the kernel. A table among them stops the step, whichever linker it is.
 
 **`a53_plain`** ([patch](../tools/system/a53-plain.patch)) leaves out the second form of each atomic and each register read. Linux keeps both and picks one
-at the start. A Cortex-A53 has only the plain atomics, and this board's interrupt controller is a GIC-400.
+at the start. A Cortex-A53 has only the plain atomics, and this board's interrupt controller is a GIC-400. So a check
+starts the kernel on QEMU's `virt,gic-version=2`: with version 3 it stops before it can say why.
 
 **`on_demand`** ([list](../kernel/rocknix/trim/bird-on-demand.config), [what it changes](../kernel/rocknix/trim/expected/on-demand.tsv)) makes a module of what no start uses
 before the menu and somebody may use later. Nothing is lost. Linux loads the module when it is first asked for:

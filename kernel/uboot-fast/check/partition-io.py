@@ -196,7 +196,7 @@ def measure(kernel, archive, init, ram, populated, late):
         # marker from disposable guest RAM, as in test-exfat-readahead.py.
         subprocess.run(["qemu-system-aarch64", "-object",
                         f"memory-backend-file,id=mem,size={ram}M,mem-path={memory},share=on",
-                        "-machine", "virt,gic-version=3,memory-backend=mem", "-cpu", "cortex-a53",
+                        "-machine", "virt,gic-version=2,memory-backend=mem", "-cpu", "cortex-a53",
                         "-m", str(ram), "-smp", "2", "-nodefaults", "-nographic", "-nic", "none",
                         "-icount", "shift=0", "-kernel", str(kernel), "-initrd", str(test),
                         "-append", "rdinit=/observe panic=0 boot=LABEL=BIRD disk=FILE=BIRD-STORAGE quiet"],

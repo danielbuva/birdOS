@@ -159,6 +159,7 @@ only what the task needs:
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
 | Sound: the one audio process, routes and volume | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
 | Radio and Listen playing on after they are left: the setting, its controls, the program | [MUSIC](docs/MUSIC.md) |
+| A small video over a game (picture in picture): buttons, which games, the plane | [PIP](docs/PIP.md) |
 | HDMI out: TV mode, sound route, device checks | [HDMI](docs/HDMI.md) |
 | Languages: one optional file each, adding a text, releasing one | [LANGUAGES](docs/LANGUAGES.md) |
 | Writing any text a person reads: screens, menu, website, docs | [WORDING](docs/WORDING.md) |
