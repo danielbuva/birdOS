@@ -706,6 +706,23 @@ make -j4 DTC_FLAGS=-@ Image modules
 order=$("${CROSS_COMPILE}objdump" --disassemble=sun50i_h616_ccu_probe vmlinux |
     sed -n 's/.*<ccu_\(pll\|mux\)_notifier_register>$/\1/p' | paste -sd ' ' -)
 test "$order" = 'pll mux pll mux' || { echo "check H616 notifier order ($order)" >&2; exit 1; }
+if [ "$drop_unreached" = 1 ]; then
+    # The same last link once more, to name what the linker left out: functions, constants and variables may go.
+    # A table that Linux finds by its place may not, whichever linker this is (docs/KERNEL_SPECIALIZATION.md).
+    flags=$(sed -n 's/^savedcmd_vmlinux.unstripped := [^"]*"[^"]*" "\([^"]*\)" "\([^"]*--gc-sections[^"]*\)" .*/\1 \2/p' .vmlinux.unstripped.cmd)
+    test -n "$flags"
+    # shellcheck disable=SC2086
+    "${CROSS_COMPILE}ld" $flags --print-gc-sections --script=arch/arm64/kernel/vmlinux.lds -o "$checks/vmlinux.again" \
+        --whole-archive vmlinux.a .vmlinux.export.o init/version-timestamp.o --no-whole-archive \
+        --start-group arch/arm64/lib/lib.a lib/lib.a --end-group 2>"$checks/unreached"
+    unlink "$checks/vmlinux.again"
+    sed -n "s/.*removing unused section '\([^']*\)' in file .*/\1/p" "$checks/unreached" | sort | uniq -c |
+        awk '{n += $1}
+            $2 ~ /^\.(init\.)?(text|rodata|data|bss)(\.[^.].*)?$/ || $2 ~ /^\.(exit|noinstr|ref|cpuidle)\.text$/ {next}
+            $2 ~ /^\.(comment|export_symbol|exitcall\.exit|discard\..*|data\.\.(once|read_mostly|ro_after_init))$/ {next}
+            {print "the linker dropped " $2 ", which nothing names"; bad = 1}
+            END {print n + 0 " sections left out"; exit bad || n < 1000}' >&2
+fi
 cp arch/arm64/boot/Image System.map Module.symvers "$out/"
 # Modules from outside this build, which start trials from memory, still have to load.
 sed 's/[[:space:]]*#.*//; /^$/d' "$recipe/kept-symbols.txt" |

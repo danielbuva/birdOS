@@ -546,6 +546,11 @@ own build. Counted on top of `small_parts`, `nameless`, `unused_calls_off` and `
 **`drop_unreached`** ([patch](../tools/system/drop-unreached.patch)) gives every function and table a section of its own and lets the linker
 drop what nothing refers to. Linux has the option for other processors, not for arm64. The patch names what only a table or a script finds,
 so it stays: exception and alternative tables, initcalls, boot parameters, firmware names, the clock and interrupt tables. It also saves 0.5 MB of RAM.
+The names of the built-in drivers stay too, for `modprobe`. They leave the kernel after the link, so they cost nothing on the card. The first version
+lost them, and only the kernel step's own look at `modules.builtin` noticed.
+
+After each build [kernel.sh](../tools/system/kernel.sh) links once more and lists what the linker left out: 8,834 pieces on 2026-12-26, all of them functions,
+constants, variables or notes that never reach the kernel. A table among them stops the step, whichever linker it is.
 
 **`a53_plain`** ([patch](../tools/system/a53-plain.patch)) leaves out the second form of each atomic and each register read. Linux keeps both and picks one
 at the start. A Cortex-A53 has only the plain atomics, and this board's interrupt controller is a GIC-400.
@@ -595,6 +600,11 @@ patch that keeps the jack's number free. Worth another look only after `on_deman
 
 **The checksum in the card's kernel file stays.** Reading the file, not unpacking it, sets the pace in the loader, and the checksum is what notices a bad read. zstd's highest
 levels and longer windows save under 600 bytes.
+
+**Checked with two compilers (2026-12-26):** Ubuntu's GCC 14.2.0 with binutils 2.42, and our own pair, GCC 14.4.0 with binutils 2.43.1. Both leave out the same 8,834 pieces.
+With and without `drop_unreached` every table that Linux finds by its place has the same length, among them all 625 initcalls, 210 parameters and 370 names of built-in drivers.
+Neither kernel holds an atomic of Armv8.1, and in both the linker repaired every place of Cortex-A53 fault 843419. Our own pair's kernel then went through three
+complete starts, with the results below, and `modprobe` knew each of the 370 names.
 
 **Checked in the emulator (2026-12-26):** every device keeps its number in three starts each at three bus speeds. Complete starts to applications ready, each kernel with its own
 modules, against today's kernel with its 9,287 names in `/sys` and `/dev`: the same numbers, the same 72 voltages and charger values, no new error line, no new name.
