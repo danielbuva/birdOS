@@ -17,3 +17,5 @@
 #define LOOK_TOAST_X (fn_home() || view == VIEW_SEARCH ? 360 : 234) /* a list: inside its card */
 #define LOOK_TOAST_NAME fn_name
 #define LOOK_TOAST_WORDS(words, out, size) fn_case(words, out, size, 1)
+#define LOOK_LEVEL_COLOURS 0xfefaf2U, 0x8c5c4cU, 0xc7556cU, 0xe6d6d0U, 0x6a3f34U
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

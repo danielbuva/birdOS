@@ -8,12 +8,12 @@ ee30db2d0312d364  tools/system/bird-run.h:clip_gone
 4da54c9bd59a6ea8  tools/system/bird-run.h:run_game
 1d9eb774b101027d  tools/system/bird-switch.h:switch_limit
 174be6f0c67ec965  tools/system/bird-switch.h:confirm_switch
-df15210fdc689dc9  tools/system/bird-behind.h:menu_first_ask
-c9923dcc31ab3f29  tools/system/bird-behind.h:menu_first
+29ac07b736098f86  tools/system/bird-behind.h:menu_first_ask
+5ff2547b2f4cfd00  tools/system/bird-behind.h:menu_first
 ec5b8440aac72127  tools/system/bird-behind.h:closing_publish
-728e3db7abd13b4c  tools/system/bird-behind.h:computes
-65111caf1b5c66a1  tools/system/bird-behind.h:behind_look
-d0f93de8bbdec8ed  tools/system/bird-behind.h:behind_end
+669652aadb226024  tools/system/bird-behind.h:computes
+74bf4cd6a487ad74  tools/system/bird-behind.h:behind_look
+320eb60e8d5f60c5  tools/system/bird-behind.h:behind_end
 4926be212a589a5f  tools/system/bird-behind.h:take_over
 e54a77e50330a6d9  tools/system/bird-behind.h:closed
 734dd6a2591b50d5  tools/system/bird-behind.h:closes_behind

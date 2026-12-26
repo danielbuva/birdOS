@@ -18,3 +18,5 @@
 #define LOOK_TOAST_TEXT(x, mid, text, colour) lo_word(LO_SMALL, x, (mid) - 8, text, colour)
 #define LOOK_TOAST_INTO lo_canvas
 #define LOOK_TOAST_BEGIN lo_x0 = 0, lo_y0 = 0, lo_x1 = LO_W, lo_y1 = LO_H
+#define LOOK_LEVEL_COLOURS 0x141318U, 0xffffffU, 0xffffffU, 0x4a4852U, 0xffffffU
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

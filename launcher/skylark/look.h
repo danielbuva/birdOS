@@ -16,3 +16,5 @@
 #define LOOK_TOAST_BEGIN sk_y0 = 0, sk_y1 = SK_H
 #define LOOK_TOAST_NAME sk_name
 #define LOOK_TOAST_WORDS(words, out, size) sk_case(words, out, size, 1)
+#define LOOK_LEVEL_COLOURS 0x272161U, 0x986e9fU, 0xffffffU, 0x6d3b7cU, 0xfdfdfdU
+#define LOOK_LEVEL_Y 388 /* the title is at the top */
