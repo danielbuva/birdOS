@@ -25,7 +25,7 @@ Choosing stays on the website, so it works on a phone. The link holds every choi
 
 A shorter code of one length for every build would need a server that stores builds. That means upkeep, an expiry and a page that knows what people chose.
 
-- **Start fresh** brings nothing. The card is still saved first. New cards and blank ones without a file system work the same way. A blank one is read whole, because the program can't know that nothing is on it.
+- **Start fresh** brings nothing. The card is saved first, unless the person ticks **Nothing on this card is needed** (dani, 2026-12-26). Then nothing is read or kept, no free space is needed and there is no way back. If that run is cut off, the first sector says `backup none`: the window offers to start again. Keeping games and saves always makes the backup. New cards and blank ones without a file system work the same way. A blank one that is saved is read whole, because the program can't know that nothing is on it.
 - When the build lacks a part that the card's games need, the window offers to add it.
 - **Two cards**, the old one kept and a new one written, isn't built. With one reader: save the old card into the file, change cards, write the new one. Games on a card in slot TF2 stay where they are.
 
