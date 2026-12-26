@@ -208,8 +208,13 @@ int main(void)
     sees(__LINE__, "KkZz");
     pad(MENU, 1), pad(L1, 1), pad(L2, 1), pad(L2, 0), pad(L1, 0), pad(MENU, 0);
     sees(__LINE__, "KG[gk{");                       /* L2 stays the game's. A key here */
-    pad(R1, 1), pad(MENU, 1), pad(R1, 0), pad(MENU, 0);     /* held from before */
-    sees(__LINE__, "FKfk");
+    /* Held from before: the game's, also when another button moves meanwhile. */
+    pad(R1, 1), pad(MENU, 1), pad(0, 1), pad(0, 0), pad(R1, 0), pad(MENU, 0);
+    sees(__LINE__, "FKAafk");
+    pad(L1, 1), pad(MENU, 1), pad(0, 1), pad(0, 0), pad(MENU, 0), pad(L1, 0);
+    sees(__LINE__, "EKAake");
+    pad(R2, 1), pad(MENU, 1), pad(0, 1), pad(0, 0), pad(MENU, 0), pad(R2, 0);
+    sees(__LINE__, "HKAakh");
     bird_pick_send(menu_pick, "fast");
     sees(__LINE__, "Yy");
     opened = downs = ups = held = 0;
