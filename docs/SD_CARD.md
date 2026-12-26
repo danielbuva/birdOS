@@ -25,7 +25,7 @@ Measured on A, build 20 at its menu, 2026-12-25: 200 direct reads of each kind w
 - **Linux takes 32 µs of a small request** (12 to ask, 3 to the answer, 3 for the interrupt, 14 back), and 12 µs between two when the next one
   waits. A request path of our own could save at most that, about 5 ms of a game's 245 reads.
 - **An idle core adds about 40 µs:** the same read is that much shorter while another program keeps the handheld awake.
-- **So fewer requests is what pays:** a small read that joins its neighbour saves 0.24 ms, and 0.38 ms if it lay elsewhere. For a first game with
+- **So fewer requests is what pays:** a small read that joins its neighbor saves 0.24 ms, and 0.38 ms if it lay elsewhere. For a first game with
   2.7 MB in 245 reads the bytes take 0.11 s and the requests 0.06 to 0.09 s on top (calculated, if nothing else could run meanwhile). In one piece in
   play order those 0.06 to 0.09 s are the most there is to win from the card.
 
@@ -46,7 +46,7 @@ compression level in [image.sh](../tools/system/image.sh).
 
 ## Guest results
 
-Linux 7.0.11 with a minimal config, four emulated A53 cores, 21 December 2026.
+Linux 7.0.11 with a minimal config, four emulated A53 cores, December 21, 2026.
 The card is an NBD server that handles one command at a time: 23.8 MB/s, plus
 0.15 ms for a sequential and 0.5 ms for any other command. The two command
 costs are assumptions. Card read-ahead is 128 KiB. The image holds the
@@ -92,7 +92,7 @@ left is reading fewer bytes, in longer runs, while something else happens.
 
 ## Folders on the data partition
 
-**Found on 2026-12-24. The fix is on for the build after 20 (`folder_pages` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a), installed nowhere.**
+**Found on 2026-12-24. The fix is in build 21 and later (`folder_pages` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a).**
 [card-line](../tools/bench/card-line.c) wrote down on A what the card does in each millisecond of a start. Between the menu and
 applications (92 to 375 ms) it is busy most of the time and brings about 3.5 MB, much of it in single reads of exactly 128 KB, 6 ms each.
 Those are folders. When Linux's exFAT looks at the first name in a folder it asks for the whole cluster, up to 128 KB, and
@@ -100,7 +100,7 @@ the caller waits for all of it. Our clusters are 128 KB, and nearly every folder
 a path costs 5.4 ms the first time, at the start and in front of every game, save and cover.
 
 [exfat-folder-pages.patch](../tools/system/exfat-folder-pages.patch) asks for 4 KB, and for the rest only when the walk reaches the second
-page. In a test Linux on a new volume with 128 KB clusters ([check-exfat-folders.c](../tools/cloud/check-exfat-folders.c)), same files found, volume clean afterwards:
+page. In a test Linux on a new volume with 128 KB clusters ([check-exfat-folders.c](../tools/cloud/check-exfat-folders.c)), same files found, volume clean afterward:
 
 | Read from the card | Before | After |
 | --- | ---: | ---: |
@@ -123,7 +123,7 @@ full volumes, memory dropped in between, clusters from 512 bytes to 128 KB. In 6
 
 ## The FAT read for nothing
 
-**Found on 2026-12-24. The fix is on for the build after 20 (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a), installed nowhere.** The same recording shows
+**Found on 2026-12-24. The fix is in build 21 and later (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a).** The same recording shows
 506 KB more at 180 to 205 ms of every start, 21 ms of the card, just before the data partition opens. No program asks for them.
 When a file is attached as a loop device, Linux asks its file system for the block size, for discards. FAT answers together with its
 free space, and if nobody has counted that yet, it reads the whole table. Here the files are `bird.sqfs` and SYSTEM, attached read-only, which never discard.
@@ -164,7 +164,7 @@ The two fixes above and [`/storage` without its empty list](STORAGE.md#storage-w
 | Reads of 120 KB or more until 375 ms | 18 | 10 |
 | All reads until 375 ms | 183, 3,672 KB | 222, 3,392 KB |
 
-The whole falls little because work that waited now fits in front of the 375 ms. No new kernel message, no recovery of `/storage`, and the card check afterwards found nothing.
+The whole falls little because work that waited now fits in front of the 375 ms. No new kernel message, no recovery of `/storage`, and the card check afterward found nothing.
 
 ## The order of files in SYSTEM
 
@@ -186,7 +186,7 @@ and about 40 ms to a game's sound ([how](../tools/system/README.md)).
 
 ## Programs laid out by use
 
-**Development build, not on a unit yet.** A cold Game Boy start on A (build 15) takes 14.4 MB
+**In build 20 and later.** A cold Game Boy start on A (build 15) takes 14.4 MB
 of packed blocks. RetroArch is 3.5 MB of that and Panfrost 2.6 MB, because both keep the code
 of a start in small pieces between code it never runs, and one byte of a block brings all
 128 KiB. English menu words even lay in the translations: the linker folds a word into the
@@ -260,7 +260,7 @@ messages, saved places. On A the page tables of a running game tell what is miss
    and 23.0 at normal priority (n=360 each). The read takes 0.67 s after a
    restart, 0.39 s at normal priority. Not measured in the boot itself, or
    before a large game.
-   **On main, in no build: by exact list, and unpacked.** That read left the unpacking to
+   **In build 20 and later: by exact list, and unpacked.** That read left the unpacking to
    the game's start, and stopped before the driver's end. `bird-ready unpack` now reads one
    byte of every 128 KiB of the [files a first game opens](../tools/system/first-game.txt),
    which leaves them unpacked in memory (53 MB of page cache, dropped when memory is short).

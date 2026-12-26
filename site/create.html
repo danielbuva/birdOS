@@ -52,7 +52,7 @@
   <section class="tools">
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="parts">Parts</button>
-      <button type="button" role="tab" data-tab="settings">Colours &amp; values</button>
+      <button type="button" role="tab" data-tab="settings">Colors &amp; values</button>
       <button type="button" role="tab" data-tab="pictures">Pictures, letters &amp; sounds</button>
       <button type="button" role="tab" data-tab="code">Code</button>
     </div>
@@ -66,17 +66,17 @@
         <div id="props"></div>
         <details class="mk-help"><summary>Formulas</summary>
           <p>Any box that takes a number also takes a formula. <code>n</code> is how many rows there are, <code>sel</code> which one is chosen, <code>name</code> its name, <code>i</code> and <code>lit</code> the row being drawn and whether it is the chosen one. <code>home</code> and <code>games</code> say where you are, <code>W</code> and <code>H</code> are the screen.</p>
-          <p><code>a ? b : c</code>, <code>min</code>, <code>max</code>, <code>clamp</code>, <code>sin</code> (1024 to a turn), <code>random(i)</code>, <code>time()</code>, <code>arrived</code> (ms since this page), <code>hour()</code>, <code>battery()</code>, <code>textWidth(font("Nunito", 24), name)</code>. Colours: <code>#102030</code>, <code>#10203080</code> (see-through), <code>alpha(color, 0 to 255)</code>.</p>
+          <p><code>a ? b : c</code>, <code>min</code>, <code>max</code>, <code>clamp</code>, <code>sin</code> (1024 to a turn), <code>random(i)</code>, <code>time()</code>, <code>arrived</code> (ms since this page), <code>hour()</code>, <code>battery()</code>, <code>textWidth(font("Nunito", 24), name)</code>. Colors: <code>#102030</code>, <code>#10203080</code> (see-through), <code>alpha(color, 0 to 255)</code>.</p>
           <p>"Glide" makes a number move to its new value over that many milliseconds instead of jumping.</p>
         </details>
       </div>
     </div>
 
     <div class="pane" data-pane="settings" hidden>
-      <h2>Colours and numbers</h2>
-      <p class="note">Name a colour or a number once and use the name in any part.</p>
+      <h2>Colors and numbers</h2>
+      <p class="note">Name a color or a number once and use the name in any part.</p>
       <div id="knobs"></div>
-      <p id="knob-add"><button type="button" data-add-knob="color" class="btn quiet">Add a colour</button> <button type="button" data-add-knob="int" class="btn quiet">Add a number</button></p>
+      <p id="knob-add"><button type="button" data-add-knob="color" class="btn quiet">Add a color</button> <button type="button" data-add-knob="int" class="btn quiet">Add a number</button></p>
       <div id="values-box">
         <h2>Worked-out values</h2>
         <p class="note">A formula with a name, worked out before the parts are drawn.</p>
@@ -116,6 +116,7 @@
   </ol>
   <form method="dialog"><button class="btn">Done</button></form>
 </dialog>
+<script src="pad.js"></script>
 <script type="module" src="create.js"></script>
 </body>
 </html>

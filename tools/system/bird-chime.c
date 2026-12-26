@@ -55,8 +55,8 @@
 #define STANDBY RUN "/standby.state"
 #ifndef PLAYER
 #define PLAYER "/usr/bin/mpv"
-#define ATTACH "/usr/bin/bird-scope"
 #endif
+#define ATTACH "/usr/bin/bird-scope"
 #ifndef PROCESSES
 #define PROCESSES "/proc"
 #endif

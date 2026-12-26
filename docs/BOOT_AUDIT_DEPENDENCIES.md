@@ -1,5 +1,7 @@
 # Boot audit dependency disposition (analysis, 2026-12-23)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 Board [expanded audit](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7986910066):
 37 review-cut, 74 review-behind-menu (including repeated names), one
 device-tree population. The build-15 instruction counts are not time.

@@ -12,7 +12,7 @@ where you are. **State: on main, in no build, on no unit.** The owner's look at 
 | 1000 m | black | an anglerfish with its lamp, a chain of siphonophores |
 | 4000 m ("Add to", emulator and power) | the floor | a dumbo octopus, glass sponges, sea pens, one sea pig |
 
-The chosen row is a lit pill in that level's colour, carried by a small animal: a gold fish where there is sun, a
+The chosen row is a lit pill in that level's color, carried by a small animal: a gold fish where there is sun, a
 glowing jelly below. White words carry a dark edge and the water behind them is shaded near the surface. A game with
 a picture shows it in a lit window and the large animals leave; a game without one keeps them.
 
@@ -58,4 +58,4 @@ sh kernel/rocknix/tests/test-gannet.sh
 
 The [emulated handheld check](../../docs/FRONTENDS.md#adding-one) passed on 2026-12-24 (`adaaa=10 uaa=22 uaua=11`,
 Ubuntu's 6.8 arm64 kernel): no wake-ups while nothing happens. Not tried: other menu languages (their letters are the
-launcher's plain ones), game clips, the in-game menu in these colours.
+launcher's plain ones), game clips, the in-game menu in these colors.

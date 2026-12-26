@@ -10,7 +10,7 @@ A game's start does only what a game needs.
 - Message, indicator and volume icons are loaded when the first one is about to be shown.
 - The microphone's connection to the sound process waits until a core opens a microphone.
 
-docs/GAMING_STACK.md, "What a RetroArch start leaves out". check-input.py proves that
+docs/EMULATORS.md, "What a RetroArch start leaves out". check-input.py proves that
 buttons, pads that come and go, keyboards and mice read as before.
 
 diff --git a/audio/audio_driver.c b/audio/audio_driver.c

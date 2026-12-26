@@ -1,12 +1,12 @@
 302e298f605474ea  tools/system/bird-part.h:mount_archive
 1f8d3d1b2cfefcf7  tools/system/bird-part.h:part_mount
 77ec7127be6fa068  tools/system/bird-part.h:part_ready
-9d3c0367ad87e3c5  tools/system/bird-run.h:show_parts
-c539d0a7aaf60250  tools/system/bird-run.h:attach_last
+006bd7a143ac09f6  tools/system/bird-run.h:show_parts
+66c9ab5f132a8ff7  tools/system/bird-run.h:attach_last
 c33d79f74e3aeb9f  tools/system/bird-init.c:unmount_packages
 d41a007e12630b13  tools/system/bird-init.c:detach_free_loops
 ea4c19e096f610ad  kernel/rocknix/provision/offline.py:closure
-1683af49ed5b2b22  kernel/rocknix/provision/offline.py:wanted_packs
+4d753a49f7370e28  kernel/rocknix/provision/offline.py:wanted_packs
 b998d5717aef1bd0  kernel/rocknix/provision/offline.py:note_choices
 65890d677cb5a97e  kernel/rocknix/provision/offline.py:only_build
 24b0a15d7b863ad2  kernel/rocknix/provision/offline.py:delete_part
@@ -16,8 +16,8 @@ aa83d83c672e3577  kernel/rocknix/provision/offline.py:publish
 3c48e07bc12784eb  kernel/rocknix/provision/offline.py:install_build
 367448d18ea15082  kernel/rocknix/provision/offline.py:add_packs
 a52d9be77b2da769  kernel/rocknix/provision/offline.py:accept_build
-ddb61248866ef2f3  kernel/rocknix/provision/offline.py:revert_build
-31746c6c4c65ac83  kernel/rocknix/provision/handheld.py:settle
+5e34182f62b7d817  kernel/rocknix/provision/offline.py:revert_build
+fb86ce38db3db46d  kernel/rocknix/provision/handheld.py:settle
 ec84d36f20c28306  kernel/rocknix/provision/handheld.py:missing_parts
 5fd60c82baa3fcb3  kernel/rocknix/provision/handheld.py:apply
 183dc4e14b885e94  kernel/rocknix/provision/handheld.py:part

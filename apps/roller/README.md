@@ -22,7 +22,7 @@ The card at the side shows the game's picture, or what opens from the lit insert
 
 ## How a frame is drawn
 
-The table under the lamps (colour, rails, slingshots, flippers) is drawn once for each place and
+The table under the lamps (color, rails, slingshots, flippers) is drawn once for each place and
 copied into every frame. Only screen lines that differ from the last one are written. The ball rolls
 for 0.13 s, a new table takes 0.18 s, a press is drawn at once and the next can come before it
 arrives. At rest nothing wakes, and nothing on the table blinks by itself.

@@ -1,7 +1,7 @@
 # Cormorant
 
 A theme for the menu as a see-through pocket player from around 2001. A menu is a
-list on a green-grey screen in dot letters, the chosen row large in the middle,
+list on a green-gray screen in dot letters, the chosen row large in the middle,
 with what is inside it along the bottom. A list of games shows one track at a
 time: its name, system, year, genre, players and maker as far as they are known,
 and its picture on the disc below. The shell is clear blue plastic with gears
@@ -22,8 +22,8 @@ copies it, draws the screen over it, and writes the lines that differ.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 1.9 million |
-| Everything up to the first picture at rest, the shell painted once | about 13 million |
+| A frame composed, on average over the look's frames | 1.5 million |
+| Everything up to the first picture at rest, the shell painted once | about 11 million |
 | The early-start program, packed | about 170 KB |
 
 **Never measured on a handheld.**

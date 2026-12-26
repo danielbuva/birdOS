@@ -106,7 +106,7 @@ grep -Fq 'BIRD_PROFILE_DEEP is host-test-only' "$TMP/deep.err" ||
 # previous in-builder command recipe. No source or asset fixture is substituted.
 for TOOL in "$CLANG" "$LLD" "$READELF"; do
 	if [ ! -x "$TOOL" ]; then
-		printf 'bird local binary tests: PASS (byte identity skipped; missing %s)\n' \
+		printf 'skip - byte identity: missing %s\nbird local binary tests: PASS\n' \
 			"$TOOL"
 		exit 0
 	fi

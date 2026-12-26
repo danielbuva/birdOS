@@ -101,7 +101,7 @@ static u32 crc32(u64 at, u64 end)
 }
 
 #ifndef AT
-#define AT(where)	((void)0)	/* lock-crash.c ends a start here */
+#define AT(where)	((void)0)	/* kernel/bird-boot/check/chain.c ends a start here */
 #endif
 
 #define TWO_PARTS
@@ -241,7 +241,7 @@ int main(int argc, char **argv)
 		printf("where %d%d%u", selector[0], selector[1], trial);
 		for (build[0] = 0; build[0] < 6; build[0]++)
 		for (build[1] = 0; build[1] < 6; build[1]++)
-		for (count = 0; count < 5; count++)
+		for (count = 0; count < 6; count++)
 		for (k = 0; k < 4; k++) {
 			dead_clock = trial == 4;
 			frozen = trial == 5 || trial == 6;	/* the word takes no change */
@@ -257,7 +257,7 @@ int main(int argc, char **argv)
 			if (!setjmp(over))
 				boot(0, tree ? 0xedfe0dd0 : 0);
 			/* U-Boot needs all of the 16 s. */
-			printf(" %c%c%u%d%c", ended, ended == 'S' ? "onk"[entered] : '-', count_word & 0xff,
+			printf(" %c%c%u%u%d%c", ended, ended == 'S' ? "onk"[entered] : '-', count_word & 0xf, count_word >> 4 & 0xf,
 			       trial_word == words[3] ? 3 : trial_word == words[2] ? 2 : trial_word == words[1],
 			       !watched ? '-' : ended == 'U' && late || entered == KEPT && ended == 'S' && spare_late ? 'l' : 'w');
 		}

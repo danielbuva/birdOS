@@ -1,8 +1,8 @@
 # Wording
 
 How we write everything a person reads: screens, the menu, the website and the
-public pages. State: the guide is a proposal until the examples are agreed. The
-texts themselves are not changed yet.
+public pages. The owner approved the tone on December 26, 2026, and the texts on
+the screens, the menu and the website were rewritten to match.
 
 **The test:** a friend holds the handheld and asks "what does this do?". Write
 your answer. Resume game, set to the last game: "Opens your last game when you
@@ -37,6 +37,19 @@ Nothing playful and nothing clever. A line that tries to charm reads as a riddle
 | THIS PLACE IS FREE | THIS SLOT IS EMPTY |
 | START ALL IN TURN | START SLIDESHOW |
 | Somebody typed five wrong passwords, so the door is shut. | Turned off after five wrong passwords. |
+
+## American English
+
+Everything people read is in American English: color, favorite, gray, center,
+license, catalog, customize, canceled, toward. Dates put the month first:
+December 26, 2026, and DEC 26 on the handheld. This covers screens, apps,
+themes, pages, the installer, public docs and captions.
+
+Names in code, file names, saved files and settings keys stay as they are, so
+nothing saved breaks. So do names that their owners spell the British way.
+
+`python3 -B tools/american.py` lists British spellings and `--fix` rewrites
+them. A host test runs it. A name it must leave alone goes in its `NAMES`.
 
 ## Room
 

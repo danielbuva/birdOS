@@ -300,7 +300,8 @@ class Romm:
 
     def attach(self, card, items, titles):
         ids = self.match(card) if titles else {}
-        if titles is None or any(t not in ids for t in titles):
+        # A place of its own (sync_engine.OWN) is no game of the server's, and stays here.
+        if titles is None or any(t not in ids and not card.in_place(t) for t in titles):
             self.learn(card)
             ids = self.match(card)
         found = {}

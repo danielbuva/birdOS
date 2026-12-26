@@ -136,8 +136,12 @@
       if (mode === "menu") { drawSays(); $("says-sr").textContent = menu.says(); }
     });
     keepUnselected([$("lid"), $("base"), $("says")]);
-    // A button answers when it goes down. Held, a direction repeats.
-    all("[data-key]").forEach(b => {
+    const arrows = name => mode === "menu" && /^(up|down|left|right)$/.test(name);
+    all("#base .dpad, #base .faces").forEach(c => birdPad(c, press, arrows));
+    // From the keyboard or a screen reader there is only a click.
+    all("[data-key]").forEach(b => b.addEventListener("click", e => { if (e.detail === 0) { press(b.dataset.key, true); press(b.dataset.key, false); } }));
+    // The small buttons along the top. The page can still be scrolled from them.
+    all("#base .more-keys [data-key]").forEach(b => {
       // "down": told the screen. "wait": a finger is there, and may still turn out to be scrolling the page.
       let timer = 0, state = "", from = 0;
       const name = b.dataset.key;
@@ -145,7 +149,6 @@
         clearTimeout(timer);
         state = "down";
         press(name, true);
-        if (mode === "menu" && /^(up|down|left|right)$/.test(name)) { const again = () => { press(name, true); timer = setTimeout(again, 110); }; timer = setTimeout(again, 380); }
       };
       const up = () => { clearTimeout(timer); b.classList.remove("down"); if (state === "down") { state = ""; press(name, false); } state = ""; };
       b.addEventListener("pointerdown", e => {
@@ -153,7 +156,8 @@
         up();
         b.classList.add("down");
         try { b.setPointerCapture(e.pointerId); } catch (x) { /* it left already */ }
-        if (e.pointerType !== "touch") { down(); return; }
+        // The page never scrolls from the D-pad or a face button (site.css), so those answer at once.
+        if (e.pointerType !== "touch" || b.closest(".dpad, .faces")) { down(); return; }
         state = "wait"; from = e.clientY;
         timer = setTimeout(down, 90);
       });
@@ -166,8 +170,6 @@
         timer = setTimeout(up, 60);
       });
       b.addEventListener("pointercancel", up);
-      // From the keyboard or a screen reader there is only a click.
-      b.addEventListener("click", e => { if (e.detail === 0) { press(name, true); press(name, false); } });
     });
   }
 
@@ -513,7 +515,7 @@
       row("Plays", plural(B.mySystems().length, "system") + ", music and video" + (have.length ? ". With " + words(have.map(id => NAMES[id] || B.byId[id].name)) : ""), "games"),
       row("Apps", words(B.myApps().map(id => B.pkgs[id].name)) || "None", "apps"),
       row("Home", (B.usual() ? "Usual order" : "Your order") + (n ? ", " + n + " menu entries hidden" : "") + ". " + B.tongue(S.start), "prefs"),
-      (S.buttons !== B.catalog.menu.controllers[0].id || S.letters !== "plain") && row("Buttons", PADS[S.buttons].name + ", " + STYLES[S.letters].toLowerCase(), "prefs"),
+      (S.buttons !== B.catalog.menu.controllers[0].id || S.letters !== "plain") && row("Button layout", PADS[S.buttons].name + ", " + STYLES[S.letters].toLowerCase(), "prefs"),
       row("Size", (B.image ? "" : "About ") + size(B.total().file) + ". A card of " + smallest() + " GB or more"),
       trying.length && [h("dt", null, "New"), h("dd", null, words(trying) + " still experimental. "), h("dd", { class: "edit" }, h("a", { href: "#q-experimental" }, "What's that?"))]
     ].filter(Boolean).flat());

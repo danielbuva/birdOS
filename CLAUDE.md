@@ -33,7 +33,7 @@ only what the task needs:
 | Warbler: the menu as a classic music player, its Listen player, and skins (.wsz) | [warbler](apps/warbler/README.md) |
 | Art Book Next as a look: layouts, the art pack made from the author's files, credits and terms | [artbook](apps/artbook/README.md) |
 | Peacock, one level at a time in very large cards of art: how a press never waits, its cost | [peacock](apps/peacock/README.md) |
-| Pipit, the menu as a little game store walked in first person: buttons, its cost | [pipit](apps/pipit/README.md) |
+| Pipit, a game store walked in first person with your own library on its shelves: buttons, its cost | [pipit](apps/pipit/README.md) |
 | Lifelist, the bird book theme: plates, sightings from Playtime, its legal points | [lifelist](apps/lifelist/README.md) |
 | Linnet, the pressed-flower journal theme: plants, page turn, game cards, cost | [linnet](apps/linnet/README.md) |
 | Birdtext, the television text theme: page numbers, pages that write in, its cost | [birdtext](apps/birdtext/README.md) |
@@ -48,7 +48,7 @@ only what the task needs:
 | Treecreeper, the bonsai theme in text characters: it grows as the person plays, its cost | [treecreeper](apps/treecreeper/README.md) |
 | Hummingbird, the charm bracelet theme: charms that swing and settle, cost | [hummingbird](apps/hummingbird/README.md) |
 | Gannet, the dive into the sea: a level of the menu for every depth, sea life, its cost | [gannet](apps/gannet/README.md) |
-| Courser, the menu as a subway map: buttons, telling lines apart without colour, what a press costs | [courser](apps/courser/README.md) |
+| Courser, the menu as a subway map: buttons, telling lines apart without color, what a press costs | [courser](apps/courser/README.md) |
 | Weaver, the menu as a technical drawing of the handheld: parts, leader lines, a circle that opens, its cost | [weaver](apps/weaver/README.md) |
 | Nuthatch, the menu as a vending machine: packets drop into a tray that keeps the way back, its cost | [nuthatch](apps/nuthatch/README.md) |
 | Jay, the menu as a newspaper: a front page, pages that unfold, its cost | [jay](apps/jay/README.md) |
@@ -61,7 +61,7 @@ only what the task needs:
 | Fantail, the fan of paint swatches: how it swings, its cost | [fantail](apps/fantail/README.md) |
 | Cardinal, big cards one behind the other: how the flight moves, its cost, credit | [cardinal](apps/cardinal/README.md) |
 | Lovebird, two panels for a folding handheld, art above and little doors below: buttons, cost, credit | [lovebird](apps/lovebird/README.md) |
-| Finch, the café theme in soft colours: treats on a counter, time of day, its cost | [finch](apps/finch/README.md) |
+| Finch, the café theme in soft colors: treats on a counter, time of day, its cost | [finch](apps/finch/README.md) |
 | Crossbill, the menu as a crossword: the laid-out grid, letter squares, its cost | [crossbill](apps/crossbill/README.md) |
 | Raven, the haunted house theme: the rooms are Home, portraits, its cost | [raven](apps/raven/README.md) |
 | Bellbird, the arena scoreboard theme: lineup cards, floodlights, its cost | [bellbird](apps/bellbird/README.md) |
@@ -70,12 +70,12 @@ only what the task needs:
 | Waxbill, GamePal ported as a soft light theme: the hopping icon, cards for games without art, cost, credit | [waxbill](apps/waxbill/README.md) |
 | Cockatoo, the theme for ages 5 to 7: big cards, a bird that answers, research, cost | [Cockatoo](apps/cockatoo/README.md) |
 | Duckling, the menu for ages 2 to 4: only while locked, friends instead of names, what was found about small children | [duckling](apps/duckling/README.md) |
-| Shrike, the action anime theme: slanted slashes, the Morevna figures and their licence, its cost | [shrike](apps/shrike/README.md) |
-| Goshawk, the mecha cockpit theme: freely licensed machines, the launch screen, their licences, its cost | [goshawk](apps/goshawk/README.md) |
+| Shrike, the action anime theme: slanted slashes, the Morevna figures and their license, its cost | [shrike](apps/shrike/README.md) |
+| Goshawk, the mecha cockpit theme: freely licensed machines, the launch screen, their licenses, its cost | [goshawk](apps/goshawk/README.md) |
 | Kestrel, the film computer theme: frames that draw in, real readouts, its cost | [kestrel](apps/kestrel/README.md) |
 | Shearwater, the tilted shelf of covers: a reached cover stands upright, its cost, credit | [shearwater](apps/shearwater/README.md) |
 | Albatross, the chosen row opening into a wide banner, the list folding like an accordion, cost, credit | [albatross](apps/albatross/README.md) |
-| Lorikeet, one strong colour for each console: box art, a details page, its movement and cost | [lorikeet](apps/lorikeet/README.md) |
+| Lorikeet, one strong color for each console: box art, a details page, its movement and cost | [lorikeet](apps/lorikeet/README.md) |
 | Bowerbird, the early-1990s desktop theme: icons, windows, outlines, its cost | [bowerbird](apps/bowerbird/README.md) |
 | Swift, the sticker wall theme (ages 11 to 13): the wall, made-up covers, its cost | [swift](apps/swift/README.md) |
 | Tanager, the bright icon grid theme with widgets: buttons, how it moves, its cost, credit | [tanager](apps/tanager/README.md) |
@@ -83,7 +83,7 @@ only what the task needs:
 | birdcube, the glass cube theme: buttons, cost, live drawing against pictures, legal points | [birdcube](apps/birdcube/README.md) |
 | Dipper, the liquid border theme: tiles and panels that swell out of the screen's edge, cost | [Dipper](apps/dipper/README.md) |
 | Phoebe, the magical anime theme with licensed paintings: what moves, what the start carries, credits | [phoebe](apps/phoebe/README.md) |
-| Lyrebird, a theme the player makes their own: photo, colour, layout, favorites up front | [lyrebird](apps/lyrebird/README.md) |
+| Lyrebird, a theme the player makes their own: photo, color, layout, favorites up front | [lyrebird](apps/lyrebird/README.md) |
 | wheelbird, the click-wheel style theme: lists, split view, shelf of covers, costs, legal points | [wheelbird](apps/wheelbird/README.md) |
 | Violetear, the violet tile theme: the tiles that divide anew, its cost | [violetear](apps/violetear/README.md) |
 | Egret, the menu as a Swiss poster on e-ink: nothing moves; and the kit the other looks of that research share (`launcher/flock/kit.h`, `tools/flock`) | [egret](apps/egret/README.md) |
@@ -98,7 +98,7 @@ only what the task needs:
 | Plover, a small planet: places that turn, its cost | [plover](apps/plover/README.md) |
 | Puffin, little things on a floor of tiles: the objects, the hopping pointer, its cost | [puffin](apps/puffin/README.md) |
 | Avocet, vector lines: a ring of wire things over a grid, its cost | [avocet](apps/avocet/README.md) |
-| Screen colours and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
+| Screen colors and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
 | Zoom in a game | [ZOOM](docs/ZOOM.md) |
 | A picture of one's own behind the menu at start, and the menu's colors from it | [START_PICTURE](docs/START_PICTURE.md) |
 | The menu inside a game (Menu button), and how a frontend themes our own screens | [GAME_MENU](docs/GAME_MENU.md) |
@@ -116,7 +116,7 @@ only what the task needs:
 | RetroAchievements without Wi-Fi: rules, card, emulators, cost | [ACHIEVEMENTS](docs/ACHIEVEMENTS.md) |
 | Scraper: matching, the picture index, the files a frontend reads | [SCRAPER](docs/SCRAPER.md) |
 | A second SD card: its games, whose save it is, pulling it | [SECOND_CARD](docs/SECOND_CARD.md) |
-| Models of the start, saves, power, updates, emulators as parts, sound, a game's life, the converter, the loader and the split kernel, and `tools/model-marks.py`, which says when code they describe changed | [start](tools/start-model/README.md), [saves](tools/save-model/README.md), [power](tools/power-model/README.md), [updates](tools/update-model/README.md), [parts](tools/parts-model/README.md), [sound](tools/sound-model/README.md), [a game's life](tools/game-model/README.md), [converter](tools/converter-model/README.md), [loader](tools/loader-model/README.md), [split kernel](tools/kernel-split/model) |
+| Models of the start, saves, power, updates, emulators as parts, sound, a game's life, the converter, the loader, the split kernel and the Vulkan driver's handover to the graphics chip, and `tools/model-marks.py`, which says when code they describe changed | [start](tools/start-model/README.md), [saves](tools/save-model/README.md), [power](tools/power-model/README.md), [updates](tools/update-model/README.md), [parts](tools/parts-model/README.md), [sound](tools/sound-model/README.md), [a game's life](tools/game-model/README.md), [converter](tools/converter-model/README.md), [loader](tools/loader-model/README.md), [split kernel](tools/kernel-split/model), [graphics chip](tools/gpu-model/README.md) |
 | Can a save be lost: model, exFAT power-cut test, all-night run on a handheld | [tools/save-model](tools/save-model/README.md) |
 | Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
@@ -137,7 +137,6 @@ only what the task needs:
 | Could the loader show a working menu, or only its background, before Linux? No, and why (study) | [MENU_BEFORE_LINUX](docs/MENU_BEFORE_LINUX.md) |
 | Who waits for whom between the usable menu and applications, when a person could first need each step, and ranked changes (study) | [APPS_READY_PATH](docs/APPS_READY_PATH.md) |
 | From A on a game to its first picture, piece by piece, with ranked ideas (study, checked against the recordings) | [GAME_LAUNCH](docs/GAME_LAUNCH.md) |
-| BaseOS's start beside ours, every idea judged | [BASEOS_BOOT](docs/BASEOS_BOOT.md) |
 | DSperate as a replacement for DraStic | [DSPERATE](docs/DSPERATE.md) |
 | Kept code: a Dreamcast game's hot paths translated again across blocks, proven equal and kept on the card (experiment, stopped, off) | [KEPT_CODE](docs/KEPT_CODE.md), [its tools](tools/a53/kept/README.md) |
 | Who loads each file in SYSTEM, with a first verdict | [load map](docs/COMPONENTS.md#load-map) |
@@ -171,7 +170,7 @@ only what the task needs:
 | Bluetooth switch, pairing and controllers | [BLUETOOTH](docs/BLUETOOTH.md) |
 | Wi-Fi: Manage > Network > Wi-Fi, saved networks, the network stack | [WIFI](docs/WIFI.md) |
 | How birdOS itself should play games: menu, game, sound and saves as one design (proposal) | [PLAYING_GAMES](docs/PLAYING_GAMES.md) |
-| Play-time tuning, profiles and power modes | [gaming stack](docs/GAMING_STACK.md) |
+| Play-time tuning, power modes, how play is measured; what is changed in each emulator; Saturn | [gaming stack](docs/GAMING_STACK.md), [emulators](docs/EMULATORS.md), [Saturn](docs/SATURN.md) |
 | The small player for light consoles (off): what it lacks, its tests | [player](apps/player/README.md) |
 | Threads in play: cores, priority, what wakes them | [SCHEDULING](docs/SCHEDULING.md) |
 | One press from the button to the picture and the sound: every stage, what can go, ranked, and the film that would settle it | [PRESS_PATH](docs/PRESS_PATH.md) |
@@ -184,6 +183,7 @@ only what the task needs:
 | Is a newer Mesa worth it on the Mali-G31? | [MESA](docs/MESA.md) |
 | How a picture gets from a program to the GPU, and the shorter way (off) | [MESA_UPLOAD](docs/MESA_UPLOAD.md) |
 | The graphics driver built from counts of real drawing: numbers, the switch (off), new counts | [MESA_COUNTED](docs/MESA_COUNTED.md) |
+| Eight drawing faults of the graphics driver, repaired (off), with a picture test for each | [MESA_REPAIRS](docs/MESA_REPAIRS.md) |
 | Software games on the display plane, without the GPU (experiment) | [PLANE_DISPLAY](docs/PLANE_DISPLAY.md) |
 | Films on the H700 video decoder (experiment) | [VIDEO_DECODE](docs/VIDEO_DECODE.md) |
 | How the Cortex-A53 runs code: pairing, delays, branches, caches, and what it changed | [CORTEX_A53](docs/CORTEX_A53.md) |
@@ -235,7 +235,7 @@ don't copy its content back. A page that explains how something works stays here
   check active sessions, mounts, unique work and reproduction inputs.
   Use targeted cleanup, never a global prune.
 - Keep only backups with a current recovery purpose. Rarely used copies
-  may live on `/Volumes/blue`. Verify the volume and copied bytes before
+  may live on an external disk (the private handoff note names it). Verify the volume and copied bytes before
   removing local copies. Keep required on-hand recovery files available
   during device work. Retire superseded copies once replacement is verified.
 
@@ -314,13 +314,14 @@ what CI runs):
 
 A test exits 77 with `SKIP: reason` when the host lacks something real
 (Docker, or the Mac-only `kernel/work` ROCKNIX trees); sections that can't
-run print `skip - reason`. Linux needs `clang`, `lld` and `libclang-rt-dev`.
+run print `skip - reason`. A skip is not a pass: read the `NOT TESTED` list; a run in which
+nothing was tested exits 77, a name no test has exits 2. Linux needs `clang`, `lld` and `libclang-rt-dev`.
 CI runs hourly when `main` has an untested commit, and on manual dispatch.
 CI also compiles the C we ship with GCC 14 for AArch64 and a recent clang,
 warnings as errors: `tools/compilers/check.py gcc|clang`.
 
 For B and C use the identity-checking wrappers in the private device lab
-guide. They call `bird-usb.sh` and `bird-bench.py`. Keep C open.
+guide. They call `bird-usb.sh` and `bird-bench.py`.
 
 ```sh
 tools/system/build.sh check      # independent system stages, see its README
@@ -359,7 +360,7 @@ Architecture:
   periodic wakeup.
 - Direct framebuffer and evdev ownership. Storage, application setup, audio,
   networking, controls and optional services stay outside the launcher.
-- Never add a boot-time ROM scan. The card's catalogue
+- Never add a boot-time ROM scan. The card's catalog
   ([LIBRARY_INDEX](docs/LIBRARY_INDEX.md)) is built in the background and
   replaces the embedded tables only when its identity differs.
 

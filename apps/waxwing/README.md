@@ -4,11 +4,11 @@ A theme for the menu as the inside of a lava lamp. The rows stand on the left an
 lies on a bar of wax. When the choice moves, a drip stays behind for a moment and runs after it. On
 the right, drops of wax rise and sink. A game's picture hangs among them; a row without a picture
 gets one big drop with its sign, its console's name or how much is inside. Each root pours its own
-two colours, so the whole lamp changes as you walk down Home. A waxwing is a bird with red tips on
+two colors, so the whole lamp changes as you walk down Home. A waxwing is a bird with red tips on
 its wings like drops of sealing wax.
 
 The idea is Zhi's ["Lava lamp"](https://themezer.net) theme for the Switch, among the most
-downloaded on Themezer. Its page states no licence, so nothing of it is here: the drawing, the
+downloaded on Themezer. Its page states no license, so nothing of it is here: the drawing, the
 code and the sounds are our own, and it was not copied from screenshots.
 
 State: in the source, **on no unit**. Host runs, and the emulated-handheld menu check
@@ -27,7 +27,7 @@ come before the wax has settled. At rest nothing moves and nothing wakes.
 ## How a frame is drawn
 
 The wax is a field of soft drops, so two that come close run together. It is worked out every
-fourth pixel, filled in between and coloured through a table for each root. Words and pictures go
+fourth pixel, filled in between and colored through a table for each root. Words and pictures go
 on top, and only the screen lines that differ from the last frame are written.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
@@ -51,7 +51,7 @@ Against our menu's program and wallpaper (577 KB) that is about 292 KB less to l
 sooner (estimate, 4.2 ms per 100 KB). Its buffers are about 4 MB of memory.
 
 **Owed on a handheld:** time to a usable menu and to ready games in both builds (the joint trial,
-`tools/look/trial.py`, also has a variant that never moves), frames per step of wax, and the colours
+`tools/look/trial.py`, also has a variant that never moves), frames per step of wax, and the colors
 and dark text on wax on the real screen.
 
 ## Files

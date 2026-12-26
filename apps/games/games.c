@@ -249,7 +249,7 @@ static const char *fetch(struct game *g)
             if (status > 0 && !statvfs(folder, &room) &&
                 (unsigned long long)room.f_bavail * room.f_frsize < strtoull(g->size, NULL, 10))
                 return "The card is full.";
-            return status < 0 ? "Cancelled" : status ? "The download didn't work" :
+            return status < 0 ? "Canceled" : status ? "The download didn't work" :
                    "The download doesn't match. Try again";
         }
     }

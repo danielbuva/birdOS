@@ -51,10 +51,12 @@ static void sp_shore(void) {
  * the beach with each press. */
 static void sp_surf(int phase) {
     int shift = (phase % 60 + 60) % 60;
+    /* No scallop comes above 150: that much is one band, filled along its rows. */
+    ink_fill(0, 138, FW, 150, 0xe9f7f5U, 256U);
     for (int x = 0; x < FW; x++) {
         int u = (x + shift) % 60 - 30;
         int edge = 150 + 9 * (900 - u * u) / 900;
-        ink_fill(x, 138, x + 1, edge, 0xe9f7f5U, 256U);
+        ink_fill(x, 150, x + 1, edge, 0xe9f7f5U, 256U);
         ink_fill(x, edge, x + 1, edge + 1, 0xe9f7f5U, 128U);
         ink_fill(x, edge + 2, x + 1, edge + 5, 0x8a6c44U, 34U);
     }

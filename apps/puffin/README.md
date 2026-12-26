@@ -17,10 +17,10 @@ handheld.
 
 | What | Million instructions |
 | --- | --- |
-| A frame composed, on average over the look's frames | 1.6 |
-| Everything up to the first picture at rest | about 8 |
+| A frame composed, on average over the look's frames | 1.5 |
+| Everything up to the first picture at rest | about 7 |
 
-The early-start program packs to about 260 KB. Its screens are flat colour, so
+The early-start program packs to about 260 KB. Its screens are flat color, so
 it keeps no drawing of a background.
 
 ## Where things are

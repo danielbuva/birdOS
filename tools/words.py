@@ -20,7 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 # The files that put words on the screen, and what a person calls that screen.
 SCREENS = {
     "apps/achievements/screen.c": "Achievements", "apps/battery/battery.c": "Battery",
-    "apps/screen/screen.c": "Screen colours", "apps/screen/colour.h": "Screen colours",
+    "apps/screen/screen.c": "Screen colors", "apps/screen/colour.h": "Screen colors",
     "apps/battery/history.h": "Battery", "apps/browser/browse.c": "Web browser",
     "apps/browser/starter.c": "Web browser", "apps/calculator/calculator.c": "Calculator",
     "apps/clock/clock.c": "Clock", "apps/clock/clock-data.c": "Clock", "apps/clock/ring.c": "Alarm",

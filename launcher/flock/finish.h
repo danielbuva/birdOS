@@ -10,20 +10,57 @@ static __attribute__((unused)) u32 fn_noise(u32 x, u32 y) {
 }
 
 /* Every pair of pixels a little lighter or darker than it was: paper, plaster,
- * cloth. In pairs because it costs half and the eye does not tell. */
+ * cloth. The unevenness is one small tile, made once and added four pixels at a
+ * time, so a whole screen of it costs next to nothing at the start. */
+#define FN_TILE_W 128 /* a multiple of 4 */
+#define FN_TILE_H 32
+typedef unsigned char fn_four __attribute__((vector_size(16), may_alias, aligned(4)));
+
 static __attribute__((unused)) void fn_grain(int x0, int y0, int x1, int y1, int amount) {
+    /* How far each pixel goes, in 1/16 of the amount, up or down. */
+    static signed char tile[FN_TILE_H][FN_TILE_W];
+    static int made;
+    if (!made) {
+        for (int y = 0; y < FN_TILE_H; y++)
+            for (int x = 0; x < FN_TILE_W; x++)
+                tile[y][x] = (signed char)((int)(fn_noise((u32)x / 2U, (u32)y) % 33U) - 16);
+        made = 1;
+    }
+    /* The tile at the strength last asked for: cards ask for the same again. */
+    static u32 up[FN_TILE_H][FN_TILE_W] __attribute__((aligned(16)));
+    static u32 down[FN_TILE_H][FN_TILE_W] __attribute__((aligned(16)));
+    static int strength;
     if (x0 < 0) x0 = 0;
     if (x1 > ink_w) x1 = ink_w;
     if (y0 < ink_top) y0 = ink_top;
     if (y1 > ink_end) y1 = ink_end;
+    for (int y = 0; strength != amount && y < FN_TILE_H; y++)
+        for (int x = 0; x < FN_TILE_W; x++) {
+            int by = tile[y][x] * amount / 24;
+            up[y][x] = by > 0 ? (u32)by * 0x010101U : 0U;
+            down[y][x] = by < 0 ? (u32)-by * 0x010101U : 0U;
+        }
+    strength = amount;
     for (int y = y0; y < y1; y++) {
         u32 *out = ink_to + y * ink_w;
-        for (int x = x0; x < x1; x += 2) {
-            int by = (int)(fn_noise((u32)x / 2U, (u32)y) % (u32)(2 * amount + 1)) - amount;
-            u32 share = (u32)(by < 0 ? -by : by);
-            u32 tone = by < 0 ? 0x000000U : 0xffffffU;
-            out[x] = ink_mix(out[x], tone, share);
-            if (x + 1 < x1) out[x + 1] = ink_mix(out[x + 1], tone, share);
+        const u32 *more = up[y % FN_TILE_H], *less = down[y % FN_TILE_H];
+        int x = x0;
+        for (; x + 4 <= x1; x += 4) {
+            fn_four was = *(const fn_four *)(out + x);
+            fn_four add = *(const fn_four *)(more + (x & (FN_TILE_W - 4)));
+            fn_four take = *(const fn_four *)(less + (x & (FN_TILE_W - 4)));
+            fn_four lit = was + add;
+            lit |= (fn_four)(lit < was); /* no further than white */
+            *(fn_four *)(out + x) = (lit - take) & (fn_four)(lit >= take); /* or black */
+        }
+        for (; x < x1; x++) {
+            u32 was = out[x], add = more[x % FN_TILE_W] & 255U, take = less[x % FN_TILE_W] & 255U;
+            u32 made_of = 0U;
+            for (int shift = 0; shift < 24; shift += 8) {
+                int c = (int)(was >> shift & 255U) + (int)add - (int)take;
+                made_of |= (u32)(c < 0 ? 0 : c > 255 ? 255 : c) << shift;
+            }
+            out[x] = made_of;
         }
     }
 }

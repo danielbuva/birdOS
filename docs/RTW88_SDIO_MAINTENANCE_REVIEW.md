@@ -1,5 +1,7 @@
 # SDIO driver reliability (verified host compilation; proposed review)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 Source: exact locked Linux 7.0.11 normal source preparation on main
 b2ebed3 (23 vendor patches, all existing birdOS transforms, panel hashes).
 Current main 96e3a2e has unchanged relevant source recipe inputs.
@@ -15,7 +17,7 @@ affected files GPL-2.0 OR BSD-3-Clause. Apply only in this order:
 2. [07eb79021c](https://github.com/torvalds/linux/commit/07eb79021ca55a388fe1bde5b29d33b1772bd1da),
    SHA 3f68fdc5f03cb2892eeb169232919ee56eb8828fb83ce60d8e5eca9bf16c1e24.
    Track running state, preserve lock ordering, release host before
-   synchronously cancelling the existing ordinary work_struct. Use the
+   synchronously canceling the existing ordinary work_struct. Use the
    pin's mac80211 purge helper. No newer 8723BS-specific or queue-stopped
    bookkeeping on this pin; don't introduce unrelated chip support.
 3. [a468dc9416](https://github.com/torvalds/linux/commit/a468dc94161afa06d53373dd81e13dbe95565fd4),

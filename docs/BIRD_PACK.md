@@ -100,7 +100,7 @@ files, and lets go of its loop device, and BIRD is read-only again. Then every c
 | The pack inside the early archive | about 15 more than on BIRD | No new file on the card. If [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives) its bytes cost the menu nothing | It keeps 0.3 MB in memory, and without that feature it costs the menu about 13 ms. A theme or script change rewrites the archive |
 
 **I recommend the pack on BIRD.** It keeps today's check, and it is the first step to the third row, which can follow once the late archive has run on A.
-Moving programs that never change with the build into SYSTEM remains possible afterwards and gains little then.
+Moving programs that never change with the build into SYSTEM remains possible afterward and gains little then.
 
 ## Order
 

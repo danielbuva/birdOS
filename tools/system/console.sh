@@ -452,7 +452,7 @@ python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
 # systemctl and systemd-run; bird-dev replays the recorded device set and
 # runs udevd only around device events. bird-scope picks its native backend.
 # input_scan_time=1: a port with its own SDL finds the buttons although the
-# clock starts at 1970 (docs/BASEOS_BOOT.md#the-patch). Off until tried on A.
+# clock starts at 1970 (docs/SUPERVISOR.md). Off until tried on A.
 input_scan_time=0
 alone -O2 -I/contract $([ "$input_scan_time" = 0 ] || echo -DINPUT_SCAN_TIME) \
     $([[ ${BIRD_ALPHA_PARTS:-} != 1 ]] || echo -DBIRD_PARTS) \

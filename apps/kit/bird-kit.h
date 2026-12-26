@@ -99,7 +99,7 @@ void kit_post(void);
 void kit_light(void);
 void kit_show(void);            /* now, instead of at the next wait */
 int64_t kit_now(void);          /* milliseconds, never goes back, counts sleep */
-int64_t kit_menu_at(void);      /* when Menu last went down, by that clock */
+int64_t kit_menu_at(void);      /* when Menu last went down, by that clock; its press is told when let go */
 
 /* ---- Drawing ---- */
 

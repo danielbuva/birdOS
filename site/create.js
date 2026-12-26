@@ -186,7 +186,7 @@ function key(name) {
   else if (name === 'a') play('open');
   else if (name === 'b') play('back');
   if (name === 'b' && pressed.at(-1) === 'a') pressed.pop(); else pressed.push(name);
-  if (pressed.length > 40) pressed = [];
+  if (pressed.length > 400) pressed = [];
   press(name);
 }
 function opened() { pressed.pop(); say('That would open it on the handheld. The menu comes back by itself.'); }
@@ -246,7 +246,7 @@ function control(p, f) {
   }
   if (f.kind === 'color') {
     const literal = /^#[0-9a-f]{6}$/i.test(value) ? value : project.knobs.find((k) => k.id === value && k.kind === 'color')?.value;
-    return [el('input', { type: 'color', value: literal ?? '#888888', title: 'Pick a colour', onchange: (e) => set(e.target.value) }), input(value, set, { list: 'colour-names' })];
+    return [el('input', { type: 'color', value: literal ?? '#888888', title: 'Pick a color', onchange: (e) => set(e.target.value) }), input(value, set, { list: 'colour-names' })];
   }
   const out = [input(value, set, f.kind === 'fixed' ? { type: 'number', min: f.min, max: f.max } : {})];
   const inRepeat = !project.parts.includes(p);
@@ -446,7 +446,10 @@ for (const part of document.querySelectorAll('.stage, .mk-view .base')) {
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { holding = false; }, true);
 document.addEventListener('selectstart', (e) => { if (holding) e.preventDefault(); });
 for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => show(b.dataset.tab));
-for (const b of document.querySelectorAll('[data-key]')) b.addEventListener('click', () => key(b.dataset.key));
+// The D-pad and the face buttons answer as they go down (pad.js). The keyboard only clicks them.
+for (const c of document.querySelectorAll('.mk-view .dpad, .mk-view .faces'))
+  birdPad(c, (name, down) => { if (down) key(name); }, (name) => ['up', 'down', 'left', 'right'].includes(name));
+for (const b of document.querySelectorAll('[data-key]')) b.addEventListener('click', (e) => { if (!e.detail || b.closest('.more-keys')) key(b.dataset.key); });
 for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => { pressed = b.dataset.go ? b.dataset.go.split(',') : []; build(); });
 const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', Backspace: 'b', x: 'x', y: 'y' };
 $('screen').addEventListener('keydown', (e) => { if (KEYS[e.key]) { e.preventDefault(); key(KEYS[e.key]); } });
@@ -475,8 +478,8 @@ $('add').addEventListener('click', () => {
   changed();
 });
 for (const b of document.querySelectorAll('[data-add-knob]')) b.addEventListener('click', () => {
-  const color = b.dataset.addKnob === 'color', id = `${color ? 'colour' : 'number'}${project.knobs.length + 1}`;
-  project.knobs.push(color ? { id, kind: 'color', label: 'A colour', value: '#e0563f' } : { id, kind: 'int', label: 'A number', value: 100, min: 0, max: 720 });
+  const color = b.dataset.addKnob === 'color', id = `${color ? 'color' : 'number'}${project.knobs.length + 1}`;
+  project.knobs.push(color ? { id, kind: 'color', label: 'A color', value: '#e0563f' } : { id, kind: 'int', label: 'A number', value: 100, min: 0, max: 720 });
   changed();
 });
 $('add-value').addEventListener('click', () => { project.values.push({ id: `value${project.values.length + 1}`, formula: '0', glide: '' }); changed(); });

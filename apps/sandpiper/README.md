@@ -25,8 +25,8 @@ pictures for the photos about 0.9 MB.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 2.4 million |
-| Everything up to the first picture at rest, the background painted once | about 17 million |
+| A frame composed, on average over the look's frames | 2.1 million |
+| Everything up to the first picture at rest, the background painted once | about 14 million |
 | The early-start program, packed | 216 KB |
 
 **Never measured on a handheld.**
