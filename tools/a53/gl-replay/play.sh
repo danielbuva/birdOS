@@ -1,5 +1,5 @@
 #!/bin/bash
-# On B or C, detached: (setsid bash /run/bird-lab/games23/play.sh MT N64 "Mario Tennis" >/run/bird-lab/games23/play-MT.log 2>&1 </dev/null &). In memory only but for the recording and the results; takes every mount back at the end.
+# On B or C, detached: (setsid bash /run/bird-lab/games23/play.sh XY N64 "Part of the file name" >/run/bird-lab/games23/play-XY.log 2>&1 </dev/null &). In memory only but for the recording and the results; takes every mount back at the end.
 # LABEL SYSTEM NAME [PICTURES]: records the graphics calls of that game's start once (2500 pictures), then plays them through the installed driver and the one in new/: every picture has to be the same.
 # The recording holds parts of the game: it stays on the unit and is deleted at the end, KEEP=1 keeps it. The last RESULT line says PASSED, DIFFERENT or INCOMPLETE.
 [ $# -ge 3 ] || { echo 'play.sh LABEL SYSTEM NAME [PICTURES]'; exit 2; }; T=$1 PICTURES=${4:-2500}; H=/run/bird-lab/games23; cd $H || exit 1; mounts= keeper=
