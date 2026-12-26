@@ -136,7 +136,9 @@ before it settles the selectors. `step.c` and `lock.c` still answer as described
 Two more came out when the new description was run:
 
 - **After going back to an older build the spare names that same build,** and after keeping a new one there is none. The updater writes the spare only before it takes a new build in. So a build that somebody
-  went back to has no rescue, and with 01 restarts for ever (`limit, the spare is rewritten`). The updater can write the build that runs now before it goes back.
+  went back to has no rescue, and with 01 restarts for ever (`limit, the spare is rewritten`). **Wanted:** only the
+  build that runs, and only if `extlinux.conf` names it, else none. It has to be written before a new build is put in place and before going back. Inside `promote()` the new build runs already, so the spare would go
+  just when it is needed (`spare, wanted` and `spare, wanted, but in promote`). After keeping a build there is no other one, so no spare.
 - **The third failure in a row may be U-Boot's own last try,** which has no watchdog: a hang stays dark and a failed read blinks. Every switch-on after that tries again (`limit, the last try fails`). The other tests leave this out.
 
 ### Against the map of `43ded73e`

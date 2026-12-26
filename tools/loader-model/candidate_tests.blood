@@ -82,6 +82,42 @@ test "limit, the last try fails" { split("the last try fails", .{ last_try_fails
 test "limit, the last try fails, switched off and on" { split("the last try fails, switched off and on", .{ last_try_fails: true, person_helps: true }, false) }
 test "limit, the spare is rewritten" { split("the spare is rewritten", .{ kept: FINE, spare_rewritten: true, damaged_restarts: true, max_cuts: 0u8 }, true) }
 
+// The rule for the spare that the updater is to follow. OLD to NEW and back, then OLD breaks: who starts?
+fn back_and_broken(m: Split) -> u8 {
+    let s = initial(FINE, FINE, NO_START)
+    for i: u8 in 0u8..3u8 { s = updates(m, s) }
+    s = goes_on(m, s)
+    for i: u8 in 0u8..60u8 { if s.at != X_RUNS { s = goes_on(m, s) } }
+    if s.at != X_RUNS || s.build != B_NEW || s.main != B_NEW { return B_NONE }
+    s = goes_on(m, goes_on(m, goes_back(m, s)))
+    s.old = DAMAGED_RESTARTS
+    for i: u8 in 0u8..120u8 { if s.at != X_RUNS { s = goes_on(m, s) } }
+    if s.at == X_RUNS { s.build } else { B_NONE }
+}
+// The same without going back: NEW breaks after it was taken.
+fn taken_and_broken(m: Split) -> u8 {
+    let s = initial(FINE, FINE, NO_START)
+    for i: u8 in 0u8..3u8 { s = updates(m, s) }
+    s = goes_on(m, s)
+    for i: u8 in 0u8..60u8 { if s.at != X_RUNS { s = goes_on(m, s) } }
+    s.new = DAMAGED_RESTARTS
+    s = goes_on(m, s)
+    for i: u8 in 0u8..120u8 { if s.at != X_RUNS { s = goes_on(m, s) } }
+    if s.at == X_RUNS && s.main == B_NEW { s.build } else { B_NONE }
+}
+test "spare, today" {
+    let m: Split = .{ spare_rewritten: true }
+    assert back_and_broken(m) == B_NONE && taken_and_broken(m) == B_OLD
+}
+test "spare, wanted" {
+    let m: Split = .{ spare_ahead: true }
+    assert back_and_broken(m) == B_NEW && taken_and_broken(m) == B_OLD
+}
+test "spare, wanted, but in promote" {
+    let m: Split = .{ spare_ahead: true, spare_in_promote: true }
+    assert back_and_broken(m) == B_NEW && taken_and_broken(m) == B_NONE
+}
+
 // Controls. Check specific intermediate results, including the byte saved before c(1).
 test "control five intact marks after consecutive stalls" {
     let m: Split = .{ read_crashes: 4u8 }
