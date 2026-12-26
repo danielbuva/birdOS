@@ -215,7 +215,9 @@ fi
 # control-gen only supplied a link to this same database and the command
 # below. The mapper and SDL still discover and handle external controllers.
 export SDL_GAMECONTROLLERCONFIG_FILE=/usr/config/SDL-GameControllerDB/gamecontrollerdb.txt
-/usr/bin/gptokeyb -sudokill drastic -c drastic.gptk &
+# On Select + Start it would also end DraStic, by force and at once, before its save.
+# birdOS does that itself and asks first. Without a path it finds no pidof.
+PATH=/none /usr/bin/gptokeyb -sudokill drastic -c drastic.gptk &
 mapper=$!
 # On SIGTERM it releases the pad, then sleeps for a second. The kernel does the
 # same release when it is killed.

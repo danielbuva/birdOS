@@ -365,6 +365,48 @@ Starting the launcher before the game has gone could hide at most the roughly
 10 ms before its own 3. It needs a second owner of the panel and input, so
 measure what is left first.
 
+## Who is asked
+
+Read from the sources of PortMaster's helpers and of its 1,603 start scripts, 2026-12-26. In no build yet, and not tried on a unit.
+
+**What PortMaster does.** `gptokeyb` turns the pad into keys and also ends the game on Select + Start. The older one (1,411 scripts) sends TERM to every
+process whose command line has the game's name, sleeps for 3 s without looking, and then kills what is left. `gptokeyb2` (183 scripts) sends KILL at once, so
+the game gets no chance to save. birdOS answers the same buttons itself, so a port was ended twice.
+
+**What was wrong in birdOS's own exit.** It sent TERM to every process of the port:
+
+- 1,489 scripts send the game's output through `tee`. With `tee` gone, the next line a game prints ends it, in the middle of its save if that is where it was.
+  `test-exit-chord.py` shows it with a program that prints, waits and saves: no save with the old exit, a whole one with the new.
+- About 100 scripts start a display program of their own (weston). Without it the game loses its window at the same moment.
+- The start script ended too, so what it does after the game never ran: 352 lines unmount files, and a few copy the save back to the port's folder.
+
+**Now** ([bird-ask.h](../tools/system/bird-ask.h)):
+
+1. Only the game is asked. `gptokeyb` was started with its name, so the port itself says which program that is. Without a name, or with one that fits
+   nothing, all programs are asked except shells, `tee`, `gptokeyb` and small commands. A group with only scripts is asked as a whole.
+2. The helpers can't end a game any more. They look for `pkill` on a path where there is none. PortMaster's files stay as they are, since it updates itself.
+3. The script then does its rest, as it does when one leaves by the game's own menu. A game it starts after that is asked once it is a second old.
+   What is still there two seconds after the game has gone, and writes nothing, is asked as well.
+4. Force comes after four seconds, as before, but not while the game still writes to the card (`write_bytes` in `/proc/PID/io`), up to 20 seconds.
+   Only emulators with a sign of their own had that until now.
+
+For RetroArch nothing changes: one process, one signal, one `readlink` more. DS games had the same second order to kill (`-sudokill drastic`), but the end of
+our start script removed the helper first, so it never came through in 13 exits on C. Now it can't.
+
+**Which games save when they are asked** (from their sources; TERM reaches SDL programs as a closed window):
+
+| Made with | Scripts | On TERM |
+| --- | ---: | --- |
+| GameMaker (gmloader) | 578 | Leaves its loop after the current picture. Saves are written by the game during play |
+| Godot 2 and 3 on SDL (FRT) | 152 | The game gets Godot's "quit" notice and can save |
+| Godot with its own window | 53 | Ends at once, no notice. PortMaster ends it the same way |
+| LÖVE | 102 | `love.quit()` runs, where many games save |
+| Mono with FNA or MonoGame | 47 | The game's own exit code runs |
+| Java, .NET | 18 | Their end-of-program code runs, not the game's window code |
+| Ren'Py | 9 | Asks "really quit?" on the screen, which nobody can answer: ended after four seconds. Save in the game first |
+| Box64, Box86, Wine | 28 | Passed on to the program inside, which decides |
+| Other native programs | 607 | Most are SDL and close as with a closed window |
+
 ## Needs C
 
 1. `bird-return-latency.py -n 10 --auto-exit 8` for old and new, alternating,
@@ -407,3 +449,6 @@ measure what is left first.
     build before. Then five exits each after `echo never >/sys/kernel/mm/transparent_hugepage/enabled`, and `madvise` to put it back: that
     shows what the large pages do. They must not make a single exit slower than the old range, which could happen when memory is in pieces: try it after an hour
     of play too. Resume must continue at the last picture every time.
+12. **Ports**, each left with Select + Start one second after its own save: one that prints while it saves, one with `gptokeyb2`, one with a display program of its
+    own. The save must be whole, the port's `log.txt` must go on past the request, `/proc/mounts` must be as before the start, and the exit log must not say
+    `action=kill`. Time the chord to the menu against the build before ([`run.sh port`](../tools/a53/gaming-trial/README.md)): the start script's rest is new in it.
