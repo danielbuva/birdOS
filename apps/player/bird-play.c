@@ -154,6 +154,14 @@ static void commands(void)
 
 static bool locked(void) { return !access(PLAY_LOCK, F_OK); }
 
+static bool card_takes_it(void)
+{
+    if (saves_fit())
+        return true;
+    play_say("The card took no save. It may be full. The game goes on without that.", 5000);
+    return false;
+}
+
 /* All of RetroArch's settings are RetroArch's: it goes on from this very moment. */
 static void leave(void)
 {
@@ -163,7 +171,7 @@ static void leave(void)
         play_say("Turn on automatic saving to open all settings from here.", 4000);
     else if (bird_resume != BIRD_RESUME_IDLE)       /* saves_close() would leave this moment out */
         play_say("The last automatic save must stay as it is. All settings can't be opened now.", 4000);
-    else {
+    else if (card_takes_it()) {
         setenv("BIRD_ALL_SETTINGS", "1", 1);        /* bird-menu.h opens them */
         play.leave = true;
     }
@@ -173,7 +181,7 @@ static void leave(void)
 static void go_on_there(const char *otherwise)
 {
     if (fit.resume && saves_supported() && !bird_blocked && bird_resume == BIRD_RESUME_IDLE)
-        play.leave = true;
+        play.leave = card_takes_it();
     else
         play_say(otherwise, 4000);
 }
