@@ -22,6 +22,7 @@ const listLimit = 32 * mib
 type Answers struct {
 	Folders map[string]string `json:"folders"` // unknown game folder to birdOS folder, "-" to leave it
 	Cores   map[string]bool   `json:"cores"`   // game folder: did the old system use birdOS's emulator?
+	Fresh   bool              `json:"fresh"`   // bring nothing
 }
 
 type Question struct {
@@ -155,6 +156,20 @@ func makePlan(c *Contents, card io.ReaderAt, base *baseImage, answers Answers) (
 		paths: map[string]int{}, config: map[string]string{}}
 	p.System, p.Counts = detect(c), map[string]int{}
 	readable := false
+	if answers.Fresh {
+		for _, v := range c.Volumes {
+			n, size := 0, int64(0)
+			for i := range v.Files {
+				if f := &v.Files[i]; !f.Dir && f.Path != upcaseName {
+					n, size = n+1, size+f.Size
+				}
+			}
+			if n > 0 {
+				p.Kept = append(p.Kept, Kept{Path: fmt.Sprintf("%d: %s", v.Number, allFiles(n)), Why: "You chose to start fresh", Size: size, N: n})
+			}
+		}
+		return &p.Plan, nil
+	}
 	for _, v := range c.Volumes {
 		if v.Bad != "" {
 			if v.Kind != "unknown" {
@@ -172,11 +187,7 @@ func makePlan(c *Contents, card io.ReaderAt, base *baseImage, answers Answers) (
 				}
 			}
 			if n > 0 {
-				all := "1 file"
-				if n != 1 {
-					all = fmt.Sprintf("all %d files", n)
-				}
-				p.Kept = append(p.Kept, Kept{Path: fmt.Sprintf("%d: %s", v.Number, all), Why: why, Size: size, N: n})
+				p.Kept = append(p.Kept, Kept{Path: fmt.Sprintf("%d: %s", v.Number, allFiles(n)), Why: why, Size: size, N: n})
 			}
 			continue
 		}
@@ -206,6 +217,13 @@ func makePlan(c *Contents, card io.ReaderAt, base *baseImage, answers Answers) (
 	})
 	p.needs()
 	return &p.Plan, nil
+}
+
+func allFiles(n int) string {
+	if n == 1 {
+		return "1 file"
+	}
+	return fmt.Sprintf("all %d files", n)
 }
 
 // needs lists the optional parts the files on this card are for.

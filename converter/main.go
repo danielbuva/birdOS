@@ -25,7 +25,7 @@ const usage = `birdOS converter
   bird-converter back [options] CARD BACKUP
   bird-converter compare CARD BACKUP  every file against the backup
   bird-converter verify BACKUP
-  bird-converter get [-part NAME] FOLDER   birdOS from its page
+  bird-converter get [-build LINK_OR_CODE] [-part NAME] FOLDER   birdOS from its page
 
 CARD is a card image, or on a Mac a card such as disk6. To change a real card,
 use the longer name that "look" prints for it.
@@ -79,7 +79,7 @@ func command(args []string) error {
 	set.StringVar(&job.SHA256, "sha256", "", "")
 	keep := set.String("keep", "", "")
 	report := set.String("report", "", "")
-	part := set.String("part", "", "")
+	part, build := set.String("part", "", ""), set.String("build", "p=standard", "")
 	drop := set.Bool("drop", false, "")
 	other := set.Bool("other", false, "")
 	if err := set.Parse(args[1:]); err != nil {
@@ -185,7 +185,11 @@ func command(args []string) error {
 		for _, p := range strings.Split(*part, ",") {
 			needs = append(needs, Need{Part: p})
 		}
-		name, err := getImage(o, o.parts(needs), set.Arg(0), nil)
+		b, err := o.read(*build)
+		if err != nil {
+			return err
+		}
+		name, err := getImage(o, b.with(needs), set.Arg(0), nil)
 		if err == nil {
 			fmt.Println(name)
 		}

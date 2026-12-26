@@ -19,6 +19,8 @@ the system's time-zone rules and audio library under it.
 - **It rings in a game, in the menu and with the lid closed.** The game goes on and shows one line. A volume key stops it, and
   for an alarm volume up means nine more minutes. Opening the lid stops it too.
 - **It can't ring when the handheld is off**, and the alarm page says so. Whatever was missed is shown on the clock's page.
+- **X on the clock page leaves only the time**, in the middle of the screen. Any button brings the page back and does
+  nothing else. Alarms and timers ring as usual.
 - Eight alarms, once or on chosen days, by the city's own time, across summer time and trips.
 - A calendar: one month, today marked. Left and right move a month, up and down a year, Y starts the week on Monday.
   It holds no appointments.

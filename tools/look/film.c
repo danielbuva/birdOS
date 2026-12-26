@@ -60,7 +60,7 @@ static void film_read_script(void) {
         name[0] = 0;
         if (sscanf(line, "%lu %15s %63s", &wait, button, name) < 2) continue;
         film_due += wait;
-        snprintf(film_note, sizeof(film_note), "%s", button[0] == 'p' ? name : "");
+        snprintf(film_note, sizeof(film_note), "%s", button[0] == 'p' || button[0] == 'j' ? name : "");
         film_button = button[0];
         return;
     }
@@ -80,6 +80,15 @@ static void film_press(void) {
         memset(film_pad, 0, sizeof(film_pad));
         film_pad[0].type = EV_KEY, film_pad[0].code = BTN_DPAD_DOWN, film_pad[0].value = film_held;
         film_pad_count = 1, film_pad_at = 0;
+        return;
+    }
+    if (film_button == 'j') { /* "j X,Y": the left stick is there, -1800 to 1800 */
+        int x = 0, y = 0;
+        sscanf(film_note, "%d,%d", &x, &y);
+        memset(film_pad, 0, sizeof(film_pad));
+        film_pad[0].type = 3, film_pad[0].code = 0, film_pad[0].value = x;
+        film_pad[1].type = 3, film_pad[1].code = 1, film_pad[1].value = y;
+        film_pad_count = 3, film_pad_at = 0; /* the third is the report's end */
         return;
     }
     for (size_t i = 0; i < sizeof(codes) / sizeof(*codes); i++) {

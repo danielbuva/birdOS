@@ -768,14 +768,49 @@ static void kes_list(void) {
     u32 item = count ? item_on_row(selection) : 0U, kind = 0U;
     const char *value = 0, *name = count ? kes_split(item, &value, &kind) : 0;
     const char *note = selected_note();
-    if (picture) {
+    struct game_facts facts;
+    int told = view != VIEW_ADD && look_facts(&facts);
+    if (told) raise_facts(&facts);
+    if (picture && told) {
+        /* The list names the game; under the picture are its readouts. */
+        char first[32];
+        const char *line[3] = {join_facts(first, sizeof(first), facts.year, "  ", facts.players),
+                               facts.genre, facts.maker};
+        int under = y + 30 + (int)picture_height + 12;
+        kes_box(x + 10, under - 6, side - 20, 1, KES_LINE);
+        for (u32 i = 0U; i < 3U; i++) {
+            if (!line[i][0] || under + 16 > y + KES_PAGE_H) continue;
+            (void)kes_line(KES_S, x + 10, under, kes_keep(line[i], (u32)string_length(line[i])),
+                           side - 20, i ? KES_SOFT : KES_INK);
+            under += 19;
+        }
+    } else if (picture) {
         int under = y + 30 + (int)picture_height + 10;
         if (name && under + 40 < y + KES_PAGE_H)
             kes_wrap(KES_S, x + 10, under, name, side - 20,
                      (u32)((y + KES_PAGE_H - under - 6) / 20), KES_INK);
     } else {
         /* A game has nothing under its name: it may run further. */
-        if (name) kes_wrap(KES_M, x + 12, y + 34, name, side - 24, value || note ? 4U : 9U, KES_INK);
+        if (name)
+            kes_wrap(KES_M, x + 12, y + 34, name, side - 24, told ? 3U : value || note ? 4U : 9U,
+                     KES_INK);
+        if (told) {
+            /* One readout for each thing that is known. */
+            static const char *const titles[4] = {"YEAR", "PLAYERS", "TYPE", "MAKER"};
+            char count_of[4] = {facts.players[0], 0, 0, 0};
+            if (facts.players[1] >= '0' && facts.players[1] <= '9') count_of[1] = facts.players[1];
+            const char *fact[4] = {facts.year, count_of, facts.genre, facts.maker};
+            int top = y + 108;
+            for (u32 i = 0U; i < 4U; i++) {
+                if (!fact[i][0]) continue;
+                const char *kept = kes_keep(fact[i], (u32)string_length(fact[i]));
+                kes_box(x + 12, top, side - 24, 1, KES_HALO);
+                kes_word(KES_S, x + 12, top + 8, titles[i], KES_SOFT);
+                if (i < 2U) kes_word(KES_L, x + 12, top + 26, kept, KES_INK);
+                else (void)kes_line(KES_S, x + 12, top + 28, kept, side - 24, KES_INK);
+                top += 54;
+            }
+        }
         if (value) kes_wrap(KES_M, x + 12, y + 140, value, side - 24, 2U, KES_LIT);
         if (note) kes_wrap(KES_S, x + 12, y + 190, note, side - 24, 3U, KES_SOFT);
         if (count > MENU_PAGE_ROWS) {
