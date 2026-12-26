@@ -1,7 +1,9 @@
 #!/bin/sh
 # tools/device/extras.sh: what it writes, what the start hook does, how it ends.
 set -eu
-x=$(cd "$(dirname "$0")/../../.." && pwd)/tools/device/extras.sh
+ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
+x=$ROOT/tools/device/extras.sh
+. "$ROOT/kernel/rocknix/tests/host_wait.sh"
 r=$(mktemp -d)
 trap 'rm -rf "$r"' EXIT
 export EXTRAS_ROOT="$r"
@@ -19,7 +21,7 @@ sh "$hook" activate & pid=$!
 sleep 1
 [ ! -e "$r/run/bird/game-menu" ] || fail 'switched on before apps were ready'
 : >"$ready"
-wait "$pid" || fail 'hook failed'
+host_wait_pid "$pid" 20 "extras activation after application readiness" || fail 'hook failed'
 [ -e "$r/run/bird/game-menu" ] && [ -e "$r/run/bird/game-switch" ] || fail 'not switched on'
 
 # Power off during the wait: TERM to the hook and its sleep ends both at once.
