@@ -549,7 +549,8 @@
     "patches": [
       "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/pcsx_rearmed-lr/patches/{aarch64,arm}/pcsx_rearmed-add_platform.patch (matching ABI)",
       "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/pcsx_rearmed-lr/patches/{aarch64,arm}/pcsx_rearmed-patch-enable-threaded-rendering.patch (recipe option-block substitution, matching ABI)",
-      "tools/system/pcsx-thread.patch"
+      "tools/system/pcsx-thread.patch",
+      "tools/system/pcsx-return.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "0530dc5772466c31900a5bb8b412b67f82a01d8cbf771e07fe25d5799c161f0a"

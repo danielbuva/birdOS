@@ -108,8 +108,10 @@ cores_prepare_source() {
             recipe_patch "$recipe/mgba-fast.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-small-save.patch" -p1 --fuzz=0
             if (( mgba_rest )); then recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0; fi ;;
-        # Code that a game replaces while the second thread still translates it.
-        pcsx_rearmed) recipe_patch "$recipe/pcsx-thread.patch" -p1 --fuzz=0 ;;
+        # Code that a game replaces while the second thread still translates it, and return addresses left out.
+        pcsx_rearmed)
+            recipe_patch "$recipe/pcsx-thread.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/pcsx-return.patch" -p1 --fuzz=0 ;;
         # Keep the copy unit and the bank of a loaded state inside their memory.
         potator) recipe_patch "$recipe/potator-bounds.patch" -p1 --fuzz=0 ;;
         pokemini|handy) recipe_patch "$recipe/$core-battery.patch" -p1 --fuzz=0 ;;

@@ -92,6 +92,7 @@ with tempfile.TemporaryDirectory() as tmp:
     core_archive("pcsx_rearmed", "pcsx_rearmed-lr", ".",
                  {"frontend/libretro_core_options.h": pcsx, "libpcsxcore/misc.c": "stage=raw\n"}, revision)
     (recipe / "pcsx-thread.patch").write_text(diff("libpcsxcore/misc.c", "stage=raw\n", "stage=thread\n"))
+    (recipe / "pcsx-return.patch").write_text(diff("libpcsxcore/misc.c", "stage=thread\n", "stage=return\n"))
 
     # Two dependent local patches after normalization.
     before = "begin\nstage=raw\nend\n"
@@ -245,7 +246,7 @@ with tempfile.TemporaryDirectory() as tmp:
     work = fresh("pcsx")
     stage_core(inputs, work, vendor, "pcsx_rearmed", recipe)
     assert (work / "frontend/libretro_core_options.h").read_text() == pcsx.replace('"disabled"', '"sync"', 1)
-    assert (work / "libpcsxcore/misc.c").read_text() == "stage=thread\n"
+    assert (work / "libpcsxcore/misc.c").read_text() == "stage=return\n"
 
     work = fresh("saturn")
     stage_core(inputs, work, vendor, "yabasanshiro", recipe)
