@@ -140,6 +140,30 @@ class Clock(unittest.TestCase):
         app.press("b")
         self.assertEqual(app.end(), 0)
 
+    def test_only_the_time(self):
+        self.soon(3)
+        app = App([str(self.build / "bin/clock")], env=self.env)
+        time.sleep(0.4)
+        # Rows of the panel that have anything but the background on them.
+        def rows():
+            pixels, back = app.pixels(), app.pixels()[:4]
+            return [y for y in range(480) if pixels[y * 2880:(y + 1) * 2880] != back * 720]
+        full = len(rows())
+        app.press("x", settle=0.3)
+        self.assertTrue(rows())
+        self.assertLessEqual(rows()[-1] - rows()[0], 13 * 9, "only the digits")
+        app.press("b", settle=0.3)              # brings the page back, doesn't leave
+        self.assertIsNone(app.process.poll())
+        self.assertEqual(len(rows()), full)
+        app.press("x")
+        self.until(self.pcm.exists, 5)          # the alarm rings over the bare clock
+        time.sleep(0.2)
+        self.assertGreater(rows()[-1] - rows()[0], 13 * 9)
+        app.press("a", settle=0.3)
+        self.assertEqual(len(rows()), full, "the whole page after ringing")
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+
     def test_timer_rings_on_screen(self):
         self.data("length\t1")
         app = App([str(self.build / "bin/clock"), "timer"], env=self.env)
