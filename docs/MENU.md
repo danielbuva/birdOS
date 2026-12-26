@@ -651,6 +651,7 @@ isn't known has no line.
   beside the list doesn't apply here.
 - **Screenshot.** If the [Scraper](SCRAPER.md#screenshots) was told to fetch them, the box and the game in play stand side
   by side and the facts go under them. The page reads each picture and the facts once.
+  If the list has pictures off, closing the page releases the picture files and their tables.
 - **Cost:** nothing until Select. Its labels are English only so far.
 
 ## Locking the menu

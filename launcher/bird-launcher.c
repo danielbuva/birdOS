@@ -6035,8 +6035,8 @@ static void leave_pictures(void);
 
 static void draw_interactive_screen(void) {
     struct launcher_palette palette;
-    LOOK(if (look_frame()) return;)
     if (pictures_installed && !view_takes_pictures()) leave_pictures();
+    LOOK(if (look_frame()) return;)
     load_launcher_palette(&palette);
     /* The surrounding backdrop is already authoritative while the launcher
      * owns the framebuffer. Repaint only the fixed opaque chrome and dynamic

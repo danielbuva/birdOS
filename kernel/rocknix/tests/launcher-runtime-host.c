@@ -4491,7 +4491,9 @@ static int run_art_table_tests(void) {
     details_draw();
     ok &= check(test_art[0].bytes == 2U * test_art[0].size,
                 "the game page reopened its picture tables");
+    pictures_mode = PICTURES_OFF;
     stop_saver();
+    ok &= check(!current_art, "a list with pictures off kept the game page's files");
     close_art();
     /* Even a notice already shown this session, or hidden in Kids,
      * means the scraper has published new files. */
