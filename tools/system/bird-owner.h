@@ -16,6 +16,7 @@
  * brought its name along. */
 #define OWNERS DATA "/Saves/.games/"
 #define SECOND_MARK "/.sd2/"
+#define AS_MARK "/.as/"
 #define OWNER_LINKS BIRD_RUN "/second-games"
 #ifndef SECOND_DISK
 #define SECOND_DISK "/sys/class/block/mmcblk1"
@@ -28,14 +29,48 @@
 #endif
 #define PIECE 4096
 
-/* SNES/.sd2/sfc/Shelf/Game.sfc is SNES/Shelf/Game.sfc wherever it lies. */
+/* SNES/.sd2/sfc/Shelf/Game.sfc is SNES/Shelf/Game.sfc wherever it lies, and
+ * so is SNES/.as/snesna/Shelf/Game.sfc. True for the second card's. */
 static bool plain_title(char *title)
 {
-    char *mark = strstr(title, SECOND_MARK), *rest;
-    if (!mark || strchr(title, '/') != mark || !(rest = strchr(mark + sizeof(SECOND_MARK) - 1, '/')))
-        return false;
-    memmove(mark, rest, strlen(rest) + 1);
-    return true;
+    const char *const marks[] = { SECOND_MARK, AS_MARK };
+    for (int i = 0; i < 2; i++) {
+        char *mark = strstr(title, marks[i]), *rest;
+        if (!mark || strchr(title, '/') != mark || !(rest = strchr(mark + strlen(marks[i]), '/')))
+            continue;
+        memmove(mark, rest, strlen(rest) + 1);
+        return !i;
+    }
+    return false;
+}
+
+/* A folder that keeps its own name on the card (keep-layout) is listed as
+ * MD/.as/megadrive/...: mount ROMS/megadrive there before anything opens it.
+ * Two system calls once a start, none for any other game. */
+static void alias_view(const char *path)
+{
+    const char *title = path + sizeof(ROMS) - 1, *mark;
+    char name[256], from[600], to[600], *end;
+    if (strncmp(path, ROMS, sizeof(ROMS) - 1) || !(mark = strstr(title, AS_MARK)) ||
+        strchr(title, '/') != mark || !access(path, F_OK))
+        return;
+    if ((size_t)snprintf(name, sizeof(name), "%s", mark + sizeof(AS_MARK) - 1) >= sizeof(name) ||
+        !(end = strchr(name, '/')))
+        return;
+    *end = 0;
+    if (!*name || *name == '.' ||
+        (size_t)snprintf(from, sizeof(from), ROMS "%s", name) >= sizeof(from) ||
+        (size_t)snprintf(to, sizeof(to), ROMS "%.*s%s%s", (int)(mark - title), title, AS_MARK, name) >= sizeof(to))
+        return;
+    /* The system's folder may not be there: each part in turn. */
+    for (char *at = to + sizeof(ROMS) - 1; (at = strchr(at, '/')); at++) {
+        *at = 0;
+        mkdir(to, 0755);
+        *at = '/';
+    }
+    mkdir(to, 0755);
+    if (mount(from, to, NULL, MS_BIND, NULL))
+        perror("Bird folder of another name");
 }
 
 /* A disc's list is the same text for many discs, so the first file it names
@@ -306,6 +341,7 @@ static int print_owner(const char *path)
     if (n < sizeof(ROMS) || n >= sizeof(g.path) || strncmp(path, ROMS, sizeof(ROMS) - 1))
         return 1;
     strcpy(g.path, path);
+    alias_view(g.path);
     n = strcspn(path + sizeof(ROMS) - 1, "/");
     for (size_t i = 0; i < sizeof(tuples) / sizeof(*tuples); i++)
         if (strlen(tuples[i].folder) == n && !strncmp(tuples[i].folder, path + sizeof(ROMS) - 1, n))

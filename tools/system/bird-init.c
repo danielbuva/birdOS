@@ -872,9 +872,23 @@ static bool detach_free_loops(void)
 }
 
 /* Detach what lies below the second card's own folder, or the folders of its
- * games (docs/SECOND_CARD.md). Those are read-only and lie below the first
- * card's, so they keep that one mounted. They are links in memory: detaching
- * them asks nothing of the second card. */
+ * games (docs/SECOND_CARD.md) and the folders shown under another name
+ * (docs/LIBRARY_INDEX.md). Those lie below the first card's, so they keep that
+ * one mounted. They are links in memory: detaching them asks nothing of the
+ * second card. */
+/* A space in a mounted folder's name is \040 in /proc/self/mounts. */
+static void unspell(char *text)
+{
+    char *to = text;
+    for (const char *at = text; *at;)
+        if (*at == '\\' && at[1] >= '0' && at[1] <= '7' && at[2] >= '0' && at[2] <= '7' && at[3] >= '0' && at[3] <= '7') {
+            *to++ = (char)((at[1] - '0') * 64 + (at[2] - '0') * 8 + at[3] - '0');
+            at += 4;
+        } else
+            *to++ = *at++;
+    *to = 0;
+}
+
 static bool detach_second_card(bool folders)
 {
     bool any = false;
@@ -884,8 +898,9 @@ static bool detach_second_card(bool folders)
         FILE *f = fopen("/proc/self/mounts", "re");
         char dev[256], where[256];
         while (f && fscanf(f, "%255s %255s %*[^\n]", dev, where) == 2) {
+            unspell(where);
             const char *name = strrchr(where, '/');
-            if (folders ? name && !strcmp(name, "/.sd2") : !strncmp(dev, SECOND_DEVICE, sizeof SECOND_DEVICE - 1))
+            if (folders ? (name && !strcmp(name, "/.sd2")) || strstr(where, "/.as/") : !strncmp(dev, SECOND_DEVICE, sizeof SECOND_DEVICE - 1))
                 again |= !umount2(where, MNT_DETACH);
         }
         if (f)
