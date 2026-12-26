@@ -1,5 +1,7 @@
 # MMC host and SD cache maintenance (verified host; proposed)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 Exact normal Linux7.0.11 prepared source (main b2ebed3, 23 vendor
 patches, existing Bird patches including sunxi deferred-WiFi transform,
 both panel hashes). Three independent upstream source

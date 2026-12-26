@@ -1,5 +1,7 @@
 # A birdOS made from your choices
 
+This page is about choosing what goes on your card: which systems and features, picked on the website.
+
 > **Read before changing the page.** The thread "Release a small birdOS alpha" owns it.
 > It is connected to the packs since 2026-12-22, with the download still off.
 >

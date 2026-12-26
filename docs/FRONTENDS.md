@@ -1,5 +1,8 @@
 # Interchangeable frontends
 
+A frontend is the menu you see and use. This page says how birdOS lets one be swapped for another, and what a theme
+has to do.
+
 The owner asked on 2026-12-23 how frontends could be made
 interchangeable, the early menu included, and whether that needs `switch_root`.
 

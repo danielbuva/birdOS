@@ -1,5 +1,7 @@
 # Composition reproducibility
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 ## Verified — cloud host, fd03a065
 
 Two clean source extractions and builds in different directories on one Linux

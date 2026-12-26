@@ -1,5 +1,7 @@
 # H700 compiler flag readback and core comparison (task 28)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Analysis / host recipe readback, dadd203.** No shipped flags changed.
 Buildroot 2025.02.20 was verified against the locked archive. Resolving
 both [AArch64](../tools/system/rg34xx_sp_defconfig) and
