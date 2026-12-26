@@ -10,8 +10,8 @@ State: in the source, **on no unit**. It runs on a computer.
 
 ## Moving
 
-On Home the D-pad walks the tiles: left and right one, up and down one row, wrapping round. From 2 to
-18 tiles they take one or two rows. On a press the chosen tile lifts, and the sticker and the name
+On Home left and right walk the tiles, wrapping round. Up to 9 tiles stand in one row; from 10 there
+are two, and up and down change row. On a press the chosen tile lifts, and the sticker and the name
 slide in, in 0.16 s. Lists work as in the plain menu. At rest nothing moves.
 
 ## Cost
