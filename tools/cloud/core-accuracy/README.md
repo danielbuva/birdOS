@@ -36,7 +36,10 @@ python3 -B tools/cloud/core-accuracy/compare.py /tmp/new-core-replay \
 External builds must use the conventional `<core>_libretro.so` names;
 the tool records binary hashes but does not infer their provenance.
 Select specific cases with repeatable `--case SYSTEM/name`. The default
-covers all nine cases below. Two fresh isolated core processes for each
+covers all nine cases below. Add `--wide` for ten additional licensed
+author diagnostics, including actual native-CGB and PCE cases; see
+[WIDE.md](WIDE.md) for their setup, input locks, current results and limits.
+Two fresh isolated core processes for each
 side and case run without BIOS or prior saves (only the explicit palette control gets a new custom palette) and with the same bounded
 frame count/options. The audio callbacks discard output.
 
