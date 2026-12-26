@@ -147,7 +147,7 @@ elif A[1] == 'button': print(json.dumps(dict(label=A[4], **button(int(A[3]), A[5
 elif A[1] == 'scene': print(json.dumps(dict(label=A[4], **scene(int(A[3]), A[5]))), file=open(A[2], 'a'), flush=True)
 elif A[1] == 'exits':
     buffer = menu_buffer()
-    for i in range(int(A[3])): print(json.dumps(dict(label=A[4], n=i, **play(5, None, buffer))), file=open(A[2], 'a'), flush=True); time.sleep(2)
+    for i in range(int(A[3])): print(json.dumps(dict(label=A[4], n=i, **play(5, A[4].rsplit(' ', 1)[0], buffer))), file=open(A[2], 'a'), flush=True); time.sleep(2)
 elif A[1] == 'port':
     buffer = menu_buffer()
     for i in range(int(A[3])): print(json.dumps(dict(label=A[4], n=i, **port(float(A[5]), buffer))), file=open(A[2], 'a'), flush=True); time.sleep(2)

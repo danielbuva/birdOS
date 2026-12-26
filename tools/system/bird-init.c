@@ -1349,7 +1349,7 @@ static void static_nodes(void)
  * the change time of /dev/input is not 0, in seconds. The kernel makes our
  * buttons in the first second, so a clock that starts at 1970 (flat clock
  * battery) leaves it at 0 and that program finds no buttons. Any other time
- * will do. Seen in BaseOS (MIT, Prashant Vaibhav), docs/BASEOS_BOOT.md. */
+ * will do. Seen in BaseOS (MIT, Prashant Vaibhav); docs/SUPERVISOR.md. */
 #ifdef INPUT_SCAN_TIME
 static void input_scan_time(const char *path)
 {

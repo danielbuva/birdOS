@@ -6,7 +6,9 @@ library on the card. Asked for by the owner on 2026-12-26.
 
 ## What a person does
 
-The person starts inside the store.
+The person starts inside the store, by the door, facing the magazine rack, the
+listening post and the table of recent games. A opens Play there; a step, a turn
+or L1 and R1 sets off into the shelves.
 
 | Where | Buttons |
 | --- | --- |
@@ -37,15 +39,30 @@ place in the store: Listen, Read, Watch and so on stay one A away.
 
 Counted on a computer, not measured on a handheld.
 
-| What | 1,000 games | 5,000 games |
+| What (AArch64, counted in an emulator) | 1,000 games | 5,000 games |
 | --- | --- | --- |
-| Building the store, once | about 10 million instructions | about 30 million |
-| A frame while walking (AArch64, in an emulator) | about 8 million | about 13 million |
+| First picture | about 0.5 million instructions | the same |
+| Building the store, once, after the card is read | about 9 million | about 29 million |
+| A frame while walking | about 8 million | about 13 million |
 
-The early menu program is 176 KB with gzip -9 (the plain menu's is 79 KB). The
-store and the box art take about 5 MB more memory than a flat look. Nothing is
-drawn while nothing moves. Pictures are read one at a time, after what is on
-screen.
+The first picture is the opening view, drawn ahead of time and kept in the
+program (`tools/pipit/door.sh` draws it for the handheld's processor, and fails if
+it would differ between a small library and a large one; the test fails if the
+kept one is old). The store is built behind it when the card is ready, and the
+live drawing is the same dot for dot. Before the card is read, a step or a turn
+shows made-up stock. With Home rearranged so that Read, Listen or Recent is
+missing, or another language, the first picture is drawn live (about 18 million
+instructions at 1,000 games).
+
+The early menu program is 213 KB with gzip -9 (36 KB of it the kept view; the
+plain menu's is 79 KB, a look with smooth letters about 170 KB). The store holds
+up to about 10 MB more memory than the plain menu. Nothing is drawn while
+nothing moves. Pictures are read one at a time, after what is on screen.
+
+`tools/pipit/kit.sh OUT` builds a program that walks the store on a handheld,
+with made-up libraries of 100, 1,000 and 5,000 games, and prints the frame
+times, the time to build and the first picture. It draws to the screen and
+changes nothing; `pipit-kit ram` draws into memory.
 
 ## Where things are
 
@@ -55,5 +72,7 @@ screen.
 | `launcher/pipit/shop3d.h` | The store, built from the library |
 | `launcher/pipit/pipit.h` | Walking, the box in the hand |
 | `launcher/pipit/read.h` | The reading view |
+| `launcher/pipit/door.generated.h`, `tools/pipit/door.sh`, `door.c` | The kept opening view |
 | `tools/pipit/tour.txt`, `clip.txt` | The test's tour and the page's clip |
 | `tools/pipit/still.sh` | Stills of stores of 100 to 20,000 games |
+| `tools/pipit/kit.sh`, `kit.c` | The handheld's measuring program |

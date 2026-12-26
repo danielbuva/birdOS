@@ -15,4 +15,4 @@ ccb93c62807c72f8  kernel/bird-boot/halves.h
 717208bad0da641e  kernel/bird-boot/start.S
 b5d39b8b18661947  tools/system/late-archive.patch
 696f770925b7c2fd  firmware/bird-uboot-flash.sh
-2566350baeff96c8  docs/LOADER_LOCK.md:The agreement
+319bf4c7c5b6d6c3  docs/LOADER_LOCK.md:The agreement

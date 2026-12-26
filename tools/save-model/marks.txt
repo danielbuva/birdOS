@@ -106,14 +106,14 @@ e7f616e712b90cbb  kernel/rocknix/stock-root/supervisor.sh:request_poweroff
 9048015f011cab5d  kernel/rocknix/stock-root/supervisor.sh:run_players
 b8118542d7340d16  tools/system/bird-players.c:uncover
 37c25e88aa32bf77  tools/system/bird-players.c:nobody
-f7a24aa2bb6d278b  tools/system/bird-players.c:in_place
-7abc33cad2bf2205  tools/system/bird-players.c:after_the_writer
+d7d73074257efe60  tools/system/bird-players.c:in_place
+9aa8c1b90ec690e1  tools/system/bird-players.c:after_the_writer
 4001a95afcf3db1f  tools/system/bird-players.c:cover
 df04d8ecd8cb806d  tools/system/bird-players.c:put_in_place
 5bd521120500f327  tools/system/bird-players.c:chosen
 786221d8d43792f6  tools/system/bird-players.c:enter
 bd48a61e26ac2caa  tools/system/bird-players.c:only_for_rescue
-76f9b452f1bd3c66  tools/system/bird-players.c:saves_waiting
+c92c9baaa9cd5b7c  tools/system/bird-players.c:saves_waiting
 84440bf4449df867  tools/system/bird-players.c:saves_finished
 866f4e5526ef4052  tools/system/bird-players.c:change_to
 65293403f4cabf00  tools/system/check-claims-psp.cpp

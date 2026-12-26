@@ -1289,6 +1289,13 @@ VK_DRIVER_FILES=/run/bird/apps/vulkan-1/lib/driver.json bash -c \
     ". '$fixture/control.txt'; get_controls; echo \"\$LD_LIBRARY_PATH\"" >"$fixture/seen"
 echo "/run/bird/apps/vulkan-1/lib:/usr/lib/compat/:$fixture/libs.aarch64" | cmp - "$fixture/seen"
 
+# PortMaster's helpers get everything but a pkill to end the game with.
+for helper in GPTOKEYB GPTOKEYB2; do
+    env -u DEVICE_INFO_VERSION bash -c ". '$fixture/control.txt'; set -- \$$helper game
+        [ \"\$1 \$2\" = 'env PATH=/none' ] && [ \"\${*: -2}\" = '-1 game' ]"
+done
+if env PATH=/none /bin/sh -c "pkill -9 'game'" 2>"$fixture/seen"; then exit 1; fi
+
 # Only prepare-ports owns installation. Even a broken local directory must
 # survive cancellation, missing preparation, and mismatched checkpoints.
 fixture=$BIRD_SOURCE_DIR/port

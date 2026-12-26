@@ -92,7 +92,7 @@ left is reading fewer bytes, in longer runs, while something else happens.
 
 ## Folders on the data partition
 
-**Found on 2026-12-24. The fix is on for the build after 20 (`folder_pages` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a), installed nowhere.**
+**Found on 2026-12-24. The fix is in build 21 and later (`folder_pages` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a).**
 [card-line](../tools/bench/card-line.c) wrote down on A what the card does in each millisecond of a start. Between the menu and
 applications (92 to 375 ms) it is busy most of the time and brings about 3.5 MB, much of it in single reads of exactly 128 KB, 6 ms each.
 Those are folders. When Linux's exFAT looks at the first name in a folder it asks for the whole cluster, up to 128 KB, and
@@ -123,7 +123,7 @@ full volumes, memory dropped in between, clusters from 512 bytes to 128 KB. In 6
 
 ## The FAT read for nothing
 
-**Found on 2026-12-24. The fix is on for the build after 20 (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a), installed nowhere.** The same recording shows
+**Found on 2026-12-24. The fix is in build 21 and later (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a).** The same recording shows
 506 KB more at 180 to 205 ms of every start, 21 ms of the card, just before the data partition opens. No program asks for them.
 When a file is attached as a loop device, Linux asks its file system for the block size, for discards. FAT answers together with its
 free space, and if nobody has counted that yet, it reads the whole table. Here the files are `bird.sqfs` and SYSTEM, attached read-only, which never discard.
@@ -186,7 +186,7 @@ and about 40 ms to a game's sound ([how](../tools/system/README.md)).
 
 ## Programs laid out by use
 
-**Development build, not on a unit yet.** A cold Game Boy start on A (build 15) takes 14.4 MB
+**In build 20 and later.** A cold Game Boy start on A (build 15) takes 14.4 MB
 of packed blocks. RetroArch is 3.5 MB of that and Panfrost 2.6 MB, because both keep the code
 of a start in small pieces between code it never runs, and one byte of a block brings all
 128 KiB. English menu words even lay in the translations: the linker folds a word into the
@@ -260,7 +260,7 @@ messages, saved places. On A the page tables of a running game tell what is miss
    and 23.0 at normal priority (n=360 each). The read takes 0.67 s after a
    restart, 0.39 s at normal priority. Not measured in the boot itself, or
    before a large game.
-   **On main, in no build: by exact list, and unpacked.** That read left the unpacking to
+   **In build 20 and later: by exact list, and unpacked.** That read left the unpacking to
    the game's start, and stopped before the driver's end. `bird-ready unpack` now reads one
    byte of every 128 KiB of the [files a first game opens](../tools/system/first-game.txt),
    which leaves them unpacked in memory (53 MB of page cache, dropped when memory is short).

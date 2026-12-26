@@ -1,5 +1,8 @@
 # Writable storage v1
 
+Besides your games and saves, birdOS keeps a small area of its own that programs can write to. This page says
+what a new card starts with there.
+
 The captured ROCKNIX filesystem supplied a configured desktop and all
 application defaults before birdOS had its own setup. Do not clone it into
 a fresh image. It contains a machine ID, password databases, a Syncthing

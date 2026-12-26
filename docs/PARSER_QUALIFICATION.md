@@ -1,5 +1,7 @@
 # Task 38 — defensive qualification inventory (analysis only)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 Reviewed main 812a93cf9ad82db94c0be06dffbcbb73529650fc. No parser audit,
 mutation/fuzz campaign, new input generation or device execution was
 performed here. This inventory cites checked-in unit/guest coverage and

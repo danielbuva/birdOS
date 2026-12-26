@@ -320,7 +320,7 @@ bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
 bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-others.h
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    "${scope_flags[@]}" -I/tmp/scope -o usr/bin/bird-scope /recipe/bird-scope.c -lsystemd
+    "${scope_flags[@]}" -I/tmp/scope -I/kit/launcher -o usr/bin/bird-scope /recipe/bird-scope.c -lsystemd
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-gain /recipe/bird-gain.c -lpulse
@@ -455,7 +455,7 @@ python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
 # systemctl and systemd-run; bird-dev replays the recorded device set and
 # runs udevd only around device events. bird-scope picks its native backend.
 # input_scan_time=1: a port with its own SDL finds the buttons although the
-# clock starts at 1970 (docs/BASEOS_BOOT.md#the-patch). Off until tried on A.
+# clock starts at 1970 (docs/SUPERVISOR.md). Off until tried on A.
 input_scan_time=0
 alone -O2 -I/contract $([ "$input_scan_time" = 0 ] || echo -DINPUT_SCAN_TIME) \
     $([[ ${BIRD_ALPHA_PARTS:-} != 1 ]] || echo -DBIRD_PARTS) \

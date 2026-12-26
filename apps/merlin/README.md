@@ -27,7 +27,8 @@ and cable over it, and writes the lines that differ.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 4.1 million |
+| A frame composed, on average over the look's frames | 3.5 million |
+| Everything up to the first picture at rest | about 18 million |
 | Fantail's moving frame, a heavy look, for scale | 6.1 million |
 
 **Never measured on a handheld.** The cable is drawn with fractions (72 short strokes), which counts

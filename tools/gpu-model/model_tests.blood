@@ -70,3 +70,9 @@ pub fn copies(kept: bool) -> Chain {
 }
 test "a copy with 0037" { chain("a copy with 0037", copies(true), false) }
 test "a copy upstream" { chain("a copy upstream", copies(false), true) }
+
+// One pixel, three draws of every kind.
+test "force early" { pixel("force early", .{}, false) }
+test "strong early for every draw without a program" { pixel("strong early for every draw without a program", .{ strong: Strong.Always }, true) }
+test "strong early for draws that always pass" { pixel("strong early for draws that always pass", .{ strong: Strong.Blind }, true) }
+test "strong early for draws that change and ask nothing" { pixel("strong early for draws that change and ask nothing", .{ strong: Strong.Idle }, false) }

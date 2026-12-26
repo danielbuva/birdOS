@@ -1,0 +1,54 @@
+panfrost: keep what other draws need when a framebuffer is invalidated
+
+glInvalidateFramebuffer says that depth, stencil or color need not be kept. The
+driver called the stencil constant at once, so the submission cleared it for
+the draws that had already asked for it. And a draw that followed without any
+change of state was never stored. The same is in Mesa 26.3.3 and in main on
+2026-12-26. First found by reading (Codex).
+---
+--- a/src/gallium/drivers/panfrost/pan_job.c
++++ b/src/gallium/drivers/panfrost/pan_job.c
+@@ -650,8 +650,9 @@
+          }
+       }
+ 
++      /* Invalidated and not drawn again: any value will do from now on. */
+       if (batch->draws & PIPE_CLEAR_STENCIL)
+-         z_rsrc->constant_stencil = false;
++         z_rsrc->constant_stencil = !(batch->resolve & PIPE_CLEAR_STENCIL);
+    }
+ 
+    struct pan_fb_info fb;
+--- a/src/gallium/drivers/panfrost/pan_resource.c
++++ b/src/gallium/drivers/panfrost/pan_resource.c
+@@ -1730,19 +1730,24 @@
+ {
+    struct panfrost_context *ctx = pan_context(pctx);
+    struct panfrost_batch *batch = panfrost_get_batch_for_fbo(ctx);
+-   struct panfrost_resource *rsrc = pan_resource(prsrc);
+ 
+-   rsrc->constant_stencil = true;
+-
+-   /* Handle the glInvalidateFramebuffer case */
+-   if (batch->key.zsbuf && batch->key.zsbuf->texture == prsrc)
++   /* Handle the glInvalidateFramebuffer case. The draws so far still need
++    * what the attachment held before the batch, so the stencil may not be
++    * called constant until the batch is submitted. Later draws have to ask
++    * for the store again, even if no state changes in between.
++    */
++   if (batch->key.zsbuf && batch->key.zsbuf->texture == prsrc) {
+       batch->resolve &= ~PIPE_CLEAR_DEPTHSTENCIL;
++      ctx->dirty |= PAN_DIRTY_ZS;
++   }
+ 
+    for (unsigned i = 0; i < batch->key.nr_cbufs; ++i) {
+       struct pipe_surface *surf = batch->key.cbufs[i];
+ 
+-      if (surf && surf->texture == prsrc)
++      if (surf && surf->texture == prsrc) {
+          batch->resolve &= ~(PIPE_CLEAR_COLOR0 << i);
++         ctx->dirty |= PAN_DIRTY_BLEND;
++      }
+    }
+ }
+ 
