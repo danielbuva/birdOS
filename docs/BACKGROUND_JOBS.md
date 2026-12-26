@@ -27,3 +27,14 @@ It holds Wi-Fi through `bird-phone online`, whose keeper leaves the group first,
 started doesn't leave it to run asleep. It keeps only the download going: music that isn't allowed behind the lid rests,
 and headphones pulled out silence what sounds, also an open app, without ending the download. The kernel lets go of both when it is killed. Under 15% and not charging it starts nothing.
 `/run/bird/jobs` has a line for each job (name, state, percent), and a `change` event on the battery tells the menu to look.
+
+## In the menu
+
+- **Settings > Applications > Downloads** is there only while that file lists a job. It opens the list, with pause and
+  cancel. The list is read when a page with the row is entered, so a row can come or go at the next visit.
+- **In the top bar** an arrow shows while something is downloading, over a bar that fills by quarters. The menu looks
+  when the runner's event comes. Looks whose bar is text, and looks without a status, show none.
+- **"Download finished"** is said when an update has arrived ([the toast](MENU.md#the-toast)), and not at all with
+  Settings > System > Notifications off.
+- **Cost:** nothing before the first picture. With the battery reading, one more open of a file in memory, which
+  isn't there until a job has run.

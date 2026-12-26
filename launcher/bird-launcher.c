@@ -770,6 +770,8 @@ static u8 home_made; /* Home was made from the card (bird-home-style.h) */
 static u32 held_press; /* 1 + the row of a tile not yet known that A was on */
 static u8 home_made_of;  /* the style Home was made in */
 static u8 home_changed; /* the start archive has yet to hear of Home's style or tiles */
+static void read_jobs_state(void); /* bird-marks.h */
+#define MENU_JOBS_LOOK() read_jobs_state()
 #include "bird-menu-tree.h"
 
 /* The page of the tree on screen (docs/MENU.md). Its rows are the nodes that

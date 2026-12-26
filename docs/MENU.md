@@ -181,8 +181,8 @@ asks `bar_battery_icon()` and `bar_battery_percent()` what to draw of it, and ca
 calls `draw_bar_smooth`, with antialiased icons in three weights, drawn ahead of time by
 [tools/mark-icons.py](../tools/mark-icons.py). A look whose text is pixels, and the plain menu, call `draw_bar_marks`.
 Every look that shows a battery has them. Avocet, Cormorant, Egret, Heron, Merlin, Oriole, Plover, Puffin, Sandpiper,
-Siskin and Toucan show no status. Looks with a clock also have a row for it. Not built: a download or music mark, and
-the order of the marks.
+Siskin and Toucan show no status. Looks with a clock also have a row for it. A download has one more mark, with no choice to hide it
+([background jobs](BACKGROUND_JOBS.md#in-the-menu)). Not built: a music mark, and the order of the marks.
 
 ## The level bar
 
