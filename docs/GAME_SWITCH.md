@@ -10,6 +10,38 @@ round, or waiting ten seconds. So does Start, but Menu + Start is also RetroArch
 [C has tried it](#on-c). Host-tested and tried in an ARM guest on 2026-12-24, in no build
 and on no unit. Asked for by the owner after a look at other systems.
 
+## A double tap
+
+Asked for by the owner on 2026-12-26. Tap **Menu** twice for a switcher that can be looked at. The first tap does what it
+always did, at once: nothing waits to see whether a second one comes. Off with the chord, by the same file.
+
+| Where | The second tap |
+| --- | --- |
+| In a game or a port | The [in-game menu](GAME_MENU.md) that just opened becomes the games played before this one: the chosen one's picture large in the middle, its neighbours small. Left and right pick, **A** goes there, **B** or Menu stays. A later tap closes the menu as before |
+| On the main menu | The [quick panel](MENU.md#the-quick-panel) becomes [Recent](RECENT_GAMES.md), games and apps, with the game left last on top. **A** opens it, **B** goes back to where you were |
+| In an app | Nothing new. Menu belongs to the app, which has its own way out that keeps unsaved work |
+| Kids' lock, RECENT LIST off, nothing else played | Nothing new: the second tap closes what the first opened |
+
+- **How soon.** 350 ms from the first tap's release in a game, 400 ms from press to press on the main menu.
+- **In a game** the menu program has the buttons once it is up and sees the second tap itself (within 300 ms). One that
+  comes before that is heard by `bird-fixed-controls`, which writes `/run/bird/menu-twice` instead of asking for a second menu.
+- **The same switch.** The list comes from `bird-scope switch-list`, with every refusal of the chord. A leaves the path in
+  `/run/bird/switch-pick` and taps Menu + Select, so the controls start `bird-scope switch`, which takes that game in place of
+  the taps. From there it is the chord's own way, and [the same rules for saves](#saves). The program that asks can't be
+  started by the menu itself, which is one of the game's programs and ends with it.
+- A game rested on for a quarter of a second begins to be read (`bird-scope switch-warm`).
+- Pictures are the [scraper's](SCRAPER.md#the-files). A game without one shows its name.
+
+| Cost | |
+| --- | --- |
+| Start-up | The launcher is about 0.2 KB larger |
+| In play | None |
+| The first tap | No file is read and no program started. In a game one look for a file that isn't there; on the menu one clock read |
+| The second tap | One program for the list, one for reading ahead, and the pictures' files. Not timed on a handheld |
+
+Tested: `test-game-menu.py`, `test-fixed-controls-c.sh`, `test-game-switch.py` and `recent-games-host.c` on a computer. The
+whole way, from two taps to the next game, has run on no handheld and in no guest.
+
 ## What others do
 
 NextUI and spruceOS both have a switcher. Both save, close the emulator and start their
@@ -99,4 +131,7 @@ always one, and the game and the hotkeys read the same in all 68 runs (host). Ow
 5. **GS5** A port to a game and back.
 6. **GS6** (passed) Menu+Select+Start still recovers, Select+Start still leaves, Menu+volume still dims. B held in play and then the chord: it still opens.
 7. **GS7** Choose Shutdown over SSH during a switch: it goes off, and both games go on where they were.
-8. **GS8** Decide with the owner whether the taps and the wording are right. Then remove the file check, so it is on for everyone.
+8. **DT1** In a Game Boy, SNES and PSP game: tap Menu twice, at your own speed and as fast as you can, twenty times. The switcher opens each time, one tap still opens the menu as fast as with 21, and a tap a second later closes it.
+9. **DT2** A in the switcher: the chosen game starts and the one left goes on where it was when opened again. Ten times, with a DS or PSP game among them. B stays, and the sound comes back cleanly.
+10. **DT3** On the main menu: twice Menu shows Recent; A, then B from there. In a kid's menu and with RECENT LIST off it only closes the panel.
+11. **GS8** Decide with the owner whether the taps and the wording are right. Then remove the file check, so it is on for everyone.

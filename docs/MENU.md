@@ -87,6 +87,8 @@ Host-tested and drawn on a computer, on no unit (M10). **Menu** opens a small bo
 screen; Menu or B closes it (2026-12-24). Code: `launcher/bird-quick.h`. It looks like the
 [menu in a game](GAME_MENU.md), so the button means one thing everywhere.
 
+A second press within 400 ms opens [Recent](RECENT_GAMES.md) in its place ([a double tap](GAME_SWITCH.md#a-double-tap), off).
+
 | Row | A does |
 | --- | --- |
 | Search | Opens [Search](#search). B there comes back to where the panel was opened |
