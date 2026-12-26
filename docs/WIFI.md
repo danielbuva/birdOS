@@ -16,7 +16,7 @@ Wi-Fi stays in the configurator's `hidden` list
 ## What a person does
 
 1. Settings > Network > Wi-Fi. The line above the list says what the handheld is on: "Connected to ...", "Connecting..."
-   or "Not connected". The screen says "Looking for networks" while the radio starts, then adds nearby networks as they
+   or "Not connected". After the scan it watches for the join for up to 90 seconds. The screen says "Looking for networks" while the radio starts, then adds nearby networks as they
    are found: the connected one first, then by signal. The highlight stays on its network while the list grows, and a
    network can be picked before the scan has ended. Networks are marked CONNECTED, SAVED or OPEN. Enterprise (802.1X),
    WEP and OWE networks are grayed out with "This one needs a sign-in birdOS can't do yet".

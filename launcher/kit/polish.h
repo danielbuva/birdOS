@@ -154,6 +154,19 @@ static __attribute__((unused)) void pl_hint(int x, int y, const char *words) {
     (void)ink_text(&ink_small, x + 80, y + 17, words, 0xf4f5f8U, w - 90);
 }
 
+/* A console's name where there is no logo for it: all capitals, everywhere. */
+static __attribute__((unused)) const char *pl_console(u32 system, char *out, u32 size) {
+    char words[96];
+    const char *name = catalog_system_name(system);
+    if (bs_named(name, "NES FAMICOM")) name = "NES";
+    else name = ink_system(name, words, sizeof(words));
+    u32 n = 0U;
+    for (; name[n] && n + 1U < size; n++)
+        out[n] = name[n] >= 'a' && name[n] <= 'z' ? (char)(name[n] - 32) : name[n];
+    out[n] = 0;
+    return out;
+}
+
 /* ---- painted countries, in pixels as large as they are drawn ---- */
 
 static u32 pl_noise(u32 *seed) {
