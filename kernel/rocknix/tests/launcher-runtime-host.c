@@ -3372,6 +3372,35 @@ static int run_choices_tests(void) {
                 "a failed save was not said");
     choices_step(BTN_SOUTH, "");
 
+    /* The GBA page weighs its two emulators, more under arqGBA. */
+    for (selection = 0U; selection < rows; selection++) {
+        const struct play_system *system = choices_name(item_on_row(selection));
+        if (system && system->cores[1] == PLAY_CORE_ARQ_GBA) break;
+    }
+    ok &= check(selection < rows, "no GBA system here");
+    if (selection < rows) {
+        choices_step(BTN_START, "");
+        ok &= check(choices_pair() && !choices.core && !choices_note(),
+                    "the GBA page does not open on mGBA");
+        setup_test_framebuffer(1U, fake_framebuffer);
+        draw_screen();
+        search_shot("choices-gba-mgba");
+        choices_step(BTN_DPAD_RIGHT, "");
+        ok &= check(choices.core == 1U, "arqGBA was not chosen");
+        ok &= dirty_framebuffer_matches_full(1U, "the lines under arqGBA differ");
+        search_shot("choices-gba-arqgba");
+        /* With the small player on, mGBA has a third row; arqGBA, which it can't run, doesn't. */
+        choices.small = 1;
+        setup_test_framebuffer(1U, fake_framebuffer);
+        draw_screen();
+        ok &= check(!choices_opens(), "arqGBA is offered how it opens");
+        choices_step(BTN_DPAD_LEFT, "");
+        ok &= check(!choices.core && choices_opens(), "the row is not there under mGBA");
+        ok &= dirty_framebuffer_matches_full(1U, "three rows on the GBA page differ");
+        search_shot("choices-gba-opens");
+        choices_step(BTN_SOUTH, "");
+    }
+
     /* A game starts from "as its system". */
     active_system = system_on_row(&catalog, row);
     view = VIEW_GAMES;

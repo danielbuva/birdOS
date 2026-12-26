@@ -1,8 +1,9 @@
 # Zoom in a game
 
-Hold Menu and press R3: the picture goes to 150%, again to 200%, again back.
-While zoomed, Menu and the D-pad move it, four presses from the middle to an
-edge. The [menu in a game](GAME_MENU.md) has a ZOOM row too. Each game starts
+Hold Menu and press R3 to zoom in (150%, 200%), L3 to zoom out. While zoomed,
+Menu and the D-pad move the picture, four presses from the middle to an edge.
+The [menu in a game](GAME_MENU.md) has a ZOOM row too: left and right go round
+the sizes, and the still game around the menu changes with each press. Each game starts
 unzoomed. For people who need larger text, and for small writing in handheld
 games on this screen. State: the patch applies and compiles against the pinned
 RetroArch (x86, KMS and GLES). In no build, on no unit. It needs the next
@@ -31,8 +32,8 @@ and a shader, keep the usual size.
 ## On a handheld
 
 - RetroArch up to build 21 reads no command while Menu is held, so there each step would come only when Menu is let go. Repaired on `main` ([why](GAME_SWITCH.md#on-c)).
-- **Z1** A Game Boy Advance and a SNES game: each level, every edge. Menu and R3
-  don't reach the game.
+- **Z1** A Game Boy Advance and a SNES game: each level, every edge. Menu with R3 or L3
+  doesn't reach the game. In the menu, the picture changes at once.
 - **Z2** Frame times on a Nintendo 64 game at 200% and off are the same.
 - **Z3** With a frame chosen, it goes while zoomed and comes back.
 - **Z4** At 200%: save a state and look at its picture, open RetroArch's menu,

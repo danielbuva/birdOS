@@ -127,8 +127,8 @@ with tempfile.TemporaryDirectory(prefix="bird-dsperate.") as tmp:
     assert out == ["open 5 31 720 480", "show 10 20 300 200", "closed", "seen 1 picked load slot 0 locked 0"], out
     assert told[0] == "game\t/storage/roms/NDS/A Game.nds" and told.count("go") == 2 and "guide" not in told
     first, second = told[1:told.index("go")], told[told.index("go") + 1:-1]
-    assert first == ["row\tsave\tSAVE STATE\t9\tk<\tTHIS PLACE IS FREE", "row\tload\tLOAD STATE\t9\tk<x\tNOTHING SAVED HERE",
-                     "row\treset\tRESTART GAME\t\t!\tWHAT ISN'T SAVED IN THE GAME IS LOST",
+    assert first == ["row\tsave\tSAVE STATE\t9\tk<\tTHIS SLOT IS EMPTY", "row\tload\tLOAD STATE\t9\tk<x\tNOTHING SAVED HERE",
+                     "row\treset\tRESTART GAME\t\t!\tUNSAVED PROGRESS WILL BE LOST",
                      "row\tsettings\tALL SETTINGS\t\t\tPICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS"], first
     assert second[:2] == ["row\tsave\tSAVE STATE\t0\tk<\tREPLACES THE ONE SAVED 2 MIN AGO",
                           "row\tload\tLOAD STATE\t0\tk<\tSAVED 2 MIN AGO"], second

@@ -216,7 +216,7 @@ class Clock(unittest.TestCase):
             time.sleep(0.3)
             self.assertNotEqual(subprocess.run(["flock", "-n", self.run_folder / "stay-on", "true"]).returncode, 0,
                                 "standby must not switch off")
-            self.assertEqual(osd.recv(200), b"ALARM %s. VOLUME DOWN STOPS, UP GIVES 9 MINUTES\n" %
+            self.assertEqual(osd.recv(200), b"ALARM %s. VOL DOWN: STOP, VOL UP: SNOOZE\n" %
                              time.strftime("%H:%M", time.gmtime()).encode())
         self.until(self.pcm.exists)
         self.key(114)

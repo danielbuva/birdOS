@@ -16,11 +16,13 @@ async function enter(code) {
   try { hand = await Handheld.meet(code.toUpperCase().replace(/[^0-9A-Z]/g, "")); }
   catch (error) { askCode(error instanceof Refused ? "That's not the code on the handheld." : "The handheld doesn't answer. Is this still open on it?"); return; }
   const fields = [], rows = [];
+  let again = false, sent = 0;
   $("say").textContent = "";
   for (const line of hand.about.split("\n")) {
     const [kind, a, b, c] = line.split("\t");
     if (kind === "title") $("title").textContent = a;
     if (kind === "error") $("say").textContent = a;
+    if (kind === "again") again = true;
     if (kind === "note") rows.push(make("p", { textContent: a }));
     if (kind === "link" && /^https?:\/\//.test(a)) rows.push(make("a", { href: a, target: "_blank", rel: "noreferrer", textContent: b || a }));
     let field;
@@ -36,7 +38,11 @@ async function enter(code) {
     try { await hand.ask("/api/answer", hand.hide(answer)); }
     catch { $("say").textContent = "The handheld doesn't answer. Is this still open on it?"; return; }
     $("say").textContent = "";
-    form.replaceChildren(make("p", { textContent: "Done. Go on with the handheld." }));
+    if (!again) { form.replaceChildren(make("p", { textContent: "Done. Go on with the handheld." })); return; }
+    for (const [, field] of fields) field.value = "";
+    if (!sent++) form.prepend(make("p", { id: "sent" }));
+    $("sent").textContent = sent === 1 ? "Sent. You can write another." : `${sent} sent. You can write another.`;
+    fields[0][1].focus();
   };
 }
 if (location.hash.length > 1) enter(location.hash.slice(1));

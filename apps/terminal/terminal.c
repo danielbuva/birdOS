@@ -526,7 +526,7 @@ static void show_list(void)
 
 static void leave(void)
 {
-    if (at_prompt() || kit_confirm("LEAVE", "A program is still running. Leaving ends it.", "LEAVE", "STAY"))
+    if (at_prompt() || kit_confirm("LEAVE", "A program is still running. If you leave, it stops.", "LEAVE", "STAY"))
         quit = true;
 }
 

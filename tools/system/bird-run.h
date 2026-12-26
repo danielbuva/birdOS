@@ -1777,7 +1777,7 @@ static int run_package(const char *id, const char *word, const char *path)
     int why = package_open(&p, id, word);
     if (why != PACKAGE_READY) {
         package_say(&p, why == PACKAGE_ABSENT ? "%s IS NOT ON THIS CARD" : why == PACKAGE_PART ?
-                    "%s NEEDS A PART OF THE SYSTEM" : "%s IS DAMAGED", why == PACKAGE_PART ?
+                    "%s NEEDS AN EXTRA PART" : "%s IS DAMAGED", why == PACKAGE_PART ?
                     "ADD IT IN SOFTWARE UPDATES." : "ADD IT AGAIN IN THE APP STORE.");
         return 1;
     }
@@ -1791,7 +1791,7 @@ static int run_package(const char *id, const char *word, const char *path)
     g.package = &p;
     snprintf(g.path, sizeof(g.path), "%s", path ? path : "");
     if (!package_folders(&p) || !named(&g, &t) || (g.signals = own_signals()) < 0) {
-        package_say(&p, "%s CAN NOT START", "THE CARD COULD NOT BE WRITTEN.");
+        package_say(&p, "%s CAN NOT START", "COULDN'T WRITE TO THE CARD.");
         return 1;
     }
     snprintf(g.log, sizeof(g.log), LOGS "/app-%s.log", p.id);
