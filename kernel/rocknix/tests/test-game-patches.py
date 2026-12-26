@@ -95,6 +95,35 @@ class Screen(unittest.TestCase):
         self.game.with_suffix(".cue").write_text(f'FILE "{track.name}" BINARY\n')
         self.assertEqual(self.run_screen("down", "down", "a", "b", "b"), expected)
 
+    def test_only_publish_changes(self):
+        app = self.work / "package"
+        app.mkdir()
+        self.env["BIRD_APP"] = str(app)
+        source = app / self.index.name
+        line = self.index.read_text()
+        source.write_text(line.replace("\tGBA\t", "\tGB\t") * 900 + line)
+        self.index.unlink()
+        status, first = self.run_screen("b")
+        self.assertEqual(status, 0)
+        self.assertEqual(self.index.read_bytes(), source.read_bytes())
+        # Keep a link to rule out another copy with the same bytes.
+        old = self.work / "old"
+        os.link(self.index, old)
+        self.assertEqual(self.run_screen("b"), (status, first))
+        self.assertTrue(old.samefile(self.index))
+        # Change one byte near the end without changing the length.
+        self.index.write_bytes(source.read_bytes()[:-2] + b"1\n")
+        self.assertEqual(self.run_screen("b"), (status, first))
+        self.assertFalse(old.samefile(self.index))
+        self.assertEqual(self.index.read_bytes(), source.read_bytes())
+        kept = self.index.read_bytes()
+        source.unlink()
+        os.mkfifo(source)
+        status, error = self.run_screen("b")
+        self.assertEqual(status, 0)
+        self.assertNotEqual(error[0], first[0])
+        self.assertEqual(self.index.read_bytes(), kept)
+
     def test_a_game_made_only_when_asked(self):
         folder = self.roms / "PSP"
         folder.mkdir()
