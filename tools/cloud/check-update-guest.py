@@ -877,7 +877,7 @@ def chain_plan(work, tree, public, *, snapshot_before=None, parts=False):
             check_parts(name)
         cases.append((name, offer, keys, status, running, expected(state)))
 
-    step("skip-v2", "A", 1, "v1", offer="v3", refusal="build skipped")
+    step("skip-v2", "A", 0, "v1", offer="v3", refusal="build skipped")
     step("install-v2", "X" if parts else "A", 10, "v2", offer="v2", operation="install")
     step("switch-back-v1", "BA", 10, "v1", operation="revert")
     step("reinstall-v2", "A", 10, "v2", offer="v2", operation="install")
