@@ -76,15 +76,16 @@ static __attribute__((noinline, minsize)) void move_strip(void) {
     quick_style_now(&s);
     for (; say[length] && length < sizeof(text) - 1U; length++) text[length] = say[length];
     text[length] = 0;
-    quick_box(12, 432, 696, 40, 10, s.lit, 0);
-    quick_box(15, 435, 690, 34, 8, s.back, 0);
-    draw_text(360 - (int)length * 6, 445, text, 2, s.text);
+    quick_box(12, 420, 696, 48, 10, s.lit, 0); /* over the help line */
+    quick_box(15, 423, 690, 42, 8, s.back, 0);
+    draw_text(360 - (int)length * 6, 437, text, 2, s.text);
     framebuffer_barrier();
 }
 
 static __attribute__((noinline, minsize)) void move_draw(void) {
     show_view();
     if (move_mode) move_strip();
+    else draw_screen(); /* the backdrop where the strip was */
 }
 
 static __attribute__((noinline, minsize)) void move_pick(void) {
@@ -159,6 +160,7 @@ static __attribute__((noinline, minsize)) int move_still(void) {
         return 1;
     move_mark(0);
     move_mode = MOVE_NONE;
+    draw_screen();
     return 0;
 }
 
@@ -182,7 +184,7 @@ static __attribute__((noinline, minsize)) void move_input(const struct input_eve
             menu_page = page;
             selection = at;
             move_mode = MOVE_NONE;
-            show_view();
+            draw_screen();
             return;
         }
         if (move_mode == MOVE_HOLDING) {
