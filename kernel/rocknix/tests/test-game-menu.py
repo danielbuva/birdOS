@@ -352,7 +352,7 @@ class Menu(unittest.TestCase):
     CHORD = [(316, 1), (314, 1), (314, 0), (316, 0)]  # Menu held, Select tapped
 
     def switcher(self, host):
-        self.box(host, 680)
+        self.box(host, 720)
 
     def test_a_second_tap_is_the_switcher(self):
         host = self.ready()
@@ -362,7 +362,7 @@ class Menu(unittest.TestCase):
         self.assertEqual(host.asked(), ["switch-list "])
         time.sleep(0.4)                         # resting on a game reads it ahead
         self.assertEqual(host.asked()[1:], [f"switch-warm {host.folder}/roms/GB/{self.GAMES[0]}.gb"])
-        host.press("right", "right", "right", "left", "a")   # round, and one back
+        host.press("right", "right", "right", "a")           # the third one only gives
         self.assertEqual(host.hear(), [])
         self.assertEqual(host.picked(), f"{host.folder}/roms/GB/MOON GARDEN.gb")
         self.assertEqual(host.injected(), self.CHORD)
@@ -409,7 +409,7 @@ class Menu(unittest.TestCase):
         host.end()
 
     def test_the_word_of_the_button_program(self):
-        for age, width in ((0, 680), (60, 440), (-60, 440)):
+        for age, width in ((0, 720), (60, 440), (-60, 440)):
             host = Host(PROGRAMS[self.guide])
             host.switch(*self.GAMES)
             word = host.folder / "menu-twice"
@@ -437,6 +437,10 @@ class Menu(unittest.TestCase):
         host.press("right", "right")            # MOON GARDEN has none: its name on a tile
         time.sleep(0.2)
         self.assertNotEqual(colour(W // 2 - 130, H // 2 - 60), (206, 40, 41))
+        time.sleep(0.5)
+        still = host.pixels()
+        time.sleep(0.2)                         # settled, so nothing is drawn again
+        self.assertEqual(host.pixels(), still)
         host.press("b")
         host.end()
 
