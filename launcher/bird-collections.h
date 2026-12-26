@@ -107,8 +107,8 @@ static __attribute__((noinline, minsize)) u32 find_collection(const char *name) 
     return i;
 }
 
-/* Calls line() for each line of a file that is an address. Returns 0, or an
- * error; a callback that fails ends the walk. */
+/* A reader can return 1 when it has its answer. An edit must copy the
+ * entire file, including lines beyond the menu's display limit. */
 static __attribute__((noinline, minsize)) long walk_addresses(
     const char *path, int (*line_of)(char *, u32, void *), void *context) {
     char chunk[512], line[CATALOG_PATH_MAX_BYTES + 2U];
@@ -128,14 +128,17 @@ static __attribute__((noinline, minsize)) long walk_addresses(
                 continue;
             }
             if (length && line[length - 1U] == '\r') length--;
-            if (!overflow && length && length <= CATALOG_PATH_MAX_BYTES &&
-                line_of(line, length, context) < 0)
-                goto fail;
+            if (!overflow && length && length <= CATALOG_PATH_MAX_BYTES) {
+                int result = line_of(line, length, context);
+                if (result < 0) goto fail;
+                if (result > 0) goto done;
+            }
             length = 0U;
             overflow = 0;
         }
         if (!n) break;
     }
+done:
     sys_close((int)fd);
     return 0;
 fail:
@@ -146,9 +149,7 @@ fail:
 static int take_open_line(char *line, u32 length, void *context) {
     u32 item;
     (void)context;
-    if (open_count == COLLECTION_ROWS_MAX ||
-        !item_line_well_formed(line, length))
-        return 0;
+    if (!item_line_well_formed(line, length)) return 0;
     item = find_item(line, length);
     if (item == ITEM_NONE ||
         (item >= ITEM_NODE && item < ITEM_SYSTEM &&
@@ -157,7 +158,7 @@ static int take_open_line(char *line, u32 length, void *context) {
     for (u32 i = 0U; i < open_count; i++)
         if (open_items[i] == item) return 0;
     open_items[open_count++] = item;
-    return 0;
+    return open_count == COLLECTION_ROWS_MAX;
 }
 
 /* Reads the rows of the open collection. 0 if it has none. */
@@ -180,7 +181,7 @@ static int edit_line(char *line, u32 length, void *context) {
     struct address_edit *edit = context;
     if (line_is(line, length, edit->address)) {
         edit->found = 1;
-        return 0;
+        return edit->out < 0;
     }
     edit->kept++;
     if (edit->out < 0) return 0;
@@ -298,12 +299,10 @@ static int finished_read;
 static int take_finished_line(char *line, u32 length, void *context) {
     u32 item;
     (void)context;
-    if (finished_count == COLLECTION_ROWS_MAX ||
-        !item_line_well_formed(line, length))
-        return 0;
+    if (!item_line_well_formed(line, length)) return 0;
     item = find_item(line, length);
     if (item < ITEM_MEDIA) finished_items[finished_count++] = item;
-    return 0;
+    return finished_count == COLLECTION_ROWS_MAX;
 }
 
 static __attribute__((noinline, minsize)) void read_finished(void) {

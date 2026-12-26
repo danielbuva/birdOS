@@ -8207,6 +8207,49 @@ static int run_card_catalog_tests(void) {
 }
 #endif
 
+static int run_long_collection_tests(void) {
+    const u32 limit = COLLECTION_ROWS_MAX;
+    int ok = 1, ready = storage_ready;
+    if (catalog.entry_count <= limit + 32U) return 1;
+    size_t room = (limit + 32U) * (CATALOG_PATH_MAX_BYTES + 2U) + 1U;
+    char *lines = malloc(room);
+    if (!lines) abort();
+    size_t n = 0U, wanted = 0U;
+    for (u32 i = 0; i < limit + 32U; i++) {
+        n += (size_t)snprintf(lines + n, room - n, "%s\r\n", catalog_entry_path(i));
+        if (i + 1U == limit) wanted = n;
+    }
+    storage_ready = 1;
+    strcpy(open_name, "Trip");
+    reset_fake_file(FAKE_FD, lines, 0);
+    ok &= check(load_open_collection() == limit && open_items[limit - 1U] == limit - 1U &&
+                fake_payload_offset >= wanted && fake_payload_offset < wanted + 512U,
+                "the open collection read beyond its last group of rows");
+    reset_fake_file(FAKE_FD, lines, 0);
+    finished_read = 0;
+    read_finished();
+    ok &= check(finished_count == limit && is_finished(limit - 1U) && !is_finished(limit) &&
+                fake_payload_offset >= wanted && fake_payload_offset < wanted + 512U,
+                "Finished read beyond its last group of rows");
+    reset_fake_file(FAKE_FD, lines, 0);
+    ok &= check(collection_holds(open_name, catalog_entry_path(0)) && fake_payload_offset == 512U,
+                "Add to kept reading after it found a game");
+    reset_fake_file(FAKE_FD, lines, 0);
+    ok &= check(collection_holds(open_name, catalog_entry_path(limit + 31U)) && fake_payload_offset == n,
+                "Add to overlooked a game past the display limit");
+    reset_fake_file(FAKE_FD, lines, 0);
+    struct address_edit edit = {catalog_entry_path(0), FAKE_FD, 0, 0U};
+    ok &= check(walk_addresses("Trip.txt", edit_line, &edit) == 0 && edit.found &&
+                edit.kept == limit + 31U && fake_payload_offset == n,
+                "editing the first row dropped lines beyond the visible list");
+    storage_ready = ready;
+    open_name[0] = 0;
+    finished_read = finished_count = open_count = 0;
+    reset_fake_file(-ENOENT, 0, 0);
+    free(lines);
+    return ok;
+}
+
 static int run_favorite_bitmap_tests(void) {
     struct frame_resume_state frame = { 0 };
     static const u32 sizes[] = { 0U, 1U, 7U, 8U, 9U, 63U, 64U, 65U, 30000U, 65535U, 65536U };
@@ -8254,6 +8297,7 @@ int main(void) {
     int ok = 1;
 
     ok &= run_framebuffer_primitive_tests();
+    ok &= run_long_collection_tests();
     ok &= run_favorite_bitmap_tests();
     ok &= run_phase7_catalog_and_favorites_tests();
     ok &= run_fixed_input_open_tests();
