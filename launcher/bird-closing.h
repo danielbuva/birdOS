@@ -15,7 +15,6 @@ enum { CLOSING_WAITS_MS = 300, CLOSING_ALONE_MS = 1000, CLOSING_LOOK_MS = 20, CL
        CLOSING_AGAIN_MS = 2000 };
 
 static char closing_name[64];                    /* as the menu keeps names, in capitals */
-static u32 closing_game;                         /* its number in the catalog, or none */
 static u64 closing_look_ms, closing_tell_ms, closing_end_ms; /* closing_tell_ms 0: it was said */
 static u64 closing_again_ms;                     /* until then the exit buttons are the game's */
 static struct pending_launch_state closing_next; /* what opens when it is gone */
@@ -25,18 +24,17 @@ static int closing_leave;                        /* or how the menu is left then
 static __attribute__((noinline, minsize)) void closing_read(void) {
     char text[1024];
     long got = read_small_file(CLOSING_GAME, text, sizeof(text));
-    u32 at = 0U, length = 0U;
+    u32 at = 0U, length = 0U, game;
     const char *from;
-    closing_game = ~0U;
     (void)append_text(closing_name, 0U, "...");
     if (got <= 0) return;
     while (at < (u32)got && !(string_starts_with(text + at, "path=") && (!at || text[at - 1U] == '\n'))) at++;
     if (at >= (u32)got) return;
     from = text + at + 5U;
     while (from[length] && from[length] != '\n') length++;
-    closing_game = catalog_find_entry_by_path(from, length);
-    if (closing_game < catalog.entry_count) {
-        from = catalog_entry_name(closing_game);
+    game = catalog_find_entry_by_path(from, length);
+    if (game < catalog.entry_count) {
+        from = catalog_entry_name(game);
         length = string_length(from);
     } else { /* the file's name without its ending */
         for (at = length; at && from[at - 1U] != '/'; at--) {}
@@ -114,14 +112,12 @@ static __attribute__((noinline, minsize)) void closing_say(u32 stay_ms, const ch
 
 static __attribute__((noinline, minsize)) void closing_tell(void) {
     closing_tell_ms = 0U;
-    if (closing_leave == ACTION_REBOOT) closing_say(0U, menu_word[WORD_RESTARTS_NEXT], "");
-    else if (closing_leave == ACTION_SHUTDOWN) closing_say(0U, menu_word[WORD_TURNS_OFF_NEXT], "");
+    if (closing_leave == ACTION_REBOOT) closing_say(0U, menu_word[WORD_RESTARTING], "");
+    else if (closing_leave == ACTION_SHUTDOWN) closing_say(0U, menu_word[WORD_SHUTTING_DOWN], "");
     else if (closing_next.kind == PENDING_LAUNCH_NONE)
         closing_say(closing_leave == ACTION_NONE ? TOAST_STAY_MS : 0U, menu_word[WORD_CLOSING], closing_name);
     else
-        closing_say(0U, menu_word[closing_next.kind == PENDING_LAUNCH_GAME && closing_next.index == closing_game
-                                      ? WORD_OPENS_AGAIN_NEXT : WORD_OPENS_NEXT],
-                    pending_launch_name(&closing_next));
+        closing_say(0U, menu_word[WORD_OPENING], pending_launch_name(&closing_next));
 }
 
 /* Does this wait? 1: it does now, in place of what waited before, and the menu stays. A

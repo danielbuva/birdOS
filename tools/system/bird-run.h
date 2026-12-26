@@ -54,6 +54,8 @@
 #define KIOSK "/flash/bird/bird-kiosk"
 #define KIOSK_READY BIRD_RUN "/kiosk-ready"
 #define KIOSK_LOCK BIRD_RUN "/kiosk.lock"
+#define MENU_FIRST BIRD_RUN "/menu-first" /* the game in front may close behind the menu */
+#define MENU_FIRST_ASKED DATA "/Bird/dev/menu-first" /* on a card that asks for it */
 #define DISPLAY_SOCKET "/var/run/0-runtime-dir/wayland-1"
 #define DRASTIC "/usr/bin/start_drastic.sh"
 #define SYSTEM_CFG "/storage/.config/system/configs/system.cfg"
@@ -920,6 +922,12 @@ static bool kiosk_start(struct game *g)
     unlink(DISPLAY_SOCKET);
     unlink(KIOSK_READY);
     unlink(BIRD_RUN "/menu-pick");
+    /* A port or a PSP game closes behind the menu (bird-behind.h) on a card that asks for it. */
+    int first = -1;
+    if ((g->app != PORT && g->app != PSP) || access(MENU_FIRST_ASKED, F_OK))
+        unlink(MENU_FIRST);
+    else if ((first = open(MENU_FIRST, O_WRONLY | O_CREAT | O_CLOEXEC, 0600)) >= 0)
+        close(first);
     snprintf(game, sizeof(game), "BIRD_GAME=%s", g->path);
     display = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (display < 0 || bind(display, (const struct sockaddr *)&address, sizeof(address)) ||

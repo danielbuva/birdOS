@@ -288,14 +288,14 @@ replace	REPLACE
 keep	KEEP
 queued	QUEUED
 closing	CLOSING %
-opens-next	% OPENS NEXT
-opens-again-next	OPENS AGAIN NEXT
-restarts-next	RESTARTS NEXT
-turns-off-next	TURNS OFF NEXT
+opening	OPENING %
+restarting	RESTARTING
+shutting-down	SHUTTING DOWN
 update-available	UPDATE AVAILABLE
 download-finished	DOWNLOAD FINISHED
 wifi-disconnected	WI-FI DISCONNECTED
 box-art-finished	BOX ART FINISHED
+save-not-on-card	A SAVE IS NOT ON THE CARD
 on	ON
 off	OFF
 player	PLAYER
