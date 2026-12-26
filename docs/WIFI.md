@@ -159,7 +159,7 @@ a handheld: B41.
 ## Against the priorities
 
 - **Latency.** Nothing runs before the menu. With Wi-Fi switched on, the stack starts after applications are ready.
-  Switched off, leaving the screen waits for `bird-network.sh stop` (normally well under a second; measure on C).
+  Switched off, `bird-network.sh stop` runs behind the menu, so leaving the screen and starting a game wait for nothing. It gives up after about 8 s, and a start that comes meanwhile waits for it.
 - **Time to the list.** On C from RAM (2026-12-23, build 13, n=2 opens): first
   names after 1.2 s, all seven rows of the screen after 1.2 and 2.2 s. The
   fixed script alone took 11.3 s, because IWD scans only about 5 s after it

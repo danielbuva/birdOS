@@ -574,6 +574,16 @@ wifi_forget() {
 	return "$status"
 }
 
+# One stop at a time, and no start beside it: the menu leaves a stop running.
+STOP_LOCK=${FLAG%/*}/network-stop.lock
+network_turn() {
+	exec {TURN}>"$STOP_LOCK" && flock -w 10 "$TURN" ||
+		printf '%s\n' 'Bird network step=turn status=1'
+}
+network_turn_over() {
+	exec {TURN}>&-
+}
+
 wifi_want() {
 	[ -e "$WANTED" ] && return 0
 	mkdir -p "${WANTED%/*}" && : >"$WANTED" &&
@@ -840,6 +850,8 @@ case "${1:-}" in
 		fi
 		printf 'Bird network request start mode=%s uptime=' "$START_MODE"
 		cut -d ' ' -f 1 "$UPTIME_PATH"
+		network_turn
+		network_turn_over
 		# Wi-Fi left on and connected: nothing to start, nobody waits.
 		if [ "$START_MODE" = start ] && [ -e "$FLAG" ] && wifi_connected; then
 			printf 'Bird network request readiness=ready mode=start already=connected uptime='
@@ -1103,26 +1115,29 @@ case "${1:-}" in
 	stop)
 		printf 'Bird network release start uptime='
 		cut -d ' ' -f 1 "$UPTIME_PATH"
+		network_turn
 		# "stop" is "I am done with it"; "stop force" takes it down.
 		if [ "${2:-}" != force ] && [ -e "$WANTED" ] && [ -e "$FLAG" ]; then
 			wifi_release_kept
 			exit 0
 		fi
+		# One deadline for all of it, well inside the 12 s run-content.sh allows.
+		STOP_BEGAN=$SECONDS
 		network_unit_summary
 		find_wifi_device
 		NM_DISCONNECT_STATUS=0
 		if [ -n "$WIFI_DEV" ]; then
-			bounded_command 3s "$NMCLI_PROGRAM" device disconnect "$WIFI_DEV" || \
+			bounded_command 2s "$NMCLI_PROGRAM" device disconnect "$WIFI_DEV" || \
 				NM_DISCONNECT_STATUS=$?
 		fi
 		printf 'Bird network step=nmcli-device-disconnect status=%s\n' \
 			"$NM_DISCONNECT_STATUS"
 		RFKILL_BLOCK_STATUS=0
-		bounded_command 3s "$RFKILL_PROGRAM" block wifi || \
+		bounded_command 2s "$RFKILL_PROGRAM" block wifi || \
 			RFKILL_BLOCK_STATUS=$?
 		printf 'Bird network step=rfkill-block status=%s\n' "$RFKILL_BLOCK_STATUS"
 		NM_STOP_STATUS=0
-		bounded_command 3s "$SYSTEMCTL_PROGRAM" stop --no-block \
+		bounded_command 2s "$SYSTEMCTL_PROGRAM" stop --no-block \
 			NetworkManager.service iwd.service systemd-resolved.service \
 			systemd-timesyncd.service systemd-rfkill.service || \
 			NM_STOP_STATUS=$?
@@ -1135,6 +1150,7 @@ case "${1:-}" in
 				STOP_CONFIRMED=1
 				break
 			fi
+			[ "$((SECONDS - STOP_BEGAN))" -lt 7 ] || break
 			"$USLEEP_PROGRAM" 50000
 		done
 		printf 'Bird network stop confirmation units=%s radio=%s nm=%s iwd=%s resolved=%s timesync=%s rfkill=%s unit_query=%s radio_query=%s\n' \
