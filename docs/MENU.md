@@ -80,7 +80,7 @@ stays there as a plan; the app that fills it brings the real row.
   screen, so only something that runs in place of the menu may change it.
 - **A** writes the app's address and a newline to `/run/bird/bird-launch-request` and leaves with
   action 23, the same for every app. A fixed row does that too with the kind `open` and a target such as `app:store`.
-- **Recent and Favorites** hold `app:` and the address. Under Manage neither does, as for settings.
+- **Recent and Favorites** hold `app:` and the address. Under Settings neither does, as for settings.
 - **A removed app** takes its row, its Recent and Favorites entries and a page it leaves empty with it.
   The lines stay in the person's files and count again after a reinstall.
 - **A damaged list** shows no app rows at all. A line that doesn't fit is skipped alone. At most 64 rows and 8 KB.
@@ -101,7 +101,7 @@ A second press within 400 ms opens [Recent](RECENT_GAMES.md) in its place ([a do
 | Wi-Fi | The Wi-Fi screen. Only on a card with Wi-Fi |
 | Sleep | The same standby as Quit > Sleep |
 
-- **Locked:** Kiosk leaves out Wi-Fi, as it is under Manage. Kids have Search, Random game and Brightness only. Both
+- **Locked:** Kiosk leaves out Wi-Fi, as it is under Settings. Kids have Search, Random game and Brightness only. Both
   find what a kid's menu shows ([the lock](#locking-the-menu)), Random game moves to the game's row in Favorites or in
   its favorite system, and B from that Search leads home. Duckling (ages 2 to 4) shows one thing under any lock, a present: A moves to a random favorite.
 - **Volume** has no row: it has its own keys. Menu held with a volume key still changes the brightness, and the panel
@@ -109,11 +109,11 @@ A second press within 400 ms opens [Recent](RECENT_GAMES.md) in its place ([a do
 - **Before the card is there** the panel opens with the buttons. Wi-Fi waits for the card, like its own row.
 - **Every look has it** without any code of its own: the box is drawn over the look's screen, and while it is open all
   other drawing goes to a copy, which is put back when it closes (the screensaver's way).
-- **A look's own colours, letters and corners:** `#define LOOK_PANEL 1` and two functions
+- **A look's own colors, letters and corners:** `#define LOOK_PANEL 1` and two functions
   ([bird-quick-style.h](../launcher/bird-quick-style.h)). Robin, Lyrebird, Condor and Waxbill have them.
 - **A panel a look draws itself:** `#define LOOK_PANEL_DRAWS 1` and `look_panel_draw`, which returns the rectangle
   to show (`LOOK_PANEL_WHEN` names when the plain one is drawn instead). Every look has its own panel except Robin,
-  Lyrebird, Condor and Waxbill, which keep the in-game menu's shape in their own colours and letters, Plumage and
+  Lyrebird, Condor and Waxbill, which keep the in-game menu's shape in their own colors and letters, Plumage and
   the looks made with its machine, which keep the plain one (below), and Phoebe,
   which is on hold. Artbook without its art pack shows the plain one. Cockatoo has big
   cards with a picture and a word each. Only the panel's rectangle goes to the screen. A language with letters of
@@ -141,7 +141,7 @@ The keys' side (`bird-fixed-controls`) is not on `main` yet, so nothing calls th
 - **With the press.** `bird-fixed-controls` says the new level before the slow volume worker has saved it, as a datagram:
   to the game's host, else to the menu. Presses that follow each other step from the level last shown.
 - **It leaves by itself** after 1.2 s. In the menu any button takes it away at once and then does what it does.
-- **A look's colours:** its quick panel's, or `LOOK_LEVEL_COLOURS` in its `look.h` (back, edge, filled, empty, sign and
+- **A look's colors:** its quick panel's, or `LOOK_LEVEL_COLOURS` in its `look.h` (back, edge, filled, empty, sign and
   number). A look that draws its own panel and names none gets a neutral dark bar.
 - **A look's own drawing**, a knob that turns: `#define LOOK_LEVEL 1` and `look_level()`
   ([bird-quick-style.h](../launcher/bird-quick-style.h)).
@@ -181,12 +181,17 @@ system does until it is told otherwise. The words are the owner's (2026-12-26).
 | Folder | Usual core | Also offered |
 | --- | --- | --- |
 | GB, GBC | gambatte | mgba |
+| GBA | mgba | arq_gba (arqGBA: much less processor time, opens mGBA's saved positions) |
 | MD, SEGACD | genesis_plus_gx | picodrive |
 | MS | gearsystem | genesis_plus_gx, picodrive |
 | GG | gearsystem | genesis_plus_gx |
 | MAME | mame2003_plus | fbneo |
 | FBNEO, CPS1, CPS2, NEOGEO | fbneo | mame2003_plus |
 | NDS | DraStic, where a person added it | DSperate, in no build yet (DSPERATE). Both play on one save |
+
+The GBA page also says what each emulator trades, under the one shown: two short lines for mGBA (one while the small player adds OPENS) and
+four for arqGBA, which the small player cannot run, only things that were measured. It drops the note about kept saves there, and nothing
+is shown under a game's AS SYSTEM.
 
 The pairs are `other_cores()` in `run-content.sh`; `generate-launcher-emulators.py` gives them their names and holds the one for DS. A core that
 isn't on the card is not shown, and a system with one core says **Only one**.
@@ -223,11 +228,11 @@ On no unit. **Settings > Appearance > Menu background** (action 28) chooses the 
 ## Players
 
 On no unit. **Settings > Profiles** (action 27) runs `bird-players` in place of the menu: [several people on one handheld](PLAYERS.md).
-Favorites and Recent are the chosen player's. The row is not there in a locked menu, like the rest of Manage.
+Favorites and Recent are the chosen player's. The row is not there in a locked menu, like the rest of Settings.
 
 ## Game pictures
 
-Host-tested, on no unit (M4). Settings > Appearance > Pictures has four choices: beside, behind, in rows and off.
+Host-tested, on no unit (M4). Settings > Appearance > Pictures has five choices: beside, behind, in rows, off and video.
 
 **Beside** is the default. Once the highlight has rested for 120 ms on a game that has a picture,
 the list slides to the left in 180 ms and a panel opens at its right with the picture, the name and what the
@@ -256,7 +261,7 @@ For all of them:
 
 ## Sounds, screensaver and clips
 
-Four rows under **Settings > Appearance**, all off on a new card. Host-tested, on no unit (checks MS1 to MS12).
+Three rows under **Settings > Screen & sound** and **Appearance**, all off on a new card. Host-tested, on no unit (checks MS1 to MS12).
 
 | Row | Choices | File in `Bird/state` |
 | --- | --- | --- |
@@ -309,7 +314,7 @@ driver ignores it. Light is 16 ms at 63% power, Medium 22 ms and Strong 40 ms at
 motor's start-up time can only be felt (MS12).
 
 **Screensaver:** after a minute without a press, a random game's box art and name (with the scraper's pictures) at a
-new place every 10 seconds, or a small grey square without one. The first press only ends it. The screen still dims, 5 minutes after the
+new place every 10 seconds, or a small gray square without one. The first press only ends it. The screen still dims, 5 minutes after the
 last press instead of 1, and auto sleep counts from the same moment as before. A locked Kids menu shows the square only.
 
 **Clips:** when the highlight has rested a second on a game with its picture beside the list, the clip takes the
@@ -321,7 +326,7 @@ no video: it draws frames the [scraper](SCRAPER.md#clips) made earlier.
 A setting that is a choice belongs in the tree. The menu draws it like every other row, so
 it lines up, costs no start of a program, and A or left and right change it while the page
 stays open. The value stands between chevrons, `< 9 >`, on every setting whose value is known. Both are
-always there, because every setting goes round from its last value to its first. The line under the list says what the value does. The value shows first and
+always there, because every setting goes round from its last value to its first. The note under the list says what the value does, in one or two lines. The value shows first and
 the card is written after it. If that fails the old value comes back.
 
 On a card that was read and holds no game, the line under the list on Play, on Home and on Play's own rows, says
@@ -358,7 +363,7 @@ A playlist is a [collection](COLLECTIONS.md) of songs.
 first. It is never there twice. Moving through menus and changing settings don't count.
 
 **Favorites:** Y opens "Add to", where Favorites is the first row and [collections](COLLECTIONS.md) follow. It takes a game, song, book, film, album,
-system, app or page. Not on the roots, and under Manage and Quit only on the
+system, app or page. Not on the roots, and under Settings and Quit only on the
 input tester. Places come first in the order they were added, then games in library
 order. Up to 128 places, any number of games. B from something opened there leads back to it.
 
@@ -373,17 +378,17 @@ show this page like any other.
 Home holds 2 to 18 tiles. A tile is a root, a system or a game. It starts as the nine roots above.
 
 - **Add:** Y on a root, a system or a game, then **Home** on the "Add to" page. It is the last row, so
-  Y, Up, A does it. A new tile goes just before Manage.
+  Y, Up, A does it. A new tile goes just before Settings.
 - **Move or remove:** Y on a tile. The page starts with **Move earlier**, **Move later** and **Home**
   (ticked; choosing it takes the tile off).
-- **Manage and Quit always have a tile.** Without them nobody could change it back or switch off.
+- **Settings and Quit always have a tile.** Without them nobody could change it back or switch off.
 - **A root without a tile stays in reach.** Favorites and Collections are then the last rows of Play, any
-  other root the last row of Manage.
+  other root the last row of Settings.
 - **Settings > Appearance > Home tiles** still sets which root stands on each of the first nine places.
 - `Bird/state/home-tiles`: root ids separated by spaces, as
   `play listen read watch favorites tools recent manage quit`. A system or game tile is a line of its own,
   its address, a tab and the name shown, as `system:SNES<tab>SNES`. A file that is damaged in any way,
-  has fewer than 2 or more than 18 tiles, or lacks Manage or Quit is ignored whole, and the nine are used.
+  has fewer than 2 or more than 18 tiles, or lacks Settings or Quit is ignored whole, and the nine are used.
   A file is never saved past 4,094 bytes: a tile that would pass that is not added, and the menu says so.
   An older build ignores a file with a system or game tile and shows the nine; changing a tile there loses the others.
 - **A tile whose game or system is gone** keeps its name. A does nothing on it; Y takes it off.
@@ -432,7 +437,7 @@ value, written by Linux at switch-off, cleared by the menu program, never read o
 other value means the menu. Only a `-DBIRD_STRAIGHT` build reads it, and no build is one
 ([RECENT_GAMES](RECENT_GAMES.md#a-start-without-the-menu)). The home tiles above planned the same word, are in no build, and need another one if they come.
 
-A wrong value can't lose Manage or Quit: anything but nine different roots with both among them
+A wrong value can't lose Settings or Quit: anything but nine different roots with both among them
 is ignored and Home starts with the usual order. A valid but old order, from another card for example,
 shows for one start until the card's file corrects it.
 
@@ -449,7 +454,7 @@ change on the handheld would rewrite a start-up file), and reading the card befo
 **Settings > System > Language**. English is built in. Every other language is one file the card may or may not hold,
 and left and right pass over the ones it doesn't. A on the row opens the Language screen (`bird-store languages`, the
 address `languages` of an `open-app` request), where one is also downloaded or removed; a frontend can open it the same
-way and reads the choice again afterwards. The design, the file and how to add texts are in [LANGUAGES](LANGUAGES.md).
+way and reads the choice again afterward. The design, the file and how to add texts are in [LANGUAGES](LANGUAGES.md).
 
 ## A game's page
 
@@ -459,7 +464,7 @@ down) go to the games beside it, A plays it, B or Select goes back to the list, 
 isn't known has no line.
 
 - **Every look has it** without knowing about it: like the quick panel it takes the screen while the list is drawn to a copy.
-  A look gives its colours with `LOOK_PAGE`, else they are the plain ones. Magpie uses Select to find things, so there the
+  A look gives its colors with `LOOK_PAGE`, else they are the plain ones. Magpie uses Select to find things, so there the
   page is on a click of the right stick (`LOOK_PAGE_BUTTON`).
 - **Not in Kids.** With L1, L2, R1 and R2 held, Select still locks.
 - **Time played** is the [Playtime](PLAYTIME.md) app's totals and the journal since, for the person playing. Without the app
@@ -493,7 +498,7 @@ So for a child: unlocked, press Y on the games, systems or albums they may have,
 - **Other programs** that must not run while locked (a switcher, remote access) look for that file.
 - **Cost:** a cold start reads that file once, when the card is there, before anything queued can start. A return from a game reads
   nothing: the mode travels in the return record. Nothing is added before the first picture, so for the moment until the card is
-  there (about 0.3 s on A, estimate) a locked cold start still shows the usual Home. Nothing under Manage can be changed in that time.
+  there (about 0.3 s on A, estimate) a locked cold start still shows the usual Home. Nothing under Settings can be changed in that time.
 - **Inside a game** the menus are locked too: RetroArch's (its hold-button shortcuts to save, load and quit stay), the
   PSP pause menu and the DS menu button. The [game switcher](GAME_SWITCH.md) is off in Kids.
 - **Unlock code** (Settings > System > Unlock code, off by default): turning it on asks for four presses of A, B, X, Y,

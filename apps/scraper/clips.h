@@ -6,7 +6,7 @@
  *
  * No server we may use offers videos, so nothing is downloaded: a card scraped
  * by another system, or files put there by hand. About 4 MB a game, and only
- * with GAME CLIPS on in the menu. */
+ * with Pictures set to Video in the menu. */
 
 #define CLIP_MAGIC "BIRDCLP1"
 #define CLIP_WIDTH 256

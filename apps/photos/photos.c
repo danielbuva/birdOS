@@ -411,7 +411,7 @@ static void stretch(const struct picture *from, int x, int y, int w, int h, int 
 
 static const char *reason(int state)
 {
-    return state == TOO_BIG ? "TOO BIG TO OPEN" : state == UNKNOWN ? "THIS KIND CAN'T BE SHOWN" : "DAMAGED FILE";
+    return state == TOO_BIG ? "TOO BIG TO OPEN" : state == UNKNOWN ? "CAN'T SHOW THIS KIND OF FILE" : "DAMAGED FILE";
 }
 
 static void draw_cell(int at)
@@ -456,8 +456,8 @@ static void draw_grid(void)
     grid_title();
     for (int i = 0; i < ACROSS * DOWN; i++)
         draw_cell(top * ACROSS + i);
-    kit_help(album_count > 1 ? "A LOOK   L1 R1 PAGE   START ALL IN TURN   B FOLDERS" :
-                               "A LOOK   L1 R1 PAGE   START ALL IN TURN   B BACK");
+    kit_help(album_count > 1 ? "A VIEW   L1 R1 PAGE   START SLIDESHOW   B FOLDERS" :
+                               "A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK");
 }
 
 static int middle_x, middle_y;          /* of the zoomed picture, in its own 1/65536 */
@@ -517,8 +517,8 @@ static void draw_info(void)
     int w = kit_text_width(text, 2);
     kit_text(KIT_W - 10 - w, KIT_H - 44, 2, KIT_TEXT, text);
     kit_text_cut(10, KIT_H - 44, KIT_W - 40 - w, 2, KIT_TEXT, entry[chosen].name);
-    kit_hint(14, KIT_H - 20, KIT_QUIET, KIT_PANEL, level ? "A CLOSER  ARROWS MOVE  Y TURN  X HIDE THIS  B WHOLE PICTURE" :
-                                                   "A CLOSER  ARROWS NEXT  Y TURN  X HIDE THIS  B BACK");
+    kit_hint(14, KIT_H - 20, KIT_QUIET, KIT_PANEL, level ? "A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT" :
+                                                   "A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK");
 }
 
 static void draw_picture(void)
@@ -584,7 +584,7 @@ static void offer_start_picture(void)
     draw_picture();
     bool ok = keep_start_picture();
     info = was;
-    kit_message("MENU BACKGROUND", ok ? "NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND" : "IT COULD NOT BE SAVED");
+    kit_message("MENU BACKGROUND", ok ? "NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND" : "COULDN'T SAVE IT");
     draw_picture();
 }
 

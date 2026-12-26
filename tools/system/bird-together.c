@@ -392,7 +392,7 @@ static bool host(struct game *g, enum way way)
         }
         if (!WORK("HOST", "Getting the game ready...", "session", "host",
                   (char *)kind_word[g->system->kind], g->path, address)) {
-            kit_message("HOST", "The game could not be made ready. Open it once from Play.");
+            kit_message("HOST", "Couldn't get the game ready. Open it once from Play.");
             return false;
         }
         /* Bluetooth carries in order by itself; the others are asked how they are. */
@@ -452,7 +452,7 @@ static bool join(struct game *g, enum way way)
         return false;
     }
     if (!WORK("JOIN", "Starting...", "session", "join", (char *)kind_word[g->system->kind], g->path, address)) {
-        kit_message("JOIN", "The game could not be made ready. Open it once from Play.");
+        kit_message("JOIN", "Couldn't get the game ready. Open it once from Play.");
         return false;
     }
     return request(g);

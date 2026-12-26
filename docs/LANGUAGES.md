@@ -64,7 +64,7 @@ way, no handheld can download a language**; choosing and removing work from the 
 
 - **A menu row or a word of the menu:** a line in every file of [launcher/menu-text](../launcher/menu-text), or the
   generator refuses. It checks that each one fits. New Chinese, Japanese, Korean or Russian characters:
-  `python3 tools/menu-glyphs.py FONT.ttf` ([licence](../LICENSING.md)).
+  `python3 tools/menu-glyphs.py FONT.ttf` ([license](../LICENSING.md)).
 - **A screen or an app:** write English. The [app kit](../apps/kit) translates every text it is given. A format goes
   through `kit_word("%u FILES")`. Translations are lines in `launcher/screen-text/<code>.tsv`; a missing one shows
   English. Names, units and codes that are the same everywhere are listed in `launcher/screen-text/same.txt`.

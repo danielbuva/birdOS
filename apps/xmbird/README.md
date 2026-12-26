@@ -20,12 +20,12 @@ in the plain menu. The categories are the person's [Home tiles](../../docs/MENU.
 
 ## What it shows
 
-One colour for each month, darker at night, the date and the Clock app's time and zone, the
+One color for each month, darker at night, the date and the Clock app's time and zone, the
 battery, the setting's value at the right, a game's picture at the lower right. Search, "Add
 to" and a game's emulator and power have their own screens in the same look.
 
 **Not there yet:** game clips,
-pictures in rows or behind, the colours of the in-game menu (a `look` file), accented letters in
+pictures in rows or behind, the colors of the in-game menu (a `look` file), accented letters in
 Spanish and Portuguese (those words use the plain menu's letters).
 
 ## Cost
@@ -76,7 +76,7 @@ periodic wake-ups while idle: `check.py` sees the wave as such until the minute 
 
 This is the owner's decision (2026-12-24) and not legal advice. What remains:
 
-* **Look and layout.** The arrangement is recognisably Sony's menu.
+* **Look and layout.** The arrangement is recognizably Sony's menu.
 * **Patents.** [US7681128](https://patents.google.com/patent/US7681128) is listed as expired.
   [US9678625](https://patents.google.com/patent/US9678625), folder icons that preview their
   contents, is listed as active: xmbird has no such effect and should not get one. The rest of

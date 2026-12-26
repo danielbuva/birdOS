@@ -117,5 +117,5 @@ and a PSP game on request: waiting, stopping, a kill, and with `LIBCHDR` set the
 
 - **PA1** Copy a real translation beside its game, restart, wait, reload the menu: the new game is there and starts, with its own save.
 - **PA2** Ask for a patched CHD: how long it really takes, that a game started meanwhile is not slowed, that it carries
-  on afterwards and after a restart, and that the made game starts. The same with a PSP game.
+  on afterward and after a restart, and that the made game starts. The same with a PSP game.
 - **PA3** Add the Patches app, start it, then open a game's menu: PATCHES is there. Read the code on the screen with a phone.

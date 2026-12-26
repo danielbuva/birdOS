@@ -33,6 +33,9 @@ static void bird_menu_plane_close(void)
       drmIoctl(p->fd, DRM_IOCTL_MODE_DESTROY_DUMB, &(struct drm_mode_destroy_dumb){ .handle = p->handle });
    memset(p, 0, sizeof(*p));
    p->fd = -1;
+#ifdef BIRD_FRAME_H
+   bird_plane_held = false;
+#endif
 }
 
 /* Memory for the menu's picture, as a file for its program, or -1. Nothing is seen yet. */
@@ -54,6 +57,9 @@ static int bird_menu_plane_open(int fd, uint32_t crtc, int screen_w, int screen_
          bird_frame_hide();
       bird_frame_free();
    }
+#endif
+#ifdef BIRD_FRAME_H
+   bird_plane_held = true;
 #endif
    p->fd       = fd;
    p->crtc     = crtc;

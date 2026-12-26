@@ -111,7 +111,7 @@ on a zstd kernel than zstd gains. Before writing one of the three files, `place(
 (`fallocate`) and looks where they are (`FIBMAP`). If they are split, it takes all
 free clusters for a moment to see the holes, picks the first place with the fewest
 pieces, holds only the clusters before it, and asks again. Linux gives clusters out
-in order, so the file lands there. The data is written once, afterwards.
+in order, so the file lands there. The data is written once, afterward.
 
 - A split kernel never fails an update or repair, because it starts all the same.
   The updater and the rescue log report `kernel pieces: N`.
@@ -146,7 +146,7 @@ stops below 20% battery, on a loader that is not [supported](#supported-loaders)
 before the new build has run. It reports how many extents KERNEL has.
 
 Passed on a real read-only FAT volume in a Linux VM, including the clean
-volume flag afterwards, and on A, B and C (record). A build that does not start
+volume flag afterward, and on A, B and C (record). A build that does not start
 far enough for SSH still needs L2+R2 or a reader.
 
 A, B and C use a development key that the owner approved on 2026-12-21. It is for
@@ -703,7 +703,7 @@ What [offline.py](../kernel/rocknix/provision/offline.py) (install, go back, kee
 the updater and rescue tool as they are. It logs every card write of a run, then takes the
 card as a power cut after each of them would leave it, for file tables and folders after each
 512-byte sector. Each time the loader's three files, and after the start-up check the whole
-selected build on both volumes, must be there, and installing and keeping the update afterwards
+selected build on both volumes, must be there, and installing and keeping the update afterward
 must end with exactly the right files:
 
 | Run | Cut points | Lost blocks, at most | Really started, twice each |
@@ -894,6 +894,12 @@ every such cut point tried, "keep" then finished and no save was lost.
 Linux does not notice this, and the exFAT driver keeps saying "not properly unmounted" from
 one bad stop until a repair tool clears it, so that message is no sign either.
 
+**May the mark be cleared?** Nothing clears it yet. `card_map.py` alone is no ground for it: on a small volume damaged
+one place at a time it called 14 of 26 kinds of damage clean that `fsck.exfat` 1.2.2 objects to, such as checksums, names and the
+first sectors. [card_whole.py](../kernel/rocknix/provision/card_whole.py) reads by those rules too and only reads. In 27 kinds of
+damage, 60 times each with two seeds, it called nothing whole that `fsck.exfat` objects to
+([test-card-whole.py](../kernel/rocknix/tests/test-card-whole.py)). It has read no real card yet. `fsck.exfat -n` calls a volume clean that has only the mark.
+
 **Half a name.** With the full-size builds 1 of 1.2 million cut points falls inside the name of
 the new build's signature, because the entry spans two sectors. In the guest main's updater, which
 installs as build 16's does, was used on that card after 120 new saves: the build is complete and
@@ -924,7 +930,7 @@ them with the marks. It only reads, and believes a fault only if a second look a
 
 It takes 0.3 to 0.5 s on C and A, 1.4 s the first time, at idle priority and never before the
 menu. A save rewritten this way was checked on a Linux volume with the real driver, at three
-places for the missing mark, and `fsck.exfat` called the card clean afterwards.
+places for the missing mark, and `fsck.exfat` called the card clean afterward.
 What it can't do: a block that two files already share needs a person, because one of them
 has lost data. A fault made and used within one session is found only at the next start.
 

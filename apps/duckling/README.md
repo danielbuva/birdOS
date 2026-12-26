@@ -38,7 +38,7 @@ and the DS's own menus are closed by the lock only once a build carries that par
 
 Ten friends: frog, fish, turtle, snail, owl, bee, whale, hedgehog, crab and ladybird. Which one stands for a thing follows
 from its name, so a child can learn that the whale is the music. In a list of ten or fewer each has its own. A game without
-artwork is therefore as recognisable as one with it. A game with a [picture](../../docs/SCRAPER.md) shows the picture, with
+artwork is therefore as recognizable as one with it. A game with a [picture](../../docs/SCRAPER.md) shows the picture, with
 its friend in the corner. A music note, a book or a play sign marks what is not a game, and two cushions behind mark a place
 with more inside. The name is written below, small, for the grown-up.
 
@@ -57,7 +57,7 @@ The last study is about touch screens, not buttons.
 
 ## Calm
 
-Soft colours on a light ground. Nothing moves unless a button was pressed, and it stops within a fifth of a second. No
+Soft colors on a light ground. Nothing moves unless a button was pressed, and it stops within a fifth of a second. No
 flashing. The sounds are short round notes with a soft start and a small peep, all quiet, made from numbers in
 [`tools/look/sounds.py`](../../tools/look/sounds.py).
 
@@ -97,5 +97,5 @@ sh kernel/rocknix/tests/test-duckling.sh
 sh tools/look/build.sh duckling /tmp/g -DLOOK_GUEST     # then tools/frontend/check.py with plans uaa=22 uaua=11
 ```
 
-**Owed:** the start times and drawing cost on a handheld (in the themes' joint trial), a look at the colours and sounds on
+**Owed:** the start times and drawing cost on a handheld (in the themes' joint trial), a look at the colors and sounds on
 the panel and speaker, and a real child with a grown-up beside them.

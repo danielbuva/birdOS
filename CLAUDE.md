@@ -48,7 +48,7 @@ only what the task needs:
 | Treecreeper, the bonsai theme in text characters: it grows as the person plays, its cost | [treecreeper](apps/treecreeper/README.md) |
 | Hummingbird, the charm bracelet theme: charms that swing and settle, cost | [hummingbird](apps/hummingbird/README.md) |
 | Gannet, the dive into the sea: a level of the menu for every depth, sea life, its cost | [gannet](apps/gannet/README.md) |
-| Courser, the menu as a subway map: buttons, telling lines apart without colour, what a press costs | [courser](apps/courser/README.md) |
+| Courser, the menu as a subway map: buttons, telling lines apart without color, what a press costs | [courser](apps/courser/README.md) |
 | Weaver, the menu as a technical drawing of the handheld: parts, leader lines, a circle that opens, its cost | [weaver](apps/weaver/README.md) |
 | Nuthatch, the menu as a vending machine: packets drop into a tray that keeps the way back, its cost | [nuthatch](apps/nuthatch/README.md) |
 | Jay, the menu as a newspaper: a front page, pages that unfold, its cost | [jay](apps/jay/README.md) |
@@ -61,7 +61,7 @@ only what the task needs:
 | Fantail, the fan of paint swatches: how it swings, its cost | [fantail](apps/fantail/README.md) |
 | Cardinal, big cards one behind the other: how the flight moves, its cost, credit | [cardinal](apps/cardinal/README.md) |
 | Lovebird, two panels for a folding handheld, art above and little doors below: buttons, cost, credit | [lovebird](apps/lovebird/README.md) |
-| Finch, the café theme in soft colours: treats on a counter, time of day, its cost | [finch](apps/finch/README.md) |
+| Finch, the café theme in soft colors: treats on a counter, time of day, its cost | [finch](apps/finch/README.md) |
 | Crossbill, the menu as a crossword: the laid-out grid, letter squares, its cost | [crossbill](apps/crossbill/README.md) |
 | Raven, the haunted house theme: the rooms are Home, portraits, its cost | [raven](apps/raven/README.md) |
 | Bellbird, the arena scoreboard theme: lineup cards, floodlights, its cost | [bellbird](apps/bellbird/README.md) |
@@ -70,12 +70,12 @@ only what the task needs:
 | Waxbill, GamePal ported as a soft light theme: the hopping icon, cards for games without art, cost, credit | [waxbill](apps/waxbill/README.md) |
 | Cockatoo, the theme for ages 5 to 7: big cards, a bird that answers, research, cost | [Cockatoo](apps/cockatoo/README.md) |
 | Duckling, the menu for ages 2 to 4: only while locked, friends instead of names, what was found about small children | [duckling](apps/duckling/README.md) |
-| Shrike, the action anime theme: slanted slashes, the Morevna figures and their licence, its cost | [shrike](apps/shrike/README.md) |
-| Goshawk, the mecha cockpit theme: freely licensed machines, the launch screen, their licences, its cost | [goshawk](apps/goshawk/README.md) |
+| Shrike, the action anime theme: slanted slashes, the Morevna figures and their license, its cost | [shrike](apps/shrike/README.md) |
+| Goshawk, the mecha cockpit theme: freely licensed machines, the launch screen, their licenses, its cost | [goshawk](apps/goshawk/README.md) |
 | Kestrel, the film computer theme: frames that draw in, real readouts, its cost | [kestrel](apps/kestrel/README.md) |
 | Shearwater, the tilted shelf of covers: a reached cover stands upright, its cost, credit | [shearwater](apps/shearwater/README.md) |
 | Albatross, the chosen row opening into a wide banner, the list folding like an accordion, cost, credit | [albatross](apps/albatross/README.md) |
-| Lorikeet, one strong colour for each console: box art, a details page, its movement and cost | [lorikeet](apps/lorikeet/README.md) |
+| Lorikeet, one strong color for each console: box art, a details page, its movement and cost | [lorikeet](apps/lorikeet/README.md) |
 | Bowerbird, the early-1990s desktop theme: icons, windows, outlines, its cost | [bowerbird](apps/bowerbird/README.md) |
 | Swift, the sticker wall theme (ages 11 to 13): the wall, made-up covers, its cost | [swift](apps/swift/README.md) |
 | Tanager, the bright icon grid theme with widgets: buttons, how it moves, its cost, credit | [tanager](apps/tanager/README.md) |
@@ -83,7 +83,7 @@ only what the task needs:
 | birdcube, the glass cube theme: buttons, cost, live drawing against pictures, legal points | [birdcube](apps/birdcube/README.md) |
 | Dipper, the liquid border theme: tiles and panels that swell out of the screen's edge, cost | [Dipper](apps/dipper/README.md) |
 | Phoebe, the magical anime theme with licensed paintings: what moves, what the start carries, credits | [phoebe](apps/phoebe/README.md) |
-| Lyrebird, a theme the player makes their own: photo, colour, layout, favorites up front | [lyrebird](apps/lyrebird/README.md) |
+| Lyrebird, a theme the player makes their own: photo, color, layout, favorites up front | [lyrebird](apps/lyrebird/README.md) |
 | wheelbird, the click-wheel style theme: lists, split view, shelf of covers, costs, legal points | [wheelbird](apps/wheelbird/README.md) |
 | Violetear, the violet tile theme: the tiles that divide anew, its cost | [violetear](apps/violetear/README.md) |
 | Egret, the menu as a Swiss poster on e-ink: nothing moves; and the kit the other looks of that research share (`launcher/flock/kit.h`, `tools/flock`) | [egret](apps/egret/README.md) |
@@ -98,7 +98,7 @@ only what the task needs:
 | Plover, a small planet: places that turn, its cost | [plover](apps/plover/README.md) |
 | Puffin, little things on a floor of tiles: the objects, the hopping pointer, its cost | [puffin](apps/puffin/README.md) |
 | Avocet, vector lines: a ring of wire things over a grid, its cost | [avocet](apps/avocet/README.md) |
-| Screen colours and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
+| Screen colors and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
 | Zoom in a game | [ZOOM](docs/ZOOM.md) |
 | A picture of one's own behind the menu at start, and the menu's colors from it | [START_PICTURE](docs/START_PICTURE.md) |
 | The menu inside a game (Menu button), and how a frontend themes our own screens | [GAME_MENU](docs/GAME_MENU.md) |
@@ -358,7 +358,7 @@ Architecture:
   periodic wakeup.
 - Direct framebuffer and evdev ownership. Storage, application setup, audio,
   networking, controls and optional services stay outside the launcher.
-- Never add a boot-time ROM scan. The card's catalogue
+- Never add a boot-time ROM scan. The card's catalog
   ([LIBRARY_INDEX](docs/LIBRARY_INDEX.md)) is built in the background and
   replaces the embedded tables only when its identity differs.
 

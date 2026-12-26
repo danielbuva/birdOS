@@ -65,7 +65,7 @@ here.
   before the blank. What is left is that picture, the 1.5 ms and the blank.
 - **Ahead of the light** does not wait for the picture's end. The panel needs 15 ms to read a picture from top to
   bottom, and the core draws it in 1 to 6. So the frame only has to be far enough along when the light arrives,
-  and far enough ahead of it afterwards.
+  and far enough ahead of it afterward.
 
 ## What the hardware does
 
@@ -133,11 +133,11 @@ asked behaves as the pinned one. [The whole contract](../tools/a53/ahead/README.
 
 | Core | Patch | What it took |
 | --- | ---: | --- |
-| mGBA | 52 lines | It draws a line at a time already: one call a line. A second pass over the picture (colour correction, blended frames) leaves it whole |
+| mGBA | 52 lines | It draws a line at a time already: one call a line. A second pass over the picture (color correction, blended frames) leaves it whole |
 | Genesis Plus GX | 129 | The same. Borders, the television filter, the light gun's cross and two fields in one picture leave it whole |
 | Gambatte | 209 | It runs the console in pieces of about nine lines and says after each how many rows are final. Switching the screen off or on takes them back |
 | Snes9x | 255 | It draws only when a register changes. Now also every eight lines, without moving the redraws a game causes itself. A row can be half as wide as the finished picture. Only the usual 224 rows |
-| Nestopia | 434 | The same, stopping short of the blank so that no frame ends an instruction sooner. And it turned its colours into pixels at the end of a frame: that moved to each strip |
+| Nestopia | 434 | The same, stopping short of the blank so that no frame ends an instruction sooner. And it turned its colors into pixels at the end of a frame: that moved to each strip |
 
 Checked by playing every game twice with the same buttons, pinned core and changed core, and comparing a sum of every
 picture and of every frame's sound. The changed core also has every handed-over row held against its finished picture
@@ -145,7 +145,7 @@ picture and of every frame's sound. The changed core also has every handed-over 
 
 | Set | Games | Frames | Different |
 | --- | ---: | ---: | ---: |
-| Game Boy and Color: the Free Games catalogue | 76 | 182,400 | 0 |
+| Game Boy and Color: the Free Games catalog | 76 | 182,400 | 0 |
 | Mega Drive and Master System: homebrew | 62 and 65 | 190,500 | 0 |
 | NES: test programs and homebrew, strips of 1 and of 8 lines (1 more that the pinned core does not run) | 289 and 82 | 469,800 each | 0 |
 | SNES: test programs and homebrew, strips of 1 and of 8 | 164 and 14 | 168,600 each | 0 |

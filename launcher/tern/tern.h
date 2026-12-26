@@ -663,7 +663,7 @@ static u32 tern_hue(u32 node) {
         {MENU_NODE_PLAY, 0x8fd46aU},   {MENU_NODE_LISTEN, 0xf5a54aU},
         {MENU_NODE_READ, 0xe0bd5eU},   {MENU_NODE_WATCH, 0x6ab4f5U},
         {MENU_NODE_CREATE, 0xf08cbcU}, {MENU_NODE_TOOLS, 0x59d3c2U},
-        {MENU_NODE_MANAGE, 0xb69cf7U}, {MENU_NODE_QUIT, 0xa3adc2U},
+        {MENU_NODE_SETTINGS, 0xb69cf7U}, {MENU_NODE_QUIT, 0xa3adc2U},
         {MENU_NODE_FAVORITES, 0xf5d24cU},
     };
     for (u32 i = 0U; i < sizeof(hues) / sizeof(hues[0]); i++)

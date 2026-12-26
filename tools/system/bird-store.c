@@ -122,7 +122,7 @@ int main(int argc, char **argv)
         why = store_refresh();
     else if (argc == 3 && !strcmp(verb, "get"))
         why = app_load(STORE_CATALOGUE, text, sizeof(text)) <= 0 || !store_offered(text, argv[2], &offer) ?
-              "NOT IN THE CATALOGUE" : store_download(&offer);
+              "NOT IN THE CATALOG" : store_download(&offer);
     else if (argc == 3 && !strcmp(verb, "language") && !strcmp(argv[2], "refresh")) {
         const char *url = language_url();
         why = url ? language_refresh(url) : "THIS BUILD LOOKS NOWHERE";

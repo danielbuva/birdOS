@@ -55,6 +55,7 @@ echo 'page 192.168.1.7 ABCD2345 locked'
 [ -e {temporary}/answer ] || {{ cat >/dev/null; echo gone >{temporary}/left; exit 1; }}
 echo phone
 printf 'answers\\nnote\\t  Key is behind the waterfall  \\n'
+[ -e {temporary}/two ] && printf 'answers\\nnote\\tBomb the left wall\\n'
 """)
         phone.chmod(0o755)
         notes, lock = temporary / "notes", temporary / "lock"
@@ -100,6 +101,14 @@ printf 'answers\\nnote\\t  Key is behind the waterfall  \\n'
               saved.read_text() == first + "Key is behind the waterfall\n")
         check("the form asks for one line", "text\tnote\t" in (temporary / "form").read_text())
         check("the form is removed", not (temporary / "form-file").exists())
+
+        check("the form takes more than one", "again\t1" in (temporary / "form").read_text())
+        (temporary / "two").touch()
+        before = saved.read_text()
+        check("two from one scan", run("down", "a", "wait", "b") == 0 and
+              saved.read_text() == before + "Key is behind the waterfall\nBomb the left wall\n")
+        saved.write_text(before)
+        (temporary / "two").unlink()
 
         (temporary / "answer").unlink()
         check("leaving the code screen", run("down", "a", "wait", "b", "wait", "b") == 0)

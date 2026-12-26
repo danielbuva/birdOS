@@ -122,7 +122,7 @@ behaves.
 ## Order
 
 1. Gap 2 (`needs`) and gap 4 (quiet missing modules). Neither changes
-   behaviour on today's cards.
+   behavior on today's cards.
 2. W1 to W3, then B1 to B3. Each part moves back into the base with one edit.
 3. H1 and H4 (both decided), then H2 and H3.
 4. Each option leaves `offer.hidden` only after its handheld checks pass.

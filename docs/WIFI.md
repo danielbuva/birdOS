@@ -4,7 +4,7 @@ State: **Wi-Fi in the menu is installed since build 12, but builds 12 and 13 ans
 "No networks found" to the first scan.** The script read the list before the scan had ended.
 They also refused correct passwords. Both are fixed in source, not installed yet.
 With the fixed script on C from RAM (2026-12-23), the owner joined a WPA2 network
-at the first try in 6 s. Afterwards `bird-network.sh start`, as PortMaster runs
+at the first try in 6 s. Afterward `bird-network.sh start`, as PortMaster runs
 it, connected with the saved network by itself in 5.0 s, with an address, name
 lookup and HTTPS working (n=1 each). With the growing list and the new join steps, also from RAM
 on C, the owner joined at the first try in 7 s (n=1). A real join picked within
@@ -19,7 +19,7 @@ Wi-Fi stays in the configurator's `hidden` list
    starts, then adds nearby networks as they are found: the connected one
    first, then by signal. The highlight stays on its network while the list
    grows, and a network can be picked before the scan has ended. Open networks say OPEN. Enterprise (802.1X), WEP and OWE networks
-   are greyed out with "This one needs a sign-in birdOS can't do yet".
+   are grayed out with "This one needs a sign-in birdOS can't do yet".
 2. A on a network. An open one connects at once. Otherwise an on-screen
    keyboard asks for the password: three pages (lower case, upper case,
    symbols) that together hold every printable ASCII character, plus SPACE,

@@ -142,7 +142,7 @@ time or real latency.
 
 ## Low Energy controllers
 
-an 8BitDo Ultimate 2 Wireless on A, 21 December 2026, `uhid` loaded by
+an 8BitDo Ultimate 2 Wireless on A, December 21, 2026, `uhid` loaded by
 hand, stock BlueZ unless noted:
 
 - It reached the kernel as a joystick with udev's joystick properties. 17
@@ -198,7 +198,7 @@ with BlueZ patched for that fault first if the other end is not our own pad.
 - Pair a real controller from Settings > Network > Bluetooth, play, switch it off and on
   again, close and open the lid. On the screen: the pad's row turns connected
   and back without a press, B cancels a search, X twice forgets, and the menu
-  returns to its row afterwards.
+  returns to its row afterward.
 - The pad gets its input properties and mapping when it connects after the
   idle `udevd` stop.
 - Headphones: sound, volume, and back to the speaker when they leave.

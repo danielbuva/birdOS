@@ -183,7 +183,7 @@ the start file. **With our menu every byte that starts is the same as without th
   first. That is the way out of a theme that hangs.
 * **A theme the person converted** is data without a signature. The start takes it only under
   [four rules](ES_THEMES.md#a-persons-own-theme-in-the-start). Its archive is `own-theme-NUMBER`, a number made from the file and the package.
-* **A look's own digits** (layout, colour) can be in the first picture. The look keeps up to 8 digits and a newline in
+* **A look's own digits** (layout, color) can be in the first picture. The look keeps up to 8 digits and a newline in
   `Bird/state/theme-choice-ID`; `themes.py` puts them into the start as `/opt/bird/theme/choice` when the theme is chosen and when an update
   makes the start anew. When the card's digits differ later, the theme's row first asks "START WITH YOUR CHOICES IN PLAIN?", writes them
   and needs no restart. A look may offer the same from its own settings: write its id as an app's address and leave with 23 (`look_press`
@@ -229,7 +229,7 @@ All three are estimates until [A has run them](#on-a-handheld).
    early/first.xrgb        its files. The early program finds them in /opt/bird/theme
    ```
 
-   A file `look` beside them gives our own screens, the in-game menu among them, the theme's colours
+   A file `look` beside them gives our own screens, the in-game menu among them, the theme's colors
    ([its lines](GAME_MENU.md#a-frontends-own-look)). `tools/apps/app.py pack FOLDER APPS_KEY OUT BUILD_KEY` checks and signs it. The supervisor starts `bin/menu` when the early program
    wrote `NAME` and left with an action, otherwise ours. It mounts the package beside the first thing that was opened, so nothing waits for it.
 3. **Leave the card alone between storage ready and `application-contract-ready`.** The shelf read its pictures there, and
@@ -290,7 +290,7 @@ return `ms` unchanged: no periodic wake-ups.
 `look_hold_timeout(now, ms)` and `look_hold_over(now)` ([bird-look-run.h](../launcher/bird-look-run.h)).
 `look_may_animate()` is true once the card is open. Built with `-DLOOK_ANIMATE_AFTER_APPS` it waits until
 applications are ready, so that both can be measured on a handheld (2026-12-24: build both, decide
-afterwards). With `LOOK_PICTURES` the launcher reads the selected game's picture (`picture_item`, `picture_width`,
+afterward). With `LOOK_PICTURES` the launcher reads the selected game's picture (`picture_item`, `picture_width`,
 `picture_blocks`, drawn with `art_draw`). `look_read_picture(item, small, blocks, &w, &h)` reads any game's. With
 `LOOK_PICTURES 2` the launcher reads none itself, for a look that asks for each one it shows.
 
@@ -303,7 +303,7 @@ so they cost no further read. A `LOOK_PICTURES 2` look calls `look_read_about()`
 `look_about_due()`, at rest and never on a press, and its `look_poll_timeout` must let that call run, or the loop
 spins. A look that keeps what it has drawn has to draw again when the details arrive. The place has to work for a game
 without a picture, without details, and without both. The details also have a page of their own on Select
-([MENU](MENU.md#a-games-page)); a look sets its colours with `LOOK_PAGE` and, if it uses Select itself, another button
+([MENU](MENU.md#a-games-page)); a look sets its colors with `LOOK_PAGE` and, if it uses Select itself, another button
 with `LOOK_PAGE_BUTTON`.
 The clock with time zones, the smooth letters and the icons are in xmbird's files for now: copy what you need.
 
@@ -371,7 +371,7 @@ Read "usable menu" and "games ready" for each. Nobody has run them.
 | TH7 | L2+R2 with the test menu chosen | Asks, and starts ours |
 | TH8 | The test menu chosen, and the first thing opened is a quick setting | The return to the menu, against ours. It waits here until the theme's package is mounted |
 | TH9 | A converted theme on the card, chosen from its row | How long the row takes until the restart, then "usable menu" against TH1 |
-| TH10 | A look's colour changed, then its row | Asks, no restart, and the next start has the colour in its first picture |
+| TH10 | A look's color changed, then its row | Asks, no restart, and the next start has the color in its first picture |
 
 TH1, TH4 and TH5 need no installed theme and no key, only an archive. From `ARCHIVE`, the build's own
 `bird-initramfs.cpio.gz`:

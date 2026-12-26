@@ -829,7 +829,7 @@ static int screen(void)
         if (show.wifi.ready && show.server > 0 && strcmp(show.address, show.wifi.address))
             server_end(); /* the router gave us another address */
         if (show.ended == 5) {
-            if (!kit_confirm("FIVE WRONG CODES", "Somebody typed five wrong codes, so the door is shut.", "NEW CODE", "LEAVE"))
+            if (!kit_confirm("FIVE WRONG CODES", "Turned off after five wrong codes.", "NEW CODE", "LEAVE"))
                 break;
         } else if (show.ended > 0) {
             kit_message(TITLE, show.ended == 16 ? "Another program is still changing files. Try again in a moment."
@@ -867,7 +867,7 @@ static int screen(void)
         if (e.type == KIT_QUIT)
             break;
         if (e.type == KIT_PRESS && e.code == KIT_B &&
-            (!show.moving || kit_confirm("STILL SENDING", "A file is on its way. Stop it?", "STOP", "GO ON")))
+            (!show.moving || kit_confirm("STILL SENDING", "A file is still transferring. Stop it?", "STOP", "GO ON")))
             break;
     }
     server_end();

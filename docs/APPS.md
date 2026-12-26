@@ -328,9 +328,9 @@ signing key (`apps.pem`, `apps.pub`), its private half only on the Mac. `release
 
 ## The store
 
-The catalogue is one static file, `apps.tsv`, next to our releases. There is no server, account or counter.
+The catalog is one static file, `apps.tsv`, next to our releases. There is no server, account or counter.
 It only helps to find things: each package proves itself with its own signature, and an older number
-than the installed one is refused. The worst a changed catalogue can do is hide an app.
+than the installed one is refused. The worst a changed catalog can do is hide an app.
 
 Rules for the screen: free space and size before A, what is kept before removing, progress on every wait, B
 leaves every wait, nothing runs after it closes. It opens at once with what is installed, also without Wi-Fi.

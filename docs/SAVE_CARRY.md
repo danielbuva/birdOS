@@ -5,7 +5,8 @@ Code: [bird-carry.c](../tools/system/bird-carry.c), its [screen](../tools/system
 
 Each emulator keeps its own saves (`Saves/CORE_p2/TITLE/`). After a switch under **Emulator and power** ([MENU](MENU.md#emulator-and-power))
 a game looks as if it starts over. birdOS offers to bring the in-game save along where both emulators can read it, and say so
-where they can't. Saved positions never come along, and the screen says that too.
+where they can't. Saved positions don't come along, and the screen says that too. The one exception is GBA from mGBA to arqGBA,
+[below](#gba-saved-positions).
 
 ## What can be carried
 
@@ -19,6 +20,7 @@ and no handheld was part of it.
 | | | No, MBC2 | Both ways once translated: gambatte has a nibble a byte, mGBA two. Needs our mGBA fix, see below |
 | | | No, the clock | Both ways once translated. Copied as it is, gambatte freezes |
 | | | Not tried | MBC6, MBC7, HuC3, TAMA5, MMM01, camera: can't |
+| GBA | mgba, arq_gba | Yes | Copied as it is, for the sizes a cartridge has (512 B, 8, 32, 64 and 128 KB). Tried: two games (EEPROM 512 B, SRAM 32 KB), byte for byte, not through `bird-carry` |
 | MD | genesis_plus_gx, picodrive | No | genesis_plus_gx cuts FF off the end and picodrive starts from 00. Filled up with FF: both ways, 512 bytes to 64 KB, with and without a save header, ROMs over 2 MB, Sonic 3 & Knuckles |
 | | | Save chips (I2C) | Filled up: both ways for the EA, Sega and NBA Jam wiring. Can't: NBA Jam TE, NFL Quarterback Club, Big Hurt, College Slam, all Codemasters games with a chip (each core stores or finds the chip differently) |
 | MS | gearsystem, genesis_plus_gx, picodrive | No | All three pairs, all directions, 8, 16 and 32 KB, filled up with FF |
@@ -69,7 +71,24 @@ Nothing, if the old emulator has no save (all 00, all FF, or an empty Sega CD me
 Each says that saved positions stay with the emulator that made them, and names the backup cartridge if there is one. The words are in
 [LANGUAGES](LANGUAGES.md)' files for Spanish and Portuguese.
 
+- **GBA, saved positions of arqGBA only, on the way to mGBA:** SAVED POSITIONS STAY BEHIND. "Saved positions made with arqGBA don't
+  work in mGBA. They stay there, and come back when you switch back." Shown before the game first runs on mGBA whenever no other screen
+  was. arqGBA's positions are its own memory laid out as it is in the program, which mGBA can't read.
+
 B always returns to the menu and changes nothing, so the question comes again. Dates are shown and never decide.
+
+## GBA saved positions
+
+arqGBA opens mGBA's positions: our patch `arqgba-states.patch` converts one in memory as it loads. So before arqGBA first starts a game
+after a switch, bird-carry copies mGBA's numbered positions and their pictures into arqGBA's folder for that game. The originals are only
+read. A folder's `.carried` names each copy with its size and time, and only such a file, unchanged, is ever replaced by a newer one: a
+position saved in arqGBA is never touched. The one a game resumes from by itself is left alone. The copy is not converted until it is
+loaded, and loading writes nothing to the card, the in-game save included.
+
+arqGBA refuses a state with a plain message when it is from another game or another mGBA state version, was made with a GBA BIOS file,
+stopped inside a BIOS routine, or is a cartridge kind it lacks (the few with their own memory chips). What can't be exact: the two
+emulators time the machine differently, and arqGBA makes its sound at 32768 Hz. Tried on a computer with our own test programs only:
+no real game and no handheld yet.
 
 ## Safety
 
@@ -94,7 +113,7 @@ B always returns to the menu and changes nothing, so the question comes again. D
 - **Sega CD's region** is only known once the game runs, so all three `.brm` are written. On the way back the one that differs
   from two equal ones was played since, whatever its date says. Anything else is a guess:
   two with a save beside an empty, only formatted or missing one, three that all differ, or a [sync](SYNC.md) cut in the middle. Then nothing is
-  carried ("it is not clear which is the last"), and towards genesis_plus_gx it always asks. The sync has the same rule. If both emulators hold the
+  carried ("it is not clear which is the last"), and toward genesis_plus_gx it always asks. The sync has the same rule. If both emulators hold the
   same, only missing files are written and the resume point stays.
 - **Resume points for an older form of a core's states** (`_sN`) are nobody's: only the folder this build uses counts, from `content-tuples.sh`.
 - **A clock** that would lie in the future is left out. Then the new emulator's own clock file, which belongs to another save, is kept as

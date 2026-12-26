@@ -299,7 +299,7 @@ static void play(const struct station *s)
         current = *s;
     note = NULL;
     if (!radio_play(&player, current.url))
-        note = "This station's address doesn't work";
+        note = "This station isn't working";
     else {
         radio_sleep_after(&player, minutes);
         if (net == NET_UP)
@@ -431,7 +431,7 @@ static const char *empty_text(void)
         return "Set up Wi-Fi in Settings > Network > Wi-Fi";
     if (net == NET_NO_WIFI)
         return "This system has no Wi-Fi";
-    return fetch.failed ? "Couldn't load. A tries again" : "Loading...";
+    return fetch.failed ? "Couldn't load. Press A to try again" : "Loading...";
 }
 
 /* One station list. src is NULL for the favorites. */
@@ -449,7 +449,7 @@ static bool station_list(const char *title, const struct source *src)
             if (count)
                 kit_list_draw(&list);
             else
-                kit_text_center(220, 2, KIT_QUIET, src ? empty_text() : "Press Y on a station to keep it here");
+                kit_text_center(220, 2, KIT_QUIET, src ? empty_text() : "Press Y on a station to add it here");
             status();
             kit_help("A PLAY   X STOP   Y FAVORITE   L1 R1 NEXT   B BACK");
             redraw = false;

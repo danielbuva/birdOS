@@ -397,7 +397,7 @@ static const char *trouble(const char *what)
     if (!strncmp(what, "failed connect", 14))
         return "The PC doesn't answer. Is it awake, and is Sunshine running?";
     if (!strncmp(what, "failed app", 10))
-        return "The PC no longer has this one. The list is being read again.";
+        return "That game isn't on the PC any more. Reloading the list.";
     if (!strncmp(what, "failed start", 12))
         return "The PC couldn't start it. Look at the PC's own screen: it may ask something.";
     if (sscanf(what, "failed stream %d %d", &stage, &error) == 2)
@@ -405,7 +405,7 @@ static const char *trouble(const char *what)
     if (sscanf(what, "ended %d", &error) == 1 && error)
         return error == -100 ? "No picture arrived. Allow Sunshine in the PC's firewall." :
                error == -103 ? "The PC refuses to show protected content." :
-               "The connection broke off. A on the game continues where it was.";
+               "The connection was lost. Press A on the game to resume.";
     return NULL;
 }
 
@@ -426,7 +426,7 @@ static bool pair(struct pc *pc)
     char local[64];
     snprintf(local, sizeof(local), "https://localhost:%d/pin", pc->port + 1);
     y = kit_text_wrap(50, y + 6, 410, 2, KIT_ACTIVE, local);
-    y = kit_text_wrap(50, y + 6, 410, 2, KIT_TEXT, "Your browser warns once, because the page is your PC's own. Then pick this handheld and type:");
+    y = kit_text_wrap(50, y + 6, 410, 2, KIT_TEXT, "Your browser will warn you once, which is normal for your own PC. Then pick this handheld and type:");
     kit_text(50, y + 20, 8, KIT_ACTIVE, pin);
     kit_qr(480, 80, 200, link);
     kit_text_wrap(480, 290, 220, 2, KIT_QUIET, "Or do it on your phone");
@@ -738,7 +738,7 @@ static bool pc_screen(struct pc *pc)
             if (rows.count)
                 kit_list_draw(&rows);
             const char *text = net_text();
-            kit_status(text ? text : !pc->answers ? (*pc->mac ? "Asleep? A wakes it" : "Looking for the PC...") :
+            kit_status(text ? text : !pc->answers ? (*pc->mac ? "Asleep? Press A to wake it" : "Looking for the PC...") :
                        !pc->apps ? "Reading its games..." : "");
             kit_help(running(pc) ? "A PLAY   X CLOSE THE GAME   B BACK" : "A PLAY   B BACK");
             redraw = false;

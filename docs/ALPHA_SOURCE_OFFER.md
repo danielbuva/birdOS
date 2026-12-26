@@ -4,7 +4,7 @@ What goes with a birdOS download: the source of what is in it, the license
 texts on the console. DraStic is in no download. Nothing here publishes or
 uploads anything, and none of it is a lawyer's ruling.
 
-State, 24 December: integrated on `main`, host-tested. **No system build, no
+State, December 24: integrated on `main`, host-tested. **No system build, no
 full bundle from a real build and no handheld has run it yet.**
 
 ## The source bundle
@@ -147,7 +147,7 @@ longer copies them, and the bundle repacks the archive without them.
 
 ## What build 20 added
 
-Checked on 24 December: the 33 new core archives and the three PPSSPP archives
+Checked on December 24: the 33 new core archives and the three PPSSPP archives
 were fetched and searched for notices. Six cores had none found, which would
 have stopped a release build (Hatari, Uzem and four copies of libretro-common);
 `licenses.py` now takes them from the file that states the license. Each look
@@ -162,7 +162,7 @@ is a package of its own and carries the license of the font it uses.
 3. On a handheld, open Settings > System > About > Licenses and page
    through one long text.
 
-Checked on 24 December on a computer: the command fetched every lock and app
+Checked on December 24 on a computer: the command fetched every lock and app
 source (2.2 GB) except MuPDF's, tar's and WebKit's, whose sites were not
 reachable, and a notice was found in every fetched archive. The legal-info,
 the kernel configuration and the browser's library list come only from a build.

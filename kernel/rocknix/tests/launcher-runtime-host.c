@@ -2717,11 +2717,10 @@ static int run_full_render_golden_tests(void) {
                     MENU_ROW_LEFT + MENU_ROW_WIDTH == MENU_FRAME_RIGHT &&
                     MENU_DIVIDER_WIDTH == 10,
                 "selection no longer preserves its dark divider and flush right edge");
-    ok &= check(MENU_HELP_X_OFFSET == 2 && MENU_HELP_Y == 429 &&
-                    MENU_HELP_Y + 7 * MENU_LABEL_SCALE ==
-                        (MENU_CONTENT_Y + MENU_CONTENT_H + RG34XX_FB_HEIGHT) /
-                            2 + 7,
-                "footer legend is not centered below the menu");
+    ok &= check(MENU_HELP_X_OFFSET == 2 && MENU_HELP_Y == 453 &&
+                    MENU_NOTE2_Y == MENU_STATUS_Y + MENU_STATUS_H &&
+                    MENU_HELP_Y + MENU_STATUS_H < RG34XX_FB_HEIGHT,
+                "two note lines and the legend do not fit below the menu");
     ok &= check(MENU_SIDEBAR_SCALE == 3 &&
                     MENU_SIDEBAR_LETTER_ADVANCE == 20,
                 "sidebar label lost its larger, letter-spaced type");
@@ -2810,26 +2809,26 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     open_test_page(MENU_NODE_HOME, 0U);
     selected_status = "DIRECT FRAMEBUFFER READY";
-    ok &= check_full_render_golden(0x29d68a7c551177bcUL,
+    ok &= check_full_render_golden(0xfeab20540bf3b7bcUL,
                                    "Phase 9 main-view pixels changed");
 
     setup_full_render_golden();
     open_test_page(MENU_NODE_PLAY, 0U);
     selected_status = "PLAY SYSTEMS READY";
-    ok &= check_full_render_golden(0x4574c87caa0980c8UL,
+    ok &= check_full_render_golden(0x34b142071b36a0c8UL,
                                    "Phase 9 Play-view pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selected_status = "CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0x873fa86336d7348cUL,
+    ok &= check_full_render_golden(0xa370c556340b2c8cUL,
                                    "Phase 9 Systems pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selection = SYSTEM_ROWS;
     selected_status = "DIRECT EVDEV INPUT READY";
-    ok &= check_full_render_golden(0x8f39659df8070534UL,
+    ok &= check_full_render_golden(0x203b3b61c65d9934UL,
                                    "Phase 9 fixed-page Systems pixels changed");
 
     setup_full_render_golden();
@@ -2837,13 +2836,13 @@ static int run_full_render_golden_tests(void) {
     set_favorite(0U, 1);
     favorites_loaded = 1;
     selected_status = "ROM STORAGE READY";
-    ok &= check_full_render_golden(0x1bd50003269fa214UL,
+    ok &= check_full_render_golden(0x21fbe1e766002214UL,
                                    "Phase 9 Games pixels changed");
 
     setup_full_render_golden();
     view = VIEW_FAVORITES;
     selected_status = "FAVORITES LOAD WITH STORAGE";
-    ok &= check_full_render_golden(0xbc9421957aec12a4UL,
+    ok &= check_full_render_golden(0x240cf068aa6f72a4UL,
                                    "Phase 9 loading-Favorites pixels changed");
 
     setup_full_render_golden();
@@ -2852,13 +2851,13 @@ static int run_full_render_golden_tests(void) {
     set_favorite(1U, 1);
     favorites_loaded = 1;
     selected_status = "FAVORITES READY";
-    ok &= check_full_render_golden(0x784a5e18f86fa2b8UL,
+    ok &= check_full_render_golden(0x9741fbfb7a7922b8UL,
                                    "Phase 9 Favorites pixels changed");
 
     setup_full_render_golden();
     view = VIEW_MEDIA_CATEGORIES;
     selected_status = "AUDIO CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0xa3722319ac9c6bf4UL,
+    ok &= check_full_render_golden(0x7a907a6977636bf4UL,
                                    "Phase 9 media-category pixels changed");
 
     setup_full_render_golden();
@@ -2872,13 +2871,13 @@ static int run_full_render_golden_tests(void) {
                         CATALOG_READ_CATEGORY_FIRST) ==
                         CATALOG_LAUNCH_KOREADER,
                 "embedded Read catalog did not retain five KOReader entries");
-    ok &= check_full_render_golden(0x40c566a6c9dafadcUL,
+    ok &= check_full_render_golden(0x93a7207c1567fadcUL,
                                    "Phase 9 Read-category pixels changed");
 
     setup_full_render_golden();
     view = VIEW_MEDIA_ENTRIES;
     selected_status = "MEDIA STORAGE READY";
-    ok &= check_full_render_golden(0xe4ac1044176981ecUL,
+    ok &= check_full_render_golden(0xa0a9702e187201ecUL,
                                    "Phase 9 media-entry pixels changed");
 
     setup_full_render_golden();
@@ -2886,7 +2885,7 @@ static int run_full_render_golden_tests(void) {
     battery_percent = 100;
     charging_state = 1;
     selected_status = "DIRECT FRAMEBUFFER READY";
-    ok &= check_full_render_golden(0xc02b8a4eaea2345cUL,
+    ok &= check_full_render_golden(0x8ea2e3796320745cUL,
                                    "Phase 9 charging pixels changed");
 
     return ok;
@@ -3327,6 +3326,35 @@ static int run_choices_tests(void) {
                     selected_note() == menu_word[WORD_NOT_SAVED],
                 "a failed save was not said");
     choices_step(BTN_SOUTH, "");
+
+    /* The GBA page weighs its two emulators, more under arqGBA. */
+    for (selection = 0U; selection < rows; selection++) {
+        const struct play_system *system = choices_name(item_on_row(selection));
+        if (system && system->cores[1] == PLAY_CORE_ARQ_GBA) break;
+    }
+    ok &= check(selection < rows, "no GBA system here");
+    if (selection < rows) {
+        choices_step(BTN_START, "");
+        ok &= check(choices_pair() && !choices.core && !choices_note(),
+                    "the GBA page does not open on mGBA");
+        setup_test_framebuffer(1U, fake_framebuffer);
+        draw_screen();
+        search_shot("choices-gba-mgba");
+        choices_step(BTN_DPAD_RIGHT, "");
+        ok &= check(choices.core == 1U, "arqGBA was not chosen");
+        ok &= dirty_framebuffer_matches_full(1U, "the lines under arqGBA differ");
+        search_shot("choices-gba-arqgba");
+        /* With the small player on, mGBA has a third row; arqGBA, which it can't run, doesn't. */
+        choices.small = 1;
+        setup_test_framebuffer(1U, fake_framebuffer);
+        draw_screen();
+        ok &= check(!choices_opens(), "arqGBA is offered how it opens");
+        choices_step(BTN_DPAD_LEFT, "");
+        ok &= check(!choices.core && choices_opens(), "the row is not there under mGBA");
+        ok &= dirty_framebuffer_matches_full(1U, "three rows on the GBA page differ");
+        search_shot("choices-gba-opens");
+        choices_step(BTN_SOUTH, "");
+    }
 
     /* A game starts from "as its system". */
     active_system = system_on_row(&catalog, row);
@@ -3909,12 +3937,12 @@ static int run_pending_launch_ui_tests(void) {
                                   0U, 0U, RG34XX_FB_WIDTH, MENU_STATUS_Y) &&
             !framebuffer_regions_equal(
                 fake_framebuffer, fake_framebuffer_reference,
-                MENU_FRAME_X, MENU_STATUS_Y,
+                MENU_FRAME_X, MENU_NOTE2_Y,
                 MENU_TOP_BAR_WIDTH, MENU_STATUS_H) &&
             framebuffer_regions_equal(
                 fake_framebuffer, fake_framebuffer_reference,
-                0U, MENU_STATUS_Y + MENU_STATUS_H, RG34XX_FB_WIDTH,
-                MENU_HELP_Y - MENU_STATUS_Y - MENU_STATUS_H) &&
+                0U, MENU_NOTE2_Y + MENU_STATUS_H, RG34XX_FB_WIDTH,
+                MENU_HELP_Y - MENU_NOTE2_Y - MENU_STATUS_H) &&
             !framebuffer_regions_equal(
                 fake_framebuffer, fake_framebuffer_reference,
                 MENU_FRAME_X, MENU_HELP_Y,
@@ -3998,13 +4026,13 @@ static int run_pending_launch_ui_tests(void) {
                                   0U, 0U, RG34XX_FB_WIDTH, MENU_STATUS_Y) &&
             !framebuffer_regions_equal(
                 fake_framebuffer, fake_framebuffer_reference,
-                MENU_FRAME_X, MENU_STATUS_Y,
+                MENU_FRAME_X, MENU_NOTE2_Y,
                 MENU_TOP_BAR_WIDTH, MENU_STATUS_H) &&
             framebuffer_regions_equal(
                 fake_framebuffer, fake_framebuffer_reference,
-                0U, MENU_STATUS_Y + MENU_STATUS_H,
+                0U, MENU_NOTE2_Y + MENU_STATUS_H,
                 RG34XX_FB_WIDTH,
-                MENU_HELP_Y - MENU_STATUS_Y - MENU_STATUS_H) &&
+                MENU_HELP_Y - MENU_NOTE2_Y - MENU_STATUS_H) &&
             !framebuffer_regions_equal(
                 fake_framebuffer, fake_framebuffer_reference,
                 MENU_FRAME_X, MENU_HELP_Y,
@@ -4177,7 +4205,7 @@ static int run_pending_launch_ui_tests(void) {
     reset_fake_file(FAKE_FD, 0, 0);
     action = dispatch_pending_launch();
     ok &= check(action == ACTION_WIFI &&
-                    on_node(MENU_NODE_MANAGE, MENU_NODE_MANAGE_NETWORK) && dispatch_pending_launch() == ACTION_NONE &&
+                    on_node(MENU_NODE_SETTINGS, MENU_NODE_MANAGE_NETWORK) && dispatch_pending_launch() == ACTION_NONE &&
                     capture_frame_resume_state(&frame_state) == 0,
                 "queued Wi-Fi lost its identity, return page or single dispatch");
     ok &= dirty_framebuffer_matches_full(1U, "dispatched Wi-Fi footer differs");
@@ -4681,7 +4709,7 @@ static int run_setting_row_tests(void) {
                     strstr(fake_rename_new_path, "menu-dim") != 0 &&
                     strcmp(fake_rename_new_path, fake_rename_old_path) != 0 &&
                     !strcmp(current_selected_text(), "MENU DIMMING  OFF") &&
-                    note_is("THE MENU STAYS LIT"),
+                    note_is("THE MENU STAYS BRIGHT"),
                 "Menu dimming did not turn off in place");
     action = press_row(DISPLAY, DIM, "D10");
     ok &= check(action == ACTION_NONE && !captured("D10") &&
@@ -4693,7 +4721,7 @@ static int run_setting_row_tests(void) {
                     strstr(fake_rename_new_path, "power-mode") != 0,
                 "Power did not move from balanced to performance");
     (void)press_row(BATTERY, POWER, "performance\n");
-    ok &= check(captured("saver") && note_is("LONGER BATTERY, NEXT GAME"),
+    ok &= check(captured("saver") && note_is("BATTERY LASTS LONGER, FROM THE NEXT GAME"),
                 "Power did not move from performance to saver");
     (void)press_row(BATTERY, POWER, "saver");
     ok &= check(fake_rename_calls == 0 && fake_unlink_calls >= 1 &&
@@ -4752,7 +4780,7 @@ static int run_setting_row_tests(void) {
     ok &= check(fake_write_capture_bytes >= 4U &&
                     !memcmp(fake_write_capture, "B1\x55\x00", 4U) &&
                     !strcmp(current_selected_text(), "CHARGE LIMIT  85%") &&
-                    note_is("CHARGING STOPS HERE"),
+                    note_is("CHARGING STOPS AT THIS LEVEL"),
                 "the charge limit was not saved with passthrough");
     reset_fake_file(FAKE_FD, 0, 0);
     open_test_page(BATTERY, PASSTHROUGH);
@@ -4924,7 +4952,7 @@ static int run_card_menu_tests(void) {
     /* A page whose rows are all left out goes as well, and the next row
      * opens what it says. */
     (void)hidden_by("bird-choices 1\n-bluetooth\n-save-import\n-wifi\n");
-    open_test_page(MENU_NODE_MANAGE, 0U);
+    open_test_page(MENU_NODE_SETTINGS, 0U);
     for (u32 row = 0U; row < menu_row_count; row++)
         ok &= check(menu_row[row] != MENU_NODE_MANAGE_NETWORK,
                     "a page with nothing in it is still listed");
@@ -5029,14 +5057,14 @@ static int run_card_menu_tests(void) {
     home_tile[1] = MENU_NODE_FAVORITES;
     favorites_loaded = 1;
     clear_favorites();
-    open_test_page(MENU_NODE_MANAGE, 0U);
+    open_test_page(MENU_NODE_SETTINGS, 0U);
     ok &= check(menu_row[menu_row_count - 1U] == MENU_NODE_LISTEN,
                 "a root without a tile can't be reached");
     selection = menu_row_count - 1U;
     ok &= check(select_current() == ACTION_NONE && view == VIEW_MEDIA_CATEGORIES,
                 "a root without a tile did not open");
     (void)handle_back();
-    ok &= check(on_node(MENU_NODE_MANAGE, MENU_NODE_LISTEN),
+    ok &= check(on_node(MENU_NODE_SETTINGS, MENU_NODE_LISTEN),
                 "B from a root without a tile went elsewhere");
 
     /* Changing a tile swaps it with the tile that has the new root, and going
@@ -5115,7 +5143,7 @@ static int run_card_menu_tests(void) {
         /* Back from a game started on that tile: the same tile is lit. */
         steps[0] = (struct fake_read_step){sizeof(note), (const char *)&note};
         steps[1] = (struct fake_read_step){(long)strlen(text), text};
-        open_test_page(MENU_NODE_MANAGE, 0U);
+        open_test_page(MENU_NODE_SETTINGS, 0U);
         reset_fake_file(FAKE_FD, 0, 0);
         set_fake_read_script(steps, 2U);
         ok &= check(load_ui_resume() == 1 && on_node(MENU_NODE_HOME, node),
@@ -5204,7 +5232,7 @@ static int run_card_menu_tests(void) {
          * saved and read, one more byte is not written. */
         {
             static char address[CATALOG_PATH_MAX_BYTES + 1U];
-            static const u8 full[] = {HOME_NEW, MENU_NODE_MANAGE, MENU_NODE_QUIT};
+            static const u8 full[] = {HOME_NEW, MENU_NODE_SETTINGS, MENU_NODE_QUIT};
             for (u32 length = 4076U; length <= 4077U; length++) {
                 memset(address, 'a', length);
                 memcpy(address, "system:", 7U);

@@ -2,10 +2,10 @@ birdapp	1
 id	screen
 number	1
 version	1.0
-name	Screen colours
-about	Night light, and colours that suit your eyes
+name	Screen colors
+about	Night light, and colors that suit your eyes
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/screen
-row	manage.screen	SCREEN COLOURS
+row	manage.screen	SCREEN COLORS
 on	waiting	on	bin/screen-apply

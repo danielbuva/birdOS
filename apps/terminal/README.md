@@ -7,7 +7,7 @@ State: **tested on a computer, on no handheld, in no build.** Uses the [app kit]
 
 | | Good | Bad |
 | --- | --- | --- |
-| [VaixTerm](https://community.muos.dev/t/vaixterm-a-replacement-for-simple-terminal/572) (muOS, SDL2) | Many colours, themes, its own keyboard | People report button and display failures on some handhelds. The RG34XX-SP needed its size given by hand |
+| [VaixTerm](https://community.muos.dev/t/vaixterm-a-replacement-for-simple-terminal/572) (muOS, SDL2) | Many colors, themes, its own keyboard | People report button and display failures on some handhelds. The RG34XX-SP needed its size given by hand |
 | [Rgterm](https://community.muos.dev/t/rgterm-terminal-emulator-for-muos/1468) (muOS) | Good button layout, scrolls back 500 lines | Asks the buttons 30 times a second. One person couldn't find `<` and `>` |
 | [SimpleTerminal](https://www.github.com/haoict/SimpleTerminal), [minui-terminal-pak](https://github.com/josegonzalez/minui-terminal-pak) | Small, based on suckless st | A second old copy of terminal rules to keep up |
 

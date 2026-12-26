@@ -19,7 +19,7 @@ conversion, a drawn walk through the four phases, the roadmap), a setup welcome 
 `-look`, `-games`, `-apps`, `-prefs`, `-review`, `-ready`), an installation guide (`#install`, `#install-keep-N`,
 `#install-fresh-N`) and short texts (systems, moving, licenses, roadmap, help and its questions). The one handheld
 moves to whichever view shows it. All of it comes from `catalog.json`, `apps.json`, `menu-data.json` and `codes.json`.
-The four phases keep their colours everywhere: configure, prepare, install, play. The page never imitates footage of
+The four phases keep their colors everywhere: configure, prepare, install, play. The page never imitates footage of
 birdOS starting: speed is shown only with real clips and measured numbers.
 
 It describes the first release as it should be. What isn't true yet is in the private note, not on the page.
@@ -54,7 +54,7 @@ have changed with them. A look that can't be built stops it, and the page that i
 
 - **Choices** live in one short text, `#p=standard&add=...`, in the browser and in every shared link.
 - **Every choice works at once** and moves nothing. No message lies over the page, and there is no Undo.
-- **Somebody's link** opens the summary with their build and leaves one's own alone until Make it mine or the first change.
+- **Somebody's link** opens the summary with their build and leaves one's own alone until "Change this setup" or the first change.
 - **Old addresses** still work: `OLD` in `app.js`.
 - **Addresses other tools read** keep their place and form: `catalog.json`, `codes.json` and `card/` (the
   [converter](../docs/CONVERTER.md)), `update/newest` and `update/languages` (the handheld).
@@ -73,7 +73,7 @@ stays complete, so switching something on is one line there.
 | `choices` | The parts a card can leave out, one per packed row of [alpha-parts.py](../tools/system/alpha-parts.py), with the older options each covers |
 | `parts` | `menu`, the [tiles and languages](#home-tiles-and-menu-rows), is on. `background` publishes the files of the [menu background](#menu-background-theme-schema-1). The page has no place for it, nor for `zip`, `add` and `source`, which are off, and it doesn't read `apps`: it shows every app and look |
 | `hidden` | Option and the reason. It leaves the list, the presets and old links |
-| `looks` | For each other menu look (a package with `menu`): `picture` and `clip` (360x240, a few seconds, no sound; `clip` may be empty) in `site/looks/`, `about` in the words of someone using it, `like` (what it reminds of, or empty), `moves` (does it move with no button pressed, `null` until known) `kind` (its group on the page: lists, tiles, cards, tech, places or friends), `tags` (the page's filters: dark, light, calm, colourful, big for large words or pictures, old for one like an old console or computer), `words` (more words search should find it by), `off` (true takes the look out of the gallery, for art that may change; move its files from `site/looks/` to `configurator/held/`, which is not published; to put it back, move them again and drop `off`), `easy` (true for a look made for poor eyes), `ages` (such as `"5 to 7"`) and `measured`, which is `null` until A has timed it, then `menu`, `ready`, `battery` and `memory` as words (the page doesn't show them now). One entry adds a look to the gallery; `python3 configurator/build-catalog.py` after |
+| `looks` | For each other menu look (a package with `menu`): `picture` and `clip` (360x240, a few seconds, no sound; `clip` may be empty) in `site/looks/`, `about` in the words of someone using it, `like` (what it reminds of, or empty), `moves` (does it move with no button pressed, `null` until known) `kind` (its group on the page: lists, tiles, cards, tech, places or friends), `tags` (the page's filters: dark, light, calm, colorful, big for large words or pictures, old for one like an old console or computer), `words` (more words search should find it by), `off` (true takes the look out of the gallery, for art that may change; move its files from `site/looks/` to `configurator/held/`, which is not published; to put it back, move them again and drop `off`), `easy` (true for a look made for poor eyes), `ages` (such as `"5 to 7"`) and `measured`, which is `null` until A has timed it, then `menu`, `ready`, `battery` and `memory` as words (the page doesn't show them now). One entry adds a look to the gallery; `python3 configurator/build-catalog.py` after |
 | `tried` | Options tried on a console with birdOS's own build. The page names the rest as waiting for their first player |
 | `later` | Rows (`apps`, `themes`, `tongues`, `menu-layout`) the handheld can really change after the card is written. The page doesn't use it now |
 
@@ -106,7 +106,7 @@ page never reads GitHub's latest release, so publishing one announces nothing.
 ## Home tiles and menu rows
 
 `build-catalog.py` copies the roots and rows of [menu.tsv](../launcher/menu.tsv) into the
-catalog, so a new row appears here by itself. The page sets the nine tiles. It has no list to leave out
+catalog, so a new row appears here by itself. The page sets the tiles of Home: their order, and any from 2 to 18, Manage and Quit among them. It also sets the button layout, then its style, from `controllers` in the catalog (a new card writes `Bird/state/button-layout` and `button-style` only for what isn't the default). It has no list to leave out
 rows, but a link with `hide` still does, and "What's in it" can bring them back. Both end up in `Bird/state/home-tiles` and `Bird/choices.txt` of the card image
 ([what they mean](../docs/MENU.md#tiles)). The link carries them (`tiles`, `hide`).
 
@@ -547,5 +547,7 @@ Filing an issue needs a GitHub account.
 
 `site/code.js` writes a build as a code to type into the installer: 3 letters for a preset, 5 with a look, 2 more for each further choice.
 The code holds the choices, so nothing is stored on a server. `site/codes.json` numbers every choice and only grows: run
-`configurator/build-codes.py` after adding an app, a look, a part, a menu row or a language. `test-installer-build.py` compares the cards
+`configurator/build-codes.py` after adding an app, a look, a part, a menu row, a controller or a language. `test-installer-build.py` compares the cards
 that the page, the link and the code make, byte for byte.
+A new kind of choice (a new key in the link) also needs its key in `site/code.js` and its rules in `converter/build.go`. Until then a
+build with it has no code, so nobody gets a code that forgets a choice.

@@ -47,9 +47,10 @@ typedef unsigned long long u64;
 #define SCRATCH ".bird-write"
 #define GAP SCRATCH "-gap"
 #define SELECTOR "extlinux/extlinux.conf"
-/* The revised screen's tree and the start file that names it (offline.py). */
-#define PANEL2 "update/panel2.conf"
-#define PANEL2_TREE "update/panel2.img"
+/* The start files of a build and the tree each names (offline.py): the original
+ * screen, the revised one, and the RG SP, which has the revised one too. */
+static const char *const STARTS[3] = { SELECTOR, "update/panel2.conf", "update/rgsp.conf" };
+static const char *const TREES[3] = { "dtb.img", "update/panel2.img", "update/rgsp.img" };
 #define FAT_ATTRIBUTES 0x80047210  /* FAT_IOCTL_GET_ATTRIBUTES: FAT and exFAT answer. */
 
 enum { ENTRY_FILE = 1, ENTRY_DIR = 2, ENTRY_OTHER = 3 };
@@ -725,8 +726,8 @@ static void note_pieces(const char *path) {
 }
 /* What every start reads whole. */
 static int placed(const char *path) {
-    static const char *const names[6] = { "/START", "/KERNEL", "/dtb.img", "/panel2.img", "/bird-initramfs.cpio.gz", "/bird.sqfs" };
-    for (int i = 0; i < 6; i++) {
+    static const char *const names[7] = { "/START", "/KERNEL", "/dtb.img", "/panel2.img", "/rgsp.img", "/bird-initramfs.cpio.gz", "/bird.sqfs" };
+    for (int i = 0; i < 7; i++) {
         u64 n = length(path), m = length(names[i]);
         if (n > m && same(path + n - m, names[i])) return 1;
     }
@@ -921,13 +922,13 @@ static int theme_archive(const char *s) {
 }
 /* The release a readable selector starts. 0 when it is missing or torn. */
 static int themed; /* that selector starts it with an added theme */
-static int revised; /* and with the revised screen's tree. Nothing else records the screen. */
+static int unit; /* and with which of STARTS and TREES. Nothing else records it. */
 static const char *selected(void) {
     static char text[8192], name[65], path[PATH_BYTES];
     long n;
     int count = 0;
     join(path, flash, "/" SELECTOR, 0, 0);
-    themed = revised = 0;
+    themed = unit = 0;
     if ((n = read_file(path, text, sizeof(text) - 1)) <= 0) return 0;
     text[n] = 0;
     for (long i = 0; i < n; i++) {
@@ -943,10 +944,10 @@ static const char *selected(void) {
         int found = 0;
         join(path, "/bird-releases/", name, files[f], 0);
         for (long i = 0; i < n; i++) found += starts(text + i, path) && text[i + (long)length(path)] <= ' ';
-        if (f == 1 && !found) {
-            join(path, "/bird-releases/", name, "/" PANEL2_TREE, 0);
+        for (int t = 1; f == 1 && !found && t < 3; t++) {
+            join(path, "/bird-releases/", name, "/", TREES[t]);
             for (long i = 0; i < n; i++) found += starts(text + i, path) && text[i + (long)length(path)] <= ' ';
-            revised = found == 1;
+            if (found == 1) unit = t;
         }
         if (f == 2 && !found) {
             join(path, "/bird-menu/", name, "/", 0);
@@ -962,8 +963,10 @@ static const struct file *boot_file(const struct build *b, const char *name) {
         if (b->files[i].boot && same(b->files[i].name, name)) return &b->files[i];
     return 0;
 }
-/* The signed start file for this handheld's screen. 0: the build has none. */
-static const struct file *start_of(const struct build *b) { return boot_file(b, revised ? PANEL2 : SELECTOR); }
+/* The signed start file for this handheld. 0: the build has none. */
+static const struct file *start_of(const struct build *b) { return boot_file(b, STARTS[unit]); }
+/* Which one of a build's a revised screen starts with. No build has both. 0: none. */
+static int revised_of(const struct build *b) { return boot_file(b, STARTS[1]) ? 1 : boot_file(b, STARTS[2]) ? 2 : 0; }
 static int select_build(const struct build *b) {
     char root[PATH_BYTES], from[PATH_BYTES], to[PATH_BYTES], scratch[PATH_BYTES];
     const struct file *f = start_of(b);
@@ -1090,7 +1093,10 @@ static int repair(const char *release) {
     if (!same(target.release, release)) return refuse("the bundle is another build: ", target.release);
     if ((status = check_layout())) return status;
     if ((active = selected()) && !same(active, release)) return refuse("another build is selected: ", active);
-    if (!active) revised = boot_file(&target, PANEL2) && which_panel() == REVISED_PANEL;
+    if (!active) {  /* A torn start file may still name a tree. The screen's answer counts more. */
+        int other = revised_of(&target), answer = other ? which_panel() : ORIGINAL_PANEL;
+        if (answer != UNKNOWN_PANEL) unit = answer ? other : 0;
+    }
     join(root, flash, "/bird-releases", 0, 0);
     join(path, data, "/Bird/runtime", 0, 0);
     if (entry(root, release) != 1 || entry(path, release) < 0) return refuse("missing or ambiguous build folder", 0);
@@ -1278,11 +1284,12 @@ static int fix_screen(void) {
     if (!active) return REFUSED;  /* damaged: a repair asks the screen itself */
     join(path, data, "/Bird/runtime/", active, ".");
     if (load(&target, path) || !same(target.release, active)) return broken("unreadable build description", 0);
-    if (!boot_file(&target, PANEL2)) return REFUSED;
+    if (!revised_of(&target)) return REFUSED;
     if ((answer = which_panel()) == UNKNOWN_PANEL) return broken("the screen gave no answer", 0);
-    if (answer == revised) return REFUSED;
-    revised = answer;
-    const char *const names[2] = { answer ? PANEL2_TREE : "dtb.img", "bird-initramfs.cpio.gz" };
+    if (answer) answer = revised_of(&target);
+    if (answer == unit) return REFUSED;
+    unit = answer;
+    const char *const names[2] = { TREES[unit], "bird-initramfs.cpio.gz" };
     for (int i = 0; i < 2; i++) {
         const struct file *f = boot_file(&target, names[i]);
         join(path, flash, "/bird-releases/", active, "/");

@@ -11,7 +11,7 @@ sounds are our own, drawn or computed by code here; nothing is taken from a game
 
 | What was found | So |
 | --- | --- |
-| Teens call childish content a repellent and the word "kid" too; they leave slow or cluttered things and prefer neutral graphics to childish ones ([NN/g, teenagers](https://www.nngroup.com/articles/usability-of-websites-for-teenagers/), ages 13 to 17, so a little older) | Strong colour and slanted capitals, no mascot, no talk. One thing per row, a press answered at once |
+| Teens call childish content a repellent and the word "kid" too; they leave slow or cluttered things and prefer neutral graphics to childish ones ([NN/g, teenagers](https://www.nngroup.com/articles/usability-of-websites-for-teenagers/), ages 13 to 17, so a little older) | Strong color and slanted capitals, no mascot, no talk. One thing per row, a press answered at once |
 | Tweens decorate bottles, bags and phone cases with stickers, want to curate, and reject babyish or forced things; the market is one step down from young adult, not up from children ([Gifts & Decorative Accessories](https://www.giftsanddec.com/trending-gifts/what-do-tough-market-tweens-want-personality-comfort-and-licensed-products/), trade interviews, not a study) | Stickers as the look, and a wall that is theirs to arrange |
 | From about 10 to 12 children are "particularly susceptible to reward based systems" and self-esteem may fall as they compare themselves ([ICO, age and developmental stages](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/age-appropriate-design-a-code-of-practice-for-online-services/annex-b-age-and-developmental-stages/)) | No streaks, points or unlocks, no time played, no comparing. Every sticker is there from the start |
 
@@ -26,15 +26,15 @@ pictures, players and Kid mode are all the launcher's. It adds no lock of its ow
 | --- | --- |
 | D-pad on Home | Left and right go round the stickers, up and down go round a column |
 | Start on Home | Takes a sticker in the hand: the wall |
-| On the wall: D-pad, A, Start, Select, B | Move it; stick it on, or peel off the one there; the next sticker; the wall's colours; done |
+| On the wall: D-pad, A, Start, Select, B | Move it; stick it on, or peel off the one there; the next sticker; the wall's colors; done |
 | The rest | As in the plain menu |
 
-Twelve stickers, five colour schemes, up to 24 on the wall. Each [player](../../docs/PLAYERS.md) has their own,
+Twelve stickers, five color schemes, up to 24 on the wall. Each [player](../../docs/PLAYERS.md) has their own,
 in `Bird/state/swift` or `Bird/players/ID/swift`, written after B is answered. A copy in `/run/bird` lets the menu
-after a game start in the same colours. **Kiosk** mode has no wall; **Kids** mode keeps it, as it opens nothing.
+after a game start in the same colors. **Kiosk** mode has no wall; **Kids** mode keeps it, as it opens nothing.
 Start on a Home tile that is a game or a system still opens its emulator and power.
 
-**Games without artwork** get a cover made from the name: its first letters on one of eight colours and four
+**Games without artwork** get a cover made from the name: its first letters on one of eight colors and four
 patterns, the same every time. A game with a [picture](../../docs/SCRAPER.md) shows that. "Behind" and "In rows"
 (Settings > Appearance > Pictures) are not drawn their own way. Names in a language with letters of its own are in
 the launcher's 5x7.
@@ -43,7 +43,7 @@ the launcher's 5x7.
 
 After a press that moved: strokes off a sticker or a row, or a page's title sliding in, five steps of 24 ms. The
 first frame already shows the whole result, so no press waits. To compare on a handheld (2026-12-24: build
-both, decide afterwards):
+both, decide afterward):
 
 | Build | Things move |
 | --- | --- |
@@ -79,7 +79,7 @@ wakes up. After a start the look reads its wall and the clock's zone once applic
 | --- | --- |
 | [`launcher/swift/`](../../launcher/swift) | The look and its generated art. The clock's time zones are xmbird's |
 | `tools/swift/` | `generate-assets.py` (letters, stickers, icons), the film's tour and card, the joint trial's variant |
-| [`test-swift.sh`](../../kernel/rocknix/tests/test-swift.sh) | Builds, the in-game colours, the film's tour |
+| [`test-swift.sh`](../../kernel/rocknix/tests/test-swift.sh) | Builds, the in-game colors, the film's tour |
 
 ```sh
 python3 -B tools/swift/generate-assets.py --sheet /tmp/sheet.png   # look at the art (needs Pillow)

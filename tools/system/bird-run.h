@@ -227,6 +227,7 @@ static bool book_file(const char *title)
 
 /* A song kept from a game (docs/KEEP_SONG.md) names the game that plays it, and
  * the core. Nothing of its data is read here. */
+static void alias_view(const char *path);
 static bool song_game(struct game *g)
 {
     char text[4400], *line[4], *p = text;
@@ -257,11 +258,15 @@ static bool song_game(struct game *g)
             return false;
     }
     g->app = RETROARCH;
-    return (size_t)snprintf(g->path, sizeof(g->path), ROMS "%s", line[1]) < sizeof(g->path);
+    if ((size_t)snprintf(g->path, sizeof(g->path), ROMS "%s", line[1]) >= sizeof(g->path))
+        return false;
+    alias_view(g->path);
+    return true;
 }
 
 /* Same record and limits as load_launch_request. */
 static bool package_opens(const char *title);
+static void alias_view(const char *path);
 static bool filled(const char *path);
 #include "bird-choice.h"
 static bool requested(struct game *g, const char *request)
@@ -289,6 +294,7 @@ static bool requested(struct game *g, const char *request)
     bool script = length > 3 && !strcmp(title + length - 3, ".sh");
     if (!title[n] || script != (g->kind == 3))
         return false;
+    alias_view(g->path);
     if (g->kind == 6 && !strncmp(title, "LISTEN/", 7) && length > 5 && !strcmp(title + length - 5, ".song"))
         return song_game(g);
     if (g->kind >= 6 && package_opens(title)) {
@@ -551,6 +557,8 @@ static int get_ahead(void)
     if (setpriority(PRIO_PROCESS, 0, 19) || syscall(SYS_ioprio_set, 1 /* this process */, 0, 3 << 13 /* idle */))
         perror("Bird ahead priority");
     const char *game = word && !strcmp(word, "game") ? g.path : NULL;
+    if (game)
+        alias_view(game);
     execl(BIRD_READY, BIRD_READY, "ahead", usual->folder, *library ? library : game ? "-" : (char *)NULL, game, (char *)NULL);
     return 1;
 }
@@ -1089,16 +1097,17 @@ static int group_file(const char *unit, const char *file)
     return open(path, O_RDONLY | O_CLOEXEC);
 }
 
-/* gptokeyb turns the pad into keys for a port. It closes its device at once,
- * sleeps for a second and exits. PortMaster itself kills it, so once only
- * gptokeyb is left, do the same. */
-static void drop_mapper(int procs)
+/* gptokeyb turns the pad into keys for a port. When it ends it sleeps for a
+ * second, or for three when it saw Select + Start and ended the game itself.
+ * PortMaster kills it, so once only gptokeyb is left, do the same. Returns
+ * another process that is still there, to wait for, or -1. */
+static int drop_mapper(int procs)
 {
     char text[256], path[64], name[32];
     int fds[4], count = 0;
     ssize_t n = pread(procs, text, sizeof(text) - 1, 0);
     if (n <= 0 || n == sizeof(text) - 1)
-        return;
+        return -1;
     text[n] = 0;
     bool only = true;
     for (char *p = strtok(text, "\n"); p && only; p = strtok(NULL, "\n")) {
@@ -1109,11 +1118,13 @@ static void drop_mapper(int procs)
         snprintf(path, sizeof(path), "/proc/%s/comm", p);
         only = load(path, name, sizeof(name)) > 0 && (!strcmp(name, "gptokeyb\n") || !strcmp(name, "gptokeyb2\n"));
     }
+    int other = only || !count ? -1 : fds[--count];
     while (count--) {
         if (only)
             pidfd_send_signal(fds[count], SIGKILL, NULL, 0);
         close(fds[count]);
     }
+    return other;
 }
 
 /* The kernel knows when the last process has left, including one that
@@ -1131,12 +1142,14 @@ static int wait_empty(const struct game *g, int events)
             if (strstr(text, "populated 0"))
                 break;
         }
-        if (procs >= 0)
-            drop_mapper(procs);
-        struct pollfd p[] = { { .fd = events, .events = POLLPRI }, { .fd = g->signals, .events = POLLIN } };
+        int other = procs >= 0 ? drop_mapper(procs) : -1;
+        struct pollfd p[] = { { .fd = events, .events = POLLPRI }, { .fd = g->signals, .events = POLLIN },
+                              { .fd = other, .events = POLLIN } };
         if (n <= 0)
             p[0].fd = -1;
-        poll(p, 2, procs >= 0 ? 20 : 250);
+        poll(p, 3, procs >= 0 ? 20 : 250);
+        if (other >= 0)
+            close(other);
         if (p[1].revents) {
             result = interrupted(g, 0);
             break;
@@ -1777,7 +1790,7 @@ static int run_package(const char *id, const char *word, const char *path)
     int why = package_open(&p, id, word);
     if (why != PACKAGE_READY) {
         package_say(&p, why == PACKAGE_ABSENT ? "%s IS NOT ON THIS CARD" : why == PACKAGE_PART ?
-                    "%s NEEDS A PART OF THE SYSTEM" : "%s IS DAMAGED", why == PACKAGE_PART ?
+                    "%s NEEDS AN EXTRA PART" : "%s IS DAMAGED", why == PACKAGE_PART ?
                     "ADD IT IN SOFTWARE UPDATES." : "ADD IT AGAIN IN THE APP STORE.");
         return 1;
     }
@@ -1791,7 +1804,7 @@ static int run_package(const char *id, const char *word, const char *path)
     g.package = &p;
     snprintf(g.path, sizeof(g.path), "%s", path ? path : "");
     if (!package_folders(&p) || !named(&g, &t) || (g.signals = own_signals()) < 0) {
-        package_say(&p, "%s CAN NOT START", "THE CARD COULD NOT BE WRITTEN.");
+        package_say(&p, "%s CAN NOT START", "COULDN'T WRITE TO THE CARD.");
         return 1;
     }
     snprintf(g.log, sizeof(g.log), LOGS "/app-%s.log", p.id);

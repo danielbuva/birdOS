@@ -512,7 +512,7 @@ python3 tools/cloud/check-panel-wake.py QEMU IMAGE DTB REVISED_PANEL_DTB
 ```
 
 It fails on a broken reset or wait, on different set-up commands between two
-wakes, when a panel the loader woke is touched before its first picture, and
+wakes, when the trial waits can't be set on a running system, when a panel the loader woke is touched before its first picture, and
 when the screen does not come back after it was switched off.
 
 The same board starts Linux from a card through **our own U-Boot proper**: its
@@ -545,7 +545,7 @@ the power chip.
 a dummy sound card, without root or Docker. It compares the
 [birdOS audio session](../../docs/AUDIO_SESSION.md) with WirePlumber. It needs
 `qemu-system-aarch64`, an AArch64 GCC and about 1.5 GB in
-`kernel/work/audio-guest`. Remove that directory afterwards.
+`kernel/work/audio-guest`. Remove that directory afterward.
 [pipewire_build.sh](pipewire_build.sh) builds a PipeWire version from source for
 its `compare` mode and for `BIRD_PIPEWIRE=TREE audio_guest.py check`.
 
@@ -561,12 +561,12 @@ share a busy host. All cases take about 15 minutes on four cores; name some to r
 
 [headset_guest.py](headset_guest.py) plays a tone to an emulated Bluetooth headset and checks
 what arrives ([results](../../docs/AUDIO_SESSION.md#bluetooth-headsets)). It writes about 2 GB to
-`kernel/work/headset-guest`; remove it afterwards.
+`kernel/work/headset-guest`; remove it afterward.
 
 [bluetooth_guest.py](bluetooth_guest.py) pairs an emulated gamepad with
 [bird-bluetooth](../../docs/BLUETOOTH.md) and BlueZ in the same kind of guest.
 Allow a few minutes per guest boot. It writes to `kernel/work/bluetooth-guest`.
-Remove that directory afterwards. Run `python3 -B tools/cloud/bluetooth_guest.py le`
+Remove that directory afterward. Run `python3 -B tools/cloud/bluetooth_guest.py le`
 for the HID-over-GATT report-map cases. Both guest scripts use the Ubuntu
 archive keyring; on a rootless host set `BIRD_GUEST_UBUNTU_KEYRING` to a
 trusted, readable copy if it is not installed in `/usr/share/keyrings`.
