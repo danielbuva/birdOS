@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Only the loop between the two markers is counted. See cycles.c, window.
+// Use cycles.c for a whole window or ahead/line-count.c for individual frames.
 // Use exactly the settings and buttons of compare.c, without copying output.
 #define BIRD_CORE_CALLBACKS
 #include "../core-probe.c"
@@ -56,10 +56,29 @@ static unsigned count(const char *s)
     return (unsigned)n;
 }
 
+// The lab's line counter records the running instruction total at this
+// unused Linux system call. Keep the loop and the next frame number outside.
+static inline void mark(unsigned tag, unsigned index)
+{
+    register long x0 __asm__("x0") = tag;
+    register long x1 __asm__("x1") = index;
+    register long x8 __asm__("x8") = 1000;
+    __asm__ volatile("svc 0" : "+r"(x0) : "r"(x1), "r"(x8) : "memory", "cc");
+}
+
+static unsigned callbacks;
+
+static void picture(const void *data, unsigned width, unsigned height, size_t pitch)
+{
+    ++callbacks;
+    refresh(data, width, height, pitch);
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc == 5);
-    unsigned warm = count(argv[3]), n = count(argv[4]);
+    bool each = !strcmp(argv[3], "each");
+    unsigned warm = each ? 0 : count(argv[3]), n = count(argv[4]);
     CHECK(n);
     void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 1; }
@@ -73,7 +92,7 @@ int main(int argc, char **argv)
     get_system_info(&info);
     provide_defaults = true;
     set_environment(setup);
-    set_video_refresh(refresh);
+    set_video_refresh(each ? picture : refresh);
     set_audio_sample(single);
     set_audio_sample_batch(batch);
     set_input_poll(poll_pad);
@@ -86,9 +105,19 @@ int main(int argc, char **argv)
     get_system_av_info(&av);
     for (frame = 0; frame < warm; ++frame) run_frame(run);
     samples = pixels = 0;
-    __asm__ volatile("hint #42" ::: "memory");
-    for (; frame < warm + n; ++frame) run_frame(run);
-    __asm__ volatile("hint #42" ::: "memory");
+    if (each) {
+        for (; frame < n; ++frame) {
+            callbacks = 0;
+            mark(1, frame);
+            run_frame(run);
+            mark(2, frame);
+            CHECK(callbacks == 1);
+        }
+    } else {
+        __asm__ volatile("hint #42" ::: "memory");
+        for (; frame < warm + n; ++frame) run_frame(run);
+        __asm__ volatile("hint #42" ::: "memory");
+    }
     CHECK(pixels && samples);
     printf("%u frames, %" PRIu64 " pixels, %" PRIu64 " stereo pairs\n", n, pixels, samples);
     unload_game();

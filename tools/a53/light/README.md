@@ -100,6 +100,34 @@ work. Brackets group code outside the core by library. The share is a
 percentage of modeled cycles. Instruction counts and model estimates
 cannot establish a speedup on a Cortex-A53.
 
+## Find the frame with the most instructions
+
+Assemble the extra scenes below first. Use the `assets` directory of a
+[wide accuracy run](../../cloud/core-accuracy/) for the free diagnostics.
+The counter uses each distinct program once with the core defaults.
+The accuracy run separately checks the author's options and both palettes.
+
+```sh
+gcc -O3 -shared -fPIC -I"$HEADERS" $(pkg-config --cflags glib-2.0) \
+    tools/a53/ahead/line-count.c -o "$lab/count.so"
+python3 -B "$src/test-frames.py" "$QEMU" "$lab/count.so" "$lab/blocks"
+for side in old new; do
+    before=()
+    if [ "$side" = new ]; then before=(--before "$lab/count-old"); fi
+    python3 -B "$src/frames.py" "$QEMU" "$lab/count.so" "$lab/play" "$lab/$side" \
+        "$lab/old/games" "$lab/extra" "$lab/accuracy/assets" "$lab/count-$side" "${before[@]}"
+done
+```
+
+Count the first 3,600 calls from frame 1. Each must deliver one video
+callback. A pair of marks brackets the frame time callback and `retro_run`.
+The count includes the driver's callbacks and closing mark. The loop,
+loading, snapshots and file output are outside. The mean uses every
+frame. Ties for the largest count go to the first such frame. The raw
+marks and hashes stay beside the results. A comparison requires the
+same tools, input, frame, pixel and sample totals and different libraries.
+The largest count can fall on a different frame from the longest time.
+
 ## Test other scenes
 
 `python3 -B "$src/programs.py" "$lab/extra"` needs z80asm, cc65,
