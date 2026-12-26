@@ -509,6 +509,54 @@ static int ink_picture_shown(void) {
     return view_takes_pictures() && picture_width && picture_item == selected_game();
 }
 
+/* The chosen game's details as two lines: who made it and when, then what it
+ * is. 0: nothing to show. Either line may be empty, the second only. */
+struct ink_details { char who[56], what[56]; };
+
+static int ink_details(struct ink_details *d) {
+    struct game_facts facts;
+    char players[20];
+    if (!look_facts(&facts)) return 0;
+    (void)join_facts(d->who, sizeof(d->who), facts.maker, ", ", facts.year);
+    (void)join_facts(d->what, sizeof(d->what), facts.genre, ", ",
+                     facts.players[0] ? ink_note(facts.players, players, sizeof(players)) : "");
+    if (!d->who[0]) {
+        (void)join_facts(d->who, sizeof(d->who), d->what, "", "");
+        d->what[0] = 0;
+    }
+    return 1;
+}
+
+/* Both lines around cx, the first at y. */
+static void ink_details_centred(const struct ink_details *d, const struct ink_font *font, int cx,
+                                int y, int limit, u32 tone, u32 soft) {
+    const char *line[2] = {d->who, d->what};
+    for (u32 i = 0U; i < 2U; i++) {
+        int width = ink_width(font, line[i]);
+        if (width > limit) width = limit;
+        if (width) (void)ink_text(font, cx - width / 2, y + (int)i * 20, line[i], i ? soft : tone, width + 4);
+    }
+}
+
+/* For a narrow place: maker, genre, then year and players, the first line at y.
+ * Returns how many lines the game has. */
+static int ink_details_narrow(int cx, int y, int limit, u32 tone, u32 soft) {
+    struct game_facts facts;
+    char when[32], players[20];
+    int lines = 0;
+    if (!look_facts(&facts)) return 0;
+    (void)join_facts(when, sizeof(when), facts.year, ", ",
+                     facts.players[0] ? ink_note(facts.players, players, sizeof(players)) : "");
+    const char *line[3] = {facts.maker, facts.genre, when};
+    for (u32 i = 0U; i < 3U; i++) {
+        if (!line[i][0]) continue;
+        int width = ink_width(&ink_small, line[i]);
+        if (width > limit) width = limit;
+        (void)ink_text(&ink_small, cx - width / 2, y + lines++ * 19, line[i], i ? soft : tone, width + 4);
+    }
+    return lines;
+}
+
 /* ---- the sheets every look of this set shares ---- */
 
 static void ink_add(u32 hue) {

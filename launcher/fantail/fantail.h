@@ -370,6 +370,9 @@ static void ft_board(u32 hue) {
     int x = FBOARD, w = INK_SW - FBOARD - 8;
     char words[96], small[48];
     if (item == ITEM_NONE || !item_name(item)) return;
+    struct ink_details details;
+    if (ink_details(&details))
+        ink_details_centred(&details, &ink_small, x + w / 2, FRY + 150, w, INK_TEXT, INK_SOFT);
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
         int wide = (int)picture_width, high = (int)picture_height;
         art_draw(ft_scratch.art, picture_width, picture_blocks, picture_width, picture_height);

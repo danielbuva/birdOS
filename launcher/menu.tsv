@@ -209,6 +209,7 @@ remove	REMOVE
 new-collection	NEW COLLECTION
 move-earlier	MOVE EARLIER
 move-later	MOVE LATER
+finished	FINISHED
 type	TYPE
 erase	ERASE
 space	SPC
