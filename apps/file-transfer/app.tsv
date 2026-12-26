@@ -3,7 +3,7 @@ id	file-transfer
 number	2
 version	1.1
 name	File sharing
-about	Send games and music from your phone or computer
+about	Transfer files from a phone or computer
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/transfer
