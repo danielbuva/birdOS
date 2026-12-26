@@ -573,6 +573,20 @@ static void wb_row(int slot, int width) {
         end -= 26;
         wb_icon(end + 13, mid, WI_STAR, 22, faint);
     }
+    /* The lit game's details, small, where its name leaves room. */
+    struct look_lines told;
+    if (lit && !value && !leads && view != VIEW_ADD && look_lines(&told, in_small)) {
+        char line[120];
+        int free = end - x - wb_width(&wb_big, name) - 32;
+        const char *fits = join_facts(line, sizeof(line), told.who, " - ", told.what);
+        if (wb_width(&wb_small, fits) > free) fits = told.who;
+        int wide = wb_width(&wb_small, fits);
+        if (wide <= free) {
+            end -= wide;
+            (void)wb_text(&wb_small, end, mid, fits, faint, wide + 4);
+            end -= 24;
+        }
+    }
     (void)wb_text(&wb_big, x, mid, name, ink, end - x);
 }
 
@@ -757,7 +771,12 @@ static void wb_shelf(void) {
     {
         u32 item = item_on_row(lit);
         wb_centred(&wb_big, WW / 2, 410, wb_title_of(item, title, sizeof(title)), WB_INK, 660);
-        if (item < ITEM_MEDIA && catalog_entry_system(item) < catalog.system_count)
+        struct look_lines told;
+        if (lit == selection && look_lines(&told, in_small))
+            wb_centred(&wb_small, WW / 2, 442,
+                       join_facts(system, sizeof(system), told.who, " - ", told.what),
+                       WB_GREY, 660);
+        else if (item < ITEM_MEDIA && catalog_entry_system(item) < catalog.system_count)
             wb_centred(&wb_small, WW / 2, 442,
                        wb_title_of(ITEM_SYSTEM | catalog_entry_system(item), system, sizeof(system)),
                        WB_GREY, 400);
@@ -928,6 +947,7 @@ static u64 wb_row_sign(int slot, int width) {
             (u64)is_item_favorite(item) << 2 ^
             (u64)(view == VIEW_ADD && add_row_is_member(row)) << 3 ^
             (u64)(count > WB_ROWS) << 4) * 1099511628211UL;
+    if (row == selection && picture_has_about) hash = (hash ^ (picture_item + 1U)) * 1099511628211UL;
     return hash;
 }
 
@@ -1232,6 +1252,7 @@ static u64 look_poll_timeout(u64 timeout_ms) {
     else if (wb_panning(now)) due = wb_pan_next;
     else wb_pan_last = 0U;
     if (wb_letter && wb_awake() && wb_letter_until < due) due = wb_letter_until;
+    if (wb_awake() && !wb_sliding() && !wb_turning(now) && look_about_due()) return 0U;
     if (due == (u64)-1) return timeout_ms;
     wait = due > now ? due - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
@@ -1259,6 +1280,11 @@ static void look_service(void) {
     if (wb_turning(now)) {
         if (now < wb_next_ms) return;
         wb_next_ms = now + WB_SLIDE_FRAME_MS;
+        wb_draw(0);
+        return;
+    }
+    if (look_about_due()) {
+        look_read_about();
         wb_draw(0);
         return;
     }

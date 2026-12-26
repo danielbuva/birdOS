@@ -777,9 +777,14 @@ static void ckt_where(u32 count) {
 /* A sentence under the cards, for a grown-up to read. */
 static void ckt_note(void) {
     const char *note = selected_note();
-    if (!note) return;
-    char text[96];
-    ckt_case(text, sizeof(text), note, 0);
+    struct look_lines told;
+    char text[120];
+    if (note) ckt_case(text, sizeof(text), note, 0);
+    else if (view != VIEW_ADD && view != VIEW_SEARCH && view != VIEW_CHOICES &&
+             look_lines(&told, in_small))
+        /* Short, for a small reader: what kind of game and for how many. */
+        (void)join_facts(text, sizeof(text), told.what[0] ? told.what : told.who, "", "");
+    else return;
     u32 length = (u32)string_length(text);
     int wide = ckt_width(CKT_XS, text, length);
     if (wide > 500) wide = 500;
@@ -1086,6 +1091,7 @@ static u64 look_poll_timeout(u64 timeout_ms) {
     timeout_ms = look_hold_timeout(now, timeout_ms);
     if (ckt_slide) due = ckt_step_ms;
     if (ckt_rest_at && ckt_rest_at < due) due = ckt_rest_at;
+    if (!ckt_slide && ckt_was.known && look_about_due()) return 0U;
     if (due == ~(u64)0) return timeout_ms;
     wait = due > now ? due - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
@@ -1107,6 +1113,8 @@ static void look_service(void) {
         bird = 1;
     }
     if (!ckt_was.known) return;
+    /* A game's details, once the cards stand still. */
+    if (!ckt_slide && look_about_due()) look_read_about(), all = 1;
     if (all) {
         ckt_redraw();
         return;

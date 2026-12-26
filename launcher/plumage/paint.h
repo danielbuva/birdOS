@@ -47,7 +47,8 @@ static struct {
     u32 count, was_count, word;
     int left;                  /* of PL_WORK */
     int whole;                 /* all of the screen has to be drawn */
-} pl_page = {.whole = 1};
+} pl_page; /* all zeros, so it takes no room in the program file */
+static u8 pl_whole_once; /* the screen has been drawn whole once */
 static struct pl_rect pl_clip; /* while drawing */
 
 /* ---- pixels. A colour is AARRGGBB, a picture's are already multiplied by it ---- */
@@ -562,6 +563,7 @@ static void pl_show(void) {
     struct pl_rect rects[PL_RECTS + 1U];
     u32 count = 0U, at = 0U, crtc = 0U;
     int area = 0;
+    if (!pl_whole_once) pl_whole_once = 1, pl_page.whole = 1;
     if (!pl_page.whole) {
         /* Both lists are in drawing order. What is not found further on is new, and what
          * was passed over is gone. */
