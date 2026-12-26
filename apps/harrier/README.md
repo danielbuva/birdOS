@@ -9,15 +9,18 @@ A games-first frontend of the classic kind (working name). Asked for on 2026-12-
 | A console, large | One cover as large as it goes, the games before and after it named at the sides | Left and right: move. L1 and R1: the next console. Select: list |
 | Anywhere else | Plain rows | As in the menu |
 
-The view is kept while the menu runs, not yet over a game. A game's own page is
-on its [Start page](../../docs/MENU.md#a-games-page) (Start, then X), because
+The view stays after a game and a restart (`Bird/state/view-harrier`). A game's
+own page is on its [Start page](../../docs/MENU.md#a-games-page) (Start, then X), because
 Select changes the view here.
 
 ## Themes
 
-One layout, three themes, chosen when the program is built (`-DHR_THEME`): 1
-night (the one built today), 2 paper, a light one, 3 deep sea. Themes 2 and 3
-are in no package yet. [Osprey](../osprey/README.md) has the same three.
+One layout, three themes, chosen at Settings > Appearance > Theme: Night (the
+first), Paper, a light one, and Deep Sea. The screen changes at once, with no
+restart. The choice is a digit on the card (`Bird/state/theme-choice-harrier`),
+and `themes.py home` puts it into the start so that a cold start draws it from
+the first frame (`launcher/bird-look-theme.h`).
+[Osprey](../osprey/README.md) has the same three.
 
 Home is the consoles until the person says otherwise: Settings > Appearance > Home
 still offers Everything and Games, and tiles they moved stay as they are

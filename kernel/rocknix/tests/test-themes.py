@@ -997,6 +997,18 @@ class Themes(console.Handheld):
             with self.assertRaisesRegex(ValueError, "writing its start"):
                 update.device(action, None, None, disk=self.root/"no-disk", home=home)  # Nothing is read.
 
+    def test_another_theme_of_a_layout_goes_into_the_start(self):
+        """Settings > Appearance > Theme: the menu shows it at once and asks
+        `themes.py home`, so that a cold start draws it from its first frame."""
+        put(self.data, "Bird/state/theme-choice-plain", b"0\n")
+        self.theme()
+        self.use()
+        put(self.data, "Bird/state/theme-choice-plain", b"2\n")
+        with patch("card_map.look", return_value=[]), patch("handheld.check_loader"), \
+                contextlib.redirect_stdout(io.StringIO()) as said:
+            t.update_home(self.home_card())
+        self.assertEqual(self.in_the_start()["choice"], b"2\n", said.getvalue())
+
     def test_a_damaged_start_still_leads_back(self):
         put(self.data, "Bird/state/theme-choice-plain", b"5\n")
         self.theme()

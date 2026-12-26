@@ -55,7 +55,7 @@ import offline as u
 # start's contract (the number in app.tsv's menu line) it has to be made from the
 # same menu tree: its rows and their actions. generate-launcher-menu.py keeps
 # MENU_TREE; a theme from another tree gets our menu and the reason.
-MENU_TREE = "1be6a94e"
+MENU_TREE = "99706d57"
 
 
 def contract(menu):
@@ -842,6 +842,15 @@ def update_home(card, again=False):
             check_loader(card.disk)
             card.change(follow_home, card.running, card.work)
             u.require(built_home(card.flash) == home_note(card.data, card.running), "the note was left out")
+        # A layout's other theme: the start takes it too, so that a cold start
+        # draws it from the first frame.
+        now = chosen_theme(card.flash)
+        if now and now[0] not in OWNERS and outdated(card.flash, card.data):
+            u.require(card.charged(), "the battery is low")
+            u.require(not card_map.look(card.volume), "the card needs checking")
+            check_loader(card.disk)
+            card.change(use, card.running, now[0], card.work)
+            u.require(not outdated(card.flash, card.data), "the theme was left out")
         if os.path.lexists(retry):
             u.erase([retry])
     except (OSError, ValueError, KeyError, UnicodeError, StopIteration, zlib.error,

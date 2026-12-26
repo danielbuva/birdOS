@@ -80,7 +80,7 @@ COLLECTIONS = {
 }
 
 
-def make_card(card):
+def make_card(card, look=None):
     state = card / "bird-data/Bird/state"
     state.mkdir(parents=True)
     ext = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PS": "chd", "FC": "nes", "GBC": "gbc"}
@@ -101,6 +101,8 @@ def make_card(card):
     (state / "favorites.txt").write_text(at(FAVORITES))
     if os.environ.get("BIRD_HOME_STYLE"):  # games or systems (docs/MENU.md)
         (state / "home-style").write_text(os.environ["BIRD_HOME_STYLE"] + "\n")
+    if look and os.environ.get("BIRD_THEME"):  # the theme of a layout, 0 the first
+        (state / f"theme-choice-{look}").write_text(os.environ["BIRD_THEME"] + "\n")
     (state / "collections").mkdir()
     for name, paths in COLLECTIONS.items():
         (state / "collections" / f"{name}.txt").write_text(at(paths))
@@ -116,7 +118,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
-        make_card(tmp / "storage")
+        make_card(tmp / "storage", look)
         extra = ROOT / "tools" / look / "card.py"  # what a look wants on the card besides
         if "BIRD_CARD" in os.environ:  # a test's own, or "" for none
             extra = pathlib.Path(os.environ["BIRD_CARD"] or "/nonexistent")
