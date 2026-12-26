@@ -42,6 +42,7 @@ static VTerm *term;
 static VTermScreen *screen;
 static int columns, rows, cell_w, cell_h;
 static bool small, typing = true, control, cursor_shown = true, full, quit;
+static bool shell_output, shell_failed;
 static VTermPos cursor;
 static bool dirty[ROWS];
 static struct line past[PAST];
@@ -331,12 +332,15 @@ static void read_shell(void *unused)
         if (n < 0 && errno == EAGAIN)
             break;
         if (n <= 0) {
+            shell_failed = !shell_output;
             pty.events = 0;
+            close(pty.fd);
             pty.fd = -1;
             quit = true;
             kit_post();
             return;
         }
+        shell_output = true;
         vterm_input_write(term, text, (size_t)n);
     } while (kit_now() < end);
     vterm_screen_flush_damage(screen);
@@ -391,8 +395,11 @@ static bool start_shell(void)
         execl("/bin/sh", "-sh", (char *)NULL);
         _exit(127);
     }
-    fcntl(pty.fd, F_SETFL, O_NONBLOCK);
-    fcntl(pty.fd, F_SETFD, FD_CLOEXEC);
+    if (fcntl(pty.fd, F_SETFL, O_NONBLOCK) || fcntl(pty.fd, F_SETFD, FD_CLOEXEC)) {
+        close(pty.fd);
+        kill(shell, SIGHUP);
+        return false;
+    }
     return true;
 }
 
@@ -649,5 +656,6 @@ int main(void)
     kit_close();
     vterm_free(term);
     on_clear(NULL);
-    return 0;
+    /* A shell that could not even start gets the usual app error screen. */
+    return shell_failed ? 1 : 0;
 }
