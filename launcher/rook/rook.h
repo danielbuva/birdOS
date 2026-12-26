@@ -67,8 +67,8 @@ static void rk_disc(u32 item, int cx, int cy, int r, int turn) {
             int px = dx * 2 + 1;
             u32 tone;
             if (art) {
-                int u = (int)(((long)(px * c + py * sn) * step) >> 24),
-                    v = (int)(((long)(py * c - px * sn) * step) >> 24);
+                int u = (int)(((long)(px * c + py * sn) * step) >> 23),
+                    v = (int)(((long)(py * c - px * sn) * step) >> 23);
                 tone = pl_sample(art, BS_PIX, BS_PIX, BS_PIX * 128 + u, BS_PIX * 128 + v);
             } else {
                 int v = (py * c - px * sn) >> 16; /* bands that turn with it */
