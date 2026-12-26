@@ -270,6 +270,32 @@ about half a minute, so take a few hundred frames.
 `test-a53-cycles.py` compares 34 sequences with A's numbers when
 `QEMU_PLUGIN_HEADERS` names the folder with `qemu-plugin.h`.
 
+### Linux's start in the model
+
+The same model reads a whole start, from reset to the first instruction that leads into
+`/init`, in about ten seconds:
+
+```sh
+python3 -B tools/a53/cycles.py start "$out/run" --plugin "$out/cycles.so" --qemu "$qemu_h700" \
+    --dtb rg34xx-sp.dtb --image Image --map System.map --steps 20 --at driver_init
+```
+
+`$qemu_h700` is the [emulated board](../cloud/README.md), built with `--enable-plugins`. The report gives a sum in
+milliseconds, the functions that take most of it with their cause, the initcalls that take
+longest and when each `--at` function first ran. `--order FILE` counts as if the functions
+named in the file lay in front of the others, in that order, which prices a new layout
+without a build.
+
+**What it is good for:** comparing two kernels, and choosing what to work on. Before
+Linux's own clock it agrees with A's marks: 1.05 against 1.0 ms to check the device tree, 1.66
+against 2.6 to unpack it, 0.82 against 1.1 to set up the scheduler.
+
+**What it can't tell:** one core does everything, also what another core does beside the
+start on a handheld. No device is waited for: no power chip, card or panel. The next line of
+memory costs a guessed 40 cycles (`NEXT_WAIT` in `cycles.c`), a line further away the 284 that
+were measured. Two runs of one kernel differ by up to 2 ms, so compare the median of three.
+Without `stop=` every number of the model is what it was before.
+
 ## Where a driver reads back from graphics memory
 
 A driver that maps the graphics chip's memory uncached waits for RAM at every load from it, about

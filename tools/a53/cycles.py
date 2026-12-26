@@ -9,17 +9,33 @@ A run between them, on any host:
 
     qemu-aarch64 -plugin cycles.so,out=OUT PROGRAM...
 
+The start of a whole system, up to the first instruction that leads into /init:
+
+    cycles.py start OUT --plugin SO --qemu QEMU --dtb DTB --image IMAGE --map System.map
+                    [--at FUNCTION...] [--steps N] [--top N] [--order FILE]
+
+QEMU is the emulated RG34XX-SP of tools/cloud/README.md, built with --enable-plugins. One core
+does everything, also what other cores do beside the start on a handheld, and nothing waits for
+a device. --steps lists the initcalls that take longest, --at when each function first ran. With --order (names
+of functions, one a line) it counts as if they lay in this order in front of all others.
+
 The numbers are estimates from the rules measured on handheld A. They rank causes and
 candidates. A change counts once why.c has confirmed it on a unit.
 """
 import argparse
 import bisect
+import gzip
 import json
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 from collections import Counter, defaultdict
 from pathlib import Path
+
+MHZ = 1416
 
 ADVICE = {
     'taken_branch': 'a taken branch: let the usual path fall through, or align the target to 8 bytes',
@@ -153,6 +169,120 @@ def show(out, function, least):
     sys.exit(f'{function} did not run')
 
 
+def symbols(path):
+    """[(address, name)] of a System.map's code, sorted, and {name: address} of everything in it."""
+    code, every = {}, {}
+    for line in Path(path).read_text().splitlines():
+        address, kind, name = line.split()
+        every.setdefault(name, int(address, 16))
+        # A section's name stands before the function that begins there.
+        if kind in 'tTwW' and code.get(int(address, 16), '_text') in ('_text', '_stext', '_sinittext'):
+            code[int(address, 16)] = name
+    return sorted(code.items()), every
+
+
+def initcalls(image, names):
+    """Addresses of the initcalls in the order Linux runs them, from the table in the Image."""
+    text = names['_text']
+    data = Path(image).read_bytes()
+    found = []
+    for at in range(names['__initcall_start'], names['__initcall_end'], 4):
+        found.append(at + int.from_bytes(data[at - text:at - text + 4], 'little', signed=True))
+    return found
+
+
+def in_order(code, names, wanted):
+    """Lines for map=: the wanted functions first, each section's others behind them."""
+    lines, sizes = [], {a: b - a for (a, _), (b, _) in zip(code, code[1:])}
+    rank = {name: n for n, name in reversed(list(enumerate(wanted)))}
+    for low, high in (('_stext', '_etext'), ('_sinittext', '_einittext')):
+        low, high = names[low], names[high]
+        part = [(a, n) for a, n in code if low <= a < high]
+        place = low
+        for address, name in sorted(part, key=lambda f: (rank.get(f[1], len(rank)), f[0])):
+            size = min(sizes.get(address, high - address), high - address)
+            lines.append((address, address + size, place))
+            place += size
+    return ''.join(f'{a:x} {b:x} {c:x}\n' for a, b, c in sorted(lines))
+
+
+def smallest_archive():
+    """Linux only starts /init if an archive has one. It never runs."""
+    data = b''
+    for name, mode, body in (('init', 0o100755, b'#'), ('TRAILER!!!', 0, b'')):
+        head = '070701' + ''.join(f'{n:08x}' for n in (0, mode, 0, 0, 1, 0, len(body), 0, 0, 0, 0, len(name) + 1, 0))
+        data += head.encode() + name.encode() + b'\0'
+        data += b'\0' * (-len(data) % 4) + body
+        data += b'\0' * (-len(data) % 4)
+    return gzip.compress(data)
+
+
+def start(a):
+    code, names = symbols(a.map)
+    calls = initcalls(a.image, names) if a.steps else []
+    at = [names[f] for f in a.at] + calls
+    out = Path(a.out).resolve()
+    options = [f'{Path(a.plugin).resolve()}', f'out={out}', f"stop={names['run_init_process']:x}"]
+    if at:
+        options.append('at=' + '+'.join(f'{x:x}' for x in dict.fromkeys(at)))
+    for old in (f'{out}.json', f'{out}.lines'):
+        Path(old).unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory() as folder:
+        folder = Path(folder)
+        (folder / 'archive').write_bytes(smallest_archive())
+        with open(folder / 'card', 'wb') as card:
+            card.truncate(64 << 20)
+        if a.order:
+            (folder / 'map').write_text(in_order(code, names, Path(a.order).read_text().split()))
+            options.append(f"map={folder / 'map'}")
+        run = subprocess.Popen([a.qemu, '-M', 'h700', '-m', '2G', '-icount', 'shift=0,sleep=off', '-display', 'none', '-monitor', 'none',
+                                '-serial', 'null', '-plugin', ','.join(options),
+                                '-drive', f"if=sd,index=0,format=raw,file={folder / 'card'}", '-kernel', a.image, '-dtb', a.dtb,
+                                '-initrd', folder / 'archive', '-append', f'{a.append} maxcpus=1'], stdin=subprocess.DEVNULL)
+        try:
+            until = time.monotonic() + a.seconds
+            while not Path(f'{out}.json').exists() or not Path(f'{out}.lines').exists():
+                if run.poll() is not None or time.monotonic() > until:
+                    sys.exit('Linux did not get as far as /init')
+                time.sleep(0.1)
+            time.sleep(1)
+        finally:
+            run.kill()
+            run.wait()
+    told(out, a.map, calls, a.top, a.steps)
+
+
+def told(out, system_map, calls, top, most):
+    """The report of a start: totals, functions, the slowest initcalls and when each of --at ran."""
+    code, _ = symbols(system_map)
+    where, name = [a for a, _ in code], dict(code)
+    totals = json.loads(Path(f'{out}.json').read_text())
+    ms = MHZ * 1000
+    print(f"{totals['cycles'] / ms:.2f} ms for {totals['instructions'] / 1e6:.1f} million instructions on one core at {MHZ} MHz (estimate)")
+    print(f"lines from memory: code {totals['code_far']:,} and {totals['code_next']:,} beside another, "
+          f"data {totals['data_far']:,} and {totals['data_next']:,}")
+    spent, runs, causes = Counter(), Counter(), defaultdict(Counter)
+    low, high = where[0], where[-1]
+    for line in Path(f'{out}.lines').read_text().splitlines():
+        address, times, cycles, lost, cause = line.split()
+        address = int(address, 16)
+        function = name[where[bisect.bisect(where, address) - 1]] if low <= address <= high else 'before the kernel is mapped'
+        spent[function] += int(cycles)
+        runs[function] += int(times)
+        causes[function][cause] += int(lost)
+    for function, some in spent.most_common(top):
+        largest = ', '.join(f'{c} {100 * n / some:.0f}%' for c, n in causes[function].most_common(3) if n > some / 50)
+        print(f'{some / ms:7.2f} ms {runs[function] / 1000:7.0f}k  {function[:46]:46} {largest or "busy"}')
+    ran = {address: cycle for address, cycle, _ in totals['steps'] if cycle}
+    asked = sorted((cycle, address) for address, cycle in ran.items() if address not in set(calls))
+    for cycle, address in asked:
+        print(f'{cycle / ms:7.2f} ms  {name.get(address, hex(address))} first ran')
+    order = [address for address in calls if address in ran]
+    took = [(ran[b] - ran[a], a) for a, b in zip(order, order[1:])]
+    for cycles, address in sorted(took, reverse=True)[:most]:
+        print(f'{cycles / ms:7.2f} ms  initcall {name.get(address, hex(address))}, at {ran[address] / ms:.2f}')
+
+
 def build(out, headers):
     flags = subprocess.run(['pkg-config', '--cflags', '--libs', 'glib-2.0'], check=True, capture_output=True, text=True).stdout.split()
     subprocess.run([shutil.which('cc') or 'gcc', '-O3', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC', *(f'-I{h}' for h in headers),
@@ -172,11 +302,23 @@ def main():
     one.add_argument('out')
     one.add_argument('function')
     one.add_argument('--least', type=float, default=5)
+    one = commands.add_parser('start')
+    one.add_argument('out')
+    for name in ('plugin', 'qemu', 'dtb', 'image', 'map'):
+        one.add_argument(f'--{name}', required=True)
+    one.add_argument('--at', nargs='*', default=[])
+    one.add_argument('--steps', type=int, default=0)
+    one.add_argument('--top', type=int, default=40)
+    one.add_argument('--order')
+    one.add_argument('--seconds', type=int, default=170)
+    one.add_argument('--append', default='quiet fbcon=map:1 vt.global_cursor_default=0 pty.legacy_count=0 8250.nr_uarts=2')
     a = parser.parse_args()
     if a.command == 'build':
         build(a.out, a.headers)
     elif a.command == 'report':
         report(a.out, a.top)
+    elif a.command == 'start':
+        start(a)
     else:
         show(a.out, a.function, a.least)
 
