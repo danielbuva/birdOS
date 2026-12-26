@@ -31,5 +31,5 @@ d64d79f8ebd09a0b  apps/game-menu/switcher.h:read_games
 c7d33eab5ab382d0  apps/game-menu/game-menu.c:main
 231b819f7976a331  tools/system/bird-switch.h:switch_ready
 513863488beb475a  tools/system/bird-switch.h:switch_wait
-81bacfc700c6f701  tools/system/bird-switch.h:switch_game
+fcd37e0565020422  tools/system/bird-switch.h:switch_game
 2562866ca747fb76  tools/system/bird-session.h:bird_pad_choices

@@ -43,6 +43,10 @@ test "no last limit" { behind("no last limit", .{ last_limit: false }, true) }
 test "it goes on after a failure" { behind("it goes on after a failure", .{ stops_on_failure: false }, true) }
 test "a failure stops every power off" { behind("a failure stops every power off", .{ off_goes_on: false }, true) }
 test "the lid freezes what closes" { behind("the lid freezes what closes", .{ lid_spares: false }, true) }
+test "nobody takes over" { behind("nobody takes over", .{ taken_over: false }, true) }
+test "as built for ports" { behind("as built for ports", .{ one_file: true }, false) }
+test "as built, nobody takes over" { behind("as built, nobody takes over", .{ one_file: true, taken_over: false }, true) }
+test "as built, power off does not go on" { behind("as built, power off does not go on", .{ one_file: true, off_goes_on: false }, true) }
 test "the supervisor forgets" { behind("the supervisor forgets", .{ finds: false }, true) }
 
 test "the video window" { window("the video window", .{}, false) }

@@ -776,8 +776,9 @@ static void play_on(bool for_music)
             stopped = true;
             bird_music_tell(music || for_music ? "alone" : "rest");
         }
-        /* Back up again for a download that starts beside the music. */
-        if (slow != (!app && !job && stopped)) {
+        /* Back up again for a download that starts beside the music. A port that still
+         * closes saves first. */
+        if (slow != (!app && !job && stopped && !exists(CLOSING))) {
             slow = !slow;
             if (*saved.cpu)
                 put(CPU_GOV, slow ? "powersave\n" : saved.cpu);
