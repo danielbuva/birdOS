@@ -20,6 +20,10 @@ def build(work):
     if not compiler:
         print("SKIP: the scraper needs a C compiler")
         sys.exit(77)
+    match = work / "scraper-match"
+    subprocess.run([compiler, "-std=c11", "-O2", "-I", ROOT / "apps/scraper",
+                    HERE / "scraper-match-host.c", "-lm", "-o", match], check=True)
+    subprocess.run([match], check=True, cwd=work)
     flags = ["-std=gnu11", "-O2", "-Wno-parentheses", "-ffunction-sections",
              "-I", ROOT / "apps/kit", "-I", ROOT / "tools/phone", "-I", ROOT / "apps/scraper"]
     link = ["-lm", "-lpthread", "-lcurl", "-lpng", "-ljpeg", "-lz"]

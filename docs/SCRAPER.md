@@ -42,6 +42,12 @@ The phone is no longer needed, and the menu still gets finished pixels and never
 4. **Likeness**, for a spelling slip. Rare words weigh more, every number has to agree, and the best answer must be
    clearly ahead of the next.
 
+For repeated searches by likeness in a set of at least 512 titles, the scraper lists
+which titles contain each word. It starts with the rarest number in the name. For
+a name without numbers it takes enough of the rare words to rule out titles that
+have none of them. It scores the remaining titles in their original order.
+The lists live in memory. If they do not fit, the scraper checks every title.
+
 Measured offline on the project's own list of 5,986 games: 4,735 by title, 900 by arcade name, 52 by likeness, 299
 without a picture. That is 95 of 100. Most of the rest belong to systems without a collection, such as ports and PICO-8,
 where the next section helps. Matching all of it took 0.17 s on a computer. With titles from another system, which
