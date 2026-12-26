@@ -40,25 +40,25 @@ static __attribute__((noinline)) void level_present(void) {
     volatile u32 *to = (volatile u32 *)saver_display;
     if (!level_owns || !framebuffer_drawn) return;
     if (level_up == LEVEL_TOAST) toast_settle();
-    for (int y = 0; y < (int)RG34XX_FB_HEIGHT; y++) {
-        int row = y * (int)RG34XX_FB_WIDTH, inside = y >= level_at.y0 && y < level_at.y1;
-        for (int x = 0; x < (int)RG34XX_FB_WIDTH; x++)
-            if (!inside || x < level_at.x0 || x >= level_at.x1) to[row + x] = saver_hold[row + x];
+    const u32 wide = RG34XX_FB_WIDTH, y0 = (u32)level_at.y0, y1 = (u32)level_at.y1, x1 = (u32)level_at.x1;
+    copy_pixels(to, saver_hold, y0 * wide);
+    for (u32 row = y0 * wide; row < y1 * wide; row += wide) {
+        copy_pixels(to + row, saver_hold + row, (u32)level_at.x0);
+        copy_pixels(to + row + x1, saver_hold + row + x1, wide - x1);
     }
+    copy_pixels(to + y1 * wide, saver_hold + y1 * wide, (RG34XX_FB_HEIGHT - y1) * wide);
     if (level_up == LEVEL_TOAST) toast_compose();
     framebuffer_barrier();
     framebuffer_drawn = 0U;
 }
 
 /* From here on all drawing goes to the copy. */
-static __attribute__((noinline, minsize)) int level_take(u32 what) {
-    copy_screen(saver_hold, (volatile u32 *)fb);
+static __attribute__((noinline, minsize)) void level_own(u32 what) {
     saver_display = fb;
     fb = (volatile u8 *)saver_hold;
     level_owns = 1U;
     level_up = (u8)what;
     framebuffer_drawn = 0U;
-    return 1;
 }
 
 /* What the bar covered, as the screen is now without it. */
@@ -123,7 +123,8 @@ static __attribute__((noinline, minsize)) void level_show(u32 kind, u32 percent)
     } else if (!saver) {
         finish_slide();
         clip_stop();
-        (void)level_take(LEVEL_BAR);
+        copy_screen(saver_hold, (volatile u32 *)fb);
+        level_own(LEVEL_BAR);
     }
     level_up = LEVEL_BAR;
     level_until_ms = boot_ms() + LEVEL_SHOW_MS;

@@ -27,7 +27,7 @@
 enum { TOAST_NOTICE = 1, TOAST_WARNING };
 enum { TOAST_GONE, TOAST_COMES, TOAST_STANDS, TOAST_GOES };
 enum { TOAST_STAY_MS = 3000, TOAST_READ_MS = 1500, TOAST_LOOK_MS = 500, TOAST_LINE = 96,
-       TOAST_W = 656, TOAST_H = 48, TOAST_PAD = 16 };
+       TOAST_W = 656, TOAST_H = 48, TOAST_PAD = 16, TOAST_ROWS = 40, TOAST_TRIES = 4 };
 #ifdef LOOK_TOAST_STILL
 enum { TOAST_SLIDE_MS = 0, TOAST_STEP_MS = 16 };
 #else
@@ -57,6 +57,8 @@ static u64 toast_since_ms;
 /* The drawn toast: a colour, and how much of it covers the screen, 0 to 16, on top. */
 static u32 toast_ink[TOAST_W * TOAST_H] __attribute__((aligned(RETURN_PAGE)));
 static struct quick_rect toast_at;
+static u16 toast_rows; /* how much of the screen is in the copy already */
+static u8 toast_tries;
 
 #if !defined LOOK_TOAST_TEXT && !defined LOOK_PANEL_DRAWS /* the panel's letters */
 #define TOAST_PANEL_STYLE 1
@@ -212,8 +214,11 @@ static __attribute__((noinline, minsize)) void toast_settle(void) {
 
 /* This one is over: the one that waited takes its place. */
 static __attribute__((noinline, minsize)) void toast_over(void) {
-    toast_now = toast_next;
+    toast_now.kind = toast_next.kind;
+    toast_now.stay_ms = toast_next.stay_ms;
+    (void)append_text(toast_now.text, 0U, toast_next.text);
     toast_next.kind = 0U;
+    toast_rows = 0U;
 }
 
 /* Off the screen at once, for the bar, a panel, or the end of the menu. What nobody
@@ -315,14 +320,37 @@ static __attribute__((noinline, minsize)) void toast_receive(void) {
 
 /* ---- in the loop ---- */
 
+/* The screen is slow to read, a quarter of a microsecond for four pixels (an uncached load,
+ * tools/a53/README.md). So the copy that all drawing goes to is made in pieces of about
+ * 2 ms, and a press never waits for more than one. What is drawn meanwhile starts it again. */
+static __attribute__((noinline, minsize)) int toast_copied(void) {
+    u32 rows = TOAST_ROWS;
+    if (framebuffer_drawn || !toast_rows) {
+        framebuffer_drawn = 0U;
+        toast_rows = 0U;
+        toast_tries++;
+    }
+    if (toast_tries > TOAST_TRIES) rows = RG34XX_FB_HEIGHT; /* a look that always moves */
+    copy_pixels(saver_hold + toast_rows * RG34XX_FB_WIDTH,
+                (volatile u32 *)fb + toast_rows * RG34XX_FB_WIDTH, rows * RG34XX_FB_WIDTH);
+    toast_rows = (u16)(toast_rows + rows);
+    if (toast_rows < RG34XX_FB_HEIGHT) return 0;
+    toast_rows = 0U;
+    toast_tries = 0U;
+    return 1;
+}
+
 static __attribute__((noinline, minsize)) void toast_service(void) {
     u64 now = boot_ms(), since;
     if (toast_look && now >= toast_look_ms) toast_receive();
     if (!toast_now.kind || level_up == LEVEL_BAR || saver || menu_dim_level || beside == BESIDE_SLIDING ||
-        framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888)
+        framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) {
+        toast_rows = 0U;
         return;
+    }
     if (toast_phase == TOAST_GONE) {
-        if (!level_take(LEVEL_TOAST)) return;
+        if (!toast_copied()) return;
+        level_own(LEVEL_TOAST);
         toast_draw();
         level_at = toast_at;
         toast_phase = TOAST_COMES;
@@ -346,6 +374,7 @@ static __attribute__((noinline, minsize)) u64 toast_poll_timeout(u64 timeout_ms)
     if (toast_phase == TOAST_STANDS) due = toast_now.stay_ms ? toast_since_ms + toast_now.stay_ms : now + timeout_ms;
     else if (!toast_now.kind || saver || menu_dim_level || level_up == LEVEL_BAR)
         due = toast_look ? toast_look_ms : now + timeout_ms;
+    else if (toast_rows) due = now;
     due = due > now ? due - now : 0U;
     return due < timeout_ms ? due : timeout_ms;
 }

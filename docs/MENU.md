@@ -158,7 +158,11 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
 - **Every look has it** in its quick panel's colors and letters, or in its own (`LOOK_TOAST_...` in its `look.h`). It never
   covers the chosen row or the hints: a look whose rows go down that far says where the chosen one is (`look_chosen`),
   and the toast stands above it. Egret's doesn't slide, Duckling shows none.
-- **Cost:** COST
+- **Cost:** a menu frame without a toast does nothing more, counted in the plain menu and Shrike; when the menu starts,
+  about 4,000 instructions once. While it slides, only its own strip is drawn, 34 rows and as wide as the text, every
+  16 ms for 0.15 s. While it stands still nothing runs, and a press costs one copy of the screen from memory more, about
+  450,000 instructions. Before it comes the screen is read into that copy, in pieces of about 2 ms (estimate), so that a
+  press waits for one piece at most. The menu grows by 3.4 KB at the start and 6.0 KB afterward, 2.4 and 4.0 KB packed.
 
 ## The top bar
 
