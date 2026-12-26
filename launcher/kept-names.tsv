@@ -102,6 +102,7 @@ row	create-writing
 row	manage-appearance
 row	manage-appearance-clips	the row is gone; nothing is released, so at most a hidden row shows again
 row	manage-appearance-haptics	moved to manage-screen-haptics; nothing is released, so at most a hidden row shows again
+row	manage-appearance-home
 row	manage-appearance-picture
 row	manage-appearance-pictures
 row	manage-appearance-saver
@@ -243,6 +244,8 @@ setting	haptics light
 setting	haptics medium
 setting	haptics strong
 setting	keep-playing off
+setting	home-style games
+setting	home-style systems
 setting	language de
 setting	language es
 setting	language fr

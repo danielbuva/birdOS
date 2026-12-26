@@ -94,6 +94,8 @@ def make_card(card):
     at = lambda paths: "".join(f"/storage/{path}\n" for path in paths)
     (state / "recent.txt").write_text(at(RECENT))
     (state / "favorites.txt").write_text(at(FAVORITES))
+    if os.environ.get("BIRD_HOME_STYLE"):  # games or systems (docs/MENU.md)
+        (state / "home-style").write_text(os.environ["BIRD_HOME_STYLE"] + "\n")
     (state / "collections").mkdir()
     for name, paths in COLLECTIONS.items():
         (state / "collections" / f"{name}.txt").write_text(at(paths))
@@ -119,6 +121,9 @@ def main():
         (battery / "status").write_text("Discharging\n")
         (tmp / "run/bird").mkdir(parents=True)
         (tmp / "run/bird/application-contract-ready").touch()
+        if os.environ.get("BIRD_HOME_BUILT"):  # the word in the start archive
+            (tmp / "opt/bird/theme").mkdir(parents=True, exist_ok=True)
+            (tmp / "opt/bird/theme/home").write_text(os.environ["BIRD_HOME_BUILT"] + "\n")
         subprocess.run(["clang", "-std=gnu11", "-O2", "-w", f'-DBIRD_LOOK="{look}/look.h"',
                         *os.environ.get("BIRD_LOOK_FLAGS", "").split(), "-o", tmp / "film", HERE / "film.c"], check=True)
         film = subprocess.Popen([tmp / "film", tmp, script], stdout=subprocess.PIPE, stderr=subprocess.PIPE)

@@ -17,3 +17,4 @@
 #define LOOK_TOAST_BEGIN clip_top = 0, clip_bottom = XH
 #define LOOK_TOAST_NAME xmb_name
 #define LOOK_TOAST_WORDS(words, out, size) xmb_case(words, out, size, 1)
+#define LOOK_GROUPED_HOME 1 /* a made Home is one category, before the roots */

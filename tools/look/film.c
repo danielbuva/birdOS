@@ -26,6 +26,7 @@
 #if !defined(BIRD_LOOK) && !defined(FILM_PLAIN) /* cc -DBIRD_LOOK='"NAME/look.h"', or -DFILM_PLAIN for ours */
 #define BIRD_LOOK "xmbird/look.h"
 #endif
+#define BIRD_NO_HOME_NOTE 1
 #include "../../launcher/bird-launcher.c"
 
 #define PAD_FD 900
@@ -91,6 +92,11 @@ static void film_press(void) {
     if (film_button == 'V' || film_button == 'S') { /* bird-level.h's datagram */
         snprintf(film_level, sizeof(film_level), "%s %d\n", film_button == 'V' ? "Volume" : "Brightness",
                  atoi(film_note));
+        film_pad_count = film_pad_at = 0;
+        return;
+    }
+    if (film_button == 'H') { /* the card is read: build with a signal path */
+        receive_storage_handoff_signal();
         film_pad_count = film_pad_at = 0;
         return;
     }

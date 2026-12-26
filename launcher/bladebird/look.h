@@ -16,3 +16,4 @@
 #define LOOK_TOAST_INTO blade_back
 #define LOOK_TOAST_NAME blade_name
 #define LOOK_TOAST_WORDS(words, out, size) blade_case(words, out, size, 1)
+#define LOOK_GROUPED_HOME 1 /* a made Home is one category, before the roots */

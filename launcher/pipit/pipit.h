@@ -477,6 +477,10 @@ static void pp_draw_shop(void) {
         does = "A OPEN   L1 R1 NEXT PLACE";
     }
     if (pp_at_door) what = pp_name(item_on_row(selection)), does = "A OPEN   L1 R1 NEXT PLACE";
+    /* A game among Home's rows (a games-first Home) starts with A. */
+    if (pp.game == SH_NO_GAME && item_on_row(selection) < ITEM_MEDIA &&
+        (pp_at_door || (pp.spot >= 0 && sh_spot[pp.spot].kind == SH_AT_STAND)))
+        does = "A PLAY   L1 R1 NEXT PLACE";
     if (pending_launch.kind != PENDING_LAUNCH_NONE) what = pending_launch_name(&pending_launch);
     else if (selected_note()) what = selected_note();
     pp_upper(name, sizeof(name), what);

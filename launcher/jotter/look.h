@@ -19,3 +19,4 @@
 #define LOOK_PANEL_DRAWS 1
 /* bird-toast.h: the small message. Back, edge, letters. */
 #define LOOK_TOAST_COLOURS JOT_PAPER, JOT_INK, JOT_INK
+#define LOOK_GROUPED_HOME 1 /* a made Home is one category, before the roots */

@@ -2126,6 +2126,12 @@
     "depth": 0
    },
    {
+    "id": "menu-manage-appearance-home",
+    "name": "Home",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-appearance-tiles",
     "name": "Home tiles",
     "root": "manage",
