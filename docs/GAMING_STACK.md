@@ -885,10 +885,10 @@ Owed on A: cold and warm starts, memory, and a real game with a saved high score
 
 ## PCSX-ReARMed version
 
-2026-12-26. **Proposal: move the pin** from 228c14e (Aug 2025) to e18c574
-(libretro/pcsx_rearmed, 14 Dec 2026, 304 commits later). The recipe is ready and waits for a
-comparison on a handheld. Until then the pin is unchanged. Everything here ran in qemu-user on
-generated or freely licensed programs, never on a unit and never with a commercial game.
+2026-12-22. **Proposal: move the pin** from 228c14e (Aug 2025) to e18c574
+(libretro/pcsx_rearmed, 14 Dec 2026, 304 commits later) after check B13. The pin
+is unchanged. Everything here ran in qemu-user on generated or freely licensed
+programs, never on a unit and never with a commercial game.
 
 **A mistake in today's build.** The AArch64 core draws everything on the
 emulation thread. Our recipe sets the "threaded rendering" option to `sync`, but
@@ -949,23 +949,27 @@ balls, on either core) match an uninterrupted run, in both directions. Sound ret
 at once, with 0.8 to 1.05 times the usual loudness in the first 50 ms. So `state-formats.tsv` can keep number 1. The first
 memory card is still the 128 KB that RetroArch holds, byte for byte.
 
-**What changes with the pin.** Three small patches of ours and the disc code:
+**What the recipe must change with the pin.** In [cores.sh](../tools/system/cores.sh),
+the defaults in `frontend/libretro_core_options.h`:
 
-| Change | Why |
-| --- | --- |
-| Four default options | One memory card: the second one would lie in the save folder, outside the saves birdOS looks after. Both helper threads on, because four cores are a fact here. No message such as the BIOS name over the game |
-| The picture after a load | A position loaded while the game stands still, at a pause or a question, left the old picture on the screen, or black, until the game drew again. The pinned core shows it at once, the newer one didn't |
-| BIOS files of other regions | A start read each region's file in full to learn its region, although it had just read that. With three files on the card that is 1 MB less |
-| [disc-fast.py](../tools/system/disc/disc-fast.py) | The core brings its own fast unpacker for CHD, and ours takes its place. Its checksum has a new name |
+1. `pcsx_rearmed_memcard2` defaults to `shared` now. Left alone, every game gets a
+   second card, `pcsx-card2.mcd`, in the save folder, outside the managed saves.
+   Set `none`, which is what the pin does.
+2. `pcsx_rearmed_gpu_thread_rendering` has the values `auto`, `disabled` and
+   `enabled`. The `sync` edit finds nothing and stops the build. Set `enabled`:
+   four cores are a fact here, not something to count at each launch.
+   `pcsx_rearmed_drc_thread` gets `enabled` for the same reason.
+3. `pcsx_rearmed_display_info` shows notices such as the BIOS name in the game.
+   Set `disabled`.
+4. The core now looks through the whole BIOS folder at every start and opens each
+   512 KB or 4 MB file there. Measure that on the card. If it shows, patch it to
+   try `scph1001.bin` first.
+5. Renew the source record (miniz replaces zlib, libchdr and lightrec moved), the
+   state digest, and the wording in the gaming inventory. The platform patch
+   applies unchanged.
 
-[check-pcsx.py](../tools/system/check-pcsx.py) runs in the recipe: a program that paints the
-screen and stops, saved and loaded into a new session.
-
-The core looks at every file of the BIOS folder at each start. How long that takes has to be
-measured on the card.
-
-With these changes, 15 free programs show the same 700 pictures on both cores (the generated scene
-one picture later), and positions go from each core to the other. Nothing is left in the save folder.
+With the four new defaults in 1 to 3 the core builds, draws and plays the generated
+scene as before and leaves the save folder empty.
 
 **Rerun.** Build [ps-bench.c](../tools/system/ps-bench.c) with libretro-common's
 `libretro.h`, and the [scene](../tools/system/ps-test-scene.c) and
@@ -977,8 +981,7 @@ runs on a unit. PSn00bSDK builds with Debian's `gcc-mipsel-linux-gnu`
 (`-DPSN00BSDK_TARGET=mipsel-linux-gnu`) once `-Wl,--build-id=none` is added and
 `elf2x` skips segments below 0x80010000.
 
-**Needs a unit.** Speed, late pictures, press to picture, the start, and positions and memory
-cards both ways with real games. Take the newer pin
+**Needs a unit.** B13 in HANDHELD_CHECKS. Take the newer pin
 unless it loses on frame time, sound or a resume. If it wins, repeat the
 [short queue test](#retroarch-frame-queue-on-b): PCSX kept the long queue only
 because it fell to 58.7 fps, and it now has less to do before the flip.
