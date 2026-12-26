@@ -82,9 +82,28 @@ sections of their own name, which the list for the start did not know. compose.s
 
 ## New counts
 
-A change of Mesa or of the compiler needs new counts. GCC ignores the counts of a function that has
-changed and says so in the build's log (today one, the look for the lowest and highest index, which needs none), and ignores all of them from another version of itself. So the counts
-come from the base's exact compiler, GCC 14.4.0 (sha256 of the file: `87e115ed6aac76cb`). [mesa-counts.sh](../tools/cloud/mesa-counts.sh)
+A change of Mesa, its compiler or its flags needs new counts. GCC never fails over counts that don't fit, it compiles the function as
+usual. Three ways to lose them, the last two met in the build after 22. Its driver got two thirds to nine tenths of the gain:
+
+- **Another version of the compiler**: all are ignored. The base's is GCC 14.4.0.
+- **Other flags**: `_FORTIFY_SOURCE` changes every function that copies memory. GCC says so ("control flow of function"), 490 functions.
+- **Another folder**: a function that is private to its file has its counts filed under the file's path. Counted as `../srcr/src/…` and built as
+  `../src/…`, 9,207 names were not found, and `-Wno-missing-profile` kept GCC silent about it.
+
+Now the warning is on, and [mesa-counts-check.sh](../tools/system/mesa-counts-check.sh) reads the build's log and stops the base when more than
+a few functions are refused or not found. The file (sha256 `ad35915283fcc71a`) was counted in the base's folder layout with its full flags, the stack
+protector included: none refused, none lost (host). Instructions of the driver a draw, counted:
+
+| | Build 20 | The build after 22 | With these counts |
+| --- | ---: | ---: | ---: |
+| Own memory | 7,305 | 6,469 | 6,136 |
+| Mapped buffer | 4,267 | 3,758 | 3,495 |
+| Without a range | 5,579 | 4,774 | 4,513 |
+| Constants in a buffer | 6,631 | 4,216 | 3,936 |
+
+The stack protector costs about 240 of them, 4%. It stays on.
+
+[mesa-counts.sh](../tools/cloud/mesa-counts.sh)
 makes them in half a minute from a counting build, without a GPU: Mesa's own stand-in for the
 graphics chip takes the draws and does nothing with them.
 
