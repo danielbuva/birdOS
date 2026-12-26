@@ -897,6 +897,16 @@ class Scraper(unittest.TestCase):
         self.run_once()
         self.assertEqual(self.picture("SNES", "Super Metroid (USA).sfc")[3], "B")
 
+    def test_own_pictures_in_a_folder_of_another_name(self):
+        # megadrive is listed as MD/.as/megadrive (docs/LIBRARY_INDEX.md): its pictures lie in it.
+        self.games({"MD": {".as/megadrive/Sonic.md": b"1"}})
+        images = self.roms / "MD/.as/megadrive/images"
+        images.mkdir()
+        (images / "Sonic-image.png").write_bytes(png(64, 64, (0, 0, 255)))
+        self.assertEqual(self.run_once()["with"], "1")
+        self.assertEqual(self.picture("MD", ".as/megadrive/Sonic.md"), (64, 64, (0, 0, 255), "O"))
+        self.assertEqual((self.phone_runs(), self.server.asked), (0, []))
+
     # ---- what goes wrong ----
 
     def test_bad_answers(self):

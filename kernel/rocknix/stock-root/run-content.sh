@@ -2901,6 +2901,11 @@ run_selected() {
 					return 0
 				fi
 			fi
+			# A computer's game in a folder of its own name saves onto its
+			# own disk (docs/LIBRARY_INDEX.md). The folder is read-only to
+			# everyone but this game.
+			local WRITABLE=()
+			[[ $CONTENT != */.as/* ]] || WRITABLE=(/usr/bin/bird-scope writable "$CONTENT" --)
 			if [[ $BIRD_EMULATOR == retroarch && ${BIRD_ARCH_READY:-} == 1 &&
 				$CONTENT != *.sh && ! -e /storage/roms/bezels &&
 				-f /storage/bird-data/Bird/state/save-profile &&
@@ -2909,17 +2914,17 @@ run_selected() {
 				local RAD_CORE=$BIRD_CORE RAD_ROM=$CONTENT RAD_DATA=/storage/bird-data
 				local RAD_SAVE RAD_STATE RAD_TITLE
 				retroarch_save_profile paths || return
-				run_managed /usr/bin/retroarch --bird-session "$BIRD_PLATFORM" \
+				run_managed ${WRITABLE[@]+"${WRITABLE[@]}"} /usr/bin/retroarch --bird-session "$BIRD_PLATFORM" \
 					"$RAD_CORE" "$CONTENT" "$RAD_SAVE" "$RAD_STATE"
 			elif [ "$BIRD_EMULATOR" = retroarch ]; then
-				run_managed /bin/bash "$RUN_CONTENT" --retroarch \
+				run_managed ${WRITABLE[@]+"${WRITABLE[@]}"} /bin/bash "$RUN_CONTENT" --retroarch \
 					"$BIRD_PLATFORM" "$BIRD_CORE" "$CONTENT"
 			elif [[ $BIRD_EMULATOR == OpenBOR &&
 				$(</usr/bin/start_OpenBOR.sh) != *'exec /usr/bin/OpenBOR "$1"' ]]; then
-				run_managed /bin/bash "$RUN_CONTENT" --stock-openbor "$CONTENT" "-P$BIRD_PLATFORM" \
+				run_managed ${WRITABLE[@]+"${WRITABLE[@]}"} /bin/bash "$RUN_CONTENT" --stock-openbor "$CONTENT" "-P$BIRD_PLATFORM" \
 					"--core=$BIRD_CORE" "--emulator=$BIRD_EMULATOR" --controllers=""
 			else
-				run_managed /usr/bin/runemu.sh "$CONTENT" "-P$BIRD_PLATFORM" \
+				run_managed ${WRITABLE[@]+"${WRITABLE[@]}"} /usr/bin/runemu.sh "$CONTENT" "-P$BIRD_PLATFORM" \
 					"--core=$BIRD_CORE" "--emulator=$BIRD_EMULATOR" --controllers=""
 			fi
 			;;

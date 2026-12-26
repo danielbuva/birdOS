@@ -240,7 +240,6 @@ class IndexerTests(unittest.TestCase):
         run_index(str(self.card))
         self.assertEqual(listed(), [])
         # In a folder that keeps its own name, too. One left out of the menu is no other game.
-        touch(self.card / "Bird/library/keep-layout")
         for name, content in (("ds/D/Pair.nds", b"three"), ("ds/Alone.nds", b"not x")):
             touch(self.card / "ROMS" / name)
             (self.card / "ROMS" / name).write_bytes(content)
@@ -497,38 +496,40 @@ index["main"](["--no-normalize", str(card)])
         result = self.summary(run_index(str(self.card)))
         self.assertNotEqual(result["folders_listed"], "0")
 
-    def test_other_layouts_are_converted(self) -> None:
-        touch(self.card / "ROMS/sfc/Mario.smc")
-        touch(self.card / "ROMS/megadrive/Sonic.md")
-        touch(self.card / "ROMS/SNES/Zelda.sfc")
-        touch(self.card / "ROMS/loose.gba")
-        touch(self.card / "ROMS/mystery.zip")
-        touch(self.card / "MEDIA/Music/Song.mp3")
-        touch(self.card / "MEDIA/clip.mkv")
+    def test_no_folder_is_renamed(self) -> None:
+        for name in ("ROMS/sfc/Mario.smc", "ROMS/megadrive/Sonic.md", "ROMS/SNES/Zelda.sfc",
+                     "ROMS/Nintendo - Game Boy/Tetris.gb", "ROMS/loose.gba", "ROMS/mystery.zip",
+                     "MEDIA/Music/Album/Song.mp3", "MEDIA/LISTEN/Own.mp3", "MEDIA/clip.mkv"):
+            touch(self.card / name)
         run_index(str(self.card))
-        self.assertTrue((self.card / "ROMS/SNES/Mario.smc").exists())
-        self.assertTrue((self.card / "ROMS/MD/Sonic.md").exists())
+        for name in ("ROMS/sfc/Mario.smc", "ROMS/megadrive/Sonic.md", "ROMS/Nintendo - Game Boy/Tetris.gb",
+                     "MEDIA/Music/Album/Song.mp3", "ROMS/mystery.zip"):
+            self.assertTrue((self.card / name).exists(), name)
+        # Loose files are no folder of anybody's: they still move.
         self.assertTrue((self.card / "ROMS/GBA/loose.gba").exists())
-        self.assertTrue((self.card / "ROMS/mystery.zip").exists())
-        self.assertTrue((self.card / "MEDIA/LISTEN/Song.mp3").exists())
         self.assertTrue((self.card / "MEDIA/WATCH/clip.mkv").exists())
-        self.assertFalse((self.card / "ROMS/sfc").exists())
-        moves = (self.card / "Bird/library/moves.tsv").read_text()
-        self.assertIn("ROMS/megadrive\tROMS/MD", moves)
+        self.assertFalse((self.card / "ROMS/MD").exists())
+        inventory = (self.card / "Bird/library/inventory.tsv").read_text()
+        for path in ("SNES/.as/sfc/Mario.smc", "MD/.as/megadrive/Sonic.md",
+                     "GB/.as/Nintendo - Game Boy/Tetris.gb", "LISTEN/.as/Music/Album/Song.mp3",
+                     "LISTEN/Own.mp3"):
+            self.assertIn(path, inventory)
         report = (self.card / "Bird/library/report.txt").read_text()
         self.assertIn("ROMS/mystery.zip", report)
-        inventory = (self.card / "Bird/library/inventory.tsv").read_text()
-        self.assertIn("ROMS/SNES/Mario.smc", inventory)
+        self.assertNotIn("ROMS/megadrive", report)
+        data = self.catalog.read_bytes()
+        self.assertIn(b"/storage/media/LISTEN/.as/Music/Album/Song.mp3", data)
+        self.assertEqual(run_index(str(self.card)).count("catalog=unchanged"), 1)
 
-    def test_conversion_never_overwrites(self) -> None:
+    def test_one_name_in_two_folders_is_listed_once(self) -> None:
         touch(self.card / "ROMS/SNES/Same.sfc")
         (self.card / "ROMS/sfc").mkdir(parents=True)
         (self.card / "ROMS/sfc/Same.sfc").write_bytes(b"other")
-        run_index(str(self.card))
+        self.assertEqual(self.summary(run_index(str(self.card)))["games"], "1")
         self.assertEqual((self.card / "ROMS/SNES/Same.sfc").read_bytes(), b"")
         self.assertEqual((self.card / "ROMS/sfc/Same.sfc").read_bytes(), b"other")
         report = (self.card / "Bird/library/report.txt").read_text()
-        self.assertIn("target exists", report)
+        self.assertIn("ROMS/sfc/Same.sfc (also in ROMS/SNES)", report)
 
     def test_tester_card_metadata_and_unplaced_files(self) -> None:
         long_name = "A" * 240 + ".gba"
@@ -543,7 +544,7 @@ index["main"](["--no-normalize", str(card)])
             "ROMS/GBA/.Spotlight-V100/fake.gba",
             "ROMS/GBA/System Volume Information/Fake.gba",
             "ROMS/GBA/$RECYCLE.BIN/Fake.gba",
-            "ROMS/Arcade/Unplaced.zip", "ROMS/loose.zip",
+            "ROMS/Mystery/Unplaced.zip", "ROMS/loose.zip",
         )
         for name in visible + excluded:
             touch(self.card / name)
@@ -562,7 +563,7 @@ index["main"](["--no-normalize", str(card)])
         self.assertNotIn(b"Fake.gba", data)
         self.export_catalog("metadata", visible)
         report = self.card / "Bird/library/report.txt"
-        self.assertIn("ROMS/Arcade/", report.read_text())
+        self.assertIn("ROMS/Mystery/", report.read_text())
         self.assertIn("ROMS/loose.zip", report.read_text())
         # Unplaced content can change while the catalogue identity stays put.
         touch(self.card / "ROMS/Unknown/Another.zip")
@@ -611,7 +612,7 @@ index["main"](["--no-normalize", str(card)])
         self.assertNotIn("ROMS/GBA/case.gba", inventory)
         self.assertEqual(upper.read_bytes(), b"original")
 
-    def test_case_normalization_then_alias_uses_current_destination(self) -> None:
+    def test_case_normalization_beside_another_name(self) -> None:
         touch(self.card / "ROMS/gba/B.gba")
         touch(self.card / "ROMS/gameboy advance/C.gba")
         touch(self.card / "ROMS/A.gba")
@@ -622,8 +623,8 @@ index["main"](["--no-normalize", str(card)])
         with patch.object(INDEX, "list_dir", side_effect=ordered):
             result = self.summary(run_index(str(self.card)))
         self.assertEqual(result["games"], "3")
-        for name in ("A.gba", "B.gba", "C.gba"):
-            self.assertTrue((self.card / "ROMS/GBA" / name).exists())
+        for name in ("GBA/A.gba", "GBA/B.gba", "gameboy advance/C.gba"):
+            self.assertTrue((self.card / "ROMS" / name).exists())
 
     def test_ten_thousand_games_and_unchanged_reuse(self) -> None:
         for i in range(10000):
@@ -643,17 +644,13 @@ index["main"](["--no-normalize", str(card)])
         self.assertEqual(self.catalog.read_bytes(), data)
         self.export_catalog("bulk", (f"ROMS/GBA/{i // 1000}/Title {i:05}.gba" for i in range(10000)))
 
-    def test_keep_layout_and_dry_run_move_nothing(self) -> None:
-        touch(self.card / "ROMS/megadrive/Sonic.md")
+    def test_dry_run_moves_nothing(self) -> None:
+        touch(self.card / "ROMS/loose.gba")
         run_index("--dry-run", str(self.card))
-        self.assertTrue((self.card / "ROMS/megadrive/Sonic.md").exists())
+        self.assertTrue((self.card / "ROMS/loose.gba").exists())
         self.assertFalse(self.catalog.exists())
-        touch(self.card / "Bird/library/keep-layout")
-        run_index(str(self.card))
-        self.assertTrue((self.card / "ROMS/megadrive/Sonic.md").exists())
 
-    def test_keep_layout_lists_other_folder_names_where_they_lie(self) -> None:
-        touch(self.card / "Bird/library/keep-layout")
+    def test_other_folder_names_are_listed_where_they_lie(self) -> None:
         for name in ("MD/Sonic.md", "megadrive/Sonic.md", "megadrive/Shelf/Streets.md", "genesis/Ristar.md",
                      "genesis/Shelf/Streets.md", "SNES/Zelda.sfc", "arcade/pacman.zip", "weird/a.md"):
             touch(self.card / "ROMS" / name)
@@ -675,19 +672,7 @@ index["main"](["--no-normalize", str(card)])
         run_index(str(self.card))
         self.assertNotIn("Ristar", (self.card / "Bird/library/inventory.tsv").read_text())
 
-    def test_report_names_shown_folders_a_game_cannot_save_into(self) -> None:
-        touch(self.card / "Bird/library/keep-layout")
-        for name in ("amiga1200/Game.adf", "msxturbor/Game.dsk", "genesis/Ristar.md", "amiga/Own.adf"):
-            touch(self.card / "ROMS" / name)
-        run_index(str(self.card))
-        report = (self.card / "Bird/library/report.txt").read_text()
-        self.assertIn("ROMS/amiga1200 -> ROMS/AMIGA", report)
-        self.assertIn("ROMS/msxturbor -> ROMS/MSX", report)
-        self.assertNotIn("ROMS/genesis ->", report)
-        self.assertNotIn("ROMS/amiga ->", report)
-
     def test_a_favorite_in_another_folder_name_follows_its_rename(self) -> None:
-        touch(self.card / "Bird/library/keep-layout")
         (self.card / "ROMS/megadrive").mkdir(parents=True)
         (self.card / "ROMS/megadrive/Sonic.md").write_bytes(b"a game")
         favorites = self.card / "Bird/state/favorites.txt"
@@ -697,6 +682,17 @@ index["main"](["--no-normalize", str(card)])
         (self.card / "ROMS/megadrive/Sonic.md").rename(self.card / "ROMS/megadrive/Sonic (USA).md")
         run_index(str(self.card))
         self.assertEqual(favorites.read_text(), "/storage/roms/MD/.as/megadrive/Sonic (USA).md\n")
+
+    def test_a_favorite_song_in_another_folder_name_follows_its_rename(self) -> None:
+        (self.card / "MEDIA/Music").mkdir(parents=True)
+        (self.card / "MEDIA/Music/Song.mp3").write_bytes(b"a song")
+        favorites = self.card / "Bird/state/favorites.txt"
+        favorites.parent.mkdir(parents=True, exist_ok=True)
+        favorites.write_bytes(b"/storage/media/LISTEN/.as/Music/Song.mp3\n")
+        run_index(str(self.card))
+        (self.card / "MEDIA/Music/Song.mp3").rename(self.card / "MEDIA/Music/The Song.mp3")
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_text(), "/storage/media/LISTEN/.as/Music/The Song.mp3\n")
 
     def test_empty_card_gets_folders_and_empty_catalogue(self) -> None:
         self.card.mkdir()
@@ -744,11 +740,12 @@ index["main"](["--no-normalize", str(card)])
         run_index(str(self.card))
         self.assertEqual(len(list(roms.rglob("*.game"))), 1)
 
-    def test_scummvm_hooks_respect_a_kept_layout(self) -> None:
-        touch(self.card / "ROMS/SCUMMVM/Game/data")
-        touch(self.card / "Bird/library/keep-layout")
+    def test_a_folder_of_another_name_gets_its_hook(self) -> None:
+        touch(self.card / "ROMS/scumm/Game/data")
         run_index(str(self.card))
-        self.assertEqual(list((self.card / "ROMS/SCUMMVM").rglob("*.scummvm")), [])
+        self.assertTrue((self.card / "ROMS/scumm/Game/Game.scummvm").exists())
+        self.assertIn("SCUMMVM/.as/scumm/Game/Game.scummvm",
+                      (self.card / "Bird/library/inventory.tsv").read_text())
 
     def test_header_output_compiles_the_same_identity(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")

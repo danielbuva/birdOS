@@ -27,7 +27,7 @@ configuration parser is involved.
 | Bird/state/player, Bird/players/ | Who plays, and the saves and lists of everyone but the first person: [players](PLAYERS.md#how-it-works). Absent means the first person. Preserve both |
 | Bird/state/recent-games | How many [recent games](RECENT_GAMES.md#the-setting) show, 0 to 36 in plain text. Absent means 9. |
 | Bird/state/battery-policy | User power preferences in their existing provider format. Keep separate from live capacity and unit calibration. |
-| Bird/state/library.catalog and Bird/library/ | Derived catalog v1 and index-state.json v1. A schema, generator or identity mismatch triggers rebuild in the background. Preserve moves.tsv and keep-layout. |
+| Bird/state/library.catalog and Bird/library/ | Derived catalog v1 and index-state.json v1. A schema, generator or identity mismatch triggers rebuild in the background. Preserve moves.tsv. |
 | Bird/runtime/<release>/ | Immutable per release. Signed components.json, when present, records the installed option closure. Replace SYSTEM and packs as a set; retire only verified, accepted predecessors. The sibling storage.ext4 on A is irreplaceable. |
 | Bird/Themes/ and Bird/Config/ | Reserved user assets and exports, including personal presets. Preserve them independently of installed selections. Runtime themes remain built in; no dynamic theme or config loading. |
 | STORAGE .config/, remappings/, playlists/, .local/ | User preferences, accessibility, core options, controller overrides, play history, application data, system.cfg and its backup. Keep unknown keys and files. Fixed suspend and swap policy is managed. |

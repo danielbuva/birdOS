@@ -46,26 +46,38 @@ static bool plain_title(char *title)
     return false;
 }
 
-/* A folder that keeps its own name on the card (keep-layout) is listed as
- * MD/.as/megadrive/...: mount ROMS/megadrive there before anything opens it.
+/* A folder that keeps its own name on the card ("megadrive", "Music") is listed
+ * as MD/.as/megadrive/... For such a path, the folder itself and the place it is
+ * shown at. 0: any other path, else how much of `to` is the games' or media's
+ * own mount. */
+static size_t alias_names(const char *path, char from[600], char to[600])
+{
+    size_t root = !strncmp(path, ROMS, sizeof(ROMS) - 1) ? sizeof(ROMS) - 1 :
+                  !strncmp(path, MEDIA, sizeof(MEDIA) - 1) ? sizeof(MEDIA) - 1 : 0;
+    const char *title = path + root, *mark;
+    char name[256], *end;
+    if (!root || !(mark = strstr(title, AS_MARK)) || strchr(title, '/') != mark ||
+        (size_t)snprintf(name, sizeof(name), "%s", mark + sizeof(AS_MARK) - 1) >= sizeof(name) ||
+        !(end = strchr(name, '/')))
+        return 0;
+    *end = 0;
+    if (!*name || *name == '.' ||
+        (size_t)snprintf(from, 600, "%.*s%s", (int)root, path, name) >= 600 ||
+        (size_t)snprintf(to, 600, "%.*s%s%s", (int)(mark - path), path, AS_MARK, name) >= 600)
+        return 0;
+    return root;
+}
+
+/* Mount ROMS/megadrive where the list says it is, before anything opens it.
  * Two system calls once a start, none for any other game. */
 static void alias_view(const char *path)
 {
-    const char *title = path + sizeof(ROMS) - 1, *mark;
-    char name[256], from[600], to[600], *end;
-    if (strncmp(path, ROMS, sizeof(ROMS) - 1) || !(mark = strstr(title, AS_MARK)) ||
-        strchr(title, '/') != mark || !access(path, F_OK))
-        return;
-    if ((size_t)snprintf(name, sizeof(name), "%s", mark + sizeof(AS_MARK) - 1) >= sizeof(name) ||
-        !(end = strchr(name, '/')))
-        return;
-    *end = 0;
-    if (!*name || *name == '.' ||
-        (size_t)snprintf(from, sizeof(from), ROMS "%s", name) >= sizeof(from) ||
-        (size_t)snprintf(to, sizeof(to), ROMS "%.*s%s%s", (int)(mark - title), title, AS_MARK, name) >= sizeof(to))
+    char from[600], to[600];
+    size_t root = alias_names(path, from, to);
+    if (!root || !access(path, F_OK))
         return;
     /* The system's folder may not be there: each part in turn. */
-    for (char *at = to + sizeof(ROMS) - 1; (at = strchr(at, '/')); at++) {
+    for (char *at = to + root; (at = strchr(at, '/')); at++) {
         *at = 0;
         mkdir(to, 0755);
         *at = '/';
@@ -79,6 +91,35 @@ static void alias_view(const char *path)
         perror("Bird folder of another name");
         umount2(to, MNT_DETACH);
     }
+}
+
+/* Computers, and the few engines that write beside the game. */
+static bool writes_beside_itself(const char *title)
+{
+    static const char *const folders[] = { "AMIGA", "APPLE2", "ATARI800", "ATARIST", "C128", "C64",
+        "CAVESTORY", "CPC", "DOS", "MSX", "ONSCRIPTER", "PC88", "PC98", "PET", "PLUS4", "VIC20",
+        "X1", "X68000", "ZXS" };
+    size_t n = strcspn(title, "/");
+    for (size_t i = 0; i < sizeof(folders) / sizeof(*folders); i++)
+        if (strlen(folders[i]) == n && !strncmp(folders[i], title, n))
+            return true;
+    return false;
+}
+
+/* A shown folder is read-only, so that deleting a system's folder never reaches
+ * into it. A computer's game saves onto its own disk, so the process about to
+ * become such a game gets a view of its own, in which that one folder can be
+ * written. Everyone else keeps the read-only one, and no console pays for it. */
+static void alias_write(const char *path)
+{
+    char from[600], to[600];
+    if (strncmp(path, ROMS, sizeof(ROMS) - 1) || !writes_beside_itself(path + sizeof(ROMS) - 1) ||
+        !alias_names(path, from, to))
+        return;
+    /* What is mounted later still arrives; nothing changed here leaves. */
+    if (unshare(CLONE_NEWNS) || mount(NULL, "/", NULL, MS_REC | MS_SLAVE, NULL) ||
+        mount(NULL, to, NULL, MS_REMOUNT | MS_BIND | MS_NOSUID | MS_NODEV | MS_NOATIME, NULL))
+        perror("Bird folder of another name stays read-only");
 }
 
 /* A disc's list is the same text for many discs, so the first file it names

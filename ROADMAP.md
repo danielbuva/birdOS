@@ -54,6 +54,7 @@ are on the handhelds, but most have not been opened there.
 - **A second SD card** with more games, and **importing saves** from a muOS,
   Knulli or ROCKNIX card.
 - **Play together** on two handhelds, and **Bluetooth** controllers and headsets.
+- **Your folder names stay.** Copy ES-DE's folders over and nothing is renamed.
 
 ## Coming
 

@@ -1274,6 +1274,8 @@ static void child(struct game *g, int gate)
         strcpy(program, SMALL_PLAYER);
     char *const args[] = { program, "--bird-session", (char *)g->tuple->platform,
         (char *)g->tuple->core, g->path, g->saves, g->states, NULL };
+    if (!g->app)
+        alias_write(g->path);
     sigset_t none;
     sigemptyset(&none);
     sigprocmask(SIG_SETMASK, &none, NULL);

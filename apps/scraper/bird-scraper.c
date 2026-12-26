@@ -410,8 +410,7 @@ static void local_add(struct locals *l, art_u64 stem, const char *file)
     l->item[l->count++] = (struct local){ stem, strdup(file) };
 }
 
-/* Pictures a person brought, in the folders other firmware and scrapers use. */
-static void find_locals(struct locals *l, const char *directory)
+static void find_pictures(struct locals *l, const char *directory)
 {
     static const char *const folders[] = { "images", "media/images", "media/box2dfront", "media/covers", "boxart",
                                            "downloaded_images", "imgs", "Imgs" };
@@ -440,6 +439,25 @@ static void find_locals(struct locals *l, const char *directory)
         if (f == 6 && l->count)
             break;                      /* exFAT finds "Imgs" as "imgs" */
     }
+}
+
+/* Pictures a person brought, in the folders other firmware and scrapers use.
+ * A folder that keeps its own name (megadrive under MD) has its own
+ * (docs/LIBRARY_INDEX.md). */
+static void find_locals(struct locals *l, const char *directory)
+{
+    char name[1024];
+    find_pictures(l, directory);
+    snprintf(name, sizeof(name), "%s/%s/.as", roms, directory);
+    DIR *d = opendir(name);
+    for (struct dirent *e; d && (e = readdir(d));) {
+        if (e->d_name[0] == '.')
+            continue;
+        snprintf(name, sizeof(name), "%s/.as/%s", directory, e->d_name);
+        find_pictures(l, name);
+    }
+    if (d)
+        closedir(d);
 }
 
 #include "clips.h"

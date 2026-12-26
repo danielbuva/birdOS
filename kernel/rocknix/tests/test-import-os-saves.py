@@ -237,8 +237,6 @@ class Import(unittest.TestCase):
     def test_games_in_folders_of_other_names(self):
         put(self.data/"ROMS/snesna/Shelf/Zelda.sfc", b"rom")
         index = ios.load_index()
-        self.assertNotIn("Zelda", ios.Library(self.data, index).games("SNES"))    # renamed there by the indexer
-        put(self.data/"Bird/library/keep-layout", b"")
         self.assertEqual(ios.Library(self.data, index).games("SNES")["Zelda"], ["SNES/Shelf/Zelda.sfc"])
         self.assertEqual(ios.plain_title("SNES/.as/snesna/Shelf/Zelda.sfc"), "SNES/Shelf/Zelda.sfc")
 

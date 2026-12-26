@@ -232,11 +232,11 @@ class Library:
                     if path.suffix.lower() in exts:
                         rel = path.relative_to(self.data/"ROMS").as_posix()
                         table.setdefault(nfc(path.stem), []).append(rel)
-            # A card that keeps its layout: folders of other names, whose games
-            # go by the system's folder (docs/LIBRARY_INDEX.md).
+            # Folders that keep their own names, whose games go by the
+            # system's folder (docs/LIBRARY_INDEX.md).
             paths = self.index.Paths(self.data, None)
-            for directory, name in self.index.as_folders(paths) if paths.keep_layout.exists() else []:
-                if directory != folder:
+            for root, directory, name in self.index.as_folders(paths):
+                if (root, directory) != ("ROMS", folder):
                     continue
                 other = self.data/"ROMS"/name
                 for path in walk(other):
