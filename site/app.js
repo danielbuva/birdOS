@@ -108,6 +108,16 @@
     else if (mode === "clip" && key !== "a") { const n = $("says-text"); n.classList.remove("nudge"); void n.offsetWidth; n.classList.add("nudge"); }
     return did;
   }
+  // Safari can start a selection beside what can't be selected. None starts while the handheld is held.
+  function keepUnselected(parts) {
+    let held = false;
+    parts.forEach(p => {
+      p.addEventListener("pointerdown", () => { held = true; });
+      p.addEventListener("contextmenu", e => { if (!e.target.closest("a")) e.preventDefault(); });
+    });
+    ["pointerup", "pointercancel"].forEach(n => window.addEventListener(n, () => { held = false; }, true));
+    document.addEventListener("selectstart", e => { if (held) e.preventDefault(); });
+  }
   function wireConsole() {
     const KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "a", " ": "a", Backspace: "b", Escape: "b", x: "x", y: "y", l: "l1", r: "r1" };
     const box = $("screen");
@@ -125,6 +135,7 @@
       screen.tap((e.clientX - r.left) * 720 / r.width, (e.clientY - r.top) * 480 / r.height);
       if (mode === "menu") { drawSays(); $("says-sr").textContent = menu.says(); }
     });
+    keepUnselected([$("lid"), $("base"), $("says")]);
     // A button answers when it goes down. Held, a direction repeats.
     all("[data-key]").forEach(b => {
       // "down": told the screen. "wait": a finger is there, and may still turn out to be scrolling the page.
@@ -155,7 +166,6 @@
         timer = setTimeout(up, 60);
       });
       b.addEventListener("pointercancel", up);
-      b.addEventListener("contextmenu", e => e.preventDefault());
       // From the keyboard or a screen reader there is only a click.
       b.addEventListener("click", e => { if (e.detail === 0) { press(name, true); press(name, false); } });
     });
@@ -510,7 +520,7 @@
     if (n) $("what-list").append(h("dd", null, h("button", { type: "button", class: "linkish", onclick: () => { S.hide.clear(); B.changed(); } }, "Show hidden entries again")));
     const left = room();
     $("room").textContent = left < 0 ? "Too big by " + size(-left) + "." : "leaves about " + (left / 1e9).toFixed(left < 1e11 ? 1 : 0) + " GB free.";
-    redraw($("review-acts"), B.guest ? btn("keep", "Make it mine", B.changed) : [btn("share", twice("Copy my link"), e => copy(e.currentTarget, B.link()), true)],
+    redraw($("review-acts"), B.guest ? btn("keep", "Change this setup", B.changed) : [btn("share", twice("Copy my link"), e => copy(e.currentTarget, B.link()), true)],
       btn("save", "Save the picture", savePicture, true));
   }
   // The code to type on the computer. code.js gives it; without it the link does the work.
@@ -556,7 +566,7 @@
   function drawHello() {
     const back = B.before(), box = $("guest");
     box.hidden = !B.guest && !B.gone;
-    if (B.guest) redraw(box, h("p", null, (B.S.name ? B.S.name + ". " : "") + "Somebody made this and sent it to you. Change anything and it's yours."), h("p", { class: "acts" }, h("button", { type: "button", class: "btn", "data-k": "mine", onclick: B.changed }, "Make it mine"),
+    if (B.guest) redraw(box, h("p", null, (B.S.name ? B.S.name + ". " : "") + "Someone shared this setup with you. You can change anything in it."), h("p", { class: "acts" }, h("button", { type: "button", class: "btn", "data-k": "mine", onclick: B.changed }, "Make it mine"),
       back && h("button", { type: "button", class: "btn quiet", "data-k": "back", onclick: B.goBack }, "Back to my own")));
     else if (B.gone) redraw(box, h("p", null, plural(B.gone, "choice") + " in that link " + (B.gone === 1 ? "isn't" : "aren't") + " here any more."));
   }
