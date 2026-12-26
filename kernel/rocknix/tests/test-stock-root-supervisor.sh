@@ -836,6 +836,13 @@ echo "$TMP/outside" >"$TMP/theme-added"
 	home_write_wait
 	[ -z "$HOME_WRITER" ] && [ "$(cat "$THEMES.ran")" = 'home again' ]
 	home_write_wait
+	# Stuck in a card that died meanwhile: it can't be ended, and isn't waited for.
+	eval "$(sed -n '/^home_write_start() {$/,/^}$/p' "$SUPERVISOR" | sed 's# 120s # 1s #')"
+	printf '%s\n' 'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(15)' >"$THEMES"
+	BEGAN=$SECONDS
+	home_write_start
+	home_write_wait
+	[ "$((SECONDS - BEGAN))" -lt 10 ]
 )
 grep -A1 -Fx '	home_write_wait' "$SUPERVISOR" | grep -Fq 'case "$RESULT" in'
 # A later try and a new build's one try both write the start files: the build is
