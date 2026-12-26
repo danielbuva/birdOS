@@ -262,6 +262,11 @@ check. The old glibc archive also used that fallback because it omitted the
 gconv modules. Keep the pinned fortify-headers 3.0.2 (0BSD) for the checker.
 Review all four sources and their notices together on upgrades.
 
+RetroArch is built without Cloud Sync (`HAVE_CLOUDSYNC=0`). Its one record of
+what it last saw covers one save folder, and each system has its own here, so
+it would delete the other systems' saves from the server. Own cloud, Backup and
+RomM are our own programs and do not use it.
+
 The archive shares a single loader and libc between the 88-applet BusyBox
 and `fsck.fat`. The export map comes from both programs' actual imports,
 including weak symbols, and the name lookups in musl's `ldso/dynlink.c`.
