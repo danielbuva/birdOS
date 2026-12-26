@@ -111,6 +111,15 @@ every action is optional. "Never sleeps" and "doesn't wake" are states with no d
   passthrough, a local charge-limit unit and the playtime limit (it already refuses to ask a
   sleeping handheld) are not in it.
 
+## The lid and Power during a wake
+
+`wake.blood` has what `bird-fixed-controls` does while it waits for `bird-standby`'s answer (two of Codex's rules, corrected). Every
+order of lid and Power is walked. **Two faults, both fixed with a case in `fixed-controls-host.c`:**
+
+- Sleep with Power, shut the lid, press Power, open the lid within 10 s: it stayed dark, and Power did nothing until the lid was
+  shut and opened again. Standby doesn't answer a press behind a shut lid, so the controls waited 10 s and swallowed the open.
+- Lid shut and Power pressed, both during a wake: the press took the lid's place, and the next press lit the screen behind the lid.
+
 ## A button held while the lid closes
 
 Standby takes the pad, so nobody else hears a button come up behind the lid. Until 2026-12-26 it stayed held after the
