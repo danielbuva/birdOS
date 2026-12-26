@@ -19,4 +19,25 @@ for film in out whole; do
 	ffmpeg -loglevel error -i "$TMP/$film/dipper.mp4" -f framemd5 - >"$TMP/$film.md5"
 done
 cmp "$TMP/out.md5" "$TMP/whole.md5" || { echo "a rectangle left something behind"; exit 1; }
+# Left and Right walk the tiles as one list, round its ends, and the left stick
+# chooses the tile it points at. This card has seven tiles; Quit is the last.
+{
+	echo "2000 ."
+	for press in "r r" "r l" "p play" "r l" "p quit" "r r" "p play-again" "r r" "r r" "r r" "r r" \
+		"r r" "r r" "p quit-again" "r j 0,1700" "p stick-down" "r j 0,0" "p stick-gone" "r r" "r l" \
+		"p down-again" "r j 1700,0" "p stick-right"; do
+		# shellcheck disable=SC2086
+		set -- $press
+		case $1 in p) echo "900 p $2" ;; *) echo "600 $2 ${3:-}" ;; esac
+	done
+	echo "400 ."
+} >"$TMP/walk.txt"
+BIRD_FILM_CRF=0 python3 -B "$ROOT/tools/look/demo.py" dipper "$TMP/walk" "$TMP/walk.txt" >"$TMP/log-walk"
+same() { cmp -s "$TMP/walk/$1.png" "$TMP/walk/$2.png" || { echo "$3"; exit 1; }; }
+same quit quit-again "Right six times from Play did not reach the tile Left goes to"
+same play play-again "Right from Quit did not come round to Play"
+same stick-down stick-gone "letting the stick go lost the choice"
+same stick-down down-again "the stick choice is not a tile of its own"
+same stick-right quit "the stick to the right did not choose Quit"
+! cmp -s "$TMP/walk/stick-down.png" "$TMP/walk/quit.png" || { echo "the stick chose nothing"; exit 1; }
 echo "dipper: ok"

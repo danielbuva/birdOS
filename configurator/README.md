@@ -12,12 +12,19 @@ per-unit variation out of the picker. The [loader](../kernel/uboot-fast/README.m
 detects RAM at every start. SD card power-up and identity checks
 remain live even with the [SD-only slot candidate](../kernel/rocknix/trim/README.md#sd-only-boot-slot-experiment).
 
-## The page as one visit
+## The page, step by step
 
-One HTML file. A long page to scroll (`#flow`): the handheld and its looks, what it plays, a little more (apps, home screen,
-language), the build, bring your games, restart it, what's next. Short texts are one tap away (`#read`): what it does,
-systems, moving, licenses, roadmap, help and its questions. The address after `#` says which place. All of it comes from
-`catalog.json`, `apps.json` and `menu-data.json`.
+One HTML file with a few views; the address after `#` says which. A landing page (what it is, why, the card
+conversion, a drawn walk through the four phases, what's next), a setup welcome (`#setup`), a wizard (`#make-start`,
+`-look`, `-games`, `-apps`, `-prefs`, `-review`, `-ready`), an installation guide (`#install`, `#install-keep-N`,
+`#install-fresh-N`) and short texts (systems, moving, licenses, roadmap, help and its questions). The one handheld
+moves to whichever view shows it. All of it comes from `catalog.json`, `apps.json`, `menu-data.json` and `codes.json`.
+The four phases keep their colours everywhere: configure, prepare, install, play.
+
+It describes the first release as it should be. What isn't true yet is in the private note, not on the page.
+The last wizard step shows the short code that birdOS Installer takes (`code.js`), and opened with `#installer=PORT`
+its last button hands the build to the installer on the same computer. `CONVERTER_URL` in `app.js` is the installer's
+address once it is published.
 
 How do I update? lists what somebody who copies files needs: the update file and a file for each theme on the card.
 With the optional `build` number beside `download.release`, each one is a link.
@@ -26,6 +33,7 @@ With the optional `build` number beside `download.release`, each one is a link.
 | --- | --- |
 | `app.js` | The page: draws every part, makes the card, knows the addresses |
 | `build.js` | What a person chose, as a text and a link |
+| `code.js`, `codes.json` | That choice as a short code, and back |
 | `screen.js` | The handheld's screen: the menu, a look that runs, or its clip |
 | `menu.js` | Draws the original menu by the launcher's rules |
 | `live.js` | Which looks run here, their licenses and source |
@@ -42,14 +50,13 @@ Nothing in `site/` is served as it lies there: [pages.yml](../.github/workflows/
 release's files if there is one, builds the looks, runs `publish.py` and puts only its folder online. A new page file goes
 into its `PAGE` list. It also runs when `launcher/`, `apps/` or `tools/look*` change on `main`, since a look's screen may
 have changed with them. A look that can't be built stops it, and the page that is online stays.
-What the page says that isn't true yet is in CLAIMS. Read it before the download goes up.
 
 - **Choices** live in one short text, `#p=standard&add=...`, in the browser and in every shared link.
 - **Every choice works at once** and moves nothing. No message lies over the page, and there is no Undo.
-- **Somebody's link** shows their build and leaves one's own alone until Make it mine or the first change.
+- **Somebody's link** opens the summary with their build and leaves one's own alone until Make it mine or the first change.
 - **Old addresses** still work: `OLD` in `app.js`.
-- **Addresses other tools read** keep their place and form: `catalog.json` and `card/` (the [converter](../docs/CONVERTER.md)),
-  `update/newest` and `update/languages` (the handheld).
+- **Addresses other tools read** keep their place and form: `catalog.json`, `codes.json` and `card/` (the
+  [converter](../docs/CONVERTER.md)), `update/newest` and `update/languages` (the handheld).
 
 `test_configurator.py` checks the published files and `test_chooser.py` uses them in a browser; it needs
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` where Playwright's own browser is missing.
@@ -81,9 +88,8 @@ version online, cut the finished image with
 release named after the build, and set `download`. The workflow copies them to the
 site and `check-card.py` refuses a missing, changed or oversized file.
 
-"Put it on a card" gives the four steps of
-[INSTALL.md](../docs/INSTALL.md). Change both together. On a phone the first button sends the build to
-the computer. Making the card shows its progress, asks before the page is
+The installation guide follows birdOS Installer ([CONVERTER](../docs/CONVERTER.md)). Change both together. On a phone
+the last wizard step sends the build to the computer. Making the card shows its progress, asks before the page is
 closed, and tries a part again after a dropped connection or a server error.
 
 Apps come from `apps/*/app.tsv` ([APPS](../docs/APPS.md)), and from the card's own list once there is one. A
@@ -535,3 +541,10 @@ request, feature, problem, general feedback). Links prefill the `config` field
 with the page's share link, once there is a build, and `release` with the offered version (GitHub
 issue forms prefill a field from a query parameter named after its `id`).
 Filing an issue needs a GitHub account.
+
+## Short codes
+
+`site/code.js` writes a build as a code to type into the installer: 3 letters for a preset, 5 with a look, 2 more for each further choice.
+The code holds the choices, so nothing is stored on a server. `site/codes.json` numbers every choice and only grows: run
+`configurator/build-codes.py` after adding an app, a look, a part, a menu row or a language. `test-installer-build.py` compares the cards
+that the page, the link and the code make, byte for byte.

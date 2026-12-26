@@ -8,7 +8,14 @@
 #include "../xmbird/assets.generated.h"
 #include "../xmbird/zones.generated.h"
 
+/* A look may compose a narrower screen (launcher/flock/kit.h): INK_SX is where
+ * its left edge lands. */
+#ifndef INK_SW
 #define INK_SW 720
+#endif
+#ifndef INK_SX
+#define INK_SX 0
+#endif
 #define INK_SH 480
 #define INK_FOOT 440        /* the hints */
 #define INK_LINE 48         /* lines for a text in the menu's own letters */
@@ -17,7 +24,7 @@
 #define INK_ROW 40
 #define INK_VSYNC 0x40044620UL
 
-static u32 ink_line_of_text[INK_SW * INK_LINE];
+static u32 ink_line_of_text[RG34XX_FB_WIDTH * INK_LINE]; /* the menu's own stride */
 static u32 ink_foot[INK_SW * (INK_SH - INK_FOOT)] __attribute__((aligned(16)));
 /* Where the helpers draw. */
 static u32 *ink_to;
@@ -396,13 +403,13 @@ static int ink_text(const struct ink_font *font, int x, int y, const char *text,
         volatile u8 *display = fb;
         if (width > (int)fits * 6 * font->old_scale) width = (int)fits * 6 * font->old_scale;
         if (width > INK_SW) width = INK_SW;
-        for (u32 i = 0U; i < INK_SW * INK_LINE; i++) ink_line_of_text[i] = 0U;
+        for (u32 i = 0U; i < RG34XX_FB_WIDTH * INK_LINE; i++) ink_line_of_text[i] = 0U;
         fb = (volatile u8 *)ink_line_of_text;
         draw_text_limited(0, 3 * font->old_scale, text, font->old_scale, 1U, fits);
         fb = display;
         for (int row = 0; row < height; row++)
             for (int column = 0; column < width; column++)
-                if (ink_line_of_text[row * INK_SW + column])
+                if (ink_line_of_text[row * (int)RG34XX_FB_WIDTH + column])
                     ink_fill(x + column, y - 13 * font->old_scale / 2 + row, x + column + 1,
                               y - 13 * font->old_scale / 2 + row + 1, tone, 256U);
         return x + width;
@@ -500,6 +507,54 @@ static u32 ink_hue(u32 node) {
 
 static int ink_picture_shown(void) {
     return view_takes_pictures() && picture_width && picture_item == selected_game();
+}
+
+/* The chosen game's details as two lines: who made it and when, then what it
+ * is. 0: nothing to show. Either line may be empty, the second only. */
+struct ink_details { char who[56], what[56]; };
+
+static int ink_details(struct ink_details *d) {
+    struct game_facts facts;
+    char players[20];
+    if (!look_facts(&facts)) return 0;
+    (void)join_facts(d->who, sizeof(d->who), facts.maker, ", ", facts.year);
+    (void)join_facts(d->what, sizeof(d->what), facts.genre, ", ",
+                     facts.players[0] ? ink_note(facts.players, players, sizeof(players)) : "");
+    if (!d->who[0]) {
+        (void)join_facts(d->who, sizeof(d->who), d->what, "", "");
+        d->what[0] = 0;
+    }
+    return 1;
+}
+
+/* Both lines around cx, the first at y. */
+static void ink_details_centred(const struct ink_details *d, const struct ink_font *font, int cx,
+                                int y, int limit, u32 tone, u32 soft) {
+    const char *line[2] = {d->who, d->what};
+    for (u32 i = 0U; i < 2U; i++) {
+        int width = ink_width(font, line[i]);
+        if (width > limit) width = limit;
+        if (width) (void)ink_text(font, cx - width / 2, y + (int)i * 20, line[i], i ? soft : tone, width + 4);
+    }
+}
+
+/* For a narrow place: maker, genre, then year and players, the first line at y.
+ * Returns how many lines the game has. */
+static int ink_details_narrow(int cx, int y, int limit, u32 tone, u32 soft) {
+    struct game_facts facts;
+    char when[32], players[20];
+    int lines = 0;
+    if (!look_facts(&facts)) return 0;
+    (void)join_facts(when, sizeof(when), facts.year, ", ",
+                     facts.players[0] ? ink_note(facts.players, players, sizeof(players)) : "");
+    const char *line[3] = {facts.maker, facts.genre, when};
+    for (u32 i = 0U; i < 3U; i++) {
+        if (!line[i][0]) continue;
+        int width = ink_width(&ink_small, line[i]);
+        if (width > limit) width = limit;
+        (void)ink_text(&ink_small, cx - width / 2, y + lines++ * 19, line[i], i ? soft : tone, width + 4);
+    }
+    return lines;
 }
 
 /* ---- the sheets every look of this set shares ---- */
@@ -743,9 +798,11 @@ static void ink_sheet(u32 *to, int height, u32 hue) {
 
 static void ink_show(const u32 *from, int y, int h) {
     const u64 *in = (const u64 *)(from + y * INK_SW);
-    volatile u64 *out = (volatile u64 *)(fb + (u64)y * RG34XX_FB_STRIDE);
-    for (int i = 0; i < INK_SW * h / 2; i++) out[i] = in[i];
-    BIRD_PROFILE_RECTANGLE(0, y, INK_SW, h);
+    for (int row = 0; row < h; row++) {
+        volatile u64 *out = (volatile u64 *)(fb + (u64)(y + row) * RG34XX_FB_STRIDE + INK_SX * 4);
+        for (int i = 0; i < INK_SW / 2; i++) out[i] = in[row * INK_SW / 2 + i];
+    }
+    BIRD_PROFILE_RECTANGLE(INK_SX, y, INK_SW, h);
 }
 
 /* The hints along the bottom, written when they change. */
@@ -756,10 +813,10 @@ static void ink_show_foot(u64 *had, int shown, u32 level) {
     ink_draw_foot(level);
     for (int y = 0; y < INK_SH - INK_FOOT; y++) {
         const u64 *in = (const u64 *)(ink_foot + y * INK_SW);
-        volatile u64 *out = (volatile u64 *)(fb + (u64)(INK_FOOT + y) * RG34XX_FB_STRIDE);
+        volatile u64 *out = (volatile u64 *)(fb + (u64)(INK_FOOT + y) * RG34XX_FB_STRIDE + INK_SX * 4);
         for (int i = 0; i < INK_SW / 2; i++) out[i] = in[i];
     }
-    BIRD_PROFILE_RECTANGLE(0, INK_FOOT, INK_SW, INK_SH - INK_FOOT);
+    BIRD_PROFILE_RECTANGLE(INK_SX, INK_FOOT, INK_SW, INK_SH - INK_FOOT);
 }
 
 /* A composed screen above the hints: only the lines that differ are written. */

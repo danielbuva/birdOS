@@ -16,16 +16,17 @@ State: in the source, **on no unit**. Host runs only; the emulated handheld's
 
 | At the top | |
 | --- | --- |
-| Up, Down on a side; Left, Right along the foot | The next tile along the border |
-| Left, Right on a side | Across to the other side, or down to the foot |
+| Left, Right | The tile before or after in Home's order, round from the last to the first |
+| Up, Down | The next tile along the border, the way the eye sees it |
+| Left stick | The tile the stick points at; let go and it stays chosen |
 | A | Into the chosen tile |
 
 The tiles keep Home's order, walked once round: 1 to 3 down the left, 4 to 6 along the foot, 7 to 9 up the right. A
 card with fewer tiles (Create and Tools show only once they hold an app) leaves the upper right empty, and the walk
 goes round past it. The middle of the screen names the chosen root and the first rows inside it.
 
-The plan was that each D-pad direction owns an edge. Nine roots don't divide into four edges that way, so the arrows
-move to the neighbour they point at instead.
+The stick counts from half way out, and between two tiles the one already chosen stays. It works only at the top,
+and does not light a dimmed screen. Which way is up is the usual convention and **has not been checked on a unit**.
 
 Inside a root the buttons do what they do in the plain menu. The panel comes from the edge its tile is on (from the
 foot for Search and for a root without a tile), and the other side shows the game's picture or the root's sign.

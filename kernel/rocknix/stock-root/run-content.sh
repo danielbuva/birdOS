@@ -2824,6 +2824,16 @@ prepare_portmaster_battery_cache() {
 		"$PORTMASTER_BATTERY_PERCENT"
 }
 
+# The Vulkan add-on (tools/system/bird-app-run.h) for a port that bird-scope left
+# to this script. Without the add-on it prints nothing.
+find_port_libraries() {
+	PORT_LIBRARIES=()
+	[ -x "${SCOPE_CLIENT:-}" ] || return 0
+	while IFS= read -r PORT_LIBRARY; do
+		PORT_LIBRARIES+=("$PORT_LIBRARY")
+	done < <("$SCOPE_CLIENT" port-libraries 8>&- 9>&-)
+}
+
 run_selected() {
 	if [ "$SESSION_MODE" = portmaster ]; then
 		[ "$PORTS_PREPARED" -eq 1 ] || return 1
@@ -2923,7 +2933,9 @@ run_selected() {
 					"$CONTENT" >"$PORT_SCRIPT" || return 1
 				chmod 0755 "$PORT_SCRIPT" || return 1
 			fi
-			run_managed /usr/bin/runemu.sh "$PORT_SCRIPT" -Pports \
+			find_port_libraries
+			run_managed env ${PORT_LIBRARIES[@]+"${PORT_LIBRARIES[@]}"} \
+				/usr/bin/runemu.sh "$PORT_SCRIPT" -Pports \
 				--core=portmaster --emulator=portmaster --controllers=""
 			;;
 		6)
@@ -2952,7 +2964,8 @@ run_selected() {
 			prepare_portmaster_python_cache || return 1
 			"$PORT_PREP" || return 1
 			prepare_koreader_port_script || return 1
-			run_managed env BIRD_EBOOK_PATH="$CONTENT" \
+			find_port_libraries
+			run_managed env BIRD_EBOOK_PATH="$CONTENT" ${PORT_LIBRARIES[@]+"${PORT_LIBRARIES[@]}"} \
 				/usr/bin/runemu.sh "$KOREADER_PORT_SCRIPT" -Pports \
 				--core=portmaster --emulator=portmaster --controllers=""
 			KOREADER_RUN_STATUS=$?
