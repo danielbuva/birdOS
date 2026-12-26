@@ -218,7 +218,7 @@ index 0c3531af..505be4d0 100644
        }
    };
    // The emulation thread takes its core; the audio, SDL and driver threads
-@@ -5130,7 +5177,44 @@ sdl_ready:
+@@ -5130,7 +5177,46 @@ sdl_ready:
        net_toast(net_live ? tr("PLAYER JOINED") : tr("PLAYER LEFT"), net_live ? tr("SAVE STATES ARE OFF") : tr("SAVE STATES ARE BACK"), TOAST_INFO_FRAMES);
      }
  #endif
@@ -252,6 +252,7 @@ index 0c3531af..505be4d0 100644
 +      display.flush();   // the last picture is what stays around the menu
 +      set_paused(true);
 +      const bool seen = bird_host_menu(&bm, picked);
++      if (!std::strcmp(picked, "quit")) { input.request_quit(); break; }   // no sound and no picture of the game any more
 +      set_paused(false);
 +      state_slot = bm.slot;
 +      if (!std::strcmp(picked, "save")) actions.push_back(ds::sdl::Action::SaveState);
@@ -259,12 +260,13 @@ index 0c3531af..505be4d0 100644
 +      else if (!std::strcmp(picked, "reset")) reset_game();
 +      else if ((!std::strcmp(picked, "settings") || !seen) && !bird_host_locked()) actions.push_back(ds::sdl::Action::Pause);
 +    }
++    if (input.quit()) break;
 +#endif
 +    for (ds::sdl::Action a : actions) {
        using A = ds::sdl::Action;
        if (!ds::sdl::feat::action(a)) continue;   // not this profile's (the bindings are none already: Input)
        switch (a) {
-@@ -5897,6 +5981,9 @@ sdl_ready:
+@@ -5897,6 +5983,9 @@ sdl_ready:
            // Nothing repaints the letterbox, so each overlay must note what it covered.
            const auto note = [&](const ds::sdl::Rect& r) { display.note_canvas_draw(r.x, r.y, r.w, r.h); };
            if (slot_osd) note(draw_label(c, slot_text.c_str(), false));

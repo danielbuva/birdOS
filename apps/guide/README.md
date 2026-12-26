@@ -68,11 +68,28 @@ paused game.
 Text with 80 columns, as most hand-written guides have, is shown in 8x16 letters
 (88 columns). Prose without line breaks, as downloaded guides are, in 12x24.
 
+The reader takes up to 8 MiB of text and cleans it in the same buffer. It
+only makes room for extra spaces when the text contains tabs. A failed
+read or a line index that won't fit brings up the file error.
+
+For PDF, EPUB and pictures, the screen keeps the last view while the
+reader frees the old page and asks for the next one. Buttons wait in
+line while the page drawer works. B takes effect when the reply arrives.
+The drawer has one minute per request, including the picture itself.
+Opening a document takes two requests, one for the page count and one
+for the first page. Together they can take up to two minutes. If a reply
+is late or incomplete, the reader closes the drawer and shows the file
+or page error.
+
 ## For the in-game menu
 
 `guide.h` is the whole contract: `guide_has`, `guide_open`, `guide_find`, each
 with the game's full path. Compile `guide.c` with `apps/kit`; its letters,
 `guide-font.h`, are made from Spleen by `apps/terminal/font.py`. About 80 KB.
+
+The menu stops looking as soon as it finds a guide. Only the reader gathers
+the full list, up to 16 choices. Each search checks for `bird-page` at most
+once, and only if it finds a file that needs it.
 
 **In the system build** (`console.sh`) the reader is part of `bird-game-menu`,
 and `page.sh` builds `bird-page` from the MuPDF 1.25.6 that `reader.sources`

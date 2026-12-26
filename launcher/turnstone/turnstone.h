@@ -475,7 +475,7 @@ static void ts_search(void) {
 static void ts_choices(void) {
     const char *note = choices_note();
     (void)ts_text(16, 33, item_name(choices.item), TS_TEXT, 34);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int y = 50 + (int)row * 30, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 tone = lit ? TS_INK : fixed ? TS_QUIET : TS_TEXT;

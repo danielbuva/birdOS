@@ -1174,7 +1174,7 @@ static void ng_choice(void) {
     char note[128];
     const char *said = ng_said(note, sizeof(note));
     ng_head(690);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = ng_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

@@ -55,6 +55,10 @@
 struct bird_look kit_look = BIRD_LOOK_OURS;
 static uint32_t canvas[KIT_W * KIT_H];
 static volatile uint32_t *panel;
+/* Most of a list is plain background. All those rows share one line until
+ * something draws on them. Never read back from the panel. */
+static uint32_t background[KIT_W];
+static bool plain[KIT_H], exposed;
 static short dirty_from[KIT_H], dirty_to[KIT_H];
 static bool dirty, qr_shown;
 static void (*on_show)(void);
@@ -62,8 +66,32 @@ static bool grab_wanted, grabbed;
 
 /* ---- Drawing ---- */
 
+static uint32_t *write_row(int y)
+{
+    uint32_t *row = canvas + y * KIT_W;
+    if (plain[y]) {
+        memcpy(row, background, sizeof(background));
+        plain[y] = false;
+    }
+    return row;
+}
+
+uint32_t *kit_rows(int y, int height)
+{
+    if (y < 0 || y >= KIT_H || height < 1 || height > KIT_H - y)
+        return NULL;
+    for (int i = y; i < y + height; i++)
+        write_row(i);
+    return canvas + y * KIT_W;
+}
+
 uint32_t *kit_canvas(void)
 {
+    /* The caller can keep this pointer across a clear. */
+    if (!exposed) {
+        kit_rows(0, KIT_H);
+        exposed = true;
+    }
     return canvas;
 }
 
@@ -94,8 +122,10 @@ void kit_show(void)
         return;
     for (int y = 0; y < KIT_H; y++) {
         int from = dirty_from[y], n = dirty_to[y] - from;
-        if (n > 0)
-            memcpy((uint32_t *)panel + y * KIT_W + from, canvas + y * KIT_W + from, (size_t)n * 4);
+        if (n > 0) {
+            const uint32_t *row = plain[y] ? background : canvas + y * KIT_W;
+            memcpy((uint32_t *)panel + y * KIT_W + from, row + from, (size_t)n * 4);
+        }
         dirty_from[y] = dirty_to[y] = 0;
     }
     __sync_synchronize();
@@ -135,9 +165,39 @@ static void paint(int x, int y, int w, int h, uint32_t color)
     if (y < 0) y = 0;
     if (right > KIT_W) right = KIT_W;
     if (bottom > KIT_H) bottom = KIT_H;
-    for (; y < bottom; y++)
+    if (x >= right || y >= bottom)
+        return;
+    if (!x && right == KIT_W && !exposed && color == background[0]) {
+        memset(plain + y, 1, (size_t)(bottom - y));
+        return;
+    }
+    /* A bar or a key repeats the same stretch of color. Make one, then
+     * copy it. A full row need not be painted with the background first. */
+    if (right - x >= 32 && bottom - y > 1) {
+        const uint32_t *sample = NULL;
+        for (; y < bottom; y++) {
+            if (plain[y] && color == background[0])
+                continue;
+            if (!x && right == KIT_W)
+                plain[y] = false;
+            uint32_t *row = write_row(y);
+            if (sample)
+                memcpy(row + x, sample, (size_t)(right - x) * sizeof(*row));
+            else {
+                for (int i = x; i < right; i++)
+                    row[i] = color;
+                sample = row + x;
+            }
+        }
+        return;
+    }
+    for (; y < bottom; y++) {
+        if (plain[y] && color == background[0])
+            continue;
+        uint32_t *row = write_row(y);
         for (int i = x; i < right; i++)
-            canvas[y * KIT_W + i] = color;
+            row[i] = color;
+    }
 }
 
 void kit_fill(int x, int y, int w, int h, uint32_t color)
@@ -531,6 +591,8 @@ void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
     read_layout();
     outer_wait = wait;
     outer_data = data;
+    exposed = true;             /* the window reads the whole canvas */
+    memset(plain, 0, sizeof(plain));
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
 }
 
@@ -694,6 +756,9 @@ bool kit_open_on(int fd, int flags)
     sigaction(SIGINT, &action, NULL);
     sigaction(SIGHUP, &action, NULL);
     signal(SIGPIPE, SIG_IGN);
+    exposed = false;
+    for (int x = 0; x < KIT_W; x++)
+        background[x] = KIT_BACK;
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
     return true;
 }
@@ -1346,6 +1411,7 @@ void kit_log_add(struct kit_log *l, const char *text)
     }
     if (up > 0) {               /* move what stays, draw what is new */
         int step = up * 11 * l->scale, height = rows * 11 * l->scale;
+        kit_rows(l->y, height);
         for (int y = l->y; y < l->y + height - step; y++)
             memmove(canvas + y * KIT_W + l->x, canvas + (y + step) * KIT_W + l->x, (size_t)l->w * 4);
         kit_changed(l->x, l->y, l->w, height);
@@ -1392,21 +1458,42 @@ void kit_log_free(struct kit_log *l)
 #define BOX_X 90
 #define BOX_W 540
 
-static uint32_t *box_open(int y, int h)
+/* A watched file can change the picture outside a question, even opening
+ * another one. Save every drawn row, but no copies of the background. */
+struct saved_screen {
+    bool plain[KIT_H];
+    uint32_t rows[][KIT_W];
+};
+
+static struct saved_screen *box_open(int y, int h)
 {
-    uint32_t *under = malloc(sizeof(canvas));
-    if (under)
-        memcpy(under, canvas, sizeof(canvas));
+    size_t rows = 0;
+    for (int i = 0; i < KIT_H; i++)
+        rows += !plain[i];
+    struct saved_screen *under = malloc(sizeof(*under) + rows * sizeof(background));
+    if (under) {
+        memcpy(under->plain, plain, sizeof(plain));
+        int n = 0;
+        for (int i = 0; i < KIT_H; i++)
+            if (!plain[i])
+                memcpy(under->rows[n++], canvas + i * KIT_W, sizeof(background));
+    }
     kit_fill(BOX_X - 4, y - 4, BOX_W + 8, h + 8, KIT_BAR);
     kit_fill(BOX_X, y, BOX_W, h, KIT_PANEL);
     return under;
 }
 
-static void box_close(uint32_t *under)
+static void box_close(struct saved_screen *under)
 {
     if (!under)
         return;
-    memcpy(canvas, under, sizeof(canvas));
+    int n = 0;
+    for (int i = 0; i < KIT_H; i++) {
+        /* A callback might have asked to keep a pointer to the canvas. */
+        plain[i] = under->plain[i] && !exposed;
+        if (!plain[i])
+            memcpy(canvas + i * KIT_W, under->plain[i] ? background : under->rows[n++], sizeof(background));
+    }
     kit_changed(0, 0, KIT_W, KIT_H);
     free(under);
 }
@@ -1436,7 +1523,11 @@ static bool box_ask(const char *title, const char *text, const char *yes, const 
     no = no ? words_of(no) : NULL;
     int h = 46 + text_height(title, BOX_W - 48, 3) + text_height(text, BOX_W - 48, 2) + 46;
     int y = h < KIT_H - 20 ? (KIT_H - h) / 2 : 10;
-    uint32_t *under = box_open(y, h);
+    struct saved_screen *under = box_open(y, h);
+    if (!under && no) {
+        kit_message(title, "Couldn't open it.");
+        return false;
+    }
     int at = kit_text_wrap(BOX_X + 24, y + 24, BOX_W - 48, 3, KIT_TEXT, title) + 6;
     kit_text_wrap(BOX_X + 24, at, BOX_W - 48, 2, KIT_QUIET, text);
     if (no)
@@ -1472,7 +1563,11 @@ int kit_choose(const char *title, const char *const *items, int count)
 {
     int rows = count < 8 ? count : 8, selected = 0, top = 0, h = 66 + rows * 36 + 10;
     int y = (KIT_H - h) / 2;
-    uint32_t *under = box_open(y, h);
+    struct saved_screen *under = box_open(y, h);
+    if (!under) {
+        kit_message(title, "Couldn't open it.");
+        return -1;
+    }
     kit_text_cut(BOX_X + 24, y + 20, BOX_W - 48, 3, KIT_QUIET, words_of(title));
     for (;;) {
         for (int i = 0; i < rows; i++) {

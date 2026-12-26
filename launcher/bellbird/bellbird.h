@@ -642,7 +642,7 @@ static void bb_add(void) {
 static void bb_choose(void) {
     const char *name = item_name(choices.item);
     if (name) bb_say(48, bb_row_middle(0U), name, 26U, BB_WHITE);
-    for (u32 i = 0U; i < CHOICES_ROWS; i++) {
+    for (u32 i = 0U; i < current_count(); i++) {
         u32 line = 2U + i * 3U, colour = bb_band(line + 1U, i == selection);
         const char *value = i ? choices_power_text() : choices_core_text();
         bb_say(48, bb_row_middle(line), menu_word[i ? WORD_POWER : WORD_EMULATOR], 26U, BB_WHITE);

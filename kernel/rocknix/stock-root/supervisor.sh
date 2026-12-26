@@ -2389,16 +2389,16 @@ while :; do
 		home_write_wait
 		[ -z "${THEME_FAILED:-}" ] || theme_refused "$RESULT"
 	fi
-	case "$RESULT" in 1[0-9]|2[0-8]) MENU_CRASHES=0 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-9]|30) MENU_CRASHES=0 ;; esac
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
-	case "$RESULT" in 1[0-9]|2[0-9]) update_note "$RESULT" || RESULT=13 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-9]|30) update_note "$RESULT" || RESULT=13 ;; esac
 	# A reload and sleep don't wait for a port that still closes, and switching off
 	# has its own word when one doesn't end. The menu has asked before all others.
 	case "$RESULT" in
 		11|13|14|22) ;;
-		1[0-9]|2[0-9])
+		1[0-9]|2[0-9]|30)
 			closing_wait || {
 				rm -f "$REQUEST"
 				continue

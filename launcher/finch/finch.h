@@ -998,7 +998,7 @@ static void fn_choices_card(void) {
     const char *note = choices_note();
     fn_card(FN_LIST_X, 50, FN_LIST_W, 384, 22, fn_dim(FN_PINK), FN_MILK);
     fn_middle(&fn_big, FN_LIST_X + FN_LIST_W / 2, 80, fn_heading(title, sizeof(title)), FN_INK, 390);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int y = 140 + (int)row * 90, lit = row == selection, fixed = !row && !choices.emulators;
         (void)fn_text(&fn_small, 46, y, fn_case(menu_word[row ? WORD_POWER : WORD_EMULATOR], head,
                                                 sizeof(head), 0), FN_SOFT, 300);

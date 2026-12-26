@@ -656,7 +656,7 @@ static void gos_typing(void) {
 /* A game's or a system's emulator and power: two modules. */
 static void gos_choices(int dx) {
     const char *note = choices_note();
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = 82 + (int)row * 146, lit = row == selection;
         int fixed = !row && !choices.emulators, at = lit ? dx : 0;
         u32 ink = lit ? GOS_INK : fixed ? GOS_FAINT : GOS_PAPER;
