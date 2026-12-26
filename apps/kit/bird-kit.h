@@ -49,6 +49,10 @@ void kit_on_show(void (*shown)(void));
 /* From the next moment on in which no button is held, no other program sees the
  * buttons, until kit_close or the end of this one. */
 void kit_grab(void);
+/* Gives the buttons back, for the moment this program is about to end. Puts into codes
+ * the kernel's names of those that went down after the last event it was told of, and
+ * of Select and Start whenever they are down: no other program has heard of them. */
+int kit_ungrab(int *codes, int most);
 void kit_close(void);
 /* For a program that already has a window and its own buttons, such as one under
  * bird-kiosk: the kit opens nothing and only draws into kit_canvas(). Every wait,

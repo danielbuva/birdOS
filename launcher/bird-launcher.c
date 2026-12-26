@@ -726,6 +726,9 @@ static u8 clips_on;
 static u8 saver;
 static int start_saver(void);
 static void stop_saver(void);
+/* bird-level.h: the volume bar is up, and it redirected the drawing itself. */
+static u8 level_up, level_owns;
+static void level_hide(void);
 static void chime(char what);
 static void restart_chime(void);
 static void haptic_set(u32 strength);
@@ -7900,6 +7903,7 @@ static void abandon_input(void) {
 }
 
 #include "bird-quick.h"
+#include "bird-level.h"
 #include "bird-details.h"
 
 /* Left and right go down and up in value on a setting, and move elsewhere. */
@@ -9983,7 +9987,7 @@ __attribute__((minsize)) static int application(void) {
 
 service_events:
     while (exit_action == ACTION_NONE) {
-        struct pollfd polls[4];
+        struct pollfd polls[5];
         struct timespec poll_timeout;
         struct timespec *timeout = 0;
         struct input_event event;
@@ -9996,10 +10000,12 @@ service_events:
         int power_index = -1;
         int storage_index = -1;
         int catalog_index = -1;
+        int level_index = -1;
         STRAIGHT(straight_check();)
         int startup_ready = !startup_work_pending(&startup_work);
 
         reset_navigation_batch(&navigation_batch);
+        level_present();
 
         polls[0].fd = input_fd;
         polls[0].events = POLLIN;
@@ -10017,6 +10023,16 @@ service_events:
             polls[poll_count].events = POLLIN;
             polls[poll_count].revents = 0;
             poll_count++;
+        }
+        if (startup_ready) {
+            if (level_fd == -1) level_open();
+            if (level_fd >= 0) {
+                level_index = (int)poll_count;
+                polls[poll_count].fd = level_fd;
+                polls[poll_count].events = POLLIN;
+                polls[poll_count].revents = 0;
+                poll_count++;
+            }
         }
         if (pending_launch_dispatch_ready()) {
             /* Sample already-buffered B/navigation before automatic dispatch. */
@@ -10043,6 +10059,7 @@ service_events:
             if (!menu_dim_level && !saver && beside != BESIDE_SLIDING)
                 timeout_ms = selected_text_scroll_poll_timeout(timeout_ms);
             timeout_ms = saver_poll_timeout(timeout_ms);
+            timeout_ms = level_poll_timeout(timeout_ms);
             timeout_ms = ahead_poll_timeout(timeout_ms);
             LOOK(timeout_ms = look_poll_timeout(timeout_ms);)
         }
@@ -10079,6 +10096,8 @@ service_events:
         poll_retry_ms = POLL_RETRY_INITIAL_MS;
         poll_error_count = 0;
         if (poll_result > 0) finish_slide();
+        if (level_index >= 0 && (polls[level_index].revents & POLLIN)) level_receive();
+        else if (level_up && boot_ms() >= level_until_ms) level_hide();
         if (power_index >= 0 &&
             !poll_descriptor_failed(polls[power_index].revents)) {
             power_event_retry_count = 0;
@@ -10101,6 +10120,7 @@ service_events:
                 note_menu_input(&event);
                 STRAIGHT(if (straight_press(&event)) continue;)
                 LOOK(if (event.type == EV_KEY) look_input();)
+                if (event.type == EV_KEY && event.value == 1) level_hide();
                 exit_action = handle_batched_input_event(
                     &navigation_batch, &event);
                 if (exit_action != ACTION_NONE) break;
@@ -10176,6 +10196,7 @@ service_events:
 
     end_ahead();
     /* What is kept and shown next is the menu, not the screensaver. */
+    level_hide();
     stop_saver();
     /* Standby keeps the level of a dimmed menu, so it need not flash first. */
     if (!menu_sleep_ms) light_menu();

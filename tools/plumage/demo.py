@@ -124,6 +124,13 @@ def make_card(card):
     source = pathlib.Path(scope["__file__"]).read_text().replace('ext = {"GBA": "gba"', 'ext = {"FC": "nes", "N64": "z64", "GBC": "gbc", "PSP": "iso", "GBA": "gba"').replace('"PSX": ["', '"PS": ["').replace('"PSX": "chd"', '"PS": "chd"')
     space = {"__name__": "demo", "__file__": scope["__file__"]}
     exec(compile(source, scope["__file__"], "exec"), space)
+    if globals().get("SMALL"):  # hostile.py draws many packs against a time limit: a few of each are enough
+        kept = {"GBA": 5, "SNES": 4, "GB": 3, "MD": 2, "PS": 1}
+        space["GAMES"] = {folder: names[:kept[folder]] for folder, names in space["GAMES"].items() if folder in kept}
+        space["MEDIA"] = {folder: names[:2] for folder, names in space["MEDIA"].items() if folder in
+                          ("LISTEN/Quiet Piano", "READ/To read", "WATCH/Shorts")}
+        space["RECENT"] = ["roms/GBA/%s.gba" % n for n in space["GAMES"]["GBA"][:2]]
+        space["FAVORITES"], space["COLLECTIONS"] = [], {}
     space["GAMES"].update({k: v for k, v in MORE.items() if v})
     space["make_card"](card)
     ext["PS"] = "chd"

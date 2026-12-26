@@ -36,6 +36,7 @@ static u8 pl_soil[PL_GROUND_W * PL_GROUND_H];
  * world is turned. */
 static u32 pl_map[FW * (FH - PL_TOP)];
 static u32 pl_sky[FW * FH] __attribute__((aligned(16)));
+static short pl_solid[FH - PL_TOP][2]; /* each line's run of solid ground */
 static int pl_painted;
 
 /* The sky never moves: painted once, with the air around the planet. */
@@ -97,24 +98,48 @@ static __attribute__((noinline)) void pl_paint_world(void) {
                 angle = t < 0.0f ? -turned : turned;
             }
             int texel = (int)(angle * (float)(PL_GROUND_W / 6.283185f) + 4096.0f) & (PL_GROUND_W - 1);
-            pl_map[row * FW + x] = (u32)texel << 8 | (u32)v;
+            pl_map[row * FW + x] = (u32)v * PL_GROUND_W | (u32)texel;
         }
+    }
+    for (int row = 0; row < FH - PL_TOP; row++) {
+        int from = 0, till = 0;
+        for (int x = 0, run = 0; x < FW; x++) { /* below the grass line */
+            u32 at = pl_map[row * FW + x];
+            run = at != PL_NONE && at / PL_GROUND_W > PL_GROUND_ABOVE + 6U ? run + 1 : 0;
+            if (run > till - from) till = x + 1, from = till - run;
+        }
+        pl_solid[row][0] = (short)from, pl_solid[row][1] = (short)till;
     }
     for (int i = 0; i < FW * FH; i++) pl_sky[i] = ink_to[i];
     pl_painted = 1;
 }
 
-/* The ground, turned `turn` of 65536. */
+/* The texel `at` names, `shift` texels round the planet: the row stays. */
+static inline u32 pl_turn(u32 at, u32 shift) {
+    return (at & ~(PL_GROUND_W - 1U)) | ((at + shift) & (PL_GROUND_W - 1U));
+}
+
+/* The sky, and over it the ground turned `turn` of 65536, in one pass: on a
+ * line of the planet the solid ground is one run, with nothing to copy under it. */
 static void pl_planet(int turn) {
     u32 shift = (u32)(turn >> 5);
+    const u64 *sky = (const u64 *)pl_sky;
+    u64 *to = (u64 *)ink_to;
+    for (int i = 0; i < FW * PL_TOP / 2; i++) to[i] = sky[i];
     const u32 *map = pl_map;
-    for (int y = PL_TOP; y < FH; y++) {
+    for (int y = PL_TOP; y < FH; y++, map += FW) {
         u32 *out = ink_to + y * ink_w;
+        const u32 *under = pl_sky + y * FW;
+        int from = pl_solid[y - PL_TOP][0], till = pl_solid[y - PL_TOP][1];
         for (int x = 0; x < FW; x++) {
-            u32 at = *map++;
+            if (x == from) {
+                for (; x < till; x++) out[x] = pl_ground_pal[pl_soil[pl_turn(map[x], shift)]];
+                if (x >= FW) break;
+            }
+            out[x] = under[x];
+            u32 at = map[x];
             if (at == PL_NONE) continue;
-            u32 texel = ((at >> 8) + shift) & (PL_GROUND_W - 1);
-            fk_over(out + x, pl_ground_pal[pl_soil[(at & 255U) * PL_GROUND_W + texel]]);
+            fk_over(out + x, pl_ground_pal[pl_soil[pl_turn(at, shift)]]);
         }
     }
 }
@@ -139,10 +164,46 @@ static u32 pl_which(u32 row, u32 icon) {
     return others[row % sizeof(others)];
 }
 
+/* A building as it stands at one of the seven places, turned and sized once
+ * when it first stands there, so that a moving picture only copies it. */
+#define PL_SLOT 260
+#define PL_FOOT_X 130
+#define PL_FOOT_Y 200
+static struct pl_slot {
+    u32 pixel[PL_SLOT * PL_SLOT];
+    short lo[PL_SLOT], hi[PL_SLOT];
+    u32 key;
+} pl_slots[7];
+
+static const struct pl_slot *pl_stood(int k, u32 which, int games) {
+    static u32 whole[PL_PLACE_W * PL_PLACE_H];
+    struct pl_slot *slot = &pl_slots[k + 3];
+    u32 key = 1U + which + (games ? 64U : 0U);
+    if (slot->key == key) return slot;
+    int size = games ? (k ? 126 : 156) : (k ? 180 : 256);
+    u32 *to = ink_to;
+    int tw = ink_w, th = ink_h, top = ink_top, end = ink_end;
+    fk_unpack(pl_places_art[which], whole);
+    ink_into(slot->pixel, PL_SLOT, PL_SLOT);
+    for (int i = 0; i < PL_SLOT * PL_SLOT; i++) slot->pixel[i] = 0U;
+    fk_turned(whole, PL_PLACE_W, PL_PLACE_H, PL_PLACE_W / 2, PL_PLACE_BASE, PL_FOOT_X, PL_FOOT_Y,
+              k * PL_STEP, size, FK_KEEP);
+    ink_into(to, tw, th);
+    ink_top = top, ink_end = end;
+    for (int y = 0; y < PL_SLOT; y++) {
+        const u32 *row = slot->pixel + y * PL_SLOT;
+        int lo = 0, hi = PL_SLOT - 1;
+        while (lo < PL_SLOT && !row[lo]) lo++;
+        while (hi >= lo && !row[hi]) hi--;
+        slot->lo[y] = (short)lo, slot->hi[y] = (short)hi;
+    }
+    slot->key = key;
+    return slot;
+}
+
 /* The places over the top of the world, the chosen one highest and largest. A
  * list has ends; Home goes all the way round when there are places enough. */
 static void pl_places(const struct fk *s, int games) {
-    static u32 whole[PL_PLACE_W * PL_PLACE_H];
     int n = (int)s->count;
     /* The furthest first, so that the chosen one stands in front. */
     static const signed char order[] = {-3, 3, -2, 2, -1, 1, 0};
@@ -152,21 +213,24 @@ static void pl_places(const struct fk *s, int games) {
         if (s->home && n >= 7) i = ((i % n) + n) % n;
         else if (i < 0 || i >= n) continue;
         if (!fk_row((u32)i, &row)) continue;
-        int moved = k * 256 - s->off;
-        int angle = moved * PL_STEP / 256;
-        int x = PL_CX + fk_sin(angle) * (PL_R - 3) / 32768;
-        int y = PL_CY - fk_cos(angle) * (PL_R - 3) / 32768;
-        if (x < -90 || x > FW + 90 || y > FH + 40) continue;
-        int far = moved < 0 ? -moved : moved;
-        int near = far < 256 ? 256 - far : 0;
-        int size = games ? 126 + near * 30 / 256 : 180 + near * 76 / 256;
-        const struct fk_sprite *art = pl_places_art[pl_which((u32)i, row.icon)];
-        if (!angle && size == 256) { /* standing straight at its own size */
-            fk_stamp(art, x - PL_PLACE_W / 2, y - PL_PLACE_BASE);
-            continue;
+        int angle = (k * 256 - s->off) * PL_STEP / 256;
+        int x = PL_CX + fk_sin(angle) * (PL_R - 3) / 32768 - PL_FOOT_X;
+        int y = PL_CY - fk_cos(angle) * (PL_R - 3) / 32768 - PL_FOOT_Y;
+        if (x < -PL_SLOT || x > FW || y > FH) continue;
+        const struct pl_slot *slot = pl_stood(k, pl_which((u32)i, row.icon), games);
+        for (int v = 0; v < PL_SLOT; v++) {
+            if (y + v < ink_top || y + v >= ink_end) continue;
+            int from = slot->lo[v], till = slot->hi[v];
+            if (x + from < 0) from = -x;
+            if (x + till >= ink_w) till = ink_w - 1 - x;
+            const u32 *in = slot->pixel + v * PL_SLOT;
+            u32 *out = ink_to + (y + v) * ink_w;
+            for (int u = from; u <= till; u++) {
+                u32 c = in[u];
+                if (c >= 0xff000000U) out[x + u] = c;
+                else if (c) fk_over(out + x + u, c);
+            }
         }
-        fk_unpack(art, whole);
-        fk_turned(whole, PL_PLACE_W, PL_PLACE_H, PL_PLACE_W / 2, PL_PLACE_BASE, x, y, angle, size, !s->off);
     }
 }
 
@@ -219,10 +283,9 @@ static void lk_draw(const struct fk *s) {
     struct fk_row row;
     struct fk_game game;
     if (!pl_painted) pl_paint_world();
-    const u64 *sky = (const u64 *)pl_sky;
-    u64 *to = (u64 *)ink_to;
-    for (int i = 0; i < FW * FH / 2; i++) to[i] = sky[i];
     int turn = ((int)s->sel * 256 - s->off) * PL_STEP / 256;
+    int is_game = !s->home && s->count && fk_game(&game);
+    pl_planet(turn);
     /* The clouds drift a little as the world turns under them. */
     int drift = (turn / 90) % (FW + 200);
     fk_stamp(&pl_cloud_wide, (FW + 240 - drift) % (FW + 200) - 170, 214);
@@ -233,8 +296,6 @@ static void lk_draw(const struct fk *s) {
         fk_line(x - 6, y - 2, x, y + 2, 2, 0x2a1c48U);
         fk_line(x, y + 2, x + 6, y - 2, 2, 0x2a1c48U);
     }
-    int is_game = !s->home && s->count && fk_game(&game);
-    pl_planet(turn);
     pl_places(s, is_game);
     int right = ink_status(FW - 16, 24, PL_WHITE);
     const char *title = s->home ? ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words))

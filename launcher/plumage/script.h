@@ -38,7 +38,7 @@ enum { S_FILL, S_GRAD, S_CIRCLE, S_TRI, S_QUAD, S_LINE, S_PIC, S_PICSIZE, S_PICW
        S_EASE, S_SNAP, S_WAKE, S_AGE, S_TIME, S_DIR, S_PLACE,
        S_HOUR, S_MINUTE, S_MONTH, S_DAY, S_WEEKDAY, S_BATTERY, S_CHARGING,
        S_SIN, S_COS, S_SQRT, S_RAND, S_ABS, S_MIN, S_MAX, S_CLAMP, S_MIX, S_ALPHA, S_DOTS, S_CHAR, S_LEN, S_CHAROF, S_SYSTEMS,
-       S_TURN, S_PICCORNERS, S_GAMECORNERS };
+       S_TURN, S_PICCORNERS, S_GAMECORNERS, S_CLOUD };
 
 static u8 ms_room[MS_BYTES] __attribute__((aligned(4)));
 static struct {
@@ -75,8 +75,8 @@ static const u8 ms_arity[] = {6, 6, 4, 7, 9, 6, 4, 6, 1, 1, 7, 2, 1, 8,
                               3, 2, 1, 0, 0, 0, 0,
                               0, 0, 0, 0, 0, 0, 0,
                               1, 1, 1, 1, 1, 2, 2, 3, 3, 2, 2, 2, 1, 2, 0,
-                              5, 10, 12};
-_Static_assert(sizeof(ms_arity) == S_GAMECORNERS + 1, "one for each");
+                              5, 10, 12, 13};
+_Static_assert(sizeof(ms_arity) == S_CLOUD + 1, "one for each");
 
 static int ms_load(const u8 *blob, u32 bytes) {
     const struct ms_head *h = (const struct ms_head *)(const void *)blob;
@@ -273,7 +273,7 @@ static void ms_at(int x, int y, int *out_x, int *out_y) {
 /* Into four corners, clockwise from its own top left, in 1/16. A thing seen
  * from behind is drawn as its mirror. */
 static void ms_lay(struct pl_thing *t, const int *p, u64 id) {
-    int x0 = p[0], y0 = p[1], x1 = p[0], y1 = p[1], area;
+    int x0 = p[0], y0 = p[1], x1 = p[0], y1 = p[1];
     for (int i = 0; i < 8; i++) {
         id = pl_mark(id, (u64)(u32)p[i]);
         if (i & 1) y0 = pl_least(y0, p[i]), y1 = pl_most(y1, p[i]);
@@ -282,8 +282,10 @@ static void ms_lay(struct pl_thing *t, const int *p, u64 id) {
     t->kind = PL_TURNED;
     t->box.x0 = x0 >> 4, t->box.y0 = y0 >> 4, t->box.x1 = (x1 + 15) >> 4, t->box.y1 = (y1 + 15) >> 4;
     t->x = p[0], t->y = p[1], t->w = p[2], t->h = p[3], t->extra = p[4], t->corner = p[5], t->x3 = p[6], t->y3 = p[7];
-    area = (pl_least(t->box.x1, PLW) - pl_most(t->box.x0, 0)) * (pl_least(t->box.y1, PLH) - pl_most(t->box.y0, 0));
-    if (area > 0) pl_page.left -= 3 * area; /* four points are read for each */
+    /* what of it is on the screen: each side on its own, since one far away would overflow the product */
+    int wide = pl_least(t->box.x1, PLW) - pl_most(t->box.x0, 0), high = pl_least(t->box.y1, PLH) - pl_most(t->box.y0, 0);
+    if (wide <= 0 || high <= 0 || pl_enough()) return; /* and nothing is taken from a budget that is spent */
+    pl_page.left -= 3 * wide * high; /* four points are read for each */
     pl_add(t, id);
 }
 
@@ -331,6 +333,37 @@ static void ms_turned_words(const struct pl_font *font, const char *text, int x,
             ms_lay(&t, p, pl_mark((u64)pl_pack.serial << 32, (u64)(font - pl_fonts) << 32 | g->at));
         }
         pen += g->advance;
+    }
+}
+
+/* The same for the same number, 0..32767. */
+static int ms_random(u32 n) {
+    u32 v = n * 2654435761U + 12345U;
+    v ^= v >> 15, v *= 0x2c1b3c6dU, v ^= v >> 12;
+    return (int)(v & 0x7fffU);
+}
+
+/* Characters strewn over an oval, the same way for the same seed: leaves,
+ * stars, snow. Written here because the same in the program's own steps cost
+ * several times as much. s2, s3: how many of a hundred take the other colours. */
+static void ms_cloud(const int *a) {
+    const struct pl_font *font = pl_font_of(a[0]);
+    const char *chars = ms_string(a[6]);
+    int cx = ms_c(a[1]), cy = ms_c(a[2]), rx = ms_c(a[3]), ry = ms_c(a[4]), many = a[5] > 400 ? 400 : a[5];
+    u32 count = ms_length(chars), seed = (u32)a[7];
+    if (!count || count >= MS_STRING || rx <= 0 || ry <= 0) return;
+    for (int i = 0; i < many && !pl_enough() && ms_fuel > 0; i++) {
+        int r = ms_random(seed * 977U + (u32)i), q = ms_random(seed * 331U + (u32)i * 7U);
+        int x = r % (rx * 2 + 1) - rx, y = q % (ry * 2 + 1) - ry, ex = x * 64 / rx, ey = y * 64 / ry;
+        int share = (r >> 7) % 100, wide;
+        u32 tone = (u32)(share < a[12] ? a[11] : share < (int)((u32)a[12] + (u32)a[10]) ? a[9] : a[8]);
+        char one[2] = {chars[(u32)(r >> 3) % count], 0};
+        ms_fuel -= 20;
+        if (ex * ex + ey * ey > 4096 || !one[0]) continue;
+        wide = pl_width(font, one);
+        x += cx - (wide > 80 ? 80 : wide) / 2, y += cy;
+        if (ms_way.on && !pl_coded(one)) ms_turned_words(font, one, x, y, tone, 80);
+        else (void)pl_say(font, x, y, one, 0, tone, 80, 0);
     }
 }
 
@@ -388,7 +421,7 @@ static int ms_call_out(u32 id, const int *a, u64 now) {
     case S_PICSIZE: {
         const struct pl_slot *slot = pl_get(a[0]);
         int w_ = ms_c(a[3]), h_ = ms_c(a[4]);
-        if (slot && w_ > 0 && h_ > 0 && w_ <= 2 * PLW && h_ <= 2 * PLH) {
+        if (slot && w_ > 0 && h_ > 0 && w_ <= 2 * PLW && h_ <= 2 * PLH && !pl_enough()) {
             /* a scaled point is several times the work of a copied one */
             pl_page.left -= 3 * (w_ > PLW ? PLW : w_) * (h_ > PLH ? PLH : h_);
             if (ms_way.on) {
@@ -480,11 +513,8 @@ static int ms_call_out(u32 id, const int *a, u64 now) {
     case S_SIN: return ms_sin(a[0]);
     case S_COS: return ms_sin((int)((u32)a[0] + 256U));
     case S_SQRT: return ms_sqrt(a[0]);
-    case S_RAND: { /* the same for the same number, 0..32767 */
-        u32 v = (u32)a[0] * 2654435761U + 12345U;
-        v ^= v >> 15, v *= 0x2c1b3c6dU, v ^= v >> 12;
-        return (int)(v & 0x7fffU);
-    }
+    case S_RAND: return ms_random((u32)a[0]);
+    case S_CLOUD: ms_cloud(a); break;
     case S_ABS: return a[0] < 0 ? (int)(0U - (u32)a[0]) : a[0];
     case S_MIN: return a[0] < a[1] ? a[0] : a[1];
     case S_MAX: return a[0] > a[1] ? a[0] : a[1];

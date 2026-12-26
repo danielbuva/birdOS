@@ -43,7 +43,7 @@ def main():
         "bird-apps 1\napp\tscraper\t1\t1.0\t4096\tSCRAPER\nrow\tscraper\tmanage.content\tSCRAPER\n"
         "app\tsketch\t1\t1.0\t4096\tSKETCH\nrow\tsketch\tcreate.art\tSKETCH\n"
         "app\tclock\t1\t1.0\t4096\tCLOCK\nrow\tclock\ttools.clock\tCLOCK\nend\t6\n")
-    games = ["Pebble Quest", "Quiet Harbour", "Reed Runner"]
+    games = ["Tobu Tobu Girl", "Deadeus", "uCity"]
     pix, entries = bytearray(), []
     for n, name in enumerate(games):
         path = f"/storage/roms/GB/{name}.gb"
