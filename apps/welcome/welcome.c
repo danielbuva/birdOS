@@ -10,7 +10,7 @@
  * --language  nobody has asked yet: left and right on the first line change it
  * --child     the chosen look is for children: say how to lock the menu
  * --has       what was chosen for this card: wifi, bluetooth, books, store, sharing,
- *             wifi-update. A part not named here is never mentioned, and without wifi
+ *             wifi-update, scraper. A part not named here is never mentioned, and without wifi
  *             nothing that goes over it is either
  * --wifi-screen  what opens the Wi-Fi screen, run by the shell. Exit 0: connected.
  *             With it and the part "wifi", the quail asks, and Yes opens it here
@@ -170,7 +170,7 @@ static void help(const char *text)
 
 /* ---- The talk ---- */
 
-enum turn { HELLO, TRY, SEEN, HOME, OFF, MEDIA, WIFI, ONLINE, OFFLINE, NO_WIFI, STORE, EGG, SAVE,
+enum turn { HELLO, TRY, SEEN, HOME, OFF, MEDIA, WIFI, ONLINE, OFFLINE, NO_WIFI, PICTURES, STORE, EGG, SAVE,
             CHILD, GAMES, STEPS, BYE, END };
 
 struct said {
@@ -212,6 +212,7 @@ static struct said words_of_turn(enum turn turn)
     case ONLINE: return (struct said){ SAY_ONLINE, NULL, NULL, QUAIL_GLAD };
     case OFFLINE: return (struct said){ SAY_OFFLINE, NULL, NULL, QUAIL_TALK };
     case NO_WIFI: return (struct said){ SAY_NO_WIFI, NULL, NULL, QUAIL_TALK };
+    case PICTURES: return (struct said){ SAY_PICTURES, SAY_YES, SAY_NO, QUAIL_LOOK };
     case STORE:  return (struct said){ has("wifi") ? SAY_STORE_WIFI : SAY_STORE_CARD, NULL, NULL, QUAIL_SURPRISED };
     case EGG:    return (struct said){ SAY_EGG, NULL, NULL, QUAIL_TALK };
     case SAVE:   return (struct said){ SAY_SAVE, NULL, NULL, QUAIL_TALK };
@@ -230,13 +231,16 @@ static enum turn after(enum turn turn, int reply)
     switch (turn) {
     case TRY:    return HOME;
     case MEDIA:  next = WIFI; break;
-    case WIFI:   next = reply ? NO_WIFI : STORE; break;
-    case ONLINE: case OFFLINE: case NO_WIFI: next = STORE; break;
+    case WIFI:   next = reply ? NO_WIFI : PICTURES; break;
+    case ONLINE: case OFFLINE: case NO_WIFI: next = PICTURES; break;
     case GAMES: case STEPS: return BYE;
     case BYE:    return END;
     default:     break;
     }
     if (next == WIFI && !(wifi_screen && has("wifi")))
+        next = PICTURES;
+    /* Only with the app that does it, and only where there is a Wi-Fi to wait for. */
+    if (next == PICTURES && !(has("scraper") && has("wifi")))
         next = STORE;
     if (next == STORE && !has("store"))
         next = EGG;
@@ -311,7 +315,7 @@ static const struct spot spots[] = {
 /* The talk's way round: it flies when the perch changes, and stays for the next line. */
 static const uint8_t stands[END] = {
     [HELLO] = CENTRE, [TRY] = LEFT, [SEEN] = LEFT, [HOME] = RIGHT, [OFF] = RIGHT, [MEDIA] = CENTRE,
-    [WIFI] = CENTRE, [ONLINE] = LEFT, [OFFLINE] = LEFT, [NO_WIFI] = LEFT, [STORE] = RIGHT,
+    [WIFI] = CENTRE, [ONLINE] = LEFT, [OFFLINE] = LEFT, [NO_WIFI] = LEFT, [PICTURES] = CENTRE, [STORE] = RIGHT,
     [EGG] = CENTRE, [SAVE] = CENTRE, [CHILD] = LEFT, [GAMES] = RIGHT, [STEPS] = CORNER, [BYE] = CENTRE,
 };
 
@@ -537,6 +541,10 @@ static int talk(void)
         } else if (e.type == KIT_PRESS && e.code == KIT_A) {
             if (st.turn == HELLO && holding > 1) {
                 printf("language %s\n", languages[held[st.chosen]].code);
+                fflush(stdout);
+            }
+            if (st.turn == PICTURES) {     /* the caller writes it, as the language */
+                printf("pictures %s\n", st.pick ? "off" : "on");
                 fflush(stdout);
             }
             next = after(st.turn, st.pick);

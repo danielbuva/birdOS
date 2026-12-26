@@ -2,8 +2,9 @@
 
 A short talk with Tangi, the quail (said tan-jee). It says one thought at a time, its words typed straight on the
 background. It flies in from the top on beating wings, lands on a perch nobody sees near the top of the screen, and
-flies to another when the talk moves on. A goes on, also while it is in the air. It asks one thing, whether to connect to
-Wi-Fi, and only on a card set up with it. It is dani's way of 2026-12-25, grown from
+flies to another when the talk moves on. A goes on, also while it is in the air. It asks whether to connect to
+Wi-Fi, only on a card set up with it, and on one that also has the Scraper app, whether pictures for new games should be
+fetched by themselves (`pictures on|off`, Yes chosen; the caller writes it to `/storage/.config/bird-apps/scraper/auto`). It is dani's way of 2026-12-25, grown from
 [the plan](https://claude.ai/artifact/Q67z6LGeB615aKyLYRaVjN). The first line is the one place on the handheld that
 says birdOS. It takes the colours of the look in use.
 
@@ -17,7 +18,7 @@ welcome [--language] [--child] [--has PART,PART] [--wifi-screen COMMAND] [--agai
 | --- | --- |
 | `--language` | Left and right on the first line change the language, when the card holds one besides English. Prints `language CODE`; the caller writes the setting |
 | `--child` | Adds how to lock the menu |
-| `--has` | What was chosen for this card: `wifi`, `bluetooth`, `books`, `store`, `sharing`, `wifi-update`. A part not named is never mentioned, and without `wifi` nothing that goes over it. `store` only while the store's row is live in the menu |
+| `--has` | What was chosen for this card: `wifi`, `bluetooth`, `books`, `store`, `sharing`, `wifi-update`, `scraper`. A part not named is never mentioned, and without `wifi` nothing that goes over it. `store` only while the store's row is live in the menu |
 | `--wifi-screen` | A shell command that opens the Wi-Fi screen and exits 0 when connected. With `--has wifi`, Tangi asks, and Yes runs it |
 | `--again` | No talk: the full lists of what it can do and what is being tested |
 | `--flat` | The flat quail in place of the 3D one, for a look that draws it so |

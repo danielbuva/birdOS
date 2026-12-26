@@ -96,6 +96,11 @@ with tempfile.TemporaryDirectory() as folder:
     assert not ran.exists()
     assert len({yes[-1], failed[-1], no[-1]}) == 3 and yes[-2] == failed[-2], "the question, then three answers"
     assert run([*wifi, "true"], path + ["a", "a"])[0] == 0
+    # With the Scraper app and Wi-Fi it asks once about pictures, Yes chosen, and hands the answer back.
+    scraper = ["--has", "wifi,scraper", "--wifi-screen", "true"]
+    for presses, wanted in ((["a"], "pictures on\n"), (["right", "a"], "pictures off\n")):
+        assert run(scraper, to_wifi + ["right", "a", "a"] + presses)[1] == wanted
+    assert "pictures" not in run(["--has", "scraper"], path + ["a"])[1]
     assert run([*wifi, f"touch {ran}"], to_wifi + ["skip"])[0] == 0 and not ran.exists()
     # Without Wi-Fi chosen for the card there is nothing about it, also when the caller has its screen.
     assert run(["--wifi-screen", "true"], path)[2] == screens
