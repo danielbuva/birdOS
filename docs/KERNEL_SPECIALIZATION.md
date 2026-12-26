@@ -576,7 +576,7 @@ device tree:
 | Sorting packets by rules (`tc filter`, `tc action`) | NetworkManager for settings nobody can make here. No `tc` is on the card |
 | A network set up from the boot line (`ip=`) | A handheld without a card |
 | The TV's remote over HDMI (CEC). Our HDMI driver is built without it already | [Left out on purpose](HDMI.md#left-out-on-purpose) |
-| The handheld as another kind of USB network card (ECM, EEM, RNDIS) or as a USB device a program makes up (FunctionFS) | Nobody: the cable link is NCM and card mode a drive, and both stay |
+| What the handheld can look like to a **computer** at the other end of its cable: three more kinds of network card (ECM, EEM, RNDIS) and a device a program makes up (FunctionFS) | Nobody: the cable link is NCM and card mode a drive, and both stay. **What a person plugs into the handheld is not touched:** every USB network adapter, pad, drive and sound card has a module of its own, and the list of modules is the same with and without this |
 | Watching a whole file system (fanotify) | Nobody. inotify stays |
 | The chip's own address translator, and the page tables of 32-bit ones | No device of our tree is behind it. The graphics chip has its own, which stays |
 | Drivers for chips on other boards: EEPROMs, switches for signals, another PWM block, the message box to a second processor, SPMI, eMMC helpers, an LED behind a regulator, a backlight on a pin | Hardware nobody can plug in |
