@@ -32,25 +32,7 @@ static u32 lk_columns(void) {
 
 /* A part drawn by parts.py, its middle at (cx,cy). */
 static void me_part(int cx, int cy, const u32 *part, int size) {
-    int x0 = cx - size / 2, y0 = cy - size / 2;
-    for (int row = 0; row < size; row++) {
-        int y = y0 + row;
-        if (y < ink_top || y >= ink_end) continue;
-        u32 *out = ink_to + y * ink_w;
-        for (int column = 0; column < size; column++) {
-            u32 from = part[row * size + column], rest = 255U - (from >> 24);
-            int x = x0 + column;
-            if (rest == 255U || x < 0 || x >= ink_w) continue;
-            if (!rest) {
-                out[x] = from & 0xffffffU;
-                continue;
-            }
-            u32 under = out[x];
-            u32 rb = ((under & 0xff00ffU) * rest >> 8) & 0xff00ffU;
-            u32 g = ((under & 0xff00U) * rest >> 8) & 0xff00U;
-            out[x] = (from & 0xffffffU) + rb + g;
-        }
-    }
+    fk_part(cx - size / 2, cy - size / 2, part, size, size);
 }
 
 static u32 me_noise(u32 x, u32 y) {
