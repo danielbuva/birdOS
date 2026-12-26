@@ -32,8 +32,9 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "together": 25,
            "collections": 26,  # what to do is in the request file
            "players": 27, "start-picture": 28,
-           "emulators": 29}
-STORES = ("word", "battery", "tiles", "code")  # code: ON with a saved unlock code
+           "emulators": 29,
+           "home-tiles": 30}  # the launcher's own: A starts arranging Home
+STORES = ("word", "battery", "code")  # code: ON with a saved unlock code
 LABELLED = ("word", "code")  # their choices have texts of their own
 HOME_MAX = 18      # the most tiles Home can hold
 TILES = 9          # the first nine roots; at most two more wait for a tile
@@ -198,9 +199,6 @@ def live(home: Node, settings: dict[str, Setting]) -> list[Node]:
     for name in ("manage", "quit"):
         if name not in [root.id for root in home.children[:TILES]]:
             raise SystemExit(f"{SOURCE.name}: {name} needs a tile")
-    if [k for k, s in settings.items() if s.store == "tiles"] != \
-            [f"tile-{i}" for i in range(1, TILES + 1)]:
-        raise SystemExit(f"{SOURCE.name}: each home tile needs its setting, in order")
     if len(order) - len(home.children) > MAX_NODES:
         raise SystemExit(f"{SOURCE.name}: more than {MAX_NODES} rows")
     lists = [n.target for n in order if n.kind == "list"]
@@ -402,9 +400,7 @@ def fit(order: list[Node], settings: dict[str, Setting], words: dict[str, str], 
             continue
         name = node.target
         choices = [c[0] for c in settings[name].choices]
-        if settings[name].store == "tiles":
-            choices = [n.label for n in order[1:] if not n.parent]
-        elif name == "charge-limit":
+        if name == "charge-limit":
             choices = ["100%"]
         elif name == "passthrough":
             choices = [words["on"], words["off"]]
@@ -500,11 +496,13 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
     out += ["", "static const struct menu_setting menu_setting[SETTING_COUNT] = {"]
     for s in settings.values():
         name = s.name.replace("-", "_")
-        path = f"{STATE}/" + {"word": s.name, "battery": "battery-policy", "tiles": "home-tiles", "code": s.name}[s.store]
+        path = f"{STATE}/" + {"word": s.name, "battery": "battery-policy", "code": s.name}[s.store]
         out += [f"    [{macro('SETTING_', s.name)}] = {{",
                 f'        "{path}",', f'        "{path}.new",',
                 f"        menu_{name}_choice, {len(s.choices)}U}},"]
-    out += ["};", "", "static __attribute__((unused)) const char *menu_word[WORD_COUNT] = {"]
+    out += ["};", "", f'#define HOME_TILES_PATH "{STATE}/home-tiles"',
+            f'#define HOME_TILES_TEMP "{STATE}/home-tiles.new"',
+            "", "static __attribute__((unused)) const char *menu_word[WORD_COUNT] = {"]
     out += [f"    [{macro('WORD_', k)}] = {text(w)}," for k, w in words.items()]
     out += ["};", "", "#endif", ""]
     return "\n".join(out)

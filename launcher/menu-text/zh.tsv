@@ -117,7 +117,6 @@ A GAME'S PICTURE, LIST AT LEFT	游戏图片在列表右侧
 A GAME'S PICTURE BEHIND IT	游戏图片作背景
 SMALL, BESIDE EVERY NAME	每个名称旁小图
 ONLY THE LIST	只显示列表
-SWAPS PLACES IF IT HAS A TILE	已有则交换位置
 #
 # What the menu says besides its rows
 LOADING	载入中
@@ -179,17 +178,10 @@ RANDOM	随机
 ADD	添加
 REMOVE	移除
 NEW COLLECTION	新建合集
-MOVE EARLIER	前移
-MOVE LATER	后移
+MOVE	移动
+A PICKS UP, B IS DONE	A 拿起，B 完成
+A PUTS IT DOWN, B PUTS IT BACK	A 放下，B 放回
 FINISHED	已通关
-1	1
-2	2
-3	3
-4	4
-5	5
-6	6
-7	7
-8	8
 EMULATOR	模拟器
 AS SYSTEM	跟随系统
 DEFAULT	默认

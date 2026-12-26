@@ -2914,17 +2914,17 @@ static int run_selected_text_scroll_tests(void) {
                 "scroll fixture no longer overflows the selected row");
     draw_screen();
     ok &= check(selected_text_scroll.offset == 0U &&
-                    selected_text_scroll.deadline_ms == 3500U &&
-                    selected_text_scroll_poll_timeout((u64)-1) == 2500U,
-                "overflow selection did not arm the 2.5-second delay");
-    fake_now_ms = 3499;
+                    selected_text_scroll.deadline_ms == 2800U &&
+                    selected_text_scroll_poll_timeout((u64)-1) == 1800U,
+                "overflow selection did not arm the 1.8-second delay");
+    fake_now_ms = 2799;
     ok &= check(!service_selected_text_scroll() &&
                     selected_text_scroll.offset == 0U,
                 "selected text scrolled before its initial delay");
-    fake_now_ms = 3500;
+    fake_now_ms = 2800;
     ok &= check(service_selected_text_scroll() &&
                     selected_text_scroll.offset == 1U &&
-                    selected_text_scroll.deadline_ms == 3650U,
+                    selected_text_scroll.deadline_ms == 2950U,
                 "selected text did not advance at its deadline");
 
     cycle_end = selected_text_scroll.length + MENU_SCROLL_GAP - 1U;
@@ -2933,8 +2933,8 @@ static int run_selected_text_scroll_tests(void) {
     fake_now_ms = 4000;
     ok &= check(service_selected_text_scroll() &&
                     selected_text_scroll.offset == 0U &&
-                    selected_text_scroll.deadline_ms == 6500U,
-                "wrapped text did not pause for 2.5 seconds at its origin");
+                    selected_text_scroll.deadline_ms == 5800U,
+                "wrapped text did not pause for 1.8 seconds at its origin");
 
     selection = 1U;
     reset_selected_text_scroll();
@@ -3824,7 +3824,7 @@ static int run_dirty_region_render_tests(void) {
     draw_screen();
     reset_selected_text_scroll();
     fake_now_ms = 2000;
-    ok &= check(selected_text_scroll_poll_timeout((u64)-1) == 2500U,
+    ok &= check(selected_text_scroll_poll_timeout((u64)-1) == 1800U,
                 "retained marquee fixture did not rebind its deadline");
     fake_now_ms = 4500;
     ok &= check(service_selected_text_scroll(),
@@ -5039,49 +5039,6 @@ static int run_card_menu_tests(void) {
     ok &= check(on_node(MENU_NODE_MANAGE, MENU_NODE_LISTEN),
                 "B from a root without a tile went elsewhere");
 
-    /* Changing a tile swaps it with the tile that has the new root, and going
-     * past a root leaves that root where it was. */
-    for (u32 k = 0U; k < MENU_TILES; k++) home_tile[k] = tile[k];
-    (void)press_row(MENU_NODE_MANAGE_APPEARANCE_TILES,
-                    MENU_NODE_MANAGE_APPEARANCE_TILES_5, "");
-    ok &= check(home_tile[4] == MENU_NODE_TOOLS && home_tile[5] == MENU_NODE_CREATE &&
-                    captured("play listen read watch tools create recent manage quit") == 0 &&
-                    !strncmp(fake_write_capture,
-                             "play listen read watch tools create recent manage quit\n", 55) &&
-                    strstr(fake_rename_new_path, "home-tiles") != 0 &&
-                    !strcmp(current_selected_text(), "5  TOOLS"),
-                "a tile did not swap with the next root");
-    memcpy(tile_seen, home_tile, sizeof(tile_seen));
-    recall_home_tiles();
-    ok &= check(!memcmp(tile_seen, home_tile, sizeof(tile_seen)) &&
-                    fake_tile_word != 0x9U,
-                "a tile changed on the handheld was not remembered");
-    (void)select_current();
-    ok &= check(home_tile[4] == MENU_NODE_RECENT && home_tile[5] == MENU_NODE_TOOLS &&
-                    home_tile[6] == MENU_NODE_CREATE,
-                "going past a root moved it");
-    for (u32 i = 0U; i < 3U; i++) (void)select_current();
-    ok &= check(home_tile[4] == MENU_NODE_FAVORITES && home_tile[6] == MENU_NODE_RECENT &&
-                    home_tile[7] == MENU_NODE_MANAGE && home_tile[8] == MENU_NODE_QUIT &&
-                    root_has_no_tile(MENU_NODE_CREATE) && root_has_no_tile(MENU_NODE_COLLECTIONS),
-                "Favorites did not take the place of Create");
-    setup_test_framebuffer(1U, fake_framebuffer);
-    BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
-    draw_screen();
-    (void)select_current();
-    ok &= dirty_framebuffer_matches_full(1U, "changing a tile differs from a full render");
-    /* A failed write puts all nine back. */
-    fake_rename_result = -5;
-    {
-        u8 before[MENU_TILES];
-        memcpy(before, home_tile, sizeof(before));
-        (void)select_current();
-        ok &= check(!memcmp(before, home_tile, sizeof(before)),
-                    "tiles that were not saved stayed changed");
-        recall_home_tiles();
-        ok &= check(!memcmp(before, home_tile, sizeof(before)),
-                    "tiles that were not saved were remembered");
-    }
     for (u32 k = 0U; k < MENU_TILES; k++) home_tile[k] = tile[k];
     menu_hidden = 0U;
 
@@ -5176,13 +5133,36 @@ static int run_card_menu_tests(void) {
         read_home_tiles();
         open_test_page(MENU_NODE_HOME, MENU_NODE_PLAY);
         open_add();
-        ok &= check(add_item_on_row(0U) == (ITEM_HOME | HOME_ROW_LATER),
-                    "the first tile does not offer Move later");
-        selection = 0U;
-        reset_fake_file(FAKE_FD, 0, 0);
-        fake_capture_file_writes = 1;
-        (void)choose_add();
-        ok &= check(captured("manage play quit") == 0, "moving a tile wrote another file");
+        ok &= check(add_item_on_row(0U) == (ITEM_HOME | HOME_ROW_MOVE),
+                    "a tile does not offer Move");
+        /* Picked up, carried right and put down; then with a card that can't
+         * be written, which leaves Home as it was. */
+        for (u32 broken = 0U; broken < 2U; broken++) {
+            struct input_event key = {0};
+            reset_fake_file(FAKE_FD, "play manage quit\n", 0);
+            read_home_tiles();
+            open_test_page(MENU_NODE_HOME, MENU_NODE_PLAY);
+            open_add();
+            selection = 0U;
+            reset_fake_file(FAKE_FD, 0, 0);
+            fake_capture_file_writes = 1;
+            fake_rename_result = broken ? -5 : 0;
+            (void)choose_add();
+            ok &= check(move_mode == MOVE_HOLDING && on_node(MENU_NODE_HOME, MENU_NODE_PLAY),
+                        "Move did not pick the tile up");
+            key.type = EV_KEY;
+            key.value = 1;
+            key.code = BTN_DPAD_RIGHT;
+            move_input(&key);
+            ok &= check(home_tile[1] == MENU_NODE_PLAY && selection == 1U,
+                        "the tile was not carried");
+            key.code = BTN_EAST;
+            move_input(&key);
+            ok &= check(!move_mode && home_tile[broken ? 0U : 1U] == MENU_NODE_PLAY &&
+                            (broken || captured("manage play quit") == 0),
+                        broken ? "a move that was not saved stayed" : "moving wrote another file");
+            fake_rename_result = 0;
+        }
         reset_fake_file(FAKE_FD, "play manage quit\n", 0);
         read_home_tiles();
         open_test_page(MENU_NODE_HOME, MENU_NODE_PLAY);
@@ -5463,7 +5443,10 @@ static int run_place_favorite_tests(void) {
 
     /* Settings and the roots are not favorites. */
     open_test_page(MENU_NODE_HOME, 0U);
-    mark_favorite();
+    mark_favorite(); /* on a tile, row 0 picks it up */
+    ok &= check(move_mode == MOVE_HOLDING, "Y then A on a tile did not pick it up");
+    move_mark(0);
+    move_mode = MOVE_NONE;
     open_test_page(MENU_NODE_MANAGE_NETWORK, 0U);
     mark_favorite();
     ok &= check(favorite_rows() == 5U, "a root or a setting became a favorite");

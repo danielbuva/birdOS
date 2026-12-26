@@ -459,8 +459,7 @@ def menu(offered: dict) -> dict:
                 continue
             stays = any(k == n.id or k.startswith(n.id + ".") for k in MENU_KEEP)
             own = [] if stays else [{"id": n.key, "name": name(n.label), "root": root, "depth": depth}]
-            # The nine rows of Home tiles are the tiles above: its page or nothing.
-            if n.kind == "page" and n.id != "manage.appearance.tiles":
+            if n.kind == "page":
                 inner = rows(root, n.id, depth + len(own))
                 found += own + inner if inner else []
             else:

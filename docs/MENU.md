@@ -371,12 +371,12 @@ Home holds 2 to 18 tiles. A tile is a root, a system or a game. It starts as the
 
 - **Add:** Y on a root, a system or a game, then **Home** on the "Add to" page. It is the last row, so
   Y, Up, A does it. A new tile goes just before Manage.
-- **Move or remove:** Y on a tile. The page starts with **Move earlier**, **Move later** and **Home**
+- **Move or remove:** Y on a tile. The page starts with **Move**, which picks the tile up, and **Home**
   (ticked; choosing it takes the tile off).
 - **Manage and Quit always have a tile.** Without them nobody could change it back or switch off.
 - **A root without a tile stays in reach.** Favorites and Collections are then the last rows of Play, any
   other root the last row of Manage.
-- **Manage > Appearance > Home tiles** still sets which root stands on each of the first nine places.
+- **Manage > Appearance > Home tiles** goes to Home to arrange it ([Moving things](#moving-things)).
 - `Bird/state/home-tiles`: root ids separated by spaces, as
   `play listen read watch favorites tools recent manage quit`. A system or game tile is a line of its own,
   its address, a tab and the name shown, as `system:SNES<tab>SNES`. A file that is damaged in any way,
@@ -384,6 +384,20 @@ Home holds 2 to 18 tiles. A tile is a root, a system or a game. It starts as the
   A file is never saved past 4,094 bytes: a tile that would pass that is not added, and the menu says so.
   An older build ignores a file with a system or game tile and shows the nine; changing a tile there loses the others.
 - **A tile whose game or system is gone** keeps its name. A does nothing on it; Y takes it off.
+
+### Moving things
+
+**A** picks a thing up, the **D-pad** carries it (the others close up behind it), **A** puts it down and **B**
+puts it back where it was. A strip over the bottom says so while it lasts, the held tile's name reads
+`> NAME <`, and no other button does anything.
+
+- **Home:** from Manage > Appearance > Home tiles (A picks up, B leaves), or Y on a tile and **Move**,
+  which picks it up at once and ends when it is put down.
+- **Favorites and a collection:** Y on a row and **Move**. Favorite games stay in library order, so only the
+  places above them move.
+
+The new order is written when the thing is put down. If the card can't be written, it goes back and the menu
+says so.
 
 A look draws every tile, or says how many it holds at once (`LOOK_HOME_CAP`, [FRONTENDS](FRONTENDS.md)).
 In such a look the others are a page on: a press that goes round the end of the page turns it.

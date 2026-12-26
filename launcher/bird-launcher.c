@@ -427,7 +427,7 @@ static int frame_x = FRAME_HOME_X;
 #define MENU_BATTERY_ICON_MIN_X (MENU_FRAME_X + 329)
 #define MENU_BATTERY_ICON_Y 47
 #define MENU_BATTERY_TEXT_RIGHT (MENU_FRAME_X + 392)
-#define MENU_SCROLL_INITIAL_DELAY_MS 2500U
+#define MENU_SCROLL_INITIAL_DELAY_MS 1800U
 #define MENU_SCROLL_STEP_MS 150U
 #define MENU_SCROLL_GAP 3U
 
@@ -662,6 +662,9 @@ static u32 favorites_retry_count;
 static u32 favorite_places[FAVORITE_PLACES_MAX];
 static u32 favorite_place_count;
 static u32 favorite_removed = ITEM_NONE;
+enum { MOVE_NONE, MOVE_ARRANGING, MOVE_HOLDING };
+static u8 move_mode, move_once; /* bird-move.h */
+static int move_still(void);
 /* Names are shown in capitals, the only letters the menu has for names. */
 static char collection_file[COLLECTION_MAX][COLLECTION_NAME_MAX + 1U];
 static char collection_label[COLLECTION_MAX][COLLECTION_NAME_MAX + 1U];
@@ -773,7 +776,6 @@ static int card_watched;
 #ifdef BIRD_TILE_WORD
 static int tile_word_fd = -1;
 #endif
-static int tile_base_ready;
 /* The texts on screen, once the card has said which. */
 #define LANGUAGE_UNKNOWN 0xffU
 static u32 language = LANGUAGE_UNKNOWN;
@@ -2979,8 +2981,7 @@ static const char *item_name(u32 item) {
     if (item < ITEM_COLLECTION) return catalog_media_category_name(index);
     if (item < ITEM_NEW_COLLECTION) return collection_label[index];
     if (item >= ITEM_HOME)
-        return index ? menu_word[index == 1U ? WORD_MOVE_EARLIER : WORD_MOVE_LATER]
-                     : menu_node[MENU_NODE_HOME].label;
+        return index ? menu_word[WORD_MOVE] : menu_node[MENU_NODE_HOME].label;
     return menu_word[WORD_NEW_COLLECTION];
 }
 
@@ -3588,7 +3589,6 @@ static __attribute__((noinline, minsize)) int go_to_menu_page(u32 page, u32 node
 #if LOOK_HOME_CAP
     if (!page) home_window(selection);
 #endif
-    tile_base_ready = 0;
     return storage_ready && read_page_settings();
 }
 
@@ -5608,7 +5608,8 @@ __attribute__((noinline, minsize)) static struct pending_launch_state launch_of_
         launch.kind = PENDING_LAUNCH_MEDIA;
         launch.active_index = catalog_media_entry_category(index);
         launch.index = index - catalog_media_category_first(launch.active_index);
-    } else if (item < ITEM_SYSTEM && menu_node[index].kind == MENU_KIND_OPEN) {
+    } else if (item < ITEM_SYSTEM && menu_node[index].kind == MENU_KIND_OPEN &&
+               index != MENU_NODE_MANAGE_APPEARANCE_TILES) { /* arranges Home itself */
         launch.kind = PENDING_LAUNCH_TOOL;
         launch.index = index;
     }
@@ -6452,10 +6453,6 @@ static __attribute__((noinline, minsize)) int read_battery_settings(struct batte
                                    count);
 }
 
-static int setting_is_tile(u32 setting) {
-    return setting >= SETTING_TILE_1 && setting < SETTING_TILE_1 + MENU_TILES;
-}
-
 /* Four of A to J, one a button. Anything else is no code: a damaged file must
  * not keep a grown-up out. */
 static __attribute__((noinline, minsize)) u32 read_lock_code(char *code) {
@@ -6474,8 +6471,6 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
     long count;
     if (index == SETTING_RECENT_GAMES) return read_recent_limit();
     if (index == SETTING_LOCK_CODE) return read_lock_code(text);
-    if (setting_is_tile(index))
-        return index - SETTING_TILE_1 < home_count ? home_tile[index - SETTING_TILE_1] : 0U;
     if (index == SETTING_CHARGE_LIMIT || index == SETTING_PASSTHROUGH) {
         if (!read_battery_settings(&battery)) return SETTING_UNKNOWN;
         return index == SETTING_CHARGE_LIMIT ? battery.limit
@@ -6519,9 +6514,7 @@ static __attribute__((noinline, minsize)) int set_setting_value(u32 node, u32 va
     if (value == SETTING_UNKNOWN) return 1;
     length = append_text(text, 0U, menu_node[node].label);
     length = append_text(text, length, "  "); /* room for a chevron */
-    if (setting_is_tile(index))
-        (void)append_text(text, length, value ? menu_node[value].label : "-");
-    else if (index == SETTING_CHARGE_LIMIT)
+    if (index == SETTING_CHARGE_LIMIT)
         (void)append_text(text, append_number(text, length, value), "%");
     else if (index == SETTING_PASSTHROUGH)
         (void)append_text(text, length, menu_word[value ? WORD_ON : WORD_OFF]);
@@ -6552,36 +6545,10 @@ static u32 step_value(u32 value, u32 count, int direction) {
     return direction > 0 ? (value + 1U) % count : (value + count - 1U) % count;
 }
 
-/* The tile takes the next root, and that root's own tile takes what was here.
- * Steps count from the tiles as they were when this row was first changed, so
- * going past a root leaves it where it was. */
-static __attribute__((noinline, minsize)) u32 next_tile_root(u32 tile, int direction) {
-    static u8 base[HOME_MAX];
-    u32 root = home_tile[tile], other;
-    /* A row past the last tile, or one that holds a console or a game: Y on
-     * Home changes those, and this page must not drop them. */
-    if (tile >= home_count) return 0U;
-    if (root > MENU_ROOTS) return root;
-    if (!tile_base_ready) {
-        for (u32 i = 0U; i < home_count; i++) base[i] = home_tile[i];
-        tile_base_ready = 1;
-    }
-    do {
-        root = step_value(root - 1U, MENU_ROOTS, direction) + 1U;
-        for (other = 0U; other < home_count && base[other] != root; other++) {}
-        for (u32 i = 0U; i < home_count; i++) home_tile[i] = base[i];
-        if (other < home_count) home_tile[other] = base[tile];
-        home_tile[tile] = (u8)root;
-    } while (!tiles_are_valid(home_tile, home_count));
-    return root;
-}
-
 static __attribute__((noinline, minsize)) u32 next_setting_value(u32 index, u32 value, int direction) {
     if (index == SETTING_CHARGE_LIMIT)
         return 50U + 5U * step_value((value - 50U) / 5U, 11U, direction);
     if (index == SETTING_PASSTHROUGH) return !value;
-    if (setting_is_tile(index))
-        return next_tile_root(index - SETTING_TILE_1, direction);
     if (index == SETTING_RECENT_GAMES) {
         static const u8 limit[4] = {RECENT_DEFAULT, 2U * RECENT_DEFAULT,
                                     RECENT_MAX, 0U};
@@ -6595,7 +6562,6 @@ static __attribute__((noinline, minsize)) u32 next_setting_value(u32 index, u32 
 static __attribute__((noinline, minsize)) int write_setting(u32 index, u32 value) {
     const struct menu_setting *setting = &menu_setting[index];
     char text[8];
-    if (setting_is_tile(index)) return write_home(home_tile, home_count, 0, 0);
     if (index == SETTING_CHARGE_LIMIT || index == SETTING_PASSTHROUGH) {
         text[0] = 'B';
         text[1] = '1';
@@ -6614,20 +6580,11 @@ static __attribute__((noinline, minsize)) int write_setting(u32 index, u32 value
 static __attribute__((noinline, minsize)) void draw_setting(void) {
     pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
-    if (setting_is_tile(menu_node[selected_node()].target))
-        draw_content_and_status_update(); /* two rows read differently */
-    else
-        draw_selection_update(selection, viewport_first(view, selection));
+    draw_selection_update(selection, viewport_first(view, selection));
 }
 
 static __attribute__((noinline, minsize)) void show_setting(u32 node, u32 value) {
-    if (setting_is_tile(menu_node[node].target)) {
-        for (u32 row = 0U; row < menu_row_count; row++)
-            (void)set_setting_value(menu_row[row],
-                                    read_setting(menu_node[menu_row[row]].target));
-    } else {
-        (void)set_setting_value(node, value);
-    }
+    (void)set_setting_value(node, value);
     draw_setting();
 }
 
@@ -6679,7 +6636,6 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     u32 node = selected_node();
     u32 index = menu_node[node].target;
     u32 previous, value;
-    u8 tiles[HOME_MAX];
     int failed;
     if (!storage_ready) {
         selected_status = "SETTINGS WAIT FOR THE CARD";
@@ -6704,7 +6660,6 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         show_setting(node, previous);
         return;
     }
-    for (u32 i = 0U; i < HOME_MAX; i++) tiles[i] = home_tile[i];
     value = next_setting_value(index, previous, direction);
     if (index == SETTING_LANGUAGE) {
         change_language(node, previous, value, direction);
@@ -6718,13 +6673,8 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     log_number(value);
     log_text(failed ? " result=failed\n" : " result=ready\n");
     if (failed) {
-        for (u32 i = 0U; i < HOME_MAX; i++) home_tile[i] = tiles[i];
         setting_failed = 1;
         show_setting(node, previous);
-#ifdef BIRD_TILE_WORD
-    } else if (setting_is_tile(index)) {
-        remember_home_tiles();
-#endif
     } else if (index == SETTING_PICTURES) {
         pictures_mode = value;
     } else if (index == SETTING_MENU_SOUND) {
@@ -6985,7 +6935,6 @@ static __attribute__((noinline, minsize)) void turn_home_page(u32 code, int step
     if (skip + to >= menu_row_count) to = menu_row_count - 1U - skip;
     home_window(skip + to);
     reset_selected_text_scroll();
-    tile_base_ready = 0;
 }
 #endif
 
@@ -7387,18 +7336,25 @@ static __attribute__((noinline, minsize)) void open_add(void) {
 
 /* A on the "Add to" page: one choice, then back to the list. The answer shows
  * before the card is written. */
-/* A on a HOME, MOVE EARLIER or MOVE LATER row. */
+/* A on the HOME or the MOVE row. */
+static void move_start(int hold);
+static void move_draw(void);
 static __attribute__((noinline, minsize)) void choose_home(u32 what) {
     u32 under = add_view, row = add_selection;
     int place;
     view = add_view;
     selection = add_selection;
     selected_status = "DIRECT EVDEV INPUT READY";
-    place = change_home(what, row + home_skip);
+    if (what == HOME_ROW_MOVE) {
+        move_start(1);
+        move_draw();
+        return;
+    }
+    place = change_home();
     if (place >= 0 && under == VIEW_MENU) {
         u32 node = menu_page ? menu_row[row] : 0U;
         if (!menu_page) {
-            /* A moved tile stays lit; else the row keeps its place. */
+            /* The row keeps its place. */
             u8 all[MENU_ROWS_MAX];
             u32 muted, rows = menu_page_rows(0U, all, &muted);
             u32 at = row + home_skip;
@@ -7564,6 +7520,13 @@ static __attribute__((noinline, minsize)) int select_current(void) {
     } else if (row_is_muted(selection)) {
         BIRD_PROFILE_CANCEL_SELECTION();
         rendered = 1; /* nothing behind it */
+    } else if (view == VIEW_MENU && selected_node() == MENU_NODE_MANAGE_APPEARANCE_TILES) {
+        if (storage_ready) {
+            (void)go_to_menu_page(0U, menu_row[0]);
+            move_start(0);
+            move_draw();
+            rendered = 1;
+        }
     } else if (on_language_row() && storage_ready) {
         action = open_languages();
     } else if (view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING) {
@@ -7623,7 +7586,6 @@ static void stage_selection_move(struct navigation_batch *batch,
         if (direction > 0) selection = selection + 1U < count ? selection + 1U : 0U;
     }
     if (view == VIEW_MENU) {
-        tile_base_ready = 0;
         setting_failed = 0;
     }
     if (action != selected_action() || favorite != selected_can_be_favorite() ||
@@ -8131,6 +8093,8 @@ static int handle_event(const struct input_event *event) {
     return 0;
 }
 
+#include "bird-move.h"
+
 static void finish_navigation_batch(struct navigation_batch *batch) {
     if (!batch->active) return;
     commit_navigation_batch(batch);
@@ -8164,6 +8128,11 @@ static int handle_batched_input_event(struct navigation_batch *batch,
     }
     if (event->type == EV_KEY && event->value == 1 && clip_item != PICTURE_NOT_READ)
         clip_stop();
+    if (__builtin_expect(move_mode, 0) && move_still()) {
+        finish_navigation_batch(batch);
+        move_input(event);
+        return ACTION_NONE;
+    }
 #ifdef LOOK_STICK
     if (event->type != EV_KEY && look_stick(event)) {
         /* A choice made with the stick is someone here, as a button is. */
