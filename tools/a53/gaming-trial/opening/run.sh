@@ -79,7 +79,11 @@ exits) arms="usual quick"; [ ! -x new-retroarch ] || arms="usual new quick newqu
             case $arm in new*|before) mount --bind "${arm%quick}-retroarch" /usr/bin/retroarch || stop "$arm" ;; esac
             say "step 4 $rel $arm"; python3 -B drive.py exits $O/exits.jsonl 5 "$rel $arm" </dev/null || say "FAILED exit $rel $arm"
             rm -f /run/bird/quick-close; ! mountpoint -q /usr/bin/retroarch || umount /usr/bin/retroarch
-        done; n=$((n+1)); look $n exits </dev/null
+        done
+        if [ -z "${EXITS:-}" ]; then sh small-player/trial.sh on || stop "small player"
+            say "step 4 $rel player"; python3 -B drive.py exits $O/exits.jsonl 10 "$rel player" </dev/null || say "FAILED exit $rel player"
+            sh small-player/trial.sh off; fi
+        n=$((n+1)); look $n exits </dev/null
     done ;;
 *) say "no such step $s" ;;
 esac; done
