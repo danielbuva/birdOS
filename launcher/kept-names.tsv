@@ -119,6 +119,7 @@ row	manage-appearance-tiles-9	home-tiles is unchanged; Home tiles is now arrange
 row	manage-content
 row	manage-content-ahead
 row	manage-content-ds3d
+row	manage-content-lid
 row	manage-content-listen
 row	manage-content-recent
 row	manage-content-saves
@@ -186,6 +187,7 @@ setting	language ko
 setting	language pt
 setting	language ru
 setting	language zh
+setting	lid-sound off
 setting	lock-mode kids
 setting	low-light 10
 setting	low-light 15

@@ -65,7 +65,8 @@ class Keeper:
         self.script("spawn", '#!/bin/sh\nwhile [ "${1#--}" != "$1" ]; do shift; done\n"$@" >/dev/null 2>&1 &\n')
         self.script("phone", f"#!/bin/sh\n: >{folder}/wifi.$$\ncat >/dev/null\nrm {folder}/wifi.$$\n")
         names = {"RUN": self.run, "MPV": folder/"mpv", "PHONE": folder/"phone", "SELF": self.exe,
-                 "SPAWN": folder/"spawn", "GAMES": folder/"games"}
+                 "SPAWN": folder/"spawn", "GAMES": folder/"games",
+                 "LID_SETTING": folder/"lid-sound", "LID": folder/"lid-closed"}
         subprocess.run(["cc", "-std=gnu11", "-O1", *[f'-DBIRD_MUSIC_{k}="{v}"' for k, v in names.items()],
                         f"-I{source}", f"-I{ROOT}/tools/system", str(source/"bird-music.c"), "-o", str(self.exe)], check=True)
 
@@ -93,7 +94,7 @@ class Keeper:
         except (FileNotFoundError, ConnectionError):
             return None
         try:
-            with open(self.run/"stay-awake", "w") as lock:
+            with open(self.run/"music-awake", "w") as lock:
                 fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
             awake = False
         except OSError:
@@ -156,7 +157,7 @@ def one(k, chance, steps):
                 continue
             said.append(what)
             sound = wish and not held
-            want = sound, sound and card != "game", sound and stream, "playing" if sound else "paused"
+            want = sound, sound, sound and stream, "playing" if sound else "paused"
             if chance.random() < .3:
                 continue                            # the next word at once
             time.sleep(.05)

@@ -12,7 +12,7 @@ Listen > Radio. The last station is on top, so A plays it at once. Otherwise pic
 Country, Style or Search by name. A plays, L1 and R1 go to the station before or after, X stops and
 starts again, Y keeps or drops a favorite, B goes back. A sleep timer offers 15 to 90 minutes.
 Country and style lists open where you were last. Power or a closed lid darkens the screen and the
-station goes on. B on the first page leaves and the station [plays on](../../docs/MUSIC.md); with KEEP PLAYING
+station goes on (not with PLAY LID SHUT off, [plays on](../../docs/MUSIC.md)). B on the first page leaves and the station [plays on](../../docs/MUSIC.md); with KEEP PLAYING
 off it stops.
 
 ## What exists elsewhere

@@ -21,10 +21,19 @@ a handheld.
 - **A game** has sound of its own, so both sound at once: the music at 35% of
   its volume (QUIETER), as it was (AS LOUD), or paused until the game is left
   (PAUSE). The game's sound is not turned down.
-- **A closed lid, or Quit > Sleep,** turns the backlight off and the sound goes
-  on, as radio already did. Without sound, standby is as ever.
-- **A low battery** ends that: at 10% or less and not charging, the handheld
-  goes to its ordinary standby and the music is stopped.
+- **A closed lid** turns the screen off and Listen plays on (Manage > Content >
+  PLAY LID SHUT, on unless turned off). An open game or film is stopped where it
+  is, after the save the lid always does, and only the sound goes on. Opening the
+  lid brings it back. Quit > Sleep and a press of Power do the same.
+- **When the sound ends or is paused,** the handheld sleeps as usual 30 seconds
+  later, so that skipping a song doesn't put it to sleep.
+- **Headphones pulled out or Bluetooth headphones lost** with the lid closed
+  pause it, so it doesn't play into a bag.
+- **Volume buttons** work with the lid closed. No other button does.
+- **PLAY LID SHUT off:** closing the lid sleeps as it does without sound. Music
+  pauses and goes on after waking.
+- **A low battery** ends it: at 10% or less and not charging, the handheld goes
+  to its ordinary standby and the music is stopped.
 - **Power off** ends it. A file's place is saved first.
 
 ## How it works
@@ -40,6 +49,13 @@ a handheld.
   plays. Names are in `tools/system/bird-music.h`.
 - Radio drives the player itself while it is open, then hands it over. Its
   stream is reopened if it drops. Wi-Fi is held only while a stream sounds.
+- The lid rule is in `tools/system/bird-standby.c`. The keeper holds a lock on
+  `/run/bird/music-awake` while it sounds. The Listen player and Radio hold
+  `/run/bird/stay-awake`, the lock of [APPS](APPS.md). Neither does with the
+  setting off (`Bird/state/lid-sound`). Closed with only the keeper's lock, the
+  foreground app is frozen and the processor and graphics clocks go to their
+  lowest. An app that holds `stay-awake` itself keeps running.
+- Time with the lid closed doesn't count as screen time.
 - `bird-scope` says what starts (`content game|listen|watch|app`), so the
   keeper can lower, pause or end. A menu with nothing playing pays one failed
   send.
@@ -50,4 +66,5 @@ a handheld.
 
 On a computer, `mpv` playing an MP3 with no picture took 59 MB of memory (18 MB
 its own, the rest shared libraries) and about 1% of one core. A handheld's
-memory, processor, battery use and sound in heavy games are not measured.
+memory, processor, battery use and sound in heavy games are not measured. Nor is
+battery use per hour with the lid closed.
