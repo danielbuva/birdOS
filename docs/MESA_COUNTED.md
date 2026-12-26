@@ -1,6 +1,6 @@
 # The graphics driver, built from counts of real drawing
 
-2026-12-26. **On main, off, in no build.** `mesa_counted=1` in [compose.sh](../tools/system/compose.sh)
+2026-12-26. **On for the build after 22, in no build yet.** `mesa_counted=1` in [compose.sh](../tools/system/compose.sh)
 builds Mesa's OpenGL ES driver from counts of what it really runs. Every program that draws through
 OpenGL uses it: the Nintendo 64, Dreamcast, PSP and Saturn emulators, the frontend and the compositor.
 It needs a fresh base volume. The library does what it did, only its machine code is laid out and

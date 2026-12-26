@@ -40,25 +40,25 @@ if [[ $video_decoder = 1 && $1 != *armhf ]]; then
 fi
 # Mesa built from counts of real drawing (docs/MESA_COUNTED.md), for the 64-bit side only, with the
 # upload patch the counts were taken with. On, the base needs a fresh volume. Off, nothing here changes.
-mesa_counted=0
+mesa_counted=1
 if [[ $mesa_counted = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/mesa-{upload.patch,half.patch,index.patch,counted.mk,counts.tar.xz})
 fi
 # Drawing faults of Mesa 24.0.9 on this graphics chip (docs/MESA_REPAIRS.md), for the 64-bit side only until
 # a 32-bit port has been tried with them. On, the base needs a fresh volume. Off, nothing here changes.
-mesa_repairs=0
+mesa_repairs=1
 if [[ $mesa_repairs = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/mesa-repairs/*.patch)
 fi
 # Less work before a program's first new shader and its first window (docs/MESA_FIRST.md), for the 64-bit side only.
 # On, the base needs a fresh volume. Off, nothing here changes.
-mesa_few=0
+mesa_few=1
 if [[ $mesa_few = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/mesa-few-{builtins,configs,steps}.patch)
 fi
 # The driver can read programs that were compiled with the build (docs/MESA_FIRST.md). Nobody names it such a
 # file yet. On, the base needs a fresh volume. Off, nothing here changes.
-mesa_ready=0
+mesa_ready=1
 if [[ $mesa_ready = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/mesa-ready.patch)
 fi

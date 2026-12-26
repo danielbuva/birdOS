@@ -1,6 +1,6 @@
 # The first time a picture needs a new shader
 
-2026-12-26. **On main, off, in no build.** `mesa_few=1` in [compose.sh](../tools/system/compose.sh) turns it on, for the
+2026-12-26. **On for the build after 22, in no build yet.** `mesa_few=1` in [compose.sh](../tools/system/compose.sh) turns it on, for the
 64-bit driver, together with the [repairs](MESA_REPAIRS.md) and the [counts](MESA_COUNTED.md). The base then needs a fresh volume.
 
 A game waits when it draws with a shader that isn't in the driver's cache (`/storage/.cache/mesa_shader_cache`, kept
@@ -41,7 +41,7 @@ arguments and prints what the driver makes of it.
 
 ## Compiled with the build
 
-**On main, off, in no build.** `mesa_ready=1` in [compose.sh](../tools/system/compose.sh) puts
+**On for the build after 22, in no build yet.** `mesa_ready=1` in [compose.sh](../tools/system/compose.sh) puts
 [mesa-ready.patch](../tools/system/mesa-ready.patch) into the 64-bit driver. The base then needs a fresh volume. Alone it
 changes nothing: the driver reads such a file only when `MESA_READY_SHADERS` names one.
 
