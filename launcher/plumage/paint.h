@@ -8,8 +8,14 @@
 
 #define PLW 720
 #define PLH 480
-#define PL_THINGS 1536U
-#define PL_WORDS 12288U
+/* A theme that is a program (script.h) is drawn only by builds made with PL_PROGRAMS=1:
+ * the web page's, and the tests'. No handheld build has it (docs/THEME_EDITOR.md). */
+#ifndef PL_PROGRAMS
+#define PL_PROGRAMS 0
+#endif
+/* A program draws its own letters one by one, so it needs room for more on a page. */
+#define PL_THINGS (PL_PROGRAMS ? 1536U : 512U)
+#define PL_WORDS (PL_PROGRAMS ? 12288U : 8192U)
 #define PL_WORK (16 * PLW * PLH)
 #define PL_RECTS 10U
 #define PL_VSYNC 0x40044620UL
@@ -443,8 +449,8 @@ static void pl_paint(const struct pl_rect *clip) {
         case PL_PUT: pl_paint_put(t); break;
         case PL_SCALED: pl_paint_scaled(t); break;
         case PL_GAMES: pl_paint_game(t); break;
-        case PL_GRAD: pl_paint_grad(t); break;
-        case PL_TRI: pl_paint_tri(t); break;
+        case PL_GRAD: if (PL_PROGRAMS) pl_paint_grad(t); break;
+        case PL_TRI: if (PL_PROGRAMS) pl_paint_tri(t); break;
         default: pl_paint_say(t); break;
         }
     }

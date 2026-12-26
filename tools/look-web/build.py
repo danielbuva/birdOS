@@ -153,7 +153,7 @@ def build(look, work, out):
         make_card(tmp / "card", look)
         package_files(look, tmp / "card", tmp, out / "licenses" / look)
         wasm = tmp / "look.wasm"
-        flags = ["-DROM_ROOT=\"/storage/roms\"", "-DLIVE_STORAGE_ROOT=\"/storage\"", f"-DBIRD_LOOK=\"{look}/look.h\""]
+        flags = ["-DROM_ROOT=\"/storage/roms\"", "-DLIVE_STORAGE_ROOT=\"/storage\"", f"-DBIRD_LOOK=\"{look}/look.h\"", "-DPL_PROGRAMS=1"]
         done = subprocess.run(
             [os.environ.get("CC", "clang"), "--target=wasm32", "-O2", "-mbulk-memory", "-ffreestanding", "-fno-builtin",
              "-fvisibility=hidden", "-nostdlib", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",

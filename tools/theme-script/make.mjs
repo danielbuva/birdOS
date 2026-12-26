@@ -3,6 +3,7 @@
 // usage: make.mjs PROGRAM OUT [PICTURE.png...]
 // PROGRAM is a program (.theme), a project the editor saved (.json), or the name of
 // one the editor starts from (site/create/templates.js).
+// Film it with BIRD_LOOK_FLAGS=-DPL_PROGRAMS=1.
 // Writes OUT/theme.bird and OUT/start.bird as the editor in the page does, with a
 // browser without a window painting the letters. Then tools/plumage/demo.py OUT films it.
 import fs from 'node:fs';

@@ -100,7 +100,7 @@ static void ms_find(void) {
     const struct pl_place *place = pl_place_named(pl_name("program", ""));
     const struct pl_picture *p;
     ms.code = 0;
-    if (!place || place->item[0] < 0 || (u32)place->item[0] >= pl_pack.pic_count) return;
+    if (!PL_PROGRAMS || !place || place->item[0] < 0 || (u32)place->item[0] >= pl_pack.pic_count) return;
     p = &pl_pack.pics[place->item[0]];
     if (p->raw > MS_BYTES || !pl_expand(p->at, p->stored, p->raw, ms_room, MS_BYTES)) return;
     (void)ms_load(ms_room, p->raw);

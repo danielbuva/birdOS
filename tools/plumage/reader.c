@@ -5,7 +5,7 @@
  * is then drawn as menu --try does (plumage.h). Build with the compiler's checks:
  *
  * clang -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function,shift,alignment,pointer-overflow \
- *       -fno-sanitize-recover=all '-DBIRD_LOOK="plumage/look.h"' -o reader tools/plumage/reader.c
+ *       -fno-sanitize-recover=all '-DBIRD_LOOK="plumage/look.h"' -DPL_PROGRAMS=1 -o reader tools/plumage/reader.c
  * usage: reader GOOD COUNT SEED     A crash names the seed that repeats it.
  *        reader GOOD COUNT SEED programs     random programs for a theme's machine
  *                                            (script.h) instead, drawn with GOOD's pictures. */
