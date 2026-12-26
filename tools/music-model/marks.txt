@@ -27,4 +27,4 @@ dabefe36b3bfbb8a  tools/music/bird-music.c:message
 bd01cb32dc26cc5c  tools/music/bird-music.c:keep_awake
 3f0cac0606bb1255  tools/system/bird-standby.c:play_on
 866e6f52e39087a2  tools/system/bird-standby.c:standby
-f36f83e8597d7fe6  tools/system/bird-standby.c:restore
+0a07f10ba93a6480  tools/system/bird-standby.c:restore

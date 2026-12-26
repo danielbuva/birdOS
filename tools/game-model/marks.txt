@@ -8,7 +8,7 @@ ee30db2d0312d364  tools/system/bird-run.h:clip_gone
 4da54c9bd59a6ea8  tools/system/bird-run.h:run_game
 1d9eb774b101027d  tools/system/bird-switch.h:switch_limit
 174be6f0c67ec965  tools/system/bird-switch.h:confirm_switch
-852643eed4c0f24e  tools/system/bird-behind.h:menu_first_ask
+df15210fdc689dc9  tools/system/bird-behind.h:menu_first_ask
 c9923dcc31ab3f29  tools/system/bird-behind.h:menu_first
 ec5b8440aac72127  tools/system/bird-behind.h:closing_publish
 728e3db7abd13b4c  tools/system/bird-behind.h:computes
@@ -23,7 +23,7 @@ d0a3d43b42457ead  launcher/bird-closing.h:closing_holds
 bc8939f57762d741  launcher/bird-closing.h:closing_moved
 1fca440eaafbfb93  launcher/bird-closing.h:closing_service
 0a90b2e53f2c4475  tools/system/bird-save-queue.h:write_films
-6e6540e8d4b4fa63  tools/system/bird-save-queue.h:start_saves
+581a4dd1dc677b43  tools/system/bird-save-queue.h:start_saves
 10f43e2d2996f4ed  tools/system/bird-clip-save.c:leave_game
 00718084f52e535e  tools/system/bird-clip-save.c:list_clip
 2c87c1e7a242934e  tools/system/bird-clip-save.c:main

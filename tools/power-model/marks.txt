@@ -9,7 +9,7 @@ ed7083b23e29f510  tools/system/bird-standby.c:stay_on
 56778abe9755984a  tools/system/bird-standby.c:saves_complete
 434e19710b61aa30  tools/system/bird-standby.c:poweroff
 866e6f52e39087a2  tools/system/bird-standby.c:standby
-f36f83e8597d7fe6  tools/system/bird-standby.c:restore
+0a07f10ba93a6480  tools/system/bird-standby.c:restore
 f665fa811f45dc43  tools/system/bird-standby.c:resume
 fbad1866440d2f42  tools/system/bird-standby.c:main
 c3df93873d321934  tools/system/bird-standby.c:charging
