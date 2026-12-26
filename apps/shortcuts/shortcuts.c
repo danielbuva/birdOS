@@ -17,12 +17,12 @@ static const struct { const char *word, *label; int usual; } action[] = {
     {"load", "LOAD STATE", KIT_L1},
     {"menu", "GAME MENU", KIT_X},
     {"fps", "SHOW SPEED", KIT_Y},
-    {"fast", "FAST ON OR OFF", KIT_R2},
-    {"fast-held", "FAST WHILE HELD", 0},
+    {"fast", "TOGGLE FAST FORWARD", KIT_R2},
+    {"fast-held", "HOLD TO FAST FORWARD", 0},
     {"rewind", "REWIND", KIT_L2},
     {"picture", "SCREENSHOT", 0},
     {"next-slot", "NEXT SAVE SLOT", 0},
-    {"last-slot", "LAST SAVE SLOT", 0},
+    {"last-slot", "PREVIOUS SAVE SLOT", 0},
 };
 #define ACTIONS (int)(sizeof(action) / sizeof(*action))
 /* START always ends a game, and Menu belongs to brightness. */
@@ -161,7 +161,7 @@ static const char *change(int row, int code)
     static char said[128];
     int other;
     if (code == KIT_START)
-        return "START ALWAYS ENDS THE GAME";
+        return "START IS ALWAYS USED TO QUIT THE GAME";
     if (pad_of(code) == PADS)
         return "THIS BUTTON CAN'T BE USED";
     if (chosen[row] == code)
@@ -170,7 +170,7 @@ static const char *change(int row, int code)
         return "HOLD CAN BE SELECT, L3 OR R3";
     for (other = 0; other < ACTIONS && chosen[other] != code; other++) {}
     if (!other)
-        return "THAT IS THE BUTTON YOU HOLD";
+        return "THAT'S ALREADY THE HOLD BUTTON";
     if (other == ACTIONS) {
         chosen[row] = code;
         return "";
@@ -178,10 +178,10 @@ static const char *change(int row, int code)
     chosen[other] = chosen[row];
     chosen[row] = code;
     if (chosen[other])
-        snprintf(said, sizeof(said), kit_word("%s IS NOW ON %s"), action[other].label,
+        snprintf(said, sizeof(said), kit_word("%s IS NOW SET TO %s"), action[other].label,
                  button[pad_of(chosen[other])].label);
     else
-        snprintf(said, sizeof(said), kit_word("%s HAS NO BUTTON NOW"), action[other].label);
+        snprintf(said, sizeof(said), kit_word("%s IS NO LONGER ASSIGNED"), action[other].label);
     return said;
 }
 
@@ -225,10 +225,10 @@ int main(void)
             if (list.selected)
                 chosen[list.selected] = 0;
             else
-                status = "ONE BUTTON HAS TO BE HELD";
+                status = "A HOLD BUTTON IS REQUIRED";
         } else if (e.code == KIT_Y) {
             usual();
-            status = "THE USUAL BUTTONS";
+            status = "DEFAULT BUTTONS RESTORED";
         } else {
             continue;
         }

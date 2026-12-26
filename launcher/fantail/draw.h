@@ -670,7 +670,10 @@ static u64 ink_hash_text(u64 key, const char *text) {
 static void ink_own_foot(void);
 #endif
 
-static void ink_dot(int x, int y, int w, int h, u32 tone) { ink_fill(x, y, x + w, y + h, tone, 256U); }
+static void ink_key_box(int x, int y, int w, int h, u32 tone) {
+    ink_fill(x, y, x + w, y + h, tone, 256U);
+}
+
 static int ink_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = ink_note(word, title, sizeof(title));
@@ -678,17 +681,29 @@ static int ink_hint(int x, const char *button, const char *word) {
     x -= width;
     (void)ink_text(&ink_small, x, 18, name, FOOT_WORD, width + 4);
     x -= 14;
+    /* What is in the cap follows the person's button layout (bird-key.h). */
+    u32 ink = bird_key_ink(button, FOOT_LETTER);
+    char mark[8] = {bird_key_letter(button), 0};
     ink_box(x - 10, 8, x + 10, 29, 10, bird_key_fill(button, FOOT_DISC));
-    width = ink_width(&ink_small, button);
-    (void)ink_text(&ink_small, x - width / 2, 18, bird_key_mark(button), bird_key_ink(button, FOOT_LETTER), width + 4);
-    bird_key_over(button, x, 18, 20, bird_key_ink(button, FOOT_LETTER), ink_dot);
+    if (!mark[0])
+        /* A shape asks for dots two pixels wide to read at this size; the four
+         * dots of a pad without letters are sized to the cap itself. */
+        bird_key_shape(button, x, 18,
+                       bird_layouts[button_layout].mark[bird_key_at(button)] ? 24 : 20, ink,
+                       ink_key_box);
+    else {
+        const char *cap = button[1] ? button : mark;
+        width = ink_width(&ink_small, cap);
+        (void)ink_text(&ink_small, x - width / 2, 18, cap, ink, width + 4);
+    }
     return x - 24;
 }
 
 static u64 ink_foot_key(u32 root, u32 level) {
-    u32 facts[9] = {
+    u32 facts[10] = {
         (u32)pending_replacement, (u32)pending_launch.kind, level, view, (u32)search_length,
-        selection == SEARCH_KEYS, (u32)selected_can_be_favorite(), (u32)random_scope(), root | button_layout << 24,
+        selection == SEARCH_KEYS, (u32)selected_can_be_favorite(), (u32)random_scope(), root,
+        button_layout,
     };
     u64 key = ink_hash(1469598103934665603UL, facts, sizeof(facts));
     key = ink_hash_text(key, selected_action());

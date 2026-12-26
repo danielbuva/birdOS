@@ -14,8 +14,23 @@ mkdir -p "$TMP/bin"
 cat >"$TMP/bin/systemctl" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >>"$BIRD_WIFI_TEST_STATE/systemctl"
+# Hold a script at its "start" or "stop" of NetworkManager, while the file says.
+hold=$BIRD_WIFI_TEST_STATE/hold
+if [ -f "$hold" ] && [ "$1" = "$(cat "$hold")" ]; then
+	case "$*" in *NetworkManager*)
+		: >"$BIRD_WIFI_TEST_STATE/held"
+		while [ -f "$hold" ]; do sleep 0.02; done ;;
+	esac
+fi
+case "$*" in
+	'stop NetworkManager.service') : >"$BIRD_WIFI_TEST_STATE/nm-stopped" ;;
+	start*NetworkManager.service) rm -f "$BIRD_WIFI_TEST_STATE/nm-stopped" ;;
+esac
 case "$1" in
 	is-active)
+		# The one unit that a recovery asks about on its own, once stopped.
+		[ "$*" != 'is-active NetworkManager.service' ] || [ ! -e "$BIRD_WIFI_TEST_STATE/nm-stopped" ] ||
+			{ echo inactive; exit 3; }
 		shift
 		for unit; do
 			case "$unit" in --*|-q) continue ;; esac
@@ -59,6 +74,9 @@ case "$*" in
 		printf 'up\n' >>"$STATE/ups"
 		[ "$BIRD_WIFI_TEST_MODE" != join-quick-fail ] || [ "$(wc -l <"$STATE/ups")" -ge 2 ] || exit 4
 		printf '%s\n' "$6" >"$STATE/active"
+		;;
+	'-g GENERAL.STATE device show wlan0')
+		if [ -s "$STATE/active" ]; then echo '100 (connected)'; else echo '30 (disconnected)'; fi
 		;;
 	'-g GENERAL.STATE,GENERAL.CON-UUID device show wlan0')
 		if [ -s "$STATE/active" ]; then
@@ -136,6 +154,7 @@ run() {
 		BIRD_UUID_PATH="$CASE/uuid" \
 		BIRD_IWD_STATE_DIR="$CASE/iwd" BIRD_IWD_ASIDE_DIR="$CASE/aside" \
 		BIRD_UPTIME_PATH="$CASE/uptime" \
+		BIRD_WIFI_WANTED="$CASE/wifi-on" \
 		BIRD_SYS_CLASS_NET="$CASE/sys-net" \
 		BIRD_SDIO_BUS="$CASE/sdio" \
 		BIRD_MMC_DRIVER="$CASE/mmc-driver" \
@@ -146,6 +165,7 @@ run() {
 		BIRD_IWCTL_PROGRAM="$TMP/bin/iwctl" \
 		BIRD_RFKILL_PROGRAM="$TMP/bin/rfkill" \
 		BIRD_SYNC_PROGRAM="$TMP/bin/sync" \
+		BIRD_NM_TIMESTAMPS="$CASE/timestamps" \
 		BIRD_LS_PROGRAM=/bin/ls BIRD_HEAD_PROGRAM=head \
 		BIRD_USLEEP_PROGRAM="$TMP/bin/usleep" \
 		"$SCRIPT" "$@" >"$CASE/out" || STATUS=$?
@@ -264,8 +284,10 @@ for name in Hi 'Hi ;\'; do
 		if [ "$mode" = ready ]; then want=0; else want=1; fi
 		printf '%s\n' 'newpassword' | run "$dir" "$mode" "$want" wifi-join "$(hex "$name")" psk
 		[ ! -e "$TMP/$dir/state/ups-with-copy" ] || fail "IWD's copy in the way: $dir"
-		# The fake services never report a stop, so this one ends unresolved.
-		run "$dir" "$mode" 1 stop
+		# A join switches Wi-Fi on, and then "stop" leaves it up. Without one the
+		# fake services never report a stop, so that ends unresolved.
+		if [ "$mode" = ready ]; then want=0; else want=1; fi
+		run "$dir" "$mode" "$want" stop
 		[ ! -e "$TMP/$dir/aside" ] || fail "copy left aside: $dir"
 		grep -Fxq other "$TMP/$dir/iwd/Other.psk" || fail 'another copy is back'
 		if [ "$mode" = ready ]; then
@@ -386,5 +408,127 @@ grep -q 'chip-rescan found=0 wlan0=0 at=' "$TMP/chip-gone/wifi-chip.log" || fail
 mkdir -p "$TMP/scan-no-chip/mmc-driver/4021000.mmc"
 run scan-no-chip no-device 69 wifi-scan
 [ ! -s "$TMP/scan-no-chip/out" ] || fail 'no chip prints nothing'
+
+# The switch: a join turns it on. While on, "stop" only lets go, and Wi-Fi
+# connects by itself again. A failed join turns nothing on.
+printf '%s\n' 'rightpass' | run switch ready 0 wifi-join "$(hex Hi)" psk
+[ -e "$TMP/switch/wifi-on" ] || fail 'a join switches Wi-Fi on'
+[ ! -e "$TMP/join-fail/wifi-on" ] || fail 'a failed join switches nothing on'
+: >"$TMP/switch/network-request" # the screen brought the services up
+: >"$TMP/switch/state/nmcli"
+run switch ready 0 stop
+[ -e "$TMP/switch/network-request" ] || fail 'a kept network holds its request'
+grep -Fxq 'device set wlan0 autoconnect yes' "$TMP/switch/state/nmcli" || fail 'reconnects by itself again'
+! grep -q 'disconnect\|radio wifi off' "$TMP/switch/state/nmcli" || fail 'a kept network is not cut'
+# Whoever asks for the network while it is connected does not wait.
+printf '%s\n' 0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e >"$TMP/switch/state/active"
+: >"$TMP/switch/state/nmcli"
+run switch ready 0 start
+grep -q 'already=connected' "$TMP/switch/network.log" || fail 'connected means done'
+! grep -q 'rescan\|connection' "$TMP/switch/state/nmcli" || fail 'a connected network is left alone'
+# "stop force" and "off" take it down; only "off" forgets the switch. The fake
+# services never report a stop.
+run switch ready 1 stop force
+[ -e "$TMP/switch/wifi-on" ] || fail 'force keeps the switch'
+run switch ready 1 off
+[ ! -e "$TMP/switch/wifi-on" ] || fail 'off switches Wi-Fi off'
+run switch-on ready 0 on
+[ -e "$TMP/switch-on/wifi-on" ] || fail 'on switches Wi-Fi on'
+
+# Leaving the Wi-Fi page while connected keeps the network, unless Wi-Fi was
+# turned off by hand. An app's or a job's "stop" never switches Wi-Fi on.
+mkdir -p "$TMP/left/state"
+: >"$TMP/left/network-request"
+echo 11111111-2222-4333-8444-555555555555 >"$TMP/left/state/active"
+run left ready 0 stop page
+[ -e "$TMP/left/wifi-on" ] && [ -e "$TMP/left/network-request" ] || fail 'a connected network stays'
+run left ready 1 off
+[ -e "$TMP/left/wifi-off" ] && [ ! -e "$TMP/left/wifi-on" ] || fail 'off is remembered'
+: >"$TMP/left/network-request"
+run left ready 1 stop page
+[ ! -e "$TMP/left/wifi-on" ] || fail 'off stays off'
+
+# A screen's start leaves its mark, and a job's "stop" then leaves the radio up.
+mkdir -p "$TMP/job/state"
+echo 11111111-2222-4333-8444-555555555555 >"$TMP/job/state/active"
+run job ready 0 start-interactive
+[ -e "$TMP/job/wifi-jobs/held" ] || fail 'a start leaves a mark'
+run job ready 0 stop job
+[ -e "$TMP/job/network-request" ] && grep -q 'kept=held' "$TMP/job/network.log" ||
+	fail 'a held radio stays up'
+run job ready 1 stop
+[ ! -e "$TMP/job/wifi-jobs/held" ] || fail 'a plain stop takes the mark'
+# A job alone: it leaves no mark, and its stop switches nothing on.
+: >"$TMP/job/network-request"
+BIRD_NETWORK_FOR=keeper run job ready 0 start-interactive
+[ ! -e "$TMP/job/wifi-jobs/held" ] || fail 'a job leaves no mark'
+run job ready 1 stop job
+[ ! -e "$TMP/job/wifi-on" ] || fail 'a job switches nothing on'
+
+# Turned off: an app, PortMaster or a job gets no radio.
+mkdir -p "$TMP/off-start/state"
+: >"$TMP/off-start/wifi-off"
+run off-start ready 69 start
+[ ! -s "$TMP/off-start/state/systemctl" ] && [ ! -e "$TMP/off-start/network-request" ] ||
+	fail 'off starts nothing'
+
+# A saved network connects with no password: by its profile.
+mkdir -p "$TMP/connect/conn" "$TMP/connect/state"
+printf '%s\n' '[connection]' 'uuid=11111111-2222-4333-8444-555555555555' '[wifi]' 'ssid=72;105;' \
+	>"$TMP/connect/conn/bird-wifi-1.nmconnection"
+printf '%s\n' "$(hex Hi)" >"$TMP/connect/state/visible"
+: >"$TMP/connect/state/autoconnect-off"
+run connect ready 0 wifi-connect "$(hex Hi)" </dev/null
+[ "$(cat "$TMP/connect/out")" = connected ] || fail 'saved network connects'
+[ -e "$TMP/connect/wifi-on" ] || fail 'connecting switches Wi-Fi on'
+[ -f "$TMP/connect/conn/bird-wifi-1.nmconnection" ] || fail 'the profile stays'
+run connect ready 1 wifi-connect "$(hex Other)" </dev/null
+run connect-fail join-fail 1 wifi-connect "$(hex Other)" </dev/null
+# Refused although in range: NetworkManager starts over once, without the notes
+# of failed logins it holds against a network, then one more try.
+mkdir -p "$TMP/connect-stuck/conn" "$TMP/connect-stuck/state"
+cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/connect-stuck/conn/"
+printf '%s\n' "$(hex Hi)" >"$TMP/connect-stuck/state/visible"
+printf '[timestamps]\naaa=0\nbbb=1700000000\nccc=0\n' >"$TMP/connect-stuck/timestamps"
+run connect-stuck join-fail 1 wifi-connect "$(hex Hi)" </dev/null
+[ "$(cat "$TMP/connect-stuck/timestamps")" = '[timestamps]
+bbb=1700000000' ] || fail 'the notes of failed logins are forgotten, the others stay'
+# Quick failures are tried three times, before starting over and after it.
+[ "$(grep -c 'connection up' "$TMP/connect-stuck/state/nmcli")" = 6 ] || fail 'and tries once more'
+grep -q 'step=wifi-start-over status=0' "$TMP/connect-stuck/network.log" || fail 'starting over is noted'
+grep -Fxq 'match-device=interface-name:wlan*' "$TMP/connect-stuck/nm-conf.d/90-bird-wifi.conf" ||
+	fail 'the rule holds for a radio of any number'
+# Wi-Fi left on: a start waits for the saved network and, with none connected,
+# starts NetworkManager over once. Both marks left by a power cut mean off.
+mkdir -p "$TMP/kept-stuck/conn" "$TMP/kept-stuck/state"
+cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/kept-stuck/conn/"
+: >"$TMP/kept-stuck/wifi-on"
+printf '[timestamps]\naaa=0\n' >"$TMP/kept-stuck/timestamps"
+run kept-stuck ready 0 wifi-start kept
+grep -q 'step=recovery-start-networkmanager status=0' "$TMP/kept-stuck/network.log" ||
+	fail 'a kept Wi-Fi that did not connect is recovered'
+mkdir -p "$TMP/kept-off/conn" "$TMP/kept-off/state"
+cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/kept-off/conn/"
+: >"$TMP/kept-off/wifi-on"
+printf 'stop\n' >"$TMP/kept-off/state/hold"
+(
+	while [ ! -e "$TMP/kept-off/state/held" ]; do sleep 0.02; done
+	: >"$TMP/kept-off/wifi-off"
+	rm -f "$TMP/kept-off/state/hold"
+) &
+run kept-off ready 0 wifi-start kept
+wait
+! grep -q 'step=recovery-start-networkmanager' "$TMP/kept-off/network.log" ||
+	fail 'off during the recovery stays off'
+mkdir -p "$TMP/kept-both/state"
+: >"$TMP/kept-both/wifi-on"
+: >"$TMP/kept-both/wifi-off"
+run kept-both ready 0 wifi-start kept
+[ ! -s "$TMP/kept-both/state/systemctl" ] || fail 'off wins over a left switch'
+
+mkdir -p "$TMP/connect-gone/conn"
+cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/connect-gone/conn/"
+run connect-gone gone 70 wifi-connect "$(hex Hi)" </dev/null
+[ -f "$TMP/connect-gone/conn/bird-wifi-1.nmconnection" ] || fail 'out of range keeps the network'
 
 printf '%s\n' 'bird-network wifi: ok'

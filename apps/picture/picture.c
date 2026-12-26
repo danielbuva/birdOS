@@ -44,20 +44,20 @@ enum { SHAPE, STEPS, SOFT, SETTINGS };
 /* The rows of a system's page after those: the two looks, then one game. */
 enum { FRAME = SETTINGS, EFFECT, ONE_GAME, ROWS };
 static const char *const key[SETTINGS] = {"ratio", "integerscale", "smooth"};
-static const char *const title[ROWS] = {"SHAPE", "WHOLE STEPS", "SOFT EDGES", "FRAME", "EFFECT", "ONE GAME"};
+static const char *const title[ROWS] = {"ASPECT RATIO", "INTEGER SCALING", "SMOOTHING", "FRAME", "EFFECT", "ONE GAME"};
 /* As bird-frame.h reads them. */
 #define LOOKS 2
 static const struct look { const char *word, *label, *note; } looks[LOOKS][4] = {
-    {{"off", "OFF", "BLACK AROUND THE PICTURE"}, {"slate", "SLATE", "A DARK GRAY FRAME"},
-     {"shell", "SHELL", "A FRAME IN THE MACHINE'S COLOR"}, {"glow", "GLOW", "A SOFT LIGHT AROUND THE PICTURE"}},
-    {{"off", "OFF", "THE PICTURE AS IT IS"}, {"scanlines", "SCANLINES", "DARK LINES. USES WHOLE STEPS"},
-     {"grid", "LCD GRID", "A HANDHELD'S SCREEN. USES WHOLE STEPS"}, {NULL, NULL, NULL}},
+    {{"off", "OFF", "BLACK BORDERS"}, {"slate", "SLATE", "A DARK GRAY FRAME"},
+     {"shell", "SHELL", "A FRAME IN THE CONSOLE'S COLOR"}, {"glow", "GLOW", "A SOFT GLOW AROUND THE PICTURE"}},
+    {{"off", "OFF", "NO EFFECT ON THE PICTURE"}, {"scanlines", "SCANLINES", "ADDS DARK LINES. USES INTEGER SCALING"},
+     {"grid", "LCD GRID", "LIKE A HANDHELD SCREEN. USES INTEGER SCALING"}, {NULL, NULL, NULL}},
 };
 /* What a row can say. The first is the usual one, whatever the file calls it. */
 static const struct choice { const char *label, *value, *note; } choice[SETTINGS][3] = {
-    {{"ORIGINAL", NULL, "THE CONSOLE'S ORIGINAL SHAPE"},
+    {{"ORIGINAL", NULL, "THE CONSOLE'S ORIGINAL ASPECT RATIO"},
      {"FILL", "full", "STRETCHED TO FILL THE SCREEN"},
-     {"SQUARE", "squarepixel", "EVERY PIXEL AS WIDE AS IT IS HIGH"}},
+     {"SQUARE", "squarepixel", "SQUARE PIXELS"}},
     {{"OFF", "0", "AS LARGE AS THE SCREEN ALLOWS"},
      {"ON", "1", "ALL PIXELS THE SAME SIZE, OFTEN WITH A BORDER"}, {NULL, NULL, NULL}},
     {{"OFF", "0", "SHARP PIXELS"}, {"ON", "1", "SMOOTHED PIXELS"}, {NULL, NULL, NULL}},
@@ -337,7 +337,7 @@ static const char *look_label(int game, int half)
     int c = look_of(scope_of(game), half);
     if (c >= 0)
         return looks[half][c].label;
-    return !open_row ? "OFF" : game < 0 ? "SAME AS ALL" : "SAME AS SYSTEM";
+    return !open_row ? "OFF" : game < 0 ? "SAME AS ALL SYSTEMS" : "SAME AS SYSTEM";
 }
 
 /* step through: as the wider one (not for all games), then the looks. */
@@ -480,7 +480,7 @@ static const char *note(void)
     if (page.selected >= SETTINGS)
         return look_note(-1, page.selected - SETTINGS);
     int c = chosen(open_row, page.selected);
-    return c == MIXED ? "NOT THE SAME IN ALL SYSTEMS" : c == OTHER ? "SET BY HAND" : choice[page.selected][c].note;
+    return c == MIXED ? "DIFFERS BETWEEN SYSTEMS" : c == OTHER ? "CUSTOM" : choice[page.selected][c].note;
 }
 
 static const char *game_label(void *data, int row)

@@ -31,6 +31,7 @@
 #include "bird-player.h"
 #include "bird-playlog.h"
 #include "bird-straight-word.h"
+#include "bird-wifi-rest.h"
 
 #define RUN "/run/bird"
 #define LID "/run/lid-closed.flag"
@@ -764,6 +765,15 @@ static void unpark(void)
             set_level(online[i], 1);
 }
 
+#define WIFI_SWITCH "/storage/bird-data/Bird/state/wifi-on"
+#define NETPLAY RUN "/netplay"
+
+static void wifi_rest(bool sleeping)
+{
+    if (exists(WIFI_SWITCH) && !exists(NETPLAY))
+        wifi_radio_wanted(sleeping);
+}
+
 static bool restore(void)
 {
     record("resume-request");
@@ -773,6 +783,7 @@ static bool restore(void)
     unpark();
     bool ok = sticks(true);
     ok &= resume_app();
+    wifi_rest(false);
     if (saved.sway)
         run(1000, false, SWAY, "-s", SWAY_SOCKET, "output * power on");
     record("provider-return");
@@ -1156,6 +1167,8 @@ static bool standby(enum policy policy, struct settings s)
         if (!waking())
             park();
         pause_sticks();
+        /* Last, and after whatever played on with the screen off has ended. */
+        wifi_rest(true);
     }
     int64_t end = now() + 1000LL * (paused || exists(SESSION) ? s.running : s.delay);
     int64_t limit = 0, unplugged = 0;

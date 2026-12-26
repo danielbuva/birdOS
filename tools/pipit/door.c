@@ -1,9 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* Draws the view Pipit opens on and writes it as launcher/pipit/door.generated.h
- * (door.sh). The view must be the same dot for dot whatever the library is, so
- * it is drawn for libraries of several sizes and must not differ. It is built
- * for the handheld's processor and run in an emulator, so that the numbers
- * round as they will there. */
+/* Draws what Pipit shows first and writes it as launcher/pipit/door.generated.h
+ * (door.sh): the view from the door with the lights off, before the card's
+ * library is there. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -24,41 +22,34 @@ static u32 px_glyph(char c, int row) {
 #include "../../launcher/pipit/shop3d.h"
 #include "library.h"
 
-#define DOOR_X 0.6f
-#define DOOR_Z 4.1f
-#define DOOR_YAW -2.2f
-#define DOOR_PITCH 40.0f
+#define DOOR_X 0.15f
+#define DOOR_Z 0.45f
+#define DOOR_YAW -0.02f
+#define DOOR_PITCH 6.0f
 
 int main(void) {
     static struct sh_library lib;
-    static u32 first[PX_W * PX_H], color[256];
+    static u32 color[256];
     static u8 dots[PX_W * PX_H];
-    static const u32 sizes[] = {0U, 100U, 1000U, 5000U};
     u32 colors = 0U;
-    for (u32 k = 0U; k < 8U; k++) {
-        u32 games = sizes[k % 4U];
-        library(&lib, games ? games : 100U);
-        if (!games) lib.consoles = 0U; /* before the card is read */
-        /* Create and Tools come only with apps: the view is the same without */
-        if (k >= 4U) lib.corners &= ~(1U << SH_AT_CREATE | 1U << SH_AT_TOOLS);
-        sh_build(&lib);
-        px_look_from(DOOR_X, 1.65f, DOOR_Z, DOOR_YAW, DOOR_PITCH);
-        sh_draw();
-        if (!k) memcpy(first, px_screen, sizeof(first));
-        else if (memcmp(first, px_screen, sizeof(first))) {
-            fprintf(stderr, "door: the view changes with %u games (%u)\n", games, k);
-            return 1;
-        }
-    }
+    library(&lib, 1000U);
+    lib.consoles = 0U; /* before the card is read */
+    /* what every card has on Home */
+    lib.corners &= ~(1U << SH_AT_CREATE | 1U << SH_AT_TOOLS);
+    sh_quiet = 1U;
+    sh_build(&lib);
+    px_look_from(DOOR_X, 1.65f, DOOR_Z, DOOR_YAW, DOOR_PITCH);
+    sh_draw();
+    px_unlit(0U);
     for (u32 i = 0U; i < PX_W * PX_H; i++) {
         u32 at = 0U;
-        while (at < colors && color[at] != first[i]) at++;
+        while (at < colors && color[at] != px_screen[i]) at++;
         if (at == colors) {
             if (colors == 256U) {
                 fprintf(stderr, "door: more than 256 colors\n");
                 return 1;
             }
-            color[colors++] = first[i];
+            color[colors++] = px_screen[i];
         }
         dots[i] = (u8)at;
     }

@@ -22,7 +22,7 @@ struct pwm_state { int duty; bool enabled; };
 struct mutex { int held; };
 struct gpio_desc { int value, fail, reads; };
 struct iio_channel { int raw[4], count; };
-struct input_dev { void *data; int abs[6], keys[18], frames; };
+struct input_dev { void *data; int abs[6], keys[560], frames; void *grab; };
 struct device { void *data; };
 struct device_attribute { int unused; };
 struct attribute { int unused; };
@@ -31,6 +31,9 @@ struct ff_effect {
 	struct { struct { unsigned strong_magnitude, weak_magnitude; } rumble; } u;
 };
 enum hrtimer_restart { HRTIMER_NORESTART };
+#define BTN_MODE 316
+#define BTN_DPAD_UP 544
+#define rcu_access_pointer(p) (p)
 enum { ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, FF_RUMBLE };
 static struct gpio_desc a, b;
 static int spins, irq[18], unseen;
@@ -53,7 +56,7 @@ static inline int iio_read_channel_raw(struct iio_channel *adc, int *value)
 }
 static inline void input_report_key(struct input_dev *input, int key, int down)
 {
-	assert(spins == 1 && key > 0 && key < 18);
+	assert(spins == 1 && key > 0 && key < 560);
 	input->keys[key] = down;
 }
 static inline int kstrtobool(const char *s, bool *out)
@@ -102,6 +105,7 @@ static inline int pwm_apply_might_sleep(struct pwm_device *d, struct pwm_state *
 #define dev_err_ratelimited(...) abort()
 #define sysfs_emit(buf, ...) snprintf(buf, 32, __VA_ARGS__)
 #define DEVICE_ATTR_RW(name) struct { struct attribute attr; } dev_attr_##name
+#define DEVICE_ATTR_RO(name) DEVICE_ATTR_RW(name)
 #define ATTRIBUTE_GROUPS(n) _Static_assert(sizeof(n##_attrs) > 0, #n)
 #define DEFINE_SIMPLE_DEV_PM_OPS(n,s,r) int n __attribute__((unused))
 
@@ -290,6 +294,121 @@ static void check_edges(struct input_dev *input, struct button *key)
 	assert(!input->keys[key->code] && input->frames == ++frames);
 }
 
+static void press(struct button *key, int down)
+{
+	edge(key, down);
+	quiet(key);
+}
+
+static void axes(struct input_dev *input, int x, int y)
+{
+	if (input->abs[ABS_X] != x || input->abs[ABS_Y] != y) fprintf(stderr, "axes %d %d want %d %d\n", input->abs[ABS_X], input->abs[ABS_Y], x, y);
+	assert(input->abs[ABS_X] == x && input->abs[ABS_Y] == y);
+}
+
+/* The D-pad as the left stick (docs/DPAD_STICK.md). Buttons 4 to 7 are the
+ * D-pad here, the last one is Menu. */
+static void check_dpad(struct gamepad *pad, struct input_dev *input, struct device *dev)
+{
+	struct button *up = &pad->buttons[4], *down = up + 1, *left = up + 2, *right = up + 3;
+	struct button *menu = pad->menu;
+	const int diagonal = 1272;
+	char text[32];
+
+	for (int i = 0; i < 4; i++) {
+		if (up[i].down)
+			press(&up[i], 0);
+		up[i].code = BTN_DPAD_UP + i;
+	}
+	if (menu->down)
+		press(menu, 0);
+	memset(input->abs, 0, sizeof(input->abs));
+	assert(sticks_show(dev, NULL, text) == 2 && !strcmp(text, pad->adc ? "1\n" : "0\n"));
+	assert(dpad_stick_store(dev, NULL, "x", 1) < 0 && !pad->dpad_stick);
+
+	/* Off: a D-pad. */
+	press(up, 1);
+	assert(input->keys[up->code]);
+	axes(input, 0, 0);
+	/* Turned on while held: it stays what it was until its release. */
+	assert(dpad_stick_store(dev, NULL, "1", 1) == 1);
+	assert(dpad_stick_show(dev, NULL, text) == 2 && !strcmp(text, "1\n"));
+	press(down, 0);
+	press(up, 0);
+	assert(!input->keys[up->code]);
+	axes(input, 0, 0);
+
+	/* On: all four ways and a diagonal, and no D-pad button. */
+	press(up, 1);
+	axes(input, 0, -LIMIT);
+	press(right, 1);
+	axes(input, diagonal, -diagonal);
+	assert(!input->keys[up->code] && !input->keys[right->code]);
+	press(up, 0);
+	axes(input, LIMIT, 0);
+	press(right, 0);
+	axes(input, 0, 0);
+	press(left, 1);
+	axes(input, -LIMIT, 0);
+	press(left, 0);
+	press(down, 1);
+	axes(input, 0, LIMIT);
+	/* Turned off while held: the release still centres the stick. */
+	assert(dpad_stick_store(dev, NULL, "0", 1) == 1);
+	press(down, 0);
+	axes(input, 0, 0);
+	assert(!input->keys[down->code] && !pad->stick_held);
+
+	/* While Menu is down, and while somebody has the pad for itself. */
+	assert(dpad_stick_store(dev, NULL, "1", 1) == 1);
+	press(menu, 1);
+	press(up, 1);
+	assert(input->keys[up->code]);
+	axes(input, 0, 0);
+	press(menu, 0);
+	press(up, 0);
+	assert(!input->keys[up->code]);
+	input->grab = pad;
+	press(left, 1);
+	assert(input->keys[left->code]);
+	press(left, 0);
+	input->grab = NULL;
+	assert(!input->keys[left->code]);
+
+	/* The stick itself waits while a direction is held. */
+	if (pad->adc) {
+		struct iio_channel *adc = pad->adc;
+
+		press(up, 1);
+		adc->raw[2] = 1500;
+		adc->raw[3] = 1500;
+		poll_sticks(input);
+		axes(input, 0, -LIMIT);
+		press(up, 0);
+		axes(input, 0, 0);
+		poll_sticks(input);
+		assert(input->abs[ABS_X] || input->abs[ABS_Y]);
+		adc->raw[2] = adc->raw[3] = 2010;
+		poll_sticks(input);
+	}
+
+	/* Let go while nobody has the pad open: nothing is held after. */
+	press(right, 1);
+	gamepad_close(input);
+	right->line->value = 0;
+	assert(!gamepad_open(input));
+	axes(input, 0, 0);
+	assert(!right->down && !pad->stick_held && !input->keys[right->code]);
+	/* The same across standby. */
+	press(right, 1);
+	assert(!gamepad_suspend(dev));
+	right->line->value = 0;
+	assert(!gamepad_resume(dev));
+	axes(input, 0, 0);
+	assert(!pad->stick_held);
+	assert(dpad_stick_store(dev, NULL, "0", 1) == 1);
+}
+
 int main(void)
 {
 	struct gamepad pad = { .a = &a, .b = &b, .rumble = true };
@@ -315,6 +434,7 @@ int main(void)
 			.pad = &pad, .line = &lines[i], .irq = i + 1, .code = i + 1,
 		};
 
+	pad.menu = &pad.buttons[BUTTONS - 1];
 	lines[0].value = 1;
 	assert(!gamepad_open(&input) && input.frames == 1);
 	assert(input.keys[1] && pad.center[0] == 4042 && pad.center[1] == 4060 &&
@@ -384,6 +504,7 @@ int main(void)
 	assert(!pad.active && !spins && !pad.control.held);
 	assert(!gamepad_open(&input));
 	assert(pad.active && pad.center[0] == 4042);
+	check_dpad(&pad, &input, &dev);
 	assert(!gamepad_suspend(&dev));
 	gamepad_close(&input);
 	assert(!gamepad_resume(&dev) && !pad.active);
@@ -395,9 +516,10 @@ int main(void)
 	assert(!gamepad_open(&input) && pad.active);
 	edge(&pad.buttons[4], !lines[4].value);
 	quiet(&pad.buttons[4]);
-	assert(input.keys[5] == lines[4].value);
+	assert(input.keys[pad.buttons[4].code] == lines[4].value);
 	for (int i = 0; i < 6; i++)
 		assert(!input.abs[i]);
+	check_dpad(&pad, &input, &dev);
 	gamepad_close(&input);
 	puts("fixed H700 input and rumble callbacks passed");
 }

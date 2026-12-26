@@ -29,7 +29,7 @@ for p in patches:
 for name in re.findall(r"`(mesa-[\w-]+\.c)`", page):
     assert (ROOT / "tools/cloud/frame-path" / name).is_file(), name
 
-part = compose[compose.index("    if [[ $mesa_repairs = 1 ]]; then\n        for"):compose.index("    cp /recipe/sdl2-wayland.patch")]
+part = compose[compose.index("    if [[ $mesa_repairs = 1 ]]; then\n        for"):compose.index("    if [[ $mesa_few = 1 ]]; then\n        cp")]
 for switch, names in (("0", []), ("1", [f"011{p.name}" for p in patches])):
     with tempfile.TemporaryDirectory() as d:
         package = Path(d) / "fresh/package/mesa3d"

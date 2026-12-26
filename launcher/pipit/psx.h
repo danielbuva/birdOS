@@ -44,6 +44,17 @@ static void px_clear(void) {
     for (u32 i = 0U; i < PX_W * PX_H; i++) px_screen[i] = px_haze, px_near_of[i] = 0.0f;
 }
 
+/* The shop with its lights off, and on the way up: lift 0 is dark, 256 lit.
+ * What is near keeps a little of its color, what is far is nearly black. */
+__attribute__((unused)) static void px_unlit(u32 lift) {
+    for (u32 i = 0U; i < PX_W * PX_H; i++) {
+        float near = px_near_of[i]; /* 1 / meters */
+        u32 base = near > 0.2f ? 120U : near > 0.14f ? 92U : near > 0.11f ? 68U : 40U;
+        u32 f = base + ((256U - base) * lift >> 8), c = px_screen[i];
+        px_screen[i] = (((c & 0xff00ffU) * f >> 8 & 0xff00ffU) | ((c & 0x00ff00U) * f >> 8 & 0x00ff00U)) & 0xf8f8f8U;
+    }
+}
+
 struct px_vert { float x, y, iz, u, v, light, haze; };
 
 /* Four dots at a time: the compiler's vectors, NEON on the handheld. */

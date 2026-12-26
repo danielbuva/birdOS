@@ -79,18 +79,18 @@ static void bird_menu_rows(const struct menu_host *m, const settings_t *settings
       if (exists)
       {
          menu_age(note, sizeof(note), "SAVED", st.st_mtime);
-         menu_age(old, sizeof(old), "REPLACES THE ONE SAVED", st.st_mtime);
+         menu_age(old, sizeof(old), "REPLACES THE CURRENT SAVE", st.st_mtime);
       }
       menu_row(m, "save", "SAVE STATE", fresh ? "NEW" : slot, fresh ? "k" : "k<",
-            fresh ? "YOUR OLDER SAVES STAY" : exists ? old : "THIS SLOT IS EMPTY");
+            fresh ? "OLDER SAVES ARE KEPT" : exists ? old : "THIS SLOT IS EMPTY");
       menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x", exists ? note : "NOTHING SAVED HERE");
       if (!content_undo_load_buf_is_empty())
          menu_row(m, "unload", "UNDO LOAD", "", "k", "BACK TO WHERE YOU WERE BEFORE LOADING");
       if (!content_undo_save_buf_is_empty())
-         menu_row(m, "unsave", "UNDO SAVE", "", "k", "BRINGS BACK THE STATE THAT WAS REPLACED");
+         menu_row(m, "unsave", "UNDO SAVE", "", "k", "RESTORES THE PREVIOUS SAVE STATE");
    }
    if (bird_song_can())
-      menu_row(m, "song", "KEEP THIS SONG", "", "k", "PUTS IT IN LISTEN");
+      menu_row(m, "song", "KEEP THIS SONG", "", "k", "ADDS IT TO LISTEN");
 #ifdef BIRD_STATS
    menu_row(m, "stats", "SHOW STATS", bird_stats_names[bird_stats_level(path_get(RARCH_PATH_CONTENT))],
          "<", "FPS AND SYSTEM INFO ON SCREEN");
