@@ -536,7 +536,7 @@ EOF
     mkdir empty
     (cd empty && ../save)
     if [[ $(uname -s) == Linux ]] && printf '#include <zlib.h>\n#include <features.h>\n#ifndef __GLIBC__\n#error needs glibc\n#endif\n' | cc -E -x c - >/dev/null 2>&1; then
-        cc -O2 -fno-builtin -Wall -Wextra -Werror -Wl,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename \
+        cc -O2 -fno-builtin -Wall -Wextra -Werror -DBIRD_SAVE_RUN='"run"' -Wl,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename \
             "$OLDPWD/$dir/drastic-save.c" "$OLDPWD/$dir/check-drastic-save.c" -ldl -lz -o check-drastic
         mkdir drastic
         (cd drastic && ../check-drastic)

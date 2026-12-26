@@ -52,8 +52,10 @@ checked replacement as birdArch. Unchanged sectors need no replacement.
 Keep the previous file through a failed update. A complete failed save
 can be retried with the next flush in the same process. Never replace a
 short read, broken link or concurrently replaced file. The shim can only
-protect writes the emulator submits. A failed save may still be in memory
-at exit. Use disposable copies until the handheld checks.
+protect writes the emulator submits. A complete save that the card refused
+is also kept in RAM, as any other game's, so it outlives DraStic: the menu
+says so after the game, and a power off copies it to `Bird/unsaved`.
+Use disposable copies until the handheld checks.
 
 Loading a numbered state may also replace the cartridge in memory. For
 the pinned 2.5.2.2 v14 layout, keep those bytes private until the game
