@@ -8,7 +8,7 @@ settings is in the [gaming stack](GAMING_STACK.md).
 | Every RetroArch system | [What a start leaves out](#what-a-retroarch-start-leaves-out) | [RETROARCH_LATENCY](RETROARCH_LATENCY.md) |
 | Game Boy Advance | [Version](#mgba-version), [starting while the file comes in](#starting-while-the-file-comes-in) | |
 | Arcade | [Names, files and graphics](#arcade-games-names-files-and-graphics) | |
-| PlayStation | [The version of December 2026](#pcsx-rearmed-version), waits for a handheld | |
+| PlayStation | [Games that replace their own code](#playstation-games-that-replace-their-own-code) and [the version of December 2026](#pcsx-rearmed-version), both wait for a handheld | |
 | Nintendo 64 | [Pictures read back by the graphics chip](#why-soulcalibur-and-f-zero-x-show-few-pictures) | [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) |
 | Dreamcast | [Soulcalibur's pictures and sound](#soulcalibur) | [KEPT_CODE](KEPT_CODE.md) |
 | PSP | [PPSSPP 2.0.2](#wipeout-on-psp) | [PPSSPP_HANG](PPSSPP_HANG.md) |
@@ -154,6 +154,23 @@ on a cloud machine (its processors are several times faster than the handheld's;
 [check-fbneo-start.py](../tools/cloud/check-fbneo-start.py) starts the old and the new core with made-up games that
 have the right names, sizes and checksums, and compares every large block of memory, the pictures and the sound.
 400 random sets of up to 40 MB, 150 of them split from their parent, and eighteen chosen ones: none differs.
+
+## PlayStation games that replace their own code
+
+The emulator translates the game's code on a second thread, and an interpreter goes on with the game meanwhile. When the game
+wrote new code to the place that was being translated (loading its next part, for example), the old translation could be kept as the right one. A game
+can stop for good that way.
+
+The translation read the game's memory, and at the end took a copy of that memory to recognize the code later. With new code written
+in between, the two didn't belong together. The emulator marked the translation as outdated, then found the copy equal to the memory, and used it again. Now the thread takes the
+code once, and translates and keeps that. A second, much shorter gap was in the order of two questions, "is it being translated" and "is
+it translated already": a translation that was done between them was missed.
+
+The project's own test program (`tests/` of notaz/pcsx_rearmed) shows it: with the second thread, one of its tests of changing code
+failed in 42 of 100 runs of our version, in 35 of 180 of three newer ones, and in 0 of 200 and 0 of 400 with the repair. Without the second thread it never fails. Not repaired in the project by December 26, 2026.
+
+The repair for our version is commit 0aba9caf8, taken back until a handheld has shown it: Mortal Kombat Trilogy stops after its title in 4 of 15 starts on C, and in none
+without the second thread (`pcsx_rearmed_drc_thread`). Switching that thread off instead would make a game wait while its new code is translated. Whether the freeze is this fault has to be seen on C.
 
 ## PCSX-ReARMed version
 
