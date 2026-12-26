@@ -52,7 +52,7 @@ proves which path a picture takes. **Its times mean nothing.**
 | 60 pictures | Kiosk of today: kiosk GPU jobs | With the change |
 | --- | ---: | ---: |
 | Game, Wayland | 62 | 3, all at the start and end |
-| Game, X11 through Xwayland | 60 | 3 |
+| Game, X11 through Xwayland (gone from build 24) | 60 | 3 |
 | Film, 1280x720 | 59 | 3 |
 | Game, 200 pictures with the volume bar raised once | not run | 39, only while the bar shows |
 

@@ -81,7 +81,7 @@ existing upstream script SHA-256 before the birdOS overlay transforms it.
 The base targets Cortex-A53 with GCC 14.4, glibc 2.41 and 6.12 userspace
 headers. The running 7.0.11 kernel remains a separate input. Panfrost and
 KMSRO serve the render and display devices. wlroots 0.19.3 and protocols
-1.41 keep the kiosk API and Xwayland option. XKB data is required even
+1.41 keep the kiosk API. XWayland stays off. XKB data is required even
 without a keyboard plugged in. WirePlumber uses Lua 5.4. PipeWire handles
 Pulse clients. Keep the ALSA fallback and Bluetooth and HDMI paths.
 

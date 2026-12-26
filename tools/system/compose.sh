@@ -14,12 +14,12 @@ case $1 in
 esac
 echo "$hosthash  host-packages" | sha256sum -c -
 config=/recipe/rg34xx_sp_defconfig
-lock=ff5f22b80043c9a188c4aa16b4f212d87df4abe7abc9f7303210ecddbb750555
+lock=2fc21b84aa2c66e66d4b8e799a41388e8ca4d417c88212423175bf12f870909a
 if [[ $1 = *armhf ]]; then
     config=/recipe/armhf_defconfig
     lock=4f5755d24316e1b6e4d70f5529af52460cdcbe333c372d9ff9a01f648061ec38
 fi
-fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,systemd-syspath.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,mesa-order.patch,mesa-start.txt,start-order.awk,mesa-mapped-bo.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch,wlroots-class.patch} \
+fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,systemd-syspath.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,mesa-order.patch,mesa-start.txt,start-order.awk,mesa-mapped-bo.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch} \
     "$config" /inputs/buildroot.tar.xz)
 if [[ $1 = *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/armhf.mk)
@@ -126,7 +126,6 @@ if [[ ! -f prepared ]]; then
     if [[ $pulse_thread = 1 ]]; then
         cp /recipe/pulse-thread.patch fresh/package/pulseaudio/0002-bird-thread.patch
     fi
-    cp /recipe/wlroots-class.patch fresh/package/wlroots/0001-xwm-wm-class-bounds.patch
     cp /recipe/xkbcommon-compose.patch fresh/package/libxkbcommon/0001-bird-compose.patch
     cp /recipe/systemd-syspath.patch fresh/package/systemd/0100-bird-syspath.patch
     if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then

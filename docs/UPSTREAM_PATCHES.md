@@ -27,7 +27,7 @@ the Mesa lazy GLSL builtin change and SDL2 mapping index/Wayland
 recreation guard to both ABIs; optional SDL gamepad FD wait is arm64
 only. Buildroot changes move wlroots 0.18.2 to 0.19.3 and protocols
 1.39 to 1.41, select SDL Pulse/Wayland/HIDAPI/virtual-joystick and
-libusb/xkbcommon. Keep the actual kiosk Wayland/Xwayland and direct
+libusb/xkbcommon. Keep the actual kiosk Wayland and direct
 DRM routes. Old Mesa and SDL timing results are in MESA and
 BOOT_TO_GAME_HANDOFF; current canonical size/relocation and cold vs
 cache-hit results remain unmeasured. Preserve SDL GUID ordering,
