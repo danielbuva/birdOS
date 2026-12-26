@@ -91,7 +91,7 @@ driver, after the list in [mesa-start.txt](mesa-start.txt). See
 ([measured on A](../../docs/UPSTREAM_FIXES.md#measure-before-deciding)).
 [mesa-upload.patch](mesa-upload.patch) is in no build: a program's picture goes to the GPU
 [without a copy](../../docs/MESA_UPLOAD.md).
-[mesa-counted.mk](mesa-counted.mk), [mesa-half.patch](mesa-half.patch) and `mesa-counts.tar.xz` are off, in no build:
+[mesa-counted.mk](mesa-counted.mk), [mesa-half.patch](mesa-half.patch), [mesa-index.patch](mesa-index.patch) and `mesa-counts.tar.xz` are off, in no build:
 the driver [built from counts of real drawing](../../docs/MESA_COUNTED.md), `mesa_counted` in compose.sh.
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by

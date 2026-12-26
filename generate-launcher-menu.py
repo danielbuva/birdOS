@@ -35,6 +35,7 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "emulators": 29}
 STORES = ("word", "battery", "tiles", "code")  # code: ON with a saved unlock code
 LABELLED = ("word", "code")  # their choices have texts of their own
+HOME_MAX = 18      # the most tiles Home can hold
 TILES = 9          # the first nine roots; at most two more wait for a tile
 MAX_ROWS = 9
 MAX_APPS = 64       # rows that installed apps and themes bring, on top of the fixed ones
@@ -435,6 +436,7 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
             f"#define MENU_APPS {MAX_APPS}U",
             f"#define MENU_PAGE_MAX {MAX_ROWS}U",
             f"#define MENU_TILES {TILES}U",
+            f"#define HOME_MAX {HOME_MAX}U",
             f"#define MENU_ROOTS {len(order[0].children)}U /* nodes 1 to this */",
             f"#define MENU_TEXT_MAX {MAX_TEXT}U", ""]
     out += ["/* The texts a language file can replace: the nodes, each choice's label and",
@@ -467,7 +469,10 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
             "    unsigned count;",
             "};", "",
             "/* The launcher fills the last ones with the rows of installed apps. */",
-            "static struct menu_node menu_node[MENU_NODE_COUNT + MENU_APPS] = {"]
+            "/* Every node there can be: the rows here, one an app, one a Home tile that",
+            " * is not a root. A table a frontend keeps by node has this many. */",
+            "#define MENU_NODES_ALL (MENU_NODE_COUNT + MENU_APPS + HOME_MAX)",
+            "static struct menu_node menu_node[MENU_NODES_ALL] = {"]
     prefix = {"list": "MENU_LIST_", "open": "ACTION_", "power": "ACTION_",
               "setting": "SETTING_", "info": "MENU_INFO_"}
     for n in order:

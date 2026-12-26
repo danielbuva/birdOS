@@ -15,7 +15,10 @@ handheld.
 
 | What | Million instructions |
 | --- | --- |
-| A frame composed, on average over the look's frames | 3.3 |
+| A frame composed, on average over the look's frames | 3.4 (3.3 before it was finished) |
+| Everything up to the first picture at rest | about 22 (10) |
+
+The early-start program packs to 311 KB (348 before); memory set aside for kept drawings: 2.5 MB more.
 
 ## Where things are
 

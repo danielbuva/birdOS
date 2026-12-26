@@ -1458,7 +1458,7 @@ static void in_rpg(void) {
 }
 static void add_page_in_rpg(void) {
     expect(view == VIEW_ADD && add_item == games[1] && add_members == 2U && !selection &&
-               add_rows() == 4U && !strcmp(collection_label[0], "FINISHED"), "Y did not open Add to");
+               add_rows() == 5U && !strcmp(collection_label[0], "FINISHED"), "Y did not open Add to");
     shot("add-to");
 }
 static void one_left(void) {
@@ -1481,7 +1481,7 @@ static void unticked(void) {
     expect(view == VIEW_GAMES && !is_finished(games[3]), "the tick stayed");
 }
 static void on_new_row(void) {
-    expect(view == VIEW_ADD && selection == add_rows() - 1U, "not on New collection");
+    expect(view == VIEW_ADD && selection == add_rows() - 2U, "not on New collection");
     shot("add-to-new");
 }
 static void on_the_game(void) {

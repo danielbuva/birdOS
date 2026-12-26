@@ -11,7 +11,14 @@
 #define INK_HUE 0xef476fU
 #define LK_MS 150U
 #define LK_RADIUS 10
+/* The hints stand on the front edge of the floor, a row of small tiles. */
+#define INK_OWN_FOOT
+#define FOOT_WORD 0x3d2b56U
+#define FOOT_DISC 0x3d2b56U
+#define FOOT_LETTER 0xfff4e8U
+#define FOOT_TEXT 0x3d2b56U
 #include "../flock/kit.h"
+#include "../flock/finish.h"
 #include "assets.generated.h"
 #include "parts.generated.h" /* the little things */
 
@@ -65,14 +72,44 @@ static void pf_tile(int x, int y, int w, int deep, u32 top, u32 left, u32 right)
     fk_poly(l, 4, left, 256U);
     fk_poly(r, 4, right, 256U);
     fk_poly(face, 4, top, 256U);
-    fk_line(x - half + 2, y, x, y - h + 1, 2, ink_mix(top, 0xffffffU, 150U));
-    fk_line(x, y - h + 1, x + half - 2, y, 2, ink_mix(top, 0xffffffU, 90U));
+    /* A glaze: lighter toward the lamp, with a set-in line round it. */
+    int lit[4][2] = {{x, y - h}, {x + half / 5, y - h * 4 / 5}, {x - half * 3 / 5, y}, {x - half, y}};
+    fk_poly(lit, 4, 0xffffffU, 46U);
+    u32 line = ink_mix(top, 0x3d2b56U, 44U);
+    int in = w / 10;
+    fn_line(x - half + in, y, x, y + h - in / 2, ink_mix(top, 0xffffffU, 130U), 256U);
+    fn_line(x, y + h - in / 2, x + half - in, y, ink_mix(top, 0xffffffU, 130U), 256U);
+    fn_line(x - half + in, y, x, y - h + in / 2, line, 256U);
+    fn_line(x, y - h + in / 2, x + half - in, y, line, 256U);
+    fn_line(x - half + 2, y, x, y - h + 1, ink_mix(top, 0xffffffU, 150U), 256U);
+    fn_line(x, y - h + 1, x + half - 2, y, ink_mix(top, 0xffffffU, 90U), 256U);
+    fn_line(x, y + h + 1, x, y + h + deep - 1, ink_mix(left, 0xffffffU, 80U), 256U);
+}
+
+/* The room: a lit wall running into the floor's faint tiling. Painted once. */
+static void pf_room(void) {
+    static u32 kept[FW * FH] __attribute__((aligned(16)));
+    static int painted;
+    if (painted) {
+        for (int i = 0; i < FW * FH; i++) ink_to[i] = kept[i];
+        return;
+    }
+    fk_gradient(0, 0, FW, FH, 0xfff1e4U, 0xf8d9c4U);
+    for (int k = -12; k < 24; k++) { /* the grout, seen from the same corner */
+        fn_line(k * 90 - 20, 90, k * 90 - 20 + (FH - 90) * 2, FH, 0xefc9b4U, 256U);
+        fn_line(k * 90 + 20, 90, k * 90 + 20 - (FH - 90) * 2, FH, 0xefc9b4U, 256U);
+    }
+    for (int y = 90; y < 200; y++) /* far off, it fades into the wall */
+        ink_fill(0, y, FW, y + 1, 0xfdead9U, (u32)(200 - y) * 256U / 110U);
+    fn_grain(0, 0, FW, FH, 3);
+    for (int i = 0; i < FW * FH; i++) kept[i] = ink_to[i];
+    painted = 1;
 }
 
 static void pf_home(const struct fk *s) {
     char words[96];
     struct fk_row row;
-    ink_fill(0, 0, FW, FH, INK_PAPER, 256U);
+    pf_room();
     if (!s->count) return;
     int n = (int)s->count, cols = (int)pf_columns_for(s->count), rows = (n + cols - 1) / cols;
     int k = cols + rows;
@@ -87,6 +124,12 @@ static void pf_home(const struct fk *s) {
     int oy = 56 + (FH - 56 - (tall + 14 + (k - 2) * w / 4 + w / 4)) / 2 + tall;
 #define PF_X(i) (ox + ((i) % cols - (i) / cols) * w / 2)
 #define PF_Y(i) (oy + ((i) % cols + (i) / cols) * w / 4)
+    /* The shade the raised floor throws on the room's. */
+    for (int i = 0; i < n; i++) {
+        int x = PF_X(i) + 10, y = PF_Y(i) + 24, half = w / 2, h = w / 4;
+        int p[4][2] = {{x, y - h}, {x + half, y}, {x, y + h}, {x - half, y}};
+        fk_poly(p, 4, 0x7a4a5aU, 26U);
+    }
     /* Back to front: every tile and its thing, the furthest first. */
     for (int depth = 0; depth < k - 1; depth++)
         for (int r = 0; r < rows; r++) {
@@ -106,8 +149,12 @@ static void pf_home(const struct fk *s) {
     int y = PF_Y(from) + (PF_Y(to) - PF_Y(from)) * t / 256;
     y -= tall - 10 + 4 * t * (256 - t) / 1600;
     if (y < 58) y = 58;
+    int under[3][2] = {{x + 3, y + 14}, {x - 8, y - 4}, {x + 14, y - 4}};
+    fk_poly(under, 3, 0x3d2b56U, 50U);
     int arrow[3][2] = {{x, y + 10}, {x - 11, y - 8}, {x + 11, y - 8}};
     fk_poly(arrow, 3, INK_HUE, 256U);
+    int glint[3][2] = {{x - 8, y - 6}, {x - 1, y - 6}, {x - 1, y + 5}};
+    fk_poly(glint, 3, 0xffffffU, 80U);
     fk_line(x - 10, y - 8, x + 10, y - 8, 3, 0xff8fa8U);
 #undef PF_X
 #undef PF_Y
@@ -129,9 +176,13 @@ static void pf_slab(int x, int y, int w, int h, u32 face) {
     int top[4][2] = {{x, y}, {x + 10, y - 8}, {x + w + 10, y - 8}, {x + w, y}};
     int side[4][2] = {{x + w, y}, {x + w + 10, y - 8}, {x + w + 10, y + h - 8}, {x + w, y + h}};
     ink_fill(x + 6, y + h, x + w + 6, y + h + 4, 0x3d2b56U, 40U);
+    ink_fill(x + 12, y + h + 4, x + w + 4, y + h + 8, 0x3d2b56U, 20U);
     fk_poly(top, 4, ink_mix(face, 0xffffffU, 120U), 256U);
     fk_poly(side, 4, ink_mix(face, 0x3d2b56U, 90U), 256U);
-    ink_fill(x, y, x + w, y + h, face, 256U);
+    fk_gradient(x, y, x + w, y + h, ink_mix(face, 0xffffffU, 46U), ink_mix(face, 0x3d2b56U, 16U));
+    ink_fill(x, y, x + w, y + 2, 0xffffffU, 170U);
+    ink_fill(x, y + h - 2, x + w, y + h, 0x3d2b56U, 50U);
+    ink_fill(x + 6, y + 6, x + 9, y + h - 6, 0xffffffU, 150U);
 }
 
 static void pf_list(const struct fk *s) {
@@ -139,7 +190,17 @@ static void pf_list(const struct fk *s) {
     char behind[9][48], words[96];
     struct fk_row row;
     struct fk_game game;
-    fk_gradient(0, 0, FW, FH, 0xd8f3dcU, 0xb7e4c7U);
+    static u32 kept[FW * FH] __attribute__((aligned(16)));
+    static int painted;
+    if (!painted) {
+        fk_gradient(0, 0, FW, FH, 0xe2f7e5U, 0xacdfbeU);
+        for (int y = 56; y < FH; y += 30) /* the wall's little tiles */
+            for (int x = y % 60 == 26 ? 15 : 0; x < FW; x += 30) ink_fill(x, y, x + 2, y + 2, 0xffffffU, 110U);
+        fn_grain(0, 0, FW, FH, 3);
+        for (int i = 0; i < FW * FH; i++) kept[i] = ink_to[i];
+        painted = 1;
+    } else
+        for (int i = 0; i < FW * FH; i++) ink_to[i] = kept[i];
     int right = ink_status(FW - 16, 28, INK_TEXT);
     (void)ink_text(&puffin_title, 16, 29, ink_place(s->root, words, sizeof(words)), INK_TEXT,
                    right - 40);
@@ -161,8 +222,10 @@ static void pf_list(const struct fk *s) {
     }
     if (!fk_row(s->sel, &row)) return;
     int x = 406, w = FW - x - 16;
-    ink_box(x + 4, 56, x + w + 4, FH - 8, 16, 0x8fc4a4U);
+    ink_box(x + 8, 62, x + w + 8, FH - 2, 18, 0x9ed0b0U);
+    ink_box(x + 4, 56, x + w + 4, FH - 8, 16, 0x7fb896U);
     ink_box(x, 52, x + w, FH - 12, 16, INK_BACK);
+    ink_box(x + 10, 60, x + w - 10, 236, 10, 0xf6ecf8U);
     int y = 250, room = w - 30;
     if (!fk_art(x + 14, 64, w - 28, 168)) {
         pf_tile(x + w / 2, 180, 150, 12, 0xcdb4dbU, 0xa98cc0U, 0x9276abU);
@@ -187,13 +250,24 @@ static void pf_list(const struct fk *s) {
     }
 }
 
+static void ink_own_foot(void) {
+    int h = INK_SH - INK_FOOT;
+    ink_fill(0, 0, INK_SW, h, 0xcdb4dbU, 256U);
+    ink_fill(0, 0, INK_SW, 2, 0xffffffU, 200U);
+    for (int x = 0; x < INK_SW; x += 48) {
+        ink_fill(x, 2, x + 46, 8, 0xe2d0ecU, 256U);
+        ink_fill(x + 46, 0, x + 48, 8, 0x9276abU, 150U);
+    }
+    ink_fill(0, 8, INK_SW, 10, 0x9276abU, 150U);
+}
+
 static void lk_draw(const struct fk *s) {
     if (s->home) pf_home(s);
     else pf_list(s);
 }
 
 static void lk_start(void) {
-    ink_fill(0, 0, FW, FH, INK_PAPER, 256U);
+    pf_room();
     for (int depth = 0; depth < 5; depth++)
         for (int r = 0; r < 3; r++) {
             int c = depth - r;

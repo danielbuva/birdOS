@@ -22,6 +22,8 @@ Host-tested, on no unit (M9).
 The keyboard is Wi-Fi's. It runs in `bird-input-tester --collection`, started by the supervisor when the menu leaves
 with status 26, with `new` and an address or `edit` and a name in `/run/bird/bird-launch-request`.
 
+Home is the last row of the page ([Tiles](MENU.md#tiles)).
+
 ## Finished
 
 A game's "Add to" page offers **Finished** right under Favorites, before any such collection exists (Y, down, A).
