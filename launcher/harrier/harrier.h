@@ -29,8 +29,15 @@
 #define LK_IDLE
 #define THUMBS_ABOUT
 #endif
+#if CLASSIC == 3
+#define THUMBS_MORE
+#define LK_SPINS 900U /* the chosen disc starts turning */
+#endif
 #include "../flock/kit.h"
 #include "../flock/consoles.h"
+#if CLASSIC == 3
+#include "../kit/polish.h"
+#endif
 #if CLASSIC > 1
 #include "../flock/thumbs.h"
 #endif
@@ -323,15 +330,22 @@ static void lk_draw(const struct fk *s) {
         hr_dock(s, front);
     } else if (view == VIEW_GAMES) hr_games_grid(s);
 #elif CLASSIC == 3
-    if (s->count && hr_carousel()) {
+    if (view != VIEW_COLLECTIONS) /* read anew next time: a list may change */
+        for (u32 i = 0U; i < RK_PILES; i++) rk_pile[i].read = 0U;
+    if (s->count && view == VIEW_COLLECTIONS) rk_piles(s);
+    else if (s->count && hr_carousel()) {
         if (rk_wall) rk_wall_page(s);
         else rk_page(s);
     } else if (view == VIEW_GAMES && s->count) rk_games(s);
 #else
     if (s->count && hr_carousel()) hr_turn(s);
 #endif
+#if CLASSIC == 3
+    else rk_list(s);
+#else
     else if (hr_games()) hr_games_page(s);
     else hr_list(s);
+#endif
 }
 
 static void lk_start(void) { fk_gradient(0, 0, FW, FH, 0x222a44U, INK_PAPER); }
@@ -388,6 +402,16 @@ static int look_move(u32 code, int *direction, u32 *steps) {
     u32 count = current_count(), at = selection, to = at;
     if (!look_screen() || !count) return 0;
 #if CLASSIC == 3
+    if (view == VIEW_COLLECTIONS) { /* piles, three across */
+        if (code == BTN_DPAD_LEFT) to = at ? at - 1U : count - 1U;
+        else if (code == BTN_DPAD_RIGHT) to = at + 1U < count ? at + 1U : 0U;
+        else if (code == BTN_DPAD_UP) to = at >= 3U ? at - 3U : at;
+        else if (code == BTN_DPAD_DOWN) to = at + 3U < count ? at + 3U : count - 1U;
+        else return 0;
+        *direction = to > at ? 1 : to < at ? -1 : 0;
+        *steps = to > at ? to - at : at - to;
+        return 1;
+    }
     if (view == VIEW_GAMES) {
         u32 across = rk_way == 1U ? 5U : 1U;
         int up = code == BTN_DPAD_UP, down = code == BTN_DPAD_DOWN;
@@ -408,8 +432,9 @@ static int look_move(u32 code, int *direction, u32 *steps) {
         } else if (rk_wall && at < front) {
             if (code == BTN_DPAD_LEFT) to = at ? at - 1U : front - 1U;
             else if (code == BTN_DPAD_RIGHT) to = (at + 1U) % front;
-            else if (code == BTN_DPAD_UP) to = at >= 3U ? at - 3U : at;
-            else if (code == BTN_DPAD_DOWN) to = at + 3U < front ? at + 3U : dock ? front : at;
+            else if (code == BTN_DPAD_UP) to = at >= 4U ? at - 4U : at;
+            else if (code == BTN_DPAD_DOWN)
+                to = at + 4U < front ? at + 4U : at / 4U < (front - 1U) / 4U ? front - 1U : dock ? front : at;
             else return 0;
         } else goto across_home;
         *direction = to > at ? 1 : to < at ? -1 : 0;
