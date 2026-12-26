@@ -848,11 +848,26 @@ HOME_RETRY=${BIRD_HOME_RETRY:-/storage/bird-data/Bird/state/home-retry}
 # nothing up for longer than the limit (KILL first, as in card_work).
 HOME_WRITER=
 HOME_LATER=1
+# THEME_WRITING names the theme being written. 3: a game ran beside it and the
+# card could not be judged, so it is written again (themes.py write).
 home_write_wait() {
 	[ -n "$HOME_WRITER" ] || return 0
-	[ -e "$CARD_SILENT" ] || wait "$HOME_WRITER" 2>/dev/null ||
-		[ -z "${THEME_WRITING:-}" ] || THEME_FAILED=1
+	local result=0
+	[ -e "$CARD_SILENT" ] || wait "$HOME_WRITER" 2>/dev/null || result=$?
+	if [ -n "${THEME_WRITING:-}" ]; then
+		case "$result" in
+			0) ;;
+			3) THEME_WRITE=$THEME_WRITING THEME_AGAIN=1 ;;
+			*) THEME_FAILED=1 ;;
+		esac
+	fi
 	HOME_WRITER= THEME_WRITING=
+}
+# Before switching off: what a game put off is written now that it is closed.
+theme_write_again() {
+	[ -n "${THEME_AGAIN:-}" ] || return 0
+	theme_write_start
+	home_write_wait
 }
 # home_write_start [again]
 home_write_start() {
@@ -885,6 +900,7 @@ request_reboot() {
 	finish_saves || return $?
 	after_game_keep
 	home_write_wait
+	theme_write_again
 	use_start_look
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_reboot_client
@@ -932,6 +948,7 @@ request_poweroff() {
 	finish_saves || return $?
 	after_game_keep
 	home_write_wait
+	theme_write_again
 	use_start_look
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_poweroff_client
@@ -1541,7 +1558,9 @@ run_theme() {
 # menu stop, the one before comes back and the start gets `back` again.
 THEME_SWITCH=${BIRD_THEME_SWITCH:-/run/bird/theme-switch}
 THEME_WHY=${BIRD_THEME_WHY:-/run/bird/theme-why}
-THEME_WRITE= THEME_WRITING= THEME_FAILED= THEME_BACK= THEME_BACK_NAME=
+THEME_WRITE= THEME_WRITING= THEME_FAILED= THEME_BACK= THEME_BACK_NAME= THEME_AGAIN=
+# There once a game started while the theme was being written.
+THEME_PLAYED=${BIRD_THEME_PLAYED:-/run/bird/theme-played}
 
 # The menu called $1 comes next, "-" or nothing for ours. Fails, changing
 # nothing, when the theme has no program.
@@ -1560,8 +1579,7 @@ use_menu() {
 # Our mount off the menu's background, if there is one: the built-in one shows.
 drop_wall() {
 	[ -e "$WALL_OURS" ] || return 0
-	umount "$START_WALL" 2>/dev/null || :
-	rm -f "$WALL_OURS"
+	umount "$START_WALL" 2>/dev/null && rm -f "$WALL_OURS" || :
 }
 # The colors of the menu that is up, for birdOS's own screens (bird-scope.c).
 own_look() {
@@ -1591,12 +1609,13 @@ switch_menu() {
 	fi
 	# A picture behind our menu goes with the start that held it.
 	[ "$menu" != - ] || drop_wall
-	THEME_WRITE=$pick THEME_BACK=$back THEME_BACK_NAME=$before THEME_FAILED=
+	THEME_WRITE=$pick THEME_BACK=$back THEME_BACK_NAME=$before THEME_FAILED= THEME_AGAIN=
 }
 theme_write_start() {
 	home_write_wait
+	rm -f "$THEME_PLAYED"
 	nice -n 19 /usr/bin/timeout --signal=KILL 120s python3 -B "$THEMES" write "$THEME_WRITE" </dev/null &
-	HOME_WRITER=$! THEME_WRITING=1 THEME_WRITE=
+	HOME_WRITER=$! THEME_WRITING=$THEME_WRITE THEME_WRITE= THEME_AGAIN=
 }
 # The start could not be given the new menu: the one before is up again, so that
 # the screen and the next start agree. Said once, before what was chosen.
@@ -2293,7 +2312,10 @@ while :; do
 	# A menu chosen on the handheld has drawn: now the start may show it too.
 	# Then the start could not be given a changed Home last time (docs/MENU.md).
 	# Tried once a start. Both wait for a new build's one try, settled above:
-	# all of them write the start files.
+	# all of them write the start files. A write that ended during a game is
+	# looked at here, so that one it put off starts again behind this menu.
+	[ ! -e "${THEME_PLAYED:-}" ] || [ -z "$HOME_WRITER" ] ||
+		kill -0 "$HOME_WRITER" 2>/dev/null || home_write_wait
 	if [ -n "${THEME_WRITE:-}" ]; then
 		theme_write_start
 	elif [ -n "$HOME_LATER" ]; then
@@ -2303,9 +2325,11 @@ while :; do
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
-	# A game starts at once (above). The next action, or switching off from the
-	# game, waits for the writing, and hears then whether it failed.
-	if [ "$RESULT" != 10 ]; then
+	# A game starts at once (above) beside a theme being written. The next action,
+	# or switching off from the game, waits for it, and hears then how it went.
+	if [ "$RESULT" = 10 ] && [ -n "${THEME_WRITING:-}" ]; then
+		: >"$THEME_PLAYED"
+	else
 		home_write_wait
 		[ -z "${THEME_FAILED:-}" ] || theme_refused "$RESULT"
 	fi

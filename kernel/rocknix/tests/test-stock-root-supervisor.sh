@@ -844,17 +844,24 @@ echo "$TMP/outside" >"$TMP/theme-added"
 	home_write_wait
 	[ "$((SECONDS - BEGAN))" -lt 10 ]
 )
-# A game starts while the start is still written. Anything else waits for it.
+# A game starts while a theme is still written. Anything else waits for it, and
+# so does a game beside the writing of Home.
 (
-	eval "gate() { $(sed -n '/^while :; do$/,$p' "$SUPERVISOR" | sed -n '/^	if \[ "$RESULT" != 10 \]; then$/,/^	fi$/p'); }"
+	eval "gate() { $(sed -n '/^while :; do$/,$p' "$SUPERVISOR" | sed -n '/^	if \[ "$RESULT" = 10 \] && /,/^	fi$/p'); }"
 	home_write_wait() { echo wait >>"$TMP/gate"; }
 	theme_refused() { echo "refused $1" >>"$TMP/gate"; }
 	: >"$TMP/gate"
-	THEME_FAILED=1
+	THEME_PLAYED=$TMP/gate-played
+	rm -f "$THEME_PLAYED"
+	THEME_WRITING=shelf THEME_FAILED=1
 	RESULT=10; gate
-	[ ! -s "$TMP/gate" ]
+	[ ! -s "$TMP/gate" ] && [ -e "$THEME_PLAYED" ]
 	RESULT=11; gate
 	[ "$(tr '\n' ';' <"$TMP/gate")" = 'wait;refused 11;' ]
+	: >"$TMP/gate"
+	THEME_WRITING= THEME_FAILED=
+	RESULT=10; gate
+	[ "$(cat "$TMP/gate")" = wait ]
 )
 # A later try and a new build's one try both write the start files: the build is
 # settled first, and the try comes once a start.
@@ -871,7 +878,7 @@ echo "$TMP/outside" >"$TMP/theme-added"
 )
 [ "$(grep -c 'home_write_start again' "$SUPERVISOR")" = 1 ]
 grep -Fqx 'HOME_LATER=1' "$SUPERVISOR"
-[ "$(grep -c '^	home_write_wait$' "$SUPERVISOR")" = 6 ]
+[ "$(grep -c '^	home_write_wait$' "$SUPERVISOR")" = 7 ]
 # Removed while the handheld runs, with the page it opened.
 echo "$TMP/no-more" >"$TMP/theme-added"
 [ "$(choose 'added\n' '10\n')" = /ours ]
@@ -1108,10 +1115,10 @@ unset -f timeout app
 # the start is written behind it once it has drawn, and it gives way to the one
 # before when it stops or the start can not take it.
 (
-	eval "$(sed -n '/^use_menu() {$/,/^}$/p;/^own_look() {$/,/^}$/p;/^switch_menu() {$/,/^}$/p;/^theme_write_start() {$/,/^}$/p;/^drop_wall() {$/,/^}$/p;/^theme_refused() {/,/^}$/p;/^home_write_wait() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#notice#')"
+	eval "$(sed -n '/^use_menu() {$/,/^}$/p;/^own_look() {$/,/^}$/p;/^switch_menu() {$/,/^}$/p;/^theme_write_start() {$/,/^}$/p;/^drop_wall() {$/,/^}$/p;/^theme_write_again() {$/,/^}$/p;/^theme_refused() {/,/^}$/p;/^home_write_wait() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#notice#')"
 	eval "$(sed -n '/^menu_crashed() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#notice#')"
 	CALLS=$TMP/switch-calls THEMES=$TMP/write.py CONTENT_CLIENT=$TMP/theme-client
-	THEME_SWITCH=$TMP/theme-switch THEME_WHY=$TMP/theme-why START_WALL=$TMP/wall CARD_SILENT=$TMP/no-silent WALL_OURS=$TMP/wall-ours
+	THEME_PLAYED=$TMP/theme-played THEME_SWITCH=$TMP/theme-switch THEME_WHY=$TMP/theme-why START_WALL=$TMP/wall CARD_SILENT=$TMP/no-silent WALL_OURS=$TMP/wall-ours
 	OUR_LAUNCHER=/ours LAUNCHER=/ours MENU_NAME= MENU_PROGRAM= HOME_WRITER= THEME_WRITE= THEME_BACK= INPUT_TESTER=screen
 	HEALTH_REASON= LAUNCHER_RESULT=139 MENU_CRASHES=0 MENU_CRASHED_AT=0
 	printf '#!/bin/sh\n[ -x "%s/menu-$2" ] && echo "%s/menu-$2"\n' "$TMP" "$TMP" >"$CONTENT_CLIENT"
@@ -1134,6 +1141,21 @@ unset -f timeout app
 	home_write_wait
 	[ -z "$THEME_WRITE$HOME_WRITER$THEME_FAILED" ]
 	told 'write shelf;'
+	# A game ran beside it and the card could not be judged: written again.
+	cp "$THEMES" "$THEMES.keep"
+	printf '%s\n' 'import sys' 'sys.exit(3)' >"$THEMES"
+	chosen 'shelf shelf -'
+	theme_write_start
+	[ "$THEME_WRITING" = shelf ]
+	home_write_wait
+	[ "$THEME_WRITE:$THEME_AGAIN:$THEME_FAILED" = shelf:1: ]
+	mv "$THEMES.keep" "$THEMES"
+	: >"$CALLS"
+	theme_write_again
+	told 'write shelf;'
+	[ -z "$THEME_WRITE$THEME_AGAIN$THEME_FAILED" ]
+	theme_write_again
+	told ''
 	# To ours, with nothing of ours over the background: the start's own mount stays.
 	chosen '- - shelf'
 	told ''
@@ -1419,7 +1441,7 @@ awk '
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
 	/^(CLOSING|SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED|START_LOOK)=/ {print; next}
-	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look|home_write_wait)\(\) \{/,/^}/ {print; next}
+	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look|home_write_wait|theme_write_again)\(\) \{/,/^}/ {print; next}
 	/^(closing_wait|close_game)\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
 	/^request_poweroff\(\) \{/,/^}/ {print; next}

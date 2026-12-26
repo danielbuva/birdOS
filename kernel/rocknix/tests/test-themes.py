@@ -501,6 +501,27 @@ class Themes(console.Handheld):
             self.assertEqual(t.run(card, ["plain"]), 1)
         self.assertIn("restart first", card.console.shown[-1])
 
+    def test_a_game_writing_beside_the_card_check(self):
+        """A file a game keeps rewriting can look like damage: nothing is written or said."""
+        self.theme()
+        self.faults.append(("cross", "a", "b"))
+        card = self.card(True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(t.run(card, ["plain"]), t.SWITCH)
+        self.noted()
+        put(self.root, "bird/theme-played", b"")
+        self.assertEqual(self.write_behind("plain"), t.LATER)
+        self.assertIsNone(self.started())
+        self.assertFalse((self.root/"bird/theme-why").exists())
+        self.faults.clear()  # A clean look is written, game or not.
+        self.assertEqual(self.write_behind("plain"), 0)
+        self.assertEqual(self.started(), ("plain", "1"))
+        # With no game since the write began, the same fault counts.
+        (self.root/"bird/theme-played").unlink()
+        t.leave(self.flash, self.data, "v1", self.root/"run")
+        self.faults.append(("cross", "a", "b"))
+        self.assertEqual(self.write_behind("plain"), 1)
+
     def test_a_menu_that_stopped_before_anything_was_written(self):
         """The supervisor then asks for the one before again: nothing to do."""
         self.theme()

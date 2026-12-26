@@ -97,6 +97,7 @@ HOME_TRIES = 3  # Then only a change of Home asks again.
 HOME_USUAL = b"play listen read watch create tools recent manage quit".split()
 HOME_WORK = "bird-home"  # Beside the updater's work folder, /run/bird-update.
 SWITCH = 11  # The exit that asks the supervisor for another menu now.
+LATER = 3  # `write` beside a game: nothing written, to be asked again.
 # A theme the person converted themselves, for the package that draws such files.
 OWN, OWN_APP = "own-theme", "plumage"
 OWN_FILE = f"Bird/app-files/{OWN_APP}/start.bird"
@@ -901,6 +902,10 @@ def write_choice(card, theme):
         # nothing here touches them, and Updates moves them out of the way.
         faults = [f for f in card_map.look(card.volume)
                   if not all(name and card_map.OURS.match(name) for name in f[1:])]
+        # A game that keeps rewriting a file can look like damage in both looks
+        # (card_map.py wants quiet writers). The supervisor says when one ran.
+        if faults and (card.work.parent/"bird/theme-played").exists():
+            return LATER
         u.require(not faults, "copy saves off, then check on a computer")
         check_loader(card.disk)
         if theme == "-":
