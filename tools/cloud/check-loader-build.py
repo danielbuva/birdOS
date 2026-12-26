@@ -13,9 +13,9 @@ handheld's memory while it runs: the shell has taken over the menu, and
 applications are ready. The board has no boot ROM, runs neither the file's first stage nor its
 BL31, and has no GPU.
 
-A loader in two parts needs the build's START beside its KERNEL. --start puts one there,
-for a build that has none. Without it U-Boot starts the build, and the check wants
-exactly that. A loader with a second copy at sector 512 is also started from that
+A loader in two parts needs a START beside the build's KERNEL. Builds from 23 on bring
+theirs, and --start puts one there for an older one. Without any, U-Boot starts the build,
+and the check wants exactly that. A loader with a second copy at sector 512 is also started from that
 copy alone, with sectors 16 to 511 empty.
 
 The inputs are those of check-first-press.py, which makes the card. --card takes a
@@ -184,9 +184,11 @@ def main():
             if options.start:
                 run("mcopy", "-o", "-i", f"{copy}@@{16 << 20}", options.start, f"::/bird-releases/{release}/START",
                     env={**os.environ, "MTOOLS_SKIP_CHECK": "1"})
+            has_start = b"/START" in run("mdir", "-b", "-i", f"{copy}@@{16 << 20}", f"::/bird-releases/{release}", capture_output=True,
+                                         env={**os.environ, "MTOOLS_SKIP_CHECK": "1"}).stdout
             for at in (0, COPY) if body[COPY+4:COPY+12] == b"eGON.BT0" else (0,):
                 sram, boot = parts(body[at:], work)
-                ours = b"bird-boot 1\0" in boot or bool(options.start)
+                ours = b"bird-boot 1\0" in boot or has_start
                 if at:
                     with copy.open("r+b") as f:
                         f.seek(16*512)
