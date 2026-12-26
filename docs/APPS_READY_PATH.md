@@ -248,6 +248,11 @@ A Game Boy file is too small to matter.
 | Processor | A new `bird-scope` process for each rest, at idle priority. Not measured |
 | Memory | Page cache only, and only while 64 MB are free |
 
+**The large file after a start.** On A with a 128 MB game played last and the setting on, `bird-ready last` read for 6.2 s
+(135 MB; 0.3 s and 3.8 MB without it). It is page cache only, and RetroArch read before stayed in. A Game Boy game pressed 1 s
+into it showed its picture 37 ms later (505 to 542 ms, medians of five), before the reader looked for a game at every block,
+which is not measured again. The battery cost could not be measured with the cable in.
+
 ### The test
 
 [test-bird-init.py](../kernel/rocknix/tests/test-bird-init.py) starts the real service table with a stand-in for every program, once for each

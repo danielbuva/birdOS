@@ -417,6 +417,8 @@ isn't known has no line.
   there is no journal and no line.
 - The words are drawn first, then the picture, then the time, so a step never waits for a picture. The setting for pictures
   beside the list doesn't apply here.
+- **Screenshot.** If the [Scraper](SCRAPER.md#screenshots) was told to fetch them, the box and the game in play stand side
+  by side and the facts go under them.
 - **Cost:** nothing until Select. Its labels are English only so far.
 
 ## Locking the menu
