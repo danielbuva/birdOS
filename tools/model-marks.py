@@ -125,6 +125,10 @@ MODELS = {
         "tools/apps/sync/sync_spare.py": ("p", "states stale back_up_states write_on_card missing_states bring_states"),
         "tools/apps/sync/sync_engine.py": ("p", "write_new sync_dir"),
     },
+    "tools/grow-model": {
+        "launcher/bird-grow.c": ("a", ""),
+        "kernel/rocknix/stock-root/bird-card-mode.sh": ("s", "grow ask_screen consume"),
+    },
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),
         "tools/system/kernel-split.patch": ("a", ""),
