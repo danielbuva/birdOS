@@ -7,4 +7,4 @@ about	Change button shortcuts for games
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/shortcuts
-row	manage.hardware	SHORTCUTS
+row	manage.controls	SHORTCUTS

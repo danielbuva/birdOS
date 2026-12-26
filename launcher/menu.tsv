@@ -30,68 +30,70 @@ tools.stopwatch	STOPWATCH	later
 tools.timer	TIMER	later
 tools.weather	WEATHER	later
 recent	RECENT	list	recent
-manage	MANAGE	page
-manage.content	CONTENT	page
-manage.content.scraper	SCRAPER	later
-manage.content.metadata	METADATA	later
-manage.content.saves	SAVES	page
-manage.content.saves.import	IMPORT SAVES	open	import-saves	save-import
-manage.content.recent	RECENT LIST	setting	recent-games
-manage.content.ahead	READ AHEAD	setting	read-ahead
-manage.content.ds3d	DS 3D	setting	ds-3d	own:DraStic
-manage.content.clips	CLIPS	later
-manage.storage	STORAGE	page
-manage.storage.cards	CARD 2	info	second-card
-manage.storage.backup	BACKUP & RESTORE	later
-manage.software	SOFTWARE	page
-manage.software.applications	APPLICATIONS	page
-manage.software.applications.store	APP STORE	later
-manage.software.updates	UPDATES	open	update
-manage.software.emulators	ADD OR DELETE	open	emulators
-manage.appearance	APPEARANCE	page
-manage.appearance.tiles	HOME TILES	open	home-tiles
-manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
-manage.appearance.picture	START PICTURE	open	start-picture
-manage.appearance.clips	GAME CLIPS	setting	game-clips	app:scraper
-manage.appearance.sound	MENU SOUND	setting	menu-sound
-manage.appearance.haptics	HAPTICS	setting	haptics
-manage.appearance.saver	SCREENSAVER	setting	screensaver
-manage.appearance.frontends	FRONTENDS	later
-manage.appearance.themes	THEMES	apps
-manage.hardware	HARDWARE	page
-manage.hardware.display	DISPLAY	page
-manage.hardware.display.dimming	MENU DIMMING	setting	menu-dim
-manage.hardware.audio	AUDIO	later
-manage.hardware.controls	BUTTON LAYOUT	page
-manage.hardware.controls.pad	TYPE	setting	button-layout
-manage.hardware.controls.style	STYLE	setting	button-style
-manage.hardware.tester	INPUT TESTER	open	input-tester		recent
-manage.hardware.battery	BATTERY	page
-manage.hardware.battery.left	TIME LEFT	info	time-left
-manage.hardware.battery.limit	CHARGE LIMIT	setting	charge-limit
-manage.hardware.battery.passthrough	BYPASS CHARGE	setting	passthrough
-manage.hardware.battery.plugin	PLUG-IN START	setting	plug-in
-manage.hardware.battery.power	POWER	setting	power-mode
-manage.hardware.battery.light	RED LIGHT AT	setting	low-light
-manage.hardware.sleep	SLEEP	page
-manage.hardware.sleep.auto	AUTO SLEEP	setting	auto-sleep
-manage.hardware.sleep.off	OFF AFTER	setting	off-after
-manage.hardware.sleep.resume	RESUME GAME	setting	resume-game
+manage	SETTINGS	page
 manage.network	NETWORK	page
 manage.network.wifi	WI-FI	open	wifi	wifi
 manage.network.bluetooth	BLUETOOTH	open	bluetooth	bluetooth
 manage.network.sharing	FILE SHARING	later
-manage.players	PLAYERS	open	players
+manage.screen	SCREEN & SOUND	page
+manage.screen.brightness	BRIGHTNESS	later
+manage.screen.brightnessstep	BRIGHTNESS STEP	later
+manage.screen.volume	VOLUME	later
+manage.screen.volumestep	VOLUME STEP	later
+manage.screen.sound	MENU SOUND	setting	menu-sound
+manage.screen.haptics	VIBRATION	setting	haptics
+manage.screen.dimming	DIM THE MENU	setting	menu-dim
+manage.appearance	APPEARANCE	page
+manage.appearance.themes	THEMES	apps
+manage.appearance.home	HOME SCREEN	later
+manage.appearance.tiles	HOME TILES	open	home-tiles
+manage.appearance.topbar	TOP BAR	later
+manage.appearance.picture	MENU BACKGROUND	open	start-picture
+manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
+manage.appearance.saver	SCREENSAVER	setting	screensaver
+manage.appearance.frontends	FRONTENDS	later
+manage.controls	CONTROLS	page
+manage.controls.pad	TYPE	setting	button-layout
+manage.controls.style	STYLE	setting	button-style
+manage.controls.tester	TEST BUTTONS	open	input-tester		recent
+manage.battery	POWER & SLEEP	page
+manage.battery.left	TIME LEFT	info	time-left
+manage.battery.limit	CHARGE LIMIT	setting	charge-limit
+manage.battery.passthrough	BYPASS CHARGE	setting	passthrough
+manage.battery.plugin	PLUG TURNS ON	setting	plug-in
+manage.battery.light	RED LIGHT AT	setting	low-light
+manage.battery.auto	IDLE SLEEP	setting	auto-sleep
+manage.battery.off	OFF AFTER	setting	off-after
+manage.battery.resume	RESUME GAME	setting	resume-game
+manage.games	GAMES	page
+manage.games.power	POWER	setting	power-mode
+manage.games.scraper	SCRAPER	later
+manage.games.recent	RECENT LIST	setting	recent-games
+manage.games.ahead	LOAD EARLY	setting	read-ahead
+manage.games.ds3d	DS 3D	setting	ds-3d	own:DraStic
+manage.games.language	GAME LANGUAGE	setting	game-language
+manage.games.saves	SAVES	page
+manage.games.saves.import	IMPORT SAVES	open	import-saves	save-import
+manage.applications	APPLICATIONS	page
+manage.applications.store	APP STORE	later
+manage.applications.emulators	EMULATORS	open	emulators
+manage.players	PROFILES	open	players
 manage.system	SYSTEM	page
 manage.system.language	LANGUAGE	setting	language
-manage.system.gamelanguage	USE IN GAMES	setting	game-language
-manage.system.lock	LOCK MODE	setting	lock-mode
-manage.system.code	UNLOCK CODE	setting	lock-code
-manage.system.information	INFORMATION	page
-manage.system.information.reserve	RAM RESERVE	info	reserve
-manage.system.information.licenses	LICENSES	open	licenses
-manage.system.diagnostics	DIAGNOSTICS	page
-manage.system.diagnostics.report	PROBLEM REPORT	open	problem-report
+manage.system.time	DATE & TIME	later
+manage.system.updates	SOFTWARE UPDATE	open	update
+manage.system.storage	STORAGE	page
+manage.system.storage.cards	CARD 2	info	second-card
+manage.system.storage.backup	BACKUP & RESTORE	later
+manage.system.menulock	MENU LOCK	page
+manage.system.menulock.mode	LOCK MODE	setting	lock-mode
+manage.system.menulock.code	UNLOCK CODE	setting	lock-code
+manage.system.reset	RESET SETTINGS	later
+manage.system.about	ABOUT	page
+manage.system.about.version	VERSION	later
+manage.system.about.reserve	RAM RESERVE	info	reserve
+manage.system.about.licenses	LICENSES	open	licenses
+manage.system.report	REPORT A PROBLEM	open	problem-report
 manage.system.benchmarks	BENCHMARKS	later
 manage.system.terminal	TERMINAL	later
 manage.system.recovery	RECOVERY	later
@@ -163,6 +165,7 @@ pictures	word	BESIDE		SHOWS BOX ART NEXT TO THE LIST
 pictures	word	BEHIND	behind	SHOWS BOX ART BEHIND THE LIST
 pictures	word	IN ROWS	rows	SHOWS SMALL BOX ART NEXT TO EACH GAME
 pictures	word	OFF	off	BOX ART IS HIDDEN
+pictures	word	VIDEO	video	SHOWS ART, THEN A SHORT VIDEO
 menu-sound	word	OFF		MENU SOUNDS ARE OFF
 menu-sound	word	CLICKS	clicks	PLAYS A CLICK WHEN YOU PRESS A BUTTON
 menu-sound	word	MUSIC	music	PLAYS BIRD/MUSIC OR THE BUILT-IN TUNE
@@ -177,8 +180,6 @@ read-ahead	word	OFF		GAMES LOAD WHEN YOU PRESS A
 read-ahead	word	ON	on	GAMES LOAD FASTER, BUT USE MORE BATTERY
 ds-3d	word	DS SIZE		3D AT THE DS'S ORIGINAL RESOLUTION
 ds-3d	word	SHARPER	sharper	SHARPER 3D, BUT SOME GAMES MAY STUTTER
-game-clips	word	OFF		SHOWS PICTURES ONLY
-game-clips	word	ON	on	PLAYS A SHORT VIDEO NEXT TO THE LIST
 button-layout	word	NINTENDO		THE RIGHT BUTTON CONFIRMS
 button-layout	word	XBOX	xbox	THE BOTTOM BUTTON CONFIRMS
 button-layout	word	PLAYSTATION	playstation	THE BOTTOM BUTTON CONFIRMS

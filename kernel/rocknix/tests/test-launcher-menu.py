@@ -38,7 +38,7 @@ assert "tools.clock" in ids and "tools.web" not in ids
 # The store itself is a fixed row that opens by address, like an installed app.
 store = text.replace("applications.store\tAPP STORE\tlater", "applications.store\tAPP STORE\topen\tapp:store")
 nodes = {n.id: n for n in menu.live(*menu.parse(store)[:2])}
-assert nodes["manage.software.applications.store"].app == "app:store"
+assert nodes["manage.applications.store"].app == "app:store"
 assert "ACTION_OPEN_APP" in menu.header(list(nodes.values()), settings, words, {}).split("APP STORE", 1)[1].split("\n")[0]
 
 

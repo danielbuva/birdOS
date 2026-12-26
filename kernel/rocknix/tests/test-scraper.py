@@ -15,6 +15,7 @@ import signal
 import ssl
 import struct
 import subprocess
+from host_wait import process_communicate
 import sys
 import tempfile
 import threading
@@ -527,7 +528,7 @@ class Scraper(unittest.TestCase):
         self.clip_run(env)
         self.assertEqual(self.filmed(), [])
         self.assertFalse((self.files / "clips").exists())
-        (self.state / "game-clips").write_text("on\n")
+        (self.state / "pictures").write_text("video\n")
         self.clip_run(env, ["Chrono Trigger (USA).sfc"])
         data = self.clip("Chrono Trigger (USA).sfc").read_bytes()
         self.assertEqual(data[:8], b"BIRDCLP1")
@@ -554,7 +555,7 @@ class Scraper(unittest.TestCase):
         videos.mkdir(parents=True)
         subprocess.run([ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=30:duration=2",
                         "-pix_fmt", "yuv420p", videos / "Contra.mp4"], check=True)
-        (self.state / "game-clips").write_text("on\n")
+        (self.state / "pictures").write_text("video\n")
         self.clip_run({"BIRD_PLAYER": mpv}, ["Contra.sfc"])
         data = self.clip("Contra.sfc").read_bytes()
         width, height, fps, frames = struct.unpack_from("<HHHH", data, 8)
@@ -968,7 +969,7 @@ class Scraper(unittest.TestCase):
             app = self.start()
             time.sleep(pause)
             app.process.kill()
-            app.process.communicate()
+            process_communicate(app.process, "killed scraper fixture output")
             app.end()
             self.check_all()
         self.server.delay = 0

@@ -323,7 +323,7 @@
       return dot;
     }));
   }
-  // A new tile goes just before Manage, as on the handheld.
+  // A new tile goes just before Settings, as on the handheld.
   function shown(id, on) {
     const tiles = B.S.tiles.filter(t => t !== id), at = tiles.indexOf("manage");
     if (on) tiles.splice(at < 0 ? tiles.length : at, 0, id);

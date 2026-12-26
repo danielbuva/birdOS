@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /* Several people on one handheld (docs/PLAYERS.md).
  *
- *   bird-players          Manage > Players
+ *   bird-players          Settings > Profiles
  *   bird-players enter    puts the chosen player's folders in place
  *
  * The first person's files are where they always were, and nothing here moves

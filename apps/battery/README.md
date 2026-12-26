@@ -1,7 +1,7 @@
 # Battery history
 
 What is left, the last day as a graph, and how long a full charge lasts in each game.
-**Manage > Hardware > Battery > History** once the app is added.
+**Settings > Power & sleep > History** once the app is added.
 
 State: tested on a computer. In no build, on no unit. It needs the base change that writes the battery journal, which is
 on main after build 19.

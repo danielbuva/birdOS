@@ -243,15 +243,15 @@ static void menu_rows(const struct menu_host *m)
             snprintf(slot, sizeof(slot), "%d", number);
         if (exists) {
             menu_age(note, sizeof(note), "SAVED", st.st_mtime);
-            menu_age(old, sizeof(old), "REPLACES THE ONE SAVED", st.st_mtime);
+            menu_age(old, sizeof(old), "REPLACES THE CURRENT SAVE", st.st_mtime);
         }
         menu_row(m, "save", "SAVE STATE", fresh ? "NEW" : slot, fresh ? "k" : "k<",
-                 fresh ? "YOUR OLDER SAVES STAY" : exists ? old : "THIS SLOT IS EMPTY");
+                 fresh ? "OLDER SAVES ARE KEPT" : exists ? old : "THIS SLOT IS EMPTY");
         menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x", exists ? note : "NOTHING SAVED HERE");
         if (undo_load.data)
             menu_row(m, "unload", "UNDO LOAD", "", "k", "BACK TO WHERE YOU WERE BEFORE LOADING");
         if (undo_save.fd >= 0)
-            menu_row(m, "unsave", "UNDO SAVE", "", "k", "BRINGS BACK THE STATE THAT WAS REPLACED");
+            menu_row(m, "unsave", "UNDO SAVE", "", "k", "RESTORES THE PREVIOUS SAVE STATE");
     }
     menu_row(m, "stats", "SHOW STATS", bird_stats_names[bird_stats_level(play.args[4])], "<",
              "FPS AND SYSTEM INFO ON SCREEN");
