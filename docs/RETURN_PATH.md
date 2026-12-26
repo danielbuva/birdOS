@@ -426,9 +426,9 @@ our start script removed the helper first, so it never came through in 13 exits 
 
 ## The menu first
 
-A port that saves for two seconds needs those two seconds, but the person doesn't. **Off:** only a card with the file `Bird/dev/menu-first` has it, for ports, PSP games
-and everything in RetroArch. [Tried on C](#the-menu-first-on-c) with ports and PSP games, not yet with RetroArch. The game's owner looks for that file before the
-game starts, and makes `/run/bird/menu-first`. "Port" stands for all of them from here on.
+A port that saves for two seconds needs those two seconds, but the person doesn't. On for PSP games from build 24, [tried on C](#the-menu-first-on-c). Ports, and everything
+that runs in RetroArch, do the same only on a card with the file `Bird/dev/menu-first`: ports still owe three tries on C, RetroArch most of them. A file `Bird/dev/menu-waits`
+turns it off for PSP games. The game's owner looks for these before the game starts, and makes `/run/bird/menu-first`. "Port" stands for all of them from here on.
 
 **Which games.** Leaving a PSP game takes 236 ms on C (build 22, ten exits each, medians), Dreamcast 268, N64 222, CPS-3 117, PlayStation 106, SNES 79, Game Boy 76, DS 67.
 Most of it is the emulator packing the position and letting go of the display. A PSP game and RetroArch leave their position in memory before they end, and
@@ -528,7 +528,7 @@ game had ended a quarter of a second before the restart began, so the waiting it
 **Measured on C** (build 21, by hand, four times with two real ports): the menu's picture was on the panel 12.1 to 18.7 ms after the port lost the display, with
 no picture between the two, and the ports lived on and could take the display back. Not measured: from the buttons to a usable menu.
 
-`test-menu-first.py` runs the real owner and the real exit program through its twenty cases, four with a PSP game that leaves a position and three with a stand-in for RetroArch and the kernel's display, `test-shutdown-open-game.py` restarts and switches off
+`test-menu-first.py` runs the real owner and the real exit program through its twenty-one cases, five with a PSP game that leaves a position and three with a stand-in for RetroArch and the kernel's display, `test-shutdown-open-game.py` restarts and switches off
 behind a closing port, `test-bird-gain.py` mutes with a real sound server, and `test-bird-kiosk.sh` asks the real compositor. What only a unit can show:
 the real panel, a real controller file, how the menu feels beside a port that saves, and memory with both open.
 
