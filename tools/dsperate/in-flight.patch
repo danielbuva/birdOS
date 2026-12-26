@@ -1,0 +1,188 @@
+diff --git a/src/core/gpu/gpu.cpp b/src/core/gpu/gpu.cpp
+index 73051c6e..012a8d04 100644
+--- a/src/core/gpu/gpu.cpp
++++ b/src/core/gpu/gpu.cpp
+@@ -213,6 +213,9 @@ void Gpu::set_powcnt(u16 value) {
+ 
+ // ---- slow-path stores and the VRAM trap ---------------------------------------
+ 
++// The banks behind a view. The sprites' extended palettes are smaller than one block and still have a bank.
++static u32 banks_of(const VramView& v) { u32 m = 0; for (u32 b = 0; b < std::max(v.blocks(), 1u); ++b) m |= v.mask[b]; return m; }
++
+ // Guest bytes change now, engine copy via the journal. A store of the value already there is not journaled.
+ void Gpu::palette_store(Cpu cpu, u32 addr, u32 width, u32 value) {
+   const u32 off = addr & 0x7FF, n = width / 8;
+@@ -291,6 +294,14 @@ void Gpu::vram_store_trap(Cpu cpu, u32 addr) {
+   fall_back_per_line(mask);
+ }
+ 
++// The banks the lines in flight read, by the map they were handed with.
++u32 Gpu::banks_in_flight() const {
++  u32 m = 0;
++  if (inflight_[0]) { const VramMap& v = job_map_[0]; m |= banks_of(v.abg) | banks_of(v.aobj) | banks_of(v.abg_extpal) | banks_of(v.aobj_extpal); }
++  if (inflight_[1]) { const VramMap& v = job_map_[b_deferred_ ? 1 : 0]; m |= banks_of(v.bbg) | banks_of(v.bobj) | banks_of(v.bbg_extpal) | banks_of(v.bobj_extpal); }
++  return m;
++}
++
+ bool Gpu::vram_remap_begin(u32 moved_2d, const VramMap* next) {
+   // A late capture's bank on its way to the texture units or the ARM7 (Etrian Odyssey draws its captured
+   // screen as a texture): nothing there waits for late_fill, so the lines are written with their own 3D now.
+@@ -326,7 +337,17 @@ bool Gpu::vram_remap_begin_core(u32 moved_2d, const VramMap* next) {
+     const bool lcdc_read = ((engine[0].dispcnt() >> 16) & 3) == 2 || capture_on_ || capture_render_;
+     moved_2d = (moved_2d & 3) | (lcdc_read ? 1u : 0u);
+   }
+-  if (!moved_2d) { prof::add(prof::C_VRAM_REMAP_2D_STILL, 1); return trap_armed_; }
++  if (!moved_2d) {
++    prof::add(prof::C_VRAM_REMAP_2D_STILL, 1);
++    // A bank that left the engines' views in an earlier step (switched off, or to the texture units) and comes to
++    // where a CPU can write it now: the lines in flight still read it.
++    if (next && lines_in_flight()) {
++      const VramMap& cur = nds_.bus.vram_map();
++      const u32 shown = (trap_lcdc_ ? 0 : next->lcdc_mask & ~cur.lcdc_mask) | (banks_of(next->arm7) & ~banks_of(cur.arm7));
++      if (shown && (shown & banks_in_flight())) join_worker(JoinSite::Remap);
++    }
++    return trap_armed_;
++  }
+   // A job in flight keeps rendering against its snapshot; the live map may
+   // change under it as long as the write trap still covers every bank it
+   // reads at the bank's new address: an engine window that is trapped, or
+@@ -336,8 +357,8 @@ bool Gpu::vram_remap_begin_core(u32 moved_2d, const VramMap* next) {
+   static const bool snap_capjoin = std::getenv("DS_SNAP_CAPJOIN") != nullptr;             // debugging: join under a capture
+   if (!snap_off && next && lines_in_flight() && trap_armed_) {
+     const VramMap& cur = nds_.bus.vram_map();
+-    auto banks_of = [](const VramView& v) { u32 m = 0; for (u32 b = 0; b < v.blocks(); ++b) m |= v.mask[b]; return m; };
+     u32 old_banks = 0;
++    old_banks |= banks_in_flight();   // which may have left the map already
+     if (inflight_[0]) old_banks |= banks_of(cur.abg) | banks_of(cur.aobj) | banks_of(cur.abg_extpal) | banks_of(cur.aobj_extpal) | cur.lcdc_mask;
+     if (inflight_[1]) old_banks |= banks_of(cur.bbg) | banks_of(cur.bobj) | banks_of(cur.bbg_extpal) | banks_of(cur.bobj_extpal);
+     const u32 na = banks_of(next->abg) | banks_of(next->aobj) | banks_of(next->abg_extpal) | banks_of(next->aobj_extpal);
+@@ -440,7 +461,6 @@ void Gpu::take_snapshot(u32 engines) {
+     u32 total = 0; for (u32 sz : mem::Bus::VRAM_BANK_SIZES) total += sz;
+     snap_mem_.reset(new u8[total]);
+   }
+-  auto banks_of = [](const VramView& v) { u32 m = 0; const u32 n = v.blocks() ? v.blocks() : 1; for (u32 b = 0; b < n; ++b) m |= v.mask[b]; return m; };
+   u32 m = 0;
+   if (engines & 1) m |= banks_of(live.abg) | banks_of(live.aobj) | banks_of(live.abg_extpal) | banks_of(live.aobj_extpal);
+   if (engines & 2) m |= banks_of(live.bbg) | banks_of(live.bobj) | banks_of(live.bbg_extpal) | banks_of(live.bobj_extpal);
+@@ -670,9 +690,10 @@ void Gpu::patch_page() {
+     Page& d = pages_[page_[scr]];
+     const Page& f = pages_[front_[scr]];
+     const bool words = !d.split_fb[scr].empty();
+-    if (page_drawn_[scr][0] == ~u64{0} && page_drawn_[scr][1] == ~u64{0} && page_drawn_[scr][2] == ~u64{0}) continue;
++    const u64* const drawn = page_drawn_[0][scr];   // both engines' (settle_pages)
++    if (drawn[0] == ~u64{0} && drawn[1] == ~u64{0} && drawn[2] == ~u64{0}) continue;
+     for (u32 y = 0; y < SCREEN_H; ++y) {
+-      if (page_drawn_[scr][y >> 6] >> (y & 63) & 1) continue;
++      if (drawn[y >> 6] >> (y & 63) & 1) continue;
+       std::memcpy(d.fb[scr].data() + y * SCREEN_W, f.fb[scr].data() + y * SCREEN_W, SCREEN_W * sizeof(u32));
+       if (words) {
+         std::memcpy(d.split_fb[scr].data() + y * SCREEN_W, f.split_fb[scr].data() + y * SCREEN_W, SCREEN_W * sizeof(u32));
+@@ -686,9 +707,11 @@ void Gpu::patch_page() {
+ // Per screen, the readers' page from here: a screen that drew no line since its pages changed over keeps the
+ // page it had (it is still the whole picture); else its undrawn lines are filled in and its drawing page is it.
+ void Gpu::settle_pages() {
++  for (int scr = 0; scr < 2; ++scr)
++    for (u32 k = 0; k < 3; ++k) page_drawn_[0][scr][k] |= page_drawn_[1][scr][k];
+   for (int scr = 0; scr < 2; ++scr) {
+     if (front_[scr] == page_[scr]) continue;
+-    if (!(page_drawn_[scr][0] | page_drawn_[scr][1] | page_drawn_[scr][2])) page_[scr] = front_[scr];
++    if (!(page_drawn_[0][scr][0] | page_drawn_[0][scr][1] | page_drawn_[0][scr][2])) page_[scr] = front_[scr];
+   }
+   patch_page();
+   front_[0] = page_[0]; front_[1] = page_[1];
+@@ -699,7 +722,7 @@ void Gpu::hand_frame() {
+   settle_pages();
+   page_[0] ^= 1; page_[1] ^= 1;
+   static_assert(SCREEN_H == 192, "page_drawn_ holds 192 lines");
+-  for (auto& scr : page_drawn_) scr[0] = scr[1] = scr[2] = 0;
++  std::memset(page_drawn_, 0, sizeof page_drawn_);
+ }
+ 
+ // The frame ends here for the frontend (NDS::set_stop_at_vblank), not at line 0: the picture is finished and
+@@ -1253,7 +1276,7 @@ void Gpu::output_engine(int e, u32 line) {
+   const int screen = en.screen();
+   const bool scaled = scaling();
+   u32* dst = scaled ? line_out_[e].data() : wp(screen).fb[screen].data() + line * SCREEN_W;
+-  if (!scaled) page_drawn_[screen][line >> 6] |= u64{1} << (line & 63);
++  if (!scaled) page_drawn_[e][screen][line >> 6] |= u64{1} << (line & 63);
+   if (screens_on_) {
+     if (e == 0) {
+       const u32 mode = (en.dispcnt() >> 16) & 3;
+diff --git a/src/core/gpu/gpu.h b/src/core/gpu/gpu.h
+index 9a69ff36..b18cd868 100644
+--- a/src/core/gpu/gpu.h
++++ b/src/core/gpu/gpu.h
+@@ -196,6 +196,7 @@ public:
+   // lines are written again: a read of them comes through capture_read_hit, which does it).
+   void release_read_trap(bool force = false);   // whichever form the capture read trap is in
+   bool vram_remap_begin_core(u32 moved_2d, const VramMap* next);
++  u32  banks_in_flight() const;
+   void lcdc_read_hit(u32 addr) {
+     if (static_cast<int>((addr >> 17) & 7) == read_trap_bank_) { prof::add(prof::C_2D_A_JOIN_READS, 1); join_worker(JoinSite::Trap); }
+   }
+@@ -311,7 +312,8 @@ private:
+   // Per screen: the page its lines are drawn into, and the one its readers get between frames. A screen that
+   // draws no line in a frame (every line repeated) keeps showing the page it had, with nothing copied.
+   u32 page_[2] = {}, front_[2] = {};
+-  u64 page_drawn_[2][3] = {};           // per screen, a bit a line: drawn into pages_[page_] since it became the drawing page
++  u64 page_drawn_[2][2][3] = {};        // per engine and screen, a bit a line: drawn into pages_[page_] since it became the drawing page.
++                                        // Per engine as both may draw on one screen at once, each on its own thread (POWCNT changed within the frame).
+   Page& wp(int s) { return pages_[page_[s]]; }
+   Page& fp(int s) { return pages_[front_[s]]; }
+   const Page& fp(int s) const { return pages_[front_[s]]; }
+diff --git a/tests/gpu_test.cpp b/tests/gpu_test.cpp
+index c1323418..c4183e04 100644
+--- a/tests/gpu_test.cpp
++++ b/tests/gpu_test.cpp
+@@ -235,6 +235,42 @@ static void test_lazy_journal() {
+   CHECK_EQ(px(lazy, 161, 2), black);                                          // remap in HBlank 160
+ }
+ 
++// The sprites' extended palettes, written as games do: in the blank, through LCDC, with their bank back at once.
++// Engine A's lines may still be on the worker then, and must not see it.
++static void test_sprite_palette_in_flight(bool off_first) {   // off_first: the bank is switched off before it goes to LCDC
++  NDS n;
++  const auto w16 = [&](u32 a, u32 v) { n.bus.dma_write16(Cpu::ARM9, a, static_cast<u16>(v)); };
++  n.bus.write8(Cpu::ARM9, 0x04000241, 0x82);   // B: engine A's sprites
++  n.bus.write8(Cpu::ARM9, 0x04000245, 0x80);   // F: LCDC
++  w16(0x04000304, 0x8203);
++  for (u32 i = 0; i < 0x2000; i += 2) w16(0x06400000 + i, 0x0101);
++  for (u32 i = 0; i < 128; ++i) w16(0x07000000 + i * 8, 0x0200);   // off
++  for (u32 i = 0; i < 4; ++i) { w16(0x07000000 + i * 8, 128 | 1 << 13); w16(0x07000002 + i * 8, i * 64 | 3 << 14); w16(0x07000004 + i * 8, 0); }
++  n.bus.dma_write32(Cpu::ARM9, 0x04000000, 0x80011010);
++  n.gpu.begin_frame(); n.gpu.on_hblank();
++  u32 pal = 0, last = 0, wrong = 0;
++  for (u32 f = 0; f < 60; ++f) {
++    for (u32 k = 1; k <= 263; ++k) {
++      const u32 line = k % 263;
++      n.gpu.on_scanline_start();
++      if (line == 200) {
++        last = pal; pal = f * 397 % 0x7FFF + 1;
++        if (off_first) n.bus.write8(Cpu::ARM9, 0x04000245, 0);
++        n.bus.write8(Cpu::ARM9, 0x04000245, 0x80);
++        w16(0x06890002, pal);
++        n.bus.write8(Cpu::ARM9, 0x04000245, 0x85);
++      }
++      n.gpu.on_hblank();
++    }
++    if (f < 2) continue;
++    const u32* fb = n.gpu.framebuffer(0);
++    const u32 want = fb[130 * 256 + 5];
++    for (u32 i = 128 * 256; i < 192 * 256; ++i) if (fb[i] != want) { ++wrong; break; }
++    CHECK(((want >> 19) & 31) == (last & 31) || ((want >> 3) & 31) == (last & 31));
++  }
++  CHECK_EQ(wrong, 0u);
++}
++
+ // The LCD grid on the scanline-scaled path at the RG DS's 2.5x (256x192 ->
+ // 640x480): every DS pixel's run is 2 or 3 wide/tall; the 3-runs (the ones
+ // the fractional part widened) have their first column/row dimmed by the
+@@ -538,6 +574,8 @@ int main() {
+   test_text_bg_and_backdrop();
+   test_sprites_and_window();
+   test_register_access();
++  test_sprite_palette_in_flight(false);
++  test_sprite_palette_in_flight(true);
+   test_lazy_journal();
+   test_lazy_journal_overflow();
+   test_lcd_grid();
