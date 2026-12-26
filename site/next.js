@@ -714,9 +714,9 @@
     ],
     fresh: [
       [2, "download", "Get birdOS Installer", ["On your computer, download it and open it. Keep your code at hand."], "installer"],
-      [2, "reader", "Put a new card in your computer", ["8 GB or more, in a card reader. Everything on it will be erased."]],
+      [2, "reader", "Put a new card in your computer", ["8 GB or more, in a card reader. It will be written over."]],
       [3, "code", "Enter your code", ["The installer gets your birdOS ready by itself."], "code"],
-      [3, "write", "Press Install", ["Type your computer's password when it asks. It writes birdOS, checks the card and ejects it."]],
+      [3, "write", "Press Install", ["Type your computer's password when it asks. It writes birdOS, checks the card and ejects it.", "If the card has something on it, the installer saves that to a file first. If it has games, it asks: choose Start fresh."]],
       [4, "back", "Put the card in your handheld", ["With the handheld off, put it in slot TF1. Keep your old card somewhere safe."]],
       [4, "on", "Turn it on", ["When you see the menu, it is ready."], "look"],
       [4, "games", "Add your games", ["Choose Quit, then Shutdown. Put the card in your computer and copy each game into its system's folder under ROMS, on the BIRD-DATA drive. Leave the drive called BIRD alone.", "Eject, put the card back and turn it on."], "games"]
