@@ -966,8 +966,12 @@ static bool folder_save(int count)
 {
     static char old[16384], text[24576];
     size_t length = 0;
-    if (app_load(FOLDER_CHOICES, old, sizeof(old)) < 0)
+    errno = 0;
+    if (app_load(FOLDER_CHOICES, old, sizeof(old)) < 0) {
+        if (errno != ENOENT)
+            return false; /* choices that can't be read are not written over */
         old[0] = 0;
+    }
     for (char *next = old, *line; (line = strsep(&next, "\n"));) {
         size_t name = strcspn(line, "\t");
         bool listed = !line[name];
@@ -984,6 +988,13 @@ static bool folder_save(int count)
         return false;
     bool ok = write(fd, text, length) == (ssize_t)length && !fsync(fd);
     ok = !close(fd) && ok && !rename(FOLDER_CHOICES ".new", FOLDER_CHOICES);
+    /* The new name reaches the card only with its folder. */
+    if (ok && (fd = open(FOLDER_DATA "state", O_RDONLY | O_DIRECTORY | O_CLOEXEC)) >= 0) {
+        ok = !fsync(fd);
+        close(fd);
+    } else {
+        ok = false;
+    }
     if (ok && (fd = open(FOLDER_CHANGED, O_WRONLY | O_CREAT | O_CLOEXEC, 0644)) >= 0)
         close(fd);
     return ok;

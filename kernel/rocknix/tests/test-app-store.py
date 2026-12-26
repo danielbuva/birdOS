@@ -529,6 +529,15 @@ class Store(unittest.TestCase):
         self.assertEqual(self.app.end(), 0)
         # A line for a folder that is not listed now is kept.
         self.assertEqual(choices.read_text(), "gone\tMD\nFavs\tSNES\nmystery\t-\n")
+        # Choices that are there and can't be read are not written over.
+        choices.write_bytes(b"gone\tMD\0\n")
+        self.screen(word="folders")
+        self.app.press("a")
+        self.app.press("a")
+        self.look("folder-not-saved")
+        self.app.press("b")
+        self.assertEqual(self.app.end(), 0)
+        self.assertEqual(choices.read_bytes(), b"gone\tMD\0\n")
 
     def test_screen_add_open_remove(self):
         self.release(self.two, self.photos)
