@@ -405,8 +405,9 @@ if [ "${1:-}" = --stock-pak ]; then
 	BOR_LINK=$BOR_DIR/$BOR_LEAF
 	bor_cleanup() {
 		if [ "${BOR_MAPPER:-}" = started ]; then
-			kill %1 2>/dev/null || :
-			wait || :
+			# Asked to end it would sleep for a second first.
+			kill -KILL %1 2>/dev/null || :
+			wait 2>/dev/null || :
 		fi
 		rm -f -- "$BOR_LINK"
 		rmdir "$BOR_DIR"

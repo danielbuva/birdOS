@@ -1,5 +1,7 @@
 # RG34XX-SP provisioning and recovery
 
+How a new card is set up for a handheld, and how to get a card working again.
+
 The old development card grew from a vendor installation. Keep its
 partition map and recovery inputs. Never use its STORAGE or a dump of
 its bootloader as a template. The trial builder takes a target capacity

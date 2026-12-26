@@ -7,7 +7,6 @@
 300 R
 900 p 04-shelves
 300 R
-300 R
 900 p 05-art-shelf
 600 a
 1200 p 06-held
@@ -24,6 +23,11 @@
 300 b
 600 b
 900 p 11-shop
+300 R
+300 R
+300 R
+300 R
+300 R
 300 R
 900 p 12-recent
 300 R

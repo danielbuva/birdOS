@@ -1,5 +1,8 @@
 # From A on a game to its first picture
 
+What happens between pressing A on a game and seeing its first picture, how long each part takes, and what could be
+faster.
+
 ## Checked against the recordings (2026-12-24)
 
 - **Game Boy holds.** In the first `f-pre` start and all five of `f-gb-warmcold` the save claim comes 133 to 137 ms

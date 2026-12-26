@@ -62,6 +62,7 @@ the single fixes first.
   itself, also in 26.3.3. In `mesa_counted` with wider loads for the
   look through the indices, [MESA_COUNTED](MESA_COUNTED.md#what-the-switch-does), item 5. Found while reading the
   malisx2 driver (MIT, ARMSX2), 2026-12-26.
+- **Eight drawing faults of our Mesa** (four repaired later upstream, one after upstream, three ours; off): [MESA_REPAIRS](MESA_REPAIRS.md).
 - **A varying load on the G31 that overwrites its own sample index** (malisx2, MIT): left out for OpenGL ES. It
   touches only shaders that ask for one sample's value, which none of our programs does, and it changes the function that
   hands out registers, so its counts would be lost. Take it with the next counts. The Vulkan driver has its own repair.
@@ -119,6 +120,10 @@ The others have no gain worth a change. mGBA is newer here than in ROCKNIX.
 
 ## Leave
 
+- **Panfrost in Linux gathers a job's dependencies after arming it**, though from then on nothing may fail (`panfrost_job_push`,
+  the same in Linux's development branch on 2026-12-26; read by Codex). It takes a refused allocation of a few bytes, and then our kernel's
+  `drm_sched_job_cleanup` frees the armed job, whose signal nobody has been told of. The program gets the same error either way.
+  Nothing to gain.
 - **RetroArch's head.** Thousands of changes since our pin and dozens a day this
   week. Take single fixes when a fault here names one.
 - **A whole newer Mesa.** [Decided](MESA.md).

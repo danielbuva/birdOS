@@ -13,6 +13,14 @@ trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/pipit/build.sh" "$TMP/theme"
 grep -q pipit "$TMP/theme/early/menu"
 sh "$ROOT/tools/look/build.sh" pipit "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
+# The view it opens on is kept in the program: it must be what is drawn today.
+if command -v qemu-aarch64 >/dev/null; then
+	"$ROOT/tools/pipit/door.sh" "$TMP/door.h" 2>"$TMP/door.log" || { cat "$TMP/door.log"; echo "pipit: door.sh failed"; exit 1; }
+	cmp -s "$TMP/door.h" "$ROOT/launcher/pipit/door.generated.h" ||
+		{ echo "pipit: the kept first view is old, run tools/pipit/door.sh"; exit 1; }
+else
+	echo "skip - no qemu-aarch64, the kept first view was not checked"
+fi
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 timeout 300 python3 -B "$ROOT/tools/look/demo.py" pipit "$TMP/out" >"$TMP/log" 2>&1
 grep -q 'frame .* 14-manage-page' "$TMP/log" || { tail -20 "$TMP/log"; echo "pipit: the tour did not finish"; exit 1; }

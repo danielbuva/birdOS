@@ -1,5 +1,7 @@
 # Late Bluetooth LE gamepad after pairing
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Analysis / experimental guest.** No installed image or Bluetooth default
 changes. The [handheld observation](BLUETOOTH.md#low-energy-controllers) is
 owner evidence: the 8BitDo Ultimate 2 Wireless can be bonded while there is
