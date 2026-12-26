@@ -323,6 +323,8 @@ static const char *lo_value(u32 item, const char **name, int *changes) {
 
 /* ---- the header and the footer ---- */
 
+BAR_PUT(lorikeet_mark_put, { if (x >= lo_x0 && x < lo_x1 && y >= lo_y0 && y < lo_y1) lo_canvas[y * LO_W + x] = lo_mix(lo_canvas[y * LO_W + x], colour, share); })
+
 static void lo_header(u32 colour) {
     u32 ink = lo_ink_on(colour), count = current_count(), length = 0U;
     const char *title, *note = selected_note();
@@ -350,19 +352,20 @@ static void lo_header(u32 colour) {
         at[length++] = '/';
         length = append_number(at, length, count);
     }
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         charge_length = append_number(charge, 0U, (u32)battery_percent);
         charge[charge_length++] = '%';
         if (charging_state == 1) charge[charge_length++] = '+';
     }
     charge[charge_length] = 0, at[length] = 0;
-    key = lo_hash_text(lo_hash_text(lo_hash_text(lo_hash_text(colour + 1U, title), note), at), charge);
+    key = lo_hash_text(lo_hash_text(lo_hash_text(lo_hash_text(colour + 1U, title), note), at), charge) ^ menu_marks << 24;
     if (key == lo_head_key) return;
     lo_head_key = key;
     lo_clip(0, 0, LO_W, LO_HEAD);
     lo_fill(0, 0, LO_W, LO_HEAD, colour);
     end -= lo_width(LO_ROW, charge, charge_length);
     (void)lo_put(LO_ROW, end, 18, charge, charge_length, ink);
+    end = draw_bar_smooth(lorikeet_mark_put, end - 8, 15, ink, BAR_BOLD);
     if (length) {
         end -= lo_width(LO_ROW, at, length) + 22;
         (void)lo_put(LO_ROW, end, 18, at, length, ink);

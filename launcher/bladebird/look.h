@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* bladebird as a look (launcher/bird-look.h). */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "bladebird"
 #define LOOK_CODE "bladebird/bladebird.h"
 #define LOOK_OWNS_LEFT_RIGHT 1

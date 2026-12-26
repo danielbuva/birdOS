@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Swift as a look (launcher/bird-look.h). */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "swift"
 #define LOOK_CODE "swift/swift.h"
 #define LOOK_PANEL_DRAWS 1

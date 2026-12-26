@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Courser as a look (launcher/bird-look.h). On Home the D-pad walks the map's
  * stations (look_move); on a line, Left and Right change line (look_press). */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "courser"
 #define LOOK_CODE "courser/courser.h"
 #define LOOK_HOME_CAP 9U /* more are a page on */

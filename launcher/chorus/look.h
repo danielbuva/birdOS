@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Dawn Chorus as a look (launcher/bird-look.h). */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "chorus"
 #define LOOK_CODE "chorus/chorus.h"
 #define LOOK_OWNS_LEFT_RIGHT 1

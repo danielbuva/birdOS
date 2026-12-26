@@ -164,6 +164,10 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         fake_inotify_add_calls++;
         return fake_inotify_add_result;
     }
+    /* The top bar's own looks at the card and at Bluetooth: none of them there,
+     * and none counted among the opens that a test scripts. */
+    if (number == 56 && (strstr((const char *)a1, "bar-") || strstr((const char *)a1, "bluetooth") || strstr((const char *)a1, "operstate")))
+        return -2;
     if (number == 56) {
         long result = fake_open_result;
         if (fake_open_path_count < FAKE_OPEN_SCRIPT_MAX) {
@@ -4944,7 +4948,9 @@ static menu_mask hidden_by(const char *choices) {
     fake_open_script[3] = own_drastic;
     fake_open_script_count = 4U;
     read_card_menu();
-    return menu_hidden & ~(menu_mask)1;
+    /* The plain menu has no clock, so its row is always left out. */
+    return menu_hidden & ~(menu_mask)1 &
+           ~HIDDEN_BIT(MENU_NODE_MANAGE_APPEARANCE_TOPBAR_CLOCK);
 }
 
 static int run_card_menu_tests(void) {
@@ -5031,7 +5037,8 @@ static int run_card_menu_tests(void) {
     fake_payload = (const char *)&resume;
     fake_payload_bytes = sizeof(resume);
     ok &= check(load_ui_resume() == 1 &&
-                    (menu_hidden & ~(menu_mask)1) == ROW(MANAGE_NETWORK_BLUETOOTH) &&
+                    (menu_hidden & ~(menu_mask)1) ==
+                        (ROW(MANAGE_NETWORK_BLUETOOTH) | ROW(MANAGE_APPEARANCE_TOPBAR_CLOCK)) &&
                     on_node(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI),
                 "returning to the menu lost its page or its hidden rows");
 

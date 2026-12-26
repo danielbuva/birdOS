@@ -177,6 +177,8 @@ static bool join_wifi(void)
 {
     if (wifi.pid > 0 && wifi.ready)
         return true;
+    if (wifi.pid <= 0)
+        wifi_ask_on(TITLE);
     kit_page(TITLE);
     kit_text_center(220, 3, KIT_TEXT, "Joining Wi-Fi");
     kit_help("B CANCEL");

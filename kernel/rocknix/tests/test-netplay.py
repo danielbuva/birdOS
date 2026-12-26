@@ -59,7 +59,8 @@ def link_script(at):
            "BIRD_SAVES_RUN": str(at/"claims"),
            "BIRD_PSP_CONFIG": str(at/"ppsspp.ini"), "BIRD_LINK_GRACE": "0",
            "BIRD_LINKD_PROGRAM": str(at/"btlink"), "BIRD_BLUETOOTH_PROGRAM": str(at/"bluetooth"),
-           "BIRD_SYS_CLASS_BLUETOOTH": str(at/"bt"), "BIRD_LINK_BT_MARK": str(at/"bt-mark")}
+           "BIRD_SYS_CLASS_BLUETOOTH": str(at/"bt"), "BIRD_LINK_BT_MARK": str(at/"bt-mark"),
+           "BIRD_SETTINGS": str(at/"settings")}
 
     def link(*words):
         calls.write_text("")
@@ -188,6 +189,12 @@ def link_script(at):
     (at/"bt/hci0").mkdir(parents=True, exist_ok=True)
     check("bluetooth on" not in link("bt-host", "4821")[1] and "bluetooth off" not in link("stop")[1],
           "a Bluetooth that was on must stay on")
+    # Left on, but its adapter is not there yet.
+    (at/"bt/hci0").rmdir()
+    (at/"settings").write_text("controllers.bluetooth.enabled=1\n")
+    check("bluetooth on" in link("bt-host", "4821")[1] and not (at/"bt-mark").exists()
+          and "bluetooth off" not in link("stop")[1], "a Bluetooth that was left on was switched off")
+    (at/"settings").unlink()
     (at/"bt-mark").write_text("")
     check("bluetooth off" in link("tidy")[1], "a cut-off session left Bluetooth on")
 

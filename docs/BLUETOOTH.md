@@ -96,6 +96,9 @@ anywhere; the guest's `check` still covers the commands it calls.
   drives the chip's enable (PG19): the SoC resets it undriven with no pull, and
   no source shows a pull on the board. So `start`, finding Bluetooth off, drives
   it low. That is one request from the background one-shot, off the boot path.
+- `on`, `off` and `start` wait for each other (a lock in `/run/bird`). Before, an `off` during the start-up's `start`
+  could leave Bluetooth running while the switch said off. After a power cut in a Bluetooth game both run at every start.
+  Repaired 2026-12-26, tested on a computer.
 - `off` also unloads `hci_uart`. Stopping `bluetoothd` leaves `hci0` listed and
   the chip enabled; unloading removes the adapter, and the driver's close takes
   the enable (PG19) low, which disables the chip's Bluetooth half. Wi-Fi has its

@@ -50,7 +50,11 @@ manage.appearance	APPEARANCE	page
 manage.appearance.themes	THEMES	apps
 manage.appearance.home	HOME	setting	home-style
 manage.appearance.tiles	HOME TILES	open	home-tiles
-manage.appearance.topbar	TOP BAR	later
+manage.appearance.topbar	TOP BAR	page
+manage.appearance.topbar.battery	BATTERY	setting	bar-battery
+manage.appearance.topbar.wifi	WI-FI	setting	bar-wifi
+manage.appearance.topbar.bluetooth	BLUETOOTH	setting	bar-bluetooth
+manage.appearance.topbar.clock	CLOCK	setting	bar-clock
 manage.appearance.picture	MENU BACKGROUND	open	start-picture
 manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
 manage.appearance.saver	SCREENSAVER	setting	screensaver
@@ -179,6 +183,16 @@ menu-sound	word	OFF		MENU SOUNDS ARE OFF
 menu-sound	word	CLICKS	clicks	PLAYS A CLICK WHEN YOU PRESS A BUTTON
 menu-sound	word	MUSIC	music	PLAYS BIRD/MUSIC OR THE BUILT-IN TUNE
 menu-sound	word	BOTH	both	PLAYS CLICKS AND MUSIC
+bar-battery	word	BOTH		BATTERY ICON AND PERCENTAGE
+bar-battery	word	PERCENT	percent	BATTERY PERCENTAGE
+bar-battery	word	ICON	icon	BATTERY ICON
+bar-battery	word	HIDDEN	off	HIDDEN UNTIL THE BATTERY IS LOW
+bar-wifi	word	SHOWN		SHOWS A MARK WHEN WI-FI IS CONNECTED
+bar-wifi	word	HIDDEN	off	NO WI-FI MARK IN THE TOP BAR
+bar-bluetooth	word	SHOWN		SHOWS A MARK WHEN BLUETOOTH IS ON
+bar-bluetooth	word	HIDDEN	off	NO BLUETOOTH MARK IN THE TOP BAR
+bar-clock	word	SHOWN		SHOWS THE TIME IN THE TOP BAR
+bar-clock	word	HIDDEN	off	NO CLOCK IN THE TOP BAR
 haptics	word	OFF		MENU VIBRATION IS OFF
 haptics	word	LIGHT	light	LIGHT VIBRATION WHEN YOU MOVE
 haptics	word	MEDIUM	medium	MEDIUM VIBRATION WHEN YOU MOVE

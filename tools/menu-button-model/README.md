@@ -28,7 +28,7 @@ say which is which.
   900 of 900 runs of 30 presses agree, seeds 1 to 3.
 - A lid or Power event while Menu is down is not in this model. That order was a
   fault: [Can sleep and power conflict?](../power-model/README.md) will have the repair.
-- With no other game to go to, a second tap is an ordinary tap: before the menu
+- With no other game to go to and no music to close, a second tap is an ordinary tap: before the menu
   is up it is left out, once the menu is up it closes it.
 
 ## Run it

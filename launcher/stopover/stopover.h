@@ -333,12 +333,14 @@ static int sp_hint(int x, const char *button, const char *word) {
 
 /* Under the header: where we are, the page, the battery. At the foot: what the
  * buttons do, and what is queued or worth knowing. */
+BAR_PUT(stopover_mark_put, { if (x >= 0 && x < SP_W && y >= 0 && y < SP_H) sp_back[y * SP_W + x] = sp_mix(sp_back[y * SP_W + x], colour, share); })
+
 static void sp_print(void) {
     char text[160];
     u32 length = 0U, count = current_count();
     int x = SP_W - SP_LEFT, end;
     sp_band(48, SP_BODY_Y - 1);
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
@@ -346,6 +348,8 @@ static void sp_print(void) {
         (void)sp_small(x, SP_LABEL_Y, text, charging_state == 1 ? 0x8ee08eU : 0x98948aU, 80);
         x -= 18;
     }
+    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH))
+        x = draw_bar_smooth(stopover_mark_put, x + 8, SP_LABEL_Y - 9, 0x98948aU, BAR_REGULAR) - 14;
     if (count > SP_PAGE && view != VIEW_ADD && view != VIEW_SEARCH && view != VIEW_CHOICES) {
         length = append_number(text, 0U, selection / SP_PAGE + 1U);
         text[length++] = '/';
@@ -503,7 +507,7 @@ static void sp_clock(void) {
     text[1] = (char)('0' + hour % 10U), text[2] = ':';
     text[3] = (char)('0' + minute / 10U), text[4] = (char)('0' + minute % 10U);
     text[5] = 0;
-    sp_write_right(SP_END, 0U, text, 5U, SP_HEAD);
+    if (bar_clock()) sp_write_right(SP_END, 0U, text, 5U, SP_HEAD);
 }
 
 static void sp_fill(void) {

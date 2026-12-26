@@ -655,7 +655,7 @@ mark_held() {
 
 # A background job still uses the radio. "stop job" takes its state away.
 job_runs() {
-	[ -e "${HELD%/*}/state" ] && ! flock -n "${HELD%/*}/keeper" true
+	[ -e "${HELD%/*}/state" ] && ! flock -n "${HELD%/*}/watch" true
 }
 
 # Turned off by hand. Then leaving the page does not switch Wi-Fi back on.
@@ -968,6 +968,15 @@ case "${1:-}" in
 			exit 69
 		fi
 		mark_held
+		# A job's keeper takes the radio down itself. One that is killed can't.
+		# Without its pipe on fd 3, and in a session of its own, so that ending the
+		# keeper's programs leaves this one.
+		if [ "${BIRD_NETWORK_FOR:-}" = keeper ]; then
+			(
+				[ -z "$TURN" ] || exec {TURN}>&-
+				exec setsid "$BASH" "$0" keeper-watch
+			) </dev/null >/dev/null 2>&1 3>&- &
+		fi
 		# Wi-Fi left on and connected: nothing to start, nobody waits.
 		if [ "$START_MODE" = start ] && [ -e "$FLAG" ] && wifi_connected; then
 			printf 'Bird network request readiness=ready mode=start already=connected uptime='
@@ -1318,6 +1327,22 @@ case "${1:-}" in
 		wifi_unwant || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
 		exec "$BASH" "$0" stop force
 		;;
+	keeper-watch)
+		# Sleeps until the keeper lets its watch lock go, however it ended. A
+		# keeper that ended well has taken everything down by then. Never the
+		# "keeper" lock: held even briefly, no new keeper would be started.
+		mkdir -p -m 700 "${HELD%/*}" && flock "${HELD%/*}/watch" true || exit 1
+		"$USLEEP_PROGRAM" 2000000
+		# Another keeper has its own watcher.
+		flock -n "${HELD%/*}/watch" true && [ -e "$FLAG" ] || exit 0
+		printf '%s\n' 'Bird network step=keeper-gone'
+		exec "$BASH" "$0" stop job
+		;;
+	want)
+		# The switch alone, for an app's "Turn on": the app brings Wi-Fi up.
+		wifi_want
+		exit $?
+		;;
 	on)
 		wifi_want || exit 1
 		wifi_start
@@ -1362,7 +1387,7 @@ case "${1:-}" in
 		exit $?
 		;;
 	*)
-		printf 'usage: %s {start|start-interactive|stop [force|page|job]|on|off|wifi-connect SSID_HEX|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-saved|wifi-forget SSID_HEX|chip}\n' "$0" >&2
+		printf 'usage: %s {start|start-interactive|stop [force|page|job]|on|want|off|wifi-connect SSID_HEX|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-saved|wifi-forget SSID_HEX|chip}\n' "$0" >&2
 		exit 2
 		;;
 esac

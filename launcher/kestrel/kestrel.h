@@ -58,7 +58,7 @@
 #define KES_ROW_H 34
 #define KES_SIDE_W 214
 
-enum { KES_BOX, KES_FRAME, KES_WORDS };
+enum { KES_BOX, KES_FRAME, KES_WORDS, KES_MARK };
 
 struct kes_op {
     const char *text;
@@ -103,6 +103,13 @@ static struct kes_op *kes_new(void) {
 static void kes_box(int x, int y, int w, int h, u32 colour) {
     struct kes_op *op = kes_new();
     *op = (struct kes_op){0, colour, (short)x, (short)y, (short)w, (short)h, 0, KES_BOX, 0};
+}
+
+/* A smooth mark (bird-marks.h). size says which shape, for the piece's sum. */
+static void kes_mark_put(int x, int y, const u8 *mask, int w, int h, u32 colour) {
+    struct kes_op *op = kes_new();
+    *op = (struct kes_op){(const char *)mask, colour, (short)x, (short)y, (short)w, (short)h, 0,
+                          KES_MARK, 0};
 }
 
 static void kes_frame_op(int x, int y, int w, int h, int draws) {
@@ -372,6 +379,14 @@ static void kes_piece_draw(u32 top, int left) {
         } else if (op->kind == KES_FRAME) {
             if (op->x - 1 < s.right && op->x + op->w + 1 > left)
                 kes_outline(&s, op, 0U, op->size ? kes_part : 256U);
+        } else if (op->kind == KES_MARK) {
+            for (int y = 0; y < op->h; y++) {
+                int row = op->y + y - s.top, from = op->x < s.left ? s.left - op->x : 0;
+                int to = op->x + op->w > s.right ? s.right - op->x : op->w;
+                if (row >= 0 && op->y + y < s.bottom && to > from)
+                    bar_blend_row(kes_strip + row * KES_W + op->x + from,
+                                  (const u8 *)op->text + y * op->w + from, to - from, op->colour);
+            }
         } else if (op->x < s.right && op->x + op->w + 4 > left) {
             kes_words(&s, op);
         }
@@ -579,47 +594,50 @@ static void kes_readouts(void) {
     u32 length = 0U, year;
     const int y = KES_TOP_Y;
 
-    kes_block(KES_LEFT, y, 250, KES_TOP_H, "CLOCK", 0);
-    (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
-    struct kes_date date = kes_date_of((long)now.sec + kes_offset((long)now.sec), &year);
-    u32 hour = date.hour;
-    if (kes_clock.twelve) hour = hour % 12U ? hour % 12U : 12U;
-    length = append_number(text, 0U, hour);
-    text[length++] = ':';
-    if (date.minute < 10U) text[length++] = '0';
-    length = append_number(text, length, date.minute);
-    kes_word(KES_XL, KES_LEFT + 10, y + 28, kes_keep(text, length), KES_INK);
-    for (length = 0U; length < 3U; length++) text[length] = days[date.weekday * 3U + length];
-    text[length++] = ' ';
-    length = append_number(text, length, date.day);
-    text[length++] = ' ';
-    for (u32 i = 0U; i < 3U; i++) text[length++] = months[(date.month - 1U) * 3U + i];
-    kes_right(KES_S, KES_LEFT + 240, y + 36, kes_keep(text, length), KES_INK);
-    /* The town of the zone, in capitals. */
-    length = 0U;
-    for (const char *at = kes_clock.zone; *at; at++) {
-        char c = *at;
-        if (c == '/') {
-            length = 0U;
-            continue;
+    if (bar_clock()) {
+        kes_block(KES_LEFT, y, 250, KES_TOP_H, "CLOCK", 0);
+        (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
+        struct kes_date date = kes_date_of((long)now.sec + kes_offset((long)now.sec), &year);
+        u32 hour = date.hour;
+        if (kes_clock.twelve) hour = hour % 12U ? hour % 12U : 12U;
+        length = append_number(text, 0U, hour);
+        text[length++] = ':';
+        if (date.minute < 10U) text[length++] = '0';
+        length = append_number(text, length, date.minute);
+        kes_word(KES_XL, KES_LEFT + 10, y + 28, kes_keep(text, length), KES_INK);
+        for (length = 0U; length < 3U; length++) text[length] = days[date.weekday * 3U + length];
+        text[length++] = ' ';
+        length = append_number(text, length, date.day);
+        text[length++] = ' ';
+        for (u32 i = 0U; i < 3U; i++) text[length++] = months[(date.month - 1U) * 3U + i];
+        kes_right(KES_S, KES_LEFT + 240, y + 36, kes_keep(text, length), KES_INK);
+        /* The town of the zone, in capitals. */
+        length = 0U;
+        for (const char *at = kes_clock.zone; *at; at++) {
+            char c = *at;
+            if (c == '/') {
+                length = 0U;
+                continue;
+            }
+            if (length < 8U) text[length++] = c == '_' ? ' ' : c >= 'a' && c <= 'z' ? (char)(c - 32) : c;
         }
-        if (length < 8U) text[length++] = c == '_' ? ' ' : c >= 'a' && c <= 'z' ? (char)(c - 32) : c;
+        if (!length) text[0] = 'U', text[1] = 'T', text[2] = 'C', length = 3U;
+        kes_right(KES_S, KES_LEFT + 240, y + 52, kes_keep(text, length), KES_SOFT);
     }
-    if (!length) text[0] = 'U', text[1] = 'T', text[2] = 'C', length = 3U;
-    kes_right(KES_S, KES_LEFT + 240, y + 52, kes_keep(text, length), KES_SOFT);
 
     int x = KES_LEFT + 258;
     kes_block(x, y, 214, KES_TOP_H, "POWER", 0);
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 tone = charging_state == 1 ? KES_GOOD : battery_percent <= 15 ? KES_WARN : KES_INK;
-        kes_word(KES_XL, x + 10, y + 28, kes_number((u32)battery_percent, "%"), tone);
+        if (bar_battery_percent()) kes_word(KES_XL, x + 10, y + 28, kes_number((u32)battery_percent, "%"), tone);
         kes_right(KES_S, x + 204, y + 8, charging_state == 1 ? "CHARGING" : "BATTERY", tone);
         /* Ten cells, upright. */
-        for (int i = 0; i < 10; i++)
+        for (int i = 0; i < 10 && bar_battery_icon(); i++)
             kes_box(x + 136 + i * 7, y + 28, 5, 36, i * 10 < battery_percent ? tone : KES_HALO);
     } else {
         kes_word(KES_XL, x + 10, y + 28, "--", KES_FAINT);
     }
+    (void)draw_bar_smooth(kes_mark_put, x + 118, y + 2, KES_INK, BAR_REGULAR);
 
     x += 222;
     kes_block(x, y, KES_RIGHT - x, KES_TOP_H, "CARD", 0);
