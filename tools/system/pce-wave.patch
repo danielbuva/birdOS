@@ -1,0 +1,26 @@
+Advance the PC Engine waveform counter together for steps that cannot change the output.
+
+--- a/mednafen/pce_fast/psg.cpp
++++ b/mednafen/pce_fast/psg.cpp
+@@ -414,6 +414,8 @@
+          while(ch->noisecount <= 0)
+          {
++            const unsigned before = ch->lfsr;
+             CLOCK_LFSR(ch->lfsr);
+-            UpdateOutput_Noise(timestamp + ch->noisecount, ch);
++            if((before ^ ch->lfsr) & 1)
++               UpdateOutput_Noise(timestamp + ch->noisecount, ch);
+             ch->noisecount += freq;
+          }
+@@ -440,5 +442,10 @@
+    ch->counter -= run_time;
+ 
+-   if(!LFO_On && ch->freq_cache <= 0xA)
++   // The output at the start of the interval has already been sent.
++   // A waveform step cannot change it when noise replaces the wave or
++   // both volume table rows are zero. Still advance the index and latch.
++   if(!LFO_On && (ch->freq_cache <= 0xA ||
++         ch->UpdateOutput == &PCEFast_PSG::UpdateOutput_Noise ||
++         (ch->vl[0] == 31 && ch->vl[1] == 31)))
+    {
+       if(ch->counter <= 0)
