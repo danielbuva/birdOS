@@ -10,6 +10,7 @@ depends on it, and nothing in Blood ships.** Written by hand from the source, co
 - [indices.blood](indices.blood): when a draw's indices may be looked through for the lowest and highest, and how long the
   OpenGL driver may remember the answer.
 - [chain.blood](chain.blood): the jobs inside one batch, some of which complete the draws after them.
+- [pixels.blood](pixels.blood): one pixel under three draws of every kind, and when a draw may test and change its depth or stencil.
 
 ## Result, 2026-12-26 (host, on no handheld)
 
@@ -40,6 +41,21 @@ depends on it, and nothing in Blood ships.** Written by hand from the source, co
 
 Needed, each found when taken out: the flush after the clearing, each submit waiting for the queue's last fence (all pictures
 of a program share one tiler heap), and the job holding the memory of a header of its own.
+
+### One pixel's depth and stencil
+
+Draws without a fragment program (a clear in the middle of a picture) were marked "strong early" in Mesa 24.0.9, which doesn't wait for
+the draws before them. An earlier draw whose program decides late then puts its older value on top.
+[Our repair](../../docs/MESA_REPAIRS.md) (2) marks them "force early".
+
+| Strong early for | Result, over 46,656 triples of draws |
+| --- | --- |
+| No draw (the repair) | Right |
+| Every draw without a program | **An older depth or stencil stays**, in 3 steps |
+| Only those whose test always passes | **The same.** Such a draw asks for nothing, but its value has to come last |
+| Only those that neither test nor write | Right, and there is nothing to gain |
+
+That "strong early" doesn't wait is Mesa's own later text, seen on no chip yet.
 
 ### Indices
 

@@ -17,6 +17,7 @@
 #define ONLINE_NO_WIFI 69
 #define ONLINE_NOT_CONNECTED 75
 #define ONLINE_NO_NETWORK 78
+#define ONLINE_OFF 77 /* turned off by hand (bird-network.sh) */
 
 #ifndef BIRD_PHONE
 #define BIRD_PHONE "/usr/bin/bird-phone"
@@ -128,6 +129,7 @@ __attribute__((unused)) static void online_trouble(const char *title, int status
 {
     kit_message(title, status == ONLINE_NO_NETWORK ? "No Wi-Fi network is saved yet. Join one in Manage > Network > Wi-Fi, then come back."
                        : status == ONLINE_NO_WIFI  ? "This system has no Wi-Fi."
+                       : status == ONLINE_OFF      ? "Wi-Fi is off"
                                                    : "Couldn't connect to Wi-Fi. Is the handheld near the router?");
 }
 

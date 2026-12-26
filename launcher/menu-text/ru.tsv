@@ -245,4 +245,29 @@ DS 3D	3D В DS
 DS SIZE	КАК НА DS
 3D LOOKS AS SHARP AS ON A REAL DS	ЧЁТКОСТЬ КАК НА DS
 SHARPER	ЧЁТЧЕ
+WI-FI: CONNECTED	WI-FI: ПОДКЛЮЧЕНО
+WI-FI: NOT CONNECTED	WI-FI: НЕТ СВЯЗИ
+WI-FI: OFF	WI-FI: ВЫКЛ.
 SHARPER, BUT HEAVY GAMES MAY STUTTER	ТЯЖЁЛЫЕ ИГРЫ МОГУТ ТОРМОЗИТЬ
+#
+# Buttons
+BUTTON LAYOUT	КНОПКИ
+manage.hardware.controls.pad:TYPE	ТИП
+STYLE	СТИЛЬ
+NINTENDO	NINTENDO
+XBOX	XBOX
+PLAYSTATION	PLAYSTATION
+DREAMCAST	DREAMCAST
+GAMECUBE	GAMECUBE
+NEO GEO	NEO GEO
+PLAIN	ПРОСТОЙ
+COLOR	ЦВЕТНОЙ
+PURPLE	ФИОЛЕТ.
+NO LETTERS	БЕЗ БУКВ
+RIGHT BUTTON IS YES	ПРАВАЯ КНОПКА, ДА
+BOTTOM BUTTON IS YES	НИЖНЯЯ КНОПКА, ДА
+BOTTOM IS YES, LEFT IS BACK	НИЖНЯЯ ДА, ЛЕВАЯ НАЗАД
+BUTTON HINTS WITHOUT COLOR	ПОДСКАЗКИ БЕЗ ЦВЕТА
+BUTTON HINTS IN COLOR	ПОДСКАЗКИ В ЦВЕТЕ
+TWO PURPLES	ДВА ФИОЛЕТОВЫХ
+COLORS WITHOUT LETTERS	ЦВЕТА БЕЗ БУКВ

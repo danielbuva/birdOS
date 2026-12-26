@@ -20,13 +20,18 @@ end() { sh small-player/trial.sh off >/dev/null 2>&1; rm -f /run/bird/quick-clos
 rm -f $O/stopped go no; mkdir -p /storage/.cache/ParallelN64
 bash shadow.sh on || stop "shadow"
 trap end EXIT
-cp -a $STATE $S/state && mount --bind $S/state $STATE || stop "Bird/state not covered"
+cp -a $STATE $S/state && rm -f $S/state/home-tiles && mount --bind $S/state $STATE || stop "Bird/state not covered"   # without the person's own order of the home tiles: drive.py finds Recent by its place
 games() { grep -E "^($1) " games.txt | while read -r _ core rel; do [ -f "/storage/roms/$rel" ] && echo "$core $rel" || say "MISSING $rel" >&2; done; }
 times() { # name core rel way...
     local name=$1 core=$2 rel=$3; shift 3
     python3 -B drive.py recent "$rel" || stop "menu"
     RECENT=1 FIRST=/usr/lib/bird/first-game BIRD_READY=/usr/bin/bird-ready python3 -B firsts.py $O/$name.jsonl "$core" "$rel" "$@" || say "FAILED $name $rel"
     python3 -B drive.py recent "$rel"; }
+# The first menu after a start stays through a restart of its service, so drive.py can't give it another list. One game started and left, and an ordinary one follows it.
+early=$(cat /run/bird/initramfs-launcher.pid 2>/dev/null)
+if [ -n "$early" ] && grep -q bird-launcher /proc/$early/comm 2>/dev/null; then
+    first=$(grep -E '^both ' games.txt | awk 'NR == 1 {print $3}'); python3 -B starts.py $O/first-menu.jsonl 1 "first=$first" || stop "the first menu stayed"
+fi
 for s in $steps; do [ ! -e $O/stopped ] || exit 1; n=0; case $s in
 b48) # first of all, the menu still on the list it was left on
     set -- $(grep -E '^both snes9x ' games.txt | awk '{print $3}') $(grep -E '^time mupen64plus_next ' games.txt | awk '{print $3}') $(grep -E '^pack ' games.txt | awk '{print $3}')

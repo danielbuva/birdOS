@@ -34,6 +34,7 @@ typedef signed long s64;
 #include "bird-battery-policy.h"
 #include "bird-charger-start.h"
 #include "bird-battery-empty.h"
+#include "bird-layout.h"
 #include "menu.generated.h"
 #ifdef BIRD_CATALOG_HEADER /* host tests: a made-up library */
 #include BIRD_CATALOG_HEADER
@@ -433,6 +434,7 @@ static unsigned char note_above;
 #define MENU_CONTROL_TEXT_GAP 6
 #define MENU_BATTERY_ICON_MIN_X (MENU_FRAME_X + 329)
 #define MENU_BATTERY_ICON_Y 47
+#define MENU_MARKS_MIN_X (MENU_BATTERY_ICON_MIN_X - 26)
 #define MENU_BATTERY_TEXT_RIGHT (MENU_FRAME_X + 392)
 #define MENU_SCROLL_INITIAL_DELAY_MS 1800U
 #define MENU_SCROLL_STEP_MS 150U
@@ -2697,6 +2699,8 @@ static int read_battery_percent_cached_first(void) {
     return read_battery_percent_direct();
 }
 
+#include "bird-marks.h"
+
 static int open_power_events(void) {
     struct sockaddr_nl address;
     long fd = sys_socket(AF_NETLINK, SOCK_DGRAM | SOCK_NONBLOCK,
@@ -4863,6 +4867,9 @@ static void draw_battery_status(u32 charging, u32 idle, u32 panel) {
     }
     draw_text(label_x,
               MENU_TOP_BAR_Y + 13, label, MENU_LABEL_SCALE, tone);
+#ifndef LOOK_DRAWS_MARKS
+    draw_menu_marks(icon_x - 8, MENU_BATTERY_ICON_Y + 2, idle);
+#endif
 }
 
 static const char *selected_note(void);
@@ -5554,14 +5561,29 @@ static void draw_content(const struct launcher_palette *palette) {
     draw_content_rows(palette, 0U, MENU_PAGE_ROWS);
 }
 
+static u32 button_layout; /* a row of bird_layouts (docs/BUTTONS.md) */
+#include "bird-key.h"
+
+static void key_dot(int x, int y, int w, int h, u32 tone) { rectangle(x, y, w, h, tone); }
+
+/* The button that does the job of this letter, as the person's layout has it. */
 static void draw_face_button(int x, int y, char button,
                              const struct launcher_palette *palette) {
-    rectangle(x + 4, y, 6, 2, palette->primary);
-    rectangle(x + 2, y + 2, 10, 2, palette->primary);
-    rectangle(x, y + 4, 14, 6, palette->primary);
-    rectangle(x + 2, y + 10, 10, 2, palette->primary);
-    rectangle(x + 4, y + 12, 6, 2, palette->primary);
-    draw_character(x + 5, y + 3, button, 1, palette->ink);
+    char name[2] = {button, 0};
+    char mark = bird_key_letter(name);
+    u32 fill = bird_key_fill(name, palette->primary);
+    u32 ink = bird_key_ink(name, palette->ink);
+    if (!mark && !bird_layouts[button_layout].mark[bird_key_at(name)]) {
+        bird_key_shape(name, x + 7, y + 7, 14, palette->muted, key_dot);
+        return;
+    }
+    rectangle(x + 4, y, 6, 2, fill);
+    rectangle(x + 2, y + 2, 10, 2, fill);
+    rectangle(x, y + 4, 14, 6, fill);
+    rectangle(x + 2, y + 10, 10, 2, fill);
+    rectangle(x + 4, y + 12, 6, 2, fill);
+    if (mark) draw_character(x + 5, y + 3, mark, 1, ink);
+    else bird_key_shape(name, x + 7, y + 7, 14, ink, key_dot);
 }
 
 static void draw_shoulder_button(int x, int y, char side,
@@ -5916,8 +5938,8 @@ static __attribute__((noinline, minsize)) void show_view(void);
 #include "bird-choices.h"
 
 static void redraw_battery_region(const struct launcher_palette *palette) {
-    rectangle(MENU_BATTERY_ICON_MIN_X - 2, MENU_TOP_BAR_Y + 6,
-              MENU_FRAME_RIGHT - MENU_BATTERY_ICON_MIN_X + 2,
+    rectangle(MENU_MARKS_MIN_X - 2, MENU_TOP_BAR_Y + 6,
+              MENU_FRAME_RIGHT - MENU_MARKS_MIN_X + 2,
               MENU_TOP_BAR_H - 12, palette->panel);
     draw_battery_status(palette->charging, palette->ink, palette->panel);
 }
@@ -6119,6 +6141,7 @@ static void draw_battery_update(void) {
     framebuffer_barrier();
     displayed_charging_state = charging_state;
     displayed_battery_percent = battery_percent;
+    displayed_marks = menu_marks;
 }
 
 static void draw_content_and_status_update(void) {
@@ -6576,7 +6599,20 @@ static u32 step_value(u32 value, u32 count, int direction) {
     return direction > 0 ? (value + 1U) % count : (value + count - 1U) % count;
 }
 
+/* The two button settings, once the card is there and after a change. */
+static __attribute__((noinline, minsize)) void use_layout(void) {
+    button_layout = layout_row(read_setting(SETTING_BUTTON_LAYOUT),
+                               read_setting(SETTING_BUTTON_STYLE));
+}
+
 static __attribute__((noinline, minsize)) u32 next_setting_value(u32 index, u32 value, int direction) {
+    if (index == SETTING_BUTTON_STYLE) {
+        /* Only the styles this controller comes in. */
+        u32 pad = read_setting(SETTING_BUTTON_LAYOUT);
+        do value = step_value(value, menu_setting[index].count, direction);
+        while (!layout_offers(pad, value));
+        return value;
+    }
     if (index == SETTING_CHARGE_LIMIT)
         return 50U + 5U * step_value((value - 50U) / 5U, 11U, direction);
     if (index == SETTING_PASSTHROUGH) return !value;
@@ -6718,6 +6754,15 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         if (haptic_fd >= 0) haptic_tick();
         chime_mode = (u8)((chime_mode & CHIME_SOUND) | value * CHIME_HAPTICS);
         chime_known = 1;
+    } else if (index == SETTING_BUTTON_LAYOUT ||
+               index == SETTING_BUTTON_STYLE) {
+        /* A controller picked anew comes in its usual style. */
+        if (index == SETTING_BUTTON_LAYOUT)
+            setting_failed = write_setting(SETTING_BUTTON_STYLE,
+                                           layout_usual_style(value));
+        use_layout();
+        (void)read_page_settings();
+        show_view();
     } else if (index == SETTING_READ_AHEAD) {
         set_read_ahead(value == 1U);
     } else if (index == SETTING_GAME_CLIPS) {
@@ -6969,12 +7014,14 @@ static __attribute__((noinline, minsize)) void turn_home_page(u32 code, int step
 }
 #endif
 
-/* The choice of menu sounds, read once, when the card is there. */
+/* The choices of menu sounds and buttons, read once, when the card is there. */
 static __attribute__((noinline, minsize)) void read_chime_mode(void) {
     static u8 done;
     u32 value;
     if (done) return;
     done = 1;
+    use_layout();
+    if (button_layout) show_view(); /* the hints are drawn its way */
     value = read_setting(SETTING_MENU_SOUND);
     chime_mode = value == SETTING_UNKNOWN ? 0U : (u8)value;
     value = read_setting(SETTING_HAPTICS);
@@ -9620,10 +9667,11 @@ static void service_startup_work_step(struct startup_work_state *work) {
     case STARTUP_TASK_POWER_PERCENT:
         battery_percent = work->resume_loaded ?
             read_battery_percent_cached_first() : read_battery_percent();
+        read_menu_marks();
         break;
     case STARTUP_TASK_POWER_RENDER:
         if (charging_state != work->previous_charging ||
-            battery_percent != work->previous_battery) {
+            battery_percent != work->previous_battery || menu_marks != displayed_marks) {
             BIRD_PROFILE_RENDER(PROFILE_RENDER_BATTERY);
             draw_battery_update();
         }
@@ -9805,9 +9853,10 @@ __attribute__((noinline, minsize)) static int service_power_poll_event(short rev
         if (power_changed) {
             charging_state = read_charging_state();
             battery_percent = read_battery_percent();
+            read_menu_marks();
         }
         if (power_changed && (charging_state != previous ||
-                              battery_percent != previous_percent)) {
+                              battery_percent != previous_percent || menu_marks != displayed_marks)) {
             log_text("power battery_state=");
             log_text(charging_state == 1 ? "charging" :
                      (charging_state == 0 ? "not-charging" : "unavailable"));
@@ -10165,6 +10214,8 @@ service_events:
         for (;;) {
             count = sys_read(input_fd, &event, sizeof(event));
             if (count == (long)sizeof(event)) {
+                if (button_layout && event.type == EV_KEY)
+                    event.code = (u16)layout_code(button_layout, event.code);
                 note_menu_input(&event);
                 STRAIGHT(if (straight_press(&event)) continue;)
                 LOOK(if (event.type == EV_KEY) look_input();)
@@ -10206,6 +10257,9 @@ service_events:
             preserve_early_handoff_state();
         }
         LOOK(look_service();)
+        /* A look that moves may have drawn over the strip that says what A and
+         * B do while something is carried: it goes back on top. */
+        LOOK(if (__builtin_expect(move_mode, 0) && !saver) move_strip();)
         if (service_startup_work_after_input_sample(
                 &startup_work, exit_action, count,
                 input_reconnect_after_drain)) {

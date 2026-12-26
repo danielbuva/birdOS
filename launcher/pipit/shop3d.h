@@ -8,6 +8,7 @@
 
 #define SH_QUADS 22000
 #define SH_TALL 3.1f
+#define SH_CUT 6.0f /* meters: see sh_build */
 #define SH_CONSOLES 24U
 #define SH_CACHE 384U        /* boxes near enough to have their picture at once */
 #define SH_CACHED 2024U      /* the dots of the largest box front */
@@ -759,12 +760,16 @@ static void sh_build(const struct sh_library *lib) {
     sh_deep = SH_FIRST_Z + (float)rows * SH_BAY + 1.6f;
     float deep = sh_deep;
 
-    /* the box */
-    sh_face(SH_P(-4.5f, 0, 0), SH_P(9, 0, 0), SH_P(0, 0, deep), &sh_carpet, 9, deep, 0.75f, 0);
-    sh_face(SH_P(-4.5f, SH_TALL, deep), SH_P(9, 0, 0), SH_P(0, 0, -deep), &sh_ceiling, 15, deep * 1.66f, 0.75f, 0);
+    /* the box, cut at a fixed depth: the front part is then the same dot for
+     * dot however deep the library makes the room behind it */
+    for (u32 part = 0U; part < 2U; part++) {
+        float z = part ? SH_CUT : 0.0f, run = part ? deep - SH_CUT : SH_CUT;
+        sh_face(SH_P(-4.5f, 0, z), SH_P(9, 0, 0), SH_P(0, 0, run), &sh_carpet, 9, run, 0.75f, 0);
+        sh_face(SH_P(-4.5f, SH_TALL, z + run), SH_P(9, 0, 0), SH_P(0, 0, -run), &sh_ceiling, 15, run * 1.66f, 0.75f, 0);
+        sh_face(SH_P(-4.5f, 0, z), SH_P(0, 0, run), SH_P(0, SH_TALL, 0), &sh_wall, run, 3, 0.75f, 0);
+        sh_face(SH_P(4.5f, 0, z + run), SH_P(0, 0, -run), SH_P(0, SH_TALL, 0), &sh_wall, run, 3, 0.75f, 0);
+    }
     sh_face(SH_P(-4.5f, 0, deep), SH_P(9, 0, 0), SH_P(0, SH_TALL, 0), &sh_wall, 9, 3, 0.75f, 0);
-    sh_face(SH_P(-4.5f, 0, 0), SH_P(0, 0, deep), SH_P(0, SH_TALL, 0), &sh_wall, deep, 3, 0.75f, 0);
-    sh_face(SH_P(4.5f, 0, deep), SH_P(0, 0, -deep), SH_P(0, SH_TALL, 0), &sh_wall, deep, 3, 0.75f, 0);
     for (float z = 2.2f; z < deep - 0.8f; z += 3.8f)
         for (int col = -1; col <= 1; col++) {
             float x = (float)col * 3.0f;
@@ -784,11 +789,13 @@ static void sh_build(const struct sh_library *lib) {
 
 /* Nearest first, so that what is behind is passed over at once: the faces are
  * put into bins by how far their middle is. */
+static int sh_without = -1; /* the box that is in the hand: its place is empty */
 static void sh_draw(void) {
     static u16 next[SH_QUADS];
     u16 head[64];
     for (u32 b = 0U; b < 64U; b++) head[b] = 0xffffU;
     for (u32 i = 0U; i < sh_quads; i++) {
+        if ((int)i == sh_without) continue;
         const struct px_quad *q = &sh_quad[i];
         float dx = (q->p[0].x + q->p[2].x) * 0.5f - px_cam.x, dz = (q->p[0].z + q->p[2].z) * 0.5f - px_cam.z;
         float z = dx * px_cam.sin + dz * px_cam.cos;

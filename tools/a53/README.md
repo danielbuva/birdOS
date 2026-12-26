@@ -317,6 +317,17 @@ What didn't pay, so nobody tries it again without a new reason:
 - Fewer threads for such a job: 1 to 2% with short index lists.
 - Copying a shader before every round of the compiler's passes, or skipping repeated matches of
   commutative operations: no gain in compile time.
+- Six ideas for the OpenGL ES driver from a second reader of its source (2026-12-26). Keeping split vertex streams
+  together: none of our emulators sends such a layout. Keeping the vertex buffer's reference, and one reservation for both
+  attribute arrays: counted, within 0.1%. Tighter bounds for partial updates: nothing on birdOS reports damage. Asking for
+  depth only where a tile was drawn: Mesa turned exactly that off for this chip because pictures broke. Checksums that
+  skip unchanged tiles: unsound in Mesa itself. The two that remain, a depth clear without a full-screen draw and no
+  write-back of a stencil nobody changed, wait for a count of how often real games do it.
+- Two for the Vulkan driver (same day). Fewer comparisons of memory handles when work is sent: a picture has a dozen, so
+  nothing to win. Leaving out draws with an empty scissor: a question at every draw for something our programs already
+  leave out themselves. What did help is counted: constants of a stage uploaded only when they changed (one of two
+  uploads, 2.4% of a PSP-style draw), and two shortcuts in the shader compiler's schedulers (1.8% fewer
+  instructions, the same shader text).
 
 [test-a53-gpu-reads.py](../../kernel/rocknix/tests/test-a53-gpu-reads.py) checks the counting and the prices.
 

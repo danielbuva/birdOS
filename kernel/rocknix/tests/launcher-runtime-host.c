@@ -2627,7 +2627,8 @@ static int run_phase6_background_tests(void) {
     set_fake_read_script(read_steps, 5U);
     ok &= check(service_power_poll_event(POLLIN, 1) &&
                     fake_read_count_for_fd(42) <= POWER_EVENT_READ_BUDGET &&
-                    fake_open_calls <= 2U && charging_state == 1 &&
+                    /* charging, percent and the Wi-Fi mark */
+                    fake_open_calls <= 3U && charging_state == 1 &&
                     battery_percent == 75 && displayed_charging_state == 1 &&
                     displayed_battery_percent == 75,
                 "relevant power burst did not coalesce one sysfs snapshot");

@@ -1365,16 +1365,20 @@ run_licenses() {
 }
 
 # Tools > Wi-Fi (docs/WIFI.md). The screen starts the network itself; the
-# radio goes off again before the menu returns. A card without Wi-Fi has no
+# radio goes off again behind the menu. A card without Wi-Fi has no
 # NetworkManager, and the menu comes straight back.
+WIFI_STOP_PID=
 run_wifi() {
 	if [ ! -x /usr/sbin/NetworkManager ]; then
 		printf 'bird wifi not on this card\n'
 		return 0
 	fi
+	# The last stop must not switch off the radio this screen switches on.
+	[ -z "$WIFI_STOP_PID" ] || wait "$WIFI_STOP_PID"
 	"$INPUT_TESTER" --wifi || printf 'bird wifi screen failed; returning to launcher\n'
-	/flash/bird/bird-network.sh stop ||
-		printf 'bird wifi network stop unresolved status=%s\n' "$?"
+	{ /flash/bird/bird-network.sh stop page ||
+		printf 'bird wifi network stop unresolved status=%s\n' "$?"; } &
+	WIFI_STOP_PID=$!
 	return 0
 }
 

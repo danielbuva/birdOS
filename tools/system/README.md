@@ -93,6 +93,8 @@ driver, after the list in [mesa-start.txt](mesa-start.txt). See
 [without a copy](../../docs/MESA_UPLOAD.md).
 [mesa-counted.mk](mesa-counted.mk), [mesa-half.patch](mesa-half.patch), [mesa-index.patch](mesa-index.patch) and `mesa-counts.tar.xz` are off, in no build:
 the driver [built from counts of real drawing](../../docs/MESA_COUNTED.md), `mesa_counted` in compose.sh.
+[mesa-few-builtins.patch](mesa-few-builtins.patch) and [mesa-few-configs.patch](mesa-few-configs.patch) are off too, in no build:
+less work before [the first new shader and the first window](../../docs/MESA_FIRST.md), `mesa_few` in compose.sh.
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
 GUID. Upstream walks the whole list twice for each line of the controller
@@ -1240,11 +1242,11 @@ boot it runs `prepare-ports.sh` beside the display's and the sound's start
 ([bird-port-ready.h](bird-port-ready.h)); only the first copy of PortMaster to
 a card goes through the script. Builds up to 21 sent every port there: the menu
 writes `ports`, the table below `Ports` (found on C, 2026-12-25). Stardew Valley keeps its own script
-path. `gptokeyb` turns the pad into keys. When it is asked to stop it sleeps
-for 1 s, and for 3 s after it saw Select+Start and ended the game itself, so
-the owner kills it once nothing else is left in the scope. With build 21 the
-menu waited 3.06 of 3.20 s for the scope to empty, twice (C, 2026-12-26). The
-log doesn't name the program, but only `gptokeyb` sleeps that long.
+path. `gptokeyb` turns the pad into keys. After Select+Start it sleeps for 3 s
+before it ends, so the owner kills it once nothing else is left in the scope.
+With build 21 the menu waited 3.06 of 3.20 s for the scope to empty, twice (C, 2026-12-26). It
+and `gptokeyb2` can't end the game themselves
+([who is asked](../../docs/RETURN_PATH.md#who-is-asked)).
 
 Every port sources PortMaster's `control.txt`.
 [portmaster-control.txt](portmaster-control.txt) replaces ROCKNIX's copy. It

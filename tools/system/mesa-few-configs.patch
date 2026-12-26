@@ -1,0 +1,29 @@
+From birdOS: ask for a config's colours before anything else.
+
+A program in a window tries every config of the driver with every format that
+the compositor may take, and reads some 48 values of each pair before it looks
+whether the colours fit. They rarely do. The list of configs is the same.
+
+Mesa 24.0.9. License: MIT, like Mesa.
+
+---
+--- a/src/egl/drivers/dri2/egl_dri2.c
++++ b/src/egl/drivers/dri2/egl_dri2.c
+@@ -412,6 +412,17 @@
+    EGLint num_configs = 0;
+    EGLint config_id;
+ 
++   /* Callers try every config of the driver with every format they know, and
++    * few pairs fit. Ask the eight values that decide it before the other forty.
++    */
++   if (rgba_shifts && rgba_sizes) {
++      dri2_get_shifts_and_sizes(dri2_dpy->core, dri_config, dri_shifts,
++                                dri_sizes);
++      if (memcmp(rgba_shifts, dri_shifts, sizeof(dri_shifts)) ||
++          memcmp(rgba_sizes, dri_sizes, sizeof(dri_sizes)))
++         return NULL;
++   }
++
+    _eglInitConfig(&base, disp, id);
+ 
+    double_buffer = 0;

@@ -23,7 +23,7 @@ let project = TEMPLATES.row.make(), code = null, unkept = false;
 const pictures = new Map(), fonts = new Map(); // name -> { url, data: ImageData } and name -> { url, data: Uint8Array }
 const sounds = new Map(); // press -> { url, data: Uint8Array, a WAV the handheld plays }
 // The presses a theme can sound for (themes.py, SOUNDS), and how long each may be, in ms.
-const PRESSES = [['move', 'Moving', 150], ['open', 'Opening', 400], ['back', 'Going back', 400], ['value', 'Changing a setting', 400], ['error', 'What cannot be done', 400]];
+const PRESSES = [['move', 'Moving', 150], ['open', 'Opening', 400], ['back', 'Going back', 400], ['value', 'Changing a setting', 400], ['error', 'Unavailable action', 400]];
 let chosen = null, menu = null, made = null, pressed = [], timer = 0, building = false, again = false, tab = 'parts';
 const undo = [];
 let before = null; // what Undo would go back to: the parts and code as text, and the files as they were
@@ -168,9 +168,9 @@ async function build() {
     else menu.reload(files);
     for (const key of pressed) press(key);
     const size = `${Math.ceil(result.start.length / 1024)} of ${START_MOST >> 10} KB`;
-    if (code === null && !project.parts.length) say('An empty screen. Add a part below: "One for each row" is the menu.');
-    else say([result.fits ? `Ready. ${size}.` : `Too big to start with: ${size}. Use smaller pictures or fewer letter sizes.`, ...result.notes].join(' '), !result.fits);
-    try { localStorage.setItem(KEPT, JSON.stringify(saved())); unkept = false; } catch { unkept = true; say('Not kept: too big for this browser. Press "Save a copy" before you leave.', true); }
+    if (code === null && !project.parts.length) say('The screen is empty. Add a part below. To show the menu, add "One for each row".');
+    else say([result.fits ? `Ready. ${size}.` : `This theme is too big: ${size}. Use smaller pictures or fewer font sizes.`, ...result.notes].join(' '), !result.fits);
+    try { localStorage.setItem(KEPT, JSON.stringify(saved())); unkept = false; } catch { unkept = true; say('This theme is too big to save in your browser. Press "Save a copy" before you leave.', true); }
   } catch (error) {
     made = null;
     const message = error instanceof ScriptError && from ? where(error.line, from) + error.message.replace(/^line \d+: /, '') : error.message;
@@ -189,7 +189,7 @@ function key(name) {
   if (pressed.length > 400) pressed = [];
   press(name);
 }
-function opened() { pressed.pop(); say('That would open it on the handheld. The menu comes back by itself.'); }
+function opened() { pressed.pop(); say('On the handheld, this would open it. The menu returns by itself.'); }
 
 // ---- the panels ----
 const describe = (p) => {
@@ -213,7 +213,7 @@ function tree() {
     for (const c of p.children ?? []) item(c, p.children, true);
   };
   for (const p of project.parts) item(p, project.parts, false);
-  if (!items.length) items.push(el('li', {}, el('button', { type: 'button' }, 'Nothing yet. Add a part below.')));
+  if (!items.length) items.push(el('li', {}, el('button', { type: 'button' }, 'No parts yet. Add one below.')));
   $('tree').replaceChildren(...items);
   const on = $('tree').querySelector('li.on'), list = $('tree');
   if (on && (on.offsetTop < list.scrollTop || on.offsetTop + on.offsetHeight > list.scrollTop + list.clientHeight)) list.scrollTop = on.offsetTop - list.clientHeight / 2;
@@ -333,7 +333,7 @@ function files() {
       const file = e.target.files[0];
       e.target.value = '';
       if (!file) return;
-      try { await addSound(press, await dataUrl(file)); } catch { say(`${file.name} is not a sound this browser reads.`, true); return; }
+      try { await addSound(press, await dataUrl(file)); } catch { say(`This browser can’t read ${file.name} as a sound.`, true); return; }
       play(press); changed();
     } })),
     ...(sounds.has(press) ? [use('Play', () => play(press)), remove(sounds, press)] : []))));
@@ -343,7 +343,7 @@ function files() {
 function rename(from, to) {
   to = to.replace(/["\\\n]/g, '').trim();
   if (!to || to === from) { files(); return; }
-  if (pictures.has(to)) { say(`There is a picture called ${to} already.`, true); files(); return; }
+  if (pictures.has(to)) { say(`There’s already a picture called ${to}.`, true); files(); return; }
   const entries = [...pictures].map(([n, f]) => [n === from ? to : n, f]);
   pictures.clear();
   for (const [n, f] of entries) pictures.set(n, f);
@@ -406,7 +406,7 @@ $('screen').addEventListener('pointerdown', (event) => {
     const deep = pressed.filter((k) => k === 'a').length, seen = { home: !deep, inside: deep > 0, games: deep >= 3, lists: deep > 0 && deep < 3 };
     const hit = [...project.parts].reverse().find((p) => { const r = room(p); return r && (seen[p.show] ?? true) && inside(r) && !(r.w >= 720 && r.h >= 180); });
     if (!hit) {
-      const up = (e) => { const [x2, y2] = at(e); if (Math.hypot(x2 - x, y2 - y) > 20) say('What you dragged is placed by a formula: change its numbers under Parts.'); };
+      const up = (e) => { const [x2, y2] = at(e); if (Math.hypot(x2 - x, y2 - y) > 20) say('This part is positioned by a formula. Change its numbers under Parts.'); };
       canvas.addEventListener('pointerup', up, { once: true });
       return;
     }
@@ -522,12 +522,12 @@ $('open').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  try { await open(JSON.parse(await file.text())); } catch { say(`${file.name} is not a theme saved here.`, true); return; }
+  try { await open(JSON.parse(await file.text())); } catch { say(`${file.name} isn’t a theme file from this page.`, true); return; }
   pressed = []; $('code').value = code ?? ''; $('name').value = project.name;
   changed();
 });
 $('card').addEventListener('click', () => {
-  if (!made?.fits) { say('Fix what is said here first.', true); return; }
+  if (!made?.fits) { say('Fix the problem shown here first.', true); return; }
   download('theme-for-the-card.zip', zip([['Bird/app-files/wren/theme.bird', made.theme], ['Bird/app-files/wren/start.bird', made.start], ...[...sounds].map(([press, s]) => [`Bird/app-files/wren/sounds/${press}.wav`, s.data])]), 'application/zip');
   $('card-help').showModal();
 });
