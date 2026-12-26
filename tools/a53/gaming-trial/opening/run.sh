@@ -11,7 +11,7 @@ say() { echo "$(date -u +%T) $*" | tee -a $O/run.log; }
 stop() { say "STOP: $*"; touch $O/stopped; exit 1; }   # inside a "while" only that loop ends, so the file ends the rest
 # LOOK=1: after the first game of a step it waits for a look from the Mac: touch /run/bird-lab/go, or no
 look() { [ -z "${LOOK:-}" ] || [ "$1" != 1 ] || { say "LOOK $2: go or no"; for i in $(seq 1800); do [ ! -e no ] || stop "no after the look"; [ ! -e go ] || { rm go; return 0; }; sleep 1; done; stop "nobody looked"; }; }
-end() { sh small-player/trial.sh off >/dev/null 2>&1; rm -f /run/bird/quick-close; ! mountpoint -q /usr/bin/retroarch || umount -l /usr/bin/retroarch
+end() { sh small-player/trial.sh off >/dev/null 2>&1; rm -f /run/bird/quick-close /run/bird/exit-probe; ! mountpoint -q /usr/bin/retroarch || umount -l /usr/bin/retroarch
     for p in /storage/roms/*/ZZTEST-*.*; do [ ! -f "$p" ] || rm -f "$p"; done; for p in $MADE; do rmdir /storage/roms/$p; done
     ! mountpoint -q $STATE || umount $STATE 2>/dev/null || { umount -l $STATE; systemctl restart essway; }   # the menu holds a file in it
     bash shadow.sh off | tee -a $O/run.log; rmdir /storage/.cache/ParallelN64 2>/dev/null; }
@@ -72,13 +72,14 @@ player) sh small-player/trial.sh on || stop "small player"
     sh small-player/trial.sh off ;;
 exits) arms="usual quick"; [ ! -x new-retroarch ] || arms="usual new quick newquick"   # new-retroarch: another RetroArch to try beside the build's,
     [ ! -x before-retroarch ] || arms="$arms before"   # before-retroarch: the same without the one change in question
+    [ ! -x probe-retroarch ] || arms=probe   # probe-retroarch: with ../exit/probe.patch, how early a picture could be there. Alone: its log is not free
     games "${EXITS:-both}" | while read -r core rel; do
         python3 -B drive.py recent "$rel"
         for arm in $arms $(printf '%s\n' $arms | tac); do
-            case $arm in *quick) touch /run/bird/quick-close ;; esac
-            case $arm in new*|before) mount --bind "${arm%quick}-retroarch" /usr/bin/retroarch || stop "$arm" ;; esac
+            case $arm in *quick) touch /run/bird/quick-close ;; probe) touch /run/bird/exit-probe ;; esac
+            case $arm in new*|before|probe) mount --bind "${arm%quick}-retroarch" /usr/bin/retroarch || stop "$arm" ;; esac
             say "step 4 $rel $arm"; python3 -B drive.py exits $O/exits.jsonl 5 "$rel $arm" </dev/null || say "FAILED exit $rel $arm"
-            rm -f /run/bird/quick-close; ! mountpoint -q /usr/bin/retroarch || umount /usr/bin/retroarch
+            rm -f /run/bird/quick-close /run/bird/exit-probe; ! mountpoint -q /usr/bin/retroarch || umount /usr/bin/retroarch
         done
         if [ -z "${EXITS:-}" ]; then sh small-player/trial.sh on || stop "small player"
             say "step 4 $rel player"; python3 -B drive.py exits $O/exits.jsonl 10 "$rel player" </dev/null || say "FAILED exit $rel player"

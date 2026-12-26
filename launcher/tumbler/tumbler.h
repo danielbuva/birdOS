@@ -209,6 +209,12 @@ static void tm_ride(u32 level, u32 root, float turn) {
     char words[96], note[64];
     tm_wheel(cx, cy, r, turn);
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) tm_board();
+    struct game_facts facts;
+    if (look_facts(&facts)) {
+        /* The placard below the hub. */
+        ink_box(6, 336, 164, 398, 10, INK_BACK);
+        (void)ink_details_narrow(85, 348, 150, TLAMP, INK_TEXT);
+    }
     for (int d = -5; d <= 5; d++) {
         int row = (int)selection + d;
         float a = (float)d * TSTEP + turn;

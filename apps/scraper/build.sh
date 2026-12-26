@@ -78,6 +78,12 @@ $cc $flags -std=gnu11 -Wno-parentheses -static -s -Wl,--gc-sections -DCURL_STATI
 	-o "$out/bin/scraper" "$here/bird-scraper.c" "$repo/apps/kit/bird-kit.c" "$repo/apps/kit/qrcodegen.c" \
 	-L"$all/lib" -lcurl -lmbedtls -lpng -lz -lm -lpthread
 
+# What birdOS runs by itself (app.tsv), which takes no argument from there.
+for word in auto ask; do
+	printf '#!/bin/sh\nexec "$BIRD_APP/bin/scraper" --%s\n' "$word" >"$out/bin/$word"
+	chmod 755 "$out/bin/$word"
+done
+
 # The certificates: Mozilla's list, as Python's certifi carries it.
 python3 -I - "$src"/certifi/*.whl "$out/cacert.pem" <<'PY'
 import sys, zipfile

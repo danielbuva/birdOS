@@ -245,15 +245,50 @@ static void reduction(int t) {
     if (t == 300) put(INPUT_LIMIT, "100000\n");
     if (t == 1500) { assert(is(INPUT_LIMIT, "100000")); finish(); }
 }
-/* An unconfigured or suspended host never gets more than the minimum. */
+/* An enumerating or suspended host never gets more than the minimum. */
 static void no_host(int t) {
     if (t == 300) {
         put(LINK, "suspended\n");
         put(INPUT_LIMIT, "100000\n");
         event("axp20x-usb", "1");
     }
-    if (t == 900) put(LINK, "not attached\n");
+    if (t == 900) put(LINK, "default\n");
     if (t == 1500) { assert(is(INPUT_LIMIT, "100000")); finish(); }
+}
+/* A start that finds the minimum, left by a crash, on a charger: no host
+ * ever comes, and after the wait the input is 500 mA. */
+static void left_low(void) {
+    put(INPUT_LIMIT, "100000\n"); put(LINK, "not attached\n"); put(USB "usb_type", "Unknown SDP [DCP] CDP\n");
+}
+/* Lowered above the limit on a charger whose port reads "powered", the input
+ * comes back once the battery is under the limit. */
+static void powered_charger(void) {
+    left_low(); put(LINK, "powered\n"); put(INPUT_LIMIT, "1500000\n");
+}
+static void comes_back(int t) {
+    if (t == 300) { assert(is(INPUT_LIMIT, "1500000")); put(BATTERY_CAPACITY, "90\n"); event("battery", 0); }
+    if (t > 300 && t < 600) put(CHARGE_BEHAVIOUR, "auto [inhibit-charge]\n");
+    if (t == 600) { assert(is(INPUT_LIMIT, "100000")); put(BATTERY_CAPACITY, "70\n"); event("battery", 0); }
+    if (t > 600) put(CHARGE_BEHAVIOUR, "[auto] inhibit-charge\n");
+    if (t == 900) { assert(is(INPUT_LIMIT, "1500000")); finish(); }
+}
+/* An ordinary port with no host gets the minimum, as USB says. */
+static void left_low_port(void) { left_low(); put(USB "usb_type", "Unknown [SDP] DCP CDP\n"); }
+static void port_stays(int t) {
+    if (t == 900) { assert(is(INPUT_LIMIT, "100000")); finish(); }
+}
+static void left_low_powered(void) { left_low(); put(LINK, "powered\n"); }
+static void charger_raises(int t) {
+    if (t == 50) assert(is(INPUT_LIMIT, "100000"));
+    if (t == 300) { assert(is(INPUT_LIMIT, "500000")); finish(); }
+}
+/* Above the limit it stays low, and comes back once the battery is under it. */
+static void left_low_full(void) { left_low(); put(BATTERY_CAPACITY, "90\n"); }
+static void after_the_limit(int t) {
+    if (t == 300) { assert(is(INPUT_LIMIT, "100000")); put(BATTERY_CAPACITY, "70\n"); event("battery", 0); }
+    /* The kernel's own reading once charging is allowed again. */
+    if (t > 300) put(CHARGE_BEHAVIOUR, "[auto] inhibit-charge\n");
+    if (t == 700) { assert(is(INPUT_LIMIT, "500000")); finish(); }
 }
 
 static void unplugged(void) {
@@ -370,27 +405,31 @@ static void time_left(int t) {
 static void kept_rate(void) { unplugged(); put(RATE_PATH, "300 8\n"); }
 static void from_the_start(int t) { if (t == 5) { assert(is("/run/bird/battery-left", "150")); finish(); } }
 
-#if BIRD_CHARGER_START
-static const char *start_reason, *start_cable;
+static const char *start_reason, *start_cable, *start_setting;
 static int start_marked;
 static void from_the_cable(void) {
     unplugged();
     put(ONLINE, start_cable);
     put(STATUS, "Charging\n");
     put(CHARGER_START_REASON, start_reason);
+    if (start_setting) put(CHARGER_START_SETTING, start_setting);
     if (start_marked) put(CHARGER_START_MARK, "");
 }
 static void looked(int t) { if (t == 5) finish(); }
 static void charger_cases(void) {
-    static const struct { const char *name, *reason, *cable; int marked, native, sleeps, mark; } all[] = {
-        {"charger start", "on 0x04 off 0x02 fault 0x00\n", "1\n", 0, 1, 1, 1},
-        {"charger start: a restart after one", "on 0x04 off 0x02 fault 0x00\n", "1\n", 1, 1, 0, 1},
-        {"charger start: the button too", "on 0x05 off 0x02 fault 0x00\n", "1\n", 0, 1, 0, 0},
-        {"charger start: the button", "on 0x01 off 0x02 fault 0x00\n", "1\n", 0, 1, 0, 0},
-        {"charger start: cable already out", "on 0x04 off 0x02 fault 0x00\n", "0\n", 0, 1, 0, 1},
-        {"charger start: reference worker", "on 0x04 off 0x02 fault 0x00\n", "1\n", 0, 0, 0, 0},
+    static const char cable[] = "on 0x04 off 0x02 fault 0x00\n";
+    static const struct { const char *name, *setting, *reason, *cable; int marked, native, sleeps, mark; } all[] = {
+        {"charger start", "off\n", cable, "1\n", 0, 1, 1, 1},
+        {"charger start: nobody chose, so on in this build", 0, cable, "1\n", 0, 1, 0, 1},
+        {"charger start: chosen on", "on\n", cable, "1\n", 0, 1, 0, 1},
+        {"charger start: a restart after one", "off\n", cable, "1\n", 1, 1, 0, 1},
+        {"charger start: the button too", "off\n", "on 0x05 off 0x02 fault 0x00\n", "1\n", 0, 1, 0, 0},
+        {"charger start: the button", "off\n", "on 0x01 off 0x02 fault 0x00\n", "1\n", 0, 1, 0, 0},
+        {"charger start: cable already out", "off\n", cable, "0\n", 0, 1, 0, 1},
+        {"charger start: reference worker", "off\n", cable, "1\n", 0, 0, 0, 0},
     };
     for (unsigned i = 0; i < sizeof(all) / sizeof(*all); i++) {
+        start_setting = all[i].setting;
         start_reason = all[i].reason;
         start_cable = all[i].cable;
         start_marked = all[i].marked;
@@ -399,8 +438,10 @@ static void charger_cases(void) {
         assert((find(CHARGER_START_MARK) >= 0) == all[i].mark);
         printf("ok - %s\n", all[i].name);
     }
+    /* A release build follows the row's file the same way. */
+    assert(charger_stays_dark("", -2, 1) && !charger_stays_dark("", -2, 0));
+    assert(!charger_stays_dark("on\n", 3, 1) && charger_stays_dark("off   ", 6, 0));
 }
-#endif
 
 #if BIRD_BATTERY_EMPTY
 /* Readings 20 s apart once the first one hits: a warning at the second, "power
@@ -445,9 +486,7 @@ static void the_child(int t) {
 #endif
 
 int main(int argc, char **argv) {
-#if BIRD_CHARGER_START
     charger_cases();
-#endif
 #if BIRD_BATTERY_EMPTY
     simulate("run down", 1, run_down, high_cell);
     simulate("one dip", 1, one_dip, high_cell);
@@ -469,6 +508,11 @@ int main(int argc, char **argv) {
         {"late detection", 1, late_detection, 0},
         {"later reduction", 1, reduction, 0},
         {"no configured host", 1, no_host, 0},
+        {"left at the minimum, then a charger", 1, charger_raises, left_low},
+        {"left at the minimum, the port only powered", 1, charger_raises, left_low_powered},
+        {"left at the minimum above the limit", 1, after_the_limit, left_low_full},
+        {"left at the minimum on a port with no host", 1, port_stays, left_low_port},
+        {"a powered charger gets its input back under the limit", 1, comes_back, powered_charger},
         {"red below the default", 1, awake, unplugged},
         {"crossing the level", 1, crossing, healthy},
         {"the menu's level", 1, stays_green, chosen},

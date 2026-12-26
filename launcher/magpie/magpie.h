@@ -759,8 +759,16 @@ static void mp_stamp(const char *name, int x, int y) {
     mp_centred(&mp_big, x + 98, y + 166, first, MP_INK, 40);
 }
 
+/* What is known of the game, at the foot of the right side. */
+static void mp_told(const struct look_lines *told) {
+    mp_centred(&mp_mid, 562, 396, told->who, MP_INK, 272);
+    mp_centred(&mp_mid, 562, 418, told->what, MP_MUTED, 272);
+}
+
 /* The right side: the picture, a stamp, or the place itself. */
 static void mp_side(void) {
+    struct look_lines told;
+    int known = view != VIEW_ADD && look_lines(&told, in_small);
     struct mp_row row;
     mp_box(414, 54, 296, 384, 18, MP_PAPER, MP_INK);
     if (!current_count() || !mp_row_of(selection, &row)) {
@@ -769,15 +777,18 @@ static void mp_side(void) {
     }
     if (mp_picture_ready()) {
         int w = (int)picture_width, h = (int)picture_height;
-        int x = 562 - w / 2, y = 58 + (312 - h) / 2;
+        int x = 562 - w / 2, y = 58 + ((known ? 296 : 312) - h) / 2;
         if (y < 62) y = 62;
         mp_fill(x - 5, y - 5, w + 10, h + 10, MP_WHITE);
         if (x >= mp_clip.x0 && x + w <= mp_clip.x1 && y >= mp_clip.y0 && y + h <= mp_clip.y1)
             art_draw(mp_back + (u32)y * MP_W + (u32)x, MP_W, picture_blocks, picture_width,
                      picture_height);
         mp_fill(540, y - 11, 44, 12, 0xd8c690U);
-        mp_wrapped(&mp_mid, 562, y + h + 24, row.name, MP_INK, 270,
-                   y + h + 50 < 436 ? 2 : 1, 24);
+        int most = known ? 392 : 436;
+        if (y + h + 24 < most - 8)
+            mp_wrapped(&mp_mid, 562, y + h + 24, row.name, MP_INK, 270,
+                       y + h + 50 < most ? 2 : 1, 24);
+        if (known) mp_told(&told);
         return;
     }
     if (row.item >= ITEM_NODE && row.item < ITEM_SYSTEM) {
@@ -787,7 +798,8 @@ static void mp_side(void) {
         return;
     }
     mp_stamp(row.name, 464, 70);
-    mp_wrapped(&mp_mid, 562, 318, row.name, MP_INK, 272, 4, 26);
+    mp_wrapped(&mp_mid, 562, 318, row.name, MP_INK, 272, known ? 3 : 4, 26);
+    if (known) mp_told(&told);
 }
 
 static void mp_journal(void) {
@@ -1057,6 +1069,7 @@ static u32 mp_regions(struct mp_region *part) {
     }
     h = mp_row_hash(selection);
     h = mp_hash_word(h, mp_picture_ready() ? picture_item * 3U + picture_width : 0U);
+    h = mp_hash_word(h, picture_has_about ? picture_item + 1U : 0U);
     part[n++] = (struct mp_region){414, 54, 710, 438, h};
     return n;
 }

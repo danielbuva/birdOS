@@ -36,6 +36,8 @@ buttons as late as the core allows (`bird-pace.h`), `log` writes every message, 
   A sound service that starts again during a game waits until the player lets go (a lock on `/run/bird-player.sound`).
 - **ALL SETTINGS** in the in-game menu saves this moment, starts RetroArch and goes on there, with its menu open
   (`BIRD_ALL_SETTINGS`, [`bird-menu.h`](../../tools/system/bird-menu.h)).
+  Before the game is closed for this, the card has to take as many bytes as its state needs. On a full card the game stays in the
+  player and says so.
 - **A pad, a headset or a TV that comes during a game** does the same without the menu. The kernel's own messages say so: one look
   a picture that finds nothing. A size chosen under PERFORMANCE goes there too, because the display counts what RetroArch does.
 - **A bezel** is drawn once into the black around the picture, by the drawing half of [`bird-frame.h`](../../tools/system/bird-frame.h).

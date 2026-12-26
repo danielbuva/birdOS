@@ -33,7 +33,7 @@ SCREENS = {
     "apps/photos/photos.c": "Photos", "apps/photos/decode.c": "Photos", "apps/photos/heic.c": "Photos",
     "apps/picture/picture.c": "Game picture", "apps/playtime/playtime.c": "Playtime",
     "apps/playtime/screen.c": "Playtime", "apps/radio/app.c": "Radio", "apps/remote-access/remote.c": "Remote access",
-    "apps/scraper/bird-scraper.c": "Box art", "apps/shortcuts/shortcuts.c": "Button shortcuts",
+    "apps/scraper/auto-words.h": "Box art", "apps/scraper/bird-scraper.c": "Box art", "apps/shortcuts/shortcuts.c": "Button shortcuts",
     "apps/sunvox/pad.c": "SunVox", "apps/terminal/terminal.c": "Terminal",
     "launcher/bird-input-tester.c": "Button test and messages", "launcher/bird-wifi-screen.h": "Wi-Fi",
     "tools/system/bird-bluetooth.c": "Bluetooth", "tools/system/bird-drastic.h": "Messages", "tools/system/bird-licenses.c": "Licenses",
@@ -83,7 +83,8 @@ def shown(marks: str) -> dict[str, str]:
         for match in TOKEN.finditer(source):
             if match.group(0).startswith('"'):
                 value = "".join(STRING.findall(match.group(0)))
-                if is_text(value, marks):
+                # A file of nothing but words may hold half a sentence on a line.
+                if value and (name.endswith("-words.h") or is_text(value, marks)):
                     out.setdefault(value.replace('\\"', '"'), screen)
     return out
 
@@ -100,7 +101,7 @@ def main() -> int:
         screens = menu.screen_words(code)
         missing = [t for t in english if t not in screens]
         gone = [t for t in screens if t not in english]
-        long = [said for text, said in screens.items() if len(text) <= LINE < len(said)]
+        long = [said for text, said in screens.items() if len(text) <= LINE < menu.columns(said)]  # a wide letter takes two
         print(f"{code}: {len(missing)} of {len(english)} texts of screens and apps lack a translation"
               + (f", {len(long)} would be cut off on a line: {long[:3]}" if long else "")
               + (f", {len(gone)} translations are of texts no screen has: {gone[:5]}" if gone else ""))

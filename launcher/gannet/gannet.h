@@ -919,6 +919,22 @@ static void gn_picture(void) {
                  picture_height);
 }
 
+/* What is known of the game, under its picture or in the open water. */
+static void gn_told(void) {
+    struct look_lines told;
+    if (view == VIEW_ADD || !look_lines(&told, in_small)) return;
+    int picture = gn_has_picture() && 640 - (int)picture_width >= GN_END + 20 &&
+                  GN_ROW_Y - 6 + (int)picture_height <= GN_H - 4;
+    int cx = picture ? 640 - (int)picture_width / 2 : 556;
+    int y = picture ? GN_ROW_Y - 6 + (int)picture_height + 28 : 372; /* under the fish */
+    int w = gn_width(&gn_mid, told.who);
+    if (w > 270) w = 270;
+    (void)gn_over(&gn_mid, cx - w / 2, y, told.who, GN_PAPER, w);
+    w = gn_width(&gn_mid, told.what);
+    if (w > 250) w = 250;
+    (void)gn_over(&gn_mid, cx - w / 2, y + 26, told.what, GN_MUTED, w);
+}
+
 /* A page, a list or "Add to": the rows one under another. */
 static void gn_list(void) {
     u32 count = current_count(), first = viewport_first(view, selection);
@@ -927,6 +943,7 @@ static void gn_list(void) {
     if (!count && view != VIEW_MENU)
         (void)gn_over(&gn_mid, GN_LEFT, GN_ROW_Y, "...", GN_MUTED, 200);
     if (gn_has_picture()) gn_picture();
+    gn_told();
 }
 
 /* A game's or a system's emulator and power. */

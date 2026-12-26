@@ -77,6 +77,7 @@ manage.hardware.battery	BATTERY	page
 manage.hardware.battery.left	TIME LEFT	info	time-left
 manage.hardware.battery.limit	CHARGE LIMIT	setting	charge-limit
 manage.hardware.battery.passthrough	PASSTHROUGH	setting	passthrough
+manage.hardware.battery.plugin	PLUG-IN START	setting	plug-in
 manage.hardware.battery.power	POWER	setting	power-mode
 manage.hardware.battery.light	RED LIGHT AT	setting	low-light
 manage.hardware.sleep	SLEEP	page
@@ -110,8 +111,9 @@ collections	COLLECTIONS	list	collections
 #
 # setting	store	choice	value	note
 # word: one word in the file of that name. The first choice is the one without a
-# file, and an empty value removes the file. auto-sleep has no empty value: without
-# a file the kind of build decides (AUTO_SLEEP_DEFAULT in bird-launcher.c). battery: the record both battery
+# file, and an empty value removes the file. auto-sleep and plug-in have no empty
+# value: without a file the kind of build decides (AUTO_SLEEP_DEFAULT in
+# bird-launcher.c, CHARGER_DARK_BY_DEFAULT in bird-charger-start.h). battery: the record both battery
 # settings share (bird-battery-policy.h). tiles: one line of nine root ids.
 recent-games	word	9	9	THE LAST 9 THINGS YOU OPENED
 recent-games	word	18	18	THE LAST 18 THINGS YOU OPENED
@@ -122,6 +124,8 @@ menu-dim	word	OFF	D10	THE MENU STAYS LIT
 power-mode	word	BALANCED		FROM THE NEXT GAME
 power-mode	word	PERFORMANCE	performance	FASTEST GRAPHICS, NEXT GAME
 power-mode	word	SAVER	saver	LONGER BATTERY, NEXT GAME
+plug-in	word	ON	on	PLUGGING IN SWITCHES IT ON
+plug-in	word	OFF	off	IT ONLY CHARGES, SCREEN OFF
 auto-sleep	word	OFF	0	THE MENU STAYS AWAKE
 auto-sleep	word	5 MIN	5	THE IDLE MENU SLEEPS, NO CABLE
 auto-sleep	word	10 MIN	10	THE IDLE MENU SLEEPS, NO CABLE
@@ -141,6 +145,13 @@ lock-code	code	ON	-	UNLOCKING ASKS FOR 4 BUTTONS
 language	word	ENGLISH		THE MENU'S OWN WORDS
 language	word	ESPAÑOL	es	EL MENÚ EN ESPAÑOL
 language	word	BRASIL	pt	MENU EM PORTUGUÊS DO BRASIL
+language	word	FRANÇAIS	fr	NOT CHECKED BY A READER YET
+language	word	DEUTSCH	de	NOT CHECKED BY A READER YET
+language	word	ITALIANO	it	NOT CHECKED BY A READER YET
+language	word	RUSSIAN	ru	NOT CHECKED BY A READER YET
+language	word	CHINESE	zh	NOT CHECKED BY A READER YET
+language	word	JAPANESE	ja	NOT CHECKED BY A READER YET
+language	word	KOREAN	ko	NOT CHECKED BY A READER YET
 game-language	word	ON		GAMES FOLLOW WHERE THEY CAN
 game-language	word	OFF	off	GAMES KEEP THEIR OWN LANGUAGE
 low-light	word	35%		GREEN ABOVE IT, RED FROM IT
@@ -207,6 +218,7 @@ random	RANDOM
 add	ADD
 remove	REMOVE
 new-collection	NEW COLLECTION
+finished	FINISHED
 type	TYPE
 erase	ERASE
 space	SPC
@@ -221,6 +233,13 @@ as-settings	AS IN SETTINGS
 as-its-system	AS ITS SYSTEM
 saves-note	EACH KEEPS ITS OWN SAVES
 rom-set-note	SOME GAMES FAIL ON THE OTHER
+opens	OPENS
+fastest	FASTEST
+all-extras	WITH ALL EXTRAS
+fastest-note	READY AT ONCE. ANY EXTRA YOU
+fastest-more	TURN ON STILL WORKS
+all-extras-note	FOR REWIND, SHADERS AND
+all-extras-more	CHEATS. OPENS A LITTLE LATER
 options-hint	START: EMULATOR, POWER
 replace	REPLACE
 keep	KEEP

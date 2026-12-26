@@ -9,7 +9,10 @@
  *   main     the screen
  *
  * Wi-Fi is asked for only once a picture is missing, and let go with the last
- * one. Leaving at any moment keeps what is done; the next run goes on there. */
+ * one. Leaving at any moment keeps what is done; the next run goes on there.
+ *
+ *   scraper --auto   no screen: new games, while Wi-Fi is on anyway
+ *   scraper --ask    the one question, for who was never asked */
 #define _GNU_SOURCE
 #include <curl/curl.h>
 #include <dirent.h>
@@ -21,9 +24,11 @@
 #include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <zlib.h>
+#include "auto-words.h"
 #include "bird-kit.h"
 #include "match.h"
 #include "picture.h"
@@ -92,6 +97,123 @@ static void tell_screen(void)
 {
     uint64_t one = 1;
     if (write(wake_screen, &one, sizeof(one)) < 0) {}
+}
+
+/* ---- by itself or not ---- */
+
+/* HOME/auto says "on" or "off". No file: nobody was asked yet, and nothing is
+ * fetched by itself until somebody was. The welcome writes it too. */
+enum { UNASKED, OFF, ON };
+
+static const char *home_file(const char *name)
+{
+    static char path[2][512];
+    static int turn;
+    turn ^= 1;
+    snprintf(path[turn], sizeof(path[turn]), "%s/%s",
+             env("HOME", "/storage/.config/bird-apps/scraper"), name);
+    return path[turn];
+}
+
+static int setting(void)
+{
+    char text[4] = "";
+    int fd = open(home_file("auto"), O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return UNASKED;
+    ssize_t n = read(fd, text, sizeof(text) - 1);
+    close(fd);
+    return n >= 2 && !memcmp(text, "on", 2) ? ON : OFF;
+}
+
+/* HOME is on ext4: a rename replaces the file in one step. */
+static void home_write(const char *name, const char *text)
+{
+    const char *path = home_file(name);
+    char temp[520];
+    snprintf(temp, sizeof(temp), "%s.new", path);
+    int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0)
+        return;
+    bool ok = write(fd, text, strlen(text)) == (ssize_t)strlen(text) && !fsync(fd);
+    if (!close(fd) && ok)
+        rename(temp, path);
+}
+
+/* The menu's list as it stands: its size and when it was written. */
+static bool list_stamp(char *to, size_t size)
+{
+    char name[512];
+    struct stat st;
+    snprintf(name, sizeof(name), "%s/library.catalog", state);
+    if (stat(name, &st))
+        return false;
+    snprintf(to, size, "%lld %lld.%09ld\n", (long long)st.st_size, (long long)st.st_mtim.tv_sec, st.st_mtim.tv_nsec);
+    return true;
+}
+
+/* Everything on this list was looked at, so nothing is done until it changes. */
+static void seen_list(const char *stamp)
+{
+    if (*stamp)
+        home_write("seen", stamp);
+}
+
+static bool new_games(const char *stamp)
+{
+    char text[80] = "";
+    int fd = open(home_file("seen"), O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        if (read(fd, text, sizeof(text) - 1) < 0)
+            text[0] = 0;
+        close(fd);
+    }
+    return strcmp(text, stamp) != 0;
+}
+
+/* A game, a port or a film runs: every runner keeps such a file for as long
+ * (content-runner-TOKEN.state). Apps have none. */
+static bool playing(void)
+{
+    DIR *dir = opendir(env("BIRD_RUN_FOLDER", "/run/bird"));
+    bool found = false;
+    for (struct dirent *e; dir && !found && (e = readdir(dir));)
+        found = !strncmp(e->d_name, "content-runner-", 15) && strstr(e->d_name, ".state");
+    if (dir)
+        closedir(dir);
+    return found;
+}
+
+/* What it stays out of: a game, also one whose start its end by the supervisor
+ * just missed; streaming, radio and TV, which need the air to themselves; two
+ * handhelds playing together; and the screen of this app, which does the same job. */
+static bool in_the_way(void)
+{
+    static const char *const others[] = { "moonlight", "radio", "tv", "browser", "scraper" };
+    char id[48] = "";
+    int fd = open(env("BIRD_APP_OPEN", "/run/bird/app-open"), O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        if (read(fd, id, sizeof(id) - 1) < 0)
+            id[0] = 0;
+        close(fd);
+    }
+    id[strcspn(id, "\n")] = 0;
+    for (unsigned i = 0; i < sizeof(others) / sizeof(*others); i++)
+        if (!strcmp(id, others[i]))
+            return true;
+    return playing() || !access(env("BIRD_NETPLAY", "/run/bird/netplay"), F_OK);
+}
+
+static bool wifi_is_on(void)
+{
+    char text[8] = "";
+    int fd = open(env("BIRD_WIFI_STATE", "/run/bird/wifi-jobs/state"), O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        if (read(fd, text, sizeof(text) - 1) < 0)
+            text[0] = 0;
+        close(fd);
+    }
+    return !strncmp(text, "ready ", 6);
 }
 
 /* ---- what the card has ---- */
@@ -1121,7 +1243,7 @@ static void screen(void)
         bool problem = !over && (is_full || is_lost || phone_answer > 0);
         if (is_online && !began)
             began = kit_now(), done_before = fetched;
-        if (fresh || over || problem || kit_now() - drawn >= 200) {
+        if (fresh || over || problem || kit_now() - drawn >= 200) {     /* Y sets drawn back */
             int settled = got + nothing + bad;
             drawn = kit_now();
             kit_progress(338, over ? 1 : settled, over ? 1 : game_count ? game_count : 1);
@@ -1137,7 +1259,8 @@ static void screen(void)
                 line(398, 2, KIT_QUIET, "Making video clip %d of %d", filmed + 1, videos);
             else if (over)
                 line(398, 2, KIT_QUIET, bad ? "%s could not be fetched. Open this again later." : nothing ?
-                     "%s without one. X shows them." : "New games: open this again.", number(bad ? bad : nothing));
+                     "%s without one. X shows them." : setting() == ON ? AUTO_NEW_GAMES
+                     : "New games: open this again.", number(bad ? bad : nothing));
             else if (phone_answer == 78)
                 line(398, 2, KIT_ACTIVE, "Join your Wi-Fi once, then it goes on by itself.");
             else if (phone_answer == 69)
@@ -1160,8 +1283,12 @@ static void screen(void)
                 else
                     line(398, 2, KIT_QUIET, "%s", systems[where].label);
             }
-            const char *help = is_full || phone_answer == 69 ? "B BACK" : over ? nothing || bad ? "X SHOW THEM   B BACK" : "B BACK"
-                : phone_answer == 78 ? "A JOIN WI-FI   B BACK" : problem ? "A TRY AGAIN   B BACK" : "B STOP, KEEPS WHAT IS DONE";
+            bool itself = setting() != OFF;     /* never asked reads as on: docs/SCRAPER.md */
+            const char *help = is_full || phone_answer == 69 ? "B BACK"
+                : phone_answer == 78 ? "A JOIN WI-FI   B BACK" : problem ? "A TRY AGAIN   B BACK"
+                : over ? nothing || bad ? itself ? HELP_SHOW_ON : HELP_SHOW_OFF
+                : itself ? HELP_ON : HELP_OFF
+                : itself ? HELP_STOP_ON : HELP_STOP_OFF;
             static const char *shown;
             if (fresh || shown != help)
                 kit_help(shown = help);
@@ -1175,6 +1302,10 @@ static void screen(void)
             automatic++, e = (struct kit_event){ KIT_PRESS, KIT_A };
         if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
             return;
+        if (e.type == KIT_PRESS && e.code == KIT_Y && !problem) {
+            home_write("auto", setting() == OFF ? "on\n" : "off\n");
+            drawn = -1000;
+        }
         if (e.type == KIT_PRESS && e.code == KIT_X && over && (nothing || bad)) {
             if (show_missing())
                 return;
@@ -1197,28 +1328,106 @@ static void screen(void)
     }
 }
 
-int main(void)
+/* The one question for who skipped the welcome, or added this app later. The
+ * handheld runs it between two screens, once. Not answered in a minute: No, so
+ * that nobody is asked a third time. */
+static int ask(void)
 {
-    char name[512];
+    const char *marker = env("BIRD_ASK", "/run/bird/art-ask");
+    if (setting() != UNASKED || !kit_open(0)) {
+        unlink(marker);
+        return 0;
+    }
+    kit_page(ASK_TITLE);
+    kit_text(50, 150, 3, KIT_TEXT, ASK_LINE_1);
+    kit_text(50, 190, 3, KIT_TEXT, ASK_LINE_2);
+    kit_text(50, 260, 2, KIT_QUIET, ASK_NOTE_1);
+    kit_text(50, 290, 2, KIT_QUIET, ASK_NOTE_2);
+    kit_help(ASK_BUTTONS);
+    for (int64_t until = kit_now() + 60000;;) {
+        int64_t left = until - kit_now();
+        struct kit_event e = left > 0 ? kit_wait((int)left) : (struct kit_event){ KIT_TIME, 0 };
+        if (e.type == KIT_QUIT)
+            break;                      /* taken away: it comes again */
+        bool no = (e.type == KIT_PRESS && e.code == KIT_B) || (e.type == KIT_TIME && kit_now() >= until);
+        if (no || (e.type == KIT_PRESS && e.code == KIT_A)) {
+            home_write("auto", no ? "off\n" : "on\n");
+            unlink(marker);
+            break;
+        }
+    }
+    kit_close();
+    return 0;
+}
+
+/* No screen: the menu, an app or a game has it. Ends with the last picture,
+ * after a minute of fetching, or as soon as something needs the air. A game
+ * ends it from outside. What isn't done goes on the next time. */
+static void quiet(void)
+{
+    int64_t until = 0;
+    for (;;) {
+        pthread_mutex_lock(&lock);
+        bool over = planned && !open_jobs, stuck = full || lost;
+        int fetch = network_jobs;
+        pthread_mutex_unlock(&lock);
+        if (over || stuck || in_the_way() || setting() != ON || (until && kit_now() >= until))
+            return;
+        if (fetch && !until) {
+            if (!wifi_is_on() || !phone_start())
+                return;                 /* never switches it on */
+            watched[1] = (struct pollfd){ phone.out, POLLIN, 0 };
+            until = kit_now() + 60000;
+        }
+        if (poll(watched, 2, 250) > 0)
+            on_ready(NULL);
+        if (until && !phone.pid)
+            return;
+    }
+}
+
+int main(int argc, char **argv)
+{
+    bool automatic = argc > 1 && !strcmp(argv[1], "--auto");
+    char name[512], stamp[80] = "";
     size_t size;
     pthread_t planner, net, keep, clips, make[MAKERS];
-    int awake = open(env("BIRD_STAY_AWAKE", "/run/bird/stay-awake"), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-    if (awake >= 0)
-        flock(awake, LOCK_EX | LOCK_NB);        /* a closed lid only darkens the screen */
     roms = env("BIRD_ROMS", "/storage/roms");
     files = env("BIRD_FILES", "/storage/bird-data/Bird/app-files/scraper");
     state = env("BIRD_STATE", "/storage/bird-data/Bird/state");
     signal(SIGPIPE, SIG_IGN);
-    if (!kit_open(0))
-        return 1;
-    kit_page("SCRAPER");
-    kit_help("B BACK");
-    kit_show();
+    if (argc > 1 && !strcmp(argv[1], "--ask"))
+        return ask();
+    if (!list_stamp(stamp, sizeof(stamp)) && automatic)
+        return 0;
+    if (automatic) {
+        /* Nearly every time this ends here, having read two short files. */
+        if (setting() == OFF || in_the_way() || !new_games(stamp))
+            return 0;
+        if (setting() == UNASKED) {
+            int fd = open(env("BIRD_ASK", "/run/bird/art-ask"), O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+            return fd < 0 || close(fd) ? 1 : 0;
+        }
+        setpriority(PRIO_PROCESS, 0, 19);
+        syscall(SYS_ioprio_set, 1, 0, 3 << 13);
+        sched_setscheduler(0, SCHED_IDLE, &(struct sched_param){ 0 });
+    } else {
+        if (!kit_open(0))
+            return 1;
+        int awake = open(env("BIRD_STAY_AWAKE", "/run/bird/stay-awake"), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+        if (awake >= 0)
+            flock(awake, LOCK_EX | LOCK_NB);        /* a closed lid only darkens the screen */
+        kit_page("SCRAPER");
+        kit_help("B BACK");
+        kit_show();
+    }
     snprintf(name, sizeof(name), "%s", env("BIRD_PICTURE_INDEX", "picture-index.bin"));
     int fd = open(name, O_RDONLY | O_CLOEXEC);
     struct stat st;
     void *data = fd < 0 || fstat(fd, &st) ? MAP_FAILED : mmap(NULL, size = (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
     if (data == MAP_FAILED || !match_open(&list, data, size)) {
+        if (automatic)
+            return 1;
         kit_message("SCRAPER", "A part of this app is damaged. Add it again.");
         kit_close();
         return 1;
@@ -1228,11 +1437,19 @@ int main(void)
         for (int k = 0; k < 40; k++)
             list_id = (list_id ^ (art_u8)list.sets[i].commit[k]) * 1099511628211ULL;
     if (!read_catalog()) {
+        if (automatic)
+            return 0;
         kit_message("SCRAPER", "The list of games isn't ready yet. Go back to the menu and try again in a minute.");
         kit_close();
         return 0;
     }
     mkdir(files, 0755);
+    /* One at a time in the store. The screen waits the moment it takes the one
+     * without a screen to see that it is open, and end. */
+    snprintf(name, sizeof(name), "%s/lock", files);
+    int alone = open(name, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (alone >= 0 && flock(alone, automatic ? LOCK_EX | LOCK_NB : LOCK_EX) && automatic)
+        return 0;
     curl_global_init(CURL_GLOBAL_DEFAULT);
     multi = curl_multi_init();
     curl_multi_setopt(multi, CURLMOPT_MAX_HOST_CONNECTIONS, (long)TRANSFERS);
@@ -1243,20 +1460,28 @@ int main(void)
     pthread_create(&planner, NULL, plan, NULL);
     pthread_create(&net, NULL, network, NULL);
     pthread_create(&keep, NULL, keeper, NULL);
-    pthread_create(&clips, NULL, clipper, NULL);
+    if (!automatic)
+        pthread_create(&clips, NULL, clipper, NULL);
     for (int i = 0; i < MAKERS; i++)
         pthread_create(&make[i], NULL, maker, NULL);
-    screen();
-    line(398, 2, KIT_QUIET, "One moment");
-    kit_show();
+    if (automatic) {
+        quiet();
+    } else {
+        screen();
+        line(398, 2, KIT_QUIET, "One moment");
+        kit_show();
+    }
     pthread_mutex_lock(&lock);
+    bool complete = planned && !open_jobs && !given_up && !full && !lost;
     stop = true;
     pthread_cond_broadcast(&makers_wake);
     pthread_cond_broadcast(&network_wake);
     curl_multi_wakeup(multi);
     pthread_mutex_unlock(&lock);
-    stop_clip_player();
-    pthread_join(clips, NULL);
+    if (!automatic) {
+        stop_clip_player();
+        pthread_join(clips, NULL);
+    }
     pthread_join(planner, NULL);
     pthread_join(net, NULL);
     for (int i = 0; i < MAKERS; i++)
@@ -1264,6 +1489,8 @@ int main(void)
     made = true;
     pthread_join(keep, NULL);
     phone_end();
+    if (complete && !full)
+        seen_list(stamp);
     /* The rest goes with the process. */
     struct rusage use;
     getrusage(RUSAGE_SELF, &use);
