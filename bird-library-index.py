@@ -814,6 +814,9 @@ class AsFolder(typing.NamedTuple):
 # (bird-store-screen.h reads the first file and writes the second).
 UNKNOWN_FOLDERS = "unknown-folders"       # in Bird/library: name, choice, "SYSTEM=NAME;..."
 FOLDER_CHOICES = "Bird/state/folder-consoles"   # name, a tab, a system, or - for no games
+# The console a folder's files gave it, "name, system" a line. Not in the index
+# state, which a new build or --force throws away.
+FOLDER_KEPT = "Bird/state/folder-systems"
 TOLD_FOLDERS = "Bird/state/folders-told"  # names the menu was told about, one a line
 NOTICE_FILE = pathlib.Path("/run/bird/menu-notice")     # bird-notice.h
 NOTICE_SOCKET = "\0bird-menu-level"
@@ -826,9 +829,9 @@ class Unknown(typing.NamedTuple):
     candidates: tuple[str, ...]     # the systems that play a file in it
 
 
-def folder_choices(paths: Paths) -> dict[str, str]:
+def folder_choices(paths: Paths, file: str = FOLDER_CHOICES) -> dict[str, str]:
     try:
-        text = (paths.data_root / FOLDER_CHOICES).read_text(encoding="utf-8", errors="surrogateescape")
+        text = (paths.data_root / file).read_text(encoding="utf-8", errors="surrogateescape")
     except OSError:
         return {}
     systems = {system.directory for system in CATALOG.SYSTEMS} | {"-"}
@@ -837,20 +840,27 @@ def folder_choices(paths: Paths) -> dict[str, str]:
 
 
 def as_folders(paths: Paths, scanner: Scanner | None = None,
-               unknown: list[Unknown] | None = None) -> list[AsFolder]:
+               unknown: list[Unknown] | None = None,
+               kept: dict[str, str] | None = None) -> list[AsFolder]:
     """Each folder to show as it is. A folder of a known name has all of that
     system's files. One whose name says nothing goes by what is in it: a file
     whose ending only one system has names that system. With one system named,
     all of that system's files count (a .zip beside them too). With more (an
     "atari" folder), each gets the files only it can be. What the player chose
     for such a folder goes before all of that; with nothing to go by and games
-    in it, it is put in `unknown`."""
+    in it, it is put in `unknown`.
+
+    A folder once given one system keeps it for the endings systems share, as
+    long as a file that system plays is in it: another console's file added
+    later, or its own one removed, must not move those games and their saves.
+    `kept` gets what to note for the next run."""
     scanner = scanner or Scanner({}, ContentGate(None), time.time_ns())
     all_games = {system.directory: system.extensions for system in CATALOG.SYSTEMS}
     all_media = {kind.directory: kind.extensions for kind in CATALOG.MEDIA_KINDS}
     every = tuple(sorted({suffix for directory, extensions in all_games.items() if directory != "Ports"
                           for suffix in extensions} | set(ROM_ROUTES)))
     choices = folder_choices(paths)
+    noted = folder_choices(paths, FOLDER_KEPT)
     found = []
     for root, top, own in (("ROMS", paths.roms, all_games), ("MEDIA", paths.media, all_media)):
         for entry in sorted(list_dir(top), key=lambda e: e.name):
@@ -869,6 +879,9 @@ def as_folders(paths: Paths, scanner: Scanner | None = None,
                                if directory != "Ports" and suffixes.intersection(extensions))
             choice = choices.get(entry.name, "")
             if choice:
+                # What the files had said stays noted, under the choice.
+                if kept is not None and noted.get(entry.name) in candidates:
+                    kept[entry.name] = noted[entry.name]
                 if choice != "-":
                     found.append(AsFolder(root, choice, entry.name, all_games[choice]))
                 if unknown is not None:
@@ -878,12 +891,29 @@ def as_folders(paths: Paths, scanner: Scanner | None = None,
             for suffix in suffixes.intersection(ROM_ROUTES):
                 named.setdefault(ROM_ROUTES[suffix], set()).add(suffix)
             named.pop("Ports", None)
+            given = noted.get(entry.name)
+            if given not in candidates:
+                given = next(iter(named)) if len(named) == 1 else None
+            if given:
+                named.setdefault(given, set())
+                if kept is not None:
+                    kept[entry.name] = given
             for directory, endings in sorted(named.items()):
                 found.append(AsFolder(root, directory, entry.name,
-                                      own[directory] if len(named) == 1 else tuple(sorted(endings))))
+                                      own[directory] if directory == given else tuple(sorted(endings))))
             if not named and candidates and unknown is not None:
                 unknown.append(Unknown(entry.name, "", candidates))
     return found
+
+
+def keep_systems(paths: Paths, kept: dict[str, str]) -> None:
+    file = paths.data_root / FOLDER_KEPT
+    data = "".join(f"{name}\t{system}\n" for name, system in sorted(kept.items())
+                   if "\t" not in name and "\n" not in name).encode("utf-8", "surrogateescape")
+    if (file.read_bytes() if file.is_file() else b"") == data:
+        return
+    file.parent.mkdir(parents=True, exist_ok=True)
+    CATALOG.write_atomic(file, data)
 
 
 def menu_name(name: str) -> str:
@@ -1424,7 +1454,10 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         patcher = scanner.patcher = Patcher(paths, gate)
     sources = scan_folders(paths, scanner)
     unknown: list[Unknown] = []
-    as_shown = as_folders(paths, scanner, unknown)
+    kept: dict[str, str] = {}
+    as_shown = as_folders(paths, scanner, unknown, kept)
+    if not args.dry_run:
+        keep_systems(paths, kept)
     as_sources = scan_as(paths, scanner, as_shown)
     if patcher:
         patcher.save()

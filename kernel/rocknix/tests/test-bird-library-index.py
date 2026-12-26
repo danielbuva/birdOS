@@ -10,6 +10,7 @@ import os
 import pathlib
 import shutil
 import subprocess
+import re
 import struct
 import sys
 import tempfile
@@ -719,6 +720,39 @@ index["main"](["--no-normalize", str(card)])
         (self.card / "ROMS/Favs/Sonic.md").rename(self.card / "ROMS/Favs/Sonic 1.md")
         run_index(str(self.card))
         self.assertEqual(favorites.read_text(), "/storage/roms/MD/.as/Favs/Sonic 1.md\n")
+
+    def test_a_sorted_folder_keeps_its_console_for_shared_endings(self) -> None:
+        folder = self.card / "ROMS/handheld"
+        for name in ("One.gba", "Two.zip"):
+            touch(folder / name)
+        noted = self.card / "Bird/state/folder-systems"
+
+        def listed(*args: str) -> list[str]:
+            run_index(*args, str(self.card))
+            inventory = (self.card / "Bird/library/inventory.tsv").read_text()
+            return sorted(set(re.findall(r"[A-Z0-9]+/\.as/handheld/[\w.]+", inventory)))
+
+        self.assertEqual(listed(), ["GBA/.as/handheld/One.gba", "GBA/.as/handheld/Two.zip"])
+        self.assertEqual(noted.read_text(), "handheld\tGBA\n")
+        touch(folder / "Three.sfc")
+        both = ["GBA/.as/handheld/One.gba", "GBA/.as/handheld/Two.zip", "SNES/.as/handheld/Three.sfc"]
+        self.assertEqual(listed(), both)
+        self.assertEqual(listed("--force"), both)
+        (folder / "One.gba").unlink()
+        self.assertEqual(listed(), both[1:])
+        # The player's choice wins, and stays.
+        choices = self.card / "Bird/state/folder-consoles"
+        choices.write_text("handheld\tSNES\n")
+        self.assertEqual(listed(), ["SNES/.as/handheld/Three.sfc", "SNES/.as/handheld/Two.zip"])
+        choices.unlink()
+        self.assertEqual(listed(), both[1:])
+        # Without the note an unchanged folder reads as before.
+        (folder / "Three.sfc").unlink()
+        touch(folder / "One.gba")
+        before = listed()
+        noted.unlink()
+        self.assertEqual(listed("--force"), before)
+        self.assertEqual(noted.read_text(), "handheld\tGBA\n")
 
     def test_only_the_player_can_name_a_folder(self) -> None:
         for name in ("Favs/Packed.zip", "Sonic/Sonic.md", "mystery/game.zip", "Docs/notes.doc"):

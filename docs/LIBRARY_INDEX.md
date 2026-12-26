@@ -53,7 +53,10 @@ A folder whose name says nothing (`atari`, `Favorites`) goes by its files, in
 the background. A file whose ending only one system has names that system. With
 one system named, all of that system's files in the folder are listed, a `.zip`
 beside them too. With several, the folder is listed under each, with the files
-only it can be. A folder with no such file is listed in `report.txt`. Folders
+only it can be. A folder that one system was given **keeps it for the shared endings** (`.zip`, `.7z`, `.bin`,
+`.iso`, `.chd`) as long as a file that system plays is in it (`Bird/state/folder-systems`, which a new build and
+`--force` leave alone): another console's game added later, or the telling file removed, moves no game away from its
+saves. Without the note the files are read afresh, which gives the same for an unchanged folder. A folder with no such file is listed in `report.txt`. Folders
 such as `screenshots`, `saves` or `backup` are never read as games (`NOT_GAMES`).
 
 **Where neither the name nor the files tell** (a folder of `.zip` files called `Favorites`), the player says, in
