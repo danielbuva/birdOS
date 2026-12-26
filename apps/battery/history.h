@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../kit/bird-read.h"
+#include "../kit/bird-write.h"
 
 #define PLAUSIBLE 1700000000LL
 #define LONGEST_STEP 3600       /* one percent never lasts this long awake */
@@ -255,18 +256,21 @@ static inline FILE *history_open(const char *path, long limit)
     for (int c; (c = fgetc(f)) != EOF && c != '\n';)
         ;
     snprintf(temp, sizeof(temp), "%s.new", path);
-    if ((out = fopen(temp, "w"))) {
-        char block[4096];
-        size_t n;
-        bool ok = fputc('\n', out) == '\n';
-        while (ok && (n = fread(block, 1, sizeof(block), f)))
-            ok = fwrite(block, 1, n, out) == n;
-        ok = !ferror(f) && ok;
-        ok = !fclose(out) && ok;
-        if (!ok || rename(temp, path))
-            remove(temp);
-    }
+    out = bird_create(temp);
+    if (!out)
+        exit(1);
+    char block[4096];
+    size_t n;
+    bool ok = fputc('\n', out) == '\n';
+    while (ok && (n = fread(block, 1, sizeof(block), f)))
+        ok = fwrite(block, 1, n, out) == n;
+    ok = !ferror(f) && ok;
+    ok = !fclose(out) && ok;
     fclose(f);
+    if (!ok || rename(temp, path)) {
+        remove(temp);
+        exit(1);
+    }
     return history_file(path, NULL);
 }
 

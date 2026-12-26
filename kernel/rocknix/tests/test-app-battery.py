@@ -159,6 +159,25 @@ class Battery(unittest.TestCase):
                           ["300", "1", "/storage/roms/GB/Sample-3.gb"],
                           ["400", "1", "/storage/roms/GB/Sample-2.gb"]])
 
+    def test_a_pipe_cannot_receive_a_trimmed_journal(self):
+        log = self.top / "battery-log"
+        log.write_text("".join(mark("a", i, 50) for i in range(1, 12000)))
+        original = log.read_bytes()
+        temp = self.top / "battery-log.new"
+        os.mkfifo(temp)
+        for connected in (False, True):
+            reader = os.open(temp, os.O_RDONLY | os.O_NONBLOCK) if connected else None
+            try:
+                app = App([str(self.app)], env=self.env)
+                self.assertEqual(app.end(), 1)
+                self.assertEqual(log.read_bytes(), original)
+                self.assertTrue(temp.is_fifo())
+                if connected:
+                    self.assertEqual(os.read(reader, 1), b"")
+            finally:
+                if connected:
+                    os.close(reader)
+
     def test_a_long_journal_loses_its_older_half(self):
         log = self.top / "battery-log"
         log.write_text("".join(mark("a", i, 50) for i in range(1, 12000)))
