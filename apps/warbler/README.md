@@ -75,7 +75,7 @@ player: CPU, battery with the lid shut and open, and whether the bars are in tim
 Not legal advice. All art and code are ours. Nothing of Winamp is used: no code (its published
 source may not be reused), no picture, font or default skin, and not its name on screen.
 
-* **Look and layout.** Three stacked windows of these sizes are recognisably Winamp's, whose
+* **Look and layout.** Three stacked windows of these sizes are recognizably Winamp's, whose
   owner may claim the trade dress.
 * **Skin format.** We read the file layout so a person can use a file they have. Skins belong to
   their makers, and many copy other people's art. **Ship none without the right to.**

@@ -26,7 +26,7 @@ The input changes passed all 29 device checks. That shows function. No
 latency or battery saving has been measured for them.
 
 The independent system's kernel adds charging, USB host, gamepad, clock
-and fault fixes, installed on B and C since 20 December 2026. `main` also
+and fault fixes, installed on B and C since December 20, 2026. `main` also
 turns off [accounting nobody reads](../docs/IDLE_MEMORY.md#changed-in-source)
 and [two options only systemd used](../docs/KERNEL_SPECIALIZATION.md#one-bird-init-kernel-config-tasks-17-and-21),
 and adds the [crash log](../docs/CRASH_LOG.md). They are installed since build 12.

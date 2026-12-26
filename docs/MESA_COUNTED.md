@@ -20,7 +20,7 @@ the first step alone, "whole" is all that the switch does. The upload is in all 
 | Without saying which vertices a draw uses | ports | 15.57 ms | 9.48 ms | 9.08 ms | −42% |
 
 In the last row the driver has to look through the indices of every draw, in memory that the
-processor doesn't cache: each load is a trip to RAM, about 0.2 µs. [gpu_reads.py](../tools/a53/README.md#where-a-driver-reads-back-from-graphics-memory)
+processor doesn't cache: each load is a trip to RAM, about 0.25 µs. [gpu_reads.py](../tools/a53/README.md#where-a-driver-reads-back-from-graphics-memory)
 counts 36 such loads a draw today and 8 with counts, because the compiler then reads 16 bytes at a time.
 The index patch below, added after this table was measured, makes it 6 (counted, not yet on a handheld).
 
@@ -45,7 +45,7 @@ so expect a few percent of a game's time. That measurement on B is owed.
    was taken in those four ways of drawing, with the shaders compiled on the way. GCC puts the common way first, keeps rare
    code apart and brings much-used small functions into their callers. What was never counted is
    still built for speed (`-fprofile-partial-training`).
-2. **One program.** Link-time optimisation, so that this also works across Mesa's files.
+2. **One program.** Link-time optimization, so that this also works across Mesa's files.
 3. **Half floats** by the processor's own instruction ([mesa-half.patch](../tools/system/mesa-half.patch)).
    Checked against the old code for every half and at every place where a float's result changes, 5.7
    million values, none differs.

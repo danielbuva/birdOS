@@ -6,6 +6,7 @@ launcher/puffin/parts.generated.h as premultiplied ARGB, in two sizes. The point
 where an object stands on the floor is its picture's middle across, PF_FOOT down.
 usage: parts.py [--check] [--sheet OUT.png]"""
 import math
+import os
 import pathlib
 import sys
 
@@ -15,9 +16,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "launcher/puffin/parts.generated.h"
 UNIT = 100                     # the drawing's own square
 UNITS = 3 / 1.08               # its units in one of the sketch's
-SIZES = {"big": 108, "small": 80}
+PIXEL = int(os.environ.get("PF_PIXEL", "4"))  # an object's pixel, in the panel's pixels
+SIZES = {"big": 108 // PIXEL * PIXEL, "small": 80 // PIXEL * PIXEL}
 K = 4
-PIXEL = 2                      # an object's pixel, in the panel's pixels
 INK = (61, 43, 86)
 
 
@@ -88,9 +89,6 @@ class Model:
         self.poly([(x - hw, y - h), (x, y - h + q), (x, y + q), (x - hw, y)], hexa(left))
         self.poly([(x, y - h + q), (x + hw, y - h), (x + hw, y), (x, y + q)], hexa(right))
         self.poly([(x, y - h - q), (x + hw, y - h), (x, y - h + q), (x - hw, y - h)], hexa(top))
-        # Light caught along the near edges of the top.
-        self.stroke([(x - hw + 0.4, y - h), (x, y - h + q - 0.2), (x + hw - 0.4, y - h)],
-                    tone(hexa(top), 1.2), 0.5)
 
     def stroke(self, points, colour, width):
         pts = [self.u(*p) for p in points]
@@ -135,7 +133,6 @@ def handheld(m):
 def record(m):
     m.block(0, 0, 22, 4, "#c9a27e", "#a37f5d", "#85664a")
     m.round(0, -5, 8, "#222", squash=0.5)
-    m.round(0, -5, 5.6, line="#3a3a40", width=0.5, squash=0.5)
     m.round(0, -5, 2.5, "#ffd166", squash=0.5)
 
 
@@ -149,7 +146,6 @@ def television(m):
     m.block(0, 0, 6, 4, "#555", "#333", "#222")
     m.block(0, -4, 22, 14, "#adb5bd", "#495057", "#343a40")
     m.poly([(-9, -15), (-1, -11), (-1, -4), (-9, -8)], hexa("#7bdff2"))
-    m.poly([(-8, -13.5), (-5, -12), (-8, -9.5)], hexa("#c8f2fa"))
 
 
 def brushes(m):
@@ -168,10 +164,7 @@ def toolbox(m):
 def clock(m):
     m.round(1.2, -11.4, 10, "#3d2b56", "#3d2b56", 2)
     m.round(0, -12, 10, "#fffaf0", "#3d2b56", 2)
-    for i in range(12):
-        a = i * math.tau / 12
-        m.round(math.cos(a) * 7.6, -12 + math.sin(a) * 7.6, 0.55, "#9b86b8")
-    m.stroke([(0, -19), (0, -12), (5, -10)], "#3d2b56", 1.5)
+    m.stroke([(0, -18), (0, -12), (5, -10)], "#3d2b56", 2.2)
 
 
 def mixer(m):
@@ -186,22 +179,18 @@ def mixer(m):
 
 def door(m):
     m.block(0, 0, 14, 22, "#8d6e63", "#6d4c41", "#5d4037")
-    for top, low in ((-17, -10), (-7, -2)):
-        m.stroke([(-5.4, top), (-1.6, top + 1.9), (-1.6, low + 1.9), (-5.4, low), (-5.4, top)], "#8d6e63", 0.6)
-    m.round(-2, -10, 1.5, "#ffd166")
+    m.round(-2, -10, 2, "#ffd166")
 
 
 def magnifier(m):
     m.stroke([(3, -9), (9, -3)], "#3d2b56", 3)
     m.round(-2, -14, 7, "#bee8f4", "#3d2b56", 2.5)
-    m.round(-4.2, -16.2, 1.8, "#ffffff")
 
 
 def star(m):
     star = [(0, -22), (3, -14), (11, -14), (5, -9), (7, -1), (0, -6), (-7, -1), (-5, -9), (-11, -14), (-3, -14)]
     m.poly([(x + 1.2, y + 0.8) for x, y in star], hexa("#c77f00"))
     m.poly(star, hexa("#ffb703"))
-    m.poly([(0, -20), (-2.4, -13), (0, -11)], hexa("#ffd56b"))
 
 
 def console(m):
@@ -232,7 +221,6 @@ def crate(m):
 def parcel(m):
     m.block(0, 0, 16, 10, "#9b5de5", "#7b41c2", "#63339d")
     m.round(0, -14, 4, "#fee440")
-    m.round(-1.2, -15.2, 1.2, "#fff6b0")
 
 
 # The order is the header's; puffin.h names them by it.
@@ -240,7 +228,8 @@ OBJECTS = [handheld, record, books, television, brushes, toolbox, clock, mixer, 
            console, cartridge, crate, parcel]
 
 
-def draw(make, size):
+def smooth(make, size):
+    """Clean edges and soft shade, for the card beside a list."""
     m = Model(size)
     make(m)
     drop = Model(size)
@@ -258,23 +247,31 @@ def draw(make, size):
     dusk = Image.new("RGBA", (edge, edge), (50, 24, 70, 0))
     dusk.putalpha(ImageChops.multiply(m.image.getchannel("A"), shade.point(lambda v: max(0, v - 128) // 2)))
     thing = Image.alpha_composite(Image.alpha_composite(m.image, glow), dusk)
-    # The thing in blocks of two panel pixels, a little like a sprite; its shade stays soft.
-    thing = thing.resize((size // PIXEL, size // PIXEL), Image.BOX)
-    thing.putalpha(thing.getchannel("A").point(lambda v: 0 if v < 64 else 255 if v > 192 else 128))
-    thing = thing.resize((size, size), Image.NEAREST)
-    done = Image.alpha_composite(drop.resize((size, size), Image.LANCZOS), thing)
+    done = Image.alpha_composite(drop, thing).resize((size, size), Image.LANCZOS)
     # Soft light makes every pixel its own; in steps of 8 it packs far smaller.
     return done.point(lambda v: min(255, (v + 4) & ~7))
 
 
+def draw(make, size):
+    """A sprite in big pixels, for the things standing on Home's floor."""
+    m = Model(size)
+    make(m)
+    # A sprite: one sample for each block, so a face stays one flat colour, and
+    # every block is all there or not there.
+    small = m.image.resize((size // PIXEL, size // PIXEL), Image.NEAREST)
+    small.putalpha(small.getchannel("A").point(lambda v: 255 if v > 127 else 0))
+    return small.resize((size, size), Image.NEAREST)
+
+
 def text():
-    lines = ["/* Made by tools/puffin/parts.py: change it there. */"]
-    for label, size in SIZES.items():
+    lines = ["/* Made by tools/puffin/parts.py: change it there. */", f"#define PF_PX {PIXEL}"]
+    for label, size, make_one in (("big", SIZES["big"], draw), ("small", SIZES["small"], draw),
+                                   ("card", 108, smooth)):
         lines.append(f"#define PF_{label.upper()} {size}")
         lines.append(f"#define PF_{label.upper()}_FOOT {round(size * 0.74)}")
         lines.append(f"static const u32 pf_{label}[{len(OBJECTS)}][{size * size}] = {{")
         for make in OBJECTS:
-            raw = draw(make, size).tobytes()
+            raw = make_one(make, size).tobytes()
             words = [f"0x{a << 24 | (r * a // 255) << 16 | (g * a // 255) << 8 | b * a // 255:x}U" if a else "0"
                      for r, g, b, a in zip(raw[0::4], raw[1::4], raw[2::4], raw[3::4])]
             lines.append(f"    {{ /* {make.__name__} */")

@@ -25,7 +25,8 @@ always did, at once: nothing waits to see whether a second one comes. Off with t
 - **How soon.** 350 ms from the first tap's release in a game, 400 ms from press to press on the main menu.
 - **In a game** the menu program has the buttons once it is up and sees the second tap itself (within 300 ms). One that
   comes before that is heard by `bird-fixed-controls`, which writes `/run/bird/menu-twice` instead of asking for a second menu.
-  The word holds the time on the clock that can't be set, and counts for 2 seconds.
+  The word holds the time on the clock that can't be set, and counts for 2 seconds. The menu looks for it as it opens and once
+  more 300 ms later. A second tap it sees itself counts by when the button went down, not by when the menu got to it.
 - **The same switch.** The list comes from `bird-scope switch-list`, with every refusal of the chord. A leaves the path in
   `/run/bird/switch-pick` and taps Menu + Select, so the controls start `bird-scope switch`, which takes that game in place of
   the taps. From there it is the chord's own way, and [the same rules for saves](#saves). The program that asks can't be
@@ -37,7 +38,7 @@ always did, at once: nothing waits to see whether a second one comes. Off with t
 
 ### The cards
 
-- The chosen game's picture is large in the middle and its neighbours, two thirds as large, stand half off the screen. Its
+- The chosen game's picture is large in the middle and its neighbors, two thirds as large, stand half off the screen. Its
   name and the console's folder name are under it. No title bar: the pictures get the room.
 - The row slides with a press and grows the card that reaches the middle; holding a direction glides on. At an end it
   gives a little and settles. It arrives from a little too large.

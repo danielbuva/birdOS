@@ -15,12 +15,12 @@ code or art of theirs or Valve's is here. The drawing, the fold, the sounds and 
 | --- | --- |
 | Every list and page | Seven rows. The chosen one is open: box art, the whole name in up to three lines, and for a game its console and what the scraper knows, for a setting its value |
 | Game and media lists longer than the screen | The first letters folded into tabs, the passed ones above and the coming ones below. **L2 and R2** jump from letter to letter, as in the plain menu |
-| Folded rows | The name, a colour for its console or place, a small picture if there is one, a setting's value |
-| Emulator and power, search | Large rows and keys in the same colours |
+| Folded rows | The name, a color for its console or place, a small picture if there is one, a setting's value |
+| Emulator and power, search | Large rows and keys in the same colors |
 
 Every button does what it does in the plain menu.
 
-**Without box art** the banner has a drawn cover in the console's colour and the name beside it, so the theme is whole
+**Without box art** the banner has a drawn cover in the console's color and the name beside it, so the theme is whole
 without the scraper.
 
 ## Movement
@@ -56,7 +56,7 @@ In a long list the first letter of every name is found once, when the list is op
 | --- | --- |
 | [`launcher/albatross/`](../../launcher/albatross) | The look. The letters, boxes and pictures are `launcher/shearwater/paint.h`, shared with [Shearwater](../shearwater/README.md) |
 | `tools/albatross/` | The film's tour and its card with invented games |
-| `apps/albatross/` | The package, and `look`, the colours for the in-game menu and our app screens |
+| `apps/albatross/` | The package, and `look`, the colors for the in-game menu and our app screens |
 
 ```sh
 python3 -B tools/look/demo.py albatross /tmp/out       # film the real menu on a computer, invented titles

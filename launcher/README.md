@@ -8,7 +8,7 @@ replacement only when needed. Content runs outside it in its own session.
 
 [ACTIVE_PATH.md](../ACTIVE_PATH.md) owns the readiness boundaries, budgets
 and handoff. [`build-bird-local-binary.sh`](../kernel/rocknix/build-bird-local-binary.sh) owns the compile flags. [LIBRARY_INDEX.md](../docs/LIBRARY_INDEX.md)
-owns the card catalogue. `CLAUDE.md` lists the architectural constraints.
+owns the card catalog. `CLAUDE.md` lists the architectural constraints.
 
 - B goes back on nested pages. On the main page it returns to the first row. It never opens another frontend or changes the boot selector.
 - The previous view and row are kept in a volatile record under `/run`, so
@@ -49,7 +49,7 @@ difference is within noise.
 The development launcher commits the view and selection before handoff.
 On the exact one-page panel it can also save a v6 record under `/run`.
 The record covers the displayed battery, Favorites and selected text
-offset. Require an exact length, intact digest, valid counts, both catalogue
+offset. Require an exact length, intact digest, valid counts, both catalog
 identity words and a matching UI checkpoint. No return record authorizes a
 launch. Old, damaged or missing records take the normal full-render path.
 
@@ -67,7 +67,7 @@ updates and the separate optional slot launcher retain their own paths.
 The current 720x480 visual architecture is inspired by Mister Menu's ES-DE
 presentation, implemented entirely by the freestanding launcher rather than by
 ES-DE, a compositor or a widget toolkit. The home screen uses a narrow vertical
-rail labelled `HOME` and leaves the cream top bar battery-only. Nested views
+rail labeled `HOME` and leaves the cream top bar battery-only. Nested views
 reuse the rail for their local label and add paths such as
 `PLAY / SYSTEMS / <SYSTEM>` to the top bar, with the vertical battery retained at the
 right. The backdrop is covered by a fixed opaque burgundy content panel; there

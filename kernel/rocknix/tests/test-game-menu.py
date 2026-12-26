@@ -308,7 +308,7 @@ class Menu(unittest.TestCase):
         shim.with_suffix(".c").write_text(
             "#include <fcntl.h>\n#include <stdarg.h>\n#include <stdlib.h>\n#include <sys/ioctl.h>\n#include <linux/input.h>\n"
             "#include <sys/syscall.h>\n#include <unistd.h>\nint ioctl(int fd, unsigned long what, ...) { va_list a; va_start(a, what);"
-            " void *p = va_arg(a, void *); va_end(a); if (what == EVIOCGRAB) return 0;"
+            " void *p = va_arg(a, void *); va_end(a); if (what == EVIOCGRAB || what == EVIOCSCLOCKID) return 0;"
             " if ((what >> 8 & 0xff) == 'E' && (what & 0xff) == 0x18) { int f = open(getenv(\"DOWN\"), O_RDONLY);"
             " if (f >= 0) { if (read(f, p, _IOC_SIZE(what)) < 0) {} close(f); } return 0; }"
             " return (int)syscall(SYS_ioctl, fd, what, p); }\n")
@@ -516,6 +516,33 @@ class Menu(unittest.TestCase):
         host.press("menu")
         self.assertEqual(host.hear(), [])
         self.assertEqual(host.asked(), [])
+        host.end()
+
+    def test_a_second_tap_counts_by_when_it_was_pressed(self):
+        """A busy handheld gets to a press late. The kernel's stamp on it decides."""
+        for pressed, width in ((0.0, 720), (0.45, None)):
+            host = self.grabbing()      # its shim also takes the clock that is asked for
+            host.switch(*self.GAMES)
+            host.open()
+            self.addCleanup(lambda h=host: h.process.poll() is None and h.process.kill())
+            self.box(host)
+            stamp = time.clock_gettime(time.CLOCK_BOOTTIME) + pressed
+            time.sleep(0.6)             # seen long after
+            for value in (1, 0):
+                os.write(host.pad, struct.pack("<qqHHi", int(stamp), int(stamp % 1 * 1e6), 1, KEYS["menu"], value) + bytes(24))
+            if width:
+                self.switcher(host)
+                host.press("b")
+            self.assertEqual(host.hear(), [])
+            host.end()
+
+    def test_the_word_of_a_busy_button_program_comes_late(self):
+        host = self.ready()                     # it has looked for the word already
+        host.switch(*self.GAMES)
+        (host.folder / "menu-twice").write_text(f"{int(time.clock_gettime(time.CLOCK_BOOTTIME) * 1000)}\n")
+        self.switcher(host)
+        host.press("b")
+        self.assertEqual(host.hear(), [])
         host.end()
 
     def test_nothing_to_switch_to_closes_as_before(self):

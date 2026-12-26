@@ -76,7 +76,7 @@ The panel's mixer has three channels, bottom to top:
 - **Filters.** 32 positions between two source pixels, weights in 64ths. The
   kernel's own Lanczos tables ring at the edges of pixel art. The patch writes
   its own, chosen by the plane's `SCALING_FILTER`:
-  - *Nearest Neighbor* shows the source pixel under each screen pixel's centre,
+  - *Nearest Neighbor* shows the source pixel under each screen pixel's center,
     as `GL_NEAREST` does. This is today's look (`video_smooth = "false"`).
   - *Default* averages only where two source pixels meet, so all columns look equally wide
     at uneven scales such as Game Boy's 3.33. `video_smooth = "true"` picks it.
@@ -140,7 +140,7 @@ CPU video filters, screenshots, fast forward and rewind keep their paths.
 - The kernel patch applies without fuzz and its directory compiles for arm64 with
   warnings as errors.
 - Its filter code against a model of the scaler, all sizes from 8 to 720 pixels: nearest matches
-  the GPU's choice except where a centre is on an edge, whole-number scales
+  the GPU's choice except where a center is on an edge, whole-number scales
   are exact, and the blend is within a tenth of a screen pixel.
 - The driver on a pretend display, every pixel of the panel at 1x, 2x, 3x and 4x
   and at Game Boy, GBA, SNES and NES sizes, RGB565 and XRGB8888, copied and in

@@ -119,7 +119,7 @@ events when available:
 | Milestone | Evidence |
 | --- | --- |
 | User picks Pair / returns | Command or screen return and result |
-| Known controller identity | Same owner-labelled peer, not its real address |
+| Known controller identity | Same owner-labeled peer, not its real address |
 | Paired, Trusted, Connected | BlueZ property changes for that exact peer |
 | Services resolved | BlueZ ServicesResolved property, recorded separately |
 | Kernel controller ready | Matching input-add event and joystick properties |

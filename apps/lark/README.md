@@ -1,9 +1,9 @@
 # Lark
 
-A theme for the menu as the front panel of an old workstation: a teal backdrop, grey bevelled faces and
+A theme for the menu as the front panel of an old workstation: a teal backdrop, gray bevelled faces and
 copper title bars. Home is a dock with a button for each part of the menu; the chosen one raises a
 drawer that shows what is inside before anything is pressed. A list is a window with its rows on the
-left, the picture on the right and labelled fields under it: name, system, year, kind and players, as
+left, the picture on the right and labeled fields under it: name, system, year, kind and players, as
 far as they are known. A lark is up before the others.
 
 State: in the source, **on no unit**. It runs on a computer.

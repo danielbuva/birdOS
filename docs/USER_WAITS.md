@@ -81,7 +81,7 @@ checks draw-before-create through simulated storage calls, not a real sync.
 The on-card favorites file is on exFAT DATA; VFAT is an additional qualifier.
 
 The experimental `tools/cloud/check-favorites-wait.py` uses the existing guest
-SDHCI/image/volume-check helpers and the real launcher catalogue generator.
+SDHCI/image/volume-check helpers and the real launcher catalog generator.
 The guest-only AArch64 fixture renders into memory, delegates actual file
 operations to the guest filesystem, and runs one button then one navigation
 record through the real batched input handler. An independent sender on a
@@ -136,8 +136,8 @@ the same workloads. No launcher change or physical evidence in this patch.
 
 Host check: Clang 19.1.7 built the freestanding static AArch64 test fixture
 (585,192 bytes, unstripped). Wrapper and guest shell syntax checked; actual
-generator produced a 282-byte two-row catalogue and a 13,234-byte 256-row
-catalogue. The latter expected 257 favorite lines (7,707 bytes), including
+generator produced a 282-byte two-row catalog and a 13,234-byte 256-row
+catalog. The latter expected 257 favorite lines (7,707 bytes), including
 one retained unresolved path. These are fixture checks, not guest timings.
 
 ### Verified guest smoke (2026-12-22; task 37)

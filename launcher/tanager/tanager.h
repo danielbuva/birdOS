@@ -993,9 +993,9 @@ static void tn_widgets(void) {
     tn_middle(&tn_time, 120, 104, text, TN_WHITE, 256U, 196);
     for (const char *at = day[now.weekday]; *at; at++) text[length++] = *at;
     text[length++] = ' ';
-    length = append_number(text, length, now.day);
-    text[length++] = ' ';
     for (u32 i = 0U; i < 3U; i++) text[length++] = month[now.month - 1U][i];
+    text[length++] = ' ';
+    length = append_number(text, length, now.day);
     text[length] = 0;
     tn_middle(&tn_small, 120, 156, text, TN_SUN, 256U, 196);
     /* The game played last. */
