@@ -24,7 +24,17 @@ static struct {
     uint64_t seen;
     int64_t before;             /* leave out what was written since, 0 for nothing (bird-owner.h) */
     bool left_out;
+    int trouble;                /* what went wrong: UNREADABLE, or errno of the first failed write */
 } adopting;
+
+#define UNREADABLE (-1)
+static bool went_wrong(int why)
+{
+    /* A person can do without an unreadable save, not without a card that takes writes. */
+    if (adopting.trouble <= 0 && (why != UNREADABLE || !adopting.trouble))
+        adopting.trouble = why ? why : ENOSPC;      /* a short write says no more than that */
+    return false;
+}
 
 static int64_t changed(const struct stat *st)
 {
@@ -199,24 +209,34 @@ static bool place(const char *from, const char *to, bool replace)
     char data[65536];
     struct stat st, old;
     ssize_t n = -1;
+    /* What is there stays, whether or not the old one can still be read. */
+    if (!replace && !lstat(to, &old) && S_ISREG(old.st_mode) && old.st_size)
+        return true;
     int in = open(from, O_RDONLY | O_CLOEXEC | O_NOFOLLOW), out = -1;
     bool ok = in >= 0 && !fstat(in, &st) && S_ISREG(st.st_mode), there = ok && !lstat(to, &old);
     if (there && (!S_ISREG(old.st_mode) || (old.st_size && !replace) ||
                   (old.st_size == st.st_size && same_bytes(in, to)))) {
         close(in);
-        return S_ISREG(old.st_mode);
+        return S_ISREG(old.st_mode) || went_wrong(EEXIST);
     }
+    if (!ok)
+        went_wrong(UNREADABLE);
+    errno = there ? 0 : errno;
     /* A power cut can leave a name without its bytes. That is no save. */
-    ok = ok && (there || errno == ENOENT) &&
-         (out = open(staged, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644)) >= 0;
-    while (ok && (n = read(in, data, sizeof(data))) > 0)
-        ok = write(out, data, n) == n;
-    ok = ok && !n && !futimens(out, (struct timespec[]){ st.st_mtim, st.st_mtim }) && !fsync(out);
+    ok = ok && (((there || errno == ENOENT) &&
+         (out = open(staged, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644)) >= 0) || went_wrong(errno));
+    while (ok && (n = read(in, data, sizeof(data))) > 0) {
+        errno = 0;
+        ok = write(out, data, n) == n || went_wrong(errno);
+    }
+    ok = ok && (!n || went_wrong(UNREADABLE)) &&
+         ((!futimens(out, (struct timespec[]){ st.st_mtim, st.st_mtim }) && !fsync(out)) || went_wrong(errno));
     if (in >= 0)
         close(in);
     if (out >= 0 && close(out))
-        ok = false;
-    ok = ok && (!there || !old.st_size || blank(to) || set_aside(to)) && !rename(staged, to) && sync_parent(to);
+        ok = went_wrong(errno);
+    ok = ok && (((!there || !old.st_size || blank(to) || set_aside(to)) && !rename(staged, to) && sync_parent(to)) ||
+                went_wrong(errno));
     if (ok)
         printf("Bird save brought over from=%s\n", from);
     else
@@ -236,6 +256,10 @@ static bool too_new(const struct stat *st, const char *to)
 static int bring(const char *path, const struct stat *st, int type, struct FTW *at)
 {
     char to[4096], *leaf;
+    if (type == FTW_DNR || type == FTW_NS) {
+        adopting.failed = true;
+        went_wrong(UNREADABLE);
+    }
     if (type != FTW_F || !S_ISREG(st->st_mode) || !st->st_size || !progress_name(path + at->base))
         return 0;
     if ((size_t)snprintf(to, sizeof(to), "%s%s", adopting.to, path + strlen(adopting.from)) >= sizeof(to)) {
@@ -248,6 +272,8 @@ static int bring(const char *path, const struct stat *st, int type, struct FTW *
     *leaf = 0;
     bool ok = folders(to);
     *leaf = '/';
+    if (!ok)
+        went_wrong(errno);
     if (!ok || !place(path, to, adopting.replace && !blank(path)))
         adopting.failed = true;
     return 0;
@@ -374,6 +400,7 @@ static bool adopt_title(const struct tuple *t, const char *title)
     struct dirent *e;
     int64_t best = 0, when, own;
     adopting.failed = adopting.replace = false;
+    adopting.trouble = 0;
     if ((size_t)snprintf(to, sizeof(to), DATA "/Saves/%s/%s", t->saves, title) >= 1024)
         return false;
     struct brought now = { .seen = older_files(t, title) };

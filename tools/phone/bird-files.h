@@ -247,6 +247,37 @@ static bool files_any(int fd)
     return any;
 }
 
+/* Has this folder a save by this name, or by NAME@1234abcd, the place of its own that a
+ * game gets when another one has its name (docs/SECOND_CARD.md)? Takes fd. */
+static bool files_saves_named(int fd, const char *name, int n, const char *end)
+{
+    DIR *dir = fd < 0 ? NULL : fdopendir(fd);
+    struct stat info;
+    bool any = false;
+    if (!dir) {
+        if (fd >= 0)
+            close(fd);
+        return false;
+    }
+    for (struct dirent *entry; !any && (entry = readdir(dir));) {
+        const char *rest = entry->d_name + n;
+        if (strncasecmp(entry->d_name, name, n))
+            continue;
+        if (*rest == '@' && strspn(rest + 1, "0123456789abcdef") == 8)
+            rest += 9;
+        if (strcasecmp(rest, end) || fstatat(dirfd(dir), entry->d_name, &info, AT_SYMLINK_NOFOLLOW))
+            continue;
+        if (!S_ISDIR(info.st_mode)) {
+            any = info.st_size > 0;
+        } else {
+            int next = openat(dirfd(dir), entry->d_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            any = next < 0 || files_any(next);
+        }
+    }
+    closedir(dir);
+    return any;
+}
+
 /* Saves/EMULATOR/SNES/Shelf/Game.sfc in one of the folders that hold saves. */
 static bool files_saves_in(int root, const char *base, const char *game)
 {
@@ -264,9 +295,9 @@ static bool files_saves_in(int root, const char *base, const char *game)
     for (struct dirent *entry; !any && (entry = readdir(dir));) {
         if (*entry->d_name == '.')
             continue;
-        snprintf(path, sizeof(path), "%s/%s/x", entry->d_name, game);
+        snprintf(path, sizeof(path), "%s/%s", entry->d_name, game);
         int saves = files_folder(dirfd(dir), path, false, &leaf);
-        any = saves >= 0 && files_any(saves);
+        any = saves >= 0 && files_saves_named(saves, leaf, strlen(leaf), "");
     }
     closedir(dir);
     return any;
@@ -278,7 +309,6 @@ static bool files_saves_in(int root, const char *base, const char *game)
 static bool files_leaves_saves(int root, const char *from, const char *to)
 {
     char path[2 * FILES_PATH];
-    struct stat info;
     if (strncasecmp(from, "ROMS/", 5) || !strcasecmp(from, to))
         return false;
     const char *game = from + 5, *a = strrchr(from, '/') + 1, *b = strrchr(to, '/'), *leaf;
@@ -286,8 +316,7 @@ static bool files_leaves_saves(int root, const char *from, const char *to)
     int stem = dot ? (int)(dot - a) : (int)strlen(a);
     b = b ? b + 1 : to;
     bool ds = !strncasecmp(game, "NDS/", 4) && (strncasecmp(a, b, stem) || strrchr(b, '.') != b + stem);
-    snprintf(path, sizeof(path), "ROMS/NDS/%.*s.dsv", stem, a);
-    if ((ds && !files_stat(root, path, &info) && info.st_size) || files_saves_in(root, "Saves", game) ||
+    if ((ds && files_saves_named(files_folder(root, "ROMS/NDS/x", false, &leaf), a, stem, ".dsv")) || files_saves_in(root, "Saves", game) ||
         files_saves_in(root, "States", game))
         return true;
     int fd = files_folder(root, "Bird/players/x", false, &leaf);
@@ -301,8 +330,8 @@ static bool files_leaves_saves(int root, const char *from, const char *to)
     for (struct dirent *entry; !any && (entry = readdir(dir));) {
         if (*entry->d_name == '.')
             continue;
-        snprintf(path, sizeof(path), "%s/nds/%.*s.dsv", entry->d_name, stem, a);
-        any = ds && !files_stat(dirfd(dir), path, &info) && info.st_size;
+        snprintf(path, sizeof(path), "%s/nds/x", entry->d_name);
+        any = ds && files_saves_named(files_folder(dirfd(dir), path, false, &leaf), a, stem, ".dsv");
         for (int i = 0; !any && i < 2; i++) {
             snprintf(path, sizeof(path), "%s/%s", entry->d_name, i ? "States" : "Saves");
             any = files_saves_in(dirfd(dir), path, game);

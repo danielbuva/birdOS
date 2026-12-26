@@ -100,8 +100,12 @@ with tempfile.TemporaryDirectory() as tmp:
             assert (saves, states) == (f"{core}_p2", f"{core}_p2_s{formats[core]}"), core
         else:
             assert saves == states == ""
+    (tmp / "answer").write_text("1")
+    (tmp / "ask").write_text(f'#!/bin/sh\necho "$@" >>{tmp}/asked\nexit $(cat {tmp}/answer)\n')
+    (tmp / "ask").chmod(0o755)
     subprocess.run([CC, *SYSTEMD_CFLAGS, "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                     f'-DBIRD_RUN="{run}"', f'-DDATA="{data}"', f"-I{tmp}", "-o", client,
+                    f'-DASK="{tmp}/ask"', f'-DPART_SCREEN="{tmp}/ask"',
                     ROOT / "tools/system/bird-scope.c", *SYSTEMD_LIBS], check=True)
     subprocess.run([CC, *SYSTEMD_CFLAGS, "-fsyntax-only", "-DBIRD_SPLIT", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                     f"-I{tmp}", ROOT / "tools/system/bird-scope.c"], check=True)
@@ -335,7 +339,11 @@ with tempfile.TemporaryDirectory() as tmp:
     # A failed copy is no permission to start without the save.
     old_card()
     (data / "Saves/gambatte_p2").write_text("not a folder")
-    adopt("gambatte", PET, expected=1)
+    adopt("gambatte", PET, expected=76)
+    assert "OLDER SAVES CAN'T BE READ" in (tmp / "asked").read_text()
+    # Unless the person says so. Those saves stay as they are.
+    (tmp / "answer").write_text("0")
+    adopt("gambatte", PET)
     adopt(expected=1)
     assert not marker.exists()
     assert read(f"States/stella_p2_s1/{DIG}/Dig.state.auto") == "level 9"

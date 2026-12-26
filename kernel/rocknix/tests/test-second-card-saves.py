@@ -27,7 +27,8 @@ CC, CFLAGS, LIBS = systemd_flags()
 CUT = re.search(r"CUT = r'''\n(.*?)'''", (ROOT/"kernel/rocknix/tests/test-save-adoption.py").read_text(), re.S)[1]
 
 # One failure of the card: OPEN names a file that gives an I/O error, SHORT one that is
-# read short, FULL a part of a name nothing can be renamed to.
+# read short, FULL a part of a name nothing can be renamed to, UNREAD a file that opens and gives
+# nothing back, STUCK a name nothing can be renamed to because the card takes no more writes.
 BAD = r'''
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -57,6 +58,17 @@ int access(const char *path, int mode)
     if (is("OPEN", path)) return errno = EIO, -1;
     return ((int (*)(const char *, int))dlsym(RTLD_NEXT, "access"))(path, mode);
 }
+ssize_t read(int fd, void *data, size_t n)
+{
+    char link[64], path[4096] = "";
+    snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
+    if (getenv("UNREAD") && readlink(link, path, sizeof(path) - 1) > 0 && is("UNREAD", path)) return errno = EIO, -1;
+    return ((ssize_t (*)(int, void *, size_t))dlsym(RTLD_NEXT, "read"))(fd, data, n);
+}
+ssize_t __read_chk(int fd, void *data, size_t n, size_t size)
+{
+    return n > size ? (abort(), -1) : read(fd, data, n);
+}
 ssize_t pread(int fd, void *data, size_t n, off_t at)
 {
     char link[64], path[4096] = "";
@@ -67,6 +79,7 @@ ssize_t pread(int fd, void *data, size_t n, off_t at)
 int rename(const char *from, const char *to)
 {
     if (is("FULL", to)) return errno = ENOSPC, -1;
+    if (is("STUCK", to)) return errno = EROFS, -1;
     return ((int (*)(const char *, const char *))dlsym(RTLD_NEXT, "rename"))(from, to);
 }
 '''
@@ -81,12 +94,13 @@ with tempfile.TemporaryDirectory() as tmp:
         ["bash", ROOT/"tools/system/content-tuples.sh", ROOT/"kernel/rocknix/stock-root/run-content.sh", "others"],
         check=True, capture_output=True, text=True).stdout)
     said = tmp/"said"
-    for name, text in (("screen", f'printf "%s|" "$@" >{said}'), ("attach", f"mv {tmp}/late {tmp}/two/snes/Late.sfc")):
+    for name, text in (("screen", f'printf "%s|" "$@" >{said}'), ("ask", f'printf "%s|" "$@" >>{tmp}/asked\nexit $(cat {tmp}/answer)'),
+                       ("attach", f"mv {tmp}/late {tmp}/two/snes/Late.sfc")):
         (tmp/name).write_text(f"#!/bin/sh\n{text}\n")
         (tmp/name).chmod(0o755)
     subprocess.run([CC, *CFLAGS, "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                     "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
-                    f'-DBIRD_RUN="{run}"', f'-DDATA="{data}"', f'-DROMS="{roms}/"', f'-DPART_SCREEN="{tmp}/screen"',
+                    f'-DBIRD_RUN="{run}"', f'-DDATA="{data}"', f'-DROMS="{roms}/"', f'-DPART_SCREEN="{tmp}/screen"', f'-DASK="{tmp}/ask"',
                     f'-DSECOND_DISK="{tmp}/disk"', f'-DSECOND_ATTACH="{tmp}/attach"', "-DSECOND_SECONDS=1", f"-I{tmp}", "-o", client,
                     f'-DPROVIDERS="{tmp}/cores/"', f'-DDS_PROFILE="{tmp}/drastic"', f'-DDS_PLAYERS="{tmp}/players/"',
                     ROOT/"tools/system/bird-scope.c", *LIBS], check=True)
@@ -96,7 +110,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([CC, "-shared", "-fPIC", "-o", tmp/"bad.so", tmp/"bad.c", "-ldl"], check=True)
     plain = tmp/"plain"
     subprocess.run([CC, *CFLAGS, "-O1", "-w", f'-DBIRD_RUN="{run}"', f'-DDATA="{data}"', f'-DROMS="{roms}/"', f"-I{tmp}",
-                    f'-DPART_SCREEN="{tmp}/screen"', f'-DPROVIDERS="{tmp}/cores/"', f'-DDS_PROFILE="{tmp}/drastic"',
+                    f'-DPART_SCREEN="{tmp}/screen"', f'-DASK="{tmp}/ask"', f'-DPROVIDERS="{tmp}/cores/"', f'-DDS_PROFILE="{tmp}/drastic"',
                     f'-DDS_PLAYERS="{tmp}/players/"', "-o", plain, ROOT/"tools/system/bird-scope.c", *LIBS], check=True)
 
     def put(path, text):
@@ -105,6 +119,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     def fresh():
         said.unlink(missing_ok=True)
+        (tmp/"answer").write_text("1")
         for path in (run, data, tmp/"two", tmp/"drastic", tmp/"players"):
             shutil.rmtree(path, ignore_errors=True)
         for path in (run, data/"Saves", data/"States", data/"Bird/state", roms/"SNES/.sd2", roms/"NDS/.sd2", roms/"PS/.sd2"):
@@ -113,15 +128,29 @@ with tempfile.TemporaryDirectory() as tmp:
             (tmp/"two"/folder).mkdir(parents=True)
             (roms/system/".sd2"/folder).symlink_to(tmp/"two"/folder)
 
-    def start(path, cut=0, ok=True, bad=None):
-        """What a start would use: (title, file), or None when it was cut. bad: one failure, see BAD."""
+    def start(path, cut=0, ok=True, bad=None, why=None, asked=None, answer=None):
+        """What a start would use: (title, file), or None when it was cut. bad: one failure, see BAD.
+        why: what the screen says when there is no start. asked: what the person is asked,
+        with answer 0 for yes, 1 for no and 3 for a question that can't be shown."""
+        said.unlink(missing_ok=True), (tmp/"asked").unlink(missing_ok=True)
+        if answer is not None:
+            (tmp/"answer").write_text(str(answer))
         env = dict(os.environ, LD_PRELOAD=str(shim), CUT=str(cut)) if cut else None
         if bad:
             env = dict(os.environ, LD_PRELOAD=str(tmp/"bad.so"), **bad)
         r = subprocess.run([plain if cut or bad else client, "owner", roms/path], capture_output=True, text=True, env=env, timeout=30)
         if cut and r.returncode == 99:
             return None
-        assert (r.returncode == 0) == ok, (r.returncode, r.stdout, r.stderr)
+        # The runner's own words about a damaged file or a full card stay away after a 76 (game_notice).
+        assert r.returncode == (0 if ok else 76), (r.returncode, r.stdout, r.stderr)
+        shown = said.read_text() if said.exists() else ""
+        question = (tmp/"asked").read_text() if (tmp/"asked").exists() else ""
+        assert ok or shown or question, (r.stdout, r.stderr)
+        assert not why or why in shown, (why, shown, question, r.stderr)
+        assert question.count("confirm|") == (asked is not None) and (asked or "") in question, (asked, question)
+        if shown:
+            _, title, text = shown.split("|")[:3]
+            assert len(title) <= 33 and all(len(line) <= 52 for line in text.split("\n")) and text == text.upper(), shown
         return ok and tuple(r.stdout.splitlines())
 
     def files():
@@ -129,7 +158,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 if p.is_file() and "ROMS/SNES" not in str(p) and "/." not in str(p.relative_to(data))}
 
     SFC, ONE = "SNES/.sd2/sfc/Shelf/Zelda.sfc", "SNES/Shelf/Zelda.sfc"
-    SAVES = data/"Saves"/next(row.split('"')[9] for row in table.splitlines() if '"SNES"' in row)
+    SAVES, PS = (data/"Saves"/next(row.split('"')[9] for row in table.splitlines() if f'"{x}"' in row) for x in ("SNES", "PS"))
 
     # A card that never met another: nothing is looked at or written.
     fresh()
@@ -317,7 +346,7 @@ with tempfile.TemporaryDirectory() as tmp:
     fresh()
     put(tmp/"two/psx/Game.cue", 'FILE "Track.bin" BINARY\n')
     (tmp/"two/psx/Track.bin").symlink_to("Track.bin")       # can't be opened, as after an I/O error
-    start("PS/.sd2/psx/Game.cue", ok=False)
+    start("PS/.sd2/psx/Game.cue", ok=False, why="THE GAME CAN'T BE READ")
     assert not list(data.rglob(".games/PS/*"))
     (tmp/"two/psx/Track.bin").unlink()
     (roms/"PS/Game.cue").mkdir()
@@ -327,8 +356,12 @@ with tempfile.TemporaryDirectory() as tmp:
     (roms/ONE).parent.mkdir()
     (roms/ONE).symlink_to("Zelda.sfc")
     put(SAVES/ONE/"Zelda.srm", "forty hours"), put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
-    start(SFC, ok=False)
+    start(SFC, ok=False, asked="WHOSE SAVES ARE THESE?")
     assert not list(data.rglob(".games/SNES/*"))
+    # The person can go on with a copy, and the first card's saves are nobody's from now on.
+    title = start(SFC, asked="WHOSE SAVES ARE THESE?", answer=0)[0]
+    assert "@" in title and (SAVES/title/"Zelda.srm").read_text() == "forty hours" == (SAVES/ONE/"Zelda.srm").read_text()
+    assert start(SFC)[0] == title
 
     # ---- What the review of every way to lose a save found (2026-12-26) ----
 
@@ -360,9 +393,9 @@ with tempfile.TemporaryDirectory() as tmp:
     put(TWO/"Pair.dsv", "another")
     put(tmp/"two/nds/Pair.nds", "game c")
     before = files()
-    start("NDS/.sd2/nds/Pair.nds", ok=False)
+    start("NDS/.sd2/nds/Pair.nds", ok=False, why="TWO SAVES OF THIS GAME")
     put(run/"player", "-\n")
-    start("NDS/.sd2/nds/Pair.nds", ok=False)
+    start("NDS/.sd2/nds/Pair.nds", ok=False, why="WHO IS PLAYING?")
     assert files() == before
 
     # Two DS games of one name on the first card. The index says so before the menu shows both. Whose
@@ -404,14 +437,14 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # Each emulator has saves of its own, so each one's old saves are looked after.
     GB, GBS, GBB = "GB/.sd2/gb/Pair.gb", data/"Saves/gambatte_p2/GB/Pair.gb", data/"Saves/mgba_p2/GB/Pair.gb"
-    def other_core(path):
+    def other_core(path, **how):
         """The start with mGBA chosen for this game."""
         put(tmp/"cores/mgba_libretro.so", "core"), put(tmp/"cores/mgba_libretro.info", "info")
         put(data/"Bird/state/save-profile", "bird-saves-v1\n")
         choice = data/"Bird/state/play-choices"
         put(choice, f"{roms/path}\tmgba\t-\n")
         try:
-            return start(path)
+            return start(path, **how)
         finally:
             choice.unlink()
     def gb():
@@ -450,8 +483,8 @@ with tempfile.TemporaryDirectory() as tmp:
     fresh()
     put(SAVES/ONE/"Zelda.srm", "forty hours"), put(STATES/ONE/"Zelda.state.auto", "by the door")
     put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
-    start(SFC, ok=False, bad={"FULL": "@was/"})
-    assert "OLD SAVES COULD NOT BE KEPT" in said.read_text() and not (data/"Saves/.games"/ONE).exists()
+    start(SFC, ok=False, bad={"FULL": "@was/"}, why="NO ROOM FOR A COPY")
+    assert not (data/"Saves/.games"/ONE).exists()
     assert start(SFC)[0] == ONE
     kept(data/"Saves/.games"/(ONE + "@was"))
     assert [p.read_text() for p in was] == ["forty hours", "by the door"]
@@ -484,7 +517,9 @@ with tempfile.TemporaryDirectory() as tmp:
     put(roms/ONE, "game c")
     before = files()
     for path in ONE, SFC:
-        start(path, ok=False, bad={"OPEN": ".games/" + ONE})
+        start(path, ok=False, bad={"OPEN": ".games/" + ONE}, asked="WHOSE SAVES")
+        start(path, ok=False, bad={"UNREAD": ".games/" + ONE}, asked="WHOSE SAVES")
+        start(path, ok=False, bad={"OPEN": ".games/" + ONE}, asked="WHOSE SAVES", answer=3, why="WHOSE SAVES ARE THESE?")
     assert files() == before and "@" in start(ONE)[0]
     # A damaged one gives the name to nobody.
     put(data/"Saves/.games"/ONE, "")
@@ -497,7 +532,7 @@ with tempfile.TemporaryDirectory() as tmp:
     put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
     assert start(SFC)[0] == ONE
     before = files()
-    start(SFC, ok=False, bad={"SHORT": "Zelda.sfc"})
+    start(SFC, ok=False, bad={"SHORT": "Zelda.sfc"}, why="THE GAME CAN'T BE READ")
     assert files() == before and not list(data.rglob("*@*"))
 
     # A track that is gone for now makes no other game of a disc, and gives it no other place.
@@ -505,22 +540,183 @@ with tempfile.TemporaryDirectory() as tmp:
     put(tmp/"two/psx/Game.cue", cue), put(tmp/"two/psx/Track.bin", "disc a")
     assert start("PS/.sd2/psx/Game.cue")[0] == "PS/Game.cue"
     (tmp/"two/psx/Track.bin").rename(tmp/"two/psx/away")
-    start("PS/.sd2/psx/Game.cue", ok=False)
-    assert "A FILE OF THIS GAME IS MISSING" in said.read_text() and not list(data.rglob("*@*"))
+    start("PS/.sd2/psx/Game.cue", ok=False, why="A FILE OF THIS GAME IS MISSING")
+    assert not list(data.rglob("*@*"))
     (tmp/"two/psx/away").rename(tmp/"two/psx/Track.bin")
     assert start("PS/.sd2/psx/Game.cue")[0] == "PS/Game.cue"
-    # One that was always gone keeps its place.
+    # One that was always gone takes no name, and starts only where no save has it.
     fresh()
     put(tmp/"two/psx/Game.cue", cue)
     assert [start("PS/.sd2/psx/Game.cue")[0] for _ in range(2)] == ["PS/Game.cue"] * 2
+    assert not list(data.rglob(".games"))
+    put(PS/"PS/Game.cue/Game.srm", "whose")
+    start("PS/.sd2/psx/Game.cue", ok=False, why="A FILE OF THIS GAME IS MISSING")
+    assert not list(data.rglob(".games"))
+
+    # ---- What the second reading of the repairs asked for (2026-12-26) ----
+
+    # A list's first file is the name after FILE, with TITLE before it, and what an .m3u says before "|".
+    DISC, LIST = "PS/.sd2/psx/Game.cue", "PS/.sd2/psx/Set.m3u"
+    titled = 'PERFORMER "x"\r\nTITLE "Game"\r\nfile "Track.bin" BINARY\r\n'
+    fresh()
+    put(roms/"PS/Game.cue", titled), put(roms/"PS/Track.bin", "disc a")
+    put(tmp/"two/psx/Game.cue", titled), put(tmp/"two/psx/Track.bin", "disc b")
+    assert "@" in start(DISC)[0] and start("PS/Game.cue")[0] == "PS/Game.cue"
+    for named, track in ("Track.bin|Disc 1", "Track.bin"), ("\ufeff#EXTM3U\r\nsub\\Track.bin|Disc 1", "sub/Track.bin"), ("Game.bin", "Set.bin"):
+        fresh()
+        put(tmp/"two/psx/Set.m3u", named + "\r\n"), put(PS/"PS/Set.m3u/Set.srm", "saved")
+        put(tmp/"two/psx"/track, "disc a")
+        assert start(LIST)[0] == "PS/Set.m3u"
+        put(tmp/"two/psx"/track, "disc b")
+        assert "@" in start(LIST)[0], named
+    # A mark made with the old reading, by a build up to 22, is still this game's.
+    def old_mark(cue_text):
+        """What build 22 wrote: the list, and a file of the title's name that is not there."""
+        mark = 0xcbf29ce484222325
+        def mix(data):
+            nonlocal mark
+            for byte in data:
+                mark = (mark ^ byte) * 0x100000001b3 % 2**64
+        mix(len(cue_text).to_bytes(8, "little"))
+        for _ in range(8):
+            mix(cue_text)
+        mix(bytes(8))
+        return mark
+    mark = old_mark(titled.encode())
+    fresh()
+    (tmp/"two/psx/Game.cue").write_bytes(titled.encode()), put(tmp/"two/psx/Track.bin", "disc a")
+    put(data/"Saves/.games/PS/Game.cue", "%016x\n" % mark)
+    assert start(DISC)[0] == "PS/Game.cue"
+    assert int((data/"Saves/.games/PS/Game.cue").read_text(), 16) != mark       # known better from now on
+    tag = "@%08x" % ((mark ^ mark >> 32) & 0xffffffff)
+    put(data/"Saves/.games/PS/Game.cue", "%016x\n" % 77)
+    put(data/f"Saves/.games/PS/Game.cue{tag}", "%016x\n" % 1), put(PS/f"PS/Game.cue{tag}/Game.srm", "played")
+    assert start(DISC)[0] == "PS/Game.cue" + tag and (PS/f"PS/Game.cue{tag}/Game.srm").read_text() == "played"
+
+    # An old save that can't be read: the person may start without it, and it stays on the card.
+    for bad in {"OPEN": ONE + "/Zelda.srm"}, {"UNREAD": ONE + "/Zelda.srm"}:
+        for owner in True, False:       # another game's place on the first card, or saves nobody can name
+            fresh()
+            if owner:
+                put(roms/ONE, "game a")
+            put(SAVES/ONE/"Zelda.srm", "forty hours"), put(SAVES/ONE/"Zelda.rtc", "clock"), put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
+            for answer in 1, 3:
+                start(SFC, ok=False, bad=bad, asked="OLD SAVES CAN'T BE READ", answer=answer, why=answer == 3 and "OLD SAVES CAN'T BE READ")
+            # A yes to that is no yes to a full card.
+            start(SFC, ok=False, bad={**bad, "FULL": "Zelda.rtc"}, asked="OLD SAVES CAN'T BE READ", answer=0)
+            title = start(SFC, bad=bad, asked="OLD SAVES CAN'T BE READ", answer=0)[0]
+            assert "@" in title and "@was" not in title and not (SAVES/title/"Zelda.srm").exists(), title
+            assert (SAVES/title/"Zelda.rtc").read_text() == "clock"             # what could be read came along
+            assert (SAVES/ONE/"Zelda.srm").read_text() == "forty hours"
+            put(SAVES/title/"Zelda.srm", "b's own")
+            assert start(SFC, bad=bad)[0] == title == start(SFC)[0] and (SAVES/title/"Zelda.srm").read_text() == "b's own"
+    # The name is this game's already, and it is another emulator's old save.
+    gb()
+    assert start(GB)[0] == "GB/Pair.gb"
+    kept(data/"Saves/.games/GB/Pair.gb@was")
+    put(data/"States/mgba_p2_s1/GB/Pair.gb/Pair.state", "theirs")
+    unread = {"OPEN": "mgba_p2/GB/Pair.gb/Pair.srm"}
+    other_core(GB, ok=False, bad=unread, asked="OLD SAVES CAN'T BE READ")
+    assert other_core(GB, bad=unread, asked="OLD SAVES CAN'T BE READ", answer=0)[0] == "GB/Pair.gb"
+    assert (GBB.parent/"Pair.gb.bird-1/Pair.srm").read_text() == "mgba" and not GBB.exists()
+    assert other_core(GB)[0] == "GB/Pair.gb"
+
+    # A card that takes no writes, which is not a full one.
+    fresh()
+    put(roms/ONE, "game a"), put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b"), put(SAVES/ONE/"Zelda.srm", "a's")
+    start(SFC, ok=False, bad={"STUCK": "Zelda.srm"}, why="THE CARD CAN'T BE WRITTEN")
+    start(SFC, ok=False, bad={"FULL": ".games/"}, why="NO ROOM FOR A COPY")
+    start(SFC, ok=False, bad={"STUCK": ".games/"}, why="THE CARD CAN'T BE WRITTEN")
+
+    # A card that is really full, or nearly: nothing starts, nothing is half there, and with room it all goes well.
+    if own_mounts():
+        for free in 0, 4096, 40960:
+            for claim in False, True:
+                fresh()
+                subprocess.run(["mount", "-t", "tmpfs", "-o", "size=1m", "tmpfs", data], check=True)
+                try:
+                    (roms/"SNES/.sd2").mkdir(parents=True), (roms/"SNES/.sd2/sfc").symlink_to(tmp/"two/sfc")
+                    (data/"Bird/state").mkdir(parents=True), put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
+                    if not claim:
+                        put(roms/ONE, "game a")
+                    put(SAVES/ONE/"Zelda.srm", "s" * 65536), put(STATES/ONE/"Zelda.state", "t" * 65536)
+                    space = os.statvfs(data)
+                    with open(data/"fill", "wb") as fill:
+                        fill.write(bytes(max(0, space.f_bavail * space.f_frsize - free)))
+                    start(SFC, ok=False, why="NO ROOM FOR A COPY")
+                    assert (SAVES/ONE/"Zelda.srm").read_text() == "s" * 65536
+                    half = [p for p in data.rglob("*") if p.is_file() and ("@" in str(p.parent) or p.name == ".bird-adopt")]
+                    assert not half, (free, claim, half)
+                    (data/"fill").unlink()
+                    subprocess.run(["mount", "-o", "remount,size=4m", data], check=True)
+                    title = start(SFC)[0]
+                    assert ("@" in title) != claim
+                    if claim:
+                        kept(data/"Saves/.games"/(ONE + "@was"))
+                    assert (SAVES/(ONE + "@was" if claim else title)/"Zelda.srm").read_text() == "s" * 65536
+                finally:
+                    subprocess.run(["umount", data], check=True)
+
+    # A DS game's file replaced by a newer version of it: its saves are what the new one starts with.
+    def ds(folder):
+        link = Path(start(f"NDS/{folder}/Pair.nds")[1])
+        return roms/"NDS"/(link.stem + ".dsv"), roms/"savestates/nds"/(link.stem + "_3.dss")
+    def list_pair(*folders):
+        put(data/"Bird/library/same-name/NDS/Pair.dsv", "".join(f"NDS/{x}/Pair.nds\n" for x in folders))
+    pair(), list_pair("A", "B")
+    (a, slot), (b, _) = ds("A"), ds("B")
+    put(a, "a's"), put(slot, "a's slot"), put(b, "b's")
+    put(roms/"NDS/A/Pair.nds", "game a, version 2")
+    new, new_slot = ds("A")
+    assert new not in (a, b) and new.read_text() == "a's" and new_slot.read_text() == "a's slot"
+    put(new, "further")
+    put(roms/"NDS/A/Pair.nds", "game a, version 3")
+    assert ds("A")[0].read_text() == "further" and a.read_text() == "a's" and ds("B")[0] == b
+    put(roms/"NDS/A/Pair.nds", "game a")        # the first one again has its own
+    assert ds("A")[0] == a and a.read_text() == "a's"
+    # Not when the old one only moved, and another game of the name has its folder now.
+    pair(), list_pair("A", "B")
+    (a, _), (b, _) = ds("A"), ds("B")
+    put(a, "a's")
+    (roms/"NDS/C").mkdir(), (roms/"NDS/A/Pair.nds").rename(roms/"NDS/C/Pair.nds")
+    put(roms/"NDS/A/Pair.nds", "game c"), list_pair("A", "B", "C")
+    c = ds("A")[0]
+    assert c not in (a, b) and c.read_text() == "stars" and ds("C")[0] == a and a.read_text() == "a's"
+    # Nobody can tell while the moved one can't be read: the person says.
+    for answer, want in (0, "a's"), (1, "stars"):
+        pair(), list_pair("A", "B")
+        put(ds("A")[0], "a's")
+        (roms/"NDS/C").mkdir(), (roms/"NDS/A/Pair.nds").rename(roms/"NDS/C/Pair.nds")
+        put(roms/"NDS/A/Pair.nds", "game c"), list_pair("A", "B", "C")
+        link = Path(start("NDS/A/Pair.nds", bad={"SHORT": "NDS/C/Pair.nds"}, asked="A NEW VERSION OF THE GAME?", answer=answer)[1])
+        assert (roms/"NDS"/(link.stem + ".dsv")).read_text() == want
+    # A cut at any point of it only repeats it.
+    for cut in range(1, 200):
+        pair(), list_pair("A", "B")
+        a = ds("A")[0]
+        put(a, "a's")
+        put(roms/"NDS/A/Pair.nds", "game a, version 2")
+        done = start("NDS/A/Pair.nds", cut)
+        assert ds("A")[0].read_text() == "a's" == a.read_text(), cut
+        if done:
+            break
+    assert cut > 8, cut
+    # The same for a first card's game whose name another card's game has.
+    fresh()
+    put(roms/ONE, "game a"), put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b"), start(SFC)
+    (roms/ONE).unlink(), put(roms/ONE, "a, version 2"), put(SAVES/ONE/"Zelda.srm", "one")
+    title = start(ONE)[0]
+    put(SAVES/title/"Zelda.srm", "two"), put(roms/ONE, "a, version 3")
+    title = start(ONE)[0]
+    assert (SAVES/title/"Zelda.srm").read_text() == "two" and (SAVES/ONE/"Zelda.srm").read_text() == "one"
 
     # A save that can't be kept apart is no permission to start.
     fresh()
     put(tmp/"two/sfc/Shelf/Zelda.sfc", "game a")
     put(data/"Saves/.games", "in the way")
-    start(SFC, ok=False)
+    start(SFC, ok=False, why="THE CARD CAN'T BE WRITTEN")
     fresh()
-    start(SFC, ok=False)        # nothing to read
+    start(SFC, ok=False, why="THE GAME CAN'T BE READ")
 
     # A game chosen before the card is attached, and one whose card is gone.
     def choose(path):

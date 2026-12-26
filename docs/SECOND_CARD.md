@@ -44,11 +44,34 @@ They always go to the first card, so no pulled or full second card can harm one.
 
 - A game's saves go by its name without where the second card had it. `SNES/.sd2/sfc/Zelda.sfc` saves as `SNES/Zelda.sfc`. Moving a game to the other card, or to a bigger one, keeps its saves.
 - Another card can bring another game of the same name. The first game played from a second card is therefore written down (`Saves/.games`: its size and eight pieces of it, for a disc also of its first track). A different game gets a place of its own, `Zelda.sfc@04552b55`, and starts with a copy of the battery save, so a newer version of a ROM hack goes on. Nothing is moved or replaced. Each emulator has saves of its own, so each one's are copied at its first start there (`Saves/.games/.emulators`).
-- If that can't be settled, the game does not start. That includes a game of that name on the first card, or a disc's track, that is there but can't be read, a note that can't be read, and a read that ends early. Only "no such file" counts as not there. A disc whose list names a missing file keeps the place it has, and a notice says so if it would need a new one.
-- A game played only from the first card is not written down. Once its file is gone, a second card's game of the same name cannot be told from that game moved there, so it goes on with those saves, and a copy of them is kept as `<name>@was` under `Saves` and `States` (a DS save as `<name>@was.dsv`). The battery save is copied before the game runs, once, and if that fails (a full card) the game does not start and a notice says why. The start does not wait for the states' copy. One that was cut off goes on at a later start, and leaves out what the new game wrote meanwhile. Only a start with another such copy to make waits until the one before it is through. If the first card's game comes back, it starts with its own old saves from `@was`. Otherwise rename the copy over the original to get them back.
-- Two DS games of one name in different folders of the first card would share one save. The index lists such names (`Bird/library/same-name`) before the menu shows both, and each game then gets a place of its own with a copy of the save and of DraStic's slots. The old files stay as they are, as nobody can say whose they were. For a DS game without a note this is one more failed lookup at a start. If the ROM file is replaced later, by a new version for example, the game starts again from that old save. Its newer one is still there, under the other `@` name.
+- If that can't be settled, the game does not start, and the screen says why ([below](#when-a-game-does-not-start)). Only "no such file" counts as not there: a game, a track or a note that is there and can't be read, or a read that ends early, is no answer. A disc whose list names a missing file takes no name and gets no new place. It keeps the place it has, and starts without one where no save has its name.
+- The first file of a disc's list is the name after `FILE` in a `.cue` (a `TITLE` may come before it) and the first line of an `.m3u` up to a `|`, without a byte order mark. Builds up to 22 read the first quoted text and the whole line. Marks and places made that way still count.
+- A game on the first card whose file is replaced, by a newer version for example, starts with a copy of the saves of the game last played at that path (the path stands in the note under `.emulators`). Going back to the older file finds the older saves. If a DS game of that name lies in another folder and can't be read, nobody can tell whether it only moved there, and the person is asked. This holds from the first start in a place of its own.
+- A game played only from the first card is not written down. Once its file is gone, a second card's game of the same name cannot be told from that game moved there, so it goes on with those saves, and a copy of them is kept as `<name>@was` under `Saves` and `States` (a DS save as `<name>@was.dsv`). The battery save is copied before the game runs, once, and if that fails (a full card) the game does not start. The start does not wait for the states' copy. One that was cut off goes on at a later start, and leaves out what the new game wrote meanwhile. Only a start with another such copy to make waits until the one before it is through. If the first card's game comes back, it starts with its own old saves from `@was`. Otherwise rename the copy over the original to get them back.
+- Two DS games of one name in different folders of the first card would share one save. The index lists such names (`Bird/library/same-name`) before the menu shows both, and each game then gets a place of its own with a copy of the save and of DraStic's slots. The old files stay as they are, as nobody can say whose they were. For a DS game without a note this is one more failed lookup at a start. The file in that list says where each of them lies.
 - PSP saves go by the disc's code, as always. DS saves go by the file name alone: a different game gets its own the same way, and one that shares its name with a DS game on the first card is left out of the list and reported. They lie in the folder of whoever plays ([PLAYERS](PLAYERS.md)), and so do their copies.
-- Save import, sync and backup use the same names. They leave the places of their own (`@...`) alone, so those are not backed up yet.
+- Save import, sync and backup use the same names. Backup, Cloud and Syncthing take the places of their own along, as `Zelda@04552b55.srm` and `Pair@04552b55.dsv`. RomM has one game of a name, so there they stay on the handheld. `@was` copies always do.
+- Renaming or moving a game in Files or over Wi-Fi asks first when saves would stay behind, also if only a place of its own has any.
+
+### When a game does not start
+
+Each case has its own notice, so nobody deletes a healthy game (`tell()` in [bird-owner.h](../tools/system/bird-owner.h)). The runner's own words about a damaged file or a full card stay away then (exit 76). No save is changed by a "no".
+
+| The screen says | Why | A way on |
+| --- | --- | --- |
+| NO ROOM FOR A COPY | The card is full | Make room |
+| THE CARD CAN'T BE WRITTEN | Any other error while writing | |
+| THE GAME CAN'T BE READ | The game's own file gives an error or ends early | |
+| A FILE OF THIS GAME IS MISSING | Its list names a file that is not there, and its name is another game's or has saves | Add the file |
+| TWO SAVES OF THIS GAME | An old card has one in `ROMS/NDS` and one in DraStic's folder | Move one away |
+| WHO IS PLAYING? | The note of who plays can't be read | Manage > Players |
+| THE NAME IS TOO LONG | No room for the mark | A shorter name |
+| OLD SAVES CAN'T BE READ | The copy fails at the old save, not at the card's room | Asks: start without them |
+| WHOSE SAVES ARE THESE? | The note of a name's owner, or the first card's game, can't be read | Asks: start with a copy |
+| OLDER SAVES CAN'T BE READ | The same for saves of a build before 2026-12 ([DATA_V1](DATA_V1.md)) | Asks: start without them |
+| A NEW VERSION OF THE GAME? | See above | Asks: yes or no |
+
+After a yes the copy is tried once more first, and what can be read comes along. The game then gets a place of its own and nothing writes under the old name again. Only where the name is already this game's and another emulator's old save is the one that can't be read, that save gets another name beside it (`.bird-1`).
 
 ## Not from the second card
 

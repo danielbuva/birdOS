@@ -98,7 +98,9 @@ mark, and with it another place, and a game on the first card that couldn't be r
 The model takes it that the copy is done before the new game's first save is on the card. Since 2026-12-26 that is so for the battery save: it is copied
 before the game runs, and without the copy it doesn't. A long copy of the states cut short, or a full card, can still miss one, but what the new game
 wrote is no longer taken for it (the note's time tells). Not in the model, and tested instead: several emulators, a returning game that starts from the
-kept copy, and names that belong to nobody (two DS games on one card). They only add copies.
+kept copy or from the place of the game its file replaced, names that belong to nobody (two DS games on one card), and a person who starts
+without an old save that can't be read. They only add copies, but for one rename: another emulator's unreadable old save under a name that is
+already this game's goes to `.bird-1` beside it.
 Only a start with a copy of its own to make waits for the one before it. Were that wait in the background, the game would run before
 its copy begins and could write over the old save (planted, found). A sync puts nothing in place during a copy. After a copy that a
 power cut ended it does, and the copy finished later holds the synced save: the one it replaced is among the sync's own older saves.

@@ -282,6 +282,11 @@ def files(program, card, unsaved):
             ("Bird/players/2/States/mgba_p2/GBA/B.gba/B.state", True, "GBA", "GBA2", b"saves"),
             ("ROMS/NDS/Pair.dsv", True, "NDS/Pair.nds", "NDS/Pear.nds", b"saves"),
             ("Bird/players/2/nds/Pair.dsv", True, "NDS/Pair.nds", "NDS/Pear.nds", b"saves"),
+            ("ROMS/NDS/Pair@0123abcd.dsv", True, "NDS/Pair.nds", "NDS/Pear.nds", b"saves"),         # only a place of its own
+            ("Bird/players/2/nds/Pair@0123abcd.dsv", True, "NDS/Pair.nds", "NDS/Pear.nds", b"saves"),
+            ("Saves/mgba_p2/GBA/B.gba@0123abcd/B.srm", True, "GBA/B.gba", "GBA/C.gba", b"saves"),
+            ("Saves/mgba_p2/GBA/B.gba@was/B.srm", True, "GBA/B.gba", "GBA/C.gba", b"ok"),
+            ("ROMS/NDS/Pair 2.dsv", True, "NDS/Pair.nds", "NDS/Pear.nds", b"ok"),
             ("ROMS/NDS/Pair.dsv", True, "NDS/Pair.nds", "NDS/Shelf/Pair.nds", b"ok")):         # by its name alone
         (card / where).parent.mkdir(parents=True, exist_ok=True)
         if there:

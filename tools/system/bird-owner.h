@@ -41,21 +41,55 @@ static bool plain_title(char *title)
 }
 
 /* A disc's list is the same text for many discs, so the first file it names
- * counts as well. */
-static bool named_file(const char *path, const char *text, char *next, size_t size)
+ * counts as well. In a .cue that is the name after FILE, and a TITLE may come
+ * before it. A line of an .m3u may go on with |LABEL, and either may begin with
+ * a byte order mark. before: as builds up to 22 read it, whose notes still count. */
+static bool named_file(const char *path, const char *text, bool before, char *next, size_t size)
 {
     const char *dot = strrchr(path, '.'), *leaf = strrchr(path, '/') + 1, *from = NULL;
-    if (dot && !strcasecmp(dot, ".cue")) {
-        if ((from = strchr(text, '"')))
+    bool cue = dot && !strcasecmp(dot, ".cue"), m3u = dot && !strcasecmp(dot, ".m3u");
+    size_t n = 0;
+    if (before) {
+        if (cue && (from = strchr(text, '"')))
             from++;
-    } else if (dot && !strcasecmp(dot, ".m3u")) {
-        for (from = text; *from == '#' || *from == '\r' || *from == '\n'; from++)
-            if (*from == '#' && !(from = strchr(from, '\n')))
+        for (const char *at = text; m3u && at; at++) {
+            if (*at == '#' ? !(at = strchr(at, '\n')) : *at != '\r' && *at != '\n') {
+                from = at;
                 break;
+            }
+        }
+        n = from ? strcspn(from, "\"\r\n") : 0;
+    } else if (cue || m3u) {
+        if (!strncmp(text, "\xef\xbb\xbf", 3))
+            text += 3;
+        for (const char *line = text; *line && !n; line += strcspn(line, "\r\n"), line += strspn(line, "\r\n")) {
+            from = line;
+            if (m3u) {
+                n = *line == '#' ? 0 : strcspn(line, "|\r\n");
+                continue;
+            }
+            from += strspn(from, " \t");
+            if (strncasecmp(from, "FILE", 4) || !strspn(from + 4, " \t"))
+                continue;
+            from += 4 + strspn(from + 4, " \t");
+            n = *from == '"' ? strcspn(++from, "\"\r\n") : strcspn(from, " \t\r\n");
+        }
     }
-    size_t n = from ? strcspn(from, "\"\r\n") : 0;
-    return n && *from != '/' &&
-           (size_t)snprintf(next, size, "%.*s%.*s", (int)(leaf - path), path, (int)n, from) < size;
+    if (!n || *from == '/' || (size_t)snprintf(next, size, "%.*s%.*s", (int)(leaf - path), path, (int)n, from) >= size)
+        return false;
+    if (before)
+        return true;
+    for (char *at = next + (leaf - path); (at = strchr(at, '\\')); )
+        *at = '/';
+    /* The emulators take NAME.bin beside a list whose own file is not there (run-content.sh). */
+    static const char *const beside_it[] = { "bin", "img", "iso" };
+    char other[4096];
+    for (size_t i = 0; access(next, F_OK) && errno == ENOENT && i < 3; i++) {
+        snprintf(other, sizeof(other), "%.*s.%s", (int)(dot - path), path, beside_it[i]);
+        if (!access(other, F_OK) && strlen(other) < size)
+            strcpy(next, other);
+    }
+    return true;
 }
 
 /* Not there, and not merely unreadable: a card pulled or failing between two
@@ -74,7 +108,7 @@ static bool gone(const char *path)
 /* A game's size and eight pieces of it, or 0 when it can't be read. *part: the list
  * can be read and a file it names is not there. That mark says nothing about other
  * games: the file may only be on its way to the card, or have been one yesterday. */
-static uint64_t game_facts(const char *path, bool *part)
+static uint64_t game_facts(const char *path, bool before, bool *part)
 {
     char piece[PIECE + 1], text[PIECE + 1], next[4096], now[4096];
     uint64_t mark = 0xcbf29ce484222325;
@@ -101,38 +135,151 @@ static uint64_t game_facts(const char *path, bool *part)
             close(fd);
         if (!ok)
             return (*part = depth && gone(now) && !access(path, R_OK)) ? mark : 0;
-        if (!named_file(now, text, next, sizeof(next)))
+        if (!named_file(now, text, before, next, sizeof(next)))
             break;
         strcpy(now, next);
     }
     return mark > NOBODY ? mark : NOBODY + 1;
 }
 
+/* Every start that can't be made has a reason, and the person sees that one (tell). */
+enum why {
+    WHY_NONE, WHY_ROOM, WHY_WRITE, WHY_GAME, WHY_PART, WHY_TWO, WHY_PLAYER, WHY_NAME,
+    WHY_READ, WHY_WHOSE, WHY_OLDER, WHY_VERSION     /* and these ask */
+};
+static enum why refused;
+/* The person said to start without what can't be read. */
+static bool agreed;
+/* Is it a new version of the game that was here? 0 not asked, 1 yes, 2 no. */
+static int new_version;
+
+static bool no(enum why why)
+{
+    if (!refused)
+        refused = why;
+    return false;
+}
+
+static bool not_written(int why)
+{
+    return no(!why || why == ENOSPC || why == EDQUOT ? WHY_ROOM : WHY_WRITE);
+}
+
+static bool not_copied(void)
+{
+    return adopting.trouble > 0 ? not_written(adopting.trouble) : no(WHY_READ);
+}
+
+/* Waits for a screen. TURNED_OFF: the handheld is turned off meanwhile. This process
+ * holds its signals back, so it passes them on. -1: the screen could not run. */
+#define TURNED_OFF (-2)
+static int shown(pid_t pid, int signals)
+{
+    int fd = pid > 0 ? pidfd_open(pid, 0) : -1, status = 0;
+    struct pollfd p[] = { { .fd = fd, .events = POLLIN }, { .fd = signals, .events = POLLIN } };
+    struct signalfd_siginfo info;
+    bool leave = false;
+    while (fd >= 0 && (poll(p, 2, -1) < 0 ? errno == EINTR : !p[0].revents))
+        if (p[1].revents && read(signals, &info, sizeof(info)) == sizeof(info)) {
+            leave = true;
+            pidfd_send_signal(fd, SIGTERM, NULL, 0);
+        }
+    if (fd >= 0)
+        close(fd);
+    bool ended = pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status);
+    return leave ? TURNED_OFF : ended ? WEXITSTATUS(status) : -1;
+}
+
+#ifndef ASK
+#define ASK "/usr/bin/bird-ask"
+#endif
+
+/* Why the game does not start. True: the person found a way, so try again. */
+static bool tell(int signals)
+{
+    static const char *const say[][2] = {
+        [WHY_NONE] = { "THE SAVES COULD NOT BE SETTLED", "NOTHING WAS CHANGED. TRY AGAIN." },
+        [WHY_ROOM] = { "NO ROOM FOR A COPY", "SAVES HAVE TO BE COPIED BEFORE THIS GAME STARTS, AND\n"
+            "THE SD CARD IS TOO FULL FOR THAT.\nMAKE ROOM ON IT AND TRY AGAIN.\n\nTHE GAME IS FINE, AND NO SAVE WAS CHANGED." },
+        [WHY_WRITE] = { "THE CARD CAN'T BE WRITTEN", "SAVES HAVE TO BE COPIED BEFORE THIS GAME STARTS, AND\n"
+            "THE SD CARD DID NOT TAKE THE COPY.\n\nTHE GAME IS FINE, AND NO SAVE WAS CHANGED." },
+        [WHY_GAME] = { "THE GAME CAN'T BE READ", "THE SD CARD DID NOT GIVE ALL OF THE GAME'S FILE.\n\nNO SAVE WAS CHANGED." },
+        [WHY_PART] = { "A FILE OF THIS GAME IS MISSING", "ITS LIST NAMES A FILE THAT IS NOT ON THE CARD.\n"
+            "SAVES OF THIS NAME MAY BE ANOTHER GAME'S, AND ONLY\nTHE WHOLE GAME CAN SHOW THAT.\n\nNO SAVE WAS CHANGED." },
+        [WHY_TWO] = { "TWO SAVES OF THIS GAME", "ONE IS IN ROMS/NDS AND ANOTHER IN DRASTIC'S OWN\n"
+            "FOLDER. MOVE ONE OF THEM AWAY ON A COMPUTER.\n\nNO SAVE WAS CHANGED." },
+        [WHY_PLAYER] = { "WHO IS PLAYING?", "CHOOSE IN MANAGE > PLAYERS. THE SAVES OF THIS GAME\nARE NOT TOUCHED BEFORE THAT." },
+        [WHY_NAME] = { "THE NAME IS TOO LONG", "THE SAVES OF THIS GAME CAN'T GET A NAME OF THEIR\nOWN. GIVE THE GAME A SHORTER NAME." },
+        [WHY_READ] = { "OLD SAVES CAN'T BE READ", "SAVES OF THIS NAME ARE DAMAGED OR THE SD CARD DOES\n"
+            "NOT GIVE THEM BACK.\n\nNO SAVE WAS CHANGED." },
+        [WHY_WHOSE] = { "WHOSE SAVES ARE THESE?", "ANOTHER GAME HAS THIS NAME, AND THE SD CARD DOES\n"
+            "NOT SAY WHOSE THE SAVES ARE.\n\nNO SAVE WAS CHANGED." },
+        [WHY_OLDER] = { "OLDER SAVES CAN'T BE READ", "SAVES FROM AN EARLIER VERSION OF THE SYSTEM COULD\n"
+            "NOT BE BROUGHT OVER.\n\nNO SAVE WAS CHANGED." },
+        [WHY_VERSION] = { "A NEW VERSION?", "ANOTHER FILE OF THIS NAME WAS HERE BEFORE. THE\n"
+            "QUESTION ABOUT ITS SAVES COULD NOT BE SHOWN.\n\nNO SAVE WAS CHANGED." },
+    };
+    static const char *const ask[][4] = {
+        [WHY_READ] = { "OLD SAVES CAN'T BE READ", "There are old saves under this game's name that the SD card doesn't give back. "
+            "The game can start without them. They stay on the card.", "START WITHOUT THEM", "BACK" },
+        [WHY_WHOSE] = { "WHOSE SAVES ARE THESE?", "Another game has this name, and the SD card doesn't say whose the saves are. "
+            "This game can start with a copy of them. The saves themselves are kept as they are.", "START WITH A COPY", "BACK" },
+        [WHY_OLDER] = { "OLDER SAVES CAN'T BE READ", "This game has saves from an earlier version of the system that the SD card doesn't give back. "
+            "The game can start without them. They are kept as they are.", "START WITHOUT THEM", "BACK" },
+        [WHY_VERSION] = { "A NEW VERSION OF THE GAME?", "Another file of this name was here before, and it has saves of its own. "
+            "Is this a newer version of the same game? Either way those saves are kept.", "YES, USE THEM", "NO" },
+    };
+    enum why why = refused;
+    printf("Bird saves not settled reason=%d\n", why);
+    if (why >= WHY_READ && !(why == WHY_VERSION ? new_version : agreed)) {
+        int said = shown(spawn((char *const[]){ ASK, "confirm", (char *)ask[why][0], (char *)ask[why][1],
+                                                (char *)ask[why][2], (char *)ask[why][3], NULL }), signals);
+        if (why == WHY_VERSION && (said == 0 || said == 1)) {
+            new_version = said + 1;
+            return true;
+        }
+        if (said == 0)
+            return agreed = true;
+        if (said == 1 || said == TURNED_OFF)
+            return false;
+    }
+    shown(spawn((char *const[]){ PART_SCREEN, "--notice", (char *)say[why][0], (char *)say[why][1], NULL }), signals);
+    return false;
+}
+
 static uint64_t game_mark(const char *path)
 {
     bool part;
-    uint64_t mark = game_facts(path, &part);
+    uint64_t mark = game_facts(path, false, &part);
     return part ? 0 : mark;
 }
 
-/* when: the time the note gets, or 0 for now. */
-static bool note_at(const char *note, uint64_t mark, int64_t when)
+/* when: the time the note gets, or 0 for now. game: where the note's game lies, or NULL. */
+static bool note_at(const char *note, uint64_t mark, int64_t when, const char *game)
 {
-    char dir[1200], text[24];
+    char dir[1200], text[1100];
     snprintf(dir, sizeof(dir), "%s", note);
     *strrchr(dir, '/') = 0;
     struct timespec t = { when / 1000000000, when % 1000000000 };
-    int n = snprintf(text, sizeof(text), "%016llx\n", (unsigned long long)mark);
+    int n = snprintf(text, sizeof(text), "%016llx\n%s%s", (unsigned long long)mark, game ? game : "", game ? "\n" : "");
+    errno = 0;
     int fd = folders(dir) ? open(STAGED_NAME, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644) : -1;
     bool ok = fd >= 0 && write(fd, text, n) == n && (!when || !futimens(fd, (struct timespec[]){ t, t })) && !fsync(fd);
-    if (fd >= 0 && close(fd))
+    int why = errno;
+    if (fd >= 0 && close(fd) && ok) {
         ok = false;
-    return ok && !rename(STAGED_NAME, note) && sync_parent(note);
+        why = errno;
+    }
+    if (ok && !rename(STAGED_NAME, note))
+        return sync_parent(note) || not_written(errno);
+    why = ok ? errno : why;
+    unlink(STAGED_NAME);
+    return not_written(why);
 }
 
 static bool note_owner(const char *note, uint64_t mark)
 {
-    return note_at(note, mark, 0);
+    return note_at(note, mark, 0, NULL);
 }
 
 /* Only "no such file" means that there is none. After any other error nobody
@@ -142,98 +289,55 @@ static bool absent(void)
     return errno == ENOENT || errno == ENOTDIR || errno == ENAMETOOLONG;
 }
 
-/* The note under this name, 0 without one and damaged when its bytes are no note.
- * False when that can't be found out. *when is its time. */
-static bool note_read(const char *note, uint64_t damaged, uint64_t *mark, int64_t *when)
+/* The note under this name, 0 without one, and damaged when its bytes are no note
+ * or can't be read. False when nobody knows if there is one, unless the person has agreed.
+ * *when is its time, game (1024 bytes) where its game lies. */
+static bool note_read(const char *note, uint64_t damaged, uint64_t *mark, int64_t *when, char *game)
 {
-    char text[32];
+    char text[1100];
     size_t used = 0;
     ssize_t n = -1;
     unsigned long long found = 0;
-    struct stat st;
+    struct stat st = { 0 };
     *mark = 0;
+    if (game)
+        *game = 0;
     int fd = open(note, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
-    if (fd < 0)
-        return absent();
-    bool ok = !fstat(fd, &st);
-    while (ok && used < sizeof(text) - 1 && (n = read(fd, text + used, sizeof(text) - 1 - used)) > 0)
-        used += n;
-    close(fd);
-    if (!ok || n < 0)
-        return false;
+    if (fd < 0 && absent())
+        return true;
+    if (fd < 0 && !agreed)
+        return no(WHY_WHOSE);
+    if (fd >= 0) {
+        fstat(fd, &st);
+        while (used < sizeof(text) - 1 && (n = read(fd, text + used, sizeof(text) - 1 - used)) > 0)
+            used += n;
+        close(fd);
+    }
     text[used] = 0;
-    *mark = used == 17 && sscanf(text, "%16llx", &found) == 1 && found ? found : damaged;
+    bool whole = !n && used >= 17 && text[16] == '\n' && text[used - 1] == '\n' && sscanf(text, "%16llx", &found) == 1 && found;
+    /* An owner that can't be read just now is not a name without an owner. */
+    if (n && damaged == NOBODY && !agreed)
+        return no(WHY_WHOSE);
+    *mark = whole ? found : damaged;
     if (when)
         *when = changed(&st);
+    if (whole && game)
+        snprintf(game, 1024, "%.*s", used > 17 ? (int)strcspn(text + 17, "\n") : 0, text + 17);
     return true;
 }
 
-/* The library index lists such names here before the menu shows the games. */
+/* The library index lists such names here before the menu shows the games, with a
+ * line for each file that has the name. */
 #define SAME_NAME DATA "/Bird/library/same-name/"
-
-static bool lost_file(void)
-{
-    puts("Bird save owner unknown, a file of the game is missing");
-    fflush(stdout);
-    pid_t pid = spawn((char *const[]){ PART_SCREEN, "--notice", "A FILE OF THIS GAME IS MISSING",
-        "ITS LIST NAMES A FILE THAT IS NOT ON THE CARD.\nANOTHER GAME HAS THE SAME NAME, SO THE SAVES\nCAN'T BE KEPT APART. NOTHING WAS CHANGED.", NULL });
-    if (pid > 0)
-        waitpid(pid, NULL, 0);
-    return false;
-}
-
-/* tag stays empty, or becomes what this game adds to the name. Called with
- * the lock. title is the name its saves go by. *claim becomes this game's mark
- * when it takes the name and nobody can say whose the saves there are: the
- * caller writes it down, after the note that they are to be copied. *part: a file is
- * missing, so this game may use the place it has and gets no new one. */
-static bool owner_tag(const char *path, const char *title, bool second, bool by_name, char tag[12], uint64_t *claim,
-                      uint64_t *owner, bool *part)
-{
-    char note[1100], first[4096];
-    if ((size_t)snprintf(note, sizeof(note), OWNERS "%s", title) >= 1024)
-        return false;
-    uint64_t mine;
-    *part = false;
-    if (!note_read(note, NOBODY, owner, NULL))
-        return false;
-    if (!*owner && by_name) {
-        snprintf(first, sizeof(first), SAME_NAME "%s", title);
-        if (!access(first, F_OK)) {
-            if (!note_owner(note, *owner = NOBODY))
-                return false;
-        } else if (!absent())
-            return false;
-    }
-    if (!*owner && !second)
-        return true;
-    if (!(mine = game_facts(path, part)))
-        return false;
-    if (!*owner) {
-        /* One of this name on the first card has the older claim. The list
-         * leaves out a DS game that shares its name with one there. */
-        snprintf(first, sizeof(first), DATA "/ROMS/%s", title);
-        if (by_name || gone(first)) {
-            *claim = mine;
-            return true;
-        }
-        if (*part)
-            return lost_file();
-        if (!(*owner = game_mark(first)) || !note_owner(note, *owner))
-            return false;
-    }
-    if (*owner != mine)
-        snprintf(tag, 12, "@%08x", (unsigned)(mine ^ mine >> 32));
-    return true;
-}
 
 /* A save file, or a game's folder of them. What is already there stays. */
 static bool copy_saves(const char *from, const char *to)
 {
     struct stat st;
     adopting.failed = adopting.replace = false;
+    adopting.trouble = 0;
     if (lstat(from, &st))
-        return absent();
+        return absent() || went_wrong(UNREADABLE);
     if (S_ISREG(st.st_mode))
         return !st.st_size || too_new(&st, to) || place(from, to, false);
     adopting.from = from;
@@ -250,15 +354,16 @@ static bool place_of(const struct game *g, const char *title, const char *tag, i
     char player[PLAYER_ID + 1], usual[256], folder[300];
     int stem = strlen(title) - 8;
     if (g->app != DS)
-        return (size_t)snprintf(path, size, "%s%s", kind ? g->states : g->saves, tag) < size;
+        return (size_t)snprintf(path, size, "%s%s", kind ? g->states : g->saves, tag) < 1024 || no(WHY_NAME);
     if (!ds_player(player))
-        return false;
+        return no(WHY_PLAYER);
     if (*player)
         snprintf(usual, sizeof(usual), DATA "/Bird/players/%s/%s", player, kind ? "savestates/nds" : "nds");
     else
         snprintf(usual, sizeof(usual), DATA "/ROMS/%s", kind ? "savestates/nds" : "NDS");
-    return ds_folder(player, kind ? "savestates" : "backup", usual, kind ? NULL : title + 4, folder, sizeof(folder)) &&
-           (size_t)snprintf(path, size, "%s/%.*s%s%s", folder, stem, title + 4, tag, kind ? "" : ".dsv") < size;
+    if (!ds_folder(player, kind ? "savestates" : "backup", usual, kind ? NULL : title + 4, folder, sizeof(folder)))
+        return no(errno == EEXIST ? WHY_TWO : WHY_READ);
+    return (size_t)snprintf(path, size, "%s/%.*s%s%s", folder, stem, title + 4, tag, kind ? "" : ".dsv") < size || no(WHY_NAME);
 }
 
 /* DraStic's slots: how many there are, each copied if to is given. -1: it did not work. */
@@ -270,6 +375,7 @@ static int slots(const char *from, const char *to)
     struct dirent *e;
     struct stat st;
     int count = 0;
+    adopting.trouble = 0;
     snprintf(dir, sizeof(dir), "%.*s", (int)(stem - 1 - from), from);
     DIR *d = opendir(dir);
     if (!d)
@@ -299,7 +405,8 @@ static bool copy_place(const struct game *g, const char *title, const char *from
         return copy_saves(from, to);
     char *leaf = strrchr(to, '/');
     *leaf = 0;
-    bool ok = folders(to);
+    adopting.trouble = 0;
+    bool ok = folders(to) || went_wrong(errno);
     *leaf = '/';
     return ok && (kind ? slots(from, to) >= 0 : copy_saves(from, to));
 }
@@ -323,49 +430,141 @@ static int holds(const char *path)
  * Up to build 22 a note without the emulator said it for all of them. */
 static bool done_note(const struct game *g, const char *title, const char *tag, char *note, size_t size)
 {
-    return (size_t)snprintf(note, size, OWNERS ".emulators/%s/%s%s", g->app == DS ? "nds" : g->tuple->saves, title, tag) < size;
+    return (size_t)snprintf(note, size, OWNERS ".emulators/%s/%s%s", g->app == DS ? "nds" : g->tuple->saves, title, tag) < size ||
+           no(WHY_NAME);
 }
 
 #define DONE 1
 #define DUE 2       /* begun: a copy that was cut off goes on */
 #define PARTLY 3    /* some of the old saves were written over before they could be copied */
 
-/* The first start in a place of its own. A cut only repeats it. */
-static bool own_place(const struct game *g, const char *title, const char *tag, const char *from_tag, bool slots, bool part)
+static void make_tag(char tag[12], uint64_t mark)
 {
-    char note[1200], old_note[1100], own[4096];
+    snprintf(tag, 12, "@%08x", (unsigned)(mark ^ mark >> 32));
+}
+
+/* Has this game a place of its own already? */
+static bool placed(const struct game *g, const char *title, const char *tag)
+{
+    char note[1200];
+    snprintf(note, sizeof(note), OWNERS "%s%s", title, tag);
+    return !access(note, F_OK) || (done_note(g, title, tag, note, sizeof(note)) && !access(note, F_OK));
+}
+
+/* The other place of this name whose game was the last one at this path, so this file
+ * took that one's place: a newer version of it. 0 none, 1 found, -1 nobody knows. */
+static int last_here(const struct game *g, const char *title, const char *tag, const char *path, char found[12])
+{
+    char dir[1200], note[1500], game[1024], text[8192], other[12], file[sizeof(ROMS) + sizeof(text)];
+    uint64_t mark;
+    struct dirent *e;
+    if (!done_note(g, title, "", dir, sizeof(dir)))
+        return -1;
+    char *leaf = strrchr(dir, '/');
+    *leaf++ = 0;
+    size_t n = strlen(leaf);
+    DIR *d = opendir(dir);
+    *found = 0;
+    while (d && !*found && (e = readdir(d))) {
+        const char *end = e->d_name + n;
+        if (strncmp(e->d_name, leaf, n) || *end != '@' || strlen(end) != 9 || strspn(end + 1, "0123456789abcdef") != 8 ||
+            !strcmp(end, tag))
+            continue;
+        snprintf(note, sizeof(note), "%s/%s", dir, e->d_name);
+        enum why before = refused;
+        if (note_read(note, DUE, &mark, NULL, game) && !strcasecmp(game, path))
+            strcpy(found, end);
+        refused = before;       /* another place's note is not this start's trouble */
+    }
+    if (d)
+        closedir(d);
+    if (!*found || g->app != DS)
+        return *found != 0;
+    /* A DS game keeps its name in another folder. If its file is there now, this one is another game. */
+    snprintf(note, sizeof(note), SAME_NAME "%s", title);
+    ssize_t size = load(note, text, sizeof(text));
+    int result = 1;
+    for (char *line = text, *next; size > 0 && *line; line = next) {
+        next = line + strcspn(line, "\n");
+        if (*next)
+            *next++ = 0;
+        snprintf(file, sizeof(file), ROMS "%s", line);
+        if (!strcasecmp(line, path) || gone(file))
+            continue;
+        if (!(mark = game_mark(file))) {
+            result = -1;
+            continue;
+        }
+        make_tag(other, mark);
+        if (strcmp(other, found))
+            continue;
+        if (done_note(g, title, found, note, sizeof(note)))
+            note_at(note, DONE, 0, line);
+        return 0;
+    }
+    return result;
+}
+
+/* The place is ready, and its note says which game lies at path. One path is in one
+ * note at most, that of the game played there last, so last's note loses it first. */
+static bool settled(const struct game *g, const char *title, const char *note, const char *last, const char *path)
+{
+    char other[1200];
+    return (!*last || (done_note(g, title, last, other, sizeof(other)) && note_owner(other, DONE))) &&
+           note_at(note, DONE, 0, path);
+}
+
+/* A copy that did not work. True: the person starts without what can't be read. */
+static bool unread(void)
+{
+    return agreed && !refused && adopting.trouble <= 0;
+}
+
+/* The first start in a place of its own. A cut only repeats it. path: where the game
+ * lies on the first card, or NULL. */
+static bool own_place(const struct game *g, const char *title, const char *tag, const char *from_tag, const char *path, bool part)
+{
+    char note[1200], old_note[1100], own[4096], game[1024], last[12] = "";
     uint64_t done, old;
-    if (!done_note(g, title, tag, note, sizeof(note)) ||
-        (size_t)snprintf(old_note, sizeof(old_note), OWNERS "%s%s", title, tag) >= 1024 || !note_read(note, DUE, &done, NULL))
+    if (!done_note(g, title, tag, note, sizeof(note)))
         return false;
-    if (done == DONE)
+    if ((size_t)snprintf(old_note, sizeof(old_note), OWNERS "%s%s", title, tag) >= 1024)
+        return no(WHY_NAME);
+    if (!note_read(note, DUE, &done, NULL, game))
+        return false;
+    if (done == DONE && (!path || !strcasecmp(game, path)))
         return true;
-    if (!note_read(old_note, DONE, &old, NULL))
+    int here = path ? last_here(g, title, tag, path, last) : 0;
+    if (done == DONE) {
+        /* Another file was here meanwhile, or this one was moved. Not worth a start that fails. */
+        settled(g, title, note, last, path);
+        refused = WHY_NONE;
+        return true;
+    }
+    if (!note_read(old_note, DONE, &old, NULL, NULL))
         return false;
     if (part && !done && !old)
-        return lost_file();
+        return no(WHY_PART);
     if (old && !done) {
-        /* The old note may be about this emulator, or about another one, whose saves were the only ones copied. */
-        int there = place_of(g, title, tag, SAVES, own, sizeof(own)) ? holds(own) : -1;
-        if (there)
-            return there > 0 && note_owner(note, DONE);
+        /* The old note may be about this emulator, or about another one, whose saves were the only ones
+         * copied. A place that can't be read is this game's own, and the emulator's to report. */
+        if (!place_of(g, title, tag, SAVES, own, sizeof(own)))
+            return false;
+        if (holds(own))
+            return settled(g, title, note, last, path);
         if (!note_owner(note, DUE))
             return false;
     }
+    if (here < 0 && !new_version)
+        return no(WHY_VERSION);
+    if (here > 0 || (here < 0 && new_version == 1))
+        from_tag = last;
     adopting.before = 0;
-    return copy_place(g, title, from_tag, tag, SAVES) && (!slots || copy_place(g, title, from_tag, tag, STATES)) &&
-           note_owner(note, DONE);
-}
-
-static bool not_kept(void)
-{
-    puts("Bird old saves could not be kept");
-    fflush(stdout);
-    pid_t pid = spawn((char *const[]){ PART_SCREEN, "--notice", "OLD SAVES COULD NOT BE KEPT",
-        "ANOTHER GAME OF THIS NAME HAS SAVES, AND THEY\nCOULD NOT BE COPIED. NOTHING WAS CHANGED.\nMAKE ROOM ON THE CARD AND CHOOSE IT AGAIN.", NULL });
-    if (pid > 0)
-        waitpid(pid, NULL, 0);
-    return false;
+    if (!copy_place(g, title, from_tag, tag, SAVES) && !unread())
+        return not_copied();
+    if (path && g->app == DS && !copy_place(g, title, from_tag, tag, STATES) && !unread())
+        return not_copied();
+    return settled(g, title, note, last, path);
 }
 
 static int64_t weighed;
@@ -406,6 +605,86 @@ static bool others_hold(const struct game *g, const char *title)
     return false;
 }
 
+static bool anything_held(const struct game *g, const char *title)
+{
+    char path[4096];
+    for (int kind = SAVES; kind <= STATES; kind++)
+        if (!place_of(g, title, "", kind, path, sizeof(path)) || (g->app == DS && kind ? slots(path, NULL) : holds(path)))
+            return true;
+    return others_hold(g, title);
+}
+
+/* tag stays empty, or becomes what this game adds to the name. Called with
+ * the lock. title is the name its saves go by. *claim becomes this game's mark
+ * when it takes the name and nobody can say whose the saves there are: the
+ * caller writes it down, after the note that they are to be copied. *part: a file is
+ * missing, so this game may use the place it has and gets no new one. */
+static bool owner_tag(const struct game *g, const char *title, bool second, char tag[12], uint64_t *claim,
+                      uint64_t *owner, bool *part)
+{
+    char note[1100], first[4096], old_tag[12];
+    bool by_name = g->app == DS, old_part;
+    uint64_t mine, before;
+    if ((size_t)snprintf(note, sizeof(note), OWNERS "%s", title) >= 1024)
+        return no(WHY_NAME);
+    *part = false;
+    if (!note_read(note, NOBODY, owner, NULL, NULL) || (agreed && *owner == NOBODY && !note_owner(note, NOBODY)))
+        return false;
+    if (!*owner && by_name) {
+        snprintf(first, sizeof(first), SAME_NAME "%s", title);
+        bool listed = !access(first, F_OK);
+        if (!listed && !absent()) {
+            if (!agreed)
+                return no(WHY_WHOSE);
+            listed = true;
+        }
+        if (listed && !note_owner(note, *owner = NOBODY))
+            return false;
+    }
+    if (!*owner && !second)
+        return true;
+    if (!(mine = game_facts(g->path, false, part)))
+        return no(WHY_GAME);
+    if (!*owner) {
+        /* One of this name on the first card has the older claim. The list
+         * leaves out a DS game that shares its name with one there. */
+        snprintf(first, sizeof(first), DATA "/ROMS/%s", title);
+        if (by_name || gone(first)) {
+            /* Half a game takes no name. Where nothing is saved it can do no harm,
+             * and the emulator says what is missing. */
+            if (*part)
+                return !anything_held(g, title) || no(WHY_PART);
+            *claim = mine;
+            return true;
+        }
+        if (*part)
+            return no(WHY_PART);
+        if (!(*owner = game_mark(first))) {
+            if (!agreed)
+                return no(WHY_WHOSE);
+            *owner = NOBODY;
+        }
+        if (!note_owner(note, *owner))
+            return false;
+    }
+    if (*owner == mine)
+        return true;
+    make_tag(tag, mine);
+    /* As a build before 23 read a disc's list. Its notes and places still count. */
+    const char *dot = strrchr(g->path, '.');
+    if (!dot || (strcasecmp(dot, ".cue") && strcasecmp(dot, ".m3u")) || !(before = game_facts(g->path, true, &old_part)) ||
+        before == mine)
+        return true;
+    make_tag(old_tag, before);
+    if (*owner == before) {
+        *tag = 0;
+        if (!*part && !note_owner(note, mine))
+            refused = WHY_NONE;     /* the old one counts as well */
+    } else if (!placed(g, title, tag) && placed(g, title, old_tag))
+        strcpy(tag, old_tag);
+    return true;
+}
+
 /* Copies what lies under this game's name to title@was, for each emulator at
  * its first start. The note title@was stands from the moment the game took the
  * name, and its time says which files are older than that. The battery save is
@@ -417,22 +696,21 @@ static bool others_hold(const struct game *g, const char *title)
  * already holds and without taking the new game's saves for the old ones. Only
  * after the note does the game get the name: with a claim and no note, a cut
  * would leave saves nobody copies. */
-static bool keep_was(const struct game *g, const char *title, const char *was, uint64_t claim)
+static bool keep_was(const struct game *g, const char *title, const char *was, uint64_t claim, uint64_t *taken)
 {
     char owner[1100], note[1200], from[2][4096];
     uint64_t due, done;
     int64_t since = 0;
     snprintf(owner, sizeof(owner), OWNERS "%s", title);
-    if (!done_note(g, title, "@was", note, sizeof(note)) || !note_read(was, DUE, &due, &since) ||
-        !note_read(note, DUE, &done, NULL))
+    if (!done_note(g, title, "@was", note, sizeof(note)) || !note_read(was, DUE, &due, &since, NULL) ||
+        !note_read(note, DUE, &done, NULL, NULL))
         return false;
     if (!claim && (done == DONE || done == PARTLY))
         return true;
     if (!place_of(g, title, "", SAVES, from[0], sizeof(from[0])) || !place_of(g, title, "", STATES, from[1], sizeof(from[1])))
         return false;
+    /* What can't be read counts as there, and the copy finds out. */
     int saves = holds(from[0]), states = g->app == DS ? slots(from[1], NULL) : holds(from[1]);
-    if (saves < 0 || states < 0)
-        return false;
     if (!saves && !states) {      /* nothing to keep with this emulator */
         if (claim && !due && !others_hold(g, title))
             return note_owner(owner, claim);
@@ -440,25 +718,42 @@ static bool keep_was(const struct game *g, const char *title, const char *was, u
     }
     int lock = one_at_a_time(BIRD_RUN "/save-was.lock");
     if (lock < 0)
-        return false;
-    bool ok = note_read(note, DUE, &done, NULL) && note_read(was, DUE, &due, &since);
+        return no(WHY_WRITE);
+    bool ok = note_read(note, DUE, &done, NULL, NULL) && note_read(was, DUE, &due, &since, NULL);
     if (ok && !claim && (done == DONE || done == PARTLY)) {
         close(lock);        /* the copy before this one has done it */
         return true;
     }
-    if (ok && claim && states && g->app != DS && !room_for(from[1])) {
+    if (ok && claim && states && g->app != DS && !room_for(from[1]))
+        ok = no(WHY_ROOM);
+    ok = ok && (due || (note_owner(was, DUE) && note_read(was, DUE, &due, &since, NULL)));
+    if (!ok) {
         close(lock);
-        return not_kept();
+        return false;
     }
-    ok = ok && (due || (note_owner(was, DUE) && note_read(was, DUE, &due, &since)));
     adopting.before = claim ? 0 : since;
     adopting.left_out = false;
     beside = true;
-    bool kept = ok && copy_place(g, title, "", "@was", SAVES);
+    bool kept = copy_place(g, title, "", "@was", SAVES);
     beside = false;
-    if (!kept || (claim && !note_owner(owner, claim))) {
+    if (!kept && !unread()) {
         close(lock);
-        return ok && !kept ? not_kept() : false;
+        return not_copied();
+    }
+    if (!kept && claim) {
+        /* The person starts without them. The name goes to nobody, so nothing writes there. */
+        close(lock);
+        return note_owner(owner, *taken = NOBODY);
+    }
+    if (!kept) {
+        /* The name is this game's already. They keep their bytes under another one. */
+        ok = (set_aside(from[0]) && (g->app == DS || !states || set_aside(from[1]))) || not_written(errno);
+        close(lock);
+        return ok && note_owner(note, PARTLY);
+    }
+    if (claim && !note_owner(owner, claim)) {
+        close(lock);
+        return false;
     }
     fflush(stdout);
     pid_t pid = states ? fork() : -1;
@@ -480,7 +775,7 @@ static bool keep_was(const struct game *g, const char *title, const char *was, u
     }
     beside = true;
     if ((!states || copy_place(g, title, "", "@was", STATES)) && note_owner(note, adopting.left_out ? PARTLY : DONE))
-        note_at(was, DONE, since);
+        note_at(was, DONE, since, NULL);
     if (!pid)
         _exit(0);
     beside = false;
@@ -488,15 +783,14 @@ static bool keep_was(const struct game *g, const char *title, const char *was, u
     return true;
 }
 
-/* Before a game starts, once its older saves are in place. */
-static bool owned_saves(struct game *g)
+static bool settle_saves(struct game *g)
 {
     char title[1024], tag[12] = "", from[4096], to[4096], link[600];
     if (g->app != RETROARCH && g->app != DS)
         return true;
     /* As long as a save folder may be, with room for ".dsv". */
     if ((size_t)snprintf(title, sizeof(title) - 4, "%s", g->path + sizeof(ROMS) - 1) >= sizeof(title) - 4)
-        return false;
+        return no(WHY_NAME);
     bool second = plain_title(title);
     if (g->app == DS) {
         /* DraStic names saves after the file alone. */
@@ -510,45 +804,55 @@ static bool owned_saves(struct game *g)
     snprintf(from, sizeof(from), OWNERS "%s", title);
     uint64_t claim = 0, owner = 0, due = 0;
     if (!second && access(from, F_OK)) {
-        if (!absent())
-            return false;
-        if (g->app != DS)
+        if (!absent()) {
+            if (!agreed)
+                return no(WHY_WHOSE);
+        } else if (g->app != DS) {
             return true;
-        snprintf(from, sizeof(from), SAME_NAME "%s", title);
-        if (access(from, F_OK))
-            return absent();
+        } else {
+            snprintf(from, sizeof(from), SAME_NAME "%s", title);
+            if (access(from, F_OK) && absent())
+                return true;
+        }
     }
     int lock = adopt_lock();
     if (lock < 0)
-        return false;
-    bool part = false, ok = owner_tag(g->path, title, second, g->app == DS, tag, &claim, &owner, &part);
+        return no(WHY_WRITE);
+    bool part = false, ok = owner_tag(g, title, second, tag, &claim, &owner, &part);
     char was[1100];
     snprintf(from, sizeof(from), OWNERS "%s", title);
     if (ok && (size_t)snprintf(was, sizeof(was), OWNERS "%s@was", title) >= 1024)
         ok = !claim || note_owner(from, claim);     /* no room for a copy's name */
-    else if (ok && (ok = note_read(was, DUE, &due, NULL)) && (claim || due))
-        ok = keep_was(g, title, was, claim);
+    else if (ok && (ok = note_read(was, DUE, &due, NULL, NULL)) && (claim || due) && owner != NOBODY) {
+        if (*tag) {
+            /* It writes nothing under the name, so a copy that fails is not its trouble. */
+            bool said = agreed;
+            agreed = false;
+            keep_was(g, title, was, 0, &owner);
+            refused = WHY_NONE;
+            agreed = said;
+        } else if ((ok = keep_was(g, title, was, claim, &owner)) && claim && owner == NOBODY)
+            make_tag(tag, claim);
+    }
     if (ok && *tag) {
         /* A game back on the first card finds what lay under the name before another one took it. */
         const char *old = "";
-        if (!second && due && owner != NOBODY) {
-            int there = place_of(g, title, "@was", SAVES, to, sizeof(to)) ? holds(to) : -1;
-            ok = there >= 0;
-            old = there > 0 ? "@was" : "";
-        }
-        ok = ok && own_place(g, title, tag, old, g->app == DS && !second, part);
+        if (!second && due && owner != NOBODY && place_of(g, title, "@was", SAVES, to, sizeof(to)) && holds(to))
+            old = "@was";
+        ok = own_place(g, title, tag, old, second ? NULL : g->path + sizeof(ROMS) - 1, part);
     }
     if (ok && *tag && g->app == DS) {
         size_t n = strlen(title) - 4;
         const char *dot = strrchr(g->path, '.');
         mkdir(OWNER_LINKS, 0755);
-        ok = (size_t)snprintf(link, sizeof(link), OWNER_LINKS "/%.*s%s%s", (int)n - 4, title + 4, tag, dot ? dot : "") <
-                 sizeof(link) &&
-             (!unlink(link) || errno == ENOENT) && !symlink(g->path, link);
-        if (ok)
+        if ((size_t)snprintf(link, sizeof(link), OWNER_LINKS "/%.*s%s%s", (int)n - 4, title + 4, tag, dot ? dot : "") >= sizeof(link))
+            ok = no(WHY_NAME);
+        else if ((unlink(link) && errno != ENOENT) || symlink(g->path, link))
+            ok = no(WHY_WRITE);
+        else
             strcpy(g->path, link);
     } else if (ok && *tag) {
-        ok = strlen(g->saves) + strlen(tag) < 1024 && strlen(g->states) + strlen(tag) < 1024;
+        ok = (strlen(g->saves) + strlen(tag) < 1024 && strlen(g->states) + strlen(tag) < 1024) || no(WHY_NAME);
         if (ok) {
             strcat(g->saves, tag);
             strcat(g->states, tag);
@@ -558,6 +862,32 @@ static bool owned_saves(struct game *g)
     if (*tag)
         printf("Bird saves of its own title=%s tag=%s ready=%d\n", title, tag, ok);
     return ok;
+}
+
+/* Before a game starts, once its older saves are in place. False: the person has
+ * been told why, or chose to go back. No lock is held while a screen is up. */
+static bool owned_saves(struct game *g)
+{
+    agreed = false;
+    new_version = 0;
+    do {
+        refused = WHY_NONE;
+        if (settle_saves(g))
+            return true;
+    } while (tell(g->signals));
+    return false;
+}
+
+/* The saves of older builds were not brought over. True: start without them. */
+static bool without_older(int signals)
+{
+    agreed = false;
+    refused = WHY_NONE;
+    if (adopting.trouble > 0)
+        not_copied();
+    else
+        no(WHY_OLDER);
+    return tell(signals);
 }
 
 /* The title and the file, one line each, for run-content.sh. */
@@ -576,9 +906,12 @@ static int print_owner(const char *path)
         return 1;
     g.app = !strcmp(g.tuple->program, "retroarch") ? RETROARCH : !strcmp(g.tuple->program, "drastic") ? DS : PSP;
     apply_choice(&g);
+    g.signals = -1;
     int out = dup(1);
-    if (out < 0 || dup2(2, 1) < 0 || !save_paths(&g) || !owned_saves(&g))
+    if (out < 0 || dup2(2, 1) < 0 || !save_paths(&g))
         return 1;
+    if (!owned_saves(&g))
+        return TOLD;
     fflush(stdout);
     return dprintf(out, "%s\n%s\n", g.saves + sizeof(DATA "/Saves/") + strlen(g.tuple->saves), g.path) < 0;
 }

@@ -118,7 +118,7 @@ retroarch_save_profile() {
 		done
 		# Only until the idle menu has brought every older folder over.
 		[ -e "$RAD_DATA/Bird/state/saves-p2" ] || [ ! -x /usr/bin/bird-scope ] ||
-			/usr/bin/bird-scope adopt "$RAD_CORE" "$RAD_TITLE" || return 1
+			/usr/bin/bird-scope adopt "$RAD_CORE" "$RAD_TITLE" || return
 		export BIRD_PROVIDER_STATES=$RAD_STATE BIRD_PROVIDER_SAVES=$RAD_SAVE
 		export LIBRETRO_DIRECTORY=$BIRD_PROVIDER_DIR
 	fi
@@ -330,7 +330,7 @@ retroarch_direct() {
 	RAD_DATA=$RAD_ROOT/storage/bird-data
 	if [ -n "${BIRD_PROVIDER_DIR:-}" ] || [ -f "$RAD_DATA/Bird/state/save-profile" ]; then
 		RAD_SOURCE=$RAD_KEY.cfg
-		retroarch_save_profile || return 1
+		retroarch_save_profile || return
 	else
 		cp -f "$RAD_KEY.cfg" "$RAD_APPEND" || return 64
 	fi
@@ -2878,9 +2878,10 @@ run_selected() {
 			unset BIRD_SAVE_TITLE
 			# A second card's game (docs/SECOND_CARD.md), or one that
 			# met a namesake from there. OpenBOR has no such table row.
-			if [[ -d /storage/bird-data/Saves/.games || $CONTENT == */.sd2/* ]] &&
+			if [[ -d /storage/bird-data/Saves/.games || $CONTENT == */.sd2/* ||
+				-d /storage/bird-data/Bird/library/same-name ]] &&
 				[[ $BIRD_EMULATOR != OpenBOR ]]; then
-				OWNED=$(/usr/bin/bird-scope owner "$CONTENT") || return 1
+				OWNED=$(/usr/bin/bird-scope owner "$CONTENT") || return
 				export BIRD_SAVE_TITLE=${OWNED%%$'\n'*}
 				CONTENT=${OWNED#*$'\n'}
 			fi
@@ -2899,7 +2900,7 @@ run_selected() {
 				( $BIRD_CORE != gambatte || -f /storage/.config/retroarch/config/Gambatte/Gambatte.opt ) ]]; then
 				local RAD_CORE=$BIRD_CORE RAD_ROM=$CONTENT RAD_DATA=/storage/bird-data
 				local RAD_SAVE RAD_STATE RAD_TITLE
-				retroarch_save_profile paths || return 1
+				retroarch_save_profile paths || return
 				run_managed /usr/bin/retroarch --bird-session "$BIRD_PLATFORM" \
 					"$RAD_CORE" "$CONTENT" "$RAD_SAVE" "$RAD_STATE"
 			elif [ "$BIRD_EMULATOR" = retroarch ]; then

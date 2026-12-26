@@ -214,6 +214,11 @@ class IndexerTests(unittest.TestCase):
         (self.card / "ROMS/NDS/B/pair.nds").write_bytes(b"two")
         run_index(str(self.card))
         self.assertEqual(listed(), ["Pair.dsv", "pair.dsv"])
+        # Where they lie tells a new version of one from another game.
+        self.assertEqual((names / "Pair.dsv").read_text(), "NDS/A/Pair.nds\nNDS/B/pair.nds\n")
+        (self.card / "ROMS/NDS/A").rename(self.card / "ROMS/NDS/C")
+        run_index(str(self.card))
+        self.assertEqual((names / "Pair.dsv").read_text(), "NDS/B/pair.nds\nNDS/C/Pair.nds\n")
         # Can't be read: neither forgotten nor made up.
         with patch.object(INDEX, "fingerprint", side_effect=OSError(5, "I/O")):
             touch(self.card / "ROMS/NDS/More.nds")
@@ -234,6 +239,21 @@ class IndexerTests(unittest.TestCase):
         (self.card / "ROMS/NDS/B/pair.nds").unlink()
         run_index(str(self.card))
         self.assertEqual(listed(), [])
+
+    def test_first_file_of_a_disc_list(self) -> None:
+        """As the emulators and bird-owner.h read it."""
+        folder = self.card / "discs"
+        for name in ("One.bin", "Two Three.bin", "sub/x.adf", "List.img"):
+            touch(folder / name)
+        for name, text, want in (
+            ("a.cue", b'TITLE "One.bin"\r\nFILE "Two Three.bin" BINARY\r\n', "Two Three.bin"),
+            ("a.cue", b"\xef\xbb\xbffile One.bin BINARY", "One.bin"),
+            ("a.m3u", b"\xef\xbb\xbf#EXTM3U\r\n\r\nsub\\x.adf|Disk 1\r\nOne.bin\r\n", "sub/x.adf"),
+            ("List.cue", b'FILE "gone.bin" BINARY', "List.img"),
+            ("a.cue", b'TITLE "One.bin"', None), ("a.sfc", b'FILE "One.bin"', None),
+        ):
+            found = INDEX.named_file(folder / name, text)
+            self.assertEqual(found and str(found.relative_to(folder)), want, (name, text))
 
     def test_game_on_both_cards(self) -> None:
         other = self.card.parent / "other"

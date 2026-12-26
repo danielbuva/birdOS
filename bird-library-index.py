@@ -282,6 +282,23 @@ def find_libraries(top: pathlib.Path) -> list[Found]:
     return found
 
 
+def named_file(path: pathlib.Path, text: bytes) -> pathlib.Path | None:
+    """The first file a disc's list names, as named_file() in bird-owner.h reads it."""
+
+    text = text.split(b"\0")[0].removeprefix(b"\xef\xbb\xbf")
+    if path.suffix.lower() == ".cue":
+        found = re.search(rb"(?:^|[\r\n])[ \t]*FILE[ \t]+(?:\"([^\"\r\n]+)|([^\" \t\r\n]+))", text, re.I)
+    elif path.suffix.lower() == ".m3u":
+        found = re.search(rb"(?:^|[\r\n])([^#|\r\n][^|\r\n]*)", text)
+    else:
+        return None
+    if not found or (name := found[1] or found[2]).startswith(b"/"):
+        return None
+    named = path.parent / os.fsdecode(name.replace(b"\\", b"/"))
+    beside = [path.with_suffix(suffix) for suffix in (".bin", ".img", ".iso")]
+    return next((file for file in [named, *beside] if file.is_file()), None)
+
+
 def fingerprint(path: pathlib.Path, depth: int = 0) -> bytes:
     """A game's size and eight pieces of it, and the same of the first file a
     disc's list names: the lists of two discs can read the same. bird-owner.h
@@ -295,9 +312,7 @@ def fingerprint(path: pathlib.Path, depth: int = 0) -> bytes:
             pieces.append(file.read(4096))
             if len(pieces[-1]) != min(size, 4096):
                 raise OSError(errno.EIO, "short read", str(path))
-    name = {".cue": rb'"([^"\r\n]+)', ".m3u": rb"^([^#\r\n][^\r\n]*)"}.get(path.suffix.lower())
-    named = name and depth < 2 and re.search(name, pieces[1], re.M)
-    if named and (other := path.parent / os.fsdecode(named[1])).is_file():
+    if depth < 2 and (other := named_file(path, pieces[1])):
         pieces.append(fingerprint(other, depth + 1))
     return b"".join(pieces)
 
@@ -791,7 +806,8 @@ BY_NAME = ("NDS", "OPENBOR")
 def same_names(paths: Paths, files: list[pathlib.Path], gate: ContentGate) -> None:
     """DS games of one file name in different folders would share one save. Bird/library/same-name
     lists those names, and at its first start each of the games gets a place of its own
-    (bird-owner.h). Written before the menu's list, so no such game can be chosen earlier."""
+    (bird-owner.h). Each file says where the games of its name lie, a line for each. Written
+    before the menu's list, so no such game can be chosen earlier."""
 
     def spelled(path: pathlib.Path) -> str:
         return CATALOG.composed(path.stem) + ".dsv"
@@ -801,7 +817,7 @@ def same_names(paths: Paths, files: list[pathlib.Path], gate: ContentGate) -> No
         groups.setdefault(spelled(path).casefold(), []).append(path)
     folder = paths.library / "same-name/NDS"
     listed = {entry.name for entry in folder.iterdir()} if folder.is_dir() else set()
-    wanted = set()
+    wanted: dict[str, bytes] = {}
     for group in groups.values():
         if len(group) < 2:
             continue
@@ -813,18 +829,14 @@ def same_names(paths: Paths, files: list[pathlib.Path], gate: ContentGate) -> No
                 continue
         except OSError:
             names &= listed         # it stays as it was
-        wanted |= names
-    for name in sorted(listed - wanted):
+        places = b"".join(sorted(os.fsencode(path.relative_to(paths.roms)) + b"\n" for path in group))
+        wanted |= dict.fromkeys(names, places)
+    for name in sorted(listed - wanted.keys()):
         (folder / name).unlink()
-    if wanted - listed:
-        folder.mkdir(parents=True, exist_ok=True)
-        for name in wanted - listed:
-            (folder / name).touch()
-        directory = os.open(folder, os.O_RDONLY)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+    for name, places in sorted(wanted.items()):
+        if name not in listed or (folder / name).read_bytes() != places:
+            folder.mkdir(parents=True, exist_ok=True)
+            CATALOG.write_atomic(folder / name, places)
 
 
 def build_model(paths: Paths, game_files, media_files, second: SecondCard):

@@ -19,7 +19,6 @@ static bool carried(const struct tuple *t, const char *title, const char *rom, i
 {
     char path[1100], last[40] = "-\n";
     const struct tuple *usual = folder_tuple(title);
-    int status = 0;
     if ((size_t)snprintf(path, sizeof(path), LAST_CORES "%s", title) >= sizeof(path))
         return true;
     bool noted = load(path, last, sizeof(last)) > 0;
@@ -29,22 +28,12 @@ static bool carried(const struct tuple *t, const char *title, const char *rom, i
         return true;
     pid_t pid = spawn((char *const[]){ CARRY, (char *)usual->folder, (char *)title, (char *)rom, (char *)t->core,
                                        noted ? last : "-", NULL });
-    int fd = pid > 0 ? pidfd_open(pid, 0) : -1;
-    struct pollfd p[] = { { .fd = fd, .events = POLLIN }, { .fd = signals, .events = POLLIN } };
-    struct signalfd_siginfo info;
-    bool leave = false;
-    while (fd >= 0 && (poll(p, 2, -1) < 0 ? errno == EINTR : !p[0].revents))
-        if (p[1].revents && read(signals, &info, sizeof(info)) == sizeof(info)) {
-            leave = true;
-            pidfd_send_signal(fd, SIGTERM, NULL, 0);
-        }
-    if (fd >= 0)
-        close(fd);
-    if (pid <= 0 || waitpid(pid, &status, 0) != pid || !WIFEXITED(status) || leave)
-        return !leave;
-    printf("Bird save carry core=%s last=%s status=%d\n", t->core, noted ? last : "-", WEXITSTATUS(status));
+    int status = shown(pid, signals);
+    if (status < 0)
+        return status != TURNED_OFF;
+    printf("Bird save carry core=%s last=%s status=%d\n", t->core, noted ? last : "-", status);
     fflush(stdout);
-    return WEXITSTATUS(status) != CARRY_BACK;
+    return status != CARRY_BACK;
 }
 
 /* For run-content.sh, which starts what the native owner declines. */

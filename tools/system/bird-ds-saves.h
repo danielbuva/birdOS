@@ -14,7 +14,7 @@
 
 /* "backup" in DraStic's profile, or "savestates" for its numbered slots: a link to usual or, on
  * an old card, a real folder. Two different saves of one game in the two places are
- * nobody's to choose between. leaf is the file's name in them, or NULL. */
+ * nobody's to choose between (errno EEXIST). leaf is the file's name in them, or NULL. */
 static bool ds_folder(const char *player, const char *name, const char *usual, const char *leaf, char *folder, size_t size)
 {
     char profile[256], first[4400], second[4400];
@@ -31,6 +31,7 @@ static bool ds_folder(const char *player, const char *name, const char *usual, c
         snprintf(second, sizeof(second), "%s/%s", usual, leaf);
         if (!stat(second, &b) && (stat(first, &a) || a.st_dev != b.st_dev || a.st_ino != b.st_ino)) {
             fprintf(stderr, "The DS game could not start. Check %s and %s.\n", profile, second);
+            errno = EEXIST;
             return false;
         }
     }
