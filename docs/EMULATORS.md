@@ -8,7 +8,7 @@ settings is in the [gaming stack](GAMING_STACK.md).
 | Every RetroArch system | [What a start leaves out](#what-a-retroarch-start-leaves-out) | [RETROARCH_LATENCY](RETROARCH_LATENCY.md) |
 | Game Boy Advance | [Version](#mgba-version), [starting while the file comes in](#starting-while-the-file-comes-in) | |
 | Arcade | [Names, files and graphics](#arcade-games-names-files-and-graphics) | |
-| PlayStation | [Games that replace their own code](#playstation-games-that-replace-their-own-code) and [the version of December 2026](#pcsx-rearmed-version), both wait for a handheld | |
+| PlayStation | [Two faults of the translator](#playstation-two-faults-of-the-translator), repaired. [The version of December 2026](#pcsx-rearmed-version) waits for a handheld | |
 | Nintendo 64 | [Pictures read back by the graphics chip](#why-soulcalibur-and-f-zero-x-show-few-pictures) | [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) |
 | Dreamcast | [Soulcalibur's pictures and sound](#soulcalibur) | [KEPT_CODE](KEPT_CODE.md) |
 | PSP | [PPSSPP 2.0.2](#wipeout-on-psp) | [PPSSPP_HANG](PPSSPP_HANG.md) |
@@ -155,22 +155,29 @@ on a cloud machine (its processors are several times faster than the handheld's;
 have the right names, sizes and checksums, and compares every large block of memory, the pictures and the sound.
 400 random sets of up to 40 MB, 150 of them split from their parent, and eighteen chosen ones: none differs.
 
-## PlayStation games that replace their own code
+## PlayStation: two faults of the translator
 
-The emulator translates the game's code on a second thread, and an interpreter goes on with the game meanwhile. When the game
-wrote new code to the place that was being translated (loading its next part, for example), the old translation could be kept as the right one. A game
-can stop for good that way.
+Mortal Kombat Trilogy stopped for good after its title in 5 of 15 starts on C. With both repairs none of 40 starts did, by turns with the old emulator.
+Tobal 2 and Wild Arms draw and sound the same with the first repair as before when the second thread is off, and are as fast with it on.
 
+**A call left its return address out.** This is what stopped the game. The translator keeps constants in registers. When the register for the return address held a
+constant right before a call, the call took that for its own address and didn't write it, and the function came back to a wrong place (here address 1). It depends on where a block of
+code begins. The emulator translates on a second thread and an interpreter goes on with the game meanwhile, so blocks begin at more places than without the thread.
+The project repaired it on December 19, 2026 (215c4a7, one line): [pcsx-return.patch](../tools/system/pcsx-return.patch).
+
+**Old code came back.** When a game wrote new code to the place that was being translated (loading its next part, for example), the old translation could be kept as the right one.
 The translation read the game's memory, and at the end took a copy of that memory to recognize the code later. With new code written
 in between, the two didn't belong together. The emulator marked the translation as outdated, then found the copy equal to the memory, and used it again. Now the thread takes the
 code once, and translates and keeps that. A second, much shorter gap was in the order of two questions, "is it being translated" and "is
-it translated already": a translation that was done between them was missed.
+it translated already": a translation that was done between them was missed. [pcsx-thread.patch](../tools/system/pcsx-thread.patch).
+No game is known yet that this one helps. On C a small program that changes its own code 3,000 times ran the old code after almost every change before, and never after.
+The project's own test program shows it too: 42 of 100 runs of our version failed, 0 of 200 with the repair. The project had not repaired it by December 26, 2026.
 
-The project's own test program (`tests/` of notaz/pcsx_rearmed) shows it: with the second thread, one of its tests of changing code
-failed in 42 of 100 runs of our version, in 35 of 180 of three newer ones, and in 0 of 200 and 0 of 400 with the repair. Without the second thread it never fails. Not repaired in the project by December 26, 2026.
+**Without the second thread** (`pcsx_rearmed_drc_thread` off) neither fault shows in this game. Tobal 2 takes the same time on average then, but its longest picture takes 87 ms instead of 27, because the game
+waits while its new code is translated.
 
-The repair for our version is commit 0aba9caf8, taken back until a handheld has shown it: Mortal Kombat Trilogy stops after its title in 4 of 15 starts on C, and in none
-without the second thread (`pcsx_rearmed_drc_thread`). Switching that thread off instead would make a game wait while its new code is translated. Whether the freeze is this fault has to be seen on C.
+**To find such a fault:** a freeze that comes in one of four starts can be made to repeat. A lab version of the emulator waited for the thread for a number of blocks drawn from a seed instead of for as long as
+the thread needed. One seed froze every time, and one run for each candidate was enough.
 
 ## PCSX-ReARMed version
 
