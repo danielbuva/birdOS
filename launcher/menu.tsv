@@ -36,7 +36,7 @@ manage.network.wifi	WI-FI	open	wifi	wifi
 manage.network.bluetooth	BLUETOOTH	open	bluetooth	bluetooth
 manage.network.sharing	FILE SHARING	later
 manage.screen	SCREEN & SOUND	page
-manage.screen.brightness	BRIGHTNESS	later
+manage.screen.brightness	BRIGHTNESS	open	brightness
 manage.screen.volume	VOLUME	later
 manage.screen.step	STEP SIZE	page
 manage.screen.step.brightness	BRIGHTNESS	setting	brightness-step
@@ -89,6 +89,7 @@ manage.applications.downloads	DOWNLOADS	open	downloads
 manage.players	PROFILES	open	players
 manage.system	SYSTEM	page
 manage.system.language	LANGUAGE	setting	language
+manage.system.notifications	NOTIFICATIONS	setting	notifications
 manage.system.time	DATE & TIME	later
 manage.system.updates	SOFTWARE UPDATE	open	update
 manage.system.storage	STORAGE	page
@@ -100,7 +101,7 @@ manage.system.menulock.code	UNLOCK CODE	setting	lock-code
 manage.system.reset	RESET SETTINGS	later
 manage.system.welcome	WELCOME	open	app:welcome-again
 manage.system.about	ABOUT	page
-manage.system.about.version	VERSION	later
+manage.system.about.version	VERSION	info	version
 manage.system.about.reserve	RAM RESERVE	info	reserve
 manage.system.about.licenses	LICENSES	open	licenses
 manage.system.report	REPORT A PROBLEM	open	problem-report
@@ -197,11 +198,20 @@ bar-bluetooth	word	HIDDEN	off	NO BLUETOOTH MARK IN THE TOP BAR
 bar-clock	word	SHOWN		SHOWS THE TIME IN THE TOP BAR
 bar-clock	word	HIDDEN	off	NO CLOCK IN THE TOP BAR
 haptics	word	OFF		MENU VIBRATION IS OFF
-haptics	word	LIGHT	light	LIGHT VIBRATION WHEN YOU MOVE
-haptics	word	MEDIUM	medium	MEDIUM VIBRATION WHEN YOU MOVE
-haptics	word	STRONG	strong	STRONG VIBRATION WHEN YOU MOVE
+haptics	word	1	1	LEFT AND RIGHT CHANGE IT
+haptics	word	2	2	LEFT AND RIGHT CHANGE IT
+haptics	word	3	3	LEFT AND RIGHT CHANGE IT
+haptics	word	4	4	LEFT AND RIGHT CHANGE IT
+haptics	word	5	5	LEFT AND RIGHT CHANGE IT
+haptics	word	6	6	LEFT AND RIGHT CHANGE IT
+haptics	word	7	7	LEFT AND RIGHT CHANGE IT
+haptics	word	8	8	LEFT AND RIGHT CHANGE IT
+haptics	word	9	9	LEFT AND RIGHT CHANGE IT
+haptics	word	10	10	LEFT AND RIGHT CHANGE IT
 keep-playing	word	ON		LISTEN KEEPS PLAYING AFTER YOU LEAVE
 keep-playing	word	OFF	off	LISTEN STOPS WHEN YOU LEAVE
+notifications	word	ON		UPDATES, DOWNLOADS AND MORE
+notifications	word	OFF	off	ONLY WARNINGS STILL SHOW
 lid-sound	word	ON		KEEPS PLAYING AUDIO WHEN THE LID IS CLOSED
 lid-sound	word	OFF	off	THE HANDHELD SLEEPS AND YOUR AUDIO IS PAUSED
 pip	word	ON		PLAY A VIDEO OVER A GAME, FROM THE IN-GAME MENU

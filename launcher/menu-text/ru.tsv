@@ -239,12 +239,6 @@ STARTS AFTER 1 MINUTE, DIMS AFTER 5 MINUTES	ЧЕРЕЗ 1 МИН, ГАСНЕТ 5
 
 # Haptics
 MENU VIBRATION IS OFF	МЕНЮ НЕ ВИБРИРУЕТ
-LIGHT	СЛАБАЯ
-LIGHT VIBRATION WHEN YOU MOVE	ЛЁГКИЙ ТОЛЧОК
-MEDIUM	СРЕДНЯЯ
-MEDIUM VIBRATION WHEN YOU MOVE	ТОЛЧОК ПРИ КАЖДОМ ШАГЕ
-STRONG	СИЛЬНАЯ
-STRONG VIBRATION WHEN YOU MOVE	СИЛЬНЫЙ ТОЛЧОК
 KEEP PLAYING	НЕ СТОПАТЬ
 LISTEN KEEPS PLAYING AFTER YOU LEAVE	МУЗЫКА ИГРАЕТ И ПОСЛЕ ВЫХОДА
 LISTEN STOPS WHEN YOU LEAVE	ПРИ ВЫХОДЕ МУЗЫКА СТИХАЕТ
@@ -295,6 +289,7 @@ HOW MUCH ONE PRESS CHANGES THE VOLUME	ШАГ ГРОМКОСТИ
 2%	2%
 STEP SIZE	ШАГ
 VOLUME	ГРОМКОСТЬ
+VERSION	ВЕРСИЯ
 TOP BAR	ВЕРХНЯЯ СТРОКА
 PERCENT	%
 ICON	ЗНАЧОК
@@ -316,4 +311,8 @@ EVERYTHING	ВСЁ
 SHOWS PLAY, LISTEN, READ AND MORE	ИГРЫ, МУЗЫКА, КНИГИ И ДР.
 PUTS YOUR GAMES FIRST	СНАЧАЛА ВАШИ ИГРЫ
 PUTS YOUR CONSOLES FIRST	СНАЧАЛА КОНСОЛИ
+LEFT AND RIGHT CHANGE IT	МЕНЯЕТСЯ ВЛЕВО И ВПРАВО
+NOTIFICATIONS	УВЕДОМЛЕНИЯ
+UPDATES, DOWNLOADS AND MORE	ОБНОВЛЕНИЯ, ЗАГРУЗКИ И ДР.
+ONLY WARNINGS STILL SHOW	ТОЛЬКО ПРЕДУПРЕЖДЕНИЯ
 WELCOME	ПРИВЕТСТВИЕ

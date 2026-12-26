@@ -275,7 +275,7 @@ static __attribute__((noinline, minsize)) void toast_end(void) {
 #define TOAST_APPS_READY LIVE_ROOT "/run/bird/application-contract-ready"
 
 static __attribute__((noinline, minsize)) void toast_receive(void) {
-    /* always: each time, and it may not be turned off */
+    /* always: a warning that progress could be lost. It is said each time and may not be turned off. */
     static const struct { char name[18]; u8 always, word; } known[] = {
         {"update-available", 0U, WORD_UPDATE_AVAILABLE}, {"download-finished", 0U, WORD_DOWNLOAD_FINISHED},
         {"wifi-disconnected", 0U, WORD_WIFI_DISCONNECTED}, {"box-art-finished", 0U, WORD_BOX_ART_FINISHED},
@@ -312,6 +312,9 @@ static __attribute__((noinline, minsize)) void toast_receive(void) {
     if (stay < 1000U || stay > 10000U) stay = TOAST_STAY_MS;
     for (u32 i = 0U; i < sizeof(known) / sizeof(known[0]); i++) {
         if (!string_equal(known[i].name, name)) continue;
+        /* Every other program's note comes through here, so this is where Settings >
+         * System > Notifications decides (docs/MENU.md, Notifications). */
+        if (!known[i].always && read_setting(SETTING_NOTIFICATIONS) == 1U) return;
         told[0] = 0;
         if (!known[i].always) (void)read_small_file(TOAST_TOLD, told, sizeof(told));
         for (const char *c = told; *c; c++)

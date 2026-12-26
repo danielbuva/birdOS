@@ -1,0 +1,80 @@
+diff --git a/src/core/dma/dma.cpp b/src/core/dma/dma.cpp
+index fa978fcd..521f4027 100644
+--- a/src/core/dma/dma.cpp
++++ b/src/core/dma/dma.cpp
+@@ -293,7 +293,9 @@ bool Dma::direct_run(Channel& c, bool a9, u32& used, u32 budget, u32& no_run_bel
+         u32 pos_end;
+         used += rc.bulk(c.burst_pos, lo - 1, pos_end) << dbl;
+         c.burst_pos = pos_end;
+-        std::memcpy(pd, ps, static_cast<size_t>(lo) * UNIT);
++        // A destination just ahead of its source reads what the run itself wrote: one unit after the other.
++        if (pd > ps && pd < ps + static_cast<size_t>(lo) * UNIT) for (u32 i = 0; i < lo; ++i) std::memcpy(pd + i * UNIT, ps + i * UNIT, UNIT);
++        else std::memmove(pd, ps, static_cast<size_t>(lo) * UNIT);
+         c.cur_src += UNIT * lo; c.cur_dst += UNIT * lo;
+         c.iter_count -= lo; c.rem_count -= lo;
+         prof::add(UNIT == 4 ? prof::C_DMA_RUN_W : prof::C_DMA_RUN_H, lo);
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 05a9de38..b52264a0 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -290,3 +290,7 @@ target_link_libraries(render3d_scenes PRIVATE dsperate_core)
+ add_executable(test_io_short io_short_test.cpp)
+ target_link_libraries(test_io_short PRIVATE dsperate_core)
+ add_test(NAME io_short COMMAND test_io_short)
++
++add_executable(test_dma_overlap dma_overlap_test.cpp)
++target_link_libraries(test_dma_overlap PRIVATE dsperate_core)
++add_test(NAME dma_overlap COMMAND test_dma_overlap)
+diff --git a/tests/dma_overlap_test.cpp b/tests/dma_overlap_test.cpp
+new file mode 100644
+index 00000000..bd247a5f
+--- /dev/null
++++ b/tests/dma_overlap_test.cpp
+@@ -0,0 +1,47 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// DSperate - Nintendo DS emulator. Copyright (C) 2026 DSperate contributors.
++//
++// A DMA whose destination lies on its own source: memory must be as if one unit had been moved after the other.
++// Random transfers in main memory, near and far, with random budgets, against a plain loop.
++#include "core/nds.h"
++
++#include <cstdio>
++#include <cstring>
++#include <memory>
++#include <vector>
++
++using namespace ds;
++
++int main() {
++  constexpr u32 kBytes = 0x8000;
++  u32 x = 0x2468ACF1, onto = 0;
++  auto rnd = [&x](u32 n) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return (x >> 3) % n; };
++  auto nds = std::make_unique<NDS>();
++  u8* const ram = nds->bus.main_ram.get();
++  std::vector<u8> want(kBytes);
++  for (u32 i = 0; i < kBytes; ++i) ram[i] = want[i] = static_cast<u8>(rnd(256));
++  for (u32 k = 0; k < 20000; ++k) {
++    const Cpu cpu = rnd(4) ? Cpu::ARM9 : Cpu::ARM7;
++    const int ch = static_cast<int>(rnd(4));
++    const bool word = rnd(3) != 0;
++    const u32 step = word ? 4 : 2, count = 1 + rnd(rnd(3) ? 100 : 2000);
++    const u32 span = count * step;
++    u32 src = rnd(kBytes - span + 1) & ~(step - 1), dst = rnd(kBytes - span + 1) & ~(step - 1);
++    if (rnd(4)) {   // a few units ahead or behind
++      const u32 off = (1 + rnd(40)) * step;
++      if (rnd(3)) { if (src + off + span <= kBytes) dst = src + off; }
++      else if (src >= off) dst = src - off;
++    }
++    onto += dst > src && dst < src + span;
++    for (u32 i = 0; i < span; i += step) std::memcpy(&want[dst + i], &want[src + i], step);
++    nds->dma.write_src(cpu, ch, 0x02000000 + src);
++    nds->dma.write_dst(cpu, ch, 0x02000000 + dst);
++    nds->dma.write_cnt(cpu, ch, 0x80000000u | (word ? 1u << 26 : 0) | count);
++    for (u32 turn = 0; nds->dma.any_running(cpu) && turn < 100000; ++turn) nds->dma.run(cpu, 1 + rnd(rnd(4) ? 4000 : 60));
++    if (std::memcmp(ram, want.data(), kBytes)) {
++      std::fprintf(stderr, "FAIL transfer %u: arm%d %05x to %05x, %u units of %u\n", k, cpu == Cpu::ARM9 ? 9 : 7, src, dst, count, step);
++      return 1;
++    }
++  }
++  std::printf("dma_overlap: ok, 20000 transfers, %u onto their own source\n", onto);
++}
