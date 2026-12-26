@@ -20,6 +20,7 @@
 #define LK_IDLE
 #define LK_OWN_MOVES
 #define LK_OWN_PRESS
+#define THUMBS_WHOLE /* a box keeps its title */
 #include "../flock/kit.h"
 
 #include "../flock/thumbs.h"
@@ -91,7 +92,7 @@ static void bs_system_tile(u32 system, int x, int y, int size, int r) {
     const char *name = catalog_system_name(system);
     u32 hue = bs_hue(name);
     char code[8];
-    bs_tint = hue, bs_share = 150U;
+    bs_tint = ink_mix(hue, 0x07080cU, 60U), bs_share = 176U;
     if (!catalog_system_entry_count(system) ||
         !bs_art(catalog_system_first(system), x, y, size, r))
         pl_box(x, y, x + size, y + size, r, ink_mix(hue, 0xffffffU, 60U),
@@ -101,7 +102,11 @@ static void bs_system_tile(u32 system, int x, int y, int size, int r) {
     pl_box(x + 4, y + 3, x + size - 4, y + size * 2 / 5, r, 0xffffffU, 0xffffffU, 30U);
     pl_ring(x, y, x + size, y + size, r, 1, 0xffffffU, 80U);
     bs_short(name, code);
-    bs_large_text(x + size / 2 + 3, y + size / 2 + 3, code, 0x10131cU);
+    for (int k = 0; k < 8; k++) { /* a dark edge all round the letters */
+        static const signed char way[8][2] = {{-3, 0}, {3, 0}, {0, -3}, {0, 3},
+                                              {-2, -2}, {2, -2}, {-2, 2}, {3, 4}};
+        bs_large_text(x + size / 2 + way[k][0], y + size / 2 + way[k][1], code, 0x10131cU);
+    }
     bs_large_text(x + size / 2, y + size / 2, code, 0xffffffU);
 }
 #endif
@@ -150,7 +155,10 @@ static void bs_tile(u32 row, int x, int y, int size, int bare) {
 
 static void bs_name(u32 row, char *out, u32 size) {
     char words[96];
-    const char *title = ink_item_title(item_on_row(row), words, sizeof(words));
+    u32 item = item_on_row(row);
+    const char *title = item >= ITEM_SYSTEM && item < ITEM_CATEGORY
+                            ? pl_console(item & ITEM_INDEX, words, sizeof(words))
+                            : ink_item_title(item, words, sizeof(words));
     u32 n = 0U;
     while (title[n] && n + 1U < size) out[n] = title[n], n++;
     out[n] = 0;
@@ -161,10 +169,22 @@ static void bs_back(void) {
     fk_gradient(0, 0, FW, FH, 0x0d0f16U, 0x1a2236U);
 #elif BASICS == 2
     fk_gradient(0, 0, FW, FH, 0x6d74a8U, 0x2a2f52U);
-    for (int k = 0; k < 3; k++) /* slow hills behind the row */
+    /* Folds of cloth: each throws a shadow on the one behind, catches light
+     * along its crest and falls away into shade. */
+    static const struct { int y, a, b, p, q; } fold[4] = {
+        {176, 40, 14, 62, 9000},   {252, 34, 20, 47, 31000},
+        {322, 26, 18, 83, 52000},  {388, 22, 10, 58, 12000}};
+    for (int k = 0; k < 4; k++)
         for (int x = 0; x < FW; x++) {
-            int top = 250 + k * 46 + (fk_sin(x * 70 + k * 19000) * 30 >> 15);
-            ink_fill(x, top, x + 1, FH, 0xffffffU, 14U);
+            int top = fold[k].y + (fk_sin(x * fold[k].p + fold[k].q) * fold[k].a >> 15) +
+                      (fk_sin(x * fold[k].p * 5 / 2 + fold[k].q * 3) * fold[k].b >> 15);
+            for (int i = 1; i <= 8; i++)
+                ink_fill(x, top - i * 3, x + 1, top - i * 3 + 3, 0x0e1038U, (u32)(54 - i * 6));
+            ink_fill(x, top, x + 1, top + 2, 0xdfe4ffU, 120U);
+            for (int i = 0; i < 16; i++)
+                ink_fill(x, top + 2 + i * 4, x + 1, top + 6 + i * 4, 0xc4caffU,
+                         (u32)((16 - i) * (16 - i)) * 60U / 256U);
+            ink_fill(x, top + 66, x + 1, top + 100, 0x1a1e4cU, 34U);
         }
 #else
     fk_gradient(0, 0, FW, FH, 0x2389acU, 0x0a2740U);
@@ -228,14 +248,14 @@ static void bs_list(const struct fk *s) {
 static void bs_main(const struct fk *s, u32 front) {
     char name[96];
     int dock = front < s->count;
-    int size = dock ? 116 : 122, gap = 34, x0 = (FW - 4 * size - 3 * gap) / 2;
+    int size = dock ? 108 : 122, gap = 40, x0 = (FW - 4 * size - 3 * gap) / 2;
     u32 at = s->sel < front ? s->sel : 0U, first = at / BS_PAGE * BS_PAGE;
     bs_name(s->sel, name, sizeof(name));
     (void)ink_status(FW - 16, 18, INK_TEXT);
     (void)ink_text(&ink_small, 16, 18, name, INK_TEXT, 440);
     for (u32 i = first; i < front && i < first + BS_PAGE; i++) {
         int x = x0 + (int)((i - first) % 4U) * (size + gap);
-        int y = 34 + (int)((i - first) / 4U) * (size + 8);
+        int y = 32 + (int)((i - first) / 4U) * (size + 9);
         if (i == s->sel) { /* a glow round the chosen one */
             u32 back = ink_to[(y + size / 2) * FW + x - 16];
             for (int k = 4; k > 0; k--)
@@ -248,12 +268,13 @@ static void bs_main(const struct fk *s, u32 front) {
 }
 #elif BASICS == 2
 #define BS_COLUMNS 1U
-static void bs_main(const struct fk *s, u32 front) {
+/* The day and time across the top. */
+static void bs_day(void) {
     static const char days[][10] = {"THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY",
                                     "MONDAY", "TUESDAY", "WEDNESDAY"};
     static const char months[][4] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
                                      "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
-    char line[48], name[96];
+    char line[48];
     struct ink_date now = ink_now();
     u32 n = 0U, hour = now.hour;
     const char *day = days[ink_days((long)now.year, (long)now.month, (long)now.day) % 7];
@@ -281,6 +302,11 @@ static void bs_main(const struct fk *s, u32 front) {
     n = append_number(line, n, now.minute);
     line[n] = 0;
     (void)fk_text_c(&ink_small, FW / 2, 70, line, INK_TEXT, 300);
+}
+
+static void bs_main(const struct fk *s, u32 front) {
+    char name[96];
+    bs_day();
     (void)ink_status(FW - 16, 20, INK_TEXT);
     int at = s->sel < front ? (int)s->sel : 0, step = 168, size = 150;
     int slide = s->sel < front ? s->off * step / 256 : 0;
@@ -331,30 +357,89 @@ static void bs_main(const struct fk *s, u32 front) {
 }
 #endif
 
-/* The list every page can be seen as: names, and the chosen one large. */
+/* The list every page can be seen as, each layout in its own manner:
+ *   Bunting  rounded blue bars, the cover large in the same glow as its grid
+ *   Wagtail  the day still on top, centred name tags beside a ringed tile
+ *   Sparrow  square pixel frames, the thing standing on the floor */
 static void bs_views(const struct fk *s) {
     struct fk_row row;
     char words[96];
-    u32 first = s->sel > 4U ? s->sel - 4U : 0U;
-    if (s->count > 8U && first > s->count - 8U) first = s->count - 8U;
-    if (s->count <= 8U) first = 0U;
+#if BASICS == 2
+    u32 shown = 6U;
+    int left = 318, right_end = 700, top = 120, pitch = 43;
+#elif BASICS == 3
+    u32 shown = 8U;
+    int left = 24, right_end = 396, top = 74, pitch = 39;
+#else
+    u32 shown = 8U;
+    int left = 18, right_end = 420, top = 74, pitch = 40;
+#endif
+    u32 half = shown / 2U, first = s->sel > half ? s->sel - half : 0U;
+    if (s->count > shown && first > s->count - shown) first = s->count - shown;
+    if (s->count <= shown) first = 0U;
+#if BASICS == 2
+    bs_day();
+#else
     const char *head = s->home ? "" : ink_place(s->root, words, sizeof(words));
     if (head[0]) pl_text(&ink_mid, 30 + ink_width(&ink_mid, head) / 2, 28, head, INK_TEXT, 380);
-    (void)ink_status(FW - 16, 28, INK_TEXT);
-    for (u32 i = 0U; i < 8U && first + i < s->count; i++) {
-        int y = 74 + (int)i * 40, lit = first + i == s->sel;
+#endif
+    (void)ink_status(FW - 16, 22, INK_TEXT);
+    for (u32 i = 0U; i < shown && first + i < s->count; i++) {
+        int y = top + (int)i * pitch, lit = first + i == s->sel;
         if (!fk_row(first + i, &row)) continue;
+        u32 item = item_on_row(first + i), tone = row.muted ? INK_SOFT : INK_TEXT;
+        const char *name = item >= ITEM_SYSTEM && item < ITEM_CATEGORY
+                               ? pl_console(item & ITEM_INDEX, words, sizeof(words))
+                               : row.name;
+#if BASICS == 2
+        int wide = ink_width(&ink_mid, name) + 44;
+        if (wide > right_end - left) wide = right_end - left;
+        int x0 = (left + right_end - wide) / 2, x1 = x0 + wide;
         if (lit) {
-            pl_shadow(18, y - 18, 420, y + 18, 13, 4, 10, 120U);
-            pl_box(18, y - 18, 420, y + 18, 13, INK_HUE, ink_mix(INK_HUE, 0x07080cU, 60U), 256U);
-        } else {
-            pl_box(18, y - 18, 420, y + 18, 13, 0x07080cU, 0x07080cU, 70U);
+            pl_shadow(x0, y - 19, x1, y + 19, 9, 4, 9, 130U);
+            pl_box(x0, y - 19, x1, y + 19, 9, 0x2a6394U, 0x1b466eU, 256U);
+            pl_ring(x0 - 4, y - 23, x1 + 4, y + 23, 13, 3, 0x8fd8ffU, 256U);
         }
-        int right = 406;
+        (void)fk_text_c(&ink_mid, (x0 + x1) / 2, y, name, tone, x1 - x0 - 20);
+#else
+        if (lit) {
+#if BASICS == 3
+            ink_fill(left, y - 17, right_end, y + 18, 0xbff0ffU, 56U);
+            for (int k = 0; k < 2; k++) {
+                ink_fill(left, y - 17 + k * 33, right_end, y - 15 + k * 33, 0xbff0ffU, 256U);
+                ink_fill(left + k * (right_end - left - 2), y - 17, left + 2 + k * (right_end - left - 2),
+                         y + 18, 0xbff0ffU, 256U);
+            }
+            for (int k = 0; k < 7; k++) /* a pixel pointer */
+                ink_fill(left + 8 + k, y - 6 + k, left + 9 + k, y + 7 - k, 0xffffffU, 256U);
+#else
+            pl_shadow(left, y - 18, right_end, y + 18, 13, 4, 10, 120U);
+            pl_box(left, y - 18, right_end, y + 18, 13, ink_mix(INK_HUE, 0xffffffU, 30U),
+                   ink_mix(INK_HUE, 0x07080cU, 60U), 256U);
+#endif
+        }
+        int x = left + (BASICS == 3 ? 24 : 14), right = right_end - 14;
         if (row.value[0]) right = fk_text_r(&ink_small, right, y, row.value, INK_TEXT, 160) - 12;
-        (void)ink_text(&ink_mid, 32, y, row.name, row.muted ? INK_SOFT : INK_TEXT, right - 32);
+        (void)ink_text(&ink_mid, x, y, name, tone, right - x);
+#endif
     }
-    if (s->count) bs_tile(s->sel, 452, 76, 240, 0);
+    if (!s->count) return;
+#if BASICS == 2
+    pl_ring(50, 130, 290, 370, 40, 4, 0x8fd8ffU, 256U);
+    bs_tile(s->sel, 58, 138, 224, 0);
+#elif BASICS == 3
+    u32 item = item_on_row(s->sel);
+    pl_shadow(492, 290, 644, 302, 6, 0, 16, 140U);
+    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY)
+        sp_draw(catalog_system_name(item & ITEM_INDEX), 568, 214, 6);
+    else bs_tile(s->sel, 458, 96, 220, 0);
+#else
+    u32 back = ink_to[196 * FW + 436];
+    for (int k = 4; k > 0; k--)
+        ink_box(456 - 3 * k, 76 - 3 * k, 696 + 3 * k, 316 + 3 * k, 34 + 3 * k,
+                k == 1 ? 0xbfe0ffU : ink_mix(back, 0x4f9dffU, (u32)(5 - k) * 56U));
+    bs_tile(s->sel, 456, 76, 240, 0);
+#endif
 }
 
 static void lk_draw(const struct fk *s) {
