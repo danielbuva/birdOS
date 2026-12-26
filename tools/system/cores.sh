@@ -161,6 +161,7 @@ cores_prepare_source() {
             sed -i 's/\r$//' core/state.[ch] core/system.[ch] core/sound/sound.[ch] core/input_hw/gamepad.[ch] core/vdp_render.c core/loadrom.c core/z80/z80.c libretro/libretro.c
             recipe_patch "$recipe/genesis-state.patch" -p1 --fuzz=0
             recipe_patch "$recipe/genesis-pixels.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/genesis-planes.patch" -p1 --fuzz=0
             recipe_patch "$recipe/genesis-start.patch" -p1 --fuzz=0 ;;
         # Each channel's last level and the sound still on its way. Look before a load.
         beetle_pce_fast)
