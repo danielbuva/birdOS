@@ -1353,6 +1353,20 @@
     "moves": false,
     "about": "A small planet: every part of the menu is a place on it, and a press turns the world"
    },
+   "puffin": {
+    "picture": "looks/puffin.jpg",
+    "clip": "looks/puffin.mp4",
+    "kind": "places",
+    "tags": [
+     "colourful",
+     "light"
+    ],
+    "words": "isometric miniature diorama cute tiles toys 3d blocks",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A floor of tiles with a little thing for each part; a red pointer hops between them"
+   },
    "raven": {
     "picture": "looks/raven.jpg",
     "clip": "looks/raven.mp4",

@@ -24,8 +24,8 @@ bool bird_save_start(void)
 
 /* A state for `path` has reached the card. A copy of an earlier one that could
  * not be written stays in RAM for rescue, but no start reads it any more.
- * `than` is when the published state left its game, NULL for now. `but` is a
- * claim to leave alone, or NULL. */
+ * `than` is the date of the published state's claim (bird_claim_date), NULL for
+ * now. `but` is a claim to leave alone, or NULL. */
 static inline void bird_claim_supersede(const char *path, const struct timespec *than,
       const char *but)
 {
@@ -51,10 +51,12 @@ static inline void bird_claim_supersede(const char *path, const struct timespec 
          if (lstat(file, &st))
             continue;
       }
+      snprintf(file, sizeof(file), BIRD_SAVE_RUN "/%.40s/0.path", e->d_name);
+      if (lstat(file, &st))
+         continue;
       if (than && (st.st_mtim.tv_sec > than->tv_sec ||
                (st.st_mtim.tv_sec == than->tv_sec && st.st_mtim.tv_nsec > than->tv_nsec)))
          continue;
-      snprintf(file, sizeof(file), BIRD_SAVE_RUN "/%.40s/0.path", e->d_name);
       if ((fd = open(file, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)) < 0)
          continue;
       n = read(fd, target, sizeof(target));
@@ -110,7 +112,7 @@ static inline bool bird_rescue_write(unsigned part, const char *path, const void
    if (!*bird_pending)
       return false;
    snprintf(file, sizeof(file), "%s/%u.path", bird_pending, part);
-   if (!bird_save_buffer(file, path, strlen(path), false))
+   if (!bird_save_buffer(file, path, strlen(path), false) || !bird_claim_date(file))
       return false;
    snprintf(file, sizeof(file), "%s/%u.data", bird_pending, part);
    save = bird_save_begin(file, compress);
