@@ -1,0 +1,162 @@
+diff --git a/src/filesystem_native.cpp b/src/filesystem_native.cpp
+--- a/src/filesystem_native.cpp
++++ b/src/filesystem_native.cpp
+@@ -29,16 +29,57 @@
+ #include "system.h"
+ #include "output.h"
+ #include "platform.h"
++#include "bird-beside.h"
+ 
+ #ifdef USE_CUSTOM_FILEBUF
+ #  include <sys/stat.h>
+ #  include <fcntl.h>
+ #endif
+ 
++/* birdOS: a file is written beside the old one, and a thread puts it in its place. */
++namespace {
++class BesideBuf : public std::filebuf {
++public:
++	explicit BesideBuf(bird_beside* file) : file(file) {}
++	~BesideBuf() override {
++		whole = close() && whole;
++		bird_beside_close(file, whole);
++	}
++protected:
++	int_type overflow(int_type c) override {
++		auto done = std::filebuf::overflow(c);
++		whole = whole && !traits_type::eq_int_type(done, traits_type::eof());
++		return done;
++	}
++	std::streamsize xsputn(const char* data, std::streamsize size) override {
++		auto done = std::filebuf::xsputn(data, size);
++		whole = whole && done == size;
++		return done;
++	}
++	int sync() override {
++		int done = std::filebuf::sync();
++		whole = whole && done != -1;
++		return done;
++	}
++private:
++	bird_beside* file;
++	bool whole = true;
++};
++}
++
++void NativeFilesystem::WaitForSaves() {
++	bird_beside_wait(nullptr);
++}
++
++bool NativeFilesystem::SaveFailed() {
++	return bird_beside_failed();
++}
++
+ NativeFilesystem::NativeFilesystem(std::string base_path, FilesystemView parent_fs) : Filesystem(std::move(base_path), parent_fs) {
+ }
+ 
+ bool NativeFilesystem::IsFile(std::string_view path) const {
++	bird_beside_wait(ToString(path).c_str());
+ 	return Platform::File(ToString(path)).IsFile(false);
+ }
+ 
+@@ -47,10 +88,12 @@ bool NativeFilesystem::IsDirectory(std::string_view dir, bool follow_symlinks) c
+ }
+ 
+ bool NativeFilesystem::Exists(std::string_view filename) const {
++	bird_beside_wait(ToString(filename).c_str());
+ 	return Platform::File(ToString(filename)).Exists();
+ }
+ 
+ int64_t NativeFilesystem::GetFilesize(std::string_view path) const {
++	bird_beside_wait(ToString(path).c_str());
+ 	return Platform::File(ToString(path)).GetSize();
+ }
+ 
+@@ -64,6 +107,7 @@ std::streambuf* NativeFilesystem::CreateInputStreambuffer(std::string_view path,
+ 
+ 	return new Filesystem_Stream::FdStreamBuf(fd, true);
+ #else
++	bird_beside_wait(ToString(path).c_str());
+ 	auto buf = new std::filebuf();
+ 
+ 	buf->open(
+@@ -98,12 +142,24 @@ std::streambuf* NativeFilesystem::CreateOutputStreambuffer(std::string_view path
+ 
+ 	return new Filesystem_Stream::FdStreamBuf(fd, false);
+ #else
+-	auto* buf = new std::filebuf();
++	std::filebuf* buf;
++	std::string name = ToString(path);
++	if (mode & (std::ios_base::app | std::ios_base::in)) {
++		bird_beside_wait(name.c_str());
++		buf = new std::filebuf();
++	} else {
++		auto* file = bird_beside_open(name.c_str());
++		if (!file) {
++			return nullptr;
++		}
++		buf = new BesideBuf(file);
++		name = file->out->stage;
++	}
+ 	buf->open(
+ #ifdef _MSC_VER
+ 		Utils::ToWideString(path),
+ #else
+-		ToString(path),
++		name,
+ #endif
+ 		mode);
+ 
+@@ -119,6 +175,7 @@ std::streambuf* NativeFilesystem::CreateOutputStreambuffer(std::string_view path
+ bool NativeFilesystem::GetDirectoryContent(std::string_view path, std::vector<DirectoryTree::Entry>& entries) const {
+ 	std::string p = ToString(path);
+ 
++	bird_beside_wait(nullptr);
+ 	Platform::Directory dir(p);
+ 	if (!dir) {
+ 		Output::Debug("Error opening dir {}: {}", p, ::strerror(errno));
+diff --git a/src/filesystem_native.h b/src/filesystem_native.h
+--- a/src/filesystem_native.h
++++ b/src/filesystem_native.h
+@@ -30,6 +30,10 @@ public:
+ 	 */
+ 	explicit NativeFilesystem(std::string base_path, FilesystemView parent_fs);
+ 
++	/** birdOS: until every save is on the card, and whether one didn't get there. */
++	static void WaitForSaves();
++	static bool SaveFailed();
++
+ protected:
+ 	/**
+  	 * Implementation of abstract methods
+diff --git a/src/platform/libretro/ui.cpp b/src/platform/libretro/ui.cpp
+--- a/src/platform/libretro/ui.cpp
++++ b/src/platform/libretro/ui.cpp
+@@ -21,6 +21,7 @@
+ #include "bitmap.h"
+ #include "color.h"
+ #include "filefinder.h"
++#include "filesystem_native.h"
+ #include "graphics.h"
+ #include "input.h"
+ #include "keys.h"
+@@ -437,6 +438,11 @@ RETRO_API void retro_reset(void) {
+ RETRO_API void retro_run() {
+ 	Player::MainLoop();
+ 
++	if (NativeFilesystem::SaveFailed()) {
++		retro_message message = { "Not saved. The card may be full.", 240 };
++		LibretroUi::environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &message);
++	}
++
+ 	if (!DisplayUi) {
+ 		// Player::Exit was called, send shutdown request to the frontend
+ 		LibretroUi::player_exit_called = true;
+@@ -497,6 +503,7 @@ RETRO_API void retro_unload_game() {
+ 		// Shutdown requested by the frontend and not via Title scene
+ 		Player::Exit();
+ 	}
++	NativeFilesystem::WaitForSaves();
+ 
+ 	Output::SetLogCallback(nullptr);
+ }

@@ -3,7 +3,7 @@ id	jay
 number	1
 version	0.1
 name	jay
-about	The menu as a newspaper that unfolds
+about	Newspaper layout
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

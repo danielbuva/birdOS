@@ -28,7 +28,7 @@ def model():
     answers = {}
     for what, name in enumerate(NAMES):
         cells = iter(rows[str(what)].split())
-        for count in range(5):
+        for count in range(6):
             for result in (0, -1, -2):
                 for alone in (0, 1):
                     cell = next(cells)
@@ -53,7 +53,7 @@ def code(tree):
 
 def rows(said, digits):
     """(rule, extlinux.conf, trial.conf, trial's word): where each kind of builds, count and failure ends"""
-    return {tuple(map(int, at)): ends.split() for at, ends in re.findall(rf"where (\d{{{digits}}})((?: \S{{5}})+)", said)}
+    return {tuple(map(int, at)): ends.split() for at, ends in re.findall(rf"where (\d{{{digits}}})((?: \S{{6}})+)", said)}
 
 
 def whole(tree):
@@ -95,6 +95,7 @@ def model_end(want, at, kinds, count, fails, how, read, there, kept, promised):
     if armed:
         first, other = other, first
     kinds, spare, persons = list(kinds), max(kept - 4, 0), how in HOW[2:]
+    straight = count == 3 and not fresh and not dead        # to the spare, and the build's own files are not looked at
     if first == GONE and persons or first == GONE and other == GONE and how == "damaged":
         texts = how != "too long"
     else:
@@ -103,38 +104,41 @@ def model_end(want, at, kinds, count, fails, how, read, there, kept, promised):
         # A person's selector is U-Boot's: as a build without START, and there is no other and no spare.
         first = other = int(armed)
         kinds[first] = NO_START
-        spare = 0
+        spare *= straight
     elif persons and other == GONE:
         other = first
     build = first if first != GONE else other
+    if count == 2 and not fresh and not dead and fails & 1 and read == READS[5] and how == HOW[0] and other == GONE != first:
+        # One can't be read and one isn't there: at this count that is as if none were.
+        first, fails, promised = GONE, fails & 2, 1
     # A read that fails has to be reached. Only a first try looks for BL31's tree, and takes a lost one for a failed read.
     reached = {"folders": True, "finding": True, "selector": texts, READS[5]: texts}.get(read, build != GONE and kinds[build] != NO_START)
     failed = not there and fresh and not dead or fails & 1 and reached
-    if fails & 1 and (read not in READS[4:] or read == READS[5] and reached):
+    if fails & 1 and (read not in READS[4:] or read == READS[5] and reached and not straight):
         spare = 0       # it fails when the spare is read, or no selector promised a START
-    if build != GONE and promised != 1:
+    if build != GONE and promised != 1 and not straight:
         spare = 0
     if promised == 1:
         kinds = [DAMAGED if kind == NO_START else kind for kind in kinds]
     row = {STUCK: FAILED, STUCK_TRIED: FAILED, COUNT_STUCK: 5, COUNT_STUCK_TRY: 6}.get(word, word)
     if armed:
         first, other = other, first
-    end = want[spare, first, other, row][((kinds[0] * 6 + kinds[1]) * 5 + count) * 4 + (fails & 2) + bool(failed)]
-    return f"{end[:3]}{word - 4}{end[4]}" if word in (STUCK, STUCK_TRIED) else end
+    end = want[spare, first, other, row][((kinds[0] * 6 + kinds[1]) * 6 + count) * 4 + (fails & 2) + bool(failed)]
+    return f"{end[:4]}{word - 4}{end[5]}" if word in (STUCK, STUCK_TRIED) else end
 
 
 def compare(tree):
     want, runs, wrong = rows(blood("where"), 4), 0, 0
-    assert len(want) == 4 * 63 and {len(ends) for ends in want.values()} == {720}
+    assert len(want) == 4 * 63 and {len(ends) for ends in want.values()} == {864}
     names = "old new gone".split()
     for (how, read, there, bad, kept, word), got in whole(tree):
-        assert len(got) == 81 and {len(ends) for ends in got.values()} == {720}
+        assert len(got) == 81 and {len(ends) for ends in got.values()} == {864}
         shown = 0
         for at, ends in got.items():
             if how != "no file" and GONE not in at[:2]:
                 continue
             for i, end in enumerate(ends):
-                old, new, count, fails = i // 120, i // 20 % 6, i // 4 % 5, i % 4
+                old, new, count, fails = i // 144, i // 24 % 6, i // 4 % 6, i % 4
                 if not fails & 1 and read != "folders" or bad > 1 and 5 not in (old, new):
                     continue
                 runs += 1
@@ -156,11 +160,13 @@ want, got = model(), code(tree)
 assert {key[0] for key in got} == set(NAMES) and max(key[1] for key in got) == 255
 wrong = 0
 for (name, count, result, alone), answer in sorted(got.items()):
-    # Counts above 4 can only be another program's. They have to count as 4 does.
-    expected = want[name, min(count, 4), result, alone]
+    # Counts above 5 can only be another program's. They have to count as 5 does.
+    expected = want[name, min(count, 5), result, alone]
+    if expected[1] == 6 and count > 5:
+        expected = expected[0], count + 1
     if answer != expected:
         wrong += 1
-        if count < 5:
+        if count < 6:
             print(f"{name} count={count} result={result} alone={alone}: step.c says {answer}, the model {expected}")
 print(f"{len(got)} answers, {wrong} differ")
 raise SystemExit(bool(wrong + compare(tree)))

@@ -7,10 +7,7 @@ SYSTEM's first 20 MB, which was rejected.
 [Board P1](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7978701102),
 review branch `dot/first-game` based on `c14b54f`. Main's next build is
 frozen; the loader, panel and production kernel memory settings stay out
-of this experiment. PAPERPLANE_BOOT reports 1.535 s
-until a game could start on C (one build-13 log) vs about 0.79 s worked out
-on PaperPlane B. Those endpoints are not equivalent and neither is the
-first gameplay picture. No cloud measurement can establish victory.
+of this experiment. No cloud measurement can show the time to a game's first picture.
 
 ## Treat this as one path
 
@@ -148,7 +145,7 @@ completion (not first picture). Distinct runs have their own controls.
 `--runs 5` selects the first experiment; `--runs 5 --candidate early-dd`
 isolates placement without cancellation. In the immediate cancellation
 arm all five stopped early; in the delayed arm four hit 20 MiB and one
-cancelled. Initial setup/compilation failure was resolved before any
+canceled. Initial setup/compilation failure was resolved before any
 measurement (LLVM binutils missing, stale empty generated VDSO header;
 rebuilt with the correct tools).
 
@@ -292,7 +289,7 @@ not the background completion time, just when the guest's wait returns.
 | idle / 128K dd | 450 [440–460] | — | — | 150 [140–170] |
 | idle / cancel | 440 [440–450] | — | — | 170 [170–170] |
 
-All 6 queued and all 6 immediate worker arms cancelled before reading
+All 6 queued and all 6 immediate worker arms canceled before reading
 (0 bytes); all 6 delayed and all 6 idle completed 20 MiB. The actual
 mid-read race is not exercised by these timings; the existing host
 short-lived marker fixture remains separate. Paired groups, candidate

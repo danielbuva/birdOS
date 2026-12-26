@@ -92,6 +92,7 @@ static void checkPoint() {
 }
 
 // A game's own save: whole or the old one, and nothing of a broken one stays.
+// check-psp-files.cpp strikes at every step. This is the program that ships.
 static void checkFiles() {
     assert(!mkdir("saves", 0755) && !mkdir("saves/GAME01", 0755));
     std::ofstream("saves/GAME01/.bird-save-abcdef") << "a power cut";
@@ -117,12 +118,13 @@ static void checkFiles() {
                readState("saves/GAME01/DATA.BIN") == v;
     };
     assert(save("one") && holds("one"));
-    for (const char *full : { "saves/GAME01/ICON0.PNG", "saves/GAME01/DATA.BIN" }) {
-        fault = full;
-        assert(!save("two") && holds("one"));
-    }
+    fault = "saves/GAME01/ICON0.PNG";       // the first to move
+    assert(!save("two") && holds("one"));
+    // After the first the save can't go back. The rest waits in the note.
+    fault = "saves/GAME01/DATA.BIN";
+    assert(!save("two") && count("saves") == 2 && !BirdFinishSave("saves") && !save("three"));
     fault = nullptr;
-    assert(save("two") && holds("two"));
+    assert(BirdFinishSave("saves") && holds("two") && save("two") && holds("two"));
     // Ended between any two of the three moves, the next start finishes them.
     for (int moves = 0; moves < 3; moves++) {
         pid_t pid = fork();

@@ -53,7 +53,7 @@ static struct {
     u64 started;
 } xmb_at = {.root = 99999U};
 
-static u16 xmb_memory[MENU_NODE_COUNT]; /* the row last lit in a category */
+static u16 xmb_memory[MENU_NODES_ALL]; /* the row last lit in a category */
 
 static struct {
     char zone[64];
@@ -604,17 +604,17 @@ static u32 xmb_key_icon(const char *key) {
         {"menu-play-together", XI_USERS}, {"menu-play", XI_PLAY},
         {"menu-listen", XI_LISTEN}, {"menu-read", XI_READ}, {"menu-watch", XI_WATCH},
         {"menu-create", XI_CREATE}, {"menu-tools", XI_TOOLS}, {"menu-recent", XI_CLOCK},
-        {"menu-manage-content-saves", XI_CARD}, {"menu-manage-content", XI_FOLDER},
-        {"menu-manage-storage", XI_CARD}, {"menu-manage-software-updates", XI_DOWNLOAD},
-        {"menu-manage-software", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
+        {"menu-manage-games-saves", XI_CARD}, {"menu-manage-games", XI_FOLDER},
+        {"menu-manage-system-storage", XI_CARD}, {"menu-manage-system-updates", XI_DOWNLOAD},
+        {"menu-manage-applications", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
         {"menu-manage-appearance", XI_PALETTE},
-        {"menu-manage-hardware-display", XI_SCREEN}, {"menu-manage-hardware-tester", XI_PLAY},
-        {"menu-manage-hardware-battery", XI_BATTERY}, {"menu-manage-hardware-sleep", XI_MOON},
-        {"menu-manage-hardware", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
+        {"menu-manage-screen", XI_SCREEN}, {"menu-manage-controls-tester", XI_PLAY},
+        {"menu-manage-battery", XI_BATTERY}, 
+        {"menu-manage-controls", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
         {"menu-manage-network-bluetooth", XI_BLUETOOTH}, {"menu-manage-network", XI_GLOBE},
         {"menu-manage-players", XI_USERS}, {"menu-manage-system-language", XI_GLOBE},
-        {"menu-manage-system-lock", XI_LOCK}, {"menu-manage-system-code", XI_LOCK},
-        {"menu-manage-system-information", XI_INFO}, {"menu-manage", XI_SLIDERS},
+        {"menu-manage-system-menulock-mode", XI_LOCK}, {"menu-manage-system-menulock-code", XI_LOCK},
+        {"menu-manage-system-about", XI_INFO}, {"menu-manage", XI_SLIDERS},
         {"menu-quit-sleep", XI_MOON}, {"menu-quit-restart", XI_RESTART},
         {"menu-quit", XI_POWER}, {"menu-favorites", XI_STAR},
         {"menu-collections", XI_STACK},
@@ -906,25 +906,34 @@ static void xmb_category_row(int cat_q8) {
 }
 
 /* The date, the hour and the battery, top right. */
+BAR_PUT(xmbird_mark_put, { if (x >= 0 && x < XW && y >= 0 && y < XH) xmb_back[(u32)y * XW + x] = xmb_mix(xmb_back[(u32)y * XW + x], colour, share); })
+
 static void xmb_status(void) {
     char text[24];
     struct xmb_date now = xmb_now();
     u32 length = 0U, hour = now.hour;
     int x = 696, y = 30;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && (bar_battery_percent() || bar_battery_icon())) {
         u32 tone = charging_state == 1 ? 0x8ee08eU : 0xffffffU;
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        x -= xmb_width(&xmb_small, text);
-        (void)xmb_text(&xmb_small, x, y, text, 230U, 60, 0);
-        x -= 36;
-        rectangle(x, y - 7, 26, 2, tone), rectangle(x, y + 5, 26, 2, tone);
-        rectangle(x, y - 7, 2, 14, tone), rectangle(x + 24, y - 7, 2, 14, tone);
-        rectangle(x + 26, y - 3, 3, 6, tone);
-        rectangle(x + 4, y - 3, battery_percent * 18 / 100, 6, tone);
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            x -= xmb_width(&xmb_small, text);
+            (void)xmb_text(&xmb_small, x, y, text, 230U, 60, 0);
+            x -= bar_battery_icon() ? 36 : 0;
+        } else {
+            x -= 29;
+        }
+        if (bar_battery_icon()) {
+            rectangle(x, y - 7, 26, 2, tone), rectangle(x, y + 5, 26, 2, tone);
+            rectangle(x, y - 7, 2, 14, tone), rectangle(x + 24, y - 7, 2, 14, tone);
+            rectangle(x + 26, y - 3, 3, 6, tone);
+            rectangle(x + 4, y - 3, battery_percent * 18 / 100, 6, tone);
+        }
         x -= 22;
     }
+    x = draw_bar_smooth(xmbird_mark_put, x + 8, y - 9, 0xffffffU, BAR_REGULAR) - 8;
     length = append_number(text, 0U, now.month);
     text[length++] = '/';
     length = append_number(text, length, now.day);
@@ -941,10 +950,16 @@ static void xmb_status(void) {
         text[length++] = 'M';
     }
     text[length] = 0;
-    x -= xmb_width(&xmb_small, text);
-    (void)xmb_text(&xmb_small, x, y, text, 230U, 220, 0);
+    if (bar_clock()) {
+        x -= xmb_width(&xmb_small, text);
+        (void)xmb_text(&xmb_small, x, y, text, 230U, 220, 0);
+    }
 }
 
+static void xmb_key_dot(int x, int y, int w, int h, u32 tone) { for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++)
+            if (row >= clip_top && row < clip_bottom && row >= 0 && row < XH && column >= 0 && column < XW)
+                xmb_back[row * XW + column] = tone; }
 static int xmb_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = xmb_note(word, title, sizeof(title));
@@ -953,7 +968,8 @@ static int xmb_hint(int x, const char *button, const char *word) {
     (void)xmb_text(&xmb_small, x, 456, name, 170U, width + 4, 0);
     width = xmb_width(&xmb_small, button);
     x -= width + 6;
-    (void)xmb_text(&xmb_small, x, 456, button, 256U, width + 4, 0);
+    (void)xmb_text(&xmb_small, x, 456, bird_key_mark(button), 256U, width + 4, 0);
+    bird_key_over(button, x + width / 2, 456, 14, 0xffffffU, xmb_key_dot);
     return x - 16;
 }
 

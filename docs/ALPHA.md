@@ -1,7 +1,7 @@
 # birdOS alpha
 
-The alpha is a small public test, shared in a Discord. **It is not out yet.**
-Nothing is published yet. To install it, see
+The alpha is a small public test, shared in a Discord. **It is not out yet**, and there is nothing
+to download. When there is, install it with
 [INSTALL.md](INSTALL.md).
 
 ## Known problems
@@ -16,7 +16,7 @@ Nothing is published yet. To install it, see
   brand and size.
 - **Bluetooth controllers can connect late or not at all** right after pairing,
   most often newer Low Energy ones such as the 8BitDo Ultimate 2. Pairing is in
-  Manage > Network > Bluetooth, where nobody has paired a controller on a console yet.
+  Settings > Network > Bluetooth, where nobody has paired a controller on a console yet.
 - **Joining Wi-Fi is barely tested**, on very few networks. PortMaster needs it to
   download games.
 - **The console may restart by itself.** We saw it once and do not know why.
@@ -51,9 +51,17 @@ Play the way you normally would. These help us most:
 - Save in a game, turn the console off, and check the save is there.
 - Play at least one game on every system you care about.
 - Use your own headphones, controller, Wi-Fi and memory card.
-- Install the next version with Manage > Software > Updates.
+- Install the next version with Settings > System > Software update.
 
 Tell us what felt slow, too. Speed is what birdOS is for.
+
+## The loader in the alpha
+
+The loader is the first program that runs from the card, before birdOS itself. Decided 2026-12-26: the alpha carries the final candidate, and
+[the loader is locked](LOADER_LOCK.md#what-the-lock-then-means) after the alpha. So testers try it with cards and consoles we don't have.
+
+- **Software update does not change it.** If the alpha finds a fault in it, a new version reaches testers as a new image, written to the card with a card reader. Back up BIRD-DATA first.
+- **Most useful to us:** starts with different brands and sizes of card, after a cold night, with a nearly empty battery, and on 1 GB or 512 MB consoles.
 
 ## Report a problem
 
@@ -66,7 +74,7 @@ Tell us in the Discord, or open a
 3. How much memory your console has, and your card's brand and size.
 4. A photo or video, if it helps.
 
-Then open **Manage > System > Diagnostics > Problem report** on the console. It saves one file,
+Then open **Settings > System > Report a problem** on the console. It saves one file,
 `Bird/reports/report-01.txt` on the BIRD-DATA drive, with your birdOS version,
 settings and recent logs. Put the card in your computer and attach that file.
 It leaves out the names of your games and files, Wi-Fi networks, addresses and
@@ -80,7 +88,7 @@ specific file.
 
 ## Updating an alpha
 
-Testers copy one file to BIRD-DATA and choose **Manage > Software > Updates**
+Testers copy one file to BIRD-DATA and choose **Settings > System > Software update**
 ([how it works](ONE_BUILD_UPDATE.md#updating-on-the-handheld)). It works on C
 and A. The alpha waits for it (decided 2026-12-22). This is why:
 
@@ -125,5 +133,7 @@ card ([growable.py](../kernel/rocknix/provision/growable.py)). The tool sits on
 BIRD as `bird-grow`. Early start-up runs it before anything mounts BIRD-DATA and
 deletes it after success ([bird-grow.c](../launcher/bird-grow.c)). No file
 moves. The partition length is written last, so a power cut at any write is
-finished by the next start. After that an ordinary start only checks that the
-file is absent.
+finished by the next start, also when one of the two boot regions was damaged
+([its model](../tools/grow-model/README.md)). A card that gives a read error in
+either region never grows, and loses nothing. After growing, an ordinary start
+only checks that the file is absent.

@@ -325,6 +325,7 @@ static void rr_rows(int home) {
         u32 ink = lit ? 0xffffffU : muted ? 0x76679aU : INK_TEXT;
         if (!name) continue;
         if (lit) {
+            look_chosen(y - 18, y + 18);
             ink_box(14, y - 18, RR_LIST - 4, y + 18, 8, RR_PINK);
             ink_box(16, y - 16, RR_LIST - 6, y + 16, 6, 0xb3126eU);
         }

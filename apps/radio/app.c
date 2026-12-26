@@ -2,7 +2,9 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #define _GNU_SOURCE
 #include "bird-kit.h"
+#include "../../tools/phone/bird-wifi-ask.h"
 #include "radio.h"
+#include "../../tools/system/bird-music.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -24,7 +26,7 @@
 #define FRESH_SECONDS 86400
 
 enum { W_PLAYER, W_TIMER, W_FETCH, W_WIFI, W_CLICK, WATCHED };
-enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI };
+enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI, NET_OFF };
 
 static struct radio_player player;
 static struct pollfd watched[WATCHED];
@@ -76,9 +78,9 @@ static void status(void)
     else if (player.state == RADIO_STOPPED)
         snprintf(line, sizeof(line), "%s",
                  net == NET_JOINING ? "Joining Wi-Fi..." :
-                 net == NET_NONE_SAVED ? "Set up Wi-Fi in Manage > Network > Wi-Fi" :
+                 net == NET_NONE_SAVED ? "Set up Wi-Fi in Settings > Network > Wi-Fi" :
                  net == NET_FAILED ? "Couldn't join Wi-Fi" :
-                 net == NET_NO_WIFI ? "This system has no Wi-Fi" : "");
+                 net == NET_NO_WIFI ? "This system has no Wi-Fi" : net == NET_OFF ? "Wi-Fi is off" : "");
     else if (player.state == RADIO_PLAYING)
         snprintf(line, sizeof(line), "%s%s%s", what, *player.title ? " - " : "", player.title);
     else
@@ -256,7 +258,7 @@ static void wifi_ready(void)
     watched[W_WIFI].fd = -1;
     close(wifi.out);
     wifi.out = -1;
-    network_is(code == 69 ? NET_NO_WIFI : code == 75 ? NET_FAILED : code == 78 ? NET_NONE_SAVED : NET_UP);
+    network_is(code == 69 ? NET_NO_WIFI : code == 77 ? NET_OFF : code == 75 ? NET_FAILED : code == 78 ? NET_NONE_SAVED : NET_UP);
 }
 
 /* ---- The kit's one wait serves all of these ---- */
@@ -299,7 +301,7 @@ static void play(const struct station *s)
         current = *s;
     note = NULL;
     if (!radio_play(&player, current.url))
-        note = "This station's address doesn't work";
+        note = "This station isn't working";
     else {
         radio_sleep_after(&player, minutes);
         if (net == NET_UP)
@@ -428,10 +430,12 @@ static void left_list(void)
 static const char *empty_text(void)
 {
     if (net == NET_NONE_SAVED)
-        return "Set up Wi-Fi in Manage > Network > Wi-Fi";
+        return "Set up Wi-Fi in Settings > Network > Wi-Fi";
     if (net == NET_NO_WIFI)
         return "This system has no Wi-Fi";
-    return fetch.failed ? "Couldn't load. A tries again" : "Loading...";
+    if (net == NET_OFF)
+        return "Wi-Fi is off";
+    return fetch.failed ? "Couldn't load. Press A to try again" : "Loading...";
 }
 
 /* One station list. src is NULL for the favorites. */
@@ -449,7 +453,7 @@ static bool station_list(const char *title, const struct source *src)
             if (count)
                 kit_list_draw(&list);
             else
-                kit_text_center(220, 2, KIT_QUIET, src ? empty_text() : "Press Y on a station to keep it here");
+                kit_text_center(220, 2, KIT_QUIET, src ? empty_text() : "Press Y on a station to add it to Favorites");
             status();
             kit_help("A PLAY   X STOP   Y FAVORITE   L1 R1 NEXT   B BACK");
             redraw = false;
@@ -636,6 +640,33 @@ static const char *home_value(void *data, int row)
     return row == R_LAST ? "LAST" : NULL;
 }
 
+/* Settings > Screen & sound > KEEP PLAYING, off: the radio is as it was without it. */
+/* LID AUDIO off: the station pauses with the lid like anything else. */
+static bool lid_off(void)
+{
+    const char *path = getenv("BIRD_RADIO_LID_SETTING");
+    FILE *f = fopen(path ? path : "/storage/bird-data/Bird/state/lid-sound", "r");
+    char text[8] = "";
+    if (!f)
+        return false;
+    if (!fgets(text, sizeof(text), f))
+        text[0] = 0;
+    fclose(f);
+    return !strncmp(text, "off", 3);
+}
+
+static bool keep_off(void)
+{
+    const char *path = getenv("BIRD_RADIO_SETTING");
+    FILE *f = fopen(path ? path : "/storage/bird-data/Bird/state/keep-playing", "r");
+    char word[8] = "";
+    if (!f)
+        return false;
+    bool off = fgets(word, sizeof(word), f) && !strncmp(word, "off", 3);
+    fclose(f);
+    return off;
+}
+
 int main(int argc, char **argv)
 {
     const char *h = getenv("BIRD_HOME"), *media = getenv("BIRD_MEDIA"), *run = getenv("BIRD_RADIO_RUN");
@@ -650,7 +681,11 @@ int main(int argc, char **argv)
     snprintf(click_path, sizeof(click_path), "%s/cache/click", home);
     snprintf(ipc, sizeof(ipc), "%s/radio.ipc", run);
     snprintf(lease, sizeof(lease), "%s/stay-awake", run);
-    radio_player_init(&player, getenv("BIRD_RADIO_MPV") ? getenv("BIRD_RADIO_MPV") : "/usr/bin/mpv", ipc, lease);
+    radio_player_init(&player, getenv("BIRD_RADIO_MPV") ? getenv("BIRD_RADIO_MPV") : "/usr/bin/mpv", ipc,
+                      lid_off() ? NULL : lease);
+    const char *keeper = getenv("BIRD_RADIO_KEEPER");
+    keeper = keeper ? keeper : "/usr/bin/bird-music";
+    player.keeper = access(keeper, X_OK) || keep_off() ? NULL : keeper;
     /* A station file opened from the menu arrives as a full path (docs/APPS.md, "opens"). */
     struct station opened;
     bool autoplay = argc > 1 && argv[1][0] == '/' && radio_station_read(argv[1], &opened);
@@ -666,31 +701,42 @@ int main(int argc, char **argv)
         watched[i] = (struct pollfd){ .fd = -1, .events = POLLIN };
     watched[W_TIMER].fd = timerfd_create(CLOCK_BOOTTIME, TFD_NONBLOCK | TFD_CLOEXEC);
     kit_watch(watched, WATCHED, ready, NULL);
+    wifi_ask_on("LISTEN / RADIO");
     wifi_begin();
 
     struct kit_list list = { .label = home_label, .value = home_value };
-    bool redraw = true, warm = false;
+    bool redraw = true, warm = false, goes_on = false;
     for (;;) {
         if (redraw) {
             kit_page("LISTEN / RADIO");
             list.count = R_SLEEP + 1 - first_row();
             kit_list_draw(&list);
             status();
-            kit_help("A OPEN   X STOP   B LEAVE");
+            kit_help(player.keeper ? "A OPEN   X STOP   B EXIT, KEEPS PLAYING" : "A OPEN   X STOP   B EXIT");
             redraw = false;
         }
         if (!warm) {
             /* Behind the first picture, so it is never waited for. */
             kit_show();
+            if (player.keeper && !autoplay)
+                radio_rejoin(&player, current.url, BIRD_MUSIC_NOW);
+            enum radio_state found = player.state;
             radio_warm(&player);
+            if (found == RADIO_PLAYING) {
+                /* radio_play would open the stream again: it never stopped. */
+                radio_keep(&player);
+            }
             rearm();
             warm = true;
             if (autoplay)
                 play(&current);
         }
         struct kit_event e = kit_wait_press(-1);
-        if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
+        /* B leaves it playing. Select + Start, or a power off, ends it. */
+        if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B)) {
+            goes_on = e.type == KIT_PRESS;
             break;
+        }
         if (e.type == KIT_POSTED)
             continue;
         note = NULL;
@@ -749,7 +795,11 @@ int main(int argc, char **argv)
     }
     fetch.query[0] = 0;
     fetch_stop();
-    radio_stop(&player);
+    if (!goes_on || !radio_leave(&player, current.name)) {
+        if (player.keeper)
+            bird_music_tell("stop");
+        radio_stop(&player);
+    }
     if (click > 0) {
         bool finished;
         kill(click, SIGKILL);

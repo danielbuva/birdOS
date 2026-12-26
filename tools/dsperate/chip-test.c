@@ -199,6 +199,9 @@ int main(void)
     R32(0x4000000) = 0x10000;
     R32(0x4001000) = 0x10000;
     color(0x7C00);
+    /* One byte first, as games do: it tells an emulator that has no list what the chip is. */
+    at(3, 0, 1);
+    spi(0, 0);
     int found = look(&turn), state = found;
     for (;;) {
         while (R16(0x4000006) >= 192)

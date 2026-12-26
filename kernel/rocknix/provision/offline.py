@@ -61,7 +61,10 @@ FAT_ATTRIBUTES = 0x80047210  # FAT_IOCTL_GET_ATTRIBUTES: FAT and exFAT answer.
 # The revised screen's display tree and the start file that names it (docs/UNIT_SETUP.md).
 # In update/, which no start reads whole and every earlier updater accepts.
 PANEL2, PANEL2_TREE = "update/panel2.conf", "update/panel2.img"
-PLACED = {"START", "KERNEL", "dtb.img", "panel2.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
+# The RG SP's, on a trial card only. A name of its own, so that no build without its tree goes on it.
+RG_SP, RG_SP_TREE = "update/rgsp.conf", "update/rgsp.img"
+OTHER_STARTS = {PANEL2: PANEL2_TREE, RG_SP: RG_SP_TREE}
+PLACED = {"START", "KERNEL", "dtb.img", "panel2.img", "rgsp.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
 # bird/ as one file with the menu's background beside it (packed.py). A release has these two or the folder.
 PACK, PICTURE = "bird.sqfs", "launcher-base.xrgb"
 # Start archives with an added theme's menu in place of ours (themes.py). They
@@ -211,7 +214,7 @@ def selected(selector):
     ids = re.findall(r"\bbird_release=(\S+)", text)
     require(len(ids) == 1, "invalid selector")
     name = release_id(ids[0])
-    for directive, files in (("LINUX", ("KERNEL",)), ("FDT", ("dtb.img", PANEL2_TREE)),
+    for directive, files in (("LINUX", ("KERNEL",)), ("FDT", ("dtb.img", *OTHER_STARTS.values())),
                              ("INITRD", ("bird-initramfs.cpio.gz",))):
         values = re.findall(rf"^\s*{directive}\s+(\S+)", text, re.M | re.I)
         require(len(values) == 1 and values[0] in [f"/bird-releases/{name}/{file}" for file in files],
@@ -219,11 +222,11 @@ def selected(selector):
     return name
 
 
-def second_panel(text, release):
-    """A build's start file for the revised screen: the same but for the tree."""
+def second_panel(text, release, name=PANEL2):
+    """A build's start file for another screen or handheld: the same but for the tree."""
     tree = f"/bird-releases/{release}/dtb.img".encode()
     require(text.count(tree) == 1, "invalid selector")
-    return text.replace(tree, f"/bird-releases/{release}/{PANEL2_TREE}".encode())
+    return text.replace(tree, f"/bird-releases/{release}/{OTHER_STARTS[name]}".encode())
 
 
 def start_file(flash):
@@ -235,7 +238,10 @@ def start_file(flash):
         text = (flash/SELECTOR).read_bytes()
     except (OSError, ValueError):
         return SELECTOR
-    return PANEL2 if f"/bird-releases/{name}/{PANEL2_TREE}".encode() in text else SELECTOR
+    for start, tree in OTHER_STARTS.items():
+        if f"/bird-releases/{name}/{tree}".encode() in text:
+            return start
+    return SELECTOR
 
 
 def fits_screen(flash, desc):
@@ -397,9 +403,12 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
     release = selected(boot/SELECTOR)
     require(plain_selector(boot/SELECTOR)[1] is None, "a build starts its own menu")
     own = (boot/SELECTOR).read_bytes()
-    require(PANEL2_TREE.encode() not in own and (PANEL2 in files) == (PANEL2_TREE in files)
-            and (PANEL2 not in files or (boot/PANEL2).read_bytes() == second_panel(own, release)),
-            "invalid start file for the revised screen")
+    for start, tree in OTHER_STARTS.items():
+        require(tree.encode() not in own and (start in files) == (tree in files)
+                and (start not in files or (boot/start).read_bytes() == second_panel(own, release, start)),
+                "invalid start file for the revised screen")
+    # Both have the revised screen, and a card can't tell them apart yet.
+    require(not (PANEL2 in files and RG_SP in files), "a build for the RG34XX-SP and the RG SP at once")
     check_start(boot, files, own)
     manifest = "deploy-manifest.tsv"
     require((boot/".complete").read_text().strip() == files[manifest][1], "damaged completion marker")
@@ -1530,11 +1539,16 @@ def spare_text(flash, running=None):
     return text if good else None
 
 
+SPARE_WORD = b"bird.spare=1"  # Only in spare.conf: Linux then knows that the loader started it.
+
+
 def keep_spare(flash, running=None):
     """Before the selector names another build: the one it names now has run, so
     the locked loader may start it if the other's START is ever bad."""
     if (text := spare_text(flash, running)) is None:
         return
+    if SPARE_WORD not in text.split():
+        text = re.sub(rb"(?mi)^(\s*APPEND\b[^\r\n]*)", rb"\1 " + SPARE_WORD, text)
     scratch = flash/"extlinux"/SCRATCH
     try:
         publish(lambda: io.BytesIO(text), flash/SPARE_SELECTOR, [len(text), hashlib.sha256(text).hexdigest()], scratch)
@@ -1562,6 +1576,21 @@ def spare_for_going_back(flash, running):
         return
     if running and os.path.lexists(flash/SECOND):  # Only a loader with the fallback reads one.
         keep_spare(flash, running)
+
+
+def stay_on(flash, data, release):
+    """The loader started its spare, because the chosen build didn't start: the
+    spare is the chosen one from now on. As in promote(), nothing is read over:
+    it runs. A cut anywhere leaves a build that has run, named by the selector
+    or by the spare, which goes last."""
+    desc = json.loads(described(data, release)[0].read_bytes())
+    boot, _ = paths(flash, data, release)
+    start = fits_screen(flash, desc)
+    check_selector_scratch(flash)
+    ready(flash)
+    forget_adopted(data)
+    switch(flash, boot/start, desc["boot"][start])
+    drop_spare(flash)
 
 
 def forget_adopted(data):

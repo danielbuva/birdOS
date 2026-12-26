@@ -40,7 +40,7 @@ static double number(void)
         for (at++; *at >= '0' && *at <= '9'; at++, digits++)
             v += (*at - '0') * (unit /= 10);
     if (!digits)
-        wrong = "NOT A COMPLETE SUM";
+        wrong = "INCOMPLETE CALCULATION";
     return v;
 }
 
@@ -86,7 +86,7 @@ static const char *solve(const char *text, char *out, size_t size)
     wrong = NULL;
     double v = sum();
     if (*at && !wrong)
-        wrong = "NOT A COMPLETE SUM";
+        wrong = "INCOMPLETE CALCULATION";
     if (!wrong && !isfinite(v))
         wrong = "TOO LARGE";
     if (!wrong)

@@ -544,10 +544,19 @@ static void mp_place(u32 i, u32 count) {
 
 /* ---- what stands round every screen ---- */
 
+BAR_PUT(magpie_mark_put, mp_dot(x, y, colour, share))
+
 static void mp_battery(void) {
     char text[8];
     u32 length;
-    if (battery_percent < 0 || battery_percent > 100) return;
+    int shown = battery_percent >= 0 && battery_percent <= 100 && bar_battery();
+    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) {
+        int wide = !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+        int end = shown ? 606 : 712;
+        mp_box(end - wide - 12, 8, wide + 12, 28, 12, MP_INK, 0U);
+        (void)draw_bar_smooth(magpie_mark_put, end - 6, 13, MP_WHITE, BAR_BOLD);
+    }
+    if (!shown) return;
     u32 tone = charging_state == 1 ? 0x7fe0a0U : battery_percent <= 15 ? 0xff8a70U : MP_WHITE;
     mp_box(612, 8, 100, 28, 12, MP_INK, 0U);
     mp_box(622, 15, 30, 14, 3, tone, 0U);
@@ -560,6 +569,7 @@ static void mp_battery(void) {
     (void)mp_text(&mp_small, 662, 22, text, tone, 48);
 }
 
+static void mp_key_dot(int x, int y, int w, int h, u32 tone) { mp_box(x, y, w, h, 0, tone, 0U); }
 /* A button and what it does, in a pill. Returns where the next one starts. */
 static int mp_hint(int x, const char *button, const char *word) {
     int key = mp_width(&mp_small, button) + 14;
@@ -568,8 +578,9 @@ static int mp_hint(int x, const char *button, const char *word) {
     if (x + key + width > MP_W - 8) return x;
     /* Select is no face button: a paler, flatter key, as on the handheld. */
     int face = button[0] && !button[1];
-    mp_box(x, face ? 449 : 451, key, face ? 24 : 20, face ? 11 : 9, face ? MP_YELLOW : 0xc9d4dcU, 0U);
-    mp_centred(&mp_small, x + key / 2, 461, button, MP_INK, key);
+    mp_box(x, face ? 449 : 451, key, face ? 24 : 20, face ? 11 : 9, bird_key_fill(button, face ? MP_YELLOW : 0xc9d4dcU), 0U);
+    mp_centred(&mp_small, x + key / 2, 461, bird_key_mark(button), bird_key_ink(button, MP_INK), key);
+    bird_key_over(button, x + key / 2, 461, 22, bird_key_ink(button, MP_INK), mp_key_dot);
     (void)mp_text(&mp_small, x + key + 7, 461, word, MP_WHITE, width);
     return x + key + width + 22;
 }
@@ -1039,12 +1050,12 @@ static u32 mp_regions(struct mp_region *part) {
     const char *said = mp_note(note, sizeof(note)), *action = selected_action();
     h = mp_hash(mp_hash(2166136261U, said), action);
     h = mp_hash_word(h, (u32)selected_can_be_favorite() + 2U * (u32)(random_scope() != RANDOM_NONE) +
-                            4U * mp_here() + 64U * (u32)pending_replacement);
+                            4U * mp_here() + 64U * (u32)pending_replacement + 256U * button_layout);
     part[n++] = (struct mp_region){0, 444, MP_W, MP_H, h};
-    h = mp_hash_word(2166136261U, (u32)battery_percent * 4U + (u32)(charging_state == 1));
+    h = mp_hash_word(2166136261U, (u32)battery_percent * 4U + (u32)(charging_state == 1) + (menu_marks << 16));
     if (view == VIEW_MENU && !menu_page) {
         u32 count = mp_places();
-        part[n++] = (struct mp_region){608, 4, MP_W, 40, h};
+        part[n++] = (struct mp_region){540, 4, MP_W, 40, h};
         for (u32 i = 0U; i < count; i++) {
             struct mp_spot at = mp_spot_of(i, count);
             u32 sparkle = 0U;
@@ -1219,6 +1230,8 @@ static void mp_find(u32 thing) {
     mp_keep(); /* after it has been seen */
 }
 
+/* Menu closes this first, so the panel is not drawn before it is let go. */
+#define LOOK_MENU_FIRST mp_things.nest
 static int look_press(u32 code, int *redraw) {
     u64 held[12] = {0};
     *redraw = 0;

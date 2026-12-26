@@ -13,10 +13,12 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include "bird-kit.h"
+#include "bird-wifi-ask.h"
 
 #define ONLINE_NO_WIFI 69
 #define ONLINE_NOT_CONNECTED 75
 #define ONLINE_NO_NETWORK 78
+#define ONLINE_OFF 77 /* turned off by hand (bird-network.sh) */
 
 #ifndef BIRD_PHONE
 #define BIRD_PHONE "/usr/bin/bird-phone"
@@ -126,7 +128,9 @@ __attribute__((unused)) static bool online_read(struct online *online)
 /* What went wrong, in words, until A or B. */
 __attribute__((unused)) static void online_trouble(const char *title, int status)
 {
-    kit_message(title, status == ONLINE_NO_NETWORK ? "No Wi-Fi network is saved yet. Join one in Manage > Network > Wi-Fi, then come back."
+    if (status == ONLINE_OFF)
+        return; /* wifi_ask_on has said so, and B was pressed */
+    kit_message(title, status == ONLINE_NO_NETWORK ? "No Wi-Fi network is saved yet. Join one in Settings > Network > Wi-Fi, then come back."
                        : status == ONLINE_NO_WIFI  ? "This system has no Wi-Fi."
                                                    : "Couldn't connect to Wi-Fi. Is the handheld near the router?");
 }

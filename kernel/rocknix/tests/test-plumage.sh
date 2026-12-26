@@ -27,6 +27,8 @@ clang -std=gnu11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function,s
 "$TMP/reader" "$TMP/packs/good/start.bird" 5000 "$(date +%s)"
 # A theme made in the maker is a program. Random ones, for its machine (script.h).
 "$TMP/reader" "$TMP/packs/good/start.bird" 3000 "$(date +%s)" programs
+# What one may not do to the menu: leave it blank, stop at one slow moment.
+"$TMP/reader" "$TMP/packs/good/start.bird" 0 0 rules
 # The signed program's own trial of a file nobody signed.
 QEMU=$(command -v qemu-aarch64-static || command -v qemu-aarch64 || true)
 [ "$(uname -m)" != aarch64 ] || QEMU=env

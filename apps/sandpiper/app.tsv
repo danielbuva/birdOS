@@ -3,7 +3,7 @@ id	sandpiper
 number	1
 version	0.1
 name	sandpiper
-about	The menu as a shore: shells on the tide line, photos on sand
+about	Beach design with shells and photos
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

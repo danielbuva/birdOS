@@ -380,7 +380,9 @@ between picture on and backlight.
   back into the mode switch, so one kernel measures both.
 - **Settable waits, for trials.** `panel_mipi.wake_ms=` and
   `panel_mipi.light_ms=` replace the two waits. Without them the first is 120 ms and
-  the second 20 (original panel) or 120 (revised). `wake_ms=5` is what `panel_light=1` and its older patch
+  the second 20 (original panel) or 120 (revised). `reset_ms` and `init_ms` do the same for the reset and the wait after
+  it, 1 and 10 ms (original) or 10 and 50 (revised). Root can also set all four in `/sys/module/panel_mipi/parameters`.
+  They count from the next time the screen comes on, and -1 or a restart brings the panel file's waits back. `wake_ms=5` is what `panel_light=1` and its older patch
   did, so the two switches exclude each other.
 - **What the panel says.** Half a second after the first picture the driver
   reads the panel's power mode (0x10 awake, 0x04 picture on) and its self-test
@@ -406,7 +408,7 @@ clock runs, where today it follows it. Mainline's driver has the same order.
 The self-test read shows whether the panel's supply came up.
 
 - **A loader's wake.** If the panel's node carries `bird,awake-ms`, the first
-  probe keeps the panel as it is, without a reset, and counts that time towards
+  probe keeps the panel as it is, without a reset, and counts that time toward
   the wait ([loader side](../kernel/uboot-fast/panel/README.md)).
   `early_wake=0` ignores it.
 
@@ -419,7 +421,7 @@ trial sets others.
 
 ## Names and unused exports
 
-`nameless=1` in [kernel.sh](../tools/system/kernel.sh), off, **in no build and on no unit**. The kernel
+`nameless=1` in [kernel.sh](../tools/system/kernel.sh), **on for build 23, on no unit yet**. The kernel
 carries a name for each of its functions, for crash logs, and an entry for each function a module could call.
 Cloud build with GCC of main's configuration, zstd 19:
 
@@ -432,8 +434,22 @@ Cloud build with GCC of main's configuration, zstd 19:
 | The same, packed by branch.py | 4,977,426 | 952,147 | 40 ms |
 
 The names themselves don't pack: 485 KB of text and 274 KB of tables take 404 KB.
-A crash log then holds addresses. [kernel-names.py](../tools/system/kernel-names.py) puts the names back from the
-`System.map` that kernel.sh keeps beside each Image, so keep that file with every build that leaves the Mac.
+
+**A crash log then holds addresses**, and three things keep it readable (2026-12-26):
+
+- [module-place.patch](../tools/system/module-place.patch): modules lie somewhere else at every start, so the kernel writes the module and the distance from the
+  start of its code behind the address: `0xffff800078ae001c [hid+0x1c]`. 407 packed bytes. A kernel with names compiles none of it.
+- kernel.sh writes a folder `names` beside the Image: `System.map`, each module's functions (`modules.map`) and the checksum of the packed kernel. release.sh keeps it as
+  `names-bNUMBER` beside the signed build, never on a card, and stops if it belongs to another KERNEL.
+- [kernel-names.py](../tools/system/kernel-names.py) puts the names back: [how to read such a log](CRASH_LOG.md#names-for-the-addresses).
+
+Proven in the emulator with a module that faults on purpose, once in a function and once while it starts: every line of both traces got the right function. With all 94 modules loaded,
+the running kernel's own list and `modules.map` agree on all 8,039 functions in it. 148 others lie after a module's first section, almost all of them what runs when it is taken out. They keep module and distance.
+
+Exports that modules from outside need stay too. birdjump.ko, which starts trials from memory, needs 23, of which 5 are used by no module of the build. They are listed in
+[kept-symbols.txt](../tools/system/kept-symbols.txt), and kernel.sh stops if one is missing.
+
+What is lost: `/proc/PID/wchan` holds 0. Only two of our tests read it, `many.py` and `check-system.py`, both only to print it.
 Lab kernels for initcall reports should be built with names.
 
 **Packed in [two halves](BOOT_TECHNIQUES.md#brotli) (cloud, 2026-12-25)**, on top of `small_parts`: 4,724,010 to 4,179,143 bytes, **23 ms less reading** (E). It starts
@@ -450,7 +466,7 @@ kernel before the menu, so [one patch](../tools/system/small-parts.patch) builds
 drivers, sound, network, file systems and a few parts a game never calls. The patch lists what keeps `-O2`: graphics, card, buttons, sound's data path,
 sockets, squashfs, exFAT, ext4, FAT, overlays and the files behind open, read, poll and pipes. Modules, the scheduler, memory and `lib/` are not touched.
 
-Two more switches go with it, both off. `unused_calls_off=1` leaves out BPF_SYSCALL and io_uring. `only_a53=1` leaves out
+Two more switches go with it, both on for build 23. `unused_calls_off=1` leaves out BPF_SYSCALL and io_uring. `only_a53=1` leaves out
 code for [newer processors](CORTEX_A53.md#a-kernel-for-this-processor-only). Counted on 2026-12-24 in the cloud with GCC 13.3 (the build uses 14.4), main's
 recipe and patches, packed with `branch.py` and zstd 19. Card time at 23.8 MB/s:
 
@@ -508,6 +524,57 @@ use the call and stay. **Not searched:** programs outside SYSTEM, which are port
 
 Owed: the complete guest, then eight starts each way from memory on A, a game's frame times on C before and after, and a file copy over Wi-Fi and USB.
 
+## Bytes before the menu
+
+Every start reads the whole kernel before the menu: 42 ms for each packed MB at 23.8 MB/s. Written on
+2026-12-26, three switches in [kernel.sh](../tools/system/kernel.sh). `a53_plain` and `drop_unreached` are **on for build 23, on no unit yet**, `on_demand` is off. Each needs the modules of its
+own build. Counted on top of `small_parts`, `nameless`, `unused_calls_off` and `only_a53`, packed with `branch.py` and zstd 19:
+
+| Kernel | Packed bytes | Less | Card time (E) |
+| --- | ---: | ---: | ---: |
+| Those four | 4,236,293 | | |
+| Those four and `a53_plain=1` | 4,156,083 | 80,210 | 3.4 ms |
+| Those four and `drop_unreached=1` | 4,026,127 | 210,166 | 8.8 ms |
+| Those four and all three, `on_demand=1` too | 3,638,109 | 598,184 | **25.1 ms** |
+
+**The order to turn them on.** 1 and 2 go into build 23 together, 3 only when a unit has run that:
+
+1. `small_parts` (on for the build after 20), `nameless`, `unused_calls_off` and `only_a53`. The bytes above count on top of them.
+2. `a53_plain` and `drop_unreached`: 290 KB, about 12 ms. They only leave out what never runs. No work moves.
+3. `on_demand`: another 308 KB, about 13 ms. It moves work, so it counts only if applications are ready no later.
+
+**`drop_unreached`** ([patch](../tools/system/drop-unreached.patch)) gives every function and table a section of its own and lets the linker
+drop what nothing refers to. Linux has the option for other processors, not for arm64. The patch names what only a table or a script finds,
+so it stays: exception and alternative tables, initcalls, boot parameters, firmware names, the clock and interrupt tables. It also saves 0.5 MB of RAM.
+
+**`a53_plain`** ([patch](../tools/system/a53-plain.patch)) leaves out the second form of each atomic and each register read. Linux keeps both and picks one
+at the start. A Cortex-A53 has only the plain atomics, and this board's interrupt controller is a GIC-400.
+
+**`on_demand`** ([list](../kernel/rocknix/trim/bird-on-demand.config), [what it changes](../kernel/rocknix/trim/expected/on-demand.tsv)) makes a module of what no start uses
+before the menu and somebody may use later. Nothing is lost. Linux loads the module when it is first asked for:
+
+| Part | Who uses it | When it loads |
+| --- | --- | --- |
+| IPv6 | Wi-Fi, USB network | With the Wi-Fi driver ([console.sh](../tools/system/console.sh)). `bird-network.sh` loads it in front of the network services when that driver is missing or late, because they look for it once, when they start. Else with the first program that asks |
+| Packet filter, bridge, tunnels, routing for others | Tailscale, tethering | With the program |
+| Kernel's own configuration in `/proc/config.gz` | a person looking | `modprobe configs` |
+| Encryption nothing here uses by itself (SM3, SM4, SHA-3, BLAKE2, LZO, AES for chips without AES instructions) | a VPN, a file system somebody mounts | On the first call |
+| Rare file systems, their name tables | a USB drive | On the mount |
+
+These stay in the kernel, although a start doesn't need them: FUSE and CUSE, the sound sequencer and HID, because our own table of device numbers
+lists them, and hashes for programs, because the early check of a release asks the kernel for them. Nor does anything move that iwd and
+bluetoothd ask the kernel for: AES, GHASH, MD4 and ciphers for programs (12 KB packed, 0.5 ms). A Wi-Fi login must not wait for a module.
+
+**Checked in the emulator (2026-12-26):** every device keeps its number in three starts each at three bus speeds. Complete starts to applications ready, each kernel with its own
+modules, against today's kernel with its 9,287 names in `/sys` and `/dev`: the same numbers, the same 72 voltages and charger values, no new error line, no new name.
+
+- `nameless`, `unused_calls_off`, `only_a53`, `a53_plain` and `drop_unreached`: 40 names less. They are the two doors that are closed (`/sys/fs/bpf`, FUSE's setting for
+  io_uring, eight settings of a lock only BPF uses), a driver for an interrupt controller we don't have, and each module's `sections` and `notes`, which are for debuggers. Nothing
+  of ours reads them.
+- With `on_demand` too: 255 names less, all of parts that come as modules now. Before applications are ready Linux loads only the USB host drivers, as today.
+
+**Owed:** A.
+
 ## Overlays without a write
 
 `known_upper=1` in [kernel.sh](../tools/system/kernel.sh), on for the next build, **installed nowhere** (not in build 16). `bird-mounts` puts six
@@ -518,7 +585,7 @@ file system below can do. `/storage` is ext4 in an image file on the card, so th
 and keeps a work directory that is already empty. One with something left in it is cleaned as before.
 In the guest a mount wrote 152 sectors and now writes none.
 [check-overlay-upper.py](../tools/cloud/check-overlay-upper.py) repeats it in about ten seconds. It also uses
-the mounted overlay, leaves its work directory dirty and checks the file system afterwards.
+the mounted overlay, leaves its work directory dirty and checks the file system afterward.
 
 ## Random numbers before PID 1
 

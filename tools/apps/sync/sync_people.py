@@ -100,13 +100,13 @@ def strangers(top, here):
 def room_for(data, person):
     """Why this person can't come back here, or None."""
     if person.kind == "guest":
-        return "The guest on this handheld has saves too. Choose GUEST and START FRESH in Manage > Players first." \
+        return "The guest on this handheld has saves too. Choose GUEST and START FRESH in Settings > Profiles first." \
             if (data/PLACE/GUEST).exists() else None
     # Those without a name count: the Players screen lists them by their number.
     known, top = names(data), data/PLACE
     listed = {i for i, (_, kind) in known.items() if kind in ("player", "kid")} | {FIRST} | \
         {p.name for p in top.iterdir() if p.name.isdigit() and p.name not in known} if top.is_dir() else {FIRST}
-    return None if len(listed) < MOST else "Seven players are here already. Remove one in Manage > Players first."
+    return None if len(listed) < MOST else "Seven players are here already. Remove one in Settings > Profiles first."
 
 
 def bring(data, person, write):

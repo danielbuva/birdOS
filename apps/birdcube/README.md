@@ -16,7 +16,7 @@ has not been run.
 | A | Into the root that faces you |
 
 The tiles stand three across in reading order, as Home has them. The front face shows the root that is chosen and
-names its four neighbours on its edges, and every row and column goes round, so any of nine is at most two presses
+names its four neighbors on its edges, and every row and column goes round, so any of nine is at most two presses
 away. A small map at the lower left shows where you are.
 
 A tile alone in its row (Quit, on a card with seven tiles) has nothing beside it, so there Left and Right go to the
@@ -42,7 +42,7 @@ compare. The sway waits
 for the card as [every look's does](../../docs/FRONTENDS.md#adding-a-look), or with `-DLOOK_ANIMATE_AFTER_APPS`
 until applications are ready. The tumble at the start does not wait: it plays from the first frame.
 
-**Not there yet:** the clock, game clips, pictures in rows or behind, the colours of the in-game
+**Not there yet:** the clock, game clips, pictures in rows or behind, the colors of the in-game
 menu, smooth accented letters (words that need them use the menu's square letters, and **no other language has been
 looked at**).
 
@@ -80,7 +80,7 @@ the cube is drawn live.
 The owner asked for this look on 2026-12-24. Not legal advice. What remains:
 
 * **Look and layout.** A glass cube with a section on each side and a grid of squares behind the sections is
-  recognisably Nintendo's menu, and Nintendo acts quickly on lookalikes. This is the largest risk. Our own colours,
+  recognizably Nintendo's menu, and Nintendo acts quickly on lookalikes. This is the largest risk. Our own colors,
   words, icons, letters and nine-root arrangement lower it but do not remove it.
 * **Name.** "birdcube" uses neither "GameCube" nor "Nintendo". It has not been searched as a trademark.
 * **Patents.** Not searched. Nintendo held patents from that time on menu and game interfaces; none was checked

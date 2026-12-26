@@ -40,7 +40,7 @@ def main():
     art.mkdir(parents=True)
     (data / "apps").mkdir()
     (data / "apps/installed.tsv").write_text(
-        "bird-apps 1\napp\tscraper\t1\t1.0\t4096\tSCRAPER\nrow\tscraper\tmanage.content\tSCRAPER\n"
+        "bird-apps 1\napp\tscraper\t1\t1.0\t4096\tSCRAPER\nrow\tscraper\tmanage.games\tSCRAPER\n"
         "app\tcalculator\t1\t1.0\t4096\tCALCULATOR\nrow\tcalculator\ttools\tCALCULATOR\n"
         "app\tpaint\t1\t1.0\t4096\tPAINT\nrow\tpaint\tcreate.art\tPAINT\nend\t6\n")
     games = ["Tobu Tobu Girl", "Deadeus", "uCity"]

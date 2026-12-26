@@ -3,7 +3,7 @@ id	tv
 number	1
 version	0.1
 name	TV
-about	Live TV over Wi-Fi from your own channel list
+about	Watch live TV from an IPTV playlist
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/tv

@@ -52,8 +52,9 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
         put(boot, u.START, start)
     put(boot, u.SELECTOR, selector.encode())
     if panel2:  # A build for both screens (docs/UNIT_SETUP.md).
-        put(boot, u.PANEL2, u.second_panel(selector.encode(), version))
-        put(boot, u.PANEL2_TREE, b"revised"+version.encode())
+        other = u.PANEL2 if panel2 is True else panel2  # or u.RG_SP
+        put(boot, other, u.second_panel(selector.encode(), version, other))
+        put(boot, u.OTHER_STARTS[other], b"revised"+version.encode())
     for path in ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh",
                  "bird/bird-launcher", "bird/run-content.sh"):
         put(boot, path, (path+version).encode())

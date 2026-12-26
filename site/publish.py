@@ -23,14 +23,14 @@ BACKDROP = ROOT / "firmware/assets/bird-launcher-backdrop.png"
 APP_PICTURES = ROOT / "configurator/held/apps"
 PAGE = ("index.html", "site.css", "app.js", "build.js", "screen.js", "live.js", "menu.js", "plans.js", "compose.js", "code.js", "codes.json", "catalog.json",
         "launcher.woff", "menu.png", "icon.svg", "logo.svg", "social.png",
-        "tangi.svg", "create.html", "create.js", "create.css")
+        "tangi.svg", "pad.js", "create.html", "create.js", "create.css")
 # The theme maker (create.html): its parts, and what it takes from tools/ to make a theme's files in the page.
 MAKER = {"create/model.js": "site/create/model.js", "create/templates.js": "site/create/templates.js",
          "create-lib/Nunito.ttf": "tools/pigeonholes/Nunito.ttf", "create-lib/Nunito-OFL.txt": "tools/pigeonholes/Nunito-OFL.txt",
          **{f"create-lib/es-theme/{n}.js": f"tools/es-theme/{n}.js" for n in ("convert", "theme", "xml", "layout", "systems", "pack")},
          **{f"create-lib/theme-script/{n}.js": f"tools/theme-script/{n}.js" for n in ("build", "compile")}}
 # Released birdOS has these. The menu still calls them "later" (CLAIMS.md).
-OPENED = {"manage.software.applications.store": "store"}
+OPENED = {"manage.applications.store": "store"}
 
 
 def apps(looks):

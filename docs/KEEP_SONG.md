@@ -37,7 +37,7 @@ player that isn't ours can't open it. The game's owner ([bird-run.h](../tools/sy
 anything that isn't a plain path into a folder it knows. The rest is
 [bird-song.h](../tools/system/bird-song.h).
 
-After a game in which a song was kept, the [catalogue](LIBRARY_INDEX.md) is made again in the background.
+After a game in which a song was kept, the [catalog](LIBRARY_INDEX.md) is made again in the background.
 
 ## What it costs
 

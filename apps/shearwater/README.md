@@ -14,14 +14,14 @@ is here. The drawing, the covers, the sounds and the layout are our own.
 | Screen | What is there |
 | --- | --- |
 | Home, consoles, games, Recent, Favorites, collections, media | The shelf. Left and Right, or Up and Down, move along it. Under it the name, and for a game its console and what the scraper knows |
-| Pages of settings and tools, "Add to", search | A plain list in the same colours |
+| Pages of settings and tools, "Add to", search | A plain list in the same colors |
 | Emulator and power | Two large rows |
 
 Every button does what it does in the plain menu. L1 and R1 go a page on, L2 and R2 to the next letter.
 
 What the plain menu shows faint stands in the dark on the shelf.
 
-**Without box art** each thing has a cover of its own: a colour for its console, one of three drawings and the name in
+**Without box art** each thing has a cover of its own: a color for its console, one of three drawings and the name in
 large letters. So the shelf is whole without the scraper.
 
 ## Movement
@@ -55,7 +55,7 @@ handheld is not measured.**
 | --- | --- |
 | [`launcher/shearwater/`](../../launcher/shearwater) | The look. `paint.h` is what it shares with [Albatross](../albatross/README.md) |
 | `tools/shearwater/` | The film's tour, its card with invented games, and the letters: Nunito, SIL Open Font License |
-| `apps/shearwater/` | The package, and `look`, the colours for the in-game menu and our app screens |
+| `apps/shearwater/` | The package, and `look`, the colors for the in-game menu and our app screens |
 
 ```sh
 python3 -B tools/look/demo.py shearwater /tmp/out      # film the real menu on a computer, invented titles

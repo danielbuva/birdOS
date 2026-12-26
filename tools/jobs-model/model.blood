@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// A download behind the menu (docs/BACKGROUND_JOBS.md): the supervisor, the runner and what is on the card.
+namespace jobs
+
+/// The runner: none, just started, in its group, at work.
+pub const NONE: u8 = 0u8
+pub const BEGUN: u8 = 1u8
+pub const JOINED: u8 = 2u8
+pub const WORKS: u8 = 3u8
+/// The file has this many pieces.
+pub const ALL: u8 = 2u8
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct S {
+    /// The menu is in front. Else a game or a screen that wants the job gone.
+    pub menu: bool,
+    pub runner: u8,
+    /// /run/bird/jobs-may has something in it.
+    pub may: bool,
+    /// On the card: the job, its pieces for sure, what the note says, the whole file under its name.
+    pub job: bool,
+    pub safe: u8,
+    pub note: u8,
+    pub whole: bool,
+    /// Pieces that were written, some perhaps only in memory.
+    pub wrote: u8,
+    /// /run/bird/jobs shows it.
+    pub shown: bool,
+    pub canceled: bool,
+    /// A piece was passed over that never came. The file has its full size from the start.
+    pub hole: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum A { Open, Back, Cancel, Join, Look, Fetch, Flush, Note, Name, Drop, PowerCut }
+
+@derive(Copy)
+pub struct Rules {
+    /// Whoever stops the runner says so first, and the runner looks once it is in its group.
+    pub looks: bool = true,
+    /// The note is written after the pieces are on the card.
+    pub note_after: bool = true,
+    /// What was fetched before goes on from the note, not from the file's size.
+    pub from_note: bool = true,
+    /// The job goes when the whole file has its name.
+    pub drop_last: bool = true,
+    /// A canceled job is taken from the list.
+    pub says_gone: bool = true,
+}
+
+fn stopped(m: Rules, s: S) -> S {
+    let t = s
+    if m.looks { t.may = false }
+    // The kill reaches what is in the group.
+    if s.runner == JOINED || s.runner == WORKS { t.runner = NONE }
+    t
+}
+
+fn menu_up(s: S) -> S {
+    let t = s
+    t.menu = true
+    if s.job {
+        t.may = true
+        if s.runner == NONE { t.runner = BEGUN }
+    }
+    t
+}
+
+impl verify.Named<A> for Rules {
+    fn action_name(_m: Self, a: A) -> str {
+        match (a) {
+            A.Open => "a game starts",
+            A.Back => "back to the menu",
+            A.Cancel => "the download is canceled",
+            A.Join => "the runner is in its group",
+            A.Look => "it begins",
+            A.Fetch => "a piece arrives",
+            A.Flush => "the pieces are on the card",
+            A.Note => "the note says so",
+            A.Name => "the file gets its name",
+            A.Drop => "the job is done",
+            A.PowerCut => "the power goes, and comes back",
+        }
+    }
+}
+
+impl verify.Model<S, A> for Rules {
+    fn init(_m: Self, mut out: Vec<S>) {
+        out.push(S { menu: true, runner: BEGUN, may: true, job: true, safe: 0u8, note: 0u8, whole: false, wrote: 0u8, shown: false,
+            canceled: false, hole: false })
+    }
+
+    fn actions(m: Self, s: S, mut out: Vec<A>) {
+        out.push(A.PowerCut)
+        out.push(if s.menu { A.Open } else { A.Back })
+        if !s.menu && s.job { out.push(A.Cancel) }
+        if s.runner == BEGUN { out.push(A.Join) }
+        if s.runner == JOINED { out.push(A.Look) }
+        if s.runner != WORKS || !s.job { return }
+        if !s.whole && s.wrote < ALL { out.push(A.Fetch) }
+        if s.safe < s.wrote { out.push(A.Flush) }
+        if s.note < (if m.note_after { s.safe } else { s.wrote }) { out.push(A.Note) }
+        if !s.whole && s.safe == ALL && s.note == ALL { out.push(A.Name) }
+        if s.whole || !m.drop_last && s.note == ALL { out.push(A.Drop) }
+    }
+
+    fn step(m: Self, s: S, a: A) -> Option<S> {
+        let t = s
+        match (a) {
+            A.Open => {
+                t = stopped(m, s)
+                t.menu = false
+            },
+            A.Back => { t = menu_up(s) },
+            A.Cancel => {
+                t.job = false
+                t.whole = false
+                t.canceled = true
+                t.safe = 0u8
+                t.note = 0u8
+                t.wrote = 0u8
+                if m.says_gone { t.shown = false }
+            },
+            A.Join => { t.runner = JOINED },
+            A.Look => {
+                t.runner = if s.job && (s.may || !m.looks) { WORKS } else { NONE }
+                if t.runner == WORKS {
+                    t.shown = true
+                    t.wrote = if m.from_note { s.note } else { ALL }
+                    t.hole = !m.from_note && s.wrote < ALL
+                }
+            },
+            A.Fetch => { t.wrote = s.wrote + 1u8 },
+            A.Flush => { t.safe = s.wrote },
+            A.Note => { t.note = if m.note_after { s.safe } else { s.wrote } },
+            A.Name => { t.whole = true },
+            A.Drop => {
+                t.job = false
+                t.shown = false
+                t.runner = NONE
+            },
+            A.PowerCut => {
+                t.wrote = 0u8
+                t.runner = NONE
+                t.shown = false
+                t.may = false
+                t = menu_up(t)
+            },
+        }
+        .Some(t)
+    }
+
+    fn check(_m: Self, s: S, mut broken: Vec<verify.FailureId>) {
+        if !s.menu && s.runner == WORKS { broken.push(rule("game", move "the download goes on during a game")) }
+        if s.note > s.safe { broken.push(rule("note", move "the note counts pieces that a power cut takes")) }
+        if s.whole && (s.safe < ALL || s.hole) { broken.push(rule("file", move "the file has its name, and isn't whole")) }
+        if !s.job && !s.whole && !s.canceled { broken.push(rule("lost", move "the download is forgotten before it is there")) }
+        if !s.job && s.shown { broken.push(rule("shown", move "the menu shows a download that isn't there")) }
+    }
+}
+
+pub fn rule(id: str, move what: str) -> verify.FailureId {
+    verify.FailureId.invariant(id, verify.FailureKind.Custom(what))
+}

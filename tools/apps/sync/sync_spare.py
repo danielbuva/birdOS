@@ -173,9 +173,11 @@ def states(top, only=None):
 
 
 def stale(mine, theirs):
-    """Those the other side lacks or has another version of. FAT counts in two seconds."""
+    """Those the other side lacks or has another version of. States of one game are often equally long, so
+    the date decides: exFAT keeps hundredths of a second, FAT rounds down to two seconds."""
     return [n for n, (size, when) in mine.items()
-            if n not in theirs or theirs[n][0] != size or abs(theirs[n][1] - when) > 2]
+            if n not in theirs or theirs[n][0] != size or
+            abs(theirs[n][1] - when) > .02 and theirs[n][1] != when//2*2]
 
 
 def state_places(top, person=None):

@@ -287,9 +287,17 @@ static int hy_text(const struct hy_font *font, int x, int y, const char *text,
         int half = 4 * font->old_scale;
         u32 fits = (u32)(limit / (6 * font->old_scale));
         if (y - half < hy_y0 || y + half >= hy_y1) return x;
-        draw_text_limited(x, y - 7 * font->old_scale / 2, text, font->old_scale,
-                          hy_mix(HY_INK, tone, alpha), fits);
-        return x + hy_width(font, text);
+        int top = y - 7 * font->old_scale / 2;
+        u32 colour = hy_mix(HY_INK, tone, alpha);
+        u32 length = (u32)string_length(text);
+        if (length > fits && fits >= 3U) {
+            u32 prefix = fits - 3U;
+            if (prefix && (u8)text[prefix - 1U] > menu_glyphs[0] &&
+                (u8)text[prefix - 1U] < 0x20U) prefix--;
+            draw_text_limited(x, top, text, font->old_scale, colour, prefix);
+            draw_text(x + (int)prefix * 6 * font->old_scale, top, "...", font->old_scale, colour);
+        } else draw_text_limited(x, top, text, font->old_scale, colour, fits);
+        return x + (int)length * 6 * font->old_scale;
     }
     int cut = hy_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
@@ -487,6 +495,8 @@ static void hy_read_clock(void) {
     }
 }
 
+BAR_PUT(halcyon_mark_put, hy_blend(x, y, 1, 1, colour, share))
+
 /* The clock and the battery, ending at x. Not redrawn by themselves: nothing
  * wakes for them. */
 static void hy_status(int clock_x, int battery_end, int y, u32 alpha) {
@@ -501,20 +511,31 @@ static void hy_status(int clock_x, int battery_end, int y, u32 alpha) {
     if (date.minute < 10U) text[length++] = '0';
     length = append_number(text, length, date.minute);
     text[length] = 0;
-    (void)hy_text(&hy_small, clock_x, y, text, HY_MUTED, alpha, 80);
-    if (battery_percent < 0 || battery_percent > 100) return;
+    if (bar_clock()) (void)hy_text(&hy_small, clock_x, y, text, HY_MUTED, alpha, 80);
+    if (battery_percent < 0 || battery_percent > 100) {
+        (void)draw_bar_smooth(halcyon_mark_put, battery_end, y - 9, HY_MUTED, BAR_REGULAR);
+        return;
+    }
     u32 tone = charging_state == 1 ? HY_TEAL : battery_percent <= 15 ? HY_ORANGE : HY_MUTED;
-    int x = battery_end - 24;
-    hy_blend(x, y - 6, 22, 1, tone, alpha);
-    hy_blend(x, y + 5, 22, 1, tone, alpha);
-    hy_blend(x, y - 5, 1, 10, tone, alpha);
-    hy_blend(x + 21, y - 5, 1, 10, tone, alpha);
-    hy_blend(x + 22, y - 3, 2, 6, tone, alpha);
-    hy_blend(x + 2, y - 4, (battery_percent * 18 + 99) / 100, 8, tone, alpha);
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    hy_right(&hy_small, x - 6, y, text, tone, alpha);
+    int x = battery_end;
+    if (bar_battery_icon()) {
+        x -= 24;
+        hy_blend(x, y - 6, 22, 1, tone, alpha);
+        hy_blend(x, y + 5, 22, 1, tone, alpha);
+        hy_blend(x, y - 5, 1, 10, tone, alpha);
+        hy_blend(x + 21, y - 5, 1, 10, tone, alpha);
+        hy_blend(x + 22, y - 3, 2, 6, tone, alpha);
+        hy_blend(x + 2, y - 4, (battery_percent * 18 + 99) / 100, 8, tone, alpha);
+        x -= 6;
+    }
+    if (bar_battery_percent()) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        hy_right(&hy_small, x, y, text, tone, alpha);
+        x -= hy_width(&hy_small, text) + 8;
+    }
+    (void)draw_bar_smooth(halcyon_mark_put, x, y - 9, HY_MUTED, BAR_REGULAR);
 }
 
 static void hy_kingfisher(int x, int y, u32 alpha) {
@@ -545,6 +566,7 @@ static void hy_place(struct hy_plan *plan) {
     plan->left = HY_MIDDLE - plan->width / 2;
 }
 
+static void hy_dot(int x, int y, int w, int h, u32 tone) { hy_blend(x, y, w, h, tone, 256U); }
 /* A hint: the button in orange, its word after it. Draws if alpha. Returns how
  * wide it is. */
 static int hy_hint(int x, int y, const char *button, const char *word, u32 alpha) {
@@ -552,7 +574,8 @@ static int hy_hint(int x, int y, const char *button, const char *word, u32 alpha
     const char *name = hy_case(word, title, sizeof(title), 1);
     int first = hy_width(&hy_small, button) + 6, width = first + hy_width(&hy_small, name);
     if (alpha) {
-        (void)hy_text(&hy_small, x, y, button, HY_ORANGE, alpha, first);
+        (void)hy_text(&hy_small, x, y, bird_key_mark(button), HY_ORANGE, alpha, first);
+        bird_key_over(button, x + (first - 6) / 2, y, 14, HY_ORANGE, hy_dot);
         (void)hy_text(&hy_small, x + first, y, name, HY_PAPER, alpha * 3U / 4U, width - first + 4);
     }
     return width;
@@ -616,6 +639,8 @@ static void hy_home(struct hy_plan *plan) {
     int below = said ? hy_width(&hy_small, said) + 80 : 0;
     if (wide < dots) wide = dots;
     if (wide < 268) wide = 268;
+    /* Room for the marks beside the bird. */
+    if (wide < 330 && menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) wide = 330;
     if (wide < below) wide = below;
     if (wide > HY_WIDEST) wide = HY_WIDEST;
     plan->width = wide;
@@ -719,14 +744,16 @@ static void hy_head(struct hy_plan *plan) {
         length = append_number(pages, length, (count + MENU_PAGE_ROWS - 1U) / MENU_PAGE_ROWS);
         pages[length] = 0;
     }
-    int wants = hy_width(&hy_big, name) + 262;
-    int second = (shown ? hy_width(&hy_small, shown) : 0) + hy_width(&hy_small, pages) + 72;
-    if (wants < second) wants = second;
-    if (plan->width < wants) plan->width = wants;
-    if (!plan->draw) return;
+    if (!plan->draw) {
+        int wants = hy_width(&hy_big, name) + 262;
+        int second = (shown ? hy_width(&hy_small, shown) : 0) + hy_width(&hy_small, pages) + 72;
+        if (wants < second) wants = second;
+        if (plan->width < wants) plan->width = wants;
+        return;
+    }
     int left = plan->left + 32, right = plan->left + plan->width - 24;
-    (void)hy_text(&hy_big, left, HY_TOP + 30, name, HY_PAPER, plan->alpha, right - 160 - left);
-    hy_status(right - 144, right, HY_TOP + 26, 256U);
+    (void)hy_text(&hy_big, left, HY_TOP + 30, name, HY_PAPER, plan->alpha, right - (menu_marks & (MARK_WIFI | MARK_BLUETOOTH) ? 206 : 160) - left);
+    hy_status(right - (menu_marks & (MARK_WIFI | MARK_BLUETOOTH) ? 190 : 144), right, HY_TOP + 26, 256U);
     if (shown)
         (void)hy_text(&hy_small, left, HY_TOP + 57, shown, HY_MUTED, plan->alpha,
                       plan->width - 120);

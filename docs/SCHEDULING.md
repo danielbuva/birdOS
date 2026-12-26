@@ -110,7 +110,7 @@ Found by reading, so the size is an estimate until a trace shows it.
    has finished the frame. So it takes a second core for as long as the main
    thread emulates, at nice -20 on a core nobody else can win. **Largest single
    find here.** A sleep per step can't work: the SH-2s step it every 6 µs. The
-   core can now [run the chip in batches](GAMING_STACK.md#saturns-sound-chip-in-batches)
+   core can now [run the chip in batches](SATURN.md#saturns-sound-chip-in-batches)
    behind an option that is off. On the host the sound is the same and, with a
    game slowed to 5.5 ms a frame, the thread's work fell from about 6 ms to 0.4 to
    1.5 ms. What B saves is the time a game computes beyond what the chip itself

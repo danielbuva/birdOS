@@ -6,6 +6,7 @@ import pathlib
 import shutil
 import struct
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import time
@@ -131,7 +132,7 @@ class Photos(unittest.TestCase):
     def tearDown(self):
         if self.app and self.app.process.poll() is None:
             self.app.process.kill()
-            self.app.process.wait()
+            process_wait(self.app.process, "killed photo fixture exit")
         shutil.rmtree(self.media)
 
     def open(self, *words):

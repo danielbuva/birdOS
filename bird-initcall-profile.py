@@ -8,7 +8,7 @@
 the card (the device's own kernel writes BIRD, never macOS), reboots, pulls
 dmesg, the kernel's initcall symbols and the launcher log, puts the selector's
 exact original bytes back, reboots again and checks that the profiling
-arguments are gone. The original selector is also kept on the Mac and in
+arguments are gone. The original selector is also kept on the host and in
 /storage/bird-data/Bird/dev/ until the restore is verified.
 
 With `quiet`, initcall_debug writes only to the log buffer (KERN_DEBUG), not

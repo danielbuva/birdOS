@@ -24,7 +24,7 @@ body:
       label: How did this version get on your console?
       options:
         - I wrote a new card
-        - Manage > Software > Updates
+        - Settings > System > Software update
         - Not sure
   - type: dropdown
     id: area
@@ -68,6 +68,6 @@ body:
       label: Anything else
       description: >-
         Photos of the screen, and the game and system. Attach
-        the file Manage > System > Diagnostics > Problem report saves in Bird/reports on the BIRD-DATA
+        the file Settings > System > Report a problem saves in Bird/reports on the BIRD-DATA
         drive; it leaves out game and network names. Do not post the whole log
         folder. It can name your games and nearby Wi-Fi networks.

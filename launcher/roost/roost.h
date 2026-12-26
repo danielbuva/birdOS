@@ -171,19 +171,18 @@ static u32 roost_key_shape(const char *key) {
         {"menu-listen", FLOCK_SHAPE_LISTEN}, {"menu-read", FLOCK_SHAPE_READ},
         {"menu-watch", FLOCK_SHAPE_WATCH}, {"menu-create", FLOCK_SHAPE_CREATE},
         {"menu-tools", FLOCK_SHAPE_TOOLS}, {"menu-recent", FLOCK_SHAPE_CLOCK},
-        {"menu-manage-content-saves", FLOCK_SHAPE_CARD}, {"menu-manage-content", FLOCK_SHAPE_FOLDER},
-        {"menu-manage-storage", FLOCK_SHAPE_CARD}, {"menu-manage-software-updates", FLOCK_SHAPE_DOWNLOAD},
-        {"menu-manage-software", FLOCK_SHAPE_APP}, {"menu-manage-appearance-tiles", FLOCK_SHAPE_APP},
+        {"menu-manage-games-saves", FLOCK_SHAPE_CARD}, {"menu-manage-games", FLOCK_SHAPE_FOLDER},
+        {"menu-manage-system-storage", FLOCK_SHAPE_CARD}, {"menu-manage-system-updates", FLOCK_SHAPE_DOWNLOAD},
+        {"menu-manage-applications", FLOCK_SHAPE_APP}, {"menu-manage-appearance-tiles", FLOCK_SHAPE_APP},
         {"menu-manage-appearance", FLOCK_SHAPE_PALETTE},
-        {"menu-manage-hardware-display", FLOCK_SHAPE_SCREEN},
-        {"menu-manage-hardware-battery", FLOCK_SHAPE_BATTERY},
-        {"menu-manage-hardware-sleep", FLOCK_SHAPE_MOON},
+        {"menu-manage-screen", FLOCK_SHAPE_SCREEN},
+        {"menu-manage-battery", FLOCK_SHAPE_BATTERY},
         {"menu-manage-network-wifi", FLOCK_SHAPE_WIFI},
         {"menu-manage-network-bluetooth", FLOCK_SHAPE_BLUETOOTH},
         {"menu-manage-network", FLOCK_SHAPE_GLOBE}, {"menu-manage-players", FLOCK_SHAPE_USERS},
         {"menu-manage-system-language", FLOCK_SHAPE_GLOBE},
-        {"menu-manage-system-lock", FLOCK_SHAPE_LOCK}, {"menu-manage-system-code", FLOCK_SHAPE_LOCK},
-        {"menu-manage-system-information", FLOCK_SHAPE_INFO}, {"menu-manage", FLOCK_SHAPE_SLIDERS},
+        {"menu-manage-system-menulock-mode", FLOCK_SHAPE_LOCK}, {"menu-manage-system-menulock-code", FLOCK_SHAPE_LOCK},
+        {"menu-manage-system-about", FLOCK_SHAPE_INFO}, {"menu-manage", FLOCK_SHAPE_SLIDERS},
         {"menu-quit-sleep", FLOCK_SHAPE_MOON}, {"menu-quit-restart", FLOCK_SHAPE_RESTART},
         {"menu-quit", FLOCK_SHAPE_POWER}, {"menu-favorites", FLOCK_SHAPE_STAR},
         {"menu-collections", FLOCK_SHAPE_STACK},
@@ -290,15 +289,22 @@ static void roost_trail(void) {
     }
 }
 
+BAR_PUT(roost_mark_put, roost_shade(x, y, 1, 1, colour, share))
+
 static void roost_status(void) {
     char text[8];
     u32 length;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    (void)roost_text(&roost_small, 694 - roost_width(&roost_small, text), 30, text,
-                     charging_state == 1 ? 0xa8e8a0U : 0xffffffU, 220U, 60);
+    int x = 694;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        x -= roost_width(&roost_small, text);
+        (void)roost_text(&roost_small, x, 30, text,
+                         charging_state == 1 ? 0xa8e8a0U : 0xffffffU, 220U, 60);
+        x -= 8;
+    }
+    (void)draw_bar_smooth(roost_mark_put, x, 21, 0xffffffU, BAR_REGULAR);
 }
 
 /* The list, with the lit row marked. */
@@ -430,6 +436,7 @@ static void roost_choices(void) {
     }
 }
 
+static void roost_dot(int x, int y, int w, int h, u32 tone) { roost_shade(x, y, w, h, tone, 256U); }
 static int roost_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = roost_case(word, title, sizeof(title));
@@ -438,7 +445,8 @@ static int roost_hint(int x, const char *button, const char *word) {
     (void)roost_text(&roost_small, x, 467, name, 0xffffffU, 180U, width + 4);
     width = roost_width(&roost_small, button);
     x -= width + 6;
-    (void)roost_text(&roost_small, x, 467, button, 0xffc890U, 256U, width + 4);
+    (void)roost_text(&roost_small, x, 467, bird_key_mark(button), 0xffc890U, 256U, width + 4);
+    bird_key_over(button, x + width / 2, 467, 14, 0xffc890U, roost_dot);
     return x - 18;
 }
 

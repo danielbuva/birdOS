@@ -572,6 +572,8 @@ static void sk_middle(const struct sk_font *font, int x, int y, const char *text
 
 /* ---- the battery and the time ---- */
 
+BAR_PUT(skylark_mark_put, sk_blend(x, y, 1, 1, colour, share))
+
 static void sk_status(void) {
     char text[16];
     u32 length, minute = sk_minute(), hour = minute / 60U;
@@ -582,14 +584,21 @@ static void sk_status(void) {
     if (minute % 60U < 10U) text[length++] = '0';
     length = append_number(text, length, minute % 60U);
     text[length] = 0;
-    x -= sk_width(&sk_small, text);
-    sk_word(&sk_small, x, 26, text, SK_PAPER, 80);
-    if (battery_percent < 0 || battery_percent > 100) return;
-    u32 tone = charging_state == 1 ? 0x9ef0a8U : battery_percent <= 15 ? 0xff9a7aU : SK_SOFT;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    sk_word(&sk_small, x - 18 - sk_width(&sk_small, text), 26, text, tone, 80);
+    if (bar_clock()) {
+        x -= sk_width(&sk_small, text);
+        sk_word(&sk_small, x, 26, text, SK_PAPER, 80);
+        x -= 18;
+    }
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        u32 tone = charging_state == 1 ? 0x9ef0a8U : battery_percent <= 15 ? 0xff9a7aU : SK_SOFT;
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        x -= sk_width(&sk_small, text);
+        sk_word(&sk_small, x, 26, text, tone, 80);
+        x -= 10;
+    }
+    (void)draw_bar_smooth(skylark_mark_put, x, 17, SK_SOFT, BAR_REGULAR);
 }
 
 static void sk_header(void) {
@@ -787,6 +796,7 @@ static void sk_tiles(int slide) {
     }
 }
 
+static void sk_dot(int x, int y, int w, int h, u32 tone) { sk_round(x, y, w, h, 0, tone, tone, 256U); }
 /* ---- the words around the row ---- */
 
 static int sk_hint(int x, const char *button, const char *word, int draw) {
@@ -794,8 +804,11 @@ static int sk_hint(int x, const char *button, const char *word, int draw) {
     const char *name = sk_case(word, title, sizeof(title), 1);
     int first = sk_width(&sk_small, button) + 7, width = first + sk_width(&sk_small, name);
     if (draw) {
-        sk_round(x - 5, 449, sk_width(&sk_small, button) + 10, 20, 10, SK_PAPER, SK_PAPER, 225U);
-        (void)sk_text(&sk_small, x, 459, button, SK_INK, 256U, first);
+        sk_round(x - 5, 449, sk_width(&sk_small, button) + 10, 20, 10, bird_key_fill(button, SK_PAPER),
+                 bird_key_fill(button, SK_PAPER), 225U);
+        (void)sk_text(&sk_small, x, 459, bird_key_mark(button), bird_key_ink(button, SK_INK), 256U, first);
+        bird_key_over(button, x + sk_width(&sk_small, button) / 2, 459, 18,
+                      bird_key_ink(button, SK_INK), sk_dot);
         sk_word(&sk_small, x + first + 2, 459, name, SK_SOFT, width - first + 4);
     }
     return width + 2;
@@ -1116,6 +1129,7 @@ static int look_frame(void) {
 #endif
     /* On the same page the top stands, unless the time or the battery moved. */
     status = minute << 9 | (u32)(battery_percent & 127) << 2 | (u32)(charging_state & 3);
+    status ^= menu_marks << 24;
     if (status != sk_status_shown) same = 0;
     sk_status_shown = status;
     sk_compose(same ? 64 : 0, SK_H);

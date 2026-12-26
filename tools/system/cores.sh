@@ -12,13 +12,13 @@ recipe_patch() {
 }
 cores_with_discs="beetle_pce_fast flycast2021 genesis_plus_gx neocd pcsx_rearmed picodrive puae2021 yabasanshiro"
 # nuubOS's three patches for the Saturn and our own for its waiting loops
-# (docs/GAMING_STACK.md, "Saturn games at speed").
+# (docs/SATURN.md, "Saturn games at speed").
 saturn_nuub=0
 # With saturn_nuub: our own SH-2 translator (bird_sh2.h). Measured on B: the game's thread
-# needs 15 to 19% less. Off until docs/GAMING_STACK.md, "Before the Saturn changes go on", has passed.
+# needs 15 to 19% less. Off until docs/SATURN.md, "Before the Saturn changes go on", has passed.
 saturn_sh2=0
 # Tiles and sprites of the Saturn read eight or sixteen pixels at a time. Measured on B with mesa-upload.patch: 10 to 29%
-# less of the game's thread. Off until docs/GAMING_STACK.md, "Before the Saturn changes go on", has passed.
+# less of the game's thread. Off until docs/SATURN.md, "Before the Saturn changes go on", has passed.
 saturn_draw=0
 # Repairs to the N64 pictures written after build 20's emulator was closed. All off is build 21's emulator: 20's, and
 # Yoshi's Story with GLideN64. Each goes on alone, in the build that C plays the games it names with
@@ -95,6 +95,11 @@ cores_prepare_source() {
     # docs/CORTEX_A53.md. The others mend what a core loses.
     # Preserve cartridge flash through reopening, snapshots and remaps.
     case "$core" in
+        arq_gba)
+            recipe_patch "$recipe/arqgba-crc.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/arqgba-arrive.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/arqgba-states.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/arqgba-sound.patch" -p1 --fuzz=0 ;;
         beetle_ngp) recipe_patch "$recipe/ngp-flash.patch" -p1 --fuzz=0; recipe_patch "$recipe/ngp-lineage.patch" -p1 --fuzz=0 ;;
         mgba)
             recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0
@@ -103,6 +108,10 @@ cores_prepare_source() {
             recipe_patch "$recipe/mgba-fast.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-small-save.patch" -p1 --fuzz=0
             if (( mgba_rest )); then recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0; fi ;;
+        # Code that a game replaces while the second thread still translates it, and return addresses left out.
+        pcsx_rearmed)
+            recipe_patch "$recipe/pcsx-thread.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/pcsx-return.patch" -p1 --fuzz=0 ;;
         # Keep the copy unit and the bank of a loaded state inside their memory.
         potator) recipe_patch "$recipe/potator-bounds.patch" -p1 --fuzz=0 ;;
         pokemini|handy) recipe_patch "$recipe/$core-battery.patch" -p1 --fuzz=0 ;;
@@ -234,7 +243,14 @@ cores_prepare_source() {
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;
         # Saves go with every other core's, not beside the game among the ROMs.
-        easyrpg) recipe_patch "$recipe/easyrpg-saves.patch" -p1 --fuzz=0 ;;
+        # A new save is written beside the old one, which stays whole until then.
+        easyrpg)
+            recipe_patch "$recipe/easyrpg-saves.patch" -p1 --fuzz=0
+            cp "$recipe/bird-beside.h" "$recipe/bird-save.h" src/
+            recipe_patch "$recipe/easyrpg-beside.patch" -p1 --fuzz=0 ;;
+        dosbox_pure)
+            cp "$recipe/dos-save.h" "$recipe/bird-save.h" src/dos/
+            recipe_patch "$recipe/dosbox-saves.patch" -p1 --fuzz=0 ;;
         # The engine data is in the system, not on the card. Upstream's Makefile would
         # also clone its two dependencies, which the lock file already unpacked.
         scummvm)
@@ -243,6 +259,8 @@ cores_prepare_source() {
             recipe_patch "$recipe/scummvm-hook.patch" -p1 --fuzz=0
             # Leaving always gets through to the engine, saves first and skips its pauses.
             recipe_patch "$recipe/scummvm-leave.patch" -p1 --fuzz=0
+            cp "$recipe/bird-beside.h" "$recipe/bird-save.h" backends/platform/libretro/include/
+            recipe_patch "$recipe/scummvm-saves.patch" -p1 --fuzz=0
             printf '#!/bin/sh\necho 0\n' >backends/platform/libretro/scripts/configure_submodules.sh ;;
         # Carry the sound still on its way to the speaker in states, and
         # Gearsystem's sound chip.
@@ -416,6 +434,10 @@ train() {
     build "-fprofile-use=$counts -fprofile-partial-training -Wno-missing-profile"
     play "$@" | cmp "$counts.first" -
 }
+# The toolchain file takes a Release build's -O3 away (opt-check.py).
+export CMAKE_EXPORT_COMPILE_COMMANDS=ON
+o3=(-DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG")
+
 # What EasyRPG needs and the system doesn't have, built into the core. The rest
 # (pixman, expat, PNG, zlib, FreeType, libsndfile) is the system's own.
 easyrpg_libraries() {
@@ -429,7 +451,8 @@ easyrpg_libraries() {
         cmake -S "$source" -B "deps/build-$name" -DCMAKE_TOOLCHAIN_FILE="$toolchain" \
             -DCMAKE_PROJECT_INCLUDE="$PWD/deps/find.cmake" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
             -DBUILD_TESTING=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX="$deps" \
-            -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH="$deps" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "$@"
+            -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH="$deps" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "${o3[@]}" "$@"
+        python3 -B /recipe/opt-check.py "deps/build-$name" 3
         cmake --build "deps/build-$name" -j4
         cmake --install "deps/build-$name"
     }
@@ -478,17 +501,24 @@ one() (
         np2kai) args=(-C sdl -f Makefile.libretro platform=unix "NP2KAI_VERSION=rev" "NP2KAI_HASH=${sha:0:7}") ;;
         vice_xvic|vice_xplus4|vice_x128|vice_xpet) args=(EMUTYPE="${core#vice_}") ;;
         nano_j2me)
+            # No network: it would need libcurl, which a card without Wi-Fi may lack.
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
-                -DCMAKE_BUILD_TYPE=Release -DNJ_BUILD_TESTS=OFF -DNJ_BUILD_CLI=OFF -DNJ_BUILD_SDL2=OFF -DNJ_BUILD_EMBEDDED_PORTS=OFF
+                -DCMAKE_BUILD_TYPE=Release -DNJ_BUILD_POSIX_NETWORK=OFF -DNJ_BUILD_TESTS=OFF -DNJ_BUILD_CLI=OFF -DNJ_BUILD_SDL2=OFF -DNJ_BUILD_EMBEDDED_PORTS=OFF "${o3[@]}"
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build nano_j2me_libretro) ;;
         applewin)
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
-                -DCMAKE_BUILD_TYPE=Release -DBUILD_LIBRETRO=ON
+                -DCMAKE_BUILD_TYPE=Release -DBUILD_LIBRETRO=ON "${o3[@]}"
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build applewin_libretro) ;;
         hypseushw)
             rm -rf core/sound core/screenshots core/midi core/roms
+            # It takes fopen over, which Buildroot's _FILE_OFFSET_BITS=64 prevents.
+            # AArch64 file offsets are 64 bits without it.
             cmake -S libretro -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
-                -DCMAKE_BUILD_TYPE=Release
+                -DCMAKE_BUILD_TYPE=Release "${o3[@]}" \
+                "-DCMAKE_C_FLAGS=$CFLAGS -D_FORTIFY_SOURCE=1" "-DCMAKE_CXX_FLAGS=$CXXFLAGS -D_FORTIFY_SOURCE=1"
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build hypseushw_libretro) ;;
         ecwolf) args=(-C src/libretro platform=unix) ;;
         cannonball) args=(platform=unix) ;;
@@ -501,7 +531,9 @@ one() (
             sed -i 's#^\treturn;#\treturn 0;#' deps/sdl-mixer/music_mad.c
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
                 -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-                "-DCMAKE_C_FLAGS=$CFLAGS -std=gnu17 -w" "-DCMAKE_CXX_FLAGS=$CXXFLAGS -std=gnu++14 -w -fpermissive"
+                "-DCMAKE_C_FLAGS=$CFLAGS -std=gnu17 -w" "-DCMAKE_CXX_FLAGS=$CXXFLAGS -std=gnu++14 -w -fpermissive" \
+                "${o3[@]}"
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build) ;;
         sameduck) args=(-C libretro) ;;
         # The Makefile wants the archive mode inside AR, and a later assignment wins.
@@ -527,7 +559,18 @@ one() (
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
                 -DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
                 "-DCMAKE_C_FLAGS=$fast -ffast-math" "-DCMAKE_SHARED_LINKER_FLAGS=$fast -ffast-math $fixed"
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build mgba_libretro) ;;
+        arq_gba)
+            # The second GBA emulator (other_cores in run-content.sh). -Ofast and -mcpu as mGBA has
+            # them; -mcpu also turns on the CRC32 instructions arqgba-crc.patch uses.
+            fast="-Ofast -mcpu=cortex-a53 -flto=4 -frename-registers -fomit-frame-pointer -fno-ident"
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS=$fast" "-DCMAKE_SHARED_LINKER_FLAGS=$fast" \
+                "-DCMAKE_AR=/work/root/host/bin/${prefix}gcc-ar" \
+                "-DCMAKE_RANLIB=/work/root/host/bin/${prefix}gcc-ranlib"  # plain ar can't index -flto objects
+            python3 -B /recipe/opt-check.py build 3
+            args=(-C build arq_gba_libretro) ;;
         nestopia|snes9x) args=(-C libretro) ;;
         pcsx_rearmed) args=(-f Makefile.libretro platform=H700 GIT_VERSION="$sha") ;;
         picodrive)
@@ -560,21 +603,25 @@ one() (
                 -DCMAKE_PROJECT_INCLUDE="$PWD/deps/find.cmake" -DCMAKE_PREFIX_PATH="$PWD/deps/install" \
                 -DCMAKE_BUILD_TYPE=Release -DPLAYER_TARGET_PLATFORM=libretro -DBUILD_SHARED_LIBS=ON \
                 -DPLAYER_AUDIO_RESAMPLER=samplerate \
-                -DPLAYER_WITH_{HARFBUZZ,LHASA,NLOHMANN_JSON,OPUS,WILDMIDI,FLUIDSYNTH,FLUIDLITE,XMP}=OFF
+                -DPLAYER_WITH_{HARFBUZZ,LHASA,NLOHMANN_JSON,OPUS,WILDMIDI,FLUIDSYNTH,FLUIDLITE,XMP}=OFF "${o3[@]}"
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build) ;;
         arduous)
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
-                -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+                -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "${o3[@]}"
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build) ;;
         vircon32)
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
                 -DPLATFORM=EMUELEC -DENABLE_OPENGLES2=1 -DOPENGL_LIBRARIES=GLESv2 \
-                -DOPENGL_INCLUDE_DIR="$BUILD_SYSROOT/usr/include" -DCMAKE_BUILD_TYPE=Release
+                -DOPENGL_INCLUDE_DIR="$BUILD_SYSROOT/usr/include" -DCMAKE_BUILD_TYPE=Release "${o3[@]}"
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build) ;;
         wasm4)
             # The runtime calls libm and upstream does not link it.
             cmake -S runtimes/native -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
-                -DLIBRETRO=ON -DCMAKE_C_STANDARD_LIBRARIES=-lm -DCMAKE_BUILD_TYPE=Release
+                -DLIBRETRO=ON -DCMAKE_C_STANDARD_LIBRARIES=-lm -DCMAKE_BUILD_TYPE=Release "${o3[@]}"
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build) ;;
         tic80)
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
@@ -584,6 +631,7 @@ one() (
                 -DBUILD_WITH_{FENNEL,LUA,WREN,ZLIB}=ON \
                 -DBUILD_WITH_{JANET,MRUBY,POCKETPY,QUICKJS,SCHEME,SQUIRREL,WASM}=OFF \
                 -DCMAKE_BUILD_TYPE=Release
+            python3 -B /recipe/opt-check.py build 2
             args=(-C build) ;;
         *) exit 2 ;;
     esac
@@ -628,6 +676,7 @@ one() (
     esac
     info="$work/info/$metadata.info"
     if [[ $core = fake08 ]]; then info=platform/libretro/fake08_libretro.info; fi
+    if [[ $core = arq_gba ]]; then info=libretro/arq_gba_libretro.info; fi
     # Newer than the pinned info files, which ship their own.
     if [[ $core = nano_j2me ]]; then info=src/port/libretro/nano_j2me_libretro.info; fi
     if [[ $core = hypseushw ]]; then info=libretro/hypseushw_libretro.info; fi
@@ -671,6 +720,10 @@ one() (
     if [[ $core = potator ]]; then
         "$CC" -O2 -I"$work" /recipe/check-potator.c -ldl -o "$work/check-potator"
         timeout 120 "${loader[@]}" "$work/check-potator" "$dest/potator_libretro.so"
+    fi
+    if [[ $core = pcsx_rearmed ]]; then
+        "$CC" -O2 -I"$work" /recipe/ps-bench.c -ldl -o "$work/ps-bench"
+        python3 -B /recipe/check-pcsx-code.py "$dest/pcsx_rearmed_libretro.so" "${loader[@]}" "$work/ps-bench"
     fi
     if [[ $core = nestopia || $core = fmsx || $core = snes9x ]]; then
         python3 -B "/recipe/check-$core.py" "$dest/${core}_libretro.so" "${loader[@]}" "$work/observe"

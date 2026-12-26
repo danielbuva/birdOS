@@ -8,3 +8,5 @@
 #define LOOK_PICTURES 1
 /* What the film runner counts: the whole frame, or the player window alone. */
 #define LOOK_FILM_COST(part) ((part) ? wb_top() : wb_compose())
+/* bird-toast.h: the small message. Back, edge, letters. */
+#define LOOK_TOAST_COLOURS wb_skin.ground, wb_skin.text, wb_skin.current

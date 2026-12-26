@@ -3,7 +3,7 @@ id	nightjar
 number	1
 version	0.1
 name	nightjar
-about	Lights in the dark and a shelf of turning things
+about	Glowing lights and shelves of spinning objects
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

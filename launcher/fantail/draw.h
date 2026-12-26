@@ -275,17 +275,17 @@ static u32 ink_key_icon(const char *key) {
         {"menu-play-together", XI_USERS}, {"menu-play", XI_PLAY},
         {"menu-listen", XI_LISTEN}, {"menu-read", XI_READ}, {"menu-watch", XI_WATCH},
         {"menu-create", XI_CREATE}, {"menu-tools", XI_TOOLS}, {"menu-recent", XI_CLOCK},
-        {"menu-manage-content-saves", XI_CARD}, {"menu-manage-content", XI_FOLDER},
-        {"menu-manage-storage", XI_CARD}, {"menu-manage-software-updates", XI_DOWNLOAD},
-        {"menu-manage-software", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
+        {"menu-manage-games-saves", XI_CARD}, {"menu-manage-games", XI_FOLDER},
+        {"menu-manage-system-storage", XI_CARD}, {"menu-manage-system-updates", XI_DOWNLOAD},
+        {"menu-manage-applications", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
         {"menu-manage-appearance", XI_PALETTE},
-        {"menu-manage-hardware-display", XI_SCREEN}, {"menu-manage-hardware-tester", XI_PLAY},
-        {"menu-manage-hardware-battery", XI_BATTERY}, {"menu-manage-hardware-sleep", XI_MOON},
-        {"menu-manage-hardware", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
+        {"menu-manage-screen", XI_SCREEN}, {"menu-manage-controls-tester", XI_PLAY},
+        {"menu-manage-battery", XI_BATTERY}, 
+        {"menu-manage-controls", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
         {"menu-manage-network-bluetooth", XI_BLUETOOTH}, {"menu-manage-network", XI_GLOBE},
         {"menu-manage-players", XI_USERS}, {"menu-manage-system-language", XI_GLOBE},
-        {"menu-manage-system-lock", XI_LOCK}, {"menu-manage-system-code", XI_LOCK},
-        {"menu-manage-system-information", XI_INFO}, {"menu-manage", XI_SLIDERS},
+        {"menu-manage-system-menulock-mode", XI_LOCK}, {"menu-manage-system-menulock-code", XI_LOCK},
+        {"menu-manage-system-about", XI_INFO}, {"menu-manage", XI_SLIDERS},
         {"menu-quit-sleep", XI_MOON}, {"menu-quit-restart", XI_RESTART},
         {"menu-quit", XI_POWER}, {"menu-favorites", XI_STAR},
         {"menu-collections", XI_STACK},
@@ -375,6 +375,15 @@ static void ink_mask(int x, int y, const u8 *mask, int mask_w, int mask_h,
         upper = mask + (v >> 16) * (u32)mask_w;
         lower = (int)(v >> 16) + 1 < mask_h ? upper + mask_w : upper;
         out = ink_to + at * ink_w;
+        /* Letters and icons at their own size, the usual case: the samples
+         * fall on the mask's own dots, so there is nothing to blend them from. */
+        if (w == mask_w && h == mask_h) {
+            const u8 *dot = mask + row * mask_w;
+            int from = x < 0 ? -x : 0, to = x + w > ink_w ? ink_w - x : w;
+            for (int column = from; column < to; column++)
+                if (dot[column]) out[x + column] = ink_mix(out[x + column], tone, dot[column] * alpha >> 8);
+            continue;
+        }
         for (int column = 0; column < w; column++) {
             u32 u, fx, x0, x1, a;
             if (x + column < 0 || x + column >= ink_w) continue;
@@ -661,6 +670,10 @@ static u64 ink_hash_text(u64 key, const char *text) {
 static void ink_own_foot(void);
 #endif
 
+static void ink_key_box(int x, int y, int w, int h, u32 tone) {
+    ink_fill(x, y, x + w, y + h, tone, 256U);
+}
+
 static int ink_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = ink_note(word, title, sizeof(title));
@@ -668,16 +681,29 @@ static int ink_hint(int x, const char *button, const char *word) {
     x -= width;
     (void)ink_text(&ink_small, x, 18, name, FOOT_WORD, width + 4);
     x -= 14;
-    ink_box(x - 10, 8, x + 10, 29, 10, FOOT_DISC);
-    width = ink_width(&ink_small, button);
-    (void)ink_text(&ink_small, x - width / 2, 18, button, FOOT_LETTER, width + 4);
+    /* What is in the cap follows the person's button layout (bird-key.h). */
+    u32 ink = bird_key_ink(button, FOOT_LETTER);
+    char mark[8] = {bird_key_letter(button), 0};
+    ink_box(x - 10, 8, x + 10, 29, 10, bird_key_fill(button, FOOT_DISC));
+    if (!mark[0])
+        /* A shape asks for dots two pixels wide to read at this size; the four
+         * dots of a pad without letters are sized to the cap itself. */
+        bird_key_shape(button, x, 18,
+                       bird_layouts[button_layout].mark[bird_key_at(button)] ? 24 : 20, ink,
+                       ink_key_box);
+    else {
+        const char *cap = button[1] ? button : mark;
+        width = ink_width(&ink_small, cap);
+        (void)ink_text(&ink_small, x - width / 2, 18, cap, ink, width + 4);
+    }
     return x - 24;
 }
 
 static u64 ink_foot_key(u32 root, u32 level) {
-    u32 facts[9] = {
+    u32 facts[10] = {
         (u32)pending_replacement, (u32)pending_launch.kind, level, view, (u32)search_length,
         selection == SEARCH_KEYS, (u32)selected_can_be_favorite(), (u32)random_scope(), root,
+        button_layout,
     };
     u64 key = ink_hash(1469598103934665603UL, facts, sizeof(facts));
     key = ink_hash_text(key, selected_action());
@@ -736,7 +762,28 @@ static void ink_segment(float ax, float ay, float bx, float by, float r, u32 ton
     for (int y = y0; y < y1; y++) {
         u32 *row = ink_to + y * ink_w;
         float py = (float)y + 0.5f - ay;
-        for (int x = x0; x < x1; x++) {
+        int first = x0, past = x1, from = x1, to = x1;
+        if (dy > 1.0f || dy < -1.0f) {
+            /* A slant's line crosses this row in one short stretch: nothing
+             * further from the line than `r` can be near the segment. */
+            float mid = ax + dx * py / dy;
+            float reach = (r + 1.5f) * ink_sqrt(len) / (dy < 0.0f ? -dy : dy) + 1.5f;
+            if (mid - reach > (float)first) first = (int)(mid - reach);
+            if (mid + reach < (float)past) past = (int)(mid + reach) + 1;
+        } else if (len <= 0.0f && py * py < in) {
+            /* A disc's middle needs no sums: fill the run surely inside. */
+            float half = ink_sqrt(in - py * py) - 1.0f;
+            if (half > 1.0f) {
+                from = (int)(ax - half), to = (int)(ax + half);
+                if (from < x0) from = x0;
+                if (to > x1) to = x1;
+            }
+        }
+        for (int x = first; x < past; x++) {
+            if (x == from && from < to) {
+                while (x < to) row[x++] = tone;
+                if (x >= past) break;
+            }
             float px = (float)x + 0.5f - ax;
             float t = (px * dx + py * dy) * inv;
             float ex, ey, d;
@@ -752,7 +799,9 @@ static void ink_segment(float ax, float ay, float bx, float by, float r, u32 ton
 
 static void ink_disc(float x, float y, float r, u32 tone) { ink_segment(x, y, x, y, r, tone); }
 
-/* The time and the battery, ending at x, their middle at y. Returns the left end. */
+BAR_PUT(fantail_mark_put, ink_fill(x, y, x + 1, y + 1, colour, share))
+
+/* The time, the battery and the marks, ending at x, their middle at y. Returns the left end. */
 static int ink_status(int x, int y, u32 tone) {
     char text[16];
     struct ink_date now = ink_now();
@@ -763,24 +812,33 @@ static int ink_status(int x, int y, u32 tone) {
     if (now.minute < 10U) text[length++] = '0';
     length = append_number(text, length, now.minute);
     text[length] = 0;
-    x -= ink_width(&ink_small, text);
-    (void)ink_text(&ink_small, x, y, text, tone, 120);
+    if (bar_clock()) {
+        x -= ink_width(&ink_small, text);
+        (void)ink_text(&ink_small, x, y, text, tone, 120);
+        x -= 13;
+    }
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 body = charging_state == 1 ? 0x2f9e44U : tone;
-        x -= 40;
-        ink_fill(x, y - 6, x + 24, y - 4, body, 256U);
-        ink_fill(x, y + 6, x + 24, y + 8, body, 256U);
-        ink_fill(x, y - 6, x + 2, y + 8, body, 256U);
-        ink_fill(x + 22, y - 6, x + 24, y + 8, body, 256U);
-        ink_fill(x + 24, y - 2, x + 27, y + 4, body, 256U);
-        ink_fill(x + 4, y - 2, x + 4 + battery_percent * 16 / 100, y + 4, body, 256U);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        x -= ink_width(&ink_small, text) + 8;
-        (void)ink_text(&ink_small, x, y, text, tone, 60);
+        if (bar_battery_icon()) {
+            x -= 27;
+            ink_fill(x, y - 6, x + 24, y - 4, body, 256U);
+            ink_fill(x, y + 6, x + 24, y + 8, body, 256U);
+            ink_fill(x, y - 6, x + 2, y + 8, body, 256U);
+            ink_fill(x + 22, y - 6, x + 24, y + 8, body, 256U);
+            ink_fill(x + 24, y - 2, x + 27, y + 4, body, 256U);
+            ink_fill(x + 4, y - 2, x + 4 + battery_percent * 16 / 100, y + 4, body, 256U);
+            x -= 8;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            x -= ink_width(&ink_small, text);
+            (void)ink_text(&ink_small, x, y, text, tone, 60);
+            x -= 8;
+        }
     }
-    return x;
+    return draw_bar_smooth(fantail_mark_put, x - 4, y - 9, tone, BAR_REGULAR);
 }
 
 /* A sheet (search, "Add to" or the Start page) into `to`, INK_W by `height`. */
@@ -844,3 +902,12 @@ static int ink_ease(int from, int to, u32 t, u32 ms) {
     u32 left = 256U - t * 256U / ms;
     return to - (to - from) * (int)(left * left) / 65536;
 }
+/* bird-toast.h: the small message in these looks. Back, edge, letters, and how they write. */
+#ifndef LOOK_TOAST_COLOURS
+#define LOOK_TOAST_COLOURS INK_PAPER, ink_mix(INK_PAPER, INK_TEXT, 90U), INK_TEXT
+#endif
+#define LOOK_TOAST_WIDTH(text) ink_width(&ink_small, text)
+#define LOOK_TOAST_TEXT(x, mid, text, colour) ink_text(&ink_small, x, mid, text, colour, 640)
+#define LOOK_TOAST_BEGIN ink_into(saver_hold, INK_SW, INK_SH)
+#define LOOK_TOAST_NAME ink_name
+#define LOOK_TOAST_WORDS(words, out, size) ink_case(words, out, size, 1)

@@ -8,3 +8,5 @@
 #define LOOK_FILM_COST(wave) ((void)(wave), ckt_redraw())
 /* The quick panel as big cards, a picture and a word each. */
 #define LOOK_PANEL_DRAWS 1
+/* bird-toast.h: the small message. Back, edge, letters. */
+#define LOOK_TOAST_COLOURS CKT_PAPER, CKT_INK, CKT_INK

@@ -38,7 +38,7 @@ Two variants exist to be measured against it, both built by
 put into the package by [`tools/look/sounds.py`](../../tools/look/sounds.py) ([how](../../docs/FRONTENDS.md#a-looks-sounds)); they play only with menu sounds on, and none has been heard on a unit.
 
 Also missing: game clips, pictures in rows or behind, a `look`
-file for the in-game menu's colours, and accented letters in Spanish and Portuguese (those words use
+file for the in-game menu's colors, and accented letters in Spanish and Portuguese (those words use
 the plain menu's letters).
 
 ## Cost

@@ -15,6 +15,7 @@
 #include "game-menu.h"
 #include "bird-pick.h"
 #define MENU_LOOK_MS 100
+#define MENU_LEAVING_MS 4
 #define PSP_SLOTS 5
 #define WL_EVENT_READABLE 1
 #define WLR_ERROR 0
@@ -40,6 +41,7 @@ struct kiosk {
 	struct menu_host menu;
 	pid_t menu_pid;
 	bool menu_seen;
+	bool menu_leaving;
 	int menu_slot;
 	struct bird_pick *pick;
 	struct wl_event_source *menu_source, *menu_timer;
@@ -159,7 +161,7 @@ int main(void) {
 	heard(text, sizeof(text), "go\n");
 	assert(strstr(text, "game\t/storage/roms/psp/A Game.iso\nguide\n"));
 	assert(strstr(text, "paused\t"));
-	assert(strstr(text, "row\tsave\tSAVE STATE\t2\tk<\tTHIS PLACE IS FREE\n"));
+	assert(strstr(text, "row\tsave\tSAVE STATE\t2\tk<\tTHIS SLOT IS EMPTY\n"));
 	assert(strstr(text, "row\tload\tLOAD STATE\t2\tk<x\tNOTHING SAVED HERE\n"));
 	game_menu_hear(k.menu.socket, 1, &k);
 	assert(k.menu_seen && part_seen[0] == 140 && part_seen[3] == 400);

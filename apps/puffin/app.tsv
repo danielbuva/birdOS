@@ -3,7 +3,7 @@ id	puffin
 number	1
 version	0.1
 name	puffin
-about	The menu as little things on a floor of tiles
+about	3D objects on a tiled floor
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

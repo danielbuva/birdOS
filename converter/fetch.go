@@ -49,6 +49,8 @@ type Offer struct {
 	menu struct {
 		Roots, Rows  []menuRow
 		Tiles, Fixed []string
+		Homes        []string
+		Controllers  []controller
 	}
 	presets    []preset
 	everywhere []string // on every card, so a link that names one says nothing
@@ -127,10 +129,12 @@ func offered() (*Offer, error) {
 			Status string `json:"status"`
 		} `json:"options"`
 		Menu struct {
-			Roots []menuRow `json:"roots"`
-			Rows  []menuRow `json:"rows"`
-			Tiles []string  `json:"tiles"`
-			Fixed []string  `json:"fixed"`
+			Roots       []menuRow    `json:"roots"`
+			Rows        []menuRow    `json:"rows"`
+			Tiles       []string     `json:"tiles"`
+			Fixed       []string     `json:"fixed"`
+			Homes       []string     `json:"homes"`
+			Controllers []controller `json:"controllers"`
 		} `json:"menu"`
 	}
 	if err := json.Unmarshal(b, &c); err != nil {
@@ -139,6 +143,12 @@ func offered() (*Offer, error) {
 	o := &c.Offer
 	o.presets = c.Presets
 	o.menu.Roots, o.menu.Rows, o.menu.Tiles, o.menu.Fixed = c.Menu.Roots, c.Menu.Rows, c.Menu.Tiles, c.Menu.Fixed
+	o.menu.Homes, o.menu.Controllers = c.Menu.Homes, c.Menu.Controllers
+	for _, x := range c.Menu.Controllers {
+		if len(x.Styles) == 0 {
+			return nil, errChangedPage
+		}
+	}
 	for _, x := range c.Options {
 		if x.Status == "supported" || x.Status == "untested" {
 			o.everywhere = append(o.everywhere, x.ID)
@@ -148,6 +158,11 @@ func offered() (*Offer, error) {
 		o.everywhere = append(o.everywhere, x.ID)
 	}
 	return o, nil
+}
+
+type controller struct { // the first style is its usual one
+	ID     string   `json:"id"`
+	Styles []string `json:"styles"`
 }
 
 type spot struct { // of one pack in the image
@@ -167,6 +182,9 @@ type cardPlan struct {
 	Language  [2]int64
 	List      [2]int64
 	Look      [2]int64
+	Home      [2]int64
+	Buttons   [2]int64
+	Letters   [2]int64
 	Packs     map[string]spot
 	Apps      map[string]spot
 	Languages map[string]spot
@@ -303,7 +321,8 @@ func getImage(o *Offer, b *Build, folder string, progress Progress) (string, err
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256(fmt.Appendf(raw, "%q %q %q %q %q", chosen, texts[&p.Choices], texts[&p.Tiles], texts[&p.Language], texts[&p.Look]))
+	sum := sha256.Sum256(fmt.Appendf(raw, "%q %q %q %q %q %q %q %q", chosen, texts[&p.Choices], texts[&p.Tiles], texts[&p.Language], texts[&p.Look],
+		texts[&p.Home], texts[&p.Buttons], texts[&p.Letters]))
 	name := filepath.Join(folder, fmt.Sprintf("birdOS-%s-%x.img.gz", safeName(o.Version), sum[:4]))
 	if _, err := os.Stat(name); err == nil {
 		return name, nil

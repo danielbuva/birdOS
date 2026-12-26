@@ -508,7 +508,7 @@ static __attribute__((noinline)) void scale_behind(u32 *out, u32 y) {
 
 /* The two strips of the footer that are redrawn under changing text. */
 static u64 *footer_strip(int y) {
-    if ((y >= MENU_STATUS_Y && y < MENU_STATUS_Y + MENU_STATUS_H) ||
+    if ((y >= MENU_FOOTER_Y && y < MENU_NOTE2_TOP + MENU_STATUS_H) ||
         (y >= MENU_HELP_Y && y < MENU_HELP_Y + MENU_STATUS_H))
         return footer_background + (u32)(y - MENU_FOOTER_Y) * (MENU_TOP_BAR_WIDTH / 2U);
     return 0;
@@ -552,6 +552,7 @@ static __attribute__((noinline, minsize)) void show_wallpaper(int what) {
     load_launcher_palette(&palette);
     move_wallpaper(what);
     footer_background_captured = 1;
+    note_above = 1U; /* both bands of a note are put back, long note or not */
     redraw_pending_status_region(&palette);
     redraw_help_region(&palette);
 }

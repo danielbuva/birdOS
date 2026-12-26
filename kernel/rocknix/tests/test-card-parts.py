@@ -46,6 +46,7 @@ APPS = "Bird/apps"
 LANGUAGES = "Bird/languages"
 LANGUAGE = "Bird/state/language"
 LOOK = "Bird/state/start-look"
+WORDS = {"home-style": "systems", "button-layout": "playstation", "button-style": "no-letters"}
 NODE = r"""
 const {readFile, writeFile} = require('node:fs/promises');
 const [dir, out, chosen, text, tiles, apps, lang] = process.argv.slice(2);
@@ -55,6 +56,8 @@ const [dir, out, chosen, text, tiles, apps, lang] = process.argv.slice(2);
   let last = 0, sum = 0;
   const texts = {choices: text, tiles}, ids = apps ? apps.split(',') : [];
   const codes = lang ? lang.split(',') : [];
+  if (tiles.startsWith('quit games')) Object.assign(texts, {home: 'systems', buttons: 'playstation', letters: 'no-letters'});
+  else Object.assign(texts, {home: '', buttons: '', letters: ''});
   if (plan.languages) texts.language = codes.length === 1 ? codes[0] : '';
   if (plan.apps) texts.list = birdCompose.apps(plan, ids);
   if (plan.look) texts.look = ids.includes('clock') ? 'clock' : '';
@@ -124,6 +127,8 @@ with tempfile.TemporaryDirectory(prefix="bird-card-parts.") as name:
     (data/CHOICES).write_bytes(b" "*4095 + b"\n")
     (data/TILES).parent.mkdir(parents=True, exist_ok=True)
     (data/TILES).write_bytes(b" "*127 + b"\n")
+    for name in WORDS:
+        (data/f"Bird/state/{name}").write_bytes(b" "*15 + b"\n")
     (data/LOOK).write_bytes(b" "*31 + b"\n")
     # Two apps, signed with a throwaway key.
     spec = importlib.util.spec_from_file_location("app", ROOT/"tools/apps/app.py")
@@ -251,6 +256,8 @@ int main(void) {{
         want[CHOICES] = hashlib.sha256(text.encode().ljust(4095) + b"\n").hexdigest()
         want[TILES] = hashlib.sha256(tiles.encode().ljust(127) + b"\n").hexdigest()
         want[LOOK] = hashlib.sha256((b"clock" if "clock" in apps else b"").ljust(31) + b"\n").hexdigest()
+        for name, word in WORDS.items():
+            want[f"Bird/state/{name}"] = hashlib.sha256((word if "games" in chosen else "").encode().ljust(15) + b"\n").hexdigest()
         want[LANGUAGE] = hashlib.sha256(lang.encode().ljust(15) + b"\n").hexdigest()
         assert files(image) == want, chosen
         assert prefix_digest(image, start) == fixed, "choice changed the raw prefix or the BIRD boot volume"

@@ -1,0 +1,38 @@
+panfrost: remove incorrect usage of MALI_PIXEL_KILL_STRONG_EARLY
+
+Backport of upstream 79517d8a65f (2025-01-23). A draw without a fragment
+program and the reload of colors both skip ATEST, so FORCE_EARLY is
+required. STRONG_EARLY may update depth and stencil before earlier draws of
+the same pixel have.
+---
+--- a/src/gallium/drivers/panfrost/pan_cmdstream.c
++++ b/src/gallium/drivers/panfrost/pan_cmdstream.c
+@@ -421,7 +421,7 @@
+       cfg.properties.shader_modifies_coverage = true;
+       cfg.properties.allow_forward_pixel_to_kill = true;
+       cfg.properties.allow_forward_pixel_to_be_killed = true;
+-      cfg.properties.zs_update_operation = MALI_PIXEL_KILL_STRONG_EARLY;
++      cfg.properties.zs_update_operation = MALI_PIXEL_KILL_FORCE_EARLY;
+ 
+       /* Alpha isn't written so these are vacuous */
+       cfg.multisample_misc.overdraw_alpha0 = true;
+--- a/src/panfrost/lib/pan_blitter.c
++++ b/src/panfrost/lib/pan_blitter.c
+@@ -251,7 +251,7 @@
+          cfg.properties.pixel_kill_operation = MALI_PIXEL_KILL_FORCE_LATE;
+       } else {
+          /* Skipping ATEST requires forcing Z/S */
+-         cfg.properties.zs_update_operation = MALI_PIXEL_KILL_STRONG_EARLY;
++         cfg.properties.zs_update_operation = MALI_PIXEL_KILL_FORCE_EARLY;
+          cfg.properties.pixel_kill_operation = MALI_PIXEL_KILL_FORCE_EARLY;
+       }
+ 
+@@ -1194,7 +1194,7 @@
+          cfg.blend_count = 0;
+       } else {
+          /* Skipping ATEST requires forcing Z/S */
+-         cfg.zs_update_operation = MALI_PIXEL_KILL_STRONG_EARLY;
++         cfg.zs_update_operation = MALI_PIXEL_KILL_FORCE_EARLY;
+          cfg.pixel_kill_operation = MALI_PIXEL_KILL_FORCE_EARLY;
+ 
+          cfg.blend = blend.gpu;

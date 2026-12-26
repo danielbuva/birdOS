@@ -11,6 +11,7 @@ Saves have [their own model](../save-model/README.md), players' folders too.
 [relay.blood](relay.blood): two games over the Bluetooth relay, which may hang up and connect again while messages are on the way.
 [join.blood](join.blood): joining over Bluetooth until the games meet, with a lost link, a lid, leaving, and another pair nearby.
 [linked.blood](linked.blood): what a linked game starts from, and what is left after it, a power cut or a supervisor that died.
+[behind.blood](behind.blood): [the menu back at once](#the-menu-back-while-the-game-closes) while the game still closes, with one action that waits. A design, in no build.
 
 ## Result, 2026-12-24 (host, on no handheld)
 
@@ -49,6 +50,27 @@ emulated adapters. No handheld has tried them:
 | B while Bluetooth was coming on killed the relay before it could hide the radio, so others went on finding it (by reading) | Rare |
 
 Run it like the [others](../power-model/README.md#run-it). A second on four cores.
+
+## The menu back while the game closes
+
+**A design on paper, 2026-12-26: the model came before the code.** The next game can be left while an earlier one still saves, the
+lid can close, the battery can run out, the card can refuse a save and the supervisor can start again, all at any moment. With these
+rules nothing is lost and nothing waits for ever (32,444 states). Each one left out is found:
+
+| Rule | Without it |
+| --- | --- |
+| The same game waits until its save is on the card, not only until its programs are gone | It starts from the save before |
+| Another game waits while the closing one has the memory, the graphics chip or the panel | Two at once |
+| Off, sleep, update, another player and deleting look at **every** game that was left | Leave game 1, play game 2 and leave it, delete game 1: its save was still on the way |
+| Before the last limit, force only for a game that neither writes nor uses the processor | A game that still computes its save is killed. "It doesn't write" is not enough |
+| After the last limit, force whatever it does | A port that writes its log for ever keeps the handheld on |
+| A refused save drops what waits, and its message comes first | The message is never seen |
+| But a power off by an empty battery or after 15 minutes asleep goes on, after what is in memory was copied to the card | It stays on in the bag until the battery is empty |
+| A closed lid freezes neither the closing game nor its writer | What waits, waits for ever |
+| A supervisor that starts again looks for games that still close and for their saves | It switches off or starts the same game over them |
+| The game that was left has no buttons before the menu shows, and a port that drives the panel itself keeps the menu waiting | It hears the menu's presses, or both draw |
+
+Assumed: a game that works ends before the last limit, the owner alone starts what waits, and at most two games are left at once.
 
 ## Assumed or left out
 

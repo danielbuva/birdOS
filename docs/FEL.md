@@ -31,7 +31,7 @@ SPL over FEL's 207,360-byte limit, a DT name with no matching FIT
 configuration, compressed images, an entry point that would skip BL31, or a
 U-Boot proper whose size is not a multiple of 8. sunxi-fel puts the control
 DTB directly after proper, while SPL rounds that address up to 8 bytes, and
-BL31 finds its PMIC node in that DTB (see the boot contract on power-off). It
+BL31 finds its PMIC node in that DTB (see [the boot contract](BOOT_CONTRACT.md) on power-off). It
 also prints the proper payload's SHA-256, the same bytes that
 [fit-payload.py](../kernel/uboot-fast/jump/fit-payload.py) gives birdjump.
 

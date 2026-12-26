@@ -383,10 +383,17 @@ static void vt_path(void) {
     x += 104;
     for (u32 at = 0U; at < length && x < VT_W - 48;) {
         char name[48];
-        u32 n = 0U;
+        u32 n = 0U, start = at;
         while (at < length && !(path[at] == ' ' && path[at + 1] == '/' && path[at + 2] == ' ')) {
             if (n + 1U < sizeof(name)) name[n++] = path[at];
             at++;
+        }
+        if (at - start > n) {
+            n -= 2U;
+            if (menu_glyphs && (u8)name[n - 1U] > menu_glyphs[0] &&
+                (u8)name[n - 1U] < 0x20U) n--;
+            name[n++] = '.';
+            name[n++] = '.';
         }
         int last = at >= length;
         at += 3U;
@@ -403,8 +410,9 @@ static void vt_path(void) {
 /* ---- the buttons along the bottom ---- */
 
 static int vt_hint(int x, const char *button, const char *word) {
-    vt_frame_rect(x, 448, 22, 24, 1, VT_CYAN);
-    vt_text_middle(x, 22, 453, button, VT_CYAN, 0);
+    vt_frame_rect(x, 448, 22, 24, 1, bird_key_fill(button, VT_CYAN));
+    vt_text_middle(x, 22, 453, bird_key_mark(button), bird_key_fill(button, VT_CYAN), 0);
+    bird_key_over(button, x + 11, 460, 20, bird_key_fill(button, VT_CYAN), vt_fill);
     return vt_text(x + 30, 453, word, 2, VT_SOFT, 180, 0) + 24;
 }
 
@@ -753,22 +761,29 @@ static void vt_clock_tile(struct vt_rect at) {
     length = append_number(date, length, year);
     date[length] = 0;
     if (at.h < 70) {
-        (void)vt_text(at.x + 14, at.y + (at.h - 21) / 2, time, 3, VT_TEXT, 110, -1);
+        if (bar_clock()) (void)vt_text(at.x + 14, at.y + (at.h - 21) / 2, time, 3, VT_TEXT, 110, -1);
         vt_text_right(at.x + at.w - 14, at.y + (at.h - 14) / 2, date, VT_SOFT, at.w - 140);
         return;
     }
     int scale = vt_width(time, 4) <= at.w - 24 ? 4 : 3;
     int top = at.y + (at.h - 7 * scale - 26) / 2;
-    (void)vt_text(at.x + (at.w - vt_width(time, scale)) / 2, top, time, scale, VT_TEXT,
-                  at.w - 8, -1);
+    if (bar_clock())
+        (void)vt_text(at.x + (at.w - vt_width(time, scale)) / 2, top, time, scale, VT_TEXT,
+                      at.w - 8, -1);
     vt_text_middle(at.x + 4, at.w - 8, top + 7 * scale + 12, date, VT_SOFT, 0);
 }
 
+static void vt_mark_fill(int x, int y, int w, int h, u32 colour) { vt_fill(x, y, w, h, colour); }
+
 static void vt_power_tile(struct vt_rect at) {
     char text[8];
-    if (battery_percent < 0 || battery_percent > 100) return;
-    u32 length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
+    (void)draw_bar_marks(vt_mark_fill, at.x + at.w - 6, at.y + 4, VT_SOFT);
+    if (battery_percent < 0 || battery_percent > 100 || !bar_battery()) return;
+    u32 length = 0U;
+    if (bar_battery_percent()) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+    }
     text[length] = 0;
     u32 colour = charging_state == 1 ? VT_CYAN : battery_percent <= 15 ? VT_MAGENTA : VT_VIOLET;
     int full = (battery_percent + 5) / 10, step = (at.w - 26) / 10, top, bar_x = at.x + 14;
@@ -784,7 +799,7 @@ static void vt_power_tile(struct vt_rect at) {
                       at.w - 8, -1);
         top = text_top + 7 * scale + 12;
     }
-    for (int i = 0; i < 10; i++)
+    for (int i = 0; i < 10 && bar_battery_icon(); i++)
         vt_fill(bar_x + i * step, top, step - 3, 16, i < full ? colour : VT_DIM);
 }
 

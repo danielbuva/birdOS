@@ -1,6 +1,6 @@
 --- a/drivers/gpu/drm/panel/panel-mipi.c
 +++ b/drivers/gpu/drm/panel/panel-mipi.c
-@@ -185,8 +185,54 @@
+@@ -185,8 +185,67 @@
  	u8 recvbuf[1024];
  	size_t recvlen;
  	int display_id;
@@ -41,21 +41,34 @@
 +}
 +
 +/*
-+ * birdOS, trials only: the wait after the wake and the wait after the picture
-+ * is switched on, in ms, on the kernel command line (panel_mipi.wake_ms=,
-+ * panel_mipi.light_ms=). Below zero, the default, keeps the driver's values.
-+ * What a shorter wait looks like needs eyes; the status line cannot show a
-+ * flash.
++ * birdOS, trials only, in ms: the length of the reset, the wait after it, the
++ * wait after the wake and the wait after the picture is switched on. On the
++ * kernel command line (panel_mipi.light_ms=) they count from the start. In
++ * /sys/module/panel_mipi/parameters root sets them for the next time the
++ * screen comes on, until power off. Below zero, the default, keeps the
++ * driver's values. What a shorter wait looks like needs eyes; the status line
++ * cannot show a flash.
 + */
++static int reset_ms = -1;
++module_param(reset_ms, int, 0644);
++static int init_ms = -1;
++module_param(init_ms, int, 0644);
 +static int wake_ms = -1;
-+module_param(wake_ms, int, 0444);
++module_param(wake_ms, int, 0644);
 +static int light_ms = -1;
-+module_param(light_ms, int, 0444);
++module_param(light_ms, int, 0644);
++
++static unsigned int trial_ms(const int *trial, unsigned int ms)
++{
++	int set = READ_ONCE(*trial);
++
++	return set < 0 ? ms : set;
++}
 +
  static inline struct panel_mipi *to_panel_mipi(struct drm_panel *panel)
  {
  	return container_of(panel, struct panel_mipi, panel);
-@@ -425,6 +471,13 @@
+@@ -425,6 +484,13 @@
  	mipi->init_delay = be16_to_cpu(firmware->config->init_delay);
  	mipi->sleep_delay = be16_to_cpu(firmware->config->sleep_delay);
  	mipi->backlight_delay = be16_to_cpu(firmware->config->backlight_delay);
@@ -69,7 +82,7 @@
  
  	mipi->bus_flags = be32_to_cpu(firmware->config->bus_flags);
  
-@@ -532,9 +585,15 @@
+@@ -532,9 +598,15 @@
  	if (err)
  		return err;
  
@@ -82,11 +95,11 @@
  	if (panel->backlight) {
  		/* Wait for the picture to be ready before enabling backlight */
 -		msleep(mipi->backlight_delay);
-+		msleep(light_ms < 0 ? mipi->backlight_delay : light_ms);
++		msleep(trial_ms(&light_ms, mipi->backlight_delay));
  	}
  
  	return 0;
-@@ -552,9 +611,9 @@
+@@ -552,9 +624,9 @@
  	return err;
  }
  
@@ -98,7 +111,21 @@
  	int err;
  
  	err = regulator_bulk_enable(ARRAY_SIZE(mipi->supplies), mipi->supplies);
-@@ -581,16 +640,72 @@
+@@ -565,11 +637,11 @@
+ 		/* Reset the chip */
+ 		if (mipi->reset) {
+ 			gpiod_set_value_cansleep(mipi->reset, 1);
+-			msleep(mipi->reset_delay);
++			msleep(trial_ms(&reset_ms, mipi->reset_delay));
+ 			gpiod_set_value_cansleep(mipi->reset, 0);
+ 		}
+ 
+-		msleep(mipi->init_delay);
++		msleep(trial_ms(&init_ms, mipi->init_delay));
+ 
+ 		/* Write the init-sequence */
+ 		err = panel_mipi_write_commands(mipi, mipi->commands.data,
+@@ -581,16 +653,72 @@
  		err = panel_mipi_write(mipi, MIPI_DCS_EXIT_SLEEP_MODE);
  		if (err)
  			break;
@@ -140,13 +167,13 @@
 +		err_test = panel_mipi_read(mipi, MIPI_DCS_GET_DIAGNOSTIC_RESULT, &test, 1);
 +	});
 +	dev_info(mipi->panel.dev,
-+		 "woke %lld ms%s, picture on %lld ms, waits %d and %d ms, power mode %02x (%d), self-test %02x (%d)\n",
++		 "woke %lld ms%s, picture on %lld ms, waits %u and %u ms, power mode %02x (%d), self-test %02x (%d)\n",
 +		 ktime_to_ms(mipi->woke),
 +		 ktime_to_ms(mipi->woke) < 0 ? " in the loader" :
 +		 early_wake ? " at probe" : "",
 +		 ktime_to_ms(mipi->lit),
-+		 wake_ms < 0 ? (int)mipi->sleep_delay : wake_ms,
-+		 light_ms < 0 ? (int)mipi->backlight_delay : light_ms,
++		 trial_ms(&wake_ms, mipi->sleep_delay),
++		 trial_ms(&light_ms, mipi->backlight_delay),
 +		 mode, err_mode, test, err_test);
 +}
 +
@@ -166,7 +193,7 @@
  		return err;
  	}
  
-+	wait = wake_ms < 0 ? mipi->sleep_delay : wake_ms;
++	wait = trial_ms(&wake_ms, mipi->sleep_delay);
 +	since = ktime_ms_delta(ktime_get(), mipi->woke);
 +	if (since < wait)
 +		msleep(wait - since);
@@ -174,7 +201,7 @@
  	return 0;
  }
  
-@@ -885,6 +1000,14 @@
+@@ -885,6 +1013,14 @@
  
  	panel_mipi_debugfs_remove(mipi);
  
@@ -189,7 +216,7 @@
  	drm_panel_remove(&mipi->panel);
  
  	if (mipi->panel.enabled)
-@@ -954,6 +1077,7 @@
+@@ -954,6 +1090,7 @@
  static int panel_mipi_probe(struct device *dev, int connector_type)
  {
  	struct panel_mipi *mipi;
@@ -197,7 +224,7 @@
  	int err;
  
  	mipi = devm_kzalloc(dev, sizeof(*mipi), GFP_KERNEL);
-@@ -961,6 +1085,8 @@
+@@ -961,6 +1098,8 @@
  		return -ENOMEM;
  
  	mutex_init(&mipi->lock);
@@ -206,7 +233,7 @@
  
  	mipi->display_id = -1;
  
-@@ -976,7 +1102,9 @@
+@@ -976,7 +1115,9 @@
  	}
  
  	/* GPIO for /RESET */
@@ -217,7 +244,7 @@
  	if (IS_ERR(mipi->reset))
  		return dev_err_probe(dev, PTR_ERR(mipi->reset),
  				     "%pOF: Failed to get GPIO for RESET\n",
-@@ -1089,6 +1217,7 @@
+@@ -1089,6 +1230,7 @@
  {
  	struct panel_mipi *mipi;
  	struct gpio_desc *dc;
@@ -225,7 +252,7 @@
  	int err;
  
  	err = panel_mipi_probe(&spi->dev, DRM_MODE_CONNECTOR_DPI);
-@@ -1108,6 +1237,17 @@
+@@ -1108,6 +1250,17 @@
  	if (err)
  		return dev_err_probe(&spi->dev, err, "Failed to init SPI\n");
  

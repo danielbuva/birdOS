@@ -25,7 +25,7 @@ ROCKNIX's July copy was a snapshot, not a promise. Three different things happen
 
 | # | Fix | Fault in birdOS | Cost and risk | Check |
 | --- | --- | --- | --- | --- |
-| 1 | **PPSSPP without GPU waits**, found by nuubOS in `libretro-ppsspp` [0001 to 0003](https://github.com/baf93/nuubOS/tree/7be237d/package/libretro/libretro-ppsspp) (PPSSPP's own licence) | Present in 1.20.2: draws without an index range, CPU copies allowed on Mali, push buffers that wait | Taken with [PPSSPP 2.0.2](GAMING_STACK.md#wipeout-on-psp), which holds the first. It reaches full speed without the other two. In source, in no build | B27 |
+| 1 | **PPSSPP without GPU waits**, found by nuubOS in `libretro-ppsspp` [0001 to 0003](https://github.com/baf93/nuubOS/tree/7be237d/package/libretro/libretro-ppsspp) (PPSSPP's own license) | Present in 1.20.2: draws without an index range, CPU copies allowed on Mali, push buffers that wait | Taken with [PPSSPP 2.0.2](EMULATORS.md#wipeout-on-psp), which holds the first. It reaches full speed without the other two. In source, in no build | B27 |
 | 2 | **Card slow after one read error**, Linux [`dac0fab3a9`](https://github.com/torvalds/linux/commit/dac0fab3a9) | Present: `queue.c` clears only the retry count, so that request slot reads 512 bytes at a time until restart | One line, applies cleanly, no cost | B28 |
 | 3 | **Wi-Fi interrupt storm that locks the system**, [`a468dc9416`](https://github.com/torvalds/linux/commit/a468dc9416), seen on the RTL8821CS, our chip | Present: `rtw_sdio_handle_interrupt` never acknowledges the receive bit | Only with Wi-Fi on. Does not apply as is: needs [`07eb79021c`](https://github.com/torvalds/linux/commit/07eb79021c) first, and [`2fc87b00da`](https://github.com/torvalds/linux/commit/2fc87b00da) belongs with it. All three need fitting by hand | B29 |
 | 4 | **Wi-Fi power saving off while Wi-Fi is on** (ROCKNIX did this) | The kernel turns saving on by default. nuubOS measured 6 KB/s uploads and 380 ms round trips from it on this chip | Some battery, only while Wi-Fi is on. Not ROCKNIX's extra process: use iwd's own `PowerSaveDisable` driver quirk if our iwd 3.0 takes it, which is unchecked. nuubOS's [0108](https://github.com/baf93/nuubOS/blob/7be237d/patches/linux/h700/0108-wifi-rtw88-leave-lps-on-light-traffic-with-hysteresis.patch) is the fallback | B29 |
@@ -57,6 +57,15 @@ the single fixes first.
   does nothing here, because it still unmaps when the kernel supports `madvise`, as ours does.
 - **Mesa tiles uploaded pictures without a copy** (ours, off): [MESA_UPLOAD](MESA_UPLOAD.md). Mesa's own
   main branch had nothing for it on 2026-12-25.
+- **Mesa remembers a wrong index range** (repair ours, off): after a part of a buffer of 16 or 32 bit indices was
+  replaced, 24.0.9 could go on with the old lowest and highest index. The same after the graphics chip wrote the indices
+  itself, also in 26.3.3. In `mesa_counted` with wider loads for the
+  look through the indices, [MESA_COUNTED](MESA_COUNTED.md#what-the-switch-does), item 5. Found while reading the
+  malisx2 driver (MIT, ARMSX2), 2026-12-26.
+- **Nine faults of our Mesa** (four repaired later upstream, one after upstream, four ours; off): [MESA_REPAIRS](MESA_REPAIRS.md).
+- **A varying load on the G31 that overwrites its own sample index** (malisx2, MIT): left out for OpenGL ES. It
+  touches only shaders that ask for one sample's value, which none of our programs does, and it changes the function that
+  hands out registers, so its counts would be lost. Take it with the next counts. The Vulkan driver has its own repair.
 - **Mesa checksums only on shown pictures**, nuubOS Mesa 0009. In God of War the GPU
   was busy 63% before and 47 to 56% after. No change in lighter games.
 - **Saturn texture uploads and dynarec**, nuubOS `libretro-yabasanshiro`
@@ -94,23 +103,31 @@ One core at a time.
 
 | Core | What we would gain |
 | --- | --- |
-| PCSX-ReARMed | Already proposed as B13 at `e18c574` |
-| Snes9x | A memory overrun in interlaced Mode 7, MSU-1 sound, faster tiles, and DSP-4 kept in bounds (after ROCKNIX's version) |
-| PicoDrive | State loading, 32X drawing in step, a crash in video transfers |
-| Beetle PCE Fast | Faster tile cache and memory fixes |
+| PCSX-ReARMed | At `e18c574` 6 to 8% less time for a picture in two games on a handheld, positions and memory cards open both ways. Longer runs and fifteen games come before it goes in |
+| Snes9x | Nothing as a whole: since August it is another program, with the chips and the tiles of Snes9x 2010. The overrun in interlaced Mode 7 came with that and isn't in ours. Three repairs of the chips are ready to be taken alone (commit 300c20cbb). Our own repairs of its processor (commit 31db915a6) pass all 1,610 cases of gilyon's free test program, before it stopped at case 39 |
+| PicoDrive | The 32X's processors, picture and interrupts in step in many more places, a crash in video transfers, FM voices after a load. Fitted at `dbdec26` (commit aabc98c28): 1.1% more work for a 32X test program, none for the Mega Drive, positions open both ways. A 32X game on a handheld comes first |
+| Beetle PCE Fast | Nothing as a whole: rewritten in C it needs 15% more work for a picture. Lists of discs and two memory repairs are ready to be taken alone (commit 300c20cbb) |
 | Gambatte | Faster palettes. Its many December state changes are after ROCKNIX's version and overlap [ours](../tools/system/gambatte-state.patch): compare first |
-| Genesis Plus GX | Mega CD timing and checks on damaged states |
+| Genesis Plus GX | Mega CD timing and checks on damaged states. Fitted at `5d0164b` (commit 0f27e30b0): the same work and pictures, positions open both ways. A Mega Drive and a Mega CD game on a handheld come first |
 | Stella | Version 8, due in December: about 10% less work for picture and sound, a game that jams the CPU no longer hangs the core, SaveKey and AtariVox saves, Star Raiders' keypad. Its states are new, so ours need a new number and [our sound block](../tools/system/stella-state.patch) a new version. Keep [our start](../tools/system/stella-start.patch): version 8 still plays all 61 pictures |
-| Beetle VB | Load leak, faster drawing and memory access (December, after ROCKNIX's version) |
-| Nestopia | Sound accuracy and state fixes |
-| NeoCD | Sound driver fixes and fewer environment look-ups |
-| WonderSwan, Atari 5200, Fuse, DOSBox Pure, Gearsystem, Gearcoleco | Save, state and memory fixes |
-| MAME 2003-Plus | CPS state fixes and an SH-2 fault on ARM. Not the head: 22 December is a run of undone experiments |
+| FBNeo | Nothing as a whole: 2,063 changes since May rename sets of files and add boards far too heavy for this chip. Taken alone (commit 3ec3b1d6d): the SH-3 and the drawing of Cave's later shooters, 54 to 77% less work for a picture, shared between cores, and no more hang at their start or end; the SH-2 of November (Street Fighter III, Psikyo, Kaneko), 11 to 19% less; the Z80 without the Spectrum's bookkeeping, 11% less on a Pac-Man board; two of the Neo Geo's FM voices back on their side after a load. The same pictures, positions open both ways. Our memory transfer and form of a saved state stay: the new transfer took 80% more work in a program that moves much. One game each of Cave's, CPS-3, Psikyo, CPS-2 and Neo Geo on a handheld comes first |
+| Beetle VB | Fitted at `3d8052c` (commit c1dd8fd7a): 18% less work for a picture in a test program that waits asleep, 48% in one that asks over and over whether the picture is drawn, as many games do. The same pictures and sound, positions open both ways, and 1 MB less lost with each game started. A Virtual Boy game on a handheld comes first |
+| Nestopia | Nothing: at `d071ee0` the same pictures need 37% more work, and twice as much with its new defaults, which switch a television filter on |
+| NeoCD | Fitted at `b1e04c7` (commit 6b31111d7): a third less work for still pictures, a start without the console's BIOS, tracks in MP3, and the darkest bit of a color, which the console has. With our lists for a line games that move sprites while the picture is drawn need 7% less work instead of three times as much, and positions saved so far open. A Neo Geo CD game on a handheld comes first, with and without a BIOS |
+| WonderSwan | Rewritten on December 25 (63 changes in a day: processor, picture, sound, clock, cartridge memory). Look again when others have played with it |
+| Atari 5200, Fuse, DOSBox Pure, Gearsystem, Gearcoleco | Save, state and memory fixes |
+| MAME 2003-Plus | CPS state fixes and an SH-2 fault on ARM. Not the head: December 22 is a run of undone experiments |
 
-The others have no gain worth a change. mGBA is newer here than in ROCKNIX.
+The others have no gain worth a change. mGBA is newer here than in ROCKNIX. Two repairs of how it stores several
+registers at once (commit 31db915a6) pass all of jsmolka's free tests of the processor, before ARM stopped at 522 and
+Thumb at 230. A game that does nothing else needs 1.2% more work for a picture. They wait for a game on a handheld.
 
 ## Leave
 
+- **Panfrost in Linux gathers a job's dependencies after arming it**, though from then on nothing may fail (`panfrost_job_push`,
+  the same in Linux's development branch on 2026-12-26; read by Codex). It takes a refused allocation of a few bytes, and then our kernel's
+  `drm_sched_job_cleanup` frees the armed job, whose signal nobody has been told of. The program gets the same error either way.
+  Nothing to gain.
 - **RetroArch's head.** Thousands of changes since our pin and dozens a day this
   week. Take single fixes when a fault here names one.
 - **A whole newer Mesa.** [Decided](MESA.md).
@@ -158,9 +175,9 @@ birdOS pins are in [cores.lock](../tools/system/cores.lock) and the `.sources` f
 | Project | Read to |
 | --- | --- |
 | ROCKNIX | `3e4ee585` to `20082445` |
-| Linux | `204d9a62`, 22 December, titles for the drivers we use since 7.0 |
+| Linux | `204d9a62`, December 22, titles for the drivers we use since 7.0 |
 | Mesa, PipeWire, Flycast, PPSSPP | `e5ffd07c`, `3181412`, `6c97987`, `facf1f4` |
-| nuubOS | `7be237d`, patches and developer notes. Patches carry the patched project's licence |
+| nuubOS | `7be237d`, patches and developer notes. Patches carry the patched project's license |
 | Batocera, LibreELEC, Armbian | `f858249`, `d6cd2fb`, `ae98f5d`, change lists for this chip |
 | Knulli, muOS, JELOS | Change lists |
 | RetroArch, BlueZ, SDL2, U-Boot | Change lists. BlueZ `fc302ab`, RetroArch `ae76aa72` |

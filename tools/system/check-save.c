@@ -70,6 +70,16 @@ int main(void)
    expect(name, "visible");
    sync_error = 0;
    assert(bird_save_buffer(name, "good", 4, false));
+   /* The name changed, so what it replaced is still there to go back to. */
+   a = bird_save_begin(name, false);
+   assert(a && bird_save_chunk(a, "maybe", 5));
+   sync_error = 2;
+   assert(!bird_save_end(a, true, &undo));
+   sync_error = 0;
+   expect(name, "maybe");
+   assert(undo.length == 4 && pread(undo.fd, buf, sizeof(buf), 0) == 4 && !memcmp(buf, "good", 4));
+   assert(!close(undo.fd) && bird_save_buffer(name, "good", 4, false));
+   undo.fd = -1;
    a = bird_save_begin(name, true);
    assert(a && bird_save_chunk(a, "old", 3));
    expect(name, "good");

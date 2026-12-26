@@ -110,6 +110,7 @@ static struct bird_held_part *bird_held;
 static size_t bird_held_count;
 static struct bird_record *bird_undo_ram;
 static bool bird_flushed, bird_blocked, bird_keep_auto, bird_off;
+static bool bird_interval_copy;  /* the claim holds a state saved at an interval */
 static uint32_t bird_inside[2]; /* where the resumed state had each type */
 
 static void bird_held_clear(void)
@@ -176,7 +177,7 @@ static bool bird_ram_read(const char *path, void **data, size_t *size)
    *data = NULL;
    *size = 0;
    if (stat(path, &st))
-      return errno == ENOENT && lstat(path, &st) && errno == ENOENT;
+      return bird_absent(path);
    if (!S_ISREG(st.st_mode))
       return false;
    if (!st.st_size)
@@ -192,14 +193,13 @@ static bool bird_ram_read(const char *path, void **data, size_t *size)
 }
 
 /* Rare path. Nothing is ever deleted or replaced to make room. */
-static bool bird_set_aside(const char *path)
+static bool bird_put_aside(const char *path, char *name, size_t room)
 {
-   char name[PATH_MAX_LENGTH];
    struct stat st;
    unsigned i;
    for (i = 1; i < 1000; i++)
    {
-      if ((size_t)snprintf(name, sizeof(name), "%s.bird-%u", path, i) >= sizeof(name))
+      if ((size_t)snprintf(name, room, "%s.bird-%u", path, i) >= room)
          return false;
       if (!lstat(name, &st))
          continue;
@@ -207,11 +207,20 @@ static bool bird_set_aside(const char *path)
          return false;
       int dir = bird_save_parent(name);
       if (dir < 0 || !bird_save_sync(dir))
+      {
+         rename(name, path);
          return false;
+      }
       RARCH_WARN("[SRAM] Kept the previous file as \"%s\".\n", name);
       return true;
    }
    return false;
+}
+
+static bool bird_set_aside(const char *path)
+{
+   char name[PATH_MAX_LENGTH];
+   return bird_put_aside(path, name, sizeof(name));
 }
 
 /* A periodic writer may have renamed successfully but failed to sync
@@ -238,6 +247,7 @@ static bool bird_ram_confirm(const char *path)
 static bool bird_ram_write(const char *path, const void *data, size_t size,
       bool compress, char *old)
 {
+   char aside[PATH_MAX_LENGTH];
    void *disk = NULL;
    size_t length = 0;
    bool readable = bird_ram_read(path, &disk, &length);
@@ -249,12 +259,15 @@ static bool bird_ram_write(const char *path, const void *data, size_t size,
    free(disk);
    if (same)
       return bird_ram_confirm(path);
-   if (keep && !bird_set_aside(path))
+   if (keep && !bird_put_aside(path, aside, sizeof(aside)))
       return false;
    {
       struct bird_save *out = bird_save_begin(path, compress);
       enum bird_publication result = bird_save_publish(out,
             bird_save_chunk(out, data, size), NULL);
+      /* No room for the new one. The old one is the save again. */
+      if (keep && result == BIRD_UNCHANGED && bird_absent(path))
+         rename(aside, path);
       if (result == BIRD_VISIBLE)
          __atomic_store_n(&bird_ram_sync_uncertain, true, __ATOMIC_RELAXED);
       return result == BIRD_COMMITTED;
@@ -835,16 +848,23 @@ bool bird_record_commit(const char *path, const void *state, size_t size,
    }
    /* An older state that the card would not take still waits in RAM. A kill
     * between publishing this one and marking that one would let it win, so
-    * this one waits there too, newer, until both are done. */
-   if (record->closing && *bird_pending && bird_state_held(path))
+    * this one waits there too, newer, until both are done. One saved at an
+    * interval makes room for the next. A closing one never does. */
+   if (*bird_pending && bird_state_held(path))
    {
+      bool there;
       snprintf(copy, sizeof(copy), "%s/0.path", bird_pending);
-      if (!access(copy, F_OK))
+      there = !access(copy, F_OK);
+      if (there && !bird_interval_copy)
          *copy = 0;
-      else if (!bird_rescue_write(0, path, state, size,
+      else if (bird_rescue_write(0, path, state, size,
                record->block, record->length, compress))
+         bird_interval_copy = !record->closing;
+      else
       {
-         unlink(copy);
+         /* The one before it in this session is still whole. */
+         if (!there)
+            unlink(copy);
          *copy = 0;
       }
    }
@@ -853,12 +873,12 @@ bool bird_record_commit(const char *path, const void *state, size_t size,
          bird_save_chunk(save, record->block, record->length);
    if (bird_save_end(save, ok, NULL))
    {
-      bird_claim_supersede(path, NULL, *copy ? bird_pending : NULL);
-      if (*copy)
+      if (bird_claim_supersede(path, NULL, *copy ? bird_pending : NULL) && *copy)
       {
          unlink(copy);
          snprintf(copy, sizeof(copy), "%s/0.data", bird_pending);
          unlink(copy);
+         bird_interval_copy = false;
       }
       return true;
    }
@@ -1379,6 +1399,7 @@ static void bird_pair_reset(void)
    bird_undo_ram = NULL;
    memset(bird_inside, 0, sizeof(bird_inside));
    bird_flushed = bird_blocked = bird_keep_auto = bird_off = false;
+   bird_interval_copy = false;   /* one left by the last game has to stay */
 }
 
 bool bird_ram_blocked(void)

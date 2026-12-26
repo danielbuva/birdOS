@@ -342,10 +342,10 @@ static u32 lk_node_scene(u32 node) {
         {"menu-play-ports", LS_GAME2}, {"menu-play-together", LS_SONG},
         {"menu-play", LS_PLAY}, {"menu-listen", LS_LISTEN}, {"menu-read", LS_READ},
         {"menu-watch", LS_WATCH}, {"menu-create", LS_CREATE}, {"menu-tools", LS_TOOLS},
-        {"menu-recent", LS_RECENT}, {"menu-manage-system-information", LS_INFO},
-        {"menu-manage-content", LS_FOLDER}, {"menu-manage-storage", LS_FOLDER},
+        {"menu-recent", LS_RECENT}, {"menu-manage-system-about", LS_INFO},
+        {"menu-manage-games", LS_FOLDER}, {"menu-manage-system-storage", LS_FOLDER},
         {"menu-manage-players", LS_SONG}, {"menu-manage-network", LS_GAME3},
-        {"menu-manage-hardware", LS_TOOLS}, {"menu-manage", LS_MANAGE},
+        {"menu-manage-controls", LS_TOOLS}, {"menu-manage", LS_MANAGE},
         {"menu-quit", LS_QUIT}, {"menu-favorites", LS_STAR}, {"menu-collections", LS_STAR},
     };
     const char *key = menu_node[node].key;
@@ -824,23 +824,34 @@ static void lk_heading(void) {
     }
 }
 
+BAR_PUT(lookout_mark_put, lk_band(x, y, 1, 1, colour, share * 210U >> 8))
+
 static void lk_status(void) {
     char text[8];
     u32 length, tone = charging_state == 1 ? 0x8ee08eU : 0xffffffU;
     int x = 696, y = 24;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    x -= lk_width(&lk_small, text);
-    (void)lk_text(&lk_small, x, y, text, 0xffffffU, 210U, 60);
-    x -= 36;
-    lk_band(x, y - 7, 26, 2, tone, 210U), lk_band(x, y + 5, 26, 2, tone, 210U);
-    lk_band(x, y - 7, 2, 14, tone, 210U), lk_band(x + 24, y - 7, 2, 14, tone, 210U);
-    lk_band(x + 26, y - 3, 3, 6, tone, 210U);
-    lk_band(x + 4, y - 3, battery_percent * 18 / 100, 6, tone, 210U);
+    if (battery_percent >= 0 && battery_percent <= 100) {
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            x -= lk_width(&lk_small, text);
+            (void)lk_text(&lk_small, x, y, text, 0xffffffU, 210U, 60);
+            x -= 7;
+        }
+        if (bar_battery_icon()) {
+            x -= 29;
+            lk_band(x, y - 7, 26, 2, tone, 210U), lk_band(x, y + 5, 26, 2, tone, 210U);
+            lk_band(x, y - 7, 2, 14, tone, 210U), lk_band(x + 24, y - 7, 2, 14, tone, 210U);
+            lk_band(x + 26, y - 3, 3, 6, tone, 210U);
+            lk_band(x + 4, y - 3, battery_percent * 18 / 100, 6, tone, 210U);
+            x -= 8;
+        }
+    }
+    (void)draw_bar_smooth(lookout_mark_put, x, y - 9, 0xffffffU, BAR_REGULAR);
 }
 
+static void lk_dot(int x, int y, int w, int h, u32 tone) { lk_band(x, y, w, h, tone, 256U); }
 static int lk_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = lk_case(word, title, sizeof(title), 1);
@@ -849,7 +860,8 @@ static int lk_hint(int x, const char *button, const char *word) {
     (void)lk_text(&lk_small, x, 456, name, 0xffffffU, 170U, width + 4);
     width = lk_width(&lk_small, button);
     x -= width + 6;
-    (void)lk_text(&lk_small, x, 456, button, LK_BRASS, 256U, width + 4);
+    (void)lk_text(&lk_small, x, 456, bird_key_mark(button), LK_BRASS, 256U, width + 4);
+    bird_key_over(button, x + width / 2, 456, 14, LK_BRASS, lk_dot);
     return x - 16;
 }
 

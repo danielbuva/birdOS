@@ -1,6 +1,6 @@
 # Players: several people, one handheld
 
-**Manage > Players** (menu action 27, `/usr/bin/bird-players`). Everyone has their own saves and
+**Settings > Profiles** (menu action 27, `/usr/bin/bird-players`). Everyone has their own saves and
 lists. A **guest** is for lending the handheld: a friend can play anything but ports, and none of
 your saves can change. The owner asked for it on 2026-12-24.
 
@@ -71,11 +71,12 @@ An ID is up to 16 of `a-z0-9`: a number, or `guest`. A C program reads its lists
    in a file `player` and holds nobody up. With nobody's folders in place nothing is written at all.
 2. **The choice is written last.** A power cut in between leaves the player from before.
 3. **Not in place means nothing starts.** A file nobody can read, a missing folder or a failed mount:
-   a game, a port and PortMaster only show WHO IS PLAYING?, and Manage > Players puts it right.
+   a game, a port and PortMaster only show WHO IS PLAYING?, and Settings > Profiles puts it right.
    It never falls back to the first player's saves. A save still in RAM isn't written either, as its path shows
    the first player's folder then: a power off keeps it in `Bird/unsaved`, marked `-`.
 4. **A supervisor that starts again** finds the ID or the `-` in `/run/bird/player` and does the folders again.
-   It waits up to 100 s for a save still being written. After that nothing starts, and the folders stay for the stuck writer.
+   It waits up to 100 s for a save still being written. After that, or when it can't ask whether one is, nothing starts, and the
+   folders stay for the writer. Choosing the name in Players puts it right without a restart, once no save waits.
 5. **Older saves are brought over** (`bird-scope adopt`) for the first player only. The screen stops that work and it goes on after.
 6. **An older build** knows none of this and shows the first player's saves. The others' wait on the card.
 
@@ -100,7 +101,7 @@ any one of rules 1, 3 or 4 is found.
 
 ## On a handheld
 
-- **PL1 Nobody else:** first picture, first game and a return from a game against the build before: no change. Manage > Players
+- **PL1 Nobody else:** first picture, first game and a return from a game against the build before: no change. Settings > Profiles
   shows PLAYER 1 alone, and no folder `Bird/players` appears by looking.
 - **PL2 A second player:** add one, choose them. Home shows, Recent and Favorites are empty. Save in one game each of Game Boy,
   PlayStation, N64, Dreamcast, PSP, DS and OpenBOR, in the game and as a state. Go back to PLAYER 1: every one has the old save, and each

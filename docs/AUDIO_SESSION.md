@@ -1,5 +1,7 @@
 # One audio process
 
+How sound works on birdOS: one program plays everything, to the speaker, headphones or Bluetooth.
+
 State: **installed on C** in build 11, where it replaced WirePlumber and
 pipewire-pulse ([results](#on-c)), and on A and B since build 12, which also has
 the [start-up](#start-up) change. Build 13 adds RetroArch's
@@ -94,7 +96,7 @@ python3 tools/cloud/audio_guest.py time 3       # both arms, about 8 minutes
 
 **Builds 11 to 13 have no Bluetooth sound** (from the source and the guest; no headset was
 tried on a unit). Removing WirePlumber's main instance took three things with it, fixed on
-main on 22 December 2026 and in no build yet:
+main on December 22, 2026 and in no build yet:
 
 - Its Bluetooth instance waited for ever for the settings the main one published, so BlueZ
   was never offered an audio profile. It now publishes its own (`audio.sh`).
@@ -128,7 +130,7 @@ sh headset-trial.sh play ADDRESS     # the unit under test
 
 The headset prints `peak= gaps= jumps= hz=` for a minute whose second half has every core of the
 other unit busy. Pass: the default output becomes the headset at the speaker's volume and
-returns to the speaker afterwards, gaps and jumps are 0, and hz is 439 to 441.
+returns to the speaker afterward, gaps and jumps are 0, and hz is 439 to 441.
 
 ## The switch in bird-init
 

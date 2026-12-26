@@ -7,3 +7,7 @@
 #define LOOK_MOVES 1 /* Left and Right jump letters in a list of games */
 #define LOOK_FILM_COST(wave) ((void)(wave), condor_redraw())
 #define LOOK_PANEL 1 /* the quick panel in its colours and letters */
+
+/* bird-toast.h: the small message. */
+#define LOOK_TOAST_MID 386
+#define LOOK_TOAST_HIGH 46

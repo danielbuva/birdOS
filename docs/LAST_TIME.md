@@ -73,7 +73,7 @@ With another game open already, the film waits for that game's end, two films at
 A week can be made with `touch -d '8 days ago'` on the `.auto` state file.
 
 - **LT1** Play a GB, a GBA and a SNES game for three minutes each, leave, age the state, start
-  again. The film shows the last two minutes in order, in the right colours, and the game goes on
+  again. The film shows the last two minutes in order, in the right colors, and the game goes on
   from where it was left.
 - **LT2** Press A during the film: the game starts at once and the A does nothing in it. Hold a button: it starts within a second.
 - **LT3** Time a frame with the ring's copy in it, for GBA and SNES, with the switch on and off. Reject it for one more late frame in ten minutes.

@@ -35,6 +35,11 @@ static const char keyboard_keys[3][41] = {
 };
 static const char *const keyboard_page_names[3] = {"ABC", "#+=", "abc"};
 
+#include "bird-layout.h"
+
+/* The person's button layout: a press is read as the job it has in it. */
+static unsigned press_layout;
+
 /* Next key press, or 0 when the gamepad is gone. */
 static u16 input_next_press(int input) {
     struct pollfd poll;
@@ -50,7 +55,8 @@ static u16 input_next_press(int input) {
         result = sys_read(input, &event, sizeof(event));
         if (result == -EINTR || result == -EAGAIN) continue;
         if (result != sizeof(event)) return 0;
-        if (event.type == EV_KEY && event.value == 1) return event.code;
+        if (event.type == EV_KEY && event.value == 1)
+            return (u16)layout_code(press_layout, event.code);
     }
 }
 

@@ -21,7 +21,7 @@ stays the plan. Numbers are ms after Linux starts. **M** measured on A, **S** a 
 ## The line today
 
 A, eight starts from memory, medians, most within 5 ms: build 15's early archive with the kernel and start-up of the build after 16. The raw files are
-`A-three/*-TN` in the Mac's device lab. Card bytes are from build 15 in the emulator (G). At 23.8 MB/s, 100 KB take 4 ms.
+`A-three/*-TN` in our private device lab. Card bytes are from build 15 in the emulator (G). At 23.8 MB/s, 100 KB take 4 ms.
 
 | From | Step | ms, M | Card reads, G | What it really needs | On main, E |
 | ---: | --- | ---: | ---: | --- | ---: |
@@ -125,7 +125,7 @@ The owner's idea of 2026-12-23. One table, not a scheduler: the order is fixed w
 
 ### How quickly people really press
 
-The menu has always logged each step, so no new run was needed. The Mac keeps logs of 256 starts of our handhelds, most from before December 11, the newest from build 13. In 103
+The menu has always logged each step, so no new run was needed. We have logs of 256 starts of our handhelds, most from before December 11, the newest from build 13. In 103
 a button was pressed within 10 s, in 31 a game was chosen within 10 s. Times are after the usable menu (M):
 
 | | Quickest | One in ten is quicker than | Half are quicker than |
@@ -161,13 +161,13 @@ Deadlines are ms after Linux starts with the menu at 130, and move with it. Time
 | `supervisor.sh` takes the menu over | Folders | Any game or app | **380 to 530** | Folders are there | not measured on main | Yes | Bash | 700 (M, build 18 on A, median of 8, 680 to 760). **Latest of all** |
 | Sound, with 0.27 s of codec power-up | `bird-dev` | A game's first sound, a launch waits for the socket | A game's first picture, about 0.5 s after the press | Codec driver, 104 | 270 | Yes | Waits | Starts with `bird-ready` |
 | **Files every first game reads** (RetroArch, its libraries, Mesa) | SYSTEM | The first game | **530 to 2200** | Applications ready | up to 0.84 s for 20 MB | **Much** | Unpacking | **After the device replay**, so from about 1.6 s |
-| Device replay: Wi-Fi, Bluetooth, crash log | `bird-dev` | Someone opening Wi-Fi settings, a Bluetooth pad | About 2 s: three pages into Manage | Applications ready | 716 (M, build 15) | Yes | **Much** | **Before the files of the first game** |
+| Device replay: Wi-Fi, Bluetooth, crash log | `bird-dev` | Someone opening Wi-Fi settings, a Bluetooth pad | About 2 s: three pages into Settings | Applications ready | 716 (M, build 15) | Yes | **Much** | **Before the files of the first game** |
 | USB link | `bird-ready` | Us | None. **Safety:** has to come when the menu fails | PID 1 | 550 (M, build 15) | Little | Some | After applications |
 | Menu's background, full digest | BIRD | The next menu | First game left | Applications ready | not measured | Yes | Hashing | Idle priority, right |
 | A new random seed | `/storage` | The next start | Power off | 10 s | small | One write | - | 10 s later, right |
 | Save adoption, library check, card check | Folders | A card changed on a computer | The next menu. A result survives a restart | 8 s | seconds | **Much** | Python | After 8 s, steps aside for a game, right |
 
-Being cancelled matters in two rows only: the last one, which already stops for a game, and the files of the first game.
+Being canceled matters in two rows only: the last one, which already stops for a game, and the files of the first game.
 [Stopping that read](FIRST_GAME_PREFETCH.md) for a chosen game was tried in a guest and gained nothing, because it already runs at idle priority.
 
 ### What follows
@@ -177,7 +177,7 @@ Being cancelled matters in two rows only: the last one, which already stops for 
 | **Move first**, on main in no build | **The first game's files before the device replay**, by exact list and unpacked ([result](SD_CARD.md#needs-c)) | The one clear mistake in the order. The replay keeps the card and the CPU for 0.7 s for something nobody needs within 2 s, and the files are all there only at about 2.4 s (E), when more than half of the 31 had chosen. When they were read in time, the first game started 0.2 to 0.3 s sooner on C ([M](SD_CARD.md)). An exact list instead of SYSTEM's first 20 MB is the next step (row 3 there). Dot's [early trial](FIRST_GAME_PREFETCH.md) moved them before applications are ready and was rejected. This is after it |
 | **Measure, then move** | `supervisor.sh` taking over | It is what a quickly chosen game waits for (build 18's logs on A). Rows 8 and 9 above |
 | **Overlap** | The codec's power-up in the early archive | The only long wait that needs no card. Row 7 above |
-| **Defer** | Wi-Fi, Bluetooth and crash log behind the game's files | They stay automatic, about 0.5 s later. Nobody who opens Manage at a normal speed sees it (E) |
+| **Defer** | Wi-Fi, Bluetooth and crash log behind the game's files | They stay automatic, about 0.5 s later. Nobody who opens Settings at a normal speed sees it (E) |
 | **Later, by what is on the screen**, written, off | The emulator of a console once somebody rests on it or on one of its games | The card is idle while someone reads a list. [Below](#an-emulator-before-its-game-is-chosen) |
 | **Drop** | `orphan_file` | Row 2 above |
 | **Leave** | Library check, background digest, seed, all four safety rows | They are where they belong |
@@ -187,7 +187,7 @@ Being cancelled matters in two rows only: the last one, which already stops for 
 
 ### An emulator before its game is chosen
 
-Written for the build after 20. **Off unless the person turns on Manage > Content > Read ahead** (dani, 2026-12-25: a user option, off by default). It holds from that press on; off, nothing is read or started for it. The setting is `Bird/state/read-ahead`.
+Written for the build after 20. **Off unless the person turns on Settings > Games > Load early** (dani, 2026-12-25: a user option, off by default). It holds from that press on; off, nothing is read or started for it. The setting is `Bird/state/read-ahead`.
 
 **What there is to gain** (C, 2026-12-25, first start with nothing in memory, the emulator as a part, without against with its files read before):
 

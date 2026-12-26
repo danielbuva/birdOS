@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from host_wait import process_communicate
 import sys
 import tempfile
 import unittest
@@ -162,7 +163,7 @@ class Updates(unittest.TestCase):
         running = [subprocess.Popen([sys.executable, HERE/name], env=env, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, text=True) for name in names]
         for name, process in zip(names, running):
-            text = process.communicate()[0]
+            text = process_communicate(process, f"{name} packed update test output", 21600)[0]
             self.assertIn(process.returncode, (0, 77), f"{name}\n{text[-4000:]}")
 
 

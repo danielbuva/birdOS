@@ -11,7 +11,7 @@ three games: Game Boy (its core is in SYSTEM), PSP and arcade (each a part).
   all    the PSP game was played last: its part is attached at the start and no other, no
          service failed, and PPSSPP finds every library it needs. The Game Boy game runs and
          ends, then the arcade game, which attaches its part. Then handheld.py deletes the
-         PSP part, as Manage > Software does: file and mount are gone, and the PSP game
+         PSP part, as Settings > Applications does: file and mount are gone, and the PSP game
          says that it is not on this card
   gone   the next start of that card: menu, no part attached, no service failed, the PSP
          game still says so, the Game Boy game runs with its save

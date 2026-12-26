@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""get.py TITLE FILE: one StrategyWiki guide as a text file for bird-guide.
+"""get.py list SOURCE FILE: the titles of a source's guides, one a line.
+get.py SOURCE TITLE FILE: one guide as a text file for bird-guide.
 
-Its text is CC BY-SA, which the file says at its top. Images are not fetched:
-most are not under that license. The site asks bots for one request in ten
-seconds at most, so a request brings up to 50 pages at once.
+SOURCE is wikibooks or strategywiki. Their text is CC BY-SA, which the file says
+at its top. Images are not fetched: most are not under that license.
 Says "pages DONE ALL" on stdout while it works, "error WHY" when it fails."""
 import html
 import json
@@ -15,8 +15,16 @@ import time
 import urllib.parse
 import urllib.request
 
-API = os.environ.get("BIRD_GUIDE_API", "https://strategywiki.org/w/api.php")
-PAUSE = float(os.environ.get("BIRD_GUIDE_PAUSE", "10"))
+# pause: between requests. StrategyWiki's bot rules ask for ten seconds, and it is
+# asked first before any handheld goes there. Wikimedia asks for one at a time.
+SOURCES = {
+    "wikibooks": {"name": "Wikibooks", "api": "https://en.wikibooks.org/w/api.php", "pause": 0.2,
+                  "page": "https://en.wikibooks.org/wiki/",
+                  # every book on its strategy guide shelf
+                  "shelf": "Category:Subject:Strategy guides/all books"},
+    "strategywiki": {"name": "StrategyWiki", "api": "https://strategywiki.org/w/api.php", "pause": 10,
+                     "page": "https://strategywiki.org/wiki/", "shelf": None},
+}
 AGENT = "birdOS-guide/1"
 MOST = 8 << 20
 # Templates that stand for a button or a direction: the word is what a reader needs.
@@ -31,19 +39,26 @@ class Failed(Exception):
     pass
 
 
-def ask(params):
-    url = API + "?" + urllib.parse.urlencode(dict(params, format="json", formatversion="2"))
+def pause(source):
+    return float(os.environ.get("BIRD_GUIDE_PAUSE", SOURCES[source]["pause"]))
+
+
+def ask(params, source="strategywiki"):
+    name = SOURCES[source]["name"]
+    url = os.environ.get("BIRD_GUIDE_API", SOURCES[source]["api"]) + "?" + urllib.parse.urlencode(dict(params, format="json", formatversion="2"))
     for attempt in (1, 2):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=30) as answer:
                 data = json.load(answer)
-        except (OSError, ValueError):
+        except (OSError, ValueError) as error:
+            if getattr(error, "code", None) == 429:     # asking again at once is what it objects to
+                raise Failed(name + " is busy. Try again in a minute.")
             if attempt == 2:
-                raise Failed("StrategyWiki didn't answer. Try again later.")
-            time.sleep(PAUSE)
+                raise Failed(name + " didn't answer. Try again later.")
+            time.sleep(pause(source))
             continue
         if "error" in data:
-            raise Failed("StrategyWiki said no: " + str(data["error"].get("code", ""))[:40])
+            raise Failed(name + " said no: " + str(data["error"].get("code", ""))[:40])
         return data
 
 
@@ -141,38 +156,54 @@ def pages(data):
                 yield page["title"], content
 
 
-def guide(title, said=print):
+def shelf(source):
+    """The titles of the books on the source's shelf. The whole list comes, so
+    the source doesn't learn which game somebody plays by looking."""
+    wanted = {"action": "query", "list": "categorymembers", "cmtitle": SOURCES[source]["shelf"],
+              "cmlimit": "500", "cmnamespace": "0"}
+    found, more = set(), {}
+    while True:
+        data = ask(dict(wanted, **more), source)
+        found.update(page["title"].split("/")[0] for page in data.get("query", {}).get("categorymembers", []))
+        more = data.get("continue")
+        if not more or len(found) > 5000:
+            return sorted(found)
+        time.sleep(pause(source))
+
+
+def guide(title, said=print, source="strategywiki"):
+    name, base = SOURCES[source]["name"], SOURCES[source]["page"]
     wanted = {"action": "query", "prop": "revisions", "rvprop": "content", "rvslots": "main"}
-    texts = dict(pages(ask(dict(wanted, titles=f"{title}|Template:{title}", redirects="1"))))
+    texts = dict(pages(ask(dict(wanted, titles=f"{title}|Template:{title}", redirects="1"), source)))
     names = [n for n in texts if not n.startswith("Template:")]
     if not names:
-        raise Failed("StrategyWiki has no page of that name any more.")
+        raise Failed(name + " has no page of that name any more.")
     if title not in texts:                  # it moved
         title = names[0]
     listed, more, size = 1, {}, sum(map(len, texts.values()))
     while True:
         said(f"pages {listed - 1} {max(listed, 2)}")
-        time.sleep(PAUSE)
+        time.sleep(pause(source))
         data = ask(dict(wanted, generator="allpages", gapprefix=title + "/", gapfilterredir="nonredirects",
-                        gaplimit="50", **more))
-        for name, content in pages(data):
+                        gaplimit="50", **more), source)
+        for page, content in pages(data):
             size += len(content)
-            texts[name] = content
+            texts[page] = content
         listed = len(texts)
         more = data.get("continue")
         if not more or size > MOST:
             break
     parts = []
-    for name in order(title, texts):
-        body = plain(texts[name])
+    for page in order(title, texts):
+        body = plain(texts[page])
         if len(body) < 40 or body.lower().startswith("#redirect"):
             continue
-        short = name[len(title) + 1:] if name != title else title
+        short = page[len(title) + 1:] if page != title else title
         parts.append(f"== {short} ==\n\n{body}")
     if not parts:
         raise Failed("That guide has no text yet.")
-    address = "https://strategywiki.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
-    head = (f"{title}\nFrom StrategyWiki, by its contributors (see each page's history):\n{address}\n"
+    address = base + urllib.parse.quote(title.replace(" ", "_"))
+    head = (f"{title}\nFrom {name}, by its contributors (see each page's history):\n{address}\n"
             "Text under CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/\n"
             "Changed: made into plain text, pictures left out.\n")
     return head + "\n" + "\n\n".join(parts) + "\n"
@@ -191,9 +222,13 @@ def write(path, text):
 
 
 def main():
-    title, path = sys.argv[1:3]
     try:
-        write(path, guide(title, lambda line: print(line, flush=True)))
+        if sys.argv[1] == "list":
+            source, path = sys.argv[2:4]
+            write(path, "".join(title + "\n" for title in shelf(source)))
+        else:
+            source, title, path = sys.argv[1:4]
+            write(path, guide(title, lambda line: print(line, flush=True), source))
     except Failed as error:
         print("error " + str(error), flush=True)
         return 1

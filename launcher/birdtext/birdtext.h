@@ -191,6 +191,7 @@ static u32 ttx_line(const u8 *rows, u32 line) {
 /* The character's eight rows of five points: the mark, then the seven. */
 static void ttx_rows(u32 code, u8 *rows) {
     for (u32 i = 0U; i < 8U; i++) rows[i] = 0U;
+    if (bird_key_rows(code, rows)) return;
     if (code == ' ' || code > 0xffU) return;
     if (language_byte((char)code)) {
         if (code < 0x20U && code <= menu_glyphs[0])
@@ -390,7 +391,10 @@ static void ttx_header(u32 number) {
         (void)ttx_text(0, 0, "P000", TTX_FG(TTX_WHITE), 4);
     }
     (void)ttx_text(0, 5, LOOK_SAYS("BIRDTEXT"), TTX_FG(TTX_YELLOW), 8);
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    /* A teletext page has characters only, so the marks are words. */
+    if (menu_marks & MARK_WIFI) (void)ttx_text(0, 20, "WIFI", TTX_FG(TTX_GREEN), 4);
+    if (menu_marks & MARK_BLUETOOTH) (void)ttx_text(0, 25, "BT", TTX_FG(TTX_GREEN), 2);
+    if (battery_percent >= 0 && battery_percent <= 100 && (bar_battery_percent() || bar_battery_icon())) {
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
@@ -398,8 +402,12 @@ static void ttx_header(u32 number) {
     }
     (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
     struct ttx_date date = ttx_date_of((long)now.sec + ttx_offset((long)now.sec), &year);
-    for (length = 0U; length < 3U; length++) text[length] = days[date.weekday * 3U + length];
-    text[length++] = ' ';
+    /* The weekday makes room for the marks. */
+    length = 0U;
+    if (!(menu_marks & (MARK_WIFI | MARK_BLUETOOTH))) {
+        for (; length < 3U; length++) text[length] = days[date.weekday * 3U + length];
+        text[length++] = ' ';
+    }
     length = append_number(text, length, date.day);
     text[length++] = ' ';
     for (u32 i = 0U; i < 3U; i++) text[length++] = months[(date.month - 1U) * 3U + i];
@@ -411,7 +419,7 @@ static void ttx_header(u32 number) {
     if (date.minute < 10U) text[length++] = '0';
     length = append_number(text, length, date.minute);
     text[length] = 0;
-    (void)ttx_right(0, 40, text, TTX_FG(TTX_WHITE));
+    if (bar_clock()) (void)ttx_right(0, 40, text, TTX_FG(TTX_WHITE));
 }
 
 /* Each root has a colour of its own, as the sections of a text service had. */
@@ -442,6 +450,7 @@ static void ttx_entry(u32 index, int line, int narrow) {
     char label[64];
     if (!name) return;
     style = TTX_FG(lit ? TTX_BLACK : muted ? TTX_BLUE : TTX_WHITE) | TTX_BG(back) | TTX_TALL;
+    if (lit) look_chosen(line * TTX_CELL_H, (line + 2) * TTX_CELL_H);
     if (lit) ttx_fill(line, 2, 0, narrow ? 22 : TTX_COLUMNS, back);
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) {
         const struct menu_node *node = &menu_node[item & ITEM_INDEX];
@@ -582,7 +591,7 @@ static int ttx_link(int column, u32 colour, const char *button, const char *word
     int end;
     if (column > TTX_COLUMNS - 5) return column;
     ttx_fill(23, 1, column, 3, colour);
-    (void)ttx_text(23, column + 1, button, TTX_FG(ink) | TTX_BG(colour), 1);
+    (void)ttx_text(23, column + 1, bird_key_ascii(button), TTX_FG(ink) | TTX_BG(colour), 1);
     end = ttx_text(23, column + 4, word, TTX_FG(colour), TTX_COLUMNS - column - 4);
     return end + 1;
 }
@@ -781,7 +790,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     (void)ttx_text(4, 8, v->title, TTX_FG(TTX_YELLOW) | TTX_BG(TTX_BLUE) | TTX_TALL, 16);
     if (v->battery[0]) (void)ttx_right(5, 32, v->battery, TTX_FG(TTX_WHITE) | TTX_BG(TTX_BLUE));
     for (int i = 0; i < v->count; i++) {
-        int row = 7 + i * 2, lit = i == v->at;
+        int row = (v->count > 5 ? 6 : 7) + i * 2, lit = i == v->at;
         u32 style = TTX_FG(lit ? TTX_BLACK : TTX_WHITE) | TTX_BG(lit ? TTX_CYAN : TTX_BLACK) | TTX_TALL;
         if (lit) ttx_fill(row, 2, 7, 26, TTX_CYAN);
         (void)ttx_text(row, 8, v->label[i], style, 18);

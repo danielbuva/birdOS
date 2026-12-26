@@ -1,5 +1,7 @@
 # Signed three-build chain in an ARM64 guest
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Host/analysis:** `python3 -B tools/cloud/check-update-guest.py --chain-plan`
 runs the signed fixture oracle with three different test kernels, SYSTEM
 payloads, pack selections and added/removed paths. It saves the expected

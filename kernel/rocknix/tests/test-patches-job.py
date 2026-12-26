@@ -15,6 +15,7 @@ import shutil
 import signal
 import struct
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import time
@@ -171,7 +172,7 @@ class Card(unittest.TestCase):
         job = self.job(SLOW="0.4", BIRD_CHUNK="1000")
         self.wait_for(lambda: len(self.pieces()) >= 6)
         os.killpg(job.pid, signal.SIGKILL)
-        job.wait()
+        process_wait(job, "killed patch job exit", group=True)
         self.assertNotIn("Quest (Patched).cue", self.names())
         (self.work / "calls").unlink()
         self.assertEqual(self.job(BIRD_CHUNK="1000").wait(30), 0)

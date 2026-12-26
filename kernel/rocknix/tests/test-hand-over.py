@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 
@@ -99,7 +100,7 @@ def main():
 
         me = os.getpid()
         gone = subprocess.Popen(["true"])
-        gone.wait()
+        process_wait(gone, "already-ended fixture exit")
         for text, alive in ((f"{me}\n", True), (f"{me}", False), (f"{me}\n1\n", False), (f"0{me}\n", False), ("0\n", False),
                             ("", False), ("\n", False), (f"-{me}\n", False), (f"{me} \n", False), ("9"*30 + "\n", False),
                             (f"{gone.pid}\n", False)):

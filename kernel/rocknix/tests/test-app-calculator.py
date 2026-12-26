@@ -30,8 +30,8 @@ int main(int argc, char **argv)
 CASES = {
     "2+3X4": "14", "(2+3)X4": "20", "2(3+4)": "14", "(1+2": "3", "7/2": "3.5", "-3+5": "2", "2X-3": "-6",
     "200+10%": "220", "200-10%": "180", "50%": "0.5", "200X10%": "20", "0.1+0.2": "0.3", "0X-1": "0",
-    "1/0": "CAN'T DIVIDE BY ZERO", "2+": "NOT A COMPLETE SUM", "1..2": "NOT A COMPLETE SUM",
-    "2)": "NOT A COMPLETE SUM", "99999999X99999999": "9.9999998e+15",
+    "1/0": "CAN'T DIVIDE BY ZERO", "2+": "INCOMPLETE CALCULATION", "1..2": "INCOMPLETE CALCULATION",
+    "2)": "INCOMPLETE CALCULATION", "99999999X99999999": "9.9999998e+15",
 }
 
 with tempfile.TemporaryDirectory() as folder:

@@ -55,6 +55,12 @@ def page(title):
 
 
 def answer(params):
+    if params.get("list") == "categorymembers":
+        assert params["cmtitle"] == "Category:Subject:Strategy guides/all books"
+        if "cmcontinue" not in params:
+            return {"query": {"categorymembers": [{"title": "Cave Quest"}, {"title": "Other/Page"}]},
+                    "continue": {"cmcontinue": "x", "continue": "-||"}}
+        return {"query": {"categorymembers": [{"title": "Cave"}]}}
     if params.get("list") == "allpages":
         if "apcontinue" not in params:
             return {"query": {"allpages": [{"title": "Cave Quest"}, {"title": "Cave Quest/Jumping"}]},
@@ -90,10 +96,11 @@ class Download(unittest.TestCase):
         self.assertIn("  Item | Where\n  Torch | Cave 1", table)
 
     def test_guide_is_whole_in_the_sidebars_order(self):
-        get.PAUSE = 0
+        os.environ["BIRD_GUIDE_PAUSE"] = "0"
+        self.addCleanup(os.environ.pop, "BIRD_GUIDE_PAUSE")
         said = []
         real = get.ask
-        get.ask = answer
+        get.ask = lambda params, source: answer(params)
         try:
             text = get.guide("Cave Quest", said.append)
         finally:
@@ -105,6 +112,16 @@ class Download(unittest.TestCase):
         self.assertIn("jump & climb", text)
         self.assertNotIn("{{", text)
         self.assertTrue(said and said[0].startswith("pages "))
+
+    def test_the_shelf_is_listed_whole(self):
+        os.environ["BIRD_GUIDE_PAUSE"] = "0"
+        self.addCleanup(os.environ.pop, "BIRD_GUIDE_PAUSE")
+        real = get.ask
+        get.ask = lambda params, source: answer(params)
+        try:
+            self.assertEqual(get.shelf("wikibooks"), ["Cave", "Cave Quest", "Other"])
+        finally:
+            get.ask = real
 
     def test_index_keeps_pages_with_pages_below(self):
         self.assertEqual(index.titles(answer, 0), ["Cave Quest"])
@@ -167,7 +184,8 @@ class Reader(unittest.TestCase):
         (self.share / "titles.txt").write_text("Cave Quest\nCave Quest II\nOther\n")
         self.state = self.card / "state/places"
         self.env = {"BIRD_MEDIA": str(self.media), "BIRD_GUIDE_STATE": str(self.state),
-                    "BIRD_GUIDE_SHARE": str(self.share), "BIRD_PYTHON": sys.executable}
+                    "BIRD_GUIDE_SHARE": str(self.share), "BIRD_PYTHON": sys.executable,
+                    "BIRD_GUIDE_RUN": str(self.card)}
 
     def tearDown(self):
         shutil.rmtree(self.card)
@@ -256,6 +274,31 @@ class Reader(unittest.TestCase):
         app.end()
         self.assertTrue(self.has())
         self.assertFalse(list(got.parent.glob("*.part")))
+
+    def test_download_from_wikibooks(self):
+        """With no list shipped, what is on the shelf is what is offered."""
+        (self.share / "titles.txt").unlink()
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Api)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        app = self.start(env={"BIRD_GUIDE_API": f"http://127.0.0.1:{server.server_port}/w/api.php",
+                              "BIRD_GUIDE_PAUSE": "0", "no_proxy": "127.0.0.1"})
+        time.sleep(1.0)
+        if os.environ.get("BIRD_GUIDE_SHOTS"):
+            app.shot(os.environ["BIRD_GUIDE_SHOTS"] + "/wikibooks.png")
+        app.press("a")
+        got = self.media / "READ/Guides/snes/Cave Quest (USA) (Wikibooks).txt"
+        for _ in range(100):
+            if got.exists():
+                break
+            time.sleep(0.1)
+        text = got.read_text()
+        self.assertIn("From Wikibooks", text)
+        self.assertIn("https://en.wikibooks.org/wiki/Cave_Quest\n", text)
+        time.sleep(0.5)
+        app.press("b")
+        app.end()
 
     def test_a_pdf_guide(self):
         if not (WORK / "bird-page").exists():

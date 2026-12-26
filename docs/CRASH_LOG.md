@@ -1,13 +1,15 @@
 # Crash log across restarts
 
+When the handheld restarts by itself, this is how birdOS finds out afterward what happened.
+
 State: **the RAM log is installed since build 4. It works on A and B and not on C.**
 Whether RAM survives a restart [depends on the console](#ram-across-a-restart).
 The [note on the card](#the-note-on-the-card) tells a crash from a normal restart
 on every console. It is installed on A, B and C since v0.1.0-alpha.1-i4e5879b and
 [named every ending tried so far](#device-trial).
 
-C restarted once during standby trials and left nothing behind
-(reset evidence). After the next
+C restarted once during standby trials and left nothing behind.
+After the next
 unexpected restart this log should name how the previous boot ended. The
 kernel's last words need RAM that survives.
 
@@ -61,6 +63,23 @@ necessarily the last restart. Pair them with the kind.
 Nothing else empties pstore first. The collector mounts pstore itself when
 bird-init has not.
 
+## Names for the addresses
+
+A kernel built with [`nameless=1`](KERNEL_SPECIALIZATION.md#names-and-unused-exports) (on for build 23) writes addresses where others write function names. Put them back on a computer:
+
+```sh
+tools/system/kernel-names.py OUT/names-bNUMBER CRASH-FOLDER
+```
+
+```
+pc : 0xffff80008006af18 [param_attr_store+0x98]
+lr : 0xffff800078ae001c [hid+0x1c hid_input_report+0x1c]
+```
+
+The folder has to be the one of the build that crashed. **`before` in `last-restart.txt` and in the crash folder's `summary` names that build.** The line
+`birdOS` is the build that started after it, and the kernel's "Linux version" is the same for every build. The tool refuses a log that names another build.
+release.sh writes the folder beside each signed build. Keep it as long as anybody runs that build: without it a crash can't be read.
+
 ## The note on the card
 
 `Bird/log/session.txt` is one 128-byte line: state, boot ID, build. Readable crash records
@@ -89,7 +108,7 @@ in RAM win over it.
 
 ## Problem report
 
-**Manage > System > Diagnostics > Problem report** saves one text file a tester can post in public:
+**Settings > System > Report a problem** saves one text file a tester can post in public:
 `Bird/reports/report-NN.txt` on BIRD-DATA. State: **host-tested only, not on a
 unit.**
 
@@ -149,10 +168,10 @@ The slot theme's launcher has no row yet, like Update and Bluetooth.
 ./run-host-tests.sh crashlog-report   # redaction cases, a planted-secrets report, numbering, failures
 ```
 
-Needs a unit (B): open Manage > System > Diagnostics > Problem report twice with BIRD-DATA mounted.
+Needs a unit (B): open Settings > System > Report a problem twice with BIRD-DATA mounted.
 Expect the saved screen with report-01 and then report-02, both files on the
 card, A back to its row, `bird problem report saved=` in the menu log,
-and no change to `bird-bench.py` menu numbers. Then read a report on the Mac:
+and no change to `bird-bench.py` menu numbers. Then read a report on a computer:
 no game, Wi-Fi or Bluetooth name, address or serial number, and the kernel
 section filled (klogctl works under bird-init). Fill BIRD-DATA or remove it
 and expect the not-saved screen and the menu back.
@@ -281,7 +300,7 @@ C's restart probably cuts power to more than the processor. Not measured.
 ## The brightness lock
 
 Found on 2026-12-25, in every build so far (20 and 21 included). Repaired in source by
-[h700-pwm-lock.patch](../tools/system/h700-pwm-lock.patch), in no build yet.
+[h700-pwm-lock.patch](../tools/system/h700-pwm-lock.patch), in build 22 and later.
 
 The backlight's driver (from ROCKNIX's patches) held a spinlock while it asked for a clock's rate. That question waits
 when another processor is changing a clock, which every step of the CPU's speed does. The kernel then says `BUG: scheduling

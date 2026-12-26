@@ -1,0 +1,90 @@
+Trial for libretro/RetroArch bdba046fa6766380bc2457532f38e589df769aaf
+Apply at the upstream root with -p1 after the birdOS patches in
+tools/system/apps.sh. Only the stock Slang chain with software input can
+opt out. Its only pass has no history and gl3.c supplies unpadded input.
+Keep the quad vertex buffer and the actual pass. Keep the separate copy
+program for every preset and for hardware rendering.
+
+Host checks passed. Applied after the gl3.c hunks in bird-start, repeat,
+lean, frame, stats and level. Compiled extracted C++11 constructors and
+destructor with GL stubs. Checked VBO, copy creation and cleanup for stock
+software, stock HW and a preset. Checked the stock SPIR-V resource names.
+No RetroArch build, driver compilation of shaders or handheld run.
+
+diff --git a/gfx/drivers/gl3.c b/gfx/drivers/gl3.c
+--- a/gfx/drivers/gl3.c
++++ b/gfx/drivers/gl3.c
+@@ -2205,7 +2205,8 @@
+    gl->filter_chain_default = gl3_filter_chain_create_default(
+          gl->video_info.smooth
+          ? GLSLANG_FILTER_CHAIN_LINEAR
+-         : GLSLANG_FILTER_CHAIN_NEAREST);
++         : GLSLANG_FILTER_CHAIN_NEAREST,
++         (gl->flags & GL3_FLAG_HW_RENDER_ENABLE) != 0);
+ 
+    if (!gl->filter_chain_default)
+    {
+diff --git a/gfx/drivers_shader/shader_gl3.h b/gfx/drivers_shader/shader_gl3.h
+--- a/gfx/drivers_shader/shader_gl3.h
++++ b/gfx/drivers_shader/shader_gl3.h
+@@ -164,7 +164,7 @@
+       const float *mvp);
+ 
+ gl3_filter_chain_t *gl3_filter_chain_create_default(
+-      enum glslang_filter_chain_filter filter);
++      enum glslang_filter_chain_filter filter, bool hw_render);
+ 
+ gl3_filter_chain_t *gl3_filter_chain_create_from_preset(
+       const char *path,
+diff --git a/gfx/drivers_shader/shader_gl3.cpp b/gfx/drivers_shader/shader_gl3.cpp
+--- a/gfx/drivers_shader/shader_gl3.cpp
++++ b/gfx/drivers_shader/shader_gl3.cpp
+@@ -500,6 +500,7 @@
+ struct CommonResources
+ {
+    CommonResources();
++   void init_copy_program();
+    ~CommonResources();
+ 
+    std::vector<Texture> original_history;
+@@ -529,7 +530,10 @@
+    glBindBuffer(GL_ARRAY_BUFFER, quad_vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(quad_data), quad_data, GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+-
++}
++
++void CommonResources::init_copy_program()
++{
+    quad_program = gl3_cross_compile_program(
+          opaque_vert, sizeof(opaque_vert),
+          opaque_frag, sizeof(opaque_frag), &quad_loc, true);
+@@ -1866,7 +1870,12 @@
+ struct gl3_filter_chain
+ {
+ public:
+-   gl3_filter_chain(unsigned num_passes) { set_num_passes(num_passes); }
++   gl3_filter_chain(unsigned num_passes, bool needs_copy = true)
++   {
++      if (needs_copy)
++         common.init_copy_program();
++      set_num_passes(num_passes);
++   }
+ 
+    inline void set_shader_preset(std::unique_ptr<video_shader> shader)
+    {
+@@ -2786,11 +2795,12 @@
+ }
+ 
+ gl3_filter_chain_t *gl3_filter_chain_create_default(
+-      glslang_filter_chain_filter filter)
++      glslang_filter_chain_filter filter, bool hw_render)
+ {
+    struct gl3_filter_chain_pass_info pass_info;
+ 
+-   std::unique_ptr<gl3_filter_chain> chain{ new gl3_filter_chain(1) };
++   /* Stock has no history. Only HW input may need padding removed. */
++   std::unique_ptr<gl3_filter_chain> chain{ new gl3_filter_chain(1, hw_render) };
+    if (!chain)
+       return nullptr;
+ 

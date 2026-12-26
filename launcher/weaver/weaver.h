@@ -425,6 +425,7 @@ static void wv_list(u32 level) {
         if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) name = ink_system(name, words, sizeof(words));
         else if (!(item >= ITEM_NODE && item < ITEM_SYSTEM)) name = ink_name(name, words, sizeof(words));
         if (lit) {
+            look_chosen(y, y + WROW);
             ink_fill(38, y + 2, WLIST - 1, y + WROW - 1, WRED, 256U);
             wv_at.px = 240, wv_at.py = middle;
             /* The leader from the row to its detail. */

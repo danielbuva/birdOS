@@ -354,7 +354,7 @@ class Chooser(unittest.TestCase):
                 self.sees("make-ready")
                 self.step("review")
                 if gone:
-                    expect(self.page.locator("#guest")).to_contain_text("1 choice in that link isn't here" if gone == 1 else f"{gone} choices in that link aren't here")
+                    expect(self.page.locator("#guest")).to_contain_text("1 choice in that link is no longer available" if gone == 1 else f"{gone} choices in that link are no longer available")
                 self.assertCountEqual(self.picked(), chosen)
         # One that can't be read changes nothing.
         for bad in ("#p=nonsense", "#p=full&tiles=play,listen"):
@@ -385,7 +385,7 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator("#says-note")).to_contain_text("Art: " + next(iter(drawn.values())))
         for name in off:
             self.page.locator("#look-find").fill(name)
-            expect(self.page.locator("#look-tiles")).to_contain_text("No theme like that")
+            expect(self.page.locator("#look-tiles")).to_contain_text("No themes match")
             self.visit()
             self.open(f"#p=standard&apps={name}&look={name}&to=me")
             self.assertNotIn(name, self.mine())
@@ -494,7 +494,7 @@ class Chooser(unittest.TestCase):
                 self.open()
                 self.wear(LIVE)
                 expect(self.page.locator("#console")).to_have_attribute("data-mode", "clip")
-                expect(self.page.locator("#says-text")).to_contain_text("A recording.")
+                expect(self.page.locator("#says-text")).to_contain_text("This is a recording.")
 
     # ---------- What is in it ----------
 
@@ -548,10 +548,10 @@ class Chooser(unittest.TestCase):
             self.assertIn(name, names, typed)
         for typed, name in (("ps2", "PlayStation 2"), ("PlayStation 2", "PlayStation 2"), ("game cube", "GameCube"), ("wii", "Wii"), ("3ds", "Nintendo 3DS")):
             find.fill(typed)
-            expect(count).to_contain_text(name + " is not supported")
+            expect(count).to_contain_text(name + " isn\u2019t supported")
             expect(self.page.locator("#sys-list summary")).to_have_count(0)
         find.fill("zzz")
-        expect(count).to_contain_text("Nothing here is called \u201czzz\u201d.")
+        expect(count).to_contain_text("No system called \u201czzz\u201d was found.")
 
     def test_somebody_elses_build_leaves_mine_alone(self):
         self.open("#p=ultra-minimal&add=psp&to=me")
@@ -562,7 +562,7 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator("#guest")).to_contain_text("Robin")
         self.page.reload()
         self.ready()
-        expect(self.page.locator("#build-title")).to_have_text("Theirs")
+        expect(self.page.locator("#build-title")).to_have_text("Shared setup")
         self.assertEqual(self.mine(), own)
         self.key("back").click()
         expect(self.page.locator("#guest")).to_be_hidden()
@@ -577,7 +577,7 @@ class Chooser(unittest.TestCase):
                 self.wear("gannet") if change == "l-gannet" else self.key(change).click()
                 expect(self.page.locator("#guest")).to_be_hidden()
                 self.step("review")
-                expect(self.page.locator("#build-title")).to_have_text("Yours")
+                expect(self.page.locator("#build-title")).to_have_text("Summary")
                 self.assertEqual(self.mine(), "#p=standard" + ("&apps=gannet&look=gannet" if change == "l-gannet" else ""))
 
     # ---------- A made-up release ----------
@@ -634,7 +634,7 @@ class Chooser(unittest.TestCase):
         size = sum(p["bytes"] for p in parts)
         self.assertLess(size, 1_000_000)
         self.step("ready")
-        expect(self.page.locator("#build-fine")).to_contain_text(f"One file, {max(1, (size + 500) // 1000)} KB.")
+        expect(self.page.locator("#build-fine")).to_contain_text(f"The card file is {max(1, (size + 500) // 1000)} KB.")
         self.requests.clear()
         raw = gzip.decompress(self.make())
         self.assertEqual(len(raw), plan["raw"])
@@ -734,9 +734,19 @@ class Chooser(unittest.TestCase):
         self.assertIn(name, wanted)
         self.assertEqual(len(wanted), 9)
         self.assertLessEqual({"manage", "quit"}, set(wanted))
+        # Home can also hold fewer or more tiles than nine.
+        self.key("t-" + name).click()
+        self.assertEqual(order(), [tile for tile in wanted if tile != name])
+        self.assertTrue(self.key("t-quit").is_disabled())
+        self.key("t-" + name).click()
+        wanted = order()
+        self.assertEqual(wanted[wanted.index("manage") - 1], name)
+        self.key("t-play").click()
+        wanted = order()
+        self.assertEqual(len(wanted), 8)
         # Rows that an older link hides stay hidden, one that is gone is skipped, and they can all come back.
-        hidden = ["menu-manage-hardware", "menu-quit-sleep"]
-        link = self.mine() + "&hide=menu-gone,menu-manage-hardware-tester," + ",".join(hidden) + "&to=me"
+        hidden = ["menu-manage-controls", "menu-quit-sleep"]
+        link = self.mine() + "&hide=menu-gone,menu-manage-controls-tester," + ",".join(hidden) + "&to=me"
         self.visit()
         self.open(link)
         self.step("prefs")
@@ -744,12 +754,39 @@ class Chooser(unittest.TestCase):
         parts = {c["part"] for c in self.offer["choices"] if c["id"] in {"books", "arcade", "psp", "nds", "portmaster", "port-compat"}}
         self.assert_card(ids, self.plan(), parts, hidden, " ".join(wanted))
         self.step("review")
-        expect(self.page.locator("#what-list")).to_contain_text("2 menu entries hidden")
-        self.page.get_by_role("button", name="Show hidden entries again").click()
+        expect(self.page.locator("#what-list")).to_contain_text("2 menu items hidden")
+        self.page.get_by_role("button", name="Show hidden menu items").click()
         self.step("prefs")
         self.page.locator("#tiles-reset").click()
         self.assertEqual(order(), usual)
         self.assertEqual(self.mine(), "#p=standard")
+
+    def test_buttons(self):
+        """A layout brings its usual style, the link carries only what differs, and the link reads back."""
+        self.open("#p=standard")
+        self.step("prefs")
+        press = lambda k: self.page.locator(f'[data-k="{k}"]').click()
+        press("c-dreamcast")
+        self.assertEqual(self.mine(), "#p=standard&buttons=dreamcast")
+        press("y-plain")
+        self.assertEqual(self.mine(), "#p=standard&buttons=dreamcast&letters=plain")
+        expect(self.page.locator("#yes-back")).to_contain_text("bottom button")
+        self.open("#make-prefs")
+        expect(self.page.locator('[data-k="y-plain"]')).to_have_attribute("aria-pressed", "true")
+        press("c-nintendo")
+        self.assertEqual(self.mine(), "#p=standard")
+
+    def test_the_handheld_is_not_selected(self):
+        self.open("#make-look")
+        styles = self.page.evaluate("""() => ["#screen", "#base [data-key=a]", "#base", "#says-text"].map(q =>
+            getComputedStyle(document.querySelector(q)).userSelect)""")
+        self.assertEqual(styles, ["none"] * 4)
+        # Held on the handheld, a selection can't start in the text beside it.
+        started = """() => document.querySelector("#make h1").dispatchEvent(new Event("selectstart", { bubbles: true, cancelable: true }))"""
+        self.page.locator("#base").dispatch_event("pointerdown")
+        self.assertFalse(self.page.evaluate(started))
+        self.page.locator("#base").dispatch_event("pointerup")
+        self.assertTrue(self.page.evaluate(started))
 
     def test_apps_and_looks_reach_the_card(self):
         self.card()
@@ -773,12 +810,12 @@ class Chooser(unittest.TestCase):
         # A look that this release's card hasn't got is said and left out, never fetched.
         self.open("#p=ultra-minimal&apps=tiny,gone,courser&to=me")
         self.step("review")
-        expect(self.page.locator("#guest")).to_contain_text("1 choice in that link isn't here")
+        expect(self.page.locator("#guest")).to_contain_text("1 choice in that link is no longer available")
         self.step("apps")
         self.on("a-tiny")
         expect(self.key("a-aweb")).to_have_attribute("aria-pressed", "false")
         self.step("ready")
-        expect(self.page.locator("#build-fine")).to_contain_text("Not in this release yet: Courser.")
+        expect(self.page.locator("#build-fine")).to_contain_text("Not included in this release yet: Courser.")
         self.requests.clear()
         out = gzip.decompress(self.make())
         self.assertIn("card/tiny", self.requests)
@@ -796,11 +833,11 @@ class Chooser(unittest.TestCase):
         self.step("ready")
         # The file that is there has the earlier choices, so it is offered no more.
         expect(self.key("get")).to_have_count(0)
-        expect(self.key("make")).to_have_text("Make the card file again")
+        expect(self.key("make")).to_have_text("Create the card file again")
         out = gzip.decompress(self.make())
         self.assertEqual(out[at + 1004:at + 1036], b"night".ljust(31) + b"\n")
         self.go("install-fresh-6")
-        expect(self.page.locator("#install-text")).to_contain_text("Night takes over after you first use Quit, then Shutdown or Restart")
+        expect(self.page.locator("#install-text")).to_contain_text("Night appears after you choose Quit, then Shutdown or Restart")
 
     def test_languages_reach_the_card(self):
         ids = self.card()
@@ -882,8 +919,8 @@ class Chooser(unittest.TestCase):
         self.card()
         self.files["card/card.json"] += b" "
         self.open("#p=standard&to=me")
-        expect(self.page.locator("#build-fine")).to_contain_text("can't be reached right now")
-        expect(self.key("again")).to_have_text("Look again")
+        expect(self.page.locator("#build-fine")).to_contain_text("can\u2019t be downloaded right now")
+        expect(self.key("again")).to_have_text("Try again")
         expect(self.key("make")).to_have_count(0)
 
 

@@ -1,0 +1,26 @@
+As loud as mGBA. arqGBA's default plays the sound as the GBA's own speaker would, through a
+capacitor that cuts bass and at its lower bit depth: in two games that measured 20 to 25 % quieter
+than mGBA. The default becomes Off, which gives mGBA's levels; the choice stays in the core's options.
+
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -1138,7 +1138,7 @@
+ 	static const struct OptionChoice outputChoices[] = {
+ 		{ "speaker", LIBRETRO_ADVANCE_SPEAKER }, { "headphones", LIBRETRO_ADVANCE_HEADPHONES }, { "disabled", LIBRETRO_ADVANCE_OFF },
+ 	};
+-	advanceOutput = optionChoice(environment, "arq_gba_gba_audio_output", outputChoices, COUNT(outputChoices), LIBRETRO_ADVANCE_SPEAKER);
++	advanceOutput = optionChoice(environment, "arq_gba_gba_audio_output", outputChoices, COUNT(outputChoices), LIBRETRO_ADVANCE_OFF);
+ 	// The bit depth shapes the mixer's samples, which states hold: in netplay every player has the
+ 	// console's, so their states match
+ 	audioPwmDepth = advanceOutput != LIBRETRO_ADVANCE_OFF || netplaySeen;
+--- a/libretro/options.c
++++ b/libretro/options.c
+@@ -281,7 +281,7 @@
+ 	  "Speaker or Headphones: the console's real output, with its lower bit depth and the capacitor that "
+ 	  "cuts deep bass (below about 200 Hz on the speaker, 70 Hz on headphones). Also for Game Boy games on "
+ 	  "a GBA. Off: full bit depth and bass. In netplay every player gets the console's bit depth.",
+-	  NULL, "audio", { { "speaker", "Speaker" }, { "headphones", "Headphones" }, { "disabled", "Off" }, { NULL, NULL } }, "speaker" },
++	  NULL, "audio", { { "speaker", "Speaker" }, { "headphones", "Headphones" }, { "disabled", "Off" }, { NULL, NULL } }, "disabled" },
+ 	{ "arq_gba_gb_audio_filter", "Game Boy Audio Filter", NULL,
+ 	  "The capacitor that keeps a Game Boy's sound centered. Accurate: each model's own (the Pocket and "
+ 	  "Color cut more bass; on a GBA, GBA Audio Output's). Remove Offset Only: the original's on every "

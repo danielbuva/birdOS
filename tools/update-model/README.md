@@ -36,7 +36,7 @@ usual file, nobody asks the screen.
    description, install the old one again and lose power before its `build.json`.
    Accept now also removes a build that has only half its description.
 2. **Build 17's menu, after an interrupted install.** `Bird/incoming/update` is left behind. 17 deletes
-   it with its own code, which frees blocks before the name is off the card, when Manage > Software >
+   it with its own code, which frees blocks before the name is off the card, when Settings > Applications >
    Updates is opened, also just to install the next build. After a second power loss a new save can
    share those blocks. The handheld moves the folder aside, a disk check on a computer may empty the save.
    Installing over USB with `main`'s `bird-update.py` is safe in the model.
@@ -77,13 +77,13 @@ A failing run prints every step and write that leads to it.
 
 - Each file or folder is one name and one "blocks used" mark. No torn sectors, no directory entries
   in two halves (a cut deletion that left short names is handled since 255e1f6b, tested there), no rename that leaves both names or neither, no FAT folder without blocks.
-- One write of each thing between flushes. The order within a build's own files is not modelled.
+- One write of each thing between flushes. The order within a build's own files is not modeled.
 - Damage is a SYSTEM only. Boot files, the loader's own bytes and STORAGE are not damaged.
 - A card that runs full stops the updater like a power cut, but the menu then clears what it had
   unpacked. `replay.py` does this to the real code, by refusing new files; no half-written file.
 - Optional parts and `choices.txt` are in [parts-model](../parts-model/README.md), a converted theme's
   start in [start-model](../start-model/README.md).
-- Not modelled: key changes, low battery, a theme being renewed after an install (`test-themes.py` stops the real code at each write, and on a full card), repair's file by
+- Not modeled: key changes, low battery, a theme being renewed after an install (`test-themes.py` stops the real code at each write, and on a full card), repair's file by
   file writes, the old signed pair commands, and getting the update file over Wi-Fi. That ends where
   the model begins: with a signed file on the card.
 - The screen always gives the right answer, and `bird-rescue screen` is not in the comparison: `test-bird-rescue.py` runs it.

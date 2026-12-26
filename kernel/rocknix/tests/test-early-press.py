@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import time
@@ -45,7 +46,7 @@ with tempfile.TemporaryDirectory() as directory:
     late = subprocess.Popen([tmp / "press", "device", str(soon), "305"], cwd=tmp)
     time.sleep(0.1)
     (tmp / "device").write_bytes(b"")
-    assert late.wait() == 0 and (tmp / "device").stat().st_size == 4 * EVENT.size
+    assert process_wait(late, "late input device press exit") == 0 and (tmp / "device").stat().st_size == 4 * EVENT.size
     for wrong in ((), ("device",), ("device", 5), ("device", 5, 0), ("device", 5, 768), ("device", 5, 305, 6),
                   ("device", "x", 305), ("device", "", 305), ("device", 5, "305+"), ("device", 5, "+305"), ("device", 5, "305,304"), ("nothing", 5, 305)):
         assert press(*wrong) == (1, []), wrong

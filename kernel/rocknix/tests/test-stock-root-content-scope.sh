@@ -2219,7 +2219,7 @@ case "$1" in
 		# Publish sole activation ownership before either cold or warm start.
 		: >"$STATE/start-requested"
 		grep -Fqx '[device-bird-wifi]' "$BIRD_NM_POLICY_DIR/90-bird-wifi.conf"
-		grep -Fqx 'match-device=interface-name:wlan0' "$BIRD_NM_POLICY_DIR/90-bird-wifi.conf"
+		grep -Fqx 'match-device=interface-name:wlan*' "$BIRD_NM_POLICY_DIR/90-bird-wifi.conf"
 		grep -Fqx 'wifi.iwd.autoconnect=false' "$BIRD_NM_POLICY_DIR/90-bird-wifi.conf"
 		if [ -e "$STATE/recovery-stop" ]; then
 			# Recovery owns NetworkManager only. IWD/radio remain untouched.
@@ -2414,6 +2414,8 @@ run_network_fixture() {
 		BIRD_NETWORK_TEST_MODE="$NETWORK_CASE_MODE" \
 		BIRD_NETWORK_TEST_STATE="$NETWORK_CASE/state" \
 		BIRD_NETWORK_FLAG="$NETWORK_CASE/network-request" \
+		BIRD_WIFI_WANTED="$NETWORK_CASE/wifi-on" \
+		BIRD_NM_TIMESTAMPS="$NETWORK_CASE/timestamps" \
 		BIRD_NETWORK_LOG="$NETWORK_CASE/network.log" \
 		BIRD_NM_POLICY_DIR="$NETWORK_CASE/nm-conf.d" \
 		BIRD_UPTIME_PATH="$NETWORK_CASE/uptime" \
@@ -2425,6 +2427,8 @@ run_network_fixture() {
 		BIRD_NM_ONLINE_PROGRAM="$NETWORK_FIXTURE/bin/nm-online" \
 		BIRD_IWCTL_PROGRAM="$NETWORK_FIXTURE/bin/iwctl" \
 		BIRD_RFKILL_PROGRAM="$NETWORK_FIXTURE/bin/rfkill" \
+		BIRD_IPV6_PATH="$NETWORK_CASE/if_inet6" \
+		BIRD_MODPROBE_PROGRAM="$NETWORK_FIXTURE/bin/modprobe" \
 		BIRD_IP_PROGRAM="$NETWORK_FIXTURE/bin/ip" \
 		BIRD_JOURNALCTL_PROGRAM="$NETWORK_FIXTURE/bin/journalctl" \
 		BIRD_LS_PROGRAM=/bin/ls BIRD_HEAD_PROGRAM=/usr/bin/head \
@@ -2439,8 +2443,21 @@ run_network_fixture() {
 	}
 }
 
+cat >"$NETWORK_FIXTURE/bin/modprobe" <<'EOF'
+#!/bin/sh
+[ ! -e "$BIRD_NETWORK_TEST_STATE/start-requested" ] || set -- "$@" too late
+echo "$*" >>"$BIRD_NETWORK_TEST_STATE/modules"
+EOF
+chmod 0755 "$NETWORK_FIXTURE/bin/modprobe"
 run_network_fixture ready start 0
 [ -e "$NETWORK_FIXTURE/ready-start/state/explicit-activation" ]
+# IPv6 as a module is loaded before the services look for it, and only if it isn't there.
+[ -e "$NETWORK_FIXTURE/ready-start/state/start-requested" ]
+[ "$(cat "$NETWORK_FIXTURE/ready-start/state/modules")" = "-q ipv6" ]
+rm "$NETWORK_FIXTURE/ready-start/state/modules"
+: >"$NETWORK_FIXTURE/ready-start/if_inet6"
+run_network_fixture ready start 0
+[ ! -e "$NETWORK_FIXTURE/ready-start/state/modules" ]
 # The fixed radio can be present but unbound after a firmware timeout.
 # A successful write to drivers_probe alone does not prove registration.
 sdio_fixture() {
@@ -2574,6 +2591,8 @@ done
 STOP_RETRY_CASE=$NETWORK_FIXTURE/stop-partial-stop
 mkdir -p "$STOP_RETRY_CASE/state" "$STOP_RETRY_CASE/sys-net/wlan0"
 : >"$STOP_RETRY_CASE/network-request"
+# Turned off by hand, so a connection does not keep it up.
+: >"$STOP_RETRY_CASE/wifi-off"
 run_network_fixture stop-partial stop 1
 [ -e "$STOP_RETRY_CASE/network-request" ]
 grep -Fq 'release unresolved request=retained' "$STOP_RETRY_CASE/network.log"

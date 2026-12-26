@@ -183,7 +183,7 @@ likely values give 78 mW, which is 3.0 mV (1.6 to 5.0) and 1.9 °C (1.6 to 2.2).
 The temperature being at the low edge says the idle saving is more likely
 smaller than guessed, which is against "rest".
 
-The model has no per-frame trace: those files are on the Mac only. It works from
+The model has no per-frame trace: those files are not in the repository. It works from
 the sums that the documents record.
 
 ## The smallest experiment

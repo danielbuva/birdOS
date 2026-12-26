@@ -30,3 +30,17 @@ test "a host left alone" { join("a host left alone", .{ again: false }, true) }
 test "a guest on a dead link" { join("a guest on a dead link", .{ sees: false }, true) }
 test "the first no ends the search" { join("the first no ends the search", .{ goes_on: false }, true) }
 test "the relay killed" { join("the relay killed", .{ hides: false }, true) }
+
+test "closing behind the menu" { behind("closing behind the menu", .{}, false) }
+test "only its programs are waited for" { behind("only its programs are waited for", .{ same_waits: false }, true) }
+test "two games at once" { behind("two games at once", .{ room_waits: false }, true) }
+test "only the last game is looked at" { behind("only the last game is looked at", .{ all_left: false }, true) }
+test "power off does not wait" { behind("power off does not wait", .{ risky_wait: false }, true) }
+test "it still hears the buttons" { behind("it still hears the buttons", .{ no_buttons: false }, true) }
+test "the menu over a port with the panel" { behind("the menu over a port with the panel", .{ panel_waits: false }, true) }
+test "force after the first limit" { behind("force after the first limit", .{ sees_work: false }, true) }
+test "no last limit" { behind("no last limit", .{ last_limit: false }, true) }
+test "it goes on after a failure" { behind("it goes on after a failure", .{ stops_on_failure: false }, true) }
+test "a failure stops every power off" { behind("a failure stops every power off", .{ off_goes_on: false }, true) }
+test "the lid freezes what closes" { behind("the lid freezes what closes", .{ lid_spares: false }, true) }
+test "the supervisor forgets" { behind("the supervisor forgets", .{ finds: false }, true) }

@@ -2,6 +2,7 @@
 """Play > Together (docs/NETPLAY.md): the link script, what the runner adds to
 a linked game, and the screen, driven with the pad against a stand-in helper."""
 import atexit
+import fcntl
 import os
 import pathlib
 import re
@@ -10,6 +11,7 @@ import signal
 import socket
 import struct
 import subprocess
+from host_wait import process_wait, socket_read_until
 import sys
 import tempfile
 import threading
@@ -36,6 +38,7 @@ def link_script(at):
     stub = 'echo "${0##*/} $*" >>"%s"\n' % calls
     for name in ("systemctl", "rfkill", "network"):
         program(at/name, stub)
+    program(at/"systemctl", stub + '[ "$1" != is-active ] || [ -e "%s" ]\n' % (at/"nm"))
     program(at/"udhcpd", stub + "exec sleep 30\n")
     program(at/"iwctl", stub + 'case "$*" in\n"device list") echo "  wlan0  station" ;;\n'
             '*get-networks*) [ ! -e "%s" ] || echo "  birdOS-link  psk" ;;\n*connect*) [ -e "%s" ] ;;\nesac\n'
@@ -46,6 +49,7 @@ def link_script(at):
             % (at/"verdict"))
     (at/"net/wlan0").mkdir(parents=True)
     env = {**os.environ, "BIRD_NETPLAY_DIR": str(run), "BIRD_NETWORK_FLAG": str(at/"flag"),
+           "BIRD_WIFI_WANTED": str(at/"wifi-on"),
            "BIRD_NETWORK_PROGRAM": str(at/"network"), "BIRD_SYSTEMCTL_PROGRAM": str(at/"systemctl"),
            "BIRD_IWCTL_PROGRAM": str(at/"iwctl"), "BIRD_IP_PROGRAM": str(at/"ip"),
            "BIRD_RFKILL_PROGRAM": str(at/"rfkill"),
@@ -55,7 +59,8 @@ def link_script(at):
            "BIRD_SAVES_RUN": str(at/"claims"),
            "BIRD_PSP_CONFIG": str(at/"ppsspp.ini"), "BIRD_LINK_GRACE": "0",
            "BIRD_LINKD_PROGRAM": str(at/"btlink"), "BIRD_BLUETOOTH_PROGRAM": str(at/"bluetooth"),
-           "BIRD_SYS_CLASS_BLUETOOTH": str(at/"bt"), "BIRD_LINK_BT_MARK": str(at/"bt-mark")}
+           "BIRD_SYS_CLASS_BLUETOOTH": str(at/"bt"), "BIRD_LINK_BT_MARK": str(at/"bt-mark"),
+           "BIRD_SETTINGS": str(at/"settings")}
 
     def link(*words):
         calls.write_text("")
@@ -67,7 +72,7 @@ def link_script(at):
     for line in ("systemctl start dbus.service iwd.service", "iwctl device wlan0 set-property Mode ap",
                  "iwctl ap wlan0 start birdOS-link birdlink-4821", "ip addr add 10.42.42.1/24 dev wlan0"):
         check(line in did, f"host did not run: {line}\n{did}")
-    check("NetworkManager" not in did, "the link started NetworkManager")
+    check("start NetworkManager" not in did and "network stop" not in did, "the link started NetworkManager")
     check((at/"flag").exists(), "iwd needs the network request flag")
 
     check(link("join", "4821")[0] == 1, "joined a network that is not there")
@@ -108,6 +113,33 @@ def link_script(at):
     check(link("session", "join", "netplay", "/g", "x; rm")[0] == 2, "not an address")
     code, did = link("stop")
     check("ap wlan0" not in did and "set-property" not in did and "network stop" in did, did)
+
+    # Wi-Fi switched on: the link takes the radio, and gives it back.
+    link("stop")
+    (at/"wifi-on").write_text("")
+    (at/"nm").write_text("")
+    check("network stop force" in link("host", "4821")[1], "the link's radio is not shared")
+    (at/"nm").unlink()
+    code, did = link("stop")
+    time.sleep(0.3)
+    did = calls.read_text()
+    check(code == 0 and "network stop force" in did and "network wifi-start kept" in did, f"Wi-Fi comes back: {did}")
+    (at/"wifi-on").unlink()
+    (at/"nm").write_text("")        # a download's, with Wi-Fi not switched on
+    check("network stop force" in link("host", "4821")[1], "a download shares the link's radio")
+    link("stop")
+    (at/"nm").unlink()
+
+    # A Wi-Fi stop still running holds the lock: the link's radio comes after it.
+    link("stop")
+    with open(at/"network.lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        calls.write_text("")
+        waiting = subprocess.Popen(["bash", LINK, "host", "4821"], env=env)
+        time.sleep(0.5)
+        check("iwd.service" not in calls.read_text() and "rfkill" not in calls.read_text(), "the radio came up under a stop")
+    check(waiting.wait(timeout=20) == 0 and "iwd.service" in calls.read_text(), "and comes up after it")
+    link("stop")
 
     ini = at/"ppsspp.ini"
     before = ("[General]\nFirstRun = False\n[Network]\nEnableWlan = False\nproAdhocServer = socom.cc\n"
@@ -157,6 +189,12 @@ def link_script(at):
     (at/"bt/hci0").mkdir(parents=True, exist_ok=True)
     check("bluetooth on" not in link("bt-host", "4821")[1] and "bluetooth off" not in link("stop")[1],
           "a Bluetooth that was on must stay on")
+    # Left on, but its adapter is not there yet.
+    (at/"bt/hci0").rmdir()
+    (at/"settings").write_text("controllers.bluetooth.enabled=1\n")
+    check("bluetooth on" in link("bt-host", "4821")[1] and not (at/"bt-mark").exists()
+          and "bluetooth off" not in link("stop")[1], "a Bluetooth that was left on was switched off")
+    (at/"settings").unlink()
     (at/"bt-mark").write_text("")
     check("bluetooth off" in link("tidy")[1], "a cut-off session left Bluetooth on")
 
@@ -208,6 +246,7 @@ def runner(at):
                         for name in ("netplay_for", "retroarch_netplay"))
     link = {**os.environ, "BIRD_NETPLAY_DIR": str(at/"no-run"), "BIRD_LINK_CARD": str(at/"data/Bird"), "BIRD_PLAYER_NOW": str(at/"player"),
             "BIRD_NETWORK_PROGRAM": "true", "BIRD_NETWORK_FLAG": str(at/"no-flag"), "BIRD_LINK_LOG": str(at/"log"),
+            "BIRD_WIFI_WANTED": str(at/"no-wifi"),
             "BIRD_PSP_CONFIG": str(at/"no.ini"), "BIRD_LINK_BT_MARK": str(at/"no-mark")}
     run, data = at/"run2", at/"data"
     save = data/"Saves/nestopia_p2/FC/A.nes"
@@ -334,7 +373,7 @@ def guard(at):
                 status = process.wait(5)
             except OSError:
                 process.kill()
-                process.wait()
+                process_wait(process, "killed netplay guard exit")
                 status = None
             end.close()
         return status, (folder/"locked").exists()
@@ -383,7 +422,7 @@ def relay(at):
     check(await_file(leaving/"up") and await_file(hosting/"linked"), "the first join")
     started[-1].send_signal(signal.SIGKILL)
     check(await_file(hosting/"linked", False), "the host still says linked")
-    started[-1].wait()
+    process_wait(started[-1], "killed guest exit")
     joining = start("guest", "4821")
     check(await_file(joining/"up"), "the right code did not get in")
     time.sleep(0.5)
@@ -397,21 +436,34 @@ def relay(at):
         big = os.urandom(1 << 20)  # a large first state, against answers coming back
         got = {}
 
+        errors = []
+
         def read(end, size, name):
-            data = bytearray()
-            while len(data) < size:
-                data += end.recv(65536)
-            got[name] = bytes(data)
+            try:
+                got[name] = socket_read_until(
+                    end, lambda data: (len(data) >= size, bytes(data) if len(data) >= size else None),
+                    f"{name} relay socket bytes", 30)
+            except Exception as error:
+                errors.append(error)
+
+        def send(end, data):
+            try:
+                end.sendall(data)
+            except Exception as error:
+                errors.append(error)
 
         readers = [threading.Thread(target=read, args=(guest, len(big), "guest")),
                    threading.Thread(target=read, args=(server, len(big), "server"))]
         for thread in readers:
             thread.start()
-        sender = threading.Thread(target=server.sendall, args=(big,))
+        sender = threading.Thread(target=send, args=(server, big))
         sender.start()
         guest.sendall(big[::-1])
-        for thread in [sender, *readers]:
+        for label, thread in zip(("relay sender", "guest relay reader", "server relay reader"), [sender, *readers]):
             thread.join(30)
+            check(not thread.is_alive(), f"timed out waiting for {label}")
+        if errors:
+            raise errors[0]
         check(got.get("guest") == big and got.get("server") == big[::-1], "bytes were lost on the way")
         # The guest's game leaves and connects again while the host's bytes are
         # still in the air: none of them may reach the new connection.
@@ -572,21 +624,29 @@ def screen(at):
         server.bind(("127.0.0.1", port))
         server.settimeout(8)
 
+        answer_errors = []
+
         def answer():
             server.settimeout(8)
+            deadline = time.monotonic() + 30
             try:
-                while True:
+                while time.monotonic() < deadline:
                     text, who = server.recvfrom(64)
                     heard.append(text.decode())
                     server.sendto(b"BIRDLINK1 OK", who)
                     server.settimeout(1)
+                else:
+                    answer_errors.append(AssertionError("timed out waiting for discovery requests to end"))
             except OSError:
                 pass
 
-        thread = threading.Thread(target=answer)
+        thread = threading.Thread(target=answer, daemon=True)
         thread.start()
         status, did, request = drive("a", "down", "down", "down", "down", "down", "a", "up", "a", lambda app: time.sleep(1))
-        thread.join()
+        thread.join(30)
+        check(not thread.is_alive(), "timed out waiting for discovery socket listener")
+        if answer_errors:
+            raise answer_errors[0]
     check(status == 23 and set(heard) == {"BIRDLINK1 1000"} and len(heard) > 1, (status, heard, did))
     check(did[1:] == ["lan", "wait 127.0.0.1", f"session join netplay {roms}/FC/Old.nes 127.0.0.1"], did)
 

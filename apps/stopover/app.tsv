@@ -3,7 +3,7 @@ id	stopover
 number	1
 version	0.1
 name	Stopover
-about	A departures board of split flaps
+about	Airport departure board design
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

@@ -204,7 +204,9 @@
       "include/config.h enables MIDI TSF, MIDI MT32 and Nuked OPL3; source includes these implementations, so match exact combined core and LGPL obligations. README requires externally supplied MT-32 control/PCM ROMs or SoundFont, no .rom/.bin/.sf2 media found in exact archive; do not package those without verified permissions"
     ],
     "license": "GPL-2.0-or-later DOSBox Pure; LGPL-2.1-or-later MT32Emu and Nuked OPL3; MIT TinySoundFont; MIT or Unlicense stb_vorbis; verify combined output obligations and preserve notices",
-    "patches": [],
+    "patches": [
+      "tools/system/dosbox-saves.patch: the old saves stay whole while new ones are written"
+    ],
     "restriction": "redistribution-limited",
     "sha256": "f1591a71ad8dcfc652a46f6b34aad6f0b5785e4ea59eb4ad5e5b1dbb567d85da"
   },
@@ -546,7 +548,9 @@
     "license": "GPL-2.0-or-later for PCSX-ReARMed; bundled libchdr, lightrec, lightning and compression code terms",
     "patches": [
       "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/pcsx_rearmed-lr/patches/{aarch64,arm}/pcsx_rearmed-add_platform.patch (matching ABI)",
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/pcsx_rearmed-lr/patches/{aarch64,arm}/pcsx_rearmed-patch-enable-threaded-rendering.patch (recipe option-block substitution, matching ABI)"
+      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/pcsx_rearmed-lr/patches/{aarch64,arm}/pcsx_rearmed-patch-enable-threaded-rendering.patch (recipe option-block substitution, matching ABI)",
+      "tools/system/pcsx-thread.patch",
+      "tools/system/pcsx-return.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "0530dc5772466c31900a5bb8b412b67f82a01d8cbf771e07fe25d5799c161f0a"
@@ -1015,7 +1019,7 @@
       "tools/system/applewin-roms.patch"
     ],
     "restriction": "none-recorded",
-    "sha256": "8e4cc673f0cc9e46e024151d3199f69cf8bef32bbd9928a31a08004aa8f4d0b9"
+    "sha256": "de0e52e316b40632888867db5e3c6ff3fded91a8732517cf41a24dbe50b2dfe3"
   },
   "core/arduous.tgz": {
     "evidence": [
@@ -1262,7 +1266,8 @@
     "patches": [
       "tools/system/scummvm-data.patch: finds the engine data in the system",
       "tools/system/scummvm-hook.patch: an empty hook file autodetects the game",
-      "tools/system/scummvm-leave.patch: leaving always ends the game, and saves first"
+      "tools/system/scummvm-leave.patch: leaving always ends the game, and saves first",
+      "tools/system/scummvm-saves.patch: a save is written beside the old one"
     ],
     "restriction": "none-recorded",
     "sha256": "2f87ca94ce79af39571951f797712e350870c3e56f5b5d288328f377f73d15f9"
@@ -1300,7 +1305,8 @@
     ],
     "license": "GPL-3.0-or-later; bundled fonts and FmMidi under their own notices",
     "patches": [
-      "tools/system/easyrpg-saves.patch: saves go to the save folder"
+      "tools/system/easyrpg-saves.patch: saves go to the save folder",
+      "tools/system/easyrpg-beside.patch: a save is written beside the old one"
     ],
     "restriction": "none-recorded",
     "sha256": "e42812273526e1e9af382f2cf92a5dadfef4971acd28124a2571e96222e49c78"
@@ -1413,7 +1419,7 @@
       "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
     ],
     "restriction": "none-recorded",
-    "sha256": "8915f37555154dea6bc8b5801a03f21289ea9e8a876041546e0d6364ba16213b"
+    "sha256": "8ff232d82dd12d44d4e39cd6e334c721f252bdd0011bce65484037aa8ceecde0"
   },
   "core/x1.tgz": {
     "evidence": [
@@ -1427,7 +1433,7 @@
       "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
     ],
     "restriction": "none-recorded",
-    "sha256": "a40246ac5fa2ef669e30ed4f6be14aa65a2b3f3ce0c08022258ecd46a7773d4e"
+    "sha256": "1c85534afc4406ef8afa41738ba6d323479ea01165ab9e5f3da4bb8ae8df1768"
   },
   "core/np2kai.tgz": {
     "evidence": [
@@ -1443,7 +1449,7 @@
       "tools/system/np2kai-adpcm.patch"
     ],
     "restriction": "non-commercial",
-    "sha256": "ba8fc9ac89a05b4b4e9278cc15b4d41827a81085f11919e2906341bd01065bbb"
+    "sha256": "8080b89ac0f9a63c9430fd60b3c129f63c1dbbe38b41f086a1df802dd2b4b53b"
   },
   "core/opera.tgz": {
     "evidence": [
@@ -1456,7 +1462,7 @@
       "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
     ],
     "restriction": "non-commercial",
-    "sha256": "19acd85d486c7133f39281d6815925d9cfdd74af346c76eb14ba80800dc9b03e"
+    "sha256": "e6d554677d8094f3df2b2b995c1ee4dc99da3dc77b4c536fc094b0b53bf776f7"
   },
   "core/nano_j2me.tgz": {
     "evidence": [
@@ -1469,7 +1475,7 @@
       "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
     ],
     "restriction": "none-recorded",
-    "sha256": "0b4b944ae633d13841ebed70c2d672691de76190f790772d35c27cb42b69319e"
+    "sha256": "1dfc1eb749d310b5e8c7a85f48e4631a4b58c37a1c9383f4d8baa7a43eb6a9c8"
   },
   "core/vice_xvic.tgz": {
     "evidence": [
@@ -1534,7 +1540,7 @@
       "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
     ],
     "restriction": "non-commercial",
-    "sha256": "b197e480bb7c8e60b0f2090ca2bb5073bc8cb025d8ac4bbd5a0fe6554ea0b249"
+    "sha256": "a8418328ff964a6b24c2ae1f0c69738f429f38c0a3664bb8caa6eaa308324ae0"
   },
   "core/ecwolf.tgz": {
     "evidence": [
@@ -1547,7 +1553,7 @@
       "tools/system/ecwolf-marker.patch"
     ],
     "restriction": "none-recorded",
-    "sha256": "5c11c4aeb4ad3bbe315702c9869e6faeaf3a797658758f98f88324c94a155f25"
+    "sha256": "eda0719e0d93abea3667e658764cbab21c9f370c5f6e1166c31f39fe00c3e246"
   },
   "core/onscripter.tgz": {
     "evidence": [
@@ -1559,7 +1565,7 @@
       "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
     ],
     "restriction": "none-recorded",
-    "sha256": "5ffd0353849281f1c8e3a0a7e0497c8b165abe7bf8c37226e67a65e94089477b"
+    "sha256": "b66dd327c6cf34f90b482b9517c05b11671e3277f56507ca7fd354b6d1f14dc7"
   },
   "core/onscripter-libretro-common.tgz": {
     "evidence": [
@@ -1568,7 +1574,7 @@
     "license": "MIT (libretro-common file headers)",
     "patches": [],
     "restriction": "none-recorded",
-    "sha256": "7c6f7034f6431d253eb81967b17acd7814a872482aea1e2506770f4e738de4ae"
+    "sha256": "2bcc6fa094c1f382a97fd8932e9f1ca9e8cfdcc7cb1a6b9111a895aca62edb3e"
   },
   "onscripter-deps.tar.xz": {
     "evidence": [
@@ -1580,5 +1586,36 @@
     ],
     "restriction": "none-recorded",
     "sha256": "09269ef2262c00d479ac602cb73820081a69d38e2145337c74d23775efde20f2"
-  }
+  },
+ "core/arq_gba.tgz": {
+  "evidence": [
+   "tools/system/cores.sh: the arq_gba_libretro target only; 06ce1ec",
+   "core/arq_gba.tgz:LICENSE, sha256:ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6",
+   "core/arq_gba.tgz:LICENSES/MPL-2.0.txt, sha256:3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
+   "core/arq_gba.tgz:LICENSES/SameBoy.txt, sha256:875b2c940181c315fa99ce5292326b985a43cdc4e878b38995066d6b495ff151",
+   "core/arq_gba.tgz:README.md, sha256:1f22085e8c08a76664bc6bae84c5957f2e0b29152bd86b84d50f2a50d009d06d"
+  ],
+  "license": "GPL-2.0-or-later for arqGBA; its BIOS routines carry MPL-2.0 (mGBA) notices, SameBoy parts the Expat license",
+  "patches": [
+   "tools/system/arqgba-arrive.patch",
+   "tools/system/arqgba-states.patch",
+   "tools/system/arqgba-sound.patch"
+  ],
+  "restriction": "none-recorded",
+  "sha256": "d797cc04ebf56dd084d2c677c024e5088ccf115d99b768a391a1e6699c5e4241"
+ },
+ "core/arq_gba-arqulators.tgz": {
+  "evidence": [
+   "tools/system/cores.sh: links arqulators-gb, -libretro and -archive (libretro-common, the LZMA SDK's 7z decoder) into arq_gba_libretro; libco, libchdr and the fonts are not in it",
+   "core/arq_gba-arqulators.tgz:LICENSE, sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+   "core/arq_gba-arqulators.tgz:LICENSES/SameBoy.txt, sha256:875b2c940181c315fa99ce5292326b985a43cdc4e878b38995066d6b495ff151",
+   "core/arq_gba-arqulators.tgz:README.md, sha256:278681a31fc104e776e6e7b8de9e6b5bc68a93b9ecfb9dbbdaaa1d45911da045"
+  ],
+  "license": "GPL-2.0-or-later for Arqulators; libretro-common MIT, LZMA SDK public domain, SameBoy parts Expat",
+  "patches": [
+   "tools/system/arqgba-crc.patch"
+  ],
+  "restriction": "none-recorded",
+  "sha256": "79b69d4417fbae7820d0676e3077c7e04762457db52f2001f83ef16363930127"
+ }
 }

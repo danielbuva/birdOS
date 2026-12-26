@@ -40,7 +40,7 @@ def main():
     art.mkdir(parents=True)
     (data / "apps").mkdir()
     (data / "apps/installed.tsv").write_text(  # a painting and a clock app, so that all nine roots show
-        "bird-apps 1\napp\tscraper\t1\t1.0\t4096\tSCRAPER\nrow\tscraper\tmanage.content\tSCRAPER\n"
+        "bird-apps 1\napp\tscraper\t1\t1.0\t4096\tSCRAPER\nrow\tscraper\tmanage.games\tSCRAPER\n"
         "app\tsketch\t1\t1.0\t4096\tSKETCH\nrow\tsketch\tcreate.art\tSKETCH\n"
         "app\tclock\t1\t1.0\t4096\tCLOCK\nrow\tclock\ttools.clock\tCLOCK\nend\t6\n")
     games = ["Tobu Tobu Girl", "Deadeus", "uCity"]

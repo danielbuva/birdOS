@@ -358,7 +358,12 @@ static void bird_pad_choices(struct retro_keybind *pad)
 #define BIRD_BUTTON(action, key) bird_pad_button(pad + action, \
       mod == NO_BTN ? NO_BTN : pad[RETRO_DEVICE_ID_JOYPAD_##key].joykey, AXIS_NONE)
    BIRD_BUTTON(RARCH_QUIT_KEY, START);
-   BIRD_BUTTON(RARCH_MENU_TOGGLE, X);
+   /* With Menu as the hold button, Menu + X is the D-pad's (docs/DPAD_STICK.md).
+    * RetroArch's menu is under ALL SETTINGS in ours. */
+   if (mod == pad[RETRO_DEVICE_ID_JOYPAD_SELECT].joykey)
+      BIRD_BUTTON(RARCH_MENU_TOGGLE, X);
+   else
+      bird_pad_button(pad + RARCH_MENU_TOGGLE, NO_BTN, AXIS_NONE);
    BIRD_BUTTON(RARCH_FPS_TOGGLE, Y);
 #undef BIRD_BUTTON
 
