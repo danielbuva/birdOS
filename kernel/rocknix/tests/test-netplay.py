@@ -46,6 +46,7 @@ def link_script(at):
             % (at/"verdict"))
     (at/"net/wlan0").mkdir(parents=True)
     env = {**os.environ, "BIRD_NETPLAY_DIR": str(run), "BIRD_NETWORK_FLAG": str(at/"flag"),
+           "BIRD_WIFI_WANTED": str(at/"wifi-on"),
            "BIRD_NETWORK_PROGRAM": str(at/"network"), "BIRD_SYSTEMCTL_PROGRAM": str(at/"systemctl"),
            "BIRD_IWCTL_PROGRAM": str(at/"iwctl"), "BIRD_IP_PROGRAM": str(at/"ip"),
            "BIRD_RFKILL_PROGRAM": str(at/"rfkill"),
@@ -108,6 +109,17 @@ def link_script(at):
     check(link("session", "join", "netplay", "/g", "x; rm")[0] == 2, "not an address")
     code, did = link("stop")
     check("ap wlan0" not in did and "set-property" not in did and "network stop" in did, did)
+
+    # Wi-Fi switched on: the link takes the radio, and gives it back.
+    link("stop")
+    (at/"wifi-on").write_text("")
+    (at/"flag").write_text("")
+    check("network stop force" in link("host", "4821")[1], "the link's radio is not shared")
+    code, did = link("stop")
+    time.sleep(0.3)
+    did = calls.read_text()
+    check(code == 0 and "network stop force" in did and "network wifi-start" in did, f"Wi-Fi comes back: {did}")
+    (at/"wifi-on").unlink()
 
     ini = at/"ppsspp.ini"
     before = ("[General]\nFirstRun = False\n[Network]\nEnableWlan = False\nproAdhocServer = socom.cc\n"
@@ -208,6 +220,7 @@ def runner(at):
                         for name in ("netplay_for", "retroarch_netplay"))
     link = {**os.environ, "BIRD_NETPLAY_DIR": str(at/"no-run"), "BIRD_LINK_CARD": str(at/"data/Bird"), "BIRD_PLAYER_NOW": str(at/"player"),
             "BIRD_NETWORK_PROGRAM": "true", "BIRD_NETWORK_FLAG": str(at/"no-flag"), "BIRD_LINK_LOG": str(at/"log"),
+            "BIRD_WIFI_WANTED": str(at/"no-wifi"),
             "BIRD_PSP_CONFIG": str(at/"no.ini"), "BIRD_LINK_BT_MARK": str(at/"no-mark")}
     run, data = at/"run2", at/"data"
     save = data/"Saves/nestopia_p2/FC/A.nes"

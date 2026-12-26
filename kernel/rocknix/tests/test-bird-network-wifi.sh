@@ -60,6 +60,9 @@ case "$*" in
 		[ "$BIRD_WIFI_TEST_MODE" != join-quick-fail ] || [ "$(wc -l <"$STATE/ups")" -ge 2 ] || exit 4
 		printf '%s\n' "$6" >"$STATE/active"
 		;;
+	'-g GENERAL.STATE device show wlan0')
+		if [ -s "$STATE/active" ]; then echo '100 (connected)'; else echo '30 (disconnected)'; fi
+		;;
 	'-g GENERAL.STATE,GENERAL.CON-UUID device show wlan0')
 		if [ -s "$STATE/active" ]; then
 			printf '%s\n' '100 (connected)'
@@ -136,6 +139,7 @@ run() {
 		BIRD_UUID_PATH="$CASE/uuid" \
 		BIRD_IWD_STATE_DIR="$CASE/iwd" BIRD_IWD_ASIDE_DIR="$CASE/aside" \
 		BIRD_UPTIME_PATH="$CASE/uptime" \
+		BIRD_WIFI_WANTED="$CASE/wifi-on" \
 		BIRD_SYS_CLASS_NET="$CASE/sys-net" \
 		BIRD_SDIO_BUS="$CASE/sdio" \
 		BIRD_MMC_DRIVER="$CASE/mmc-driver" \
@@ -264,8 +268,10 @@ for name in Hi 'Hi ;\'; do
 		if [ "$mode" = ready ]; then want=0; else want=1; fi
 		printf '%s\n' 'newpassword' | run "$dir" "$mode" "$want" wifi-join "$(hex "$name")" psk
 		[ ! -e "$TMP/$dir/state/ups-with-copy" ] || fail "IWD's copy in the way: $dir"
-		# The fake services never report a stop, so this one ends unresolved.
-		run "$dir" "$mode" 1 stop
+		# A join switches Wi-Fi on, and then "stop" leaves it up. Without one the
+		# fake services never report a stop, so that ends unresolved.
+		if [ "$mode" = ready ]; then want=0; else want=1; fi
+		run "$dir" "$mode" "$want" stop
 		[ ! -e "$TMP/$dir/aside" ] || fail "copy left aside: $dir"
 		grep -Fxq other "$TMP/$dir/iwd/Other.psk" || fail 'another copy is back'
 		if [ "$mode" = ready ]; then
@@ -386,5 +392,48 @@ grep -q 'chip-rescan found=0 wlan0=0 at=' "$TMP/chip-gone/wifi-chip.log" || fail
 mkdir -p "$TMP/scan-no-chip/mmc-driver/4021000.mmc"
 run scan-no-chip no-device 69 wifi-scan
 [ ! -s "$TMP/scan-no-chip/out" ] || fail 'no chip prints nothing'
+
+# The switch: a join turns it on. While on, "stop" only lets go, and Wi-Fi
+# connects by itself again. A failed join turns nothing on.
+printf '%s\n' 'rightpass' | run switch ready 0 wifi-join "$(hex Hi)" psk
+[ -e "$TMP/switch/wifi-on" ] || fail 'a join switches Wi-Fi on'
+[ ! -e "$TMP/join-fail/wifi-on" ] || fail 'a failed join switches nothing on'
+: >"$TMP/switch/network-request" # the screen brought the services up
+: >"$TMP/switch/state/nmcli"
+run switch ready 0 stop
+[ -e "$TMP/switch/network-request" ] || fail 'a kept network holds its request'
+grep -Fxq 'device set wlan0 autoconnect yes' "$TMP/switch/state/nmcli" || fail 'reconnects by itself again'
+! grep -q 'disconnect\|radio wifi off' "$TMP/switch/state/nmcli" || fail 'a kept network is not cut'
+# Whoever asks for the network while it is connected does not wait.
+printf '%s\n' 0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e >"$TMP/switch/state/active"
+: >"$TMP/switch/state/nmcli"
+run switch ready 0 start
+grep -q 'already=connected' "$TMP/switch/network.log" || fail 'connected means done'
+! grep -q 'rescan\|connection' "$TMP/switch/state/nmcli" || fail 'a connected network is left alone'
+# "stop force" and "off" take it down; only "off" forgets the switch. The fake
+# services never report a stop.
+run switch ready 1 stop force
+[ -e "$TMP/switch/wifi-on" ] || fail 'force keeps the switch'
+run switch ready 1 off
+[ ! -e "$TMP/switch/wifi-on" ] || fail 'off switches Wi-Fi off'
+run switch-on ready 0 on
+[ -e "$TMP/switch-on/wifi-on" ] || fail 'on switches Wi-Fi on'
+
+# A saved network connects with no password: by its profile.
+mkdir -p "$TMP/connect/conn" "$TMP/connect/state"
+printf '%s\n' '[connection]' 'uuid=11111111-2222-4333-8444-555555555555' '[wifi]' 'ssid=72;105;' \
+	>"$TMP/connect/conn/bird-wifi-1.nmconnection"
+printf '%s\n' "$(hex Hi)" >"$TMP/connect/state/visible"
+: >"$TMP/connect/state/autoconnect-off"
+run connect ready 0 wifi-connect "$(hex Hi)" </dev/null
+[ "$(cat "$TMP/connect/out")" = connected ] || fail 'saved network connects'
+[ -e "$TMP/connect/wifi-on" ] || fail 'connecting switches Wi-Fi on'
+[ -f "$TMP/connect/conn/bird-wifi-1.nmconnection" ] || fail 'the profile stays'
+run connect ready 1 wifi-connect "$(hex Other)" </dev/null
+run connect-fail join-fail 1 wifi-connect "$(hex Other)" </dev/null
+mkdir -p "$TMP/connect-gone/conn"
+cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/connect-gone/conn/"
+run connect-gone gone 70 wifi-connect "$(hex Hi)" </dev/null
+[ -f "$TMP/connect-gone/conn/bird-wifi-1.nmconnection" ] || fail 'out of range keeps the network'
 
 printf '%s\n' 'bird-network wifi: ok'

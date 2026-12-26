@@ -56,11 +56,16 @@ GUESSES=5
 GRACE=${BIRD_LINK_GRACE:-3}
 # The name says nothing: the code on the host's screen is the password.
 SSID=birdOS-link
+# Wi-Fi switched on (bird-network.sh): the link needs the radio to itself.
+WANTED=${BIRD_WIFI_WANTED:-/storage/bird-data/Bird/state/wifi-on}
 
 say() { printf 'bird link %s\n' "$*"; }
 
 # The radio and its daemon only: no NetworkManager, resolver or clock service.
 radio_up() {
+	if [ -e "$WANTED" ] && [ -e "$FLAG" ]; then
+		"$NETWORK" stop force || return 1
+	fi
 	mkdir -p "$RUN" "${FLAG%/*}" && touch "$FLAG" || return 1
 	"$SYSTEMCTL" start dbus.service iwd.service || return 1
 	"$RFKILL" unblock wifi || return 1
@@ -377,8 +382,15 @@ stop() {
 		"$IWCTL" device "$DEV" set-property Mode station 2>/dev/null || :
 		"$IP" addr flush dev "$DEV" 2>/dev/null || :
 	fi
+	if [ -e "$RUN/lan" ] || [ ! -e "$WANTED" ]; then
+		rm -rf "$RUN"
+		"$NETWORK" stop
+		return
+	fi
 	rm -rf "$RUN"
-	"$NETWORK" stop
+	"$NETWORK" stop force || return
+	# Back to the network Wi-Fi was on, without making the menu wait.
+	"$NETWORK" wifi-start </dev/null >/dev/null 2>&1 &
 }
 
 case "${1:-}" in

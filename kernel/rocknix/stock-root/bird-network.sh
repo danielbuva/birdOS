@@ -1,5 +1,6 @@
 #!/bin/bash
-# Network exists only around direct PortMaster, Tools > Wi-Fi (docs/WIFI.md)
+# The network stack and the radio (docs/WIFI.md). While Wi-Fi is switched on
+# they stay up; otherwise they exist only around the screen or app that asked,
 # or the temporary scoped stock ROCKNIX diagnostic session.
 
 set -u
@@ -32,6 +33,8 @@ SYNC_PROGRAM=${BIRD_SYNC_PROGRAM:-/usr/bin/sync}
 # IWD's own copies of passwords that worked, in RAM until the next restart.
 IWD_STATE_DIR=${BIRD_IWD_STATE_DIR:-/var/lib/iwd}
 IWD_ASIDE_DIR=${BIRD_IWD_ASIDE_DIR:-/run/bird/wifi-aside}
+# The switch. There: Wi-Fi stays on, and comes back at the next start.
+WANTED=${BIRD_WIFI_WANTED:-/storage/bird-data/Bird/state/wifi-on}
 
 # Fixed production audit anchors; host fixtures override only the executable:
 # /usr/bin/nmcli -w 30 connection up
@@ -571,13 +574,113 @@ wifi_forget() {
 	return "$status"
 }
 
+wifi_want() {
+	[ -e "$WANTED" ] && return 0
+	mkdir -p "${WANTED%/*}" && : >"$WANTED" &&
+		bounded_command 4s "$SYNC_PROGRAM" "$WANTED" "${WANTED%/*}"
+}
+
+wifi_unwant() {
+	[ -e "$WANTED" ] || return 0
+	rm -f "$WANTED" && bounded_command 4s "$SYNC_PROGRAM" "${WANTED%/*}"
+}
+
+wifi_connected() {
+	local state
+	find_wifi_device
+	[ -n "$WIFI_DEV" ] || return 1
+	state=$(bounded_command 4s "$NMCLI_PROGRAM" -g GENERAL.STATE \
+		device show "$WIFI_DEV" 2>/dev/null) || return 1
+	[ "${state%% *}" = 100 ]
+}
+
+# Whoever asked for the network is done, and Wi-Fi is switched on: it stays.
+# What a join or a scan changed goes back, so it reconnects by itself.
+wifi_release_kept() {
+	iwd_copies_back || printf '%s\n' 'Bird network step=wifi-iwd-back status=1'
+	find_wifi_device
+	[ -z "$WIFI_DEV" ] || bounded_command 4s "$NMCLI_PROGRAM" device set \
+		"$WIFI_DEV" autoconnect yes >/dev/null 2>&1 ||
+		printf '%s\n' 'Bird network step=wifi-autoconnect-on status=1'
+	printf '%s\n' 'Bird network release kept=wifi-on'
+}
+
+# Connect one profile. A refused password takes IWD's 5 s handshake limit. A
+# quicker failure never got that far (seen once in about 12 joins on C), so ask
+# again instead of blaming the password.
+connection_up() {
+	local uuid=$1 try began status state
+	for try in 1 2 3; do
+		status=0
+		began=$SECONDS
+		bounded_command 31s "$NMCLI_PROGRAM" -w 30 connection up \
+			uuid "$uuid" ifname "$WIFI_DEV" || status=$?
+		printf 'Bird network step=wifi-connection-up status=%s try=%s seconds=%s\n' \
+			"$status" "$try" "$((SECONDS - began))"
+		[ "$status" -ne 0 ] && [ "$((SECONDS - began))" -lt 4 ] || break
+		"$USLEEP_PROGRAM" 500000
+	done
+	[ "$status" -eq 0 ] || return "$status"
+	# Generous: a slow answer here would throw away a join that worked.
+	state=$(bounded_command 4s "$NMCLI_PROGRAM" -g GENERAL.STATE,GENERAL.CON-UUID \
+		device show "$WIFI_DEV" 2>/dev/null) || state=
+	[ "${state%% *}" = 100 ] && [ "${state##*$'\n'}" = "$uuid" ]
+}
+
+# The profile birdOS saved for one network, as PROFILE_FILE and PROFILE_UUID.
+saved_profile() {
+	local ssid=$1 file
+	PROFILE_FILE= PROFILE_UUID=
+	for file in "$NM_CONNECTIONS_DIR"/bird-wifi-*.nmconnection; do
+		[ -f "$file" ] && grep -Fxq "ssid=$ssid" "$file" || continue
+		PROFILE_FILE=$file
+		PROFILE_UUID=$(sed -n 's/^uuid=//p' "$file")
+		[ -n "$PROFILE_UUID" ] && return 0
+	done
+	return 1
+}
+
+# Connect a saved network, with no password to type: wifi-connect SSID_HEX.
+wifi_connect() {
+	local hex=${1:-} ssid= byte status=0
+	if ! [[ $hex =~ ^([0-9A-Fa-f]{2}){1,32}$ ]]; then
+		printf 'Bird network wifi-connect result=invalid reason=ssid\n'
+		return 2
+	fi
+	for ((byte = 0; byte < ${#hex}; byte += 2)); do
+		ssid+="$((16#${hex:byte:2}));"
+	done
+	saved_profile "$ssid" || {
+		printf 'Bird network wifi-connect result=failed reason=not-saved\n'
+		return 1
+	}
+	find_wifi_device
+	if [ -z "$WIFI_DEV" ]; then
+		printf 'Bird network wifi-connect result=unavailable reason=no-device\n'
+		return 69
+	fi
+	bounded_command 4s "$NMCLI_PROGRAM" device set "$WIFI_DEV" autoconnect no || :
+	if ! wait_until_joinable "$hex"; then
+		printf 'Bird network wifi-connect result=failed reason=not-seen\n'
+		return 70
+	fi
+	bounded_command 4s "$NMCLI_PROGRAM" connection load "$PROFILE_FILE" || :
+	if ! connection_up "$PROFILE_UUID"; then
+		printf 'Bird network wifi-connect result=failed reason=no-connection\n'
+		return 1
+	fi
+	wifi_want || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
+	printf 'Bird network wifi-connect result=connected\n'
+	printf '%s\n' connected >&3
+}
+
 # Join one network: wifi-join SSID_HEX open|psk|sae [hidden], password on stdin.
 # A new profile is tried under its own name and replaces older birdOS
 # profiles for the same network only once it connected, so a mistyped
 # password never costs the network that already worked.
 wifi_join() {
 	local hex=${1:-} kind=${2:-} hidden=${3:-} password= uuid ssid= byte file temp status=0
-	local state connected try began LC_ALL=C
+	local state connected LC_ALL=C
 	if ! [[ $hex =~ ^([0-9A-Fa-f]{2}){1,32}$ ]]; then
 		printf 'Bird network wifi-join result=invalid reason=ssid\n'
 		return 2
@@ -675,27 +778,9 @@ wifi_join() {
 		rm -f "$IWD_STATE_DIR/$IWD_COPY.psk" "$IWD_STATE_DIR/$IWD_COPY.open"
 		"$USLEEP_PROGRAM" 300000
 	fi
-	if [ "$status" -eq 0 ]; then
-		# A refused password takes IWD's 5 s handshake limit. A quicker
-		# failure never got that far (seen once in about 12 joins on C),
-		# so ask again instead of blaming the password.
-		for try in 1 2 3; do
-			status=0
-			began=$SECONDS
-			bounded_command 31s "$NMCLI_PROGRAM" -w 30 connection up \
-				uuid "$uuid" ifname "$WIFI_DEV" || status=$?
-			printf 'Bird network step=wifi-connection-up status=%s try=%s seconds=%s\n' \
-				"$status" "$try" "$((SECONDS - began))"
-			[ "$status" -ne 0 ] && [ "$((SECONDS - began))" -lt 4 ] || break
-			"$USLEEP_PROGRAM" 500000
-		done
-	fi
 	connected=0
 	if [ "$status" -eq 0 ]; then
-		# Generous: a slow answer here would throw away a join that worked.
-		state=$(bounded_command 4s "$NMCLI_PROGRAM" -g GENERAL.STATE,GENERAL.CON-UUID \
-			device show "$WIFI_DEV" 2>/dev/null) || state=
-		[ "${state%% *}" = 100 ] && [ "${state##*$'\n'}" = "$uuid" ] && connected=1
+		connection_up "$uuid" && connected=1 || status=$?
 	fi
 	if [ "$connected" -ne 1 ]; then
 		bounded_command 4s "$NMCLI_PROGRAM" connection delete uuid "$uuid" \
@@ -714,6 +799,7 @@ wifi_join() {
 	status=0
 	bounded_command 4s "$SYNC_PROGRAM" "$file" "$NM_CONNECTIONS_DIR" || status=$?
 	printf 'Bird network wifi-join result=connected sync=%s\n' "$status"
+	wifi_want || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
 	printf '%s\n' connected >&3
 	return 0
 }
@@ -730,6 +816,12 @@ case "${1:-}" in
 		fi
 		printf 'Bird network request start mode=%s uptime=' "$START_MODE"
 		cut -d ' ' -f 1 "$UPTIME_PATH"
+		# Wi-Fi left on and connected: nothing to start, nobody waits.
+		if [ "$START_MODE" = start ] && [ -e "$FLAG" ] && wifi_connected; then
+			printf 'Bird network request readiness=ready mode=start already=connected uptime='
+			cut -d ' ' -f 1 "$UPTIME_PATH"
+			exit 0
+		fi
 		if ! touch "$FLAG"; then
 			printf '%s\n' 'Bird network request failed stage=request-flag'
 			exit 1
@@ -987,6 +1079,11 @@ case "${1:-}" in
 	stop)
 		printf 'Bird network release start uptime='
 		cut -d ' ' -f 1 "$UPTIME_PATH"
+		# "stop" is "I am done with it"; "stop force" takes it down.
+		if [ "${2:-}" != force ] && [ -e "$WANTED" ] && [ -e "$FLAG" ]; then
+			wifi_release_kept
+			exit 0
+		fi
 		network_unit_summary
 		find_wifi_device
 		NM_DISCONNECT_STATUS=0
@@ -1033,6 +1130,22 @@ case "${1:-}" in
 		printf 'Bird network release ready request=removed uptime='
 		cut -d ' ' -f 1 "$UPTIME_PATH"
 		;;
+	off)
+		# The switch. "stop" then takes everything down.
+		wifi_unwant || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
+		exec "$BASH" "$0" stop force
+		;;
+	on)
+		wifi_want || exit 1
+		wifi_start
+		exit $?
+		;;
+	wifi-connect)
+		printf 'Bird network wifi-connect start uptime='
+		cut -d ' ' -f 1 "$UPTIME_PATH"
+		wifi_connect "${2:-}"
+		exit $?
+		;;
 	chip)
 		# bird-bluetooth, before it loads its driver on a chip that is not there.
 		recover_wifi_chip
@@ -1065,7 +1178,7 @@ case "${1:-}" in
 		exit $?
 		;;
 	*)
-		printf 'usage: %s {start|start-interactive|stop|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-saved|wifi-forget SSID_HEX|chip}\n' "$0" >&2
+		printf 'usage: %s {start|start-interactive|stop [force]|on|off|wifi-connect SSID_HEX|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-saved|wifi-forget SSID_HEX|chip}\n' "$0" >&2
 		exit 2
 		;;
 esac
