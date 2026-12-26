@@ -341,16 +341,21 @@ static void add_boot(const char *id, bool live)
 
 /* "<type> <boot> <uptime> <epoch>[ <address>]". Anything else is skipped, and
  * so is a last line that a power cut left without its end. */
-static char *load_journal(size_t *size)
+static char *load_journal(size_t *size, char **lines)
 {
     char *text = slurp(file_path("play-log"), size);
     if (!text)
         return NULL;
-    char *copy = malloc(*size + 1);
-    if (!copy)
-        exit(1);
-    memcpy(copy, text, *size + 1);
-    for (char *line = copy, *end; (end = strchr(line, '\n')); line = end + 1) {
+    /* Events borrow their text until the running boot has been counted. Only
+     * a trim needs the original line endings as well as the split lines. */
+    *lines = text;
+    if (!read_only && *size >= TRIM_BYTES) {
+        *lines = malloc(*size + 1);
+        if (!*lines)
+            exit(1);
+        memcpy(*lines, text, *size + 1);
+    }
+    for (char *line = *lines, *end; (end = strchr(line, '\n')); line = end + 1) {
         struct event e = {0};
         int at = 0;
         *end = 0;
@@ -519,8 +524,11 @@ static void read_now(void)
 /* Count again from the files, for a program that stays on for a while. */
 static void forget_all(void)
 {
+    for (size_t i = 0; i < totals.titles.n; i++)
+        free(totals.titles.at[i].path);
+    for (size_t i = 0; i < totals.title_days.n; i++)
+        free(totals.title_days.at[i].path);
     totals.days.n = totals.titles.n = totals.title_days.n = totals.folded.n = 0;
-    events.n = 0;
 }
 
 static void collect(void)
@@ -534,7 +542,7 @@ static void collect(void)
         exit(1);
     }
     load_totals();
-    char *journal = load_journal(&size);
+    char *lines = NULL, *journal = load_journal(&size, &lines);
     if (journal && read_only)
         add_finished();
     else if (journal)
@@ -543,6 +551,11 @@ static void collect(void)
     /* The running boot is added in memory only. */
     if (*current_boot)
         add_boot(current_boot, true);
+    free(events.at);
+    events.at = NULL;
+    events.n = events.cap = 0;
+    if (lines != journal)
+        free(lines);
     free(journal);
 }
 
