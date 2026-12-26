@@ -87,6 +87,17 @@ again. It holds in every order of saving, loading, undoing, leaving, a kill and 
 that don't. Each rule left out is found, the small player's fault among them (`writes_first`). `replay.py` also runs both players through random
 slots: 1,200 runs with 154,000 steps agree. Left out: a slot loaded while another state waits in RAM.
 
+## A card that doesn't answer for a moment
+
+The models take every lookup as true. Read beside the code (2026-12-26), nine places took a failed one for "there is nothing": a battery file
+that couldn't be looked up at the start was a first run, and the end of the game wrote an empty one over it. Likewise for the resume point, for the state
+a start had refused and the next exit replaces, and for the note of who plays. A folder read half showed free slots that weren't, and an older
+slot chosen for loading sent the next new state over the one after it. An older state that waits in RAM came back if it couldn't be marked as overtaken, or if
+the game was killed right after a state saved at an interval. Such a state now waits in RAM too, as a closing one does, until the older one is marked:
+`check-commit.c` kills a session at every step of its saves and goes on from the last one. A battery file set aside for one that then had no room left no save under its name.
+All are repaired, for a build after 22, with `bird_absent` as the one question and `test-state-slots.py` and `test-app-player.py` for a card that says EIO. Still open: a
+power cut between setting a battery file aside and its successor leaves only the copy, `.bird-1`, beside it.
+
 ## Two games of one name on two cards
 
 [names.blood](names.blood) follows [bird-owner.h](../system/bird-owner.h) with a card that comes and goes, a game that leaves the first card and
@@ -227,9 +238,11 @@ Read from the pinned sources, not tested.
 
 - **PPSSPP's in-game saves were written in place**: each file was opened with truncate and written without `fsync`,
   `PARAM.SFO` before the data. Fixed in source with 2.0.2: all files of a save are written and synced beside the old
-  ones, then take their places, `PARAM.SFO` last. A synced note lists the renames while they run, and the next start
-  of PPSSPP finishes them, so files of two saves don't stay together. `check-psp.cpp` ends the process between any two
-  renames and tears the note at every byte. The model and the exFAT cut test don't cover it.
+  ones, then take their places, `PARAM.SFO` last. A synced note keeps the whole save while they move, and what was cut is
+  written again from it, so files of two saves don't stay together. Up to build 22 the note had only the names: a refused
+  rename threw it away, and a power cut inside the last move left the new data beside the old `PARAM.SFO` for good.
+  `check-psp-files.cpp` kills, cuts or refuses at every step of the save and of the repair, and tears the note. The
+  exFAT order is imitated there, not tried on a card.
 - **Arcade cores, DOSBox, ScummVM, ports** write files without `fsync`, and nothing synced when a game was left.
   Linux wrote them back after about 30 s. Fixed in source: [behind the menu](../../docs/RETURN_PATH.md#saving-behind-the-menu),
   a second after the game. While a game runs its last 30 s are still exposed.
@@ -245,7 +258,8 @@ file empty or [on blocks marked free](../cloud/README.md#exfat-replace-check), a
 | Neo Geo CD, Neo Geo Pocket, Famicom Disk System | emptied | once, when the game is left |
 | Arcade: FinalBurn Neo, MAME 2003-Plus | scores and settings, emptied | when the game is left |
 | Cave Story, Doom, Quake | the save slot, emptied | when the player saves |
-| ScummVM, DOSBox, OpenBOR, EasyRPG, ports | not looked at one by one | |
+| OpenBOR | a level and its script | beside, `fsync`, rename. Both or neither: a start puts the old pair back when the game ended between the two |
+| ScummVM, DOSBox, EasyRPG, ports | not looked at one by one | |
 
 After a game the writer behind the menu syncs all of it about a second later, and an ordinary power off waits for that. What stays open is that second, and for
 the last group and the ones in place the up to 30 s before Linux writes by itself. The states of these systems are safe either way.

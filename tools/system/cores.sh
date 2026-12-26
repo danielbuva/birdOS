@@ -12,13 +12,13 @@ recipe_patch() {
 }
 cores_with_discs="beetle_pce_fast flycast2021 genesis_plus_gx neocd pcsx_rearmed picodrive puae2021 yabasanshiro"
 # nuubOS's three patches for the Saturn and our own for its waiting loops
-# (docs/GAMING_STACK.md, "Saturn games at speed").
+# (docs/SATURN.md, "Saturn games at speed").
 saturn_nuub=0
 # With saturn_nuub: our own SH-2 translator (bird_sh2.h). Measured on B: the game's thread
-# needs 15 to 19% less. Off until docs/GAMING_STACK.md, "Before the Saturn changes go on", has passed.
+# needs 15 to 19% less. Off until docs/SATURN.md, "Before the Saturn changes go on", has passed.
 saturn_sh2=0
 # Tiles and sprites of the Saturn read eight or sixteen pixels at a time. Measured on B with mesa-upload.patch: 10 to 29%
-# less of the game's thread. Off until docs/GAMING_STACK.md, "Before the Saturn changes go on", has passed.
+# less of the game's thread. Off until docs/SATURN.md, "Before the Saturn changes go on", has passed.
 saturn_draw=0
 # Repairs to the N64 pictures written after build 20's emulator was closed. All off is build 21's emulator: 20's, and
 # Yoshi's Story with GLideN64. Each goes on alone, in the build that C plays the games it names with

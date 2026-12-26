@@ -536,7 +536,7 @@ EOF
     mkdir empty
     (cd empty && ../save)
     if [[ $(uname -s) == Linux ]] && printf '#include <zlib.h>\n#include <features.h>\n#ifndef __GLIBC__\n#error needs glibc\n#endif\n' | cc -E -x c - >/dev/null 2>&1; then
-        cc -O2 -fno-builtin -Wall -Wextra -Werror -Wl,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename \
+        cc -O2 -fno-builtin -Wall -Wextra -Werror -DBIRD_SAVE_RUN='"run"' -Wl,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename \
             "$OLDPWD/$dir/drastic-save.c" "$OLDPWD/$dir/check-drastic-save.c" -ldl -lz -o check-drastic
         mkdir drastic
         (cd drastic && ../check-drastic)
@@ -551,7 +551,8 @@ EOF
             -lz -o commit
         mkdir committed
         (cd committed && ../commit)
-        sed -n '/^static std::string BirdPending(/,/^}$/p' "$OLDPWD/$dir/bird-psp-resume.h" >psp-pending.h
+        sed -n -e '/^#define BIRD_POINT/p' -e '/^template <class Each> static bool BirdNames(/,/^bool BirdResume(/{/^bool/!p}' \
+            -e '/^void BirdLeave(/,/^}$/p' "$OLDPWD/$dir/bird-psp-resume.h" >psp-point.h
         mkdir -p Common/Crypto   # BirdPending asks nothing of the hash
         printf '%s\n' '#include <cstdint>' 'struct sha256_context {};' \
             'void sha256_starts(sha256_context *), sha256_update(sha256_context *, const uint8_t *, size_t),' \
@@ -560,6 +561,13 @@ EOF
             "$OLDPWD/$dir/check-claims-psp.cpp" -o claims-psp
         mkdir claimed-psp
         (cd claimed-psp && ../claims-psp)
+        c++ -std=gnu++17 -Wall -Wextra -Werror -Wno-unused-function -I. "$OLDPWD/$dir/check-psp-files.cpp" -o files-psp
+        mkdir saved-psp
+        (cd saved-psp && ../files-psp)
+        cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function -Wno-missing-field-initializers \
+            "$OLDPWD/$dir/check-openbor-pair.c" -o openbor-pair
+        mkdir saved-openbor
+        (cd saved-openbor && ../openbor-pair)
     else
         echo 'skip - DraStic stdio adapter needs Linux glibc and zlib headers'
     fi

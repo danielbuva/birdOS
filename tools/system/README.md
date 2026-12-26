@@ -83,7 +83,7 @@ built-in functions: only when a shader misses the disk cache. It took 29 ms in
 every OpenGL ES process, the kiosk and its client both. See
 launch measurements.
 [mesa-readpixels.patch](mesa-readpixels.patch) reads pictures back
-[on the GPU](../../docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures).
+[on the GPU](../../docs/EMULATORS.md#why-soulcalibur-and-f-zero-x-show-few-pictures).
 [mesa-order.patch](mesa-order.patch) puts what a start runs at the front of the
 driver, after the list in [mesa-start.txt](mesa-start.txt). See
 [laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).
@@ -134,7 +134,7 @@ and per-core license restrictions until each replacement is reviewed.
 Yabasanshiro runs [check-saturn.py](check-saturn.py) on its own objects: the
 sound chip in batches must sound the same as in step, and a resumed game must go
 on like one that never stopped
-([evidence](../../docs/GAMING_STACK.md#saturns-sound-chip-in-batches)).
+([evidence](../../docs/SATURN.md#saturns-sound-chip-in-batches)).
 The PUAE recipe links a separate [timeout and retry
 test](check-puae.c) to its objects. It uses the probe's legacy defaults
 and a scratch blank disk. Only the test intercepts CPU execution.
@@ -1245,8 +1245,11 @@ boot it runs `prepare-ports.sh` beside the display's and the sound's start
 ([bird-port-ready.h](bird-port-ready.h)); only the first copy of PortMaster to
 a card goes through the script. Builds up to 21 sent every port there: the menu
 writes `ports`, the table below `Ports` (found on C, 2026-12-25). Stardew Valley keeps its own script
-path. `gptokeyb` turns the pad into keys and sleeps 1 s when asked to stop, so
-the owner kills it once nothing else is left in the scope.
+path. `gptokeyb` turns the pad into keys. When it is asked to stop it sleeps
+for 1 s, and for 3 s after it saw Select+Start and ended the game itself, so
+the owner kills it once nothing else is left in the scope. With build 21 the
+menu waited 3.06 of 3.20 s for the scope to empty, twice (C, 2026-12-26). The
+log doesn't name the program, but only `gptokeyb` sleeps that long.
 
 Every port sources PortMaster's `control.txt`.
 [portmaster-control.txt](portmaster-control.txt) replaces ROCKNIX's copy. It
@@ -1384,10 +1387,13 @@ the old one-second exit delay. Both provider builds link the engine to
 OpenBOR claims the [foreground hold](#foreground-save-completion)
 during publication. A failed write keeps the hold and attempts a RAM
 copy. Retry by saving again to that destination. The engine stages the
-difficulty table and companion script before replacing either. A hard
-link on STORAGE protects the old script during replacement. Failure
-before the level rename restores the companion. This is not atomic
-across power loss. Incompatible progress stays protected. Empty control
+difficulty table and companion script before replacing either. Hard
+links beside them, `Title.sav.old` and `Title.sNN.old`, keep the old pair
+until both names changed. Failure before the level rename restores the
+companion. When the game or the power ends in between, the next start of
+that title does so before the engine reads anything: one lookup when
+nothing was left. `check-openbor-pair.c` ends and fails every step.
+Incompatible progress stays protected. Empty control
 lists are valid. Unchanged small settings and scores skip publication
 unless a sync is still outstanding.
 
