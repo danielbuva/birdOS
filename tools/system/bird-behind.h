@@ -100,8 +100,8 @@ static bool buttons_end(const char *procs)
             if (strncmp(link, "/dev/input/event", 16))
                 continue;
             int copy = (int)syscall(SYS_pidfd_getfd, process, atoi(e->d_name), 0);
-            /* No kind of event at all. */
-            const uint32_t none = 0;
+            /* No kind of event at all. The kernel takes whole longs only. */
+            const uint64_t none = 0;
             struct input_mask mask = { .type = EV_SYN, .codes_size = sizeof(none),
                                        .codes_ptr = (uintptr_t)&none };
             if (copy < 0 || ioctl(copy, EVIOCSMASK, &mask))

@@ -70,6 +70,38 @@ int main(int argc, char **argv)
     return 0;
 }
 """
+# A file stands in for a controller: event98. It answers a mask as the kernel does
+# (bits_from_user in evdev.c), and says so when it was told to be silent.
+CONTROLLER = r"""
+#include <stdarg.h>
+#define main scope_main
+#include "tools/system/bird-scope.c"
+#undef main
+int __real_ioctl(int, unsigned long, ...);
+int __wrap_ioctl(int fd, unsigned long request, ...)
+{
+    va_list more;
+    va_start(more, request);
+    void *to = va_arg(more, void *);
+    va_end(more);
+    char name[32], link[64] = "";
+    snprintf(name, sizeof(name), "/proc/self/fd/%d", fd);
+    if (readlink(name, link, sizeof(link) - 1) < 0 || strcmp(link, "/dev/input/event98"))
+        return __real_ioctl(fd, request, to);
+    if (request == EVIOCSMASK) {
+        const struct input_mask *mask = to;
+        const unsigned char *codes = (const void *)(uintptr_t)mask->codes_ptr;
+        if (mask->codes_size % sizeof(long)) { errno = EINVAL; return -1; }
+        bool none = mask->type == EV_SYN;
+        for (unsigned i = 0; i < mask->codes_size; i++)
+            none = none && !codes[i];
+        if (none)
+            close(creat("/run/bird/check/deafened", 0600));
+    }
+    return 0;
+}
+int main(int argc, char **argv) { return scope_main(argc, argv); }
+"""
 KIOSK = r"""#!/usr/bin/python3 -I
 import ctypes, os, signal, socket
 os.chdir("/run/bird")
@@ -256,6 +288,18 @@ def old_buttons(tools):
     return waits_as_before(tools, True, "exec 7</dev/input/js7")
 
 
+def buttons(tools):
+    """Nearly every port has a program that turns buttons into keys. It hears no more of them."""
+    Path("/dev/input/event98").touch()
+    owner, group = start(tools, "saves 1", "exec 7</dev/input/event98")
+    leaving = program("exit")
+    in_front(owner)
+    assert (CHECK / "deafened").exists()
+    assert leaving.wait(8) == 0, log()
+    all_gone(group)
+    return "the port heard no more buttons"
+
+
 def refuses(tools):
     """The same with one that says no. Here it isn't a controller at all."""
     Path("/dev/input/event97").touch()
@@ -390,7 +434,7 @@ def switches(tools):
     return "the next game was confirmed"
 
 
-CASES = [saves, off, silent, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
+CASES = [saves, off, silent, buttons, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
          another_closes, switches]
 
 
@@ -422,12 +466,13 @@ def main():
                 ["bash", ROOT / "tools/system/content-tuples.sh", ROOT / "kernel/rocknix/stock-root/run-content.sh"],
                 check=True, capture_output=True, text=True).stdout)
             Path(name, "game.c").write_text(GAME)
+            Path(name, "scope.c").write_text(CONTROLLER)
             subprocess.run([cc, "-O1", "-Wall", "-Wextra", "-Werror", "-o", tools / "game", Path(name, "game.c")], check=True)
             subprocess.run([cc, *flags, "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                             f'-DCGROUP_SLICE="{CGROUP}/system.slice/"', '-DGAIN_PROGRAM="/run/bird/check/gain"',
                             '-DSAVE_VOLUMES="/storage"', '-DSWITCH_PAD="/run/bird/check/pad"',
-                            '-DSWITCH_VIEW="/proc/self/ns/mnt"', f"-I{name}", "-o", tools / "bird-scope",
-                            ROOT / "tools/system/bird-scope.c", *libs], check=True)
+                            '-DSWITCH_VIEW="/proc/self/ns/mnt"', "-Wl,--wrap=ioctl", f"-I{name}", f"-I{ROOT}",
+                            "-o", tools / "bird-scope", Path(name, "scope.c"), *libs], check=True)
             wanted = [c for c in CASES if len(sys.argv) < 2 or c.__name__ in sys.argv[1:]]
             runs = [(c, subprocess.Popen(["unshare", "-mn", "--propagation", "private", sys.executable, "-B", __file__,
                                           "--case", c.__name__, tools], stdout=subprocess.PIPE,

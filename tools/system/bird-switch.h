@@ -171,7 +171,7 @@ static void switch_warm(const struct tuple *t, const char *path)
 static int switch_pad(void)
 {
     static const unsigned short wanted[] = { BTN_SELECT, BTN_START, BTN_MODE, BTN_SOUTH };
-    unsigned char keys[KEY_CNT / 8] = {0}, types[1] = { 1 << EV_SYN | 1 << EV_KEY };
+    unsigned char keys[KEY_CNT / 8] = {0}, types[8] = { 1 << EV_SYN | 1 << EV_KEY }; /* whole longs only */
     struct input_mask mask = { .type = EV_KEY, .codes_size = sizeof(keys), .codes_ptr = (uintptr_t)keys };
     int fd = open(SWITCH_PAD, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0)
