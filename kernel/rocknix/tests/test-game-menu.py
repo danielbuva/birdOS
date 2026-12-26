@@ -398,6 +398,7 @@ class Menu(unittest.TestCase):
             return steps[3:], int(took)
         self.assertEqual(ways("close")[0], ["hide", "sound"])
         self.assertEqual(ways("save")[0], ["hide", "sound", "save"])
+        self.assertEqual(ways("fast")[0], ["hide", "sound", "faster"])      # runloop.c reads it, bird-menu.patch
         self.assertEqual(ways("end")[0], ["over"])          # Select and Start, or a power off
         self.assertEqual(ways("quit")[0], ["over"])         # the menu's own Quit
         steps, took = ways("nothing")                       # nobody ends it: the game goes on

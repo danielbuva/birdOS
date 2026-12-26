@@ -30,6 +30,9 @@ void bird_pip_wake(void);   /* bird-frame.h, in drm_ctx.c */
 #ifndef BIRD_LOCK
 #define BIRD_LOCK "/storage/bird-data/Bird/state/lock"
 #endif
+#ifndef BIRD_SHORTCUTS      /* somebody's own buttons, bird-session.h */
+#define BIRD_SHORTCUTS "/storage/bird-data/Bird/state/shortcuts"
+#endif
 
 /* The small player (apps/player) became this program because somebody chose ALL
  * SETTINGS there. The first look tells, so an ordinary game asks once and never again. */
@@ -39,6 +42,8 @@ enum { BIRD_MENU_NOT, BIRD_MENU_GAME, BIRD_MENU_GUIDE, BIRD_MENU_FIRST, BIRD_MEN
 static int bird_menu_wanted = BIRD_MENU_FIRST;
 /* ALL SETTINGS was opened from our menu, so B on its first page leads back to it. */
 static bool bird_menu_from;
+/* FAST FORWARD was chosen. runloop.c takes it for one press of its button (bird-menu.patch). */
+bool bird_menu_fast;
 /* The row the menu opens on, or NULL for the first. */
 static const char *bird_menu_at;
 
@@ -200,6 +205,9 @@ static void bird_menu_rows(const struct menu_host *m, const settings_t *settings
       if (!content_undo_save_buf_is_empty())
          menu_row(m, "unsave", "UNDO SAVE", "", "k", "RESTORES THE PREVIOUS SAVE STATE");
    }
+   if (!runloop_state_get_ptr()->fastmotion_override.current.inhibit_toggle)
+      menu_row(m, "fast", "FAST FORWARD", runloop_state_get_ptr()->flags & RUNLOOP_FLAG_FASTMOTION ? "ON" : "OFF", "k",
+            access(BIRD_SHORTCUTS, F_OK) ? "GAME SHORTCUT: MENU + R2" : "");
    if (bird_song_can())
       menu_row(m, "song", "KEEP THIS SONG", "", "k", "ADDS IT TO LISTEN");
 #ifdef BIRD_STATS
@@ -270,6 +278,8 @@ static void bird_menu_pick(const char *id)
       command_event(CMD_EVENT_UNDO_LOAD_STATE, NULL);
    else if (!strcmp(id, "unsave"))
       command_event(CMD_EVENT_UNDO_SAVE_STATE, NULL);
+   else if (!strcmp(id, "fast"))
+      bird_menu_fast = true;
    else if (!strcmp(id, "reset"))
       command_event(CMD_EVENT_RESET, NULL);
    else if (!strcmp(id, "settings") && access(BIRD_LOCK, F_OK))

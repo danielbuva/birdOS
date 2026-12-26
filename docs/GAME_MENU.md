@@ -17,8 +17,27 @@ everything the emulator's menu had, and what birdOS adds: song, guide, notes, th
 | Menu + B | Keeps the last 30 seconds, while they are recorded. Needs no menu |
 | Menu + R3, Menu + L3, Menu + D-pad | [Zoom](ZOOM.md) in, out, and moves the zoomed picture |
 | Menu + X | [The D-pad as the left stick](DPAD_STICK.md), and back. In no build yet: until then it opens RetroArch's menu |
-| Menu + Select, Start, volume, L1, R1, L2, R2, A | As before: other game, quit, brightness, load, save, rewind, faster, pause |
+| Menu + R2 | Fast forward, and back to normal speed. Also a row in the menu, from build 24 |
+| Menu + R1, Menu + L1 | Save and load a state |
+| Menu + Select, Start, volume, L2, A | As before: other game, quit, brightness, rewind, pause |
 | Menu + A with a video window open | Gives the buttons to the [video](PIP.md) and back |
+
+**R2, R1 and L1 are the same in PSP and DS games from build 24.** Until then:
+
+- **PSP:** fast forward was on a keyboard's key only. R2 alone saved a state and L2 alone loaded one, both without asking, because
+  ROCKNIX's settings for this handheld say so. They move to Menu + R1 and Menu + L1, and R2 and L2 alone do nothing. Only a card that
+  still has those three as they came is changed: buttons picked in PPSSPP stay. PPSSPP also passed over the first press of L2 or R2
+  in each session.
+- **DS:** DraStic came without a button for any of the three. Its own list of buttons gets three that no pad has, and
+  the library beside it presses them. Buttons picked in DraStic stay, and are what gets pressed then.
+- **Ports** have none of the three. RetroArch's and the small player's can be [changed](../apps/shortcuts/README.md), these can't.
+
+**Menu comes first.** A button that is already held when Menu is pressed belongs to the game: it saves, loads, speeds up, pauses or ends
+nothing until it is let go and pressed again with Menu held. The same for a hotkey button that somebody moved elsewhere, for a second pad, and for a keyboard's.
+RetroArch and PPSSPP both take the two in any order. On C with build 23, a tap of Menu with L1 held in play loaded the old state over what
+had just been played, 3 of 3 times, and with R1 held it saved over the state, 3 of 3. That was so in every build up to 23. In both
+emulators from build 24 ([bird-input.patch](../tools/system/bird-input.patch), [psp-menu.patch](../tools/system/psp-menu.patch)).
+Two buttons pressed within one frame count as pressed together.
 
 While the menu is open, Menu closes it on its press. Volume then still means brightness, and Select + Start still
 ends the game: both repaired after the first round on C, in no build yet (20 changes the volume, and only closes the menu).
@@ -125,8 +144,8 @@ They run under `bird-kiosk`, which is the second host, with the same menu progra
 
 | | Besides continue, guide, notes, clip and quit |
 | --- | --- |
-| PPSSPP ([`psp-menu.patch`](../tools/system/psp-menu.patch)) | Save and load in its five places, restart, all settings (its own menu) |
-| DraStic (`drastic-touch.patch`) | All settings, which is DraStic's own menu with its save states. A game can be ended while that menu is open: DraStic takes no notice of the request there, so the library closes it, page by page, with the player's own control for that (B) and asks again. A player who put that control on a stick gets no such press: DraStic is then ended after four seconds, and what the game saved just before can be missing. Saving straight from our menu needs a key in the player's `drastic.cfg` and a trial on C, so not yet |
+| PPSSPP ([`psp-menu.patch`](../tools/system/psp-menu.patch)) | Save and load in its five places, fast forward, restart, all settings (its own menu) |
+| DraStic (`drastic-touch.patch`) | Fast forward, without saying whether it is on, since only DraStic knows. All settings, which is DraStic's own menu with its save states. A game can be ended while that menu is open: DraStic takes no notice of the request there, so the library closes it, page by page, with the player's own control for that (B) and asks again. A player who put that control on a stick gets no such press: DraStic is then ended after four seconds, and what the game saved just before can be missing. Save and load rows could use the same way as fast forward, once C has shown that it works |
 | Ports | Nothing more: each is different |
 
 The Show stats row, Keep this song and undo are RetroArch's only.
@@ -140,7 +159,9 @@ itself, so it is a host of its own ([`bird_host.c`](../tools/dsperate/bird_host.
 | --- | --- |
 | Host tests | `test-game-menu.py` (rows, picks, lock, quit, look, guide, RetroArch's side of each way out), `test-bird-frame.py` (plane), `test-fixed-controls-c.sh` (tap, chords) |
 | The real RetroArch on a PC, a small test core, memory in place of the plane | Freeze and go on, save, load, undo, three slots, restart, all settings and back, guide, power off with the menu open and with a hung menu, a killed menu, 60 times in a row, threaded video. Repeated by hand, no test in the repo |
-| PSP, DS and ports | `test-kiosk-menu.py`: the kiosk's own lines with a real stopped process, rows, picks, power off, killed game. `test-drastic-menu.py`: All settings against a loop that takes every event first, as DraStic does |
+| PSP, DS and ports | `test-kiosk-menu.py`: the kiosk's own lines with a real stopped process, rows, picks, power off, killed game. `test-drastic-menu.py`: All settings, fast forward and Menu with R2, R1 and L1 against a loop that takes every event first, as DraStic does |
+| The real RetroArch on a PC with pretended pads, a mouse and a keyboard | [`check-input.py --order`](../tools/system/check-input.py): each hotkey's button held before Menu, pressed again with it, and pressed together with it |
+| The real PPSSPP on a PC with a pretended pad | [`check-psp-buttons.py`](../tools/cloud/check-psp-buttons.py): Menu + R2 speeds a game up and back, Menu + R1 and L1 save and load, R2 alone does nothing, a player's own buttons stay |
 | C | The rest of this page |
 
 ## On C with build 20
@@ -203,3 +224,6 @@ On C with 21. On 20, `touch /run/bird/game-menu` first.
 - **GM11** DS: All settings opens DraStic's menu once, and the Menu button alone never does. A state saved there loads.
 - **GM12** With the build after 21, from the menu: three ports, one of them an X11 one, the first right after a start: open, close ten times, quit. Their saves land where they did.
 - **GM13** One RetroArch game and one PSP game: open the menu, close the lid, press buttons, open the lid. The menu is on the same row and nothing was chosen.
+- **GM14** With build 24, a RetroArch, a PSP and a DS game: Menu + R2 speeds up and the next one goes back, the row FAST FORWARD does the
+  same and says ON or OFF (not in DS games). Menu + R1, play on, Menu + L1: back at the save. R2 and L2 alone in the PSP game: nothing
+  happens but what the game does. Menu let go before R2 and after it. Sound is right again at normal speed.

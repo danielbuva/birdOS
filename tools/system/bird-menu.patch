@@ -67,30 +67,6 @@ index 7a94fb7..e05ff7f 100644
  #ifdef HAVE_EGL
        egl_destroy(&drm->egl);
  #endif
-diff --git a/runloop.c b/runloop.c
-index 5ddbae2..60e7049 100644
---- a/runloop.c
-+++ b/runloop.c
-@@ -7460,6 +7460,9 @@ end:
-  * button input in order to wake up the loop,
-  * -1 if we forcibly quit out of the RetroArch iteration loop.
-  **/
-+/* birdOS: one menu for every game. */
-+#include "bird-menu.h"
-+
- int runloop_iterate(void)
- {
-    input_driver_state_t         *input_st = input_state_get_ptr();
-@@ -7509,6 +7512,9 @@ int runloop_iterate(void)
-    bsv_movie_dequeue_next(input_st);
- #endif
- 
-+   if (bird_menu_wanted)
-+      bird_menu_open(runloop_st, settings);
-+
-    /* Tick deferred shader compilation (one pass per frame) */
-    video_driver_shader_deferred_tick();
- 
 diff --git a/menu/menu_driver.c b/menu/menu_driver.c
 index 41f87ff..86ecf2a 100644
 --- a/menu/menu_driver.c
@@ -116,3 +92,43 @@ index 41f87ff..86ecf2a 100644
     switch (action)
     {
        case MENU_ACTION_UP:
+diff --git a/runloop.c b/runloop.c
+index 5ddbae2..52c9666 100644
+--- a/runloop.c
++++ b/runloop.c
+@@ -6994,12 +6994,14 @@ static enum runloop_state_enum runloop_check_state(
+    {
+       static bool old_button_state            = false;
+       static bool old_hold_button_state       = false;
+-      bool new_button_state                   = BIT256_GET(
++      extern bool bird_menu_fast; /* birdOS: chosen in our menu (bird-menu.h) */
++      bool new_button_state                   = bird_menu_fast || BIT256_GET(
+             current_bits, RARCH_FAST_FORWARD_KEY);
+       bool new_hold_button_state              = BIT256_GET(
+             current_bits, RARCH_FAST_FORWARD_HOLD_KEY);
+       bool check2                             = new_button_state && !old_button_state;
+ 
++      bird_menu_fast                          = false;
+       if (!check2)
+          check2 = old_hold_button_state != new_hold_button_state;
+ 
+@@ -7460,6 +7462,9 @@ end:
+  * button input in order to wake up the loop,
+  * -1 if we forcibly quit out of the RetroArch iteration loop.
+  **/
++/* birdOS: one menu for every game. */
++#include "bird-menu.h"
++
+ int runloop_iterate(void)
+ {
+    input_driver_state_t         *input_st = input_state_get_ptr();
+@@ -7509,6 +7514,9 @@ int runloop_iterate(void)
+    bsv_movie_dequeue_next(input_st);
+ #endif
+ 
++   if (bird_menu_wanted)
++      bird_menu_open(runloop_st, settings);
++
+    /* Tick deferred shader compilation (one pass per frame) */
+    video_driver_shader_deferred_tick();
+ 

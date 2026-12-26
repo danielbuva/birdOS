@@ -56,13 +56,10 @@
      real_SDL_RenderPresent(r);
  }
  
-@@ -709,14 +749,135 @@
-         key_event.key.keysym.sym = SDLK_SCROLLLOCK;
-         real_SDL_PushEvent(&key_event);
-         mic_key_held = 0;
-+    }
-+}
-+
+@@ -712,11 +752,182 @@
+     }
+ }
+ 
 +// A locked handheld has no DraStic menu (docs/MENU.md, Locking the menu).
 +// The player's own drastic.cfg says which button opens it; nothing is written.
 +#ifndef BIRD_LOCK
@@ -74,8 +71,16 @@
 +// The handheld's own menu for every game (docs/GAME_MENU.md). NULL while it is off.
 +static struct bird_pick *menu_pick;
 +static SDL_JoystickID menu_pad;
++// Menu held and one of these: as in every other system (docs/GAME_MENU.md#buttons-in-a-game). R2, R1 and L1 of the
++// handheld, then the button or key that drastic.cfg gives that control. start_drastic.sh puts
++// buttons there that no pad has, where the player has none of their own.
++#define PAD_MENU 10
++static struct own { const char *name; int with, button, key; } own[] = {
++    { "FAST_FORWARD", 7, -1, 0 }, { "SAVE_STATE", 5, -1, 0 }, { "LOAD_STATE", 4, -1, 0 }
++};
++enum { OWN_COUNT = sizeof(own) / sizeof(*own) };
 +static void find_menu_controls(void) {
-+    char line[128];
++    char line[128], which, name[32];
 +    int code;
 +    FILE *file;
 +    menu_pick = bird_pick_open();
@@ -91,10 +96,17 @@
 +            close_button = code >= 0x400 && code < 0x440 ? code - 0x400 : -1;
 +        if (sscanf(line, "controls_a[CONTROL_INDEX_UI_EXIT] = %d", &code) == 1)
 +            close_key = code == 65535 ? 0 : code;
-     }
++        if (sscanf(line, "controls_%c[CONTROL_INDEX_%31[A-Z_]] = %d", &which, name, &code) != 3) continue;
++        for (int i = 0; i < OWN_COUNT; i++) {
++            if (strcmp(name, own[i].name)) continue;
++            if (code >= 0x400 && code < 0x440) own[i].button = code - 0x400;
++            if (which == 'a' && code < 0x400) own[i].key = code;
++        }
++    }
 +    fclose(file);
- }
- 
++    if (menu_pick && (own[0].button >= 0 || own[0].key)) menu_pick->fast = BIRD_FAST_UNSAID;
++}
++
 +static int opens_menu(const SDL_Event *event) {
 +    if (!menu_ours) return 0;
 +    if (event->type == SDL_JOYBUTTONDOWN)
@@ -128,26 +140,61 @@
 +    return (now.tv_sec - from->tv_sec) * 1000000000LL + now.tv_nsec - from->tv_nsec;
 +}
 +
-+// "All settings" in the handheld's menu: press DraStic's own menu button for the
-+// person. DraStic takes every waiting event and only then looks which buttons are
-+// down, so this one stays down past an empty queue, for as long as a short tap.
++// "All settings" and "Fast forward" in the handheld's menu, and Menu with a button:
++// press DraStic's own control for the person. DraStic takes every waiting event and
++// only then looks which buttons are down, so this one stays down past an empty queue,
++// for as long as a short tap.
 +#define TAP_NS 60000000LL
 +static int menu_seen_down;
++static int tap_wanted, tap_button, tap_key;
++static void tap(int button, int key) {
++    tap_wanted = 1;
++    tap_button = button;
++    tap_key = key;
++}
 +static int picked_menu(SDL_Event *event) {
 +    static unsigned seen;
-+    static int down;
++    static int down, button, key;
 +    static struct timespec pressed;
 +    char id[28];
-+    if (!event || !menu_pick) return 0;
-+    if (!down && !(bird_pick_new(menu_pick, &seen, id) && !strcmp(id, "settings") &&
-+                   access(BIRD_LOCK, F_OK)))
-+        return 0;
-+    if (down && (!menu_seen_down || since(&pressed) < TAP_NS)) return 0;
++    if (!event) return 0;
++    if (!down) {
++        if (menu_pick && bird_pick_new(menu_pick, &seen, id)) {
++            if (!strcmp(id, "settings") && access(BIRD_LOCK, F_OK)) tap(menu_button, menu_key);
++            if (!strcmp(id, "fast")) tap(own[0].button, own[0].key);
++        }
++        if (!tap_wanted) return 0;
++        tap_wanted = 0;
++        button = tap_button;
++        key = tap_key;
++    } else if (!menu_seen_down || since(&pressed) < TAP_NS) return 0;
 +    clock_gettime(CLOCK_MONOTONIC, &pressed);
 +    menu_seen_down = 0;
 +    down = !down;
-+    if (control(event, down, menu_button, menu_key)) return 1;
++    if (control(event, down, button, key)) return 1;
 +    down = 0;
++    return 0;
++}
++
++// Such a press is not the game's, and neither is its release, also when Menu is let go first.
++static int with_menu(const SDL_Event *event) {
++    static int held;
++    static unsigned taken;
++    int down = event->type == SDL_JOYBUTTONDOWN;
++    if (!down && event->type != SDL_JOYBUTTONUP) return 0;
++    if (event->jbutton.button == PAD_MENU) held = down;
++    for (int i = 0; i < OWN_COUNT; i++) {
++        if (event->jbutton.button != own[i].with) continue;
++        if (down && held && (own[i].button >= 0 || own[i].key)) {
++            taken |= 1U << i;
++            tap(own[i].button, own[i].key);
++            return 1;
++        }
++        if (!down && taken & 1U << i) {
++            taken &= ~(1U << i);
++            return 1;
++        }
++    }
 +    return 0;
 +}
 +
@@ -185,7 +232,7 @@
 +            return 0;
 +        }
 +        if (event && event->type == SDL_JOYBUTTONDOWN) menu_pad = event->jbutton.which;
-+        if (event && opens_menu(event)) continue;
++        if (event && (opens_menu(event) || with_menu(event))) continue;
 +        if (event && event->type == SDL_QUIT && !ending) {
 +            ending = ASKED;
 +            menu_seen_down = 0;
@@ -193,7 +240,7 @@
  
          switch (event->type) {
              case SDL_FINGERDOWN: {
-@@ -823,6 +984,8 @@
+@@ -823,6 +1034,8 @@
      real_SDL_GetAudioDeviceName = dlsym(RTLD_NEXT, "SDL_GetAudioDeviceName");
      real_SDL_RenderPresent = dlsym(RTLD_NEXT, "SDL_RenderPresent");
  

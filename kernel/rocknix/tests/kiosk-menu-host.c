@@ -163,6 +163,7 @@ int main(void) {
 	assert(strstr(text, "paused\t"));
 	assert(strstr(text, "row\tsave\tSAVE STATE\t2\tk<\tTHIS SLOT IS EMPTY\n"));
 	assert(strstr(text, "row\tload\tLOAD STATE\t2\tk<x\tNOTHING SAVED HERE\n"));
+	assert(!strstr(text, "row\tfast"));      /* an emulator from before that row */
 	game_menu_hear(k.menu.socket, 1, &k);
 	assert(k.menu_seen && part_seen[0] == 140 && part_seen[3] == 400);
 	game_menu_hear(k.menu.socket, 1, &k);
@@ -178,7 +179,12 @@ int main(void) {
 	const char *const ends[] = { "end", "show\t0\t0\t9999\t10" };
 	for (int i = 0; i < 2; i++) {
 		say(ends[i]);
+		emulator->fast = i ? BIRD_FAST_ON : BIRD_FAST_OFF;
 		game_menu_open(&k, false);
+		heard(text, sizeof(text), "go\n");
+		const char *fast = strstr(text, i ? "row\tfast\tFAST FORWARD\tON\tk\tGAME SHORTCUT: MENU + R2\n"
+			: "row\tfast\tFAST FORWARD\tOFF\tk\tGAME SHORTCUT: MENU + R2\n");
+		assert(fast && fast > strstr(text, "row\tload") && fast < strstr(text, "row\treset"));
 		game_menu_hear(k.menu.socket, 1, &k);
 		becomes(game, false);
 		assert(!k.menu_pid && !plane_open && !bird_pick_new(emulator, &seen, id));
@@ -187,12 +193,15 @@ int main(void) {
 	/* DraStic has its own menu, a port has none. */
 	k.game_kind = "ds";
 	say("pick\tsettings");
+	emulator->fast = BIRD_FAST_UNSAID;
 	game_menu_open(&k, false);
 	heard(text, sizeof(text), "go\n");
 	assert(strstr(text, "row\tsettings") && !strstr(text, "row\tsave"));
+	assert(strstr(text, "row\tfast\tFAST FORWARD\t\tk\t"));
 	game_menu_hear(k.menu.socket, 1, &k);
 	assert(bird_pick_new(emulator, &seen, id) && !strcmp(id, "settings"));
 	k.game_kind = "port";
+	emulator->fast = 0;
 	say("end");
 	game_menu_open(&k, false);
 	heard(text, sizeof(text), "go\n");

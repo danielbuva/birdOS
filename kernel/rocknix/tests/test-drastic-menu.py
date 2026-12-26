@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""All settings in the in-game menu opens DraStic's own menu (docs/GAME_MENU.md),
-and a request to end reaches DraStic while that menu is open.
+"""All settings in the in-game menu opens DraStic's own menu (docs/GAME_MENU.md), Menu with
+R2, R1 or L1 presses its controls, and a request to end reaches DraStic while that menu is open.
 Takes the lines of drastic-touch.patch and polls them as DraStic does: every
 waiting event first, and only then a look at which buttons are down."""
 import re
@@ -63,6 +63,33 @@ static void picture(int ms)
     before = held;
     nanosleep(&(struct timespec){ 0, ms * 1000000 }, NULL);
 }
+static void pad(int button, int down)
+{
+    queue[queued++] = (SDL_Event){ .type = down ? SDL_JOYBUTTONDOWN : SDL_JOYBUTTONUP, .jbutton = { 3, (Uint8)button, (Uint8)down } };
+}
+/* What DraStic got to see, one letter for each press and a small one for each release. */
+static const char *seen(int pictures)
+{
+    static char text[64];
+    int n = 0;
+    while (pictures--) {
+        SDL_Event e;
+        while (SDL_PollEvent(&e))
+            text[n++] = (char)((e.type == SDL_JOYBUTTONDOWN || e.type == SDL_KEYDOWN ? 'A' : 'a') +
+                               (e.type >= SDL_JOYBUTTONDOWN ? e.jbutton.button : e.key.keysym.sym));
+        nanosleep(&(struct timespec){ 0, 16000000 }, NULL);
+    }
+    text[n] = 0;
+    return text;
+}
+static void sees(int line, const char *want)
+{
+    const char *text = seen(12);
+    if (strcmp(text, want)) {
+        printf("line %d: saw \"%s\", not \"%s\"\n", line, text, want);
+        _exit(11);
+    }
+}
 static void expect(const char *what, int menus)
 {
     for (int i = 0; i < 12; i++)
@@ -110,6 +137,7 @@ static void settings(const char *text)
 }
 int main(void)
 {
+    setvbuf(stdout, NULL, _IONBF, 0);
     if (mkdir("config", 0700))
         return 9;
     settings("controls_a[CONTROL_INDEX_MENU] = 109\n");
@@ -161,8 +189,33 @@ int main(void)
     if (asked_to_end(1) || downs)
         return 10;
     ending = NOT_ASKED;
+    /* Menu with R2, R1 or L1, on a profile that has nothing on those controls. */
+    enum { L1 = 4, R1, L2, R2, MENU = 10 };
+    if (menu_pick->fast)
+        return 12;
+    pad(MENU, 1), pad(R2, 1), pad(R2, 0), pad(MENU, 0);
+    sees(__LINE__, "KHhk");
+    settings("controls_a[CONTROL_INDEX_FAST_FORWARD] = 65535\ncontrols_b[CONTROL_INDEX_FAST_FORWARD] = 1048\n"
+             "controls_b[CONTROL_INDEX_SAVE_STATE] = 1049\ncontrols_a[CONTROL_INDEX_LOAD_STATE] = 26\n"
+             "controls_b[CONTROL_INDEX_LOAD_STATE] = 65535\n");
+    if (menu_pick->fast != BIRD_FAST_UNSAID)
+        return 13;
+    pad(R2, 1), pad(R2, 0);                         /* without Menu it is the game's */
+    sees(__LINE__, "Hh");
+    pad(MENU, 1), pad(R2, 1), pad(R2, 0), pad(MENU, 0);
+    sees(__LINE__, "KkYy");
+    pad(MENU, 1), pad(R1, 1), pad(MENU, 0), pad(R1, 0);     /* Menu let go first */
+    sees(__LINE__, "KkZz");
+    pad(MENU, 1), pad(L1, 1), pad(L2, 1), pad(L2, 0), pad(L1, 0), pad(MENU, 0);
+    sees(__LINE__, "KG[gk{");                       /* L2 stays the game's. A key here */
+    pad(R1, 1), pad(MENU, 1), pad(R1, 0), pad(MENU, 0);     /* held from before */
+    sees(__LINE__, "FKfk");
+    bird_pick_send(menu_pick, "fast");
+    sees(__LINE__, "Yy");
     opened = downs = ups = held = 0;
     close(creat(BIRD_LOCK, 0600));
+    bird_pick_send(menu_pick, "fast");              /* a locked handheld keeps it */
+    sees(__LINE__, "Yy");
     bird_pick_send(menu_pick, "settings");
     expect("locked", 0);
     return 0;
