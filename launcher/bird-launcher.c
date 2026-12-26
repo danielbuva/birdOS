@@ -3563,7 +3563,9 @@ static u32 item_on_row(u32 row) {
         if (row >= menu_row_count) return ITEM_NONE;
         if (menu_row[row] < HOME_TILE_FIRST) return ITEM_NODE | menu_row[row];
         const char *address = menu_node[menu_row[row]].app;
-        return find_item(address, (u32)string_length(address));
+        item = find_item(address, (u32)string_length(address));
+        /* A system or game the card can't show yet keeps its tile and name. */
+        return item_exists(item) ? item : ITEM_NODE | menu_row[row];
     }
     if (view == VIEW_FAVORITES) return favorite_item(row);
     if (view == VIEW_CHOICES) return ITEM_NONE;
