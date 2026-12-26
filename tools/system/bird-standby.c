@@ -748,6 +748,11 @@ static void play_on(bool for_music)
     bool stopped = false, slow = false, sound = for_music, silenced = false;
     int plugged = headphones();
     int64_t silent = 0;
+    char lid[8];
+    /* With LID AUDIO off an app that is still awake here, such as the scraper,
+     * doesn't sound, and the kept music would go on beside it. */
+    if (get(BIRD_MUSIC_LID_SETTING, lid, sizeof(lid)) && !strcmp(lid, "off"))
+        bird_music_tell("rest");
     while (!waking()) {
         bool app = !silenced && stay_awake(), music = music_awake(), job = job_awake();
         sound |= app || music;

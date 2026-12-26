@@ -148,10 +148,24 @@ assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
 assert read("/run/scope").split() == ["pause", "resume"], read("/run/scope")
 os.close(app); fcntl.flock(lock, fcntl.LOCK_EX)
 print("an app beside a download: headphones pulled out end only the sound")
-# Headphones pulled out behind the lid: the keeper is told.
 import socket
 keeper = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
 keeper.bind(root + "/run/bird/music.sock"); keeper.settimeout(5)
+# LID AUDIO off, and an app without sound of its own that stays awake, such as
+# the scraper: kept music rests, the app goes on.
+app = os.open(root + "/run/bird/stay-awake", os.O_WRONLY | os.O_CREAT, 0o600)
+fcntl.flock(lock, fcntl.LOCK_UN); fcntl.flock(app, fcntl.LOCK_EX)
+put("/storage/bird-data/Bird/state/lid-sound", "off"); put("/run/scope", "")
+s = standby("lid", "close")
+assert keeper.recv(64) == b"rest"
+time.sleep(0.5)
+assert read("/run/scope") == "", read("/run/scope")
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+assert keeper.recv(64) == b"wake"
+os.remove(root + "/storage/bird-data/Bird/state/lid-sound")
+os.close(app); fcntl.flock(lock, fcntl.LOCK_EX)
+print("LID AUDIO off beside the scraper: the music rests, the scraper goes on")
+# Headphones pulled out behind the lid: the keeper is told.
 put("/run/jack", "1")
 s = standby("lid", "close")
 heard = [keeper.recv(64).decode()]
