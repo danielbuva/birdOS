@@ -1,5 +1,9 @@
 # Contained core-correctness proposals (host, not enabled)
 
+Both are taken further in commit 31db915a6, for AArch64: `mgba-lists.patch` also repairs empty register lists, so all
+of the ARM program passes, and `snes9x-cpu.patch` passes the full processor program too. That commit waits for a game
+of each on a handheld.
+
 Task G on birdOS #5; see [five failure classifications](../FAILURE_ANALYSIS.md) and [author tests](../README.md). Tested main `7af496e77d8f1d96c1712c567d2a56a025f526c7` (tree `c0ab1a6759bc13a0a2a2a5b29c8c8ae8fb4d4acc`); refreshed `319ef54dda07c8c77a6e1cd5ec3ee7756ddeeeab` (tree `891869cb09b108a61e63948ac69d8c6ec9757d13`), no differences in accuracy harness, source locks, recipe, vendor list, relevant core patches/options or disc transforms. Only these proposal files are new. No pin, production recipe, boot, compatibility or release change.
 
 ## Result: all nine original author diagnostics, two repeats

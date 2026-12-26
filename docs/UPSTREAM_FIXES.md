@@ -104,7 +104,7 @@ One core at a time.
 | Core | What we would gain |
 | --- | --- |
 | PCSX-ReARMed | At `e18c574` 6 to 8% less time for a picture in two games on a handheld, positions and memory cards open both ways. Longer runs and fifteen games come before it goes in |
-| Snes9x | Nothing as a whole: since August it is another program, with the chips and the tiles of Snes9x 2010. The overrun in interlaced Mode 7 came with that and isn't in ours. Three repairs of the chips are ready to be taken alone (commit 300c20cbb) |
+| Snes9x | Nothing as a whole: since August it is another program, with the chips and the tiles of Snes9x 2010. The overrun in interlaced Mode 7 came with that and isn't in ours. Three repairs of the chips are ready to be taken alone (commit 300c20cbb). Our own repairs of its processor (commit 31db915a6) pass all 1,610 cases of gilyon's free test program, before it stopped at case 39 |
 | PicoDrive | The 32X's processors, picture and interrupts in step in many more places, a crash in video transfers, FM voices after a load. Fitted at `dbdec26` (commit aabc98c28): 1.1% more work for a 32X test program, none for the Mega Drive, positions open both ways. A 32X game on a handheld comes first |
 | Beetle PCE Fast | Nothing as a whole: rewritten in C it needs 15% more work for a picture. Lists of discs and two memory repairs are ready to be taken alone (commit 300c20cbb) |
 | Gambatte | Faster palettes. Its many December state changes are after ROCKNIX's version and overlap [ours](../tools/system/gambatte-state.patch): compare first |
@@ -118,7 +118,9 @@ One core at a time.
 | Atari 5200, Fuse, DOSBox Pure, Gearsystem, Gearcoleco | Save, state and memory fixes |
 | MAME 2003-Plus | CPS state fixes and an SH-2 fault on ARM. Not the head: December 22 is a run of undone experiments |
 
-The others have no gain worth a change. mGBA is newer here than in ROCKNIX.
+The others have no gain worth a change. mGBA is newer here than in ROCKNIX. Two repairs of how it stores several
+registers at once (commit 31db915a6) pass all of jsmolka's free tests of the processor, before ARM stopped at 522 and
+Thumb at 230. A game that does nothing else needs 1.2% more work for a picture. They wait for a game on a handheld.
 
 ## Leave
 
