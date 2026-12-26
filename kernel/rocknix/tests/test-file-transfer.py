@@ -249,7 +249,7 @@ def files(program, card, unsaved):
     psp = card / "ROMS/PSP/PSP/SAVEDATA/ULUS10064DATA00/DATA.BIN"
     check("a PSP save", page.put((str(psp.relative_to(card)), b"first")) == [["ok", ""]])
     check("no file of it is replaced alone",
-          page.put((str(psp.relative_to(card)), b"second", seen(psp))) == [["name", ""]] and psp.read_bytes() == b"first")
+          page.put((str(psp.relative_to(card)), b"second", seen(psp))) == [["psp", ""]] and psp.read_bytes() == b"first")
     unsaved.mkdir()
     check("not while a game still saves", page.put((name, b"third", seen(save))) == [["busy", ""]])
     unsaved.rmdir()

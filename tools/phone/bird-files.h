@@ -56,8 +56,8 @@ struct files_seen {
     int64_t time;
 };
 
-enum files_result { FILES_OK, FILES_CHANGED, FILES_FULL, FILES_BAD_NAME, FILES_BUSY, FILES_FAILED };
-static const char *const files_words[] = {"ok", "changed", "full", "name", "busy", "failed"};
+enum files_result { FILES_OK, FILES_CHANGED, FILES_FULL, FILES_BAD_NAME, FILES_BUSY, FILES_FAILED, FILES_PSP };
+static const char *const files_words[] = {"ok", "changed", "full", "name", "busy", "failed", "psp"};
 
 struct files_item {
     char *path;
@@ -643,7 +643,7 @@ static void files_commit_held(struct files *files, struct files_item *items, int
         else if (missing && missing != ENOENT)
             item->result = FILES_FAILED; /* a file where a folder should be */
         else if (!missing && files_in_psp_save(item->path))
-            item->result = FILES_BAD_NAME;
+            item->result = FILES_PSP;
         else if (files_keeps_old(item->path) && files_saving())
             item->result = FILES_BUSY;
         else if (!files_as_seen(&info, missing, &item->seen))

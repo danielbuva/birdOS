@@ -79,6 +79,7 @@ static void flush(void)
         else {
             trouble(batch[i].path, batch[i].result == FILES_FULL ? "the card is full" : batch[i].result == FILES_CHANGED ? "there is one already"
                                    : batch[i].result == FILES_BAD_NAME ? "the name doesn't work there"
+                                   : batch[i].result == FILES_PSP ? "the files of a PSP save belong together. Delete the old save here first"
                                    : batch[i].result == FILES_BUSY ? "the last game is still being saved" : "it didn't work");
             files_drop(&files, batch[i].stage);
         }

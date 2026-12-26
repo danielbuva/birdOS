@@ -307,7 +307,7 @@ async function sendAll(list) {
   $("sending").hidden = true;
   $("drop").hidden = false;
   busy = false;
-  const REASON = { full: "the handheld is full", changed: "it changed on the handheld meanwhile", name: "the name doesn't work there", busy: "a game is still saving", broken: "the file is damaged", failed: "the handheld couldn't write it" };
+  const REASON = { full: "the handheld is full", changed: "it changed on the handheld meanwhile", name: "the name doesn't work there", psp: "the files of a PSP save belong together, so delete the old save in Files on the handheld first", busy: "a game is still saving", broken: "the file is damaged", failed: "the handheld couldn't write it" };
   tasks = tasks.filter((t) => !t.sent && fate(t) === "clash");
   note(`${stopped ? "Stopped. " : ""}${counted(sent, "item")} sent.` + (sent ? " They're in the menu when you close file sharing on the handheld." : "") +
     failed.slice(0, 5).map(([t, word]) => ` ${t.title}: ${REASON[word] || word}.`).join(""));

@@ -41,7 +41,7 @@ brings them back. It also asks when the new name has saves already. Taking the s
 - **A save** needs its game, on the card or in the same drop. If another save is there, both dates are shown and it is asked for
   that game alone. The old one always stays, as `NAME.bird-N`: a
   copy, so a game started after a power cut always finds a save. While the last game's save is still being written, no save is replaced.
-  The same goes for saves under `ROMS`: DS, Dreamcast and those of ports. A file of a PSP save is never replaced alone.
+  The same goes for saves under `ROMS`: DS, Dreamcast and those of ports. A file of a PSP save is never replaced alone: the page asks for the old save to be deleted in Files first.
 - **Refused, with the reason:** save states (they only fit the emulator build that wrote them), DS saves so far, 7z and RAR, ZIPs with a password.
 - **Never touched:** save states, `Bird/` and anything outside `ROMS`, `MEDIA`, `Saves` and `Downloads`.
 
