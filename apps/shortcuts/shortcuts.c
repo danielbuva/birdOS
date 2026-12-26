@@ -148,7 +148,8 @@ static void draw(const char *status)
 {
     kit_page("SHORTCUTS IN GAMES");
     kit_list_draw(&list);
-    kit_status(status);
+    if (*status)
+        kit_status(status);
     kit_help("A CHANGE  X NONE  Y RESET  B BACK");
 }
 
@@ -203,13 +204,18 @@ int main(void)
         if (e.type == KIT_QUIT)
             break;
         if (kit_list_event(&list, e)) {
-            kit_status("");
+            if (*status) {
+                kit_status("");
+                status = "";
+            }
             continue;
         }
         if (e.type != KIT_PRESS)
             continue;
         if (e.code == KIT_B)
             break;
+        if (e.code != KIT_A && e.code != KIT_X && e.code != KIT_Y)
+            continue;
         memcpy(before, chosen, sizeof(before));
         status = "";
         if (e.code == KIT_A) {
@@ -227,11 +233,9 @@ int main(void)
                 chosen[list.selected] = 0;
             else
                 status = "A HOLD BUTTON IS REQUIRED";
-        } else if (e.code == KIT_Y) {
+        } else {
             usual();
             status = "DEFAULT BUTTONS RESTORED";
-        } else {
-            continue;
         }
         if (memcmp(before, chosen, sizeof(before)) && !save()) {
             memcpy(chosen, before, sizeof(before));

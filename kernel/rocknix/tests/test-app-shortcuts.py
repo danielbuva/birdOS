@@ -69,6 +69,19 @@ class Shortcuts(unittest.TestCase):
         self.assertFalse([line for line in lines if line.startswith("save ")])
         self.assertIsNone(self.use("y"))
 
+    def test_moving_clears_the_message_once(self):
+        app = App([str(self.app)], {"BIRD_STATE": str(self.state)})
+        time.sleep(0.3)
+        first = app.pixels()
+        app.press("x")  # HOLD cannot be cleared
+        self.assertNotEqual(app.pixels(), first)
+        app.press("select")  # ignored, the message is still there
+        app.press("down")
+        app.press("up")
+        self.assertEqual(app.pixels(), first)
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+
     def test_refused_buttons(self):
         for row in (["a", "start"], ["a", "r1"], ["x"], ["down", "a", "select"],
                     ["down", "a", "start"], ["down", "a", "menu"]):
