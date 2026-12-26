@@ -485,13 +485,20 @@ static const char *amount(unsigned long long n)
     return out;
 }
 
-static bool add_entry(int folder, const char *name)
+static bool add_entry(int folder, const char *name, bool *unreadable)
 {
     struct stat info;
     /* A path cut short could name another file, so such a name isn't shown. */
     if (strlen(here) + strlen(name) + 2 > FILES_PATH)
         return true;
-    if (fstatat(folder, name, &info, AT_SYMLINK_NOFOLLOW) || (!S_ISDIR(info.st_mode) && !S_ISREG(info.st_mode)))
+    if (fstatat(folder, name, &info, AT_SYMLINK_NOFOLLOW)) {
+        /* A top folder may be absent, or a file may have just gone away.
+         * Report other failures once, after reading the remaining names. */
+        if (errno != ENOENT)
+            *unreadable = true;
+        return true;
+    }
+    if (!S_ISDIR(info.st_mode) && !S_ISREG(info.st_mode))
         return true;
     if (entries != top) {
         if (entry_count % 256 == 0) {
@@ -525,11 +532,12 @@ static void clear_entries(void)
 
 static void read_folder(const char *select)
 {
+    bool unreadable = false;
     clear_entries();
     if (!*here) {
         entries = top;
         for (size_t i = 0; i < sizeof(files_tops) / sizeof(*files_tops); i++)
-            add_entry(root, files_tops[i]);
+            add_entry(root, files_tops[i], &unreadable);
     } else {
         const char *leaf;
         int parent = files_folder(root, here, false, &leaf);
@@ -546,7 +554,7 @@ static void read_folder(const char *select)
                     failed = errno != 0;
                     break;
                 }
-                if (entry->d_name[0] != '.' && !add_entry(fd, entry->d_name)) {
+                if (entry->d_name[0] != '.' && !add_entry(fd, entry->d_name, &unreadable)) {
                     failed = true;
                     break;
                 }
@@ -556,11 +564,13 @@ static void read_folder(const char *select)
             close(fd);
         if (failed) {
             clear_entries();
-            kit_message("FILES", "Couldn't open it.");
+            unreadable = true;
         }
         if (entry_count)
             qsort(entries, (size_t)entry_count, sizeof(*entries), by_name);
     }
+    if (unreadable)
+        kit_message("FILES", "Couldn't open it.");
     list.count = entry_count;
     for (int i = 0; select && i < entry_count; i++)
         if (!strcmp(entries[i].name, select))
