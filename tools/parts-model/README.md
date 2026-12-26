@@ -58,7 +58,7 @@ Each rule left out is found. Rules 1 to 5 and 9 are in the design or its review,
 - **A second one, in that repair:** after clearing those files `let_go()` asked whether `usr` was still attached, not the part. So a file that a
   service still held could have been deleted under it. Repaired with a test in the commit that adds this line.
 
-## Read, not modelled
+## Read, not modeled
 
 - **A deleted part can stay held by a copy of the mounts.** `handheld.py`'s `Writable`, and services with mounts of their own, copy all mounts there are when they begin. Detaching in the main
   view leaves the copy, and the file's blocks stay taken until that process ends. So detach before `Writable` is entered, and look whether the loop device is really free

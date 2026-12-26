@@ -89,7 +89,7 @@ On A, B or C, without risk to the unit (U1 and U2):
 On a unit with the revised screen, which nobody here has:
 
 3. Its ID is not 305201, PE6 is high, and both can be read while the *original* tree is in use, as on a first start.
-4. The picture is right: colours, no flicker, dim light, sleep and wake.
+4. The picture is right: colors, no flicker, dim light, sleep and wake.
 5. A new card finds it by itself.
 6. Only after that, the shorter waits. A trial card starts with the long ones: 10 ms reset, 50 after it, 120 after the wake
    and 120 before the light. On the running handheld:
@@ -99,7 +99,7 @@ On a unit with the revised screen, which nobody here has:
    ```
 
    Then switch the screen off and on ten times and look each time. The way on is the same as at a start, reset included. Any flash, stripe or
-   wrong colour: `echo -1` into all three, or restart. The wait after the wake stays, so only one of the two 120 ms waits goes.
+   wrong color: `echo -1` into all three, or restart. The wait after the wake stays, so only one of the two 120 ms waits goes.
    This would show the picture 135 ms sooner (the sum of the waits). Then ten starts from memory with
    `panel_mipi.reset_ms=5 panel_mipi.init_ms=20 panel_mipi.light_ms=20` on the command line. Only then may the driver keep them.
    The panel's data sheet hasn't been checked for these times.

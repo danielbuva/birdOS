@@ -82,7 +82,7 @@ person's own file apply ([ES_THEMES](ES_THEMES.md#a-persons-own-theme-in-the-sta
 
 A separate review on 2026-12-26 found no way to read or write memory or files. It found that a frame's time was
 not bounded and that the trial before a theme is chosen is easy to pass: both limits above answer the first.
-The trial is only a filter. Random programs go through the address and behaviour checkers
+The trial is only a filter. Random programs go through the address and behavior checkers
 (`test-plumage.sh`). The supervisor's reading of `script.h` is owed before a build carries it.
 [fuzz.c](../tools/plumage/fuzz.c) does the same following coverage, over programs, a pack's tables and whole files.
 

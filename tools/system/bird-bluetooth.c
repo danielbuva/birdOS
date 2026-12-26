@@ -796,7 +796,7 @@ static void pair_from_screen(void)
         simple(adapter, ADAPTER, "StopDiscovery", 5000, NULL, 0);
     }
     unregister_agent();
-    status = cancelled ? "PAIRING CANCELLED" : failed ? failure : "PAIRED. IT RECONNECTS BY ITSELF";
+    status = cancelled ? "PAIRING CANCELED" : failed ? failure : "PAIRED. IT RECONNECTS BY ITSELF";
 }
 
 static void device_from_screen(int key)
@@ -853,7 +853,7 @@ static void press(int key)
     if (cancelled) {
         stop = 0;
         if (selected != 1)
-            status = "CANCELLED";
+            status = "CANCELED";
     }
     cancelled = false;
 }

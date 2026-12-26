@@ -70,14 +70,14 @@ THE LAST DAY	最近一天
 A FULL CHARGE LASTS	充满可用
 A GAME APPEARS AFTER IT HAS USED 5% OF THE BATTERY	游戏用掉5%电量后才会出现
 L1 R1 PAGES   B BACK	L1 R1 翻页   B 返回
-SCREEN COLOURS	屏幕色彩
-THIS SCREEN CAN'T CHANGE ITS COLOURS	此屏幕不支持色彩设置
+SCREEN COLORS	屏幕色彩
+THIS SCREEN CAN'T CHANGE ITS COLORS	此屏幕不支持色彩设置
 A CHANGE   Y RESET   B BACK	A 更改   Y 默认   B 返回
 SETTING NOT SAVED	设置未保存
 NIGHT LIGHT	夜间护眼
 NIGHT HOURS	夜间时段
-COLOURS	色彩
-COLOUR BLIND	色盲辅助
+COLORS	色彩
+COLOR BLIND	色盲辅助
 EXTRA DIM	超暗
 OFF	关
 LOW	低
@@ -88,7 +88,7 @@ ALWAYS	始终
 NORMAL	正常
 VIVID	鲜艳
 SOFT	柔和
-GREY	灰
+GRAY	灰
 AMBER	琥珀
 GREEN	绿
 RED WEAK	红色弱
@@ -169,7 +169,7 @@ The browser forgets all sign-ins and starts again.	浏览器将忘记所有登�
 FORGET	忘记
 KEEP THEM	保留
 STAY SIGNED IN?	保持登录？
-Sites can then recognise you, and whoever has this handheld is signed in too. The browser starts again.	网站会认出你，拿到本机的人也是已登录状态。浏览器将重启。
+Sites can then recognize you, and whoever has this handheld is signed in too. The browser starts again.	网站会认出你，拿到本机的人也是已登录状态。浏览器将重启。
 YES	是
 NO	否
 BACK TO %s	返回 %s
@@ -491,9 +491,9 @@ EFFECT	滤镜
 ONE GAME	单个游戏
 BLACK AROUND THE PICTURE	画面四周为黑色
 SLATE	石板灰
-A DARK GREY FRAME	深灰色边框
+A DARK GRAY FRAME	深灰色边框
 SHELL	机壳
-A FRAME IN THE MACHINE'S COLOUR	主机配色的边框
+A FRAME IN THE MACHINE'S COLOR	主机配色的边框
 GLOW	光晕
 A SOFT LIGHT AROUND THE PICTURE	画面周围的柔光
 THE PICTURE AS IT IS	原样显示
@@ -830,7 +830,7 @@ BLUETOOTH DIDN'T RESPOND	蓝牙适配器没有回应
 SWITCHING OFF	正在关闭
 COULDN'T TURN IT OFF	关闭失败
 SEARCHING. B CANCELS	搜索中。B 取消
-PAIRING CANCELLED	已取消配对
+PAIRING CANCELED	已取消配对
 PAIRED. IT RECONNECTS BY ITSELF	已配对。以后自动重连
 FORGOTTEN	已忘记
 COULDN'T FORGET IT	忘记失败
@@ -838,7 +838,7 @@ DISCONNECTING	正在断开
 COULDN'T DISCONNECT	断开失败
 CONNECTING. B CANCELS	连接中。B 取消
 NOT CONNECTED. IS IT SWITCHED ON?	未连接。它开机了吗？
-CANCELLED	已取消
+CANCELED	已取消
 NETWORK / BLUETOOTH	网络 / 蓝牙
 A CHOOSE   X FORGET   B BACK	A 选择   X 忘记   B 返回
 DS NEEDS DRASTIC	DS 需要 DRASTIC

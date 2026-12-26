@@ -1,7 +1,7 @@
 # Hummingbird
 
 A theme for the menu in which the Home tiles are glossy charms on a bracelet. The chosen one is larger, swings on its
-thread as a small weight does, and comes to rest. Its neighbours get the push a moment later. Inside a root the list
+thread as a small weight does, and comes to rest. Its neighbors get the push a moment later. Inside a root the list
 lies on a pale card with that root's charm hanging beside it.
 
 The look is after the sparkle of the early 2000s as it came back around 2026: polished metal, candy enamel, cut
@@ -52,11 +52,11 @@ Counted with qemu (instructions of one frame, host). Times on an A53 are estimat
 | A frame of the swinging bracelet | 5.9 million, about 4 to 6 ms, 60 a second while it swings |
 | Memory | One buffer of the screen (1.4 MB), up to 1.1 MB of unpacked charms, and the program |
 
-A charm is kept as 128x128 indexed colour and unpacked the first time it is shown. A swing redraws only the
+A charm is kept as 128x128 indexed color and unpacked the first time it is shown. A swing redraws only the
 rectangle the moving charms cover. `-DHB_WHOLE` draws every frame whole, and
 [the test](../../kernel/rocknix/tests/test-hummingbird.sh) checks that both give the same film.
 
-**Not there yet:** the clock, game clips, pictures in rows or behind, the colours of the in-game menu, smooth
+**Not there yet:** the clock, game clips, pictures in rows or behind, the colors of the in-game menu, smooth
 accented letters (words that need them use the menu's square letters, and **no other language has been looked at**).
 
 ## Files

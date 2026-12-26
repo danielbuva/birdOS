@@ -16,7 +16,7 @@ here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 root=$here/../..
 if [ -n "$pack" ]; then
 	[ -f "$pack/start.bird" ] && [ -f "$pack/theme.bird" ] || { echo "$pack is not a pack of convert.mjs" >&2; exit 2; }
-	[ -s "$credits" ] || { echo "no credits: whose theme is it, and under what licence?" >&2; exit 2; }
+	[ -s "$credits" ] || { echo "no credits: whose theme is it, and under what license?" >&2; exit 2; }
 fi
 mkdir -p "$out/bin" "$out/early" "$out/LICENSES" "$out/.build"
 cp "$here/app.tsv" "$out/app.tsv"

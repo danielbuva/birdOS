@@ -16,15 +16,15 @@ python3 -B tools/amber/demo.py /tmp/film           # the film: one game has box 
 
 ## What is theirs and what is ours
 
-Read on 2026-12-24: the licence files of [MustardOS/internal](https://github.com/MustardOS/internal)
+Read on 2026-12-24: the license files of [MustardOS/internal](https://github.com/MustardOS/internal)
 (which holds the stock theme, `share/theme/MustardOS`), [MustardOS/frontend](https://github.com/MustardOS/frontend)
 and [MustardOS/theme](https://github.com/MustardOS/theme) are all GPL version 3. The theme's own
 `credits.txt` names Bitter Bizarro (theme), LMarcoMiranda (boot logo), Line Icons (icons), AntiKk
 (overlays), Aedilic (sounds) and a wallpaper film from Pixabay. Those terms differ from the
 repository's, and Pixabay's don't let a file be passed on by itself.
 
-So **no file of theirs is in birdOS.** Taken from their theme are only its numbers: colours
-(its `muOS` colour set), places, sizes, and from their frontend the push of a lit row
+So **no file of theirs is in birdOS.** Taken from their theme are only its numbers: colors
+(its `muOS` color set), places, sizes, and from their frontend the push of a lit row
 (4 pixels, 80 ms out, 130 ms back) and the walking long name (after 2 s, 60 pixels a second).
 
 | Part | From |
@@ -40,12 +40,12 @@ Bitter Bizarro and the MustardOS team."
 ## Not as theirs
 
 * Their Home has eight fixed tiles. Ours are the person's [Home tiles](../../docs/MENU.md#tiles):
-  four across and a centred second row, five across when there are nine.
+  four across and a centered second row, five across when there are nine.
 * Their wallpaper is a film. Ours is a picture of our own with a disk that turns for a minute after
   the last press, then stands still.
 * No battery, volume or brightness overlays, no Wi-Fi
   sign in the title bar (the menu doesn't know the state), no section bar over settings pages.
-* Add to, Search, and a game's emulator and power are birdOS screens in their colours.
+* Add to, Search, and a game's emulator and power are birdOS screens in their colors.
 
 ## Ways to compare
 
@@ -97,12 +97,12 @@ picture costs to draw. An estimate.
 Not in the menu. A theme of theirs is pictures, fonts and a list of numbers for each screen size,
 and the menu has no picture decoder and reads no settings format, both on purpose. What would work
 is a step on the computer (configurator or `tools/`): read a person's own `theme.json`, take its
-colours, wallpaper and font, and make an Amber pack from them. It is worth building only if
+colors, wallpaper and font, and make an Amber pack from them. It is worth building only if
 someone wants their theme. Two things to know first:
 
 * The [community library](https://github.com/MustardOS/theme) has 435 themes and, on 2026-12-24,
   all but one are in the older `scheme/*.txt` format, not the `theme.json` of the current release.
-* Its repository licence doesn't settle who owns the pictures in each theme. A person converting
+* Its repository license doesn't settle who owns the pictures in each theme. A person converting
   their own download is fine; we would not ship converted ones.
 
 ## Sounds

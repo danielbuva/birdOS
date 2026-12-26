@@ -234,7 +234,7 @@ from the base, needs `"extra": true` in its `alpha-layout.json` row.
 
 Before it installs, an update that has `extra` parts the card never heard of names them and asks once: "NEW IN THIS
 VERSION", their names, "ADD ALL 3? 12 MB". B or no answer leaves them out and writes `-name`, so no later update asks again.
-It asks only when there is room for them. Over Wi-Fi it asks before the download, so nothing waits afterwards. A build up to 20
+It asks only when there is room for them. Over Wi-Fi it asks before the download, so nothing waits afterward. A build up to 20
 has already asked its own questions by then, so its update waits 30 seconds for this one and goes on.
 
 The names come from [parts.tsv](../tools/system/parts.tsv), which travels in the signed update. A

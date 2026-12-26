@@ -193,11 +193,11 @@ step 10. Its two gaps that mean something are the display with 132.4 ms (131.6 t
 and the first device. With printk at 8 the lines also go out on the serial port, 5 to 9 ms each, so P1's total of 575 ms is not what a restart costs.
 
 **P3, power off to really off** (the owner's hands): film the green light and the screen, or watch the current on a USB meter with
-the charger in, five times. Afterwards the card must show no new `bird-init-shutdown.log` entry.
+the charger in, five times. Afterward the card must show no new `bird-init-shutdown.log` entry.
 
 **P4, the panel wakes again** (with P1's file, A): make a shutdown fail with
 `mkdir /run/bird/unsaved-00000000000000000000000000000000; touch /run/bird/unsaved-00000000000000000000000000000000/job; touch /storage/bird-data/Bird/unsaved`
-(the file stops the copy), choose Shutdown: a message, then the menu comes back lit and whole. Remove both afterwards.
+(the file stops the copy), choose Shutdown: a message, then the menu comes back lit and whole. Remove both afterward.
 
 **P5, two TERMs during a save** (C, no hands, **before a build with the changed RetroArch is signed**): in a game with a large state
 (N64 or Dreamcast), play some seconds, note the state file's time, then

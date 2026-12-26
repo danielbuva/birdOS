@@ -18,7 +18,7 @@ before it arrives. Lists work as in the plain menu and do not move. At rest noth
 
 A volume or brightness press turns the knob on the screen to the new level, fills its scale, renames
 its label and writes the number on the green screen beside it, for about a second. A screen without
-the knob (search, a details page) shows a plain bar in Merlin's colours. It costs nothing until such a
+the knob (search, a details page) shows a plain bar in Merlin's colors. It costs nothing until such a
 press. Never tried on a handheld.
 
 The parts (jacks, knob, screws, plug, lamps) are drawn at build time by `tools/merlin/parts.py`. The

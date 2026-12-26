@@ -857,7 +857,7 @@ static const char *lb_setting_value(u32 setting, char *out, u32 size) {
 }
 
 static void lb_studio(void) {
-    static const char *const label[LB_SETTINGS] = {"Layout", "Colour", "Picture", "Page"};
+    static const char *const label[LB_SETTINGS] = {"Layout", "Color", "Picture", "Page"};
     struct lb_box b = lb_panel_box();
     char out[8];
     lb_round(b.x0 - 3, b.y0 - 3, b.x1 - b.x0 + 6, b.y1 - b.y0 + 6, 16, lb_accent(), 256U);
