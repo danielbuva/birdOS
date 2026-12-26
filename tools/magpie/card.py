@@ -42,7 +42,7 @@ def main():
     (data / "apps").mkdir()
     (data / "apps/installed.tsv").write_text(
         "bird-apps 1\napp\tscraper\t1\t1.0\t4096\tSCRAPER\nrow\tscraper\tmanage.games\tSCRAPER\nend\t2\n")
-    games = ["Tobu Tobu Girl", "Deadeus", "uCity"]
+    games = ["Super Mario Land 2", "Pokemon Red Version", "The Legend of Zelda - Link's Awakening"]
     pix, entries = bytearray(), []
     for n, name in enumerate(games):
         path = f"/storage/roms/GB/{name}.gb"

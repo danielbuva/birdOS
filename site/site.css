@@ -269,6 +269,12 @@ code { font-size: .9375em; }
 footer { padding: 3rem var(--side) max(3rem, env(safe-area-inset-bottom)); text-align: center; font-size: .9375rem; color: var(--soft); }
 footer a { display: inline-block; padding: .625rem; }
 
+/* The themes page is wider than a page of text, and has as many columns as fit. */
+#read:has([data-page="themes"]:not([hidden])) { max-width: 62rem; }
+[data-page="themes"] .tiles { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
+[data-page="themes"] a.tile { color: inherit; text-decoration: none; }
+.shot { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: .875rem; background: var(--paper); }
+
 /* ---------- Wide: the handheld on the left, the looks go by on the right ---------- */
 @media (min-width: 52rem), (orientation: landscape) and (min-width: 40rem) {
   h1, h2 { font-size: 2.25rem; }
@@ -404,6 +410,8 @@ a.choice { text-decoration: none; }
   #make[data-step="look"] .bench .lid { position: sticky; top: .25rem; z-index: 3; max-width: 22rem; margin-inline: auto; }
   #make[data-step="look"] .bench :is(.base, .says) { max-width: 22rem; margin-inline: auto; }
   #make[data-step="look"] .bench .says { min-height: 0; }
+  #make[data-step="look"] .bench .find { max-width: 22rem; margin: .75rem auto; }
+  #make[data-step="look"].filtering .bench :is(.base, .says) { display: none; }
 }
 .turn { position: sticky; bottom: 0; z-index: 4; display: flex; justify-content: flex-end; gap: .75rem; margin: 1.5rem -.5rem 0; padding: .75rem .5rem max(.75rem, env(safe-area-inset-bottom)); background: var(--page); }
 .turn .btn { min-width: 7rem; }

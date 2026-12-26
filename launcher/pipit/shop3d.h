@@ -346,8 +346,12 @@ static float sh_light(struct sh_v p, struct sh_v n) {
         if (row < 0 || z > sh_deep) continue;
         for (int col = -1; col <= 1; col++) {
             float dx = (float)col * 3.0f - p.x, dy = 3.0f - p.y, dz = z - p.z;
+            float dot = dx * n.x + dy * n.y + dz * n.z;
+            /* The distance is positive: a lamp behind this face cannot
+             * contribute, so leave its square root out. */
+            if (dot <= 0.0f) continue;
             float far2 = dx * dx + dy * dy + dz * dz, far = sh_sqrt(far2) + 0.001f;
-            float toward = (dx * n.x + dy * n.y + dz * n.z) / far;
+            float toward = dot / far;
             if (toward > 0.0f) light += 190.0f * (0.35f + 0.65f * toward) / (1.0f + far2 * 0.55f);
         }
     }
