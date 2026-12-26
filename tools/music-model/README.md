@@ -26,21 +26,22 @@ pretends to play, and compares it with the model after each. On 2026-12-26, 300 
 
 `lid.blood` is the loop of `bird-standby` that decides, look by look, what goes on in the dark: an app that stays awake (the radio, or
 the scraper without sound), kept music, a download, a game that opens late, LID AUDIO, headphones pulled out and 10 percent, in any
-order. 1,609 states. Each of its nine rules left out breaks something.
+order. 1,916 states. Each of its ten rules left out breaks something.
 
-It found three faults on 2026-12-26, all repaired, with a test each in `kernel/rocknix/tests/test-bird-standby-awake.py`:
+It found four faults on 2026-12-26, all repaired, with a test each in `kernel/rocknix/tests/test-bird-standby-awake.py`:
 
 - Headphones pulled out of an app that sounds put the handheld to sleep, and a download beside it ended.
 - With LID AUDIO off, kept music went on beside an app that stays awake, such as the scraper.
 - A download that starts beside music ran at the lowest clocks to its end.
+- So did a port that still saves behind the menu (off), when music played.
 
 Headphones pulled out also stop an app without sound, as nothing tells `bird-standby` which of them sounds.
 
 ## The menu's own music
 
 `menu.blood` is `bird-chime`: clicks, the person's files or the built-in tune, and who makes them silent. `menu-replay.py` runs its
-real functions with a sound process that only counts and a player that only sleeps: on 2026-12-26, 900 of 900 random runs of up to 30
-events agree.
+real functions with a sound process that only counts and a player that only sleeps: on 2026-12-26, 1,200 of 1,200 random runs of up to 30
+events agree, also with the volume going to 0 and back. Whenever the music still plays at volume 0, the timer that ends it runs.
 
 Found where the two meet: with Menu sound on Music or Both, a song kept from Listen and the menu's own music would have sounded at
 once. Repaired before kept music came to `main`: while there is a `/run/bird/music.now`, also a paused one, the menu's music is silent

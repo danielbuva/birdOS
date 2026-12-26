@@ -640,7 +640,7 @@ static void hy_home(struct hy_plan *plan) {
     if (wide < dots) wide = dots;
     if (wide < 268) wide = 268;
     /* Room for the marks beside the bird. */
-    if (wide < 330 && menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) wide = 330;
+    if (wide < 330 && menu_marks & (MARK_SHOWN)) wide = 330;
     if (wide < below) wide = below;
     if (wide > HY_WIDEST) wide = HY_WIDEST;
     plan->width = wide;
@@ -752,8 +752,8 @@ static void hy_head(struct hy_plan *plan) {
         return;
     }
     int left = plan->left + 32, right = plan->left + plan->width - 24;
-    (void)hy_text(&hy_big, left, HY_TOP + 30, name, HY_PAPER, plan->alpha, right - (menu_marks & (MARK_WIFI | MARK_BLUETOOTH) ? 206 : 160) - left);
-    hy_status(right - (menu_marks & (MARK_WIFI | MARK_BLUETOOTH) ? 190 : 144), right, HY_TOP + 26, 256U);
+    (void)hy_text(&hy_big, left, HY_TOP + 30, name, HY_PAPER, plan->alpha, right - (menu_marks & (MARK_SHOWN) ? 206 : 160) - left);
+    hy_status(right - (menu_marks & (MARK_SHOWN) ? 190 : 144), right, HY_TOP + 26, 256U);
     if (shown)
         (void)hy_text(&hy_small, left, HY_TOP + 57, shown, HY_MUTED, plan->alpha,
                       plan->width - 120);
@@ -846,7 +846,7 @@ static void hy_choice(struct hy_plan *plan) {
     if (!draw) return;
     hy_place(plan);
     hy_head(plan);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = hy_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

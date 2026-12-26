@@ -86,7 +86,7 @@ b2034a780a184935  tools/system/bird-save-queue.h:write_save
 882d31ebd4c58b4f  tools/system/bird-save-queue.h:newest_claim
 bb041dc810b63453  tools/system/bird-save-queue.h:requeue_failed
 26dcbb23ccaac0cc  tools/system/bird-save-queue.h:nobody_plays
-141e4c5c92813806  tools/system/bird-save-queue.h:drain_saves
+c421b18996050b35  tools/system/bird-save-queue.h:drain_saves
 8f53465b9f48b4d6  tools/system/bird-handover.patch
 d0f5196264a5c69f  tools/system/ext4-closed-list.patch
 9c936ded74cf019f  tools/system/bird-run.h:drop_claim
@@ -99,8 +99,8 @@ ca95c2fdeb6b35cb  kernel/rocknix/stock-root/supervisor.sh:select_shutdown_mode
 efc74cbc48d2076b  kernel/rocknix/stock-root/supervisor.sh:finish_saves
 8228b9485b1a3ad6  kernel/rocknix/stock-root/supervisor.sh:use_start_look
 395c72408d63b331  kernel/rocknix/stock-root/supervisor.sh:close_game
-76c06c5780589c6e  kernel/rocknix/stock-root/supervisor.sh:request_reboot
-041c0150915c4dff  kernel/rocknix/stock-root/supervisor.sh:request_poweroff
+310ab66f1fb02318  kernel/rocknix/stock-root/supervisor.sh:request_reboot
+1a75125975c45ccc  kernel/rocknix/stock-root/supervisor.sh:request_poweroff
 828ba375dc5d8ee7  kernel/rocknix/stock-root/supervisor.sh:player_enter
 58d51ff9344afdad  kernel/rocknix/stock-root/supervisor.sh:player_may_start
 9048015f011cab5d  kernel/rocknix/stock-root/supervisor.sh:run_players

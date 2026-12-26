@@ -192,6 +192,10 @@ case "$cmd" in
     # check-psp leaves a game's state there, as a closing PPSSPP does.
     providers|native-apps) extra+=(--tmpfs /run/bird:mode=1777) ;;
     dsperate) extra+=(-v "$repo/tools/dsperate:/dsperate:ro") ;;
+esac
+# n64-ready.sh runs the Nintendo 64 emulator, which keeps its lists there.
+case "$cmd" in system|system-native|system-full|system-multilib|system-packs) extra+=(--tmpfs /storage:mode=1777) ;; esac
+case "$cmd" in
     kernel|apps|apps-armhf|system|system-native|system-full|system-multilib|system-packs)
         contract="$repo/launcher/bird-device-contract.h"
         python3 -B "$repo/generate-device-contract.py" "$repo/bird-device-contract.tsv" "$contract" --check
@@ -209,6 +213,9 @@ case "$cmd" in
                 -v "$repo/tools/music:/kit/tools/music:ro"
                 -v "$repo/apps/player:/kit/apps/player:ro" -v "$repo/apps/patches:/kit/apps/patches:ro"
                 -v "$repo/bird-patch.py:/kit/bird-patch.py:ro")
+        # The welcome of a new card, with the two headers it takes from elsewhere.
+        extra+=(-v "$repo/apps/welcome:/kit/apps/welcome:ro"
+                -v "$repo/tools/system/language-names.generated.h:/kit/tools/system/language-names.generated.h:ro")
         # Tools > Import saves: three plain Python files, nothing compiled.
         for name in import_os_saves.py import_screen.py relocate.py; do
             extra+=(-v "$repo/kernel/rocknix/provision/$name:/import/$name:ro")

@@ -47,7 +47,8 @@ var birdBuild = (function () {
       const out = {}, card = B.image && B.image.apps || {}, looks = offer.looks || {};
       new Set([...Object.keys(meta), ...Object.keys(looks), ...Object.keys(card)]).forEach(id => {
         const l = looks[id], c = card[id], p = Object.assign({ needs: [], about: "", name: "", rows: [] }, l && { about: l.about, menu: 1 }, meta[id], c);
-        if (l && l.off || p.menu && !l && !c) return;
+        // A release's offer has only the cleared looks, and a card's own list adds none.
+        if (l && l.off || p.menu && !l && (!c || offer.download)) return;
         // The card's list has the rows as lines (docs/APPS.md).
         if (c && c.lines) p.rows = c.lines.map(t => t.split("\t")).filter(t => t[0] === "row").map(t => [t[2], t[3]]);
         p.roots = p.rows.map(r => r[0].split(".")[0]);

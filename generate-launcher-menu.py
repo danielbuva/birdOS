@@ -22,7 +22,7 @@ STATE = "/storage/bird-data/Bird/state"
 KINDS = ("page", "list", "open", "setting", "info", "power", "apps", "later")
 LISTS = ("systems", "ports", "favorites", "recent", "search", "listen", "read", "watch",
          "collections")
-INFOS = ("reserve", "second-card", "time-left")
+INFOS = ("reserve", "second-card", "time-left", "version")
 # How a frontend tells the supervisor what to do next: its exit status.
 ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "input-tester": 15, "update": 17, "bluetooth": 18, "import-saves": 19,
@@ -32,9 +32,11 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "together": 25,
            "collections": 26,  # what to do is in the request file
            "players": 27, "start-picture": 28,
-           "emulators": 29}
+           "emulators": 29,
+           "downloads": 30}
 # Rows the menu acts on itself. It never leaves one for the supervisor.
-OWN_ACTIONS = ("home-tiles",)  # A starts arranging Home
+# home-tiles: A starts arranging Home. brightness, volume: A opens the panel at that row.
+OWN_ACTIONS = ("home-tiles", "brightness", "volume")
 STORES = ("word", "battery", "code")  # code: ON with a saved unlock code
 LABELLED = ("word", "code")  # their choices have texts of their own
 HOME_MAX = 18      # the most tiles Home can hold
@@ -364,8 +366,8 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
     unused = set(known)
 
     def say(english: str, limit: int, prefix: str = "") -> str:
-        if not english:
-            return ""
+        if not english or (prefix == "haptics:" and english.isdigit()):
+            return english  # a step is a number in every language
         # A row or a choice may need another word than the same English one elsewhere.
         key = prefix + english if prefix + english in known else english
         if key not in known:
@@ -389,8 +391,8 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
     said = {k: say(w, word_limit(w), f"word.{k}:") for k, w in words.items()}
     for k, w in said.items():
         marked = w.translate(MARKS) != w and any(c in ACCENTED + "\u0419\u0401" for c in w)
-        # The quick panel's two words are drawn large, with room above.
-        if " " not in w and k not in ("on", "off", "quick-title", "brightness", "random-game") and not k.startswith("card-") and marked:
+        # The quick panel's two words are drawn large, with room above, and a toast has room.
+        if " " not in w and k not in ("on", "off", "quick-title", "brightness", "volume", "random-game", "restarting") and not k.startswith("card-") and marked:
             stop(f"the help line and the picture panel have no room for a mark: {w!r}")
     if unused:
         stop(f"the menu has no {sorted(unused)[0]!r}")
@@ -439,6 +441,10 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
     out += [f"#define ACTION_LAST {max(ACTIONS.values())}", ""]
     out += [f"#define {macro('MENU_INFO_', k)} {i}U" for i, k in enumerate(INFOS)]
     out += [f"#define MENU_INFO_COUNT {len(INFOS)}U", ""]
+    # tools/system/VERSION, as 0.1.0 and ALPHA 1: fixed when the menu is built.
+    version, _, stage = (ROOT / "tools/system/VERSION").read_text().strip().partition("-")
+    out += [f'#define MENU_VERSION "{version}"',
+            f'#define MENU_VERSION_NOTE {text(stage.upper().replace(".", " "))}', ""]
     out += [f"#define {macro('SETTING_', k)} {i}U" for i, k in enumerate(settings)]
     out += [f"#define SETTING_COUNT {len(settings)}U", ""]
     out += [f"#define {macro('MENU_NODE_', n.id or 'home')} {n.index}U" for n in order]

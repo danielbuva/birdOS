@@ -524,6 +524,7 @@ struct ui_resume_state {
     char collection[COLLECTION_NAME_MAX + 1U]; /* the open one */
     u32 search_length;
     char search_query[(SEARCH_MAX + 3U) & ~3U];
+    u32 line_bytes; /* behind this record: bird-return-row.h */
 };
 
 struct frame_resume_state {
@@ -709,6 +710,7 @@ static s64 menu_down_us; /* the kernel's stamp: how long it was held */
 #define MENU_TAP_MS 500U /* held longer it was meant as something else */
 static void menu_cancel(void);
 static struct pending_launch_state pending_launch;
+static u8 welcome_due; /* a new card's first menu opens the welcome */
 static u32 pending_replacement;
 static u32 pending_render_invalid;
 static u64 footer_background[(MENU_TOP_BAR_WIDTH * MENU_FOOTER_H) / 2U];
@@ -770,6 +772,8 @@ static u8 home_made; /* Home was made from the card (bird-home-style.h) */
 static u32 held_press; /* 1 + the row of a tile not yet known that A was on */
 static u8 home_made_of;  /* the style Home was made in */
 static u8 home_changed; /* the start archive has yet to hear of Home's style or tiles */
+static void read_jobs_state(void); /* bird-marks.h */
+#define MENU_JOBS_LOOK() read_jobs_state()
 #include "bird-menu-tree.h"
 
 /* The page of the tree on screen (docs/MENU.md). Its rows are the nodes that
@@ -821,6 +825,8 @@ static u32 language = LANGUAGE_UNKNOWN;
 static int use_language(u32 choice);
 /* A place opened from Favorites: row + 1, and the page B goes back from. */
 static u32 favorite_exit;
+#define EXIT_TO_COLLECTION 0x8000U
+#define EXIT_TO_HOME 0x4000U
 
 /* Five-wide uppercase bitmap alphabet plus the exact punctuation this UI uses. */
 /* Index by printable byte. Unassigned slots have the blank glyph's rows. The
@@ -3339,6 +3345,7 @@ static int item_can_be_favorite(u32 item);
 #include "bird-home.h"
 #include "bird-home-style.h"
 static void choices_behind(u32 *under_view, u32 *under_selection);
+static int choices_opens(void);
 
 __attribute__((noinline, minsize)) static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->magic = UI_RESUME_MAGIC;
@@ -3378,6 +3385,7 @@ __attribute__((noinline, minsize)) static void capture_ui_resume_state(struct ui
         end |= !open_name[i];
         state->collection[i] = end ? 0 : open_name[i];
     }
+    state->line_bytes = 0U;
 }
 
 /* Every visible move ends here, so the next press waits for it. Keep the
@@ -3709,19 +3717,28 @@ static u32 selected_kind(void) {
                              : MENU_KIND_PAGE;
 }
 
+static u32 current_count(void);
+static u32 choices_item(void);
+#include "bird-return-row.h"
+
 static __attribute__((noinline, minsize)) int load_ui_resume(void) {
     struct ui_resume_state state;
     long fd = fixed_open(UI_RESUME_PATH, O_RDONLY);
     long count;
     menu_mask hidden;
+    int followed = 0;
     if (fd < 0) return 0;
     count = sys_read((int)fd, &state, sizeof(state));
+    if (count == (long)sizeof(state) && state.magic == UI_RESUME_MAGIC &&
+        state.catalog_tag != (u32)catalog.id_a) {
+        /* Indexes into a different card catalogue are meaningless. */
+        state.favorite_exit = 0U;
+        followed = state.view != VIEW_MENU && state.view != VIEW_COLLECTIONS;
+        if (followed && !read_return_row((int)fd, &state)) count = 0;
+    }
     sys_close((int)fd);
 
     if (count != (long)sizeof(state) || state.magic != UI_RESUME_MAGIC)
-        goto invalid;
-    /* Indexes into a different card catalogue are meaningless. */
-    if (state.catalog_tag != (u32)catalog.id_a && state.view != VIEW_MENU)
         goto invalid;
     hidden = (menu_mask)((u64)state.hidden[3] << 32 | state.hidden[2]) << 64 |
              ((u64)state.hidden[1] << 32 | state.hidden[0]);
@@ -3780,7 +3797,7 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
             search_query[i] = state.search_query[i];
         search_run();
         /* A kid's results wait for the favorites, restored after this. */
-        if (menu_lock == MENU_LOCK_KIDS) state.selection = SEARCH_KEYS;
+        if (menu_lock == MENU_LOCK_KIDS) state.selection = return_row = SEARCH_KEYS;
         if (state.selection != SEARCH_KEYS && state.selection >= search_count)
             goto invalid;
     } else if (state.view == VIEW_SYSTEMS) {
@@ -3803,9 +3820,13 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
             open_name[i] = state.collection[i];
         open_name[COLLECTION_NAME_MAX] = 0;
         read_collections();
-        if (find_collection(open_name) >= collection_count ||
-            state.selection >= load_open_collection())
-            goto invalid;
+        count = (long)find_collection(open_name);
+        if (count >= (long)collection_count) goto invalid;
+        if (state.selection >= load_open_collection()) {
+            if (!followed) goto invalid;
+            state.view = VIEW_COLLECTIONS; /* its last game is gone */
+            state.selection = return_row = (u32)count;
+        }
     } else if (state.view == VIEW_RECENT) {
         /* As with Favorites, the return record holds the list itself. */
         if (state.selection >= RECENT_MAX) goto invalid;
@@ -3837,6 +3858,10 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
     } else if (view == VIEW_MEDIA_CATEGORIES)
         media_section = state.active_index;
     selection = state.selection;
+    if (followed && view != VIEW_FAVORITES && view != VIEW_RECENT) {
+        selection = return_row;
+        go_to_return_row();
+    }
     favorite_exit = state.favorite_exit;
     selected_status = "RETURNED TO PREVIOUS SCREEN";
     return 1;
@@ -4926,7 +4951,7 @@ static __attribute__((noinline, minsize)) u32 current_count(void) {
     if (view == VIEW_COLLECTION) return open_count;
     if (view == VIEW_ADD) return add_rows();
     if (view == VIEW_SEARCH) return search_count;
-    if (view == VIEW_CHOICES) return 3U;
+    if (view == VIEW_CHOICES) return 2U + (u32)choices_opens();
     if (view == VIEW_MEDIA_CATEGORIES) return media_row_count();
     return catalog_media_category_entry_count(active_media_category);
 }
@@ -5677,7 +5702,8 @@ __attribute__((noinline, minsize)) static struct pending_launch_state launch_of_
         launch.active_index = catalog_media_entry_category(index);
         launch.index = index - catalog_media_category_first(launch.active_index);
     } else if (item < ITEM_SYSTEM && menu_node[index].kind == MENU_KIND_OPEN &&
-               index != MENU_NODE_MANAGE_APPEARANCE_TILES) { /* arranges Home itself */
+               index != MENU_NODE_MANAGE_APPEARANCE_TILES && /* the menu's own */
+               index != MENU_NODE_MANAGE_SCREEN_BRIGHTNESS && index != MENU_NODE_MANAGE_SCREEN_VOLUME) {
         launch.kind = PENDING_LAUNCH_TOOL;
         launch.index = index;
     }
@@ -5765,11 +5791,23 @@ static __attribute__((noinline, minsize)) int selected_can_go_home(void) {
 #define RANDOM_INSIDE 2U /* open the row, then one of its rows */
 #define RANDOM_GAMES 3U  /* any game */
 /* What X picks from. */
+static int choices_of_game(void);
+
 static __attribute__((noinline, minsize)) u32 random_scope(void) {
     u32 item = item_on_row(selection);
     /* On a page the row's own node: a Home tile's item may not be a node. */
     u32 node = view == VIEW_MENU ? selected_node() : 0U;
+    /* On a game's Start page X opens the game's page, so the footer every
+     * look draws for X says so. Put back at the next footer elsewhere. */
+    static const char *x_word;
+    if (x_word) menu_word[WORD_RANDOM] = x_word, x_word = 0;
     if (view == VIEW_ADD || view == VIEW_SEARCH) return RANDOM_NONE;
+    if (view == VIEW_CHOICES) {
+        if (!choices_of_game()) return RANDOM_NONE;
+        x_word = menu_word[WORD_RANDOM];
+        menu_word[WORD_RANDOM] = menu_word[WORD_DETAILS];
+        return RANDOM_HERE;
+    }
     /* A kid stays in the list on the screen. */
     if (menu_lock == MENU_LOCK_KIDS)
         return view != VIEW_MENU && view != VIEW_SYSTEMS &&
@@ -6036,8 +6074,16 @@ static void draw_interactive_screen(void) {
     displayed_battery_percent = battery_percent;
 }
 
+#include "bird-look-theme.h"
+
 static void draw_startup_base(void) {
     struct launcher_palette palette;
+#ifdef LOOK_THEMES
+    if (!look_read_theme(LOOK_THEME_KEPT)) (void)look_read_theme(LOOK_THEME_BUILT);
+#endif
+#ifdef LOOK_VIEWS
+    (void)look_read_view(LOOK_VIEW_KEPT);
+#endif
     LOOK(if (look_startup()) return;)
     load_launcher_palette(&palette);
     footer_background_captured = 0;
@@ -6494,8 +6540,8 @@ static __attribute__((noinline)) void queue_pending_launch(
 
 static int pending_launch_dispatch_ready(void) {
     return storage_ready &&
-           pending_launch.kind != PENDING_LAUNCH_NONE &&
-           pending_replacement == PENDING_REPLACEMENT_NONE;
+           (welcome_due || (pending_launch.kind != PENDING_LAUNCH_NONE &&
+                            pending_replacement == PENDING_REPLACEMENT_NONE));
 }
 
 /* Settings are rows of the menu (docs/MENU.md). Most are one word in a file of
@@ -6567,6 +6613,10 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
     long count;
     if (index == SETTING_RECENT_GAMES) return read_recent_limit();
     if (index == SETTING_LOCK_CODE) return read_lock_code(text);
+#ifdef LOOK_THEMES
+    /* A file for each layout, so the path is not the row's. */
+    if (index == SETTING_LOOK_THEME) return look_theme;
+#endif
     if (index == SETTING_CHARGE_LIMIT || index == SETTING_PASSTHROUGH) {
         if (!read_battery_settings(&battery)) return SETTING_UNKNOWN;
         return index == SETTING_CHARGE_LIMIT ? battery.limit
@@ -6578,6 +6628,16 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
         text[end - 1] = 0;
     for (u32 i = 0U; count > 0 && i < setting->count; i++)
         if (string_equal(text, setting->choice[i].value)) return i;
+    /* What a card says from before the steps: Light, Medium and Strong. */
+    if (index == SETTING_HAPTICS && count > 0) {
+        if (string_equal(text, "light")) return 1U;
+        if (string_equal(text, "medium")) return 4U;
+        if (string_equal(text, "strong")) return 10U;
+    }
+#ifdef LOOK_HOME_DEFAULT
+    if (index == SETTING_HOME_STYLE && (count <= 0 || !text[0]) && look_home_default())
+        return LOOK_HOME_DEFAULT;
+#endif
     /* Otherwise the first choice is the one without a file. */
     if (index == SETTING_PLUG_IN) return CHARGER_DARK_BY_DEFAULT;
     return index == SETTING_AUTO_SLEEP ? AUTO_SLEEP_DEFAULT : 0U;
@@ -6616,6 +6676,10 @@ static __attribute__((noinline, minsize)) int set_setting_value(u32 node, u32 va
         (void)append_text(text, length, menu_word[value ? WORD_ON : WORD_OFF]);
     else if (index == SETTING_RECENT_GAMES && value)
         (void)append_number(text, length, value);
+#ifdef LOOK_THEMES
+    else if (index == SETTING_LOOK_THEME)
+        (void)append_text(text, length, look_theme_name[value]);
+#endif
     else
         (void)append_text(text, length,
                           menu_setting[index].choice[
@@ -6685,6 +6749,17 @@ static __attribute__((noinline, minsize)) int write_setting(u32 index, u32 value
         return store_setting_bytes(setting->temp, setting->path, text, 4U);
     }
     if (index == SETTING_RECENT_GAMES) value = recent_choice(value);
+#ifdef LOOK_THEMES
+    /* The first is written too: the start may have been built with another. */
+    if (index == SETTING_LOOK_THEME)
+        return store_setting(LOOK_THEME_CARD ".tmp", LOOK_THEME_CARD,
+                             setting->choice[value].value);
+#endif
+#ifdef LOOK_HOME_DEFAULT
+    /* No file means this look's own Home, so Everything is written down. */
+    if (index == SETTING_HOME_STYLE && !value)
+        return store_setting(setting->temp, setting->path, "everything");
+#endif
     if (!setting->choice[value].value[0])
         return fixed_unlink(setting->path) < 0 && read_setting(index) != value;
     return store_setting(setting->temp, setting->path,
@@ -6790,6 +6865,13 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     if (failed) {
         setting_failed = 1;
         show_setting(node, previous);
+#ifdef LOOK_THEMES
+    } else if (index == SETTING_LOOK_THEME) {
+        look_theme = value;
+        look_keep_theme();
+        home_changed = 1U; /* themes.py builds it into the next start */
+        show_view();
+#endif
     } else if (index == SETTING_HOME_STYLE) {
         home_changed = 1U;
         read_home_tiles();
@@ -6863,6 +6945,8 @@ static __attribute__((noinline, minsize)) const char *selected_note(void) {
     if (!catalog.system_count && catalog_load_result - 1U < 2U && /* same, adopted */
         (node == &menu_node[MENU_NODE_PLAY] || node->parent == MENU_NODE_PLAY))
         return menu_word[WORD_GAMES_NONE_NOTE];
+    if (node->kind == MENU_KIND_INFO && node->target == MENU_INFO_VERSION)
+        return MENU_VERSION_NOTE;
     if (node->kind == MENU_KIND_INFO)
         return menu_word[node->target == MENU_INFO_RESERVE ? WORD_RESERVE_NOTE :
                          node->target == MENU_INFO_TIME_LEFT ?
@@ -6970,6 +7054,8 @@ static __attribute__((noinline, minsize)) void refresh_page_info(void) {
             u32 mib = info_text[MENU_INFO_RESERVE][0] ? 0U : read_reserve_mib();
             if (!mib || mib > 999U) continue;
             (void)append_text(text, append_number(text, length, mib), " MB");
+        } else if (node->target == MENU_INFO_VERSION) {
+            (void)append_text(text, length, MENU_VERSION);
         } else if (node->target == MENU_INFO_TIME_LEFT) {
             read_time_left(text, length);
         } else {
@@ -7006,6 +7092,17 @@ static void read_chime_mode(void);
 __attribute__((noinline, minsize)) static void read_card_menu(void) {
     if (!storage_ready) return;
     int frames = home_has_frames();
+#ifdef LOOK_THEMES
+    u32 theme = look_theme;
+    if (look_read_theme(LOOK_THEME_CARD) && theme != look_theme) {
+        look_keep_theme();
+        show_view();
+    }
+#endif
+#ifdef LOOK_VIEWS
+    u32 kept = look_view;
+    if (!look_view_unsaved && look_read_view(LOOK_VIEW_CARD) && kept != look_view) show_view();
+#endif
     read_installed_apps();
     read_menu_from_card();
     /* A frame has the same number as what fills it, so nothing sees a change. */
@@ -7202,10 +7299,13 @@ static __attribute__((noinline, minsize)) int launch_tool(u32 node) {
     return menu_node[node].target;
 }
 
-/* The screen may change the choice, so the menu that comes back reads it again. */
-static __attribute__((noinline, minsize)) int open_languages(void) {
+/* The languages and the welcome may change the choice, so the menu that comes
+ * back reads it again. */
+static void open_brightness_panel(void); /* bird-quick.h */
+static void open_volume_panel(void);
+static __attribute__((noinline, minsize)) int open_screen(const char *name) {
     u32 shown = language;
-    if (write_app_request("languages") < 0) {
+    if (write_app_request(name) < 0) {
         selected_status = "APP REQUEST FAILED";
         return ACTION_NONE;
     }
@@ -7226,7 +7326,7 @@ static __attribute__((noinline, minsize)) int start_launch(const struct pending_
     if (launch->kind == PENDING_LAUNCH_MEDIA)
         return launch_media_entry(launch->active_index, launch->index);
     if (launch->kind == PENDING_LAUNCH_TOOL)
-        return menu_node[launch->index].kind == MENU_KIND_SETTING ? open_languages() : launch_tool(launch->index);
+        return menu_node[launch->index].kind == MENU_KIND_SETTING ? open_screen("languages") : launch_tool(launch->index);
     return ACTION_NONE;
 }
 
@@ -7234,6 +7334,10 @@ __attribute__((noinline, minsize)) static int dispatch_pending_launch(void) {
     struct pending_launch_state request;
     int action;
     if (!pending_launch_dispatch_ready()) return ACTION_NONE;
+    if (welcome_due) {
+        welcome_due = 0;
+        return open_screen("welcome");
+    }
     request = take_pending_launch();
     /* Once the queue is visible, retire it before diagnostics, path probes or
      * request publication. A successful exit can therefore publish only a
@@ -7361,8 +7465,6 @@ static __attribute__((noinline, minsize)) void toggle_current_favorite(void) {
 static void open_recent(void);
 static void move_selection(int direction, u32 steps);
 
-#define EXIT_TO_COLLECTION 0x8000U
-#define EXIT_TO_HOME 0x4000U
 /* Search was opened by the quick panel: B goes back to where that was. */
 static u8 search_from_panel;
 
@@ -7672,6 +7774,12 @@ static __attribute__((noinline, minsize)) int select_current(void) {
             move_draw();
             rendered = 1;
         }
+    } else if (view == VIEW_MENU && selected_node() == MENU_NODE_MANAGE_SCREEN_BRIGHTNESS) {
+        open_brightness_panel();
+        rendered = 1;
+    } else if (view == VIEW_MENU && selected_node() == MENU_NODE_MANAGE_SCREEN_VOLUME) {
+        open_volume_panel();
+        rendered = 1;
     } else if (on_language_row() && storage_ready) {
         launch = (struct pending_launch_state){PENDING_LAUNCH_TOOL, selected_node(), 0U};
         action = start_launch(&launch);
@@ -8091,7 +8199,7 @@ static int decode_navigation_event(const struct input_event *event,
             *steps = 1U;
             return NAVIGATION_EVENT_MOVEMENT;
         }
-        if (view_has_pages() &&
+        if (!LOOK_OWNS_SHOULDERS && view_has_pages() &&
             (event->code == H700_BTN_TL || event->code == H700_BTN_TR)) {
             *direction = event->code == H700_BTN_TL ? -1 : 1;
             *steps = MENU_PAGE_ROWS;
@@ -8118,6 +8226,8 @@ static int input_event_is_action_boundary(const struct input_event *event) {
     if (LOOK_OWNS_LEFT_RIGHT && (event->code == BTN_DPAD_LEFT || event->code == BTN_DPAD_RIGHT))
         return 1;
     if (LOOK_OWNS_UP_DOWN && (event->code == BTN_DPAD_UP || event->code == BTN_DPAD_DOWN))
+        return 1;
+    if (LOOK_OWNS_SHOULDERS && (event->code == H700_BTN_TL || event->code == H700_BTN_TR))
         return 1;
     if (LOOK_OWNS_X && event->code == BTN_WEST) return 1;
     if (event->code == BTN_WEST) return random_scope() != RANDOM_NONE;
@@ -8223,7 +8333,12 @@ static int handle_event(const struct input_event *event) {
         if (pending_replacement == PENDING_REPLACEMENT_CONFIRM)
             return ACTION_NONE;
         if (event_changes_setting(event)) {
-            change_setting(event->code == BTN_DPAD_LEFT ? -1 : 1);
+            int way = event->code == BTN_DPAD_LEFT ? -1 : 1;
+            /* Vibration steps like volume: Left and Right stop at the ends,
+             * where A goes round. */
+            if (menu_node[selected_node()].target != SETTING_HAPTICS || !storage_ready ||
+                read_setting(SETTING_HAPTICS) != (way < 0 ? 0U : menu_setting[SETTING_HAPTICS].count - 1U))
+                change_setting(way);
             chime(CHIME_VALUE);
             preserve_early_handoff_state();
             return 0;
@@ -9177,6 +9292,19 @@ static __attribute__((noinline, minsize)) void take_resume_note(void) {
     open_at_start(item);
 }
 
+/* A new card carries this mark, and its first menu takes it and opens the
+ * welcome (apps/welcome/README.md). Any other card pays one failed open a start.
+ * Someone already at the buttons keeps the mark for the next start. */
+#define WELCOME_MARK MENU_DIM_SETTING_DIRECTORY "/welcome"
+static __attribute__((noinline, minsize)) void take_welcome(void) {
+    char mark[2];
+    if (read_small_file(WELCOME_MARK, mark, sizeof(mark)) < 0) return;
+    if (someone_at_the_buttons() || menu_lock) return;
+    /* Gone before it opens: a welcome that fails never comes round again. */
+    if (fixed_unlink(WELCOME_MARK) < 0) return;
+    welcome_due = 1;
+}
+
 /* A start straight into a game: not in any build (bird-straight.h). */
 #ifdef BIRD_STRAIGHT
 #include "bird-straight.h"
@@ -9290,8 +9418,10 @@ static void probe_storage(void) {
     LOOK((void)look_frame();)
     /* This menu is the start's own, or it follows a game or a tool: then
      * the handheld got through. */
-    if (STORAGE_READY_SIGNAL[0]) take_resume_note();
-    else (void)fixed_unlink(RESUME_TRIED);
+    if (STORAGE_READY_SIGNAL[0]) {
+        take_resume_note();
+        take_welcome();
+    } else (void)fixed_unlink(RESUME_TRIED);
     STRAIGHT(straight_show_game();)
 }
 
@@ -9322,6 +9452,7 @@ __attribute__((noinline, minsize)) static void load_favorites_and_update_view(vo
     if (had) return;
     load_favorites();
     if (favorites_loaded && view == VIEW_FAVORITES && favorite_rows()) {
+        if (return_item != ITEM_NONE) go_to_return_row();
         if (selection >= favorite_rows()) selection = favorite_rows() - 1U;
         pending_render_invalid |= RENDER_INVALID_HELP;
         BIRD_PROFILE_RENDER(PROFILE_RENDER_FAVORITES_COMPLETION);
@@ -9338,6 +9469,7 @@ __attribute__((noinline, minsize)) static void load_recent_and_update_view(void)
         refresh_menu();
         return;
     }
+    if (return_item != ITEM_NONE) go_to_return_row();
     if (selection >= recent_shown()) selection = 0U;
     pending_render_invalid |= RENDER_INVALID_HELP; /* it may page now */
     BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
@@ -10390,6 +10522,9 @@ service_events:
             preserve_early_handoff_state();
         }
         LOOK(look_service();)
+#ifdef LOOK_VIEWS
+        if (look_view_unsaved && storage_ready) look_save_view();
+#endif
         /* A look that moves may have drawn over the strip that says what A and
          * B do while something is carried: it goes back on top. */
         LOOK(if (__builtin_expect(move_mode, 0) && !saver) move_strip();)
@@ -10436,6 +10571,7 @@ service_events:
     /* Standby keeps the level of a dimmed menu, so it need not flash first. */
     if (!menu_sleep_ms) light_menu();
     if (action_preserves_frame(exit_action)) {
+        save_return_row();
         if (publish_frame_resume() < 0) {
             clear_frame_resume();
             log_text("frame_recovery_publish result=failed\n");

@@ -73,15 +73,18 @@ PATH="$HOST_BIN:$PATH" "$UNDER_TEST"
 [ ! -s "$BIRD_CONTRACT_COMMANDS" ]
 [ "$(sed -n '1p' "$READY")" = \
 	'contract_revision=bird-application-v1' ]
+# A rewrite in the same second must still change the file or link time.
+touch -h -t 200001010000 "$PROFILE_DIR/080-dual_screen_mode" "$PROFILE_DIR/999-export"
 PANEL_MTIME=$(stat -c '%Y' "$PROFILE_DIR/080-dual_screen_mode" 2>/dev/null || \
 	stat -f '%m' "$PROFILE_DIR/080-dual_screen_mode")
 LINK_MTIME=$(stat -c '%Y' "$PROFILE_DIR/999-export" 2>/dev/null || \
 	stat -f '%m' "$PROFILE_DIR/999-export")
-sleep 1
 PATH="$HOST_BIN:$PATH" "$UNDER_TEST"
 [ ! -s "$BIRD_CONTRACT_COMMANDS" ]
-[ "$PANEL_MTIME" = "$(stat -c '%Y' "$PROFILE_DIR/080-dual_screen_mode" 2>/dev/null || stat -f '%m' "$PROFILE_DIR/080-dual_screen_mode")" ]
-[ "$LINK_MTIME" = "$(stat -c '%Y' "$PROFILE_DIR/999-export" 2>/dev/null || stat -f '%m' "$PROFILE_DIR/999-export")" ]
+[ "$PANEL_MTIME" = "$(stat -c '%Y' "$PROFILE_DIR/080-dual_screen_mode" 2>/dev/null || stat -f '%m' "$PROFILE_DIR/080-dual_screen_mode")" ] ||
+	{ echo 'The second run rewrote the panel profile.' >&2; exit 1; }
+[ "$LINK_MTIME" = "$(stat -c '%Y' "$PROFILE_DIR/999-export" 2>/dev/null || stat -f '%m' "$PROFILE_DIR/999-export")" ] ||
+	{ echo 'The second run replaced the export link.' >&2; exit 1; }
 
 # The fixed panel producer must also repair a partial trailing line.
 printf %s trailing >>"$PROFILE_DIR/080-dual_screen_mode"

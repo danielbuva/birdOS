@@ -124,6 +124,7 @@ row	manage-appearance-topbar-bluetooth
 row	manage-appearance-topbar-clock
 row	manage-appearance-topbar-wifi
 row	manage-applications
+row	manage-applications-downloads
 row	manage-applications-emulators
 row	manage-battery
 row	manage-battery-auto
@@ -175,6 +176,7 @@ row	manage-network-bluetooth
 row	manage-network-wifi
 row	manage-players
 row	manage-screen
+row	manage-screen-brightness
 row	manage-screen-dimming
 row	manage-screen-haptics
 row	manage-screen-keepplaying
@@ -184,6 +186,7 @@ row	manage-screen-sound
 row	manage-screen-step
 row	manage-screen-step-brightness
 row	manage-screen-step-volume
+row	manage-screen-volume
 row	manage-software	moved to manage-applications; nothing is released, so at most a hidden row shows again
 row	manage-software-emulators	moved to manage-applications-emulators; nothing is released, so at most a hidden row shows again
 row	manage-software-updates	moved to manage-system-updates; nothing is released, so at most a hidden row shows again
@@ -193,6 +196,7 @@ row	manage-system
 row	manage-system-about
 row	manage-system-about-licenses
 row	manage-system-about-reserve
+row	manage-system-about-version
 row	manage-system-code	moved to manage-system-menulock-code; nothing is released, so at most a hidden row shows again
 row	manage-system-diagnostics	moved to manage-system-report; nothing is released, so at most a hidden row shows again
 row	manage-system-diagnostics-report	moved to manage-system-report; nothing is released, so at most a hidden row shows again
@@ -205,10 +209,12 @@ row	manage-system-lock	moved to manage-system-menulock-mode; nothing is released
 row	manage-system-menulock
 row	manage-system-menulock-code
 row	manage-system-menulock-mode
+row	manage-system-notifications
 row	manage-system-report
 row	manage-system-storage
 row	manage-system-storage-cards
 row	manage-system-updates
+row	manage-system-welcome
 row	play-ports
 row	play-ports-installed
 row	play-ports-portmaster
@@ -241,9 +247,19 @@ setting	button-style purple
 setting	ds-3d sharper
 setting	game-clips on	pictures has the choice video; off unless chosen, on no handheld
 setting	game-language off
-setting	haptics light
-setting	haptics medium
-setting	haptics strong
+setting	haptics 1
+setting	haptics 10
+setting	haptics 2
+setting	haptics 3
+setting	haptics 4
+setting	haptics 5
+setting	haptics 6
+setting	haptics 7
+setting	haptics 8
+setting	haptics 9
+setting	haptics light	now step 1; read_setting still takes the word
+setting	haptics medium	now step 4; read_setting still takes the word
+setting	haptics strong	now step 10; read_setting still takes the word
 setting	home-style games
 setting	home-style systems
 setting	keep-playing off
@@ -272,6 +288,7 @@ setting	menu-dim D11
 setting	menu-sound both
 setting	menu-sound clicks
 setting	menu-sound music
+setting	notifications off
 setting	off-after 240
 setting	off-after 30
 setting	off-after 5

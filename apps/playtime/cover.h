@@ -11,7 +11,9 @@
 
 static void *read_part(const char *path, long at, size_t size)
 {
-    FILE *f = fopen(path, "r");
+    FILE *f = bird_read(path);
+    if (!f && errno != ENOENT)
+        kit_message("PLAYTIME", "Couldn't open it.");
     void *data = f ? malloc(size) : NULL;
     if (data && (fseek(f, at, SEEK_SET) || fread(data, 1, size, f) != size)) {
         free(data);

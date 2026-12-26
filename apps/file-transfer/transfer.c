@@ -147,7 +147,7 @@ static void record_start(struct batch *batch)
     batch->sizes[slot] = size;
     if (!files_may_change(item->path))
         item->result = FILES_BAD_NAME;
-    else if (files_is_save(item->path) && files_saving())
+    else if (files_keeps_old(item->path) && files_saving())
         item->result = FILES_BUSY;
     if (item->result != FILES_OK)
         return;
@@ -492,7 +492,7 @@ static bool body_matches(struct http_conn *conn)
 
 static const char *failure(void)
 {
-    return errno == EEXIST ? "exists" : errno == ENOENT ? "gone" : errno == ENOSPC ? "full" : "failed";
+    return errno == EEXIST ? "exists" : errno == ENOENT ? "gone" : errno == ENOSPC ? "full" : errno == EBUSY ? "busy" : "failed";
 }
 
 static void on_request(struct http *http, struct http_conn *conn)
@@ -606,7 +606,7 @@ static void on_request(struct http *http, struct http_conn *conn)
             fputs("saves\n", out);
         else if (ask && files_leaves_saves(files.root, to, text))
             fputs("others\n", out);
-        else if (rename ? files_move(files.root, text, to) : files_remove(files.root, text))
+        else if (rename ? files_move(files.root, text, to) : files_delete(files.root, text))
             fprintf(out, "%s\n", failure());
         else
             fputs(files_settle(files.root) ? "failed\n" : "ok\n", out);

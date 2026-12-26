@@ -4,8 +4,10 @@ usage: demo.py LOOK OUT [SCRIPT]   writes OUT/LOOK.mp4 and a PNG for each "p NAM
 SCRIPT is tools/LOOK/tour.txt if it is not named.
 A line "WAIT j X,Y" holds the left stick there (-1800 to 1800; 0,0 lets go).
 BIRD_LOOK_FLAGS adds compiler flags, to film a variant. Needs clang, ffmpeg."""
+import importlib.util
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -28,7 +30,7 @@ GAMES = {
     "GBC": ["Pokemon Crystal Version"],
     "FC": ["Super Mario Bros. 3", "Mega Man 2", "Metroid", "Castlevania", "The Legend of Zelda"],
     "MD": ["Sonic the Hedgehog 2", "Streets of Rage 2", "Gunstar Heroes", "Aladdin"],
-    "PSX": ["Castlevania - Symphony of the Night", "Crash Bandicoot", "Final Fantasy VII"],
+    "PS": ["Castlevania - Symphony of the Night", "Crash Bandicoot", "Final Fantasy VII"],
 }
 
 
@@ -79,10 +81,21 @@ COLLECTIONS = {
 }
 
 
-def make_card(card):
+def make_card(card, look=None):
+    if os.environ.get("BIRD_TEST_FIXTURES"):
+        import host_fixtures
+        inputs = GAMES, MEDIA, RECENT, FAVORITES, COLLECTIONS, os.environ.get("BIRD_HOME_STYLE")
+        host_fixtures.copy_card(card, inputs, create_card)
+    else:
+        create_card(card)
+    if look and os.environ.get("BIRD_THEME"):  # the theme of a layout, 0 the first
+        (card / f"bird-data/Bird/state/theme-choice-{look}").write_text(os.environ["BIRD_THEME"] + "\n")
+
+
+def create_card(card):
     state = card / "bird-data/Bird/state"
     state.mkdir(parents=True)
-    ext = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PSX": "chd", "FC": "nes", "GBC": "gbc"}
+    ext = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PS": "chd", "FC": "nes", "GBC": "gbc"}
     for folder, names in GAMES.items():
         (card / "roms" / folder).mkdir(parents=True)
         for name in names:
@@ -108,6 +121,75 @@ def make_card(card):
     (clock / "clock.tsv").write_text("bird-clock 1\nzone\tEurope/Madrid\n")
 
 
+def build_film(look, tmp):
+    source = HERE / "film.c"
+    flags = os.environ.get("BIRD_LOOK_FLAGS", "").split()
+    options = ["-std=gnu11", "-O2", "-w", f'-DBIRD_LOOK="{look}/look.h"', *flags]
+
+    def compile_to(output):
+        subprocess.run(["clang", *options, "-o", output, source], check=True)
+
+    # Tours share one source tree. Keep every set of definitions separate.
+    # An extra include path or other input needs its own build.
+    if os.environ.get("BIRD_TEST_FIXTURES") and all(f.startswith("-D") for f in flags):
+        import host_fixtures
+        return host_fixtures.once("film", [str(source), shutil.which("clang"), *options], compile_to)
+    compile_to(tmp / "film")
+    return tmp / "film"
+
+
+def record(program, tmp, script, video):
+    settings = ["-crf", os.environ.get("BIRD_FILM_CRF", "20")]
+    check_frames = os.environ.get("BIRD_TEST_FIXTURES")
+    if check_frames:
+        # Test films are short-lived. Keep every YUV sample for the redraw
+        # comparisons and spend less time trying to make a small file.
+        settings = ["-preset", "ultrafast", "-threads", "1", "-crf", "0", "-xerror", "-progress", "pipe:1"]
+    # Save the menu log separately so a full pipe can never block the next frame.
+    with tempfile.TemporaryFile() as log:
+        with subprocess.Popen([program, tmp, script], stdout=subprocess.PIPE, stderr=log) as film:
+            encoder = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt",
+                                      "bgr0", "-s", "720x480", "-r", "30", "-i", "-", "-pix_fmt", "yuv420p",
+                                      *settings, video], stdin=film.stdout, stdout=subprocess.PIPE, text=True)
+        log.seek(0)
+        said = log.read().decode()
+    if film.returncode:
+        raise subprocess.CalledProcessError(film.returncode, film.args)
+    encoder.check_returncode()
+    if check_frames:
+        sent = re.search(r"(?:filmed|menu left with -?\d+ after) (\d+) frames", said)
+        written = re.findall(r"^frame= *(\d+)$", encoder.stdout, re.M)
+        if not sent or not written or sent[1] != written[-1]:
+            raise ValueError(f"{video.name}: frame count differs between the menu and the encoder")
+    print(said, end="")
+    return said
+
+
+def pictures(video, said):
+    marks = []
+    for line in said.splitlines():
+        words = line.split()
+        if words and words[0] == "frame":
+            marks.append((int(words[1]), video.parent / f"{words[2]}.png"))
+    if not marks:
+        return
+
+    # Decode once. One picture can have several names, and a later mark can
+    # replace an earlier one with the same name. Publish in the original order.
+    numbers = sorted({number for number, _ in marks})
+    select = "+".join(f"eq(n,{number})" for number in numbers)
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = pathlib.Path(tmp)
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-threads", "1", "-i", video, "-vf", f"select='{select}'",
+                        "-fps_mode", "passthrough", "-frames:v", str(len(numbers)), "-threads", "1",
+                        "-start_number", "0", folder / "%d.png"], check=True)
+        if len(list(folder.glob("*.png"))) != len(numbers):
+            raise ValueError(f"{video.name} did not contain every marked frame")
+        images = {number: folder / f"{i}.png" for i, number in enumerate(numbers)}
+        for number, output in marks:
+            shutil.copyfile(images[number], output)
+
+
 def main():
     look = sys.argv[1]
     out = pathlib.Path(sys.argv[2]).resolve()
@@ -115,12 +197,16 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
-        make_card(tmp / "storage")
+        make_card(tmp / "storage", look)
         extra = ROOT / "tools" / look / "card.py"  # what a look wants on the card besides
+        if "BIRD_CARD" in os.environ:  # a test's own, or "" for none
+            extra = pathlib.Path(os.environ["BIRD_CARD"] or "/nonexistent")
         if extra.exists():
             subprocess.run([sys.executable, "-B", extra, tmp / "storage"], check=True)
-        if not os.environ.get("BIRD_NO_COVERS"):  # set for a film with no network
+        if library.wanted() and importlib.util.find_spec("PIL"):
             library.dress(tmp / "storage")
+        else:
+            print("demo: the card has no covers", file=sys.stderr)
         battery = tmp / "sys/class/power_supply/battery"
         battery.mkdir(parents=True)
         (battery / "capacity").write_text("64\n")
@@ -130,21 +216,10 @@ def main():
         if os.environ.get("BIRD_HOME_BUILT"):  # the word in the start archive
             (tmp / "opt/bird/theme").mkdir(parents=True, exist_ok=True)
             (tmp / "opt/bird/theme/home").write_text(os.environ["BIRD_HOME_BUILT"] + "\n")
-        subprocess.run(["clang", "-std=gnu11", "-O2", "-w", f'-DBIRD_LOOK="{look}/look.h"',
-                        *os.environ.get("BIRD_LOOK_FLAGS", "").split(), "-o", tmp / "film", HERE / "film.c"], check=True)
-        film = subprocess.Popen([tmp / "film", tmp, script], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        program = build_film(look, tmp)
         video = out / f"{look}.mp4"
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s",
-                        "720x480", "-r", "30", "-i", "-", "-pix_fmt", "yuv420p", "-crf", os.environ.get("BIRD_FILM_CRF", "20"), video],
-                       stdin=film.stdout, check=True)
-        said = film.stderr.read().decode()
-        film.wait()
-        print(said, end="")
-    for line in said.splitlines():
-        words = line.split()
-        if words[0] == "frame":
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", str(int(words[1]) / 30), "-i", video,
-                            "-frames:v", "1", out / f"{words[2]}.png"], check=True)
+        said = record(program, tmp, script, video)
+    pictures(video, said)
 
 
 if __name__ == "__main__":

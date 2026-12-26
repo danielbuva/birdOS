@@ -34,6 +34,11 @@
 #include "bird-playlog.h"
 #include "bird-straight-word.h"
 #include "bird-wifi-rest.h"
+#if __has_include("bird-notice.h") /* console.sh: -I/kit/launcher */
+#include "bird-notice.h"
+#else
+#include "../../launcher/bird-notice.h"
+#endif
 
 #define RUN "/run/bird"
 #define LID "/run/lid-closed.flag"
@@ -771,8 +776,9 @@ static void play_on(bool for_music)
             stopped = true;
             bird_music_tell(music || for_music ? "alone" : "rest");
         }
-        /* Back up again for a download that starts beside the music. */
-        if (slow != (!app && !job && stopped)) {
+        /* Back up again for a download that starts beside the music. A port that still
+         * closes saves first. */
+        if (slow != (!app && !job && stopped && !exists(CLOSING))) {
             slow = !slow;
             if (*saved.cpu)
                 put(CPU_GOV, slow ? "powersave\n" : saved.cpu);
@@ -952,6 +958,9 @@ static bool restore(void)
     if (!panel || !ok)
         return false;
     unlink(STATE);
+    /* What came for the menu while the screen was dark. */
+    if (exists(BIRD_NOTICE_FILE))
+        bird_notice_look();
     return true;
 }
 

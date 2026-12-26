@@ -38,6 +38,17 @@ body:
         - Wi-Fi, Bluetooth or ports
         - Configurator or download
         - Something else
+  - type: dropdown
+    id: light
+    attributes:
+      label: If the screen stayed dark, what did the light do?
+      description: Leave this out if the screen worked.
+      options:
+        - It stayed on
+        - It stayed off
+        - It blinked
+        - It blinked for about a minute and went off
+        - I did not look
   - type: input
     id: release
     attributes:

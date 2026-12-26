@@ -15,3 +15,5 @@
 #define LOOK_TOAST_BEGIN wb_to = wb_back, wb_top = 0, wb_bottom = WH
 #define LOOK_TOAST_NAME wb_name
 #define LOOK_TOAST_WORDS(words, out, size) wb_case(words, out, size, 1)
+#define LOOK_LEVEL_COLOURS 0xffffffU, 0x8a8f99U, 0x2b75d7U, 0xd5d8deU, 0x1c1c1eU
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

@@ -23,8 +23,21 @@ else
 	exit 0
 fi
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
+# A look with a Home of its own: the tour walks the nine roots, so for it the
+# card says Home is Everything, and its own Home is filmed apart.
+own=
+if grep -q LOOK_HOME_DEFAULT "$ROOT/launcher/$name/look.h"; then
+	own=1
+	export BIRD_HOME_STYLE=everything
+fi
 python3 -B "$ROOT/tools/look/demo.py" "$name" "$TMP/out" >"$TMP/log" 2>&1
 grep -q 'frame .* 14-typed' "$TMP/log" || { tail -20 "$TMP/log"; echo "$name: the tour did not finish"; exit 1; }
 BIRD_LOOK_FLAGS="-DINK_SW=640 -DINK_SX=40" python3 -B "$ROOT/tools/look/demo.py" "$name" "$TMP/narrow" >"$TMP/log2" 2>&1
 grep -q 'frame .* 14-typed' "$TMP/log2"
+if [ -n "$own" ]; then
+	unset BIRD_HOME_STYLE
+	printf '1500 p 01-home\n500 d\n500 d\n500 u\n900 p 02-home\n.\n' >"$TMP/home.txt"
+	python3 -B "$ROOT/tools/look/demo.py" "$name" "$TMP/made" "$TMP/home.txt" >"$TMP/log3" 2>&1
+	grep -q 'frame .* 02-home' "$TMP/log3" || { tail -20 "$TMP/log3"; echo "$name: its own Home did not draw"; exit 1; }
+fi
 echo "$name: ok"

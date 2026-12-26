@@ -1,0 +1,31 @@
+# What Tangi says, one line each: a name, a tab, the words. Change the words here, then run
+# apps/welcome/cards.py. The voice chirps whatever stands here, letter by letter. %s is a
+# name or a place put in by the program, (M) the Menu button.
+# The Spanish and Portuguese are in launcher/screen-text/, filed under these words: a changed
+# line shows in English there until its translation is filed under the new words.
+HELLO	Oh, hi! I'm %s, and this is birdOS.
+TRY	Press (M) for a second. I'll wait.
+SEEN	See? The quick stuff lives there.
+HOME	In a game, Select and Start bring you back to me.
+OFF	Done playing? Just switch me off. I'll remember where you were.
+MEDIA	I do music and films, too.
+MEDIA_BOOKS	I can do music, films and bedtime books, too.
+WIFI	Want to connect to Wi-Fi? It's still new, so be patient.
+YES	Yes
+NO	No
+ONLINE	We're online! Nice one.
+OFFLINE	No luck this time. It's under %s whenever you like.
+NO_WIFI	No worries. It's under %s when you want it.
+STORE_WIFI	There's an app store under %s. Apps come over Wi-Fi.
+STORE_CARD	There's an app store under %s. Put apps at the top of my games drive.
+EGG	Honestly? I'm fresh out of the egg, so I might restart on you.
+SAVE	So save inside your games too, okay?
+CHILD	Is this for a little one? Hold L1 L2 R1 R2 and press Select.
+GAMES	Ooh, you've got games on me already!
+NO_GAMES	I don't see any games yet, here's how to add them:
+STEP_OUT	Switch me off and take out my card
+STEP_PUT	Put the card in your computer
+STEP_COPY	Copy your games to BIRD-DATA/ROMS
+STEP_BACK	Card back in, switch me on
+OR_WIFI	Or send them over Wi-Fi, from
+BYE	Have fun!

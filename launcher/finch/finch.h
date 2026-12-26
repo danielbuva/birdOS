@@ -679,7 +679,7 @@ static void fn_battery(int x, int y) {
         (void)fn_text(&fn_small, x + (icon ? 44 : 12), y + 12, text, tone, 46);
     }
     /* The marks sit on a pill of their own. */
-    int marks = !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+    int marks = bar_marks_wide();
     if (!marks) return;
     fn_round(x - marks - 16, y, marks + 12, 24, 12, FN_CREAM, 236U);
     (void)draw_bar_smooth(finch_mark_put, x - 10, y + 3, FN_INK, BAR_BOLD);
@@ -998,7 +998,7 @@ static void fn_choices_card(void) {
     const char *note = choices_note();
     fn_card(FN_LIST_X, 50, FN_LIST_W, 384, 22, fn_dim(FN_PINK), FN_MILK);
     fn_middle(&fn_big, FN_LIST_X + FN_LIST_W / 2, 80, fn_heading(title, sizeof(title)), FN_INK, 390);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int y = 140 + (int)row * 90, lit = row == selection, fixed = !row && !choices.emulators;
         (void)fn_text(&fn_small, 46, y, fn_case(menu_word[row ? WORD_POWER : WORD_EMULATOR], head,
                                                 sizeof(head), 0), FN_SOFT, 300);

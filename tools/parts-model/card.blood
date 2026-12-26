@@ -19,7 +19,7 @@ pub const LOST: u8 = 255u8
 pub enum Write { Set { f: u8, v: u8 }, Flush }
 
 @derive(Eq, Ord, Hash, Copy)
-pub enum Job { Delete { p: u8 }, Add { p: u8 }, Update, Keep, GoBack, None }
+pub enum Job { Delete { p: u8 }, Add { p: u8 }, Update { yes: bool }, Keep, GoBack, None }
 
 @derive(Eq, Ord, Hash, Copy)
 pub struct Card {
@@ -59,6 +59,10 @@ pub struct Store {
     pub names_first: bool = true,
     /// No deleting or adding while the previous build waits for Keep.
     pub refuses: bool = true,
+    /// But what the previous build has no part for can still be added (offline.may_add).
+    pub adds_new: bool = true,
+    /// A planted mistake: any part can be added while the previous build waits.
+    pub adds_shared: bool = false,
     /// After going back the newer build goes first, or nothing could be deleted.
     pub drops_newer: bool = true,
     /// A new emulator is marked `extra`.
@@ -166,7 +170,9 @@ fn writes(m: Store, runs: u8, c: [u8; 24], job: Job, mut out: Vec<Write>) -> boo
         },
         Job.Add { p } => {
             if !has_part(m, b, p) || (whole(c, b, p) && line(c, p) != 2u8) { return false }
-            if other != 0u8 {
+            // The newer build beside the older one: only if neither this part nor what it brings along is in the older.
+            let own = b == 1u8 && (m.adds_shared || (m.adds_new && !has_part(m, 0u8, p) && whole(c, b, 0u8)))
+            if other != 0u8 && !own {
                 if b == 0u8 {
                     if !m.drops_newer && m.refuses { return false }
                     if m.drops_newer { removes(m, c, mut out, 1u8) }
@@ -180,9 +186,12 @@ fn writes(m: Store, runs: u8, c: [u8; 24], job: Job, mut out: Vec<Write>) -> boo
             if m.file_first { write_note(m, mut out, note) }
             true
         },
-        Job.Update => {
+        Job.Update { yes } => {
             if b != 0u8 || other == 2u8 { return false }
             let w = wanted(m, c)
+            // handheld.ask_install: the person is asked about a part the older build doesn't have and no line speaks of,
+            // and says what they wanted before. Such a line is missing after the card went back and the list was lost.
+            if yes && m.split && m.extra && (of(c, NOTE) == LOST || line(c, 3u8) == 0u8) { w = w | 9u8 }
             let note = of(c, NOTE)
             for p: u8 in 0..4u8 { note = noted(note, p, if (w & (1u8 << p)) != 0u8 { 1u8 } else { 2u8 }) }
             if note != of(c, NOTE) { write_note(m, mut out, note) }
@@ -233,7 +242,7 @@ fn all_jobs(mut out: Vec<Job>) {
         out.push(Job.Delete { p })
         out.push(Job.Add { p })
     }
-    out.push(Job.Update)
+    out.push(Job.Update { yes: false })
     out.push(Job.Keep)
     out.push(Job.GoBack)
 }
@@ -250,7 +259,7 @@ impl verify.Named<Act> for Store {
             Act.Begin { job } => match (job) {
                 Job.Delete { p } => "delete emulator ${p}",
                 Job.Add { p } => "add emulator ${p}",
-                Job.Update => "install the newer build",
+                Job.Update { .. } => "install the newer build",
                 Job.Keep => "Keep",
                 Job.GoBack => "go back to the old build",
                 Job.None => "nothing",
@@ -298,8 +307,12 @@ impl verify.Model<Card, Act> for Store {
         let jobs: Vec<Job> = []
         all_jobs(mut jobs)
         for k in 0..jobs.len() {
+            let job = match (jobs[k]) {
+                Job.Update { yes: _no } => Job.Update { yes: s.will[3u64] == 1u8 },
+                _ => jobs[k],
+            }
             let w: Vec<Write> = []
-            if writes(m, s.runs, s.c, jobs[k], mut w) { out.push(Act.Begin { job: jobs[k] }) }
+            if writes(m, s.runs, s.c, job, mut w) { out.push(Act.Begin { job }) }
         }
     }
 

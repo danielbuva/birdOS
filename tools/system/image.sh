@@ -52,6 +52,13 @@ tar -xf /inputs/patches.tgz --strip-components=4 --wildcards \
 mkdir regdb
 tar -xf /inputs/boot/regdb.tar.xz --strip-components=1 -C regdb
 echo '678b0df753c86198fc496d1f1033429bbd57f101472132ee7eaaf9f5e0a7fae1  regdb/LICENSE' | sha256sum -c -
+# cores.sh's n64_ready: the programs of Nintendo 64 games, for the very driver and emulator that go into this SYSTEM.
+if [[ -x /work/cores/core-mupen64plus-next/n64-host ]]; then
+    lib=/work/root/target/usr/lib
+    PATH=/work/root/host/bin:$PATH python3 -B /recipe/mesa-stand-in.py /work/root/build/mesa3d-24.0.9{,/buildroot-build} "$dest/stand-in.so"
+    RUN="$lib/ld-linux-aarch64.so.1 --inhibit-cache --library-path $lib" bash /recipe/n64-ready.sh "$lib/dri/panfrost_dri.so" \
+        /work/cores/core-mupen64plus-next/{usr/lib/libretro/mupen64plus_next_libretro.so,n64-host} "$dest/stand-in.so" "$dest/n64-ready"
+fi
 # Files read before the application contract sit together, so the card
 # serves boot in fewer, longer reads (system-boot-order.txt, README). Level 19
 # is the strongest that still shrinks 128 KiB blocks. It costs only build time.

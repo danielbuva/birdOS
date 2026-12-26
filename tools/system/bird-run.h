@@ -41,6 +41,7 @@
 #ifndef ROMS
 #define ROMS "/storage/roms/"
 #endif
+#define APPLE2_ROMS ROMS "bios/apple2/"
 #define MEDIA "/storage/media/"
 #define PLAYER "/flash/bird/bird-mpv-player.sh"
 #define READER_DIR "/usr/lib/koreader"
@@ -54,6 +55,12 @@
 #define KIOSK "/flash/bird/bird-kiosk"
 #define KIOSK_READY BIRD_RUN "/kiosk-ready"
 #define KIOSK_LOCK BIRD_RUN "/kiosk.lock"
+#define MENU_FIRST BIRD_RUN "/menu-first" /* the game in front may close behind the menu */
+#define MENU_WAITS DATA "/Bird/dev/menu-waits" /* on this card a PSP game never does */
+#define MENU_FIRST_ASKED DATA "/Bird/dev/menu-first" /* and on this one more than those do */
+#ifndef DISPLAY_CARD
+#define DISPLAY_CARD "/dev/dri/card1"
+#endif
 #define DISPLAY_SOCKET "/var/run/0-runtime-dir/wayland-1"
 #define DRASTIC "/usr/bin/start_drastic.sh"
 #define SYSTEM_CFG "/storage/.config/system/configs/system.cfg"
@@ -614,6 +621,12 @@ static bool provider(struct game *g)
     if (!strcmp(core, "fmsx") ||
         (!strcmp(core, "gambatte") && !filled("/storage/.config/retroarch/config/Gambatte/Gambatte.opt")))
         return false;
+    /* Without Apple's ROMs AppleWin runs and shows white, so it never comes
+     * back to say why. The script names the files before it starts a core. */
+    if (!strcmp(core, "applewin") &&
+        !(present(APPLE2_ROMS "Apple2e_Enhanced.rom") && present(APPLE2_ROMS "Apple2e_Enhanced_Video.rom") &&
+          present(APPLE2_ROMS "DISK2.rom")))
+        return false;
     if (load(SAVE_PROFILE, text, sizeof(text)) < 0 || strcmp(text, "bird-saves-v1\n"))
         return false;
 #ifdef BIRD_SPLIT
@@ -896,6 +909,19 @@ static bool audio_ready(struct scope *s, int cancel)
     }
 }
 
+/* A PSP game closes behind the menu (bird-behind.h), unless the card says no. A port and a game in
+ * RetroArch only on a card that asks for it, until a handheld has shown that it's safe. */
+static void menu_may_come_first(const struct game *g)
+{
+    char text[sizeof("panel\n\n") + sizeof(g->path)] = "";
+    bool may = g->app == PSP ? access(MENU_WAITS, F_OK) != 0 :
+               (g->app == PORT || (!g->app && !*g->song && !small_player(g))) && !access(MENU_FIRST_ASKED, F_OK);
+    if (may && !kiosk(g))
+        snprintf(text, sizeof(text), "panel\n%s\n", g->path);
+    if (!may || !store(MENU_FIRST, text))
+        unlink(MENU_FIRST);
+}
+
 /* The compositor for one application. It holds the lock for as long as it
  * lives, and the kernel kills it with its owner. */
 static bool kiosk_start(struct game *g)
@@ -920,6 +946,7 @@ static bool kiosk_start(struct game *g)
     unlink(DISPLAY_SOCKET);
     unlink(KIOSK_READY);
     unlink(BIRD_RUN "/menu-pick");
+    menu_may_come_first(g);
     snprintf(game, sizeof(game), "BIRD_GAME=%s", g->path);
     display = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (display < 0 || bind(display, (const struct sockaddr *)&address, sizeof(address)) ||
@@ -1495,6 +1522,8 @@ static int play(struct game *g, struct scope *s)
     else if (needs_audio(g))
         volume = restore_volume(g);
     pid_t clip = clip_start(g);
+    if (!kiosk(g))
+        menu_may_come_first(g);
     bool shown = !early || kiosk_wait(g);
     if (early && shown)
         stage("kiosk-ready");
@@ -1574,9 +1603,6 @@ out:
  * again, and that waits for a refresh. Held open here, a game that ended well
  * leaves the wait to the process that writes its saves behind the menu. Off
  * unless the file is there, as RetroArch's own part (bird-leave.patch). */
-#ifndef DISPLAY_CARD
-#define DISPLAY_CARD "/dev/dri/card1"
-#endif
 static int hold_display(void)
 {
     if (access(BIRD_RUN "/quick-close", F_OK))

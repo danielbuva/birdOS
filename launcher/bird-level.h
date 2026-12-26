@@ -12,6 +12,11 @@
 #define LEVEL_SHOW_MS 1200U
 #define LEVEL_SOCKET "bird-menu-level"
 
+/* A look whose title is at the top says in its look.h how far down the bar goes. */
+#ifndef LOOK_LEVEL_Y
+#define LOOK_LEVEL_Y BIRD_LEVEL_TOP
+#endif
+
 static int level_fd = -1; /* -2: none could be made */
 static u64 level_until_ms;
 static struct quick_rect level_at;
@@ -76,8 +81,11 @@ static __attribute__((noinline, minsize)) void level_release(void) {
         fb = saver_display;
         copy_screen((volatile u32 *)fb, saver_hold);
         discard_pages(saver_hold, sizeof(saver_hold));
-    } else
+    } else {
         level_uncover();
+        /* The bar lay over the panel: what was under it is the panel again. */
+        if (saver == SAVER_PANEL && !quick_screen) quick_draw(1);
+    }
     framebuffer_barrier();
 }
 
@@ -147,9 +155,9 @@ static __attribute__((noinline, minsize)) void level_show(u32 kind, u32 percent)
     {
         struct bird_level_colours colours;
         level_colours(&colours);
-        level_at = (struct quick_rect){((int)RG34XX_FB_WIDTH - BIRD_LEVEL_W) / 2, BIRD_LEVEL_TOP,
+        level_at = (struct quick_rect){((int)RG34XX_FB_WIDTH - BIRD_LEVEL_W) / 2, LOOK_LEVEL_Y,
                                        ((int)RG34XX_FB_WIDTH + BIRD_LEVEL_W) / 2,
-                                       BIRD_LEVEL_TOP + BIRD_LEVEL_H};
+                                       LOOK_LEVEL_Y + BIRD_LEVEL_H};
         bird_level_draw(level_rect, 0, level_at.x0, level_at.y0, (int)kind, percent, &colours);
     }
     fb = hold;
@@ -171,6 +179,9 @@ static __attribute__((noinline, minsize)) void level_receive(void) {
     while (at < (u32)last && kept[at] != ' ') at++;
     for (at++; at < (u32)last && kept[at] >= '0' && kept[at] <= '9'; at++)
         percent = percent * 10U + (u32)(kept[at] - '0');
+    /* "Is 40" answers the quick panel's Volume row: no bar. */
+    if (kept[0] == 'V' || kept[0] == 'I') quick_level_told(1, percent > 100U ? 100U : percent);
+    else if (kept[0] == 'B') quick_level_told(0, 0U);
     if (kept[0] == 'V' || kept[0] == 'B')
         level_show(kept[0] == 'B' ? BIRD_LEVEL_BRIGHTNESS : BIRD_LEVEL_VOLUME,
                    percent > 100U ? 100U : percent);

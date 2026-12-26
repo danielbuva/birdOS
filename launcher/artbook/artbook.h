@@ -773,7 +773,7 @@ static void abn_choices(void) {
     char words[96];
     abn_centre(abn_logo, 360, 64, abn_item_name(choices.item, words, sizeof(words)),
                abn_colors[AC_LOGO], 660);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         const char *value = row ? choices_power_text() : choices_core_text();
         int y = 170 + (int)row * 90, fixed = !row && !choices.emulators;
         char line[128];

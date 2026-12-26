@@ -4,25 +4,44 @@
  *   BASICS 1  Bunting: a grid of rounded covers
  *   BASICS 2  Wagtail: one row of large tiles under the day and time
  *   BASICS 3  Sparrow: a wall of small console drawings beside box art
- * Any Home works: games, consoles or the nine roots (docs/MENU.md, Home style).
- * The console drawings are our own plain shapes, no maker's mark. */
-#define INK_PAPER 0x11131aU
-#define INK_TEXT 0xf4f5f8U
-#define INK_SOFT 0x9aa1b2U
-#define INK_BACK 0x1d2130U
-#define INK_HUE 0x4f8cffU
+ * Home is the games on Bunting and the consoles on the other two until the
+ * person says otherwise; any of those and the nine
+ * roots work too (docs/MENU.md, Home style).
+ * Select changes between the layout's own view and a list, on every page that
+ * has the tiles. The console drawings are our own (kit/sprites.h), no maker's
+ * mark. */
+/* The three layouts' colour themes. Every colour of our own goes through BT,
+ * which trades its channels when the program is built, so a theme costs nothing
+ * while the menu runs: -DBS_THEME=1 as drawn (the one built unless another is
+ * named), 2 rose (red takes blue's place), 3 green (green takes it). Greys stay
+ * grey; covers and console art keep their own colours. */
+#ifndef BS_THEME
+#define BS_THEME 1
+#endif
+#define BT_R(c) ((c) >> 16 & 255U)
+#define BT_G(c) ((c) >> 8 & 255U)
+#define BT_B(c) ((c) & 255U)
+#if BS_THEME == 2
+#define BT(c) (BT_B(c) << 16 | BT_R(c) << 8 | BT_G(c))
+#elif BS_THEME == 3
+#define BT(c) (BT_G(c) << 16 | BT_B(c) << 8 | BT_R(c))
+#else
+#define BT(c) (c)
+#endif
+#define INK_PAPER BT(0x11131aU)
+#define INK_TEXT BT(0xf4f5f8U)
+#define INK_SOFT BT(0x9aa1b2U)
+#define INK_BACK BT(0x1d2130U)
+#define INK_HUE BT(0x4f8cffU)
 #define LK_MS 110U
 #define LK_RADIUS 12
 #define LK_IDLE
 #define LK_OWN_MOVES
+#define LK_OWN_PRESS
+#define THUMBS_WHOLE /* a box keeps its title */
 #include "../flock/kit.h"
 
-#define BS_SLOTS 24U
-#define BS_PIX 152
-static struct { u32 item, stamp; u8 there; u32 pixel[BS_PIX * BS_PIX]; } bs_slot[BS_SLOTS];
-static u32 bs_stamp, bs_large[PICTURE_MAX_WIDTH * PICTURE_MAX_HEIGHT];
-/* What the last frame wanted a picture for and did not have. */
-static u32 bs_want = ITEM_NONE;
+#include "../flock/thumbs.h"
 
 static int bs_is_root(u32 item) {
     u32 node = item & ITEM_INDEX;
@@ -38,8 +57,10 @@ static u32 bs_front(void) {
     return front ? front : count;
 }
 
+static u32 bs_listed; /* Select: the pages with tiles shown as a list */
+
 /* Settings and words read as rows; things to pick from are tiles. */
-static int bs_as_list(void) {
+static int bs_words(void) {
     if (view == VIEW_MENU) return menu_page != 0U;
     if (view == VIEW_GAMES || view == VIEW_SYSTEMS || view == VIEW_FAVORITES ||
         view == VIEW_RECENT)
@@ -47,157 +68,66 @@ static int bs_as_list(void) {
     return 1;
 }
 
-static u32 bs_hue(const char *name) {
-    static const u32 hues[] = {0x3b6fd4U, 0xc0455cU, 0x2f9c74U, 0x8a55c9U,
-                               0xd07a2cU, 0x2a93a8U, 0x5a62b8U, 0xa8506fU};
-    u32 hash = 2166136261U;
-    for (; *name; name++) hash = (hash ^ (u8)*name) * 16777619U;
-    return hues[hash % 8U];
+#include "../flock/consoles.h"
+#include "../kit/polish.h"
+#include "../kit/sprites.h"
+
+static int bs_as_list(void) { return bs_words() || bs_listed; }
+
+#if BASICS == 2
+/* What a console tile says, in our own letters. */
+static void bs_short(const char *name, char *out) {
+    static const char *const known[][2] = {
+        {"NES FAMICOM", "NES"}, {"GAME BOY", "GB"}, {"GAME BOY COLOR", "GBC"},
+        {"GAME BOY ADVANCE", "GBA"}, {"MEGA DRIVE", "MD"}, {"PLAYSTATION", "PS1"},
+        {"NINTENDO 64", "N64"}, {"NINTENDO DS", "DS"}, {"DREAMCAST", "DC"}, {"SNES", "SNES"}};
+    u32 n = 0U;
+    for (u32 i = 0U; i < sizeof(known) / sizeof(known[0]); i++)
+        if (bs_named(name, known[i][0])) {
+            for (; known[i][1][n]; n++) out[n] = known[i][1][n];
+            out[n] = 0;
+            return;
+        }
+    for (; name[n] && name[n] != ' ' && n < 6U; n++) out[n] = name[n];
+    out[n] = 0;
 }
 
-/* ---- our own console drawings, `s` wide, middle at (cx,cy) ---- */
-
-static void bs_box(int cx, int cy, int w, int h, int r, u32 tone) {
-    ink_box(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, r, tone);
+/* The short name twice as large: the letters drawn aside, then scaled. */
+static void bs_large_text(int cx, int cy, const char *text, u32 tone) {
+    static u32 aside[96 * 36];
+    static u8 mask[96 * 36];
+    u32 *to = ink_to;
+    int w = ink_w, h = ink_h, top = ink_top, end = ink_end;
+    ink_to = aside, ink_w = 96, ink_h = 36, ink_top = 0, ink_end = 36;
+    ink_fill(0, 0, 96, 36, BT(0x000000U), 256U);
+    (void)fk_text_c(&ink_big, 48, 18, text, BT(0xffffffU), 94);
+    ink_to = to, ink_w = w, ink_h = h, ink_top = top, ink_end = end;
+    for (int i = 0; i < 96 * 36; i++) mask[i] = (u8)(aside[i] & 255U);
+    ink_mask(cx - 96, cy - 36, mask, 96, 36, 192, 72, tone, 256U);
 }
 
-static void bs_cross(int x, int y, int a, u32 tone) {
-    ink_fill(x - a, y - a / 3, x + a, y + a / 3 + 1, tone, 256U);
-    ink_fill(x - a / 3, y - a, x + a / 3 + 1, y + a, tone, 256U);
-}
-
-static void bs_dots(int x, int y, int a) {
-    ink_disc((float)(x - a), (float)y, (float)a * .45f, 0xe05a5aU);
-    ink_disc((float)(x + a), (float)y, (float)a * .45f, 0x58b368U);
-    ink_disc((float)x, (float)(y - a), (float)a * .45f, 0x4f8cffU);
-    ink_disc((float)x, (float)(y + a), (float)a * .45f, 0xe5b93cU);
-}
-
-static int bs_named(const char *name, const char *is) {
-    while (*is && *name == *is) name++, is++;
-    return !*is && !*name;
-}
-
-static void bs_console(const char *name, int cx, int cy, int s) {
-    const u32 body = 0xe9eaf0U, dark = 0x343a4cU, glass = 0x86c6b0U;
-    int u = s / 16 ? s / 16 : 1;
-    if (bs_named(name, "GAME BOY") || bs_named(name, "GAME BOY COLOR") ||
-        bs_named(name, "SUPER GAME BOY")) { /* upright handheld */
-        u32 shell = bs_named(name, "GAME BOY COLOR") ? 0x8a55c9U : body;
-        bs_box(cx, cy, 10 * u, 16 * u, 2 * u, shell);
-        bs_box(cx, cy - 4 * u, 8 * u, 6 * u, u, dark);
-        bs_box(cx, cy - 4 * u, 6 * u, 4 * u, 0, glass);
-        bs_cross(cx - 2 * u, cy + 3 * u, 3 * u / 2, dark);
-        ink_disc((float)(cx + 3 * u), (float)(cy + 2 * u), (float)u, 0xc0455cU);
-        ink_disc((float)(cx + u), (float)(cy + 4 * u), (float)u, 0xc0455cU);
-    } else if (bs_named(name, "NINTENDO DS")) { /* two screens */
-        u32 shell = body;
-        bs_box(cx, cy - 4 * u, 14 * u, 7 * u, u, shell);
-        bs_box(cx, cy - 4 * u, 8 * u, 5 * u, 0, dark);
-        bs_box(cx, cy + 4 * u, 14 * u, 7 * u, u, shell);
-        bs_box(cx, cy + 4 * u, 6 * u, 5 * u, 0, dark);
-        bs_cross(cx - 5 * u, cy + 4 * u, u, dark);
-        bs_dots(cx + 5 * u, cy + 4 * u, u);
-    } else if (bs_named(name, "GAME BOY ADVANCE") || bs_named(name, "PSP") ||
-               bs_named(name, "GAME GEAR") || bs_named(name, "ATARI LYNX") ||
-               bs_named(name, "NEO GEO POCKET") || bs_named(name, "WONDERSWAN")) {
-        u32 shell = bs_named(name, "GAME BOY ADVANCE") ? 0x6a5acdU : dark; /* wide handheld */
-        bs_box(cx, cy, 16 * u, 9 * u, 3 * u, shell);
-        bs_box(cx, cy, 8 * u, 7 * u, u, 0x171a22U);
-        bs_box(cx, cy, 6 * u, 5 * u, 0, glass);
-        bs_cross(cx - 6 * u, cy, 3 * u / 2, body);
-        bs_dots(cx + 6 * u, cy, u);
-    } else if (bs_named(name, "PLAYSTATION")) { /* pad with grips */
-        bs_box(cx - 5 * u, cy + 2 * u, 5 * u, 10 * u, 5 * u / 2, 0xb9bcc6U);
-        bs_box(cx + 5 * u, cy + 2 * u, 5 * u, 10 * u, 5 * u / 2, 0xb9bcc6U);
-        bs_box(cx, cy - u, 14 * u, 7 * u, 3 * u, 0xb9bcc6U);
-        bs_cross(cx - 4 * u, cy - u, 3 * u / 2, dark);
-        bs_dots(cx + 4 * u, cy - u, u);
-    } else if (bs_named(name, "DREAMCAST")) {
-        bs_box(cx, cy, 14 * u, 13 * u, 6 * u, body);
-        bs_box(cx, cy - 2 * u, 6 * u, 5 * u, u, dark);
-        bs_box(cx, cy - 2 * u, 4 * u, 3 * u, 0, glass);
-        bs_cross(cx - 4 * u, cy + 3 * u, u, dark);
-        bs_dots(cx + 4 * u, cy + 3 * u, u);
-    } else if (bs_named(name, "NINTENDO 64")) {
-        bs_box(cx - 5 * u, cy + 2 * u, 4 * u, 9 * u, 2 * u, 0x8d91a0U);
-        bs_box(cx, cy + 3 * u, 4 * u, 11 * u, 2 * u, 0x8d91a0U);
-        bs_box(cx + 5 * u, cy + 2 * u, 4 * u, 9 * u, 2 * u, 0x8d91a0U);
-        bs_box(cx, cy - u, 15 * u, 6 * u, 3 * u, 0x8d91a0U);
-        bs_cross(cx - 5 * u, cy - u, u, dark);
-        ink_disc((float)cx, (float)(cy + u), (float)u, dark);
-        bs_dots(cx + 5 * u, cy - u, u);
-    } else if (bs_named(name, "MEGA DRIVE") || bs_named(name, "MASTER SYSTEM") ||
-               bs_named(name, "SEGA CD") || bs_named(name, "SEGA 32X")) {
-        bs_box(cx, cy, 16 * u, 9 * u, 4 * u, 0x262a36U);
-        bs_cross(cx - 4 * u, cy, 2 * u, body);
-        for (int i = 0; i < 3; i++)
-            ink_disc((float)(cx + (2 + 2 * i) * u), (float)(cy + (1 - i) * u), (float)u, 0xc0455cU);
-    } else if (bs_named(name, "SNES")) {
-        bs_box(cx, cy, 16 * u, 8 * u, 4 * u, body);
-        bs_cross(cx - 4 * u, cy, 2 * u, dark);
-        bs_dots(cx + 4 * u, cy, 3 * u / 2);
-    } else { /* a plain square pad: the older boxes */
-        bs_box(cx, cy, 16 * u, 8 * u, u, 0xc9c4b8U);
-        bs_box(cx, cy, 14 * u, 6 * u, 0, dark);
-        bs_cross(cx - 4 * u, cy, 2 * u, body);
-        ink_disc((float)(cx + 2 * u), (float)(cy + u), (float)u, 0xc0455cU);
-        ink_disc((float)(cx + 5 * u), (float)(cy + u), (float)u, 0xc0455cU);
+static void bs_system_tile(u32 system, int x, int y, int size, int r) {
+    const char *name = catalog_system_name(system);
+    u32 hue = bs_hue(name);
+    char code[8];
+    bs_tint = ink_mix(hue, BT(0x07080cU), 60U), bs_share = 176U;
+    if (!catalog_system_entry_count(system) ||
+        !bs_art(catalog_system_first(system), x, y, size, r))
+        pl_box(x, y, x + size, y + size, r, ink_mix(hue, BT(0xffffffU), 60U),
+               ink_mix(hue, BT(0x07080cU), 90U), 256U);
+    bs_share = 0U;
+    /* Light lies on the upper part, and a thin edge catches it. */
+    pl_box(x + 4, y + 3, x + size - 4, y + size * 2 / 5, r, BT(0xffffffU), BT(0xffffffU), 30U);
+    pl_ring(x, y, x + size, y + size, r, 1, BT(0xffffffU), 80U);
+    bs_short(name, code);
+    for (int k = 0; k < 8; k++) { /* a dark edge all round the letters */
+        static const signed char way[8][2] = {{-3, 0}, {3, 0}, {0, -3}, {0, 3},
+                                              {-2, -2}, {2, -2}, {-2, 2}, {3, 4}};
+        bs_large_text(x + size / 2 + way[k][0], y + size / 2 + way[k][1], code, BT(0x10131cU));
     }
+    bs_large_text(x + size / 2, y + size / 2, code, BT(0xffffffU));
 }
-
-/* ---- pictures, read when no press waits ---- */
-
-static int bs_find(u32 item) {
-    for (u32 i = 0U; i < BS_SLOTS; i++)
-        if (bs_slot[i].item == item + 1U) return (int)i;
-    return -1;
-}
-
-static int lk_idle_wanted(void) {
-    return bs_want != ITEM_NONE && pictures_installed && !saver && !menu_dim_level;
-}
-
-static void lk_idle(void) {
-    u32 item = bs_want, old = 0U, w = 0U, h = 0U;
-    bs_want = ITEM_NONE;
-    for (u32 i = 1U; i < BS_SLOTS; i++)
-        if (bs_slot[i].stamp < bs_slot[old].stamp) old = i;
-    bs_slot[old].item = item + 1U;
-    bs_slot[old].stamp = ++bs_stamp;
-    bs_slot[old].there = 0U;
-    if (!look_read_picture(item, 0, picture_blocks, &w, &h) || w < 4U || h < 4U) return;
-    art_draw(bs_large, w, picture_blocks, w, h);
-    u32 side = w < h ? w : h;
-    for (u32 y = 0U; y < BS_PIX; y++)
-        for (u32 x = 0U; x < BS_PIX; x++)
-            bs_slot[old].pixel[y * BS_PIX + x] =
-                bs_large[((h - side) / 2U + y * side / BS_PIX) * w + (w - side) / 2U +
-                         x * side / BS_PIX];
-    bs_slot[old].there = 1U;
-}
-
-/* A square picture with round corners. 0: none yet, or none at all. */
-static int bs_art(u32 item, int x0, int y0, int size, int r) {
-    if (item >= ITEM_MEDIA) return 0;
-    int at = bs_find(item);
-    if (at < 0) {
-        if (bs_want == ITEM_NONE) bs_want = item;
-        return 0;
-    }
-    bs_slot[at].stamp = ++bs_stamp;
-    if (!bs_slot[at].there) return 0;
-    for (int y = 0; y < size; y++) {
-        int d = y < r ? r - y : size - 1 - y < r ? y - (size - 1 - r) : 0, in = 0;
-        while (d && (r - in) * (r - in) + d * d > r * r + r) in++;
-        if (y0 + y < ink_top || y0 + y >= ink_end) continue;
-        const u32 *from = bs_slot[at].pixel + y * BS_PIX / size * BS_PIX;
-        for (int x = in; x < size - in; x++)
-            if (x0 + x >= 0 && x0 + x < ink_w)
-                ink_to[(y0 + y) * ink_w + x0 + x] = from[x * BS_PIX / size];
-    }
-    return 1;
-}
+#endif
 
 /* One row of the menu as a square: its picture, its console or its sign.
  * bare: no box behind a console (the wall). */
@@ -206,27 +136,47 @@ static void bs_tile(u32 row, int x, int y, int size, int bare) {
     char words[96];
     const char *title = ink_item_title(item, words, sizeof(words));
     int r = size / 7, cx = x + size / 2, cy = y + size / 2;
+    if (!bare) pl_shadow(x, y, x + size, y + size, r, size / 24 + 2, size / 12 + 3, 130U);
     if (tile_is_empty(row)) { /* the card has yet to say what stands here */
-        ink_box(x, y, x + size, y + size, r, 0x2a3042U);
+        pl_box(x, y, x + size, y + size, r, BT(0x333a50U), BT(0x232838U), 256U);
     } else if (item < ITEM_MEDIA) {
-        if (bs_art(item, x, y, size, r)) return;
-        ink_box(x, y, x + size, y + size, r, bs_hue(title));
-        /* A made cover: the console it is for, and the name under it. */
-        bs_console(catalog_system_name(catalog_entry_system(item)), cx, y + size * 2 / 5, size / 2);
-        (void)fk_text_c(&ink_small, cx, y + size - 18, title, INK_TEXT, size - 12);
+        if (!bs_art(item, x, y, size, r)) {
+            /* A made cover: the console it is for, and the name under it. */
+            u32 hue = bs_hue(catalog_system_name(catalog_entry_system(item)));
+            pl_box(x, y, x + size, y + size, r, ink_mix(hue, BT(0xffffffU), 50U),
+                   ink_mix(hue, BT(0x07080cU), 120U), 256U);
+            sp_draw(catalog_system_name(catalog_entry_system(item)), cx, y + size * 2 / 5,
+                    size >= 96 ? 2 : 1);
+            pl_text(&ink_small, cx, y + size - 18, title, INK_TEXT, size - 12);
+        }
+        pl_ring(x, y, x + size, y + size, r, 1, BT(0xffffffU), 60U);
     } else if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
+#if BASICS == 2
+        (void)bare;
+        bs_system_tile(item & ITEM_INDEX, x, y, size, r);
+        return;
+#endif
         const char *code = catalog_system_name(item & ITEM_INDEX);
-        if (!bare) ink_box(x, y, x + size, y + size, r, bs_hue(code));
-        bs_console(code, cx, cy, size * (bare ? 7 : 6) / 8);
+        if (!bare) {
+            u32 hue = bs_hue(code);
+            pl_box(x, y, x + size, y + size, r, ink_mix(hue, BT(0xffffffU), 50U),
+                   ink_mix(hue, BT(0x07080cU), 90U), 256U);
+            pl_ring(x, y, x + size, y + size, r, 1, BT(0xffffffU), 60U);
+        }
+        sp_draw(code, cx, cy, size >= 190 ? 4 : size >= 130 ? 3 : 2);
     } else {
-        if (!bare) ink_box(x, y, x + size, y + size, r, 0x2a3042U);
-        ink_icon(cx, cy, ink_item_icon(item), size * 5 / 9, INK_TEXT);
+        if (!bare) pl_box(x, y, x + size, y + size, r, BT(0x394058U), BT(0x242a3cU), 256U);
+        ink_icon(cx + 2, cy + 3, ink_item_icon(item), size * 4 / 9, BT(0x07080cU));
+        ink_icon(cx, cy, ink_item_icon(item), size * 4 / 9, INK_TEXT);
     }
 }
 
 static void bs_name(u32 row, char *out, u32 size) {
     char words[96];
-    const char *title = ink_item_title(item_on_row(row), words, sizeof(words));
+    u32 item = item_on_row(row);
+    const char *title = item >= ITEM_SYSTEM && item < ITEM_CATEGORY
+                            ? pl_console(item & ITEM_INDEX, words, sizeof(words))
+                            : ink_item_title(item, words, sizeof(words));
     u32 n = 0U;
     while (title[n] && n + 1U < size) out[n] = title[n], n++;
     out[n] = 0;
@@ -234,29 +184,58 @@ static void bs_name(u32 row, char *out, u32 size) {
 
 static void bs_back(void) {
 #if BASICS == 1
-    fk_gradient(0, 0, FW, FH, 0x0d0f16U, 0x1a2236U);
+    fk_gradient(0, 0, FW, FH, BT(0x0d0f16U), BT(0x1a2236U));
 #elif BASICS == 2
-    fk_gradient(0, 0, FW, FH, 0x6d74a8U, 0x2a2f52U);
-    for (int k = 0; k < 3; k++) /* slow hills behind the row */
+    fk_gradient(0, 0, FW, FH, BT(0x6d74a8U), BT(0x2a2f52U));
+    /* Folds of cloth: each throws a shadow on the one behind, catches light
+     * along its crest and falls away into shade. */
+    static const struct { int y, a, b, p, q; } fold[4] = {
+        {176, 40, 14, 62, 9000},   {252, 34, 20, 47, 31000},
+        {322, 26, 18, 83, 52000},  {388, 22, 10, 58, 12000}};
+    for (int k = 0; k < 4; k++)
         for (int x = 0; x < FW; x++) {
-            int top = 250 + k * 46 + (fk_sin(x * 70 + k * 19000) * 30 >> 15);
-            ink_fill(x, top, x + 1, FH, 0xffffffU, 14U);
+            int top = fold[k].y + (fk_sin(x * fold[k].p + fold[k].q) * fold[k].a >> 15) +
+                      (fk_sin(x * fold[k].p * 5 / 2 + fold[k].q * 3) * fold[k].b >> 15);
+            for (int i = 1; i <= 8; i++)
+                ink_fill(x, top - i * 3, x + 1, top - i * 3 + 3, BT(0x0e1038U), (u32)(54 - i * 6));
+            ink_fill(x, top, x + 1, top + 2, BT(0xdfe4ffU), 120U);
+            for (int i = 0; i < 16; i++)
+                ink_fill(x, top + 2 + i * 4, x + 1, top + 6 + i * 4, BT(0xc4caffU),
+                         (u32)((16 - i) * (16 - i)) * 60U / 256U);
+            ink_fill(x, top + 66, x + 1, top + 100, BT(0x1a1e4cU), 34U);
         }
 #else
-    fk_gradient(0, 0, FW, FH, 0x1b6e93U, 0x0c3550U);
-    for (int k = 1; k < 4; k++) fk_ring(470, 200, 90 + k * 62, 3, 0x2f82a5U,
-                                        ink_to[200 * FW + 470]);
+    fk_gradient(0, 0, FW, FH, BT(0x2389acU), BT(0x0a2740U));
+    for (int k = 1; k < 5; k++) fk_ring(470, 190, 60 + k * 66, 3, BT(0x3a9ec0U),
+                                        ink_to[190 * FW + 470]);
+    /* A floor running off into the distance, and lines of light over it. */
+    for (int k = 0, y = 300; y < FH; k++, y += 6 + k * 5) ink_fill(0, y, FW, y + 1, BT(0x8fe3ffU), 46U);
+    for (int k = -8; k <= 8; k++)
+        for (int y = 300; y < FH; y++) {
+            int x = 430 + k * (y - 240) * 2 / 3;
+            ink_fill(x, y, x + 1, y + 1, BT(0x8fe3ffU), 40U);
+        }
+    ink_fill(150, 118, FW, 120, BT(0xbff0ffU), 34U), ink_fill(150, 236, FW, 238, BT(0xbff0ffU), 34U);
 #endif
 }
 
+/* The roots, kept clear of the pill at lower left. */
 static void bs_dock(const struct fk *s, u32 front, int middle, int y) {
     u32 n = s->count - front;
     if (!n) return;
-    int step = 62, x = middle - (int)n * step / 2;
-    ink_box(x - 10, y - 24, x + (int)n * step + 10, y + 24, 16, 0x0b0d13U);
+    int step = 56, x = middle - (int)n * step / 2;
+#if BASICS != 2 /* Wagtail's signs stand bare on the hills */
+    pl_shadow(x - 10, y - 23, x + (int)n * step + 10, y + 23, 17, 4, 10, 130U);
+    pl_box(x - 10, y - 23, x + (int)n * step + 10, y + 23, 17, BT(0x161a26U), BT(0x090b10U), 236U);
+    pl_ring(x - 10, y - 23, x + (int)n * step + 10, y + 23, 17, 1, BT(0xffffffU), 40U);
+#endif
     for (u32 i = 0U; i < n; i++) {
         int cx = x + (int)i * step + step / 2;
-        if (front + i == s->sel) ink_box(cx - 25, y - 20, cx + 25, y + 20, 11, INK_HUE);
+        if (front + i == s->sel)
+            pl_box(cx - 23, y - 19, cx + 23, y + 19, 12, ink_mix(INK_HUE, BT(0xffffffU), 50U), INK_HUE, 256U);
+#if BASICS == 2
+        ink_icon(cx + 1, y + 2, ink_item_icon(item_on_row(front + i)), 28, BT(0x20244aU));
+#endif
         ink_icon(cx, y, ink_item_icon(item_on_row(front + i)), 28, INK_TEXT);
     }
 }
@@ -287,32 +266,49 @@ static void bs_list(const struct fk *s) {
 static void bs_main(const struct fk *s, u32 front) {
     char name[96];
     int dock = front < s->count;
-    int size = dock ? 100 : 112, gap = 36, x0 = (FW - 4 * size - 3 * gap) / 2;
+    int size = dock ? 108 : 122, gap = 40, x0 = (FW - 4 * size - 3 * gap) / 2;
     u32 at = s->sel < front ? s->sel : 0U, first = at / BS_PAGE * BS_PAGE;
     bs_name(s->sel, name, sizeof(name));
-    (void)ink_status(FW - 20, 22, INK_TEXT);
-    (void)ink_text(&ink_mid, 24, 22, name, INK_TEXT, 440);
+    (void)ink_status(FW - 16, 18, INK_TEXT);
+    (void)ink_text(&ink_small, 16, 18, name, INK_TEXT, 440);
     for (u32 i = first; i < front && i < first + BS_PAGE; i++) {
         int x = x0 + (int)((i - first) % 4U) * (size + gap);
-        int y = 48 + (int)((i - first) / 4U) * (size + 12);
-        if (i == s->sel)
-            ink_box(x - 6, y - 6, x + size + 6, y + size + 6, size / 7 + 6, 0x6fa8ffU);
+        int y = 32 + (int)((i - first) / 4U) * (size + 9);
+        if (i == s->sel) { /* a glow round the chosen one */
+            u32 back = ink_to[(y + size / 2) * FW + x - 16];
+            for (int k = 4; k > 0; k--)
+                ink_box(x - 3 * k, y - 3 * k, x + size + 3 * k, y + size + 3 * k, size / 7 + 3 * k,
+                        k == 1 ? BT(0xbfe0ffU) : ink_mix(back, BT(0x4f9dffU), (u32)(5 - k) * 56U));
+        }
         bs_tile(i, x, y, size, 0);
     }
-    bs_dock(s, front, FW / 2, 412);
+    bs_dock(s, front, 392, 414);
 }
 #elif BASICS == 2
 #define BS_COLUMNS 1U
-static void bs_main(const struct fk *s, u32 front) {
+/* The day and time across the top. */
+static void bs_day(void) {
     static const char days[][10] = {"THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY",
                                     "MONDAY", "TUESDAY", "WEDNESDAY"};
     static const char months[][4] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
                                      "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
-    char line[48], name[96];
+    char line[48];
     struct ink_date now = ink_now();
     u32 n = 0U, hour = now.hour;
-    (void)fk_text_c(&ink_big, FW / 2, 38,
-                    days[ink_days((long)now.year, (long)now.month, (long)now.day) % 7], INK_TEXT, 500);
+    const char *day = days[ink_days((long)now.year, (long)now.month, (long)now.day) % 7];
+    int wide = -10;
+    for (const char *c = day; *c; c++) {
+        char one[2] = {*c, 0};
+        wide += ink_width(&ink_big, one) + 10;
+    }
+    int pen = FW / 2 - wide / 2;
+    ink_fill(pen - 22, 22, pen - 19, 54, INK_TEXT, 190U);
+    ink_fill(pen + wide + 19, 22, pen + wide + 22, 54, INK_TEXT, 190U);
+    for (const char *c = day; *c; c++) {
+        char one[2] = {*c, 0};
+        (void)ink_text(&ink_big, pen, 38, one, INK_TEXT, 60);
+        pen += ink_width(&ink_big, one) + 10;
+    }
     n = append_number(line, n, now.day);
     line[n++] = ' ';
     for (u32 i = 0U; i < 3U; i++) line[n++] = months[now.month - 1U][i];
@@ -324,61 +320,175 @@ static void bs_main(const struct fk *s, u32 front) {
     n = append_number(line, n, now.minute);
     line[n] = 0;
     (void)fk_text_c(&ink_small, FW / 2, 70, line, INK_TEXT, 300);
+}
+
+static void bs_main(const struct fk *s, u32 front) {
+    char name[96];
+    bs_day();
     (void)ink_status(FW - 16, 20, INK_TEXT);
     int at = s->sel < front ? (int)s->sel : 0, step = 168, size = 150;
     int slide = s->sel < front ? s->off * step / 256 : 0;
     for (int k = -3; k <= 3; k++) {
-        int i = at + k;
-        if (i < 0 || i >= (int)front) continue;
+        int i = at + k, n = (int)front;
+        if (n >= 5) i = (i % n + n) % n; /* the row goes round */
+        else if (i < 0 || i >= n) continue;
         int x = FW / 2 - size / 2 + k * step + slide, y = 156;
         if (!k && s->sel < front)
-            ink_box(x - 6, y - 6, x + size + 6, y + size + 6, size / 7 + 6, 0x8fd8ffU);
+            ink_box(x - 6, y - 6, x + size + 6, y + size + 6, size / 7 + 6, BT(0x8fd8ffU));
         bs_tile((u32)i, x, y, size, 0);
     }
     {
         bs_name(s->sel, name, sizeof(name));
-        int wide = ink_width(&ink_mid, name);
-        if (wide > 420) wide = 420;
-        ink_box((FW - wide) / 2 - 16, 102, (FW + wide) / 2 + 16, 140, 10, 0x1d4a73U);
-        (void)fk_text_c(&ink_mid, FW / 2, 121, name, INK_TEXT, 424);
+        int tag = ink_width(&ink_mid, name);
+        if (tag > 420) tag = 420;
+        pl_shadow((FW - tag) / 2 - 16, 108, (FW + tag) / 2 + 16, 144, 9, 4, 8, 120U);
+        pl_box((FW - tag) / 2 - 16, 108, (FW + tag) / 2 + 16, 144, 9, BT(0x2a6394U), BT(0x1b466eU), 256U);
+        (void)fk_text_c(&ink_mid, FW / 2, 126, name, INK_TEXT, 424);
     }
-    bs_dock(s, front, FW / 2, 390);
+    bs_dock(s, front, 392, 402);
 }
 #else
-#define BS_COLUMNS 4U
-#define BS_PAGE 12U
+#define BS_COLUMNS 3U
+#define BS_PAGE 9U
 static void bs_main(const struct fk *s, u32 front) {
     char name[96];
     u32 at = s->sel < front ? s->sel : 0U, first = at / BS_PAGE * BS_PAGE;
-    /* Box art of the last three games played. */
-    u32 shown = 0U;
-    for (u32 i = 0U; i < recent_shown() && shown < 3U; i++) {
-        u32 item = recent_items[i];
-        if (item >= ITEM_MEDIA) continue;
-        int y = 14 + (int)shown++ * 140;
-        if (!bs_art(item, 16, y, 128, 8)) ink_box(16, y, 144, y + 128, 8, 0x1a5576U);
-    }
+    int gone = s->off < 0 ? -s->off : s->off;
     bs_name(s->sel, name, sizeof(name));
     (void)ink_status(FW - 16, 22, INK_TEXT);
-    (void)ink_text(&ink_mid, 176, 22, name, INK_TEXT, 330);
+    pl_text(&ink_mid, FW / 2, 22, name, INK_TEXT, 380);
     for (u32 i = first; i < front && i < first + BS_PAGE; i++) {
-        int x = 176 + (int)((i - first) % 4U) * 132, y = 46 + (int)((i - first) / 4U) * 108;
-        if (i == s->sel) ink_box(x + 8, y, x + 124, y + 104, 20, 0x54b6dcU);
-        bs_tile(i, x + 18, y + 4, 96, 1);
+        int x = 18 + (int)((i - first) % 3U) * 232, y = 42 + (int)((i - first) / 3U) * 116;
+        u32 item = item_on_row(i);
+        int lit = i == s->sel, lift = lit ? 5 - gone * 5 / 256 : 0;
+        if (lit) {
+            pl_box(x + 14, y + 1, x + 206, y + 115, 24, BT(0xbff0ffU), BT(0x6fc8f0U), 70U);
+            pl_ring(x + 14, y + 1, x + 206, y + 115, 24, 3, BT(0xbff0ffU), 256U);
+        }
+        /* It stands on the floor: a soft shadow, the chosen one lifted off it. */
+        pl_shadow(x + 72, y + 98, x + 148, y + 104, 3, 0, 10 + lift, 120U);
+        if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY)
+            sp_draw(catalog_system_name(item & ITEM_INDEX), x + 110, y + 58 - lift, 3);
+        else bs_tile(i, x + 62, y + 10 - lift, 96, 0);
     }
-    bs_dock(s, front, 430, 408);
+    bs_dock(s, front, 392, 416);
 }
 #endif
 
+/* The list every page can be seen as, each layout in its own manner:
+ *   Bunting  rounded blue bars, the cover large in the same glow as its grid
+ *   Wagtail  the day still on top, centred name tags beside a ringed tile
+ *   Sparrow  square pixel frames, the thing standing on the floor */
+static void bs_views(const struct fk *s) {
+    struct fk_row row;
+    char words[96];
+#if BASICS == 2
+    u32 shown = 6U;
+    int left = 318, right_end = 700, top = 120, pitch = 43;
+#elif BASICS == 3
+    u32 shown = 8U;
+    int left = 24, right_end = 396, top = 74, pitch = 39;
+#else
+    u32 shown = 8U;
+    int left = 18, right_end = 420, top = 74, pitch = 40;
+#endif
+    u32 half = shown / 2U, first = s->sel > half ? s->sel - half : 0U;
+    if (s->count > shown && first > s->count - shown) first = s->count - shown;
+    if (s->count <= shown) first = 0U;
+#if BASICS == 2
+    bs_day();
+#else
+    const char *head = s->home ? "" : ink_place(s->root, words, sizeof(words));
+    if (head[0]) pl_text(&ink_mid, 30 + ink_width(&ink_mid, head) / 2, 28, head, INK_TEXT, 380);
+#endif
+    (void)ink_status(FW - 16, 22, INK_TEXT);
+    for (u32 i = 0U; i < shown && first + i < s->count; i++) {
+        int y = top + (int)i * pitch, lit = first + i == s->sel;
+        if (!fk_row(first + i, &row)) continue;
+        u32 item = item_on_row(first + i), tone = row.muted ? INK_SOFT : INK_TEXT;
+        const char *name = item >= ITEM_SYSTEM && item < ITEM_CATEGORY
+                               ? pl_console(item & ITEM_INDEX, words, sizeof(words))
+                               : row.name;
+#if BASICS == 2
+        int wide = ink_width(&ink_mid, name) + 44;
+        if (wide > right_end - left) wide = right_end - left;
+        int x0 = (left + right_end - wide) / 2, x1 = x0 + wide;
+        if (lit) {
+            pl_shadow(x0, y - 19, x1, y + 19, 9, 4, 9, 130U);
+            pl_box(x0, y - 19, x1, y + 19, 9, BT(0x2a6394U), BT(0x1b466eU), 256U);
+            pl_ring(x0 - 4, y - 23, x1 + 4, y + 23, 13, 3, BT(0x8fd8ffU), 256U);
+        }
+        (void)fk_text_c(&ink_mid, (x0 + x1) / 2, y, name, tone, x1 - x0 - 20);
+#else
+        if (lit) {
+#if BASICS == 3
+            ink_fill(left, y - 17, right_end, y + 18, BT(0xbff0ffU), 56U);
+            for (int k = 0; k < 2; k++) {
+                ink_fill(left, y - 17 + k * 33, right_end, y - 15 + k * 33, BT(0xbff0ffU), 256U);
+                ink_fill(left + k * (right_end - left - 2), y - 17, left + 2 + k * (right_end - left - 2),
+                         y + 18, BT(0xbff0ffU), 256U);
+            }
+            for (int k = 0; k < 7; k++) /* a pixel pointer */
+                ink_fill(left + 8 + k, y - 6 + k, left + 9 + k, y + 7 - k, BT(0xffffffU), 256U);
+#else
+            pl_shadow(left, y - 18, right_end, y + 18, 13, 4, 10, 120U);
+            pl_box(left, y - 18, right_end, y + 18, 13, ink_mix(INK_HUE, BT(0xffffffU), 30U),
+                   ink_mix(INK_HUE, BT(0x07080cU), 60U), 256U);
+#endif
+        }
+        int x = left + (BASICS == 3 ? 24 : 14), right = right_end - 14;
+        if (row.value[0]) right = fk_text_r(&ink_small, right, y, row.value, INK_TEXT, 160) - 12;
+        (void)ink_text(&ink_mid, x, y, name, tone, right - x);
+#endif
+    }
+    if (!s->count) return;
+#if BASICS == 2
+    pl_ring(50, 130, 290, 370, 40, 4, BT(0x8fd8ffU), 256U);
+    bs_tile(s->sel, 58, 138, 224, 0);
+#elif BASICS == 3
+    u32 item = item_on_row(s->sel);
+    pl_shadow(492, 290, 644, 302, 6, 0, 16, 140U);
+    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY)
+        sp_draw(catalog_system_name(item & ITEM_INDEX), 568, 214, 6);
+    else bs_tile(s->sel, 458, 96, 220, 0);
+#else
+    u32 back = ink_to[196 * FW + 436];
+    for (int k = 4; k > 0; k--)
+        ink_box(456 - 3 * k, 76 - 3 * k, 696 + 3 * k, 316 + 3 * k, 34 + 3 * k,
+                k == 1 ? BT(0xbfe0ffU) : ink_mix(back, BT(0x4f9dffU), (u32)(5 - k) * 56U));
+    bs_tile(s->sel, 456, 76, 240, 0);
+#endif
+}
+
 static void lk_draw(const struct fk *s) {
     bs_want = ITEM_NONE;
-    if (bs_as_list()) {
+    if (bs_words()) {
         ink_fill(0, 0, FW, FH, INK_PAPER, 256U);
         bs_list(s);
         return;
     }
     bs_back();
-    bs_main(s, bs_front());
+    if (bs_listed) bs_views(s);
+    else bs_main(s, bs_front());
+    pl_hint(10, 396, bs_listed ? (BASICS == 2 ? "ROW" : "GRID") : "LIST");
+}
+
+/* Select changes the view; the chosen thing stays chosen. With the four
+ * shoulders it is the menu's lock instead. */
+static int look_press(u32 code, int *redraw) {
+    u64 held[12] = {0};
+    *redraw = 0;
+    if (code != BTN_SELECT || !look_screen() || bs_words() || view == VIEW_ADD ||
+        view == VIEW_CHOICES || view == VIEW_SEARCH)
+        return 0;
+    if (sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0 &&
+        held[H700_BTN_TL / 64] & 15UL << (H700_BTN_TL % 64))
+        return 0;
+    bs_listed ^= 1U;
+    fk_at.view = ~0U;
+    reset_selected_text_scroll();
+    *redraw = 1;
+    return 1;
 }
 
 static void lk_start(void) { bs_back(); }

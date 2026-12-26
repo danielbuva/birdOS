@@ -45,6 +45,10 @@ rings for two minutes.
 
 `clock.c` is the screen, `clock-data.c` what is remembered, `ring.c` sound and answers, `clock-wait.c` the waiting.
 
+The app opens the stopwatch file only on the stopwatch page. It keeps a kernel timer only while waiting
+for an alarm or countdown. Each second the clock redraws just the digits that changed. If an alarm rang
+during standby, the app refreshes the list when it checks that alarm.
+
 - `HOME/clock.tsv` holds everything. `HOME/waiting` holds only the next times and exists only while something is to ring.
   Both are written beside the old file, synced and renamed.
 - birdOS starts `clock-wait` through the hook `on waiting` whenever that file exists and the app itself can't run: after it

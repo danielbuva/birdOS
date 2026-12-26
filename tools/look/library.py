@@ -18,8 +18,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 REPOS = {"GBA": "Nintendo_-_Game_Boy_Advance", "SNES": "Nintendo_-_Super_Nintendo_Entertainment_System",
          "GB": "Nintendo_-_Game_Boy", "GBC": "Nintendo_-_Game_Boy_Color",
          "FC": "Nintendo_-_Nintendo_Entertainment_System", "MD": "Sega_-_Mega_Drive_-_Genesis",
-         "PSX": "Sony_-_PlayStation"}
-EXT = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PSX": "chd", "FC": "nes", "GBC": "gbc"}
+         "PS": "Sony_-_PlayStation"}
+EXT = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PS": "chd", "FC": "nes", "GBC": "gbc"}
 BOX = (208, 208)
 
 
@@ -29,15 +29,15 @@ def games():
     return [dict(zip(("folder", "name", "cover", "year", "players", "genre", "maker"), row)) for row in rows]
 
 
-def fetch(folder, cover):
+def fetch(folder, cover, kind="Named_Boxarts"):
     """The cover's bytes, from the cache or the project. Some of its files are links: a name in place of a picture."""
     cache = pathlib.Path(os.environ.get("BIRD_COVERS") or pathlib.Path.home() / ".cache/bird-covers")
-    at = cache / folder / f"{cover}.png"
+    at = cache / folder / (f"{cover}.png" if kind == "Named_Boxarts" else f"{kind}/{cover}.png")
     if at.exists():
         return at.read_bytes()
     name = cover + ".png"
     for _ in range(3):
-        url = (f"https://raw.githubusercontent.com/libretro-thumbnails/{REPOS[folder]}/master/Named_Boxarts/"
+        url = (f"https://raw.githubusercontent.com/libretro-thumbnails/{REPOS[folder]}/master/{kind}/"
                + urllib.parse.quote(name.replace("&", "_")))
         with urllib.request.urlopen(url, timeout=60) as reply:
             data = reply.read()
@@ -49,10 +49,12 @@ def fetch(folder, cover):
     raise SystemExit(f"library: no picture for {folder} {cover}")
 
 
-def picture(game):
+def picture(game, kind="Named_Boxarts"):
     from PIL import Image
-    image = Image.open(io.BytesIO(fetch(game["folder"], game["cover"]))).convert("RGB")
+    image = Image.open(io.BytesIO(fetch(game["folder"], game["cover"], kind))).convert("RGB")
     image.thumbnail(BOX, Image.Resampling.LANCZOS)
+    if os.environ.get("BIRD_COVERS_MARK"):  # pictures.py: find where a film shows covers
+        image = Image.new("RGB", image.size, (255, 0, 255))
     # BC1 takes whole blocks of four, and the small copy is a quarter.
     return image.resize((max(16, image.width // 16 * 16), max(16, image.height // 16 * 16)), Image.Resampling.LANCZOS)
 
@@ -90,8 +92,16 @@ def about(game):
             + text(game["maker"], 40) + text("", 40) + text("", 400))
 
 
-def dress(card):
-    """CARD is what demo.make_card made. One table a system, as the Scraper writes them."""
+def wanted():
+    """Not when BIRD_NO_COVERS is set: a test, or a film made with no network."""
+    return not os.environ.get("BIRD_NO_COVERS")
+
+
+def dress(card, kind="Named_Boxarts", store=""):
+    """CARD is what demo.make_card made. One table a system, as the Scraper writes them.
+    A card with Bird/want-snaps gets the pictures of games in play too, as the Scraper's Screenshots."""
+    if not store and (card / "bird-data/Bird/want-snaps").exists():
+        dress(card, "Named_Snaps", ".snap")
     art = card / "bird-data/Bird/app-files/scraper"
     art.mkdir(parents=True, exist_ok=True)
     systems = {}
@@ -104,7 +114,7 @@ def dress(card):
             width = height = 0
             data = b""
             if game["cover"] != "-":
-                image = picture(game)
+                image = picture(game, kind)
                 width, height = image.size
                 data = bc1(image) + bc1(image.resize((width // 4, height // 4)))
                 data += bytes(-len(data) % 512)
@@ -118,9 +128,9 @@ def dress(card):
         for word in struct.unpack("<%dQ" % (len(body) // 8), body):
             total = (total ^ word) * 1099511628211 % 2**64
             total ^= total >> 32
-        (art / f"{folder}.a").write_bytes(struct.pack("<QQQII", 0x3154524144524942, 1, total, len(entries), 0) + body)
-        (art / f"{folder}.pix").write_bytes(blobs)
-        (art / f"{folder}.b").unlink(missing_ok=True)
+        (art / f"{folder}{store}.a").write_bytes(struct.pack("<QQQII", 0x3154524144524942, 1, total, len(entries), 0) + body)
+        (art / f"{folder}{store}.pix").write_bytes(blobs)
+        (art / f"{folder}{store}.b").unlink(missing_ok=True)
 
 
 def main():

@@ -9,3 +9,5 @@
 #define LOOK_FILM_COST(turning) sp_cost(turning)
 /* bird-toast.h: the small message. Back, edge, letters. */
 #define LOOK_TOAST_COLOURS SP_BOARD, 0x5a5a5aU, 0xf4efe0U
+#define LOOK_LEVEL_COLOURS 0x0c0c09U, 0xd39b23U, 0xe6b337U, 0x272724U, 0xeeede6U
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

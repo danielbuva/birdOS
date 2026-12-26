@@ -494,7 +494,7 @@ static void rb_header(void) {
         text[length] = 0;
         end = rb_say_end(&rb_small, end, 44, text, charging_state == 1 ? 0x9be08c : RB_QUIET) - 12;
     }
-    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) {
+    if (menu_marks & (MARK_SHOWN)) {
         u32 *was = rb_to;
         rb_to = rb_frame;
         end = draw_bar_smooth(robin_mark_put, end + 4, 35, RB_QUIET, BAR_REGULAR) - 8;
@@ -549,7 +549,7 @@ static void rb_choices(void) {
     char shown[96];
     (void)rb_say(&rb_mid, RB_LEFT, 98, rb_title_case(item_name(choices.item), shown, sizeof(shown)),
                  RB_TEXT, RB_END - RB_LEFT);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int y = 150 + (int)row * 84, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 tone = lit ? RB_INK : fixed ? RB_QUIET : RB_TEXT;

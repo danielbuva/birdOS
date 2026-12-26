@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The file browser (apps/files, docs/TRANSFER.md): its jobs on a real folder,
 putting downloads in their place, and the screen with its buttons."""
+import fcntl
 import os
 from pathlib import Path
 import shutil
@@ -27,10 +28,11 @@ def check(what, true):
     passed += 1
 
 
-def build(out, card):
+def build(out, card, *extra):
     command = [CC, "-std=gnu17", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", f"-I{ROOT}/tools/phone",
-               f"-I{ROOT}/apps/kit", f'-DFILES_ROOT="{card}"', f'-DFILES_PYTHON="{sys.executable}"', f"{ROOT}/apps/files/files.c",
-               f"{ROOT}/apps/kit/bird-kit.c", f"{ROOT}/apps/kit/qrcodegen.c", "-o", str(out)]
+               f"-I{ROOT}/apps/kit", f'-DFILES_ROOT="{card}"', f'-DFILES_PYTHON="{sys.executable}"',
+               f'-DFILES_UNSAVED="{card.parent}/unsaved-*"', f'-DFILES_SAVES="{card.parent}/saves.lock"', f"{ROOT}/apps/files/files.c",
+               f"{ROOT}/apps/kit/bird-kit.c", f"{ROOT}/apps/kit/qrcodegen.c", *extra, "-o", str(out)]
     done = subprocess.run([*command, "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"], capture_output=True, text=True)
     if done.returncode:
         if "sanitizer" not in done.stderr and "clang_rt" not in done.stderr:
@@ -93,7 +95,33 @@ def main():
         check("removed", do("remove", "ROMS/GBC/Set (2)", "ROMS/GBC/New") == "" and not (card / "ROMS/GBC/Set (2)").exists())
         check("an old save again", do("again", save + ".bird-1") == "" and (card / save).read_bytes() == b"old save")
         check("and the one before is kept", (card / (save + ".bird-2")).read_bytes() == b"new save" and (card / (save + ".bird-1")).exists())
+        put("ROMS/NDS/Mario.dsv", b"new")
+        put("ROMS/NDS/Mario.dsv.bird-1", b"old")
+        put("ROMS/GBA/Game.gba.bird-1", b"old")
+        check("an old DS save", do("again", "ROMS/NDS/Mario.dsv.bird-1") == "" and
+              (card / "ROMS/NDS/Mario.dsv").read_bytes() == b"old" and (card / "ROMS/NDS/Mario.dsv.bird-2").read_bytes() == b"new")
+        check("not of a game", "isn't an old save" in do("again", "ROMS/GBA/Game.gba.bird-1"))
+        (card / "ROMS/GBA/Game.gba.bird-1").unlink()
         check("only an old save", "isn't an old save" in do("again", save))
+
+        # The last game's save is still on its way. Everything that is no save can go: the card may be full.
+        for path in ("ROMS/NDS/Kart.dsv", "ROMS/NDS/Set/deep/Kart.nds", "ROMS/NDS/Set/deep/Kart.dsv", "ROMS/PSP/PSP/SAVEDATA/ULUS1/DATA.BIN", "ROMS/GG/Set/one.gg"):
+            put(path)
+        put("Saves/mgba_p2/GBA/Two.gba/Two.srm")
+        (temporary / "unsaved-1").write_text("")
+        waits = ("Saves/mgba_p2/GBA/Two.gba/Two.srm", "Saves/mgba_p2/GBA/Two.gba", "ROMS/NDS/Kart.dsv", "ROMS/NDS/Set", "ROMS/PSP/PSP/SAVEDATA", "ROMS/PSP/PSP/SAVEDATA/ULUS1")
+        for path in waits:
+            check(f"{path} waits for the last game's save", "still being saved" in do("remove", path) and (card / path).exists())
+        check("a game doesn't", do("remove", "ROMS/GG/Set") == "" and not (card / "ROMS/GG/Set").exists())
+        (temporary / "unsaved-1").unlink()
+        with open(temporary / "saves.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            behind = subprocess.Popen([program, "do", "remove", waits[0]], stdout=subprocess.DEVNULL)
+            time.sleep(0.3)
+            check("a sync is not disturbed", behind.poll() is None and (card / waits[0]).exists())
+        check("then it goes", process_wait(behind, "delete after a sync", 60) == 0 and not (card / waits[0]).exists())
+        for path in waits[1:-1]:
+            check(f"{path} goes", do("remove", path) == "" and not (card / path).exists())
 
         # A copy of its own is running: nobody else changes files.
         put("ROMS/PS/Big.chd", b"")
@@ -168,8 +196,8 @@ def main():
         check(f"a damaged ZIP says so and stays: {end}", "damaged" in end and (card / "Downloads/bad.zip").exists() and not (card / "ROMS/GB/b.gb").exists() and not (card / "ROMS/GBA/a.gba").exists())
 
         # The screen.
-        def start(*words):
-            screen = App([str(program), *words], env={"BIRD_APP": str(app), "BIRD_CHANGED": str(temporary / "changed")})
+        def start(*words, binary=program):
+            screen = App([str(binary), *words], env={"BIRD_APP": str(app), "BIRD_CHANGED": str(temporary / "changed")})
             time.sleep(.5)
             return screen
 
@@ -178,6 +206,63 @@ def main():
                 screen.press(name, settle=.25)
 
         shots = os.environ.get("SHOTS")
+        screen = start()
+        rows = screen.pixels()[80 * 720 * 4:]
+        press(screen, "a")
+        check("the first folder opens", screen.pixels()[80 * 720 * 4:] != rows)
+        press(screen, "b")
+        check("the same top rows return", screen.pixels()[80 * 720 * 4:] == rows)
+        press(screen, "b")
+        check("the top list closes", screen.end() == 0)
+        screen = start("MEDIA/Missing/Test.txt")
+        warning = screen.pixels()
+        press(screen, "b")
+        check("a folder that disappeared reports an error", warning != screen.pixels())
+        check("after the error the top rows work", screen.pixels()[80 * 720 * 4:] == rows)
+        press(screen, "b")
+        check("B leaves after the error", screen.end() == 0)
+
+        # Simulate a read error for one name at each level. Permissions
+        # alone cannot do this reliably when tests run as root.
+        broken = temporary / "bad-entry.c"
+        broken.write_text("""#include <errno.h>
+#include <string.h>
+#include <sys/stat.h>
+int __real_fstatat(int, const char *, struct stat *, int);
+int __wrap_fstatat(int fd, const char *name, struct stat *info, int flags) {
+    int result = __real_fstatat(fd, name, info, flags);
+    if (!result && (!strcmp(name, "ROMS") || !strcmp(name, "Bad.txt"))) {
+        errno = EIO;
+        return -1;
+    }
+    return result;
+}
+""")
+        probe, local = temporary / "screen", temporary / "local"
+        build(probe, local, broken, "-Wl,--wrap=fstatat")
+        downloads = local / "Downloads"
+        downloads.mkdir(parents=True)
+        for name in ("First.txt", "Last.txt"):
+            (downloads / name).touch()
+        screen = start(binary=probe)
+        top = screen.pixels()[80 * 720 * 4:]
+        press(screen, "a")
+        siblings = screen.pixels()[80 * 720 * 4:]
+        press(screen, "b", "b")
+        check("absent optional roots need no warning", screen.end() == 0 and siblings != top)
+        (local / "ROMS").mkdir()
+        (downloads / "Bad.txt").touch()
+        screen = start(binary=probe)
+        check("a top folder read error is visible", screen.pixels() == warning)
+        press(screen, "b")
+        check("other top folders stay available", screen.pixels()[80 * 720 * 4:] == top)
+        press(screen, "a")
+        check("a file read error is visible", screen.pixels()[80 * 720 * 4:] != siblings)
+        press(screen, "b")
+        check("both readable files are still listed", screen.pixels()[80 * 720 * 4:] == siblings)
+        press(screen, "b", "b", "b")
+        check("B leaves after file errors", screen.end() == 0)
+
         screen = start(str(card / "ROMS/GBA/One.gba"))
         if shots:
             screen.shot(f"{shots}/1.png")

@@ -3,7 +3,6 @@
 set -eu
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 x=$ROOT/tools/device/extras.sh
-. "$ROOT/kernel/rocknix/tests/host_wait.sh"
 r=$(mktemp -d)
 trap 'rm -rf "$r"' EXIT
 export EXTRAS_ROOT="$r"
@@ -15,25 +14,63 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 sh "$x" on menu switch song film >/dev/null
 for w in keep-song last-time; do [ "$(cat "$r/storage/bird-data/Bird/state/$w")" = on ] || fail "$w"; done
 
-# Nothing is made before apps are ready, both switches after, and no failure.
+# Have the child tell us when the hook is waiting. Let it finish when apps
+# are ready, or send TERM to the hook and its sleep together as at power off.
 rm "$r/run/bird/"*
-sh "$hook" activate & pid=$!
-sleep 1
-[ ! -e "$r/run/bird/game-menu" ] || fail 'switched on before apps were ready'
-: >"$ready"
-host_wait_pid "$pid" 20 "extras activation after application readiness" || fail 'hook failed'
-[ -e "$r/run/bird/game-menu" ] && [ -e "$r/run/bird/game-switch" ] || fail 'not switched on'
+cat >"$r/wait" <<'EOF'
+printf .
+if [ "$1" = ready ]; then
+    read -r line
+else
+    shift
+    exec "$@"
+fi
+EOF
+python3 -B - "$hook" "$ready" <<'EOF'
+import os
+from pathlib import Path
+import select
+import signal
+import subprocess
+import sys
+import time
 
-# Power off during the wait: TERM to the hook and its sleep ends both at once.
-rm "$r/run/bird/"*
-setsid sh "$hook" activate & pid=$!
-sleep 1
-start=$(date +%s%N)
-env kill -TERM -- "-$pid"  # the whole group, as bird-init signals the cgroup
-wait "$pid" 2>/dev/null || :
-[ $(( ($(date +%s%N) - start) / 1000000 )) -lt 500 ] || fail 'TERM was waited for'
-sleep 2
-[ ! -e "$r/run/bird/game-menu" ] || fail 'went on after TERM'
+hook, ready = map(Path, sys.argv[1:])
+switches = [ready.parent / name for name in ("game-menu", "game-switch")]
+script = hook.read_text()
+assert script.count("$bb sleep 1") == 1
+for action in ("ready", "cancel"):
+    code = script.replace("$bb sleep 1", f'sh "$EXTRAS_ROOT/wait" {action} $bb sleep 1')
+    with subprocess.Popen(["sh", "-c", code, str(hook), "activate"], start_new_session=True,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+        try:
+            if not select.select([child.stdout], [], [], 20)[0] or child.stdout.read(1) != b".":
+                raise AssertionError("hook did not wait")
+            assert not any(p.exists() for p in switches), "switched on before apps were ready"
+            if action == "ready":
+                ready.touch()
+                child.communicate(b"\n", timeout=20)
+                assert child.returncode == 0, "hook failed"
+                assert all(p.exists() for p in switches), "not switched on"
+                for path in [ready, *switches]:
+                    path.unlink()
+            else:
+                start = time.monotonic()
+                os.killpg(child.pid, signal.SIGTERM)
+                # The sleep inherits stdout. EOF means it has also stopped.
+                try:
+                    child.communicate(timeout=.5)
+                except subprocess.TimeoutExpired as error:
+                    raise AssertionError("TERM took too long") from error
+                assert time.monotonic() - start < .5, "TERM took too long"
+                assert not any(p.exists() for p in switches), "went on after TERM"
+        finally:
+            if child.returncode is None:
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+EOF
 
 # The card file that keeps it off, and another verb.
 : >"$ready"

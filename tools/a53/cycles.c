@@ -535,31 +535,42 @@ static struct insn *decode(uint64_t address, uint32_t w)
 
 /* ---- the pipeline ---- */
 enum { TAKEN = 2, VIA_REGISTER = 1, WRONG = 9, L2_WAIT = 11, RAM_WAIT = 270, CODE_WAIT = 12, QUEUE_SIZE = 8 };
-/* A guess, not measured: the next line of a row, which the memory or the core already has under way. */
-enum { NEXT_WAIT = 40 };
+/* Lines in a row, measured on B with line-cost.c (docs/CORTEX_A53.md, Memory): data costs the whole wait three times,
+ * then the core fetches ahead. Code is fetched ahead one line at a time, so every second line of a row costs the whole wait. */
+enum { DATA_ALONE = 3, DATA_AHEAD = 60, CODE_AHEAD = 18 };
 
 static uint64_t code_wait(uint64_t place)
 {
     static uint64_t before;
-    bool next = place >> 6 == before + 1;
+    static bool ahead; /* the last line went to the memory and asked for this one too */
+    bool here = ahead && place >> 6 == before + 1, row = place >> 6 == before + 1;
     before = place >> 6;
+    ahead = false;
     if (hit(&l2, place))
         return CODE_WAIT;
-    *(next ? &code_next : &code_far) += 1;
-    return next ? NEXT_WAIT : RAM_WAIT;
+    ahead = row && !here;
+    *(here ? &code_next : &code_far) += 1;
+    return here ? CODE_AHEAD : RAM_WAIT;
 }
 
 static unsigned data_wait(uint64_t address)
 {
     static uint64_t rows[8];
-    static unsigned oldest;
-    for (unsigned k = 0; k < 8; k++)
+    static unsigned length[8], oldest;
+    unsigned k;
+    for (k = 0; k < 8; k++)
         if (rows[k] + 1 == address >> 6 || rows[k] - 1 == address >> 6) {
             rows[k] = address >> 6;
+            if (++length[k] <= DATA_ALONE)
+                break;
             data_next++;
-            return NEXT_WAIT;
+            return DATA_AHEAD;
         }
-    rows[oldest++ & 7] = address >> 6;
+    if (k == 8) {
+        k = oldest++ & 7;
+        rows[k] = address >> 6;
+        length[k] = 1;
+    }
     data_far++;
     return RAM_WAIT;
 }

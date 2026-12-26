@@ -3,17 +3,19 @@
 # Compile the programs that Nintendo 64 games draw with, for exactly one build of the graphics driver
 # (docs/MESA_FIRST.md, "Compiled with the build"). The real core makes them from its own lists, and Mesa's
 # stand-in for the graphics chip takes the draws. No GPU, no handheld and no game.
-#   QEMU="qemu-aarch64 -L ROOT" tools/cloud/n64-ready.sh DRIVER CORE HOST SHIM OUT
+#   RUN="qemu-aarch64 -L ROOT" tools/system/n64-ready.sh DRIVER CORE HOST SHIM OUT
+# RUN     what starts a program of the handheld here: qemu, or in the builder the system's own loader
 # DRIVER  panfrost_dri.so with mesa-ready.patch, the very file of the build
-# CORE    parallel_n64_libretro.so          HOST  lrhost_gl from the core's tools/, for the same machine
-# SHIM    libpanfrost_noop_drm_shim.so of a Mesa with -Dtools=drm-shim
-# OUT     OUT-gliden64.foz and OUT-gliden64_idx.foz, the same with gln64, one pair for each of the core's two
-#         drawing plugins. MESA_READY_SHADERS takes the name without the ending.
+# CORE    parallel_n64_libretro.so          HOST  the core's own tools/lrhost.c with parallel-ready.patch
+# SHIM    Mesa's stand-in for the chip, from mesa-stand-in.py
+# OUT     a new folder: gliden64.foz with gliden64_idx.foz, and gln64 the same, a pair for each of the core's two
+#         drawing plugins. MESA_READY_SHADERS takes the path without the ending.
 # It writes the core's lists to /storage/.cache/ParallelN64, so run it where that is nobody's: a container.
 set -euo pipefail
-[[ $# = 5 ]] || { sed -n '3,14s/^# \?//p' "$0" >&2; exit 2; }
+[[ $# = 5 ]] || { sed -n '3,15s/^# \?//p' "$0" >&2; exit 2; }
 driver=$(realpath "$1") core=$(realpath "$2") host=$(realpath "$3") shim=$(realpath "$4") out=$(realpath -m "$5")
-lists=$(cd "$(dirname "$0")/../system/n64-programs" && pwd)
+lists=$(cd "$(dirname "$0")/n64-programs" && pwd)
+mkdir "$out"
 kept=/storage/.cache/ParallelN64/shaders
 [[ ! -e $kept ]] || { echo "$kept is there already" >&2; exit 1; }
 work=$(mktemp -d)
@@ -32,18 +34,25 @@ for i, v in enumerate(video):
 code += bytes.fromhex("1000ffff00000000")
 open(sys.argv[1], "wb").write((head + code).ljust(1 << 20, b"\0"))
 P
-cp "$lists/gliden64.keys" "$kept/GLideN64.e33761f3.GLES.keys"
-cp "$lists/gln64.keys" "$kept/gln64_1234567800000001.keys"
-for plugin in gliden64 gln64; do
+play() { # LOG CACHE [NAME=VALUE ...]
+    local log=$1 cache=$2
+    shift 2
+    # GLideN64 keeps its programs there too, and would then ask the driver for less.
+    rm -f "$kept"/*
+    cp "$lists/gliden64.keys" "$kept/GLideN64.e33761f3.GLES.keys"
+    cp "$lists/gln64.keys" "$kept/gln64_1234567800000001.keys"
     # shellcheck disable=SC2086
-    (cd "$work" && timeout 300 ${QEMU:-} env LD_PRELOAD="$shim" PAN_GPU_ID=7093 LIBGL_DRIVERS_PATH="$work/drv" EGL_PLATFORM=surfaceless \
-        MESA_SHADER_CACHE_DIR="$work/$plugin" MESA_DISK_CACHE_SINGLE_FILE=1 LRHOST_SYSTEM_DIR="$work/sys" "$host" "$core" cart.z64 3 \
-        parallel-n64-gfxplugin=$plugin parallel-n64-rspplugin=hle parallel-n64-gliden64-EnableShadersStorage=True) >"$work/$plugin.log" 2>&1 ||
-        { cat "$work/$plugin.log" >&2; exit 1; }
+    (cd "$work" && timeout 300 env LD_PRELOAD="$shim" PAN_GPU_ID=7093 LIBGL_DRIVERS_PATH="$work/drv" EGL_PLATFORM=surfaceless \
+        MESA_SHADER_CACHE_DIR="$cache" LRHOST_SYSTEM_DIR="$work/sys" "$@" ${RUN:-} "$host" "$core" cart.z64 3 \
+        parallel-n64-gfxplugin="$plugin" parallel-n64-rspplugin=hle parallel-n64-gliden64-EnableShadersStorage=True) >"$log" 2>&1 ||
+        { cat "$log" >&2; exit 1; }
+}
+for plugin in gliden64 gln64; do
+    play "$work/$plugin.log" "$work/$plugin" MESA_DISK_CACHE_SINGLE_FILE=1
     found=$(find "$work/$plugin" -name foz_cache.foz)
     [[ -s $found ]]
     # The driver writes on several threads, so in any order. By key, the same input gives the same files.
-    python3 - "$found" "$out-$plugin" <<'P'
+    python3 - "$found" "$out/$plugin" <<'P'
 import struct, sys
 data, index = open(sys.argv[1], "rb").read(), open(sys.argv[1][:-4] + "_idx.foz", "rb").read()
 parts = {}
@@ -63,8 +72,15 @@ open(sys.argv[2] + ".foz", "wb").write(new)
 open(sys.argv[2] + "_idx.foz", "wb").write(table)
 P
     # Every program has at least its two sources and itself in the index: 64 bytes each after 16.
-    made=$((($(stat -c %s "$out-$plugin"_idx.foz) - 16) / 64))
+    made=$((($(stat -c %s "$out/$plugin"_idx.foz) - 16) / 64))
     listed=$(grep -cE '^(0x)?[0-9a-f]{16}' "$lists/$plugin.keys")
-    echo "$plugin: $listed programs listed, $made entries, $(stat -c %s "$out-$plugin.foz") bytes"
+    echo "$plugin: $listed programs listed, $made entries, $(stat -c %s "$out/$plugin.foz") bytes"
     [[ $made -gt $((listed * 2)) ]]
+    # The same start again with an empty cache: what the driver doesn't find in the files, it keeps there.
+    mkdir "$work/again"
+    play "$work/again.log" "$work/again" MESA_READY_SHADERS="$out/$plugin"
+    missed=$(find "$work/again" -type f ! -name index ! -name marker | wc -l)
+    echo "$plugin: $missed programs and sources not found again"
+    [[ $missed -le $((made / 50)) ]]
+    rm -r "$work/again"
 done

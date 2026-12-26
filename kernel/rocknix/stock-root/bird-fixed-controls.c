@@ -116,6 +116,7 @@ typedef signed long s64;
 #define VOLUME_UNSAVED "/run/bird/volume-unsaved" /* the level after a failed change */
 #define KIOSK_SOCKET "bird-kiosk-osd"
 #define MENU_SOCKET "bird-menu-level" /* launcher/bird-level.h */
+#define ASK_SOCKET "bird-controls-volume" /* the menu's Volume row asks here (launcher/bird-quick.h) */
 #define RETROARCH_COMMAND_PORT 55355
 #define SETTINGS "/storage/.config/system/configs/system.cfg"
 #define BRIGHTNESS_CURRENT BIRD_DEVICE_BACKLIGHT_DIRECTORY "/brightness"
@@ -732,14 +733,18 @@ static void tell_player(const struct player *player, const char *text,
     sys_close((int)fd);
 }
 
+/* The menu asked, on its Volume row: it shows the level there, not as a bar. */
+static int menu_asked;
+
 /* The bar for a new level, over whatever is on the screen: the game's host draws
  * it, else the menu if that is what is up. 1: a game's host was told. */
 static int show_level(const char *label, u64 level) {
     struct player player;
     char text[40];
     char *end = text;
-    int found = find_player(&player);
+    int found = !menu_asked && find_player(&player);
 
+    if (menu_asked) label = "Is";
     if (!found) {
         u64 index;
         for (index = 0; index < sizeof(player.address); index++)
@@ -1210,6 +1215,36 @@ static void clear_gamepad_state(struct control_state *state) {
     state->menu_alone = 0;
     state->twice_until_us = 0;
     state->all_buttons = 0;
+}
+
+/* The menu has no volume of its own to change: it sends "+", "-" or "?" and
+ * gets "Is 45" back. */
+static int open_ask_socket(void) {
+    /* An abstract name: a zero, then its bytes. The end that C adds isn't sent. */
+    static const struct { u16 family; char name[sizeof(ASK_SOCKET) + 1]; } address = {
+        AF_UNIX, "\0" "bird-controls-volume"};
+    int fd = (int)sys_socket(AF_UNIX, SOCK_DGRAM | O_NONBLOCK | O_CLOEXEC);
+    if (fd >= 0 && syscall6(200, fd, (long)&address, 2 + sizeof(ASK_SOCKET), 0, 0, 0) < 0) {
+        sys_close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+static void menu_ask(char asked) {
+    menu_asked = 1;
+    if (asked == '+')
+        run_volume(1);
+    else if (asked == '-')
+        run_volume(-1);
+    else if (asked == '?') {
+        if (!volume_known) {
+            volume_level = saved_volume();
+            volume_known = settings_read;
+        }
+        (void)show_level("Volume", volume_level);
+    }
+    menu_asked = 0;
 }
 
 static void clear_volume_state(struct control_state *state) {
@@ -1721,12 +1756,14 @@ static void application(void) {
     };
     struct control_state state = {0};
     struct suspend_state suspend = {0};
-    struct pollfd polls[SOURCE_COUNT + 1];
+    struct pollfd polls[SOURCE_COUNT + 2];
+    int ask_fd;
     u64 poll_error_delay_ns = 1000000UL;
 
     kmsg_fd = (int)sys_open(KMSG_DEVICE, O_WRONLY | O_CLOEXEC);
     log_text("bird-fixed-controls: start\n");
     input_watch_fd = open_input_watch();
+    ask_fd = open_ask_socket();
     discover_inputs(sources);
     suspend.boot_lid_at_ns = now_ns() + BOOT_LID_WAIT_NS;
     for (;;) {
@@ -1747,12 +1784,14 @@ static void application(void) {
             polls[index].events = POLLIN;
             polls[index].revents = 0;
         }
-        if (input_watch_fd >= 0) {
-            polls[SOURCE_COUNT].fd = input_watch_fd;
-            polls[SOURCE_COUNT].events = POLLIN;
-            polls[SOURCE_COUNT].revents = 0;
-            poll_count++;
-        }
+        /* ppoll passes over a descriptor below zero. */
+        polls[SOURCE_COUNT].fd = input_watch_fd;
+        polls[SOURCE_COUNT].events = POLLIN;
+        polls[SOURCE_COUNT].revents = 0;
+        polls[SOURCE_COUNT + 1].fd = ask_fd;
+        polls[SOURCE_COUNT + 1].events = POLLIN;
+        polls[SOURCE_COUNT + 1].revents = 0;
+        poll_count += 2U;
         timeout_pointer = poll_timeout(sources, &state, &suspend,
                                        input_watch_fd < 0, &timeout);
         ready = sys_ppoll(polls, poll_count, timeout_pointer);
@@ -1797,6 +1836,15 @@ static void application(void) {
         if (rescan_required && missing_sources(sources)) {
             if (input_watch_fd < 0) input_watch_fd = open_input_watch();
             discover_inputs(sources);
+        }
+        if (polls[SOURCE_COUNT + 1].revents) {
+            char asked[2];
+            if (sys_read(ask_fd, asked, sizeof(asked)) == 1) {
+                menu_ask(asked[0]);
+            } else if (poll_descriptor_failed(polls[SOURCE_COUNT + 1].revents)) {
+                sys_close(ask_fd);
+                ask_fd = -1;
+            }
         }
         process_resume_transition(&suspend);
         process_boot_lid(sources, &suspend);

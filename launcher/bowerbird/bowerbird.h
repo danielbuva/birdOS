@@ -737,7 +737,7 @@ static void bw_choices(void) {
     const char *name = item_name(choices.item);
     bw_paper();
     if (name) bw_text_middle(BW_WIN_X + 20, BW_WIN_W - 40, BW_LIST_Y + 20, name, BW_INK, 1);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = BW_LIST_Y + 80 + (int)row * 74, lit = row == selection;
         int fixed = !row && !choices.emulators;
         struct bw_rect field = {BW_WIN_X + 236, top, 380, 34};

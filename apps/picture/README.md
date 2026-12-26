@@ -27,6 +27,9 @@ as fast as before. The volume keys edit the same file, so the app takes the same
 (`bird_edit_settings` in `retroarch-settings.sh`), writes a new file beside it, syncs and renames. Other lines stay as they are. A value set by hand that the app
 doesn't know shows as OTHER until it is changed.
 
+If another program is still writing after two seconds, the app shows an error and leaves both files alone.
+It reads the game names when you open ONE GAME and releases them when you leave the list.
+
 An override for one core or game, saved in RetroArch's own menu, still wins.
 
 FRAME and EFFECT are lines of `bird-data/Bird/state/picture-look`, a file of its own, so a choice for one game

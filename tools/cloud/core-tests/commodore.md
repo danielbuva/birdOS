@@ -70,3 +70,7 @@ changes are included.
 
 Repaired 2026-12-26: `tools/system/vice-crop.patch` keeps the first picture inside
 its canvas, and the same run then passes on a PC with no rejected frame.
+
+The same patch mends the squashed picture seen on a handheld: the core starts on
+the 80 column canvas and, without cropping, never sent the new size when it went
+to 40 columns, so a 384x272 picture kept the 856x288 aspect (2.78, now 1.32).

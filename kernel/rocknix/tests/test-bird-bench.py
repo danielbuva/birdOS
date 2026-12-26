@@ -14,8 +14,9 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 ROOT = Path(__file__).resolve().parents[3]
 BENCH = runpy.run_path(str(ROOT / "bird-bench.py"))
@@ -141,10 +142,13 @@ ActiveEnterTimestampMonotonic=5760421"""
         impossible = log.replace("0.030 boot-mark initial-schedule-done", "0.001 boot-mark initial-schedule-done")
         self.assertNotIn("origin_lower_if_unsuspended", read(impossible))
         sample = device["native_clock_sample"]
-        with patch("time.clock_gettime_ns", side_effect=[9_000_000_000, 8_999_900_000, 9_000_100_000]):
-            self.assertEqual(sample(), dict(clock_observed_boottime=9000, suspend_gap_upper=.2))
-        with patch("time.clock_gettime_ns", side_effect=[9_000_000_000, 9_000_200_000, 9_000_100_000]):
-            self.assertEqual(sample(), {})
+        # macOS has no CLOCK_BOOTTIME. Supply the clock as well as its readings.
+        with patch("time.CLOCK_BOOTTIME", create=True) as boot:
+            with patch("time.clock_gettime_ns", side_effect=[9_000_000_000, 8_999_900_000, 9_000_100_000]) as read_clock:
+                self.assertEqual(sample(), dict(clock_observed_boottime=9000, suspend_gap_upper=.2))
+                self.assertEqual(read_clock.call_args_list, [call(boot), call(time.CLOCK_MONOTONIC), call(boot)])
+            with patch("time.clock_gettime_ns", side_effect=[9_000_000_000, 9_000_200_000, 9_000_100_000]):
+                self.assertEqual(sample(), {})
         for bad in (marks[:-1], marks + [marks[0]], [marks[1], marks[0], *marks[2:]],
                     [*marks[:1], marks[1].replace("410010", "399999"), *marks[2:]],
                     [marks[0].replace("400010", "0"), *marks[1:]],

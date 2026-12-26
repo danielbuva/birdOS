@@ -99,7 +99,8 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 | --- | --- |
 | Search | Opens [Search](#search). B there comes back to where the panel was opened |
 | Random game | A game from the system or the games on the screen, otherwise any game |
-| Brightness | Left and right (or A) change it in the steps of Menu + volume |
+| Brightness | Left and right (or A) change it in the steps of Menu + volume. Settings > Screen & sound > Brightness opens the panel on this row |
+| Volume | Only from Settings > Screen & sound > Volume, where it takes Brightness' place. Left and right (or A) change it in the steps of the volume keys |
 | Wi-Fi | The Wi-Fi screen. Only on a card with Wi-Fi |
 | Settings | The Settings page. Not under a menu lock |
 | Sleep | The same standby as Quit > Sleep |
@@ -108,7 +109,9 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 - **Locked:** Kiosk leaves out Wi-Fi, as it is under Settings. Kids have Search, Random game and Brightness only. Both
   find what a kid's menu shows ([the lock](#locking-the-menu)), Random game moves to the game's row in Favorites or in
   its favorite system, and B from that Search leads home. Duckling (ages 2 to 4) shows one thing under any lock, a present: A moves to a random favorite.
-- **Volume** has no row: it has its own keys. Menu held with a volume key changes the brightness, and opens and closes
+- **Volume** has its own keys, so the panel that Menu opens has no row for it: six rows are what every look has room for.
+  The row from Settings asks `bird-fixed-controls`, which owns the level, over the abstract socket
+  `bird-controls-volume` ("+", "-" or "?"); the answer comes back on the level bar's socket. Menu held with a volume key changes the brightness, and opens and closes
   nothing.
 - **Before the card is there** the panel opens with the buttons. Wi-Fi waits for the card, like its own row.
 - **Every look has it** without any code of its own: the box is drawn over the look's screen, and while it is open all
@@ -129,16 +132,31 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 - **Cost:** nothing while closed. Opening copies the screen once (720 x 480 read from the framebuffer; not timed on a
   unit). The menu program is 3.7 KB larger in both copies, about 1.6 KB compressed: an estimated 0.07 ms of each start.
 
+## After a game
+
+The menu comes back to the row it was left on: the same page, list or search, from the first picture. It keeps that
+place as numbers, and those only fit the list of games they were made with. When games are added, removed, renamed or
+moved, the library index writes a new list, sometimes while a game is open. Then the menu finds the row again by the
+file it stands for (`launcher/bird-return-row.h`):
+
+- The game, song or app is still there: its row, wherever that is now.
+- It is gone: the row that now stands in its place, or the last one. If its console has no game left, the consoles. If
+  its collection is empty, the collections. If a song's folder is gone, Home.
+
+Up to build 23 the menu went Home in all of these cases. Tested on a computer (`test-return-row.py`), on no handheld yet.
+It costs two small writes to memory when a game is opened, and one search through the list on the way back, only when the list changed.
+
 ## A game that still closes
 
-**Off**, and [tried on C](RETURN_PATH.md#the-menu-first-on-c) with test ports: today the menu comes back when the game is gone. When a port closes
-[behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
+For PSP games ([tried on C](RETURN_PATH.md#the-menu-first-on-c)) from build 24. For ports and games in RetroArch only on a card that asks for it; otherwise
+the menu comes back when the game is gone. When one closes [behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
 menu ([bird-closing.h](../launcher/bird-closing.h)) works as always:
 
 - **A [toast](#the-toast)** says "Closing Celeste Classic" once it has taken a second, for three seconds. A game that
   closes in less is never spoken of.
-- **What would leave the menu waits:** a game, also the same one, an app, a restart. The toast says so after 0.3 s, "Alter
-  Ego opens next", and stays. It starts within 20 ms of the other game's end. Sleep never waits.
+- **What would leave the menu waits:** a game, also the same one, an app, a restart. The toast says after 0.3 s
+  what is wanted, "Opening Alter Ego", "Restarting" or "Shutting down", and stays. It starts within 20 ms of the other
+  game's end. Sleep never waits.
 - **Taking it back:** B, or moving on. Another choice replaces it. A restart or power off is taken back by B only.
 - **The exit buttons pressed twice:** for the first two seconds Select and Start do nothing in the menu. Without that a
   second Select + Start opens the game's page (seen on C, 2026-12-26).
@@ -154,10 +172,15 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
 - **In the menu:** `toast_say(TOAST_NOTICE, 3000, text)`. A stay of 0 is until `toast_end()`.
 - **From another program:** `bird_notice("notice", 3000, "box-art-finished")`
   ([bird-notice.h](../launcher/bird-notice.h)). The names it knows are `update-available`, `download-finished`,
-  `wifi-disconnected` and `box-art-finished`; a new one is a word in [menu.tsv](../launcher/menu.tsv) and a line in
-  `toast_receive`. Each is said once until the handheld is switched off. **No program sends one yet.**
-- **When:** never during a game, never before applications are ready: the message waits in its file. Not while a game
-  still closes, and not in the kids' menu.
+  `wifi-disconnected`, `box-art-finished` and `save-not-on-card`; a new one is a word in
+  [menu.tsv](../launcher/menu.tsv) and a line in `toast_receive`. Each is said once until the handheld is switched off, a
+  save each time.
+- **A save that did not reach the card:** when the write behind the menu has failed twice, most likely because the card is
+  full, the menu says "A save is not on the card" for eight seconds. It can't be turned off. One that still waits when
+  every save has reached the card is taken back. The save stays in memory. After the next game, or at a
+  power off, a screen names the game and says to make room ([RETURN_PATH](RETURN_PATH.md)).
+- **When:** never during a game, never before applications are ready, never while the handheld sleeps: the message waits
+  in its file. Not while a game still closes, and not in the kids' menu.
 - **One at a time,** and the newest wins, but a notice waits behind a warning. The volume bar and the quick panel take its
   place at once; a message that could not be read yet comes back.
 - **Every look has it** in its quick panel's colors and letters, or in its own (`LOOK_TOAST_...` in its `look.h`). It never
@@ -181,8 +204,30 @@ asks `bar_battery_icon()` and `bar_battery_percent()` what to draw of it, and ca
 calls `draw_bar_smooth`, with antialiased icons in three weights, drawn ahead of time by
 [tools/mark-icons.py](../tools/mark-icons.py). A look whose text is pixels, and the plain menu, call `draw_bar_marks`.
 Every look that shows a battery has them. Avocet, Cormorant, Egret, Heron, Merlin, Oriole, Plover, Puffin, Sandpiper,
-Siskin and Toucan show no status. Looks with a clock also have a row for it. Not built: a download or music mark, and
-the order of the marks.
+Siskin and Toucan show no status. Looks with a clock also have a row for it. A download has one more mark, with no choice to hide it
+([background jobs](BACKGROUND_JOBS.md#in-the-menu)). Not built: a music mark, and the order of the marks.
+
+## Notifications
+
+Settings > System > Notifications, on by default. Off hides the notes that appear by themselves and only inform.
+It does not hide a warning that progress could be lost, or the answer to something you just pressed.
+
+| Note | Who draws it | Off |
+| --- | --- | --- |
+| Update available, download finished, Wi-Fi disconnected, box art finished | [The toast](#the-toast), in the menu | Hidden |
+| Achievement unlocked, mastery, progress, the line at a game's start | RetroArch | Hidden; the achievements app still lists them |
+| A save is not on the card, save questions, who is playing, second card out | A screen of its own | Shows |
+| Battery empty, a menu or theme that stopped | A screen of its own | Shows |
+| The screen-time limit coming up, an alarm | RetroArch or the clock | Shows: someone set it |
+| Closing, Opening, game switched, D-pad as stick, clip saved, volume and brightness | The menu or the game | Shows: it answers a press |
+| The box art question | The scraper, once | Shows: it asks, it does not tell |
+
+- **A new note** goes through `bird_notice` ([The toast](#the-toast)); one that warns of lost progress is
+  marked `always` in its line of `toast_receive`. A note over a game that only informs reads
+  `Bird/state/notifications` where the game is set up. `toast_say` inside the menu is for answers and warnings.
+- **Apps' own notes** use `bird_notice`, so they follow it.
+- **Cost:** nothing before the menu and nothing while a game runs. The file is read when a note arrives, and at
+  the launch of a game with achievements on.
 
 ## The level bar
 
@@ -205,8 +250,10 @@ Volume and brightness, our own, everywhere. Written and run on a computer, **on 
   on, so a stuck card holds up no later button. A change that fails is followed by the level that holds. Known: very
   fast up and down right at 0 or 100 can show a wrong end level.
 - **It leaves by itself** after 1.2 s. In the menu any button takes it away at once and then does what it does.
-- **A look's colors:** its quick panel's, or `LOOK_LEVEL_COLOURS` in its `look.h` (back, edge, filled, empty, sign and
-  number). A look that draws its own panel and names none gets a neutral dark bar.
+- **A look's colors:** `LOOK_LEVEL_COLOURS` in its `look.h` (back, edge, filled, empty, sign and number), or else its
+  quick panel's. A look that draws its own panel should name them; one that doesn't gets a neutral dark bar.
+- **Where it sits in the menu:** at the top center, or `LOOK_LEVEL_Y` lines down, for a look with a title or a header
+  there. Most of those put it at 388, just above the hints.
 - **A look's own drawing**, a knob that turns: `#define LOOK_LEVEL 1` and `look_level()`
   ([bird-quick-style.h](../launcher/bird-quick-style.h)).
 - **Cost:** hidden, one idle socket in the menu and one comparison a picture in RetroArch. Shown, the menu copies the
@@ -284,6 +331,11 @@ nearest ten, to `/run/bird/battery-left`. It shows nothing until it has timed fi
 from one hour on only whole hours: the chip can't measure what is drawn. The learned rate is kept over a restart
 (`Bird/state/battery-rate`), so a much heavier game than usual is followed only percent by percent.
 
+## Version
+
+Settings > System > About shows the version, from [tools/system/VERSION](../tools/system/VERSION). It is
+fixed when the menu is built, so no start reads anything for it.
+
 ## Start picture
 
 In build 20 and later, not yet checked on a handheld. **Settings > Appearance > Menu background** (action 28) chooses the picture behind the menu:
@@ -330,14 +382,16 @@ Three rows under **Settings > Screen & sound** and **Appearance**, all off on a 
 | Row | Choices | File in `Bird/state` |
 | --- | --- | --- |
 | Menu sound | Off, Clicks, Music, Both | `menu-sound` |
-| Vibration | Off, Light, Medium, Strong | `haptics` |
+| Vibration | Off, 1 to 10. Left and Right step and stop at the ends; A goes round | `haptics` |
 | Screensaver | Off, On | `screensaver` |
 
 **Sounds** are a separate program, `bird-chime` (`tools/system/bird-chime.c`). The menu sends it one byte in a
 datagram after the picture is drawn, and never waits. With the setting off the menu sends nothing and the supervisor
 skips the service. It starts after applications are ready ([the first press](#the-first-press) covers the time before), and lets go of the sound device when a game starts, in
 standby, and after 8 seconds without a click when there is no music. Music is the files in `Bird/music`, shuffled, or
-our own tune when there are none. It is silent while sound from Listen or the radio is kept, also a paused one. The tune and the clicks are made by the program from numbers
+our own tune when there are none. It is silent while sound from Listen or the radio is kept, also a paused one. With the
+volume at 0 or muted, the music stops after 8 seconds and the sound device closes. It begins again when the volume goes
+up, or when sound goes to headphones or a headset that has a volume. The tune and the clicks are made by the program from numbers
 (`tools/system/bird-tune.h`), so nothing recorded or borrowed ships.
 
 ### The first press
@@ -369,13 +423,15 @@ the start with sounds off tests for it once.
 
 **Haptics** (2026-12-25; in build 21 and later) is a tick of the vibration motor for each press, in the plain
 menu and in every look. The menu drives the motor itself, without the sound service: the pad's driver offers it to
-Linux as a force feedback device, so choosing a strength uploads one effect and each press after that writes one
+Linux as a force feedback device, so choosing a step uploads one effect and each press after that writes one
 event, after the picture. The driver starts the motor from a worker and the kernel stops it, so nothing waits. Off,
 nothing is opened or uploaded, and a press makes the same tests as before. The effect belongs to the menu's
 descriptor: leaving for a game or power off drops it and stops the motor. So the press that starts a game may barely
 be felt. It starts once the card is read; presses before that are still. With the system's `rumble.enabled=0` the
-driver ignores it. Light is 16 ms at 63% power, Medium 22 ms and Strong 40 ms at full power: guesses, because a
-motor's start-up time can only be felt (MS12).
+driver ignores it. Step 1 is 16 ms at 63% power (what was Light), step 4 is
+22 ms at full power (Medium) and step 10 is 40 ms (Strong). From step 4 the motor has full power, so higher steps only
+run longer. The lengths are guesses, because a motor's start-up time can only be felt (MS12). A card that says
+`light`, `medium` or `strong` reads as 1, 4 or 10.
 
 **Screensaver:** after a minute without a press, a random game's box art and name (with the scraper's pictures) at a
 new place every 10 seconds, or a small gray square without one. The first press only ends it. The screen still dims, 5 minutes after the
@@ -434,7 +490,7 @@ order. Up to 128 places, any number of games. B from something opened there lead
 ## Themes
 
 **Settings > Appearance > Themes** holds one row for each added [theme](FRONTENDS.md#choosing-one-and-keeping-it) and is absent without one.
-A row asks before it restarts with that menu, and in the theme that is in use it leads back to ours. So a theme must
+A row asks, then puts that menu up [without a restart](FRONTENDS.md#switching-without-a-restart), and in the theme that is in use it leads back to ours. So a theme must
 show this page like any other.
 
 ## Home style
@@ -453,6 +509,9 @@ games should not have to go through Play.
 The dock is Play, Listen, Read, Watch and Tools where they hold something, then Settings and Quit. A theme may draw
 it small ([Bunting](../apps/bunting/README.md), Wagtail, Sparrow); any other draws it as the last tiles.
 
+- Egret, Waxbill, Kingfisher and Roller show a game's cover on its Home tile
+  ([bird-covers.h](../launcher/bird-covers.h)). A press never waits for one: the tile is drawn as before, and covers
+  are read one at a time once no button waits. On a handheld: not timed.
 - It is made in [bird-home-style.h](../launcher/bird-home-style.h) as the same lines as a tiles file, so every look
   draws it with no code of its own, and a game on Home is that game, with its picture and facts.
 - `Bird/state/home-style` holds `games` or `systems`; without the file it is Everything. The tiles file is not touched.
@@ -464,6 +523,11 @@ it small ([Bunting](../apps/bunting/README.md), Wagtail, Sparrow); any other dra
   `LOOK_GROUPED_HOME`: a made Home is then one category, **Games** or **Systems**, before the other roots, not a
   category each. The person's own tiles are as before.
 - On a handheld: not tried. To check there: how long the first Home takes to change, and recent order after a game.
+
+A look with a Home of its own names `LOOK_HOME_DEFAULT`
+([harrier](../apps/harrier/README.md) and [courser](../apps/courser/README.md): the consoles;
+[siskin](../apps/siskin/README.md) and [nuthatch](../apps/nuthatch/README.md): the games). It has that Home while the card holds no word under
+Home and no moved tiles, and writes `everything` when a person chooses Everything.
 
 ### Home in the first picture
 
@@ -479,8 +543,9 @@ tiles file as it was. The start's menu reads it before its first picture, withou
   switch-off. A theme's archive carries the note too, and an update renews it.
 - The rewrite runs beside the menu, at idle priority, and shows nothing. **Before the supervisor does anything the
   menu asks next, a power off or restart included, it waits for it.** With nothing running that costs one test.
-- If it can't be done (battery low, a card fault), the start keeps what it had, and `Bird/state/home-retry` has
+- If it can't be done (battery low, a card fault, killed or cut off), the start keeps what it had, and `Bird/state/home-retry` has
   the supervisor try again at the next three starts, beside the menu too. After that only a change of Home asks.
+  The file is written before each try and erased once the start is written.
 - If the start's menu stops, `themes.py failed` goes back to the signed start file (or the theme without the
   note) and keeps the release and that note in `Bird/state/home-refused`. A new build tries it again, and so does
   a change of Home.
@@ -605,6 +670,9 @@ Host-tested, on no unit. **Select** on a game in any list (also Favorites, Recen
 page about it: its picture, year, maker, genre, players, the time played and whether it is finished. Left and right (or up and
 down) go to the games beside it, A plays it, B or Select goes back to the list, on the game last shown. A detail that
 isn't known has no line.
+
+**X on the game's Start page** opens the same page, and the footer there says X Details. So the page stays reachable in a
+look that gives Select to something else. On a system's Start page X does nothing and has no hint.
 
 - **Every look has it** without knowing about it: like the quick panel it takes the screen while the list is drawn to a copy.
   A look gives its colors with `LOOK_PAGE`, else they are the plain ones. Magpie uses Select to find things, so there the

@@ -84,15 +84,16 @@ so its first game mounts it, and a mounted part holds memory (below). The handhe
 ### Changing it on the handheld
 
 Settings > Applications > Emulators emulators ([emulators.py](../tools/system/emulators.py), host tests only, on
-no handheld) lists the big things only, each ON CARD or DELETED: PSP, DS, arcade, ScummVM and its
+no handheld) lists the big things only, each ON CARD or NOT ADDED: PSP, DS, arcade, ScummVM and its
 two data parts, PortMaster, 32-bit ports, Books, and the systems chosen one by one. The other small emulators have no row. Deleting asks
 first and says what stays; deleting PortMaster takes the 32-bit ports with it. It frees the part
 alone: the copy of PortMaster in the ports folder stays for the person's ports. For arcade and
 ScummVM, which have save folders of their own, it then asks "Delete game save files too?" with No
 first, and counts the games, every player's. Only that emulator's folders go, never games. X or Y
 there cancels like B, and a B pressed while it deletes keeps the save files. Backup and sync never
-delete, so their copies stay and deleted saves can come back with the next sync. Adding one back
-needs an update file of the running build on the card. A guest changes nothing. The screen's texts
+delete, so their copies stay and deleted saves can come back with the next sync. To add, A marks
+the ones wanted and X adds them all. Each comes from the file an install kept for it, or from an
+update file of the running build on the card. A guest changes nothing. The screen's texts
 are English only so far.
 
 ### What became a pack before that
@@ -232,12 +233,17 @@ from the base, needs `"extra": true` in its `alpha-layout.json` row.
 
 ### New parts in an update
 
-*In build 21 and later. Checked on a computer and in the emulator, not yet on a handheld.*
+*Checked on a computer. Not yet on a handheld.*
 
-Before it installs, an update that has `extra` parts the card never heard of names them and asks once: "NEW IN THIS
-VERSION", their names, "ADD ALL 3? 12 MB". B or no answer leaves them out and writes `-name`, so no later update asks again.
-It asks only when there is room for them. Over Wi-Fi it asks before the download, so nothing waits afterward. A build up to 20
-has already asked its own questions by then, so its update waits 30 seconds for this one and goes on.
+When an update has `extra` parts the card never heard of, the question whether to install names them: "NEW IN THIS
+VERSION", their names, "A INSTALL WITH THEM, X INSTALL WITHOUT THEM, B CANCEL". One press answers both, so nothing waits
+in the middle of an install. No answer for two minutes installs nothing and remembers nothing. Only X writes `-name`, so
+no later update asks again. Without room for them the screen says so and A installs. The card notes their names in
+`Bird/state/parts-not-asked`, and the next update asks. Settings > Applications > Emulators lists an emulator left out
+and adds it from the file the install kept.
+
+The screen is the new build's, run from the update file, so it holds from the install of the first build that has it. The
+builds before it asked a second question after Install and took two minutes of silence as No.
 
 The names come from [parts.tsv](../tools/system/parts.tsv), which travels in the signed update. A
 [test](../kernel/rocknix/tests/test-alpha-parts.py) wants a line there for every part.
@@ -275,9 +281,15 @@ Only 32-bit and x86 ports used the libraries. DraStic, PortMaster itself and the
 | --- | --- |
 | 0 | Done |
 | 1 | Refused. The reason is printed |
-| 3 | An update still waits for Keep. Its answer comes first, so a part never differs between two builds |
+| 3 | An update still waits for Keep, and the older build has this part too. Its answer comes first, so such a part never differs between two builds |
 | 4 | The older build runs beside a newer one: `part forget` first |
 | 5 | No update file of this build on the card |
+
+**Adding before Keep.** What the older build has no part for, such as an emulator that is new in the update, can be added
+at once, and going back stays possible ([model](../tools/parts-model/README.md), rule 5).
+
+**Left-out emulators keep their file.** An install puts the file of every `extra` emulator that it left out under
+`Bird/parts-kept`, so adding one later needs neither the update file nor Wi-Fi. The next install renews the folder.
 
 The order is what a power cut can't hurt:
 

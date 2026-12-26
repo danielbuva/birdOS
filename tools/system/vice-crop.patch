@@ -1,6 +1,18 @@
 --- a/libretro/libretro-core.c
 +++ b/libretro/libretro-core.c
-@@ -8716,7 +8716,12 @@
+@@ -8215,8 +8215,9 @@
+    {
+       case 0:
+          /* Crop mode init */
+-         if (crop_id)
+-            crop_id_prev     = -1;
++         /* birdOS: tell the frontend the new size also without cropping.  The
++          * C128 starts on the 80 column canvas and kept its aspect. */
++         crop_id_prev        = -1;
+          retrow_crop         = retrow;
+          retroh_crop         = retroh;
+          retroXS_crop_offset = 0;
+@@ -8730,7 +8731,12 @@
     }
  
     /* Video output */
