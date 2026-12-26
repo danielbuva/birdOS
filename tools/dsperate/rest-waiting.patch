@@ -1,0 +1,29 @@
+diff --git a/src/core/gpu/line_worker.h b/src/core/gpu/line_worker.h
+index 0cbb50c6..231b56c5 100644
+--- a/src/core/gpu/line_worker.h
++++ b/src/core/gpu/line_worker.h
+@@ -76,11 +76,24 @@ public:
+     if (ack_.load(std::memory_order_acquire) == n) return;
+     if (handoff::enabled) handoff::stats().wait_site[kind_][site & 7].fetch_add(1, std::memory_order_relaxed);
+     const u64 t0 = handoff::enabled ? handoff::now_ns() : 0;
++#if defined(__aarch64__) && !defined(__SANITIZE_THREAD__)
++    // The core rests until the worker's store to ack_ takes the line away: as quick as spinning, without the
++    // work. Interrupts and the timer's event stream end a rest as well; then the worker may need this very core.
++    static_assert(sizeof ack_ == 4 && std::atomic<u32>::is_always_lock_free);
++    for (u32 rests = 0;;) {
++      u32 v;
++      asm volatile("ldaxr %w0, %1" : "=r"(v) : "Q"(ack_) : "memory");
++      if (v == n) { asm volatile("clrex"); break; }
++      asm volatile("wfe" ::: "memory");
++      if (++rests > 4) std::this_thread::yield();
++    }
++#else
+     int spins = 4000;
+     while (ack_.load(std::memory_order_acquire) != n) {
+       if (--spins > 0) cpu_relax();
+       else std::this_thread::yield();
+     }
++#endif
+     if (handoff::enabled) {
+       const u64 t1 = handoff::now_ns(), done = done_ns_.load(std::memory_order_relaxed);
+       handoff::stats().wait[kind_].add(t1 - t0);
