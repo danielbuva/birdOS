@@ -141,6 +141,9 @@ answer, not tried on a handheld yet:
   range and refuses is tried once more after NetworkManager alone has started
   over. A changed password costs that wait once before the screen asks for the
   new one. Still not known: why the first login sometimes times out.
+- A network that would not join while the page was open gets one more try behind the menu once the page is left:
+  the same 30 seconds, then NetworkManager starts over. Once until a connection or the switch, so a wrong password is
+  not tried again and again. Not while a game runs or anyone else uses the radio, and switching Wi-Fi off ends it.
 - Wi-Fi left on is helped at a start too: it gives the saved networks 30 seconds
   behind the menu (longer while a login is under way), then starts NetworkManager
   over once. That happens also when none of them is in range.

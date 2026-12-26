@@ -19,10 +19,11 @@ out of the link of two handhelds, that the radio rests with the handheld, and th
 | Somebody watches a download's keeper | It is killed, and the radio stays on in the menu |
 | The watcher looks and stops within one turn | The killed keeper's start brings the radio up after the watcher has gone, or a new download loses it |
 
-[replay.py](replay.py) runs the real `bird-network.sh` and `bird-link.sh` through twelve such orders, with services and a
+[replay.py](replay.py) runs the real `bird-network.sh` and `bird-link.sh` through fifteen such orders, with services and a
 radio that only pretend, in about 10 seconds (`--tree CHECKOUT` for another checkout). On 2026-12-26 eight of them were
 wrong. Since the repairs none is. The
-last one, a new download that lost the radio, came with the watcher and was found when the model learned of it.
+twelfth, a new download that lost the radio, came with the watcher and was found when the model learned of it. The last
+three are the one more try after the page is left, which `model.blood` does not describe.
 
 Not described: the driver and its recovery, wrong passwords, Bluetooth.
 
