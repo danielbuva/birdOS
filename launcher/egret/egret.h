@@ -138,19 +138,21 @@ static void eg_list(const struct fk *s) {
 #define EG_GRAIN 3          /* pixels */
 #define EG_PAPER_GREY 0xcbc8bcU
 
-/* The screen changes as soft grain: cell by cell, in a scattered order, the old
- * picture turns paper grey and then into the new one. Only cells that differ are
- * touched, so nothing flashes; and while presses follow each other closely, as
- * with a button held, it cuts straight to the new picture. */
+/* A page opening comes in as soft grain: cell by cell, in a scattered order, the
+ * old picture turns paper grey and then into the new one, as a reader's full
+ * refresh, only gentle. Moving within a page changes just what changed, at once.
+ * Only cells that differ are touched, so nothing flashes; and pages opened close
+ * together cut straight. */
 static void eg_grain(const struct fk *s) {
     static u64 last;
     static int held;
-    u64 key = fk_at.started ? fk_at.started : fk_at.entered;
+    u64 key = fk_at.entered;
+    fk_at.started = 0U; /* a move has no frames after its first */
     if (key && key != last) {
-        held = key - last < 300U;
+        held = key - last < 600U;
         last = key;
     }
-    int p = s->t < s->enter ? s->t : s->enter;
+    int p = s->enter;
     if (!key || held || p >= 256 || !fk_at.shown) return;
     const u32 *old = fk_back[fk_at.flip];
     u32 edge = (u32)p * (256U + 96U) / 256U;
