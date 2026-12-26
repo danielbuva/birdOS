@@ -914,13 +914,15 @@ static const char *lb_place(void) {
     return menu_node[view_node()].label;
 }
 
+static void lb_key_dot(int x, int y, int w, int h, u32 tone) { lb_round(x, y, w, h, 0, tone, 256U); }
 /* A button and what it does; returns where the next one starts. */
 static int lb_hint(int x, const char *button, const char *word) {
     char low[48];
     int wide = lb_width(&lb_small, button) + 12;
     if (wide < 22) wide = 22;
-    lb_round(x, 450, wide, 22, 10, lb_mark(), 256U);
-    lb_centred(&lb_small, x + wide / 2, 461, button, lb_paper(), 256U, 60);
+    lb_round(x, 450, wide, 22, 10, bird_key_fill(button, lb_mark()), 256U);
+    lb_centred(&lb_small, x + wide / 2, 461, bird_key_mark(button), bird_key_ink(button, lb_paper()), 256U, 60);
+    bird_key_over(button, x + wide / 2, 461, 20, bird_key_ink(button, lb_paper()), lb_key_dot);
     return lb_text(&lb_small, x + wide + 6, 461, lb_low(word, low, sizeof(low)), lb_ink(), 256U, 130) + 16;
 }
 

@@ -1400,6 +1400,7 @@ static u32 cr_neighbor(u32 root, int by) {
     return 0U;
 }
 
+static void cr_key_dot(int x, int y, int w, int h, u32 tone) { cr_fill(x, y, x + w, y + h, tone); }
 static int cr_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = cr_note(word, title, sizeof(title));
@@ -1407,8 +1408,9 @@ static int cr_hint(int x, const char *button, const char *word) {
     x -= width;
     (void)cr_text(&cr_small, x, 21, name, CINK, width + 4);
     x -= 16;
-    cr_disc(x, 20, 44, 0, CINK);
-    cr_text_middle(&cr_small, x, 21, button, CWHITE, 20);
+    cr_disc(x, 20, 44, 0, bird_key_fill(button, CINK));
+    cr_text_middle(&cr_small, x, 21, bird_key_mark(button), bird_key_ink(button, CWHITE), 20);
+    bird_key_over(button, x, 20, 22, bird_key_ink(button, CWHITE), cr_key_dot);
     return x - 26;
 }
 
@@ -1416,7 +1418,7 @@ static u64 cr_foot_key(u32 root, u32 level) {
     u32 facts[9] = {
         (u32)pending_replacement, (u32)pending_launch.kind, level, view, (u32)search_length,
         selection == SEARCH_KEYS, (u32)selected_can_be_favorite(), (u32)random_scope(),
-        root | cr_neighbor(root, -1) << 8 | cr_neighbor(root, 1) << 16,
+        root | cr_neighbor(root, -1) << 8 | cr_neighbor(root, 1) << 16 | button_layout << 24,
     };
     u64 key = cr_hash(CR_SEED, facts, sizeof(facts));
     key = cr_hash_text(key, selected_action());

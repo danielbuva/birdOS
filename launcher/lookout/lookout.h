@@ -851,6 +851,7 @@ static void lk_status(void) {
     (void)draw_bar_marks(lk_mark_fill, x, y - 9, 0xffffffU);
 }
 
+static void lk_dot(int x, int y, int w, int h, u32 tone) { lk_band(x, y, w, h, tone, 256U); }
 static int lk_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = lk_case(word, title, sizeof(title), 1);
@@ -859,7 +860,8 @@ static int lk_hint(int x, const char *button, const char *word) {
     (void)lk_text(&lk_small, x, 456, name, 0xffffffU, 170U, width + 4);
     width = lk_width(&lk_small, button);
     x -= width + 6;
-    (void)lk_text(&lk_small, x, 456, button, LK_BRASS, 256U, width + 4);
+    (void)lk_text(&lk_small, x, 456, bird_key_mark(button), LK_BRASS, 256U, width + 4);
+    bird_key_over(button, x + width / 2, 456, 14, LK_BRASS, lk_dot);
     return x - 16;
 }
 

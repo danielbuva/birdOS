@@ -838,14 +838,16 @@ static u32 ng_root_figure(void) {
 
 static int ng_at_home(void) { return view == VIEW_MENU && !menu_page; }
 
+static void ng_key_dot(int x, int y, int w, int h, u32 tone) { ng_blend(x, y, w, h, tone, 256U); }
 /* A hint: the button in a small gold circle, its word after it. */
 static int ng_hint(int x, int y, const char *button, const char *word, u32 alpha) {
     char title[48];
     const char *name = ng_case(word, title, sizeof(title), 1);
     int width = 26 + ng_width(&ng_small_font, name);
     if (alpha) {
-        ng_ring(x + 9, y, 10, NG_GOLD, 200U);
-        ng_centred(&ng_small_font, x + 9, y, button, NG_BRIGHT, alpha, 18);
+        ng_ring(x + 9, y, 10, bird_key_fill(button, NG_GOLD), 200U);
+        ng_centred(&ng_small_font, x + 9, y, bird_key_mark(button), NG_BRIGHT, alpha, 18);
+        bird_key_over(button, x + 9, y, 18, NG_BRIGHT, ng_key_dot);
         (void)ng_text(&ng_small_font, x + 25, y, name, NG_IVORY, alpha * 3U / 4U, width);
     }
     return width;

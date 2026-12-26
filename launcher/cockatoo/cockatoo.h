@@ -606,8 +606,11 @@ static void ckt_battery(void) {
 /* A button as it is on the handheld: a round key with its letter. */
 static void ckt_key(int cx, int cy, const char *letter, u32 colour) {
     ckt_ellipse(cx, cy, 19, 19, CKT_INK);
-    ckt_ellipse(cx, cy, 15, 15, colour);
-    ckt_line(CKT_S, cx, cy - ckt_cap[CKT_S] / 2, letter, (u32)string_length(letter), 34, 0xffffffU);
+    ckt_ellipse(cx, cy, 15, 15, bird_key_fill(letter, colour));
+    const char *mark = bird_key_mark(letter);
+    ckt_line(CKT_S, cx, cy - ckt_cap[CKT_S] / 2, mark, (u32)string_length(mark), 34,
+             bird_key_ink(letter, 0xffffffU));
+    bird_key_over(letter, cx, cy, 24, bird_key_ink(letter, 0xffffffU), ckt_box);
 }
 
 /* The way back, always in the same place: the B key, an arrow and the word. */

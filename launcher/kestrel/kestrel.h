@@ -887,8 +887,9 @@ static void kes_choices(void) {
 static int kes_hint(int x, const char *button, const char *word) {
     int y = KES_FOOT_Y + 5;
     if (x + 30 + kes_width(KES_S, word) > KES_RIGHT) return x;
-    kes_box(x, y - 2, 18, 17, KES_LINE);
-    kes_word(KES_S, x + 5, y, button, KES_LIT_INK);
+    kes_box(x, y - 2, 18, 17, bird_key_fill(button, KES_LINE));
+    kes_word(KES_S, x + 5, y, bird_key_mark(button), bird_key_ink(button, KES_LIT_INK));
+    bird_key_over(button, x + 9, y + 6, 16, bird_key_ink(button, KES_LIT_INK), kes_box);
     kes_word(KES_S, x + 26, y, word, KES_INK);
     return x + 26 + kes_width(KES_S, word) + 22;
 }

@@ -146,6 +146,7 @@ static __attribute__((noinline, minsize)) int ow_read_zone(void) {
 /* The letter's eight rows of five points: the mark, then the seven. */
 static void ow_letter_rows(u32 code, u8 *rows) {
     for (u32 i = 0U; i < 8U; i++) rows[i] = 0U;
+    if (bird_key_rows(code, rows)) return;
     if (code == ' ') return;
     if (language_byte((char)code)) {
         if (code < 0x20U && code <= menu_glyphs[0])
@@ -423,7 +424,7 @@ static void ow_choices(void) {
 /* What the buttons do, along the bottom, and what is queued above it. */
 static int ow_key(int x, const char *button, const char *word) {
     if (x > 204) return x;
-    x = ow_text(x, 151, button, OW_BAR, 1) + 3;
+    x = ow_text(x, 151, bird_key_ascii(button), OW_BAR, 1) + 3;
     return ow_text(x, 151, word, OW_QUIET, (240 - x) / 6) + 9;
 }
 

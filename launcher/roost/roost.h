@@ -436,6 +436,7 @@ static void roost_choices(void) {
     }
 }
 
+static void roost_dot(int x, int y, int w, int h, u32 tone) { roost_shade(x, y, w, h, tone, 256U); }
 static int roost_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = roost_case(word, title, sizeof(title));
@@ -444,7 +445,8 @@ static int roost_hint(int x, const char *button, const char *word) {
     (void)roost_text(&roost_small, x, 467, name, 0xffffffU, 180U, width + 4);
     width = roost_width(&roost_small, button);
     x -= width + 6;
-    (void)roost_text(&roost_small, x, 467, button, 0xffc890U, 256U, width + 4);
+    (void)roost_text(&roost_small, x, 467, bird_key_mark(button), 0xffc890U, 256U, width + 4);
+    bird_key_over(button, x + width / 2, 467, 14, 0xffc890U, roost_dot);
     return x - 18;
 }
 

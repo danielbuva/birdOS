@@ -583,15 +583,18 @@ static void cube_status(void) {
     (void)draw_bar_marks(cube_mark_fill, x, 15, 0xc0c0d0U);
 }
 
+static void cube_dot(int x, int y, int w, int h, u32 tone) { cube_fill(x, y, w, h, tone, 256U); }
 /* A round button and what it does; returns where the next one starts. */
 static int cube_hint(int x, const char *button, u32 tone, const char *word) {
     char title[48];
+    tone = bird_key_fill(button, tone);
     const char *name = cube_title(word, title, sizeof(title));
     for (int dy = -9; dy <= 9; dy++)
         for (int dx = -9; dx <= 9; dx++)
             if (dx * dx + dy * dy <= 82) cube_back[(460 + dy) * CW + x + 9 + dx] = tone;
-    (void)cube_text(&cube_small, x + 9 - cube_width(&cube_small, button) / 2, 460, button,
-                    0x08080cU, 256U, 24);
+    (void)cube_text(&cube_small, x + 9 - cube_width(&cube_small, button) / 2, 460, bird_key_mark(button),
+                    bird_key_ink(button, 0x08080cU), 256U, 24);
+    bird_key_over(button, x + 9, 460, 18, bird_key_ink(button, 0x08080cU), cube_dot);
     x = cube_text(&cube_small, x + 24, 460, name, 0xd0d0dcU, 256U, 150);
     return x + 22;
 }

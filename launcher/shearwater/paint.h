@@ -422,12 +422,14 @@ static u64 pt_top_key(const struct pt_top *top) {
                         top->charge) ^ (u64)menu_marks << 40;
 }
 
+static void pt_dot(int x, int y, int w, int h, u32 tone) { pt_round(x, y, w, h, 0, tone); }
 /* A button in a circle, then what it does. */
 static int pt_hint(int x, int y, const char *button, const char *word) {
     int wide = pt_wide(PT_SMALL, button) + 12;
     if (wide < 24) wide = 24;
-    pt_round(x, y, wide, 24, 12, PT_PANEL);
-    (void)pt_word(PT_SMALL, x + (wide - pt_wide(PT_SMALL, button)) / 2, y + 5, button, PT_ACCENT);
+    pt_round(x, y, wide, 24, 12, bird_key_fill(button, PT_PANEL));
+    (void)pt_word(PT_SMALL, x + (wide - pt_wide(PT_SMALL, button)) / 2, y + 5, bird_key_mark(button), bird_key_ink(button, PT_ACCENT));
+    bird_key_over(button, x + wide / 2, y + 12, 22, bird_key_ink(button, PT_ACCENT), pt_dot);
     return pt_word(PT_SMALL, x + wide + 6, y + 5, word, PT_QUIET) + 18;
 }
 
@@ -436,7 +438,7 @@ static int pt_hint(int x, int y, const char *button, const char *word) {
 static u64 pt_hints(int y, int draw) {
     const char *button[5], *word[5], *action = selected_action();
     u32 count = 0U;
-    u64 key = 7U;
+    u64 key = 7U + button_layout;
     int x = 18;
 #define PT_HINT(b, w) (button[count] = (b), word[count] = (w), count++)
     if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {

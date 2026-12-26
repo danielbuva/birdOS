@@ -954,6 +954,10 @@ static void xmb_status(void) {
     }
 }
 
+static void xmb_key_dot(int x, int y, int w, int h, u32 tone) { for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++)
+            if (row >= clip_top && row < clip_bottom && row >= 0 && row < XH && column >= 0 && column < XW)
+                xmb_back[row * XW + column] = tone; }
 static int xmb_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = xmb_note(word, title, sizeof(title));
@@ -962,7 +966,8 @@ static int xmb_hint(int x, const char *button, const char *word) {
     (void)xmb_text(&xmb_small, x, 456, name, 170U, width + 4, 0);
     width = xmb_width(&xmb_small, button);
     x -= width + 6;
-    (void)xmb_text(&xmb_small, x, 456, button, 256U, width + 4, 0);
+    (void)xmb_text(&xmb_small, x, 456, bird_key_mark(button), 256U, width + 4, 0);
+    bird_key_over(button, x + width / 2, 456, 14, 0xffffffU, xmb_key_dot);
     return x - 16;
 }
 

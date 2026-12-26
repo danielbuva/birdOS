@@ -844,8 +844,9 @@ static int gos_hint_width(const char *button, const char *word) {
 static int gos_hint(int x, const char *button, const char *word) {
     int wide = gos_length(GOS_S, button) + 18;
     if (wide < 34) wide = 34;
-    gos_slant(x, 447, wide, 27, 6, GOS_AMBER);
-    (void)gos_word(GOS_S, x + (wide + 6 - gos_length(GOS_S, button)) / 2, 452, button, GOS_INK);
+    gos_slant(x, 447, wide, 27, 6, bird_key_fill(button, GOS_AMBER));
+    (void)gos_word(GOS_S, x + (wide + 6 - gos_length(GOS_S, button)) / 2, 452, bird_key_mark(button), bird_key_ink(button, GOS_INK));
+    bird_key_over(button, x + (wide + 6) / 2, 460, 24, bird_key_ink(button, GOS_INK), gos_box);
     if (word[0]) (void)gos_word(GOS_S, x + wide + 14, 452, word, GOS_PAPER);
     return x + gos_hint_width(button, word);
 }

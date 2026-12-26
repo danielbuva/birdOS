@@ -466,9 +466,10 @@ static void bw_menu_bar(const char *where) {
 
 /* A button's letter and what it does, in the bar at the bottom. */
 static int bw_hint(int x, const char *button, const char *word) {
-    bw_fill(x + 2, 456, 16, 20, BW_INK);
-    bw_fill(x, 458, 20, 16, BW_INK);
-    bw_text_middle(x, 20, 459, button, BW_WHITE, 0);
+    bw_fill(x + 2, 456, 16, 20, bird_key_fill(button, BW_INK));
+    bw_fill(x, 458, 20, 16, bird_key_fill(button, BW_INK));
+    bw_text_middle(x, 20, 459, bird_key_mark(button), bird_key_ink(button, BW_WHITE), 0);
+    bird_key_over(button, x + 10, 466, 18, bird_key_ink(button, BW_WHITE), bw_fill);
     return bw_text(x + 26, 459, word, 2, BW_INK, 180, 0) + 22;
 }
 

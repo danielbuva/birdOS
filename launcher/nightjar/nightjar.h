@@ -704,6 +704,8 @@ static void nj_status(void) {
     (void)nj_text(&nj_small, x, 28, text, NJ_GREY, 256U, 120);
 }
 
+static void nj_key_dot(int x, int y, int w, int h, u32 tone) { for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) nj_dot(column, row, tone, 256U); }
 static int nj_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = nj_case(word, title, sizeof(title), 1);
@@ -711,9 +713,10 @@ static int nj_hint(int x, const char *button, const char *word) {
     x -= width;
     (void)nj_text(&nj_small, x, 458, name, NJ_WHITE, 200U, width + 4);
     x -= 18;
-    nj_light(x + 3, 458, 11, NJ_CYAN, 110U);
+    nj_light(x + 3, 458, 11, bird_key_fill(button, NJ_CYAN), 110U);
     width = nj_width(&nj_small, button);
-    (void)nj_text(&nj_small, x + 3 - width / 2, 458, button, NJ_WHITE, 256U, width + 4);
+    (void)nj_text(&nj_small, x + 3 - width / 2, 458, bird_key_mark(button), NJ_WHITE, 256U, width + 4);
+    bird_key_over(button, x + 3, 458, 20, NJ_WHITE, nj_key_dot);
     return x - 24;
 }
 

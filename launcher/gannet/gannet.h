@@ -709,6 +709,7 @@ static void gn_status(int end, int y, u32 ink, u32 charging) {
     text[length] = 0;
     gn_right(&gn_small, end, y, text, ink, 256U);
 }
+static void gn_dot(int x, int y, int w, int h, u32 tone) { gn_blend(x, y, w, h, tone, 256U); }
 /* A hint: the button in orange, its word after it. Draws if alpha. Returns how
  * wide it is. */
 static int gn_hint(int x, int y, const char *button, const char *word, u32 alpha) {
@@ -716,7 +717,8 @@ static int gn_hint(int x, int y, const char *button, const char *word, u32 alpha
     const char *name = gn_case(word, title, sizeof(title), 1);
     int first = gn_width(&gn_small, button) + 6, width = first + gn_width(&gn_small, name);
     if (alpha) {
-        (void)gn_text(&gn_small, x, y, button, GN_AMBER, alpha, first);
+        (void)gn_text(&gn_small, x, y, bird_key_mark(button), GN_AMBER, alpha, first);
+        bird_key_over(button, x + (first - 6) / 2, y, 14, GN_AMBER, gn_dot);
         (void)gn_text(&gn_small, x + first, y, name, GN_PAPER, alpha, width - first + 4);
     }
     return width;

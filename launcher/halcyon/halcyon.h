@@ -566,6 +566,7 @@ static void hy_place(struct hy_plan *plan) {
     plan->left = HY_MIDDLE - plan->width / 2;
 }
 
+static void hy_dot(int x, int y, int w, int h, u32 tone) { hy_blend(x, y, w, h, tone, 256U); }
 /* A hint: the button in orange, its word after it. Draws if alpha. Returns how
  * wide it is. */
 static int hy_hint(int x, int y, const char *button, const char *word, u32 alpha) {
@@ -573,7 +574,8 @@ static int hy_hint(int x, int y, const char *button, const char *word, u32 alpha
     const char *name = hy_case(word, title, sizeof(title), 1);
     int first = hy_width(&hy_small, button) + 6, width = first + hy_width(&hy_small, name);
     if (alpha) {
-        (void)hy_text(&hy_small, x, y, button, HY_ORANGE, alpha, first);
+        (void)hy_text(&hy_small, x, y, bird_key_mark(button), HY_ORANGE, alpha, first);
+        bird_key_over(button, x + (first - 6) / 2, y, 14, HY_ORANGE, hy_dot);
         (void)hy_text(&hy_small, x + first, y, name, HY_PAPER, alpha * 3U / 4U, width - first + 4);
     }
     return width;
