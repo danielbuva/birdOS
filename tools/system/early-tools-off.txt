@@ -1,0 +1,27 @@
+# What small_tools=1 in early.sh leaves out of the early archive's BusyBox.
+# No script that runs from the archive names one of these, except the pinned
+# /init for a start over the network, which this device doesn't have.
+# test-early-tools.py checks both. SYSTEM's BusyBox keeps them all.
+
+# Editors, pagers, calculators and small programs for a person at a terminal
+VI LESS BC FEATURE_DC_BIG TREE ASCII TTY KILLALL LSOF SHOW_USAGE UNICODE_SUPPORT FEATURE_FAST_TOP
+UUDECODE UUENCODE BASE32 BASE64 TSORT CRC32 CHATTR IONICE
+
+# Flash chips, network starts, partition tables: none here before SYSTEM
+FLASH_ERASEALL NANDWRITE NBDCLIENT ETHER_WAKE PING FDISK PIVOT_ROOT SEEDRNG UEVENT
+
+# Fonts and keyboards of a text console
+LOADFONT KBD_MODE CHVT
+
+# The archive has no kernel modules beside the ones insmod loads by path
+MODPROBE LSMOD RMMOD MODINFO
+
+# Packing, and archives other than tar and gzip
+GZIP FEATURE_SEAMLESS_XZ FEATURE_SEAMLESS_LZMA FEATURE_SEAMLESS_BZ2
+
+# Names of file systems. FAT, exFAT, ext and SquashFS stay for mount LABEL=
+FEATURE_VOLUMEID_BTRFS FEATURE_VOLUMEID_CRAMFS FEATURE_VOLUMEID_EROFS FEATURE_VOLUMEID_F2FS
+FEATURE_VOLUMEID_HFS FEATURE_VOLUMEID_ISO9660 FEATURE_VOLUMEID_JFS FEATURE_VOLUMEID_LINUXRAID
+FEATURE_VOLUMEID_LINUXSWAP FEATURE_VOLUMEID_LUKS FEATURE_VOLUMEID_MINIX FEATURE_VOLUMEID_NILFS
+FEATURE_VOLUMEID_NTFS FEATURE_VOLUMEID_OCFS2 FEATURE_VOLUMEID_REISERFS FEATURE_VOLUMEID_ROMFS
+FEATURE_VOLUMEID_SYSV FEATURE_VOLUMEID_UBIFS FEATURE_VOLUMEID_UDF FEATURE_VOLUMEID_XFS
