@@ -42,10 +42,23 @@ with tempfile.TemporaryDirectory(prefix="bird-pip-") as temporary:
     paths = {"BIRD_PIP_FILE": top / "pip", "BIRD_PIP_PLACE": top / "place", "BIRD_PIP_INPUT": top / "pad",
              "BIRD_PIP_RECENT": top / "recent.txt"}
     program = top / "bird-pip"
+    # Notes the order of the two calls that decide whether the video's place is saved.
+    (top / "order.c").write_text(f'''#include <mpv/render.h>
+#include <stdio.h>
+static void note(const char *what) {{
+    FILE *f = fopen("{top}/order", "a");
+    if (f) {{ fprintf(f, "%s\\n", what); fclose(f); }}
+}}
+int __real_mpv_command(mpv_handle *mpv, const char **args);
+void __real_mpv_render_context_free(mpv_render_context *render);
+int __wrap_mpv_command(mpv_handle *mpv, const char **args) {{ note(args[0]); return __real_mpv_command(mpv, args); }}
+void __wrap_mpv_render_context_free(mpv_render_context *render) {{ note("free"); __real_mpv_render_context_free(render); }}
+''')
     subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror",
                     *[f'-D{name}="{path}"' for name, path in paths.items()],
                     f"-I{ROOT}/tools/system", f"-I{KIT}", "-o", str(program), str(PIP / "bird-pip.c"),
-                    str(KIT / "bird-kit.c"), str(KIT / "qrcodegen.c"), "-lmpv", "-lm"], check=True)
+                    str(KIT / "bird-kit.c"), str(KIT / "qrcodegen.c"), str(top / "order.c"),
+                    "-Wl,--wrap=mpv_command,--wrap=mpv_render_context_free", "-lmpv", "-lm"], check=True)
 
     # Black with a line of subtitles: anything bright in the window is the subtitle.
     video = top / "film one.mp4"
@@ -179,6 +192,9 @@ with tempfile.TemporaryDirectory(prefix="bird-pip-") as temporary:
     press(X)
     player.wait(10)
     assert player.returncode == 0 and not paths["BIRD_PIP_FILE"].exists()
+    # mpv saves the place of a video that is still playing, so the picture goes last.
+    order = (top / "order").read_text().split()
+    assert order[-2:] == ["quit-watch-later", "free"], order
     player = subprocess.Popen([str(program), str(video)], env=environment, stderr=subprocess.DEVNULL)
     until(lambda: shared().get("w"), "no picture the second time")
     assert (shared()["x"], shared()["y"], shared()["w"]) == place, (shared(), place)
@@ -189,6 +205,24 @@ with tempfile.TemporaryDirectory(prefix="bird-pip-") as temporary:
     # The game ends without closing the window: the player goes with it.
     subprocess.run(["sh", "-c", f'"{program}" 2>/dev/null & sleep 1.5'], env=environment, check=True)
     until(lambda: not paths["BIRD_PIP_FILE"].exists(), "the player outlived its game")
+
+    # A file's own subtitle look is left alone: a sign it places high stays whole
+    # inside the window, where an enlarged one would run out of the top.
+    styled = top / "styled.mp4"
+    styled.write_bytes(video.read_bytes())
+    (top / "styled.ass").write_text(
+        "[Script Info]\nScriptType: v4.00+\nPlayResX: 640\nPlayResY: 360\n\n[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, Alignment\nStyle: Default,sans,40,&H0000FFFF,2\n\n"
+        "[Events]\nFormat: Layer, Start, End, Style, Text\n"
+        "Dialogue: 0,0:00:00.00,0:02:00.00,Default,{\\pos(320,50)}A SIGN AT THE TOP\n")
+    player = subprocess.Popen([str(program), str(styled)], env=environment, stderr=subprocess.DEVNULL)
+    until(lambda: shared().get("w") and bright() > 40, "no styled subtitle")
+    s, data = read()
+    start = HEAD.size + BAR * 2 + s["front"] * PX * 2
+    top_rows = memoryview(data)[start:start + s["w"] * 3 * 2].cast("H")
+    assert not any((p >> 12) > 9 and (p >> 8 & 15) > 9 for p in top_rows), "the sign ran out of the window"
+    player.send_signal(signal.SIGTERM)
+    player.wait(10)
 
     # Nothing to play, or a broken file: it says so and leaves nothing behind.
     (top / "bad.mp4").write_text("not a video")

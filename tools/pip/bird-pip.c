@@ -172,14 +172,22 @@ static void resize(int to)
     draw();
 }
 
-/* Subtitles are sized by the window's height, which makes them too small to read
- * in a small one. */
+/* Subtitles are sized by the window's height, which makes plain text too small
+ * to read in a small one, so that is enlarged. A file that brings its own look
+ * (ASS styles and signs, pictures) is drawn as it is: enlarged, its signs run
+ * out of the window. */
 static void subtitle_size(void)
 {
+    static const char *const plain[] = { "subrip", "webvtt", "mov_text", "text" };
+    char *codec = mpv_get_property_string(mpv, "current-tracks/sub/codec");
     int w, h;
-    double scale;
+    double scale = 1;
+    size_t i;
     window_size(&w, &h);
-    scale = 360.0 / h;
+    for (i = 0; codec && i < sizeof(plain) / sizeof(*plain); i++)
+        if (!strcmp(codec, plain[i]))
+            scale = 360.0 / h;
+    mpv_free(codec);
     scale = scale < 1 ? 1 : scale > 2.2 ? 2.2 : scale;
     mpv_set_property(mpv, "sub-scale", MPV_FORMAT_DOUBLE, &scale);
 }
@@ -451,6 +459,7 @@ static bool player_start(const char *video)
     mpv_render_context_set_update_callback(render, woken, NULL);
     mpv_set_wakeup_callback(mpv, woken, NULL);
     mpv_observe_property(mpv, 0, "video-params", MPV_FORMAT_NONE);
+    mpv_observe_property(mpv, 1, "current-tracks/sub/codec", MPV_FORMAT_NONE);
     const char *load[] = { "loadfile", video, NULL };
     return mpv_command(mpv, load) >= 0;
 }
@@ -471,6 +480,10 @@ static bool player_events(void)
         }
         if (event->event_id == MPV_EVENT_PROPERTY_CHANGE) {
             int64_t w = 0, h = 0;
+            if (event->reply_userdata) { /* another kind of subtitles */
+                subtitle_size();
+                changed();
+            }
             if (!mpv_get_property(mpv, "video-params/dw", MPV_FORMAT_INT64, &w) &&
                 !mpv_get_property(mpv, "video-params/dh", MPV_FORMAT_INT64, &h) && w > 0 && h > 0 &&
                 w < 100000 && h < 100000 && (w != picture_w || h != picture_h)) {
@@ -485,17 +498,18 @@ static bool player_events(void)
     }
 }
 
-/* Its place is saved on the way out. */
+/* Its place is saved on the way out. The picture is let go only after that: a
+ * video without its picture is no longer playing, and mpv saves no place. */
 static void player_end(void)
 {
     const char *quit[] = { "quit-watch-later", NULL };
     int tries;
     mpv_set_wakeup_callback(mpv, NULL, NULL);
-    mpv_render_context_free(render);
     mpv_command(mpv, quit);
     for (tries = 0; tries < 100; tries++)
         if (mpv_wait_event(mpv, 0.02)->event_id == MPV_EVENT_SHUTDOWN)
             break;
+    mpv_render_context_free(render);
     mpv_terminate_destroy(mpv);
 }
 
