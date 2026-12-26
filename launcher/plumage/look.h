@@ -2,8 +2,10 @@
 /* Plumage as a look (launcher/bird-look.h): draws converted themes (docs/ES_THEMES.md). */
 #define LOOK_NAME "plumage"
 #define LOOK_CODE "plumage/plumage.h"
-#define LOOK_PANEL_DRAWS 1
-#define LOOK_PANEL_WHEN (pl_pack.place_count != 0U)
+/* The Menu panel is the menu's own, never drawn from the theme's file, and has
+ * the way out of a theme that shows nothing one can use. PL_APP is its row. */
+#define LOOK_WAY_BACK PL_APP
+#define LOOK_WAY_BACK_WHEN (pl_pack.place_count != 0U)
 #define LOOK_PICTURES 1
 #define LOOK_MOVES 1
 #define LOOK_TRY 1 /* menu --try FILE (plumage.h) */
