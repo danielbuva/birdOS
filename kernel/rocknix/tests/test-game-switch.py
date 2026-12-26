@@ -53,8 +53,11 @@ int __wrap_ioctl(int fd, unsigned long request, ...)
     va_start(more, request);
     void *to = va_arg(more, void *);
     va_end(more);
-    if (request == EVIOCSMASK)
+    if (request == EVIOCSMASK) { /* as the kernel: whole longs only */
+        if (((struct input_mask *)to)->codes_size % sizeof(long))
+            creat(BIRD_RUN "/mask-refused", 0600);
         return 0;
+    }
     if (_IOC_TYPE(request) != 'E')
         return __real_ioctl(fd, request, to);
     int held = open(BIRD_RUN "/held", O_RDONLY), done = creat(BIRD_RUN "/asked", 0600);
@@ -382,6 +385,7 @@ with tempfile.TemporaryDirectory() as name:
         wanted.write_text(me)  # cut short
         subprocess.run([client, "confirm", me, "1"], check=True, stdout=subprocess.DEVNULL)
         assert not following.exists() and not wanted.exists()
+        assert not (run / "mask-refused").exists(), "every stick movement would wake it"
     finally:
         if group.exists():
             subprocess.run(["sh", "-c", f'kill -9 $(cat "{group}/cgroup.procs"); sleep .1; rmdir "{group}"'], check=False)

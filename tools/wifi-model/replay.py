@@ -138,8 +138,8 @@ def job_kept(h):
     h.job("start").wait(60)
     (h.top/"run/wifi-jobs").mkdir(exist_ok=True)
     (h.top/"run/wifi-jobs/state").write_text("ready 192.168.0.2 locked\n")
-    with open(h.top/"run/wifi-jobs/keeper", "w") as keeper, open(h.top/"run/wifi-jobs/users", "w") as users:
-        fcntl.flock(keeper, fcntl.LOCK_EX)
+    with open(h.top/"run/wifi-jobs/watch", "w") as watch, open(h.top/"run/wifi-jobs/users", "w") as users:
+        fcntl.flock(watch, fcntl.LOCK_EX)
         fcntl.flock(users, fcntl.LOCK_SH)
         h.net("start")
         h.net("stop")

@@ -43,6 +43,9 @@
 #define STATE RUN "/standby.state"
 #define STAY_ON RUN "/stay-on"
 #define SESSION RUN "/content-session.pid"
+/* A port that closes behind the menu (bird-behind.h). It isn't the game in front, so
+ * nothing freezes it. */
+#define CLOSING RUN "/content-runner-closing.state"
 #define AWAKE RUN "/stay-awake"
 #define AWAKE_JOBS RUN "/stay-awake-jobs" /* a download (bird-jobs.h) */
 #define SMALL_PLAYER "/storage/bird-data/Bird/dev/small-player"
@@ -441,6 +444,13 @@ static bool resume_app(void)
     return !exists(RUN "/standby.scope") || !run(2000, false, SCOPE, "resume");
 }
 
+/* It saves faster on four cores, and a cut would hurt it. The light is off already. It
+ * gets the time that it would get behind the menu, unless somebody opens the lid. */
+static bool closed_first(void)
+{
+    return !exists(CLOSING) || !run(28000, true, SCOPE, "closed");
+}
+
 static void mute(void)
 {
     char reply[sizeof(saved.sink)];
@@ -745,23 +755,29 @@ static void play_on(bool for_music)
     grab_inputs();
     pause_sticks();
     unlink(BIRD_MUSIC_LOST);
-    bool stopped = false, slow = false, sound = for_music;
+    bool stopped = false, slow = false, sound = for_music, silenced = false;
     int plugged = headphones();
     int64_t silent = 0;
+    char lid[8];
+    /* With LID AUDIO off an app that is still awake here, such as the scraper,
+     * doesn't sound, and the kept music would go on beside it. */
+    if (get(BIRD_MUSIC_LID_SETTING, lid, sizeof(lid)) && !strcmp(lid, "off"))
+        bird_music_tell("rest");
     while (!waking()) {
-        bool app = stay_awake(), music = music_awake(), job = job_awake();
+        bool app = !silenced && stay_awake(), music = music_awake(), job = job_awake();
         sound |= app || music;
         /* for_music: its lock may be let go before the first look, between two songs. */
         if (!app && (music || for_music || job) && !stopped) {
             stopped = true;
             bird_music_tell(music || for_music ? "alone" : "rest");
         }
-        if (!app && !job && stopped && !slow) {
-            slow = true;
+        /* Back up again for a download that starts beside the music. */
+        if (slow != (!app && !job && stopped)) {
+            slow = !slow;
             if (*saved.cpu)
-                put(CPU_GOV, "powersave\n");
+                put(CPU_GOV, slow ? "powersave\n" : saved.cpu);
             if (*saved.gpu)
-                put(GPU_GOV, "powersave\n");
+                put(GPU_GOV, slow ? "powersave\n" : saved.gpu);
         }
         /* Every round: a game may open after the lid closed, and a freeze may fail. */
         if (!app && stopped && !paused)
@@ -772,9 +788,14 @@ static void play_on(bool for_music)
         if ((plugged == 1 && jack == 0) || exists(BIRD_MUSIC_LOST)) {
             if (app || music || !job)
                 bird_music_tell("unplugged");
-            if (app || !job)
+            if (!job)
                 break;
-            unlink(BIRD_MUSIC_LOST); /* the download goes on, in silence */
+            /* The download goes on, in silence. An app that sounds stands still
+             * for it, and its lock says nothing any more. */
+            silenced = true;
+            unlink(BIRD_MUSIC_LOST);
+            plugged = jack;
+            continue;
         }
         plugged = jack;
         if (app || music || job) {
@@ -1111,6 +1132,7 @@ static bool poweroff(enum policy policy, struct settings s)
         saving = false;
         return forget_asked();
     }
+    ok &= closed_first();
     bool left = false;
     if ((ok || empty) && exists(SESSION) && !waking())
         left = true,
@@ -1291,6 +1313,7 @@ static bool standby(enum policy policy, struct settings s)
     if (!off) {
         boot_audio();
         mute();
+        closed_first();
         if (!waking())
             park();
         pause_sticks();

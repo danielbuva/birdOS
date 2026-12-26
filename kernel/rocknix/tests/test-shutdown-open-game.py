@@ -68,6 +68,7 @@ SESSION = r'''
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 static volatile sig_atomic_t terms;
 static void term(int sig) { (void)sig; if (++terms == 2) _exit(1); }
@@ -122,6 +123,18 @@ int main(void)
              "boot_id=%s\nunit=%s\ninvocation_id=%s%s\ncontrol_group=/system.slice/%s\n",
              boot, strcmp(kind, "stale-boot") ? boot : "00000000-0000-0000-0000-000000000000", unit, id, id, unit);
     if (!strcmp(kind, "stale-torn")) text[strlen(text) - 9] = 0;
+    if (!strcmp(kind, "closes")) {
+        /* It was asked and closes behind the menu. Whoever saw to that has died. */
+        struct timespec now;
+        clock_gettime(CLOCK_BOOTTIME, &now);
+        kill(game, SIGTERM);
+        snprintf(text, sizeof text, "version=4\nstate=closing\nunit=%s\ninvocation_id=%s%s\nasked=%lld\npath=/x\n",
+                 unit, id, id, now.tv_sec * 100LL + now.tv_nsec / 10000000);
+        put("/run/bird/content-runner-closing.state", text);
+        sigprocmask(SIG_UNBLOCK, &set, NULL);
+        waitpid(game, NULL, 0);
+        for (;;) pause();
+    }
     put("/run/bird/content-session.pid", text);
     if (!game) { sigprocmask(SIG_UNBLOCK, &set, NULL); for (;;) pause(); }
     /* As bird-scope run: TERM ends the game, and the record goes after it. */
@@ -145,7 +158,7 @@ int main(void)
 '''
 
 ASKS = r'''
-while [ ! -e /run/bird/content-session.pid ]; do sleep 0.02; done
+while [ ! -e /run/bird/content-session.pid ] && [ ! -e /run/bird/content-runner-closing.state ]; do sleep 0.02; done
 read -r how </how
 IFS=' ' read -r start _ </proc/uptime
 echo "$start" >/storage/asked
@@ -236,6 +249,9 @@ cat $r/storage/bird-data/Bird/log/content-exit-latest.log 2>/dev/null || :
     for how in ("reboot", "poweroff"):
         whole, took, text = end(how, "game")
         assert whole and 1 <= took < 4, (how, took, text)
+        # One that closes behind the menu was asked already, and a second time would end it.
+        whole, took, text = end(how, "closes")
+        assert whole and .8 <= took < 4 and "action=term" not in text, (how, took, text)
     # One that never listens is killed after its four seconds, and the way out goes on.
     whole, took, text = end("poweroff", "deaf")
     assert not whole and 4 <= took < 9 and "action=kill" in text, (took, text)

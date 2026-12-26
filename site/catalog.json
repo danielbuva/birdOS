@@ -2126,10 +2126,46 @@
     "depth": 0
    },
    {
+    "id": "menu-manage-appearance-home",
+    "name": "Home",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-appearance-tiles",
     "name": "Home tiles",
     "root": "manage",
     "depth": 1
+   },
+   {
+    "id": "menu-manage-appearance-topbar",
+    "name": "Top bar",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-appearance-topbar-battery",
+    "name": "Battery",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-appearance-topbar-wifi",
+    "name": "Wi-Fi",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-appearance-topbar-bluetooth",
+    "name": "Bluetooth",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-appearance-topbar-clock",
+    "name": "Clock",
+    "root": "manage",
+    "depth": 2
    },
    {
     "id": "menu-manage-appearance-picture",

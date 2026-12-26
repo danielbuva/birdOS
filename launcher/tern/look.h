@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* tern as a look (launcher/bird-look.h). */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "tern"
 #define LOOK_CODE "tern/tern.h"
 #define LOOK_OWNS_LEFT_RIGHT 1
@@ -15,3 +16,4 @@
 #define LOOK_TOAST_BEGIN tern_into(saver_hold, 720, 480)
 #define LOOK_TOAST_NAME tern_name
 #define LOOK_TOAST_WORDS(words, out, size) tern_case(words, out, size, 1)
+#define LOOK_GROUPED_HOME 1 /* a made Home is one category, before the roots */

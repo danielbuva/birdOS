@@ -157,7 +157,7 @@ fi
 
 XDG_RUNTIME_DIR=$TMP/xdg WLR_BACKENDS=headless WLR_RENDERER=pixman \
 WLR_HEADLESS_OUTPUTS=1 BIRD_KIOSK_TEST_OUTPUT=HEADLESS-1 \
-BIRD_KIOSK_TEST_READY=$TMP/ready \
+BIRD_KIOSK_TEST_READY=$TMP/ready BIRD_GAME='/x/A Port.sh' BIRD_GAME_KIND=port \
 	"$QEMU" -L "$QROOT" "$TMP/bird-kiosk" >"$TMP/kiosk.log" 2>&1 &
 KIOSK_PID=$!
 COUNT=0
@@ -196,6 +196,39 @@ s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
 s.sendto(b"Volume 40\n", "\0bird-kiosk-osd")
 s.sendto(b"Brightness 250\n", "\0bird-kiosk-osd")
 s.sendto(b"garbage\n", "\0bird-kiosk-osd")
+PY
+
+# The menu first (docs/RETURN_PATH.md): the port loses the panel and goes on with paced
+# pictures, which the compositor counts. This backend has no real panel to give back.
+XDG_RUNTIME_DIR=$TMP/xdg WAYLAND_DISPLAY=wayland-1 python3 - \
+	"$QEMU" -L "$QROOT" "$TMP/kiosk-client" go-on <<'PY'
+import socket
+import subprocess
+import sys
+
+s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+s.bind("")
+s.settimeout(20)
+
+def leave():
+    s.sendto(b"LEAVE\n", "\0bird-kiosk-osd")
+    word, pid, pictures, path = s.recv(5000).decode().split(" ", 3)
+    assert word == "left" and path == "/x/A Port.sh\n", path
+    return int(pid), int(pictures)
+
+port = subprocess.Popen(sys.argv[1:], stdout=subprocess.PIPE, text=True)
+try:
+    while (line := port.stdout.readline()) != "going-on\n":
+        assert line, "the client ended"
+    first = leave()
+    port.terminate()
+    last = port.communicate(timeout=30)[0].split()
+    assert port.returncode == 0 and last[0] == "pictures", last
+    assert first[1] == 0 and 20 < int(last[1]) < 200, (first, last)
+    again = leave()
+    assert again[0] == first[0] and 20 < again[1] <= int(last[1]), (again, last)
+finally:
+    port.kill()
 PY
 fi
 sleep 1

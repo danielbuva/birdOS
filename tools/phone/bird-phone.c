@@ -162,7 +162,13 @@ static pid_t network(const char *word, const char *more, int *done)
     pid_t pid = fork();
     if (!pid) {
         setpgid(0, 0);
-        fcntl(ends[1], F_DUPFD, 3); /* survives exec: the pipe closes with the last of its programs */
+        /* Survives exec: the pipe closes with the last of its programs. On fd 3
+         * and nowhere else, so that a script can leave it out of one that goes
+         * on by itself (3>&-). Our fd 3, the folder, is not needed here. */
+        if (ends[1] == 3)
+            fcntl(3, F_SETFD, 0);
+        else
+            dup2(ends[1], 3);
         execl(PHONE_NETWORK, PHONE_NETWORK, word, more, (char *)NULL);
         _exit(127);
     }
@@ -234,12 +240,18 @@ static pid_t network_stop(int *done)
     return network("stop", "job", done);
 }
 
-/* Turns Wi-Fi on, and off again once nobody holds users. Holds keeper. */
+/* Turns Wi-Fi on, and off again once nobody holds users. Holds keeper, and
+ * holds watch until it ends: bird-network.sh sleeps on that one to see a killed
+ * keeper. It may not sleep on keeper, which would look taken to the app that
+ * starts the next keeper just then. */
 static void __attribute__((noreturn)) keep(int users, int keeper)
 {
     int started = -1, alone[2], events;
     struct sockaddr_nl link = {.nl_family = AF_NETLINK, .nl_groups = RTMGRP_IPV4_IFADDR | RTMGRP_LINK};
     setsid();
+    int watch = open_lock("watch"); /* before anything can look for it */
+    while (watch >= 0 && flock(watch, LOCK_EX) && errno == EINTR)
+        ;
     for (int fd = 0; fd < 3; fd++) {
         int null = open("/dev/null", O_RDWR);
         dup2(null, fd);
@@ -259,6 +271,7 @@ static void __attribute__((noreturn)) keep(int users, int keeper)
         prctl(PR_SET_PDEATHSIG, SIGKILL);
         close(alone[0]);
         close(keeper);
+        close(watch);
         for (;;) {
             while (flock(users, LOCK_EX) && errno == EINTR)
                 ;
@@ -648,6 +661,7 @@ static int ask(const char *path)
     bool was_ready = false, opened = false;
     for (int i = 0; i < HTTP_CONNS + 2; i++)
         set[i].fd = -1;
+    wifi_ask_on(form.title);
     if (!online_start(&wifi)) {
         online_trouble(form.title, wifi.status);
         kit_close();

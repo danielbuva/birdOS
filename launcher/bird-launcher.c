@@ -434,7 +434,7 @@ static unsigned char note_above;
 #define MENU_CONTROL_TEXT_GAP 6
 #define MENU_BATTERY_ICON_MIN_X (MENU_FRAME_X + 329)
 #define MENU_BATTERY_ICON_Y 47
-#define MENU_MARKS_MIN_X (MENU_BATTERY_ICON_MIN_X - 26)
+#define MENU_MARKS_MIN_X (MENU_BATTERY_ICON_MIN_X - 44)
 #define MENU_BATTERY_TEXT_RIGHT (MENU_FRAME_X + 392)
 #define MENU_SCROLL_INITIAL_DELAY_MS 1800U
 #define MENU_SCROLL_STEP_MS 150U
@@ -765,6 +765,11 @@ static void clip_stop(void);
 __attribute__((unused)) static const char *selected_status = "DIRECT FRAMEBUFFER READY";
 
 #define MENU_SEARCH_IN_PANEL 1
+#define MENU_HOME_STYLE
+static u8 home_made; /* Home was made from the card (bird-home-style.h) */
+static u32 held_press; /* 1 + the row of a tile not yet known that A was on */
+static u8 home_made_of;  /* the style Home was made in */
+static u8 home_changed; /* the start archive has yet to hear of Home's style or tiles */
 #include "bird-menu-tree.h"
 
 /* The page of the tree on screen (docs/MENU.md). Its rows are the nodes that
@@ -3332,6 +3337,7 @@ __attribute__((noinline, minsize)) static void load_favorites(void) {
 #include "bird-collections.h"
 static int item_can_be_favorite(u32 item);
 #include "bird-home.h"
+#include "bird-home-style.h"
 static void choices_behind(u32 *under_view, u32 *under_selection);
 
 __attribute__((noinline, minsize)) static void capture_ui_resume_state(struct ui_resume_state *state) {
@@ -4873,9 +4879,18 @@ static void draw_battery_status(u32 charging, u32 idle, u32 panel) {
     }
     label[length++] = '%';
     label[length] = 0;
-    label_x = MENU_BATTERY_TEXT_RIGHT -
-              (int)(length * 6U * MENU_LABEL_SCALE);
-    icon_x = label_x - 15;
+    label_x = MENU_BATTERY_TEXT_RIGHT;
+    if (bar_battery_percent())
+        label_x -= (int)(length * 6U * MENU_LABEL_SCALE);
+    if (!bar_battery_icon()) {
+        if (bar_battery_percent())
+            draw_text(label_x, MENU_TOP_BAR_Y + 13, label, MENU_LABEL_SCALE, tone);
+#ifndef LOOK_DRAWS_MARKS
+        draw_menu_marks(label_x - (bar_battery_percent() ? 8 : 0), MENU_BATTERY_ICON_Y + 2, idle);
+#endif
+        return;
+    }
+    icon_x = label_x - (bar_battery_percent() ? 15 : 10);
     rectangle(icon_x, MENU_BATTERY_ICON_Y, 10, 18, tone);
     rectangle(icon_x + 3, MENU_BATTERY_ICON_Y - 2, 4, 2, tone);
     rectangle(icon_x + 2, MENU_BATTERY_ICON_Y + 2, 6, 14, panel);
@@ -4886,8 +4901,9 @@ static void draw_battery_status(u32 charging, u32 idle, u32 panel) {
                       MENU_BATTERY_ICON_Y + 16 - (int)fill,
                       6, (int)fill, tone);
     }
-    draw_text(label_x,
-              MENU_TOP_BAR_Y + 13, label, MENU_LABEL_SCALE, tone);
+    if (bar_battery_percent())
+        draw_text(label_x,
+                  MENU_TOP_BAR_Y + 13, label, MENU_LABEL_SCALE, tone);
 #ifndef LOOK_DRAWS_MARKS
     draw_menu_marks(icon_x - 8, MENU_BATTERY_ICON_Y + 2, idle);
 #endif
@@ -6157,6 +6173,7 @@ static void draw_status_update(void) {
 
 static void draw_battery_update(void) {
     struct launcher_palette palette;
+    displayed_marks = menu_marks; /* a look draws them itself */
     LOOK(if (look_frame()) return;)
     load_launcher_palette(&palette);
     if (pending_render_invalid & RENDER_INVALID_CONTENT)
@@ -6167,7 +6184,6 @@ static void draw_battery_update(void) {
     framebuffer_barrier();
     displayed_charging_state = charging_state;
     displayed_battery_percent = battery_percent;
-    displayed_marks = menu_marks;
 }
 
 static void draw_content_and_status_update(void) {
@@ -6774,6 +6790,13 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     if (failed) {
         setting_failed = 1;
         show_setting(node, previous);
+    } else if (index == SETTING_HOME_STYLE) {
+        home_changed = 1U;
+        read_home_tiles();
+    } else if (index == SETTING_BAR_BATTERY || index == SETTING_BAR_WIFI ||
+               index == SETTING_BAR_BLUETOOTH || index == SETTING_BAR_CLOCK) {
+        read_menu_marks();
+        draw_battery_update();
     } else if (index == SETTING_PICTURES) {
         set_pictures(value);
         clip_stop();
@@ -6982,9 +7005,14 @@ static void read_chime_mode(void);
 
 __attribute__((noinline, minsize)) static void read_card_menu(void) {
     if (!storage_ready) return;
+    int frames = home_has_frames();
     read_installed_apps();
     read_menu_from_card();
+    /* A frame has the same number as what fills it, so nothing sees a change. */
+    if (frames && !home_has_frames()) show_view();
     read_chime_mode();
+    read_menu_marks();
+    if (menu_marks != displayed_marks) draw_battery_update();
     if (language != LANGUAGE_UNKNOWN) return;
     language = read_setting(SETTING_LANGUAGE);
     if (!language) return;
@@ -7111,7 +7139,8 @@ static __attribute__((noinline, minsize)) void refresh_menu(void) {
     }
     if (home_change_waits()) return;
     for (u32 row = 0U; row < count; row++) before[row] = menu_row[row];
-    same = !go_to_menu_page(page, menu_row[selection]);
+    /* A made Home puts a game where Play was: the first tile stays chosen. */
+    same = !go_to_menu_page(page, home_made && !page && !selection ? 0U : menu_row[selection]);
     if (menu_page != page) {
         show_view();
         return;
@@ -7591,6 +7620,10 @@ static __attribute__((noinline, minsize)) int select_current(void) {
     int queued = 0;
 
     if (view == VIEW_ADD) return choose_add();
+    if (tile_waits(selection)) {
+        hold_press(selection);
+        return ACTION_NONE;
+    }
     if (!replacement_confirmed && launch.kind != PENDING_LAUNCH_NONE &&
         pending_launch.kind != PENDING_LAUNCH_NONE &&
         !launch_is_pending(&launch)) {
@@ -7775,7 +7808,7 @@ static __attribute__((noinline, minsize)) void return_from_recent(void) {
     (void)leave_empty_list();
 }
 
-static __attribute__((noinline, minsize)) int handle_back(void) {
+static __attribute__((noinline, minsize)) int go_back(void) {
     u32 node = view_node();
     if (pending_launch.kind == PENDING_LAUNCH_NONE)
         BIRD_PROFILE_CANCEL_SELECTION();
@@ -7844,6 +7877,25 @@ static __attribute__((noinline, minsize)) int handle_back(void) {
     preserve_early_handoff_state();
     return ACTION_NONE;
 }
+
+/* Back, and after Home's style or tiles changed, once the Appearance page is
+ * left: the start archive is told, so that the next start's first picture is
+ * already that Home. It is
+ * themes.py's safe rewrite, asked for as an app is. */
+static __attribute__((noinline, minsize)) int ask_home_note(int action) {
+#ifdef BIRD_NO_HOME_NOTE /* A film or preview has nobody to start the menu again. */
+    return action;
+#endif
+    if (!home_changed || action != ACTION_NONE ||
+        (view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_APPEARANCE))
+        return action;
+    if (write_app_request("home-style") < 0 || save_ui_resume() != 0) return action;
+    home_changed = 0U;
+    selected_status = "OPENING";
+    return ACTION_OPEN_APP;
+}
+
+static __attribute__((noinline, minsize)) int handle_back(void) { return ask_home_note(go_back()); }
 
 /* A mode the card has just told of: whatever is open or queued and is no longer
  * allowed closes. Kids start on Home. */
@@ -8102,6 +8154,7 @@ static int handle_event(const struct input_event *event) {
     }
 
     if (event->type == EV_KEY && event->value == 1) {
+        if (closing_exit_again(event->code)) return 0;
         if (closing && event->code == BTN_SOUTH && closing_waits()) {
             chime(CHIME_BACK);
             closing_take_back();
@@ -8139,6 +8192,7 @@ static int handle_event(const struct input_event *event) {
             }
         }
 #endif
+        held_press = 0U;
         if (event->code == BTN_EAST) { /* A */
             chime(CHIME_SELECT); /* one datagram: nothing waits for it */
 #ifdef BIRD_PROFILE
@@ -8252,7 +8306,8 @@ static int dispatch_input_event(struct navigation_batch *batch,
     if (__builtin_expect(move_mode, 0) && move_still()) {
         finish_navigation_batch(batch);
         move_input(event);
-        return ACTION_NONE;
+        /* A tile moved from its own Y page: the start hears of it at once. */
+        return move_mode ? ACTION_NONE : ask_home_note(ACTION_NONE);
     }
 #ifdef LOOK_STICK
     if (event->type != EV_KEY && look_stick(event)) {
@@ -9240,10 +9295,31 @@ static void probe_storage(void) {
     STRAIGHT(straight_show_game();)
 }
 
+/* The frames have their games now: what A was pressed on is done. */
+static __attribute__((noinline, minsize)) void do_held_press(void) {
+    u32 row = held_press - 1U;
+    struct pending_launch_state launch;
+    held_press = 0U;
+    refresh_menu();
+    if (view != VIEW_MENU || menu_page || selection != row || !held_is_there(row)) return;
+    launch = launch_of_item(item_on_row(row));
+    /* As a press made before the card was there: started when it can be. */
+    if (launch.kind == PENDING_LAUNCH_NONE) {
+        (void)select_current();
+        show_view();
+    } else if (pending_launch.kind == PENDING_LAUNCH_NONE) {
+        queue_pending_launch(launch.kind, launch.index, launch.active_index);
+        pending_render_invalid |= RENDER_INVALID_PENDING_STATUS | RENDER_INVALID_HELP;
+        draw_status_update();
+    }
+}
+
 __attribute__((noinline, minsize)) static void load_favorites_and_update_view(void) {
+    int had = favorites_loaded; /* a made Home reads them early */
     if (!storage_ready) return;
     read_card_menu();
-    if (favorites_loaded) return;
+    if (held_press && favorites_loaded) do_held_press();
+    if (had) return;
     load_favorites();
     if (favorites_loaded && view == VIEW_FAVORITES && favorite_rows()) {
         if (selection >= favorite_rows()) selection = favorite_rows() - 1U;
@@ -9561,6 +9637,10 @@ static void prepare_startup_resume(struct startup_work_state *work,
     frame_recovery_snapshot_restored = 0;
 #ifdef BIRD_TILE_WORD
     if (fresh_run) recall_home_tiles();
+#endif
+        /* Only the start's own menu has a card to wait for. */
+#ifdef HANDOFF_ACTION_PATH
+    if (fresh_run && built_home_note()) read_home_tiles();
 #endif
     (void)go_to_menu_page(MENU_NODE_HOME, home_tile[0]);
     /* The initramfs starts exactly once on a new /run tmpfs. Only the
