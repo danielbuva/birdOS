@@ -262,7 +262,13 @@ def start(tools, game, extra="", first=True, request=f"3\nx\nTest\n{PORT}\n"):
         subprocess.run(["mount", "--bind", CHECK / "retroarch", RETROARCH], check=True)
     dev = Path("/storage/bird-data/Bird/dev")
     dev.mkdir(exist_ok=True)
-    (dev / "menu-first").touch() if first else (RUN / "menu-first").touch()    # a port before it left this
+    if str(PSP) not in request:
+        (dev / "menu-first").touch()    # these two only on a card that asks
+    if not first:
+        (dev / "menu-waits" if str(PSP) in request else dev / "menu-first").unlink(missing_ok=True)
+        if str(PSP) in request:
+            (dev / "menu-waits").touch()
+        (RUN / "menu-first").touch()    # a port before it left this
     (RUN / "request").write_text(request)
     owner = program("run", RUN / "request")
     until(lambda: (CHECK / "ready").exists() or owner.poll() is not None, "the port did not start", 20)
@@ -461,6 +467,15 @@ PANEL_GAME = f"1\nsnes9x\nTest\n{SNES}\n"
 def panel():
     path = CHECK / "panel"
     return path.read_text().split("\n")[:-1] if path.exists() else []
+
+
+def psp_waits(tools):
+    """A card that says no: the menu waits for a PSP game as before."""
+    owner, group = start(tools, "", first=False, request=f"1\nx\nTest\n{PSP}\n")
+    leaving = program("exit")
+    assert owner.wait(8) == 0 and leaving.wait(2) == 0, log()
+    assert not leases() and "closed behind the menu" not in log()
+    return "the menu waited for the game"
 
 
 def retroarch(tools):
@@ -699,7 +714,7 @@ def switches(tools):
     return "the next game was confirmed"
 
 
-CASES = [saves, psp, psp_again, psp_another, psp_full, retroarch, retroarch_waits, retroarch_closer_dies, off, silent, buttons, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
+CASES = [saves, psp, psp_again, psp_another, psp_full, psp_waits, retroarch, retroarch_waits, retroarch_closer_dies, off, silent, buttons, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
          another_closes, switches]
 
 
