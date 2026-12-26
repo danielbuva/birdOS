@@ -414,6 +414,13 @@ static void cw_card(u32 hue) {
         (void)cw_text(&ink_mid, x + 12, top + 18, small, CWWHITE, w - 20);
     }
     top += 36;
+    struct look_lines details;
+    if (ink_details(&details)) {
+        /* The clue's small print, at the card's foot. */
+        bottom -= 58;
+        ink_fill(x + 16, bottom + 2, x + w - 16, bottom + 3, INK_SOFT, 256U);
+        ink_details_centred(&details, &ink_small, x + w / 2, bottom + 17, w - 16, INK_TEXT, INK_SOFT);
+    }
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
         int wide = (int)picture_width, high = (int)picture_height, most = w - 20;
         art_draw(cw_scratch.art, picture_width, picture_blocks, picture_width, picture_height);

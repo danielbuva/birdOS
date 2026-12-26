@@ -236,16 +236,16 @@ class Start(unittest.TestCase):
             self.assertFalse(OUT.exists())
         REQUEST.unlink()
 
-    def port(self):
+    def port(self, folder="ports"):
         """What a port sees in its environment."""
         ports, storage = Path("/storage/roms/ports"), Path("/storage/.config")
-        for folder in (ports/"PortMaster", storage/"profile.d", storage/"system/configs"):
-            folder.mkdir(parents=True, exist_ok=True)
+        for made in (ports/"PortMaster", storage/"profile.d", storage/"system/configs"):
+            made.mkdir(parents=True, exist_ok=True)
         (storage/"system/configs/system.cfg").touch()
         for mark in (ports/"PortMaster/.bird-release-complete", RUN/"ports-ready"):
             mark.write_text("one\n")
         script(Path("/storage/roms/ports/Test.sh"), "#!/bin/bash\nenv >/tmp/out\n")
-        REQUEST.write_text("3\n\nTest\n/storage/roms/ports/Test.sh\n")
+        REQUEST.write_text(f"3\n\nTest\n/storage/roms/{folder}/Test.sh\n")
         p = subprocess.run([SCOPE, "run", REQUEST], capture_output=True, text=True, timeout=20)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         return dict(line.split("=", 1) for line in OUT.read_text().splitlines() if "=" in line)
@@ -258,12 +258,20 @@ class Start(unittest.TestCase):
                  "VK_DRIVER_FILES": "/run/bird/apps/vulkan-1/lib/driver.json"}
         self.assertEqual({k: with_it.get(k) for k in added}, added)
         self.assertTrue(home.is_dir())
+        # The menu, Recent, favorites and the game switch hand over this request. The
+        # card's list writes ports, birdOS's own table Ports.
+        self.assertEqual({k: self.port("Ports").get(k) for k in added}, added)
+        # What run-content.sh asks for a port that is left to it (Stardew Valley's old
+        # script). test-stock-root-content-scope.sh checks that it hands this on.
+        told = lambda: subprocess.run([SCOPE, "port-libraries"], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(dict(line.split("=", 1) for line in told().splitlines()), added)
         ours = [line for line in (APPS/"installed.tsv").read_text().splitlines() if "vulkan" not in line]
         (APPS/"installed.tsv").write_text("\n".join([*ours[:-1], f"end\t{len(ours) - 2}", ""]))
         without = self.port()
         self.assertEqual({k: v for k, v in with_it.items() if k not in added and k != "INVOCATION_ID"},
                          {k: v for k, v in without.items() if k != "INVOCATION_ID"})
         self.assertFalse(added.keys() & without.keys())
+        self.assertEqual(told(), "")
 
     def test_vulkan_of_another_app(self):
         listed = (APPS/"installed.tsv").read_text()

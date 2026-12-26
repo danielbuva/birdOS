@@ -158,7 +158,7 @@ static bool can_hold(int code)
 /* Two actions never share a button: the other one gets the old button. */
 static const char *change(int row, int code)
 {
-    static char said[48];
+    static char said[128];
     int other;
     if (code == KIT_START)
         return "START ALWAYS ENDS THE GAME";

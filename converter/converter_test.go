@@ -193,6 +193,48 @@ func TestRefusals(t *testing.T) {
 }
 
 // Damaged cards must end in an error or a whole backup, never in a crash.
+func TestFresh(t *testing.T) {
+	cards, image := fixtures(t)
+	card := copyOf(t, cards[0])
+	job := Job{Card: card.Name(), Image: image, Backup: filepath.Join(t.TempDir(), "old.birdbackup"), Answers: Answers{Fresh: true}}
+	plan, err := job.runOn(card, quiet)
+	must(t, err)
+	c, err := look(card, card.Size())
+	must(t, err)
+	now, err := makePlan(c, card, &baseImage{cores: starts}, Answers{})
+	must(t, err)
+	if len(plan.Moves) > 0 || len(plan.Kept) == 0 || now.System != "birdos" || now.Counts["games"]+now.Counts["saves"]+now.Counts["listen"] > 0 {
+		t.Fatalf("a fresh card has something on it: %+v, now %v", plan.Counts, now.Counts)
+	}
+	must(t, goBackOn(card, job.Backup, "", loseBird, quiet))
+	old, err := openCard(cards[0], false)
+	must(t, err)
+	defer old.Close()
+	equalUsed(t, old, card)
+
+	// A card with nothing on it at all, as some are sold.
+	name := filepath.Join(t.TempDir(), "blank.img")
+	must(t, os.WriteFile(name, nil, 0o600))
+	must(t, os.Truncate(name, 3<<30))
+	blank, err := openCardImage(name, true)
+	must(t, err)
+	defer blank.Close()
+	job.Card, job.Backup = name, filepath.Join(t.TempDir(), "blank.birdbackup")
+	_, err = job.runOn(blank, quiet)
+	must(t, err)
+}
+
+func TestInName(t *testing.T) {
+	for name, want := range map[string]string{
+		"/x/birdOS Installer 21BN-3": "21BN-3", `birdOS Installer 0010-5071-B324-VHY (2).exe`: "0010-5071-B324-VHY",
+		"/a/birdOS Installer 27A 2.app/Contents/MacOS/bird-converter": "27A", "birdOS Installer.exe": "", "birdOS Installer (1).exe": "", "/usr/bin/bird-converter": "",
+	} {
+		if got := named(name); got != want {
+			t.Errorf("%s: %q, not %q", name, got, want)
+		}
+	}
+}
+
 func TestDamage(t *testing.T) {
 	cards, _ := fixtures(t)
 	for _, name := range cards {
