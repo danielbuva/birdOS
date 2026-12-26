@@ -1029,6 +1029,7 @@ static void tn_widgets(void) {
     }
 }
 
+static void tn_key_dot(int x, int y, int w, int h, u32 tone) { tn_round((struct tn_rect){x, y, w, h}, 0, tone, 256U); }
 /* A button's letter in a disc, and what it does. */
 static int tn_hint(int x, const char *button, const char *word, int draw) {
     char title[48];
@@ -1037,8 +1038,9 @@ static int tn_hint(int x, const char *button, const char *word, int draw) {
     if (disc < 24) disc = 24;
     width = disc + 7 + tn_width(&tn_small, name);
     if (draw) {
-        tn_round((struct tn_rect){x, 448, disc, 24}, 12, TN_WHITE, 256U);
-        tn_middle(&tn_small, x + disc / 2, 460, button, TN_INK, 256U, disc);
+        tn_round((struct tn_rect){x, 448, disc, 24}, 12, bird_key_fill(button, TN_WHITE), 256U);
+        tn_middle(&tn_small, x + disc / 2, 460, bird_key_mark(button), bird_key_ink(button, TN_INK), 256U, disc);
+        bird_key_over(button, x + disc / 2, 460, 22, bird_key_ink(button, TN_INK), tn_key_dot);
         (void)tn_text(&tn_small, x + disc + 7, 460, name, TN_WHITE, 256U, 140);
     }
     return width;
@@ -1211,6 +1213,7 @@ static void tn_scene(u32 lift) {
         } else {
             for (u32 i = first; i < first + grid.cells; i++)
                 if (i != selection) tn_tile(i, 0U);
+            look_chosen(tn_cell(selection).y, tn_cell(selection).y + tn_cell(selection).h);
             tn_tile(selection, lift); /* last, so it lies over its neighbours */
         }
     }

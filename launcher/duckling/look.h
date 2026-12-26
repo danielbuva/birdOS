@@ -17,3 +17,6 @@ static int duck_early; /* one was: the plain menu until the lock is known */
 #define LOOK_PANEL_SURPRISE 1
 #define LOOK_PANEL_DRAWS 1
 #define LOOK_PANEL_WHEN (menu_lock != 0U)
+
+/* bird-toast.h: the small message. */
+#define LOOK_TOAST_NONE 1

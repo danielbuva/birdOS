@@ -44,7 +44,6 @@ How it works	対象
 Sign out	ログアウト
 Sign in again	再ログイン
 Earn RetroAchievements online or offline.	遊びながらRETROACHIEVEMENTSを獲得。WI-FIがなくてもOK。
-A OPEN   B LEAVE	A 開く   B 終了
 Download lists for all games?	全ゲームのリストを取得？
 This reads each game once, which takes longer for large disc games. You can stop and finish later.	ゲームを1本ずつ読みます。大きいディスクは時間がかかります。いつでも止めて後で再開できます。
 DOWNLOAD	取得
@@ -758,7 +757,6 @@ BYPASS CHARGE	USBパススルー
 A OR LEFT/RIGHT TO CHANGE   B BACK	Aか左右で変更   B 戻る
 TOOLS / BATTERY	ツール / バッテリー
 LIMIT APPLIES WHEN BYPASS CHARGE IS OFF	パススルー切で上限が有効
-BATTERY SERVICE UNAVAILABLE	バッテリー機能を使えません
 RUN ON USB POWER WITHOUT CHARGING	USB給電で充電は停止
 ADJUST IN 5% STEPS	5%刻みで調整
 SAVING SETTINGS	設定を保存中
@@ -1063,6 +1061,7 @@ PRESS A AGAIN TO CONFIRM	もう一度Aで実行
 DAY	日
 AUTO	自動
 REPLACES THE CURRENT SAVE	保存済みを置き換え
+REPLACES THE SAVE FROM	上書き対象:
 OLDER SAVES ARE KEPT	前のセーブは残ります
 THIS SLOT IS EMPTY	このスロットは空です
 NOTHING SAVED HERE	セーブはありません

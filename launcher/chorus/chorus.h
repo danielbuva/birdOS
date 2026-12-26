@@ -833,6 +833,7 @@ static void chorus_status(void) {
     (void)ch_text(&ch_small, x, y, text, CCREAM, 220U, 220, 256);
 }
 
+static void chorus_dot(int x, int y, int w, int h, u32 tone) { ch_blend(x, y, w, h, tone, 256U); }
 static int chorus_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = ch_case(word, title, sizeof(title), 1);
@@ -841,7 +842,8 @@ static int chorus_hint(int x, const char *button, const char *word) {
     (void)ch_text(&ch_small, x, 463, name, CCREAM, 180U, width + 4, 256);
     width = ch_width(&ch_small, button);
     x -= width + 6;
-    (void)ch_text(&ch_small, x, 463, button, CAMBER, 256U, width + 4, 256);
+    (void)ch_text(&ch_small, x, 463, bird_key_mark(button), CAMBER, 256U, width + 4, 256);
+    bird_key_over(button, x + width / 2, 463, 14, CAMBER, chorus_dot);
     return x - 16;
 }
 

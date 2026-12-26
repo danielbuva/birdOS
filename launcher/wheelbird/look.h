@@ -7,3 +7,11 @@
 #define LOOK_FILM_COST(wave) ((wave) ? wb_panel(item_on_row(selection)) : wb_draw(1))
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
+/* bird-toast.h: the small message. Back, edge, letters, and how this look writes. */
+#define LOOK_TOAST_COLOURS WB_WHITE, 0x55585eU, WB_INK
+#define LOOK_TOAST_WIDTH(text) wb_width(&wb_small, text)
+#define LOOK_TOAST_TEXT(x, mid, text, colour) wb_text(&wb_small, x, mid, text, colour, 640)
+#define LOOK_TOAST_INTO wb_back
+#define LOOK_TOAST_BEGIN wb_to = wb_back, wb_top = 0, wb_bottom = WH
+#define LOOK_TOAST_NAME wb_name
+#define LOOK_TOAST_WORDS(words, out, size) wb_case(words, out, size, 1)

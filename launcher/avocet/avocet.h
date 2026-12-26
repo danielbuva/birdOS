@@ -190,6 +190,7 @@ static void av_home(const struct fk *s) {
     }
     if (!fk_row(s->sel, &row)) return;
     av_up(row.name);
+    look_chosen(362, 432);
     (void)fk_text_c(&avocet_title, FW / 2, 382, row.name, INK_HUE, FW - 60);
     /* What is behind it, in one line. */
     char line[128];

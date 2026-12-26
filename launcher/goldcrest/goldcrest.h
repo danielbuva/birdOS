@@ -112,6 +112,7 @@ static void gc_home(void) {
             r.x -= 5, r.y -= 5, r.w += 10, r.h += 10;
             ink_box(r.x - 3, r.y - 3, r.x + r.w + 3, r.y + r.h + 3, 17, INK_TEXT);
             gc_at.lit = r;
+            look_chosen(r.y - 3, r.y + r.h + 3);
         }
         gc_box(r, 6, paint, lit ? GWHITE : ink_mix(GWHITE, hue, 22U), 14);
         ink_box(r.x, r.y, r.x + r.w, r.y + 32, 14, paint);

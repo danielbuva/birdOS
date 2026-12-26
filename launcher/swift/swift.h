@@ -802,9 +802,10 @@ static void sw_told(int x, int w, int y) {
 /* A button's name on a black disc, or a longer black tag. Returns its end. */
 static int sw_key(int x, int y, const char *button) {
     int width = sw_width(SW_S, button), w = width > 12 ? width + 14 : 24;
-    sw_box(x + 3, y - 1, w - 6, 24, SW_INK);
-    sw_box(x, y + 2, w, 18, SW_INK);
-    sw_text_middle(SW_S, x, w, y + 4, button, SW_WHITE);
+    sw_box(x + 3, y - 1, w - 6, 24, bird_key_fill(button, SW_INK));
+    sw_box(x, y + 2, w, 18, bird_key_fill(button, SW_INK));
+    sw_text_middle(SW_S, x, w, y + 4, bird_key_mark(button), bird_key_ink(button, SW_WHITE));
+    bird_key_over(button, x + w / 2, y + 11, 20, bird_key_ink(button, SW_WHITE), sw_box);
     return x + w + 6;
 }
 
@@ -933,6 +934,7 @@ static void sw_home(void) {
         sw_middle_of(sw_wall.stick[i].x, sw_wall.stick[i].y, SW_DECAL_0 + sw_wall.stick[i].id);
     if (!sw_wall_on && selection >= first && selection - first < shown) {
         sw_cell(selection - first, shown, &cx, &cy);
+        look_chosen(cy - 60, cy + 70);
         if (sw_anim.kind == SW_POP && sw_anim.step) {
             /* strokes that fly out from the sticker */
             u32 colour = sw_decks[sw_wall.deck].accent;

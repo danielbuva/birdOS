@@ -311,6 +311,7 @@ static void jot_list(u32 root) {
         char title[96], system[48], words[64];
         const char *name, *value;
         u32 tone = lit ? JOT_PAPER : JOT_INK;
+        if (lit) look_chosen(2 * y, 2 * (y + JOT_ROW_H));
         if (y >= jot_bottom || y + JOT_ROW_H <= jot_top) continue;
         item = item_on_row(i);
         name = item_name(item);
@@ -377,9 +378,10 @@ static int jot_hint(int x, const char *button, const char *word) {
     x -= width;
     (void)jot_text(x, JOT_FOOT_Y + 4, name, JOT_INK, width);
     x -= 17;
-    jot_fill(x + 1, JOT_FOOT_Y + 3, 11, 15, JOT_INK);
-    jot_fill(x, JOT_FOOT_Y + 4, 13, 13, JOT_INK);
-    (void)jot_text(x + 3, JOT_FOOT_Y + 4, button, JOT_PAPER, 7);
+    jot_fill(x + 1, JOT_FOOT_Y + 3, 11, 15, bird_key_fill(button, JOT_INK));
+    jot_fill(x, JOT_FOOT_Y + 4, 13, 13, bird_key_fill(button, JOT_INK));
+    (void)jot_text(x + 3, JOT_FOOT_Y + 4, bird_key_mark(button), bird_key_ink(button, JOT_PAPER), 7);
+    bird_key_over(button, x + 6, JOT_FOOT_Y + 10, 13, bird_key_ink(button, JOT_PAPER), jot_fill);
     return x - 10;
 }
 

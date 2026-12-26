@@ -373,13 +373,15 @@ static void lo_header(u32 colour) {
     lo_unclip();
 }
 
+static void lo_dot(int x, int y, int w, int h, u32 tone) { lo_round(x, y, w, h, 0, tone); }
 /* A button in a circle, or a longer tag, then what it does. */
 static int lo_hint(int x, const char *button, const char *word, u32 colour, u32 ink) {
     int wide = lo_width(LO_SMALL, button, (u32)string_length(button)) + 14;
     if (wide < 26) wide = 26;
-    lo_round(x, LO_FOOT + 8, wide, 26, 13, ink);
+    lo_round(x, LO_FOOT + 8, wide, 26, 13, bird_key_fill(button, ink));
     (void)lo_word(LO_SMALL, x + (wide - lo_width(LO_SMALL, button, (u32)string_length(button))) / 2,
-                  LO_FOOT + 13, button, colour);
+                  LO_FOOT + 13, bird_key_mark(button), bird_key_ink(button, colour));
+    bird_key_over(button, x + wide / 2, LO_FOOT + 21, 24, bird_key_ink(button, colour), lo_dot);
     return lo_word(LO_SMALL, x + wide + 7, LO_FOOT + 13, word, ink) + 20;
 }
 
@@ -387,7 +389,7 @@ static void lo_footer(u32 colour) {
     u32 ink = lo_ink_on(colour);
     const char *button[5], *word[5], *action = selected_action();
     u32 count = 0U;
-    u64 key = colour + 1U;
+    u64 key = lo_hash(colour + 1U, button_layout);
     int x = 16;
 #define LO_HINT(b, w) (button[count] = (b), word[count] = (w), count++)
     if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {
@@ -458,6 +460,7 @@ static void lo_row(u32 place, u32 colour, int width) {
     const char *name = item == ITEM_NONE ? 0 : item_name(item), *value = 0;
     int changes = 0;
     u64 key;
+    if (row == selection) look_chosen(top, top + LO_PITCH);
     on = count && selection < count && over > -LO_PITCH && over < LO_PITCH;
     key = lo_hash(lo_hash(colour + 1U, width), on ? (u64)(over + 100) : 0U);
     key = lo_hash(lo_hash(key, item), row == selection);

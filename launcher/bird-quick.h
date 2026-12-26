@@ -211,13 +211,15 @@ static __attribute__((noinline)) void quick_box(int x, int y, int w, int h, int 
         }
 }
 
+#define QUICK_LINE 96U /* what bird-toast.h says is longer than a row */
+
 /* A look's letters. */
 static __attribute__((noinline, minsize)) int quick_cased(int small, const char *text,
                                                           u32 letters, char *out) {
     int word = 1, width = 0;
     u32 length = 0U;
     struct quick_glyph g;
-    for (; *text && length < 40U; text++) {
+    for (; *text && length < QUICK_LINE; text++) {
         char c = *text;
         if (language_byte(c)) return -1; /* only the menu has these */
         if (c >= 'A' && c <= 'Z' && (letters == 2U || (letters == 1U && !word)))
@@ -233,7 +235,7 @@ static __attribute__((noinline, minsize)) int quick_cased(int small, const char 
 
 static __attribute__((noinline, minsize)) int quick_width(const struct quick_style *s,
                                                           int small, const char *text) {
-    char cased[41];
+    char cased[QUICK_LINE + 1U];
     int width = quick_cased(small, text, s->letters, cased);
     return width >= 0 ? width : (int)string_length(text) * (small ? 12 : 18);
 }
@@ -243,7 +245,7 @@ static __attribute__((noinline, minsize)) void quick_text(const struct quick_sty
                                                           int small, int x, int mid,
                                                           const char *text, u32 colour,
                                                           u32 back) {
-    char cased[41];
+    char cased[QUICK_LINE + 1U];
     if (quick_cased(small, text, s->letters, cased) < 0) {
         if (small) draw_text(x, mid - 7, text, 2, colour);
         else draw_item_text(x, mid - 10, text, colour);
@@ -417,6 +419,7 @@ static __attribute__((noinline, minsize)) int quick_open(int hidden) {
             continue;
         quick_row[quick_count++] = (u8)what;
     }
+    level_clear();
     finish_slide();
     clip_stop();
     copy_screen(saver_hold, (volatile u32 *)fb);

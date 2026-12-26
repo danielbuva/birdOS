@@ -141,6 +141,11 @@ PAGE	СТР
 REPLACE	ЗАМЕНИТЬ
 KEEP	ОСТАВИТЬ
 QUEUED	В ОЧЕРЕДИ
+CLOSING %	ЗАКРЫВАЕТСЯ %
+% OPENS NEXT	ЗАТЕМ ОТКРОЕТСЯ %
+OPENS AGAIN NEXT	ЗАТЕМ ОТКРОЕТСЯ СНОВА
+RESTARTS NEXT	ЗАТЕМ ПЕРЕЗАПУСК
+TURNS OFF NEXT	ЗАТЕМ ВЫКЛЮЧЕНИЕ
 PLAYER	ИГРОК
 PLAYERS	ИГРОКА
 NONE	НЕТ
@@ -277,3 +282,7 @@ BUTTON HINTS WITHOUT COLOR	ПОДСКАЗКИ БЕЗ ЦВЕТА
 BUTTON HINTS IN COLOR	ПОДСКАЗКИ В ЦВЕТЕ
 PURPLE BUTTON HINTS	ДВА ФИОЛЕТОВЫХ
 COLORED BUTTON HINTS WITHOUT LETTERS	ЦВЕТА БЕЗ БУКВ
+UPDATE AVAILABLE	ДОСТУПНО ОБНОВЛЕНИЕ
+DOWNLOAD FINISHED	ЗАГРУЗКА ЗАВЕРШЕНА
+WI-FI DISCONNECTED	WI-FI ОТКЛЮЧЁН
+BOX ART FINISHED	КАРТИНКИ ЗАГРУЖЕНЫ
