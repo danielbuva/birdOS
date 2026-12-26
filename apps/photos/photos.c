@@ -209,9 +209,9 @@ static void work(struct place *p)
     signal(SIGTERM, SIG_DFL);
     if (snprintf(path, sizeof(path), "%s/%s", album->folder, entry[p->entry].name) >= (int)sizeof(path))
         _exit(1);
-    int file = open(path, O_RDONLY | O_CLOEXEC);
+    int file = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     struct stat st;
-    if (file < 0 || fstat(file, &st) || st.st_size <= 0)
+    if (file < 0 || fstat(file, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0)
         _exit(1);
     /* Files come from anywhere. This process keeps the one it reads, some memory and no rights. */
     const char *app = getenv("BIRD_APP");
@@ -355,6 +355,8 @@ static void want_zoom(void)
         wanted[wanted_count++] = p;
 }
 
+static void draw_change(const struct place *p);
+
 static void schedule(void)
 {
     wanted_count = 0;
@@ -410,6 +412,11 @@ static void schedule(void)
             if (!worker[i].pid) {
                 if (start(i, wanted[k]))
                     idle--;
+                else {
+                    /* No worker will post a reply. Finish this cell here. */
+                    wanted[k]->picture->state = TOO_BIG;
+                    draw_change(wanted[k]);
+                }
                 break;
             }
     }
@@ -621,6 +628,14 @@ static void offer_start_picture(void)
     draw_picture();
 }
 
+static void draw_change(const struct place *p)
+{
+    if (view == GRID && p->box_w == CELL_W)
+        draw_cell(p->entry);
+    else if (view == VIEW && p->entry == chosen && p->box_w != CELL_W)
+        draw_picture();
+}
+
 /* Something was written into shared memory, or a worker ended. */
 static void ready(void *unused)
 {
@@ -633,6 +648,8 @@ static void ready(void *unused)
         struct place *p = worker[i].place;
         pipes[i].revents = 0;
         ssize_t n = read(pipes[i].fd, text, sizeof(text));
+        if (n < 0 && errno == EINTR)
+            continue;
         if (n <= 0) {
             while (waitpid(worker[i].pid, NULL, 0) < 0 && errno == EINTR) {}
             close(pipes[i].fd);
@@ -644,10 +661,7 @@ static void ready(void *unused)
             else
                 continue;                       /* it was drawn when it said so */
         }
-        if (view == GRID && p->box_w == CELL_W)
-            draw_cell(p->entry);
-        else if (view == VIEW && p->entry == chosen && p->box_w != CELL_W)
-            draw_picture();
+        draw_change(p);
     }
     if (more)
         schedule();
