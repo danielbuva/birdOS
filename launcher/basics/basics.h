@@ -218,7 +218,7 @@ static void bs_ring(int cx, int cy, int r, int thick, u32 tone, u32 inside) {
 }
 #endif
 
-static void bs_back(void) {
+static void bs_ground_draw(void) {
 #if BASICS == 1
     fk_gradient(0, 0, FW, FH, BT(0x0d0f16U), BT(0x1a2236U));
 #elif BASICS == 2
@@ -272,6 +272,23 @@ static void bs_back(void) {
         }
     ink_fill(150, 118, FW, 120, BT(0xbff0ffU), 34U), ink_fill(150, 236, FW, 238, BT(0xbff0ffU), 34U);
 #endif
+}
+
+/* The ground never moves, so it is drawn once for a theme and copied into each
+ * picture after that: Wagtail's folds alone took longer than everything else on
+ * its screen. Copied four pixels at a time, the start having no memcpy. */
+typedef u32 bs_four __attribute__((vector_size(16), may_alias));
+static void bs_back(void) {
+    static u32 ground[FW * FH] __attribute__((aligned(16)));
+    static u32 of = ~0U;
+    if (of != look_theme) {
+        u32 *to = ink_to;
+        of = look_theme;
+        ink_into(ground, FW, FH);
+        bs_ground_draw();
+        ink_into(to, FW, FH);
+    }
+    for (int i = 0; i < FW * FH; i += 4) *(bs_four *)(ink_to + i) = *(const bs_four *)(ground + i);
 }
 
 /* The roots, kept clear of the pill at lower left. */
