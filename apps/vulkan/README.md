@@ -73,7 +73,8 @@ the pin here with it.
   the chip's vertex engine for 22.0 s of 50 s. With the processor looking (`cpu_index`) it was 5.1 s, but the processor
   worked more. A program can say how many vertices there are: by binding its vertex buffer with a size
   (`vkCmdBindVertexBuffers2`). Then the range is that size, if the program doesn't ask for robust access and the size is no
-  more than the draw can use. Built, not yet confirmed on a handheld.
+  more than the draw can use. On a handheld, with
+  PPSSPP changed to say it: 5.5 s, less processor work than with `cpu_index`, and the pictures drawn alike.
 - **Groups of four (14 and 17).** The G31 runs four threads together, not the eight that Mesa
   assumed for v7. Group operations stopped the chip.
 
