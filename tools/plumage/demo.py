@@ -80,28 +80,13 @@ def cover(name, tall):
     return image
 
 
-def make_card(card):
-    games = demo["GAMES"]
-    games.update({k: v for k, v in MORE.items() if v})
-    os.environ.setdefault("PLUMAGE_ART", "/tmp/plumage-art")
-    kept = pathlib.Path(os.environ["PLUMAGE_ART"])
+def write_art(storage, games, ext, root="/storage/roms"):
+    """The scraper's art for every game, invented; games are {system: [name]}, ext {system: file ending}."""
+    kept = pathlib.Path(os.environ.get("PLUMAGE_ART", "/tmp/plumage-art"))
     kept.mkdir(exist_ok=True)
-    scope = card_of.__globals__
-    scope["GAMES"] = games
-    ext = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PSX": "chd", "FC": "nes", "N64": "z64", "GBC": "gbc", "PSP": "iso"}
-    # The shared card knows five endings; ours has more systems.
-    source = pathlib.Path(scope["__file__"]).read_text().replace('ext = {"GBA": "gba"', 'ext = {"FC": "nes", "N64": "z64", "GBC": "gbc", "PSP": "iso", "GBA": "gba"').replace('"PSX": ["', '"PS": ["').replace('"PSX": "chd"', '"PS": "chd"')
-    space = {"__name__": "demo", "__file__": scope["__file__"]}
-    exec(compile(source, scope["__file__"], "exec"), space)
-    space["GAMES"].update({k: v for k, v in MORE.items() if v})
-    space["make_card"](card)
-    ext["PS"] = "chd"
-    apps = card / "bird-data/Bird/apps"
-    apps.mkdir(parents=True)
-    (apps / "installed.tsv").write_text("bird-apps 1\napp\tscraper\t1\t1.0\t1\tSCRAPER\nrow\tscraper\ttools\tSCRAPER\nend\t2\n")
-    art = card / "bird-data/Bird/app-files/scraper"
+    art = storage / "bird-data/Bird/app-files/scraper"
     art.mkdir(parents=True)
-    for system, names in space["GAMES"].items():
+    for system, names in games.items():
         entries, pix = [], bytearray(512)
         for name in names:
             image = cover(name, system in ("PS", "GB", "GBA", "GBC", "PSP", "FC"))
@@ -118,7 +103,7 @@ def make_card(card):
             text = lambda s, n: s.encode()[:n - 1].ljust(n, b"\0")
             pix += struct.pack("<HBB28s40s40s400s", seed.randint(1986, 2004), seed.randint(1, 2), 0, text(seed.choice(["Platform", "Puzzle", "Adventure", "Racing"]), 28), text(seed.choice(["Tern Works", "Studio Heron", "Little Auk"]), 40), text("Fieldfare", 40),
                                text("An invented game for this film. Cross the valley before the tide comes in, find the three lamps and bring everyone home.", 400))
-            entries.append((fnv(f"/storage/roms/{system}/{name}.{ext[system]}".encode()), at, image.width, image.height, about))
+            entries.append((fnv(f"{root}/{system}/{name}.{ext[system]}".encode()), at, image.width, image.height, about))
         entries.sort()
         body = b"".join(struct.pack("<QQIHHB3sI", g, g, at, w, h, ord("B"), bytes(3), about) for g, at, w, h, about in entries)
         total = 14695981039346656037 ^ 1 ^ (len(entries) << 32)
@@ -127,6 +112,25 @@ def make_card(card):
             total ^= total >> 32
         (art / f"{system}.a").write_bytes(struct.pack("<QQQII", 0x3154524144524942, 1, total, len(entries), 0) + body)
         (art / f"{system}.pix").write_bytes(pix)
+
+
+def make_card(card):
+    games = demo["GAMES"]
+    games.update({k: v for k, v in MORE.items() if v})
+    scope = card_of.__globals__
+    scope["GAMES"] = games
+    ext = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PSX": "chd", "FC": "nes", "N64": "z64", "GBC": "gbc", "PSP": "iso"}
+    # The shared card knows five endings; ours has more systems.
+    source = pathlib.Path(scope["__file__"]).read_text().replace('ext = {"GBA": "gba"', 'ext = {"FC": "nes", "N64": "z64", "GBC": "gbc", "PSP": "iso", "GBA": "gba"').replace('"PSX": ["', '"PS": ["').replace('"PSX": "chd"', '"PS": "chd"')
+    space = {"__name__": "demo", "__file__": scope["__file__"]}
+    exec(compile(source, scope["__file__"], "exec"), space)
+    space["GAMES"].update({k: v for k, v in MORE.items() if v})
+    space["make_card"](card)
+    ext["PS"] = "chd"
+    apps = card / "bird-data/Bird/apps"
+    apps.mkdir(parents=True)
+    (apps / "installed.tsv").write_text("bird-apps 1\napp\tscraper\t1\t1.0\t1\tSCRAPER\nrow\tscraper\ttools\tSCRAPER\nend\t2\n")
+    write_art(card, space["GAMES"], ext)
     files = card / "bird-data/Bird/app-files/plumage"
     files.mkdir(parents=True)
     if (PACK / "theme.bird").exists():

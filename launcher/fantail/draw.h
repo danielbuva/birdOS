@@ -423,7 +423,8 @@ static int ink_text(const struct ink_font *font, int x, int y, const char *text,
                   g->height, tone, 256U);
         pen += g->advance;
     }
-    if (cut) pen = ink_text(font, pen, y, "...", tone, limit);
+    /* Where not even the dots fit, nothing more: they would ask for dots again. */
+    if (cut && ink_width(font, "...") <= limit) pen = ink_text(font, pen, y, "...", tone, limit);
     return pen;
 }
 
@@ -509,26 +510,10 @@ static int ink_picture_shown(void) {
     return view_takes_pictures() && picture_width && picture_item == selected_game();
 }
 
-/* The chosen game's details as two lines: who made it and when, then what it
- * is. 0: nothing to show. Either line may be empty, the second only. */
-struct ink_details { char who[56], what[56]; };
-
-static int ink_details(struct ink_details *d) {
-    struct game_facts facts;
-    char players[20];
-    if (!look_facts(&facts)) return 0;
-    (void)join_facts(d->who, sizeof(d->who), facts.maker, ", ", facts.year);
-    (void)join_facts(d->what, sizeof(d->what), facts.genre, ", ",
-                     facts.players[0] ? ink_note(facts.players, players, sizeof(players)) : "");
-    if (!d->who[0]) {
-        (void)join_facts(d->who, sizeof(d->who), d->what, "", "");
-        d->what[0] = 0;
-    }
-    return 1;
-}
+static int ink_details(struct look_lines *d) { return look_lines(d, ink_note); }
 
 /* Both lines around cx, the first at y. */
-static void ink_details_centred(const struct ink_details *d, const struct ink_font *font, int cx,
+static void ink_details_centred(const struct look_lines *d, const struct ink_font *font, int cx,
                                 int y, int limit, u32 tone, u32 soft) {
     const char *line[2] = {d->who, d->what};
     for (u32 i = 0U; i < 2U; i++) {

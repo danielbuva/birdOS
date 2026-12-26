@@ -21,6 +21,30 @@ LOOKS = {
               "A museum wall at night: each game a framed work with a placard",
               "places", ["dark", "calm"], "museum gallery art frames paintings mode green gold elegant", "",
               False, ("eb-garamond",)),
+    "lark": ("The menu as an old workstation: a dock, drawers and windows",
+             "An old workstation's front panel: a drawer shows what is inside before you press",
+             "tech", ["calm", "old"], "unix workstation cde panel dock drawer window retro teal bevel", "",
+             False, ("ibm-plex-mono",)),
+    "siskin": ("The menu as a shelf of tapes: the chosen one slides out",
+               "A shelf of tapes: the chosen one slides out, with its inlay card beside it",
+               "cards", ["dark", "old"], "tape cassette spine shelf mixtape reels retro warm", "",
+               False, ("nunito",)),
+    "toucan": ("The menu as loud colour blocks with hard shadows",
+               "Loud colour blocks with hard black shadows; the chosen one lifts",
+               "tiles", ["light", "colourful"], "brutalist blocks grid bold colour shadow poster loud", "",
+               False, ("archivo-black", "space-grotesk")),
+    "merlin": ("The menu as a patch panel: a cable to the chosen socket",
+               "A patch panel: an orange cable goes to the socket you choose",
+               "tech", ["light"], "synth modular patch cable socket knob sequencer lcd audio", "",
+               False, ("ibm-plex-mono", "silkscreen")),
+    "cormorant": ("The menu as a see-through pocket player with a jog wheel",
+                  "A clear blue pocket player: dot letters on a green screen and a jog wheel",
+                  "tech", ["colourful", "old"], "y2k player lcd clear blue jog wheel minidisc mp3 2001", "",
+                  False, ("silkscreen",)),
+    "oriole": ("The menu as a card catalog: tabbed index cards in a drawer",
+               "A card catalog drawer: leaf through tabbed index cards",
+               "cards", ["old", "calm"], "library card catalog index drawer typewriter paper wood", "",
+               False, ("eb-garamond", "ibm-plex-mono")),
 }
 
 
@@ -59,10 +83,14 @@ cp "$root/tools/xmbird/MPLUS1p-OFL.txt" "$out/LICENSES/MPLUS1p-OFL.txt"
         '#!/usr/bin/env python3\nimport pathlib\nimport subprocess\nimport sys\n\n'
         'subprocess.run([sys.executable, "-B", pathlib.Path(__file__).resolve().parents[1] / "flock/card.py", sys.argv[1]],\n'
         '               check=True)\n')
-    (ROOT / "tools" / name / "tour.txt").write_text((ROOT / "tools/flock/tour.txt").read_text())
+    tour = ROOT / "tools" / name / "tour.txt"   # a look that walks differently keeps its own
+    if not tour.exists():
+        tour.write_text((ROOT / "tools/flock/tour.txt").read_text())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
-        subprocess.run([sys.executable, "-B", ROOT / "tools/look/demo.py", name, tmp, ROOT / "tools/flock/clip.txt"],
+        clip = ROOT / f"tools/{name}/clip.txt"  # a grid walks differently
+        clip = clip if clip.exists() else ROOT / "tools/flock/clip.txt"
+        subprocess.run([sys.executable, "-B", ROOT / "tools/look/demo.py", name, tmp, clip],
                        check=True, stdout=subprocess.DEVNULL, env={**__import__("os").environ, "BIRD_FILM_CRF": "18"})
         looks = ROOT / "site/looks"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp / f"{name}.mp4", "-t", "8", "-vf",

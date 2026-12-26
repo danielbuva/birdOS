@@ -21,6 +21,6 @@ It needs these rules. Without any one of them the model finds a way to break it:
 The model found the last four on 3cf876a64. They were read again on 1d95a5e78, the program itself is not run against the model.
 
 Assumed: a card keeps one sector whole or not at all, a backup isn't damaged while a card is half written, and the person keeps the file.
-Left out: which files go where ([test-converter.py](../../kernel/rocknix/tests/test-converter.py) compares them all), reading the file systems, bad sectors.
+Left out: starting fresh without a backup (`runUnsaved`), where the person said that nothing on the card is needed; which files go where ([test-converter.py](../../kernel/rocknix/tests/test-converter.py) compares them all), reading the file systems, bad sectors.
 
 Run: `cd tools/converter-model && blood pkg lock && blood test`, about 40 s.

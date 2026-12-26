@@ -825,6 +825,20 @@
     "easy": true,
     "about": "The biggest letters the screen can carry, black on yellow"
    },
+   "cormorant": {
+    "picture": "looks/cormorant.jpg",
+    "clip": "looks/cormorant.mp4",
+    "kind": "tech",
+    "tags": [
+     "colourful",
+     "old"
+    ],
+    "words": "y2k player lcd clear blue jog wheel minidisc mp3 2001",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A clear blue pocket player: dot letters on a green screen and a jog wheel"
+   },
    "courser": {
     "picture": "looks/courser.jpg",
     "clip": "looks/courser.mp4",
@@ -1088,6 +1102,20 @@
     "moves": false,
     "about": "Glass tiles in bright water, with bubbles"
    },
+   "lark": {
+    "picture": "looks/lark.jpg",
+    "clip": "looks/lark.mp4",
+    "kind": "tech",
+    "tags": [
+     "calm",
+     "old"
+    ],
+    "words": "unix workstation cde panel dock drawer window retro teal bevel",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "An old workstation's front panel: a drawer shows what is inside before you press"
+   },
    "lifelist": {
     "picture": "looks/lifelist.jpg",
     "clip": "looks/lifelist.mp4",
@@ -1184,6 +1212,19 @@
     "ages": "8 to 10",
     "about": "An island map to explore, with twelve small things to find"
    },
+   "merlin": {
+    "picture": "looks/merlin.jpg",
+    "clip": "looks/merlin.mp4",
+    "kind": "tech",
+    "tags": [
+     "light"
+    ],
+    "words": "synth modular patch cable socket knob sequencer lcd audio",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A patch panel: an orange cable goes to the socket you choose"
+   },
    "nightingale": {
     "picture": "looks/nightingale.jpg",
     "clip": "looks/nightingale.mp4",
@@ -1225,6 +1266,20 @@
     "like": "vending machines",
     "moves": false,
     "about": "A vending machine: packets on coils behind glass, and a keypad"
+   },
+   "oriole": {
+    "picture": "looks/oriole.jpg",
+    "clip": "looks/oriole.mp4",
+    "kind": "cards",
+    "tags": [
+     "old",
+     "calm"
+    ],
+    "words": "library card catalog index drawer typewriter paper wood",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A card catalog drawer: leaf through tabbed index cards"
    },
    "owlet": {
     "picture": "looks/owlet.jpg",
@@ -1364,6 +1419,20 @@
     "moves": false,
     "about": "A shelf of turned covers; the one you reach stands upright"
    },
+   "siskin": {
+    "picture": "looks/siskin.jpg",
+    "clip": "looks/siskin.mp4",
+    "kind": "cards",
+    "tags": [
+     "dark",
+     "old"
+    ],
+    "words": "tape cassette spine shelf mixtape reels retro warm",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A shelf of tapes: the chosen one slides out, with its inlay card beside it"
+   },
    "skylark": {
     "picture": "looks/skylark.jpg",
     "clip": "looks/skylark.mp4",
@@ -1433,6 +1502,20 @@
     "like": "",
     "moves": false,
     "about": "Pages of big bright icons with a clock and your last game"
+   },
+   "toucan": {
+    "picture": "looks/toucan.jpg",
+    "clip": "looks/toucan.mp4",
+    "kind": "tiles",
+    "tags": [
+     "light",
+     "colourful"
+    ],
+    "words": "brutalist blocks grid bold colour shadow poster loud",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "Loud colour blocks with hard black shadows; the chosen one lifts"
    },
    "tumbler": {
     "picture": "looks/tumbler.jpg",
@@ -1830,6 +1913,12 @@
    {
     "id": "menu-manage-hardware-battery-passthrough",
     "name": "Passthrough",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-hardware-battery-plugin",
+    "name": "Plug-in start",
     "root": "manage",
     "depth": 2
    },

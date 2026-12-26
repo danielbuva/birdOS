@@ -32,7 +32,9 @@ capitals. Taking the last game out removes the file. Songs, films and books are 
 
 The tick is drawn by the plain menu only: the other looks list the collection but don't mark the games yet.
 
-The file is read once, when a list of games is first drawn. Without one that is a single open that finds nothing.
+The file is read once, while the menu waits for a press, after favorites and recent games. Drawing a list never
+reads the card: a list opened before that read shows its ticks as soon as it is done. Without a file the read is
+a single open that finds nothing.
 
 ## The files
 

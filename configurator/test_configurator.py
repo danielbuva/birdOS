@@ -251,7 +251,11 @@ class Site(unittest.TestCase):
         self.assertEqual((out / "catalog.json").read_bytes(), (ROOT / "site/catalog.json").read_bytes())
         wanted = {"index.html", "site.css", "app.js", "build.js", "screen.js", "live.js", "menu.js", "plans.js", "compose.js", "code.js", "codes.json",
                   "catalog.json", "apps.json", "menu-data.json", "looks-live/looks.json", "launcher.woff", "backdrop.png", "menu.png", "icon.svg", "logo.svg", "social.png",
-                  "tangi.svg"}
+                  "tangi.svg",
+                  # The theme maker (create.html) and what it takes from tools/.
+                  "create.html", "create.js", "create.css", "create/model.js", "create/templates.js", "create-lib/Nunito.ttf", "create-lib/Nunito-OFL.txt",
+                  *(f"create-lib/es-theme/{n}.js" for n in ("convert", "theme", "xml", "layout", "systems", "pack")),
+                  *(f"create-lib/theme-script/{n}.js" for n in ("build", "compile"))}
         looks = {look[k] for look in offer["looks"].values() if not look.get("off") for k in ("picture", "clip") if look.get(k)}
         apps = json.loads((out / "apps.json").read_text())
         pictures = {a["picture"] for a in apps.values() if a.get("picture")}

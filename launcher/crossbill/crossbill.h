@@ -414,7 +414,7 @@ static void cw_card(u32 hue) {
         (void)cw_text(&ink_mid, x + 12, top + 18, small, CWWHITE, w - 20);
     }
     top += 36;
-    struct ink_details details;
+    struct look_lines details;
     if (ink_details(&details)) {
         /* The clue's small print, at the card's foot. */
         bottom -= 58;

@@ -1,13 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* DSperate, the open emulator for DS games, as a second choice beside the person's
- * own DraStic (docs/DSPERATE.md, "A second choice for DS in build 22"). Part of bird-run.h.
+/* DSperate, the open emulator for DS games, beside the person's own DraStic or without
+ * it (docs/DSPERATE.md). Part of bird-run.h.
  *
- * The switch is the program: no build has it yet, and without it nothing here does
- * anything. It flips its own pages, as RetroArch does, so no compositor starts. Both
+ * It is a part of its own that people add, and the switch is the program: no build has
+ * it yet, and without it nothing here does anything. It flips its own pages, as RetroArch does, so no compositor starts. Both
  * emulators use the same save file, in the same folder. */
-#ifndef DSPERATE
-#define DSPERATE "/usr/bin/dsperate"
-#endif
 #define DSPERATE_DEFAULTS "/usr/share/dsperate/birdos.ini"
 #define DS_PLAYERS "/storage/.config/bird-players/"
 
@@ -29,7 +26,7 @@ static bool kiosk(const struct game *g)
  * counts too: the part it leads into is attached after this. */
 static bool dsperate_wanted(const char *core)
 {
-    return present(DSPERATE) && (!strcmp(core, "dsperate") || drastic_copy() == DRASTIC_ABSENT);
+    return on_card(DSPERATE) && (!strcmp(core, "dsperate") || drastic_copy() == DRASTIC_ABSENT);
 }
 
 /* The folder that holds this game's save, as start_drastic.sh finds it: "backup" in

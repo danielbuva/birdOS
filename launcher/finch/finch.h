@@ -1046,6 +1046,17 @@ static void fn_side(void) {
         fn_window(FN_SIDE + 56, 60, 128, 120, fn_hop() > 4 ? fn_hop() - 4 : 0);
         fn_treat(fn_treat_of(fn_part()), FN_SIDE + 36, 218, 1, 0U, 1);
     }
+    /* What is known of the game is written on the table's front. */
+    struct look_lines told;
+    int known = view != VIEW_ADD && view != VIEW_CHOICES && look_lines(&told, in_small);
+    if (known) {
+        int w = fn_width(&fn_small, told.who);
+        if (w > 196) w = 196;
+        (void)fn_text(&fn_small, FN_SIDE + 120 - w / 2, 401, told.who, FN_CREAM, w);
+        w = fn_width(&fn_small, told.what);
+        if (w > 196) w = 196;
+        (void)fn_text(&fn_small, FN_SIDE + 120 - w / 2, 422, told.what, fn_dim(0xe8b992U), w);
+    }
     /* A name too long for its row is told whole under the table's edge. */
     name = item_name(item);
     if (name && current_count() && view != VIEW_ADD && view != VIEW_CHOICES) {
@@ -1053,8 +1064,9 @@ static void fn_side(void) {
         if (!fn_value(item, &label)) {
             label = fn_title(item, title, sizeof(title));
             if (fn_width(&fn_mid, label) > 330) {
-                fn_round(FN_SIDE, 382, 240, 54, 14, FN_CREAM, 244U);
-                fn_wrap(&fn_small, FN_SIDE + 120, 399, 20, label, FN_INK, 226, 2);
+                int at = known ? 322 : 382;
+                fn_round(FN_SIDE, at, 240, 54, 14, FN_CREAM, 244U);
+                fn_wrap(&fn_small, FN_SIDE + 120, at + 17, 20, label, FN_INK, 226, 2);
             }
         }
     }
@@ -1210,7 +1222,7 @@ static void fn_note_key(struct fn_key *k) {
     k->ready = (u32)storage_ready;
     k->searched = search_length;
     k->key = search_key;
-    k->picture = picture_width ? picture_item : ITEM_NONE;
+    k->picture = picture_width || picture_has_about ? picture_item : ITEM_NONE;
     k->picture_width = picture_width;
     k->battery = battery_percent;
     k->charging = charging_state;
