@@ -207,3 +207,48 @@ mkdir "$lab/stereo"
 (cd "$lab/stereo" && ../compare ../old/gambatte_libretro.so ../new/gambatte_libretro.so \
     ../extra/stereo.gb 1800 --active --reload)
 ```
+
+## Check ARM, Thumb and GBA memory
+
+These tests use the prepared source trees. The interpreter test uses a
+small bus that records each access. Build each library against its own
+headers. The new tree must have both instruction loops for both commands
+to pass. For a single loop, run just its command.
+
+```sh
+for side in old new; do
+    tree="$lab/$side/src-mgba"
+    gcc -std=gnu11 -O3 -mcpu=cortex-a53 -fwrapv -ffast-math -flto \
+        -fPIC -fstack-protector-strong -shared -Wl,-Bsymbolic -I"$tree/include" \
+        "$tree"/src/arm/{arm,isa-arm,isa-thumb}.c -o "$lab/$side.so"
+done
+include="$lab/old/src-mgba/include"
+gcc -std=gnu11 -O2 -fwrapv -I"$include" "$src/check-thumb.c" -ldl -o "$lab/isa"
+"$lab/isa" --arm "$lab/old.so" "$lab/new.so"
+"$lab/isa" "$lab/old.so" "$lab/new.so"
+python3 -B "$src/check-memory.py" "$lab/old/src-mgba" "$lab/new/src-mgba" \
+    > "$lab/memory-paths.h"
+gcc -std=gnu11 -O2 -fwrapv -I"$include" -I"$lab" -fsanitize=address,undefined \
+    -fno-sanitize-recover=all "$src/check-memory.c" -o "$lab/memory"
+"$lab/memory"
+```
+
+Append `cpu`, `bus` or `event` to either interpreter command to inject a
+fault. The memory test accepts `wait`, `prefetch`, `jump`, `memory` or `bus`.
+Require exit 3 and a mismatch in the selected field each time.
+
+## Check the SNES rows
+
+Use the tree with the SNES switches on. Compare its tile and backdrop
+rows with single-pixel drawing in the same tree.
+
+```sh
+tree="$lab/new/src-snes9x"
+g++ -std=c++17 -O3 -mcpu=cortex-a53 -D__LIBRETRO__ -I"$tree" \
+    -I"$tree/libretro/libretro-common/include" -ffunction-sections -fdata-sections \
+    -Wl,--gc-sections "$src/check-snes.cpp" -o "$lab/snes"
+"$lab/snes" --all-pairs
+```
+
+Omit `--all-pairs` for just the nine row tests. Run those with
+`-fsanitize=address,undefined -fno-sanitize-recover=all` as well.
