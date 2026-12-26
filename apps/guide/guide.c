@@ -478,7 +478,7 @@ static int line_at(const struct text *t, long long offset)
     return low;
 }
 
-static void glyph(int x, int y, int big, unsigned c, uint32_t color)
+static void glyph(uint32_t *to, int big, unsigned c, uint32_t color)
 {
     const uint16_t *codes = big ? code_12x24 : code_8x16;
     int count = (int)(big ? sizeof(code_12x24) : sizeof(code_8x16)) / 2;
@@ -494,7 +494,6 @@ static void glyph(int x, int y, int big, unsigned c, uint32_t color)
     }
     if (at < 0)
         at = '?' - 32;
-    uint32_t *to = kit_canvas() + y * KIT_W + x;
     int width = big ? 12 : 8, height = big ? 24 : 16, first = big ? 15 : 7;
     for (int row = 0; row < height; row++, to += KIT_W) {
         unsigned bits = big ? glyph_12x24[at][row] : glyph_8x16[at][row];
@@ -526,21 +525,30 @@ static void draw_text(const struct text *t, const char *path, const char *find, 
     kit_fill(0, 0, KIT_W, KIT_H, PAPER);
     for (int row = 0; row < t->rows && t->top + row < t->lines; row++) {
         struct line l = t->line[t->top + row];
+        if (!l.length)
+            continue;
+        int y = 2 + row * height;
+        uint32_t *pixels = kit_rows(y, height);
+        if (!pixels)
+            break;
         const char *s = t->data + l.at;
         bool head = l.length > 6 && !memcmp(s, "== ", 3);
         for (int i = 0, column = 0, used, marked = 0; i < l.length && column < t->columns; i += used, column++) {
             unsigned c = next_char((const unsigned char *)s + i, l.length - i, &used);
             if (length && !strncasecmp(s + i, find, length))
                 marked = i + (int)length;
+            uint32_t *cell = pixels + 8 + column * width;
             if (i < marked)
-                kit_fill(8 + column * width, 2 + row * height, width, height, KIT_ACTIVE);
+                for (int h = 0; h < height; h++)
+                    for (int w = 0; w < width; w++)
+                        cell[h * KIT_W + w] = KIT_ACTIVE;
             if (c != ' ')
-                glyph(8 + column * width, 2 + row * height, t->big, c, i < marked ? PAPER : head ? KIT_ACTIVE : INK);
+                glyph(cell, t->big, c, i < marked ? PAPER : head ? KIT_ACTIVE : INK);
         }
+        kit_changed(0, y, KIT_W, height);
     }
     int last = t->lines - t->rows;
     status(path, last > 0 ? (t->top * 100 + last / 2) / last : 100, note);
-    kit_changed(0, 0, KIT_W, KIT_H);
 }
 
 static void clamp(struct text *t)

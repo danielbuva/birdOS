@@ -89,14 +89,18 @@ static void pages_draw(struct pages *p, const char *path, const char *note)
     int left = p->width < KIT_W ? (KIT_W - p->width) / 2 : 0;
     int top = p->height < VIEW ? (VIEW - p->height) / 2 : 0;
     int width = p->width < KIT_W ? p->width : KIT_W;
-    for (int row = 0; row < VIEW && p->y + row < p->height; row++)
-        memcpy(kit_canvas() + (top + row) * KIT_W + left, p->pixels + (size_t)(p->y + row) * (size_t)p->width + p->x,
-               (size_t)width * 4);
+    int height = p->height - p->y < VIEW ? p->height - p->y : VIEW;
+    uint32_t *pixels = kit_rows(top, height);
+    if (pixels) {
+        for (int row = 0; row < height; row++)
+            memcpy(pixels + row * KIT_W + left, p->pixels + (size_t)(p->y + row) * (size_t)p->width + p->x,
+                   (size_t)width * 4);
+        kit_changed(left, top, width, height);
+    }
     snprintf(right, sizeof(right), "%s  %d/%d", note, p->page + 1, p->count);
     kit_fill(0, KIT_H - 24, KIT_W, 24, KIT_BAR);
     kit_hint(KIT_W - 8 - kit_text_width(right, 2), KIT_H - 19, KIT_BAR_TEXT, KIT_BAR, right);
     kit_text_cut(8, KIT_H - 19, KIT_W - 32 - kit_text_width(right, 2), 2, KIT_BAR_TEXT, name_of(path));
-    kit_changed(0, 0, KIT_W, KIT_H);
 }
 
 struct outline { int count, page[200]; char name[200][80]; };
