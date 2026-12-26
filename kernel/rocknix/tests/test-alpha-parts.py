@@ -82,10 +82,7 @@ with tempfile.TemporaryDirectory() as d:
     assert p.keys() == parts.keys()
     assert p["compat32"]["requires"] == ["portmaster-runtime"]
     # A part that is only offered says so in its row, and no other part does.
-    put(full, "usr/bin/dsperate-offered")
-    offered = plan(full, dict(parts, dsperate=(True, "zstd", (), ("usr/bin/dsperate-offered",))))["parts"]
-    assert [name for name, row in offered.items() if row.get("extra")] == ["dsperate"]
-    (full/"usr/bin/dsperate-offered").unlink()
+    assert [name for name, row in p.items() if row.get("extra")] == ["dsperate"]
     leaves = [name for bundle in p.values() for name in bundle["entries"]]
     assert len(leaves) == len(set(leaves))
     assert not set(leaves) & {"usr/bin/retroarch32", "usr/lib/ld-linux-armhf.so.3",
