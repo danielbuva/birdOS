@@ -216,14 +216,14 @@ static int switch_wait(int pad, int64_t left)
 
 /* bird-fixed-controls has its own view of the mounts, as old as its start
  * (bird-init.c), and this program begins with it. What was mounted later, like
- * a second card and its games, is only in PID 1's. */
-static void switch_view(void)
+ * a second card and its games or an emulator of its own (bird-part.h), is only in PID 1's. */
+static bool common_view(void)
 {
     int fd = open(SWITCH_VIEW, O_RDONLY | O_CLOEXEC);
-    if (fd < 0 || setns(fd, CLONE_NEWNS))
-        puts("Bird switch: games on a second card are not seen");
+    bool there = fd >= 0 && !setns(fd, CLONE_NEWNS);
     if (fd >= 0)
         close(fd);
+    return there;
 }
 
 /* Whether another game may be asked for now, and the games, the running one
@@ -241,7 +241,8 @@ static int switch_ready(struct scope *s, struct lease *l, char *text, char *game
     snprintf(path, sizeof(path), BIRD_RUN "/content-runner-%s.state", l->token);
     if (!count || load(path, state, sizeof(state)) <= 0 || strncmp(state, "version=3\n", 10))
         return 0;
-    switch_view();
+    if (!common_view())
+        puts("Bird switch: games on a second card are not seen");
     /* The running one is the last stop of a round: letting go there stays. */
     count = switch_games(text, games, count < 2 ? 2 : count);
     return count < 2 ? 0 : count;

@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
@@ -476,6 +477,34 @@ index["main"](["--no-normalize", str(card)])
         (snes / "Copy 2.sfc").unlink()
         run_index(str(self.card))
         self.assertTrue(rpg.read_text().startswith("/storage/roms/SNES/Copy 1.sfc\n"))
+
+    def test_tilt_cartridge_gets_mgba_once(self) -> None:
+        def cartridge(kind: int) -> bytes:
+            rom = bytearray(0x8000)
+            rom[0x147] = kind
+            return bytes(rom)
+
+        folder = self.card / "ROMS" / "GBC"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "Tilt.gbc").write_bytes(cartridge(0x22))
+        (folder / "Plain.gbc").write_bytes(cartridge(0x1B))
+        (folder / "Mine.gbc").write_bytes(cartridge(0x22))
+        (folder / "Broken.zip").write_bytes(b"not an archive")
+        with zipfile.ZipFile(folder / "Packed.zip", "w", zipfile.ZIP_DEFLATED) as packed:
+            packed.writestr("Packed.gbc", cartridge(0x22))
+        choices = self.card / "Bird" / "state" / "play-choices"
+        choices.parent.mkdir(parents=True, exist_ok=True)
+        choices.write_bytes(b"/storage/roms/GBC/Mine.gbc\tgambatte\t-\n")
+        run_index(str(self.card))
+        lines = choices.read_bytes().split(b"\n")
+        self.assertEqual(sorted(lines), [
+            b"", b"/storage/roms/GBC/Mine.gbc\tgambatte\t-",
+            b"/storage/roms/GBC/Packed.zip\tmgba\t-", b"/storage/roms/GBC/Tilt.gbc\tmgba\t-"])
+        # The person takes the choice back: it stays taken back, also when the library changes.
+        choices.write_bytes(b"")
+        (folder / "New.gbc").write_bytes(cartridge(0x1B))
+        run_index(str(self.card))
+        self.assertEqual(choices.read_bytes(), b"")
 
     def test_added_and_removed_files_are_picked_up(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
