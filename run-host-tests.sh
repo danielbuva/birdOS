@@ -63,6 +63,7 @@ for name in $(env | sed -n 's/^\(BIRD_[A-Za-z0-9_]*\)=.*/\1/p'); do
 	unset "$name"
 done
 export LC_ALL=C LANG=C TZ=UTC PYTHONDONTWRITEBYTECODE=1 COPYFILE_DISABLE=1
+export BIRD_NO_COVERS=1 # no test fetches the sample library's covers (tools/look/library.py)
 
 TESTS=()
 count=0
