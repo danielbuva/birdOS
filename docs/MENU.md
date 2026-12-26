@@ -541,8 +541,9 @@ tiles file as it was. The start's menu reads it before its first picture, withou
   switch-off. A theme's archive carries the note too, and an update renews it.
 - The rewrite runs beside the menu, at idle priority, and shows nothing. **Before the supervisor does anything the
   menu asks next, a power off or restart included, it waits for it.** With nothing running that costs one test.
-- If it can't be done (battery low, a card fault), the start keeps what it had, and `Bird/state/home-retry` has
+- If it can't be done (battery low, a card fault, killed or cut off), the start keeps what it had, and `Bird/state/home-retry` has
   the supervisor try again at the next three starts, beside the menu too. After that only a change of Home asks.
+  The file is written before each try and erased once the start is written.
 - If the start's menu stops, `themes.py failed` goes back to the signed start file (or the theme without the
   note) and keeps the release and that note in `Bird/state/home-refused`. A new build tries it again, and so does
   a change of Home.

@@ -2032,6 +2032,7 @@
     "about": "Cross menu over a moving wave"
    }
   },
+  "cleared": [],
   "hidden": [
    "bios-guide",
    "bluetooth",
@@ -2464,6 +2465,12 @@
     "name": "Unlock code",
     "root": "manage",
     "depth": 1
+   },
+   {
+    "id": "menu-manage-system-welcome",
+    "name": "Welcome",
+    "root": "manage",
+    "depth": 0
    },
    {
     "id": "menu-manage-system-about",

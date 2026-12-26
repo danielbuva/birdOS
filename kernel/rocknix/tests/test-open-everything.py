@@ -68,6 +68,8 @@ class Card:
                 text = text.replace("start_saves(true);", "")
             (source / old.name).write_text(text)
         # What the build mounts from launcher/ beside them.
+        notice = (ROOT / "launcher/bird-notice.h").read_text()
+        (source / "bird-notice.h").write_text(re.sub(r'"/(?=run/)', f'"{self.top}/', notice))
         (source / "bird-layout.h").write_text((ROOT / "launcher/bird-layout.h").read_text().replace('"/storage/', f'"{self.top}/storage/'))
         for name, more in (("tuples", ()), ("others", ("others",))):
             (source / f"content-{name}.h").write_bytes(subprocess.check_output(
