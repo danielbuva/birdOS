@@ -192,8 +192,8 @@ static bool jobs_online(void)
     return false;
 }
 
-/* A closed lid only darkens the screen while a job moves. Its own file, so that
- * an app's lock on stay-awake still works beside ours. */
+/* A closed lid only darkens the screen while we run. Its own file, so that an
+ * app's lock on stay-awake still works beside ours. */
 static void jobs_awake(void)
 {
     static int fd = -1;
@@ -246,7 +246,6 @@ static void job_run(struct job *j, const char *release)
         j->state = "failed";
         return;
     }
-    jobs_awake();
     int before = j->percent;
     j->state = "running";
     jobs_say(true);
@@ -386,6 +385,8 @@ static int jobs_command(int argc, char **argv)
         struct stat may;
         if (argc == 5 && !stat(JOBS_MAY, &may) && !may.st_size)
             _exit(0);
+        /* From here on: whoever starts a download shuts the lid at once. */
+        jobs_awake();
         /* Behind a menu that has just come up. */
         sleep(argc == 5 ? (unsigned)atoi(argv[4]) : 0);
         jobs_work(argv[3]);
