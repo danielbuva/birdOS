@@ -19,6 +19,10 @@ you left it, with its subtitles. **Menu + A** gives the buttons to the video and
 | X | Close the window |
 | B or Menu | Back to the game |
 
+Subtitles never have a box behind them. A file with its own look (ASS styles, or pictures as on a disc) is shown as it
+is, so it gets small with the window. Plain text (SRT, WebVTT) is drawn white with a dark outline and enlarged so that
+it can be read.
+
 The window's size and place are kept. **Settings > Screen & sound > Video window** takes the row away.
 Without a window open, Menu + A pauses the game as before.
 
