@@ -27,6 +27,21 @@ shadows and pills other looks can use).
 Home is the consoles until the person says otherwise ([Home
 style](../../docs/MENU.md#home-style)).
 
+## Themes
+
+One layout, three themes: the same screens, buttons and movement, another
+ground and accent. A theme is chosen when the program is built (`-DRK_THEME`),
+so it costs nothing while the menu runs.
+
+| Theme | Behind a console's page, its tile and its games |
+| --- | --- |
+| 1, painted countries (the one built today) | The painted country; behind games, the screenshot or a soft cover |
+| 2, studio | Near black with a lamp in the console's color, a pale accent |
+| 3, poster | The console's flat color with a great ring, a yellow accent |
+
+Where a card has screenshots they lie behind the games in every theme. Themes 2
+and 3 are in no package yet and have been seen only in films made on a computer.
+
 ## Motion
 
 A press counts at once; the picture follows in one eased run of 0.36 s, in which

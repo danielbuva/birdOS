@@ -73,3 +73,11 @@ disc gone.bin f.m3u
 disc '' g.cue                       # nothing named: the core decides
 disc '' a.chd
 echo "missing disc file: named, and only when nothing could start"
+
+# A core that runs without its files never fails back to the script by itself,
+# so the direct runner (bird-run.h) has to leave the game to the script.
+runner=$root/tools/system/bird-run.h
+want=$(sed -n '/^\t\tapplewin)$/,/;;/p' "$script" | grep -o 'apple2/[A-Za-z0-9_]*\.rom' | sort -u)
+got=$(grep -o 'APPLE2_ROMS "[A-Za-z0-9_]*\.rom"' "$runner" | sed 's/.* "/apple2\//;s/"$//' | sort -u)
+[ -n "$want" ] && [ "$got" = "$want" ] || { echo "FAIL Apple II files: script [$want] runner [$got]"; exit 1; }
+echo "Apple II without its files: the direct start leaves it to the script, which names them"

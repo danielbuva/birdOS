@@ -571,7 +571,7 @@ static void ink_add(u32 hue) {
 
 static void ink_choices(u32 hue) {
     int left = 16, right = INK_W - 16;
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = ink_title(row ? choices_power_text() : choices_core_text(),
                                        words, sizeof(words));
@@ -706,6 +706,9 @@ static u64 ink_foot_key(u32 root, u32 level) {
         button_layout,
     };
     u64 key = ink_hash(1469598103934665603UL, facts, sizeof(facts));
+#ifdef LOOK_THEMES
+    key += look_theme; /* the hints are in its colors */
+#endif
     key = ink_hash_text(key, selected_action());
     if (pending_launch.kind != PENDING_LAUNCH_NONE)
         key = ink_hash_text(key, pending_launch_name(&pending_launch));

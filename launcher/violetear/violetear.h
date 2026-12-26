@@ -847,7 +847,7 @@ static void vt_search(struct vt_rect at) {
 static void vt_choices(struct vt_rect at) {
     const char *name = item_name(choices.item);
     if (name) vt_text_middle(at.x + 20, at.w - 40, at.y + 30, name, VT_CYAN, 0);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = at.y + 90 + (int)row * 74, lit = row == selection;
         int fixed = !row && !choices.emulators, x = at.x + 250, w = 380;
         u32 ink = lit ? VT_BG : fixed ? VT_DIM : VT_TEXT;

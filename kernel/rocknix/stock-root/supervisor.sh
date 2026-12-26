@@ -857,7 +857,8 @@ home_write_wait() {
 	if [ -n "${THEME_WRITING:-}" ]; then
 		case "$result" in
 			0) ;;
-			3) THEME_WRITE=$THEME_WRITING THEME_AGAIN=1 ;;
+			# A choice made since comes first.
+			3) [ -n "${THEME_WRITE:-}" ] || { THEME_WRITE=$THEME_WRITING THEME_AGAIN=1; } ;;
 			*) THEME_FAILED=1 ;;
 		esac
 	fi
@@ -1552,15 +1553,13 @@ run_sleep() {
 	return 0
 }
 
-# A theme's row (docs/FRONTENDS.md): its menu, or ours again, from now on. It
-# asks, and 11 says that the next menu is another one: no restart. 10 is a
-# restart, for the picture behind our menu.
+# A theme's row (docs/FRONTENDS.md), or Menu background (docs/START_PICTURE.md).
+# It asks, and 11 says that there is another menu or picture to show: no restart.
 run_theme() {
 	local result=0
 	python3 -B "$THEMES" "$1" || result=$?
 	printf 'bird theme=%s result=%s uptime=' "$1" "$result"
 	uptime_now
-	[ "$result" -ne 10 ] || request_reboot || :
 	[ "$result" -ne 11 ] || switch_menu
 	# A theme that was refused may have left its colors for our own screens.
 	[ "$result" -ne 1 ] || own_look
@@ -1611,13 +1610,19 @@ run_welcome() {
 	return 0
 }
 
-# A menu chosen on the handheld takes over at once. themes.py left "menu pick
-# back" ("-": ours). The start is given `pick` behind the new menu, and only once
-# that has drawn. THEME_BACK stays set while this boot lasts: should the chosen
-# menu stop, the one before comes back and the start gets `back` again.
+# A menu or picture chosen on the handheld is shown at once. themes.py left "menu
+# pick back wall was" ("-": ours, or our own picture). The start is given `pick`
+# behind the menu, and only once that has drawn. THEME_BACK stays set while this
+# boot lasts: should a chosen menu stop, the one before comes back, with the
+# picture `was`, and the start gets `back` again.
 THEME_SWITCH=${BIRD_THEME_SWITCH:-/run/bird/theme-switch}
 THEME_WHY=${BIRD_THEME_WHY:-/run/bird/theme-why}
 THEME_WRITE= THEME_WRITING= THEME_FAILED= THEME_BACK= THEME_BACK_NAME= THEME_AGAIN=
+# The theme that is up, as `pick`, once one was chosen. The start may not show it
+# yet, so this, not the start's, is what a new choice goes back to.
+THEME_UP=
+# The picture up behind our menu, in the same way.
+THEME_PICK= THEME_WAS=- THEME_WALL=
 # There once a game started while the theme was being written.
 THEME_PLAYED=${BIRD_THEME_PLAYED:-/run/bird/theme-played}
 
@@ -1640,6 +1645,12 @@ drop_wall() {
 	[ -e "$WALL_OURS" ] || return 0
 	umount "$START_WALL" 2>/dev/null && rm -f "$WALL_OURS" || :
 }
+# The kept picture $1 behind our menu, or "-" for the built-in one.
+show_wall() {
+	drop_wall
+	[ "$1" != - ] || return 0
+	mount --bind "$START_STATE/start-picture-$1.xrgb" "$START_WALL" && : >"$WALL_OURS" || :
+}
 # The colors of the menu that is up, for birdOS's own screens (bird-scope.c).
 own_look() {
 	if [ "$LAUNCHER" = "$OUR_LAUNCHER" ]; then
@@ -1649,26 +1660,33 @@ own_look() {
 	fi
 }
 switch_menu() {
-	local menu= pick= back= before=${MENU_NAME:-}
+	local menu= pick= back= wall= was= before=${MENU_NAME:-}
 	# The early menu's theme may not have been settled yet: it is still the one up.
 	[ "$LAUNCHER" != "$OUR_LAUNCHER" ] || [ -n "${MENU_PROGRAM:-}" ] || before=
-	read -r menu pick back 2>/dev/null <"$THEME_SWITCH" || :
+	read -r menu pick back wall was 2>/dev/null <"$THEME_SWITCH" || :
 	rm -f "$THEME_SWITCH" "$THEME_WHY"
-	case "$menu:$pick:$back" in *[!a-z0-9:-]*|:*|*::*|*:) return 0 ;; esac
+	case "$menu:$pick:$back:$wall:$was" in *[!a-z0-9:-]*|:*|*::*|*:) return 0 ;; esac
 	# And its program is not the next one any more.
 	if [ -n "${MENU_PROGRAM:-}" ]; then
 		exec {MENU_PROGRAM}<&-
 		MENU_PROGRAM=
 	fi
+	[ -z "$THEME_UP" ] || back=$THEME_UP
+	[ -z "$THEME_WALL" ] || was=$THEME_WALL
 	if ! use_menu "$menu"; then
 		own_look
 		/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE THEME CAN NOT BE USED' \
 			'ITS MENU DOES NOT OPEN.' || :
 		return 0
 	fi
-	# A picture behind our menu goes with the start that held it.
-	[ "$menu" != - ] || drop_wall
+	# Only our menu shows a picture behind it.
+	if [ "$menu" = - ]; then
+		show_wall "$wall"
+		THEME_WALL=$wall
+	fi
 	THEME_WRITE=$pick THEME_BACK=$back THEME_BACK_NAME=$before THEME_FAILED= THEME_AGAIN=
+	THEME_UP=$pick
+	THEME_PICK=$pick THEME_WAS=$was
 }
 theme_write_start() {
 	home_write_wait
@@ -1679,16 +1697,29 @@ theme_write_start() {
 # The start could not be given the new menu: the one before is up again, so that
 # the screen and the next start agree. Said once, before what was chosen.
 theme_refused() { # action
-	local why=
+	local why= what='THE NEW MENU' one='THE MENU'
 	THEME_FAILED=
 	[ -n "$THEME_BACK" ] || return 0
 	use_menu "$THEME_BACK_NAME" || use_menu -
+	# The menu that ran is replaced: had it just stopped, this one is not to blame.
+	# By name it can't be told, as two choices may share a program. A picture
+	# that changed behind our menu replaced none.
+	case "$THEME_PICK:$THEME_BACK" in
+		start-picture:start-picture|start-picture:-|-:start-picture) ;;
+		*) STOPPED= ;;
+	esac
+	[ "$LAUNCHER" != "$OUR_LAUNCHER" ] || show_wall "$THEME_WAS"
+	case "$THEME_PICK:$THEME_BACK" in
+		start-picture:*|-:start-picture) what='THE PICTURE' one='THE ONE' ;;
+	esac
+	# The start is asked for it too: an earlier choice may never have got there.
+	THEME_UP=$THEME_BACK THEME_WRITE=$THEME_BACK THEME_WALL=$THEME_WAS
 	THEME_BACK=
 	{ IFS= read -r why <"$THEME_WHY"; } 2>/dev/null || :
 	case "${1:-}" in 11|14) return 0 ;; esac
-	/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE NEW MENU WAS NOT KEPT' \
+	/usr/bin/timeout 60s "$INPUT_TESTER" --notice "$what WAS NOT KEPT" \
 		"${why:-IT COULD NOT BE WRITTEN.}
-THE MENU BEFORE IT IS BACK." || :
+$one BEFORE IT IS BACK." || :
 }
 
 # A row of an installed app, or the store itself (docs/APPS.md). The request is
@@ -2309,11 +2340,17 @@ menu_crashed() {
 		*:129|*:130|*:143) exit 1 ;;
 	esac
 	# A menu chosen on the handheld that stops gives way to the one before it,
-	# and so does the start.
-	if [ -n "${THEME_BACK:-}" ]; then
+	# and so does the start. A picture alone is not what stops a menu: the three
+	# cases where only it changed (theme_refused) are left out.
+	local alone=
+	case "${THEME_PICK:-}:${THEME_BACK:-}" in
+		start-picture:start-picture|start-picture:-|-:start-picture) alone=1 ;;
+	esac
+	if [ -n "${THEME_BACK:-}" ] && [ -z "$alone" ]; then
 		printf 'bird menu=%s stopped, back to the one before\n' "${MENU_NAME:--}"
-		THEME_WRITE=$THEME_BACK THEME_BACK=
+		THEME_UP=$THEME_BACK THEME_WRITE=$THEME_BACK THEME_BACK= THEME_WALL=${THEME_WAS:--}
 		use_menu "$THEME_BACK_NAME" || use_menu -
+		[ "$LAUNCHER" != "$OUR_LAUNCHER" ] || show_wall "${THEME_WAS:--}"
 		/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
 			'THE MENU BEFORE IT IS BACK.' || :
 		return 0
@@ -2323,6 +2360,12 @@ menu_crashed() {
 		printf 'bird menu=%s stopped, back to ours\n' "${MENU_NAME:-}"
 		LAUNCHER=$OUR_LAUNCHER
 		rm -f /run/bird/look
+		# Ours, with its own picture, is what is up now: the next choice goes back
+		# to that, and a choice the start has yet to get is it too.
+		drop_wall
+		THEME_UP=- THEME_WALL=-
+		home_write_wait
+		[ -z "${THEME_WRITE:-}" ] || THEME_WRITE=-
 		leave_own_theme ||
 			/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
 				'YOU GET THE BUILT-IN MENU UNTIL THE NEXT START.' || :
@@ -2391,6 +2434,7 @@ while :; do
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
+	STOPPED=$LAUNCHER
 	# A game starts at once (above) beside a theme being written. The next action,
 	# or switching off from the game, waits for it, and hears then how it went.
 	if [ "$RESULT" = 10 ] && [ -n "${THEME_WRITING:-}" ]; then
@@ -2442,7 +2486,9 @@ while :; do
 		31) run_folders ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
-			menu_crashed
+			# A refused theme may have replaced the menu that stopped already: the
+			# one brought back is not to blame.
+			case "$RESULT:$STOPPED" in 129:*|130:*|143:*|*:?*) menu_crashed ;; esac
 			;;
 	esac
 done

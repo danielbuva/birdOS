@@ -3371,6 +3371,7 @@ static int item_can_be_favorite(u32 item);
 #include "bird-home.h"
 #include "bird-home-style.h"
 static void choices_behind(u32 *under_view, u32 *under_selection);
+static int choices_opens(void);
 
 __attribute__((noinline, minsize)) static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->magic = UI_RESUME_MAGIC;
@@ -4967,7 +4968,7 @@ static __attribute__((noinline, minsize)) u32 current_count(void) {
     if (view == VIEW_COLLECTION) return open_count;
     if (view == VIEW_ADD) return add_rows();
     if (view == VIEW_SEARCH) return search_count;
-    if (view == VIEW_CHOICES) return 3U;
+    if (view == VIEW_CHOICES) return 2U + (u32)choices_opens();
     if (view == VIEW_MEDIA_CATEGORIES) return media_row_count();
     return catalog_media_category_entry_count(active_media_category);
 }
@@ -5719,7 +5720,7 @@ __attribute__((noinline, minsize)) static struct pending_launch_state launch_of_
         launch.index = index - catalog_media_category_first(launch.active_index);
     } else if (item < ITEM_SYSTEM && menu_node[index].kind == MENU_KIND_OPEN &&
                index != MENU_NODE_MANAGE_APPEARANCE_TILES && /* the menu's own */
-               index != MENU_NODE_MANAGE_SCREEN_BRIGHTNESS) {
+               index != MENU_NODE_MANAGE_SCREEN_BRIGHTNESS && index != MENU_NODE_MANAGE_SCREEN_VOLUME) {
         launch.kind = PENDING_LAUNCH_TOOL;
         launch.index = index;
     }
@@ -5807,11 +5808,23 @@ static __attribute__((noinline, minsize)) int selected_can_go_home(void) {
 #define RANDOM_INSIDE 2U /* open the row, then one of its rows */
 #define RANDOM_GAMES 3U  /* any game */
 /* What X picks from. */
+static int choices_of_game(void);
+
 static __attribute__((noinline, minsize)) u32 random_scope(void) {
     u32 item = item_on_row(selection);
     /* On a page the row's own node: a Home tile's item may not be a node. */
     u32 node = view == VIEW_MENU ? selected_node() : 0U;
+    /* On a game's Start page X opens the game's page, so the footer every
+     * look draws for X says so. Put back at the next footer elsewhere. */
+    static const char *x_word;
+    if (x_word) menu_word[WORD_RANDOM] = x_word, x_word = 0;
     if (view == VIEW_ADD || view == VIEW_SEARCH) return RANDOM_NONE;
+    if (view == VIEW_CHOICES) {
+        if (!choices_of_game()) return RANDOM_NONE;
+        x_word = menu_word[WORD_RANDOM];
+        menu_word[WORD_RANDOM] = menu_word[WORD_DETAILS];
+        return RANDOM_HERE;
+    }
     /* A kid stays in the list on the screen. */
     if (menu_lock == MENU_LOCK_KIDS)
         return view != VIEW_MENU && view != VIEW_SYSTEMS &&
@@ -6078,8 +6091,16 @@ static void draw_interactive_screen(void) {
     displayed_battery_percent = battery_percent;
 }
 
+#include "bird-look-theme.h"
+
 static void draw_startup_base(void) {
     struct launcher_palette palette;
+#ifdef LOOK_THEMES
+    if (!look_read_theme(LOOK_THEME_KEPT)) (void)look_read_theme(LOOK_THEME_BUILT);
+#endif
+#ifdef LOOK_VIEWS
+    (void)look_read_view(LOOK_VIEW_KEPT);
+#endif
     LOOK(if (look_startup()) return;)
     load_launcher_palette(&palette);
     footer_background_captured = 0;
@@ -6609,6 +6630,10 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
     long count;
     if (index == SETTING_RECENT_GAMES) return read_recent_limit();
     if (index == SETTING_LOCK_CODE) return read_lock_code(text);
+#ifdef LOOK_THEMES
+    /* A file for each layout, so the path is not the row's. */
+    if (index == SETTING_LOOK_THEME) return look_theme;
+#endif
     if (index == SETTING_CHARGE_LIMIT || index == SETTING_PASSTHROUGH) {
         if (!read_battery_settings(&battery)) return SETTING_UNKNOWN;
         return index == SETTING_CHARGE_LIMIT ? battery.limit
@@ -6668,6 +6693,10 @@ static __attribute__((noinline, minsize)) int set_setting_value(u32 node, u32 va
         (void)append_text(text, length, menu_word[value ? WORD_ON : WORD_OFF]);
     else if (index == SETTING_RECENT_GAMES && value)
         (void)append_number(text, length, value);
+#ifdef LOOK_THEMES
+    else if (index == SETTING_LOOK_THEME)
+        (void)append_text(text, length, look_theme_name[value]);
+#endif
     else
         (void)append_text(text, length,
                           menu_setting[index].choice[
@@ -6737,6 +6766,12 @@ static __attribute__((noinline, minsize)) int write_setting(u32 index, u32 value
         return store_setting_bytes(setting->temp, setting->path, text, 4U);
     }
     if (index == SETTING_RECENT_GAMES) value = recent_choice(value);
+#ifdef LOOK_THEMES
+    /* The first is written too: the start may have been built with another. */
+    if (index == SETTING_LOOK_THEME)
+        return store_setting(LOOK_THEME_CARD ".tmp", LOOK_THEME_CARD,
+                             setting->choice[value].value);
+#endif
 #ifdef LOOK_HOME_DEFAULT
     /* No file means this look's own Home, so Everything is written down. */
     if (index == SETTING_HOME_STYLE && !value)
@@ -6847,6 +6882,13 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     if (failed) {
         setting_failed = 1;
         show_setting(node, previous);
+#ifdef LOOK_THEMES
+    } else if (index == SETTING_LOOK_THEME) {
+        look_theme = value;
+        look_keep_theme();
+        home_changed = 1U; /* themes.py builds it into the next start */
+        show_view();
+#endif
     } else if (index == SETTING_HOME_STYLE) {
         home_changed = 1U;
         read_home_tiles();
@@ -7067,6 +7109,17 @@ static void read_chime_mode(void);
 __attribute__((noinline, minsize)) static void read_card_menu(void) {
     if (!storage_ready) return;
     int frames = home_has_frames();
+#ifdef LOOK_THEMES
+    u32 theme = look_theme;
+    if (look_read_theme(LOOK_THEME_CARD) && theme != look_theme) {
+        look_keep_theme();
+        show_view();
+    }
+#endif
+#ifdef LOOK_VIEWS
+    u32 kept = look_view;
+    if (!look_view_unsaved && look_read_view(LOOK_VIEW_CARD) && kept != look_view) show_view();
+#endif
     read_installed_apps();
     read_menu_from_card();
     /* A frame has the same number as what fills it, so nothing sees a change. */
@@ -7266,6 +7319,7 @@ static __attribute__((noinline, minsize)) int launch_tool(u32 node) {
 /* The languages and the welcome may change the choice, so the menu that comes
  * back reads it again. */
 static void open_brightness_panel(void); /* bird-quick.h */
+static void open_volume_panel(void);
 static __attribute__((noinline, minsize)) int open_screen(const char *name) {
     u32 shown = language;
     if (write_app_request(name) < 0) {
@@ -7788,6 +7842,9 @@ static __attribute__((noinline, minsize)) int select_current(void) {
         }
     } else if (view == VIEW_MENU && selected_node() == MENU_NODE_MANAGE_SCREEN_BRIGHTNESS) {
         open_brightness_panel();
+        rendered = 1;
+    } else if (view == VIEW_MENU && selected_node() == MENU_NODE_MANAGE_SCREEN_VOLUME) {
+        open_volume_panel();
         rendered = 1;
     } else if (on_language_row() && storage_ready) {
         launch = (struct pending_launch_state){PENDING_LAUNCH_TOOL, selected_node(), 0U};
@@ -10606,6 +10663,9 @@ service_events:
             preserve_early_handoff_state();
         }
         LOOK(look_service();)
+#ifdef LOOK_VIEWS
+        if (look_view_unsaved && storage_ready) look_save_view();
+#endif
         /* A look that moves may have drawn over the strip that says what A and
          * B do while something is carried: it goes back on top. */
         LOOK(if (__builtin_expect(move_mode, 0) && !saver) move_strip();)

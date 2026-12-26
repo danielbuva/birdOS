@@ -16,7 +16,7 @@ Wi-Fi stays in the configurator's `hidden` list
 ## What a person does
 
 1. Settings > Network > Wi-Fi. The line above the list says what the handheld is on: "Connected to ...", "Connecting..."
-   or "Not connected". The screen says "Looking for networks" while the radio starts, then adds nearby networks as they
+   or "Not connected". After the scan it watches for the join for up to 90 seconds. The screen says "Looking for networks" while the radio starts, then adds nearby networks as they
    are found: the connected one first, then by signal. The highlight stays on its network while the list grows, and a
    network can be picked before the scan has ended. Networks are marked CONNECTED, SAVED or OPEN. Enterprise (802.1X),
    WEP and OWE networks are grayed out with "This one needs a sign-in birdOS can't do yet".
@@ -89,6 +89,16 @@ for the new one, so a mistyped password "worked" on C and replaced the right
 one in the saved profile. IWD's copies in `/var/lib/iwd` (tmpfs) now step aside
 to `/run/bird/wifi-aside` for a join, and `stop` brings them back, except the
 one a successful join replaced.
+
+`/var/lib/iwd` is in RAM, so after a start IWD knew no channel and the first
+join waited for a full scan. The channels of the saved networks are now kept in
+`bird-wifi-channels` in NetworkManager's folder: names and channels, no
+password. IWD drops a channel unless it has its own file for the network, so
+an empty one is made before IWD starts, and IWD asks NetworkManager for the
+password as it does for a new network. IWD writes its list at every scan, so
+it stays in RAM and is copied only after a connection, when it changed.
+Anything that copies, resets or clears NetworkManager's folder covers this
+file. Not measured on a unit yet.
 
 `wifi-scan` prints one line per network, `in-use<TAB>signal<TAB>open|psk|sae|other<TAB>SSID hex`,
 strongest entry per name, at most 32. `nmcli device wifi rescan` returns at

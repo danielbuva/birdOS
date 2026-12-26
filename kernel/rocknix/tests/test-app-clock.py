@@ -168,6 +168,70 @@ class Clock(unittest.TestCase):
         app.press("b")
         self.assertEqual(app.end(), 0)
 
+    def test_missed_alarm_gives_way_to_the_next_one(self):
+        now = int(time.time())
+        self.data("zone\tUTC", f"alarm\t1\t7\t30\t127\t{now + 3600}", f"missed\t1\t{now - 7200}")
+        app = App([str(self.build / "bin/clock")], env=self.env)
+        time.sleep(0.4)
+        status = lambda: app.pixels()[400 * 720 * 4:426 * 720 * 4]
+        missed = status()
+        app.press("y")
+        upcoming = status()
+        self.assertNotEqual(upcoming, missed)
+        time.sleep(1.1)
+        self.assertEqual(status(), upcoming)
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+        self.assertFalse(any(line.startswith("missed") for line in self.saved()))
+
+    def test_alarm_changed_while_the_page_was_waiting(self):
+        self.soon(3)
+        app = App([str(self.build / "bin/clock"), "alarm"], env=self.env)
+        try:
+            time.sleep(0.4)
+            before = app.pixels()
+            # As when clock-wait has already handled the alarm in standby.
+            self.data("zone\tUTC")
+            self.until(lambda: app.pixels() != before, 5)
+            self.assertFalse(self.pcm.exists())
+        finally:
+            app.press("b")
+            self.assertEqual(app.end(), 0)
+
+    def test_alarm_rings_during_an_edit(self):
+        for action in ("save", "delete", "edit another"):
+            with self.subTest(action=action):
+                self.pcm.unlink(missing_ok=True)
+                due = int(time.time()) + 3
+                hour = (time.gmtime().tm_hour + 1) % 24
+                alarms = [f"alarm\t1\t{hour}\t30\t127\t{due}"]
+                if action == "edit another":
+                    alarms.insert(0, f"alarm\t1\t{hour}\t0\t127\t{due + 3600}")
+                self.data("zone\tUTC", *alarms)
+                app = App([str(self.build / "bin/clock"), "alarm"], env=self.env)
+                try:
+                    self.until(lambda: any(app.pixels()))
+                    app.press("x")
+                    app.press("y" if action == "delete" else "up")
+                    self.until(lambda: self.pcm.stat().st_size > 0, 5)
+                    app.press("a")  # save the new hour or confirm deletion
+                    if action == "delete":
+                        self.until(lambda: not any(row.startswith("alarm\t") for row in self.saved()))
+                    else:
+                        changed = f"alarm\t1\t{(hour + 1) % 24}\t"
+                        self.until(lambda: any(row.startswith(changed) for row in self.saved()))
+                    size = self.pcm.stat().st_size
+                    if action == "edit another":
+                        self.until(lambda: self.pcm.stat().st_size > size, 3)
+                        app.press("a")  # the other alarm still needs an answer
+                        size = self.pcm.stat().st_size
+                    time.sleep(1.2)
+                    self.assertEqual(self.pcm.stat().st_size, size)
+                finally:
+                    app.press("b")
+                    status = app.end(2)
+                self.assertEqual(status, 0)
+
     def test_timer_rings_on_screen(self):
         self.data("length\t1")
         app = App([str(self.build / "bin/clock"), "timer"], env=self.env)
@@ -199,7 +263,7 @@ class Clock(unittest.TestCase):
         self.assertEqual(app.end(), 0)
 
     def test_waits_alone_and_rings_over_a_game(self):
-        self.soon()
+        when = self.soon()
         (self.run_folder / "osd-target").write_text("kiosk\n")
         try:
             osd = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
@@ -220,8 +284,9 @@ class Clock(unittest.TestCase):
             time.sleep(0.3)
             self.assertNotEqual(subprocess.run(["flock", "-n", self.run_folder / "stay-on", "true"]).returncode, 0,
                                 "standby must not switch off")
+            # The alarm shows its due time even if the next minute has begun.
             self.assertEqual(osd.recv(200), b"ALARM %s. VOL DOWN: STOP, VOL UP: SNOOZE\n" %
-                             time.strftime("%H:%M", time.gmtime()).encode())
+                             time.strftime("%H:%M", time.gmtime(when)).encode())
         self.until(self.pcm.exists)
         self.key(114)
         # It rings every day, so it waits again: the same process, a day away.
@@ -302,6 +367,69 @@ class Clock(unittest.TestCase):
         time.sleep(0.4)
         app.press("b")
         self.assertEqual(app.end(), 0)
+
+    def test_a_pipe_in_place_of_a_temporary_file_shows_the_write_error(self):
+        def start_timer():
+            self.soon(3600)
+            app = App([str(self.build / "bin/clock"), "timer"], env=self.env)
+            try:
+                time.sleep(0.3)
+                before = app.pixels()
+                app.press("a", settle=0.2)
+                error = app.pixels()
+                self.assertNotEqual(before, error)
+                app.press("a")  # dismiss NOT SAVED
+            finally:
+                app.press("b")
+                status = app.end(2)
+            self.assertEqual(status, 0)
+            return error
+
+        temp = self.home / "clock.tsv.new"
+        temp.mkdir()
+        error = start_timer()
+        temp.rmdir()
+        os.mkfifo(temp)
+        self.assertEqual(start_timer(), error)
+        self.assertTrue(temp.is_fifo())
+        temp.unlink()
+
+        temp = self.home / "waiting.new"
+        os.mkfifo(temp)
+        reader = os.open(temp, os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            self.assertEqual(start_timer(), error)
+            self.assertTrue(temp.is_fifo())
+            self.assertEqual(os.read(reader, 1), b"")
+        finally:
+            os.close(reader)
+
+    def test_clock_settings_must_be_a_file(self):
+        os.mkfifo(self.home / "clock.tsv")
+        app = App([str(self.build / "bin/clock")], env=self.env)
+        self.assertEqual(app.end(), 1)  # the launcher shows the app error
+
+    def test_a_bad_stopwatch_file_matters_only_on_its_page(self):
+        os.mkfifo(self.run_folder / "clock-stopwatch")
+        app = App([str(self.build / "bin/clock")], env={**self.env, "KIT_RUN": str(self.run_folder)})
+        time.sleep(0.4)
+        self.assertTrue(any(app.pixels()))
+        app.press("l1")
+        self.assertEqual(app.end(), 1)
+
+    def test_stopwatch_write_error(self):
+        app = App([str(self.build / "bin/clock"), "stopwatch"],
+                  env={**self.env, "KIT_RUN": str(self.run_folder)})
+        try:
+            self.until(lambda: any(app.pixels()))
+            os.mkfifo(self.run_folder / "clock-stopwatch")
+            app.press("a")
+            self.until(lambda: struct.pack("<I", 0x1B2530) * 100 in app.pixels())
+            app.press("b")
+        finally:
+            app.press("b")
+            status = app.end(2)
+        self.assertEqual(status, 0)
 
     def test_stopwatch_runs_on(self):
         shared = {}

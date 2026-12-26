@@ -100,6 +100,7 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 | Search | Opens [Search](#search). B there comes back to where the panel was opened |
 | Random game | A game from the system or the games on the screen, otherwise any game |
 | Brightness | Left and right (or A) change it in the steps of Menu + volume. Settings > Screen & sound > Brightness opens the panel on this row |
+| Volume | Only from Settings > Screen & sound > Volume, where it takes Brightness' place. Left and right (or A) change it in the steps of the volume keys |
 | Wi-Fi | The Wi-Fi screen. Only on a card with Wi-Fi |
 | Settings | The Settings page. Not under a menu lock |
 | Sleep | The same standby as Quit > Sleep |
@@ -108,7 +109,9 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 - **Locked:** Kiosk leaves out Wi-Fi, as it is under Settings. Kids have Search, Random game and Brightness only. Both
   find what a kid's menu shows ([the lock](#locking-the-menu)), Random game moves to the game's row in Favorites or in
   its favorite system, and B from that Search leads home. Duckling (ages 2 to 4) shows one thing under any lock, a present: A moves to a random favorite.
-- **Volume** has no row: it has its own keys. Menu held with a volume key changes the brightness, and opens and closes
+- **Volume** has its own keys, so the panel that Menu opens has no row for it: six rows are what every look has room for.
+  The row from Settings asks `bird-fixed-controls`, which owns the level, over the abstract socket
+  `bird-controls-volume` ("+", "-" or "?"); the answer comes back on the level bar's socket. Menu held with a volume key changes the brightness, and opens and closes
   nothing.
 - **Before the card is there** the panel opens with the buttons. Wi-Fi waits for the card, like its own row.
 - **Every look has it** without any code of its own: the box is drawn over the look's screen, and while it is open all
@@ -393,7 +396,9 @@ Three rows under **Settings > Screen & sound** and **Appearance**, all off on a 
 datagram after the picture is drawn, and never waits. With the setting off the menu sends nothing and the supervisor
 skips the service. It starts after applications are ready ([the first press](#the-first-press) covers the time before), and lets go of the sound device when a game starts, in
 standby, and after 8 seconds without a click when there is no music. Music is the files in `Bird/music`, shuffled, or
-our own tune when there are none. It is silent while sound from Listen or the radio is kept, also a paused one. The tune and the clicks are made by the program from numbers
+our own tune when there are none. It is silent while sound from Listen or the radio is kept, also a paused one. With the
+volume at 0 or muted, the music stops after 8 seconds and the sound device closes. It begins again when the volume goes
+up, or when sound goes to headphones or a headset that has a volume. The tune and the clicks are made by the program from numbers
 (`tools/system/bird-tune.h`), so nothing recorded or borrowed ships.
 
 ### The first press
@@ -672,6 +677,9 @@ Host-tested, on no unit. **Select** on a game in any list (also Favorites, Recen
 page about it: its picture, year, maker, genre, players, the time played and whether it is finished. Left and right (or up and
 down) go to the games beside it, A plays it, B or Select goes back to the list, on the game last shown. A detail that
 isn't known has no line.
+
+**X on the game's Start page** opens the same page, and the footer there says X Details. So the page stays reachable in a
+look that gives Select to something else. On a system's Start page X does nothing and has no hint.
 
 - **Every look has it** without knowing about it: like the quick panel it takes the screen while the list is drawn to a copy.
   A look gives its colors with `LOOK_PAGE`, else they are the plain ones. Magpie uses Select to find things, so there the

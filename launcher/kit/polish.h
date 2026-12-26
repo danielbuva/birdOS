@@ -144,6 +144,29 @@ static __attribute__((unused)) void pl_text(const struct ink_font *font, int cx,
     (void)fk_text_c(font, cx, cy, words, tone, room);
 }
 
+/* The small pill at lower left that says what Select gives. */
+static __attribute__((unused)) void pl_hint(int x, int y, const char *words) {
+    int w = ink_width(&ink_small, words) + 108;
+    pl_box(x, y, x + w, y + 34, 17, 0x05060aU, 0x05060aU, 160U);
+    pl_ring(x, y, x + w, y + 34, 17, 1, 0xffffffU, 46U);
+    pl_box(x + 6, y + 6, x + 70, y + 28, 6, 0x3a4054U, 0x2a3042U, 256U);
+    (void)fk_text_c(&ink_small, x + 38, y + 17, "SELECT", 0xf4f5f8U, 62);
+    (void)ink_text(&ink_small, x + 80, y + 17, words, 0xf4f5f8U, w - 90);
+}
+
+/* A console's name where there is no logo for it: all capitals, everywhere. */
+static __attribute__((unused)) const char *pl_console(u32 system, char *out, u32 size) {
+    char words[96];
+    const char *name = catalog_system_name(system);
+    if (bs_named(name, "NES FAMICOM")) name = "NES";
+    else name = ink_system(name, words, sizeof(words));
+    u32 n = 0U;
+    for (; name[n] && n + 1U < size; n++)
+        out[n] = name[n] >= 'a' && name[n] <= 'z' ? (char)(name[n] - 32) : name[n];
+    out[n] = 0;
+    return out;
+}
+
 /* ---- painted countries, in pixels as large as they are drawn ---- */
 
 static u32 pl_noise(u32 *seed) {
@@ -215,6 +238,35 @@ static void pl_water(u32 *seed, int from, u32 tint) {
         for (int i = 0; i < ink_w / 24; i++) {
             int x = (int)(pl_noise(seed) % (u32)ink_w);
             if ((y & 3) == 0) ink_fill(x, y, x + 3 + (y - from) / 6, y + 1, 0xffffffU, 46U);
+        }
+    }
+}
+
+/* The last coat: a warm glow along the horizon, a lit edge on every shape
+ * against what is above it and a dark one under it, grain, and shade towards
+ * the corners. */
+static void pl_light(u32 *seed, u32 *to, int w, int h) {
+    for (int y = h - 1; y >= 0; y--) {
+        int horizon = y - h * 9 / 16;
+        if (horizon < 0) horizon = -horizon;
+        u32 glow = horizon < h / 4 ? (u32)((h / 4 - horizon) * 56 / (h / 4)) : 0U;
+        for (int x = 0; x < w; x++) {
+            u32 tone = to[y * w + x] & 0xffffffU;
+            if (y > 1) {
+                u32 up = to[(y - 2) * w + x] & 0xffffffU;
+                int now = (int)((tone >> 16) + (tone >> 8 & 255U) * 2U + (tone & 255U)),
+                    above = (int)((up >> 16) + (up >> 8 & 255U) * 2U + (up & 255U));
+                if (above - now > 90) tone = ink_mix(tone, up, 70U);
+                else if (now - above > 90) tone = ink_mix(tone, 0x05060cU, 50U);
+            }
+            tone = ink_mix(tone, 0xffc890U, glow);
+            u32 grain = pl_noise(seed) & 7U;
+            if (grain == 0U) tone = ink_mix(tone, 0xffffffU, 20U);
+            else if (grain == 1U) tone = ink_mix(tone, 0x000000U, 26U);
+            int dx = (2 * x - w) * 128 / w, dy = (2 * y - h) * 128 / h;
+            int far = (dx * dx + dy * dy) >> 7;
+            if (far > 90) tone = ink_mix(tone, 0x04040aU, (u32)(far - 90) / 2U + 8U);
+            to[y * w + x] = 0xff000000U | tone;
         }
     }
 }
@@ -391,6 +443,7 @@ static __attribute__((unused)) void pl_country(u32 kind, u32 *to, int w, int h) 
         }
         break;
     }
+    pl_light(&seed, to, w, h);
     ink_to = keep, ink_w = kw, ink_h = kh, ink_top = top, ink_end = end;
 }
 

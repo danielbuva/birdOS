@@ -19,9 +19,14 @@ pub struct Sw {
     pub pending: u8,
     pub writing: u8,
     pub failed: bool,
+    /// A game started beside the write, and the write that was put off for it (NOBODY: none).
+    pub played: bool,
+    pub later: u8,
     /// The menu before, and what the start gets then.
     pub before: u8,
     pub back: u8,
+    /// What the supervisor takes for the menu that is up (THEME_UP), NOBODY: it asks the start.
+    pub known: u8,
     /// The menu that is no good, NOBODY: all are.
     pub ill: u8,
     pub at: Sp,
@@ -32,37 +37,59 @@ pub struct Sw {
 }
 
 @derive(Eq, Ord, Hash, Copy)
-pub enum Sa { Draw, Stops, Written, Refused, Pick { menu: u8 }, Play, Over, Cut }
+pub enum Sa { Draw, Stops, Written, Refused, PutOff, Pick { menu: u8 }, Play, Over, Cut }
 
 @derive(Copy)
 pub struct SwitchRules {
     /// The menu that stopped is judged, and not the one that a refused write has just brought back.
     pub names_it: bool = true,
-    /// A game starts while the card is still being written (dani/project-thread-nnswv2).
-    pub game_beside: bool = false,
+    /// A game starts while the card is still being written. The write may then not be able to judge the card, and is made again.
+    pub game_beside: bool = true,
+    /// But not when another menu is to be written by now.
+    pub newer_wins: bool = true,
+    pub again: bool = true,
+    /// The way back leads to the menu that was on the screen, also where the start wasn't written for that one yet.
+    pub same_back: bool = true,
+    /// The built-in menu that comes for one that stopped is known as the one that is up.
+    pub knows_ours: bool = true,
     pub draws_first: bool = true,
     pub goes_back: bool = true,
     pub undoes: bool = true,
 }
 
+/// What was put off is to be written again.
+fn asked_again(m: SwitchRules, s: Sw) -> Sw {
+    let t = s
+    if s.later == NOBODY { return t }
+    if m.again && (s.pending == NOBODY || !m.newer_wins) { t.pending = s.later }
+    t.later = NOBODY
+    t
+}
+
 /// The end of a write, as the supervisor hears of it: home_write_wait and theme_refused.
 fn heard(m: SwitchRules, s: Sw) -> Sw {
-    let t = s
+    let t = asked_again(m, s)
     if !s.failed { return t }
     t.failed = false
     if s.back == NOBODY || !m.undoes { return t }
     t.up = s.before
+    // Costs nothing where the start is right already (write_choice).
+    if m.same_back {
+        t.pending = s.back
+        t.known = s.back
+    }
     t.back = NOBODY
     t
 }
 
 /// menu_crashed
-fn menu_stopped(m: SwitchRules, s: Sw, who: u8) -> Sw {
+fn menu_stopped(m: SwitchRules, s: Sw, replaced: bool) -> Sw {
     let t = s
     t.at = Sp.Comes
-    if m.names_it && who != s.up { return t }
+    if m.names_it && replaced { return t }
     if s.back != NOBODY && m.goes_back {
         t.pending = s.back
+        t.known = s.back
         t.back = NOBODY
         t.up = s.before
         return t
@@ -71,6 +98,13 @@ fn menu_stopped(m: SwitchRules, s: Sw, who: u8) -> Sw {
     if s.up != s.ill { t.wrong = 1u8 }
     t.up = 0u8
     if s.start == 1u8 { t.start = 0u8 } else { t.lost = true }
+    if m.knows_ours { t.known = 0u8 }
+    // What was still to be written is for a menu that is gone now.
+    if m.same_back && (s.pending != NOBODY || s.later != NOBODY) {
+        t.pending = 0u8
+        t.known = 0u8
+        t.later = NOBODY
+    }
     t
 }
 
@@ -79,13 +113,14 @@ fn begins_write(s: Sw) -> Sw {
     if s.pending == NOBODY { return t }
     t.writing = s.pending
     t.pending = NOBODY
+    t.played = false
     t
 }
 
 impl verify.Named<Sa> for SwitchRules {
     fn action_name(_m: Self, a: Sa) -> str {
         match (a) {
-            Sa.Draw => "the menu draws", Sa.Stops => "the menu stops", Sa.Written => "the start is written", Sa.Refused => "the card refuses the start",
+            Sa.Draw => "the menu draws", Sa.Stops => "the menu stops", Sa.Written => "the start is written", Sa.Refused => "the card refuses the start", Sa.PutOff => "the write is put off",
             Sa.Pick { menu } => "the row of menu ${menu} is chosen", Sa.Play => "a game is chosen", Sa.Over => "the game is over", Sa.Cut => "the power is cut",
         }
     }
@@ -94,7 +129,7 @@ impl verify.Named<Sa> for SwitchRules {
 impl verify.Model<Sw, Sa> for SwitchRules {
     fn init(_m: Self, mut out: Vec<Sw>) {
         for menu: u8 in 0u8..3u8 { for ill: u8 in [1u8, 2u8, NOBODY] { if ill != menu {
-            out.push(Sw { up: menu, start: menu, pending: NOBODY, writing: NOBODY, failed: false, before: menu, back: NOBODY, ill,
+            out.push(Sw { up: menu, start: menu, pending: NOBODY, writing: NOBODY, failed: false, played: false, later: NOBODY, before: menu, back: NOBODY, known: NOBODY, ill,
                 at: Sp.Drawn, lost: false, refusals: 0u8, wrong: 0u8 })
         } } }
     }
@@ -105,12 +140,14 @@ impl verify.Model<Sw, Sa> for SwitchRules {
         if s.writing != NOBODY {
             out.push(Sa.Written)
             if s.refusals < 2u8 { out.push(Sa.Refused) }
+            if s.played { out.push(Sa.PutOff) }
         }
         let free = s.writing == NOBODY
         if s.at == Sp.Comes {
             // The write before is waited for before the next one begins.
             if free || s.pending == NOBODY { out.push(Sa.Draw) }
-            if s.up == s.ill { out.push(Sa.Stops) }
+            // Without a way back, leave_own_theme waits for the write.
+            if s.up == s.ill && (free || s.back != NOBODY) { out.push(Sa.Stops) }
         }
         if s.at == Sp.Drawn {
             if s.up == s.ill && free { out.push(Sa.Stops) }
@@ -124,13 +161,15 @@ impl verify.Model<Sw, Sa> for SwitchRules {
         let t = s
         match (a) {
             Sa.Draw => {
-                t = begins_write(s)
+                t = begins_write(if s.writing == NOBODY { asked_again(m, s) } else { s })
                 t.at = Sp.Drawn
             },
             Sa.Stops => {
                 // One that never drew is judged at once, any other after the end of the write.
-                let who = s.up
-                t = menu_stopped(m, if s.at == Sp.Comes { s } else { heard(m, s) }, who)
+                // A refusal heard there has replaced the menu that stopped (STOPPED is empty then).
+                let late = s.at != Sp.Comes
+                let replaced = late && m.undoes && s.failed && s.back != NOBODY
+                t = menu_stopped(m, if late { heard(m, s) } else { s }, replaced)
             },
             Sa.Written => {
                 t.start = s.writing
@@ -143,20 +182,26 @@ impl verify.Model<Sw, Sa> for SwitchRules {
                 t.failed = true
                 if s.back == NOBODY { t.lost = true }
             },
+            Sa.PutOff => {
+                t.later = s.writing
+                t.writing = NOBODY
+            },
             Sa.Pick { menu } => {
                 let h = heard(m, s)
                 t = h
                 t.at = Sp.Comes
                 // The refusal is told first, and what was chosen comes after it.
                 t.before = h.up
-                t.back = h.start
+                t.back = if m.same_back && h.known != NOBODY { h.known } else { h.start }
                 // The row of the one that the start shows goes back to ours.
                 t.up = if menu == h.start { 0u8 } else { menu }
                 t.pending = t.up
+                t.known = t.up
                 if !m.draws_first { t = begins_write(t) }
             },
             Sa.Play => {
                 t = if s.writing == NOBODY { heard(m, s) } else { s }
+                if s.writing != NOBODY { t.played = true }
                 t.at = Sp.Plays
             },
             Sa.Over => { t.at = Sp.Comes },
@@ -165,8 +210,11 @@ impl verify.Model<Sw, Sa> for SwitchRules {
                 t.up = s.start
                 t.pending = NOBODY
                 t.writing = NOBODY
+                t.later = NOBODY
+                t.played = false
                 t.failed = false
                 t.back = NOBODY
+                t.known = NOBODY
                 t.lost = false
                 t.before = s.start
                 t.at = Sp.Comes
@@ -177,7 +225,7 @@ impl verify.Model<Sw, Sa> for SwitchRules {
 
     fn check(m: Self, s: Sw, mut broken: Vec<verify.FailureId>) {
         if s.wrong == 1u8 { broken.push(verify.FailureId.invariant("blamed", verify.FailureKind.Custom("a menu that works is taken away for one that stopped"))) }
-        let settled = s.at == Sp.Drawn && s.pending == NOBODY && s.writing == NOBODY && !s.failed
+        let settled = s.at == Sp.Drawn && s.pending == NOBODY && s.writing == NOBODY && s.later == NOBODY && !s.failed
         if settled && !s.lost && s.up != s.start { broken.push(verify.FailureId.invariant("apart", verify.FailureKind.Custom("the next start shows another menu"))) }
         if s.writing != NOBODY && s.writing == s.ill && s.at == Sp.Comes && s.back != NOBODY && !m.game_beside {
             broken.push(verify.FailureId.invariant("early", verify.FailureKind.Custom("the start is given a menu that never drew")))
@@ -207,9 +255,15 @@ pub fn switch_holds(m: SwitchRules, name: str) -> bool needs { std.test.Asserts 
 }
 
 test "menu switch" { assert switch_holds(.{}, "menu switch") }
-test "menu switch: a game beside the write" { assert switch_holds(.{ game_beside: true }, "switch, a game beside") }
-/// As it is on main: two faults at once, a refused write and a new menu that stops. The one before pays for it.
-test "menu switch: a refused write and a menu that stops" { assert !switch_holds(.{ names_it: false }, "switch, the wrong one blamed") }
-test "menu switch planted: the start is written before it draws" { assert !switch_holds(.{ draws_first: false }, "switch, written first") }
+test "menu switch: a game waits for the write" { assert switch_holds(.{ game_beside: false }, "switch, a game waits") }
+/// Repaired in a5f92153a: a write put off beside a game, and the new menu stops before it draws. The start was given the one that stopped.
+test "menu switch planted: the write that was put off comes over a newer one" { assert !switch_holds(.{ newer_wins: false }, "switch, the older write wins") }
+/// Repaired in a5f92153a: menu 1 is put off for a game, then another one is chosen and stops. Menu 1 was back, the start still had the one before both.
+test "menu switch planted: back to a menu that was never written" { assert !switch_holds(.{ same_back: false }, "switch, back to one never written") }
+test "menu switch planted: what was put off is forgotten" { assert !switch_holds(.{ again: false }, "switch, put off for good") }
+/// Repaired in 9527978f0: the one before paid for it.
+test "menu switch planted: a refused write and a menu that stops" { assert !switch_holds(.{ names_it: false }, "switch, the wrong one blamed") }
+test "menu switch planted: the start is written before it draws" { assert !switch_holds(.{ draws_first: false, game_beside: false }, "switch, written first") }
 test "menu switch planted: no way back" { assert !switch_holds(.{ goes_back: false }, "switch, no way back") }
 test "menu switch planted: a refused write is not undone" { assert !switch_holds(.{ undoes: false }, "switch, not undone") }
+test "menu switch planted: the menu that stopped is still taken for the one that is up" { assert !switch_holds(.{ knows_ours: false }, "switch, ours not known") }

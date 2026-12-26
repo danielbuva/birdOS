@@ -772,7 +772,7 @@ static void ln_add(const struct ln_root *r) {
 
 static void ln_choices(const struct ln_root *r) {
     ln_header(r, "How it plays", 340);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = ln_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

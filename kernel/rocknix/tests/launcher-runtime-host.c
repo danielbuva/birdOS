@@ -3465,6 +3465,21 @@ static int run_opens_tests(void) {
         ok &= check(choices.extras && !strcmp(fake_write_capture, line), "a game says what its system does anyway");
         choices_step(BTN_SOUTH, "");
     }
+    /* X on a game's Start page: its own page, said in the footer. */
+    view = VIEW_GAMES;
+    selection = 0U;
+    (void)random_scope();
+    const char *x = menu_word[WORD_RANDOM];
+    choices_step(BTN_START, "");
+    ok &= check(random_scope() != RANDOM_NONE && menu_word[WORD_RANDOM] == menu_word[WORD_DETAILS],
+                "a game's Start page does not say Details");
+    choices_step(BTN_WEST, "");
+    ok &= check(view == VIEW_GAMES && selection == 0U, "X did not leave the Start page");
+    ok &= check(framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 || saver == SAVER_DETAILS,
+                "X did not open the game's page");
+    if (saver == SAVER_DETAILS) stop_saver();
+    (void)random_scope();
+    ok &= check(menu_word[WORD_RANDOM] == x, "the word for X was not put back");
     return ok;
 }
 
@@ -5097,7 +5112,8 @@ static int run_back_and_handoff_tests(void) {
         if (menu_node[node].kind != MENU_KIND_OPEN &&
             menu_node[node].kind != MENU_KIND_POWER)
             continue;
-        if (node == MENU_NODE_MANAGE_APPEARANCE_TILES || node == MENU_NODE_MANAGE_SCREEN_BRIGHTNESS)
+        if (node == MENU_NODE_MANAGE_APPEARANCE_TILES || node == MENU_NODE_MANAGE_SCREEN_BRIGHTNESS ||
+            node == MENU_NODE_MANAGE_SCREEN_VOLUME)
             continue; /* the menu's own: they arrange Home and open the panel */
         snprintf(wanted, sizeof(wanted), "%02u\n", (unsigned)menu_node[node].target % 100U);
         reset_fake_file(FAKE_FD, 0, 0);
@@ -5362,9 +5378,11 @@ static menu_mask hidden_by(const char *choices) {
     fake_open_script[4] = own_folders;
     fake_open_script_count = 5U;
     read_card_menu();
-    /* The plain menu has no clock, so its row is always left out. */
+    /* The plain menu has no clock and no second theme, so those rows are
+     * always left out. */
     return menu_hidden & ~(menu_mask)1 &
-           ~HIDDEN_BIT(MENU_NODE_MANAGE_APPEARANCE_TOPBAR_CLOCK);
+           ~(HIDDEN_BIT(MENU_NODE_MANAGE_APPEARANCE_TOPBAR_CLOCK) |
+             HIDDEN_BIT(MENU_NODE_MANAGE_APPEARANCE_COLORS));
 }
 
 static int run_card_menu_tests(void) {
@@ -5457,7 +5475,8 @@ static int run_card_menu_tests(void) {
     fake_payload_bytes = sizeof(resume);
     ok &= check(load_ui_resume() == 1 &&
                     (menu_hidden & ~(menu_mask)1) ==
-                        (ROW(MANAGE_NETWORK_BLUETOOTH) | ROW(MANAGE_APPEARANCE_TOPBAR_CLOCK)) &&
+                        (ROW(MANAGE_NETWORK_BLUETOOTH) | ROW(MANAGE_APPEARANCE_TOPBAR_CLOCK) |
+                         ROW(MANAGE_APPEARANCE_COLORS)) &&
                     on_node(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI),
                 "returning to the menu lost its page or its hidden rows");
 

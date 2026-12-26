@@ -914,7 +914,7 @@ static void chorus_choices(void) {
         (void)ch_text(&ch_mid, CR_TEXT, CR_Y + 24,
                       ch_item_title(choices.item, name, title, sizeof(title)), CAMBER, 256U, 600,
                       256);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = ch_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

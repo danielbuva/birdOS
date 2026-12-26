@@ -47,6 +47,12 @@ n64_shorter=0
 # The programs of N64 games compiled with the build (docs/MESA_FIRST.md, "Compiled with the build"): the emulator names
 # them to the driver, and image.sh makes them. Off until B has shown a first picture with and without them.
 n64_ready=0
+# The N64 translator asks about all 29 registers at once instead of one after the other. It writes the same code.
+# Fewer long pauses on B. Off until C has shown the pictures (PARALLEL.md, "Pauses while a game is translated").
+n64_translate=0
+# Repeated N64 textures: a row is made once and copied, not looked up again. The same textures.
+# Off until B has shown it (PARALLEL.md, "Repeated textures").
+n64_tiles=0
 # A loaded Game Boy Advance state goes on just as it did when it was saved (docs/GO_BACK.md, "The repair alone").
 # For build 22, off until then. The build then checks it with check-runahead.py --mended.
 mgba_rest=0
@@ -144,8 +150,9 @@ cores_prepare_source() {
             if [ "$core" = vice_x128 ]; then recipe_patch "$recipe/vice-crop.patch" -p1 --fuzz=0; fi ;;
         # The PC-98's ADPCM-B sources are missing from upstream's list: the core would not load.
         np2kai)
-            sed -i 's/\r$//' sdl/Makefile.common
-            recipe_patch "$recipe/np2kai-adpcm.patch" -p1 --fuzz=0 ;;
+            sed -i 's/\r$//' sdl/Makefile.common sdl/libretro/libretro.c sdl/libretro/libretro_core_options.h
+            recipe_patch "$recipe/np2kai-adpcm.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/np2kai-pad-state.patch" -p1 --fuzz=0 ;;
         # No firmware of Apple or of the clone makers: the person's own, from BIOS/apple2.
         applewin) recipe_patch "$recipe/applewin-roms.patch" -p1 --fuzz=0 ;;
         # No recorded arcade samples are shipped, and it could hang on leaving without unload.
@@ -244,6 +251,8 @@ cores_prepare_source() {
                 recipe_patch "$recipe/parallel-interrupts.patch" -p1 --fuzz=0
                 recipe_patch "$recipe/parallel-joined.patch" -p1 --fuzz=0
             fi
+            if (( n64_translate )); then recipe_patch "$recipe/parallel-translate.patch" -p1 --fuzz=0; fi
+            if (( n64_tiles )); then recipe_patch "$recipe/parallel-tiles.patch" -p1 --fuzz=0; fi
             if (( n64_ready )); then recipe_patch "$recipe/parallel-ready.patch" -p1 --fuzz=0; fi
             rm -rf mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
@@ -534,6 +543,8 @@ one() (
             tar -C deps -xf /inputs/onscripter-deps.tar.xz
             chmod -R u+w deps
             cp -r deps.overlay/. deps/
+            # The game's end, and leaving, ended the whole emulator with exit().
+            recipe_patch /recipe/onscripter-exit.patch -p1 --fuzz=0
             sed -i 's#vf, char \*initial#vf, const char *initial#' deps/sdl-mixer/dynamic_ogg.h
             sed -i 's#^\treturn;#\treturn 0;#' deps/sdl-mixer/music_mad.c
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \

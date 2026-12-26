@@ -534,13 +534,6 @@ static bool visit(int (*screen)(const char *game))
     return to_game || gone;
 }
 
-#if HAS_GUIDE
-static int guide(const char *path)
-{
-    return guide_has(path) ? guide_open(path) : guide_find(path);
-}
-#endif
-
 #include "switcher.h"
 
 int main(void)
@@ -562,7 +555,7 @@ int main(void)
     kit_on_show(shown);
     kit_watch(&host, 1, host_ready, NULL);
 #if HAS_GUIDE
-    if (straight && *game && visit(guide))
+    if (straight && *game && visit(guide_open))
         goto out;
 #endif
     if (twice && !straight && read_cards()) {
@@ -639,7 +632,7 @@ int main(void)
             int (*screen)(const char *) = NULL;
 #if HAS_GUIDE
             if (!strcmp(r->id, "guide"))
-                screen = guide;
+                screen = guide_open;
 #endif
 #if HAS_NOTES
             if (!strcmp(r->id, "notes"))

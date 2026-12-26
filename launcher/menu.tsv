@@ -37,7 +37,7 @@ manage.network.bluetooth	BLUETOOTH	open	bluetooth	bluetooth
 manage.network.sharing	FILE SHARING	later
 manage.screen	SCREEN & SOUND	page
 manage.screen.brightness	BRIGHTNESS	open	brightness
-manage.screen.volume	VOLUME	later
+manage.screen.volume	VOLUME	open	volume
 manage.screen.step	STEP SIZE	page
 manage.screen.step.brightness	BRIGHTNESS	setting	brightness-step
 manage.screen.step.volume	VOLUME	setting	volume-step
@@ -48,7 +48,8 @@ manage.screen.lid	LID AUDIO	setting	lid-sound	mpv
 manage.screen.pip	VIDEO WINDOW	setting	pip	mpv
 manage.screen.dimming	DIM THE MENU	setting	menu-dim
 manage.appearance	APPEARANCE	page
-manage.appearance.themes	THEMES	apps
+manage.appearance.themes	LAYOUT	apps
+manage.appearance.colors	THEME	setting	look-theme
 manage.appearance.home	HOME	setting	home-style
 manage.appearance.tiles	HOME TILES	open	home-tiles
 manage.appearance.topbar	TOP BAR	page
@@ -223,6 +224,9 @@ read-ahead	word	OFF		GAMES LOAD WHEN YOU PRESS A
 read-ahead	word	ON	on	GAMES LOAD FASTER, BUT USE MORE BATTERY
 ds-3d	word	DS SIZE		3D AT THE DS'S ORIGINAL RESOLUTION
 ds-3d	word	SHARPER	sharper	SHARPER 3D, BUT SOME GAMES MAY STUTTER
+look-theme	word	FIRST		THE COLORS OF THIS LAYOUT
+look-theme	word	SECOND	1	THE COLORS OF THIS LAYOUT
+look-theme	word	THIRD	2	THE COLORS OF THIS LAYOUT
 home-style	word	EVERYTHING		SHOWS PLAY, LISTEN, READ AND MORE
 home-style	word	GAMES	games	PUTS YOUR GAMES FIRST
 home-style	word	SYSTEMS	systems	PUTS YOUR CONSOLES FIRST
@@ -245,6 +249,7 @@ code	CODE
 wrong-code	WRONG CODE
 quick-title	MENU
 brightness	BRIGHTNESS
+volume	VOLUME
 wifi-connected	WI-FI: CONNECTED
 wifi-waiting	WI-FI: NOT CONNECTED
 wifi-off	WI-FI: OFF
@@ -262,6 +267,7 @@ page	PAGE
 add-to	ADD TO
 edit	EDIT
 random	RANDOM
+details	DETAILS
 add	ADD
 remove	REMOVE
 new-collection	NEW COLLECTION

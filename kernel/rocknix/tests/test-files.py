@@ -28,11 +28,11 @@ def check(what, true):
     passed += 1
 
 
-def build(out, card):
+def build(out, card, *extra):
     command = [CC, "-std=gnu17", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", f"-I{ROOT}/tools/phone",
                f"-I{ROOT}/apps/kit", f'-DFILES_ROOT="{card}"', f'-DFILES_PYTHON="{sys.executable}"',
                f'-DFILES_UNSAVED="{card.parent}/unsaved-*"', f'-DFILES_SAVES="{card.parent}/saves.lock"', f"{ROOT}/apps/files/files.c",
-               f"{ROOT}/apps/kit/bird-kit.c", f"{ROOT}/apps/kit/qrcodegen.c", "-o", str(out)]
+               f"{ROOT}/apps/kit/bird-kit.c", f"{ROOT}/apps/kit/qrcodegen.c", *extra, "-o", str(out)]
     done = subprocess.run([*command, "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"], capture_output=True, text=True)
     if done.returncode:
         if "sanitizer" not in done.stderr and "clang_rt" not in done.stderr:
@@ -196,8 +196,8 @@ def main():
         check(f"a damaged ZIP says so and stays: {end}", "damaged" in end and (card / "Downloads/bad.zip").exists() and not (card / "ROMS/GB/b.gb").exists() and not (card / "ROMS/GBA/a.gba").exists())
 
         # The screen.
-        def start(*words):
-            screen = App([str(program), *words], env={"BIRD_APP": str(app), "BIRD_CHANGED": str(temporary / "changed")})
+        def start(*words, binary=program):
+            screen = App([str(binary), *words], env={"BIRD_APP": str(app), "BIRD_CHANGED": str(temporary / "changed")})
             time.sleep(.5)
             return screen
 
@@ -206,6 +206,63 @@ def main():
                 screen.press(name, settle=.25)
 
         shots = os.environ.get("SHOTS")
+        screen = start()
+        rows = screen.pixels()[80 * 720 * 4:]
+        press(screen, "a")
+        check("the first folder opens", screen.pixels()[80 * 720 * 4:] != rows)
+        press(screen, "b")
+        check("the same top rows return", screen.pixels()[80 * 720 * 4:] == rows)
+        press(screen, "b")
+        check("the top list closes", screen.end() == 0)
+        screen = start("MEDIA/Missing/Test.txt")
+        warning = screen.pixels()
+        press(screen, "b")
+        check("a folder that disappeared reports an error", warning != screen.pixels())
+        check("after the error the top rows work", screen.pixels()[80 * 720 * 4:] == rows)
+        press(screen, "b")
+        check("B leaves after the error", screen.end() == 0)
+
+        # Simulate a read error for one name at each level. Permissions
+        # alone cannot do this reliably when tests run as root.
+        broken = temporary / "bad-entry.c"
+        broken.write_text("""#include <errno.h>
+#include <string.h>
+#include <sys/stat.h>
+int __real_fstatat(int, const char *, struct stat *, int);
+int __wrap_fstatat(int fd, const char *name, struct stat *info, int flags) {
+    int result = __real_fstatat(fd, name, info, flags);
+    if (!result && (!strcmp(name, "ROMS") || !strcmp(name, "Bad.txt"))) {
+        errno = EIO;
+        return -1;
+    }
+    return result;
+}
+""")
+        probe, local = temporary / "screen", temporary / "local"
+        build(probe, local, broken, "-Wl,--wrap=fstatat")
+        downloads = local / "Downloads"
+        downloads.mkdir(parents=True)
+        for name in ("First.txt", "Last.txt"):
+            (downloads / name).touch()
+        screen = start(binary=probe)
+        top = screen.pixels()[80 * 720 * 4:]
+        press(screen, "a")
+        siblings = screen.pixels()[80 * 720 * 4:]
+        press(screen, "b", "b")
+        check("absent optional roots need no warning", screen.end() == 0 and siblings != top)
+        (local / "ROMS").mkdir()
+        (downloads / "Bad.txt").touch()
+        screen = start(binary=probe)
+        check("a top folder read error is visible", screen.pixels() == warning)
+        press(screen, "b")
+        check("other top folders stay available", screen.pixels()[80 * 720 * 4:] == top)
+        press(screen, "a")
+        check("a file read error is visible", screen.pixels()[80 * 720 * 4:] != siblings)
+        press(screen, "b")
+        check("both readable files are still listed", screen.pixels()[80 * 720 * 4:] == siblings)
+        press(screen, "b", "b", "b")
+        check("B leaves after file errors", screen.end() == 0)
+
         screen = start(str(card / "ROMS/GBA/One.gba"))
         if shots:
             screen.shot(f"{shots}/1.png")

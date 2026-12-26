@@ -3,7 +3,9 @@
 box art (drawn here) and facts for the demo card's games (apps/scraper/bird-art.h). The covers are
 drawn here.
 usage: card.py STORAGE  (run by tools/look/demo.py). Needs Pillow."""
+import os
 import pathlib
+import shutil
 import struct
 import subprocess
 import sys
@@ -81,6 +83,16 @@ def main(card):
     (apps / "installed.tsv").write_text(
         "bird-apps 1\napp\tscraper\t1\t1.0\t1\tSCRAPER\nrow\tscraper\ttools\tSCRAPER\nend\t2\n")
     art = card / "bird-data/Bird/app-files/scraper"
+    if os.environ.get("BIRD_TEST_FIXTURES"):
+        sys.path.insert(0, str(HERE.parent / "look"))
+        import host_fixtures
+        tables = host_fixtures.once("drawn-art", GAMES, draw)
+        shutil.copytree(tables, art, dirs_exist_ok=True)
+    else:
+        draw(art)
+
+
+def draw(art):
     art.mkdir(parents=True, exist_ok=True)
     for system in sorted({game[0] for game in GAMES}):
         entries, pix = [], bytearray()
