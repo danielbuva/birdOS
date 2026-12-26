@@ -74,6 +74,8 @@ cards as `vmu0/`; keep a copy on the host.
 | `heat2.py GAME SECONDS` | Clock, heat and pictures over 30 minutes |
 | `press-sound.py LATENCY` | Press to speaker, RetroArch and SDL |
 | `unplugged.py` | Battery comparison without the cable. Needs a person to pull it |
+| `late.py cores`, then `latesum.py` | Button to picture, arqGBA against the installed mGBA in two GBA games, ABBA. Put arqGBA's core at `fix/arq_gba_libretro.so` |
+| `power-cores.sh` after it | Battery draw of the two in one scene, ABBA. A person pulls the cable once |
 | `ds-run.sh GAME...` | DSperate against DraStic with [ds-bench.sh](../../dsperate/ds-bench.sh), log synced to the card for each line |
 | `grab.py OUT` | The panel's current buffer |
 | `choppy.py GAME LABEL fix\|power`, then `choppy-sum.py DIR` on the host | **Sound breaks**: records the speaker's monitor for a minute, counts stretches of 2 ms or more that don't change, with speed, batch times and the card's counter beside them. `PAIRS=10` adds presses in the same launch |

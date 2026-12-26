@@ -184,7 +184,7 @@ static void own_rows(void)
     bool there = *game && guide_has(game);
     if (*game)
         add("guide", there ? "GUIDE" : "DOWNLOAD GUIDE", "", "k",
-            there ? "MENU + Y OPENS IT FROM THE GAME" : "FROM STRATEGYWIKI, OVER WI-FI");
+            there ? "MENU + Y OPENS IT FROM THE GAME" : "FINDS ONE OVER WI-FI");
 #endif
 #if HAS_NOTES
     if (*game)
@@ -229,6 +229,10 @@ static bool listen_to_host(void)
         }
         if (!strncmp(text, "game\t", 5)) {      /* any name is allowed in a path */
             snprintf(game, sizeof(game), "%s", text + 5);
+            continue;
+        }
+        if (!strncmp(text, "at\t", 3)) {        /* the row to open on */
+            snprintf(old, sizeof(old), "%s", text + 3);
             continue;
         }
         char *rest = text, *field[6];
@@ -325,11 +329,49 @@ static void draw_row(int i)
                  text, ask ? "A AGAIN TO DO IT" : r->label);
 }
 
+/* The D-pad, small: a cross, with the middle marked. */
+static void draw_pad(int x, int y)
+{
+    kit_fill(x + 7, y - 4, 8, 22, KIT_QUIET);
+    kit_fill(x, y + 3, 22, 8, KIT_QUIET);
+    kit_fill(x + 9, y + 5, 4, 4, KIT_BACK);
+}
+
+/* "ZOOM M + R3 IN" with the buttons as they look (MENU_KEYS_NOTE). */
+static void draw_keys(const char *text)
+{
+    int x = left + 12, y = note_y + 2;
+    while (*text) {
+        char word[12];
+        size_t n = strcspn(text, " |");
+        snprintf(word, sizeof(word), "%.*s", (int)n, text);
+        if (!strcmp(word, "M") || !strcmp(word, "R3") || !strcmp(word, "L3"))
+            x = kit_button(x, y, KIT_QUIET, KIT_BACK, word) + 6;
+        else if (!strcmp(word, "dpad")) {
+            draw_pad(x, y);
+            x += 28;
+        } else if (n) {
+            kit_text(x, y, 2, KIT_QUIET, word);
+            x += kit_text_width(word, 2) + 8;
+        }
+        text += n;
+        if (*text == '|') {
+            x = left + 12;
+            y += 24;
+        }
+        if (*text)
+            text++;
+    }
+}
+
 static void draw_note(void)
 {
     const struct row *r = rows + selected;
     kit_fill(left, note_y, right - left, NOTE, KIT_BACK);
-    kit_text_wrap(left + 12, note_y, right - left - 24, 2, KIT_QUIET, r->note);
+    if (*r->note == MENU_KEYS_NOTE)
+        draw_keys(r->note + 1);
+    else
+        kit_text_wrap(left + 12, note_y, right - left - 24, 2, KIT_QUIET, r->note);
 }
 
 static void draw(void)
@@ -489,7 +531,6 @@ int main(void)
     kit_grab();
     kit_on_show(shown);
     kit_watch(&host, 1, host_ready, NULL);
-    selected = 0;
 #if HAS_GUIDE
     if (straight && *game && visit(guide))
         goto out;

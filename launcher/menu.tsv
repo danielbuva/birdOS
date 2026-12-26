@@ -241,6 +241,12 @@ as-settings	AS IN SETTINGS
 as-its-system	AS ITS SYSTEM
 saves-note	EACH KEEPS ITS OWN SAVES
 rom-set-note	SOME GAMES FAIL ON THE OTHER
+mgba-most	PLAYED THE MOST: SAFEST
+mgba-sound	SOUND AT 65 KHZ
+arqgba-cpu	CPU ABOUT HALF AS BUSY
+arqgba-sound	SOUND AT 32 KHZ
+arqgba-new	NEW: TRIED IN 7 GAMES
+arqgba-saves	IN-GAME SAVES CARRY OVER
 opens	OPENS
 fastest	FASTEST
 all-extras	WITH ALL EXTRAS

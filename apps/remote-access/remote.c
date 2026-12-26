@@ -588,7 +588,7 @@ static void draw_open(void)
         snprintf(text, sizeof(text), "%s connected: %s", show.clients == 1 ? "Someone is" : "Several are", show.client);
         kit_text_cut(50, 380, 620, 2, KIT_GOOD, text);
     } else
-        kit_text(50, 380, 2, KIT_TEXT, "Waiting. Off when you leave.");
+        kit_text(50, 380, 2, KIT_TEXT, "Waiting. Turns off when you leave.");
     kit_help("B TURN OFF");
 }
 
@@ -662,7 +662,7 @@ static int screen(void)
         [ASLEEP] = "The handheld went to sleep, so it was turned off.",
         [LOCKED] = "The handheld is locked, so it was turned off.",
         [NETWORK] = "The Wi-Fi network changed or was lost, so it was turned off.",
-        [WRONG] = "Somebody typed five wrong passwords, so the door is shut.",
+        [WRONG] = "Turned off after five wrong passwords.",
         [IDLE] = "Nobody was connected for half an hour, so it was turned off.",
         [FAILED] = "Remote access couldn't start or stopped.",
     };

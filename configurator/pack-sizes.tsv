@@ -4,6 +4,8 @@
 @base	717418998	11135
 bluetooth	4524769	50
 compat32	188327378	1449
+# core-arq-gba: from a computer build of the same source, until a build's inventory measures it
+core-arq-gba	1752608	2
 core-a5200	300389	2
 core-beetle-ngp	417060	2
 core-beetle-pce-fast	4196148	2

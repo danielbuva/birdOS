@@ -22,9 +22,9 @@ import app as birdapp  # noqa: E402
 from try_app import H, KEYS, W, png  # noqa: E402
 
 CC = shutil.which("clang") or shutil.which("gcc")
-SAVE = ("save", "SAVE STATE", "0", "k<", "THIS PLACE IS FREE")
+SAVE = ("save", "SAVE STATE", "0", "k<", "THIS SLOT IS EMPTY")
 LOAD = ("load", "LOAD STATE", "0", "k<x", "NOTHING SAVED HERE")
-RESET = ("reset", "RESTART GAME", "", "!", "WHAT ISN'T SAVED IN THE GAME IS LOST")
+RESET = ("reset", "RESTART GAME", "", "!", "UNSAVED PROGRESS WILL BE LOST")
 SETTINGS = ("settings", "ALL SETTINGS", "", "", "EVERYTHING ELSE")
 ROWS = [SAVE, LOAD, RESET, SETTINGS]
 
@@ -394,6 +394,11 @@ class Menu(unittest.TestCase):
         steps, took = ways("nothing")                       # nobody ends it: the game goes on
         self.assertEqual(steps, ["hide", "sound"])
         self.assertGreaterEqual(took, 500)
+        # ALL SETTINGS, B on its first page: RetroArch's menu closes and ours opens on that row.
+        steps, _ = ways("settings")
+        steps.remove("settings")            # the row the menu was told to open on
+        self.assertEqual(steps, ["hide", "sound", "toggle", "toggle", "deep0", "first1", "again0",
+                                 "still", "quiet", "frame", "frame", "show", "hide", "sound"])
 
     GAMES = ("BIRD QUEST (USA)", "TOWER", "MOON GARDEN")
     CHORD = [(316, 1), (314, 1), (314, 0), (316, 0)]  # Menu held, Select tapped

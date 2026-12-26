@@ -312,6 +312,12 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
   blank means the birdOS menu. The handheld puts it in place at the first Quit > Shutdown or Restart, so no start
   waits for it. Holding Power in a game and the switch-off after a closed lid skip the step. Host-tested, on no unit.
 
+- Three words for the menu go into 16 bytes each: `Bird/state/home-style` (link key `home`: `games` or `systems`),
+  `button-layout` (`buttons`: `xbox`, `playstation`, `dreamcast`, `gamecube` or `neogeo`) and `button-style` (`letters`: `colour`,
+  `purple` or `no-letters`). Spaces and a newline follow the word. Blank means what a card without the file shows: Nintendo's
+  buttons, plain. The allowed pairs and the usual style of each controller are `CONTROLLERS` in
+  [build-catalog.py](../configurator/build-catalog.py). A link names only what isn't usual.
+
 **Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
 layout from `image.py` with made-up contents, choosing everything gives the
 original image back byte for byte, and other sets pass `fsck.exfat` with exactly the

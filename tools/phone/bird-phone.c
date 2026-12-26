@@ -421,6 +421,7 @@ struct form {
     char fields[16][33];
     int count;
     char *answers;
+    bool again; /* "form" takes one answer after another */
 };
 
 static struct form form;
@@ -455,7 +456,9 @@ static bool read_form(const char *path)
             good = length && length < 33 && form.count < 16;
             if (good)
                 snprintf(form.fields[form.count++], 33, "%.*s", (int)length, name);
-        } else
+        } else if (IS("again"))
+            good = form.again = true;
+        else
             good = IS("link") || IS("error") || IS("note");
 #undef IS
         fputs(line, out);
@@ -682,11 +685,12 @@ static int ask(const char *path)
 /* The form for a program that already owns the screen, such as one that draws
  * over a paused game: we serve, it shows the code. It hears "page HOST CODE
  * open|locked" for each new code, "phone" once a phone has opened the form, and
- * "answers" with a line for each field after it. Closing its input ends us. */
+ * "answers" with a line for each field after it. Closing its input ends us.
+ * A form with an "again" line stays and says "answers" for each time it is sent. */
 static int serve_form(const char *path)
 {
     struct pollfd all[HTTP_CONNS + 3];
-    bool was_ready = false, told_phone = false;
+    bool was_ready = false, told_phone = false, any = false;
     int result = 1;
     if (!read_form(path)) {
         fputs("bird-phone: not a form\n", stderr);
@@ -731,7 +735,18 @@ static int serve_form(const char *path)
             break;
         memcpy(set, all, sizeof(set));
         ask_ready(NULL);
+        /* The reply to the phone goes out as the loop goes on. */
+        if (form.answers && form.again) {
+            if (fputs("answers\n", stdout) < 0 || fputs(form.answers, stdout) < 0 || fflush(stdout))
+                break;
+            explicit_bzero(form.answers, strlen(form.answers));
+            free(form.answers);
+            form.answers = NULL;
+            any = true;
+        }
     }
+    if (any)
+        result = 0;
     if (form.answers) {
         /* The phone still has to hear that it worked. */
         struct timespec start, now;

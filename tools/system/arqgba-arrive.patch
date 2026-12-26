@@ -1,0 +1,113 @@
+arqGBA: start a GBA game while its file still comes in from the card.
+
+With tools/system/bird-arrive.patch the frontend hands the game's place at once and fills it
+on a thread. The core keeps the data there (persistent_data) instead of copying it into 32 MiB
+of its own, and takes a zip's sum where one of the Pokemon checks would read the whole file.
+Only for data marked "bird-arrive ... whole", which has the 32 MiB behind it; anything else
+is copied as before. Test: tools/cloud/check-arrive.py.
+
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index cb42122..0b9253d 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -477,9 +477,10 @@ void retro_set_environment(retro_environment_t callback) {
+ 	}
+ 	// Low Memory: the frontend gives the core the game's path, and the core maps the file.
+ 	static const struct retro_system_content_info_override mapped[] = { { "gba|bin", true, false }, { NULL, false, false } };
+-	if (optionIs(environment, "arq_gba_low_memory", "enabled")) {
+-		callback(RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE, (void*) mapped);
+-	}
++	// birdOS: the frontend keeps a game where it is, so that it can start while the file comes in.
++	static const struct retro_system_content_info_override kept[] = { { "gba", false, true }, { NULL, false, false } };
++	callback(RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE,
++	         (void*) (optionIs(environment, "arq_gba_low_memory", "enabled") ? mapped : kept));
+ }
+ 
+ void retro_set_video_refresh(retro_video_refresh_t callback) {
+@@ -1465,6 +1466,14 @@ static void* readPatched(const char* path, size_t* size);
+ static bool loadCartridge(struct GBA* machine, const struct retro_game_info* game) {
+ 	bool const fastSaves = optionIs(environment, "arq_gba_fast_flash_saves", "enabled");
+ 	if (game->data) {
++		// birdOS: data that bird-arrive.h says is ours, with the whole cartridge space behind it.
++		const struct retro_game_info_ext* ext = NULL;
++		if (environment(RETRO_ENVIRONMENT_GET_GAME_INFO_EXT, &ext) && ext && ext->persistent_data && ext->data == game->data
++		    && game->meta && !strncmp(game->meta, "bird-arrive", 11) && strstr(game->meta, " whole")) {
++			unsigned crc = 0;
++			sscanf(game->meta + 11, " crc32=%x", &crc);
++			gbaLendRom((void*) game->data, crc);
++		}
+ 		bool const loaded = gbaLoadRom(machine, game->data, game->size);
+ 		if (loaded && fastSaves) {
+ 			savedataSkipFlashTimer(machine);
+diff --git a/src/cart/overrides.c b/src/cart/overrides.c
+index 7b17690..5ed7387 100644
+--- a/src/cart/overrides.c
++++ b/src/cart/overrides.c
+@@ -217,7 +217,11 @@ int overridesApply(struct GBA* gba) {
+ 	// 20 or 24 bytes, its NUL included, as strncmp compared them), the third by its game code.
+ 	bool isHackBase = arqCrc32(&rom[0x108], 20) == 0xA12BA882 || arqCrc32(&rom[0x108], 24) == 0x11A44A22 || !strncmp("AXVE", &rom[0xAC], 4);
+ 	if (isHackBase) {
+-		uint32_t crc = arqCrc32(gba->rom, gba->romSize);
++		// birdOS: a zip says its sum, and summing here would wait for the whole file.
++		uint32_t crc = gbaKnownRomCrc(gba->rom);
++		if (!crc) {
++			crc = arqCrc32(gba->rom, gba->romSize);
++		}
+ 		bool known = false;
+ 		for (size_t i = 0; i < sizeof(hackBaseReleases) / sizeof(*hackBaseReleases); ++i) {
+ 			known = known || crc == hackBaseReleases[i];
+diff --git a/src/gba.c b/src/gba.c
+index a16a9f7..74fcb01 100644
+--- a/src/gba.c
++++ b/src/gba.c
+@@ -165,7 +165,23 @@ struct GBA* gbaCreate(void) {
+ // again as the game needs them.
+ static uint8_t* mappedRoms[8];
+ 
++static uint8_t* lentRom;
++static uint32_t lentCrc;
++
++void gbaLendRom(void* data, uint32_t crc) {
++	lentRom = data;
++	lentCrc = crc;
++}
++
++uint32_t gbaKnownRomCrc(const uint8_t* rom) {
++	return rom == lentRom ? lentCrc : 0;
++}
++
+ static void romFree(uint8_t* rom) {
++	// The frontend's, which frees it.
++	if (rom && rom == lentRom) {
++		return;
++	}
+ 	for (size_t i = 0; rom && i < sizeof(mappedRoms) / sizeof(*mappedRoms); ++i) {
+ 		if (mappedRoms[i] == rom) {
+ #if defined(__3DS__)
+@@ -317,7 +333,9 @@ bool gbaLoadRom(struct GBA* gba, const void* data, size_t size) {
+ 		offeredRom = NULL;
+ 	} else
+ #endif
+-	{
++	if (size && data == lentRom) {
++		gba->rom = lentRom;
++	} else {
+ 		gba->rom = calloc(1, SIZE_ROM);
+ 		if (!gba->rom) {
+ 			return false;
+diff --git a/src/gba.h b/src/gba.h
+index ca327b4..2973432 100644
+--- a/src/gba.h
++++ b/src/gba.h
+@@ -883,6 +883,11 @@ bool gbaLoadBios(struct GBA*, const void* data, size_t size);
+ // arqGBA's own BIOS (bios/), for when there is no gba_bios.bin.
+ extern const uint8_t arq_gbaBios[SIZE_BIOS];
+ bool gbaLoadRom(struct GBA*, const void* data, size_t size);
++// birdOS: the next gbaLoadRom of this address runs on the data where it is. 32 MiB from it can be read
++// and written, its end may still be on the way, and crc is its sum if that is known, else 0.
++void gbaLendRom(void* data, uint32_t crc);
++// The sum of the lent cartridge now running, or 0.
++uint32_t gbaKnownRomCrc(const uint8_t* rom);
+ bool gbaMapRom(struct GBA*, const char* path);
+ #if defined(__3DS__)
+ // The next gbaLoadRom given this buffer (calloc'd, gbaRomBufferSize bytes, the game at its start)

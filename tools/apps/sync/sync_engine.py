@@ -38,7 +38,7 @@ DRASTIC = Path("/storage/.config/drastic/backup")
 FOOTER = b"|-DESMUME SAVE-|"        # ends the 122 bytes DraStic puts after a DS cartridge
 # The emulators a person can choose instead (docs/MENU.md), as the menu's Start
 # page calls them. Their saves are Game.mgba.srm in a store.
-EMULATORS = {"fbneo": "FBNeo", "gambatte": "Gambatte", "gearsystem": "Gearsystem", "genesis_plus_gx": "Genesis GX",
+EMULATORS = {"arq_gba": "arqGBA", "fbneo": "FBNeo", "gambatte": "Gambatte", "gearsystem": "Gearsystem", "genesis_plus_gx": "Genesis GX",
              "mame2003_plus": "MAME 2003+", "mgba": "mGBA", "picodrive": "PicoDrive"}
 NOBODY = "?"                    # in bird-carry's note
 KEEP = 20                       # replaced saves kept for each game

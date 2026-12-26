@@ -234,7 +234,7 @@ int main(void)
         }
         if (memcmp(before, chosen, sizeof(before)) && !save()) {
             memcpy(chosen, before, sizeof(before));
-            status = "THE CARD COULD NOT BE WRITTEN";
+            status = "COULDN'T WRITE TO THE CARD";
         }
         draw(status);
     }

@@ -178,12 +178,17 @@ system does until it is told otherwise. The words are the owner's (2026-12-26).
 | Folder | Usual core | Also offered |
 | --- | --- | --- |
 | GB, GBC | gambatte | mgba |
+| GBA | mgba | arq_gba (arqGBA: much less processor time, opens mGBA's saved positions) |
 | MD, SEGACD | genesis_plus_gx | picodrive |
 | MS | gearsystem | genesis_plus_gx, picodrive |
 | GG | gearsystem | genesis_plus_gx |
 | MAME | mame2003_plus | fbneo |
 | FBNEO, CPS1, CPS2, NEOGEO | fbneo | mame2003_plus |
 | NDS | DraStic, where a person added it | DSperate, in no build yet (DSPERATE). Both play on one save |
+
+The GBA page also says what each emulator trades, under the one shown: two short lines for mGBA (one while the small player adds OPENS) and
+four for arqGBA, which the small player cannot run, only things that were measured. It drops the note about kept saves there, and nothing
+is shown under a game's AS SYSTEM.
 
 The pairs are `other_cores()` in `run-content.sh`; `generate-launcher-emulators.py` gives them their names and holds the one for DS. A core that
 isn't on the card is not shown, and a system with one core says **Only one**.

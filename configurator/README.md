@@ -106,7 +106,7 @@ page never reads GitHub's latest release, so publishing one announces nothing.
 ## Home tiles and menu rows
 
 `build-catalog.py` copies the roots and rows of [menu.tsv](../launcher/menu.tsv) into the
-catalog, so a new row appears here by itself. The page sets the nine tiles. It has no list to leave out
+catalog, so a new row appears here by itself. The page sets the tiles of Home: their order, and any from 2 to 18, Manage and Quit among them. It has no list to leave out
 rows, but a link with `hide` still does, and "What's in it" can bring them back. Both end up in `Bird/state/home-tiles` and `Bird/choices.txt` of the card image
 ([what they mean](../docs/MENU.md#tiles)). The link carries them (`tiles`, `hide`).
 
@@ -547,5 +547,7 @@ Filing an issue needs a GitHub account.
 
 `site/code.js` writes a build as a code to type into the installer: 3 letters for a preset, 5 with a look, 2 more for each further choice.
 The code holds the choices, so nothing is stored on a server. `site/codes.json` numbers every choice and only grows: run
-`configurator/build-codes.py` after adding an app, a look, a part, a menu row or a language. `test-installer-build.py` compares the cards
+`configurator/build-codes.py` after adding an app, a look, a part, a menu row, a controller or a language. `test-installer-build.py` compares the cards
 that the page, the link and the code make, byte for byte.
+A new kind of choice (a new key in the link) also needs its key in `site/code.js` and its rules in `converter/build.go`. Until then a
+build with it has no code, so nobody gets a code that forgets a choice.

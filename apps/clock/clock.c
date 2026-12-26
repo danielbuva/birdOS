@@ -78,7 +78,7 @@ static void save(void)
     saved_as = clock_saved_as();
     due_arm();
     if (!saved)
-        kit_message("NOT SAVED", "The card could not be written. Alarms and timers will not survive leaving.");
+        kit_message("NOT SAVED", "Couldn't write to the card. Alarms and timers will be lost when you leave.");
 }
 
 /* ---- Big digits: only the ones that changed are drawn ---- */
@@ -189,7 +189,7 @@ static void ring_here(enum ring what, int64_t when)
         snprintf(text, sizeof(text), kit_word("AT %s"), at);
         kit_text_center(DIGITS_Y + 140, 3, KIT_TEXT, text);
     }
-    kit_help(what == RING_ALARM ? "A STOP   X AGAIN IN 9 MINUTES" : "A STOP");
+    kit_help(what == RING_ALARM ? "A STOP   X SNOOZE 9 MINUTES" : "A STOP");
     if (!sound)
         sound = sound_start(data.sound, what == RING_TIMER);
     int64_t end = kit_now() + (what == RING_ALARM ? 300000 : 120000);
@@ -309,7 +309,7 @@ static void ask_time(void)
         return;
     }
     if (!set_time(when))
-        kit_message("NOT KEPT", "The clock chip did not take the time. It may be wrong after a restart.");
+        kit_message("NOT SAVED", "The clock didn't save the time. It may be wrong after a restart.");
     clock_alarms_again(&data);
     save();
 }
@@ -499,8 +499,8 @@ static int alarm_edit(struct alarm *alarm, bool fresh)
             kit_fill(x, 300, 74, 44, on ? KIT_GOOD : KIT_PANEL);
             kit_text(x + 10, 309, 3, on ? KIT_BACK : KIT_QUIET, day_names[day]);
         }
-        kit_status(at < 2 ? days ? "RINGS ON THE GREEN DAYS" : "RINGS ONCE. GO RIGHT FOR DAYS"
-                          : "UP AND DOWN TURN A DAY ON AND OFF");
+        kit_status(at < 2 ? days ? "RINGS ON THE GREEN DAYS" : "RINGS ONCE. PRESS RIGHT TO PICK DAYS"
+                          : "UP OR DOWN TURNS A DAY ON OR OFF");
         struct kit_event e = kit_wait_press(-1);
         if (e.type == KIT_QUIT) {
             quit = true;
@@ -534,7 +534,7 @@ static void alarm_page(enum page *page)
         list.selected = list.count - 1;
     head(ALARM);
     kit_list_draw(&list);
-    kit_status("RINGS WITH THE LID CLOSED, NOT WHEN SWITCHED OFF");
+    kit_status("RINGS WITH THE LID CLOSED, BUT NOT WHEN OFF");
     while (!quit) {
         row = list.selected;
         bool fresh = row == data.alarms;
@@ -597,12 +597,12 @@ static void timer_page(enum page *page)
     }
     struct digits left_digits = { .y = DIGITS_Y, .scale = 12 };
     bool runs = data.timer == TIMER_RUNS;
-    kit_help(runs ? "A PAUSE   X 1 MORE MINUTE   Y END   B BACK" : "A GO ON   X 1 MORE MINUTE   Y END   B BACK");
+    kit_help(runs ? "A PAUSE   X 1 MORE MINUTE   Y END   B BACK" : "A RESUME   X 1 MORE MINUTE   Y END   B BACK");
     char text[48], at[24];
     if (runs) {
         when_text(at, sizeof(at), data.end);
         snprintf(text, sizeof(text), kit_word("RINGS %s"), at);
-        kit_status("GO AND PLAY. IT RINGS IN A GAME TOO");
+        kit_status("GO PLAY. IT RINGS DURING GAMES TOO");
     } else
         snprintf(text, sizeof(text), "%s", kit_word("PAUSED"));
     kit_text_center(DIGITS_Y + 140, 3, KIT_QUIET, text);
@@ -707,7 +707,7 @@ static void stopwatch_page(enum page *page)
     struct kit_list list = { .count = watch.laps, .label = lap_label, .value = lap_value, .y = 220, .rows = 4 };
     bool runs = watch.start;
     head(STOPWATCH);
-    kit_help(runs ? "A STOP   X LAP   B BACK, IT RUNS ON" : watch_ms() ? "A GO ON   Y RESET   B BACK"
+    kit_help(runs ? "A STOP   X LAP   B BACK, KEEPS RUNNING" : watch_ms() ? "A RESUME   Y RESET   B BACK"
                                                                          : "A START   B BACK");
     if (list.count)
         kit_list_draw(&list);
