@@ -1070,8 +1070,8 @@ A AGAIN TO DO IT	A ЕЩЕ РАЗ, ЧТОБЫ СДЕЛАТЬ
 DAY	ДН.
 AUTO	АВТО
 REPLACES THE ONE SAVED	ЗАМЕНИТ СОХРАНЕННОЕ
-KEEPS THE OLDER ONES	СТАРЫЕ ОСТАЮТСЯ
-THIS PLACE IS FREE	МЕСТО СВОБОДНО
+YOUR OLDER SAVES STAY	СТАРЫЕ СОХРАНЕНИЯ ОСТАЮТСЯ
+THIS SLOT IS EMPTY	ЭТОТ СЛОТ ПУСТ
 NOTHING SAVED HERE	ЗДЕСЬ ПУСТО
 UNDO LOAD	ОТМЕНИТЬ ЗАГРУЗКУ
 BACK TO WHERE YOU WERE BEFORE LOADING	ВЕРНУТЬСЯ ДО ЗАГРУЗКИ
@@ -1079,11 +1079,10 @@ UNDO SAVE	ОТМЕНИТЬ СОХРАНЕНИЕ
 BRINGS BACK THE STATE THAT WAS REPLACED	ВЕРНЕТ ЗАМЕНЕННОЕ СОСТОЯНИЕ
 KEEP THIS SONG	СОХРАНИТЬ МЕЛОДИЮ
 PUTS IT IN LISTEN	ПОЛОЖИТ В СЛУШАТЬ
-PERFORMANCE	ПРОИЗВОДИТЕЛЬНОСТЬ
-SPEED AND LOAD WHILE YOU PLAY THIS GAME	СКОРОСТЬ И НАГРУЗКА ВО ВРЕМЯ ИГРЫ
-MENU AND D-PAD MOVE IT, MENU AND R3 CHANGE IT	MENU + КРЕСТОВИНА ДВИГАЕТ, MENU + R3 МЕНЯЕТ
+SHOW STATS	ПОКАЗАТЕЛИ
+FPS AND SYSTEM INFO ON SCREEN	FPS И СВЕДЕНИЯ О СИСТЕМЕ НА ЭКРАНЕ
 RESTART GAME	ПЕРЕЗАПУСТИТЬ ИГРУ
-WHAT ISN'T SAVED IN THE GAME IS LOST	НЕСОХРАНЕННОЕ В ИГРЕ ПРОПАДЕТ
+UNSAVED PROGRESS WILL BE LOST	НЕСОХРАНЕННОЕ БУДЕТ ПОТЕРЯНО
 ALL SETTINGS	ВСЕ НАСТРОЙКИ
 PICTURE, BUTTONS, CHEATS, DISCS, THIS SYSTEM'S OPTIONS	КАРТИНКА, КНОПКИ, ЧИТЫ, ДИСКИ, ОПЦИИ СИСТЕМЫ
 PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS	КАРТИНКА, КНОПКИ, ЧИТЫ, ОПЦИИ ИГРЫ

@@ -295,6 +295,15 @@ void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text)
     kit_changed(x - 7, y - 5, letters(text) * 12 + 14, HINT_BUTTON);
 }
 
+int kit_button(int x, int y, uint32_t color, uint32_t behind, const char *name)
+{
+    int n = (int)strlen(name), w = n * 12 - 2 + (n == 1 ? 14 : 10);
+    hint_button(x, y - 5, w, kit_look.buttons ? kit_look.button : hint_mix(color, behind, 5), behind);
+    hint_letters(x + (w - n * 12 + 2) / 2, y, kit_look.buttons ? kit_look.button_text : color, name, n);
+    kit_changed(x, y - 5, w, HINT_BUTTON);
+    return x + w;
+}
+
 /* Bytes and letters of the line that starts at text and has room for n letters. */
 static int line_end(const char *text, int room, int *shown)
 {
