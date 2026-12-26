@@ -153,7 +153,8 @@ static __attribute__((noinline, minsize)) void read_picture(u32 item) {
         picture_width = entry->width;
         picture_height = entry->height;
     }
-    picture_has_about = pictures_mode == PICTURES_BESIDE && entry->about &&
+    /* A look places the details itself, whatever the plain menu's choice. */
+    picture_has_about = (pictures_mode == PICTURES_BESIDE LOOK(|| LOOK_DRAWS)) && entry->about &&
         read_exact(art_pix_fd, &picture_about, sizeof(picture_about),
                    (u64)entry->about * ART_UNIT) == 0;
 }
@@ -171,6 +172,66 @@ static __attribute__((noinline, minsize)) int look_read_picture(u32 item, int sm
     *height = small ? art_small(entry->height) : entry->height;
     return read_exact(art_pix_fd, blocks, art_bytes(*width, *height),
                       art_offset(entry, small ? 1 : 0)) == 0;
+}
+#endif
+
+#ifdef BIRD_LOOK
+/* The chosen game's details in words, for a look to set as it likes. Each may
+ * be empty. The names are as the list has them, players in the menu's language. */
+struct game_facts {
+    char year[5], maker[41], genre[29], players[20];
+};
+
+static __attribute__((noinline, minsize)) void copy_fact(char *to, const char *from, u32 size) {
+    u32 i = 0U;
+    while (i < size && from[i]) to[i] = from[i], i++;
+    to[i] = 0;
+}
+
+/* 0: nothing is known about the chosen row, or it has not been read yet. */
+static __attribute__((noinline, minsize)) int look_facts(struct game_facts *facts) {
+    facts->year[0] = facts->maker[0] = facts->genre[0] = facts->players[0] = 0;
+    if (!view_takes_pictures() || !picture_has_about || picture_item != selected_game() ||
+        picture_item >= ITEM_MEDIA)
+        return 0;
+    if (picture_about.year) {
+        u32 left = picture_about.year % 10000U;
+        for (u32 i = 4U; i--; left /= 10U) facts->year[i] = (char)('0' + left % 10U);
+        facts->year[4] = 0;
+    }
+    if (picture_about.developer[0])
+        copy_fact(facts->maker, picture_about.developer, sizeof(picture_about.developer));
+    else
+        copy_fact(facts->maker, picture_about.publisher, sizeof(picture_about.publisher));
+    copy_fact(facts->genre, picture_about.genre, sizeof(picture_about.genre));
+    if (picture_about.players) {
+        u32 length = append_number(facts->players, 0U, picture_about.players);
+        const char *word = menu_word[picture_about.players == 1U ? WORD_PLAYER : WORD_PLAYERS];
+        facts->players[length++] = ' ';
+        while (*word && length < sizeof(facts->players) - 1U) facts->players[length++] = *word++;
+        facts->players[length] = 0;
+    }
+    return facts->year[0] || facts->maker[0] || facts->genre[0] || facts->players[0];
+}
+
+/* For a font or a style that has capitals only. */
+static __attribute__((noinline, minsize)) void raise_facts(struct game_facts *facts) {
+    char *const field[] = {facts->maker, facts->genre};
+    for (u32 i = 0U; i < 2U; i++)
+        for (char *at = field[i]; *at; at++)
+            if (*at >= 'a' && *at <= 'z') *at = (char)(*at - 32);
+}
+
+/* Two of them on one line, with between only if both are there. */
+static __attribute__((noinline, minsize)) const char *join_facts(char *out, u32 size, const char *a,
+                                                                 const char *between, const char *b) {
+    u32 length = 0U;
+    while (*a && length < size - 1U) out[length++] = *a++;
+    if (length && *b)
+        while (*between && length < size - 1U) out[length++] = *between++;
+    while (*b && length < size - 1U) out[length++] = *b++;
+    out[length] = 0;
+    return out;
 }
 #endif
 

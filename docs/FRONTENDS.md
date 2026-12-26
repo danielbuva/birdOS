@@ -293,6 +293,12 @@ applications are ready, so that both can be measured on a handheld (2026-12-24: 
 afterwards). With `LOOK_PICTURES` the launcher reads the selected game's picture (`picture_item`, `picture_width`,
 `picture_blocks`, drawn with `art_draw`). `look_read_picture(item, small, blocks, &w, &h)` reads any game's. With
 `LOOK_PICTURES 2` the launcher reads none itself, for a look that asks for each one it shows.
+
+**A game's details** (year, maker, genre, players, from the [scraper](SCRAPER.md#details)) have a place in a look's own
+style. `look_facts(&facts)` gives the chosen game's as short texts and returns 0 when there is nothing to show. With
+`LOOK_PICTURES 1` they are already read with the picture, so they cost no further read. The place has to work for a game
+without a picture, without details, and without both. So far: xmbird (two lines under the name), Jay (a caption),
+Bowerbird (a slip under the cover) and Kestrel (readouts).
 The clock with time zones, the smooth letters and the icons are in xmbird's files for now: copy what you need.
 
 **Keep:** read nothing from the card between storage ready and applications ready (step 3 under
