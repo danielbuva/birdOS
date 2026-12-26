@@ -8,6 +8,8 @@ as references and possible fallbacks.
 
 **2026-12-26:** the look through the indices got wider loads and the driver's memory of ranges a repair, in
 [MESA_COUNTED](MESA_COUNTED.md#what-the-switch-does) (off). It needs no record of uploads, so the experiment at the end stays unused.
+The pixel fixture below now also draws one place again after its indices were replaced, names each wrong picture and goes on.
+Today's driver is expected to fail some of them. On a handheld it has not run yet.
 
 ## Verified source and decision
 
