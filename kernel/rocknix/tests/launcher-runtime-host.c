@@ -146,6 +146,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         int safe = (a0 == (long)return_strip && a1 == sizeof(return_strip)) ||
                    /* the copy behind the screensaver and the quick panel */
                    (a0 == (long)saver_hold && a1 == sizeof(saver_hold)) ||
+                   (a0 == (long)quick_ready && a1 == sizeof(quick_ready)) ||
                    ((a0 == (long)catalog_runtime_storage[0] ||
                      a0 == (long)catalog_runtime_storage[1]) &&
                     a0 != (long)catalog_runtime_storage[catalog_runtime_slot] &&
@@ -3110,6 +3111,49 @@ static int run_search_tests(void) {
     (void)quick_press(BTN_MODE);
     ok &= check(!saver && view == VIEW_SEARCH && selection == SEARCH_KEYS && search_length == 3U,
                 "closing the panel lost the search");
+
+    /* Menu acts when it is let go. Its panel is drawn at the press, out of
+     * sight, and a brightness step or another button drops it. */
+    {
+        struct navigation_batch menu_batch = {0};
+        struct input_event key = {0};
+        u32 was = view, row = selection;
+        key.type = EV_KEY;
+        view = VIEW_MENU;
+        selection = 0U;
+        draw_screen();
+        key.code = BTN_MODE;
+        key.value = 1;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        ok &= check(saver == SAVER_PANEL && quick_screen, "Menu's panel was not drawn at the press");
+        key.value = 0;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        ok &= check(saver == SAVER_PANEL && !quick_screen, "letting go did not show the panel");
+        key.value = 1;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        ok &= check(saver == SAVER_PANEL, "Menu closed the panel at the press");
+        menu_cancel(); /* a brightness step while held */
+        key.value = 0;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        ok &= check(saver == SAVER_PANEL, "Menu closed the panel after a brightness step");
+        stop_saver();
+        key.value = 1;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        menu_cancel();
+        ok &= check(!saver && !quick_screen, "a brightness step left the hidden panel");
+        key.value = 0;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        ok &= check(!saver, "Menu opened the panel after a brightness step");
+        key.value = 1;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        menu_down_ms -= MENU_TAP_MS + 1U;
+        key.value = 0;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        ok &= check(!saver && !quick_screen, "a long hold opened the panel");
+        view = was;
+        selection = row;
+        draw_screen();
+    }
 
     /* B erases, and leaves once nothing is left. */
     ok &= search_step(BTN_SOUTH, "erasing differs");

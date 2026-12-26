@@ -455,7 +455,7 @@ int main(void)
                 draw();
             else
                 break;
-        } else if (first && e.code == KIT_MENU && kit_now() - opened < TWICE_MS && read_others()) {
+        } else if (first && e.code == KIT_MENU && kit_menu_pressed() - opened < TWICE_MS && read_others()) {
             to = switcher(&quit);
             break;
         } else if (first && (e.code == KIT_B || e.code == KIT_MENU))
