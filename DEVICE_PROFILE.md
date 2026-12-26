@@ -74,7 +74,7 @@ memory and idle energy of warm services before changing their lifetime.
 ## Launcher menu
 
 The permanent fixed shell starts with nine roots, in this order: Play, Listen,
-Read, Watch, Create, Tools, Recent, Manage, Quit. [MENU](docs/MENU.md) owns
+Read, Watch, Create, Tools, Recent, Settings, Quit. [MENU](docs/MENU.md) owns
 the whole tree, its settings and the home tiles a person can change.
 
 It embeds only its English bitmap glyphs, draws directly to the Linux
@@ -86,7 +86,7 @@ embedded game catalogue. It is browsable before ROM
 storage mounts; storage readiness and individual ROM availability remain
 separate.
 
-**Input Tester** is under Manage > Hardware. It is a direct,
+**Input Tester** is under Settings > Hardware. It is a direct,
 event-driven visual check of all 17 gamepad controls, both analog sticks,
 L3/R3, volume, power and vibration. It remains idle without a frame loop; Menu
 gives a short rumble test and holding B exits. The first 400 ms are drained but
@@ -100,7 +100,7 @@ Favorites is an exact-path cache, not a scan. Y adds or removes the selected
 title, album, system, app or page, an atomic text file persists the selection across boots and catalogue
 reordering, and the cache is loaded only after ROM storage becomes ready.
 
-Menu opens [Recent](docs/RECENT_GAMES.md) from any page, unless Manage > Content >
+Menu opens [Recent](docs/RECENT_GAMES.md) from any page, unless Settings > Games >
 RECENT LIST hides it or nothing was opened yet. Menu with a volume key stays the brightness chord.
 
 Ready titles use their compiled launch mappings, including RetroArch cores,

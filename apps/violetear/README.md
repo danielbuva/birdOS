@@ -23,7 +23,7 @@ pictures and languages with accents are all the launcher's, and every button doe
 | Its value, large | A setting or a fact |
 | Its picture | A game that has one |
 
-"Behind" and "In rows" (Manage > Appearance > Pictures) are not drawn their own way.
+"Behind" and "In rows" (Settings > Appearance > Pictures) are not drawn their own way.
 
 ## The motion
 

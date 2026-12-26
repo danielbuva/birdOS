@@ -178,7 +178,7 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
             cfg.write_text(theirs)
             assert not launch()
             assert cfg.read_text() == theirs
-    # Manage > Content > DS 3D: a change there is written once, and what they
+    # Settings > Games > DS 3D: a change there is written once, and what they
     # pick in DraStic after that stays.
     row = root / "storage/bird-data/Bird/state/ds-3d"
     row.parent.mkdir(parents=True, exist_ok=True)

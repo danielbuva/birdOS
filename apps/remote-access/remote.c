@@ -1,4 +1,4 @@
-/* The screen behind Manage > Network > Remote access, and the program that
+/* The screen behind Settings > Network > Remote access, and the program that
  * guards the door while it is open (docs/REMOTE_ACCESS.md).
  *
  *   remote                 the screen, which runs the next one

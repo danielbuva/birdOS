@@ -157,7 +157,7 @@ these units only. The owner chooses another key before any public release.
 *Built 2026-12-22. Works on C the same day ([results](#on-c)). Not yet done with real hands.*
 
 A tester copies one `.birdupdate` file to the top of the games drive
-(BIRD-DATA), opens **Manage > Software > Updates** and confirms. Nothing looks for the file
+(BIRD-DATA), opens **Settings > System > Software update** and confirms. Nothing looks for the file
 at boot or in the menu.
 
 | Step | What happens |
@@ -167,7 +167,7 @@ at boot or in the menu.
 | Ask | "Install this update?" with the version and commit. A installs, B cancels |
 | Check | Battery 30%, or 20% while charging. Free space on BIRD-DATA for two unpacked copies |
 | Install | Unpack to `Bird/incoming/update`, then [installing a build](#installing-a-build) steps 2 to 5 with `offline.py`. Remove the unpacked copy and the file. Restart |
-| Keep or go back | The next **Manage > Software > Updates** asks "Keep this new version?". A accepts it. B, then A, goes back and restarts. L2+R2 can also go back |
+| Keep or go back | The next **Settings > System > Software update** asks "Keep this new version?". A accepts it. B, then A, goes back and restarts. L2+R2 can also go back |
 
 **What can never change after a build ships** is small: the menu entry, the
 signature check, the version comparison and the file format (a ZIP of the
@@ -197,7 +197,7 @@ build signed with `--packs alpha-layout.json` lists every pack and what each
 needs. An update drops only the parts a card left out
 ([the rule](CHOICES.md#what-an-update-keeps)) and offers the ones that are
 [new](CHOICES.md#new-parts-in-an-update). After choosing more, copy the
-same update file again and **Manage > Software > Updates** adds them, without unpacking the rest.
+same update file again and **Settings > System > Software update** adds them, without unpacking the rest.
 [Deleting or adding one part](CHOICES.md#delete-or-add-one-part-on-the-handheld) uses the same code. Builds without packs
 work as before.
 
@@ -371,7 +371,7 @@ Everything after that is the path above, unchanged.
 
 | Step | What happens |
 | --- | --- |
-| Ask | **Manage > Software > Updates**, when the card holds no newer file: "Look for a new version?". Until A is pressed nothing uses the network. There is no check in the background and no setting for one |
+| Ask | **Settings > System > Software update**, when the card holds no newer file: "Look for a new version?". Until A is pressed nothing uses the network. There is no check in the background and no setting for one |
 | Look | Wi-Fi comes on through [bird-phone](TRANSFER.md#wi-fi-for-a-job). One small file, `update/newest` on the release page, holds the newest build's signed description, and where its update file is and how long. The signature is checked with the running build's keys first |
 | Offer | Version, commit and size. Battery and free space for the whole update are checked before the download, not after |
 | Download | To `Bird/update/` on BIRD-DATA. B stops for now. A lost connection or a stop goes on later where it was |
@@ -458,9 +458,9 @@ Such a card is checked in the emulated console (2026-12-23) with
 are signed for the first loader only, on a card with the second. Random bytes of the real
 lengths stand in for both loaders. Build 15's **Tools > Update** refuses and changes nothing.
 Over the link, install refuses while an older build is there, accept removes that one, and
-install puts the new build beside build 15. Going back works from **Manage > Software > Updates** and over
+install puts the new build beside build 15. Going back works from **Settings > System > Software update** and over
 the link, and installing again after it. Keep and the update after that work from
-**Manage > Software > Updates**. Ten power cuts, in accept, install and keep, each end in the kept build
+**Settings > System > Software update**. Ten power cuts, in accept, install and keep, each end in the kept build
 after the same steps again. All of it passed again on Linux 7.0.11 with the
 [power-cut fix](#power-cuts-between-two-writes).
 
@@ -476,7 +476,7 @@ framebuffer.
 
 | Check | Result |
 | --- | --- |
-| Manage > Software > Updates without a file | "No update file found". B returns to the same menu row |
+| Settings > System > Software update without a file | "No update file found". B returns to the same menu row |
 | A file signed with another key | "This update can not be used, signature verification failed" |
 | Install from a 313 MB file | 61 s from A to the new build answering over USB, n=1. The file and the unpacked copy are gone |
 | Go back | 37 s, n=1 |
@@ -491,11 +491,11 @@ real power cut, and L2+R2 on a trial build made by this path.
 
 The full list (layout A, two test-key builds assembled with `--signed`):
 
-1. Manage > Software shows UPDATES (Tools > UPDATE up to build 15). With no file it says so, and A or B returns to the menu.
+1. Settings > Applications shows UPDATES (Tools > UPDATE up to build 15). With no file it says so, and A or B returns to the menu.
 2. Copy the file to BIRD-DATA from a Mac, install it. The screens are readable
    and upright, A and B match the printed buttons, the console restarts into
    the new version. Time it, and note the free space used.
-3. Manage > Software > Updates: keep it. Repeat with another file and go back instead.
+3. Settings > System > Software update: keep it. Repeat with another file and go back instead.
 4. Pull power once during "Installing", start, run it again.
 5. A file signed with another key is refused. L2+R2 on a trial build offers to
    go back.
@@ -1046,7 +1046,7 @@ before any handheld gets it. `KERNEL` in the build must start with the bytes `28
    sums of saves and settings.
 2. Copy the `.birdupdate` file to the top folder of BIRD-DATA over SSH, never through
    macOS on BIRD.
-3. Manage > Software > Updates, with [unit-ui.py](../tools/system/unit-ui.py). Take a shot before
+3. Settings > System > Software update, with [unit-ui.py](../tools/system/unit-ui.py). Take a shot before
    every press, because the first question depends on the card:
    - "KEEP THIS NEW VERSION?" means an older build is still beside the running one.
      A deletes it and goes on.
@@ -1064,9 +1064,9 @@ before any handheld gets it. `KERNEL` in the build must start with the bytes `28
    - Saves and settings are the same as before, and `bird-bench.py boot` is no slower.
      Measure from the second start: the first one after an update checks all of BIRD
      ([the FAT gate](BOOT_STAGES.md#next-boot-work)).
-6. On C only, once: Manage > Software > Updates, B, then A goes back to build 13. Check it started,
+6. On C only, once: Settings > System > Software update, B, then A goes back to build 13. Check it started,
    copy the file again and install again.
-7. After all checks on a unit: Manage > Software > Updates, A keeps the build and deletes the old one.
+7. After all checks on a unit: Settings > System > Software update, A keeps the build and deletes the old one.
    Time it: it no longer reads the old build. L2+R2 cannot go back after this.
 8. Then remove every build that nothing uses, on the Mac too: signed folder, update file, `guest`, looks, and the
    worktrees and Docker volumes made only for it (decided 2026-12-25: keep no more builds than are in use). In use

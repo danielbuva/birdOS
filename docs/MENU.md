@@ -12,7 +12,11 @@ State: in the source, host-tested, on no unit. The owner set the nine roots and 
 | Play | Listen | Read |
 | --- | --- | --- |
 | **Watch** | **Create** | **Tools** |
-| **Recent** | **Manage** | **Quit** |
+| **Recent** | **Settings** | **Quit** |
+
+The tile reads SETTINGS; its row id stays `manage`, which cards and looks have written down. Its pages (2026-12-26):
+Network, Screen & sound, Appearance, Controls, Power & sleep, Games, Applications, Profiles, System. A group is named for
+what a person wants to change. Rows that are agreed but not built yet are `later` rows there.
 
 Our menu lists them from top to bottom in that order, on one screen. Create and Tools are
 there only once they hold an app the person added (2026-12-24), so a new card shows
@@ -204,7 +208,7 @@ On no unit. **Play > Together** (action 25) runs `bird-together` in place of the
 
 ## Time left
 
-On no unit. **Manage > Hardware > Battery** starts with TIME LEFT, and the title bar of the
+On no unit. **Settings > Power & sleep** starts with TIME LEFT, and the title bar of the
 [menu in a game](GAME_MENU.md) shows the same number beside the percent. `bird-powerstate` times each percent that goes
 by while awake and off the cable ([bird-timeleft.h](../launcher/bird-timeleft.h)) and writes whole minutes, to the
 nearest ten, to `/run/bird/battery-left`. It shows nothing until it has timed five percent, nothing on the cable, and
@@ -213,17 +217,17 @@ from one hour on only whole hours: the chip can't measure what is drawn. The lea
 
 ## Start picture
 
-On no unit. **Manage > Appearance > Start picture** (action 28) chooses the picture behind the menu:
+On no unit. **Settings > Appearance > Menu background** (action 28) chooses the picture behind the menu:
 [a picture of your own](START_PICTURE.md).
 
 ## Players
 
-On no unit. **Manage > Players** (action 27) runs `bird-players` in place of the menu: [several people on one handheld](PLAYERS.md).
+On no unit. **Settings > Profiles** (action 27) runs `bird-players` in place of the menu: [several people on one handheld](PLAYERS.md).
 Favorites and Recent are the chosen player's. The row is not there in a locked menu, like the rest of Manage.
 
 ## Game pictures
 
-Host-tested, on no unit (M4). Manage > Appearance > Pictures has four choices: beside, behind, in rows and off.
+Host-tested, on no unit (M4). Settings > Appearance > Pictures has four choices: beside, behind, in rows and off.
 
 **Beside** is the default. Once the highlight has rested for 120 ms on a game that has a picture,
 the list slides to the left in 180 ms and a panel opens at its right with the picture, the name and what the
@@ -252,14 +256,13 @@ For all of them:
 
 ## Sounds, screensaver and clips
 
-Four rows under **Manage > Appearance**, all off on a new card. Host-tested, on no unit (checks MS1 to MS12).
+Four rows under **Settings > Appearance**, all off on a new card. Host-tested, on no unit (checks MS1 to MS12).
 
 | Row | Choices | File in `Bird/state` |
 | --- | --- | --- |
 | Menu sound | Off, Clicks, Music, Both | `menu-sound` |
 | Haptics | Off, Light, Medium, Strong | `haptics` |
 | Screensaver | Off, On | `screensaver` |
-| Game clips (only with the scraper) | Off, On | `game-clips` |
 
 **Sounds** are a separate program, `bird-chime` (`tools/system/bird-chime.c`). The menu sends it one byte in a
 datagram after the picture is drawn, and never waits. With the setting off the menu sends nothing and the supervisor
@@ -361,7 +364,7 @@ order. Up to 128 places, any number of games. B from something opened there lead
 
 ## Themes
 
-**Manage > Appearance > Themes** holds one row for each added [theme](FRONTENDS.md#choosing-one-and-keeping-it) and is absent without one.
+**Settings > Appearance > Themes** holds one row for each added [theme](FRONTENDS.md#choosing-one-and-keeping-it) and is absent without one.
 A row asks before it restarts with that menu, and in the theme that is in use it leads back to ours. So a theme must
 show this page like any other.
 
@@ -376,7 +379,7 @@ Home holds 2 to 18 tiles. A tile is a root, a system or a game. It starts as the
 - **Manage and Quit always have a tile.** Without them nobody could change it back or switch off.
 - **A root without a tile stays in reach.** Favorites and Collections are then the last rows of Play, any
   other root the last row of Manage.
-- **Manage > Appearance > Home tiles** still sets which root stands on each of the first nine places.
+- **Settings > Appearance > Home tiles** still sets which root stands on each of the first nine places.
 - `Bird/state/home-tiles`: root ids separated by spaces, as
   `play listen read watch favorites tools recent manage quit`. A system or game tile is a line of its own,
   its address, a tab and the name shown, as `system:SNES<tab>SNES`. A file that is damaged in any way,
@@ -389,7 +392,7 @@ A look draws every tile, or says how many it holds at once (`LOOK_HOME_CAP`, [FR
 In such a look the others are a page on: a press that goes round the end of the page turns it.
 
 `Bird/choices.txt` can also leave out a row or page below the roots: `-menu-` and its id with
-dashes, such as `-menu-manage-system-diagnostics`. An update keeps such lines.
+dashes, such as `-menu-manage-system-report`. An update keeps such lines.
 
 Both files are read once a start, behind the first picture, because the first picture doesn't
 wait for the card.
@@ -443,7 +446,7 @@ change on the handheld would rewrite a start-up file), and reading the card befo
 
 ## Languages
 
-**Manage > System > Language**. English is built in. Every other language is one file the card may or may not hold,
+**Settings > System > Language**. English is built in. Every other language is one file the card may or may not hold,
 and left and right pass over the ones it doesn't. A on the row opens the Language screen (`bird-store languages`, the
 address `languages` of an `open-app` request), where one is also downloaded or removed; a frontend can open it the same
 way and reads the choice again afterwards. The design, the file and how to add texts are in [LANGUAGES](LANGUAGES.md).
@@ -472,7 +475,7 @@ isn't known has no line.
 Kid and kiosk mode (2026-12-24). Host-tested, on no unit (M7).
 
 **Hold L1, L2, R1 and R2 and press Select**, anywhere in the menu, to lock it. The same buttons unlock it.
-**Manage > System > Lock mode** says which of the two the buttons turn on:
+**Settings > System > Menu lock > Lock mode** says which of the two the buttons turn on:
 
 | | Kiosk (the usual one) | Kids |
 | --- | --- | --- |
@@ -480,7 +483,7 @@ Kid and kiosk mode (2026-12-24). Host-tested, on no unit (M7).
 | Can play | Everything | What a grown-up made a favorite, and what is inside it |
 | Recent | Yes | No |
 | The quick panel on Menu | Yes, without Wi-Fi | Search, Random game and Brightness, among what is shown here |
-| Manage, Tools, PortMaster | Never opens, also from Recent or Favorites | The same |
+| Settings, Tools, PortMaster | Never opens, also from Recent or Favorites | The same |
 | Y (Add to) | Off | Off |
 
 So for a child: unlocked, press Y on the games, systems or albums they may have, set the mode to Kids, then lock. In Kids, [Search](#search) and Random game are in [the quick panel](#the-quick-panel): they find only the favorite games and the games of a favorite system (not those that are only in a collection), and B from there leads home. A favorite of the Search row does nothing. In Duckling the panel is a single present, with no words: it goes to a random favorite.
@@ -493,13 +496,13 @@ So for a child: unlocked, press Y on the games, systems or albums they may have,
   there (about 0.3 s on A, estimate) a locked cold start still shows the usual Home. Nothing under Manage can be changed in that time.
 - **Inside a game** the menus are locked too: RetroArch's (its hold-button shortcuts to save, load and quit stay), the
   PSP pause menu and the DS menu button. The [game switcher](GAME_SWITCH.md) is off in Kids.
-- **Unlock code** (Manage > System > Unlock code, off by default): turning it on asks for four presses of A, B, X, Y,
+- **Unlock code** (Settings > System > Unlock code, off by default): turning it on asks for four presses of A, B, X, Y,
   the D-pad, L1 or R1. Unlocking then asks for the same four after the chord. A wrong one stays locked, Select or Menu gives up.
   It is kept in `Bird/state/lock-code`. It stops a child who has seen the buttons, not someone with a computer.
 - **A forgotten code:** hold L2+R2 as it starts (the card shows up on a computer) and delete `Bird/state/lock` and
   `Bird/state/lock-code`.
 - **Not locked yet:** the menus of ports. A theme that isn't our menu doesn't know the chord. The themes are under
-  Manage, so a locked menu can't switch to one.
+  Settings, so a locked menu can't switch to one.
 
 ## For another frontend
 
@@ -526,15 +529,15 @@ The slot menu ([slot-launcher.c](../launcher/slot-launcher.c)) does not use the 
 | Play > Systems > Ports | Play > Ports > Installed |
 | Play > Favorites | The same, or a tile |
 | Tools > PortMaster | Play > Ports > PortMaster |
-| Tools > Input tester | Manage > Hardware |
-| Tools > Battery, Power | Manage > Hardware > Battery |
-| Tools > Menu dimming | Manage > Hardware > Display |
-| Tools > Bluetooth, Wi-Fi | Manage > Network |
-| Tools > Update | Manage > Software > Updates |
-| Tools > Import saves | Manage > Content > Saves |
-| Tools > Recent games | Manage > Content > Recent list |
-| Tools > Problem report | Manage > System > Diagnostics |
-| Tools > RAM reserve | Manage > System > Information |
+| Tools > Input tester | Settings > Hardware |
+| Tools > Battery, Power | Settings > Power & sleep |
+| Tools > Menu dimming | Settings > Screen & sound |
+| Tools > Bluetooth, Wi-Fi | Settings > Network |
+| Tools > Update | Settings > System > Software update |
+| Tools > Import saves | Settings > Games > Saves |
+| Tools > Recent games | Settings > Games > Recent list |
+| Tools > Problem report | Settings > System > Report a problem |
+| Tools > RAM reserve | Settings > System > About |
 | Quit > Reload | Gone. It restarted the menu to pick up new lists, which now happens by itself |
 | | Quit > Sleep: the same standby as the power button |
 

@@ -1,7 +1,7 @@
 # Apps and the birdOS app store
 
 Nothing here is preinstalled. A person adds an app in the configurator, in the app store on
-the handheld (**Manage > Software > Applications**) or by copying one file to the card
+the handheld (**Settings > Applications**) or by copying one file to the card
 (2026-12-23).
 
 State: **format 1 is a draft to build against. No app and no key is in any build, and nothing is published.**

@@ -635,8 +635,8 @@ static char *address_of(const char *typed)
 static const char *net_words(void)
 {
     switch (net_code) {
-    case 69: return "This card has no Wi-Fi part. Add it in Manage, Software.";
-    case 78: return "No Wi-Fi network is saved yet. Join one in Manage, Network, Wi-Fi.";
+    case 69: return "This card has no Wi-Fi part. Add it in Settings, Applications.";
+    case 78: return "No Wi-Fi network is saved yet. Join one in Settings, Network, Wi-Fi.";
     case 75: return "The saved Wi-Fi network did not answer. Is it near and switched on?";
     }
     return "Wi-Fi stopped working. Leave the browser and open it again.";

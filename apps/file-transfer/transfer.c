@@ -1,4 +1,4 @@
-/* The server behind Manage > Network > File sharing (docs/TRANSFER.md).
+/* The server behind Settings > Network > File sharing (docs/TRANSFER.md).
  *
  *   transfer                          the screen, which runs the next one
  *   transfer serve ROOT ADDRESS [PORT]

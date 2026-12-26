@@ -105,7 +105,7 @@ MEASURES = {"menu", "ready", "battery", "memory"}
 MENU_TOOL = ROOT / "generate-launcher-menu.py"
 # Without these rows a card could no longer be updated or switched off, and the
 # page is the only place that brings a hidden row back.
-MENU_KEEP = {"manage.software.updates", "quit.shutdown"}
+MENU_KEEP = {"manage.system.updates", "quit.shutdown"}
 
 
 def dispatcher_tuples() -> dict[str, tuple[str, str, str]]:

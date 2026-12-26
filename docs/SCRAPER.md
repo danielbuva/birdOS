@@ -2,7 +2,7 @@
 
 The goal, set on 2026-12-23: a scraper that is very simple and complete, as easy, responsive and quick for the person as we can make it. An app of our own, [added like any other](APPS.md), in no build and on no unit yet.
 
-**What a person does:** opens Manage > Content > Scraper. That is all. There is no account, no source to choose, no
+**What a person does:** opens Settings > Games > Scraper. That is all. There is no account, no source to choose, no
 system to tick and no question about regions. Pictures appear on the screen as they arrive. B leaves at any moment
 and keeps everything so far, and opening it again goes on there. A card that is already done says so at once,
 without Wi-Fi.
@@ -103,7 +103,7 @@ left), get theirs the next time something else brings Wi-Fi up.
 - **Asked once:** the welcome of a new card asks, with Yes chosen (not wired yet: nothing opens the welcome). Who was
   not asked there is asked the first time Wi-Fi comes on with new games on the card: the question shows between the
   screen that had Wi-Fi and the menu. No answer in a minute counts as No. Never a third time. It comes only after an
-  app's screen, not after Manage > Network > Wi-Fi, which doesn't go through `bird-phone`.
+  app's screen, not after Settings > Network > Wi-Fi, which doesn't go through `bird-phone`.
 - **How:** `on fetch - bin/auto` in [app.tsv](../apps/scraper/app.tsv) runs `scraper --auto` when `bird-phone` brings
   Wi-Fi up. It compares the size and time of `library.catalog` with `HOME/seen`, and nearly always ends there.
   Otherwise it runs at idle priority, without a screen and without clips, holds Wi-Fi for up to 60 s of fetching, and

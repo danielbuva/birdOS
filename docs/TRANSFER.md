@@ -6,7 +6,7 @@ takes memory until a person opens it. Without the apps, birdOS is unchanged.
 
 | | Where | What |
 | --- | --- | --- |
-| **File sharing** | [`apps/file-transfer`](../apps/file-transfer/transfer.c), Manage > Network | Drop files on a page in the phone's or computer's browser. 247 KB program, 132 KB package |
+| **File sharing** | [`apps/file-transfer`](../apps/file-transfer/transfer.c), Settings > Network | Drop files on a page in the phone's or computer's browser. 247 KB program, 132 KB package |
 | **Files** | [`apps/files`](../apps/files/files.c), Tools | Copy, move, rename, delete, sort downloads, with the buttons. 100 KB program, 99 KB package |
 | `bird-phone` | [`tools/phone`](../tools/phone/bird-phone.c), in the base system from build 17 | [Wi-Fi for a job](#wi-fi-for-a-job), and a form on the phone, for every app |
 

@@ -1042,7 +1042,7 @@ static bool watch(struct tv_list *from, const uint32_t *channels, int count, int
 static const char *empty_text(void)
 {
     if (net == NET_NONE_SAVED)
-        return "Set up Wi-Fi in Manage > Network > Wi-Fi";
+        return "Set up Wi-Fi in Settings > Network > Wi-Fi";
     if (net == NET_NO_WIFI)
         return "This system has no Wi-Fi";
     if (listing.failed || net == NET_FAILED)

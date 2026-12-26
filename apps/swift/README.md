@@ -36,7 +36,7 @@ Start on a Home tile that is a game or a system still opens its emulator and pow
 
 **Games without artwork** get a cover made from the name: its first letters on one of eight colours and four
 patterns, the same every time. A game with a [picture](../../docs/SCRAPER.md) shows that. "Behind" and "In rows"
-(Manage > Appearance > Pictures) are not drawn their own way. Names in a language with letters of its own are in
+(Settings > Appearance > Pictures) are not drawn their own way. Names in a language with letters of its own are in
 the launcher's 5x7.
 
 ## Movement

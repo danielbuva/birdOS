@@ -753,7 +753,13 @@ static int pictures_installed; /* the scraper is one of the installed apps */
 #define PICTURES_BEHIND 1U
 #define PICTURES_ROWS 2U
 #define PICTURES_OFF 3U
+/* The setting's last choice: beside, with the short video after the picture. */
+#define PICTURES_VIDEO 4U
 static u32 pictures_mode;
+static void set_pictures(u32 value) {
+    clips_on = value == PICTURES_VIDEO;
+    pictures_mode = clips_on ? PICTURES_BESIDE : value;
+}
 #define BESIDE_CLOSED 0
 #define BESIDE_SLIDING 1
 #define BESIDE_OPEN 2
@@ -6726,7 +6732,8 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         remember_home_tiles();
 #endif
     } else if (index == SETTING_PICTURES) {
-        pictures_mode = value;
+        set_pictures(value);
+        clip_stop();
     } else if (index == SETTING_MENU_SOUND) {
         chime_mode = (u8)((chime_mode & ~CHIME_SOUND) | value);
         chime_known = 1;
@@ -6739,9 +6746,6 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         chime_known = 1;
     } else if (index == SETTING_READ_AHEAD) {
         set_read_ahead(value == 1U);
-    } else if (index == SETTING_GAME_CLIPS) {
-        clips_on = value == 1U;
-        clip_stop();
     } else if (index == SETTING_RECENT_GAMES) {
         /* A hidden list holds nothing. Read it behind the menu when it shows. */
         recent_limit = value;
@@ -6916,8 +6920,7 @@ __attribute__((noinline, minsize)) static void read_installed_apps(void) {
     read_app_rows();
     pictures_installed = find_menu_node("app:scraper", 11U) != 0U;
     if (pictures_installed) {
-        pictures_mode = read_setting(SETTING_PICTURES);
-        clips_on = read_setting(SETTING_GAME_CLIPS) == 1U;
+        set_pictures(read_setting(SETTING_PICTURES));
     }
 }
 

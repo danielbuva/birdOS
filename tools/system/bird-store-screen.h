@@ -666,7 +666,7 @@ static void draw_list(struct kit_list *list)
         kit_text_center(150, 3, KIT_TEXT, net.joining || net.listing ? "LOOKING FOR APPS" : *net.say ? net.say : "NO APPS YET");
         if (!net.joining && !net.listing)
             kit_text_wrap(50, 210, 620, 2, KIT_QUIET, !strcmp(net.say, "NO WI-FI SET UP YET") ?
-                          "Set it up in Manage > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card from a computer and open this again." :
+                          "Set it up in Settings > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card from a computer and open this again." :
                           "Without Wi-Fi, copy a .birdapp file to the card from a computer and open this again.");
     }
     kit_help(entry_count ? net.joining || net.listing || net.online ? "A SHOW   B BACK" : "A SHOW   Y LOOK AGAIN   B BACK" :
@@ -739,7 +739,7 @@ static int screen(void)
     return open_it ? STORE_OPENS : 0;
 }
 
-/* ---- Language: Manage > System (docs/LANGUAGES.md) ---- */
+/* ---- Language: Settings > System (docs/LANGUAGES.md) ---- */
 #include "language-names.generated.h"
 /* English, which the menu holds, and the released ones, as under `language` in
  * launcher/menu.tsv; a test holds the two together. A card can't choose a

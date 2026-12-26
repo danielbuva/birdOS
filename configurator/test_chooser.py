@@ -735,8 +735,8 @@ class Chooser(unittest.TestCase):
         self.assertEqual(len(wanted), 9)
         self.assertLessEqual({"manage", "quit"}, set(wanted))
         # Rows that an older link hides stay hidden, one that is gone is skipped, and they can all come back.
-        hidden = ["menu-manage-hardware", "menu-quit-sleep"]
-        link = self.mine() + "&hide=menu-gone,menu-manage-hardware-tester," + ",".join(hidden) + "&to=me"
+        hidden = ["menu-manage-controls", "menu-quit-sleep"]
+        link = self.mine() + "&hide=menu-gone,menu-manage-controls-tester," + ",".join(hidden) + "&to=me"
         self.visit()
         self.open(link)
         self.step("prefs")

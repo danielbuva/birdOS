@@ -257,7 +257,7 @@ its own SYSTEM.
 the `ds` part and menu name the console.
 
 **How sharp its 3D is** (decided 2026-12-25; host-tested, on no unit). The DS's own size is the
-default. **Manage > Content > DS 3D** has "Sharper", which draws four times the dots; heavy
+default. **Settings > Games > DS 3D** has "Sharper", which draws four times the dots; heavy
 games may drop pictures. The row is there only with a DraStic on the card. A change of the row
 is written to DraStic's settings at the next start of a game, once, and what is picked in
 DraStic's own menu after that stays (`start_drastic.sh`). File: `Bird/state/ds-3d`.

@@ -21,7 +21,7 @@ State: tested on a computer and in an ARM64 emulator with real exFAT, FAT and ex
 
 Read: exFAT, FAT32, FAT16 and ext4, on any partition or without partitions. Not NTFS, btrfs or f2fs.
 
-## The row in Manage > Storage
+## The row in Settings > System > Storage
 
 `CARD 2: 128 FILES`, and under it why nothing shows when nothing does.
 
@@ -82,7 +82,7 @@ python3 tools/cloud/check-second-card-guest.py ROOT   # about 90 seconds, see it
 ## On a handheld
 
 - **C1** Start to menu and to applications ready, without a card and with one: no difference to the build before.
-- **C2** An exFAT card from a computer and a muOS card: seconds from putting it in to the rows, and the row in Manage > Storage meanwhile. Start one game of each emulator.
+- **C2** An exFAT card from a computer and a muOS card: seconds from putting it in to the rows, and the row in Settings > System > Storage meanwhile. Start one game of each emulator.
 - **C3** Pull it in the menu, ten times, and swap it for another card ten times: in the emulator everything once stood still after a swap, probably the emulator's own [fault](ONE_BUILD_UPDATE.md), not proven. Pull it in a SNES and a PlayStation game, then load the save with the card back.
 - **C4** Backup with the card in, then choose a game from it.
 - **C5** Sleep with a card in, change the card while asleep, wake.

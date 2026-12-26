@@ -35,7 +35,7 @@
 #ifndef KIT_LIGHT               /* the panel's brightness */
 #define KIT_LIGHT (getenv("KIT_LIGHT") ? getenv("KIT_LIGHT") : BIRD_DEVICE_BACKLIGHT_DIRECTORY "/brightness")
 #endif
-#ifndef KIT_DIMMING             /* the person's choice, Manage > Hardware > Display */
+#ifndef KIT_DIMMING             /* the person's choice, Settings > Screen & sound */
 #define KIT_DIMMING (getenv("KIT_DIMMING") ? getenv("KIT_DIMMING") : MENU_DIM_SETTING)
 #endif
 #ifndef KIT_DIM_AFTER

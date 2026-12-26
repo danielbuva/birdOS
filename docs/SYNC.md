@@ -1,7 +1,7 @@
 # Saves and games in step with a server
 
 One set of rules, several ways to connect. Each way is an app of its own, added in the configurator or
-the store, with a row under **Manage > Content > Saves**. Nothing runs unless a person opens it, or asked
+the store, with a row under **Settings > Games > Saves**. Nothing runs unless a person opens it, or asked
 for a sync after each game.
 
 State, 2026-12-23: **RomM is written, for no build and on no handheld.** It ran against a real RomM 5.5.2 with
@@ -172,7 +172,7 @@ Before going on with a game from another device, sync by hand. Forgetting it los
 
 ## Tailscale
 
-A row of its own under **Manage > Network**. Not a way to sync, but a road: with it on, the address of a server at home works
+A row of its own under **Settings > Network**. Not a way to sync, but a road: with it on, the address of a server at home works
 anywhere, in every app that uses Wi-Fi.
 
 - **Connect**, scan, sign in on the phone. A person's own Headscale server works too. "Devices" lists who is there, and A tries the way to it.

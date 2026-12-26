@@ -577,14 +577,14 @@ static bool sharp(void)
 
 static void offer_start_picture(void)
 {
-    if (!sharp() || !kit_confirm("START PICTURE", "SHOW THIS WHEN THE HANDHELD STARTS?", "YES", "NO"))
+    if (!sharp() || !kit_confirm("MENU BACKGROUND", "SHOW THIS WHEN THE HANDHELD STARTS?", "YES", "NO"))
         return;
     bool was = info;
     info = false;
     draw_picture();
     bool ok = keep_start_picture();
     info = was;
-    kit_message("START PICTURE", ok ? "NOW CHOOSE IT AT MANAGE > APPEARANCE > START PICTURE" : "IT COULD NOT BE SAVED");
+    kit_message("MENU BACKGROUND", ok ? "NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND" : "IT COULD NOT BE SAVED");
     draw_picture();
 }
 

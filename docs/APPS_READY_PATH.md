@@ -187,7 +187,7 @@ Being cancelled matters in two rows only: the last one, which already stops for 
 
 ### An emulator before its game is chosen
 
-Written for the build after 20. **Off unless the person turns on Manage > Content > Read ahead** (dani, 2026-12-25: a user option, off by default). It holds from that press on; off, nothing is read or started for it. The setting is `Bird/state/read-ahead`.
+Written for the build after 20. **Off unless the person turns on Settings > Games > Load early** (dani, 2026-12-25: a user option, off by default). It holds from that press on; off, nothing is read or started for it. The setting is `Bird/state/read-ahead`.
 
 **What there is to gain** (C, 2026-12-25, first start with nothing in memory, the emulator as a part, without against with its files read before):
 

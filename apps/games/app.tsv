@@ -7,6 +7,6 @@ about	Download free games that their authors share
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/games
-row	manage.content	FREE GAMES
+row	manage.games	FREE GAMES
 needs	wifi
 library

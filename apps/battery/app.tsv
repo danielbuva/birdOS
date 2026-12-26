@@ -7,6 +7,6 @@ about	See how long the battery lasts and what uses it
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/battery
-row	manage.hardware.battery	HISTORY
+row	manage.battery	HISTORY
 use	battery-log
 use	play-log

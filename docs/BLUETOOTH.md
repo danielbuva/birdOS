@@ -23,11 +23,11 @@ The timing table under Results is from an emulated guest.
 
 Output is one device a line: address, kind, state and name, separated by tabs.
 Names come over the air, so control characters become spaces. `screen` is
-[Manage > Network > Bluetooth](#the-screen).
+[Settings > Network > Bluetooth](#the-screen).
 
 ## The screen
 
-Manage > Network > Bluetooth in the menu runs `bird-bluetooth screen` (launcher action 18,
+Settings > Network > Bluetooth in the menu runs `bird-bluetooth screen` (launcher action 18,
 `run_bluetooth` in the supervisor). Installed since build 12. **No pad
 has been paired from it on a unit.**
 
@@ -195,7 +195,7 @@ with BlueZ patched for that fault first if the other end is not our own pad.
   found 69, with no firmware errors (n=1 each). ReduxOS saw that load fail with
   the pin low, with its U-Boot cycling the supply.
 - A full power-off with Bluetooth left on.
-- Pair a real controller from Manage > Network > Bluetooth, play, switch it off and on
+- Pair a real controller from Settings > Network > Bluetooth, play, switch it off and on
   again, close and open the lid. On the screen: the pad's row turns connected
   and back without a press, B cancels a search, X twice forgets, and the menu
   returns to its row afterwards.

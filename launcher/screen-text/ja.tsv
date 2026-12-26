@@ -100,8 +100,8 @@ HOME	ホーム
 UNDER 30 MIN	30分未満
 %s TO %s	%s〜%s
 ABOUT %s	約%s
-This card has no Wi-Fi part. Add it in Manage, Software.	このカードにWI-FIがありません。管理、ソフトで追加してください。
-No Wi-Fi network is saved yet. Join one in Manage, Network, Wi-Fi.	WI-FIが未登録です。管理、ネットワーク、WI-FIで接続してください。
+This card has no Wi-Fi part. Add it in Settings, Applications.	このカードにWI-FIがありません。設定、アプリで追加してください。
+No Wi-Fi network is saved yet. Join one in Settings, Network, Wi-Fi.	WI-FIが未登録です。設定、ネットワーク、WI-FIで接続してください。
 The saved Wi-Fi network did not answer. Is it near and switched on?	登録したWI-FIが応答しません。近くにあり電源は入っていますか？
 Wi-Fi stopped working. Leave the browser and open it again.	WI-FIが止まりました。ブラウザを閉じて開き直してください。
 JOINING WI-FI...	WI-FIに接続中...
@@ -332,7 +332,7 @@ GOODBYE	さようなら
 Couldn't start Wi-Fi	WI-FIを開始できません
 FREE GAMES	無料ゲーム
 Joining Wi-Fi...	WI-FIに接続中...
-Set up Wi-Fi in Manage > Network > Wi-Fi	管理 > ネットワーク > WI-FI で設定
+Set up Wi-Fi in Settings > Network > Wi-Fi	設定 > ネットワーク > WI-FI で設定
 This card has no Wi-Fi	このカードにWI-FIはありません
 Couldn't join Wi-Fi	WI-FIに接続できません
 Downloading...	ダウンロード中...
@@ -478,9 +478,9 @@ A LOOK   L1 R1 PAGE   START ALL IN TURN   B BACK	A 見る   L1 R1 ページ   ST
   OPENING	  開いています
 A CLOSER  ARROWS MOVE  Y TURN  X HIDE THIS  B WHOLE PICTURE	A 拡大  十字で移動  Y 回転  X 非表示  B 全体
 A CLOSER  ARROWS NEXT  Y TURN  X HIDE THIS  B BACK	A 拡大  十字で次  Y 回転  X 非表示  B 戻る
-START PICTURE	起動画像
+MENU BACKGROUND	メニューの背景
 SHOW THIS WHEN THE HANDHELD STARTS?	起動時にこれを表示？
-NOW CHOOSE IT AT MANAGE > APPEARANCE > START PICTURE	管理 > 外観 > 起動画像 で選んでください
+NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND	設定 > 外観 > メニューの背景 で選んでください
 IT COULD NOT BE SAVED	保存できませんでした
 PHOTOS	写真
 No pictures yet.	画像はまだありません。
@@ -989,7 +989,7 @@ APP STORE	アプリストア
 LOOKING FOR NEW APPS	新しいアプリを検索中
 LOOKING FOR APPS	アプリを検索中
 NO APPS YET	アプリはまだありません
-Set it up in Manage > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card from a computer and open this again.	管理 > ネットワーク > WI-FI で設定。WI-FIがなければPCから.BIRDAPPファイルをカードに入れて開き直してください。
+Set it up in Settings > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card from a computer and open this again.	設定 > ネットワーク > WI-FI で設定。WI-FIがなければPCから.BIRDAPPファイルをカードに入れて開き直してください。
 Without Wi-Fi, copy a .birdapp file to the card from a computer and open this again.	WI-FIがなければPCから.BIRDAPPファイルをカードに入れて開き直してください。
 A SHOW   B BACK	A 表示   B 戻る
 A SHOW   Y LOOK AGAIN   B BACK	A 表示   Y 再検索   B 戻る
@@ -1026,7 +1026,7 @@ In the game, open its ad hoc multiplayer.	ゲーム内でAD HOC通信を開い�
 A START THE GAME   B CANCEL	A ゲーム開始   B やめる
 The other handheld is linked.	相手の本体とつながりました。
 Connecting to your Wi-Fi...	WI-FIに接続中...
-No Wi-Fi. Set it up in Manage > Network > Wi-Fi first.	WI-FIなし。管理 > ネットワーク > WI-FI で設定。
+No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	WI-FIなし。設定 > ネットワーク > WI-FI で設定。
 Turning Bluetooth on...	BLUETOOTHを起動中...
 Bluetooth did not start.	BLUETOOTHを起動できません。
 Opening the link...	回線を開いています...
@@ -1091,7 +1091,7 @@ DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	DRASTICメニュー：ステート
 NEXT 	次： 
 STAY 	継続 
 NOT CHECKED BY A READER YET	まだ読者の確認がありません
-ADD IT IN MANAGE, SOFTWARE	管理のソフトで追加してください
+ADD IT IN SETTINGS, APPLICATIONS	設定のアプリで追加してください
 Y AUTO PICTURES: ON   B BACK	Y 画像の自動取得: オン   B 戻る
 Y AUTO PICTURES: OFF   B BACK	Y 画像の自動取得: オフ   B 戻る
 X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X 表示   Y 画像の自動取得: オン   B 戻る

@@ -7,7 +7,7 @@ about	Saves and games from your own RomM server
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/romm
-row	manage.content.saves	ROMM
+row	manage.games.saves	ROMM
 needs	wifi
 library
 on	after-game	auto	bin/romm-after

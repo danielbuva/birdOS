@@ -1,6 +1,6 @@
 # Remote access: SSH and SFTP from a computer
 
-**Manage > Network > Remote access** ([`apps/remote-access`](../apps/remote-access/remote.c)). A terminal and
+**Settings > Network > Remote access** ([`apps/remote-access`](../apps/remote-access/remote.c)). A terminal and
 all files of the handheld from a computer on the same Wi-Fi, with a password.
 
 **State: tested on a computer, on no handheld, in no build.** It is an app package of 144 KB, meant for build 20.

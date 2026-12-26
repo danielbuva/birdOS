@@ -45,7 +45,7 @@ tier-one 7.0.11 configuration and 2048 MiB:
 about 56 MB of cache today's setting therefore hides 62 MB, and the rejected one 28 MB. PaperPlane hides 17.5
 (comparison).
 
-Users see it under Manage > System > Information, `RAM RESERVE: 61 MB`, with `KEEPS HEAVY
+Users see it under Settings > System > About, `RAM RESERVE: 61 MB`, with `KEEPS HEAVY
 GAMES SMOOTH` under the list when selected. The menu reads the figure from
 `/proc/zoneinfo` (every zone's low and high marks, in MiB) once, after that page is
 on screen. An arm64 7.0.0 guest with 2048 MiB read 61, with the same 22528

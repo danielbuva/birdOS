@@ -312,7 +312,7 @@ Launches that fall back to `run-content.sh` keep today's behaviour.
   counts over the one below.
 - **The choice** is one word in `Bird/state/power-mode` on BIRD-DATA,
   absent by default, like [menu dimming](IDLE_POWER.md#menu-dimming).
-  **Manage > Hardware > Battery > POWER** cycles balanced, performance and saver in place; the
+  **Settings > Power & sleep > POWER** cycles balanced, performance and saver in place; the
   menu stays open, balanced removes the file, and the choice applies from the
   next launch (development build, host only). Over SSH:
   `echo saver >/storage/bird-data/Bird/state/power-mode`.
@@ -1220,7 +1220,7 @@ as before. The check doesn't draw. No unit and no commercial game has run it: B1
    and is off.
 6. Profile table in the launch owner with CPU and GPU limits: the three
    [modes are in source](#modes-in-the-launch-owner), balanced unchanged.
-   Manage > Hardware > Battery > POWER chooses one. Next their B checks.
+   Settings > Power & sleep > POWER chooses one. Next their B checks.
 7. Refresh modes, if the panel supports them.
 8. Frame skipping and resolution for PSP and DS.
 9. Compiler work on cores that still miss frames.

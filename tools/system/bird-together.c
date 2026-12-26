@@ -377,7 +377,7 @@ static bool host(struct game *g, enum way way)
         if (shared) {
             if (!WORK("HOST", "Connecting to your Wi-Fi...", "lan") ||
                 !link_file("address", address, sizeof(address))) {
-                kit_message("HOST", "No Wi-Fi. Set it up in Manage > Network > Wi-Fi first.");
+                kit_message("HOST", "No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.");
                 return false;
             }
         } else if (way == BLUE) {
@@ -419,7 +419,7 @@ static bool join(struct game *g, enum way way)
         return false;
     if (shared) {
         if (!WORK("JOIN", "Connecting to your Wi-Fi...", "lan")) {
-            kit_message("JOIN", "No Wi-Fi. Set it up in Manage > Network > Wi-Fi first.");
+            kit_message("JOIN", "No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.");
             return false;
         }
         if (!hello_find(code, address, sizeof(address))) {

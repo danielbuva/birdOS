@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 console = (SYSTEM / "console.sh").read_text()
 assert "-I/contract -I/kit/launcher \\\n    -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1" in console
-# Manage > Network > Bluetooth: the launcher's handoff reaches the screen, which is the
+# Settings > Network > Bluetooth: the launcher's handoff reaches the screen, which is the
 # same program, so nothing new is resident or started at boot.
 menu = (REPO / "launcher/menu.generated.h").read_text()
 assert "#define ACTION_BLUETOOTH 18" in menu and "MENU_KIND_OPEN, ACTION_BLUETOOTH," in menu

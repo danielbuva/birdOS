@@ -194,13 +194,13 @@ static bool make_clip(const struct clip_job *job)
     return good;
 }
 
-/* Only with GAME CLIPS on in the menu: they cost time and card space. */
+/* Only with PICTURES: VIDEO in the menu: they cost time and card space. */
 static bool clips_chosen(void)
 {
-    char name[600], word[2] = { 0 };
-    snprintf(name, sizeof(name), "%s/game-clips", state);
+    char name[600], word[5] = { 0 };
+    snprintf(name, sizeof(name), "%s/pictures", state);
     int fd = open(name, O_RDONLY | O_CLOEXEC);
-    bool on = fd >= 0 && read(fd, word, sizeof(word)) == sizeof(word) && !memcmp(word, "on", 2);
+    bool on = fd >= 0 && read(fd, word, sizeof(word)) == sizeof(word) && !memcmp(word, "video", 5);
     if (fd >= 0)
         close(fd);
     return on;

@@ -156,7 +156,7 @@ static __attribute__((noinline, minsize)) int change_home(u32 what, u32 row_on_h
             name[n] = 0;
             node = HOME_NEW;
         }
-        /* Before Manage, where Home ends as it came. */
+        /* Before Settings, where Home ends as it came. */
         for (place = 0U; place < count && tile[place] != MENU_NODE_MANAGE; place++) {}
         for (u32 i = count++; i > place; i--) tile[i] = tile[i - 1U];
         tile[place] = (u8)node;

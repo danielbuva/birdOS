@@ -4130,7 +4130,7 @@ static int run_pending_launch_ui_tests(void) {
     storage_ready = 0;
     event.code = BTN_EAST;
     (void)handle_event(&event);
-    open_test_page(MENU_NODE_MANAGE_HARDWARE, MENU_NODE_MANAGE_HARDWARE_TESTER);
+    open_test_page(MENU_NODE_MANAGE_CONTROLS, MENU_NODE_MANAGE_CONTROLS_TESTER);
     BIRD_PROFILE_RENDER(PROFILE_RENDER_VIEW_CHANGE);
     draw_interactive_screen();
     reset_fake_file(FAKE_FD, 0, 0);
@@ -4142,7 +4142,7 @@ static int run_pending_launch_ui_tests(void) {
                 "launcher app bypassed replacement confirmation");
     action = handle_event(&event);
     ok &= check(action == ACTION_NONE && pending_launch.kind == PENDING_LAUNCH_TOOL &&
-                    pending_launch.index == MENU_NODE_MANAGE_HARDWARE_TESTER &&
+                    pending_launch.index == MENU_NODE_MANAGE_CONTROLS_TESTER &&
                     !pending_launch_dispatch_ready() &&
                     pending_replacement == PENDING_REPLACEMENT_NONE,
                 "confirmed tool exited before the storage acknowledgement");
@@ -4662,14 +4662,14 @@ static int note_is(const char *text) {
 /* Settings change in place: the page stays open, the file is replaced whole,
  * and nothing happens before the card is up. */
 static int run_setting_row_tests(void) {
-    enum { DISPLAY = MENU_NODE_MANAGE_HARDWARE_DISPLAY,
-           DIM = MENU_NODE_MANAGE_HARDWARE_DISPLAY_DIMMING,
-           BATTERY = MENU_NODE_MANAGE_HARDWARE_BATTERY,
-           LIMIT = MENU_NODE_MANAGE_HARDWARE_BATTERY_LIMIT,
-           PASSTHROUGH = MENU_NODE_MANAGE_HARDWARE_BATTERY_PASSTHROUGH,
-           POWER = MENU_NODE_MANAGE_HARDWARE_BATTERY_POWER,
-           SLEEP = MENU_NODE_MANAGE_HARDWARE_SLEEP,
-           AUTO = MENU_NODE_MANAGE_HARDWARE_SLEEP_AUTO };
+    enum { DISPLAY = MENU_NODE_MANAGE_SCREEN,
+           DIM = MENU_NODE_MANAGE_SCREEN_DIMMING,
+           BATTERY = MENU_NODE_MANAGE_BATTERY,
+           LIMIT = MENU_NODE_MANAGE_BATTERY_LIMIT,
+           PASSTHROUGH = MENU_NODE_MANAGE_BATTERY_PASSTHROUGH,
+           POWER = MENU_NODE_MANAGE_GAMES_POWER,
+           SLEEP = MENU_NODE_MANAGE_BATTERY,
+           AUTO = MENU_NODE_MANAGE_BATTERY_AUTO };
     struct input_event event = { .type = EV_KEY, .value = 1 };
     int ok = 1;
     int action;
@@ -4928,9 +4928,9 @@ static int run_card_menu_tests(void) {
     for (u32 row = 0U; row < menu_row_count; row++)
         ok &= check(menu_row[row] != MENU_NODE_MANAGE_NETWORK,
                     "a page with nothing in it is still listed");
-    open_test_page(MENU_NODE_MANAGE_CONTENT, 0U);
+    open_test_page(MENU_NODE_MANAGE_GAMES, 0U);
     ok &= check(menu_row_count == 3U &&
-                    selected_node() == MENU_NODE_MANAGE_CONTENT_RECENT,
+                    selected_node() == MENU_NODE_MANAGE_GAMES_RECENT,
                 "Saves without Import saves is still listed");
     own_drastic = -ENOENT;
     ok &= check(hidden_by(0) == ROW(MANAGE_CONTENT_DS3D) &&
@@ -5319,7 +5319,7 @@ static int run_card_menu_tests(void) {
                     "        high     0\n";
         int storage = storage_dir_fd;
         setup_test_framebuffer(1U, fake_framebuffer);
-        open_test_page(MENU_NODE_MANAGE_SYSTEM_INFORMATION, 0U);
+        open_test_page(MENU_NODE_MANAGE_SYSTEM_ABOUT, 0U);
         draw_screen();
         info_text[MENU_INFO_RESERVE][0] = 0;
         storage_dir_fd = FAKE_FD;
@@ -5337,7 +5337,7 @@ static int run_card_menu_tests(void) {
         fake_create_calls = 0U;
         ok &= check(select_current() == ACTION_NONE && !fake_rename_calls &&
                         pending_launch.kind == PENDING_LAUNCH_NONE &&
-                        menu_page == MENU_NODE_MANAGE_SYSTEM_INFORMATION,
+                        menu_page == MENU_NODE_MANAGE_SYSTEM_ABOUT,
                     "pressing the memory row did something");
     }
 
@@ -5356,7 +5356,7 @@ static int run_card_menu_tests(void) {
         _Alignas(8) char bytes[sizeof(struct inotify_event) + 16U] = {0};
         struct inotify_event *event = (struct inotify_event *)bytes;
         setup_test_framebuffer(1U, fake_framebuffer);
-        open_test_page(MENU_NODE_MANAGE_STORAGE, 0U);
+        open_test_page(MENU_NODE_MANAGE_SYSTEM_STORAGE, 0U);
         draw_screen();
         storage_dir_fd = FAKE_FD;
         for (u32 i = 0U; i < sizeof(said) / sizeof(said[0]); i++) {
@@ -5564,7 +5564,7 @@ static int run_unlock_code_tests(void) {
     int ok = 1;
 
     menu_lock = 0U;
-    open_test_page(MENU_NODE_MANAGE_SYSTEM, MENU_NODE_MANAGE_SYSTEM_CODE);
+    open_test_page(MENU_NODE_MANAGE_SYSTEM, MENU_NODE_MANAGE_SYSTEM_MENULOCK_CODE);
     reset_fake_file(-ENOENT, 0, 0);
     (void)select_current();
     ok &= check(code_state == CODE_NEW, "A on an unset code did not ask for one");
@@ -5657,7 +5657,7 @@ static int run_menu_lock_tests(void) {
     /* Recent can name what is locked. A does nothing, and Y is gone. */
     view = VIEW_RECENT;
     selection = 0U;
-    recent_items[0] = ITEM_NODE | MENU_NODE_MANAGE_HARDWARE_TESTER;
+    recent_items[0] = ITEM_NODE | MENU_NODE_MANAGE_CONTROLS_TESTER;
     recent_count = 1U;
     ok &= check(select_current() == ACTION_NONE && !selected_action() &&
                     !selected_can_be_favorite(),
@@ -5727,13 +5727,13 @@ static int run_menu_tree_tests(void) {
         "PLAY", "LISTEN", "READ", "WATCH", "CREATE", "TOOLS", "RECENT", "MANAGE", "QUIT"};
     static const struct { u32 page, node; int action; const char *published; } app[] = {
         {MENU_NODE_PLAY_PORTS, MENU_NODE_PLAY_PORTS_PORTMASTER, ACTION_PORTMASTER, "12\n"},
-        {MENU_NODE_MANAGE_HARDWARE, MENU_NODE_MANAGE_HARDWARE_TESTER, ACTION_INPUT_TESTER, "15\n"},
-        {MENU_NODE_MANAGE_SOFTWARE, MENU_NODE_MANAGE_SOFTWARE_UPDATES, ACTION_UPDATE, "17\n"},
+        {MENU_NODE_MANAGE_CONTROLS, MENU_NODE_MANAGE_CONTROLS_TESTER, ACTION_INPUT_TESTER, "15\n"},
+        {MENU_NODE_MANAGE_APPLICATIONS, MENU_NODE_MANAGE_SYSTEM_UPDATES, ACTION_UPDATE, "17\n"},
         {MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_BLUETOOTH, ACTION_BLUETOOTH, "18\n"},
-        {MENU_NODE_MANAGE_CONTENT_SAVES, MENU_NODE_MANAGE_CONTENT_SAVES_IMPORT, ACTION_IMPORT_SAVES, "19\n"},
-        {MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS, MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS_REPORT, ACTION_PROBLEM_REPORT, "20\n"},
+        {MENU_NODE_MANAGE_GAMES_SAVES, MENU_NODE_MANAGE_GAMES_SAVES_IMPORT, ACTION_IMPORT_SAVES, "19\n"},
+        {MENU_NODE_MANAGE_SYSTEM_REPORT, MENU_NODE_MANAGE_SYSTEM_REPORT, ACTION_PROBLEM_REPORT, "20\n"},
         {MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI, ACTION_WIFI, "21\n"},
-        {MENU_NODE_MANAGE_SYSTEM_INFORMATION, MENU_NODE_MANAGE_SYSTEM_INFORMATION_LICENSES, ACTION_LICENSES, "24\n"},
+        {MENU_NODE_MANAGE_SYSTEM_ABOUT, MENU_NODE_MANAGE_SYSTEM_ABOUT_LICENSES, ACTION_LICENSES, "24\n"},
         {MENU_NODE_PLAY, MENU_NODE_PLAY_TOGETHER, ACTION_TOGETHER, "25\n"},
         {MENU_NODE_QUIT, MENU_NODE_QUIT_SLEEP, ACTION_SLEEP, "22\n"},
         {MENU_NODE_QUIT, MENU_NODE_QUIT_RESTART, ACTION_REBOOT, "14\n"},
@@ -6899,8 +6899,8 @@ static int run_profile_tests(void) {
 
     /* The app path performs a real atomic resume write. It too must happen
      * only after the confirmation footer has visibly cleared. */
-    setup_navigation_test(&batch, TEST_PAGE(MENU_NODE_MANAGE_HARDWARE));
-    open_test_page(MENU_NODE_MANAGE_HARDWARE, MENU_NODE_MANAGE_HARDWARE_TESTER);
+    setup_navigation_test(&batch, TEST_PAGE(MENU_NODE_MANAGE_CONTROLS));
+    open_test_page(MENU_NODE_MANAGE_CONTROLS, MENU_NODE_MANAGE_CONTROLS_TESTER);
     storage_ready = 1;
     pending_launch.kind = PENDING_LAUNCH_GAME;
     pending_launch.index = catalog_system_first(0U);

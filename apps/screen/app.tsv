@@ -7,5 +7,5 @@ about	Night light, and colours that suit your eyes
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/screen
-row	manage.hardware.display	SCREEN COLOURS
+row	manage.screen	SCREEN COLOURS
 on	waiting	on	bin/screen-apply

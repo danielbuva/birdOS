@@ -7,7 +7,7 @@ about	Finds the box art for all your games
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/scraper
-row	manage.content	SCRAPER
+row	manage.games	SCRAPER
 needs	wifi
 needs	player
 on	fetch	-	bin/auto
