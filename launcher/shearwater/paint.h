@@ -466,7 +466,7 @@ static u64 pt_hints(int y, int draw) {
 
 static void pt_choose(int top_y) {
     const char *note = choices_note();
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = top_y + 12 + (int)row * 136, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 tone = lit ? PT_ON_ACCENT : PT_INK;

@@ -628,7 +628,7 @@ static void tc_search(void) {
 static void tc_choices(void) {
     const char *note = choices_note();
     (void)tc_text(10, 5, item_name(choices.item), TC_FG(TC_LIGHT), 34);
-    for (u32 index = 0U; index < CHOICES_ROWS; index++) {
+    for (u32 index = 0U; index < current_count(); index++) {
         int top = 10 + (int)index * 8, lit = index == selection;
         int fixed = !index && !choices.emulators;
         u32 style = TC_FG(lit ? TC_BLACK : fixed ? TC_DIM : TC_IVORY) | TC_BG(lit ? TC_AMBER : TC_BLACK);
