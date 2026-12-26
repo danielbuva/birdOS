@@ -66,6 +66,10 @@ renames as above. Names that differ only in capitals (`snes`) need neither.
 - Deleting a system's folder (`MD`) by file sharing, SFTP or the terminal takes nothing out of `megadrive`: file
   sharing works beside the mount, where the folder is empty and refuses removal while shown, and a shell meets the
   read-only mount. A game is deleted in the folder it lies in.
+- Because the mount is read-only, **a game that saves onto its own disk image can't do so from a shown folder**
+  (Amiga, Atari, Amstrad CPC, C64, MSX, X68000 names such as `amiga1200`, `msx2` or `x68k`). Save states work.
+  To save that way, put the games in birdOS's own folder (`AMIGA`, `MSX`, ...); `amiga`, `c64`, `msx` and
+  `x68000` differ from those in capitals only and stay writable. `report.txt` says it for each such folder.
 - Saves and states go by the system's name (`MD/Sonic.md`), as after a rename or a conversion, so they stay when
   the card's layout changes. They are not in the synced folder.
 - With both `ROMS/MD` and `ROMS/megadrive`, both are listed. A file whose path under them is the same is listed

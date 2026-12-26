@@ -51,6 +51,7 @@ $b --install -s /usr/bin
 export PATH=/usr/bin
 mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t tmpfs run /run; mount -t tmpfs tmp /tmp
 mkdir -p /run/bird /var/run
+mount -t cgroup2 cgroup /sys/fs/cgroup
 for m in /modules/*; do insmod $m || echo "GUEST insmod $m"; done
 # The slots are found at the same time. The first has to be number 0.
 i=0; until [ -b /dev/mmcblk0 ]; do
@@ -153,6 +154,27 @@ until_ "the look at the slot" 'grep -q "bird-second-card exit" /run/bird/log/ini
 [ ! -e /run/bird/log/bird-second-card ] || [ ! -s /run/bird/log/bird-second-card ] || fail "work without a card"
 echo "ok nothing more than a look without a card: $(grep "bird-second-card exit" /run/bird/log/init)"
 
+# A SNES game from snesna, started by the real launcher. The stand-in for
+# RetroArch saves where it is told to, as the real one does.
+mkdir -p /storage/.config/retroarch /storage/.config/system/configs /storage/.config/profile.d /var/log /var/run/0-runtime-dir /usr/lib/libretro /usr/lib/bird/core-id
+: >$D/Bird/state/saves-p2
+echo x >/usr/lib/libretro/snes9x_libretro.so; echo x >/usr/lib/libretro/snes9x_libretro.info
+printf '%064d_%064d\n' 0 0 >/usr/lib/bird/core-id/snes9x
+echo system.language=en >/storage/.config/system/configs/system.cfg
+printf 'video_fullscreen_x = "0"\nvideo_fullscreen_y = "0"\nnetwork_cmd_enable = "true"\nnetwork_cmd_port = "55355"\nconfig_save_on_exit = "false"\n' >/storage/.config/retroarch/retroarch.cfg
+printf 'contract_revision=bird-application-v1\npublished_uptime=0.42\n' >/run/bird/application-contract-ready
+printf '#!/usr/bin/sh\nfor a; do case $a in */Saves/*) echo forty >"$a/Chrono.srm" && echo "$4" >/tmp/played ;; esac; done\n' >/usr/bin/retroarch
+chmod 755 /usr/bin/retroarch
+printf '1\n-\nChrono\n/storage/roms/SNES/.as/snesna/Chrono.sfc\n' >/tmp/request
+bird-scope run /tmp/request || { s=$?; tail $D/Bird/log/* /var/log/exec.log; fail "the SNES game did not start: $s"; }
+grep -q "/SNES/.as/snesna/Chrono.sfc" /tmp/played || fail "$(cat /tmp/played)"
+saved=$(find $D/Saves -name Chrono.srm)
+[ "$saved" = "$D/Saves/snes9x_p2/SNES/Chrono.sfc/Chrono.srm" ] || fail "the save is at: $saved"
+[ "$(ls $D/ROMS/snesna)" = Chrono.sfc ] || fail "something was written beside the game"
+echo "ok saved in a game of snesna: $saved"
+# The later starts find no application settled, as before this one.
+rm /run/bird/application-contract-ready /storage/.config/retroarch/retroarch.cfg
+
 ask insert a
 until_ "games of card a" 'has "SNES/.sd2/sfc/Zelda.sfc"'
 quiet
@@ -236,7 +258,7 @@ cp /request /tmp/request; bird-scope run /tmp/request >/dev/null 2>&1
 echo "ok a game chosen first"
 awk '/bird-second-card (start|exit)/' /run/bird/log/init
 kill %1; sleep 1
-umount -l /storage/roms/*/.sd2 /run/bird/second/card* $A
+umount -l /storage/roms/*/.sd2 /run/bird/second/card* /storage/roms/*/.as/*
 umount /storage/roms; umount /storage/media; umount $D || fail "first card stays busy"
 echo "PASS"
 """
@@ -354,6 +376,8 @@ def build(work, system):
     (work/"table.h").write_text(head + 'static const struct service services[] = {\n'
         '    { .name = "bird-coldplug", .kind = ONESHOT, .argv = ARGV("/usr/bin/sh", "-c", "until [ -e /run/started ]; do usleep 50000; done") },\n'
         '    { .name = "bird-last-game", .kind = ONESHOT, .after = "bird-coldplug", .argv = ARGV("/usr/bin/true") },\n'
+        '    { .name = "pipewire", .kind = SIMPLE, .argv = ARGV("/usr/bin/sleep", "1000") },\n'
+        '    { .name = "bird-mounts", .kind = ONESHOT, .argv = ARGV("/usr/bin/true") },\n'
         '    { .name = "bird-dev-watch", .kind = SIMPLE, .argv = ARGV("/usr/bin/bird-dev", "watch") },\n' + entry + "};\n")
     run(*cc, f'-DBIRD_INIT_TABLE="{work}/table.h"', "-o", root/"usr/bin/bird-init", ROOT/"tools/system/bird-init.c")
     (work/"remove.c").write_text('#define _GNU_SOURCE\n#include "bird-files.h"\n'
@@ -390,7 +414,7 @@ def build(work, system):
     tree(root/"trees/one", {"ROMS/SNES/Same.sfc": "same", "ROMS/GB/x.gb": "x", "ROMS/PS/y.cue": "y", "ROMS/GBA/z.gba": "z",
                             "MEDIA/LISTEN/a.mp3": "a", "Bird/state/save-profile": "bird-saves-v1\n", "Bird/log/x": "",
                             "Saves/x": "", "States/x": "", "Bird/library/keep-layout": "", "ROMS/MD/Own.md": "own",
-                            "ROMS/megadrive/Sonic.md": "sonic", "ROMS/megadrive/Shelf/Two.md": "two"})
+                            "ROMS/snesna/Chrono.sfc": "chrono", "ROMS/megadrive/Sonic.md": "sonic", "ROMS/megadrive/Shelf/Two.md": "two"})
     with open(root/"trees/one/storage.img", "wb") as file:
         file.truncate(8 * MIB)
     run("mkfs.ext4", "-q", root/"trees/one/storage.img")

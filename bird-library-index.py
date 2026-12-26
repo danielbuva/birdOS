@@ -735,6 +735,8 @@ def scummvm_hooks(paths: Paths, scanner: Scanner) -> int:
 # there, so that every launch rule and save name sees an ordinary system
 # folder (docs/LIBRARY_INDEX.md). Case differences need none of this.
 AS_MARK = ".as"
+# Computers whose games save onto their own disk, which a shown folder can't take.
+DISK_SAVERS = ("AMIGA", "ATARI800", "ATARIST", "C64", "CPC", "MSX", "X68000")
 
 
 def as_folders(paths: Paths) -> list[tuple[str, str]]:
@@ -1095,10 +1097,16 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
 
 
 def write_report(paths: Paths, normalizer: Normalizer | None, summary: str,
-                 changed: bool, unlisted: list[str] = (), twice_named: list[str] = ()) -> None:
+                 changed: bool, unlisted: list[str] = (), twice_named: list[str] = (),
+                 shown: dict | None = None) -> None:
     lines = [summary]
     if twice_named:
         lines += ["", "Not listed, a file of the same name is listed:", *(f"  {line}" for line in twice_named)]
+    protected = [f"  ROMS/{name} -> ROMS/{directory}" for (directory, name), games in (shown or {}).items()
+                 if games and directory in DISK_SAVERS]
+    if protected:
+        lines += ["", "Saving onto the game's own disk does not work from these folders (save states do).",
+                  "To save that way, move the games:", *protected]
     if unlisted:
         lines += ["", "On the second card but not in the menu:", *(f"  {line}" for line in unlisted)]
     if normalizer is not None:
@@ -1278,7 +1286,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
                 ensure_ascii=False,
             ).encode("utf-8"),
         )
-    write_report(paths, normalizer, summary, changed, second.trouble + second.unlisted, twice_named)
+    write_report(paths, normalizer, summary, changed, second.trouble + second.unlisted, twice_named, as_sources)
     if args.data_root == DEVICE_DATA:
         show_as(paths, as_sources)
     second.tell()

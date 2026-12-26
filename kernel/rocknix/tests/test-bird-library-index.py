@@ -611,6 +611,17 @@ index["main"](["--no-normalize", str(card)])
         run_index(str(self.card))
         self.assertNotIn("Ristar", (self.card / "Bird/library/inventory.tsv").read_text())
 
+    def test_report_names_shown_folders_a_game_cannot_save_into(self) -> None:
+        touch(self.card / "Bird/library/keep-layout")
+        for name in ("amiga1200/Game.adf", "msxturbor/Game.dsk", "genesis/Ristar.md", "amiga/Own.adf"):
+            touch(self.card / "ROMS" / name)
+        run_index(str(self.card))
+        report = (self.card / "Bird/library/report.txt").read_text()
+        self.assertIn("ROMS/amiga1200 -> ROMS/AMIGA", report)
+        self.assertIn("ROMS/msxturbor -> ROMS/MSX", report)
+        self.assertNotIn("ROMS/genesis ->", report)
+        self.assertNotIn("ROMS/amiga ->", report)
+
     def test_a_favorite_in_another_folder_name_follows_its_rename(self) -> None:
         touch(self.card / "Bird/library/keep-layout")
         (self.card / "ROMS/megadrive").mkdir(parents=True)
