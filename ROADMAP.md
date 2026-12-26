@@ -67,8 +67,8 @@ are on the handhelds, but most have not been opened there.
 - **Add or delete big emulators** on the console.
 - **32-bit ports as an option**, so a card without them is smaller.
 - **Your own DraStic** for Nintendo DS: birdOS will not include it.
-- **Ten more systems:** PC-88, PC-98, Sharp X1, SAM Coupé, VIC-20, Plus/4,
-  C128, PET, Java phone games and 3DO.
+- **More systems:** PC-88, PC-98, Sharp X1, VIC-20, Plus/4, C128, PET, Java
+  phone games, 3DO, Wolfenstein 3D, Out Run and ONScripter novels.
 - **arqGBA** as a second choice for Game Boy Advance.
 - **Vulkan** for recompiled ports, as an experimental add-on.
 - **Live TV** over Wi-Fi from your own channel lists.

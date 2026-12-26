@@ -125,7 +125,9 @@ cores_prepare_source() {
             recipe_patch "$recipe/puae-load.patch" -p1 --fuzz=0 ;;
         vice_x64|vice_xvic|vice_xplus4|vice_x128|vice_xpet)
             sed -i 's/\r$//' libretro/libretro-core.c
-            recipe_patch "$recipe/vice-load.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/vice-load.patch" -p1 --fuzz=0
+            # The C128's first picture claimed a width its canvas did not have.
+            if [ "$core" = vice_x128 ]; then recipe_patch "$recipe/vice-crop.patch" -p1 --fuzz=0; fi ;;
         # The PC-98's ADPCM-B sources are missing from upstream's list: the core would not load.
         np2kai)
             sed -i 's/\r$//' sdl/Makefile.common

@@ -1405,7 +1405,8 @@
     ],
     "license": "GPL-2.0 VICE plus separate reSID GPL-3.0, reSIDfp GPL-2.0, GTK novte LGPL notices; separately copyrighted Commodore system ROMs and C64DTV multi-owner ROMs; exact grant for ROMs not established; same archive as the x64 core, this build takes another machine's ROMs from it",
     "patches": [
-      "tools/system/vice-load.patch"
+      "tools/system/vice-load.patch",
+      "tools/system/vice-crop.patch"
     ],
     "restriction": "redistribution-unconfirmed",
     "sha256": "bb2d86206c7890fe036be79ecbf75cb83051e01ecf6b5b140f4950c0e6304356"
