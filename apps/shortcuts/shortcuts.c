@@ -8,6 +8,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "../kit/bird-kit.h"
+#include "../kit/bird-read.h"
 
 #define WAIT_MS 5000
 
@@ -66,8 +67,10 @@ static void load(void)
 {
     char line[32], what[16], pad[8], more;
     int set[ACTIONS] = {0};
-    FILE *file = fopen(path, "re");
     usual();
+    FILE *file = bird_read(path);
+    if (!file && errno != ENOENT)
+        exit(1);                /* Keep an unreadable choice intact. */
     if (!file)
         return;
     while (fgets(line, sizeof(line), file)) {
@@ -85,9 +88,11 @@ static void load(void)
                 goto out;
         set[a] = button[b].code;
     }
-    if (!ferror(file) && set[0])
+    if (set[0])
         memcpy(chosen, set, sizeof(set));
 out:
+    if (ferror(file))
+        exit(1);
     fclose(file);
 }
 
@@ -102,7 +107,7 @@ static bool save(void)
     } else {
         char temp[sizeof(path) + 4];
         snprintf(temp, sizeof(temp), "%s.tmp", path);
-        int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NONBLOCK, 0644);
         if (fd < 0)
             return false;
         for (int i = 0; i < ACTIONS; i++)
