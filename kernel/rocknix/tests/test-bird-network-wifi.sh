@@ -299,6 +299,32 @@ for name in Hi 'Hi ;\'; do
 	done
 done
 
+# The channels IWD learned stay over a restart: saved networks only, and no
+# password. IWD gets an empty file for each, so that it keeps them.
+C=$TMP/channels
+mkdir -p "$C/iwd" "$C/conn"
+: >"$C/wifi-on"
+printf '%s\n' '[wifi]' 'ssid=72;105;' >"$C/conn/bird-wifi-1.nmconnection"
+printf '%s\n' '[aaaa]' "name=$C/iwd/Hi.psk" 'list=2412 5180' '' \
+	'[bbbb]' "name=$C/iwd/Other.psk" 'list=2437' >"$C/iwd/.known_network.freq"
+printf 'Passphrase=secret\n' >"$C/iwd/Hi.psk"
+run channels ready 0 wifi-start
+run channels ready 0 stop
+[ "$(cat "$C/bird-wifi-channels")" = "$(printf '%s\n' '[aaaa]' "name=$C/iwd/Hi.psk" 'list=2412 5180')" ] ||
+	fail 'the card keeps the channels of saved networks only'
+rm -rf "$C/iwd"
+run channels ready 0 wifi-start
+[ -f "$C/iwd/Hi.psk" ] && [ ! -s "$C/iwd/Hi.psk" ] || fail 'IWD gets an empty file for a saved network'
+grep -Fxq 'list=2412 5180' "$C/iwd/.known_network.freq" || fail 'IWD gets the channels back'
+# Forgetting takes the name off the card too.
+run channels ready 0 wifi-forget "$(hex Hi)"
+[ ! -e "$C/bird-wifi-channels" ] && [ ! -e "$C/iwd/Hi.psk" ] || fail 'a forgotten network is gone'
+# A file cut short or ruined never stops Wi-Fi from starting.
+rm -rf "$C/iwd"
+printf '[aaaa]\nname=/etc/x\0\377garbage' >"$C/bird-wifi-channels"
+run channels ready 0 wifi-start
+[ -z "$(ls "$C/iwd")" ] || fail 'a ruined file makes no network'
+
 # Without a wifi-start before it, a join moves only its own network's copy.
 mkdir -p "$TMP/aside-one/iwd"
 printf 'old\n' >"$TMP/aside-one/iwd/Hi.psk"
@@ -559,11 +585,5 @@ mkdir -p "$TMP/connect-gone/conn"
 cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/connect-gone/conn/"
 run connect-gone gone 70 wifi-connect "$(hex Hi)" </dev/null
 [ -f "$TMP/connect-gone/conn/bird-wifi-1.nmconnection" ] || fail 'out of range keeps the network'
-
-# What IWD keeps stays over a restart: PID 1 and the helper name one folder on
-# the card, not in /var, which is in RAM.
-grep -Fq 'ENV("STATE_DIRECTORY=/storage/.cache/iwd")' "$ROOT/tools/system/bird-init.h" ||
-	fail 'iwd keeps its networks on the card'
-grep -Fq 'IWD_STATE_DIR:-/storage/.cache/iwd}' "$SCRIPT" || fail 'the helper looks where iwd writes'
 
 printf '%s\n' 'bird-network wifi: ok'

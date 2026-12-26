@@ -34,10 +34,13 @@ UUID_PATH=${BIRD_UUID_PATH:-/proc/sys/kernel/random/uuid}
 SYNC_PROGRAM=${BIRD_SYNC_PROGRAM:-/usr/bin/sync}
 # NetworkManager's note of when each saved network last connected.
 NM_TIMESTAMPS=${BIRD_NM_TIMESTAMPS:-/var/lib/NetworkManager/timestamps}
-# IWD's own copies of passwords that worked, and the channels it found them on.
-# bird-init.h gives iwd the same folder.
-IWD_STATE_DIR=${BIRD_IWD_STATE_DIR:-/storage/.cache/iwd}
+# IWD's own copies of passwords that worked, in RAM until the next restart.
+IWD_STATE_DIR=${BIRD_IWD_STATE_DIR:-/var/lib/iwd}
 IWD_ASIDE_DIR=${BIRD_IWD_ASIDE_DIR:-/run/bird/wifi-aside}
+# The channels IWD found the saved networks on, kept over a restart. It is in
+# NetworkManager's folder, so whatever treats that folder treats it too. It
+# holds network names and channels, and no password.
+IWD_CHANNELS=${BIRD_IWD_CHANNELS:-${NM_CONNECTIONS_DIR%/*}/bird-wifi-channels}
 # The switch. There: Wi-Fi stays on, and comes back at the next start.
 WANTED=${BIRD_WIFI_WANTED:-/storage/bird-data/Bird/state/wifi-on}
 
@@ -388,7 +391,7 @@ wifi_settle_kept() {
 		state=$(bounded_command 0.5s "$NMCLI_PROGRAM" -g GENERAL.STATE \
 			device show "$WIFI_DEV" 2>/dev/null) || state=
 		case "${state%% *}" in
-			100) return 0 ;;
+			100) iwd_channels_save; return 0 ;;
 			4?|5?|6?|7?|8?|9?) ;;
 			*) [ "$round" -lt 60 ] || break ;;
 		esac
@@ -653,6 +656,64 @@ wifi_saved() {
 	done
 }
 
+# IWD's file names for the saved networks, one per line, into IWD_SAVED.
+saved_iwd_names() {
+	local kind signal hex
+	IWD_SAVED=$'\n'
+	while IFS=$'\t' read -r kind signal signal hex; do
+		iwd_copy_name "$hex"
+		IWD_SAVED+=$IWD_COPY$'\n'
+	done < <(wifi_saved 3>&1)
+}
+
+# Is this the path of IWD's file for a saved network?
+saved_iwd_file() {
+	local name=${1#"$IWD_STATE_DIR"/}
+	[[ $1 == "$IWD_STATE_DIR"/*.@(psk|open) && $name != */* ]] &&
+		[[ $IWD_SAVED == *$'\n'"${name%.*}"$'\n'* ]]
+}
+
+# IWD writes its list of channels at every scan, so the list stays in RAM and
+# is copied to the card after a connection, only when it changed, and only for
+# the saved networks. Never logged: it names networks.
+iwd_channels_save() {
+	local live=$IWD_STATE_DIR/.known_network.freq line group= name= kept=
+	[ -f "$live" ] || return 0
+	saved_iwd_names
+	while IFS= read -r line; do
+		case $line in
+			'['*']') group=$line name= ;;
+			name=*) name=${line#name=} ;;
+			list=*)
+				[ -z "$group" ] || ! saved_iwd_file "$name" ||
+					kept+=$group$'\n'name=$name$'\n'$line$'\n'
+				;;
+		esac
+	done <"$live"
+	[ -n "$kept" ] || return 0
+	[ "$kept" != "$(cat "$IWD_CHANNELS" 2>/dev/null)"$'\n' ] || return 0
+	(umask 077; printf '%s' "$kept" >"$IWD_CHANNELS.new") &&
+		mv -f "$IWD_CHANNELS.new" "$IWD_CHANNELS" &&
+		bounded_command 4s "$SYNC_PROGRAM" "$IWD_CHANNELS" "${IWD_CHANNELS%/*}" ||
+		printf '%s\n' 'Bird network step=wifi-channels-save status=1'
+}
+
+# Before IWD starts. It drops a network's channels unless it has its own file
+# for the network, so an empty one is made. With no password in it, IWD asks
+# NetworkManager, as for a network it has never seen. A file cut short by a
+# power loss only loses the shortcut.
+iwd_channels_restore() {
+	local live=$IWD_STATE_DIR/.known_network.freq line name
+	[ -f "$IWD_CHANNELS" ] && [ ! -e "$live" ] || return 0
+	(umask 077; mkdir -p "$IWD_STATE_DIR" && head -c 8192 "$IWD_CHANNELS" >"$live") ||
+		return 1
+	saved_iwd_names
+	while IFS= read -r line; do
+		case $line in name=*) name=${line#name=} ;; *) continue ;; esac
+		! saved_iwd_file "$name" || [ -e "$name" ] || (umask 077; : >"$name") || return 1
+	done <"$live"
+}
+
 # Forget one network: the profiles and IWD's copies of its password.
 wifi_forget() {
 	local hex=${1:-} ssid= byte status=0
@@ -666,6 +727,9 @@ wifi_forget() {
 	remove_profiles "$ssid" || status=1
 	iwd_copy_name "$hex"
 	rm -f "$IWD_STATE_DIR/$IWD_COPY".{psk,open} "$IWD_ASIDE_DIR/$IWD_COPY".{psk,open} || status=1
+	# Written again from what is in RAM, without the forgotten name.
+	rm -f "$IWD_CHANNELS" || status=1
+	iwd_channels_save
 	[ ! -d "$NM_CONNECTIONS_DIR" ] || bounded_command 4s "$SYNC_PROGRAM" "$NM_CONNECTIONS_DIR" || status=1
 	printf 'Bird network wifi-forget status=%s\n' "$status"
 	return "$status"
@@ -704,6 +768,13 @@ rest_radio() {
 		flock 9
 		[ ! -e "${FLAG%/*}/wifi-resting" ] || "$RFKILL_PROGRAM" block wifi
 	) 9>"${FLAG%/*}/wifi-rest.lock"
+}
+
+# Where the time goes between a press and the services (C, 2026-12-26: 5.9 s).
+mark() {
+	local up=
+	read -r up _ 2>/dev/null <"$UPTIME_PATH" || :
+	printf 'Bird network mark=%s uptime=%s\n' "$1" "$up"
 }
 
 # One at a time: whoever brings the radio up, takes it down or power cycles
@@ -840,6 +911,7 @@ wifi_connect() {
 		return 1
 	fi
 	rm -f "$RETRIED"
+	iwd_channels_save
 	wifi_want || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
 	printf 'Bird network wifi-connect result=connected\n'
 	printf '%s\n' connected >&3
@@ -971,6 +1043,7 @@ wifi_join() {
 	bounded_command 4s "$SYNC_PROGRAM" "$file" "$NM_CONNECTIONS_DIR" || status=$?
 	printf 'Bird network wifi-join result=connected sync=%s\n' "$status"
 	rm -f "$RETRIED"
+	iwd_channels_save
 	wifi_want || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
 	printf '%s\n' connected >&3
 	return 0
@@ -988,7 +1061,9 @@ case "${1:-}" in
 		fi
 		printf 'Bird network request start mode=%s uptime=' "$START_MODE"
 		cut -d ' ' -f 1 "$UPTIME_PATH"
+		mark request
 		network_turn
+		mark turn
 		# Off is off: an app, PortMaster or a job gets no radio until someone
 		# turns Wi-Fi on.
 		if [ "$START_MODE" = start ] && [ -e "$UNWANTED" ]; then
@@ -1030,8 +1105,11 @@ case "${1:-}" in
 			printf '%s\n' 'Bird network request failed stage=activation-policy'
 			exit 1
 		fi
+		mark policy
 		recover_wifi_chip || :
+		mark chip
 		network_unit_summary
+		mark units
 
 		if [ "$START_MODE" = start ] && { wifi_driver_unbound || wifi_chip_missing; }; then
 			if wifi_chip_missing || { ! retry_wifi_driver && wifi_driver_unbound; }; then
@@ -1047,12 +1125,14 @@ case "${1:-}" in
 		# with on_demand=1 (tools/system/kernel.sh). The Wi-Fi driver brings it
 		# (console.sh), but that driver may be missing or late.
 		[ -e "$IPV6_PATH" ] || bounded_command "$COMMAND_BOUND" "$MODPROBE_PROGRAM" -q ipv6 || :
+		mark ipv6
 		RFKILL_SERVICE_STATUS=0
 		bounded_command "$COMMAND_BOUND" "$SYSTEMCTL_PROGRAM" start \
 			${SYSTEMD_START_OPTION:+"$SYSTEMD_START_OPTION"} \
 			systemd-rfkill.service || RFKILL_SERVICE_STATUS=$?
 		printf 'Bird network step=systemctl-start-systemd-rfkill status=%s\n' \
 			"$RFKILL_SERVICE_STATUS"
+		mark rfkill
 		SYSTEM_SERVICES_STATUS=0
 		bounded_command "$COMMAND_BOUND" "$SYSTEMCTL_PROGRAM" start \
 			${SYSTEMD_START_OPTION:+"$SYSTEMD_START_OPTION"} dbus.service \
@@ -1060,17 +1140,22 @@ case "${1:-}" in
 			SYSTEM_SERVICES_STATUS=$?
 		printf 'Bird network step=systemctl-start-system-services status=%s\n' \
 			"$SYSTEM_SERVICES_STATUS"
+		mark system-services
 		RFKILL_UNBLOCK_STATUS=0
 		bounded_command "$COMMAND_BOUND" "$RFKILL_PROGRAM" unblock wifi || \
 			RFKILL_UNBLOCK_STATUS=$?
 		printf 'Bird network step=rfkill-unblock status=%s\n' \
 			"$RFKILL_UNBLOCK_STATUS"
+		iwd_channels_restore ||
+			printf '%s\n' 'Bird network step=wifi-channels-restore status=1'
+		mark iwd-start
 		IWD_SERVICE_STATUS=0
 		bounded_command "$COMMAND_BOUND" "$SYSTEMCTL_PROGRAM" start \
 			${SYSTEMD_START_OPTION:+"$SYSTEMD_START_OPTION"} iwd.service || \
 			IWD_SERVICE_STATUS=$?
 		printf 'Bird network step=systemctl-start-iwd status=%s\n' \
 			"$IWD_SERVICE_STATUS"
+		mark iwd-started
 		forget_failed_logins
 		NM_SERVICE_STATUS=0
 		bounded_command "$COMMAND_BOUND" "$SYSTEMCTL_PROGRAM" start \
@@ -1289,6 +1374,7 @@ case "${1:-}" in
 		# One deadline for all of it, well inside the 12 s run-content.sh allows.
 		STOP_BEGAN=$SECONDS
 		network_turn 3
+		iwd_channels_save
 		if [ "${2:-}" != job ]; then
 			rm -f "$HELD"
 		elif [ -e "$HELD" ]; then
@@ -1425,6 +1511,8 @@ case "${1:-}" in
 	wifi-start)
 		printf 'Bird network wifi-start start uptime='
 		cut -d ' ' -f 1 "$UPTIME_PATH"
+		# From the Wi-Fi page: what it did before this.
+		[ -z "${3:-}" ] || printf 'Bird network page %s\n' "$3"
 		wifi_start "${2:-}"
 		exit $?
 		;;
