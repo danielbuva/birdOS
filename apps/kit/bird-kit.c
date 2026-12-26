@@ -7,6 +7,7 @@
 #define _GNU_SOURCE
 #endif
 #define BIRD_LOOK_READER
+#include "bird-held.h"
 #include "bird-kit.h"
 #include "qrcodegen.h"
 #include "../../launcher/bird-device-contract.h"
@@ -287,12 +288,29 @@ static int hint_letters(int x, int y, uint32_t color, const char *text, int byte
 #define HINT_LETTERS hint_letters
 #include "../../launcher/bird-hint.h"
 
+/* The person's button layout (bird-layout.h), read as the app opens. */
+static void read_layout(void)
+{
+    const char *path[2] = { getenv("KIT_LAYOUT"), getenv("KIT_LAYOUT_STYLE") };
+    char text[2][16];
+    ssize_t count[2];
+    for (int i = 0; i < 2; i++) {
+        const char *file = path[i] ? path[i] : i ? LAYOUT_STYLE_SETTING : LAYOUT_SETTING;
+        int fd = open(file, O_RDONLY | O_CLOEXEC);
+        count[i] = fd < 0 ? 0 : read(fd, text[i], sizeof(text[i]));
+        if (fd >= 0)
+            close(fd);
+    }
+    hint_layout = layout_named(text[0], count[0], text[1], count[1]);
+}
+
 void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text)
 {
     text = words_of(text);
     hint_draw(x, y, color, behind, kit_look.buttons ? kit_look.button : hint_mix(color, behind, 5),
               kit_look.buttons ? kit_look.button_text : color, text);
-    kit_changed(x - 7, y - 5, letters(text) * 12 + 14, HINT_BUTTON);
+    /* "PS" is a letter wider than the M it stands for. */
+    kit_changed(x - 7, y - 5, letters(text) * 12 + 26, HINT_BUTTON);
 }
 
 int kit_button(int x, int y, uint32_t color, uint32_t behind, const char *name)
@@ -487,6 +505,7 @@ void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
 {
     words_start();
     bird_look_read(&kit_look, KIT_LOOK);
+    read_layout();
     outer_wait = wait;
     outer_data = data;
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
@@ -623,6 +642,7 @@ bool kit_open_on(int fd, int flags)
     }
     panel = map;
     bird_look_read(&kit_look, KIT_LOOK);
+    read_layout();
     for (int i = 0; i < 4; i++) {
         static const int axis[4] = { ABS_X, ABS_Y, ABS_RX, ABS_RY };
         struct input_absinfo info = { .minimum = -32768, .maximum = 32767 };
@@ -744,7 +764,7 @@ static void set_button(int button, bool down)
 
 int kit_button_of(int code)
 {
-    switch (code) {
+    switch (layout_code(hint_layout, code)) {
     case BTN_DPAD_UP: return KIT_UP;
     case BTN_DPAD_DOWN: return KIT_DOWN;
     case BTN_DPAD_LEFT: return KIT_LEFT;
@@ -829,23 +849,12 @@ static void keyboard_event(const struct input_event *e)
         repeat_code = 0;
 }
 
-static bool nothing_held(void)
-{
-    unsigned char keys[KEY_CNT / 8] = {0};
-    if (ioctl(pad, EVIOCGKEY(sizeof(keys)), keys) < 0)
-        return false;
-    for (size_t i = 0; i < sizeof(keys); i++)
-        if (keys[i])
-            return false;
-    return true;
-}
-
 /* Who saw a button go down has to see it come up, so only between two presses. */
 static void try_grab(void)
 {
-    if (!nothing_held() || ioctl(pad, EVIOCGRAB, 1))
+    if (!nothing_held(pad) || ioctl(pad, EVIOCGRAB, 1))
         return;
-    if (nothing_held()) {
+    if (nothing_held(pad)) {
         grab_wanted = false;
         grabbed = true;
     } else

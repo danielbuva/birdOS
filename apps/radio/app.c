@@ -25,7 +25,7 @@
 #define FRESH_SECONDS 86400
 
 enum { W_PLAYER, W_TIMER, W_FETCH, W_WIFI, W_CLICK, WATCHED };
-enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI };
+enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI, NET_OFF };
 
 static struct radio_player player;
 static struct pollfd watched[WATCHED];
@@ -79,7 +79,7 @@ static void status(void)
                  net == NET_JOINING ? "Joining Wi-Fi..." :
                  net == NET_NONE_SAVED ? "Set up Wi-Fi in Manage > Network > Wi-Fi" :
                  net == NET_FAILED ? "Couldn't join Wi-Fi" :
-                 net == NET_NO_WIFI ? "This system has no Wi-Fi" : "");
+                 net == NET_NO_WIFI ? "This system has no Wi-Fi" : net == NET_OFF ? "Wi-Fi is off" : "");
     else if (player.state == RADIO_PLAYING)
         snprintf(line, sizeof(line), "%s%s%s", what, *player.title ? " - " : "", player.title);
     else
@@ -257,7 +257,7 @@ static void wifi_ready(void)
     watched[W_WIFI].fd = -1;
     close(wifi.out);
     wifi.out = -1;
-    network_is(code == 69 ? NET_NO_WIFI : code == 75 ? NET_FAILED : code == 78 ? NET_NONE_SAVED : NET_UP);
+    network_is(code == 69 ? NET_NO_WIFI : code == 77 ? NET_OFF : code == 75 ? NET_FAILED : code == 78 ? NET_NONE_SAVED : NET_UP);
 }
 
 /* ---- The kit's one wait serves all of these ---- */
@@ -432,6 +432,8 @@ static const char *empty_text(void)
         return "Set up Wi-Fi in Manage > Network > Wi-Fi";
     if (net == NET_NO_WIFI)
         return "This system has no Wi-Fi";
+    if (net == NET_OFF)
+        return "Wi-Fi is off";
     return fetch.failed ? "Couldn't load. Press A to try again" : "Loading...";
 }
 

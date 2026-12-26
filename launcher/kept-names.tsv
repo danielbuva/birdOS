@@ -132,6 +132,9 @@ row	manage-hardware-battery-limit
 row	manage-hardware-battery-passthrough
 row	manage-hardware-battery-plugin
 row	manage-hardware-battery-power
+row	manage-hardware-controls
+row	manage-hardware-controls-pad
+row	manage-hardware-controls-style
 row	manage-hardware-display
 row	manage-hardware-display-dimming
 row	manage-hardware-sleep
@@ -171,6 +174,14 @@ setting	auto-sleep 0
 setting	auto-sleep 10
 setting	auto-sleep 30
 setting	auto-sleep 5
+setting	button-layout dreamcast
+setting	button-layout gamecube
+setting	button-layout neogeo
+setting	button-layout playstation
+setting	button-layout xbox
+setting	button-style colour
+setting	button-style no-letters
+setting	button-style purple
 setting	ds-3d sharper
 setting	game-clips on
 setting	game-language off

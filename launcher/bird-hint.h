@@ -2,6 +2,9 @@
  * on a round button. For the app kit, the Wi-Fi and the Bluetooth screen. The
  * letters are twice the face's size, 12 pixels a letter and 14 high.
  *
+ * A, B, X and Y name a job (yes, back, top, left), and the button layout says how
+ * that button looks (bird-layout.h): the includer sets hint_layout.
+ *
  * M is the Menu button. DPAD is drawn as a small cross, not written. A plus between
  * spaces joins buttons pressed together: "M + DPAD PAN".
  *
@@ -10,6 +13,10 @@
  *   HINT_LETTERS(x, y, color, text, bytes)   the x after them */
 #ifndef BIRD_HINT_H
 #define BIRD_HINT_H
+
+#include "bird-layout.h"
+
+static unsigned hint_layout;
 
 #define HINT_BUTTON 24      /* pixels high, 5 above and below the letters */
 
@@ -56,6 +63,64 @@ static void hint_dpad(int x, int y, unsigned button, unsigned behind, unsigned i
                 HINT_PIXEL(x + 4 + column, y - 1 + row, ink);
 }
 
+/* The shape of a mark, in the 16 by 16 pixels from x and y. */
+static void hint_shape(int x, int y, int shape, unsigned ink) {
+    for (int row = 0; row < 16; row++)
+        for (int column = 0; column < 16; column++) {
+            /* Twice the distance from the middle, to keep whole numbers. */
+            int dx = column * 2 - 15, dy = row * 2 - 15;
+            int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy, on;
+            if (shape == SHAPE_CROSS)
+                on = ax <= 11 && ay <= 11 && ax - ay <= 2 && ay - ax <= 2;
+            else if (shape == SHAPE_CIRCLE)
+                on = dx * dx + dy * dy <= 196 && dx * dx + dy * dy >= 81;
+            else if (shape == SHAPE_SQUARE)
+                on = ax <= 11 && ay <= 11 && (ax >= 8 || ay >= 8);
+            else    /* a triangle: its top at row 1, its base at row 13 */
+                on = row >= 1 && row <= 13 && ax <= row + 2 &&
+                     (row >= 12 || ax >= row - 2);
+            if (on) HINT_PIXEL(x + column, y + row, ink);
+        }
+}
+
+/* The round mark of the button that does a job, from x. The width is HINT_BUTTON. */
+static void hint_face(int x, int y, int job, unsigned button, unsigned behind, unsigned ink) {
+    const struct bird_layout *layout = &bird_layouts[hint_layout];
+    int at = layout_at(hint_layout, job);
+    unsigned colour = layout->colour[at];
+    char mark = layout->mark[at];
+    if (!mark) {
+        /* Colours alone: four dots as the buttons sit, this one large and filled. */
+        static const signed char dot[AT_COUNT][2] = {{8, 0}, {0, 8}, {0, -8}, {-8, 0}};
+        hint_button(x, y - 5, HINT_BUTTON, button, behind);
+        for (int i = 0; i < AT_COUNT; i++) {
+            int size = i == at ? 10 : 4;
+            int left = x + 12 + dot[i][0] - size / 2, top = y + 7 + dot[i][1] - size / 2;
+            for (int row = 0; row < size; row++)
+                for (int column = 0; column < size; column++) {
+                    int dx = column * 2 + 1 - size, dy = row * 2 + 1 - size;
+                    if (dx * dx + dy * dy <= size * size)
+                        HINT_PIXEL(left + column, top + row, i == at ? colour : ink);
+                }
+        }
+        return;
+    }
+    if (colour) {
+        /* Dark on a light colour, white on a dark one. */
+        unsigned light = (colour >> 16) * 3 + (colour >> 8 & 255) * 6 + (colour & 255);
+        ink = light > 1400 ? 0x14161c : 0xf4f7fa;
+        hint_button(x, y - 5, HINT_BUTTON, colour, behind);
+    } else {
+        hint_button(x, y - 5, HINT_BUTTON, button, behind);
+    }
+    if (mark <= SHAPE_TRIANGLE) {
+        hint_shape(x + 4, y - 1, mark, ink);
+    } else {
+        char letter[2] = {mark, 0};
+        (void)HINT_LETTERS(x + 7, y, ink, letter, 1);
+    }
+}
+
 /* Two spaces end a part. "A OPEN" or "L1 R1 NEXT": what comes first in it are
  * buttons, but not its last word. */
 static void hint_draw(int x, int y, unsigned color, unsigned behind, unsigned button,
@@ -68,10 +133,17 @@ static void hint_draw(int x, int y, unsigned color, unsigned behind, unsigned bu
             if (*text == 'D') {
                 hint_dpad(x - 7, y, button, behind, ink);
                 x += 24;
+            } else if (n == 1 && *text != 'M') {
+                int job = *text == 'A' ? DOES_A : *text == 'B' ? DOES_B : *text == 'X' ? DOES_X : DOES_Y;
+                hint_face(x - 7, y, job, button, behind, ink);
+                x += 24;
             } else {
-                int w = n * 12 - 2 + (n == 1 ? 14 : 10);
-                hint_button(x + (n * 12 - 2 - w) / 2, y - 5, w, button, behind);
-                x = HINT_LETTERS(x, y, ink, text, n) + 12;
+                /* M and MENU are written as the layout calls that button. */
+                const char *name = *text == 'M' ? bird_layouts[hint_layout].menu : text;
+                int length = *text != 'M' ? n : name[1] ? 2 : 1;
+                int w = length * 12 - 2 + (length == 1 ? 14 : 10);
+                hint_button(x + (length * 12 - 2 - w) / 2, y - 5, w, button, behind);
+                x = HINT_LETTERS(x, y, ink, name, length) + 12;
             }
             text += n + 1;
             end -= n + 1;

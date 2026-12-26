@@ -2158,6 +2158,24 @@
     "depth": 2
    },
    {
+    "id": "menu-manage-hardware-controls",
+    "name": "Button layout",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-hardware-controls-pad",
+    "name": "Type",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-hardware-controls-style",
+    "name": "Style",
+    "root": "manage",
+    "depth": 2
+   },
+   {
     "id": "menu-manage-hardware-tester",
     "name": "Input tester",
     "root": "manage",

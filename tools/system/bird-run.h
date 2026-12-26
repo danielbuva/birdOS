@@ -1053,6 +1053,7 @@ static pid_t spawn(char *const args[])
 #include "bird-app-run.h"
 #include "bird-owner.h"
 #include "bird-carry.h"
+#include "bird-dpad.h"
 
 /* Use the same client as the exit control, with its save grace, its
  * standby lock and its proof of absence. Uncertainty is never an exit. */
@@ -1729,7 +1730,9 @@ static int run_game(const char *request)
     printf("session_mode=content\nkind=%d core=%s name=%s host=%s content=%s\n",
            g.kind, g.tuple->core, g.name, g.path, g.path);
     int display = g.app ? -1 : hold_display();
+    dpad_begin(g.path);
     int result = session(&g, &s, request);
+    dpad_end(g.path);
     bird_perf_end();
     /* One that failed may have left its own picture up. */
     if (display >= 0 && result)

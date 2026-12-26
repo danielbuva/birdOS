@@ -3,7 +3,7 @@ id	patches
 number	2
 version	1.1
 name	Patches
-about	Find fan translations and hacks for your games
+about	Find fan translations and ROM hacks
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/patches

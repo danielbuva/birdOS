@@ -16,7 +16,8 @@
 //
 // OSD: one datagram "<Label> <percent>" on the abstract unix socket
 // "@bird-kiosk-osd" shows a bar and label for OSD_TIMEOUT_MS. "NEXT <title>"
-// and "STAY <title>" show that line alone (docs/GAME_SWITCH.md). "MENU" and
+// and "STAY <title>" show that line alone (docs/GAME_SWITCH.md), "SAY <text>"
+// the text alone (docs/DPAD_STICK.md). "MENU" and
 // "GUIDE" stop the game and open the in-game menu over it (docs/GAME_MENU.md).
 //
 // Structure follows wlroots' tinywl example (CC0).
@@ -1063,6 +1064,9 @@ static int osd_readable(int fd, uint32_t mask, void *data) {
 		else if (strncmp(buffer, "NEXT ", 5) == 0 || strncmp(buffer, "STAY ", 5) == 0) {
 			buffer[strcspn(buffer, "\n")] = '\0';
 			osd_show(kiosk, buffer);
+		} else if (strncmp(buffer, "SAY ", 4) == 0) {
+			buffer[strcspn(buffer, "\n")] = '\0';
+			osd_show(kiosk, buffer + 4);
 		} else if (!strcmp(buffer, "MENU\n") || !strcmp(buffer, "GUIDE\n"))
 			game_menu_open(kiosk, *buffer == 'G');
 	}

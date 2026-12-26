@@ -296,6 +296,32 @@ class Menu(unittest.TestCase):
         self.assertEqual(host.hear(), ["pick", "reset"])
         host.end()
 
+    def test_dpad_as_stick(self):
+        """The row is ours: it writes the pad's mode itself and the menu stays."""
+        host = Host(PROGRAMS[self.guide])
+        mode = host.folder / "dpad_stick"
+        mode.write_text("0\n")
+        host.environment["MENU_DPAD"] = str(mode)
+        host.open()
+        self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
+        self.box(host)
+        host.press(*["down"] * (len(ROWS) + 1))
+        for button, want in (("a", "1\n"), ("right", "0\n"), ("left", "1\n")):
+            before = host.pixels()
+            host.press(button)
+            for _ in range(100):
+                if mode.read_text() == want and host.pixels() != before:
+                    break
+                time.sleep(0.02)
+            self.assertEqual(mode.read_text(), want)
+            self.assertNotEqual(host.pixels(), before)
+        host.press("b")
+        word = host.hear()
+        while word[:1] == ["show"]:
+            word = host.hear()
+        self.assertEqual(word, [])
+        self.assertEqual(host.end(), 0)
+
     def test_no_row_twice(self):
         rows = re.findall(r'menu_row\(m, "([^"]+)"', (ROOT / "tools/system/bird-menu.h").read_text())
         self.assertIn("zoom", rows)
