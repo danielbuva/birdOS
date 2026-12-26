@@ -69,7 +69,7 @@ struct job {
     char *file;
     art_u64 picture;
     char kind;
-    bool cart, over;
+    bool cart, over, retained;          /* retained: in jobs[] for later lookups */
     int previous;                       /* one-based index of the next request in this bucket */
     struct art_entry result;            /* once over: what any further game gets */
     uint8_t *data;
@@ -748,6 +748,7 @@ static bool push(struct job ***queue, int *count, int *room, struct job *j)
         *queue = more, *room += 1024;
     }
     (*queue)[(*count)++] = j;
+    j->retained = true;
     return true;
 }
 
@@ -1094,9 +1095,11 @@ static void finish(struct job *j, const struct art_entry *e, bool failed)
 {
     struct store *s = &systems[j->system].store;
     pthread_mutex_lock(&lock);
-    j->over = true;                     /* the job itself stays: want() may still look at it */
-    if (!failed)
-        j->result = *e;
+    if (j->retained) {
+        j->over = true;                 /* want() may still look at it */
+        if (!failed)
+            j->result = *e;
+    }
     for (int g = j->game; g >= 0; g = games[g].next) {
         struct art_entry *old, mine = *e;
         mine.game = games[g].hash;
@@ -1114,7 +1117,10 @@ static void finish(struct job *j, const struct art_entry *e, bool failed)
     open_jobs--;
     network_done += !j->file;
     free(j->file), free(j->data);
-    j->file = NULL, j->data = NULL;
+    if (j->retained)
+        j->file = NULL, j->data = NULL;
+    else
+        free(j);                        /* local or delivered straight to a maker */
     pthread_cond_signal(&network_wake);
     if (multi)
         curl_multi_wakeup(multi);
