@@ -194,6 +194,7 @@ def place(tools, game, extra=""):
                  "/storage/.config/profile.d", "/storage/.config/system/configs"):
         os.makedirs(path)
     shutil.copytree(tools, CHECK / "bin")
+    (CHECK / "view").symlink_to(f"/proc/{os.getpid()}/ns/mnt")
     shutil.copy(CHECK / "bin/game", PORT.parent / "PortMaster/gptokeyb")
     for path, text in {
             PORT: SCRIPT % (extra, game), "/flash/bird/bird-kiosk": KIOSK,
@@ -211,7 +212,10 @@ def place(tools, game, extra=""):
 
 
 def program(*args):
-    return subprocess.Popen([CHECK / "bin/bird-scope", *args], env={"PATH": "/usr/bin:/bin"})
+    """The exit buttons' program has mounts of its own, from before any emulator was mounted."""
+    old = ["unshare", "-m", "--propagation", "private", "sh", "-c",
+           f'umount {PPSSPP} 2>/dev/null; exec "$@"', "sh"] if args == ("exit",) else []
+    return subprocess.Popen([*old, CHECK / "bin/bird-scope", *args], env={"PATH": "/usr/bin:/bin"})
 
 
 def start(tools, game, extra="", first=True, request=f"3\nx\nTest\n{PORT}\n"):
@@ -634,7 +638,7 @@ def main():
             subprocess.run([cc, *flags, "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                             f'-DCGROUP_SLICE="{CGROUP}/system.slice/"', '-DGAIN_PROGRAM="/run/bird/check/gain"',
                             '-DSAVE_VOLUMES="/storage"', '-DSWITCH_PAD="/run/bird/check/pad"',
-                            '-DSWITCH_VIEW="/proc/self/ns/mnt"', "-Wl,--wrap=ioctl", f"-I{name}", f"-I{ROOT}",
+                            '-DSWITCH_VIEW="/run/bird/check/view"', "-Wl,--wrap=ioctl", f"-I{name}", f"-I{ROOT}",
                             "-o", tools / "bird-scope", Path(name, "scope.c"), *libs], check=True)
             wanted = [c for c in CASES if len(sys.argv) < 2 or c.__name__ in sys.argv[1:]]
             runs = [(c, subprocess.Popen(["unshare", "-mn", "--propagation", "private", sys.executable, "-B", __file__,

@@ -175,12 +175,14 @@ static int closing_publish(const struct lease *l, const char *path, unsigned lon
 }
 
 /* Before the request, for the exit chord only: what may still refuse. Returns the
- * compositor's answer to come, or -1: then the menu waits for the port. */
+ * compositor's answer to come, or -1: then the menu waits for the port. The buttons'
+ * program can't see an emulator that was mounted after it started. What it leaves is
+ * written from here, so without everybody's view of the mounts nothing comes first. */
 static int menu_first_ask(const struct scope *s, const struct lease *l)
 {
     char procs[160];
     if (!l || access(MENU_FIRST, F_OK) || present(CLOSING) || !native_procs(s, procs) ||
-        !buttons_end(procs) || (behind.runner = runner_open(l->token)) < 0)
+        !common_view() || !buttons_end(procs) || (behind.runner = runner_open(l->token)) < 0)
         return -1;
     int fd = kiosk_ask();
     if (fd >= 0 && !setenv("PULSE_SERVER", "unix:/run/0-runtime-dir/pulse/native", 0))
