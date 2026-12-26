@@ -16,6 +16,7 @@ SCRIPT = ROOT / "kernel/rocknix/stock-root/run-content.sh"
 PLAYER = ROOT / "tools/system/bird-run.h"
 OUT = ROOT / "launcher/emulators.generated.h"
 LABELS = {
+    "arq_gba": "ARQGBA",
     "drastic": "DRASTIC", "dsperate": "DSPERATE",
     "fbneo": "FBNEO", "gambatte": "GAMBATTE", "gearsystem": "GEARSYSTEM",
     "genesis_plus_gx": "GENESIS GX", "mame2003_plus": "MAME 2003+",
@@ -54,7 +55,7 @@ def header(script: str, player: str) -> str:
            f"#define PLAY_CORES_MAX {most}U",
            f"#define PLAY_CORE_COUNT {len(names)}U",
            f"static const char *const play_cores[PLAY_CORE_COUNT] = {{{quoted(names)}}};",
-           *(f"#define PLAY_CORE_{name.upper()} {names.index(name)}U" for name in PROGRAMS["NDS"]),
+           *(f"#define PLAY_CORE_{name.upper()} {names.index(name)}U" for name in (*PROGRAMS["NDS"], "arq_gba")),
            "static const char *const play_labels[PLAY_CORE_COUNT] = {",
            f"    {quoted([LABELS[name] for name in names])}}};",
            "struct play_system {",

@@ -4,6 +4,7 @@
 import argparse, ctypes, fcntl, glob, json, os, re, signal, statistics as st, struct, subprocess as sp, sys, time
 a = argparse.ArgumentParser(); a.add_argument('out'); a.add_argument('game'); a.add_argument('--usb', action='store_true')
 for n, d in (('rounds', 6), ('settle', 15), ('window', 60), ('soc', 25), ('hot', 80), ('wait', 43200)): a.add_argument('--'+n, type=int, default=d)
+a.add_argument('--no-menu', action='store_true'); a.add_argument('--tops', default='1416000,1008000')
 a.add_argument('--guard', default=''); a = a.parse_args()
 C = '/sys/devices/system/cpu/cpufreq/policy0/'; B = '/sys/class/power_supply/battery/'; U = '/sys/class/power_supply/axp20x-usb/online'; P = '/run/bird/'; REC = P+'content-session.pid'; L = '/sys/class/backlight/backlight/'
 def r(p, d=''):
@@ -116,7 +117,7 @@ try:
     if DIM: lit()
     res['screen'] = r(L+'brightness')
     time.sleep(20); res['start'] = dict(soc=r(B+'capacity'), mv=r(B+'voltage_now'), c=temp()); save(); check()
-    phase('menu', [{}, dict(poll='10'), dict(poll='0'), dict(floor='1008000')])
+    if not a.no_menu: phase('menu', [{}, dict(poll='10'), dict(poll='0'), dict(floor='1008000')])
     if a.game != '-':
         for k in K: put(k, ORIG[k])
         for n, b in (('bird-launch-request', f'1\nx\nUnplugged\n/storage/roms/{a.game}\n'), ('bird-launch-action', '10\n')):
@@ -130,7 +131,7 @@ try:
         unit, inv = (re.search('^%s=(.*)' % k, r(REC), re.M)[1] for k in ('unit', 'invocation_id')); playing = True
         mark(game=[unit, inv])
         nap(20); res['play_governor'] = r(C+'scaling_governor')
-        phase('game', [dict(top='1416000'), dict(top='1008000')])
+        phase('game', [dict(top=t) for t in a.tops.split(',')])
 except Stop as x: res['ended'] = str(x)
 except BaseException as x: res['ended'] = 'error '+repr(x)
 finally:

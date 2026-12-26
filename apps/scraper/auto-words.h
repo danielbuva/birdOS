@@ -22,8 +22,8 @@
 #define HELP_OFF "Y AUTO PICTURES: OFF   B BACK"
 #define HELP_SHOW_ON "X SHOW THEM   Y AUTO PICTURES: ON   B BACK"
 #define HELP_SHOW_OFF "X SHOW THEM   Y AUTO PICTURES: OFF   B BACK"
-#define HELP_STOP_ON "Y AUTO PICTURES: ON   B STOP, KEEPS WHAT IS DONE"
-#define HELP_STOP_OFF "Y AUTO PICTURES: OFF   B STOP, KEEPS WHAT IS DONE"
+#define HELP_STOP_ON "Y AUTO PICTURES: ON   B STOP, SAVE AND QUIT"
+#define HELP_STOP_OFF "Y AUTO PICTURES: OFF   B STOP, SAVE AND QUIT"
 #define AUTO_NEW_GAMES "New games get theirs while Wi-Fi is on."
 
 /* A second picture for each game, on its page (Select on the game). */

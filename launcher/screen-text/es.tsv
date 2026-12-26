@@ -1054,6 +1054,8 @@ BACK TO THE MENU	VOLVER AL MENÚ
 START THE GAME	INICIAR EL JUEGO
 Saved positions and what is on the backup cartridge do not come along.	Las posiciones guardadas y lo que hay en el cartucho de memoria no se llevan.
 Saved positions stay with the emulator that made them.	Las posiciones guardadas se quedan con el emulador que las hizo.
+SAVED POSITIONS STAY BEHIND	LAS POSICIONES SE QUEDAN
+Saved positions made with %s don't work in %s. They stay there, and come back when you switch back.	Las posiciones guardadas con %s no sirven en %s. Se quedan allí y vuelven cuando cambies otra vez.
 A CHOOSE   B BACK TO THE MENU	A ELEGIR   B VOLVER AL MENÚ
 The card is full or could not be written. Your saves are as they were. Make room on it, then start the game again.	La tarjeta está llena o no se pudo escribir en ella. Tus partidas siguen como estaban. Libera espacio y vuelve a iniciar el juego.
 SAVES	PARTIDAS
@@ -1100,8 +1102,8 @@ Y AUTO PICTURES: ON   B BACK	Y FOTOS AUTO: SÍ   B ATRÁS
 Y AUTO PICTURES: OFF   B BACK	Y FOTOS AUTO: NO   B ATRÁS
 X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X VERLOS   Y FOTOS AUTO: SÍ   B ATRÁS
 X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X VERLOS   Y FOTOS AUTO: NO   B ATRÁS
-Y AUTO PICTURES: ON   B STOP, KEEPS WHAT IS DONE	Y FOTOS AUTO: SÍ   B PARAR, SE CONSERVA
-Y AUTO PICTURES: OFF   B STOP, KEEPS WHAT IS DONE	Y FOTOS AUTO: NO   B PARAR, SE CONSERVA
+Y AUTO PICTURES: ON   B STOP, SAVE AND QUIT	Y FOTOS AUTO: SÍ   B PARAR, GUARDAR Y SALIR
+Y AUTO PICTURES: OFF   B STOP, SAVE AND QUIT	Y FOTOS AUTO: NO   B PARAR, GUARDAR Y SALIR
 Shall I find pictures for new games, whenever Wi-Fi is on?	¿Busco imágenes para juegos nuevos cuando haya Wi-Fi?
 PICTURES FOR YOUR GAMES	IMÁGENES PARA TUS JUEGOS
 Get pictures for new	¿Buscar imágenes de

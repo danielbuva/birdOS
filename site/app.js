@@ -269,15 +269,24 @@
     $("home-screen").hidden = !B.offer.parts.menu;
     $("tiles-reset").hidden = B.usual();
     // Every place there is. The first ones are on the home screen, the rest are not.
+    const must = B.catalog.menu.fixed;
     const many = S.tiles.length, all = S.tiles.concat(B.catalog.menu.roots.map(r => r.id).filter(id => !S.tiles.includes(id)));
     redraw($("tiles"), all.map((id, i) => h("li", { class: i < many ? "" : "off" },
       h("span", { class: "grip", "aria-hidden": "true", onpointerdown: e => drag(e, all, i) }),
       h("span", { class: "what" }, h("b", null, root(id)), h("small", null, i >= many ? "Not shown" : ["create", "tools"].includes(id) && !roots.has(id) ? "Empty" : "")),
       h("button", { type: "button", "data-k": "u-" + id, "aria-label": root(id) + " up", disabled: !i || i > many, onclick: () => place(all, i, i - 1) }, "\u2191"),
-      h("button", { type: "button", "data-k": "d-" + id, "aria-label": root(id) + " down", disabled: i >= many || i === many - 1 && (all.length === many || B.catalog.menu.fixed.includes(id)), onclick: () => place(all, i, i + 1) }, "\u2193"))));
+      h("button", { type: "button", "data-k": "d-" + id, "aria-label": root(id) + " down", disabled: i >= many || i === many - 1 && (all.length === many || must.includes(id)), onclick: () => place(all, i, i + 1) }, "\u2193"),
+      h("button", { type: "button", "data-k": "t-" + id, "aria-label": (i < many ? "Take " + root(id) + " off Home" : "Add " + root(id) + " to Home"), disabled: i < many ? must.includes(id) || many <= 2 : many >= 18, onclick: () => shown(id, i >= many) }, i < many ? "\u2212" : "+"))));
     const can = B.tongues();
     $("language").hidden = !can.length;
     redraw($("tongues"), [""].concat(can).map(c => h("button", { type: "button", class: "choice", "data-k": "s-" + c, lang: c || "en", "aria-pressed": String(S.start === c), onclick: () => B.speak(c) }, h("b", null, B.tongue(c)))));
+  }
+  // A new tile goes just before Manage, as on the handheld.
+  function shown(id, on) {
+    const tiles = B.S.tiles.filter(t => t !== id), at = tiles.indexOf("manage");
+    if (on) tiles.splice(at < 0 ? tiles.length : at, 0, id);
+    B.S.tiles = tiles;
+    B.changed();
   }
   // What has to stay on the home screen takes its last place rather than fall off.
   function place(all, from, to) {
