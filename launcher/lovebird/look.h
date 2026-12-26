@@ -2,6 +2,7 @@
 /* Lovebird as a look (launcher/bird-look.h). Its lower panel is a grid, so the
  * D-pad is its own there; A, B and every other button mean what they do in the
  * plain menu. */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "lovebird"
 #define LOOK_CODE "lovebird/lovebird.h"
 #define LOOK_PICTURES 1

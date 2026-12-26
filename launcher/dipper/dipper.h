@@ -713,16 +713,23 @@ static void dp_list(u32 root, u32 tile, int level) {
         dp_told(&told, 574, 338);
 }
 
+BAR_PUT(dipper_mark_put, dp_fill(x, y, 1, 1, colour, share))
+
 static void dp_status(int home) {
     char text[8];
     u32 length, tone = charging_state == 1 ? 0x8ee08eU : DP_CREAM;
     if (!home) return;
     dp_bird(320, 17);
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    (void)dp_text(&dp_small, 418 - dp_width(&dp_small, text), 19, text, tone, 256U, 60);
+    int x = 418;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        x -= dp_width(&dp_small, text);
+        (void)dp_text(&dp_small, x, 19, text, tone, 256U, 60);
+        x -= 6;
+    }
+    (void)draw_bar_smooth(dipper_mark_put, x, 10, DP_CREAM, BAR_REGULAR);
 }
 
 /* ---- the frame ---- */

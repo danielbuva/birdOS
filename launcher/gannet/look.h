@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Gannet as a look (launcher/bird-look.h). */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "gannet"
 #define LOOK_CODE "gannet/gannet.h"
 #define LOOK_PICTURES 1

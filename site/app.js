@@ -219,9 +219,9 @@
 
   // ---------- What it plays ----------
   const LINES = { "ultra-minimal": "Classic consoles, music and video", standard: "Adds PSP, DS, arcade, ports and books", full: "Adds point-and-click adventure games", custom: "Choose every option" };
-  const DESC = { books: "Read EPUB, PDF and comics", arcade: "Neo Geo, CPS, MAME and more", psp: "Uses the PPSSPP emulator", nds: "Requires a copy of DraStic", portmaster: "PC games adapted for handhelds. Needs Wi-Fi", "port-compat": "Needed by some ports, such as Shovel Knight, Super Meat Boy and Iconoclasts", scummvm: "Point-and-click adventure games",
+  const DESC = { books: "Read EPUB, PDF and comics", arcade: "Neo Geo, CPS, MAME and more", psp: "Uses the PPSSPP emulator", nds: "Requires a copy of DraStic", "nds-dsperate": "Open-source DS emulator", portmaster: "PC games adapted for handhelds. Needs Wi-Fi", "port-compat": "Needed by some ports, such as Shovel Knight, Super Meat Boy and Iconoclasts", scummvm: "Point-and-click adventure games",
     "scummvm-cjk": "Fonts for ScummVM games in these languages", "scummvm-ultima": "Data for five of the Ultima games" };
-  const NAMES = { books: "Books", portmaster: "Ports", "scummvm-cjk": "Japanese, Chinese, Korean", "scummvm-ultima": "Ultima" };
+  const NAMES = { books: "Books", nds: "DS with DraStic", "nds-dsperate": "DS with DSperate", portmaster: "Ports", "scummvm-cjk": "Japanese, Chinese, Korean", "scummvm-ultima": "Ultima" };
   let counted = 0, countTimer = 0, moreOpen = false;
   // The best known ones stay in sight, under their short names.
   const FRONT = { "core-gambatte": "Game Boy", "core-mgba": "Game Boy Advance", "core-nestopia": "NES", "core-snes9x": "SNES",
@@ -280,6 +280,9 @@
     const roots = new Set(mine.flatMap(id => B.pkgs[id].roots)), root = id => B.catalog.menu.roots.find(r => r.id === id).name;
     $("home-screen").hidden = !B.offer.parts.menu;
     $("tiles-reset").hidden = B.usual();
+    // Games first or systems first has its own Home, so the tiles are only for Everything.
+    $("own-home").hidden = !!S.home;
+    redraw($("homes"), [""].concat(B.catalog.menu.homes).map(id => h("button", { type: "button", class: "choice", "data-k": "h-" + (id || "all"), "aria-pressed": String(S.home === id), onclick: () => { S.home = id; B.changed(); } }, h("b", null, HOMES[id][0]), h("span", null, HOMES[id][1]))));
     // Every place there is. The first ones are on the home screen, the rest are not.
     const must = B.catalog.menu.fixed;
     const many = S.tiles.length, all = S.tiles.concat(B.catalog.menu.roots.map(r => r.id).filter(id => !S.tiles.includes(id)));
@@ -309,6 +312,7 @@
     gamecube: { name: "GameCube", open: "bottom", back: "left", letters: ["Y", "X", "A", "B"], colors: [GREY, GREY, GREEN, RED] },
     neogeo: { name: "Neo Geo", open: "bottom", back: "right", letters: ["D", "B", "A", "C"], colors: [BLUE, YELLOW, RED, GREEN] }
   };
+  const HOMES = { "": ["Everything", "A tile for each section of the menu"], games: ["Games", "Recent and favorite games first"], systems: ["Systems", "A tile for each system with games"] };
   const STYLES = { plain: "Plain", colour: "Color", purple: "Purple", "no-letters": "No letters" };
   function pad(id, style) {
     const p = PADS[id], purple = ["#b3a5da", "#6046a1", "#6046a1", "#b3a5da"];
@@ -514,7 +518,7 @@
       row("Theme", (S.look ? B.pkgs[S.look].name : "Original") + (others.length ? ", and " + words(others) : ""), "look"),
       row("Systems", plural(B.mySystems().length, "system") + ", music and video" + (have.length ? ". Also " + words(have.map(id => NAMES[id] || B.byId[id].name)) : ""), "games"),
       row("Apps", words(B.myApps().map(id => B.pkgs[id].name)) || "None", "apps"),
-      row("Home screen", (B.usual() ? "Default order" : "Custom order") + (n ? ", " + n + " menu items hidden" : "") + ". " + B.tongue(S.start), "prefs"),
+      row("Home screen", (S.home ? HOMES[S.home][0] + " first" : B.usual() ? "Default order" : "Custom order") + (n ? ", " + n + " menu items hidden" : "") + ". " + B.tongue(S.start), "prefs"),
       (S.buttons !== B.catalog.menu.controllers[0].id || S.letters !== "plain") && row("Button layout", PADS[S.buttons].name + ", " + STYLES[S.letters].toLowerCase(), "prefs"),
       row("Size", (B.image ? "" : "About ") + size(B.total().file) + ". Needs a card of " + smallest() + " GB or more"),
       trying.length && [h("dt", null, "Experimental"), h("dd", null, words(trying) + " not fully tested yet. "), h("dd", { class: "edit" }, h("a", { href: "#q-experimental" }, "What does this mean?"))]
@@ -621,7 +625,7 @@
     "sys-easyrpg": "Plays RPG Maker 2000 and 2003 games, one file for each game.", "sys-neocd": "Needs the Neo Geo CD BIOS in the folder neocd.", "sys-ps": "Works without a BIOS, but you can add a real one.", "sys-quake": "Copy the game\u2019s id1 folder here.",
     "sys-saturn": "Most Saturn games are too demanding for this handheld. Some 2D games are playable, but most 3D games aren\u2019t.", "sys-segacd": "Needs a Sega CD BIOS for each region you play.", "sys-sgb": "Plays Game Boy games with their borders and colors.", "sys-vb": "Games are shown in red and black, like on the original.",
     "sys-j2me": "Each game is a single .jar file.", "sys-daphne": "Add each game\u2019s files in the usual Daphne folders (roms, vldp, framefile). Some recorded arcade sounds aren\u2019t played.", "sys-apple2": "Add these Apple II ROM files to bios/apple2: Apple2e_Enhanced.rom, Apple2e_Enhanced_Video.rom and DISK2.rom.", "sys-3do": "Only some games run well. Needs a 3DO BIOS.", "sys-wolf": "Add a copy of Wolfenstein 3D or Spear of Destiny, each in its own folder. The free shareware episode also works.", "sys-outrun": "Add Out Run arcade ROM files in a separate folder.", "sys-onscripter": "Use one folder for each game, with a font named default.ttf in it.", "sys-pc88": "Add the computer\u2019s ROM files to the folder quasi88.", "sys-pc98": "Add the computer\u2019s ROM and font files to the folder np2kai.",
-    psp: "", nds: "Requires a copy of DraStic, which isn\u2019t included.", portmaster: "PC games adapted for handhelds. Downloading them needs Wi-Fi." };
+    psp: "", nds: "Needs DSperate, an optional emulator, or your copy of DraStic, which isn\u2019t included.", portmaster: "PC games adapted for handhelds. Downloading them needs Wi-Fi." };
   // What else people call them. Spaces, hyphens and accents don't matter.
   const ALSO = { "sys-md": "genesis,sega", "sys-j2me": "java,j2me,mobile", "sys-daphne": "daphne,laser disc", "sys-apple2": "apple 2,apple ii,//e", "sys-pc88": "nec,pc 8801", "sys-pc98": "nec,pc 9801", "sys-x1": "x1", "sys-plus4": "c16,plus4", "sys-pet": "pet", "sys-ps": "ps1,psx,psone,playstation 1", "sys-fc": "nintendo entertainment system", "sys-snes": "super nes,super nintendo,super famicom,sfc", "sys-n64": "n64", nds: "ds,drastic",
     psp: "ppsspp,playstation portable", "sys-pce": "turbografx,tg16", "sys-pcecd": "turbografx cd", "sys-ms": "sms,sega", "sys-gg": "sega", "sys-segacd": "mega cd,scd", "sys-32x": "mega 32x", "sys-dreamcast": "dc,sega", "sys-ngp": "ngpc,snk",

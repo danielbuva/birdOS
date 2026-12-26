@@ -20,6 +20,10 @@
 /* Made by bird-audio when Bluetooth headphones are lost: the sound behind a
  * closed lid ends (bird-standby). */
 #define BIRD_MUSIC_LOST BIRD_MUSIC_RUN "/headphones-lost"
+/* LID AUDIO (Settings > Screen & sound): the menu writes "off" or removes it. */
+#ifndef BIRD_MUSIC_LID_SETTING
+#define BIRD_MUSIC_LID_SETTING "/storage/bird-data/Bird/state/lid-sound"
+#endif
 
 /* One datagram. False when nothing keeps music, which costs one failed send. */
 static inline int bird_music_tell(const char *text)

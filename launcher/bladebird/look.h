@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* bladebird as a look (launcher/bird-look.h). */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "bladebird"
 #define LOOK_CODE "bladebird/bladebird.h"
 #define LOOK_OWNS_LEFT_RIGHT 1
@@ -15,3 +16,4 @@
 #define LOOK_TOAST_INTO blade_back
 #define LOOK_TOAST_NAME blade_name
 #define LOOK_TOAST_WORDS(words, out, size) blade_case(words, out, size, 1)
+#define LOOK_GROUPED_HOME 1 /* a made Home is one category, before the roots */

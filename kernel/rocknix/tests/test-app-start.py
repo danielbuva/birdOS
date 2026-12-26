@@ -670,7 +670,10 @@ class Start(unittest.TestCase):
                 self.assertTrue(until(ready))
                 may.write_text("")
                 group = SLICE/"bird-hook-jobs.scope"
-                (group/"cgroup.kill").write_text("1")
+                try:
+                    (group/"cgroup.kill").write_text("1")
+                except OSError:
+                    pass  # It saw the empty file first and is gone. The supervisor doesn't mind either.
                 self.done(runner)
                 self.assertRegex((JOBS/"update").read_text(), r"^v2\n(0 0 0\n)?$")
                 self.assertEqual([p.name for p in JOBS.iterdir()], ["update"])

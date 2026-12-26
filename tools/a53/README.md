@@ -371,6 +371,12 @@ What found the drawing faults of 2026-12-26 ([MESA_REPAIRS](../../docs/MESA_REPA
   output was still in memory. Picture tests write each line out at once.
 - When a new driver shows a wrong picture, run the control as far as the same picture before blaming the new one.
 
+What a test scene hides (2026-12-26). 800 small draws a picture showed little time left for the graphics chip in the Vulkan
+driver's search for each draw's vertices. A real PSP scene on A spent 22 of 50 s on its vertex engine, OpenGL 3.7. The scene has some 14 draws
+in each piece of work and one of them has more than 1,024 indices, for which one thread still went through them one
+by one: about 0.7 ms (computed from two samples, no chip has run the repair yet). So count what a real game sends first, the
+sizes of its draws and of its pieces of work, and give the test the same mix. `BIG=3000 vk-draws port 100 14` does.
+
 [test-a53-gpu-reads.py](../../kernel/rocknix/tests/test-a53-gpu-reads.py) checks the counting and the prices.
 
 ## Trying many forms of one function

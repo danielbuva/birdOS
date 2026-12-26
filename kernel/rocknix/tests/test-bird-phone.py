@@ -57,6 +57,10 @@ echo $* >>{log}
 [ "$1" != start ] || touch {temporary}/radio
 [ "$1" != stop ] || [ "$2" = job -a -e {temporary}/held ] || rm -f {temporary}/radio {temporary}/held
 [ "$1" = start ] && {{ [ ! -e {temporary}/slow ] || sleep 30; [ ! -e {temporary}/broken ] || exit 69; }}
+# A watcher as bird-network.sh's keeper-watch: when the keeper ends it holds
+# the watch lock for a moment. It takes no other lock.
+# Without the pipe the keeper reads on fd 3, as there.
+[ "$1" != start ] || [ "$BIRD_NETWORK_FOR" != keeper ] || setsid flock {temporary}/run/watch sleep 0.05 </dev/null >/dev/null 2>&1 3>&- &
 exit 0
 """)
         nmcli.write_text("#!/bin/sh\necho 802-11-wireless:11111111-2222\n")
@@ -109,6 +113,29 @@ exit 0
         time.sleep(10)
         check("the screen still has its radio", (temporary / "radio").exists() and words() == ["start", "stop", "job"])
         (temporary / "held").unlink()
+        log.write_text("")
+
+        # An app asks just as the last keeper is ending: it gets a keeper of its own.
+        for step in range(36):
+            ending = job()
+            check("ready before the end", process_read(ending, ending.stdout.readline, "ending job ready").startswith("ready"))
+            if not step:
+                with open(temporary / "run" / "watch", "rb") as lock:
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        check("the keeper holds the watch lock", False)
+                    except BlockingIOError:
+                        pass
+            ending.stdin.close()
+            time.sleep(step % 12 * 0.002)
+            following = job()
+            check("an app that asks as a keeper ends is answered",
+                  process_read(following, following.stdout.readline, "job beside an ending keeper ready").startswith("ready"))
+            following.stdin.close()
+            process_wait(following, "job beside an ending keeper exit")
+            process_wait(ending, "ending job exit")
+        check("each of those has its off", until(lambda: words().count("stop") == words().count("start") and words()[-1] == "job"))
+        time.sleep(0.2)
         log.write_text("")
 
         first = job()
@@ -192,7 +219,7 @@ exit 0
             One that still waits for a lock could even get it on its way out."""
             if not all(map(gone, pids)):
                 return False
-            for name in ("users", "keeper"):
+            for name in ("users", "keeper", "watch"):
                 with open(temporary / "run" / name, "rb") as lock:
                     try:
                         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

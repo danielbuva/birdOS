@@ -10,6 +10,7 @@ import tempfile
 
 from build import CORES, build_side, digest
 from inputs import CASES, materialize
+from wide import WIDE_CASES, materialize_wide
 
 HERE = Path(__file__).resolve().parent
 BASE = "75876bed9c7fa4dce740940404d5fd09fd57927c"
@@ -75,7 +76,8 @@ def main():
     p.add_argument("--after-ref", default="HEAD", help="current birdOS source recipe commit")
     p.add_argument("--before-dir", type=Path, help="optional separately built host core directory")
     p.add_argument("--after-dir", type=Path, help="optional separately built host core directory")
-    p.add_argument("--case", action="append", choices=[x["id"] for x in CASES])
+    p.add_argument("--case", action="append", choices=[x["id"] for x in CASES + WIDE_CASES])
+    p.add_argument("--wide", action="store_true", help="also run optional wider author diagnostics")
     p.add_argument("--jobs", type=int, default=5)
     a = p.parse_args()
     if not 1 <= a.jobs <= 8:
@@ -88,7 +90,8 @@ def main():
     if cache == out or out in cache.parents:
         p.error("cache must be independent of new output directory")
     out.mkdir(parents=True, exist_ok=False)
-    cases = [x for x in CASES if not a.case or x["id"] in a.case]
+    cases = ([x for x in CASES + WIDE_CASES if x["id"] in a.case] if a.case else
+             CASES + (WIDE_CASES if a.wide else []))
     names = tuple(c for c in CORES if any(x["core"] == c for x in cases))
     if a.before_dir:
         dirs = {"before": a.before_dir.resolve(), "after": a.after_dir.resolve()}
@@ -100,7 +103,9 @@ def main():
             builds[side] = build_side(repo, ref, dirs[side], cache, a.jobs, names)
     output_json(out / "builds.json", builds)
     assets = out / "assets"
-    errors = materialize(cache, assets, a.jobs, cases)
+    errors = materialize(cache, assets, a.jobs, [x for x in cases if x in CASES])
+    wider = [x for x in cases if x in WIDE_CASES]
+    wide_errors = materialize_wide(cache, assets, wider) if wider else {}
     runs = []
     for repeat in (1, 2):
         rep_dir = out / f"run-{repeat}"
@@ -113,7 +118,7 @@ def main():
             for side, path in dirs.items():
                 binary = path / (spec["core"] + "_libretro.so")
                 key = spec["id"].replace("/", "-") + "-" + side
-                if group in errors:
+                if (spec in CASES and group in errors) or spec["id"] in wide_errors:
                     sides[side] = {"status": "BLOCKED", "detail": "input preparation failed"}
                 else:
                     sides[side] = run_one(binary, spec, assets, rep_dir / key)

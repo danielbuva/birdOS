@@ -71,10 +71,6 @@
 #ifndef BIRD_MUSIC_SCREEN /* the Listen player's socket */
 #define BIRD_MUSIC_SCREEN "/tmp/mpvsocket"
 #endif
-/* LID AUDIO (Settings > Screen & sound): the menu writes "off" or removes it. */
-#ifndef BIRD_MUSIC_LID_SETTING
-#define BIRD_MUSIC_LID_SETTING "/storage/bird-data/Bird/state/lid-sound"
-#endif
 #ifndef BIRD_MUSIC_LID /* bird-standby's note that the lid is shut */
 #define BIRD_MUSIC_LID "/run/lid-closed.flag"
 #endif

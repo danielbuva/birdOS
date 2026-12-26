@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #define _GNU_SOURCE
 #include "bird-kit.h"
+#include "../../tools/phone/bird-wifi-ask.h"
 #include "pc.h"
 
 #include <errno.h>
@@ -896,6 +897,7 @@ int main(void)
     for (int i = 0; i < WATCHED; i++)
         watched[i] = (struct pollfd){ .fd = -1, .events = POLLIN };
     kit_watch(watched, WATCHED, ready, NULL);
+    wifi_ask_on("PC GAMES");
     wifi_begin();
 
     struct kit_list rows = { .label = row_label, .value = row_value };

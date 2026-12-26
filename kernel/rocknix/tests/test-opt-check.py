@@ -40,4 +40,10 @@ for script in sorted((ROOT/"tools/system").glob("*.sh")):
     for at, end in zip(starts, starts[1:]+[len(lines)]):
         assert any("opt-check.py" in line for line in lines[at:end]), \
             f"{script.name}:{at+1}: no opt-check.py after this configure"
+        # A check for -O3 stops the build after an hour of others, so what it wants has to be given here.
+        check = next(i for i in range(at, end) if "opt-check.py" in lines[i])
+        if re.search(r" 3( --last)?$", lines[check]):
+            given = "\n".join(lines[max(0, at-6):check])  # with the lines before it, where $fast is set; opts is dsperate.sh's
+            assert re.search(r'\$\{(o3|opts)\[@\]\}|-O3|-Ofast|\$fast', given), \
+                f"{script.name}:{at+1}: opt-check.py wants -O3 and this configure doesn't ask for it"
 print("ok")

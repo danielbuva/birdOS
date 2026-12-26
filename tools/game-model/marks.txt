@@ -21,7 +21,7 @@ cd6f2bc9d278f155  tools/system/bird-players.c:stop_films
 8f170eb73622f3a2  kernel/rocknix/stock-root/supervisor.sh:run_games
 744f7302e545ad66  kernel/rocknix/stock-root/supervisor.sh:take_switch
 9048015f011cab5d  kernel/rocknix/stock-root/supervisor.sh:run_players
-6c87b51cfd88f0c5  kernel/rocknix/stock-root/supervisor.sh:run_together
+0e15f0a5c704ed86  kernel/rocknix/stock-root/supervisor.sh:run_together
 c990b78fc7d0dabb  kernel/rocknix/stock-root/supervisor.sh:tidy_link
 cce135ba287da5bf  tools/system/bird-linkd.c:carry
 a3db72b85c9a8a4f  tools/system/bird-linkd.c:host

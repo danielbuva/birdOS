@@ -6,6 +6,7 @@
 #define BIRD_HOST_TEST 1
 #define PERSIST_UI_STATE 1
 static int web_must_wait(void *polls, unsigned int count, const void *timeout);
+#define BIRD_NO_HOME_NOTE 1
 #include "bird-launcher.c"
 
 #define HOST(name) __attribute__((import_module("env"), import_name(#name))) extern

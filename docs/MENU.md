@@ -131,15 +131,18 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 
 ## A game that still closes
 
-Written and run on a computer, **on no unit, and nothing uses it yet**: today the menu comes back when the game is gone.
-When a game closes behind the menu, the file `/run/bird/closing-game` says which one, and the menu
-([bird-closing.h](../launcher/bird-closing.h)) works as always:
+**Off**, and [tried on C](RETURN_PATH.md#the-menu-first-on-c) with test ports: today the menu comes back when the game is gone. When a port closes
+[behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
+menu ([bird-closing.h](../launcher/bird-closing.h)) works as always:
 
 - **A [toast](#the-toast)** says "Closing Celeste Classic" once it has taken a second, for three seconds. A game that
   closes in less is never spoken of.
 - **What would leave the menu waits:** a game, also the same one, an app, a restart. The toast says so after 0.3 s, "Alter
   Ego opens next", and stays. It starts within 20 ms of the other game's end. Sleep never waits.
 - **Taking it back:** B, or moving on. Another choice replaces it. A restart or power off is taken back by B only.
+- **The exit buttons pressed twice:** for the first two seconds Select and Start do nothing in the menu. Without that a
+  second Select + Start opens the game's page (seen on C, 2026-12-26).
+- **A game that never goes:** after 28 s the menu is left all the same, and the supervisor asks once more and says no.
 - **Cost:** one failed `open` when the menu starts, and nothing after that. While a game closes, one `open` every
   100 ms, or 20 ms while something waits.
 
@@ -168,9 +171,18 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
 
 ## The top bar
 
-The plain menu shows the battery and, while joined to a network, a Wi-Fi mark beside it. The marks are one list and one
-drawing function ([bird-marks.h](../launcher/bird-marks.h)); a look may define `LOOK_DRAWS_MARKS` and draw them its own
-way. Looks draw their own corner and show no mark yet. Choosing what the bar shows is not built.
+Settings > Appearance > Top bar chooses what the top bar shows: the battery as icon and percent, one of the two, or hidden, and a
+mark for Wi-Fi (while joined) and for Bluetooth (while on). A hidden battery comes back from 15% down. The choices are
+one word each in `Bird/state/bar-battery`, `bar-wifi`, `bar-bluetooth` and `bar-clock`, read behind the menu once the card is there
+and with every battery reading, so they cost the first picture nothing.
+
+The marks are one list with two drawings ([bird-marks.h](../launcher/bird-marks.h)). A look keeps its own battery,
+asks `bar_battery_icon()` and `bar_battery_percent()` what to draw of it, and calls one of them. A look with smooth text
+calls `draw_bar_smooth`, with antialiased icons in three weights, drawn ahead of time by
+[tools/mark-icons.py](../tools/mark-icons.py). A look whose text is pixels, and the plain menu, call `draw_bar_marks`.
+Every look that shows a battery has them. Avocet, Cormorant, Egret, Heron, Merlin, Oriole, Plover, Puffin, Sandpiper,
+Siskin and Toucan show no status. Looks with a clock also have a row for it. Not built: a download or music mark, and
+the order of the marks.
 
 ## The level bar
 
@@ -239,7 +251,7 @@ system does until it is told otherwise. The words are the owner's (2026-12-26).
 | GG | gearsystem | genesis_plus_gx |
 | MAME | mame2003_plus | fbneo |
 | FBNEO, CPS1, CPS2, NEOGEO | fbneo | mame2003_plus |
-| NDS | DraStic, where a person added it | DSperate, in no build yet (DSPERATE). Both play on one save |
+| NDS | DraStic, where a person added it | DSperate, an optional part (DSPERATE). Both play on one save |
 
 The GBA page also says what each emulator trades, under the one shown: two short lines for mGBA (one while the small player adds OPENS) and
 four for arqGBA, which the small player cannot run, only things that were measured. It drops the note about kept saves there, and nothing
@@ -424,6 +436,71 @@ order. Up to 128 places, any number of games. B from something opened there lead
 **Settings > Appearance > Themes** holds one row for each added [theme](FRONTENDS.md#choosing-one-and-keeping-it) and is absent without one.
 A row asks before it restarts with that menu, and in the theme that is in use it leads back to ours. So a theme must
 show this page like any other.
+
+## Home style
+
+State: in the source, on a branch, host runs only, on no unit. Asked for on 2026-12-26: a person who only plays
+games should not have to go through Play.
+
+**Settings > Appearance > Home** is Everything, Games or Systems. A new and an existing card have Everything.
+
+| Value | Home holds |
+| --- | --- |
+| Everything | The person's own [tiles](#tiles), the nine roots as a card comes |
+| Games | Games played last, then favorite games, then games from each system in turn, then the dock |
+| Systems | Each system with games, then the dock |
+
+The dock is Play, Listen, Read, Watch and Tools where they hold something, then Settings and Quit. A theme may draw
+it small ([Bunting](../apps/bunting/README.md), Wagtail, Sparrow); any other draws it as the last tiles.
+
+- It is made in [bird-home-style.h](../launcher/bird-home-style.h) as the same lines as a tiles file, so every look
+  draws it with no code of its own, and a game on Home is that game, with its picture and facts.
+- `Bird/state/home-style` holds `games` or `systems`; without the file it is Everything. The tiles file is not touched.
+- Changing a tile with Y writes what is on screen as the person's tiles and goes back to Everything.
+- At most 18 tiles. What doesn't fit is under Play.
+- **The first picture of a cold start** is already that Home, or the person's own tiles, as
+  [below](#home-in-the-first-picture).
+- A look built as a strip of categories (bladebird, chorus, jotter, lifelist, linnet, tern and xmbird) sets
+  `LOOK_GROUPED_HOME`: a made Home is then one category, **Games** or **Systems**, before the other roots, not a
+  category each. The person's own tiles are as before.
+- On a handheld: not tried. To check there: how long the first Home takes to change, and recent order after a game.
+
+### Home in the first picture
+
+The start archive carries one note, `/opt/bird/theme/home`: the word `games` or `systems`, or else the person's
+tiles file as it was. The start's menu reads it before its first picture, without the card.
+
+- With Games or Systems it draws the dock and empty frames, then fills them when the card is read. Own tiles show
+  their names at once; their pictures come with the card.
+- A on a frame or a tile that has nothing behind it yet is kept and done when the card is read. It is dropped if
+  something else stands there by then (the note can be older than the card), and by any other button.
+- `themes.py home` writes it, with the same checks and the same order of writes as choosing a theme. The menu asks
+  for it once the person leaves the Appearance page or the "Add to" page after a change. Nothing is written at
+  switch-off. A theme's archive carries the note too, and an update renews it.
+- The rewrite runs beside the menu, at idle priority, and shows nothing. **Before the supervisor does anything the
+  menu asks next, a power off or restart included, it waits for it.** With nothing running that costs one test.
+- If it can't be done (battery low, a card fault), the start keeps what it had, and `Bird/state/home-retry` has
+  the supervisor try again at the next three starts, beside the menu too. After that only a change of Home asks.
+- If the start's menu stops, `themes.py failed` goes back to the signed start file (or the theme without the
+  note) and keeps the release and that note in `Bird/state/home-refused`. A new build tries it again, and so does
+  a change of Home.
+- What keeps running it beside the menu safe, and would not if it changed:
+  - Nothing locks the start files. Whatever writes them must be asked through the supervisor, after the wait.
+    A second writer would share the selector and could turn BIRD read-only under this one.
+  - `bird-update.py` (over USB) does not go through the supervisor: it refuses while `/run/bird-home`, this
+    run's own work folder, exists. A run that was killed leaves the folder until a restart.
+  - The archive is whole on the card before the selector names it, so a power cut or a forced off keeps the old
+    start. A supervisor started by hand beside the first does not wait.
+  - The card check reads the data partition while the menu, and no program the menu asked for, is writing.
+    It believes a fault only if two looks agree, and a fault only means no rewrite.
+- With our own menu the note is one small part after the signed archive, under the name `home-style`. The note is
+  at most 4,094 bytes; a longer tiles file is left out. A tiles file that is blank or holds the usual nine in
+  their order is no note, so a new card is not rewritten for it.
+- Cost (estimates): one open and read before the first picture, and one 512-byte block in the archive for the
+  style word. One rewrite of the archive per change; its time is not measured. An action chosen during it waits
+  for the rest of it (about a second at most, a guess).
+- Not covered yet: a freshly made card has no note until the menu has asked once.
+- On a handheld: not tried.
 
 ## Tiles
 

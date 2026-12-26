@@ -541,6 +541,14 @@ warning in the kernel's log. Closing the lid does that. In build 22 and later.
 driver was still starting got it without the bank's supply being counted, and giving it back
 left the count one short. It is told to come again instead. In build 22 and later.
 
+### A graphics buffer whose program is gone
+
+[panfrost-gone-buffer.patch](panfrost-gone-buffer.patch): when a program was killed while the graphics chip still
+worked for it, the chip's fault handler could take up a buffer that was already being freed, and it was freed twice. That can
+damage any memory. It came up once, on handheld A on 2026-12-26, with test pictures that ran over the half second a job may take
+("refcount_t: addition on 0", then "underflow"). Such a buffer now counts as not found. Linux itself has no repair yet.
+From build 23 on. It compiles and was read by a second session, and has not run on a handheld.
+
 ### H700 gamepad
 
 The original [GPL driver](https://github.com/ROCKNIX/rocknix-joypad/tree/7647fdb0fc89cd69b284903bf7707e861df5dc7e)
@@ -1245,8 +1253,8 @@ supplies the environment and settings path, so the starter skips
 `/etc/profile`. Profiles, save folders and the five DS settings stay with the
 starter. A per-game DS entry, performance option or missing component declines.
 
-DSperate is the open second choice for DS ([bird-dsperate.h](bird-dsperate.h)). No build has it, and its
-program is the switch: without `/usr/bin/dsperate` nothing here changes. It plays when `play-choices`
+DSperate is the open second choice for DS ([bird-dsperate.h](bird-dsperate.h)), a part that a person
+adds. Its program is the switch: without `/usr/bin/dsperate` nothing here changes. It plays when `play-choices`
 names it for the game or for DS, or when the card has no `DraStic` folder. It draws to the panel itself,
 so no compositor starts, and it uses the save file in the folder where DraStic has it. Two different saves
 of one game in DraStic's two old places start nothing, as with DraStic.
@@ -1373,6 +1381,7 @@ tools/system/build.sh providers
 tools/system/build.sh port-libs
 tools/system/build.sh fetch-reader
 tools/system/build.sh reader
+tools/system/build.sh dsperate
 tools/system/build.sh system-full
 tools/system/build.sh system-full-test
 ```

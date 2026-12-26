@@ -3,16 +3,21 @@
  * first). The menu is used as always. What would leave it waits here: another game, the
  * same one, an app, a restart, power off. A small message says so (bird-toast.h), and a
  * game that only closes is named once it has taken a second. B or moving on takes a
- * waiting game back, only B a restart or power off. Sleep never waits.
+ * waiting game back, only B a restart or power off. Sleep never waits. Nothing waits for
+ * ever: after 28 s the menu is left all the same, and the supervisor asks once more.
+ * Who presses the exit buttons a second time means the game, which is on its way out:
+ * for the first two seconds Select and Start do nothing here.
  * Part of bird-launcher.c. The file is there before the menu starts or not at all:
  * without it this is one look for it at the start, and nothing after. */
 
-#define CLOSING_GAME LIVE_ROOT "/run/bird/closing-game"
-enum { CLOSING_WAITS_MS = 300, CLOSING_ALONE_MS = 1000, CLOSING_LOOK_MS = 20, CLOSING_IDLE_MS = 100 };
+#define CLOSING_GAME LIVE_ROOT "/run/bird/content-runner-closing.state"
+enum { CLOSING_WAITS_MS = 300, CLOSING_ALONE_MS = 1000, CLOSING_LOOK_MS = 20, CLOSING_IDLE_MS = 100, CLOSING_LONGEST_MS = 28000,
+       CLOSING_AGAIN_MS = 2000 };
 
 static char closing_name[64];                    /* as the menu keeps names, in capitals */
 static u32 closing_game;                         /* its number in the catalog, or none */
-static u64 closing_look_ms, closing_tell_ms;     /* closing_tell_ms 0: it was said */
+static u64 closing_look_ms, closing_tell_ms, closing_end_ms; /* closing_tell_ms 0: it was said */
+static u64 closing_again_ms;                     /* until then the exit buttons are the game's */
 static struct pending_launch_state closing_next; /* what opens when it is gone */
 static int closing_leave;                        /* or how the menu is left then */
 
@@ -60,6 +65,11 @@ static __attribute__((noinline, minsize)) void closing_begin(void) {
     closing = 1U;
     closing_look_ms = boot_ms();
     closing_tell_ms = closing_look_ms + CLOSING_ALONE_MS;
+    closing_again_ms = closing_look_ms + CLOSING_AGAIN_MS;
+}
+
+static int closing_exit_again(u16 code) {
+    return (code == BTN_SELECT || code == BTN_START) && boot_ms() < closing_again_ms;
 }
 
 static int closing_power(void) { return closing_leave == ACTION_REBOOT || closing_leave == ACTION_SHUTDOWN; }
@@ -126,6 +136,7 @@ static __attribute__((noinline, minsize)) int closing_holds(const struct pending
     if (launch) closing_next = *launch;
     else closing_leave = leave;
     closing_look_ms = now;
+    closing_end_ms = now + CLOSING_LONGEST_MS;
     /* A line that stands says the new one at once. */
     if (toast_now.kind) closing_tell_ms = now;
     else if (!closing_tell_ms || closing_tell_ms > now + CLOSING_WAITS_MS) closing_tell_ms = now + CLOSING_WAITS_MS;
@@ -154,7 +165,7 @@ static __attribute__((noinline, minsize)) int closing_service(void) {
     u64 now = boot_ms();
     if (now < closing_look_ms) return ACTION_NONE;
     closing_look_ms = now + (closing_waits() ? CLOSING_LOOK_MS : CLOSING_IDLE_MS);
-    if (closing_there()) {
+    if (closing_there() && !(closing_waits() && now >= closing_end_ms)) {
         if (closing_tell_ms && now >= closing_tell_ms) closing_tell();
         return ACTION_NONE;
     }

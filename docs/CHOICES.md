@@ -244,7 +244,8 @@ The names come from [parts.tsv](../tools/system/parts.tsv), which travels in the
 
 ### The 32-bit libraries, moved into their part
 
-*For the build after 22. Host tests only, on no unit.* `usr/lib32` (72 MB unpacked) left SYSTEM for `compat32`, "32-bit
+*For the build after 22. On no unit yet. On a computer the updaters of builds 20, 21 and 22 took a build with its parts
+list: every card with PortMaster got the part, and one without it did not.* `usr/lib32` (72 MB unpacked) left SYSTEM for `compat32`, "32-bit
 ports". Measured on build 21 (zstd 19, 128 KiB blocks, packed on a computer): SYSTEM is 28,246,016 bytes smaller, the part
 28,250,112 larger (39,841,792). The update file stays the same size; a card without the part is 28 MB smaller.
 Only 32-bit and x86 ports used the libraries. DraStic, PortMaster itself and the 64-bit ports are 64-bit.
@@ -319,6 +320,9 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
   `purple` or `no-letters`). Spaces and a newline follow the word. Blank means what a card without the file shows: Nintendo's
   buttons, plain. The allowed pairs and the usual style of each controller are `CONTROLLERS` in
   [build-catalog.py](../configurator/build-catalog.py). A link names only what isn't usual.
+- The page offers Home as Everything, Games or Systems; the tiles can be arranged only for Everything. A new card
+  also carries `Bird/state/home-retry` holding `0`, so the first start writes the start's note of Home
+  ([MENU.md](MENU.md)) and the second start shows the chosen Home in its first picture.
 
 **Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
 layout from `image.py` with made-up contents, choosing everything gives the

@@ -138,7 +138,7 @@ MODELS = {
             handle_with_menu handle_gamepad menu_down handle_volume"""),
         "launcher/bird-quick.h": ("f", "quick_open quick_present quick_twice quick_press menu_cancel"),
         "apps/kit/bird-kit.c": ("f", "menu_button set_button volume_pressed pad_event"),
-        "apps/game-menu/switcher.h": ("f", "told_twice read_others switcher go_to"),
+        "apps/game-menu/switcher.h": ("f", "told_twice read_games read_cards switcher close_music go_to"),
         "apps/game-menu/game-menu.c": ("f", "main"),
         SYSTEM + "bird-switch.h": ("f", "switch_ready switch_wait switch_game"),
         SYSTEM + "bird-session.h": ("f", "bird_pad_choices"),
@@ -148,6 +148,18 @@ MODELS = {
             on_run_changed on_child on_context menu_runs chosen on_second_look take_socket main"""),
         "tools/music/bird-music.c": ("f", """settle load hold content message event watch_over keep keep_awake"""),
         SYSTEM + "bird-standby.c": ("f", "play_on standby restore"),
+    },
+    "tools/jobs-model": {
+        SYSTEM + "bird-jobs.h": ("f", "job_read job_write job_drop jobs_scan job_run jobs_work jobs_command"),
+        "kernel/rocknix/stock-root/supervisor.sh": ("s", "jobs_stop jobs_start"),
+        PROVISION + "wireless.py": ("p", "__init__ read_note take keep again download leave_job fetch_update"),
+    },
+    "tools/wifi-model": {
+        "kernel/rocknix/stock-root/bird-network.sh": ("s", """wifi_start mark_held job_runs wifi_kept link_alone rest_radio network_turn network_turn_over wifi_want
+            wifi_unwant wifi_release_kept wifi_start_over wifi_connect wifi_join"""),
+        SYSTEM + "bird-link.sh": ("s", "radio_up lan stop"),
+        SYSTEM + "bird-wifi-rest.h": ("f", "wifi_radio_wanted"),
+        "tools/phone/bird-phone.c": ("f", "network network_stop online"),
     },
     "tools/home-model": {
         "launcher/bird-home.h": ("f", "home_place_of item_can_be_home write_home add_rows add_item_on_row add_row_is_member add_home_rows change_home"),

@@ -37,7 +37,7 @@ def box(shown, usual):
     return min(columns), rows[0], max(columns) + 1, rows[-1] + 1
 
 
-def run(tmp, film, name, script, closing=GAME, many=0, ready=True):
+def run(tmp, film, name, script, closing=GAME, many=0, ready=True, watched=True):
     """What the menu did: where it ended, its frames by number, and the noted ones."""
     at = tmp/name
     make_card(at/"storage")
@@ -49,19 +49,20 @@ def run(tmp, film, name, script, closing=GAME, many=0, ready=True):
     (at/"run/bird").mkdir(parents=True)
     if ready:
         (at/"run/bird/application-contract-ready").touch()
-    file = at/"run/bird/closing-game"
+    file = at/"run/bird/content-runner-closing.state"
     if closing == "unreadable":
-        file.symlink_to("closing-game")     # neither there nor missing
+        file.symlink_to("content-runner-closing.state")     # neither there nor missing
     elif closing:
         file.write_text(f"version=2\npath={closing}\n")
     (at/"script").write_text(script)
-    done = subprocess.run([film, at, at/"script"], capture_output=True, check=True, timeout=60)
-    frames = [done.stdout[i:i + SIZE] for i in range(0, len(done.stdout), SIZE)]
+    done = subprocess.run([film, at, at/"script"], stdout=subprocess.PIPE if watched else subprocess.DEVNULL,
+                          stderr=subprocess.PIPE, check=True, timeout=60)
+    frames = [done.stdout[i:i + SIZE] for i in range(0, len(done.stdout), SIZE)] if watched else []
     said = done.stderr.decode(errors="replace")
     left = re.search(r"menu left with (\d+) after (\d+) frames", said)
     marks = {name: int(number) for number, name in re.findall(r"^frame (\d+) (\S+)", said, re.M)}
     request = at/"run/bird/bird-launch-request"
-    return {"action": int(left[1]) if left else 0, "end": len(frames), "frames": frames, "marks": marks,
+    return {"action": int(left[1]) if left else 0, "end": int(left[2]) if left else len(frames), "frames": frames, "marks": marks,
             "at": lambda mark: frames[marks[mark]], "request": request.read_text() if request.exists() else ""}
 
 
@@ -119,6 +120,15 @@ def check(tmp, look):
     if look != "plain":
         return look
 
+    # The exit buttons pressed a second time are the game's: for two seconds they do nothing.
+    fast = "100 .\n200 a\n200 a\n200 a\n"
+    quiet = go("quiet", fast + "300 .\n300 .\n1500 .\n600 p after\n")
+    again = go("again", fast + "300 t\n300 s\n1500 .\n600 p after\n")
+    assert again["frames"] == quiet["frames"], "leaving a game twice opened a page of the menu"
+    later = go("later", fast + "300 .\n300 .\n1500 s\n600 p after\n")
+    assert later["at"]("after") != quiet["at"]("after"), "Start stayed dead"
+    usual = go("usual", fast + "300 .\n300 s\n1500 .\n600 p after\n", closing=None)
+    assert usual["at"]("after") != quiet["at"]("after"), "Start does nothing without a closing game either"
     # The line for a choice comes after 0.3 s, not at once.
     soon = go("soon", "300 u\n50 a\n50 d\n50 a\n200 p early\n200 p said\n")
     assert soon["at"]("early") != soon["at"]("said"), "no line 0.3 s after the choice"
@@ -131,6 +141,12 @@ def check(tmp, look):
     assert not kept["action"]
     sleep = go("sleep", QUIT + "300 a\n1500 .\n")
     assert sleep["action"] and sleep["end"] - sleep["marks"]["before"] <= 11
+
+    # One that never goes: what waits is let out after 28 s, the supervisor asks once more. Nothing else is.
+    for what, words, done in (("game", LIST + "300 a\n", none), ("restart", QUIT + "300 d\n300 a\n", off)):
+        stuck = go(f"stuck-{what}", words + "100 p asked\n27500 p waits\n3000 .\n", watched=False)
+        assert stuck["action"] == done["action"] and 0 < stuck["end"] - stuck["marks"]["waits"] <= 30, stuck
+    assert not go("stuck", LIST + "60000 .\n", watched=False)["action"]
 
     # What another program says: once until the handheld is switched off, and not to a child.
     said = "600 .\n400 N notice 3000 box-art-finished\n1000 p first\n4000 p over\n"

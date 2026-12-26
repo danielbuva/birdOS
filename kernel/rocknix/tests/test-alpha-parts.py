@@ -81,6 +81,12 @@ with tempfile.TemporaryDirectory() as d:
     p = plan(full, parts)["parts"]
     assert p.keys() == parts.keys()
     assert p["compat32"]["requires"] == ["portmaster-runtime"]
+    # What build 22 had comes with every update. A part that is new since is only offered,
+    # or a card would get systems that nobody chose (docs/CHOICES.md).
+    assert {name for name, row in tool["PARTS"].items() if row[0]} - set(tool["OFFERED"]) <= {
+        "arcade", "compat32", "ds", "koreader", "portmaster-runtime", "ppsspp", "save-import",
+        "scummvm", "scummvm-cjk", "scummvm-ultima"}
+    assert {name for name, row in p.items() if row.get("extra")} == set(tool["OFFERED"]) >= {"dsperate", "core-opera"}
     leaves = [name for bundle in p.values() for name in bundle["entries"]]
     assert len(leaves) == len(set(leaves))
     assert not set(leaves) & {"usr/bin/retroarch32", "usr/lib/ld-linux-armhf.so.3",
@@ -121,7 +127,7 @@ with tempfile.TemporaryDirectory() as d:
         assert sum(row["packed"] for row in embedded.values()) == len(parts) - 1
 
     # The three layouts (docs/CHOICES.md). What stays in SYSTEM is no one's prerequisite.
-    alone = {"compat32", "koreader", "portmaster-runtime", "save-import", "ds", "ppsspp",
+    alone = {"compat32", "koreader", "portmaster-runtime", "save-import", "ds", "dsperate", "ppsspp",
              "arcade", "scummvm", "scummvm-cjk", "scummvm-ultima"}
     for layout, packed in (("parts", parts.keys()), ("retroarch-in-system", parts.keys() - {"retroarch"}),
                            ("in-system", alone | tool["CHOSEN"])):

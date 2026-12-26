@@ -86,6 +86,22 @@
     "requires": [],
     "bios": [],
     "shared": [],
+    "id": "nds-dsperate",
+    "part": "dsperate",
+    "bytes": 3878912,
+    "name": "Nintendo DS with DSperate",
+    "desc": "Open-source Nintendo DS emulator.",
+    "covers": [
+     "nds-dsperate"
+    ],
+    "also": [
+     "nds"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "portmaster",
     "part": "portmaster-runtime",
     "bytes": 41222144,
@@ -2110,10 +2126,46 @@
     "depth": 0
    },
    {
+    "id": "menu-manage-appearance-home",
+    "name": "Home",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-appearance-tiles",
     "name": "Home tiles",
     "root": "manage",
     "depth": 1
+   },
+   {
+    "id": "menu-manage-appearance-topbar",
+    "name": "Top bar",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-appearance-topbar-battery",
+    "name": "Battery",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-appearance-topbar-wifi",
+    "name": "Wi-Fi",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-appearance-topbar-bluetooth",
+    "name": "Bluetooth",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-appearance-topbar-clock",
+    "name": "Clock",
+    "root": "manage",
+    "depth": 2
    },
    {
     "id": "menu-manage-appearance-picture",
@@ -4158,6 +4210,19 @@
    "bios": []
   },
   {
+   "id": "nds-dsperate",
+   "group": "standalone",
+   "name": "Nintendo DS (DSperate)",
+   "desc": "Open-source Nintendo DS emulator.",
+   "packs": [
+    "dsperate"
+   ],
+   "status": "untested",
+   "by_hand": true,
+   "requires": [],
+   "bios": []
+  },
+  {
    "id": "openbor",
    "group": "standalone",
    "name": "OpenBOR",
@@ -4615,6 +4680,10 @@
   "ds": {
    "bytes": 20201185,
    "download_bytes": 8048640
+  },
+  "dsperate": {
+   "bytes": 6763207,
+   "download_bytes": 3878912
   },
   "dtb-hdmi-on": {
    "bytes": 49090,

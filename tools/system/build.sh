@@ -253,9 +253,10 @@ extract_guest() {
 # the check, over the image's; everything else is the shipped table.
 init_check() {
     docker run --rm --network none --platform linux/arm64 --pull never -v "$volume:/work:ro" \
-        -v "$here:/recipe:ro" "$image" bash -ec '
+        -v "$here:/recipe:ro" -v "$repo/launcher/bird-charger-start.h:/contract/bird-charger-start.h:ro" \
+        "$image" bash -ec '
             source /recipe/alone.sh
-            alone -O2 -DBIRD_INIT_CHECK="\"/run/bird/check\"" -o /tmp/probe /recipe/bird-init.c
+            alone -O2 -I/contract -DBIRD_INIT_CHECK="\"/run/bird/check\"" -o /tmp/probe /recipe/bird-init.c
             cat /tmp/probe' >"$guest/bird-init-check"
 }
 if [[ $cmd = system*-test ]]; then
