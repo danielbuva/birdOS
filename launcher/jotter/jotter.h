@@ -311,6 +311,7 @@ static void jot_list(u32 root) {
         char title[96], system[48], words[64];
         const char *name, *value;
         u32 tone = lit ? JOT_PAPER : JOT_INK;
+        if (lit) look_chosen(2 * y, 2 * (y + JOT_ROW_H));
         if (y >= jot_bottom || y + JOT_ROW_H <= jot_top) continue;
         item = item_on_row(i);
         name = item_name(item);

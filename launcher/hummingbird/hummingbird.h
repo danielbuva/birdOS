@@ -794,6 +794,7 @@ static void hb_list(u32 root, int level) {
         }
         if (view == VIEW_MENU && row_is_muted(i)) alpha = 110U;
         if (lit) {
+            look_chosen(y - 18, y + 19);
             hb_round(x - 4, y - 18, width + 8, 37, 18, hb_mix(tone, HB_WHITE, 70U), tone, 256U);
             hb_round(x + 12, y - 16, width - 24, 11, 5, HB_WHITE, HB_WHITE, 46U);
         }

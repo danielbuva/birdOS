@@ -735,6 +735,7 @@ static void cr_map_name(u32 node, u32 slot, int on, int off) {
     if (whole > 200) whole = 200;
     left = x - whole / 2;
     if (left < 4) left = 4;
+    if (on) look_chosen(CTOP + y - 30, CTOP + top + high + 2);
     cr_disc(x, y, on ? 60 : 44, 0, off ? CSOFT : CINK);
     cr_disc(x, y, on ? 42 : 30, 0, CWHITE);
     cr_box(left - 4, top - 2, left + whole + 8, top + high + 2, 9, CPAPER);
@@ -1042,6 +1043,7 @@ static void cr_stops(u32 root, u32 level, u32 top, u32 lit) {
                         !name && !n && !count ? view + 1U : 0U};
         u64 key = cr_hash(CR_SEED, facts, sizeof(facts));
         key = cr_hash_text(cr_hash_text(key, name), value);
+        if (is_lit) look_chosen(CTOP + (int)n * CROW, CTOP + (int)(n + 1U) * CROW);
         if (!cr_begin(n, key, 0, (int)n * CROW, CLIST, CROW)) continue;
         cr_fill(0, 0, CLIST, CROW, CPAPER);
         if (!name) {

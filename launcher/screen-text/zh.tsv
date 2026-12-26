@@ -44,7 +44,6 @@ How it works	什么算数
 Sign out	退出登录
 Sign in again	重新登录
 Earn RetroAchievements online or offline.	边玩边拿 RETROACHIEVEMENTS，没有WI-FI也行。
-A OPEN   B LEAVE	A 打开   B 离开
 Download lists for all games?	获取全部游戏列表？
 This reads each game once, which takes longer for large disc games. You can stop and finish later.	每个游戏读一次，大光盘要花些时间。可随时停止，以后再继续。
 DOWNLOAD	获取
@@ -758,7 +757,6 @@ BYPASS CHARGE	USB 直供
 A OR LEFT/RIGHT TO CHANGE   B BACK	A或左右更改   B 返回
 TOOLS / BATTERY	工具 / 电池
 LIMIT APPLIES WHEN BYPASS CHARGE IS OFF	关闭直供时上限生效
-BATTERY SERVICE UNAVAILABLE	电池服务不可用
 RUN ON USB POWER WITHOUT CHARGING	用USB供电，暂停充电
 ADJUST IN 5% STEPS	每次调整5%
 SAVING SETTINGS	正在保存设置
@@ -1063,6 +1061,7 @@ PRESS A AGAIN TO CONFIRM	再按A执行
 DAY	天
 AUTO	自动
 REPLACES THE CURRENT SAVE	替换已存的
+REPLACES THE SAVE FROM	替换存档:
 OLDER SAVES ARE KEPT	旧存档会保留
 THIS SLOT IS EMPTY	此位置为空
 NOTHING SAVED HERE	这里没有存档

@@ -508,6 +508,7 @@ static void wx_list(void) {
         u32 tone = view == VIEW_MENU && row_is_muted(row) ? WX_GREY : lit ? WX_INK : WX_PLUM;
         char label[64];
         if (!name) continue;
+        if (lit) look_chosen(y + 4, y + 42);
         if (lit) wx_box(14, y + 8, 6, 30, 3, WX_ACCENT);
         value = wx_value(item, label, sizeof(label), &changes);
         if (value) {
