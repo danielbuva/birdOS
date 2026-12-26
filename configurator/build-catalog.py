@@ -283,6 +283,15 @@ def offer(model: dict) -> dict:
             set(download) - {"build"} != {"release", "sha256"} or type(download.get("build", 1)) is not int or not re.fullmatch(r"[0-9a-f]{64}", download["sha256"]) or
             not re.fullmatch("v" + re.escape(version) + r"-i[0-9a-f]{7}", download["release"])):
         raise SystemExit("offer: the download must be a build of this version")
+    # A release offers only the themes the owner has gone through and cleared, one at a
+    # time: their ids, and "original" for the built-in menu. Before a release all are shown.
+    cleared, looks = src["cleared"], src["looks"]
+    if set(cleared) - set(looks) - {"original"}:
+        raise SystemExit("offer: cleared themes that don't exist: " + ", ".join(sorted(set(cleared) - set(looks) - {"original"})))
+    if download is not None:
+        if "original" not in cleared:
+            raise SystemExit('offer: no release until the built-in menu is cleared ("original" in "cleared")')
+        looks = {name: look for name, look in looks.items() if name in cleared}
     later = src["later"]
     if not set(later) <= {"apps", "themes", "tongues", "menu-layout"}:
         raise SystemExit("offer: unknown row in later")
@@ -305,7 +314,7 @@ def offer(model: dict) -> dict:
                 look["measured"] is None or set(look["measured"]) == MEASURES):
             raise SystemExit("offer: a look needs " + ", ".join(sorted(LOOK)) + "; measured is null or " + ", ".join(sorted(MEASURES)))
     return {"stage": src["stage"], "version": version, "download": download, "parts": parts, "later": later,
-            "base_bytes": src["base_bytes"] + kept, "shared": shared, "choices": rows, "emulators": small, "looks": src["looks"],
+            "base_bytes": src["base_bytes"] + kept, "shared": shared, "choices": rows, "emulators": small, "looks": looks, "cleared": cleared,
             # A part whose every system is hidden is hidden with them.
             "hidden": sorted({*hidden, *(r["id"] for r in rows if set(r["covers"]) <= set(hidden))}), "tried": tried}
 
