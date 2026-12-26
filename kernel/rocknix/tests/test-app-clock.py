@@ -367,6 +367,42 @@ class Clock(unittest.TestCase):
         app.press("b")
         self.assertEqual(app.end(), 0)
 
+    def test_a_pipe_in_place_of_a_temporary_file_shows_the_write_error(self):
+        def start_timer():
+            self.soon(3600)
+            app = App([str(self.build / "bin/clock"), "timer"], env=self.env)
+            try:
+                time.sleep(0.3)
+                before = app.pixels()
+                app.press("a", settle=0.2)
+                error = app.pixels()
+                self.assertNotEqual(before, error)
+                app.press("a")  # dismiss NOT SAVED
+            finally:
+                app.press("b")
+                status = app.end(2)
+            self.assertEqual(status, 0)
+            return error
+
+        temp = self.home / "clock.tsv.new"
+        temp.mkdir()
+        error = start_timer()
+        temp.rmdir()
+        os.mkfifo(temp)
+        self.assertEqual(start_timer(), error)
+        self.assertTrue(temp.is_fifo())
+        temp.unlink()
+
+        temp = self.home / "waiting.new"
+        os.mkfifo(temp)
+        reader = os.open(temp, os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            self.assertEqual(start_timer(), error)
+            self.assertTrue(temp.is_fifo())
+            self.assertEqual(os.read(reader, 1), b"")
+        finally:
+            os.close(reader)
+
     def test_clock_settings_must_be_a_file(self):
         os.mkfifo(self.home / "clock.tsv")
         app = App([str(self.build / "bin/clock")], env=self.env)
