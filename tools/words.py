@@ -100,7 +100,7 @@ def main() -> int:
         screens = menu.screen_words(code)
         missing = [t for t in english if t not in screens]
         gone = [t for t in screens if t not in english]
-        long = [said for text, said in screens.items() if len(text) <= LINE < len(said)]
+        long = [said for text, said in screens.items() if len(text) <= LINE < menu.columns(said)]  # a wide letter takes two
         print(f"{code}: {len(missing)} of {len(english)} texts of screens and apps lack a translation"
               + (f", {len(long)} would be cut off on a line: {long[:3]}" if long else "")
               + (f", {len(gone)} translations are of texts no screen has: {gone[:5]}" if gone else ""))
