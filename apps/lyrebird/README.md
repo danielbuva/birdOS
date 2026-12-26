@@ -30,7 +30,7 @@ root the buttons do what they do in the plain menu.
 | Page | Night, Paper |
 
 **My photo** is the one [Photos keeps as a start picture](../../docs/START_PICTURE.md): open a picture, SELECT, Start
-picture, Yes. It does not have to be chosen under Manage as well. It is one for the whole handheld.
+picture, Yes. It does not have to be chosen under Settings as well. It is one for the whole handheld.
 
 ## What it works with
 

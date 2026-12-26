@@ -8,6 +8,7 @@ import shutil
 import socket
 import struct
 import subprocess
+from host_wait import process_communicate, process_wait
 import sys
 import tempfile
 import time
@@ -89,7 +90,7 @@ with tempfile.TemporaryDirectory() as temporary:
             action()
             time.sleep(seconds)
             capture.terminate()
-            data = capture.communicate()[0]
+            data = process_communicate(capture, "audio capture EOF after terminate", 30)[0]
             samples = array.array("h", data[:len(data) // 2 * 2])
             return max((abs(v) for v in samples), default=0)
 
@@ -119,7 +120,7 @@ with tempfile.TemporaryDirectory() as temporary:
         settled(1, "after standby")
         settled(0, "no press for a while", seconds=12)
         chime.kill()
-        chime.wait()
+        process_wait(chime, "killed chime fixture exit")
 
         # A look's own sound, while its menu says it is the one up; else ours.
         chime = start("clicks")
@@ -134,7 +135,7 @@ with tempfile.TemporaryDirectory() as temporary:
             tell("g")
             settled(0, "a game starts")
         chime.kill()
-        chime.wait()
+        process_wait(chime, "killed chime fixture exit")
 
         chime = start("music", menu=False)
         time.sleep(0.3)
@@ -145,7 +146,7 @@ with tempfile.TemporaryDirectory() as temporary:
         tell("g")
         settled(0, "a game starts")
         chime.kill()
-        chime.wait()
+        process_wait(chime, "killed chime fixture exit")
 
         # The menu left as it started, and its 'g' went to nobody.
         chime = start("music")
@@ -153,7 +154,7 @@ with tempfile.TemporaryDirectory() as temporary:
         (tmp / "proc/123/comm").write_text("retroarch\n")
         settled(0, "music over a game")
         chime.kill()
-        chime.wait()
+        process_wait(chime, "killed chime fixture exit")
 
         # A file of the person's goes to the player, which is gone with the menu.
         (music / "song.ogg").write_bytes(b"x")
@@ -179,4 +180,4 @@ with tempfile.TemporaryDirectory() as temporary:
         for process in (chime, server):
             if process:
                 process.kill()
-                process.wait()
+                process_wait(process, "killed chime fixture cleanup")

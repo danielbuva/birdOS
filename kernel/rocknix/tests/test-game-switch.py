@@ -7,6 +7,7 @@ import signal
 import socket
 import struct
 import subprocess
+from host_wait import process_read, process_wait, wait_until
 import sys
 import tempfile
 import threading
@@ -164,14 +165,14 @@ with tempfile.TemporaryDirectory() as name:
         ready.unlink(missing_ok=True)
         group.mkdir()
         game = subprocess.Popen(["/bin/sh", "-c", f"trap '{on_term}' TERM; echo >{ready}; while :; do sleep .02; done"])
-        (group / "cgroup.procs").write_text(str(game.pid))
-        while not ready.exists():
-            time.sleep(.005)
-        inode = f"{group.stat().st_ino:016x}" * 2
-        record.write_text(f"version=2\nboundary=systemd-scope\nstate=active\nsession_token={token}\n"
-                          f"boot_id={BOOT}\nunit={unit}\ninvocation_id={inode}\ncontrol_group=/system.slice/{unit}\n")
-        before()
+        completed = False
         try:
+            (group / "cgroup.procs").write_text(str(game.pid))
+            wait_until(ready.exists, "game-switch ready marker", 20, interval=.005)
+            inode = f"{group.stat().st_ino:016x}" * 2
+            record.write_text(f"version=2\nboundary=systemd-scope\nstate=active\nsession_token={token}\n"
+                              f"boot_id={BOOT}\nunit={unit}\ninvocation_id={inode}\ncontrol_group=/system.slice/{unit}\n")
+            before()
             with open(tmp / "printed", "w") as out:
                 client_run = subprocess.Popen([client, *argv], stdout=out)
             for _ in range(200):
@@ -180,20 +181,21 @@ with tempfile.TemporaryDirectory() as name:
                 time.sleep(.005)
             if client_run.poll() is None:
                 press(*events)
-            code = client_run.wait(20)
+            code = process_wait(client_run, "game-switch control command exit", 20)
             ended = game.poll() is not None
+            completed = True
         finally:
             if game.poll() is None:
                 game.send_signal(signal.SIGKILL)
-            game.wait()
+            process_wait(game, "game-switch fixture exit")
             for _ in range(100):
                 try:
                     group.rmdir()
                     break
                 except OSError:
                     time.sleep(.01)
-            record.unlink()
-            lease.unlink()
+            record.unlink(missing_ok=not completed)
+            lease.unlink(missing_ok=not completed)
         choice = wanted.read_text() if wanted.exists() else None
         if choice is not None:
             assert choice.startswith(inode + "\n"), choice
@@ -325,14 +327,14 @@ with tempfile.TemporaryDirectory() as name:
                                   'mount -t tmpfs card "$1" && echo game >"$1/Later.sfc" && echo mounted && exec sleep 60',
                                   "sh", str(inserted)], stdout=subprocess.PIPE)
         try:
-            assert first.stdout.readline() == b"mounted\n" and not later.exists()
+            assert process_read(first, first.stdout.readline, "inserted mount marker") == b"mounted\n" and not later.exists()
             (tmp / "view").unlink()
             (tmp / "view").symlink_to(f"/proc/{first.pid}/ns/mnt")
             assert chord([GO], text=f"{sfc}\n{later}\n{gb}\n")[2] == f"1\nsnes9x\nLATER\n{later}\n"
             assert chord([GO], text=f"{gb}\n{sfc}\n{later}\n")[2] == requests[sfc]
         finally:
             first.kill()
-            first.wait()
+            process_wait(first, "inserted mount holder exit")
             first.stdout.close()
             (tmp / "view").unlink()
             (tmp / "view").symlink_to("/proc/self/ns/mnt")

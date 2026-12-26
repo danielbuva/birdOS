@@ -15,6 +15,7 @@ import signal
 import ssl
 import struct
 import subprocess
+from host_wait import process_communicate
 import sys
 import tempfile
 import threading
@@ -968,7 +969,7 @@ class Scraper(unittest.TestCase):
             app = self.start()
             time.sleep(pause)
             app.process.kill()
-            app.process.communicate()
+            process_communicate(app.process, "killed scraper fixture output")
             app.end()
             self.check_all()
         self.server.delay = 0

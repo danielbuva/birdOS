@@ -213,7 +213,7 @@ static int read_pages(const char *path)
         case NEXT: {
             char reply[64];
             int hit, down;
-            if ((a == SEARCH || !*find) && !kit_ask("Search", "Words in this guide", find, sizeof(find), 0))
+            if ((a == SEARCH || !*find) && !kit_ask("Search", "Search this guide", find, sizeof(find), 0))
                 break;
             if (!*find)
                 break;
