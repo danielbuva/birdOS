@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace music
+
+test "as it should be" { explore("as it should be", .{}, false) }
+
+test "the lock over a game" { explore("the lock over a game", .{ game_sleeps: false }, true) }
+test "told to play once it is open" { explore("told to play once it is open", .{ opens_silent: false }, true) }
+test "PLAY only takes back a pause" { explore("PLAY only takes back a pause", .{ press_counts: false }, true) }
+test "nobody says what is on the screen" { explore("nobody says what is on the screen", .{ told: false }, true) }
+test "nobody says that it is over" { explore("nobody says that it is over", .{ told_end: false }, true) }
+test "awake to the end of the battery" { explore("awake to the end of the battery", .{ low_sleeps: false }, true) }
+
+pub fn explore(name: str, m: Rules, broken: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Rules, S, A>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${name}: PROVED states=${states} edges=${edges}")
+            }
+            assert !broken
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            assert broken
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}
