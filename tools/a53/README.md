@@ -306,6 +306,7 @@ for one (a guess, not looked at).
 | An instruction, OpenGL ES 24.0.9 | 1.5 ns | B, fitted |
 | An instruction, Vulkan 26.3.3 | 1.1 ns | B, fitted |
 | An uncached load of up to 16 bytes | 0.25 µs | B, fitted, and 0.26 µs from reading long index lists |
+| An uncached pair of 16 bytes (`ldp q`) | 0.21 µs, so half the time a byte | C, reading the whole screen, medians of six runs: 71.3 ms with loads of 4 bytes, 18.2 with 16, 9.0 with pairs |
 | A graphics job that others wait for, however small | about 0.08 ms of the graphics chip | B, Vulkan, one job or three before each draw against none |
 
 What didn't pay, so nobody tries it again without a new reason:
