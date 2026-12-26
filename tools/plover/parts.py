@@ -54,10 +54,10 @@ class Art:
     def slab(self, x0, y0, x1, y1, colour):
         """A wall: light from the left, a shaded right side, a grain."""
         for x in range(int(x0 * K), int(x1 * K)):
-            t = (x / K - x0) / (x1 - x0)
+            t = int((x / K - x0) / (x1 - x0) * 6) / 6     # broad bands of light pack small
             c = mix(mix(colour, (255, 240, 220), 0.18), mix(colour, NIGHT, 0.34), t)
             self.d.line((x, y0 * K, x, y1 * K), fill=c)
-        for _ in range(int((x1 - x0) * (y1 - y0) / 45)):
+        for _ in range(int((x1 - x0) * (y1 - y0) / 160)):
             x, y = self.r.uniform(x0 + 1, x1 - 4), self.r.uniform(y0 + 1, y1 - 2)
             self.line([(x, y), (x + self.r.uniform(2, 4), y)], mix(colour, NIGHT, 0.3) + (110,), 0.8)
         self.line([(x0, y0), (x0, y1)], (255, 232, 200, 150), 1.2)
@@ -543,7 +543,7 @@ def ground():
             q = r.uniform(2, 5)
             wrapped(a.disc, x, y, q, (140, 130, 160), q * 0.65)
             wrapped(a.disc, x - q * 0.2, y - q * 0.2, q * 0.6, (178, 168, 194), q * 0.38)
-    for _ in range(700):                             # grass and flowers
+    for _ in range(420):                             # grass and flowers
         x, y = r.uniform(0, SW), ABOVE + r.uniform(2, 150)
         if r.random() < 0.82:
             c = r.choice(((150, 208, 124), (60, 118, 92), (118, 184, 112)))
@@ -666,8 +666,8 @@ def text():
     made = pictures()
     extra = (f"#define PL_PLACE_W {W}\n#define PL_PLACE_H {H}\n#define PL_PLACE_BASE {BASE}\n"
              f"#define PL_STRATA_W 720\n#define PL_GROUND_W {SW}\n#define PL_GROUND_H {SH}\n#define PL_GROUND_ABOVE {ABOVE}")
-    body = sprites.header("tools/plover/parts.py", "pl", made, extra, {"ground": 64, "moon": 40, "neighbour": 40,
-                                                                "strata": 16})
+    body = sprites.header("tools/plover/parts.py", "pl", made, extra, {
+        **{m.__name__: 96 for m in PLACES}, "ground": 40, "moon": 24, "neighbour": 24, "strata": 12})
     body += "static const struct fk_sprite *const pl_places_art[] = {\n    " + ", ".join(
         f"&pl_{m.__name__}" for m in PLACES) + ",\n};\n"
     body += "enum { " + ", ".join(f"PL_{m.__name__.upper()}" for m in PLACES) + " };\n"
