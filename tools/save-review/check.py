@@ -46,6 +46,38 @@ void sha256_starts(sha256_context *), sha256_update(sha256_context *, const uint
     compile_test(work, "psp", "psp.cpp", "-Wl,--wrap=rename,--wrap=read")
 
 
+def frontend(work):
+    inputs = Path(os.environ["RA_INPUTS"]).resolve()
+    # Verify exactly the two local sources before unpacking. No fetching.
+    import hashlib
+    for line in (SYSTEM / "sources").read_text().splitlines():
+        if len(line.split()) < 2:
+            continue
+        digest, name = line.split()[:2]
+        if name in {"source.tgz", "patches.tgz"}:
+            h = hashlib.sha256()
+            with (inputs / name).open("rb") as f:
+                for block in iter(lambda: f.read(1024 * 1024), b""):
+                    h.update(block)
+            if digest != h.hexdigest():
+                raise ValueError(f"{name} does not match tools/system/sources")
+    cmd = """source "$1/apps.sh"
+apps_prepare_frontend_inputs "$2"
+cd retroarch
+apps_patch_frontend "$1" "$3"
+"""
+    result = subprocess.run(["bash", "-c", cmd, "frontend", SYSTEM, inputs, ROOT / "launcher"],
+                            cwd=work, capture_output=True, text=True)
+    if result.returncode:
+        sys.stderr.write(result.stderr)
+        result.check_returncode()
+    command = work / "retroarch/command.c"
+    (work / "frontend.h").write_text(
+        section(work / "retroarch/save.c", "static bool content_load_ram_file(") +
+        section(command, "static size_t auto_state_path(") +
+        section(command, "bool command_event_load_auto_state("))
+
+
 def retro(work):
     # Reuse the synthetic cartridge and real frontend headers of check-commit.c.
     for name in ("dynamic/dylib.h", "lrc_hash.h", "configuration.h", "core_option_manager.h"):
@@ -55,16 +87,42 @@ def retro(work):
     text = (SYSTEM / "bird-pair.patch").read_text()
     api = text[text.index("+enum bird_pair_result"):text.index("\n", text.index("+void bird_slot_end"))]
     (work / "pair-api.h").write_text("\n".join(line[1:] for line in api.splitlines() if line.startswith("+")) + "\n")
+    # Reassemble a contiguous hunk of production slot selection code.
+    slot = text[text.index("+struct bird_slot\n"):text.index("+void command_slot_saved(const struct bird_slot *slot, const char *path);")]
+    scan = text[text.index("+enum { BIRD_MAX_KEEP"):text.index(" void command_event_set_replay_auto_index")]
+    (work / "index.h").write_text("\n".join(line[1:] for line in (slot + scan).splitlines()
+                                            if line.startswith(("+", " "))) + "\n")
     queue = SYSTEM / "bird-save-queue.h"
     (work / "queue.h").write_text("".join(section(queue, f"static {signature}(") for signature in
         ("bool next_save", "bool claim_name", "bool claim_part", "ssize_t claim_target",
          "bool newest_claim", "void requeue_failed", "bool nobody_plays")))
-    compile_test(work, "retro", "retro.c", "-D_GNU_SOURCE", "-lz",
+    extra = []
+    if "RA_INPUTS" in os.environ:
+        frontend(work)
+        extra = ["-DHAVE_INPUTS"]
+    compile_test(work, "retro", "retro.c", "-D_GNU_SOURCE", *extra, "-lz",
                  "-Wl,--wrap=open,--wrap=lstat,--wrap=mkstemp,--wrap=rename")
 
 
+def manual(work):
+    compile_test(work, "manual", "manual.c")
+
+
+def bor(work):
+    compile_test(work, "bor", "bor.c", "-Wl,--wrap=rename")
+
+
+def drastic(work):
+    compile_test(work, "drastic", "drastic.c", SYSTEM / "drastic-save.c", "-fno-builtin",
+                 '-DBIRD_SAVE_RUN="run"', "-Wl,--wrap=write,--wrap=fsync,--wrap=close,--wrap=rename",
+                 "-ldl", "-lz")
+
+
 CASES = {
-    retro: "ra-control ra-clock ra-marker ra-interval ra-keep ra-aside ra-player",
+    manual: "manual-control manual-undo",
+    bor: "bor-control bor-crash",
+    drastic: "ds-control ds-exit ds-slot",
+    retro: "slot-control slot-select slot-scan ra-control ra-clock ra-marker ra-interval ra-keep ra-aside ra-player",
     psp: "psp-control psp-publish psp-cut psp-read psp-retry psp-mark psp-claim",
 }
 
@@ -73,12 +131,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cases", nargs="*", help="case names, or a group such as psp")
     args = parser.parse_args()
+    if "RA_INPUTS" in os.environ:
+        CASES[retro] += " ra-load ra-auto"
+    elif not args.cases or "retro" in args.cases:
+        print("SKIP: ra-load and ra-auto require the pinned archives in RA_INPUTS")
     names = {case: build for build, group in CASES.items() for case in group.split()}
     unknown = set(args.cases) - names.keys() - {build.__name__ for build in CASES}
     if unknown:
         parser.error("unknown cases: " + ", ".join(sorted(unknown)))
     if sys.platform != "linux":
-        print("SKIP: use a Linux host with glibc, or the container in README.md")
+        print("SKIP: use a Linux host with glibc, or a Linux container")
         return 77
     failed = ran = 0
     with tempfile.TemporaryDirectory(prefix="save-review-") as tmp:

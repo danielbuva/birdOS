@@ -111,6 +111,8 @@ static int interval(void)
     return 0;
 }
 
+#include "slots.h"
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -122,6 +124,12 @@ int main(int argc, char **argv)
     strcpy(game, folder);
     strcat(game, "/card/game.state.auto");
     assert(!mkdir("run", 0700) && !mkdir("card", 0700));
+    if (!strncmp(test, "slot-", 5))
+        return slots(test);
+#ifdef HAVE_INPUTS
+    if (!strcmp(test, "ra-load") || !strcmp(test, "ra-auto"))
+        return load_miss(test);
+#endif
     if (!strcmp(test, "ra-player")) {
         assert(bird_save_buffer("run/player", "-\n", 2, false) && nobody_plays());
         player_error = true;
