@@ -1096,8 +1096,8 @@ Y AUTO PICTURES: ON   B BACK	Y 그림 자동: 켬   B 뒤로
 Y AUTO PICTURES: OFF   B BACK	Y 그림 자동: 끔   B 뒤로
 X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X 보기   Y 그림 자동: 켬   B 뒤로
 X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X 보기   Y 그림 자동: 끔   B 뒤로
-Y AUTO PICTURES: ON   B STOP, KEEPS WHAT IS DONE	Y 그림 자동: 켬   B 중지, 완료분 유지
-Y AUTO PICTURES: OFF   B STOP, KEEPS WHAT IS DONE	Y 그림 자동: 끔   B 중지, 완료분 유지
+Y AUTO PICTURES: ON   B STOP, SAVE AND QUIT	Y 그림 자동: 켬   B 중지, 저장하고 종료
+Y AUTO PICTURES: OFF   B STOP, SAVE AND QUIT	Y 그림 자동: 끔   B 중지, 저장하고 종료
 Shall I find pictures for new games, whenever Wi-Fi is on?	Wi-Fi가 켜지면 새 게임 그림을 찾아 줄까?
 PICTURES FOR YOUR GAMES	게임 그림
 Get pictures for new	새 게임의 그림을
