@@ -498,7 +498,7 @@ def main():
                     found = (x.split()[1] for x in notes.partition("section=mounts\n")[2].partition("section=")[0].splitlines())
                     seen[form] = sorted(x for x in found if x != "/flash/bird/launcher-base.xrgb")  # Lies beside the pack.
                 if name == "open-card" and open_bird(image) or \
-                        name == "old-update" and not re.search(r"^Unsupported operating.*\n(.*\n)*Cleaning up.*done$", text, re.M):
+                        name == "old-update" and not re.search(r"Unsupported operating.*\nCleaning up.*done\n(.*\n)*Normal startup in 30s", text):
                     good = False
                 if args.late and reason is None and not re.search(r"^LOADER bird-boot[^\0]*\0?\n(.*\n)*LOG .*bird-archive: complete", text, re.M):
                     good = False
