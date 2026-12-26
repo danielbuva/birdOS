@@ -4,7 +4,15 @@
  * and draw menu_marks its own way. Part of bird-launcher.c. Nothing is read
  * before the first frame: the marks are looked at when the battery is. */
 
-#define MARK_WIFI 1U /* joined to a network */
+/* The bits of menu_marks. All clear is the bar as it comes: the battery as an
+ * icon and a percent, and no mark. */
+#define MARK_WIFI 1U      /* joined to a network */
+#define MARK_BLUETOOTH 2U /* on */
+#define MARK_NO_ICON 4U   /* Settings, Top bar: the battery without its icon */
+#define MARK_NO_PERCENT 8U
+
+#define BAR_LOW_PERCENT 15 /* a hidden battery shows again from here down */
+#define BLUETOOTH_PATH "/sys/class/bluetooth/hci0"
 
 #define WIFI_LINK_PATH "/sys/class/net/wlan0/operstate"
 #define WIFI_SWITCH_PATH "/storage/bird-data/Bird/state/wifi-on"
@@ -14,8 +22,21 @@
 #define WIFI_IS_UP 2
 
 static void rectangle(int x, int y, int width, int height, u32 value);
+static u32 read_setting(u32 index);
 static u32 menu_marks;
 static __attribute__((unused)) u32 displayed_marks;
+/* A look draws with its own, which may go to a picture of its own. */
+typedef void (*bar_fill_fn)(int x, int y, int width, int height, u32 value);
+
+static __attribute__((unused)) int bar_battery_low(void) {
+    return battery_percent >= 0 && battery_percent <= BAR_LOW_PERCENT && charging_state != 1;
+}
+static __attribute__((unused)) int bar_battery_icon(void) {
+    return !(menu_marks & MARK_NO_ICON) || bar_battery_low();
+}
+static __attribute__((unused)) int bar_battery_percent(void) {
+    return !(menu_marks & MARK_NO_PERCENT) || bar_battery_low();
+}
 
 static __attribute__((noinline, minsize)) int wifi_joined(void) {
     char value[2] = {0, 0};
@@ -36,16 +57,52 @@ static __attribute__((noinline, minsize)) int wifi_link_state(void) {
     return WIFI_IS_WAITING;
 }
 
-/* One open, taken when the battery is read. */
+/* A few opens, taken when the battery is read and when a setting changes. A
+ * hidden mark is not looked for. */
 static __attribute__((noinline, minsize)) void read_menu_marks(void) {
-    menu_marks = wifi_joined() ? MARK_WIFI : 0U;
+    /* bar-battery's choices: both, percent, icon, hidden. */
+    static const u8 battery[4] = {0U, MARK_NO_ICON, MARK_NO_PERCENT, MARK_NO_ICON | MARK_NO_PERCENT};
+    u32 marks = battery[read_setting(SETTING_BAR_BATTERY) & 3U];
+    long fd;
+    if (!read_setting(SETTING_BAR_WIFI) && wifi_joined()) marks |= MARK_WIFI;
+    if (!read_setting(SETTING_BAR_BLUETOOTH)) {
+        fd = fixed_open(BLUETOOTH_PATH, O_RDONLY | O_CLOEXEC);
+        if (fd >= 0) {
+            sys_close((int)fd);
+            marks |= MARK_BLUETOOTH;
+        }
+    }
+    menu_marks = marks;
+}
+
+/* The marks, ending at right, 18 high from y. Returns where they begin. */
+static __attribute__((noinline, minsize, unused)) int draw_bar_marks(bar_fill_fn fill, int right, int y, u32 colour) {
+    if (menu_marks & MARK_WIFI) {
+        right -= 16;
+        for (int bar = 0; bar < 3; bar++)
+            fill(right + bar * 6, y + 14 - bar * 6, 4, 6 + bar * 6, colour);
+        right -= 8;
+    }
+    if (menu_marks & MARK_BLUETOOTH) {
+        /* The rune: a stem, and two points to its right that cross to the left. */
+        right -= 10;
+        fill(right + 4, y, 2, 18, colour);
+        for (int step = 0; step < 4; step++) {
+            fill(right + 6 + (step < 2 ? step : 3 - step) * 2, y + 1 + step * 2, 2, 2, colour);
+            fill(right + 6 + (step < 2 ? step : 3 - step) * 2, y + 9 + step * 2, 2, 2, colour);
+        }
+        for (int step = 0; step < 2; step++) {
+            fill(right + step * 2, y + 5 + step * 2, 2, 2, colour);
+            fill(right + step * 2, y + 11 - step * 2, 2, 2, colour);
+        }
+        right -= 8;
+    }
+    return right;
 }
 
 #ifndef LOOK_DRAWS_MARKS
 /* The marks end at right, and sit on the battery's baseline. */
 static __attribute__((noinline, minsize)) void draw_menu_marks(int right, int y, u32 colour) {
-    if (menu_marks & MARK_WIFI)
-        for (int bar = 0; bar < 3; bar++)
-            rectangle(right - 16 + bar * 6, y + 12 - bar * 6, 4, 6 + bar * 6, colour);
+    (void)draw_bar_marks(rectangle, right, y - 2, colour); /* y: the battery's body */
 }
 #endif

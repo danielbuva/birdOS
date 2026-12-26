@@ -56,6 +56,10 @@ manage.appearance.clips	GAME CLIPS	setting	game-clips	app:scraper
 manage.appearance.sound	MENU SOUND	setting	menu-sound
 manage.appearance.haptics	HAPTICS	setting	haptics
 manage.appearance.saver	SCREENSAVER	setting	screensaver
+manage.appearance.bar	TOP BAR	page
+manage.appearance.bar.battery	BATTERY	setting	bar-battery
+manage.appearance.bar.wifi	WI-FI	setting	bar-wifi
+manage.appearance.bar.bluetooth	BLUETOOTH	setting	bar-bluetooth
 manage.appearance.frontends	FRONTENDS	later
 manage.appearance.themes	THEMES	apps
 manage.hardware	HARDWARE	page
@@ -167,6 +171,14 @@ menu-sound	word	OFF		THE MENU MAKES NO SOUND
 menu-sound	word	CLICKS	clicks	CLICKS EVERY TIME YOU PRESS
 menu-sound	word	MUSIC	music	PLAYS BIRD/MUSIC, OR OUR TUNE
 menu-sound	word	BOTH	both	PLAYS CLICKS AND MUSIC
+bar-battery	word	BOTH		SHOWS THE BATTERY ICON AND THE PERCENT
+bar-battery	word	PERCENT	percent	SHOWS THE BATTERY AS A PERCENT
+bar-battery	word	ICON	icon	SHOWS THE BATTERY AS AN ICON
+bar-battery	word	HIDDEN	off	STILL APPEARS WHEN THE BATTERY IS LOW
+bar-wifi	word	SHOWN		SHOWS A MARK WHEN WI-FI IS CONNECTED
+bar-wifi	word	HIDDEN	off	NO WI-FI MARK IN THE TOP BAR
+bar-bluetooth	word	SHOWN		SHOWS A MARK WHEN BLUETOOTH IS ON
+bar-bluetooth	word	HIDDEN	off	NO BLUETOOTH MARK IN THE TOP BAR
 haptics	word	OFF		THE MENU DOESN'T VIBRATE
 haptics	word	LIGHT	light	VIBRATES LIGHTLY AS YOU MOVE
 haptics	word	MEDIUM	medium	VIBRATES AS YOU MOVE

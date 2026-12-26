@@ -911,20 +911,27 @@ static void xmb_status(void) {
     struct xmb_date now = xmb_now();
     u32 length = 0U, hour = now.hour;
     int x = 696, y = 30;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && (bar_battery_percent() || bar_battery_icon())) {
         u32 tone = charging_state == 1 ? 0x8ee08eU : 0xffffffU;
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        x -= xmb_width(&xmb_small, text);
-        (void)xmb_text(&xmb_small, x, y, text, 230U, 60, 0);
-        x -= 36;
-        rectangle(x, y - 7, 26, 2, tone), rectangle(x, y + 5, 26, 2, tone);
-        rectangle(x, y - 7, 2, 14, tone), rectangle(x + 24, y - 7, 2, 14, tone);
-        rectangle(x + 26, y - 3, 3, 6, tone);
-        rectangle(x + 4, y - 3, battery_percent * 18 / 100, 6, tone);
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            x -= xmb_width(&xmb_small, text);
+            (void)xmb_text(&xmb_small, x, y, text, 230U, 60, 0);
+            x -= bar_battery_icon() ? 36 : 0;
+        } else {
+            x -= 29;
+        }
+        if (bar_battery_icon()) {
+            rectangle(x, y - 7, 26, 2, tone), rectangle(x, y + 5, 26, 2, tone);
+            rectangle(x, y - 7, 2, 14, tone), rectangle(x + 24, y - 7, 2, 14, tone);
+            rectangle(x + 26, y - 3, 3, 6, tone);
+            rectangle(x + 4, y - 3, battery_percent * 18 / 100, 6, tone);
+        }
         x -= 22;
     }
+    x = draw_bar_marks(rectangle, x + 8, y - 9, 0xffffffU) - 8;
     length = append_number(text, 0U, now.month);
     text[length++] = '/';
     length = append_number(text, length, now.day);

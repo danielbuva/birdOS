@@ -125,9 +125,15 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 
 ## The top bar
 
-The plain menu shows the battery and, while joined to a network, a Wi-Fi mark beside it. The marks are one list and one
-drawing function ([bird-marks.h](../launcher/bird-marks.h)); a look may define `LOOK_DRAWS_MARKS` and draw them its own
-way. Looks draw their own corner and show no mark yet. Choosing what the bar shows is not built.
+Appearance > Top bar chooses what the top bar shows: the battery as icon and percent, one of the two, or hidden, and a
+mark for Wi-Fi (while joined) and for Bluetooth (while on). A hidden battery comes back from 15% down. The choices are
+one word each in `Bird/state/bar-battery`, `bar-wifi` and `bar-bluetooth`, read behind the menu once the card is there
+and with every battery reading, so they cost the first picture nothing.
+
+The marks are one list and one drawing function ([bird-marks.h](../launcher/bird-marks.h)). A look keeps its own
+battery, asks `bar_battery_icon()` and `bar_battery_percent()` what to draw of it, and calls `draw_bar_marks` with its
+own fill. Done: the plain menu, xmbird, wheelbird and kingfisher. **The other looks still draw as before.** Not built:
+a clock, download or music mark, and the order of the marks.
 
 ## The level bar
 

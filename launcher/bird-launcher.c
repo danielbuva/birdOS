@@ -434,7 +434,7 @@ static unsigned char note_above;
 #define MENU_CONTROL_TEXT_GAP 6
 #define MENU_BATTERY_ICON_MIN_X (MENU_FRAME_X + 329)
 #define MENU_BATTERY_ICON_Y 47
-#define MENU_MARKS_MIN_X (MENU_BATTERY_ICON_MIN_X - 26)
+#define MENU_MARKS_MIN_X (MENU_BATTERY_ICON_MIN_X - 44)
 #define MENU_BATTERY_TEXT_RIGHT (MENU_FRAME_X + 392)
 #define MENU_SCROLL_INITIAL_DELAY_MS 1800U
 #define MENU_SCROLL_STEP_MS 150U
@@ -4852,9 +4852,18 @@ static void draw_battery_status(u32 charging, u32 idle, u32 panel) {
     }
     label[length++] = '%';
     label[length] = 0;
-    label_x = MENU_BATTERY_TEXT_RIGHT -
-              (int)(length * 6U * MENU_LABEL_SCALE);
-    icon_x = label_x - 15;
+    label_x = MENU_BATTERY_TEXT_RIGHT;
+    if (bar_battery_percent())
+        label_x -= (int)(length * 6U * MENU_LABEL_SCALE);
+    if (!bar_battery_icon()) {
+        if (bar_battery_percent())
+            draw_text(label_x, MENU_TOP_BAR_Y + 13, label, MENU_LABEL_SCALE, tone);
+#ifndef LOOK_DRAWS_MARKS
+        draw_menu_marks(label_x - (bar_battery_percent() ? 8 : 0), MENU_BATTERY_ICON_Y + 2, idle);
+#endif
+        return;
+    }
+    icon_x = label_x - (bar_battery_percent() ? 15 : 10);
     rectangle(icon_x, MENU_BATTERY_ICON_Y, 10, 18, tone);
     rectangle(icon_x + 3, MENU_BATTERY_ICON_Y - 2, 4, 2, tone);
     rectangle(icon_x + 2, MENU_BATTERY_ICON_Y + 2, 6, 14, panel);
@@ -4865,8 +4874,9 @@ static void draw_battery_status(u32 charging, u32 idle, u32 panel) {
                       MENU_BATTERY_ICON_Y + 16 - (int)fill,
                       6, (int)fill, tone);
     }
-    draw_text(label_x,
-              MENU_TOP_BAR_Y + 13, label, MENU_LABEL_SCALE, tone);
+    if (bar_battery_percent())
+        draw_text(label_x,
+                  MENU_TOP_BAR_Y + 13, label, MENU_LABEL_SCALE, tone);
 #ifndef LOOK_DRAWS_MARKS
     draw_menu_marks(icon_x - 8, MENU_BATTERY_ICON_Y + 2, idle);
 #endif
@@ -6742,6 +6752,10 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     if (failed) {
         setting_failed = 1;
         show_setting(node, previous);
+    } else if (index == SETTING_BAR_BATTERY || index == SETTING_BAR_WIFI ||
+               index == SETTING_BAR_BLUETOOTH) {
+        read_menu_marks();
+        draw_battery_update();
     } else if (index == SETTING_PICTURES) {
         pictures_mode = value;
     } else if (index == SETTING_MENU_SOUND) {
@@ -6954,6 +6968,8 @@ __attribute__((noinline, minsize)) static void read_card_menu(void) {
     read_installed_apps();
     read_menu_from_card();
     read_chime_mode();
+    read_menu_marks();
+    if (menu_marks != displayed_marks) draw_battery_update();
     if (language != LANGUAGE_UNKNOWN) return;
     language = read_setting(SETTING_LANGUAGE);
     if (!language) return;

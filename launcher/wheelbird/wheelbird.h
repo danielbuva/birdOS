@@ -489,7 +489,14 @@ static void wb_title_bar(void) {
     else if (wb_covers) (void)append_text(wb_shelf_title, 0U, head);
     wb_centred(&wb_big, WW / 2, WB_TITLE / 2, head, WB_INK, 440);
     if (pending_launch.kind != PENDING_LAUNCH_NONE) wb_triangle(16, 14, 20, 0x2378d8U);
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery_percent() && !bar_battery_icon()) {
+        char percent[8];
+        u32 n = append_number(percent, 0U, (u32)battery_percent);
+        percent[n++] = '%';
+        percent[n] = 0;
+        right -= 72;
+        wb_centred(&wb_big, right + 36, WB_TITLE / 2, percent, WB_INK, 72);
+    } else if (battery_percent >= 0 && battery_percent <= 100 && bar_battery_icon()) {
         u32 fill = charging_state == 1 || battery_percent > 20 ? 0x5cc43cU : 0xd8402cU;
         right -= 44;
         wb_fill(right, 14, 38, 20, 0x55585cU);
@@ -501,7 +508,17 @@ static void wb_title_bar(void) {
                 wb_fill(right + 21 - i, 16 + i, 4, 1, WB_INK);
                 wb_fill(right + 18 - i + 3, 24 + i, 4, 1, WB_INK);
             }
+        /* wheelbird shows no percent beside its battery: "both" adds it. */
+        if (bar_battery_percent()) {
+            char percent[8];
+            u32 n = append_number(percent, 0U, (u32)battery_percent);
+            percent[n++] = '%';
+            percent[n] = 0;
+            right -= 74;
+            wb_centred(&wb_big, right + 36, WB_TITLE / 2, percent, WB_INK, 72);
+        }
     }
+    right = draw_bar_marks(wb_fill, right - 8, 15, 0x55585cU);
     if (wb_game_view() && !wb_covers && current_count()) { /* covers are at the right */
         right -= 40;
         wb_fill(right, 18, 6, 13, 0x6a6d72U);
@@ -1074,7 +1091,7 @@ static void wb_draw(int whole) {
         {
             char title[64];
             u64 top = wb_hash(14695981039346656037UL, wb_header(title, sizeof(title)));
-            top = (top ^ (u64)(u32)(battery_percent + 1) << 8 ^ (u64)(u32)(charging_state + 1) << 20 ^
+            top = (top ^ (u64)(u32)(battery_percent + 1) << 8 ^ (u64)(u32)(charging_state + 1) << 20 ^ (u64)menu_marks << 32 ^
                    (u64)(pending_launch.kind != PENDING_LAUNCH_NONE) << 24 ^
                    (u64)(count != 0U) << 25) * 1099511628211UL;
             if (whole || top != wb_shown.title) {
