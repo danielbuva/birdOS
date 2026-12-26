@@ -74,7 +74,8 @@ with tempfile.TemporaryDirectory() as temp:
     good = hashlib.sha256((temp/"good.gb").read_bytes()).hexdigest()
     line = lambda name, file: "\t".join(("GB", name, "600", good, "MIT", name[:-3], "someone",
                                          (temp/file).as_uri(), "-"))
-    build("\n".join((line("Good.gb", "good.gb"), line("Other.gb", "bad.gb"), line("../Out.gb", "good.gb"),
+    other = line("Other.gb", "bad.gb").replace("\tsomeone\t", "\t-\t")
+    build("\n".join((line("Good.gb", "good.gb"), other, line("../Out.gb", "good.gb"),
                      line("Next.gbc", "good.gb").replace("GB\t", "GBC\t"))) + "\n")
     roms, changed = temp/"ROMS", temp/"changed"
     app = kit.App([temp/"games"], cwd=temp, env={
@@ -87,8 +88,30 @@ with tempfile.TemporaryDirectory() as temp:
             time.sleep(0.05)
         raise AssertionError("the app did not get there")
 
-    for button in ("a", "a"):
-        app.press(button, settle=0.3)
+    def round_trip(credit_changes):
+        first = app.pixels()
+        # Only the list and its credit may change. A whole screen redraw
+        # would also erase this mark in the test panel's upper left corner.
+        with app.panel.open("r+b") as panel:
+            panel.write(b"mark")
+        app.press("down", settle=0.15)
+        second = app.pixels()
+        assert second[:4] == b"mark" and first[4:] != second[4:]
+        status = slice(400 * kit.W * 4, 426 * kit.W * 4)
+        assert (first[status] != second[status]) == credit_changes
+        app.press("up", settle=0.15)
+        assert app.pixels() == b"mark" + first[4:]
+        return first
+
+    wait(lambda: any(app.pixels()))
+    time.sleep(0.05)
+    round_trip(False)
+    app.press("a", settle=0.3)
+    first = round_trip(True)
+    app.press("x", settle=0.15)
+    app.press("b", settle=0.15)
+    assert app.pixels() == first
+    app.press("a", settle=0.3)
     wait(lambda: (roms/"GB/Good.gb").exists())
     assert (roms/"GB/Good.gb").read_bytes() == (temp/"good.gb").read_bytes() and changed.exists()
     app.press("down", settle=0.3)

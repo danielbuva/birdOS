@@ -283,16 +283,29 @@ static void shelf_screen(struct shelf shelf)
         here[i] = present(&g);
     }
     const char *note = NULL;
+    bool redraw = true, status = false;
     for (;;) {
         struct game g = game_at(&shelf, list.selected);
-        char by[200];
-        snprintf(by, sizeof(by), "%s%s%s", g.author, strcmp(g.author, "-") ? ", " : "", g.license);
-        kit_page(names(shelf.system));
-        kit_list_draw(&list);
-        kit_status(note ? note : strcmp(g.author, "-") ? by : g.license);
-        kit_help("A GET   X GET ALL   B BACK");
+        if (redraw) {
+            kit_page(names(shelf.system));
+            kit_list_draw(&list);
+        }
+        if (redraw || status) {
+            if (!note && strcmp(g.author, "-")) {
+                char by[200];
+                snprintf(by, sizeof(by), "%s, %s", g.author, g.license);
+                kit_status(by);
+            } else
+                kit_status(note ? note : g.license);
+        }
+        if (redraw)
+            kit_help("A GET   X GET ALL   B BACK");
+        redraw = status = false;
+        int previous = list.selected;
         struct kit_event event = kit_wait_press(-1);
         if (kit_list_event(&list, event)) {
+            /* The kit already drew the changed rows. Only the credit follows. */
+            status = note || previous != list.selected;
             note = NULL;
             continue;
         }
@@ -301,11 +314,15 @@ static void shelf_screen(struct shelf shelf)
         if (event.type != KIT_PRESS)
             continue;
         if (event.code == KIT_A) {
+            redraw = !here[list.selected];
+            status = true;
             note = here[list.selected] ? "Already on your card" : fetch(&g, list.selected);
             if (!note)
                 note = "Saved. Find it in Play";
-        } else if (event.code == KIT_X &&
-                   kit_confirm("GET ALL", "Download every game of this system?", "GET", "NO")) {
+        } else if (event.code == KIT_X) {
+            redraw = true;
+            if (!kit_confirm("GET ALL", "Download every game of this system?", "GET", "NO"))
+                continue;
             int got = 0;
             note = NULL;
             for (int i = 0; i < shelf.count && !note; i++) {
@@ -336,18 +353,24 @@ int main(void)
         return 1;
     }
     struct kit_list list = { .count = sizeof(shelves) / sizeof(*shelves), .label = shelf_label, .value = shelf_value };
+    bool redraw = true;
     for (;;) {
-        kit_page("FREE GAMES");
-        kit_list_draw(&list);
-        kit_status("Free games their makers let anyone share");
-        kit_help("A OPEN   B EXIT");
+        if (redraw) {
+            kit_page("FREE GAMES");
+            kit_list_draw(&list);
+            kit_status("Free games their makers let anyone share");
+            kit_help("A OPEN   B EXIT");
+            redraw = false;
+        }
         struct kit_event event = kit_wait_press(-1);
         if (kit_list_event(&list, event))
             continue;
         if (event.type == KIT_QUIT || (event.type == KIT_PRESS && event.code == KIT_B))
             break;
-        if (event.type == KIT_PRESS && event.code == KIT_A)
+        if (event.type == KIT_PRESS && event.code == KIT_A) {
             shelf_screen(shelves[list.selected]);
+            redraw = true;
+        }
     }
     char leftover[600];
     snprintf(leftover, sizeof(leftover), "%s/.games-download", roms);
