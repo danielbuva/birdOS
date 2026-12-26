@@ -564,6 +564,10 @@ EOF
         c++ -std=gnu++17 -Wall -Wextra -Werror -Wno-unused-function -I. "$OLDPWD/$dir/check-psp-files.cpp" -o files-psp
         mkdir saved-psp
         (cd saved-psp && ../files-psp)
+        cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function -Wno-missing-field-initializers \
+            "$OLDPWD/$dir/check-openbor-pair.c" -o openbor-pair
+        mkdir saved-openbor
+        (cd saved-openbor && ../openbor-pair)
     else
         echo 'skip - DraStic stdio adapter needs Linux glibc and zlib headers'
     fi

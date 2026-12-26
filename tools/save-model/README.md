@@ -258,7 +258,8 @@ file empty or [on blocks marked free](../cloud/README.md#exfat-replace-check), a
 | Neo Geo CD, Neo Geo Pocket, Famicom Disk System | emptied | once, when the game is left |
 | Arcade: FinalBurn Neo, MAME 2003-Plus | scores and settings, emptied | when the game is left |
 | Cave Story, Doom, Quake | the save slot, emptied | when the player saves |
-| ScummVM, DOSBox, OpenBOR, EasyRPG, ports | not looked at one by one | |
+| OpenBOR | a level and its script | beside, `fsync`, rename. Both or neither: a start puts the old pair back when the game ended between the two |
+| ScummVM, DOSBox, EasyRPG, ports | not looked at one by one | |
 
 After a game the writer behind the menu syncs all of it about a second later, and an ordinary power off waits for that. What stays open is that second, and for
 the last group and the ones in place the up to 30 s before Linux writes by itself. The states of these systems are safe either way.

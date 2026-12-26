@@ -1387,10 +1387,13 @@ the old one-second exit delay. Both provider builds link the engine to
 OpenBOR claims the [foreground hold](#foreground-save-completion)
 during publication. A failed write keeps the hold and attempts a RAM
 copy. Retry by saving again to that destination. The engine stages the
-difficulty table and companion script before replacing either. A hard
-link on STORAGE protects the old script during replacement. Failure
-before the level rename restores the companion. This is not atomic
-across power loss. Incompatible progress stays protected. Empty control
+difficulty table and companion script before replacing either. Hard
+links beside them, `Title.sav.old` and `Title.sNN.old`, keep the old pair
+until both names changed. Failure before the level rename restores the
+companion. When the game or the power ends in between, the next start of
+that title does so before the engine reads anything: one lookup when
+nothing was left. `check-openbor-pair.c` ends and fails every step.
+Incompatible progress stays protected. Empty control
 lists are valid. Unchanged small settings and scores skip publication
 unless a sync is still outstanding.
 
