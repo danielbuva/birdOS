@@ -68,6 +68,10 @@ paused game.
 Text with 80 columns, as most hand-written guides have, is shown in 8x16 letters
 (88 columns). Prose without line breaks, as downloaded guides are, in 12x24.
 
+The reader takes up to 8 MiB of text and cleans it in the same buffer. It
+only makes room for extra spaces when the text contains tabs. A failed
+read or a line index that won't fit brings up the file error.
+
 ## For the in-game menu
 
 `guide.h` is the whole contract: `guide_has`, `guide_open`, `guide_find`, each

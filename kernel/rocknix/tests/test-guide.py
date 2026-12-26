@@ -231,6 +231,35 @@ class Reader(unittest.TestCase):
         self.assertEqual(app.end(), 0)
         self.assertEqual(list(self.places()), [str(other)])
 
+    def test_text_tabs_match_spaces(self):
+        path = self.game.with_suffix(".txt")
+
+        def first_screen(data):
+            self.state.unlink(missing_ok=True)
+            path.write_bytes(data)
+            app = self.start()
+            pixels = app.pixels()
+            app.press("b")
+            self.assertEqual(app.end(), 0)
+            self.assertTrue(any(pixels))
+            self.assertIn(str(path), self.places())
+            return pixels
+
+        # One line for every possible tab width, including a multibyte
+        # character, an initial tab, adjacent tabs and a final one.
+        text = "".join("é" * i + "\tEnd\t\tNext\n" for i in range(8)) + "Last\t"
+        raw = b"\xef\xbb\xbf" + text.replace("\n", "\r\n").encode() + b"\x01\n\n"
+        self.assertEqual(first_screen(raw), first_screen(text.expandtabs(8).encode()))
+
+    def test_a_named_pipe_cannot_block_the_reader(self):
+        os.mkfifo(self.game.with_suffix(".txt"))
+        app = self.start()
+        pixels = app.pixels()
+        app.press("a")
+        self.assertEqual(app.end(), 0)
+        self.assertTrue(any(pixels))
+        self.assertFalse(self.places())
+
     def test_place_is_kept_while_open_and_after(self):
         path = str(self.long_guide())
         app = self.start()

@@ -8,6 +8,7 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -340,10 +341,11 @@ static unsigned next_char(const unsigned char *s, int left, int *used)
     return v;
 }
 
+/* Once a line is wider than 100 columns its exact width does not matter. */
 static int columns_in(const char *s, int length)
 {
     int n = 0, used;
-    for (int i = 0; i < length; i += used, n++)
+    for (int i = 0; i < length && n <= 100; i += used, n++)
         next_char((const unsigned char *)s + i, length - i, &used);
     return n;
 }
@@ -366,7 +368,7 @@ static int fitting_size(const struct text *t)
     return !all || narrow * 100 >= all * 95 || wide * 20 >= all;
 }
 
-static void wrap(struct text *t, int big)
+static bool wrap(struct text *t, int big)
 {
     t->big = big;
     t->columns = (KIT_W - 16) / (big ? 12 : 8);
@@ -391,17 +393,23 @@ static void wrap(struct text *t, int big)
             if (i < end && t->data[i] != ' ' && space > at + (i - at) / 2)
                 cut = space;
             if (t->lines == t->room) {
-                t->room = t->room ? t->room * 2 : 1024;
-                t->line = realloc(t->line, (size_t)t->room * sizeof(*t->line));
-                if (!t->line)
-                    abort();
+                int room = t->room ? t->room * 2 : 1024;
+                if (room > t->size + 1)
+                    room = t->size + 1;
+                struct line *lines = realloc(t->line, (size_t)room * sizeof(*lines));
+                if (!lines)
+                    return false;
+                t->room = room;
+                t->line = lines;
             }
             if (head && at == start) {
                 if (t->heads == t->head_room) {
-                    t->head_room = t->head_room ? t->head_room * 2 : 64;
-                    t->head = realloc(t->head, (size_t)t->head_room * sizeof(int));
-                    if (!t->head)
-                        abort();
+                    int room = t->head_room ? t->head_room * 2 : 64;
+                    int *heads = realloc(t->head, (size_t)room * sizeof(*heads));
+                    if (!heads)
+                        return false;
+                    t->head_room = room;
+                    t->head = heads;
                 }
                 t->head[t->heads++] = t->lines;
             }
@@ -412,49 +420,81 @@ static void wrap(struct text *t, int big)
         } while (at < end);
         start = end + 1;
     }
+    return true;
 }
 
 static bool load_text(struct text *t, const char *path)
 {
     memset(t, 0, sizeof(*t));
-    FILE *f = fopen(path, "rb");
-    if (!f)
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0)
         return false;
-    fseek(f, 0, SEEK_END);
-    long size = ftell(f);
-    rewind(f);
-    if (size < 0 || size > TEXT_MAX)
-        size = size < 0 ? 0 : TEXT_MAX;
-    char *raw = malloc((size_t)size + 1);
-    t->data = malloc((size_t)size * 8 + 1); /* a tab can become 8 spaces */
-    if (!raw || !t->data) {
-        fclose(f);
-        free(raw);
+    struct stat st;
+    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0) {
+        close(fd);
         return false;
     }
-    size = (long)fread(raw, 1, (size_t)size, f);
-    fclose(f);
-    int n = 0, column = 0;
-    long i = size >= 3 && !memcmp(raw, "\xef\xbb\xbf", 3) ? 3 : 0;
+    int size = st.st_size > TEXT_MAX ? TEXT_MAX : (int)st.st_size;
+    char *data = malloc((size_t)size + 1);
+    if (!data) {
+        close(fd);
+        return false;
+    }
+    for (int at = 0; at < size;) {
+        ssize_t got = read(fd, data + at, (size_t)(size - at));
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (got <= 0) {
+            close(fd);
+            free(data);
+            return false;
+        }
+        at += (int)got;
+    }
+    close(fd);
+
+    /* Strip control bytes in place. A tab that needs more than one space
+     * leaves its width (2 to 8) in a byte no other character can occupy.
+     * Expand from the end only when the file actually needs extra room. */
+    int n = 0, column = 0, extra = 0;
+    int i = size >= 3 && !memcmp(data, "\xef\xbb\xbf", 3) ? 3 : 0;
     for (; i < size; i++) {
-        unsigned char c = (unsigned char)raw[i];
+        unsigned char c = (unsigned char)data[i];
         if (c == '\t') {
-            do
-                t->data[n++] = ' ';
-            while (++column % 8);
+            int width = 8 - column % 8;
+            data[n++] = width == 1 ? ' ' : (char)width;
+            column += width;
+            extra += width - 1;
         } else if (c == '\n') {
-            t->data[n++] = '\n';
+            data[n++] = '\n';
             column = 0;
         } else if (c >= 32) {
-            t->data[n++] = (char)c;
+            data[n++] = (char)c;
             column += (c & 0xc0) != 0x80;
         }
     }
-    while (n && t->data[n - 1] == '\n')
+    while (n && data[n - 1] == '\n')
         n--;
-    t->data[n] = 0;
-    t->size = n;
-    free(raw);
+    if (extra) {
+        char *more = realloc(data, (size_t)(n + extra) + 1);
+        if (!more) {
+            free(data);
+            return false;
+        }
+        data = more;
+        int to = n + extra;
+        for (int from = n; to > from;) {
+            unsigned char c = (unsigned char)data[--from];
+            if (c <= 8) {
+                to -= c;
+                memset(data + to, ' ', c);
+            } else
+                data[--to] = (char)c;
+        }
+    }
+    t->size = n + extra;
+    t->data = data;
+    data[t->size] = 0;
     return true;
 }
 
@@ -641,12 +681,11 @@ static int read_text(const char *path)
 {
     static char find[64];
     struct text t;
-    if (!load_text(&t, path)) {
-        kit_message("Guide", "This file can't be read.");
-        return GUIDE_TO_MENU;
-    }
+    if (!load_text(&t, path))
+        goto failed;
     struct place p = place_of(path);
-    wrap(&t, p.size == 0 || p.size == 1 ? p.size : fitting_size(&t));
+    if (!wrap(&t, p.size == 0 || p.size == 1 ? p.size : fitting_size(&t)))
+        goto failed;
     t.top = line_at(&t, p.at);
     bool unsaved = false, marking = false;
     const char *note = "X CONTENTS  Y SEARCH";
@@ -673,7 +712,8 @@ static int read_text(const char *path)
         case SMALLER:
         case BIGGER: {
             int at = t.line[t.top].at;
-            wrap(&t, a == BIGGER);
+            if (!wrap(&t, a == BIGGER))
+                goto failed;
             t.top = line_at(&t, at);
             unsaved = true;
             continue;
@@ -713,6 +753,10 @@ static int read_text(const char *path)
     keep_place(path, t.lines ? t.line[t.top].at : 0, t.big);
     free_text(&t);
     return result;
+failed:
+    free_text(&t);
+    kit_message("Guide", "This file can't be read.");
+    return GUIDE_TO_MENU;
 }
 
 #include "guide-pages.h"
