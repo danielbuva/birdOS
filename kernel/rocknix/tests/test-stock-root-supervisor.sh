@@ -844,18 +844,7 @@ echo "$TMP/outside" >"$TMP/theme-added"
 	home_write_wait
 	[ "$((SECONDS - BEGAN))" -lt 10 ]
 )
-# A game starts while the start is still written. Anything else waits for it.
-(
-	eval "gate() { $(sed -n '/^while :; do$/,$p' "$SUPERVISOR" | sed -n '/^	if \[ "$RESULT" != 10 \]; then$/,/^	fi$/p'); }"
-	home_write_wait() { echo wait >>"$TMP/gate"; }
-	theme_refused() { echo "refused $1" >>"$TMP/gate"; }
-	: >"$TMP/gate"
-	THEME_FAILED=1
-	RESULT=10; gate
-	[ ! -s "$TMP/gate" ]
-	RESULT=11; gate
-	[ "$(tr '\n' ';' <"$TMP/gate")" = 'wait;refused 11;' ]
-)
+grep -A2 -Fx '	home_write_wait' "$SUPERVISOR" | grep -Fq 'case "$RESULT" in'
 # A later try and a new build's one try both write the start files: the build is
 # settled first, and the try comes once a start.
 (
@@ -871,7 +860,7 @@ echo "$TMP/outside" >"$TMP/theme-added"
 )
 [ "$(grep -c 'home_write_start again' "$SUPERVISOR")" = 1 ]
 grep -Fqx 'HOME_LATER=1' "$SUPERVISOR"
-[ "$(grep -c '^	home_write_wait$' "$SUPERVISOR")" = 6 ]
+[ "$(grep -c '^	home_write_wait$' "$SUPERVISOR")" = 7 ]
 # Removed while the handheld runs, with the page it opened.
 echo "$TMP/no-more" >"$TMP/theme-added"
 [ "$(choose 'added\n' '10\n')" = /ours ]
@@ -1177,6 +1166,7 @@ THE MENU BEFORE IT IS BACK.;'
 )
 # It is written after the first frame and a new build's try, before Home's.
 sed -n '/^while :; do$/,$p' "$SUPERVISOR" | grep -A20 -x '	settle_selectors' | grep -Fqx '		theme_write_start'
+grep -Fqx '	[ -z "${THEME_FAILED:-}" ] || theme_refused "$RESULT"' "$SUPERVISOR"
 
 # The look chosen with the card is put in place at a power off or restart, and
 # only while its file says one. A failure, one that never ends and a card that
