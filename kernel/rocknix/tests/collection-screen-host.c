@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+enum { HOST_CREATE = O_CREAT | O_TRUNC | O_WRONLY };
 #define timespec bird_timespec
 #define pollfd bird_pollfd
 #define BIRD_HOST_TEST 1
@@ -27,6 +28,10 @@ static int press_count;
 static int press_next;
 static int shot_count;
 static u8 *screen_pixels;
+static const char *unreadable;
+static int add_rival;
+
+static void put(const char *name, const char *text);
 
 static const char *host_path(const char *path) {
     static char out[4][1024];
@@ -70,13 +75,13 @@ static long result(long value) {
 
 long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4,
                         long a5) {
-    (void)a4;
     (void)a5;
     switch (number) {
     case 56:
         if (!strcmp((const char *)a1, BIRD_DEVICE_INPUT_NODE)) return FD_INPUT;
         if (!strcmp((const char *)a1, BIRD_DEVICE_FRAMEBUFFER_NODE)) return FD_FRAMEBUFFER;
-        return result(open(host_path((const char *)a1), (int)a2, (mode_t)a3));
+        if (unreadable && strstr((const char *)a1, unreadable)) return -EIO;
+        return result(open(host_path((const char *)a1), (a2 & O_CREAT) ? HOST_CREATE : O_RDONLY, (mode_t)a3));
     case 57:
         return a0 >= FD_INPUT ? 0 : result(close((int)a0));
     case 63:
@@ -104,8 +109,23 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
     case 34:
         return result(mkdir(host_path((const char *)a1), (mode_t)a2));
     case 35:
+        if (unreadable && strstr((const char *)a1, unreadable)) return -EIO;
         return result(unlink(host_path((const char *)a1)));
     case 38:
+    case 276:
+        if (add_rival) {
+            add_rival = 0;
+            put("collections/other.txt", "GB/other.gb\n");
+        }
+        if (number == 276) {
+            if (a4 != 1) return -EINVAL;
+#ifdef __APPLE__
+            return result(renamex_np(host_path((const char *)a1), host_path((const char *)a3), RENAME_EXCL));
+#else
+            return result(renameat2(AT_FDCWD, host_path((const char *)a1),
+                                    AT_FDCWD, host_path((const char *)a3), RENAME_NOREPLACE));
+#endif
+        }
         return result(rename(host_path((const char *)a1), host_path((const char *)a3)));
     case 222:
         return (long)screen_pixels;
@@ -243,6 +263,17 @@ int main(void) {
     CHECK(get("collections/jrpg.txt"));
     CHECK(!strcmp(get("collections/loose.txt"), "A/a\nB/b\n"));
 
+    /* Neither an unreadable destination nor a second writer taking a free
+     * name at the last moment gives us leave to replace that collection. */
+    unreadable = "/loose.txt";
+    CHECK(collection_rename("jrpg", "loose") == -1);
+    unreadable = 0;
+    CHECK(!strcmp(get("collections/loose.txt"), "A/a\nB/b\n"));
+    add_rival = 1;
+    CHECK(collection_rename("jrpg", "other") == -1);
+    CHECK(!add_rival && !strcmp(get("collections/other.txt"), "GB/other.gb\n"));
+    CHECK(!strcmp(get("collections/jrpg.txt"), "SNES/one.sfc\nGBA/two.gba\n"));
+
     /* Only the capitals change. */
     press(BIRD_BUTTON_A);
     for (int i = 0; i < 4; i++) press(BIRD_BUTTON_B);
@@ -253,6 +284,12 @@ int main(void) {
     CHECK(!get("collections/JRPG.tmp"));
 
     /* Delete asks first. */
+    struct collection_screen refused = {.view = COLLECTION_ASK, .value = "loose"};
+    unreadable = "/loose.txt";
+    framebuffer = (void *)screen_pixels;
+    CHECK(collection_press(&refused, BIRD_BUTTON_A) && refused.view == COLLECTION_FAILED);
+    unreadable = 0;
+    CHECK(!strcmp(get("collections/loose.txt"), "A/a\nB/b\n"));
     press(BTN_DPAD_DOWN);
     press(BIRD_BUTTON_A);
     press(BIRD_BUTTON_B);

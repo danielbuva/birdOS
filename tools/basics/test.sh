@@ -19,9 +19,14 @@ for style in everything games systems; do
 	BIRD_HOME_STYLE=$style \
 		python3 -B "$ROOT/tools/look/demo.py" "$name" "$TMP/$style" "$TMP/script" >"$TMP/$style.log" 2>&1 || true
 done
-# With no word on the card, Home holds the games.
+# With no word on the card, Home holds what the look says: games or consoles.
 python3 -B "$ROOT/tools/look/demo.py" "$name" "$TMP/unset" "$TMP/script" >"$TMP/unset.log" 2>&1 || true
-grep -q 'menu left with 10' "$TMP/unset.log" || { tail -5 "$TMP/unset.log"; echo "$name: Home does not hold the games by default"; exit 1; }
+if grep -q 'LOOK_HOME_DEFAULT HOME_STYLE_GAMES' "$ROOT/launcher/$name/look.h"; then
+	grep -q 'menu left with 10' "$TMP/unset.log" || { tail -5 "$TMP/unset.log"; echo "$name: Home does not hold the games by default"; exit 1; }
+else
+	! grep -q 'menu left with 10' "$TMP/unset.log" && grep -q 'frame .* after' "$TMP/unset.log" ||
+		{ tail -5 "$TMP/unset.log"; echo "$name: Home does not hold the consoles by default"; exit 1; }
+fi
 grep -q 'menu left with 10' "$TMP/games.log" || { tail -5 "$TMP/games.log"; echo "$name: A did not open the first game"; exit 1; }
 for style in everything systems; do
 	grep -q 'frame .* after' "$TMP/$style.log" || { tail -5 "$TMP/$style.log"; echo "$name: $style did not finish"; exit 1; }

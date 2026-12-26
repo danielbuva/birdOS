@@ -14,7 +14,19 @@ static u32 bs_hue(const char *name) {
 
 /* ---- our own console drawings, `s` wide, middle at (cx,cy) ---- */
 
+#define BS_GLASS 0x86c6b0U
 static void bs_box(int cx, int cy, int w, int h, int r, u32 tone) {
+#ifdef BS_FINE /* a dark line round each part, light above and shade below */
+    int x0 = cx - w / 2, y0 = cy - h / 2, x1 = cx + w / 2, y1 = cy + h / 2;
+    ink_box(x0 - 2, y0 - 2, x1 + 2, y1 + 3, r + 2, 0x0a1018U);
+    ink_box(x0, y0, x1, y1, r, ink_mix(tone, 0x000000U, 70U));
+    ink_box(x0, y0, x1, y1 - h / 10 - 1, r, ink_mix(tone, 0xffffffU, 90U));
+    ink_box(x0, y0 + 2, x1, y1 - h / 10 - 1, r, tone);
+    if (tone == BS_GLASS) /* a lit screen */
+        for (int y = y0; y < y1; y++)
+            ink_fill(x0, y, x1, y + 1, 0xffffffU, (u32)(y1 - y) * 120U / (u32)(h + 1));
+    return;
+#endif
     ink_box(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, r, tone);
 }
 
@@ -36,7 +48,7 @@ static int bs_named(const char *name, const char *is) {
 }
 
 static void bs_console(const char *name, int cx, int cy, int s) {
-    const u32 body = 0xe9eaf0U, dark = 0x343a4cU, glass = 0x86c6b0U;
+    const u32 body = 0xe9eaf0U, dark = 0x343a4cU, glass = BS_GLASS;
     int u = s / 16 ? s / 16 : 1;
     if (bs_named(name, "GAME BOY") || bs_named(name, "GAME BOY COLOR") ||
         bs_named(name, "SUPER GAME BOY")) { /* upright handheld */

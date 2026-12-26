@@ -193,7 +193,8 @@ static void to_home(const struct fk *s) {
             (void)fk_text_r(&toucan_note, x + w - 8, y + 13, number, ink, 60);
     }
     /* What is left of the last row: the chosen block's contents. */
-    if (n % cols && fk_row(s->sel, &row)) {
+    char any[1][48];
+    if (n % cols && fk_behind(s->sel, any, 1U) && fk_row(s->sel, &row)) {
         int x = 12 + (n % cols) * (w + gap), y = 83 + (rows - 1) * (h + gap);
         int wide = (cols - n % cols) * (w + gap) - gap;
         to_block(x, y, wide, h, INK_BACK, 7, INK_TEXT);

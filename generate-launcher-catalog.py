@@ -979,8 +979,9 @@ def load_inventory(
     return systems, categories
 
 
-def write_atomic(path: pathlib.Path, data: bytes) -> None:
-    """Replace *path* so a reader sees either the old or the new file."""
+def write_atomic(path: pathlib.Path, data: bytes, expected: bytes | None = None) -> bool:
+    """Replace *path* so a reader sees either the old or the new file. With
+    *expected*, only while it still holds that: someone else may write it too."""
 
     import os
 
@@ -989,17 +990,21 @@ def write_atomic(path: pathlib.Path, data: bytes) -> None:
         handle.write(data)
         handle.flush()
         os.fsync(handle.fileno())
+    if expected is not None and not (path.exists() and path.read_bytes() == expected):
+        temporary.unlink()
+        return False
     os.replace(temporary, path)
     try:
         directory = os.open(path.parent, os.O_RDONLY)
     except OSError:
-        return
+        return True
     try:
         os.fsync(directory)
     except OSError:
         pass
     finally:
         os.close(directory)
+    return True
 
 
 def main() -> None:
