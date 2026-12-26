@@ -79,10 +79,10 @@ static __attribute__((noinline, minsize)) void details_arrows(int *x, const char
 }
 
 /* The game's screenshot, in a store of its own beside the boxes'
- * (SYSTEM.snap). Opening it puts that table in place of the boxes'. */
+ * (SYSTEM.snap). */
 static __attribute__((noinline, minsize)) int details_shot(u32 item, struct art_entry *to) {
     const char *path = catalog_entry_path(item);
-    char system[sizeof(art_system)];
+    char system[sizeof(current_art->name)];
     const struct art_entry *entry;
     if (!string_starts_with(path, CATALOG_GAME_ROOT "/") || !art_system_of(path, system))
         return 0;
@@ -90,7 +90,7 @@ static __attribute__((noinline, minsize)) int details_shot(u32 item, struct art_
     if (length + 6U > sizeof(system)) return 0;
     (void)append_text(system, (u32)length, ".snap");
     if (!open_art(system)) return 0;
-    entry = art_find(art_table, art_hash(path));
+    entry = art_find(current_art->table, art_hash(path));
     if (!entry || !entry->width || !entry->height || entry->width > PICTURE_MAX_WIDTH ||
         entry->height > PICTURE_MAX_HEIGHT)
         return 0;
@@ -176,7 +176,7 @@ static __attribute__((noinline, minsize)) void details_draw(void) {
     /* The same store the list reads. Without a screenshot the box has the
      * left half to itself, above the facts' height; with one, both sit higher. */
     int middle = shot ? 192 : 184, top = shot ? 96 : 100, tall = shot ? 272 : 288;
-    read_picture(item);
+    read_cover(item, entry); /* the page has already read the facts */
     if (picture_width)
         art_draw((u32 *)(void *)fb + (top + (tall - (int)picture_height) / 2) * (int)RG34XX_FB_WIDTH +
                      middle - (int)picture_width / 2,
@@ -189,8 +189,7 @@ static __attribute__((noinline, minsize)) void details_draw(void) {
     framebuffer_barrier();
 
     if (shot) {
-        struct art_entry again;
-        if (details_shot(item, &again) &&
+        if (details_shot(item, &snap) &&
             read_exact(art_pix_fd, picture_blocks, art_bytes(snap.width, snap.height),
                        art_offset(&snap, 0)) == 0) {
             art_draw((u32 *)(void *)fb +

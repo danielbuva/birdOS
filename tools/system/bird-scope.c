@@ -926,6 +926,13 @@ int main(int argc, char **argv)
     /* For the script: the title a game's saves go by, and what to open. */
     if (argc == 3 && !strcmp(argv[1], "owner"))
         return print_owner(argv[2]);
+    /* For run-content.sh, around a game it starts itself. */
+    if (argc > 4 && !strcmp(argv[1], "writable") && !strcmp(argv[3], "--")) {
+        alias_write(argv[2]);
+        execv(argv[4], argv + 4);
+        perror(argv[4]);
+        return 127;
+    }
     /* For the script: what a port gets from the Vulkan add-on. */
     if (argc == 2 && !strcmp(argv[1], "port-libraries")) {
         char env[VULKAN_ENV][256];

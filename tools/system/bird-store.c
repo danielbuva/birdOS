@@ -100,7 +100,7 @@ int main(int argc, char **argv)
 {
     static char text[STORE_CATALOGUE_TEXT + 1];
     struct store_offer offer;
-    const char *why = "USE: index, list, add FILE, remove ID [settings], refresh, get ID, extra ID [LABEL], languages, language refresh|get CODE|remove CODE";
+    const char *why = "USE: index, list, add FILE, remove ID [settings], refresh, get ID, extra ID [LABEL], languages, language refresh|get CODE|remove CODE, folders";
     const char *verb = argc > 1 ? argv[1] : "";
     store_tick = print_progress;
     bool words = !strncmp(verb, "language", 8);
@@ -110,6 +110,8 @@ int main(int argc, char **argv)
         return screen();
     if (argc == 2 && !strcmp(verb, "languages"))
         return languages_screen(language_url());
+    if (argc == 2 && !strcmp(verb, "folders"))
+        return folders_screen();
     if (argc == 2 && !strcmp(verb, "index"))
         why = store_index();
     else if (argc == 2 && !strcmp(verb, "list"))

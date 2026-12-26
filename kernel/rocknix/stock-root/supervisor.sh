@@ -1410,6 +1410,16 @@ run_emulators() {
 	return 0
 }
 
+# Settings > Games > Unknown folders (docs/LIBRARY_INDEX.md). The screen says
+# that a choice changed, and the list is rebuilt before the menu is back.
+run_folders() {
+	if ! "$APP_STORE" folders; then
+		printf 'bird folders screen failed; returning to launcher\n'
+	fi
+	[ ! -e "$LIBRARY_CHANGED" ] || renew_library folders
+	return 0
+}
+
 # Tools > Bluetooth (docs/BLUETOOTH.md#the-screen). A card without Bluetooth
 # has no program, and the menu comes straight back.
 run_bluetooth() {
@@ -1810,6 +1820,7 @@ dispatch_handoff_action() {
 		28) consume_handoff_action && run_theme picture ;;
 		29) consume_handoff_action && run_emulators ;;
 		30) consume_handoff_action && run_downloads ;;
+		31) consume_handoff_action && run_folders ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -1822,7 +1833,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -2432,16 +2443,16 @@ while :; do
 		home_write_wait
 		[ -z "${THEME_FAILED:-}" ] || theme_refused "$RESULT"
 	fi
-	case "$RESULT" in 1[0-9]|2[0-9]|30) MENU_CRASHES=0 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-9]|3[01]) MENU_CRASHES=0 ;; esac
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
-	case "$RESULT" in 1[0-9]|2[0-9]|30) update_note "$RESULT" || RESULT=13 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-9]|3[01]) update_note "$RESULT" || RESULT=13 ;; esac
 	# A reload and sleep don't wait for a port that still closes, and switching off
 	# has its own word when one doesn't end. The menu has asked before all others.
 	case "$RESULT" in
 		11|13|14|22) ;;
-		1[0-9]|2[0-9]|30)
+		1[0-9]|2[0-9]|3[01])
 			closing_wait || {
 				rm -f "$REQUEST"
 				continue
@@ -2472,6 +2483,7 @@ while :; do
 		28) run_theme picture ;;
 		29) run_emulators ;;
 		30) run_downloads ;;
+		31) run_folders ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			# A refused theme may have replaced the menu that stopped already: the

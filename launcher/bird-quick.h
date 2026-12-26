@@ -537,8 +537,10 @@ static __attribute__((noinline, minsize)) int quick_twice(void) {
 static __attribute__((noinline, minsize)) void quick_search(void) {
     if (view == VIEW_RECENT) return_from_recent();
     if (view != VIEW_SEARCH) {
-        remember_origin();
-        search_from_panel = 1;
+        /* In Kids, B always goes Home. The system under Search could
+         * disappear and leave the full list of systems in its place. */
+        search_from_panel = menu_lock != MENU_LOCK_KIDS;
+        if (search_from_panel) remember_origin(&search_origin);
     }
     if (selected_note()) pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
     view = VIEW_SEARCH;
@@ -548,24 +550,32 @@ static __attribute__((noinline, minsize)) void quick_search(void) {
     preserve_early_handoff_state();
 }
 
-static __attribute__((noinline, minsize)) int quick_favorite(u32 game) {
-    return is_favorite(game) || is_item_favorite(ITEM_SYSTEM | catalog_entry_system(game));
+/* ITEM_NONE asks for the count before the draw. */
+static __attribute__((noinline, minsize)) u32 kid_game_at(u32 pick) {
+    struct kid_list kids;
+    const u16 *indices;
+    u32 first, count, total = 0U;
+    kid_begin(&kids);
+    while ((count = kid_next(&kids, &indices, &first))) {
+        if (pick - total < count)
+            return indices ? indices[pick - total] : first + (pick - total);
+        total += count;
+    }
+    return pick == ITEM_NONE ? total : ITEM_NONE;
 }
 
 /* Random in a kid's menu picks what that menu shows, and stays inside it: the
  * game's row in Favorites, or in its favorite system, where B leads back. */
 static __attribute__((noinline, minsize)) void quick_kid_random(void) {
-    u32 count = 0U, pick, game, system, row = 0U;
-    for (game = 0U; game < catalog.entry_count; game++) count += (u32)quick_favorite(game);
+    u32 count = kid_game_at(ITEM_NONE), game, system, row = 0U;
     if (!count) return;
-    pick = random_below(count);
-    for (game = 0U; !quick_favorite(game) || pick--; game++) {}
+    game = kid_game_at(random_below(count));
     if (selected_note()) pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
     view = VIEW_FAVORITES;
     favorite_exit = 0U;
     if (is_favorite(game)) {
         selection = favorite_place_count +
-                    favorite_index_lower_bound(favorite_indices, favorite_count, game);
+                    game_index_lower_bound(favorite_indices, favorite_count, game);
     } else {
         system = catalog_entry_system(game);
         while (row < favorite_place_count &&

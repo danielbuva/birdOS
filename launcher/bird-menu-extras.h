@@ -227,6 +227,8 @@ static __attribute__((noinline, minsize)) void stop_saver(void) {
 #ifdef LOOK_PANEL_DRAWS
     discard_pages(quick_page, sizeof(quick_page));
 #endif
+    /* A game page can read covers even when the list does not. */
+    if (current_art && !view_takes_pictures()) close_art();
     forget_pictures();
     menu_dim_deadline_ms = 0U;
 }

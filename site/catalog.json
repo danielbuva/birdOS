@@ -2316,6 +2316,12 @@
     "depth": 0
    },
    {
+    "id": "menu-manage-appearance-colors",
+    "name": "Theme",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-appearance-home",
     "name": "Home",
     "root": "manage",
@@ -2480,6 +2486,12 @@
    {
     "id": "menu-manage-games-language",
     "name": "Game language",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-games-folders",
+    "name": "Unknown folders",
     "root": "manage",
     "depth": 1
    },

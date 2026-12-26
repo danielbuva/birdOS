@@ -1,0 +1,84 @@
+Linux 7.0.11. When a new file gets its whole length at once, as SYSTEM does from
+the updater, exFAT begins at the next free cluster and fills every hole behind
+it. Look for the first free run that is long enough, going round the volume once,
+and take the longest one if there is none. Files that grow piece by piece, saves
+among them, are placed as before.
+docs/SD_CARD.md, "A large file in many pieces". SPDX-License-Identifier: GPL-2.0-or-later
+--- a/fs/exfat/balloc.c
++++ b/fs/exfat/balloc.c
+@@ -294,6 +294,53 @@ unsigned int exfat_find_free_bitmap(stru
+ 	return EXFAT_EOF_CLUSTER;
+ }
+ 
++/*
++ * Where a new file of need clusters lies in one piece: the first free run of that
++ * length from the cluster from on, going round once. Without one, the longest run.
++ */
++unsigned int exfat_find_free_run(struct super_block *sb, unsigned int from,
++		unsigned int need)
++{
++	struct exfat_sb_info *sbi = EXFAT_SB(sb);
++	/* The run that from lies in may begin before it, so go on past from once more. */
++	u64 left = (u64)EXFAT_DATA_CLUSTER_COUNT(sbi) + need - 1;
++	unsigned int clu = from, start = from, run = 0, best = from, most = 0;
++
++	while (left) {
++		unsigned int ent = CLUSTER_TO_BITMAP_ENT(clu), step = 1;
++		unsigned int byte = BITMAP_OFFSET_BYTE_IN_SECTOR(sb, ent);
++		__le_long *map = (__le_long *)
++			(sbi->vol_amap[BITMAP_OFFSET_SECTOR_INDEX(sb, ent)]->b_data +
++			 ALIGN_DOWN(byte, sizeof(long)));
++		unsigned long used = lel_to_cpu(*map);
++
++		if (!(ent % BITS_PER_LONG) && left >= BITS_PER_LONG &&
++		    sbi->num_clusters - clu >= BITS_PER_LONG &&
++		    (!used || used == ULONG_MAX))
++			step = BITS_PER_LONG;
++		if (used >> (ent % BITS_PER_LONG) & 1) {
++			run = 0;
++		} else {
++			if (!run)
++				start = clu;
++			run += step;
++			if (run >= need)
++				return start;
++			if (run > most) {
++				most = run;
++				best = start;
++			}
++		}
++		left -= step;
++		clu += step;
++		if (clu >= sbi->num_clusters) {
++			clu = EXFAT_FIRST_CLUSTER;
++			run = 0;
++		}
++	}
++	return best;
++}
++
+ int exfat_count_used_clusters(struct super_block *sb, unsigned int *ret_count)
+ {
+ 	struct exfat_sb_info *sbi = EXFAT_SB(sb);
+--- a/fs/exfat/exfat_fs.h
++++ b/fs/exfat/exfat_fs.h
+@@ -474,6 +474,8 @@ int exfat_set_bitmap(struct super_block
+ int exfat_clear_bitmap(struct super_block *sb, unsigned int clu, bool sync);
+ bool exfat_test_bitmap(struct super_block *sb, unsigned int clu);
+ unsigned int exfat_find_free_bitmap(struct super_block *sb, unsigned int clu);
++unsigned int exfat_find_free_run(struct super_block *sb, unsigned int from,
++		unsigned int need);
+ int exfat_count_used_clusters(struct super_block *sb, unsigned int *ret_count);
+ int exfat_trim_fs(struct inode *inode, struct fstrim_range *range);
+ 
+--- a/fs/exfat/fatent.c
++++ b/fs/exfat/fatent.c
+@@ -583,6 +583,8 @@ int exfat_alloc_cluster(struct inode *in
+ 			ret = -ENOSPC;
+ 			goto unlock;
+ 		}
++		if (num_alloc > 1)
++			hint_clu = exfat_find_free_run(sb, hint_clu, num_alloc);
+ 	}
+ 
+ 	/* check cluster validation */

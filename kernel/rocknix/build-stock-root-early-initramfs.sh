@@ -401,6 +401,9 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 	# the fixed TF1 slot first and keep the same fsck flags and retries.
 	$0 == "check_disks() {" {
 		print
+		# Without its mark it may be holding a device for itself this
+		# moment, and a check or a mount would be refused.
+		print "  [ -e /run/bird/ahead ] || bird_ahead_end"
 		print "  BIRD_KEYS_PID="
 		print "  BIRD_BOOT_TYPE="
 		print "  if [ \"$boot\" = LABEL=BIRD ] && [ \"$disk\" = FILE=BIRD-STORAGE ] &&"
@@ -430,6 +433,13 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 		print "      else"
 		print "  " $0
 		print "      fi"
+		next
+	}
+	# Linux writes out what a repair left in memory when the last program
+	# closes the device. The reader ahead must not be that one.
+	$0 == "      FSCK_RET=$?" {
+		print
+		print "      [ \"$FSCK_RET\" = 0 ] || bird_ahead_end"
 		next
 	}
 	$0 == "  mount_part \"$boot\" \"/flash\" \"ro,noatime\"" {
@@ -514,9 +524,10 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 		print "    BIRD_KEYS_PID="
 		print "  fi"
 		print "  if [ \"$BIRD_KEYS_STATUS\" != 10 ] || [ -e /flash/bird-card-mode ]; then"
+		print "    bird_ahead_end"
 		print "    /bird-card-mode.sh check"
 		print "  fi"
-		print "  [ ! -e /flash/bird-grow ] || /bird-card-mode.sh grow"
+		print "  [ ! -e /flash/bird-grow ] || { bird_ahead_end; /bird-card-mode.sh grow; }"
 		print "  if [ -f /bird-release-loader.sh ]; then"
 		next
 	}
@@ -526,6 +537,7 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 		print "      error bird-release-loader \"versioned boot hook failed closed\""
 		print "      while :; do sleep 3600; done"
 		print "    fi"
+		print "    bird_ahead_end"
 		print "    printf \"bird-init step=release_loader_done\\n\" >/dev/kmsg || :"
 		next
 	}
@@ -644,6 +656,18 @@ awk -v table="$PAYLOAD/etc/fstab" '
 	$0 == "bird_start init-start" {
 		if (!length(body) || cursor != 1 || emitted++) exit 1
 		print "unset BIRD_FRESH_FIFO"
+		# What the first check and the first two mounts read, asked for
+		# while the card is idle. It keeps both partitions open, so it has
+		# to be gone before anything needs them closed (early-ahead.c).
+		print "BIRD_AHEAD_PID="
+		print "if [ -x /usr/sbin/bird-ahead ]; then"
+		print "  /usr/sbin/bird-ahead /run/bird/ahead \"/flash/bird-releases/$bird_release\" /dev/mmcblk0p1 /dev/mmcblk0p6 /dev/mmcblk0p2 &"
+		print "  BIRD_AHEAD_PID=$!"
+		print "fi"
+		print "bird_ahead_end() {"
+		print "  [ -z \"$BIRD_AHEAD_PID\" ] || { kill -9 \"$BIRD_AHEAD_PID\"; wait \"$BIRD_AHEAD_PID\"; } 2>/dev/null || :"
+		print "  BIRD_AHEAD_PID="
+		print "}"
 		print "bird_console() {"
 		print "  command -v \"$1\" >/dev/null || " helpers
 		print "  \"$@\""
@@ -652,6 +676,63 @@ awk -v table="$PAYLOAD/etc/fstab" '
 	}
 	END { if (emitted != 1 || defer) exit 1 }
 ' "$PAYLOAD/init" >"$PAYLOAD/init.ordered" || fail 'could not batch mounts or defer init functions'
+# The shell reads all of /init before it looks at the card, and more than half of
+# it is for other machines, starts over a network, updates that don't lie there
+# and repairs. Those functions wait, unchanged, in /init-rest. One that is needed
+# after all brings the whole file, which puts them back as they were. Without that
+# file, or with half of it, the start goes on as if the function had done nothing:
+# a plain "." would end this shell, and with it the start. error stays:
+# it is also the last line behind switch_root, when these files are gone. An
+# ordinary start calls only check_update, so its two lines that find nothing stay.
+# Comments go too, but for the one by which our checks find the main loop. The
+# first ones, with the license, head /init-rest.
+INIT_REST='get_iscsistart_options mount_iscsi mount_nbd mount_nfs mount_ubifs mount_folder
+	get_project_arch get_project_device get_project_version is_compatible check_is_compatible
+	display_versions update_file update_partition update_bootloader set_consolefont hdmi_con
+	do_reboot force_fsck cleanup_flash update_bootmenu check_out_of_space do_cleanup check_update'
+INIT_REST=$(echo $INIT_REST) # The Mac's awk takes no line ends in -v.
+: >"$PAYLOAD/init-rest"
+awk -v rest="$PAYLOAD/init-rest" -v names="$INIT_REST" '
+	BEGIN { n = split(names, list, /[ \t\n]+/); for (i = 1; i <= n; i++) move[list[i]] = 1 }
+	FNR == 1 { pass++; head = 1 }
+	pass == 2 && !loader && /^[a-z_]+\(\) *\{$/ {
+		loader = 1
+		print "rare() {\n  BIRD_RARE=$1\n  shift\n  unset -f \"$BIRD_RARE\""
+		print "  command . /init-rest"
+		print "  command -v \"$BIRD_RARE\" >/dev/null || {"
+		print "    printf \"bird-init missing=%s\\n\" \"$BIRD_RARE\" >/dev/kmsg || :"
+		print "    return 127\n  }"
+		print "  \"$BIRD_RARE\" \"$@\"\n}"
+	}
+	inside == "" && /^[a-z_]+\(\) *\{$/ {
+		name = $0
+		sub(/\(.*/, "", name)
+		if (name in move) { inside = name; looking = name == "check_update"; replaced = 0 }
+	}
+	inside != "" {
+		# The first pass keeps the text of what stays, to see who is called from there.
+		if (pass == 2) print >rest
+		if (looking) {
+			if (pass == 1) kept = kept $0 "\n"; else print
+			if ($0 == "  [ -e \"$1\" ] || return 0") {
+				if (pass == 2) print "  rare " inside "\n}"
+				looking = 0
+				replaced = 1
+			}
+		} else if (pass == 2 && $0 == "}" && !replaced && kept ~ ("[^a-z_]" inside "[^a-z_]")) {
+			print inside "() { rare " inside " \"$@\"; }"
+		}
+		if ($0 == "}") { if (looking) exit 1; inside = "" }
+		next
+	}
+	!/^(#|$)/ { head = 0 }
+	FNR > 1 && /^[ \t]*(#|$)/ && $0 != "# main boot sequence" { if (pass == 2 && head) print >rest; next }
+	pass == 1 { kept = kept $0 "\n"; next }
+	{ print }
+	END { if (inside != "") exit 1 }
+' "$PAYLOAD/init.ordered" "$PAYLOAD/init.ordered" >"$PAYLOAD/init.short" &&
+	sh -n "$PAYLOAD/init.short" && sh -n "$PAYLOAD/init-rest" || fail 'could not set the rare functions of init aside'
+mv "$PAYLOAD/init.short" "$PAYLOAD/init.ordered"
 chmod 0644 "$PAYLOAD/etc/fstab"
 # The native mount table is fixed to these ROCKNIX inputs.
 cmp -s "$PAYLOAD/etc/fstab" - <<'EOF' || fail 'stock early mounts changed, review bird-early-fifo.c'
@@ -663,8 +744,11 @@ EOF
 mv "$PAYLOAD/init.ordered" "$PAYLOAD/init"
 [ "$(grep -Fxc '  if [ ! -d "/sysroot/usr/lib/kernel-overlays/base/lib/modules/$BIRD_KERNEL_RELEASE/" -a -f "/sysroot/usr/lib/systemd/systemd" ]; then' "$PAYLOAD/init")" = 1 ] || \
 	fail 'live kernel release comparison changed'
+for NAME in $INIT_REST; do
+	[ "$(grep -c "^$NAME() *{\$" "$PAYLOAD/init-rest")" = 1 ] || fail "init lost $NAME"
+done
 [ "$(grep -Fxc 'fi >/etc/resolv.conf' "$PAYLOAD/init")" = 1 ] &&
-[ "$(grep -Fc 'read -r hres </sys/class/graphics/fb0/virtual_size' "$PAYLOAD/init")" = 1 ] || \
+[ "$(grep -Fc 'read -r hres </sys/class/graphics/fb0/virtual_size' "$PAYLOAD/init-rest")" = 1 ] || \
 	fail 'early resolver or console font rewrite missing'
 [ "$(grep -Fc 'BIRD_LABEL=$(/usr/sbin/blkid -p -n vfat -s LABEL -o value /dev/mmcblk0p1' "$PAYLOAD/init")" = 1 ] &&
 [ "$(grep -Fc '/usr/sbin/fsck.vfat -p -a /dev/mmcblk0p1 >/dev/fsck.latest 2>&1' "$PAYLOAD/init")" = 1 ] &&
@@ -692,8 +776,10 @@ done
 [ "$(grep -Fxc '    /opt/bird/bird-card-keys &' "$PAYLOAD/init")" = 1 ] &&
 [ "$(grep -Fxc '    /bird-card-mode.sh check' "$PAYLOAD/init")" = 1 ] || \
 	fail 'card-mode injection count changed'
-[ "$(grep -Fxc '  [ ! -e /flash/bird-grow ] || /bird-card-mode.sh grow' "$PAYLOAD/init")" = 1 ] || \
+[ "$(grep -Fxc '  [ ! -e /flash/bird-grow ] || { bird_ahead_end; /bird-card-mode.sh grow; }' "$PAYLOAD/init")" = 1 ] || \
 	fail 'first-start grow injection count changed'
+[ "$(grep -Fc bird_ahead_end "$PAYLOAD/init")" = 6 ] || \
+	fail 'the reader ahead is not stopped at every place'
 [ "$(grep -c '^    /bird-early.sh root-ready &$' "$PAYLOAD/init")" = 1 ] &&
 [ "$(grep -c '^    ! wait "$BIRD_ANCHOR_PID" || BIRD_ANCHORED=yes$' "$PAYLOAD/init")" = 1 ] || \
 	fail 'storage anchor injection count changed'
@@ -747,7 +833,7 @@ chmod 0755 "$PAYLOAD/init" "$PAYLOAD/bird-early.sh" \
 [ "$(grep -c 'storage-anchor-ready >/run/bird/boot-watchdog-disarmed$' \
 	"$PAYLOAD/init")" = 1 ] || \
 	fail 'storage watchdog disarm authority changed'
-bash -n "$PAYLOAD/init" || fail 'overlaid ROCKNIX init syntax failed'
+bash -n "$PAYLOAD/init" && bash -n "$PAYLOAD/init-rest" || fail 'overlaid ROCKNIX init syntax failed'
 bash -n "$PAYLOAD/bird-early.sh" || fail 'Bird early hook syntax failed'
 bash -n "$PAYLOAD/bird-card-mode.sh" || fail 'card-mode syntax failed'
 bash -n "$PAYLOAD/bird-card-update.sh" || fail 'card-update syntax failed'
@@ -785,6 +871,7 @@ for DIR in $INIT_DIRS; do
 	[ -d "$VERIFY/$DIR" ] || fail "missing early directory: $DIR"
 done
 cmp "$PAYLOAD/init" "$VERIFY/init" || fail 'verified init changed'
+cmp "$PAYLOAD/init-rest" "$VERIFY/init-rest" || fail 'verified rare functions of init changed'
 if [ "$NATIVE_EARLY_INIT" -eq 1 ]; then
     cmp "$PAYLOAD/bird-init-shell" "$VERIFY/bird-init-shell" || fail 'verified native continuation changed'
 fi

@@ -431,7 +431,7 @@ adoption' ] && [ -z "$PLAYER$PLAYER_LOST$ADOPTION_PID" ] && ! kill -0 "$WAS" 2>/
 rm -f "$PLAY_LOG"
 # The menu's row reaches it by both ways.
 [ "$(grep -c 'run_players ;;' "$SUPERVISOR")" = 2 ]
-grep -Eq '^		10\|.*\|27\|28\|29\|30\) return 0 ;;' "$SUPERVISOR"
+grep -Eq '^		10\|.*\|27\|28\|29\|30\|31\) return 0 ;;' "$SUPERVISOR"
 
 # A link belongs to the game that Play > Together starts. One left by a supervisor
 # that died is ended before any other game, whose saves it would switch off.
@@ -719,7 +719,7 @@ for RESULT in 10 13 23 24; do
 	HEALTH_REASON=
 done
 crashes '' 100 101
-for RESULT in 0 1 9 31 139; do chosen; done
+for RESULT in 0 1 9 32 139; do chosen; done
 [ "$MENU_CRASHES" -eq 2 ]
 # Every action the loop knows is a normal choice in each of its three lists, and
 # nothing else is: 29 and 30 came later and were left out.
@@ -1363,7 +1363,7 @@ grep -Fq '26) consume_handoff_action && run_collection_name ;;' "$SUPERVISOR"
 grep -Fq '26) run_collection_name ;;' "$SUPERVISOR"
 grep -Fq '28) consume_handoff_action && run_theme picture ;;' "$SUPERVISOR"
 grep -Fq '28) run_theme picture ;;' "$SUPERVISOR"
-grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30) return 0 ;;' "$SUPERVISOR"
+grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31) return 0 ;;' "$SUPERVISOR"
 grep -Fq '29) consume_handoff_action && run_emulators ;;' "$SUPERVISOR"
 grep -Fq '29) run_emulators ;;' "$SUPERVISOR"
 grep -Fq '21) consume_handoff_action && run_wifi ;;' "$SUPERVISOR"

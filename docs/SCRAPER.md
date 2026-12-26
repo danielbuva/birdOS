@@ -42,6 +42,12 @@ The phone is no longer needed, and the menu still gets finished pixels and never
 4. **Likeness**, for a spelling slip. Rare words weigh more, every number has to agree, and the best answer must be
    clearly ahead of the next.
 
+For repeated searches by likeness in a set of at least 512 titles, the scraper lists
+which titles contain each word. It starts with the rarest number in the name. For
+a name without numbers it takes enough of the rare words to rule out titles that
+have none of them. It scores the remaining titles in their original order.
+The lists live in memory. If they do not fit, the scraper checks every title.
+
 Measured offline on the project's own list of 5,986 games: 4,735 by title, 900 by arcade name, 52 by likeness, 299
 without a picture. That is 95 of 100. Most of the rest belong to systems without a collection, such as ports and PICO-8,
 where the next section helps. Matching all of it took 0.17 s on a computer. With titles from another system, which
@@ -53,8 +59,19 @@ A person's own picture always wins and needs no network: `NAME.png`, `NAME-image
 `NAME-thumb.png` in `images`, `media/images`, `media/box2dfront`, `media/covers`, `boxart`, `downloaded_images` or
 `imgs` of a system's folder. So a card scraped elsewhere just works. PICO-8 cartridges are their own
 picture, and ports bring one through `gameinfo.xml`. Favorites and recent games are fetched before the rest.
+The scraper looks up each full path in the menu's catalog, even when you choose just one system. Games with the
+same name on other systems keep their places.
 
-To use another picture for a game, put a PNG there and open the scraper again. JPEG isn't read.
+The scraper processes pictures in the order they become available. Taking the next picture leaves the others in
+place, even when a whole folder is waiting. It frees the memory for each local request as it finishes.
+After the run, X lists the games without pictures. It checks each game's entry, including pictures added during this run.
+
+If the scraper runs out of memory while listing a system's local pictures, it skips that system for this run.
+It tries again next time. A request it couldn't queue or a local file it couldn't read also gets another try.
+
+To use another picture for a game, put a PNG there and open the scraper again. JPEG isn't read there.
+
+ES-DE's `downloaded_media` is read too, PNG and JPEG ([what comes over](LIBRARY_INDEX.md#folders-keep-their-own-names)).
 
 ## Details
 
@@ -84,6 +101,9 @@ reach people with a new version of the app.
   works through GitHub meanwhile. How many pictures GitHub gives one address in an hour isn't known; when it asks for a
   pause, the app waits and goes on. A host that fails or asks for a pause is left alone for as
   long as it says, or 60 seconds, and the other one goes on alone.
+- When the scraper asks libretro first, games with the same picture in the same system share a download.
+  It looks up that request by system and picture. Screenshots have their own list. If another source goes first,
+  the scraper still asks about each game separately.
 - Wi-Fi is asked for through `bird-phone online` only once a picture is missing, and let go with the last one.
   Without a saved network the app offers the Wi-Fi screen. If the network goes, it tries again by itself.
 - The client says `picture-scraper/1`. No account, name or list is ever sent.
@@ -132,6 +152,9 @@ START on the app's screen, also in the middle of a run: the run stops, and start
 | SYSTEMS | ALL, or one | |
 | GET ART AUTOMATICALLY | ON, OFF | [By itself](#by-itself) |
 
+When you choose one system, the scraper reads the catalog once. It finds the names of all systems for the settings
+page but only prepares the games you chose. If that system is gone, it goes back to all systems.
+
 The language of descriptions is English: neither source that gives them takes a language we use yet.
 
 ## Sources
@@ -170,6 +193,9 @@ screen, idle priority, Wi-Fi held, ended by a game or any app and started again 
 the run back. When it is done, the menu says BOX ART FINISHED once. Video clips are only made with the app open. With
 REPLACE OLD ART on, a run that was cut short fetches the same pictures again.
 
+If the card fills up, the scraper stops making pictures. It keeps the last complete table and tries the same list
+of games again after you make room. A run that could not open a store or finish its last table does not count as done.
+
 ## Screenshots
 
 A second picture for each game, of the game in play. **Off unless somebody turns it on**: it takes card space.
@@ -204,6 +230,11 @@ In the app's own folder, `Bird/app-files/scraper/`, for each system folder:
 | --- | --- |
 | `SYSTEM.a`, `SYSTEM.b` | The same table in turns, with a serial number and a sum. The newest whole one counts, so a power cut can't lose the older one. Nothing is renamed, because exFAT can't do that safely |
 | `SYSTEM.pix` | All its pictures and details, only ever added to, each on a sector boundary |
+
+Each table holds up to 65,536 entries. If a new list of games would take it over that limit, the scraper
+makes room for the current games by dropping just enough entries for absent games. It uses at most 8 KB
+to mark the entries to keep. The other copy of the table stays intact. No original picture is deleted.
+If the second card was out, some of its pictures may need to be scraped again when it returns.
 
 A picture is at most 288x272, the room beside the menu's list, so the menu never scales. It is stored in BC1 blocks (half a
 byte for each pixel), with the same one at a quarter of the size right behind it. Details are one sector, `struct art_about`:

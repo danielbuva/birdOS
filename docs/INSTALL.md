@@ -67,6 +67,9 @@ birdOS does not come with any games.
    | PSP | `PSP` |
    | Dreamcast | `DREAMCAST` |
 
+   If you already have folders with other names, such as `megadrive` or `psx`
+   from ES-DE, copy them into ROMS as they are. Their names stay.
+
    BIOS files, if a game system needs them, go in `ROMS/bios`.
 
    **Nintendo DS games need DraStic, which is not included.** If you have your own

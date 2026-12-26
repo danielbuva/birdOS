@@ -81,6 +81,7 @@ manage.games.recent	RECENT LIST	setting	recent-games
 manage.games.ahead	LOAD EARLY	setting	read-ahead
 manage.games.ds3d	DS 3D	setting	ds-3d	own:DraStic
 manage.games.language	GAME LANGUAGE	setting	game-language
+manage.games.folders	UNKNOWN FOLDERS	open	folders	own:Bird/library/unknown-folders
 manage.games.saves	SAVES	page
 manage.games.saves.import	IMPORT SAVES	open	import-saves	save-import
 manage.applications	APPLICATIONS	page
@@ -313,6 +314,7 @@ update-available	UPDATE AVAILABLE
 download-finished	DOWNLOAD FINISHED
 wifi-disconnected	WI-FI DISCONNECTED
 box-art-finished	BOX ART FINISHED
+new-folder	NEW FOLDER %: SEE SETTINGS > GAMES
 save-not-on-card	A SAVE IS NOT ON THE CARD
 on	ON
 off	OFF

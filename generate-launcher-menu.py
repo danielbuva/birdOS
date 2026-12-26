@@ -33,7 +33,7 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "collections": 26,  # what to do is in the request file
            "players": 27, "start-picture": 28,
            "emulators": 29,
-           "downloads": 30}
+           "downloads": 30, "folders": 31}
 # Rows the menu acts on itself. It never leaves one for the supervisor.
 # home-tiles: A starts arranging Home. brightness, volume: A opens the panel at that row.
 OWN_ACTIONS = ("home-tiles", "brightness", "volume")
@@ -154,7 +154,7 @@ def parse(text: str) -> tuple[Node, dict[str, Setting], dict[str, str]]:
             fail(number, f"bad or repeated id {node.id!r}")
         if not re.fullmatch(r"[a-z0-9-]{1,40}", node.key):
             fail(number, "id is too long for choices.txt")
-        if node.part and not re.fullmatch(r"((app:)?[a-z0-9-]{1,40}|own:[A-Za-z]{1,40})", node.part):
+        if node.part and not re.fullmatch(r"((app:)?[a-z0-9-]{1,40}|own:[A-Za-z][A-Za-z/-]{0,39})", node.part):
             fail(number, f"bad part {node.part!r}")
         if node.kind not in KINDS:
             fail(number, f"unknown kind {node.kind!r}")
