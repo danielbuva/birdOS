@@ -7,7 +7,7 @@
 #define CLASSIC 3
 #define LOOK_PICTURES 2
 #define LOOK_MOVES 1
-#define LOOK_OWNS_LEFT_RIGHT (view == VIEW_GAMES || view == VIEW_SYSTEMS || \
+#define LOOK_OWNS_LEFT_RIGHT (view == VIEW_GAMES || view == VIEW_SYSTEMS || view == VIEW_COLLECTIONS || \
                               (view == VIEW_MENU && !menu_page))
 #define LOOK_OWNS_UP_DOWN (view == VIEW_GAMES)
 #define LOOK_OWNS_SHOULDERS (view == VIEW_GAMES || view == VIEW_SYSTEMS || \

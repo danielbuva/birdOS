@@ -180,15 +180,16 @@ static char *whole(const char *path, long *size)
 
 /* What the menu's setting says, and that language's words. English has none, and
  * then nothing is read but the setting. */
+static bool words_done;
+
 static void words_start(void)
 {
-    static bool done;
     const char *folder = getenv("KIT_WORDS"), *chosen = getenv("KIT_LANGUAGE");
     char code[8] = "", path[256];
     long size = 0;
-    if (done)
+    if (words_done)
         return;
-    done = true;
+    words_done = true;
     if (!folder)
         folder = "/storage/bird-data/Bird/languages";
     if (chosen)
@@ -205,6 +206,21 @@ static void words_start(void)
     if (!*code || strchr(code, '/') || strchr(code, '.'))
         return;
     snprintf(path, sizeof(path), "%s/%s.birdlang", folder, code);
+    char *file = whole(path, &size);
+    if (file && !words_file(file, size))
+        free(file);
+}
+
+void kit_language(const char *code)
+{
+    char path[256];
+    const char *folder = getenv("KIT_WORDS");
+    long size = 0;
+    words_done = true;
+    words_text = words_end = words_glyphs = NULL;   /* English; the old words stay allocated */
+    if (!*code || strchr(code, '/') || strchr(code, '.'))
+        return;
+    snprintf(path, sizeof(path), "%s/%s.birdlang", folder ? folder : "/storage/bird-data/Bird/languages", code);
     char *file = whole(path, &size);
     if (file && !words_file(file, size))
         free(file);
@@ -252,6 +268,13 @@ static int draw_letters(int x, int y, int scale, uint32_t color, const char *tex
 void kit_text(int x, int y, int scale, uint32_t color, const char *text)
 {
     draw_letters(x, y, scale, color, words_of(text), KIT_W);
+}
+
+int kit_text_typed(int x, int y, int scale, uint32_t color, const char *text, int n)
+{
+    text = words_of(text);
+    draw_letters(x, y, scale, color, text, n);
+    return letters(text);
 }
 
 void kit_text_cut(int x, int y, int w, int scale, uint32_t color, const char *text)
