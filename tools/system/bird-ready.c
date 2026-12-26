@@ -721,11 +721,14 @@ static bool ahead;    /* for a game that somebody may choose: also FBNeo and Scu
 #ifndef KEEP_FREE
 #define KEEP_FREE (64ull << 20)
 #endif
-static bool give_way(void)
+static bool short_of_memory(void)
 {
     struct sysinfo now;
-    return ahead && (access(path(AHEAD), F_OK) || sysinfo(&now) ||
-                     (unsigned long long)now.freeram * now.mem_unit < KEEP_FREE);
+    return sysinfo(&now) || (unsigned long long)now.freeram * now.mem_unit < KEEP_FREE;
+}
+static bool give_way(void)
+{
+    return ahead && (access(path(AHEAD), F_OK) || short_of_memory());
 }
 
 /* A core reads a disc as it goes, but all of an arcade set and of an N64 game before its
@@ -739,6 +742,9 @@ static off_t largest_game(const char *folder, size_t length)
     return strstr(" CPS1 CPS2 CPS3 FBNEO HBMAME MAME NEOGEO N64 ", name) && length ? WHOLE : DISC;
 }
 static off_t most = DISC;    /* of one file, for "last" */
+/* More than DISC at every start is more card and battery than "last" may spend unasked:
+ * only with the setting "Read ahead". */
+static bool wished;
 
 static void in_memory(const char *name, size_t each, bool last, const char *parts)
 {
@@ -760,6 +766,7 @@ static void in_memory(const char *name, size_t each, bool last, const char *part
             }
             for (off_t at = (off_t)from << 17; at < st.st_size && at >> 17 <= to; at += sizeof block)
                 if (give_way() || (last && at % (1 << 20) == 0 && any("/run/bird", "content-runner-", ".state")) ||
+                    (st.st_size > DISC && at % (1 << 20) == 0 && short_of_memory()) ||
                     pread(file, block, each, at) <= 0)
                     break;
         } while (parts);
@@ -816,7 +823,7 @@ static void last_game(char *list)
     size_t folder = game ? strcspn(game + strlen(GAMES), "/") : 0;
     if (folder) {
         group(list, game + strlen(GAMES), folder);
-        most = largest_game(game + strlen(GAMES), folder);
+        most = wished ? largest_game(game + strlen(GAMES), folder) : DISC;
         in_memory(game, 128 << 10, true, NULL);
         most = DISC;
     }
@@ -868,7 +875,8 @@ int main(int argc, char **argv)
          * and here, so that neither PID 1 nor the menu ever waits for the card to learn
          * that it is off. */
         char wish[4];
-        if (*argv[1] == 'l' && load(DATA "Bird/state/read-ahead", wish, sizeof wish) >= 2 && !strncmp(wish, "on", 2))
+        wished = *argv[1] == 'l' && load(DATA "Bird/state/read-ahead", wish, sizeof wish) >= 2 && !strncmp(wish, "on", 2);
+        if (wished)
             close(open(path(AHEAD_ON), O_WRONLY | O_CREAT | O_CLOEXEC, 0600));
         (*argv[1] == 'u' ? unpack : last_game)(list);
         return 0;

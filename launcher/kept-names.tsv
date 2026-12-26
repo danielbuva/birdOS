@@ -102,6 +102,8 @@ row	manage-appearance-tiles-7
 row	manage-appearance-tiles-8
 row	manage-appearance-tiles-9
 row	manage-content
+row	manage-content-ahead
+row	manage-content-ds3d
 row	manage-content-recent
 row	manage-content-saves
 row	manage-content-saves-import
@@ -151,6 +153,7 @@ setting	auto-sleep 0
 setting	auto-sleep 10
 setting	auto-sleep 30
 setting	auto-sleep 5
+setting	ds-3d sharper
 setting	game-clips on
 setting	game-language off
 setting	haptics light
@@ -182,6 +185,7 @@ setting	pictures off
 setting	pictures rows
 setting	power-mode performance
 setting	power-mode saver
+setting	read-ahead on
 setting	recent-games 0
 setting	recent-games 18
 setting	recent-games 36
