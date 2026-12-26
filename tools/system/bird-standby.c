@@ -563,6 +563,33 @@ static bool wake_input(const char *name)
     return !strcmp(name, "axp20x-pek") || !strcmp(name, "gpio-keys-lid");
 }
 
+/* Other readers hear nothing once we have the pad, also not that a button comes
+ * up behind the closed lid: a game would go on running to the right after the
+ * wake, and Menu would count as held (bird-fixed-controls). So they hear it now.
+ * On our own pad also the left stick, which the D-pad can be (docs/DPAD_STICK.md). */
+static bool was_held; /* something was down when we took the inputs */
+static void let_up(int fd, bool pad)
+{
+    unsigned char keys[KEY_CNT / 8] = {0};
+    if (ioctl(fd, EVIOCGKEY(sizeof(keys)), keys) < 0)
+        return;
+    struct input_event up[35] = {0};
+    size_t count = 0;
+    for (unsigned code = 0; code < KEY_CNT && count < 32; code++)
+        if (keys[code / 8] >> code % 8 & 1)
+            up[count++] = (struct input_event){ .type = EV_KEY, .code = code };
+    was_held |= count > 0;
+    for (unsigned code = ABS_X; pad && code <= ABS_Y; code++) {
+        struct input_absinfo axis;
+        if (!ioctl(fd, EVIOCGABS(code), &axis) && axis.value)
+            up[count++] = (struct input_event){ .type = EV_ABS, .code = code };
+    }
+    if (!count)
+        return;
+    count++; /* a SYN_REPORT is all zeros */
+    (void)!write(fd, up, count * sizeof(*up));
+}
+
 static void grab_inputs(void)
 {
     DIR *dir = opendir(INPUT);
@@ -593,13 +620,15 @@ static void grab_inputs(void)
         snprintf(sys, sizeof(sys), "/sys/class/input/event%u/device/name", index);
         if (get(sys, reported, sizeof(reported)) && wake_input(reported))
             continue;
-        int fd = openat(dirfd(dir), entry->d_name, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
+        int fd = openat(dirfd(dir), entry->d_name, O_RDWR | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
         if (fd < 0)
             continue;
         char name[256] = {0};
-        if (ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) > 0 &&
-            !wake_input(name) && (!pad_only || !strcmp(name, BIRD_DEVICE_INPUT_NAME)) &&
-            !ioctl(fd, EVIOCGRAB, 1)) {
+        bool ours = ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) > 0 &&
+                    !wake_input(name) && (!pad_only || !strcmp(name, BIRD_DEVICE_INPUT_NAME));
+        if (ours)
+            let_up(fd, !strcmp(name, BIRD_DEVICE_INPUT_NAME));
+        if (ours && !ioctl(fd, EVIOCGRAB, 1)) {
             grabs[index] = fd + 1;
             if (!strcmp(name, BIRD_DEVICE_INPUT_NAME) && internal_pad(fd))
                 pad_index = index;
@@ -1126,17 +1155,13 @@ static bool poweroff(enum policy policy, struct settings s)
 #define PICTURE_MS 5000
 
 /* Reads what the grabbed inputs have. True for a button going down, or, with
- * held, one that already is. */
+ * held, one that already was. */
 static bool pressed(bool held_too)
 {
-    bool any = false;
+    bool any = held_too && was_held;
     for (unsigned i = 0; i < sizeof(grabs) / sizeof(*grabs); i++) {
         if (!grabs[i])
             continue;
-        unsigned long keys[KEY_CNT / (8 * sizeof(long)) + 1] = {0};
-        if (held_too && ioctl(grabs[i] - 1, EVIOCGKEY(sizeof(keys)), keys) >= 0)
-            for (unsigned k = 0; k < sizeof(keys) / sizeof(*keys); k++)
-                any |= keys[k] != 0;
         struct input_event e;
         while (read(grabs[i] - 1, &e, sizeof(e)) == sizeof(e))
             any |= e.type == EV_KEY && e.value == 1;
