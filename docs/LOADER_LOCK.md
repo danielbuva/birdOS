@@ -88,6 +88,7 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
     then, and after a failed first start of an update.
   - **Not built yet, in the system and not in the loader:** a note on the screen after such a start, and a way to stay on the spare. Today only Updates says that an update didn't start, nothing speaks of a spare
     start, and the chosen build is tried again at the next switch-on.
+    It is to stay on the spare by itself, written once the menu runs, and to offer the newer build again.
   - It comes before U-Boot. Its start writes the count 4, read back, so **the spare gets one turn per chain.**
   - **`da698e313fec` and every loader before it** had a fault here, found 2026-12-26: U-Boot cleared the count right before Linux, so a build whose Linux dies early restarted without end, with or
     without a spare. One fault is enough. Repaired 2026-12-26, in no loader file yet: [below](#how-a-chain-of-failed-starts-ends).
