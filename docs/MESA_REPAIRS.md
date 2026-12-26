@@ -56,3 +56,10 @@ time on a handheld is owed.
 Later faults that 24.0.9 does not have, and repairs of parts that are switched off in
 our build (checksums, packed AFBC). Mesa `c4151344549` changes how the nearest texel is
 chosen, so it touches every sharp picture: only with a picture that shows the need.
+
+## The 32-bit driver
+
+Ports of 32 bits draw with a driver of their own, which has the same faults. It keeps them for now: nobody has tried it with the
+patches. Next step, for the build after 23: the picture tests built for 32 bits and one 32-bit port on a handheld, at first with
+the two repairs of crashes alone (patches 8 and 9). Then `$1 != *armhf` goes from this switch in
+compose.sh, and the 32-bit base needs a fresh volume.
