@@ -271,7 +271,7 @@ static __attribute__((noinline, minsize)) void read_home_tiles(void) {
     u8 tile[HOME_MAX];
     u32 count = 0U, bad = 0U;
     char *at = text;
-    long size = read_small_file(menu_setting[SETTING_TILE_1].path, text, sizeof(text));
+    long size = read_small_file(HOME_TILES_PATH, text, sizeof(text));
 #ifdef MENU_HOME_STYLE
     /* A made Home takes the tiles' place. Before the card, when their file
      * can't be there, it is what the start archive says. */

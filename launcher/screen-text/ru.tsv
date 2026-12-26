@@ -795,7 +795,6 @@ Y TRY AGAIN   B BACK	Y ЕЩЕ РАЗ   B НАЗАД
 CONNECTING TO	ПОДКЛЮЧАЕМСЯ К
 THIS CAN TAKE UP TO 30 SECONDS	ЭТО ЗАЙМЕТ ДО 30 СЕКУНД
 CONNECTED TO	ПОДКЛЮЧЕНО К
-SAVED. PORTMASTER WILL USE IT FROM NOW ON.	СОХРАНЕНО. PORTMASTER БУДЕТ ЕЕ ИСПОЛЬЗОВАТЬ.
 A DONE	A ГОТОВО
 LEAVE THIS SCREEN AND OPEN IT AGAIN	ЗАКРОЙТЕ ЭТОТ ЭКРАН И ОТКРОЙТЕ СНОВА
 CAN'T SEE	НЕ ВИДНО:
@@ -1095,6 +1094,17 @@ Only while Wi-Fi is on anyway.	ТОЛЬКО КОГДА WI-FI УЖЕ ВКЛЮЧЕ
 Never while you play.	НИКОГДА ВО ВРЕМЯ ИГРЫ.
 A YES   B NO	A ДА   B НЕТ
 New games get theirs while Wi-Fi is on.	НОВЫЕ ИГРЫ ПОЛУЧАТ ИХ ПО WI-FI.
+TURN WI-FI OFF	ВЫКЛЮЧИТЬ WI-FI
+TURN WI-FI ON	ВКЛЮЧИТЬ WI-FI
+CONNECTING...	ПОДКЛЮЧЕНИЕ...
+NOT CONNECTED	НЕ ПОДКЛЮЧЕНО
+SIGNAL: STRONG	СИГНАЛ: СИЛЬНЫЙ
+SIGNAL: FAIR	СИГНАЛ: СРЕДНИЙ
+SIGNAL: WEAK	СИГНАЛ: СЛАБЫЙ
+IF ITS PASSWORD CHANGED, TYPE THE NEW ONE	ПАРОЛЬ ИЗМЕНИЛСЯ? ВВЕДИТЕ НОВЫЙ
+A TYPE PASSWORD   B BACK	A ВВЕСТИ ПАРОЛЬ   B НАЗАД
+TURNING WI-FI OFF	ВЫКЛЮЧАЕМ WI-FI
+WI-FI STAYS ON UNTIL YOU TURN IT OFF	WI-FI ВКЛЮЧЕН, ПОКА ВЫ ЕГО НЕ ВЫКЛЮЧИТЕ
 START SETTINGS   B BACK	START НАСТРОЙКИ   B НАЗАД
 X SHOW THEM   START SETTINGS   B BACK	X ПОКАЗАТЬ   START НАСТРОЙКИ   B НАЗАД
 START SETTINGS   B STOP, SAVE AND QUIT	START НАСТРОЙКИ   B СТОП, СОХРАНИТЬ И ВЫЙТИ
@@ -1130,3 +1140,10 @@ A SIGN IN   X MOVE   Y ON/OFF   B BACK	A ВОЙТИ   X ДВИГАТЬ   Y ВК�
 A MOVE   Y ON/OFF   B BACK	A ДВИГАТЬ   Y ВКЛ/ВЫКЛ   B НАЗАД
 SCRAPER SETTINGS	НАСТРОЙКИ ОБЛОЖЕК
 A CHANGE   B BACK	A ИЗМЕНИТЬ   B НАЗАД
+WI-FI: ON	WI-FI: ВКЛ.
+YOUR SAVED NETWORKS ARE KEPT	СОХРАНЁННЫЕ СЕТИ ОСТАЮТСЯ
+A TURN ON   B BACK	A ВКЛЮЧИТЬ   B НАЗАД
+Wi-Fi is off	WI-FI ВЫКЛЮЧЕН
+WI-FI: OFF	WI-FI: ВЫКЛ.
+THIS CAN TAKE OVER A MINUTE	ЭТО МОЖЕТ ЗАНЯТЬ БОЛЬШЕ МИНУТЫ
+MENU + X IN THE GAME DOES THE SAME	MENU + X В ИГРЕ ДЕЛАЕТ ТО ЖЕ

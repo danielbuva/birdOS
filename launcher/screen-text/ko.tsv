@@ -795,7 +795,6 @@ Y TRY AGAIN   B BACK	Y 다시   B 뒤로
 CONNECTING TO	연결 중:
 THIS CAN TAKE UP TO 30 SECONDS	최대 30초 걸립니다
 CONNECTED TO	연결됨:
-SAVED. PORTMASTER WILL USE IT FROM NOW ON.	저장됨. 앞으로 PORTMASTER도 씁니다.
 A DONE	A 완료
 LEAVE THIS SCREEN AND OPEN IT AGAIN	이 화면을 닫고 다시 여세요
 CAN'T SEE	보이지 않음:
@@ -1095,6 +1094,17 @@ Only while Wi-Fi is on anyway.	Wi-Fi가 켜져 있을 때만 받아요.
 Never while you play.	게임 중에는 받지 않아요.
 A YES   B NO	A 예   B 아니요
 New games get theirs while Wi-Fi is on.	새 게임은 Wi-Fi로 그림을 받아요.
+TURN WI-FI OFF	WI-FI 끄기
+TURN WI-FI ON	WI-FI 켜기
+CONNECTING...	연결 중...
+NOT CONNECTED	연결 안 됨
+SIGNAL: STRONG	신호: 강함
+SIGNAL: FAIR	신호: 보통
+SIGNAL: WEAK	신호: 약함
+IF ITS PASSWORD CHANGED, TYPE THE NEW ONE	비밀번호가 바뀌었으면 새로 입력하세요
+A TYPE PASSWORD   B BACK	A 비밀번호 입력   B 뒤로
+TURNING WI-FI OFF	WI-FI 끄는 중
+WI-FI STAYS ON UNTIL YOU TURN IT OFF	끌 때까지 WI-FI가 켜져 있습니다
 START SETTINGS   B BACK	START 설정   B 뒤로
 X SHOW THEM   START SETTINGS   B BACK	X 보기   START 설정   B 뒤로
 START SETTINGS   B STOP, SAVE AND QUIT	START 설정   B 중지, 저장하고 종료
@@ -1130,3 +1140,10 @@ A SIGN IN   X MOVE   Y ON/OFF   B BACK	A 로그인   X 이동   Y 켬/끔   B �
 A MOVE   Y ON/OFF   B BACK	A 이동   Y 켬/끔   B 뒤로
 SCRAPER SETTINGS	스크레이퍼 설정
 A CHANGE   B BACK	A 바꾸기   B 뒤로
+WI-FI: ON	WI-FI: 켜짐
+YOUR SAVED NETWORKS ARE KEPT	저장한 네트워크는 남아 있습니다
+A TURN ON   B BACK	A 켜기   B 뒤로
+Wi-Fi is off	Wi-Fi가 꺼져 있습니다
+WI-FI: OFF	WI-FI: 꺼짐
+THIS CAN TAKE OVER A MINUTE	1분 이상 걸릴 수 있습니다
+MENU + X IN THE GAME DOES THE SAME	게임 중 MENU + X 도 같은 기능

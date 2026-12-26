@@ -1,0 +1,211 @@
+diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
+index 9dc54996..befa73a2 100644
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -456,7 +456,7 @@ void Renderer3D::reset() {
+   color_.fill(0); depth_.fill(0); attr_.fill(0); out_[0].fill(0); out_[1].fill(0);
+   stencil_.fill(0);
+   prev_shadow_mask_.fill(false);
+-  display_ = 0;
++  display_ = 0; tex_drawn_good_ = false; gen_drawn_ = ~0u;
+   out_dst_ = out_[0].data();
+   pending_bands_ = 0; gen_ = 0;
+   for (auto& b : bands_) b->reset();
+@@ -3088,6 +3088,20 @@ void Renderer3D::gpu_dump(const Gpu3D& gx, const Polygon* const* polys, u32 npol
+   gpu_dump_path_ = nullptr;
+ }
+ 
++// The scene's textures as the cache knows them now: a decode's number stands for the bytes it was made from.
++void Renderer3D::scene_textures(const Gpu3D& gx, std::vector<SceneTex>& out) {
++  out.clear();
++  if (!(rs_->dispcnt & 1)) return;
++  const Polygon* const* polys = gx.render_polygons();
++  for (u32 i = 0; i < gx.render_polygon_count(); ++i) {
++    const Polygon& p = *polys[i];
++    const u32 fmt = (p.texparam >> 26) & 7;
++    if (p.degenerate || fmt == 0) continue;
++    const TextureCache::Ref r = texcache_.lookup_ref(*vm_, fmt, (p.texparam & 0xFFFF) << 3, 8u << ((p.texparam >> 20) & 7), 8u << ((p.texparam >> 23) & 7), p.texpal, (p.texparam & (1 << 29)) ? 0 : 31);
++    out.push_back({r.id, r.version});
++  }
++}
++
+ void Renderer3D::render(const Gpu3D& gx) {
+   // Before anything: the previous frame's bands read the texture cache and
+   // this object's state, and the identical-frame path below mutates the cache
+@@ -3142,16 +3156,20 @@ void Renderer3D::render(const Gpu3D& gx) {
+   // colour buffer is kept only if nothing needed re-decoding.
+   // Not with a rear-plane bitmap: its picture and depth are texture VRAM (and
+   // an offset register) that nothing here watches.
+-  if (gx.render_identical() && rendered_once_ && aa_ == aa_rendered_ && !(rs_->dispcnt & (1u << 14))) {
+-    for (u32 i = 0; i < gx.render_polygon_count(); ++i) {
+-      const Polygon& p = *polys[i];
+-      const u32 fmt = (p.texparam >> 26) & 7;
+-      if (p.degenerate || !(rs_->dispcnt & 1) || fmt == 0) continue;
+-      texcache_.lookup(*vm_, fmt, (p.texparam & 0xFFFF) << 3, 8u << ((p.texparam >> 20) & 7), 8u << ((p.texparam >> 23) & 7),
+-                       p.texpal, (p.texparam & (1 << 29)) ? 0 : 31);
+-    }
+-    if (texcache_.decodes_this_frame() == 0) { prof::add(prof::C_R3D_FRAMES_KEPT, 1); return; }
+-  }
++  static const bool keep = [] { const char* e = std::getenv("DS_3D_KEEP"); return !e || *e != '0'; }();   // 0: every picture drawn, for tests
++  // The textures have to be the ones that picture was drawn with, not only unchanged since the cache last looked: a
++  // texture that is read in VRAM isn't looked at while scenes differ, and can be changed and changed back meanwhile.
++  // They are where VRAM's map has stood since: nothing can write to texture memory. Else their notes tell, which are
++  // taken with each picture for a while once they have been asked for.
++  bool note = tex_note_ != 0, noted = false;
++  if (keep && gx.render_identical() && rendered_once_ && aa_ == aa_rendered_ && !(rs_->dispcnt & (1u << 14))) {
++    if (vm_->generation() == gen_drawn_) { prof::add(prof::C_R3D_FRAMES_KEPT, 1); return; }
++    scene_textures(gx, tex_now_); note = false; noted = true; tex_note_ = 16;
++    if (tex_drawn_good_ && tex_now_ == tex_drawn_) { prof::add(prof::C_R3D_FRAMES_KEPT, 1); return; }
++  }
++  if (note) { scene_textures(gx, tex_now_); noted = true; --tex_note_; }
++  if (noted) std::swap(tex_drawn_, tex_now_);
++  tex_drawn_good_ = noted; gen_drawn_ = vm_->generation();
+   rendered_once_ = true;
+   aa_rendered_ = aa_;
+   // Emulation thread only does what it must: resolve the (non-thread-safe)
+diff --git a/src/core/gpu/render3d.h b/src/core/gpu/render3d.h
+index 525527c3..b1515cdd 100644
+--- a/src/core/gpu/render3d.h
++++ b/src/core/gpu/render3d.h
+@@ -430,6 +430,11 @@ private:
+   std::function<void(u32)> job_fn_;   // outlives the dispatch, unlike a local
+   u32 pending_bands_ = 0;             // bins in flight (0 = nothing running)
+   u64 gen_ = 0;                       // pool generation of the bands in flight
++  struct SceneTex { u32 id, version; bool operator==(const SceneTex& o) const { return id == o.id && version == o.version; } };
++  std::vector<SceneTex> tex_drawn_, tex_now_;   // the textures the last picture was drawn with, where they were noted
++  bool tex_drawn_good_ = false;
++  u32 tex_note_ = 0, gen_drawn_ = ~0u;   // pictures still to note them for; VramMap::generation() of the last picture drawn
++  void scene_textures(const Gpu3D& gx, std::vector<SceneTex>& out);
+ 
+   u32  edge_count_ = 0;
+   u32* out_dst_ = nullptr;                              // where final_pass writes
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 18db1d1f..328892bd 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -282,6 +282,8 @@ target_link_libraries(test_i18n PRIVATE dsperate_i18n)
+ add_test(NAME i18n COMMAND test_i18n)
+ 
+ # Not a test by itself: its lines from two builds are compared.
++add_executable(again_scenes again_scenes.cpp)
++target_link_libraries(again_scenes PRIVATE dsperate_core)
+ add_executable(render3d_scenes render3d_scenes.cpp)
+ target_link_libraries(render3d_scenes PRIVATE dsperate_core)
+ 
+diff --git a/tests/again_scenes.cpp b/tests/again_scenes.cpp
+new file mode 100644
+index 00000000..b1ee58f6
+--- /dev/null
++++ b/tests/again_scenes.cpp
+@@ -0,0 +1,111 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Two or three small 3D scenes shown in turn, as a game with 3D on both
++// screens does, one hash a picture: the same with DS_3D_KEEP=0, which draws every
++// picture.
++//   again_scenes FIRST_SEED SEEDS
++// Now and then a texel, a colour, a corner or a register changes, or a scene
++// comes twice, or no new one comes.
++#include "core/nds.h"
++
++#include <cstdio>
++#include <cstdlib>
++#include <vector>
++
++using namespace ds;
++
++int main(int argc, char** argv) {
++  const u32 first = argc > 1 ? static_cast<u32>(std::atoi(argv[1])) : 1, seeds = argc > 2 ? static_cast<u32>(std::atoi(argv[2])) : 4;
++  for (u32 seed = first; seed < first + seeds; ++seed) {
++    u32 x = seed * 2654435761u + 1;
++    auto rnd = [&x](u32 n) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return (x >> 3) % n; };
++    auto word = [&] { return rnd(0x10000) | (rnd(0x10000) << 16); };
++    NDS nds;
++    nds.cpu(Cpu::ARM9).halted = nds.cpu(Cpu::ARM7).halted = true;
++    auto w32 = [&](u32 a, u32 v) { nds.bus.dma_write32(Cpu::ARM9, a, v); };
++    auto w16 = [&](u32 a, u32 v) { nds.bus.dma_write16(Cpu::ARM9, a, static_cast<u16>(v)); };
++    auto w8 = [&](u32 a, u32 v) { nds.bus.write8(Cpu::ARM9, a, static_cast<u8>(v)); };
++    auto cmd = [&](u32 c, u32 v) { w32(0x04000400 + c * 4, v); };
++    const u32 twist = rnd(4);   // bank b sits in slot b ^ twist
++    auto lcdc = [&](bool on) {
++      for (u32 b = 0; b < 4; ++b) w8(0x04000240 + b, on ? 0x80 : 0x83 | ((b ^ twist) << 3));
++      w8(0x04000244, on ? 0x80 : 0x83);
++    };
++    w16(0x04000304, 0x820F);
++    lcdc(true);
++    for (u32 a = 0; a < 0x80000; a += 4) w32(0x06800000 + a, word());
++    for (u32 a = 0; a < 0x10000; a += 4) w32(0x06880000 + a, word());
++    lcdc(false);
++    struct Quad { u32 param, pal, attr; s32 at[4][5]; };
++    struct Scene { u32 n, ctl, clear, fog; bool persp; Quad q[5]; } scenes[3];
++    u32 pool[3] = {}; bool filled = false;   // few textures, so that scenes share them
++    auto quad = [&](u32 p) {
++      Quad q; const u32 lw = rnd(6), lh = rnd(6);
++      q.param = rnd(8) ? (rnd(0x40) << 4) | (rnd(16) << 16) | (lw << 20) | (lh << 23) | ((1 + rnd(7)) << 26) | (rnd(2) << 29) : 0;
++      if (filled && rnd(4)) q.param = pool[rnd(3)];
++      q.pal = rnd(4) ? 0 : rnd(0x100); q.attr = 0xC0 | ((rnd(3) ? 0 : rnd(rnd(8) ? 3 : 4)) << 4) | ((rnd(3) ? 31 : rnd(32)) << 16) | (p << 24);
++      const s32 cx = static_cast<s32>(rnd(0x1800)) - 0xC00, cy = static_cast<s32>(rnd(0x1800)) - 0xC00, sz = 0x200 + static_cast<s32>(rnd(0x1400));
++      for (u32 v = 0; v < 4; ++v) {
++        const bool r = v == 2 || v == 3, d = v == 1 || v == 2;
++        q.at[v][0] = cx + (r ? sz : -sz) + static_cast<s32>(rnd(0x100)); q.at[v][1] = cy + (d ? -sz : sz); q.at[v][2] = -static_cast<s32>(rnd(0xC00));
++        q.at[v][3] = r ? 128 << lw : 0; q.at[v][4] = d ? 128 << lh : 0;
++      }
++      return q;
++    };
++    for (u32& t : pool) t = quad(0).param;
++    filled = true;
++    for (Scene& s : scenes) {
++      s.n = 1 + rnd(5); s.ctl = 1 | (rnd(2) << 2) | 8 | (rnd(2) << 4) | (rnd(2) << 5) | (rnd(2) << 7); s.persp = rnd(2); s.clear = word() & 0x3F1F7FFF; s.fog = word() & 0x1F7FFF;
++      for (u32 p = 0; p < s.n; ++p) s.q[p] = quad(p);
++    }
++    const u32 turns = 2 + !rnd(3); u32 next = 0; const u32 busy = 6 + rnd(60); const bool stand = !rnd(3);   // stand: most pictures bring no new scene
++    const u32 texels = 0x06800000 + twist * 0x20000;   // the bank in slot 0
++    u32 back = 0; std::vector<u32> held;   // texels to put back, and when
++    auto flood = [&] { lcdc(true); for (u32 a = 0; a < 0x2000; a += 4) { const u32 v = held.empty() ? word() : held[a / 4]; w32(texels + a, v); } lcdc(false); held.clear(); };
++    for (u32 frame = 0; frame < 90; ++frame) {
++      if (back && !--back) flood();
++      if (!rnd(busy)) switch (rnd(7)) {
++        case 0: case 1:
++          lcdc(true);
++          if (rnd(2)) w32(texels + rnd(0x800) * 4, word()); else w32(0x06880000 + rnd(0x400) * 4, word());
++          if (rnd(2)) for (u32 a = 0; a < 0x2000; a += 4) w32(texels + a, word());
++          lcdc(false); break;
++        case 2: { Scene& s = scenes[rnd(3)]; const u32 k = rnd(2) ? 2 : rnd(5); Quad& q = s.q[rnd(s.n)]; if (k == 2) for (auto& c : q.at) c[2] = -0xC00 - c[2]; else q.at[rnd(4)][k] += 1 + static_cast<s32>(rnd(64)); break; }
++        case 3: { Scene& s = scenes[rnd(3)]; switch (rnd(4)) { case 0: s.ctl ^= 4; break; case 1: s.clear ^= 1 << rnd(15); break; case 2: s.fog ^= 1 << rnd(15); break; default: s.q[rnd(s.n)].attr ^= 1 << (16 + rnd(5)); } break; }
++        case 4: ++next; break;
++        case 5:
++          if (back) break;
++          lcdc(true); held.resize(0x800); for (u32 a = 0; a < 0x2000; a += 4) held[a / 4] = nds.bus.read32(Cpu::ARM9, texels + a);
++          for (u32 a = 0; a < 0x2000; a += 4) w32(texels + a, word());
++          lcdc(false); back = 1 + rnd(5); break;
++        default: { Scene& s = scenes[rnd(3)]; const u32 p = rnd(s.n); s.q[p] = quad(p); }
++      }
++      if (rnd(40) && !(stand && rnd(4))) {
++        const Scene& s = scenes[next++ % turns];
++        w16(0x04000060, s.ctl); w32(0x04000350, s.clear); w32(0x04000354, 0x7FFF); w32(0x04000358, s.fog); w16(0x0400035C, 0x4000);
++        cmd(0x10, 0); cmd(0x15, 0);
++        if (s.persp) {
++          static const u32 m[16] = {0x1000, 0, 0, 0, 0, 0x1555, 0, 0, 0, 0, 0xFFFFF000u, 0xFFFFF000u, 0, 0, 0xFFFFFF00u, 0x800};
++          for (u32 v : m) cmd(0x16, v);
++        }
++        cmd(0x10, 1); cmd(0x15, 0); cmd(0x60, 0xBFFF0000);
++        for (u32 p = 0; p < s.n; ++p) {
++          const Quad& q = s.q[p];
++          cmd(0x29, q.attr); cmd(0x2A, q.param); cmd(0x2B, q.pal); cmd(0x40, 1); cmd(0x20, 0x7FFF ^ (p * 0x1111));
++          for (u32 v = 0; v < 4; ++v) {
++            const s32* o = q.at[v];
++            cmd(0x22, (static_cast<u32>(o[3]) & 0xFFFF) | (static_cast<u32>(o[4]) << 16));
++            cmd(0x23, (static_cast<u32>(o[0]) & 0xFFFF) | (static_cast<u32>(o[1]) << 16)); cmd(0x23, static_cast<u32>(o[2]) & 0xFFFF);
++          }
++          cmd(0x41, 0);
++        }
++        cmd(0x50, 0);
++      }
++      ++nds.frame_count;
++      nds.sched.run_until(nds.sched.now() + 560190 * 2);
++      const auto r = nds.gpu3d.frame_ref(false);
++      u64 h = 1469598103934665603ull;
++      for (u32 y = 0; y < SCREEN_H; ++y) { const u32* l = nds.gpu3d.line(r, y); for (u32 i = 0; i < SCREEN_W; ++i) h = (h ^ l[i]) * 1099511628211ull; }
++      std::printf("seed %u picture %u: %016llx\n", seed, frame, static_cast<unsigned long long>(h));
++    }
++  }
++}

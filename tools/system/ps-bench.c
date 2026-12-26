@@ -1,5 +1,5 @@
 /* Runs a PlayStation libretro core headless on one program and reports what it
- * drew, played and cost. How to use it: docs/GAMING_STACK.md, "PCSX-ReARMed
+ * drew, played and cost. How to use it: docs/EMULATORS.md, "PCSX-ReARMed
  * version". On a unit it times frames. Under qemu it also marks the measured
  * part for ps-count-plugin.c with system call 7777, which Linux refuses. */
 #define _GNU_SOURCE

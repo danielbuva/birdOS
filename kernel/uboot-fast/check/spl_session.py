@@ -21,6 +21,7 @@ UNFINISHED = 0x07000118          # bird-boot's and U-Boot's count: "BSF", then t
 BEGUN = 0x42435301               # there while a session has not led to bird-boot
 # stage-watchdog: starts in a row that ended in the first stage or BL31, in a word of their own.
 STAGE_WORD, STAGE_BEGUN, STAGE_TRIES = 0x07000104, 0x42435300, 3
+LIGHT = 0x0300b120               # port I: the power light is pin 12
 WATCHDOG = {0x030090b0: 0x14af, 0x030090b4: 1, 0x030090b8: 0xb1}     # 16 s, whole system
 UNCLAIMED, CLOCK, STATUS, LINES, DESELECT, SETUP, TAKEN = range(1, 8)
 GOOD_OCR, GOOD_RCA = 0xc0ff8000, 0x59b4
@@ -37,12 +38,12 @@ class Card:
 
     def __init__(self, ocr=GOOD_OCR, rca=GOOD_RCA, state=TRAN, width=4, high=False, media=0,
                  status=0, not_ready=False, csd_v1=False, at=0, kind="", gone=False,
-                 count=0, begun=0):
+                 count=0, begun=0, stuck=False):
         self.words = ocr, rca
         self.state, self.width, self.high, self.media = state, width, high, media
         self.status, self.not_ready, self.csd_v1 = status, not_ready, csd_v1
         self.at, self.kind, self.gone = at, kind, gone
-        self.count, self.begun = count, begun
+        self.count, self.begun, self.stuck = count, begun, stuck      # stuck: the clock chip takes no word
 
 
 def untouched(**args):
@@ -110,6 +111,7 @@ STAGE_CASES = {
     "ended-there-three-times": untouched(begun=STAGE_BEGUN + 3),
     "ended-there-often": untouched(begun=STAGE_BEGUN + 255),
     "ended-there-after-an-unfinished-start": untouched(count=0x42534601, begun=STAGE_BEGUN + 1),
+    "ended-there-three-times-and-the-word-stays": untouched(begun=STAGE_BEGUN + 3, stuck=True),
     "ended-there-three-times-after-an-unfinished-start": untouched(count=0x42534602, begun=STAGE_BEGUN + 3),
 }
 
@@ -273,8 +275,23 @@ class Session:
                 self.high = True
         return False
 
+    def blinks(self, uc, address):
+        """Every write outside the card's controller. True: the clock chip doesn't take it."""
+        if address == LIGHT + 0x10:
+            self.lights = getattr(self, "lights", 0) + 1
+            if self.lights == 3:
+                self.b.result = "blinks"
+                uc.emu_stop()
+        return self.card.stuck and address == STAGE_WORD
+
     def check(self):
         b, c = self.b, self.card
+        if 0 <= c.begun - STAGE_BEGUN - STAGE_TRIES < 256 and "bird_first" in b.sym and not c.stuck:
+            # Three ended there: the light, no card and no RAM, no watchdog, and all tries for the next switch-on.
+            assert b.result == "blinks" and b.regs[LIGHT + 4] >> 16 & 15 == 1, self.name
+            assert b.regs[STAGE_WORD] == 0 and b.regs.get(UNFINISHED) == c.count, self.name
+            assert not self.all and not any(b.regs.get(at) for at in WATCHDOG), self.name
+            return
         self.note()
         assert b.pc == (b.sym["hang"] if c.gone else b.sym_atf), (self.name, hex(b.pc))
         assert b.uc.mem_read(b.sym["bird_session"], 1) == b"\0", self.name
@@ -286,7 +303,7 @@ class Session:
             before = c.begun - STAGE_BEGUN if 0 < c.begun - STAGE_BEGUN < 256 else 0
             begun = before < STAGE_TRIES
             assert b.regs.get(UNFINISHED) == c.count, (self.name, hex(b.regs.get(UNFINISHED)))
-            assert b.regs.get(STAGE_WORD) == (STAGE_BEGUN + before + 1 if begun else 0), (self.name, hex(b.regs.get(STAGE_WORD)))
+            assert b.regs.get(STAGE_WORD) == (STAGE_BEGUN + before + 1 if begun else c.begun), (self.name, hex(b.regs.get(STAGE_WORD)))
             assert b.uc.mem_read(b.sym["bird_last"], 1)[0] == (not begun), self.name
         else:
             assert b.regs.get(UNFINISHED) == (BEGUN if begun else c.count), (self.name, hex(b.regs.get(UNFINISHED)))
@@ -357,9 +374,9 @@ def replays(Boot, pkg, sd):
 
 
 def gives_up(Boot, pkg, sd):
-    """panic(), as a failed memory set-up ends: a restart after half a second, but none after three starts in a row."""
+    """panic(), as a failed memory set-up ends: a restart after half a second, but none if nobody can count them."""
     import unicorn
-    for name, restarts in (("as-the-rom-leaves-it", True), ("ended-there-three-times", False)):
+    for name, restarts in (("as-the-rom-leaves-it", True), ("ended-there-three-times-and-the-word-stays", False)):
         b = Boot(pkg, sd.BOTH, session=name)
         before = {at: b.regs.get(at, 0) for at in WATCHDOG}
         where = []
@@ -371,4 +388,4 @@ def gives_up(Boot, pkg, sd):
         assert restarts or after == before, (name, after)
     boot = Boot(pkg, sd.BOTH, fel=True)
     assert not boot.regs.get(STAGE_WORD) and not any(boot.regs.get(at) for at in WATCHDOG), "a start over USB is not watched"
-    print("PASS a first stage that gives up: a restart, but a stop after three in a row. A start over USB is not watched.")
+    print("PASS a first stage that gives up: a restart, but a stop if nobody can count. A start over USB is not watched.")

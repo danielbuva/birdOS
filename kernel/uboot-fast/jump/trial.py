@@ -422,7 +422,7 @@ def main():
     if args.installed:
         return own_build(args, payload, module, selected)
 
-    ssh(f"mkdir -p {os.path.dirname(IMAGE)} && rm -f {IMAGE} && fallocate -l {len(disk)} {IMAGE}; dd of={IMAGE} bs=64k conv=notrunc 2>/dev/null && sync", disk)
+    ssh(f"mkdir -p {os.path.dirname(IMAGE)} && rm -f {IMAGE} {os.path.dirname(IMAGE)}/trial-ended && fallocate -l {len(disk)} {IMAGE}; dd of={IMAGE} bs=64k conv=notrunc 2>/dev/null && sync", disk)
     lba, sha = ssh("python3 -", EXTENT.encode()).split()
     import hashlib
     if sha != hashlib.sha256(disk).hexdigest():

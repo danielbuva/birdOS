@@ -16,7 +16,8 @@ everything the emulator's menu had, and what birdOS adds: song, guide, notes, th
 | Menu + Y | The game's [guide](../apps/guide/README.md), and back to the game |
 | Menu + B | Keeps the last 30 seconds, while they are recorded. Needs no menu |
 | Menu + R3, Menu + L3, Menu + D-pad | [Zoom](ZOOM.md) in, out, and moves the zoomed picture |
-| Menu + Select, Start, volume, L1, R1, L2, R2, A, X | As before: other game, quit, brightness, load, save, rewind, faster, pause, RetroArch's menu |
+| Menu + X | [The D-pad as the left stick](DPAD_STICK.md), and back. In no build yet: until then it opens RetroArch's menu |
+| Menu + Select, Start, volume, L1, R1, L2, R2, A | As before: other game, quit, brightness, load, save, rewind, faster, pause |
 
 While the menu is open, Menu closes it on its press. Volume then still means brightness, and Select + Start still
 ends the game: both repaired after the first round on C, in no build yet (20 changes the volume, and only closes the menu).
@@ -119,7 +120,7 @@ They run under `bird-kiosk`, which is the second host, with the same menu progra
 | | Besides continue, guide, notes, clip and quit |
 | --- | --- |
 | PPSSPP ([`psp-menu.patch`](../tools/system/psp-menu.patch)) | Save and load in its five places, restart, all settings (its own menu) |
-| DraStic (`drastic-touch.patch`) | All settings, which is DraStic's own menu with its save states. A game can be ended while that menu is open: DraStic takes no notice of the request there, so the library closes it, page by page, with the player's own control for that (B) and asks again. Saving straight from our menu needs a key in the player's `drastic.cfg` and a trial on C, so not yet |
+| DraStic (`drastic-touch.patch`) | All settings, which is DraStic's own menu with its save states. A game can be ended while that menu is open: DraStic takes no notice of the request there, so the library closes it, page by page, with the player's own control for that (B) and asks again. A player who put that control on a stick gets no such press: DraStic is then ended after four seconds, and what the game saved just before can be missing. Saving straight from our menu needs a key in the player's `drastic.cfg` and a trial on C, so not yet |
 | Ports | Nothing more: each is different |
 
 The Show stats row, Keep this song and undo are RetroArch's only.

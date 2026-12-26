@@ -87,7 +87,7 @@ class Trace:
                 # At the final invalidation, all loaded code must already
                 # be in place. No further SD access is allowed.
                 assert not self.board.fifo and not self.board.host[0x38]
-                if self.board.fail in (0, 5):
+                if self.board.fail in (0, 5) and (not self.board.wrong or self.board.part and self.board.copy == "same"):
                     self.board.check_images()
         if op in (MRS, MSR):
             assert n < 29

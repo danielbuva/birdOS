@@ -9,6 +9,7 @@
  * stick calibration, radial dead zone, tuning and rumble ABI. Unlike it,
  * a press is reported on its first edge. Only releases wait for bounce.
  * A held button is read again, so a release no edge told of still arrives.
+ * With dpad_stick set, the D-pad is the left stick (docs/DPAD_STICK.md).
  */
 #include <linux/delay.h>
 #include <linux/gpio/consumer.h>
@@ -42,6 +43,7 @@ struct button {
 	u16 code;
 	u8 early;	/* line reads the IRQ may still make for a press */
 	bool down;
+	bool stick;	/* this press of a D-pad button moves the left stick */
 	u8 wait;	/* what the timer is for */
 };
 
@@ -60,7 +62,58 @@ struct gamepad {
 	spinlock_t effects;
 	u16 level;
 	bool opened, suspended, rumble;
+
+	struct button *menu;
+	bool dpad_stick;
+	u8 stick_held;	/* D-pad directions down as a stick, one bit a button */
 };
+
+/* A real stick's circle: a diagonal is this far along each of its two axes. */
+#define DIAGONAL (LIMIT * 1000 / 1414)
+
+static unsigned int dpad_bit(u16 code)
+{
+	unsigned int which = code - BTN_DPAD_UP;	/* up, down, left, right */
+
+	return which < 4 ? BIT(which) : 0;
+}
+
+static void report_dpad_stick(struct gamepad *pad)
+{
+	unsigned int held = pad->stick_held;
+	int x = !!(held & BIT(3)) - !!(held & BIT(2));
+	int y = !!(held & BIT(1)) - !!(held & BIT(0));
+	int reach = x && y ? DIAGONAL : LIMIT;
+
+	input_report_abs(pad->input, ABS_X, x * reach);
+	input_report_abs(pad->input, ABS_Y, y * reach);
+}
+
+/* A D-pad press takes its form as it arrives and keeps it until its release,
+ * so no change of mode can leave a direction held. It stays a D-pad while Menu
+ * is down (zoom) and while a birdOS screen has the pad for itself. Call with
+ * the frame lock and end the report with input_sync(). */
+static void set_button(struct button *key, bool down)
+{
+	struct gamepad *pad = key->pad;
+	unsigned int bit = dpad_bit(key->code);
+
+	if (bit && down && !key->down)
+		key->stick = pad->dpad_stick && !pad->menu->down &&
+			     !rcu_access_pointer(pad->input->grab);
+	key->down = down;
+	if (!bit || !key->stick) {
+		input_report_key(pad->input, key->code, down);
+		return;
+	}
+	if (down) {
+		pad->stick_held |= bit;
+	} else {
+		pad->stick_held &= ~bit;
+		key->stick = false;
+	}
+	report_dpad_stick(pad);
+}
 
 /* The two selectors are physical address bits. Both DT GPIOs are
  * active low. Logical writes would reverse the four mux channels.
@@ -122,7 +175,8 @@ static void report_sticks(struct gamepad *pad, bool publish)
 	for (i = 0; i < AXES; i++) {
 		int old;
 
-		if (!(valid & BIT(i)))
+		/* A held D-pad direction stands in for the left stick. */
+		if (!(valid & BIT(i)) || (i >= 2 && pad->stick_held))
 			continue;
 		old = input_abs_get_val(pad->input, code[i]);
 		input_report_abs(pad->input, code[i], value[i]);
@@ -143,8 +197,7 @@ static void poll_sticks(struct input_dev *input)
 
 static void report_button(struct button *key, bool down)
 {
-	key->down = down;
-	input_report_key(key->pad->input, key->code, down);
+	set_button(key, down);
 	input_sync(key->pad->input);
 }
 
@@ -240,6 +293,15 @@ static void reconcile(struct gamepad *pad, bool initial)
 	int i;
 
 	spin_lock_irqsave(&pad->frame, flags);
+	/* A first look starts afresh: nothing is held from before the close. */
+	if (initial && pad->stick_held) {
+		pad->stick_held = 0;
+		report_dpad_stick(pad);
+		for (i = 0; i < BUTTONS; i++) {
+			pad->buttons[i].down = false;
+			pad->buttons[i].stick = false;
+		}
+	}
 	for (i = 0; i < BUTTONS; i++) {
 		struct button *key = &pad->buttons[i];
 		int down = gpiod_get_value(key->line);
@@ -250,9 +312,8 @@ static void reconcile(struct gamepad *pad, bool initial)
 			down = 0;
 		}
 		if (initial || down != key->down) {
-			key->down = down;
+			set_button(key, down);
 			key->early = down ? 0 : EARLY_READS;
-			input_report_key(pad->input, key->code, down);
 			changed = true;
 		}
 		if (pad->active && key->down)
@@ -338,7 +399,44 @@ static ssize_t rumble_enable_store(struct device *dev, struct device_attribute *
 }
 static DEVICE_ATTR_RW(rumble_enable);
 
+static ssize_t dpad_stick_show(struct device *dev, struct device_attribute *attr,
+			       char *buf)
+{
+	struct gamepad *pad = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%u\n", READ_ONCE(pad->dpad_stick));
+}
+
+static ssize_t dpad_stick_store(struct device *dev, struct device_attribute *attr,
+				const char *buf, size_t count)
+{
+	struct gamepad *pad = dev_get_drvdata(dev);
+	unsigned long flags;
+	bool stick;
+	int err = kstrtobool(buf, &stick);
+
+	if (err)
+		return err;
+	spin_lock_irqsave(&pad->frame, flags);
+	WRITE_ONCE(pad->dpad_stick, stick);
+	spin_unlock_irqrestore(&pad->frame, flags);
+	return count;
+}
+static DEVICE_ATTR_RW(dpad_stick);
+
+/* 0 on a handheld without sticks, such as the RG SP. */
+static ssize_t sticks_show(struct device *dev, struct device_attribute *attr,
+			   char *buf)
+{
+	struct gamepad *pad = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%u\n", pad->adc ? 1 : 0);
+}
+static DEVICE_ATTR_RO(sticks);
+
 static struct attribute *gamepad_attrs[] = {
+	&dev_attr_dpad_stick.attr,
+	&dev_attr_sticks.attr,
 	&dev_attr_rumble_enable.attr,
 	NULL
 };
@@ -465,6 +563,8 @@ static int setup_buttons(struct device *dev, struct gamepad *pad)
 			return -EINVAL;
 		key->pad = pad;
 		key->code = code;
+		if (code == BTN_MODE)
+			pad->menu = key;
 		key->irq = gpiod_to_irq(key->line);
 		if (key->irq < 0)
 			return key->irq;
@@ -476,7 +576,7 @@ static int setup_buttons(struct device *dev, struct gamepad *pad)
 			return err;
 		input_set_capability(pad->input, EV_KEY, key->code);
 	}
-	return i == BUTTONS ? 0 : -EINVAL;
+	return i == BUTTONS && pad->menu ? 0 : -EINVAL;
 }
 
 static int setup_sticks(struct device *dev, struct gamepad *pad)

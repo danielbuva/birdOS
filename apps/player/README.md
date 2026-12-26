@@ -23,7 +23,7 @@ buttons as late as the core allows (`bird-pace.h`), `log` writes every message, 
 | `bird-play.c` | Start, loop, hold button, in-game menu, the end |
 | `play-fit.h` | Reads the settings RetroArch would get. At the first one it can't honor it becomes RetroArch, with the same arguments, before anything was opened or written |
 | `play-core.h` | The core: loading, options (the same `.opt` files), games in a `.zip` |
-| `play-saves.h` | Battery files, states, slots, undo. It compiles the files RetroArch gets as patches (`bird-save.h`, `bird-pair.h`, `bird-handover.h`, `bird-resume.h`), so there is one save code and one set of guarantees ([saves](../../tools/save-model/README.md)) |
+| `play-saves.h` | Battery files, states, slots, undo. It compiles the files RetroArch gets as patches (`bird-save.h`, `bird-pair.h`, `bird-slots.h`, `bird-handover.h`, `bird-resume.h`), so there is one save code and one set of guarantees ([saves](../../tools/save-model/README.md)) |
 | `play-screen.h` | The kernel's display calls. Two pictures, for GBA three. RetroArch's picture size, refresh rates and pacing (`bird-pace.h`) |
 | `play-sound.h` | 48 kHz, 53 ms at most and about 27 as a rule. RetroArch's resampler settings and 0.5% rate control |
 | `play-pad.h` | The built-in buttons, sticks and motor |
@@ -34,7 +34,7 @@ buttons as late as the core allows (`bird-pace.h`), `log` writes every message, 
   `bird-gain release` makes it let go, and the player opens the chip. The next program that plays gets it back. An alarm and
   a sleep tell the player to let go first (`BIRD_SOUND_AWAY`), or the alarm would be silent.
   A sound service that starts again during a game waits until the player lets go (a lock on `/run/bird-player.sound`).
-- **ALL SETTINGS** in the in-game menu, and Menu + X, save this moment, start RetroArch and go on there, with its menu open
+- **ALL SETTINGS** in the in-game menu saves this moment, starts RetroArch and goes on there, with its menu open
   (`BIRD_ALL_SETTINGS`, [`bird-menu.h`](../../tools/system/bird-menu.h)).
   Before the game is closed for this, the card has to take as many bytes as its state needs. On a full card the game stays in the
   player and says so.

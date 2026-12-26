@@ -108,15 +108,15 @@ row	manage-appearance-saver
 row	manage-appearance-sound
 row	manage-appearance-themes
 row	manage-appearance-tiles
-row	manage-appearance-tiles-1
-row	manage-appearance-tiles-2
-row	manage-appearance-tiles-3
-row	manage-appearance-tiles-4
-row	manage-appearance-tiles-5
-row	manage-appearance-tiles-6
-row	manage-appearance-tiles-7
-row	manage-appearance-tiles-8
-row	manage-appearance-tiles-9
+row	manage-appearance-tiles-1	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-tiles-2	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-tiles-3	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-tiles-4	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-tiles-5	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-tiles-6	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-tiles-7	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-tiles-8	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-tiles-9	home-tiles is unchanged; Home tiles is now arranged on Home itself
 row	manage-content
 row	manage-content-ahead
 row	manage-content-ds3d
@@ -131,6 +131,9 @@ row	manage-hardware-battery-limit
 row	manage-hardware-battery-passthrough
 row	manage-hardware-battery-plugin
 row	manage-hardware-battery-power
+row	manage-hardware-controls
+row	manage-hardware-controls-pad
+row	manage-hardware-controls-style
 row	manage-hardware-display
 row	manage-hardware-display-dimming
 row	manage-hardware-sleep
@@ -170,6 +173,14 @@ setting	auto-sleep 0
 setting	auto-sleep 10
 setting	auto-sleep 30
 setting	auto-sleep 5
+setting	button-layout dreamcast
+setting	button-layout gamecube
+setting	button-layout neogeo
+setting	button-layout playstation
+setting	button-layout xbox
+setting	button-style colour
+setting	button-style no-letters
+setting	button-style purple
 setting	ds-3d sharper
 setting	game-clips on
 setting	game-language off

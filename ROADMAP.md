@@ -7,7 +7,8 @@ responds to every press right away. After speed come using less memory, longer
 battery life and using less storage, in that order.
 
 There is no public image yet. The first three parts below are sorted by how far
-each thing has got. "Build 20" is what our development handhelds run now.
+each thing has got. Most of our development handhelds run build 20. One runs a
+newer build that is still being checked, so what it adds is listed under Coming.
 
 ## In build 20 and used on a handheld
 
@@ -56,17 +57,26 @@ are on the handhelds, but most have not been opened there.
 
 ## Coming
 
-- **One menu in every game** on Menu, with save, load, guides, notes, zoom, a
-  performance display and a quick switch to another game. Build 20 carries an
-  early part of it, switched off.
+- **One menu in every game** on Menu, with save, load, guides, notes, zoom and a
+  performance display. Build 20 carries an early part of it, switched off.
+- **Quick switching between games** with two taps on Menu.
+- **Games first or consoles first:** choose what Home starts with, in any theme.
+- **More themes**, and a theme editor on the website.
+- **Our own volume and brightness bar** in the menu and in games.
+- **The D-pad as a left stick** in games that need one.
+- **A welcome** when you start a new card.
+- **Box art that arrives by itself** when Wi-Fi is on.
+- **Seven more languages.** Native speakers have not checked them yet.
 - **A quick panel** on Menu from anywhere in the menu.
+- **The D-pad as a stick** with Menu + X, for N64 games and ports with a cursor.
 - **Carry on where you left off** after holding Power in a game, or start in your
   last game every time.
 - **Your saves come with you** when you change a game's emulator.
 - **Translations and hacks** as games of their own.
 - **Add or delete big emulators** on the console.
 - **32-bit ports as an option**, so a card without them is smaller.
-- **Your own DraStic** for Nintendo DS: birdOS will not include it.
+- **Nintendo DS:** birdOS will not include DraStic, but you can add your own
+  copy. An open-source emulator, DSperate, will be an option you can add.
 - **More systems:** Apple II, PC-88, PC-98, Sharp X1, VIC-20, Plus/4, C128, PET, Java
   phone games, 3DO, laserdisc, Wolfenstein 3D, Out Run and ONScripter novels.
 - **arqGBA** as a second choice for Game Boy Advance.

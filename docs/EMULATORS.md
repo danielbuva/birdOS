@@ -1,0 +1,382 @@
+# Emulators
+
+What birdOS changes in each emulator, why, and what it gave. How all of them share screen, sound, clocks and
+settings is in the [gaming stack](GAMING_STACK.md).
+
+| System | Here | More |
+| --- | --- | --- |
+| Every RetroArch system | [What a start leaves out](#what-a-retroarch-start-leaves-out) | [RETROARCH_LATENCY](RETROARCH_LATENCY.md) |
+| Game Boy Advance | [Version](#mgba-version), [starting while the file comes in](#starting-while-the-file-comes-in) | |
+| Arcade | [Names, files and graphics](#arcade-games-names-files-and-graphics) | |
+| PlayStation | [The version of December 2026](#pcsx-rearmed-version), waits for a handheld | |
+| Nintendo 64 | [Pictures read back by the graphics chip](#why-soulcalibur-and-f-zero-x-show-few-pictures) | [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) |
+| Dreamcast | [Soulcalibur's pictures and sound](#soulcalibur) | [KEPT_CODE](KEPT_CODE.md) |
+| PSP | [PPSSPP 2.0.2](#wipeout-on-psp) | [PPSSPP_HANG](PPSSPP_HANG.md) |
+| Nintendo DS | | [DSPERATE](DSPERATE.md) |
+| Saturn | | [SATURN](SATURN.md) |
+
+## What a RetroArch start leaves out
+
+In every build since 20. On A at 1416 MHz a Game Boy game shows its first picture
+241 ms after the press when everything is in memory. About half of that was work no game asked for.
+[bird-lean.patch](../tools/system/bird-lean.patch) takes it out for every RetroArch system:
+
+| Before, at every start | Now |
+| --- | --- |
+| All 35 core descriptions read and parsed, twice | One. The rest when a menu page asks about another core |
+| The core opened, asked its name, closed, opened again | Opened once |
+| Five searches for pads, keys and mice by libudev, about 1,500 opened files | `bird-dev`'s records, about 30 ([bird-udev.h](../tools/system/bird-udev.h)) |
+| Keyboard layouts compiled, 31 files, on the panel | Only with a keyboard that has letters or digits |
+| 256 letters drawn for each of four fonts, and the 2 MB font file read four times | Letters when a text needs them, the file mapped once |
+| 14 icons read, unpacked and uploaded, 3.6 MB | When the first message, indicator or volume bar is about to show |
+| A second connection to PipeWire for a microphone | When a core opens a microphone |
+
+A full start on the x86 host, against a headless screen: 387 opened files before, 304 now (this host has no input
+devices, so the search isn't in there), and 45 million instructions in FreeType became 7. The menu, a message, a saved
+state, pause, fast-forward and the volume bar look the same to the pixel in both builds.
+[check-input.py](../tools/system/check-input.py) played 340 scripts with pads, a keyboard and a mouse that come and
+go, and both builds read the same in every frame. A pad's place as player one follows libudev's order
+([test](../kernel/rocknix/tests/test-bird-udev.py)).
+
+**Left in, with a reason:** Mesa's own search for the display device (ten walks through `/sys/dev/char`, about 30 ms of the
+trace, in libdrm), 27 shared libraries (about 24 ms), PipeWire's ten client modules.
+
+## mGBA version
+
+The version is 0756cfb (libretro/mgba, 8 Dec 2026) since build 14. The numbers here are from a computer.
+
+| Version | What it is |
+| --- | --- |
+| affc86e (Jul 2025) | The July 2025 rebase. muOS 2508.4 rolled back to it on the RG34XX SP. |
+| c758314 (Oct 2025) | The previous pin. One commit on affc86e: GBA sound is resampled inside the core with mGBA's sinc to the rate RetroArch reports (48 kHz in managed sessions). |
+| 0756cfb (Dec 2026) | Current. Sound leaves the core at a fixed 65536 Hz through exact power-of-two steps (517e518c), and RetroArch resamples once. ROCKNIX moved to e31759b, four commits earlier. |
+
+**Speed.** x86 host, all three built with birdOS's two save patches, a
+generated test ROM ([mgba-test-rom.py](../tools/system/mgba-test-rom.py)),
+3600 frames, median of three, RetroArch at 48 kHz. Core time per frame, ms:
+
+| Game's sound rate (SOUNDBIAS) | affc86e | c758314 | 0756cfb |
+| --- | --- | --- | --- |
+| 32768 Hz | 0.89 | 0.77 | **0.46** |
+| 65536 Hz | 0.46 | 0.78 | 0.47 |
+| 131072 Hz | 0.91 | 0.80 | **0.48** |
+| 262144 Hz | 0.94 | 0.83 | **0.51** |
+
+Under callgrind, c758314 spends 29% of its instructions in
+`mAudioResamplerProcess` (16 double-precision taps per output sample, each a
+function call into the ring buffer); emulation itself is the same in both.
+RetroArch's own sinc resampler (quality 2, as birdOS sets it) costs about
+0.14 ms more per second of sound at 65536 Hz input, which is small against
+0.3 ms per frame. This also explains muOS's report: c758314 resamples the
+many games that use 65536 Hz, which affc86e passed straight through.
+Host instruction and time counts are not device latency.
+
+**Sound.** 0756cfb's output correlates 0.984 (32768 Hz) and 0.997
+(131072 Hz) with affc86e's sinc output at the same rate, arrives 14 and 5
+samples earlier, and no frame came without sound. Its 2:1 and 4:1 steps
+average samples, a weak filter; c758314's sinc never narrows for those
+rates, so neither version filters them properly.
+
+**Other changes since c758314.** The prefetch stall fix (26b1d85a), which
+slowed games such as Advance Wars in emulated time (libretro/mgba #307),
+DMA latching and address fixes, FIFO DMA source width (31223bd5), and BIOS
+and ROM files opened through RetroArch's VFS. Saves still go through
+RetroArch's memory, unchanged.
+
+**Recipe.** Upstream deleted Makefile.libretro. [cores.sh](../tools/system/cores.sh)
+builds the CMake libretro target with the old goadvance flags on the A53
+plus `-ffast-math`, since the target appends `-O3`. The goadvance
+`USE_RENDER_THREAD` was never read by the source, so nothing is lost. The
+settle patch only moves to `src/core/serialize.c`, and
+[check-mgba.c](../tools/system/check-mgba.c) gives the battery code a board,
+which now owns the clock. Both save checks pass on the host for all three
+versions.
+
+**Rerun.** `python3 -B tools/system/mgba-test-rom.py DIR`, then build
+[mgba-bench.c](../tools/system/mgba-bench.c) with RetroArch's
+`libretro-common/include`, `audio/resampler/drivers/sinc_resampler.c` and
+`memmap/memalign.c`, and run `mgba-bench CORE.so DIR/test0.gba 3600 48000`.
+It builds and runs on the unit too.
+
+
+### Starting while the file comes in
+
+In every build since 20. A GBA game waited until RetroArch had read all of
+its file (16 MB: 0.7 s from the card, [23.8 MB a second](SD_CARD.md)), unzipped it and summed it, and mGBA had
+copied it and summed it again. Now two patches and one header let it start at once:
+
+- [bird-arrive.h](../tools/system/bird-arrive.h) in RetroArch gives the core an address and fills it on a
+  thread, from a plain file or a zip. A part that isn't there yet can't be touched: whoever reads it waits for
+  exactly that part. The kernel is built without `userfaultfd`, so a signal handler does the waiting. A damaged zip or
+  an unreadable card ends RetroArch before the game can save anything.
+- It is used only for a core that says it keeps the data in place, and with no patch file beside the game.
+  [mgba-arrive.patch](../tools/system/mgba-arrive.patch) says so, and takes the sum from the zip or makes it on
+  a thread. Games with a clock or rumble also lose a second copy of the cartridge.
+
+[check-arrive.py](../tools/cloud/check-arrive.py), x86 host, files arriving at the card's speed. The machine after 1
+and 90 pictures is the same byte for byte with the old and the new core in every row:
+
+| 16 MB cartridge of our own | First picture before | Now, plain file | Now, zip |
+| --- | --- | --- | --- |
+| reads its first megabyte | 763 ms | 8 | 7 |
+| reads far parts at once | 758 | 68 | 73 |
+| Pokémon Ruby's header and sum, with clock | 765 | 729 | 7 |
+| The same header, another sum (a hack) | 765 | 715 | 7 |
+
+Without a zip, those Pokémon headers wait for the sum that tells a hack from the game. So does a file
+whose size is no power of two (mGBA copies it), and one pirate cartridge starts again when its sum shows
+what it is. The patched RetroArch itself, built for x86, shows one picture and closes after 60 ms
+instead of 752.
+
+## Arcade games: names, files and graphics
+
+In every build since 20. From loading FBNeo to its first picture, before and now,
+on a cloud machine (its processors are several times faster than the handheld's; made-up games with the real sizes):
+
+| Game | Before | Now | Memory |
+| --- | --- | --- | --- |
+| Pac-Man | 24 ms | 10 | 71 to 37 MB |
+| Street Fighter II | 50 | 18 | 81 to 46 |
+| Metal Slug | 127 | 47 | 100 to 70 |
+| Street Fighter Alpha 3 | 262 | 90 | 120 to 94 |
+| Garou: Mark of the Wolves | 600 | about 225 | 164 to 156 |
+
+[fbneo-start.patch](../tools/system/fbneo-start.patch) and [fbneo-names.py](../tools/system/fbneo-names.py):
+
+- **Names.** Every start copied the names of all 24,858 games into memory, 35 MB. The project stopped that later. We
+  take its fix.
+- **Finding the game.** It was compared with every name, which reads 5 MB of the core from the card. Now a list of
+  numbers, 100 KB, answers that.
+- **Files.** The driver asks for one file after the other and waited for each to be unpacked. Three threads now unpack
+  them ahead of it, 32 MB at most.
+- **Graphics.** CPS2's unscrambling and Neo Geo's sprites run on four cores.
+
+[check-fbneo-start.py](../tools/cloud/check-fbneo-start.py) starts the old and the new core with made-up games that
+have the right names, sizes and checksums, and compares every large block of memory, the pictures and the sound.
+400 random sets of up to 40 MB, 150 of them split from their parent, and eighteen chosen ones: none differs.
+
+## PCSX-ReARMed version
+
+2026-12-26. **Proposal: move the pin** from 228c14e (Aug 2025) to e18c574
+(libretro/pcsx_rearmed, 14 Dec 2026, 304 commits later). The recipe is ready in commit 81c713096,
+which the following commit reverts, and waits for a comparison on a handheld. Until then the pin is unchanged. Everything here ran in qemu-user on
+generated or freely licensed programs, never on a unit and never with a commercial game.
+
+**A mistake in today's build.** The AArch64 core draws everything on the
+emulation thread. Our recipe sets the "threaded rendering" option to `sync`, but
+the H700 platform block never defines `THREAD_RENDERING`, so the option is not
+compiled in. The newer core has a new graphics thread that any plugin can use,
+and turns it on by itself with two or more cores.
+
+**Work per frame.** Millions of AArch64 instructions, recompiler thread off so
+that runs repeat, 300 frames, our own checksums left out. The emulation thread is
+what a frame waits for, plus whatever drawing is still unfinished at the end.
+
+| Program | All threads, pin | Newer | Emulation thread, pin | Newer |
+| --- | --- | --- | --- | --- |
+| Generated scene: 60 lit textured cubes, sprites, 24 voices, reverb | 5.02 | 4.30 | 5.02 | **2.33** (-54%) |
+| PSn00bSDK balls | 3.64 | 3.70 | 3.64 | **1.77** (-51%) |
+| PSn00bSDK tilesasm | 1.87 | 1.92 | 1.87 | **1.11** (-40%) |
+| ps1-tests spu/playback, sound only | 2.32 | 1.42 | 2.32 | **1.42** (-39%) |
+| PSn00bSDK render2tex | 1.37 | 1.32 | 1.37 | **0.97** (-29%) |
+| n00bdemo, 640 x 480 | 2.85 | 2.83 | 2.85 | **2.10** (-26%) |
+| PSn00bSDK billboard | 1.18 | 1.15 | 1.18 | **0.95** (-19%) |
+| PSn00bSDK fpscam | 1.31 | 1.34 | 1.31 | **1.14** (-13%) |
+| ps1-tests mdec/movie | 1.39 | 1.34 | 1.39 | 1.34 (-4%) |
+
+In the generated scene sound costs 44% less and drawing 9% less. Total work is
+between 39% lower and 3% higher here (7% higher while reading a disc, where the
+newer core read 12% more in the same time), so battery should hardly change, but a
+second core wakes each frame. None of this is time: cache misses and waits are not
+counted. The stripped core grows from 1719 to 1727 kB and its zeroed memory
+shrinks by 1.4 MB.
+
+**Correctness.**
+
+- **3D maths:** ps1-tests' recorded console results, changed only to go on after
+  a failure. The pin passes 561 of 1150, the newer core 1138 with its recompiler
+  and 1150 with its interpreter. Many of these use operand bits few games use.
+- **Drawing:** the converted arm64 assembly gave the same pixels as the C version
+  in 200 random runs of 300 batches each, 120 of them at enhanced resolution. In
+  40 ps1-tests programs the two cores end with the same video memory, apart from
+  the mask bit of see-through untextured shapes (now cleared, as documented for the
+  console) and a few pixels in two tests of undefined overlaps and texture reads.
+  Two console checks that the pin failed now pass, and none got worse.
+- **Pictures:** once started, the generated scene is identical, picture for
+  picture, on both, also through a real boot with the free OpenBIOS (1200 of
+  1200). The graphics thread changed no picture and added no frame of delay.
+- **Repeatability:** with default options five runs of the pin gave three different
+  picture sequences, because recompiling on another thread changes its timing.
+  In three of the five the scene stayed silent: its sound upload was lost. Nine
+  runs of the newer core gave one picture sequence, always with sound. A few
+  samples can still differ between runs.
+- **Sound:** envelopes were rewritten to the current console documentation, so
+  output is not sample-equal. Loudness per 50 ms mostly stays within 5%.
+- **Disc:** reads from CUE and CHD gave the same bytes, and a disc's audio track
+  plays the same.
+
+**Saves.** States are the same size, and each core takes the other's. In six
+programs, and during a disc read, 199 of 199 pictures after the resume (198 in
+balls, on either core) match an uninterrupted run, in both directions. Sound returns
+at once, with 0.8 to 1.05 times the usual loudness in the first 50 ms. So `state-formats.tsv` can keep number 1. The first
+memory card is still the 128 KB that RetroArch holds, byte for byte.
+
+**What changes with the pin.** Three small patches of ours and the disc code:
+
+| Change | Why |
+| --- | --- |
+| Four default options | One memory card: the second one would lie in the save folder, outside the saves birdOS looks after. Both helper threads on, because four cores are a fact here. No message such as the BIOS name over the game |
+| The picture after a load | A position loaded while the game stands still, at a pause or a question, left the old picture on the screen, or black, until the game drew again. The pinned core shows it at once, the newer one didn't |
+| BIOS files of other regions | A start read each region's file in full to learn its region, although it had just read that. With three files on the card that is 1 MB less |
+| [disc-fast.py](../tools/system/disc/disc-fast.py) | The core brings its own fast unpacker for CHD, and ours takes its place. Its checksum has a new name |
+
+A check runs in the recipe: a program that paints the
+screen and stops, saved and loaded into a new session.
+
+The core looks at every file of the BIOS folder at each start. How long that takes has to be
+measured on the card.
+
+With these changes, 15 free programs show the same 700 pictures on both cores (the generated scene
+one picture later), and positions go from each core to the other. Nothing is left in the save folder.
+
+**Rerun.** Build [ps-bench.c](../tools/system/ps-bench.c) with libretro-common's
+`libretro.h`, and the [scene](../tools/system/ps-test-scene.c) and
+[disc](../tools/system/ps-test-disc.c) programs with PSn00bSDK.
+`ps-bench -n 600 -H hashes CORE.so scene.exe` prints one line of checksums per
+frame, `-s 400:FILE` and `-l FILE` save and load a state, and
+[ps-count.py](../tools/system/ps-count.py) gives the table above. ps-bench also
+runs on a unit. PSn00bSDK builds with Debian's `gcc-mipsel-linux-gnu`
+(`-DPSN00BSDK_TARGET=mipsel-linux-gnu`) once `-Wl,--build-id=none` is added and
+`elf2x` skips segments below 0x80010000.
+
+**Needs a unit.** Speed, late pictures, press to picture, the start, and positions and memory
+cards both ways with real games. Take the newer pin
+unless it loses on frame time, sound or a resume. If it wins, repeat the
+[short queue test](GAMING_STACK.md#retroarch-frame-queue-on-b): PCSX kept the long queue only
+because it fell to 58.7 fps, and it now has less to do before the flip.
+
+## Why Soulcalibur and F-Zero X show few pictures
+
+B, 1416 MHz, balanced, 2026-12-22, with the old Nintendo 64 core, Mupen64Plus-Next. Builds up to 19 have it. In 20
+[ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) took its place, with every game's numbers. What stays from this
+work is in the graphics driver and in RetroArch, and every core has it:
+
+- **[mesa-readpixels.patch](../tools/system/mesa-readpixels.patch): a picture is read back by the graphics chip.** The CPU
+  read it through uncached memory, 15 ms a picture in F-Zero X, now 0.4. Three traps in Mesa 24.0.9, each silent. A texel
+  buffer holds 65,536 pixels on Panfrost and 320 x 224 has 71,680, so Mesa fell back to the CPU (read in bands of rows).
+  Panfrost gave the shader the whole buffer's size in a 16-bit field, which wrapped (use the bound range). Mesa's shader
+  never named the type it stores, so the Mali compiler took 16-bit floats and wrote green pixels (name it). It runs only
+  for 8-bit RGBA into a buffer. 2,250 pictures read back in three games equalled the old path's.
+- **`glCopyImageSubData` is a copy by the CPU on Panfrost**, 43 ms a picture there with the wait for the graphics chip.
+  ROCKNIX hides it from every program ([pull request 3363](https://github.com/ROCKNIX/distribution/pull/3363)). A blit does the same.
+- **The same picture is not drawn twice.** Super Mario 64 makes a picture for every second refresh. The one between was
+  drawn again, took a place in the queue and rounded two refreshes up to three. A core now says "same picture"
+  ([parallel-repeat.patch](../tools/system/parallel-repeat.patch) for the N64), and `bird-repeat.patch` with the gate in
+  `bird-pace.h` draws and queues nothing, holding the next flip back so that each picture keeps its refreshes. A menu,
+  message, shader, pause or fast forward draws as before. All 1,251 pictures of Super Mario 64 then stayed for exactly two refreshes.
+- Holding the graphics chip at full clock gained nothing: it was at 600 MHz and 99 % busy both ways.
+
+Together they brought Super Mario 64 from half to full speed (A, 60 s of play: 1,409 breaks of sound a minute became none) and
+Mario Kart 64 from 56 to 99 %. F-Zero X stayed at 56 % until ParaLLEl N64 (97 %).
+
+### Soulcalibur
+
+**Pictures.** Flycast starts a new picture before the drawing thread is done and drops the old
+one. Mesa scans every index list through slow memory, which makes that thread late.
+[flycast-range.patch](../tools/system/flycast-range.patch) gives each draw its lowest and highest index.
+
+### Soulcalibur's sound
+
+**Cause.** The owner heard it choppy from power-on. Flycast unpacked each compressed disc read at once,
+on the thread that also makes the sound. In 11 stalls of 57 to 225 ms that thread was running 93 to
+99% of the time, never waiting for the card, a core or the graphics thread. The option
+behind it is `gdrom_fast_loading`, "inaccurate" and on by default.
+
+**Fix.** [flycast-ahead.patch](../tools/system/flycast-ahead.patch) unpacks on another thread and
+delivers a sector in 0.4 ms, two and a half times as fast as a real disc. DuckStation reads its
+discs beside the game for the same reason. The option is off now, under a new name, so a card that saved the old
+one gets the fix, and a saved position no longer brings the old setting back.
+
+**Both go in together**, since 2026-12-23 on `main`. The fight reads from the disc all the time, so the first pays for the
+second: alone, the range patch keeps the emulation thread busy 97% of the time and breaks the sound.
+
+A, build 15, 1416 MHz, two runs or more each, same day. The build measured is the recipe's own (`fd2e2429`):
+
+| | Before | Now |
+| --- | ---: | ---: |
+| Soulcalibur, fight, pictures a second | 37.4, 37.7 | **55.5, 55.5** |
+| the same with the range patch alone | | 54.6, but 36 breaks of sound a minute |
+| Soulcalibur, fight, breaks of sound a minute after 20 s | 2, 0 | 2, 0 |
+| Soulcalibur, intro, breaks | 7, 7, 7 | 2, 1, 1. One is the game's own |
+| Same moment of the intro | | 1.3 s sooner |
+| Emulation thread busy in the fight | 91% | 93% |
+| Power Stone, fight, pictures a second | 41.0, 37.7 | **51.1, 49.5** |
+| Crazy Taxi, pictures a second | 34.1, 34.2 | 35.9, 35.7 |
+| ChuChu Rocket, music from the disc, pictures a second | 59.9, 55.1 | 60.0, 54.4 |
+
+- **Nothing loads later:** title and play in the last three games came at the same moment or up to
+  0.9 s sooner (pictures every half second). Game speed was 100% and the sound had no break in 20 s of play.
+- **Pictures:** 18 pairs by eye, no fault. **States** load both ways between the core before and this one.
+- **Not tried:** changing discs, sound while loading in the three games, WinCE games (they keep the old way).
+- [How it was measured, and what the thread does](../tools/a53/gaming-trial/README.md#soulcaliburs-intro-where-the-sound-stops).
+
+**What is left**
+
+- After a position is loaded every version breaks 9 to 15 times a minute for 20 s. The emulation
+  thread is translating the game's code again. Keeping that code across a load is an idea, not tried:
+  [it depends on how many blocks a game translates again](../tools/cloud/flycast-translation-budget/README.md), not counted yet.
+- 68% of that thread is the game's own translated code. Only a better translator would make real room.
+- Threaded rendering off is the usual advice ([Flycast issue 1062](https://github.com/flyinghead/flycast/issues/1062)).
+  It is much worse here (255 breaks a minute). Keeping the game off CPU 0 is worse too.
+- `flycast-wait.patch` waits for a picture instead of dropping it. It adds nothing once the range patch is in
+  (57.6 against 57.5 pictures) and cost sound. No build uses it.
+- 48 ms of sound would break up more here ([left out](AUDIO_SESSION.md#review-of-the-smaller-buffers)).
+
+## WipEout on PSP
+
+**PPSSPP 2.0.2 replaced 1.20.2** in build 20. A at 1416 MHz, the same race with
+the accelerator held, 2026-12-23 and 24. Speed is the race clock against real time.
+
+| Race | Version and skip | Speed | Pictures a second | Sound breaks a minute | Press, median and slowest tenth |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Pure | 1.20.2, 1 | 69% | not measured | 2,148 | not measured |
+| Pure | **2.0.2, 1** | **99 to 100%** | 30.0 | 11, each 2 to 8 ms | 80, 121 ms |
+| Pure | 2.0.2, automatic up to 3 | 100% | 25 to 29.6 | 20 to 39 | not measured |
+| Pulse | 1.20.2, 3 | 84 to 97% | 13 to 15 | 4 to 5 | 134 to 142, 168 ms |
+| Pulse | 1.20.2, 0 | 25% | 16 | not measured | 125, 153 ms |
+| Pulse | **2.0.2, automatic up to 3** | **100%** | 29.5 | 0 | 82, 101 ms |
+
+- **What held 1.20.2 back** was its emulation thread, 83 to 93% busy, and not the GPU: fragments kept it
+  busy 25 to 34% of the time. With skip 0, 31% of that thread searched the list of textures at each write to memory,
+  and Mesa read every index of a draw that came without a range. 2.0.2 has both fixes (nuubOS's
+  patches gave the older version 100% at skip 3), a faster translator, and keeps its translated code when a position loads.
+- **Skipping can flash.** The owner filmed WipEout Pure's Load window flashing (2026-12-23). The game swaps its buffers
+  between its own picture and the PSP's dialog, and PPSSPP decides about skipping at the swap. `ppsspp.patch` now
+  draws every picture while a dialog is up. On A the old version flashed in about 30 of 120 looks, 2.0.2 in none.
+  [The check](../tools/cloud/check-psp-dialog.py) fails without the change.
+- **Start and exit on A:** first picture 1.56 to 0.93 s in Pure and 1.35 to 0.98 s in Pulse, leaving 0.64 to 0.38 s
+  and 0.85 to 0.38 s, memory 127 to 140 MB against 134 to 136.
+  A start no longer makes tables, fonts and menu icons that nothing shows yet, and
+  [psp-boot.patch](../tools/system/psp-boot.patch) lets the game run as soon as it is loaded.
+- **Positions:** 2.0.2 goes on from one that 1.20.2 saved, in both races. A damaged one says so and the game starts normally.
+- **15 games**, 2026-12-24 (A for the first nine, C for the rest, muted, 1416 MHz, 105 s each from power-on): full speed and no crash
+  in all of them with both versions. 1.20.2 shows 7 to 15 pictures a second of the 30 or 60 a game wants, since it runs with skip 3.
+  2.0.2 with automatic skip shows **all** of them in every game, with a fixed skip of 1 half of them in seven. Leaving is faster in
+  every game, by 30 to 410 ms. A start takes about 45 ms longer (1,300 against 1,345). Nine of the 15 were still in a menu or at a question.
+- **Less work at the start, on C** (Ridge Racer, ten starts each by turns, everything in memory, build 20's PPSSPP against 19's): the first
+  visible picture after **0.79 s instead of 1.34**, the sound card 35 ms sooner, the menu back after 0.26 s instead of 0.33.
+- **Sound that follows the game** (numbers from a model). In one racing game automatic skip left 15 short holes in half a minute, a fixed skip none.
+  PPSSPP holds 38 ms of sound ready for every game, too much for one that keeps up and too little after a picture that took 45 ms.
+  Our build now remembers how far the sound ran down in the last half minute and keeps just that ready. In
+  [a model](../tools/cloud/check-psp-sound.py) a game that keeps up gets its sound 14 to 16 ms sooner, still without a hole, and one
+  that stumbles every two seconds has 2 holes a minute against 100. PPSSPP's own "lag sync" has the same idea, but only without automatic skip.
+- **Settings:** automatic skip, at most three, and sound without PPSSPP's own stretching (`AudioSyncMode = 0`).
+  `DepthRasterMode` 1 gained nothing. birdOS writes both at every start; what a person sets for one game stays.
+- Saving, closing, resuming and achievements: `tools/cloud/check-psp-resume.py`.
+- **A game's own save** is several files. PPSSPP wrote over them one by one, so a power cut in between could damage a save. Now all
+  are written beside the old ones, then take their places, `PARAM.SFO` last. Before the first one moves, a note in `SAVEDATA` holds the whole
+  save. What was cut off is written again from it, before the next save and the next start of any PSP game. While the card doesn't
+  let that happen, the game can't read this one save, and no save is written. The note of an older build is finished too. As people share
+  save folders, a note may only name files in one folder of `SAVEDATA`, or nothing of it is done (`BirdSaveFiles` in
+  [bird-psp.h](../tools/system/bird-psp.h), [check-psp-files.cpp](../tools/system/check-psp-files.cpp)). It happens on PPSSPP's own save thread, so the game doesn't
+  wait. Homebrew that writes files by itself is not covered.

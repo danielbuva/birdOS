@@ -22,7 +22,8 @@ the first step alone, "whole" is all that the switch does. The upload is in all 
 In the last row the driver has to look through the indices of every draw, in memory that the
 processor doesn't cache: each load is a trip to RAM, about 0.25 µs. [gpu_reads.py](../tools/a53/README.md#where-a-driver-reads-back-from-graphics-memory)
 counts 36 such loads a draw today and 8 with counts, because the compiler then reads 16 bytes at a time.
-The index patch below, added after this table was measured, makes it 6 (counted, not yet on a handheld).
+The index patch below makes it 6. Measured on B in a later run, three rounds: today 15.71 ms, whole without that patch
+8.89, whole with it 8.04 (−49%). The other three ways stay as they are, within 1%.
 
 **Counted in the cloud** with the base's own compiler (GCC 14.4.0), its exact patches and settings, today's
 driver against the switch's:
@@ -55,9 +56,11 @@ so expect a few percent of a game's time. That measurement on B is owed.
    looked for with wide loads that don't depend on what the compiler makes of a loop. And a fault is
    repaired: the driver remembers the range of a draw, but forgot it by comparing indices with bytes. A
    program that replaced a part of a buffer of 16 or 32 bit indices, and drew the same place again, could get the
-   old range, so vertices outside it were undefined. Later Mesa compares bytes too. [check-mesa-index.py](../tools/cloud/check-mesa-index.py)
-   runs Mesa's own functions: before the patch half of the random draws from a changing buffer got a wrong range,
-   after it none. Which games it touches is not known.
+   old range, so vertices outside it were undefined. Later Mesa compares bytes too. Neither forgets a range when
+   the graphics chip itself writes the indices (from a shader's buffer or image, or transform feedback), so for
+   such a buffer the patch keeps none; [our models](../tools/model-marks.py) pointed at it. [check-mesa-index.py](../tools/cloud/check-mesa-index.py)
+   runs Mesa's own functions: before the patch half of the random draws from a buffer that the processor changes got a
+   wrong range, and nearly all when the graphics chip changes it. After it none. Which games it touches is not known.
 6. **[The shorter upload](MESA_UPLOAD.md)**, because the counts were taken with it.
 
 The driver stays [laid out by use](SD_CARD.md#programs-laid-out-by-use). GCC gives much-used functions

@@ -370,7 +370,8 @@ compile_worker() {
 	validate_binary "$OUTPUT_PATH" "$STATIC_ERROR" "$INTERP_ERROR"
 	if [ "$COMPONENT" = bird-input-tester ]; then
 		# +5 KB: the screens' other languages. +6 KB: naming a collection.
-		[ "$(file_bytes "$OUTPUT_PATH")" -le 52224 ] || \
+		# +3 KB: button layouts, their marks and colours.
+		[ "$(file_bytes "$OUTPUT_PATH")" -le 55296 ] || \
 			fail 'input tester exceeded its binary budget'
 	fi
 }

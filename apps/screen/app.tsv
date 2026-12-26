@@ -3,7 +3,7 @@ id	screen
 number	1
 version	1.0
 name	Screen colors
-about	Night light, and colors that suit your eyes
+about	Adjust screen colors and night light
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/screen

@@ -14,8 +14,8 @@ handheld. The grid is ruled anew for each frame, so it keeps no drawing of it.
 
 | What | Million instructions |
 | --- | --- |
-| A frame composed, on average over the look's frames | 3.2 |
-| Everything up to the first picture at rest | about 14 |
+| A frame composed, on average over the look's frames | 2.7 |
+| Everything up to the first picture at rest | about 12 |
 
 The early-start program packs to about 210 KB.
 

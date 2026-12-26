@@ -1,5 +1,7 @@
 # Library index: any card, any files
 
+How the menu finds the games, music, videos and books on any card without slowing down the start.
+
 Why it changed: the launcher's catalog used to be generated from one card on
 a Mac and compiled into the launcher, so the menu only ever showed that card's
 files. That kept boot fast (no scan, browse before storage mounts), but a
@@ -27,6 +29,7 @@ Files on the card (`BIRD-DATA`, seen as `/storage/bird-data` on device):
 - `Bird/library/inventory.tsv`: the card's list as text.
 - `Bird/library/report.txt`: last summary, files it could not place, conflicts.
 - `Bird/library/moves.tsv`: every rename the indexer made (from, to), for undo.
+- `Bird/library/same-name/NDS/`: a file for each save name that several different DS games would share, with a line for where each of them lies ([SECOND_CARD](SECOND_CARD.md#saves)).
 - `Bird/library/keep-layout`: create it to stop the indexer moving anything. Folders of other names are then
   [shown where they lie](#folders-that-keep-their-own-names).
 - `Bird/dev/no-library-index`: create it to stop the background run entirely.

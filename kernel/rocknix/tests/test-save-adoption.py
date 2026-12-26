@@ -16,10 +16,13 @@ CC, SYSTEMD_CFLAGS, SYSTEMD_LIBS = systemd_flags()
 # Stop the process just before its Nth change to the card.
 CUT = r'''
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <dlfcn.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 static void step(void)
@@ -29,7 +32,31 @@ static void step(void)
     if (left && !--left) _exit(99);
 }
 #define NEXT(name) __typeof__(&name) next = (__typeof__(&name))dlsym(RTLD_NEXT, #name)
-int rename(const char *a, const char *b) { NEXT(rename); step(); return next(a, b); }
+int rename(const char *a, const char *b)
+{
+    NEXT(rename);
+    if (getenv("STUCK") && strstr(b, ".srm") == b + strlen(b) - 4) { errno = EIO; return -1; }
+    step();
+    return next(a, b);
+}
+/* The Nth name read from any folder of the card is an error instead. */
+static DIR *run;
+DIR *opendir(const char *path)
+{
+    NEXT(opendir);
+    DIR *dir = next(path);
+    if (!strcmp(strrchr(path, '/'), "/run")) run = dir;
+    else if (dir == run) run = 0;
+    return dir;
+}
+struct dirent *readdir(DIR *dir)
+{
+    static int left = -1;
+    NEXT(readdir);
+    if (left < 0) left = getenv("UNREAD") ? atoi(getenv("UNREAD")) : 0;
+    if (left && dir != run && !--left) { close(creat(getenv("HIT"), 0600)); errno = EIO; return 0; }
+    return next(dir);
+}
 int unlink(const char *a) { NEXT(unlink); step(); return next(a); }
 int mkdir(const char *a, mode_t m) { NEXT(mkdir); step(); return next(a, m); }
 int fsync(int fd) { NEXT(fsync); step(); return next(fd); }
@@ -100,8 +127,12 @@ with tempfile.TemporaryDirectory() as tmp:
             assert (saves, states) == (f"{core}_p2", f"{core}_p2_s{formats[core]}"), core
         else:
             assert saves == states == ""
+    (tmp / "answer").write_text("1")
+    (tmp / "ask").write_text(f'#!/bin/sh\necho "$@" >>{tmp}/asked\nexit $(cat {tmp}/answer)\n')
+    (tmp / "ask").chmod(0o755)
     subprocess.run([CC, *SYSTEMD_CFLAGS, "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                     f'-DBIRD_RUN="{run}"', f'-DDATA="{data}"', f"-I{tmp}", "-o", client,
+                    f'-DASK="{tmp}/ask"', f'-DPART_SCREEN="{tmp}/ask"',
                     ROOT / "tools/system/bird-scope.c", *SYSTEMD_LIBS], check=True)
     subprocess.run([CC, *SYSTEMD_CFLAGS, "-fsyntax-only", "-DBIRD_SPLIT", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                     f"-I{tmp}", ROOT / "tools/system/bird-scope.c"], check=True)
@@ -156,8 +187,8 @@ with tempfile.TemporaryDirectory() as tmp:
         os.utime(path, (NOW + when, NOW + when))
         return path
 
-    def adopt(*args, expected=0, cut=0):
-        env = dict(os.environ, LD_PRELOAD=str(shim), CUT=str(cut)) if cut else None
+    def adopt(*args, expected=0, cut=0, **more):
+        env = dict(os.environ, LD_PRELOAD=str(shim), CUT=str(cut), **more) if cut or more else None
         result = subprocess.run([client, "adopt", *args], timeout=30, env=env, capture_output=True, text=True)
         if cut and result.returncode == 99:
             return False
@@ -301,6 +332,41 @@ with tempfile.TemporaryDirectory() as tmp:
         shutil.copytree(snapshot, data)
         cut += 1
 
+    # The new save can't get its name: the one that was there still has it.
+    shutil.rmtree(data)
+    shutil.copytree(snapshot, data)
+    adopt("gambatte", PET, expected=76, STUCK="1")
+    assert read(SAVE + "/Pet & Go.srm") == "forty-one hours"
+    adopt("gambatte", PET)
+    assert read(SAVE + "/Pet & Go.srm") == "fifty hours" and read(SAVE + "/Pet & Go.srm.bird-1") == "forty-one hours"
+
+    # A folder that can't be read to its end hides saves. Then nothing counts as done.
+    for args in ((), ("gambatte", PET)):
+        for at in range(1, 1000):
+            old_card()
+            hit = tmp / "hit"
+            hit.unlink(missing_ok=True)
+            env = dict(os.environ, LD_PRELOAD=str(shim), CUT="0", UNREAD=str(at), HIT=str(hit))
+            code = subprocess.run([client, "adopt", *args], timeout=30, env=env, capture_output=True).returncode
+            if not hit.exists():
+                break
+            assert code and not marker.exists(), at
+            adopt()
+            adopted_card()
+        assert at > 15, at
+        adopt()
+        adopted_card()
+
+    # A game's name may hold what marks a kept save. Only the end of the name counts.
+    fresh()
+    odd = "GB/Pet.bird-edition.gb"
+    (data / "ROMS" / odd).write_text("game")
+    put(f"Saves/{build('gambatte', OLD)}/{odd}/Pet.bird-edition.srm", "ten hours", 10)
+    put(f"Saves/{build('gambatte', OLD)}/{odd}/Pet.bird-edition.srm.bird-1", "nine hours", 20)
+    adopt()
+    assert read(f"Saves/gambatte_p2/{odd}/Pet.bird-edition.srm") == "ten hours"
+    assert len(list((data / "Saves/gambatte_p2" / odd).iterdir())) == 1
+
     # A clock that ran ahead and was then put right dates new play before the
     # old folders. Only a change in those may bring them over again.
     old_card()
@@ -334,8 +400,21 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # A failed copy is no permission to start without the save.
     old_card()
+    broken = dict(UNREAD="3", HIT=str(tmp / "hit"))
+    adopt("gambatte", PET, expected=76, **broken)
+    assert "OLDER SAVES CAN'T BE READ" in (tmp / "asked").read_text()
+    # Unless the person says so. Those saves stay as they are.
+    (tmp / "answer").write_text("0")
+    adopt("gambatte", PET, **broken)
+    adopt("gambatte", PET)
+    assert read(SAVE + "/Pet & Go.srm") == "forty hours"
+
+    # Where the card takes no save, the game could not write one either. That is no question.
+    old_card()
+    (tmp / "asked").unlink()
     (data / "Saves/gambatte_p2").write_text("not a folder")
-    adopt("gambatte", PET, expected=1)
+    adopt("gambatte", PET, expected=76)
+    assert "THE SD CARD DID NOT TAKE THE COPY" in (tmp / "asked").read_text()
     adopt(expected=1)
     assert not marker.exists()
     assert read(f"States/stella_p2_s1/{DIG}/Dig.state.auto") == "level 9"

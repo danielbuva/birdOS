@@ -2,6 +2,7 @@
  * the old file usable until rename. A failed directory sync leaves
  * the new name visible but its durability unknown. Unjournaled media
  * cannot guarantee power-loss recovery. Both ABIs use upstream RZIP. */
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdbool.h>
@@ -17,6 +18,40 @@
 #define st_mtim st_mtimespec
 #define CLOCK_BOOTTIME CLOCK_MONOTONIC
 #endif
+
+/* Is there surely no file of this name? Only the card's own "no such file" says
+ * so, or a path that no file can have. After any other error it may be there, and
+ * nothing may be put in its place. */
+static inline bool bird_no_such(int error)
+{
+   return error == ENOENT || error == ENOTDIR || error == ENAMETOOLONG;
+}
+
+static inline bool bird_absent(const char *path)
+{
+   struct stat info;
+   return lstat(path, &info) && bird_no_such(errno);
+}
+
+/* The next name in a folder. A folder that can't be read to its end is not one
+ * without the rest: `failed` is set then, and nothing may be called missing. */
+static inline struct dirent *bird_next(DIR *dir, bool *failed)
+{
+   struct dirent *entry;
+   errno = 0;
+   entry = readdir(dir);
+   if (!entry && errno)
+      *failed = true;
+   return entry;
+}
+
+/* An older save kept beside its successor: NAME.bird-N, and nothing after it. */
+static inline bool bird_kept(const char *name)
+{
+   const char *dot = strrchr(name, '.');
+   return dot && !strncmp(dot, ".bird-", 6) && dot[6] &&
+         strspn(dot + 6, "0123456789") == strlen(dot + 6);
+}
 
 struct bird_previous {
    int fd;
@@ -65,6 +100,7 @@ static bool bird_save_sync(int dir)
 
 enum bird_publication { BIRD_UNCHANGED, BIRD_VISIBLE, BIRD_COMMITTED };
 
+/* undo gets the file that was replaced, also when only BIRD_VISIBLE came of it. */
 static enum bird_publication bird_save_publish(struct bird_save *out, bool complete,
       struct bird_previous *undo)
 {
@@ -124,7 +160,7 @@ static enum bird_publication bird_save_publish(struct bird_save *out, bool compl
          ok = bird_save_sync(dir);
       }
    }
-   if (ok && undo)
+   if (renamed && undo)
       *undo = prior;
    else if (prior.fd >= 0)
       close(prior.fd);
@@ -223,6 +259,33 @@ abort:
 error:
    free(resolved);
    return NULL;
+}
+
+/* The six letters of an unfinished file that belongs to one save. */
+static inline void bird_save_letters(const char *path, char *to)
+{
+   const char *leaf = strrchr(path, '/');
+   uint32_t sum = 2166136261u;
+   int i;
+   for (leaf = leaf ? leaf + 1 : path; *leaf; leaf++)
+      sum = (sum ^ (unsigned char)*leaf) * 16777619u;
+   for (i = 0; i < 6; i++, sum >>= 5)
+      to[i] = "abcdefghijklmnopqrstuvwxyz234567"[sum & 31];
+}
+
+/* Always the same name for the unfinished file of one save: what a kill leaves
+ * is replaced by the next one. Only where one thread writes it. */
+static inline bool bird_save_one_stage(struct bird_save *out)
+{
+   size_t length = strlen(out->stage);
+   char *from = strdup(out->stage);
+   bool ok;
+   bird_save_letters(out->target, out->stage + length - 6);
+   ok = from && !rename(from, out->stage);
+   if (!ok && from)
+      memcpy(out->stage, from, length);
+   free(from);
+   return ok;
 }
 
 /* Name the unfinished file for whoever cleans up after a kill. */

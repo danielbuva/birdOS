@@ -221,6 +221,126 @@ static int files_remove(int root, const char *path)
     return result;
 }
 
+/* Is there a file in it, at any depth? A game's folders are made at its first
+ * start, and stay empty until it saves. Takes fd. What can't be read counts. */
+static bool files_any(int fd)
+{
+    DIR *dir = fdopendir(fd);
+    struct dirent *entry;
+    struct stat info;
+    bool any = false;
+    if (!dir) {
+        close(fd);
+        return true;
+    }
+    while (!any && (entry = readdir(dir))) {
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
+            continue;
+        if (fstatat(dirfd(dir), entry->d_name, &info, AT_SYMLINK_NOFOLLOW) || !S_ISDIR(info.st_mode)) {
+            any = true;
+        } else {
+            int next = openat(dirfd(dir), entry->d_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            any = next < 0 || files_any(next);
+        }
+    }
+    closedir(dir);
+    return any;
+}
+
+/* Has this folder a save by this name, or by NAME@1234abcd, the place of its own that a
+ * game gets when another one has its name (docs/SECOND_CARD.md)? Takes fd. */
+static bool files_saves_named(int fd, const char *name, int n, const char *end)
+{
+    DIR *dir = fd < 0 ? NULL : fdopendir(fd);
+    struct stat info;
+    bool any = false;
+    if (!dir) {
+        if (fd >= 0)
+            close(fd);
+        return false;
+    }
+    for (struct dirent *entry; !any && (entry = readdir(dir));) {
+        const char *rest = entry->d_name + n;
+        if (strncasecmp(entry->d_name, name, n))
+            continue;
+        if (*rest == '@' && strspn(rest + 1, "0123456789abcdef") == 8)
+            rest += 9;
+        if (strcasecmp(rest, end) || fstatat(dirfd(dir), entry->d_name, &info, AT_SYMLINK_NOFOLLOW))
+            continue;
+        if (!S_ISDIR(info.st_mode)) {
+            any = info.st_size > 0;
+        } else {
+            int next = openat(dirfd(dir), entry->d_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            any = next < 0 || files_any(next);
+        }
+    }
+    closedir(dir);
+    return any;
+}
+
+/* Saves/EMULATOR/SNES/Shelf/Game.sfc in one of the folders that hold saves. */
+static bool files_saves_in(int root, const char *base, const char *game)
+{
+    char path[2 * FILES_PATH];
+    const char *leaf;
+    snprintf(path, sizeof(path), "%s/x", base);
+    int fd = files_folder(root, path, false, &leaf);
+    DIR *dir = fd < 0 ? NULL : fdopendir(fd);
+    bool any = false;
+    if (!dir) {
+        if (fd >= 0)
+            close(fd);
+        return false;
+    }
+    for (struct dirent *entry; !any && (entry = readdir(dir));) {
+        if (*entry->d_name == '.')
+            continue;
+        snprintf(path, sizeof(path), "%s/%s", entry->d_name, game);
+        int saves = files_folder(dirfd(dir), path, false, &leaf);
+        any = saves >= 0 && files_saves_named(saves, leaf, strlen(leaf), "");
+    }
+    closedir(dir);
+    return any;
+}
+
+/* A game's saves go by its folders and its name, a DS game's by its name alone
+ * (docs/SECOND_CARD.md). True if from has any, of any player, and to would leave
+ * them behind. The other way round: to has saves that from would take over. from may be a folder of games. PSP saves go by the disc. */
+static bool files_leaves_saves(int root, const char *from, const char *to)
+{
+    char path[2 * FILES_PATH];
+    if (strncasecmp(from, "ROMS/", 5) || !strcasecmp(from, to))
+        return false;
+    const char *game = from + 5, *a = strrchr(from, '/') + 1, *b = strrchr(to, '/'), *leaf;
+    const char *dot = strrchr(a, '.');
+    int stem = dot ? (int)(dot - a) : (int)strlen(a);
+    b = b ? b + 1 : to;
+    bool ds = !strncasecmp(game, "NDS/", 4) && (strncasecmp(a, b, stem) || strrchr(b, '.') != b + stem);
+    if ((ds && files_saves_named(files_folder(root, "ROMS/NDS/x", false, &leaf), a, stem, ".dsv")) || files_saves_in(root, "Saves", game) ||
+        files_saves_in(root, "States", game))
+        return true;
+    int fd = files_folder(root, "Bird/players/x", false, &leaf);
+    DIR *dir = fd < 0 ? NULL : fdopendir(fd);
+    bool any = false;
+    if (!dir) {
+        if (fd >= 0)
+            close(fd);
+        return false;
+    }
+    for (struct dirent *entry; !any && (entry = readdir(dir));) {
+        if (*entry->d_name == '.')
+            continue;
+        snprintf(path, sizeof(path), "%s/nds/x", entry->d_name);
+        any = ds && files_saves_named(files_folder(dirfd(dir), path, false, &leaf), a, stem, ".dsv");
+        for (int i = 0; !any && i < 2; i++) {
+            snprintf(path, sizeof(path), "%s/%s", entry->d_name, i ? "States" : "Saves");
+            any = files_saves_in(dirfd(dir), path, game);
+        }
+    }
+    closedir(dir);
+    return any;
+}
+
 /* Finish what a power cut interrupted. The journal names each old file that
  * was moved aside. If nothing took its place, it goes back. */
 static void files_recover(struct files *files)

@@ -1,5 +1,7 @@
 # Dreamcast state-load translation probe (experimental, unselected)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 Evening board task 3. The observed approximately 20-second sound disruption
 on a handheld is a target, **not** a cloud measurement. This review adds an
 actual compile diagnostic, original content and matched state-replay tests.

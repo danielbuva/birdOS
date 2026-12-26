@@ -993,6 +993,11 @@ static bool folders(char *path)
     }
 }
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#define BIRD_SAVE_RAW
+#include "bird-save.h"
+#pragma GCC diagnostic pop
 #include "bird-adopt.h"
 
 static int session_lock(void)
@@ -1032,6 +1037,7 @@ static pid_t spawn(char *const args[])
 #include "bird-app-run.h"
 #include "bird-owner.h"
 #include "bird-carry.h"
+#include "bird-dpad.h"
 
 /* Use the same client as the exit control, with its save grace, its
  * standby lock and its proof of absence. Uncertainty is never an exit. */
@@ -1097,16 +1103,17 @@ static int group_file(const char *unit, const char *file)
     return open(path, O_RDONLY | O_CLOEXEC);
 }
 
-/* gptokeyb turns the pad into keys for a port. It closes its device at once,
- * sleeps for a second and exits. PortMaster itself kills it, so once only
- * gptokeyb is left, do the same. */
-static void drop_mapper(int procs)
+/* gptokeyb turns the pad into keys for a port. When it ends it sleeps for a
+ * second, or for three when it saw Select + Start and ended the game itself.
+ * PortMaster kills it, so once only gptokeyb is left, do the same. Returns
+ * another process that is still there, to wait for, or -1. */
+static int drop_mapper(int procs)
 {
     char text[256], path[64], name[32];
     int fds[4], count = 0;
     ssize_t n = pread(procs, text, sizeof(text) - 1, 0);
     if (n <= 0 || n == sizeof(text) - 1)
-        return;
+        return -1;
     text[n] = 0;
     bool only = true;
     for (char *p = strtok(text, "\n"); p && only; p = strtok(NULL, "\n")) {
@@ -1117,11 +1124,13 @@ static void drop_mapper(int procs)
         snprintf(path, sizeof(path), "/proc/%s/comm", p);
         only = load(path, name, sizeof(name)) > 0 && (!strcmp(name, "gptokeyb\n") || !strcmp(name, "gptokeyb2\n"));
     }
+    int other = only || !count ? -1 : fds[--count];
     while (count--) {
         if (only)
             pidfd_send_signal(fds[count], SIGKILL, NULL, 0);
         close(fds[count]);
     }
+    return other;
 }
 
 /* The kernel knows when the last process has left, including one that
@@ -1139,12 +1148,14 @@ static int wait_empty(const struct game *g, int events)
             if (strstr(text, "populated 0"))
                 break;
         }
-        if (procs >= 0)
-            drop_mapper(procs);
-        struct pollfd p[] = { { .fd = events, .events = POLLPRI }, { .fd = g->signals, .events = POLLIN } };
+        int other = procs >= 0 ? drop_mapper(procs) : -1;
+        struct pollfd p[] = { { .fd = events, .events = POLLPRI }, { .fd = g->signals, .events = POLLIN },
+                              { .fd = other, .events = POLLIN } };
         if (n <= 0)
             p[0].fd = -1;
-        poll(p, 2, procs >= 0 ? 20 : 250);
+        poll(p, 3, procs >= 0 ? 20 : 250);
+        if (other >= 0)
+            close(other);
         if (p[1].revents) {
             result = interrupted(g, 0);
             break;
@@ -1601,8 +1612,8 @@ static int session(struct game *g, struct scope *s, const char *request)
     /* What follows the core's own folder is the title. */
     saves_quiet();
     size_t owner = sizeof(DATA "/Saves/") + (g->app ? 0 : strlen(g->tuple->saves)); /* a book or a film has none */
-    if ((!g->app && !adopted(g->tuple, g->saves + owner)) || !owned_saves(g))
-        result = 1;
+    if ((!g->app && !adopted(g->tuple, g->saves + owner) && !without_older(g->signals)) || !owned_saves(g))
+        result = TOLD;
     else if (!g->app && !*g->song && !carried(g->tuple, g->saves + owner, g->path, g->signals))
         result = TOLD;
     else
@@ -1700,7 +1711,9 @@ static int run_game(const char *request)
     printf("session_mode=content\nkind=%d core=%s name=%s host=%s content=%s\n",
            g.kind, g.tuple->core, g.name, g.path, g.path);
     int display = g.app ? -1 : hold_display();
+    dpad_begin(g.path);
     int result = session(&g, &s, request);
+    dpad_end(g.path);
     bird_perf_end();
     /* One that failed may have left its own picture up. */
     if (display >= 0 && result)

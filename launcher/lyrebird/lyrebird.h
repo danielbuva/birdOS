@@ -1390,6 +1390,8 @@ static int lb_walk(u32 code) {
     return 1;
 }
 
+/* Menu closes this first, so the panel is not drawn before it is let go. */
+#define LOOK_MENU_FIRST (lb_open && lb_at_home())
 static int look_press(u32 code, int *redraw) {
     int way = code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT || code == BTN_DPAD_UP ||
               code == BTN_DPAD_DOWN;
