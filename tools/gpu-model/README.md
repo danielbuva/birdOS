@@ -1,0 +1,56 @@
+# The Vulkan driver and the graphics chip
+
+A model of how PanVK (Mesa 26.3.3, the coming Vulkan add-on's driver, not on `main` yet) hands work to the Mali-G31, checked over every
+order of events with [Blood](https://github.com/anomalyco/blood)'s `pkg/verify`. **A side check: no birdOS build or test
+depends on it, and nothing in Blood ships.** Written by hand from the source, compared with no real run yet.
+
+- [handover.blood](handover.blood): one recording given to the chip three times. The processor clears the job headers and
+  puts the tiler's descriptors back, flushes its cache and submits. The chip reads a header, works, writes "done" into it.
+- [events.blood](events.blood): set, wait and reset. In this driver an event is a kernel fence, handled at the submit.
+
+## Result, 2026-12-26 (host, on no handheld)
+
+"In flight" means that a program submits a recording again before its last run has ended, which Vulkan allows with
+`SIMULTANEOUS_USE`. Upstream's driver never looks at that flag for this chip.
+
+| The recording holds | Upstream, in flight | With patch 0040 | With a wait before the clearing | Submitted again only after its end |
+| --- | --- | --- | --- | --- |
+| Events alone | **Fault** | Holds | Holds | Holds |
+| Compute jobs | **Fault** | **Fault** | Holds | Holds |
+| A picture | **Fault** | **Fault** | Holds | Holds |
+
+- **The last fault of the Khronos tests** (`none_set_reset`) is reached in 14 steps: the processor clears the header for the
+  second run, the chip then ends the first and writes "done", and starts the second with "done" in its header.
+  The queue's order doesn't hide it, because it orders the chip's jobs and not the processor's writes.
+- **Real jobs have the same fault, and pictures a worse one.** The tiler's descriptors are put back while the first picture
+  still fills or reads its tiles. Then that picture can be wrong, with or without a fault line.
+- **A repair for all three:** wait for the queue's last fence before the clearing, only for recordings made with
+  `SIMULTANEOUS_USE`. All others pay nothing. A program that does use it loses the overlap, so for events alone
+  0040 stays the better one. Not written.
+- A wait *after* the clearing doesn't help. So as a trial on the chip it tells this fault from one in the caches.
+- Set, wait and reset in the queue's order are right, also repeated: a wait always finds a fence, and "set" is never told early.
+- **"Reset" is told early:** the event reads as reset as soon as the command is submitted, while the work before it still runs.
+  A program that takes "reset" as "that work is over" is misled. Upstream too. No program that does this is known.
+- A batch that waits for an event which the program sets only after the submit is refused by the kernel, and a release build
+  of the driver ignores that. A comment in the driver says that Vulkan forbids this. Not checked in the specification.
+
+Needed, each found when taken out: the flush after the clearing, each submit waiting for the queue's last fence (all pictures
+of a program share one tiler heap), and the job holding the memory of a header of its own.
+
+## What it leaves out
+
+- Whether "done" in a header is what the chip calls a fault. The trial of 0040 on a handheld has to say that.
+- Wrong contents of a job, shaders, page faults, the chip's own caches, a fault and the restart after it.
+- Drawing: descriptor tables, who may write indices until when, the order of the jobs inside one chain.
+- More than one recording between two runs of the same one, and other programs on the chip. The kernel gives each
+  program its own memory.
+- That the kernel already puts the next job into the slot's second register while one runs. The chip still
+  starts it only after the first has ended.
+
+## Run it
+
+Blood 0.0.21, in a copy or a throwaway directory. A few seconds:
+
+```sh
+blood test --show-output
+```

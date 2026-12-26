@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace gpu
+
+pub fn rule(id: str, move what: str) -> verify.FailureId {
+    verify.FailureId.invariant(id, verify.FailureKind.Custom(what))
+}
+
+/// Every reachable state checked. `broken`: something has to be found.
+pub fn handover(name: str, m: Handover, broken: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Handover, S, A>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(10000000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } { let _x = dbg("${name}: PROVED states=${states} edges=${edges}") }
+            assert !broken
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            assert broken
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}
+
+pub fn events(name: str, m: Events, broken: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Events, E, B>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(1000000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } { let _x = dbg("${name}: PROVED states=${states} edges=${edges}") }
+            assert !broken
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            assert broken
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}

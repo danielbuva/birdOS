@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace gpu
+
+// The last fault of the Khronos tests: one RESET recording submitted twice in a row.
+test "events in place" { handover("events in place", .{}, true) }
+test "events with 0040" { handover("events with 0040", .{ replay: Replay.FreshEvents }, false) }
+test "events and an early wait" { handover("events and an early wait", .{ replay: Replay.WaitsFirst }, false) }
+test "events and a late wait" { handover("events and a late wait", .{ replay: Replay.WaitsLate }, true) }
+test "events one after the other" { handover("events one after the other", .{ simultaneous: false }, false) }
+
+// Pictures: real jobs and the tiler.
+test "pictures in place" { handover("pictures in place", .{ work: Work.Picture }, true) }
+test "pictures with 0040" { handover("pictures with 0040", .{ work: Work.Picture, replay: Replay.FreshEvents }, true) }
+test "pictures and an early wait" { handover("pictures and an early wait", .{ work: Work.Picture, replay: Replay.WaitsFirst }, false) }
+test "pictures and a late wait" { handover("pictures and a late wait", .{ work: Work.Picture, replay: Replay.WaitsLate }, true) }
+test "pictures one after the other" { handover("pictures one after the other", .{ work: Work.Picture, simultaneous: false }, false) }
+
+test "compute in place" { handover("compute in place", .{ work: Work.Compute }, true) }
+test "compute with 0040" { handover("compute with 0040", .{ work: Work.Compute, replay: Replay.FreshEvents }, true) }
+test "compute and an early wait" { handover("compute and an early wait", .{ work: Work.Compute, replay: Replay.WaitsFirst }, false) }
+test "three recordings" { handover("three recordings", .{ work: Work.Picture, apart: true }, false) }
+
+// Each safeguard is needed.
+test "no flush" { handover("no flush", .{ simultaneous: false, flushes: false }, true) }
+test "no order" { handover("no order", .{ work: Work.Picture, apart: true, in_order: false }, true) }
+test "a header not held" { handover("a header not held", .{ replay: Replay.FreshEvents, holds: false }, true) }
+
+test "set wait reset" { events("set wait reset", .{}, false) }
+test "a program that sets late" { events("a program that sets late", .{ ops: [Op.Wait, Op.Reset, Op.Set, Op.Wait, Op.Reset, Op.Set], host_sets: true }, true) }
+test "a reset told early" { events("a reset told early", .{ polls: true }, true) }
