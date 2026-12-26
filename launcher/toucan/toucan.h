@@ -126,7 +126,7 @@ static int to_fit(const char *name, int x, int y, int w, int h, u32 tone, int en
  * room, else one tight column. */
 static void to_contents(u32 row, int x, int y, int w, int h, int columns, u32 tone) {
     char behind[9][48];
-    int step = columns > 1 ? 28 : 20;
+    int step = columns > 1 ? 28 : 19;
     u32 most = (u32)(h / step * columns), n = fk_behind(row, behind, most < 9U ? most : 9U);
     for (u32 i = 0U; i < n; i++) {
         int cx = x + (int)(i % (u32)columns) * (w / columns);
