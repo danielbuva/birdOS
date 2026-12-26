@@ -156,7 +156,8 @@
         up();
         b.classList.add("down");
         try { b.setPointerCapture(e.pointerId); } catch (x) { /* it left already */ }
-        if (e.pointerType !== "touch") { down(); return; }
+        // The page never scrolls from the D-pad or a face button (site.css), so those answer at once.
+        if (e.pointerType !== "touch" || b.closest(".dpad, .faces")) { down(); return; }
         state = "wait"; from = e.clientY;
         timer = setTimeout(down, 90);
       });

@@ -96,6 +96,8 @@ input[type="text"], input[type="search"], select { min-height: 3rem; padding: .5
 .base { position: relative; container-type: inline-size; aspect-ratio: 1.85; background: var(--shell); border-radius: .375rem .375rem 1.75rem 1.75rem; }
 .base::before { content: ""; position: absolute; inset: 0 14% auto; height: .55rem; background: var(--shell-low); border-radius: 0 0 .4rem .4rem; }
 .base button { position: absolute; padding: 0; border: 0; background: var(--key); color: var(--on-key); font: 6.5cqw/1 Launcher, monospace; touch-action: pan-y; }
+/* A finger on the D-pad or the face buttons plays: the page doesn't scroll from there. */
+.dpad, .faces, .dpad button, .faces button { touch-action: none; }
 .dpad { position: absolute; left: 7cqw; top: 50%; width: 38cqw; height: 38cqw; translate: 0 -46%; }
 .dpad button { width: 34%; height: 34%; }
 /* Each arm takes presses a little beside it as well. */

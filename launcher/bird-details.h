@@ -252,7 +252,6 @@ static __attribute__((noinline, minsize)) void details_step(int direction) {
 
 /* A press while the page is open. */
 static __attribute__((noinline, minsize)) int details_press(u32 code) {
-    menu_chord = 0;
     if (code == BTN_DPAD_LEFT || code == BTN_DPAD_UP) {
         details_step(-1);
     } else if (code == BTN_DPAD_RIGHT || code == BTN_DPAD_DOWN) {

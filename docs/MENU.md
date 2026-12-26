@@ -84,10 +84,12 @@ stays there as a plan; the app that fills it brings the real row.
 ## The quick panel
 
 Host-tested and drawn on a computer, on no unit (M10). **Menu** opens a small box over the
-screen; Menu or B closes it (2026-12-24). Code: `launcher/bird-quick.h`. It looks like the
+screen; Menu or B closes it (2026-12-24).
+**Menu acts when you let go, after a tap** (2026-12-26): held more than half a second, or used with another button or
+a volume key, it does nothing. The panel is drawn out of sight at the press, so it shows as soon as you let go. Code: `launcher/bird-quick.h`. It looks like the
 [menu in a game](GAME_MENU.md), so the button means one thing everywhere.
 
-A second press within 400 ms opens [Recent](RECENT_GAMES.md) in its place ([a double tap](GAME_SWITCH.md#a-double-tap), off).
+A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md) in its place ([a double tap](GAME_SWITCH.md#a-double-tap), off).
 
 | Row | A does |
 | --- | --- |
@@ -100,8 +102,8 @@ A second press within 400 ms opens [Recent](RECENT_GAMES.md) in its place ([a do
 - **Locked:** Kiosk leaves out Wi-Fi, as it is under Manage. Kids have Search, Random game and Brightness only. Both
   find what a kid's menu shows ([the lock](#locking-the-menu)), Random game moves to the game's row in Favorites or in
   its favorite system, and B from that Search leads home. Duckling (ages 2 to 4) shows one thing under any lock, a present: A moves to a random favorite.
-- **Volume** has no row: it has its own keys. Menu held with a volume key still changes the brightness, and the panel
-  that opened with the press closes again.
+- **Volume** has no row: it has its own keys. Menu held with a volume key changes the brightness, and opens and closes
+  nothing.
 - **Before the card is there** the panel opens with the buttons. Wi-Fi waits for the card, like its own row.
 - **Every look has it** without any code of its own: the box is drawn over the look's screen, and while it is open all
   other drawing goes to a copy, which is put back when it closes (the screensaver's way).
@@ -124,7 +126,6 @@ A second press within 400 ms opens [Recent](RECENT_GAMES.md) in its place ([a do
 ## The level bar
 
 Volume and brightness, our own, everywhere. Written and run on a computer, **on no unit**.
-The keys' side (`bird-fixed-controls`) is not on `main` yet, so nothing calls the bar there.
 
 | Where | Who draws it |
 | --- | --- |
@@ -135,7 +136,9 @@ The keys' side (`bird-fixed-controls`) is not on `main` yet, so nothing calls th
 - **One drawing:** [bird-level-draw.h](../launcher/bird-level-draw.h) is a list of rectangles. A sign, twenty steps (one
   a press) and the number.
 - **With the press.** `bird-fixed-controls` says the new level before the slow volume worker has saved it, as a datagram:
-  to the game's host, else to the menu. Presses that follow each other step from the level last shown.
+  to the game's host, else to the menu. It reads the saved level from the card once and steps its own copy from then
+  on, so a stuck card holds up no later button. A change that fails is followed by the level that holds. Known: very
+  fast up and down right at 0 or 100 can show a wrong end level.
 - **It leaves by itself** after 1.2 s. In the menu any button takes it away at once and then does what it does.
 - **A look's colors:** its quick panel's, or `LOOK_LEVEL_COLOURS` in its `look.h` (back, edge, filled, empty, sign and
   number). A look that draws its own panel and names none gets a neutral dark bar.

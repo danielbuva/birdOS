@@ -87,6 +87,30 @@ class Kit(unittest.TestCase):
         app.press("b")
         self.assertEqual(app.end(), 0)
 
+    def test_menu_acts_on_a_tap_only(self):
+        source = self.folder / "menu.c"
+        source.write_text('#include "bird-kit.h"\nint main(void) { if (!kit_open(0)) return 1;'
+                          'for (;;) { struct kit_event e = kit_wait(-1); if (e.type == KIT_QUIT) return 0;'
+                          'if (e.type == KIT_PRESS && e.code == KIT_MENU) return 3; } }\n')
+        program = build(self.folder, "menu", str(source))
+        keys = self.folder / "volume"
+        os.mkfifo(keys)
+        volume = os.open(keys, os.O_RDWR)
+        app = try_app.App([program], env={"KIT_VOLUME": str(keys)})
+        app.press("menu", held=0.7)                     # held: something else was meant
+        app.send(1, try_app.KEYS["menu"], 1)            # with a volume key: brightness
+        time.sleep(0.05)
+        os.write(volume, struct.pack("<qqHHi", 0, 0, 1, 115, 1))
+        app.send(1, try_app.KEYS["menu"], 0)
+        app.send(1, try_app.KEYS["menu"], 1)            # with another button
+        app.press("y")
+        app.send(1, try_app.KEYS["menu"], 0)
+        time.sleep(0.2)
+        self.assertIsNone(app.process.poll())
+        app.press("menu")
+        self.assertEqual(app.end(), 3)
+        os.close(volume)
+
     def test_asked_to_leave(self):
         app = try_app.App([self.demo])
         self.wait_pixel(app, 52, 82, ACTIVE)

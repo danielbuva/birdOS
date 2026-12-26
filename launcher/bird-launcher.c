@@ -697,7 +697,11 @@ struct menu_place {
 static struct menu_place recent_origin = {
     VIEW_MENU, MENU_NODE_RECENT, 0U, 0U, 0U, MENU_NODE_HOME};
 static int menu_press_woke; /* the last press lit a dimmed panel */
-static int menu_chord;      /* Menu is still held after opening or closing */
+static int menu_armed;      /* Menu is down alone: it acts when let go */
+static u64 menu_down_ms;
+static s64 menu_down_us; /* the kernel's stamp: how long it was held */
+#define MENU_TAP_MS 500U /* held longer it was meant as something else */
+static void menu_cancel(void);
 static struct pending_launch_state pending_launch;
 static u32 pending_replacement;
 static u32 pending_render_invalid;
@@ -2075,11 +2079,7 @@ static int menu_button_seen;
 static void note_menu_input(const struct input_event *event) {
     if (event->type != EV_KEY) return;
     if (catalog_refresh_ms) catalog_refresh_ms = boot_ms() + CATALOG_QUIET_MS;
-    if (event->value != 1) {
-        if (event->code == BTN_MODE && !event->value) menu_chord = 0;
-        return;
-    }
-    menu_chord = 0;
+    if (event->value != 1) return;
     menu_button_seen = 1;
     menu_sleep_ms = 0U;
     menu_press_woke = menu_dim_level != 0U;
@@ -8152,10 +8152,9 @@ static int handle_event(const struct input_event *event) {
             toggle_menu_lock();
             return 0;
         }
-        /* On the press, not the release. Menu is also the brightness chord:
-         * see service_power_poll_event(). */
+        /* Comes when Menu is let go: menu_button(). */
         if (event->code == BTN_MODE) {
-            if (quick_open()) menu_chord = !menu_press_woke;
+            (void)quick_open(0);
             return 0;
         }
     }
@@ -8168,8 +8167,8 @@ static void finish_navigation_batch(struct navigation_batch *batch) {
     BIRD_PROFILE_FINISH_EVENT();
 }
 
-static int handle_batched_input_event(struct navigation_batch *batch,
-                                      const struct input_event *event) {
+static int dispatch_input_event(struct navigation_batch *batch,
+                                const struct input_event *event) {
 #ifdef BIRD_PROFILE
     struct bird_profile_event_start input_start;
     int input_start_captured = 0;
@@ -8188,7 +8187,6 @@ static int handle_batched_input_event(struct navigation_batch *batch,
         navigation = decode_navigation_event(event, &direction, &steps);
         if (navigation == NAVIGATION_EVENT_MOVEMENT ||
             (event->type == EV_KEY && event->value == 1)) {
-            menu_chord = 0;
             stop_saver();
         }
         return ACTION_NONE;
@@ -8271,6 +8269,48 @@ static int handle_batched_input_event(struct navigation_batch *batch,
             finish_navigation_batch(batch);
     }
     return ACTION_NONE;
+}
+
+#ifndef LOOK_MENU_FIRST /* a look's own layer that Menu closes is open */
+#define LOOK_MENU_FIRST 0
+#endif
+
+/* Menu acts when it is let go after a tap: not when it was held longer, and not
+ * when another button or a brightness step came while it was down. Its panel is
+ * drawn at the press, so it is there at once. */
+static int handle_batched_input_event(struct navigation_batch *batch,
+                                      const struct input_event *event) {
+    struct input_event press;
+    if (event->type != EV_KEY) return dispatch_input_event(batch, event);
+    if (event->code != BTN_MODE) {
+        if (event->value == 1) menu_cancel();
+        return dispatch_input_event(batch, event);
+    }
+    /* A screensaver ends at the press, as with any button. */
+    if (event->value == 1 && saver == SAVER_PICTURE) return dispatch_input_event(batch, event);
+    if (event->value == 1) {
+        menu_armed = 1;
+        menu_down_ms = boot_ms();
+        menu_down_us = event->sec * 1000000 + event->usec;
+        if (!saver && !code_state && view != VIEW_SEARCH && view != VIEW_CHOICES &&
+            view != VIEW_ADD && !LOOK_MENU_FIRST) {
+            finish_navigation_batch(batch);
+            (void)quick_open(1);
+        }
+        return ACTION_NONE;
+    }
+    if (event->value || !menu_armed) return ACTION_NONE;
+    if (event->sec * 1000000 + event->usec - menu_down_us > (s64)MENU_TAP_MS * 1000)
+        menu_cancel();
+    if (!menu_armed) return ACTION_NONE;
+    menu_armed = 0;
+    if (quick_screen) {
+        quick_present();
+        return ACTION_NONE;
+    }
+    press = *event;
+    press.value = 1;
+    return dispatch_input_event(batch, &press);
 }
 
 static void receive_storage_handoff_signal(void) {
@@ -9779,12 +9819,11 @@ __attribute__((noinline, minsize)) static int service_power_poll_event(short rev
             break;
         }
         notice_menu_light();
-        /* Menu was held for a volume key, to change the brightness. The panel
-         * opened with the press, so take that back. */
-        if (light_changed && menu_chord) {
-            menu_chord = 0;
-            if (saver == SAVER_PANEL) stop_saver();
-        }
+        /* Menu is held for a volume key, to change the brightness: letting go
+         * does nothing then. A press that lit a dimmed panel changes the light
+         * itself: there only the level said by the button program counts
+         * (level_show). */
+        if (light_changed && menu_armed && !menu_press_woke) menu_cancel();
         if (power_changed) {
             charging_state = read_charging_state();
             battery_percent = read_battery_percent();
