@@ -168,8 +168,10 @@ class Battery(unittest.TestCase):
         for connected in (False, True):
             reader = os.open(temp, os.O_RDONLY | os.O_NONBLOCK) if connected else None
             try:
+                # no trim, but the screen opens and B leaves it
                 app = App([str(self.app)], env=self.env)
-                self.assertEqual(app.end(), 1)
+                app.press("b")
+                self.assertEqual(app.end(), 0)
                 self.assertEqual(log.read_bytes(), original)
                 self.assertTrue(temp.is_fifo())
                 if connected:

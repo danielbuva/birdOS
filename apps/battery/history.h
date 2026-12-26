@@ -256,21 +256,20 @@ static inline FILE *history_open(const char *path, long limit)
     for (int c; (c = fgetc(f)) != EOF && c != '\n';)
         ;
     snprintf(temp, sizeof(temp), "%s.new", path);
-    out = bird_create(temp);
-    if (!out)
-        exit(1);
-    char block[4096];
-    size_t n;
-    bool ok = fputc('\n', out) == '\n';
-    while (ok && (n = fread(block, 1, sizeof(block), f)))
-        ok = fwrite(block, 1, n, out) == n;
-    ok = !ferror(f) && ok;
-    ok = !fclose(out) && ok;
-    fclose(f);
-    if (!ok || rename(temp, path)) {
-        remove(temp);
-        exit(1);
+    /* A full card must not take the screen away: the journal stays as it
+     * was, is read whole and is trimmed another time. */
+    if ((out = bird_create(temp))) {
+        char block[4096];
+        size_t n;
+        bool ok = fputc('\n', out) == '\n';
+        while (ok && (n = fread(block, 1, sizeof(block), f)))
+            ok = fwrite(block, 1, n, out) == n;
+        ok = !ferror(f) && ok;
+        ok = !fclose(out) && ok;
+        if (!ok || rename(temp, path))
+            remove(temp);
     }
+    fclose(f);
     return history_file(path, NULL);
 }
 
