@@ -97,7 +97,7 @@ trace [below](#where-retroarch-spends-its-exit).
    and never against 0 with nothing drawn. Owed on C: the exits of a GBA, a PlayStation and an arcade game against 21.
 4. **RetroArch puts the menu's picture back before it takes its own away**, on every exit ([bird-leave.patch](../tools/system/bird-leave.patch),
    for the build after 21, in no build yet). In RetroArch's own order the panel loses its picture first: black for a refresh, and a refresh of
-   waiting. Another system for this handheld saw up to 13 ms of black. It frees everything as before, only later, so nothing else changes.
+   waiting. It frees everything as before, only later, so nothing else changes.
    Expected: no black and the menu 17 ms sooner. Owed on C: [step 9](#needs-c).
 
 **Built, off, for a trial on C:** the file `/run/bird/quick-close` turns both on until the next start.
