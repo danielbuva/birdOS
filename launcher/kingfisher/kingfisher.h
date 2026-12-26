@@ -703,8 +703,10 @@ static void kf_capsule(int x, int y, int w, int h) {
 /* The clock and the battery, ending at x. Not redrawn by themselves: nothing
  * wakes for them. */
 static void kf_mark_fill(int x, int y, int w, int h, u32 colour) { kf_blend(x, y, w, h, colour, 256U); }
+static void kf_no_fill(int x, int y, int w, int h, u32 colour) { (void)x, (void)y, (void)w, (void)h, (void)colour; }
 
-static void kf_status(int end, int y, u32 ink, u32 quiet) {
+/* Returns the left end. Without draw it only measures. */
+static int kf_status(int end, int y, u32 ink, u32 quiet, int draw) {
     struct timespec now = {0, 0};
     char text[16];
     u32 length;
@@ -720,9 +722,11 @@ static void kf_status(int end, int y, u32 ink, u32 quiet) {
         u32 tone = charging_state == 1 ? 0x17c964U : battery_percent <= 15 ? 0xff5a36U : ink;
         if (bar_battery_icon()) {
             int x = end - 24;
-            kf_rim(x, y - 6, 22, 12, 2, 1, ink, 256U);
-            kf_blend(x + 22, y - 3, 2, 6, ink, 256U);
-            kf_blend(x + 2, y - 4, (battery_percent * 18 + 99) / 100, 8, tone, 256U);
+            if (draw) {
+                kf_rim(x, y - 6, 22, 12, 2, 1, ink, 256U);
+                kf_blend(x + 22, y - 3, 2, 6, ink, 256U);
+                kf_blend(x + 2, y - 4, (battery_percent * 18 + 99) / 100, 8, tone, 256U);
+            }
             end = x - 6;
         }
         if (bar_battery_percent()) {
@@ -731,12 +735,15 @@ static void kf_status(int end, int y, u32 ink, u32 quiet) {
             percent[n++] = '%';
             percent[n] = 0;
             end -= kf_width(&kf_small, percent);
-            (void)kf_text(&kf_small, end, y, percent, tone, 256U, 80);
+            if (draw) (void)kf_text(&kf_small, end, y, percent, tone, 256U, 80);
         }
         end -= 14;
     }
-    end = draw_bar_marks(kf_mark_fill, end + 4, y - 9, ink) - 8;
-    (void)kf_text(&kf_small, end - kf_width(&kf_small, text), y, text, quiet, 256U, 80);
+    end = draw_bar_marks(draw ? kf_mark_fill : kf_no_fill, end + 4, y - 9, ink) - 8;
+    if (!bar_clock()) return end + 8;
+    end -= kf_width(&kf_small, text);
+    if (draw) (void)kf_text(&kf_small, end, y, text, quiet, 256U, 80);
+    return end;
 }
 
 /* A button in a little orb, and its word after it. Draws if alpha. Returns how
@@ -817,8 +824,12 @@ static void kf_scene_home(void) {
         kf_home_tile(first + cell, cell);
     }
     if (kf_y0 < 44) {
-        kf_capsule(KF_W - 216, 23, 182, 28);
-        kf_status(KF_W - 48, 23, KF_WHITE, KF_WHITE);
+        /* The pill ends where what it holds ends. */
+        int left = kf_status(KF_W - 48, 23, KF_WHITE, KF_WHITE, 0) - 14;
+        if (left < KF_W - 62) {
+            kf_capsule(left, 23, KF_W - 34 - left, 28);
+            (void)kf_status(KF_W - 48, 23, KF_WHITE, KF_WHITE, 1);
+        }
     }
     if (kf_y1 > 420) {
         if (said) {
@@ -940,7 +951,7 @@ static void kf_head(void) {
     kf_mask(KF_PANE_X + 44 - KF_SMALL_ICON / 2, KF_PANE_Y + 42 - KF_SMALL_ICON / 2,
             kf_small_icons + icon * (KF_SMALL_ICON * KF_SMALL_ICON), KF_SMALL_ICON, KF_SMALL_ICON,
             KF_WHITE, 256U);
-    kf_status(KF_PANE_X + KF_PANE_W - 20, KF_PANE_Y + 28, KF_MUTED, KF_MUTED);
+    (void)kf_status(KF_PANE_X + KF_PANE_W - 20, KF_PANE_Y + 28, KF_MUTED, KF_MUTED, 1);
     if (!name) return;
     name = view == VIEW_CHOICES ? kf_title(choices.item, name, title, sizeof(title))
                                 : kf_title(ITEM_NODE, name, title, sizeof(title));

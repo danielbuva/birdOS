@@ -2,6 +2,7 @@
 /* Kingfisher as a look (launcher/bird-look.h). Home is a grid of glass tiles,
  * so the D-pad is its own there; everywhere else every button keeps the plain
  * menu's meaning. */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "kingfisher"
 #define LOOK_CODE "kingfisher/kingfisher.h"
 #define LOOK_PICTURES 1

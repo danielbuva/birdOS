@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Fantail as a look (launcher/bird-look.h): the buttons keep the menu's own
  * meaning. */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "fantail"
 #define LOOK_CODE "fantail/fantail.h"
 #define LOOK_PICTURES 1

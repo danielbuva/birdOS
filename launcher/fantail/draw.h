@@ -799,7 +799,9 @@ static void ink_segment(float ax, float ay, float bx, float by, float r, u32 ton
 
 static void ink_disc(float x, float y, float r, u32 tone) { ink_segment(x, y, x, y, r, tone); }
 
-/* The time and the battery, ending at x, their middle at y. Returns the left end. */
+static void ink_mark_fill(int x, int y, int w, int h, u32 colour) { ink_fill(x, y, x + w, y + h, colour, 256U); }
+
+/* The time, the battery and the marks, ending at x, their middle at y. Returns the left end. */
 static int ink_status(int x, int y, u32 tone) {
     char text[16];
     struct ink_date now = ink_now();
@@ -810,24 +812,33 @@ static int ink_status(int x, int y, u32 tone) {
     if (now.minute < 10U) text[length++] = '0';
     length = append_number(text, length, now.minute);
     text[length] = 0;
-    x -= ink_width(&ink_small, text);
-    (void)ink_text(&ink_small, x, y, text, tone, 120);
+    if (bar_clock()) {
+        x -= ink_width(&ink_small, text);
+        (void)ink_text(&ink_small, x, y, text, tone, 120);
+        x -= 13;
+    }
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 body = charging_state == 1 ? 0x2f9e44U : tone;
-        x -= 40;
-        ink_fill(x, y - 6, x + 24, y - 4, body, 256U);
-        ink_fill(x, y + 6, x + 24, y + 8, body, 256U);
-        ink_fill(x, y - 6, x + 2, y + 8, body, 256U);
-        ink_fill(x + 22, y - 6, x + 24, y + 8, body, 256U);
-        ink_fill(x + 24, y - 2, x + 27, y + 4, body, 256U);
-        ink_fill(x + 4, y - 2, x + 4 + battery_percent * 16 / 100, y + 4, body, 256U);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        x -= ink_width(&ink_small, text) + 8;
-        (void)ink_text(&ink_small, x, y, text, tone, 60);
+        if (bar_battery_icon()) {
+            x -= 27;
+            ink_fill(x, y - 6, x + 24, y - 4, body, 256U);
+            ink_fill(x, y + 6, x + 24, y + 8, body, 256U);
+            ink_fill(x, y - 6, x + 2, y + 8, body, 256U);
+            ink_fill(x + 22, y - 6, x + 24, y + 8, body, 256U);
+            ink_fill(x + 24, y - 2, x + 27, y + 4, body, 256U);
+            ink_fill(x + 4, y - 2, x + 4 + battery_percent * 16 / 100, y + 4, body, 256U);
+            x -= 8;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            x -= ink_width(&ink_small, text);
+            (void)ink_text(&ink_small, x, y, text, tone, 60);
+            x -= 8;
+        }
     }
-    return x;
+    return draw_bar_marks(ink_mark_fill, x - 4, y - 9, tone);
 }
 
 /* A sheet (search, "Add to" or the Start page) into `to`, INK_W by `height`. */

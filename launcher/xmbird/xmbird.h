@@ -948,8 +948,10 @@ static void xmb_status(void) {
         text[length++] = 'M';
     }
     text[length] = 0;
-    x -= xmb_width(&xmb_small, text);
-    (void)xmb_text(&xmb_small, x, y, text, 230U, 220, 0);
+    if (bar_clock()) {
+        x -= xmb_width(&xmb_small, text);
+        (void)xmb_text(&xmb_small, x, y, text, 230U, 220, 0);
+    }
 }
 
 static int xmb_hint(int x, const char *button, const char *word) {

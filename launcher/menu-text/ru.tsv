@@ -276,11 +276,14 @@ PERCENT	%
 ICON	ЗНАЧОК
 HIDDEN	НЕТ
 SHOWN	ДА
-SHOWS THE BATTERY ICON AND THE PERCENT	ЗНАЧОК БАТАРЕИ И ПРОЦЕНТЫ
-SHOWS THE BATTERY AS A PERCENT	БАТАРЕЯ В ПРОЦЕНТАХ
-SHOWS THE BATTERY AS AN ICON	БАТАРЕЯ ЗНАЧКОМ
-STILL APPEARS WHEN THE BATTERY IS LOW	ПОЯВИТСЯ, КОГДА ЗАРЯД МАЛ
 SHOWS A MARK WHEN WI-FI IS CONNECTED	ЗНАЧОК, КОГДА WI-FI ПОДКЛЮЧЕН
 NO WI-FI MARK IN THE TOP BAR	БЕЗ ЗНАЧКА WI-FI СВЕРХУ
 SHOWS A MARK WHEN BLUETOOTH IS ON	ЗНАЧОК, КОГДА BLUETOOTH ВКЛЮЧЕН
 NO BLUETOOTH MARK IN THE TOP BAR	БЕЗ ЗНАЧКА BLUETOOTH СВЕРХУ
+BATTERY ICON AND PERCENTAGE	ЗНАЧОК И ПРОЦЕНТЫ
+BATTERY PERCENTAGE	ЗАРЯД В ПРОЦЕНТАХ
+BATTERY ICON	ЗНАЧОК БАТАРЕИ
+HIDDEN UNTIL THE BATTERY IS LOW	СКРЫТО, ПОКА ЗАРЯДА ХВАТАЕТ
+SHOWS THE TIME IN THE TOP BAR	ВРЕМЯ В ВЕРХНЕЙ СТРОКЕ
+NO CLOCK IN THE TOP BAR	БЕЗ ЧАСОВ СВЕРХУ
+CLOCK	ЧАСЫ

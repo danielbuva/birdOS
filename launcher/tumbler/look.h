@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Tumbler as a look (launcher/bird-look.h). On Home the d-pad turns the wheel;
  * inside a root it keeps the menu's own meaning. */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "tumbler"
 #define LOOK_CODE "tumbler/tumbler.h"
 #define LOOK_HOME_CAP 10U /* more are a page on */

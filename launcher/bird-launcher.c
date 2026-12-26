@@ -6753,7 +6753,7 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         setting_failed = 1;
         show_setting(node, previous);
     } else if (index == SETTING_BAR_BATTERY || index == SETTING_BAR_WIFI ||
-               index == SETTING_BAR_BLUETOOTH) {
+               index == SETTING_BAR_BLUETOOTH || index == SETTING_BAR_CLOCK) {
         read_menu_marks();
         draw_battery_update();
     } else if (index == SETTING_PICTURES) {
