@@ -161,7 +161,7 @@ def make_fixture(work, busybox, cc):
 
 
 def run_guest(qemu, data, kernel, image, archive, variant, delay, timeout):
-    args = [qemu, "-machine", "virt,gic-version=3", "-accel", "tcg", "-cpu", "cortex-a53",
+    args = [qemu, "-machine", "virt,gic-version=2", "-accel", "tcg", "-cpu", "cortex-a53",
             "-smp", "2", "-m", "256", "-nodefaults", "-nographic", "-serial", "stdio",
             "-nic", "none", "-no-reboot", "-kernel", str(kernel), "-initrd", str(archive),
             "-append", f"rdinit=/init console=ttyAMA0 quiet panic=0 variant={variant} delay={delay}",

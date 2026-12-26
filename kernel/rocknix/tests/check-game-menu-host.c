@@ -24,10 +24,12 @@
 enum { CORE_TYPE_DUMMY = 1, RARCH_PATH_CONTENT };
 enum event {
    CMD_EVENT_SAVE_STATE, CMD_EVENT_LOAD_STATE, CMD_EVENT_UNDO_LOAD_STATE, CMD_EVENT_UNDO_SAVE_STATE, CMD_EVENT_RESET,
-   CMD_EVENT_MENU_TOGGLE, CMD_EVENT_RUMBLE_STOP, CMD_EVENT_AUDIO_STOP, CMD_EVENT_AUDIO_START
+   CMD_EVENT_MENU_TOGGLE, CMD_EVENT_RUMBLE_STOP, CMD_EVENT_AUDIO_STOP, CMD_EVENT_AUDIO_START,
+   CMD_EVENT_UNPAUSE
 };
 #define RARCH_MENU_CTL_SET_PENDING_QUICK_MENU 0
-static const char *const names[] = { "save", "load", "unload", "unsave", "reset", "toggle", "still", "quiet", "sound" };
+static const char *const names[] = { "save", "load", "unload", "unsave", "reset", "toggle", "still", "quiet", "sound",
+   "unpause" };
 typedef struct { int unused; } command_t;
 typedef struct { struct { int state_slot; } ints; struct { bool savestate_auto_index; } bools; } settings_t;
 typedef struct { unsigned flags; int current_core_type; int64_t frame_time_last, core_runtime_last; } runloop_state_t;
@@ -55,6 +57,11 @@ static void video_driver_cached_frame(void) { printf("frame "); }
 static bool menu_driver_ctl(int what, void *data) { (void)data; return !what; }
 #define configuration_set_int(settings, name, value) ((name) = (value))
 size_t strlcpy(char *to, const char *from, size_t size) { return (size_t)snprintf(to, size, "%s", from); }
+
+typedef struct { bool mute_enable; } audio_driver_state_t;
+static audio_driver_state_t audio_state;
+static inline audio_driver_state_t *audio_state_get_ptr(void) { return &audio_state; }
+#define runloop_msg_queue_push(...) ((void)hint)
 
 #include "bird-menu.h"
 
@@ -98,12 +105,67 @@ static int program(const char *what)
    return 0;
 }
 
+#ifdef BIRD_PIP_H
+void bird_pip_wake(void) { }
+
+/* The video window's player: refuses its video, or crashes once it has the buttons, or stays. */
+static int player(const char *what)
+{
+   struct bird_pip_shared *p;
+   if (!strcmp(what, "refuses") || !(p = bird_pip_map(true)))
+      return 1;
+   p->pid   = getpid();
+   p->magic = BIRD_PIP_MAGIC;
+   while (strcmp(what, "crashes") || !p->focus)
+      usleep(1000);
+   return raise(SIGKILL);
+}
+
+static int window(const char *what, runloop_state_t *runloop, settings_t *settings)
+{
+   int i;
+   bird_menu_wanted = BIRD_MENU_NOT;
+   setenv("DOES", what, 1);
+   bird_menu_pick("pip");
+   printf("mute%d ", audio_state.mute_enable);
+   for (i = 0; i < 2000 && strcmp(what, "refuses") && !bird_pip_open_now(); i++)
+      usleep(1000);
+   if (!strcmp(what, "crashes"))
+      command_bird_menu(NULL, "pip");
+   if (!strcmp(what, "stays"))                    /* and the menu can't open */
+   {
+      unlink(MENU_PROGRAM);
+      command_bird_menu(NULL, "game");
+   }
+   bird_menu_open(runloop, settings);             /* one round of the main loop, then more of them */
+   for (i = 0; i < 200 && bird_menu_wanted; i++, usleep(1000))
+      bird_menu_open(runloop, settings);
+   printf("mute%d ", audio_state.mute_enable);
+   if (bird_pip_open_now())
+   {
+      printf("covered%d ", bird_pip_window->covered);
+      kill(bird_pip_window->pid, SIGKILL);
+      for (i = 0; i < 2000 && bird_menu_wanted; i++, usleep(1000))
+         bird_menu_open(runloop, settings);
+      printf("mute%d ", audio_state.mute_enable);
+   }
+   printf("wanted%d\n", bird_menu_wanted);
+   return 0;
+}
+#endif
+
 int main(int argc, char **argv)
 {
    char text[16];
    runloop_state_t runloop = { .flags = RUNLOOP_FLAG_CORE_RUNNING };
    settings_t settings = { .ints = { 0 } };
    struct timespec from, to;
+#ifdef BIRD_PIP_H
+   if (!strcmp(argv[0], "bird-pip"))
+      return player(getenv("DOES"));
+   if (argc == 3)
+      return window(argv[2], &runloop, &settings);
+#endif
    if (argc < 2)
       return program(getenv("DOES"));
    signal(SIGTERM, on_signal);

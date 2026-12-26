@@ -52,6 +52,18 @@ static __attribute__((noinline, minsize)) int built_home_note(void) {
     return read_small_file(HOME_BUILT, text, sizeof(text)) > 0;
 }
 
+#ifdef LOOK_HOME_DEFAULT
+/* A look with a Home of its own takes it until the person says otherwise: a
+ * word under Home, or tiles they moved. */
+static __attribute__((noinline, minsize)) int look_home_default(void) {
+    static const char usual[] = "play listen read watch create tools recent manage quit";
+    char text[sizeof(usual) + 8U];
+    long n = read_small_file(HOME_TILES_PATH, text, sizeof(text));
+    while (n > 0 && (text[n - 1] == '\n' || text[n - 1] == ' ')) text[--n] = 0;
+    return n <= 0 || string_equal(text, usual);
+}
+#endif
+
 /* Bytes written, or 0: the person's own tiles. */
 static long menu_home_style(char *text) {
     u32 style, length = 0U, count = 0U, docks = 0U, room;
@@ -61,11 +73,20 @@ static long menu_home_style(char *text) {
         style = read_setting(SETTING_HOME_STYLE);
     } else {
         long size = read_small_file(HOME_BUILT, text, HOME_TEXT_MAX);
+#ifdef LOOK_HOME_DEFAULT
+        if (size <= 0) {
+            style = LOOK_HOME_DEFAULT;
+            goto made;
+        }
+#endif
         if (size <= 0) return 0;
         style = line_is(text, 5U, "games") && text[5] == '\n' ? HOME_STYLE_GAMES
                 : line_is(text, 7U, "systems") && text[7] == '\n' ? HOME_STYLE_SYSTEMS : 0U;
         if (!style) return size; /* the person's own tiles */
     }
+#ifdef LOOK_HOME_DEFAULT
+made:
+#endif
     if (!style) return 0;
     if (storage_ready) {
         if (!favorites_loaded) load_favorites();

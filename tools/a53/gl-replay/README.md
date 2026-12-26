@@ -27,6 +27,12 @@ Mesa with `-Dgallium-drivers=swrast -Dllvm=disabled`.
 - **To find the cause** build one driver that changes one thing by an environment variable each, and play the pictures that differ with every one. 25 ways took
   six minutes and named the fault. A change that does nothing there rules a suspect out, which is worth as much.
 - A recording holds parts of the game. It stays on the unit, never goes into the repository or to anyone, and is deleted at the end.
+- **PPSSPP** first asks for OpenGL ES 3.2, is refused and goes on with 3.1. The player gives up at that call, so cut it off the start of the recording (`NAME.trace`), then `KEEP=1 play.sh` plays what is there:
+
+  ```sh
+  at=$(./apitrace dump --color=never --calls=0-400 NAME.trace | awk '/ eglGetPlatformDisplay/ {n++; if (n == 2) {print $1; exit}}')
+  ./apitrace trim --calls=$at-999999999 -o NAME.cut NAME.trace && mv NAME.cut NAME.trace
+  ```
 - RetroArch's systems and PPSSPP only, so far. Ports: owed.
 
 `apitrace.patch` keeps apitrace's license, the rest is birdOS's.

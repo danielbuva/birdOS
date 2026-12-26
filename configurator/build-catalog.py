@@ -106,7 +106,7 @@ PARTS = {"zip", "add", "source", "background", "menu", "apps"}
 LOOK = {"picture", "clip", "kind", "about", "like", "moves", "measured"}
 # The page's groups, one for each look.
 KINDS = {"lists", "tiles", "cards", "tech", "places", "friends"}
-TAGS = {"dark", "light", "calm", "colorful", "big", "old"}
+TAGS = {"games", "dark", "light", "calm", "colorful", "big", "old"}
 MEASURES = {"menu", "ready", "battery", "memory"}
 MENU_TOOL = ROOT / "generate-launcher-menu.py"
 # Without these rows a card could no longer be updated or switched off, and the

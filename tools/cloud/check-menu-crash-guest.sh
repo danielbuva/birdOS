@@ -95,7 +95,7 @@ GUEST
 }
 
 guest() {
-    "${QEMU_AARCH64:-qemu-system-aarch64}" -machine virt,gic-version=3 -accel tcg -cpu cortex-a53 -smp 2 \
+    "${QEMU_AARCH64:-qemu-system-aarch64}" -machine virt,gic-version=2 -accel tcg -cpu cortex-a53 -smp 2 \
         -m 1024 -nodefaults -nographic -serial stdio -nic none -no-reboot -kernel "$1" -initrd "$2" \
         -append "rdinit=/init console=ttyAMA0 loglevel=6 panic=-1 plan=$3 ${4:-}" </dev/null | tr -d '\r' |
         grep -aE 'GUEST|Power down|panic|supervisor' || :

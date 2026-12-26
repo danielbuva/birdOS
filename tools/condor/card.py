@@ -6,9 +6,9 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-NAMES = ["Alter Ego", "Battle Kid", "Blade Buster", "D-Pad Hero", "Driar", "Jim Power", "Lan Master", "Lizard",
-         "Micro Mages", "Mystic Origins", "Nova the Squirrel", "Owlia", "Sir Ababol", "Spacegulls", "Streemerz",
-         "Super Painter", "The Mad Wizard", "Thwaite", "Twin Dragons"]
+NAMES = ["Super Mario Bros. 3", "Battle Kid", "Blade Buster", "D-Pad Hero", "Driar", "Jim Power", "Lan Master", "Mega Man 2",
+         "Metroid", "Mystic Origins", "Castlevania", "Owlia", "Sir Ababol", "Spacegulls", "Streemerz",
+         "Super Painter", "The Mad Wizard", "The Legend of Zelda", "Twin Dragons"]
 LONG = ["SYDNEY HUNTER AND THE SACRED TRIBE", "DON'T CALL ME MAMA BUT YES I AM YOUR MAMA", "2048"]
 
 
