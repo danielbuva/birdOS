@@ -31,13 +31,29 @@ static bool quit;
 static struct pollfd due = { -1, POLLIN, 0 };
 static pid_t sound;             /* already ringing, the screen follows */
 
+static void due_now(void *unused);
+
 static void due_arm(void)
 {
     int64_t ms = clock_next(&data);
     struct itimerspec in = { 0 };
-    if (ms >= 0)
-        in.it_value = (struct timespec){ ms / 1000, ms % 1000 * 1000000 + 1 };
-    timerfd_settime(due.fd, 0, &in, NULL);
+    if (ms < 0) {
+        if (due.fd >= 0) {
+            kit_watch(NULL, 0, NULL, NULL);
+            close(due.fd);
+            due.fd = -1;
+        }
+        return;
+    }
+    if (due.fd < 0) {
+        due.fd = timerfd_create(CLOCK_BOOTTIME, TFD_CLOEXEC | TFD_NONBLOCK);
+        if (due.fd < 0)
+            exit(1);            /* Show the app error instead of missing the timer. */
+        kit_watch(&due, 1, due_now, NULL);
+    }
+    in.it_value = (struct timespec){ ms / 1000, ms % 1000 * 1000000 + 1 };
+    if (timerfd_settime(due.fd, 0, &in, NULL))
+        exit(1);
 }
 
 /* clock-wait may have rung, and saved, while standby had this program frozen. */
@@ -705,6 +721,11 @@ static const char *lap_value(void *unused, int row)
 
 static void stopwatch_page(enum page *page)
 {
+    static bool loaded;
+    if (!loaded) {
+        watch_load();
+        loaded = true;
+    }
     struct digits time_digits = { .y = 90, .scale = 12 };
     struct kit_list list = { .count = watch.laps, .label = lap_label, .value = lap_value, .y = 220, .rows = 4 };
     bool runs = watch.start;
@@ -814,13 +835,10 @@ int main(int argc, char **argv)
                      !strcmp(word, "stopwatch") ? STOPWATCH : CLOCK;
     clock_load(&data);
     saved_as = clock_saved_as();
-    watch_load();
     if (!kit_open(0)) {
         fputs("clock: no panel or no buttons\n", stderr);
         return 1;
     }
-    due.fd = timerfd_create(CLOCK_BOOTTIME, TFD_CLOEXEC | TFD_NONBLOCK);
-    kit_watch(&due, 1, due_now, NULL);
     due_arm();
     if (!strcmp(word, "calendar"))
         calendar();
