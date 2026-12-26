@@ -129,6 +129,11 @@ MODELS = {
         "launcher/bird-grow.c": ("a", ""),
         "kernel/rocknix/stock-root/bird-card-mode.sh": ("s", "grow ask_screen consume"),
     },
+    "tools/playtime-model": {
+        "apps/playtime/playtime.c": ("f", "read_now add_boot awake account date_of still_needed fold save_totals add_finished collect"),
+        "launcher/bird-playlog.h": ("a", ""),
+        "kernel/rocknix/stock-root/supervisor.sh": ("s", "play_note play_enabled"),
+    },
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),
         "tools/system/kernel-split.patch": ("a", ""),
