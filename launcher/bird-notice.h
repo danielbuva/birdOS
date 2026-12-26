@@ -3,8 +3,10 @@
  *     bird_notice("notice", 3000, "box-art-finished");
  * The menu knows the words by their name, in the person's language, and says each once
  * until the handheld is switched off, a save that isn't on the card each time. During a game,
- * before applications are ready, or while the lid is closed, the message waits in its file. Nobody waits for anything here, and a menu that isn't there is
- * no error. Returns 0, or -1 when the file could not be written. */
+ * before applications are ready, or while the lid is closed, the message waits in its file.
+ * Nobody waits for anything here, and a menu that isn't there is no error. Returns 0, or -1
+ * when the file could not be written. bird_notice_over(NAME) takes back one that still
+ * waits and is no longer true. */
 #pragma once
 #include <fcntl.h>
 #include <stddef.h>
@@ -58,4 +60,17 @@ static __attribute__((unused)) int bird_notice(const char *kind, unsigned ms, co
     }
     bird_notice_look();
     return 0;
+}
+
+static __attribute__((unused)) void bird_notice_over(const char *name)
+{
+    char line[64], waits[64] = "";
+    int fd = open(BIRD_NOTICE_FILE, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return;
+    ssize_t n = read(fd, line, sizeof(line) - 1);
+    close(fd);
+    line[n > 0 ? n : 0] = 0;
+    if (sscanf(line, "%*s %*u %63s", waits) == 1 && !strcmp(waits, name))
+        unlink(BIRD_NOTICE_FILE);
 }

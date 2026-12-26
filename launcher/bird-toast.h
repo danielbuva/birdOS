@@ -270,12 +270,13 @@ static __attribute__((noinline, minsize)) void toast_end(void) {
 /* One line, "notice 3000 update-available": bird-notice.h writes it and says "Notice" on
  * the bar's socket. The menu also looks once when it starts, for what came during a game. */
 #define TOAST_FILE LIVE_ROOT "/run/bird/menu-notice"
-#define TOAST_TOLD LIVE_ROOT "/run/bird/menu-told" /* each is said once until the handheld is switched off, but for "again" */
+#define TOAST_TOLD LIVE_ROOT "/run/bird/menu-told" /* each is said once until the handheld is switched off, but for "always" */
 #define TOAST_ASLEEP LIVE_ROOT "/run/bird/standby.state" /* bird-standby: the screen is dark, and it says "Notice" after that */
 #define TOAST_APPS_READY LIVE_ROOT "/run/bird/application-contract-ready"
 
 static __attribute__((noinline, minsize)) void toast_receive(void) {
-    static const struct { char name[18]; u8 again, word; } known[] = {
+    /* always: each time, and it may not be turned off */
+    static const struct { char name[18]; u8 always, word; } known[] = {
         {"update-available", 0U, WORD_UPDATE_AVAILABLE}, {"download-finished", 0U, WORD_DOWNLOAD_FINISHED},
         {"wifi-disconnected", 0U, WORD_WIFI_DISCONNECTED}, {"box-art-finished", 0U, WORD_BOX_ART_FINISHED},
         {"save-not-on-card", 1U, WORD_SAVE_NOT_ON_CARD}};
@@ -312,10 +313,10 @@ static __attribute__((noinline, minsize)) void toast_receive(void) {
     for (u32 i = 0U; i < sizeof(known) / sizeof(known[0]); i++) {
         if (!string_equal(known[i].name, name)) continue;
         told[0] = 0;
-        if (!known[i].again) (void)read_small_file(TOAST_TOLD, told, sizeof(told));
+        if (!known[i].always) (void)read_small_file(TOAST_TOLD, told, sizeof(told));
         for (const char *c = told; *c; c++)
             if ((c == told || c[-1] == '\n') && string_starts_with(c, name) && c[length] == '\n') return;
-        fd = known[i].again ? -1 : fixed_create(TOAST_TOLD, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+        fd = known[i].always ? -1 : fixed_create(TOAST_TOLD, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
         if (fd >= 0) {
             line[at] = '\n';
             (void)write_exact((int)fd, name, length + 1U);

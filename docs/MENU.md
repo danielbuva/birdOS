@@ -173,7 +173,8 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
   [menu.tsv](../launcher/menu.tsv) and a line in `toast_receive`. Each is said once until the handheld is switched off, a
   save each time.
 - **A save that did not reach the card:** when the write behind the menu has failed twice, most likely because the card is
-  full, the menu says "A save is not on the card" for eight seconds. The save stays in memory. After the next game, or at a
+  full, the menu says "A save is not on the card" for eight seconds. It can't be turned off. One that still waits when
+  every save has reached the card is taken back. The save stays in memory. After the next game, or at a
   power off, a screen names the game and says to make room ([RETURN_PATH](RETURN_PATH.md)).
 - **When:** never during a game, never before applications are ready, never while the handheld sleeps: the message waits
   in its file. Not while a game still closes, and not in the kids' menu.

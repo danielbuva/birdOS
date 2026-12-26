@@ -409,7 +409,7 @@ def psp_full(tools):
     in_front(owner, PSP)
     assert program("closed").wait(8) == 0 and program("save").wait(5) == 0 and leaving.wait(2) == 0
     all_gone(group)
-    assert not left() and point() == "2", (point(), log())
+    assert not left() and point() == "2" and not (RUN / "menu-notice").exists(), (point(), log())
     return "kept in memory, and written when there was room"
 
 
