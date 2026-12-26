@@ -42,6 +42,19 @@ def made_up_library():
     return f'-DBIRD_CATALOG_HEADER="{header}"'
 
 
+@functools.cache
+def shelf_program():
+    """Each run opens its own pack and labels in its working directory."""
+    folder = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, folder, True)
+    exe = pathlib.Path(folder) / "cart-theme-host"
+    subprocess.run(["clang", made_up_library(), "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+                    "-Wno-unused-function", "-Wno-unused-variable",
+                    '-DBIRD_CART_THEME_PATH="cart.birdtheme"', '-DBIRD_CART_LABELS_PATH="cart.birdlabels"',
+                    ROOT / "kernel/rocknix/tests/cart-theme-host.c", "-o", exe], check=True)
+    return exe
+
+
 class Layout(unittest.TestCase):
     def test_short_name_drops_tags_like_slot(self):
         self.assertEqual(ct.short_name("SUPER MARIO WORLD (USA)"), b"SUPER MARIO WORLD")
@@ -227,16 +240,10 @@ class LauncherMatchesReference(unittest.TestCase):
             pack_path = tmp / "cart.birdtheme"
             pack_path.write_bytes(pack_for(theme))
             labels_path = tmp / "cart.birdlabels"
-            exe = tmp / "cart-theme-host"
-            subprocess.run(["clang", made_up_library(), "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
-                            "-Wno-unused-function", "-Wno-unused-variable",
-                            f'-DBIRD_CART_THEME_PATH="{pack_path}"',
-                            f'-DBIRD_CART_LABELS_PATH="{labels_path}"',
-                            str(ROOT / "kernel/rocknix/tests/cart-theme-host.c"), "-o", str(exe)],
-                           check=True)
+            exe = shelf_program()
             out = tmp / "frames"
             out.mkdir()
-            run = subprocess.run([str(exe), str(out)], capture_output=True, text=True)
+            run = subprocess.run([exe, out], cwd=tmp, capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
             labels = None
             if with_labels:
@@ -253,7 +260,7 @@ class LauncherMatchesReference(unittest.TestCase):
                 labels = cl.Labels(labels_path.read_bytes())
                 for f in out.iterdir():
                     f.unlink()
-                run = subprocess.run([str(exe), str(out)], capture_output=True, text=True,
+                run = subprocess.run([exe, out], cwd=tmp, capture_output=True, text=True,
                                      env={"CART_HOST_LOG": "1"})
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertIn("cart_labels result=ready", run.stderr)

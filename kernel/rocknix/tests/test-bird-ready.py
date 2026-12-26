@@ -39,6 +39,11 @@ CONFIG = "storage/.config/"
 SYSTEM_CFG = CONFIG+"system/configs/system.cfg"
 
 
+if sys.platform != "linux":
+    print("SKIP: the readiness program needs Linux kernel headers")
+    sys.exit(77)
+
+
 class Ready(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

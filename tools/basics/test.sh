@@ -17,10 +17,12 @@ python3 -c 'import PIL' 2>/dev/null && command -v ffmpeg >/dev/null ||
 printf '1500 a\n1500 p after\n' >"$TMP/script"
 for style in everything games systems; do
 	BIRD_HOME_STYLE=$style \
-		python3 -B "$ROOT/tools/look/demo.py" "$name" "$TMP/$style" "$TMP/script" >"$TMP/$style.log" 2>&1 || true
+		python3 -B "$ROOT/tools/look/demo.py" "$name" "$TMP/$style" "$TMP/script" >"$TMP/$style.log" 2>&1 ||
+	{ tail -5 "$TMP/$style.log"; exit 1; }
 done
 # With no word on the card, Home holds what the look says: games or consoles.
-python3 -B "$ROOT/tools/look/demo.py" "$name" "$TMP/unset" "$TMP/script" >"$TMP/unset.log" 2>&1 || true
+python3 -B "$ROOT/tools/look/demo.py" "$name" "$TMP/unset" "$TMP/script" >"$TMP/unset.log" 2>&1 ||
+	{ tail -5 "$TMP/unset.log"; exit 1; }
 if grep -q 'LOOK_HOME_DEFAULT HOME_STYLE_GAMES' "$ROOT/launcher/$name/look.h"; then
 	grep -q 'menu left with 10' "$TMP/unset.log" || { tail -5 "$TMP/unset.log"; echo "$name: Home does not hold the games by default"; exit 1; }
 else
@@ -36,7 +38,8 @@ done
 printf '200 r\n300 a\n300 H\n2000 p later\n' >"$TMP/held"
 BIRD_HOME_BUILT=games BIRD_HOME_STYLE=games \
 	BIRD_LOOK_FLAGS='-DSTORAGE_READY_SIGNAL="/run/none" -DHANDOFF_ACTION_PATH="/run/bird/bird-launch-action"' \
-	python3 -B "$ROOT/tools/look/demo.py" "$name" "$TMP/early" "$TMP/held" >"$TMP/early.log" 2>&1 || true
+	python3 -B "$ROOT/tools/look/demo.py" "$name" "$TMP/early" "$TMP/held" >"$TMP/early.log" 2>&1 ||
+	{ tail -5 "$TMP/early.log"; exit 1; }
 grep -q 'menu left with 10' "$TMP/early.log" || { tail -5 "$TMP/early.log"; echo "$name: the press on an empty frame was lost"; exit 1; }
 # The start's word is older than the card's: what stands in that place is another
 # thing by then, so the press is dropped. The same picture as without it.
@@ -44,9 +47,14 @@ printf '200 r\n600 H\n2000 p later\n' >"$TMP/quiet"
 for script in held quiet; do
 	BIRD_HOME_BUILT=games BIRD_HOME_STYLE=systems \
 		BIRD_LOOK_FLAGS='-DSTORAGE_READY_SIGNAL="/run/none" -DHANDOFF_ACTION_PATH="/run/bird/bird-launch-action"' \
-		python3 -B "$ROOT/tools/look/demo.py" "$name" "$TMP/stale-$script" "$TMP/$script" >"$TMP/stale-$script.log" 2>&1 || true
+		python3 -B "$ROOT/tools/look/demo.py" "$name" "$TMP/stale-$script" "$TMP/$script" >"$TMP/stale-$script.log" 2>&1 ||
+	{ tail -5 "$TMP/stale-$script.log"; exit 1; }
+	grep -q 'frame .* later' "$TMP/stale-$script.log" || { echo "$name: the $script tour stopped early"; exit 1; }
 done
 ! grep -q 'menu left with 10' "$TMP/stale-held.log" || { echo "$name: a press on the old picture started a game"; exit 1; }
-last() { ffmpeg -loglevel error -i "$TMP/stale-$1/$name.mp4" -f framemd5 - | tail -1 | awk '{print $NF}'; }
-[ "$(last held)" = "$(last quiet)" ] || { echo "$name: a press on the old picture moved the menu"; exit 1; }
+for script in held quiet; do
+	ffmpeg -xerror -loglevel error -threads 1 -i "$TMP/stale-$script/$name.mp4" -f framemd5 - >"$TMP/$script.hashes"
+	awk '!/^#/ && NF { last=$NF } END { if (!last) exit 1; print last }' "$TMP/$script.hashes" >"$TMP/$script.last"
+done
+cmp "$TMP/held.last" "$TMP/quiet.last" || { echo "$name: a press on the old picture moved the menu"; exit 1; }
 echo "$name: ok"

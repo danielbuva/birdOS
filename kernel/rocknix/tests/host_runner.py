@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Select host tests and report in discovery order, regardless of completion order."""
+from collections import deque
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+import tempfile
+import time
+
+from host_schedule import LONG, PARALLEL, TOUR_NAMES
+from host_test_deadline import run
+
+TOURS = {f"test-{name}.sh" for name in TOUR_NAMES}
+
+
+def discover(words):
+    for folder, pattern in (("kernel/rocknix/tests", "test-*"), ("configurator", "test_*.py")):
+        for test in sorted(Path(folder).glob(pattern)):
+            if test.is_file() and (not words or any(word in test.name for word in words)):
+                yield test
+
+
+def groups(tests, jobs):
+    if jobs == 1:
+        yield 1, deque(tests)
+    else:
+        independent = (t for t in tests if t.name in PARALLEL)
+        first = {name: i for i, name in enumerate(LONG)}
+        yield jobs, deque(sorted(independent, key=lambda t: first.get(t.name, len(first))))
+        yield 1, deque(t for t in tests if t.name not in PARALLEL)
+
+
+def report(tests, results, logs, start):
+    failed, skipped, partial = [], [], []
+    passed = 0
+    for test in tests:
+        name = test.name
+        status, duration = results[test]
+        lines = (logs / (name + ".log")).read_text(errors="replace").splitlines()
+        label = f"{duration:3.0f}s  {name}"
+        if status == 0:
+            print("ok   " + label)
+            passed += 1
+            partial.extend(f"{name}: {line[7:]}" for line in lines if line.startswith("skip - "))
+            for line in lines:
+                match = re.match(r"OK \(.*skipped=(\d+)", line)
+                if match:
+                    partial.append(f"{name}: {match[1]} of its cases (run it with -v for the reasons)")
+        elif status == 77:
+            reason = next((line[5:].strip() for line in lines if line.startswith("SKIP:")), "")
+            reason = reason or "no reason given"
+            print(f"SKIP {label}: NOT TESTED ({reason})")
+            skipped.append(f"{name}: {reason}")
+        else:
+            print(f"FAIL {label} (exit {status})")
+            failed.append(name)
+
+    what = f"{len(skipped)} SKIPPED (NOT TESTED)" if skipped else "0 skipped"
+    if partial:
+        what += f", parts left out: {len(partial)},"
+    elapsed = time.monotonic() - start
+    print(f"\n{passed} passed, {len(failed)} failed, {what} in {elapsed:.0f}s on {os.uname().sysname}")
+    if skipped or partial:
+        print("\nNOT TESTED on this host:")
+        for item in skipped + partial:
+            print("  " + item)
+    if failed:
+        print(f"\nFailed (logs in {logs}):")
+        for name in failed:
+            print("  " + name)
+            for line in (logs / (name + ".log")).read_text(errors="replace").splitlines()[-15:]:
+                print("    | " + line)
+        return 1
+    if not passed:
+        print("\nNOTHING WAS TESTED: every chosen test was skipped.")
+        return 77
+    return 0
+
+
+def error(message):
+    print(message, file=sys.stderr)
+    return 2
+
+
+def main(words):
+    start = time.monotonic()
+    jobs = os.environ.get("BIRD_TEST_JOBS") or "1"
+    part = os.environ.get("BIRD_TEST_PART") or "1/1"
+    deadline = os.environ.get("BIRD_TEST_DEADLINE_SECONDS") or "21600"
+    if jobs not in ("1", "2", "3", "4"):
+        return error("BIRD_TEST_JOBS must be 1, 2, 3 or 4")
+    if part not in ("1/1", "1/2", "2/2", "1/4", "2/4", "3/4", "4/4"):
+        return error("BIRD_TEST_PART must be a half (1/2, 2/2) or a quarter (1/4 to 4/4)")
+    if not re.fullmatch("[0-9]{1,9}", deadline) or not int(deadline):
+        return error("BIRD_TEST_DEADLINE_SECONDS must be a positive integer")
+
+    tests = list(discover(words))
+    if not tests:
+        return error("NOTHING WAS TESTED: no test has a name with: " + " ".join(words))
+    if len({t.name for t in tests}) != len(tests):
+        return error("Each test needs a unique file name for its log.")
+    # Preserve the existing halves and quarters, including after a name filter.
+    which, total = map(int, part.split("/"))
+    tests = [test for i, test in enumerate(tests, 1) if i // 2 % total + 1 == which]
+
+    dest = os.environ.get("BIRD_TEST_LOGS")
+    logs = Path(dest) if dest else Path(tempfile.mkdtemp(prefix="bird-host-tests."))
+    logs.mkdir(exist_ok=True, parents=True)
+    times = os.environ.get("BIRD_TEST_TIMES")
+    if times:
+        # A canceled run must not leave a previous run's numbers behind.
+        Path(times).write_text("test\texit\tseconds\n")
+    overrides = {"DATA", "OUTPUT", "CLANG", "LLD", "READELF", "CC", "CFLAGS", "CPPFLAGS", "LDFLAGS"}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("BIRD_") and k not in overrides}
+    # The guide and game menu can read the same font source. If it is
+    # missing, each test must fetch it in its own temporary folder.
+    if "SPLEEN" in env and (not env["SPLEEN"] or not Path(env["SPLEEN"]).is_dir()):
+        del env["SPLEEN"]
+    env["BIRD_NO_COVERS"] = "1"  # no test fetches the sample library's covers (tools/look/library.py)
+    results = {}
+
+    def finished(test, status, duration):
+        results[test] = status, duration
+
+    def environment(test, tmp):
+        child = dict(env, TMPDIR=tmp)
+        if test.name in TOURS:
+            child["BIRD_TEST_FIXTURES"] = fixtures
+        return child
+
+    if int(jobs) > 1:
+        print(f"Running reviewed host fixtures with up to {jobs} workers; all other tests serially.", flush=True)
+    with tempfile.TemporaryDirectory(prefix="bird-fixtures.") as fixtures:
+        canceled = run(groups(tests, int(jobs)), int(deadline), logs, environment, finished)
+    if canceled:
+        return canceled
+    if times:
+        with open(times, "a") as out:
+            for test in tests:
+                status, duration = results[test]
+                print(f"{test}\t{status}\t{duration:.6f}", file=out)
+    status = report(tests, results, logs, start)
+    if not dest and status != 1:
+        shutil.rmtree(logs)
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

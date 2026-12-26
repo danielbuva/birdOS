@@ -148,7 +148,7 @@ FONT = bytes.fromhex(
 WIDTH, HEIGHT, SCALE = 720, 480, 3
 BACKGROUND, TEXT = struct.pack("<I", 0x102040), struct.pack("<I", 0xffffff)
 STEP = 8 << 20  # bytes between screen updates during long work
-BTN_B, BTN_A = 304, 305  # by the printed legends on this handheld
+BTN_B, BTN_A, BTN_X = 304, 305, 308  # by the printed legends on this handheld
 
 
 def wrapped(lines, width=WIDTH//(6*SCALE)):
@@ -223,22 +223,26 @@ class Console:
     def back(self):
         return BTN_B in self.presses()
 
-    def ask(self, *lines, seconds=120):
-        """True for A, False for B or no answer. A button already held or
-        pressed before the question never answers it."""
+    def choose(self, *lines, seconds=120, buttons=(BTN_A, BTN_B)):
+        """The first of these buttons that goes down, or None. A button already
+        held or pressed before the question never answers it."""
         import select
         self.show(*lines)
         if self.pad is None:
-            return False
+            return None
         self.drain()
         end = time.monotonic() + seconds
         while (left := end - time.monotonic()) > 0:
             if not select.select([self.pad], [], [], left)[0]:
                 break
             for code in self.presses():
-                if code in (BTN_A, BTN_B):
-                    return code == BTN_A
-        return False
+                if code in buttons:
+                    return code
+        return None
+
+    def ask(self, *lines, seconds=120):
+        """True for A, False for B or no answer."""
+        return self.choose(*lines, seconds=seconds) == BTN_A
 
     def tell(self, *lines):
         self.ask(*lines, "", "PRESS A OR B", seconds=60)
@@ -806,28 +810,109 @@ def titles(archive, desc):
         return {}
 
 
-def offer_new(card, desc, archive, fits, **time):
-    """Say which parts are new and ask whether they should come along. A no, or
-    no answer, is remembered as a choice. They can still be added one by one."""
-    running = running_build(card)
-    new = u.new_packs(card.data, desc, running)
-    lost = "packs" in running and u.chosen_packs(card.data) is None
-    room = bool(new) and fits(new)
-    if not new or not room and not lost:
+# Parts that there was no room to add. The install writes them down as left out,
+# so that the menu has no row for them; this says that nobody was asked.
+UNASKED = "Bird/state/parts-not-asked"
+
+
+def unasked(card, desc):
+    """Those of this build that the card still lacks."""
+    try:
+        names = (card.data/UNASKED).read_text().split()
+    except (OSError, ValueError):
         return []
+    runtime = card.data/"Bird/runtime"/card.running
+    return [n for n in names if n in desc.get("packs", {}) and not (runtime/u.pack_file(n)).is_file()]
+
+
+def note_unasked(card, names):
+    path = card.data/UNASKED
+    if not names:
+        if path.is_file():
+            u.erase([path])
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(u.SCRATCH)  # A half-written one is known as ours (card_map.py).
+    with temp.open("w") as out:
+        out.write("".join(name+"\n" for name in names))
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(temp, path)
+
+
+def ask_install(card, desc, archive, question, fits):
+    """One screen: install or not, and with what is new or without it. Nothing
+    waits for an answer later. Returns (parts to add, parts nobody was asked
+    about, all that is new), or None for B or no answer, which installs and remembers nothing."""
+    running = running_build(card)
+    new = sorted({*u.new_packs(card.data, desc, running), *unasked(card, desc)})
+    lost = "packs" in running and u.chosen_packs(card.data) is None
+    head = "NOT ON THIS CARD" if lost else "NEW IN THIS VERSION"
+    title = [question, *label(desc["release"]), ""]
+    plain = [*title, "SAVES AND GAMES ARE KEPT", "", "A  INSTALL", "B  CANCEL"]
+    room = bool(new) and fits(new)
+    if not new:
+        return ([], new, new) if card.console.ask(*plain) else None
     names = titles(archive, desc)
     said = [names.get(n, n.removeprefix("core-").replace("-", " ")) for n in new]
-    more = f" AND {len(said) - 5} MORE" if len(said) > 6 else ""
-    said = " - ".join(said[:5] if more else said) + more
-    size = sum(n for n, _ in to_copy(card, desc, new).values()) - sum(n for n, _ in to_copy(card, desc).values())
-    head = "NOT ON THIS CARD" if lost else "NEW IN THIS VERSION"
+
+    def listed(count):
+        return " - ".join(said[:count]) + (f" AND {len(said) - count} MORE" if len(said) > count else "")
+
+    count = len(said)  # As many names as fit in two lines.
+    while count > 1 and len(wrapped([listed(count)])) > 2:
+        count -= 1
     if not room:
-        card.console.tell(head, "", said, "", "NO ROOM TO ADD THEM NOW")
-        return []
-    yes = card.console.ask(head, "", said, "",
-                           f"{'ADD IT' if len(new) == 1 else f'ADD ALL {len(new)}'}? {max(1, size >> 20)} MB",
-                           "A  YES", "B  NO", **time)
-    return new if yes else []
+        lines = [*title, head, listed(count), "NO ROOM TO ADD " + ("IT" if len(new) == 1 else "THEM"),
+                 "", "A  INSTALL", "B  CANCEL"]
+        return ([], new, new) if card.console.ask(*lines) else None
+    size = sum(n for n, _ in to_copy(card, desc, new).values()) - sum(n for n, _ in to_copy(card, desc).values())
+    them = "IT" if len(new) == 1 else "THEM"
+    pressed = card.console.choose(*title, f"{head}, {max(1, size >> 20)} MB", listed(count),
+                                  "A  INSTALL WITH " + them, "X  INSTALL WITHOUT " + them, "B  CANCEL",
+                                  buttons=(BTN_A, BTN_X, BTN_B))
+    return None if pressed not in (BTN_A, BTN_X) else (new if pressed == BTN_A else [], [], new)
+
+
+# The extra emulators that an install left out, so that adding one later needs
+# neither the update file nor Wi-Fi. Small ones: 17 MB for build 23's fifteen.
+KEPT = "Bird/parts-kept"
+
+
+def keep_left_out(card, desc, archive):
+    """After the install. Never a reason for it to fail."""
+    folder = card.data/KEPT
+    held = card.data/"Bird/runtime"/desc["release"]
+    try:
+        u.clear(folder)
+        needs = desc.get("packs", {})
+        # With what one of them needs and the card lacks, such as RetroArch.
+        for name in u.closure(needs, desc.get("extras", ())):
+            file = u.pack_file(name)
+            if not (held/file).is_file():
+                (folder/file).parent.mkdir(parents=True, exist_ok=True)
+                u.publish(functools.partial(archive.open, "runtime/"+file), folder/file, desc["runtime"][file],
+                          folder/u.SCRATCH)
+    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile) as error:
+        print(f"bird update: parts not kept: {error}", flush=True)
+
+
+def part_source(card, desc, names):
+    """How add_parts opens what these need: the kept file, else one out of an
+    update file of this build. None if a part is in neither."""
+    needs, runtime = desc.get("packs", {}), card.data/"Bird/runtime"/desc["release"]
+    missing = u.closure(needs, names) - u.present_packs(desc, runtime)
+    def whole(file):  # Not only its size: another build's file can have the same.
+        try:
+            return (card.data/KEPT/file).is_file() and u.record(card.data/KEPT/file) == desc["runtime"][file]
+        except (OSError, ValueError):
+            return False
+
+    kept = {u.pack_file(n) for n in missing if whole(u.pack_file(n))}
+    path = None
+    if len(kept) < len(missing) and (path := carrier(card, desc)) is None:
+        return None
+    return lambda file: (card.data/KEPT/file).open("rb") if file in kept else stored(path, desc)(file)
 
 
 def missing_parts(card, desc):
@@ -962,10 +1047,6 @@ def apply(card, path, trust):
         console.tell("THIS UPDATE DOES NOT", "SUPPORT THIS SCREEN")
         return 0
     question = "ADD THE CHOSEN PARTS?" if adding else "FINISH THIS UPDATE?" if more else "INSTALL THIS UPDATE?"
-    if not console.ask(question, *label(desc["release"]), "", "SAVES AND GAMES ARE KEPT", "",
-                                      "A  INSTALL", "B  CANCEL"):
-        return 0
-    u.require(card.charged(), "charge the battery first")
     others = [n for n in u.stored_builds(card.data) if n not in (card.running, desc["release"])]
 
     def need(add=()):  # One copy unpacked and one installed, beside the file itself. No update waits for a look's room.
@@ -975,6 +1056,10 @@ def apply(card, path, trust):
         return shutil.disk_usage(card.data).free >= need(add)
 
     if more:
+        if not console.ask(question, *label(desc["release"]), "", "SAVES AND GAMES ARE KEPT", "",
+                                     "A  INSTALL", "B  CANCEL"):
+            return 0
+        u.require(card.charged(), "charge the battery first")
         console.show("ADDING THE PARTS" if adding else "FINISHING THE UPDATE", "DO NOT TURN OFF")
         if others:  # A version the user went back from.
             card.change(u.accept_build, card.both_keys(others[0]))
@@ -988,7 +1073,10 @@ def apply(card, path, trust):
         u.erase([path])
         console.tell("THE PARTS ARE ADDED" if adding else "THE UPDATE IS FINISHED")
         return 0
-    add = offer_new(card, desc, archive, fits)
+    if (answer := ask_install(card, desc, archive, question, fits)) is None:
+        return 0
+    add, not_asked, new = answer
+    u.require(card.charged(), "charge the battery first")
     console.show("CHECKING THE UPDATE", "DO NOT TURN OFF")
     files = {f"{tree}/{name}": record
              for tree, listed in (("boot", desc["boot"]), ("runtime", to_copy(card, desc, add)))
@@ -1007,7 +1095,15 @@ def apply(card, path, trust):
     console.show("INSTALLING", *label(desc["release"]), "DO NOT TURN OFF")
     theme = themes.chosen(card.flash)
     arm = (lambda: card.word.set(u.TRIAL_ARMED)) if loader in u.FALLBACK_LOADERS else None
+    # The install writes "-name" for all it leaves out. Cut before the answer is
+    # in place, these are still asked about again.
+    note_unasked(card, sorted({*new, *not_asked}))
     done = card.change(lambda *a: u.install_build(*a, loader=loader, add=add, arm=arm), card.incoming, trust)
+    try:
+        note_unasked(card, not_asked)
+    except OSError as error:  # The new build is chosen: the restart has to follow.
+        print(f"bird update: note of parts not written: {error}", flush=True)
+    keep_left_out(card, desc, archive)
     # The loader reads a kernel in one piece fastest.
     print(f"bird update: kernel pieces: {done.get('kernel_pieces')}", flush=True)
     print(f"bird update: SYSTEM pieces: {done.get('system_pieces')}", flush=True)
@@ -1133,13 +1229,13 @@ def part(card, action, name=None):
             print("deleted:", *u.delete_part(card.data, desc, name, card.detached))
             card.save("save-again")
         else:
-            u.require(name not in u.AUTOMATIC, "not a part of this build")
-            u.only_build(card.data, desc)
-            path = carrier(card, desc)
-            if path is None:
+            u.require(name not in u.AUTOMATIC and name in desc.get("packs", {}), "not a part of this build")
+            u.may_add(card.data, desc, [name])
+            source = part_source(card, desc, [name])
+            if source is None:
                 print("no update file with this part")
                 return NO_FILE
-            print("added:", *u.add_parts(card.data, desc, [name], stored(path, desc)))
+            print("added:", *u.add_parts(card.data, desc, [name], source))
             if os.access(SCOPE, os.X_OK):   # The menu offers it from now on.
                 with contextlib.suppress(OSError, subprocess.SubprocessError):
                     subprocess.run([SCOPE, "parts"], stdout=subprocess.DEVNULL, timeout=60)
