@@ -49,4 +49,13 @@ assert all(re.fullmatch(r"0x[23][0-9a-f]{15}", x) for x in lines[3:])
 lines = (SYSTEM / "n64-programs/gln64.keys").read_text().splitlines()
 assert lines[0] == "gliden64-combiner-keys 00000002" and len(set(lines)) == len(lines)
 assert all(re.fullmatch(r"00[0-9a-f]{14} [0-9a-f]", x) for x in lines[1:])
+# One switch: the emulator names the files, its host is kept, and only then image.sh makes them. The names agree.
+cores = (SYSTEM / "cores.sh").read_text()
+assert re.findall(r"^n64_ready=(.*)$", cores, re.M) in (["0"], ["1"]) and cores.count("if (( n64_ready )); then") == 2
+image, console, build = ((SYSTEM / name).read_text() for name in ("image.sh", "console.sh", "build.sh"))
+assert '-o "$work/pack/n64-host"' in cores and "[[ -x /work/cores/core-mupen64plus-next/n64-host ]]" in image
+assert '"$dest/n64-ready"' in image and "usr/lib/n64-ready" in console and "--tmpfs /storage" in build
+patch, maker = (SYSTEM / "parallel-ready.patch").read_text(), (SYSTEM / "n64-ready.sh").read_text()
+for plugin in ("gliden64", "gln64"):
+    assert f'"/usr/lib/n64-ready/{plugin}"' in patch and plugin in maker.partition("for plugin in ")[2].splitlines()[0]
 print("PASS: a program makes only the built-in functions it calls, and only when switched on")

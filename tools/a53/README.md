@@ -378,6 +378,12 @@ in each piece of work and one of them has more than 1,024 indices, for which one
 by one: about 0.7 ms (computed from two samples, no chip has run the repair yet). So count what a real game sends first, the
 sizes of its draws and of its pieces of work, and give the test the same mix. `BIG=3000 vk-draws port 100 14` does.
 
+**Measure the file that ships.** Counts, flags and even the name of the build folder decide what the compiler does with a
+[profile](../../docs/MESA_COUNTED.md#new-counts). A lab build did 16 to 42% less work than today's driver, the real one 11 to 36%, and nothing but
+a count of instructions of the real file showed it. So a gain is only claimed from the build's own file, and every build from
+counts reads its log for functions that got none. `gambatte` and the four other counted cores can't have this fault: they
+are counted and built in the same folder with the same flags.
+
 [test-a53-gpu-reads.py](../../kernel/rocknix/tests/test-a53-gpu-reads.py) checks the counting and the prices.
 
 ## Trying many forms of one function

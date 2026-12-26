@@ -4,7 +4,8 @@
  *   BASICS 1  Bunting: a grid of rounded covers
  *   BASICS 2  Wagtail: one row of large tiles under the day and time
  *   BASICS 3  Sparrow: a wall of small console drawings beside box art
- * Any Home works: games, consoles or the nine roots (docs/MENU.md, Home style).
+ * Home is the games until the person says otherwise; consoles and the nine
+ * roots work too (docs/MENU.md, Home style).
  * The console drawings are our own plain shapes, no maker's mark. */
 #define INK_PAPER 0x11131aU
 #define INK_TEXT 0xf4f5f8U
@@ -17,12 +18,7 @@
 #define LK_OWN_MOVES
 #include "../flock/kit.h"
 
-#define BS_SLOTS 24U
-#define BS_PIX 152
-static struct { u32 item, stamp; u8 there; u32 pixel[BS_PIX * BS_PIX]; } bs_slot[BS_SLOTS];
-static u32 bs_stamp, bs_large[PICTURE_MAX_WIDTH * PICTURE_MAX_HEIGHT];
-/* What the last frame wanted a picture for and did not have. */
-static u32 bs_want = ITEM_NONE;
+#include "../flock/thumbs.h"
 
 static int bs_is_root(u32 item) {
     u32 node = item & ITEM_INDEX;
@@ -47,157 +43,7 @@ static int bs_as_list(void) {
     return 1;
 }
 
-static u32 bs_hue(const char *name) {
-    static const u32 hues[] = {0x3b6fd4U, 0xc0455cU, 0x2f9c74U, 0x8a55c9U,
-                               0xd07a2cU, 0x2a93a8U, 0x5a62b8U, 0xa8506fU};
-    u32 hash = 2166136261U;
-    for (; *name; name++) hash = (hash ^ (u8)*name) * 16777619U;
-    return hues[hash % 8U];
-}
-
-/* ---- our own console drawings, `s` wide, middle at (cx,cy) ---- */
-
-static void bs_box(int cx, int cy, int w, int h, int r, u32 tone) {
-    ink_box(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, r, tone);
-}
-
-static void bs_cross(int x, int y, int a, u32 tone) {
-    ink_fill(x - a, y - a / 3, x + a, y + a / 3 + 1, tone, 256U);
-    ink_fill(x - a / 3, y - a, x + a / 3 + 1, y + a, tone, 256U);
-}
-
-static void bs_dots(int x, int y, int a) {
-    ink_disc((float)(x - a), (float)y, (float)a * .45f, 0xe05a5aU);
-    ink_disc((float)(x + a), (float)y, (float)a * .45f, 0x58b368U);
-    ink_disc((float)x, (float)(y - a), (float)a * .45f, 0x4f8cffU);
-    ink_disc((float)x, (float)(y + a), (float)a * .45f, 0xe5b93cU);
-}
-
-static int bs_named(const char *name, const char *is) {
-    while (*is && *name == *is) name++, is++;
-    return !*is && !*name;
-}
-
-static void bs_console(const char *name, int cx, int cy, int s) {
-    const u32 body = 0xe9eaf0U, dark = 0x343a4cU, glass = 0x86c6b0U;
-    int u = s / 16 ? s / 16 : 1;
-    if (bs_named(name, "GAME BOY") || bs_named(name, "GAME BOY COLOR") ||
-        bs_named(name, "SUPER GAME BOY")) { /* upright handheld */
-        u32 shell = bs_named(name, "GAME BOY COLOR") ? 0x8a55c9U : body;
-        bs_box(cx, cy, 10 * u, 16 * u, 2 * u, shell);
-        bs_box(cx, cy - 4 * u, 8 * u, 6 * u, u, dark);
-        bs_box(cx, cy - 4 * u, 6 * u, 4 * u, 0, glass);
-        bs_cross(cx - 2 * u, cy + 3 * u, 3 * u / 2, dark);
-        ink_disc((float)(cx + 3 * u), (float)(cy + 2 * u), (float)u, 0xc0455cU);
-        ink_disc((float)(cx + u), (float)(cy + 4 * u), (float)u, 0xc0455cU);
-    } else if (bs_named(name, "NINTENDO DS")) { /* two screens */
-        u32 shell = body;
-        bs_box(cx, cy - 4 * u, 14 * u, 7 * u, u, shell);
-        bs_box(cx, cy - 4 * u, 8 * u, 5 * u, 0, dark);
-        bs_box(cx, cy + 4 * u, 14 * u, 7 * u, u, shell);
-        bs_box(cx, cy + 4 * u, 6 * u, 5 * u, 0, dark);
-        bs_cross(cx - 5 * u, cy + 4 * u, u, dark);
-        bs_dots(cx + 5 * u, cy + 4 * u, u);
-    } else if (bs_named(name, "GAME BOY ADVANCE") || bs_named(name, "PSP") ||
-               bs_named(name, "GAME GEAR") || bs_named(name, "ATARI LYNX") ||
-               bs_named(name, "NEO GEO POCKET") || bs_named(name, "WONDERSWAN")) {
-        u32 shell = bs_named(name, "GAME BOY ADVANCE") ? 0x6a5acdU : dark; /* wide handheld */
-        bs_box(cx, cy, 16 * u, 9 * u, 3 * u, shell);
-        bs_box(cx, cy, 8 * u, 7 * u, u, 0x171a22U);
-        bs_box(cx, cy, 6 * u, 5 * u, 0, glass);
-        bs_cross(cx - 6 * u, cy, 3 * u / 2, body);
-        bs_dots(cx + 6 * u, cy, u);
-    } else if (bs_named(name, "PLAYSTATION")) { /* pad with grips */
-        bs_box(cx - 5 * u, cy + 2 * u, 5 * u, 10 * u, 5 * u / 2, 0xb9bcc6U);
-        bs_box(cx + 5 * u, cy + 2 * u, 5 * u, 10 * u, 5 * u / 2, 0xb9bcc6U);
-        bs_box(cx, cy - u, 14 * u, 7 * u, 3 * u, 0xb9bcc6U);
-        bs_cross(cx - 4 * u, cy - u, 3 * u / 2, dark);
-        bs_dots(cx + 4 * u, cy - u, u);
-    } else if (bs_named(name, "DREAMCAST")) {
-        bs_box(cx, cy, 14 * u, 13 * u, 6 * u, body);
-        bs_box(cx, cy - 2 * u, 6 * u, 5 * u, u, dark);
-        bs_box(cx, cy - 2 * u, 4 * u, 3 * u, 0, glass);
-        bs_cross(cx - 4 * u, cy + 3 * u, u, dark);
-        bs_dots(cx + 4 * u, cy + 3 * u, u);
-    } else if (bs_named(name, "NINTENDO 64")) {
-        bs_box(cx - 5 * u, cy + 2 * u, 4 * u, 9 * u, 2 * u, 0x8d91a0U);
-        bs_box(cx, cy + 3 * u, 4 * u, 11 * u, 2 * u, 0x8d91a0U);
-        bs_box(cx + 5 * u, cy + 2 * u, 4 * u, 9 * u, 2 * u, 0x8d91a0U);
-        bs_box(cx, cy - u, 15 * u, 6 * u, 3 * u, 0x8d91a0U);
-        bs_cross(cx - 5 * u, cy - u, u, dark);
-        ink_disc((float)cx, (float)(cy + u), (float)u, dark);
-        bs_dots(cx + 5 * u, cy - u, u);
-    } else if (bs_named(name, "MEGA DRIVE") || bs_named(name, "MASTER SYSTEM") ||
-               bs_named(name, "SEGA CD") || bs_named(name, "SEGA 32X")) {
-        bs_box(cx, cy, 16 * u, 9 * u, 4 * u, 0x262a36U);
-        bs_cross(cx - 4 * u, cy, 2 * u, body);
-        for (int i = 0; i < 3; i++)
-            ink_disc((float)(cx + (2 + 2 * i) * u), (float)(cy + (1 - i) * u), (float)u, 0xc0455cU);
-    } else if (bs_named(name, "SNES")) {
-        bs_box(cx, cy, 16 * u, 8 * u, 4 * u, body);
-        bs_cross(cx - 4 * u, cy, 2 * u, dark);
-        bs_dots(cx + 4 * u, cy, 3 * u / 2);
-    } else { /* a plain square pad: the older boxes */
-        bs_box(cx, cy, 16 * u, 8 * u, u, 0xc9c4b8U);
-        bs_box(cx, cy, 14 * u, 6 * u, 0, dark);
-        bs_cross(cx - 4 * u, cy, 2 * u, body);
-        ink_disc((float)(cx + 2 * u), (float)(cy + u), (float)u, 0xc0455cU);
-        ink_disc((float)(cx + 5 * u), (float)(cy + u), (float)u, 0xc0455cU);
-    }
-}
-
-/* ---- pictures, read when no press waits ---- */
-
-static int bs_find(u32 item) {
-    for (u32 i = 0U; i < BS_SLOTS; i++)
-        if (bs_slot[i].item == item + 1U) return (int)i;
-    return -1;
-}
-
-static int lk_idle_wanted(void) {
-    return bs_want != ITEM_NONE && pictures_installed && !saver && !menu_dim_level;
-}
-
-static void lk_idle(void) {
-    u32 item = bs_want, old = 0U, w = 0U, h = 0U;
-    bs_want = ITEM_NONE;
-    for (u32 i = 1U; i < BS_SLOTS; i++)
-        if (bs_slot[i].stamp < bs_slot[old].stamp) old = i;
-    bs_slot[old].item = item + 1U;
-    bs_slot[old].stamp = ++bs_stamp;
-    bs_slot[old].there = 0U;
-    if (!look_read_picture(item, 0, picture_blocks, &w, &h) || w < 4U || h < 4U) return;
-    art_draw(bs_large, w, picture_blocks, w, h);
-    u32 side = w < h ? w : h;
-    for (u32 y = 0U; y < BS_PIX; y++)
-        for (u32 x = 0U; x < BS_PIX; x++)
-            bs_slot[old].pixel[y * BS_PIX + x] =
-                bs_large[((h - side) / 2U + y * side / BS_PIX) * w + (w - side) / 2U +
-                         x * side / BS_PIX];
-    bs_slot[old].there = 1U;
-}
-
-/* A square picture with round corners. 0: none yet, or none at all. */
-static int bs_art(u32 item, int x0, int y0, int size, int r) {
-    if (item >= ITEM_MEDIA) return 0;
-    int at = bs_find(item);
-    if (at < 0) {
-        if (bs_want == ITEM_NONE) bs_want = item;
-        return 0;
-    }
-    bs_slot[at].stamp = ++bs_stamp;
-    if (!bs_slot[at].there) return 0;
-    for (int y = 0; y < size; y++) {
-        int d = y < r ? r - y : size - 1 - y < r ? y - (size - 1 - r) : 0, in = 0;
-        while (d && (r - in) * (r - in) + d * d > r * r + r) in++;
-        if (y0 + y < ink_top || y0 + y >= ink_end) continue;
-        const u32 *from = bs_slot[at].pixel + y * BS_PIX / size * BS_PIX;
-        for (int x = in; x < size - in; x++)
-            if (x0 + x >= 0 && x0 + x < ink_w)
-                ink_to[(y0 + y) * ink_w + x0 + x] = from[x * BS_PIX / size];
-    }
-    return 1;
-}
+#include "../flock/consoles.h"
 
 /* One row of the menu as a square: its picture, its console or its sign.
  * bare: no box behind a console (the wall). */
