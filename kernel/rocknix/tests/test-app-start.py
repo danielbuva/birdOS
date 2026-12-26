@@ -336,7 +336,7 @@ class Start(unittest.TestCase):
     def test_cannot_start(self):
         self.run_app("clock/other", 1, "CLOCK IS NOT ON THIS CARD")
         self.run_app("radio", 1, "RADIO IS NOT ON THIS CARD")
-        self.run_app("part", 1, "PART NEEDS A PART")
+        self.run_app("part", 1, "PART NEEDS AN EXTRA PART")
         self.run_app("model", 1, "MODEL IS NOT COMPLETE")
         files = Path("/storage/bird-data/Bird/app-files/model")
         files.mkdir(parents=True)
