@@ -3,6 +3,7 @@
  * inside a root it keeps the menu's own meaning. */
 #define LOOK_NAME "tumbler"
 #define LOOK_CODE "tumbler/tumbler.h"
+#define LOOK_HOME_CAP 10U /* more are a page on */
 #define LOOK_OWNS_LEFT_RIGHT (view == VIEW_MENU && !menu_page)
 #define LOOK_OWNS_UP_DOWN (view == VIEW_MENU && !menu_page)
 #define LOOK_PICTURES 1

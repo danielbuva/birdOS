@@ -4,6 +4,7 @@
  * all looks. Inside a root it is the menu's own. */
 #define LOOK_NAME "lyrebird"
 #define LOOK_CODE "lyrebird/lyrebird.h"
+#define LOOK_HOME_CAP 12U /* more are a page on */
 #define LOOK_OWNS_LEFT_RIGHT (view == VIEW_MENU && !menu_page)
 #define LOOK_OWNS_UP_DOWN (view == VIEW_MENU && !menu_page)
 #define LOOK_PICTURES 2

@@ -210,7 +210,7 @@ func (o *Offer) read(text string) (*Build, error) {
 	}
 
 	if tiles := list("tiles"); len(tiles) > 0 {
-		if len(tiles) != len(o.menu.Tiles) || slices.ContainsFunc(o.menu.Fixed, func(t string) bool { return !slices.Contains(tiles, t) }) {
+		if len(tiles) < 2 || len(tiles) > 18 || slices.ContainsFunc(o.menu.Fixed, func(t string) bool { return !slices.Contains(tiles, t) }) {
 			return nil, errors.New("this link has a Home that can't be read. Copy it again")
 		}
 		for i, t := range tiles {

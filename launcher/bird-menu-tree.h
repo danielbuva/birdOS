@@ -18,6 +18,12 @@ static long read_small_file(const char *path, char *text, u64 size);
 static u32 list_count(u32 list);
 static int list_known(u32 list);
 
+/* Home holds 2 to HOME_MAX tiles: roots, and anything Favorites could hold (a
+ * system, a game, an album, an app). A tile that is not a root is a node of its
+ * own after the apps, with the address and the name the card's list gave it, so
+ * Home can be drawn before the catalogue is read. */
+#define HOME_TILE_FIRST (MENU_NODE_COUNT + MENU_APPS)
+
 /* The most rows a page can have: fixed ones, every app and the roots without a tile. */
 #define MENU_ROWS_MAX (MENU_PAGE_MAX + MENU_APPS + MENU_ROOTS - MENU_TILES)
 
@@ -42,8 +48,9 @@ static u32 menu_node_count = MENU_NODE_COUNT;
 static char app_rows_text[8193];
 static u32 app_rows_tag; /* 0: none */
 static int app_rows_read;
-/* The root on each home tile, in reading order. */
-static u8 home_tile[MENU_TILES] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+/* The node on each home tile, in reading order. */
+static u8 home_tile[HOME_MAX] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+static u32 home_count = MENU_TILES;
 
 static __attribute__((noinline, minsize)) int line_starts(const char *line, u32 length, const char *prefix) {
     while (*prefix) {
@@ -115,8 +122,8 @@ static __attribute__((noinline, minsize)) u32 next_app(u32 page, u32 node) {
 static __attribute__((noinline, minsize)) int root_has_no_tile(u32 node) {
     u32 tile = 0U;
     if (!node || node > MENU_ROOTS) return 0;
-    while (tile < MENU_TILES && home_tile[tile] != node) tile++;
-    return tile == MENU_TILES;
+    while (tile < home_count && home_tile[tile] != node) tile++;
+    return tile == home_count;
 }
 
 /* Every root stays in reach: one without a tile is the last row of a page. */
@@ -128,13 +135,17 @@ static __attribute__((noinline, minsize)) u32 menu_parent(u32 node) {
                ? MENU_NODE_PLAY : MENU_NODE_MANAGE;
 }
 
-/* Nine different roots, Manage and Quit among them: without those nobody could
+/* Different tiles, Manage and Quit among them: without those nobody could
  * change the tiles back or switch the handheld off. */
-static __attribute__((noinline, minsize)) int tiles_are_valid(const u8 *tile) {
+static __attribute__((noinline, minsize)) int tiles_are_valid(const u8 *tile, u32 count) {
     u32 seen = 0U;
-    for (u32 i = 0U; i < MENU_TILES; i++) {
-        if (!tile[i] || tile[i] > MENU_ROOTS || (seen >> tile[i] & 1U)) return 0;
-        seen |= 1U << tile[i];
+    if (count < 2U || count > HOME_MAX) return 0;
+    for (u32 i = 0U; i < count; i++) {
+        if (!tile[i] || (tile[i] > MENU_ROOTS && tile[i] < HOME_TILE_FIRST) ||
+            tile[i] >= HOME_TILE_FIRST + HOME_MAX) return 0;
+        for (u32 j = 0U; j < i; j++)
+            if (tile[j] == tile[i]) return 0;
+        if (tile[i] <= MENU_ROOTS) seen |= 1U << tile[i];
     }
     return (seen >> MENU_NODE_MANAGE & 1U) && (seen >> MENU_NODE_QUIT & 1U);
 }
@@ -148,10 +159,12 @@ static __attribute__((noinline, minsize)) int menu_node_leads_somewhere(u32 inde
     for (u32 child = node->first; child < node->first + node->count; child++)
         if (menu_node_leads_somewhere(child)) return 1;
     if (next_app(index, 0U)) return 1;
-    for (u32 root = 1U; root <= MENU_ROOTS; root++)
-        if (root_has_no_tile(root) && menu_parent(root) == index &&
-            menu_node_leads_somewhere(root))
-            return 1;
+    /* Only these can hold a root that has no tile. */
+    if (!index || index == MENU_NODE_PLAY || index == MENU_NODE_MANAGE)
+        for (u32 root = 1U; root <= MENU_ROOTS; root++)
+            if (root_has_no_tile(root) && menu_parent(root) == index &&
+                menu_node_leads_somewhere(root))
+                return 1;
     return 0;
 }
 
@@ -168,7 +181,7 @@ static __attribute__((noinline, minsize)) u32 menu_page_rows(u32 page, u8 *row, 
         return 2U;
     }
     if (!page) {
-        for (u32 tile = 0U; tile < MENU_TILES; tile++) {
+        for (u32 tile = 0U; tile < home_count; tile++) {
             u32 root = home_tile[tile];
             if (node_is_locked(root)) continue;
             if (!menu_node_leads_somewhere(root)) {
@@ -189,10 +202,11 @@ static __attribute__((noinline, minsize)) u32 menu_page_rows(u32 page, u8 *row, 
             row[count++] = (u8)child;
     for (u32 app = 0U; (app = next_app(page, app));)
         if (menu_node_leads_somewhere(app)) row[count++] = (u8)app;
-    for (u32 root = 1U; root <= MENU_ROOTS; root++)
-        if (root_has_no_tile(root) && menu_parent(root) == page &&
-            menu_node_leads_somewhere(root))
-            row[count++] = (u8)root;
+    if (page == MENU_NODE_PLAY || page == MENU_NODE_MANAGE)
+        for (u32 root = 1U; root <= MENU_ROOTS; root++)
+            if (root_has_no_tile(root) && menu_parent(root) == page &&
+                menu_node_leads_somewhere(root))
+                row[count++] = (u8)root;
     return count;
 }
 
@@ -223,26 +237,67 @@ static __attribute__((noinline, minsize)) int choices_leave_out(const char *text
 #ifdef BIRD_TILE_WORD
 static void remember_home_tiles(void);
 #endif
+/* One entry a line: an address, a tab and a name, or root names, which may
+ * share a line with spaces between (the only form before 2026-12-26). The file
+ * is read whole into a buffer the item tiles' names point into. Anything wrong
+ * in it gives the usual nine. */
+#define HOME_TEXT_MAX 4096U
 static __attribute__((noinline, minsize)) void read_home_tiles(void) {
-    char text[16U * MENU_TILES];
-    u8 tile[MENU_TILES];
-    const char *at = text;
-    /* No list, or a damaged one, is the usual order, whatever was recalled. */
-    if (read_small_file(menu_setting[SETTING_TILE_1].path, text,
-                        sizeof(text)) <= 0)
-        text[0] = 0;
-    for (u32 i = 0U; i < MENU_TILES; i++) {
-        u32 length = 0U;
-        while (*at == ' ') at++;
-        while ((u8)at[length] > ' ') length++;
-        tile[i] = 0U;
-        for (u32 root = 1U; root <= MENU_ROOTS; root++)
-            if (line_is(at, length, menu_node[root].key + 5)) tile[i] = (u8)root;
-        at += length;
+    static char text[HOME_TEXT_MAX];
+    static char name[HOME_MAX][MENU_TEXT_MAX + 1U];
+    u8 tile[HOME_MAX];
+    u32 count = 0U, bad = 0U;
+    char *at = text;
+    long size = read_small_file(menu_setting[SETTING_TILE_1].path, text, sizeof(text));
+    /* A list that fills the buffer is cut off: not used. */
+    if (size <= 0 || size >= (long)sizeof(text) - 1) text[0] = 0;
+    while (*at && !bad) {
+        char *end = at, *tab = 0;
+        while (*end && *end != '\n') {
+            if (*end == '\t' && !tab) tab = end;
+            end++;
+        }
+        char *next = *end ? end + 1 : end;
+        if (tab) {
+            u32 n = 0U, node = HOME_TILE_FIRST + count;
+            if (count == HOME_MAX) {
+                bad = 1U;
+                break;
+            }
+            *tab = 0;
+            *end = 0;
+            for (const char *from = tab + 1; *from && n < MENU_TEXT_MAX; from++)
+                /* The font's small letters are the letters with marks. */
+                name[count][n++] = (u8)*from < ' ' ? ' '
+                    : *from >= 'a' && *from <= 'z' ? (char)(*from - 32) : *from;
+            name[count][n] = 0;
+            if (!n || tab == at) bad = 1U;
+            for (u32 i = 0U; i < count; i++)
+                if (tile[i] >= HOME_TILE_FIRST &&
+                    line_is(at, (u32)(tab - at), menu_node[tile[i]].app)) bad = 1U;
+            menu_node[node].label = name[count];
+            menu_node[node].key = menu_node[node].app = at;
+            menu_node[node].kind = MENU_KIND_OPEN;
+            menu_node[node].recent = 0U;
+            tile[count++] = (u8)node;
+        } else {
+            while (at < end && !bad) {
+                u32 length = 0U, root = 1U;
+                while (at < end && *at == ' ') at++;
+                while (at + length < end && (u8)at[length] > ' ') length++;
+                if (!length) break;
+                while (root <= MENU_ROOTS && !line_is(at, length, menu_node[root].key + 5)) root++;
+                if (root > MENU_ROOTS || count == HOME_MAX) bad = 1U;
+                else tile[count++] = (u8)root;
+                at += length;
+            }
+        }
+        at = next;
     }
-    if (!tiles_are_valid(tile))
-        for (u32 i = 0U; i < MENU_TILES; i++) tile[i] = (u8)(i + 1U);
-    for (u32 i = 0U; i < MENU_TILES; i++) home_tile[i] = tile[i];
+    if (bad || !tiles_are_valid(tile, count))
+        for (count = 0U; count < MENU_TILES; count++) tile[count] = (u8)(count + 1U);
+    for (u32 i = 0U; i < count; i++) home_tile[i] = tile[i];
+    home_count = count;
 #ifdef BIRD_TILE_WORD
     remember_home_tiles();
 #endif

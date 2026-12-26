@@ -163,6 +163,10 @@ static bool listen_to_host(void)
             snprintf(game, sizeof(game), "%s", text + 5);
             continue;
         }
+        if (!strncmp(text, "at\t", 3)) {        /* the row to open on */
+            snprintf(old, sizeof(old), "%s", text + 3);
+            continue;
+        }
         char *rest = text, *field[6];
         for (int i = 0; i < 6; i++)
             field[i] = rest ? strsep(&rest, "\t") : "";
@@ -257,11 +261,49 @@ static void draw_row(int i)
                  text, ask ? "A AGAIN TO DO IT" : r->label);
 }
 
+/* The D-pad, small: a cross, with the middle marked. */
+static void draw_pad(int x, int y)
+{
+    kit_fill(x + 7, y - 4, 8, 22, KIT_QUIET);
+    kit_fill(x, y + 3, 22, 8, KIT_QUIET);
+    kit_fill(x + 9, y + 5, 4, 4, KIT_BACK);
+}
+
+/* "ZOOM M + R3 IN" with the buttons as they look (MENU_KEYS_NOTE). */
+static void draw_keys(const char *text)
+{
+    int x = left + 12, y = note_y + 2;
+    while (*text) {
+        char word[12];
+        size_t n = strcspn(text, " |");
+        snprintf(word, sizeof(word), "%.*s", (int)n, text);
+        if (!strcmp(word, "M") || !strcmp(word, "R3") || !strcmp(word, "L3"))
+            x = kit_button(x, y, KIT_QUIET, KIT_BACK, word) + 6;
+        else if (!strcmp(word, "dpad")) {
+            draw_pad(x, y);
+            x += 28;
+        } else if (n) {
+            kit_text(x, y, 2, KIT_QUIET, word);
+            x += kit_text_width(word, 2) + 8;
+        }
+        text += n;
+        if (*text == '|') {
+            x = left + 12;
+            y += 24;
+        }
+        if (*text)
+            text++;
+    }
+}
+
 static void draw_note(void)
 {
     const struct row *r = rows + selected;
     kit_fill(left, note_y, right - left, NOTE, KIT_BACK);
-    kit_text_wrap(left + 12, note_y, right - left - 24, 2, KIT_QUIET, r->note);
+    if (*r->note == MENU_KEYS_NOTE)
+        draw_keys(r->note + 1);
+    else
+        kit_text_wrap(left + 12, note_y, right - left - 24, 2, KIT_QUIET, r->note);
 }
 
 static void draw(void)
@@ -356,15 +398,20 @@ static void quit_game(void)
 }
 
 /* What was pressed while this was on its way out belongs to the game. */
-static void give_back(void)
+static void press_again(const int *codes, int count)
 {
-    int codes[KIT_BUTTONS], count = kit_ungrab(codes, KIT_BUTTONS);
     struct key keys[2 * KIT_BUTTONS];
     for (int i = 0; i < count; i++) {
         keys[i] = (struct key){ codes[i], 0 };
         keys[count + i] = (struct key){ codes[i], 1 };
     }
     say_keys(keys, 2 * (size_t)count);
+}
+
+static void give_back(void)
+{
+    int codes[KIT_BUTTONS], count = kit_ungrab(codes, KIT_BUTTONS);
+    press_again(codes, count);
 }
 
 static bool save_clip(void)
@@ -396,9 +443,12 @@ static int guide(const char *path)
 }
 #endif
 
+#include "switcher.h"
+
 int main(void)
 {
-    bool quit = false;
+    bool quit = false, twice;
+    const char *to = NULL;
     /* A menu that hangs would keep the buttons. The kernel gives them back when it dies. */
     signal(SIGALRM, SIG_DFL);
     alarm(10);
@@ -406,15 +456,21 @@ int main(void)
     if (!listen_to_host() || !kit_open_on(MENU_PANEL_FD, 0))
         return 1;
     close(MENU_PANEL_FD);
+    /* Only now: a tap from here on waits in the pad's queue for this program. */
+    twice = told_twice();
+    int64_t opened = kit_now();
     name_game();
     kit_grab();
     kit_on_show(shown);
     kit_watch(&host, 1, host_ready, NULL);
-    selected = 0;
 #if HAS_GUIDE
     if (straight && *game && visit(guide))
         goto out;
 #endif
+    if (twice && !straight && read_others()) {
+        to = switcher(&quit);
+        goto out;
+    }
     draw();
     while (!gone) {
         const struct row *r = rows + selected;
@@ -440,6 +496,9 @@ int main(void)
                 draw();
             else
                 break;
+        } else if (first && e.code == KIT_MENU && kit_now() - opened < TWICE_MS && read_others()) {
+            to = switcher(&quit);
+            break;
         } else if (first && (e.code == KIT_B || e.code == KIT_MENU))
             break;
         else if (first && e.code == KIT_A && !has(r, MENU_NOTHING)) {
@@ -485,10 +544,12 @@ int main(void)
             break;
         }
     }
-#if HAS_GUIDE
 out:
-#endif
-    if (quit)
+    told_twice(); /* a word for this menu is not for the next one */
+    int codes[KIT_BUTTONS], held_down = 0;
+    if (to)
+        held_down = kit_ungrab(codes, KIT_BUTTONS);
+    else if (quit)
         say("quit", "");        /* so that no sound and no picture of the game comes back for a moment */
     else
         give_back();
@@ -496,5 +557,7 @@ out:
     kit_close();
     if (quit)
         quit_game();
+    else if (to && !switch_to(to))
+        press_again(codes, held_down); /* the game goes on: what is held is its own */
     return 0;
 }

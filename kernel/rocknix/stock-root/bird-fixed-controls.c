@@ -37,6 +37,7 @@ typedef signed long s64;
 #define O_RDONLY 0
 #define O_WRONLY 1
 #define O_CREAT 0100
+#define O_TRUNC 01000
 #define O_APPEND 02000
 #define O_NONBLOCK 04000
 #define O_DSYNC 010000
@@ -80,6 +81,7 @@ typedef signed long s64;
 #define KEY_POWER 116
 #define BTN_B 304
 #define BTN_Y 307
+#define BTN_THUMBL 317
 #define BTN_THUMBR 318
 #define BTN_DPAD_UP 544
 #define BTN_DPAD_DOWN 545
@@ -119,6 +121,11 @@ typedef signed long s64;
 #endif
 #define SWITCH_ENABLED "/run/bird/game-switch"
 #define MENU_TAP_US 500000 /* held longer it was meant as something else */
+/* A second tap this soon after the first asks for the switcher (docs/GAME_SWITCH.md).
+ * The in-game menu keeps the buttons once it is up and sees that tap itself. This
+ * process hears it only before that, and leaves the menu a word. */
+#define MENU_TWICE_US 350000
+#define MENU_TWICE "/run/bird/menu-twice"
 #define CLIP_ENABLED "/run/bird/clip/ring"
 #ifndef CLIP_PROGRAM
 #define CLIP_PROGRAM "/usr/bin/bird-clip-save"
@@ -182,6 +189,7 @@ struct control_state {
     int switch_latched; /* one switch for each hold of Menu */
     int menu_alone;     /* nothing else was pressed since Menu went down */
     s64 menu_at_us;     /* when that was */
+    s64 twice_until_us; /* a press before this is a second tap */
     int clip_wanted;    /* the last seconds are there to be kept */
     int all_buttons;    /* the pad should report every button */
     int all_reported;   /* it does */
@@ -727,17 +735,36 @@ static int show_level(const char *label, u64 level) {
 }
 
 /* The program that shows the game pauses it and starts the menu. */
-static void open_menu(int guide) {
+static int open_menu(int guide) {
     struct player player;
     char text[24];
     char *end = text;
 
-    if (!find_player(&player)) return;
+    if (!find_player(&player)) return 0;
     if (player.family == AF_INET)
         end = append(end, guide ? "BIRD_MENU guide" : "BIRD_MENU game");
     else
         end = append(end, guide ? "GUIDE\n" : "MENU\n");
     tell_player(&player, text, end);
+    return 1;
+}
+
+/* The menu that the first tap asked for becomes the switcher. When it was
+ * said, in milliseconds of the clock that can't be set: an old word means nothing. */
+static void say_twice(void) {
+    char text[24];
+    u64 at = now_ns() / 1000000U;
+    int first = (int)sizeof(text) - 1;
+    long fd = sys_open_mode(MENU_TWICE, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+
+    if (fd < 0) return;
+    text[first] = '\n';
+    do {
+        text[--first] = (char)('0' + at % 10U);
+        at /= 10U;
+    } while (at);
+    (void)sys_write((int)fd, text + first, sizeof(text) - (u64)first);
+    sys_close((int)fd);
 }
 
 /* The menu shows its own levels. Only a Sway session needs the helper. */
@@ -1052,6 +1079,7 @@ static void clear_gamepad_state(struct control_state *state) {
     state->emergency_latched = 0;
     state->switch_latched = 0;
     state->menu_alone = 0;
+    state->twice_until_us = 0;
     state->all_buttons = 0;
 }
 
@@ -1132,22 +1160,30 @@ static void handle_menu(const struct input_event *event,
         state->menu_alone = !state->select_held && !state->start_held;
         state->menu_at_us = at;
         state->all_buttons = 1;
+        /* Not a second menu then: its release opens nothing. */
+        if (state->menu_alone && at < state->twice_until_us &&
+            sys_faccessat(SWITCH_ENABLED) == 0) {
+            say_twice();
+            state->menu_alone = 0;
+        }
+        state->twice_until_us = 0;
     } else if (event->value == 0) {
         if (state->menu_alone &&
-            at - state->menu_at_us <= MENU_TAP_US)
-            open_menu(0);
+            at - state->menu_at_us <= MENU_TAP_US && open_menu(0))
+            state->twice_until_us = at + MENU_TWICE_US;
         state->menu_alone = 0;
         state->all_buttons = 0;
     }
 }
 
 /* Any other button. They only arrive while Menu is held. */
-/* Zoom in a game (docs/ZOOM.md): R3 changes it, the D-pad moves the picture.
+/* Zoom in a game (docs/ZOOM.md): R3 zooms in, L3 out, the D-pad moves the picture.
  * Only RetroArch knows the words; the other players' menus have no zoom. */
 static void send_zoom(u16 code) {
     struct player player;
     char text[24];
-    const char *word = code == BTN_THUMBR ? "next" :
+    const char *word = code == BTN_THUMBR ? "in" :
+                       code == BTN_THUMBL ? "out" :
                        code == BTN_DPAD_UP ? "up" :
                        code == BTN_DPAD_DOWN ? "down" :
                        code == BTN_DPAD_LEFT ? "left" :

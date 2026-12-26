@@ -308,7 +308,7 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
                  "bird-choices.h", "emulators.generated.h",
                  "bird-person.h", "bird-menu-extras.h", "bird-ahead.h",
                  "bird-straight.h", "bird-straight-word.h",
-                 "bird-collections.h", "bird-look.h", "bird-quick.h", "bird-quick-style.h", "bird-details.h", "bird-played.h",
+                 "bird-collections.h", "bird-home.h", "bird-look.h", "bird-quick.h", "bird-quick-style.h", "bird-details.h", "bird-played.h",
                  "bird-goodbye.h", "goodbye-quail.generated.h",
                  "bird-label.h", "bird-words.h", "bird-level.h", "bird-level-draw.h"):
         shutil.copyfile(ROOT/"launcher"/name, private/name)

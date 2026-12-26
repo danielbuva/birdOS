@@ -380,7 +380,9 @@ between picture on and backlight.
   back into the mode switch, so one kernel measures both.
 - **Settable waits, for trials.** `panel_mipi.wake_ms=` and
   `panel_mipi.light_ms=` replace the two waits. Without them the first is 120 ms and
-  the second 20 (original panel) or 120 (revised). `wake_ms=5` is what `panel_light=1` and its older patch
+  the second 20 (original panel) or 120 (revised). `reset_ms` and `init_ms` do the same for the reset and the wait after
+  it, 1 and 10 ms (original) or 10 and 50 (revised). Root can also set all four in `/sys/module/panel_mipi/parameters`.
+  They count from the next time the screen comes on, and -1 or a restart brings the panel file's waits back. `wake_ms=5` is what `panel_light=1` and its older patch
   did, so the two switches exclude each other.
 - **What the panel says.** Half a second after the first picture the driver
   reads the panel's power mode (0x10 awake, 0x04 picture on) and its self-test

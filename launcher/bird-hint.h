@@ -2,6 +2,9 @@
  * on a round button. For the app kit, the Wi-Fi and the Bluetooth screen. The
  * letters are twice the face's size, 12 pixels a letter and 14 high.
  *
+ * M is the Menu button. DPAD is drawn as a small cross, not written. A plus between
+ * spaces joins buttons pressed together: "M + DPAD PAN".
+ *
  * Freestanding C. The includer defines
  *   HINT_PIXEL(x, y, color)
  *   HINT_LETTERS(x, y, color, text, bytes)   the x after them */
@@ -34,7 +37,7 @@ static void hint_button(int x, int y, int w, unsigned color, unsigned behind) {
 
 /* The length of the button's name that text starts with, or 0. */
 static int hint_name(const char *text) {
-    static const char names[] = "A B X Y L1 R1 L2 R2 L3 R3 START SELECT MENU ";
+    static const char names[] = "A B X Y L1 R1 L2 R2 L3 R3 START SELECT MENU M DPAD ";
     for (const char *at = names; *at;) {
         int n = 0;
         while (at[n] != ' ' && text[n] == at[n]) n++;
@@ -42,6 +45,15 @@ static int hint_name(const char *text) {
         while (*at++ != ' ') {}
     }
     return 0;
+}
+
+/* The D-pad mark: a cross on a round button that starts at x. */
+static void hint_dpad(int x, int y, unsigned button, unsigned behind, unsigned ink) {
+    hint_button(x, y - 5, HINT_BUTTON, button, behind);
+    for (int row = 0; row < 16; row++)
+        for (int column = 0; column < 16; column++)
+            if ((row >= 5 && row < 11) || (column >= 5 && column < 11))
+                HINT_PIXEL(x + 4 + column, y - 1 + row, ink);
 }
 
 /* Two spaces end a part. "A OPEN" or "L1 R1 NEXT": what comes first in it are
@@ -53,12 +65,24 @@ static void hint_draw(int x, int y, unsigned color, unsigned behind, unsigned bu
         int more = n > 1 && (*text == 'L' || *text == 'R');
         while (text[end] && !(text[end] == ' ' && text[end + 1] == ' ')) end++;
         while (n && n < end) {
-            int w = n * 12 - 2 + (n == 1 ? 14 : 10);
-            hint_button(x + (n * 12 - 2 - w) / 2, y - 5, w, button, behind);
-            x = HINT_LETTERS(x, y, ink, text, n) + 12;
+            if (*text == 'D') {
+                hint_dpad(x - 7, y, button, behind, ink);
+                x += 24;
+            } else {
+                int w = n * 12 - 2 + (n == 1 ? 14 : 10);
+                hint_button(x + (n * 12 - 2 - w) / 2, y - 5, w, button, behind);
+                x = HINT_LETTERS(x, y, ink, text, n) + 12;
+            }
             text += n + 1;
             end -= n + 1;
-            n = more ? hint_name(text) : 0;
+            if (end > 2 && text[0] == '+' && text[1] == ' ' && hint_name(text + 2)) {
+                x = HINT_LETTERS(x, y, color, text, 1) + 12;
+                text += 2;
+                end -= 2;
+                n = hint_name(text);
+            } else {
+                n = more ? hint_name(text) : 0;
+            }
         }
         while (text[end] == ' ') end++;
         x = HINT_LETTERS(x, y, color, text, end);
