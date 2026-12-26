@@ -308,7 +308,7 @@ A `.birdapp` is a squashfs image with four things behind it, so it mounts as it 
 | `birdapp1`, then little-endian: text length (4), signature length (4), squashfs size (8), zeros (8) | 32 |
 
 The signature is checked when the app is added, never at start. A start checks the size and the
-id, like [SYSTEM and the parts](CHOICES.md#the-launch-path-task-44-built-on-no-unit).
+id, like [SYSTEM and the parts](CHOICES.md#the-launch-path).
 
 ## Who may sign
 
