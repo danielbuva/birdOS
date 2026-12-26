@@ -10,11 +10,29 @@
  * Select changes between the layout's own view and a list, on every page that
  * has the tiles. The console drawings are our own (kit/sprites.h), no maker's
  * mark. */
-#define INK_PAPER 0x11131aU
-#define INK_TEXT 0xf4f5f8U
-#define INK_SOFT 0x9aa1b2U
-#define INK_BACK 0x1d2130U
-#define INK_HUE 0x4f8cffU
+/* The three layouts' colour themes. Every colour of our own goes through BT,
+ * which trades its channels when the program is built, so a theme costs nothing
+ * while the menu runs: -DBS_THEME=1 as drawn (the one built unless another is
+ * named), 2 rose (red takes blue's place), 3 green (green takes it). Greys stay
+ * grey; covers and console art keep their own colours. */
+#ifndef BS_THEME
+#define BS_THEME 1
+#endif
+#define BT_R(c) ((c) >> 16 & 255U)
+#define BT_G(c) ((c) >> 8 & 255U)
+#define BT_B(c) ((c) & 255U)
+#if BS_THEME == 2
+#define BT(c) (BT_B(c) << 16 | BT_R(c) << 8 | BT_G(c))
+#elif BS_THEME == 3
+#define BT(c) (BT_G(c) << 16 | BT_B(c) << 8 | BT_R(c))
+#else
+#define BT(c) (c)
+#endif
+#define INK_PAPER BT(0x11131aU)
+#define INK_TEXT BT(0xf4f5f8U)
+#define INK_SOFT BT(0x9aa1b2U)
+#define INK_BACK BT(0x1d2130U)
+#define INK_HUE BT(0x4f8cffU)
 #define LK_MS 110U
 #define LK_RADIUS 12
 #define LK_IDLE
@@ -81,8 +99,8 @@ static void bs_large_text(int cx, int cy, const char *text, u32 tone) {
     u32 *to = ink_to;
     int w = ink_w, h = ink_h, top = ink_top, end = ink_end;
     ink_to = aside, ink_w = 96, ink_h = 36, ink_top = 0, ink_end = 36;
-    ink_fill(0, 0, 96, 36, 0x000000U, 256U);
-    (void)fk_text_c(&ink_big, 48, 18, text, 0xffffffU, 94);
+    ink_fill(0, 0, 96, 36, BT(0x000000U), 256U);
+    (void)fk_text_c(&ink_big, 48, 18, text, BT(0xffffffU), 94);
     ink_to = to, ink_w = w, ink_h = h, ink_top = top, ink_end = end;
     for (int i = 0; i < 96 * 36; i++) mask[i] = (u8)(aside[i] & 255U);
     ink_mask(cx - 96, cy - 36, mask, 96, 36, 192, 72, tone, 256U);
@@ -92,22 +110,22 @@ static void bs_system_tile(u32 system, int x, int y, int size, int r) {
     const char *name = catalog_system_name(system);
     u32 hue = bs_hue(name);
     char code[8];
-    bs_tint = ink_mix(hue, 0x07080cU, 60U), bs_share = 176U;
+    bs_tint = ink_mix(hue, BT(0x07080cU), 60U), bs_share = 176U;
     if (!catalog_system_entry_count(system) ||
         !bs_art(catalog_system_first(system), x, y, size, r))
-        pl_box(x, y, x + size, y + size, r, ink_mix(hue, 0xffffffU, 60U),
-               ink_mix(hue, 0x07080cU, 90U), 256U);
+        pl_box(x, y, x + size, y + size, r, ink_mix(hue, BT(0xffffffU), 60U),
+               ink_mix(hue, BT(0x07080cU), 90U), 256U);
     bs_share = 0U;
     /* Light lies on the upper part, and a thin edge catches it. */
-    pl_box(x + 4, y + 3, x + size - 4, y + size * 2 / 5, r, 0xffffffU, 0xffffffU, 30U);
-    pl_ring(x, y, x + size, y + size, r, 1, 0xffffffU, 80U);
+    pl_box(x + 4, y + 3, x + size - 4, y + size * 2 / 5, r, BT(0xffffffU), BT(0xffffffU), 30U);
+    pl_ring(x, y, x + size, y + size, r, 1, BT(0xffffffU), 80U);
     bs_short(name, code);
     for (int k = 0; k < 8; k++) { /* a dark edge all round the letters */
         static const signed char way[8][2] = {{-3, 0}, {3, 0}, {0, -3}, {0, 3},
                                               {-2, -2}, {2, -2}, {-2, 2}, {3, 4}};
-        bs_large_text(x + size / 2 + way[k][0], y + size / 2 + way[k][1], code, 0x10131cU);
+        bs_large_text(x + size / 2 + way[k][0], y + size / 2 + way[k][1], code, BT(0x10131cU));
     }
-    bs_large_text(x + size / 2, y + size / 2, code, 0xffffffU);
+    bs_large_text(x + size / 2, y + size / 2, code, BT(0xffffffU));
 }
 #endif
 
@@ -120,18 +138,18 @@ static void bs_tile(u32 row, int x, int y, int size, int bare) {
     int r = size / 7, cx = x + size / 2, cy = y + size / 2;
     if (!bare) pl_shadow(x, y, x + size, y + size, r, size / 24 + 2, size / 12 + 3, 130U);
     if (tile_is_empty(row)) { /* the card has yet to say what stands here */
-        pl_box(x, y, x + size, y + size, r, 0x333a50U, 0x232838U, 256U);
+        pl_box(x, y, x + size, y + size, r, BT(0x333a50U), BT(0x232838U), 256U);
     } else if (item < ITEM_MEDIA) {
         if (!bs_art(item, x, y, size, r)) {
             /* A made cover: the console it is for, and the name under it. */
             u32 hue = bs_hue(catalog_system_name(catalog_entry_system(item)));
-            pl_box(x, y, x + size, y + size, r, ink_mix(hue, 0xffffffU, 50U),
-                   ink_mix(hue, 0x07080cU, 120U), 256U);
+            pl_box(x, y, x + size, y + size, r, ink_mix(hue, BT(0xffffffU), 50U),
+                   ink_mix(hue, BT(0x07080cU), 120U), 256U);
             sp_draw(catalog_system_name(catalog_entry_system(item)), cx, y + size * 2 / 5,
                     size >= 96 ? 2 : 1);
             pl_text(&ink_small, cx, y + size - 18, title, INK_TEXT, size - 12);
         }
-        pl_ring(x, y, x + size, y + size, r, 1, 0xffffffU, 60U);
+        pl_ring(x, y, x + size, y + size, r, 1, BT(0xffffffU), 60U);
     } else if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
 #if BASICS == 2
         (void)bare;
@@ -141,14 +159,14 @@ static void bs_tile(u32 row, int x, int y, int size, int bare) {
         const char *code = catalog_system_name(item & ITEM_INDEX);
         if (!bare) {
             u32 hue = bs_hue(code);
-            pl_box(x, y, x + size, y + size, r, ink_mix(hue, 0xffffffU, 50U),
-                   ink_mix(hue, 0x07080cU, 90U), 256U);
-            pl_ring(x, y, x + size, y + size, r, 1, 0xffffffU, 60U);
+            pl_box(x, y, x + size, y + size, r, ink_mix(hue, BT(0xffffffU), 50U),
+                   ink_mix(hue, BT(0x07080cU), 90U), 256U);
+            pl_ring(x, y, x + size, y + size, r, 1, BT(0xffffffU), 60U);
         }
         sp_draw(code, cx, cy, size >= 190 ? 4 : size >= 130 ? 3 : 2);
     } else {
-        if (!bare) pl_box(x, y, x + size, y + size, r, 0x394058U, 0x242a3cU, 256U);
-        ink_icon(cx + 2, cy + 3, ink_item_icon(item), size * 4 / 9, 0x07080cU);
+        if (!bare) pl_box(x, y, x + size, y + size, r, BT(0x394058U), BT(0x242a3cU), 256U);
+        ink_icon(cx + 2, cy + 3, ink_item_icon(item), size * 4 / 9, BT(0x07080cU));
         ink_icon(cx, cy, ink_item_icon(item), size * 4 / 9, INK_TEXT);
     }
 }
@@ -166,9 +184,9 @@ static void bs_name(u32 row, char *out, u32 size) {
 
 static void bs_back(void) {
 #if BASICS == 1
-    fk_gradient(0, 0, FW, FH, 0x0d0f16U, 0x1a2236U);
+    fk_gradient(0, 0, FW, FH, BT(0x0d0f16U), BT(0x1a2236U));
 #elif BASICS == 2
-    fk_gradient(0, 0, FW, FH, 0x6d74a8U, 0x2a2f52U);
+    fk_gradient(0, 0, FW, FH, BT(0x6d74a8U), BT(0x2a2f52U));
     /* Folds of cloth: each throws a shadow on the one behind, catches light
      * along its crest and falls away into shade. */
     static const struct { int y, a, b, p, q; } fold[4] = {
@@ -179,25 +197,25 @@ static void bs_back(void) {
             int top = fold[k].y + (fk_sin(x * fold[k].p + fold[k].q) * fold[k].a >> 15) +
                       (fk_sin(x * fold[k].p * 5 / 2 + fold[k].q * 3) * fold[k].b >> 15);
             for (int i = 1; i <= 8; i++)
-                ink_fill(x, top - i * 3, x + 1, top - i * 3 + 3, 0x0e1038U, (u32)(54 - i * 6));
-            ink_fill(x, top, x + 1, top + 2, 0xdfe4ffU, 120U);
+                ink_fill(x, top - i * 3, x + 1, top - i * 3 + 3, BT(0x0e1038U), (u32)(54 - i * 6));
+            ink_fill(x, top, x + 1, top + 2, BT(0xdfe4ffU), 120U);
             for (int i = 0; i < 16; i++)
-                ink_fill(x, top + 2 + i * 4, x + 1, top + 6 + i * 4, 0xc4caffU,
+                ink_fill(x, top + 2 + i * 4, x + 1, top + 6 + i * 4, BT(0xc4caffU),
                          (u32)((16 - i) * (16 - i)) * 60U / 256U);
-            ink_fill(x, top + 66, x + 1, top + 100, 0x1a1e4cU, 34U);
+            ink_fill(x, top + 66, x + 1, top + 100, BT(0x1a1e4cU), 34U);
         }
 #else
-    fk_gradient(0, 0, FW, FH, 0x2389acU, 0x0a2740U);
-    for (int k = 1; k < 5; k++) fk_ring(470, 190, 60 + k * 66, 3, 0x3a9ec0U,
+    fk_gradient(0, 0, FW, FH, BT(0x2389acU), BT(0x0a2740U));
+    for (int k = 1; k < 5; k++) fk_ring(470, 190, 60 + k * 66, 3, BT(0x3a9ec0U),
                                         ink_to[190 * FW + 470]);
     /* A floor running off into the distance, and lines of light over it. */
-    for (int k = 0, y = 300; y < FH; k++, y += 6 + k * 5) ink_fill(0, y, FW, y + 1, 0x8fe3ffU, 46U);
+    for (int k = 0, y = 300; y < FH; k++, y += 6 + k * 5) ink_fill(0, y, FW, y + 1, BT(0x8fe3ffU), 46U);
     for (int k = -8; k <= 8; k++)
         for (int y = 300; y < FH; y++) {
             int x = 430 + k * (y - 240) * 2 / 3;
-            ink_fill(x, y, x + 1, y + 1, 0x8fe3ffU, 40U);
+            ink_fill(x, y, x + 1, y + 1, BT(0x8fe3ffU), 40U);
         }
-    ink_fill(150, 118, FW, 120, 0xbff0ffU, 34U), ink_fill(150, 236, FW, 238, 0xbff0ffU, 34U);
+    ink_fill(150, 118, FW, 120, BT(0xbff0ffU), 34U), ink_fill(150, 236, FW, 238, BT(0xbff0ffU), 34U);
 #endif
 }
 
@@ -208,15 +226,15 @@ static void bs_dock(const struct fk *s, u32 front, int middle, int y) {
     int step = 56, x = middle - (int)n * step / 2;
 #if BASICS != 2 /* Wagtail's signs stand bare on the hills */
     pl_shadow(x - 10, y - 23, x + (int)n * step + 10, y + 23, 17, 4, 10, 130U);
-    pl_box(x - 10, y - 23, x + (int)n * step + 10, y + 23, 17, 0x161a26U, 0x090b10U, 236U);
-    pl_ring(x - 10, y - 23, x + (int)n * step + 10, y + 23, 17, 1, 0xffffffU, 40U);
+    pl_box(x - 10, y - 23, x + (int)n * step + 10, y + 23, 17, BT(0x161a26U), BT(0x090b10U), 236U);
+    pl_ring(x - 10, y - 23, x + (int)n * step + 10, y + 23, 17, 1, BT(0xffffffU), 40U);
 #endif
     for (u32 i = 0U; i < n; i++) {
         int cx = x + (int)i * step + step / 2;
         if (front + i == s->sel)
-            pl_box(cx - 23, y - 19, cx + 23, y + 19, 12, ink_mix(INK_HUE, 0xffffffU, 50U), INK_HUE, 256U);
+            pl_box(cx - 23, y - 19, cx + 23, y + 19, 12, ink_mix(INK_HUE, BT(0xffffffU), 50U), INK_HUE, 256U);
 #if BASICS == 2
-        ink_icon(cx + 1, y + 2, ink_item_icon(item_on_row(front + i)), 28, 0x20244aU);
+        ink_icon(cx + 1, y + 2, ink_item_icon(item_on_row(front + i)), 28, BT(0x20244aU));
 #endif
         ink_icon(cx, y, ink_item_icon(item_on_row(front + i)), 28, INK_TEXT);
     }
@@ -260,7 +278,7 @@ static void bs_main(const struct fk *s, u32 front) {
             u32 back = ink_to[(y + size / 2) * FW + x - 16];
             for (int k = 4; k > 0; k--)
                 ink_box(x - 3 * k, y - 3 * k, x + size + 3 * k, y + size + 3 * k, size / 7 + 3 * k,
-                        k == 1 ? 0xbfe0ffU : ink_mix(back, 0x4f9dffU, (u32)(5 - k) * 56U));
+                        k == 1 ? BT(0xbfe0ffU) : ink_mix(back, BT(0x4f9dffU), (u32)(5 - k) * 56U));
         }
         bs_tile(i, x, y, size, 0);
     }
@@ -316,7 +334,7 @@ static void bs_main(const struct fk *s, u32 front) {
         else if (i < 0 || i >= n) continue;
         int x = FW / 2 - size / 2 + k * step + slide, y = 156;
         if (!k && s->sel < front)
-            ink_box(x - 6, y - 6, x + size + 6, y + size + 6, size / 7 + 6, 0x8fd8ffU);
+            ink_box(x - 6, y - 6, x + size + 6, y + size + 6, size / 7 + 6, BT(0x8fd8ffU));
         bs_tile((u32)i, x, y, size, 0);
     }
     {
@@ -324,7 +342,7 @@ static void bs_main(const struct fk *s, u32 front) {
         int tag = ink_width(&ink_mid, name);
         if (tag > 420) tag = 420;
         pl_shadow((FW - tag) / 2 - 16, 108, (FW + tag) / 2 + 16, 144, 9, 4, 8, 120U);
-        pl_box((FW - tag) / 2 - 16, 108, (FW + tag) / 2 + 16, 144, 9, 0x2a6394U, 0x1b466eU, 256U);
+        pl_box((FW - tag) / 2 - 16, 108, (FW + tag) / 2 + 16, 144, 9, BT(0x2a6394U), BT(0x1b466eU), 256U);
         (void)fk_text_c(&ink_mid, FW / 2, 126, name, INK_TEXT, 424);
     }
     bs_dock(s, front, 392, 402);
@@ -344,8 +362,8 @@ static void bs_main(const struct fk *s, u32 front) {
         u32 item = item_on_row(i);
         int lit = i == s->sel, lift = lit ? 5 - gone * 5 / 256 : 0;
         if (lit) {
-            pl_box(x + 14, y + 1, x + 206, y + 115, 24, 0xbff0ffU, 0x6fc8f0U, 70U);
-            pl_ring(x + 14, y + 1, x + 206, y + 115, 24, 3, 0xbff0ffU, 256U);
+            pl_box(x + 14, y + 1, x + 206, y + 115, 24, BT(0xbff0ffU), BT(0x6fc8f0U), 70U);
+            pl_ring(x + 14, y + 1, x + 206, y + 115, 24, 3, BT(0xbff0ffU), 256U);
         }
         /* It stands on the floor: a soft shadow, the chosen one lifted off it. */
         pl_shadow(x + 72, y + 98, x + 148, y + 104, 3, 0, 10 + lift, 120U);
@@ -397,25 +415,25 @@ static void bs_views(const struct fk *s) {
         int x0 = (left + right_end - wide) / 2, x1 = x0 + wide;
         if (lit) {
             pl_shadow(x0, y - 19, x1, y + 19, 9, 4, 9, 130U);
-            pl_box(x0, y - 19, x1, y + 19, 9, 0x2a6394U, 0x1b466eU, 256U);
-            pl_ring(x0 - 4, y - 23, x1 + 4, y + 23, 13, 3, 0x8fd8ffU, 256U);
+            pl_box(x0, y - 19, x1, y + 19, 9, BT(0x2a6394U), BT(0x1b466eU), 256U);
+            pl_ring(x0 - 4, y - 23, x1 + 4, y + 23, 13, 3, BT(0x8fd8ffU), 256U);
         }
         (void)fk_text_c(&ink_mid, (x0 + x1) / 2, y, name, tone, x1 - x0 - 20);
 #else
         if (lit) {
 #if BASICS == 3
-            ink_fill(left, y - 17, right_end, y + 18, 0xbff0ffU, 56U);
+            ink_fill(left, y - 17, right_end, y + 18, BT(0xbff0ffU), 56U);
             for (int k = 0; k < 2; k++) {
-                ink_fill(left, y - 17 + k * 33, right_end, y - 15 + k * 33, 0xbff0ffU, 256U);
+                ink_fill(left, y - 17 + k * 33, right_end, y - 15 + k * 33, BT(0xbff0ffU), 256U);
                 ink_fill(left + k * (right_end - left - 2), y - 17, left + 2 + k * (right_end - left - 2),
-                         y + 18, 0xbff0ffU, 256U);
+                         y + 18, BT(0xbff0ffU), 256U);
             }
             for (int k = 0; k < 7; k++) /* a pixel pointer */
-                ink_fill(left + 8 + k, y - 6 + k, left + 9 + k, y + 7 - k, 0xffffffU, 256U);
+                ink_fill(left + 8 + k, y - 6 + k, left + 9 + k, y + 7 - k, BT(0xffffffU), 256U);
 #else
             pl_shadow(left, y - 18, right_end, y + 18, 13, 4, 10, 120U);
-            pl_box(left, y - 18, right_end, y + 18, 13, ink_mix(INK_HUE, 0xffffffU, 30U),
-                   ink_mix(INK_HUE, 0x07080cU, 60U), 256U);
+            pl_box(left, y - 18, right_end, y + 18, 13, ink_mix(INK_HUE, BT(0xffffffU), 30U),
+                   ink_mix(INK_HUE, BT(0x07080cU), 60U), 256U);
 #endif
         }
         int x = left + (BASICS == 3 ? 24 : 14), right = right_end - 14;
@@ -425,7 +443,7 @@ static void bs_views(const struct fk *s) {
     }
     if (!s->count) return;
 #if BASICS == 2
-    pl_ring(50, 130, 290, 370, 40, 4, 0x8fd8ffU, 256U);
+    pl_ring(50, 130, 290, 370, 40, 4, BT(0x8fd8ffU), 256U);
     bs_tile(s->sel, 58, 138, 224, 0);
 #elif BASICS == 3
     u32 item = item_on_row(s->sel);
@@ -437,7 +455,7 @@ static void bs_views(const struct fk *s) {
     u32 back = ink_to[196 * FW + 436];
     for (int k = 4; k > 0; k--)
         ink_box(456 - 3 * k, 76 - 3 * k, 696 + 3 * k, 316 + 3 * k, 34 + 3 * k,
-                k == 1 ? 0xbfe0ffU : ink_mix(back, 0x4f9dffU, (u32)(5 - k) * 56U));
+                k == 1 ? BT(0xbfe0ffU) : ink_mix(back, BT(0x4f9dffU), (u32)(5 - k) * 56U));
     bs_tile(s->sel, 456, 76, 240, 0);
 #endif
 }
