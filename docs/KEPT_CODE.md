@@ -91,7 +91,7 @@ close to full speed. By these numbers it would not.
 that are slow on C are slow for their graphics: pictures read back, drawing
 ([36 games](../tools/a53/gaming-trial/PARALLEL.md)). **PSP:** WipEout Pure and Pulse run at
 100% with PPSSPP 2.0.2. What held the version before back was a search through textures and
-the graphics library, not translated code ([gaming stack](GAMING_STACK.md#wipeout-on-psp)).
+the graphics library, not translated code ([gaming stack](EMULATORS.md#wipeout-on-psp)).
 
 ## The idea
 

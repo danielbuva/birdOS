@@ -19,11 +19,11 @@ Everything else does what it does in the plain menu.
 ## What it shows
 
 One light for each row of Home, the chosen one bright. Each system is a memory card and each game a cartridge in a
-colour of its own; songs, books, films, folders and collections have their own shapes. A game's picture stands at the
+color of its own; songs, books, films, folders and collections have their own shapes. A game's picture stands at the
 right of the grid. The hour and the battery, top right.
 
 **Not there yet:** towers that grow with what has been played (birdOS has
-a [play history](../../docs/PLAYTIME.md) that could drive them), game clips, the colours of the in-game menu, accented
+a [play history](../../docs/PLAYTIME.md) that could drive them), game clips, the colors of the in-game menu, accented
 letters in Spanish and Portuguese (those words use the plain menu's letters).
 
 ## Moving, and when
@@ -61,7 +61,7 @@ So pictures would save about a millisecond a frame and cost six times the progra
 
 A clone of a look is the owner's decision to carry, and this is not legal advice. What remains:
 
-* **Look and layout.** The towers, the circling lights and the browser's grid are recognisably Sony's menu. Trade dress
+* **Look and layout.** The towers, the circling lights and the browser's grid are recognizably Sony's menu. Trade dress
   and copyright in the arrangement have not been assessed.
 * **Patents.** None has been searched for this menu.
 * **Name.** "nightjar" has not been checked against trademarks. Nothing calls itself PlayStation or PS2, and the public

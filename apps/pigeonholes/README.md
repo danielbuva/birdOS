@@ -22,7 +22,7 @@ left and right change a setting. Y, X, Start, Menu and L2+R2 do what they do in 
 
 The time and date below a perch with a small bird on it and the battery. Every compartment is a
 little scene of our own: one for each part of the menu, and a world for each kind of game system,
-whose colours change from game to game. A game's picture takes the scene's place if the card has
+whose colors change from game to game. A game's picture takes the scene's place if the card has
 one. The chosen scene plays for 10 seconds after the last press. Search, "Add to" and a game's
 emulator and power have their own screens in the same look.
 
@@ -55,7 +55,7 @@ contract check's "one press repeats it" holds for games but not for Sleep, which
 Not legal advice. What remains:
 
 * **Look and layout.** A grid of rounded tiles that zoom open, on white, with a clock below, is
-  recognisably the Wii Menu. The tiles, the perch, the bird, the colours and the icons are ours,
+  recognizably the Wii Menu. The tiles, the perch, the bird, the colors and the icons are ours,
   and there is no pointer, no curved bottom bar and no round corner buttons.
 * **Patents.** Nobody has searched Nintendo's patents on this menu.
   [Nintendo's patent marking page](https://www.nintendo.com/us/patents/) is the place to start.

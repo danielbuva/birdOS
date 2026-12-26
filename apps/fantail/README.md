@@ -1,7 +1,7 @@
 # Fantail
 
-A theme for the menu as a fan of paint swatches on one rivet. Home is nine colours, one for each
-root, spread and always in the same places. Inside a root the rows are strips of its colour. The
+A theme for the menu as a fan of paint swatches on one rivet. Home is nine colors, one for each
+root, spread and always in the same places. Inside a root the rows are strips of its color. The
 fantail is a bird that opens and shuts its tail like a hand fan.
 
 State: in the source, **on no unit**. It runs on a computer and in the emulated handheld
@@ -11,7 +11,7 @@ State: in the source, **on no unit**. It runs on a computer and in the emulated 
 
 | | |
 | --- | --- |
-| Up, Down | Swing the fan, so that the next strip lies flat. On Home the colours stay and the lit one moves |
+| Up, Down | Swing the fan, so that the next strip lies flat. On Home the colors stay and the lit one moves |
 | A | A new fan spreads from the rivet |
 | B | Back to the fan before |
 
@@ -49,7 +49,7 @@ Against our menu's program and wallpaper (577 KB) that is about 287 KB less to l
 sooner (estimate, 4.2 ms per 100 KB). Its buffers are at most 5 MB of memory.
 
 **Owed on a handheld:** time to a usable menu and to ready games in both builds (the joint trial,
-`tools/look/trial.py`, also has a variant that never moves), frames per swing, and the colours and
+`tools/look/trial.py`, also has a variant that never moves), frames per swing, and the colors and
 small text on the real screen.
 
 ## Files

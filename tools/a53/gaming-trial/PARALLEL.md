@@ -48,7 +48,7 @@ Build 15, 1416 MHz, `n64cmp.py` with the same presses for both, 640x480. F-Zero 
 
 ## What the switch needs
 
-- **It keeps the name `mupen64plus_next`.** Folders, every card's catalogue, the pack and the going-back
+- **It keeps the name `mupen64plus_next`.** Folders, every card's catalog, the pack and the going-back
   build use that name. So battery saves stay in `Saves/mupen64plus_next_p2`, and going back finds
   what was saved since. Only once saves with real progress have passed in both directions.
 - **States get format 2,** `States/mupen64plus_next_p2_s2`. The two cores can misread each other's. A game
@@ -224,7 +224,7 @@ Before it, a game that fills the depth memory with anything but "far away" never
 | Game | gln64 | Glide64 | Rice | GLideN64 |
 | --- | --- | --- | --- | --- |
 | Harvest Moon 64 | 9 %, **black** | 100 %, 2.4 s, playable, **letters of the name page, hand and text box missing** | **graphics chip hung**, recovered by itself | 39 %, 33 s, complete |
-| Tsumi to Batsu | 100 %, none, spaces read as "U", strip at the edge in one scene, **menu background black** | 100 %, 9.0 s, menu background in wrong colours | 100 %, 0.1 s, menu background missing | 60 %, 28 s, complete |
+| Tsumi to Batsu | 100 %, none, spaces read as "U", strip at the edge in one scene, **menu background black** | 100 %, 9.0 s, menu background in wrong colors | 100 %, 0.1 s, menu background missing | 60 %, 28 s, complete |
 
 Tsumi to Batsu stays with gln64, because no renderer is both right and fast. The black backgrounds have [a cause of
 their own](#nintendos-program-for-flat-pictures), found after these runs. What Glide64 leaves out there may come from its own setting for this game: `zmode_compare_less` in `Glide64_Ini.c` drops
@@ -277,7 +277,7 @@ run with its start. "Silent" is the share of a run in which the sound broke off.
 | Kirby 64, first level | 95 % (96) | 16 % (13) | right |
 | Harvest Moon 64 | 94 % (91) | 4 % (6) | right |
 | Harvest Moon 64, farm, 3 min | 93 % (93) | 6 % (5) | right, but 87 % among the stones (98) |
-| World Driver Championship | 63 % (59) | 34 % (37) | better: 19's cars are grey |
+| World Driver Championship | 63 % (59) | 34 % (37) | better: 19's cars are gray |
 | Stunt Racer 64 | 77 % (74) | 21 % (21) | better: 19's car is a white shape ² |
 | Rogue Squadron | **59 %** (71) | 37 % (31) | right |
 | Battle for Naboo | **29 %** (49) | 56 % (38) | right, only its film seen |
@@ -500,7 +500,7 @@ master of 2026-12-23 lacks all of it.
 | Games | What gln64 did |
 | --- | --- |
 | All | Hid a list whose first corner alone is in the picture, so things vanish at the edges |
-| All | Stretched a texture's height by the number for its width, and kept an old scale until the colours changed |
+| All | Stretched a texture's height by the number for its width, and kept an old scale until the colors changed |
 | All | Mirrored evenly spread reflections, dropped the sign and the fraction of numbers put into a matrix, drew triangles with both sides hidden |
 | Mario Kart 64 | Read the corners that hide a list by its successor's count |
 | Zelda | Chose the near or far shape by depth instead of distance |
@@ -524,9 +524,9 @@ and no game is needed. Wrong cells of 192, on x86 with OpenGL:
 
 | What varies | gln64 before | gln64 now | GLideN64 |
 | --- | --- | --- | --- |
-| How colours are mixed, one pass | 66 | 0 | 14 |
+| How colors are mixed, one pass | 66 | 0 | 14 |
 | The same, two passes | 84 | 1 | 31 |
-| The same with the numbers for film colours and cutting out | 150 | 0 | 8 |
+| The same with the numbers for film colors and cutting out | 150 | 0 | 8 |
 | How much of a smaller copy of the texture is mixed in | 164 | 0 | 22 |
 | How a pixel goes over the picture, one pass | 77 | 51 | 69 |
 | The same, two passes | 135 | 58 | 71 |
@@ -542,10 +542,10 @@ and no game is needed. Wrong cells of 192, on x86 with OpenGL:
 [parallel-drawing.patch](../../system/parallel-drawing.patch) repairs this and
 [parallel-lookups.patch](../../system/parallel-lookups.patch) ends the search for a texture before every batch of triangles,
 which had never stopped after the first change. [parallel-memory.patch](../../system/parallel-memory.patch) tells palettes
-apart by all their colours, not only the first two of each, and keeps every load inside the memory.
+apart by all their colors, not only the first two of each, and keeps every load inside the memory.
 [parallel-rectangles.patch](../../system/parallel-rectangles.patch) lays menus, text and icons where the chip lays them:
 enlarged, they were up to three quarters of a texel off, and a mirrored one was held to its texture's edge.
-[parallel-colours.patch](../../system/parallel-colours.patch) lets a sum of colours run over as in the chip.
+[parallel-colors.patch](../../system/parallel-colours.patch) lets a sum of colors run over as in the chip.
 Not run on a handheld: whether they cost or save time there is open.
 
 What is left is mostly meant. The console draws the soft edge of a leaf or a fence whole and smooths it on the way to the
@@ -567,7 +567,7 @@ most of these. Each fault was then rebuilt in a cartridge of our own, repaired a
 | ISS 2000: boxes with parts missing | gln64 held a texture to its edge for a rectangle and never let go | [parallel-wrap](../../system/parallel-wrap.patch) | right |
 | Found on the way | gln64 mirrored what was laid out exactly twice | [parallel-twice](../../system/parallel-twice.patch) | |
 | Vigilante 8: trails and old pictures in the sky | A corner with W = 0 is lost in the handheld's driver, and its triangle with it | [parallel-sky](../../system/parallel-sky.patch) | owed |
-| Snowboard Kids 2: one colour in the round blend before a race | The hole, drawn into the memory for depth, came onto the screen | [parallel-mask](../../system/parallel-mask.patch) | owed |
+| Snowboard Kids 2: one color in the round blend before a race | The hole, drawn into the memory for depth, came onto the screen | [parallel-mask](../../system/parallel-mask.patch) | owed |
 | GoldenEye: turned words on the tabs of the briefing page are faint boxes | gln64 swapped the steps of a turned rectangle | [parallel-turn](../../system/parallel-turn.patch) | owed |
 | GoldenEye, BattleTanx, Jet Force Gemini: a thin line at the right or lower edge | The game leaves out column 319 or row 239, which the N64's video chip hides and our window shows | [parallel-border](../../system/parallel-border.patch) | owed |
 | Perfect Dark: no glow at the lamps | The game reads its own depth back to learn whether a lamp is hidden; gln64 never writes it to the console's memory | GLideN64's list | words, pictures and cable right, glow owed |
@@ -585,7 +585,7 @@ What gln64 kept from an earlier shape was missed because each shape of check-n64
 Its group "carried on" now changes one to three things from shape to shape: 29 of 2880 wrong before parallel-wrap, 0 after.
 Still open, seen in no game so far: gln64 draws a texture without a filter half a texel off on triangles.
 
-Also open: the console blends the corners' colours evenly across the screen. gln64 and Glide64 blend them with the distance,
+Also open: the console blends the corners' colors evenly across the screen. gln64 and Glide64 blend them with the distance,
 which differs on large shapes that reach close to the camera. GLideN64 blends evenly, and is off only where such a shape was
 cut behind the camera. The shapes themselves are right in all three (150 random ones with corners behind the camera).
 
@@ -620,7 +620,7 @@ a game with such a picture pays. Build 20's core has the first patch only.
 ## The screen as a texture, and pictures in the memory for depth
 
 The large picture never went back into the console's memory. A game that takes a texture from it, for a TV in the scene or
-what stands still behind a pause menu, got one flat colour, and so did one that draws a picture as wide as the screen to a
+what stands still behind a pause menu, got one flat color, and so did one that draws a picture as wide as the screen to a
 place that is never shown. [parallel-screen.patch](../../system/parallel-screen.patch) puts it there when such a texture is
 taken, at most three times in eight pictures because it waits for the graphics chip. Rows the game's processor has
 written to since are left alone. **Owed on C:** the cost, and Zelda's pause menu.
@@ -718,5 +718,5 @@ the source is build 21's, byte for byte.
 
 [check-n64-second.py](../../cloud/check-n64-second.py) puts texts together out of letters in 13 ways and asks Angrylion what is right.
 Build 20's gln64 draws 4 of them right in Yoshi's Story and none in a game of another name: the first piece of a second picture was cut
-at the window's drawing area, and a copy was drawn as colours. With `n64_second` all 13 are right, in every game. GLideN64 and Glide64
+at the window's drawing area, and a copy was drawn as colors. With `n64_second` all 13 are right, in every game. GLideN64 and Glide64
 have the same special case for Yoshi's Story and fail most of them too; the game itself uses only ways they can (C, December 25).

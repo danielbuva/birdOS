@@ -17,7 +17,7 @@ copy uses w3 as temporary; this older `RenameRegReset` begins at r1
 and can use w3 as a renamed destination. Use dead shifter scratch w15
 after the logical result instead. The input PSR in RN_PSR_FLAGS is still
 available: decoder flags and VirtualizeOpcode load input flags before the
-emitter and store results afterwards. Keep the existing shifter carry
+emitter and store results afterward. Keep the existing shifter carry
 merge, conditional wrapper, arithmetic and non-S paths.
 
 ## Evidence (isolated actual code generation, not whole game)

@@ -27,7 +27,7 @@ enum { PAGE = 4096 };
 int
 main(int argc, char **argv)
 {
-   long runs = argc > 1 ? atol(argv[1]) : 1000000, scans = 0, remembered = 0;
+   long runs = argc > 1 ? atol(argv[1]) : 1000000, scans = 0, remembered = 0, chip = 0;
    /* A page of indices between two that can't be read. */
    uint8_t *m = mmap(NULL, 3 * PAGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
    munmap(m, PAGE);
@@ -57,14 +57,20 @@ main(int argc, char **argv)
    struct panfrost_resource buffer = {.index_cache = &cache, .bytes = m};
    struct panfrost_context context = {0};
    struct panfrost_batch batch = {.ctx = &context};
-   for (long n = 0; n < runs; n++) {
+   for (long n = 0; n < 2 * runs; n++) {
+      if (n == runs) {   /* From here the graphics chip writes: nobody tells the memory of ranges. */
+#ifdef GPU_WRITES
+         cache.gpu_writes = true;
+#endif
+      }
       if (rand() % 3 == 0) {
          struct pipe_transfer t = {.usage = PIPE_MAP_WRITE};
          t.box.width = 1 + rand() % 64;
          t.box.x = rand() % (1024 - t.box.width);
          for (int i = 0; i < t.box.width; i++)
             m[t.box.x + i] = rand();
-         panfrost_minmax_cache_invalidate(&cache, &t);
+         if (n < runs)
+            panfrost_minmax_cache_invalidate(&cache, &t);
       }
       if (rand() % 50 == 0)
          context.size = 1u << rand() % 3, context.restart = rand() & 1, context.token = rand() % 2 ? 0xff : 0xffff;
@@ -76,8 +82,9 @@ main(int argc, char **argv)
       unsigned min, max, wmin, wmax;
       panfrost_get_index_buffer_bounded(&batch, &info, &draw, &min, &max);
       truth(context.size, context.restart, context.token, draw.count, m + draw.start * context.size, &wmin, &wmax);
-      remembered += min != wmin || max != wmax;
+      *(n < runs ? &remembered : &chip) += min != wmin || max != wmax;
    }
-   printf("%ld wrong of %ld lists, %ld wrong of %ld draws from a changing buffer\n", scans, runs, remembered, runs);
-   return (scans != 0) | (remembered != 0) << 1;
+   printf("%ld lists wrong, %ld draws from a buffer that the processor changes, %ld that the graphics chip changes, of %ld each\n",
+          scans, remembered, chip, runs);
+   return (scans != 0) | (remembered != 0) << 1 | (chip != 0) << 2;
 }

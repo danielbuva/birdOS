@@ -60,7 +60,7 @@ There is no fallback kernel or interface on the card.
 | Device contract and behavior to protect | [DEVICE_PROFILE.md](DEVICE_PROFILE.md) · [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md) |
 | Launcher, kernel, loader, firmware tools | [launcher](launcher/README.md) · [kernel](kernel/README.md) · [loader](kernel/uboot-fast/README.md) · [firmware](firmware/README.md) |
 | Startup, services and device events | [SUPERVISOR](docs/SUPERVISOR.md) · [CRASH_LOG](docs/CRASH_LOG.md) |
-| Games, sound and memory | [GAMING_STACK](docs/GAMING_STACK.md) · [AUDIO_SESSION](docs/AUDIO_SESSION.md) · [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
+| Games, sound and memory | [GAMING_STACK](docs/GAMING_STACK.md) · [EMULATORS](docs/EMULATORS.md) · [AUDIO_SESSION](docs/AUDIO_SESSION.md) · [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
 | What still comes from ROCKNIX | [ROCKNIX_AUDIT.md](ROCKNIX_AUDIT.md) |
 | Saves and user data | [DATA_V1](docs/DATA_V1.md) · [STORAGE](docs/STORAGE.md) · [LIBRARY_INDEX](docs/LIBRARY_INDEX.md) |
 | Packs and choices | [COMPONENTS](docs/COMPONENTS.md) · [configurator](configurator/README.md) · [themes](themes/README.md) |

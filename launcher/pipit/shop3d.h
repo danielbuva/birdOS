@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* The shop, in metres, built for the library it holds. The door is in the wall
+/* The shop, in meters, built for the library it holds. The door is in the wall
  * at z 0 and the player comes in looking up +z; x runs from -4.5 (left) to 4.5.
  * Every console has its own run of shelves with its own games in boxes of the
  * shape they were sold in; the room is as deep as the library needs. All made
@@ -66,8 +66,8 @@ static const struct sh_library *sh_lib;
 
 /* ---- the boxes the consoles' games came in ---- */
 
-/* Metres wide, high and deep (the releases sold in the USA), the case's own
- * colour, and the dots its front gets. */
+/* Meters wide, high and deep (the releases sold in the USA), the case's own
+ * color, and the dots its front gets. */
 struct sh_shape { float w, h, d; u32 tone; u8 tw, th; };
 static const struct sh_shape sh_shapes[] = {
     {0.130f, 0.180f, 0.015f, 0x262a34, 32, 44}, /* a disc case */
@@ -203,7 +203,7 @@ static struct px_tex sh_make_cover(u32 i) {
 }
 
 
-/* The colours a game's plain box has: its case's, and a band of its own. */
+/* The colors a game's plain box has: its case's, and a band of its own. */
 static u32 sh_tone_of(u32 game, u32 shape) {
     return sh_shade(sh_shapes[shape].tone, (int)((game * 2654435761U) >> 24) % 30 - 14);
 }
@@ -212,7 +212,7 @@ static u32 sh_band_of(u32 game) {
     return band[((game * 2654435761U) >> 8) % 6U];
 }
 
-/* A box with no art: the case's colour and the title as large as it fits. */
+/* A box with no art: the case's color and the title as large as it fits. */
 static void sh_plain(const struct px_tex *t, u32 game, const char *title, u32 shape) {
     u32 w = t->w, h = t->h;
     sh_fill(t, 0, 0, (int)w, (int)h, sh_tone_of(game, shape));
@@ -274,7 +274,7 @@ static struct sh_front_of *sh_front_for(u32 game, u32 console) {
     return f;
 }
 
-/* Boxes side by side as one strip, for further off: their colours and bands. */
+/* Boxes side by side as one strip, for further off: their colors and bands. */
 #define SH_STRIP_PITCH 10
 static struct px_tex sh_strip[SH_STRIPS];
 static u32 sh_strips;
@@ -360,7 +360,7 @@ static struct sh_v sh_at(struct sh_v o, struct sh_v across, struct sh_v up, floa
 }
 
 /* A flat face from its bottom left corner, "across" to the right and "up" as
- * its front is seen, cut into pieces of about "piece" metres so that light and
+ * its front is seen, cut into pieces of about "piece" meters so that light and
  * texture hold up. reps: how often the texture is laid across and up.
  * glow: not 0 for a face that makes its own light. */
 static void sh_face(struct sh_v o, struct sh_v across, struct sh_v up, const struct px_tex *tex,
@@ -407,7 +407,7 @@ static void sh_block(float x0, float y0, float z0, float x1, float y1, float z1,
     sh_face(SH_P(x0, y1, z0), SH_P(w, 0, 0), SH_P(0, 0, d), tex, w, d, piece, 0);
 }
 
-/* Signs: a coloured board in the room, its words laid on at the end. */
+/* Signs: a colored board in the room, its words laid on at the end. */
 struct sh_word { float x, y, z; const char *text; u32 tone; };
 static struct sh_word sh_word[SH_SPOTS + 8U];
 static u32 sh_words;

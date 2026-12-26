@@ -18,7 +18,7 @@ struct ink_font { const struct xmb_glyph *glyphs; const unsigned char *bits; int
 #define PP_GLIDE_MS 280U     /* L1 and R1, and from box to box */
 #define PP_TURN_MS 220U      /* a box turned over */
 #define PP_TAP_MS 140U       /* what one tap walks */
-#define PP_WALK 2.6f         /* metres a second */
+#define PP_WALK 2.6f         /* meters a second */
 #define PP_TURN 2.0f         /* radians a second */
 #define PP_EYE 1.65f
 #define PP_PI 3.14159265f
@@ -836,7 +836,7 @@ static void look_service(void) {
 }
 
 #ifdef LOOK_PANEL
-/* The quick panel in the shop's colours, in the menu's own letters. */
+/* The quick panel in the shop's colors, in the menu's own letters. */
 static void look_panel(struct quick_style *s) {
     s->back = 0xeee4c4, s->edge = 0x14141a, s->title_bar = 0x801830, s->title = 0xfff4d8;
     s->line = 0x801830, s->text = 0x201810, s->lit = 0x283858, s->lit_ink = 0xffffff;

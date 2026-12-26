@@ -207,7 +207,7 @@ first stage reads them before anything else does.
 ### The ROM's own time stamps
 
 The ROM times its delays and timeouts on the 24 MHz counter that starts at reset, and the last reading at each depth of
-its stack is still there afterwards. Emulated with its own delay running (`brom.py --ticks`), four of them mark stages:
+its stack is still there afterward. Emulated with its own delay running (`brom.py --ticks`), four of them mark stages:
 
 | Word | Left by | So it is when |
 | --- | --- | --- |

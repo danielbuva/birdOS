@@ -59,6 +59,12 @@ static void game_name(char *out, size_t size, const char *path)
 static const char *const month_names[] = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG",
                                            "SEP", "OCT", "NOV", "DEC" };
 
+/* English writes the month first; the translations put the day first. */
+static bool month_first(void)
+{
+    return !strcmp(kit_word("WEEK OF %d %s %d"), "WEEK OF %d %s %d");
+}
+
 static void date_text(char *out, size_t size, long long when)
 {
     if (when < PLAUSIBLE) {
@@ -66,7 +72,11 @@ static void date_text(char *out, size_t size, long long when)
         return;
     }
     int date = date_of(when, NULL);
-    snprintf(out, size, "%d %s %d", date % 100, kit_word(month_names[date / 100 % 100 - 1]), date / 10000);
+    const char *month = kit_word(month_names[date / 100 % 100 - 1]);
+    if (month_first())
+        snprintf(out, size, "%s %d, %d", month, date % 100, date / 10000);
+    else
+        snprintf(out, size, "%d %s %d", date % 100, month, date / 10000);
 }
 
 static void period_text(char *out, size_t size, int start, enum by by)
@@ -75,8 +85,13 @@ static void period_text(char *out, size_t size, int start, enum by by)
     const char *month = kit_word(month_names[start / 100 % 100 - 1]);
     if (by == BY_MONTH)
         snprintf(out, size, "%s %d", month, start / 10000);
+    else if (by == BY_WEEK && month_first())
+        snprintf(out, size, "WEEK OF %s %d, %d", month, start % 100, start / 10000);
     else if (by == BY_WEEK)
         snprintf(out, size, kit_word("WEEK OF %d %s %d"), start % 100, month, start / 10000);
+    else if (month_first())
+        snprintf(out, size, "%s, %s %d, %d", days[day_tm(day_number(start)).tm_wday], month, start % 100,
+                 start / 10000);
     else
         snprintf(out, size, "%s %d %s %d", kit_word(days[day_tm(day_number(start)).tm_wday]), start % 100,
                  month, start / 10000);

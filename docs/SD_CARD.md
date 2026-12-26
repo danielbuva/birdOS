@@ -25,7 +25,7 @@ Measured on A, build 20 at its menu, 2026-12-25: 200 direct reads of each kind w
 - **Linux takes 32 µs of a small request** (12 to ask, 3 to the answer, 3 for the interrupt, 14 back), and 12 µs between two when the next one
   waits. A request path of our own could save at most that, about 5 ms of a game's 245 reads.
 - **An idle core adds about 40 µs:** the same read is that much shorter while another program keeps the handheld awake.
-- **So fewer requests is what pays:** a small read that joins its neighbour saves 0.24 ms, and 0.38 ms if it lay elsewhere. For a first game with
+- **So fewer requests is what pays:** a small read that joins its neighbor saves 0.24 ms, and 0.38 ms if it lay elsewhere. For a first game with
   2.7 MB in 245 reads the bytes take 0.11 s and the requests 0.06 to 0.09 s on top (calculated, if nothing else could run meanwhile). In one piece in
   play order those 0.06 to 0.09 s are the most there is to win from the card.
 
@@ -46,7 +46,7 @@ compression level in [image.sh](../tools/system/image.sh).
 
 ## Guest results
 
-Linux 7.0.11 with a minimal config, four emulated A53 cores, 21 December 2026.
+Linux 7.0.11 with a minimal config, four emulated A53 cores, December 21, 2026.
 The card is an NBD server that handles one command at a time: 23.8 MB/s, plus
 0.15 ms for a sequential and 0.5 ms for any other command. The two command
 costs are assumptions. Card read-ahead is 128 KiB. The image holds the
@@ -100,7 +100,7 @@ the caller waits for all of it. Our clusters are 128 KB, and nearly every folder
 a path costs 5.4 ms the first time, at the start and in front of every game, save and cover.
 
 [exfat-folder-pages.patch](../tools/system/exfat-folder-pages.patch) asks for 4 KB, and for the rest only when the walk reaches the second
-page. In a test Linux on a new volume with 128 KB clusters ([check-exfat-folders.c](../tools/cloud/check-exfat-folders.c)), same files found, volume clean afterwards:
+page. In a test Linux on a new volume with 128 KB clusters ([check-exfat-folders.c](../tools/cloud/check-exfat-folders.c)), same files found, volume clean afterward:
 
 | Read from the card | Before | After |
 | --- | ---: | ---: |
@@ -164,7 +164,7 @@ The two fixes above and [`/storage` without its empty list](STORAGE.md#storage-w
 | Reads of 120 KB or more until 375 ms | 18 | 10 |
 | All reads until 375 ms | 183, 3,672 KB | 222, 3,392 KB |
 
-The whole falls little because work that waited now fits in front of the 375 ms. No new kernel message, no recovery of `/storage`, and the card check afterwards found nothing.
+The whole falls little because work that waited now fits in front of the 375 ms. No new kernel message, no recovery of `/storage`, and the card check afterward found nothing.
 
 ## The order of files in SYSTEM
 

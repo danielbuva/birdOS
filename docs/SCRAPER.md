@@ -79,7 +79,7 @@ reach people with a new version of the app.
 
 - `thumbnails.libretro.com` first, because it exists for this. The same files at GitHub second, pinned to the
   index's commit. "Not found" tries the other one, and after two such pictures the other one is asked first.
-  That matters today: on 23 December 2026 libretro's server answers but holds no files, and
+  That matters today: on December 23, 2026 libretro's server answers but holds no files, and
   [its maintainers are restoring it](https://forums.libretro.com/t/thumbnail-server-down/51676). Everything
   works through GitHub meanwhile. How many pictures GitHub gives one address in an hour isn't known; when it asks for a
   pause, the app waits and goes on. A host that fails or asks for a pause is left alone for as
@@ -256,7 +256,7 @@ Not in any build. Once the app format and `bird-phone` are on a unit:
 9. **S9** Settings and sources: sign in to IGDB and SteamGridDB by phone and by keyboard, move IGDB to the top, turn
    DESCRIPTIONS on, run on one system. Note which games get a picture and a description, and whether any is wrong.
 
-Rejected if: a button press waits for a download, Wi-Fi stays on afterwards, or a game shows another game's picture.
+Rejected if: a button press waits for a download, Wi-Fi stays on afterward, or a game shows another game's picture.
 
 ## Credits
 

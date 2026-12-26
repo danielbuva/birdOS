@@ -2,13 +2,13 @@
 /* A small renderer in the manner of the first disc consoles: low-poly
  * triangles, small textures laid on without perspective (so they swim a
  * little), corners snapped to whole dots, light worked out at the corners
- * only, haze, and 15-bit colour with an ordered dither. 360 x 240, which the
+ * only, haze, and 15-bit color with an ordered dither. 360 x 240, which the
  * screen shows exactly twice the size. No library: the includer gives u8, u16,
  * u32 and px_glyph(). */
 
 #define PX_W 360
 #define PX_H 240
-#define PX_F 250.0f          /* dots for one metre at one metre away */
+#define PX_F 250.0f          /* dots for one meter at one meter away */
 #define PX_NEAR 0.08f
 
 struct px_tex { u32 *px; u16 w, h; };
