@@ -981,6 +981,24 @@ static void kf_room(void) {
     }
 }
 
+/* What is known of the game: under its picture, or in the pane's lower corner. */
+#define KF_TOLD_X (KF_PANE_X + KF_PANE_W - 320)
+#define KF_TOLD_Y (KF_PANE_Y + KF_PANE_H - 82)
+static u32 kf_told;
+
+static void kf_scene_told(void) {
+    struct look_lines told;
+    kf_told = view != VIEW_ADD && look_lines(&told, in_small);
+    if (!kf_told) return;
+    int cx = KF_PANE_X + KF_PANE_W - 24 - 140, y = KF_TOLD_Y + 18;
+    if (kf_has_picture()) {
+        cx = KF_PANE_X + KF_PANE_W - 24 - (int)picture_width / 2;
+        y = kf_row_y(0) - 8 + (int)picture_height + 26;
+    }
+    kf_centred(&kf_small, cx, y, told.who, KF_INK, 256U, 270);
+    kf_centred(&kf_small, cx, y + 22, told.what, KF_MUTED, 256U, 270);
+}
+
 static void kf_scene_list(void) {
     u32 count = current_count(), first = viewport_first(view, selection);
     int side = kf_picture_room ? (int)kf_picture_room + 24 : 0;
@@ -999,6 +1017,7 @@ static void kf_scene_list(void) {
             y + (int)picture_height <= kf_y1)
             art_draw(kf_line(y) + x, KF_W, picture_blocks, picture_width, picture_height);
     }
+    kf_scene_told();
 }
 
 /* A game's or a system's emulator and power. */
@@ -1459,6 +1478,11 @@ static int look_frame(void) {
             if (picture)
                 kf_scene(KF_PANE_X + KF_PANE_W - 40 - (int)kf_picture_room, kf_row_y(0) - 16,
                          KF_W, KF_PANE_Y + KF_PANE_H - 24);
+            if (kf_told || picture_has_about) {
+                kf_scene(KF_TOLD_X, KF_TOLD_Y, KF_W, KF_PANE_Y + KF_PANE_H - 24);
+                kf_extra[kf_extras++] =
+                    (struct kf_rect){KF_TOLD_X, KF_TOLD_Y, KF_W - KF_TOLD_X, 60};
+            }
             /* Where the lens belongs now, without drawing. */
             if (view == VIEW_SEARCH || view == VIEW_CHOICES) {
                 kf_scene_all();

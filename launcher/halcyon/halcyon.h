@@ -768,7 +768,10 @@ static void hy_list(struct hy_plan *plan) {
     if (plan->width > HY_WIDEST) plan->width = HY_WIDEST;
     int body = (int)(shown ? shown : 1U) * HY_ROW;
     if (body < (int)hy_picture_tall) body = (int)hy_picture_tall;
-    plan->height = 76 + body + (said ? 24 : 0) + 40;
+    struct look_lines told;
+    if (view == VIEW_ADD || !look_lines(&told, in_small)) told.who[0] = told.what[0] = 0;
+    int lines = (told.who[0] != 0) + (told.what[0] != 0);
+    plan->height = 76 + body + (said ? 24 : 0) + lines * 22 + 40;
     if (!draw) return;
     plan->draw = 1;
     hy_place(plan);
@@ -786,6 +789,13 @@ static void hy_list(struct hy_plan *plan) {
                      picture_height);
     }
     int y = HY_ROWS_Y + body - 6;
+    if (lines) {
+        hy_centred(&hy_small, HY_MIDDLE, y, told.who, HY_PAPER, plan->alpha, plan->width - 48);
+        if (told.what[0])
+            hy_centred(&hy_small, HY_MIDDLE, y + 22, told.what, HY_MUTED, plan->alpha,
+                       plan->width - 48);
+        y += lines * 22;
+    }
     if (said) {
         hy_centred(&hy_small, HY_MIDDLE, y, said, HY_TEAL, plan->alpha, plan->width - 48);
         y += 24;
