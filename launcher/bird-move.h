@@ -68,24 +68,36 @@ static __attribute__((noinline, minsize)) void move_mark(int on) {
     menu_node[move_label_node].label = move_label;
 }
 
+/* Drawn over the menu as the volume bar is, so that a look that redraws only
+ * what changed never has it in its picture. The next press takes it away. */
 static __attribute__((noinline, minsize)) void move_strip(void) {
+    volatile u8 *under;
+    int take = framebuffer_path == FRAMEBUFFER_PATH_RG34XX_XRGB8888;
     struct bird_level_colours c;
     char text[96];
     u32 length = 0U;
     const char *say = menu_word[move_mode == MOVE_HOLDING ? WORD_MOVE_DROP : WORD_MOVE_PICK];
+    if (take) {
+        level_take();
+        level_at = (struct quick_rect){12, 420, 708, 468};
+        level_until_ms = (u64)-1;
+    }
+    under = fb;
+    if (take) fb = saver_display;
     level_colours(&c); /* the look's, as the volume bar wears them */
     for (; say[length] && length < sizeof(text) - 1U; length++) text[length] = say[length];
     text[length] = 0;
     bird_level_box(level_rect, 0, 12, 420, 696, 48, c.edge); /* over the help line */
     bird_level_box(level_rect, 0, 15, 423, 690, 42, c.back);
     draw_text(360 - (int)length * 6, 437, text, 2, c.ink);
+    fb = under;
     framebuffer_barrier();
 }
 
 static __attribute__((noinline, minsize)) void move_draw(void) {
     show_view();
     if (move_mode) move_strip();
-    else draw_screen(); /* the backdrop where the strip was */
+    else level_hide();
 }
 
 static __attribute__((noinline, minsize)) void move_pick(void) {
@@ -142,6 +154,7 @@ static __attribute__((noinline, minsize)) int move_end(void) {
     if (!move_mode) return 0;
     if (move_mode == MOVE_HOLDING) move_put_back();
     move_mode = MOVE_NONE;
+    level_hide(); /* the strip */
     return 1;
 }
 
@@ -219,10 +232,15 @@ static __attribute__((noinline, minsize)) void move_input(const struct input_eve
             move_mode = MOVE_NONE;
             (void)go_to_menu_page(MENU_NODE_MANAGE_APPEARANCE, MENU_NODE_MANAGE_APPEARANCE_TILES);
         }
-    } else
+    } else {
+        if (key) move_strip(); /* the press took it away */
         return;
+    }
     move_draw();
-    if (failed) draw_status_with(menu_word[WORD_NOT_SAVED]);
+    if (failed) {
+        level_hide(); /* the strip is over the line that says it */
+        draw_status_with(menu_word[WORD_NOT_SAVED]);
+    }
 }
 
 #endif

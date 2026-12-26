@@ -5,10 +5,10 @@ usage: replay.py [--runs N] [--steps N] [--seed S]
 
 The real program, static, in a disposable chroot of plain files: random orders
 of the lid, the power button, a cable, a TV, games, saves that end well or badly
-and apps that hold a lock. replay.blood has to allow the state after every step.
+and apps or music that hold a lock. replay.blood has to allow the state after every step.
 The same logs then have to refute the model with one of its rules left out. Its
 long waits (30 s after a refused power off, 5 min for a ringing app, 5 s between
-looks at a lock) are made short. Deep sleep, the buttons' program and
+looks at a lock, 30 s after its end) are made short. Deep sleep, the buttons' program and
 bird-powerstate are not in it. Needs Linux, root, cc and Blood.
 """
 import argparse
@@ -72,7 +72,7 @@ CLOSE, OPEN, PRESS, HOLD, PLUG, UNPLUG, TV_ON, TV_OFF, START, QUIT, SAVED, FAILS
 def build(tmp):
     text = (ROOT/"tools/system/bird-standby.c").read_text()
     for long, short in (("#define STAY_ON_AGAIN 300000", "#define STAY_ON_AGAIN 100"), ("DEEP_SETTLE : 30000)", "DEEP_SETTLE : 100)"),
-                        ("poll(p, 2, 5000)", "poll(p, 2, 50)")):
+                        ("plugged == 1 ? 1000 : 5000;", "50;"), ("#define LID_GRACE_MS 30000", "#define LID_GRACE_MS 100")):
         assert text.count(long) == 1, long
         text = text.replace(long, short)
     (tmp/"standby.c").write_text(text)
@@ -166,7 +166,7 @@ def life(unit, dice, steps, log):
         for one, on, name in ((PLAY, SILENT, "stay-awake"), (RING, QUIET, "stay-on")):
             if name in unit.locks:
                 can += [on]
-            elif awake and (game or one == RING):
+            elif awake:
                 can += [one]
         # Now and then two things at once.
         both = [dice.choice(can)]
@@ -205,7 +205,8 @@ def life(unit, dice, steps, log):
                 unit.put("/run/save-fails", "")
             elif what in (PLAY, RING):
                 name = "stay-awake" if what == PLAY else "stay-on"
-                unit.locks[name] = os.open(unit.root/"run/bird"/name, os.O_WRONLY | os.O_CREAT, 0o600)
+                file = "music-awake" if what == PLAY and dice.random() < .5 else name
+                unit.locks[name] = os.open(unit.root/"run/bird"/file, os.O_WRONLY | os.O_CREAT, 0o600)
                 fcntl.flock(unit.locks[name], fcntl.LOCK_EX)
             else:
                 os.close(unit.locks.pop("stay-awake" if what == SILENT else "stay-on"))

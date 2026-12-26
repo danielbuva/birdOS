@@ -29,8 +29,8 @@ and stopping the charger before deep sleep (with a cable that fails to wake).
 ## Compared with the real program
 
 `replay.py` runs `bird-standby` itself in disposable chroots of plain files: random orders of lid, button, cable, TV, games,
-apps that hold a lock, and power offs whose game or save fails, now and then two at once. Whatever it settles in has to be a
-state the model can settle in. The program before the last fix is refused, and so are three models with a rule taken out.
+apps or [music](../music-model/README.md) that sound on in the dark, and power offs whose game or save fails, now and then two at once. Whatever it settles in has to be a
+state the model can settle in: 100 of 100 runs on 2026-12-26. The program before the last fix is refused, and so are three models with a rule taken out.
 Deep sleep and `bird-fixed-controls` are still only read here, not run.
 
 ## The idle menu
@@ -110,6 +110,15 @@ every action is optional. "Never sleeps" and "doesn't wake" are states with no d
 - A killed `bird-standby` or `bird-powerstate`, failed writes to the hardware, charger faults,
   passthrough, a local charge-limit unit and the playtime limit (it already refuses to ask a
   sleeping handheld) are not in it.
+
+## The lid and Power during a wake
+
+`wake.blood` has what `bird-fixed-controls` does while it waits for `bird-standby`'s answer (two of Codex's rules, corrected). Every
+order of lid and Power is walked. **Two faults, both fixed with a case in `fixed-controls-host.c`:**
+
+- Sleep with Power, shut the lid, press Power, open the lid within 10 s: it stayed dark, and Power did nothing until the lid was
+  shut and opened again. Standby doesn't answer a press behind a shut lid, so the controls waited 10 s and swallowed the open.
+- Lid shut and Power pressed, both during a wake: the press took the lid's place, and the next press lit the screen behind the lid.
 
 ## A button held while the lid closes
 
