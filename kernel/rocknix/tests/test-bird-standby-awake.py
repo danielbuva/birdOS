@@ -102,9 +102,36 @@ while heard[-1] != "unplugged":
     heard.append(keeper.recv(64).decode())
 assert heard[0] == "alone", heard
 assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
-assert keeper.recv(64) == b"wake"
+while (last := keeper.recv(64)) != b"wake":
+    assert last == b"rest", last
 keeper.close(); os.remove(root + "/run/bird/music.sock")
 os.close(lock)
+# A game that opens behind the closed lid is stopped too.
+os.remove(root + "/run/bird/content-session.pid")
+lock = os.open(root + "/run/bird/music-awake", os.O_WRONLY)
+fcntl.flock(lock, fcntl.LOCK_EX)
+open(root + "/run/scope", "w").close()
+put("/run/jack", "1")
+s = standby("lid", "close"); time.sleep(0.7)
+assert "pause" not in read("/run/scope").split()
+put("/run/bird/content-session.pid", "1"); time.sleep(0.7)
+assert "pause" in read("/run/scope").split()
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+print("a game that opens behind the lid stands still")
+os.close(lock)
+# Bluetooth headphones lost: the sound ends here, an app's own too.
+for name in ("music-awake", "stay-awake"):
+    held = os.open(root + "/run/bird/" + name, os.O_WRONLY | os.O_CREAT, 0o600)
+    fcntl.flock(held, fcntl.LOCK_EX)
+    os.remove(root + "/run/calls") if os.path.exists(root + "/run/calls") else None
+    s = standby("lid", "close"); time.sleep(0.7)
+    assert read("/run/calls") == ""
+    put("/run/bird/headphones-lost", "")
+    time.sleep(1.5)
+    assert s.poll() is None and "mute" in read("/run/calls"), (name, read("/run/calls"))
+    assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+    os.close(held)
+print("headphones lost: it sleeps at once")
 os.remove(root + "/run/bird/content-session.pid")
 os.remove(root + "/usr/bin/bird-scope")
 os.remove(root + "/run/bird/standby.scope")

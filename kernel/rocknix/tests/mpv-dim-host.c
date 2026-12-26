@@ -44,6 +44,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
     case 26: n = inotify_init1((int)a0); break;
     case 27: n = inotify_add_watch((int)a0, moved((char *)a1), (uint32_t)a2); break;
     case 29: return 96;                       /* no key is held */
+    case 101: n = usleep(1000); break;
     case 32: n = flock((int)a0, (int)a1); break;
     case 35: n = unlink(moved((char *)a1)); break;
     case 56: {

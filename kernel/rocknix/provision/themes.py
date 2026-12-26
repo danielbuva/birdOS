@@ -43,9 +43,9 @@ import offline as u
 # same menu tree: its rows and their actions. generate-launcher-menu.py keeps
 # MENU_TREE; a theme from another tree gets our menu and the reason.
 <<<<<<< HEAD
-MENU_TREE = "52c6848a"
+MENU_TREE = "3e4dd9fa"
 =======
-MENU_TREE = "52c6848a"
+MENU_TREE = "3e4dd9fa"
 >>>>>>> origin/main
 
 

@@ -137,7 +137,7 @@ class Dim(unittest.TestCase):
         self.assert_stays_lit()
 
     def held(self):
-        """The lock that lets a shut lid keep the sound (bird-standby)."""
+        """The lock that lets a closed lid keep the sound (bird-standby)."""
         try:
             with open(self.at / "run/stay-awake") as lock:
                 fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)

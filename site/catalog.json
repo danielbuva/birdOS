@@ -2081,7 +2081,7 @@
    },
    {
     "id": "menu-manage-content-lid",
-    "name": "Play lid shut",
+    "name": "Lid closed",
     "root": "manage",
     "depth": 1
    },

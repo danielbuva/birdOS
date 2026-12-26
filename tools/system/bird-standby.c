@@ -705,6 +705,7 @@ static void play_on(void)
     pad_only = true;
     grab_inputs();
     pause_sticks();
+    unlink(BIRD_MUSIC_LOST);
     bool stopped = false;
     int plugged = headphones();
     int64_t silent = 0;
@@ -712,13 +713,23 @@ static void play_on(void)
         bool app = stay_awake(), music = music_awake();
         if (!app && music && !stopped) {
             stopped = true;
-            pause_app();
             bird_music_tell("alone");
             if (*saved.cpu)
                 put(CPU_GOV, "powersave\n");
             if (*saved.gpu)
                 put(GPU_GOV, "powersave\n");
         }
+        /* Every round: a game may open after the lid closed, and a freeze may fail. */
+        if (!app && stopped && !paused)
+            pause_app();
+        /* Headphones gone, so the sound ends here, also an app's own: it would
+         * go on from the speaker. */
+        int jack = headphones();
+        if ((plugged == 1 && jack == 0) || exists(BIRD_MUSIC_LOST)) {
+            bird_music_tell("unplugged");
+            break;
+        }
+        plugged = jack;
         if (app || music) {
             silent = 0;
         } else {
@@ -727,9 +738,6 @@ static void play_on(void)
             if (!silent)
                 silent = now();
         }
-        if (plugged == 1 && headphones() == 0)
-            bird_music_tell("unplugged");
-        plugged = headphones();
         struct pollfd p[] = { { wake, POLLIN, 0 }, { events, POLLIN, 0 } };
         int wait = plugged == 1 ? 1000 : 5000; /* an app may also unlock, which says nothing */
         if (silent && silent + LID_GRACE_MS - now() < wait)

@@ -71,7 +71,7 @@
 #ifndef BIRD_MUSIC_SCREEN /* the Listen player's socket */
 #define BIRD_MUSIC_SCREEN "/tmp/mpvsocket"
 #endif
-/* PLAY WITH LID CLOSED (Manage > Content): the menu writes "off" or removes it. */
+/* LID CLOSED (Manage > Content): the menu writes "off" or removes it. */
 #ifndef BIRD_MUSIC_LID_SETTING
 #define BIRD_MUSIC_LID_SETTING "/storage/bird-data/Bird/state/lid-sound"
 #endif
@@ -100,6 +100,7 @@ static struct {
     bool in_game;
     bool resting;        /* the handheld sleeps */
     bool was_held;       /* and what "held" was before it did */
+    bool alone;          /* sounding behind a dark screen */
     bool idle;           /* mpv has nothing loaded */
     bool live;           /* a stream: reopen it when it drops */
     bool ended;          /* mpv has closed a file since it last played one */
@@ -166,7 +167,7 @@ static bool set_off(const char *path)
     return n >= 3 && !strncmp(text, "off", 3);
 }
 
-/* The lock that says: play on behind a shut lid. While an app drives the
+/* The lock that says: play on behind a closed lid. While an app drives the
  * player the app says that for itself. */
 static void keep_awake(void)
 {
@@ -407,6 +408,7 @@ static void message(char *text)
         hold(k.in_game && k.games == GAMES_PAUSE);
         set_volume();
     } else if (!strcmp(text, "alone")) { /* the lid is shut and the game stands still */
+        k.alone = true;
         k.quiet = false;
         set_volume();
     } else if (!strcmp(text, "rest")) {
@@ -416,6 +418,7 @@ static void message(char *text)
             hold(true);
         }
     } else if (!strcmp(text, "wake")) {
+        k.alone = false;
         k.quiet = k.in_game && k.games == GAMES_QUIETER;
         set_volume();
         if (k.resting) {
@@ -423,8 +426,8 @@ static void message(char *text)
             hold(k.was_held);
         }
     } else if (!strcmp(text, "unplugged")) {
-        /* Behind a shut lid nobody would hear that it plays into a bag. */
-        if (!k.paused && !access(BIRD_MUSIC_LID, F_OK)) {
+        /* Behind a closed lid nobody would hear that it plays into a bag. */
+        if (!k.paused && (k.alone || !access(BIRD_MUSIC_LID, F_OK))) {
             k.paused = true;
             if (k.live && is_url(k.url)) {
                 send_mpv("{\"command\":[\"stop\"]}\n");

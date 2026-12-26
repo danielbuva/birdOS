@@ -785,8 +785,8 @@ static int reply_has(const struct light *light, const char *text) {
     return 0;
 }
 
-/* Sound from Listen goes on behind a shut lid (docs/MUSIC.md), unless PLAY WITH
- * LID CLOSED is off. The lock is the one of docs/APPS.md, "Stay awake". */
+/* Sound from Listen goes on behind a closed lid (docs/MUSIC.md), unless LID CLOSED
+ * is SLEEPS. The lock is the one of docs/APPS.md, "Stay awake". */
 static void keep_awake(struct light *light) {
     int want = light->unwatched && !light->paused;
     char text[4] = {0, 0, 0, 0};
@@ -800,8 +800,13 @@ static void keep_awake(struct light *light) {
         light->awake = 0;
     } else if (want && !light->awake) {
         fd = (int)sys_open("/run/bird/stay-awake", O_WRONLY | O_CREAT | O_CLOEXEC);
-        if (fd >= 0 && !syscall6(32, fd, 2 | 4, 0, 0, 0, 0)) light->awake = fd + 1; /* flock */
-        else if (fd >= 0) sys_close(fd);
+        /* bird-standby looks by taking it for a moment: try again. */
+        for (int i = 0; fd >= 0 && i < 20; i++) {
+            struct timespec pause = {0, 1000000};
+            if (!syscall6(32, fd, 2 | 4, 0, 0, 0, 0)) { light->awake = fd + 1; break; } /* flock */
+            (void)syscall6(101, (long)&pause, 0, 0, 0, 0, 0); /* nanosleep */
+        }
+        if (fd >= 0 && !light->awake) sys_close(fd);
     }
 }
 

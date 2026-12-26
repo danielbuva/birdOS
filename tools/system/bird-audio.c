@@ -850,9 +850,14 @@ static void publish_default(struct impl *impl, enum kind kind)
     const char *name = n ? prop(n, PW_KEY_NODE_NAME) : "";
     if (spa_streq(impl->chosen[kind], name))
         return;
-    /* Bluetooth headphones are gone: music behind a shut lid pauses (docs/MUSIC.md). */
+    /* Bluetooth headphones are gone: music behind a closed lid pauses (docs/MUSIC.md). */
     if (kind == SINK && !strncmp(impl->chosen[kind], "bluez_output", 12) && strncmp(name, "bluez_output", 12))
+    {
+        int lost = open(BIRD_MUSIC_LOST, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+        if (lost >= 0)
+            close(lost);
         bird_music_tell("unplugged");
+    }
     snprintf(impl->chosen[kind], sizeof(impl->chosen[kind]), "%s", name);
     if (*name)
         pw_impl_metadata_set_propertyf(impl->metadata, PW_ID_CORE, keys[kind], "Spa:String:JSON",
