@@ -295,6 +295,15 @@ void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text)
     kit_changed(x - 7, y - 5, letters(text) * 12 + 14, HINT_BUTTON);
 }
 
+int kit_button(int x, int y, uint32_t color, uint32_t behind, const char *name)
+{
+    int n = (int)strlen(name), w = n * 12 - 2 + (n == 1 ? 14 : 10);
+    hint_button(x, y - 5, w, kit_look.buttons ? kit_look.button : hint_mix(color, behind, 5), behind);
+    hint_letters(x + (w - n * 12 + 2) / 2, y, kit_look.buttons ? kit_look.button_text : color, name, n);
+    kit_changed(x, y - 5, w, HINT_BUTTON);
+    return x + w;
+}
+
 /* Bytes and letters of the line that starts at text and has room for n letters. */
 static int line_end(const char *text, int room, int *shown)
 {
@@ -1550,7 +1559,7 @@ bool kit_ask(const char *title, const char *hint, char *text, size_t size, int f
                                 : "A TYPE  B DELETE  Y PAGE  X SPACE  START DONE");
     for (;;) {
         draw_field(text, at, hidden);
-        kit_status(full ? "THERE IS NO ROOM FOR MORE" : length ? "L1 AND R1 MOVE IN THE TEXT" : "B GOES BACK");
+        kit_status(full ? "NO ROOM FOR MORE" : length ? "L1 R1 MOVE THE CURSOR" : "B BACK");
         full = false;
         struct kit_event e = kit_wait(-1);
         int c = kit_keys_event(&keys, e);

@@ -215,13 +215,20 @@ static void package_say(const struct package *p, const char *title, const char *
         waitpid(pid, NULL, 0);
 }
 
+/* b0 is B, b1 A, b2 Y, b3 X. */
+#define PAD_BY_LETTER \
+    "SDL_GAMECONTROLLERCONFIG=190000004b480000df14000000010000,H700 Gamepad,platform:Linux," \
+    "a:b1,b:b0,x:b3,y:b2,back:b8,start:b9,guide:b10,leftshoulder:b4,rightshoulder:b5," \
+    "lefttrigger:b6,righttrigger:b7,leftstick:b11,rightstick:b12,dpup:b13,dpdown:b14," \
+    "dpleft:b15,dpright:b16,leftx:a0,lefty:a1,rightx:a2,righty:a3,"
+
 /* Replace this process with one program of the package. */
 static _Noreturn void package_exec(const struct package *p, const char *program, const char *argument,
                                    const char *invocation)
 {
     static const char *const own[] = { "HOME=", "PATH=" };
     static const char *const display[] = { "WAYLAND_DISPLAY=", "SDL_VIDEODRIVER=", "SWAYSOCK=" };
-    const char *env[sizeof(profile) / sizeof(*profile) + 12];
+    const char *env[sizeof(profile) / sizeof(*profile) + 13];
     char extra[10][400], path[380];
     size_t n = 0, m = 0;
     for (size_t i = 0; i < sizeof(profile) / sizeof(*profile); i++) {
@@ -248,6 +255,10 @@ static _Noreturn void package_exec(const struct package *p, const char *program,
     env[n++] = "BIRD_MEDIA=" DATA "/MEDIA";
     env[n++] = "BIRD_ROMS=" DATA "/ROMS";
     env[n++] = "BIRD_CHANGED=" APP_CHANGED;
+    /* The pad by its printed letters, also when SDL finds no list of pads: its own guess
+     * for this one swaps A with B and X with Y. Only for apps: a port may bring its own
+     * list, which this would override. */
+    env[n++] = PAD_BY_LETTER;
     env[n] = NULL;
     snprintf(path, sizeof(path), "%s/%s", p->dir, program);
     umask(022);

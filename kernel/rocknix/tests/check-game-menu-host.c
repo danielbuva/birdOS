@@ -26,6 +26,7 @@ enum event {
    CMD_EVENT_SAVE_STATE, CMD_EVENT_LOAD_STATE, CMD_EVENT_UNDO_LOAD_STATE, CMD_EVENT_UNDO_SAVE_STATE, CMD_EVENT_RESET,
    CMD_EVENT_MENU_TOGGLE, CMD_EVENT_RUMBLE_STOP, CMD_EVENT_AUDIO_STOP, CMD_EVENT_AUDIO_START
 };
+#define RARCH_MENU_CTL_SET_PENDING_QUICK_MENU 0
 static const char *const names[] = { "save", "load", "unload", "unsave", "reset", "toggle", "still", "quiet", "sound" };
 typedef struct { int unused; } command_t;
 typedef struct { struct { int state_slot; } ints; struct { bool savestate_auto_index; } bools; } settings_t;
@@ -50,6 +51,8 @@ static void bird_song_keep(void) { }
 static bool bird_resume_waiting(void) { return false; }
 static bool bird_recap_on(void) { return false; }
 static void video_thread_wait_idle(void) { }
+static void video_driver_cached_frame(void) { printf("frame "); }
+static bool menu_driver_ctl(int what, void *data) { (void)data; return !what; }
 #define configuration_set_int(settings, name, value) ((name) = (value))
 size_t strlcpy(char *to, const char *from, size_t size) { return (size_t)snprintf(to, size, "%s", from); }
 
@@ -65,15 +68,21 @@ static int program(const char *what)
    char text[MENU_MESSAGE];
    ssize_t n;
    while ((n = recv(MENU_SOCKET_FD, text, sizeof(text) - 1, 0)) > 0)
+   {
+      if (!strcmp(what, "at") && n > 3 && !memcmp(text, "at\t", 3))
+         dprintf(1, " %.*s ", (int)n - 3, text + 3);
       if (n == 2 && !memcmp(text, "go", 2))
          break;
+   }
    (void)!send(MENU_SOCKET_FD, "show\t0\t0\t720\t480", 17, 0);
    usleep(20000);
    if (!strcmp(what, "end"))                       /* Select and Start from outside, or a power off */
       kill(getppid(), SIGTERM);
    else if (!strcmp(what, "save"))
       (void)!send(MENU_SOCKET_FD, "pick\tsave", 9, 0);
-   else if (strcmp(what, "close"))
+   else if (!strcmp(what, "settings"))
+      (void)!send(MENU_SOCKET_FD, "pick\tsettings", 13, 0);
+   else if (strcmp(what, "close") && strcmp(what, "at"))
    {
       (void)!send(MENU_SOCKET_FD, "quit\t", 5, 0);
       if (!strcmp(what, "quit") && !fork())        /* the buttons take a while to become a request */
@@ -101,10 +110,20 @@ int main(int argc, char **argv)
    snprintf(text, sizeof(text), "%d", (int)getpid());
    setenv("GAME", text, 1);
    setenv("DOES", argv[1], 1);
+   setvbuf(stdout, NULL, _IONBF, 0);
    command_bird_menu(NULL, "game");
    clock_gettime(CLOCK_MONOTONIC, &from);
    bird_menu_open(&runloop, &settings);
    clock_gettime(CLOCK_MONOTONIC, &to);
+   /* B in ALL SETTINGS: not from a deeper page, then back to our menu on that row. */
+   if (!strcmp(argv[1], "settings"))
+   {
+      bool deep = bird_menu_back(3), first = bird_menu_back(2), again = bird_menu_back(2);
+      printf("deep%d first%d again%d ", deep, first, again);
+      fflush(stdout);
+      setenv("DOES", "at", 1);
+      bird_menu_open(&runloop, &settings);
+   }
    printf("%s%ld\n", asked ? "over " : "", (to.tv_sec - from.tv_sec) * 1000 + (to.tv_nsec - from.tv_nsec) / 1000000);
    return 0;
 }
