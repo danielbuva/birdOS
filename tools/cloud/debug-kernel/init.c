@@ -28,6 +28,27 @@ static void put(const char *path, const char *value)
     close(fd);
 }
 
+/* The backlight's driver asks for a clock's rate at every step (h700-pwm-lock.patch). */
+static int light_test(void)
+{
+    DIR *d = opendir("/sys/class/backlight");
+    struct dirent *e;
+    int steps = 0;
+    while (d && (e = readdir(d))) {
+        char path[320], value[16];
+        if (e->d_name[0] == '.') continue;
+        snprintf(path, sizeof path, "/sys/class/backlight/%s/brightness", e->d_name);
+        int fd = open(path, O_WRONLY);
+        for (int i = 0; fd >= 0 && i < 40; i++) {
+            int n = snprintf(value, sizeof value, "%d", 1 + i % 4);
+            if (pwrite(fd, value, n, 0) == n) steps++;
+        }
+        if (fd >= 0) close(fd);
+    }
+    if (d) closedir(d);
+    return steps;
+}
+
 /* read every small file under a tree: sysfs attributes run driver code */
 static int files;
 static void walk(const char *dir, int depth);
@@ -392,6 +413,7 @@ int main(void)
     put("/sys/class/graphics/fb0/blank", "4"); usleep(400000);
     put("/sys/class/graphics/fb0/blank", "0"); usleep(400000);
     printf("STEP screen %d\n", fd >= 0);
+    printf("STEP light steps=%d\n", light_test());
 
     printf("STEP input keys=%d\n", press(1500, 0));
     for (int i = 0; i < 20; i++) press(30, 0);   /* open and close under presses */
