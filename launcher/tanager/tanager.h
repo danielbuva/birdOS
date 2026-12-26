@@ -966,7 +966,17 @@ static void tn_head(void) {
     }
     struct tn_date now = tn_now();
     tn_hhmm(text, &now);
-    (void)tn_text(&tn_mid, x - tn_width(&tn_mid, text), 28, text, TN_WHITE, 256U, 100);
+    x -= tn_width(&tn_mid, text);
+    (void)tn_text(&tn_mid, x, 28, text, TN_WHITE, 256U, 100);
+    /* A game's details, between where we are and the time. */
+    struct look_lines told;
+    if (view != VIEW_ADD && look_lines(&told, in_small)) {
+        int left = 20 + tn_width(&tn_mid, head) + 24, room = x - 20 - left;
+        char line[120];
+        (void)join_facts(line, sizeof(line), told.who, " - ", told.what);
+        const char *fits = tn_width(&tn_small, line) <= room ? line : told.who;
+        if (room > 100) tn_middle(&tn_small, left + room / 2, 28, fits, TN_WHITE, 220U, room);
+    }
 }
 
 static void tn_widgets(void) {
@@ -1497,7 +1507,7 @@ static u64 look_poll_timeout(u64 timeout_ms) {
     if (tn_at.kind != TN_STILL) due = tn_at.next;
     else if (!tn_apps && storage_ready && tn_shown &&
              (!tn_hold_end_ms || now < tn_hold_end_ms)) due = tn_check_ms;
-    else if (tn_shown && tn_wanted() != ITEM_NONE) due = tn_rest_ms;
+    else if (tn_shown && (tn_wanted() != ITEM_NONE || look_about_due())) due = tn_rest_ms;
     if (due == (u64)-1) return timeout_ms;
     wait = due > now ? due - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
@@ -1535,6 +1545,11 @@ static void look_service(void) {
         return;
     }
     if (now < tn_rest_ms) return;
+    if (look_about_due()) {
+        look_read_about();
+        (void)look_frame();
+        return;
+    }
     item = tn_wanted();
     if (item == ITEM_NONE) return;
     tn_load(item);
