@@ -430,6 +430,10 @@ train() {
     build "-fprofile-use=$counts -fprofile-partial-training -Wno-missing-profile"
     play "$@" | cmp "$counts.first" -
 }
+# The toolchain file takes a Release build's -O3 away (opt-check.py).
+export CMAKE_EXPORT_COMPILE_COMMANDS=ON
+o3=(-DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG")
+
 # What EasyRPG needs and the system doesn't have, built into the core. The rest
 # (pixman, expat, PNG, zlib, FreeType, libsndfile) is the system's own.
 easyrpg_libraries() {
@@ -443,7 +447,8 @@ easyrpg_libraries() {
         cmake -S "$source" -B "deps/build-$name" -DCMAKE_TOOLCHAIN_FILE="$toolchain" \
             -DCMAKE_PROJECT_INCLUDE="$PWD/deps/find.cmake" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
             -DBUILD_TESTING=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX="$deps" \
-            -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH="$deps" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "$@"
+            -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH="$deps" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "${o3[@]}" "$@"
+        python3 -B /recipe/opt-check.py "deps/build-$name" 3
         cmake --build "deps/build-$name" -j4
         cmake --install "deps/build-$name"
     }
@@ -492,17 +497,24 @@ one() (
         np2kai) args=(-C sdl -f Makefile.libretro platform=unix "NP2KAI_VERSION=rev" "NP2KAI_HASH=${sha:0:7}") ;;
         vice_xvic|vice_xplus4|vice_x128|vice_xpet) args=(EMUTYPE="${core#vice_}") ;;
         nano_j2me)
+            # No network: it would need libcurl, which a card without Wi-Fi may lack.
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
-                -DCMAKE_BUILD_TYPE=Release -DNJ_BUILD_TESTS=OFF -DNJ_BUILD_CLI=OFF -DNJ_BUILD_SDL2=OFF -DNJ_BUILD_EMBEDDED_PORTS=OFF
+                -DCMAKE_BUILD_TYPE=Release -DNJ_BUILD_POSIX_NETWORK=OFF -DNJ_BUILD_TESTS=OFF -DNJ_BUILD_CLI=OFF -DNJ_BUILD_SDL2=OFF -DNJ_BUILD_EMBEDDED_PORTS=OFF "${o3[@]}"
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build nano_j2me_libretro) ;;
         applewin)
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
-                -DCMAKE_BUILD_TYPE=Release -DBUILD_LIBRETRO=ON
+                -DCMAKE_BUILD_TYPE=Release -DBUILD_LIBRETRO=ON "${o3[@]}"
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build applewin_libretro) ;;
         hypseushw)
             rm -rf core/sound core/screenshots core/midi core/roms
+            # It takes fopen over, which Buildroot's _FILE_OFFSET_BITS=64 prevents.
+            # AArch64 file offsets are 64 bits without it.
             cmake -S libretro -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
-                -DCMAKE_BUILD_TYPE=Release
+                -DCMAKE_BUILD_TYPE=Release "${o3[@]}" \
+                "-DCMAKE_C_FLAGS=$CFLAGS -D_FORTIFY_SOURCE=1" "-DCMAKE_CXX_FLAGS=$CXXFLAGS -D_FORTIFY_SOURCE=1"
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build hypseushw_libretro) ;;
         ecwolf) args=(-C src/libretro platform=unix) ;;
         cannonball) args=(platform=unix) ;;
@@ -516,6 +528,7 @@ one() (
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
                 -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
                 "-DCMAKE_C_FLAGS=$CFLAGS -std=gnu17 -w" "-DCMAKE_CXX_FLAGS=$CXXFLAGS -std=gnu++14 -w -fpermissive"
+            python3 -B /recipe/opt-check.py build 2
             args=(-C build) ;;
         sameduck) args=(-C libretro) ;;
         # The Makefile wants the archive mode inside AR, and a later assignment wins.
@@ -541,6 +554,7 @@ one() (
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
                 -DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
                 "-DCMAKE_C_FLAGS=$fast -ffast-math" "-DCMAKE_SHARED_LINKER_FLAGS=$fast -ffast-math $fixed"
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build mgba_libretro) ;;
         arq_gba)
             # The second GBA emulator (other_cores in run-content.sh). -Ofast and -mcpu as mGBA has
@@ -550,6 +564,7 @@ one() (
                 -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS=$fast" "-DCMAKE_SHARED_LINKER_FLAGS=$fast" \
                 "-DCMAKE_AR=/work/root/host/bin/${prefix}gcc-ar" \
                 "-DCMAKE_RANLIB=/work/root/host/bin/${prefix}gcc-ranlib"  # plain ar can't index -flto objects
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build arq_gba_libretro) ;;
         nestopia|snes9x) args=(-C libretro) ;;
         pcsx_rearmed) args=(-f Makefile.libretro platform=H700 GIT_VERSION="$sha") ;;
@@ -584,20 +599,24 @@ one() (
                 -DCMAKE_BUILD_TYPE=Release -DPLAYER_TARGET_PLATFORM=libretro -DBUILD_SHARED_LIBS=ON \
                 -DPLAYER_AUDIO_RESAMPLER=samplerate \
                 -DPLAYER_WITH_{HARFBUZZ,LHASA,NLOHMANN_JSON,OPUS,WILDMIDI,FLUIDSYNTH,FLUIDLITE,XMP}=OFF
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build) ;;
         arduous)
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
-                -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+                -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "${o3[@]}"
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build) ;;
         vircon32)
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
                 -DPLATFORM=EMUELEC -DENABLE_OPENGLES2=1 -DOPENGL_LIBRARIES=GLESv2 \
-                -DOPENGL_INCLUDE_DIR="$BUILD_SYSROOT/usr/include" -DCMAKE_BUILD_TYPE=Release
+                -DOPENGL_INCLUDE_DIR="$BUILD_SYSROOT/usr/include" -DCMAKE_BUILD_TYPE=Release "${o3[@]}"
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build) ;;
         wasm4)
             # The runtime calls libm and upstream does not link it.
             cmake -S runtimes/native -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
-                -DLIBRETRO=ON -DCMAKE_C_STANDARD_LIBRARIES=-lm -DCMAKE_BUILD_TYPE=Release
+                -DLIBRETRO=ON -DCMAKE_C_STANDARD_LIBRARIES=-lm -DCMAKE_BUILD_TYPE=Release "${o3[@]}"
+            python3 -B /recipe/opt-check.py build 3
             args=(-C build) ;;
         tic80)
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
@@ -607,6 +626,7 @@ one() (
                 -DBUILD_WITH_{FENNEL,LUA,WREN,ZLIB}=ON \
                 -DBUILD_WITH_{JANET,MRUBY,POCKETPY,QUICKJS,SCHEME,SQUIRREL,WASM}=OFF \
                 -DCMAKE_BUILD_TYPE=Release
+            python3 -B /recipe/opt-check.py build 2
             args=(-C build) ;;
         *) exit 2 ;;
     esac

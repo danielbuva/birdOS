@@ -25,6 +25,8 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "bird-music.h"
+#include <sound/asound.h>
 #include "bird-charger-start.h"
 #include "bird-device-contract.h"
 #include "bird-menu-dim.h"
@@ -62,6 +64,9 @@
 #define RED "/sys/class/leds/red:status/brightness"
 #define INPUT "/dev/input"
 #define SUPERVISOR "/flash/bird/supervisor.sh"
+#ifndef LID_GRACE_MS /* a pause or a skip must not put it to sleep */
+#define LID_GRACE_MS 30000
+#endif
 #define ASKED RUN "/empty-asked" /* bird-powerstate, before it says "power empty" */
 #define GOING RUN "/standby.going" /* an empty battery's switch-off was asked for */
 #define EMPTY_LOG "/storage/bird-data/Bird/log/empty-battery.log"
@@ -640,11 +645,19 @@ static void changes(void)
         pause_app();
 }
 
-/* An app holds this lock while its sound should go on (docs/APPS.md,
- * "Stay awake"). Without such an app the file never exists. */
-static bool stay_awake(void)
+/* Sound behind a dark screen ends here: nobody is looking, and nothing else
+ * would stop it before the battery is empty. */
+static bool battery_low(void)
 {
-    int fd = open(AWAKE, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    char status[32];
+    int percent = value(POWER "/battery/capacity");
+    return percent >= 0 && percent <= 10 &&
+           !(get(POWER "/battery/status", status, sizeof(status)) && !strcmp(status, "Charging"));
+}
+
+static bool locked_by_another(const char *path)
+{
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
         return false;
     bool held = flock(fd, LOCK_SH | LOCK_NB) && errno == EWOULDBLOCK;
@@ -652,10 +665,40 @@ static bool stay_awake(void)
     return held;
 }
 
-/* Screen off and nothing else: the app keeps running, audible and at its
- * clock speeds, and the volume keys keep working. Ends on a wake, or when
- * the app lets go: closing its file, as dying does, wakes us at once. */
-static void play_on(void)
+/* An app holds this lock while its sound should go on (docs/APPS.md,
+ * "Stay awake"). Without such an app the file never exists. */
+static bool stay_awake(void)
+{
+    return locked_by_another(AWAKE) && !battery_low();
+}
+
+/* Music that goes on after its app (docs/MUSIC.md): the sound, not the app. */
+static bool music_awake(void)
+{
+    return locked_by_another(BIRD_MUSIC_AWAKE) && !battery_low();
+}
+
+/* 1 with headphones in the socket, 0 without, -1 when nothing says. */
+static int headphones(void)
+{
+#ifdef JACK_FILE
+    return value(JACK_FILE);
+#else
+    struct snd_ctl_elem_value v = { .id = { .iface = SNDRV_CTL_ELEM_IFACE_CARD, .name = "Headphone Jack" } };
+    int fd = open("/dev/snd/controlC0", O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    int failed = ioctl(fd, SNDRV_CTL_IOCTL_ELEM_READ, &v);
+    close(fd);
+    return failed ? -1 : !!v.value.integer.value[0];
+#endif
+}
+
+/* Screen off and the sound goes on. An app that sounds keeps running at its
+ * clock speeds. For music that plays on its own the open game or film is
+ * stopped and the clocks go to their lowest. The volume keys keep working.
+ * Ends on a wake, or a while after the last lock is let go. */
+static void play_on(bool for_music)
 {
     /* A dying app says nothing, so also listen for its file closing. */
     if (events >= 0)
@@ -663,10 +706,45 @@ static void play_on(void)
     pad_only = true;
     grab_inputs();
     pause_sticks();
-    while (!waking() && stay_awake()) {
+    unlink(BIRD_MUSIC_LOST);
+    bool stopped = false;
+    int plugged = headphones();
+    int64_t silent = 0;
+    while (!waking()) {
+        bool app = stay_awake(), music = music_awake();
+        /* for_music: its lock may be let go before the first look, between two songs. */
+        if (!app && (music || for_music) && !stopped) {
+            stopped = true;
+            bird_music_tell("alone");
+            if (*saved.cpu)
+                put(CPU_GOV, "powersave\n");
+            if (*saved.gpu)
+                put(GPU_GOV, "powersave\n");
+        }
+        /* Every round: a game may open after the lid closed, and a freeze may fail. */
+        if (!app && stopped && !paused)
+            pause_app();
+        /* Headphones gone, so the sound ends here, also an app's own: it would
+         * go on from the speaker. */
+        int jack = headphones();
+        if ((plugged == 1 && jack == 0) || exists(BIRD_MUSIC_LOST)) {
+            bird_music_tell("unplugged");
+            break;
+        }
+        plugged = jack;
+        if (app || music) {
+            silent = 0;
+        } else {
+            if (battery_low() || (silent && now() - silent >= LID_GRACE_MS))
+                break;
+            if (!silent)
+                silent = now();
+        }
         struct pollfd p[] = { { wake, POLLIN, 0 }, { events, POLLIN, 0 } };
-        /* An app may also unlock and keep its file, which says nothing. */
-        if (poll(p, 2, 5000) < 0 || p[0].revents)
+        int wait = plugged == 1 ? 1000 : 5000; /* an app may also unlock, which says nothing */
+        if (silent && silent + LID_GRACE_MS - now() < wait)
+            wait = remaining(silent + LID_GRACE_MS);
+        if (poll(p, 2, wait) < 0 || p[0].revents)
             break;
         if (p[1].revents & POLLIN) {
             char data[4096];
@@ -776,6 +854,7 @@ static void wifi_rest(bool sleeping)
 
 static bool restore(void)
 {
+    bird_music_tell("wake");
     record("resume-request");
     /* Complete evdev reader waits on the retained CPU before bringing
      * back the others. Keep the foreground frozen until input is ready. */
@@ -1140,7 +1219,8 @@ static bool standby(enum policy policy, struct settings s)
     /* An app's work after a game doesn't run while asleep. */
     if (exists("/sys/fs/cgroup/system.slice/bird-hook-after-game.scope"))
         run(2500, false, SCOPE, "hook", "stop", "after-game");
-    bool awake = !off && stay_awake();
+    bool app = !off && stay_awake();
+    bool awake = app || (!off && music_awake());
     watch(!awake);
     if (saved.sway)
         run(1000, true, SWAY, "-s", SWAY_SOCKET, "output * power off");
@@ -1152,15 +1232,20 @@ static bool standby(enum policy policy, struct settings s)
             close(slept);
     }
     if (awake) {
-        play_on();
+        play_on(!app);
         /* Woken, or the button is now held, before the app let go. */
         if (waking() || empty) {
             off = held();
             return off && poweroff(policy, s);
         }
         grab_inputs();
-        pause_app();
+        if (!paused)
+            pause_app();
     }
+    if (!off)
+        bird_music_tell("rest"); /* it would play on unheard */
+    if (!off && battery_low())
+        bird_music_tell("stop"); /* and its place in the file is saved (docs/MUSIC.md) */
     if (!off) {
         boot_audio();
         mute();

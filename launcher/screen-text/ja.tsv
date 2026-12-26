@@ -1091,6 +1091,16 @@ Only while Wi-Fi is on anyway.	Wi-Fiがオンの時だけです。
 Never while you play.	プレイ中は行いません。
 A YES   B NO	A はい   B いいえ
 New games get theirs while Wi-Fi is on.	新しいゲームの画像はWi-Fiで届きます。
+A OPEN   X STOP   B EXIT, KEEPS PLAYING	A 開く   X 停止   B 戻る, 再生は続く
+AS LOUD	そのまま
+PAUSE	一時停止
+QUIETER	小さく
+PLAY MUSIC	音楽を再生
+PAUSE MUSIC	音楽を停止
+NEXT SONG	次の曲
+MUSIC VOLUME	音楽の音量
+IN GAMES	ゲーム中
+MUSIC WHILE A GAME PLAYS	ゲーム中の音楽
 TURN WI-FI OFF	WI-FIをオフにする
 TURN WI-FI ON	WI-FIをオンにする
 CONNECTING...	接続中...

@@ -71,6 +71,7 @@ struct radio_player {
     bool shared_lease;          /* the lock is shared: stay on, but a lid still sleeps */
     bool ends;                  /* this one has an end (a film): don't open it again */
     void (*heard)(struct radio_player *, const char *line); /* every line from mpv */
+    const char *keeper;         /* bird-music, when sound may go on after the app */
 };
 
 /* A line of mpv's JSON IPC, ended by a newline. */
@@ -80,11 +81,18 @@ void radio_player_init(struct radio_player *p, const char *mpv, const char *ipc,
 bool radio_play(struct radio_player *p, const char *url);
 /* Starts mpv ahead of the first station, so A has nothing left to start. */
 void radio_warm(struct radio_player *p);
+/* After radio_rejoin and radio_warm: the lock is the app's again. */
+void radio_keep(struct radio_player *p);
 /* The network just came up: don't sit out the wait. */
 void radio_retry_now(struct radio_player *p);
 void radio_pause(struct radio_player *p, bool pause);
 void radio_sleep_after(struct radio_player *p, int minutes);
 void radio_stop(struct radio_player *p);
+/* The app ends and the sound goes on, if it is playing. False: it didn't, and
+ * the caller stops as ever. */
+bool radio_leave(struct radio_player *p, const char *title);
+/* The keeper already plays this address: show it as playing. now: its status file. */
+void radio_rejoin(struct radio_player *p, const char *url, const char *now);
 int radio_player_fd(const struct radio_player *p);
 /* How long a poll may wait before radio_player_step is due, -1 for ever. */
 int radio_player_timeout(const struct radio_player *p);
