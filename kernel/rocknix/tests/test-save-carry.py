@@ -92,7 +92,7 @@ int main(int argc, char **argv)
 {
     if (argc == 5) {    /* as the owner of a game, which holds SIGTERM back */
         int fd = own_signals();
-        return carried(folder_tuple(argv[2]), argv[2], argv[3], fd);
+        return carried(folder_tuple(argv[2]), argv[2], argv[3], fd) ? 0 : CARRY_BACK;
     }
     if (argc != 4) return 2;
     return carry_command(argv[1], argv[2], argv[3]);
@@ -681,7 +681,10 @@ def main(tmp):
     fake = tmp / "fake"
     fake.write_text(f'#!/bin/sh\necho "$*" >>{tmp}/called\nexit ${{STATUS:-0}}\n')
     fake.chmod(0o755)
-    subprocess.run([cc, *cflags, "-O1", "-w", f'-DCARRY="{fake}"', *common, "-o", tmp / "check", tmp / "check.c", *libs],
+    screen, seen = tmp / "screen", tmp / "seen"
+    screen.write_text(f'#!/bin/sh\necho "$*" >>{seen}\nexit 1\n')
+    screen.chmod(0o755)
+    subprocess.run([cc, *cflags, "-O1", "-w", f'-DCARRY="{fake}"', f'-DASK="{screen}"', f'-DPART_SCREEN="{screen}"', *common, "-o", tmp / "check", tmp / "check.c", *libs],
                    check=True)
 
     def check(core, title=pet, status=0):
@@ -695,7 +698,23 @@ def main(tmp):
     (data / "Bird/state/saves-p2").touch()
     assert check("gambatte") == (0, None) and check("snes9x", "SNES/x.sfc") == (0, None)
     assert check("mgba") == (0, f"GB {pet} /rom mgba -")
-    assert check("mgba", status=3)[0] == 3 and check("mgba", status=127)[0] == check("mgba", status=2)[0] == 1
+    assert check("mgba", status=3)[0] == 3 and not seen.exists()
+    # Nobody is sent back to the menu without a word: bird-carry fails, crashes, or an older build's saves stay behind.
+    for status in 2, 127:
+        assert check("mgba", status=status)[0] == 3 and "COULDN'T CHECK YOUR SAVES" in seen.read_text(), status
+        seen.unlink()
+    works = fake.read_text()
+    fake.write_text("#!/bin/sh\nkill -SEGV $$\n")
+    assert check("mgba")[0] == 3 and "COULDN'T CHECK YOUR SAVES" in seen.read_text()
+    fake.write_text(works)
+    seen.unlink()
+    (data / "Bird/state/saves-p2").unlink()
+    card.put(f"Saves/mgba_p1_{'a' * 64}_{'b' * 64}/{pet}/Pet & Go.srm", b"older")
+    (data / "Saves/mgba_p2").write_text("not a folder")
+    assert check("mgba") == (3, None) and "THE CARD CAN'T BE WRITTEN" in seen.read_text()
+    seen.unlink()
+    (data / "Saves/mgba_p2").unlink()
+    (data / "Bird/state/saves-p2").touch()
     card.put(f"Saves/.cores/{pet}", b"mgba\n")
     assert check("mgba") == (0, None) and check("gambatte") == (0, f"GB {pet} /rom gambatte mgba")
     card.put(f"Saves/.cores/{pet}", b"?\n")     # a sync left it: asked whatever starts

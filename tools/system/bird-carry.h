@@ -21,14 +21,14 @@ static bool has_others(const struct tuple *usual)
 }
 
 /* Back to the menu, as when the handheld is turned off while it asks: the owner
- * holds its signals back, so it passes them on. 0 to start the game, CARRY_BACK when the person
- * knows why not, or 1: bird-carry couldn't say, and an older save would run unasked. */
-static int carried(const struct tuple *t, const char *title, const char *rom, int signals)
+ * holds its signals back, so it passes them on. False: no start, and the person knows why. When
+ * bird-carry couldn't say, an older save would run unasked. */
+static bool carried(const struct tuple *t, const char *title, const char *rom, int signals)
 {
     char path[1100], last[40] = "-\n";
     const struct tuple *usual = folder_tuple(title);
     if ((size_t)snprintf(path, sizeof(path), LAST_CORES "%s", title) >= sizeof(path))
-        return 0;
+        return true;
     bool noted = load(path, last, sizeof(last)) > 0;
     /* A note that is there and can't be read is like a sync's "?": nobody knows, so look. */
     if (!noted && usual && has_others(usual) && !bird_absent(path))
@@ -36,15 +36,19 @@ static int carried(const struct tuple *t, const char *title, const char *rom, in
     last[strcspn(last, "\n")] = 0;
     /* Two handhelds playing together both use the usual one, and only for now. */
     if (!usual || !strcmp(noted ? last : usual->core, t->core) || !access(NETPLAY, F_OK))
-        return 0;
+        return true;
     pid_t pid = spawn((char *const[]){ CARRY, (char *)usual->folder, (char *)title, (char *)rom, (char *)t->core,
                                        noted ? last : "-", NULL });
     int status = shown(pid, signals);
     if (status == TURNED_OFF)
-        return CARRY_BACK;
+        return false;
     printf("Bird save carry core=%s last=%s status=%d\n", t->core, noted ? last : "-", status);
     fflush(stdout);
-    return status && status != CARRY_BACK ? 1 : status;
+    if (status && status != CARRY_BACK) {
+        refused = WHY_CARRY;
+        tell(signals);
+    }
+    return !status;
 }
 
 /* For run-content.sh, which starts what the native owner declines. */
@@ -58,5 +62,5 @@ static int carry_command(const char *core, const char *title, const char *rom)
             t = &other_tuples[i];
     if (!t || strcmp(t->core, core))
         return 0;
-    return adopted(t, title) ? carried(t, title, rom, -1) : 1;
+    return (adopted(t, title) || without_older(-1)) && carried(t, title, rom, -1) ? 0 : CARRY_BACK;
 }

@@ -1600,8 +1600,8 @@ static int session(struct game *g, struct scope *s, const char *request)
     size_t owner = sizeof(DATA "/Saves/") + (g->app ? 0 : strlen(g->tuple->saves)); /* a book or a film has none */
     if ((!g->app && !adopted(g->tuple, g->saves + owner) && !without_older(g->signals)) || !owned_saves(g))
         result = TOLD;
-    else if (!g->app && !*g->song && (result = carried(g->tuple, g->saves + owner, g->path, g->signals)))
-        result = result == CARRY_BACK ? TOLD : 1;
+    else if (!g->app && !*g->song && !carried(g->tuple, g->saves + owner, g->path, g->signals))
+        result = TOLD;
     else
         result = g->app || (folders(g->saves) && folders(g->states)) ? play(g, s) : 1;
     stage("provider-returned");

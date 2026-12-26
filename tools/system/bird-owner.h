@@ -144,7 +144,7 @@ static uint64_t game_facts(const char *path, bool before, bool *part)
 
 /* Every start that can't be made has a reason, and the person sees that one (tell). */
 enum why {
-    WHY_NONE, WHY_ROOM, WHY_WRITE, WHY_GAME, WHY_PART, WHY_TWO, WHY_PLAYER, WHY_NAME,
+    WHY_NONE, WHY_ROOM, WHY_WRITE, WHY_GAME, WHY_PART, WHY_TWO, WHY_PLAYER, WHY_NAME, WHY_CARRY,
     WHY_READ, WHY_WHOSE, WHY_OLDER, WHY_VERSION     /* and these ask */
 };
 static enum why refused;
@@ -211,12 +211,14 @@ static bool tell(int signals)
             "FOLDER. MOVE ONE OF THEM AWAY ON A COMPUTER.\n\nNO SAVE WAS CHANGED." },
         [WHY_PLAYER] = { "WHO IS PLAYING?", "CHOOSE IN MANAGE > PLAYERS. THE SAVES OF THIS GAME\nARE NOT TOUCHED BEFORE THAT." },
         [WHY_NAME] = { "THE NAME IS TOO LONG", "THE SAVES OF THIS GAME CAN'T GET A NAME OF THEIR\nOWN. GIVE THE GAME A SHORTER NAME." },
+        [WHY_CARRY] = { "COULDN'T CHECK YOUR SAVES", "YOU LAST PLAYED THIS GAME WITH ANOTHER EMULATOR,\n"
+            "AND ITS SAVES COULDN'T BE CHECKED.\n\nNO SAVE WAS CHANGED. TRY AGAIN, OR SWITCH BACK\nTO THE OTHER EMULATOR." },
         [WHY_READ] = { "OLD SAVES CAN'T BE READ", "SAVES OF THIS NAME ARE DAMAGED OR THE SD CARD DOES\n"
             "NOT GIVE THEM BACK.\n\nNO SAVE WAS CHANGED." },
         [WHY_WHOSE] = { "WHOSE SAVES ARE THESE?", "ANOTHER GAME HAS THIS NAME, AND THE SD CARD DOES\n"
             "NOT SAY WHOSE THE SAVES ARE.\n\nNO SAVE WAS CHANGED." },
-        [WHY_OLDER] = { "OLDER SAVES CAN'T BE READ", "SAVES FROM AN EARLIER VERSION OF THE SYSTEM COULD\n"
-            "NOT BE BROUGHT OVER.\n\nNO SAVE WAS CHANGED." },
+        [WHY_OLDER] = { "OLDER SAVES CAN'T BE READ", "THE SD CARD DOES NOT GIVE BACK YOUR SAVES FROM AN\n"
+            "EARLIER VERSION.\n\nNO SAVE WAS CHANGED. TRY AGAIN." },
         [WHY_VERSION] = { "A NEW VERSION?", "ANOTHER FILE OF THIS NAME WAS HERE BEFORE. THE\n"
             "QUESTION ABOUT ITS SAVES COULD NOT BE SHOWN.\n\nNO SAVE WAS CHANGED." },
     };
@@ -225,8 +227,8 @@ static bool tell(int signals)
             "The game can start without them. They stay on the card.", "START WITHOUT THEM", "BACK" },
         [WHY_WHOSE] = { "WHOSE SAVES ARE THESE?", "Another game has this name, and the SD card doesn't say whose the saves are. "
             "This game can start with a copy of them. The saves themselves are kept as they are.", "START WITH A COPY", "BACK" },
-        [WHY_OLDER] = { "OLDER SAVES CAN'T BE READ", "This game has saves from an earlier version of the system that the SD card doesn't give back. "
-            "The game can start without them. They are kept as they are.", "START WITHOUT THEM", "BACK" },
+        [WHY_OLDER] = { "OLDER SAVES CAN'T BE READ", "The SD card doesn't give back your saves from an earlier version. "
+            "You can play without them. They stay on the card.", "START WITHOUT THEM", "BACK" },
         [WHY_VERSION] = { "A NEW VERSION OF THE GAME?", "Another file of this name was here before, and it has saves of its own. "
             "Is this a newer version of the same game? Either way those saves are kept.", "YES, USE THEM", "NO" },
     };

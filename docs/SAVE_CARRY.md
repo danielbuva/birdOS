@@ -49,7 +49,7 @@ Order in `bird-scope`, after `adopted()` and `owned_saves()`, before the game's 
 
 1. Usual core and no note, or the note names this core: start.
 2. Two handhelds playing together: start. The note stays as it is.
-3. Otherwise `bird-carry` decides and draws. It ends with "start" or "back to the menu".
+3. Otherwise `bird-carry` decides and draws. It ends with "start" or "back to the menu". If it crashes, the game does not start either, and the screen says COULDN'T CHECK YOUR SAVES.
 4. "Start": write the note (staged, `fsync`, rename), then start.
 
 `run-content.sh` starts games the native owner declines. It calls the same check through `bird-scope carry`.

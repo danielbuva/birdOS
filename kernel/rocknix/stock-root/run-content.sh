@@ -2893,7 +2893,11 @@ run_selected() {
 				OWNED=0
 				/usr/bin/bird-scope carry "$BIRD_CORE" "${BIRD_SAVE_TITLE:-${CONTENT#/storage/roms/}}" "$CONTENT" || OWNED=$?
 				[ "$OWNED" -ne 3 ] || return 0
-				[ "$OWNED" -eq 0 ] || return 1
+				if [ "$OWNED" -ne 0 ]; then
+					run_managed /usr/bin/bird-ask message "COULDN'T CHECK YOUR SAVES" \
+						"The game didn't start. No save was changed. Try again."
+					return 0
+				fi
 			fi
 			if [[ $BIRD_EMULATOR == retroarch && ${BIRD_ARCH_READY:-} == 1 &&
 				$CONTENT != *.sh && ! -e /storage/roms/bezels &&
