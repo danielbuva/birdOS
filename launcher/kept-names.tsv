@@ -116,6 +116,11 @@ row	manage-appearance-tiles-6	home-tiles is unchanged; Home tiles is now arrange
 row	manage-appearance-tiles-7	home-tiles is unchanged; Home tiles is now arranged on Home itself
 row	manage-appearance-tiles-8	home-tiles is unchanged; Home tiles is now arranged on Home itself
 row	manage-appearance-tiles-9	home-tiles is unchanged; Home tiles is now arranged on Home itself
+row	manage-appearance-topbar
+row	manage-appearance-topbar-battery
+row	manage-appearance-topbar-bluetooth
+row	manage-appearance-topbar-clock
+row	manage-appearance-topbar-wifi
 row	manage-applications
 row	manage-applications-emulators
 row	manage-battery
@@ -214,6 +219,12 @@ setting	auto-sleep 0
 setting	auto-sleep 10
 setting	auto-sleep 30
 setting	auto-sleep 5
+setting	bar-battery icon
+setting	bar-battery off
+setting	bar-battery percent
+setting	bar-bluetooth off
+setting	bar-clock off
+setting	bar-wifi off
 setting	brightness-step 10
 setting	brightness-step 2
 setting	button-layout dreamcast
