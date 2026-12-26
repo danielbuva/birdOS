@@ -69,6 +69,7 @@ struct job {
     art_u64 picture;
     char kind;
     bool cart, over;
+    int previous;                       /* one-based index of the next request in this bucket */
     struct art_entry result;            /* once over: what any further game gets */
     uint8_t *data;
     size_t size, room;
@@ -674,8 +675,16 @@ static void settle(int game, bool picture)
         picture ? have++ : none++;
 }
 
+/* The network queue keeps each job until the end, even after a transfer
+ * finishes. Use its one-based positions as links so growing the queue never
+ * invalidates them. The newest request for this picture wins, as before. */
+static size_t wanted_buckets(void)
+{
+    return (size_t)game_count * 2 + 1;
+}
+
 /* One picture for one game. A picture that is already wanted gets one more game. */
-static void want(struct job *found, int game, struct job **seen, int *seen_count)
+static void want(struct job *found, int game, int *seen)
 {
     struct store *s = &systems[found->system].store;
     struct art_entry e;
@@ -688,17 +697,20 @@ static void want(struct job *found, int game, struct job **seen, int *seen_count
     }
     /* a renamed game, or one more that shares it */
     known = (!chosen.replace || found->file) && store_get_picture(s, found->picture, &e);
-    for (int i = *seen_count - 1; i >= 0 && !known; i--)
-        if (seen[i]->picture == found->picture && seen[i]->system == found->system) {
-            if (!seen[i]->over) {
-                games[game].next = seen[i]->game;
-                seen[i]->game = game;
-                goto done;
-            }
-            e = seen[i]->result;
-            known = e.width > 0;
-            break;
+    size_t bucket = (found->picture ^ (unsigned)found->system) % wanted_buckets();
+    for (int i = seen[bucket]; i && !known; i = j->previous) {
+        j = jobs[i - 1];
+        if (j->picture != found->picture || j->system != found->system)
+            continue;
+        if (!j->over) {
+            games[game].next = j->game;
+            j->game = game;
+            goto done;
         }
+        e = j->result;
+        known = e.width > 0;
+        break;
+    }
     if (known) {
         e.game = games[game].hash, e.about = 0;
         pthread_mutex_lock(&s->lock);
@@ -717,7 +729,8 @@ static void want(struct job *found, int game, struct job **seen, int *seen_count
         push(&ready, &ready_count, &ready_room, j), open_jobs++, pthread_cond_signal(&makers_wake);
     else if (push(&jobs, &job_count, &job_room, j)) {
         open_jobs++, network_jobs++;
-        seen[(*seen_count)++] = j;
+        j->previous = seen[bucket];
+        seen[bucket] = job_count;
         pthread_cond_signal(&network_wake);
         if (multi)
             curl_multi_wakeup(multi);
@@ -781,7 +794,7 @@ static void describe(int g, const char *stem, const struct match_answer *a)
 
 /* The same game in play, by the name its box was found by. A server that has
  * none says so, and the entry remembers it. */
-static void want_shot(int g, int set, uint32_t picture, struct job **seen, int *seen_count)
+static void want_shot(int g, int set, uint32_t picture, int *seen)
 {
     if (!shots || match_kind(&list, picture) == 'S')     /* its box is one already */
         return;
@@ -789,7 +802,7 @@ static void want_shot(int g, int set, uint32_t picture, struct job **seen, int *
     char file[1100];
     snprintf(file, sizeof(file), "%s/S/%s", list.sets[set].name, index_real_name(picture));
     j.picture = art_hash(file);
-    want(&j, g + game_count, seen, seen_count);
+    want(&j, g + game_count, seen);
 }
 
 static bool lacks_text(int g)
@@ -821,7 +834,7 @@ static void elsewhere(int g, bool had)
     pthread_mutex_unlock(&lock);
 }
 
-static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int *seen_count)
+static bool plan_game(int g, struct locals *l, bool deep, int *seen)
 {
     struct job j = { .system = games[g].system, .set = -1 };
     const char *path = games[g].path, *name = strrchr(path, '/') + 1, *dot = strrchr(name, '.');
@@ -844,12 +857,12 @@ static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int
             j.file = strdup(file);
             j.kind = 'O';
             j.picture = art_hash(file) ^ (art_u64)st.st_size * 31 ^ (art_u64)st.st_mtime * 1000003;
-            want(&j, g, seen, seen_count);
+            want(&j, g, seen);
             /* A person's own box says nothing about which game it is: the name does. */
             if (shots && systems[games[g].system].match) {
                 struct match_answer own = match_game(&list, systems[games[g].system].match, stem, NULL, NULL);
                 if (own.how && own.how != 'l')
-                    want_shot(g, own.set, own.picture, seen, seen_count);
+                    want_shot(g, own.set, own.picture, seen);
             }
             return true;
         }
@@ -907,23 +920,22 @@ static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int
         settle(g, true);                /* the earlier source's picture stays */
         pthread_mutex_unlock(&lock);
     } else {
-        want(&j, g, seen, seen_count);
+        want(&j, g, seen);
         if (text) {
             pthread_mutex_lock(&lock);
             wish_for(g, NULL, false, true);
             pthread_mutex_unlock(&lock);
         }
     }
-    want_shot(g, a.set, a.picture, seen, seen_count);
+    want_shot(g, a.set, a.picture, seen);
     return true;
 }
 
 static void *plan(void *unused)
 {
-    struct job **seen = calloc(2 * (size_t)game_count + 1, sizeof(*seen));
+    int *seen = calloc(wanted_buckets(), sizeof(*seen));
     struct locals *own = calloc((size_t)system_count + 1, sizeof(*own));
     bool *later = calloc((size_t)game_count + 1, 1);
-    int seen_count = 0;
     (void)unused;
     if (!seen || !own || !later)
         goto out;
@@ -946,7 +958,7 @@ static void *plan(void *unused)
             }
             for (int g = systems[s].first; g < systems[s].first + systems[s].count && !stop; g++)
                 if (turn == 2 ? later[g] : games[g].first == !turn)
-                    later[g] = !plan_game(g, &own[s], turn == 2, seen, &seen_count);
+                    later[g] = !plan_game(g, &own[s], turn == 2, seen);
         }
 out:
     pthread_mutex_lock(&lock);

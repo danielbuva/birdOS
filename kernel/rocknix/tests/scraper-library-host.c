@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/* Run the scraper's own planner and store one step at a time. No network,
+ * worker threads or handheld. Only the generated files in this directory. */
+#define _GNU_SOURCE
+#include <assert.h>
+#ifdef __APPLE__
+/* Linux calls in the unused screen and service entry points. */
+#define pipe2(a, b) pipe(a)
+#define eventfd(a, b) (-1)
+#define SYS_ioprio_set 0
+#define sched_setscheduler(a, b, c) ((void)0)
+#define st_mtim st_mtimespec
+#define explicit_bzero(b, n) memset((b), 0, (n))
+#define SOCK_NONBLOCK 0
+#define SOCK_CLOEXEC 0
+#endif
+#define main scraper_main
+#include "bird-scraper.c"
+#undef main
+
+static void sharing(void)
+{
+    enum { N = 5000 };
+    game_count = N;
+    system_count = 2;
+    shots = true;
+    games = calloc(2 * N, sizeof(*games));
+    systems = calloc(4, sizeof(*systems));
+    int *seen = calloc(wanted_buckets(), sizeof(*seen));
+    assert(games && systems && seen);
+    for (int s = 0; s < 4; s++) {
+        char name[20];
+        snprintf(name, sizeof(name), "system-%d", s);
+        assert(store_open(&systems[s].store, ".", name));
+    }
+    for (int i = 0; i < 2 * N; i++)
+        games[i] = (struct game){ .hash = (unsigned)i + 1, .next = -1, .place = -1, .system = (i & 1) + 2 * (i >= N) };
+
+    /* A simple scan for each request. Some pictures collide in the lookup
+     * table, some are the same across systems, and the queue grows twice. */
+    unsigned seed = 123;
+    for (int i = 0; i < 2 * N; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        struct job j = { .system = games[i].system, .picture = (seed >> 8) % 800 + (i % 3) * wanted_buckets() };
+        /* answer_wish can add a held fallback directly to the queue.
+         * It must not move the links or become a shared request. */
+        if (!(i % 71)) {
+            struct job *held = malloc(sizeof(*held));
+            assert(held);
+            *held = j;
+            held->set = -1;
+            assert(push(&jobs, &job_count, &job_room, held));
+        }
+        int before = job_count, same = -1;
+        for (int k = before - 1; k >= 0; k--)
+            if (jobs[k]->set >= 0 && jobs[k]->picture == j.picture && jobs[k]->system == j.system) {
+                same = k;
+                break;
+            }
+        int previous = same < 0 ? -1 : jobs[same]->game;
+        want(&j, i, seen);
+        assert(job_count == before + (same < 0));
+        assert(jobs[same < 0 ? before : same]->game == i && games[i].next == previous);
+    }
+    assert(job_count > 2048);
+    free(seen);
+}
+
+static void completed(void)
+{
+    game_count = 9;
+    games = calloc((size_t)game_count, sizeof(*games));
+    systems = calloc(1, sizeof(*systems));
+    int *seen = calloc(wanted_buckets(), sizeof(*seen));
+    assert(games && systems && seen && store_open(&systems[0].store, ".", "completed"));
+    for (int g = 0; g < game_count; g++)
+        games[g] = (struct game){ .hash = (unsigned)g + 1, .next = -1, .place = -1 };
+    for (int i = 0; i < 3; i++) {
+        struct job j = { .picture = 100u + (unsigned)i };
+        struct art_entry image = { .picture = j.picture, .width = 4, .height = 4 };
+        want(&j, i * 3, seen);
+        struct job *first = jobs[job_count - 1];
+        if (i == 1)
+            image.width = 0;
+        finish(first, &image, i == 2);
+        int before = job_count;
+        want(&j, i * 3 + 1, seen);
+        want(&j, i * 3 + 2, seen);
+        /* Successful jobs can be shared after the fact. Missing and failed
+         * pictures are tried again and the two callers share that retry. */
+        assert(job_count == before + (i != 0));
+        if (i) {
+            assert(games[i * 3 + 2].next == i * 3 + 1);
+            image.width = 4;
+            finish(jobs[job_count - 1], &image, false);
+        }
+        assert(games[i * 3 + 1].settled && games[i * 3 + 2].settled);
+    }
+    assert(!open_jobs && have == 7 && none == 1 && given_up == 1);
+    free(seen);
+}
+
+int main(int argc, char **argv)
+{
+    assert(argc == 2);
+    if (!strcmp(argv[1], "sharing"))
+        sharing();
+    else if (!strcmp(argv[1], "completed"))
+        completed();
+    else
+        return 2;
+    return 0;
+}

@@ -86,6 +86,9 @@ reach people with a new version of the app.
   works through GitHub meanwhile. How many pictures GitHub gives one address in an hour isn't known; when it asks for a
   pause, the app waits and goes on. A host that fails or asks for a pause is left alone for as
   long as it says, or 60 seconds, and the other one goes on alone.
+- When the scraper asks libretro first, games with the same picture in the same system share a download.
+  It looks up that request by system and picture. Screenshots have their own list. If another source goes first,
+  the scraper still asks about each game separately.
 - Wi-Fi is asked for through `bird-phone online` only once a picture is missing, and let go with the last one.
   Without a saved network the app offers the Wi-Fi screen. If the network goes, it tries again by itself.
 - The client says `picture-scraper/1`. No account, name or list is ever sent.
