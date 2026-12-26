@@ -4,6 +4,8 @@
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 from threading import Barrier
@@ -53,6 +55,21 @@ with tempfile.TemporaryDirectory() as tmp:
         os.environ["BIRD_HOME_STYLE"] = style
         demo.make_card(root / style)
         assert (root / style / "bird-data/Bird/state/home-style").read_text() == style + "\n"
+
+    if shutil.which("clang"):
+        demo.HERE = root
+        (root / "film.c").write_text(
+            '#include <stdio.h>\nint main(void) { return printf("%s %d", BIRD_LOOK, VALUE) < 0; }\n')
+        os.environ["BIRD_LOOK_FLAGS"] = "-DVALUE=1"
+        first = demo.build_film("one", root)
+        assert demo.build_film("one", root) == first
+        assert subprocess.check_output([first]) == b"one/look.h 1"
+        os.environ["BIRD_LOOK_FLAGS"] = "-DVALUE=2"
+        assert subprocess.check_output([demo.build_film("one", root)]) == b"one/look.h 2"
+        assert subprocess.check_output([demo.build_film("two", root)]) == b"two/look.h 2"
+        assert subprocess.check_output([first]) == b"one/look.h 1"
+    else:
+        print("skip - checking film variants needs clang")
 
     try:
         from PIL import Image

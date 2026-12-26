@@ -116,6 +116,23 @@ def create_card(card):
     (clock / "clock.tsv").write_text("bird-clock 1\nzone\tEurope/Madrid\n")
 
 
+def build_film(look, tmp):
+    source = HERE / "film.c"
+    flags = os.environ.get("BIRD_LOOK_FLAGS", "").split()
+    options = ["-std=gnu11", "-O2", "-w", f'-DBIRD_LOOK="{look}/look.h"', *flags]
+
+    def compile_to(output):
+        subprocess.run(["clang", *options, "-o", output, source], check=True)
+
+    # Tours share one source tree. Keep every set of definitions separate.
+    # An extra include path or other input needs its own build.
+    if os.environ.get("BIRD_TEST_FIXTURES") and all(f.startswith("-D") for f in flags):
+        import host_fixtures
+        return host_fixtures.once("film", [str(source), shutil.which("clang"), *options], compile_to)
+    compile_to(tmp / "film")
+    return tmp / "film"
+
+
 def main():
     look = sys.argv[1]
     out = pathlib.Path(sys.argv[2]).resolve()
@@ -144,9 +161,8 @@ def main():
         if os.environ.get("BIRD_HOME_BUILT"):  # the word in the start archive
             (tmp / "opt/bird/theme").mkdir(parents=True, exist_ok=True)
             (tmp / "opt/bird/theme/home").write_text(os.environ["BIRD_HOME_BUILT"] + "\n")
-        subprocess.run(["clang", "-std=gnu11", "-O2", "-w", f'-DBIRD_LOOK="{look}/look.h"',
-                        *os.environ.get("BIRD_LOOK_FLAGS", "").split(), "-o", tmp / "film", HERE / "film.c"], check=True)
-        film = subprocess.Popen([tmp / "film", tmp, script], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        program = build_film(look, tmp)
+        film = subprocess.Popen([program, tmp, script], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         video = out / f"{look}.mp4"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s",
                         "720x480", "-r", "30", "-i", "-", "-pix_fmt", "yuv420p", "-crf", os.environ.get("BIRD_FILM_CRF", "20"), video],
