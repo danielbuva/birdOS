@@ -195,8 +195,10 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     }
     if (number == 56 && fake_panel[0]) {
         char path[128];
+        /* Only a replaced file may be created. */
         int fd = open(panel_path((const char *)a1, path, sizeof(path)),
-                      (int)a2 & O_ACCMODE);
+                      (int)a2 & (O_ACCMODE | ((a2 & O_TRUNC) ? O_CREAT | O_TRUNC : 0)),
+                      0600);
         return fd < 0 ? -ENOENT_LINUX : fd;
     }
     if (number == 48 && !strcmp((const char *)a1, SWITCH_ENABLED)) {
@@ -236,8 +238,9 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         if (!strcmp((const char *)a0, VOLUME_PROGRAM)) {
             if (fake_worker == 1) return -ENOENT_LINUX;
             snprintf(command, sizeof(command),
-                     "sleep .1; printf 'x=1\\naudio.volume=%s\\n' >%s/system.cfg; exit %d",
-                     !strcmp(args[1], "up") ? "45" : "35", fake_panel, fake_worker);
+                     "sleep .1; [ %d = 0 ] && printf 'x=1\\naudio.volume=%s\\n' >%s/system.cfg; exit %d",
+                     fake_worker, !strcmp(args[1], "up") ? "45" : "35", fake_panel,
+                     fake_worker);
         } else if (!strcmp((const char *)a0, OSD_PROGRAM))
             snprintf(command, sizeof(command), "printf '[%s]' >>%s/sent", args[1], fake_panel);
         else if (!strcmp((const char *)a0, CLIP_PROGRAM))
@@ -873,6 +876,7 @@ int main(int argc, char **argv) {
         ok &= check(mkdir(fake_panel, 0700) == 0, "no panel directory");
         put_level("/max_brightness", 2499);
         put_level("/brightness", 25);
+        put_text("/system.cfg", "audio.volume=50\n");
         put_level(MENU_DIM_RECORD, 1250);
         keys.menu_held = 1;
         handle_volume(&press, &keys);
@@ -909,31 +913,51 @@ int main(int argc, char **argv) {
                     "the levels the menu was told at its keys");
 
         /* The program that owns the screen gets the new level with the press,
-         * before the worker has saved it: one step from the saved one, and from
-         * the one last shown while presses follow each other. */
+         * before the worker has saved it. The card is read once: later presses
+         * step from the level last shown, whatever the file says meanwhile.
+         * The pauses let earlier workers finish writing it. */
         fake_worker = 0;
+        usleep(300000);
         put_text("/system.cfg", "audio.volume=40\n");
-        volume_shown_until_ns = 0;
+        volume_known = 0;
         put_text(OSD_TARGET, "kiosk\n");
         run_volume(1);
         ok &= check(shown("1<Volume 45\n>"), "kiosk volume message");
         put_text(OSD_TARGET, "retroarch\n");
+        usleep(300000);
+        put_text("/system.cfg", "audio.volume=10\n");
         run_volume(1);
-        ok &= check(shown("2<BIRD_LEVEL Volume 50>"), "a second press did not step on");
+        ok &= check(shown("2<BIRD_LEVEL Volume 50>"), "a second press read the card again");
         run_volume(-1);
         ok &= check(shown("2<BIRD_LEVEL Volume 45>"), "RetroArch volume message");
+        usleep(300000);
         put_text("/system.cfg", "audio.volume=100\n");
-        volume_shown_until_ns = 0;
+        volume_known = 0;
         run_volume(1);
         ok &= check(shown("2<BIRD_LEVEL Volume 100>"), "the bar went past the top");
+        usleep(300000);
         put_text("/system.cfg", "audio.volume=0\n");
-        volume_shown_until_ns = 0;
+        volume_known = 0;
         run_volume(-1);
         ok &= check(shown("2<BIRD_LEVEL Volume 0>"), "the bar went past the bottom");
+        /* A failed change ends at the level that holds, and so does the next
+         * press: a worker that ran and failed, then one that cannot start. */
+        usleep(300000);
+        put_text("/system.cfg", "audio.volume=40\n");
+        volume_known = 0;
+        for (fake_worker = 3; fake_worker > 0; fake_worker -= 2) {
+            run_volume(1);
+            ok &= check(shown("2<BIRD_LEVEL Volume 45>2<BIRD_LEVEL Volume 40>"),
+                        "a failed change left its level on the bar");
+            run_volume(1);
+            ok &= check(shown("2<BIRD_LEVEL Volume 45>2<BIRD_LEVEL Volume 40>"),
+                        "a press stepped from a level that never came");
+        }
+        fake_worker = 0;
         /* No game: the menu is told. */
         put_text(OSD_TARGET, "none\n");
         put_text("/system.cfg", "audio.volume=60\n");
-        volume_shown_until_ns = 0;
+        volume_known = 0;
         run_volume(1);
         ok &= check(shown("1<menu Volume 65\n>"), "the menu was not told");
         put_text(OSD_TARGET, "retroarch\n");

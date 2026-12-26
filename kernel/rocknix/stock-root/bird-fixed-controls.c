@@ -37,6 +37,7 @@ typedef signed long s64;
 #define O_RDONLY 0
 #define O_WRONLY 1
 #define O_CREAT 0100
+#define O_TRUNC 01000
 #define O_APPEND 02000
 #define O_NONBLOCK 04000
 #define O_DSYNC 010000
@@ -102,6 +103,7 @@ typedef signed long s64;
 #define OSD_PROGRAM "/flash/bird/bird-control-osd.sh" /* Sway sessions only */
 #define SWAY_SOCKET "/var/run/0-runtime-dir/sway-ipc.0.sock"
 #define OSD_TARGET "/run/bird/osd-target"
+#define VOLUME_UNSAVED "/run/bird/volume-unsaved" /* the level after a failed change */
 #define KIOSK_SOCKET "bird-kiosk-osd"
 #define MENU_SOCKET "bird-menu-level" /* launcher/bird-level.h */
 #define RETROARCH_COMMAND_PORT 55355
@@ -608,6 +610,7 @@ static void trace_suspend(const char *source, const char *action,
 
 /* The saved volume as bird-volume.sh reads it: the last system.audio.volume,
  * else audio.volume, else global.audio.volume, and 50 for anything else. */
+static int settings_read; /* the file has been opened at least once */
 static u64 saved_volume(void) {
     static const char *const keys[] = {
         "system.audio.volume", "audio.volume", "global.audio.volume"};
@@ -620,6 +623,7 @@ static u64 saved_volume(void) {
     long fd = sys_open(SETTINGS, O_RDONLY | O_CLOEXEC);
 
     if (fd < 0) return 50;
+    settings_read = 1;
     do {
         long index;
         count = sys_read((int)fd, buffer, sizeof(buffer));
@@ -768,6 +772,22 @@ static int report_exec_failure(int fd) {
     return result == 1;
 }
 
+/* A worker failed, so the level shown at its press never came. Show the one
+ * that holds, and leave it for the next press to step from (tmpfs). */
+static void report_unsaved(void) {
+    u64 level = saved_volume();
+    long fd = sys_open_mode(VOLUME_UNSAVED, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,
+                            0600);
+
+    if (fd >= 0) {
+        char text[4] = {(char)('0' + level / 100U), (char)('0' + level / 10U % 10U),
+                        (char)('0' + level % 10U), '\n'};
+        write_all((int)fd, text, sizeof(text));
+        sys_close((int)fd);
+    }
+    (void)show_level("Volume", level);
+}
+
 /*
  * Detach every potentially long-running action with a double fork.  The short
  * intermediate child is reaped synchronously; the action itself is adopted by
@@ -820,10 +840,13 @@ static int dispatch_action(const char *path, const char *first,
                     do {
                         result = sys_wait4(worker, &status, 0);
                     } while (result == -EINTR);
-                    /* The bar was shown with the press (run_volume). */
+                    /* The bar was shown with the press (run_volume). A
+                     * worker that could not start is run_volume's. */
                     struct player player;
-                    if (result == worker && status != 127 << 8 &&
-                        !find_player(&player) && sys_faccessat(SWAY_SOCKET) == 0)
+                    int ran = result == worker && status != 127 << 8;
+                    if (ran && status) report_unsaved();
+                    if (ran && !find_player(&player) &&
+                        sys_faccessat(SWAY_SOCKET) == 0)
                         sys_execve(OSD_PROGRAM, osd);
                     sys_exit(0);
                 }
@@ -864,28 +887,35 @@ static int spawn_action(const char *path, const char *first,
     return dispatch_action(path, first, second, THEN_NOTHING);
 }
 
-/* The bar comes with the press, before the slow worker has saved anything. While
- * presses follow each other it steps from the level last shown, as the workers,
- * one after another, step the saved one. */
-#define LEVEL_FOLLOWS_NS 2000000000UL
-static u64 volume_shown, volume_shown_until_ns;
-
-static void show_volume(int direction) {
-    u64 now = now_ns();
-    u64 level = now < volume_shown_until_ns ? volume_shown : saved_volume();
-
-    if (direction > 0) level = level > 95U ? 100U : level + 5U;
-    else level = level < 5U ? 0U : level - 5U;
-    volume_shown = level;
-    volume_shown_until_ns = now + LEVEL_FOLLOWS_NS;
-    (void)show_level("Volume", level);
-}
+/* The bar comes with the press, before the slow worker has saved anything. The
+ * level is read from the card once, then stepped here as the workers, one after
+ * another, step the saved one: a stuck card holds up no later button. */
+static u64 volume_level;
+static int volume_known;
 
 static void run_volume(int direction) {
-    show_volume(direction);
+    u64 before;
+
+    if (read_number(VOLUME_UNSAVED, &volume_level)) {
+        (void)sys_unlink(VOLUME_UNSAVED);
+        volume_known = 1;
+    }
+    if (!volume_known) {
+        volume_level = saved_volume();
+        volume_known = settings_read; /* not before storage is there */
+    }
+    before = volume_level;
+    if (direction > 0) volume_level = before > 95U ? 100U : before + 5U;
+    else volume_level = before < 5U ? 0U : before - 5U;
+    (void)show_level("Volume", volume_level);
+
     int result = dispatch_action(VOLUME_PROGRAM, direction > 0 ? "up" : "down",
                                  0, THEN_SHOW_VOLUME);
 
+    if (result != SPAWN_DISPATCHED) {
+        volume_level = before;
+        (void)show_level("Volume", before);
+    }
     if (result == SPAWN_DISPATCHED)
         log_text(direction > 0
                      ? "bird-fixed-controls: volume-up\n"

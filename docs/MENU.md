@@ -127,7 +127,9 @@ Volume and brightness, our own, everywhere. Written and run on a computer, **on 
 - **One drawing:** [bird-level-draw.h](../launcher/bird-level-draw.h) is a list of rectangles. A sign, twenty steps (one
   a press) and the number.
 - **With the press.** `bird-fixed-controls` says the new level before the slow volume worker has saved it, as a datagram:
-  to the game's host, else to the menu. Presses that follow each other step from the level last shown.
+  to the game's host, else to the menu. It reads the saved level from the card once and steps its own copy from then
+  on, so a stuck card holds up no later button. A change that fails is followed by the level that holds. Known: very
+  fast up and down right at 0 or 100 can show a wrong end level.
 - **It leaves by itself** after 1.2 s. In the menu any button takes it away at once and then does what it does.
 - **A look's colours:** its quick panel's, or `LOOK_LEVEL_COLOURS` in its `look.h` (back, edge, filled, empty, sign and
   number). A look that draws its own panel and names none gets a neutral dark bar.
