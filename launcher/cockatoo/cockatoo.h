@@ -890,7 +890,7 @@ static void ckt_typing(void) {
 
 /* A game's or a system's emulator and power. A grown-up's page. */
 static void ckt_choices(void) {
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int y = 76 + (int)row * 146, lit = row == selection;
         char head[32], value[64];
         ckt_case(head, sizeof(head), menu_word[row ? WORD_POWER : WORD_EMULATOR], 0);

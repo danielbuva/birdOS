@@ -1,5 +1,5 @@
 /* Made by zones.py from tzdata's zone1970.tab (public domain). */
-static const struct { const char *part, *city, *zone; } zones[] = {
+static const struct { char part[13], city[15], zone[31]; } zones[] = {
     {"AFRICA", "ABIDJAN", "Africa/Abidjan"},
     {"AFRICA", "ACCRA", "Africa/Accra"},
     {"AFRICA", "ADDIS ABABA", "Africa/Addis_Ababa"},

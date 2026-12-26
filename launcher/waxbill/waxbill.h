@@ -608,7 +608,7 @@ static void wx_list(void) {
 static void wx_choices(void) {
     const char *name = item_name(choices.item), *note = choices_note();
     if (name) wx_middle(WX_L, 24, 76, WX_W - 48, name, WX_INK, WX_PAPER);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = 136 + (int)row * 122, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 back = lit ? WX_SOFT : WX_PAPER, ink = fixed ? WX_GREY : lit ? WX_INK : WX_PLUM;

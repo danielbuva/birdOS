@@ -1673,6 +1673,9 @@ theme_refused() { # action
 	THEME_FAILED=
 	[ -n "$THEME_BACK" ] || return 0
 	use_menu "$THEME_BACK_NAME" || use_menu -
+	# The menu that ran is replaced: had it just stopped, this one is not to blame.
+	# By name it can't be told, as two choices may share a program.
+	STOPPED=
 	THEME_BACK=
 	{ IFS= read -r why <"$THEME_WHY"; } 2>/dev/null || :
 	case "${1:-}" in 11|14) return 0 ;; esac
@@ -2380,6 +2383,7 @@ while :; do
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
+	STOPPED=$LAUNCHER
 	# A game starts at once (above) beside a theme being written. The next action,
 	# or switching off from the game, waits for it, and hears then how it went.
 	if [ "$RESULT" = 10 ] && [ -n "${THEME_WRITING:-}" ]; then
@@ -2388,16 +2392,16 @@ while :; do
 		home_write_wait
 		[ -z "${THEME_FAILED:-}" ] || theme_refused "$RESULT"
 	fi
-	case "$RESULT" in 1[0-9]|2[0-8]) MENU_CRASHES=0 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-9]|30) MENU_CRASHES=0 ;; esac
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
-	case "$RESULT" in 1[0-9]|2[0-9]) update_note "$RESULT" || RESULT=13 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-9]|30) update_note "$RESULT" || RESULT=13 ;; esac
 	# A reload and sleep don't wait for a port that still closes, and switching off
 	# has its own word when one doesn't end. The menu has asked before all others.
 	case "$RESULT" in
 		11|13|14|22) ;;
-		1[0-9]|2[0-9])
+		1[0-9]|2[0-9]|30)
 			closing_wait || {
 				rm -f "$REQUEST"
 				continue
@@ -2430,7 +2434,9 @@ while :; do
 		30) run_downloads ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
-			menu_crashed
+			# A refused theme may have replaced the menu that stopped already: the
+			# one brought back is not to blame.
+			case "$RESULT:$STOPPED" in 129:*|130:*|143:*|*:?*) menu_crashed ;; esac
 			;;
 	esac
 done

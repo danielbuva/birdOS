@@ -3303,6 +3303,21 @@ static int run_opens_tests(void) {
         ok &= check(choices.extras && !strcmp(fake_write_capture, line), "a game says what its system does anyway");
         choices_step(BTN_SOUTH, "");
     }
+    /* X on a game's Start page: its own page, said in the footer. */
+    view = VIEW_GAMES;
+    selection = 0U;
+    (void)random_scope();
+    const char *x = menu_word[WORD_RANDOM];
+    choices_step(BTN_START, "");
+    ok &= check(random_scope() != RANDOM_NONE && menu_word[WORD_RANDOM] == menu_word[WORD_DETAILS],
+                "a game's Start page does not say Details");
+    choices_step(BTN_WEST, "");
+    ok &= check(view == VIEW_GAMES && selection == 0U, "X did not leave the Start page");
+    ok &= check(framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 || saver == SAVER_DETAILS,
+                "X did not open the game's page");
+    if (saver == SAVER_DETAILS) stop_saver();
+    (void)random_scope();
+    ok &= check(menu_word[WORD_RANDOM] == x, "the word for X was not put back");
     return ok;
 }
 

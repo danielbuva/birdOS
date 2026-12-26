@@ -1118,7 +1118,7 @@ static void blade_choices(int left, int right) {
     (void)blade_text(&blade_mid, left, 92, blade_item_title(choices.item, title, sizeof(title)),
                      0x1c1f24U, 256U, right - left, 0);
     blade_fill(left, 114, right, 115, 0U, 70U);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = blade_title(row ? choices_power_text() : choices_core_text(),
                                       words, sizeof(words));

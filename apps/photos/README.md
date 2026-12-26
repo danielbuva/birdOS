@@ -38,10 +38,14 @@ There is no delete button. The file browser does that.
 - **Ahead of the person.** In the grid the chosen picture is already being opened. While looking, the next two and the one before are.
 - **Up to four short-lived workers,** one for each core. They write into shared memory, and moving on ends work nobody needs.
   The viewer itself only draws. Without a press nothing runs.
+- **Only an open album holds pictures.** Its 96 thumbnails share one memory mapping. Each larger picture has its own.
+  Going back to the album list frees them all.
 
 ## Safe with files from anywhere
 
-Each worker may use 512 MB, gives up root before it reads the first byte, and dies alone. Refused as too big: over 200 megapixels, over 100
+Each worker may use 512 MB, gives up root before it reads the first byte, and dies alone.
+If it takes a minute, it stops and the viewer marks the picture as damaged.
+Refused as too big: over 200 megapixels, over 100
 for HEIC, 40 for GIF, BMP and interlaced PNG, and progressive JPEGs that would need more than 220 MB.
 
 ## Measured on an x86-64 computer

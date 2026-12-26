@@ -1,5 +1,7 @@
 #define _GNU_SOURCE
 #include "clock-data.h"
+#include "../kit/bird-read.h"
+#include "../kit/bird-write.h"
 #include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -18,7 +20,12 @@ static const char *home(const char *name, char *path, size_t size)
 
 int64_t clock_now(void)
 {
-    return time(NULL);
+    /* Use the same clock as clock_next(). Just after a timer fires, time()
+     * can still give the preceding second. Then clock_take() misses the
+     * alarm and a question on the screen has no timer left to wake it. */
+    struct timespec t;
+    clock_gettime(CLOCK_REALTIME, &t);
+    return t.tv_sec;
 }
 
 int64_t clock_boot_ms(void)
@@ -51,7 +58,9 @@ void clock_load(struct clock_data *data)
 {
     char path[512], line[256], zone[64];
     *data = (struct clock_data){ .zone = "UTC", .length = 300 };
-    FILE *file = fopen(home("clock.tsv", path, sizeof(path)), "re");
+    FILE *file = bird_read(home("clock.tsv", path, sizeof(path)));
+    if (!file && errno != ENOENT)
+        exit(1);                /* Leave unreadable settings alone. */
     if (file && fgets(line, sizeof(line), file) && !strcmp(line, "bird-clock 1\n"))
         while (fgets(line, sizeof(line), file)) {
             int a, b, c, d;
@@ -85,8 +94,11 @@ void clock_load(struct clock_data *data)
                        (a == RING_ALARM || a == RING_TIMER))
                 data->missed[data->misses++] = (struct missed){ a, when };
         }
-    if (file)
+    if (file) {
+        if (ferror(file))
+            exit(1);
         fclose(file);
+    }
     clock_zone(data->zone);
 }
 
@@ -96,7 +108,7 @@ static bool replace(const char *name, const char *text)
     char path[512], fresh[520];
     home(name, path, sizeof(path));
     snprintf(fresh, sizeof(fresh), "%s.new", path);
-    int fd = open(fresh, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    int fd = bird_output(fresh, O_TRUNC, 0600);
     if (fd < 0)
         return false;
     size_t length = strlen(text);

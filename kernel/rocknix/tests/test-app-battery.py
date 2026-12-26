@@ -67,7 +67,7 @@ class Battery(unittest.TestCase):
 
     def report(self):
         out = subprocess.run([self.app, "report"], env={**os.environ, **self.env}, check=True,
-                             capture_output=True, text=True).stdout
+                             capture_output=True, text=True, timeout=5).stdout
         return [line.split("\t") for line in out.splitlines()]
 
     def test_counts(self):
@@ -82,8 +82,103 @@ class Battery(unittest.TestCase):
         self.assertEqual(rows["title"], ["3800", "12", "/storage/roms/PS/Long Game (USA).chd"])
 
     def test_no_journal(self):
+        os.mkfifo(self.top / "play-log")  # no battery interval can need the play log
         rows = {r[0]: r[1:] for r in self.report()}
         self.assertEqual(rows["games"], ["0", "0"])
+
+    def test_a_pipe_in_place_of_a_journal_stops_the_app(self):
+        for name in ("battery-log", "play-log"):
+            self.journals()
+            path = self.top / name
+            path.unlink()
+            os.mkfifo(path)
+            app = App([str(self.app)], env=self.env)
+            self.assertEqual(app.end(), 1)  # the launcher shows the app error
+            path.unlink()
+
+    def test_a_pipe_in_place_of_the_gauge_shows_the_read_error(self):
+        def picture():
+            app = App([str(self.app)], env=self.env)
+            time.sleep(0.3)
+            pixels = app.pixels()
+            app.press("b")
+            self.assertEqual(app.end(), 0)
+            return pixels
+
+        normal = picture()
+        gauge = self.top / "capacity"
+        gauge.unlink()
+        error = picture()
+        self.assertNotEqual(error, normal)
+        os.mkfifo(gauge)
+        self.assertEqual(picture(), error)
+
+    def test_one_name_per_game_after_the_sessions_are_gone(self):
+        log = "".join(mark("a", 300 * i, 80 - i) for i in range(7))
+        play = "".join(f"g {BOOT} {300 * i} {T} /storage/roms/GB/{name}.gb\n"
+                       f"e {BOOT} {300 * (i + 1)} {T} 0\n"
+                       for i, name in enumerate(["Sample-A", "Sample-B", "Sample-B", "Sample-A", "Sample-A", "Sample-A"]))
+        (self.top / "battery-log").write_text(log)
+        (self.top / "play-log").write_text(play)
+        self.assertEqual([row[1:] for row in self.report() if row[0] == "title"],
+                         [["1200", "4", "/storage/roms/GB/Sample-A.gb"],
+                          ["600", "2", "/storage/roms/GB/Sample-B.gb"]])
+
+    def test_graph_keeps_an_interval_that_started_before_the_last_day(self):
+        self.env["BIRD_BATTERY_EPOCH"] = str(T + 1000 + 86400)
+
+        def graph(log):
+            (self.top / "battery-log").write_text(log)
+            app = App([str(self.app)], env=self.env)
+            time.sleep(0.3)
+            app.press("r1", settle=0.2)
+            pixels = app.pixels()
+            app.press("b")
+            self.assertEqual(app.end(), 0)
+            return pixels
+
+        recent = mark("a", 1600, 78) + mark("a", 1900, 77)
+        crossing = mark("a", 600, 79) + recent
+        self.assertEqual(graph(mark("a", 100, 80) + crossing), graph(crossing))
+        self.assertNotEqual(graph(crossing), graph(recent))
+
+    def test_overlapping_sessions_out_of_order_and_another_boot(self):
+        other = "fedcba98"
+        # A repeated start time forces a fresh lookup. The interval centered
+        # at 650 falls outside the short session, but the one at 400 is in it.
+        log = "".join(mark("a", up, 90 - n) for n, up in enumerate([0, 200, 600, 700, 1000, 0, 300]))
+        log += (mark("a", 0, 80) + mark("a", 400, 79)).replace(BOOT, other)
+        sessions = [(BOOT, 0, 1000), (other, 0, 1000), (BOOT, 400, 600), (BOOT, 700, 1100)]
+        play = "".join(f"g {boot} {start} {T} /storage/roms/GB/Sample-{i}.gb\n"
+                       f"e {boot} {end} {T} 0\n" for i, (boot, start, end) in enumerate(sessions))
+        (self.top / "battery-log").write_text(log)
+        (self.top / "play-log").write_text(play)
+        self.assertEqual([row[1:] for row in self.report() if row[0] == "title"],
+                         [["400", "1", "/storage/roms/GB/Sample-1.gb"],
+                          ["600", "3", "/storage/roms/GB/Sample-0.gb"],
+                          ["300", "1", "/storage/roms/GB/Sample-3.gb"],
+                          ["400", "1", "/storage/roms/GB/Sample-2.gb"]])
+
+    def test_a_pipe_cannot_receive_a_trimmed_journal(self):
+        log = self.top / "battery-log"
+        log.write_text("".join(mark("a", i, 50) for i in range(1, 12000)))
+        original = log.read_bytes()
+        temp = self.top / "battery-log.new"
+        os.mkfifo(temp)
+        for connected in (False, True):
+            reader = os.open(temp, os.O_RDONLY | os.O_NONBLOCK) if connected else None
+            try:
+                # no trim, but the screen opens and B leaves it
+                app = App([str(self.app)], env=self.env)
+                app.press("b")
+                self.assertEqual(app.end(), 0)
+                self.assertEqual(log.read_bytes(), original)
+                self.assertTrue(temp.is_fifo())
+                if connected:
+                    self.assertEqual(os.read(reader, 1), b"")
+            finally:
+                if connected:
+                    os.close(reader)
 
     def test_a_long_journal_loses_its_older_half(self):
         log = self.top / "battery-log"
@@ -106,7 +201,7 @@ class Battery(unittest.TestCase):
                 app.shot(f"{SHOTS}/battery-{name}.png")
             app.press("r1", settle=0.2)
         app.press("b")
-        self.assertEqual(app.process.wait(5), 0)
+        self.assertEqual(app.end(), 0)
         self.assertEqual(len(set(pictures)), 3)
 
 

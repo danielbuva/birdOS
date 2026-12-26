@@ -10,6 +10,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../kit/bird-read.h"
+#include "../kit/bird-write.h"
 
 #define PLAUSIBLE 1700000000LL
 #define LONGEST_STEP 3600       /* one percent never lasts this long awake */
@@ -19,8 +21,8 @@
 #define GAUGE_DOUBT 2           /* percent: a whole step may be missing at each end */
 #define MAX_TITLES 128
 
-struct mark { char type, boot[9], state; long up; long long epoch; int percent; };
-struct play { char boot[9]; long from, to; char *path; };
+struct mark { char type, boot[9], state; int percent; long up; long long epoch; };
+struct play { char boot[9]; bool named; long from, to; char *path; };
 struct use { long seconds; int percent; };
 struct title_use { const char *path; struct use use; };
 
@@ -44,16 +46,27 @@ static inline void *history_more(void *at, size_t count, size_t size)
     return at;
 }
 
+static inline FILE *history_open(const char *path, long limit);
+
+/* A new card has no journals. An unreadable one needs the app error screen. */
+static inline FILE *history_file(const char *path, off_t *size)
+{
+    FILE *f = bird_read_size(path, size);
+    if (!f && errno != ENOENT)
+        exit(1);
+    return f;
+}
+
 /* "<type> <boot> <uptime> <epoch> <percent> <d|c>". A torn line is skipped. */
-static inline void history_marks(struct history *h, const char *path)
+static inline void history_marks(struct history *h, const char *path, long limit)
 {
     char line[256];
-    FILE *f = fopen(path, "r");
+    FILE *f = history_open(path, limit);
     if (!f)
         return;
     while (fgets(line, sizeof(line), f)) {
         struct mark m = {0};
-        if (!strchr(line, '\n') ||
+        if (line[0] == '\n' || !strchr(line, '\n') ||
             sscanf(line, "%c %8s %ld %lld %d %c", &m.type, m.boot, &m.up, &m.epoch, &m.percent, &m.state) != 6 ||
             !strchr("asw", m.type) || strlen(m.boot) != 8 || m.up < 0 || m.percent < 0 || m.percent > 100 ||
             (m.state != 'c' && m.state != 'd'))
@@ -61,6 +74,8 @@ static inline void history_marks(struct history *h, const char *path)
         h->marks = history_more(h->marks, h->count, sizeof(m));
         h->marks[h->count++] = m;
     }
+    if (ferror(f))
+        exit(1);
     fclose(f);
 }
 
@@ -70,11 +85,15 @@ static inline void history_plays(struct history *h, const char *path)
     static const char roms[] = "/storage/roms/";
     char line[1024];
     bool open = false;
-    FILE *f = fopen(path, "r");
+    if (h->count < 2)           /* No interval to match to a game. */
+        return;
+    FILE *f = history_file(path, NULL);
     if (!f)
         return;
     while (fgets(line, sizeof(line), f)) {
-        char type, boot[9];
+        char boot[9], type = line[0];
+        if (type != 'g' && type != 'e')
+            continue;
         long up;
         long long epoch;
         int at = 0;
@@ -82,7 +101,7 @@ static inline void history_plays(struct history *h, const char *path)
         if (!end)
             continue;
         *end = 0;
-        if (sscanf(line, "%c %8s %ld %lld%n", &type, boot, &up, &epoch, &at) != 4 || (type != 'g' && type != 'e'))
+        if (sscanf(line, "%c %8s %ld %lld%n", &type, boot, &up, &epoch, &at) != 4)
             continue;
         if (open) { /* also a start that never saw its end */
             struct play *p = &h->plays[h->play_count - 1];
@@ -97,17 +116,30 @@ static inline void history_plays(struct history *h, const char *path)
         memcpy(p->boot, boot, sizeof(boot));
         p->from = up;
         p->to = -1; /* still running, or cut off: until the boot's last mark */
+        p->named = false;
         p->path = strdup(line + at + 1);
+        if (!p->path)
+            exit(1);
         open = true;
     }
+    if (ferror(f))
+        exit(1);
     fclose(f);
 }
 
-static inline const struct play *history_game(const struct history *h, const char *boot, long up)
+static inline struct play *history_game(struct history *h, const char *boot, long up, size_t *end)
 {
-    for (size_t i = h->play_count; i--;) {
-        const struct play *p = &h->plays[i];
-        if (!strcmp(p->boot, boot) && p->from <= up && (p->to < 0 || up <= p->to))
+    /* An earlier point in this boot cannot match a later start or another boot.
+     * Keep a session that ended before this point. It may match the next one. */
+    while (*end) {
+        const struct play *p = &h->plays[*end - 1];
+        if (p->from <= up && !strcmp(p->boot, boot))
+            break;
+        (*end)--;
+    }
+    for (size_t i = *end; i--;) {
+        struct play *p = &h->plays[i];
+        if (p->from <= up && (p->to < 0 || up <= p->to) && !strcmp(p->boot, boot))
             return p;
     }
     return NULL;
@@ -122,6 +154,9 @@ static inline void history_add(struct use *use, long seconds, int percent)
 /* Newest first, so the estimates follow how the handheld is used now. */
 static inline void history_sum(struct history *h)
 {
+    size_t end = h->play_count;
+    const char *boot = NULL;
+    long last = 0;
     for (size_t i = h->count; i-- > 1;) {
         const struct mark *from = &h->marks[i - 1], *to = &h->marks[i];
         long seconds = to->up - from->up;
@@ -135,7 +170,12 @@ static inline void history_sum(struct history *h)
         }
         if (seconds > LONGEST_STEP)
             continue;
-        const struct play *p = history_game(h, from->boot, from->up + seconds / 2);
+        long up = from->up + seconds / 2;
+        if (boot && (up > last || strcmp(from->boot, boot)))
+            end = h->play_count;
+        boot = from->boot;
+        last = up;
+        struct play *p = history_game(h, boot, up, &end);
         struct use *recent = p ? &h->games : &h->menu;
         if (recent->seconds < RECENT_SECONDS)
             history_add(recent, seconds, lost);
@@ -148,9 +188,17 @@ static inline void history_sum(struct history *h)
             if (t == MAX_TITLES)
                 continue;
             h->titles[h->title_count++].path = p->path;
+            p->named = true;
         }
         history_add(&h->titles[t].use, seconds, lost);
     }
+    /* Only one name per game belongs to the list. No page uses the sessions. */
+    for (size_t i = 0; i < h->play_count; i++)
+        if (!h->plays[i].named)
+            free(h->plays[i].path);
+    free(h->plays);
+    h->plays = NULL;
+    h->play_count = 0;
 }
 
 static inline bool history_enough(struct use use)
@@ -194,30 +242,35 @@ static inline void history_range(char *out, size_t size, struct use use, int per
 
 /* Keeps the newer half of a journal that has grown too long. A mark appended
  * during these few calls is lost, which costs one step of the graph. */
-static inline void history_trim(const char *path, long limit)
+static inline FILE *history_open(const char *path, long limit)
 {
     char temp[560];
-    FILE *f = fopen(path, "r"), *out;
-    if (!f)
-        return;
-    if (fseek(f, 0, SEEK_END) || ftell(f) <= limit || fseek(f, -limit / 2, SEEK_END)) {
+    off_t size;
+    FILE *f = history_file(path, &size), *out;
+    if (!f || size <= limit)
+        return f;
+    if (fseek(f, -limit / 2, SEEK_END)) {
         fclose(f);
-        return;
+        return history_file(path, NULL);
     }
     for (int c; (c = fgetc(f)) != EOF && c != '\n';)
         ;
     snprintf(temp, sizeof(temp), "%s.new", path);
-    if ((out = fopen(temp, "w"))) {
+    /* A full card must not take the screen away: the journal stays as it
+     * was, is read whole and is trimmed another time. */
+    if ((out = bird_create(temp))) {
         char block[4096];
         size_t n;
         bool ok = fputc('\n', out) == '\n';
         while (ok && (n = fread(block, 1, sizeof(block), f)))
             ok = fwrite(block, 1, n, out) == n;
+        ok = !ferror(f) && ok;
         ok = !fclose(out) && ok;
         if (!ok || rename(temp, path))
             remove(temp);
     }
     fclose(f);
+    return history_file(path, NULL);
 }
 
 #endif

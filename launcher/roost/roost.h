@@ -411,7 +411,7 @@ static void roost_choices(void) {
     char title[96];
     (void)roost_text(&roost_big, 34, 90, roost_item_name(choices.item, title, sizeof(title)),
                      0xffffffU, 256U, 330);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = roost_case(row ? choices_power_text() : choices_core_text(), words,
                                        sizeof(words));
