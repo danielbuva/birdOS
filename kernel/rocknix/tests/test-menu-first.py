@@ -132,21 +132,37 @@ exec > >(tee /run/bird/check/log.txt) 2>&1
 /run/bird/check/bin/game %s
 """
 
-# PPSSPP leaves its position in memory as it ends, and is started again to write it.
+# PPSSPP leaves its position in memory as it ends, and is started again to write it. A game
+# goes on from the newest one, in memory or on the card (bird-psp-resume.h).
 PSP_GAME = """#!/bin/bash
 cd /run/bird
 if [ "$1" = --bird-write-save ]; then
-    cat "unsaved-$2/0.data" "$PWD"/content-runner-* >check/position
+    sleep $(cat check/slow 2>/dev/null || echo 0)
+    read -rd "" point <"unsaved-$2/0.path"
+    echo "$2 $(cat "unsaved-$2/0.data") $PWD/$(echo content-runner-*)" >>check/writes
+    cp "unsaved-$2/0.data" "$point.new" && mv "$point.new" "$point" || { rm -f "$point.new"; exit 74; }
+    for other in unsaved-*/failed; do
+        [ ! -e "$other" ] || [ "$(cat "${other%/*}/0.path")" != "$point" ] || : >"${other%/*}/superseded"
+    done
     mv "unsaved-$2" "done-$2"
     exit 0
 fi
 trap : TERM
-check/bin/game saves 2 &
+point=/storage/$(basename "${!#}").point
+from=$point
+for claim in $(ls -tr); do
+    [[ $claim == unsaved-* && -s $claim/0.data && ! -e $claim/superseded ]] || continue
+    [ "$(cat "$claim/0.path")" != "$point" ] || from=$claim/0.data
+done
+room=$(cat "$from" 2>/dev/null)
+echo "${from%/*} ${room:-0}" >check/from
+check/bin/game saves $(cat check/saves 2>/dev/null || echo 2) &
 while kill -0 $! 2>/dev/null; do wait $!; done
 claim=unsaved-$INVOCATION_ID
 mkdir "$claim"
-printf /storage/position >"$claim/0.path"
-printf 'in the second room\n' >"$claim/0.data"
+printf %s "$point" >"$claim/0.path"
+echo $((${room:-0} + 1)) >"$claim/0.data"
+[ ! -e check/large ] || head -c 300000 /dev/zero | tr '\\0' '\\n' >>"$claim/0.data"
 printf BIRDPSP1 >"$claim/.job"
 mv "$claim/.job" "$claim/job"
 """
@@ -288,6 +304,30 @@ def saves(tools):
     return f"the owner was back after {menu * 1000:.0f} ms"
 
 
+def point(game=PSP):
+    path = Path(f"/storage/{game.name}.point")
+    return path.read_text().split()[0] if path.exists() else ""
+
+
+def left():
+    return [p for p in RUN.glob("unsaved-*") if not (p / "superseded").exists()]
+
+
+def psp_next(game):
+    """What the supervisor does with a game that is chosen while one closes."""
+    begin = time.monotonic()
+    assert program("closed").wait(8) == 0 and not leases()
+    assert (CHECK / "save").read_text().endswith("end asked=1")  # what the game itself saved
+    for name in ("ready", "save", "from"):
+        (CHECK / name).unlink()
+    (RUN / "request").write_text(f"1\nx\nTest\n{game}\n")
+    owner = program("run", RUN / "request")
+    until((CHECK / "ready").exists, "the next game did not start", 20)
+    until((RUN / "kiosk-ready").exists, "no compositor")
+    time.sleep(.1)
+    return owner, time.monotonic() - begin
+
+
 def psp(tools):
     """A PSP game too. Its position is in memory when the menu is told that it has gone."""
     owner, group = start(tools, "", request=f"1\nx\nTest\n{PSP}\n")
@@ -295,14 +335,80 @@ def psp(tools):
     leaving = program("exit")
     in_front(owner, PSP)
     menu = time.monotonic() - begin
-    assert menu < 1 and not list(RUN.glob("unsaved-*")), menu
+    assert menu < 1 and not left(), menu
     # A power off: first the game, then what it left.
     assert program("closed").wait(8) == 0 and time.monotonic() - begin > 1.9
     assert program("save").wait(5) == 0 and leaving.wait(2) == 0
     all_gone(group)
-    assert not list(RUN.glob("unsaved-*")) and list(RUN.glob("done-*")), log()
-    assert (CHECK / "position").read_text() == "in the second room\n"  # and no game was open any more
+    assert not left() and list(RUN.glob("done-*")) and point() == "1", log()
+    assert "content-runner-*" in (CHECK / "writes").read_text()  # no game was open any more
     return f"the owner was back after {menu * 1000:.0f} ms, and the position was written"
+
+
+def psp_again(tools):
+    """The same game at once, before its position is on the card: it goes on from there."""
+    owner, group = start(tools, "", request=f"1\nx\nTest\n{PSP}\n")
+    (CHECK / "slow").write_text("1.5")
+    for room in ("1", "2"):
+        leaving = program("exit")
+        in_front(owner, PSP)
+        owner, _ = psp_next(PSP)
+        assert (CHECK / "from").read_text().split() == [left()[0].name, room], (CHECK / "from").read_text()
+        assert leaving.wait(2) == 0
+    leaving = program("exit")
+    in_front(owner, PSP)
+    assert program("closed").wait(8) == 0 and program("save").wait(10) == 0 and leaving.wait(2) == 0
+    all_gone(group)
+    assert not left() and point() == "3", (point(), log())
+    return "three times in a row, each from the last position"
+
+
+def psp_another(tools):
+    """Another game at once, and left again while the first position is still written."""
+    owner, group = start(tools, "", request=f"1\nx\nTest\n{PSP}\n")
+    (CHECK / "slow").write_text("3")
+    (CHECK / "saves").write_text("1")
+    other = PSP.with_name("Other.iso")
+    other.write_text("")
+    leaving = [program("exit")]
+    in_front(owner, PSP)
+    owner, _ = psp_next(other)
+    assert (CHECK / "from").read_text() == "/storage 0\n" and not point()
+    leaving.append(program("exit"))
+    in_front(owner, other)
+    assert not point()
+    assert program("closed").wait(8) == 0 and program("save").wait(10) == 0
+    assert [one.wait(2) for one in leaving] == [0, 0]
+    all_gone(group)
+    assert not left() and point() == point(other) == "1" and len((CHECK / "writes").read_text().split("\n")) == 3, log()
+    return "both positions are on the card"
+
+
+def psp_full(tools):
+    """No room on the card for the position: it stays in memory, a power off is told so, the
+    game goes on from there, and it is written once there is room."""
+    owner, group = start(tools, "", request=f"1\nx\nTest\n{PSP}\n")
+    (CHECK / "large").touch()
+    subprocess.run(["mount", "-o", "remount,size=2m", "/storage"], check=True)
+    fill = Path("/storage/fill")
+    with fill.open("wb") as f:
+        f.write(bytes(os.statvfs("/storage").f_bavail * 4096 - 200000))
+    leaving = program("exit")
+    in_front(owner, PSP)
+    assert program("closed").wait(8) == 0
+    program("save").wait(5)
+    assert leaving.wait(2) == 0
+    # What stays there makes a power off refuse, and say why (select_shutdown_mode()).
+    assert [(p / "failed").exists() for p in left()] == [True] and not point(), log()
+    owner, _ = psp_next(PSP)
+    assert (CHECK / "from").read_text().split() == [left()[0].name, "1"]
+    fill.unlink()
+    leaving = program("exit")
+    in_front(owner, PSP)
+    assert program("closed").wait(8) == 0 and program("save").wait(5) == 0 and leaving.wait(2) == 0
+    all_gone(group)
+    assert not left() and point() == "2", (point(), log())
+    return "kept in memory, and written when there was room"
 
 
 def waits_as_before(tools, first, extra="", silent=False):
@@ -482,7 +588,7 @@ def switches(tools):
     return "the next game was confirmed"
 
 
-CASES = [saves, psp, off, silent, buttons, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
+CASES = [saves, psp, psp_again, psp_another, psp_full, off, silent, buttons, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
          another_closes, switches]
 
 
