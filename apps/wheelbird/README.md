@@ -17,8 +17,9 @@ The name is a suggestion.
 | Left | Back |
 | Right in a list of games | The shelf of covers. Left and Right move, A plays, B returns to the list |
 | Start on the shelf | The middle cover turns over: emulator and power |
+| Select in a list of games | Names or the shelf of covers, and every list of games opens that way from then on, also after a game or a restart |
 
-X, Y, Start, Select, Menu and the chords do what they do in the plain menu.
+X, Y, Start, Menu and the chords do what they do in the plain menu.
 
 Unlike the classic: the shelf opens with Right (it has no row of its own), and A plays at once
 instead of turning the cover over, so a game is never one press further away.

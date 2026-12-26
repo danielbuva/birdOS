@@ -1001,6 +1001,16 @@ static void wb_draw(int whole) {
 
     if (wb_covers && !wb_game_view() && !(view == VIEW_CHOICES || view == VIEW_ADD))
         wb_covers = 0;
+    /* A list of games opens as it was left with Select: names or covers. */
+    static u32 games_were = ~0U;
+    if (view != VIEW_CHOICES && view != VIEW_ADD) {
+        u32 games = wb_game_view() && current_count() ? view << 24 | active_system : ~0U;
+        if (games != games_were && games != ~0U) {
+            wb_covers = (u8)look_view;
+            wb_cover_from = wb_cover_to = (int)selection * 256;
+        }
+        games_were = games;
+    }
     if (!wb_covers && wb_slots_used) { /* 4 MB back */
         discard_pages(wb_slot, sizeof(wb_slot));
         wb_slots_used = 0;
@@ -1199,6 +1209,19 @@ static void look_input(void) { wb_input_ms = boot_ms(); }
 static int look_press(u32 code, int *redraw) {
     *redraw = 0;
     if (view == VIEW_SEARCH || view == VIEW_CHOICES || view == VIEW_ADD || code_state) return 0;
+    if (code == BTN_SELECT && wb_game_view() && current_count()) {
+        u64 held[12] = {0};
+        /* With the four shoulders, Select is the menu's lock. */
+        if (sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0 &&
+            held[H700_BTN_TL / 64] & 15UL << (H700_BTN_TL % 64))
+            return 0;
+        wb_covers = !wb_covers;
+        look_choose_view(wb_covers);
+        wb_cover_from = wb_cover_to = (int)selection * 256;
+        wb_rest_ms = 0U;
+        *redraw = 1;
+        return 1;
+    }
     if (wb_covers && wb_game_view()) {
         if (code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT) {
             move_selection(code == BTN_DPAD_LEFT ? -1 : 1, 1U);

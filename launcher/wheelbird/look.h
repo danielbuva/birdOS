@@ -4,6 +4,7 @@
 #define LOOK_CODE "wheelbird/wheelbird.h"
 #define LOOK_OWNS_LEFT_RIGHT 1
 #define LOOK_PICTURES 2
+#define LOOK_VIEWS 2 /* games as names or as covers, on Select */
 #define LOOK_FILM_COST(wave) ((wave) ? wb_panel(item_on_row(selection)) : wb_draw(1))
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
