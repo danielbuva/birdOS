@@ -82,6 +82,18 @@ exit 0
         check("nothing was started for that", words() == [])
         (profiles / "home.nmconnection").write_text("[connection]\nuuid=11111111-2222\ntype=wifi\n[wifi-security]\npsk=x\n")
 
+        # A background job's keeper leaves the job's group (bird-jobs.h).
+        away = temporary / "away"
+        away.mkdir()
+        (away / "cgroup.procs").write_text("")
+        outside = job(env=dict(os.environ, BIRD_PHONE_CGROUP=str(away)))
+        check("its keeper moved first", outside.stdout.readline().startswith("ready") and (away / "cgroup.procs").read_text() == "0")
+        outside.stdin.close()
+        outside.wait()
+        until(lambda: words() == ["start", "stop"])
+        time.sleep(0.2)
+        log.write_text("")
+
         first = job()
         check("ready", first.stdout.readline() == "ready 127.0.0.1 locked\n")
         second = job()

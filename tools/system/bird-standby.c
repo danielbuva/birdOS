@@ -41,6 +41,7 @@
 #define STAY_ON RUN "/stay-on"
 #define SESSION RUN "/content-session.pid"
 #define AWAKE RUN "/stay-awake"
+#define AWAKE_JOBS RUN "/stay-awake-jobs" /* a download (bird-jobs.h) */
 #define SMALL_PLAYER "/storage/bird-data/Bird/dev/small-player"
 #define SCOPE "/usr/bin/bird-scope"
 #define GAIN "/usr/bin/bird-gain"
@@ -641,14 +642,19 @@ static void changes(void)
 
 /* An app holds this lock while its sound should go on (docs/APPS.md,
  * "Stay awake"). Without such an app the file never exists. */
-static bool stay_awake(void)
+static bool locked(const char *path)
 {
-    int fd = open(AWAKE, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
         return false;
     bool held = flock(fd, LOCK_SH | LOCK_NB) && errno == EWOULDBLOCK;
     close(fd);
     return held;
+}
+
+static bool stay_awake(void)
+{
+    return locked(AWAKE) || locked(AWAKE_JOBS);
 }
 
 /* Screen off and nothing else: the app keeps running, audible and at its

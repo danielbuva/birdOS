@@ -319,6 +319,25 @@ static void __attribute__((noreturn)) keep(int users, int keeper)
     _exit(0);
 }
 
+/* A background job's keeper must outlive the job, which is killed as one group
+ * when a game starts: the keeper is the one that turns Wi-Fi off then. Before
+ * anything of the radio is started, so all of that is outside too. */
+static void leave_group(void)
+{
+    const char *group = getenv("BIRD_PHONE_CGROUP");
+    char path[160];
+    if (!group)
+        return;
+    mkdir(group, 0755);
+    snprintf(path, sizeof(path), "%s/cgroup.procs", group);
+    int fd = open(path, O_WRONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        (void)!write(fd, "0", 1);
+        close(fd);
+    }
+    unsetenv("BIRD_PHONE_CGROUP");
+}
+
 static bool start_keeper(int users)
 {
     int keeper = open_lock("keeper");
@@ -334,6 +353,7 @@ static bool start_keeper(int users)
     if (!pid) {
         if (fork())
             _exit(0);
+        leave_group();
         /* A lock file of its own: ours belongs to the job. */
         close(users);
         users = open_lock("users");

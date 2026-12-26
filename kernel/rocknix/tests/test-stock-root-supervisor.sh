@@ -431,7 +431,7 @@ grep -Eq '^		10\|.*\|27\|28\|29\) return 0 ;;' "$SUPERVISOR"
 # A link belongs to the game that Play > Together starts. One left by a supervisor
 # that died is ended before any other game, whose saves it would switch off.
 (
-	eval "$(sed -n '/^run_together() {$/,/^}$/p;/^tidy_link() {$/,/^}$/p' "$SUPERVISOR" | sed 's# || \[ ! -x /usr/libexec/iwd \]##')"
+	eval "$(sed -n '/^run_together() {$/,/^}$/p;/^tidy_link() {$/,/^}$/p;/^jobs_stop() {$/,/^}$/p' "$SUPERVISOR" | sed 's# || \[ ! -x /usr/libexec/iwd \]##')"
 	mkdir -p "$TMP/link/state"
 	printf '#!/bin/sh\necho "link $*" >>"%s"\n[ "$1" = tidy ] || rm -rf "%s"\n' "$CALLS" "$TMP/link/run" >"$TMP/link/program"
 	printf '#!/bin/sh\nmkdir -p "%s" && : >"%s/args"\nexit 23\n' "$TMP/link/run" "$TMP/link/run" >"$TMP/link/screen"
@@ -832,6 +832,7 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 	python3() { echo "settle ${*: -1}" >>"$CALLS"; }
 	dispatch_handoff_action() { [ ! -e "$HANDOFF_ACTION" ] || echo "dispatch $(cat "$HANDOFF_ACTION")" >>"$CALLS"; }
 	early_launcher_adoptable() { :; }
+	jobs_start() { :; }
 	settle_logs() { :; }
 	archive_early_launcher() { :; }
 	uptime_now() { echo 1.00; }
@@ -930,6 +931,27 @@ mkdir "$ART_GROUP"
 art_stop
 [ "$(cat "$ART_GROUP/cgroup.kill")" = 1 ] && [ ! -s "$CALLS" ]
 rm -r "$ART_GROUP"
+# The long jobs go the same way, and start again only if the folder has one
+# (docs/BACKGROUND_JOBS.md).
+(
+	eval "$(sed -n '/^jobs_stop() {$/,/^}$/p;/^jobs_start() {$/,/^}$/p' "$SUPERVISOR")"
+	JOBS_DIR=$TMP/jobs JOBS_GROUP=$TMP/jobs-group JOBS_DELAY=5 RELEASE_ID=r
+	printf '#!/bin/sh\necho "scope $*" >>"%s"\n' "$CALLS" >"$TMP/scope"
+	chmod +x "$TMP/scope"
+	CONTENT_CLIENT=$TMP/scope
+	: >"$CALLS"
+	jobs_start; mkdir "$JOBS_DIR"; jobs_start; wait
+	[ ! -s "$CALLS" ]
+	: >"$JOBS_DIR/update"
+	jobs_start; wait
+	[ "$(cat "$CALLS")" = 'scope jobs run /flash/bird-releases/r 5' ]
+	mkdir "$JOBS_GROUP"
+	art_stop
+	[ "$(cat "$JOBS_GROUP/cgroup.kill")" = 1 ]
+	rm "$JOBS_GROUP/cgroup.kill"
+	jobs_stop
+	[ "$(cat "$JOBS_GROUP/cgroup.kill")" = 1 ]
+)
 [ "$(sed -n '/^run_content() {$/,/^}$/p' "$SUPERVISOR" | grep -n -e '^	art_stop$' -e '"$CONTENT_CLIENT" run "$REQUEST"' | sed 's/.*://' | tr -d '\t' | tr '\n' ';')" = 'art_stop;"$CONTENT_CLIENT" run "$REQUEST";' ]
 # Moonlight is refused once the screen time is up. A tool is not asked about.
 read_apps() { :; }

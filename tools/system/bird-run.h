@@ -1807,6 +1807,9 @@ static int run_package(const char *id, const char *word, const char *path)
     }
     printf("app=%s word=%s mount=%s kind=%s\n", p.id, p.word, p.dir, p.window ? "window" : "screen");
     hook_quiet(p.id);
+    /* It wants the air for itself, or it is the app whose job runs: never two. */
+    if (p.wifi || job_of(p.id))
+        hook_stop("jobs");
     unlink(APP_CHANGED);
     store(APP_OPEN, p.id);
     int result = package_session(&g, &s);

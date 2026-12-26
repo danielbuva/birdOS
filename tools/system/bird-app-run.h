@@ -18,7 +18,7 @@
 struct package {
     struct app_package file;
     char id[APP_ID + 1], word[APP_ADDRESS + 1], name[20], dir[160], home[160], program[220];
-    bool window, sound;
+    bool window, sound, wifi;
 };
 
 enum { PACKAGE_READY, PACKAGE_ABSENT, PACKAGE_DAMAGED, PACKAGE_PART, PACKAGE_UNFINISHED };
@@ -66,9 +66,10 @@ static int package_open(struct package *p, const char *id, const char *word)
         goto out;
     p->window = !strcmp(f[1], "window");
     snprintf(p->program, sizeof(p->program), "%s", f[2]);
-    p->sound = false;
+    p->sound = p->wifi = false;
     for (at = p->file.text; (n = app_line(&at, "needs", line, sizeof(line), f)); ) {
         p->sound |= !strcmp(f[1], "sound");
+        p->wifi |= !strcmp(f[1], "wifi");
         /* An app that uses the player when the card has it: the radio, the
          * decks, the scraper's film clips. It starts either way, and a build
          * without parts ignores the line. */
@@ -589,3 +590,5 @@ static void hook_paused(bool paused)
     else
         hook_quiet(id);
 }
+
+#include "bird-jobs.h"

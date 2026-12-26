@@ -4,6 +4,7 @@
 The real client, real packages mounted from squashfs, real cgroups and signals,
 in a private mount namespace on this computer. Stand-ins: the kiosk, the
 message screen, bird-phone and bird-init's socket."""
+import fcntl
 import importlib.util
 import os
 from pathlib import Path
@@ -79,6 +80,32 @@ exec sleep 1000
 '''
 
 
+# "online" says ready and holds until its input closes, as bird-phone does.
+PHONE = """#!/bin/sh
+echo "phone $*" >>/tmp/hooks
+rm -f /run/bird/network-request
+[ "$1" = online ] || exit 0
+[ ! -e /tmp/no-network ] || exit 75
+[ ! -e /tmp/slow-network ] || sleep 30
+echo "$BIRD_PHONE_CGROUP" >/tmp/keeper
+echo "ready 10.0.0.2 open"
+exec cat >/dev/null
+"""
+# The update's download: its argument says how it behaves.
+UPDATE = """import os, sys, time
+with open("/tmp/hooks", "a") as f:
+    f.write("fetch " + sys.argv[2] + "\\n")
+print("progress 1 4", flush=True)
+while os.path.exists("/tmp/slow"):
+    time.sleep(0.02)
+if sys.argv[2] == "silent":
+    time.sleep(30)
+print("progress 4 4", flush=True)
+sys.exit({"later": 75, "broken": 1}.get(sys.argv[2], 0))
+"""
+JOBS = Path("/storage/.config/bird-jobs")
+
+
 def until(check, seconds=5):
     end = time.monotonic() + seconds
     while not check():
@@ -102,10 +129,13 @@ class Start(unittest.TestCase):
                                                    '{ "Ports", "ports", "portmaster", "bash", "Ports", "Ports" },\n')
         subprocess.run([os.environ.get("CC", "clang"), "-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror",
                         "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-I/tmp",
-                        f"-I{ROOT}/tools/system", '-DPART_SCREEN="/tmp/screen"', '-DAPP_PHONE="/tmp/phone"', '-DSAVE_VOLUMES="/tmp"',
+                        f"-I{ROOT}/tools/system", '-DJOBS_BATTERY="/tmp/battery"', "-DJOBS_STALL=3",
+                        '-DPART_SCREEN="/tmp/screen"', '-DAPP_PHONE="/tmp/phone"', '-DSAVE_VOLUMES="/tmp"',
                         "-o", SCOPE, f"{ROOT}/tools/system/bird-scope.c", "-lsystemd"], check=True)
         script(Path("/tmp/screen"), '#!/bin/sh\nprintf "%s|" "$@" >>/tmp/said\n')
-        script(Path("/tmp/phone"), '#!/bin/sh\necho "phone $*" >>/tmp/hooks\nrm -f /run/bird/network-request\n')
+        script(Path("/tmp/phone"), PHONE)
+        Path("/tmp/battery").mkdir(exist_ok=True)
+        script(Path("/tmp/release/update/handheld.py"), UPDATE)
         script(Path("/flash/bird/bird-kiosk"), '#!/bin/bash\necho "$BIRD_KIOSK_LISTEN" >/tmp/kiosk\n'
                '[ -e /tmp/no-kiosk ] && exit 1\n: >/run/bird/kr; mv /run/bird/kr /run/bird/kiosk-ready\n'
                'exec sleep 1000\n')
@@ -129,6 +159,7 @@ class Start(unittest.TestCase):
         cls.package("model", "row\ttools\tMODEL\nget\tsize\tSmall\ta.bin\t3\t" + "0"*64 + "\thttps://example.org/a\n"
                     "get\tsize\tBig\tb.bin\t5\t" + "0"*64 + "\thttps://example.org/b\n")
         cls.package("vulkan", "row\ttools\tVULKAN\nuse\tvulkan\n")
+        cls.package("worker", "row\ttools\tWORKER\nrow\ttools\tAGAIN\tstay\non\tjob\t-\tbin/job\n")
         cls.package("part", "row\ttools\tPART\nneeds\tpart\tdoes-not-exist\n")
 
     @classmethod
@@ -139,6 +170,8 @@ class Start(unittest.TestCase):
         script(folder/"bin/run", PROGRAM)
         script(folder/"bin/hook", HOOK)
         script(folder/"bin/wait", WAIT)
+        script(folder/"bin/job", '#!/bin/bash\necho "job $1 $HOME" >>/tmp/hooks\necho "progress 1 2"\n'
+               'while [ -e /tmp/slow ]; do sleep 0.02; done\nexit 0\n')
         script(folder/"bin/nest", f"#!/bin/bash\nexec {SCOPE} hook waiting clock\n")
         script(folder/"bin/slow", "#!/bin/bash\ntrap '' TERM\necho \"slow $*\" >>/tmp/hooks\nwhile [ -e /tmp/slow ]; do sleep 0.02; done\n")
         if "use\tvulkan" in more:
@@ -161,6 +194,11 @@ class Start(unittest.TestCase):
             path.unlink(missing_ok=True)
         shutil.rmtree(HOMES, ignore_errors=True)
         shutil.rmtree("/storage/bird-data/Bird/app-files", ignore_errors=True)
+        shutil.rmtree(JOBS, ignore_errors=True)
+        for name in ("no-network", "slow-network", "keeper", "battery/capacity", "battery/status", "battery/uevent"):
+            Path("/tmp", name).unlink(missing_ok=True)
+        Path("/tmp/battery/uevent").touch()
+        (RUN/"jobs").unlink(missing_ok=True)
         (RUN/"application-contract-ready").write_text(
             "contract_revision=bird-application-v1\npublished_uptime=1.0\n")
         lines = [line for app in self.lines.values() for line in app]
@@ -503,6 +541,158 @@ class Start(unittest.TestCase):
         (HOMES/"clock/alarm").unlink()
         self.run_app("clock")
         self.assertFalse(self.waiting())
+
+    # ---- background jobs (bird-jobs.h) ----
+
+    def job(self, name, arg):
+        JOBS.mkdir(parents=True, exist_ok=True)
+        (JOBS/name).write_text(arg + "\n")
+
+    def jobs(self, delay=0):
+        return subprocess.Popen([SCOPE, "jobs", "run", "/tmp/release", str(delay)])
+
+    def done(self, runner):
+        self.assertEqual(runner.wait(timeout=20), 0)
+        self.assertEqual(list(SLICE.glob("bird-hook-jobs.scope")), [])
+        self.assertTrue(self.free())
+
+    def free(self):
+        """Nothing holds the screen's lock."""
+        path = RUN/"stay-awake-jobs"
+        if not path.exists():
+            return True
+        with open(path) as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return False
+        return True
+
+    def says(self):
+        return [line.split("\t") for line in (RUN/"jobs").read_text().splitlines()]
+
+    def heard(self):
+        return Path("/tmp/hooks").read_text() if Path("/tmp/hooks").exists() else ""
+
+    def test_job_done(self):
+        self.job("update", "v2")
+        self.done(self.jobs())
+        self.assertFalse((JOBS/"update").exists())
+        self.assertEqual(self.says(), [["update", "ready", "100"]])
+        self.assertIn("phone online\nfetch v2\n", self.heard())
+        self.assertEqual(Path("/tmp/keeper").read_text().strip(), "/sys/fs/cgroup/system.slice/bird-wifi.scope")
+        self.assertEqual(Path("/tmp/battery/uevent").read_text(), "change")
+
+    def test_no_jobs(self):
+        self.done(self.jobs())
+        JOBS.mkdir(parents=True)
+        (JOBS/"update.tmp.12").write_text("x\n")
+        (JOBS/"store").write_text("x\n")
+        self.done(self.jobs())
+        self.assertEqual(self.heard(), "")
+
+    def test_one_bad_job_does_not_hold_the_rest(self):
+        for arg, state in (("broken", "queued"), ("later", "waiting")):
+            with self.subTest(arg):
+                Path("/tmp/hooks").unlink(missing_ok=True)
+                self.job("update", arg)
+                self.job("app-worker", "x")
+                self.done(self.jobs())
+                self.assertEqual(self.heard().count("fetch"), 1)
+                self.assertIn("job x /storage/.config/bird-apps/worker", self.heard())
+                self.assertIn(["update", state], [line[:2] for line in self.says()])
+                self.assertFalse((JOBS/"app-worker").exists())
+
+    def test_three_failures_then_no_more(self):
+        self.job("update", "broken")
+        for count in (1, 2, 3):
+            self.done(self.jobs())
+            self.assertEqual((JOBS/"update").read_text(), f"broken\n{count} 0 0\n")
+        self.assertEqual(self.says()[0][1], "failed")
+        Path("/tmp/hooks").unlink()
+        self.done(self.jobs())
+        self.assertEqual(self.heard(), "")  # not even Wi-Fi
+
+    def test_no_network(self):
+        self.job("update", "v2")
+        Path("/tmp/no-network").touch()
+        self.done(self.jobs())
+        self.assertEqual(self.says(), [["update", "waiting", "0"]])
+        self.assertNotIn("fetch", self.heard())
+
+    def test_silent_job_is_ended(self):
+        self.job("update", "silent")
+        self.done(self.jobs())
+        self.assertEqual(self.says()[0][1], "waiting")
+        self.assertIn("silent\n0 0 0\n", (JOBS/"update").read_text())  # it had moved
+
+    def test_low_battery(self):
+        self.job("update", "v2")
+        Path("/tmp/battery/capacity").write_text("14\n")
+        Path("/tmp/battery/status").write_text("Discharging\n")
+        self.done(self.jobs())
+        self.assertEqual(self.says()[0][1], "battery")
+        self.assertEqual(self.heard(), "")
+        Path("/tmp/battery/status").write_text("Charging\n")
+        self.done(self.jobs())
+        self.assertFalse((JOBS/"update").exists())
+
+    def test_killed_at_every_step(self):
+        """What a game start does: one write, at any moment. Nothing stays held,
+        nothing is counted against the job, and the next run finishes it."""
+        def waits():
+            return self.free() is False
+        for step, ready in (("delay", lambda: list(SLICE.glob("bird-hook-jobs.scope"))),
+                            ("connecting", lambda: "phone online" in self.heard()),
+                            ("running", lambda: "fetch" in self.heard() and waits())):
+            with self.subTest(step):
+                Path("/tmp/hooks").unlink(missing_ok=True)
+                Path("/tmp/slow").touch()
+                if step == "connecting":
+                    Path("/tmp/slow-network").touch()
+                self.job("update", "v2")
+                runner = self.jobs(30 if step == "delay" else 0)
+                self.assertTrue(until(ready))
+                group = SLICE/"bird-hook-jobs.scope"
+                (group/"cgroup.kill").write_text("1")
+                self.done(runner)
+                self.assertRegex((JOBS/"update").read_text(), r"^v2\n(0 0 0\n)?$")
+                self.assertEqual([p.name for p in JOBS.iterdir()], ["update"])
+                Path("/tmp/slow").unlink()
+                Path("/tmp/slow-network").unlink(missing_ok=True)
+                self.done(self.jobs())
+                self.assertFalse((JOBS/"update").exists())
+
+    def test_second_runner_leaves_the_first(self):
+        Path("/tmp/slow").touch()
+        self.job("update", "v2")
+        first = self.jobs()
+        self.assertTrue(until(lambda: "fetch" in self.heard()))
+        self.assertEqual(self.jobs().wait(timeout=10), 0)
+        self.job("app-worker", "later")  # found when the first one is through
+        Path("/tmp/slow").unlink()
+        self.done(first)
+        self.assertEqual(list(JOBS.iterdir()), [])
+
+    def test_cancel(self):
+        Path("/tmp/slow").touch()
+        self.job("update", "broken")
+        runner = self.jobs()
+        self.assertTrue(until(lambda: "fetch" in self.heard()))
+        (JOBS/"update").unlink()
+        Path("/tmp/slow").unlink()
+        self.done(runner)
+        self.assertEqual(list(JOBS.iterdir()), [])
+        self.assertEqual(self.says(), [])
+
+    def test_opening_the_app_stops_its_job(self):
+        Path("/tmp/slow").touch()
+        self.job("app-worker", "x")
+        runner = self.jobs()
+        self.assertTrue(until(lambda: "job x" in self.heard()))
+        self.run_app("worker")
+        self.done(runner)
+        self.assertTrue((JOBS/"app-worker").exists())
 
 
 if __name__ == "__main__":

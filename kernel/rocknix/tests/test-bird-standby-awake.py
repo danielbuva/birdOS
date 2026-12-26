@@ -57,6 +57,16 @@ assert "mute" in read("/run/calls"), read("/run/calls")
 print("unlocked but still open: noticed within seconds")
 assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
 os.close(lock)
+# A download has a lock of its own (bird-jobs.h), and it goes with whoever held it.
+lock = os.open(root + "/run/bird/stay-awake-jobs", os.O_WRONLY | os.O_CREAT, 0o600)
+fcntl.flock(lock, fcntl.LOCK_EX)
+os.remove(root + "/run/calls")
+s = standby("lid", "close"); time.sleep(0.5)
+assert s.poll() is None and read("/run/calls") == ""
+os.close(lock); time.sleep(0.5)
+assert "mute" in read("/run/calls"), read("/run/calls")
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+print("a download: screen off and on, then ordinary standby once it is done")
 # A TV holds the picture (docs/HDMI.md): the lid does nothing until it lets go.
 tv, light = "/sys/module/bird_tv/parameters/picture", "/sys/class/backlight/backlight/bl_power"
 put(tv, "connected")
