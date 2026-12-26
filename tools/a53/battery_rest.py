@@ -31,6 +31,7 @@ SOC = "sys/class/thermal/thermal_zone0/temp"
 LOW_INPUT = 100000
 FLOOR_UV = 3600000
 HOT = 70000  # millidegrees: the busy loops stop above it
+GROUP = "sys/fs/cgroup/cgroup.procs"
 HEAD = "seconds\tphase\tpercent\tmillivolts\tstatus\tinput_ua\n"
 
 
@@ -75,16 +76,32 @@ def put_back(board, limit, behaviour, pids):
 def guard(board, limit, behaviour, pids):
     """A child that waits for this process to end, in any way, then puts it all back."""
     read_end, write_end = os.pipe()
+    ready_end, ready = os.pipe()
     child = os.fork()
     if not child:
         os.close(write_end)
+        os.close(ready_end)
         os.setsid()
         for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
             signal.signal(number, signal.SIG_IGN)
+        # Out of the unit's group: bird-init kills what is left in it as soon
+        # as the script ends.
+        try:
+            if (board.root / GROUP).exists():
+                board.write(GROUP, "0")
+            os.write(ready, b"1")
+        except OSError as error:
+            print(f"guard: {error}", file=sys.stderr)
+            os._exit(1)
+        os.close(ready)
         os.read(read_end, 1)  # returns at the parent's end of the pipe closing
         put_back(board, limit, behaviour, pids)
         os._exit(0)
     os.close(read_end)
+    os.close(ready)
+    if os.read(ready_end, 1) != b"1":
+        sys.exit("no guard: nothing was changed")
+    os.close(ready_end)
     return write_end, child
 
 

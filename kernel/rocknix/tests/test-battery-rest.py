@@ -20,7 +20,7 @@ def made_up(name, limit="1500000"):
     for path, value in {rest.USB + "input_current_limit": limit, rest.USB + "online": "1",
                         rest.BATTERY + "charge_behaviour": "[auto] inhibit-charge", rest.BATTERY + "capacity": "70",
                         rest.BATTERY + "voltage_now": "4100000", rest.BATTERY + "status": "Not charging",
-                        rest.BATTERY + "health": "Good", rest.SOC: "45000"}.items():
+                        rest.BATTERY + "health": "Good", rest.SOC: "45000", rest.GROUP: "1"}.items():
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_text(value + "\n")
     return rest.Board(root)
@@ -49,6 +49,7 @@ try:
     assert board.read(rest.USB + "input_current_limit") == "1500000"
     assert board.read(rest.BATTERY + "charge_behaviour") == "auto"
     assert not stopped(stand_in.pid)
+    assert board.read(rest.GROUP) == "0", "the guard stayed in the unit's group"
     text = rest.report(out.read_text())
     assert [line.split()[0] for line in text.splitlines()[1:]] == ["70%", "62%", "54%"], text
     print("ok - three resting points, and everything back")
