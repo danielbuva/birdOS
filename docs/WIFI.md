@@ -33,7 +33,11 @@ Wi-Fi stays in the configurator's `hidden` list
 
 ## On until switched off
 
-Joining or connecting switches Wi-Fi on (`Bird/state/wifi-on`), and it then stays on:
+Only a person on the Wi-Fi page switches it on (`Bird/state/wifi-on`): by joining, connecting or "Turn Wi-Fi on", or
+by leaving the page while connected. An app, PortMaster or a background job brings Wi-Fi up for its own use and never
+changes the switch. Every start but a job's leaves a mark (`/run/bird/wifi-jobs/held`), and a job's `stop job` does
+nothing while it is there, so a job never takes the radio from a screen, PortMaster or Playing together. Once on, it
+stays on:
 
 - Leaving the screen, an app or PortMaster only lets go (`bird-network.sh stop`); the services and the radio stay, and
   whoever asks next finds it connected and does not wait.
@@ -41,7 +45,9 @@ Joining or connecting switches Wi-Fi on (`Bird/state/wifi-on`), and it then stay
   network by itself. Without the switch file nothing runs.
 - Sleep blocks the radio and wake unblocks it. With music playing on behind a closed lid it stays on.
 - Playing together over the direct link needs the radio alone: it takes Wi-Fi down and brings it back afterwards.
-- A connection made any other way, by an app or by the services themselves, also switches it on when its user leaves.
+- One lock (`/run/bird/network.lock`) is held while a script brings the radio up, takes it down or power cycles the
+  chip, so none of them runs through another. What comes back by itself (`wifi-start kept`) does nothing once Wi-Fi
+  is off.
 - "Turn Wi-Fi off" takes everything down and it stays down (`Bird/state/wifi-off`) until a join or a connect.
 
 The Menu panel's Wi-Fi row says connected, not connected or off, in every look. The plain menu also shows a small mark

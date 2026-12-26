@@ -2,6 +2,7 @@
 """Play > Together (docs/NETPLAY.md): the link script, what the runner adds to
 a linked game, and the screen, driven with the pad against a stand-in helper."""
 import atexit
+import fcntl
 import os
 import pathlib
 import re
@@ -118,8 +119,19 @@ def link_script(at):
     code, did = link("stop")
     time.sleep(0.3)
     did = calls.read_text()
-    check(code == 0 and "network stop force" in did and "network wifi-start" in did, f"Wi-Fi comes back: {did}")
+    check(code == 0 and "network stop force" in did and "network wifi-start kept" in did, f"Wi-Fi comes back: {did}")
     (at/"wifi-on").unlink()
+
+    # A Wi-Fi stop still running holds the lock: the link's radio comes after it.
+    link("stop")
+    with open(at/"network.lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        calls.write_text("")
+        waiting = subprocess.Popen(["bash", LINK, "host", "4821"], env=env)
+        time.sleep(0.5)
+        check("iwd.service" not in calls.read_text() and "rfkill" not in calls.read_text(), "the radio came up under a stop")
+    check(waiting.wait(timeout=20) == 0 and "iwd.service" in calls.read_text(), "and comes up after it")
+    link("stop")
 
     ini = at/"ppsspp.ini"
     before = ("[General]\nFirstRun = False\n[Network]\nEnableWlan = False\nproAdhocServer = socom.cc\n"

@@ -14,6 +14,14 @@ mkdir -p "$TMP/bin"
 cat >"$TMP/bin/systemctl" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >>"$BIRD_WIFI_TEST_STATE/systemctl"
+# Hold a script at its "start" or "stop" of NetworkManager, while the file says.
+hold=$BIRD_WIFI_TEST_STATE/hold
+if [ -f "$hold" ] && [ "$1" = "$(cat "$hold")" ]; then
+	case "$*" in *NetworkManager*)
+		: >"$BIRD_WIFI_TEST_STATE/held"
+		while [ -f "$hold" ]; do sleep 0.02; done ;;
+	esac
+fi
 case "$1" in
 	is-active)
 		shift
@@ -419,18 +427,35 @@ run switch ready 1 off
 run switch-on ready 0 on
 [ -e "$TMP/switch-on/wifi-on" ] || fail 'on switches Wi-Fi on'
 
-# A network that is connected stays when its user leaves, whoever connected it,
-# unless Wi-Fi was turned off by hand.
+# Leaving the Wi-Fi page while connected keeps the network, unless Wi-Fi was
+# turned off by hand. An app's or a job's "stop" never switches Wi-Fi on.
 mkdir -p "$TMP/left/state"
 : >"$TMP/left/network-request"
 echo 11111111-2222-4333-8444-555555555555 >"$TMP/left/state/active"
-run left ready 0 stop
+run left ready 0 stop page
 [ -e "$TMP/left/wifi-on" ] && [ -e "$TMP/left/network-request" ] || fail 'a connected network stays'
 run left ready 1 off
 [ -e "$TMP/left/wifi-off" ] && [ ! -e "$TMP/left/wifi-on" ] || fail 'off is remembered'
 : >"$TMP/left/network-request"
-run left ready 1 stop
+run left ready 1 stop page
 [ ! -e "$TMP/left/wifi-on" ] || fail 'off stays off'
+
+# A screen's start leaves its mark, and a job's "stop" then leaves the radio up.
+mkdir -p "$TMP/job/state"
+echo 11111111-2222-4333-8444-555555555555 >"$TMP/job/state/active"
+run job ready 0 start-interactive
+[ -e "$TMP/job/wifi-jobs/held" ] || fail 'a start leaves a mark'
+run job ready 0 stop job
+[ -e "$TMP/job/network-request" ] && grep -q 'kept=held' "$TMP/job/network.log" ||
+	fail 'a held radio stays up'
+run job ready 1 stop
+[ ! -e "$TMP/job/wifi-jobs/held" ] || fail 'a plain stop takes the mark'
+# A job alone: it leaves no mark, and its stop switches nothing on.
+: >"$TMP/job/network-request"
+BIRD_NETWORK_FOR=keeper run job ready 0 start-interactive
+[ ! -e "$TMP/job/wifi-jobs/held" ] || fail 'a job leaves no mark'
+run job ready 1 stop job
+[ ! -e "$TMP/job/wifi-on" ] || fail 'a job switches nothing on'
 
 # A saved network connects with no password: by its profile.
 mkdir -p "$TMP/connect/conn" "$TMP/connect/state"

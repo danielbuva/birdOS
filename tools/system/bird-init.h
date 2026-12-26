@@ -313,7 +313,7 @@ static const struct service services[] = {
      * and applications are up. The test is one look at the card's switch file. */
     { .name = "bird-wifi", .kind = ONESHOT, .after = "bird-coldplug bird-last-game", .nice = 19,
       .ignore_failure = true, .if_exists = "/storage/bird-data/Bird/state/wifi-on",
-      .argv = ARGV("/bin/bash", "/flash/bird/bird-network.sh", "wifi-start") },
+      .argv = ARGV("/bin/bash", "/flash/bird/bird-network.sh", "wifi-start", "kept") },
     /* The network stack, from bird-network.sh. As with systemd's Type=dbus
      * and notify units, a start returns once the daemon is on the bus. */
     { .name = "systemd-rfkill", .kind = SIMPLE, .on_demand = true,
@@ -326,10 +326,11 @@ static const struct service services[] = {
       .ready_bus = "org.freedesktop.timesync1" },
     { .name = "iwd", .kind = SIMPLE, .on_demand = true, .after = "dbus", .requires = "dbus",
       .if_exists = "/run/bird/network-request", .argv = ARGV("/usr/lib/iwd"),
-      .restart = ON_FAILURE, .restart_ms = 1000, .ready_bus = "net.connman.iwd", .stop_ms = 2000 },
+      /* iwd waits one fixed second after TERM and saves nothing that lasts. */
+      .restart = ON_FAILURE, .restart_ms = 1000, .ready_bus = "net.connman.iwd", .stop_ms = 100 },
     { .name = "NetworkManager", .kind = SIMPLE, .on_demand = true, .after = "dbus iwd", .requires = "dbus",
       .argv = ARGV("/usr/sbin/NetworkManager", "--no-daemon"), .restart = ON_FAILURE, .restart_ms = 1000,
-      .ready_bus = "org.freedesktop.NetworkManager" },
+      .ready_bus = "org.freedesktop.NetworkManager", .stop_ms = 1000 },
 #ifdef BIRD_INIT_CHECK
     /* Guest checks only (tools/system/check-system.py --bird-init). */
     { .name = "bird-check", .kind = ONESHOT,

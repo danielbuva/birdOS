@@ -341,15 +341,28 @@ wifi_stack_ready() {
 # The screen lists networks itself, then has this bring up what a join needs.
 # "picked" says that a network was chosen already: a saved one must not connect
 # first then, or IWD stops looking and never sees the chosen one.
+# "kept" is nobody's press: Wi-Fi that was left on coming back. It does nothing
+# once Wi-Fi is off, also when that happens while it is at work.
 wifi_start() {
-	local automatic=
+	local automatic= status=0
+	network_turn
+	if [ "${1:-}" = kept ] && [ ! -e "$WANTED" ]; then
+		network_turn_over
+		return 0
+	fi
 	if [ "${1:-}" = picked ]; then
 		automatic=no
 		iwd_copies_aside "$IWD_STATE_DIR"/*.psk "$IWD_STATE_DIR"/*.open || :
 	fi
-	"$BASH" "$0" start-interactive 3>&- || \
+	BIRD_NETWORK_TURN=held "$BASH" "$0" start-interactive 3>&- || \
 		printf 'Bird network step=wifi-start-interactive status=%s\n' "$?"
-	wifi_stack_ready "$automatic"
+	wifi_stack_ready "$automatic" || status=$?
+	network_turn_over
+	# A stop that would not wait any longer has run past us.
+	if [ "${1:-}" = kept ] && [ ! -e "$WANTED" ]; then
+		"$BASH" "$0" stop force
+	fi
+	return "$status"
 }
 
 # NetworkManager joins only what IWD has seen, and IWD just started. A saved
@@ -574,17 +587,33 @@ wifi_forget() {
 	return "$status"
 }
 
-# Turned off by hand. Without this, any connection switches Wi-Fi on.
+# There: a screen, PortMaster or Playing together asked for the radio and will
+# stop it itself. Background jobs (BIRD_NETWORK_FOR=keeper) leave no mark, and
+# their "stop job" leaves a marked radio alone.
+HELD=${FLAG%/*}/wifi-jobs/held
+mark_held() {
+	[ "${BIRD_NETWORK_FOR:-}" != keeper ] || return 0
+	mkdir -p -m 700 "${HELD%/*}" && : >"$HELD" ||
+		printf '%s\n' 'Bird network step=held-mark status=1'
+}
+
+# Turned off by hand. Then leaving the page does not switch Wi-Fi back on.
 UNWANTED=${WANTED%-on}-off
 
-# One stop at a time, and no start beside it: the menu leaves a stop running.
-STOP_LOCK=${FLAG%/*}/network-stop.lock
+# One at a time: whoever brings the radio up, takes it down or power cycles
+# the chip holds this until it has asked for the last service. bird-link.sh
+# takes the same lock. BIRD_NETWORK_TURN=held: the caller has it already.
+TURN_LOCK=${FLAG%/*}/network.lock
+TURN=
 network_turn() {
-	exec {TURN}>"$STOP_LOCK" && flock -w 10 "$TURN" ||
+	[ "${BIRD_NETWORK_TURN:-}" != held ] && [ -z "$TURN" ] || return 0
+	exec {TURN}>"$TURN_LOCK" && flock -w "${1:-10}" "$TURN" ||
 		printf '%s\n' 'Bird network step=turn status=1'
 }
 network_turn_over() {
+	[ -n "$TURN" ] || return 0
 	exec {TURN}>&-
+	TURN=
 }
 
 wifi_want() {
@@ -661,13 +690,15 @@ saved_profile() {
 # Only after a saved network in range refused to connect.
 wifi_radio_restart() {
 	local driver=$SDIO_BUS/drivers/rtw88_8821cs status=0
+	network_turn
 	bounded_command 7s "$SYSTEMCTL_PROGRAM" stop NetworkManager.service iwd.service || status=1
 	if [ -e "$WIFI_SDIO/driver" ]; then
 		printf '%s\n' mmc2:0001:1 >"$driver/unbind" || status=1
 		printf '%s\n' mmc2:0001:1 >"$driver/bind" || status=1
 	fi
-	"$BASH" "$0" start-interactive 3>&- || status=1
+	BIRD_NETWORK_TURN=held "$BASH" "$0" start-interactive 3>&- || status=1
 	wifi_stack_ready no || status=1
+	network_turn_over
 	# Kept apart from the network log: this is how a unit tells that it happens.
 	printf 'Bird network step=radio-restart status=%s at=%(%F_%T)T\n' "$status" -1 |
 		tee -a "${LOG%/*}/wifi-chip.log"
@@ -856,7 +887,7 @@ case "${1:-}" in
 		printf 'Bird network request start mode=%s uptime=' "$START_MODE"
 		cut -d ' ' -f 1 "$UPTIME_PATH"
 		network_turn
-		network_turn_over
+		mark_held
 		# Wi-Fi left on and connected: nothing to start, nobody waits.
 		if [ "$START_MODE" = start ] && [ -e "$FLAG" ] && wifi_connected; then
 			printf 'Bird network request readiness=ready mode=start already=connected uptime='
@@ -947,6 +978,8 @@ case "${1:-}" in
 			printf 'Bird network step=nmcli-device-managed status=%s\n' \
 				"$NM_MANAGED_STATUS"
 		fi
+		# All asked for. Waiting for the network holds nobody up.
+		network_turn_over
 
 		PROFILE=not-probed
 		NM_RESCAN_STATUS=not-requested
@@ -1120,11 +1153,20 @@ case "${1:-}" in
 	stop)
 		printf 'Bird network release start uptime='
 		cut -d ' ' -f 1 "$UPTIME_PATH"
-		network_turn
+		# One deadline for all of it, well inside the 12 s run-content.sh allows.
+		STOP_BEGAN=$SECONDS
+		network_turn 3
+		if [ "${2:-}" != job ]; then
+			rm -f "$HELD"
+		elif [ -e "$HELD" ]; then
+			printf '%s\n' 'Bird network release kept=held'
+			exit 0
+		fi
 		# "stop" is "I am done with it"; "stop force" takes it down.
-		# A network that is connected stays, whoever connected it, unless
-		# Wi-Fi was turned off by hand.
-		if [ "${2:-}" != force ] && [ -e "$FLAG" ] && [ ! -e "$UNWANTED" ] &&
+		# What keeps Wi-Fi on is a person on the Wi-Fi page: a join, "on", or
+		# leaving it while connected ("stop page"). An app, PortMaster or a job
+		# never does.
+		if [ "${2:-}" = page ] && [ -e "$FLAG" ] && [ ! -e "$UNWANTED" ] &&
 			[ ! -e "$WANTED" ] && wifi_connected; then
 			wifi_want || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
 		fi
@@ -1132,8 +1174,6 @@ case "${1:-}" in
 			wifi_release_kept
 			exit 0
 		fi
-		# One deadline for all of it, well inside the 12 s run-content.sh allows.
-		STOP_BEGAN=$SECONDS
 		network_unit_summary
 		find_wifi_device
 		NM_DISCONNECT_STATUS=0
@@ -1155,12 +1195,14 @@ case "${1:-}" in
 		printf 'Bird network step=systemctl-stop-network-stack status=%s\n' \
 			"$NM_STOP_STATUS"
 		STOP_CONFIRMED=0
+		CONFIRM_BEGAN=$SECONDS
 		for _ in $(seq 1 10); do
 			if network_stopped_confirmed; then
 				STOP_CONFIRMED=1
 				break
 			fi
-			[ "$((SECONDS - STOP_BEGAN))" -lt 7 ] || break
+			# By the clock too: a slow answer makes a round take a second.
+			[ "$((SECONDS - CONFIRM_BEGAN))" -lt 3 ] && [ "$((SECONDS - STOP_BEGAN))" -lt 8 ] || break
 			"$USLEEP_PROGRAM" 50000
 		done
 		printf 'Bird network stop confirmation units=%s radio=%s nm=%s iwd=%s resolved=%s timesync=%s rfkill=%s unit_query=%s radio_query=%s\n' \
@@ -1199,6 +1241,7 @@ case "${1:-}" in
 		;;
 	chip)
 		# bird-bluetooth, before it loads its driver on a chip that is not there.
+		network_turn
 		recover_wifi_chip
 		exit $?
 		;;
@@ -1229,7 +1272,7 @@ case "${1:-}" in
 		exit $?
 		;;
 	*)
-		printf 'usage: %s {start|start-interactive|stop [force]|on|off|wifi-connect SSID_HEX|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-saved|wifi-forget SSID_HEX|chip}\n' "$0" >&2
+		printf 'usage: %s {start|start-interactive|stop [force|page|job]|on|off|wifi-connect SSID_HEX|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-saved|wifi-forget SSID_HEX|chip}\n' "$0" >&2
 		exit 2
 		;;
 esac

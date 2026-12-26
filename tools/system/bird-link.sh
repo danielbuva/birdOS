@@ -66,9 +66,17 @@ radio_up() {
 	if [ -e "$WANTED" ] && [ -e "$FLAG" ]; then
 		"$NETWORK" stop force || return 1
 	fi
-	mkdir -p "$RUN" "${FLAG%/*}" && touch "$FLAG" || return 1
-	"$SYSTEMCTL" start dbus.service iwd.service || return 1
-	"$RFKILL" unblock wifi || return 1
+	mkdir -p "$RUN" "${FLAG%/*}" || return 1
+	# bird-network.sh's lock: a stop still running must not block the radio again.
+	exec {turn}>"${FLAG%/*}/network.lock" && flock -w 10 "$turn" || say turn=busy
+	local status=0
+	# And its mark: a background job's "stop" leaves this radio alone.
+	[ "${BIRD_NETWORK_FOR:-}" = keeper ] ||
+		{ mkdir -p -m 700 "${FLAG%/*}/wifi-jobs" && : >"${FLAG%/*}/wifi-jobs/held"; }
+	touch "$FLAG" && "$SYSTEMCTL" start dbus.service iwd.service &&
+		"$RFKILL" unblock wifi || status=1
+	exec {turn}>&-
+	[ "$status" -eq 0 ] || return 1
 	for ((i = 0; i < TRIES; i++)); do
 		# iwd removes the kernel's wlan0 as it starts and makes it again.
 		[[ -d $SYS_NET/$DEV && $("$IWCTL" device list 2>/dev/null) == *$DEV* ]] && return 0
@@ -390,7 +398,7 @@ stop() {
 	rm -rf "$RUN"
 	"$NETWORK" stop force || return
 	# Back to the network Wi-Fi was on, without making the menu wait.
-	"$NETWORK" wifi-start </dev/null >/dev/null 2>&1 &
+	"$NETWORK" wifi-start kept </dev/null >/dev/null 2>&1 &
 }
 
 case "${1:-}" in

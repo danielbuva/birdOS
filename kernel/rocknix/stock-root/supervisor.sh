@@ -1367,7 +1367,7 @@ run_wifi() {
 	# The last stop must not switch off the radio this screen switches on.
 	[ -z "$WIFI_STOP_PID" ] || wait "$WIFI_STOP_PID"
 	"$INPUT_TESTER" --wifi || printf 'bird wifi screen failed; returning to launcher\n'
-	{ /flash/bird/bird-network.sh stop ||
+	{ /flash/bird/bird-network.sh stop page ||
 		printf 'bird wifi network stop unresolved status=%s\n' "$?"; } &
 	WIFI_STOP_PID=$!
 	return 0
