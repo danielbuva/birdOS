@@ -37,6 +37,8 @@ PARTS = {
     "scummvm-cjk": (True, "zstd", (), ("usr/share/scummvm-cjk",)),
     "scummvm-ultima": (True, "zstd", (), ("usr/share/scummvm-ultima",)),
     "ds": (True, "zstd", (), ("usr/config/drastic", "usr/lib/libdrastouch.so")),
+    # DS games without a copy of DraStic, or beside one. Only offered: whoever wants it adds it.
+    "dsperate": (True, "zstd", (), ("usr/bin/dsperate", "usr/share/dsperate")),
     "save-import": (True, "lz4", (), ("usr/lib/bird-import",)),
 }
 # Every other core this build compiles is a part of its own, core-NAME.

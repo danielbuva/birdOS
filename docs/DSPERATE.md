@@ -1,8 +1,8 @@
 # DSperate for Nintendo DS
 
 A review of and plan for [DSperate](https://github.com/beebono/DSperate) v4.6.0
-(`6e87946d`, 2026-12-13) as an open replacement for DraStic. **Proposal.**
-Nothing here is in a build or on a unit. No build carries DraStic any more:
+(`6e87946d`, 2026-12-13) as an open replacement for DraStic. The build makes it an
+optional part, `dsperate`. No build carries DraStic any more:
 [a person adds their own copy](#adding-your-own-drastic).
 The first partial numbers on B have it slower than DraStic.
 
@@ -39,7 +39,7 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
 ## Our speed patches
 
 The owner asked for this work on 2026-12-25: DraStic is the baseline to beat. The
-patches are upstream-licensed (GPL-3.0), in no birdOS build, and only
+patches are upstream-licensed (GPL-3.0), and only
 `dsperate-fast` and `dsperate-fast-stages` of [build.sh](../tools/dsperate/build.sh)
 have them, applied in this order.
 
@@ -250,7 +250,7 @@ card that left the DS part out says the part is missing instead, as before.
 
 Decided 2026-12-26: DSperate becomes an optional part that a person adds. With it, and
 without a copy of DraStic, DS games open in DSperate without a question. With both,
-DraStic stays the usual one. No build has the part yet.
+DraStic stays the usual one.
 
 **Going back** to an older build works as before: it runs its own DraStic from
 its own SYSTEM.

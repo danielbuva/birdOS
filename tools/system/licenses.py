@@ -32,6 +32,8 @@ DEPTH = 4
 # Archives whose notice has another name, or sits in a source file.
 ALSO = {
     "providers/ppsspp-2.0.2.tar.xz": r"^ext/lua/lua\.h$",
+    # Its sound decoder, DSP and fonts lie one folder deeper than is looked for.
+    "providers/dsperate-6e87946d.tar.gz": r"^src/core/\w+/\w+/(LICENSE|COPYING)[^/]*$",
     # Their license stands in the program's own file and in its manual.
     "providers/reader-dkjson.tar": r"^dkjson\.lua$",
     "providers/reader-lpeg.tar": r"^lpeg\.html$",

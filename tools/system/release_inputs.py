@@ -48,7 +48,7 @@ MSX_BIOS_EVIDENCE = {
                                "MSX2+": ["MSX2P.ROM", "MSX2PEXT.ROM"]},
     "disk_content_additionally_needs": ["DISK.ROM"],
 }
-PUBLIC_LOCKS = ("sources", "boot.sources", "providers.sources", "reader.sources", "armhf.sources")
+PUBLIC_LOCKS = ("sources", "boot.sources", "providers.sources", "reader.sources", "dsperate.sources", "armhf.sources")
 
 
 def require(ok, why):
@@ -90,7 +90,7 @@ def locks():
     groups = {}
     for source in PUBLIC_LOCKS:
         prefix = "boot/" if source == "boot.sources" else (
-            "providers/" if source in {"providers.sources", "reader.sources"} else "")
+            "providers/" if source in {"providers.sources", "reader.sources", "dsperate.sources"} else "")
         group = groups[source] = set()
         for digest_, filename, url in records(HERE/source):
             name = prefix+filename
@@ -218,7 +218,7 @@ def compile_plan(plan):
                              {"openbor.tgz","oga.tgz","cheat.db"}
                              or f.startswith("providers/ppsspp-")}
         else:
-            fixed_source |= groups["providers.sources"]
+            fixed_source |= groups["providers.sources"] | groups["dsperate.sources"]
         if profile == "multilib":
             fixed_source |= groups["armhf.sources"]
     locked = common | requested_core_sources | fixed_source

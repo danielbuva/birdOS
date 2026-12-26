@@ -125,7 +125,7 @@ They run under `bird-kiosk`, which is the second host, with the same menu progra
 
 The Show stats row, Keep this song and undo are RetroArch's only.
 
-DSperate, the open emulator for DS (in no build), draws to the panel
+DSperate, the open emulator for DS (an optional part), draws to the panel
 itself, so it is a host of its own ([`bird_host.c`](../tools/dsperate/bird_host.c)): save, load, restart, all settings.
 
 ## Tested

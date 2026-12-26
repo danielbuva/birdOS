@@ -1232,8 +1232,8 @@ supplies the environment and settings path, so the starter skips
 `/etc/profile`. Profiles, save folders and the five DS settings stay with the
 starter. A per-game DS entry, performance option or missing component declines.
 
-DSperate is the open second choice for DS ([bird-dsperate.h](bird-dsperate.h)). No build has it, and its
-program is the switch: without `/usr/bin/dsperate` nothing here changes. It plays when `play-choices`
+DSperate is the open second choice for DS ([bird-dsperate.h](bird-dsperate.h)), a part that a person
+adds. Its program is the switch: without `/usr/bin/dsperate` nothing here changes. It plays when `play-choices`
 names it for the game or for DS, or when the card has no `DraStic` folder. It draws to the panel itself,
 so no compositor starts, and it uses the save file in the folder where DraStic has it. Two different saves
 of one game in DraStic's two old places start nothing, as with DraStic.
@@ -1360,6 +1360,7 @@ tools/system/build.sh providers
 tools/system/build.sh port-libs
 tools/system/build.sh fetch-reader
 tools/system/build.sh reader
+tools/system/build.sh dsperate
 tools/system/build.sh system-full
 tools/system/build.sh system-full-test
 ```

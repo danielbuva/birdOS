@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # DSperate for birdOS, built like the other programs, after the base (docs/DSPERATE.md).
-# Leaves /work/dsperate/root, which console.sh takes in only with dsperate=1.
+# Leaves /work/dsperate/root, which console.sh takes in and alpha-parts.py makes a part of its own.
 #
 # The variables are for trying this script outside the builder: a cross
 # compiler, a folder with its packages, and how to run what it makes.

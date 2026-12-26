@@ -1,2 +1,1 @@
-# What build.sh fetch-dsperate gets. In a build it belongs among the release's own locks (tools/system/*.sources), which are reviewed for licenses.
-542359f3fd4646e389ad14e1d57c869947b163067ac4b2784ad2df7f2e048a2c dsperate-6e87946d.tar.gz https://codeload.github.com/beebono/DSperate/tar.gz/6e87946d10732cd6d56b6399bdf4d53029086b42
+../system/dsperate.sources

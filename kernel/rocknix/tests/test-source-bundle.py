@@ -67,7 +67,7 @@ class Repo(unittest.TestCase):
             f"{shas[name]} {name} https://example.org/{name}\n" for name in shas if "/" not in name))
         (recipe/"providers.sources").write_text(
             f"{shas['providers/PortMaster.zip']} PortMaster.zip https://example.org/PortMaster.zip\n")
-        for name in ("boot.sources", "reader.sources", "armhf.sources", "cores.lock", "ports.sha256"):
+        for name in ("boot.sources", "reader.sources", "dsperate.sources", "armhf.sources", "cores.lock", "ports.sha256"):
             (recipe/name).write_text("")
         (recipe/"VERSION").write_text("0.1.0\n")
         (recipe/"x-source-review.json").write_text("{" + ",".join(

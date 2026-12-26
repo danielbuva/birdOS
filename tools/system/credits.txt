@@ -18,6 +18,9 @@ your own copy to the card.
 ROCKNIX: system files, patches and settings (GPL 2). https://rocknix.org
 Linux, U-Boot, Trusted Firmware-A and the packages Buildroot builds.
 RetroArch and its assets by the libretro project; each core by its authors.
+DSperate, a second Nintendo DS emulator, by beebono (GPL 3 or later), with
+birdOS's own changes. https://github.com/beebono/DSperate
+Its part for DSi sound: Code from FAAD2 is copyright (c) Nero AG, www.nero.com
 KOReader, PPSSPP, OpenBOR, mpv, Box64 and Box86 by ptitSeb, PortMaster.
 QR codes: QR Code generator by Project Nayuki (MIT).
 Coloring the menu from your picture is an idea of end-4's dots-hyprland

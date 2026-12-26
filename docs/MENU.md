@@ -233,7 +233,7 @@ system does until it is told otherwise. The words are the owner's (2026-12-26).
 | GG | gearsystem | genesis_plus_gx |
 | MAME | mame2003_plus | fbneo |
 | FBNEO, CPS1, CPS2, NEOGEO | fbneo | mame2003_plus |
-| NDS | DraStic, where a person added it | DSperate, in no build yet (DSPERATE). Both play on one save |
+| NDS | DraStic, where a person added it | DSperate, an optional part (DSPERATE). Both play on one save |
 
 The GBA page also says what each emulator trades, under the one shown: two short lines for mGBA (one while the small player adds OPENS) and
 four for arqGBA, which the small player cannot run, only things that were measured. It drops the note about kept saves there, and nothing
