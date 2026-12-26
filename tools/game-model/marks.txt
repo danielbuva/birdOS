@@ -1,7 +1,7 @@
 9eb5b005cd38f166  apps/kit/bird-kit.c:try_grab
 b30311e47c69714c  apps/kit/bird-kit.c:fill_queue
 4446bcee2d13d811  apps/kit/bird-kit.c:in_standby
-586712007c89f90e  tools/system/bird-run.h:wait_empty
+ae1cc45759a48ba4  tools/system/bird-run.h:wait_empty
 91a5e55378682ea4  tools/system/bird-run.h:clip_start
 ee30db2d0312d364  tools/system/bird-run.h:clip_gone
 535bab5253ac75fb  tools/system/bird-run.h:clip_stop
