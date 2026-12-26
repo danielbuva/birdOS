@@ -690,6 +690,7 @@ static struct menu_place recent_origin = {
 static int menu_press_woke; /* the last press lit a dimmed panel */
 static int menu_chord;      /* Menu is still held after opening or closing */
 static struct pending_launch_state pending_launch;
+static u8 welcome_due; /* a new card's first menu opens the welcome */
 static u32 pending_replacement;
 static u32 pending_render_invalid;
 static u64 footer_background[(MENU_TOP_BAR_WIDTH * MENU_FOOTER_H) / 2U];
@@ -6300,8 +6301,8 @@ static __attribute__((noinline)) void queue_pending_launch(
 
 static int pending_launch_dispatch_ready(void) {
     return storage_ready &&
-           pending_launch.kind != PENDING_LAUNCH_NONE &&
-           pending_replacement == PENDING_REPLACEMENT_NONE;
+           (welcome_due || (pending_launch.kind != PENDING_LAUNCH_NONE &&
+                            pending_replacement == PENDING_REPLACEMENT_NONE));
 }
 
 /* Settings are rows of the menu (docs/MENU.md). Most are one word in a file of
@@ -6990,10 +6991,11 @@ static __attribute__((noinline, minsize)) int launch_tool(u32 node) {
     return menu_node[node].target;
 }
 
-/* The screen may change the choice, so the menu that comes back reads it again. */
-static __attribute__((noinline, minsize)) int open_languages(void) {
+/* The languages and the welcome may change the choice, so the menu that comes
+ * back reads it again. */
+static __attribute__((noinline, minsize)) int open_screen(const char *name) {
     u32 shown = language;
-    if (write_app_request("languages") < 0) {
+    if (write_app_request(name) < 0) {
         selected_status = "APP REQUEST FAILED";
         return ACTION_NONE;
     }
@@ -7020,6 +7022,10 @@ __attribute__((noinline, minsize)) static int dispatch_pending_launch(void) {
     struct pending_launch_state request;
     int action;
     if (!pending_launch_dispatch_ready()) return ACTION_NONE;
+    if (welcome_due) {
+        welcome_due = 0;
+        return open_screen("welcome");
+    }
     request = take_pending_launch();
     /* Once the queue is visible, retire it before diagnostics, path probes or
      * request publication. A successful exit can therefore publish only a
@@ -7391,7 +7397,7 @@ static __attribute__((noinline, minsize)) int select_current(void) {
         BIRD_PROFILE_CANCEL_SELECTION();
         rendered = 1; /* nothing behind it */
     } else if (on_language_row() && storage_ready) {
-        action = open_languages();
+        action = open_screen("languages");
     } else if (view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING) {
         change_setting(1);
         rendered = 1;
@@ -8767,6 +8773,19 @@ static __attribute__((noinline, minsize)) void take_resume_note(void) {
     open_at_start(item);
 }
 
+/* A new card carries this mark, and its first menu takes it and opens the
+ * welcome (apps/welcome/README.md). Any other card pays one failed open a start.
+ * Someone already at the buttons keeps the mark for the next start. */
+#define WELCOME_MARK MENU_DIM_SETTING_DIRECTORY "/welcome"
+static __attribute__((noinline, minsize)) void take_welcome(void) {
+    char mark[2];
+    if (read_small_file(WELCOME_MARK, mark, sizeof(mark)) < 0) return;
+    if (someone_at_the_buttons() || menu_lock) return;
+    /* Gone before it opens: a welcome that fails never comes round again. */
+    if (fixed_unlink(WELCOME_MARK) < 0) return;
+    welcome_due = 1;
+}
+
 /* A start straight into a game: not in any build (bird-straight.h). */
 #ifdef BIRD_STRAIGHT
 #include "bird-straight.h"
@@ -8880,8 +8899,10 @@ static void probe_storage(void) {
     LOOK((void)look_frame();)
     /* This menu is the start's own, or it follows a game or a tool: then
      * the handheld got through. */
-    if (STORAGE_READY_SIGNAL[0]) take_resume_note();
-    else (void)fixed_unlink(RESUME_TRIED);
+    if (STORAGE_READY_SIGNAL[0]) {
+        take_resume_note();
+        take_welcome();
+    } else (void)fixed_unlink(RESUME_TRIED);
     STRAIGHT(straight_show_game();)
 }
 

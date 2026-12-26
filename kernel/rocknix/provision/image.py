@@ -218,6 +218,8 @@ def stage_signed(bundle, public, seed, loader, loader_sha, start, work, data, ap
     for source, target in zip(offline.BUILD_MEMBERS, offline.described(data, release)):
         shutil.copyfile(bundle/source, target)
     shutil.copyfile(seed, data/STORAGE)
+    # A new card: its first menu opens the welcome (apps/welcome/README.md).
+    (data/"Bird/state/welcome").write_text("1\n")
     if "packs" in desc:
         # card_parts.py cuts the image at these two files and the page fills
         # them in (docs/CHOICES.md). Blank, the card keeps every part.

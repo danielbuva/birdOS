@@ -334,6 +334,11 @@ BIRD_RECIPE=/recipe sh /kit/apps/player/build.sh usr/bin/bird-play "$host/aarch6
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-store /recipe/bird-store.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+# The welcome of a new card (apps/welcome/README.md). Opened once, by its menu.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-welcome /kit/apps/welcome/welcome.c \
+    /kit/apps/welcome/voice.c /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c -lm -ldl -lpthread
 # One message on the panel, for run-content.sh: a game's BIOS file is missing.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \

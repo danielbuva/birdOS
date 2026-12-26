@@ -200,6 +200,9 @@ case "$cmd" in
                 -v "$repo/tools/phone:/kit/tools/phone:ro" -v "$repo/apps/scraper:/kit/apps/scraper:ro"
                 -v "$repo/apps/player:/kit/apps/player:ro" -v "$repo/apps/patches:/kit/apps/patches:ro"
                 -v "$repo/bird-patch.py:/kit/bird-patch.py:ro")
+        # The welcome of a new card, with the two headers it takes from elsewhere.
+        extra+=(-v "$repo/apps/welcome:/kit/apps/welcome:ro"
+                -v "$repo/tools/system/language-names.generated.h:/kit/tools/system/language-names.generated.h:ro")
         # Tools > Import saves: three plain Python files, nothing compiled.
         for name in import_os_saves.py import_screen.py relocate.py; do
             extra+=(-v "$repo/kernel/rocknix/provision/$name:/import/$name:ro")

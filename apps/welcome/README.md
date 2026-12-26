@@ -7,7 +7,18 @@ Wi-Fi, only on a card set up with it, and on one that also has the Scraper app, 
 fetched by themselves (`pictures on|off`, Yes chosen; the caller writes it to `/storage/.config/bird-apps/scraper/auto`). The first line is the one place on the handheld that
 says birdOS. It takes the colours of the look in use.
 
-**State: the screens only. Nothing opens it, and it is in no build.** Seen and heard on a computer.
+**State: wired on a branch, in no build.** A new card opens it once. Seen and heard on a computer only.
+
+## What opens it
+
+- A new card's image carries `Bird/state/welcome` (`image.py`, a signed build). A card that had a system
+  before never gets one, so an update shows nothing.
+- The menu of a start, once the card is ready and after its own first picture, takes that file and asks for the
+  welcome as it asks for any app. With someone at the buttons, or the menu locked, the file stays for a later start.
+- `run_welcome` in the supervisor runs it, writes down the language and the pictures answer, and brings the menu back.
+  Exit 1 puts the file back.
+- **Cost on every other card:** one `openat` that finds nothing, once a start, after the menu takes buttons
+  (`launcher-runtime-host.c` counts it). No later menu looks.
 
 ```sh
 welcome [--language] [--child] [--has PART,PART] [--wifi-screen COMMAND] [--again] [--flat]
@@ -49,9 +60,7 @@ Nothing is half set: the language is printed only when answered, and Wi-Fi is it
 - **The quail** is `quail3d.h`, big blocks. `quail.h` is the flat one, made by `quail.py`.
 - **Cost:** only while the welcome is on screen. An ordinary start reads none of it.
 
-Still to do: the `welcome` line in a new card's `Bird/choices.txt`, the menu opening it once, the Wi-Fi command
-(`bird-input-tester --wifi`, then whether NetworkManager says connected, then `bird-network.sh stop`), the row
-Manage > System > Welcome (`--again`), the recipe in SYSTEM, and on a handheld: a start timed, the voice heard on the
-speaker, and one frame of the moving quail with the screen repainted under 16 ms (not measured).
+Still to do: the row Manage > System > Welcome (`--again`), and on a handheld: a start timed, the voice heard on the
+speaker so soon after a start, the Wi-Fi hand-off, and one frame of the moving quail under 16 ms (none measured).
 
 Check: `python3 kernel/rocknix/tests/test-app-welcome.py`

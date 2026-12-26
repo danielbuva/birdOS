@@ -174,3 +174,29 @@ with tempfile.TemporaryDirectory() as folder:
         file.unlink()
     assert run(["--language"], ["a"])[1] == ""
 print("ok - the welcome's talk, skip and language")
+
+# The supervisor opens it for the menu and writes down what was answered.
+supervisor = (ROOT / "kernel/rocknix/stock-root/supervisor.sh").read_text()
+function = supervisor[supervisor.index("\nrun_welcome() {") + 1:]
+function = function[:function.index("\n}\n") + 3]
+with tempfile.TemporaryDirectory() as folder:
+    folder = pathlib.Path(folder)
+    welcome, state, asked = folder / "welcome", folder / "state", folder / "asked"
+    state.mkdir()
+    welcome.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >"$ASKED"\nprintf "$SAYS"\nexit "$EXIT"\n')
+    welcome.chmod(0o755)
+
+    def opened(says, exit=0):
+        subprocess.run(["bash", "-euc", function + "uptime_now() { :; }; run_welcome"], check=True,
+                       stdout=subprocess.DEVNULL, env={
+            "PATH": os.environ["PATH"], "WELCOME": str(welcome), "WELCOME_STATE": str(state),
+            "WELCOME_ANSWERS": str(folder / "answers"), "INPUT_TESTER": "tester", "BLUETOOTH": str(folder / "none"),
+            "APPS_LIST": str(folder / "none"), "ASKED": str(asked), "SAYS": says, "EXIT": str(exit)})
+        return asked.read_text(), {f.name: f.read_text() for f in state.iterdir()}
+
+    flags, files = opened("language fr\\npictures off\\n")
+    assert "--language" in flags and files == {"language": "fr", "pictures": "off"}, (flags, files)
+    flags, files = opened("language ../x\\npictures on\\n")
+    assert "--language" not in flags and files["language"] == "fr", (flags, files)
+    assert opened("", 1)[1]["welcome"] == "1\n"      # taken away: it comes again
+print("ok - the supervisor opens the welcome and keeps its answers")

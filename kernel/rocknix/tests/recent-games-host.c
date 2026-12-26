@@ -906,6 +906,28 @@ static void open_the_last_game(void) {
     printf("ok - LAST opens the newest game, once after a freeze, and never for a locked menu\n");
 }
 
+/* A new card carries a mark: its first menu opens the welcome, once. */
+static void welcome_ready(void) { take_welcome(); }
+static void welcome_while_held(void) { button_held = 1; take_welcome(); }
+static void welcome_locked(void) { menu_lock = MENU_LOCK_KIOSK; take_welcome(); menu_lock = 0U; }
+
+static void welcome_opens_once(void) {
+    scenario = "a new card";
+    new_card();
+    restart();
+    put("welcome", "1\n");
+    RUN(ACTION_OPEN_APP, {6000, at_home}, {6001, welcome_ready});
+    expect(!find("welcome", 0), "the mark is still there");
+    restart();
+    RUN(0, {6000, welcome_ready}, {6001, at_home}, {6002, done});
+    scenario = "a new card with someone at the buttons, or locked";
+    put("welcome", "1\n");
+    RUN(0, {6000, welcome_while_held}, {6001, at_home}, {6002, done});
+    RUN(0, {6000, welcome_locked}, {6001, at_home}, {6002, done});
+    expect(find("welcome", 0) != 0, "the mark went without a welcome");
+    printf("ok - a new card's first menu opens the welcome once, and no other start does\n");
+}
+
 /* After games that followed each other without a menu, the menu gets the last
  * one's file (docs/GAME_SWITCH.md). The supervisor has noted it as opened. */
 static void on_switched(void) {
@@ -1968,6 +1990,7 @@ int main(void) {
     collections();
     power_cuts();
     go_on_after_power_off();
+    welcome_opens_once();
     open_the_last_game();
     from_game_to_game();
     by_letter();
