@@ -46,6 +46,7 @@ static const struct part { const char *name, *path, *title; } parts[] = {
     { "scummvm-cjk", "/usr/share/scummvm-cjk", "SCUMMVM FONTS" },
     { "scummvm-ultima", "/usr/share/scummvm-ultima", "ULTIMA DATA" },
     { "ds", "/usr/config/drastic", "DS" },
+    { "dsperate", "/usr/bin/dsperate", "DSPERATE" },
     { "save-import", "/usr/lib/bird-import", "SAVE IMPORT" },
 };
 
