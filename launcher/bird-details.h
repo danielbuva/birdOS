@@ -19,10 +19,10 @@ static const struct details_colours details_colour = {LOOK_PAGE};
 #define PLAYED_TOTALS LIVE_STORAGE_ROOT "/.config/bird-apps/playtime/playtime-totals"
 #define PLAYED_LOG LIVE_STORAGE_ROOT "/bird-data/Bird/state/play-log"
 
-/* The row is a game: it can have a page. */
+/* The row is a game: it can have a page. On a menu page that is a Home tile
+ * holding a game; every other row there is a node. */
 static int details_row(void) {
-    if (menu_lock == MENU_LOCK_KIDS || view == VIEW_ADD || view == VIEW_CHOICES ||
-        view == VIEW_MENU)
+    if (menu_lock == MENU_LOCK_KIDS || view == VIEW_ADD || view == VIEW_CHOICES)
         return 0;
     return current_count() && item_on_row(selection) < ITEM_MEDIA;
 }

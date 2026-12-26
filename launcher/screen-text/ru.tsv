@@ -742,6 +742,7 @@ SYSTEM / PROBLEM REPORT	СИСТЕМА / ОТЧЕТ О ПРОБЛЕМЕ
 REPORT SAVED	ОТЧЕТ СОХРАНЕН
 SAVED TO THE BIRD-DATA DRIVE AS	НА ДИСКЕ BIRD-DATA КАК
 IT HAS NO GAME OR NETWORK NAMES	БЕЗ НАЗВАНИЙ ИГР И СЕТЕЙ
+ALSO IN IT: SETTINGS, SYSTEM LOGS	ТАКЖЕ В НЁМ: НАСТРОЙКИ И ЖУРНАЛЫ СИСТЕМЫ
 REPORT NOT SAVED	ОТЧЕТ НЕ СОХРАНЕН
 CHECK THAT BIRD-DATA HAS FREE SPACE	ПРОВЕРЬТЕ МЕСТО НА BIRD-DATA
 A OR B BACK	A ИЛИ B НАЗАД
@@ -1158,3 +1159,4 @@ NOW PLAYING	ИГРАЕТ
 THIS GAME	ЭТА ИГРА
 DPAD UP CLOSE	DPAD ВВЕРХ ЗАКРЫТЬ
 X STOP   START SETTINGS   B LEAVE IT RUNNING	X СТОП   START НАСТРОЙКИ   B ПУСТЬ ИДЕТ
+Hello there!	ДОБРО ПОЖАЛОВАТЬ!

@@ -842,16 +842,32 @@ THEMES=${BIRD_THEMES:-/flash/bird-releases/$RELEASE_ID/update/themes.py}
 START_LOOK=${BIRD_START_LOOK:-/storage/bird-data/Bird/state/start-look}
 HOME_RETRY=${BIRD_HOME_RETRY:-/storage/bird-data/Bird/state/home-retry}
 # The start is given a changed Home beside the menu (docs/MENU.md). Nothing
-# else locks the start files, so whatever comes next waits for it. A card that
+# else locks the start files, so whatever comes next waits for it, except a
+# game: that writes none of them, and the writing goes on beside it. A card that
 # stopped answering is not waited for, and one that stops meanwhile holds
 # nothing up for longer than the limit (KILL first, as in card_work).
 HOME_WRITER=
 HOME_LATER=1
+# THEME_WRITING names the theme being written. 3: a game ran beside it and the
+# card could not be judged, so it is written again (themes.py write).
 home_write_wait() {
 	[ -n "$HOME_WRITER" ] || return 0
-	[ -e "$CARD_SILENT" ] || wait "$HOME_WRITER" 2>/dev/null ||
-		[ -z "${THEME_WRITING:-}" ] || THEME_FAILED=1
+	local result=0
+	[ -e "$CARD_SILENT" ] || wait "$HOME_WRITER" 2>/dev/null || result=$?
+	if [ -n "${THEME_WRITING:-}" ]; then
+		case "$result" in
+			0) ;;
+			3) THEME_WRITE=$THEME_WRITING THEME_AGAIN=1 ;;
+			*) THEME_FAILED=1 ;;
+		esac
+	fi
 	HOME_WRITER= THEME_WRITING=
+}
+# Before switching off: what a game put off is written now that it is closed.
+theme_write_again() {
+	[ -n "${THEME_AGAIN:-}" ] || return 0
+	theme_write_start
+	home_write_wait
 }
 # home_write_start [again]
 home_write_start() {
@@ -884,6 +900,7 @@ request_reboot() {
 	finish_saves || return $?
 	after_game_keep
 	home_write_wait
+	theme_write_again
 	use_start_look
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_reboot_client
@@ -931,6 +948,7 @@ request_poweroff() {
 	finish_saves || return $?
 	after_game_keep
 	home_write_wait
+	theme_write_again
 	use_start_look
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_poweroff_client
@@ -1417,13 +1435,18 @@ run_import_saves() {
 
 # Tools > Problem report (docs/CRASH_LOG.md#problem-report). The menu's last
 # frame stays up while the report is written; the screen then says where it
-# is, or that the card could not take it, until A or B.
+# is and what it begins with, or that the card could not take it, until A or B.
 run_problem_report() {
-	local name
+	local text
 	settle_logs
-	if name=$("$CRASHLOG" report); then
-		printf 'bird problem report saved=%s\n' "$name"
-		"$INPUT_TESTER" --problem-report "$name" || :
+	if text=$("$CRASHLOG" report); then
+		printf 'bird problem report saved=%s\n' "${text%%
+*}"
+		"$INPUT_TESTER" --notice 'REPORT SAVED' "SAVED TO THE BIRD-DATA DRIVE AS
+$text
+
+IT HAS NO GAME OR NETWORK NAMES
+ALSO IN IT: SETTINGS, SYSTEM LOGS" || :
 	else
 		printf 'bird problem report failed\n'
 		"$INPUT_TESTER" --problem-report || :
@@ -1534,13 +1557,59 @@ run_theme() {
 	return 0
 }
 
+# The welcome (apps/welcome/README.md). The menu of a new card asks for it once,
+# having taken the card's mark, and Settings > System > Welcome asks for it
+# again. It writes each answer itself as it is given, and draws the rest.
+WELCOME=${BIRD_WELCOME:-/usr/bin/bird-welcome}
+WELCOME_STATE=${BIRD_WELCOME_STATE:-/storage/bird-data/Bird/state}
+# There once the Wi-Fi screen was opened from it.
+WELCOME_WIFI=${BIRD_WELCOME_WIFI:-/run/bird/welcome-wifi}
+run_welcome() {
+	local result=0 has= word= ask=()
+	[ -x "$WELCOME" ] || return 0
+	# A card that has a language keeps it without being asked. Played again,
+	# Language has a row of its own.
+	[ ! -s "$WELCOME_STATE/language" ] || IFS=' ' read -r word <"$WELCOME_STATE/language" || :
+	[ -n "$word" ] || [ "$1" = welcome-again ] ||
+		ask+=(--language --language-file "$WELCOME_STATE/language")
+	if [ -x /usr/sbin/NetworkManager ]; then
+		has=wifi
+		# As run_wifi does it: the welcome may open the Wi-Fi screen.
+		jobs_stop
+		[ -z "$WIFI_STOP_PID" ] || wait "$WIFI_STOP_PID"
+		rm -f "$WELCOME_WIFI"
+		ask+=(--wifi-screen ": >'$WELCOME_WIFI'; '$INPUT_TESTER' --wifi >&2; nmcli -t -f STATE general | grep -q '^connected'")
+		# Box art by itself is the scraper's own setting, in its home.
+		if grep -q $'^row\tscraper\t' "$APPS_LIST" 2>/dev/null && mkdir -p "$AFTER_HOMES/scraper"; then
+			has=$has,scraper
+			ask+=(--pictures-file "$AFTER_HOMES/scraper/auto")
+		fi
+	fi
+	[ ! -x "$BLUETOOTH" ] || has=$has,bluetooth
+	"$WELCOME" "${ask[@]}" --has "$has" || result=$?
+	# 1: the handheld took the screen away, so it comes again. A screen or
+	# buttons that would not open is 3, and does not.
+	[ "$result" -ne 1 ] || [ "$1" = welcome-again ] || printf '1\n' >"$WELCOME_STATE/welcome"
+	if [ -e "$WELCOME_WIFI" ]; then
+		rm -f "$WELCOME_WIFI"
+		{ /flash/bird/bird-network.sh stop page ||
+			printf 'bird wifi network stop unresolved status=%s\n' "$?"; } &
+		WIFI_STOP_PID=$!
+	fi
+	printf 'bird welcome result=%s uptime=' "$result"
+	uptime_now
+	return 0
+}
+
 # A menu chosen on the handheld takes over at once. themes.py left "menu pick
 # back" ("-": ours). The start is given `pick` behind the new menu, and only once
 # that has drawn. THEME_BACK stays set while this boot lasts: should the chosen
 # menu stop, the one before comes back and the start gets `back` again.
 THEME_SWITCH=${BIRD_THEME_SWITCH:-/run/bird/theme-switch}
 THEME_WHY=${BIRD_THEME_WHY:-/run/bird/theme-why}
-THEME_WRITE= THEME_WRITING= THEME_FAILED= THEME_BACK= THEME_BACK_NAME=
+THEME_WRITE= THEME_WRITING= THEME_FAILED= THEME_BACK= THEME_BACK_NAME= THEME_AGAIN=
+# There once a game started while the theme was being written.
+THEME_PLAYED=${BIRD_THEME_PLAYED:-/run/bird/theme-played}
 
 # The menu called $1 comes next, "-" or nothing for ours. Fails, changing
 # nothing, when the theme has no program.
@@ -1555,6 +1624,11 @@ use_menu() {
 	program=$("$CONTENT_CLIENT" menu "$1" 2>/dev/null </dev/null) && [ -x "$program" ] || return 1
 	MENU_NAME=$1
 	LAUNCHER=$program
+}
+# Our mount off the menu's background, if there is one: the built-in one shows.
+drop_wall() {
+	[ -e "$WALL_OURS" ] || return 0
+	umount "$START_WALL" 2>/dev/null && rm -f "$WALL_OURS" || :
 }
 # The colors of the menu that is up, for birdOS's own screens (bird-scope.c).
 own_look() {
@@ -1583,13 +1657,14 @@ switch_menu() {
 		return 0
 	fi
 	# A picture behind our menu goes with the start that held it.
-	[ "$menu" != - ] || umount "$START_WALL" 2>/dev/null || :
-	THEME_WRITE=$pick THEME_BACK=$back THEME_BACK_NAME=$before THEME_FAILED=
+	[ "$menu" != - ] || drop_wall
+	THEME_WRITE=$pick THEME_BACK=$back THEME_BACK_NAME=$before THEME_FAILED= THEME_AGAIN=
 }
 theme_write_start() {
 	home_write_wait
+	rm -f "$THEME_PLAYED"
 	nice -n 19 /usr/bin/timeout --signal=KILL 120s python3 -B "$THEMES" write "$THEME_WRITE" </dev/null &
-	HOME_WRITER=$! THEME_WRITING=1 THEME_WRITE=
+	HOME_WRITER=$! THEME_WRITING=$THEME_WRITE THEME_WRITE= THEME_AGAIN=
 }
 # The start could not be given the new menu: the one before is up again, so that
 # the screen and the next start agree. Said once, before what was chosen.
@@ -1612,6 +1687,12 @@ APP_STORE=${BIRD_APP_STORE:-/usr/bin/bird-store}
 run_app() {
 	local address= result=0
 	IFS= read -r address 2>/dev/null <"$REQUEST" || :
+	if [ "$address" = welcome ] || [ "$address" = welcome-again ]; then
+		rm -f "$REQUEST"
+		run_welcome "$address"
+		settle_launcher
+		return 0
+	fi
 	# The screen behind Settings > System > Language is in the same program.
 	if [ "$address" = store ] || [ "$address" = languages ]; then
 		rm -f "$REQUEST"
@@ -2117,6 +2198,9 @@ start_app_hooks() {
 START_MENUS=${BIRD_START_MENUS:-/flash/bird-menu}
 START_WALL=${BIRD_START_WALL:-/flash/bird/launcher-base.xrgb}
 START_STATE=${BIRD_START_STATE:-/storage/bird-data/Bird/state}
+# There while the top mount on START_WALL is ours. Under it can be the start's
+# own: with bird.sqfs the built-in picture is mounted there too, and stays.
+WALL_OURS=${BIRD_WALL_OURS:-/run/bird/wall-ours}
 show_start_picture() {
 	[ -d "$START_MENUS" ] || return 0
 	(
@@ -2127,9 +2211,11 @@ show_start_picture() {
 		{ IFS= read -r -d '' trial <"${START_SELECTOR%/*}/trial.conf"; } 2>/dev/null || :
 		[ -z "$trial" ] || case "$trial" in *"bird_release=$RELEASE_ID "*) selector=$trial ;; esac
 		case "$selector" in */bird-menu/*/start-picture-*) ;; *) exit 0 ;; esac
+		# A supervisor that started again has it already.
+		[ ! -e "$WALL_OURS" ] || exit 0
 		number=${selector##*/start-picture-}
 		number=${number%%.cpio.gz*}
-		exec mount --bind "$START_STATE/start-picture-$number.xrgb" "$START_WALL"
+		mount --bind "$START_STATE/start-picture-$number.xrgb" "$START_WALL" && : >"$WALL_OURS"
 	) </dev/null &
 }
 
@@ -2281,7 +2367,10 @@ while :; do
 	# A menu chosen on the handheld has drawn: now the start may show it too.
 	# Then the start could not be given a changed Home last time (docs/MENU.md).
 	# Tried once a start. Both wait for a new build's one try, settled above:
-	# all of them write the start files.
+	# all of them write the start files. A write that ended during a game is
+	# looked at here, so that one it put off starts again behind this menu.
+	[ ! -e "${THEME_PLAYED:-}" ] || [ -z "$HOME_WRITER" ] ||
+		kill -0 "$HOME_WRITER" 2>/dev/null || home_write_wait
 	if [ -n "${THEME_WRITE:-}" ]; then
 		theme_write_start
 	elif [ -n "$HOME_LATER" ]; then
@@ -2291,18 +2380,24 @@ while :; do
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
-	home_write_wait
-	[ -z "${THEME_FAILED:-}" ] || theme_refused "$RESULT"
-	case "$RESULT" in 1[0-9]|2[0-8]) MENU_CRASHES=0 ;; esac
+	# A game starts at once (above) beside a theme being written. The next action,
+	# or switching off from the game, waits for it, and hears then how it went.
+	if [ "$RESULT" = 10 ] && [ -n "${THEME_WRITING:-}" ]; then
+		: >"$THEME_PLAYED"
+	else
+		home_write_wait
+		[ -z "${THEME_FAILED:-}" ] || theme_refused "$RESULT"
+	fi
+	case "$RESULT" in 1[0-9]|2[0-9]|30) MENU_CRASHES=0 ;; esac
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
-	case "$RESULT" in 1[0-9]|2[0-9]) update_note "$RESULT" || RESULT=13 ;; esac
+	case "$RESULT" in 1[0-9]|2[0-9]|30) update_note "$RESULT" || RESULT=13 ;; esac
 	# A reload and sleep don't wait for a port that still closes, and switching off
 	# has its own word when one doesn't end. The menu has asked before all others.
 	case "$RESULT" in
 		11|13|14|22) ;;
-		1[0-9]|2[0-9])
+		1[0-9]|2[0-9]|30)
 			closing_wait || {
 				rm -f "$REQUEST"
 				continue

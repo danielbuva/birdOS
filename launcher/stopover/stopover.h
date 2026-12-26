@@ -226,7 +226,7 @@ static void sp_add(void) {
 static void sp_choose(void) {
     const char *name = item_name(choices.item);
     if (name) (void)sp_write(SP_NAME, 1U, name, 27U, SP_VALUE);
-    for (u32 i = 0U; i < CHOICES_ROWS; i++) {
+    for (u32 i = 0U; i < current_count(); i++) {
         u32 row = 3U + i * 3U;
         u8 style = i == selection ? SP_LIT : !i && !choices.emulators ? SP_MUTED : SP_INK;
         const char *value = i ? choices_power_text() : choices_core_text();

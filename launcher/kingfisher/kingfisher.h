@@ -1055,7 +1055,7 @@ static void kf_scene_list(void) {
 
 /* A game's or a system's emulator and power. */
 static void kf_scene_choices(void) {
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = kf_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

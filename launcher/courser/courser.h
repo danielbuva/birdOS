@@ -1303,7 +1303,7 @@ static void cr_add_screen(u32 hue) {
 }
 
 static void cr_choices_screen(u32 hue) {
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = cr_title(row ? choices_power_text() : choices_core_text(),
                                      words, sizeof(words));

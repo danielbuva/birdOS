@@ -976,7 +976,7 @@ static void pg_choose(void) {
     char title[96], value[64], head[32];
     const char *note;
     pg_middle(&pg_mid, 360, 60, pg_item_title(choices.item, title, sizeof(title)), PG_INK, 600);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++)
+    for (u32 row = 0U; row < current_count(); row++)
         pg_line(150 + (int)row * 60, row == selection,
                 pg_case(menu_word[row ? WORD_POWER : WORD_EMULATOR], head, sizeof(head), 0),
                 pg_case(row ? choices_power_text() : choices_core_text(), value, sizeof(value), 0));
