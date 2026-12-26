@@ -1,5 +1,7 @@
 # SDIO driver reliability (verified host compilation; proposed review)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 Source: exact locked Linux 7.0.11 normal source preparation on main
 b2ebed3 (23 vendor patches, all existing birdOS transforms, panel hashes).
 Current main 96e3a2e has unchanged relevant source recipe inputs.

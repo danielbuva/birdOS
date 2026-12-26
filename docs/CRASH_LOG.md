@@ -1,5 +1,7 @@
 # Crash log across restarts
 
+When the handheld restarts by itself, this is how birdOS finds out afterward what happened.
+
 State: **the RAM log is installed since build 4. It works on A and B and not on C.**
 Whether RAM survives a restart [depends on the console](#ram-across-a-restart).
 The [note on the card](#the-note-on-the-card) tells a crash from a normal restart
@@ -281,7 +283,7 @@ C's restart probably cuts power to more than the processor. Not measured.
 ## The brightness lock
 
 Found on 2026-12-25, in every build so far (20 and 21 included). Repaired in source by
-[h700-pwm-lock.patch](../tools/system/h700-pwm-lock.patch), in no build yet.
+[h700-pwm-lock.patch](../tools/system/h700-pwm-lock.patch), in build 22 and later.
 
 The backlight's driver (from ROCKNIX's patches) held a spinlock while it asked for a clock's rate. That question waits
 when another processor is changing a clock, which every step of the CPU's speed does. The kernel then says `BUG: scheduling

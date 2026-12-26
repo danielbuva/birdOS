@@ -18,7 +18,7 @@ C, 2 GiB, installed bird-init build before these cuts, idle at the menu,
 | --- | ---: | --- |
 | Records for RAM pages | 32768 | 64 bytes for each 4 KiB page. Fixed by Linux |
 | Slab | 23324 | 5244 of it reclaimable. Largest: sysfs nodes 2248, 8 KiB blocks 1728 |
-| Sound: WirePlumber, PipeWire, Pulse server | 15304 | [One audio process](AUDIO_SESSION.md) takes this over |
+| Sound: WirePlumber, PipeWire, Pulse server | 15304 | [One audio process](AUDIO_SESSION.md) replaced WirePlumber in build 11 |
 | SSH, only while connected | 9729 | Development only, with its shell and the USB address server |
 | Kernel hash tables | 4500 | 3712 follow the RAM size, not the use |
 | Page tables of the kernel's RAM map | 4096 | [Large pages](#large-pages-for-the-ram-map) remove it |

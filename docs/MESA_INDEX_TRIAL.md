@@ -1,5 +1,7 @@
 # Mesa indexed-draw investigation (task 4)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Analysis / host build only.** No device, physical timing, canonical
 Mesa binary or performance fix claimed. This diagnostic is deliberately not selected by
 the normal composition recipe. No change to the core patches, loader or

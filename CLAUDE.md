@@ -320,7 +320,7 @@ CI also compiles the C we ship with GCC 14 for AArch64 and a recent clang,
 warnings as errors: `tools/compilers/check.py gcc|clang`.
 
 For B and C use the identity-checking wrappers in the private device lab
-guide. They call `bird-usb.sh` and `bird-bench.py`. Keep C open.
+guide. They call `bird-usb.sh` and `bird-bench.py`.
 
 ```sh
 tools/system/build.sh check      # independent system stages, see its README
