@@ -32,6 +32,7 @@ A: use them to compare two variants, not as a forecast.
 | 14 | No error line for a driver that is only early. **Written, off** (`quiet_retry=1`) | 6 ms (E, from a gap measured in 42 starts) | Low | As above | [Below](#a-line-on-the-serial-port) |
 | 15 | Drivers that missed the pin controller tried again at once, on another core. **Written, off** (`retry_early=1`) | 8 ms (E) | Medium: driver order | As above | [Below](#drivers-that-are-tried-twice) |
 | 16 | The graphics chip starts beside the others. **Written, off** (`graphics_beside=1`) | 4 ms (E) | Low | As above | [Below](#drivers-that-are-tried-twice) |
+| 17 | Four longer reads of the power chip in place of 30 short ones. **Written, off** (`power_chip_blocks=1`) | 2 to 3 ms (E) | Low: it only reads | As above | [Below](#fewer-questions-to-the-power-chip) |
 
 Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
 rest, so the sum is not exact: about 35 ms without row 2 and 45 to 50 with it
@@ -388,6 +389,19 @@ exception). Any kernel can try it with `driver_async_probe=` and the list in [ke
 
 **Three kinds of numbers change from start to start,** since build 20 and not because of these switches: `/sys/class/hwmon/hwmonN`, `regulator.N` and `wakeupN`. Nothing
 of ours uses them. Find a sensor by its device, not by its number.
+
+## Fewer questions to the power chip
+
+The boot core waits about 5 ms for the power chip (row 6), and most of that is a 400 kHz bus. Counted on the emulated bus: 103 transfers in a start, 32 of them single
+reads before the supplies are known. A single read is 38 bits and four interrupts. Each further register in the same read is 9 bits.
+
+[`power_chip_blocks`](../tools/system/power-chip-blocks.patch) reads the interrupt switches (5 registers), the big supplies (7), the small ones (16) and the
+interrupt states (5) in one read each. The first three go into the register cache that Linux keeps anyway, before anybody asks. The states are read after all
+interrupts are off, as before.
+
+- **Counted:** 77 transfers instead of 103, all 26 on the path the boot core waits for. 1.8 ms less on the bus, and 26 waits for a transfer less.
+- **The same:** every write, its value and its order. If a long read fails, Linux asks one by one as today.
+- **Owed on A:** one look that a long read gives what single reads give (`i2ctransfer`, reading only), then starts as for the others.
 
 ## Two serial ports, one name
 

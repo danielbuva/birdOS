@@ -22,6 +22,7 @@ PATCHES = {
     "quiet_retry": ("quiet-retry", ["drivers/gpu/drm/sun4i/sun4i_drv.c", "drivers/phy/allwinner/phy-sun4i-usb.c"]),
     "retry_early": ("retry-early", ["drivers/base/dd.c", "drivers/iio/adc/Makefile", "drivers/iio/adc/axp20x_adc.c",
                                     "include/linux/async.h", "kernel/async.c"]),
+    "power_chip_blocks": ("power-chip-blocks", ["drivers/base/regmap/regmap-irq.c", "drivers/mfd/axp20x-i2c.c"]),
     "drop_unreached": ("drop-unreached", ["arch/arm64/Kconfig", "arch/arm64/kernel/vmlinux.lds.S"]),
 }
 for switch, (name, files) in PATCHES.items():
@@ -74,4 +75,4 @@ for path in sorted(TRIM.glob("expected/tier*.config")):
 for stays in ("CRYPTO_USER_API_HASH", "FUSE_FS", "CUSE", "SND_SEQUENCER", "HID", "SQUASHFS", "OVERLAY_FS", "EXFAT_FS", "VFAT_FS",
               "EXT4_FS", "KEYS", "CRYPTO_SHA256", "PACKET", "UNIX", "INET"):
     assert stays not in changes, stays
-print("ok - a smaller kernel: nine switches, all off, and nothing a start needs becomes a module")
+print("ok - a smaller kernel: ten switches, all off, and nothing a start needs becomes a module")

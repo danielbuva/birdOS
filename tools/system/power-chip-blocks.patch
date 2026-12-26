@@ -1,0 +1,88 @@
+Four longer questions to the power chip instead of 30 short ones.
+Linux reads the AXP717's supplies and interrupts one register at a time, and the boot core waits
+for that (docs/LINUX_BEFORE_MENU.md#fewer-questions-to-the-power-chip). A read of one register is
+38 bits on the 400 kHz bus and an interrupt for each byte, a longer one adds only 9 bits for each
+further register. The chip counts up by itself, its voltage reader (axp20x_adc.c) takes two at a
+time already. Nothing is written that was not written before, and the writes keep their order.
+--- a/drivers/base/regmap/regmap-irq.c
++++ b/drivers/base/regmap/regmap-irq.c
+@@ -677,6 +677,7 @@
+ {
+ 	struct regmap_irq_chip_data *d;
+ 	int i;
++	bool bulk;
+ 	int ret = -ENOMEM;
+ 	u32 reg;
+ 
+@@ -848,14 +849,20 @@
+ 				goto err_mutex;
+ 			}
+ 		}
++	}
+ 
+-		if (!chip->init_ack_masked)
+-			continue;
++	/* birdOS: one read for all of them, where each is a byte beside the next. */
++	bulk = chip->init_ack_masked && !chip->no_status && map->format.val_bytes == 1 &&
++	       regmap_irq_can_bulk_read_status(d) &&
++	       !regmap_bulk_read(map, chip->status_base, d->status_reg_buf, chip->num_regs);
+ 
++	for (i = 0; chip->init_ack_masked && i < chip->num_regs; i++) {
+ 		/* Ack masked but set interrupts */
+ 		if (d->chip->no_status) {
+ 			/* no status register so default to all active */
+ 			d->status_buf[i] = UINT_MAX;
++		} else if (bulk) {
++			d->status_buf[i] = ((u8 *)d->status_reg_buf)[i];
+ 		} else {
+ 			reg = d->get_irq_reg(d, d->chip->status_base, i);
+ 			ret = regmap_read(map, reg, &d->status_buf[i]);
+--- a/drivers/mfd/axp20x-i2c.c
++++ b/drivers/mfd/axp20x-i2c.c
+@@ -22,6 +22,35 @@
+ #include <linux/regmap.h>
+ #include <linux/slab.h>
+ 
++/*
++ * birdOS: the registers every start reads on its way to the regulators, none of
++ * them volatile, in three reads instead of 25. They go into the register cache as
++ * if each had been read by itself. Without an answer the cache starts empty.
++ */
++static struct regmap *axp717_regmap_init(struct i2c_client *i2c, const struct regmap_config *usual)
++{
++	static const struct { u8 reg, count; } blocks[] = {
++		{ AXP717_IRQ0_EN, 5 },			/* interrupts on and off */
++		{ AXP717_DCDC_OUTPUT_CONTROL, 7 },	/* the big supplies */
++		{ AXP717_LDO0_OUTPUT_CONTROL, 16 },	/* the small ones */
++	};
++	struct regmap_config config = *usual;
++	struct reg_default known[28];
++	u8 values[16];
++	int n = 0;
++
++	for (int i = 0; i < ARRAY_SIZE(blocks); i++) {
++		if (i2c_smbus_read_i2c_block_data(i2c, blocks[i].reg, blocks[i].count,
++						  values) != blocks[i].count)
++			return devm_regmap_init_i2c(i2c, usual);
++		for (int k = 0; k < blocks[i].count; k++)
++			known[n++] = (struct reg_default){ blocks[i].reg + k, values[k] };
++	}
++	config.reg_defaults = known;	/* regmap makes a copy */
++	config.num_reg_defaults = n;
++	return devm_regmap_init_i2c(i2c, &config);
++}
++
+ static int axp20x_i2c_probe(struct i2c_client *i2c)
+ {
+ 	struct axp20x_dev *axp20x;
+@@ -39,7 +68,9 @@
+ 	if (ret)
+ 		return ret;
+ 
+-	axp20x->regmap = devm_regmap_init_i2c(i2c, axp20x->regmap_cfg);
++	axp20x->regmap = axp20x->variant == AXP717_ID ?
++		axp717_regmap_init(i2c, axp20x->regmap_cfg) :
++		devm_regmap_init_i2c(i2c, axp20x->regmap_cfg);
+ 	if (IS_ERR(axp20x->regmap)) {
+ 		ret = PTR_ERR(axp20x->regmap);
+ 		dev_err(&i2c->dev, "regmap init failed: %d\n", ret);
