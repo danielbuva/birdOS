@@ -82,6 +82,19 @@ class Screen(unittest.TestCase):
         self.game.write_bytes(content[::-1])
         self.assertNotEqual(self.run_screen("b")[1][0], found)
 
+    def test_systems_in_file_order(self):
+        first = self.index.read_text()
+        second = first.replace("ENGLISH TRANSLATION", "HACK")
+        other = first.replace("\tGBA\t", "\tGB\t")
+        self.index.write_text(first + second)
+        expected = self.run_screen("down", "down", "a", "b", "b")
+        self.index.write_text(other + first + other + second + other)
+        self.assertEqual(self.run_screen("down", "down", "a", "b", "b"), expected)
+        track = self.game.with_suffix(".bin")
+        self.game.rename(track)
+        self.game.with_suffix(".cue").write_text(f'FILE "{track.name}" BINARY\n')
+        self.assertEqual(self.run_screen("down", "down", "a", "b", "b"), expected)
+
     def test_a_game_made_only_when_asked(self):
         folder = self.roms / "PSP"
         folder.mkdir()

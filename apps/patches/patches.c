@@ -21,8 +21,9 @@
 enum { KNOWN = 1024, FOUND = 256, PATH = 512, ASKS = 32 };
 
 struct known {                  /* one line of the list */
-    uint32_t crc, out_crc;
-    long long size, out_size;
+    long long size;
+    uint32_t crc;
+    int next;                   /* next line for this system, in file order */
     char folder[8], kind[24], about[92], page[92];
 };
 struct row {
@@ -102,6 +103,15 @@ bool patches_has(const char *game)
     return !access(INDEX, F_OK) || (game && split(game, folder, sizeof(folder), &name) && records(folder, NULL));
 }
 
+static void copy_column(char *to, size_t room, const char *from)
+{
+    size_t n = strnlen(from, room - 1);
+    memcpy(to, from, n);
+    to[n] = 0;
+}
+
+enum { UNGROUPED = -2 };
+
 static void load(void)
 {
     FILE *file = fopen(INDEX, "re");
@@ -119,15 +129,29 @@ static void load(void)
             continue;
         k->crc = (uint32_t)strtoul(field[0], NULL, 16);
         k->size = atoll(field[1]);
-        snprintf(k->folder, sizeof(k->folder), "%s", field[2]);
-        snprintf(k->kind, sizeof(k->kind), "%s", field[3]);
-        snprintf(k->about, sizeof(k->about), "%s", field[4]);
-        snprintf(k->page, sizeof(k->page), "%s", field[5]);
-        k->out_crc = (uint32_t)strtoul(field[6], NULL, 16);
-        k->out_size = atoll(field[7]);
+        copy_column(k->folder, sizeof(k->folder), field[2]);
+        copy_column(k->kind, sizeof(k->kind), field[3]);
+        copy_column(k->about, sizeof(k->about), field[4]);
+        copy_column(k->page, sizeof(k->page), field[5]);
+        k->next = UNGROUPED;
         p.count++;
     }
     fclose(file);
+}
+
+/* Link a system's lines once, so each file in its folders only has to check
+ * those lines. The list of systems and the matches both stay in file order. */
+static int group_system(const char *folder)
+{
+    int first = -1;
+    for (int i = p.count; i--;) {
+        struct known *k = p.known + i;
+        if (k->next == UNGROUPED && !strcmp(k->folder, folder)) {
+            k->next = first;
+            first = i;
+        }
+    }
+    return first;
 }
 
 /* B stops a long look; Menu goes to the game. Looks without waiting. */
@@ -245,39 +269,49 @@ static void short_name(const char *file, char *out, size_t size)
         out[n] = 0;
 }
 
-/* One game file: a row for each translation or hack its content is known for.
- * every: the row is named after the game. */
-static void look_at(const char *path, const char *system, bool every)
+/* When walking a folder we already have the size and name the row after the
+ * game. For a single game the row names the translation or hack instead. */
+static void look_at(const char *path, int first, const struct stat *info)
 {
     const char *name = strrchr(path, '/') + 1, *ending = strrchr(name, '.');
     long long size[8];
     uint32_t crc[8];
     char data[PATH];
     int facts = 0;
-    if (!ending)
+    bool every = info != NULL;
+    struct stat st;
+    if (first < 0 || !ending)
+        return;
+    if (!info) {
+        if (stat(path, &st))
+            return;
+        info = &st;
+    }
+    if (!S_ISREG(info->st_mode))
         return;
     if (!strcasecmp(ending, ".zip")) {
         facts = zip_facts(path, size, crc);
     } else {
-        struct stat st;
-        bool sized = false;
-        snprintf(data, sizeof(data), "%s", path);
-        if (!strcasecmp(ending, ".cue"))
+        if (!strcasecmp(ending, ".cue")) {
             track_of(path, data, sizeof(data));
-        if (stat(data, &st) || !S_ISREG(st.st_mode))
+            if (stat(data, &st) || !S_ISREG(st.st_mode))
+                return;
+            info = &st;
+            path = data;
+        }
+        int i = first;
+        while (i >= 0 && p.known[i].size != info->st_size)
+            i = p.known[i].next;
+        if (i < 0 || !crc_file(path, crc))
             return;
-        for (int i = 0; i < p.count; i++)
-            sized |= p.known[i].size == st.st_size && !strcmp(p.known[i].folder, system);
-        if (!sized || !crc_file(data, crc))
-            return;
-        size[0] = st.st_size;
+        size[0] = info->st_size;
         facts = 1;
     }
     for (int f = 0; f < facts; f++)
-        for (int i = 0; i < p.count; i++) {
+        for (int i = first; i >= 0; i = p.known[i].next) {
             const struct known *k = p.known + i;
             char label[64], game[64];
-            if (k->crc != crc[f] || k->size != size[f] || strcmp(k->folder, system))
+            if (k->crc != crc[f] || k->size != size[f])
                 continue;
             short_name(name, game, sizeof(game));
             snprintf(label, sizeof(label), "%s", every ? game : k->kind);
@@ -285,7 +319,7 @@ static void look_at(const char *path, const char *system, bool every)
         }
 }
 
-static void walk(const char *folder, const char *system, int depth)
+static void walk(const char *folder, int first, int depth)
 {
     DIR *dir = opendir(folder);
     struct dirent *entry;
@@ -300,9 +334,9 @@ static void walk(const char *folder, const char *system, int depth)
             continue;
         if (S_ISDIR(st.st_mode)) {
             if (depth < 3)
-                walk(path, system, depth + 1);
+                walk(path, first, depth + 1);
         } else if (!ending || strcasecmp(ending, ".bin")) {      /* a track: the .cue stands for it */
-            look_at(path, system, true);
+            look_at(path, first, &st);
         }
         listen_stop();
     }
@@ -313,18 +347,16 @@ static void look_everywhere(void)
 {
     for (int i = 0; i < p.count && !p.stop; i++) {
         char folder[PATH];
-        bool seen = false;
-        for (int j = 0; j < i; j++)
-            seen |= !strcmp(p.known[j].folder, p.known[i].folder);
-        if (seen)
+        if (p.known[i].next != UNGROUPED)
             continue;
+        int first = group_system(p.known[i].folder);
         snprintf(folder, sizeof(folder), "%s/%s", ROMS, p.known[i].folder);
         kit_page("TRANSLATIONS AND HACKS");
         kit_text_center(200, 3, KIT_TEXT, p.known[i].folder);
         kit_text_center(250, 2, KIT_QUIET, "Checking your games");
         kit_help("B STOP");
         kit_show();
-        walk(folder, p.known[i].folder, 0);
+        walk(folder, first, 0);
     }
 }
 
@@ -586,7 +618,7 @@ int patches_open(const char *game)
             kit_page("TRANSLATIONS AND HACKS");
             kit_text_center(220, 2, KIT_QUIET, "Checking your game");
             kit_show();
-            look_at(game, system, false);
+            look_at(game, group_system(system), NULL);
         }
     } else {
         records(NULL, one_record);
