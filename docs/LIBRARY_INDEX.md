@@ -66,6 +66,15 @@ list (`Bird/library/unknown-folders`), the screen writes the choices (`Bird/stat
 before anything the files say. A change rebuilds the list before the menu is back. The menu names each new folder
 once in a short note (`Bird/state/folders-told`), which follows the Notifications switch.
 
+**What ES-DE kept comes with its games** when `ES-DE/downloaded_media` and `ES-DE/gamelists` (or the two folders
+alone) are copied to the games drive.
+
+- **Box art:** the [scraper](SCRAPER.md) app uses `covers`, and `miximages` where there is no cover, in place and
+  without downloading. The indexer notes where they are (`Bird/library/es-media`). A picture of the person's own
+  still wins. Like all pictures, they show once the scraper is installed and has run.
+- **Favorites:** games marked favorite in a `gamelist.xml` are added to the first player's favorites, each once
+  (`Bird/state/es-de-imported.json`). One taken off on the handheld stays off. Nothing of ES-DE's is written.
+
 - The folder is mounted at that address **read-only**, and under `/storage/roms` and `/storage/media` only: by
   `bird-scope` just before a game starts, a few system calls once a start, and by the indexer after each run
   (folders with listed files only) for whoever reads them before that. Nothing runs before the menu, and birdOS's

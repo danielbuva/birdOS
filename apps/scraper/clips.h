@@ -41,7 +41,7 @@ static void find_videos(struct locals *l, const char *directory)
             if (length > 6 && !strncasecmp(e->d_name + length - 6, "-video", 6))
                 length -= 6;
             snprintf(name + base, sizeof(name) - base, "/%s", e->d_name);
-            local_add(l, stem_hash(e->d_name, length), name);
+            local_add(l, stem_hash(e->d_name, length), name, 0);
         }
         if (d)
             closedir(d);

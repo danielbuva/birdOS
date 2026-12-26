@@ -382,7 +382,7 @@ static void mark_first(const char *file)
     free(data);
 }
 
-struct local { art_u64 stem; char *file; };
+struct local { art_u64 stem; char *file; int rank; };   /* 0: the person's own */
 struct locals { struct local *item; int count, room; };
 
 static art_u64 stem_hash(const char *stem, size_t length)
@@ -393,13 +393,14 @@ static art_u64 stem_hash(const char *stem, size_t length)
     return h;
 }
 
-static int local_order(const void *a, const void *b)
+static int local_order(const void *a_, const void *b_)
 {
-    art_u64 x = ((const struct local *)a)->stem, y = ((const struct local *)b)->stem;
-    return x < y ? -1 : x > y;
+    art_u64 x = ((const struct local *)a_)->stem, y = ((const struct local *)b_)->stem;
+    int a = ((const struct local *)a_)->rank, b = ((const struct local *)b_)->rank;
+    return x < y ? -1 : x > y ? 1 : a - b;
 }
 
-static void local_add(struct locals *l, art_u64 stem, const char *file)
+static void local_add(struct locals *l, art_u64 stem, const char *file, int rank)
 {
     if (l->count == l->room) {
         struct local *more = realloc(l->item, (size_t)(l->room + 256) * sizeof(*more));
@@ -407,7 +408,7 @@ static void local_add(struct locals *l, art_u64 stem, const char *file)
             return;
         l->item = more, l->room += 256;
     }
-    l->item[l->count++] = (struct local){ stem, strdup(file) };
+    l->item[l->count++] = (struct local){ stem, strdup(file), rank };
 }
 
 static void find_pictures(struct locals *l, const char *directory)
@@ -429,7 +430,7 @@ static void find_pictures(struct locals *l, const char *directory)
             for (unsigned i = 0; i < sizeof(ends) / sizeof(*ends); i++) {
                 size_t end = strlen(ends[i]);
                 if (length > end && !strncasecmp(e->d_name + length - end, ends[i], end)) {
-                    local_add(l, stem_hash(e->d_name, length - end), name);
+                    local_add(l, stem_hash(e->d_name, length - end), name, 0);
                     break;
                 }
             }
@@ -439,6 +440,66 @@ static void find_pictures(struct locals *l, const char *directory)
         if (f == 6 && l->count)
             break;                      /* exFAT finds "Imgs" as "imgs" */
     }
+}
+
+static struct local *first_local(const struct locals *l, art_u64 stem)
+{
+    int low = 0, high = l->count;
+    while (low < high) {
+        int middle = (low + high) / 2;
+        if (l->item[middle].stem < stem)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    return low < l->count && l->item[low].stem == stem ? &l->item[low] : NULL;
+}
+
+/* A folder of ES-DE's pictures, with the games' own folders below it. */
+static void find_es_pictures(struct locals *l, const char *directory, int rank, int depth)
+{
+    DIR *d = opendir(directory);
+    for (struct dirent *e; d && (e = readdir(d));) {
+        char name[1024];
+        const char *dot = strrchr(e->d_name, '.');
+        if (e->d_name[0] == '.' ||
+            (size_t)snprintf(name, sizeof(name), "%s/%s", directory, e->d_name) >= sizeof(name))
+            continue;
+        struct stat st;
+        if (e->d_type == DT_DIR || (e->d_type == DT_UNKNOWN && !stat(name, &st) && S_ISDIR(st.st_mode))) {
+            if (depth < 3)
+                find_es_pictures(l, name, rank, depth + 1);
+        } else if (dot && (!strcasecmp(dot, ".png") || !strcasecmp(dot, ".jpg") || !strcasecmp(dot, ".jpeg"))) {
+            local_add(l, stem_hash(e->d_name, (size_t)(dot - e->d_name)), name, rank);
+        }
+    }
+    if (d)
+        closedir(d);
+}
+
+/* What ES-DE downloaded, where the index found it (docs/LIBRARY_INDEX.md): box
+ * art, and its mix of art where there is no box. */
+static void find_es_media(struct locals *l, const char *system)
+{
+    static const char *const kinds[] = { "covers", "miximages" };
+    char line[1100], name[1200];
+    snprintf(name, sizeof(name), "%s/../library/es-media", state);
+    FILE *f = fopen(name, "re");
+    while (f && fgets(line, sizeof(line), f)) {
+        char *folder = strchr(line, '\t');
+        if (!folder)
+            continue;
+        *folder++ = 0;
+        folder[strcspn(folder, "\n")] = 0;
+        if (strcasecmp(line, system))
+            continue;
+        for (int k = 0; k < 2; k++) {
+            snprintf(name, sizeof(name), "%s/%s", folder, kinds[k]);
+            find_es_pictures(l, name, k + 1, 0);
+        }
+    }
+    if (f)
+        fclose(f);
 }
 
 /* Pictures a person brought, in the folders other firmware and scrapers use.
@@ -458,6 +519,7 @@ static void find_locals(struct locals *l, const char *directory)
     }
     if (d)
         closedir(d);
+    find_es_media(l, directory);
 }
 
 #include "clips.h"
@@ -486,7 +548,7 @@ static void find_port_pictures(struct locals *l, const char *directory)
                 size_t length = strlen(path);
                 if (length > 3 && !strcasecmp(path + length - 3, ".sh") && !strstr(image, "..") && *image) {
                     snprintf(file, sizeof(file), "%s/%s", name, image);
-                    local_add(l, stem_hash(path, length - 3), file);
+                    local_add(l, stem_hash(path, length - 3), file, 0);
                 }
             }
             at = end + 1;
@@ -770,7 +832,8 @@ static bool plan_game(int g, struct locals *l, bool deep, struct job **seen, int
     if (!deep) {
         struct local key = { .stem = stem_hash(stem, strlen(stem)) }, *own;
         file[0] = 0;
-        if (l->count && (own = bsearch(&key, l->item, (size_t)l->count, sizeof(key), local_order)))
+        /* Of one name, the first by rank: the person's own, then ES-DE's box. */
+        if ((own = first_local(l, key.stem)))
             snprintf(file, sizeof(file), "%s", own->file);
         else if (!strcasecmp(systems[j.system].directory, "PICO") && dot && !strcasecmp(dot, ".png")) {
             real_path(file, sizeof(file), path);

@@ -39,6 +39,7 @@ import argparse
 import contextlib
 import errno
 import hashlib
+import html
 import importlib.util
 import json
 import os
@@ -833,9 +834,11 @@ class Unknown(typing.NamedTuple):
 
 
 def folder_choices(paths: Paths, file: str = FOLDER_CHOICES) -> dict[str, str]:
+    """A file that is there and can't be read ends the run: the list and the
+    note stay as they are."""
     try:
         text = (paths.data_root / file).read_text(encoding="utf-8", errors="surrogateescape")
-    except OSError:
+    except FileNotFoundError:
         return {}
     systems = {system.directory for system in CATALOG.SYSTEMS} | {"-"}
     pairs = (line.split("\t") for line in text.split("\n"))
@@ -917,6 +920,107 @@ def keep_systems(paths: Paths, kept: dict[str, str]) -> None:
         return
     file.parent.mkdir(parents=True, exist_ok=True)
     CATALOG.write_atomic(file, data)
+
+
+# What ES-DE kept, when its folder or what is in it was copied over
+# (~/ES-DE/{gamelists,downloaded_media}/<system>): box art for the scraper, which
+# reads it where it lies, and favorites.
+ES_BASES = ("ES-DE", "")
+ES_MEDIA = "es-media"                   # in Bird/library: a system, a tab, its media folder
+ES_IMPORTED = "Bird/state/es-de-imported.json"
+ES_GAME = re.compile(r"<game[ >].*?</game>", re.S)
+ES_PATH = re.compile(r"<path>(.*?)</path>", re.S)
+ES_FAVORITE = re.compile(r"<favorite>\s*true\s*</favorite>")
+ES_LIST_LIMIT = 16 << 20
+
+
+def es_systems(paths: Paths, kind: str) -> Iterator[tuple[str, pathlib.Path]]:
+    """Each system folder of one of ES-DE's two trees, with our system for it."""
+    for base in ES_BASES:
+        for entry in sorted(list_dir(paths.data_root / base / kind), key=lambda e: e.name):
+            if hidden(entry.name) or not entry.is_dir(follow_symlinks=False):
+                continue
+            folded = entry.name.casefold()
+            directory = next((s.directory for s in CATALOG.SYSTEMS if s.directory.casefold() == folded),
+                             None) or rom_folder(entry.name)
+            if directory and directory != "Ports":
+                yield directory, pathlib.Path(entry.path)
+
+
+def note_es_media(paths: Paths) -> None:
+    data = "".join(f"{directory}\t{folder}\n" for directory, folder in es_systems(paths, "downloaded_media")
+                   ).encode("utf-8", "surrogateescape")
+    listed = paths.library / ES_MEDIA
+    if not data:
+        listed.unlink(missing_ok=True)
+    elif not listed.is_file() or listed.read_bytes() != data:
+        CATALOG.write_atomic(listed, data)
+
+
+def es_address(paths: Paths, folders: list[AsFolder], directory: str, system: str, relative: str) -> str | None:
+    """Where the list has the game an ES-DE gamelist names."""
+    parts = relative.removeprefix("./").split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return None
+    relative = "/".join(parts)
+    suffix = pathlib.PurePosixPath(relative).suffix.lower()
+    for folder in folders:
+        if (folder.root == "ROMS" and folder.directory == directory and folder.name.casefold() == system.casefold()
+                and suffix in folder.extensions and (paths.roms / folder.name / relative).is_file()):
+            return f"/storage/roms/{directory}/{AS_MARK}/{folder.name}/{relative}"
+    extensions = next(s.extensions for s in CATALOG.SYSTEMS if s.directory == directory)
+    if suffix in extensions:
+        for name in (directory, system) if system.casefold() == directory.casefold() else (directory,):
+            if (paths.roms / name / relative).is_file():
+                return f"/storage/roms/{directory}/{relative}"
+    return None
+
+
+def import_es_favorites(paths: Paths, folders: list[AsFolder], games_moved: bool) -> int:
+    """Add ES-DE's favorites to the first player's, each once: one taken off
+    here stays off. A gamelist is read again only when it or a folder changed."""
+    store = paths.data_root / ES_IMPORTED
+    try:
+        old = json.loads(store.read_text(encoding="utf-8"))
+        seen, done = dict(old["lists"]), set(old["added"])
+    except (FileNotFoundError, ValueError, KeyError, TypeError):
+        seen, done = {}, set()
+    lists, found = {}, []
+    for directory, folder in es_systems(paths, "gamelists"):
+        gamelist = folder / "gamelist.xml"
+        try:
+            status = gamelist.stat()
+            mark = [status.st_size, status.st_mtime_ns]
+            key = str(gamelist.relative_to(paths.data_root))
+            lists[key] = mark
+            if status.st_size > ES_LIST_LIMIT or (seen.get(key) == mark and not games_moved):
+                continue
+            text = gamelist.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for block in ES_GAME.finditer(text):
+            path = ES_PATH.search(block[0])
+            if path and ES_FAVORITE.search(block[0]):
+                address = es_address(paths, folders, directory, folder.name, html.unescape(path[1].strip()))
+                if address and "\n" not in address and address not in done:
+                    found.append(address)
+                    done.add(address)
+    added = 0
+    if found:
+        favorites = paths.data_root / "Bird/state/favorites.txt"
+        data = favorites.read_bytes() if favorites.is_file() else b""
+        have = set(data.split(b"\n"))
+        new = [line for line in (a.encode("utf-8", "surrogateescape") for a in found) if line not in have]
+        if new:
+            favorites.parent.mkdir(parents=True, exist_ok=True)
+            if data and not data.endswith(b"\n"):
+                data += b"\n"
+            CATALOG.write_atomic(favorites, data + b"".join(line + b"\n" for line in new))
+            added = len(new)
+    if (lists or seen) and (found or lists != seen):
+        store.parent.mkdir(parents=True, exist_ok=True)
+        CATALOG.write_atomic(store, json.dumps({"lists": lists, "added": sorted(done)}).encode("utf-8"))
+    return added
 
 
 def menu_name(name: str) -> str:
@@ -1612,6 +1716,10 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         one_each |= {path.relative_to(paths.roms / "NDS").as_posix().casefold(): path for path in files[0]["NDS"]}
         same_names(paths, list(one_each.values()), gate)
     gate.wait()
+    note_es_media(paths)
+    # Before the catalogue: the menu reads the lists again with a new one.
+    if imported := import_es_favorites(paths, as_shown, scanner.new != scanner.old):
+        print(f"library index added {imported} favorites from ES-DE")
     if changed:
         CATALOG.write_atomic(paths.catalog, binary)
     # A previous run could have stopped after publishing the binary, before

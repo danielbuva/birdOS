@@ -750,6 +750,37 @@ index["main"](["--no-normalize", str(card)])
         run_index(str(self.card))
         self.assertEqual(favorites.read_text(), "/storage/roms/MD/.as/Favs/Sonic 1.md\n")
 
+    def test_es_de_favorites_and_media_are_taken_over(self) -> None:
+        for name in ("megadrive/Sonic.md", "megadrive/Hacks/Streets & Rage.md", "megadrive/Plain.md",
+                     "SNES/Super.sfc"):
+            touch(self.card / "ROMS" / name)
+        lists = self.card / "ES-DE/gamelists"
+        for system, games in (("megadrive", [("./Sonic.md", "true"), ("./Hacks/Streets &amp; Rage.md", "true"),
+                                             ("./Plain.md", "false"), ("./Gone.md", "true"),
+                                             ("./../../x.md", "true")]),
+                              ("snes", [("./Super.sfc", "true")])):
+            (lists / system).mkdir(parents=True)
+            (lists / system / "gamelist.xml").write_text(
+                '<?xml version="1.0"?>\n<alternativeEmulator><label>x</label></alternativeEmulator>\n<gameList>\n'
+                + "".join(f"<game>\n<path>{path}</path>\n<favorite>{is_it}</favorite>\n</game>\n"
+                          for path, is_it in games) + "</gameList>\n")
+        (self.card / "ES-DE/downloaded_media/megadrive/covers").mkdir(parents=True)
+        favorites = self.card / "Bird/state/favorites.txt"
+        favorites.parent.mkdir(parents=True)
+        favorites.write_text("/storage/roms/SNES/Mine.sfc")
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_text().split(),
+                         ["/storage/roms/SNES/Mine.sfc", "/storage/roms/MD/.as/megadrive/Sonic.md",
+                          "/storage/roms/MD/.as/megadrive/Hacks/Streets", "&", "Rage.md",
+                          "/storage/roms/SNES/Super.sfc"])
+        self.assertEqual((self.card / "Bird/library/es-media").read_text(),
+                         f"MD\t{self.card}/ES-DE/downloaded_media/megadrive\n")
+        # One taken off here stays off, also after a change.
+        favorites.write_text("")
+        touch(self.card / "ROMS/megadrive/New.md")
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_text(), "")
+
     def test_a_sorted_folder_keeps_its_console_for_shared_endings(self) -> None:
         folder = self.card / "ROMS/handheld"
         for name in ("One.gba", "Two.zip"):
