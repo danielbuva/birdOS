@@ -1225,17 +1225,31 @@ THE MENU BEFORE IT IS BACK.;'
 		[ "$LAUNCHER:$THEME_WRITE:$THEME_BACK" = "$TMP/menu-other::" ]
 	done
 )
-# A refused write and a new menu that stops, at once: the menu brought back stays.
+# A refused write and a new menu that stops, at once: the menu brought back stays,
+# also where both run the same program (a made theme and its package without one).
 (
-	eval "stopped() { $(grep -F 'case "$RESULT:$LAUNCHER" in' "$SUPERVISOR"); }"
+	eval "stopped() { $(grep -F 'case "$RESULT:$STOPPED" in' "$SUPERVISOR"); }"
+	eval "$(sed -n '/^theme_refused() {/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#notice#')"
 	menu_crashed() { echo crashed >>"$TMP/stopped"; }
-	: >"$TMP/stopped"
-	STOPPED=/other/shelf LAUNCHER=/ours RESULT=139
-	stopped
+	use_menu() { LAUNCHER=/packages/wren; }
+	notice() { :; }
+	THEME_WHY=$TMP/no-why INPUT_TESTER=screen
+	refused() { # result
+		: >"$TMP/stopped"
+		LAUNCHER=/packages/wren STOPPED=/packages/wren RESULT=$1 THEME_FAILED=1
+		theme_refused "$RESULT"
+		stopped
+	}
+	THEME_BACK=own-theme-made THEME_BACK_NAME=wren
+	refused 139
 	[ ! -s "$TMP/stopped" ]
-	RESULT=143; stopped
-	STOPPED=/ours RESULT=139; stopped
-	[ "$(tr '\n' ';' <"$TMP/stopped")" = 'crashed;crashed;' ]
+	THEME_BACK=own-theme-made
+	refused 143
+	[ "$(cat "$TMP/stopped")" = crashed ]
+	# Nothing to swap back to: the crash counts.
+	THEME_BACK=
+	refused 139
+	[ "$(cat "$TMP/stopped")" = crashed ]
 )
 # It is written after the first frame and a new build's try, before Home's.
 sed -n '/^while :; do$/,$p' "$SUPERVISOR" | grep -A20 -x '	settle_selectors' | grep -Fqx '		theme_write_start'

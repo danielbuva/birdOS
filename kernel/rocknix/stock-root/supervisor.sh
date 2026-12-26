@@ -1673,6 +1673,9 @@ theme_refused() { # action
 	THEME_FAILED=
 	[ -n "$THEME_BACK" ] || return 0
 	use_menu "$THEME_BACK_NAME" || use_menu -
+	# The menu that ran is replaced: had it just stopped, this one is not to blame.
+	# By name it can't be told, as two choices may share a program.
+	STOPPED=
 	THEME_BACK=
 	{ IFS= read -r why <"$THEME_WHY"; } 2>/dev/null || :
 	case "${1:-}" in 11|14) return 0 ;; esac
@@ -2433,7 +2436,7 @@ while :; do
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			# A refused theme may have replaced the menu that stopped already: the
 			# one brought back is not to blame.
-			case "$RESULT:$LAUNCHER" in 129:*|130:*|143:*|*:"$STOPPED") menu_crashed ;; esac
+			case "$RESULT:$STOPPED" in 129:*|130:*|143:*|*:?*) menu_crashed ;; esac
 			;;
 	esac
 done
