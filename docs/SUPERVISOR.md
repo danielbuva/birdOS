@@ -122,8 +122,7 @@ session record went away and the menu returned. `systemctl poweroff`
 during a game reached RetroArch as TERM; it saved SRAM and its automatic
 state, the session ended with 143 and the namespace ended.
 
-Not covered yet: a physical restart and power-off as the real PID 1, and
-reboot as the real PID 1, a physical restart, hotplug, Bluetooth, Wi-Fi and
+Not covered yet: a physical restart and power-off as the real PID 1, hotplug, Bluetooth, Wi-Fi and
 the screen-off charger (absent from a fresh seed in both arms). The trial
 fixture lived only in C's RAM (`/tmp/bird-pid1`).
 
@@ -343,7 +342,7 @@ Replacement, first step (built and timed in the C trial, and part of every build
   it (`bird-dev udevd` waits for its control socket) after the menu or a
   queued game, then triggers the kinds of device that load a module or
   whose record is read later (costs).
-- **udevd only around events.** `bird-dev watch` stays on kernel uevents. On `main` the
+- **udevd only around events.** `bird-dev watch` stays on kernel uevents. Since build 20 the
   USB host drivers load once applications are ready (`bird-dev hosts`), before that with the
   watcher. The USB cable's port needs none, its driver is in the kernel. With udevd
   stopped, an `add` starts it and triggers that device and its children; a

@@ -59,7 +59,7 @@ without its page. The menu parses nothing at run time.
 
 ## Rows of installed apps
 
-State: in build 17 (on A), host-tested, not yet run there. The store's own row stays `later` until the owner opens it.
+State: in build 17 and later, host-tested, not yet tried on a handheld. The store's own row stays `later` until the owner opens it.
 
 The rows come from `Bird/apps/installed.tsv`, so an app needs no rebuild and no action number.
 `launcher/menu.tsv` stays the only place for fixed rows. A `later` row such as `tools.clock`
@@ -550,7 +550,7 @@ Builds up to 15 have the old places.
 
 ## What it costs
 
-Any number of home tiles, against main on 2026-12-26: the early menu program is 4.4 KB larger, 2.5 KB
+What any number of home tiles costs, compared with `main` on 2026-12-26: the early menu program is 4.4 KB larger, 2.5 KB
 compressed, about 0.1 ms of a start by the same rate (estimate). It reaches the first picture in fewer
 instructions than before in all 79 looks, because the same change stops searching pages for a root without
 a tile where none can be (counted on a computer, not timed on a handheld). No file is added.
