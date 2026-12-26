@@ -1,0 +1,397 @@
+Linux 7.0.11. Four in ten of all names in /sys at the start are files nobody reads before the
+menu: the power folder of every device and the device tree's properties. They were made one by
+one in front of /init. Now they are made on any core 100 ms after /init has started.
+/sys/kernel/files_later can be read once all are there, and bird-init waits for that. The tree's
+root and /chosen are there from the start, because the menu program asks for the loader's mark.
+docs/LINUX_BEFORE_MENU.md#files-after-the-menu.
+--- a/drivers/base/Makefile
++++ b/drivers/base/Makefile
+@@ -6,7 +6,7 @@
+ 			   cpu.o firmware.o init.o map.o devres.o \
+ 			   attribute_container.o transport_class.o \
+ 			   topology.o container.o property.o cacheinfo.o \
+-			   swnode.o faux.o
++			   swnode.o faux.o files_later.o
+ obj-$(CONFIG_AUXILIARY_BUS) += auxiliary.o
+ obj-$(CONFIG_DEVTMPFS)	+= devtmpfs.o
+ obj-y			+= power/
+--- /dev/null
++++ b/drivers/base/files_later.c
+@@ -0,0 +1,45 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * birdOS: files in /sys that nobody reads before the menu.
++ *
++ * Every device gets a power folder with six files or more, and every property of
++ * the device tree gets a file: together four in ten of all names in /sys at the
++ * start. They are made a moment after /init has started, on any core.
++ *
++ * Reading /sys/kernel/files_later waits until all of them are there. bird-init
++ * does so before it starts anything.
++ */
++#include <linux/files_later.h>
++#include <linux/init.h>
++#include <linux/kobject.h>
++#include <linux/sysfs.h>
++#include <linux/workqueue.h>
++
++/* The menu is usable by then, and the card not yet mounted. */
++#define FILES_LATER_MS	100
++
++static void files_later_make(struct work_struct *work)
++{
++	of_make_files();
++	pm_make_files();
++}
++static DECLARE_DELAYED_WORK(files_later, files_later_make);
++
++/* From kernel_init(), just before /init. */
++void files_later_start(void)
++{
++	queue_delayed_work(system_dfl_wq, &files_later, msecs_to_jiffies(FILES_LATER_MS));
++}
++
++static ssize_t files_later_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
++{
++	flush_delayed_work(&files_later);
++	return sysfs_emit(buf, "1\n");
++}
++static struct kobj_attribute files_later_attr = __ATTR_RO(files_later);
++
++static int __init files_later_init(void)
++{
++	return sysfs_create_file(kernel_kobj, &files_later_attr.attr);
++}
++late_initcall(files_later_init);
+--- a/drivers/base/power/sysfs.c
++++ b/drivers/base/power/sysfs.c
+@@ -4,6 +4,7 @@
+ #include <linux/kobject.h>
+ #include <linux/string.h>
+ #include <linux/export.h>
++#include <linux/files_later.h>
+ #include <linux/pm_qos.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/atomic.h>
+@@ -688,6 +689,90 @@
+ 	.attrs	= pm_qos_flags_attrs,
+ };
+ 
++/*
++ * birdOS: the devices of the start get their power folder and its files after
++ * /init has started (drivers/base/files_later.c). Until then they are in this
++ * list. A driver that adds a file of its own to a folder gets that folder at once.
++ */
++static DEFINE_MUTEX(pm_later_lock);
++static struct device **pm_later;
++static unsigned int pm_later_devices;
++static bool pm_later_over;
++#define PM_LATER_MOST	(PAGE_SIZE / sizeof(struct device *))
++
++static int pm_files_add(struct device *dev);
++
++static struct device **pm_later_find(struct device *dev)
++{
++	unsigned int i;
++
++	lockdep_assert_held(&pm_later_lock);
++	/* From the end: a device that goes again is one of the newest. */
++	for (i = pm_later_devices; i--; )
++		if (pm_later[i] == dev)
++			return &pm_later[i];
++	return NULL;
++}
++
++static bool pm_files_wait(struct device *dev)
++{
++	guard(mutex)(&pm_later_lock);
++	if (pm_later_over)
++		return false;
++	if (!pm_later)
++		pm_later = (struct device **)__get_free_page(GFP_KERNEL);
++	if (!pm_later || pm_later_devices == PM_LATER_MOST)
++		return false;
++	pm_later[pm_later_devices++] = dev;
++	return true;
++}
++
++/* Did the folder still wait? Then it stands now. */
++static bool pm_files_now(struct device *dev)
++{
++	struct device **later;
++
++	guard(mutex)(&pm_later_lock);
++	later = pm_later_find(dev);
++	if (!later)
++		return false;
++	*later = NULL;
++	WARN_ON(pm_files_add(dev));
++	return true;
++}
++
++/* The device goes. Was its folder never made? */
++static bool pm_files_never(struct device *dev)
++{
++	struct device **later;
++
++	guard(mutex)(&pm_later_lock);
++	later = pm_later_find(dev);
++	if (later)
++		*later = NULL;
++	return later;
++}
++
++/* A device can't go while the lock is held: dpm_sysfs_remove() comes first. */
++void pm_make_files(void)
++{
++	unsigned int i;
++
++	for (i = 0; ; i++) {
++		guard(mutex)(&pm_later_lock);
++		if (i >= pm_later_devices) {
++			pm_later_over = true;
++			pm_later_devices = 0;
++			free_page((unsigned long)pm_later);
++			pm_later = NULL;
++			return;
++		}
++		if (pm_later[i])
++			WARN_ON(pm_files_add(pm_later[i]));
++		pm_later[i] = NULL;
++	}
++}
++
+ int dpm_sysfs_add(struct device *dev)
+ {
+ 	int rc;
+@@ -696,6 +781,25 @@
+ 	if (device_pm_not_required(dev))
+ 		return 0;
+ 
++	if (!pm_files_wait(dev)) {
++		rc = pm_files_add(dev);
++		if (rc)
++			return rc;
++	}
++	rc = pm_wakeup_source_sysfs_add(dev);
++	if (rc && !pm_files_never(dev)) {
++		sysfs_unmerge_group(&dev->kobj, &pm_qos_latency_tolerance_attr_group);
++		sysfs_unmerge_group(&dev->kobj, &pm_wakeup_attr_group);
++		sysfs_unmerge_group(&dev->kobj, &pm_runtime_attr_group);
++		sysfs_remove_group(&dev->kobj, &pm_attr_group);
++	}
++	return rc;
++}
++
++static int pm_files_add(struct device *dev)
++{
++	int rc;
++
+ 	rc = sysfs_create_group(&dev->kobj, &pm_attr_group);
+ 	if (rc)
+ 		return rc;
+@@ -716,13 +820,8 @@
+ 		if (rc)
+ 			goto err_wakeup;
+ 	}
+-	rc = pm_wakeup_source_sysfs_add(dev);
+-	if (rc)
+-		goto err_latency;
+ 	return 0;
+ 
+- err_latency:
+-	sysfs_unmerge_group(&dev->kobj, &pm_qos_latency_tolerance_attr_group);
+  err_wakeup:
+ 	sysfs_unmerge_group(&dev->kobj, &pm_wakeup_attr_group);
+  err_runtime:
+@@ -739,6 +838,7 @@
+ 	if (device_pm_not_required(dev))
+ 		return 0;
+ 
++	pm_files_now(dev);
+ 	rc = sysfs_group_change_owner(&dev->kobj, &pm_attr_group, kuid, kgid);
+ 	if (rc)
+ 		return rc;
+@@ -771,9 +871,22 @@
+ 	return 0;
+ }
+ 
++/* Under the lock: pm_make_files() may have seen can_wakeup before this was called. */
++static int wakeup_files_add(struct device *dev)
++{
++	struct kernfs_node *made;
++
++	guard(mutex)(&pm_later_lock);
++	if (pm_later_find(dev))
++		return 0;
++	made = kernfs_walk_and_get(dev->kobj.sd, "power/wakeup");
++	kernfs_put(made);
++	return made ? 0 : sysfs_merge_group(&dev->kobj, &pm_wakeup_attr_group);
++}
++
+ int wakeup_sysfs_add(struct device *dev)
+ {
+-	int ret = sysfs_merge_group(&dev->kobj, &pm_wakeup_attr_group);
++	int ret = wakeup_files_add(dev);
+ 
+ 	if (!ret)
+ 		kobject_uevent(&dev->kobj, KOBJ_CHANGE);
+@@ -783,12 +896,14 @@
+ 
+ void wakeup_sysfs_remove(struct device *dev)
+ {
+-	sysfs_unmerge_group(&dev->kobj, &pm_wakeup_attr_group);
++	scoped_guard(mutex, &pm_later_lock)
++		sysfs_unmerge_group(&dev->kobj, &pm_wakeup_attr_group);
+ 	kobject_uevent(&dev->kobj, KOBJ_CHANGE);
+ }
+ 
+ int pm_qos_sysfs_add_resume_latency(struct device *dev)
+ {
++	pm_files_now(dev);
+ 	return sysfs_merge_group(&dev->kobj, &pm_qos_resume_latency_attr_group);
+ }
+ 
+@@ -799,6 +914,7 @@
+ 
+ int pm_qos_sysfs_add_flags(struct device *dev)
+ {
++	pm_files_now(dev);
+ 	return sysfs_merge_group(&dev->kobj, &pm_qos_flags_attr_group);
+ }
+ 
+@@ -809,6 +925,9 @@
+ 
+ int pm_qos_sysfs_add_latency_tolerance(struct device *dev)
+ {
++	/* set_latency_tolerance is set by now, so this file came with the others. */
++	if (pm_files_now(dev))
++		return 0;
+ 	return sysfs_merge_group(&dev->kobj,
+ 				 &pm_qos_latency_tolerance_attr_group);
+ }
+@@ -820,16 +939,21 @@
+ 
+ void rpm_sysfs_remove(struct device *dev)
+ {
++	guard(mutex)(&pm_later_lock);
+ 	sysfs_unmerge_group(&dev->kobj, &pm_runtime_attr_group);
+ }
+ 
+ void dpm_sysfs_remove(struct device *dev)
+ {
++	bool never;
++
+ 	if (device_pm_not_required(dev))
+ 		return;
++	never = pm_files_never(dev);
+ 	sysfs_unmerge_group(&dev->kobj, &pm_qos_latency_tolerance_attr_group);
+ 	dev_pm_qos_constraints_destroy(dev);
+ 	rpm_sysfs_remove(dev);
+ 	sysfs_unmerge_group(&dev->kobj, &pm_wakeup_attr_group);
+-	sysfs_remove_group(&dev->kobj, &pm_attr_group);
++	if (!never)
++		sysfs_remove_group(&dev->kobj, &pm_attr_group);
+ }
+--- a/drivers/of/kobj.c
++++ b/drivers/of/kobj.c
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: GPL-2.0
++#include <linux/files_later.h>
+ #include <linux/of.h>
+ #include <linux/slab.h>
+ 
+@@ -60,6 +61,19 @@
+ 	return name;
+ }
+ 
++/*
++ * birdOS: only the tree's folders are made at the start, because devices link to
++ * them. The files in them come after /init has started (drivers/base/files_later.c).
++ * Changed under of_mutex.
++ */
++static bool of_files;
++
++/* The board's name and what the loader says are there from the start. */
++static bool of_files_early(const struct device_node *np)
++{
++	return np == of_root || np == of_chosen;
++}
++
+ int __of_add_property_sysfs(struct device_node *np, struct property *pp)
+ {
+ 	int rc;
+@@ -73,6 +87,9 @@
+ 	if (!of_kset || !of_node_is_attached(np))
+ 		return 0;
+ 
++	if (!of_files && !of_files_early(np))
++		return 0;
++
+ 	sysfs_bin_attr_init(&pp->attr);
+ 	pp->attr.attr.name = safe_name(&np->kobj, pp->name);
+ 	pp->attr.attr.mode = secure ? 0400 : 0444;
+@@ -86,7 +103,8 @@
+ 
+ void __of_sysfs_remove_bin_file(struct device_node *np, const struct property *prop)
+ {
+-	if (!IS_ENABLED(CONFIG_SYSFS))
++	/* No name: of_make_files() has not been here yet. */
++	if (!IS_ENABLED(CONFIG_SYSFS) || !prop->attr.attr.name)
+ 		return;
+ 
+ 	sysfs_remove_bin_file(&np->kobj, &prop->attr);
+@@ -163,3 +181,22 @@
+ 
+ 	of_node_put(np);
+ }
++
++void of_make_files(void)
++{
++	struct device_node *np;
++	struct property *pp;
++
++	/* From here on a property that is added brings its own file. */
++	mutex_lock(&of_mutex);
++	of_files = true;
++	mutex_unlock(&of_mutex);
++
++	for_each_of_allnodes(np) {
++		mutex_lock(&of_mutex);
++		for_each_property_of_node(np, pp)
++			if (!pp->attr.attr.name)
++				__of_add_property_sysfs(np, pp);
++		mutex_unlock(&of_mutex);
++	}
++}
+--- /dev/null
++++ b/include/linux/files_later.h
+@@ -0,0 +1,10 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef _LINUX_FILES_LATER_H
++#define _LINUX_FILES_LATER_H
++
++/* birdOS: see drivers/base/files_later.c */
++void files_later_start(void);
++void of_make_files(void);
++void pm_make_files(void);
++
++#endif
+--- a/init/main.c
++++ b/init/main.c
+@@ -25,6 +25,7 @@
+ #include <linux/ctype.h>
+ #include <linux/delay.h>
+ #include <linux/ioport.h>
++#include <linux/files_later.h>
+ #include <linux/init.h>
+ #include <linux/initrd.h>
+ #include <linux/memblock.h>
+@@ -1605,6 +1606,7 @@
+ 
+ 	do_sysctl_args();
+ 
++	files_later_start();
+ 	if (ramdisk_execute_command) {
+ 		ret = run_init_process(ramdisk_execute_command);
+ 		if (!ret)

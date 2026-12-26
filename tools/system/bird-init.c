@@ -1536,6 +1536,14 @@ static void prepare(void)
     boot_mark("seed-dispatched");
     machine_id();
     boot_mark("machine-id-done");
+    /* A kernel with files_later (kernel.sh) makes the files nobody reads before the menu
+     * after it. This read ends once all are there. */
+    int later = pid1 ? open("/sys/kernel/files_later", O_RDONLY | O_CLOEXEC) : -1;
+    char all;
+    if (later >= 0 && read(later, &all, 1) != 1)
+        say("files_later: %s", strerror(errno));
+    if (later >= 0)
+        close(later);
 }
 
 static int control_socket(void)

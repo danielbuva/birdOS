@@ -267,6 +267,12 @@ early_marks=0
 if [ "$early_marks" = 1 ]; then
     recipe_patch "$recipe/early-marks.patch" -p1 --fuzz=0
 fi
+# Test kernels only, in no build: one line in the log for each wait until /init runs
+# (tools/a53/bird-waits.py adds them up).
+boot_waits=0
+if [ "$boot_waits" = 1 ]; then
+    recipe_patch "$recipe/boot-waits.patch" -p1 --fuzz=0
+fi
 # Slow code in Linux's own start, written again with the same results: matching
 # drivers to devices, texts of events nobody listens to, page records, names in
 # the device tree and files in /sys (docs/LINUX_BEFORE_MENU.md#slow-code).
@@ -317,6 +323,24 @@ records_beside=1
 [ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
 [ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
 [ "$records_beside" = 0 ] || recipe_patch "$recipe/records-beside.patch" -p1 --fuzz=0
+# Six pieces for the kernel after next, each off until the complete guest and A have run it
+# (docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu). Files in /dev are made beside the start,
+# not one by one in front of it. Names take fewer steps (needs driver_match and sysfs_activate).
+# A driver and a device without a string in common are told apart by one test. Four in ten names in
+# /sys are made 100 ms after /init has started, and bird-init waits for them. Atomics and device
+# reads come only in the form a Cortex-A53 has. The linker drops what nothing refers to.
+nodes_beside=0
+start_names=0
+driver_bits=0
+files_later=0
+a53_plain=0
+drop_unreached=0
+[ "$nodes_beside" = 0 ] || recipe_patch "$recipe/nodes-beside.patch" -p1 --fuzz=0
+[ "$start_names" = 0 ] || recipe_patch "$recipe/start-names.patch" -p1 --fuzz=0
+[ "$driver_bits" = 0 ] || recipe_patch "$recipe/driver-bits.patch" -p1 --fuzz=0
+[ "$files_later" = 0 ] || recipe_patch "$recipe/files-later.patch" -p1 --fuzz=0
+[ "$a53_plain" = 0 ] || recipe_patch "$recipe/a53-plain.patch" -p1 --fuzz=0
+[ "$drop_unreached" = 0 ] || recipe_patch "$recipe/drop-unreached.patch" -p1 --fuzz=0
 # Take over the core that helped the loader unpack this kernel. Only a kernel file
 # from kernel/bird-boot/pair.py needs it (kernel/bird-boot/README.md). Off with that.
 held_core=0
@@ -528,6 +552,23 @@ if [ "$only_a53" = 1 ]; then
     make olddefconfig
     scripts/diffconfig .config.any .config | sed -E 's/^-([^ ]+) (.*)/\1 \2 -> gone/; s/^ //; s/ -> / /; s/ /\t/g' | LC_ALL=C sort |
         diff <(grep -v '^#' /integration/trim/expected/only-a53.tsv) -
+fi
+# Parts nobody uses before the menu come as modules, when first asked for. Off, see
+# docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu.
+on_demand=0
+if [ "$on_demand" = 1 ]; then
+    cp .config .config.before
+    scripts/kconfig/merge_config.sh -m .config /integration/trim/bird-on-demand.config
+    make olddefconfig
+    scripts/diffconfig .config.before .config | sed -E 's/^-([^ ]+) (.*)/\1 \2 -> gone/; s/^ //; s/ -> / /; s/ /\t/g' | LC_ALL=C sort |
+        diff <(grep -v '^#' /integration/trim/expected/on-demand.tsv) -
+fi
+[ "$a53_plain" = 0 ] || scripts/config --enable ARM64_CORTEX_A53_CAPS
+[ "$drop_unreached" = 0 ] || scripts/config --enable LD_DEAD_CODE_DATA_ELIMINATION
+if [ "$a53_plain$drop_unreached" != 00 ]; then
+    make olddefconfig
+    [ "$a53_plain" = 0 ] || grep -qx CONFIG_ARM64_CORTEX_A53_CAPS=y .config
+    [ "$drop_unreached" = 0 ] || grep -qx CONFIG_LD_DEAD_CODE_DATA_ELIMINATION=y .config
 fi
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config

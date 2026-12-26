@@ -1,0 +1,161 @@
+Linux 7.0.11, after boot-order.patch. Each device with a file in /dev made its
+driver wait until another thread had made that file, 60 times on the way to the
+menu. Nobody opens one before /init, so drivers now go on, and /init waits once
+for all that are asked for. docs/KERNEL_SPECIALIZATION.md, "Files in /dev".
+--- a/drivers/base/devtmpfs.c
++++ b/drivers/base/devtmpfs.c
+@@ -52,7 +52,16 @@
+ 	kuid_t uid;
+ 	kgid_t gid;
+ 	struct device *dev;
+-} *requests;
++	const char *tmp;
++	bool nobody_waits;
++} *requests, **last_request = &requests;
++
++/*
++ * birdOS: nobody opens a node before /init, so until then a driver that makes
++ * one goes on at once instead of waiting for this thread. The requests keep
++ * their order, and devtmpfs_boot_done() waits for the last of them.
++ */
++static bool before_init = true;
+ 
+ static int __init mount_param(char *str)
+ {
+@@ -108,13 +117,48 @@
+ 	.init_fs_context = devtmpfs_init_fs_context,
+ };
+ 
++static void queue_req(struct req *req)
++{
++	lockdep_assert_held(&req_lock);
++	req->next = NULL;
++	*last_request = req;
++	last_request = &req->next;
++}
++
++static bool leave_req(struct req *req, const char *tmp)
++{
++	struct req *own;
++
++	if (!READ_ONCE(before_init))
++		return false;
++	own = kmalloc_obj(*own);
++	if (!own)
++		return false;
++	*own = *req;
++	own->tmp = tmp;
++	own->nobody_waits = true;
++	get_device(own->dev);	/* and with it the name */
++
++	spin_lock(&req_lock);
++	if (!before_init) {
++		spin_unlock(&req_lock);
++		put_device(own->dev);
++		kfree(own);
++		return false;
++	}
++	queue_req(own);
++	spin_unlock(&req_lock);
++	wake_up_process(thread);
++	return true;
++}
++
+ static int devtmpfs_submit_req(struct req *req, const char *tmp)
+ {
+ 	init_completion(&req->done);
++	req->nobody_waits = false;
+ 
+ 	spin_lock(&req_lock);
+-	req->next = requests;
+-	requests = req;
++	queue_req(req);
+ 	spin_unlock(&req_lock);
+ 
+ 	wake_up_process(thread);
+@@ -149,9 +193,24 @@
+ 
+ 	req.dev = dev;
+ 
++	if (leave_req(&req, tmp))
++		return 0;
+ 	return devtmpfs_submit_req(&req, tmp);
+ }
+ 
++/* From here on a node exists when its driver goes on, as in every Linux. */
++void devtmpfs_boot_done(void)
++{
++	struct req req = { };
++
++	if (!thread)
++		return;
++	spin_lock(&req_lock);
++	before_init = false;
++	spin_unlock(&req_lock);
++	devtmpfs_submit_req(&req, NULL);
++}
++
+ int devtmpfs_delete_node(struct device *dev)
+ {
+ 	const char *tmp = NULL;
+@@ -380,6 +439,8 @@
+ static int handle(const char *name, umode_t mode, kuid_t uid, kgid_t gid,
+ 		  struct device *dev)
+ {
++	if (!name)
++		return 0;	/* devtmpfs_boot_done() */
+ 	if (mode)
+ 		return handle_create(name, mode, uid, gid, dev);
+ 	else
+@@ -393,12 +454,19 @@
+ 		while (requests) {
+ 			struct req *req = requests;
+ 			requests = NULL;
++			last_request = &requests;
+ 			spin_unlock(&req_lock);
+ 			while (req) {
+ 				struct req *next = req->next;
+ 				req->err = handle(req->name, req->mode,
+ 						  req->uid, req->gid, req->dev);
+-				complete(&req->done);
++				if (req->nobody_waits) {
++					put_device(req->dev);
++					kfree(req->tmp);
++					kfree(req);
++				} else {
++					complete(&req->done);
++				}
+ 				req = next;
+ 			}
+ 			spin_lock(&req_lock);
+--- a/include/linux/device.h
++++ b/include/linux/device.h
+@@ -1266,8 +1266,10 @@
+ 
+ #ifdef CONFIG_DEVTMPFS
+ int devtmpfs_mount(void);
++void devtmpfs_boot_done(void);
+ #else
+ static inline int devtmpfs_mount(void) { return 0; }
++static inline void devtmpfs_boot_done(void) { }
+ #endif
+ 
+ /* drivers/base/power/shutdown.c */
+--- a/init/main.c
++++ b/init/main.c
+@@ -99,6 +99,7 @@
+ #include <linux/jump_label.h>
+ #include <linux/kcsan.h>
+ #include <linux/init_syscalls.h>
++#include <linux/device.h>
+ #include <linux/stackdepot.h>
+ #include <linux/randomize_kstack.h>
+ #include <linux/pidfs.h>
+@@ -1581,6 +1582,7 @@
+ 	kernel_init_freeable();
+ 	/* need to finish all async __init code before freeing the memory */
+ 	async_synchronize_full();
++	devtmpfs_boot_done();
+ 
+ 	system_state = SYSTEM_FREEING_INITMEM;
+ 	kprobe_free_init_mem();

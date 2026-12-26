@@ -1,0 +1,181 @@
+Linux 7.0.11, test kernels only (boot_waits=1). One line in the log for each wait
+until /init runs: what the start's own thread slept for, and every fixed pause
+of any thread. tools/a53/bird-waits.py adds them up. docs/LINUX_BEFORE_MENU.md.
+--- a/arch/arm64/lib/delay.c
++++ b/arch/arm64/lib/delay.c
+@@ -12,6 +12,7 @@
+ #include <linux/kernel.h>
+ #include <linux/module.h>
+ #include <linux/timex.h>
++#include <linux/bird_waits.h>
+ 
+ #include <clocksource/arm_arch_timer.h>
+ 
+@@ -67,6 +68,7 @@
+ 
+ inline void __const_udelay(unsigned long xloops)
+ {
++	bird_wait_delay('u', xloops * 1000 / 4295);
+ 	__delay(xloops_to_cycles(xloops));
+ }
+ EXPORT_SYMBOL(__const_udelay);
+--- a/include/linux/bird_waits.h
++++ b/include/linux/bird_waits.h
+@@ -0,0 +1,10 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef _LINUX_BIRD_WAITS_H
++#define _LINUX_BIRD_WAITS_H
++#include <linux/types.h>
++
++/* birdOS, test kernels only: every wait until /init runs, one line in the log for each. */
++void bird_wait_delay(char kind, unsigned long ns);
++void bird_wait_stop(u64 start, u64 end);
++void bird_waits_print(void);
++#endif
+--- a/init/main.c
++++ b/init/main.c
+@@ -12,6 +12,7 @@
+ 
+ #define DEBUG		/* Enable initcall_debug */
+ 
++#include <linux/bird_waits.h>
+ #include <linux/types.h>
+ #include <linux/export.h>
+ #include <linux/extable.h>
+@@ -1600,6 +1601,7 @@
+ 	numa_default_policy();
+ 
+ 	rcu_end_inkernel_boot();
++	bird_waits_print();
+ 
+ 	do_sysctl_args();
+ 
+--- a/kernel/sched/core.c
++++ b/kernel/sched/core.c
+@@ -8,6 +8,7 @@
+  *  Copyright (C) 1998-2024  Ingo Molnar, Red Hat
+  */
+ #define INSTANTIATE_EXPORTED_MIGRATE_DISABLE
++#include <linux/bird_waits.h>
+ #include <linux/sched.h>
+ #include <linux/highmem.h>
+ #include <linux/hrtimer_api.h>
+@@ -6980,10 +6981,14 @@
+ 	lockdep_assert(!tsk->sched_rt_mutex);
+ #endif
+ 
++	u64 stop = tsk->pid == 1 && !task_is_running(tsk) ? local_clock() : 0;
++
+ 	if (!task_is_running(tsk))
+ 		sched_submit_work(tsk);
+ 	__schedule_loop(SM_NONE);
+ 	sched_update_worker(tsk);
++	if (stop)
++		bird_wait_stop(stop, local_clock());
+ }
+ EXPORT_SYMBOL(schedule);
+ 
+--- a/kernel/time/sleep_timeout.c
++++ b/kernel/time/sleep_timeout.c
+@@ -3,6 +3,7 @@
+  *  Kernel internal schedule timeout and sleeping functions
+  */
+ 
++#include <linux/bird_waits.h>
+ #include <linux/delay.h>
+ #include <linux/jiffies.h>
+ #include <linux/timer.h>
+@@ -314,6 +315,7 @@
+ {
+ 	unsigned long timeout = msecs_to_jiffies(msecs);
+ 
++	bird_wait_delay('m', msecs * 1000000ul);
+ 	while (timeout)
+ 		timeout = schedule_timeout_uninterruptible(timeout);
+ }
+@@ -366,6 +368,7 @@
+ 
+ 	if (WARN_ON_ONCE(max < min))
+ 		delta = 0;
++	bird_wait_delay('r', min * 1000);
+ 
+ 	for (;;) {
+ 		__set_current_state(state);
+--- a/lib/Makefile
++++ b/lib/Makefile
+@@ -335,3 +335,5 @@
+ obj-$(CONFIG_CONTEXT_ANALYSIS_TEST) += test_context-analysis.o
+ 
+ subdir-$(CONFIG_FORTIFY_SOURCE) += test_fortify
++
++obj-y += bird_waits.o
+--- a/lib/bird_waits.c
++++ b/lib/bird_waits.c
+@@ -0,0 +1,67 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* birdOS, test kernels only: what the start waits for. bird-waits.py reads the lines. */
++#include <linux/bird_waits.h>
++#include <linux/kernel.h>
++#include <linux/printk.h>
++#include <linux/sched.h>
++#include <linux/sched/clock.h>
++#include <linux/stacktrace.h>
++#include <asm/sections.h>
++
++struct bird_wait {
++	u64 at, ns;
++	unsigned long from[7];
++	char kind, comm[TASK_COMM_LEN];
++	int pid, cpu;
++};
++static struct bird_wait waits[1500];
++static atomic_t used;
++static bool printed;
++
++static void add(char kind, u64 at, u64 ns)
++{
++	struct bird_wait *w;
++	int n;
++
++	if (READ_ONCE(printed))
++		return;
++	n = atomic_inc_return(&used) - 1;
++	if (n >= ARRAY_SIZE(waits))
++		return;
++	w = waits + n;
++	w->at = at;
++	w->ns = ns;
++	w->kind = kind;
++	w->pid = current->pid;
++	w->cpu = raw_smp_processor_id();
++	memcpy(w->comm, current->comm, sizeof(w->comm));
++	stack_trace_save(w->from, ARRAY_SIZE(w->from), 2);
++}
++
++/* m msleep, r usleep_range, u udelay and ndelay: as long as was asked for. */
++void bird_wait_delay(char kind, unsigned long ns)
++{
++	if (kind != 'u' || ns >= 500)
++		add(kind, local_clock(), ns);
++}
++
++/* S: the start's own thread gave up the processor and went on this much later. */
++void bird_wait_stop(u64 start, u64 end)
++{
++	add('S', start, end - start);
++}
++
++void bird_waits_print(void)
++{
++	int n = min_t(int, atomic_read(&used), ARRAY_SIZE(waits)), i;
++	struct bird_wait *w;
++
++	WRITE_ONCE(printed, true);
++	pr_info("bird_waits %d\n", atomic_read(&used));
++	for (i = 0, w = waits; i < n; i++, w++)
++		pr_info("bird_wait %llu %c %llu %d %d %s %lx %lx %lx %lx %lx %lx %lx\n",
++			w->at / 1000, w->kind, w->ns / 1000, w->cpu, w->pid, w->comm,
++			w->from[0] - (long)_text, w->from[1] - (long)_text, w->from[2] - (long)_text,
++			w->from[3] - (long)_text, w->from[4] - (long)_text, w->from[5] - (long)_text,
++			w->from[6] - (long)_text);
++}
