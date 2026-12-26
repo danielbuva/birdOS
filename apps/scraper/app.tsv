@@ -12,3 +12,4 @@ needs	wifi
 needs	player
 on	fetch	-	bin/auto
 on	ask	-	bin/ask
+on	job	-	bin/job

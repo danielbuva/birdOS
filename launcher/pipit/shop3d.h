@@ -741,6 +741,22 @@ static void sh_front(void) {
     sh_face(SH_P(2.75f, 0.9f, -0.02f), SH_P(0.7f, 0, 0), SH_P(0, 1.0f, 0), &sh_poster[0], 1, 1, 0.3f, 210);
 }
 
+/* Which way each face of the room looks, worked out once: n and n.p, so that
+ * a face seen from behind is left out before its corners are turned at all. */
+static float sh_plane[SH_QUADS][4];
+static void sh_face_ways(void) {
+    for (u32 i = 0U; i < sh_quads; i++) {
+        const struct px_point *p = sh_quad[i].p;
+        float ax = p[1].x - p[0].x, ay = p[1].y - p[0].y, az = p[1].z - p[0].z;
+        float bx = p[2].x - p[0].x, by = p[2].y - p[0].y, bz = p[2].z - p[0].z;
+        float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        float len = sh_sqrt(nx * nx + ny * ny + nz * nz);
+        if (len > 0.0f) nx /= len, ny /= len, nz /= len;
+        sh_plane[i][0] = nx, sh_plane[i][1] = ny, sh_plane[i][2] = nz;
+        sh_plane[i][3] = nx * p[0].x + ny * p[0].y + nz * p[0].z;
+    }
+}
+
 static void sh_build(const struct sh_library *lib) {
     sh_used = 0, sh_quads = 0, sh_words = 0, sh_strips = 0, sh_ranging = 0;
     sh_spots = 0, sh_solids = 0;
@@ -786,6 +802,7 @@ static void sh_build(const struct sh_library *lib) {
     sh_face(SH_P(0.1f, 0.7f, deep - 0.05f), SH_P(0.8f, 0, 0), SH_P(0, 1.15f, 0), &sh_poster[1], 1, 1, 0.6f, 0);
     sh_corners(lib);
     sh_front();
+    sh_face_ways();
 }
 
 /* Nearest first, so that what is behind is passed over at once: the faces are
@@ -797,6 +814,8 @@ static void sh_draw(void) {
     for (u32 b = 0U; b < 64U; b++) head[b] = 0xffffU;
     for (u32 i = 0U; i < sh_quads; i++) {
         if ((int)i == sh_without) continue;
+        if (sh_plane[i][0] * px_cam.x + sh_plane[i][1] * px_cam.y + sh_plane[i][2] * px_cam.z - sh_plane[i][3] > 0.01f)
+            continue; /* seen from behind */
         const struct px_quad *q = &sh_quad[i];
         float dx = (q->p[0].x + q->p[2].x) * 0.5f - px_cam.x, dz = (q->p[0].z + q->p[2].z) * 0.5f - px_cam.z;
         float z = dx * px_cam.sin + dz * px_cam.cos;
@@ -883,7 +902,7 @@ static void sh_side(const struct px_tex *tex, float x, float y, float z, float y
 static void sh_box(float x, float y, float z, float yaw, float w, float h, float d, float turn,
                    const struct px_tex *front, const struct px_tex *back, const struct px_tex *spine) {
     float a = yaw + turn;
-    for (u32 i = 0U; i < PX_W * PX_H; i++) px_near_of[i] = 0.0f; /* the hand is in front of the room */
+    px_clear_near(); /* the hand is in front of the room */
     sh_side(front, x, y, z, a, d / 2, w, h, 262.0f);
     sh_side(back, x, y, z, a + 3.14159265f, d / 2, w, h, 262.0f);
     sh_side(spine, x, y, z, a + 1.5707963f, w / 2, d, h, 190.0f);

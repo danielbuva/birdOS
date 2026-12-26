@@ -30,15 +30,16 @@ gives the chip wrong orders before the patch and right ones after.
   every pixel, 9 of 12 pictures after "no longer needed" wrong, every picture whose constants change in a bound buffer wrong
   but for the first stripe, and two programs ended.
 - 1, 2, 4 and 6 show nothing wrong on B, with or without. The chip forgives them in these tests, or needs a case we haven't found.
-- No picture is wrong with the patches, neither in today's driver with nothing but them nor with all four switches on.
-- 800 draws, milliseconds of the processor, means of six (patch 9 not yet with constants that change in place):
+- With all four switches on no picture is wrong. With these patches alone 3 of the 23 pictures with index ranges are: those are repaired by
+  the [index patch](MESA_COUNTED.md) of `mesa_counted`. So this switch by itself is only the way out if the four can't go on together.
+- 800 draws, milliseconds of the processor. The last column is the driver of the build after 22, whole, from a later run of four rounds; the others are means of six:
 
-  | Way | Today | [Counts](MESA_COUNTED.md) and patches 1 to 8 | All |
+  | Way | Today | [Counts](MESA_COUNTED.md) and patches 1 to 8 | All four switches |
   | --- | --- | --- | --- |
-  | constants in a buffer | 14.25 | 13.13 | 9.85 |
-  | mapped | 7.28 | 6.17 | 6.19 |
-  | client arrays | 10.28 | 8.71 | 8.66 |
-  | like a port, without an index range | 15.30 | 8.03 | 8.08 |
+  | constants in a buffer | 14.25 | 13.13 | 9.86 |
+  | mapped | 7.28 | 6.17 | 6.21 |
+  | client arrays | 10.28 | 8.71 | 8.71 |
+  | like a port, without an index range | 15.30 | 8.03 | 8.06 |
 
 Upstream says of the first only that tests failed, and of the second nothing. What a
 player would have seen is a guess: parts missing or showing through after a game
@@ -77,7 +78,10 @@ chosen, so it touches every sharp picture: only with a picture that shows the ne
 
 ## The 32-bit driver
 
-Ports of 32 bits draw with a driver of their own, which has the same faults. It keeps them for now: nobody has tried it with the
-patches. Next step, for the build after 23: the picture tests built for 32 bits and one 32-bit port on a handheld, at first with
-the two repairs of crashes alone (patches 8 and 9). Then `$1 != *armhf` goes from this switch in
-compose.sh, and the 32-bit base needs a fresh volume.
+Ports of 32 bits draw with a driver of their own, which has the same faults. It keeps them for now, for the build after 23:
+
+- Built for 32 bits from the same source, with the nine patches and with all of `mesa_repairs`, `mesa_counted` and `mesa_few`
+  but the counts, which belong to 64-bit code. Without a chip today's driver ends the program in `mesa-block-pixels.c` and both others
+  go to the end (2026-12-26, emulated, so it says nothing about the pictures).
+- Owed: the eight picture tests and the times on a handheld, all three drivers, then one 32-bit port. Then `$1 != *armhf` goes from this
+  switch in compose.sh, and the 32-bit base needs a fresh volume.

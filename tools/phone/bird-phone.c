@@ -154,7 +154,7 @@ static void say_ready(void)
 }
 
 /* A child in its own group whose end shows on done. */
-static pid_t network(const char *word, int *done)
+static pid_t network(const char *word, const char *more, int *done)
 {
     int ends[2];
     if (pipe2(ends, O_CLOEXEC))
@@ -163,7 +163,7 @@ static pid_t network(const char *word, int *done)
     if (!pid) {
         setpgid(0, 0);
         fcntl(ends[1], F_DUPFD, 3); /* survives exec: the pipe closes with the last of its programs */
-        execl(PHONE_NETWORK, PHONE_NETWORK, word, (char *)NULL);
+        execl(PHONE_NETWORK, PHONE_NETWORK, word, more, (char *)NULL);
         _exit(127);
     }
     close(ends[1]);
@@ -228,7 +228,10 @@ static void wifi_hooks(bool start)
 static pid_t network_stop(int *done)
 {
     wifi_hooks(false);
-    return network("stop", done);
+    /* "job", whoever used it: it never says that the person wants Wi-Fi on,
+     * and leaves the radio to a screen that has asked for it since, which may
+     * well be up before our linger is over (docs/WIFI.md). */
+    return network("stop", "job", done);
 }
 
 /* Turns Wi-Fi on, and off again once nobody holds users. Holds keeper. */
@@ -245,7 +248,8 @@ static void __attribute__((noreturn)) keep(int users, int keeper)
     }
     signal(SIGPIPE, SIG_IGN);
     say_state("starting\n");
-    pid_t start = network("start", &started);
+    setenv("BIRD_NETWORK_FOR", "keeper", 1); /* our own starts claim nothing */
+    pid_t start = network("start", NULL, &started);
     /* A lock can't be polled. A small child waits for it and then ends. The
      * lock belongs to the file it shares with us, so it stays ours. */
     if (pipe2(alone, O_CLOEXEC))
@@ -322,6 +326,25 @@ static void __attribute__((noreturn)) keep(int users, int keeper)
     _exit(0);
 }
 
+/* A background job's keeper must outlive the job, which is killed as one group
+ * when a game starts: the keeper is the one that turns Wi-Fi off then. Before
+ * anything of the radio is started, so all of that is outside too. */
+static void leave_group(void)
+{
+    const char *group = getenv("BIRD_PHONE_CGROUP");
+    char path[160];
+    if (!group)
+        return;
+    mkdir(group, 0755);
+    snprintf(path, sizeof(path), "%s/cgroup.procs", group);
+    int fd = open(path, O_WRONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        (void)!write(fd, "0", 1);
+        close(fd);
+    }
+    unsetenv("BIRD_PHONE_CGROUP");
+}
+
 static bool start_keeper(int users)
 {
     int keeper = open_lock("keeper");
@@ -337,6 +360,7 @@ static bool start_keeper(int users)
     if (!pid) {
         if (fork())
             _exit(0);
+        leave_group();
         /* A lock file of its own: ours belongs to the job. */
         close(users);
         users = open_lock("users");
