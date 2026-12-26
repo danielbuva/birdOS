@@ -458,6 +458,25 @@ static void condor_chosen(u32 back) {
         height -= 44;
         (void)condor_line(CONDOR_XS, CONDOR_LEFT, CONDOR_NEXT - 38, note, room, ink, back);
     }
+    struct game_facts facts;
+    if (look_facts(&facts)) {
+        /* At the foot of the band, above a note: the year and the players,
+         * then the kind of game, and the maker where no picture takes room. */
+        char when[32], who[48];
+        const char *line[3];
+        int lines = 0;
+        raise_facts(&facts);
+        (void)join_facts(when, sizeof(when), facts.year, ", ", facts.players);
+        (void)join_facts(who, sizeof(who), facts.maker, "", "");
+        if (when[0]) line[lines++] = when;
+        if (facts.genre[0]) line[lines++] = facts.genre;
+        if (who[0] && !picture) line[lines++] = who;
+        int y = CONDOR_NEXT - (note ? 40 : 2) - lines * 34;
+        for (int i = 0; i < lines; i++)
+            (void)condor_line(CONDOR_XS, CONDOR_LEFT, y + i * 34,
+                              condor_keep(line[i], (u32)string_length(line[i])), room, ink, back);
+        height -= lines * 34;
+    }
     if (condor_favorite(selection)) {
         /* Its own line, so the name keeps the whole width. */
         int x = condor_word(CONDOR_XS, CONDOR_LEFT, top + 2, "*", ink, back);

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Writes launcher/menu-text/glyphs.txt: every character a translation uses
-that the launcher's own font does not have.
+"""Writes launcher/menu-text/glyphs.txt: every character a translation of the
+menu, a screen or an app uses that the launcher's own font does not have.
 
     python3 tools/menu-glyphs.py FONT.ttf
 
@@ -13,6 +13,7 @@ import pathlib
 import sys
 
 TEXTS = pathlib.Path(__file__).resolve().parents[1] / "launcher/menu-text"
+SCREENS = TEXTS.parent / "screen-text"
 LOOKALIKE = "\u0410\u0412\u0415\u041a\u041c\u041d\u041e\u0420\u0421\u0422\u0425"
 # The row above the letter, then its seven rows.
 CYRILLIC = {
@@ -43,7 +44,7 @@ CYRILLIC = {
 
 def used() -> list[str]:
     out = set()
-    for path in TEXTS.glob("*.tsv"):
+    for path in [*TEXTS.glob("*.tsv"), *SCREENS.glob("*.tsv")]:
         for line in path.read_text(encoding="utf-8").splitlines():
             if line and not line.startswith("#"):
                 out.update(line.split("\t")[1])

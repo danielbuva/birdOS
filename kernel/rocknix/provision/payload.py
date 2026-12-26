@@ -308,7 +308,7 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
                  "bird-choices.h", "emulators.generated.h",
                  "bird-person.h", "bird-menu-extras.h", "bird-ahead.h",
                  "bird-straight.h", "bird-straight-word.h",
-                 "bird-collections.h", "bird-home.h", "bird-look.h", "bird-quick.h", "bird-quick-style.h",
+                 "bird-collections.h", "bird-home.h", "bird-look.h", "bird-quick.h", "bird-quick-style.h", "bird-details.h", "bird-played.h",
                  "bird-goodbye.h", "goodbye-quail.generated.h",
                  "bird-label.h", "bird-words.h"):
         shutil.copyfile(ROOT/"launcher"/name, private/name)
@@ -325,6 +325,10 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
         run("sh", ROCK/"build-bird-local-binary.sh", "--build", variant+"-launcher",
             "--object", work/(variant+".o"), "--output", output,
             env=dict(ENV, BIRD_LOCAL_LAUNCHER_DIR=str(private)))
+    if release_build:
+        run("sh", ROCK/"build-bird-local-binary.sh", "--build", "bird-powerstate",
+            "--object", work/"powerstate.o", "--output", card/"bird/bird-powerstate",
+            env=dict(ENV, BIRD_RELEASE_BUILD="1"))
     for path in (hook, mount, init_script, overlay/"bird-card-mode.sh"):
         run("bash", "-n", path)
     archive = work/"overlay.cpio"

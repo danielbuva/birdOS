@@ -425,7 +425,10 @@ static void fam_list(void) {
             (void)fam_text(&fam_font_mid, 24, FAM_LIST_Y + 20, menu_word[WORD_LOADING], FAM_SOFT, 300);
         return;
     }
+    struct look_lines told;
+    if (!look_lines(&told, in_small)) told.who[0] = told.what[0] = 0;
     if (picture && px - 16 < width) width = px - 16;
+    else if (told.who[0] && width > 440) width = 440;
     for (u32 n = 0U; n < FAM_ROWS && first + n < count; n++) {
         u32 i = first + n, item;
         int y = FAM_LIST_Y + (int)n * FAM_ROW_H, mid = y + 20, lit = i == selection;
@@ -485,6 +488,18 @@ static void fam_list(void) {
         /* art_draw writes whole pictures: draw it when the frame covers it. */
         if (py < fam_bottom && py + (int)picture_height > fam_top)
             art_draw(fam_back + py * FW + px, FW, picture_blocks, picture_width, picture_height);
+    }
+    /* What is known of the game, under its picture or in its place. */
+    if (told.who[0]) {
+        int cx = picture ? px + (int)picture_width / 2 : 576;
+        int y = picture ? py + (int)picture_height + 26 : 222;
+        const char *lines[2] = {told.who, told.what};
+        for (int i = 0; i < 2; i++) {
+            int w = fam_width(&fam_font_small, lines[i]);
+            if (w > 244) w = 244;
+            (void)fam_text(&fam_font_small, cx - w / 2, y + i * 24, lines[i],
+                           i ? FAM_SOFT : FAM_WHITE, w);
+        }
     }
 }
 

@@ -240,7 +240,8 @@ static __attribute__((noinline, minsize)) int collection_holds(
     return edit.found;
 }
 
-/* The games ticked, read once, when a list first asks. */
+/* The games ticked, read while the menu waits for a press: drawing a list
+ * never reads the card. */
 static u32 finished_items[COLLECTION_ROWS_MAX], finished_count;
 static int finished_read;
 
@@ -255,15 +256,17 @@ static int take_finished_line(char *line, u32 length, void *context) {
     return 0;
 }
 
+static __attribute__((noinline, minsize)) void read_finished(void) {
+    char path[COLLECTION_PATH_BYTES];
+    if (finished_read || !storage_ready) return;
+    finished_count = 0U;
+    collection_path(FINISHED_NAME, COLLECTION_SUFFIX, path);
+    (void)walk_addresses(path, take_finished_line, 0);
+    finished_read = 1;
+}
+
 static __attribute__((noinline, minsize)) int is_finished(u32 item) {
-    if (!finished_read) {
-        char path[COLLECTION_PATH_BYTES];
-        if (!storage_ready) return 0;
-        finished_count = 0U;
-        collection_path(FINISHED_NAME, COLLECTION_SUFFIX, path);
-        (void)walk_addresses(path, take_finished_line, 0);
-        finished_read = 1;
-    }
+    if (!finished_read) return 0;
     for (u32 i = 0U; i < finished_count; i++)
         if (finished_items[i] == item) return 1;
     return 0;
@@ -272,7 +275,7 @@ static __attribute__((noinline, minsize)) int is_finished(u32 item) {
 /* The tick follows the press, before the card is written. */
 static __attribute__((noinline, minsize)) void set_finished(u32 item, int add) {
     u32 kept = 0U;
-    (void)is_finished(item); /* read the rest first */
+    read_finished(); /* the rest first */
     for (u32 i = 0U; i < finished_count; i++)
         if (finished_items[i] != item) finished_items[kept++] = finished_items[i];
     finished_count = kept;

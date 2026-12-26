@@ -7,10 +7,10 @@ ed7083b23e29f510  tools/system/bird-standby.c:stay_on
 232d41815d4bee9b  tools/system/bird-standby.c:protected
 56778abe9755984a  tools/system/bird-standby.c:saves_complete
 75128568c018dc20  tools/system/bird-standby.c:poweroff
-7d5e49d67049c3bb  tools/system/bird-standby.c:standby
+ef620476f9471266  tools/system/bird-standby.c:standby
 d4b22d262e8e027a  tools/system/bird-standby.c:restore
 f665fa811f45dc43  tools/system/bird-standby.c:resume
-4473d38d96628fd5  tools/system/bird-standby.c:main
+fbad1866440d2f42  tools/system/bird-standby.c:main
 c3df93873d321934  tools/system/bird-standby.c:charging
 39cb9a7850e77fad  tools/system/bird-standby.c:forget_asked
 7e2fc6a189f3c87d  tools/system/bird-standby.c:unsaid
@@ -35,5 +35,5 @@ ad13b8a19989d00b  launcher/bird-powerstate.c:restore_charge_voltage
 b211fecf3d8d748f  launcher/bird-powerstate.c:charge_tick
 df18658f3897102e  launcher/bird-powerstate.c:mark_empty
 96c997b80b5399e5  launcher/bird-powerstate.c:say_empty
-0c36c02f9deeb980  launcher/bird-powerstate.c:look_for_empty
+0067d3f01cc6168d  launcher/bird-powerstate.c:look_for_empty
 5fff6592d2d61b6d  launcher/bird-battery-empty.h

@@ -518,6 +518,13 @@ static void dk_row(void) {
     if (name && !whole)
         dk_text_middle(DK_L, 24, DK_NAME_Y, DK_W - 48, name, DK_WHITE, DK_BLACK);
     if (note) dk_text_middle(DK_S, 24, DK_NAME_Y + 54, DK_W - 48, note, DK_QUIET, DK_BLACK);
+    struct look_lines told;
+    if (!note && look_lines(&told, 0)) {
+        dk_text_middle(DK_S, 24, DK_NAME_Y + 54, DK_W - 48,
+                       dk_keep(told.who, (u32)string_length(told.who)), DK_QUIET, DK_BLACK);
+        dk_text_middle(DK_S, 24, DK_NAME_Y + 80, DK_W - 48,
+                       dk_keep(told.what, (u32)string_length(told.what)), DK_QUIET, DK_BLACK);
+    }
 }
 
 /* The Start page of a game or a system: its emulator and its power. */
@@ -763,7 +770,7 @@ static void look_input(void) {
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), due = (u64)-1, wait;
     if (dk_hold_ms) due = dk_hold_ms;
-    if (storage_ready && dk_wanted() != ITEM_NONE) {
+    if (storage_ready && (dk_wanted() != ITEM_NONE || look_about_due())) {
         if (dk_apps) due = now;
         else if ((!dk_check_end_ms || now < dk_check_end_ms) && dk_check_ms < due)
             due = dk_check_ms;
@@ -784,7 +791,7 @@ static void look_service(void) {
             dk_frame();
         }
     }
-    if (!storage_ready || (item = dk_wanted()) == ITEM_NONE) return;
+    if (!storage_ready || ((item = dk_wanted()) == ITEM_NONE && !look_about_due())) return;
     if (!dk_apps) {
         long fd;
         if (now < dk_check_ms) return;
@@ -795,7 +802,8 @@ static void look_service(void) {
         sys_close((int)fd);
         dk_apps = 1;
     }
-    dk_load(item);
+    if (item != ITEM_NONE) dk_load(item);
+    else look_read_about();
     dk_frame();
 }
 

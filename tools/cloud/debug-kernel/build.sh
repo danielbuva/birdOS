@@ -35,6 +35,10 @@ make -s olddefconfig
 for option in $(sed -n 's/^\(CONFIG_[A-Z0-9_]*\)=y$/\1/p' "$here/$3.config"); do
     grep -qx "$option=y" .config || { echo "$option did not stay on" >&2; exit 1; }
 done
+# The clock code tries its lock before it waits for it, so a caller that may not sleep
+# is reported only while another program holds that lock. Report it every time.
+sed -i '/^static void clk_prepare_lock(void)$/{n;s/^{$/{\n\tmight_sleep();/}' drivers/clk/clk.c
+[ "$(grep -A2 '^static void clk_prepare_lock(void)$' drivers/clk/clk.c | tail -1)" = $'\tmight_sleep();' ]
 if [ "${4:-}" = plant ]; then
     cp "$here/plant.c" drivers/misc/bird-plant.c
     echo 'obj-y += bird-plant.o' >>drivers/misc/Makefile

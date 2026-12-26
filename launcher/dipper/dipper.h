@@ -332,6 +332,11 @@ static const char *dp_title(const char *label, char *out, u32 size) {
     return out;
 }
 
+static void dp_told(const struct look_lines *told, int cx, int y) {
+    if (told->who[0]) dp_centred(&dp_small, cx, y, told->who, DP_CREAM, 256U, 204);
+    if (told->what[0]) dp_centred(&dp_small, cx, y + 20, told->what, DP_DIM, 256U, 204);
+}
+
 /* A node's name is a title, as is a system's: "Game Boy" is words and "SNES"
  * is not. A game's or a file's is its own. */
 static const char *dp_item_title(u32 item, const char *name, char *out, u32 size) {
@@ -678,24 +683,30 @@ static void dp_list(u32 root, u32 tile, int level) {
         }
     }
     dp_hints(x + 4, view == VIEW_SEARCH ? 446 : 428, x + width, level);
-    /* The other side: a game's picture, or the root's sign. */
+    struct look_lines told;
+    if (!look_lines(&told, in_small)) told.who[0] = told.what[0] = 0;
+    /* The other side: a game's picture, or the root's sign, and its details. */
     if (edge != 1U) {
         int cx = edge == 0U ? 620 : 100;
         if (view_takes_pictures() && picture_width && picture_item == selected_game() &&
             picture_width <= 196U && picture_height <= 240U) {
             u32 px = (u32)cx - picture_width / 2U, py = 248U - picture_height / 2U;
             art_draw(dp_back + py * DW + px, DW, picture_blocks, picture_width, picture_height);
+            dp_told(&told, cx, (int)(py + picture_height) + 24);
         } else {
             char name[48];
             dp_icon(cx, 224, look.icon, 64, tone, 220U);
             dp_centred(&dp_mid, cx, 292, dp_title(menu_node[root].label, name, sizeof(name)), tone,
                        256U, 180);
+            dp_told(&told, cx, 324);
         }
     } else if (view_takes_pictures() && picture_width && picture_item == selected_game() &&
                picture_width <= 196U && picture_height <= 240U) {
         u32 px = 672U - picture_width, py = 372U - picture_height;
         art_draw(dp_back + py * DW + px, DW, picture_blocks, picture_width, picture_height);
-    }
+        dp_told(&told, 574, (int)py - 34);
+    } else
+        dp_told(&told, 574, 338);
 }
 
 static void dp_status(int home) {

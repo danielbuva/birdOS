@@ -1120,6 +1120,13 @@ static void cr_along(u32 hue, u32 lit, u32 count, u32 ground) {
     cr_text_middle(&cr_small, CPANEL / 2, y0 - 18, words, CSOFT, CPANEL - 44);
 }
 
+/* A picture too tall to have the game's details under it: they are on the sign
+ * that otherwise holds the small map. */
+static int cr_over_map(const struct look_lines *told) {
+    return told->who[0] && cr_picture_shown() &&
+           (int)picture_height + (told->what[0] ? 44 : 24) > CBODY - CLOC - 16;
+}
+
 /* The panel beside the track: the game's picture, or the stop's own plate. */
 static void cr_plate(u32 root, u32 lit) {
     const struct cr_line *line = cr_line(root);
@@ -1132,15 +1139,31 @@ static void cr_plate(u32 root, u32 lit) {
     if (item != ITEM_NONE && item < ITEM_MEDIA)
         system = catalog_system_name(catalog_entry_system(item));
     u32 facts[6] = {root, item, lit, count, picture ? picture_item + 1U : 0U, view};
+    struct look_lines told;
+    if (!look_lines(&told, cr_note)) told.who[0] = told.what[0] = 0;
     u64 key = cr_hash(CR_SEED ^ 2U, facts, sizeof(facts));
     key = cr_hash_text(cr_hash_text(cr_hash_text(key, note), value), name);
+    key = cr_hash_text(cr_hash_text(key, told.who), told.what);
     if (!cr_begin(CROWS + 1U, key, CLIST, CLOC, CPANEL, high)) return;
     cr_fill(0, 0, CPANEL, high, CPAPER);
     if (picture) {
         int x = (CPANEL - (int)picture_width) / 2, y = (high - (int)picture_height) / 2;
+        int under = told.who[0] ? told.what[0] ? 44 : 24 : 0;
         if (count > 1U && (int)picture_height <= high - 80) {
-            y = (high - 56 - (int)picture_height) / 2;
+            /* The details need their room between the picture and the line. */
+            if ((int)picture_height + under > high - 80) under = 0;
+            y = (high - 56 - under - (int)picture_height) / 2;
             cr_along(line->hue, lit, count, CPAPER);
+        } else if ((int)picture_height + under > high - 16)
+            under = 0;
+        else
+            y = (high - under - (int)picture_height) / 2;
+        if (y < 6) y = 6;
+        if (under) {
+            int at = y + (int)picture_height + 22;
+            cr_text_middle(&cr_small, CPANEL / 2, at, told.who, CINK, CPANEL - 24);
+            if (told.what[0])
+                cr_text_middle(&cr_small, CPANEL / 2, at + 20, told.what, CSOFT, CPANEL - 24);
         }
         cr_box(x - 6, y - 6, x + (int)picture_width + 6, y + (int)picture_height + 6, 6, CSIGN);
         art_draw(cr_to + y * CW + x, CW, picture_blocks, picture_width, picture_height);
@@ -1165,6 +1188,12 @@ static void cr_plate(u32 root, u32 lit) {
     if (system) {
         (void)cr_text(&cr_small, 22, y, cr_system(system, words, sizeof(words)), CSOFT, CPANEL - 44);
         y += 24;
+    }
+    if (told.who[0]) {
+        y += 8;
+        (void)cr_text(&cr_small, 22, y, told.who, CINK, CPANEL - 44);
+        (void)cr_text(&cr_small, 22, y + 20, told.what, CINK, CPANEL - 44);
+        y += 44;
     }
     if (note)
         (void)cr_wrapped(&cr_small, 22, y, cr_note(note, words, sizeof(words)), CSOFT, CPANEL - 44,
@@ -1618,9 +1647,19 @@ static void cr_compose(void) {
     } else {
         cr_stops(root, level, top, selection);
         u32 facts[2] = {root, level};
-        if (cr_begin(CROWS, cr_hash(CR_SEED ^ 1U, facts, sizeof(facts)), CLIST, 0, CPANEL, CLOC)) {
+        struct look_lines told;
+        if (!look_lines(&told, cr_note)) told.who[0] = told.what[0] = 0;
+        int over = cr_over_map(&told);
+        u64 key = cr_hash(CR_SEED ^ 1U, facts, sizeof(facts));
+        if (over) key = cr_hash_text(cr_hash_text(key, told.who), told.what);
+        if (cr_begin(CROWS, key, CLIST, 0, CPANEL, CLOC)) {
             cr_fill(0, 0, CPANEL, CLOC, CPAPER);
-            cr_locator(root, level);
+            if (over) {
+                cr_box(8, 24, CPANEL - 8, CLOC - 16, 10, CWHITE);
+                cr_text_middle(&cr_small, CPANEL / 2, 48, told.who, CINK, CPANEL - 32);
+                cr_text_middle(&cr_small, CPANEL / 2, 72, told.what, CSOFT, CPANEL - 32);
+            } else
+                cr_locator(root, level);
         }
         cr_plate(root, selection);
         if (selection < count && selection - top < CROWS)
