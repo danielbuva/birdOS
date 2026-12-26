@@ -514,6 +514,15 @@ def check(game):
         f"{n} SAVE_STATE" for n in range(10, 80, 10)))
     assert (game.save / "Pair.state999").read_bytes() == first["Pair.state.auto"]
     assert len(game.slots()) <= 5, game.slots()
+    # Pressed again at once: the state before, or its picture, is still being written.
+    for threaded in (False, True):
+        for keep, places in ((0, (1, 2, 3)), (3, ("", 1, 2))):
+            game.put({})
+            game.run(auto=False, keep=keep, frames=90, threaded=threaded,
+                     commands="20 SAVE_STATE;24 SAVE_STATE;28 SAVE_STATE")
+            states = [game.save / f"Pair.state{n}" for n in places]
+            assert all(p.exists() for p in states), (threaded, keep, sorted(game.save.iterdir()))
+            assert len({p.read_bytes() for p in states}) == 3
     print("PASS slots during play", flush=True)
 
     # Stop anywhere in the very first session. Whatever arrived is kept.

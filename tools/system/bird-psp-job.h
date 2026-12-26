@@ -56,6 +56,8 @@ static inline void BirdPointSupersede(const std::string &point, const timespec &
         int fd = open((claim + "/superseded").c_str(), O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
         if (fd >= 0)
             close(fd);
+        else    // No room for one more file: the claim has one that does.
+            rename((claim + "/failed").c_str(), (claim + "/superseded").c_str());
     }
     if (dir)
         closedir(dir);

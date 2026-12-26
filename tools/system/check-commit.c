@@ -34,7 +34,19 @@ static void step(void)
       _exit(77);
 }
 static ssize_t sim_write(int fd, const void *data, size_t n) { step(); return write(fd, data, n); }
-static int sim_rename(const char *a, const char *b) { step(); return rename(a, b); }
+static char game[4096];
+static int refuse;   /* this many states the card won't take */
+static int sim_rename(const char *a, const char *b)
+{
+   step();
+   if (refuse && !strcmp(b, game))
+   {
+      refuse--;
+      errno = EIO;
+      return -1;
+   }
+   return rename(a, b);
+}
 static int sim_unlink(const char *a) { step(); return unlink(a); }
 static int sim_fsync(int fd) { (void)fd; step(); return 0; }
 /* The card is exFAT, which keeps 10 ms of a date. */
@@ -88,7 +100,7 @@ static settings_t options;
 static struct { const char *savefile_dir; unsigned flags; void *lib_handle; } runloop = { "", 1, NULL };
 struct string_list { size_t size; struct { char *data; struct { int i; } attr; } elems[1]; };
 static struct string_list files, *task_save_files = &files;
-static char game[4096], battery[4096];
+static char battery[4096];
 #define config_get_ptr() (&options)
 #define runloop_state_get_ptr() (&runloop)
 #define path_get(what) ""
@@ -217,6 +229,51 @@ static int leave(int n, int mark, int at, bool hand, bool keep)
    return WEXITSTATUS(status);
 }
 
+/* A session that saves again and again: a state for each letter, a big one as
+ * it closes, which `hand` leaves to the writer. The card refuses the first
+ * `refused` of them. cut[1] counts the saves that are over. */
+static int play(int n, const char *letters, int refused, int at, bool hand)
+{
+   int status;
+   pid_t child = fork();
+   assert(child >= 0);
+   cut[1] = 0;
+   if (!child)
+   {
+      char id[33];
+      bool ok = false;
+      snprintf(id, sizeof(id), "%032x", n);
+      setenv("INVOCATION_ID", id, 1);
+      setenv("BIRD_SAVE_WRITER", hand ? "1" : "0", 1);
+      assert(bird_save_start());
+      refuse = refused;
+      *cut   = at;
+      for (; *letters; letters++, cut[1]++)
+      {
+         bool closing = *letters < 'a';
+         struct state *s;
+         struct bird_record *record;
+         if (closing)
+            bird_save_closing();
+         fill(machine, sizeof(machine), *letters | 32);
+         s = serialize();
+         assert((record = bird_record_capture()));
+         assert(bird_record_publish(record, closing));
+         ok = closing && bird_record_handover(game, s, sizeof(*s), record, false, NULL);
+         if (!ok)
+            ok = (closing ? bird_state_commit : bird_record_commit)(game, s, sizeof(*s), record, false, closing);
+         assert(ok || refused);
+         nanosleep(&(struct timespec){ 0, 2000000 }, NULL);
+      }
+      *cut = 0;
+      if (!ok)
+         bird_save_failed();
+      _exit(bird_save_finish() ? 0 : 74);
+   }
+   assert(waitpid(child, &status, 0) == child && WIFEXITED(status));
+   return WEXITSTATUS(status);
+}
+
 /* The mark of the state a start would load. */
 static int resumes(void)
 {
@@ -292,6 +349,41 @@ int main(void)
    }
    assert(killed > 4 && resumes() == 'c');
    assert(!system("test ! -e run/unsaved-00000000000000000000000000000002"));
+
+   /* States saved at an interval, while an older one that the card would not take
+    * waits in RAM. The game may be killed anywhere, and the card may refuse the
+    * first of them too: a start goes on from the last one that was saved. */
+   static const struct { const char *letters; int refused, status; bool hand; } plays[] = {
+      { "klm", 0, 0, false }, { "klM", 0, 0, false }, { "klM", 0, 0, true },
+      { "klm", 2, 0, false }, { "klM", 2, 0, false }, { "klM", 2, 0, true },
+      { "klm", 3, 74, false }, { "kL", 2, 74, true }, { "K", 1, 74, false }, { "K", 0, 0, true },
+   };
+   for (unsigned i = 0; i < sizeof(plays) / sizeof(*plays); i++)
+      for (at = 1, status = 77, killed = 0; status == 77; at++, killed++)
+      {
+         const char *letters = plays[i].letters;
+         char order[8]       = "j";
+         struct stat st;
+         int now;
+         strcat(order, letters);
+         fresh();
+         assert(!leave(1, 'j', 0, true, false));
+         fail_writer(1);
+         status = play(2, letters, plays[i].refused, at, plays[i].hand);
+         now    = resumes();
+         if (now != (order[cut[1]] | 32) && (status != 77 || now != (order[cut[1] + 1] | 32)))
+         {
+            fprintf(stderr, "%s, %d refused, killed at step %d after %d saves: a start goes on from %c\n",
+                  letters, plays[i].refused, at, cut[1], now);
+            return 1;
+         }
+         if (status == 77)
+            continue;
+         assert(killed > 4 && cut[1] == (int)strlen(letters) && status == plays[i].status);
+         /* Nothing stays in RAM that the card has. */
+         assert(!lstat("run/unsaved-00000000000000000000000000000002/0.data", &st) ==
+               (status || !lstat("run/unsaved-00000000000000000000000000000002/job", &st)));
+      }
 
    /* An earlier state still on its way when the wait gives up. */
    fresh();

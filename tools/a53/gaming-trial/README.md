@@ -77,6 +77,8 @@ cards as `vmu0/`; keep a copy on the host.
 | `late.py cores`, then `latesum.py` | Button to picture, arqGBA against the installed mGBA in two GBA games, ABBA. Put arqGBA's core at `fix/arq_gba_libretro.so` |
 | `power-cores.sh` after it | Battery draw of the two in one scene, ABBA. A person pulls the cable once |
 | `ds-run.sh GAME...` | DSperate against DraStic with [ds-bench.sh](../../dsperate/ds-bench.sh), log synced to the card for each line |
+| `two-saves.py GAME LABEL` with `run.so` | How long a game stands still at a save, and at a second one 0.1 s and 0.6 s after it. The states go to a folder of their own on the card. Tried with a small game on a computer, not yet on a unit |
+| `save-watch.py SECONDS FOLDER...` | How a program writes a save, seen from outside: every file made, renamed or deleted there, and when the card got the bytes. For programs whose code we don't have |
 | `grab.py OUT` | The panel's current buffer |
 | `choppy.py GAME LABEL fix\|power`, then `choppy-sum.py DIR` on the host | **Sound breaks**: records the speaker's monitor for a minute, counts stretches of 2 ms or more that don't change, with speed, batch times and the card's counter beside them. `PAIRS=10` adds presses in the same launch |
 | `sound.py GAME LABEL` | Sound and speed with `dry-sound` only. Its `gaps` also count quiet sound: use `choppy.py` |
