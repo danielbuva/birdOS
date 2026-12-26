@@ -3,8 +3,9 @@
 Live television over Wi-Fi, as an optional [app](../../docs/APPS.md), from channel lists the owner
 brings (M3U, the form most IPTV services give out). birdOS ships no channels and points to none.
 
-State: **written and tested on a computer against a server on the same computer. It is in no build,
-the store does not offer it yet, and nothing has run on a handheld.**
+State: **written, and tried once on a handheld over a wired (USB) network with test channels
+([Speed](#on-the-handheld)). Not yet tried over Wi-Fi or with HTTPS. It is in no build and the
+store does not offer it yet.**
 
 ## Using it
 
@@ -52,6 +53,24 @@ channels is read in 31 ms (computer) and stays in the file instead of memory.
 
 Not done: opening the neighbouring channels ahead. Many services allow one connection per account.
 
+### On the handheld
+
+The [test channels](trial/README.md), today's player, software decoding, processor at 1416 MHz,
+20 s a channel, the list already known, a wired (USB) network. One run, each channel visited
+twice. The time is from the change to the player's first picture, not to light on the panel.
+
+| Channel | First and second visit | Cores busy | Pictures late |
+| --- | ---: | ---: | ---: |
+| HLS with three sizes (720p taken) | 417, 255 ms | 0.84 | 4, 8 |
+| HLS 720p30 | 337, 347 ms | 0.83 | 0 |
+| HLS 1080p30 | 495, 524 ms | 1.73 | 0 |
+| Endless MPEG-TS 720p30 | 319, 310 ms | 0.84 | 0 |
+| Endless MPEG-TS 576p25 MPEG-2 | 399, 392 ms | 0.25 | 0 |
+| Endless MPEG-TS 720p50 | 171, 153 ms | 1.28 | 1, 1 |
+
+No picture was dropped by the decoder. The player held 89 MB at the first channel and 140 MB
+from the third on, and the chip stayed between 48 and 53 °C.
+
 ## Privacy and safety
 
 A link often holds the owner's login. It is kept on the handheld, handed to curl through a pipe
@@ -79,9 +98,9 @@ loaded, and works without it.
 
 ## Open
 
-- On a handheld: does mpv take the screen and give it back cleanly, time from A and between
-  channels, how high a picture the processor keeps up with (720p, 1080p, interlaced), HTTPS, sound,
-  battery, memory, standby while watching.
+- On a handheld: Wi-Fi, HTTPS, sound by ear, interlaced pictures, battery, standby while
+  watching, and why the channel with three sizes had a few late pictures.
+- The player's memory, 140 MB.
 - The volume keys work, but no volume bar is drawn over the picture.
 - Interlaced broadcasts are not deinterlaced.
 - The decoder's driver has to be loaded by whatever starts TV; nothing does that yet.

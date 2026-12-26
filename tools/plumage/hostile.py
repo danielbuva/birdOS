@@ -24,7 +24,7 @@ def main():
         tmp = pathlib.Path(tmp)
         subprocess.run(["clang", "-std=gnu11", "-O1", "-g", "-w", *CHECKS, '-DBIRD_LOOK="plumage/look.h"', "-DPL_MEASURE", "-DPL_COMPARE",
                         "-o", tmp / "film", HERE.parent / "look/film.c"], check=True)
-        demo["make_card"].__globals__["PACK"] = packs[0].parent
+        demo["make_card"].__globals__.update(PACK=packs[0].parent, SMALL=True)
         demo["make_card"](tmp / "card/storage")
         (tmp / "card/run/bird").mkdir(parents=True)
         (tmp / "card/run/bird/application-contract-ready").touch()
