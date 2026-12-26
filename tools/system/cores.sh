@@ -99,7 +99,8 @@ cores_prepare_source() {
             recipe_patch "$recipe/arqgba-crc.patch" -p1 --fuzz=0
             recipe_patch "$recipe/arqgba-arrive.patch" -p1 --fuzz=0
             recipe_patch "$recipe/arqgba-states.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/arqgba-sound.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/arqgba-sound.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/arqgba-tilt.patch" -p1 --fuzz=0 ;;
         beetle_ngp) recipe_patch "$recipe/ngp-flash.patch" -p1 --fuzz=0; recipe_patch "$recipe/ngp-lineage.patch" -p1 --fuzz=0 ;;
         mgba)
             recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0
@@ -107,7 +108,8 @@ cores_prepare_source() {
             recipe_patch "$recipe/mgba-arrive.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-fast.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-small-save.patch" -p1 --fuzz=0
-            if (( mgba_rest )); then recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0; fi ;;
+            if (( mgba_rest )); then recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0; fi
+            recipe_patch "$recipe/mgba-tilt.patch" -p1 --fuzz=0 ;;
         # Code that a game replaces while the second thread still translates it, and return addresses left out.
         pcsx_rearmed)
             recipe_patch "$recipe/pcsx-thread.patch" -p1 --fuzz=0
@@ -341,6 +343,7 @@ tar --strip-components=1 -xf /inputs/info.tgz -C info
 tar -xf /inputs/source.tgz --strip-components=3 --wildcards '*/libretro-common/include/libretro.h'
 "$CC" -I. -O2 /tools/a53/core-probe.c -ldl -o probe
 "$CC" -I. -O2 /tools/a53/core-observe.c -ldl -o observe
+"$CC" -I. -O2 /recipe/check-tilt.c -ldl -o tilt
 python3 -B /tools/a53/frame_roms.py games
 lib=/work/root/target/usr/lib
 loader=("$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$lib")
@@ -651,6 +654,11 @@ one() (
         *) build ;;
     esac
     if [[ " $cores_with_discs " = *" $core "* ]]; then cores_check_disc /recipe "$work/check-disc" "${loader[@]}"; fi
+    # The stick as a game's tilt sensor and gyro (docs/TILT.md).
+    if [[ $core = mgba || $core = arq_gba ]]; then
+        mkdir "$work/tilt-$core"
+        timeout 120 "${loader[@]}" "$work/tilt" "$so" "$work/tilt-$core"
+    fi
     case "$core" in
         beetle_ngp|mgba) check_flash "$core" ;;
         puae2021)
