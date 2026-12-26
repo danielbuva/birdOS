@@ -182,7 +182,7 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         # Its app isn't set up, or the line is from before flags.
         lambda: taken("not-set-up", apps="bird-apps 1\non\tsync\tafter-game\tauto\tx\n"),
         lambda: taken("no-flag", apps="on\tsync\tafter-game\tauto\n", there="homes/sync/auto"),
-        lambda: lambda: left("large", apps="x" * 70000),
+        lambda: left("large", apps="x" * 70000),
         lambda: left("claimed", claim=""), lambda: left("claimed-by-other", claim="1 2 3.00\n"),
         lambda: left("not-the-menu", program=other), lambda: left("bad-pid", pid="12x\n"), lambda: left("no-pid", pid=""),
     ]
