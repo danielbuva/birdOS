@@ -77,6 +77,9 @@ TRY_SECONDS = 8  # The program stops itself after five.
 REFUSED = {1: "it is not a converted theme", 2: "it draws too much at once"}
 CHOICE = re.compile(rb"[0-9]{1,8}\n")
 SCREEN = (720, 480)
+# The menu's own flat colour (apps and the other screens stand on it already),
+# offered as a background. It is left flat: no darker strip for the help line.
+FLAT = (10, 14, 20)
 # The parts of the screen our menu doesn't paint over, as launcher_theme.py
 # derives them from themes/bird-default. The test compares.
 REGIONS = ((0, 0, 720, 36), (0, 36, 160, 40), (560, 36, 160, 40), (0, 76, 720, 28),
@@ -346,18 +349,19 @@ def plainer(rgb, levels, block):
     return out
 
 
-def wallpaper(rgb, colors=None):
+def wallpaper(rgb, colors=None, shade=True):
     """The file our menu reads: the visible parts of the screen, B G R and a
     spare byte, each row an even number of pixels. With colours of its own the
     menu's follow, and the strip with the help line is darkened twice as far:
-    its quieter text then stands out on a white picture too."""
+    its quieter text then stands out on a white picture too. Without shade the
+    strip is left as it is, for a background that is dark and flat already."""
     width, height = SCREEN
     u.require(len(rgb) == width*height*3, "the picture is damaged")
     xrgb = bytearray(width*height*4)
     xrgb[0::4], xrgb[1::4], xrgb[2::4] = rgb[2::3], rgb[1::3], rgb[0::3]
     x, y, w, h = FOOTER
     half = bytes(v >> (2 if colors else 1) for v in range(256))
-    for row in range(y, y+h):
+    for row in range(y, y+h if shade else y):
         at = (row*width + x)*4
         xrgb[at:at+w*4] = xrgb[at:at+w*4].translate(half)
     out = bytearray()
@@ -400,11 +404,11 @@ def fits(archive, content):
         for (old, body), (new, _) in zip(pieces(archive), pieces(content)))
 
 
-def fitted(archive, rgb, colors=None):
+def fitted(archive, rgb, colors=None, shade=True):
     """(wallpaper, start archive) for a picture, with no more than PICTURE_ROOM
     for it, so a start with any photo takes about as long as any other."""
     for levels, block in PLAINER:
-        base = wallpaper(plainer(rgb, levels, block), colors)
+        base = wallpaper(plainer(rgb, levels, block), colors, shade)
         content = with_picture(archive, base)
         if fits(archive, content):
             return base, content
@@ -673,6 +677,7 @@ def choose_picture(card, desc_boot):
     staged = card.data/STAGED
     if staged.is_file():
         choices.append(("YOUR PHOTO", u.regular(staged).read_bytes()))
+    choices.append(("DARK BLUE", bytes(FLAT)*(SCREEN[0]*SCREEN[1])))
     choices.append(("BLACK", bytes(SCREEN[0]*SCREEN[1]*3)))
     if now:
         choices.append(("THE BUILT-IN PICTURE", None))
@@ -683,9 +688,10 @@ def choose_picture(card, desc_boot):
                 continue
             return lambda: card.change(back_to_ours, card.running, card.work)
         photo = name == "YOUR PHOTO"
+        shade = name != "DARK BLUE"
         # What is on the screen already is not offered. A photo still is, for
         # its colours.
-        if not photo and now == (PICTURE, number_of(fitted(signed_archive, rgb)[0])):
+        if not photo and now == (PICTURE, number_of(fitted(signed_archive, rgb, shade=shade)[0])):
             continue
         note = "THE CHOSEN MENU THEME IS LEFT" if now and now[0] != PICTURE else "THE HANDHELD RESTARTS"
         hint = () if staged.is_file() else ("YOUR OWN: OPEN ONE IN PHOTOS, PRESS SELECT",)
@@ -697,7 +703,7 @@ def choose_picture(card, desc_boot):
         if photo and console.ask("COLOR THE MENU FROM IT TOO?", "",
                                                 "A  YES", "B  NO, KEEP OUR OWN COLORS"):
             colors = menu_colors(rgb)
-        base, content = fitted(signed_archive, rgb, colors)
+        base, content = fitted(signed_archive, rgb, colors, shade)
         if now == (PICTURE, number_of(base)):
             break
 

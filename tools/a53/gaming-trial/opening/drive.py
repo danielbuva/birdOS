@@ -55,8 +55,13 @@ def play(seconds, rel=None, buffer=None):
     ms = lambda x: round((x-t)*1000, 1); off = [i for i, (x, fb) in enumerate(w.seen) if not fb]
     return dict(black=round(sum(w.seen[i+1][0]-w.seen[i][0] for i in off)*1000, 1), picture=ms(w.seen[-1][0]), menu=ms(os.stat(MARKER).st_mtime-time.time()+now()))
 def begin(rel):   # the row under the cursor, and the game's process
-    wait(lambda: not busy() and not claims() and menu(), 60, 'something is open'); gate(); tap(305); wait(sounds, 60, 'no sound')
-    pid = sp.check_output(['pidof', 'retroarch', 'bird-play'], text=True).split()[0]; assert '/storage/roms/'+rel in r('/proc/'+pid+'/cmdline').split('\0'), 'another game'; return pid
+    wait(lambda: not busy() and not claims() and menu(), 60, 'something is open'); gate(); tap(305)
+    try:
+        wait(sounds, 60, 'no sound')
+        pid = sp.check_output(['pidof', 'retroarch', 'bird-play'], text=True).split()[0]; assert '/storage/roms/'+rel in r('/proc/'+pid+'/cmdline').split('\0'), 'another game'; return pid
+    except Exception:
+        if busy(): leave()
+        raise
 def leave():
     for c in list(held): key(c, 0)
     key(314, 1); time.sleep(.1); key(315, 1); time.sleep(.1); key(315, 0); key(314, 0); wait(menu, 30, 'no menu'); wait(lambda: not busy() and not claims(), 60, 'the game stayed')
@@ -92,7 +97,7 @@ def scene(seconds, rel):
         for x in find(): os.makedirs(fix+'/'+os.path.dirname(x[len(S):]), exist_ok=True); shutil.copy2(x, fix+'/'+x[len(S):])
     for x in find(): os.unlink(x)
     shutil.copytree(fix, S, dirs_exist_ok=True); pid = begin(rel); ours = r(f'/proc/{pid}/comm') == 'bird-play'; time.sleep(8); f = display(); panel = Lit(f); a, last, run, o = [], None, 0, dict(refreshes=0, same=0, longest=0)
-    cpu = lambda: sum(int(x) for x in r(f'/proc/{pid}/stat').rsplit(')', 1)[-1].split()[11:13])*10; idle = lambda: [int(x) for x in r('/proc/stat').split('\n')[0].split()[1:9]]; c0, i0, t0 = cpu(), idle(), now()
+    cpu = lambda: sum(int(x) for x in r(f'/proc/{pid}/stat').rsplit(')', 1)[-1].split()[11:13])*10; idle = lambda: [int(x) for x in r('/proc/stat').split('\n')[0].split()[1:9]]; c0, i0, t0, w0 = cpu(), idle(), now(), time.process_time()
     # dry-sound hears PipeWire. The small player goes past it and counts its own breaks.
     ear = sp.Popen([L+'dry-sound', '--presses', '0', '--settle', '0', '--listen', str(seconds-2)], env=dict(os.environ, ANY='1', XDG_RUNTIME_DIR='/var/run/0-runtime-dir'), stdout=sp.PIPE, stderr=sp.STDOUT, text=True) if os.path.exists(L+'dry-sound') and not ours else None
     try:
@@ -103,7 +108,7 @@ def scene(seconds, rel):
             else: run = 0
             last = panel.lit
             if o['refreshes'] % 60 == 0: a.append((int(r('/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq', '0'))//1000, gate())); assert os.path.exists('/proc/'+pid), 'the game ended by itself'
-        d = [y-x for x, y in zip(i0, idle())]; o.update(unseen=panel.unseen, cpu_ms_s=round((cpu()-c0)/(now()-t0)), busy=round(100*(1-(d[3]+d[4])/sum(d)), 1), mhz=round(sum(x for x, _ in a)/len(a)), mC=max(x for _, x in a), pss_kb=int(re.search(r'Pss:\s+(\d+)', r(f'/proc/{pid}/smaps_rollup'))[1]))
+        d = [y-x for x, y in zip(i0, idle())]; o.update(unseen=panel.unseen, cpu_ms_s=round((cpu()-c0)/(now()-t0)), watching_ms_s=round((time.process_time()-w0)*1000/(now()-t0)), busy=round(100*(1-(d[3]+d[4])/sum(d)), 1), mhz=round(sum(x for x, _ in a)/len(a)), mC=max(x for _, x in a), pss_kb=int(re.search(r'Pss:\s+(\d+)', r(f'/proc/{pid}/smaps_rollup'))[1]))
         if ear: o['sound'] = ear.communicate(timeout=30)[0].strip()[-900:]
     finally:
         if ear and ear.poll() is None: ear.kill()
