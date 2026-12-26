@@ -36,6 +36,10 @@ def run(exe, left, right, game, frames, work, *flags, fault=None):
 
 
 def check(exe, left, right, game, frames, work):
+    hashes = {key: hashlib.sha256(path.read_bytes()).hexdigest()
+              for key, path in (("old", left), ("new", right), ("rom", game), ("probe", exe))}
+    if hashes["old"] == hashes["new"]:
+        raise SystemExit(f"{game.name} needs two different libraries for the comparison")
     work.mkdir()
     # One binary against itself catches varying bytes before we compare builds.
     rows = {"control": run(exe, left, left, game, 240, work / "control", "--reload", "--active"),
@@ -49,8 +53,7 @@ def check(exe, left, right, game, frames, work):
     rows["faults"] = {kind: run(exe, left, right, game, 240, work / ("bad-" + kind),
                                *(["--reload"] if kind == "reload" else []), fault=kind)
                       for kind in faults}
-    rows["sha256"] = {key: hashlib.sha256(path.read_bytes()).hexdigest()
-                      for key, path in (("old", left), ("new", right), ("rom", game), ("probe", exe))}
+    rows["sha256"] = hashes
     (work / "results.json").write_text(json.dumps(rows, indent=2) + "\n")
     print(game.name, rows["play"], "caught", *faults, flush=True)
 

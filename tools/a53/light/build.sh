@@ -29,6 +29,7 @@ if [[ $light_changes == all ]]; then
     [[ -n $available ]] || { echo 'This recipe has no light switches' >&2; exit 2; }
     light_changes=$available
 fi
+[[ $light_changes != *[!a-z0-9\ -]* ]] || { echo 'Use spaces between switch names' >&2; exit 2; }
 for change in $light_changes; do
     [[ " $available " == *" $change "* ]] || { echo "Unknown light change $change" >&2; exit 2; }
 done

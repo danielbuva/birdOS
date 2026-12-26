@@ -14,7 +14,7 @@ the six `core/NAME.tgz` archives from [sources](../../system/sources) and
 
 ```sh
 lab=$(mktemp -d)
-base=c6799c7a67c4fc2dd1fe051b26390835dd5e9223
+base=683446854cae27700798492e2268676f0c636852
 git archive "$base" tools/system | tar -xf - -C "$lab"
 tools/a53/light/build.sh "$INPUTS" "$lab/tools/system" "$lab/old"
 LIGHT_CHANGES=all tools/a53/light/build.sh "$INPUTS" tools/system "$lab/new"
