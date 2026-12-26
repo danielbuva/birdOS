@@ -260,6 +260,18 @@ static void no_host(int t) {
 static void left_low(void) {
     put(INPUT_LIMIT, "100000\n"); put(LINK, "not attached\n"); put(USB "usb_type", "Unknown SDP [DCP] CDP\n");
 }
+/* Lowered above the limit on a charger whose port reads "powered", the input
+ * comes back once the battery is under the limit. */
+static void powered_charger(void) {
+    left_low(); put(LINK, "powered\n"); put(INPUT_LIMIT, "1500000\n");
+}
+static void comes_back(int t) {
+    if (t == 300) { assert(is(INPUT_LIMIT, "1500000")); put(BATTERY_CAPACITY, "90\n"); event("battery", 0); }
+    if (t > 300 && t < 600) put(CHARGE_BEHAVIOUR, "auto [inhibit-charge]\n");
+    if (t == 600) { assert(is(INPUT_LIMIT, "100000")); put(BATTERY_CAPACITY, "70\n"); event("battery", 0); }
+    if (t > 600) put(CHARGE_BEHAVIOUR, "[auto] inhibit-charge\n");
+    if (t == 900) { assert(is(INPUT_LIMIT, "1500000")); finish(); }
+}
 /* An ordinary port with no host gets the minimum, as USB says. */
 static void left_low_port(void) { left_low(); put(USB "usb_type", "Unknown [SDP] DCP CDP\n"); }
 static void port_stays(int t) {
@@ -500,6 +512,7 @@ int main(int argc, char **argv) {
         {"left at the minimum, the port only powered", 1, charger_raises, left_low_powered},
         {"left at the minimum above the limit", 1, after_the_limit, left_low_full},
         {"left at the minimum on a port with no host", 1, port_stays, left_low_port},
+        {"a powered charger gets its input back under the limit", 1, comes_back, powered_charger},
         {"red below the default", 1, awake, unplugged},
         {"crossing the level", 1, crossing, healthy},
         {"the menu's level", 1, stays_green, chosen},

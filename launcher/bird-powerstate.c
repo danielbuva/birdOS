@@ -791,7 +791,8 @@ static int apply_input(enum input_mode mode) {
         charge.configured_ns = -1;
         return 0;
     } else if (charge.saved_input) {
-        if (link <= LINK_POWERED || !healthy_input()) return 0;
+        if (link == LINK_UNKNOWN || (link == LINK_POWERED && !charger_detected()) ||
+            !healthy_input()) return 0;
         target = charge.saved_input;
     } else if (charge.check_initial) {
         s64 ns = -1;
