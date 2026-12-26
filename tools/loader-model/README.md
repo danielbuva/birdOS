@@ -8,7 +8,8 @@ of the code, not the code. The loaders' own checks run the built files ([uboot-f
   [`spl:card-session`](../../docs/BOOT_ROM.md#written-splcard-session), [bird-boot](../../kernel/bird-boot/README.md), U-Boot
   behind it, the shared count of unfinished starts, the watchdog and the archive that arrives after the jump.
 - [split.blood](split.blood): the loader that is to be [locked](../../docs/LOADER_LOCK.md), [before it is written](#the-loader-that-is-to-be-locked-2026-12-25).
-- [lock-host.c](lock-host.c) and [lock-crash.c](lock-crash.c): the locked part's real `lock.c` on a PC, one start from every situation, and start after start while one of its reads crashes. The second needs no Blood and is a host test.
+- [lock-host.c](lock-host.c): the locked part's real `lock.c` on a PC, one start from every situation. The host test [chain.c](../../kernel/bird-boot/check/chain.c) plays start after start with it and needs no Blood.
+- [fault_tests.blood](fault_tests.blood): 25 kinds of fault, each alone and with every other, and six of a broken clock chip or watchdog. [Result](#every-fault-alone-and-in-pairs).
 - [candidate_tests.blood](candidate_tests.blood), [inputs.blood](inputs.blood) and [install.blood](install.blood): one test for each [finding](#findings-2026-12-26) of a second reading, and controls beside them.
 - [writes.blood](writes.blood): a loader file being written, the power cut anywhere and the write tried again.
   [write-cuts.py](write-cuts.py) does the same to the [real script](#the-real-script).
@@ -43,12 +44,12 @@ step and two power cuts, which may empty the clock chip's words. **Rule:** every
 | `extlinux.conf` can't be read: the locked part reads the second selector. **Before `extlinux.conf` is written, the second one names the build that runs now**, not the one to come | U-Boot reads the same broken file and gives up. With the build to come in both: going back to a build from before the split, and a cut in that write. It has no `START`, so nothing starts |
 | A build started from the second selector counts as one that U-Boot can't start, whatever its head says | An unfinished start goes to U-Boot, which reads the broken `extlinux.conf` |
 | `START`'s head says if U-Boot can't start this kernel. Then an unfinished start tries `START` again | One failed read ends in the blinking light |
-| Such a build stops with the blinking light at the third unfinished start in a row, and the count is cleared first, so the next switch-on starts over | Cleared never: every later start stops at once. No stop: a build that can't start restarts for ever |
+| Every start raises the count and only a build that runs clears it, also behind U-Boot. At 5 the light blinks, and the count is cleared first, so the next switch-on starts over | Cleared never: every later start stops at once. No stop, or a U-Boot that clears it before Linux: a build that can't start restarts for ever |
 | **After an unfinished start another build may stand in for a `START` that is no good, but only one that has run,** named by a selector of its own | See [below](#a-spare-build) |
 | First stage under the watchdog from the start, up to three starts in a row that end in it | Once is too few: switched off in there, then one hang, and it stays dark |
 | It is also watched when the count is not 0 | One hang after an unfinished start stays dark |
 | Its own word never goes over a count. **Best in a place of its own**, the wake's word, which is cleared before | A `START` that hangs is tried for ever. In the count's place a start with a count can't be counted, so memory that never comes up restarts twice a second for ever |
-| Memory or a rail that fails is counted too, and the third in a row stops. The start that isn't watched any more clears the word | It restarts for ever, or later starts are never watched again |
+| Memory or a rail that fails is counted too, and the fourth start in a row blinks at once and clears the word | It restarts for ever, or stays dark |
 | The clock chip keeps no word: nothing is watched, nothing restarts by itself, and a build that U-Boot can't start is tried by `START` all the same | Such a build never starts |
 | Wake: its word is cleared before anything is read, and the watchdog runs until Linux has it | A wake program that hangs is dark, or tried for ever |
 | Wake: the program clears the first stage's own word | After a few sleeps the first stage is not watched |
@@ -61,18 +62,14 @@ One build that has run, named by `/extlinux/spare.conf`. The updater writes it, 
 | Rule | Without it |
 | --- | --- |
 | The spare has a selector of its own | `trial.conf` can name a build that was never tried (power cut before the trial's word, or the word lost) or that failed its try. If its Linux hangs, nothing restarts it: the watchdog stays on only in a try |
-| It starts only for a chosen `START` that is no good, or at the count 3 for one that can't be read or that U-Boot can't replace | A person who switches off during a start gets another build |
-| Only if the selector says `bird.start=1`, or none names a kernel | A build from before the split has no `START` and would never start again |
-| The count 4 is written, and holds, before it starts. At 4 there is no spare | A spare that hangs is started for ever |
-| **At 3 a `START` that is no good leads to it again** | **One switch-off while the spare starts, and it never starts again:** the count is 4, so U-Boot is asked, can't start the build, leaves a 3 and blinks. Every later switch-on finds the 3 and does the same, until the clock chip loses its words. A 3 with U-Boot never restarts by itself, so there is no loop: only a person's switch-on comes after it |
+| It starts for a chosen `START` that is no good, or at the count 3, whatever is wrong | A person who switches off once during a start gets another build. Without the 3: a build that never starts, beside a good spare |
+| Before the count 3, only if the selector says `bird.start=1`, or none names a kernel | A build from before the split has no `START` and would never start again |
+| The count 4 is written, and holds, before it starts. At 4 it is U-Boot's turn, at 5 the light | A spare that hangs is started for ever |
 
-**Nothing starts any more, the spare neither** (it hangs, its Linux hangs or restarts, it gives up, or it can't be read; `START` damaged, U-Boot no way out): every round ends in U-Boot's blinking light
-or dark, after 7 starts at most, with a failure and power cuts anywhere. From the count 3 on each switch-on gives the spare one turn, then U-Boot, which leaves the 3 again.
+**Nothing starts any more, the spare neither** (it hangs, its Linux hangs or restarts, it gives up, or it can't be read; `START` damaged, U-Boot no way out): every round ends in the blinking light after 8 starts at most,
+one failure included. The next switch-on begins again at the top.
 
-**One loop without a person exists, with and without a spare, and in today's loader:** U-Boot clears the count right before Linux. If `START` is damaged and that build's Linux panics, it restarts after
-5 s (`panic=5`), and every start finds a 0. A spare that runs ends it. The same goes for a whole `START`, where no spare is asked: finding [01](#findings-2026-12-26).
-
-The blinking light counts as the end of a chain. Nothing uses the spare twice before that, before a build runs, or before U-Boot hands over to Linux.
+The blinking light counts as the end of a chain. Nothing uses the spare twice before that or before a build runs.
 
 **A second copy of the loader:** a first stage that can't read its own images may take the other copy's only if they are its own file's, so it carries their checksum.
 Between the two writes the copies differ, and with "any whole ones" it can start another file's images.
@@ -92,7 +89,7 @@ Even so **it can't hold when the words are lost** (an empty or pulled battery): 
 | --- | --- |
 | Boot ROM: one copy or both without a first stage | `writes`, and the [real script](#the-real-script) |
 | First stage: a session that hangs, images from the other copy, three starts in a row that end in it or BL31, no word in the clock chip | `split`, `starts` and `writes` |
-| Locked part: all rows | `split`. [steps.py](steps.py) runs this `lock.c`: 0 of 11.9 million runs differ |
+| Locked part: all rows | `split`, as it was then. [steps.py](steps.py) runs this `lock.c`: 0 of 11.9 million runs differ |
 | BL31 found no power chip | Read only: one restart. The next start has a count and goes on without asking for the chip |
 | `START`: gives up, restarts, hangs, its Linux hangs | `split`. The second core is in `cores` |
 | Switched off in order before Linux has said that it runs (`bird-init` clears the count, since 539b21993) | `split`, at any start, also in a try and with the spare. The trial's word stays, so a try that was switched off counts as failed |
@@ -110,7 +107,9 @@ A second reading of `da698e31`, against the source, by somebody who had not writ
 trial's, the count and the deferred count are written one after the other, a selector's *odd*, *edited* and *can't be read* differ, U-Boot counts before it sets the watchdog, and Linux clears the count
 before it settles the selectors. `step.c` and `lock.c` still answer as described: 10,752 answers and 11.9 million whole runs, none differ.
 
-**41 tests named "finding" show what the code does and should not, or what it can't help.** They pass while it is so, and a repair turns its test red.
+**Repaired since, 2026-12-26, on a branch with the [new rule](../../docs/LOADER_LOCK.md#how-a-chain-of-failed-starts-ends), in no loader file:** 01, 02, 03 but for a count that is lost at every restart, 04 in one core, 06, 07,
+and 11 where the hardware works. The tests named "repaired" run each with its repair and without it, and without it the fault is back. 08, 09 and 10 are finer than the model: read only. The tests named "finding" show what is left.
+They pass while it is so. The table is about `da698e31`.
 
 | # | What happens | What it takes | Verdict |
 | --- | --- | --- | --- |
@@ -139,7 +138,16 @@ Two more came out when the new description was run:
   runs, if `extlinux.conf` names it too. Together with the write in `promote()`, where the old build is still the selected one, the spare is always a build that has run: every order of updating, going back and keeping, with
   failures and power cuts, 439,394 states (`spare, always one that ran`). After keeping a build there is no other one, so no spare. Not in it: a card whose loader has no fallback
   and gets it later.
-- **The third failure in a row may be U-Boot's own last try,** which has no watchdog: a hang stays dark and a failed read blinks. Every switch-on after that tries again (`limit, the last try fails`). The other tests leave this out.
+- **The third failure in a row could be U-Boot's own last try,** which had no watchdog. It has one now (`limit, U-Boot's last try unwatched`).
+
+### Every fault, alone and in pairs
+
+2026-12-26, for one, two or three starts or for good, with a spare and without, with no second selector, the same one or a new build's try: 6,720 chains.
+
+- **All end in a build that runs or at the locked part's light,** after at most 13 starts. After a fault that lasts one or two starts a build always runs.
+- **One gap, always two faults that last:** U-Boot hangs before its first write, or its read never ends, and `START` doesn't start its build. The light comes beside a whole spare that nobody asked. [chain.c](../../kernel/bird-boot/check/chain.c) says so too.
+  **It can be closed** (`spare_after_marks`, not in `lock.c`): where five such starts end in the light today, set the count to 3 and restart if it was below. The spare has its turn then, and at most one start more is needed.
+- **A broken clock chip or watchdog:** a Linux that restarts by itself comes back for ever, because nobody can count. What hangs stays dark until a person switches off and on. Neither can be helped in the locked part.
 
 ### Against the map of `43ded73e`
 
@@ -181,6 +189,7 @@ The model is written by hand, so a proof here says nothing about a loader file u
    | db629e847 | That line is in. 0 of 11.9 million runs differ |
    | 487da0ee5 | A program error in the locked part's own read is counted, and leads to U-Boot after two starts. **A read of the spare that never ends still came back for ever,** as the read before it took the mark away. Mended in 76b4c0971 |
    | 76b4c0971, on main | 0 differ. In the model a read that never ends (a `START`, the spare, U-Boot) comes to a build, U-Boot or the light after at most 12 starts, with one failure and two power cuts on top |
+   | d827193ca, a branch | The new rule for a chain that fails. 0 of 14.3 million runs differ, now with the count 5 and the marks compared. At most 14 starts, with one failure and two power cuts on top |
 3. **Each kind of start on the emulated board,** with the built file: the words and the fault put in, and who starts and which words are left compared with the model.
    [check-bird-boot.py](../cloud/check-bird-boot.py) has a part of these cases for today's bird-boot.
 4. **Updates as in [replay.py](../update-model/replay.py):** the real updater ended before each write, the folders compared.

@@ -31,7 +31,7 @@ with a counter on every instruction of the locked part ([check-bird-boot.py](../
 An exception or an endless loop there (a program error that only a certain card shows) restarted into the same read, twice a second, and U-Boot never had its turn. Shown with a planted fault. No card is known that causes it.
 
 Repaired in 76b4c0971, for the ordinary read, the spare's and U-Boot's: the word says how many starts in a row ended in such a read. **After two, straight to U-Boot. After three more in U-Boot's own read, the light blinks**, and the word is cleared,
-so the next switch-on has all tries again. A read that fails is an error and no crash, and is counted as before. [lock-crash.c](../tools/loader-model/lock-crash.c) lets each of the seven reads crash at every start, once, or twice:
+so the next switch-on has all tries again. A read that fails is an error and no crash, and is counted as before. A test let each of the seven reads crash at every start, once, or twice ([chain.c](../kernel/bird-boot/check/chain.c) does now):
 2.2 million rows of starts, at most 11 long, none without an end.
 
 ## Where each failure ends
