@@ -1055,6 +1055,8 @@ static void tern_focus(struct tern_slot *slot, u32 root) {
 
 /* The map of the strip, the time and the battery. The mark slides with the
  * columns. */
+static void tern_mark_fill(int x, int y, int w, int h, u32 colour) { tern_fill(x, y, x + w, y + h, colour, 256U); }
+
 static void tern_draw_bar(const u8 *row, u32 count, int focus, int pos) {
     int x = 12, status, mark;
     char text[24], words[32];
@@ -1085,23 +1087,34 @@ static void tern_draw_bar(const u8 *row, u32 count, int focus, int pos) {
         text[length++] = 'M';
     }
     text[length] = 0;
-    status = TW - 14 - tern_width(&tern_small, text);
-    (void)tern_text(&tern_small, status, 19, text, TINK, 120);
+    status = TW - 14;
+    if (bar_clock()) {
+        status -= tern_width(&tern_small, text);
+        (void)tern_text(&tern_small, status, 19, text, TINK, 120);
+        status -= 14;
+    }
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 tone = charging_state == 1 ? 0x8ee08eU : TINK;
-        status -= 46;
-        tern_fill(status, 13, status + 24, 15, tone, 256U);
-        tern_fill(status, 25, status + 24, 27, tone, 256U);
-        tern_fill(status, 13, status + 2, 27, tone, 256U);
-        tern_fill(status + 22, 13, status + 24, 27, tone, 256U);
-        tern_fill(status + 24, 17, status + 27, 23, tone, 256U);
-        tern_fill(status + 4, 17, status + 4 + battery_percent * 16 / 100, 23, tone, 256U);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        status -= tern_width(&tern_small, text) + 8;
-        (void)tern_text(&tern_small, status, 19, text, TSOFT, 60);
+        if (bar_battery_icon()) {
+            status -= 32;
+            tern_fill(status, 13, status + 24, 15, tone, 256U);
+            tern_fill(status, 25, status + 24, 27, tone, 256U);
+            tern_fill(status, 13, status + 2, 27, tone, 256U);
+            tern_fill(status + 22, 13, status + 24, 27, tone, 256U);
+            tern_fill(status + 24, 17, status + 27, 23, tone, 256U);
+            tern_fill(status + 4, 17, status + 4 + battery_percent * 16 / 100, 23, tone, 256U);
+            status -= 8;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            status -= tern_width(&tern_small, text);
+            (void)tern_text(&tern_small, status, 19, text, TSOFT, 60);
+            status -= 8;
+        }
     }
+    status = draw_bar_marks(tern_mark_fill, status - 2, 11, TINK);
     (void)tern_text(&tern_small, x, 19, name, TSOFT, status - x - 12);
 }
 
@@ -1326,8 +1339,8 @@ static void tern_compose(void) {
 
     {
         struct tern_date d = tern_now();
-        u32 facts[8] = {count, (u32)pos, (u32)battery_percent, (u32)charging_state,
-                        d.hour * 60U + d.minute, focus, (u32)tern_clock.twelve, muted};
+        u32 facts[9] = {count, (u32)pos, (u32)battery_percent, (u32)charging_state,
+                        d.hour * 60U + d.minute, focus, (u32)tern_clock.twelve, muted, menu_marks};
         key = tern_hash(1469598103934665603UL, facts, sizeof(facts));
         key = tern_hash(key, row, count) | 1U;
     }

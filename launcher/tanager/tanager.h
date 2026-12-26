@@ -944,6 +944,8 @@ static const char *tn_heading(char *title, u32 size) {
     return tn_case(menu_node[node].label, title, size, 0);
 }
 
+static void tn_mark_fill(int x, int y, int w, int h, u32 colour) { tn_round((struct tn_rect){x, y, w, h}, 0, colour, 256U); }
+
 static void tn_head(void) {
     char title[96], text[16];
     const char *head = tn_heading(title, sizeof(title));
@@ -955,19 +957,27 @@ static void tn_head(void) {
     }
     (void)tn_text(&tn_mid, x, 28, head, TN_WHITE, 256U, 440);
     if (tn_home()) return; /* the widgets have the time and the battery */
+    x = 700;
     if (battery_percent >= 0) {
-        tn_percent(text);
-        x = 700 - tn_width(&tn_small, text);
-        (void)tn_text(&tn_small, x, 28, text, TN_WHITE, 256U, 60);
-        (void)tn_battery(x - 42, 27, TN_WHITE);
-        x -= 56;
-    } else {
-        x = 700;
+        if (bar_battery_percent()) {
+            tn_percent(text);
+            x -= tn_width(&tn_small, text);
+            (void)tn_text(&tn_small, x, 28, text, TN_WHITE, 256U, 60);
+            x -= 8;
+        }
+        if (bar_battery_icon()) {
+            x -= 34;
+            (void)tn_battery(x, 27, TN_WHITE);
+            x -= 14;
+        }
     }
-    struct tn_date now = tn_now();
-    tn_hhmm(text, &now);
-    x -= tn_width(&tn_mid, text);
-    (void)tn_text(&tn_mid, x, 28, text, TN_WHITE, 256U, 100);
+    x = draw_bar_marks(tn_mark_fill, x, 18, TN_WHITE);
+    if (bar_clock()) {
+        struct tn_date now = tn_now();
+        tn_hhmm(text, &now);
+        x -= tn_width(&tn_mid, text) + 4;
+        (void)tn_text(&tn_mid, x, 28, text, TN_WHITE, 256U, 100);
+    }
     /* A game's details, between where we are and the time. */
     struct look_lines told;
     if (view != VIEW_ADD && look_lines(&told, in_small)) {
@@ -990,7 +1000,7 @@ static void tn_widgets(void) {
     /* The clock. */
     tn_round((struct tn_rect){16, 58, 208, 122}, 24, TN_INK, 150U);
     tn_hhmm(text, &now);
-    tn_middle(&tn_time, 120, 104, text, TN_WHITE, 256U, 196);
+    if (bar_clock()) tn_middle(&tn_time, 120, 104, text, TN_WHITE, 256U, 196);
     for (const char *at = day[now.weekday]; *at; at++) text[length++] = *at;
     text[length++] = ' ';
     for (u32 i = 0U; i < 3U; i++) text[length++] = month[now.month - 1U][i];
@@ -1024,9 +1034,11 @@ static void tn_widgets(void) {
     tn_round((struct tn_rect){16, 380, 208, 50}, 24, TN_INK, 150U);
     if (battery_percent >= 0) {
         tn_percent(text);
-        (void)tn_battery(58, 405, TN_WHITE);
-        (void)tn_text(&tn_mid, 108, 405, text, TN_WHITE, 256U, 100);
+        if (bar_battery_icon()) (void)tn_battery(bar_battery_percent() ? 58 : 103, 405, TN_WHITE);
+        if (bar_battery_percent())
+            (void)tn_text(&tn_mid, bar_battery_icon() ? 108 : 98, 405, text, TN_WHITE, 256U, 100);
     }
+    (void)draw_bar_marks(tn_mark_fill, 214, 396, TN_WHITE);
 }
 
 /* A button's letter in a disc, and what it does. */

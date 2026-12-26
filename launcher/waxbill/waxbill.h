@@ -614,6 +614,8 @@ static void wx_footer(void) {
 }
 
 /* Where you are on the left, the battery on the right. */
+static void wx_mark_fill(int x, int y, int w, int h, u32 colour) { wx_box(x, y, w, h, 0, colour); }
+
 static void wx_header(void) {
     int x, end = 696, percent = battery_percent;
     if (pending_launch.kind != PENDING_LAUNCH_NONE) {
@@ -625,20 +627,26 @@ static void wx_header(void) {
                       WX_INK, WX_PAPER);
         return;
     }
-    if (percent >= 0 && percent <= 100) {
+    if (percent >= 0 && percent <= 100 && bar_battery()) {
         char text[8];
         u32 length = append_number(text, 0U, (u32)percent);
         u32 tone = charging_state == 1 ? 0x2e7d46U : percent <= 15 ? WX_ACCENT : WX_INK;
         text[length++] = '%';
         if (charging_state == 1) text[length++] = '+';
-        wx_box(end - 34, 17, 30, 17, 3, tone);
-        wx_box(end - 4, 22, 3, 7, 0, tone);
-        wx_box(end - 32, 19, 26, 13, 2, WX_PAPER);
-        wx_box(end - 30, 21, 22 * percent / 100, 9, 0, tone);
-        end -= 44;
-        end -= wx_width(WX_S, text, length);
-        (void)wx_put(WX_S, end, 18, wx_keep(text, length), length, tone, WX_PAPER);
+        if (bar_battery_icon()) {
+            wx_box(end - 34, 17, 30, 17, 3, tone);
+            wx_box(end - 4, 22, 3, 7, 0, tone);
+            wx_box(end - 32, 19, 26, 13, 2, WX_PAPER);
+            wx_box(end - 30, 21, 22 * percent / 100, 9, 0, tone);
+            end -= 44;
+        }
+        if (bar_battery_percent()) {
+            end -= wx_width(WX_S, text, length);
+            (void)wx_put(WX_S, end, 18, wx_keep(text, length), length, tone, WX_PAPER);
+            end -= 10;
+        }
     }
+    (void)draw_bar_marks(wx_mark_fill, end, 17, WX_INK);
     if (view == VIEW_CHOICES || wx_home()) return;
     const char *title = view == VIEW_SEARCH ? menu_node[view_node()].label
                         : view == VIEW_MENU ? menu_node[menu_page].label : current_sidebar_label();

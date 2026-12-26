@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Stopover, a departures board of split flaps, as a look (launcher/bird-look.h). */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "stopover"
 #define LOOK_CODE "stopover/stopover.h"
 #define LOOK_PANEL_DRAWS 1

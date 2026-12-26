@@ -308,15 +308,18 @@ static void ts_route(void) {
     }
 }
 
+static void ts_mark_fill(int x, int y, int w, int h, u32 colour) { ts_box(ts_frame, x / 2, y / 2, (w + 1) / 2, (h + 1) / 2, colour, 256U); }
+
 static void ts_header(void) {
     char text[8];
     int end = 232;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
         end = ts_text_end(end, 2, text, charging_state == 1 ? 0x9be08cU : TS_QUIET) - 6;
     }
+    end = draw_bar_marks(ts_mark_fill, end * 2, 2, TS_QUIET) / 2;
     (void)ts_text(8, 2, ts_title(), TS_WARM, (end - 8) / 6);
     ts_route();
 }

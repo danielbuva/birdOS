@@ -818,7 +818,7 @@ static void sw_status_bar(int right_only) {
     char text[16];
     u32 length, year;
     int end = 708;
-    if (sw_clock.known) {
+    if (sw_clock.known && bar_clock()) {
         (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
         struct sw_date date = sw_date_of((long)now.sec + sw_offset((long)now.sec), &year);
         if (sw_clock.twelve) date.hour = date.hour % 12U ? date.hour % 12U : 12U;
@@ -831,18 +831,25 @@ static void sw_status_bar(int right_only) {
         end -= sw_width(SW_M, text) + 18;
     }
     if (battery_percent >= 0 && battery_percent <= 100) {
-        int x = end - 34;
-        sw_box(x, 15, 30, 18, SW_WHITE);
-        sw_box(x + 30, 20, 4, 8, SW_WHITE);
-        sw_box(x + 3, 18, 24, 12, SW_INK);
-        sw_box(x + 3, 18, battery_percent * 24 / 100, 12,
-               charging_state == 1 ? 0x4ade80U : battery_percent <= 15 ? 0xf05252U
-                                                                      : sw_decks[sw_wall.deck].accent);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        sw_text_right(SW_S, x - 8, 17, text, SW_WHITE, 70);
+        if (bar_battery_icon()) {
+            int x = end - 34;
+            sw_box(x, 15, 30, 18, SW_WHITE);
+            sw_box(x + 30, 20, 4, 8, SW_WHITE);
+            sw_box(x + 3, 18, 24, 12, SW_INK);
+            sw_box(x + 3, 18, battery_percent * 24 / 100, 12,
+                   charging_state == 1 ? 0x4ade80U : battery_percent <= 15 ? 0xf05252U
+                                                                          : sw_decks[sw_wall.deck].accent);
+            end = x - 8;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            sw_text_right(SW_S, end, 17, text, SW_WHITE, 70);
+            end -= sw_width(SW_S, text) + 10;
+        }
     }
+    (void)draw_bar_marks(sw_box, end, 15, SW_WHITE);
     if (right_only) return;
     sw_slab(10, 8, 116, 32, 8, sw_decks[sw_wall.deck].accent);
 #ifdef BIRD_GOODBYE

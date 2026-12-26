@@ -760,22 +760,29 @@ static void vt_clock_tile(struct vt_rect at) {
     length = append_number(date, length, year);
     date[length] = 0;
     if (at.h < 70) {
-        (void)vt_text(at.x + 14, at.y + (at.h - 21) / 2, time, 3, VT_TEXT, 110, -1);
+        if (bar_clock()) (void)vt_text(at.x + 14, at.y + (at.h - 21) / 2, time, 3, VT_TEXT, 110, -1);
         vt_text_right(at.x + at.w - 14, at.y + (at.h - 14) / 2, date, VT_SOFT, at.w - 140);
         return;
     }
     int scale = vt_width(time, 4) <= at.w - 24 ? 4 : 3;
     int top = at.y + (at.h - 7 * scale - 26) / 2;
-    (void)vt_text(at.x + (at.w - vt_width(time, scale)) / 2, top, time, scale, VT_TEXT,
-                  at.w - 8, -1);
+    if (bar_clock())
+        (void)vt_text(at.x + (at.w - vt_width(time, scale)) / 2, top, time, scale, VT_TEXT,
+                      at.w - 8, -1);
     vt_text_middle(at.x + 4, at.w - 8, top + 7 * scale + 12, date, VT_SOFT, 0);
 }
 
+static void vt_mark_fill(int x, int y, int w, int h, u32 colour) { vt_fill(x, y, w, h, colour); }
+
 static void vt_power_tile(struct vt_rect at) {
     char text[8];
-    if (battery_percent < 0 || battery_percent > 100) return;
-    u32 length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
+    (void)draw_bar_marks(vt_mark_fill, at.x + at.w - 6, at.y + 4, VT_SOFT);
+    if (battery_percent < 0 || battery_percent > 100 || !bar_battery()) return;
+    u32 length = 0U;
+    if (bar_battery_percent()) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+    }
     text[length] = 0;
     u32 colour = charging_state == 1 ? VT_CYAN : battery_percent <= 15 ? VT_MAGENTA : VT_VIOLET;
     int full = (battery_percent + 5) / 10, step = (at.w - 26) / 10, top, bar_x = at.x + 14;
@@ -791,7 +798,7 @@ static void vt_power_tile(struct vt_rect at) {
                       at.w - 8, -1);
         top = text_top + 7 * scale + 12;
     }
-    for (int i = 0; i < 10; i++)
+    for (int i = 0; i < 10 && bar_battery_icon(); i++)
         vt_fill(bar_x + i * step, top, step - 3, 16, i < full ? colour : VT_DIM);
 }
 

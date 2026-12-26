@@ -380,13 +380,17 @@ static __attribute__((noinline, minsize)) void wb_strip(void) {
     wb_eq_shut(wb_back, &wb_skin);
     rectangle(WB_X + 40, WB_UNDER_Y + 4, 400, 20, wb_skin.ground);
     draw_text_limited(WB_X + 48, WB_UNDER_Y + 7, wb_place, 2, wb_skin.text, 24U);
-    if (battery_percent < 0 || battery_percent > 100) return;
+    int end = WB_X + 434;
+    if (battery_percent < 0 || battery_percent > 100 || !bar_battery()) {
+        (void)draw_bar_marks(rectangle, end, WB_UNDER_Y + 5, wb_skin.current);
+        return;
+    }
     if (charging_state == 1) battery[length++] = '+';
     length = append_number(battery, length, (u32)battery_percent);
     battery[length++] = '%';
     battery[length] = 0;
-    draw_text_limited(WB_X + 434 - (int)length * 12, WB_UNDER_Y + 7, battery, 2, wb_skin.current,
-                      length);
+    draw_text_limited(end - (int)length * 12, WB_UNDER_Y + 7, battery, 2, wb_skin.current, length);
+    (void)draw_bar_marks(rectangle, end - (int)length * 12 - 8, WB_UNDER_Y + 5, wb_skin.current);
 }
 
 static __attribute__((noinline, minsize)) void wb_copy(int top, int end) {

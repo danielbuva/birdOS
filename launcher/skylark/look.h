@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Skylark as a look (launcher/bird-look.h). */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "skylark"
 #define LOOK_CODE "skylark/skylark.h"
 #define LOOK_PICTURES 1

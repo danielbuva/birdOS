@@ -698,11 +698,15 @@ static void tc_footer(void) {
 static void tc_battery(void) {
     char text[8];
     u32 length;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    (void)tc_right(78, 1, text, TC_FG(charging_state == 1 ? TC_LIGHT : TC_DIM));
+    int end = 78;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        end = tc_right(end, 1, text, TC_FG(charging_state == 1 ? TC_LIGHT : TC_DIM)) - 2;
+    }
+    if (menu_marks & MARK_BLUETOOTH) end = tc_right(end, 1, "BT", TC_FG(TC_LIGHT)) - 2;
+    if (menu_marks & MARK_WIFI) (void)tc_right(end, 1, "WIFI", TC_FG(TC_LIGHT));
 }
 
 static void tc_heading(void) {
