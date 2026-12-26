@@ -26,6 +26,9 @@ SOURCES = {
                      "page": "https://strategywiki.org/wiki/", "shelf": None},
 }
 AGENT = "birdOS-guide/1"
+# Wikimedia asks a program to say where it can be reached, and lets the ones that
+# don't ask for less. The project's page and nothing about the person or the handheld.
+CONTACT = {"wikibooks": " (https://github.com/danielbuva/birdos)"}
 MOST = 8 << 20
 # Templates that stand for a button or a direction: the word is what a reader needs.
 BUTTONS = {"nes", "snes", "gb", "gbc", "gba", "n64", "gcn", "genesis", "sms", "gg", "psx", "psp", "ds", "arcade",
@@ -48,7 +51,7 @@ def ask(params, source="strategywiki"):
     url = os.environ.get("BIRD_GUIDE_API", SOURCES[source]["api"]) + "?" + urllib.parse.urlencode(dict(params, format="json", formatversion="2"))
     for attempt in (1, 2):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=30) as answer:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT + CONTACT.get(source, "")}), timeout=30) as answer:
                 data = json.load(answer)
         except (OSError, ValueError) as error:
             if getattr(error, "code", None) == 429:     # asking again at once is what it objects to
