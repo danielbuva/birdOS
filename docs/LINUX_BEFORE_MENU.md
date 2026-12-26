@@ -18,7 +18,7 @@ A: use them to compare two variants, not as a forecast.
 |---|---|---:|---|---|---|
 | 1 | Don't search for the display clock | **10 ms** in every ordinary start (M: the difference exists; G: its cause) | Low | Dot, tried by the boot thread | Same PLL-DE and `de` rate and same picture after an ordinary restart. A start from memory cannot show the gain |
 | 2 | Write the page records once, in order, on one core. Still wait for all of them. **On for the build after 18** (`page_records=1`) | **12 ms**, measured on A | Low | A53 optimizer thread | [Below](#row-2-write-them-once). From memory on A, 2026-12-24, 6 starts each, alternating, build 17's userland: menu 118.5 against 130.5 ms, picture 104 against 115, storage 410.5 against 424.5, applications 605 against 620, `/init` 112.7 against 124.6. Same memory total. One of the six was slow to storage (444) and applications (650), as the control sometimes is. Every record compared byte for byte in the emulator |
-| 3 | `fw_devlink=off`. **On for the build after 18** (`links_off=1`) | **4 ms**, measured on A | Medium | Boot thread | From memory on A, 2026-12-24, 5 starts each, alternating, build 15's userland: menu 124 (123 to 125) against 128 (127 to 131), picture 109 against 113, storage 425 against 429. Same device numbers, names and regulator users. New: `Couldn't request ID GPIO` from the USB driver at 59 ms. Harmless: the pin controller isn't there yet, the driver gives up, prints even that as an error (`phy-sun4i-usb.c`), and is tried again once it is. Owed: sleep order, HDMI, cable pulled and put back, build 17's userland |
+| 3 | `fw_devlink=off`. **On for the build after 18** (`links_off=1`) | **4 ms**, measured on A | Medium | Boot thread | From memory on A, 2026-12-24, 5 starts each, alternating, build 15's userland: menu 124 (123 to 125) against 128 (127 to 131), picture 109 against 113, storage 425 against 429. Same device numbers, names and regulator users. New: `Couldn't request ID GPIO` from the USB driver at 59 ms. Harmless: the pin controller isn't there yet, the driver gives up, prints even that as an error (`phy-sun4i-usb.c`), and is tried again once it is. That line alone costs 6 ms on the serial port ([row 14](#a-line-on-the-serial-port)), so without it this row gives about 10 ms (E). Owed: sleep order, HDMI, cable pulled and put back, build 17's userland |
 | 4 | Device tree without the parts this board switches off. Written, off, on no handheld | about 2 ms (E), 1.8 million instructions beside rows 6 to 8 (G) | Low to medium | Boot thread, as a step of the build | Same device numbers, overlays and the rescue still work. Checked again on 2026-12-24 with rows 6 to 9 on: both panels keep their numbers and messages |
 | 5 | No files in `/sys/kernel/irq`, which nobody reads. **On for the build after 18** (`interrupt_files_off=1`) | about 5 ms (E, 5.1 of 124 million instructions) | Low | A53 optimizer thread | Dot's branch `dot/pinctrl-irq-review` (interrupts for pins only when a pin asks) is correct and saves the same 5.0 million, both together 6.1. It touches pin code, so it isn't merged |
 | 6 | The power chip starts first. **On for the build after 20** (`power_chip_first=1`) | 4 ms, with `packet_numbers` (M) | Medium: driver order | Boot thread, on A | [Below](#four-cuts-that-wait-for-a). Filling the wait with other work stays **dropped**: Dot's branch `dot/pmic-overlap-review` moves under 0.1 ms, and all steps nearby add up to 1 ms |
@@ -29,6 +29,8 @@ A: use them to compare two variants, not as a forecast.
 | 11 | A driver and a device told apart by one test. **Written, off** (`driver_bits=1`) | 2.7 ms (E) | Low | As above | [Below](#names) |
 | 12 | Four in ten names in `/sys` after the menu. **Written, off** (`files_later=1`), takes the place of row 7 | 2.7 ms (E) | Low to medium | Supervisor's reading, a complete start, then A | [Below](#files-after-the-menu) |
 | 13 | Files in `/dev` beside the start. **Written, off** (`nodes_beside=1`) | 1.3 ms (E) | Low | As above | [Below](#files-in-dev) |
+| 14 | No error line for a driver that is only early. **Written, off** (`quiet_retry=1`) | 6 ms (E, from a gap measured in 42 starts) | Low | As above | [Below](#a-line-on-the-serial-port) |
+| 15 | Drivers that missed the pin controller tried again at once, on another core. **Written, off** (`retry_early=1`) | 8 ms (E) | Medium: driver order | As above | [Below](#drivers-that-are-tried-twice) |
 
 Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
 rest, so the sum is not exact: about 35 ms without row 2 and 45 to 50 with it
@@ -351,6 +353,33 @@ On A, 2026-12-24, [page-records](../tools/a53/page-records.c) wrote the same byt
 | Once, 16 bytes at a time, in order | **7.2** | 7.3 | 7.3 |
 
 The single pass writes 4.3 GB/s, so memory is the limit and more cores don't help. At 1008 MHz it takes the same 7.2 ms.
+
+## A line on the serial port
+
+`quiet` hides messages, not errors, and an error also goes out on the serial port nobody listens to, at 115,200 baud: 87 microseconds for each character, while the
+printing core stands still. Every start of A since `links_off` had 7.2 ms between its first and its second serial port (M, 42 logs), and 5.9 of them are one line of
+68 characters: `sun4i-usb-phy … Couldn't request ID GPIO`. It isn't a fault. The pin controller comes later and Linux then tries USB again.
+
+[`quiet_retry`](../tools/system/quiet-retry.patch) keeps "try again later" apart from a real failure (`dev_err_probe`), which is still printed. In the emulator the
+serial port gets 68 characters before `/init` without it and none with it, and every device keeps its number and driver.
+[check-boot-order.py](../tools/cloud/check-boot-order.py) now counts those characters, so a new line of this kind shows up as 87 microseconds each.
+
+## Drivers that are tried twice
+
+A driver whose supplier isn't there yet is put off. Linux tries it again when all drivers have had their first turn, and the boot core waits for that. On this
+board nearly every one of them only misses the pin controller, which starts beside the others and is ready half way (46 of 87 ms on A). So the display, its panel,
+USB, the light and the speed control all start at the very end, one after another, for 12 ms on A (M).
+
+[`retry_early`](../tools/system/retry-early.patch):
+
+- **Tried again as soon as the pins are there,** on another core, while the boot core goes on with the drivers that never waited.
+- **Buttons and gamepad** start beside the last of them, if the pins and the sound chip are there. The sound chip has to be first, because its headphone detection takes an input number.
+- **One wait for everything** stays where it was needed: in front of the steps that switch off clocks and supplies nobody uses, and in front of `/init`.
+- **The power chip's voltage reader** registers right after the sticks' one, not at the end. The charger waits for it, and USB for the charger.
+- **Until nothing more starts.** The wait at the end used to be two rounds. Now it goes on until a whole round has started nothing.
+
+**Tested with random delays:** a test kernel holds back every driver by up to 40 ms and puts one in eight off once more, the same delays with and without the patch, and
+compares the numbers and drivers of all devices.
 
 ## Two serial ports, one name
 

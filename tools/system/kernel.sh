@@ -333,6 +333,10 @@ early_spans=0
 # (docs/LINUX_BEFORE_MENU.md#a-line-on-the-serial-port).
 quiet_retry=0
 [ "$quiet_retry" = 0 ] || recipe_patch "$recipe/quiet-retry.patch" -p1 --fuzz=0
+# Drivers that missed the pin controller are tried again beside the other initcalls, on another
+# core, and not after them all while the boot core waits (docs/LINUX_BEFORE_MENU.md#drivers-that-are-tried-twice).
+retry_early=0
+[ "$retry_early" = 0 ] || recipe_patch "$recipe/retry-early.patch" -p1 --fuzz=0
 # Six pieces for the kernel after next, each off until the complete guest and A have run it
 # (docs/LINUX_BEFORE_MENU.md#what-a-start-does-with-names and
 # docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu). Files in /dev are made beside the start,

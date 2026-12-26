@@ -19,6 +19,10 @@ PATCHES = {
                                     "drivers/of/kobj.c", "fs/sysfs/file.c", "fs/sysfs/group.c", "fs/sysfs/sysfs.h",
                                     "include/linux/files_later.h", "init/main.c"]),
     "a53_plain": ("a53-plain", None),
+    "quiet_retry": ("quiet-retry", ["drivers/gpu/drm/sun4i/sun4i_drv.c", "drivers/phy/allwinner/phy-sun4i-usb.c"]),
+    "retry_early": ("retry-early", ["drivers/base/dd.c", "drivers/iio/adc/Makefile", "drivers/iio/adc/axp20x_adc.c",
+                                    "include/linux/async.h", "kernel/async.c"]),
+    "drop_unreached": ("drop-unreached", ["arch/arm64/Kconfig", "arch/arm64/kernel/vmlinux.lds.S"]),
 }
 for switch, (name, files) in PATCHES.items():
     assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["0"], switch
@@ -66,4 +70,4 @@ for path in sorted(TRIM.glob("expected/tier*.config")):
 for stays in ("CRYPTO_USER_API_HASH", "FUSE_FS", "CUSE", "SND_SEQUENCER", "HID", "SQUASHFS", "OVERLAY_FS", "EXFAT_FS", "VFAT_FS",
               "EXT4_FS", "KEYS", "CRYPTO_SHA256", "PACKET", "UNIX", "INET"):
     assert stays not in changes, stays
-print("ok - a smaller kernel: seven switches, all off, and nothing a start needs becomes a module")
+print("ok - a smaller kernel: nine switches, all off, and nothing a start needs becomes a module")

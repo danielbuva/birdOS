@@ -1,0 +1,152 @@
+What waited for the pin controller is tried again beside the other initcalls, not after them all.
+Linux puts off a device whose supplier isn't there and tries it again once every driver has had its
+turn. On this board nearly all of those only miss the pin controller, which comes up half way: the
+display's supply, its panel, the display itself, USB, the light and the speed control. So the boot
+core stood still for them at the end (12 of 87 ms on A, docs/LINUX_BEFORE_MENU.md#drivers-that-are-tried-twice).
+Now they are tried on another core as soon as the pins are there, the buttons probe while the rest
+finishes (if the sound chip has given the headphone jack its number), and one wait for everything stays in front of the initcalls that turn off unused clocks
+and supplies. The power chip's voltage reader comes right after the sticks' one, not at the end of
+the drivers, because the charger waits for it and USB for the charger. Goes on boot-order.patch.
+--- a/drivers/base/dd.c
++++ b/drivers/base/dd.c
+@@ -28,6 +28,7 @@
+ #include <linux/pm_domain.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/pinctrl/devinfo.h>
++#include <linux/platform_device.h>
+ #include <linux/slab.h>
+ 
+ #include "base.h"
+@@ -341,10 +342,15 @@
+  */
+ static void __init deferred_probe_settle(void)
+ {
+-	async_synchronize_full();
+-	flush_work(&deferred_probe_work);
+-	async_synchronize_full();
+-	flush_work(&deferred_probe_work);
++	int binds;
++
++	/* Until a whole round has bound nothing, because each bind has the rest tried again. */
++	do {
++		binds = atomic_read(&deferred_trigger_count);
++		async_synchronize_full();
++		flush_work(&deferred_probe_work);
++		async_synchronize_full();
++	} while (binds != atomic_read(&deferred_trigger_count));
+ }
+ 
+ /*
+@@ -367,10 +373,33 @@
+  */
+ static int __init deferred_probe_initcall(void)
+ {
++	struct device *codec;
++
+ 	debugfs_create_file("devices_deferred", 0444, NULL, NULL,
+ 			    &deferred_devs_fops);
+ 
+-	driver_deferred_probe_enable = true;
++	/*
++	 * birdOS: the buttons come next and need nothing that is still being
++	 * tried, only the pins. The headphone jack takes its number before them.
++	 * If either is late, wait for everything here, as Linux does.
++	 */
++	codec = bus_find_device_by_name(&platform_bus_type, NULL, "5096000.codec");
++	if (!driver_deferred_probe_enable || !codec || !device_is_bound(codec)) {
++		driver_deferred_probe_enable = true;
++		driver_deferred_probe_trigger();
++		deferred_probe_settle();
++	}
++	put_device(codec);
++	return 0;
++}
++late_initcall(deferred_probe_initcall);
++
++/*
++ * The rest of it, after the last late_initcall and before the first
++ * late_initcall_sync (kernel/async.c), which turns off what nobody uses.
++ */
++int __init deferred_probe_finish(void)
++{
+ 	driver_deferred_probe_trigger();
+ 	/* Sort as many dependencies as possible before exiting initcalls */
+ 	deferred_probe_settle();
+@@ -396,7 +425,6 @@
+ 
+ 	return 0;
+ }
+-late_initcall(deferred_probe_initcall);
+ 
+ static void __exit deferred_probe_exit(void)
+ {
+@@ -499,6 +527,12 @@
+ 	 * kick off retrying all pending devices
+ 	 */
+ 	driver_deferred_probe_del(dev);
++	/*
++	 * birdOS: nearly all that had to be put off waited for the pins. Try it
++	 * again from here on, beside the other initcalls and not after them all.
++	 */
++	if (!driver_deferred_probe_enable && !strcmp(dev->driver->name, "sun50i-h616-pinctrl"))
++		driver_deferred_probe_enable = true;
+ 	driver_deferred_probe_trigger();
+ 
+ 	bus_notify(dev, BUS_NOTIFY_BOUND_DRIVER);
+--- a/drivers/iio/adc/Makefile
++++ b/drivers/iio/adc/Makefile
+@@ -54,7 +54,6 @@
+ obj-$(CONFIG_ASPEED_ADC) += aspeed_adc.o
+ obj-$(CONFIG_AT91_ADC) += at91_adc.o
+ obj-$(CONFIG_AT91_SAMA5D2_ADC) += at91-sama5d2_adc.o
+-obj-$(CONFIG_AXP20X_ADC) += axp20x_adc.o
+ obj-$(CONFIG_AXP288_ADC) += axp288_adc.o
+ obj-$(CONFIG_BCM_IPROC_ADC) += bcm_iproc_adc.o
+ obj-$(CONFIG_BERLIN2_ADC) += berlin2-adc.o
+@@ -139,6 +138,8 @@
+ obj-$(CONFIG_STM32_DFSDM_CORE) += stm32-dfsdm-core.o
+ obj-$(CONFIG_STMPE_ADC) += stmpe-adc.o
+ obj-$(CONFIG_SUN20I_GPADC) += sun20i-gpadc-iio.o
++# birdOS: after the one above, which is iio:device0. The charger and USB wait for it.
++obj-$(CONFIG_AXP20X_ADC) += axp20x_adc.o
+ obj-$(CONFIG_SUN4I_GPADC) += sun4i-gpadc-iio.o
+ obj-$(CONFIG_TI_ADC081C) += ti-adc081c.o
+ obj-$(CONFIG_TI_ADC0832) += ti-adc0832.o
+--- a/drivers/iio/adc/axp20x_adc.c
++++ b/drivers/iio/adc/axp20x_adc.c
+@@ -1190,7 +1190,7 @@
+ {
+ 	return platform_driver_register(&axp20x_adc_driver);
+ }
+-device_initcall_sync(axp20x_adc_driver_init);
++device_initcall(axp20x_adc_driver_init);
+ 
+ MODULE_DESCRIPTION("ADC driver for AXP20X and AXP22X PMICs");
+ MODULE_AUTHOR("Quentin Schulz <quentin.schulz@free-electrons.com>");
+--- a/include/linux/async.h
++++ b/include/linux/async.h
+@@ -115,6 +115,7 @@
+ }
+ 
+ extern void async_synchronize_full(void);
++extern int deferred_probe_finish(void);	/* drivers/base/dd.c */
+ extern void async_synchronize_full_domain(struct async_domain *domain);
+ extern void async_synchronize_cookie(async_cookie_t cookie);
+ extern void async_synchronize_cookie_domain(async_cookie_t cookie,
+--- a/kernel/async.c
++++ b/kernel/async.c
+@@ -45,6 +45,7 @@
+ */
+ 
+ #include <linux/async.h>
++#include <linux/init.h>
+ #include <linux/atomic.h>
+ #include <linux/export.h>
+ #include <linux/ktime.h>
+@@ -360,3 +361,6 @@
+ 	BUG_ON(!async_wq);
+ 	workqueue_set_min_active(async_wq, WQ_DFL_ACTIVE);
+ }
++
++/* birdOS: here because kernel/ is linked before every driver, so this is the first late_initcall_sync. */
++late_initcall_sync(deferred_probe_finish);
