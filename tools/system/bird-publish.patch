@@ -681,7 +681,7 @@
 +      if (published)
 +         forget_previous();
 +   }
-+   else if (published && state->previous.fd >= 0)
++   else if (state->previous.fd >= 0) /* replaced, even when it may not last */
 +   {
 +      forget_previous();
 +      undo_file = state->previous;

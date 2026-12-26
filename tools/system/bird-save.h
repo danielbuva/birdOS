@@ -100,6 +100,7 @@ static bool bird_save_sync(int dir)
 
 enum bird_publication { BIRD_UNCHANGED, BIRD_VISIBLE, BIRD_COMMITTED };
 
+/* undo gets the file that was replaced, also when only BIRD_VISIBLE came of it. */
 static enum bird_publication bird_save_publish(struct bird_save *out, bool complete,
       struct bird_previous *undo)
 {
@@ -159,7 +160,7 @@ static enum bird_publication bird_save_publish(struct bird_save *out, bool compl
          ok = bird_save_sync(dir);
       }
    }
-   if (ok && undo)
+   if (renamed && undo)
       *undo = prior;
    else if (prior.fd >= 0)
       close(prior.fd);
