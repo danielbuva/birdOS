@@ -37,7 +37,7 @@ Measured on a computer. Nothing is measured on a handheld.
 | --- | --- | --- | --- |
 | Halcyon | 16 M / 23 M | 0.11 M | 143 / 172 KB |
 | birdcube | 85 M / 54 M | 0.17 M | 148 / 154 KB |
-| Treecreeper | 10 M / 41 M | 0.06 M | 83 / 150 KB |
+| Treecreeper | 10 M / 25 M | 0.04 M | 83 / 150 KB |
 
 The counts are x86. A frame at 60 a second has some 25 million cycles of one core, so the step counts leave
 room; what memory traffic costs on the handheld is unmeasured. The start file carries letters without accents,

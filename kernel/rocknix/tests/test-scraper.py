@@ -526,6 +526,53 @@ class Scraper(unittest.TestCase):
         self.assertEqual(len(data), 512)
         return struct.unpack_from("<HB", data) + (text(4, 28), text(32, 40), text(72, 40), text(112, 400))
 
+    def test_screenshots(self):
+        """Off unless turned on. On, each game has a second picture, from the
+        game itself, in its own store; one the servers lack is asked for once."""
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"1", "Super Metroid (USA).sfc": b"2"}})
+        home = self.folder / "home"
+        home.mkdir()
+        snaps = lambda: [p for p in self.server.asked if "/Named_Snaps/" in p]
+
+        def run():
+            app = self.start(env={"HOME": str(home)})
+            self.finished(app)
+            return self.leave(app)
+
+        self.assertEqual(run()["with"], "2")
+        self.assertEqual(snaps(), [])
+        self.assertFalse((self.files / "SNES.snap.pix").exists())
+        (home / "shots").write_text("on\n")
+        self.server.special = {"Super Metroid (Japan, USA) (En,Ja)": [404]}
+        result = run()
+        self.assertEqual((result["games"], result["with"], result["failed"]), ("2", "2", "0"))
+        self.assertEqual({p.rsplit("/", 1)[1] for p in snaps()},
+                         {"Chrono Trigger (USA).png", "Super Metroid (Japan, USA) (En,Ja).png"})
+        rows = self.table("SNES.snap")[0]
+        have = lambda file: rows[fnv(f"/storage/roms/SNES/{file}")]
+        self.assertTrue(have("Chrono Trigger (USA).sfc")[2])
+        self.assertEqual(chr(have("Chrono Trigger (USA).sfc")[4]), "S")
+        self.assertFalse(have("Super Metroid (USA).sfc")[2])
+        # The box is where it was, and nothing is asked for again.
+        self.assertColor(self.picture("SNES", "Chrono Trigger (USA).sfc"), "Chrono Trigger (USA)")
+        asked = len(self.server.asked)
+        run()
+        self.assertEqual(len(self.server.asked), asked)
+
+    def test_screenshots_switched(self):
+        """Select turns them on from the finished screen, and they arrive."""
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"1"}})
+        home = self.folder / "home"
+        home.mkdir()
+        app = self.start(env={"HOME": str(home)})
+        self.finished(app)
+        app.press("select")
+        self.until(lambda: (self.files / "SNES.snap.pix").exists() and self.table("SNES.snap")[0])
+        self.finished(app)
+        self.leave(app)
+        self.assertEqual((home / "shots").read_text(), "on\n")
+        self.assertTrue(self.table("SNES.snap")[0][fnv("/storage/roms/SNES/Chrono Trigger (USA).sfc")][2])
+
     def test_details(self):
         """They need no network and no picture, and a picture that comes later keeps them."""
         trigger, drawn = (1995, 1, "Role-playing", "Square", "", ""), (0, 4, "", "Cafe Games", "", "")

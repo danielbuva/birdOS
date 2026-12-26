@@ -17,3 +17,4 @@ ac6625f614345118fc272781640da3f2c9a7d9ed54b6ba44ec45a25ff2c55932 hiscore.dat htt
 f8bfa84949236e06ea5bb7f92ff9a16bea4498603570568882d4da59dd1efc34 ldacbt.tgz https://codeload.github.com/EHfive/ldacBT/tar.gz/fbffba45d15d959da6ee04eafe14c0d4721f6030
 d61edcd3bfc4b71123136895fe71e7ba974f4a91f16a158f0ec8d5eb1913c51a libldac.tgz https://codeload.github.com/brucehw/libldac/tar.gz/82b6a1abee84787b8fa167efe20290073f60db2d
 829b6b89eef382409cda6857fd82af84fabb63417b08ede9ea7a553f811cb79e fdk-aac.tgz https://sources.buildroot.net/fdk-aac/fdk-aac-2.0.3.tar.gz
+09269ef2262c00d479ac602cb73820081a69d38e2145337c74d23775efde20f2 onscripter-deps.tar.xz https://github.com/iyzsong/onscripter-libretro/releases/download/v0.2/libretro-onscripter-deps-20240118.tar.xz

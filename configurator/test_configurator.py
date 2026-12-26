@@ -390,7 +390,8 @@ class Layouts(unittest.TestCase):
         self.assertEqual(seen["retroarch-in-system"][0], seen["parts"][0])
         self.assertEqual(seen["retroarch-in-system"][1:], ({}, set(), source["shared"]["retroarch"]))
         parts, shared, switched, kept = seen["in-system"]
-        self.assertFalse([p for p in parts if p.startswith("core-") or p in ("openbor", "mpv")])
+        self.assertEqual({p for p in parts if p.startswith("core-")}, alpha["CHOSEN"])
+        self.assertFalse(parts & {"openbor", "mpv"})
         self.assertIn("openbor", switched)
         self.assertIn("core-mgba", switched)
         self.assertEqual(shared, {})
