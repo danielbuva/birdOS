@@ -71,6 +71,8 @@ COPIED = {
     "tools/system/bird-owner.h:second_ready": "f", "bird-second-card.py": "a",
     "kernel/rocknix/provision/two_lines.py": "a",
     "kernel/rocknix/stock-root/post-flash.sh": "a",
+    "tools/system/early-ahead.c:ahead": "f",
+    "kernel/rocknix/build-stock-root-early-initramfs.sh:bird_ahead_end": "l",
 }
 
 
@@ -79,12 +81,15 @@ def text(rel):
 
 
 def piece(key, kind):
-    """The source text a mark covers: a whole file, a C or shell function or a case arm."""
+    """The source text a mark covers: a whole file, a C or shell function, a case arm or every line with a word."""
     rel, _, name = key.partition(":")
     body = text(rel)
     if kind == "a":
         return body
-    if kind == "s":
+    if kind == "l":
+        found = [line for line in body.splitlines(True) if name in line]
+        found = found and ["".join(found)]
+    elif kind == "s":
         found = re.search(rf"^{name}\(\) \{{.*?^\}}\n", body, re.M | re.S)
     elif kind == "c":
         found = re.search(rf"^\t{name}\)\n.*?^\t\t;;\n", body, re.M | re.S)

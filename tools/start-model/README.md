@@ -13,6 +13,7 @@ A side check like [kernel-split/model](../kernel-split/model): no birdOS build o
 | `first.blood`, `first.py` | The first game beside the supervisor (off), and the same with the real `supervisor.sh` and `bird-first.h`, killed at random |
 | `theme.blood` | A theme the person converted: which start, and which crash, takes it out |
 | `switch.blood` | Another menu chosen on the handheld, without a restart: which menu comes back, and what the next start shows |
+| `ahead.blood` | The reader ahead (off): which program has a partition open or for itself while `/init` checks, mounts, fills the card or offers it |
 | `cards.blood` | A card going in and out of the second slot: the kernel's report, `bird-dev watch`, PID 1's restart, `bird-second-card.py`, the index, a game chosen meanwhile |
 | `replay.py`, `replay.blood` | Follows recorded starts, see [below](#compared-with-real-starts) |
 | `*_tests.blood`, `run.blood` | The checks, and the planted mistakes that must be found |
@@ -99,6 +100,16 @@ another menu may be chosen, the power may be cut. A game starts beside the write
   mistake for each is found: the menu just brought back was blamed (`names_it`), an older write that was put off came over a newer choice
   (`newer_wins`), the start was given the menu before both (`same_back`), or later the one that had stopped (`knows_ours`).
 - A picture behind the built-in menu changes the same way. It is read, not in the model.
+
+### The reader ahead
+
+Off, in no build. `ahead.blood`: `bird-ahead` opens both partitions beside `/init`, which ends it (32 states, every order; how Linux claims
+and closes a partition was read in 7.0.11's `block/`).
+
+- **No mount is ever refused**, as the reader makes its mark only after both block sizes are set, and `check_disks` ends one without a mark.
+- **Card mode and the first start's filling of the card find it gone**, and a repair of BIRD is written before the mount.
+- Each of these needs its own stop, and needs `wait` after `kill`: without any one of them the model finds the fault.
+- Left out: a card that never answers. The reader waits only for reads that `/init` needs as well.
 
 ### RetroArch's views, now that applications do not wait for them
 

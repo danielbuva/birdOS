@@ -207,7 +207,9 @@ sh -n "$PAYLOAD/init"
             half) sed '/^check_update() {/,$d' kept >rest-seen; echo 'check_update() { echo "' >>rest-seen ;;
         esac
         : >missed
-        [ "$( (set +e; . ./short; check_update; echo "went on $?"; check_update; echo "and on $?") 2>/dev/null)" = \
+        # In dash where there is one: the Mac's own shell ends even at "command ." with no file, busybox and dash don't.
+        [ "$(BOOT_STEP=$BOOT_STEP UPDATE_DIR=$UPDATE_DIR $(command -v dash || echo sh) -c \
+            '. ./short; check_update; echo "went on $?"; check_update; echo "and on $?"' 2>/dev/null)" = \
             "$(printf '%s\n' 'went on 127' 'and on 127')" ] || fail "init-rest $rest: the start doesn't go on"
         [ "$(cat missed)" = 'bird-init missing=check_update' ] || fail "init-rest $rest: not said once"
     done

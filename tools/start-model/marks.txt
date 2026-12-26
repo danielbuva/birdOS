@@ -39,8 +39,8 @@ b7b00358236e096d  kernel/rocknix/stock-root/supervisor.sh:home_write_wait
 f71fec0a613da02e  kernel/rocknix/stock-root/supervisor.sh:switch_menu
 70ec185b8342a4e4  kernel/rocknix/stock-root/supervisor.sh:theme_write_start
 09bf28c24cb372da  kernel/rocknix/stock-root/supervisor.sh:theme_refused
-27aa7b42eceb45c3  kernel/rocknix/stock-root/supervisor.sh:read_completed_handoff_action
-1e011bc573bbd537  kernel/rocknix/stock-root/supervisor.sh:dispatch_handoff_action
+58837b2137289404  kernel/rocknix/stock-root/supervisor.sh:read_completed_handoff_action
+e3e3b84b81d7f8b6  kernel/rocknix/stock-root/supervisor.sh:dispatch_handoff_action
 ef9bab9e99ca5360  tools/system/bird-first.h
 69a3b23d5eaf3e9d  launcher/bird-launcher.c:probe_storage
 d45073139cb18c9c  launcher/bird-launcher.c:select_current
@@ -53,3 +53,5 @@ b292513a91b01fad  kernel/rocknix/stock-root/bird-early.sh:watchdog
 856b8a313328b566  bird-second-card.py
 ae2e66af3f8c1954  kernel/rocknix/provision/two_lines.py
 f6fc68747b73352b  kernel/rocknix/stock-root/post-flash.sh
+e66477483655a733  tools/system/early-ahead.c:ahead
+c4f68f78d835b4fe  kernel/rocknix/build-stock-root-early-initramfs.sh:bird_ahead_end
