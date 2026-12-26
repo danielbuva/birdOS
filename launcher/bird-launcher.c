@@ -32,8 +32,21 @@ typedef signed long s64;
 #include "bird-device-contract.h"
 #include "bird-menu-dim.h"
 #include "bird-battery-policy.h"
+#include "bird-charger-start.h"
+#include "bird-battery-empty.h"
+/* Two drawing helpers made small, so the early menu still fits with the charger
+ * start on. With it off the menu is as if they were not marked. */
+#if BIRD_CHARGER_START
+#define CHARGER_SMALL __attribute__((noinline, minsize))
+#else
+#define CHARGER_SMALL
+#endif
 #include "menu.generated.h"
+#ifdef BIRD_CATALOG_HEADER /* host tests: a made-up library */
+#include BIRD_CATALOG_HEADER
+#else
 #include "catalog.generated.h"
+#endif
 #include "theme.generated.h"
 /* A build from a private launcher folder has a copy there. */
 #pragma clang diagnostic push
@@ -716,7 +729,7 @@ static void restart_chime(void);
 static void haptic_set(u32 strength);
 static void haptic_tick(void);
 static void clip_stop(void);
-static const char *selected_status = "DIRECT FRAMEBUFFER READY";
+__attribute__((unused)) static const char *selected_status = "DIRECT FRAMEBUFFER READY";
 
 #define MENU_SEARCH_IN_PANEL 1
 #include "bird-menu-tree.h"
@@ -5306,6 +5319,12 @@ static u32 row_text_limit(void) {
 
 static void draw_row_picture(u32 item, u32 screen_row);
 
+/* A game marked finished: the font has no tick. */
+static __attribute__((noinline, minsize)) void draw_tick(int x, int y, u32 value) {
+    static const u8 rise[6] = { 6, 8, 10, 8, 6, 4 };
+    for (int i = 0; i < 6; i++) rectangle(x + 2 * i, y + rise[i], 2, 4, value);
+}
+
 __attribute__((noinline, minsize)) static void reset_selected_text_scroll(void) {
     selected_text_scroll.text = 0;
     selected_text_scroll.deadline_ms = 0U;
@@ -5397,6 +5416,11 @@ static void draw_list_row(u32 item_index, u32 screen_row,
                          : view != VIEW_FAVORITES && is_item_favorite(item))
         draw_text(MENU_CONTENT_RIGHT - 18,
                   y, "*", MENU_LABEL_SCALE,
+                  is_selected ? palette->ink : palette->primary);
+    if (item < ITEM_MEDIA && view != VIEW_ADD &&
+        !(view == VIEW_COLLECTION && is_finished_name(open_name)) &&
+        is_finished(item))
+        draw_tick(MENU_CONTENT_RIGHT - 36, y,
                   is_selected ? palette->ink : palette->primary);
 }
 
@@ -5537,7 +5561,7 @@ static int on_language_row(void) {
            menu_node[selected_node()].target == SETTING_LANGUAGE;
 }
 
-static const char *selected_action(void) {
+static CHARGER_SMALL const char *selected_action(void) {
     u32 item = item_on_row(selection);
     u32 kind = selected_kind();
     if (current_selection_matches_pending()) return menu_word[WORD_CANCEL];
@@ -5606,7 +5630,7 @@ static const char *pending_launch_name(
         catalog_media_category_first(pending->active_index) + pending->index);
 }
 
-static void draw_pending_status(const struct launcher_palette *palette) {
+static CHARGER_SMALL void draw_pending_status(const struct launcher_palette *palette) {
     const char *prefix;
     const char *name;
     u32 prefix_length;
@@ -6075,6 +6099,11 @@ static __attribute__((noinline, minsize)) int publish_handoff_action(int action)
     return -1;
 }
 
+#define RESUME_NOTE MENU_DIM_SETTING_DIRECTORY "/resume"
+#if BIRD_CHARGER_START
+static u8 resume_waits; /* a charger start left the note for later */
+#endif
+
 static __attribute__((noinline, minsize)) int write_content_request(u8 launch_kind, const char *core,
                                  const char *name, const char *path,
                                  const char *status) {
@@ -6107,6 +6136,10 @@ static __attribute__((noinline, minsize)) int write_content_request(u8 launch_ki
         return ACTION_NONE;
     }
     sys_close((int)fd);
+#if BIRD_CHARGER_START
+    /* Something else is played now: the waiting game is old news. */
+    if (resume_waits) fixed_unlink(RESUME_NOTE);
+#endif
     if (save_ui_resume() < 0) {
         fixed_unlink(LAUNCH_REQUEST);
         selected_status = "RETURN STATE SAVE FAILED";
@@ -6547,6 +6580,8 @@ static __attribute__((noinline, minsize)) void change_language(
     show_view();
 }
 
+static void set_read_ahead(int on); /* bird-ahead.h */
+
 static __attribute__((noinline, minsize)) void change_setting(int direction) {
     u32 node = selected_node();
     u32 index = menu_node[node].target;
@@ -6609,6 +6644,8 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         if (haptic_fd >= 0) haptic_tick();
         chime_mode = (u8)((chime_mode & CHIME_SOUND) | value * CHIME_HAPTICS);
         chime_known = 1;
+    } else if (index == SETTING_READ_AHEAD) {
+        set_read_ahead(value == 1U);
     } else if (index == SETTING_GAME_CLIPS) {
         clips_on = value == 1U;
         clip_stop();
@@ -6820,6 +6857,10 @@ static void return_from_recent(void);
 
 #include "bird-pictures.h"
 #include "bird-menu-extras.h"
+#include "bird-ahead.h"
+#ifdef BIRD_GOODBYE
+static const char *goodbye_word; /* bird-goodbye.h */
+#endif
 #ifdef BIRD_LOOK
 #include "bird-look-run.h"
 #include LOOK_CODE
@@ -7188,6 +7229,7 @@ static __attribute__((noinline, minsize)) void open_add(void) {
     }
     line[length] = 0;
     read_collections();
+    if (item < ITEM_MEDIA) offer_finished();
     add_item = item;
     add_members = 0U;
     for (u32 i = 0U; i < collection_count; i++)
@@ -7220,8 +7262,12 @@ static __attribute__((noinline, minsize)) int choose_add(void) {
         }
         return ACTION_COLLECTIONS;
     }
+    int finished = add_item < ITEM_MEDIA &&
+                   is_finished_name(collection_file[row - 1U]);
+    if (finished) set_finished(add_item, add);
     close_add();
     if (write_collection(collection_file[row - 1U], line, add) < 0) {
+        finished_read = 0;
         log_text("collection_save result=failed\n");
         draw_status_with("COLLECTION SAVE FAILED");
         return ACTION_NONE;
@@ -7903,6 +7949,16 @@ static int handle_batched_input_event(struct navigation_batch *batch,
     }
     if (event->type == EV_KEY && event->value == 1 && clip_item != PICTURE_NOT_READ)
         clip_stop();
+#ifdef LOOK_STICK
+    if (event->type != EV_KEY && look_stick(event)) {
+        /* A choice made with the stick is someone here, as a button is. */
+        menu_dim_deadline_ms = 0U;
+        menu_sleep_ms = 0U;
+        show_view();
+        preserve_early_handoff_state();
+        return ACTION_NONE;
+    }
+#endif
 
 #ifdef BIRD_PROFILE
     if ((!batch->active && bird_profile_event_may_start(event)) ||
@@ -8446,6 +8502,8 @@ static __attribute__((noinline, minsize)) void follow_catalog_change(
                                active_media_category, media_section, menu_page };
     int retained;
 
+    finished_read = 0; /* kept by number */
+
     /* An empty card gets its line under the list. */
     if (!catalog.system_count)
         pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
@@ -8571,31 +8629,39 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
                       sizeof(catalog_runtime_storage[0]));
 }
 
-/* bird-standby saved a game, switched off and left its path (docs/
- * RECENT_GAMES.md). Go on there, unless someone is at the buttons: any press
- * during the start stays in the menu. The note goes first, so a game that
- * hangs is not opened again. */
-#define RESUME_NOTE MENU_DIM_SETTING_DIRECTORY "/resume"
+/* What the next start opens by itself (docs/RECENT_GAMES.md). bird-standby
+ * saved a game, switched off and left its path: go on there. With RESUME GAME
+ * on ALWAYS and no note, the newest game of the recent log opens too. Never
+ * with someone at the buttons, and with an empty battery and no charger it
+ * waits for a later start (docs/LOW_BATTERY.md). */
+/* Left by a start of the ALWAYS kind until a game is left for the menu. A game
+ * that freezes the handheld is not opened a second time. */
+#define RESUME_TRIED MENU_DIM_SETTING_DIRECTORY "/resume-tried"
+#define RESUME_TRIED_TEMP RESUME_TRIED ".new"
+#define RESUME_ALWAYS 1U /* the second choice in menu.tsv */
 
-static __attribute__((noinline, minsize)) void take_resume_note(void) {
-    static char line[CATALOG_PATH_MAX_BYTES + 2U];
+static int resume_waits_for_charge(void) {
+#if BIRD_BATTERY_EMPTY
+    if (battery_percent < 0) battery_percent = read_battery_percent();
+    if (battery_percent >= 0 && battery_percent <= EMPTY_PERCENT && charging_state != 1) {
+        log_text("resume_note result=kept battery=empty\n");
+        return 1;
+    }
+#endif
+    return 0;
+}
+
+static __attribute__((noinline, minsize)) int someone_at_the_buttons(void) {
     u64 held[12] = {0};
-    long count = read_small_file(RESUME_NOTE, line, sizeof(line));
-    struct pending_launch_state launch;
-    u32 item;
-    if (count < 0) return;
-    if (fixed_unlink(RESUME_NOTE) < 0) return;
-    /* No end of line: the power went while it was written. */
-    if (!count || line[count - 1] != '\n') return;
-    line[--count] = 0;
-    if (!count || menu_button_seen || pending_launch.kind != PENDING_LAUNCH_NONE)
-        return;
+    if (menu_button_seen || pending_launch.kind != PENDING_LAUNCH_NONE) return 1;
     if (sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0)
         for (u32 i = 0U; i < 12U; i++)
-            if (held[i]) return;
-    item = find_item(line, (u32)count);
-    if (item >= ITEM_MEDIA) return;
-    launch = launch_of_item(item);
+            if (held[i]) return 1;
+    return 0;
+}
+
+static __attribute__((noinline, minsize)) void open_at_start(u32 item) {
+    struct pending_launch_state launch = launch_of_item(item);
     active_system = catalog_entry_system(item);
     selection = item - catalog_system_first(active_system);
     view = VIEW_GAMES;
@@ -8603,6 +8669,96 @@ static __attribute__((noinline, minsize)) void take_resume_note(void) {
     queue_pending_launch(launch.kind, launch.index, launch.active_index);
     log_text("resume_note result=queued\n");
 }
+
+/* The newest game opened, or ITEM_NONE: songs, films, books and apps are
+ * passed over, and a game the card no longer has ends the search. */
+static __attribute__((noinline, minsize)) u32 newest_game(void) {
+    char text[RECENT_WINDOW];
+    struct recent_line line[RECENT_LINES];
+    u32 skipped, lines;
+    long used = read_recent_tail(text, &skipped);
+    if (used <= 0) return ITEM_NONE;
+    lines = split_recent(text, (u32)used, skipped, line);
+    for (u32 i = 0U; i < lines; i++) {
+        const char *path = text + line[i].at;
+        u32 item;
+        if (*path != '/') continue;
+        item = find_item(path, line[i].length);
+        if (item < ITEM_MEDIA) return item;
+        if (item == ITEM_NONE &&
+            !line_starts(path, line[i].length, CATALOG_MEDIA_ROOT))
+            break;
+    }
+    return ITEM_NONE;
+}
+
+/* A locked menu, anyone but the first player and a hidden recent list all end
+ * in the menu. So does a mark that can't be written. */
+static __attribute__((noinline, minsize)) void take_last_game(void) {
+    char tried[2];
+    u32 item;
+    if (menu_lock || person_id[0] || !read_recent_limit()) return;
+    if (read_small_file(RESUME_TRIED, tried, sizeof(tried)) >= 0) {
+        log_text("resume_last result=skipped last_time=not-left\n");
+        return;
+    }
+    if (someone_at_the_buttons() || resume_waits_for_charge()) return;
+    item = newest_game();
+    if (item >= ITEM_MEDIA) return;
+    if (store_setting(RESUME_TRIED_TEMP, RESUME_TRIED, "1\n")) return;
+    open_at_start(item);
+}
+
+#if BIRD_CHARGER_START
+/* Whether this start goes dark (docs/CHARGER_START.md): the cable alone made it,
+ * it is no restart after such a start, and no TV shows the picture. */
+static __attribute__((noinline, minsize)) int charger_goes_dark(void) {
+    char text[48];
+    long n = read_small_file(CHARGER_START_REASON, text, sizeof(text));
+    if (!charger_reason(text, n)) return 0;
+    if (read_small_file(CHARGER_START_MARK, text, sizeof(text)) > 0) return 0;
+    n = read_small_file("/sys/module/bird_tv/parameters/picture", text, sizeof(text));
+    return n <= 0 || text[0] != 'c';
+}
+#endif
+
+static __attribute__((noinline, minsize)) void take_resume_note(void) {
+    static char line[CATALOG_PATH_MAX_BYTES + 2U];
+    long count = read_small_file(RESUME_NOTE, line, sizeof(line));
+    int always = read_setting(SETTING_RESUME_GAME) == RESUME_ALWAYS;
+    u32 item;
+#if BIRD_CHARGER_START
+    /* A charger start opens no game, neither the waiting one nor the last. */
+    if ((count >= 0 || always) && charger_goes_dark()) {
+        resume_waits = count >= 0;
+        return;
+    }
+#endif
+    if (count < 0) {
+        if (always) take_last_game();
+        return;
+    }
+    if (resume_waits_for_charge()) return;
+    if (fixed_unlink(RESUME_NOTE) < 0) return;
+    /* No end of line: the power went while it was written. */
+    if (!count || line[count - 1] != '\n') return;
+    line[--count] = 0;
+    if (!count || someone_at_the_buttons()) return;
+    item = find_item(line, (u32)count);
+    if (item >= ITEM_MEDIA) return;
+    if (always) (void)store_setting(RESUME_TRIED_TEMP, RESUME_TRIED, "1\n");
+    open_at_start(item);
+}
+
+/* A start straight into a game: not in any build (bird-straight.h). */
+#ifdef BIRD_STRAIGHT
+#include "bird-straight.h"
+#define STRAIGHT(...) __VA_ARGS__
+#define STRAIGHT_BEGAN straight_began
+#else
+#define STRAIGHT(...)
+#define STRAIGHT_BEGAN 0
+#endif
 
 static void probe_storage(void) {
     long fd;
@@ -8705,7 +8861,11 @@ static void probe_storage(void) {
     }
     refresh_menu();
     LOOK((void)look_frame();)
+    /* This menu is the start's own, or it follows a game or a tool: then
+     * the handheld got through. */
     if (STORAGE_READY_SIGNAL[0]) take_resume_note();
+    else (void)fixed_unlink(RESUME_TRIED);
+    STRAIGHT(straight_show_game();)
 }
 
 __attribute__((noinline, minsize)) static void load_favorites_and_update_view(void) {
@@ -9089,7 +9249,8 @@ static void service_startup_work_step(struct startup_work_state *work) {
     case STARTUP_TASK_LOG_FRAME:
         log_text("direct launcher start boot_ms=");
         log_number(work->started_ms);
-        log_text("\nfirst_frame_visible boot_ms=");
+        log_text(STRAIGHT_BEGAN ? "\nblack_frame_visible boot_ms="
+                                : "\nfirst_frame_visible boot_ms=");
         log_number(work->interactive_frame_ms);
         log_text(" input_ready=1 render=");
         log_text(work->frame_recovery == FRAME_RECOVERY_REBUILT
@@ -9440,6 +9601,10 @@ static int service_post_input_work(
                                               power_polled);
 }
 
+#ifdef BIRD_GOODBYE /* this build is that program, not the menu */
+#include "bird-goodbye.h"
+#endif
+
 /* The loop's own code is compiled small (ACTIVE_PATH.md, the launcher's size):
  * it waits, then calls drawing and navigation, which are compiled for speed. */
 __attribute__((minsize)) static int application(void) {
@@ -9497,6 +9662,7 @@ __attribute__((minsize)) static int application(void) {
         return 5;
     }
     open_static_base();
+    STRAIGHT(straight_begin();)
 
     startup_work.started_ms = started;
     startup_work.boot_frame_reused = 0;
@@ -9570,7 +9736,9 @@ __attribute__((minsize)) static int application(void) {
     startup_work.previous_charging = charging_state;
     startup_work.previous_battery = battery_percent;
     startup_work.task = STARTUP_TASK_PROFILE;
-    mark_first_frame();
+    /* Black with a game to come is not a drawn menu: its own mark. */
+    if (STRAIGHT_BEGAN) { STRAIGHT(straight_mark_black();) }
+    else mark_first_frame();
 
 service_events:
     while (exit_action == ACTION_NONE) {
@@ -9587,6 +9755,7 @@ service_events:
         int power_index = -1;
         int storage_index = -1;
         int catalog_index = -1;
+        STRAIGHT(straight_check();)
         int startup_ready = !startup_work_pending(&startup_work);
 
         reset_navigation_batch(&navigation_batch);
@@ -9633,8 +9802,10 @@ service_events:
             if (!menu_dim_level && !saver && beside != BESIDE_SLIDING)
                 timeout_ms = selected_text_scroll_poll_timeout(timeout_ms);
             timeout_ms = saver_poll_timeout(timeout_ms);
+            timeout_ms = ahead_poll_timeout(timeout_ms);
             LOOK(timeout_ms = look_poll_timeout(timeout_ms);)
         }
+        STRAIGHT(timeout_ms = straight_timeout(timeout_ms);)
         if (timeout_ms != (u64)-1) {
             poll_timeout.sec = (s64)(timeout_ms / 1000UL);
             poll_timeout.nsec = (s64)((timeout_ms % 1000UL) * 1000000UL);
@@ -9687,6 +9858,7 @@ service_events:
             count = sys_read(input_fd, &event, sizeof(event));
             if (count == (long)sizeof(event)) {
                 note_menu_input(&event);
+                STRAIGHT(if (straight_press(&event)) continue;)
                 LOOK(if (event.type == EV_KEY) look_input();)
                 exit_action = handle_batched_input_event(
                     &navigation_batch, &event);
@@ -9725,6 +9897,7 @@ service_events:
                 input_reconnect_after_drain)) {
             continue;
         }
+        if (startup_ready) service_ahead(poll_result);
         if (startup_ready && !menu_dim_level && !saver &&
             (service_pictures(poll_result) || service_clip(poll_result)))
             continue;
@@ -9755,6 +9928,7 @@ service_events:
                 catalog_index >= 0);
     }
 
+    end_ahead();
     /* What is kept and shown next is the menu, not the screensaver. */
     stop_saver();
     /* Standby keeps the level of a dimmed menu, so it need not flash first. */
@@ -9809,7 +9983,7 @@ service_events:
     return exit_action;
 }
 
-#ifndef BIRD_HOST_TEST
+#if !defined(BIRD_HOST_TEST) && !defined(BIRD_GOODBYE)
 /* Boot, the library index and other background work share four cores with
  * the menu. Real-time priority lets a press run at once instead of waiting
  * for a slice. The launcher sleeps between events and starts no children.

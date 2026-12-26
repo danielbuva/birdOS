@@ -1,0 +1,49 @@
+A new build's one try keeps the loader's watchdog running (docs/LOADER_SAFETY.md).
+
+--- a/drivers/watchdog/sunxi_wdt.c
++++ b/drivers/watchdog/sunxi_wdt.c
+@@ -255,6 +255,25 @@
+ };
+ MODULE_DEVICE_TABLE(of, sunxi_wdt_dt_ids);
+ 
++/*
++ * A new build's one try (birdOS, docs/LOADER_SAFETY.md): the loader marked this
++ * RTC word before it started us, with its watchdog running.
++ */
++#define BIRD_TRIAL_WORD		0x0700011c
++#define BIRD_TRIAL_TRIED	0x42545232	/* "BTR2" */
++
++static bool sunxi_wdt_on_trial(void)
++{
++	void __iomem *word = ioremap(BIRD_TRIAL_WORD, 4);
++	bool tried;
++
++	if (!word)
++		return false;
++	tried = readl(word) == BIRD_TRIAL_TRIED;
++	iounmap(word);
++	return tried;
++}
++
+ static int sunxi_wdt_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+@@ -286,7 +305,17 @@
+ 
+ 	watchdog_set_drvdata(&sunxi_wdt->wdt_dev, sunxi_wdt);
+ 
+-	sunxi_wdt_stop(&sunxi_wdt->wdt_dev);
++	/*
++	 * On a try it stays: the kernel feeds it until the open timeout, and the
++	 * build opens it once it is up. A build that never gets there restarts,
++	 * and the loader then starts the one before.
++	 */
++	if (sunxi_wdt_on_trial()) {
++		sunxi_wdt_start(&sunxi_wdt->wdt_dev);
++		set_bit(WDOG_HW_RUNNING, &sunxi_wdt->wdt_dev.status);
++	} else {
++		sunxi_wdt_stop(&sunxi_wdt->wdt_dev);
++	}
+ 
+ 	watchdog_stop_on_reboot(&sunxi_wdt->wdt_dev);
+ 	err = devm_watchdog_register_device(dev, &sunxi_wdt->wdt_dev);

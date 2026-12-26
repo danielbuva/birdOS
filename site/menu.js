@@ -1,5 +1,5 @@
 // The birdOS menu on the page: the same tree, dots, colours and places as launcher/bird-launcher.c.
-// menu-data.json holds what it needs, made from launcher/ by publish.py --menu.
+// menu-data.json holds what it needs, made from launcher/ by publish.py.
 var birdMenu = (function () {
   "use strict";
   const LIGHT = "#EFE2D9", INK = "#240A12", MUTED = "#CDAAA9", WELL = "#37121D", SHADOW = "#0F080C";

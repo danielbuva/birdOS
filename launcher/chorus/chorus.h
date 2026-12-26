@@ -380,41 +380,73 @@ static int ch_inside(int x, int y, int left, int top, int width, int height, int
     return dx * dx + dy * dy <= radius * radius ? 1 : -1;
 }
 
+/* A rounded rectangle has one contiguous run per row. The original test
+ * still decides both endpoints, so the painted coverage is unchanged. */
+struct ch_span { int first, end; };
+static struct ch_span ch_row_span(int y, int left, int top, int width, int height, int radius) {
+    if (y < top || y >= top + height) return (struct ch_span){0, 0};
+    int first = left, end = left + width;
+    while (first < end && ch_inside(first, y, left, top, width, height, radius) < 0) first++;
+    while (end > first && ch_inside(end - 1, y, left, top, width, height, radius) < 0) end--;
+    return (struct ch_span){first, end};
+}
+
+static inline int ch_in_span(struct ch_span span, int x) {
+    return x >= span.first && x < span.end;
+}
+
 static void chorus_paint(void) {
     for (int y = 0; y < CH; y++) {
-        /* Walnut: long grain that wanders a little. */
+        struct ch_span brass = ch_row_span(y, CD_X - 4, CD_Y - 4, CD_W + 8, CD_H + 8, 20);
+        struct ch_span glass = ch_row_span(y, CD_X, CD_Y, CD_W, CD_H, 16);
+        struct ch_span drum_rim = ch_row_span(y, CD_X - 2, CR_Y - 2, CD_W + 4, CR_END - CR_Y + 4, 16);
+        struct ch_span drum = ch_row_span(y, CD_X, CR_Y, CD_W, CR_END - CR_Y, 14);
         u32 base = ch_mix(0x2e1a0eU, 0x150a05U, (u32)y * 256U / CH);
-        for (int x = 0; x < CW; x++) {
-            int bend = ch_sin((u32)x * 2U + (u32)y) >> 10;
-            int grain = ch_sin((u32)(y + bend) * 61U + (u32)x / 3U) +
-                        ch_sin((u32)(y * 3 + bend) * 47U - (u32)x / 5U);
-            u32 pixel = grain > 0 ? ch_mix(base, 0x6a3d1eU, (u32)grain >> 9)
-                                  : ch_mix(base, 0x000000U, (u32)-grain >> 9);
-            if (ch_inside(x, y, CD_X - 4, CD_Y - 4, CD_W + 8, CD_H + 8, 20) > 0) {
-                /* The brass rim, lit from above. */
-                pixel = ch_mix(0xf0d492U, 0x6e5224U, (u32)(y - CD_Y + 4) * 256U / (CD_H + 8));
+        u32 rim_colour = brass.first < brass.end
+            ? ch_mix(0xf0d492U, 0x6e5224U, (u32)(y - CD_Y + 4) * 256U / (CD_H + 8)) : 0U;
+        int dy = (y - (CD_Y + 60)) * 256 / CD_H;
+        int off = y - CR_MID;
+        u32 away = (u32)(off * off) * 256U / (122U * 122U);
+        u32 drum_colour = ch_mix(0x3b2a1aU, 0x0b0705U, away > 256U ? 256U : away);
+        u32 *out = chorus_art + y * CW;
+        /* The two inset rectangles are vertically disjoint. On each row
+         * their inner span is nested inside its rim. Render only visible
+         * runs, rather than selecting an opaque layer for every pixel. */
+        int dial = brass.first < brass.end;
+        struct ch_span outer = dial ? brass : drum_rim;
+        struct ch_span inner = dial ? glass : drum;
+        int left = outer.first, right = outer.end;
+        if (left >= right) left = right = 0;
+        for (int k = 0; k < 2; k++) {
+            int from = k ? right : 0, till = k ? CW : left;
+            for (int x = from; x < till; x++) {
+                int bend = ch_sin((u32)x * 2U + (u32)y) >> 10;
+                int grain = ch_sin((u32)(y + bend) * 61U + (u32)x / 3U) +
+                            ch_sin((u32)(y * 3 + bend) * 47U - (u32)x / 5U);
+                out[x] = grain > 0 ? ch_mix(base, 0x6a3d1eU, (u32)grain >> 9)
+                                   : ch_mix(base, 0x000000U, (u32)-grain >> 9);
             }
-            if (ch_inside(x, y, CD_X, CD_Y, CD_W, CD_H, 16) > 0) {
-                /* The glass, lit from a lamp behind its middle. */
-                int dx = (x - CW / 2) * 256 / (CD_W / 2), dy = (y - (CD_Y + 60)) * 256 / CD_H;
+        }
+        if (left >= right) continue;
+        int a = inner.first, b = inner.end;
+        if (a >= b) a = b = left;
+        u32 rim = dial ? rim_colour : 0x8a6a34U;
+        for (int x = left; x < a; x++) out[x] = rim;
+        for (int x = b; x < right; x++) out[x] = rim;
+        if (!dial) {
+            for (int x = a; x < b; x++) out[x] = drum_colour;
+        } else {
+            for (int x = a; x < b; x++) {
+                int dx = (x - CW / 2) * 256 / (CD_W / 2);
                 int far = (dx * dx + dy * dy) >> 8;
                 u32 share = far > 256 ? 256U : (u32)far;
-                pixel = ch_mix(0xffdc8cU, 0xc27a2eU, share);
+                u32 pixel = ch_mix(0xffdc8cU, 0xc27a2eU, share);
                 if (y < CD_Y + 7) pixel = ch_mix(pixel, 0x3a1c08U, (u32)(CD_Y + 7 - y) * 26U);
-                /* A reflection across the pane. */
                 int slant = x + y * 2 - 300;
                 if (slant > 0 && slant < 90) pixel = ch_mix(pixel, 0xffffffU, 20U);
                 if (slant > 104 && slant < 116) pixel = ch_mix(pixel, 0xffffffU, 16U);
+                out[x] = pixel;
             }
-            if (ch_inside(x, y, CD_X - 2, CR_Y - 2, CD_W + 4, CR_END - CR_Y + 4, 16) > 0)
-                pixel = 0x8a6a34U;
-            if (ch_inside(x, y, CD_X, CR_Y, CD_W, CR_END - CR_Y, 14) > 0) {
-                /* The drum: round, so bright in the middle and dark at both ends. */
-                int off = y - CR_MID;
-                u32 away = (u32)(off * off) * 256U / (122U * 122U);
-                pixel = ch_mix(0x3b2a1aU, 0x0b0705U, away > 256U ? 256U : away);
-            }
-            chorus_art[y * CW + x] = pixel;
         }
     }
     chorus_ready_art = 1;
@@ -635,6 +667,13 @@ static const char *chorus_note_of(char *out, u32 size) {
     const char *note = selected_note();
     u32 item = selected_game();
     if (note) return ch_case(note, out, size, 1);
+    struct game_facts facts;
+    if (look_facts(&facts)) {
+        char head[64], tail[56], players[20];
+        return join_facts(out, size, join_facts(head, sizeof(head), facts.year, "   ", facts.maker), "   ",
+                          join_facts(tail, sizeof(tail), facts.genre, "   ",
+                                     facts.players[0] ? ch_case(facts.players, players, sizeof(players), 1) : ""));
+    }
     if (view == VIEW_GAMES || view == VIEW_MEDIA_ENTRIES || view == VIEW_MENU ||
         item >= ITEM_MEDIA)
         return 0;
@@ -1096,6 +1135,7 @@ static int look_frame(void) {
 /* Before anything can be chosen: the set, dark of letters. */
 static int look_startup(void) {
     if (!look_screen()) return 0;
+    if (input_fd >= 0) return 1; /* the complete interactive frame follows */
     if (!chorus_ready_art) chorus_paint();
     for (u32 i = 0U; i < CW * CH; i += 2U)
         *(volatile u64 *)(fb + i * 4U) = *(const u64 *)(chorus_art + i);
@@ -1213,3 +1253,13 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     quick_swap(chorus_back, at);
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(chorus_back);
+    ch_centred(&ch_big, 360, 120, goodbye_word, CINK, 256U, 560);
+    goodbye_give(chorus_back);
+}
+#endif

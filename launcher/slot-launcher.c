@@ -36,7 +36,11 @@ typedef signed long s64;
 #endif
 
 #include "bird-device-contract.h"
+#ifdef BIRD_CATALOG_HEADER /* host tests: a made-up library */
+#include BIRD_CATALOG_HEADER
+#else
 #include "catalog.generated.h"
+#endif
 #include "theme.generated.h"
 
 /* A solid-color background (configurator "solid color" / "no background",
@@ -581,7 +585,7 @@ static struct selected_text_scroll_state selected_text_scroll;
 static void probe_storage(void);
 static void slot_home(void);
 static void slot_show_view(void);
-static const char *selected_status = "DIRECT FRAMEBUFFER READY";
+__attribute__((unused)) static const char *selected_status = "DIRECT FRAMEBUFFER READY";
 
 static const char *menu_item[6] = {
     "PLAY", "LISTEN", "READ", "WATCH", "TOOLS", "QUIT"

@@ -1,7 +1,7 @@
 birdapp	1
 id	syncthing
-number	1
-version	2.2.0
+number	2
+version	2.2.0-2
 name	Syncthing
 about	Keeps saves the same on all your devices
 license	MPL-2.0
@@ -9,5 +9,5 @@ source	https://github.com/syncthing/syncthing
 start	screen	bin/syncthing-app
 row	manage.content.saves	SYNCTHING
 needs	wifi
-on	after-game	bin/syncthing-after
+on	after-game	auto	bin/syncthing-after
 on	online	auto	bin/syncthing-after

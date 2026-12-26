@@ -2,7 +2,7 @@
 
 **Manage > Players** (menu action 27, `/usr/bin/bird-players`). Everyone has their own saves and
 lists. A **guest** is for lending the handheld: a friend can play anything but ports, and none of
-your saves can change. dani asked for it on 2026-12-24.
+your saves can change. The owner asked for it on 2026-12-24.
 
 State, 2026-12-24: host-tested, with real mounts in a small root of its own. In no build, on no
 unit ([what a unit must check](#on-a-handheld)).
@@ -105,6 +105,10 @@ any one of rules 1, 3 or 4 is found.
 - **PL2 A second player:** add one, choose them. Home shows, Recent and Favorites are empty. Save in one game each of Game Boy,
   PlayStation, N64, Dreamcast, PSP, DS and OpenBOR, in the game and as a state. Go back to PLAYER 1: every one has the old save, and each
   goes on where it was left. Then the second player's again.
+  **Ran on C with build 20** (2026-12-25, buttons over USB, saves in memory): 28 games in four turns, Game Boy, SNES, GBA, N64,
+  Dreamcast, PSP and DS. No file in the wrong place, none of the other player's changed, a change took 1.4 s. In Game Boy, SNES
+  and GBA each player's own counter went on, N64 and Dreamcast opened each one's position. Owed: PlayStation, OpenBOR, and a PSP and
+  a DS game played far enough to see that it goes on, as only their files were compared.
 - **PL3 Restart** as the second player, cold, with a game chosen as soon as the menu is up: whose save, and how long did it wait
   (`bird player=` in the supervisor's log)? Also Power held in a game, and a pulled battery or a 6 second hold in one.
 - **PL4 Change right after leaving** a PSP or a Dreamcast game: SAVING THE LAST GAME, then the change. With a full card: refused, and after making room the same choice works without a restart.

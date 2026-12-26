@@ -3,6 +3,7 @@
  * file-transfer app (docs/TRANSFER.md#wi-fi-for-a-job). */
 #ifndef BIRD_ONLINE_H
 #define BIRD_ONLINE_H
+#include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
@@ -93,7 +94,7 @@ static void online_end(struct online *online)
 }
 
 /* Take in what it said. True when something changed. */
-static bool online_read(struct online *online)
+__attribute__((unused)) static bool online_read(struct online *online)
 {
     bool changed = false;
     for (;;) {
@@ -123,10 +124,10 @@ static bool online_read(struct online *online)
 }
 
 /* What went wrong, in words, until A or B. */
-static void online_trouble(const char *title, int status)
+__attribute__((unused)) static void online_trouble(const char *title, int status)
 {
     kit_message(title, status == ONLINE_NO_NETWORK ? "No Wi-Fi network is saved yet. Join one in Manage > Network > Wi-Fi, then come back."
-                       : status == ONLINE_NO_WIFI  ? "This birdOS has no Wi-Fi."
+                       : status == ONLINE_NO_WIFI  ? "This system has no Wi-Fi."
                                                    : "Couldn't connect to Wi-Fi. Is the handheld near the router?");
 }
 

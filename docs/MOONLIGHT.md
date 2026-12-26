@@ -96,7 +96,7 @@ run their own 60 Hz, so it wanders between 0 and 16.7. Two proposals, neither st
 
 - **Follow the PC.** Change the panel's blanking by a line or two so that a picture arrives just before the panel takes it, with
   [the retiming](DISPLAY_REFRESH_PROPOSAL.md) made for games. Up to about 7 ms less.
-- **120 Hz panel, 60 fps stream.** Halves both the wait and the scanout, about 8 ms less, if the panel holds 120 Hz ([check B5b](HANDHELD_CHECKS.md)).
+- **120 Hz panel, 60 fps stream.** Halves both the wait and the scanout, about 8 ms less, if the panel holds 120 Hz (check B5b).
 
 ## On a handheld
 

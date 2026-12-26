@@ -351,7 +351,7 @@ static const char *ow_title(void) {
     if (view == VIEW_GAMES && active_system != ports_system(&catalog))
         return catalog_system_name(active_system);
     u32 node = view == VIEW_MENU ? menu_page : view_node();
-    return node ? menu_node[node].label : "BIRDOS";
+    return menu_node[node].label;
 }
 
 static void ow_header(int right) {
@@ -597,3 +597,13 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     for (int i = 0; i < OW_W * OW_H; i++) ow_frame[i] = back[i];
     return (struct quick_rect){0, 0, 0, 0};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    (void)ow_text(100, 50, goodbye_word, 0xf4e6c8U, 120);
+    ow_known = 0U;
+    ow_present();
+}
+#endif

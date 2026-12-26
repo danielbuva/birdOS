@@ -735,8 +735,7 @@ static void kes_home(void) {
         kes_word(KES_XL, x + 14, top + 16, kes_number(numbers[i], ""), KES_INK);
         kes_box(x + 14, top + 58, side - 28, 1, KES_HALO);
     }
-    kes_word(KES_S, x + 14, y + KES_PAGE_H - 54, "BIRDOS", KES_SOFT);
-    kes_word(KES_L, x + 14, y + KES_PAGE_H - 36, "KESTREL", KES_INK);
+    kes_word(KES_L, x + 14, y + KES_PAGE_H - 36, LOOK_SAYS("KESTREL"), KES_INK);
 }
 
 /* The list in its block, and beside it what is known about the chosen row. */
@@ -769,14 +768,49 @@ static void kes_list(void) {
     u32 item = count ? item_on_row(selection) : 0U, kind = 0U;
     const char *value = 0, *name = count ? kes_split(item, &value, &kind) : 0;
     const char *note = selected_note();
-    if (picture) {
+    struct game_facts facts;
+    int told = view != VIEW_ADD && look_facts(&facts);
+    if (told) raise_facts(&facts);
+    if (picture && told) {
+        /* The list names the game; under the picture are its readouts. */
+        char first[32];
+        const char *line[3] = {join_facts(first, sizeof(first), facts.year, "  ", facts.players),
+                               facts.genre, facts.maker};
+        int under = y + 30 + (int)picture_height + 12;
+        kes_box(x + 10, under - 6, side - 20, 1, KES_LINE);
+        for (u32 i = 0U; i < 3U; i++) {
+            if (!line[i][0] || under + 16 > y + KES_PAGE_H) continue;
+            (void)kes_line(KES_S, x + 10, under, kes_keep(line[i], (u32)string_length(line[i])),
+                           side - 20, i ? KES_SOFT : KES_INK);
+            under += 19;
+        }
+    } else if (picture) {
         int under = y + 30 + (int)picture_height + 10;
         if (name && under + 40 < y + KES_PAGE_H)
             kes_wrap(KES_S, x + 10, under, name, side - 20,
                      (u32)((y + KES_PAGE_H - under - 6) / 20), KES_INK);
     } else {
         /* A game has nothing under its name: it may run further. */
-        if (name) kes_wrap(KES_M, x + 12, y + 34, name, side - 24, value || note ? 4U : 9U, KES_INK);
+        if (name)
+            kes_wrap(KES_M, x + 12, y + 34, name, side - 24, told ? 3U : value || note ? 4U : 9U,
+                     KES_INK);
+        if (told) {
+            /* One readout for each thing that is known. */
+            static const char *const titles[4] = {"YEAR", "PLAYERS", "TYPE", "MAKER"};
+            char count_of[4] = {facts.players[0], 0, 0, 0};
+            if (facts.players[1] >= '0' && facts.players[1] <= '9') count_of[1] = facts.players[1];
+            const char *fact[4] = {facts.year, count_of, facts.genre, facts.maker};
+            int top = y + 108;
+            for (u32 i = 0U; i < 4U; i++) {
+                if (!fact[i][0]) continue;
+                const char *kept = kes_keep(fact[i], (u32)string_length(fact[i]));
+                kes_box(x + 12, top, side - 24, 1, KES_HALO);
+                kes_word(KES_S, x + 12, top + 8, titles[i], KES_SOFT);
+                if (i < 2U) kes_word(KES_L, x + 12, top + 26, kept, KES_INK);
+                else (void)kes_line(KES_S, x + 12, top + 28, kept, side - 24, KES_INK);
+                top += 54;
+            }
+        }
         if (value) kes_wrap(KES_M, x + 12, y + 140, value, side - 24, 2U, KES_LIT);
         if (note) kes_wrap(KES_S, x + 12, y + 190, note, side - 24, 3U, KES_SOFT);
         if (count > MENU_PAGE_ROWS) {
@@ -942,7 +976,7 @@ static int look_startup(void) {
     kes_op_count = 0U;
     kes_pool_used = 0U;
     kes_frame_op(KES_LEFT, KES_PAGE_Y, KES_RIGHT - KES_LEFT, KES_PAGE_H, 0);
-    kes_word(KES_XL, 255, 250, "KESTREL", KES_INK);
+    kes_word(KES_XL, 255, 250, LOOK_SAYS("KESTREL"), KES_INK);
     kes_flush();
     pending_render_invalid = 0U;
     return 1;
@@ -1018,4 +1052,63 @@ static void kes_redraw(void) {
     kes_part = 256U;
     kes_compose();
     kes_flush();
+}
+
+/* ---- the panel on the Menu button (bird-quick.h) ---- */
+
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    const struct { int x, y, w, h; } at = {120, 60, 480, 360};
+    u32 ops = kes_op_count;
+#define KQ_BOX(x, y, w, h, ink) \
+    (*kes_new() = (struct kes_op){0, ink, (short)(x), (short)(y), (short)(w), (short)(h), 0, KES_BOX, 0})
+#define KQ_WORDS(s, x, y, text, ink) \
+    (void)kes_put(s, x, y, text, (u32)string_length(text), ink)
+    KQ_BOX(at.x, at.y, at.w, at.h, KES_BACK);
+    /* a frame with brighter corners */
+    KQ_BOX(at.x, at.y, at.w, 2, KES_LINE);
+    KQ_BOX(at.x, at.y + at.h - 2, at.w, 2, KES_LINE);
+    KQ_BOX(at.x, at.y, 2, at.h, KES_LINE);
+    KQ_BOX(at.x + at.w - 2, at.y, 2, at.h, KES_LINE);
+    for (int side = 0; side < 4; side++) {
+        int x = side & 1 ? at.x + at.w - 22 : at.x, y = side & 2 ? at.y + at.h - 6 : at.y;
+        KQ_BOX(x, y, 22, 6, KES_CORNER);
+        KQ_BOX(side & 1 ? x + 16 : x, side & 2 ? y - 16 : y, 6, 22, KES_CORNER);
+    }
+    KQ_WORDS(KES_L, at.x + 24, at.y + 20, v->title, KES_INK);
+    if (v->battery[0]) KQ_WORDS(KES_M, at.x + at.w - 24 - kes_width(KES_M, v->battery), at.y + 24, v->battery, KES_SOFT);
+    for (int i = 0; i < v->count; i++) {
+        int y = at.y + 62 + i * 50, lit = i == v->at;
+        u32 ink = lit ? KES_BACK : KES_INK;
+        if (lit) KQ_BOX(at.x + 20, y, at.w - 40, 44, KES_LIT);
+        else KQ_BOX(at.x + 20, y + 43, at.w - 40, 1, KES_FAINT);
+        KQ_WORDS(KES_L, at.x + 36, y + 11, v->label[i], ink);
+        if (i == v->light) {
+            int end = at.x + at.w - 54, x = end - kes_width(KES_L, v->value);
+            KQ_WORDS(KES_L, x, y + 11, v->value, ink);
+            KQ_WORDS(KES_L, x - 24, y + 11, "<", ink);
+            KQ_WORDS(KES_L, end + 10, y + 11, ">", ink);
+        }
+    }
+    KQ_WORDS(KES_M, at.x + 24, at.y + at.h - 32, "A", KES_LIT);
+    KQ_WORDS(KES_M, at.x + 48, at.y + at.h - 32, v->open, KES_SOFT);
+    KQ_WORDS(KES_M, at.x + 170, at.y + at.h - 32, "B", KES_LIT);
+    KQ_WORDS(KES_M, at.x + 194, at.y + at.h - 32, v->back, KES_SOFT);
+#undef KQ_WORDS
+#undef KQ_BOX
+    for (int top = 0; top < KES_H; top += KES_STRIP) {
+        if (top + KES_STRIP <= at.y || top >= at.y + at.h) continue;
+        for (int left = 0; left < KES_W; left += KES_PIECE) {
+            if (left + KES_PIECE <= at.x || left >= at.x + at.w) continue;
+            kes_piece_draw((u32)top, left);
+            /* at once: a later piece's letters reach beside it */
+            for (int y = top; y < top + KES_STRIP; y++) {
+                if (y < at.y || y >= at.y + at.h) continue;
+                volatile u32 *to = (volatile u32 *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE);
+                for (int x = left; x < left + KES_PIECE; x++)
+                    if (x >= at.x && x < at.x + at.w) to[x] = kes_strip[(y - top) * KES_W + x];
+            }
+        }
+    }
+    kes_op_count = ops;
+    return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
 }

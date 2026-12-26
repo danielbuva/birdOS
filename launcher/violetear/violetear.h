@@ -375,7 +375,11 @@ static void vt_path(void) {
     path[length < sizeof(path) ? length : sizeof(path) - 1U] = 0;
     vt_tile((struct vt_rect){x, 8, 96, 28});
     vt_fill(x + 1, 9, 4, 26, VT_CYAN);
-    (void)vt_text(x + 14, 15, "BIRDOS", 2, VT_VIOLET, 76, 0);
+#ifdef BIRD_GOODBYE
+    (void)vt_text(x + 14, 15, LOOK_SAYS("HOME"), 2, VT_VIOLET, 76, 0);
+#else
+    (void)vt_text(x + 14, 15, menu_node[MENU_NODE_HOME].label, 2, VT_VIOLET, 76, 0);
+#endif
     x += 104;
     for (u32 at = 0U; at < length && x < VT_W - 48;) {
         char name[48];
@@ -521,7 +525,11 @@ static void vt_list(struct vt_rect at) {
     int height = (at.h - VT_HEAD_H - VT_FOOT_H - 2) / (int)MENU_PAGE_ROWS;
     char text[24];
     const char *title = view == VIEW_MENU
-                            ? (menu_page ? menu_node[menu_page].label : "BIRDOS")
+#ifdef BIRD_GOODBYE
+                            ? (menu_page ? menu_node[menu_page].label : LOOK_SAYS("HOME"))
+#else
+                            ? menu_node[menu_page].label
+#endif
                             : current_sidebar_label();
     int title_room = at.w - 120;
     (void)vt_text(at.x + 16, at.y + 8, title, 2, VT_CYAN, title_room, 0);
@@ -1041,3 +1049,80 @@ static void vt_redraw(void) {
     vt_known = 0;
     vt_draw();
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void vt_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        vt_fill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* Violet tiles, each line one of them; the chosen tile takes the bright edge. */
+static struct quick_rect vt_quickpane(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 0;
+
+    vt_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, VT_EDGE);
+    vt_slab(x0, top, x1, bottom, r, VT_BG);
+
+    (void)vt_text(x0 + 26, (top + 30) - 14, v->title, 4, VT_VIOLET, 220, 0);
+    if (v->battery[0])
+        (void)vt_text(x1 - 26 - vt_width(v->battery, 2), (top + 30) - 7, v->battery, 2, VT_SOFT, 90, 0);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? VT_BG : VT_TEXT;
+        vt_fill(x0 + 18, mid - 21, x1 - x0 - 36, 42, lit ? VT_VIOLET : VT_TILE);
+        vt_fill(x0 + 18, mid - 21, 6, 42, lit ? VT_MAGENTA : VT_EDGE);
+        if (row == v->light) {
+            (void)vt_text(end - 10, (mid) - 11, ">", 3, tone, 20, 0), end -= 22;
+            end -= vt_width(v->value, 3);
+            (void)vt_text(end, (mid) - 11, v->value, 3, tone, 90, 0);
+            (void)vt_text(end - 20, (mid) - 11, "<", 3, tone, 20, 0), end -= 34;
+        }
+        (void)vt_text(x0 + 44, (mid) - 11, v->label[row], 3, tone, end - x0 - 44, 0);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = vt_text(x, (y) - 7, "A ", 2, VT_CYAN, 40, 0) + 8;
+    x = vt_text(x, (y) - 7, v->open, 2, VT_SOFT, 130, 0) + 24;
+    x = vt_text(x, (y) - 7, "B ", 2, VT_CYAN, 40, 0) + 8;
+    (void)vt_text(x, (y) - 7, v->back, 2, VT_SOFT, 130, 0);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    return at;
+}
+
+/* The look draws a band of rows at a time: the panel is drawn once a band. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, top = (480 - h) / 2;
+    struct quick_rect at = {157, top - 3, 563, top + h + 3};
+    u32 *page = (u32 *)(void *)fb;
+    int was = vt_top;
+    vt_marking = 0;
+    for (int y0 = at.y0; y0 < at.y1; y0 += VT_BAND) {
+        int rows = at.y1 - y0 < VT_BAND ? at.y1 - y0 : VT_BAND;
+        vt_top = y0;
+        for (int i = 0; i < rows * 720; i++) vt_band[i] = page[y0 * 720 + i];
+        (void)vt_quickpane(v);
+        for (int row = 0; row < rows; row++)
+            for (int x = at.x0; x < at.x1; x++) page[(y0 + row) * 720 + x] = vt_band[row * 720 + x];
+    }
+    vt_top = was;
+    return at;
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    for (vt_top = 192; vt_top < 272; vt_top += VT_BAND) {
+        for (int y = 0; y < VT_BAND; y++)
+            for (int x = 0; x < 720; x++)
+                vt_band[y * 720 + x] = ((volatile u32 *)(fb + (u64)(u32)(vt_top + y) * RG34XX_FB_STRIDE))[x];
+        vt_text_middle(0, 720, 225, goodbye_word, VT_VIOLET, 1);
+        for (int y = 0; y < VT_BAND; y++)
+            for (int x = 0; x < 720; x++)
+                ((volatile u32 *)(fb + (u64)(u32)(vt_top + y) * RG34XX_FB_STRIDE))[x] = vt_band[y * 720 + x];
+    }
+}
+#endif

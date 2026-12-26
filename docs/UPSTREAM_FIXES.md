@@ -55,6 +55,8 @@ the single fixes first.
   between runs of one driver. Pictures side by side the same. The 32-bit driver passed the same pixel test on C, no 32-bit game has been tried.
   Mesa's own [`dc3bdbf2`](https://gitlab.freedesktop.org/mesa/mesa/-/commit/dc3bdbf2)
   does nothing here, because it still unmaps when the kernel supports `madvise`, as ours does.
+- **Mesa tiles uploaded pictures without a copy** (ours, off): [MESA_UPLOAD](MESA_UPLOAD.md). Mesa's own
+  main branch had nothing for it on 2026-12-25.
 - **Mesa checksums only on shown pictures**, nuubOS Mesa 0009. In God of War the GPU
   was busy 63% before and 47 to 56% after. No change in lighter games.
 - **Saturn texture uploads and dynarec**, nuubOS `libretro-yabasanshiro`
@@ -92,7 +94,7 @@ One core at a time.
 
 | Core | What we would gain |
 | --- | --- |
-| PCSX-ReARMed | Already [proposed as B13](HANDHELD_CHECKS.md) at `e18c574` |
+| PCSX-ReARMed | Already proposed as B13 at `e18c574` |
 | Snes9x | A memory overrun in interlaced Mode 7, MSU-1 sound, faster tiles, and DSP-4 kept in bounds (after ROCKNIX's version) |
 | PicoDrive | State loading, 32X drawing in step, a crash in video transfers |
 | Beetle PCE Fast | Faster tile cache and memory fixes |

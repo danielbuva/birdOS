@@ -436,6 +436,10 @@ A crash log then holds addresses. [kernel-names.py](../tools/system/kernel-names
 `System.map` that kernel.sh keeps beside each Image, so keep that file with every build that leaves the Mac.
 Lab kernels for initcall reports should be built with names.
 
+**Packed in [two halves](BOOT_TECHNIQUES.md#brotli) (cloud, 2026-12-25)**, on top of `small_parts`: 4,724,010 to 4,179,143 bytes, **23 ms less reading** (E). It starts
+in the emulator, but build 18's modules are refused: the kernel's record of a module has another size without names, so 1,417 of
+2,166 checksums changed. With `unused_calls_off` and `only_a53` too: **3,892,212 bytes, 35 ms less** (E), 4,545,588 as zstd. A trial from memory on an installed build is therefore not possible. It needs a whole build with its own modules.
+
 `TRIM_UNUSED_KSYMS` leaves only the exports this build's own modules use. MODVERSIONS stays, because a trial from
 memory runs a new kernel with the installed modules, and a module that doesn't fit must be refused.
 
@@ -660,7 +664,7 @@ physical timing or a decision to adopt VA39. No new guest has run.
 
 **Decision.** Worth having if B shows no loss, for the memory and the faster fork.
 Not a speed-up to expect in games.
-[Check B23](HANDHELD_CHECKS.md#3-on-b-speed-and-power). If it passes, `va39` and
+Check B23. If it passes, `va39` and
 the fragment go and the recipe sets 39 bits itself.
 
 **The larger limit is the page size.** 512 TLB entries of 4 KiB reach 2 MiB. That is a

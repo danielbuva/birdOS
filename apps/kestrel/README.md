@@ -31,7 +31,7 @@ thing that drew the screen (a press or a change of the battery): a menu left alo
 ## Frames that draw themselves
 
 A new page's words are there at once, and its frames are drawn round them over 180 ms by two pens. Any press
-finishes them. The first picture of a start is always whole. To compare on a handheld (dani: build both, decide
+finishes them. The first picture of a start is always whole. To compare on a handheld ( build both, decide
 afterwards):
 
 | Build | Frames draw themselves |

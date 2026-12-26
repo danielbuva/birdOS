@@ -1,0 +1,233 @@
+diff --git a/src/core/cpu/interp/interp.cpp b/src/core/cpu/interp/interp.cpp
+index d0fc1784..c2ffdb71 100644
+--- a/src/core/cpu/interp/interp.cpp
++++ b/src/core/cpu/interp/interp.cpp
+@@ -214,6 +214,35 @@ void run(CpuContext& cpu) {
+   }
+ }
+ 
++void run_until(CpuContext& cpu, bool (*leave)(CpuContext&)) {
++  if (census::on() && !g_census_access) g_census_access = &census::note_access;
++  const bool a9 = cpu.which == Cpu::ARM9;
++  while (cpu.hot.cycle_budget > 0) {
++    cpu.data_cycles = 0;
++    cpu.jumped = false;
++    if (cpu.thumb()) {
++      if (!a9 && cpu.hot.regs[15] == cpu::g_wait_loop_r15_7 && cpu::wait_loop_run(cpu)) continue;
++      const u16 instr = fetch16(cpu, cpu.hot.regs[15] - 4);
++      if (census::on()) census::thumb_instr(a9, instr);
++      if (cpu.nds->trace) cpu.nds->trace(cpu, instr, cpu.nds->trace_user);
++      if (a9) prefetch_cost9(cpu);
++      exec_thumb(cpu, instr);
++      if (!cpu.jumped) cpu.hot.regs[15] += 2;
++    } else {
++      const u32 instr = fetch32(cpu, cpu.hot.regs[15] - 8);
++      if (census::on()) census::arm_instr(a9, instr);
++      if (cpu.nds->trace) cpu.nds->trace(cpu, instr, cpu.nds->trace_user);
++      if (a9) prefetch_cost9(cpu);
++      exec_arm(cpu, instr);
++      if (!cpu.jumped) cpu.hot.regs[15] += 4;
++    }
++    if (cpu.defer_cost) { cpu.hot.cycle_budget -= cpu.defer_cost; cpu.defer_cost = 0; }
++    if (cpu.halted) return;
++    if (cpu.hot.irq_pending) cpu.check_irq();
++    if (cpu.jumped && leave(cpu)) return;
++  }
++}
++
+ void census_report(u64 frames) { census::report(frames); }
+ 
+ } // namespace ds::interp
+diff --git a/src/core/cpu/interp/interp.h b/src/core/cpu/interp/interp.h
+index 975ddc8c..7baeed36 100644
+--- a/src/core/cpu/interp/interp.h
++++ b/src/core/cpu/interp/interp.h
+@@ -9,6 +9,10 @@ namespace ds::interp {
+ // Both CPUs share this entry point; ARMv5TE-only forms trap on the ARM7.
+ void run(CpuContext& cpu);
+ 
++// The same on a DS, but after each jump `leave` may end it: for code the translator puts off. A halt is left to the
++// caller, with the budget as it stood.
++void run_until(CpuContext& cpu, bool (*leave)(CpuContext&));
++
+ // DS_CENSUS=1 (census builds): print the executed guest instruction census. `frames`
+ // normalises the per-frame figures.
+ void census_report(u64 frames);
+diff --git a/src/core/cpu/jit/jit.h b/src/core/cpu/jit/jit.h
+index d23effbe..fc9e394a 100644
+--- a/src/core/cpu/jit/jit.h
++++ b/src/core/cpu/jit/jit.h
+@@ -28,6 +28,7 @@ struct Stats {
+   u64 blocks_revived = 0;      // killed blocks whose guest bytes matched again
+   u64 bios_sha1_blocks = 0;    // DSi BIOS SHA-1 blocks run natively
+   u64 wait_loop_runs = 0;      // ARM7 BIOS WaitByLoop heads fast-forwarded
++  u64 passes_interpreted = 0;  // a burst's passes over blocks not translated yet
+   u64 slices_interpreted = 0;  // slices the interpreter ran for cold code (DS_JIT_WARM)
+ };
+ 
+diff --git a/src/core/cpu/jit/jit_internal.h b/src/core/cpu/jit/jit_internal.h
+index b061fa72..46031379 100644
+--- a/src/core/cpu/jit/jit_internal.h
++++ b/src/core/cpu/jit/jit_internal.h
+@@ -155,7 +155,10 @@ struct JitCpu {
+   // interpreted. Translating a block costs ~12 us on the A55, and a load's
+   // 1000-block burst was 7 ms in one frame.
+   u8 warm[LUT_SIZE] = {};
+-  std::unordered_set<u32> storm_seen;   // a storm's keys interpreted once this frame (runtime.cpp, storm())
++  // A burst's passes over code not translated yet (runtime.cpp, burst()): the frame they are of, and how many, by the
++  // LUT's hash. Two keys in one slot only make the second be translated sooner.
++  struct Passes { u16 frame; u16 n; };
++  Passes passes[LUT_SIZE] = {};
+   u8*   dispatch = nullptr;                  // w0 = key
+   u8*   link = nullptr;                      // `bl link; .word key`: patches the bl into `b block`
+   u8*   fallback = nullptr;                  // `bl fallback; .word instr; .word key`: interpret one instr, poll, dispatch
+@@ -205,10 +208,9 @@ struct Runtime {
+   size_t stubs_end = 0;        // arena below this is permanent
+   bool   stubs_fast = false;   // the timing model the stubs were emitted for (g_fast_timing)
+   bool   need_reset = false;   // reset at the next safe point
+-  // Blocks translated in the frame now running, per CPU (0 ARM9, 1 ARM7):
+-  // past kStormBlocks, code is running that will not run again (a CPU off in
+-  // memory that holds no program), and new blocks are interpreted first.
+-  static constexpr u32 kStormBlocks = 2048;
++  // Blocks translated in the frame now running, per CPU (0 ARM9, 1 ARM7): past burst_blocks a scene is starting, or a
++  // CPU is off in memory that holds no program, and a new block is interpreted for its first burst_passes.
++  u32    burst_blocks = 96, burst_passes = 4;   // DS_JIT_BURST=blocks,passes; 0 blocks: never
+   u64    tx_frame = ~u64{0};
+   u32    tx_in_frame[2] = {};
+   u32    tx_max = 0;           // DS_JIT_TXMAX: the most in any frame, printed at exit
+diff --git a/src/core/cpu/jit/runtime.cpp b/src/core/cpu/jit/runtime.cpp
+index 4bc2454f..28dc9b01 100644
+--- a/src/core/cpu/jit/runtime.cpp
++++ b/src/core/cpu/jit/runtime.cpp
+@@ -739,35 +739,49 @@ extern "C" u32 jit_h_fallback(CpuContext* cpu, u32 instr, u32 key) {
+ // takes the whole rest of the slice, hot code after the cold block included.
+ // Interpreting just the cold block would need a one-block interpreter entry.
+ static u32 warm_threshold() { static const u32 v = std::getenv("DS_JIT_WARM") ? static_cast<u32>(std::atoi(std::getenv("DS_JIT_WARM"))) : 1; return v; }
+-// A storm: this CPU has translated more blocks this frame than any game
+-// does (kStormBlocks), so it is running code it will not run again -- off in
+-// memory that holds no program, a mirror at a time. Translating each block
+-// for one pass cost hundreds of ms a frame on a Cortex-A55 (a real-time
+-// thread is killed at 200 ms under PipeWire); for the rest of the frame a
+-// block is translated only when it comes round a second time, its first
+-// pass interpreted, as DS_JIT_WARM=2 does but by exact address (the warm
+-// table's slots alias, and a sweep through mirrors keeps landing on warm ones).
+-// DS_JIT_WARM set at all (the tests set 1: translated code only) leaves it off.
+-static bool storm(JitCpu& jc) {
++// A burst: this CPU has translated burst_blocks this frame. A new scene brings
++// a thousand blocks and more at once, most of them run a few times: at 17 us a
++// block on a Cortex-A53, one picture of Mario Kart DS took 30 ms, 23 of them
++// translating. Or the CPU is off in memory that holds no program, a mirror at a
++// time, which was hundreds of ms a frame. For the rest of the frame a block is
++// translated only after burst_passes, interpreted by itself until then
++// (interp::run_until). The next frame begins again, so a scene's code is
++// translated over several pictures. DS_JIT_WARM set at all (the tests set 1:
++// translated code only) leaves it off, and a DSi, whose interpreter puts off
++// costs across instructions.
++static bool burst(const JitCpu& jc) {
+   static const bool warm_set = std::getenv("DS_JIT_WARM") != nullptr;
+-  if (warm_set) return false;
+-  Runtime& r = g_rt;
+-  const bool on = r.tx_frame == jc.ctx->nds->frame_count && r.tx_in_frame[jc.arm9 ? 0 : 1] >= Runtime::kStormBlocks;
+-  if (!on && !jc.storm_seen.empty()) jc.storm_seen.clear();
+-  return on;
++  const Runtime& r = g_rt;
++  return r.tx_in_frame[jc.arm9 ? 0 : 1] >= r.burst_blocks && r.burst_blocks && r.tx_frame == jc.ctx->nds->frame_count &&
++         !warm_set && !jc.ctx->nds->dsi;
++}
++static bool burst_cold(const JitCpu& jc, u32 key) {
++  const JitCpu::Passes& p = jc.passes[(key >> 1) & (LUT_SIZE - 1)];
++  return p.frame != static_cast<u16>(g_rt.tx_frame) || p.n < g_rt.burst_passes;
+ }
+ static bool is_cold(JitCpu& jc, u32 key) {
+-  if (warm_threshold() <= 1) return storm(jc) && !jc.blocks.count(key) && !jc.storm_seen.count(key);
++  if (warm_threshold() <= 1) return burst(jc) && burst_cold(jc, key) && !jc.blocks.count(key);
+   if (jc.blocks.count(key)) return false;
+   return static_cast<u32>(jc.warm[(key >> 1) & (LUT_SIZE - 1)]) + 1 < warm_threshold();
+ }
+ static bool cold_after_count(JitCpu& jc, u32 key) {
+-  if (warm_threshold() <= 1) return storm(jc) && !jc.blocks.count(key) && jc.storm_seen.insert(key).second;
++  if (warm_threshold() <= 1) {
++    if (!burst(jc) || !burst_cold(jc, key) || jc.blocks.count(key)) return false;
++    JitCpu::Passes& p = jc.passes[(key >> 1) & (LUT_SIZE - 1)];
++    const u16 f = static_cast<u16>(g_rt.tx_frame);
++    if (p.frame != f) p = {f, 0};
++    ++p.n;
++    ++g_rt.stats.passes_interpreted;
++    return true;
++  }
+   if (jc.blocks.count(key)) return false;
+   u8& n = jc.warm[(key >> 1) & (LUT_SIZE - 1)];
+   if (n < 255) ++n;
+   return n < warm_threshold();
+ }
++static u32 key_now(const CpuContext& cpu) { const bool thumb = cpu.thumb(); return make_key(cpu.hot.regs[15] - (thumb ? 4 : 8), thumb); }
++// After a jump in interpreted code: on with it, or is there translated code, or a block due for it?
++static bool burst_leave(CpuContext& cpu) { return !cold_after_count(*static_cast<JitCpu*>(cpu.jit), key_now(cpu)); }
+ 
+ static void weeds_check(CpuContext& cpu, u32 pc);
+ extern "C" const void* jit_h_lookup(CpuContext* cpu, u32 key) {
+@@ -982,6 +996,7 @@ bool attach(NDS& nds, bool arm9, bool arm7) {
+     // Hot code spans over a megabyte of the arena, far past the instruction
+     // TLB's reach in 4 KB pages, so block entries stall on iTLB misses: the
+     // arena is 2 MB aligned and asks for transparent huge pages (DS_JIT_HUGE=0: not).
++    if (const char* e = std::getenv("DS_JIT_BURST")) std::sscanf(e, "%u,%u", &r.burst_blocks, &r.burst_passes);
+     static const bool huge = [] { const char* e = std::getenv("DS_JIT_HUGE"); return !e || std::atoi(e) != 0; }();
+     constexpr size_t HUGE_ALIGN = HUGE_PAGE;
+     const size_t span = huge ? ARENA_BYTES + HUGE_ALIGN : ARENA_BYTES;
+@@ -1152,6 +1167,7 @@ void report(std::FILE* out) {
+     std::fprintf(out, "[jit] fastmem: %llu site faults (rewritten to the walk), %zu guest sites on the walk, %zu registered sites\n",
+                  static_cast<unsigned long long>(g_rt.fm_faults), g_rt.fm_slow.size() + g_rt.fm_ring_n, g_rt.fm_sites);
+   if (s.bios_sha1_blocks) std::fprintf(out, "[jit] DSi BIOS SHA-1 blocks run natively: %llu\n", (unsigned long long)s.bios_sha1_blocks);
++  if (s.passes_interpreted) std::fprintf(out, "[jit] bursts: %llu passes over new blocks interpreted (DS_JIT_BURST=%u,%u)\n", (unsigned long long)s.passes_interpreted, g_rt.burst_blocks, g_rt.burst_passes);
+   if (s.slices_interpreted) std::fprintf(out, "[jit] cold code: %llu slices interpreted (DS_JIT_WARM)\n", (unsigned long long)s.slices_interpreted);
+   if (const cpu::WaitLoopStats& w = cpu::wait_loop_stats(); w.runs)
+     std::fprintf(out, "[jit] ARM7 WaitByLoop fast-forwarded %llu times: %llu iterations, %llu ARM7 cycles\n", (unsigned long long)w.runs, (unsigned long long)w.iterations, (unsigned long long)w.cycles);
+@@ -1285,11 +1301,15 @@ const void* lookup(CpuContext& cpu) {
+   Runtime& r = g_rt;
+   for (;;) {
+     if (r.need_reset) reset_arena();
+-    const bool thumb = cpu.thumb();
+-    const u32 key = make_key(cpu.hot.regs[15] - (thumb ? 4 : 8), thumb);
++    const u32 key = key_now(cpu);
+     weeds_check(cpu, key_pc(key));
+     const u64 lut = jc.lut[(key >> 1) & (LUT_SIZE - 1)];
+     if (static_cast<u32>(lut) != key && cold_after_count(jc, key)) {
++      if (warm_threshold() <= 1) {
++        interp::run_until(cpu, &burst_leave);
++        if (cpu.halted || cpu.hot.cycle_budget <= 0) return r.exit_r15;
++        continue;
++      }
+       // Cold: the interpreter takes the rest of the slice, and translated
+       // code is entered only to leave (the state is already in ctx).
+       interp::run(cpu);
+diff --git a/tests/jit_test.cpp b/tests/jit_test.cpp
+index b210454b..011da7e0 100644
+--- a/tests/jit_test.cpp
++++ b/tests/jit_test.cpp
+@@ -380,6 +380,7 @@ bool run_both(Machine& mi, Machine& mj, const Trial& tr, bool a9, u32 seed, bool
+   const char* tp = std::getenv("DS_FUZZ_TRACE");
+   if (g_ram_dirty) { wipe_ram(mi); wipe_ram(mj); g_ram_dirty = false; }
+   jit::flush(mj.cpu);
++  ++mi.nds.frame_count; ++mj.nds.frame_count;   // a burst is counted by the frame
+   load_trial(mi, tr, a9);
+   load_trial(mj, tr, a9);
+   if (tp) {
+@@ -846,7 +847,9 @@ void fuzz(Cpu which, bool thumb, u32 trials, u32 seed0) {
+ } // namespace
+ 
+ int main(int argc, char** argv) {
+-  setenv("DS_JIT_WARM", "1", 1);   // the trials must run translated code, not the cold-code interpreter path
++  // The trials must run translated code, not the cold-code interpreter path. With DS_JIT_BURST=1,2 they mix the two:
++  // new blocks are interpreted for their first two passes and translated after.
++  if (!std::getenv("DS_JIT_BURST")) setenv("DS_JIT_WARM", "1", 1);
+   const u32 trials = argc > 1 ? static_cast<u32>(std::atoi(argv[1])) : 400;
+   // test_jit <count> <seed> [set]: run <count> trials from <seed> in one set,
+   // and nothing else. <count> 1 is the single-trial form; a larger count
+@@ -884,6 +887,7 @@ int main(int argc, char** argv) {
+   const jit::Stats& s = jit::stats();
+   std::printf("jit: %llu blocks, %llu inline instrs, %llu fallbacks\n",
+               (unsigned long long)s.blocks_translated, (unsigned long long)s.instrs_translated, (unsigned long long)s.instrs_fallback);
++  if (s.passes_interpreted) std::printf("jit: %llu passes over new blocks interpreted\n", (unsigned long long)s.passes_interpreted);
+   std::puts("jit: ok");
+   return 0;
+ }

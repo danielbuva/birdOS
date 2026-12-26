@@ -201,6 +201,39 @@ n=5 each, alternating, median and range. Direction only:
 answers, an early client plays on the dummy output and moves to the speaker at
 the saved volume, the child is reaped, and a job that fails costs nothing.
 
+### A game that starts beside the sound server
+
+Written 2026-12-25 and **off**, on no handheld: only a card with the file `Bird/dev/sound-late` on BIRD-DATA has it, and only a
+build with this `bird-scope` and RetroArch. A game chosen right after a start used to wait, before RetroArch was even started,
+until the sound server answered: **390 ms on A with build 20** (15 of 15 starts).
+
+With the file, and only while the server isn't running yet, `bird-run.h` asks for it and starts RetroArch at once. RetroArch
+loads the core and opens the picture, and waits just before it connects its sound ([bird-sound-gate.patch](../tools/system/bird-sound-gate.patch))
+for the file `/run/bird/sound-gate`. The owner makes it once the server answers and the volume worker has ended, which is the
+order as before. So no sound is lost: the game runs no frame before it. If the server fails, or 3 s pass, the gate is made
+anyway and the game plays without sound. Before this it did not start.
+
+The most it can save is those 390 ms, and less where RetroArch gets to its sound sooner than the server is up. Loading the two
+side by side also shares the card.
+
+**On A it does not pay (2026-12-25): closed, it stays off.** Starts from memory into the same Game Boy game, eight each in turn, the two programs of build 20
+with only this change, the panel's buffer read at every refresh ([game-start.c](../tools/bench/game-start.c)). In seconds after Linux begins, median:
+
+| | RetroArch starts | First picture of the game | Sound starts |
+| --- | --- | --- | --- |
+| As it is | 1.106 | **1.940** (1.913 to 1.963) | 1.903 |
+| Late sound | 0.840 | **1.908** (1.863 to 1.926) | 1.868 |
+| As it is, `bird-readahead` stopped once the game starts | 1.100 | **1.947** (1.915 to 1.971) | 1.903 |
+
+RetroArch opens its sound before the game's first frame, so the picture can't come before it. By round the picture is 0.043 s sooner, not the 0.1 s that were asked for.
+What it did 0.27 s sooner took longer: it then reads its files while the start reads others. An earlier run of 16 starts gave the same for the sound (0.036 s).
+Stopping `bird-readahead` changes nothing either: RetroArch then waits more often for the card itself. No game failed, nobody listened. RetroArch and `bird-scope` lay on the
+data partition as plain copies in all three, which costs about 0.17 s: with the installed programs the first picture comes at 1.774 s. The rows compare with each other, not with an
+installed start.
+
+PSP, DS, ports, films and books wait as before.
+[test-sound-late.py](../kernel/rocknix/tests/test-sound-late.py) runs the owner's side against a stand-in for PID 1.
+
 ## Menu sounds
 
 `bird-chime` ([MENU](MENU.md#sounds-screensaver-and-clips)) is an ordinary Pulse client of the sound process, only
@@ -234,7 +267,7 @@ would have to reopen its device, so they stay silent until left.
 
 ## How a game's sound begins
 
-**On `main` since December 24, 2026, in no build, not yet heard on a unit.** dani heard Crazy Taxi on C (build 17)
+**On `main` since December 24, 2026, in no build, not yet heard on a unit.** The owner heard Crazy Taxi on C (build 17)
 begin suddenly and with a click at every start. Recordings of the speaker's monitor show a fault in
 what the program delivers, before the amplifier:
 
@@ -274,7 +307,7 @@ Not covered: a game that keeps up for two pictures and stalls after that.
 
 ## The crackle in every game
 
-dani heard crackling in games on C and A (2026-12-24). The sound had not run out:
+The owner heard crackling in games on C and A (2026-12-24). The sound had not run out:
 C's V-Rally 3 had 480 to 576 frames waiting each time it broke off. Linux misread
 how far the sound engine had come.
 
@@ -300,7 +333,7 @@ The last row is that rule run beside a playing game from a small program that
 only reads the engine's registers. It costs one more register read, and at worst
 about 1.5 us at a block's end. The buffers stay as they are, so a press is heard
 no later. With it A's sound ran at 48,000.0 frames a second for the whole 15 minutes, without an underrun or a new kernel
-message (2026-12-24, volume 0). Owed: V-Rally 3 on C, three times four minutes, with a build that has it, and dani's ears.
+message (2026-12-24, volume 0). Owed: V-Rally 3 on C, three times four minutes, with a build that has it, and a person listening.
 
 ### Clicks at a game's edges
 
@@ -325,8 +358,9 @@ A pause shorter than one turn of the graph fills the ring to its half again, whi
 
 [check-sound-edges.py](../tools/cloud/check-sound-edges.py) plays an even tone through a real RetroArch and sound
 server on a computer, with a late picture every 0.8 s, two pauses and an end in each of six games: **66 clicks
-before, none after**, the same 16 s of tone. Next: a build with it, heavy N64 and Dreamcast games on C, Crazy Taxi going on from a
-position (B39, where two ways to begin meet), dani's ears.
+before, none after**, the same 16 s of tone (again with `main` of 2026-12-25). `soft_edge=1` in
+[apps.sh](../tools/system/apps.sh) switches it on. Next: a build with it, heavy N64 and Dreamcast games on C, Crazy Taxi going on from a
+position (B39, where two ways to begin meet), a person listening.
 
 **PSP, DS and ports** play through the PulseAudio server, so their edges are smoothed there, in
 [pipewire-soft-edge.patch](../tools/system/pipewire-soft-edge.patch), off as well: where a program is late, pauses, closes its sound or ends. The
@@ -613,7 +647,7 @@ one 60 s run each, after the first 20 s:
 | Soulcalibur from its start | 14 and 15, 1.25 and 1.20 s | 15, 1.19 s |
 | Super Mario 64 as shipped, half speed | 1409, 29.9 s | 1351, 29.9 s |
 
-**The choppy sound dani heard on A that night is the same on both versions.** Super Mario 64 as shipped runs at half
+**The choppy sound the owner heard on A that night is the same on both versions.** Super Mario 64 as shipped runs at half
 speed, so half its sound is missing. Soulcalibur has short stalls of its own, cause still open. In the first 20 s, while a position loads, both versions
 break up, neither always more than the other. In Super Mario 64 at full speed the card's underrun counter
 never rose and at least 9.5 and 9.2 ms stayed queued. It rose on 1.2.8 in a silent minute of Kirby.
@@ -621,10 +655,10 @@ never rose and at least 9.5 and 9.2 ms stayed queued. It rose on 1.2.8 in a sile
 The saved volume held. MPV, PPSSPP, DraStic and an SDL test program each opened a stream, and
 sound worked after switching back. Not settled: memory after longer use (9069 against 9815 KiB, but after
 different use, so not comparable), a real port, Bluetooth, and the new version's own log, which was not kept.
-[The checks owed](HANDHELD_CHECKS.md#2-on-c-first-install-safety-and-sound) are item 11.
+The checks owed are item 11.
 
 **First full build with it.** Use new volumes (`BIRD_SOURCE_VOLUME=bird-source-pw1612`, 32-bit adds
-`-armhf`) and the full stage list of the [source handoff](SOURCE_SYSTEM_HANDOFF.md). `base` applies all
+`-armhf`) and the full stage list of the source handoff. `base` applies all
 three patches without fuzz. The AAC sums in `apps.sh` were made with Ubuntu's fdk-aac: if only
 AAC differs, run the probe twice, check that it repeats and take the new sums. aptX or
 LDAC differing is a fault. The 32-bit client library was not built in the cloud.

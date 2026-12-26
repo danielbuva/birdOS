@@ -105,8 +105,11 @@ static void kf_span(int y, int x0, int x1, u32 tone, u32 share) {
     if (x0 >= x1) return;
     u32 *out = kf_line(y);
     if (share >= 256U) {
+        u64 pair = (u64)tone << 32 | tone;
+        xrgb_quad quad = (xrgb_quad)pair << 64 | pair;
         if (x0 & 1) out[x0++] = tone;
-        for (; x0 + 1 < x1; x0 += 2) *(u64 *)(out + x0) = (u64)tone << 32 | tone;
+        for (; x0 + 3 < x1; x0 += 4) *(xrgb_quad *)(out + x0) = quad;
+        for (; x0 + 1 < x1; x0 += 2) *(u64 *)(out + x0) = pair;
         if (x0 < x1) out[x0] = tone;
         return;
     }
@@ -115,6 +118,18 @@ static void kf_span(int y, int x0, int x1, u32 tone, u32 share) {
     u16 b = (u16)((tone & 255U) * share), g = (u16)((tone >> 8 & 255U) * share);
     u16 r = (u16)((tone >> 16 & 255U) * share);
     kf_wide add = {b, g, r, 0, b, g, r, 0};
+    typedef u8 kf_four __attribute__((vector_size(16), aligned(4), may_alias));
+    for (; x0 + 3 < x1; x0 += 4) {
+        kf_four *at = (kf_four *)(out + x0);
+        kf_four raw = *at;
+        kf_two lo = __builtin_shufflevector(raw, raw, 0,1,2,3,4,5,6,7);
+        kf_two hi = __builtin_shufflevector(raw, raw, 8,9,10,11,12,13,14,15);
+        kf_wide a = __builtin_convertvector(lo, kf_wide);
+        kf_wide b = __builtin_convertvector(hi, kf_wide);
+        lo = __builtin_convertvector((a * keep + add) >> 8, kf_two);
+        hi = __builtin_convertvector((b * keep + add) >> 8, kf_two);
+        *at = __builtin_shufflevector(lo, hi, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15);
+    }
     for (; x0 + 1 < x1; x0 += 2) {
         kf_two *at = (kf_two *)(out + x0);
         kf_wide under = __builtin_convertvector(*at, kf_wide);
@@ -129,19 +144,30 @@ static void kf_blend(int x, int y, int width, int height, u32 tone, u32 share) {
 
 /* A mask in one colour. */
 static void kf_mask(int x, int y, const u8 *mask, int width, int height, u32 tone, u32 alpha) {
-    for (int row = 0; row < height; row++) {
-        if (y + row < kf_y0 || y + row >= kf_y1) continue;
+    int left = x < kf_x0 ? kf_x0 - x : 0, right = x + width > kf_x1 ? kf_x1 - x : width;
+    int top = y < kf_y0 ? kf_y0 - y : 0, bottom = y + height > kf_y1 ? kf_y1 - y : height;
+    for (int row = top; row < bottom; row++) {
         u32 *out = kf_line(y + row);
         const u8 *from = mask + row * width;
-        for (int column = 0; column < width; column++) {
+        for (int column = left; column < right; column++) {
             u32 a = from[column];
-            if (!a || x + column < kf_x0 || x + column >= kf_x1) continue;
+            if (!a) continue;
             out[x + column] = kf_mix(out[x + column], tone, (a + (a >> 7)) * alpha >> 8);
         }
     }
 }
 
 static u32 kf_root(u64 value) {
+#if defined(__clang__)
+    /* Corners are within the original 32-bit radicand domain, exactly
+     * representable as double. Correct nearest sqrt to the integer floor. */
+    if (value <= 0xffffffffULL) {
+        u64 q = (u64)__builtin_elementwise_sqrt((double)value);
+        if (q * q > value) q--;
+        if ((q + 1U) * (q + 1U) <= value) q++;
+        return (u32)q;
+    }
+#endif
     u64 root = 0U;
     for (u64 bit = 1ULL << 30; bit; bit >>= 2) {
         if (value >= root + bit) {
@@ -168,6 +194,10 @@ static void kf_row_span(int y, int x0, int x1, int inset, u32 tone, u32 share) {
     int whole = inset >> 8, part = 256 - (inset & 255);
     u32 edge = share * (u32)part >> 8;
     if (x1 - x0 <= 2 * whole + 1) return;
+    if (part == 256) {
+        kf_span(y, x0 + whole, x1 - whole, tone, share);
+        return;
+    }
     kf_span(y, x0 + whole, x0 + whole + 1, tone, edge);
     kf_span(y, x1 - whole - 1, x1 - whole, tone, edge);
     kf_span(y, x0 + whole + 1, x1 - whole - 1, tone, share);
@@ -180,7 +210,7 @@ static void kf_round(int x, int y, int w, int h, int r, u32 top, u32 bottom, int
     for (int row = 0; row < h; row++) {
         if (y + row < kf_y0 || y + row >= kf_y1) continue;
         u32 t = h > 1 ? (u32)row * 256U / (u32)(h - 1) : 0U;
-        kf_row_span(y + row, x, x + w, kf_inset(row, h, r), kf_mix(top, bottom, t),
+        kf_row_span(y + row, x, x + w, kf_inset(row, h, r), top == bottom ? top : kf_mix(top, bottom, t),
                     (u32)(a_top + (a_bottom - a_top) * (int)t / 256));
     }
 }
@@ -198,6 +228,11 @@ static void kf_rim(int x, int y, int w, int h, int r, int thick, u32 tone, u32 s
         int in = thick * 256 + kf_inset(row - thick, h - 2 * thick, r > thick ? r - thick : 0);
         int a = out >> 8, b = (in + 255) >> 8;
         u32 edge = share * (u32)(256 - (out & 255)) >> 8;
+        if (!(out & 255) && b > a && 2 * b <= w) {
+            kf_span(y + row, x + a, x + b, tone, share);
+            kf_span(y + row, x + w - b, x + w - a, tone, share);
+            continue;
+        }
         kf_span(y + row, x + a, x + a + 1, tone, edge);
         kf_span(y + row, x + w - a - 1, x + w - a, tone, edge);
         kf_span(y + row, x + a + 1, x + b, tone, share);
@@ -234,6 +269,19 @@ static void kf_bubble_at(int x, int y, u32 size, u32 alpha) {
     kf_mask(x, y, mask, wide, wide, KF_WHITE, alpha);
 }
 
+/* A water ray has only two alternating colors on a row. */
+static void kf_pair_span(u32 *out, int x0, int x1, u32 even, u32 odd) {
+    if (x0 < kf_x0) x0 = kf_x0;
+    if (x1 > kf_x1) x1 = kf_x1;
+    if (x0 >= x1) return;
+    u64 pair = (u64)odd << 32 | even;
+    xrgb_quad quad = (xrgb_quad)pair << 64 | pair;
+    if (x0 & 1) out[x0++] = odd;
+    for (; x0 + 3 < x1; x0 += 4) *(xrgb_quad *)(out + x0) = quad;
+    for (; x0 + 1 < x1; x0 += 2) *(u64 *)(out + x0) = pair;
+    if (x0 < x1) out[x0] = even;
+}
+
 /* The tank, inside the box. Computed, not kept. */
 static void kf_water(void) {
     static const struct { short x, wide, lean; u8 light; } ray[] = {
@@ -253,16 +301,34 @@ static void kf_water(void) {
         u32 *out = kf_line(y);
         u32 even = kf_depth(y, y & 1), odd = kf_depth(y, !(y & 1));
         u64 pair = (u64)odd << 32 | even;
-        for (int x = kf_x0 & ~1; x < kf_x1; x += 2) *(u64 *)(out + x) = pair;
-    }
-    /* Light from above. */
-    for (int y = kf_y0; y < kf_y1 && y < 380; y++)
+        xrgb_quad quad = (xrgb_quad)pair << 64 | pair;
+        int x = kf_x0 & ~1;
+        for (; x + 7 < kf_x1; x += 8) {
+            *(xrgb_quad *)(out + x) = quad;
+            *(xrgb_quad *)(out + x + 4) = quad;
+        }
+        for (; x < kf_x1; x += 2) *(u64 *)(out + x) = pair;
+        if (y >= 380) continue;
+        /* Disjoint rays each blend the same two row colors once, and
+         * twice in the middle. Keep the original two blends, not a
+         * combined alpha; fall back if a later ray overlaps one before. */
+        int previous_end = -1;
         for (u32 i = 0U; i < sizeof(ray) / sizeof(ray[0]); i++) {
             u32 light = (u32)ray[i].light * (u32)(380 - y) / 380U;
             int x = ray[i].x + y * ray[i].lean / 512, wide = ray[i].wide + y / 8;
-            kf_span(y, x, x + wide, KF_WHITE, light);
-            kf_span(y, x + wide / 4, x + wide * 3 / 4, KF_WHITE, light);
+            if (!light) continue;
+            if (x < previous_end) {
+                kf_span(y, x, x + wide, KF_WHITE, light);
+                kf_span(y, x + wide / 4, x + wide * 3 / 4, KF_WHITE, light);
+            } else {
+                u32 a = kf_mix(even, KF_WHITE, light), b = kf_mix(odd, KF_WHITE, light);
+                kf_pair_span(out, x, x + wide, a, b);
+                kf_pair_span(out, x + wide / 4, x + wide * 3 / 4,
+                             kf_mix(a, KF_WHITE, light), kf_mix(b, KF_WHITE, light));
+            }
+            if (x + wide > previous_end) previous_end = x + wide;
         }
+    }
     /* Weeds. */
     for (u32 i = 0U; i < sizeof(weed) / sizeof(weed[0]); i++)
         for (int up = 0; up < weed[i].tall; up++) {
@@ -273,12 +339,19 @@ static void kf_water(void) {
             kf_span(y, x, x + wide, weed[i].tone, 225U);
             kf_span(y, x + 1, x + 2, KF_WHITE, 60U);
         }
-    /* Sand, in two soft dunes. */
+    /* Sand, in two soft dunes. A column shares the same depth ramp. */
+    u32 sand[34];
+    for (u32 depth = 0; depth < 34; depth++)
+        sand[depth] = depth < 3 ? 0xfff1c4U : kf_mix(0xe9d59aU, 0xb89c67U, depth * 8U);
     for (int x = kf_x0 & ~3; x < kf_x1; x += 4) {
         int top = KF_H - 26 + kf_wave(x * 3 + 100) * 7 / 256;
-        for (int y = top; y < KF_H; y++)
-            kf_span(y, x, x + 4, y - top < 3 ? 0xfff1c4U : kf_mix(0xe9d59aU, 0xb89c67U,
-                    (u32)(y - top) * 8U), 256U);
+        int left = x < kf_x0 ? kf_x0 : x, right = x + 4 < kf_x1 ? x + 4 : kf_x1;
+        int first = top < kf_y0 ? kf_y0 : top;
+        for (int y = first; y < kf_y1; y++) {
+            u32 tone = sand[y - top];
+            u32 *out = kf_line(y);
+            for (int px = left; px < right; px++) out[px] = tone;
+        }
     }
     for (u32 i = 0U; i < sizeof(still) / sizeof(still[0]); i++)
         kf_bubble_at(still[i].x, still[i].y, still[i].size, 190U);
@@ -1170,7 +1243,9 @@ static void kf_blit(const u32 *from, long stride_top, int x0, int y0, int x1, in
         const xrgb_quad *in = (const xrgb_quad *)(from + (long)(y - stride_top) * KF_W + x0);
         volatile xrgb_quad *to =
             (volatile xrgb_quad *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE + (u64)x0 * 4U);
-        for (int n = (x1 - x0) / 4; n > 0; n--) *to++ = *in++;
+        int n = (x1 - x0) / 4;
+        for (; n >= 2; n -= 2) { to[0] = in[0]; to[1] = in[1]; to += 2; in += 2; }
+        if (n) *to = *in;
     }
     BIRD_PROFILE_RECTANGLE(x0, y0, x1 - x0, y1 - y0);
 }
@@ -1533,3 +1608,73 @@ static void look_service(void) {
     if (kf.glint && now - kf.glint >= KF_GLINT_MS + 40U) kf.glint = 0U;
     kf_present(0);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void kf_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) kf_page[row * 720 + column] = tone;
+}
+
+static void kf_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        kf_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* A pane of the aquarium: water that darkens downward, the chosen line a glass pill with a shine. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 26;
+    u32 *drawing = kf_to;
+    int strip = kf_top;
+    kf_to = kf_page, kf_top = 0;
+    kf_x0 = 0, kf_x1 = KF_W, kf_y0 = 0, kf_y1 = KF_H;
+    kf_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0xbfe9ffU);
+    kf_slab(x0, top, x1, bottom, r, 0x1d6f9fU);
+    for (int y = top + 26; y < bottom - 26; y++) {
+        u32 part = (u32)((y - top) * 256 / h);
+        u32 rb = (((0x2a8fc4U) & 0xff00ffU) * (256U - part) + ((0x0b2f4eU) & 0xff00ffU) * part) >> 8 & 0xff00ffU;
+        u32 g = (((0x2a8fc4U) & 0x00ff00U) * (256U - part) + ((0x0b2f4eU) & 0x00ff00U) * part) >> 8 & 0x00ff00U;
+        kf_qfill(x0, y, x1 - x0, 1, rb | g);
+    }
+    (void)kf_text(&kf_big, x0 + 26, top + 30, v->title, KF_WHITE, 256U, 220);
+    if (v->battery[0])
+        (void)kf_text(&kf_small, x1 - 26 - kf_width(&kf_small, v->battery), top + 30, v->battery, 0xbfdcecU, 256U, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? KF_INK : KF_WHITE;
+        if (lit) kf_slab(x0 + 18, mid - 21, x1 - 18, mid + 21, 20, 0xdff4ffU);
+        if (lit) kf_slab(x0 + 30, mid - 17, x1 - 30, mid - 9, 4, KF_WHITE);
+        if (row == v->light) {
+            (void)kf_text(&kf_mid, end - 10, mid, ">", tone, 256U, 20), end -= 22;
+            end -= kf_width(&kf_mid, v->value);
+            (void)kf_text(&kf_mid, end, mid, v->value, tone, 256U, 90);
+            (void)kf_text(&kf_mid, end - 20, mid, "<", tone, 256U, 20), end -= 34;
+        }
+        (void)kf_text(&kf_mid, x0 + 44, mid, v->label[row], tone, 256U, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = kf_text(&kf_small, x, y, "A ", KF_GOLD, 256U, 40) + 8;
+    x = kf_text(&kf_small, x, y, v->open, 0xbfdcecU, 256U, 130) + 24;
+    x = kf_text(&kf_small, x, y, "B ", KF_GOLD, 256U, 40) + 8;
+    (void)kf_text(&kf_small, x, y, v->back, 0xbfdcecU, 256U, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(kf_page, at);
+    kf_to = drawing, kf_top = strip;
+    return at;
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(kf_home);
+    kf_to = kf_home;
+    kf_top = 0;
+    kf_clip(0, 0, KF_W, KF_H);
+    kf_centred(&kf_big, 360, 230, goodbye_title(), 0xffffffU, 256U, 600);
+    goodbye_give(kf_home);
+}
+#endif

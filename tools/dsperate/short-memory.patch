@@ -1,0 +1,781 @@
+diff --git a/src/core/cpu/jit/a64/emit.h b/src/core/cpu/jit/a64/emit.h
+index b10b24f1..c05c8e28 100644
+--- a/src/core/cpu/jit/a64/emit.h
++++ b/src/core/cpu/jit/a64/emit.h
+@@ -111,6 +111,8 @@ public:
+     if (!s && is_addsub_imm(0u - v)) { addsub_imm(0, s, rd, rn, 0u - v, false); return; }
+     mov_imm(tmp, v); addsub_reg(1, s, rd, rn, tmp, LSL, 0, false);
+   }
++  void add_imm_any64(u32 rd, u32 rn, u32 v, u32 tmp) { if (is_addsub_imm(v)) add_imm(rd, rn, v, true); else { mov_imm(tmp, v); add_reg(rd, rn, tmp, LSL, 0, true); } }
++  void sub_imm_any64(u32 rd, u32 rn, u32 v, u32 tmp) { if (is_addsub_imm(v)) sub_imm(rd, rn, v, true); else { mov_imm(tmp, v); sub_reg(rd, rn, tmp, LSL, 0, true); } }
+   void add_sub(bool sub, bool s, u32 rd, u32 rn, u32 rm) { addsub_reg(sub ? 1 : 0, s, rd, rn, rm, LSL, 0, false); }
+   void add_reg(u32 rd, u32 rn, u32 rm, Shift sh = LSL, u32 amt = 0, bool sf = false) { addsub_reg(0, false, rd, rn, rm, sh, amt, sf); }
+   void sub_reg(u32 rd, u32 rn, u32 rm, Shift sh = LSL, u32 amt = 0, bool sf = false) { addsub_reg(1, false, rd, rn, rm, sh, amt, sf); }
+@@ -215,6 +217,15 @@ public:
+   void stur_w(u32 rt, u32 rn, s32 off) { ldst_simm9(0xB8000000u, rt, rn, off); }
+   void ldur_x(u32 rt, u32 rn, s32 off) { ldst_simm9(0xF8400000u, rt, rn, off); }
+   void stur_x(u32 rt, u32 rn, s32 off) { ldst_simm9(0xF8000000u, rt, rn, off); }
++  // One load or store of `size` bytes at [xn, #off]; `op` is the unsigned-offset encoding. The caller has
++  // asked ldst_reaches().
++  static bool ldst_reaches(s32 off, u32 size) {
++    return (off >= 0 && off % static_cast<s32>(size) == 0 && off / static_cast<s32>(size) < 0x1000) || (off >= -256 && off < 256);
++  }
++  void ldst_off(u32 op, u32 rt, u32 rn, s32 off, u32 size) {
++    if (off >= 0 && off % static_cast<s32>(size) == 0 && off / static_cast<s32>(size) < 0x1000) ldst_uimm(op, rt, rn, static_cast<u32>(off), size);
++    else ldst_simm9(op & ~0x01000000u, rt, rn, off);
++  }
+   // Register offset: [xn, wm, uxtw] (ext = 2) or [xn, xm] (ext = 3), optional shift by access size.
+   void ldr_w_reg(u32 rt, u32 xn, u32 rm, bool x = false, bool scale = false)   { ldst_reg(0xB8600800u, rt, xn, rm, x, scale); }
+   void str_w_reg(u32 rt, u32 xn, u32 rm, bool x = false, bool scale = false)   { ldst_reg(0xB8200800u, rt, xn, rm, x, scale); }
+diff --git a/src/core/cpu/jit/a64/translate.cpp b/src/core/cpu/jit/a64/translate.cpp
+index 8f160b7b..d4004f72 100644
+--- a/src/core/cpu/jit/a64/translate.cpp
++++ b/src/core/cpu/jit/a64/translate.cpp
+@@ -402,7 +402,7 @@ private:
+   // Fastmem sites; resume_cold is cold-relative until finish().
+   struct FmSiteRel { u32 fault; u32 patch; u32 resume_cold; u64 guest; };
+   std::vector<FmSiteRel> fm_sites_;
+-  u32 fm_faults_[4] = {};
++  u32 fm_faults_[8] = {};   // a block transfer makes up to eight accesses, two registers each
+   u32 fm_nfaults_ = 0;
+   static std::vector<Instr>& scratch_instrs() { static thread_local std::vector<Instr> v; return v; }
+   static std::vector<Fix>& scratch_fixes() { static thread_local std::vector<Fix> v; return v; }
+@@ -562,10 +562,20 @@ private:
+     pending_ += c;
+   }
+   void flush_pending() {
+-    if (!pending_) return;
+-    e().sub_imm_any(R_BUDGET, R_BUDGET, pending_, SCRATCH0);
++    budget_take(pending_);
+     pending_ = 0;
+   }
++  // Without a scratch register: w0 may hold a branch target.
++  void budget_take(u32 c) {
++    assert(c < (1u << 24));
++    if (c & 0xFFF) e().sub_imm(R_BUDGET, R_BUDGET, c & 0xFFF);
++    if (c >> 12) e().sub_imm(R_BUDGET, R_BUDGET, c & 0xFFF000);
++  }
++  void budget_give(u32 c) {
++    assert(c < (1u << 24));
++    if (c & 0xFFF) e().add_imm(R_BUDGET, R_BUDGET, c & 0xFFF);
++    if (c >> 12) e().add_imm(R_BUDGET, R_BUDGET, c & 0xFFF000);
++  }
+   void emit_budget_check(u32 exit_key) {
+     assert(!in_cold());
+     const size_t t = hot_.tbnz_fwd(R_BUDGET, 31);
+@@ -801,7 +811,7 @@ private:
+   // ---- fastmem ----
+   bool fm_fast() const { return jc_.fastmem && !rt().fm_is_slow(fm_key(a9_, pc_, thumb_)); }
+   size_t fm_base() { const size_t at = hot_.size(); hot_.mov(SCRATCH3, R_PT, true); return at; }
+-  void fm_fault_here() { fm_faults_[fm_nfaults_++] = static_cast<u32>(hot_.size()); }
++  void fm_fault_here() { assert(fm_nfaults_ < std::size(fm_faults_)); fm_faults_[fm_nfaults_++] = static_cast<u32>(hot_.size()); }
+   // Cold walk for `patch`: x3 = host base for w1, then resume at patch + 4.
+   // fail_to == ~0 returns the failure branches unbound. pre_resume_align re-derives w2.
+   FailList fm_cold_walk(size_t patch, bool store, size_t fail_to, bool pre_resume_align) {
+@@ -1224,6 +1234,386 @@ private:
+     if (dst == SCRATCH7) { if (pre) e().mov(SCRATCH1, SCRATCH7); else e().mov(SCRATCH1, hb); }
+   }
+ 
++  // ---- short accesses (birdOS) ----------------------------------------------------------------
++  // Under fast timing with a guest view, a load or store is the access itself and what little its address
++  // needs. Three things make that possible:
++  //
++  // - Nothing reads the budget between a block's instructions unless a slow path does. So an access adds
++  //   its cost to pending_ like any other instruction; the slow path charges what is owed before it calls
++  //   out, polls with the exact budget and gives the cycles back before it returns.
++  // - The view reserves four times the guest space. A word's address is formed as view + (ror(a, 2) << 2):
++  //   the guest byte itself when `a` is aligned, and past the guest space, where nothing is mapped, when it
++  //   is not. The rotation a misaligned load needs is left to the cold path. Halfwords the same with ror 1.
++  // - A base register used more than once is kept as a host address (an anchor), and its accesses are
++  //   `ldr w, [x, #off]`. x15-x17 hold them: x15 is the timing table, which fast timing never reads, and
++  //   the other two are the call stubs' own. Every cold path that calls a stub makes them again.
++  //
++  // A faulting access is patched to its cold path as before, which starts over from the guest registers:
++  // the hot path writes none before its last access.
++  struct Anchor { u32 host; u32 guest = 16; s32 delta = 0; u32 align = 0; u32 used = 0; };   // guest register now = value held + delta
++  static constexpr u32 ANCHORS = 3;
++  Anchor anchors_[ANCHORS] = {{15}, {16}, {17}};
++  u32 cur_idx_ = 0;
++  u32 cur_writes_ = 0;       // guest registers this instruction leaves with a value no anchor can follow
++  bool in_arm_ = false;      // inside a conditional instruction's body
++  u32 outer_ = 0;            // cycles pending from before that body
++
++  bool short_mem() const { return g_fast_timing && jc_.fastmem; }
++  void anchors_kill(u32 mask) { for (Anchor& a : anchors_) if (a.guest < 16 && (mask >> a.guest & 1)) a.guest = 16; }
++  void anchors_drop() { for (Anchor& a : anchors_) a.guest = 16; }
++  // The guest register moved by a constant.
++  void anchors_move(u32 rn, s32 by) { for (Anchor& a : anchors_) if (a.guest == rn) { a.delta += by; if (a.delta > 0x4000 || a.delta < -0x4000) a.guest = 16; } }
++  // x`host` = view + the guest register less `delta`. Clobbers w4, w5.
++  void emit_anchor(u32 host, u32 rn, s32 delta, u32 align) {
++    u32 src = host_reg(rn);
++    if (delta) { e().sub_imm_any(SCRATCH4, src, static_cast<u32>(delta), SCRATCH5); src = SCRATCH4; }
++    if (align) { e().ror_imm(SCRATCH4, src, align); src = SCRATCH4; }
++    e().add_uxtw(host, R_PT, src, align);
++  }
++  // In a cold path that called a stub: the anchors the rest of the block may use.
++  void anchors_restore() {
++    for (const Anchor& a : anchors_) if (a.guest < 16 && !(cur_writes_ >> a.guest & 1)) emit_anchor(a.host, a.guest, a.delta, a.align);
++  }
++  Anchor* anchor_find(u32 rn, u32 align) {
++    for (Anchor& a : anchors_) if (a.guest == rn && a.align >= align) { a.used = cur_idx_; return &a; }
++    return nullptr;
++  }
++  Anchor* anchor_make(u32 rn, u32 align) {
++    Anchor* pick = &anchors_[0];
++    for (Anchor& a : anchors_) {
++      if (a.guest == rn) { pick = &a; break; }
++      if (pick->guest < 16 && (a.guest >= 16 || a.used < pick->used)) pick = &a;
++    }
++    pick->guest = rn; pick->delta = 0; pick->align = align; pick->used = cur_idx_;
++    emit_anchor(pick->host, rn, 0, align);
++    return pick;
++  }
++  // An access with a constant offset from a register: which, and the alignment it needs.
++  bool based_access(u32 raw, u32& rn, u32& align) const {
++    if (thumb_) {
++      const u16 t = static_cast<u16>(raw);
++      switch (arm::decode_thumb(t)) {
++      case TOp::LdrStrImm5: rn = (t >> 3) & 7; align = (t & (1u << 12)) ? 0 : 2; return true;
++      case TOp::LdrStrHImm5: rn = (t >> 3) & 7; align = 1; return true;
++      case TOp::LdrStrSpRel: case TOp::PushPop: rn = 13; align = 2; return true;
++      case TOp::StmLdm: rn = (t >> 8) & 7; align = 2; return true;
++      default: return false;
++      }
++    }
++    rn = (raw >> 16) & 0xF;
++    if (rn == 15 || (raw >> 28) == 0xF) return false;
++    switch (arm::decode_arm(raw)) {
++    case AOp::LdrStrImm: align = (raw & (1u << 22)) ? 0 : 2; return true;
++    case AOp::LdrStrHImm: { const u32 sh = (raw >> 5) & 3; align = sh == 2 ? 0 : 1; return (raw & (1u << 20)) || sh == 1; }
++    case AOp::Ldm: case AOp::Stm: align = 2; return !(raw & (1u << 22));
++    default: return false;
++    }
++  }
++  // The register's own instruction moves it by a constant.
++  bool const_move(u32 raw, u32& rn, s32& by) const {
++    if (thumb_) {
++      const u16 t = static_cast<u16>(raw);
++      switch (arm::decode_thumb(t)) {
++      case TOp::AdjustSp: rn = 13; by = static_cast<s32>((t & 0x7F) * 4); if (t & (1u << 7)) by = -by; return true;
++      case TOp::MovCmpAddSubImm8: { const u32 op = (t >> 11) & 3; rn = (t >> 8) & 7; by = t & 0xFF; if (op == 3) by = -by; return op >= 2; }
++      case TOp::AddSubImm3: rn = t & 7; by = (t >> 6) & 7; if (t & (1u << 9)) by = -by; return rn == ((t >> 3) & 7u);
++      default: return false;
++      }
++    }
++    if ((raw >> 28) != 0xE || arm::decode_arm(raw) != AOp::DpImm) return false;
++    const u32 op = (raw >> 21) & 0xF, v = rotr(raw & 0xFF, ((raw >> 8) & 0xF) * 2);
++    rn = (raw >> 12) & 0xF;
++    if ((op != 2 && op != 4) || rn == 15 || rn != ((raw >> 16) & 0xF) || v > 0x4000) return false;
++    by = op == 4 ? static_cast<s32>(v) : -static_cast<s32>(v);
++    return true;
++  }
++  // Is rn the base of a later access in this block, before anything gives it a new value? `align` rises to
++  // the most any of them needs.
++  bool base_again(u32 rn, u32& align) const {
++    bool found = rn == 13;
++    if (found) align = 2;                          // a stack pointer is a word's address
++    for (size_t k = cur_idx_ + 1; k < instrs_.size() && k < cur_idx_ + 16; ++k) {
++      const u32 raw = instrs_[k].raw;
++      if (thumb_ ? thumb_needs_fallback(static_cast<u16>(raw), a9_) : arm_needs_fallback(raw, a9_)) break;
++      u32 r, al, m; s32 by;
++      const bool acc = based_access(raw, r, al) && r == rn;
++      if (acc) { found = true; align = std::max(align, al); }
++      if (const_move(raw, m, by) && m == rn) continue;
++      const u32 w = thumb_ ? thumb_reg_use(static_cast<u16>(raw)).writes : arm_reg_use(raw).writes;
++      if (w >> rn & 1) { if (acc) continue; break; }   // an access's own writeback mostly moves it by a constant
++    }
++    return found;
++  }
++  // Instructions whose own code calls a stub that takes x15-x17, or a path that does not make them again.
++  bool stub_calls(u32 raw) const {
++    if (thumb_) return thumb_needs_fallback(static_cast<u16>(raw), a9_);
++    if (arm_needs_fallback(raw, a9_)) return true;
++    switch (arm::decode_arm(raw)) {
++    case AOp::MsrReg: case AOp::MsrImm: case AOp::Swp: case AOp::Swpb: return true;
++    case AOp::Ldm: case AOp::Stm: return raw & (1u << 22);
++    default: return false;
++    }
++  }
++  // After an instruction: which anchors still hold.
++  void anchors_after(u32 raw) {
++    if (!short_mem()) return;
++    u32 rn; s32 by;
++    if (const_move(raw, rn, by)) anchors_move(rn, by);
++    else anchors_kill(cur_writes_);
++  }
++
++  static u32 access_op(Mem m) {
++    switch (m) {
++    case Mem::Ld32: return 0xB9400000u; case Mem::Ld16: return 0x79400000u; case Mem::Ld8: return 0x39400000u;
++    case Mem::Ld16S: return 0x79C00000u; case Mem::Ld8S: return 0x39C00000u;
++    case Mem::St32: return 0xB9000000u; case Mem::St16: return 0x79000000u; default: return 0x39000000u;
++    }
++  }
++  void access_reg(Mem m, u32 rt, u32 xn, u32 wm, bool scale) {   // [xn, wm, uxtw {#size}]
++    e().emit((access_op(m) & ~0x01000000u) | 0x00200800u | (wm << 16) | (0b010u << 13) | ((scale ? 1u : 0u) << 12) | (xn << 5) | rt);
++  }
++
++  struct Addr {
++    u32 rn; bool pre, up, wb;       // wb: rn moves (also post-indexed)
++    bool reg; u32 imm;              // offset: a constant ...
++    u32 rm = 0, type = 0, amt = 0;  // ... or a shifted register
++  };
++  Operand addr_offset(const Addr& a) {
++    if (!a.reg) return {true, 0, a.imm};
++    Carry c;
++    return shift_imm(a.type, a.amt, reg_operand(a.rm, pc_ + 8), false, c, SCRATCH2, SCRATCH3);
++  }
++  // Table walk for the address in w1 and the access through it. Loads leave their result in `dst` after the
++  // writeback; the branches of a refusal are returned. Clobbers w0, w2-w5.
++  FailList emit_walk_access(Mem m, u32 wdata, u32 dst, const Addr& a, bool wb) {
++    FailList f;
++    emit_page_lookup(SCRATCH1, !is_load(m), f);
++    const u32 size = size_index(m);
++    u32 idx = SCRATCH1;
++    if (size == 2 || (size == 1 && !(m == Mem::Ld16S && !a9_))) { e().and_imm(SCRATCH4, SCRATCH1, size == 2 ? ~3u : ~1u); idx = SCRATCH4; }
++    if (!is_load(m)) access_reg(m, wdata, SCRATCH3, idx, false);
++    else if (m == Mem::Ld16S && !a9_) {
++      const size_t odd = e().tbnz_fwd(SCRATCH1, 0);
++      access_reg(Mem::Ld16S, SCRATCH0, SCRATCH3, idx, false);
++      const size_t j = e().b_fwd();
++      e().bind(odd);
++      access_reg(Mem::Ld8S, SCRATCH0, SCRATCH3, idx, false);
++      e().bind(j);
++    } else access_reg(m, SCRATCH0, SCRATCH3, idx, false);
++    if (wb) e().mov(host_reg(a.rn), SCRATCH7);
++    if (is_load(m)) {
++      if (m == Mem::Ld32) { e().lsl_imm(SCRATCH5, SCRATCH1, 3); e().rorv(dst, SCRATCH0, SCRATCH5); }
++      else if (m == Mem::Ld16 && !a9_) { e().ubfiz(SCRATCH5, SCRATCH1, 3, 1); e().rorv(dst, SCRATCH0, SCRATCH5); }
++      else if (dst != SCRATCH0) e().mov(dst, SCRATCH0);
++    }
++    return f;
++  }
++
++  // The whole instruction. `dst` is SCRATCH0 for a load to pc, whose branch follows (cold_poll false).
++  void emit_access(Mem m, u32 wdata, u32 dst, const Addr& a, bool cold_poll = true) {
++    const u32 k = size_index(m);
++    const bool load = is_load(m);
++    const bool keeps = a.wb && load && dst == host_reg(a.rn);   // rd == rn: the loaded value stays
++    const bool wb = a.wb && !keeps;
++    const u32 before = outer_ + pending_;
++    const u32 charge = numC_internal() + fast_data(cpu_, cur_raw_, thumb_);
++    const u32 base = a.rn == 15 ? 0 : host_reg(a.rn);
++    const s32 step = a.reg ? 0 : (a.up ? static_cast<s32>(a.imm) : -static_cast<s32>(a.imm));
++    if (fm_fast()) {
++      size_t patch = 0;
++      auto fault = [&] { fm_fault_here(); };
++      if (a.rn == 15 && !a.reg) {
++        const u32 at = pc_ + (thumb_ ? 4 : 8);
++        const u32 addr = (thumb_ ? at & ~3u : at) + static_cast<u32>(step);
++        patch = hot_.size();
++        e().mov_imm(SCRATCH4, k ? rotr(addr, k) : addr);
++        fault(); access_reg(m, load ? dst : wdata, R_PT, SCRATCH4, k != 0);
++      } else if (a.rn != 15 && !a.reg) {
++        const s32 disp = a.pre ? step : 0;
++        const s32 unit = 1 << k;
++        Anchor* an = anchor_find(a.rn, k);
++        if (an && ((disp + an->delta) % unit != 0 || !Emitter::ldst_reaches(disp + an->delta, 1u << k))) an = nullptr;
++        u32 align = k;
++        if (!an && !in_arm_ && disp % unit == 0 && Emitter::ldst_reaches(disp, 1u << k) && base_again(a.rn, align)) an = anchor_make(a.rn, align);
++        patch = hot_.size();
++        if (an) { fault(); e().ldst_off(access_op(m), load ? dst : wdata, an->host, disp + an->delta, 1u << k); }
++        else {
++          u32 at = base;
++          if (disp) { e().add_imm_any(SCRATCH1, base, static_cast<u32>(disp), SCRATCH5); at = SCRATCH1; }
++          if (k) { e().ror_imm(SCRATCH4, at, k); at = SCRATCH4; }
++          fault(); access_reg(m, load ? dst : wdata, R_PT, at, k != 0);
++        }
++        if (wb && step) e().add_imm_any(base, base, static_cast<u32>(step), SCRATCH5);
++      } else {
++        // A register offset: the address in w1, the new base in w7, as the cold path has them.
++        patch = hot_.size();
++        const bool simple = a.rn != 15 && a.rm != 15 && a.type != 3 && !(a.amt == 0 && a.type != 0);
++        u32 at = SCRATCH1;
++        if (simple && a.pre) {
++          if (a.up) e().add_reg(SCRATCH1, base, host_reg(a.rm), static_cast<Shift>(a.type), a.amt);
++          else e().sub_reg(SCRATCH1, base, host_reg(a.rm), static_cast<Shift>(a.type), a.amt);
++          if (wb) e().mov(SCRATCH7, SCRATCH1);
++        } else emit_ea(a.rn, addr_offset(a), a.pre, a.up, a.wb);
++        if (k) { e().ror_imm(SCRATCH4, at, k); at = SCRATCH4; }
++        fault(); access_reg(m, load ? dst : wdata, R_PT, at, k != 0);
++        if (wb) e().mov(base, SCRATCH7);
++      }
++      const size_t join = hot_.size();
++      if (wb && !a.reg && !in_arm_) { anchors_move(a.rn, step); cur_writes_ &= ~(1u << a.rn); }
++      cold_begin({});
++      const u32 start = static_cast<u32>(cold_.size());
++      for (u32 i = 0; i < fm_nfaults_; ++i) fm_sites_.push_back({fm_faults_[i], static_cast<u32>(patch), start, fm_key(a9_, pc_, thumb_)});
++      fm_nfaults_ = 0;
++      emit_ea_any(a);
++      FailList f = emit_walk_access(m, wdata, dst, a, wb);
++      fixes_.push_back({cold_.b_fwd(), true, join, false, nullptr});
++      for (size_t x : f) cold_.bind(x);
++      emit_access_slow(m, wdata, dst, a, wb, before, charge, cold_poll, join);
++    } else {
++      emit_ea_any(a);
++      FailList f = emit_walk_access(m, wdata, dst, a, wb);
++      const size_t join = hot_.size();
++      if (wb && !a.reg && !in_arm_) { anchors_move(a.rn, step); cur_writes_ &= ~(1u << a.rn); }
++      cold_begin(f);
++      emit_access_slow(m, wdata, dst, a, wb, before, charge, cold_poll, join);
++    }
++    pending_ += charge;
++  }
++  void emit_ea_any(const Addr& a) {
++    if (a.rn == 15 && thumb_) { e().mov_imm(SCRATCH1, ((pc_ + 4) & ~3u) + a.imm); return; }
++    emit_ea(a.rn, addr_offset(a), a.pre, a.up, a.wb);
++  }
++  // w1 = address, w7 = the new base. Ends the cold section.
++  void emit_access_slow(Mem m, u32 wdata, u32 dst, const Addr& a, bool wb, u32 before, u32 charge, bool cold_poll, size_t join) {
++    if (!is_load(m) && wdata != SCRATCH2) e().mov(SCRATCH2, wdata);
++    budget_take(before);
++    if (is_load(m)) emit_read_pc();
++    call_stub(is_load(m) ? rt().slow_load[size_index(m)] : rt().slow_store[size_index(m)]);
++    if (wb) e().mov(host_reg(a.rn), SCRATCH7);
++    if (is_load(m)) emit_load_post(m, dst);
++    if (cold_poll) {
++      budget_take(charge);
++      call_stub(rt().poll);
++      e().word(make_key(pc_ + step(), thumb_));
++      budget_give(before + charge);
++    } else budget_give(before);
++    anchors_restore();
++    cold_end_jump(join);
++  }
++
++  // LDM/STM/PUSH/POP without the user bank. `pc_store`: the value r15 stores.
++  void emit_block_short(u32 instr, u32 list, bool load, bool writeback, u32 rn, bool pre, bool up, bool interwork_pc, u32 pc_store) {
++    const u32 n = static_cast<u32>(__builtin_popcount(list));
++    const s32 bytes = static_cast<s32>(n * 4);
++    const s32 low = up ? (pre ? 4 : 0) : (pre ? -bytes : 4 - bytes);     // first word, from rn
++    const s32 step = up ? bytes : -bytes;
++    const bool to_pc = load && (list & 0x8000);
++    const bool rn_in = (list >> rn) & 1;
++    const bool wb_wins = load ? writeback && cpu::ldm_writeback_wins(a9_, thumb_, list, rn) : writeback;
++    const u32 before = outer_ + pending_;
++    const u32 charge = (to_pc ? 0 : numC_internal()) + n * fast_data(cpu_, cur_raw_, thumb_);
++    const u32 base = host_reg(rn);
++    // Which host register each word goes through.
++    u32 regs[16], cnt = 0;
++    for (u32 i = 0; i < 16; ++i) {
++      if (!(list & (1u << i))) continue;
++      u32 r = i == 15 ? SCRATCH0 : host_reg(i);
++      if (i == rn && load) r = wb_wins ? ZR : SCRATCH2;
++      if (i == rn && !load && writeback && cpu::stm_stores_new_base(a9_, cnt == 0)) r = SCRATCH7;
++      regs[cnt++] = r;
++    }
++    const bool fast = fm_fast();
++    size_t patch = 0;
++    auto words = [&](u32 x, s32 disp, bool site) {
++      for (u32 i = 0; i < n;) {
++        if (site) fm_fault_here();
++        const s32 at = disp + static_cast<s32>(i * 4);
++        if (i + 1 < n) { if (load) e().ldp_w(regs[i], regs[i + 1], x, at); else e().stp_w(regs[i], regs[i + 1], x, at); i += 2; }
++        else { e().ldst_off(access_op(load ? Mem::Ld32 : Mem::St32), regs[i], x, at, 4); ++i; }
++      }
++    };
++    FailList fail;
++    if (!load && (list & 0x8000)) e().mov_imm(SCRATCH0, pc_store);
++    if (!load && writeback && rn_in) e().add_imm_any(SCRATCH7, base, static_cast<u32>(step), SCRATCH5);
++    if (fast) {
++      Anchor* an = anchor_find(rn, 2);
++      auto reaches = [&](s32 d) { return d % 4 == 0 && d >= -256 && d + bytes <= 256; };
++      u32 align = 2;
++      if (!an && !in_arm_ && base_again(rn, align)) an = anchor_make(rn, 2);
++      u32 x = SCRATCH3; s32 disp = low;
++      if (an && (low + an->delta) % 4 == 0) { x = an->host; disp += an->delta; }
++      else emit_anchor(SCRATCH3, rn, 0, 2);
++      if (!reaches(disp)) {
++        if (disp >= 0) e().add_imm_any64(SCRATCH3, x, static_cast<u32>(disp), SCRATCH5); else e().sub_imm_any64(SCRATCH3, x, static_cast<u32>(-disp), SCRATCH5);
++        x = SCRATCH3; disp = 0;
++      }
++      patch = hot_.size();
++      words(x, disp, true);
++    } else {
++      emit_block_walk(base, low, bytes, load, fail);
++      words(SCRATCH3, 0, false);
++    }
++    const size_t tail = hot_.size();
++    if (load && rn_in && !wb_wins) e().mov(base, SCRATCH2);
++    if (wb_wins) e().add_imm_any(base, base, static_cast<u32>(step), SCRATCH5);
++    const size_t join = hot_.size();
++    if (wb_wins && !in_arm_) { anchors_move(rn, step); cur_writes_ &= ~(1u << rn); }
++
++    cold_begin(fast ? FailList{} : fail);
++    if (fast) {
++      const u32 start = static_cast<u32>(cold_.size());
++      for (u32 i = 0; i < fm_nfaults_; ++i) fm_sites_.push_back({fm_faults_[i], static_cast<u32>(patch), start, fm_key(a9_, pc_, thumb_)});
++      fm_nfaults_ = 0;
++      FailList f;
++      emit_block_walk(base, low, bytes, load, f);
++      words(SCRATCH3, 0, false);
++      fixes_.push_back({cold_.b_fwd(), true, tail, false, nullptr});
++      for (size_t x : f) cold_.bind(x);
++    }
++    budget_take(before);
++    if (to_pc) {   // the interpreter does the whole instruction, its jump included
++      call_stub(jc_.fallback);
++      e().word(instr);
++      e().word(make_key(pc_, thumb_));
++      cold_end();
++    } else {
++      if (wb_wins || (!load && writeback && rn_in)) e().add_imm_any(SCRATCH7, base, static_cast<u32>(step), SCRATCH5);
++      e().add_imm_any(SCRATCH1, base, static_cast<u32>(low), SCRATCH5);
++      e().and_imm(SCRATCH1, SCRATCH1, ~3u);
++      if (load) emit_read_pc();
++      u32 c = 0;
++      for (u32 i = 0; i < 16; ++i) {
++        if (!(list & (1u << i))) continue;
++        if (load) { call_stub(rt().slow_load[2]); e().mov(host_reg(i), SCRATCH0); }
++        else {
++          if (i == 15) e().mov_imm(SCRATCH2, pc_store); else e().mov(SCRATCH2, regs[c]);
++          call_stub(rt().slow_store[2]);
++        }
++        if (++c < n) e().add_imm(SCRATCH1, SCRATCH1, 4);
++      }
++      if (wb_wins) e().mov(base, SCRATCH7);
++      budget_take(charge);
++      call_stub(rt().poll);
++      e().word(make_key(pc_ + this->step(), thumb_));
++      budget_give(before + charge);
++      anchors_restore();
++      cold_end_jump(join);
++    }
++    pending_ += charge;
++    if (to_pc) emit_branch_indirect(SCRATCH0, interwork_pc);
++  }
++  // x3 = host address of the first word; all of them within one page the table serves. Clobbers w1, w2, w5.
++  void emit_block_walk(u32 base, s32 low, s32 bytes, bool load, FailList& fail) {
++    e().add_imm_any(SCRATCH1, base, static_cast<u32>(low), SCRATCH5);
++    e().and_imm(SCRATCH1, SCRATCH1, ~3u);
++    e().add_imm(SCRATCH2, SCRATCH1, static_cast<u32>(bytes) - 1);
++    e().eor_reg(SCRATCH2, SCRATCH2, SCRATCH1);
++    e().lsr_imm(SCRATCH2, SCRATCH2, mem::PAGE_SHIFT);
++    fail.push_back(e().cbnz_fwd(SCRATCH2));
++    emit_page_lookup(SCRATCH1, !load, fail);
++    e().add_uxtw(SCRATCH3, SCRATCH3, SCRATCH1);
++  }
++
+   // ---- drivers -------------------------------------------------------------------------------------------
+   void translate_arm(u32 instr);
+   void translate_thumb(u16 instr);
+@@ -1466,6 +1856,19 @@ void Translator::arm_ldr_str(u32 instr, AOp op) {
+   const bool p = instr & (1u << 24), u = instr & (1u << 23), w = instr & (1u << 21);
+   const u32 rn = (instr >> 16) & 0xF, rd = (instr >> 12) & 0xF;
+   const bool writeback = !p || w;
++  if (short_mem()) {
++    const bool reg = op == AOp::LdrStrReg;
++    const Addr a{rn, p, u, writeback, reg, instr & 0xFFF, instr & 0xF, (instr >> 5) & 3, (instr >> 7) & 0x1F};
++    if (l && rd == 15) {
++      emit_access(Mem::Ld32, 0, SCRATCH0, a, false);
++      emit_branch_indirect(SCRATCH0, a9_, false, true);
++      return;
++    }
++    u32 data = host_reg(rd == 15 ? 0 : rd);
++    if (!l && rd == 15) { e().mov_imm(SCRATCH0, pc_ + 12); data = SCRATCH0; }
++    emit_access(l ? (b ? Mem::Ld8 : Mem::Ld32) : (b ? Mem::St8 : Mem::St32), data, data, a);
++    return;
++  }
+   Operand off;
+   if (op == AOp::LdrStrImm) off = {true, 0, instr & 0xFFF};
+   else { Carry c; off = shift_imm((instr >> 5) & 3, (instr >> 7) & 0x1F, reg_operand(instr & 0xF, pc_ + 8), false, c, SCRATCH2, SCRATCH3); }
+@@ -1502,6 +1905,12 @@ void Translator::arm_ldr_str_h(u32 instr, AOp op) {
+   const u32 rn = (instr >> 16) & 0xF, rd = (instr >> 12) & 0xF;
+   const u32 sh = (instr >> 5) & 3;
+   const bool writeback = !p || w;
++  if (short_mem()) {
++    const Addr a{rn, p, u, writeback, op != AOp::LdrStrHImm, ((instr >> 4) & 0xF0) | (instr & 0xF), instr & 0xF, 0, 0};
++    const u32 d = host_reg(rd);
++    emit_access(!l ? Mem::St16 : sh == 1 ? Mem::Ld16 : sh == 2 ? Mem::Ld8S : Mem::Ld16S, d, d, a);
++    return;
++  }
+   Operand off;
+   if (op == AOp::LdrStrHImm) off = {true, 0, ((instr >> 4) & 0xF0) | (instr & 0xF)};
+   else off = {false, host_reg(instr & 0xF), 0};
+@@ -1546,6 +1955,7 @@ void Translator::arm_ldm_stm(u32 instr, bool load) {
+   const u32 list = instr & 0xFFFF;
+   const u32 n = static_cast<u32>(__builtin_popcount(list));
+   const u32 hb = host_reg(rn);
++  if (short_mem() && !(instr & (1u << 22))) { emit_block_short(instr, list, load, w, rn, p, u, a9_, pc_ + 12); return; }
+   if (u) {
+     if (p) e().add_imm(SCRATCH1, hb, 4); else e().mov(SCRATCH1, hb);
+     e().add_imm(SCRATCH7, hb, n * 4);
+@@ -1697,7 +2107,20 @@ void Translator::translate_arm(u32 instr) {
+   // A pc write ends the block: its not-taken path charges numC in the epilogue.
+   const bool dp_pc = (op == AOp::DpImm || op == AOp::DpImmShift) && ((instr >> 12) & 0xF) == 15;
+   const bool precharged = conditional && !csel_form && !dp_pc && arm_simple_cost(op);
+-  if (conditional && !csel_form) {
++  // Under fast timing the budget waits across a conditional instruction (short accesses, above): a jump
++  // charges what is owed on each way out, anything else leaves only the difference between the two ways.
++  const bool jumps = dp_pc || op == AOp::B || op == AOp::Bl || op == AOp::Bx || op == AOp::BlxReg ||
++                     (op == AOp::Ldm && (instr & 0x8000) && !(instr & (1u << 22))) ||
++                     ((op == AOp::LdrStrImm || op == AOp::LdrStrReg) && (instr & (1u << 20)) && ((instr >> 12) & 0xF) == 15);
++  const bool waits = conditional && !csel_form && short_mem() &&
++                     (jumps || (arm_simple_cost(op) && op != AOp::Mcr) || op == AOp::LdrStrImm || op == AOp::LdrStrReg || op == AOp::LdrStrHImm ||
++                      op == AOp::LdrStrHReg || ((op == AOp::Ldm || op == AOp::Stm) && !(instr & (1u << 22))));
++  const u32 owed = pending_;
++  if (waits) {
++    skip = hot_.b_cond_fwd(invert(static_cast<Cond>(cond)));
++    in_arm_ = true;
++    if (!jumps) { outer_ = pending_; pending_ = 0; }
++  } else if (conditional && !csel_form) {
+     if (precharged) { const u32 c = numC(pc_); add_pending(c); flush_pending(); charged_ahead_ = c; }
+     else flush_pending();
+     skip = hot_.b_cond_fwd(invert(static_cast<Cond>(cond)));
+@@ -1782,6 +2205,23 @@ void Translator::translate_arm(u32 instr) {
+     return;
+   }
+ 
++  if (waits) {
++    in_arm_ = false;
++    if (jumps) {
++      assert(ended_);
++      hot_.bind(skip);
++      pending_ = owed + numC(pc_);
++      emit_branch_static(pc_ + 4, false, false);
++    } else {
++      const u32 c0 = numC(pc_);
++      if (pending_ > c0) budget_take(pending_ - c0); else budget_give(c0 - pending_);
++      hot_.bind(skip);
++      outer_ = 0;
++      pending_ = owed + c0;
++    }
++    return;
++  }
++
+   if (conditional) {
+     if (ended_) {
+       hot_.bind(skip);
+@@ -1848,6 +2288,26 @@ void Translator::thumb_ldr_str(u16 instr, TOp op) {
+   Mem m;
+   u32 rd;
+   int const_nd = -1;
++  if (short_mem()) {
++    Addr a{(instr >> 3) & 7u, true, true, false, false, 0};
++    rd = instr & 7;
++    const bool l = instr & (1 << 11);
++    switch (op) {
++    case TOp::LdrPcRel: rd = (instr >> 8) & 7; a.rn = 15; a.imm = (instr & 0xFF) << 2; m = Mem::Ld32; break;
++    case TOp::LdrStrReg: {
++      static const Mem kinds[8] = {Mem::St32, Mem::St16, Mem::St8, Mem::Ld8S, Mem::Ld32, Mem::Ld16, Mem::Ld8, Mem::Ld16S};
++      a.reg = true; a.rm = (instr >> 6) & 7; m = kinds[(instr >> 9) & 7]; break;
++    }
++    case TOp::LdrStrImm5: {
++      const bool b = instr & (1 << 12);
++      a.imm = ((instr >> 6) & 0x1F) * (b ? 1u : 4u); m = b ? (l ? Mem::Ld8 : Mem::St8) : (l ? Mem::Ld32 : Mem::St32); break;
++    }
++    case TOp::LdrStrHImm5: a.imm = ((instr >> 6) & 0x1F) * 2u; m = l ? Mem::Ld16 : Mem::St16; break;
++    default: rd = (instr >> 8) & 7; a.rn = 13; a.imm = (instr & 0xFF) * 4u; m = l ? Mem::Ld32 : Mem::St32; break;   // LdrStrSpRel
++    }
++    emit_access(m, host_reg(rd), host_reg(rd), a);
++    return;
++  }
+   switch (op) {
+   case TOp::LdrPcRel: {
+     rd = (instr >> 8) & 7;
+@@ -2004,6 +2464,7 @@ void Translator::translate_thumb(u16 instr) {
+       if (r) list |= 0x8000;
+       const u32 n = static_cast<u32>(__builtin_popcount(list));
+       if (n == 0) { emit_fallback(instr, false); return; }
++      if (short_mem()) { emit_block_short(instr, list, true, true, 13, false, true, a9_, 0); return; }
+       e().mov(SCRATCH1, host_reg(13));
+       e().add_imm(SCRATCH7, host_reg(13), n * 4);
+       emit_block_transfer(instr, list, true, true, 13, a9_, 0);
+@@ -2012,6 +2473,7 @@ void Translator::translate_thumb(u16 instr) {
+     if (r) list |= 0x4000;
+     const u32 n = static_cast<u32>(__builtin_popcount(list));
+     if (n == 0) { emit_fallback(instr, false); return; }
++    if (short_mem()) { emit_block_short(instr, list, false, true, 13, true, false, false, 0); return; }
+     e().sub_imm(SCRATCH1, host_reg(13), n * 4);
+     e().mov(SCRATCH7, SCRATCH1);
+     emit_block_transfer(instr, list, false, true, 13, false, 0);
+@@ -2022,6 +2484,7 @@ void Translator::translate_thumb(u16 instr) {
+     const bool load = instr & (1 << 11);
+     if (list == 0) { emit_fallback(instr, load); return; }
+     const u32 n = static_cast<u32>(__builtin_popcount(list));
++    if (short_mem()) { emit_block_short(instr, list, load, true, rb, false, true, false, 0); return; }
+     e().mov(SCRATCH1, host_reg(rb));
+     e().add_imm(SCRATCH7, host_reg(rb), n * 4);
+     emit_block_transfer(instr, list, load, true, rb, false, 0);
+@@ -2030,10 +2493,12 @@ void Translator::translate_thumb(u16 instr) {
+   case TOp::BCond: {
+     const u32 cond = (instr >> 8) & 0xF;
+     const s32 off = static_cast<s8>(instr & 0xFF) * 2;
+-    flush_pending();
++    const u32 owed = short_mem() ? pending_ : 0;   // each way out charges it with its own cost
++    if (!short_mem()) flush_pending();
+     size_t skip = hot_.b_cond_fwd(invert(static_cast<Cond>(cond)));
+     emit_branch_static(pc_ + 4 + static_cast<u32>(off), true, true);
+     hot_.bind(skip);
++    pending_ = owed;
+     add_pending(numC(pc_));
+     emit_branch_static(pc_ + 2, true, false);
+     return;
+@@ -2199,10 +2664,14 @@ bool Translator::run() {
+     if (hot_.remaining() < cold_.size() + SPLIT_ROOM || cold_.remaining() < 4096) return false;
+     pc_ = in.addr;
+     live_ = in.live_out;
+-    if (rt().trace) { flush_pending(); emit_trace(in.raw); }
+-    if (rt().cyclog) { flush_pending(); emit_call2(reinterpret_cast<const void*>(&jit_h_cyclog), in.raw, make_key(in.addr, thumb_)); }
++    if (rt().trace) { flush_pending(); anchors_drop(); emit_trace(in.raw); }
++    if (rt().cyclog) { flush_pending(); anchors_drop(); emit_call2(reinterpret_cast<const void*>(&jit_h_cyclog), in.raw, make_key(in.addr, thumb_)); }
+     cur_raw_ = in.raw;
++    cur_idx_ = static_cast<u32>(i);
++    cur_writes_ = thumb_ ? thumb_reg_use(static_cast<u16>(in.raw)).writes : arm_reg_use(in.raw).writes;
++    if (stub_calls(in.raw)) anchors_drop();
+     if (thumb_) translate_thumb(static_cast<u16>(in.raw)); else translate_arm(in.raw);
++    if (!ended_) anchors_after(in.raw);
+     rt().stats.instrs_translated++;
+     ++dinstrs_;
+     if (ended_) break;
+diff --git a/src/core/mem/fastmem.cpp b/src/core/mem/fastmem.cpp
+index 94d354c3..b8bcd46d 100644
+--- a/src/core/mem/fastmem.cpp
++++ b/src/core/mem/fastmem.cpp
+@@ -99,9 +99,9 @@ u8* HostArena::take(size_t bytes) {
+ 
+ std::unique_ptr<GuestView> GuestView::create(const HostArena& arena, const PageTable& table) {
+   std::unique_ptr<GuestView> v(new GuestView(arena, table));
+-  void* p = mmap(nullptr, static_cast<size_t>(RESERVE), PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
++  void* p = mmap(nullptr, static_cast<size_t>(RESERVE + 2 * GUARD), PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+   if (p == MAP_FAILED) return nullptr;
+-  v->base_ = static_cast<u8*>(p);
++  v->base_ = static_cast<u8*>(p) + GUARD;
+   const u32 pages = SPAN / HOST_PAGE;
+   v->dirty_.assign(pages, 0);
+   v->laid_.assign(pages, Laid{});
+@@ -111,7 +111,7 @@ std::unique_ptr<GuestView> GuestView::create(const HostArena& arena, const PageT
+ }
+ 
+ GuestView::~GuestView() {
+-  if (base_) munmap(base_, static_cast<size_t>(RESERVE));
++  if (base_) munmap(base_ - GUARD, static_cast<size_t>(RESERVE + 2 * GUARD));
+ }
+ 
+ // What view page `v` should be: both 2 KB halves backed by the arena at
+@@ -206,7 +206,7 @@ bool GuestView::flush() {
+ 
+ bool GuestView::fault(uintptr_t addr) {
+   if (!contains(addr)) return false;
+-  const uintptr_t a = addr - reinterpret_cast<uintptr_t>(base_);
++  const uintptr_t a = addr - reinterpret_cast<uintptr_t>(base_);   // below the base: wraps, and is refused
+   if (a >= SPAN) return false;
+   const u32 v0 = static_cast<u32>(a / HOST_PAGE);
+   const Laid d0 = desired(v0), l0 = laid_[v0];
+diff --git a/src/core/mem/fastmem.h b/src/core/mem/fastmem.h
+index 10fd50d9..48699ae5 100644
+--- a/src/core/mem/fastmem.h
++++ b/src/core/mem/fastmem.h
+@@ -64,10 +64,15 @@ class GuestView {
+ public:
+   static constexpr u32 HOST_PAGE = 4096;
+ #if UINTPTR_MAX > 0xFFFFFFFFu
+-  static constexpr u64 RESERVE = u64{1} << 32;    // whole guest space
++  // Four times the guest's 4 GB: translated code forms a word's address as view + (ror(a, 2) << 2), so one
++  // that is not aligned lands above the guest space and faults (jit/a64/translate.cpp, "short accesses").
++  // GUARD on both sides holds a base register near either end plus an instruction's displacement.
++  static constexpr u64 RESERVE = u64{4} << 32;
++  static constexpr u64 GUARD   = u64{64} << 10;
+   static constexpr u32 SPAN    = 0x10000000u;     // DS memory lives below 256 MB
+ #else
+   static constexpr u64 RESERVE = u64{64} << 20;   // 0x00000000-0x03FFFFFF
++  static constexpr u64 GUARD   = 0;
+   static constexpr u32 SPAN    = 0x04000000u;
+ #endif
+ 
+@@ -92,7 +97,10 @@ public:
+   // table reads and mmap only). True if the table allows more than laid;
+   // grants the page (and a following run) and the access can be retried.
+   bool fault(uintptr_t addr);
+-  bool contains(uintptr_t addr) const { return addr >= reinterpret_cast<uintptr_t>(base_) && addr - reinterpret_cast<uintptr_t>(base_) < RESERVE; }
++  bool contains(uintptr_t addr) const {
++    const uintptr_t lo = reinterpret_cast<uintptr_t>(base_) - static_cast<uintptr_t>(GUARD);
++    return base_ && addr >= lo && addr - lo < RESERVE + 2 * GUARD;
++  }
+   // DS_FASTMEM_VERIFY: checks nothing laid exceeds the table, and mapped
+   // bytes match. Flushes first.
+   bool verify(std::string* why);
+diff --git a/tests/jit_test.cpp b/tests/jit_test.cpp
+index 30d03084..f4c6c338 100644
+--- a/tests/jit_test.cpp
++++ b/tests/jit_test.cpp
+@@ -66,7 +66,41 @@ struct Rng {
+ 
+ // ---- ARM generator ----------------------------------------------------------
+ // Registers: r9 = buffer base (never written), r13 = stack, r15 never written.
++// Loads and stores in every addressing form, on bases that move: r9 (buffer), r13, and r10-r12, which load_trial's
++// caller points at the buffer's page ends, unaligned bytes, TCM, unmapped space and the top of memory.
++bool g_wide = false;
++u32 gen_arm_mem(Rng& r) {
++  const u32 cond = r.coin(75) ? 0xE : r.below(14);
++  const u32 rn = r.coin(30) ? 9 : 10 + r.below(4);
++  auto data = [&]() { return r.below(9); };            // r0-r8
++  const u32 l = r.coin(50), p = r.coin(60), u = r.coin(60), w = p ? r.coin(35) : 0;   // post-indexed: W = 0 (W = 1 is LDRT)
++  const u32 pu = (p << 24) | (u << 23) | (w << 21);
++  const u32 rd = r.coin(8) ? rn : data();              // now and then the base itself
++  const bool own = rd == rn && (!p || w);              // base = data with writeback: unpredictable for a store on the ARM9
++  const u32 dt = own ? data() : rd;
++  switch (r.below(6)) {
++  case 0: case 1: {
++    u32 off = r.coin(60) ? r.below(16) * 4 : r.coin(50) ? r.below(64) : r.below(0x400);
++    return (cond << 28) | (1u << 26) | pu | (r.coin(25) << 22) | (l << 20) | (rn << 16) | (dt << 12) | off;
++  }
++  case 2:
++    return (cond << 28) | (3u << 25) | pu | (r.coin(25) << 22) | (l << 20) | (rn << 16) | (dt << 12) | (r.below(32) << 7) | (r.below(4) << 5) | 5u;   // r5: small
++  case 3: {
++    const u32 off = r.coin(60) ? r.below(16) * 2 : r.below(256);
++    return (cond << 28) | pu | (1u << 22) | (l << 20) | (rn << 16) | (dt << 12) | ((off >> 4) << 8) | 0x90 | ((l ? 1 + r.below(3) : 1) << 5) | (off & 0xF);
++  }
++  case 4:
++    return (cond << 28) | pu | (l << 20) | (rn << 16) | (dt << 12) | 0x90 | ((l ? 1 + r.below(3) : 1) << 5) | 5u;
++  default: {
++    u32 list = r.next() & 0x41FF;
++    if (r.coin(15)) list |= 1u << rn;
++    if (!list) list = 1;
++    return (cond << 28) | (4u << 25) | (p << 24) | (u << 23) | (r.coin(50) << 21) | (l << 20) | (rn << 16) | list;
++  }
++  }
++}
+ u32 gen_arm(Rng& r) {
++  if (g_wide && r.coin(65)) return gen_arm_mem(r);
+   const u32 cond = r.coin(80) ? 0xE : r.below(14);
+   auto reg_nw = [&]() { u32 x; do { x = r.below(15); } while (x == 9 || x == 13); return x; };   // writable
+   auto reg_rd = [&]() { u32 x; do { x = r.below(16); } while (x == 9 || x == 13); return x; };   // readable (pc ok)
+@@ -684,6 +718,15 @@ void fuzz(Cpu which, bool thumb, u32 trials, u32 seed0) {
+     t.regs[9] = BUF_BASE + (r.below(4) << 10);
+     t.regs[6] = BUF_BASE + (r.below(4) << 10);
+     t.regs[13] = STACK;
++    if (g_wide && !thumb) {
++      static const u32 far[] = {0x01000100u, 0x027C0040u, 0x08000000u, 0x0A000010u, 0x10000000u, 0xFFFFFFF0u, 0x00000008u, 0x06000100u, 0x05000020u, 0x07000040u, 0x03000100u};
++      for (int i = 10; i < 13; ++i) {
++        const u32 k = r.below(8);
++        t.regs[i] = k < 4 ? BUF_BASE + 0x400 + r.below(0x100) * 4 : k == 4 ? BUF_BASE + 0x800 * (1 + r.below(3)) - 4 * r.below(12)
++                  : k == 5 ? BUF_BASE + 0x400 + r.below(0x1000) : k == 6 ? far[r.below(std::size(far))] : BUF_BASE + 0x1000 - r.below(20);
++      }
++      t.regs[5] = r.below(64) * (r.coin(70) ? 4 : 1);
++    }
+     t.cpsr = (r.next() & 0xF0000000u);
+     if (run_both(mi, mj, t, a9, seed, false)) continue;
+     // Shrink: the shortest failing prefix names the instruction.
+@@ -714,7 +757,9 @@ int main(int argc, char** argv) {
+   if (argc > 2) {   // set = 0..3 (arm9 arm/thumb, arm7 arm/thumb), default by seed range
+     const u32 seed = static_cast<u32>(std::atoi(argv[2]));
+     const int set = argc > 3 ? std::atoi(argv[3]) : (seed >= 3000 ? 2 : 0) + ((seed / 1000) % 2 == 0 ? 1 : 0);
+-    fuzz(set >= 2 ? Cpu::ARM7 : Cpu::ARM9, set & 1, trials, seed);
++    ds::g_fast_timing = std::getenv("DS_TEST_EXACT") == nullptr;
++    g_wide = set & 4;
++    fuzz((set & 2) ? Cpu::ARM7 : Cpu::ARM9, set & 1, trials, seed);
+     return 0;
+   }
+   // Both timing models (timing_mode.h): the interpreter and the recompiler
+@@ -727,6 +772,10 @@ int main(int argc, char** argv) {
+     fuzz(Cpu::ARM9, true, trials, 2000);
+     fuzz(Cpu::ARM7, false, trials, 3000);
+     fuzz(Cpu::ARM7, true, trials, 4000);
++    g_wide = true;
++    fuzz(Cpu::ARM9, false, trials * 2, 5000);
++    fuzz(Cpu::ARM7, false, trials * 2, 6000);
++    g_wide = false;
+   }
+   const jit::Stats& s = jit::stats();
+   std::printf("jit: %llu blocks, %llu inline instrs, %llu fallbacks\n",

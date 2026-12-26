@@ -63,7 +63,10 @@ python3 -B $S/needed.py LINKED/settled/vmlinux "$D/first" >> $S/verbose-ran.txt
 
 ## Repeat on the host
 
-Use the exact inputs in the study. The trace plugin has fixed addresses
+Use the exact inputs in the study. They are build 16's, whose signed
+folder is no longer kept on the Mac: to repeat the study, build `d003cf2e` again
+with [release.sh](../system/README.md) and point `B` and `7zz` at the result. For a
+newer build, use its own files and expect new digests. The trace plugin has fixed addresses
 including the launcher marker. Check both digests before using it. Use
 the H700 patch from `185ce57` on QEMU 8.2.2 as in
 [boot order](../cloud/README.md#boot-order-guest), with `--enable-plugins`.
@@ -75,7 +78,7 @@ success path after the marker close. A different launcher may never stop.
 ```sh
 W=$HOME/birdOS/kernel/work/release-main
 K=$W/kernel-rng/kernel
-B=$W/b16/b16/boot
+B=BUILD16/boot      # its signed folder
 S=tools/kernel-split
 clang -O2 -fvisibility=hidden -dynamiclib -undefined dynamic_lookup \
   -I"$Q/include/qemu" "$S/trace.c" -o "$D/trace.dylib"
@@ -94,7 +97,7 @@ for i in 1 5 40; do
 done
 python3 -B "$S/study.py" "$K" "$D/report" "$D"/guest*.trace
 # For pack.py only, use pyelftools, 7-Zip and zstd 1.5.7.
-7zz e -tsquashfs "$W/b16/b16/runtime/ROCKNIX-SYSTEM" '-ir!*.ko' -o"$D/mod"
+7zz e -tsquashfs BUILD16/runtime/ROCKNIX-SYSTEM '-ir!*.ko' -o"$D/mod"
 python3 -B "$S/pack.py" "$K" "$D/mod" "$D/report"
 ```
 

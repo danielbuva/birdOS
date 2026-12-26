@@ -202,7 +202,7 @@ launch() {
     /usr/bin/runemu.sh "$rom" "-P$1" --core=gambatte --emulator=retroarch --controllers=""
 }
 rom='/storage/roms/GB/A & B.gb'
-touch "$rom" "${rom%.*}.txt"
+touch "$rom"
 echo 'gb.shaderset=My filters/Paper.slangp' >>"$cfg"
 echo bird-saves-v1 >"$marker"
 if [ -n "${CHECK_PROVIDER:-}" ]; then
@@ -217,7 +217,6 @@ fi
 launch gb
 grep -Fxq -- '--set-shader=/tmp/shaders/My filters/Paper.slangp' /tmp/argv
 test "$(tail -1 /tmp/argv)" = "$rom"
-test "$(cat /storage/.config/sdl2text/game_guide.path)" = "${rom%.*}.txt"
 grep -Fxq "savefile_directory = \"$data/Saves/GB/A & B.gb\"" /tmp/.retroarch.cfg
 grep -Fxq "savestate_directory = \"$data/States/gambatte/GB/A & B.gb\"" /tmp/.retroarch.cfg
 rm /tmp/argv
@@ -231,7 +230,6 @@ echo retain >"$rom.nvmem1"
 launch atomiswave
 test "$(tail -1 /tmp/argv)" = "$rom"
 grep -qx retain "$rom.nvmem1"
-test ! -e /storage/.config/sdl2text/game_guide.path
 if grep -q '/bird-data/Saves/' /tmp/.retroarch.cfg; then exit 1; fi
 # The network option belongs to this invocation alone. Exercise the real
 # generator on a generic core with a capturing frontend and no network.
@@ -615,7 +613,7 @@ if [ -e /flash/bird/providers ]; then
             test ! -e "$path" && test ! -L "$path" || exit 1
         done
     else
-        for file in /usr/bin/box64 /usr/config/drastic/drastic; do
+        for file in /usr/bin/box64 /usr/lib/libdrastouch.so; do
             /usr/lib/ld-linux-aarch64.so.1 --list "$file" >/dev/null
         done
         test "$(BOX64_NOBANNER=1 BOX64_LOG=0 /usr/bin/box64 /usr/bin/bash-x64 --noprofile --norc -c 'echo $((21+21))')" = 42

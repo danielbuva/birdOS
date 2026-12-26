@@ -452,7 +452,8 @@ rescue_case rescue-declined
 hold_keys
 run_card check
 [ "$(cut -d' ' -f1,2 "$CASE/events" | grep -E '^(umount|rescue|publish|end)' | tr '\n' ' ')" = \
-	'umount /flash rescue screen rescue offer publish rescue repair end reboot ' ] || die 'rescue order changed'
+	'umount /flash rescue screen rescue offer publish rescue ejected end reboot ' ] || die 'rescue order changed'
+[ ! -s "$CASE/fb" ] || die "the tool's words were painted over"
 
 rescue_case rescue-went-back
 hold_keys

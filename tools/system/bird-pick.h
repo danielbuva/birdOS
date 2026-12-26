@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /* From the in-game menu to an emulator that bird-kiosk shows (docs/GAME_MENU.md): one
  * page of memory both have open. bird-kiosk writes what was picked, the emulator looks
- * at one number for each picture. No page: the in-game menu is off, and the emulator's
- * own menu opens as always. C and C++. */
+ * at one number for each picture. No page (it could not be made): the emulator's
+ * own menu opens. C and C++. */
 #ifndef BIRD_PICK_H
 #define BIRD_PICK_H
 #include <fcntl.h>
@@ -14,9 +14,6 @@
 
 #ifndef BIRD_PICK_PAGE
 #define BIRD_PICK_PAGE "/run/bird/menu-pick"
-#endif
-#ifndef BIRD_PICK_SWITCH
-#define BIRD_PICK_SWITCH "/run/bird/game-menu"
 #endif
 
 struct bird_pick {
@@ -32,8 +29,6 @@ static inline struct bird_pick *bird_pick_open(void)
 {
     void *page = MAP_FAILED;
     int fd;
-    if (access(BIRD_PICK_SWITCH, F_OK))
-        return NULL;
     fd = open(BIRD_PICK_PAGE, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
     if (fd >= 0 && !ftruncate(fd, 4096))
         page = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);

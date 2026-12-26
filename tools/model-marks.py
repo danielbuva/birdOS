@@ -34,7 +34,8 @@ MODELS = {
         SYSTEM + "bird-carry.c": ("f", """main settle has_some who_had_it on_its_way resume_knows_more look_cd half_synced convert carry
             unfinished keep resume_aside"""),
         SYSTEM + "bird-carry.h": ("f", "carried carry_command"),
-        "tools/apps/sync/sync_engine.py": ("p", """decide playing replace place settle finish unfinished begun
+        "tools/apps/sync/sync_spare.py": ("p", "older know"),
+        "tools/apps/sync/sync_engine.py": ("p", """decide earlier older agree playing replace place settle finish unfinished begun
             set_aside alike note_newer cd_memory fetch send answer"""),
         "apps/player/play-saves.h": ("f", "battery_copy battery_step command_event resume_begin state_load saves_close"),
         SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue_failed nobody_plays drain_saves"),
@@ -49,14 +50,15 @@ MODELS = {
         "tools/system/check-claims-psp.cpp": ("a", ""),
     },
     "tools/power-model": {
-        SYSTEM + "bird-standby.c": ("f", """hdmi waking held stay_awake stay_on protected saves_complete poweroff standby
-            restore resume main"""),
+        SYSTEM + "bird-standby.c": ("f", """hdmi hear waking held stay_awake stay_on protected saves_complete poweroff standby
+            restore resume main charging forget_asked unsaid keep_saves"""),
         SYSTEM + "bird-deep.h": ("f", "deep_allowed deep_unwatched deep_sleep"),
         SYSTEM + "bird-dev.c": ("f", "picture_moved"),
         CONTROLS: ("f", """run_suspend queue_power_suspend queue_lid_suspend handle_power process_power_hold handle_lid
             process_resume_transition process_boot_lid"""),
         "launcher/bird-powerstate.c": ("f", """charger_control update_charger lower_charge_voltage restore_charge_voltage
-            charge_stop charge_tick"""),
+            charge_stop charge_tick mark_empty say_empty look_for_empty"""),
+        "launcher/bird-battery-empty.h": ("a", ""),
     },
     "tools/converter-model": {
         "converter/convert.go": ("g", "whose mark finish writeBird putBack runOn goBackOn"),
@@ -96,7 +98,11 @@ MODELS = {
     "tools/loader-model": {
         "kernel/uboot-fast/jump/patches/card-session.patch": ("a", ""),
         "kernel/uboot-fast/jump/patches/safe.patch": ("a", ""),
-        "kernel/bird-boot/boot.c": ("f", "uboot load boot"),
+        "kernel/bird-boot/boot.c": ("f", "load start_linux"),
+        "kernel/bird-boot/lock.c": ("a", ""),
+        "kernel/bird-boot/choice.c": ("a", ""),
+        "kernel/bird-boot/agreement.h": ("a", ""),
+        "kernel/bird-boot/step.c": ("a", ""),
         "kernel/bird-boot/card.c": ("f", "card_leave card_read_slowly"),
         "kernel/bird-boot/pair.c": ("a", ""),
         "kernel/bird-boot/unpack.c": ("f", "unpack_begin unpack"),
@@ -104,13 +110,15 @@ MODELS = {
         "kernel/bird-boot/start.S": ("a", ""),
         "tools/system/late-archive.patch": ("a", ""),
         "firmware/bird-uboot-flash.sh": ("a", ""),
+        "docs/LOADER_LOCK.md": ("h", ["The agreement"]),
     },
     "tools/parts-model": {
         SYSTEM + "bird-part.h": ("f", "mount_archive part_mount part_ready"),
+        SYSTEM + "bird-run.h": ("f", "show_parts attach_last"),
         SYSTEM + "bird-init.c": ("f", "unmount_packages detach_free_loops"),
-        PROVISION + "offline.py": ("p", """closure wanted_packs note_choices erase publish install_build add_packs accept_build
+        PROVISION + "offline.py": ("p", """closure wanted_packs note_choices only_build delete_part add_parts erase publish install_build add_packs accept_build
             revert_build"""),
-        PROVISION + "handheld.py": ("p", "settle missing_parts apply"),
+        PROVISION + "handheld.py": ("p", "settle missing_parts apply part detached let_go"),
         "launcher/bird-rescue.c": ("f", "packs_to_keep"),
     },
     "tools/kernel-split/model": {

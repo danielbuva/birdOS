@@ -95,18 +95,41 @@ static void fn_blend(int x, int y, u32 tone, u32 share) {
     }
 }
 
+/* The clipped band span has one colour and coverage. */
+static inline void fn_run(u32 *out, int count, u32 tone, u32 share) {
+    if (share >= 256U) {
+        for (int i = 0; i < count; i++) out[i] = tone;
+    } else {
+        u32 keep = 256U - share, rb = (tone & 0xff00ffU) * share, g = (tone & 0x00ff00U) * share;
+        for (int i = 0; i < count; i++) {
+            u32 under = out[i];
+            out[i] = (((under & 0xff00ffU) * keep + rb) >> 8 & 0xff00ffU) |
+                     (((under & 0x00ff00U) * keep + g) >> 8 & 0x00ff00U);
+        }
+    }
+}
+
 static void fn_box(int x, int y, int w, int h, u32 tone, u32 share) {
     int x0 = x, y0 = y, x1 = x + w, y1 = y + h;
     if (!fn_clip(&x0, &y0, &x1, &y1)) return;
     for (int row = y0; row < y1; row++) {
         u32 *out = fn_at(x0, row);
-        for (int i = 0; i < x1 - x0; i++) out[i] = share >= 256U ? tone : fn_mix(out[i], tone, share);
+        fn_run(out, x1 - x0, tone, share);
     }
 }
 
 static u32 fn_root_of(u32 value) {
-    u32 r = 0U, bit = 1U << 30;
-    while (bit > value) bit >>= 2;
+#if defined(__clang__)
+    /* All drawing coordinates fit this exact-float range. Correct the
+     * rounded hardware square root to the original integer floor. */
+    if (value <= 0x00ffffffU) {
+        u32 q = (u32)__builtin_elementwise_sqrt((float)value);
+        if (q * q > value) q--;
+        if ((q + 1U) * (q + 1U) <= value) q++;
+        return q;
+    }
+#endif
+    u32 r = 0U, bit = value ? 1U << ((31U - (u32)__builtin_clz(value)) & ~1U) : 0U;
     for (; bit; bit >>= 2) {
         if (value >= r + bit) value -= r + bit, r = (r >> 1) + bit;
         else r >>= 1;
@@ -115,22 +138,76 @@ static u32 fn_root_of(u32 value) {
 }
 
 /* A rounded rectangle with smooth corners. */
+static inline u32 fn_corner_alpha(int dx, int dy, int radius, u32 share) {
+    int cx = radius * 16 - dx * 16 - 8, cy = radius * 16 - dy * 16 - 8;
+    u32 square = (u32)(cx * cx + cy * cy), edge = (u32)(radius * 16 + 8);
+    if (square >= edge * edge) return 0U;
+    if (radius > 0 && square < (edge - 15U) * (edge - 15U)) return share;
+    int far = (int)edge - (int)fn_root_of(square);
+    return far <= 0 ? 0U : far >= 16 ? share : share * (u32)far >> 4;
+}
 static void fn_round(int x, int y, int w, int h, int radius, u32 tone, u32 share) {
     int x0 = x, y0 = y, x1 = x + w, y1 = y + h;
+    if (!share) return;
     if (radius * 2 > w) radius = w / 2;
     if (radius * 2 > h) radius = h / 2;
+    if (radius < 0) radius = 0;
     if (!fn_clip(&x0, &y0, &x1, &y1)) return;
     for (int row = y0; row < y1; row++) {
         int in = row - y, dy = in < radius ? in : h - 1 - in < radius ? h - 1 - in : -1;
-        for (int column = x0; column < x1; column++) {
-            int across = column - x;
-            int dx = across < radius ? across : w - 1 - across < radius ? w - 1 - across : -1;
-            u32 a = share;
-            if (dx >= 0 && dy >= 0) {
-                int cx = radius * 16 - dx * 16 - 8, cy = radius * 16 - dy * 16 - 8;
-                int far = radius * 16 + 8 - (int)fn_root_of((u32)(cx * cx + cy * cy));
-                a = far <= 0 ? 0U : far >= 16 ? share : share * (u32)far >> 4;
+        if (dy < 0) {
+            fn_run(fn_at(x0, row), x1 - x0, tone, share);
+            continue;
+        }
+        /* Large corners have long fully empty/covered stretches. Solve
+         * the two integer-circle thresholds once per row, and use the
+         * original coverage only on the intervening edge pixels. */
+        if (radius >= 8) {
+            int cy = radius * 16 - dy * 16 - 8;
+            u32 sy = (u32)(cy * cy), edge = (u32)(radius * 16 + 8);
+            int empty = radius - (int)((fn_root_of(edge * edge - 1U - sy) + 8U) / 16U);
+            u32 full_limit = (edge - 15U) * (edge - 15U);
+            int full = sy < full_limit
+                ? radius - (int)((fn_root_of(full_limit - 1U - sy) + 8U) / 16U)
+                : radius;
+            if (empty < 0) empty = 0;
+            if (full < 0) full = 0;
+            int left = x + empty > x0 ? x + empty : x0;
+            int right = x + w - empty < x1 ? x + w - empty : x1;
+            int lfull = x + full < right ? x + full : right;
+            int rfull = x + w - full < right ? x + w - full : right;
+            for (; left < lfull; left++) {
+                u32 a = fn_corner_alpha(left - x, dy, radius, share);
+                u32 *at = fn_at(left, row);
+                if (a >= 256U) *at = tone;
+                else if (a) *at = fn_mix(*at, tone, a);
             }
+            if (left < rfull) {
+                fn_run(fn_at(left, row), rfull - left, tone, share);
+                left = rfull;
+            }
+            for (; left < right; left++) {
+                u32 a = fn_corner_alpha(x + w - 1 - left, dy, radius, share);
+                u32 *at = fn_at(left, row);
+                if (a >= 256U) *at = tone;
+                else if (a) *at = fn_mix(*at, tone, a);
+            }
+            continue;
+        }
+        int column = x0, end = x1 < x + radius ? x1 : x + radius;
+        for (; column < end; column++) {
+            u32 a = fn_corner_alpha(column - x, dy, radius, share);
+            u32 *at = fn_at(column, row);
+            if (a >= 256U) *at = tone;
+            else if (a) *at = fn_mix(*at, tone, a);
+        }
+        end = x1 < x + w - radius ? x1 : x + w - radius;
+        if (column < end) {
+            fn_run(fn_at(column,row), end-column, tone, share);
+            column = end;
+        }
+        for (; column < x1; column++) {
+            u32 a = fn_corner_alpha(w - 1 - (column - x), dy, radius, share);
             u32 *at = fn_at(column, row);
             if (a >= 256U) *at = tone;
             else if (a) *at = fn_mix(*at, tone, a);
@@ -163,10 +240,8 @@ static void fn_sprite(u32 which, int x, int y, u32 faded) {
             if (cover) {
                 u32 tone = entry & 0xffffffU, share = cover + (cover >> 7);
                 if (faded) share = share * (256U - faded) >> 8;
-                for (int column = at < fn_x0 ? fn_x0 : at; column < end && column < fn_x1; column++) {
-                    u32 *out = fn_at(column, y + row);
-                    *out = share >= 256U ? tone : fn_mix(*out, tone, share);
-                }
+                int first = at < fn_x0 ? fn_x0 : at, last = end < fn_x1 ? end : fn_x1;
+                if (first < last) fn_run(fn_at(first, y + row), last - first, tone, share);
             }
             at = end;
         }
@@ -491,12 +566,36 @@ static __attribute__((noinline, minsize)) void fn_read_zone(void) {
 
 /* ---- the room ---- */
 
+/* The six-pixel wallpaper mark is always drawn on the plain wall.
+ * Its radius-three coverage has two 160/256 edge pixels on the outer
+ * four rows; every other covered pixel is solid. */
+static inline void fn_wall_dot(int x, int y, u32 tone, u32 edge) {
+    int top = y < fn_y0 ? fn_y0 : y, bottom = y + 6 > fn_y1 ? fn_y1 : y + 6;
+    for (int row = top; row < bottom; row++) {
+        int dy = row - y, inset = dy == 0 || dy == 5, feather = dy < 2 || dy >= 4;
+        int first = x + inset, last = x + 5 - inset;
+        if (feather) {
+            if (first >= fn_x0 && first < fn_x1) *fn_at(first, row) = edge;
+            if (last >= fn_x0 && last < fn_x1) *fn_at(last, row) = edge;
+            first++;
+            last--;
+        }
+        if (first < fn_x0) first = fn_x0;
+        if (last >= fn_x1) last = fn_x1 - 1;
+        for (int col = first; col <= last; col++) *fn_at(col, row) = tone;
+    }
+}
+
 /* The wall, with its spotted paper, and the striped awning over it. */
 static void fn_wall(void) {
     const struct fn_mood *m = &fn_mood[fn_period];
     fn_box(0, 0, FW, FH, m->wall, 256U);
-    for (int y = 44; y < 440; y += 26)
-        for (int x = (y / 26 & 1) ? 6 : 24; x < FW; x += 36) fn_round(x, y, 6, 6, 3, m->dot, 256U);
+    u32 dot_edge = fn_mix(m->wall, m->dot, 160U);
+    for (int y = 44; y < 440; y += 26) {
+        if (y + 6 <= fn_y0 || y >= fn_y1) continue;
+        for (int x = (y / 26 & 1) ? 6 : 24; x < FW; x += 36)
+            if (x + 6 > fn_x0 && x < fn_x1) fn_wall_dot(x, y, m->dot, dot_edge);
+    }
     if (fn_y0 >= 46) return;
     for (int x = 0, i = 0; x < FW; x += 40, i++) {
         u32 tone = fn_dim(i & 1 ? FN_CREAM : FN_PINK);
@@ -947,6 +1046,17 @@ static void fn_side(void) {
         fn_window(FN_SIDE + 56, 60, 128, 120, fn_hop() > 4 ? fn_hop() - 4 : 0);
         fn_treat(fn_treat_of(fn_part()), FN_SIDE + 36, 218, 1, 0U, 1);
     }
+    /* What is known of the game is written on the table's front. */
+    struct look_lines told;
+    int known = view != VIEW_ADD && view != VIEW_CHOICES && look_lines(&told, in_small);
+    if (known) {
+        int w = fn_width(&fn_small, told.who);
+        if (w > 196) w = 196;
+        (void)fn_text(&fn_small, FN_SIDE + 120 - w / 2, 401, told.who, FN_CREAM, w);
+        w = fn_width(&fn_small, told.what);
+        if (w > 196) w = 196;
+        (void)fn_text(&fn_small, FN_SIDE + 120 - w / 2, 422, told.what, fn_dim(0xe8b992U), w);
+    }
     /* A name too long for its row is told whole under the table's edge. */
     name = item_name(item);
     if (name && current_count() && view != VIEW_ADD && view != VIEW_CHOICES) {
@@ -954,8 +1064,9 @@ static void fn_side(void) {
         if (!fn_value(item, &label)) {
             label = fn_title(item, title, sizeof(title));
             if (fn_width(&fn_mid, label) > 330) {
-                fn_round(FN_SIDE, 382, 240, 54, 14, FN_CREAM, 244U);
-                fn_wrap(&fn_small, FN_SIDE + 120, 399, 20, label, FN_INK, 226, 2);
+                int at = known ? 322 : 382;
+                fn_round(FN_SIDE, at, 240, 54, 14, FN_CREAM, 244U);
+                fn_wrap(&fn_small, FN_SIDE + 120, at + 17, 20, label, FN_INK, 226, 2);
             }
         }
     }
@@ -1111,7 +1222,7 @@ static void fn_note_key(struct fn_key *k) {
     k->ready = (u32)storage_ready;
     k->searched = search_length;
     k->key = search_key;
-    k->picture = picture_width ? picture_item : ITEM_NONE;
+    k->picture = picture_width || picture_has_about ? picture_item : ITEM_NONE;
     k->picture_width = picture_width;
     k->battery = battery_percent;
     k->charging = charging_state;
@@ -1236,3 +1347,77 @@ static void look_service(void) {
     fn_next_ms = now + (fn_age < FN_HOP_FRAMES * FN_HOP_FRAME_MS ? FN_HOP_FRAME_MS : FN_STEAM_FRAME_MS);
     fn_tick();
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void fn_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        fn_box(x0 + in, y, x1 - x0 - 2 * in, 1, tone, 256U);
+    }
+}
+
+/* A café menu card with a scalloped awning; the chosen line is a pink treat label. */
+static struct quick_rect fn_quickpane(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 22;
+
+    fn_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, FN_WOOD_DARK);
+    fn_slab(x0, top, x1, bottom, r, FN_CREAM);
+    for (int x = x0 + 8, i = 0; x + 32 <= x1 - 4; x += 32, i++)
+        fn_slab(x, top + 46, x + 32, top + 62, 8, i & 1 ? FN_PINK : FN_MINT);
+    (void)fn_text(&fn_big, x0 + 26, top + 30, v->title, FN_INK, 220);
+    if (v->battery[0])
+        (void)fn_text(&fn_small, x1 - 26 - fn_width(&fn_small, v->battery), top + 30, v->battery, FN_SOFT, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? FN_MILK : FN_INK;
+        if (lit) fn_slab(x0 + 18, mid - 21, x1 - 18, mid + 21, 20, FN_ROSE);
+        if (row == v->light) {
+            (void)fn_text(&fn_mid, end - 10, mid, ">", tone, 20), end -= 22;
+            end -= fn_width(&fn_mid, v->value);
+            (void)fn_text(&fn_mid, end, mid, v->value, tone, 90);
+            (void)fn_text(&fn_mid, end - 20, mid, "<", tone, 20), end -= 34;
+        }
+        (void)fn_text(&fn_mid, x0 + 44, mid, v->label[row], tone, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = fn_text(&fn_small, x, y, "A ", FN_ROSE, 40) + 8;
+    x = fn_text(&fn_small, x, y, v->open, FN_SOFT, 130) + 24;
+    x = fn_text(&fn_small, x, y, "B ", FN_ROSE, 40) + 8;
+    (void)fn_text(&fn_small, x, y, v->back, FN_SOFT, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    return at;
+}
+
+/* The look draws a band of rows at a time: the panel is drawn once a band. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, top = (480 - h) / 2;
+    struct quick_rect at = {157, top - 3, 563, top + h + 3};
+    u32 *page = (u32 *)(void *)fb;
+    fn_x0 = 0, fn_x1 = 720;
+    for (int y0 = at.y0; y0 < at.y1; y0 += FN_BAND) {
+        int rows = at.y1 - y0 < FN_BAND ? at.y1 - y0 : FN_BAND;
+        fn_y0 = y0, fn_y1 = y0 + rows;
+        for (int i = 0; i < rows * 720; i++) fn_band[i] = page[y0 * 720 + i];
+        (void)fn_quickpane(v);
+        for (int row = 0; row < rows; row++)
+            for (int x = at.x0; x < at.x1; x++) page[(y0 + row) * 720 + x] = fn_band[row * 720 + x];
+    }
+
+    return at;
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    fn_bare = 1;
+    fn_x0 = 0, fn_x1 = FW, fn_y0 = 208, fn_y1 = 208 + FN_BAND;
+    fn_scene();
+    fn_middle(&fn_big, 360, 208 + FN_BAND / 2, goodbye_title(), FN_INK, 600);
+    for (int y = fn_y0; y < fn_y1; y++)
+        for (int x = 0; x < FW; x++)
+            ((volatile u32 *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE))[x] = fn_at(0, y)[x];
+}
+#endif

@@ -26,7 +26,7 @@ welcome [--language] [--child] [--has PART,PART] [--wifi-screen COMMAND] [--agai
 Exit 0: finished or skipped (SELECT + START). Exit 1: the handheld took it away first, so it should come again.
 Nothing is half set: the language is printed only when answered, and Wi-Fi is its own screen.
 
-- **The words** Tangi says are in [talk.tsv](talk.tsv); change them there and run `cards.py`, which makes `cards.h`
+- **The words** Tangi says are in [talk.tsv](talk.tsv) (the question about pictures in [auto-words.h](../scraper/auto-words.h)); change them there and run `cards.py`, which makes `cards.h`
   (with the two full lists from `cards.tsv` and the places Tangi names from the menu's tree). The voice needs nothing
   else: it chirps whatever stands on the screen. The Spanish and Portuguese are filed under the English words, so a
   changed line shows in English there until filed again. They are unread by a native speaker. What it admits to is

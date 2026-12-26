@@ -14,7 +14,9 @@
  * a launch owns its own changes.
  */
 
+#include "bird-battery-empty.h"
 #include "bird-battery-policy.h"
+#include "bird-charger-start.h"
 #include "bird-timeleft.h"
 
 typedef unsigned short u16;
@@ -28,6 +30,7 @@ typedef signed long s64;
 #define O_CREAT 0100
 #define O_TRUNC 01000
 #define O_NONBLOCK 04000
+#define O_EXCL 0200
 #define O_NOFOLLOW 0100000
 #define O_PATH 010000000
 
@@ -433,6 +436,137 @@ static void refresh_time_left(void) {
     replace_file(LEFT_NEW, LEFT_PATH, put_number(p, (unsigned)minutes));
 }
 
+#if BIRD_CHARGER_START || BIRD_BATTERY_EMPTY
+/* In a child of ours: bird-standby, outside our group. bird-init ends all of
+ * the group should we fail, and it may be saving a game, or holding the screen
+ * dark. Returns only when the program can't be started. */
+static void run_outside(const char *const *argv, const char *const *envp) {
+    u64 none = 0; /* SIGTERM is blocked here and must reach bird-standby. */
+    syscall6(135, 2 /* SIG_SETMASK */, (long)&none, 0, sizeof(none), 0, 0);
+    long group = sys_open("/sys/fs/cgroup/cgroup.procs", O_WRONLY, 0);
+    if (group >= 0) {
+        sys_write((int)group, "0", 1);
+        sys_close((int)group);
+    }
+    syscall6(221 /* execve */, (long)argv[0], (long)argv, (long)envp, 0, 0, 0);
+}
+#endif
+
+#if BIRD_CHARGER_START
+/* A start the cable made goes dark and only charges (docs/CHARGER_START.md).
+ * Asked once, after the menu. The mark is on the card before anything goes
+ * dark, so a start that fails there is followed by an ordinary one. */
+static void charger_start(void) {
+    static const char *const argv[] = {"/flash/bird/bird-suspend.sh", "power", "charger", 0};
+    static const char *const envp[] = {"PATH=/usr/bin:/bin", 0};
+    char text[48];
+    long n = read_text(CHARGER_START_REASON, text, sizeof(text));
+    if (!charger_reason(text, n)) return;
+    long fd = sys_open(CHARGER_START_MARK, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+    if (fd < 0) return; /* A restart, or no card to write. */
+    long kept = syscall6(267 /* syncfs */, fd, 0, 0, 0, 0, 0);
+    sys_close((int)fd);
+    if (kept < 0 || read_integer(CHARGER_START_CABLE) != 1) return;
+    log_text("start=charger\n");
+    if (syscall6(220 /* clone */, 17 /* SIGCHLD */, 0, 0, 0, 0, 0) == 0) {
+        run_outside(argv, envp);
+        sys_exit(127);
+    }
+}
+#endif
+
+#if BIRD_BATTERY_EMPTY
+/* The battery is as good as empty: warn, then have bird-standby save and
+ * switch off (docs/LOW_BATTERY.md). */
+#define EMPTY_ASKED "/run/bird/empty-asked"
+/* Present while a reading says empty: no game starts (supervisor.sh,
+ * bird-first.h). */
+#define EMPTY_MARK "/run/bird/battery-empty"
+static int empty_marked = -1;
+
+static void mark_empty(int empty) {
+    if (empty == empty_marked) return;
+    if (empty) {
+        long fd = sys_open(EMPTY_MARK, O_WRONLY | O_CREAT | O_NOFOLLOW, 0600);
+        if (fd < 0) return;
+        sys_close((int)fd);
+    } else {
+        syscall6(35 /* unlinkat */, AT_FDCWD, (long)EMPTY_MARK, 0, 0, 0, 0);
+    }
+    empty_marked = empty;
+}
+static struct battery_empty battery_empty;
+static const char *const empty_argv[] = {"/flash/bird/bird-suspend.sh", "power", "empty", 0};
+static const char *const empty_envp[] = {"PATH=/usr/bin:/bin", 0};
+
+/* RetroArch shows the words over its game, as for the screen limits. */
+static void warn_empty(void) {
+    static const char words[] = "SHOW_MSG Battery low. Plug in.\n";
+    static const struct { u16 family; unsigned char port[2], address[4], zero[8]; } to =
+        {2 /* AF_INET */, {55355 >> 8, 55355 & 255}, {127, 0, 0, 1}, {0}};
+    long fd = sys_socket(2, SOCK_DGRAM, 0);
+    if (fd < 0) return;
+    syscall6(206 /* sendto */, fd, (long)words, sizeof(words) - 1, 0, (long)&to, sizeof(to));
+    sys_close((int)fd);
+}
+
+static void say_empty(void) {
+    /* The file first: bird-standby removes it when it does not switch off. */
+    long fd = sys_open(EMPTY_ASKED, O_WRONLY | O_CREAT | O_NOFOLLOW, 0600);
+    if (fd >= 0) sys_close((int)fd);
+    log_text("battery=empty\n");
+    if (syscall6(220 /* clone */, 17 /* SIGCHLD */, 0, 0, 0, 0, 0) == 0) {
+        run_outside(empty_argv, empty_envp);
+        /* Nobody heard it: it is said again. */
+        syscall6(35 /* unlinkat */, AT_FDCWD, (long)EMPTY_ASKED, 0, 0, 0, 0);
+        sys_exit(127);
+    }
+}
+
+#if BIRD_CHARGER_START
+/* Charged past empty: the guard against a second dark start has done its work
+ * (docs/CHARGER_START.md). Looked at once, after the menu. */
+static void end_guard(void) {
+    static int looked;
+    if (looked || empty_marked || capacity <= CHARGER_START_CHARGED) return;
+    looked = 1;
+    char text[4];
+    if (read_text(CHARGER_START_MARK, text, sizeof(text)) <= 0 || text[0] != CHARGER_START_GUARD) return;
+    long fd = sys_open(CHARGER_START_MARK, O_WRONLY | O_NOFOLLOW, 0);
+    if (fd < 0) return;
+    sys_write((int)fd, "c\n", 2); /* as long as what was there */
+    sys_close((int)fd);
+}
+#endif
+
+static void look_for_empty(void) {
+    struct timespec now = {0, 0};
+    int millivolts = -1;
+    syscall6(113, CLOCK_BOOTTIME, (long)&now, 0, 0, 0, 0);
+    if (battery_empty.sent && !path_exists(EMPTY_ASKED)) empty_cancelled(&battery_empty);
+    if (capacity >= 0 && capacity <= EMPTY_VOLTAGE_FROM) {
+        int microvolts = read_integer("/sys/class/power_supply/battery/voltage_now");
+        if (microvolts > 0) millivolts = microvolts / 1000;
+    }
+    int cable = read_integer("/sys/class/power_supply/axp20x-usb/online");
+    mark_empty(empty_reading(discharging, cable, capacity, millivolts));
+#if BIRD_CHARGER_START
+    end_guard();
+#endif
+    switch (empty_look(&battery_empty, discharging, cable, capacity, millivolts, now.sec)) {
+    case EMPTY_WARN:
+        if (!path_exists(STANDBY_STATE)) warn_empty();
+        break;
+    case EMPTY_NOW: say_empty(); break;
+    default: break;
+    }
+}
+#define SOON() empty_soon(&battery_empty)
+#else
+#define look_for_empty() ((void)0)
+#define SOON() 0
+#endif
+
 static void refresh_power_state(int log_mode) {
     int old_discharging = discharging;
     int old_capacity = capacity;
@@ -446,6 +580,7 @@ static void refresh_power_state(int log_mode) {
     if (capacity >= 0) low_state = capacity <= limit + low_state;
     show_light();
     refresh_time_left();
+    look_for_empty();
 
     /* One mark per percent, so an empty battery costs at most that much of
      * the playtime record, and one when the cable comes or goes. */
@@ -951,8 +1086,12 @@ static void run(u64 *stack) {
     log_policy();
     read_rate();
     refresh_power_state(2);
-    if (discharging == 1) arm_timer(CAPACITY_SECONDS, 0);
+    int soon = SOON();
+    if (discharging == 1) arm_timer(soon ? EMPTY_APART : CAPACITY_SECONDS, 0);
     if (native) charge_tick(events[CHARGE].fd, 0);
+#if BIRD_CHARGER_START
+    if (native) charger_start(); /* only with the limit in our hands */
+#endif
     for (int i = 0; i < nfds; i++) events[i].events = POLLIN;
 
     for (;;) {
@@ -992,10 +1131,12 @@ static void run(u64 *stack) {
                 int gauge = charge.online && gauge_changed(changes, capacity, charge.last_capacity);
                 if (tick || gauge) charge_tick(events[CHARGE].fd, gauge);
             }
+            int was_soon = soon;
+            soon = SOON();
             if (discharging != 1) {
                 if (was_discharging == 1) disarm_timer();
-            } else if (due || was_discharging != 1) {
-                arm_timer(CAPACITY_SECONDS, 0);
+            } else if (due || was_discharging != 1 || soon != was_soon) {
+                arm_timer(soon ? EMPTY_APART : CAPACITY_SECONDS, 0);
             }
         }
     }

@@ -1,0 +1,59 @@
+Games with Nintendo's own graphics program F3DEX fifo no longer go through the interpreter.
+
+The core knows a graphics program by what its first 1984 bytes add up to, and took 0x28b9e for a
+private program of Gauntlet Legends, whose list the game goes on writing while it runs. It sent every
+such task to the interpreter for the console's graphics processor (cxd4). But that sum is Nintendo's
+F3DEX fifo, versions 2.04H to 2.07. Of 103 games looked at, eleven carry it where a scan of the
+cartridge finds it: Harvest Moon 64, Kirby 64, Pokemon Stadium, Castlevania: Legacy of Darkness, Hybrid
+Heaven, Rocket, Snowboard Kids 2, Vigilante 8, BattleTanx: Global Assault, International Superstar
+Soccer 2000 and Choro Q 64 2. Super Smash Bros. names the same version and has it packed. In Harvest
+Moon 64 on unit C the interpreter alone took a quarter of the busy core, and what it feeds more.
+
+Now only Gauntlet Legends, known by the cartridge's own name, goes there. Every other list is finished
+when the game hands it over, and the renderer reads it as with any other game.
+
+Check: tools/cloud/check-n64-commands.py, "Nintendo's F3DEX 2.06, Harvest Moon 64", with gln64 and GLideN64.
+Before, that cartridge stood still.
+
+--- a/mupen64plus-rsp-hle/src/hle.c
++++ b/mupen64plus-rsp-hle/src/hle.c
+@@ -23,6 +23,7 @@
+ 
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <boolean.h>
+ #include <stdint.h>
+ 
+@@ -35,6 +36,7 @@
+ #include "hle_internal.h"
+ #include "memory.h"
+ #include "ucodes.h"
++#include "main/rom.h"
+ 
+ #define min(a,b) (((a) < (b)) ? (a) : (b))
+ 
+@@ -673,6 +675,14 @@
+     return NULL;
+ }
+ 
++/* The program below is no private one: it is Nintendo's F3DEX fifo 2.04H to 2.07, which many carry
++ * (Harvest Moon 64, Pokemon Stadium, Kirby 64). Only Gauntlet Legends goes on writing the list
++ * while it runs. Every other game's list is finished, and any renderer reads it itself. */
++static bool list_grows_while_it_runs(void)
++{
++    return strncmp((const char*)ROM_HEADER.Name, "GAUNTLET LEGENDS", 16) == 0;
++}
++
+ static ucode_func_t try_normal_task_detection(struct hle_t* hle)
+ {
+     unsigned int sum =
+@@ -720,6 +730,8 @@
+      * Gauntlet Legends' custom F3DEX2 derivative, and the BOSS Game
+      * Studios microcode (World Driver Championship, Stunt Racer 64). */
+     case 0x28b9e:
++        if (hle->hle_gfx && !list_grows_while_it_runs())
++            return &send_dlist_to_gfx_plugin;
+         return &streaming_gfx_task;
+     /* Star Wars: Rogue Squadron (Factor 5 custom graphics microcode) */
+     case 0x2095b:

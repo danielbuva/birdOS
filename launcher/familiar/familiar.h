@@ -90,13 +90,28 @@ static void fam_round(int x, int y, int w, int h, int r, u32 tone) {
 
 /* A picture from the generator; share of 255 fades it. */
 static void fam_picture_art(int x, int y, const u8 *art, int w, int h, u32 share) {
-    if (y >= fam_bottom || y + h <= fam_top) return;
-    for (int row = 0; row < h; row++)
-        for (int column = 0; column < w; column++) {
-            u32 color = fam_palette[art[row * w + column]];
-            u32 alpha = (color >> 24) * share / 255U;
-            if (alpha) fam_blend(x + column, y + row, color & 0xffffffU, alpha);
+    int first = x < 0 ? -x : 0, last = x + w > FW ? FW - x : w;
+    int top = y < fam_top ? fam_top - y : 0, bottom = y + h > fam_bottom ? fam_bottom - y : h;
+    if (first >= last || top >= bottom || !share) return;
+    /* Fade palette entries once, rather than the same colour per pixel. */
+    u32 faded[sizeof(fam_palette) / sizeof(*fam_palette)];
+    const u32 *palette = fam_palette;
+    if (share != 255U) {
+        for (u32 i = 0; i < sizeof(fam_palette) / sizeof(*fam_palette); i++) {
+            u32 color = fam_palette[i], alpha = (color >> 24) * share / 255U;
+            faded[i] = (color & 0xffffffU) | (alpha << 24);
         }
+        palette = faded;
+    }
+    for (int row = top; row < bottom; row++) {
+        const u8 *line = art + row * w;
+        u32 *out = fam_back + (y + row) * FW + (x + first);
+        for (int column = first; column < last; column++) {
+            u32 color = palette[line[column]], alpha = color >> 24;
+            if (alpha) out[column - first] = alpha == 255U ? color & 0xffffffU
+                : fam_mix(out[column - first], color & 0xffffffU, alpha + (alpha >> 7));
+        }
+    }
 }
 
 static void fam_mark(int x, int y, u32 mark, u32 tone) {
@@ -410,7 +425,10 @@ static void fam_list(void) {
             (void)fam_text(&fam_font_mid, 24, FAM_LIST_Y + 20, menu_word[WORD_LOADING], FAM_SOFT, 300);
         return;
     }
+    struct look_lines told;
+    if (!look_lines(&told, in_small)) told.who[0] = told.what[0] = 0;
     if (picture && px - 16 < width) width = px - 16;
+    else if (told.who[0] && width > 440) width = 440;
     for (u32 n = 0U; n < FAM_ROWS && first + n < count; n++) {
         u32 i = first + n, item;
         int y = FAM_LIST_Y + (int)n * FAM_ROW_H, mid = y + 20, lit = i == selection;
@@ -470,6 +488,18 @@ static void fam_list(void) {
         /* art_draw writes whole pictures: draw it when the frame covers it. */
         if (py < fam_bottom && py + (int)picture_height > fam_top)
             art_draw(fam_back + py * FW + px, FW, picture_blocks, picture_width, picture_height);
+    }
+    /* What is known of the game, under its picture or in its place. */
+    if (told.who[0]) {
+        int cx = picture ? px + (int)picture_width / 2 : 576;
+        int y = picture ? py + (int)picture_height + 26 : 222;
+        const char *lines[2] = {told.who, told.what};
+        for (int i = 0; i < 2; i++) {
+            int w = fam_width(&fam_font_small, lines[i]);
+            if (w > 244) w = 244;
+            (void)fam_text(&fam_font_small, cx - w / 2, y + i * 24, lines[i],
+                           i ? FAM_SOFT : FAM_WHITE, w);
+        }
     }
 }
 
@@ -687,9 +717,15 @@ static int look_frame(void) {
 /* Before anything can be chosen: a dark page. */
 static int look_startup(void) {
     if (!look_screen()) return 0;
-    for (u32 i = 0U; i < FW * FH; i++) fam_back[i] = 0x0e0e12U;
-    for (u32 i = 0U; i < FW * FH; i += 2U)
-        *(volatile u64 *)(fb + i * 4U) = *(const u64 *)(fam_back + i);
+    const u64 pair = ((u64)0x0e0e12U << 32) | 0x0e0e12U;
+    const xrgb_quad dark = ((xrgb_quad)pair << 64) | pair;
+    xrgb_quad *back = (xrgb_quad *)fam_back;
+    volatile xrgb_quad *to = (volatile xrgb_quad *)fb;
+    /* The same dark page in both buffers; no need to read it back. */
+    for (u32 i = 0U; i < FW * FH / 4U; i += 2U) {
+        back[i] = dark; back[i + 1U] = dark;
+        to[i] = dark; to[i + 1U] = dark;
+    }
     pending_render_invalid = 0U;
     framebuffer_barrier();
     return 1;
@@ -773,3 +809,13 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     quick_swap(fam_back, at);
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(fam_back);
+    fam_centred(&fam_font_big, 360, 250, goodbye_title(), 0xffffffU, 600);
+    goodbye_give(fam_back);
+}
+#endif

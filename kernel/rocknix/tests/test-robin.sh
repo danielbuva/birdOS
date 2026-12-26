@@ -42,8 +42,9 @@ frames "$TMP/whole/robin.mp4" >"$TMP/b"
 cmp "$TMP/a" "$TMP/b" || { echo "robin: a partial redraw left something behind"; exit 1; }
 # A press, 61 s of nothing, then two pictures 5 s apart, a press and two more.
 printf '2000 .\n100 d\n62000 p rest1\n5000 p rest2\n100 u\n500 p woke1\n500 p woke2\n' >"$TMP/rest.txt"
-timeout 300 python3 -B "$ROOT/tools/look/demo.py" robin "$TMP/rest" "$TMP/rest.txt" >/dev/null 2>&1
-# How many pixels differ clearly between two pictures (the video's noise is not).
+BIRD_FILM_CRF=0 timeout 300 python3 -B "$ROOT/tools/look/demo.py" robin "$TMP/rest" "$TMP/rest.txt" >/dev/null 2>&1
+# How many pixels differ clearly between two pictures (filmed without loss: the
+# compression noise around a changed text otherwise reads as movement).
 differ() {
 	for f in "$1" "$2"; do ffmpeg -loglevel error -i "$f" -f rawvideo -pix_fmt rgb24 "$f.raw" -y; done
 	python3 -c 'import sys; a, b = (open(p, "rb").read() for p in sys.argv[1:]); print(sum(abs(x - y) > 40 for x, y in zip(a, b)))' "$1.raw" "$2.raw"

@@ -5,6 +5,7 @@ import runpy
 import shutil
 import subprocess
 import sys
+import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 INTEGRATION = ROOT / "kernel/rocknix"
@@ -35,7 +36,13 @@ digest = dev["sha256_file"]
 SMALL_TREE = 0
 # 1 also ships the tree of the revised screen (docs/UNIT_SETUP.md). A first start
 # and L2+R2 then ask the screen which it is. No unit with that screen was tried.
+# 2 is a trial for an RG SP only: its tree (no sticks) in the revised one's place.
 PANEL2 = 0
+PANEL2_TREES = {1: "sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb", 2: "sun50i-h700-bird-rg-sp.dtb"}
+# 1 puts START beside KERNEL, the part of the loader that comes with a build (start.sh,
+# docs/LOADER_LOCK.md), and says so in the selector. Needs "build.sh start" first. Older
+# loaders pass over the file and the word. No loader on a card reads it yet.
+START = 1
 
 
 def source_input_header():
@@ -113,6 +120,17 @@ def manifest_rows(work, release, profile, identity):
                                     str(path.stat().st_size), digest(path)]))
     return lines
 
+def start_part(work, card, selector):
+    """The loader's part of this build, and the word that tells the locked part it is there."""
+    body = (work / "start/START").read_bytes()
+    if body[:4] != b"STRT" or int.from_bytes(body[4:8], "little") != zlib.crc32(body[8:]):
+        raise ValueError("damaged START")
+    install(work / "start/START", card / "START")
+    text = selector.read_text()
+    if text.count(" bird.unfinished=1 ") != 1:
+        raise ValueError("a build with a START has to say when it runs")
+    selector.write_text(text.replace(" bird.unfinished=1 ", " bird.unfinished=1 bird.start=1 "))
+
 def compose(work, release, hdmi, profile="console-full"):
     if profile not in ("console-full", "console-native", "console-multilib"):
         raise ValueError("unknown boot fixture")
@@ -139,6 +157,8 @@ def compose(work, release, hdmi, profile="console-full"):
     install(STOCK / "extlinux.conf", card / "extlinux/extlinux.conf")
     selector = card / "extlinux/extlinux.conf"
     selector.write_text(selector.read_text().replace("v0.0.0-unbuilt", release))
+    if START:
+        start_part(work, card, selector)
     supervisor = bird / "supervisor.sh"
     default = "RELEASE_ID=v0.0.0-unbuilt\n"
     if supervisor.read_text().count(default) != 1:
@@ -159,7 +179,7 @@ def compose(work, release, hdmi, profile="console-full"):
     display(card / "dtb.img", work / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb", hdmi)
     if PANEL2:
         import offline
-        display(card / offline.PANEL2_TREE, work / "linux/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb", hdmi)
+        display(card / offline.PANEL2_TREE, work / "linux" / PANEL2_TREES[PANEL2], hdmi)
         (card / offline.PANEL2).write_bytes(offline.second_panel(selector.read_bytes(), release))
     (card / "SYSTEM").touch()
     base = (work / "early/base.cpio.gz").read_bytes()

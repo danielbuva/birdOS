@@ -4,6 +4,7 @@
  * in the plain menu. */
 #define LOOK_NAME "warbler"
 #define LOOK_CODE "warbler/warbler.h"
+#define LOOK_PANEL_DRAWS 1
 #define LOOK_PICTURES 1
 /* What the film runner counts: the whole frame, or the player window alone. */
 #define LOOK_FILM_COST(part) ((part) ? wb_top() : wb_compose())

@@ -1051,7 +1051,11 @@ static void pk_header(void) {
     }
     title = view == VIEW_CHOICES ? item_name(choices.item)
             : view == VIEW_SEARCH ? menu_node[view_node()].label
-            : view == VIEW_MENU ? (menu_page ? menu_node[menu_page].label : "birdOS")
+#ifdef BIRD_GOODBYE
+            : view == VIEW_MENU ? (menu_page ? menu_node[menu_page].label : LOOK_SAYS("Home"))
+#else
+            : view == VIEW_MENU ? (menu_page ? menu_node[menu_page].label : menu_node[MENU_NODE_HOME].label)
+#endif
                                 : current_sidebar_label();
     if (!title) return;
     /* "SNES" is not a word; "GAME BOY" is two. */
@@ -1312,7 +1316,11 @@ static int look_startup(void) {
     for (int top = 0; top < KH; top += KSTRIP) {
         pk_into(pk_strip, KW, top, top + KSTRIP);
         pk_fill(0, top, KW, top + KSTRIP, 0x0e1a2cU, 256U);
-        pk_centre(&pk_big, KW / 2, KMID, "birdOS", KINK, 600, 2 * 256);
+#ifdef BIRD_GOODBYE
+        pk_centre(&pk_big, KW / 2, KMID, LOOK_SAYS("Home"), KINK, 600, 2 * 256);
+#else
+        pk_centre(&pk_big, KW / 2, KMID, menu_node[MENU_NODE_HOME].label, KINK, 600, 2 * 256);
+#endif
         volatile u64 *to = (volatile u64 *)(fb + (u64)top * RG34XX_FB_STRIDE);
         const u64 *from = (const u64 *)pk_strip;
         for (u32 i = 0U; i < KSTRIP * KW / 2U; i++) to[i] = from[i];
@@ -1438,4 +1446,47 @@ static void pk_compose_moving(void) {
     u64 now = boot_ms();
     pk.kind = PK_SLIDE, pk.length = 1000U, pk.offset = 256, pk.started = now - 100U;
     pk_draw(now);
+}
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void pk_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        pk_fill(x0 + in, y, (x0 + in) + (x1 - x0 - 2 * in), (y) + (1), tone, 256U);
+    }
+}
+
+/* A small stack of large cards: the chosen one stands wider and brighter than the rest. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 22;
+    pk_to = (u32 *)(void *)fb, pk_w = 720, pk_y0 = 0, pk_y1 = 480;
+    pk_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0x3a4058U);
+    pk_slab(x0, top, x1, bottom, r, 0x12141eU);
+
+    (void)pk_text(&pk_big, x0 + 26, top + 30, v->title, KINK, 220, 256);
+    if (v->battery[0])
+        (void)pk_text(&pk_small, x1 - 26 - pk_width(&pk_small, v->battery), top + 30, v->battery, KSOFT, 90, 256);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? 0x12141eU : KINK;
+        static const u32 hue[QUICK_ROWS] = {0x9a3048U, 0x1f6e62U, 0x8c5c14U, 0x2c4e92U, 0x5c3a86U};
+        pk_slab(lit ? x0 + 8 : x0 + 26, mid - 21, lit ? x1 - 8 : x1 - 26, mid + 21, 14, lit ? KINK : hue[row]);
+        if (lit) pk_slab(x0 + 18, mid - 13, x0 + 28, mid + 13, 5, hue[row]);
+        if (row == v->light) {
+            (void)pk_text(&pk_mid, end - 10, mid, ">", tone, 20, 256), end -= 22;
+            end -= pk_width(&pk_mid, v->value);
+            (void)pk_text(&pk_mid, end, mid, v->value, tone, 90, 256);
+            (void)pk_text(&pk_mid, end - 20, mid, "<", tone, 20, 256), end -= 34;
+        }
+        (void)pk_text(&pk_mid, x0 + 44, mid, v->label[row], tone, end - x0 - 44, 256);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = pk_text(&pk_small, x, y, "A ", 0xffc85aU, 40, 256) + 8;
+    x = pk_text(&pk_small, x, y, v->open, KSOFT, 130, 256) + 24;
+    x = pk_text(&pk_small, x, y, "B ", 0xffc85aU, 40, 256) + 8;
+    (void)pk_text(&pk_small, x, y, v->back, KSOFT, 130, 256);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    return at;
 }

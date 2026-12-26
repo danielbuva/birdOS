@@ -47,6 +47,8 @@ Which emulator you chose is a setting and doesn't come back. If the newer save i
 - [The rules of every sync](../../docs/SYNC.md#the-rules) decide: a save is only replaced when it is the one both sides had last. Otherwise you pick.
 - A card wears out and gets pulled, so three rules are new. Each file is read back from the card before it takes its name. A file missing on the card is copied again.
   A save that is not what birdOS wrote there never comes back without asking.
+- **An old copy of the card can't undo progress.** `sums.json` lists what each save went on from. If the save here isn't in that list, the card was put back or
+  copied and played on elsewhere, and you are asked. Before 2026-12-25 such a card replaced the newer save, which was kept in OLDER SAVES.
 - What the card had before is kept on the handheld, so one bad save can't become the only one.
 - The card is looked at read-only first. It is mounted only for the job and only for this app, so however the app ends, it is free to pull out. [Games on the same card](../../docs/SECOND_CARD.md) stay in the menu meanwhile.
 - Several cards can take turns, and two handhelds can share one.

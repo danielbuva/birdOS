@@ -38,7 +38,7 @@ change with the next press. In a list with pictures the frame stays empty until 
 
 The first frame of a start is always whole, so at a start nobody touches the first two draw the same. They differ
 only when a press lands before applications are ready: one frame against about 21 frames of drawing
-(dani, 2026-12-24: build both, decide afterwards).
+(2026-12-24: build both, decide afterwards).
 
 ## Cost
 

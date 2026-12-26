@@ -72,6 +72,14 @@ static void ckt_box(int x, int y, int w, int h, u32 colour) {
 }
 
 static u32 ckt_root_of(u32 value) {
+#if defined(__clang__)
+    if (value <= 0xffffffU) {
+        u32 q = (u32)__builtin_elementwise_sqrt((float)value);
+        if (q * q > value) q--;
+        if ((q + 1U) * (q + 1U) <= value) q++;
+        return q;
+    }
+#endif
     u32 root = 0U;
     for (u32 bit = 1U << 30; bit; bit >>= 2) {
         if (value >= root + bit) value -= root + bit, root = (root >> 1) + bit;
@@ -911,12 +919,22 @@ static __attribute__((noinline)) void ckt_flush(int y0, int y1) {
     for (int band = y0 / CKT_BAND; band * CKT_BAND < y1; band++) {
         const u64 *from = (const u64 *)(ckt_back + band * CKT_BAND * CKT_WIDE);
         u64 sum = 1469598103934665603ULL;
-        for (u32 i = 0U; i < CKT_BAND * CKT_WIDE / 2U; i++) sum = (sum ^ from[i]) * 1099511628211ULL;
+        /* Exactly the same ordered FNV recurrence, four words per loop. */
+        for (u32 i = 0U; i < CKT_BAND * CKT_WIDE / 2U; i += 4U) {
+            sum = (sum ^ from[i]) * 1099511628211ULL;
+            sum = (sum ^ from[i + 1U]) * 1099511628211ULL;
+            sum = (sum ^ from[i + 2U]) * 1099511628211ULL;
+            sum = (sum ^ from[i + 3U]) * 1099511628211ULL;
+        }
         u32 short_sum = (u32)(sum ^ sum >> 32) | 1U;
         if (short_sum == ckt_shown[band]) continue;
         ckt_shown[band] = short_sum;
-        volatile u64 *to = (volatile u64 *)(fb + (u64)(band * CKT_BAND) * RG34XX_FB_STRIDE);
-        for (u32 i = 0U; i < CKT_BAND * CKT_WIDE / 2U; i++) to[i] = from[i];
+        volatile xrgb_quad *to = (volatile xrgb_quad *)(fb + (u64)(band * CKT_BAND) * RG34XX_FB_STRIDE);
+        const xrgb_quad *quads = (const xrgb_quad *)from;
+        for (u32 i = 0U; i < CKT_BAND * CKT_WIDE / 4U; i += 2U) {
+            to[i] = quads[i];
+            to[i + 1U] = quads[i + 1U];
+        }
         BIRD_PROFILE_RECTANGLE(0, band * CKT_BAND, CKT_WIDE, CKT_BAND);
     }
     framebuffer_barrier();
@@ -1150,3 +1168,21 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     quick_swap(ckt_back, at);
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+/* Evening, the bird waving, one short word. */
+static void look_goodbye(void) {
+    ckt_clip = (struct ckt_rect){0, 0, CKT_WIDE, CKT_HIGH};
+    ckt_sky(MENU_NODE_QUIT);
+    ckt_sprite_draw(CKT_BIRD(CKT_P_WAVE), (CKT_WIDE - CKT_BIRD_W) / 2, 214);
+    ckt_panel(230, 70, 260, 108, 40, 5, CKT_PAPER, CKT_INK);
+    /* The word this look already says for Quit, in the person's language. */
+    char word[24];
+    ckt_case(word, sizeof(word) - 1U, ckt_easy(MENU_NODE_QUIT, menu_node[MENU_NODE_QUIT].label), 0);
+    u32 length = (u32)string_length(word);
+    word[length++] = '!';
+    ckt_line(CKT_XL, 360, 114 - ckt_cap[CKT_XL] / 2, word, length, 230, CKT_INK);
+    ckt_flush(0, CKT_HIGH);
+}
+#endif

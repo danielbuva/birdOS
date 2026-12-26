@@ -11,7 +11,7 @@ device name or template UUID alone is insufficient.
 
 ## Per-unit initialization
 
-**The rule (dani, 2026-12-22).** Hardware discovery happens once, during
+**The rule (2026-12-22).** Hardware discovery happens once, during
 initial setup. After that its answer is fixed, so no start and no launch
 spends time on a check. Hardware that is the same on every RG34XX-SP is
 hardcoded and never checked.
@@ -25,22 +25,22 @@ hardcoded and never checked.
 * **RAM is the exception for now.** The loader is
   [`fe50103b`](../kernel/uboot-fast/README.md). It detects RAM type and
   geometry and calibrates reads at every start, so a replacement unit needs
-  no record. Nothing about RAM is stored on a card. dani decided this earlier,
+  no record. Nothing about RAM is stored on a card. The owner decided this earlier,
   and a wrong stored answer means no start at all. The
   [loader review](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred)
   decides whether geometry moves to setup. Electrical timing never does.
-  Written since, in no loader: [the size as a fixed fact, checked at every start](LPDDR3.md#trained-once).
+  The owner decided on 2026-12-25 against [a fixed or kept size](LPDDR3.md#trained-once): every start searches.
 * **A card moved to another handheld** carries the first one's answers. Setup
   must be able to run again without costing a normal start anything. [The
   way out](UNIT_SETUP.md#the-start-file-is-the-answer) uses the L2 and R2 start.
 
 An outside hardware probe, and what a port to other H700 handhelds could take
-from it: [NachOS Probe](NACHOS_PROBE.md).
+from it: NachOS Probe.
 
 ### Which panel (source and host only)
 
 Two panels ship: the original (NV3052C, 60 and 120 Hz) and a revised one
-(60 Hz only). [A, B and C](BASELINE.md#panels) all have the original. Each needs its
+(60 Hz only). A, B and C all have the original. Each needs its
 own start-up commands, which the display tree selects. So setup picks a tree,
 and a start just uses it. Written, off (`PANEL2 = 0` in
 [card.py](../tools/system/card.py)), on no unit: [UNIT_SETUP](UNIT_SETUP.md) has
@@ -247,7 +247,7 @@ charge policy. The first return to C required a USB reconnection.
 The comparisons establish no cross-unit calibration reuse.
 
 These records are from the old stock-root release. The installed builds are in the
-[device references](SOURCE_SYSTEM_HANDOFF.md#device-references).
+device references.
 
 Finally all three original pairs answered on their own USB slots.
 Each matched its saved 16 MiB prefix, kernel, DTB, overlay and manifest.

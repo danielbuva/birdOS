@@ -15,3 +15,5 @@ static int duck_early; /* one was: the plain menu until the lock is known */
 /* A child who can't read: under the lock the quick panel is one big "surprise
  * me", a random favorite. */
 #define LOOK_PANEL_SURPRISE 1
+#define LOOK_PANEL_DRAWS 1
+#define LOOK_PANEL_WHEN (menu_lock != 0U)

@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory() as tmp:
     menu.chmod(0o755)
     subprocess.run([CC, "-std=gnu11", "-O1", "-g", SANITIZE, "-Wall", "-Wextra", "-Werror",
                     "-Wno-unused-function", f'-DMENU_PROGRAM="{menu}"', '-DBIRD_PICK_PAGE="menu-pick"',
-                    '-DBIRD_PICK_SWITCH="on"', f"-I{tmp}", f"-I{ROOT / 'apps/game-menu'}", f"-I{ROOT / 'tools/system'}",
+                    f"-I{tmp}", f"-I{ROOT / 'apps/game-menu'}", f"-I{ROOT / 'tools/system'}",
                     "-o", tmp / "host", HERE / "kiosk-menu-host.c"], check=True)
     subprocess.run([tmp / "host"], cwd=tmp, check=True, timeout=60,
                    env={**os.environ, "ASAN_OPTIONS": "detect_leaks=0"})

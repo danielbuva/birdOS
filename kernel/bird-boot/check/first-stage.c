@@ -92,6 +92,11 @@ void card(void)
 {
 	u32 rca;
 
+#ifdef TRIAL
+	/* The check's trial. Once: the word survives a restart, and this runs again after it. */
+	if (!REG(0x0700011cUL))
+		REG(0x0700011cUL) = TRIAL;
+#endif
 	REG(0x0300b0b4UL) = 0x222222;	/* port F: the card's pins */
 	REG(0x0300b0c8UL) = 0xaaa;
 	REG(0x0300b0d0UL) = 0x1555;

@@ -57,6 +57,34 @@ static const struct { short x, y, w, h; } jy_cell[9] = {
     {544, 92, 162, 110}, {544, 208, 162, 110}, {544, 324, 162, 110},
 };
 
+/* The ordinary glyphs are drawn at their native mask size. The generic
+ * sampler's bilinear coordinates reduce to the exact source pixel. */
+static int jy_draw_text(const struct ink_font *font, int x, int y, const char *text, u32 tone, int limit) {
+    if (limit <= 0) return x;
+    if (ink_coded(text)) return ink_text(font, x, y, text, tone, limit);
+    int top = y - font->ascent * 55 / 100 - 2;
+    int end = x + limit, pen = x, cut = ink_width(font, text) > limit;
+    if (cut) end -= 3 * font->glyphs['.' - 32].advance;
+    while (*text) {
+        const struct xmb_glyph *g = ink_next_glyph(font, &text);
+        if (pen + g->advance > end) break;
+        int left = pen + g->left, y0 = top + g->top;
+        int from = left < 0 ? -left : 0;
+        int to = left + g->width > ink_w ? ink_w - left : g->width;
+        int first = y0 < ink_top ? ink_top - y0 : 0;
+        int last = y0 + g->height > ink_end ? ink_end - y0 : g->height;
+        for (int row = first; row < last; row++) {
+            u32 *out = ink_to + (y0 + row) * ink_w;
+            const u8 *in = font->bits + g->at + row * g->width;
+            for (int col = from; col < to; col++)
+                if (in[col]) out[left+col] = ink_mix(out[left+col], tone, in[col]);
+        }
+        pen += g->advance;
+    }
+    if (cut) pen = jy_draw_text(font, pen, y, "...", tone, limit);
+    return pen;
+}
+
 static void jy_rule(int x0, int x1, int y, int thick) {
     ink_fill(x0, y, x1, y + thick, JRULE, 256U);
 }
@@ -65,7 +93,7 @@ static int jy_centre(const struct ink_font *font, int cx, int y, const char *tex
                      int limit) {
     int width = ink_width(font, text);
     if (width > limit) width = limit;
-    return ink_text(font, cx - width / 2, y, text, tone, limit);
+    return jy_draw_text(font, cx - width / 2, y, text, tone, limit);
 }
 
 /* Lines of text too small to read: what fills a column. */
@@ -103,13 +131,17 @@ static void jy_date(int x, int y) {
     text[length++] = ' ';
     length = append_number(text, length, now.year);
     text[length] = 0;
-    (void)ink_text(&jy_note, x, y, text, INK_TEXT, 200);
+    (void)jy_draw_text(&jy_note, x, y, text, INK_TEXT, 200);
 }
 
 static void jy_front(void) {
     u32 count = view == VIEW_MENU && !menu_page ? menu_row_count : 0U;
     if (count > 9U) count = 9U;
-    (void)jy_centre(&jy_mast, INK_SW / 2, 30, "The birdOS Daily", INK_TEXT, 600);
+#ifdef BIRD_GOODBYE
+    (void)jy_centre(&jy_mast, INK_SW / 2, 30, LOOK_SAYS("The Daily"), INK_TEXT, 600);
+#else
+    (void)jy_centre(&jy_mast, INK_SW / 2, 30, "The Daily", INK_TEXT, 600);
+#endif
     jy_rule(14, 706, 60, 3);
     jy_rule(14, 706, 82, 1);
     if (storage_ready) jy_date(16, 72);
@@ -151,7 +183,7 @@ static void jy_front(void) {
         }
         if (at->kind == MENU_KIND_PAGE && n) {
             for (u32 j = 0U; j < n && top + 10 + (int)listed * 18 < y + h - 14; j++, listed++)
-                (void)ink_text(&jy_note, left, top + 10 + (int)j * 18,
+                (void)jy_draw_text(&jy_note, left, top + 10 + (int)j * 18,
                                ink_title(menu_node[behind[j]].label, words, sizeof(words)),
                                INK_TEXT, wide);
         } else if (n) {
@@ -160,7 +192,7 @@ static void jy_front(void) {
             words[length++] = 's', words[length++] = 'i', words[length++] = 'd';
             words[length++] = 'e';
             words[length] = 0;
-            (void)ink_text(&jy_note, left, top + 10, words, INK_TEXT, wide);
+            (void)jy_draw_text(&jy_note, left, top + 10, words, INK_TEXT, wide);
             listed = 1U;
         }
         if (top + 8 + (int)listed * 18 < y + h - 16)
@@ -227,8 +259,21 @@ static void jy_story(u32 item, const char *name) {
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) node = &menu_node[item & ITEM_INDEX];
     y = jy_headline(cx, JTOP + 18, name, x1 - x0 - 8);
     jy_rule(cx - 30, cx + 30, y - 10, 1);
+    struct game_facts facts;
+    char who[48], what[52], players[20];
+    int told = look_facts(&facts);
+    if (told) {
+        (void)join_facts(who, sizeof(who), facts.maker, ", ", facts.year);
+        (void)join_facts(what, sizeof(what), facts.genre, ". ",
+                         facts.players[0] ? ink_note(facts.players, players, sizeof(players)) : "");
+    }
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
-        jy_print(cx, y + 4, 260, 414 - y);
+        int room = 414 - y - (told ? 40 : 0);
+        jy_print(cx, y + 4, 260, room);
+        if (told) {
+            (void)jy_centre(&jy_note, cx, 405, who, INK_TEXT, x1 - x0);
+            (void)jy_centre(&jy_note, cx, 424, what, INK_SOFT, x1 - x0);
+        }
         return;
     }
     if (node && node->kind == MENU_KIND_PAGE)
@@ -240,18 +285,22 @@ static void jy_story(u32 item, const char *name) {
     ink_icon(x0 + 79, y + 73, ink_item_icon(item), 96, INK_TEXT);
     if (node && node->kind == MENU_KIND_PAGE && count) {
         for (u32 i = 0U; i < count && i < 7U; i++)
-            (void)ink_text(&jy_note, x0 + 164, y + 14 + (int)i * 20,
+            (void)jy_draw_text(&jy_note, x0 + 164, y + 14 + (int)i * 20,
                            ink_title(menu_node[behind[i]].label, words, sizeof(words)), INK_TEXT,
                            x1 - x0 - 168);
     } else if (count) {
         u32 length = append_number(words, 0U, count);
         words[length] = 0;
-        (void)ink_text(&jy_mast, x0 + 170, y + 56, words, INK_TEXT, 150);
-        (void)ink_text(&jy_note, x0 + 170, y + 100, "inside", INK_SOFT, 150);
+        (void)jy_draw_text(&jy_mast, x0 + 170, y + 56, words, INK_TEXT, 150);
+        (void)jy_draw_text(&jy_note, x0 + 170, y + 100, "inside", INK_SOFT, 150);
     } else {
         jy_greek(x0 + 164, y + 8, x1 - x0 - 168, 15, item * 7U);
     }
-    if (y + 160 < 410) {
+    if (told) {
+        jy_rule(cx - 30, cx + 30, y + 160, 1);
+        (void)jy_centre(&jy_note, cx, y + 184, who, INK_TEXT, x1 - x0);
+        (void)jy_centre(&jy_note, cx, y + 204, what, INK_SOFT, x1 - x0);
+    } else if (y + 160 < 410) {
         jy_greek(x0 + 8, y + 160, 150, (422 - y - 160) / 9, item * 3U + 1U);
         jy_greek(x0 + 170, y + 160, x1 - x0 - 174, (422 - y - 160) / 9, item * 5U + 2U);
     }
@@ -291,14 +340,14 @@ static void jy_index(u32 level) {
             int chevrons = lit && view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING;
             if (width > 140) width = 140;
             if (chevrons) {
-                (void)ink_text(&jy_text, right - 12, middle, ">", ink, 16);
-                (void)ink_text(&jy_text, right - 28 - width, middle, "<", ink, 16);
+                (void)jy_draw_text(&jy_text, right - 12, middle, ">", ink, 16);
+                (void)jy_draw_text(&jy_text, right - 28 - width, middle, "<", ink, 16);
                 right -= 15;
             }
-            (void)ink_text(&jy_text, right - width, middle, text, ink, width + 4);
+            (void)jy_draw_text(&jy_text, right - width, middle, text, ink, width + 4);
             right -= width + (chevrons ? 24 : 12);
         }
-        int end = ink_text(&jy_text, x, middle, name, ink, right - x - (star ? 24 : 0));
+        int end = jy_draw_text(&jy_text, x, middle, name, ink, right - x - (star ? 24 : 0));
         if (star) ink_icon(end + 14, middle, XI_STAR, 16, JRED);
         if (lit) jy_story(item, name);
     }
@@ -330,29 +379,29 @@ static void jy_compose(u32 *to) {
     }
     jy_rule(14, 706, 10, 1);
     if (level > 1U) {
-        int end = ink_text(&jy_note, 16, 36, ink_title(menu_node[root].label, words, sizeof(words)),
+        int end = jy_draw_text(&jy_note, 16, 36, ink_title(menu_node[root].label, words, sizeof(words)),
                            INK_SOFT, 140) + 10;
-        (void)ink_text(&jy_head, end, 34, ink_place(root, words, sizeof(words)), INK_TEXT,
+        (void)jy_draw_text(&jy_head, end, 34, ink_place(root, words, sizeof(words)), INK_TEXT,
                        420 - end);
     } else {
-        (void)ink_text(&jy_head, 16, 34, ink_place(root, words, sizeof(words)), INK_TEXT, 400);
+        (void)jy_draw_text(&jy_head, 16, 34, ink_place(root, words, sizeof(words)), INK_TEXT, 400);
     }
     (void)ink_status(704, 36, INK_TEXT);
     jy_rule(14, 706, 56, 3);
     jy_rule(14, 706, 62, 1);
     jy_index(level);
     if (!count && view != VIEW_MENU)
-        (void)ink_text(&jy_text, 40, JTOP + 20,
+        (void)jy_draw_text(&jy_text, 40, JTOP + 20,
                        ink_note(menu_word[WORD_LOADING], words, sizeof(words)), INK_SOFT, 300);
     length = append_number(note, 0U, count ? selection + 1U : 0U);
     note[length++] = ' ', note[length++] = 'o', note[length++] = 'f', note[length++] = ' ';
     length = append_number(note, length, count);
     note[length] = 0;
-    (void)ink_text(&jy_note, 18, 424, note, INK_SOFT, 100);
+    (void)jy_draw_text(&jy_note, 18, 424, note, INK_SOFT, 100);
     {
         const char *told = selected_note();
         if (told)
-            (void)ink_text(&jy_note, 130, 424, ink_note(told, words, sizeof(words)), JRED, 224);
+            (void)jy_draw_text(&jy_note, 130, 424, ink_note(told, words, sizeof(words)), JRED, 224);
     }
 }
 
@@ -386,8 +435,35 @@ static void jy_fold(int t) {
     }
 }
 
+/* Compare exact scanline damage in eight-pixel groups. */
+static int jy_same_line(const u32 *a, const u32 *b) {
+    const xrgb_quad *left = (const xrgb_quad *)a, *right = (const xrgb_quad *)b;
+    for (int i = 0; i < INK_SW / 4; i += 2)
+        if ((left[i] ^ right[i]) | (left[i+1] ^ right[i+1])) return 0;
+    return 1;
+}
+
+static void jy_draw_changed(const u32 *to, const u32 *was, int shown) {
+    for (int y = 0; y < INK_FOOT;) {
+        if (shown && jy_same_line(to + y * INK_SW, was + y * INK_SW)) {
+            y++;
+            continue;
+        }
+        int from = y++;
+        while (y < INK_FOOT &&
+               (!shown || !jy_same_line(to + y * INK_SW, was + y * INK_SW))) y++;
+        const xrgb_quad *in = (const xrgb_quad *)(to + from * INK_SW);
+        volatile xrgb_quad *out = (volatile xrgb_quad *)(fb + (u64)from * RG34XX_FB_STRIDE);
+        for (int i = 0; i < INK_SW * (y - from) / 4; i += 2) {
+            out[i] = in[i]; out[i+1] = in[i+1];
+        }
+        BIRD_PROFILE_RECTANGLE(0, from, INK_SW, y - from);
+    }
+    framebuffer_barrier();
+}
+
 static void jy_present(int shown) {
-    ink_present(jy_back[!jy_at.flip], jy_back[jy_at.flip], shown);
+    jy_draw_changed(jy_back[!jy_at.flip], jy_back[jy_at.flip], shown);
     jy_at.flip = !jy_at.flip;
 }
 
@@ -451,7 +527,11 @@ static int look_startup(void) {
     if (input_fd >= 0) return 1;
     ink_into(jy_back[1], INK_SW, INK_FOOT);
     ink_fill(0, 0, INK_SW, INK_FOOT, INK_PAPER, 256U);
-    (void)jy_centre(&jy_mast, INK_SW / 2, 30, "The birdOS Daily", INK_TEXT, 600);
+#ifdef BIRD_GOODBYE
+    (void)jy_centre(&jy_mast, INK_SW / 2, 30, LOOK_SAYS("The Daily"), INK_TEXT, 600);
+#else
+    (void)jy_centre(&jy_mast, INK_SW / 2, 30, "The Daily", INK_TEXT, 600);
+#endif
     jy_rule(14, 706, 60, 3);
     jy_rule(14, 706, 82, 1);
     ink_show(jy_back[1], 0, INK_FOOT);
@@ -522,9 +602,9 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         ink_fill(x + 6, top + a + 6, x + 7, bottom - b + 6, 0x6b6456U, 256U);
         ink_fill(x, top + a, x + 1, bottom - b, INK_PAPER, 256U);
     }
-    ink_text(&jy_mast, x0 + 22, top + 36, ink_title(v->title, text, sizeof(text)), INK_TEXT, 300);
+    jy_draw_text(&jy_mast, x0 + 22, top + 36, ink_title(v->title, text, sizeof(text)), INK_TEXT, 300);
     if (v->battery[0])
-        ink_text(&jy_note, x1 - 22 - ink_width(&jy_note, v->battery), top + 36, v->battery, INK_SOFT, 80);
+        jy_draw_text(&jy_note, x1 - 22 - ink_width(&jy_note, v->battery), top + 36, v->battery, INK_SOFT, 80);
     ink_fill(x0 + 18, top + 62, x1 - 18, top + 65, JRULE, 256U);
     ink_fill(x0 + 18, top + 68, x1 - 18, top + 69, JRULE, 256U);
     for (int row = 0; row < v->count; row++) {
@@ -536,18 +616,26 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         } else if (row) {
             ink_fill(x0 + 40, mid - 23, x1 - 40, mid - 22, JGREY, 256U);
         }
-        ink_text(&jy_head, x0 + 46, mid, ink_title(v->label[row], text, sizeof(text)), INK_TEXT, 290);
+        jy_draw_text(&jy_head, x0 + 46, mid, ink_title(v->label[row], text, sizeof(text)), INK_TEXT, 290);
         if (row == v->light) {
             int at = x1 - 50 - ink_width(&jy_text, v->value);
-            ink_text(&jy_text, at, mid, v->value, INK_TEXT, 90);
-            ink_text(&jy_text, at - 18, mid, "<", JRED, 20);
-            ink_text(&jy_text, x1 - 44, mid, ">", JRED, 20);
+            jy_draw_text(&jy_text, at, mid, v->value, INK_TEXT, 90);
+            jy_draw_text(&jy_text, at - 18, mid, "<", JRED, 20);
+            jy_draw_text(&jy_text, x1 - 44, mid, ">", JRED, 20);
         }
     }
     int x = x0 + 22, y = bottom - 26;
-    x = ink_text(&jy_note, x, y, "A ", JRED, 40);
-    x = ink_text(&jy_note, x, y, ink_note(v->open, text, sizeof(text)), INK_SOFT, 150) + 24;
-    x = ink_text(&jy_note, x, y, "B ", JRED, 40);
-    ink_text(&jy_note, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 150);
+    x = jy_draw_text(&jy_note, x, y, "A ", JRED, 40);
+    x = jy_draw_text(&jy_note, x, y, ink_note(v->open, text, sizeof(text)), INK_SOFT, 150) + 24;
+    x = jy_draw_text(&jy_note, x, y, "B ", JRED, 40);
+    jy_draw_text(&jy_note, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 150);
     return (struct quick_rect){x0, top, x1 + 7, bottom + 8};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_foot(INK_FOOT);
+}
+#endif

@@ -1,0 +1,117 @@
+gln64: texts a game puts together in a second picture come out whole, in every game.
+
+Two faults with a picture that isn't the screen (parallel-aside.patch).
+
+If a rectangle with a texture was the first thing drawn to it, the drawing area was still the window's: the rectangle was cut
+off or missing. The picture to draw to is chosen first now, then the states are set.
+
+A rectangle in copy mode into a picture with a byte for each point: the chip copies bytes, eight at a time, whatever the texture
+calls them. The graphics chip was asked to draw colours. For Yoshi's Story alone a piece of the original copied from the console's
+memory, which is right for whole textures at every fourth point and wrong for a letter out of a sheet, with four bits, or with a
+colour of its own. Now the bytes come out of the texture memory, for every game, and everything that isn't a copy is drawn.
+
+Check: tools/cloud/check-n64-second.py, 13 kinds of letters against Angrylion. Before, 4 of 13 were right in Yoshi's Story and
+none in another game.
+
+--- a/gles2n64/src/OpenGL.c
++++ b/gles2n64/src/OpenGL.c
+@@ -778,39 +778,33 @@
+ 	return texturedRectDepthBufferCopy(_params);
+ }
+ 
+-/* Yoshi's Story puts its picture together in a second one with a byte for each point, and
+- * reads it back from memory. Only such a rectangle is copied there, the others are drawn. */
+-static bool texturedRectBGCopy(const struct TexturedRectParams *_params)
+-{
+-   float flry = _params->lry;
+-   uint32_t y, width, tex_width, uly, lry, src, dst;
++/* The chip copies bytes, eight at a time, whatever the texture calls them. Into a picture with a
++ * byte for each point that isn't what the graphics chip would draw, so they go there directly.
++ * Yoshi's Story puts texts together this way. */
++static bool texturedRectBytes(const struct TexturedRectParams *_params)
++{
++   const struct gDPTile *tile = gSP.textureTile[0];
++   const int32_t left  = MAX((int32_t)_params->ulx, (int32_t)gDP.scissor.ulx);
++   const int32_t right = MIN(MIN((int32_t)_params->lrx, (int32_t)gDP.scissor.lrx), (int32_t)gDP.colorImage.width);
++   const int32_t top   = MAX((int32_t)_params->uly, (int32_t)gDP.scissor.uly);
++   const int32_t low   = MIN((int32_t)_params->lry, (int32_t)gDP.scissor.lry);
++   int32_t x, y;
+ 
+-   if (gDP.colorImage.size > G_IM_SIZ_8b)
++   if (gDP.colorImage.size != G_IM_SIZ_8b || gDP.otherMode.cycleType != G_CYC_COPY || _params->flip ||
++       _params->stepT != 1.0f || (tile->size != G_IM_SIZ_8b && tile->size != G_IM_SIZ_16b))
+       return false;
+-   if (_params->lrx <= _params->ulx || _params->lry <= _params->uly)
+-      return true;
+-
+-   if (flry > gDP.scissor.lry)
+-      flry = gDP.scissor.lry;
+-
+-   width     = (uint32_t)(_params->lrx - _params->ulx);
+-   tex_width = gSP.textureTile[0]->line << 3;
+-   uly       = (uint32_t)_params->uly;
+-   lry       = (uint32_t)flry;
+ 
+-   src = gDP.loadInfo[gSP.textureTile[0]->tmem].texAddress + tex_width * (uint32_t)MAX(_params->ult, 0.0f) +
+-      (uint32_t)MAX(_params->uls, 0.0f);
+-   dst = gDP.colorImage.address + (uint32_t)_params->ulx;
+-
+-   for (y = uly; y < lry; ++y)
++   Aside_Fill(gDP.colorImage.address);
++   for (y = top; y < low; y++)
+    {
+-      const uint32_t from = src + (y - uly) * tex_width;
+-      const uint32_t to   = dst + y * gDP.colorImage.width;
++      const uint32_t t    = (int32_t)(_params->ult - tile->fult) + y - (int32_t)_params->uly;
++      const uint32_t from = (tile->tmem + t * tile->line) * 8 +
++         ((int32_t)(_params->uls - tile->fuls) << (tile->size - G_IM_SIZ_8b)) - (int32_t)_params->ulx;
++      const uint32_t to   = gDP.colorImage.address + y * gDP.colorImage.width;
+ 
+-      if (from < RDRAMSize && to < RDRAMSize)
+-         memmove(gfx_info.RDRAM + to, gfx_info.RDRAM + from, MIN(width, RDRAMSize - MAX(from, to)));
++      for (x = left; x < right && to + x < RDRAMSize; x++)
++         gfx_info.RDRAM[(to + x) ^ 3] = ((const uint8_t*)TMEM)[((from + x) ^ (t & 1) << 2) & 0xFFF];
+    }
+-   FrameBuffer_RemoveBuffer(gDP.colorImage.address);
+    return true;
+ }
+ 
+@@ -915,6 +909,14 @@
+    float scaleX, scaleY, Z, W;
+    bool updateArrays;
+ 
++	if (__RSP.cmd == 0xE4 && texturedRectSpecial != NULL && texturedRectSpecial(_params))
++      return;
++   if (texturedRectBytes(_params))
++      return;
++   /* Before the states: which part may be drawn to depends on the picture drawn to. */
++   if (!Aside_Draw())
++      return;
++
+    OGL.dotForDot = _dotForDot(_params);
+    OGL.texturedRect = true;
+    _updateStates();
+@@ -937,14 +939,6 @@
+       glVertexAttribPointer(SC_TEXCOORD1, 2, GL_FLOAT, GL_FALSE, sizeof(GLVertex), &OGL.rect[0].s1);
+    }
+ 
+-	if (__RSP.cmd == 0xE4 && texturedRectSpecial != NULL && texturedRectSpecial(_params))
+-   {
+-      gSP.changed |= CHANGED_GEOMETRYMODE;
+-      return;
+-   }
+-   if (!Aside_Draw())
+-      return;
+-
+    pCurrentBuffer = FrameBuffer_GetCurrent();
+ 
+    if (pCurrentBuffer == NULL)
+@@ -1167,8 +1161,6 @@
+ 		texturedRectSpecial = texturedRectDepthBufferCopy; // See comments to that function!
+ 	else if (strstr(name, (const char *)"CONKER BFD"))
+ 		texturedRectSpecial = texturedRectCopyToItself;
+-	else if (strstr(name, (const char *)"YOSHI STORY"))
+-		texturedRectSpecial = texturedRectBGCopy;
+ 	else if (strstr(name, (const char *)"PAPER MARIO") || strstr(name, (const char *)"MARIO STORY"))
+ 		texturedRectSpecial = texturedRectPaletteMod;
+ 	else if (strstr(name, (const char *)"ZELDA"))

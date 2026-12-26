@@ -1456,8 +1456,17 @@ static int draw_notice(const char *title, const char *text, int page) {
     while (*text && row < NOTICE_ROWS) {
         int length = 0;
         while (text[length] && text[length] != '\n') length++;
-        if (row >= 0)
-            label_bytes(48, 112 + row * 24, (const u8 *)text, length, 2, paper);
+        if (row >= 0) {
+            /* A line that has a translation shows it. */
+            char line[64];
+            int copied = length < (int)sizeof(line) ? length : 0;
+            for (int i = 0; i < copied; i++) line[i] = text[i];
+            line[copied] = 0;
+            if (copied && words_of(line) != line)
+                label_text(48, 112 + row * 24, line, 2, paper);
+            else
+                label_bytes(48, 112 + row * 24, (const u8 *)text, length, 2, paper);
+        }
         text += length + (text[length] == '\n');
         row++;
     }

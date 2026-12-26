@@ -39,7 +39,7 @@ static __attribute__((noinline, minsize)) void quick_percent_text(char *out, u64
     (void)append_text(out, length, after);
 }
 
-#if defined LOOK_PANEL_DRAWS || defined LOOK_PANEL_SURPRISE
+#ifdef LOOK_PANEL_DRAWS
 /* Only the panel's rectangle goes from the page to the screen. */
 static __attribute__((noinline, minsize)) void quick_show(struct quick_rect at) {
     for (int y = at.y0; y < at.y1; y++)
@@ -48,9 +48,7 @@ static __attribute__((noinline, minsize)) void quick_show(struct quick_rect at) 
                 quick_page[y * (int)RG34XX_FB_WIDTH + x];
     framebuffer_barrier();
 }
-#endif
 
-#ifdef LOOK_PANEL_DRAWS
 static __attribute__((noinline, minsize)) const char *quick_label(u32 what) {
     return what == QUICK_RANDOM ? menu_word[WORD_RANDOM_GAME]
            : what == QUICK_BRIGHTNESS ? menu_word[WORD_BRIGHTNESS]
@@ -58,10 +56,9 @@ static __attribute__((noinline, minsize)) const char *quick_label(u32 what) {
 }
 
 /* The look draws all of it. */
-static __attribute__((noinline, minsize)) void quick_draw(int whole) {
+static __attribute__((noinline, minsize)) void quick_draw_look(void) {
     struct quick_view v;
     volatile u8 *hold = fb;
-    (void)whole;
     v.title = menu_word[WORD_QUICK_TITLE];
     v.open = menu_word[quick_row[quick_at] == QUICK_BRIGHTNESS ? WORD_CHANGE : WORD_OPEN];
     v.back = menu_word[WORD_BACK];
@@ -81,6 +78,13 @@ static __attribute__((noinline, minsize)) void quick_draw(int whole) {
     fb = (volatile u8 *)quick_page;
     quick_show(look_panel_draw(&v));
     fb = hold;
+}
+#endif
+
+#if defined LOOK_PANEL_DRAWS && !defined LOOK_PANEL_WHEN
+static __attribute__((noinline, minsize)) void quick_draw(int whole) {
+    (void)whole;
+    quick_draw_look();
 }
 #else
 static __attribute__((noinline, minsize)) void quick_style_now(struct quick_style *s) {
@@ -218,12 +222,9 @@ static __attribute__((noinline, minsize)) void quick_draw(int whole) {
     char text[12];
     volatile u8 *hold = fb;
     int height, top, left, inner, rows_y, y, x, badge_w;
-#ifdef LOOK_PANEL_SURPRISE
-    if (menu_lock) {
-        copy_screen(quick_page, (volatile u32 *)saver_hold);
-        fb = (volatile u8 *)quick_page;
-        quick_show(look_panel_surprise());
-        fb = hold;
+#ifdef LOOK_PANEL_WHEN
+    if (LOOK_PANEL_WHEN) { /* else the plain one: the look has no art now */
+        quick_draw_look();
         return;
     }
 #endif

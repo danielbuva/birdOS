@@ -26,7 +26,13 @@ def check(root, starter):
     (defaults / "config/drastic.cfg").write_text(
         "hires_3d = 1\nthreaded_3d = 1\nfix_main_2d_screen = 0\nbackup_in_savestates = 1\n"
         "firmware.language = 1\n")
-    executable(defaults / "drastic", """
+    # The person's copy on the card (bird-drastic.h).
+    own = root / "storage/bird-data/DraStic"
+    (own / "system").mkdir(parents=True)
+    for name in ("game_database.xml", "drastic_logo_0.raw", "drastic_logo_1.raw",
+                 "system/drastic_bios_arm7.bin", "system/drastic_bios_arm9.bin"):
+        (own / name).write_text("theirs " + name)
+    executable(own / "drastic", """
 [[ -d backup && -d savestates && -f "$1" && $SDL_TOUCH_MOUSE_EVENTS == 0 ]] || exit 2
 if [[ -f $LAB/system.cfg ]]; then
     [[ $DSHOOK_SHADER == lcd && $DSHOOK_MIC_THRESH == 2 ]] || exit 3
@@ -57,7 +63,7 @@ J_CONF=$LAB/system.cfg
         # BSD utilities on the host. The provider check runs Linux as well.
         header += """
 ln() { [[ $1 == -sT ]] || exit 3; command ln -s "$2" "$3"; }
-mv() { [[ $1 == -nT ]] || exit 3; command mv -n "$2" "$3"; }
+mv() { if [[ $1 == -nT ]]; then shift; set -- -n "$@"; fi; command mv "$@"; }
 sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
 """
     script = starter.read_text()
@@ -75,6 +81,7 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
                                 capture_output=True, timeout=8)
         assert result.returncode == (17 if ok else 1), (result.returncode, result.stderr)
         assert ran.exists() == ok and (not ok or ran.read_text() == str(game))
+        return result.stderr
 
     # The native owner supplies the settings path, so the starter must not read
     # the profile again. Everything else is the same.
@@ -91,14 +98,26 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
     assert not profile.exists() and not list(profile.parent.glob("drastic.*"))
     launch()
     old = profile / "drastic"
-    assert old.is_symlink() and old.samefile(defaults / "drastic")
-    old.unlink()
+    assert not old.exists() and not old.is_symlink()
+    for name in ("game_database.xml", "drastic_logo_0.raw", "system/drastic_bios_arm9.bin"):
+        copied = profile / name
+        assert not copied.is_symlink() and copied.read_text() == "theirs " + name
+    assert not (profile / "usrcheat.dat").exists()
+    theirs_before = {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in own.rglob("*") if p.is_file()}
+    (profile / "game_database.xml").write_text("changed here")
     old.write_text("prior executable")
     launch()
+    assert (profile / "game_database.xml").read_text() == "changed here"
+    # Power cut right after the copy: an empty file is copied again.
+    for name in ("game_database.xml", "system/drastic_bios_arm7.bin"):
+        (profile / name).write_bytes(b"")
+    launch()
+    for name in ("game_database.xml", "system/drastic_bios_arm7.bin"):
+        assert (profile / name).read_text() == "theirs " + name
     assert old.read_text() == "prior executable"
     old.unlink()
     launch()
-    assert not old.exists()
+    assert theirs_before == {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in own.rglob("*") if p.is_file()}
     backup, slots = profile / "backup", profile / "savestates"
     assert backup.samefile(roms / "NDS") and slots.samefile(roms / "savestates/nds")
     cfg = profile / "config/drastic.cfg"
@@ -121,18 +140,83 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
     settings.write_text(base + f'nds["{game.name}"].shader=\n')
     launch()
     assert cfg.is_symlink() and cfg.read_text() == first
+    # Without a line in system.cfg the settings are the player's: whatever
+    # DraStic's own menu left there stays.
     settings.unlink()
+    quiet = "nds.shader=lcd\nnds.microphone_sensitivity=2\n"
+    marker = profile / "own-3d-settings"
+    assert marker.exists()
+    for text in (None, quiet):
+        if text:
+            settings.write_text(text)
+        for hires, threaded, follow in ((0, 0, 0), (0, 1, 1), (1, 0, 0), (1, 1, 1)):
+            theirs = (f"hires_3d = {hires}\nthreaded_3d = {threaded}\n"
+                      f"fix_main_2d_screen = {follow}\nbackup_in_savestates = 1\nfirmware.language = 1\n")
+            cfg.write_text(theirs)
+            launch(before='sed() { exit 3; }')
+            assert cfg.read_text() == theirs
+    # DraStic comes with ones. They go to 0 once: a card from before has zeros
+    # already, unless no DS game was started on it.
+    def shape(hires, threaded):
+        return (f"hires_3d = {hires}\nthreaded_3d = {threaded}\nfix_main_2d_screen = 0\n"
+                "backup_in_savestates = 1\nfirmware.language = 1\n")
+    for before in (shape(0, 0), shape(1, 1), shape(0, 1)):
+        marker.unlink()
+        cfg.write_text(before)
+        # A failure starts the game with the settings as they are, and tries again.
+        assert b"the next start tries again" in launch(before='sed() { return 1; }')
+        assert not marker.exists() and cfg.read_text() == before
+        marker.symlink_to("missing/own-3d-settings")
+        launch()
+        assert not marker.exists() and cfg.read_text() == shape(0, 0)
+        marker.unlink()
+        cfg.write_text(before)
+        launch()
+        assert marker.exists() and cfg.read_text() == shape(0, 0)
+        # From here on it is the player's, whatever they pick.
+        for theirs in (shape(0, 0), shape(1, 1), shape(1, 0)):
+            cfg.write_text(theirs)
+            assert not launch()
+            assert cfg.read_text() == theirs
+    # Manage > Content > DS 3D: a change there is written once, and what they
+    # pick in DraStic after that stays.
+    row = root / "storage/bird-data/Bird/state/ds-3d"
+    row.parent.mkdir(parents=True, exist_ok=True)
+    cfg.write_text(shape(0, 1))
+    row.write_text("sharper\n")
+    assert b"the next start tries again" in launch(before='sed() { return 1; }')
+    assert cfg.read_text() == shape(0, 1)
+    for _ in range(2):
+        assert not launch()
+        assert cfg.read_text() == shape(1, 1)
+    cfg.write_text(shape(0, 1))
     launch()
-    assert cfg.read_text() == first.replace("threaded_3d = 1", "threaded_3d = 0")
+    assert cfg.read_text() == shape(0, 1)
+    row.unlink()
+    cfg.write_text(shape(1, 0))
+    for _ in range(2):
+        launch()
+        assert cfg.read_text() == shape(0, 0)
+    cfg.write_text(shape(1, 0))
+    launch()
+    assert cfg.read_text() == shape(1, 0)
+    # A line in system.cfg wins over that too.
+    marker.unlink()
+    settings.write_text(quiet + "nds.threaded_3d=0\nnds.hires_3d=1\n")
+    launch()
+    assert cfg.read_text() == shape(1, 0)
+    zeros = shape(0, 0)
+    # A failure leaves everything as it was.
     settings.write_text(base)
+    cfg.write_text(zeros)
     launch(False, 'awk() { return 1; }')
-    assert cfg.read_text() == first.replace("threaded_3d = 1", "threaded_3d = 0")
+    assert cfg.read_text() == zeros
     launch()
     assert cfg.read_text() == first
 
     # The menu's language, until the player picks one in DraStic.
     menu = root / "storage/bird-data/Bird/state/language"
-    menu.parent.mkdir(parents=True)
+    menu.parent.mkdir(parents=True, exist_ok=True)
     for code, before, after in ((None, 0, 0), ("es", 1, 5), ("es", 5, 5), ("fr", 5, 2), ("pt", 2, 1),
                                 ("es", 1, 5), (None, 5, 1), ("de", 1, 3), ("de", 0, 0), ("it", 0, 0),
                                 ("es", 1, 1), (None, 1, 1)):
@@ -229,6 +313,26 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
     launch()
     assert "own = 1" in (theirs / "config/drastic.cfg").read_text() and "own" not in cfg.read_text()
     assert tree() == before and data.read_bytes() == b"cartridge"
+    # A profile copied after the first person's 3D settings went to 0 stays as they
+    # have them now. One copied before goes to 0 by itself, and only that one.
+    settings.write_text(quiet)
+    for number, done, mine, copied in (("3", True, shape(1, 1), shape(1, 1)), ("4", False, shape(1, 1), shape(0, 0))):
+        if done:
+            marker.touch()
+        else:
+            marker.unlink()
+        cfg.write_text(mine)
+        (root / "player").write_text(number + "\n")
+        launch()
+        another = root / f"storage/.config/bird-players/{number}/drastic"
+        assert (another / "own-3d-settings").exists() and (another / "config/drastic.cfg").read_text() == copied
+        assert cfg.read_text() == mine and marker.exists() == done
+    (root / "player").unlink()
+    launch()
+    assert marker.exists() and cfg.read_text() == shape(0, 0)
+    settings.write_text(base)
+    launch()
+    (root / "player").write_text("2\n")
     for text in ("", "../x\n"):        # never as the first person
         (root / "player").write_text(text)
         launch(False)

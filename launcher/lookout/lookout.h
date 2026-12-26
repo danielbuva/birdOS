@@ -63,6 +63,14 @@ static int lk_sin(int angle) { return lk_sine[(u32)angle & 1023U]; }
 static int lk_cos(int angle) { return lk_sin(angle + 256); }
 
 static u32 lk_root(u32 value) {
+#if defined(__clang__)
+    /* All u32 values are exactly representable as double. Correct the
+     * nearest hardware root to the original integer floor. */
+    u64 q = (u64)__builtin_elementwise_sqrt((double)value);
+    if (q * q > value) q--;
+    if ((q + 1U) * (q + 1U) <= value) q++;
+    return (u32)q;
+#else
     if (!value) return 0U;
     u32 root = 0U, bit = 1U << ((31U - (u32)__builtin_clz(value)) & ~1U);
     for (; bit; bit >>= 2) {
@@ -74,6 +82,7 @@ static u32 lk_root(u32 value) {
         }
     }
     return root;
+#endif
 }
 
 /* Where the drawing may go: for each row a span in sixteenths of a pixel. */
@@ -89,6 +98,14 @@ static void lk_clip_round(int cx, int cy, int half, int radius) {
     lk_top = cy - half < 0 ? 0 : cy - half;
     lk_bottom = cy + half > LH ? LH : cy + half;
     for (int y = lk_top; y < lk_bottom; y++) {
+        /* Sampling at row centres gives identical widths on mirrored
+         * rows. Reuse a row already calculated inside this clip. */
+        int mirror = 2 * cy - 1 - y;
+        if (mirror >= lk_top && mirror < y) {
+            lk_from[y] = lk_from[mirror];
+            lk_to[y] = lk_to[mirror];
+            continue;
+        }
         int dy = (y - cy) * 16 + 8, straight = (half - radius) * 16;
         int over = (dy < 0 ? -dy : dy) - straight, width = half * 16;
         if (over > 0) {
@@ -109,6 +126,16 @@ typedef u32 lk_four __attribute__((vector_size(16), aligned(4), may_alias));
 static void lk_run(u32 *out, int n, u32 tone, u32 share) {
     if (share >= 256U) {
         lk_four colour = {tone, tone, tone, tone};
+        for (; n >= 32; n -= 32, out += 32) {
+            *(lk_four *)(out + 0) = colour; *(lk_four *)(out + 4) = colour;
+            *(lk_four *)(out + 8) = colour; *(lk_four *)(out + 12) = colour;
+            *(lk_four *)(out + 16) = colour; *(lk_four *)(out + 20) = colour;
+            *(lk_four *)(out + 24) = colour; *(lk_four *)(out + 28) = colour;
+        }
+        for (; n >= 16; n -= 16, out += 16) {
+            *(lk_four *)(out + 0) = colour; *(lk_four *)(out + 4) = colour;
+            *(lk_four *)(out + 8) = colour; *(lk_four *)(out + 12) = colour;
+        }
         for (; n >= 4; n -= 4, out += 4) *(lk_four *)out = colour;
         for (; n > 0; n--, out++) *out = tone;
     } else {
@@ -122,20 +149,27 @@ static void lk_run(u32 *out, int n, u32 tone, u32 share) {
     }
 }
 
-/* Adds a quarter row's span, in sixteenths, to the row's coverage. */
-static void lk_span(int a, int b) {
+/* Mark only the columns where a quarter-row's coverage changes.
+ * Every marked delta is cleared during the same row's traversal. */
+#define LK_EVENT_WORDS ((LW + 2 + 63) / 64)
+static inline void lk_event(u64 *events, int x, int delta) {
+    lk_delta[x] += delta;
+    events[x >> 6] |= 1ULL << (x & 63);
+}
+
+static void lk_span(int a, int b, u64 *events) {
     int first = a >> 4, last = b >> 4;
     if (b <= a) return;
     if (first == last) {
-        lk_delta[first] += b - a;
-        lk_delta[first + 1] -= b - a;
+        lk_event(events, first, b - a);
+        lk_event(events, first + 1, a - b);
         return;
     }
     int leading = 16 - (a & 15), trailing = b & 15;
-    lk_delta[first] += leading;
-    lk_delta[first + 1] += 16 - leading;
-    lk_delta[last] += trailing - 16;
-    lk_delta[last + 1] -= trailing;
+    lk_event(events, first, leading);
+    lk_event(events, first + 1, 16 - leading);
+    lk_event(events, last, trailing - 16);
+    lk_event(events, last + 1, -trailing);
 }
 
 #define LK_POINTS 48U
@@ -156,36 +190,74 @@ static void lk_poly(const int *x, const int *y, u32 count, u32 tone, u32 alpha) 
     if (left < 0) left = 0;
     if (right > LW) right = LW;
     if (left >= right) return;
+    /* Edges enter and leave the quarter-row scan in order of their y
+     * bounds. Keep the original directed intersection arithmetic. */
+    struct lk_edge { int low, high, x, y, dx, dy; } edge[LK_POINTS];
+    u32 edges = 0U, next = 0U, active_count = 0U;
+    u8 active[LK_POINTS];
+    for (u32 i = 0U, j = count - 1U; i < count; j = i++) {
+        if (y[i] == y[j]) continue;
+        struct lk_edge e = {y[i] < y[j] ? y[i] : y[j], y[i] > y[j] ? y[i] : y[j],
+                            x[i], y[i], x[j] - x[i], y[j] - y[i]};
+        u32 k = edges++;
+        for (; k && edge[k - 1U].low > e.low; k--) edge[k] = edge[k - 1U];
+        edge[k] = e;
+    }
     for (int row = low; row < high; row++) {
         int from = lk_from[row], to = lk_to[row];
+        int start = left > (from >> 4) ? left : from >> 4;
+        int stop = right < ((to + 15) >> 4) ? right : (to + 15) >> 4;
+        if (from >= to || start >= stop) continue;
         u32 *out = lk_back + (u32)row * LW;
-        for (int i = left; i <= right + 1; i++) lk_delta[i] = 0;
+        u64 events[LK_EVENT_WORDS] = {0};
         for (int quarter = 0; quarter < 4; quarter++) {
             int at = row * 16 + 2 + quarter * 4;
             int cross[LK_POINTS];
             u32 found = 0U;
-            for (u32 i = 0U, j = count - 1U; i < count; j = i++) {
-                int value;
+            while (next < edges && edge[next].low <= at) {
+                if (edge[next].high > at) active[active_count++] = (u8)next;
+                next++;
+            }
+            u32 keep = 0U;
+            for (u32 i = 0U; i < active_count; i++) {
+                const struct lk_edge *e = &edge[active[i]];
+                if (e->high <= at) continue;
+                active[keep++] = active[i];
+                int value = e->x + e->dx * (at - e->y) / e->dy;
                 u32 k;
-                if ((y[i] <= at) == (y[j] <= at)) continue;
-                value = x[i] + (x[j] - x[i]) * (at - y[i]) / (y[j] - y[i]);
                 for (k = found++; k && cross[k - 1U] > value; k--) cross[k] = cross[k - 1U];
                 cross[k] = value;
             }
+            active_count = keep;
             for (u32 i = 0U; i + 1U < found; i += 2U)
-                lk_span(cross[i] < from ? from : cross[i], cross[i + 1U] > to ? to : cross[i + 1U]);
+                lk_span(cross[i] < from ? from : cross[i], cross[i + 1U] > to ? to : cross[i + 1U], events);
         }
-        int coverage = 0;
-        for (int i = left; i < right;) {
-            coverage += lk_delta[i];
-            int end = i + 1;
-            typedef u64 lk_four_edges __attribute__((aligned(2), may_alias));
-            while (end + 4 <= right && !*(const lk_four_edges *)(lk_delta + end)) end += 4;
-            while (end < right && !lk_delta[end]) end++;
-            if (coverage) lk_run(out + i, end - i, tone, (u32)coverage * 4U * alpha >> 8);
-            i = end;
+        int coverage = 0, pos = start;
+        for (int w = start >> 6; w <= (stop + 1) >> 6; w++) {
+            u64 bits = events[w];
+            while (bits) {
+                int i = w * 64 + __builtin_ctzll(bits);
+                int end = i < stop ? i : stop;
+                if (coverage && pos < end) lk_run(out + pos, end - pos, tone, (u32)coverage * 4U * alpha >> 8);
+                coverage += lk_delta[i];
+                lk_delta[i] = 0;
+                pos = i;
+                bits &= bits - 1U;
+            }
         }
+        if (coverage && pos < stop) lk_run(out + pos, stop - pos, tone, (u32)coverage * 4U * alpha >> 8);
     }
+}
+
+static void lk_fill_span(u32 *out, int from, int to, u32 tone, u32 alpha) {
+    if (to <= from) return;
+    int first = from >> 4, last = to >> 4;
+    if (from & 15) {
+        out[first] = lk_mix(out[first], tone, (u32)(16 - (from & 15)) * alpha >> 4);
+        first++;
+    }
+    lk_run(out + first, last - first, tone, alpha);
+    if (to & 15 && last < LW) out[last] = lk_mix(out[last], tone, (u32)(to & 15) * alpha >> 4);
 }
 
 /* One colour over the whole clip, or two from top to bottom. */
@@ -193,16 +265,7 @@ static void lk_fill(u32 top, u32 bottom, u32 alpha) {
     int height = lk_bottom - lk_top;
     for (int y = lk_top; y < lk_bottom; y++) {
         u32 tone = lk_mix(top, bottom, (u32)((y - lk_top) * 256 / (height ? height : 1)));
-        int from = lk_from[y], to = lk_to[y];
-        u32 *out = lk_back + (u32)y * LW;
-        if (to <= from) continue;
-        int first = from >> 4, last = to >> 4;
-        if (from & 15) {
-            out[first] = lk_mix(out[first], tone, (u32)(16 - (from & 15)) * alpha >> 4);
-            first++;
-        }
-        lk_run(out + first, last - first, tone, alpha);
-        if (to & 15 && last < LW) out[last] = lk_mix(out[last], tone, (u32)(to & 15) * alpha >> 4);
+        lk_fill_span(lk_back + (u32)y * LW, lk_from[y], lk_to[y], tone, alpha);
     }
 }
 
@@ -218,24 +281,27 @@ static void lk_ring(int cx, int cy, int outer, int inner, u32 tone, u32 alpha) {
     lk_clip_round(cx, cy, inner, inner);
     for (int y = lk_top; y < lk_bottom; y++) from[y] = lk_from[y], to[y] = lk_to[y];
     int top = lk_top, bottom = lk_bottom;
-    for (u32 side = 0U; side < 2U; side++) {
-        lk_clip_round(cx, cy, outer, outer);
-        for (int y = top > lk_top ? top : lk_top; y < bottom && y < lk_bottom; y++) {
-            if (side) lk_from[y] = to[y];
-            else lk_to[y] = from[y];
+    /* The two sides have the same outer span. Compute it only once;
+     * each row retains the original left-then-right edge blend order. */
+    lk_clip_round(cx, cy, outer, outer);
+    tone &= 0xffffffU;
+    for (int y = lk_top; y < lk_bottom; y++) {
+        u32 *out = lk_back + (u32)y * LW;
+        if (y >= top && y < bottom) {
+            lk_fill_span(out, lk_from[y], from[y], tone, alpha);
+            lk_fill_span(out, to[y], lk_to[y], tone, alpha);
+        } else {
+            lk_fill_span(out, lk_from[y], lk_to[y], tone, alpha);
         }
-        if (side) /* the rows over and under the hole are drawn once */
-            for (int y = lk_top; y < lk_bottom; y++)
-                if (y < top || y >= bottom) lk_from[y] = lk_to[y];
-        lk_fill(tone, tone, alpha);
     }
     lk_clip_screen();
 }
 
 static void lk_band(int x, int y, int width, int height, u32 tone, u32 alpha) {
+    int left = x < 0 ? 0 : x, right = x + width > LW ? LW : x + width;
+    if (right <= left) return;
     for (int row = y < 0 ? 0 : y; row < y + height && row < LH; row++)
-        for (int column = x < 0 ? 0 : x; column < x + width && column < LW; column++)
-            lk_back[row * LW + column] = lk_mix(lk_back[row * LW + column], tone, alpha);
+        lk_run(lk_back + row * LW + left, right - left, tone & 0xffffffU, alpha);
 }
 
 /* ---- slides ---- */
@@ -707,7 +773,11 @@ static void lk_captions(int shift) {
 static void lk_heading(void) {
     char title[96], line[64];
     u32 root, level, count = lk_count(), length = 0U;
-    const char *name = "birdOS";
+#ifdef BIRD_GOODBYE
+    const char *name = LOOK_SAYS("Home");
+#else
+    const char *name;
+#endif
     lk_where(&root, &level);
     if (view == VIEW_GAMES && active_system != ports_system(&catalog))
         name = lk_item_title(ITEM_SYSTEM | active_system, title, sizeof(title));
@@ -721,7 +791,7 @@ static void lk_heading(void) {
         name = lk_item_title(choices.item, title, sizeof(title));
     else if (view != VIEW_MENU)
         name = lk_title(menu_node[view_node()].label, title, sizeof(title));
-    else if (menu_page)
+    else
         name = lk_title(menu_node[menu_page].label, title, sizeof(title));
     (void)lk_text(&lk_mid, LK_TEXT_X, 62, name, LK_BRASS, 256U, 320);
     if (count <= LK_CARD) return;
@@ -960,6 +1030,13 @@ static int look_frame(void) {
 /* Before anything can be chosen: the table and the empty viewer. */
 static int look_startup(void) {
     if (!look_screen()) return 0;
+#ifndef BIRD_GOODBYE
+    /* The first interactive composition builds the same table cache. */
+    if (input_fd >= 0) {
+        pending_render_invalid = 0U;
+        return 1;
+    }
+#endif
     lk_table(0);
     lk_disc(LK_LENS_X, LK_LENS_Y, LK_LENS_R + 16, LK_BRASS, 256U);
     lk_disc(LK_LENS_X, LK_LENS_Y, LK_LENS_R, 0x14121aU, 256U);
@@ -994,3 +1071,61 @@ static void look_service(void) {
     lk_next_ms = now + LK_FRAME_MS;
     lk_compose();
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void lk_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) lk_back[row * 720 + column] = tone;
+}
+
+static void lk_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        lk_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* A trail board: cream card in a double frame, the chosen line in dark ink. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 12;
+
+    lk_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, LK_INK);
+    lk_slab(x0, top, x1, bottom, r, LK_CREAM);
+    lk_slab(x0 + 6, top + 6, x1 - 6, bottom - 6, 8, LK_INK);
+    lk_slab(x0 + 8, top + 8, x1 - 8, bottom - 8, 7, LK_CREAM);
+    (void)lk_text(&lk_big, x0 + 26, top + 30, v->title, LK_INK, 256U, 220);
+    if (v->battery[0])
+        (void)lk_text(&lk_small, x1 - 26 - lk_width(&lk_small, v->battery), top + 30, v->battery, 0x6d6558U, 256U, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? LK_CREAM : LK_INK;
+        if (lit) lk_slab(x0 + 18, mid - 21, x1 - 18, mid + 21, 8, LK_INK);
+        if (row == v->light) {
+            (void)lk_text(&lk_mid, end - 10, mid, ">", tone, 256U, 20), end -= 22;
+            end -= lk_width(&lk_mid, v->value);
+            (void)lk_text(&lk_mid, end, mid, v->value, tone, 256U, 90);
+            (void)lk_text(&lk_mid, end - 20, mid, "<", tone, 256U, 20), end -= 34;
+        }
+        (void)lk_text(&lk_mid, x0 + 44, mid, v->label[row], tone, 256U, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = lk_text(&lk_small, x, y, "A ", 0xb4532aU, 256U, 40) + 8;
+    x = lk_text(&lk_small, x, y, v->open, 0x6d6558U, 256U, 130) + 24;
+    x = lk_text(&lk_small, x, y, "B ", 0xb4532aU, 256U, 40) + 8;
+    (void)lk_text(&lk_small, x, y, v->back, 0x6d6558U, 256U, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(lk_back, at);
+    return at;
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(lk_back);
+    (void)lk_text(&lk_big, 470, 240, goodbye_title(), 0xf0e4c4U, 256U, 230);
+    goodbye_give(lk_back);
+}
+#endif

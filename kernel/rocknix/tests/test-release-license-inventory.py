@@ -77,9 +77,7 @@ assert set(final_assets) == {"providers/reader-mupdf.tar", "providers/koreader.z
 assert rows["providers/koreader.zip"]["restriction"] == "unknown"
 assert rows["assets.tgz"]["restriction"] == "non-commercial"
 reader_final = json.loads((RECIPE/"reader-final-source-review.json").read_text())
-assert len(reader_final) == 4
-assert rows["providers/drastic.tar.gz"]["status"] == "needs-owner-review"
-assert rows["providers/drastic.tar.gz"]["restriction"] == "redistribution-unconfirmed"
+assert len(reader_final) == 3
 assert rows["providers/reader-djvulibre.tar"]["restriction"] == "redistribution-limited"
 provider_next = json.loads((RECIPE/"provider-next-source-review.json").read_text())
 assert len(provider_next) == 6
@@ -155,12 +153,8 @@ except ValueError:
 else:
     raise AssertionError("accepted overlapping evidence reviews")
 
-drastic = next(r for r in report["locked_inputs"] if r["file"] == "providers/drastic.tar.gz")
-assert drastic["credit"] == "Exophase, author of DraStic"
-assert drastic["restriction"] == "redistribution-unconfirmed"
-assert drastic["status"] == "needs-owner-review"
 
-item = next(r for r in report["locked_inputs"] if r["file"] != "providers/drastic.tar.gz")
+item = next(r for r in report["locked_inputs"] if r["file"])
 review = {"sha256": item["sha256"], "license": "test-only license", "restriction": "unknown",
           "patches": [], "evidence": ["test-only exact source notice"]}
 assert next(r for r in audit({item["file"]: review})["locked_inputs"]

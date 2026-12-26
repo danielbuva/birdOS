@@ -1,0 +1,209 @@
+--- a/libgambatte/include/gambatte.h
++++ b/libgambatte/include/gambatte.h
+@@ -76,6 +76,14 @@
+ 	long runFor(gambatte::video_pixel_t *videoBuf, int pitch,
+ 			gambatte::uint_least32_t *soundBuf, std::size_t soundBufSize, unsigned &samples);
+ 	
++	/** Lab (docs/AHEAD_OF_LIGHT.md). Rows of the coming picture that nothing draws again:
++	  * none before line 0, and with end (after runFor gave a frame) all of them.
++	  * screenSwitched changes when the screen went on or off, a state was loaded or
++	  * the console reset: rows handed over before that do not hold.
++	  */
++	unsigned rowsDrawn(bool end);
++	unsigned screenSwitched() const;
++
+ 	/** Reset to initial state.
+ 	  * Equivalent to reloading a ROM image, or turning a Game Boy Color off and on again.
+ 	  */
+--- a/libgambatte/libretro/libretro.cpp
++++ b/libgambatte/libretro/libretro.cpp
+@@ -2772,6 +2772,45 @@
+    return 0;
+ }
+ 
++/* Lab (docs/AHEAD_OF_LIGHT.md). A frontend that finds retro_set_bird_line gives a
++ * function here. Rows first to first + count - 1 of the picture this retro_run will
++ * show are final. A call without rows: what was handed over in this run does not
++ * hold, take the whole picture. retro_set_bird_strip: how many lines the console
++ * runs between two looks at the picture (0: as many as one run of sound, about 9). */
++static void (*bird_line)(unsigned first, unsigned count, const void *pixels, unsigned width, size_t pitch);
++static unsigned bird_strip, bird_given, bird_switched;
++static bool bird_off;
++
++extern "C" void retro_set_bird_line(void (*line)(unsigned, unsigned, const void *, unsigned, size_t))
++{
++   bird_line = line;
++}
++
++extern "C" void retro_set_bird_strip(unsigned lines)
++{
++   bird_strip = lines;
++}
++
++static void bird_rows(unsigned rows)
++{
++   if (bird_off)
++      return;
++   /* The screen went off or on: its rows began anew, or the picture is blanked at the end */
++   if (gb.screenSwitched() != bird_switched)
++   {
++      if (bird_given)
++         bird_line(0, 0, NULL, 0, 0);
++      bird_off = true;
++      return;
++   }
++   if (rows > bird_given)
++   {
++      bird_line(bird_given, rows - bird_given, video_buf + bird_given * VIDEO_PITCH, VIDEO_WIDTH,
++            VIDEO_PITCH * sizeof(gambatte::video_pixel_t));
++      bird_given = rows;
++   }
++}
++
+ void retro_run()
+ {
+    input_poll_cb();
+@@ -2789,10 +2828,20 @@
+       gambatte::uint_least32_t u32[SOUND_BUFF_SIZE];
+       int16_t i16[2 * SOUND_BUFF_SIZE];
+    } static sound_buf;
+-   unsigned samples = SOUND_SAMPLES_PER_RUN;
++   /* One line is 456 clocks, and a sample is two */
++   const unsigned run = bird_line && bird_strip && bird_strip * 228 < SOUND_SAMPLES_PER_RUN
++      ? bird_strip * 228 : SOUND_SAMPLES_PER_RUN;
++   unsigned samples = run;
++
++   /* Blending two frames changes every row after the frame is done */
++   bird_off = !bird_line || blend_frames;
++   bird_given = 0;
++   bird_switched = gb.screenSwitched();
+ 
+    while (gb.runFor(video_buf, VIDEO_PITCH, sound_buf.u32, SOUND_BUFF_SIZE, samples) == -1)
+    {
++      bird_rows(gb.rowsDrawn(false));
++
+       if (use_cc_resampler)
+          CC_renderaudio((audio_frame_t*)sound_buf.u32, samples);
+       else
+@@ -2805,8 +2854,9 @@
+       }
+ 
+       samples_ahead += samples;
+-      samples = SOUND_SAMPLES_PER_RUN;
++      samples = run;
+    }
++   bird_rows(gb.rowsDrawn(true));
+ #ifdef DUAL_MODE
+    while (gb2.runFor(video_buf + GB_SCREEN_WIDTH, VIDEO_PITCH, sound_buf.u32, samples) == -1) {}
+ #endif
+--- a/libgambatte/src/cpu.h
++++ b/libgambatte/src/cpu.h
+@@ -62,6 +62,10 @@
+ 		mem_.setVideoBuffer(videoBuf, pitch);
+ 	}
+ 
++	// Lab (docs/AHEAD_OF_LIGHT.md)
++	unsigned rowsDrawn(bool end) { return mem_.rowsDrawn(cycleCounter_, end); }
++	unsigned screenSwitched() const { return mem_.screenSwitched(); }
++
+ 	void setInputGetter(InputGetter *getInput) {
+ 		mem_.setInputGetter(getInput);
+ 	}
+--- a/libgambatte/src/gambatte-memory.h
++++ b/libgambatte/src/gambatte-memory.h
+@@ -129,6 +129,10 @@
+ 	void saveRest(uint_least32_t *out, unsigned long cc) const;
+ 	void loadRest(uint_least32_t const *in, unsigned long cc);
+ 
++	// Lab (docs/AHEAD_OF_LIGHT.md)
++	unsigned rowsDrawn(unsigned long cc, bool end) { return lcd_.rowsDrawn(cc, end); }
++	unsigned screenSwitched() const { return lcd_.switched(); }
++
+ 	void setVideoBuffer(video_pixel_t *videoBuf, std::ptrdiff_t pitch) {
+ 		lcd_.setVideoBuffer(videoBuf, pitch);
+ 	}
+--- a/libgambatte/src/gambatte.cpp
++++ b/libgambatte/src/gambatte.cpp
+@@ -83,6 +83,14 @@
+    p_->full_init();
+ }
+ 
++unsigned GB::rowsDrawn(bool end) {
++	return p_->cpu.rowsDrawn(end);
++}
++
++unsigned GB::screenSwitched() const {
++	return p_->cpu.screenSwitched();
++}
++
+ void GB::setInputGetter(InputGetter *getInput) {
+ 	p_->cpu.setInputGetter(getInput);
+ }
+--- a/libgambatte/src/video.cpp
++++ b/libgambatte/src/video.cpp
+@@ -27,6 +27,7 @@
+ 
+ void LCD::reset(const unsigned char *const oamram, unsigned char const *vram, const bool cgb)
+ {
++   ++switched_;
+    ppu_.reset(oamram, vram, cgb);
+    lycIrq_.setCgb(cgb);
+    refreshPalettes();
+@@ -96,6 +97,7 @@
+ 
+ void LCD::loadState(const SaveState &state, const unsigned char *const oamram)
+ {
++   ++switched_;
+    statReg_ = state.mem.ioamhram.get()[0x141];
+    m2IrqStatReg_ = statReg_;
+    m1IrqStatReg_ = statReg_;
+@@ -428,6 +430,7 @@
+ 
+    if ((oldLcdc ^ data) & 0x80)
+    {
++      ++switched_;
+       ppu_.setLcdc(data, cc);
+ 
+       if (data & 0x80) {
+--- a/libgambatte/src/video.h
++++ b/libgambatte/src/video.h
+@@ -158,6 +158,19 @@
+ 
+       void update(unsigned long cycleCounter);
+ 
++      // Lab (docs/AHEAD_OF_LIGHT.md). How many rows of the coming picture are
++      // finished: a frame begins in the blank, so there are none until line 0, and
++      // all of them at the end of the frame. None while the screen is off.
++      unsigned rowsDrawn(unsigned long cc, bool end) {
++         if (!(ppu_.lcdc() & 0x80))
++            return 0;
++         update(cc);
++         unsigned const ly = ppu_.lyCounter().ly();
++         return ly < 144 ? ly : end ? 144 : 0;
++      }
++      // Changes when the screen went on or off: its rows then begin anew.
++      unsigned switched() const { return switched_; }
++
+       bool isCgb() const { return ppu_.cgb(); }
+       bool isDoubleSpeed() const { return ppu_.lyCounter().isDoubleSpeed(); }
+ 
+@@ -167,6 +180,7 @@
+       void setDarkFilterLevel(unsigned darkFilterLevel);
+       video_pixel_t gbcToRgb32(const unsigned bgr15);
+    private:
++      unsigned switched_;
+       enum Event { MEM_EVENT, LY_COUNT }; enum { NUM_EVENTS = LY_COUNT + 1 };
+       enum MemEvent { ONESHOT_LCDSTATIRQ, ONESHOT_UPDATEWY2, MODE1_IRQ, LYC_IRQ, SPRITE_MAP,
+          HDMA_REQ, MODE2_IRQ, MODE0_IRQ }; enum { NUM_MEM_EVENTS = MODE0_IRQ + 1 };
+--- a/libgambatte/src/video_libretro.cpp
++++ b/libgambatte/src/video_libretro.cpp
+@@ -82,7 +82,8 @@
+       eventTimes_(memEventRequester),
+       statReg_(0),
+       m2IrqStatReg_(0),
+-      m1IrqStatReg_(0)
++      m1IrqStatReg_(0),
++      switched_(0)
+    {
+       std::memset( bgpData_, 0, sizeof  bgpData_);
+       std::memset(objpData_, 0, sizeof objpData_);

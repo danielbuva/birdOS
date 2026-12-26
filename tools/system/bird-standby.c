@@ -25,10 +25,12 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "bird-charger-start.h"
 #include "bird-device-contract.h"
 #include "bird-menu-dim.h"
 #include "bird-player.h"
 #include "bird-playlog.h"
+#include "bird-straight-word.h"
 
 #define RUN "/run/bird"
 #define LID "/run/lid-closed.flag"
@@ -58,6 +60,10 @@
 #define GREEN "/sys/class/leds/green:power/brightness"
 #define RED "/sys/class/leds/red:status/brightness"
 #define INPUT "/dev/input"
+#define SUPERVISOR "/flash/bird/supervisor.sh"
+#define ASKED RUN "/empty-asked" /* bird-powerstate, before it says "power empty" */
+#define GOING RUN "/standby.going" /* an empty battery's switch-off was asked for */
+#define EMPTY_LOG "/storage/bird-data/Bird/log/empty-battery.log"
 #define STAY_ON_AGAIN 300000    /* ms until it is asked again */
 #define VERSION 0x424c5303
 
@@ -84,7 +90,15 @@ static volatile sig_atomic_t wake = -1;
 static int events = -1, inputs = -1, sessions = -1;
 static int grabs[64], pad_index = -1;
 static bool paused, pad_only;
-static bool off; /* the power button is held: switch off now */
+static bool off; /* the power button is held, or the battery is empty: switch off now */
+/* "power empty" (docs/LOW_BATTERY.md): what the pipe said so far. Once the
+ * switch-off for an empty battery is under way nothing on it cancels. */
+static bool empty, saving, told_other, told_hold, told_empty;
+/* "power charger" (docs/CHARGER_START.md): a start the cable made. */
+#define CABLE_GONE 10000 /* ms without it, then off */
+/* Such a start not yet woken by hand: whoever sleeps, the cable's end switches off. */
+#define CHARGER CHARGER_START_SLEEPER
+static bool charger;
 static volatile sig_atomic_t interrupted;
 static struct snapshot saved;
 
@@ -293,21 +307,38 @@ static void interrupt(int sig)
         (void)!write(wake, "x", 1);
 }
 
-static bool waking(void)
-{
-    struct pollfd p = { .fd = wake, .events = POLLIN };
-    return interrupted || (wake >= 0 && poll(&p, 1, 0) != 0);
-}
-
-/* What woke us, once it was only the held button. A wake beside it wins. */
-static bool held(void)
+/* Words are read as they come and remembered until held() has judged them. */
+static void hear(void)
 {
     char said[16];
-    ssize_t n = interrupted ? 0 : read(wake, said, sizeof(said));
-    for (ssize_t i = 0; i < n; i++)
-        if (said[i] != 'o')
-            return false;
-    return n > 0;
+    ssize_t n;
+    while (wake >= 0 && (n = read(wake, said, sizeof(said))) > 0)
+        for (ssize_t i = 0; i < n; i++) {
+            if (said[i] == 'e')
+                empty = told_empty = true;
+            else if (said[i] == 'o')
+                told_hold = true;
+            else
+                told_other = true;
+        }
+}
+
+static bool waking(void)
+{
+    hear();
+    return interrupted || (!(empty && saving) && (told_other || told_hold || told_empty));
+}
+
+/* What woke us, once it was only the held button or an empty battery. A wake
+ * beside the button wins. */
+static bool held(void)
+{
+    if (interrupted)
+        return false;
+    hear();
+    bool yes = empty || (told_hold && !told_other);
+    told_other = told_hold = told_empty = false;
+    return yes;
 }
 
 /* Only fixed executables and arguments. Bound a late audio service,
@@ -337,8 +368,18 @@ static int command(int ms, bool cancel, char *out, char *const args[])
     if (pid > 0) {
         int fd = pidfd_open(pid, 0);
         struct pollfd wait[] = { { fd, POLLIN, 0 }, { cancel ? wake : -1, POLLIN, 0 } };
-        if (fd < 0 || poll(wait, 2, ms) <= 0 || !(wait[0].revents & POLLIN))
+        int64_t until = now() + ms;
+        for (;;) {
+            if (fd >= 0 && poll(wait, 2, remaining(until)) > 0) {
+                if (wait[0].revents & POLLIN)
+                    break;
+                /* A word that cancels nothing is read, and the child goes on. */
+                if (wait[1].revents == POLLIN && !waking())
+                    continue;
+            }
             kill(pid, SIGKILL);
+            break;
+        }
         if (fd >= 0)
             close(fd);
         int rc;
@@ -830,6 +871,38 @@ static void leave_note(const char *line)
         unlink(RESUME);
 }
 
+static bool start_word(uint32_t word)
+{
+    char path[] = BIRD_CLOCK_FILE;
+    int fd = -1;
+    for (int i = 0; fd < 0 && i < 8; i++) {
+        path[BIRD_CLOCK_DIGIT] = (char)('0' + i);
+        fd = open(path, O_WRONLY | O_CLOEXEC);
+    }
+    if (fd < 0)
+        return false;
+    bool ok = pwrite(fd, &word, sizeof(word), BIRD_STRAIGHT_AT) == (ssize_t)sizeof(word);
+    if (!ok)
+        perror("bird-standby: the start's word");
+    close(fd);
+    return ok;
+}
+
+/* With Bird/dev/resume-picture, the next start is told before its card is
+ * ready that it goes into a game, so that it shows no menu first. Only the menu
+ * program built with -DBIRD_STRAIGHT reads the word (docs/RECENT_GAMES.md). */
+static bool go_straight_next(bool note)
+{
+    char text[2048], choice[16];
+    if (access("/storage/bird-data/Bird/dev/resume-picture", F_OK) ||
+        !access(CHOICES "/player", F_OK) || !access(CHOICES "/lock", F_OK) ||
+        (!note && (!get(CHOICES "/resume-game", choice, sizeof(choice)) || strncmp(choice, "always", 6))) ||
+        !get("/proc/cmdline", text, sizeof(text)))
+        return false;
+    uint32_t word = bird_straight_word(text);
+    return word && start_word(word);
+}
+
 /* An app that must ring holds a shared lock while its time is near (docs/APPS.md). The
  * kernel drops it with the app. Below 10% a clean switch-off is worth more than an alarm. */
 static bool stay_on(void)
@@ -844,37 +917,111 @@ static bool stay_on(void)
 
 #include "bird-deep.h"
 
+/* Only a battery that really charges cancels: a cable too weak for that
+ * would cancel again and again until the battery ends. */
+static bool charging(void)
+{
+    char status[32];
+    return get(POWER "/battery/status", status, sizeof(status)) && !strcmp(status, "Charging");
+}
+
+/* Cancelled by a cable. bird-powerstate says it again if the cable goes. */
+static bool forget_asked(void)
+{
+    unlink(ASKED);
+    return false;
+}
+
+/* However an empty battery's run ends, if it did not switch off the file goes,
+ * so bird-powerstate says it again. */
+static void unsaid(void)
+{
+    if (empty && !exists(GOING))
+        unlink(ASKED);
+}
+
+/* What Quit > Shutdown copies to Bird/unsaved (claim_settled in supervisor.sh),
+ * without its refusals. A copy that fails leaves a line behind. */
+static void keep_saves(void)
+{
+    if (!run(70000, false, SUPERVISOR, "--keep-saves"))
+        return;
+    FILE *f = fopen(EMPTY_LOG, "ae");
+    if (f) {
+        fprintf(f, "switched off with an empty battery: a save could not be kept, boottime_s=%lld\n",
+                (long long)now() / 1000);
+        fclose(f);
+    }
+}
+
 /* Asked for with the button, it goes ahead on a cable and with a TV, as
  * Quit > Shutdown does. Saves are waited for either way. */
 static bool poweroff(enum policy policy, struct settings s)
 {
     char game[4600];
-    if ((!off && (hdmi() || protected(policy))) || waking())
-        return false;
+    hear();
+    /* An empty battery goes on with a TV. Charging cancels it, until the game
+     * is told to leave. */
+    if (empty ? charging() || interrupted : (!off && (hdmi() || protected(policy))) || waking())
+        return empty ? forget_asked() : false;
+    saving = true;
     bool note = s.resume && last_game(game, sizeof(game));
     /* Give the normal foreground exit its full save grace before the
      * ordered shutdown. Never force power off on an ambiguous exit. */
     unpark();
     bool ok = sticks(true);
     ok &= resume_app();
-    if (ok && exists(SESSION) && !waking())
+    /* The last moment a cable can cancel: the game is not told to leave yet. */
+    if (empty && charging()) {
+        saving = false;
+        return forget_asked();
+    }
+    bool left = false;
+    if ((ok || empty) && exists(SESSION) && !waking())
+        left = true,
         /* Longer than the 21 seconds bird-scope allows a live save. */
         ok = !run(26000, false, "/flash/bird/bird-fixed-control-exit.sh") && !exists(SESSION);
-    /* The game leaves its state to a writer. Waking cancels only the wait. */
-    if (ok && !waking() && !exists(SESSION))
+    /* The game leaves its state to a writer. Waking cancels only the wait.
+     * A game not yet told to leave gets that first, below. */
+    if ((ok || empty) && !waking() && (!exists(SESSION) || (empty && left)))
         run(100000, true, SCOPE, "save");
-    if (ok && !waking() && !exists(SESSION) && saves_complete()) {
+    hear();
+    /* "Empty" may have come behind a press that had already stopped the exit. */
+    if (empty && !left && exists(SESSION)) {
+        run(26000, false, "/flash/bird/bird-fixed-control-exit.sh");
+        run(100000, true, SCOPE, "save");
+    }
+    /* Said during the save: a TV that came meanwhile does not hold it up. */
+    off = off || empty;
+    /* Staying on with an empty battery would lose what is only in RAM, and
+     * cut the card off hard: keep what can be kept and go. */
+    if (empty && !saves_complete())
+        keep_saves();
+    if (empty || (ok && !waking() && !exists(SESSION) && saves_complete())) {
         bool released = unmute();
+        /* A game whose newest save may lie in Bird/unsaved doesn't open by itself. */
+        note = note && !exists(SESSION) && saves_complete();
         if (note)
             leave_note(game);
-        if ((off || (!hdmi() && !protected(policy))) && !waking() &&
-            !run(2000, true, SYSTEMCTL, "--no-block", "start", "poweroff.target"))
-            return true;
+        if ((off || (!hdmi() && !protected(policy))) && !waking()) {
+            /* Before the request: once it is made we may be gone. */
+            bool straight = go_straight_next(note);
+            /* bird-init may end us before systemctl has answered: a SIGTERM
+             * here is the switch-off itself, so nothing is taken back. */
+            if (!run(2000, true, SYSTEMCTL, "--no-block", "start", "poweroff.target") || interrupted) {
+                if (empty)
+                    touch(GOING);
+                return true;
+            }
+            if (straight)
+                start_word(0);
+        }
         if (note)
             unlink(RESUME);
         if (released)
             run(1500, true, GAIN, "mute", saved.sink);
     }
+    saving = false;
     if (!off && !waking()) {
         pause_app();
         park();
@@ -882,6 +1029,98 @@ static bool poweroff(enum policy policy, struct settings s)
     }
     return false;
 }
+
+#if BIRD_CHARGER_START
+#include <linux/fb.h>
+#include <sys/mman.h>
+#include "bird-charge-picture.h"
+#define PICTURE_MS 5000
+
+/* Reads what the grabbed inputs have. True for a button going down, or, with
+ * held, one that already is. */
+static bool pressed(bool held_too)
+{
+    bool any = false;
+    for (unsigned i = 0; i < sizeof(grabs) / sizeof(*grabs); i++) {
+        if (!grabs[i])
+            continue;
+        unsigned long keys[KEY_CNT / (8 * sizeof(long)) + 1] = {0};
+        if (held_too && ioctl(grabs[i] - 1, EVIOCGKEY(sizeof(keys)), keys) >= 0)
+            for (unsigned k = 0; k < sizeof(keys) / sizeof(*keys); k++)
+                any |= keys[k] != 0;
+        struct input_event e;
+        while (read(grabs[i] - 1, &e, sizeof(e)) == sizeof(e))
+            any |= e.type == EV_KEY && e.value == 1;
+    }
+    return any;
+}
+
+/* The battery, for a few seconds. The menu's picture goes back once the panel
+ * is dark. False when a button or a wake ended it: then it is an ordinary
+ * start and nothing was changed. */
+static bool show_battery(void)
+{
+    struct fb_var_screeninfo var;
+    struct fb_fix_screeninfo fix;
+    uint32_t *map = MAP_FAILED, *kept = NULL;
+    size_t page = PICTURE_WIDTH * PICTURE_HEIGHT * 4, length = page;
+    unsigned stride = PICTURE_WIDTH, top = 0;
+    int fd = open("/dev/fb0", O_RDWR | O_CLOEXEC);
+    /* The panel is fixed; only the page shown and its stride are asked. */
+    if (fd >= 0 && !ioctl(fd, FBIOGET_VSCREENINFO, &var) && !ioctl(fd, FBIOGET_FSCREENINFO, &fix)) {
+        if (var.bits_per_pixel == 32 && var.xres == PICTURE_WIDTH && var.yres == PICTURE_HEIGHT) {
+            stride = fix.line_length / 4;
+            top = var.yoffset;
+            length = (size_t)fix.line_length * (top + PICTURE_HEIGHT);
+        } else {
+            close(fd);
+            fd = -1;
+        }
+    }
+    if (fd >= 0)
+        map = mmap(NULL, length, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (map != MAP_FAILED)
+        kept = malloc((size_t)stride * PICTURE_HEIGHT * 4);
+    grab_inputs();
+    bool go = !pressed(true);
+    bool drawn = go && kept;
+    if (drawn) {
+        memcpy(kept, map + (size_t)top * stride, (size_t)stride * PICTURE_HEIGHT * 4);
+        charge_picture(map + (size_t)top * stride, stride, value(POWER "/battery/capacity"));
+    }
+    int64_t end = now() + PICTURE_MS;
+    while (go && remaining(end)) {
+        struct pollfd p[65] = { { wake, POLLIN, 0 } };
+        unsigned n = 1;
+        for (unsigned i = 0; i < sizeof(grabs) / sizeof(*grabs); i++)
+            if (grabs[i])
+                p[n++] = (struct pollfd){ grabs[i] - 1, POLLIN, 0 };
+        if (poll(p, n, remaining(end)) <= 0)
+            break;
+        if (p[0].revents)
+            hear(); /* "empty" is remembered */
+        go = !p[0].revents && !waking() && !pressed(false);
+        for (unsigned i = 1; i < n; i++)
+            if (p[i].revents & (POLLERR | POLLHUP))
+                end = now();
+    }
+    /* A game may have come meanwhile: it is never covered. */
+    go = go && !exists(SESSION);
+    if (go)
+        set_level(PANEL "/bl_power", 4);
+    /* Not pressed at the start: nothing was drawn, and kept holds nothing. */
+    if (drawn)
+        memcpy(map + (size_t)top * stride, kept, (size_t)stride * PICTURE_HEIGHT * 4);
+    if (!go)
+        drop_grabs();
+    free(kept);
+    if (map != MAP_FAILED)
+        munmap(map, length);
+    if (fd >= 0)
+        close(fd);
+    return go;
+}
+#endif
 
 static bool standby(enum policy policy, struct settings s)
 {
@@ -906,7 +1145,7 @@ static bool standby(enum policy policy, struct settings s)
     if (awake) {
         play_on();
         /* Woken, or the button is now held, before the app let go. */
-        if (waking()) {
+        if (waking() || empty) {
             off = held();
             return off && poweroff(policy, s);
         }
@@ -921,12 +1160,26 @@ static bool standby(enum policy policy, struct settings s)
         pause_sticks();
     }
     int64_t end = now() + 1000LL * (paused || exists(SESSION) ? s.running : s.delay);
-    int64_t limit = 0;
+    int64_t limit = 0, unplugged = 0;
     unsigned refused = 0;
     while (!off && !waking()) {
-        if (s.timed && !remaining(end) && stay_on())
+        /* Started by the cable, so without it there is nothing to stay on for. The
+         * lid's sleeper hears of it from the file; making it wakes our poll. */
+        bool by_cable = BIRD_CHARGER_START && (charger || exists(CHARGER));
+        if (by_cable) {
+            if (value(POWER "/axp20x-usb/online") != 0)
+                unplugged = 0;
+            else if (!unplugged)
+                unplugged = now();
+            else if (now() - unplugged >= CABLE_GONE) {
+                off = true;
+                break;
+            }
+        }
+        bool due = s.timed && !remaining(end) && !unplugged;
+        if (due && stay_on())
             end = now() + STAY_ON_AGAIN;
-        else if (s.timed && !remaining(end)) {
+        else if (due) {
             /* Sleep deeply instead of powering off, for a while. A cable
              * starts that while over. */
             if (!limit || value(POWER "/axp20x-usb/online") == 1)
@@ -943,7 +1196,10 @@ static bool standby(enum policy policy, struct settings s)
             end = now() + (again ? DEEP_SETTLE : 30000);
         }
         struct pollfd p[] = { { wake, POLLIN, 0 }, { events, POLLIN, 0 } };
-        if (poll(p, 2, s.timed ? remaining(end) : -1) < 0 || p[0].revents)
+        int wait = s.timed ? remaining(end) : -1;
+        if (by_cable && (unplugged || wait < 0 || wait > CABLE_GONE / 2))
+            wait = CABLE_GONE / 2;
+        if (poll(p, 2, wait) < 0 || p[0].revents)
             break;
         if (p[1].revents & POLLIN)
             changes();
@@ -958,6 +1214,17 @@ static void clear_flags(void)
     unlink(LID);
     unlink(BUTTON);
     unlink(WAKE);
+    if (BIRD_CHARGER_START)
+        unlink(CHARGER);
+}
+
+/* A dispatch that ends with nothing asleep leaves no note of the cable behind: the
+ * next sleep, hours later, would switch off with it. */
+static int nothing_sleeps(int owner)
+{
+    if (BIRD_CHARGER_START && owner >= 0)
+        unlink(CHARGER);
+    return 0;
 }
 
 /* Dispatchers serialize only the short transition. The sleeper holds
@@ -980,6 +1247,9 @@ static int resume(int owner)
         owner = lock(RUN "/standby.owner", 0);
         if (owner < 0)
             return 1;
+        /* It switched off for an empty battery: the screen stays dark. */
+        if (exists(GOING))
+            return 0;
     }
     /* Missing worker or incomplete restore. This includes a crash
      * after a successful freeze but before parking the last core. */
@@ -1012,8 +1282,10 @@ int main(int argc, char **argv)
     bool button = argc == 3 && !strcmp(argv[2], "power");
     bool lid = argc == 4 && !strcmp(argv[2], "lid");
     bool still = lid && !strcmp(argv[3], "still"); /* our own, see the end, and bird-dev's when a TV lets go */
-    off = argc == 4 && !strcmp(argv[2], "power") && !strcmp(argv[3], "hold");
-    if (!button && !off && !(lid && (still || !strcmp(argv[3], "close") || !strcmp(argv[3], "open"))))
+    empty = argc == 4 && !strcmp(argv[2], "power") && !strcmp(argv[3], "empty");
+    off = empty || (argc == 4 && !strcmp(argv[2], "power") && !strcmp(argv[3], "hold"));
+    charger = BIRD_CHARGER_START && argc == 4 && !strcmp(argv[2], "power") && !strcmp(argv[3], "charger");
+    if (!button && !off && !charger && !(lid && (still || !strcmp(argv[3], "close") || !strcmp(argv[3], "open"))))
         return 2;
 
     umask(077);
@@ -1023,30 +1295,53 @@ int main(int argc, char **argv)
     setenv("PULSE_SERVER", "unix:/run/0-runtime-dir/pulse/native", 1);
     if (mkdir(RUN, 0700) && errno != EEXIST)
         return 1;
+    atexit(unsaid);
     int dispatch = lock(RUN "/standby.lock", 0);
     if (dispatch < 0)
         return 1;
-    if (((button || off) && exists(LID)) || (still && !exists(LID)))
+    /* With a TV or in a game a charger start is nothing. */
+    if (exists(GOING) || (charger && (exists(SESSION) || hdmi())))
         return 0;
+    if (((button || off || charger) && !empty && exists(LID)) || (still && !exists(LID))) {
+        /* The lid's sleeper, if one is there, learns of the cable from the note. */
+        if (charger && lock(RUN "/standby.owner", LOCK_NB) < 0 && errno == EWOULDBLOCK)
+            (void)touch(CHARGER);
+        return 0;
+    }
     int owner = lock(RUN "/standby.owner", LOCK_NB);
     if (owner < 0 && errno != EWOULDBLOCK)
         return 1;
     /* The press already put it to sleep, unless that is switched off. */
     if (off && owner < 0) {
-        tell("o");
-        return 0;
+        tell(empty ? "e" : "o");
+        if (!empty)
+            return 0;
+        /* It may be on its way back from a wake and never read that: wait
+         * for it to end, and do it ourselves unless it switched off. */
+        owner = lock(RUN "/standby.owner", 0);
+        if (owner < 0)
+            return 1;
+        /* Switched off by the other one, or cancelled by a cable there. */
+        if (exists(GOING) || !exists(ASKED))
+            return 0;
+    }
+    /* Something else already sleeps: it learns of the cable. Or a sleep was left unfinished. */
+    if (charger && (owner < 0 || exists(STATE))) {
+        if (owner < 0)
+            (void)touch(CHARGER);
+        return nothing_sleeps(owner);
     }
     if ((button && exists(BUTTON)) || (lid && !strcmp(argv[3], "open")))
         return resume(owner);
     struct settings s = settings();
     choices(&s);
-    if (!s.enabled && !off)
-        return 0;
+    if (!s.enabled && !off && !charger)
+        return nothing_sleeps(owner);
     if (lid && !touch(LID))
         return 1;
     if (owner < 0 || (hdmi() && !off))
-        return 0;
-    if ((button || off) && !touch(BUTTON))
+        return nothing_sleeps(owner);
+    if (((button || off || charger) && !touch(BUTTON)) || (charger && !touch(CHARGER)))
         return 1;
     unlink(READY);
     unlink(WAKE);
@@ -1059,6 +1354,25 @@ int main(int argc, char **argv)
     signal(SIGHUP, interrupt);
     signal(SIGINT, interrupt);
     close(dispatch);
+#if BIRD_CHARGER_START
+    bool dark = !charger || show_battery();
+    /* An empty battery said during the picture switches off, whatever ended it. */
+    if (charger && empty)
+        off = true;
+    else if (!dark) {
+        unlink(STATE);
+        unlink(BUTTON);
+        unlink(WAKE);
+        close(owner);
+        if (exists(SESSION))
+            unlink(CHARGER);
+        /* The lid may have been shut during the picture, and nothing would say so again. */
+        if (exists(LID))
+            execl("/usr/bin/bird-standby", argv[0], argv[1], "lid", "still", NULL);
+        unlink(CHARGER);
+        return 0;
+    }
+#endif
     if (standby(saved.policy, s))
         return 0;
     /* Nobody woke it: switching off failed. */
@@ -1076,6 +1390,7 @@ int main(int argc, char **argv)
     report();
     /* The lid may have been shut meanwhile, and nothing would say so again. */
     if (failed && exists(LID))
+        unsaid(),
         execl("/usr/bin/bird-standby", argv[0], argv[1], "lid", "still", NULL);
     return 0;
 }

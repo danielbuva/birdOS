@@ -246,7 +246,11 @@ static void sw_fill(int x, int y, int w, int h, u32 colour) {
     if (end_y > sw_top + SW_STRIP) end_y = sw_top + SW_STRIP;
     for (; y < end_y; y++) {
         u32 *at = sw_strip + (y - sw_top) * SW_W;
-        for (int i = x; i < end_x; i++) at[i] = colour;
+        typedef u32 sw_four __attribute__((vector_size(16), aligned(4), may_alias));
+        sw_four fill = {colour, colour, colour, colour};
+        int i = x;
+        for (; i + 4 <= end_x; i += 4) *(sw_four *)(at + i) = fill;
+        for (; i < end_x; i++) at[i] = colour;
     }
 }
 
@@ -267,14 +271,26 @@ static void sw_draw_box(const struct sw_op *op) {
 static void sw_dots(u32 *to, int from, int end, const struct sw_op *op,
                     const struct sw_sprite *sprite, int row, u32 colour) {
     u32 ink = ((colour >> 2 & 0x3f3f3fU) * 3U) + (colour >> 4 & 0x0f0f0fU);
-    int line = row / 6, v = row % 6;
-    for (int i = from; i < end; i++) {
-        int x = i - op->x, shifted = x + (line & 1) * 3, u = shifted % 6;
-        /* how far along the slant, 0 at the middle */
-        int far = (x - sprite->w / 2) + (row - sprite->h / 2) * 2;
-        int size = far > 48 ? 4 : far > 30 ? 3 : far > 12 ? 2 : 0;
-        if (size && u < size && v < size && !(size == 4 && (u == 0 || u == 3) && (v == 0 || v == 3)))
-            to[i] = ink;
+    int line = row / 6, v = row % 6, shift = (line & 1) * 3;
+    int centre = op->x + sprite->w / 2 - (row - sprite->h / 2) * 2;
+    /* Each of the three dot sizes occupies one contiguous slant interval.
+     * The ink repeats every six pixels; visit only the marked spans. */
+    for (int size = 2; size <= 4; size++) {
+        if (v >= size) continue;
+        int first = centre + (size == 2 ? 13 : size == 3 ? 31 : 49);
+        int last = size == 2 ? centre + 31 : size == 3 ? centre + 49 : end;
+        if (first < from) first = from;
+        if (last > end) last = end;
+        if (first >= last) continue;
+        int low = size == 4 && (v == 0 || v == 3) ? 1 : 0;
+        int high = low ? 3 : size;
+        int phase = (first - op->x + shift) % 6;
+        int start = first - phase + low;
+        for (; start < last; start += 6) {
+            int a = start < first ? first : start;
+            int b = start + high - low < last ? start + high - low : last;
+            for (int i = a; i < b; i++) to[i] = ink;
+        }
     }
 }
 
@@ -355,16 +371,31 @@ static void sw_draw_words(const struct sw_op *op) {
             if (first < 0) first = 0;
             if (last >= glyph->h) last = glyph->h - 1;
             const u8 *bits = set->bits + glyph->at;
-            for (int row = first; row <= last; row++)
-                for (int column = 0; column < glyph->w; column++) {
-                    u32 index = (u32)(row * glyph->w + column);
-                    u32 cover = bits[index >> 1] >> (index & 1U ? 4U : 0U) & 15U;
-                    if (!cover) continue;
-                    for (u32 sy = 0U; sy < scale; sy++)
-                        for (u32 sx = 0U; sx < scale; sx++)
-                            sw_point(x + column * (int)scale + (int)sx, op->y + row * (int)scale + (int)sy,
-                                     op->colour, cover);
+            if (scale == 1U) {
+                int left = x < 0 ? -x : 0, right = x + glyph->w > SW_W ? SW_W - x : glyph->w;
+                for (int row = first; row <= last && left < right; row++) {
+                    int at = op->y + row;
+                    if (at < sw_top || at >= sw_top + SW_STRIP) continue;
+                    u32 *out = sw_strip + (at - sw_top) * SW_W;
+                    u32 index = (u32)(row * glyph->w + left);
+                    for (int col = left; col < right; col++, index++) {
+                        u32 cover = bits[index >> 1] >> (index & 1U ? 4U : 0U) & 15U;
+                        if (cover) out[x + col] = cover >= 15U ? op->colour :
+                                                  sw_mix(out[x + col], op->colour, cover * 17U);
+                    }
                 }
+            } else {
+                for (int row = first; row <= last; row++)
+                    for (int column = 0; column < glyph->w; column++) {
+                        u32 index = (u32)(row * glyph->w + column);
+                        u32 cover = bits[index >> 1] >> (index & 1U ? 4U : 0U) & 15U;
+                        if (!cover) continue;
+                        for (u32 sy = 0U; sy < scale; sy++)
+                            for (u32 sx = 0U; sx < scale; sx++)
+                                sw_point(x + column * (int)scale + (int)sx, op->y + row * (int)scale + (int)sy,
+                                         op->colour, cover);
+                    }
+            }
         }
         x += step;
     }
@@ -374,10 +405,13 @@ static void sw_draw_words(const struct sw_op *op) {
 static void sw_draw_pattern(const struct sw_op *op) {
     int first = op->y > sw_top ? op->y : sw_top;
     int last = op->y + op->h < sw_top + SW_STRIP ? op->y + op->h : sw_top + SW_STRIP;
+    int period = op->id == 0U ? 28 : op->id == 1U ? 22 : op->id == 2U ? 40 : 48;
     for (int y = first; y < last; y++) {
-        u32 *to = sw_strip + (y - sw_top) * SW_W;
         int v = y - op->y;
-        for (int u = 0, x = op->x; u < op->w && x < SW_W; u++, x++) {
+        u64 mask = 0U;
+        /* The pattern repeats horizontally. Evaluate one period, then
+         * paint only its runs in the clipped row. */
+        for (int u = 0; u < period; u++) {
             int on;
             if (op->id == 0U) {
                 on = (u + v) % 28 < 11;
@@ -385,12 +419,21 @@ static void sw_draw_pattern(const struct sw_op *op) {
                 int du = (u + (v / 22 & 1) * 11) % 22 - 11, dv = v % 22 - 11;
                 on = du * du + dv * dv < 30;
             } else if (op->id == 2U) {
-                int w = u % 40;
-                on = (v + (w < 20 ? w : 40 - w)) % 34 < 9;
+                on = (v + (u < 20 ? u : 40 - u)) % 34 < 9;
             } else {
                 on = ((u / 24) ^ (v / 24)) & 1;
             }
-            if (on) to[x] = op->colour;
+            if (on) mask |= 1UL << u;
+        }
+        while (mask) {
+            int start = (int)__builtin_ctzl(mask), end = start + 1;
+            while (end < period && (mask >> end & 1U)) end++;
+            mask &= ~(((1UL << (end - start)) - 1U) << start);
+            for (int u = start; u < op->w && op->x + u < SW_W; u += period) {
+                int n = end - start;
+                if (n > op->w - u) n = op->w - u;
+                sw_fill(op->x + u, y, n, 1, op->colour);
+            }
         }
     }
 }
@@ -400,12 +443,26 @@ static void sw_compose(void) {
     for (int y = 0; y < SW_STRIP; y++) {
         u32 *at = sw_strip + y * SW_W;
         int line = sw_top + y, v = line % 12;
-        for (int x = 0; x < SW_W; x++) at[x] = deck->back;
-        /* comic dots, every other row of them shifted */
-        if (v >= 1 && v <= 4)
-            for (int x = (line / 12 & 1) ? 6 : 0; x + 4 <= SW_W; x += 12)
-                for (int i = v == 1 || v == 4 ? 1 : 0; i < (v == 1 || v == 4 ? 3 : 4); i++)
-                    at[x + i] = deck->dot;
+        /* Comic paper is exactly periodic in twelve pixels. Write each
+         * completed period once, rather than re-painting the dots. */
+        typedef u32 sw_four __attribute__((vector_size(16), aligned(4), may_alias));
+        sw_four back = {deck->back,deck->back,deck->back,deck->back};
+        if (v >= 1 && v <= 4) {
+            sw_four p[3] = {back,back,back};
+            int start = (line / 12 & 1) ? 6 : 0;
+            for (int i = v == 1 || v == 4 ? 1 : 0; i < (v == 1 || v == 4 ? 3 : 4); i++)
+                p[(start + i) / 4][(start + i) % 4] = deck->dot;
+            for (int x = 0; x < SW_W; x += 12) {
+                *(sw_four *)(at + x) = p[0];
+                *(sw_four *)(at + x + 4) = p[1];
+                *(sw_four *)(at + x + 8) = p[2];
+            }
+        } else {
+            for (int x = 0; x < SW_W; x += 8) {
+                *(sw_four *)(at + x) = back;
+                *(sw_four *)(at + x + 4) = back;
+            }
+        }
     }
     for (u32 i = 0U; i < sw_op_count; i++) {
         const struct sw_op *op = &sw_op[i];
@@ -427,8 +484,17 @@ static void sw_copy(void) {
             skip = sw_pic.x / 2;
             past = (sw_pic.x + sw_pic.w) / 2;
         }
-        for (int x = 0; x < skip; x++) to[x] = from[x];
-        for (int x = past; x < SW_W / 2; x++) to[x] = from[x];
+        int x = 0;
+        for (; x + 4 <= skip; x += 4) {
+            *(volatile xrgb_quad *)(to + x) = *(const xrgb_quad *)(from + x);
+            *(volatile xrgb_quad *)(to + x + 2) = *(const xrgb_quad *)(from + x + 2);
+        }
+        for (; x < skip; x++) to[x] = from[x];
+        for (x = past; x + 4 <= SW_W / 2; x += 4) {
+            *(volatile xrgb_quad *)(to + x) = *(const xrgb_quad *)(from + x);
+            *(volatile xrgb_quad *)(to + x + 2) = *(const xrgb_quad *)(from + x + 2);
+        }
+        for (; x < SW_W / 2; x++) to[x] = from[x];
     }
     BIRD_PROFILE_RECTANGLE(0, sw_top, SW_W, SW_STRIP);
 }
@@ -768,7 +834,11 @@ static void sw_status_bar(int right_only) {
     }
     if (right_only) return;
     sw_slab(10, 8, 116, 32, 8, sw_decks[sw_wall.deck].accent);
-    (void)sw_text(SW_M, 24, 14, "BIRDOS", SW_INK, 100);
+#ifdef BIRD_GOODBYE
+    (void)sw_text(SW_M, 24, 14, LOOK_UNSAID(""), SW_INK, 100);
+#else
+    (void)sw_text(SW_M, 24, 14, menu_node[MENU_NODE_HOME].label, SW_INK, 100);
+#endif
 }
 
 static void sw_bottom_bar(void) {
@@ -1376,3 +1446,56 @@ static void sw_redraw(void) {
     for (u32 i = 0U; i < SW_STRIPS; i++) sw_shown[i] = 0U;
     sw_draw();
 }
+
+/* ---- the panel on the Menu button (bird-quick.h) ---- */
+
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    const struct { int x, y, w, h; } at = {128, 56, 464, 368};
+    const struct sw_deck *deck = &sw_decks[sw_wall.deck];
+    u32 ops = sw_op_count, pool = sw_pool_used;
+    int strip = sw_top;
+    sw_slab(at.x + 4, at.y + 4, at.w - 16, at.h - 8, 6, SW_INK);
+    sw_box(at.x + 16, at.y + 14, at.w - 40, at.h - 30, deck->panel);
+    sw_slab(at.x + 28, at.y + 24, 190, 44, 10, SW_INK);
+    (void)sw_loud(SW_L, at.x + 48, at.y + 30, v->title, deck->accent, deck->second, 160);
+    if (v->battery[0])
+        sw_text_right(SW_S, at.x + at.w - 36, at.y + 38, v->battery, SW_SOFT, 90);
+    for (int i = 0; i < v->count; i++) {
+        int y = at.y + 80 + i * 46, lit = i == v->at;
+        u32 ink = lit ? SW_INK : SW_WHITE;
+        if (lit) sw_slab(at.x + 30, y, at.w - 64, 40, 8, deck->accent);
+        (void)sw_text(SW_M, at.x + 50, y + 10, v->label[i], ink, 250);
+        if (i == v->light) {
+            sw_text_right(SW_M, at.x + at.w - 72, y + 10, v->value, ink, 90);
+            (void)sw_text(SW_M, at.x + at.w - 160, y + 10, "<", ink, 20);
+            (void)sw_text(SW_M, at.x + at.w - 62, y + 10, ">", ink, 20);
+        }
+    }
+    (void)sw_text(SW_S, at.x + 40, at.y + at.h - 42, "A", deck->accent, 30);
+    (void)sw_text(SW_S, at.x + 64, at.y + at.h - 42, v->open, SW_SOFT, 100);
+    (void)sw_text(SW_S, at.x + 190, at.y + at.h - 42, "B", deck->second, 30);
+    (void)sw_text(SW_S, at.x + 214, at.y + at.h - 42, v->back, SW_SOFT, 100);
+    for (int top = 0; top < SW_H; top += SW_STRIP) {
+        if (top + SW_STRIP <= at.y || top >= at.y + at.h) continue;
+        sw_top = top;
+        sw_compose();
+        for (int y = top; y < top + SW_STRIP; y++) {
+            if (y < at.y || y >= at.y + at.h) continue;
+            volatile u32 *to = (volatile u32 *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE);
+            for (int x = at.x; x < at.x + at.w; x++) to[x] = sw_strip[(y - top) * SW_W + x];
+        }
+    }
+    sw_op_count = ops, sw_pool_used = pool, sw_top = strip;
+    return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    sw_bare = 1;
+    sw_scene();
+    sw_text_middle(SW_M, 0, 720, 230, goodbye_word, 0xffffffU);
+    sw_present();
+}
+#endif

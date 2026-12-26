@@ -1,0 +1,145 @@
+GLideN64: the depth it draws into the console's memory is made eight points at a time, without its table.
+
+The graphics chip keeps the depth to itself, so GLideN64 draws each triangle's depth a second time on the
+processor, for games that read it. Perfect Dark learns from it whether a lamp is hidden. For each point it
+looked the console's 16 bit number up in a table of 512 KB, which doesn't fit the Cortex-A53's caches, and
+wrote it if it was nearer.
+
+The number is a small floating point one: up to seven leading ones as the exponent, then eleven bits.
+Counting leading ones is one instruction, for four points at once. The same bytes land in the memory.
+
+Check: tools/cloud/check-n64-pixels.py, 60,000 random triangles against the old way, under qemu-aarch64.
+The time it saves is owed on a handheld.
+
+--- a/mupen64plus-video-gliden64/src/DepthBufferRender/DepthBufferRender.c
++++ b/mupen64plus-video-gliden64/src/DepthBufferRender/DepthBufferRender.c
+@@ -19,6 +19,10 @@
+ #include "N64.h"
+ #include "gDP.h"
+ #include "DepthBufferRender.h"
++#if defined(__aarch64__) && !defined(GLI_PIXEL_BY_PIXEL)
++#include <arm_neon.h>
++#define GLI_DEPTH_ROWS
++#endif
+ 
+ static vertexi * max_vtx;                   /* Max y vertex (ending vertex) */
+ static vertexi * start_vtx, *end_vtx;      /* First and last vertex in array */
+@@ -143,6 +147,80 @@
+ }
+ 
+ 
++/* One row of a triangle: a depth is written where it is nearer than what lies there. The console keeps
++ * it in 16 bits, as a small floating point number that gets finer with the distance, and two of them
++ * are swapped in each word of our memory. */
++#ifdef GLI_DEPTH_ROWS
++/* The same number as in gli_depth_zlut(), without the table: that has 512 KB, and few of them are ever in the
++ * processor's cache. The leading ones below bit 31 are the exponent, 7 at most. The mantissa are the
++ * eleven bits after the zero that ends them. */
++static INLINE u16 encodeDepth(u32 z)
++{
++	const u32 depth = (s32)z < 0 ? 0 : z;
++	const u32 ones = __builtin_clrsb((int)(depth | 0x80000000u));
++	const u32 exponent = MIN(ones, 7u);
++
++	return (u16)(exponent << 13 | ((depth << MIN(ones, 6u)) >> 17 & 0x1ffc));
++}
++
++static INLINE uint16x8_t encodeDepths(int32x4_t near, int32x4_t far)
++{
++	const int32x4_t a = vmaxq_s32(near, vdupq_n_s32(0)), b = vmaxq_s32(far, vdupq_n_s32(0));
++	const int32x4_t onesA = vclsq_s32(vorrq_s32(a, vdupq_n_s32(INT32_MIN)));
++	const int32x4_t onesB = vclsq_s32(vorrq_s32(b, vdupq_n_s32(INT32_MIN)));
++	const uint32x4_t bitsA = vshlq_u32(vreinterpretq_u32_s32(a), vminq_s32(onesA, vdupq_n_s32(6)));
++	const uint32x4_t bitsB = vshlq_u32(vreinterpretq_u32_s32(b), vminq_s32(onesB, vdupq_n_s32(6)));
++	const uint16x8_t ones = vuzp1q_u16(vreinterpretq_u16_s32(onesA), vreinterpretq_u16_s32(onesB));
++	const uint16x8_t bits = vuzp2q_u16(vreinterpretq_u16_u32(bitsA), vreinterpretq_u16_u32(bitsB));
++
++	return vbicq_u16(vsriq_n_u16(vshlq_n_u16(vminq_u16(ones, vdupq_n_u16(7)), 13), vshlq_n_u16(bits, 2), 3), vdupq_n_u16(3));
++}
++
++static void depthRow(u16 * dest, u32 at, int width, u32 z, u32 dzdx, const u16 * zLUT)
++{
++	const u32 end = at + width;
++
++	(void)zLUT;
++	if ((at & 1) != 0) {
++		const u16 depth = encodeDepth(z);
++		if (depth < dest[at ^ 1])
++			dest[at ^ 1] = depth;
++		at++;
++		z += dzdx;
++	}
++	if (end - at >= 8 && at < end) {
++		const int32x4_t far = vdupq_n_s32((s32)(dzdx * 4)), step = vdupq_n_s32((s32)(dzdx * 8));
++		const s32 first[4] = { (s32)z, (s32)(z + dzdx), (s32)(z + dzdx * 2), (s32)(z + dzdx * 3) };
++		int32x4_t depths = vld1q_s32(first);
++
++		do {
++			const uint16x8_t row = vrev32q_u16(encodeDepths(depths, vaddq_s32(depths, far)));
++			vst1q_u16(dest + at, vminq_u16(vld1q_u16(dest + at), row));
++			depths = vaddq_s32(depths, step);
++			at += 8;
++			z += dzdx * 8;
++		} while (end - at >= 8);
++	}
++	for (; at < end; at++, z += dzdx) {
++		const u16 depth = encodeDepth(z);
++		if (depth < dest[at ^ 1])
++			dest[at ^ 1] = depth;
++	}
++}
++#else
++static void depthRow(u16 * dest, u32 at, int width, u32 z, u32 dzdx, const u16 * zLUT)
++{
++	int x;
++
++	for (x = 0; x < width; x++, z += dzdx) {
++		const u16 depth = zLUT[(s32)z < 0 ? 0 : z >> 13];
++		const u32 idx = (at + x) ^ 1;
++		if (depth < dest[idx])
++			dest[idx] = depth;
++	}
++}
++#endif
++
+ void gli_Rasterize(vertexi * vtx, int vertices, int dzdx, const u16 * zLUT, u32 depthBufferWidth)
+ {
+ 	vertexi * min_vtx;
+@@ -151,7 +229,6 @@
+ 	int n;
+ 	u16 * destptr;
+ 	int y1;
+-	int shift;
+ 	start_vtx = vtx;        /* First vertex in array */
+ 
+ 	/* Search trough the vtx array to find min y, max y */
+@@ -214,28 +291,12 @@
+ 			width = (int)(gDP.scissor.lrx - x1 - 1);
+ 
+ 		if (width > 0 && y1 >= (int)gDP.scissor.uly) {
+-			int trueZ;
+-			int idx;
+-			u16 encodedZ;
+-			int x;
+-
+ 			/* Prestep initial z */
+ 
+ 			int prestep = (x1 << 16) - left_x;
+ 			int z = left_z + imul16(prestep, dzdx);
+ 
+-			shift = x1 + y1*depthBufferWidth;
+-			/*draw to depth buffer */
+-			for (x = 0; x < width; x++)	{
+-				trueZ = z / 8192;
+-				if (trueZ < 0)
+-					trueZ = 0;
+-				encodedZ = zLUT[trueZ];
+-				idx = (shift + x) ^ 1;
+-				if (encodedZ < destptr[idx])
+-					destptr[idx] = encodedZ;
+-				z = MIN(z + dzdx, 0x7fffffff);
+-			}
++			depthRow(destptr, x1 + y1*depthBufferWidth, width, z, dzdx, zLUT);
+ 		}
+ 
+ 		/*destptr += rdp.zi_width; */

@@ -4,19 +4,11 @@
 // no iommus property: the display plane scans the decoder's pictures from
 // physical addresses, so they have to be contiguous.
 //
-// The pool is reusable. The kernel lends it to files and programs until a
-// film starts, and the 32 MiB default pool stays with the display.
+// No pool of its own: the decoder takes its buffers from the 32 MiB default pool
+// it shares with the display. A trial that needs more adds one (the page's
+// "Memory" section).
 /dts-v1/;
 /plugin/;
-
-&{/reserved-memory} {
-	video_pool: video-pool {
-		compatible = "shared-dma-pool";
-		reusable;
-		size = <0x0 0x06000000>;
-		alignment = <0x0 0x00400000>;
-	};
-};
 
 &syscon {
 	sram@1a00000 {
@@ -43,6 +35,5 @@
 		resets = <&ccu 5>;
 		interrupts = <0 93 4>;
 		allwinner,sram = <&ve_sram 1>;
-		memory-region = <&video_pool>;
 	};
 };

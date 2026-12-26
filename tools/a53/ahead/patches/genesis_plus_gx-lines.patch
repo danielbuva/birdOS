@@ -1,0 +1,129 @@
+--- a/core/system.c
++++ b/core/system.c
+@@ -40,6 +40,9 @@
+  ****************************************************************************************/
+ 
+ #include "shared.h"
++
++/* Lab (docs/AHEAD_OF_LIGHT.md): hands a finished row to the frontend while the frame is still drawn */
++extern void bird_rows(int line);
+ #include "yx5200.h"
+ #include "eq.h"
+ 
+@@ -676,9 +679,20 @@
+ 
+     /* update VDP cycle count */
+     mcycles_vdp += MCYCLES_PER_LINE;
++
++    /* Nothing draws the line before this one again (lab, docs/AHEAD_OF_LIGHT.md) */
++    if (line && !do_skip)
++    {
++      bird_rows(line - 1);
++    }
+   }
+   while (++line < bitmap.viewport.h);
+ 
++  if (!do_skip)
++  {
++    bird_rows(line - 1);
++  }
++
+   /* check viewport changes */
+   if (bitmap.viewport.w != bitmap.viewport.ow)
+   {
+@@ -1005,9 +1019,20 @@
+ 
+     /* update VDP cycle count */
+     mcycles_vdp += MCYCLES_PER_LINE;
++
++    /* Nothing draws the line before this one again (lab, docs/AHEAD_OF_LIGHT.md) */
++    if (line && !do_skip)
++    {
++      bird_rows(line - 1);
++    }
+   }
+   while (++line < bitmap.viewport.h);
+ 
++  if (!do_skip)
++  {
++    bird_rows(line - 1);
++  }
++
+   /* check viewport changes */
+   if (bitmap.viewport.w != bitmap.viewport.ow)
+   {
+@@ -1417,9 +1442,20 @@
+ 
+     /* update VDP cycle count */
+     mcycles_vdp += MCYCLES_PER_LINE;
++
++    /* Nothing draws the line before this one again (lab, docs/AHEAD_OF_LIGHT.md) */
++    if (line && !do_skip)
++    {
++      bird_rows(line - 1);
++    }
+   }
+   while (++line < bitmap.viewport.h);
+ 
++  if (!do_skip)
++  {
++    bird_rows(line - 1);
++  }
++
+   /* check viewport changes */
+   if (bitmap.viewport.w != bitmap.viewport.ow)
+   {
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -159,6 +159,18 @@
+ 
+ retro_log_printf_t log_cb;
+ static retro_video_refresh_t video_cb;
++
++/* Lab (docs/AHEAD_OF_LIGHT.md). A frontend that finds retro_set_bird_line gives a
++ * function here. Rows first to first + count - 1 of the picture this retro_run will
++ * show are final. A call without rows: what was handed over in this run does not
++ * hold, take the whole picture. */
++static void (*bird_line)(unsigned first, unsigned count, const void *pixels, unsigned width, size_t pitch);
++static int bird_given, bird_width, bird_offset;
++
++void retro_set_bird_line(void (*line)(unsigned, unsigned, const void *, unsigned, size_t))
++{
++   bird_line = line;
++}
+ static retro_input_poll_t input_poll_cb;
+ static retro_input_state_t input_state_cb;
+ static retro_environment_t environ_cb;
+@@ -1296,6 +1308,20 @@
+       environ_cb(RETRO_ENVIRONMENT_SET_GEOMETRY, &info);
+ }
+ 
++void bird_rows(int line)
++{
++   /* Borders, the television filter, the gun's cross and two fields in one picture change rows later */
++   if (!bird_line || bitmap.viewport.y || config.ntsc || config.gun_cursor || (interlaced && config.render))
++      return;
++   if (!bird_given)
++   {
++      bird_width = vwidth - vwoffset;
++      bird_offset = bmdoffset;
++   }
++   bird_given = line + 1;
++   bird_line(line, 1, bitmap.data + line * bitmap.pitch + bmdoffset, vwidth - vwoffset, bitmap.pitch);
++}
++
+ static bool update_viewport(void)
+ {
+    int ow = vwidth;
+@@ -4003,6 +4029,11 @@
+    if (led_state_cb)
+       retro_led_interface();
+ 
++   /* The picture changed its shape while it was drawn */
++   if (bird_given && (bird_given != vheight || bird_width != vwidth - vwoffset || bird_offset != bmdoffset || config.gun_cursor))
++      bird_line(0, 0, NULL, 0, 0);
++   bird_given = 0;
++
+    if (!do_skip)
+       video_cb(bitmap.data + bmdoffset, vwidth - vwoffset, vheight, 720 * 2);
+    else

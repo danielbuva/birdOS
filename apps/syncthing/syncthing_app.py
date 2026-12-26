@@ -140,7 +140,7 @@ class Syncthing(App):
                 continue
             self.work(lambda note: self.api().add(device, name))
             self.screen.message(name or device[:7], f"Added. Now accept the folder \"{SHARED}\" there, and say where it goes. "
-                                "A second birdOS does that by itself.")
+                                "A second handheld like this does that by itself.")
             return True
 
     def devices(self):

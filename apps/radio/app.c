@@ -78,7 +78,7 @@ static void status(void)
                  net == NET_JOINING ? "Joining Wi-Fi..." :
                  net == NET_NONE_SAVED ? "Set up Wi-Fi in Manage > Network > Wi-Fi" :
                  net == NET_FAILED ? "Couldn't join Wi-Fi" :
-                 net == NET_NO_WIFI ? "This birdOS has no Wi-Fi" : "");
+                 net == NET_NO_WIFI ? "This system has no Wi-Fi" : "");
     else if (player.state == RADIO_PLAYING)
         snprintf(line, sizeof(line), "%s%s%s", what, *player.title ? " - " : "", player.title);
     else
@@ -430,7 +430,7 @@ static const char *empty_text(void)
     if (net == NET_NONE_SAVED)
         return "Set up Wi-Fi in Manage > Network > Wi-Fi";
     if (net == NET_NO_WIFI)
-        return "This birdOS has no Wi-Fi";
+        return "This system has no Wi-Fi";
     return fetch.failed ? "Couldn't load. A tries again" : "Loading...";
 }
 

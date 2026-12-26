@@ -46,6 +46,34 @@ static struct {
 } gc_at;
 
 /* The box of a root on Home. */
+/* The ordinary glyphs are drawn at their native mask size. The generic
+ * sampler's bilinear coordinates reduce to the exact source pixel. */
+static int gc_text(const struct ink_font *font, int x, int y, const char *text, u32 tone, int limit) {
+    if (limit <= 0) return x;
+    if (ink_coded(text)) return ink_text(font, x, y, text, tone, limit);
+    int top = y - font->ascent * 55 / 100 - 2;
+    int end = x + limit, pen = x, cut = ink_width(font, text) > limit;
+    if (cut) end -= 3 * font->glyphs['.' - 32].advance;
+    while (*text) {
+        const struct xmb_glyph *g = ink_next_glyph(font, &text);
+        if (pen + g->advance > end) break;
+        int left = pen + g->left, y0 = top + g->top;
+        int from = left < 0 ? -left : 0;
+        int to = left + g->width > ink_w ? ink_w - left : g->width;
+        int first = y0 < ink_top ? ink_top - y0 : 0;
+        int last = y0 + g->height > ink_end ? ink_end - y0 : g->height;
+        for (int row = first; row < last; row++) {
+            u32 *out = ink_to + (y0 + row) * ink_w;
+            const u8 *in = font->bits + g->at + row * g->width;
+            for (int col = from; col < to; col++)
+                if (in[col]) out[left+col] = ink_mix(out[left+col], tone, in[col]);
+        }
+        pen += g->advance;
+    }
+    if (cut) pen = gc_text(font, pen, y, "...", tone, limit);
+    return pen;
+}
+
 static struct gc_rect gc_cell(u32 i) {
     struct gc_rect r = {12 + (int)(i % 3U) * 234, 52 + (int)(i / 3U) * 128, 228, 122};
     return r;
@@ -71,7 +99,7 @@ static void gc_home(void) {
     if (count > 9U) count = 9U;
     status = ink_status(INK_SW - 16, 27, INK_TEXT);
     (void)status;
-    (void)ink_text(&ink_big, 16, 28, "birdOS", INK_TEXT, 200);
+    (void)gc_text(&ink_big, 16, 28, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), INK_TEXT, 200);
     for (u32 i = 0U; i < count; i++) {
         struct gc_rect r = gc_cell(i);
         u32 node = menu_row[i], hue = ink_hue(node), muted = 0U, n = 0U;
@@ -89,7 +117,7 @@ static void gc_home(void) {
         ink_box(r.x, r.y, r.x + r.w, r.y + 32, 14, paint);
         ink_fill(r.x, r.y + 20, r.x + r.w, r.y + 32, paint, 256U);
         ink_icon(r.x + 22, r.y + 17, ink_node_icon(node), 24, GWHITE);
-        (void)ink_text(&ink_mid, r.x + 40, r.y + 17,
+        (void)gc_text(&ink_mid, r.x + 40, r.y + 17,
                        ink_title(at->label, words, sizeof(words)), GWHITE, r.w - 50);
         if (at->kind == MENU_KIND_PAGE) n = menu_page_rows(node, behind, &muted);
         else if (at->kind == MENU_KIND_LIST && list_known(at->target)) n = list_count(at->target);
@@ -99,14 +127,14 @@ static void gc_home(void) {
                 int x = r.x + 11 + (int)(j & 1U) * ((r.w - 24) / 2 + 2);
                 int y = r.y + 37 + (int)(j / 2U) * 26, w = (r.w - 24) / 2;
                 ink_box(x, y, x + w, y + 22, 6, ink_mix(GWHITE, hue, lit ? 56U : 44U));
-                (void)ink_text(&ink_small, x + 6, y + 11,
+                (void)gc_text(&ink_small, x + 6, y + 11,
                                ink_title(menu_node[behind[j]].label, words, sizeof(words)), INK_TEXT,
                                w - 10);
             }
         } else if (n) {
             u32 length = append_number(words, 0U, n);
             words[length] = 0;
-            (void)ink_text(&ink_big, r.x + (r.w - ink_width(&ink_big, words)) / 2, r.y + 76, words,
+            (void)gc_text(&ink_big, r.x + (r.w - ink_width(&ink_big, words)) / 2, r.y + 76, words,
                            paint, r.w);
         } else {
             ink_icon(r.x + r.w / 2, r.y + 76, ink_node_icon(node), 46, ink_mix(GWHITE, hue, 110U));
@@ -122,6 +150,8 @@ static void gc_inside(u32 item, struct gc_rect r, u32 hue) {
     char words[96];
     u32 place = view << 16 | (view == VIEW_GAMES ? active_system + 1U : 0U);
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) node = &menu_node[item & ITEM_INDEX];
+    struct look_lines details;
+    int told = ink_details(&details);
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
         int high = r.h, wide = (int)picture_width * high / (int)picture_height;
         if (wide > r.w) wide = r.w, high = (int)picture_height * wide / (int)picture_width;
@@ -134,8 +164,12 @@ static void gc_inside(u32 item, struct gc_rect r, u32 hue) {
             for (int x = 0; x < wide; x++) out[x] = row[((u32)x * sx) >> 16];
         }
         gc_pictured = place;
+        if (told && r.w - wide > 120) {
+            (void)gc_text(&ink_small, r.x + 8, r.y + r.h / 2 + 30, details.who, INK_TEXT, r.w - wide - 24);
+            (void)gc_text(&ink_small, r.x + 8, r.y + r.h / 2 + 52, details.what, INK_SOFT, r.w - wide - 24);
+        }
         if (item < ITEM_MEDIA && r.w - wide > 180)
-            (void)ink_text(&ink_mid, r.x + 8, r.y + r.h / 2,
+            (void)gc_text(&ink_mid, r.x + 8, r.y + r.h / 2,
                            ink_system(catalog_system_name(catalog_entry_system(item)), words,
                                       sizeof(words)),
                            INK_SOFT, r.w - wide - 24);
@@ -153,7 +187,7 @@ static void gc_inside(u32 item, struct gc_rect r, u32 hue) {
             if (y + 28 > r.y + r.h) break;
             ink_box(x, y, x + w, y + 28, 8, hue);
             ink_box(x + 3, y + 3, x + w - 3, y + 25, 6, GWHITE);
-            (void)ink_text(&ink_small, x + 10, y + 14,
+            (void)gc_text(&ink_small, x + 10, y + 14,
                            ink_title(menu_node[behind[i]].label, words, sizeof(words)), INK_TEXT,
                            w - 18);
         }
@@ -163,12 +197,16 @@ static void gc_inside(u32 item, struct gc_rect r, u32 hue) {
         list_known(node->target))
         n = list_count(node->target);
     ink_icon(r.x + r.w - 50, r.y + r.h / 2, ink_item_icon(item), 76, ink_mix(GWHITE, hue, 200U));
+    if (told) {
+        (void)gc_text(&ink_small, r.x + 8, r.y + r.h / 2 + 30, details.who, INK_TEXT, r.w - 110);
+        (void)gc_text(&ink_small, r.x + 8, r.y + r.h / 2 + 52, details.what, INK_SOFT, r.w - 110);
+    }
     if (n) {
         u32 length = append_number(words, 0U, n);
         words[length] = 0;
-        (void)ink_text(&ink_big, r.x + 8, r.y + r.h / 2, words, hue, 200);
+        (void)gc_text(&ink_big, r.x + 8, r.y + r.h / 2, words, hue, 200);
     } else if (item < ITEM_MEDIA) {
-        (void)ink_text(&ink_mid, r.x + 8, r.y + r.h / 2,
+        (void)gc_text(&ink_mid, r.x + 8, r.y + r.h / 2,
                        ink_system(catalog_system_name(catalog_entry_system(item)), words,
                                   sizeof(words)),
                        INK_SOFT, r.w - 110);
@@ -217,11 +255,11 @@ static void gc_list(u32 hue, u32 level) {
             int chevrons = lit && view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING;
             if (width > 200) width = 200;
             if (chevrons) {
-                (void)ink_text(&ink_mid, right - 12, middle, ">", ink, 16);
-                (void)ink_text(&ink_mid, right - 32 - width, middle, "<", ink, 16);
+                (void)gc_text(&ink_mid, right - 12, middle, ">", ink, 16);
+                (void)gc_text(&ink_mid, right - 32 - width, middle, "<", ink, 16);
                 right -= 16;
             }
-            (void)ink_text(&ink_mid, right - width, middle, shown, lit ? ink : INK_SOFT, width + 4);
+            (void)gc_text(&ink_mid, right - width, middle, shown, lit ? ink : INK_SOFT, width + 4);
             right -= width + (chevrons ? 28 : 14);
         } else if (gc_leads(item)) {
             /* A box with a box in it. */
@@ -232,7 +270,7 @@ static void gc_list(u32 hue, u32 level) {
         }
         {
             const struct ink_font *font = lit ? &ink_big : &ink_mid;
-            int end = ink_text(font, x, middle, name, ink, right - x - (star ? 28 : 0));
+            int end = gc_text(font, x, middle, name, ink, right - x - (star ? 28 : 0));
             if (star) ink_icon(end + 16, middle, XI_STAR, 18, 0xd99a00U);
         }
         if (lit) {
@@ -278,24 +316,24 @@ static void gc_compose(u32 *to) {
         int status = ink_status(INK_SW - left, y, INK_TEXT);
         if (level > 1U) {
             const char *s = ink_title(menu_node[root].label, crumb, sizeof(crumb));
-            left = ink_text(&ink_mid, left, y + 2, s, INK_SOFT, 180) + 10;
-            left = ink_text(&ink_mid, left, y + 2, "/", INK_SOFT, 20) + 10;
+            left = gc_text(&ink_mid, left, y + 2, s, INK_SOFT, 180) + 10;
+            left = gc_text(&ink_mid, left, y + 2, "/", INK_SOFT, 20) + 10;
         }
-        left = ink_text(&ink_big, left, y, ink_place(root, words, sizeof(words)), hue,
+        left = gc_text(&ink_big, left, y, ink_place(root, words, sizeof(words)), hue,
                         status - left - 120);
         if (count > 6U) {
             u32 length = append_number(words, 0U, selection + 1U);
             words[length++] = ' ', words[length++] = '/', words[length++] = ' ';
             length = append_number(words, length, count);
             words[length] = 0;
-            (void)ink_text(&ink_small, status - 20 - ink_width(&ink_small, words), y, words,
+            (void)gc_text(&ink_small, status - 20 - ink_width(&ink_small, words), y, words,
                            INK_SOFT, 120);
         }
     }
     gc_list(hue, level);
     if (!count && view != VIEW_MENU) {
         char words[48];
-        (void)ink_text(&ink_mid, 60, GTOP + 40, ink_note(menu_word[WORD_LOADING], words, sizeof(words)),
+        (void)gc_text(&ink_mid, 60, GTOP + 40, ink_note(menu_word[WORD_LOADING], words, sizeof(words)),
                        INK_SOFT, 300);
     }
     {
@@ -307,7 +345,7 @@ static void gc_compose(u32 *to) {
             if (width > 500) width = 500;
             ink_box(INK_SW / 2 - width / 2 - 12, INK_FOOT - 30, INK_SW / 2 + width / 2 + 12,
                     INK_FOOT - 6, 10, INK_TEXT);
-            (void)ink_text(&ink_small, INK_SW / 2 - width / 2, INK_FOOT - 18, shown, GWHITE, 500);
+            (void)gc_text(&ink_small, INK_SW / 2 - width / 2, INK_FOOT - 18, shown, GWHITE, 500);
         }
     }
 }
@@ -338,8 +376,35 @@ static void gc_zoom(int t) {
     }
 }
 
+/* Compare exact scanline damage in eight-pixel groups. */
+static int gc_same_line(const u32 *a, const u32 *b) {
+    const xrgb_quad *left = (const xrgb_quad *)a, *right = (const xrgb_quad *)b;
+    for (int i = 0; i < INK_SW / 4; i += 2)
+        if ((left[i] ^ right[i]) | (left[i+1] ^ right[i+1])) return 0;
+    return 1;
+}
+
+static void gc_draw_changed(const u32 *to, const u32 *was, int shown) {
+    for (int y = 0; y < INK_FOOT;) {
+        if (shown && gc_same_line(to + y * INK_SW, was + y * INK_SW)) {
+            y++;
+            continue;
+        }
+        int from = y++;
+        while (y < INK_FOOT &&
+               (!shown || !gc_same_line(to + y * INK_SW, was + y * INK_SW))) y++;
+        const xrgb_quad *in = (const xrgb_quad *)(to + from * INK_SW);
+        volatile xrgb_quad *out = (volatile xrgb_quad *)(fb + (u64)from * RG34XX_FB_STRIDE);
+        for (int i = 0; i < INK_SW * (y - from) / 4; i += 2) {
+            out[i] = in[i]; out[i+1] = in[i+1];
+        }
+        BIRD_PROFILE_RECTANGLE(0, from, INK_SW, y - from);
+    }
+    framebuffer_barrier();
+}
+
 static void gc_present(int shown) {
-    ink_present(gc_back[!gc_at.flip], gc_back[gc_at.flip], shown);
+    gc_draw_changed(gc_back[!gc_at.flip], gc_back[gc_at.flip], shown);
     gc_at.flip = !gc_at.flip;
 }
 
@@ -468,27 +533,38 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     ink_box(x0 - 8, top - 8, x1 + 8, bottom + 8, 24, hue[v->at % 5]);
     ink_box(x0, top, x1, bottom, 18, INK_BACK);
     ink_box(x0 + 8, top + 8, x1 - 8, bottom - 8, 14, INK_PAPER);
-    ink_text(&ink_mid, x0 + 30, top + 36, ink_title(v->title, text, sizeof(text)), INK_TEXT, 280);
+    gc_text(&ink_mid, x0 + 30, top + 36, ink_title(v->title, text, sizeof(text)), INK_TEXT, 280);
     if (v->battery[0])
-        ink_text(&ink_small, x1 - 30 - ink_width(&ink_small, v->battery), top + 36, v->battery, INK_SOFT, 80);
+        gc_text(&ink_small, x1 - 30 - ink_width(&ink_small, v->battery), top + 36, v->battery, INK_SOFT, 80);
     for (int row = 0; row < v->count; row++) {
         int y = top + 64 + row * 48, lit = row == v->at;
         u32 tone = lit ? GWHITE : INK_TEXT;
         ink_box(x0 + 22, y + 2, x1 - 22, y + 44, 10, hue[row]);
         if (!lit) ink_box(x0 + 25, y + 5, x1 - 25, y + 41, 8, GWHITE);
         else ink_box(x1 - 66, y + 12, x1 - 34, y + 34, 5, GWHITE); /* a box inside */
-        ink_text(&ink_mid, x0 + 40, y + 23, ink_title(v->label[row], text, sizeof(text)), tone, 240);
+        gc_text(&ink_mid, x0 + 40, y + 23, ink_title(v->label[row], text, sizeof(text)), tone, 240);
         if (row == v->light) {
             int end = lit ? x1 - 80 : x1 - 44, at = end - 16 - ink_width(&ink_small, v->value);
-            ink_text(&ink_small, at, y + 23, v->value, tone, 80);
-            ink_text(&ink_small, at - 16, y + 23, "<", tone, 20);
-            ink_text(&ink_small, end - 10, y + 23, ">", tone, 20);
+            gc_text(&ink_small, at, y + 23, v->value, tone, 80);
+            gc_text(&ink_small, at - 16, y + 23, "<", tone, 20);
+            gc_text(&ink_small, end - 10, y + 23, ">", tone, 20);
         }
     }
     int x = x0 + 30, y = bottom - 30;
-    x = ink_text(&ink_small, x, y, "A ", INK_TEXT, 40);
-    x = ink_text(&ink_small, x, y, ink_note(v->open, text, sizeof(text)), INK_SOFT, 150) + 24;
-    x = ink_text(&ink_small, x, y, "B ", INK_TEXT, 40);
-    ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 150);
+    x = gc_text(&ink_small, x, y, "A ", INK_TEXT, 40);
+    x = gc_text(&ink_small, x, y, ink_note(v->open, text, sizeof(text)), INK_SOFT, 150) + 24;
+    x = gc_text(&ink_small, x, y, "B ", INK_TEXT, 40);
+    gc_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 150);
     return (struct quick_rect){x0 - 8, top - 8, x1 + 8, bottom + 8};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    ink_into(gc_back[1], INK_SW, INK_FOOT);
+    (void)gc_text(&ink_big, 360 - ink_width(&ink_big, goodbye_title()) / 2, 270, goodbye_title(), INK_TEXT, 640);
+    ink_show(gc_back[1], 0, INK_FOOT);
+    goodbye_foot(INK_FOOT);
+}
+#endif

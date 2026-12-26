@@ -296,7 +296,9 @@ static struct cube_look cube_look_of(u32 node) {
 
 static u32 cube_rows(u8 *row, u32 *muted) { return menu_page_rows(MENU_NODE_HOME, row, muted); }
 
-/* The tile one step from here, round the end of its row or column. */
+/* The tile one step from here, round the end of its row or column. A tile alone
+ * in its row (Quit, on a card with seven tiles) has nothing beside it, so Left
+ * and Right go on to the tile before and after it in Home's order. */
 static u32 cube_neighbour(u32 at, u32 count, int turn) {
     u32 column = at % CUBE_COLUMNS, row = at / CUBE_COLUMNS;
     u32 rows = (count + CUBE_COLUMNS - 1U) / CUBE_COLUMNS;
@@ -304,6 +306,7 @@ static u32 cube_neighbour(u32 at, u32 count, int turn) {
     if (turn == CUBE_TURN_LEFT || turn == CUBE_TURN_RIGHT) {
         u32 start = row * CUBE_COLUMNS, length = count - start;
         if (length > CUBE_COLUMNS) length = CUBE_COLUMNS;
+        if (length == 1U) return (at + (turn == CUBE_TURN_LEFT ? count - 1U : 1U)) % count;
         return start + (column + (turn == CUBE_TURN_LEFT ? length - 1U : 1U)) % length;
     }
     row = (row + (turn == CUBE_TURN_UP ? rows - 1U : 1U)) % rows;
@@ -796,6 +799,10 @@ static void cube_list(u32 root, float come, float gather, u32 under) {
         const char *note = view == VIEW_CHOICES ? choices_note() : selected_note();
         u32 item = view == VIEW_CHOICES || view == VIEW_ADD || chosen >= count ? ITEM_NONE
                                                                                 : item_on_row(chosen);
+        struct look_lines details;
+        char told[120];
+        if (!note && view != VIEW_CHOICES && view != VIEW_ADD && look_lines(&details, 0))
+            note = join_facts(told, sizeof(told), details.who, "   ", details.what);
         if (!note && item < ITEM_MEDIA && view != VIEW_GAMES)
             note = catalog_system_name(catalog_entry_system(item));
         cube_fill(72, 392, 576, 46, 0x2830a0U, 110U * fade >> 8);
@@ -1094,3 +1101,13 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     quick_swap(cube_back, at);
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(cube_back);
+    (void)cube_text(&cube_big, 360 - cube_width(&cube_big, goodbye_title()) / 2, 250, goodbye_title(), 0xffffffU, 256U, 600);
+    goodbye_give(cube_back);
+}
+#endif

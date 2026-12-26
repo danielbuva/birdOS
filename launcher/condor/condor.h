@@ -278,10 +278,21 @@ static void condor_glyph_rows(const struct condor_op *op, u32 top, int rows) {
                 for (u32 done = 0U; done < count && y < rows; ink++) {
                     u32 run = (u32)(*ink >> 4) + 1U, level = (*ink & 15U) / 5U;
                     done += run;
-                    while (run--) {
-                        if (level && y >= 0 && (u32)(left + (int)column) < CONDOR_W)
-                            condor_strip[y * CONDOR_W + left + (int)column] = lut[level];
-                        if (++column == glyph->width) column = 0U, y++;
+                    /* Split only at a glyph row, clip each span once and
+                     * skip the transparent portion without visiting pixels. */
+                    while (run && y < rows) {
+                        u32 here = glyph->width - column < run ? glyph->width - column : run;
+                        if (level && y >= 0) {
+                            int first = left + (int)column, last = first + (int)here;
+                            if (first < 0) first = 0;
+                            if (last > CONDOR_W) last = CONDOR_W;
+                            u32 *out = condor_strip + y * CONDOR_W;
+                            u32 colour = lut[level];
+                            for (int px = first; px < last; px++) out[px] = colour;
+                        }
+                        run -= here;
+                        column += here;
+                        if (column == glyph->width) column = 0U, y++;
                     }
                 }
             }
@@ -349,9 +360,12 @@ static void condor_flush(void) {
         if (sum == condor_shown[strip]) continue;
         condor_shown[strip] = sum;
         condor_strip_draw(top);
-        volatile u64 *to = (volatile u64 *)(fb + (u64)top * RG34XX_FB_STRIDE);
-        const u64 *from = (const u64 *)condor_strip;
-        for (u32 i = 0U; i < CONDOR_STRIP * CONDOR_W / 2U; i++) to[i] = from[i];
+        volatile xrgb_quad *to = (volatile xrgb_quad *)(fb + (u64)top * RG34XX_FB_STRIDE);
+        const xrgb_quad *from = (const xrgb_quad *)condor_strip;
+        for (u32 i = 0U; i < CONDOR_STRIP * CONDOR_W / 4U; i += 2U) {
+            to[i] = from[i];
+            to[i + 1U] = from[i + 1U];
+        }
         BIRD_PROFILE_RECTANGLE(0, (int)top, CONDOR_W, CONDOR_STRIP);
     }
     if (width) {
@@ -443,6 +457,25 @@ static void condor_chosen(u32 back) {
     if (note) {
         height -= 44;
         (void)condor_line(CONDOR_XS, CONDOR_LEFT, CONDOR_NEXT - 38, note, room, ink, back);
+    }
+    struct game_facts facts;
+    if (look_facts(&facts)) {
+        /* At the foot of the band, above a note: the year and the players,
+         * then the kind of game, and the maker where no picture takes room. */
+        char when[32], who[48];
+        const char *line[3];
+        int lines = 0;
+        raise_facts(&facts);
+        (void)join_facts(when, sizeof(when), facts.year, ", ", facts.players);
+        (void)join_facts(who, sizeof(who), facts.maker, "", "");
+        if (when[0]) line[lines++] = when;
+        if (facts.genre[0]) line[lines++] = facts.genre;
+        if (who[0] && !picture) line[lines++] = who;
+        int y = CONDOR_NEXT - (note ? 40 : 2) - lines * 34;
+        for (int i = 0; i < lines; i++)
+            (void)condor_line(CONDOR_XS, CONDOR_LEFT, y + i * 34,
+                              condor_keep(line[i], (u32)string_length(line[i])), room, ink, back);
+        height -= lines * 34;
     }
     if (condor_favorite(selection)) {
         /* Its own line, so the name keeps the whole width. */
@@ -714,14 +747,16 @@ static int look_frame(void) {
 }
 
 /* The whole frame follows at once when the buttons work, so there is nothing to
- * draw here then. Before that, the name on black. */
+ * draw here then. Before that, plain black. */
 static int look_startup(void) {
     if (!look_screen()) return 0;
     for (u32 i = 0U; i < CONDOR_STRIPS; i++) condor_shown[i] = 0U;
     if (input_fd >= 0) return 1;
     condor_op_count = 0U;
     condor_box(0, 0, CONDOR_W, CONDOR_H, CONDOR_BLACK);
-    (void)condor_word(CONDOR_L, CONDOR_LEFT, 198, "BIRDOS", CONDOR_WHITE, CONDOR_BLACK);
+#ifdef BIRD_GOODBYE
+    (void)condor_word(CONDOR_L, CONDOR_LEFT, 198, LOOK_SAYS("HOME"), CONDOR_WHITE, CONDOR_BLACK);
+#endif
     condor_flush();
     pending_render_invalid = 0U;
     return 1;

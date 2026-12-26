@@ -78,15 +78,35 @@ static void nj_light(int cx, int cy, int radius, u32 tone, u32 strength) {
     int square = radius * radius;
     if (radius <= 0) return;
     u32 step = 65536U * 256U / (u32)square;
+    int extent = 0;
     for (int y = cy - radius; y <= cy + radius; y++) {
         if ((u32)y >= NH) continue;
-        for (int x = cx - radius; x <= cx + radius; x++) {
-            int d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
-            u32 fall;
-            if (d >= square || (u32)x >= NW) continue;
-            fall = (u32)(square - d) * step >> 16;
+        int dy = y - cy, dy2 = dy * dy;
+        if (dy2 >= square) continue;
+        /* The strict circle is one exact row span; the edge moves
+         * monotonically on either side of its middle. */
+        while (extent * extent + dy2 >= square) extent--;
+        while ((extent + 1) * (extent + 1) + dy2 < square) extent++;
+        int x = cx - extent, end = cx + extent + 1;
+        if (x < 0) x = 0;
+        if (end > NW) end = NW;
+        u32 *out = nj_back + y * NW;
+        typedef u32 nj_four __attribute__((vector_size(16), aligned(4), may_alias));
+        nj_four dx = {(u32)(x - cx), (u32)(x - cx + 1), (u32)(x - cx + 2), (u32)(x - cx + 3)};
+        for (; x + 4 <= end; x += 4, dx += 4U) {
+            nj_four fall = (((u32)square - (dx * dx + (u32)dy2)) * step) >> 16;
+            fall = (fall * fall) >> 8;
+            nj_four share = fall * strength >> 8, keep = 256U - share;
+            nj_four under = *(const nj_four *)(out + x);
+            nj_four rb = ((under & 0xff00ffU) * keep + (tone & 0xff00ffU) * share) >> 8 & 0xff00ffU;
+            nj_four g = ((under & 0x00ff00U) * keep + (tone & 0x00ff00U) * share) >> 8 & 0x00ff00U;
+            *(nj_four *)(out + x) = rb | g;
+        }
+        for (; x < end; x++) {
+            int d = (x - cx) * (x - cx) + dy2;
+            u32 fall = (u32)(square - d) * step >> 16;
             fall = fall * fall >> 8;
-            nj_back[y * NW + x] = nj_mix(nj_back[y * NW + x], tone, fall * strength >> 8);
+            out[x] = nj_mix(out[x], tone, fall * strength >> 8);
         }
     }
 }
@@ -376,7 +396,16 @@ static void nj_ground(u32 top, u32 bottom, u32 cloud, u32 t) {
             u32 right = upper[b] * (32U - fy) + lower[b] * fy;
             u32 value = left * (32U - u) + right * u;
             int step = (int)right - (int)left;
-            for (; u < 32U && x < NW; u++, x++, value += (u32)step) out[x] = tone[value >> 12];
+            u32 n = 32U - u;
+            if (n > NW - x) n = NW - x;
+            u32 end = x + n, advance = (u32)step;
+            for (; x + 3U < end; x += 4U, value += 4U * advance) {
+                out[x] = tone[value >> 12];
+                out[x + 1U] = tone[(value + advance) >> 12];
+                out[x + 2U] = tone[(value + 2U * advance) >> 12];
+                out[x + 3U] = tone[(value + 3U * advance) >> 12];
+            }
+            for (; x < end; x++, value += advance) out[x] = tone[value >> 12];
             u = 0U;
             column++;
         }
@@ -1164,16 +1193,25 @@ static int look_frame(void) {
 /* Before anything can be chosen: the dark, and the first of the towers. */
 static int look_startup(void) {
     if (!look_screen()) return 0;
-    nj_ground(0x02030aU, 0x070a18U, 0x2a2f63U, 4000U);
-    for (u32 i = 0U; i < NW * NH; i += 2U)
-        *(volatile u64 *)(fb + i * 4U) = *(const u64 *)(nj_back + i);
+    /* Keep the waiting screen (and goodbye art), but if input is already
+     * ready the first interactive draw will replace the whole ground. */
+#ifdef BIRD_GOODBYE
+    int waiting = 1;
+#else
+    int waiting = input_fd < 0;
+#endif
+    if (waiting) {
+        nj_ground(0x02030aU, 0x070a18U, 0x2a2f63U, 4000U);
+        for (u32 i = 0U; i < NW * NH; i += 2U)
+            *(volatile u64 *)(fb + i * 4U) = *(const u64 *)(nj_back + i);
+    }
     if (NJ_OPENING_MS) { /* not on the way back from a game or an app */
         long saved = fixed_open(UI_RESUME_PATH, O_RDONLY);
         if (saved >= 0) sys_close((int)saved);
         else nj_opening_due = 1;
     }
     pending_render_invalid = 0U;
-    framebuffer_barrier();
+    if (waiting) framebuffer_barrier();
     return 1;
 }
 
@@ -1240,3 +1278,71 @@ static void look_service(void) {
     nj_next_ms = now + (moving ? NJ_FRAME_MS : NJ_ALIVE_FRAME_MS);
     nj_compose();
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void nj_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) nj_back[row * 720 + column] = tone;
+}
+
+static void nj_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        nj_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* Deep blue with drifting squares; the chosen line glows. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 4;
+
+    nj_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0x35508fU);
+    nj_slab(x0, top, x1, bottom, r, 0x070b1cU);
+    for (int y = top + 4; y < bottom - 4; y++) {
+        u32 part = (u32)((y - top) * 256 / h);
+        u32 rb = (((0x04060fU) & 0xff00ffU) * (256U - part) + ((0x162a5cU) & 0xff00ffU) * part) >> 8 & 0xff00ffU;
+        u32 g = (((0x04060fU) & 0x00ff00U) * (256U - part) + ((0x162a5cU) & 0x00ff00U) * part) >> 8 & 0x00ff00U;
+        nj_qfill(x0, y, x1 - x0, 1, rb | g);
+    }
+    static const short cube[5][3] = {{330, 8, 26}, {292, 60, 14}, {360, 120, 18}, {318, 190, 10}, {350, 240, 22}};
+    for (u32 i = 0U; i < 5U; i++)
+        if (cube[i][1] + cube[i][2] < h) nj_qfill(x0 + cube[i][0], top + cube[i][1], cube[i][2], cube[i][2], 0x243d7cU);
+    (void)nj_text(&nj_big, x0 + 26, top + 30, v->title, NJ_WHITE, 256U, 220);
+    if (v->battery[0])
+        (void)nj_text(&nj_small, x1 - 26 - nj_width(&nj_small, v->battery), top + 30, v->battery, 0x8fa0c8U, 256U, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? NJ_WHITE : 0xaebbe0U;
+        if (lit) {
+            nj_qfill(x0 + 18, mid - 20, x1 - x0 - 36, 40, 0x2a4a9aU);
+            nj_qfill(x0 + 18, mid + 19, x1 - x0 - 36, 2, 0x9fc4ffU);
+        }
+        if (row == v->light) {
+            (void)nj_text(&nj_mid, end - 10, mid, ">", tone, 256U, 20), end -= 22;
+            end -= nj_width(&nj_mid, v->value);
+            (void)nj_text(&nj_mid, end, mid, v->value, tone, 256U, 90);
+            (void)nj_text(&nj_mid, end - 20, mid, "<", tone, 256U, 20), end -= 34;
+        }
+        (void)nj_text(&nj_mid, x0 + 44, mid, v->label[row], tone, 256U, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = nj_text(&nj_small, x, y, "A ", 0x7fa8ffU, 256U, 40) + 8;
+    x = nj_text(&nj_small, x, y, v->open, 0x8fa0c8U, 256U, 130) + 24;
+    x = nj_text(&nj_small, x, y, "B ", 0x7fa8ffU, 256U, 40) + 8;
+    (void)nj_text(&nj_small, x, y, v->back, 0x8fa0c8U, 256U, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(nj_back, at);
+    return at;
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(nj_back);
+    (void)nj_text(&nj_big, 96, 240, goodbye_title(), 0xffffffU, 256U, 560);
+    goodbye_give(nj_back);
+}
+#endif

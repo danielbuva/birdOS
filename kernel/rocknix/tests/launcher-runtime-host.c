@@ -1062,7 +1062,7 @@ static void reset_storage_handoff_state(void) {
 static int run_storage_handoff_tests(void) {
     unsigned opens;
     unsigned closes;
-    long open_script[5];
+    long open_script[6];
     int ok = 1;
 
     /* The pending-selection queue covers the whole pre-signal interval. The
@@ -1087,19 +1087,21 @@ static int run_storage_handoff_tests(void) {
     open_script[2] = FAKE_FD;
     open_script[3] = FAKE_FD;
     open_script[4] = -ENOENT;
-    set_fake_open_script(open_script, 5U);
+    open_script[5] = -ENOENT;
+    set_fake_open_script(open_script, 6U);
     receive_storage_handoff_signal();
     ok &= check(storage_ready && storage_probe_attempted,
                 "post-signal storage acquisition did not become ready");
-    /* The last one looks for a game to go on with. */
-    ok &= check(fake_open_calls == 5,
-                "post-signal storage acquisition did not perform five exact opens");
+    /* The last two look for a game to go on with: the note, then RESUME GAME. */
+    ok &= check(fake_open_calls == 6,
+                "post-signal storage acquisition did not perform six exact opens");
     ok &= check(fake_close_calls == 4,
                 "post-signal storage acquisition did not close stale and validation descriptors");
-    ok &= check(fake_open_path_count == 5 &&
+    ok &= check(fake_open_path_count == 6 &&
                     strcmp(fake_open_path[0],
                            "/storage") == 0 &&
                     strcmp(fake_open_path[4], "resume") == 0 &&
+                    strcmp(fake_open_path[5], "resume-game") == 0 &&
                     strcmp(fake_open_path[1],
                            "/storage/bird-data/Bird/state") == 0 &&
                     strcmp(fake_open_path[2], "roms") == 0,
@@ -2819,14 +2821,14 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selected_status = "CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0x8529f3a212b20520UL,
+    ok &= check_full_render_golden(0x873fa86336d7348cUL,
                                    "Phase 9 Systems pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selection = SYSTEM_ROWS;
     selected_status = "DIRECT EVDEV INPUT READY";
-    ok &= check_full_render_golden(0x962b0fa9201f2f40UL,
+    ok &= check_full_render_golden(0x8f39659df8070534UL,
                                    "Phase 9 fixed-page Systems pixels changed");
 
     setup_full_render_golden();
@@ -2834,7 +2836,7 @@ static int run_full_render_golden_tests(void) {
     set_favorite(0U, 1);
     favorites_loaded = 1;
     selected_status = "ROM STORAGE READY";
-    ok &= check_full_render_golden(0x460af3c5104e6fd0UL,
+    ok &= check_full_render_golden(0x1bd50003269fa214UL,
                                    "Phase 9 Games pixels changed");
 
     setup_full_render_golden();
@@ -2849,13 +2851,13 @@ static int run_full_render_golden_tests(void) {
     set_favorite(1U, 1);
     favorites_loaded = 1;
     selected_status = "FAVORITES READY";
-    ok &= check_full_render_golden(0x57acf708ee4a5098UL,
+    ok &= check_full_render_golden(0x784a5e18f86fa2b8UL,
                                    "Phase 9 Favorites pixels changed");
 
     setup_full_render_golden();
     view = VIEW_MEDIA_CATEGORIES;
     selected_status = "AUDIO CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0xbb0e4d82ead57994UL,
+    ok &= check_full_render_golden(0xa3722319ac9c6bf4UL,
                                    "Phase 9 media-category pixels changed");
 
     setup_full_render_golden();
@@ -2875,7 +2877,7 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     view = VIEW_MEDIA_ENTRIES;
     selected_status = "MEDIA STORAGE READY";
-    ok &= check_full_render_golden(0x8cae6ec3aaff7608UL,
+    ok &= check_full_render_golden(0xe4ac1044176981ecUL,
                                    "Phase 9 media-entry pixels changed");
 
     setup_full_render_golden();
@@ -3128,6 +3130,33 @@ static int run_search_tests(void) {
     search_length = 0U;
     search_count = 0U;
     open_test_page(MENU_NODE_HOME, 0U);
+    return ok;
+}
+
+/* DS: DraStic is the usual one where a person added it, DSperate where a build has it. */
+static int run_ds_choice_tests(void) {
+    const struct play_system *ds = 0;
+    int ok = 1;
+    for (u32 i = 0U; i < PLAY_SYSTEM_COUNT; i++)
+        if (!strcmp(play_systems[i].folder, "NDS")) ds = &play_systems[i];
+    ok &= check(ds && ds->cores[0] == PLAY_CORE_DRASTIC && ds->cores[1] == PLAY_CORE_DSPERATE,
+                "DS does not offer DraStic and DSperate");
+    if (!ds) return 0;
+    for (u32 there = 0U; there < 4U; there++) {
+        reset_fake_file(FAKE_FD, "", 0);
+        fake_open_script[0] = there & 1U ? FAKE_FD : -ENOENT;
+        fake_open_script[1] = there & 2U ? FAKE_FD : -ENOENT;
+        fake_open_script_count = 2U;
+        choices_offer(ds);
+        ok &= check(!strcmp(fake_open_path[0], "/storage/bird-data/DraStic") &&
+                        strstr(fake_open_path[1], "/usr/bin/dsperate") && fake_open_calls == 2U,
+                    "the DS programs were looked for elsewhere");
+        ok &= check((there == 3U) == (choices.emulators != 0),
+                    "DS offers a choice without both programs");
+    }
+    selection = 0U;
+    ok &= check(!choices_note(), "one shared save was called two");
+    choices.emulators = 0;
     return ok;
 }
 
@@ -4740,12 +4769,16 @@ static int run_setting_row_tests(void) {
 /* A row that needs an optional part (docs/CHOICES.md) is not there on a card
  * that left it out, and the same file can leave out any row. A card that
  * never chose, or whose choice is damaged, has every row. */
+static long own_drastic = FAKE_FD; /* the folder a person adds */
+
 static menu_mask hidden_by(const char *choices) {
     menu_hidden = 0U;
     storage_ready = 1;
     reset_fake_file(choices ? FAKE_FD : -ENOENT, choices, 0);
     fake_open_script[0] = -ENOENT; /* the tiles are read first */
-    fake_open_script_count = 1U;
+    fake_open_script[1] = choices ? FAKE_FD : -ENOENT;
+    fake_open_script[2] = own_drastic;
+    fake_open_script_count = 3U;
     read_card_menu();
     return menu_hidden & ~(menu_mask)1;
 }
@@ -4813,9 +4846,15 @@ static int run_card_menu_tests(void) {
         ok &= check(menu_row[row] != MENU_NODE_MANAGE_NETWORK,
                     "a page with nothing in it is still listed");
     open_test_page(MENU_NODE_MANAGE_CONTENT, 0U);
-    ok &= check(menu_row_count == 1U &&
+    ok &= check(menu_row_count == 3U &&
                     selected_node() == MENU_NODE_MANAGE_CONTENT_RECENT,
                 "Saves without Import saves is still listed");
+    own_drastic = -ENOENT;
+    ok &= check(hidden_by(0) == ROW(MANAGE_CONTENT_DS3D) &&
+                    strstr(fake_open_path[2], "bird-data/DraStic") &&
+                    hidden_by("bird-choices 1\nds\n") == ROW(MANAGE_CONTENT_DS3D),
+                "the DS 3D row is there without a DraStic");
+    own_drastic = FAKE_FD;
     (void)hidden_by("bird-choices 1\n-bluetooth\n");
     ok &= check(press_row(MENU_NODE_MANAGE_NETWORK, 0U, 0) == ACTION_WIFI,
                 "the row left after a hidden one opens the wrong app");
@@ -6810,7 +6849,7 @@ static u32 host_load_catalog_bytes(const char *data, u64 bytes) {
 
 static int run_card_catalog_tests(void) {
     static const char kept_path[] =
-        "/storage/roms/A2600/2005 Minigame Multicart (USA) (Unl).a26";
+        "/storage/roms/A2600/2005 Made Up Multicart (Test) (Unl).a26";
     u64 same_bytes = 0U;
     u64 card_bytes = 0U;
     char *same = host_read_file(BIRD_TEST_SAME_CATALOG, &same_bytes);
@@ -6935,7 +6974,7 @@ static int run_card_catalog_tests(void) {
     host_reset_card_catalog();
     view = VIEW_MEDIA_ENTRIES;
     media_section = CATALOG_MEDIA_SECTION_LISTEN;
-    active_media_category = find_media_category_by_name(media_section, "AW");
+    active_media_category = find_media_category_by_name(media_section, "TALKS");
     selection = 0;
     reset_fake_file(FAKE_FD, 0, 0);
     fake_payload = card;
@@ -7107,6 +7146,7 @@ int main(void) {
     ok &= run_recent_render_tests();
     ok &= run_search_tests();
     ok &= run_choices_tests();
+    ok &= run_ds_choice_tests();
     ok &= run_pending_launch_ui_tests();
     ok &= run_navigation_batch_tests();
     ok &= run_resume_diagnostic_tests();

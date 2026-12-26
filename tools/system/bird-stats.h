@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* A small performance display over a game, on its own plane of the display
- * engine (docs/PERFORMANCE_DISPLAY.md). The game's picture is never drawn on:
+/* A small performance display over a game, on a plane of the display engine
+ * (docs/PERFORMANCE_DISPLAY.md): its own, or the frame's (bird-frame.h) where one
+ * is chosen, as the panel has one plane above the game. The game's picture is never drawn on:
  * no GPU work and no waiting. The thread that draws the game only counts its
  * pictures and page flips. A second thread, at the lowest priority, wakes once
  * a second, reads the clocks, heat, memory and battery, and writes the text.
  * Off, nothing of it exists: no thread, no plane, no buffer.
  *
  * bird-stats.patch includes this in RetroArch's drm_ctx.c, after bird-frame.h,
- * whose plane search it uses. check-stats.c includes it with a pretend
+ * whose plane search and picture it uses. check-stats.c includes it with a pretend
  * display. */
 #ifndef BIRD_STATS_H
 #define BIRD_STATS_H
@@ -36,6 +37,9 @@ static void bird_stats_rectangle(int x, int y, int w, int h, uint32_t colour);
  * in the top right corner. */
 enum { BIRD_STATS_W = 232, BIRD_STATS_LINE = 22, BIRD_STATS_EDGE = 4, BIRD_STATS_LINES = 5 };
 #define BIRD_STATS_MAX_H (BIRD_STATS_LINES * BIRD_STATS_LINE + 2 * BIRD_STATS_EDGE)
+/* A game's first second holds its start and its first pictures: what is late
+ * there says nothing about play. */
+#define BIRD_STATS_SETTLED 60
 static const int bird_stats_rows[BIRD_STATS_LEVELS] = { 0, 1, 3, 5 };
 
 /* What one second's reading holds. -1: unknown. */
@@ -50,11 +54,14 @@ static struct bird_stats
 {
    /* Counted by the thread that draws the game, taken by the other. */
    unsigned pictures, late, longest_us;
+   unsigned repeats;           /* refreshes the game itself asked to pass without a new picture */
+   unsigned flips;             /* since the panel appeared, up to BIRD_STATS_SETTLED */
    unsigned sequence;          /* of the last page flip */
    int64_t flipped;            /* its time; 0: nothing to compare with */
 
    int level;                  /* 0: off */
    bool read;                  /* the choice has been read */
+   bool shared;                /* drawn into the frame's picture: no plane, buffer or map of its own */
    int fd;
    uint32_t crtc, plane, fb, handle, pitch;
    uint16_t *map;
@@ -76,9 +83,19 @@ static inline void bird_stats_picture(bool fresh)
       __atomic_add_fetch(&bird_stats.pictures, 1, __ATOMIC_RELAXED);
 }
 
+/* The game ran and said its picture stays (30 pictures a second in a 60 Hz
+ * game): the refreshes that one takes are not late. */
+static inline void bird_stats_repeat(unsigned every)
+{
+   if (bird_stats.level)
+      bird_stats.repeats += every;
+}
+
 /* A page flip: the refresh it happened in and its time. every is how often a
  * picture is meant to be shown; 0 when the game is not waiting for the panel
- * (fast forward). A refresh beyond that had no new picture: it is late. */
+ * (fast forward). A refresh beyond that had no new picture: it is late. A
+ * repeat can be asked for before the flip of the picture it repeats is
+ * collected, so what this flip doesn't use is left for the next. */
 static inline void bird_stats_flip(unsigned sequence, int64_t ns, unsigned every)
 {
    int64_t gap;
@@ -89,11 +106,19 @@ static inline void bird_stats_flip(unsigned sequence, int64_t ns, unsigned every
    if (bird_stats.flipped && gap < 1000000000LL)
    {
       unsigned refreshes = sequence - bird_stats.sequence;
-      if (every && refreshes > every && refreshes < 120)
-         __atomic_add_fetch(&bird_stats.late, refreshes - every, __ATOMIC_RELAXED);
+      unsigned due       = every + bird_stats.repeats;
+      bird_stats.repeats = due > refreshes ? due - refreshes : 0;
+      if (bird_stats.repeats > 2 * every)
+         bird_stats.repeats = 2 * every;
+      if (every && refreshes > due && refreshes < 120 && bird_stats.flips >= BIRD_STATS_SETTLED)
+         __atomic_add_fetch(&bird_stats.late, refreshes - due, __ATOMIC_RELAXED);
       if (gap / 1000 > __atomic_load_n(&bird_stats.longest_us, __ATOMIC_RELAXED))
          __atomic_store_n(&bird_stats.longest_us, (unsigned)(gap / 1000), __ATOMIC_RELAXED);
    }
+   else
+      bird_stats.repeats = 0;
+   if (bird_stats.flips < BIRD_STATS_SETTLED)
+      bird_stats.flips++;
    bird_stats.sequence = sequence;
    bird_stats.flipped  = ns;
 }
@@ -226,10 +251,20 @@ static void bird_stats_draw(const struct bird_stats_reading *r, int level)
 
 static void bird_stats_put(int height)
 {
+   uint16_t *to   = bird_stats.map;
+   unsigned pitch = bird_stats.pitch;
    int y;
-   for (y = 0; y < height; y++)
-      memcpy(bird_stats.map + (size_t)y * bird_stats.pitch,
-            bird_stats_canvas + (size_t)y * BIRD_STATS_W, BIRD_STATS_W * 2);
+   if (bird_stats.shared)
+   {
+      /* The game's thread waits for this only when it gives the frame back. */
+      pthread_mutex_lock(&bird_frame_lock);
+      pitch = bird_frame.pitch;
+      to    = bird_frame.map ? bird_frame.map + (size_t)bird_frame.guest.y * pitch + bird_frame.guest.x : NULL;
+   }
+   for (y = 0; to && y < height; y++)
+      memcpy(to + (size_t)y * pitch, bird_stats_canvas + (size_t)y * BIRD_STATS_W, BIRD_STATS_W * 2);
+   if (bird_stats.shared)
+      pthread_mutex_unlock(&bird_frame_lock);
 }
 
 static int64_t bird_stats_now(void)
@@ -295,6 +330,9 @@ static void bird_stats_shut(void)
       pthread_cond_destroy(&bird_stats.wake);
       bird_stats.running = false;
    }
+   /* The frame draws itself where the text was with the next picture. */
+   if (bird_stats.shared)
+      memset(&bird_frame.guest, 0, sizeof(bird_frame.guest));
    if (bird_stats.plane && bird_stats.fb)
       drmModeSetPlane(bird_stats.fd, bird_stats.plane, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
    if (bird_stats.map)
@@ -307,22 +345,17 @@ static void bird_stats_shut(void)
    bird_stats.map     = NULL;
    bird_stats.fb      = bird_stats.handle = bird_stats.plane = 0;
    bird_stats.fd      = -1;
+   bird_stats.shared  = false;
    bird_stats.flipped = 0;
 }
 
-static bool bird_stats_open(int fd, uint32_t crtc, int screen_w)
+/* A plane of its own, just as big as the text. */
+static bool bird_stats_plane(int fd, uint32_t crtc, int x, int y, int height)
 {
-   int height = bird_stats_height(bird_stats.level);
    struct drm_mode_create_dumb dumb = { .width = BIRD_STATS_W, .height = height, .bpp = 16 };
    struct drm_mode_map_dumb map = {0};
    uint32_t offsets[4] = {0};
-   pthread_condattr_t clock;
    void *pixels;
-   /* The display wants the highest plane. A frame that holds it lets go and
-    * takes the next one with the following picture. */
-   bird_frame_close();
-   bird_stats.fd   = fd;
-   bird_stats.crtc = crtc;
    if (!(bird_stats.plane = bird_frame_find(fd, crtc, DRM_FORMAT_RGBA4444)) || drmIoctl(fd, DRM_IOCTL_MODE_CREATE_DUMB, &dumb))
       return false;
    bird_stats.handle = map.handle = dumb.handle;
@@ -336,11 +369,28 @@ static bool bird_stats_open(int fd, uint32_t crtc, int screen_w)
       return false;
    bird_stats.map = (uint16_t*)pixels;
    memset(bird_stats.map, 0, bird_stats.size);
-   if (drmModeSetPlane(fd, bird_stats.plane, crtc, bird_stats.fb, 0,
-            screen_w - BIRD_STATS_W - BIRD_STATS_EDGE, BIRD_STATS_EDGE, BIRD_STATS_W, height,
-            0, 0, (uint32_t)BIRD_STATS_W << 16, (uint32_t)height << 16))
+   return !drmModeSetPlane(fd, bird_stats.plane, crtc, bird_stats.fb, 0, x, y, BIRD_STATS_W, height,
+         0, 0, (uint32_t)BIRD_STATS_W << 16, (uint32_t)height << 16);
+}
+
+static bool bird_stats_open(int fd, uint32_t crtc, int screen_w, int screen_h, bool shared)
+{
+   int height = bird_stats_height(bird_stats.level);
+   int x = screen_w - BIRD_STATS_W - BIRD_STATS_EDGE, y = BIRD_STATS_EDGE;
+   pthread_condattr_t clock;
+   bird_stats.fd     = fd;
+   bird_stats.crtc   = crtc;
+   bird_stats.shared = shared;
+   if (shared)
+   {
+      /* Before the thread's first text. The frame's step shows it. */
+      if (!bird_frame_ready(fd, crtc, screen_w, screen_h))
+         return false;
+      bird_frame.guest = (struct bird_box){ x, y, BIRD_STATS_W, height };
+   }
+   else if (!bird_stats_plane(fd, crtc, x, y, height))
       return false;
-   bird_stats.pictures = bird_stats.late = bird_stats.longest_us = 0;
+   bird_stats.pictures = bird_stats.late = bird_stats.longest_us = bird_stats.flips = 0;
    bird_stats.quit     = false;
    pthread_condattr_init(&clock);
    pthread_condattr_setclock(&clock, CLOCK_MONOTONIC);
@@ -352,10 +402,12 @@ static bool bird_stats_open(int fd, uint32_t crtc, int screen_w)
    return bird_stats.running;
 }
 
-/* Before each picture goes to the panel, before the frame's own step. */
+/* Before each picture goes to the panel, before the frame's own step, which
+ * shows the text where the two share a picture. */
 static void bird_stats_step_at(int fd, uint32_t crtc, int screen_w, int screen_h, bool menu,
       const char *content)
 {
+   bool shared;
    if (!bird_stats.read)
    {
       if (!content || !*content)
@@ -365,14 +417,15 @@ static void bird_stats_step_at(int fd, uint32_t crtc, int screen_w, int screen_h
    }
    if (!bird_stats.level)
       return;
+   shared = bird_frame_read(content);
    pthread_mutex_lock(&bird_stats.lock);
    /* RetroArch's menu draws on the whole panel; a TV has other sizes. */
    if (menu || fd < 0 || screen_w != 720 || screen_h != 480)
       bird_stats_shut();
-   else if (bird_stats.fd != fd || bird_stats.crtc != crtc)
+   else if (bird_stats.fd != fd || bird_stats.crtc != crtc || bird_stats.shared != shared)
    {
       bird_stats_shut();
-      if (!bird_stats_open(fd, crtc, screen_w))
+      if (!bird_stats_open(fd, crtc, screen_w, screen_h, shared))
       {
          fprintf(stderr, "Bird performance display: no plane for it.\n");
          bird_stats_shut();

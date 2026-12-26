@@ -43,7 +43,7 @@ If sector 16 is bad it tries 6 MHz, then **sector 512** (256 KiB), then eMMC, SP
 
 The counter's zero is the chip leaving reset. **Power button to that moment is the power chip's sequence**: apart from
 the [hold time](POWER_KEY.md) nothing of ours was found to set it. At a switch-on the first stage starts about 117 ms
-later than at a restart (M on B, [PaperPlane](PAPERPLANE_BOOT.md)). A card that
+later than at a restart (M on B, PaperPlane). A card that
 comes from no power and answers "busy" for longer would explain it. That is a guess, and another card would test it.
 
 ### What depends on us
@@ -62,7 +62,7 @@ code: yes, about 0.17 ms per KB, above the 0.1 that file set as the threshold. A
 
 ## Keep the ROM's card session
 
-[FIRST_STAGE_RESULTS](FIRST_STAGE_RESULTS.md#continuing-the-rom-card-session) found no usable state contract. The code gives one:
+FIRST_STAGE_RESULTS found no usable state contract. The code gives one:
 
 | At our first instruction | |
 | --- | --- |
@@ -84,6 +84,11 @@ ready, block-addressed card, this start came from TF1 (either copy) and no start
 nothing after it would be taken at every restart, and after three starts the light would only blink
 ([loader model](../tools/loader-model/README.md)):
 
+0. A word that isn't the count goes into the same RTC word (`0x42435301`, low byte not zero), and the watchdog runs, 16 s for the whole system.
+   If the first stage or BL31 stops anywhere after that, the unit restarts by itself and that start takes no session. bird-boot takes both over at its first
+   steps: it doesn't know the word, so it begins its count anew, and it sets the watchdog again. This is for what the replays can't show, since the first run on
+   a unit is the loader write itself.
+   [`spl:stage-watchdog`](../kernel/uboot-fast/README.md) replaces this step: the watchdog runs at every start and has a word of its own.
 1. Host at 25 MHz. CMD13 with the ROM's address: **transfer state, ready, unlocked, no error bit**.
 2. One line, deselect, then the usual set-up from where the address is known: CID by address (CMD10), CSD (it must be
    version 2, which is what block addressing means), select, SCR, the high-speed check, four lines, the high-speed switch.
@@ -98,7 +103,7 @@ refusal without a timeout adds the commands already sent, under 1 ms (E). A wait
 card that also holds its data line can cost a second 20 ms in the clean-up, so **at most about 40 ms**. An adopted
 session that goes wrong later, in a read, is recovered as today.
 
-[The linked replay](../kernel/uboot-fast/check/spl_session.py) runs 74 hand-overs of the built first stage against a card
+[The linked replay](../kernel/uboot-fast/check/spl_session.py) runs 75 hand-overs of the built first stage against a card
 with states, plus 12 read faults after an adopted set-up: four or one line, default or high speed; byte addressing
 claimed or real; idle, ready, identified, deselected, mid-read, mid-write, programming, locked, error bits; another
 address; no card; the second copy at sector 512; each of the 13 commands answering wrongly or not at all; the
@@ -116,8 +121,8 @@ The loader's earlier checks (IDMA faults, card set-up scripts, register replays)
 
 `spl:card-25mhz` speeds up the commands this path no longer sends. With both on, it only shortens the fall-back, so it
 is not worth a trial of its own. The estimates come from [LOADER_STUDY](LOADER_STUDY.md#the-timeline)'s 11 ms;
-the stage marks on A measure it. The stage stays 40,960 bytes, with only 16 to spare, and with `card-25mhz` as well it no
-longer fits (cloud GCC 13; the real build's compiler may differ, and it stops if the stage grows). **Leave `card-25mhz`
+the stage marks on A measure it. The stage stays 40,960 bytes, with 24 to spare (cloud GCC 13; the Mac's compiler left 488 before the watchdog), and with `card-25mhz` as well it no
+longer fits (the build stops if the stage grows). **Leave `card-25mhz`
 out.**
 
 **The stage says what happened**, so that one start on a handheld answers it even if the session was not taken. It notes,
@@ -127,7 +132,7 @@ stamps](#the-roms-own-time-stamps). `bird-boot` passes the eight words on as `/c
 ([contract](BOOT_CONTRACT.md)), and `rom-facts.py` reads them out. Without the session the property is absent. U-Boot
 proper, the fall-back from `bird-boot`, does not pass it on.
 
-It is a loader write: dani's typed words for the file, on A, with dani beside it.
+It is a loader write: the owner's typed words for the file, on A, with the owner beside it.
 
 A **small stub** that the ROM loads and that reads the rest faster saves less: today's first stage is nearly all RAM,
 power and card code, which the stub would need too.
@@ -143,7 +148,7 @@ Of about 40.7 KB used (symbol sizes of the linked file, cloud GCC 13 build):
 | Image and device tree reading (FIT) | 4.5 | Mostly, with a fixed table of where the three images are. A new loading path to prove |
 | Console printing and its texts | about 3.5 | Mostly. A dead start then says nothing on the serial pads |
 | Power chip and its bus | 2.4 | Little |
-| eMMC support | 1.7 | Yes: this handheld starts from SD |
+| eMMC support | 2.3 | Yes: this handheld starts from SD. Written as `spl:sd-only`, off: 2,360 bytes less, all card replays pass |
 | The rest (clocks, entry, general) | 7 | Little |
 
 A step pays 0.087 ms per 512 bytes, but only if the padding shrinks with it: the file is padded to 40,960 bytes now,
@@ -167,7 +172,7 @@ explained until A prints the `early_marks=1` lines. Caches are on here: the kern
 
 | Cut | Saves | |
 | --- | --- | --- |
-| `early_records=1` (written, off) | Zeroes the buffer once, and fewer records | Already owed on A |
+| `early_records=1` (on for the build after 20) | Zeroes the buffer once, and fewer records | Done on A |
 | `swiotlb=512` on the command line | Buffer of 1 MB, not 2: 1 MB less zeroing, about 0.25 ms (E), 1 MB of memory | New. No build needed |
 | `swiotlb=noforce` | No buffer: about 0.5 ms (E), 2 MB | New. Linux then rounds small allocations up to 64 bytes, so memory may not come out ahead |
 
@@ -219,5 +224,5 @@ which means something has used that memory since. A's zeros at `rom_ocr` make th
 
 ## How others do it
 
-[BaseOS](BASEOS_BOOT.md) and [PaperPlane](PAPERPLANE_BOOT.md) take the same ROM as given (28.1 ms on B), and neither's
+[BaseOS](BASEOS_BOOT.md) and PaperPlane take the same ROM as given (28.1 ms on B), and neither's
 notes mention keeping its card session. Mainline U-Boot identifies the card again.

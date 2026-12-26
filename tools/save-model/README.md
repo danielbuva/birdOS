@@ -77,6 +77,11 @@ looks whether a game is open and then puts the save in place, and a game that st
 one brought in, here and then on the server. It needs a start within the moment of a replacement, such as when a sync runs after leaving
 the store. A start now waits for that lock. Found by reading, then in the model, not seen happen.
 
+**A server or card put back to an older copy** did replace newer progress unasked, though the old bytes were kept (found by reading, 2026-12-25, repaired the
+same day). The model has it now, with a new rule for all runs: the save here gives way unasked only to one that was played on from it. For a backup card this holds in every
+order, also when another handheld plays on from the old copy (223,848 states). For a server it holds for every save that was here before
+(105,074 states). An old one that never was here still comes in, and the test shows how.
+
 [slots.blood](slots.blood): the game goes back, but the battery file on the card is the last save made in the game and stays until the game saves
 again. It holds in every order of saving, loading, undoing, leaving, a kill and a full card, for games whose states hold the battery save and for those
 that don't. Each rule left out is found, the small player's fault among them (`writes_first`). `replay.py` also runs both players through random
@@ -229,6 +234,24 @@ Read from the pinned sources, not tested.
 - **Arcade cores, DOSBox, ScummVM, ports** write files without `fsync`, and nothing synced when a game was left.
   Linux wrote them back after about 30 s. Fixed in source: [behind the menu](../../docs/RETURN_PATH.md#saving-behind-the-menu),
   a second after the game. While a game runs its last 30 s are still exposed.
+
+**Which ones empty a file and write it again** (2026-12-25, read in the pinned sources with our patches). A power cut in between leaves the
+file empty or [on blocks marked free](../cloud/README.md#exfat-replace-check), and no driver can cure that:
+
+| Emulator | What | How and when |
+| --- | --- | --- |
+| RetroArch's `.srm` and states, PPSSPP, DraStic | every save | beside, `fsync`, rename: safe |
+| PlayStation, second memory card; Dreamcast VMU; Saturn's internal memory | the changed pieces, in place | while playing, no `fsync`. The file is never empty, one save in it can be half new |
+| Sega CD (Genesis Plus GX) `scd_*.brm`, the backup cartridge | emptied, 8 to 512 KB | once, when the game is left, and only if it changed |
+| Neo Geo CD, Neo Geo Pocket, Famicom Disk System | emptied | once, when the game is left |
+| Arcade: FinalBurn Neo, MAME 2003-Plus | scores and settings, emptied | when the game is left |
+| Cave Story, Doom, Quake | the save slot, emptied | when the player saves |
+| ScummVM, DOSBox, OpenBOR, EasyRPG, ports | not looked at one by one | |
+
+After a game the writer behind the menu syncs all of it about a second later, and an ordinary power off waits for that. What stays open is that second, and for
+the last group and the ones in place the up to 30 s before Linux writes by itself. The states of these systems are safe either way.
+A cure in one place exists for the ones that open files through RetroArch: Genesis Plus GX, both Neo Geo cores, FinalBurn Neo, Cave Story,
+Doom and Quake (not MAME and the Famicom disks) hand their opens to its file interface, which could write beside and rename at close. Proposed, not built.
 
 ## The same question on a handheld
 

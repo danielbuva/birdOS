@@ -77,6 +77,11 @@ static inline __attribute__((always_inline)) u32 am_mix(u32 under, u32 over, u32
 /* A run of pixels under one colour: what of the colour there is, worked out
  * once, so that the compiler can take four at a time. */
 static void am_run(u32 *__restrict out, int count, u32 tone, u32 alpha) {
+    if (alpha == 256U) {
+        u32 colour = tone & 0xffffffU;
+        for (int i = 0; i < count; i++) out[i] = colour;
+        return;
+    }
     u32 rb = (tone & 0xff00ffU) * alpha, g = (tone & 0x00ff00U) * alpha, keep = 256U - alpha;
     for (int i = 0; i < count; i++) {
         u32 under = out[i];
@@ -98,8 +103,8 @@ static void am_fill(int x, int y, int w, int h, u32 tone, u32 alpha) {
 }
 
 static u32 am_root(u32 value) {
-    u32 bit = 1U << 30, result = 0U;
-    while (bit > value) bit >>= 2;
+    u32 bit = value ? 1U << ((31U - (u32)__builtin_clz(value)) & ~1U) : 0U;
+    u32 result = 0U;
     while (bit) {
         if (value >= result + bit) value -= result + bit, result = (result >> 1) + bit;
         else result >>= 1;
@@ -265,13 +270,28 @@ static void am_letters(const struct am_face *face, int x, int y, const char *tex
         const u8 *bits = face->letters + index * (u32)(stride * face->line);
         int from = y < am_top ? am_top - y : 0, to = y + face->line > am_bottom ? am_bottom - y : face->line;
         int first = left > x ? left - x : 0, last = right - x < face->cell ? right - x : face->cell;
-        for (int row = from; row < to; row++) {
+        if (first < -x) first = -x;
+        if (last > AW - x) last = AW - x;
+        /* One source byte covers two pixels. Clip once and skip empty pairs. */
+        for (int row = from; row < to && first < last; row++) {
             u32 *out = am_back + (u32)(y + row) * AW;
-            for (int column = first; column < last; column++) {
-                u32 pair = bits[row * stride + column / 2];
-                u32 a = column & 1 ? pair & 15U : pair >> 4;
-                if (a && x + column >= 0 && x + column < AW)
-                    out[x + column] = am_mix(out[x + column], tone, a * 17U + 1U);
+            const u8 *in = bits + row * stride;
+            int column = first;
+            if (column & 1) {
+                u32 a = in[column / 2] & 15U;
+                if (a) out[x + column] = am_mix(out[x + column], tone, a * 17U + 1U);
+                column++;
+            }
+            for (; column + 1 < last; column += 2) {
+                u32 pair = in[column / 2];
+                if (!pair) continue;
+                u32 a = pair >> 4, b = pair & 15U;
+                if (a) out[x + column] = am_mix(out[x + column], tone, a * 17U + 1U);
+                if (b) out[x + column + 1] = am_mix(out[x + column + 1], tone, b * 17U + 1U);
+            }
+            if (column < last) {
+                u32 a = in[column / 2] >> 4;
+                if (a) out[x + column] = am_mix(out[x + column], tone, a * 17U + 1U);
             }
         }
         x += face->advance[index];
@@ -515,16 +535,18 @@ static void am_stretches(const u8 *is, struct am_span *span) {
 }
 
 static void am_spans(void) {
-    u8 turn[AW2], draw[AW2];
+    u8 rows[2][AW2], draw[AW2];
+    for (int x = 0; x < AW2; x++) rows[0][x] = (u8)am_spins(am_where[x]);
     for (int y = 0; y < AH2; y++) {
-        const u32 *where = am_where + y * AW2;
-        const u32 *below = y + 1 < AH2 ? where + AW2 : where;
-        for (int x = 0; x < AW2; x++) {
-            int right = x + 1 < AW2 ? x + 1 : x;
-            turn[x] = (u8)am_spins(where[x]);
-            draw[x] = (u8)(am_spins(where[x]) || am_spins(where[right]) ||
-                           am_spins(below[x]) || am_spins(below[right]));
-        }
+        const u8 *turn = rows[y & 1];
+        u8 *lower = rows[(y + 1) & 1];
+        if (y + 1 < AH2)
+            for (int x = 0; x < AW2; x++)
+                lower[x] = (u8)am_spins(am_where[(y + 1) * AW2 + x]);
+        const u8 *below = y + 1 < AH2 ? lower : turn;
+        for (int x = 0; x < AW2 - 1; x++)
+            draw[x] = (u8)(turn[x] | turn[x + 1] | below[x] | below[x + 1]);
+        draw[AW2 - 1] = (u8)(turn[AW2 - 1] | below[AW2 - 1]);
         am_stretches(turn, &am_turn_span[y]);
         am_stretches(draw, &am_draw_span[y]);
     }
@@ -539,8 +561,27 @@ static void am_map(void) {
             int u = (dx * 237 + dy * 96) >> 4;   /* along the disk, sixteenths */
             int v = (dy * 237 - dx * 96) >> 4;   /* across it */
             v = v * (v < 0 ? 38 : 31) >> 4;      /* seen at a slant, wider below */
-            u32 r = am_root((u32)(u * u + v * v)) * (AM_TEX_R - 1U) / (182U * 16U);
-            am_where[y * AW2 + x] = r < AM_TEX_R ? r << 16 | am_angle(u, v) : AM_NO_DISK;
+            u32 square = (u32)(u * u + v * v);
+            /* First distance whose integer radial texel is outside the disk. */
+            const u32 edge = (AM_TEX_R * (182U * 16U) + AM_TEX_R - 2U) / (AM_TEX_R - 1U);
+            if (square >= edge * edge) {
+                am_where[y * AW2 + x] = AM_NO_DISK;
+            } else {
+                /* The disk's bounded squared distances fit exactly in a
+                 * float. Correct the rounded hardware root at the integer
+                 * boundary before deriving the same radial texel. */
+#if defined(__clang__)
+                _Static_assert((AM_TEX_R * (182U * 16U) + AM_TEX_R - 2U) /
+                               (AM_TEX_R - 1U) <= 4096U, "exact float disk square");
+                u32 distance = (u32)__builtin_elementwise_sqrt((float)square);
+                if (distance * distance > square) distance--;
+                else if ((distance + 1U) * (distance + 1U) <= square) distance++;
+#else
+                u32 distance = am_root(square);
+#endif
+                u32 r = distance * (AM_TEX_R - 1U) / (182U * 16U);
+                am_where[y * AW2 + x] = r << 16 | am_angle(u, v);
+            }
         }
     am_spans();
     am_mapped = 1;
@@ -577,12 +618,21 @@ static void am_wallpaper(void) {
         const u32 *in = am_wall + (y / 2) * AW2;
         const u32 *below = y & 1 && y / 2 + 1 < AH2 ? in + AW2 : in;
         u32 *out = am_back + (u32)y * AW;
-        u32 left = am_between(in[0], below[0]);
-        for (int x = 0; x < AW2; x++) {
-            u32 right = x + 1 < AW2 ? am_between(in[x + 1], below[x + 1]) : left;
-            out[2 * x] = left;
-            out[2 * x + 1] = am_between(left, right);
-            left = right;
+        if (below == in) {
+            for (int x = 0; x < AW2 - 1; x++) {
+                out[2 * x] = in[x];
+                out[2 * x + 1] = am_between(in[x], in[x + 1]);
+            }
+            out[AW - 2] = out[AW - 1] = in[AW2 - 1];
+        } else {
+            u32 left = am_between(in[0], below[0]);
+            for (int x = 0; x < AW2 - 1; x++) {
+                u32 right = am_between(in[x + 1], below[x + 1]);
+                out[2 * x] = left;
+                out[2 * x + 1] = am_between(left, right);
+                left = right;
+            }
+            out[AW - 2] = out[AW - 1] = left;
         }
     }
 }
@@ -637,7 +687,9 @@ static void am_plain(void) {
         u32 *out = am_back + (u32)y * AW, level = 0x44U * (u32)(AH - 1 - y) * 16U / (AH - 1);
         u32 tone[4];
         for (int i = 0; i < 4; i++) tone[i] = ((level + order[y & 3][i]) / 16U) * 0x010101U;
-        for (u32 x = 0U; x < AW; x++) out[x] = tone[x & 3U];
+        xrgb_quad pattern = (xrgb_quad)tone[0] | (xrgb_quad)tone[1] << 32 |
+                            (xrgb_quad)tone[2] << 64 | (xrgb_quad)tone[3] << 96;
+        for (u32 x = 0U; x < AW / 4U; x++) ((xrgb_quad *)out)[x] = pattern;
     }
 }
 
@@ -927,7 +979,7 @@ static void am_row(int y, u32 item, int lit, int muted) {
 static int am_picture_place(int *x, int *y) {
     if (!view_takes_pictures() || !picture_width || picture_item != selected_game()) return 0;
     *x = 710 - (int)picture_width;
-    *y = (AH - (int)picture_height) / 2;
+    *y = (AH - (int)picture_height) / 2 - 28;
     return 1;
 }
 
@@ -974,7 +1026,19 @@ static void am_list(void) {
         if (y - 6 < am_bottom && y + AM_ROW_STEP + 6 > am_top)
             am_row(y, item_on_row(selection), 1, view == VIEW_MENU && row_is_muted(selection));
     }
-    if (am_picture_place(&px, &py)) am_picture(px, py);
+    int pictured = am_picture_place(&px, &py);
+    if (pictured) am_picture(px, py);
+    struct look_lines details;
+    if (look_lines(&details, am_title)) {
+        /* In the picture's column, under it or in its place. */
+        int y = pictured ? py + (int)picture_height + 12 : AH / 2 - 24;
+        const char *line[2] = {details.who, details.what};
+        for (u32 i = 0U; i < 2U; i++, y += 26) {
+            int size = am_width(&am_list_face, line[i]);
+            if (size > 264) size = 264;
+            if (size) am_fitted(&am_list_face, 576 - size / 2, y, line[i], i ? AM_FAINT : AM_TEXT, size, 1);
+        }
+    }
     if (view_takes_pictures()) am_counter();
 }
 
@@ -1389,3 +1453,13 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     quick_swap(am_back, at);
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(am_back);
+    am_letters(&am_head_face, 360 - am_width(&am_head_face, goodbye_title()) / 2, 400, goodbye_title(), 0xffffffU, 0, AW);
+    goodbye_give(am_back);
+}
+#endif

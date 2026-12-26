@@ -35,6 +35,7 @@
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -54,6 +55,7 @@
 #define STANDBY RUN "/standby.state"
 #ifndef PLAYER
 #define PLAYER "/usr/bin/mpv"
+#define ATTACH "/usr/bin/bird-scope"
 #endif
 #ifndef PROCESSES
 #define PROCESSES "/proc"
@@ -186,6 +188,17 @@ static void start_player(void)
         sigemptyset(&none);
         sigprocmask(SIG_SETMASK, &none, NULL);
         prctl(PR_SET_PDEATHSIG, SIGKILL);
+        /* A build split into parts keeps the player in one (bird-part.h). */
+        struct stat program;
+        if (!lstat(PLAYER, &program) && S_ISLNK(program.st_mode)) {
+            pid_t attach = fork();
+            if (!attach) {
+                execl(ATTACH, "bird-scope", "part", "mpv", (char *)NULL);
+                _exit(127);
+            }
+            if (attach > 0)
+                waitpid(attach, NULL, 0);
+        }
         execl(PLAYER, "mpv", "--no-config", "--no-video", "--no-terminal", "--ao=pulse", "--volume=55",
               "--shuffle", "--loop-playlist=inf", "--", MUSIC, (char *)NULL);
         _exit(127);

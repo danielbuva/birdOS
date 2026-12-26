@@ -16,10 +16,19 @@
 # quiet-bl31 suppresses four boot notices in a verified BL31 copy.
 # It needs package and cannot be combined with sleep's replacement BL31.
 # restart-bl31, after it, reloads the watchdog a restart ends in.
+# program-bl31, after that, lets BL31 run a program that the system hands over, for deep sleep. In no loader.
 # spl:card-landed, after spl:card-idma, notices data that never reached RAM.
 # spl:card-25mhz, after spl:card-waits, leaves 400 kHz once the card has its address. In no loader.
 # spl:card-session, after spl:card-waits, keeps the card as the boot ROM left it (docs/BOOT_ROM.md). In no loader.
-# spl:dram-known sets the RAM up once, not four times (docs/LPDDR3.md). In no loader.
+# spl:stage-watchdog, after spl:card-session, runs the watchdog from the first stage's first lines at every start.
+# bird-boot has to clear its word, 0x07000104, which only the one with lock.c does. In no loader.
+# spl:fixed-places, after spl:card-session, reads BL31 and bird-boot from places that bird-boot/package.py writes
+# into the file. Only for bird-boot: without it the file starts nothing. In no loader.
+# spl:second-copy, after spl:fixed-places, reads what can't be read from a second copy of the loader at sector 512. In no loader.
+# spl:opening, after spl:stage-watchdog, runs a build's own wake program from the deeper sleep. Nothing asks for it yet. In no loader.
+# spl:silent leaves out the first stage's serial port driver and texts, 5.4 KB. In no loader.
+# spl:dram-known sets the RAM up once, not four times. dani decided against it (docs/LPDDR3.md).
+# spl:sd-only leaves eMMC out of the first stage (docs/BOOT_ROM.md). In no loader.
 # `panel-wake` (../panel/README.md) goes last.
 # `sleep` (docs/DEEP_SLEEP.md) takes BL31 from the file SLEEP_BL31 instead. It needs `package`. Its loader is a candidate, never the
 # current loader, until dani approves its digest.
@@ -59,6 +68,10 @@ for spec in "$@"; do
         *,restart-bl31,*) fail 'restart-bl31 needs quiet-bl31 before it' ;;
     esac
     case ",${spec#*=}," in
+        *,restart-bl31,*program-bl31,*) ;;
+        *,program-bl31,*) fail 'program-bl31 needs restart-bl31 before it' ;;
+    esac
+    case ",${spec#*=}," in
         *,spl:card-idma,*spl:card-landed,*) ;;
         *,spl:card-landed,*) fail 'spl:card-landed needs spl:card-idma before it' ;;
     esac
@@ -69,6 +82,22 @@ for spec in "$@"; do
     case ",${spec#*=}," in
         *,spl:card-waits,*spl:card-session,*) ;;
         *,spl:card-session,*) fail 'spl:card-session needs spl:card-waits before it' ;;
+    esac
+    case ",${spec#*=}," in
+        *,spl:card-session,*spl:stage-watchdog,*) ;;
+        *,spl:stage-watchdog,*) fail 'spl:stage-watchdog needs spl:card-session before it' ;;
+    esac
+    case ",${spec#*=}," in
+        *,spl:card-session,*spl:fixed-places,*) ;;
+        *,spl:fixed-places,*) fail 'spl:fixed-places needs spl:card-session before it' ;;
+    esac
+    case ",${spec#*=}," in
+        *,spl:fixed-places,*spl:second-copy,*) ;;
+        *,spl:second-copy,*) fail 'spl:second-copy needs spl:fixed-places before it' ;;
+    esac
+    case ",${spec#*=}," in
+        *,spl:card-idma,*spl:stage-watchdog,*spl:opening,*) ;;
+        *,spl:opening,*) fail 'spl:opening needs spl:card-idma and spl:stage-watchdog before it' ;;
     esac
     case ",${spec#*=}," in
         *,package,*) ;;
@@ -146,6 +175,7 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
             done
             for item in $(echo "$items" | tr , " "); do
                 case $item in
+                    spl:silent) cat /jump-patches/silent.config >>.config; build olddefconfig ;;
                     spl:*) patch -p1 --fuzz=0 -s <"/jump-patches/${item#spl:}.patch" ;;
                 esac
             done
@@ -171,6 +201,8 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
             small-kernel) sh /bird-boot/uboot/add.sh . /input/brotli.tgz ;;    # off, needs BROTLI_TGZ, the last item
             restart-bl31) python3 /jump-patches/restart-bl31.py /tmp/bl31.bin >/tmp/restart-bl31.bin
                 mv /tmp/restart-bl31.bin /tmp/bl31.bin ;;
+            program-bl31) python3 /jump-patches/program-bl31.py /tmp/bl31.bin >/tmp/program-bl31.bin
+                mv /tmp/program-bl31.bin /tmp/bl31.bin ;;
             ticks)
                 sed "/^diff --git a\/cmd\/booti.c /,/^diff --git a\/common\/board_f.c /{ /^diff --git a\/common\/board_f.c /!d; }" \
                     /recipe/patches/0002-bird-direct-booti-and-boot-ticks.patch | patch -p1 --fuzz=0 -s

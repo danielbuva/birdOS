@@ -28,6 +28,8 @@ apps_prepare_mpv_sources() {
     local inputs=$1 recipe=$2 bird=$3
     apps_unpack "$inputs" mpv mpv
     recipe_patch "$recipe/bird-mpv.patch" -d mpv -p1 --fuzz=0
+    # A decoded film goes to the display plane in its own colours (docs/VIDEO_DECODE.md).
+    if (( video_decoder )); then recipe_patch "$recipe/mpv-plane-color.patch" -d mpv -p1 --fuzz=0; fi
     cp "$recipe/bird-mpv.h" "$bird/bird-position.h" mpv/player/
 }
 # The production caller performs the SDK adapter check before this edit.
@@ -43,6 +45,11 @@ apps_prepare_frontend_inputs() {
     tar -xOf "$inputs/patches.tgz" --wildcards \
         '*/projects/ROCKNIX/packages/rocknix/sources/scripts/setsettings.sh' >setsettings.sh
 }
+# A game's sound falls to silence and rises again instead of breaking off (docs/AUDIO_SESSION.md, "Clicks at a
+# game's edges"). Off until a build with it has been heard on C and leaving a game was timed.
+soft_edge=0
+# kernel.sh's video_decoder (docs/VIDEO_DECODE.md).
+video_decoder=0
 # The caller has changed into the extracted RetroArch directory.
 apps_patch_frontend() {
     local recipe=$1 contract=$2 patch
@@ -64,6 +71,7 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-load-box.patch"
     recipe_git_apply "$recipe/bird-refresh.patch"
     recipe_git_apply "$recipe/bird-pipewire.patch"
+    recipe_git_apply "$recipe/bird-sound-gate.patch"
     recipe_git_apply "$recipe/bird-pace.patch"
     recipe_git_apply "$recipe/bird-exact.patch"
     recipe_git_apply "$recipe/bird-input.patch"
@@ -87,11 +95,14 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-local.patch"
     # A closing arcade game's state is copied beside the closing (docs/RETURN_PATH.md).
     recipe_git_apply "$recipe/bird-early.patch"
+    # Only the core options somebody chose are written down (docs/GAMING_STACK.md#core-options-on-a-card).
+    recipe_git_apply "$recipe/bird-options.patch"
+    if (( soft_edge )); then recipe_git_apply "$recipe/sound-soft-edge.patch"; fi
     cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" .
     cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h
     cp "$cheevos/emulator/bird-cheevos.h" .
     cp "$cheevos/store.h" bird-cheevos-store.h
-    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" "$recipe/bird-arrive.h" "$recipe/bird-udev.h" "$recipe/bird-frame.h" "$recipe/bird-plane-find.h" "$recipe/bird-stats.h" "$recipe/bird-stats-choice.h" "$recipe/bird-recap.h" "$recipe/bird-song.h" "$recipe/start-order.awk" "$recipe/retroarch-start.txt" .
+    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" "$recipe/bird-arrive.h" "$recipe/bird-udev.h" "$recipe/bird-frame.h" "$recipe/bird-plane-find.h" "$recipe/bird-stats.h" "$recipe/bird-stats-choice.h" "$recipe/bird-recap.h" "$recipe/bird-song.h" "$recipe/bird-picture.h" "$recipe/start-order.awk" "$recipe/retroarch-start.txt" .
     cp "${BIRD_LABEL:-$recipe/../../launcher/bird-label.h}" bird-label.h
     python3 -B "$recipe/h700-pad.py" "../retroarch-joypads/gamepads/H700 Gamepad.cfg" ../setsettings.sh \
         "$contract/bird-device-contract.h" >tasks/bird_h700.h
@@ -196,8 +207,13 @@ frontend() (
     for flag in KMS UDEV PIPEWIRE DYNAMIC OVERLAY OPENGLES3_1 FFMPEG SSA WAYLAND XKBCOMMON; do
         grep -qx "HAVE_$flag = 1" config.mk || { echo "Missing $flag"; exit 1; }
     done
-    make -j4 HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 \
+    # No Cloud Sync: it keeps one record for the save folder, and a game of another system has another
+    # folder, so it takes the saves it saw before for deleted and deletes them on the server.
+    make -j4 HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 HAVE_CLOUDSYNC=0 \
         HAVE_ZARCH=1 HAVE_QT=0 HAVE_LANGEXTRA=1 retroarch libretroarch-media.so
+    if grep -qa manifest.server retroarch libretroarch-media.so; then  # the sync task's own file
+        echo "RetroArch has Cloud Sync in it"; exit 1
+    fi
     cp libretroarch-media.so "$dest/usr/lib/"
     cp retroarch "$dest/usr/bin/"
     cp COPYING "$work/licenses/RetroArch"

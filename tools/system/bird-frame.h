@@ -9,16 +9,19 @@
 #ifndef BIRD_FRAME_H
 #define BIRD_FRAME_H
 #include <math.h>
+#include <pthread.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#ifndef BIRD_FRAME_DRAWS_ONLY /* apps/player draws a frame into its own picture */
 #include <drm_fourcc.h>
 #include <xf86drm.h>
 #include <xf86drmMode.h>
 #include "bird-plane-find.h"
+#endif
 
 /* Written by the picture app. One choice a line, "<frame> <effect> <scope>":
  * the scope is "*" (every game), a folder of ROMS, or folder/file of one game.
@@ -37,6 +40,7 @@ static const char *const bird_effect_names[BIRD_EFFECTS] = { "off", "scanlines",
 enum { BIRD_FRAME_TOP = 32, BIRD_FRAME_BOTTOM = 48, BIRD_FRAME_FADE = 32 };
 
 struct bird_view { int x, y, w, h, screen_w, screen_h, src_w, src_h; };
+struct bird_box { int x, y, w, h; };
 
 static int bird_frame_word(const char *word, size_t length, const char *const *names, int count)
 {
@@ -186,18 +190,27 @@ static int bird_frame_effect_at(const struct bird_view *v, int effect)
    return v->w % v->src_w || v->w / v->src_w < 3 || v->h / v->src_h < 3 ? BIRD_EFFECT_NONE : effect;
 }
 
-/* The whole plane, screen_w by screen_h. pitch is in pixels. */
+static bool bird_box_holds(const struct bird_box *box, int x, int y)
+{
+   return x >= box->x && x < box->x + box->w && y >= box->y && y < box->y + box->h;
+}
+
+/* The whole plane, screen_w by screen_h, but for the guest's box, which is not
+ * ours to write. pitch is in pixels. */
 static void bird_frame_draw(uint16_t *pixels, unsigned pitch, const struct bird_view *v,
-      int frame, int effect, uint32_t tint)
+      int frame, int effect, uint32_t tint, const struct bird_box *guest)
 {
    int x, y, i;
    for (y = 0; y < v->screen_h; y++)
    {
       uint16_t *row  = pixels + (size_t)y * pitch;
       int dy         = y < v->y ? v->y - y : y >= v->y + v->h ? y - (v->y + v->h - 1) : 0;
+      bool beside    = y >= guest->y && y < guest->y + guest->h;
       for (x = 0; x < v->screen_w; x++)
       {
          int dx = x < v->x ? v->x - x : x >= v->x + v->w ? x - (v->x + v->w - 1) : 0;
+         if (beside && bird_box_holds(guest, x, y))
+            continue;
          row[x] = frame && (dx || dy)
                ? bird_frame_colour(frame, tint, x, y, sqrtf((float)(dx * dx + dy * dy)),
                   bird_frame_fade(x, y, v->screen_h)) : 0;
@@ -213,19 +226,52 @@ static void bird_frame_draw(uint16_t *pixels, unsigned pitch, const struct bird_
          y = v->y + (i + 1) * (v->h / v->src_h) - 1;
          if (y >= 0 && y < v->screen_h)
             for (x = v->x > 0 ? v->x : 0; x < v->x + v->w && x < v->screen_w; x++)
-               pixels[(size_t)y * pitch + x] = dark;
+               if (!bird_box_holds(guest, x, y))
+                  pixels[(size_t)y * pitch + x] = dark;
       }
       for (i = 0; effect == BIRD_EFFECT_GRID && i < v->src_w; i++)
       {
          x = v->x + (i + 1) * (v->w / v->src_w) - 1;
          if (x >= 0 && x < v->screen_w)
             for (y = v->y > 0 ? v->y : 0; y < v->y + v->h && y < v->screen_h; y++)
-               pixels[(size_t)y * pitch + x] = dark;
+               if (!bird_box_holds(guest, x, y))
+                  pixels[(size_t)y * pitch + x] = dark;
       }
    }
 }
 
+/* The part of the plane that holds anything. The display engine fetches no more.
+ * w is 0 for nothing: the picture fills the panel and no line fits it. */
+static struct bird_box bird_frame_box(const struct bird_view *v, int frame, int effect,
+      const struct bird_box *guest)
+{
+   int left = 0, top = 0, right = 0, bottom = 0;
+   if (frame && (v->x > 0 || v->y > 0 || v->x + v->w < v->screen_w || v->y + v->h < v->screen_h))
+   {
+      right  = v->screen_w;
+      bottom = v->screen_h;
+   }
+   else if (bird_frame_effect_at(v, effect))
+   {
+      left   = v->x > 0 ? v->x : 0;
+      top    = v->y > 0 ? v->y : 0;
+      right  = v->x + v->w > v->screen_w ? v->screen_w : v->x + v->w;
+      bottom = v->y + v->h > v->screen_h ? v->screen_h : v->y + v->h;
+   }
+   if (right <= left || bottom <= top)
+      return *guest;
+   if (guest->w)
+   {
+      left   = guest->x < left ? guest->x : left;
+      top    = guest->y < top ? guest->y : top;
+      right  = guest->x + guest->w > right ? guest->x + guest->w : right;
+      bottom = guest->y + guest->h > bottom ? guest->y + guest->h : bottom;
+   }
+   return (struct bird_box){ left, top, right - left, bottom - top };
+}
+
 /* ---- The plane ---- */
+#ifndef BIRD_FRAME_DRAWS_ONLY
 
 static struct bird_frame
 {
@@ -237,8 +283,14 @@ static struct bird_frame
    uint16_t *map;
    size_t size;
    struct bird_view view;      /* what the plane's picture was drawn for */
+   /* The panel has one plane above the game. The performance display is drawn
+    * into this picture then, by its own thread (bird-stats.h). w 0: nobody. */
+   struct bird_box guest, drawn_guest;
    bool shown, drawn;
 } bird_frame = { .fd = -1 };
+
+/* Over map and pitch: the guest's thread writes while the game's may unmap. */
+static pthread_mutex_t bird_frame_lock = PTHREAD_MUTEX_INITIALIZER;
 
 /* Read once in a game's process. */
 static bool bird_frame_read(const char *content)
@@ -262,16 +314,18 @@ static bool bird_frame_read(const char *content)
 
 static void bird_frame_free(void)
 {
+   pthread_mutex_lock(&bird_frame_lock);
    if (bird_frame.map)
       munmap(bird_frame.map, bird_frame.size);
+   bird_frame.map    = NULL;
+   pthread_mutex_unlock(&bird_frame_lock);
    if (bird_frame.fb)
       drmModeRmFB(bird_frame.fd, bird_frame.fb);
    if (bird_frame.handle)
       drmIoctl(bird_frame.fd, DRM_IOCTL_MODE_DESTROY_DUMB,
             &(struct drm_mode_destroy_dumb){ .handle = bird_frame.handle });
-   bird_frame.map    = NULL;
    bird_frame.fb     = bird_frame.handle = bird_frame.plane = 0;
-   bird_frame.drawn  = false;
+   bird_frame.drawn  = bird_frame.shown = false;
    bird_frame.fd     = -1;
 }
 
@@ -298,6 +352,21 @@ static bool bird_frame_open(int fd, uint32_t crtc, int width, int height)
    return true;
 }
 
+/* The picture in memory, for this display. The guest asks for it first. */
+static bool bird_frame_ready(int fd, uint32_t crtc, int width, int height)
+{
+   if (bird_frame.fd == fd && bird_frame.crtc == crtc)
+      return true;
+   if (bird_frame.fd >= 0)
+      bird_frame_free();
+   if (bird_frame_open(fd, crtc, width, height))
+      return true;
+   fprintf(stderr, "Bird picture frame: no plane for it.\n");
+   bird_frame_free();
+   bird_frame.chosen = -1;
+   return false;
+}
+
 static void bird_frame_hide(void)
 {
    if (bird_frame.shown)
@@ -308,30 +377,43 @@ static void bird_frame_hide(void)
 /* Before each picture goes to the panel. In a game without a choice this is one
  * comparison. With one it is a few more, until the picture's place or the game's
  * own size changes: then the plane is drawn again and set, which waits for up
- * to one refresh, once. */
+ * to one refresh, once. menu: a frame and lines have no place now, in RetroArch's
+ * menu and in a zoomed game. A guest stays; the menu has sent it away before. */
 static void bird_frame_step_at(int fd, uint32_t crtc, const struct bird_view *view, bool menu)
 {
    struct bird_view v = *view;
    const struct bird_view *last = &bird_frame.view;
-   int left, top, right, bottom;
+   int frame = bird_frame.frame, effect = bird_frame.effect;
+   struct bird_box box;
    if (bird_frame.chosen <= 0 || fd < 0)
       return;
-   /* The menu draws on the whole panel. */
    if (menu)
    {
-      bird_frame_hide();
-      return;
+      if (!bird_frame.guest.w)
+      {
+         bird_frame_hide();
+         return;
+      }
+      /* Without the picture's place: a step of the zoom draws nothing again. */
+      v = (struct bird_view){ .screen_w = v.screen_w, .screen_h = v.screen_h };
+      frame = effect = 0;
    }
-   if (v.src_w <= 0 || v.src_h <= 0)
+   else
    {
-      v.src_w = last->src_w;
-      v.src_h = last->src_h;
+      if (v.src_w <= 0 || v.src_h <= 0)
+      {
+         v.src_w = last->src_w;
+         v.src_h = last->src_h;
+      }
+      if (v.w <= 0 || v.h <= 0 || v.src_w <= 0 || v.src_h <= 0)
+         return;
    }
-   if (v.w <= 0 || v.h <= 0 || v.screen_w <= 0 || v.screen_h <= 0 || v.src_w <= 0 || v.src_h <= 0)
+   if (v.screen_w <= 0 || v.screen_h <= 0)
       return;
    if (bird_frame.fd >= 0 && (bird_frame.fd != fd || bird_frame.crtc != crtc))
       bird_frame_free();
-   if (bird_frame.shown && !memcmp(&v, last, sizeof(v)))
+   if (bird_frame.shown && !memcmp(&v, last, sizeof(v)) &&
+         !memcmp(&bird_frame.guest, &bird_frame.drawn_guest, sizeof(bird_frame.guest)))
       return;
    /* The panel only: a TV has other sizes, and may have other planes. */
    if (v.screen_w != 720 || v.screen_h != 480)
@@ -339,42 +421,31 @@ static void bird_frame_step_at(int fd, uint32_t crtc, const struct bird_view *vi
       bird_frame_hide();
       return;
    }
-   if (bird_frame.fd < 0 && !bird_frame_open(fd, crtc, v.screen_w, v.screen_h))
-   {
-      fprintf(stderr, "Bird picture frame: no plane for it.\n");
-      bird_frame_free();
-      bird_frame.chosen = -1;
+   if (!bird_frame_ready(fd, crtc, v.screen_w, v.screen_h))
       return;
-   }
-   if (!bird_frame.drawn || memcmp(&v, last, sizeof(v)))
+   if (!bird_frame.drawn || memcmp(&v, last, sizeof(v)) ||
+         memcmp(&bird_frame.guest, &bird_frame.drawn_guest, sizeof(bird_frame.guest)))
    {
-      bird_frame_draw(bird_frame.map, bird_frame.pitch, &v, bird_frame.frame,
-            bird_frame.effect, bird_frame.tint);
-      if (bird_frame.effect && !bird_frame_effect_at(&v, bird_frame.effect))
+      bird_frame_draw(bird_frame.map, bird_frame.pitch, &v, frame, effect,
+            bird_frame.tint, &bird_frame.guest);
+      if (effect && !bird_frame_effect_at(&v, effect))
          fprintf(stderr, "Bird picture frame: no %s at %dx%d from %dx%d.\n",
-               bird_effect_names[bird_frame.effect], v.w, v.h, v.src_w, v.src_h);
-      bird_frame.view  = v;
-      bird_frame.drawn = true;
+               bird_effect_names[effect], v.w, v.h, v.src_w, v.src_h);
+      bird_frame.view        = v;
+      bird_frame.drawn_guest = bird_frame.guest;
+      bird_frame.drawn       = true;
    }
-   /* Without a frame only the picture's own rectangle is fetched. */
-   left   = bird_frame.frame ? 0 : v.x > 0 ? v.x : 0;
-   top    = bird_frame.frame ? 0 : v.y > 0 ? v.y : 0;
-   right  = bird_frame.frame || v.x + v.w > v.screen_w ? v.screen_w : v.x + v.w;
-   bottom = bird_frame.frame || v.y + v.h > v.screen_h ? v.screen_h : v.y + v.h;
-   /* Nothing to show: the picture fills the panel and no line fits it. */
-   if ((!bird_frame_effect_at(&v, bird_frame.effect) &&
-            (!bird_frame.frame || (v.x <= 0 && v.y <= 0 &&
-               v.x + v.w >= v.screen_w && v.y + v.h >= v.screen_h))) ||
-         right <= left || bottom <= top)
+   box = bird_frame_box(&v, frame, effect, &bird_frame.guest);
+   if (!box.w)
    {
       bird_frame_hide();
       /* Don't try again until something changes. */
       bird_frame.shown = true;
       return;
    }
-   if (drmModeSetPlane(fd, bird_frame.plane, crtc, bird_frame.fb, 0, left, top,
-            right - left, bottom - top, (uint32_t)left << 16, (uint32_t)top << 16,
-            (uint32_t)(right - left) << 16, (uint32_t)(bottom - top) << 16))
+   if (drmModeSetPlane(fd, bird_frame.plane, crtc, bird_frame.fb, 0, box.x, box.y,
+            box.w, box.h, (uint32_t)box.x << 16, (uint32_t)box.y << 16,
+            (uint32_t)box.w << 16, (uint32_t)box.h << 16))
    {
       fprintf(stderr, "Bird picture frame: the plane was refused.\n");
       bird_frame_free();
@@ -392,4 +463,5 @@ static void bird_frame_close(void)
    bird_frame_hide();
    bird_frame_free();
 }
+#endif
 #endif

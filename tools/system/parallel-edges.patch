@@ -1,0 +1,47 @@
+gln64: a wipe that leaves out the last column and row wipes the whole screen.
+
+A console never shows lines 237 to 239 of a picture and blanks about three columns at each side.
+Games know, and some set the edge they draw up to at 319 and 239 instead of 320 and 240. Ogre
+Battle 64 does, for its wipes too. gln64 shows the whole picture, so what an earlier scene left in
+that column and row stayed there: a thin line in bright colours along two edges, for minutes.
+
+A fill from the first pixel to within three of the last, in a picture as wide as the screen, is
+taken as a wipe of the screen now. That also spares the graphics chip reading the old picture
+back in, which it must for a clear that leaves out anything.
+
+Check: tools/cloud/check-n64-commands.py, "a wipe but for the last column and row".
+
+diff --git a/gles2n64/src/gDP_gles2n64.c b/gles2n64/src/gDP_gles2n64.c
+index 1473c5b..72cdbbf 100644
+--- a/gles2n64/src/gDP_gles2n64.c
++++ b/gles2n64/src/gDP_gles2n64.c
+@@ -816,6 +816,20 @@ static float gln64DepthOf(uint16_t kept)
+    return (first + (rest << (6 - MIN(ones, 6)))) / (float)0x3FFFF;
+ }
+ 
++/* Does this fill wipe the screen? A console never shows the last three columns and rows, so games
++ * may leave them out, and what lay there would stay: a line along two edges in Ogre Battle 64. */
++static bool gln64WipesScreen(int32_t ulx, int32_t uly, int32_t lrx, int32_t lry)
++{
++   const float right = MIN((float)lrx, gDP.scissor.lrx), bottom = MIN((float)lry, gDP.scissor.lry);
++
++   if (ulx != 0 || uly != 0)
++      return false;
++   if (lrx == gDP.scissor.lrx && lry == gDP.scissor.lry)
++      return true;
++   return gDP.scissor.ulx == 0 && gDP.scissor.uly == 0 && gDP.colorImage.width == gln64VI.width &&
++      gln64VI.height != 0 && right + 3 >= gln64VI.width && bottom + 3 >= gln64VI.height;
++}
++
+ void gln64gDPFillRectangle( int32_t ulx, int32_t uly, int32_t lrx, int32_t lry )
+ {
+    float fillColor[4];
+@@ -910,7 +924,7 @@ void gln64gDPFillRectangle( int32_t ulx, int32_t uly, int32_t lrx, int32_t lry )
+ 
+    if (cycleType == G_CYC_FILL)
+    {
+-      if ((ulx == 0) && (uly == 0) && (lrx == gDP.scissor.lrx) && (lry == gDP.scissor.lry))
++      if (gln64WipesScreen(ulx, uly, lrx, lry))
+       {
+ 			gln64gDPFillRDRAM(gDP.colorImage.address, ulx, uly, lrx, lry,
+                gDP.colorImage.width, gDP.colorImage.size, gDP.fillColor.color, true);

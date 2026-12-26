@@ -81,7 +81,7 @@ apps.
 5. Keep `run_ahead_enabled = "false"` and
    `preemptive_frames_enable = "false"` as global defaults. Try one preemptive
    frame on [the cores that proved exact](#run-ahead-and-preemptive-frames) only,
-   Nestopia first, then Snes9x ([check B19](HANDHELD_CHECKS.md)). It needs a
+   Nestopia first, then Snes9x (check B19). It needs a
    disposable run with `run_ahead_enabled=false`, `preemptive_frames_enable=true`
    and `run_ahead_frames=1` applied after managed config generation, which
    otherwise writes zero when runahead is off. Verify the effective values before
@@ -804,7 +804,7 @@ audited, 131,072-byte standalone ROM SHA-256
 The publisher release hashes matched; no ROM files retained or published.
 These are active diagnostics, not a representative commercial library.
 Actual normal music, picture and button witnesses and 2bpp/4bpp modes
-are in [the startup experiment](BOOT_TO_GAME_HANDOFF.md#wonderswan-tile-decoding-table-task-78-host-and-arm64-qemu-user).
+are in the startup experiment.
 
 Fresh ordinary writer (SWANFRAME warm 120, 144p warm 600) and reader,
 240 following callbacks, valid same-core 69,639-byte states; no malformed

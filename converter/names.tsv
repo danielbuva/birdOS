@@ -130,12 +130,12 @@ called	A7800		Atari 7800
 called	AMIGA		Amiga
 called	ARDUBOY		Arduboy
 called	ATARI800		Atari 800
-called	ATARIST		Atari St
+called	ATARIST		Atari ST
 called	ATOMISWAVE		Atomiswave
 called	C64		Commodore 64
 called	CAVESTORY		Cave Story
 called	CHANNELF		Channel F
-called	CHIP8		Chip-8
+called	CHIP8		CHIP-8
 called	COLECO		ColecoVision
 called	CPC		Amstrad CPC
 called	CPS1		Capcom CPS I
@@ -144,7 +144,7 @@ called	CPS3		Capcom CPS III
 called	DOOM		Doom
 called	DOS		DOS
 called	DREAMCAST		Dreamcast
-called	EASYRPG		Rpg Maker
+called	EASYRPG		RPG Maker
 called	FBNEO		FinalBurn Neo
 called	FC		NES / Famicom
 called	GB		Game Boy
@@ -183,17 +183,17 @@ called	SEGAPICO		Sega Pico
 called	SG1000		SG-1000
 called	SGB		Super Game Boy
 called	SNES		SNES
-called	SUPERGRAFX		Supergrafx
+called	SUPERGRAFX		SuperGrafx
 called	SUPERVISION		Watara Supervision
 called	TIC80		TIC-80
 called	UZEBOX		Uzebox
 called	VB		Virtual Boy
 called	VECTREX		Vectrex
 called	VIRCON32		Vircon32
-called	WASM4		Wasm-4
+called	WASM4		WASM-4
 called	WS		WonderSwan
 called	X68000		Sharp X68000
-called	ZX81		Zx81
+called	ZX81		ZX81
 called	ZXS		ZX Spectrum
 part	koreader	READ	books|Book reader (KOReader)
 part	arcade	CPS1 CPS2 CPS3 FBNEO HBMAME MAME NEOGEO	arcade|Arcade

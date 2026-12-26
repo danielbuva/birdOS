@@ -443,7 +443,6 @@ static const char *wb_header(char *out, u32 size) {
     if (view == VIEW_COLLECTION) return wb_name(open_name, out, size);
     if (view == VIEW_ADD) return "Add to";
     node = view == VIEW_MENU ? menu_page : view_node();
-    if (!node) return "birdOS";
     return wb_case(menu_node[node].label, out, size, 0);
 }
 
@@ -1293,3 +1292,64 @@ static void look_service(void) {
         framebuffer_barrier();
     }
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void wb_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) wb_back[row * 720 + column] = tone;
+}
+
+static void wb_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        wb_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* The player's list: a grey title bar and a blue bar on the chosen line. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 10;
+    wb_to = wb_back, wb_top = 0, wb_bottom = WH;
+    wb_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0x55585eU);
+    wb_slab(x0, top, x1, bottom, r, WB_WHITE);
+    wb_qfill(x0, top + 8, x1 - x0, 46, 0xd4d7dcU);
+    wb_qfill(x0, top + 54, x1 - x0, 2, 0x8b9098U);
+    (void)wb_text(&wb_big, x0 + 26, top + 30, v->title, WB_INK, 220);
+    if (v->battery[0])
+        (void)wb_text(&wb_small, x1 - 26 - wb_width(&wb_small, v->battery), top + 30, v->battery, 0x6a6e76U, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? WB_WHITE : WB_INK;
+        if (lit) {
+            wb_qfill(x0, mid - 22, x1 - x0, 22, 0x5a9af0U);
+            wb_qfill(x0, mid, x1 - x0, 22, 0x2f6fd0U);
+        }
+        if (row == v->light) {
+            (void)wb_text(&wb_big, end - 10, mid, ">", tone, 20), end -= 22;
+            end -= wb_width(&wb_big, v->value);
+            (void)wb_text(&wb_big, end, mid, v->value, tone, 90);
+            (void)wb_text(&wb_big, end - 20, mid, "<", tone, 20), end -= 34;
+        }
+        (void)wb_text(&wb_big, x0 + 44, mid, v->label[row], tone, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = wb_text(&wb_small, x, y, "A ", 0x2f6fd0U, 40) + 8;
+    x = wb_text(&wb_small, x, y, v->open, 0x6a6e76U, 130) + 24;
+    x = wb_text(&wb_small, x, y, "B ", 0x2f6fd0U, 40) + 8;
+    (void)wb_text(&wb_small, x, y, v->back, 0x6a6e76U, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(wb_back, at);
+    return at;
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(wb_back);
+    wb_centred(&wb_big, 360, 240, goodbye_title(), 0x202224U, 600);
+    goodbye_give(wb_back);
+}
+#endif

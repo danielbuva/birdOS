@@ -7,6 +7,31 @@ from an emulated guest unless they say C.
 SYSTEM is a zstd squashfs file on the exFAT data partition, mounted through
 a loop device. A program start goes page fault, squashfs, loop, exFAT, card.
 
+## What one card request costs
+
+Measured on A, build 20 at its menu, 2026-12-25: 200 direct reads of each kind with
+[card-request](../tools/bench/card-request.c), twice, equal to a few µs. Medians in µs.
+"In a row" starts where the read before it ended.
+
+| One request | 4 KB | 16 KB | 64 KB | 128 KB |
+| --- | ---: | ---: | ---: | ---: |
+| In a row, whole | 444 | 976 | 3,128 | 5,901 |
+| Scattered, whole | 601 | 1,128 | 3,276 | 6,044 |
+| of it the bytes on the bus | 170 | 678 | 2,776 | 5,485 |
+| Another request already waits, in a row | 397 | 916 | 3,050 | 5,799 |
+
+- **The card itself takes most of it:** 0.21 ms from the command to the first byte in a row, 0.36 ms elsewhere.
+  The bytes then come at 24 MB/s, close to the bus's limit.
+- **Linux takes 32 µs of a small request** (12 to ask, 3 to the answer, 3 for the interrupt, 14 back), and 12 µs between two when the next one
+  waits. A request path of our own could save at most that, about 5 ms of a game's 245 reads.
+- **An idle core adds about 40 µs:** the same read is that much shorter while another program keeps the handheld awake.
+- **So fewer requests is what pays:** a small read that joins its neighbour saves 0.24 ms, and 0.38 ms if it lay elsewhere. For a first game with
+  2.7 MB in 245 reads the bytes take 0.11 s and the requests 0.06 to 0.09 s on top (calculated, if nothing else could run meanwhile). In one piece in
+  play order those 0.06 to 0.09 s are the most there is to win from the card.
+
+The guest results below assumed 0.15 and 0.5 ms for a request. The real ones are 0.22 to 0.27 and 0.38 to 0.43 ms: an emulated card charges too
+little for reads in a row and too much for the others.
+
 ## What changed
 
 | Change | Why |
@@ -141,6 +166,24 @@ The two fixes above and [`/storage` without its empty list](STORAGE.md#storage-w
 
 The whole falls little because work that waited now fits in front of the 375 ms. No new kernel message, no recovery of `/storage`, and the card check afterwards found nothing.
 
+## The order of files in SYSTEM
+
+**Done, installed with build 18, and what is left is small** (2026-12-25, worked out from build 18's image and its [recorded reads](BOOT_AUDIT.md), on a computer). The build sorts SYSTEM by
+[system-boot-order.txt](../tools/system/system-boot-order.txt): first what the start reads, then what a first game opens. On C that gave (n=3, 2026-12-21) 1740 instead of about 1820 ms to applications
+and about 40 ms to a game's sound ([how](../tools/system/README.md)).
+
+| Build 18 | Until applications are ready | A first Game Boy game, all its files |
+| --- | ---: | ---: |
+| Blocks read, packed | 18 blocks, 0.66 MB | 315 blocks, 13.9 MB |
+| Pieces they lie in | 11, ten of them in the first 15 MB | 22, twenty of them in the first 27 MB |
+| Gain if all lay in one piece and were asked for at once, at 0.24 to 0.38 ms a request | at most 4 ms (E) | at most 8 ms (E) |
+| Packed bytes that belong to files nobody asked for | in the blocks that applications wait for: gone on `main`, three full blocks instead of six | 0.25 MB of 13.9, 11 ms (E) |
+| Size of SYSTEM | the same | the same |
+
+- **Lying together joins nothing by itself.** Linux asks for each block of SYSTEM when a program needs it. Only somebody who asks for a whole stretch saves the commands, and for a game `bird-ready unpack` reads ahead anyway: once that has run, the order no longer counts for a game.
+- **The larger gain was inside the programs:** blocks that hold a few used functions among many unused ones, next section.
+- **Two files of a first game are missing in the list** and lie 80 MB behind the rest: `libpipewire-module-session-manager.so` and `libspa-dbus.so`. Add them when the list is recorded again, under 1 ms (E).
+
 ## Programs laid out by use
 
 **Development build, not on a unit yet.** A cold Game Boy start on A (build 15) takes 14.4 MB
@@ -185,6 +228,13 @@ another driver. A stale name costs nothing, a missing one costs a block.
 For PPSSPP: build it and SDL as `providers.sh` does, on x86-64, and start the disc that
 [check-psp-resume.py](../tools/cloud/check-psp-resume.py) makes, under the same callgrind for 90 seconds.
 
+What the recordings miss shows on a handheld: after `bird-ready unpack`, start a game and ask
+[page-replay.c](../tools/bench/page-replay.c) what it added. On A with build 20 a first Game Boy game still took 26 blocks
+of RetroArch and Panfrost from the card, 3.4 MB of code; in memory beforehand, its first picture came after 395 ms instead
+of 491 (medians of five each). [block-names.py](../tools/system/block-names.py) turns such block numbers into function
+names, with the build's copy of the program that still has its symbols, and the names go into the lists: the numbers fit
+one build only.
+
 RetroArch's list also names whole files for what this run cannot see: PipeWire, pads,
 messages, saved places. On A the page tables of a running game tell what is missing.
 
@@ -218,7 +268,7 @@ messages, saved places. On A the page tables of a running game tell what is miss
    Bluetooth controller come a second later. A read that hangs holds them back 4 seconds and no
    longer. If a game is chosen meanwhile, `bird-coldplug` waits its usual 4 seconds after the read.
    `bird-ready last` then reads the program and the file
-   of the game played last, up to 32 MB, and the kiosk that shows every program but RetroArch.
+   of the game played last, up to 32 MB (192 MB for arcade and N64 with the setting "Read ahead"), and the kiosk that shows every program but RetroArch.
    It stops when a game starts. A, 1416 MHz, press to the game's own first frame, medians of 4 in ms. SNES
    and N64 on build 17 with `bird-ready` itself, 2026-12-24, Game Boy on build 15 with a stand-in. Game Boy
    begins with a picture, the other two with black:

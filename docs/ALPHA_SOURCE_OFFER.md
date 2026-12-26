@@ -1,7 +1,7 @@
 # Source code and license texts for a download
 
 What goes with a birdOS download: the source of what is in it, the license
-texts on the console and a credit for DraStic. Nothing here publishes or
+texts on the console. DraStic is in no download. Nothing here publishes or
 uploads anything, and none of it is a lawyer's ruling.
 
 State, 24 December: integrated on `main`, host-tested. **No system build, no
@@ -32,7 +32,7 @@ python3 -B tools/system/source-bundle.py OUT --commit REV \
 `legal-info` and the kernel configuration out of the build's Docker volumes.
 Without a Mac, name them with `--legal-info NAME=DIR` and `--linux-config`.
 
-Left out on purpose, and listed as such in `MANIFEST.tsv`: DraStic, PortMaster
+Left out on purpose, and listed as such in `MANIFEST.tsv`: PortMaster
 and KOReader's release archive (finished programs we pass on; KOReader's source
 is a lock of its own), the three Realtek firmware files (no source exists), and
 RetroArch's `sounds/` folder inside `patches.tgz` (see below).
@@ -66,7 +66,7 @@ libraries, with files from Ubuntu packages ([x86.tsv](../tools/system/x86.tsv),
 bundle repacks the two archives without the originals.
 
 The eight packages ([x86.lock](../tools/system/x86.lock)) are finished programs,
-and `build.sh` downloads them on the Mac in every build. dani allowed these
+and `build.sh` downloads them on the Mac in every build. The owner allowed these
 eight on 2026-12-24; the rule for everything else stays official source only.
 
 | File | x86-64 | i386 |
@@ -129,7 +129,7 @@ system's texts; an app's stay in its own `LICENSES` folder on the card. The view
 Once a download is offered, the page links the credits and the source of that
 version on the releases page, and names Exophase. Until then it shows none of
 the three. Uploading
-the bundle there is a step dani starts.
+the bundle there is a step the owner starts.
 
 ## Review of `assets.tgz`
 
@@ -181,8 +181,8 @@ The default menu background is our own drawing since 2026-12-24 (`brand/`). A
 build from before that, 20 included, carries a picture of unrecorded origin
 and is not for release. The menu sounds (CC BY-NC) stay while birdOS is free.
 
-Permission for DraStic is still unasked; that message is dani's to send. The
-lawyer questions stay in [DISTRIBUTION_READINESS](DISTRIBUTION_READINESS.md).
+The
+lawyer questions stay in the private note ALPHA-release.md.
 
 ## Checks
 

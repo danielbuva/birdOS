@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Which steps of release.sh have to run again, because a file they read has changed.
+
+usage: changed-steps.py BUILT [NOW]
+       changed-steps.py --check NOW STEP=BUILT ...
+
+No step after the base notices that a recipe changed since its output was made: the system
+step packs whatever is in the volume (docs/SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding).
+BUILT is the commit the outputs in the volume come from, the oldest one if they come from
+several. Prints the steps to run and one changed file as the reason for each. --check is for
+release.sh, with the commit each step was built from. It exits 1 if one of them is out of date.
+
+A container sees only what build.sh mounts, so other files can't matter to a step. For a
+mounted file the names in the recipes are followed, from script to patch to header, in both
+commits. A mounted file that no recipe names counts as read by every step that uses its mount. The system
+and sign steps always run, so files only they read are not listed.
+"""
+from fnmatch import filter as fnmatch
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+SYSTEM = "tools/system/"
+# What each step starts from. The base's part of compose.sh is read on its own.
+RECIPES = {"base": ["armhf.mk", "rg34xx_sp_defconfig", "armhf_defconfig"],
+           "boot": ["firmware.sh", "kernel.sh", "start.sh", "early.sh", "boot.sources", "Boot.Dockerfile"],
+           "cores": ["cores.sh", "cores.lock"],
+           "apps": ["apps.sh", "armhf.sh", "armhf.sources", "clients.py", "check-stop.c", "check-handover.py", "check-pairs.py",
+                    "check-song.py", "check-load.c", "check-load.py", "check-files.c", "check-files.py", "check-refuse.py"],
+           "providers": ["providers.sh", "port-libs.sh", "reader.sh", "providers.sources", "reader.sources",
+                         "compat.lock", "compat.tsv", "x86.tsv"],
+           "system": ["image.sh", "console.sh", "prune.sh", "alpha-parts.py", "check-parts.sh"]}
+FOLDERS = {"boot": ["kernel/uboot-fast/"]}  # Read as a whole.
+STEPS = [step for step in RECIPES if step != "system"]
+# These run every step, or choose what a step sees.
+EVERY = {SYSTEM+"build.sh", SYSTEM+"compose.sh", SYSTEM+"sources"}
+# Only the guest that starts the finished SYSTEM reads these. cores.sh runs "check-$core.py" for three
+# emulators, and "run" is a word there too.
+GUEST = {SYSTEM+name for name in ("check-system.py", "check-run.py", "check-behind-menu.py", "check-scope.py")}
+# Read on the host, by the system and sign steps, by a trial or by a person. Only looked at when no
+# recipe of an earlier step names the file.
+STOCK = "kernel/rocknix/stock-root/"
+HOST = re.compile("|".join([
+    re.escape(SYSTEM)+r"(?:release|trial|trial-setup|trial-early|headset-trial)\.sh",
+    re.escape(SYSTEM)+r"(?:changed-steps|card|small_tree|updates|version|source-bundle|trial|check-update-path)\.py",
+    re.escape(SYSTEM)+r"dsperate\.sh", r"tools/dsperate/.*",  # In no build (console.sh, dsperate=0).
+    re.escape(SYSTEM)+r".*(?:-source-review\.json|\.md)", re.escape(SYSTEM)+r"(?:state-formats|load-map.*)\.tsv",
+    re.escape(STOCK)+r"(?:supervisor\.sh|extlinux\.conf|run-content\.sh|bird-(?:wait-tf1|early-init|hand-over)\.c)",
+    r"kernel/rocknix/provision/.*", r"kernel/(?:uboot-fast|bird-boot)/(?:check/.*|.*\.md)", r"apps/.*\.md"]))
+
+
+def git(*args, **more):
+    return subprocess.run(["git", "-C", str(ROOT), *args], check=True, capture_output=True, **more).stdout
+
+
+class Tree:
+    """One commit: the files the containers see, and which steps lead to each."""
+
+    def __init__(self, commit):
+        self.commit = commit
+        names = git("ls-tree", "-r", "--name-only", commit, text=True).splitlines()
+        build = self.text(SYSTEM+"build.sh")
+        # `for name in A B; do ... $name ...` hands over several files.
+        build = re.sub(r'for name in ([\w. -]+); do\n(.*?)\n\s*done', lambda m: "\n".join(
+            m[2].replace("$name", name) for name in m[1].split()), build, flags=re.S)
+        self.mounts = {there: here.rstrip("/") for here, there in re.findall(r'\$repo/([^":]+):(/[^":]+):ro', build)}
+        self.mounts["/recipe"] = SYSTEM.rstrip("/")
+        mounts = list(self.mounts.values())
+        if len(mounts) < 20:
+            sys.exit("changed-steps.py no longer understands build.sh's mounts")
+        folders = tuple(m.rstrip("/")+"/" for m in mounts)+(SYSTEM,)
+        self.seen = {n for n in names if (n in mounts or n.startswith(folders)) and "/tests/" not in n}
+        self.byname, self.inside = {}, {}
+        for name in self.seen:
+            *folders, base = name.split("/")
+            self.byname.setdefault(base, set()).add(name)
+            for at in range(1, len(folders)+1):
+                self.inside.setdefault("/".join(folders[:at]), set()).add(name)
+        self.texts = self.read(sorted(self.seen))
+        self.words = {}
+        self.steps, self.users = {}, {}
+        for step, recipes in RECIPES.items():
+            first = {SYSTEM+r for r in recipes} & self.seen
+            first |= {n for n in self.seen for folder in FOLDERS.get(step, ())
+                      if n.startswith(folder) and not n.endswith(".md")}
+            if step == "base":
+                head = self.text(SYSTEM+"compose.sh").split("make -s show-info")[0]
+                first |= self.named("compose.sh", "\n".join(x for x in head.splitlines() if "exec " not in x))
+            reached = self.follow(first - EVERY)
+            for name in reached:
+                self.steps.setdefault(name, set()).add(step)
+            # What no recipe names could still be read by a step that uses its mount at all.
+            text = "\n".join(self.texts[n] for n in reached if n.endswith((".sh", ".py")))
+            for there, here in self.mounts.items():
+                if there == "/recipe" or re.search(re.escape(there)+r"(?![\w-])", text):
+                    self.users.setdefault(here, set()).add(step)
+
+    def text(self, name):
+        return git("show", f"{self.commit}:{name}").decode("utf-8", "replace")
+
+    def read(self, names):
+        """The words of many files in one go. Pictures and other data name nothing."""
+        data = git("cat-file", "--batch", input="".join(f"{self.commit}:{n}\n" for n in names).encode())
+        texts, at = {}, 0
+        for name in names:
+            end = data.index(b"\n", at)
+            size = int(data[at:end].split()[-1])
+            body = data[end+1:end+1+size]
+            texts[name] = body.decode("utf-8", "replace")
+            at = end+size+2
+        return texts
+
+    def named(self, name, text):
+        """The mounted files that one file hands to its step. Comments, lists and pages name nothing."""
+        folder, _, base = name.rpartition("/")
+        end = base.rpartition(".")[2]
+        if end in ("c", "h", "cpp", "S", "s", "ld", "dtso", "patch"):
+            return set().union(*(self.byname.get(word.rsplit("/", 1)[-1], ()) for word in re.findall(
+                r'^[ +]?\s*[#.]\s*inc\w+\s*"([^"]+)"', text, flags=re.M)))
+        text = re.sub(r"^\s*#.*", "", text, flags=re.M)
+        if end == "py":
+            words = {w+".py" for w in re.findall(r"^\s*(?:import|from)\s+(\w+)", text, flags=re.M)}
+            words |= set(re.findall(r"""["'/]([\w.-]+\.\w+)["']""", text))
+            return {f"{folder}/{w}" for w in words} & self.seen
+        if end not in ("sh", "mk", "awk", "lua") and not base.endswith("Dockerfile"):
+            return set()
+        found, loose = set(), set()
+        known = set(re.findall(r"[\w-]+", text+self.texts.get(SYSTEM+"cores.lock", "")))
+        for word in set(re.findall(r"[\w./$*{}+@-]+", text)):
+            path = re.sub(r"\$\{[^}]*\}?|\$\w+", "$", word).strip("{}")
+            head, slash, tail = path.rpartition("/")
+            shape = tail.replace("$", "*").strip("{}")
+            stem, dot, last = shape.rpartition(".")
+            where = next((self.mounts[m]+path[len(m):] for m in sorted(self.mounts, key=len, reverse=True)
+                          if path == m or path.startswith(m+"/")), None)
+            if where and where in self.inside and where not in self.mounts.values():
+                found |= self.inside[where]  # A folder below a mount is read as a whole.
+            if "*" in shape and len((stem if dot else shape).replace("*", "")) < 4:
+                if dot and last and "*" not in last and last not in ("sh", "py"):
+                    loose.add("."+last)
+                continue
+            if where:
+                near = [where.rpartition("/")[0]+"/"]
+            elif slash and "$" in head:
+                near = [""]     # "$recipe/name": the folder is not known here.
+            elif slash or last in ("sh", "py"):
+                continue        # Another tree's file, or a program that is only mentioned.
+            else:
+                near = [SYSTEM]  # A name in a list.
+            named = [shape] if shape in self.byname else []
+            if "*" in shape:
+                # "check-$core.py": those whose missing piece is a word here or in the list of
+                # emulators. All of them if none is.
+                every = fnmatch(self.byname, shape)
+                piece = re.compile(re.escape(shape).replace(r"\*", "(.*)"))
+                named = [n for n in every if all(p in known for p in piece.fullmatch(n).groups())] or every
+            for one in named:
+                found |= {n for n in self.byname[one] if n.startswith(tuple(near))}
+        # "$file.patch" with the names elsewhere in the text, without their end.
+        for end in loose:
+            for word in set(re.findall(r"[\w-]+", text)):
+                found |= {n for n in self.byname.get(word+end, ()) if n.startswith(SYSTEM)}
+        return found
+
+    def readers(self, name):
+        """The steps that read this file, or that could, if no recipe names it."""
+        if name in GUEST or name not in self.steps and HOST.fullmatch(name):
+            return set()
+        if name in EVERY or name not in self.steps:
+            return set().union(*(steps for here, steps in self.users.items()
+                                 if name == here or name.startswith(here+"/"))) - {"base"}
+        return self.steps[name]
+
+    def follow(self, first):
+        done, open_ = set(), set(first)
+        while open_:
+            name = open_.pop()
+            done.add(name)
+            if name not in self.words:
+                self.words[name] = self.named(name, self.texts[name]) - EVERY
+            open_ |= self.words[name] - done
+        return done
+
+
+TREES = {}
+
+
+def at(commit):
+    commit = git("rev-parse", "--verify", commit+"^{commit}", text=True).strip()
+    if commit not in TREES:
+        TREES[commit] = Tree(commit)
+    return TREES[commit]
+
+
+def changed(built, now):
+    """{step: [files]} for the steps before system, whose files differ between two commits."""
+    old, new = at(built), at(now)
+    result = {}
+    for name in git("diff", "--name-only", "--no-renames", old.commit, new.commit, text=True).splitlines():
+        if name not in old.seen | new.seen:
+            continue
+        # The base has its own check in compose.sh, which wants a new volume.
+        steps = set().union(*(tree.readers(name) for tree in (old, new) if name in tree.seen))
+        for step in steps - {"system"}:
+            result.setdefault(step, []).append(name)
+    # The checks of saves are in this step, and start the emulators.
+    if "cores" in result and "apps" not in result:
+        result["apps"] = result["cores"]
+    return result
+
+
+def main(args):
+    if args[:1] == ["--check"] and len(args) > 2:
+        stale = 0
+        for step, built in (a.split("=", 1) for a in args[2:]):
+            files = changed(built, args[1]).get(step) if built else ["nothing says what it was built from"]
+            if files:
+                print(f"{step} is out of date: {files[0]}" + (f" and {len(files)-1} more" if files[1:] else ""))
+                stale = 1
+        return stale
+    if len(args) not in (1, 2) or args[0].startswith("-"):
+        sys.exit(__doc__.split("\n\n")[1])
+    result = changed(args[0], args[1] if args[1:] else "HEAD")
+    for step in STEPS:
+        if step in result:
+            files = result[step]
+            print(f"{step:10} {len(files):3} changed, {', '.join(files[:3])}{' ...' if files[3:] else ''}")
+    print("system     always")
+    if "base" in result:
+        print("The base has changed: a new pair of volumes, and every step.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

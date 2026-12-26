@@ -1,9 +1,8 @@
 # Converter
 
-dani, 2026-12-23: "you download the ultra lightweight app, insert your card that already has any OS on it, back ups
-all data, flashes birdOS, then automatically and smartly places your data in the appropriate location ... basically
-remove as much friction as possible when coming from other oses and even make it reversible. and eventual vision as a
-universal tool from any os to another."
+Set on 2026-12-23: a very light app takes a card with any system on it, backs up all its data, flashes birdOS and
+puts the data where it belongs by itself. It should make coming from another system as easy as possible, and
+reversible. Later it should go from any system to any other.
 
 **State, 2026-12-25:** [converter/](../converter) is an app for Mac, Windows and Linux that goes there and back, in its window or
 from the command line. Tested with made-up cards of muOS, Knulli, ROCKNIX, Anbernic's own system, a plain computer card and birdOS:
@@ -11,6 +10,24 @@ as files on Linux, and as **images attached as drives** on macOS 15 and 27, Wind
 no password window was seen, and no handheld has started a converted card. MinUI, PaperPlane and plorpOS have rows in the table and no
 test. The page offers no birdOS to download yet (`offer.download` is empty), so the window says "coming soon" there and takes a file.
 Nothing is published.
+
+## One installer (2026-12-26, tried with made-up cards)
+
+dani wants a single download that fetches the person's own birdOS. The window is now called **birdOS Installer** and begins with "Which birdOS is yours?".
+Choosing stays on the website, so it works on a phone. The link holds every choice, so no server keeps anything.
+
+| From the website to the installer | State |
+| --- | --- |
+| A code to type: 3 letters for a preset, 5 with a look, 2 more for each further choice ([rules](../configurator/README.md#short-codes)) | Works. The same card as the page makes, byte for byte |
+| The link, pasted | Works |
+| The installer opens the website, whose last button leads back to it (`#installer=PORT`) | Works with a stand-in for the page |
+| The code in the program's own name, `birdOS Installer 21BN-3` | Works on Mac (the seal stays valid), Windows and Linux. The page would have to rename the download |
+
+A shorter code of one length for every build would need a server that stores builds. That means upkeep, an expiry and a page that knows what people chose.
+
+- **Start fresh** brings nothing. The card is saved first, unless the person ticks **Nothing on this card is needed** (dani, 2026-12-26). Then nothing is read or kept, no free space is needed and there is no way back. If that run is cut off, the first sector says `backup none`: the window offers to start again. Keeping games and saves always makes the backup. New cards and blank ones without a file system work the same way. A blank one that is saved is read whole, because the program can't know that nothing is on it.
+- When the build lacks a part that the card's games need, the window offers to add it.
+- **Two cards**, the old one kept and a new one written, isn't built. With one reader: save the old card into the file, change cards, write the new one. Games on a card in slot TF2 stay where they are.
 
 ## What a person does
 
@@ -53,7 +70,7 @@ handheld has shut down properly once. Each piece has its own SHA-256. Program an
 
 ## A real card
 
-No real card is read or written until dani names that exact card.
+No real card is read or written until the owner names that exact card.
 
 ```sh
 bird-converter cards                                  # every drive, and why it can't be the card
@@ -66,7 +83,7 @@ bird-converter compare disk8 muos.birdbackup          # the same comparison, any
 ```
 
 - **The right drive.** It has to be a whole physical drive with a removable medium, 1 GB to 2 TB, without a Mac volume, and not part of
-  the computer. dani's 2 TB drive "blue" sits in the built-in card slot, so "removable" alone is not enough: its Mac volume rules it out.
+  the computer. a 2 TB drive "blue" sits in the built-in card slot, so "removable" alone is not enough: its Mac volume rules it out.
 - **The right card.** Writing takes the longer name from the look. It changes with the drive number, the reader, the size, the first
   megabyte and the backup the card belongs to. A swapped card, or one written since, needs another look. The window keeps the card open
   from the look to the end, and compares that name again before it writes.
@@ -117,7 +134,7 @@ The app says so before anything happens. The answers, best first:
 2. **Another drive** for the backup file. Works today.
 3. **In place** (proposal). The games never leave the card: only what gets overwritten is saved, and the new volume points
    at the games where they already lie. That would turn hours into minutes on a full 256 GB card. But then most of the old card
-   exists only once while it is changed, so it needs dani's decision and its own power-cut tests.
+   exists only once while it is changed, so it needs the owner's decision and its own power-cut tests.
 
 ## What it is made of
 
@@ -139,15 +156,15 @@ Move those over, then remove it.
 
 ## Order from here
 
-1. **One real card**, there and back, that dani names: Mac first, then Windows and Linux. It shows the password window, the eject and the speed.
+1. **One real card**, there and back, that the owner names: Mac first, then Windows and Linux. It shows the password window, the eject and the speed.
 2. **Start a converted card** on a handheld, with games, a save and favorites.
 3. **The download**: goes live with the release, by `offer.download` on the page.
-4. **Images of real cards of other systems.** The layouts come from documentation and other projects' code. Deferred by dani on 2026-12-23.
+4. **Images of real cards of other systems.** The layouts come from documentation and other projects' code. Deferred by the owner on 2026-12-23.
 5. **Second card**, then two-card handhelds: both cards in, one out.
 6. **Any system to any other.** The plan is already neutral about where things come from. A target needs its own rows and a way to
    write its lists, its save names and its file system. First candidate: taking new birdOS saves along when going back.
 
-Questions only dani can answer: whether **in place** may exist, and whether to pay for signing (Apple 99 US dollars a year, and a Windows
+Questions only the owner can answer: whether **in place** may exist, and whether to pay for signing (Apple 99 US dollars a year, and a Windows
 certificate). Without it the first start needs the steps above.
 
 ## Test

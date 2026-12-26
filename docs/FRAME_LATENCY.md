@@ -202,7 +202,7 @@ python3 -B latesum.py late.jsonl                        # on the host: a row for
   no longer than a refresh, at most one more late flip, at most one more in the burst, and no new sound gap or dry card. `sound` has only the last
   two to pass: how much sooner it is heard is [press-sound.c's](AUDIO_SESSION.md#measuring-it-on-a-unit) to say.
 - `no GPU time` means Panfrost gave no fence and the delay stayed off: that is a bug. A lead that ends at 4000 us says the commit is slower than assumed.
-- A core that passes goes into `bird-session.h` beside the short queue. Then ten minutes in a heavy scene of each, and dani plays.
+- A core that passes goes into `bird-session.h` beside the short queue. Then ten minutes in a heavy scene of each, and the owner plays.
 
 **First run, on C, build 17, 2026-12-24 (measured by the gaming thread, two starts each way, 40 presses a start):** sooner, but less than
 the model says, and not free. No core is switched on.
@@ -481,8 +481,8 @@ What became of the five largest costs:
    pads, a keyboard and a mouse that come and go, against the builds with
    and without the patch: 238 runs of 3,000 frames in 17 button layouts, and the game and the
    hotkeys saw the same in every frame (**guest**). Two
-   deliberately broken builds were caught. Left for a unit:
-   [check B25](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
+   deliberately broken builds were caught. With `--commands` it times the command port instead. Left for a unit:
+   check B25.
 2. **The resampler, 50,000 to 72,000: stays in RetroArch, and no core changes for it.**
    A core that gives 48 kHz saves nothing. Nestopia already does, and pays the
    most of all but mGBA. RetroArch has no short way for equal rates, and with rate control the
@@ -725,7 +725,7 @@ than any kiosk timing can win back. They are
    then the same queue test for the cores not yet measured. The
    [plane driver](PLANE_DISPLAY.md) removes the GPU's share of each frame, which
    leaves room for a longer delay. It is an experiment that waits for B.
-3. The program's own picture on the panel ([check B14](HANDHELD_CHECKS.md)), then
+3. The program's own picture on the panel (check B14), then
    kiosk priority, if step 3 above shows late commits.
 4. SDL under the kiosk: re-measure the [double-buffer trial](KIOSK_SDL.md)
    against the new kiosk. SDL's default order (wait for frame-done, then hand

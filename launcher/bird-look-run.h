@@ -2,6 +2,47 @@
 /* What every look may use. Part of bird-launcher.c, included before the look's
  * own code (bird-look.h). */
 
+/* A look's picture at Shutdown (bird-goodbye.h): what it shows before the
+ * buttons work, in its own colours and shapes, and one word in its own
+ * lettering. In that program a name the look writes is the word too. */
+#ifdef BIRD_GOODBYE
+#define LOOK_SAYS(name) ((name)[1] >= 'a' ? goodbye_title() : goodbye_word)
+/* A corner too small for the word stays empty, and the word goes in the middle. */
+#define LOOK_UNSAID(name) ""
+/* "GOODBYE" as "Goodbye", for lettering that has small letters. */
+static __attribute__((unused)) const char *goodbye_title(void) {
+    static char title[48];
+    u32 i = 0U;
+    for (; goodbye_word[i] && i < sizeof(title) - 1U; i++) {
+        char c = goodbye_word[i];
+        title[i] = i && c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+    }
+    title[i] = 0;
+    return title;
+}
+/* The screen into a look's own back buffer, and back. */
+static __attribute__((unused)) void goodbye_take(u32 *to) {
+    for (u32 y = 0U; y < RG34XX_FB_HEIGHT; y++)
+        for (u32 x = 0U; x < RG34XX_FB_WIDTH; x++)
+            to[y * RG34XX_FB_WIDTH + x] = ((volatile u32 *)(fb + (u64)y * RG34XX_FB_STRIDE))[x];
+}
+static __attribute__((unused)) void goodbye_give(const u32 *from) {
+    for (u32 y = 0U; y < RG34XX_FB_HEIGHT; y++)
+        for (u32 x = 0U; x < RG34XX_FB_WIDTH; x++)
+            ((volatile u32 *)(fb + (u64)y * RG34XX_FB_STRIDE))[x] = from[y * RG34XX_FB_WIDTH + x];
+}
+/* No hints follow, so their strip takes the colour above it. */
+static __attribute__((unused)) void goodbye_foot(u32 from) {
+    for (u32 y = from; y < RG34XX_FB_HEIGHT; y++)
+        for (u32 x = 0U; x < RG34XX_FB_WIDTH; x++)
+            ((volatile u32 *)(fb + (u64)y * RG34XX_FB_STRIDE))[x] =
+                ((volatile u32 *)(fb + (u64)(from - 1U) * RG34XX_FB_STRIDE))[x];
+}
+#else
+#define LOOK_SAYS(name) name
+#define LOOK_UNSAID(name) name
+#endif
+
 /* 0: this framebuffer is not the handheld's. LOOK_GUEST takes an emulated
  * screen of the same shape, for tools/frontend/check.py. */
 static int look_screen(void) {
@@ -55,11 +96,6 @@ static int look_hold_over(u64 now) { (void)now; return 0; }
 /* The look draws the whole quick panel itself. */
 #include "bird-quick-style.h"
 static struct quick_rect look_panel_draw(const struct quick_view *v);
-#endif
-#ifdef LOOK_PANEL_SURPRISE
-/* Under the menu lock the panel is one thing: a random favorite. */
-#include "bird-quick-style.h"
-static struct quick_rect look_panel_surprise(void);
 #endif
 #ifdef LOOK_PANEL
 /* The quick panel in the look's own colours and letters. */

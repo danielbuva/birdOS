@@ -199,13 +199,13 @@ class Store(unittest.TestCase):
     def test_refuses(self):
         source = self.copy(self.package("evil", 1, "bad"))
         self.assertEqual(self.run_tool("add", source), 1)
-        self.assertEqual(self.said, "NOT SIGNED BY BIRDOS")
+        self.assertEqual(self.said, "NOT SIGNED FOR THIS SYSTEM")
         self.assertTrue(source.exists(), "a refused file stays the person's")
         data = self.one.read_bytes()
         for at in (100, len(data)//2, len(data)-20):
             source.write_bytes(data[:at] + bytes([data[at] ^ 1]) + data[at+1:])
             self.assertEqual(self.run_tool("add", source), 1)
-            self.assertIn(self.said, ("THE FILE IS DAMAGED", "NOT SIGNED BY BIRDOS"))
+            self.assertIn(self.said, ("THE FILE IS DAMAGED", "NOT SIGNED FOR THIS SYSTEM"))
             self.assertEqual([n for n in self.names() if n != "installed.tsv"], [])
         source.write_bytes(data[:-1])
         self.assertEqual(self.run_tool("add", source), 1)
@@ -230,6 +230,18 @@ class Store(unittest.TestCase):
         self.assertEqual(self.said, "TOO MANY APPS")
         self.assertEqual(len(self.installed()), 8)
         self.assertNotIn("clock-1.birdapp", self.names())
+        # Nor may a package laid there by hand push out one that is in, by the alphabet.
+        before = self.installed()
+        listed = (self.apps/"installed.tsv").read_bytes()
+        shutil.copy(self.one, self.apps/"clock-1.birdapp")
+        self.assertEqual(self.run_tool("index"), 1)
+        self.assertEqual(self.said, "TOO MANY APPS")
+        self.assertEqual(self.installed(), before)
+        self.assertEqual((self.apps/"installed.tsv").read_bytes(), listed)
+        # It comes in once there is room.
+        self.assertEqual(self.run_tool("remove", "many7"), 0, self.said)
+        self.assertEqual(self.run_tool("index"), 0, self.said)
+        self.assertEqual(sorted(self.installed()), ["clock"] + [f"many{i}" for i in range(7)])
 
     def cuts(self, start, action, states, finish):
         """Stop at every change. What is left must be one of `states`, and doing
@@ -429,7 +441,7 @@ class Store(unittest.TestCase):
         for key in ("bad", "key"):
             self.language(words="HELLO\tMAL\n", key=key)
             self.assertEqual(self.run_tool("language", "refresh"), 1)
-            self.assertEqual(self.said, "NOT SIGNED BY BIRDOS")
+            self.assertEqual(self.said, "NOT SIGNED FOR THIS SYSTEM")
         self.language()
         listed = self.web/"languages"
         listed.write_bytes(listed.read_bytes().replace(b"language\tes", b"language\tpt"))

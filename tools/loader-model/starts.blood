@@ -22,7 +22,8 @@ pub const BLINKS: u8 = 11u8
 @derive(Eq, Ord, Hash, Copy)
 pub struct Fault {
     /// The ROM's session: 0 good, 1 the card says no, 2 fails at the first stage's read,
-    /// 3 good enough for that read and for none after it, 4 hangs the first stage.
+    /// 3 good enough for that read and for none after it, 4 hangs the first stage
+    /// at the set-up, 5 at its read.
     pub session: u8,
     /// The first stage's DMA: false, it fails and the CPU reads after a new set-up.
     pub dma: bool,
@@ -39,6 +40,8 @@ pub struct S {
     pub at: u8,
     /// The count bird-boot and U-Boot share. It survives a restart.
     pub count: u8,
+    /// The first stage's own word in the count's place: a session was begun.
+    pub begun: bool,
     /// The card's set-up: 0 none, 1 the ROM's session, 2 today's from CMD0.
     pub card: u8,
     pub watched: bool,
@@ -66,6 +69,9 @@ pub struct Loader {
     /// Proposed: the session is counted and watched, so a hang in it is tried once.
     pub counts_session: bool = false,
     pub hangs: bool = false,
+    /// In the patch since 2026-12-25: a word of its own before the session, and the watchdog. bird-boot begins its count over it.
+    pub own_word: bool = false,
+    pub word_watched: bool = true,
     /// In bird-boot since 2026-12-24: something odd found while the archive still arrives restarts at once.
     pub restarts_sending: bool = false,
     // True safeguards, removed to test the model.
@@ -98,7 +104,7 @@ fn says(m: Loader) -> bool { m.unfinished && m.archive_late }
 /// Does the step where it is now work, apart from a glitch?
 fn works(m: Loader, s: S) -> bool {
     if s.at == SETUP && s.card == 1u8 { return s.f.session != 1u8 && s.f.session != 4u8 }
-    if s.at == READ { return !(s.card == 1u8 && s.f.session == 2u8) && s.f.dma }
+    if s.at == READ { return !(s.card == 1u8 && (s.f.session == 2u8 || s.f.session == 5u8)) && s.f.dma }
     if s.at == LOAD { return !(s.card == 1u8 && s.f.session == 3u8) && s.f.bird != 1u8 && s.f.bird != 2u8 }
     if s.at == JUMP { return s.f.bird != 3u8 }
     if s.at == TO_UBOOT { return !(s.card == 1u8 && s.f.session == 3u8) && !s.sending }
@@ -125,10 +131,14 @@ fn goes(m: Loader, s: S) -> S {
     let t = s
     if s.at == ROM {
         t.at = SETUP
-        t.card = if m.session && !(m.asks_count && s.count != 0u8) { 1u8 } else { 2u8 }
+        t.card = if m.session && !(m.asks_count && (s.count != 0u8 || s.begun)) { 1u8 } else { 2u8 }
         if t.card == 1u8 && m.counts_session {
             t.count = s.count + 1u8
             t.watched = true
+        }
+        if t.card == 1u8 && m.own_word {
+            t.begun = true
+            t.watched = m.word_watched
         }
         return t
     }
@@ -148,6 +158,7 @@ fn goes(m: Loader, s: S) -> S {
             return t
         }
         if m.counts { t.count = 1u8 }
+        t.begun = false
         t.watched = m.watches
         t.at = LOAD
         return t
@@ -196,7 +207,7 @@ fn fails(m: Loader, s: S) -> S {
     }
     if s.at == READ {
         // The same card again, from CMD0, and by the CPU.
-        if !m.same_card_again { return hang(s) }
+        if !m.same_card_again || s.card == 1u8 && s.f.session == 5u8 { return hang(s) }
         t.card = 2u8
         t.at = ENTRY
         return t
@@ -236,15 +247,16 @@ pub fn place(s: S) -> str {
 
 impl verify.Model<S, A> for Loader {
     fn init(m: Self, mut out: Vec<S>) {
-        for session: u8 in 0u8..5u8 { for dma in [true, false] { for bird: u8 in 0u8..5u8 { for late in [true, false] {
+        for session: u8 in 0u8..6u8 { for dma in [true, false] { for bird: u8 in 0u8..5u8 { for late in [true, false] {
             // Two things broken for good at once is another matter: one at a time, and one glitch.
             let bad = (if session != 0u8 { 1u8 } else { 0u8 }) + (if dma { 0u8 } else { 1u8 })
                 + (if bird != 0u8 { 1u8 } else { 0u8 }) + (if late { 0u8 } else { 1u8 })
-            if bad > 1u8 || session == 4u8 && !m.hangs { continue }
+            if bad > 1u8 || session == 4u8 && !m.hangs || session == 5u8 && !m.own_word { continue }
             let f = Fault { session, dma, bird, late }
-            out.push(S { f, at: ROM, count: 0u8, card: 0u8, watched: false, sending: false, by_uboot: false, restarts: 0u8, glitch: false })
+            out.push(S { f, at: ROM, count: 0u8, begun: false, card: 0u8, watched: false, sending: false, by_uboot: false, restarts: 0u8, glitch: false })
+            if m.own_word { out.push(S { f, at: ROM, count: 0u8, begun: true, card: 0u8, watched: false, sending: false, by_uboot: false, restarts: 0u8, glitch: false }) }
             // Somebody pulled the battery out of a start before this one.
-            out.push(S { f, at: ROM, count: 1u8, card: 0u8, watched: false, sending: false, by_uboot: false, restarts: 0u8, glitch: false })
+            out.push(S { f, at: ROM, count: 1u8, begun: false, card: 0u8, watched: false, sending: false, by_uboot: false, restarts: 0u8, glitch: false })
         } } } }
     }
 

@@ -14,7 +14,7 @@
  *   - Menu held + a tap on Select to go to another recent game, while the
  *     trial file is there (docs/GAME_SWITCH.md);
  *   - a tap on Menu alone for the in-game menu, and Menu + Y for the game's
- *     guide, while their trial file is there (docs/GAME_MENU.md);
+ *     guide (docs/GAME_MENU.md);
  *   - Menu + B to keep the last 30 seconds, while they are being recorded; and
  *   - Menu + Select + Start through an on-demand logged UI recovery contract.
  *
@@ -90,6 +90,7 @@ typedef signed long s64;
 #define BTN_DPAD_RIGHT 547
 
 #define EVIOCSMASK 0x40104593UL
+#define EVIOCGKEY_768 0x80604518UL /* which keys are down */
 
 /* tools/system/dev-table.txt */
 #define GAMEPAD_NODE BIRD_DEVICE_INPUT_NODE
@@ -117,7 +118,6 @@ typedef signed long s64;
 #define EXIT_PROGRAM "/usr/bin/bird-scope"
 #endif
 #define SWITCH_ENABLED "/run/bird/game-switch"
-#define MENU_ENABLED "/run/bird/game-menu"
 #define MENU_TAP_US 500000 /* held longer it was meant as something else */
 #define CLIP_ENABLED "/run/bird/clip/ring"
 #ifndef CLIP_PROGRAM
@@ -180,7 +180,6 @@ struct control_state {
     int exit_latched;
     int emergency_latched;
     int switch_latched; /* one switch for each hold of Menu */
-    int menu_wanted;    /* the in-game menu is there to be opened */
     int menu_alone;     /* nothing else was pressed since Menu went down */
     s64 menu_at_us;     /* when that was */
     int clip_wanted;    /* the last seconds are there to be kept */
@@ -1129,13 +1128,12 @@ static void handle_menu(const struct input_event *event,
     s64 at = event->seconds * 1000000 + event->microseconds;
 
     if (event->value == 1) {
-        state->menu_wanted = sys_faccessat(MENU_ENABLED) == 0;
         state->clip_wanted = sys_faccessat(CLIP_ENABLED) == 0;
         state->menu_alone = !state->select_held && !state->start_held;
         state->menu_at_us = at;
-        state->all_buttons = state->menu_wanted || state->clip_wanted;
+        state->all_buttons = 1;
     } else if (event->value == 0) {
-        if (state->menu_wanted && state->menu_alone &&
+        if (state->menu_alone &&
             at - state->menu_at_us <= MENU_TAP_US)
             open_menu(0);
         state->menu_alone = 0;
@@ -1163,9 +1161,8 @@ static void handle_with_menu(const struct input_event *event,
                              struct control_state *state) {
     if (!state->menu_held || event->value != 1) return;
     state->menu_alone = 0;
-    if (state->menu_wanted)
-        send_zoom(event->code);
-    if (event->code == BTN_Y && state->menu_wanted)
+    send_zoom(event->code);
+    if (event->code == BTN_Y)
         open_menu(1);
     else if (event->code == BTN_B && state->clip_wanted)
         run_clip();
@@ -1208,6 +1205,23 @@ static void start_repeat(struct control_state *state, int direction) {
     state->repeat_at_ns = now_ns() + (u64)VOLUME_REPEAT_DELAY_NS;
 }
 
+/* Is Menu down now? A program that keeps the pad for itself (the in-game menu)
+ * is not heard here, and it closes while Menu is still held: that press would be
+ * missed and Menu and volume would change the volume. The kernel is asked
+ * through a descriptor of its own, because asking drops the keys that wait in
+ * the one asked. Only for this one press: nothing is remembered from it. */
+static int menu_down(const struct control_state *state) {
+    unsigned char keys[96] = {0};
+    long fd = sys_open(GAMEPAD_NODE, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    long got;
+
+    if (fd < 0) return state->menu_held;
+    got = sys_ioctl((int)fd, EVIOCGKEY_768, keys);
+    sys_close((int)fd);
+    return got > BTN_MODE / 8 ? keys[BTN_MODE / 8] >> (BTN_MODE % 8) & 1
+                              : state->menu_held;
+}
+
 static void handle_volume(const struct input_event *event,
                           struct control_state *state) {
     int direction;
@@ -1232,7 +1246,7 @@ static void handle_volume(const struct input_event *event,
     if (event->value == 1) {
         state->menu_alone = 0;
         light_menu();
-        if (state->menu_held) {
+        if (menu_down(state)) {
             state->repeat_direction = 0;
             state->repeat_at_ns = 0;
             run_brightness(direction);

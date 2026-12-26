@@ -190,6 +190,32 @@ static void hb_unpack(u32 c) {
     for (u32 y = 0U; y < HB_LITTLE; y++) {
         const u32 *upper = hb_large[c] + (y * 4U + 1U) * HB_SIZE / (HB_LITTLE * 4U) * HB_SIZE;
         const u32 *lower = hb_large[c] + (y * 4U + 3U) * HB_SIZE / (HB_LITTLE * 4U) * HB_SIZE;
+#if HB_SIZE == 128 && HB_LITTLE == 80
+        /* Every five output columns sample the same pattern across eight
+         * input columns. Keep the four original sample positions, but
+         * shuffle them in groups rather than recomputing each index. */
+        typedef u32 hb_four __attribute__((vector_size(16), aligned(4), may_alias));
+        u32 *out = hb_little[c] + y * HB_LITTLE;
+        for (u32 x = 0, src = 0; x < HB_LITTLE; x += 5, src += 8) {
+            hb_four u0 = *(const hb_four *)(upper + src), u1 = *(const hb_four *)(upper + src + 4);
+            hb_four l0 = *(const hb_four *)(lower + src), l1 = *(const hb_four *)(lower + src + 4);
+            hb_four a = __builtin_shufflevector(u0, u1, 0, 2, 3, 5);
+            hb_four b = __builtin_shufflevector(u0, u1, 1, 2, 4, 6);
+            hb_four d = __builtin_shufflevector(l0, l1, 0, 2, 3, 5);
+            hb_four e = __builtin_shufflevector(l0, l1, 1, 2, 4, 6);
+            hb_four rb = (a & 0xff00ffU) + (b & 0xff00ffU) + (d & 0xff00ffU) + (e & 0xff00ffU);
+            hb_four ag = (a >> 8 & 0xff00ffU) + (b >> 8 & 0xff00ffU) +
+                         (d >> 8 & 0xff00ffU) + (e >> 8 & 0xff00ffU);
+            *(hb_four *)(out + x) = ((rb + 0x20002U) >> 2 & 0xff00ffU) |
+                                   (((ag + 0x20002U) >> 2 & 0xff00ffU) << 8);
+            u32 p = u1[2], q = u1[3], r = l1[2], t = l1[3];
+            u32 rb5 = (p & 0xff00ffU) + (q & 0xff00ffU) + (r & 0xff00ffU) + (t & 0xff00ffU);
+            u32 ag5 = (p >> 8 & 0xff00ffU) + (q >> 8 & 0xff00ffU) +
+                      (r >> 8 & 0xff00ffU) + (t >> 8 & 0xff00ffU);
+            out[x + 4] = ((rb5 + 0x20002U) >> 2 & 0xff00ffU) |
+                         (((ag5 + 0x20002U) >> 2 & 0xff00ffU) << 8);
+        }
+#else
         for (u32 x = 0U; x < HB_LITTLE; x++) {
             u32 left = (x * 4U + 1U) * HB_SIZE / (HB_LITTLE * 4U);
             u32 right = (x * 4U + 3U) * HB_SIZE / (HB_LITTLE * 4U);
@@ -200,6 +226,7 @@ static void hb_unpack(u32 c) {
             hb_little[c][y * HB_LITTLE + x] = ((rb + 0x20002U) >> 2 & 0xff00ffU) |
                                               (((ag + 0x20002U) >> 2 & 0xff00ffU) << 8);
         }
+#endif
     }
 }
 
@@ -214,16 +241,19 @@ static inline u32 hb_over(u32 under, u32 argb) {
 /* One ring of polished metal, smooth at both edges. */
 static void hb_link(int cx, int cy, int r, int thick) {
     int inner = r - thick;
+    int left = cx - r - 1, right = cx + r + 2;
+    if (left < hb_clip.x0) left = hb_clip.x0;
+    if (right > hb_clip.x1) right = hb_clip.x1;
     for (int y = cy - r - 1; y <= cy + r + 1; y++) {
         if (y < hb_clip.y0 || y >= hb_clip.y1) continue;
-        for (int x = cx - r - 1; x <= cx + r + 1; x++) {
-            if (x < hb_clip.x0 || x >= hb_clip.x1) continue;
-            float d = hb_sqrt((float)((x - cx) * (x - cx) + (y - cy) * (y - cy)));
+        int dy = y - cy, dy2 = dy * dy;
+        u32 tone = y < cy - r / 3 ? 0xfdf6ffU : y > cy + r / 3 ? 0x8a6aa8U : 0xbca8d4U;
+        for (int x = left; x < right; x++) {
+            float d = hb_sqrt((float)((x - cx) * (x - cx) + dy2));
             float out = (float)r + 0.5f - d, in = d - (float)inner + 0.5f;
             float cover = out < in ? out : in;
             if (cover <= 0.0f) continue;
             if (cover > 1.0f) cover = 1.0f;
-            u32 tone = y < cy - r / 3 ? 0xfdf6ffU : y > cy + r / 3 ? 0x8a6aa8U : 0xbca8d4U;
             hb_back[y * HW + x] = hb_mix(hb_back[y * HW + x], tone, (u32)(cover * 256.0f));
         }
     }
@@ -262,6 +292,75 @@ static void hb_hang(const struct hb_piece *p, int du, int dv, int shadow, struct
     if (y0 < hb_clip.y0) y0 = hb_clip.y0;
     if (x1 > hb_clip.x1) x1 = hb_clip.x1;
     if (y1 > hb_clip.y1) y1 = hb_clip.y1;
+    /* At rest the source columns are integral, and each row has a fixed
+     * vertical fraction (the small charm hangs half a pixel lower). The
+     * same source-pixel bounds apply as for the rotated sampler. */
+    if (a == 0.0f) {
+        int left = p->x + du - size / 2;
+        int top = p->y + dv + p->ring - size / 32;
+        if (x0 < left) x0 = left;
+        if (y0 < top) y0 = top;
+        if (x1 > left + size - 1) x1 = left + size - 1;
+        if (y1 > top + size - 1) y1 = top + size - 1;
+        if (x0 >= x1 || y0 >= y1) return;
+        u32 fv = (u32)(size % 32) * 8U;
+        for (int y = y0; y < y1; y++) {
+            const u32 *at = art + (y - top) * size + (x0 - left);
+            u32 *out = hb_back + y * HW + x0;
+            int n = x1 - x0;
+            typedef u32 hb_four __attribute__((vector_size(16), aligned(4), may_alias));
+            /* The resting sampler has integral columns. Process four
+             * adjacent texels at a time, with the same packed arithmetic
+             * and transparent-pixel selection as the scalar tail. */
+            if (!shadow) {
+                for (; n >= 4; n -= 4, at += 4, out += 4) {
+                    hb_four pixel = *(const hb_four *)at;
+                    if (fv) {
+                        hb_four lower = *(const hb_four *)(at + size);
+                        hb_four rb = (pixel & 0xff00ffU) * (256U - fv) + (lower & 0xff00ffU) * fv;
+                        hb_four ag = (pixel >> 8 & 0xff00ffU) * (256U - fv) + (lower >> 8 & 0xff00ffU) * fv;
+                        pixel = (rb >> 8 & 0xff00ffU) | (ag & 0xff00ff00U);
+                    }
+                    hb_four under = *(const hb_four *)out;
+                    hb_four keep = 255U - (pixel >> 24);
+                    keep += keep >> 7;
+                    hb_four rb = (pixel & 0xff00ffU) + ((under & 0xff00ffU) * keep >> 8 & 0xff00ffU);
+                    hb_four g = (pixel & 0x00ff00U) + ((under & 0x00ff00U) * keep >> 8 & 0x00ff00U);
+                    hb_four covered = (hb_four)((pixel >> 24) != 0U);
+                    *(hb_four *)out = ((rb + g) & covered) | (under & ~covered);
+                }
+            }
+            if (shadow) {
+                for (; n >= 4; n -= 4, at += 4, out += 4) {
+                    hb_four pixel = *(const hb_four *)at;
+                    hb_four neighbors = pixel | *(const hb_four *)(at + 1) |
+                        *(const hb_four *)(at + size) | *(const hb_four *)(at + size + 1);
+                    hb_four under = *(const hb_four *)out;
+                    hb_four share = (pixel >> 24) * 56U >> 8, keep = 256U - share;
+                    hb_four rb = ((under & 0xff00ffU) * keep + (0x6b3f86U & 0xff00ffU) * share) >> 8 & 0xff00ffU;
+                    hb_four g = ((under & 0x00ff00U) * keep + (0x6b3f86U & 0x00ff00U) * share) >> 8 & 0x00ff00U;
+                    hb_four covered = (hb_four)((neighbors >> 24) != 0U);
+                    *(hb_four *)out = ((rb | g) & covered) | (under & ~covered);
+                }
+                for (; n; n--, at++, out++) {
+                    u32 alpha = at[0] >> 24;
+                    if (alpha) *out = hb_mix(*out, 0x6b3f86U, alpha * 56U >> 8);
+                    else if ((at[1] | at[size] | at[size + 1]) >> 24) *out &= 0xffffffU;
+                }
+            } else if (!fv) {
+                for (; n; n--, at++, out++)
+                    if (at[0] >> 24) *out = hb_over(*out, at[0]);
+            } else {
+                for (; n; n--, at++, out++) {
+                    u32 rb = (at[0] & 0xff00ffU) * (256U - fv) + (at[size] & 0xff00ffU) * fv;
+                    u32 ag = (at[0] >> 8 & 0xff00ffU) * (256U - fv) + (at[size] >> 8 & 0xff00ffU) * fv;
+                    u32 pixel = (rb >> 8 & 0xff00ffU) | (ag & 0xff00ff00U);
+                    if (pixel >> 24) *out = hb_over(*out, pixel);
+                }
+            }
+        }
+        return;
+    }
     int stepu = (int)(cosine * 65536.0f), stepv = (int)(-sine * 65536.0f);
     for (int y = y0; y < y1; y++) {
         float dx = (float)x0 - ox, dy = (float)y - oy;
@@ -1070,3 +1169,13 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     quick_swap(hb_back, at);
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(hb_back);
+    hb_centred(&hb_big, 360, 250, goodbye_title(), HB_INK, 256U, 600);
+    goodbye_give(hb_back);
+}
+#endif

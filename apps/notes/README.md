@@ -27,8 +27,7 @@ for trying it.
 
 ## On a handheld
 
-The in-game menu works only while `/run/bird/game-menu` exists: make that file
-first.
+With 21, where the in-game menu is on. On 20 make `/run/bird/game-menu` first.
 
 - **NT1** Write a note in a game with the buttons, leave the menu, power off and
   on: it is there.

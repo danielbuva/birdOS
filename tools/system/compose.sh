@@ -9,7 +9,7 @@ exec 9<.
 flock -n 9 || { echo "Source volume already in use" >&2; exit 1; }
 dpkg-query -W >host-packages
 case $1 in
-    kernel|firmware|early) hosthash=e7cd5331fffded55b49d33f1a81e27d78626e3cfa620d257c73ce56e94e4e19a ;;
+    kernel|firmware|start|early) hosthash=e7cd5331fffded55b49d33f1a81e27d78626e3cfa620d257c73ce56e94e4e19a ;;
     *) hosthash=cc381105c3e64a146b49c96e81d91121a1956372a1e489b96fefc98d415d82ca ;;
 esac
 echo "$hosthash  host-packages" | sha256sum -c -
@@ -31,6 +31,12 @@ fi
 libc_copy_ahead=0
 if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/glibc-copy.patch)
+fi
+# FFmpeg's way to the video decoder (docs/VIDEO_DECODE.md), for the 64-bit side only.
+# kernel.sh's video_decoder. On, the base needs a fresh volume. Off, nothing here changes.
+video_decoder=0
+if [[ $video_decoder = 1 && $1 != *armhf ]]; then
+    fingerprint+=$(sha256sum /recipe/ffmpeg-v4l2-request.patch)
 fi
 if [[ $1 == port-libs ]]; then
     [[ $(cat /base/prepared) = "$fingerprint" ]]
@@ -64,6 +70,11 @@ if [[ ! -f prepared ]]; then
     if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then
         cp /recipe/glibc-copy.patch fresh/package/glibc/0002-bird-copy-ahead.patch
     fi
+    if [[ $video_decoder = 1 && $1 != *armhf ]]; then
+        cp /recipe/ffmpeg-v4l2-request.patch fresh/package/ffmpeg/0099-bird-v4l2-request.patch
+        sed -i '/^$(eval $(autotools-package))$/i FFMPEG_CONF_OPTS += --enable-v4l2-request' fresh/package/ffmpeg/ffmpeg.mk
+        grep -qx 'FFMPEG_CONF_OPTS += --enable-v4l2-request' fresh/package/ffmpeg/ffmpeg.mk
+    fi
     if [[ $1 = *armhf ]]; then
         # Include after package definitions and before building targets.
         echo 'include /recipe/armhf.mk' >>fresh/Makefile
@@ -94,7 +105,7 @@ case $1 in
     system|system-native|system-full|system-multilib|system-packs) exec bash /recipe/image.sh "$1" ;;
     clients) exec python3 -B /tools/system/clients.py ;;
     apps-armhf) exec bash /recipe/armhf.sh ;;
-    apps|reader|kernel|firmware|early) exec bash "/recipe/$1.sh" ;;
+    apps|reader|dsperate|kernel|firmware|start|early) exec bash "/recipe/$1.sh" ;;
     cores) shift; exec bash /recipe/cores.sh "$@" ;;
     saves)
         # The built frontend and core, stopped before every file change.
@@ -109,7 +120,7 @@ case $1 in
         # Link the same objects with four menu actions on test hotkeys.
         # Leave the production frontend, bindings and core API unchanged.
         PATH=/work/root/host/bin:$PATH make -s -C /work/apps/retroarch -f Makefile -f - \
-            HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 \
+            HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 HAVE_CLOUDSYNC=0 \
             HAVE_ZARCH=1 HAVE_QT=0 HAVE_LANGEXTRA=1 check-load <<'MAKE'
 check-load:
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEFINES) -fPIC -shared /recipe/check-load.c -o /tmp/test_libretro.so

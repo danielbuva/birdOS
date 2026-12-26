@@ -164,6 +164,16 @@ class Themes(console.Handheld):
         t.leave(self.flash, self.data, "v2", self.root/"run")
         self.assertEqual((self.flash/u.SELECTOR).read_bytes(), (self.flash/"bird-releases/v2"/u.PANEL2).read_bytes())
 
+    def test_both_selectors_say_the_same_and_a_waiting_update_refuses(self):
+        self.theme()
+        second = self.flash/u.SECOND
+        second.write_bytes((self.flash/u.SELECTOR).read_bytes())
+        self.use()
+        self.assertEqual(second.read_bytes(), (self.flash/u.SELECTOR).read_bytes())
+        second.write_bytes((self.flash/u.SELECTOR).read_bytes().replace(b"v1", b"v2"))  # An update waits.
+        with self.assertRaisesRegex(ValueError, "restart first"):
+            self.use()
+
     def test_back_to_ours_leaves_nothing(self):
         before = u.inventory(self.flash)
         self.theme()
@@ -346,6 +356,41 @@ class Themes(console.Handheld):
         self.assertEqual(self.started("v2"), ("plain", "1"))
         self.assertEqual(u.stored_builds(self.data), ["v2"])
 
+    def test_the_look_of_the_new_build_comes_along(self):
+        """The new build has another list of menu rows, so the old look can't start it."""
+        self.theme()
+        self.use()
+        put(self.data, "Bird/apps/plain-1.birdapp", b"old")
+        folder = self.along({"apps/plain-2.birdapp": b"new"})
+        self.copy("v2", 2, 1, along=folder)
+        put(self.data, "plain-2.birdapp", b"new")
+        run, listed = subprocess.run, []
+
+        def index(argv, **kwargs):
+            if argv[0] != h.STORE:
+                return run(argv, **kwargs)
+            listed.append(sorted(os.listdir(self.data/"Bird/apps")))
+            with patch.object(t, "contract", lambda menu: "1.newtree"):
+                self.theme(number=2)
+        with patch.object(subprocess, "run", index), patch.object(t, "CONTRACTS", ("1.newtree",)):
+            status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(listed, [["installed.tsv", "plain-1.birdapp", "plain-2.birdapp"]])
+        self.assertEqual(self.started("v2"), ("plain", "2"))
+        self.assertFalse(any("OFF FOR NOW" in x for x in shown), shown)
+
+    def test_the_chosen_look_is_the_one_missing(self):
+        """Our menu starts, the screen says why and Updates how to get it."""
+        self.theme()
+        self.use()
+        put(self.data, "Bird/apps/plain-1.birdapp", b"old")
+        self.copy("v2", 2, 1, along=self.along({"apps/plain-2.birdapp": b"new"}))
+        with patch.object(t, "CONTRACTS", ("1.newtree",)):
+            status, shown = self.press(True)
+        self.assertEqual((status, self.active(), self.started("v2")), (h.RESTART, "v2", None), shown)
+        self.assertTrue(any("THE THEME IS OFF FOR NOW" in x and "UPDATES SAYS / HOW TO GET" in x for x in shown), shown)
+        self.assertIn("plain-2.birdapp", self.press(True)[1][-1])
+
     def test_going_back_starts_our_menu(self):
         self.theme()
         self.use()
@@ -493,7 +538,7 @@ class Themes(console.Handheld):
         self.assertNotEqual(self.started(), before)
         self.assertEqual((self.root/"tried").read_text().count("\n"), tries+1)
         status, shown = self.choose(True, argv=(t.OWN_APP,))
-        self.assertEqual((status, shown[0].split(" / ")[0]), (h.RESTART, "GO BACK TO THE BIRDOS MENU?"))
+        self.assertEqual((status, shown[0].split(" / ")[0]), (h.RESTART, "GO BACK TO THE BUILT-IN MENU?"))
         self.assertIsNone(self.started())
         # Without the file its row is the signed package's again.
         (self.data/t.OWN_FILE).unlink()
@@ -562,7 +607,7 @@ class Themes(console.Handheld):
                 put(self.data, "Bird/state/theme-choice-plain", bad)
             self.use()
             self.assertNotIn("choice", self.in_the_start())
-            self.assertEqual(self.choose(False)[1][0].split(" / ")[0], "GO BACK TO THE BIRDOS MENU?")
+            self.assertEqual(self.choose(False)[1][0].split(" / ")[0], "GO BACK TO THE BUILT-IN MENU?")
         digits.write_bytes(b"2071\n")
         before = (self.flash/u.SELECTOR).read_bytes()
         self.assertEqual(self.choose(False, False)[0], 0)
@@ -700,7 +745,7 @@ class Themes(console.Handheld):
         text = (source/"app.tsv").read_text()
         for bad, why in ((text.replace("menu\t1", "menu\t2"), "contract"),
                          (text.replace("appearance.themes", "software"), "one row"),
-                         (text + "on\tafter-game\tbin/menu\n", "nothing else"),
+                         (text + "on\tafter-game\tauto\tbin/menu\n", "nothing else"),
                          (text + "row\ttools\tMORE\tmore\n", "one row"),
                          (text.replace("menu\t1\n", ""), "for themes")):
             with self.assertRaisesRegex(A.Bad, why):

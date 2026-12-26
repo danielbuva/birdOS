@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -135,7 +136,7 @@ exit {status}
 
     def publish(self, release="v2", number=2, follows=1, **kwargs):
         update = self.root/f"birdOS-{release}{h.SUFFIX}"
-        h.pack(self.bundle(release, number, follows, **kwargs), update)
+        h.pack(self.bundle(release, number, follows, **kwargs), update, kwargs.get("along"))
         out = self.root/"newest"
         out.unlink(missing_ok=True)
         self.assertIsNone(h.main(["announce", str(update), f"{self.site}/get/{update.name}", str(out)]))
@@ -232,7 +233,7 @@ exit {status}
         self.publish()
         good = zipfile.ZipFile(io.BytesIO(Page.files["/newest"]))
         size = len(self.update)
-        for where in (f"{self.site}/x\n{size*2+(8 << 20)}\n", f"{self.site}/x\n{size//2}\n", f"file:///etc/passwd\n{size}\n",
+        for where in (f"{self.site}/x\n{size*2+(8 << 20)}\n", f"file:///etc/passwd\n{size}\n",
                       f"{self.site}/x --output /etc/x\n{size}\n", f"-o\n{size}\n", f"{self.site}/x\n-1\n", "", "x"*5000, None):
             with self.subTest(where):
                 body = io.BytesIO()
@@ -249,6 +250,20 @@ exit {status}
             with self.subTest(len(body)):
                 self.assertEqual(self.press(True)[0], 1)
                 self.assertEqual(self.folder(), [])
+
+    def test_a_later_answer_may_say_more_and_name_a_smaller_file(self):
+        self.publish()
+        good = zipfile.ZipFile(io.BytesIO(Page.files["/newest"]))
+        body = io.BytesIO()
+        with zipfile.ZipFile(body, "w") as out:
+            for name in u.BUILD_MEMBERS:
+                out.writestr(name, good.read(name))
+            out.writestr("where", f"{self.site}/x\n1000\nsomething new\n")
+            out.writestr("another file", b"x")
+        Page.files["/newest"] = body.getvalue()
+        status, shown = self.press(True, False)
+        self.assertEqual((status, self.folder()), (0, []))
+        self.assertIn("DOWNLOAD AND INSTALL?", shown[-1])
 
     def test_a_build_that_can_not_follow(self):
         self.publish("v3", 3, 2)
@@ -368,12 +383,12 @@ exit {status}
         """What is free when the download starts must also do for the installer."""
         self.publish()
         card = self.card()
-        desc = h.read_update(io.BytesIO(self.update), card.trust())[0]
+        desc, archive = h.read_update(io.BytesIO(self.update), card.trust())
         size = len(self.update)
         unpacked = sum(n for n, _ in [*desc["boot"].values(), *desc["runtime"].values()])
-        self.assertEqual(w.need(card, desc, size), size + 2*unpacked + h.SPARE)
+        self.assertEqual(w.need(card, desc, archive, size), size + 2*unpacked + h.SPARE)
         w.Part(self.data/w.FOLDER, 2, size).out.close()
-        self.assertEqual(w.need(card, desc, size), 2*unpacked + h.SPARE)
+        self.assertEqual(w.need(card, desc, archive, size), 2*unpacked + h.SPARE)
 
     def test_a_closed_lid_stays_a_dark_screen_until_the_end(self):
         """The lock is there while it downloads and passes to the installer."""
@@ -415,6 +430,24 @@ exit {status}
         self.press(False)
         self.assertFalse(folder.exists())
 
+    def test_new_parts_are_offered_before_the_download(self):
+        for release, number, needs, extras, answers, held in (
+                ("v2", 2, {"books": []}, (), (), ["books"]),
+                ("v3", 3, {"books": [], "ds": []}, ("ds",), (False,), ["books"]),
+                ("v4", 4, {"arcade": [], "books": [], "ds": []}, ("arcade", "ds"), (True,), ["arcade", "books"])):
+            self.publish(release, number, number-1, needs=needs, extras=extras)
+            status, shown = self.press(True, True, *answers)
+            self.assertEqual(status, h.RESTART, shown)
+            said = [n for n, text in enumerate(shown) if text.startswith("NEW IN THIS VERSION")]
+            self.assertEqual(len(said), len(answers), shown)
+            if answers:
+                self.assertIn({"v3": "Nintendo DS", "v4": "Arcade"}[release], shown[said[0]])
+                self.assertLess(said[0], next(n for n, text in enumerate(shown) if "DOWNLOADING" in text))
+            self.assertEqual(sorted(p.stem for p in (self.data/"Bird/runtime"/release/"packs").iterdir()), held)
+            os.environ.pop("BIRD_UPDATE_AGREED")
+            os.environ.pop("BIRD_UPDATE_NEW")
+            self.press(True, False)  # Keep it.
+
     def test_chosen_parts_come_over_wifi_too(self):
         needs = {"books": [], "ports": []}
         put(self.data, u.CHOICES, b"bird-choices 1\nbooks\n-compat32\n-ports\n")
@@ -426,6 +459,121 @@ exit {status}
         status, shown = self.press(True, True)
         self.assertEqual((status, shown[-1]), (0, "THE PARTS ARE ADDED"), shown)
         self.assertEqual(self.folder(), [])
+
+    def with_looks(self):
+        """v2 is on the page with its looks beside it, and the card has an old linnet."""
+        self.look = os.urandom(300 << 10)
+        folder = self.along({"apps/linnet-2.birdapp": self.look, "apps/jay-2.birdapp": self.look,
+                             "languages/es.birdlang": b"nuevo"})
+        put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
+        path = self.publish(along=folder)
+        Page.files.update({f"/get/{p.name}": p.read_bytes() for p in folder.rglob("*.bird*")})
+        # The list of apps is written by the card's own program.
+        patcher = self.store()
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return path
+
+    def has_look(self):
+        path = self.data/"Bird/apps/linnet-2.birdapp"
+        return path.is_file() and path.read_bytes() == self.look
+
+    def fetched(self):
+        return [p for p, _, _ in Page.asked]
+
+    def test_only_the_looks_of_this_card_are_fetched(self):
+        path = self.with_looks()
+        self.assertNotIn(self.look, self.update)
+        card = self.card()
+        desc, _, size, archive = w.announced(card, w.place(card))
+        with_look = w.need(card, desc, archive, size)  # No update is refused for a look's room.
+        (self.data/"Bird/apps/linnet-1.birdapp").rename(self.data/"Bird/apps/other-1.birdapp")
+        self.assertEqual(with_look, w.need(card, desc, archive, size))
+        (self.data/"Bird/apps/other-1.birdapp").rename(self.data/"Bird/apps/linnet-1.birdapp")
+        Page.asked.clear()
+        self.assertEqual(self.press(True, True)[0], h.RESTART)
+        self.assertEqual(self.fetched(), ["/newest", "/get"+path, path, "/get/linnet-2.birdapp"])
+        self.assertTrue(self.has_look())
+        self.assertFalse((self.data/"Bird/apps/jay-2.birdapp").exists())
+        self.assertEqual(self.folder(), [])
+
+    def test_a_look_that_does_not_come_never_stops_the_update(self):
+        path = self.with_looks()
+        good = Page.files["/get/linnet-2.birdapp"]
+        saved = self.root/"saved"
+        for tree in (self.flash, self.data):
+            shutil.copytree(tree, saved/tree.name)
+        for name, body, status in (("gone", None, []), ("short", good[:-1], []), ("long", good+b"x", []),
+                                   ("wrong", bytes(len(good)), []), ("busy", good, [503])):
+            with self.subTest(name):
+                for tree in (self.flash, self.data):
+                    shutil.rmtree(tree)
+                    shutil.copytree(saved/tree.name, tree)
+                os.environ.pop("BIRD_UPDATE_AGREED", None)
+                Page.files["/get/linnet-2.birdapp"] = body
+                if body is None:
+                    del Page.files["/get/linnet-2.birdapp"]
+                Page.status = {"/get/linnet-2.birdapp": status}
+                status, shown = self.press(True, True)
+                self.assertEqual((status, self.active(), self.has_look()), (h.RESTART, "v2", False), shown)
+                self.assertEqual(self.folder(), [])
+        # Later: only the look, never the file again. It was fetched for this build, which is the newest.
+        os.environ.pop("BIRD_UPDATE_AGREED")
+        Page.files["/get/linnet-2.birdapp"], Page.status = good, {}
+        Page.asked.clear()
+        status, shown = self.press(True, True, False)  # Keep it, look, but not now.
+        self.assertEqual((status, self.fetched(), self.has_look()), (0, ["/newest"], False), shown)
+        self.assertTrue(any("1 THEME NEEDS A NEW VERSION / LOOK FOR A NEW VERSION?" in x for x in shown), shown)
+        status, shown = self.press(True, True)
+        self.assertEqual((status, shown[-1].split(" / ")[0], self.has_look()), (0, "THE NEW VERSIONS ARE ADDED", True), shown)
+        self.assertEqual(self.fetched(), ["/newest", "/newest", "/get/linnet-2.birdapp"])
+        self.assertEqual(self.folder(), [])
+        self.assertEqual(self.press(True)[1][-1].split(" / ")[0], "THERE IS NO NEWER VERSION")
+
+    def test_a_look_without_room_is_left_for_later(self):
+        """The update itself just fits."""
+        self.with_looks()
+        card = self.card()
+        desc, _, size, archive = w.announced(card, w.place(card))
+        for more, comes in ((0, False), (2*len(self.look)-1, False), (2*len(self.look), True)):
+            with self.subTest(more):
+                saved = self.root/f"saved{more}"
+                for tree in (self.flash, self.data):
+                    shutil.copytree(tree, saved/tree.name)
+                Page.asked.clear()
+                os.environ.pop("BIRD_UPDATE_AGREED", None)
+                need = w.need(card, desc, archive, size)
+
+                def usage(path):
+                    here = any(p.name.endswith(h.SUFFIX) for p in self.folder_paths())
+                    return types.SimpleNamespace(free=need - size*here + more)
+                with patch.object(shutil, "disk_usage", usage):
+                    status, shown = self.press(True, True)
+                self.assertEqual((status, self.active(), self.has_look()), (h.RESTART, "v2", comes), shown)
+                self.assertEqual("/get/linnet-2.birdapp" in self.fetched(), comes)
+                for tree in (self.flash, self.data):
+                    shutil.rmtree(tree)
+                    shutil.copytree(saved/tree.name, tree)
+
+    def folder_paths(self):
+        folder = self.data/w.FOLDER
+        return list(folder.iterdir()) if folder.is_dir() else []
+
+    def test_a_lost_connection_is_not_waited_for_with_every_look(self):
+        self.with_looks()
+        for name in ("jay", "linnet"):
+            put(self.data/"Bird", f"apps/{name}-1.birdapp", b"old")
+        Page.status = {f"/get/{name}-2.birdapp": [503]*99 for name in ("jay", "linnet")}
+        self.assertEqual(self.press(True, True)[0], h.RESTART)
+        self.assertEqual(len([p for p in self.fetched() if p.endswith(".birdapp")]), 1)
+
+    def test_b_while_a_look_comes_goes_on_without_it(self):
+        self.with_looks()
+        Page.hang = "/get/linnet-2.birdapp"
+        self.on_show = lambda text: "GETTING THE NEW" in text and self.screen.press_b()
+        status, shown = self.press(True, True)
+        self.assertEqual((status, self.active(), self.has_look()), (h.RESTART, "v2", False), shown)
+        self.assertEqual(self.wifi.read_text().split()[-1], "off")
 
     # ---- the power ----
     def test_what_the_note_does_not_promise_is_fetched_again(self):

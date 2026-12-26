@@ -42,6 +42,7 @@
 
 struct card_line { const char *needs, *text; };
 #include "cards.h"
+#include "../scraper/auto-words.h"      /* SAY_PICTURES: one place for those lines */
 
 static const char *parts = "";
 

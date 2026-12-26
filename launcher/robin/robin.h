@@ -258,9 +258,13 @@ static void rb_copy(const u32 *from, int x0, int y0, int w, int h) {
         volatile u32 *to = (volatile u32 *)(fb + (u64)y * RG34XX_FB_STRIDE);
         const u32 *line = from + y * RW;
         int x = x0, end = x0 + w;
-        if (x & 1) to[x] = line[x], x++;
-        for (; x + 1 < end; x += 2) *(volatile u64 *)(to + x) = *(const u64 *)(line + x);
-        if (x < end) to[x] = line[x];
+        for (; x < end && (x & 3); x++) to[x] = line[x];
+        for (; x + 7 < end; x += 8) {
+            *(volatile xrgb_quad *)(to + x) = *(const xrgb_quad *)(line + x);
+            *(volatile xrgb_quad *)(to + x + 4) = *(const xrgb_quad *)(line + x + 4);
+        }
+        for (; x + 3 < end; x += 4) *(volatile xrgb_quad *)(to + x) = *(const xrgb_quad *)(line + x);
+        for (; x < end; x++) to[x] = line[x];
     }
 }
 
@@ -476,7 +480,7 @@ static const char *rb_title(void) {
     if (view == VIEW_GAMES && active_system != ports_system(&catalog))
         return catalog_system_name(active_system);
     u32 node = view == VIEW_MENU ? menu_page : view_node();
-    return node ? menu_node[node].label : "birdOS";
+    return menu_node[node].label;
 }
 
 static void rb_header(void) {
@@ -599,7 +603,10 @@ static void rb_footer(void) {
 /* ---- the frame ---- */
 
 static void rb_copy_garden(void) {
-    for (u32 i = 0U; i < RW * RH / 2U; i++) ((u64 *)rb_frame)[i] = ((const u64 *)rb_bg)[i];
+    for (u32 i = 0U; i < RW * RH / 4U; i += 2) {
+        ((xrgb_quad *)rb_frame)[i] = ((const xrgb_quad *)rb_bg)[i];
+        ((xrgb_quad *)rb_frame)[i + 1] = ((const xrgb_quad *)rb_bg)[i + 1];
+    }
 }
 
 static void rb_repaint(void) {
@@ -783,3 +790,13 @@ static int look_panel_glyph(int small, u8 c, struct quick_glyph *g) {
     const struct rb_font *font = small ? &rb_small : &rb_mid;
     QUICK_XMB_GLYPH(g, font->glyphs, font->bits, font->ascent, c);
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(rb_frame);
+    (void)rb_say(&rb_mid, 80, 220, goodbye_title(), 0xffffffU, 280);
+    goodbye_give(rb_frame);
+}
+#endif

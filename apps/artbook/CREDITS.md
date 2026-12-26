@@ -3,7 +3,7 @@
 The layouts are redrawn by birdOS's own code. The art, letters and icons are
 read from a pack that `tools/artbook/make-pack.py` makes from the theme's own
 repository. **Neither the pack nor any of the theme's files are in birdOS's
-repository or its programs.** Sharing a pack waits for dani's OK.
+repository or its programs.** Sharing a pack waits for the owner's OK.
 
 Source: [art-book-next-es](https://github.com/anthonycaccese/art-book-next-es) at `9a50ef3`,
 by [Anthony Caccese](https://github.com/anthonycaccese). The repository has **no LICENSE file**. Its README

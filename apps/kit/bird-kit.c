@@ -326,7 +326,15 @@ static int line_end(const char *text, int room, int *shown)
     while (*at && *at != '\n') {
         const char *before = at;
         bool space = *at == ' ';
-        int one = words_columns(words_decode(&at));
+        u32 c = words_decode(&at);
+        int one = words_columns(c);
+        /* Chinese and Japanese have no spaces: a line may also end before any
+         * of their characters but a closing mark. Korean keeps its words. */
+        if (one == 2 && n && c < 0xac00U && c != 0x3001U && c != 0x3002U && c != 0xff0cU &&
+            c != 0xff01U && c != 0xff1fU && c != 0xff1aU && c != 0xff09U) {
+            word = before;
+            at_word = n;
+        }
         if (space) {
             word = at;
             at_word = n;

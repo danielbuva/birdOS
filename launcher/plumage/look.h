@@ -2,6 +2,8 @@
 /* Plumage as a look (launcher/bird-look.h): draws converted themes (docs/ES_THEMES.md). */
 #define LOOK_NAME "plumage"
 #define LOOK_CODE "plumage/plumage.h"
+#define LOOK_PANEL_DRAWS 1
+#define LOOK_PANEL_WHEN (pl_pack.place_count != 0U)
 #define LOOK_PICTURES 1
 #define LOOK_MOVES 1
 #define LOOK_TRY 1 /* menu --try FILE (plumage.h) */

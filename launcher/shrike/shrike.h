@@ -171,9 +171,15 @@ static __attribute__((noinline)) int shrike_put(u32 size, int x, int y_top, cons
             for (u32 done = 0U; done < count; ink++) {
                 u32 run = (u32)(*ink & 15U) + 1U, level = (u32)(*ink >> 4);
                 done += run;
+                if (!level) {
+                    u32 end = column + run;
+                    if (end < glyph->width) column = end;
+                    else { row += (int)(end / glyph->width); column = end % glyph->width; }
+                    continue;
+                }
                 while (run--) {
                     int px = left + (int)column;
-                    if (level && (u32)row < SHRIKE_H && (u32)px < SHRIKE_W) {
+                    if ((u32)row < SHRIKE_H && (u32)px < SHRIKE_W) {
                         u32 *to = &shrike_buffer[row * SHRIKE_W + px];
                         *to = level == 3U ? colour : shrike_mix(*to, colour, level * 85U);
                     }
@@ -345,9 +351,40 @@ static void shrike_hero(u32 which, int dx) {
         u32 byte = *art++, value = byte >> 3, run = (byte & 7U) + 1U;
         if (run == 8U) run += *art++;
         done += run;
+        if (!value) {
+            u32 end = column + run;
+            if (end < pose->width) column = end;
+            else { row += (int)(end / pose->width); column = end % pose->width; }
+            continue;
+        }
+        if (run >= 4U) {
+            /* Long runs need no per-pixel clip or palette lookup. */
+            u32 tone = value == 31U ? SHRIKE_INK : colour[value - 1U];
+            typedef u32 shrike_four __attribute__((vector_size(16),aligned(4),may_alias));
+            shrike_four fill = {tone,tone,tone,tone};
+            while (run) {
+                u32 here = pose->width - column < run ? pose->width - column : run;
+                if ((u32)row < SHRIKE_H) {
+                    int first = left + (int)column, last = first + (int)here;
+                    if (first < 0) first = 0;
+                    if (last > SHRIKE_W) last = SHRIKE_W;
+                    u32 *to = shrike_buffer + row * SHRIKE_W;
+                    if (value == 31U) {
+                        for (; first < last; first++) to[first] = shrike_mix(to[first], SHRIKE_INK, 128U);
+                    } else {
+                        for (; first + 4 <= last; first += 4) *(shrike_four *)(to + first) = fill;
+                        for (; first < last; first++) to[first] = tone;
+                    }
+                }
+                run -= here;
+                column += here;
+                if (column == pose->width) column = 0U, row++;
+            }
+            continue;
+        }
         while (run--) {
             int px = left + (int)column;
-            if (value && (u32)row < SHRIKE_H && (u32)px < SHRIKE_W) {
+            if ((u32)row < SHRIKE_H && (u32)px < SHRIKE_W) {
                 u32 *to = &shrike_buffer[row * SHRIKE_W + px];
                 *to = value == 31U ? shrike_mix(*to, SHRIKE_INK, 128U) : colour[value - 1U];
             }
@@ -358,18 +395,29 @@ static void shrike_hero(u32 which, int dx) {
 
 /* Dots that grow towards the slash: the halftone at its edge. */
 static void shrike_halftone(void) {
+    /* Half-width for the integer disc size and absolute row distance.
+     * This is exactly floor(sqrt(size*size/4 - dy*dy)), for 0..11. */
+    static const signed char half_width[12][6] = {
+        {0, -1, -1, -1, -1, -1},
+        {0, -1, -1, -1, -1, -1},
+        {1, 0, -1, -1, -1, -1},
+        {1, 1, -1, -1, -1, -1},
+        {2, 1, 0, -1, -1, -1},
+        {2, 2, 1, -1, -1, -1},
+        {3, 2, 2, 0, -1, -1},
+        {3, 3, 2, 1, -1, -1},
+        {4, 3, 3, 2, 0, -1},
+        {4, 4, 4, 3, 2, -1},
+        {5, 4, 4, 4, 3, 0},
+        {5, 5, 5, 4, 3, 2},
+    };
     for (int line = 0, y = 6; y < 436; y += 11, line++) {
-        int edge = 474 - y * 120 / 480; /* the slash's left side */
+        int edge = 474 - y * 120 / 480;
         for (int column = 0; column < 12; column++) {
             int cx = edge - 12 - column * 11 - (line & 1) * 5, size = 11 - column;
-            /* size is the radius twice over, in half pixels */
-            for (int dy = -5; dy <= 5; dy++) {
-                int at = y + dy;
-                if (at < 0 || at >= SHRIKE_H) continue;
-                int half = 0;
-                while ((half + 1) * (half + 1) + dy * dy <= size * size / 4) half++;
-                if (dy * dy <= size * size / 4)
-                    shrike_span(at, (cx - half) << 8, ((cx + half) << 8) + 128, SHRIKE_SLATE);
+            for (int dy = -size / 2; dy <= size / 2; dy++) {
+                int at = y + dy, half = half_width[size][dy < 0 ? -dy : dy];
+                shrike_span(at, (cx - half) << 8, ((cx + half) << 8) + 128, SHRIKE_SLATE);
             }
         }
     }
@@ -378,7 +426,14 @@ static void shrike_halftone(void) {
 static void shrike_scene(int hero_dx) {
     static const u16 speed[][4] = {{0, 92, 250, 3},  {60, 128, 300, 2}, {0, 190, 140, 2},
                                    {0, 318, 200, 2}, {90, 404, 250, 4}, {0, 420, 160, 2}};
-    for (u32 i = 0U; i < SHRIKE_W * SHRIKE_H; i++) shrike_buffer[i] = SHRIKE_INK;
+    typedef u32 shrike_four __attribute__((vector_size(16), aligned(4), may_alias));
+    shrike_four ink = {SHRIKE_INK, SHRIKE_INK, SHRIKE_INK, SHRIKE_INK};
+    for (u32 i = 0U; i < SHRIKE_W * SHRIKE_H; i += 16U) {
+        *(shrike_four *)(shrike_buffer + i) = ink;
+        *(shrike_four *)(shrike_buffer + i + 4U) = ink;
+        *(shrike_four *)(shrike_buffer + i + 8U) = ink;
+        *(shrike_four *)(shrike_buffer + i + 12U) = ink;
+    }
     for (u32 i = 0U; i < sizeof(speed) / sizeof(speed[0]); i++)
         shrike_quad(speed[i][1], speed[i][1] + speed[i][3], speed[i][0], speed[i][0],
                     speed[i][0] + speed[i][2], speed[i][0] + speed[i][2], SHRIKE_SLATE);
@@ -656,9 +711,14 @@ static __attribute__((noinline)) void shrike_compose(void) {
 }
 
 static void shrike_show(void) {
-    volatile u64 *to = (volatile u64 *)fb;
-    const u64 *from = (const u64 *)shrike_buffer;
-    for (u32 i = 0U; i < SHRIKE_W * SHRIKE_H / 2U; i++) to[i] = from[i];
+    volatile xrgb_quad *to = (volatile xrgb_quad *)fb;
+    const xrgb_quad *from = (const xrgb_quad *)shrike_buffer;
+    for (u32 i = 0U; i < SHRIKE_W * SHRIKE_H / 4U; i += 4U) {
+        to[i] = from[i];
+        to[i + 1U] = from[i + 1U];
+        to[i + 2U] = from[i + 2U];
+        to[i + 3U] = from[i + 3U];
+    }
     framebuffer_barrier();
     BIRD_PROFILE_RECTANGLE(0, 0, SHRIKE_W, SHRIKE_H);
 }
@@ -698,7 +758,9 @@ static int look_startup(void) {
     shrike_step = SHRIKE_STEPS - 1U;
     shrike_scene(0);
     shrike_band(0, 208, 440, 186, 92, 40, SHRIKE_PAPER);
-    (void)shrike_word(SHRIKE_XL, 24, 215, "BIRDOS", SHRIKE_INK);
+#ifdef BIRD_GOODBYE
+    (void)shrike_word(SHRIKE_XL, 24, 215, LOOK_SAYS("HOME"), SHRIKE_INK);
+#endif
     shrike_show();
     pending_render_invalid = 0U;
     return 1;
@@ -747,4 +809,44 @@ static void look_service(void) {
     shrike_take_pose(now);
     shrike_compose();
     shrike_show();
+}
+
+/* ---- the panel on the Menu button (bird-quick.h) ---- */
+
+static void shrike_quick_fill(int x, int y, int w, int h, int skew, u32 colour) {
+    for (int row = 0; row < h; row++) {
+        int lean = skew * (h - 1 - row) / h;
+        shrike_span(y + row, (x + lean) << 8, (x + w - skew + lean) << 8, colour);
+    }
+}
+
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    u32 pool = shrike_pool_used;
+    const struct { int x, y, w, h; } at = {112, 52, 496, 376};
+    shrike_quick_fill(at.x, at.y, at.w, at.h, 0, SHRIKE_PAPER);
+    shrike_quick_fill(at.x + 4, at.y + 4, at.w - 8, at.h - 8, 0, SHRIKE_INK);
+    shrike_quick_fill(at.x + 14, at.y + 14, 250, 52, 16, SHRIKE_LIME);
+    (void)shrike_word(SHRIKE_M, at.x + 38, at.y + 40 - (int)shrike_cap[SHRIKE_M] / 2, v->title, SHRIKE_INK);
+    if (v->battery[0])
+        (void)shrike_word(SHRIKE_S, at.x + at.w - 40 - shrike_width(SHRIKE_S, v->battery, (u32)string_length(v->battery)),
+                        at.y + 40 - (int)shrike_cap[SHRIKE_S] / 2, v->battery, SHRIKE_SOFT);
+    for (int i = 0; i < v->count; i++) {
+        int y = at.y + 78 + i * 50, lit = i == v->at, top = y + 22 - (int)shrike_cap[SHRIKE_M] / 2;
+        u32 colour = lit ? SHRIKE_INK : SHRIKE_PAPER;
+        if (lit) shrike_quick_fill(at.x + 20, y, at.w - 40, 44, 16, SHRIKE_LIME);
+        (void)shrike_line(SHRIKE_M, at.x + 44, top, v->label[i], 270, colour);
+        if (i == v->light) {
+            int width = shrike_width(SHRIKE_M, v->value, (u32)string_length(v->value)), end = at.x + at.w - 66;
+            (void)shrike_word(SHRIKE_M, end - width, top, v->value, colour);
+            (void)shrike_word(SHRIKE_M, end - width - 26, top, "<", colour);
+            (void)shrike_word(SHRIKE_M, end + 8, top, ">", colour);
+        }
+    }
+    (void)shrike_word(SHRIKE_S, at.x + 40, at.y + at.h - 38, "A", SHRIKE_LIME);
+    (void)shrike_word(SHRIKE_S, at.x + 64, at.y + at.h - 38, v->open, SHRIKE_SOFT);
+    (void)shrike_word(SHRIKE_S, at.x + 200, at.y + at.h - 38, "B", SHRIKE_LIME);
+    (void)shrike_word(SHRIKE_S, at.x + 224, at.y + at.h - 38, v->back, SHRIKE_SOFT);
+    shrike_pool_used = pool;
+    quick_swap(shrike_buffer, (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h});
+    return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
 }

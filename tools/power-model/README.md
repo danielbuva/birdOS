@@ -24,7 +24,7 @@ and stopping the charger before deep sleep (with a cable that fails to wake).
 | Lid shut on a TV, then the TV unplugged: awake behind the shut lid, and the power button is ignored | TV output, in no build | Fixed on main: `bird-dev` says that the lid is still shut. A plain second "close" was tried first, and the model showed it could overtake an open and leave the handheld asleep with the lid open |
 | Power held, then the lid shut while the game's save is written, and the save fails: the screen came back behind the shut lid, the lid forgotten, and it stayed awake until the battery was empty | Hold and shut is ordinary, a failed save is rare | Fixed, `test-bird-standby-awake.py` fails on the old one |
 | Power held (or Quit > Shutdown) on a cable below the cap leaves the charger on | From the source; charging while off is unverified | Fixed on main: the [charge voltage is lowered](../system/README.md#the-limit-while-switched-off). A forced off still leaves it full |
-| A start with the lid already shut (a cable, if it starts an off handheld) stayed awake: nothing read the lid | Every build so far. Unverified that a cable starts it | Fixed on main: the switch is read once, 10 s after the controls start. [Check B38](../../docs/HANDHELD_CHECKS.md) |
+| A start with the lid already shut (a cable, if it starts an off handheld) stayed awake: nothing read the lid | Every build so far. Unverified that a cable starts it | Fixed on main: the switch is read once, 10 s after the controls start. Check B38 |
 
 ## Compared with the real program
 
@@ -33,12 +33,12 @@ apps that hold a lock, and power offs whose game or save fails, now and then two
 state the model can settle in. The program before the last fix is refused, and so are three models with a rule taken out.
 Deep sleep, `bird-fixed-controls`, `bird-powerstate` and the menu's timer are still only read, not run.
 
-## The empty battery, a plan
+## The empty battery, off
 
 `empty.blood` is [the design](../../docs/LOW_BATTERY.md) of "power empty", written before the code: `bird-powerstate` says it
 once, `bird-standby` saves and switches off. Every order of lid, button, cable (twice), a hold already saving, a hanging game,
-a failed save, music behind the lid, an update and a start afterwards: 307,000 states, no save lost. The code (c98b7a76e, off, on
-`dani/project-thread-kjzht6`) was read against it and has all nine rules. **Each rule is needed;
+a failed save, music behind the lid, an update and a start afterwards: 307,000 states, no save lost. The code (off, on `main` since
+2026-12-25) was read against it and has all nine rules. With the switch off, the replay's 40 random runs of the changed `bird-standby` all fit `model.blood`. **Each rule is needed;
 without it a run is found that breaks:**
 
 1. The words on the pipe are told apart. "Empty" never counts as a wake. Once it is known, a lid or button no longer cancels.
@@ -90,8 +90,8 @@ every action is optional. "Never sleeps" and "doesn't wake" are states with no d
 - At most two dispatches are on their way at once.
 - One lasting stay-awake or stay-on lock, one game. Apps without a game session, downloads and
   dimming are not in it: dimming changes the backlight level, never who is asleep.
-- A battery that empties is not in `model.blood`: today nothing saves, the power chip just cuts. The plan has
-  [a model of its own](#the-empty-battery-a-plan).
+- A battery that empties is not in `model.blood`: in today's builds nothing saves, the power chip just cuts. The code for it has
+  [a model of its own](#the-empty-battery-off).
 - A killed `bird-standby` or `bird-powerstate`, failed writes to the hardware, charger faults,
   passthrough, a local charge-limit unit and the playtime limit (it already refuses to ask a
   sleeping handheld) are not in it.

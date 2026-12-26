@@ -35,7 +35,6 @@ static const struct card_line foot_lines[] = {
 #define SAY_ONLINE "We're online! Nice one."
 #define SAY_OFFLINE "No luck this time. It's under %s whenever you like."
 #define SAY_NO_WIFI "No worries. It's under %s when you want it."
-#define SAY_PICTURES "Shall I find pictures for new games, whenever Wi-Fi is on?"
 #define SAY_STORE_WIFI "There's an app store under %s. Apps come over Wi-Fi."
 #define SAY_STORE_CARD "There's an app store under %s. Put apps at the top of my games drive."
 #define SAY_EGG "Honestly? I'm fresh out of the egg, so I might restart on you."

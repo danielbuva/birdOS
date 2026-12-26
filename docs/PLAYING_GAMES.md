@@ -1,10 +1,9 @@
 # How birdOS plays games
 
-**Proposal, 2026-12-22.** Nothing here is in a build or has run on a unit. dani approved step 0 on
-2026-12-23, and its [two lab programs](#step-0-the-two-lab-programs) are written. dani asked for
-the plan the same day: "we aren't just building a player we are building birdOS itself. so
-the player can be completely reimagined to fit our goals and priorities because we control
-the whole stack." [What needs dani](#decisions-for-dani) is at the end.
+**Proposal, 2026-12-22.** Nothing here is in a build or has run on a unit. The owner approved step 0 on
+2026-12-23, and its [two lab programs](#step-0-the-two-lab-programs) are written. The owner asked for
+the plan the same day, on this ground: we are building birdOS itself and not just a player, so the player can be
+completely reimagined to fit our goals and priorities, because we control the whole stack. [What needs the owner](#decisions-for-the-owner) is at the end.
 
 **2026-12-24:** a first [`bird-play`](../apps/player/README.md) is on `main`, off: whole pictures, both save formats shared with
 RetroArch, today's menu and launch. It is steps 1 and 4 without drawing ahead of the light, which still waits for step 0.
@@ -37,8 +36,8 @@ things happen and who owns the screen.
 
 | Moment | What runs | Cost | Basis |
 | --- | --- | --- | --- |
-| Start | The menu writes a request and exits. The [launch owner](../tools/system/bird-run.h) reads the settings files, makes a scope and starts RetroArch, which maps 35 files and opens the GPU, PipeWire, fonts and the core | 0.10 s from hand-over to sound, GB, warm | device, C, [build 12](BASELINE.md) |
-| of which | RetroArch's start: about 80 ms of video setup, 47 connecting to PipeWire, 31 loading fonts, in an older build | about 200 ms then | device, C, [isolated](BOOT_TO_GAME_HANDOFF.md#frontend-work-nobody-uses) |
+| Start | The menu writes a request and exits. The [launch owner](../tools/system/bird-run.h) reads the settings files, makes a scope and starts RetroArch, which maps 35 files and opens the GPU, PipeWire, fonts and the core | 0.10 s from hand-over to sound, GB, warm | device, C, build 12 |
+| of which | RetroArch's start: about 80 ms of video setup, 47 connecting to PipeWire, 31 loading fonts, in an older build | about 200 ms then | device, C, isolated |
 | Press to the next picture | Six cores wait for each flip | 24 to 26 ms median | device, B, isolated |
 | | Every other core: video thread, three images | 35 to 41 ms | device, B |
 | | The same six with [late reading](FRAME_LATENCY.md#late-reading), off until check B6 | 15 to 25 ms | model |
@@ -126,6 +125,12 @@ menu (always alive) ───────────> menu layer ────�
 
 ### Drawing ahead of the light
 
+**Since 2026-12-25 [AHEAD_OF_LIGHT](AHEAD_OF_LIGHT.md) has worked this out with real cores.** The table below is for
+frames of 5 to 15 ms. The games of the light systems take 1.3 to 6 (counted from 316 of them), so there the gain over
+late reading is 1 to 4 ms. Two things below no longer hold. A line that is not ready must not tear: the frame stays
+off the screen and the picture before it is shown whole. And one buffer without a flip leaves a hole in that promise,
+so a frame goes on screen with a flip.
+
 `bird-pace.h` already predicts the slowest recent frame and reads the pad that long before the
 flip. The change is what it waits for: **the first line, not the whole picture.** A few time marks
 in each frame replace the one at its end. The core reads the pad, then runs flat out. It writes each line after the
@@ -181,7 +186,7 @@ libretro side is its first user.
 | Today | Plan |
 | --- | --- |
 | PPSSPP, under the kiosk | We build it from source, so it uses the library in place of SDL and the kiosk. That drops a process, [one redraw of each picture](FRAME_PATH.md) and the kiosk's 92 ms start (device, C, part of which overlaps) |
-| DS | DSperate, if dani picks it, already drives the panel itself and takes the same library. DraStic is closed and stays under the kiosk |
+| DS | DSperate, if the owner picks it, already drives the panel itself and takes the same library. DraStic is closed and stays under the kiosk |
 | N64, Dreamcast, Saturn | In `bird-play`, with the GPU drawing straight into the shown buffers, two of them |
 | OpenBOR | Later. It works under the kiosk |
 | Ports | Unchanged, under the kiosk and PipeWire. No work for single ports |
@@ -237,14 +242,14 @@ build, not a setting. Going back is one line in that table, because the saves ar
 
 | | Step | Ships | Measured against | Passes if | Way back |
 | ---: | --- | --- | --- | --- | --- |
-| 0 | **[Two lab programs](#step-0-the-two-lab-programs)**, on A or B. One draws a moving pattern a set distance ahead of the light, on the [scaled layer](PLANE_DISPLAY.md). One plays a tone straight into the codec at 32,040, 32,768, 44,100, 48,000 and 65,536 Hz and changes the rate | Nothing, it decides the rest. Checks [B6 and B6b](HANDHELD_CHECKS.md) run beside it, in RetroArch | - | No tear with 1.5 ms spare in ten minutes, also with busy loops. No click or gap, right pitch | Nothing installed |
+| 0 | **[Two lab programs](#step-0-the-two-lab-programs)**, on A or B. One draws a moving pattern a set distance ahead of the light, on the [scaled layer](PLANE_DISPLAY.md). One plays a tone straight into the codec at 32,040, 32,768, 44,100, 48,000 and 65,536 Hz and changes the rate | Nothing, it decides the rest. Checks B6 and B6b run beside it, in RetroArch | - | No tear with 1.5 ms spare in ten minutes, also with busy loops. No click or gap, right pitch | Nothing installed |
 | 1 | **`bird-play` for GBA** (Mac). It is the best first core: line by line already, and on the slow queue today | GBA with less delay and memory | RetroArch as shipped (35.5 ms on B) and with two images and late reading. `play-trace --arm play`, press-sound, PSS | Press to picture at least 15 ms better than shipped and 3 ms better than any RetroArch setting that keeps every picture, no more late or torn pictures in ten minutes in three games, no sound gap, saves cross over | Table line |
 | 2 | **The menu stays** (Mac: launcher, launch owner, exit helper) | Leaving and pausing at once, birdOS's own menu over a game, for moved cores | Build 12: 111 ms to return, 0.10 s to start, 3.3 ms menu press | Return under 40 ms, start no slower, menu press unchanged, 100 killed games all end at the menu | The menu exits at launch as today |
 | 3 | **On-device settings record** | Game settings on the handheld, no settings work at launch | Launch time | Every carried setting shows its old value | RetroArch's files are left as they were |
 | 4 | **The other CPU cores**: Mega Drive, Master System, PC Engine, GB, SNES, NES, PlayStation, then the rest | Each core when it passes | As step 1 | As step 1 | Table line |
 | 5 | **The last game stays in RAM** (Mac) | Coming back at once | Memory at the menu, resume time | Saves right after 50 rounds of leave, return and power cut. RAM always freed in time | A constant |
 | 6 | **GPU cores** | N64, Dreamcast and Saturn without the second pass | Pictures a second, late pictures, GPU busy share | No fewer pictures, less delay | Table line |
-| 7 | **PPSSPP**, and DS after dani's choice, on the library | PSP without the kiosk | Start 479 ms to sound on C, B1's kiosk numbers | Better on both | The kiosk route |
+| 7 | **PPSSPP**, and DS after the owner's choice, on the library | PSP without the kiosk | Start 479 ms to sound on C, B1's kiosk numbers | Better on both | The kiosk route |
 | 8 | **RetroArch leaves the base** | A smaller SYSTEM, one way to play | Size, and every [feature](#features) checked off | Nothing in the first list missing | It is still a part |
 
 If step 0 shows tears, steps 1 to 8 keep their shape with whole pictures and late reading. The
@@ -259,7 +264,7 @@ Step 0 and the code of 1, 3, 4, 6 and 7 can be written in the cloud. Each step a
 Written 2026-12-23, run on no unit. How to build and run them:
 [light-race](../tools/a53/README.md#drawing-ahead-of-the-light-isolated-lab-only) and
 [codec-rate](../tools/a53/README.md#a-tone-at-a-games-own-rate-isolated-lab-only). The check is
-[A1](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
+A1.
 
 - **No trial kernel.** `light-race` takes the scaled layer when a kernel has it and otherwise the menu's own, which reads
   memory the same way. That answers the timing. Whether the scaled layer itself is clean stays with B6b.
@@ -297,9 +302,9 @@ Written 2026-12-23, run on no unit. How to build and run them:
    files, so both should compile the same ones.
 6. **HDMI.** A TV has its own timing. It keeps whole pictures until someone tests more.
 
-## Decisions for dani
+## Decisions for the owner
 
-1. **Start with step 0?** Yes (dani, 2026-12-23). Everything else waits for its result.
+1. **Start with step 0?** Yes (2026-12-23). Everything else waits for its result.
 2. **After step 0: is a rare torn line better than a late picture?** A can show both side by side.
 3. **RetroArch in the end:** an optional part, off by default (proposed), or gone completely.
 4. **May the last game stay in memory at the menu?** It makes coming back instant and uses 10 to 190 MB

@@ -7,3 +7,5 @@
 #define LOOK_MOVES 1
 /* For FILM_COST: a whole screen anew, or one frame of a moving cursor. */
 #define LOOK_FILM_COST(wave) ((wave) ? tn_move_frame(128U) : tn_scene(256U))
+/* The quick panel in the look's own drawing. */
+#define LOOK_PANEL_DRAWS 1

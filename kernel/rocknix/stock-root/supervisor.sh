@@ -91,6 +91,8 @@ REQUEST_MODE=
 case "${1:-}" in
 	--request-poweroff) REQUEST_MODE=poweroff ;;
 	--request-reboot) REQUEST_MODE=reboot ;;
+	# bird-standby, switching off with an empty battery (docs/LOW_BATTERY.md).
+	--keep-saves) REQUEST_MODE=keep ;;
 esac
 
 # Only the stock service with its separate panel pre-start removed opts in.
@@ -178,6 +180,7 @@ supervisor_signal() {
 	uptime_now
 	stop_first_game
 	leave_logs
+	[ -z "${AFTER_GAME:-}" ] || after_game_keep
 	exit 0
 }
 trap 'supervisor_signal TERM' TERM
@@ -364,6 +367,18 @@ save_notice() {
 		"$names"$'\nTHE CARD MAY BE FULL. MAKE ROOM.' || :
 }
 
+# Every unwritten save, for an empty battery: nothing refuses, as staying on
+# would lose it. Fails when one could not be copied.
+keep_saves() {
+	local pending result=0
+	CARD_GIVEN_UP=
+	for pending in "$CONTENT_STATE_DIR"/unsaved-*; do
+		[ -e "$pending" ] || [ -L "$pending" ] || continue
+		claim_settled "$pending" || result=1
+	done
+	return "$result"
+}
+
 # A game that runs and can't be ended refuses, once per start.
 GAME_REFUSED=${BIRD_GAME_REFUSED:-/run/bird/shutdown-refused-game}
 game_refused_once() {
@@ -461,6 +476,13 @@ player_may_start() {
 			;;
 	esac
 }
+# A reading says the battery is as good as empty (docs/LOW_BATTERY.md): the
+# file is there only in a build with that switch on. $1 as above.
+battery_may_start() {
+	case "$1" in [1-5]) ;; *) return 0 ;; esac
+	"$INPUT_TESTER" --notice 'BATTERY EMPTY' 'PLUG IN.' || :
+	return 1
+}
 # The installed list is read once for each start of something: without apps
 # that is the one failed open it costs.
 APPS_TEXT=
@@ -511,40 +533,114 @@ play_limit_end() {
 }
 
 # What installed apps do after a game, such as syncing saves (docs/APPS.md,
-# "on after-game"). Started once the next menu is up and stopped before
-# anything else runs. Standby stops it too (bird-standby.c).
-# After a switch there are several games, a line each, one after the other.
+# "on after-game"). Nothing of them is touched until the next menu has been up
+# for a while, and bird-scope then opens only those that are set up. Stopped
+# before anything else runs, and by standby (bird-standby.c).
+# After a switch there are several games, a line each, one after the other. What
+# was stopped before its end is done after the next menu, also when that is the
+# one after the next start (after_game_keep).
 AFTER_GAME=
+AFTER_KEPT=${BIRD_AFTER_KEPT:-/storage/.config/bird-after-game}
+AFTER_LOADED=
 AFTER_PID=
+AFTER_GAME_DELAY=${BIRD_AFTER_GAME_DELAY:-5}
+AFTER_GROUP=/sys/fs/cgroup/system.slice/bird-hook-after-game.scope
+AFTER_HOMES=${BIRD_APP_HOMES:-/storage/.config/bird-apps}
+# Ends with 20 and the number of games that are done. Any other end, by a signal
+# or a fault, says that none is.
 after_games() {
-	local address child=
-	trap 'kill "$child" 2>/dev/null; wait; exit 0' TERM
+	# $! names the last child from the moment it exists. Before the first it is
+	# the supervisor's, such as the menu.
+	local address finished=0 dark= before=${!:-}
+	trap '[ "${!:-}" = "$before" ] || kill "$!" 2>/dev/null || :; wait; exit "$((finished + 20))"' TERM
+	sleep "$AFTER_GAME_DELAY" &
+	wait "$!"
+	[ ! -e "$AFTER_KEPT" ] || rm -f "$AFTER_KEPT"
 	while IFS= read -r address; do
+		# Standby came first, and it ends only what already runs.
+		{ IFS= read -r dark <"$BACKLIGHT_POWER"; } 2>/dev/null || :
+		[ "$dark" != 4 ] && [ "$finished" -lt 99 ] || break
 		"$CONTENT_CLIENT" hook after-game "$address" </dev/null &
-		child=$!
-		wait "$child"
+		# 75: standby ended it.
+		wait "$!" || [ "$?" -ne 75 ] || break
+		finished=$((finished + 1))
 	done <<<"$1"
+	exit "$((finished + 20))"
+}
+# What a switch-off left, once: behind the first menu, or before a switch-off that
+# comes sooner writes the file again. One failed open without it.
+after_game_load() {
+	local kept=
+	[ -z "$AFTER_LOADED" ] || return 0
+	AFTER_LOADED=1
+	{ IFS= read -r -d '' kept <"$AFTER_KEPT"; } 2>/dev/null || :
+	[ -n "$kept" ] || return 0
+	AFTER_GAME=${kept%$'\n'}${AFTER_GAME:+$'\n'$AFTER_GAME}
+	read_apps
 }
 after_game_start() {
-	local address=$AFTER_GAME
-	AFTER_GAME=
-	[ -n "$address" ] && [ -x "$CONTENT_CLIENT" ] || return 0
-	case "$APPS_TEXT" in *$'\tafter-game\t'*) ;; *) return 0 ;; esac
-	case "$address" in
-		*$'\n'*) after_games "$address" >/dev/null 2>&1 & ;;
-		*) "$CONTENT_CLIENT" hook after-game "$address" </dev/null >/dev/null 2>&1 & ;;
+	after_game_load
+	[ -n "$AFTER_GAME" ] || return 0
+	case "$APPS_TEXT" in
+		*$'\tafter-game\t'*) ;;
+		*) AFTER_GAME=; return 0 ;;
 	esac
+	[ -x "$CONTENT_CLIENT" ] || return 0
+	after_games "$AFTER_GAME" >/dev/null 2>&1 &
 	AFTER_PID=$!
 }
 after_game_stop() {
 	[ -n "$AFTER_PID" ] || return 0
-	if kill -0 "$AFTER_PID" 2>/dev/null; then
-		# The starter first, so it can't start anything behind the stop.
-		kill "$AFTER_PID" 2>/dev/null || :
-		wait "$AFTER_PID" 2>/dev/null || :
-		"$CONTENT_CLIENT" hook stop after-game || :
-	fi
+	# The starter first, so it can't start anything behind the stop.
+	after_game_end
+	[ ! -e "$AFTER_GROUP" ] || "$CONTENT_CLIENT" hook stop after-game || :
+}
+after_game_end() {
+	local finished=0
+	[ -n "$AFTER_PID" ] || return 0
+	kill "$AFTER_PID" 2>/dev/null || :
+	wait "$AFTER_PID" 2>/dev/null || finished=$?
 	AFTER_PID=
+	[ "$finished" -ge 20 ] && [ "$finished" -lt 120 ] || finished=20
+	finished=$((finished - 20))
+	while [ "$finished" -gt 0 ] && [ -n "$AFTER_GAME" ]; do
+		case "$AFTER_GAME" in
+			*$'\n'*) AFTER_GAME=${AFTER_GAME#*$'\n'} ;;
+			*) AFTER_GAME= ;;
+		esac
+		finished=$((finished - 1))
+	done
+}
+# Switching off: what is still to do goes on the card, if an app is set up for
+# it. The programs themselves are PID 1's to end, so nothing waits for them.
+after_game_keep() {
+	local key id event flag program
+	after_game_end
+	[ -n "$AFTER_GAME" ] || return 0
+	after_game_load
+	case "$APPS_TEXT" in *$'\tafter-game\t'*) ;; *) return 0 ;; esac
+	while IFS=$'\t' read -r key id event flag program; do
+		[ "$key:$event" = on:after-game ] && [ -n "$program" ] && [ -e "$AFTER_HOMES/$id/$flag" ] || continue
+		{ printf '%s\n' "$AFTER_GAME" >"$AFTER_KEPT"; } 2>/dev/null || :
+		return 0
+	done <<<"$APPS_TEXT"
+}
+
+# Box art by itself (docs/SCRAPER.md#by-itself). Without the app both are one
+# missing file.
+ART_ASK=${BIRD_ART_ASK:-/run/bird/art-ask}
+ART_GROUP=${BIRD_ART_GROUP:-/sys/fs/cgroup/system.slice/bird-hook-fetch.scope}
+# Before a game: what fetches pictures is killed, and nothing waits for it to
+# die. One write, no program, and one failed open when nothing fetched. What it
+# keeps on the card is safe against a cut at any point (apps/scraper/store.h).
+art_stop() {
+	[ ! -e "$ART_GROUP" ] || { echo 1 >"$ART_GROUP/cgroup.kill"; } 2>/dev/null || :
+}
+# Between a screen that had Wi-Fi and the menu, once: by itself or not?
+art_ask() {
+	[ -e "$ART_ASK" ] || return 0
+	rm -f "$ART_ASK"
+	"$CONTENT_CLIENT" hook ask </dev/null || :
 }
 
 # A game that just closed may still be writing its state behind the menu. The
@@ -710,6 +806,7 @@ request_reboot() {
 	read_apps
 	play_note q
 	finish_saves || return $?
+	after_game_keep
 	use_start_look
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_reboot_client
@@ -726,13 +823,28 @@ request_reboot() {
 	return "$result"
 }
 
+# The plain goodbye's program (launcher/bird-goodbye.h). No build ships it yet.
+GOODBYE=${BIRD_GOODBYE:-/flash/bird/bird-goodbye}
+
+# The picture for the time switching off takes anyway (bird-goodbye.h): the
+# look's own program beside its menu, or the plain one. It is never waited for.
+# Fails when there is none, as in every build so far, or none is ready.
+goodbye_start() {
+	local own=${LAUNCHER%/*}/goodbye
+	# A theme chosen in the early menu may not be known yet: then the plain one.
+	# Its folder is not waited for, and settle_launcher's line stays unread.
+	[ "$LAUNCHER" != "$OUR_LAUNCHER" ] && [ -x "$own" ] || own=$GOODBYE
+	[ -x "$own" ] || return 1
+	"$own" </dev/null >/dev/null 2>&1 &
+}
 request_poweroff() {
 	local result
 	CARD_GIVEN_UP=
 	close_game || return $?
 	select_shutdown_mode writing || return $?
 	# Perceived shutdown ends when the light goes out: do it before any I/O.
-	[ "$SHUTDOWN_MODE" = ordered ] || { backlight_power 4; panel_sleep; }
+	[ "$SHUTDOWN_MODE" = ordered ] || { [ "${1:-}" = menu ] && goodbye_start; } ||
+		{ backlight_power 4; panel_sleep; }
 	settle_logs
 	uptime_now "Bird shutdown requested boot_id=$BOOT_ID mode=$SHUTDOWN_MODE uptime=" \
 		>"$SHUTDOWN_LOG"
@@ -740,6 +852,7 @@ request_poweroff() {
 	read_apps
 	play_note q
 	finish_saves || return $?
+	after_game_keep
 	use_start_look
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_poweroff_client
@@ -763,7 +876,9 @@ if [ -n "$REQUEST_MODE" ]; then
 	exec 2>&1
 	uptime_now "bird dev request=$REQUEST_MODE uptime="
 	player_known
-	if [ "$REQUEST_MODE" = poweroff ]; then
+	if [ "$REQUEST_MODE" = keep ]; then
+		keep_saves
+	elif [ "$REQUEST_MODE" = poweroff ]; then
 		request_poweroff
 	else
 		request_reboot
@@ -1015,11 +1130,13 @@ run_content() {
 	# start. bird-first.h leaves the game to us when one of them has a say, so
 	# none is asked about a game that already runs. A new one belongs there too.
 	[ -n "$first" ] || [ -z "$PLAYER$PLAYER_LOST" ] || player_may_start "${kind:-$1}" || return 0
+	[ -n "$first" ] || [ ! -e "${BATTERY_EMPTY:-/run/bird/battery-empty}" ] || battery_may_start "${kind:-$1}" || return 0
 	read_apps
 	if [ -n "$address" ] && [ -z "$first" ]; then
 		play_limit_begin || return 0
 		play_note g "$address"
 	fi
+	art_stop
 	# Not in the middle of a game that chose its own.
 	[ -n "$first" ] || transition_boost
 	# The source system starts games and ports in one process. It
@@ -1163,6 +1280,17 @@ run_update() {
 	printf 'bird update result=%s uptime=' "$result"
 	uptime_now
 	[ "$result" -ne 10 ] || request_reboot || :
+	return 0
+}
+
+# Manage > Software > Emulators (docs/CHOICES.md). Its screen runs the updater
+# for the ones that are parts.
+run_emulators() {
+	if [ ! -x /usr/bin/bird-emulators ]; then
+		printf 'bird emulators not on this card\n'
+	elif ! python3 -B /usr/bin/bird-emulators "/flash/bird-releases/$RELEASE_ID"; then
+		printf 'bird emulators screen failed; returning to launcher\n'
+	fi
 	return 0
 }
 
@@ -1340,6 +1468,7 @@ run_app() {
 	printf 'bird app result=%s uptime=' "$result"
 	uptime_now
 	[ ! -e "$LIBRARY_CHANGED" ] || renew_library app
+	art_ask
 	return 0
 }
 
@@ -1363,7 +1492,7 @@ dispatch_handoff_action() {
 	uptime_now
 	case "$ACTION" in
 		10) consume_handoff_action && first_game ;;
-		11) consume_handoff_action && request_poweroff ;;
+		11) consume_handoff_action && request_poweroff menu ;;
 		12) consume_handoff_action && run_portmaster ;;
 		13) consume_handoff_action ;;
 		14) consume_handoff_action && request_reboot ;;
@@ -1381,6 +1510,7 @@ dispatch_handoff_action() {
 		26) consume_handoff_action && run_collection_name ;;
 		27) consume_handoff_action && run_players ;;
 		28) consume_handoff_action && run_theme picture ;;
+		29) consume_handoff_action && run_emulators ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -1393,7 +1523,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -1415,6 +1545,10 @@ accept_completed_early_action() {
 
 service_handoff_action() {
 	accept_completed_early_action
+	# A first menu that was left before we could adopt it, for a game or a tool:
+	# settled before that runs. One that stopped without a choice is not.
+	[ ! -e "$FIRST_FRAME" ] || [ ! -e "$HANDOFF_ACTION" ] ||
+		! read_completed_handoff_action || settle_selectors
 	dispatch_handoff_action
 	# Preserve the existing behavior for a runner or poweroff-client failure:
 	# those results resume the launcher rather than becoming health failures.
@@ -1465,7 +1599,7 @@ leave_own_theme() {
 	case "$selector" in */bird-menu/*/own-theme-*) ;; *) return 1 ;; esac
 	python3 -B "$THEMES" failed || return 1
 	/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'YOUR THEME STOPPED' \
-		'THE BIRDOS MENU IS BACK.
+		'THE BUILT-IN MENU IS BACK.
 YOU CAN CHOOSE THE THEME AGAIN.' || :
 }
 
@@ -1573,6 +1707,25 @@ retire_early_launcher() {
 	kill -KILL "$pid" 2>/dev/null || :
 }
 
+# A new build's one try (docs/LOADER_SAFETY.md). Settled once, as soon as a menu
+# has drawn: the watchdog gives the build 90 s to get here, and a person may stay
+# in that menu or in a game for far longer. In the foreground, so Updates can't
+# open meanwhile. On every other start the two selectors say the same, and a card
+# without the second has neither.
+EXTLINUX=${BIRD_EXTLINUX:-/flash/extlinux}
+TRIAL_DUE=1
+settle_selectors() {
+	local one= two=
+	[ -n "$TRIAL_DUE" ] || return 0
+	TRIAL_DUE=
+	[ -e "$EXTLINUX/trial.conf" ] || return 0
+	{ IFS= read -r -d '' one <"$EXTLINUX/extlinux.conf"; } 2>/dev/null || :
+	{ IFS= read -r -d '' two <"$EXTLINUX/trial.conf"; } 2>/dev/null || :
+	[ "$one" != "$two" ] || return 0
+	python3 -B "/flash/bird-releases/$RELEASE_ID/update/handheld.py" trial ||
+		printf 'bird update trial failed\n'
+}
+
 adopt_early_launcher() {
 	local pid=$1
 	early_launcher_adoptable "$pid" || return 1
@@ -1581,6 +1734,7 @@ adopt_early_launcher() {
 	uptime_now
 	EARLY_DUE=open
 	settle_logs
+	settle_selectors
 	# pidfd_open + ppoll sleeps inside the kernel. The supervisor does no
 	# periodic kill(2), /proc scan or timer wakeup while Bird owns the menu.
 	if ! "$PIDWAIT" "$pid"; then
@@ -1757,8 +1911,11 @@ show_start_picture() {
 	[ -d "$START_MENUS" ] || return 0
 	(
 		trap - TERM HUP INT
-		selector= number=
+		selector= number= trial=
 		{ IFS= read -r -d '' selector <"$START_SELECTOR"; } 2>/dev/null || :
+		# During a new build's try the start came from the second selector.
+		{ IFS= read -r -d '' trial <"${START_SELECTOR%/*}/trial.conf"; } 2>/dev/null || :
+		[ -z "$trial" ] || case "$trial" in *"bird_release=$RELEASE_ID "*) selector=$trial ;; esac
 		case "$selector" in */bird-menu/*/start-picture-*) ;; *) exit 0 ;; esac
 		number=${selector##*/start-picture-}
 		number=${number%%.cpio.gz*}
@@ -1851,7 +2008,7 @@ menu_crashed() {
 		rm -f /run/bird/look
 		leave_own_theme ||
 			/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
-				'YOU GET THE BIRDOS MENU UNTIL THE NEXT START.' || :
+				'YOU GET THE BUILT-IN MENU UNTIL THE NEXT START.' || :
 		return 0
 	fi
 	now=$(uptime_now)
@@ -1870,7 +2027,7 @@ menu_crashed() {
 	# Refused while a save is unfinished: then the menu gets another try.
 	request_poweroff || :
 }
-MENU_CRASH_TEXT='BIRDOS WILL SWITCH OFF NOW.
+MENU_CRASH_TEXT='THE HANDHELD WILL SWITCH OFF NOW.
 TURN IT ON TO TRY AGAIN.
 
 IF THIS COMES BACK HOLD L2 AND R2
@@ -1897,6 +2054,7 @@ while :; do
 	fi
 	settle_logs
 	after_game_start
+	settle_selectors
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
@@ -1906,7 +2064,7 @@ while :; do
 	uptime_now
 	case "$RESULT" in
 		10) run_games ;;
-		11) request_poweroff ;;
+		11) request_poweroff menu ;;
 		12) run_portmaster ;;
 		13)
 			printf 'bird launcher user-requested reload\n'
@@ -1926,6 +2084,7 @@ while :; do
 		26) run_collection_name ;;
 		27) run_players ;;
 		28) run_theme picture ;;
+		29) run_emulators ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			menu_crashed

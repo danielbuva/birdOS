@@ -213,14 +213,16 @@ static int bb_width(const struct bb_font *font, const char *text) {
 static void bb_glyph_draw(const struct bb_font *font, u32 face, int x, int base, u32 colour) {
     const struct bb_glyph *g = &font->glyph[face];
     u32 stride = (g->width + 1U) / 2U;
-    for (int row = 0; row < g->height; row++) {
+    int left = x + g->left, y0 = base + g->top;
+    int from = left < 0 ? -left : 0, end = left + g->width > BB_W ? BB_W - left : g->width;
+    int top = y0 < 0 ? -y0 : 0, bottom = y0 + g->height > BB_H ? BB_H - y0 : g->height;
+    for (int row = top; row < bottom; row++) {
         const u8 *bits = font->bits + g->at + (u32)row * stride;
-        int at = base + g->top + row;
-        if (at < 0 || at >= BB_H) continue;
-        for (int column = 0; column < g->width; column++) {
+        int at = y0 + row;
+        for (int column = from; column < end; column++) {
             u32 ink = bits[column / 2] >> (column & 1 ? 4 : 0) & 15U;
-            int put = x + g->left + column;
-            if (!ink || put < 0 || put >= BB_W) continue;
+            int put = left + column;
+            if (!ink) continue;
             u32 *to = bb_fb + at * BB_W + put;
             *to = bb_mix(*to, colour, ink * 17U + (ink >> 3));
         }
@@ -378,7 +380,11 @@ static const char *bb_place_name(void) {
         if (name) return name;
     }
     u32 node = view == VIEW_MENU ? menu_page : view_node();
-    return node ? menu_node[node].label : "BIRDOS ARENA";
+#ifdef BIRD_GOODBYE
+    return node ? menu_node[node].label : LOOK_SAYS("ARENA");
+#else
+    return node ? menu_node[node].label : "ARENA";
+#endif
 }
 
 static u32 bb_trail(char *out, u32 size) {
@@ -445,11 +451,21 @@ static void bb_sky(u64 now) {
     for (int y = 0; y < BB_TOP; y++) {
         u32 *to = bb_fb + y * BB_W;
         u32 night = bb_mix(BB_NIGHT, 0x142044U, (u32)y * 256U / BB_TOP);
-        for (int x = 0; x < BB_W; x++) {
-            int a = x - 48, b = x - 672, dy = (y - 30) * 2;
-            u32 da = (u32)(a * a + dy * dy), db = (u32)(b * b + dy * dy);
-            u32 glow = (da < 16384U ? (16384U - da) * left >> 15 : 0U) +
-                       (db < 16384U ? (16384U - db) * right >> 15 : 0U);
+        /* The two circles have radius 128 and do not intersect. Between
+         * them the night is constant, with neither glow to calculate. */
+        int dy = (y - 30) * 2;
+        u32 yy = (u32)(dy * dy);
+        for (int x = 0; x < 176; x++) {
+            int dx = x - 48;
+            u32 d = (u32)(dx * dx) + yy;
+            u32 glow = d < 16384U ? (16384U - d) * left >> 15 : 0U;
+            to[x] = glow ? bb_mix(night, 0xbfd2ffU, glow) : night;
+        }
+        bb_rect(176, y, 544 - 176, 1, night);
+        for (int x = 544; x < BB_W; x++) {
+            int dx = x - 672;
+            u32 d = (u32)(dx * dx) + yy;
+            u32 glow = d < 16384U ? (16384U - d) * right >> 15 : 0U;
             to[x] = glow ? bb_mix(night, 0xbfd2ffU, glow) : night;
         }
     }
@@ -752,9 +768,24 @@ static void bb_panel(void) {
     } else if (!(view_takes_pictures() && item < ITEM_MEDIA && picture_item != item)) {
         bb_shirt(item, selection + 1U);
     } /* else: not read yet, and a shirt would only flash before the picture */
+    struct look_lines details;
+    int told = look_lines(&details, 0);
+    if (told && under == 376) {
+        /* The list names the game: under its picture stand its figures. */
+        (void)bb_write(&bb_small, BB_PANEL_X + 10, under, details.who, BB_WHITE, BB_PANEL_W - 24);
+        (void)bb_write(&bb_small, BB_PANEL_X + 10, under + 22, details.what, BB_WHITE, BB_PANEL_W - 24);
+        if (system)
+            (void)bb_write(&bb_small, BB_PANEL_X + 10, under + 46, system, BB_AMBER, BB_PANEL_W - 24);
+        return;
+    }
     bb_two_lines(BB_PANEL_X + 10, under, name, BB_WHITE, BB_PANEL_W - 24);
     if (system)
         (void)bb_write(&bb_small, BB_PANEL_X + 10, under + 50, system, BB_AMBER, BB_PANEL_W - 24);
+    if (told) {
+        /* The player's card figures. */
+        (void)bb_write(&bb_small, BB_PANEL_X + 10, under + 74, details.who, BB_WHITE, BB_PANEL_W - 24);
+        (void)bb_write(&bb_small, BB_PANEL_X + 10, under + 96, details.what, BB_WHITE, BB_PANEL_W - 24);
+    }
 }
 
 static void bb_cards(void) {
@@ -860,7 +891,13 @@ static void bb_put(int top, int end, int left, int right) {
     for (int y = top; y < end; y++) {
         const u64 *from = (const u64 *)(bb_back + y * BB_W + left);
         volatile u64 *to = (volatile u64 *)(fb + (u64)y * RG34XX_FB_STRIDE + (u64)left * 4U);
-        for (int n = (right - left) / 2; n; n--) *to++ = *from++;
+        int n = (right - left) / 2;
+        for (; n >= 4; n -= 4) {
+            ((volatile xrgb_quad *)to)[0] = ((const xrgb_quad *)from)[0];
+            ((volatile xrgb_quad *)to)[1] = ((const xrgb_quad *)from)[1];
+            to += 4; from += 4;
+        }
+        for (; n; n--) *to++ = *from++;
     }
 }
 
@@ -1176,3 +1213,13 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     quick_swap(bb_back, at);
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(bb_back);
+    (void)bb_write(&bb_name, 360 - bb_width(&bb_name, goodbye_word) / 2, 250, goodbye_word, 0xffffffU, 600);
+    goodbye_give(bb_back);
+}
+#endif

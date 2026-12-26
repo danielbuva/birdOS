@@ -6,6 +6,8 @@
   --kernel FILE   start FILE instead of BOOT's KERNEL, on the installed build too
   --initrd FILE   start with FILE as the early archive, on the installed build too
   --append TEXT   add kernel arguments, after the ones in the selector
+  --start FILE    put a START beside the kernel, for a bird-boot in two parts
+  --spare FILE    and a second build in a folder of its own, named by a spare.conf: the same kernel, archive and tree with this START
   --sample        keep bird-bench's boot sample of the trial in OUT/sample.json
 
   trial.py BOOT PAYLOAD OUT --installed [--times N]    bird-boot starts the card's own build
@@ -16,6 +18,10 @@ and starts the build in BOOT, which the card must select, N times from memory. L
 takes the watchdog itself, so a hang after that needs R. Every start's sample stays in
 OUT. --way-back takes the lab form, says that the last start did not finish, and wants
 U-Boot to start the card's own build. Both end with an ordinary restart.
+With --way-back and --start a bird-boot in two parts starts the card's own build, with that U-Boot
+behind it and the words of --append, and Linux takes the watchdog itself. --ends says who has
+to come up: START, U-Boot because START is bad, the START of --spare, or the card's own loader
+after START hung for 16 s.
 
 With --hang, `--append "rdinit=/none panic=0"` stops the trial before anything
 is mounted, so the watchdog's hard restart cannot damage a mounted partition.
@@ -65,8 +71,9 @@ def device_tree(blob):
         return path.read_bytes()
 
 
-def image(boot, kernel=None, extra="", initrd=None, uboot=None):
+def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spare=None, fed=False):
     """A one-piece FAT volume with what the loader reads. Nothing else uses it.
+    fed: Linux finds the watchdog and feeds it, as in every ordinary start.
     Returns the release, its bytes and the sector in it where the U-Boot lies."""
     fat32 = runpy.run_path(str(ROOT / "kernel/rocknix/trim/check-release-boot.py"))["fat32_prefix"]
     disk = fat32(b"BIRDTRIAL"[:8], cluster=2)
@@ -77,12 +84,12 @@ def image(boot, kernel=None, extra="", initrd=None, uboot=None):
     append, = re.findall(r"^\s*APPEND .*$", selector, re.M)
     # The mark tells the trial from the card's own start of the same build.
     append = " ".join(filter(None, (append, extra, "bird.trial=1")))
-    conf = f"LABEL BIRD\n  LINUX /KERNEL\n  INITRD /INITRD\n  FDT /BOARD.DTB\n{append}\n".encode()
-    rows = b""
-    for name, data in ((b"KERNEL     ", (kernel or boot / "KERNEL").read_bytes()),
-                       (b"INITRD     ", (initrd or boot / "bird-initramfs.cpio.gz").read_bytes()),
-                       (b"BOARD   DTB", device_tree((boot / "dtb.img").read_bytes())),
-                       (b"TRIAL   CON", conf), *([(b"UBOOT   BIN", uboot)] if uboot else [])):
+    def conf(folder, more=""):
+        return f"LABEL BIRD\n  LINUX {folder}/KERNEL\n  INITRD {folder}/INITRD\n  FDT {folder}/BOARD.DTB\n{append}{more}\n".encode()
+
+    def put(data):
+        """The file's row without its name, and its sector."""
+        nonlocal free
         count = max(1, (len(data) + 1023) // 1024)
         first, free = free, free + count
         for i in range(first, free):
@@ -91,9 +98,25 @@ def image(boot, kernel=None, extra="", initrd=None, uboot=None):
         at = (root + (first - 2) * 2) * 512
         disk.extend(bytes(max(0, at + count * 1024 - len(disk))))
         disk[at:at + len(data)] = data
-        rows += struct.pack("<11sB8xH4xHI", name, 0x20, first >> 16, first & 0xffff, len(data))
+        return first, at // 512
+
+    def row(name, first, size, kind=0x20):
+        return struct.pack("<11sB8xH4xHI", name, kind, first >> 16, first & 0xffff, size)
+
+    build = [(b"KERNEL     ", (kernel or boot / "KERNEL").read_bytes()),
+             (b"INITRD     ", (initrd or boot / "bird-initramfs.cpio.gz").read_bytes()),
+             (b"BOARD   DTB", (boot / "dtb.img").read_bytes() if fed else device_tree((boot / "dtb.img").read_bytes()))]
+    rows, at = b"", 0
+    if spare:
+        inside = b"".join(row(name, put(data)[0], len(data)) for name, data in [*build, (b"START      ", spare)])
+        rows += row(b"SPARE      ", put(inside.ljust(1024, b"\0"))[0], 0, 0x10)
+        build.append((b"SPARE   CON", conf("/SPARE", " bird.spare=1")))
+    for name, data in (*build, (b"TRIAL   CON", conf("")), *([(b"START      ", start)] if start else []),
+                       *([(b"UBOOT   BIN", uboot)] if uboot else [])):
+        first, at = put(data)
+        rows += row(name, first, len(data))
     disk[root * 512 + 32:root * 512 + 32 + len(rows)] = rows
-    return release, bytes(disk), at // 512    # it is the last file
+    return release, bytes(disk), at    # it is the last file
 
 
 # Where the file lies on the card, read back from the card itself. exFAT can
@@ -254,22 +277,30 @@ def jump(payload, module, before=""):
 
 def own_build(args, payload, module, selected):
     """The card's own build, by an exact bird-boot, or by the U-Boot behind it."""
-    back = args.way_back is not None
+    back = args.way_back is not None and not args.start
     rounds, good = 1 if back else args.times, True
     for number in range(1, rounds + 1):
         state = gate()
         # The count bird-boot finds after a start that never said it runs.
         working, ran = jump(payload, module, "devmem 0x07000118 32 0x42534601\n" if back else "")
-        now = wait(working, 60)
+        now = wait(working, 120 if args.ends == "restart" else 60)
         how = started()
         name = "way-back" if back else f"start-{number:02}"
-        want = ("", 1) if back else ("bird-boot 1", 0)
-        if how["entered"] < ran:
+        want = ("", 1) if back or args.ends == "restart" else (("", 0) if args.ends == "uboot" else ("bird-boot 1", 0))
+        if args.ends == "restart":
+            if how["entered"] >= ran:
+                raise SystemExit(f"{name}: START ran: {how}")
+        elif args.ends == "uboot":
+            pass    # no mark of its own, and the uptime starts again either way
+        elif how["entered"] < ran:
             raise SystemExit(f"{name}: the card's own loader answered, the trial restarted: {how}")
-        if (how["loader"], how["unfinished"]) != want:
+        if how["loader"] != want[0] or args.ends != "uboot" and how["unfinished"] != want[1]:
             raise SystemExit(f"{name}: another loader started it: {how}")
         if ssh("sed -n 's/.*bird_release=\\([^ ]*\\).*/\\1/p' /proc/cmdline") != selected:
             raise SystemExit(f"{name}: another build came up")
+        words = ssh("cat /proc/cmdline").split()
+        if args.start and ("bird.spare=1" in words, "bird.trial=1" in words) != (args.ends == "spare", args.ends in ("start", "spare")):
+            raise SystemExit(f"{name}: another selector was taken: {words}")
         for _ in range(60):
             ready = ssh("ls /run/bird/application-contract-ready; pgrep bird-launcher; ! ls /run/bird/boot-failed", check=False)
             if "application-contract-ready" in ready or "boot-failed" in ready:
@@ -287,9 +318,9 @@ def own_build(args, payload, module, selected):
     last = boot_id()
     ssh("systemctl --no-block start reboot.target", check=False)
     wait(last, 90)
-    # The counter starts again with a real restart, and the card's loader is U-Boot's.
+    # The counter starts again with a real restart. The card's loader may be either.
     how = started()
-    if how["entered"] > 5 or how["loader"] or how["unfinished"]:
+    if how["entered"] > 5 or how["unfinished"]:
         raise SystemExit(f"the ordinary restart was not clean: {how}")
     print("trial passed" if good else "trial FAILED", "and restarted as usual")
     return 0 if good else 1
@@ -305,10 +336,15 @@ def main():
     parser.add_argument("--minutes", type=float, default=2, help="how long the trial has to stay healthy")
     parser.add_argument("--kernel", type=Path, help="start this kernel instead of BOOT's")
     parser.add_argument("--initrd", type=Path, help="start with this early archive instead of BOOT's")
+    parser.add_argument("--start", type=Path, help="the START of a bird-boot in two parts")
+    parser.add_argument("--spare", type=Path, help="the START of a second build, which a damaged --start has to lead to")
+    parser.add_argument("--ends", choices=("start", "uboot", "spare", "restart"), default="start",
+                        help="with --way-back and --start: who has to start the card's own build. START, U-Boot because START is bad, "
+                             "START of --spare, or the card's own loader after the watchdog")
     parser.add_argument("--append", default="", help="kernel arguments added after the selector's")
     parser.add_argument("--sample", action="store_true", help="keep bird-bench's boot sample")
     parser.add_argument("--installed", action="store_true", help="an exact bird-boot starts the card's own build")
-    parser.add_argument("--times", type=int, default=1, help="how often, with --installed")
+    parser.add_argument("--times", type=int, default=1, help="how often, with --installed or --start and --way-back")
     parser.add_argument("--way-back", type=Path, metavar="UBOOT_BIN", help="bird-boot has to hand over to this U-Boot")
     args = parser.parse_args()
     module = Path(os.environ.get("BIRDJUMP_KO", HERE / "birdjump.ko")).read_bytes()
@@ -319,12 +355,16 @@ def main():
     elif payload.count(LBA) != 1 or b"bird-harness-watchdog-kept" not in payload:
         raise SystemExit("not a trial payload")
     own = args.installed or args.way_back is not None
-    if own and (args.installed and args.way_back or args.hang or args.kernel or args.initrd or args.append):
+    if own and (args.installed and args.way_back or args.hang or args.kernel or args.initrd or args.append and not args.start):
         raise SystemExit("--installed and --way-back start the card's own build as it is")
+    if (args.ends != "start" or args.spare) and not (args.way_back and args.start) or (args.ends == "spare") != bool(args.spare):
+        raise SystemExit("--ends goes with --way-back and --start, and spare with --spare")
     if args.way_back and payload.count(UBOOT) != 1:
         raise SystemExit("this payload has no way back: make it with a U-Boot")
     release, disk, uboot_at = image(args.boot, args.kernel, args.append, args.initrd,
-                                    args.way_back.read_bytes() if args.way_back else None)
+                                    args.way_back.read_bytes() if args.way_back else None,
+                                    args.start.read_bytes() if args.start else None,
+                                    args.spare.read_bytes() if args.spare else None, own)
     stops = "rdinit=/none" in args.append.split()
     if stops and not args.hang:
         raise SystemExit("rdinit=/none never answers: it is for --hang")

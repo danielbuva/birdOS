@@ -1112,3 +1112,42 @@ static int look_try(const char *path) {
     return pl_try_all() ? 0 : 2;
 }
 #endif
+
+/* ---- the panel on the Menu button (bird-quick.h) ---- */
+
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    const struct { int x, y, w, h; } at = {128, 60, 464, 360};
+    const struct pl_font *font = pl_plain();
+    u32 things = pl_page.count, words = pl_page.word;
+    u8 whole = pl_page.whole;
+    int left = pl_page.left;
+    pl_page.left = PL_WORK;
+    pl_fill(at.x, at.y, at.w, at.h, 18, 0xf8101014U);
+    (void)pl_say(font, at.x + 28, pl_base(font, at.y + 14, 40), v->title, 0, 0xffffffffU, 250, 0);
+    if (v->battery[0])
+        (void)pl_say(font, at.x + at.w - 28 - pl_width(font, v->battery), pl_base(font, at.y + 14, 40), v->battery,
+                     0, 0xff9a9aa4U, 100, 0);
+    for (int i = 0; i < v->count; i++) {
+        int y = at.y + 62 + i * 50, lit = i == v->at, base = pl_base(font, y, 44);
+        u32 tone = lit ? 0xff101014U : 0xffe8e8e8U;
+        if (lit) pl_fill(at.x + 16, y, at.w - 32, 44, 10, 0xfff0f0f0U);
+        (void)pl_say(font, at.x + 34, base, v->label[i], 0, tone, 270, 0);
+        if (i == v->light) {
+            int end = at.x + at.w - 56, x = end - pl_width(font, v->value);
+            (void)pl_say(font, x, base, v->value, 0, tone, 100, 0);
+            (void)pl_say(font, x - 24, base, "<", 0, tone, 30, 0);
+            (void)pl_say(font, end + 10, base, ">", 0, tone, 30, 0);
+        }
+    }
+    (void)pl_say(font, at.x + 28, pl_base(font, at.y + at.h - 44, 34), "A", 0, 0xffffffffU, 30, 0);
+    (void)pl_say(font, at.x + 52, pl_base(font, at.y + at.h - 44, 34), v->open, 0, 0xff9a9aa4U, 100, 0);
+    (void)pl_say(font, at.x + 180, pl_base(font, at.y + at.h - 44, 34), "B", 0, 0xffffffffU, 30, 0);
+    (void)pl_say(font, at.x + 204, pl_base(font, at.y + at.h - 44, 34), v->back, 0, 0xff9a9aa4U, 100, 0);
+    {
+        const struct pl_rect clip = {at.x, at.y, at.x + at.w, at.y + at.h};
+        pl_paint(&clip);
+    }
+    pl_page.count = things, pl_page.word = words, pl_page.left = left, pl_page.whole = whole;
+    quick_swap(pl_back, (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h});
+    return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
+}

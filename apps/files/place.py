@@ -32,7 +32,7 @@ WHY = {
     "locked": "This ZIP has a password or can't be read here.",
     "broken": "This ZIP is damaged or isn't one.",
     "nogame": "Its game isn't on the handheld.",
-    "nosave": "This game keeps its saves in a way birdOS can't fill from here.",
+    "nosave": "This game keeps its saves in a way this handheld can't fill from here.",
     "size": "This doesn't look like a plain save file.",
     "old": "This card still uses the old save folders.",
     "name": "Its name is too long.",
@@ -464,7 +464,7 @@ def main():
         elif task.kind != "port" or not taken(root, task) or not KEPT_IN_PORT.search(task.dest):
             go.append(task)
     if not go:
-        why = f"{left[0].title}: {left[0].why or 'birdOS has no place for it.'}" if left else "It stays where it is." if skipped else "Nothing here for the menu."
+        why = f"{left[0].title}: {left[0].why or 'This handheld has no place for it.'}" if left else "It stays where it is." if skipped else "Nothing here for the menu."
         say("end", why[:240])
         return
     keep = skipped | {t.item.origin for t in left}

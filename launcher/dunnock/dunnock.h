@@ -518,6 +518,13 @@ static void dk_row(void) {
     if (name && !whole)
         dk_text_middle(DK_L, 24, DK_NAME_Y, DK_W - 48, name, DK_WHITE, DK_BLACK);
     if (note) dk_text_middle(DK_S, 24, DK_NAME_Y + 54, DK_W - 48, note, DK_QUIET, DK_BLACK);
+    struct look_lines told;
+    if (!note && look_lines(&told, 0)) {
+        dk_text_middle(DK_S, 24, DK_NAME_Y + 54, DK_W - 48,
+                       dk_keep(told.who, (u32)string_length(told.who)), DK_QUIET, DK_BLACK);
+        dk_text_middle(DK_S, 24, DK_NAME_Y + 80, DK_W - 48,
+                       dk_keep(told.what, (u32)string_length(told.what)), DK_QUIET, DK_BLACK);
+    }
 }
 
 /* The Start page of a game or a system: its emulator and its power. */
@@ -763,7 +770,7 @@ static void look_input(void) {
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), due = (u64)-1, wait;
     if (dk_hold_ms) due = dk_hold_ms;
-    if (storage_ready && dk_wanted() != ITEM_NONE) {
+    if (storage_ready && (dk_wanted() != ITEM_NONE || look_about_due())) {
         if (dk_apps) due = now;
         else if ((!dk_check_end_ms || now < dk_check_end_ms) && dk_check_ms < due)
             due = dk_check_ms;
@@ -784,7 +791,7 @@ static void look_service(void) {
             dk_frame();
         }
     }
-    if (!storage_ready || (item = dk_wanted()) == ITEM_NONE) return;
+    if (!storage_ready || ((item = dk_wanted()) == ITEM_NONE && !look_about_due())) return;
     if (!dk_apps) {
         long fd;
         if (now < dk_check_ms) return;
@@ -795,7 +802,8 @@ static void look_service(void) {
         sys_close((int)fd);
         dk_apps = 1;
     }
-    dk_load(item);
+    if (item != ITEM_NONE) dk_load(item);
+    else look_read_about();
     dk_frame();
 }
 
@@ -806,3 +814,59 @@ static void dk_redraw(void) {
     for (u32 i = 0U; i < DK_STRIPS; i++) dk_shown[i] = 0U;
     dk_frame();
 }
+
+/* ---- the panel on the Menu button (bird-quick.h) ---- */
+
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    const struct { int x, y, w, h; } at = {120, 60, 480, 360};
+    u32 ops = dk_op_count, pool = dk_pool_used;
+    dk_box(at.x, at.y, at.w, at.h, DK_FACE);
+    dk_box(at.x + 3, at.y + 3, at.w - 6, at.h - 6, DK_BLACK);
+    (void)dk_word(DK_M, at.x + 28, at.y + 24, v->title, DK_WHITE, DK_BLACK);
+    if (v->battery[0])
+        (void)dk_word(DK_S, at.x + at.w - 28 - dk_width(DK_S, v->battery, (u32)string_length(v->battery)),
+                      at.y + 28, v->battery, DK_QUIET, DK_BLACK);
+    for (int i = 0; i < v->count; i++) {
+        int y = at.y + 62 + i * 50, lit = i == v->at;
+        u32 back = lit ? DK_WHITE : DK_FACE, ink = lit ? DK_BLACK : DK_TEXT;
+        dk_box(at.x + 16, y, at.w - 32, 44, back);
+        (void)dk_word(DK_M, at.x + 32, y + 12, v->label[i], ink, back);
+        if (i == v->light) {
+            int width = dk_width(DK_M, v->value, (u32)string_length(v->value)), end = at.x + at.w - 56;
+            (void)dk_word(DK_M, end - width, y + 12, v->value, ink, back);
+            (void)dk_word(DK_M, end - width - 24, y + 12, "<", ink, back);
+            (void)dk_word(DK_M, end + 8, y + 12, ">", ink, back);
+        }
+    }
+    (void)dk_word(DK_S, at.x + 28, at.y + at.h - 30, "A", DK_WHITE, DK_BLACK);
+    (void)dk_word(DK_S, at.x + 52, at.y + at.h - 30, v->open, DK_QUIET, DK_BLACK);
+    (void)dk_word(DK_S, at.x + 180, at.y + at.h - 30, "B", DK_WHITE, DK_BLACK);
+    (void)dk_word(DK_S, at.x + 204, at.y + at.h - 30, v->back, DK_QUIET, DK_BLACK);
+    for (int top = 0; top < DK_H; top += DK_STRIP) {
+        if (top + DK_STRIP <= at.y || top >= at.y + at.h) continue;
+        dk_strip_draw((u32)top);
+        for (int y = top; y < top + DK_STRIP; y++) {
+            if (y < at.y || y >= at.y + at.h) continue;
+            volatile u32 *to = (volatile u32 *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE);
+            for (int x = at.x; x < at.x + at.w; x++) to[x] = dk_strip[(y - top) * DK_W + x];
+        }
+    }
+    dk_op_count = ops, dk_pool_used = pool;
+    return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    dk_op_count = 0U;
+    dk_box(0, 0, DK_W, DK_H, DK_BLACK);
+    dk_text_middle(DK_L, 0, 210, DK_W, goodbye_word, 0xffffffU, DK_BLACK);
+    for (u32 strip = 0U; strip < DK_STRIPS; strip++) {
+        dk_strip_draw(strip * DK_STRIP);
+        volatile u64 *to = (volatile u64 *)(fb + (u64)strip * DK_STRIP * RG34XX_FB_STRIDE);
+        const u64 *from = (const u64 *)dk_strip;
+        for (u32 i = 0U; i < DK_STRIP * DK_W / 2U; i++) to[i] = from[i];
+    }
+}
+#endif

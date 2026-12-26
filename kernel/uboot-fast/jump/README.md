@@ -251,7 +251,7 @@ Harness on B, ABBA, n=4 each, 20 boots, no hang or slow read, median
   yet. SPL runs before this patch and stays exposed on a restart.
 * `rodata=noalias` lets the kernel map RAM with large blocks. It weakens the
   write protection of the kernel's read-only data through its second mapping,
-  which dani accepted on 2026-12-21. The [kernel recipe](../../../docs/IDLE_MEMORY.md#large-pages-for-the-ram-map)
+  which the owner accepted on 2026-12-21. The [kernel recipe](../../../docs/IDLE_MEMORY.md#large-pages-for-the-ram-map)
   now does it by default. The rows above without it are the older kernel.
 * Each megabyte of compressed kernel costs about 42 ms of reading.
 
@@ -418,6 +418,8 @@ The kernel read is now limited by the card bus (about 23.8 MB/s), so the next
 large gains are a smaller kernel and the 290 ms after handoff.
 
 ## One-use trial
+
+A lab item in no item list. [bird-boot's fallback](../../bird-boot/README.md#a-new-build-that-hangs) uses the same word and replaces it: don't build both into one loader.
 
 An ordinary boot cannot count attempts without a card write, and proper has
 no FAT write support. `trial-once.patch` uses an RTC scratch word instead
@@ -1031,8 +1033,11 @@ on p1 through collection, versus 9,316 on the matching normal layout.
 These totals include other Linux activity. They cannot time an SD command
 or attribute all the extra work to fsck.
 
-The [early helper](../../rocknix/stock-root/bird-wait-tf1.c) in development
-keeps the 50 ms event wait. If the whole disk exists at expiry it allows
+Since 2026-12-25 the [early helper](../../rocknix/stock-root/bird-wait-tf1.c) has one limit of 500 ms instead of
+the two below: [a faster start ran into them on A](../../../docs/KERNEL_SPLIT.md#the-card-came-too-late-for-the-shell).
+
+The helper before that
+kept the 50 ms event wait. If the whole disk exists at expiry it allows
 one more 32 ms for partition discovery. It still checks the block node and
 label in the caller. No polling or sleep was added to a normal arrival.
 A present disk with no partition can take up to 32 ms longer to fall back.

@@ -3,9 +3,36 @@
  * bird-boot's first and last instructions. BL31 enters at EL2 with the MMU and
  * the data cache off. Linux and U-Boot are entered the same way.
  */
+#include "agreement.h"
+
 	.section .start, "ax"
 	.globl	_start
 _start:
+#ifdef START_FILE
+/* A build's own part of two. build.sh fills in the checksum. */
+	.long	START_MAGIC, 0, AGREED_VERSION, image_bytes
+	.quad	enter
+	.long	START_FLAGS
+	.fill	9, 4, 0
+
+/* A function (agreement.h), but on a stack of its own. */
+enter:
+	stp	x29, x30, [sp, #-32]!
+	str	x19, [sp, #16]
+	mov	x19, sp
+	ldr	x1, =stack_end
+	mov	sp, x1
+	ldr	x1, =bss_start
+	ldr	x2, =bss_end
+0:	stp	xzr, xzr, [x1], #16
+	cmp	x1, x2
+	b.lo	0b
+	bl	start_linux
+	mov	sp, x19
+	ldr	x19, [sp, #16]
+	ldp	x29, x30, [sp], #32
+	ret
+#else
 	b	begin
 	.balign	8
 	/* BL31 looks for these two words and finds the device tree behind the image. */
@@ -74,6 +101,7 @@ swept:
 	mov	w1, w21
 	bl	boot
 	b	.
+#endif
 
 #ifdef PAIR
 /*
@@ -84,6 +112,8 @@ swept:
 	.globl	second
 second:
 	msr	daifset, #0xf
+	ldr	x0, =0x4bff1000			/* PEN */
+	ldr	x2, [x0, #144]			/* MAP: the other core's, in two parts the locked part's */
 	adr	x0, vectors
 	msr	vbar_el2, x0
 	ic	iallu
@@ -94,8 +124,7 @@ second:
 	msr	mair_el2, x0
 	ldr	x0, =0x80813519
 	msr	tcr_el2, x0
-	adr	x0, map
-	msr	ttbr0_el2, x0
+	msr	ttbr0_el2, x2
 	isb
 	ldr	x0, =0x30c51835
 	msr	sctlr_el2, x0
@@ -142,7 +171,10 @@ pen_end:
 	.ltorg
 #endif
 
-	/* Any exception is a fault. The watchdog is running: restart now. */
+	/*
+	 * Any exception is a fault: restart now. Not if the watchdog is off, which
+	 * means that no clock chip counts the starts, and it could go on for ever.
+	 */
 	.balign	2048
 vectors:
 	.rept	16
@@ -151,12 +183,14 @@ vectors:
 	.endr
 fault:
 	ldr	x0, =0x030090a0
+	ldr	w1, [x0, #0x18]
+	tbz	w1, #0, 1f
 	mov	w1, #1
 	str	w1, [x0, #0x14]
 	str	w1, [x0, #0x18]
 	mov	w1, #0x14af
 	str	w1, [x0, #0x10]
-	b	.
+1:	b	1b
 
 /*
  * leave(entry, tree, to, from, bytes, icache): write the caches back, switch
@@ -245,6 +279,7 @@ leave:
 	.balign	64
 leave_end:
 
+#ifndef START_FILE
 	.section .rodata.map, "a"
 	.balign	4096
 map:
@@ -252,3 +287,4 @@ map:
 	.quad	0x40000000 | 0x745		/* RAM: write-back, inner shareable */
 	.quad	0x80000000 | 0x745
 	.fill	509, 8, 0
+#endif

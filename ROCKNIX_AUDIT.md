@@ -19,7 +19,7 @@ workloads before retiring a dependency. Follow the [dev plan](DEV_PLAN.md).
 
 ## Stage 1 ownership map
 
-Solid arrows trace the build that A and C run. Dotted arrows show build
+Solid arrows trace the build that the development handhelds run. Dotted arrows show build
 inputs and private checks. The installed SYSTEM is the multilib profile.
 Full, native and split are other profiles from the same source.
 
@@ -93,5 +93,5 @@ flowchart TD
 | Persistent state | Retain [STORAGE](docs/STORAGE.md), owner identity, configuration, controller mappings, [save paths and content](docs/DATA_V1.md) independently of replaceable components. Keep migration copy-based. |
 | Failure and update | A failed provider must relinquish resources. Shutdown and final unmounts belong to bird-init. A failed verified boot stops for external repair. Preserve [signed transitions](docs/OFFLINE_UPDATE.md), selected inventory and recovery copies. No update of the raw prefix. |
 
-See the [remaining imports](docs/SOURCE_SYSTEM_HANDOFF.md#remaining-imports) for what is
+See the remaining imports for what is
 still to retire or justify.

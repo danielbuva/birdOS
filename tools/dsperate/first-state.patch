@@ -1,0 +1,371 @@
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index 505be4d0..95d76843 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -73,6 +73,7 @@ using ds::i18n::trf;
+ #include "cpu_gov.h"
+ #include "host_hold.h"
+ #include "rom_ahead.h"
++#include "rom_print.h"
+ #include "save_mark.h"
+ #include "save_writer.h"
+ #include "pacer.h"
+@@ -682,26 +683,9 @@ bool peek_state_ident(const std::string& path, u64& ident) {
+ // the file tables (a hack that grows a file moves the ones behind it), and
+ // 256 pages spread over the image. About 2 MB read, whatever the ROM's size.
+ u64 quick_rom_hash(const NDS& nds) {
+-  const ds::cart::Cart& c = *nds.cart;
+-  const u32 size = c.rom_size();
+-  u64 h = 1469598103934665603ull ^ size;
+-  std::vector<u8> buf(0x8000);
+-  const auto mix = [&](u32 off, u32 n) {
+-    if (off >= size) return;
+-    n = std::min(n, size - off);
+-    for (u32 done = 0; done < n;) {
+-      const u32 take = std::min<u32>(n - done, static_cast<u32>(buf.size()));
+-      std::fill(buf.begin(), buf.end(), 0);
+-      c.rom_read(off + done, buf.data(), take);
+-      for (u32 i = 0; i < take; i += 8) { u64 w; std::memcpy(&w, &buf[i], 8); h = (h ^ w) * 1099511628211ull; }
+-      done += take;
+-    }
+-  };
+-  mix(0, 0x8000);
+-  mix(c.header().fat_offset, std::min<u32>(c.header().fat_size, 512u << 10));
+-  mix(c.header().fnt_offset, std::min<u32>(c.header().fnt_size, 512u << 10));
+-  for (u32 i = 0; i < 256; ++i) mix(static_cast<u32>(static_cast<u64>(size) * i / 256) & ~0xFFFu, 0x1000);
+-  return h;
++  const ds::sdl::RomPrint print(*nds.cart);
++  u64 h = 0;
++  return print.take(h, [] { return true; }) ? h : print.take_from(*nds.cart);
+ }
+ 
+ // What a game's state files are named by: its code, and for every ROM image
+@@ -716,18 +700,19 @@ u64 quick_rom_hash(const NDS& nds) {
+ std::string g_state_key = "NONE";
+ 
+ struct StateOwner {
+-  struct Image { u64 id = 0, content = 0; bool known = false; };   // known: the fingerprint was taken (not a list or state from before it)
++  struct Image { u64 id = 0, content = 0; bool known = false; u64 stamp = 0; };   // known: the fingerprint was taken (not a list or state from before it); stamp: of the file it was taken from
+   std::string index;            // <dir>/<CODE>.roms; empty with no cartridge
+   std::vector<Image> images;
+-  u64 id = 0;
++  u64 id = 0, stamp = 0;
+   bool listed = false;          // this image is in the file
+ } g_state_owner;
++ds::sdl::RomPrintAhead g_rom_print;   // the fingerprint of a game without states, before its first
+ 
+ bool write_state_index(const StateOwner& o) {
+   std::string text, err;
+   for (const StateOwner::Image& im : o.images) {
+-    char line[48];
+-    if (im.known) std::snprintf(line, sizeof line, "%016llx %016llx\n", static_cast<unsigned long long>(im.id), static_cast<unsigned long long>(im.content));
++    char line[64];
++    if (im.known) std::snprintf(line, sizeof line, "%016llx %016llx %016llx\n", static_cast<unsigned long long>(im.id), static_cast<unsigned long long>(im.content), static_cast<unsigned long long>(im.stamp));
+     else std::snprintf(line, sizeof line, "%016llx\n", static_cast<unsigned long long>(im.id));
+     text += line;
+   }
+@@ -736,19 +721,21 @@ bool write_state_index(const StateOwner& o) {
+   return false;
+ }
+ 
+-std::string state_key_for(const NDS& nds, const std::string& dir) {
++std::string state_key_for(const NDS& nds, const std::string& dir, const std::string& rom) {
+   const std::string code = code_key(nds);
+   StateOwner& o = g_state_owner;
+   o = StateOwner{};
++  g_rom_print.stop();
+   if (!nds.cart) return code;
+   o.index = dir + "/" + code + ".roms";
+   o.id = nds.rom_id;
++  o.stamp = ds::sdl::RomPrint::stamp(rom);
+   if (FILE* f = std::fopen(o.index.c_str(), "r")) {
+     char line[96];
+     while (std::fgets(line, sizeof line, f) && o.images.size() < 99) {
+-      unsigned long long id = 0, content = 0;
+-      const int n = std::sscanf(line, "%llx %llx", &id, &content);
+-      if (n >= 1) o.images.push_back({id, content, n == 2});
++      unsigned long long id = 0, content = 0, stamp = 0;
++      const int n = std::sscanf(line, "%llx %llx %llx", &id, &content, &stamp);
++      if (n >= 1) o.images.push_back({id, content, n >= 2, stamp});
+     }
+     std::fclose(f);
+   }
+@@ -766,19 +753,25 @@ std::string state_key_for(const NDS& nds, const std::string& dir) {
+       if (id == nds.rom_id) ours = true;
+       else if (!theirs || st.st_mtime > newest) { theirs = true; other = id; newest = st.st_mtime; }
+     }
+-    if (!ours && !theirs) return code;
++    if (!ours && !theirs) {
++      g_rom_print.start(*nds.cart, std::chrono::seconds(4));   // after the start, and before anybody saves
++      return code;
++    }
+     if (!ours) o.images.push_back({other, 0, false});
+   }
+-  const u64 content = quick_rom_hash(nds);
++  // The file a line was written for, unchanged since: its contents need no second look.
++  const StateOwner::Image* same = nullptr;
++  for (const StateOwner::Image& im : o.images) if (o.stamp && im.known && im.stamp == o.stamp && im.id == o.id) { same = &im; break; }
++  const u64 content = same ? same->content : quick_rom_hash(nds);
+   size_t at = 0;
+   for (; at < o.images.size(); ++at) {
+     const StateOwner::Image& im = o.images[at];
+     if (im.id == nds.rom_id && (!im.known || im.content == content)) break;
+   }
+   const bool fresh = at == o.images.size();
+-  if (fresh) o.images.push_back({nds.rom_id, content, true});
++  if (fresh) o.images.push_back({nds.rom_id, content, true, o.stamp});
+   if (fresh || !o.images[at].known) {
+-    o.images[at].content = content; o.images[at].known = true;
++    o.images[at].content = content; o.images[at].known = true; o.images[at].stamp = o.stamp;
+     if (!write_state_index(o)) {
+       // Nowhere to remember it: the shared names, as before, and say so.
+       if (at) std::fprintf(stderr, "state: this ROM shares its state slots with another that has the same game code\n");
+@@ -786,6 +779,10 @@ std::string state_key_for(const NDS& nds, const std::string& dir) {
+     }
+     if (fresh && at) std::fprintf(stderr, "state: another ROM image with the game code %s has states here; this one's are named %s.v%zu.*\n", code.c_str(), code.c_str(), at + 1);
+   }
++  else if (!same) {   // the same image in another file, or a list without stamps: a failed write costs the next start a look
++    o.images[at].stamp = o.stamp;
++    write_state_index(o);
++  }
+   o.listed = true;
+   return at == 0 ? code : code + ".v" + std::to_string(at + 1);
+ }
+@@ -795,7 +792,9 @@ std::string state_key_for(const NDS& nds, const std::string& dir) {
+ void note_state_saved(const NDS& nds) {
+   StateOwner& o = g_state_owner;
+   if (o.listed || o.index.empty() || !nds.cart || nds.rom_id != o.id) return;
+-  o.images.push_back({o.id, quick_rom_hash(nds), true});
++  u64 content = 0;
++  if (!g_rom_print.get(content)) content = quick_rom_hash(nds);
++  o.images.push_back({o.id, content, true, o.stamp});
+   o.listed = write_state_index(o);
+   if (!o.listed) o.images.pop_back();
+ }
+@@ -900,6 +899,7 @@ void read_cheevos_chunk(ds::state::Reader& r) {
+ bool save_state_file(NDS& nds, const std::string& path, const ds::sdl::Display::Layout& layout, const ds::sdl::SaveMark* mark = nullptr) {
+   if (!ds::sdl::feat::save_states()) return false;
+   const ds::sdl::OffRealtime off_rt;
++  const auto t0 = std::chrono::steady_clock::now();
+   ds::state::Writer w; std::string err;
+   if (!nds.save_state(w, err)) { std::fprintf(stderr, "state: cannot save: %s\n", err.c_str()); return false; }
+   write_layout_chunk(w, layout);
+@@ -910,8 +910,10 @@ bool save_state_file(NDS& nds, const std::string& path, const ds::sdl::Display::
+     g_save_failed = "STATE NOT WRITTEN";
+     return false;
+   }
+-  std::fprintf(stderr, "state: saved %s (%zu KB)\n", path.c_str(), w.data().size() >> 10);
++  const auto t1 = std::chrono::steady_clock::now();
+   note_state_saved(nds);
++  const auto ms = [](auto d) { return std::chrono::duration<double, std::milli>(d).count(); };
++  std::fprintf(stderr, "state: saved %s (%zu KB, %.0f ms, its list %.0f)\n", path.c_str(), w.data().size() >> 10, ms(t1 - t0), ms(std::chrono::steady_clock::now() - t1));
+   return true;
+ }
+ 
+@@ -1056,7 +1058,7 @@ void Session::open(NDS& nds, const ds::sdl::Config& cfg, const std::string& rom,
+   rom_dir = slash == std::string::npos ? "." : rom_path.substr(0, slash);
+   states_dir = cfg.str("paths.states", rom_dir);
+   shots_dir = cfg.str("paths.screenshots", states_dir);
+-  g_state_key = state_key_for(nds, states_dir);
++  g_state_key = state_key_for(nds, states_dir, rom_path);
+   sav = save_arg ? std::string(save_arg) : save_path(rom_path, cfg.str("paths.saves"));
+   sav_pinned = save_arg != nullptr;
+   game_ini.clear();
+@@ -5285,6 +5287,8 @@ sdl_ready:
+         if (save_readonly) { std::fprintf(stderr, "state: not during a replay\n"); break; }
+         if (save_state_file(nds, state_path(nds, session.states_dir, state_slot), display.current_layout())) {
+           flush_save();   // the .sav and the state never diverge
++          pacer.reset();  // the time it took is not made up for
++          fs_debt_ms = 0;
+           show_slot(trf("STATE {1} SAVED", {std::to_string(state_slot)}));
+         }
+         break;
+diff --git a/src/frontend/sdl/rom_print.h b/src/frontend/sdl/rom_print.h
+new file mode 100644
+index 00000000..78e02bb3
+--- /dev/null
++++ b/src/frontend/sdl/rom_print.h
+@@ -0,0 +1,183 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// DSperate - Nintendo DS emulator. Copyright (C) 2026 DSperate contributors.
++//
++// The fingerprint that tells ROM images with one game code apart (state_key_for), taken without holding up the
++// player. It reads 256 pages spread over the image. Through the ROM's mapping each of them was a fault that read its
++// surroundings too, on the emulation thread: on an SD card the first state of a game stood it still for more than a
++// second, the first time a game was left took that much longer, and so did each cold start of a game with states.
++//
++//  - It reads the file itself, only the pages it needs, and leaves the game's read-ahead record alone.
++//  - A game without states takes it on a thread of its own, some seconds into the game, so the first state finds it
++//    ready. A state made before that starts it at once and waits.
++//  - The list keeps a stamp of the file (path, size, time of change), so an unchanged file isn't read again.
++#pragma once
++
++#include <algorithm>
++#include <chrono>
++#include <condition_variable>
++#include <cstdio>
++#include <cstring>
++#include <memory>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <vector>
++
++#include <fcntl.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#if defined(__linux__)
++#include <pthread.h>
++#include <sched.h>
++#include <sys/resource.h>
++#include <sys/syscall.h>
++#endif
++
++#include "core/cart/cart.h"
++
++namespace ds::sdl {
++
++// What the fingerprint needs of a cart, apart from the cart, so that a thread may take it while the game runs.
++class RomPrint {
++public:
++  explicit RomPrint(const cart::Cart& c)
++      : size_(c.rom_size()), fat_(c.header().fat_offset), fat_size_(c.header().fat_size), fnt_(c.header().fnt_offset),
++        fnt_size_(c.header().fnt_size), base_(c.source().file_offset()), head_(kHead) {
++    c.rom_read(0, head_.data(), kHead);   // as the cart shows it: the secure area is encrypted again there
++    if (c.source().file_path().empty()) return;
++    fd_ = open(c.source().file_path().c_str(), O_RDONLY | O_CLOEXEC);
++#if defined(POSIX_FADV_RANDOM)
++    if (fd_ >= 0) posix_fadvise(fd_, 0, 0, POSIX_FADV_RANDOM);   // the pages asked for and not their surroundings
++#endif
++  }
++  ~RomPrint() { if (fd_ >= 0) close(fd_); }
++  RomPrint(const RomPrint&) = delete;
++  RomPrint& operator=(const RomPrint&) = delete;
++
++  bool from_file() const { return fd_ >= 0; }
++
++  // False when the file could not be read (or `go_on` said no): the cart has to be asked then.
++  template <class GoOn> bool take(u64& out, GoOn&& go_on) const {
++    bool ok = fd_ >= 0;
++    const u64 h = hash([&](u32 off, u8* dst, u32 n) {
++      if (!ok || !go_on()) { ok = false; return; }
++      if (off < kHead) {
++        const u32 part = std::min(n, kHead - off);
++        std::memcpy(dst, head_.data() + off, part);
++        off += part; dst += part; n -= part;
++      }
++      while (n && ok) {
++        const ssize_t got = pread(fd_, dst, n, static_cast<off_t>(base_ + off));
++        if (got <= 0) { ok = false; break; }
++        off += static_cast<u32>(got); dst += got; n -= static_cast<u32>(got);
++      }
++    });
++    if (ok) out = h;
++    return ok;
++  }
++  u64 take_from(const cart::Cart& c) const { return hash([&](u32 off, u8* dst, u32 n) { c.rom_read(off, dst, n); }); }
++
++  // The file as it is now, 0 when it can't be told.
++  static u64 stamp(const std::string& path) {
++    struct stat st{};
++    if (path.empty() || stat(path.c_str(), &st) != 0) return 0;
++#if defined(__linux__)
++    const u64 fine = static_cast<u64>(st.st_mtim.tv_nsec);
++#else
++    const u64 fine = 0;
++#endif
++    u64 h = 1469598103934665603ull;
++    for (const char ch : path) h = (h ^ static_cast<u8>(ch)) * 1099511628211ull;
++    for (const u64 v : {static_cast<u64>(st.st_size), static_cast<u64>(st.st_mtime), fine}) h = (h ^ v) * 1099511628211ull;
++    return h ? h : 1;
++  }
++
++private:
++  static constexpr u32 kHead = 0x8000;
++
++  // The header and secure area, the file tables, and 256 pages spread over the image.
++  template <class Read> u64 hash(Read&& read) const {
++    u64 h = 1469598103934665603ull ^ size_;
++    std::vector<u8> buf(0x8000);
++    const auto mix = [&](u32 off, u32 n) {
++      if (off >= size_) return;
++      n = std::min(n, size_ - off);
++      for (u32 done = 0; done < n;) {
++        const u32 part = std::min<u32>(n - done, static_cast<u32>(buf.size()));
++        std::fill(buf.begin(), buf.end(), 0);
++        read(off + done, buf.data(), part);
++        for (u32 i = 0; i < part; i += 8) { u64 w; std::memcpy(&w, &buf[i], 8); h = (h ^ w) * 1099511628211ull; }
++        done += part;
++      }
++    };
++    mix(0, 0x8000);
++    mix(fat_, std::min<u32>(fat_size_, 512u << 10));
++    mix(fnt_, std::min<u32>(fnt_size_, 512u << 10));
++    for (u32 i = 0; i < 256; ++i) mix(static_cast<u32>(static_cast<u64>(size_) * i / 256) & ~0xFFFu, 0x1000);
++    return h;
++  }
++
++  u32 size_, fat_, fat_size_, fnt_, fnt_size_;
++  u64 base_;
++  std::vector<u8> head_;
++  int fd_ = -1;
++};
++
++// One game's fingerprint, taken ahead of its first state.
++class RomPrintAhead {
++public:
++  ~RomPrintAhead() { stop(); }
++
++  void start(const cart::Cart& c, std::chrono::milliseconds after) {
++    stop();
++    auto print = std::make_unique<RomPrint>(c);
++    if (!print->from_file()) return;
++    quit_ = false; wanted_ = false; taken_ = false;
++    thread_ = std::thread([this, after, print = std::move(print)] {
++#if defined(__linux__)
++      pthread_setname_np(pthread_self(), "rom-print");
++      sched_param sp{};
++      sched_setscheduler(0, SCHED_OTHER, &sp);   // not the real-time policy it may have been started under
++      setpriority(PRIO_PROCESS, 0, 10);
++#if defined(SYS_ioprio_set)
++      syscall(SYS_ioprio_set, 1 /* IOPRIO_WHO_PROCESS */, 0, 3 << 13 /* IOPRIO_CLASS_IDLE */);
++#endif
++#endif
++      {
++        std::unique_lock<std::mutex> l(m_);
++        cv_.wait_for(l, after, [&] { return quit_ || wanted_; });
++        if (quit_) return;
++      }
++      u64 value = 0;
++      const bool ok = print->take(value, [&] { std::lock_guard<std::mutex> l(m_); return !quit_; });
++      std::lock_guard<std::mutex> l(m_);
++      value_ = value; taken_ = ok;
++    });
++  }
++
++  // The fingerprint, waited for when it isn't there yet. False when nothing was started or the file failed.
++  bool get(u64& out) {
++    if (!thread_.joinable()) return false;
++    { std::lock_guard<std::mutex> l(m_); wanted_ = true; }
++    cv_.notify_all();
++    thread_.join();
++    out = value_;
++    return taken_;
++  }
++
++  void stop() {
++    if (!thread_.joinable()) return;
++    { std::lock_guard<std::mutex> l(m_); quit_ = true; }
++    cv_.notify_all();
++    thread_.join();
++  }
++
++private:
++  std::thread thread_;
++  std::mutex m_;
++  std::condition_variable cv_;
++  bool quit_ = false, wanted_ = false, taken_ = false;
++  u64 value_ = 0;
++};
++
++} // namespace ds::sdl

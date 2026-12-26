@@ -1194,3 +1194,61 @@ static __attribute__((unused)) void ll_film_cost(int turn) {
     if (turn) ll_show(128U);
     else ll_compose(), ll_show(256U);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void ll_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) ll_back[row * 720 + column] = tone;
+}
+
+static void ll_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        ll_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* A page of the bird book: a red margin, ruled lines, the chosen one washed in green. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 8;
+
+    ll_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0x6a4a30U);
+    ll_slab(x0, top, x1, bottom, r, LL_PAPER);
+    ll_qfill(x0 + 30, top + 6, 2, h - 12, 0xc8645aU);
+    for (int y = top + 59; y < bottom - 40; y += 46) ll_qfill(x0 + 10, y, x1 - x0 - 20, 1, 0xd3c6a8U);
+    (void)ll_text(&ll_title, x0 + 26, top + 30, v->title, LL_INK, 220);
+    if (v->battery[0])
+        (void)ll_text(&ll_note, x1 - 26 - ll_width(&ll_note, v->battery), top + 30, v->battery, 0x7a6c5aU, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? LL_INK : LL_INK;
+        if (lit) ll_slab(x0 + 18, mid - 21, x1 - 18, mid + 21, 6, 0xc9d7a8U);
+        if (row == v->light) {
+            (void)ll_text(&ll_body, end - 10, mid, ">", tone, 20), end -= 22;
+            end -= ll_width(&ll_body, v->value);
+            (void)ll_text(&ll_body, end, mid, v->value, tone, 90);
+            (void)ll_text(&ll_body, end - 20, mid, "<", tone, 20), end -= 34;
+        }
+        (void)ll_text(&ll_body, x0 + 44, mid, v->label[row], tone, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = ll_text(&ll_note, x, y, "A ", 0xa8443aU, 40) + 8;
+    x = ll_text(&ll_note, x, y, v->open, 0x7a6c5aU, 130) + 24;
+    x = ll_text(&ll_note, x, y, "B ", 0xa8443aU, 40) + 8;
+    (void)ll_text(&ll_note, x, y, v->back, 0x7a6c5aU, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(ll_back, at);
+    return at;
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(ll_back);
+    ll_centre(&ll_title, 360, 240, goodbye_title(), LL_INK, 600);
+    goodbye_give(ll_back);
+}
+#endif

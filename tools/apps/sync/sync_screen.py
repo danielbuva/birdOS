@@ -517,6 +517,8 @@ class App:
                     item.said, f"The save on {self.SERVER} comes from another emulator "
                     f"({item.there.core or 'unknown'}). It may not load here. Yours is kept if you try it.", "GO ON", "LATER"):
                 return None
+        if item.why == "older":
+            self.screen.message(item.said, f"The save on {self.SERVER} doesn't go on from the one here. It is probably an older one.")
         rows = [("THIS HANDHELD", day(item.when), True)] if item.here else []
         rows += [((item.there.device or self.SERVER).upper(), day(item.there.when), False), ("DECIDE LATER", "", None)]
         got = self.screen.list(item.said, [r[:2] for r in rows], 0, "A USE THIS ONE   B BACK")

@@ -18,19 +18,49 @@ import tempfile
 # A new top-level owner needs an explicit root; descendants share that owner.
 PARTS = {
     "koreader": (True, "zstd", (), ("usr/lib/koreader",)),
-    "compat32": (True, "lz4", ("portmaster-runtime",), ("usr/bin/box86", "usr/bin/bash-x86", "usr/share/box86", "usr/bin/box64", "usr/bin/bash-x64", "usr/share/box64")),
+    "compat32": (True, "zstd", ("portmaster-runtime",), ("usr/bin/box86", "usr/bin/bash-x86", "usr/share/box86", "usr/bin/box64", "usr/bin/bash-x64", "usr/share/box64")),
     "portmaster-runtime": (True, "zstd", (), ("usr/config/PortMaster",)),
     "ppsspp": (True, "zstd", (), ("usr/bin/ppsspp", "usr/config/ppsspp", "usr/share/ppsspp-defaults")),
-    "arcade": (True, "zstd", (), ("usr/lib/libretro/fbneo_libretro.so", "usr/lib/libretro/mame2003_plus_libretro.so")),
-    "scummvm": (True, "zstd", (), ("usr/lib/libretro/scummvm_libretro.so", "usr/share/scummvm-core")),
+    # RetroArch's program. No choice of its own: it comes with the first emulator
+    # that needs it. Its data folders stay in SYSTEM, under bird-init's views.
+    "retroarch": (True, "zstd", (), ("usr/bin/retroarch", "usr/lib/libretroarch-media.so",
+                                     "usr/share/retroarch/filters")),
+    # The music and video player.
+    "mpv": (True, "zstd", (), ("usr/bin/mpv",)),
+    "openbor": (True, "zstd", (), ("usr/bin/OpenBOR",)),
+    "arcade": (True, "zstd", ("retroarch",), ("usr/lib/libretro/fbneo_libretro.so", "usr/lib/libretro/mame2003_plus_libretro.so")),
+    "scummvm": (True, "zstd", ("retroarch",), ("usr/lib/libretro/scummvm_libretro.so", "usr/share/scummvm-core")),
     # Japanese, Chinese and Korean fonts, and the data of Ultima I, IV and VI.
     # No prerequisite: an update adds a new part to every card with what it
     # needs, which would bring ScummVM back to a card that left it out.
     "scummvm-cjk": (True, "zstd", (), ("usr/share/scummvm-cjk",)),
     "scummvm-ultima": (True, "zstd", (), ("usr/share/scummvm-ultima",)),
-    "ds": (True, "lz4", (), ("usr/config/drastic", "usr/lib/libdrastouch.so")),
+    "ds": (True, "zstd", (), ("usr/config/drastic", "usr/lib/libdrastouch.so")),
     "save-import": (True, "lz4", (), ("usr/lib/bird-import",)),
 }
+# Every other core this build compiles is a part of its own, core-NAME.
+for _line in Path(__file__).with_name("cores.lock").read_text().splitlines():
+    _core, _source = _line.split()[1:4:2]
+    if _source == "." and _core not in ("fbneo", "mame2003_plus", "scummvm"):
+        PARTS["core-" + _core.replace("_", "-")] = (True, "zstd", ("retroarch",),
+                                                    (f"usr/lib/libretro/{_core}_libretro.so",))
+# Which emulators leave SYSTEM (docs/CHOICES.md). dani chose: the small ones,
+# one program or core each, always stay with RetroArch; the big
+# ones (PSP, DS, arcade, ScummVM) are parts that can be deleted.
+LAYOUT = "in-system"
+
+
+def lay_out(parts, layout):
+    keeps = {
+        "parts": lambda name: False,
+        "retroarch-in-system": lambda name: name == "retroarch",
+        "in-system": lambda name: name in ("retroarch", "mpv", "openbor") or name.startswith("core-"),
+    }[layout]
+    return {name: (False, *row[1:]) if keeps(name) else row for name, row in parts.items()}
+
+
+EVERY = PARTS
+PARTS = lay_out(EVERY, LAYOUT)
 # A part may link into these and do without them: the link then leads nowhere.
 MAY_LACK = {"scummvm": ("scummvm-cjk", "scummvm-ultima")}
 MOUNT_ROOT = "/run/bird/packs"
@@ -158,6 +188,11 @@ def split(root, destination, release, build_pack, *, parts=PARTS):
     return layout
 
 
+# Compiled with -DBIRD_PARTS only in a build split into parts (console.sh), so
+# its bytes differ from the whole tree's. Its mode and owner do not.
+COMPILED_FOR_PARTS = ("usr/lib/systemd/systemd",)
+
+
 def verify(full, base, unpacked, parts=PARTS, *, release=None):
     """Compare a full tree with extracted base and extracted named packs."""
     full, base, unpacked = map(Path, (full, base, unpacked))
@@ -180,6 +215,12 @@ def verify(full, base, unpacked, parts=PARTS, *, release=None):
             if os.readlink(left) != os.readlink(right):
                 raise ValueError(f"changed existing link: {name}")
         elif stat.S_ISREG(a.st_mode):
+            if name in COMPILED_FOR_PARTS:
+                if not a.st_size or not b.st_size:
+                    raise ValueError(f"changed file bytes: {name}")
+                if contents(left) != contents(right):
+                    by_design.append(name)
+                return None
             if a.st_size != b.st_size:
                 raise ValueError(f"changed file bytes: {name}")
             digest = contents(left)
@@ -194,6 +235,7 @@ def verify(full, base, unpacked, parts=PARTS, *, release=None):
     if release is not None and not re.fullmatch(r"v?[0-9][0-9A-Za-z.-]{0,62}", release):
         raise ValueError("invalid build label")
     moved = {}
+    by_design = []  # Compiled for parts: other bytes, said rather than passed over.
     links = {}
     owners = {}
     manifests = {}
@@ -259,7 +301,8 @@ def verify(full, base, unpacked, parts=PARTS, *, release=None):
         expected = expected.encode()
         if header.stat().st_size != len(expected) or header.read_bytes() != expected:
             raise ValueError(f"wrong pack file manifest: {part}")
-    return {"entries": len(original), "packed_entries": len(moved), "packs": len(required_packs)}
+    return {"entries": len(original), "packed_entries": len(moved), "packs": len(required_packs),
+            "compiled_for_parts": sorted(by_design)}
 
 
 def main():

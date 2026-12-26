@@ -26,23 +26,29 @@ five planted mistakes, among them publishing under a lock a waiter can hold.
 
 ## Version A as built
 
-[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch), off) where it differs from the design. Up to 3 cores with 2 blocks and
-2 cores with 3, a card that stops, a damaged piece, and an unpacker that needs missing code (up to 118,000 states each).
+[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch) at 6b2866c81, off) where it differs from the design. Up to 3 cores
+with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step that needs missing code (up to 531,000 states each).
 **It holds, and both gaps above are closed**: the core that finds its own flag restarts, and the thread has the 3 s limit too.
 
-- Code runs only when it is complete and right. A restart for bad data never comes once the drivers are there, and no restart comes without a fault.
-- **The thread unpacks without the flag and with interrupts on** (99a2c789c), so a core in missing code may bring in the same block meanwhile. That is safe
+- Code runs only when it is complete and right, and no restart comes without a fault.
+- **The drivers start when all packed bytes are checked, before the code is in place.** Three things have to come first, in this order, each found when left out:
+  the archive's own wait is over (it can sleep between two looks, so the call doesn't cover it), `coming` is 0, and every core has answered a call. Then nobody
+  reads the controller or stops the card any more.
+- **After the drivers one restart is left: a step that needs missing code itself.** It would hit a mounted card, and the other cores
+  run on for the watchdog's half second, so to the card it is a pulled battery (271ffc345 tries it in the emulator). Only `order.py` rules it out, by keeping all of the step in
+  front. Without that fault no restart comes after the drivers (125,000 states).
+- **The thread unpacks without the flag and with interrupts on**, so a core in missing code may bring in the same block meanwhile. That is safe
   because of two rules, each found when left out: the thread has memory of its own, and with the flag it looks again whether the block is there
   already. Otherwise it would write over code that runs.
 - Each run ends: with all code, the drivers and the spare stacks given back, or with a restart.
-- Each rule left out is found: the last piece counting before controller and card say so (the card's driver then comes while the read still ends),
+- The other rules left out are found too: the last piece counting before controller and card say so (the card's driver then comes while the read still ends),
   "was all of it sent" asked after reading instead of before (a restart for nothing), one try only, the message before the timer, drivers at once,
-  stacks given back without a call to every core, no limit for the thread.
-- **That call has a second job: the drivers have to come after it.** A core that begins a restart while it waits leaves the flag free. The others bring in the rest, and
-  without the call they could register the drivers and mount the card before the watchdog's half second is over. A core that restarts never answers the call.
+  no limit for the thread, stacks given back without the second call.
+- **The first call has a second job:** a core that begins a restart never answers it, so nothing is mounted in the watchdog's last half second.
 
 A core that needs missing code while it waits for some restarts too, and the thread never runs on core 0. Read, not modelled: the held drivers
-register in the order of their calls, and the stacks may go only because every core is up before the thread starts.
+register in the order of their calls, and the stacks may go only because every core is up before the thread starts. Assumed: checked bytes stay right in memory and
+unpack (`split.py` tries that), and a core that waits gets the flag within its 3 s, since whoever has it has interrupts off and does one block.
 
 ## How progress is judged
 

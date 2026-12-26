@@ -1,7 +1,7 @@
 # RG34XX-SP passive cooling maps
 
-**Installed since build 12, CPU only (dani, 2026-12-22). Its effect under load is
-not checked yet ([B4](HANDHELD_CHECKS.md#3-on-b-speed-and-power)).**
+**Installed since build 12, CPU only (2026-12-22). Its effect under load is
+not checked yet (B4).**
 [cpu-cooling.dtso](../tools/system/cpu-cooling.dtso) is the last overlay
 [kernel.sh](../tools/system/kernel.sh) applies. It is the CPU half of the
 change below, as one overlay: the warm map and the hot map without the GPU

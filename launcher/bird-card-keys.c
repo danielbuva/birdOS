@@ -97,7 +97,7 @@ static const u8 FONT[][5] = {
 
 static int failed(void) {
     static const char *const lines[] = {
-        "BIRDOS COULD NOT OPEN ITS FILES",
+        "THE SYSTEM COULD NOT OPEN ITS FILES",
         "IT WILL SWITCH OFF NOW.",
         "TURN IT ON TO TRY AGAIN.",
         "IF THIS COMES BACK HOLD L2 AND R2",

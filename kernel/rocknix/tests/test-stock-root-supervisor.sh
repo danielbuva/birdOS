@@ -255,11 +255,11 @@ rm -f "$STATE"
 # The native owner comes first for a library request only. A decline goes to
 # the script once. Any other status is final. A dead owner's lease calls
 # recovery until it is gone.
-eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_known() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_game_end() {$/,/^}$/p;/^after_game_load() {$/,/^}$/p;/^after_game_keep() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_known() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^battery_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
 PLAYER= PLAYER_LOST= PLAYERS=$TMP/players PLAYER_CHOICE=$TMP/Bird/state/player PLAYER_NOW=$TMP/player ADOPTION_PID=
 APPS_LIST=$TMP/installed.tsv PLAY_LOG=$TMP/play-log PLAYING=$TMP/playing BOOT_ID=0a1b2c3d
 PLAY_LIMIT=$TMP/play-limit PLAY_LIMITER=$TMP/limiter PLAY_WATCH=
-AFTER_GAME= AFTER_PID=
+AFTER_GAME= AFTER_PID= AFTER_LOADED=1 AFTER_KEPT=$TMP/after-kept
 uptime_now() { echo 1.00; }
 transition_boost() { :; }
 LIBRARY_CHANGED=$TMP/changed
@@ -387,6 +387,18 @@ printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
 : >"$CALLS"
 run_content "$REQUEST" >/dev/null || :
 grep -q '^runner ' "$CALLS"
+# An empty battery starts no game, a guest's or anybody's; a film still plays.
+BATTERY_EMPTY=$TMP/battery-empty
+: >"$BATTERY_EMPTY"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null
+[ "$(cat "$CALLS")" = 'notice BATTERY EMPTY' ]
+printf '6\n-\nSong\n/storage/media/LISTEN/a.song\n' >"$REQUEST"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null || :
+grep -q '^runner ' "$CALLS"
+rm "$BATTERY_EMPTY"
+printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
 echo 1 >"$CALLS.players"
 : >"$CALLS"
 player_enter >/dev/null
@@ -414,7 +426,7 @@ adoption' ] && [ -z "$PLAYER$PLAYER_LOST$ADOPTION_PID" ] && ! kill -0 "$WAS" 2>/
 rm -f "$PLAY_LOG"
 # The menu's row reaches it by both ways.
 [ "$(grep -c 'run_players ;;' "$SUPERVISOR")" = 2 ]
-grep -Eq '^		10\|.*\|27\|28\) return 0 ;;' "$SUPERVISOR"
+grep -Eq '^		10\|.*\|27\|28\|29\) return 0 ;;' "$SUPERVISOR"
 
 # A link belongs to the game that Play > Together starts. One left by a supervisor
 # that died is ended before any other game, whose saves it would switch off.
@@ -480,49 +492,128 @@ rm "$APPS_LIST"
 run_content "$REQUEST" >/dev/null || :
 ! grep -q limiter "$CALLS"
 rm -f "$APPS_LIST" "$REQUEST" "$PLAY_LIMIT"
-# After a game, apps that asked get its address, and are stopped before
-# anything else runs. Without one nothing is started.
+# Bash runs our EXIT trap in a background part that is ended before it has traps
+# of its own, which would remove the folder here.
+trap - EXIT INT TERM HUP
+# After a game, apps that asked get its address, once the menu has been up for a
+# while, and are stopped before anything else runs. Without one nothing is started.
 cat >"$TMP/after" <<'EOF'
 #!/bin/sh
+[ "$1 $2" != 'hook after-game' ] || : >"$AFTER_GROUP"
 echo "client $*" >>"$CALLS"
 [ "$1 $2" != 'hook after-game' ] || exec sleep 30
 EOF
 chmod 0755 "$TMP/after"
 CONTENT_CLIENT=$TMP/after
+export AFTER_GROUP=$TMP/after-group
+BACKLIGHT_POWER=$TMP/bl_power
+echo 0 >"$BACKLIGHT_POWER"
+AFTER_GAME_DELAY=0.3
+AFTER_KEPT=$TMP/after-kept
+AFTER_HOMES=$TMP/after-homes
+after_wait() {
+	for attempt in $(seq 50); do
+		! grep -q "$1" "$CALLS" || return 0
+		sleep 0.1
+	done
+	return 1
+}
 : >"$CALLS"
 AFTER_GAME='/storage/roms/GB/A Game.gb'
 read_apps
 after_game_start
-[ -z "$AFTER_PID" ] && [ ! -s "$CALLS" ]
-printf 'bird-apps 1\non\tsync\tafter-game\tbin/sync\nend\t1\n' >"$APPS_LIST"
+[ -z "$AFTER_PID$AFTER_GAME" ] && [ ! -s "$CALLS" ]
+printf 'bird-apps 1\non\tsync\tafter-game\tauto\tbin/sync\nend\t1\n' >"$APPS_LIST"
 AFTER_GAME='/storage/roms/GB/A Game.gb'
 read_apps
+# Gone before the wait is over: no program ran, not even one to stop it, and the
+# game is not forgotten.
 after_game_start
-for attempt in 1 2 3 4 5 6 7 8 9 10; do
-	[ ! -s "$CALLS" ] || break
-	sleep 0.1
-done
+sleep 0.1
+[ ! -s "$CALLS" ]
+after_game_stop
+[ -z "$AFTER_PID" ] && [ ! -s "$CALLS" ]
+[ "$AFTER_GAME" = '/storage/roms/GB/A Game.gb' ]
+# In standby nothing begins either.
+echo 4 >"$BACKLIGHT_POWER"
+after_game_start
+sleep 0.6
+after_game_stop
+[ ! -s "$CALLS" ] && [ "$AFTER_GAME" = '/storage/roms/GB/A Game.gb' ]
+echo 0 >"$BACKLIGHT_POWER"
+after_game_start
+after_wait hook
 after_game_stop
 [ -z "$AFTER_PID" ]
 [ "$(cat "$CALLS")" = 'client hook after-game /storage/roms/GB/A Game.gb
 client hook stop after-game' ]
-# After a switch each game gets its turn, and a stop leaves none running.
+[ "$AFTER_GAME" = '/storage/roms/GB/A Game.gb' ]
+# After a switch each game gets its turn, a stop leaves none running, and the
+# next menu goes on with the one that was stopped.
 cat >"$TMP/after" <<'EOF'
 #!/bin/sh
 echo "client $*" >>"$CALLS"
 [ "$3" != /storage/roms/GB/Long.gb ] || exec sleep 30
 EOF
 : >"$CALLS"
-AFTER_GAME=$'/storage/roms/GB/A Game.gb\n/storage/roms/GB/Long.gb\n/storage/roms/GB/Never.gb'
+AFTER_GAME=$'/storage/roms/GB/A Game.gb\n/storage/roms/GB/Long.gb\n/storage/roms/GB/Later.gb'
 after_game_start
-for attempt in 1 2 3 4 5 6 7 8 9 10; do
-	! grep -q Long "$CALLS" || break
-	sleep 0.1
-done
+after_wait Long
 after_game_stop
 [ "$(cat "$CALLS")" = 'client hook after-game /storage/roms/GB/A Game.gb
 client hook after-game /storage/roms/GB/Long.gb
 client hook stop after-game' ]
+[ "$AFTER_GAME" = $'/storage/roms/GB/Long.gb\n/storage/roms/GB/Later.gb' ]
+# All done by itself: nothing is left, and nothing is asked to stop.
+rm -f "$AFTER_GROUP"
+printf '#!/bin/sh\necho "client $*" >>"$CALLS"\n' >"$TMP/after"
+: >"$CALLS"
+after_game_start
+after_wait Later
+sleep 0.2
+after_game_stop
+[ -z "$AFTER_GAME$AFTER_PID" ]
+[ "$(cat "$CALLS")" = 'client hook after-game /storage/roms/GB/Long.gb
+client hook after-game /storage/roms/GB/Later.gb' ]
+# Standby ended one: it and those behind it wait for the next menu.
+printf '#!/bin/sh\necho "client $*" >>"$CALLS"\nexit 75\n' >"$TMP/after"
+: >"$CALLS"
+AFTER_GAME=$'/storage/roms/GB/A.gb\n/storage/roms/GB/B.gb'
+after_game_start
+after_wait A.gb
+sleep 0.2
+after_game_stop
+[ "$(wc -l <"$CALLS")" -eq 1 ] && [ "$AFTER_GAME" = $'/storage/roms/GB/A.gb\n/storage/roms/GB/B.gb' ]
+# Switched off before its turn: on the card only for an app that is set up, and
+# done once after the next start, before what was played since.
+after_game_start
+after_game_keep
+[ ! -e "$AFTER_KEPT" ]
+mkdir -p "$AFTER_HOMES/sync"
+: >"$AFTER_HOMES/sync/auto"
+after_game_start
+after_game_keep
+[ -z "$AFTER_PID" ] && [ "$(cat "$AFTER_KEPT")" = $'/storage/roms/GB/A.gb\n/storage/roms/GB/B.gb' ]
+printf '#!/bin/sh\necho "client $*" >>"$CALLS"\n' >"$TMP/after"
+: >"$CALLS"
+AFTER_GAME=/storage/roms/GB/C.gb AFTER_LOADED= APPS_TEXT=
+after_game_start
+[ -e "$AFTER_KEPT" ]
+after_wait C.gb
+sleep 0.2
+[ ! -e "$AFTER_KEPT" ]
+[ "$(sed 's/.*GB.//' "$CALLS" | tr '\n' ' ')" = 'A.gb B.gb C.gb ' ]
+# Everything is done, so switching off leaves nothing.
+after_game_keep
+[ ! -e "$AFTER_KEPT" ] && [ -z "$AFTER_GAME" ]
+# A game from the early menu, and off before the next one: the older game stays.
+echo /storage/roms/GB/A.gb >"$AFTER_KEPT"
+AFTER_GAME=/storage/roms/GB/B.gb AFTER_LOADED=
+after_game_keep
+[ "$(cat "$AFTER_KEPT")" = $'/storage/roms/GB/A.gb\n/storage/roms/GB/B.gb' ]
+rm -f "$AFTER_KEPT"
+AFTER_GAME=
+trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 
 # From game to game (docs/GAME_SWITCH.md): what the owner left is started
 # without a menu, noted as opened, and the next menu learns the last one.
@@ -730,8 +821,64 @@ echo "$TMP/no-more" >"$TMP/theme-added"
 [ "$(cat "$TMP/themes.py.ran")" = renew ]
 rm "$TMP/themes.py.ran"
 grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early_menu_stopped choose_launcher service_handoff_action settle_launcher '
+# A new build's one try is settled once, as soon as a menu has drawn
+# (docs/LOADER_SAFETY.md): not after that menu or its game ends.
+(
+	eval "$(sed -n '/^settle_selectors() {$/,/^}$/p;/^adopt_early_launcher() {$/,/^}$/p;/^service_handoff_action() {$/,/^}$/p;/^accept_completed_early_action() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
+	EXTLINUX=$TMP/extlinux RELEASE_ID=v2 FIRST_FRAME=$TMP/drawn HANDOFF_ACTION=$TMP/try-action
+	mkdir -p "$EXTLINUX"
+	echo old >"$EXTLINUX/extlinux.conf"
+	echo new >"$EXTLINUX/trial.conf"
+	python3() { echo "settle ${*: -1}" >>"$CALLS"; }
+	dispatch_handoff_action() { [ ! -e "$HANDOFF_ACTION" ] || echo "dispatch $(cat "$HANDOFF_ACTION")" >>"$CALLS"; }
+	early_launcher_adoptable() { :; }
+	settle_logs() { :; }
+	archive_early_launcher() { :; }
+	uptime_now() { echo 1.00; }
+	# Waiting for the menu to end is where a person can stay for hours.
+	menu_stays() { echo waiting >>"$CALLS"; }
+	PIDWAIT=menu_stays
+	said() { [ "$(tr '\n' ';' <"$CALLS")" = "$1" ]; : >"$CALLS"; }
+	: >"$CALLS"
+	TRIAL_DUE=1 EARLY_HEALTH_COMMITTED=1
+	adopt_early_launcher 7 >/dev/null
+	said 'settle trial;waiting;'
+	: >"$FIRST_FRAME"
+	service_handoff_action >/dev/null
+	said '' # Once.
+	# The first menu had already left for a game: settled before the game.
+	TRIAL_DUE=1 EARLY_HEALTH_COMMITTED=0
+	printf '10\n' >"$HANDOFF_ACTION"
+	service_handoff_action >/dev/null
+	said 'settle trial;dispatch 10;'
+	# It stopped without a choice, or never drew: the next menu settles.
+	for left in none 10 '99\n'; do
+		TRIAL_DUE=1
+		rm -f "$HANDOFF_ACTION"
+		[ "$left" = none ] || printf "$left" >"$HANDOFF_ACTION"
+		service_handoff_action >/dev/null
+		! grep -q settle "$CALLS"
+		: >"$CALLS"
+		[ "$TRIAL_DUE" = 1 ]
+	done
+	rm -f "$FIRST_FRAME"
+	printf '10\n' >"$HANDOFF_ACTION"
+	service_handoff_action >/dev/null
+	said 'dispatch 10;'
+	# Alike on every other start: nothing runs.
+	cp "$EXTLINUX/extlinux.conf" "$EXTLINUX/trial.conf"
+	TRIAL_DUE=1
+	settle_selectors
+	said ''
+)
+# The menus after it: only after one has drawn, before its action is waited for.
+[ "$(sed -n '/^while :; do$/,$p' "$SUPERVISOR" | grep -n -e 'mark_healthy' -e '^	settle_selectors$' -e 'reap_launcher "$LAUNCHER_PID"$' |
+	tail -n 2 | sed 's/.*://' | tr -d '\t' | tr '\n' ';')" = 'settle_selectors;reap_launcher "$LAUNCHER_PID";' ]
+[ "$(grep -c '^settle_selectors$' "$SUPERVISOR")" = 0 ]
+
 # The menu's list is renewed after PortMaster only when Ports changed.
-eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^art_stop() {$/,/^}$/p;/^art_ask() {$/,/^}$/p' "$SUPERVISOR")"
+ART_ASK=$TMP/art-ask ART_GROUP=$TMP/art-group
 LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py
 LIBRARY_CHANGED=$TMP/changed
 CLIP_SAVED=$TMP/clip-saved
@@ -771,6 +918,19 @@ app() {
 	[ "$(tr '\n' ';' <"$CALLS")" = "$2" ]
 }
 app clock/timer "client app $REQUEST;"
+# Box art: the question comes once, after the screen that had Wi-Fi.
+: >"$ART_ASK"
+app file-transfer "client app $REQUEST;client hook ask;"
+app file-transfer "client app $REQUEST;"
+# Before a game, what still fetches is killed. No program runs for it.
+: >"$CALLS"
+art_stop
+[ ! -e "$ART_GROUP" ]
+mkdir "$ART_GROUP"
+art_stop
+[ "$(cat "$ART_GROUP/cgroup.kill")" = 1 ] && [ ! -s "$CALLS" ]
+rm -r "$ART_GROUP"
+[ "$(sed -n '/^run_content() {$/,/^}$/p' "$SUPERVISOR" | grep -n -e '^	art_stop$' -e '"$CONTENT_CLIENT" run "$REQUEST"' | sed 's/.*://' | tr -d '\t' | tr '\n' ';')" = 'art_stop;"$CONTENT_CLIENT" run "$REQUEST";' ]
 # Moonlight is refused once the screen time is up. A tool is not asked about.
 read_apps() { :; }
 play_limit_begin() { echo gate >>"$CALLS"; [ ! -e "$TMP/time-up" ]; }
@@ -834,7 +994,7 @@ echo 0 >"$THEMES.answer"
 
 grep -Fq '10) consume_handoff_action && first_game ;;' "$SUPERVISOR"
 grep -Fq '10) run_games ;;' "$SUPERVISOR"
-grep -Fq '11) consume_handoff_action && request_poweroff ;;' "$SUPERVISOR"
+grep -Fq '11) consume_handoff_action && request_poweroff menu ;;' "$SUPERVISOR"
 grep -Fq '12) consume_handoff_action && run_portmaster ;;' "$SUPERVISOR"
 grep -Fq '14) consume_handoff_action && request_reboot ;;' "$SUPERVISOR"
 grep -Fq '15) consume_handoff_action && run_input_tester ;;' "$SUPERVISOR"
@@ -852,7 +1012,9 @@ grep -Fq '26) consume_handoff_action && run_collection_name ;;' "$SUPERVISOR"
 grep -Fq '26) run_collection_name ;;' "$SUPERVISOR"
 grep -Fq '28) consume_handoff_action && run_theme picture ;;' "$SUPERVISOR"
 grep -Fq '28) run_theme picture ;;' "$SUPERVISOR"
-grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28) return 0 ;;' "$SUPERVISOR"
+grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29) return 0 ;;' "$SUPERVISOR"
+grep -Fq '29) consume_handoff_action && run_emulators ;;' "$SUPERVISOR"
+grep -Fq '29) run_emulators ;;' "$SUPERVISOR"
 grep -Fq '21) consume_handoff_action && run_wifi ;;' "$SUPERVISOR"
 grep -Fq '21) run_wifi ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --wifi' "$SUPERVISOR"
@@ -1040,10 +1202,12 @@ awk '
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
 	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED|START_LOOK)=/ {print; next}
-	/^(content_running|claim_running|claim_settled|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look)\(\) \{/,/^}/ {print; next}
+	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look)\(\) \{/,/^}/ {print; next}
 	/^close_game\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
 	/^request_poweroff\(\) \{/,/^}/ {print; next}
+	/^GOODBYE=/ {print; next}
+	/^goodbye_start\(\) \{/,/^}/ {print; next}
 ' "$SUPERVISOR" >"$SHUTDOWN_FUNCTIONS"
 FAKE_BIN=$TMP/fake-bin
 EVENTS=$TMP/shutdown-events
@@ -1066,6 +1230,7 @@ run_shutdown_case() (
 		BIRD_SAVE_CONFIG_PROGRAM="$TMP/save-config" \
 		BIRD_BACKLIGHT_POWER="$TMP/bl_power" \
 		BIRD_PANEL_BLANK="$TMP/blank" BIRD_PANEL_EARLY="$TMP/panel-early" \
+		BIRD_GOODBYE="$TMP/goodbye" \
 		BIRD_CONFIG_SOURCE="$TMP/system.cfg" \
 		BIRD_CPU_GOVERNOR_PATH="$TMP/governor" \
 		BIRD_PERFORMANCE_PROGRAM="$TMP/performance" \
@@ -1088,7 +1253,7 @@ reset_shutdown_case() {
 	: >"$EVENTS"
 	printf 'ondemand\n' >"$TMP/governor"
 	printf '0\n' >"$TMP/bl_power"
-	rm -f "$TMP/ordered-shutdown" "$TMP/panel-early" "$TMP/system.cfg" "$TMP/system.cfg.backup"
+	rm -f "$TMP/ordered-shutdown" "$TMP/panel-early" "$TMP/goodbye" "$TMP/system.cfg" "$TMP/system.cfg.backup"
 	printf 'untouched\n' >"$TMP/blank"
 }
 
@@ -1103,6 +1268,16 @@ FAKE
 chmod +x "$TMP/tester"
 CLAIM=$TMP/unsaved-0123456789abcdef0123456789abcdef
 KEPT=$TMP/kept/deadbeef-0123456789abcdef0123456789abcdef
+# An empty battery (--keep-saves): every folder is copied and nothing refuses.
+# A card that takes none of it says so, and the folders stay.
+reset_shutdown_case
+mkdir "$CLAIM" "$TMP/unsaved-1111"
+printf 'progress' >"$CLAIM/0.data"; printf 'older' >"$TMP/unsaved-1111/0.data"
+run_shutdown_case keep_saves >"$TMP/out"
+[ ! -s "$EVENTS" ] && diff -r "$CLAIM" "$KEPT" && [ -e "$TMP/kept/deadbeef-1111/0.data" ] || exit 1
+rm -rf "$TMP/kept"; : >"$TMP/kept"
+! run_shutdown_case keep_saves >"$TMP/out" 2>&1 && [ -e "$CLAIM/0.data" ] && [ ! -s "$EVENTS" ] || exit 1
+rm -rf "$TMP/kept" "$CLAIM" "$TMP/unsaved-1111"
 for action in request_reboot request_poweroff; do
 	went="save bl_power=4
 systemctl --force ${action#request_}"
@@ -1373,6 +1548,52 @@ for action in request_reboot request_poweroff; do
 	[ "$(cat "$TMP/blank")" = untouched ]
 done
 
+# The goodbye's program keeps the light and the panel for the menu's own
+# Shutdown, and for nothing else.
+goodbye_program() {
+	printf '#!/bin/sh\necho drawn >>"%s"\n' "$TMP/drawn" >"$1"
+	chmod +x "$1"
+}
+reset_shutdown_case
+rm -f "$TMP/drawn"
+: >"$TMP/panel-early"; goodbye_program "$TMP/goodbye"
+(run_shutdown_case request_poweroff menu; wait) >/dev/null
+[ "$(cat "$TMP/blank")" = untouched ] && [ "$(cat "$TMP/bl_power")" = 0 ]
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$TMP/drawn" ] && break; sleep 0.1; done
+[ -s "$TMP/drawn" ]
+for action in request_poweroff request_reboot; do
+	reset_shutdown_case
+	rm -f "$TMP/drawn"; goodbye_program "$TMP/goodbye"
+	(run_shutdown_case "$action"; wait) >/dev/null
+	[ "$(cat "$TMP/bl_power")" = 4 ] && [ ! -e "$TMP/drawn" ]
+done
+# A look's own program beside its menu goes first. While the folder's name is
+# still on its way from the early menu it is the plain one, and the line is left
+# for settle_launcher.
+mkdir -p "$TMP/theme"
+printf '#!/bin/sh\necho own >>"%s"\n' "$TMP/drawn" >"$TMP/theme/goodbye"
+chmod +x "$TMP/theme/goodbye"
+for early in 0 1; do
+	reset_shutdown_case
+	rm -f "$TMP/drawn" "$TMP/unread"; goodbye_program "$TMP/goodbye"
+	(
+		if [ "$early" = 1 ]; then
+			LAUNCHER=ours OUR_LAUNCHER=ours
+			exec {MENU_PROGRAM}< <(echo "$TMP/theme/menu"); sleep 0.1
+		else
+			LAUNCHER=$TMP/theme/menu OUR_LAUNCHER=ours
+		fi
+		run_shutdown_case request_poweroff menu; wait
+		[ "$early" = 0 ] || { IFS= read -r line <&"$MENU_PROGRAM" && echo "$line" >"$TMP/unread"; }
+	) >/dev/null
+	for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$TMP/drawn" ] && break; sleep 0.1; done
+	if [ "$early" = 1 ]; then
+		[ "$(cat "$TMP/drawn")" = drawn ] && [ "$(cat "$TMP/unread")" = "$TMP/theme/menu" ]
+	else
+		[ "$(cat "$TMP/drawn")" = own ]
+	fi
+done
+
 # A game still open is ended first, as its exit buttons do, and its save is waited
 # for like any other. One that may still run refuses, the first time. A record left behind does not.
 cat >"$TMP/exit-game" <<'FAKE'
@@ -1554,7 +1775,7 @@ two again' ]
 grep -A2 -Fx '	EARLY_DUE=open' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 grep -B1 -Fx '	after_game_start' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 sed -n '/^supervisor_signal() {/,/^}/p' "$SUPERVISOR" | grep -Fqx '	leave_logs'
-grep -A1 -F '= ordered ] || { backlight_power 4; panel_sleep; }' "$SUPERVISOR" | grep -Fqx '	settle_logs'
+grep -A1 -Fx '		{ backlight_power 4; panel_sleep; }' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 
 # The development entry runs only the request and never rotates logs.
 grep -Fq -- '--request-poweroff) REQUEST_MODE=poweroff ;;' "$SUPERVISOR"

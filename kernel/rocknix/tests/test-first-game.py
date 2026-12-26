@@ -98,21 +98,24 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-o", out, tmp / "first.c",
                         f"-I{ROOT / 'tools/system'}", f'-DBIRD_RUN="{run}"', f'-DFIRST_PID="{run}/pid"',
                         f'-DFIRST_LAUNCHER="{menu}"', f'-DFIRST_APPS="{run}/apps"',
-                        f'-DFIRST_STATE="{run}/state"', f'-DFIRST_PSP="{run}/psp"'], check=True)
+                        f'-DFIRST_HOMES="{run}/homes"', f'-DFIRST_STATE="{run}/state"', f'-DFIRST_PSP="{run}/psp"'], check=True)
         return out
 
     def scene(name, action="10\n", kind=1, frame="", apps=None, claim=None, pid=None, program=menu,
               menu_s=0.2, game_ms=0, status=0, shells=0, binary=None, there=None, switch=None,
-              game="/storage/roms/GB/a.gb"):
+              game="/storage/roms/GB/a.gb", black=None):
         run = tmp / name
         (run / "state").mkdir(parents=True)
         binary = binary or build(run)
         if there:
+            (run / there).parent.mkdir(parents=True, exist_ok=True)
             (run / there).symlink_to("nowhere")
         if switch is not None:
             (run / "switch-next").write_text(switch)
         if frame is not None:
             (run / "bird-first-frame-ready").write_text(frame)
+        if black is not None:
+            (run / "bird-black-ready").write_text(black)
         if apps is not None:
             (run / "apps").write_text(apps)
         if claim is not None:
@@ -162,11 +165,18 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         lambda: left("song", kind=6, game="/storage/media/LISTEN/a.song"), lambda: left("book", kind=7),
         lambda: left("second-card", game="/storage/roms/GB/.sd2/a.gb"), lambda: left("no-kind", kind=12),
         *(lambda t=t: left("has-" + t.replace("/", "-"), there=t) for t in (
-            "state/player", "player", "netplay", "state/link-resume", "state/link-bt-was-off", "psp")),
+            "state/player", "player", "netplay", "state/link-resume", "state/link-bt-was-off", "psp", "battery-empty")),
         lambda: left("port", kind=3), lambda: left("settings", action="15\n"), lambda: left("torn", action="10"),
         lambda: left("crashed", action=None), lambda: left("no-frame", frame=None),
+        # A start straight into a game never drew a menu.
+        lambda: taken("black", frame=None, black=""),
         lambda: left("theme", frame="carousel\n"), lambda: left("journal", apps="use\tplaytime\tplay-log\n"),
-        lambda: left("sync", apps="use\tsync\tafter-game\tx\n"), lambda: left("large", apps="x" * 70000),
+        lambda: left("sync", apps="bird-apps 1\non\tnone\tafter-game\tauto\tx\non\tsync\tafter-game\tauto\tx\n",
+                             there="homes/sync/auto"),
+        # Its app isn't set up, or the line is from before flags.
+        lambda: taken("not-set-up", apps="bird-apps 1\non\tsync\tafter-game\tauto\tx\n"),
+        lambda: taken("no-flag", apps="on\tsync\tafter-game\tauto\n", there="homes/sync/auto"),
+        lambda: lambda: left("large", apps="x" * 70000),
         lambda: left("claimed", claim=""), lambda: left("claimed-by-other", claim="1 2 3.00\n"),
         lambda: left("not-the-menu", program=other), lambda: left("bad-pid", pid="12x\n"), lambda: left("no-pid", pid=""),
     ]
@@ -243,10 +253,11 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
     # Whatever may refuse a game or takes part in it stands in run_content before its start. A
     # line that is new here is one that bird-first.h has to know: then leave the game to the
     # shell there (first_shells), or say why it needn't, and renew this list.
+    # art_stop needn't: it ends a fetch that could only have begun after a menu.
     body = re.search(r"^run_content\(\) \{\n(.*?)\tif \[ -n \"\$first\" \]; then\n\t\tjoin_first_game", shell, re.M | re.S)[1]
     ours = set(re.findall(r"^([a-z_]+)\(\) \{", shell, re.M))
     asks = {word for word in re.findall(r"[a-z_]+", re.sub(r"^\s*#.*", "", body, flags=re.M)) if word in ours}
-    assert asks == {"uptime_now", "player_may_start", "read_apps", "play_limit_begin", "play_note",
+    assert asks == {"art_stop", "uptime_now", "battery_may_start", "player_may_start", "read_apps", "play_limit_begin", "play_note",
                     "transition_boost"}, asks
     assert set(re.findall(r'"\$\{?([A-Z_]+)[^"]*"(?= [a-z])', body)) == {"CONTENT_CLIENT", "LINK"}
     before = re.search(r"^wait_content_cleanup\n(.*?)^$", shell, re.M | re.S)[1].split()

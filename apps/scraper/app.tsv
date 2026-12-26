@@ -9,3 +9,6 @@ source	https://github.com/danielbuva/birdOS
 start	screen	bin/scraper
 row	manage.content	SCRAPER
 needs	wifi
+needs	player
+on	fetch	-	bin/auto
+on	ask	-	bin/ask

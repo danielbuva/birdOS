@@ -116,10 +116,10 @@ test "what starts on something that failed" {
 }
 // Since bd248bd3 the coldplug waits for the first game's files, and since 5c397c9e
 // PID 1 waits for those, the last game's and the hardware rules only so long.
-pub fn limited() -> u64 { bit(BIRD_READAHEAD) | bit(BIRD_HWDB) | bit(BIRD_LAST_GAME) }
+pub fn limited() -> u64 { bit(BIRD_READAHEAD) | bit(BIRD_HWDB) | bit(BIRD_LAST_GAME) | bit(BIRD_PARTS) }
 pub fn hung(i: u8, kind: u8) -> R {
     let r = one(i, kind)
-    r.play = core_set() | bit(BIRD_LAST_GAME) | bit(BIRD_SECOND_CARD)
+    r.play = core_set() | bit(BIRD_PARTS) | bit(BIRD_LAST_GAME) | bit(BIRD_SECOND_CARD)
     r.no_script = true
     r
 }
@@ -141,7 +141,7 @@ test "planted: the limit is gone" {
     assert !live("no limit", r, 3u8)
 }
 test "a file read that ends after its limit" {
-    let r = plain(core_set() | bit(BIRD_LAST_GAME) | bit(BIRD_SECOND_CARD))
+    let r = plain(core_set() | bit(BIRD_PARTS) | bit(BIRD_LAST_GAME) | bit(BIRD_SECOND_CARD))
     r.no_script = true
     r.may_be_late = limited()
     assert safe("late", r)
@@ -245,4 +245,26 @@ test "network services asked for and stopped at any moment" {
     r.press = false
     r.asks = bit(IWD) | bit(BLUETOOTH)
     assert safe("network", r)
+}
+
+// The menu asks for it whenever somebody rests on a console.
+test "an emulator read ahead, asked for at any moment" {
+    let r = plain(core_set() | bit(BIRD_PARTS) | bit(BIRD_LAST_GAME) | bit(BIRD_AHEAD))
+    r.no_script = true
+    r.asks = bit(BIRD_AHEAD)
+    r.renews = r.asks
+    assert safe("ahead", r)
+    assert live("ahead", r, 0u8)
+    assert live("ahead", r, 1u8)
+}
+test "an emulator read ahead that hangs" {
+    for kind: u8 in 0..2u8 {
+        let r = one(BIRD_AHEAD, if kind == 0u8 { 1u8 } else { 3u8 })
+        r.play = core_set() | bit(BIRD_PARTS) | bit(BIRD_LAST_GAME) | bit(BIRD_AHEAD)
+        r.no_script = true
+        r.asks = bit(BIRD_AHEAD)
+        r.renews = r.asks
+        assert live("ahead hangs ${kind}", r, 0u8)
+        assert live("ahead hangs ${kind}", r, 1u8)
+    }
 }

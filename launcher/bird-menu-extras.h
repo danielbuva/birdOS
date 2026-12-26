@@ -90,18 +90,22 @@ static __attribute__((noinline, minsize)) void chime(char what) {
     if (fd >= 0) extras_send(fd, &address, sizeof("\0bird-chime") - 1U, &what, 1U);
 }
 
-/* The setting changed. bird-init starts bird-chime again, which reads it, and
- * does not start it for off: the file is gone then. */
-static __attribute__((noinline, minsize)) void restart_chime(void) {
+/* One command to bird-init, without waiting for an answer. */
+static __attribute__((noinline, minsize)) void tell_init(const char *command, u32 length) {
     static const struct unix_address address = {1, "init.sock"};
-    static const char command[] = "restart bird-chime";
     int fd;
     if (runtime_dir_fd < 0 || syscall6(50 /* fchdir */, runtime_dir_fd, 0, 0, 0, 0, 0) < 0)
         return;
     fd = extras_socket();
     if (fd < 0) return;
-    extras_send(fd, &address, sizeof("init.sock"), command, sizeof(command) - 1U);
+    extras_send(fd, &address, sizeof("init.sock"), command, length);
     sys_close(fd);
+}
+
+/* The setting changed. bird-init starts bird-chime again, which reads it, and
+ * does not start it for off: the file is gone then. */
+static void restart_chime(void) {
+    tell_init("restart bird-chime", sizeof("restart bird-chime") - 1U);
 }
 
 /* ---- the screensaver ---- */
@@ -112,7 +116,7 @@ _Static_assert(RG34XX_FB_STRIDE == RG34XX_FB_WIDTH * 4U, "the copy has the scree
 static u32 saver_hold[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT]
     __attribute__((aligned(RETURN_PAGE)));
 static volatile u8 *saver_display;
-#if defined LOOK_PANEL_DRAWS || defined LOOK_PANEL_SURPRISE
+#ifdef LOOK_PANEL_DRAWS
 /* Where a look draws the quick panel: blending on the screen itself would read
  * it back, which is slow. Whole pages, so giving it back takes nothing else. */
 static u32 quick_page[(RG34XX_FB_BYTES + RETURN_PAGE - 1U) / RETURN_PAGE * RETURN_PAGE / 4U]
@@ -130,13 +134,13 @@ static __attribute__((noinline)) void copy_screen(volatile u32 *to, const volati
     for (u32 i = 0U; i < RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT; i++) to[i] = from[i];
 }
 
-/* A game's picture at a new place, or the name of the system it runs. */
+/* A game's picture at a new place, or a small square. */
 static __attribute__((noinline, minsize)) void draw_saver(void) {
     volatile u8 *hold = fb;
     fb = saver_display;
     rectangle(0, 0, RG34XX_FB_WIDTH, RG34XX_FB_HEIGHT, 0U);
     picture_width = 0U;
-    /* Kids see the name only: a random game could be any on the card. */
+    /* Kids see the square only: a random game could be any on the card. */
     if (pictures_installed && storage_ready && catalog.entry_count && menu_lock != MENU_LOCK_KIDS)
         for (u32 i = 0U; i < SAVER_TRIES && !picture_width; i++)
             read_picture(saver_random(catalog.entry_count));
@@ -151,9 +155,9 @@ static __attribute__((noinline, minsize)) void draw_saver(void) {
         draw_text_limited((int)x, (int)(y + picture_height) + 10, name,
                           MENU_LABEL_SCALE, color(150, 150, 150), length);
     } else {
-        draw_text(16 + (int)saver_random(RG34XX_FB_WIDTH - 248U),
-                  16 + (int)saver_random(RG34XX_FB_HEIGHT - 72U),
-                  "BIRDOS", 6, color(150, 150, 150));
+        /* Still something that moves, so it doesn't look switched off. */
+        rectangle(16 + (int)saver_random(RG34XX_FB_WIDTH - 44U),
+                  16 + (int)saver_random(RG34XX_FB_HEIGHT - 44U), 12, 12, color(150, 150, 150));
     }
     framebuffer_barrier();
     fb = hold;
@@ -184,7 +188,7 @@ static __attribute__((noinline, minsize)) void stop_saver(void) {
     copy_screen((volatile u32 *)fb, saver_hold);
     framebuffer_barrier();
     discard_pages(saver_hold, sizeof(saver_hold));
-#if defined LOOK_PANEL_DRAWS || defined LOOK_PANEL_SURPRISE
+#ifdef LOOK_PANEL_DRAWS
     discard_pages(quick_page, sizeof(quick_page));
 #endif
     forget_pictures();

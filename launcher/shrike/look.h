@@ -3,6 +3,7 @@
  * (apps/shrike/README.md). */
 #define LOOK_NAME "shrike"
 #define LOOK_CODE "shrike/shrike.h"
+#define LOOK_PANEL_DRAWS 1
 #define LOOK_PICTURES 1
 #define LOOK_MOVES 1 /* Left and Right jump letters in a list of games */
 #define LOOK_FILM_COST(wave) ((void)(wave), shrike_compose())

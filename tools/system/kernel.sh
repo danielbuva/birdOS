@@ -36,6 +36,10 @@ hdmi_modules=0
 # The panel's picture on a TV: the bird-tv module and the sound driver HDMI needs
 # (docs/HDMI.md). Needs hdmi_modules. Off until someone has seen it on a TV.
 tv_out=0
+# Films on the H700 video decoder (docs/VIDEO_DECODE.md): the driver as a module, the
+# film formats on the display plane and the decoder's device tree overlay. Off until a
+# handheld has passed its checks. compose.sh, apps.sh and console.sh have the same switch.
+video_decoder=0
 prepare_only=0
 case $# in
     0) ;;
@@ -111,6 +115,10 @@ recipe_patch "$recipe/h700-pll-search.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-codec.patch" -p1 --fuzz=0
 # The crackle in every game: a misread position stopped the sound (docs/AUDIO_SESSION.md).
 recipe_patch "$recipe/h700-dma-position.patch" -p1 --fuzz=0
+# Changing the brightness slept inside a spinlock, and could restart the handheld (docs/CRASH_LOG.md).
+recipe_patch "$recipe/h700-pwm-lock.patch" -p1 --fuzz=0
+# A graphics clock that is off never locks: 70 ms at every closed lid.
+recipe_patch "$recipe/h700-pll-idle.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-uart.patch" -p1 --fuzz=0
 # Two fixes 7.0.y did not get before it ended (docs/UPSTREAM_SECURITY_REVIEW.md).
 recipe_patch "$recipe/bluetooth-index-list.patch" -p1 --fuzz=0
@@ -127,6 +135,11 @@ recipe_patch "$recipe/h700-retime.patch" -p1 --fuzz=0
 # Which panel a unit has is settled once, when its card is set up, so a start
 # no longer reads the panel's ID (docs/PROVISIONING.md).
 recipe_patch "$recipe/h700-panel-id.patch" -p1 --fuzz=0
+if [ "$video_decoder" = 1 ]; then
+    recipe_patch "$recipe/h700-plane.patch" -p1 --fuzz=0
+    recipe_patch "$recipe/h700-video.patch" -p1 --fuzz=0
+    recipe_patch "$recipe/h700-video-plane.patch" -p1 --fuzz=0
+fi
 # First light: turn the original panel on 115 ms sooner. Off until someone has
 # watched it (docs/KERNEL_SPECIALIZATION.md#first-light). Only the original
 # panel ships, so a build that also ships the revised one must check that too.
@@ -164,6 +177,10 @@ recipe_patch "$recipe/exfat-rename.patch" -p1 --fuzz=0
 recipe_patch "$recipe/exfat-replace.patch" -p1 --fuzz=0
 # One while a new file was synced could leave it on blocks that the next file gets too.
 recipe_patch "$recipe/exfat-new-file.patch" -p1 --fuzz=0
+# One after a file was deleted or emptied could bring its name back on such blocks. On for the
+# build after 20: A's times are the same with and without (docs/HANDHELD_CHECKS.md, P4b).
+deleted_names=1
+[ "$deleted_names" = 0 ] || recipe_patch "$recipe/exfat-deleted-name.patch" -p1 --fuzz=0
 # Looking at a folder on the data partition reads 4 KB first, not 128 (docs/SD_CARD.md#folders-on-the-data-partition).
 # On for the build after 20, with the next two: from memory on A applications were ready at
 # 300 ms instead of 380 (medians of 8), the menu as before.
@@ -194,9 +211,11 @@ grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
 small_parts=1
 [ "$small_parts" = 0 ] || recipe_patch "$recipe/small-parts.patch" -p1 --fuzz=0
 # Linux may start while the card still copies the early archive, if the loader
-# and the selector say so (kernel/bird-boot/README.md). Off: no loader on a card
-# does it yet. With another loader nothing waits. The selector's words may only
-# come with a kernel that has this.
+# and the selector say so (kernel/bird-boot/README.md): the menu 29 to 33 ms sooner
+# on A from memory. Every loader on a card today waits itself, so this is off until
+# the build that comes with one that doesn't. Then the selector says
+# bird.unfinished=1 bird.archive=late again. Those words may only come with a kernel
+# that has this.
 late_archive=0
 if [ "$late_archive" = 1 ]; then
     recipe_patch "$recipe/late-archive.patch" -p1 --fuzz=0
@@ -265,9 +284,9 @@ sysfs_activate=$start_code
 [ "$sysfs_activate" = 0 ] || recipe_patch "$recipe/sysfs-activate.patch" -p1 --fuzz=0
 # Two more, on their own because they change more than speed: /sys/kernel/irq is
 # gone (nothing of ours reads it, about 5 million instructions), and a table of random
-# numbers is filled beside the start, which pays only once the wait for the power chip is gone.
+# numbers is filled beside the start, which pays only once the wait for the power chip is gone (power_chip_first below).
 interrupt_files_off=1
-packet_numbers=0
+packet_numbers=1
 [ "$interrupt_files_off" = 0 ] || recipe_patch "$recipe/no-interrupt-files.patch" -p1 --fuzz=0
 [ "$packet_numbers" = 0 ] || recipe_patch "$recipe/packet-numbers.patch" -p1 --fuzz=0
 # No search for links between devices, 4 ms sooner to the menu on A (n=5 each,
@@ -280,13 +299,16 @@ if [ "$links_off" = 1 ]; then
 fi
 # Probe the power chip beside the initcalls instead of after them.
 recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
-# Four cuts between the jump and the menu that wait for their first starts on A
-# (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). Each can be tried alone.
+# Linux finds TF1's card with shorter pauses, 16 ms sooner to storage and 20 to applications on A (docs/BOOT_STAGES.md).
+card_find=1
+[ "$card_find" = 0 ] || recipe_patch "$recipe/card-find.patch" -p1 --fuzz=0
+# Four cuts between the jump and the menu, tried on A one by one
+# (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). With tree_files_late one start in eight was late.
 # The last two need page_records.
 tree_files_late=0
-power_chip_first=0
-early_records=0
-records_beside=0
+power_chip_first=1
+early_records=1
+records_beside=1
 [ "$tree_files_late" = 0 ] || recipe_patch "$recipe/tree-files-late.patch" -p1 --fuzz=0
 [ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
 [ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
@@ -314,6 +336,10 @@ fi
 wdt=drivers/watchdog/sunxi_wdt.c
 sed -i 's/^module_platform_driver(sunxi_wdt_driver);$/static int __init sunxi_wdt_init(void)\n{\n\treturn platform_driver_register(\&sunxi_wdt_driver);\n}\nlate_initcall_sync(sunxi_wdt_init);/' "$wdt"
 grep -qx 'late_initcall_sync(sunxi_wdt_init);' "$wdt"
+# A new build's one try keeps that watchdog until the build says it is up
+# (docs/LOADER_SAFETY.md). Off: no loader on a card arms a try yet.
+trial_watchdog=0
+[ "$trial_watchdog" = 0 ] || recipe_patch "$recipe/trial-watchdog.patch" -p1 --fuzz=0
 joy=drivers/input/joystick
 # Keep the v1 manifest name and built-in identity. The independent
 # source is reviewed alongside the polling and button consumers.
@@ -422,6 +448,7 @@ scripts/config --set-str EXTRA_FIRMWARE \
     "panels/anbernic,rg34xx-sp-panel.panel panels/anbernic,rg34xx-sp-v2-panel.panel"
 # Most of early memory setup is one record for each RAM page. Let a kernel
 # thread finish them beside the rest of the boot.
+[ "$trial_watchdog" = 0 ] || scripts/config --set-val WATCHDOG_OPEN_TIMEOUT 90
 scripts/config --enable DEFERRED_STRUCT_PAGE_INIT
 # Keep the kernel's last words across a restart. The RAM backend is a module
 # that the deferred device replay loads, never on the way to the menu.
@@ -429,6 +456,13 @@ scripts/config --module PSTORE_RAM --enable PSTORE_CONSOLE
 # BlueZ hands Bluetooth Low Energy controllers to games through this. Only
 # bird-bluetooth loads it, when Bluetooth is switched on.
 scripts/config --module UHID
+# Nothing loads the module yet: console.sh blacklists it, so no start pays for it.
+if [ "$video_decoder" = 1 ]; then
+    scripts/config --module MEDIA_SUPPORT --enable MEDIA_SUPPORT_FILTER \
+        --enable MEDIA_PLATFORM_SUPPORT --enable MEDIA_PLATFORM_DRIVERS \
+        --enable V4L_MEM2MEM_DRIVERS --enable STAGING --enable STAGING_MEDIA \
+        --enable VIDEO_SUNXI --module VIDEO_SUNXI_CEDRUS
+fi
 # The kernel's own names and the exports no module of this build uses: about 0.5
 # of 5.9 MB that every start reads before the menu. Crash logs then hold
 # addresses, and kernel-names.py puts the names back from this build's
@@ -494,6 +528,17 @@ fi
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
 grep -qx CONFIG_UHID=m .config
+[ "$video_decoder" = 0 ] || grep -qx CONFIG_VIDEO_SUNXI_CEDRUS=m .config
+if [ "$trial_watchdog" != 0 ]; then
+    grep -qx CONFIG_WATCHDOG_OPEN_TIMEOUT=90 .config
+    # The build has to be able to stop it, and to write the clock chip's word, whose
+    # page a driver owns.
+    grep -qx CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y .config
+    grep -qx CONFIG_DEVMEM=y .config
+    for option in WATCHDOG_NOWAYOUT IO_STRICT_DEVMEM; do
+        ! grep -qx "CONFIG_$option=y" .config
+    done
+fi
 grep -qx CONFIG_PSTORE_CONSOLE=y .config
 # cgroup2 itself owns cgroup.freeze and cgroup.kill. Emulators may still ask
 # for transparent huge pages.
@@ -526,24 +571,38 @@ cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 # The revised panel's tree. A card carries it when PANEL2 in card.py is 1.
 revised=allwinner/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb
-make -j4 DTC_FLAGS=-@ "$dt" "$revised"
+# The RG SP's. Only a trial card carries it, when PANEL2 is 2.
+sister=allwinner/sun50i-h700-bird-rg-sp.dtb
+cp "$recipe/$(basename "$sister" .dtb).dts" arch/arm64/boot/dts/allwinner/
+make -j4 DTC_FLAGS=-@ "$dt" "$revised" "$sister"
 sha256sum -c - <<EOF
 f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31  arch/arm64/boot/dts/$dt
 4920d5051d5d139d33cb655bdaeae24071a32889302dd7f539a8938cb0cdde91  arch/arm64/boot/dts/$revised
+a6660c4793e3451e96aa99c615c34c5782938af1388fcda316295126a721e6c1  arch/arm64/boot/dts/$sister
 EOF
 # Reserve the crash log window (docs/CRASH_LOG.md) and keep the DRAM supply
 # the loader chose for this unit's RAM (docs/LPDDR3.md).
 # UART1 gets the pull-ups Bluetooth needs (docs/BLUETOOTH.md). The CPU slows
 # at its passive trips before the critical one (docs/GAMING_THERMAL_PROPOSAL.md).
-for overlay in crashlog vdd-dram uart1-pull cpu-cooling; do
+overlays="crashlog vdd-dram uart1-pull cpu-cooling"
+[ "$video_decoder" = 0 ] || overlays="$overlays h700-video"
+blobs=
+for overlay in $overlays; do
     scripts/dtc/dtc -q -@ -I dts -O dtb -o "/tmp/$overlay.dtbo" "/recipe/$overlay.dtso"
+    blobs="$blobs /tmp/$overlay.dtbo"
 done
-for tree in "$dt" "$revised"; do
-    scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$tree" -o "$out/${tree##*/}" /tmp/crashlog.dtbo /tmp/vdd-dram.dtbo \
-        /tmp/uart1-pull.dtbo /tmp/cpu-cooling.dtbo
+for tree in "$dt" "$revised" "$sister"; do
+    scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$tree" -o "$out/${tree##*/}" $blobs
 done
-echo "cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26  $out/${dt##*/}" | sha256sum -c -
-echo "2b9331a6504551964d358a01ed8a87042f57920afd7777dce75d4a35e7f834de  $out/${revised##*/}" | sha256sum -c -
+if [ "$video_decoder" = 0 ]; then
+    tree_sha=cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26
+    revised_sha=2b9331a6504551964d358a01ed8a87042f57920afd7777dce75d4a35e7f834de
+else
+    tree_sha=ba1d9673a70972acd025632425fe8071797859d7e4ef24a89f804b7077cd181b
+    revised_sha=ac8cacb43f0466adc1e37fbdd8ab5c8d7278f21d7a24410fe1a1a68cd41fc57a
+fi
+echo "$tree_sha  $out/${dt##*/}" | sha256sum -c -
+echo "$revised_sha  $out/${revised##*/}" | sha256sum -c -
 scripts/dtc/dtc -q -I dtb -O dts "$out/${dt##*/}" |
     python3 -B /recipe/h700-pad.py --check-board /contract/bird-device-contract.h
 make -j4 DTC_FLAGS=-@ Image modules
@@ -554,7 +613,8 @@ order=$("${CROSS_COMPILE}objdump" --disassemble=sun50i_h616_ccu_probe vmlinux |
 test "$order" = 'pll mux pll mux' || { echo "check H616 notifier order ($order)" >&2; exit 1; }
 cp arch/arm64/boot/Image System.map Module.symvers "$out/"
 if [ "$only_a53" = 1 ]; then
-    for file in vmlinux $(find . -name '*.ko'); do
+    # Poly1305 for WireGuard has one pair written by hand. It does nothing on this processor.
+    for file in vmlinux $(find . -name '*.ko' ! -name libpoly1305.ko); do
         signed=$("${CROSS_COMPILE}objdump" -d "$file" | grep -cE '\b(paciasp|autiasp)\b' || true)
         test "$signed" = 0 || { echo "$file still signs return addresses" >&2; exit 1; }
     done

@@ -16,6 +16,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/pidfd.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/stat.h>
@@ -839,6 +841,11 @@ int main(int argc, char **argv)
      * on the screen what is missing; save import only returns to the menu. */
     if (argc == 3 && !strcmp(argv[1], "part"))
         return !strcmp(argv[2], "ports") ? !ports_ready() : part_ready(argv[2]) != PART_READY;
+    /* For bird-init, once apps are ready. */
+    if (argc == 2 && !strcmp(argv[1], "parts"))
+        return attach_after_start();
+    if (argc == 2 && !strcmp(argv[1], "ahead"))
+        return get_ahead();
     if (argc == 2 && !strcmp(argv[1], "recover"))
         return recover();
     if (argc == 2 && (!strcmp(argv[1], "save") || !strcmp(argv[1], "save-again")))
@@ -854,6 +861,13 @@ int main(int argc, char **argv)
     /* For the script: the title a game's saves go by, and what to open. */
     if (argc == 3 && !strcmp(argv[1], "owner"))
         return print_owner(argv[2]);
+    /* For the script: what a port gets from the Vulkan add-on. */
+    if (argc == 2 && !strcmp(argv[1], "port-libraries")) {
+        char env[VULKAN_ENV][256];
+        for (int i = 0, n = package_vulkan(env); i < n; i++)
+            puts(env[i]);
+        return 0;
+    }
     if (argc == 5 && !strcmp(argv[1], "carry"))
         return carry_command(argv[2], argv[3], argv[4]);
     if (argc == 2 && !strcmp(argv[1], "environment")) {

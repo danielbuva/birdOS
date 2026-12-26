@@ -228,6 +228,13 @@ EOF
     cc -std=c11 -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-codec.c" -o check-codec
     ./check-codec
 )
+# Setting the brightness must not sleep inside a spinlock: the PWM core's mutex is enough.
+grep -Fq 'recipe_patch "$recipe/h700-pwm-lock.patch" -p1 --fuzz=0' "$dir/kernel.sh"
+test "$(grep -c '^-.*spin' "$dir/h700-pwm-lock.patch")" = 6
+! grep '^+.*spin' "$dir/h700-pwm-lock.patch"
+# A PLL that nobody uses is off, and never locks: the wait has to be skipped.
+grep -Fq 'recipe_patch "$recipe/h700-pll-idle.patch" -p1 --fuzz=0' "$dir/kernel.sh"
+grep -Fq '+	if (!clk_hw_is_enabled(&pll->common->hw))' "$dir/h700-pll-idle.patch"
 # The sound engine's position must be right at a block's end, where Linux 7.0.11's is not.
 (
     cd "$BIRD_SOURCE_DIR"
@@ -677,7 +684,7 @@ done
     printf '#!/bin/sh\nexit 0\n' >"$stub/docker"
     chmod +x "$stub/"*
     for mode in native-apps providers; do
-        PATH="$stub:$PATH" "$dir/build.sh" "$mode" | awk '$2 ~ /^providers\/[^/]*$/ {print $2}' >"$stub/$mode"
+        PATH="$stub:$PATH" "$dir/build.sh" "$mode" | awk '$2 ~ /^providers\/[^\/]*$/ {print $2}' >"$stub/$mode"
     done
     awk '{print "providers/" $2}' "$dir/providers.sources" | cmp - "$stub/providers"
     grep -Ev '/(PortMaster.zip|PortMaster-GUI.tgz|drastic.tar.gz|box64.tgz|box86.tgz|compat.tar.gz|koreader.zip|openal-soft.tgz)$' \
@@ -723,10 +730,6 @@ assert {f"core-{name.replace('_', '-')}" for name in entries} == {
     line.split()[0] for line in sizes if line.startswith("core-")
 }
 PY
-mkdir -p "$BIRD_SOURCE_DIR/core"
-echo damaged >"$BIRD_SOURCE_DIR/core/gambatte.tgz"
-if "$dir/build.sh" fetch-cores gambatte >"$BIRD_SOURCE_DIR/log" 2>&1; then exit 1; fi
-grep -q 'gambatte.tgz: FAILED' "$BIRD_SOURCE_DIR/log"
 for name in unsupported '../source' 'gambatte puae2021'; do
     if "$dir/build.sh" cores "$name"; then exit 1; else test "$?" = 2; fi
 done
@@ -759,7 +762,7 @@ grep -Fq 'input_setup_polling(pad->input, poll_sticks);' "$dir/h700-gamepad.c"
 grep -Fq 'cp "$recipe/h700-gamepad.c" "$driver"' "$dir/kernel.sh"
 # console.sh rechecks the final DTB that kernel.sh pins. A stale copy stops
 # every SYSTEM build.
-dtb=$(sed -n 's/^echo "\([0-9a-f]\{64\}\)  $out\/${dt##\*\/}".*/\1/p' "$dir/kernel.sh")
+dtb=$(sed -n 's/^    tree_sha=\([0-9a-f]\{64\}\)$/\1/p' "$dir/kernel.sh" | head -1)  # without the video decoder
 test "${#dtb}" = 64
 grep -Fqx "$dtb  /work/boot/linux/sun50i-h700-anbernic-rg34xx-sp.dtb" "$dir/console.sh"
 # The panel-only and SD transforms take that same tree.
@@ -1182,7 +1185,6 @@ test ! -e "$BIRD_SOURCE_DIR/storage/.configured"
 if command -v rsync >/dev/null; then
     mkdir -p "$BIRD_SOURCE_DIR/defaults/PortMaster/release"
     mkdir -p "$BIRD_SOURCE_DIR/defaults/"{drastic/config,ppsspp/{assets/lang,PSP}}
-    echo program >"$BIRD_SOURCE_DIR/defaults/drastic/drastic"
     echo controls >"$BIRD_SOURCE_DIR/defaults/drastic/config/drastic.cfg"
     echo Einstellungen >"$BIRD_SOURCE_DIR/defaults/ppsspp/assets/lang/de_DE.ini"
     echo psp >"$BIRD_SOURCE_DIR/defaults/ppsspp/PSP/ppsspp.ini"
@@ -1196,8 +1198,7 @@ if command -v rsync >/dev/null; then
     grep -qx new "$BIRD_SOURCE_DIR/storage/.config/missing"
     # Compose the available resources independently of the preferences.
     cfg=$BIRD_SOURCE_DIR/storage/.config
-    test -L "$cfg/drastic/drastic"
-    grep -qx program "$cfg/drastic/drastic"
+    test ! -e "$cfg/drastic/drastic"
     grep -qx controls "$cfg/drastic/config/drastic.cfg"
     # PPSSPP finds its assets in SYSTEM, so no copy can fall behind.
     grep -qx psp "$cfg/ppsspp/PSP/ppsspp.ini"
@@ -1223,7 +1224,7 @@ done
 awk '
     NF != 3 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ || seen[$2]++ { exit 1 }
     $2 !~ /^[A-Za-z0-9][A-Za-z0-9._-]+$/ || $3 !~ /^https:\/\// { exit 1 }
-    END { if (!seen["ppsspp-2.0.2.tar.xz"] || !seen["ppsspp-sdl3-3.4.18.tar.gz"] || !seen["drastic.tar.gz"] ||
+    END { if (!seen["ppsspp-2.0.2.tar.xz"] || !seen["ppsspp-sdl3-3.4.18.tar.gz"] ||
               !seen["koreader.zip"] || !seen["PortMaster.zip"] || !seen["compat.tar.gz"]) exit 1 }
 ' "$dir/providers.sources"
 archive=$(awk '$1=="archive"{print $3}' kernel/rocknix/stock-root/portmaster-provider.manifest.tsv)
@@ -1272,6 +1273,10 @@ for swap in 0 498000; do
         '1gb 3:2 720x480 aarch64 analog_0 analog_1 analog_2 opengl power restore rumble wide' | cmp - "$fixture/seen"
     test ! -e "$fixture/probed"
 done
+# A port still finds the Vulkan add-on after get_controls, and before all else.
+VK_DRIVER_FILES=/run/bird/apps/vulkan-1/lib/driver.json bash -c \
+    ". '$fixture/control.txt'; get_controls; echo \"\$LD_LIBRARY_PATH\"" >"$fixture/seen"
+echo "/run/bird/apps/vulkan-1/lib:/usr/lib/compat/:$fixture/libs.aarch64" | cmp - "$fixture/seen"
 
 # Only prepare-ports owns installation. Even a broken local directory must
 # survive cancellation, missing preparation, and mismatched checkpoints.
@@ -1387,3 +1392,28 @@ check_keys(names + ["PortMaster.zip"], False)
 check_keys(names + names[:1], False)
 check_keys(sorted(stock["EXPECTED_INPUTS"]), False, True)
 PY
+
+# A download folder of an older build holds other bytes under the same name. Only a
+# fetch replaces them, and only by the locked ones.
+(
+    old=$BIRD_SOURCE_DIR/downloads
+    mkdir -p "$old/bin"
+    printf '#!/bin/bash\necho curl >>calls\nprintf %%s "$SERVED" >"${@: -1}"\n' >"$old/bin/curl"
+    chmod +x "$old/bin/curl"
+    cd "$old"
+    # As build.sh runs it: the first wrong checksum ends everything.
+    { echo 'set -euo pipefail; cmd=$1 hash=$2'
+      sed -n '/^archive() {$/,/^}$/p' "$OLDPWD/$dir/build.sh"
+      echo 'archive "$hash" lib.tar https://x'; } >run.sh
+    export PATH=$old/bin:$PATH
+    hash=$(printf new | shasum -a 256 | cut -d' ' -f1)
+    printf old >lib.tar
+    if SERVED=new bash run.sh reader "$hash" >/dev/null 2>&1; then exit 1; fi
+    [[ $(cat lib.tar) = old && ! -e calls ]]
+    if SERVED=bad bash run.sh fetch-reader "$hash" >/dev/null 2>&1; then exit 1; fi
+    [[ $(cat lib.tar) = old ]]
+    for again in 1 2; do
+        SERVED=new bash run.sh fetch-reader "$hash" >/dev/null
+        [[ $(cat lib.tar) = new && $(wc -l <calls) -eq 2 ]]
+    done
+)

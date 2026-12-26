@@ -4,6 +4,7 @@ import argparse
 import base64
 import gzip
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ import stat
 import struct
 import subprocess
 import sys
+import zlib
 
 from components import render_native, resolve, routes, SPLIT_SHA
 from layout import STORAGE
@@ -26,9 +28,12 @@ LOADERS = {LOADER: LOADER_BYTES,
            # (docs/FIRST_STAGE_RESULTS.md).
            "3b970cbb6ebb0bb0aaa7d7e510abffc2ac42d065f474602574c4916d460da448": 475_136,
            "3fa224016e3442a5b037fbf23c6a7c064ac5dfd444d54964b008344a8acd2533": 475_136,
-           # next-b, on no card yet: bird-boot in U-Boot's place and U-Boot at
+           # next-b, on A since 2026-12-24: bird-boot in U-Boot's place and U-Boot at
            # sector 384 of the card (kernel/bird-boot/README.md).
-           "1c9d2aa601d868af8b53c67a88ac4a32206d88e1608071bdb2739e9d75f40761": 579_072}
+           "1c9d2aa601d868af8b53c67a88ac4a32206d88e1608071bdb2739e9d75f40761": 579_072,
+           # The one after it: the card session under the watchdog, kernels in
+           # two halves, U-Boot at sector 1024. Read for A, on no card yet.
+           "43ded73e08f6886649e0d983d67115470909f9ed4c7f935b06f625486389a83b": 943_616}
 # The largest stored kernel measured on a handheld, an LZ4 one. The zstd
 # kernel is smaller. This loader's own limit is higher.
 KERNEL_LIMIT = 17_563_981
@@ -37,6 +42,17 @@ CONTRACT = dict(schema="bird-offline-v1", model="anbernic,rg34xx-sp", soc="H700"
                 modules="7.0.11", key_epoch=1,
                 bootloader=LOADER)
 SELECTOR = "extlinux/extlinux.conf"
+# The other selector, in the same form (docs/LOADER_SAFETY.md). During an update
+# it names the new build and SELECTOR still the old one. Otherwise both say the
+# same. A card without it never gets one here but from try_build().
+SECOND = "extlinux/trial.conf"
+# The RTC word an update arms for the new build's one try (kernel/bird-boot/boot.h).
+# A spare build the locked loader may start (docs/LOADER_LOCK.md). Nothing writes
+# it yet. It has to go before its build does, and without it all is as before.
+SPARE_SELECTOR = "extlinux/spare.conf"
+TRIAL_ARMED, TRIAL_TRIED, TRIAL_FAILED = 0x42545231, 0x42545232, 0x42545230
+# Loaders in LOADERS that give a new build that try. None yet: the locked one comes here.
+FALLBACK_LOADERS = frozenset()
 SYSTEM = "ROCKNIX-SYSTEM"
 SCRATCH = ".bird-write"
 GAP = SCRATCH+"-gap"  # Holds the holes before a boot file's place, for a moment.
@@ -44,7 +60,7 @@ FAT_ATTRIBUTES = 0x80047210  # FAT_IOCTL_GET_ATTRIBUTES: FAT and exFAT answer.
 # The revised screen's display tree and the start file that names it (docs/UNIT_SETUP.md).
 # In update/, which no start reads whole and every earlier updater accepts.
 PANEL2, PANEL2_TREE = "update/panel2.conf", "update/panel2.img"
-PLACED = {"KERNEL", "dtb.img", "panel2.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
+PLACED = {"START", "KERNEL", "dtb.img", "panel2.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
 # bird/ as one file with the menu's background beside it (packed.py). A release has these two or the folder.
 PACK, PICTURE = "bird.sqfs", "launcher-base.xrgb"
 # Start archives with an added theme's menu in place of ours (themes.py). They
@@ -53,6 +69,11 @@ THEMES = "bird-menu"
 THEME_FILE = r"([a-z0-9][a-z0-9-]{0,22}[a-z0-9]-[1-9][0-9]{0,8})\.cpio\.gz"
 MARGIN = 4 << 20  # Also covers selector publication (<1 MiB).
 PER_FILE = 128 << 10  # Allocation and directory allowance on removable media.
+# BIRD is 128 MiB for good (dani, 2026-12-25), and an update puts a build beside
+# the one it follows. So no build may take more than half of it, with a look's
+# start archive (docs/UPDATE_SPACE_BUDGET.md). sign_build refuses a larger one.
+BOOT_ROOM = 56 << 20
+THEME_GROWTH = 2 << 20  # What an added theme's start archive may have over the build's own.
 FULL_SHA = "5b3c58214717e545173cd00cc2e0d048a8a0b7bc949790a01d5296d3a48af83a"
 PRESCAN = "658d99c83c42772b557366eb6deec34250d0a065d99822151c060f44038d050c"
 SLAB = "d47d5a74235153449a94c18aeac5894cb87bcfec5ccb3bdc4e496e025dc480c3"
@@ -228,6 +249,9 @@ PACK_ID = "[a-z0-9-]{1,40}"
 # "bird-choices 1", then one line a part: its name, or -name when the card left
 # it out. Unsigned. The page pads it with spaces to a fixed size (docs/CHOICES.md).
 CHOICES = "Bird/choices.txt"
+CHOICES_LIMIT = 4096  # For every reader: a longer file counts as damaged.
+# Comes with the parts that need it and goes with the last of them. No one chooses it.
+AUTOMATIC = {"retroarch"}
 
 
 def pack_file(name):
@@ -265,7 +289,7 @@ def chosen_packs(data):
     """(chosen, left out) names, or None when the file is missing or damaged."""
     try:
         path = regular(data/CHOICES)
-        require(path.stat().st_size <= 4096, "oversized choices")
+        require(path.stat().st_size <= CHOICES_LIMIT, "oversized choices")
         text = path.read_bytes().decode("ascii")
     except (OSError, ValueError):
         return None
@@ -278,15 +302,33 @@ def chosen_packs(data):
     return {line for line in lines if line[0] != "-"} - left, left
 
 
-def wanted_packs(data, desc, running_runtime):
+def wanted_packs(data, desc, running_runtime, running=None, add=()):
     """What a card should hold of build desc. Only what it left out is dropped:
     a part it never heard of was in the build it has, unless the signed layout
-    calls it an extra. A missing or damaged file leaves nothing out."""
+    calls it an extra. With a missing or damaged file, the parts that the running
+    build (desc itself, when not given) could hold and doesn't are left out:
+    they may have been deleted."""
     needs = desc.get("packs", {})
-    chosen, left = chosen_packs(data) or (set(), set())
+    read = chosen_packs(data)
+    chosen, left = read or (set(), set())
     default = set(needs) - set(desc.get("extras", ()))
+    if read is None:
+        default -= set((running or desc).get("packs", {}))
     held = present_packs(desc, running_runtime)
-    return closure(needs, chosen | ((default | held) - left))
+    return closure(needs, (chosen | set(add) | ((default | held) - left)) - AUTOMATIC)
+
+
+def new_packs(data, desc, running):
+    """Parts to ask about: those no build before had and this card was never
+    asked about. With an unreadable list also what the card lacks, so that a
+    lost file is not written down as somebody's choice."""
+    read = chosen_packs(data)
+    if read is None:
+        wanted = wanted_packs(data, desc, data/"Bird/runtime"/running["release"], running)
+        return sorted(set(desc.get("packs", {})) - wanted - AUTOMATIC)
+    chosen, left = read
+    return [name for name in desc.get("extras", ())
+            if name not in chosen | left | set(running.get("packs", {})) | AUTOMATIC]
 
 
 def note_choices(data, desc, wanted):
@@ -297,6 +339,9 @@ def note_choices(data, desc, wanted):
     chosen = (chosen | wanted) - left
     lines = sorted([*chosen, *("-" + name for name in left)], key=lambda x: x.lstrip("-"))
     body = "".join(line + "\n" for line in ["bird-choices 1", *lines]).encode()
+    if len(body) > CHOICES_LIMIT:  # What is on the card needs no line.
+        body = "".join(line + "\n" for line in ["bird-choices 1", *(x for x in lines if x[0] == "-")]).encode()
+        require(len(body) <= CHOICES_LIMIT, "too many choices")
     target, temp = data/CHOICES, data/(CHOICES + ".new")
     if os.path.lexists(target) and regular(target).read_bytes() == body:
         return
@@ -306,6 +351,25 @@ def note_choices(data, desc, wanted):
         f.flush()
         os.fsync(f.fileno())
     put_over(temp, target)
+
+
+# A build's own second part of the loader, beside its kernel (kernel/bird-boot/agreement.h).
+# The locked part refuses one that asks for more than its version, so no updater installs it.
+START, START_VERSION, START_WORD = "START", 1, b"bird.start=1"
+
+
+def check_start(boot, files, own):
+    """A build has a START exactly when its selector says so: the word is what
+    tells the loader that a missing one is a fault (docs/LOADER_LOCK.md)."""
+    require((START in files) == (START_WORD in own.split()), "START and bird.start=1 come together")
+    if START not in files:
+        return
+    data = regular(boot/START).read_bytes()
+    require(64 < len(data) <= 1 << 20, "invalid START")
+    magic, total, version, size, entry, _ = struct.unpack_from("<IIIIQI", data)
+    require(version <= START_VERSION, "this build needs a newer loader")
+    require(magic == 0x54525453 and size == len(data) and total == zlib.crc32(data[8:])
+            and 0x4a100040 <= entry < 0x4a100000 + size and not entry & 3, "invalid START")
 
 
 def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None):
@@ -325,6 +389,7 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
     require(PANEL2_TREE.encode() not in own and (PANEL2 in files) == (PANEL2_TREE in files)
             and (PANEL2 not in files or (boot/PANEL2).read_bytes() == second_panel(own, release)),
             "invalid start file for the revised screen")
+    check_start(boot, files, own)
     manifest = "deploy-manifest.tsv"
     require((boot/".complete").read_text().strip() == files[manifest][1], "damaged completion marker")
     rows = [line.split("\t") for line in (boot/manifest).read_text().splitlines()]
@@ -357,7 +422,8 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
             "payload inventory mismatch")
     for name in files:
         require(name in {manifest, ".complete", "KERNEL", "dtb.img", "bird-initramfs.cpio.gz",
-                         "post-flash.sh", "mount-storage.sh", "SYSTEM", "bird-rescue", SELECTOR, PACK, PICTURE}
+                         "post-flash.sh", "mount-storage.sh", "SYSTEM", "bird-rescue", SELECTOR, PACK, PICTURE,
+                         "START"}  # The loader's replaceable part (docs/LOADER_LOCK.md). In no build yet.
                 or name.startswith(("bird/", "update/")), "unexpected boot member")
         with (boot/name).open("rb") as src:
             require(src.read(12)[4:] != b"eGON.BT0", "bootloader in OS payload")
@@ -459,7 +525,8 @@ def check_layout(flash, data):
     state = regular(data/STORAGE)
     with state.open("rb") as f:
         f.seek(1080)
-        require(state.stat().st_size == 256*1024**2 and f.read(2) == b"\x53\xef", "missing STORAGE")
+        # A later build may let it grow, and this one still has to work after going back.
+        require(state.stat().st_size >= 256*1024**2 and f.read(2) == b"\x53\xef", "missing STORAGE")
 
 
 def current(flash, data):
@@ -737,20 +804,23 @@ def tidy(flash):
 
 
 def tidy_themes(flash):
-    """Drop every start archive with a theme but the one the selector names."""
-    root, keep = flash/THEMES, None
+    """Drop every start archive with a theme but those the selectors name."""
+    root, keep = flash/THEMES, set()
     if not os.path.lexists(root):
         return False
     require(root.is_dir() and not root.is_symlink(), "unexpected theme folder")
-    try:
-        name = selected(flash/SELECTOR)
-        theme = plain_selector(flash/SELECTOR)[1]
-        keep = theme and root/name/f"{theme}.cpio.gz"
-    except (OSError, ValueError):
-        return False  # Unreadable: it may still name one of them.
-    gone = [p for p in sorted(root.rglob("*"), reverse=True)  # Files before their folder.
-            if keep is None or p not in (keep, keep.parent)]
-    if keep is None:
+    for selector in (flash/SELECTOR, flash/SECOND):
+        if selector != flash/SELECTOR and not os.path.lexists(selector):
+            continue
+        try:
+            name = selected(selector)
+            theme = plain_selector(selector)[1]
+        except (OSError, ValueError):
+            return False  # Unreadable: it may still name one of them.
+        if theme:
+            keep |= {root/name/f"{theme}.cpio.gz", root/name}
+    gone = [p for p in sorted(root.rglob("*"), reverse=True) if p not in keep]  # Files before their folder.
+    if not keep:
         gone.append(root)
     erase(gone)
     return bool(gone)
@@ -797,8 +867,9 @@ def publish(source, target, expected, path):
     temp = path.open("xb")
     try:
         with temp:
-            with regular(source).open("rb") as f:
-                require(os.fstat(f.fileno()).st_size == expected[0], "source length changed")
+            with (regular(source).open("rb") if isinstance(source, Path) else source()) as f:
+                require(not isinstance(source, Path) or os.fstat(f.fileno()).st_size == expected[0],
+                        "source length changed")
                 if target.name in PLACED or target.name.endswith(".cpio.gz"):
                     place(temp.fileno(), expected[0], path.with_name(GAP))
                 elif not on_fat(path):  # Marked used on the card before anything fills them.
@@ -889,7 +960,7 @@ def reserve(parent, key, needed, charged, capacity, operation):
 
 def check_selector_scratch(flash):
     directory = flash/"extlinux"
-    exact_names(directory, SCRATCH, Path(SELECTOR).name)
+    exact_names(directory, SCRATCH, Path(SELECTOR).name, Path(SECOND).name)
     if os.path.lexists(directory/SCRATCH):
         regular(directory/SCRATCH)
     require(os.access(directory, os.W_OK), "selector directory is read-only")
@@ -1153,6 +1224,13 @@ BUILD_SCHEMA = "bird-build-v1"
 BUILD_MEMBERS = ("build.json", "build.sig")
 
 
+def boot_room(files):
+    """What a build may take on BIRD: every file as staging counts it, and once
+    more its start archive with an added theme."""
+    archive = files["bird-initramfs.cpio.gz"][0] + THEME_GROWTH
+    return sum(size + PER_FILE for size, _ in files.values()) + archive + PER_FILE
+
+
 def build_contract():
     return {k: v for k, v in CONTRACT.items() if k != "bootloader"}
 
@@ -1173,17 +1251,38 @@ def sign_build(bundle, key, number, follows, packs=None, extras=()):
     if extras:
         require(set(extras) <= set(target.get("packs", {})), "an extra is not a part of this build")
         target = dict(target, extras=sorted(extras))
-    body = encode(dict(target, schema=BUILD_SCHEMA, contract=build_contract(), build=number,
+    # What bird-rescue.c has room for. Its own build must be one it can repair.
+    require(len(target["boot"]) + len(target["runtime"]) <= 1024 and len(target.get("packs", {})) <= 128,
+            "too many files or parts for the repair with L2+R2")
+    room = boot_room(target["boot"])
+    require(room <= BOOT_ROOM, f"the start files need {-(-room >> 20)} MB of BIRD, a build may take "
+                               f"{BOOT_ROOM >> 20}: no card could hold it beside the build before")
+    contract = build_contract()
+    # bird-rescue.c looks for these two side by side, before the first closing brace.
+    card = encode({k: contract[k] for k in ("layout", "model")})[1:-1]
+    text = encode(contract)
+    require(card in text and text.index(b"}") == len(text)-1, "the repair with L2+R2 can't read this contract")
+    body = encode(dict(target, schema=BUILD_SCHEMA, contract=contract, build=number,
                        follows=follows, loaders=sorted(LOADERS)))
     signature = subprocess.check_output(["openssl", "dgst", "-sha256", "-sign", key], input=body)
+    trusted = bundle/"boot/update/trust.pubs"
+    if "update/trust.pubs" in target["boot"]:
+        # The next update checks this build with this build's own keys. Without the
+        # one that signs it, it would install, stay, and never take another update.
+        require(len(public_keys(trusted)) <= 3, "a build trusts at most three keys")
+        try:
+            check_signature(body, signature, trusted)
+        except ValueError:
+            raise ValueError("this build doesn't trust the key that signs it: keep that key as its third") from None
     for name, buf in zip(BUILD_MEMBERS, (body, signature)):
         with (bundle/name).open("xb") as f:
             f.write(buf)
 
 
 def public_keys(public):
-    """[(bytes, modulus)] of a file holding one to three PEM public keys: the
-    release key, the offline spare and, for one update, a key being retired."""
+    """[(bytes, modulus)] of a file holding one to six PEM public keys: the
+    release key, the offline spare and, for one update, a key being retired.
+    Twice that where two builds' keys count (handheld.Card.both_keys)."""
     keys = []
     try:
         text = regular(public).read_text()
@@ -1198,9 +1297,9 @@ def public_keys(public):
                 head = head[:at] + length.to_bytes(2, "big") + head[at+2:]
             require(der[:33] == head and der[-5:] == bytes.fromhex("0203010001") and der[33] & 0x80, "")
             keys.append((size, int.from_bytes(der[33:-5], "big")))
-        require(1 <= len(keys) <= 3 and len(set(keys)) == len(keys), "")
+        require(1 <= len(keys) <= 6 and len(set(keys)) == len(keys), "")
     except (ValueError, IndexError, StopIteration):
-        raise ValueError("expected one to three different RSA public keys of 2048, 3072 or 4096 bits, "
+        raise ValueError("expected one to six different RSA public keys of 2048, 3072 or 4096 bits, "
                          "exponent 65537") from None
     return keys
 
@@ -1221,9 +1320,13 @@ def read_description(body_path, sig_path, public):
     body = body_path.read_bytes()
     check_signature(body, sig_path.read_bytes(), public)
     desc = json.loads(body)
-    require(isinstance(desc, dict) and body == encode(desc) and desc.keys() - {"packs", "extras"} ==
+    # The signature vouches for the rest. This also reads builds that came before
+    # and after this one, to go back to one or to delete it, so another kernel or
+    # a word it does not know is no reason to refuse (docs/ONE_BUILD_UPDATE.md).
+    require(isinstance(desc, dict) and body == encode(desc) and desc.keys() >=
             {"schema", "contract", "release", "build", "follows", "loaders", "boot", "runtime", "options"}
-            and desc["schema"] == BUILD_SCHEMA and desc["contract"] == build_contract()
+            and desc["schema"] == BUILD_SCHEMA and isinstance(desc["contract"], dict)
+            and all(desc["contract"].get(k) == CONTRACT[k] for k in ("model", "soc", "layout"))
             and type(desc["build"]) is int and type(desc["follows"]) is int
             and 0 <= desc["follows"] <= desc["build"]
             and isinstance(desc["loaders"], list) and isinstance(desc["options"], list),
@@ -1237,8 +1340,7 @@ def read_description(body_path, sig_path, public):
             for v in files.values()), "invalid signed inventory")
     if "packs" in desc:
         check_needs(desc["packs"])
-        require(not desc["options"] and set(desc["runtime"]) ==
-                {SYSTEM, *map(pack_file, desc["packs"])}, "invalid pack list")
+        require({SYSTEM, *map(pack_file, desc["packs"])} <= set(desc["runtime"]), "invalid pack list")
     extras = desc.get("extras", [])
     require(isinstance(extras, list) and all(name in desc.get("packs", {}) for name in extras), "invalid pack list")
     return desc
@@ -1266,6 +1368,15 @@ def verify_build(bundle, public, loader=None):
     return desc
 
 
+def intact(desc, boot, runtime):
+    """Every byte is the signed one, and nothing else is there. What a build has
+    to look like inside was checked when it was signed. Asking that again here
+    would hold every other build to this one's rules."""
+    held = inventory(runtime, managed=desc["runtime"])
+    parts = {name for name in desc.get("packs", {}) if pack_file(name) in held}
+    return inventory(boot, managed=desc["boot"]) == desc["boot"] and held == with_packs(desc, parts)
+
+
 def installed_build(flash, data, public, release=None):
     """The selected (or named) build, only if its files match its signed description."""
     check_layout(flash, data)
@@ -1277,10 +1388,10 @@ def installed_build(flash, data, public, release=None):
     require(desc["release"] == name, "description names another build")
     boot, runtime = paths(flash, data, name)
     try:
-        intact = validate(boot, runtime, expected=desc, pinned=False) == tree_of(desc)
-    except (OSError, ValueError, KeyError, UnicodeError, EOFError):
-        intact = False
-    require(intact, "installed files differ from their signed description: repair the build first")
+        whole = intact(desc, boot, runtime)
+    except (OSError, ValueError):
+        whole = False
+    require(whole, "installed files differ from their signed description: repair the build first")
     if release is None:
         plain, theme = plain_selector(flash/SELECTOR)
         require((boot/start_file(flash)).read_bytes() == plain
@@ -1304,28 +1415,179 @@ def publish_description(bundle, data, desc):
             publish(source, target, expected, target.parent/SCRATCH)
 
 
+class Word:
+    """The RTC word. Read and written whole, as the loader and Linux do."""
+    AT, OFFSET = 0x07000000, 0x11c
+
+    def __init__(self, path="/dev/mem"):
+        self.path = path
+
+    def access(self, value=None):
+        import ctypes
+        import mmap
+        fd = os.open(self.path, os.O_RDWR | os.O_SYNC)
+        try:
+            page = mmap.mmap(fd, 4096, offset=self.AT)
+        finally:
+            os.close(fd)
+        word = ctypes.c_uint32.from_buffer(page, self.OFFSET)
+        if value is not None:
+            word.value = value
+        value = word.value
+        del word
+        page.close()
+        return value
+
+    def get(self):
+        return self.access()
+
+    def set(self, value):
+        require(self.access(value) == value, "the clock chip did not keep the word")
+
+    def stop_watchdog(self, path="/dev/watchdog"):
+        """The kernel kept the loader's watchdog running for this try."""
+        with open(path, "wb", buffering=0) as dog:
+            dog.write(b"V")
+
+
+BOARD = Path("/proc/device-tree/compatible")
+
+
+def on_handheld():
+    """By the board's name. These steps also run on a computer with the card in a
+    reader, whose memory at that address is its own."""
+    try:
+        return b"anbernic,rg34xx-sp" in BOARD.read_bytes().split(b"\0")
+    except OSError:
+        return False
+
+
+def disarm():
+    """Take back a try that is asked for, before the two selectors are made the same.
+    The next start would count as that try, and nothing would end it."""
+    if not on_handheld():
+        return
+    word = Word()
+    if word.get():
+        word.set(0)
+
+
+def mirror(flash):
+    """Make the second selector say what the selector says, if the card has one.
+    One that names no build is left alone: the other may be the only whole one."""
+    selector, second = flash/SELECTOR, flash/SECOND
+    if not os.path.lexists(second):
+        return
+    try:
+        selected(selector)
+    except (OSError, ValueError):
+        return
+    expected = record(selector)
+    if record(second) != expected:
+        disarm()
+        publish(selector, second, expected, flash/"extlinux"/SCRATCH)
+
+
+def switch(flash, source, expected):
+    """Start this from now on. With a second selector, it names what the card
+    starts now before the first is touched, and the new one only after: a cut in
+    between never leaves the loader only a build that nobody has started."""
+    mirror(flash)
+    publish(source, flash/SELECTOR, expected, flash/"extlinux"/SCRATCH)
+    mirror(flash)
+
+
+def pending(flash):
+    """An update waits for its one try, or had it and did not say that it runs."""
+    second = flash/SECOND
+    try:
+        return os.path.lexists(second) and selected(second) != selected(flash/SELECTOR)
+    except (OSError, ValueError):
+        return False
+
+
+def keep_spare(flash):
+    """Before the selector names a new build: the one it names now has run, so
+    the locked loader may start it if the new one's START is ever bad. Only one
+    with a START of its own that says when it runs."""
+    selector = flash/SELECTOR
+    try:
+        text = plain_selector(selector)[0]  # Its theme's archive is not kept.
+        selected(selector)
+    except (OSError, ValueError):
+        return
+    if not {START_WORD, b"bird.unfinished=1"} <= set(text.split()):
+        return
+    scratch = flash/"extlinux"/SCRATCH
+    try:
+        publish(lambda: io.BytesIO(text), flash/SPARE_SELECTOR, [len(text), hashlib.sha256(text).hexdigest()], scratch)
+        sync_volume(flash)
+    except OSError as error:  # No room. A good new build is not given up for want of a spare.
+        print(f"bird update: no spare: {error}", flush=True)
+
+
+def drop_spare(flash):
+    """Before any build is deleted, which the spare may name."""
+    spare = flash/SPARE_SELECTOR
+    if os.path.lexists(spare):
+        erase([regular(spare)])
+        sync_volume(flash)
+
+
+def forget_adopted(data):
+    """Builds before the shared save folders write elsewhere. After any switch
+    the next start looks once whether they left newer saves (bird-adopt.h)."""
+    marker = data/"Bird/state/saves-p2"
+    if os.path.lexists(marker):
+        marker.unlink()
+        sync_volume(marker.parent)
+
+
 def select_build(flash, data, desc, public):
     boot, _ = paths(flash, data, desc["release"])
     start = fits_screen(flash, desc)
     check_selector_scratch(flash)
     ready(flash)
-    # Builds before the shared save folders write elsewhere. After any switch
-    # the next start looks once whether they left newer saves (bird-adopt.h).
-    marker = data/"Bird/state/saves-p2"
-    if os.path.lexists(marker):
-        marker.unlink()
-        sync_volume(marker.parent)
-    publish(boot/start, flash/SELECTOR, desc["boot"][start], flash/"extlinux"/SCRATCH)
+    forget_adopted(data)
+    switch(flash, boot/start, desc["boot"][start])
     require(installed_build(flash, data, public) == desc, "activation failed")
 
 
-def install_build(flash, data, bundle, public, *, loader=None, checkpoint=lambda step: None,
-                  capacity=lambda path: shutil.disk_usage(path).free):
+def try_build(flash, data, desc, arm):
+    """An update on a loader with the fallback: the selector keeps the running
+    build, the second one names the new build, and `arm` asks for its one try."""
+    boot, _ = paths(flash, data, desc["release"])
+    start = fits_screen(flash, desc)
+    check_selector_scratch(flash)
+    ready(flash)
+    forget_adopted(data)
+    publish(boot/start, flash/SECOND, desc["boot"][start], flash/"extlinux"/SCRATCH)
+    sync_volume(flash)
+    require(record(flash/SECOND) == desc["boot"][start], "activation failed")
+    arm()
+
+
+def promote(flash, data, release):
+    """The new build runs: the selector gets what the second one says. Its files
+    were checked before the try, and reading them all again would hold the menu."""
+    second = flash/SECOND
+    require(selected(second) == release, "the second selector names another build")
+    check_selector_scratch(flash)
+    ready(flash)
+    keep_spare(flash)
+    publish(second, flash/SELECTOR, record(second), flash/"extlinux"/SCRATCH)
+
+
+def install_build(flash, data, bundle, public, *, loader=None, add=(), checkpoint=lambda step: None,
+                  capacity=lambda path: shutil.disk_usage(path).free, arm=None):
+    """`arm`, only with a loader of FALLBACK_LOADERS, asks it for one try of the
+    new build and leaves the selector (try_build). `add` names new parts that the person said yes to. The rest get a -name
+    line like every part that is left out, so no one is asked again."""
     target = verify_build(bundle, public, loader)
     active = installed_build(flash, data, public)
     fits_screen(flash, target)
     boot, runtime = paths(flash, data, target["release"])
-    wanted = wanted_packs(data, target, paths(flash, data, active["release"])[1])
+    wanted = wanted_packs(data, target, paths(flash, data, active["release"])[1], active, add)
     held = present_packs(target, runtime)
     missing = sorted(map(pack_file, wanted - held))
     require(all(os.path.lexists(bundle/"runtime"/name) for name in missing), "update lacks a chosen part")
@@ -1370,7 +1632,10 @@ def install_build(flash, data, bundle, public, *, loader=None, checkpoint=lambda
     require(installed_build(flash, data, public, target["release"]) == target and
             installed_build(flash, data, public) == active, "stage or base changed")
     checkpoint("verified")
-    select_build(flash, data, target, public)
+    if arm:
+        try_build(flash, data, target, arm)
+    else:
+        select_build(flash, data, target, public)
     checkpoint("activated")
     return dict(action="installed", release=target["release"], previous=active["release"],
                 kernel_pieces=kernel_pieces(boot))
@@ -1387,10 +1652,76 @@ def add_packs(bundle, runtime, target, names, capacity, checkpoint):
         checkpoint("file")
 
 
+class Waiting(ValueError):
+    """The build before this one is still on the card, until Keep."""
+
+
+class Returned(ValueError):
+    """The card went back, and the newer build is still on it."""
+
+
+def only_build(data, desc):
+    """A part comes and goes while its build is alone. The other one would keep
+    its copy, and the space would never come back."""
+    others = [n for n in stored_builds(data) if n != desc["release"]]
+    for name in others:
+        try:
+            older = json.loads(described(data, name)[0].read_bytes())["build"] < desc["build"]
+        except (OSError, ValueError, KeyError):
+            older = False  # A cut while it was deleted: nothing goes back to it.
+        if older:
+            raise Waiting("keep the update first, or go back")
+    if others:
+        raise Returned("another version is still on the card")
+
+
+def delete_part(data, desc, name, detached, *, checkpoint=lambda step: None):
+    """Delete a part of the running build, those that can't run without it, and
+    RetroArch with its last emulator. Also what a cut left of an earlier one.
+    `detached(names)` holds them unmounted meanwhile, or refuses."""
+    needs, runtime = desc.get("packs", {}), data/"Bird/runtime"/desc["release"]
+    require(name in needs and name not in AUTOMATIC, "not a part of this build")
+    only_build(data, desc)
+    gone = {n for n in needs if name in closure(needs, [n])}
+    wanted = closure(needs, wanted_packs(data, desc, runtime) - gone - AUTOMATIC)
+    # What needs another part goes first, so none is ever there without it.
+    doomed = sorted(present_packs(desc, runtime) - wanted, key=lambda n: (-len(closure(needs, [n])), n))
+    with detached(doomed):
+        # The choice first: after a cut nothing brings the part back.
+        note_choices(data, desc, wanted)
+        checkpoint("choice")
+        for n in doomed:
+            erase([regular(runtime/pack_file(n))])
+            checkpoint("file")
+    return doomed
+
+
+def add_parts(data, desc, names, source, *, checkpoint=lambda step: None,
+              capacity=lambda path: shutil.disk_usage(path).free):
+    """Put parts into the running build, each with what it needs, and choose them.
+    `source(file)` opens the bytes. Only the ones in the signed list are taken."""
+    needs, runtime = desc.get("packs", {}), data/"Bird/runtime"/desc["release"]
+    require(all(n in needs for n in names), "not a part of this build")
+    only_build(data, desc)
+    missing = sorted(closure(needs, names) - present_packs(desc, runtime),
+                     key=lambda n: (len(closure(needs, [n])), n))
+    rows = {n: desc["runtime"][pack_file(n)] for n in missing}
+    reserve(runtime.parent, "runtime", sum(size + PER_FILE for size, _ in rows.values()) + MARGIN,
+            {}, capacity, "staging")
+    for n, row in rows.items():
+        publish(lambda: source(pack_file(n)), runtime/pack_file(n), row, runtime.parent/SCRATCH)
+        checkpoint("file")
+    note_choices(data, desc, closure(needs, wanted_packs(data, desc, runtime) | set(names)))
+    checkpoint("choice")
+    return missing
+
+
 def accept_build(flash, data, public, *, checkpoint=lambda step: None):
     """Delete every other build. Irreversible: run only after the new build passed."""
     active = installed_build(flash, data, public)
     tidy(flash)
+    mirror(flash)  # Before the first file of a build the second selector may name goes.
+    drop_spare(flash)
     for left in (data/"Bird/runtime").glob(".*.deleting"):
         clear(left)
     drop(data/"Bird/runtime"/SCRATCH)
@@ -1439,6 +1770,7 @@ def revert_build(flash, data, public):
     require(len(others) == 1, "no previous build to switch back to")
     previous = installed_build(flash, data, public, others[0])
     if previous["build"] > active["build"]:
+        mirror(flash)  # A newer build that still waits for its try does not get it.
         sync_volume(flash)  # A retry after the selector already moved back.
         previous = active
     else:

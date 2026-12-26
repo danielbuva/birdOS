@@ -46,7 +46,8 @@ mkdir cg; mount -t cgroup2 none cg; mkdir cg/bird-test-$$; mount --bind cg/bird-
             skip("needs mounts and cgroup2")
         sys.exit(subprocess.run(["unshare", "-mp", "--fork", "--kill-child", "sh", "-c", script + '''
 umount -l proc; mount -t proc none proc
-TMPDIR=/tmp BIRD_TEST_ROOT=1 chroot . "$3" -B /src/kernel/rocknix/tests/test-app-start.py''',
+mkdir old; pivot_root . old; cd /   # a real root, as setns() goes to that one
+TMPDIR=/tmp BIRD_TEST_ROOT=1 "$3" -B /src/kernel/rocknix/tests/test-app-start.py''',
                                  "sh", temp, ROOT, sys.executable]).returncode)
 
 spec = importlib.util.spec_from_file_location("app", ROOT/"tools/apps/app.py")
@@ -97,7 +98,8 @@ class Start(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         subprocess.run(["openssl", "genrsa", "-out", "/tmp/key", "2048"], check=True, stderr=subprocess.DEVNULL)
-        Path("/tmp/content-tuples.h").write_text('{ "x", "x", "x", "retroarch", "x", "x" },\n')
+        Path("/tmp/content-tuples.h").write_text('{ "x", "x", "x", "retroarch", "x", "x" },\n'
+                                                   '{ "Ports", "ports", "portmaster", "bash", "Ports", "Ports" },\n')
         subprocess.run([os.environ.get("CC", "clang"), "-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror",
                         "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-I/tmp",
                         f"-I{ROOT}/tools/system", '-DPART_SCREEN="/tmp/screen"', '-DAPP_PHONE="/tmp/phone"', '-DSAVE_VOLUMES="/tmp"',
@@ -122,9 +124,11 @@ class Start(unittest.TestCase):
         cls.package("clock", rows + "row\ttools\tCLOCK\nfolder\tCREATE/Clock\non\twaiting\talarm\tbin/wait\n"
                     "on\tstart\tarm\tbin/hook\non\tonline\tsync\tbin/hook\non\twifi\ttunnel\tbin/wait\n")
         cls.package("movie", "row\twatch\tMOVIE\nrow\twatch\tENV\tenv\nneeds\tsound\nfolder\tWATCH/Movie\nopens\tWATCH/Movie\n", "window")
-        cls.package("log", "row\ttools\tLOG\non\tafter-game\tbin/slow\n")
+        cls.package("log", "row\ttools\tLOG\non\tafter-game\tauto\tbin/slow\n"
+                    "on\tafter-game\tnest\tbin/nest\n")
         cls.package("model", "row\ttools\tMODEL\nget\tsize\tSmall\ta.bin\t3\t" + "0"*64 + "\thttps://example.org/a\n"
                     "get\tsize\tBig\tb.bin\t5\t" + "0"*64 + "\thttps://example.org/b\n")
+        cls.package("vulkan", "row\ttools\tVULKAN\nuse\tvulkan\n")
         cls.package("part", "row\ttools\tPART\nneeds\tpart\tdoes-not-exist\n")
 
     @classmethod
@@ -135,7 +139,12 @@ class Start(unittest.TestCase):
         script(folder/"bin/run", PROGRAM)
         script(folder/"bin/hook", HOOK)
         script(folder/"bin/wait", WAIT)
+        script(folder/"bin/nest", f"#!/bin/bash\nexec {SCOPE} hook waiting clock\n")
         script(folder/"bin/slow", "#!/bin/bash\ntrap '' TERM\necho \"slow $*\" >>/tmp/hooks\nwhile [ -e /tmp/slow ]; do sleep 0.02; done\n")
+        if "use\tvulkan" in more:
+            (folder/"lib").mkdir()
+            for library in A.VULKAN:
+                (folder/"lib"/library).touch()
         (folder/"app.tsv").write_text(
             f"birdapp\t1\nid\t{name}\nnumber\t1\nversion\t1.0\nname\t{name.title()}\nabout\tTest\n"
             f"license\tGPL-2.0-or-later\nsource\thttps://example.org/\nstart\t{kind}\tbin/run\n{more}")
@@ -143,7 +152,7 @@ class Start(unittest.TestCase):
         A.pack(folder, "/tmp/key", out)
         cls.lines[name] = [f"app\t{name}\t1\t1.0\t{out.stat().st_size}\t{name.upper()}"] + [
             f"{key}\t{name}\t{rest}" for key, rest in (line.split("\t", 1) for line in more.splitlines())
-            if key in ("on", "opens")]
+            if key in ("on", "opens", "use")]
         shutil.rmtree(folder)
 
     def setUp(self):
@@ -227,6 +236,58 @@ class Start(unittest.TestCase):
             self.assertFalse(OUT.exists())
         REQUEST.unlink()
 
+    def port(self, folder="ports"):
+        """What a port sees in its environment."""
+        ports, storage = Path("/storage/roms/ports"), Path("/storage/.config")
+        for made in (ports/"PortMaster", storage/"profile.d", storage/"system/configs"):
+            made.mkdir(parents=True, exist_ok=True)
+        (storage/"system/configs/system.cfg").touch()
+        for mark in (ports/"PortMaster/.bird-release-complete", RUN/"ports-ready"):
+            mark.write_text("one\n")
+        script(Path("/storage/roms/ports/Test.sh"), "#!/bin/bash\nenv >/tmp/out\n")
+        REQUEST.write_text(f"3\n\nTest\n/storage/roms/{folder}/Test.sh\n")
+        p = subprocess.run([SCOPE, "run", REQUEST], capture_output=True, text=True, timeout=20)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        return dict(line.split("=", 1) for line in OUT.read_text().splitlines() if "=" in line)
+
+    def test_vulkan(self):
+        """Ports find the Vulkan add-on, and nothing changes without it."""
+        with_it = self.port()
+        home = HOMES/"vulkan"
+        added = {"LD_LIBRARY_PATH": "/run/bird/apps/vulkan-1/lib", "PANVK_CACHE_DIR": f"{home}/shaders",
+                 "VK_DRIVER_FILES": "/run/bird/apps/vulkan-1/lib/driver.json"}
+        self.assertEqual({k: with_it.get(k) for k in added}, added)
+        self.assertTrue(home.is_dir())
+        # The menu, Recent, favorites and the game switch hand over this request. The
+        # card's list writes ports, birdOS's own table Ports.
+        self.assertEqual({k: self.port("Ports").get(k) for k in added}, added)
+        # What run-content.sh asks for a port that is left to it (Stardew Valley's old
+        # script). test-stock-root-content-scope.sh checks that it hands this on.
+        told = lambda: subprocess.run([SCOPE, "port-libraries"], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(dict(line.split("=", 1) for line in told().splitlines()), added)
+        ours = [line for line in (APPS/"installed.tsv").read_text().splitlines() if "vulkan" not in line]
+        (APPS/"installed.tsv").write_text("\n".join([*ours[:-1], f"end\t{len(ours) - 2}", ""]))
+        without = self.port()
+        self.assertEqual({k: v for k, v in with_it.items() if k not in added and k != "INVOCATION_ID"},
+                         {k: v for k, v in without.items() if k != "INVOCATION_ID"})
+        self.assertFalse(added.keys() & without.keys())
+        self.assertEqual(told(), "")
+
+    def test_vulkan_of_another_app(self):
+        listed = (APPS/"installed.tsv").read_text()
+        (APPS/"installed.tsv").write_text(listed.replace("use\tvulkan\tvulkan", "use\tclock\tvulkan"))
+        self.assertNotIn("LD_LIBRARY_PATH", self.port())
+
+    def test_vulkan_damaged(self):
+        subprocess.run(["umount", "/run/bird/apps/vulkan-1"], stderr=subprocess.DEVNULL)
+        package = APPS/"vulkan-1.birdapp"
+        whole = package.read_bytes()
+        try:
+            package.write_bytes(whole[:-5])
+            self.assertNotIn("LD_LIBRARY_PATH", self.port())
+        finally:
+            package.write_bytes(whole)
+
     def test_crash(self):
         self.run_app("clock/fail", 3, "CLOCK STOPPED")
         SAID.unlink()
@@ -293,6 +354,23 @@ class Start(unittest.TestCase):
     def hook(self, *args, expect=0):
         self.assertEqual(subprocess.run([SCOPE, "hook", *args], timeout=20).returncode, expect)
 
+    def test_a_hook_without_a_flag_needs_no_file(self):
+        saved = (APPS/"installed.tsv").read_text()
+        text = saved.splitlines()
+        more = [f"on\tclock\t{event}\t-\tbin/hook" for event in ("ask", "fetch", "after-game")]
+        (APPS/"installed.tsv").write_text("\n".join([*text[:-1], *more, f"end\t{len(text) + 1}"]) + "\n")
+        try:
+            self.hook("ask")
+            self.assertEqual(self.hooks(), "hook \n")
+            # A new connection runs what fetches, beside the online programs.
+            self.hook("online")
+            self.assertEqual(self.hooks(), "hook \nhook \n")
+            # No other event may do without its file, even if the list says so.
+            self.hook("after-game", "x")
+            self.assertEqual(self.hooks(), "hook \nhook \n")
+        finally:
+            (APPS/"installed.tsv").write_text(saved)
+
     def test_flagged_hooks(self):
         self.hook("start")
         self.hook("online")
@@ -309,17 +387,69 @@ class Start(unittest.TestCase):
         self.hook("start")
         self.assertEqual(self.hooks(), "hook \nhook \n")
 
+    def mounts(self):
+        return {line.split()[4] for line in Path("/proc/self/mountinfo").read_text().splitlines()}
+
+    def mark(self, app, flag):
+        (HOMES/app).mkdir(parents=True, exist_ok=True)
+        (HOMES/app/flag).touch()
+
+    def test_after_game_not_set_up(self):
+        """Without its mark an app's package is not even read, broken or not."""
+        subprocess.run(["umount", "/run/bird/apps/log-1"], stderr=subprocess.DEVNULL)
+        before = self.mounts()
+        package = APPS/"log-1.birdapp"
+        old = time.time() - 9 * 86400
+        os.utime(package, (old, old))
+        read = package.stat().st_atime_ns
+        self.hook("after-game", "x")
+        self.assertEqual((self.hooks(), self.mounts(), package.stat().st_atime_ns), ("", before, read))
+        self.assertFalse((HOMES/"log").exists())
+        # A line from before flags, one that lost its program, and one whose package is gone.
+        text = (APPS/"installed.tsv").read_text()
+        lines = [line for line in text.splitlines()[1:-1] if "after-game" not in line]
+        lines += ["on\tlog\tafter-game\tbin/slow", "on\tgone\tafter-game\tauto\tbin/slow",
+                  "on\tlog\tafter-game\tauto\t../slow"]
+        (APPS/"installed.tsv").write_text("\n".join(["bird-apps 1", *lines, f"end\t{len(lines)}", ""]))
+        self.mark("log", "auto")
+        self.mark("log", "bin")
+        self.mark("gone", "auto")
+        self.hook("after-game", "x")
+        self.assertEqual((self.hooks(), self.mounts()), ("", before))
+        (APPS/"installed.tsv").write_text(text)
+        whole = package.read_bytes()
+        package.write_bytes(b"x" * len(whole))
+        self.hook("after-game", "x")
+        self.assertEqual((self.hooks(), self.mounts()), ("", before))
+        package.write_bytes(whole)
+        self.hook("after-game", "x")
+        self.assertEqual((self.hooks(), self.mounts()), ("slow x\n", before))
+
+    def test_after_game_starts_what_stays(self):
+        """What such a program starts for later is not in its mounts."""
+        self.mark("log", "nest")
+        self.mark("clock", "alarm")
+        self.hook("after-game", "x")
+        self.assertTrue(until(self.waiting))
+        self.assertTrue(until(lambda: "waiting" in self.hooks()))
+        self.assertIn("/run/bird/apps/clock-1", self.mounts())
+
     def test_after_game(self):
+        self.mark("log", "auto")
+        before = self.mounts()
         self.hook("after-game", "gb/Some Game.gb")
         self.assertEqual(self.hooks(), "slow gb/Some Game.gb\n")
+        self.assertEqual(self.mounts(), before)
         Path("/tmp/slow").touch()
         p = subprocess.Popen([SCOPE, "hook", "after-game", "x"])
         self.assertTrue(until(lambda: "slow x" in self.hooks()))
         began = time.monotonic()
         self.hook("stop", "after-game")
         self.assertLess(time.monotonic() - began, 1.6)
-        p.wait(5)
+        self.assertEqual(p.wait(5), 75)     # so its game gets another turn
         self.assertEqual(list(SLICE.glob("bird-hook-*")), [])
+        self.assertEqual(self.mounts(), before)
+        self.assertNotIn("bin/slow", subprocess.run(["ps", "ax"], capture_output=True, text=True).stdout)
 
     def test_wifi(self):
         """Lives as long as the connection, whatever is opened meanwhile."""

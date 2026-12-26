@@ -83,17 +83,17 @@ described modelines.
 description and checks its hash; the revised panel's file stays as pinned,
 since nobody has watched one. `panel_rates=2` also appends the
 [doubled ones](#twice-the-rate-120-hz-panel-only) and h700-reclock.patch, a
-trial ([check B5c](HANDHELD_CHECKS.md)).
+trial (check B5c).
 [bird-refresh.patch](../tools/system/bird-refresh.patch) (RetroArch) and
 [h700-retime.patch](../tools/system/h700-retime.patch) (kernel) are in the
 build either way and do nothing without a record. Every record keeps a clock
 the panel already lists and moves only the front porches, so the switch is a
 retime with the panel on, not the full modeset (panel off and on, about 0.25 s
-each way by dani's estimate) the first records needed. The panel took all six
-on A with no missed refresh and no difference dani could see
-([check B5](HANDHELD_CHECKS.md), 2026-12-24). No record becomes a default until
-launch and return are measured in games ([check B5d](HANDHELD_CHECKS.md);
-dani, 2026-12-22).
+each way by the owner's estimate) the first records needed. The panel took all six
+on A with no missed refresh and no difference the owner could see
+(check B5, 2026-12-24). No record becomes a default until
+launch and return are measured in games (check B5d;
+decided 2026-12-22).
 
 ### What the cores report
 
@@ -109,7 +109,7 @@ pinned cores, not the consoles' published rates.
 | PC Engine (Beetle PCE Fast) | 59.82 | `libretro.cpp:43` |
 | NES (Nestopia) | 60.0, PAL 50.0 | `libretro.cpp:429` |
 | PlayStation (PCSX ReARMed) | 60.0, PAL 50.0; 59.817 / 49.751 with its fractional framerate option | `psxcounters.c:80–106` |
-| DS (DraStic, standalone under bird-kiosk) | not reported; the DS runs 33,513,982 / 560,190 = 59.826, DraStic runs it at 60.00 | [emulated](DSPERATE.md#the-screens-rate) |
+| DS (DraStic, standalone under bird-kiosk) | not reported; the DS runs 33,513,982 / 560,190 = 59.826, DraStic runs it at 60.00 | emulated |
 
 So NES and PlayStation already match mode 0 (60.0006 Hz, 10 ppm), and a
 60.0988 Hz NES record would never be used: Nestopia runs the NES at 60.0.
@@ -185,7 +185,7 @@ patched function and checks every row above.
 line from `kiosk_start` in [bird-run.h](../tools/system/bird-run.h). DraStic holds
 60.00 frames a second by its own clock and doesn't wait for the screen, so a
 59.83 Hz panel would drop a picture about every 5.7 s
-([measured in emulation](DSPERATE.md#the-screens-rate)). DSperate, its proposed
+(measured in emulation). DSperate, its proposed
 replacement, drives the panel itself and would pick a mode without the kiosk.
 The DS record stays for that and for PC Engine.
 
@@ -216,7 +216,7 @@ without warnings (`W=1`, clang, arm64) against the patched 7.0.11 tree.
 Builds 17 and 18 carry the first version of the patch, which waited for the
 blank in the task and then wrote: the same write at the same point of the
 frame, one refresh later. So their kernels can show how the panel takes new
-totals ([check B5](HANDHELD_CHECKS.md)).
+totals (check B5).
 
 What only a unit can show: whether H700's TCON0 takes new totals at the next
 frame without a torn or rolled frame (mainline never writes them while
@@ -259,7 +259,7 @@ display driver, and the PLL fraction, since porches already land within 50 ppm.
 **What a person must check, with `panel_rates=1`, per panel version:**
 the mode list shows the extra 720 × 480 modes; launch and return time against
 `panel_rates=0` (`bird-bench.py`), which decides whether any record ships
-(steps in [checks B5 and B5d](HANDHELD_CHECKS.md));
+(steps in checks B5 and B5d);
 `drm.debug=0x02` shows "Retiming to" and no CRTC disable when a matched game starts
 and ends; the panel never goes dark; the pixel clock, worked out
 from the measured refresh and the totals, stays 26 MHz (52 for a doubled record) (our kernel has no debugfs

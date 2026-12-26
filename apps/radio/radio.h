@@ -54,7 +54,7 @@ enum radio_state { RADIO_STOPPED, RADIO_CONNECTING, RADIO_PLAYING, RADIO_RECONNE
 struct radio_player {
     enum radio_state state;
     char title[160];          /* what the station says is playing */
-    char url[768];
+    char url[2048];           /* a TV list's addresses carry long tokens */
     pid_t pid;
     int fd;                   /* mpv's JSON IPC */
     int lease;                /* held while sound should outlast a closed lid */
@@ -64,8 +64,17 @@ struct radio_player {
     char line[4096];
     size_t used;
     bool overlong;
+    /* For another player on this one (apps/tv). All unset for the radio. */
+    const char *const *options; /* mpv's options instead of the radio's, NULL-ended */
+    const char *before;         /* IPC lines sent ahead of each load */
+    long stall_ms;              /* no picture or sound this long: open again. 0 is 6 s */
+    bool shared_lease;          /* the lock is shared: stay on, but a lid still sleeps */
+    bool ends;                  /* this one has an end (a film): don't open it again */
+    void (*heard)(struct radio_player *, const char *line); /* every line from mpv */
 };
 
+/* A line of mpv's JSON IPC, ended by a newline. */
+void radio_send(struct radio_player *p, const char *line);
 void radio_player_init(struct radio_player *p, const char *mpv, const char *ipc, const char *lease);
 /* Starts mpv on the first call, then only swaps the stream. */
 bool radio_play(struct radio_player *p, const char *url);

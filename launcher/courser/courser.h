@@ -118,6 +118,14 @@ static inline void cr_dot(int x, int y, u32 tone, u32 share) {
 
 /* A whole number's square root, rounded down. */
 static u32 cr_root_of(u32 n) {
+#if defined(__clang__)
+    if (n <= 0xffffffU) {
+        u32 q = (u32)__builtin_elementwise_sqrt((float)n);
+        if (q * q > n) q--;
+        if ((q + 1U) * (q + 1U) <= n) q++;
+        return q;
+    }
+#endif
     u32 r = 0U, bit = 1U << 30;
     while (bit > n) bit >>= 2;
     while (bit) {
@@ -583,9 +591,27 @@ static const struct cr_path cr_paths[MENU_TILES] = {
     {5, {{602, 334}, {656, 334}, {690, 300}, {690, 40}, {650, 0}}},
 };
 
+/* Clip a monotone row of integer samples to [low, high). */
+static void cr_range(int value, int delta, int low, int high, int *first, int *last) {
+    if (*first >= *last) return;
+    int a = value + delta * *first, b = value + delta * (*last - 1);
+    if (a >= low && a < high && b >= low && b < high) return;
+    if (!delta) { *last = *first; return; }
+    if (delta > 0) {
+        if (b < low || a >= high) { *last = *first; return; }
+        if (a < low) *first += (low - a + delta - 1) / delta;
+        if (b >= high) *last -= (b - high) / delta + 1;
+    } else {
+        int step = -delta;
+        if (b >= high || a < low) { *last = *first; return; }
+        if (a >= high) *first += (a - high) / step + 1;
+        if (b < low) *last -= (low - b + step - 1) / step;
+    }
+}
+
 /* One straight piece of track, level, upright or at 45 degrees. */
-static void cr_segment(int x0, int y0, int x1, int y1, int wide, u32 stripe, u32 hue,
-                       u32 light, int *run) {
+static void cr_segment(int x0, int y0, int x1, int y1, int wide, u32 hue,
+                       const u32 (*pattern)[16], int *run) {
     int dx = x1 - x0, dy = y1 - y0;
     int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
     int ux = dx > 0 ? 1 : dx < 0 ? -1 : 0, uy = dy > 0 ? 1 : dy < 0 ? -1 : 0;
@@ -606,16 +632,45 @@ static void cr_segment(int x0, int y0, int x1, int y1, int wide, u32 stripe, u32
             if (middle - reach > from) from = middle - reach;
             if (middle + reach < to) to = middle + reach;
         }
-        for (int x = from; x <= to; x++) {
-            int px = x - x0, py = y - y0;
-            int along = (px * ux + py * uy) * scale;
-            int across = (py * ux - px * uy) * scale;
+        if (from < 0) from = 0;
+        if (to >= cr_w) to = cr_w - 1;
+        int px = from - x0, py = y - y0;
+        int along = (px * ux + py * uy) * scale;
+        int across = (py * ux - px * uy) * scale;
+        int step_a = ux * scale, step_c = -uy * scale;
+        int first = 0, last = to - from + 1;
+        cr_range(along, step_a, -128, length + 129, &first, &last);
+        cr_range(across, step_c, -half - 127, half + 128, &first, &last);
+        if (first >= last) continue;
+        along += step_a * first; across += step_c * first;
+        to = from + last - 1; from += first;
+        u32 *out = cr_to + y * cr_stride;
+        if (!step_c) {
             int off = across < 0 ? -across : across;
             int cover = half + 128 - off;
-            if (along < -128 || along > length + 128 || cover <= 0) continue;
-            int a = *run + (along >> 8), c = (across + half) >> 8;
-            u32 tone = cr_stripe(stripe, hue, light, a < 0 ? 0 : a, c < 0 ? 0 : c, wide);
-            cr_dot(x, y, tone, cover >= 256 ? 256U : (u32)cover);
+            if (cover >= 256) {
+                if (!pattern) {
+                    for (int x = from; x <= to; x++) out[x] = hue;
+                } else {
+                    int c = (across + half) >> 8;
+                    const u32 *row = pattern[c < 0 ? 0 : c];
+                    for (int x = from; x <= to; x++, along += step_a) {
+                        int a = *run + (along >> 8);
+                        out[x] = row[(a < 0 ? 0 : a) & 15];
+                    }
+                }
+                continue;
+            }
+        }
+        for (int x = from; x <= to; x++, along += step_a, across += step_c) {
+            int off = across < 0 ? -across : across;
+            int cover = half + 128 - off;
+            u32 tone = hue;
+            if (pattern) {
+                int a = *run + (along >> 8), c = (across + half) >> 8;
+                tone = pattern[c < 0 ? 0 : c][(a < 0 ? 0 : a) & 15];
+            }
+            out[x] = cover >= 256 ? tone : cr_mix(out[x], tone, (u32)cover);
         }
     }
     *run += length >> 8;
@@ -624,12 +679,22 @@ static void cr_segment(int x0, int y0, int x1, int y1, int wide, u32 stripe, u32
 static void cr_track(u32 slot, int wide, u32 stripe, u32 hue, u32 light) {
     const struct cr_path *path = &cr_paths[slot];
     int run = 0;
+    /* Each stripe repeats in at most sixteen pixels along the track.
+     * Build the small table for its actual width once, not per segment. */
+    u32 pattern[wide + 1][16];
+    const u32 (*colours)[16] = 0;
+    if (stripe != STRIPE_SOLID) {
+        for (int c = 0; c <= wide; c++)
+            for (int a = 0; a < 16; a++)
+                pattern[c][a] = cr_stripe(stripe, hue, light, a, c, wide);
+        colours = pattern;
+    }
     for (u32 i = 0U; i + 1U < path->points; i++) {
         /* The corner first, so the two pieces meet round. */
         if (i)
             cr_disc(path->at[i][0], path->at[i][1], wide * 2, 0, hue);
         cr_segment(path->at[i][0], path->at[i][1], path->at[i + 1U][0], path->at[i + 1U][1], wide,
-                   stripe, hue, light, &run);
+                   hue, colours, &run);
     }
 }
 
@@ -724,8 +789,8 @@ static void cr_locator(u32 root, u32 level) {
                     int n = ax < ay ? ax : ay;
                     x1 = x0 + (x1 > x0 ? n : -n), y1 = y0 + (y1 > y0 ? n : -n);
                 }
-                cr_segment(x0, y0, x1, y1, on ? 6 : 2, STRIPE_SOLID,
-                           on ? line->hue : cr_mix(line->hue, CWHITE, 110U), CWHITE, &run);
+                cr_segment(x0, y0, x1, y1, on ? 6 : 2,
+                           on ? line->hue : cr_mix(line->hue, CWHITE, 110U), 0, &run);
             }
             if (on) {
                 int x = ox + path->at[0][0] / 4, y = oy + path->at[0][1] / 4;
@@ -920,8 +985,8 @@ static void cr_track_band(u32 root, u32 level, u32 ends) {
     }
     if ((ends & 1U) && level) {
         int run = 0, from = 34 + 20 * (int)((level < 2U ? level : 2U) - 1U);
-        cr_segment(from, -4, from, 2, 14, STRIPE_SOLID, line->hue, CPAPER, &run);
-        cr_segment(from, 2, rail, 2 + rail - from, 14, STRIPE_SOLID, line->hue, CPAPER, &run);
+        cr_segment(from, -4, from, 2, 14, line->hue, 0, &run);
+        cr_segment(from, 2, rail, 2 + rail - from, 14, line->hue, 0, &run);
     }
     for (int y = (ends & 1U) ? (level ? 22 : CROW / 2) : 0;
          y < ((ends & 2U) ? CROW / 2 : CROW); y++)
@@ -1055,6 +1120,13 @@ static void cr_along(u32 hue, u32 lit, u32 count, u32 ground) {
     cr_text_middle(&cr_small, CPANEL / 2, y0 - 18, words, CSOFT, CPANEL - 44);
 }
 
+/* A picture too tall to have the game's details under it: they are on the sign
+ * that otherwise holds the small map. */
+static int cr_over_map(const struct look_lines *told) {
+    return told->who[0] && cr_picture_shown() &&
+           (int)picture_height + (told->what[0] ? 44 : 24) > CBODY - CLOC - 16;
+}
+
 /* The panel beside the track: the game's picture, or the stop's own plate. */
 static void cr_plate(u32 root, u32 lit) {
     const struct cr_line *line = cr_line(root);
@@ -1067,15 +1139,31 @@ static void cr_plate(u32 root, u32 lit) {
     if (item != ITEM_NONE && item < ITEM_MEDIA)
         system = catalog_system_name(catalog_entry_system(item));
     u32 facts[6] = {root, item, lit, count, picture ? picture_item + 1U : 0U, view};
+    struct look_lines told;
+    if (!look_lines(&told, cr_note)) told.who[0] = told.what[0] = 0;
     u64 key = cr_hash(CR_SEED ^ 2U, facts, sizeof(facts));
     key = cr_hash_text(cr_hash_text(cr_hash_text(key, note), value), name);
+    key = cr_hash_text(cr_hash_text(key, told.who), told.what);
     if (!cr_begin(CROWS + 1U, key, CLIST, CLOC, CPANEL, high)) return;
     cr_fill(0, 0, CPANEL, high, CPAPER);
     if (picture) {
         int x = (CPANEL - (int)picture_width) / 2, y = (high - (int)picture_height) / 2;
+        int under = told.who[0] ? told.what[0] ? 44 : 24 : 0;
         if (count > 1U && (int)picture_height <= high - 80) {
-            y = (high - 56 - (int)picture_height) / 2;
+            /* The details need their room between the picture and the line. */
+            if ((int)picture_height + under > high - 80) under = 0;
+            y = (high - 56 - under - (int)picture_height) / 2;
             cr_along(line->hue, lit, count, CPAPER);
+        } else if ((int)picture_height + under > high - 16)
+            under = 0;
+        else
+            y = (high - under - (int)picture_height) / 2;
+        if (y < 6) y = 6;
+        if (under) {
+            int at = y + (int)picture_height + 22;
+            cr_text_middle(&cr_small, CPANEL / 2, at, told.who, CINK, CPANEL - 24);
+            if (told.what[0])
+                cr_text_middle(&cr_small, CPANEL / 2, at + 20, told.what, CSOFT, CPANEL - 24);
         }
         cr_box(x - 6, y - 6, x + (int)picture_width + 6, y + (int)picture_height + 6, 6, CSIGN);
         art_draw(cr_to + y * CW + x, CW, picture_blocks, picture_width, picture_height);
@@ -1100,6 +1188,12 @@ static void cr_plate(u32 root, u32 lit) {
     if (system) {
         (void)cr_text(&cr_small, 22, y, cr_system(system, words, sizeof(words)), CSOFT, CPANEL - 44);
         y += 24;
+    }
+    if (told.who[0]) {
+        y += 8;
+        (void)cr_text(&cr_small, 22, y, told.who, CINK, CPANEL - 44);
+        (void)cr_text(&cr_small, 22, y + 20, told.what, CINK, CPANEL - 44);
+        y += 44;
     }
     if (note)
         (void)cr_wrapped(&cr_small, 22, y, cr_note(note, words, sizeof(words)), CSOFT, CPANEL - 44,
@@ -1253,7 +1347,11 @@ static void cr_draw_bar(u32 root, u32 level) {
         (void)cr_text(&cr_small, status, 22, text, CSIGNSOFT, 60);
     }
     if (cr_at_home()) {
-        (void)cr_text(&cr_big, x, 22, "birdOS", CWHITE, 200);
+#ifdef BIRD_GOODBYE
+        (void)cr_text(&cr_big, x, 22, LOOK_UNSAID(""), CWHITE, 200);
+#else
+        (void)cr_text(&cr_big, x, 22, cr_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), CWHITE, 200);
+#endif
         return;
     }
     cr_badge(x + 14, 22, root, 14);
@@ -1549,9 +1647,19 @@ static void cr_compose(void) {
     } else {
         cr_stops(root, level, top, selection);
         u32 facts[2] = {root, level};
-        if (cr_begin(CROWS, cr_hash(CR_SEED ^ 1U, facts, sizeof(facts)), CLIST, 0, CPANEL, CLOC)) {
+        struct look_lines told;
+        if (!look_lines(&told, cr_note)) told.who[0] = told.what[0] = 0;
+        int over = cr_over_map(&told);
+        u64 key = cr_hash(CR_SEED ^ 1U, facts, sizeof(facts));
+        if (over) key = cr_hash_text(cr_hash_text(key, told.who), told.what);
+        if (cr_begin(CROWS, key, CLIST, 0, CPANEL, CLOC)) {
             cr_fill(0, 0, CPANEL, CLOC, CPAPER);
-            cr_locator(root, level);
+            if (over) {
+                cr_box(8, 24, CPANEL - 8, CLOC - 16, 10, CWHITE);
+                cr_text_middle(&cr_small, CPANEL / 2, 48, told.who, CINK, CPANEL - 32);
+                cr_text_middle(&cr_small, CPANEL / 2, 72, told.what, CSOFT, CPANEL - 32);
+            } else
+                cr_locator(root, level);
         }
         cr_plate(root, selection);
         if (selection < count && selection - top < CROWS)
@@ -1680,7 +1788,11 @@ static int look_startup(void) {
     if (input_fd >= 0) return 1;
     cr_into(cr_bar, CW, CW, CTOP);
     cr_fill(0, 0, CW, CTOP, CSIGN);
-    (void)cr_text(&cr_big, 12, 22, "birdOS", CWHITE, 200);
+#ifdef BIRD_GOODBYE
+    (void)cr_text(&cr_big, 12, 22, LOOK_UNSAID(""), CWHITE, 200);
+#else
+    (void)cr_text(&cr_big, 12, 22, cr_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), CWHITE, 200);
+#endif
     cr_copy(cr_bar, 0, CTOP);
     cr_into(cr_page[0], CW, CW, CBODY);
     cr_fill(0, 0, CW, CBODY, CPAPER);
@@ -1754,3 +1866,12 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     cr_text(&cr_small, x, y, cr_note(v->back, text, sizeof(text)), 0x555b66U, 150);
     return (struct quick_rect){x0, top, x1, bottom};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    cr_into((u32 *)fb, CW, CW, RG34XX_FB_HEIGHT);
+    cr_text_middle(&cr_big, 360, 230, goodbye_title(), 0x17181cU, 600);
+}
+#endif

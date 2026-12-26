@@ -28,7 +28,7 @@ static void *shared_memory(size_t bytes) {
 
 #define LOG "recent.txt"
 #define CUT 77 /* exit status of a run that lost power */
-enum { FB = 10, PAD, SOCKET, LIGHT, RUN_DIRECTORY, DIRECTORY, GAME, FILES = 100, COLLECTIONS_DIRECTORY };
+enum { FB = 10, PAD, SOCKET, LIGHT, RUN_DIRECTORY, DIRECTORY, GAME, CLOCK, FILES = 100, COLLECTIONS_DIRECTORY };
 
 struct file {
     char name[40], data[65536];
@@ -55,6 +55,7 @@ static u32 pad_count, pad_at, wakeups;
 static char power[128];
 static u64 power_bytes;
 static u32 pixels[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT];
+static u32 clock_page[8]; /* the clock chip's words, for a start without the menu */
 static int brightness, button_held;
 static u64 position[16];
 static int appending[16];
@@ -164,10 +165,13 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
     struct file *f = a0 >= FILES && a0 < FILES + 16 ? &card->file[a0 - FILES] : 0;
     (void)a4; (void)a5;
     switch (n) {
+    case 34: return 0;
     case 56:
         if (!strcmp(base(path), "fb0")) return FB;
         if (!strcmp(base(path), "event4")) return PAD;
         if (!strcmp(path, "brightness")) return LIGHT;
+        if (strstr(path, "7000000.rtc/nvmem1/nvmem")) return CLOCK; /* not the first probed */
+        if (strstr(path, "7000000.rtc/")) return -ENOENT;
         if (!strcmp(path, "/run/bird")) return RUN_DIRECTORY;
         if (!strcmp(path, "/storage") || !strcmp(base(path), "roms") ||
             !strcmp(path, BIRD_DEVICE_BACKLIGHT_DIRECTORY) || !strcmp(base(path), "bird-data") ||
@@ -208,6 +212,11 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         else return -22;
         return 0;
     case 222: return a4 == FB ? (long)pixels : -ENOENT;
+    case 79: /* every saved state is 1234 bytes, written at 99 */
+        memset((void *)a2, 0, 128);
+        ((u64 *)a2)[6] = 1234;
+        ((u64 *)a2)[11] = 99;
+        return 0;
     case 198: return SOCKET;
     case 50: return 0;
     case 206:
@@ -244,6 +253,11 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         /* fall through */
     case 67: {
         u64 left;
+        if (a0 == CLOCK) {
+            expect((u64)a2 + (u64)a3 <= sizeof(clock_page), "past the clock's words");
+            memcpy((void *)a1, (char *)clock_page + a3, (size_t)a2);
+            return a2;
+        }
         if (a0 == LIGHT) return snprintf((char *)a1, (size_t)a2, "%d\n", brightness) > 0 ? 4 : 0;
         if (!f) return 0;
         if (!strcmp(f->name, LOG)) card->log_reads++;
@@ -264,6 +278,11 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         }
         u32 keep = (u32)a2;
         u64 at;
+        if (a0 == CLOCK) {
+            expect(n == 68 && (u64)a2 + (u64)a3 <= sizeof(clock_page), "an odd write to the clock");
+            memcpy((char *)clock_page + a3, path, (size_t)a2);
+            return a2;
+        }
         if (a0 == LIGHT) { brightness = atoi(path); return a2; }
         if (!f) return a2;
         if (!strcmp(f->name, LOG)) card->log_writes++;
@@ -721,6 +740,18 @@ static void power_cuts(void) {
  * launcher-runtime-host.c. */
 static void card_ready(void) { take_resume_note(); }
 static void card_ready_while_held(void) { button_held = 1; take_resume_note(); }
+#if BIRD_BATTERY_EMPTY
+static void card_ready_empty(void) {
+    battery_percent = EMPTY_PERCENT;
+    charging_state = 0;
+    take_resume_note();
+}
+static void card_ready_empty_charging(void) {
+    battery_percent = EMPTY_PERCENT;
+    charging_state = 1;
+    take_resume_note();
+}
+#endif
 static void note_gone(void) { expect(!find("resume", 0), "the note is still there"); }
 static void on_game(void) {
     expect(view == VIEW_GAMES && item_on_row(selection) == games[start_row], "not on the game's row");
@@ -751,6 +782,49 @@ static void go_on_after_power_off(void) {
     put("resume", note);
     RUN(0, {6000, card_ready_while_held}, {6001, at_home}, {6002, done});
     note_gone();
+#if BIRD_CHARGER_START
+    scenario = "a start the cable made";
+    snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[3]));
+    put("power_reason", "on 0x04 off 0x02 fault 0x00\n");
+    put("online", "1\n");
+    put("resume", note);
+    RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
+    expect(find("resume", 0) != 0, "a charger start took the note");
+    /* The button as well: an ordinary start, and the game goes on. */
+    put("power_reason", "on 0x05 off 0x02 fault 0x00\n");
+    RUN(ACTION_LAUNCH, {6000, at_home}, {6001, card_ready});
+    note_gone();
+    restart();
+    put("online", "0\n");
+
+    scenario = "a restart after a start the cable made";
+    snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[3]));
+    put("power_reason", "on 0x04 off 0x02 fault 0x00\n");
+    put("charger-start", "r\n");
+    put("resume", note);
+    RUN(ACTION_LAUNCH, {6000, at_home}, {6001, card_ready});
+    note_gone();
+    restart();
+    put("charger-start", "");
+
+    scenario = "another game after a start the cable made";
+    put("resume", note);
+    start_row = 2;
+    RUN(ACTION_LAUNCH, {6000, card_ready}, {6001, at_game}, {6002, press_a});
+    expect(find("resume", 0) == 0, "the waiting game outlived a later launch");
+    restart();
+    put("power_reason", "on 0x01 off 0x02 fault 0x00\n");
+#endif
+#if BIRD_BATTERY_EMPTY
+    scenario = "an empty battery at the start keeps the note";
+    put("resume", note);
+    RUN(0, {6000, card_ready_empty}, {6001, at_home}, {6002, done});
+    expect(find("resume", 0) != 0, "the note was taken with an empty battery");
+    /* On a charger it goes on. */
+    RUN(ACTION_LAUNCH, {6000, at_home}, {6001, card_ready_empty_charging});
+    note_gone();
+    restart();
+#endif
     scenario = "a note cut short by a power cut";
     snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[3]));
     for (size_t length = strlen(note) - 1U; length; length--) {
@@ -765,6 +839,61 @@ static void go_on_after_power_off(void) {
         RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
         note_gone();
     }
+}
+
+/* RESUME GAME on LAST: with no note, the newest game of the log. */
+static void card_ready_after_a_freeze(void) { put("resume-tried", "1\n"); take_resume_note(); }
+static void card_ready_locked(void) { menu_lock = MENU_LOCK_KIOSK; take_resume_note(); menu_lock = 0U; }
+static void card_ready_second_player(void) { person_id[0] = '2'; take_resume_note(); person_id[0] = 0; }
+static void start_marked(void) { expect(find("resume-tried", 0) != 0, "no mark before the game"); }
+
+static void open_the_last_game(void) {
+    char text[512];
+    scenario = "open the last game";
+    new_card();
+    play(1);
+    play(4);
+    put("resume-game", "always");
+    start_row = 4;
+    restart();
+    /* No note is needed, and the next menu, after the game, takes the mark away. */
+    RUN(ACTION_LAUNCH, {6000, at_home}, {6001, card_ready});
+    start_marked();
+    RUN(0, {5000, on_game}, {6002, done});
+    expect(!find("resume-tried", 0), "the mark outlived the game");
+    restart();
+    /* A game the handheld never came back from is not opened again. */
+    RUN(0, {6000, card_ready_after_a_freeze}, {6001, at_home}, {6002, done});
+    restart();
+    RUN(0, {6000, card_ready_locked}, {6001, at_home}, {6002, done});
+    RUN(0, {6000, card_ready_second_player}, {6001, at_home}, {6002, done});
+    RUN(0, {6000, card_ready_while_held}, {6001, at_home}, {6002, done});
+    put("recent-games", "0");
+    RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
+    put("recent-games", "9");
+    /* A newest game that is gone ends in the menu, not in the one before. */
+    snprintf(text, sizeof(text), "\n%s\n\n/storage/roms/GB/Gone.gb\n", catalog_entry_path(games[1]));
+    put(LOG, text);
+    RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
+    /* Apps are passed over. */
+    snprintf(text, sizeof(text), "\n%s\n\napp:clock\n", catalog_entry_path(games[4]));
+    put(LOG, text);
+    RUN(ACTION_LAUNCH, {6000, at_home}, {6001, card_ready});
+#if BIRD_CHARGER_START
+    /* A start the cable made only charges: LAST opens nothing and leaves no mark. */
+    restart();
+    put("power_reason", "on 0x04 off 0x02 fault 0x00\n");
+    put("online", "1\n");
+    RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
+    expect(!find("resume-tried", 0), "a charger start marked a game as tried");
+    put("power_reason", "on 0x01 off 0x02 fault 0x00\n");
+    put("online", "0\n");
+#endif
+    /* ON keeps to the note. */
+    put("resume-game", "");
+    restart();
+    RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
+    printf("ok - LAST opens the newest game, once after a freeze, and never for a locked menu\n");
 }
 
 /* After games that followed each other without a menu, the menu gets the last
@@ -1271,8 +1400,8 @@ static void in_rpg(void) {
     shot("collection");
 }
 static void add_page_in_rpg(void) {
-    expect(view == VIEW_ADD && add_item == games[1] && add_members == 1U && !selection &&
-               add_rows() == 3U, "Y did not open Add to");
+    expect(view == VIEW_ADD && add_item == games[1] && add_members == 2U && !selection &&
+               add_rows() == 4U && !strcmp(collection_label[0], "FINISHED"), "Y did not open Add to");
     shot("add-to");
 }
 static void one_left(void) {
@@ -1285,6 +1414,14 @@ static void marked(void) {
 }
 static void added(void) {
     expect(view == VIEW_GAMES, "adding did not go back to the list");
+}
+static void ticked(void) {
+    expect(view == VIEW_GAMES && is_finished(games[3]) && !is_finished(games[2]), "no tick");
+    draw_screen();
+    shot("finished");
+}
+static void unticked(void) {
+    expect(view == VIEW_GAMES && !is_finished(games[3]), "the tick stayed");
 }
 static void on_new_row(void) {
     expect(view == VIEW_ADD && selection == add_rows() - 1U, "not on New collection");
@@ -1322,7 +1459,7 @@ static void collections(void) {
     snprintf(text, sizeof(text), "%s\n%s\n/storage/roms/GB/Gone.gb\n", a, b);
     put("RPG.txt", text);
     RUN(0, {6000, on_collections_row}, {6001, press_a}, {6002, in_names}, {6003, press_a}, {6004, in_rpg},
-        {6005, press_y}, {6006, add_page_in_rpg}, {6007, press_down}, {6008, press_a}, {6009, one_left},
+        {6005, press_y}, {6006, add_page_in_rpg}, {6007, press_down}, {6007, press_down}, {6008, press_a}, {6009, one_left},
         {6010, press_y}, {6011, press_a}, {6012, marked}, {6013, press_b}, {6014, in_names},
         {6015, press_b}, {6016, done});
     snprintf(text, sizeof(text), "%s\n/storage/roms/GB/Gone.gb\n", b);
@@ -1332,12 +1469,12 @@ static void collections(void) {
 
     restart();
     start_row = 1;
-    RUN(0, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6003, press_a}, {6004, added}, {6005, done});
+    RUN(0, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6002, press_down}, {6003, press_a}, {6004, added}, {6005, done});
     snprintf(text, sizeof(text), "%s\n/storage/roms/GB/Gone.gb\n%s\n", b, a);
     expect(holds("RPG.txt", text), "a game was not added at the end");
 
     start_row = 3;
-    RUN(ACTION_COLLECTIONS, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6003, press_down},
+    RUN(ACTION_COLLECTIONS, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6002, press_down}, {6003, press_down},
         {6004, on_new_row}, {6005, press_a});
     snprintf(text, sizeof(text), "new\n%s\n", catalog_entry_path(games[3]));
     expect(holds("bird-launch-request", text), "the keyboard was not asked for a new one");
@@ -1347,6 +1484,17 @@ static void collections(void) {
     RUN(ACTION_COLLECTIONS, {6000, on_collections_row}, {6001, press_a}, {6002, press_y});
     expect(holds("bird-launch-request", "edit\nRPG\n"), "the keyboard was not asked to edit");
     RUN(0, {5000, still_named}, {5001, done});
+
+    scenario = "a finished game";
+    restart();
+    start_row = 3;
+    RUN(0, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6003, press_a}, {6004, ticked}, {6005, done});
+    snprintf(text, sizeof(text), "%s\n", catalog_entry_path(games[3]));
+    expect(holds("Finished.txt", text), "the finished game was not written");
+    restart();
+    RUN(0, {6000, at_game}, {6001, ticked}, {6002, press_y}, {6003, press_down}, {6004, press_a},
+        {6005, unticked}, {6006, done});
+    expect(!find("Finished.txt", 0), "an empty list was kept");
 
     scenario = "playing from a collection";
     restart();
@@ -1368,7 +1516,7 @@ static void collections(void) {
     snprintf(text, sizeof(text), "%s\n", a);
     put("RPG.txt", text);
     RUN(0, {6000, on_collections_row}, {6001, press_a}, {6002, press_a}, {6003, press_y},
-        {6004, press_down}, {6005, press_a}, {6006, left_empty}, {6007, done});
+        {6004, press_down}, {6004, press_down}, {6005, press_a}, {6006, left_empty}, {6007, done});
     expect(!find("RPG.txt", 0), "an empty collection was kept");
     printf("ok - collections: open, add, remove, new, edit, play and a random game\n");
 }
@@ -1606,12 +1754,197 @@ static void languages(void) {
     printf("ok - the menu changes its language at once, and an odd language file changes nothing\n");
 }
 
+/* What somebody rests on is named for bird-ahead (bird-ahead.h): a console once, a game each time. */
+static u32 ahead_games[2]; /* of two consoles */
+static void expect_wish(u32 game, int rested) {
+    struct file *f = find("ahead", 0);
+    const char *path = catalog_entry_path(game);
+    size_t size = strlen(path), word = rested ? 5U : 0U;
+    expect(!strcmp(card->command, "restart bird-ahead"), "bird-ahead was not started");
+    expect(f && f->size == size + word && !memcmp(f->data, path, size) &&
+           !memcmp(f->data + size, "\ngame", word), "not what was rested on");
+    memset(card->command, 0, sizeof(card->command));
+}
+static void ahead_game_first(void) { expect_wish(ahead_games[0], 1); wakeups = 0; }
+static void ahead_game_next(void) { expect_wish(ahead_games[0] + 1U, 1); }
+static void ahead_game_second(void) { expect_wish(ahead_games[1], 1); }
+static void ahead_quiet(void) { expect(!card->command[0], "bird-ahead was started"); }
+static void ahead_gone(void) { ahead_quiet(); expect(!find("ahead", 0), "the wish stayed after the cursor moved on"); }
+static void ahead_still(void) { ahead_quiet(); expect(wakeups <= 1, "the menu woke for something it had asked for"); }
+static void ahead_reset(void) { wakeups = 0; }
+static void at_console(u32 which) {
+    view = VIEW_GAMES;
+    active_system = catalog_entry_system(ahead_games[which]);
+    selection = 0U;
+    draw_screen();
+    key(317 /* a stick, which the menu ignores */, 0); /* so the menu looks at where it is */
+}
+static void at_first_console(void) { at_console(0U); }
+static void at_second_console(void) { at_console(1U); }
+static void at_consoles(void) {
+    view = VIEW_SYSTEMS;
+    selection = 0U;
+    draw_screen();
+    key(317 /* a stick, which the menu ignores */, 0);
+}
+static void ahead_console(void) { expect_wish(catalog_system_first(system_on_row(&catalog, 0U)), 0); wakeups = 0; }
+static void ahead_flicked(void) { expect_wish(catalog_system_first(system_on_row(&catalog, 3U)), 0); wakeups = 0; }
+static void no_console(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_CONTENT, 0U);
+    key(317 /* a stick, which the menu ignores */, 0);
+}
+static void at_ahead_setting(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_CONTENT, MENU_NODE_MANAGE_CONTENT_AHEAD);
+    draw_screen();
+}
+static void ahead_marked(void) { expect(find("ahead-on", 0) != NULL, "turning it on left no mark"); }
+static void ahead_unmarked(void) { expect(!find("ahead-on", 0), "turning it off left the mark"); }
+static void ahead(void) {
+    ahead_games[0] = 0U;
+    ahead_games[1] = catalog_system_first(catalog_entry_system(0U) + 1U);
+    scenario = "an emulator got ready";
+    new_card();
+    /* Without the mark in /run nothing is asked, and each rest looks once. */
+    RUN(0, {6000, at_consoles}, {6500, ahead_quiet}, {6501, ahead_reset}, {9000, ahead_still},
+        {9001, at_second_console}, {9900, ahead_quiet}, {9901, done});
+    new_card();
+    put("ahead-on", "");
+    /* A game is asked for after a short rest; moving on takes the wish back, and resting asks for the next. */
+    RUN(ACTION_LAUNCH, {6000, at_first_console}, {6190, ahead_quiet}, {6210, ahead_game_first}, {6500, ahead_still},
+        {6501, press_down}, {6502, ahead_gone}, {6690, ahead_quiet}, {6710, ahead_game_next},
+        {7000, no_console}, {7001, ahead_gone},
+        {9000, at_second_console}, {9210, ahead_game_second}, {11000, press_a});
+    expect(!find("ahead", 0), "the wish outlived the menu");
+    /* A console is asked for once, however often it is looked at. */
+    restart();
+    put("ahead-on", "");
+    memset(card->command, 0, sizeof(card->command));
+    RUN(0, {6000, at_consoles}, {6390, ahead_quiet}, {6410, ahead_console}, {9000, ahead_still},
+        {9001, done});
+    /* Flicking through the consoles asks only for the one where it ends. */
+    restart();
+    put("ahead-on", "");
+    memset(card->command, 0, sizeof(card->command));
+    RUN(0, {6000, at_consoles}, {6300, press_down}, {6600, press_down}, {6900, press_down}, {7290, ahead_quiet},
+        {7310, ahead_flicked}, {9000, ahead_still}, {9001, done});
+    /* Pages without games never ask. */
+    restart();
+    put("ahead-on", "");
+    RUN(0, {6000, no_console}, {9000, ahead_quiet}, {9001, done});
+    /* The setting in the menu holds from its press on, both ways. */
+    restart();
+    RUN(0, {6000, at_ahead_setting}, {6100, press_right}, {6200, ahead_marked}, {6300, at_consoles},
+        {6710, ahead_console}, {7000, at_ahead_setting}, {7100, press_right}, {7200, ahead_unmarked},
+        {7300, at_second_console}, {8000, ahead_quiet}, {8001, done});
+    printf("ok - a game or an emulator is asked for after a rest, and the wish goes with the menu\n");
+}
+
+#ifdef BIRD_STRAIGHT
+/* A start straight into a game (bird-straight.h): the menu program of the
+ * start, so the card becomes ready while it runs. */
+#define BLACK 0xff000000U
+static const char cmdline[] = "quiet bird_release=v0.1.0-test panic=0\n";
+static int panel_is_black(void) {
+    for (u32 i = 0; i < RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT; i += 7)
+        if (pixels[i] != BLACK) return 0;
+    return 1;
+}
+static void black(void) {
+    expect(panel_is_black(), "something was drawn");
+    expect(!find("bird-first-frame-ready", 0), "black counted as a drawn menu");
+    expect(find("bird-black-ready", 0) != 0, "no mark for the black start");
+    expect(!clock_page[BIRD_STRAIGHT_AT / 4], "the word outlived the start");
+}
+static void menu_shown(void) {
+    expect(!panel_is_black() && find("bird-first-frame-ready", 0), "no menu");
+}
+/* The signal interrupts the wait, so the loop's own check runs next. */
+static void card_comes(void) { receive_storage_handoff_signal(); probe_storage(); straight_check(); }
+/* The panel shows the name or the picture and not the menu. */
+static void game_shown(void) {
+    u32 ink = 0;
+    for (u32 i = 0; i < RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT; i++) ink += pixels[i] != BLACK;
+    expect(ink && ink < sizeof(pixels) / 4 / 3 && !find("bird-first-frame-ready", 0), "not the game alone");
+}
+static void card_comes_to_game(void) { card_comes(); game_shown(); }
+static void card_comes_to_picture(void) {
+    card_comes();
+    expect(pixels[240 * RG34XX_FB_WIDTH + 360] == 0xffbabdbaU && pixels[0] == BLACK,
+           "not the picture, dimmed and centred");
+}
+static void arm(u32 game) {
+    char note[600];
+    new_card();
+    put("cmdline", cmdline);
+    snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[game]));
+    put("resume", note);
+    memset(clock_page, 0, sizeof(clock_page));
+    memset(pixels, 0x55, sizeof(pixels));
+    clock_page[BIRD_STRAIGHT_AT / 4] = bird_straight_word(cmdline);
+}
+static void straight_starts(void) {
+    u32 i, found = 0;
+    for (i = 0; i < catalog.entry_count && found < 1; i++)
+        if (!strncmp(catalog_entry_path(i), "/storage/roms/GB/", 17)) games[found++] = i;
+    expect(found == 1, "no game in the compiled catalogue");
+
+    scenario = "the card comes and the game starts";
+    arm(0);
+    RUN(ACTION_LAUNCH, {5100, black}, {5400, card_comes_to_game});
+    expect(!find("resume", 0), "the note stayed");
+
+    scenario = "a button";
+    arm(0);
+    RUN(0, {5100, black}, {5200, press_a}, {5201, menu_shown}, {5400, card_comes}, {5401, at_home}, {5402, done});
+
+    scenario = "a slow card";
+    arm(0);
+    RUN(ACTION_LAUNCH, {5900, black}, {6100, menu_shown}, {6200, card_comes});
+
+    scenario = "nothing to open";
+    arm(0);
+    find("resume", 0)->name[0] = 0;
+    RUN(0, {5100, black}, {5400, card_comes}, {5401, menu_shown}, {5402, done});
+
+    for (i = 0; i < 4; i++) {
+        scenario = (const char *[]){ "another build's word", "a new build's try",
+            "starts that did not finish", "no word" }[i];
+        arm(0);
+        if (i == 0) clock_page[BIRD_STRAIGHT_AT / 4] ^= 1;
+        if (i == 1) clock_page[BIRD_TRIAL_AT / 4] = 0x42545232;
+        if (i == 2) put("bird,boot-safe", "\1\1\1\1");
+        if (i == 3) clock_page[BIRD_STRAIGHT_AT / 4] = 0;
+        RUN(0, {5100, menu_shown}, {5101, done});
+    }
+
+    scenario = "its picture";
+    arm(0);
+    {
+        struct file *f = find("resume-picture", 1);
+        struct straight_picture head = { .magic = 0x32504742U, .width = 160, .height = 144,
+                                         .state_size = 1234, .state_time = 99 };
+        const char *path = catalog_entry_path(games[0]), *stem = strrchr(path, '/') + 1;
+        snprintf(head.state, sizeof(head.state), "/storage/states/%.*s.state.auto",
+                 (int)(strrchr(stem, '.') - stem), stem);
+        memcpy(f->data, &head, sizeof(head));
+        memset(f->data + sizeof(head), 0xff, 160 * 144 * 2);
+        f->size = f->synced = sizeof(head) + 160 * 144 * 2;
+    }
+    RUN(ACTION_LAUNCH, {5100, black}, {5400, card_comes_to_picture});
+    printf("ok - a start into a game: black, picture or name, button, slow card, and every case for the menu\n");
+}
+#endif
+
 int main(void) {
     u32 i;
     card = shared_memory(sizeof(*card));
     if (!card) return 1;
     /* Spread over the library, with paths of different lengths. */
     for (i = 0; i < 8U; i++) games[i] = (i * 397U + 3U) % catalog.entry_count;
+#ifdef BIRD_STRAIGHT
+    straight_starts();
+    return 0;
+#endif
     from_play_to_resume();
     on_the_handheld();
     brightness_chord();
@@ -1625,8 +1958,10 @@ int main(void) {
     collections();
     power_cuts();
     go_on_after_power_off();
+    open_the_last_game();
     from_game_to_game();
     by_letter();
+    ahead();
     printf("ok - goes on with the game saved at power off, and jumps by letter\n");
     printf("ok - recent games: one write at a launch, none twice, no read after a game\n");
     return 0;

@@ -32,6 +32,7 @@ PORTMASTER	PORTMASTER
 SAVES	СОХРАНЕНИЯ
 RECENT LIST	ИСТОРИЯ
 UPDATES	ОБНОВЛЕНИЯ
+ADD OR DELETE	ДОБАВИТЬ, УДАЛИТЬ
 HOME TILES	БЛОКИ
 PICTURES	КАРТИНКИ
 START PICTURE	ФОТО ПРИ ПУСКЕ
@@ -104,6 +105,8 @@ THE MENU STAYS AWAKE	МЕНЮ НЕ ЗАСЫПАЕТ
 THE IDLE MENU SLEEPS, NO CABLE	СПИТ В ПРОСТОЕ БЕЗ КАБЕЛЯ
 ASLEEP, THEN SAVES AND IS OFF	СОН, ПОТОМ СОХРАНИТ И ВЫКЛ
 STARTS WHERE POWER OFF LEFT IT	ПРОДОЛЖАЕТ С ТОГО МЕСТА
+LAST	ВСЕГДА
+OPENS YOUR LAST GAME AT START	ОТКРОЕТ ПОСЛЕДНЮЮ ИГРУ
 STARTS IN THE MENU	СТАРТ С МЕНЮ
 CHARGING STOPS HERE	ЗАРЯДКА ДО ЭТОГО УРОВНЯ
 ON RUNS FROM USB, NO CHARGING	ВКЛ: ОТ USB, БЕЗ ЗАРЯДА
@@ -172,6 +175,7 @@ RANDOM	СЛУЧ
 ADD	ДОБ
 REMOVE	УДАЛ
 NEW COLLECTION	НОВАЯ ПОДБОРКА
+FINISHED	ПРОЙДЕНО
 1	1
 2	2
 3	3
@@ -223,3 +227,11 @@ MEDIUM	СРЕДНЯЯ
 A TICK AS YOU MOVE	ТОЛЧОК ПРИ КАЖДОМ ШАГЕ
 STRONG	СИЛЬНАЯ
 A STRONG TICK AS YOU MOVE	СИЛЬНЫЙ ТОЛЧОК
+READ AHEAD	ЗАРАНЕЕ
+GAMES LOAD WHEN YOU PRESS A	ИГРА ГРУЗИТСЯ ПОСЛЕ A
+FASTER, BUT MORE CARD READS	БЫСТРЕЕ, НО БОЛЬШЕ ЧТЕНИЯ
+DS 3D	3D В DS
+DS SIZE	КАК НА DS
+AS SHARP AS ON A REAL DS	ЧЁТКОСТЬ КАК НА DS
+SHARPER	ЧЁТЧЕ
+HEAVY GAMES MAY DROP PICTURES	ТЯЖЁЛЫЕ ИГРЫ МОГУТ ТОРМОЗИТЬ

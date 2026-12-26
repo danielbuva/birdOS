@@ -5,3 +5,5 @@
 #define LOOK_PICTURES 1
 #define LOOK_MOVES 1
 #define LOOK_FILM_COST(wave) ((wave) ? fn_tick() : (fn_shown = 0, (void)look_frame()))
+/* The quick panel in the look's own drawing. */
+#define LOOK_PANEL_DRAWS 1

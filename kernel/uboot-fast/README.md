@@ -33,7 +33,7 @@ On the Mac, with Docker. The inputs, each checked by digest or name:
 | U-Boot and TF-A archives | `composition/boot`, downloaded by `tools/system/build.sh fetch-boot` |
 | ROCKNIX's patch archive | `composition/patches.tgz` |
 | Container | `ghcr.io/rocknix/rocknix-build`, pinned by digest in the script |
-| Compiler | ROCKNIX's own toolchain in `kernel/work/reusable/rocknix-uboot-toolchain-20260701.sparseimage`, attached with `hdiutil attach`. **The only copy is on dani's Mac: keep it.** Without it, ROCKNIX's `toolchain` package at `3e4ee5852e` has to be built again |
+| Compiler | ROCKNIX's own toolchain in `kernel/work/reusable/rocknix-uboot-toolchain-20260701.sparseimage`, attached with `hdiutil attach`. **The only copy is on the owner's Mac: keep it.** Without it, ROCKNIX's `toolchain` package at `3e4ee5852e` has to be built again |
 
 
 ```sh
@@ -42,7 +42,7 @@ OUT=$PWD/kernel/work/loader/build sh kernel/uboot-fast/jump/build.sh \
 shasum -a 256 kernel/work/loader/build/loader/loader.bin
 ```
 
-The build adds 0110 and 0103 to the reference first stage. A changed digest is a new loader, and that is dani's
+The build adds 0110 and 0103 to the reference first stage. A changed digest is a new loader, and that is the owner's
 decision. Keep the current file at `kernel/work/loader/loader.bin`, where the
 image builder and the tests look for it. It is not in Git, because this build
 gives the same file again (checked 2026-12-22).
@@ -68,7 +68,7 @@ The item `fit-direct` is a second proposal, independent of it: the first stage
 reads BL31 and U-Boot proper straight to their address instead of copying them
 byte by byte. See [a faster loader start](../../docs/LOADER_START.md).
 
-For [first-stage experiments](../../docs/FIRST_STAGE_RESULTS.md), use
+For first-stage experiments, use
 `spl:NAME` with `package` to apply `jump/patches/NAME.patch` to the SPL
 after 0110 and 0103. Unprefixed patch names still target proper. Each
 package includes the matching `spl.elf`. Keep the first build unchanged
@@ -102,7 +102,7 @@ descriptor chains. It verifies destinations and word addresses before
 each transfer, watches for CPU access to a live buffer, then checks
 placement and completion. Injected errors cover setup, transfer, shutdown
 and a single retry through the FIFO, including changed media and a failed
-reset. See [card controller reads](../../docs/FIRST_STAGE_RESULTS.md#card-controller-reads).
+reset. See card controller reads.
 
 `spl:quiet-spl` leaves out the first stage's banner. Error messages stay.
 
@@ -114,7 +114,7 @@ the four changes to the original symbols and compare the PSCI handlers.
 The [BL31 check](check/bl31.py) also runs the linked console code with
 and without a valid control DTB. With the tree present it checks that
 both runtime fixups yield identical packed trees under the same modeled
-L2 geometry. See [quiet BL31](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31).
+L2 geometry. See quiet BL31.
 
 `restart-bl31` goes after it. BL31 ends every restart by shortening the
 watchdog to 0.5 s, but never reloads its count as Linux and U-Boot do. With a
@@ -122,13 +122,13 @@ watchdog already running, that can miss and leave the unit dark until the reset
 button is pressed. The [patch](jump/patches/restart-bl31.py) adds the reload in
 place of the message after a failed reset. [The check](check/bl31_restart.py)
 runs both versions against two models of the timer. A behaved
-like the one that misses ([measured](../../docs/FIRST_STAGE_RESULTS.md#a-restart-that-bl31-can-miss)).
+like the one that misses (measured).
 
 For the legacy SPL, put `spl:card-waits` after `spl:card-idma`.
 This leaves proper's separate `card-quick` item in place. The linked
 [card scripts](check/spl_waits.py) check the first setup and the original
 waits on retry, including re-identification during DMA recovery. See
-[short card waits](../../docs/FIRST_STAGE_RESULTS.md#short-card-waits).
+short card waits.
 
 `spl:card-25mhz` goes after `spl:card-waits` and is in no loader. The first setup leaves
 400 kHz for 25 MHz once the card has its address (CMD3), where the SD rules allow it.
@@ -147,6 +147,31 @@ confirm them and sets it up from there, without CMD0 or the power-up wait
 runs [74 hand-overs](check/spl_session.py): the card as the ROM leaves it, every other state, and
 each command of the new script failing in each way it can.
 
+`spl:stage-watchdog` goes after it and is in no loader. The 16 s watchdog then runs from the first stage's
+first lines at every start from a card, so a hang there or in BL31 restarts, where today only a kept
+card session is watched. The stage counts the starts in a row that ended before bird-boot in a clock chip's
+word of its own (`0x07000104`), which bird-boot clears. After three, the next start runs without the watchdog
+and stops where it fails, so a fault that lasts does not restart for ever, and the one after that is watched
+again. A start over USB is not watched. The linked check adds seven hand-overs for it and lets the stage give up
+once before and once after the third start.
+
+`spl:silent` leaves the serial port driver and every text out of the first stage, 5.4 KB
+([silent.config](jump/patches/silent.config)). It is in no loader. A dead start then says nothing on the serial pads,
+the notes in on-chip memory stay.
+
+`spl:fixed-places` goes after `spl:card-session` and is in no loader. The first stage reads BL31, then bird-boot with its
+tree, from sectors that [package.py](../bird-boot/package.py) writes into the finished file, and no image format any more.
+Without package.py's numbers it starts nothing. The package keeps its image format for the tools that read it on a computer.
+
+`spl:second-copy` goes after that and is in no loader. BL31 or bird-boot's piece that can't be read, the driver's own retry included,
+is read from the loader's other copy, 496 sectors on or back, and taken only if its CRC-32 is the one this first stage was packed
+with. Without such a copy it stops as before. The linked check reads each piece from a good, a missing, an unreadable and a damaged copy.
+
+`spl:opening` goes after `spl:stage-watchdog` and `spl:card-idma` and is in no loader, `program-bl31` goes after `restart-bl31` and is
+in no loader either. Both are [ways in for a build's own deep sleep](../../docs/LOADER_LOCK.md#deep-sleep-what-it-really-costs) and hold no sleep code.
+[spl_opening.py](check/spl_opening.py) and [bl31_program.py](check/bl31_program.py) check them, the second also alone:
+`python3 -B kernel/uboot-fast/check/bl31_program.py bl31-reference.elf`.
+
 ### Does the ROM's time follow the first stage's length?
 
 A smaller first stage is a rewrite, so ask first. [rom-length.py](check/rom-length.py) makes
@@ -163,7 +188,7 @@ Take the loader that is on the card at the time as LOADER. The linked check runs
 
 - **Before a write:** 49,152 is U-Boot's limit for this chip. That this ROM takes it is unproven. Read the same header word (byte 16) of Anbernic's
   own boot0 for this board ([where](../../docs/LPDDR3.md#compared-with-knullis-march-fix)). If that is shorter, use its length, or don't try.
-- **It is a loader write:** dani's typed words for that file's SHA-256, on A only, with dani beside it.
+- **It is a loader write:** the owner's typed words for that file's SHA-256, on A only, with the owner beside it.
 - **Read:** the first number of `bird,spl-ticks`, 24 ticks a microsecond, 20 restarts before and 20 with the file. Nothing after it may change by more than the starts differ.
 - **Answer:** the difference divided by 8 is the time for 1 KB. Leaving out the 3 KB of padding saves three times that, a stage of 20 KB twenty times.
   **Below 0.1 ms per KB the rewrite is worth under 2 ms and is dropped.**

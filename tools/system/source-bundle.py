@@ -41,7 +41,6 @@ COMPAT = "providers/compat.tar.gz"
 # Locked inputs that are not source. They stay out of the bundle.
 NOT_SOURCE = {
     COMPAT: "prebuilt libraries of Ubuntu 19.10 and ROCKNIX; their sources are under locked/providers/compat/",
-    "providers/drastic.tar.gz": "DraStic by Exophase: a closed program, no source exists to offer",
     "providers/PortMaster.zip": "PortMaster's release; its scripts' source is PortMaster-GUI.tgz",
     "providers/koreader.zip": "PortMaster's KOReader port: not part of the image",
     "boot/rtl8761b_config.bin": "Realtek firmware: binary only, redistributed unmodified",
@@ -91,6 +90,11 @@ def download(url, path, expected):
         part.unlink(missing_ok=True)
 
 
+def held(path, expected):
+    """These very bytes. An older download may have the same name."""
+    return path.is_file() and sha256(path) == expected
+
+
 def strip_members(source, dest, unwanted):
     """The same tar.gz without some members, the same bytes every time."""
     removed = 0
@@ -126,14 +130,14 @@ def compat_sources(bundle, recipe, inputs, fetch, item):
     """Every library the image takes from the prebuilt archive must be one
     compat.tsv knows, and the source of each must be here."""
     archive = inputs/COMPAT
-    if not archive.is_file() and fetch:
+    if not held(archive, item["sha256"]) and fetch:
         try:
             download(item["url"], archive, item["sha256"])
         except (OSError, ValueError) as error:
             bundle.lack(COMPAT, f"could not fetch {item['url']}: {error}")
     libraries, sources = locked.compat(recipe)
     known = {row["name"]: row for row in libraries}
-    if not archive.is_file() or sha256(archive) != item["sha256"]:
+    if not held(archive, item["sha256"]):
         bundle.lack(COMPAT, "not in the inputs directory with the locked digest")
     else:
         with tarfile.open(archive, "r|gz") as packed:
@@ -150,13 +154,13 @@ def compat_sources(bundle, recipe, inputs, fetch, item):
             bundle.lack("compat/"+row["name"], f"compat.lock has no {row['source']} {row['version']}")
     for name, lock in sorted(sources.items()):
         path = inputs/"providers/compat"/name
-        if not path.is_file() and fetch:
+        if not held(path, lock["sha256"]) and fetch:
             try:
                 download(lock["url"], path, lock["sha256"])
             except (OSError, ValueError) as error:
                 bundle.lack("compat/"+name, f"could not fetch {lock['url']}: {error}")
                 continue
-        if not path.is_file() or sha256(path) != lock["sha256"]:
+        if not held(path, lock["sha256"]):
             bundle.lack("compat/"+name, "not in the inputs directory with the locked digest")
             continue
         bundle.add("locked/providers/compat/"+name, path, "see its debian/copyright or Copyright",
@@ -178,8 +182,8 @@ def locked_inputs(bundle, recipe, inputs, caches, fetch):
         places = [inputs/key]
         if key.startswith("ports/"):
             places += [cache/key.removeprefix("ports/") for cache in caches]
-        path = next((p for p in places if p.is_file() and sha256(p) == item["sha256"]), None)
-        if path is None and fetch and not (inputs/key).exists():
+        path = next((p for p in places if held(p, item["sha256"])), None)
+        if path is None and fetch:
             try:
                 download(item["url"], inputs/key, item["sha256"])
                 path = inputs/key

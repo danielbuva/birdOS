@@ -6,3 +6,6 @@
 #define LOOK_OWNS_LEFT_RIGHT (abn_ready)
 #define LOOK_PICTURES 1
 #define LOOK_FILM_COST(row) abn_compose((row) ? ABN_LIST_CLIP_TOP : 0, (row) ? ABN_LIST_CLIP_END : ABN_H)
+/* The quick panel in the look's own drawing. */
+#define LOOK_PANEL_DRAWS 1
+#define LOOK_PANEL_WHEN abn_ready /* without its art pack: the plain one */

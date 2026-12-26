@@ -305,11 +305,61 @@ static void lb_dot(int x, int y, u32 tone, u32 share) {
         lb_back[y * LW + x] = lb_mix(lb_back[y * LW + x], tone, share);
 }
 
+/* The dusk layers depend only on row colour and two hill silhouettes.
+ * Compose each pixel once, in the original sun/far/near order. */
+static __attribute__((noinline)) void lb_dusk(u32 page, u32 accent, u32 second, int paper) {
+    short far[LW], near[LW];
+    int first_hill = LH, last_hill = 0;
+    for (int x = 0; x < LW; x++) {
+        far[x] = (short)(330 + lb_sine(x / 9) * 34 / 127 + lb_sine(x / 4 + 9) * 9 / 127);
+        near[x] = (short)(388 + lb_sine(x / 7 + 30) * 40 / 127 + lb_sine(x / 3) * 6 / 127);
+        if (far[x] < first_hill) first_hill = far[x];
+        if (near[x] < first_hill) first_hill = near[x];
+        if (far[x] > last_hill) last_hill = far[x];
+        if (near[x] > last_hill) last_hill = near[x];
+    }
+    u32 top = lb_mix(page, accent, paper ? 18U : 24U);
+    u32 low = lb_mix(page, second, paper ? 46U : 54U);
+    u32 far_tone = lb_mix(page, accent, 70U), near_tone = lb_mix(page, second, 34U);
+    int extent = 0;
+    for (int y = 0; y < LH; y++) {
+        u32 base = lb_mix(top, low, (u32)y * 256U / LH);
+        int dy = y - 230, left = 0, right = 0;
+        u32 sun = base;
+        if (dy * dy < 130 * 130 && !(dy > 10 && (y / 9) % 3 == 0)) {
+            while (extent * extent + dy * dy >= 130 * 130) extent--;
+            while ((extent + 1) * (extent + 1) + dy * dy < 130 * 130) extent++;
+            left = 520 - extent; right = 520 + extent + 1;
+            sun = lb_mix(base, lb_mix(accent, second, (u32)(dy + 130)), paper ? 110U : 150U);
+        }
+        u32 *out = lb_back + y * LW;
+        for (int segment = 0; segment < 3; segment++) {
+            int from = segment == 0 ? 0 : segment == 1 ? left : right;
+            int to = segment == 0 ? left : segment == 1 ? right : LW;
+            u32 tone = segment == 1 ? sun : base;
+            if (from >= to) continue;
+            u32 tones[4];
+            tones[0] = tone;
+            tones[1] = lb_mix(tone, far_tone, 190U);
+            tones[2] = lb_mix(tone, near_tone, 230U);
+            tones[3] = lb_mix(tones[1], near_tone, 230U);
+            if (y < first_hill || y >= last_hill) {
+                tone = tones[y < first_hill ? 0 : 3];
+                for (int x = from; x < to; x++) out[x] = tone;
+            } else {
+                for (int x = from; x < to; x++)
+                    out[x] = tones[(y >= far[x]) | ((y >= near[x]) << 1)];
+            }
+        }
+    }
+}
+
 /* The built-in pictures: each made from the accent and the page. */
 static void lb_built_in(u32 which) {
     u32 page = lb_paper(), accent = lb_accent();
     u32 second = lb_colour[(lb.colour + 3U) % LB_COLOURS];
     int paper = lb.shade == LB_PAPER;
+    if (which == LB_DUSK) { lb_dusk(page, accent, second, paper); return; }
     for (int y = 0; y < LH; y++) {
         u32 top = lb_mix(page, accent, paper ? 18U : 24U);
         u32 low = lb_mix(page, second, paper ? 46U : 54U);
@@ -317,21 +367,7 @@ static void lb_built_in(u32 which) {
         if (which == LB_PLAIN) tone = page;
         for (int x = 0; x < LW; x++) lb_back[y * LW + x] = tone;
     }
-    if (which == LB_DUSK) {
-        for (int y = -130; y <= 130; y++)
-            for (int x = -130; x <= 130; x++) {
-                int d = x * x + y * y, sy = 230 + y;
-                /* The sun, with bands cut through its lower half. */
-                if (d < 130 * 130 && !(y > 10 && (sy / 9) % 3 == 0))
-                    lb_dot(520 + x, sy, lb_mix(accent, second, (u32)(y + 130)), paper ? 110U : 150U);
-            }
-        for (int x = 0; x < LW; x++) {
-            int far = 330 + lb_sine(x / 9) * 34 / 127 + lb_sine(x / 4 + 9) * 9 / 127;
-            int near = 388 + lb_sine(x / 7 + 30) * 40 / 127 + lb_sine(x / 3) * 6 / 127;
-            for (int y = far; y < LH; y++) lb_dot(x, y, lb_mix(page, accent, 70U), 190U);
-            for (int y = near; y < LH; y++) lb_dot(x, y, lb_mix(page, second, 34U), 230U);
-        }
-    } else if (which == LB_TIDE) {
+    if (which == LB_TIDE) {
         for (int band = 0; band < 7; band++) {
             u32 tone = lb_mix(accent, second, (u32)band * 40U);
             for (int x = 0; x < LW; x++) {
@@ -1466,3 +1502,13 @@ static int look_panel_glyph(int small, u8 c, struct quick_glyph *g) {
     const struct lb_font *font = small ? &lb_small : &lb_mid;
     QUICK_XMB_GLYPH(g, font->glyphs, font->bits, font->ascent, c);
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(lb_back);
+    lb_centred(&lb_big, 360, 200, goodbye_title(), 0xffffffU, 256U, 600);
+    goodbye_give(lb_back);
+}
+#endif

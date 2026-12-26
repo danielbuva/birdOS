@@ -97,6 +97,27 @@ int main(void)
    run(60);
    assert(game() == 0x10 && file() == 0x60);
    stop();
+#ifdef BIRD_REST_TAG
+   /* With mgba-rest.patch: a build without it reads a new state just like this, up to
+    * its own part, and its states are as long as that part. Each opens the other's. */
+   {
+      struct VFile *vf = VFileFromConstMemory(old, size);
+      void *again = malloc(size);
+      start(0x50, "GAMEONE     AAAA");
+      assert(mCoreLoadStateNamed(core, vf, SAVESTATE_RTC));
+      vf->close(vf);
+      run(60);
+      assert(game() == 0x10);
+      program(0x100, 0x60);
+      assert(retro_unserialize(old, size - BIRD_REST_SIZE));
+      run(60);
+      assert(game() == 0x10);
+      assert(retro_unserialize(old, size) && retro_serialize(again, size) &&
+         !memcmp((char*)again + size - BIRD_REST_SIZE, (char*)old + size - BIRD_REST_SIZE, BIRD_REST_SIZE));
+      free(again);
+      stop();
+   }
+#endif
    /* Another game's state changes nothing. */
    start(0x50, "GAMEONE     AAAA");
    assert(!retro_unserialize(other, other_size) && game() == 0x50);

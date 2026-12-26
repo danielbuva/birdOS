@@ -46,7 +46,7 @@ typedef unsigned long long u64;
 #define SAY_CARD "THE CARD COULD NOT BE WRITTEN"
 #define SAY_SPACE "NOT ENOUGH FREE SPACE"
 #define SAY_DAMAGED "THE FILE IS DAMAGED"
-#define SAY_UNTRUSTED "NOT SIGNED BY BIRDOS"
+#define SAY_UNTRUSTED "NOT SIGNED FOR THIS SYSTEM"
 #define SAY_OLDER "A NEWER ONE IS INSTALLED"
 #define SAY_SAME "ALREADY INSTALLED"
 #define SAY_FULL "TOO MANY APPS"
@@ -442,15 +442,20 @@ static const char *store_index(void)
             count++;
     closedir(dir);
     qsort(found, count, sizeof(*found), store_order);
+    const char *problem = NULL, *kept;
+again:
     strcpy(text, "bird-apps 1\n");
     used = strlen(text);
-    const char *problem = NULL, *kept = "";
+    kept = "";
+    lines = rows = apps = 0;
     for (size_t i = 0; i < count; i++) {
         struct store_app a;
         unsigned long number = 0;
         uint64_t bytes = 0;
         if (!strcmp(found[i].id, kept))
             continue;  /* older than one that is whole */
+        if (problem && *old && !app_find(old, found[i].id, &number, &bytes))
+            continue;  /* new, and there is no room */
         app_file(path, sizeof(path), found[i].id, found[i].number);
         int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
         if (fd < 0)
@@ -474,6 +479,11 @@ static const char *store_index(void)
             text[used = before] = 0;
             lines = lines_before;
             rows = rows_before;
+            /* Files that came by hand must not push out an app that is in. */
+            if (!problem && *old) {
+                problem = SAY_FULL;
+                goto again;
+            }
             problem = SAY_FULL;
             continue;
         }

@@ -415,31 +415,42 @@ static void tern_box(int x0, int y0, int x1, int y1, int r, u32 tone) {
 /* A mask drawn in one colour, scaled to w by h. */
 static void tern_mask(int x, int y, const u8 *mask, int mask_w, int mask_h,
                       int w, int h, u32 tone, u32 alpha) {
-    u32 step_x, step_y;
     if (w <= 0 || h <= 0 || !alpha) return;
-    step_x = ((u32)mask_w << 16) / (u32)w;
-    step_y = ((u32)mask_h << 16) / (u32)h;
-    for (int row = 0; row < h; row++) {
-        int at = y + row;
-        u32 v, fy;
-        const u8 *upper, *lower;
-        u32 *out;
-        if (at < tern_top || at >= tern_end) continue;
-        v = (u32)row * step_y;
-        fy = v >> 8 & 255U;
-        upper = mask + (v >> 16) * (u32)mask_w;
-        lower = (int)(v >> 16) + 1 < mask_h ? upper + mask_w : upper;
-        out = tern_to + at * tern_w;
-        for (int column = 0; column < w; column++) {
-            u32 u, fx, x0, x1, a;
-            if (x + column < 0 || x + column >= tern_w) continue;
-            u = (u32)column * step_x;
-            fx = u >> 8 & 255U;
-            x0 = u >> 16;
-            x1 = x0 + 1U < (u32)mask_w ? x0 + 1U : x0;
-            a = ((upper[x0] * (256U - fx) + upper[x1] * fx) * (256U - fy) +
-                 (lower[x0] * (256U - fx) + lower[x1] * fx) * fy) >> 16;
-            if (a) out[x + column] = tern_mix(out[x + column], tone, a * alpha >> 8);
+    int first = x < 0 ? -x : 0, last = x + w > tern_w ? tern_w - x : w;
+    int top = y < tern_top ? tern_top - y : 0, bottom = y + h > tern_end ? tern_end - y : h;
+    if (first >= last || top >= bottom) return;
+    if (w == mask_w && h == mask_h) {
+        /* At native size both filter fractions vanish. */
+        for (int row = top; row < bottom; row++) {
+            const u8 *in = mask + row * mask_w + first;
+            u32 *out = tern_to + (y + row) * tern_w + (x + first);
+            for (int column = first; column < last; column++, in++, out++) {
+                u32 a = *in;
+                if (a) *out = tern_mix(*out, tone, a * alpha >> 8);
+            }
+        }
+        return;
+    }
+    u32 step_x = ((u32)mask_w << 16) / (u32)w, step_y = ((u32)mask_h << 16) / (u32)h;
+    struct { u32 at, fx; } col[last-first];
+    for (int column = first; column < last; column++) {
+        u32 u = (u32)column * step_x;
+        col[column-first].at = u >> 16;
+        col[column-first].fx = u >> 8 & 255U;
+    }
+    for (int row = top; row < bottom; row++) {
+        u32 v = (u32)row * step_y, fy = v >> 8 & 255U;
+        const u8 *upper = mask + (v >> 16) * (u32)mask_w;
+        const u8 *lower = (int)(v >> 16) + 1 < mask_h ? upper + mask_w : upper;
+        u16 vertical[mask_w + 1];
+        for (int i = 0; i < mask_w; i++)
+            vertical[i] = (u16)(upper[i] * (256U - fy) + lower[i] * fy);
+        vertical[mask_w] = vertical[mask_w - 1];
+        u32 *out = tern_to + (y + row) * tern_w + (x + first);
+        for (int column = first; column < last; column++, out++) {
+            u32 at = col[column-first].at, fx = col[column-first].fx;
+            u32 a = (vertical[at] * (256U - fx) + vertical[at + 1U] * fx) >> 16;
+            if (a) *out = tern_mix(*out, tone, a * alpha >> 8);
         }
     }
 }
@@ -706,7 +717,7 @@ static void tern_panel(u32 node, int y0, int y1) {
     u32 hue = tern_hue(node), spine = tern_mix(TPANEL, hue, 72U);
     char words[32];
     const char *name = tern_title(menu_node[node].label, words, sizeof(words));
-    tern_fill(0, y0, TCOL_W, y1, TPANEL, 256U);
+    tern_fill(TSPINE, y0, TCOL_W - TSPINE, y1, TPANEL, 256U);
     tern_fill(0, y0, TSPINE, y1, spine, 256U);
     tern_fill(TCOL_W - TSPINE, y0, TCOL_W, y1, spine, 256U);
     tern_top = y0, tern_end = y1;
@@ -1149,12 +1160,22 @@ static inline int tern_mod(int a, int n) { return (a % n + n) % n; }
 /* One run of the screen's line: from a column, or one colour. x and width are
  * even, so every store is eight bytes, in order. */
 static inline volatile u64 *tern_run(volatile u64 *to, const u32 *from, u32 tone, int width) {
+    int i = 0, pairs = width / 2;
     if (from) {
         const u64 *in = (const u64 *)from;
-        for (int i = 0; i < width / 2; i++) to[i] = in[i];
+        for (; i + 4 <= pairs; i += 4) {
+            *(volatile xrgb_quad *)(to + i) = *(const xrgb_quad *)(in + i);
+            *(volatile xrgb_quad *)(to + i + 2) = *(const xrgb_quad *)(in + i + 2);
+        }
+        for (; i < pairs; i++) to[i] = in[i];
     } else {
         u64 pair = (u64)tone << 32 | tone;
-        for (int i = 0; i < width / 2; i++) to[i] = pair;
+        xrgb_quad quad = (xrgb_quad)pair << 64 | pair;
+        for (; i + 4 <= pairs; i += 4) {
+            *(volatile xrgb_quad *)(to + i) = quad;
+            *(volatile xrgb_quad *)(to + i + 2) = quad;
+        }
+        for (; i < pairs; i++) to[i] = pair;
     }
     return to + width / 2;
 }
@@ -1203,7 +1224,10 @@ static struct tern_view tern_seen;
 static void tern_copy(u32 *from, int y, int h) {
     const u64 *in = (const u64 *)from;
     volatile u64 *out = (volatile u64 *)(fb + (u64)y * RG34XX_FB_STRIDE);
-    for (int i = 0; i < TW * h / 2; i++) out[i] = in[i];
+    for (int i = 0; i < TW * h / 2; i += 4) {
+        *(volatile xrgb_quad *)(out + i) = *(const xrgb_quad *)(in + i);
+        *(volatile xrgb_quad *)(out + i + 2) = *(const xrgb_quad *)(in + i + 2);
+    }
     BIRD_PROFILE_RECTANGLE(0, y, TW, h);
 }
 
@@ -1398,3 +1422,55 @@ static void look_service(void) {
     tern_next_ms = now + TFRAME_MS;
     tern_compose();
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void tern_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        tern_fill(x0 + in, y, (x0 + in) + (x1 - x0 - 2 * in), (y) + (1), tone, 256U);
+    }
+}
+
+/* Columns side by side as on the strip, the chosen line framed in the accent. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 14;
+    tern_into((u32 *)(void *)fb, 720, 480);
+    tern_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0x2c303cU);
+    tern_slab(x0, top, x1, bottom, r, TBG);
+    tern_slab(x0 - 3, top + 62, x0 + 6, bottom - 40, 4, TPANEL);
+    tern_slab(x1 - 6, top + 62, x1 + 3, bottom - 40, 4, TPANEL);
+    (void)tern_text(&tern_big, x0 + 26, top + 30, v->title, TINK, 220);
+    if (v->battery[0])
+        (void)tern_text(&tern_small, x1 - 26 - tern_width(&tern_small, v->battery), top + 30, v->battery, TSOFT, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? TINK : TINK;
+        tern_slab(x0 + 18, mid - 21, x1 - 18, mid + 21, 8, lit ? 0x8ab4ffU : TPANEL);
+        if (lit) tern_slab(x0 + 21, mid - 18, x1 - 21, mid + 18, 6, TPANEL);
+        if (row == v->light) {
+            (void)tern_text(&tern_mid, end - 10, mid, ">", tone, 20), end -= 22;
+            end -= tern_width(&tern_mid, v->value);
+            (void)tern_text(&tern_mid, end, mid, v->value, tone, 90);
+            (void)tern_text(&tern_mid, end - 20, mid, "<", tone, 20), end -= 34;
+        }
+        (void)tern_text(&tern_mid, x0 + 44, mid, v->label[row], tone, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = tern_text(&tern_small, x, y, "A ", 0x8ab4ffU, 40) + 8;
+    x = tern_text(&tern_small, x, y, v->open, TSOFT, 130) + 24;
+    x = tern_text(&tern_small, x, y, "B ", 0x8ab4ffU, 40) + 8;
+    (void)tern_text(&tern_small, x, y, v->back, TSOFT, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    return at;
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    tern_into((u32 *)fb, TW, RG34XX_FB_HEIGHT);
+    (void)tern_text(&tern_big, 360 - tern_width(&tern_big, goodbye_title()) / 2, 300, goodbye_title(), 0xdfe4eeU, 300);
+}
+#endif

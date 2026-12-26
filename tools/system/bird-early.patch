@@ -8,6 +8,23 @@
  bool bird_save_handed(void);
  void bird_keep_later(void);
  bool bird_state_pending(const char *path);
+--- a/runloop.c
++++ b/runloop.c
+@@ -5795,9 +5795,11 @@ static enum runloop_state_enum runloop_check_state(
+    }
+ 
+    frame_count = video_st->frame_count;
+-   is_alive    = video_st->current_video
+-      ? video_st->current_video->alive(video_st->data)
+-      : true;
++   /* birdOS: a request to end counts at once. With a drawing thread the display
++    * tells of it a picture later, and never while none is drawn (a song). */
++   is_alive    = !frontend_driver_get_signal_handler_state()
++      && (!video_st->current_video
++         || video_st->current_video->alive(video_st->data));
+    is_focused  = VIDEO_HAS_FOCUS(video_st);
+ 
+ #ifdef HAVE_MENU
 --- a/tasks/task_save.c
 +++ b/tasks/task_save.c
 @@ -38,6 +38,8 @@

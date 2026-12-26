@@ -42,7 +42,7 @@ import offline as u
 # start's contract (the number in app.tsv's menu line) it has to be made from the
 # same menu tree: its rows and their actions. generate-launcher-menu.py keeps
 # MENU_TREE; a theme from another tree gets our menu and the reason.
-MENU_TREE = "3088213e"
+MENU_TREE = "e3be2fd7"
 
 
 def contract(menu):
@@ -50,12 +50,13 @@ def contract(menu):
 
 
 CONTRACTS = (contract("1"),)
+OTHER_VERSION = "it needs another version of the system"
 ARCHIVE = "bird-initramfs.cpio.gz"
 MENU = "opt/bird/bird-launcher"
 FILES = "opt/bird/theme"
 OURS = {MENU, "opt/bird/launcher-base.xrgb"}  # Only our menu reads these.
 UNPACKED_LIMIT = 8 << 20
-GROWTH_LIMIT = 2 << 20  # Packed, over our own archive: about 88 ms more start.
+GROWTH_LIMIT = u.THEME_GROWTH  # 2 MB packed, over our own archive: about 88 ms more start.
 PICTURE_ROOM = 376000  # What a picture may take, packed: what ours took through build 20.
 FILE = re.compile(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}")
 SCOPE = "/usr/bin/bird-scope"
@@ -76,6 +77,9 @@ TRY_SECONDS = 8  # The program stops itself after five.
 REFUSED = {1: "it is not a converted theme", 2: "it draws too much at once"}
 CHOICE = re.compile(rb"[0-9]{1,8}\n")
 SCREEN = (720, 480)
+# The menu's own flat colour (apps and the other screens stand on it already),
+# offered as a background. It is left flat: no darker strip for the help line.
+FLAT = (10, 14, 20)
 # The parts of the screen our menu doesn't paint over, as launcher_theme.py
 # derives them from themes/bird-default. The test compares.
 REGIONS = ((0, 0, 720, 36), (0, 36, 160, 40), (560, 36, 160, 40), (0, 76, 720, 28),
@@ -345,18 +349,19 @@ def plainer(rgb, levels, block):
     return out
 
 
-def wallpaper(rgb, colors=None):
+def wallpaper(rgb, colors=None, shade=True):
     """The file our menu reads: the visible parts of the screen, B G R and a
     spare byte, each row an even number of pixels. With colours of its own the
     menu's follow, and the strip with the help line is darkened twice as far:
-    its quieter text then stands out on a white picture too."""
+    its quieter text then stands out on a white picture too. Without shade the
+    strip is left as it is, for a background that is dark and flat already."""
     width, height = SCREEN
     u.require(len(rgb) == width*height*3, "the picture is damaged")
     xrgb = bytearray(width*height*4)
     xrgb[0::4], xrgb[1::4], xrgb[2::4] = rgb[2::3], rgb[1::3], rgb[0::3]
     x, y, w, h = FOOTER
     half = bytes(v >> (2 if colors else 1) for v in range(256))
-    for row in range(y, y+h):
+    for row in range(y, y+h if shade else y):
         at = (row*width + x)*4
         xrgb[at:at+w*4] = xrgb[at:at+w*4].translate(half)
     out = bytearray()
@@ -399,11 +404,11 @@ def fits(archive, content):
         for (old, body), (new, _) in zip(pieces(archive), pieces(content)))
 
 
-def fitted(archive, rgb, colors=None):
+def fitted(archive, rgb, colors=None, shade=True):
     """(wallpaper, start archive) for a picture, with no more than PICTURE_ROOM
     for it, so a start with any photo takes about as long as any other."""
     for levels, block in PLAINER:
-        base = wallpaper(plainer(rgb, levels, block), colors)
+        base = wallpaper(plainer(rgb, levels, block), colors, shade)
         content = with_picture(archive, base)
         if fits(archive, content):
             return base, content
@@ -449,7 +454,7 @@ def early(folder, theme, number, keys):
     u.require(len(text) <= 16 << 10 and len(signature) <= 512, "the theme is damaged")
     u.check_signature(text, signature, keys)
     first, *lines = [line.split("\t") for line in text.decode("ascii").splitlines()]
-    u.require(first[0] == "bird-theme" and first[1] in CONTRACTS, "it needs another version of birdos")
+    u.require(first[0] == "bird-theme" and first[1] in CONTRACTS, OTHER_VERSION)
     files, total = {}, 0
     for line in lines[2:]:
         u.require(len(line) == 4 and line[0] == "file" and FILE.fullmatch(line[1]), "the theme is damaged")
@@ -562,7 +567,8 @@ def signed(flash, data, release):
     Its other files were checked at the start and are not read here."""
     boot = flash/"bird-releases"/u.release_id(release)
     desc = u.read_description(*u.described(data, release), boot/"update/trust.pubs")
-    u.require(desc["release"] == release and u.selected(flash/u.SELECTOR) == release, "restart first")
+    u.require(desc["release"] == release and u.selected(flash/u.SELECTOR) == release and not u.pending(flash),
+              "restart first")
     start = u.fits_screen(flash, desc)
     u.require(u.record(boot/start) == desc["boot"][start]
               and u.plain_selector(flash/u.SELECTOR)[0] == (boot/start).read_bytes(), "damaged selector")
@@ -576,6 +582,17 @@ def write(content, target, scratch, work):
     source.write_bytes(content)
     try:
         u.publish(source, target, [len(content), hashlib.sha256(content).hexdigest()], scratch)
+    finally:
+        source.unlink()
+
+
+def name_start(content, flash, work):
+    """Both selectors, in the order that a cut can't hurt (offline.switch)."""
+    work.mkdir(parents=True, exist_ok=True)
+    source = work/"theme-selector"
+    source.write_bytes(content)
+    try:
+        u.switch(flash, source, [len(content), hashlib.sha256(content).hexdigest()])
     finally:
         source.unlink()
 
@@ -617,8 +634,7 @@ def use(flash, data, release, theme, work, *, folder=mounted):
     plain = (boot/u.start_file(flash)).read_bytes()
     ours = f"/bird-releases/{release}/{ARCHIVE}".encode()
     u.require(plain.count(ours) == 1, "damaged selector")
-    write(plain.replace(ours, f"/{u.THEMES}/{release}/{name}.cpio.gz".encode()),
-          flash/u.SELECTOR, flash/"extlinux"/u.SCRATCH, work)
+    name_start(plain.replace(ours, f"/{u.THEMES}/{release}/{name}.cpio.gz".encode()), flash, work)
     u.require(chosen(flash) == (theme, number) and u.selected(flash/u.SELECTOR) == release, "the choice failed")
     u.tidy(flash)
     keep_sounds(data, work, package, app)
@@ -630,7 +646,7 @@ def leave(flash, data, release, work):
     u.check_selector_scratch(flash)
     u.ready(flash)
     start = u.start_file(flash)
-    write((boot/start).read_bytes(), flash/u.SELECTOR, flash/"extlinux"/u.SCRATCH, work)
+    name_start((boot/start).read_bytes(), flash, work)
     u.require(u.record(flash/u.SELECTOR) == desc["boot"][start], "the choice failed")
     u.tidy(flash)
     keep_sounds(data, work)
@@ -661,19 +677,21 @@ def choose_picture(card, desc_boot):
     staged = card.data/STAGED
     if staged.is_file():
         choices.append(("YOUR PHOTO", u.regular(staged).read_bytes()))
+    choices.append(("DARK BLUE", bytes(FLAT)*(SCREEN[0]*SCREEN[1])))
     choices.append(("BLACK", bytes(SCREEN[0]*SCREEN[1]*3)))
     if now:
-        choices.append(("THE BIRDOS PICTURE", None))
+        choices.append(("THE BUILT-IN PICTURE", None))
     for name, rgb in choices:
         if rgb is None:
-            if not console.ask("START WITH THE BIRDOS PICTURE?", "", "THE HANDHELD RESTARTS", "",
+            if not console.ask("START WITH THE BUILT-IN PICTURE?", "", "THE HANDHELD RESTARTS", "",
                                "A  USE IT", "B  NEXT"):
                 continue
             return lambda: card.change(back_to_ours, card.running, card.work)
         photo = name == "YOUR PHOTO"
+        shade = name != "DARK BLUE"
         # What is on the screen already is not offered. A photo still is, for
         # its colours.
-        if not photo and now == (PICTURE, number_of(fitted(signed_archive, rgb)[0])):
+        if not photo and now == (PICTURE, number_of(fitted(signed_archive, rgb, shade=shade)[0])):
             continue
         note = "THE CHOSEN MENU THEME IS LEFT" if now and now[0] != PICTURE else "THE HANDHELD RESTARTS"
         hint = () if staged.is_file() else ("YOUR OWN: OPEN ONE IN PHOTOS, PRESS SELECT",)
@@ -683,9 +701,9 @@ def choose_picture(card, desc_boot):
         # from the photo as it is, not from the plainer one the start shows.
         colors = None
         if photo and console.ask("COLOR THE MENU FROM IT TOO?", "",
-                                                "A  YES", "B  NO, KEEP BIRDOS COLORS"):
+                                                "A  YES", "B  NO, KEEP OUR OWN COLORS"):
             colors = menu_colors(rgb)
-        base, content = fitted(signed_archive, rgb, colors)
+        base, content = fitted(signed_archive, rgb, colors, shade)
         if now == (PICTURE, number_of(base)):
             break
 
@@ -771,7 +789,7 @@ def run(card, argv):
                 console.tell("THE NEXT START SHOWS IT")
                 return 0
         if here:
-            if not console.ask("GO BACK TO THE BIRDOS MENU?", "", "THE HANDHELD RESTARTS", "",
+            if not console.ask("GO BACK TO THE BUILT-IN MENU?", "", "THE HANDHELD RESTARTS", "",
                                "A  GO BACK", "B  KEEP "+name):
                 return 0
             u.require(card.charged(), "charge the battery first")

@@ -30,6 +30,7 @@ and a shader, keep the usual size.
 
 ## On a handheld
 
+- RetroArch up to build 21 reads no command while Menu is held, so there each step would come only when Menu is let go. Repaired on `main` ([why](GAME_SWITCH.md#on-c)).
 - **Z1** A Game Boy Advance and a SNES game: each level, every edge. Menu and R3
   don't reach the game.
 - **Z2** Frame times on a Nintendo 64 game at 200% and off are the same.

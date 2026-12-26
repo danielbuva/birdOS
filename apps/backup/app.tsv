@@ -1,11 +1,11 @@
 birdapp	1
 id	backup
-number	2
-version	1.1
+number	3
+version	1.2
 name	Backup
-about	Copies everyone's saves to a second SD card
+about	Copies your saves to a second SD card
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/backup
 row	manage.storage	BACKUP
-on	after-game	bin/backup-after
+on	after-game	auto	bin/backup-after

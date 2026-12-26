@@ -56,6 +56,34 @@ static struct {
 /* ---- letters in squares ---- */
 
 /* The next letter of a name as a text of its own, and past it. */
+/* The ordinary glyphs are drawn at their native mask size. The generic
+ * sampler's bilinear coordinates reduce to the exact source pixel. */
+static int cw_text(const struct ink_font *font, int x, int y, const char *text, u32 tone, int limit) {
+    if (limit <= 0) return x;
+    if (ink_coded(text)) return ink_text(font, x, y, text, tone, limit);
+    int top = y - font->ascent * 55 / 100 - 2;
+    int end = x + limit, pen = x, cut = ink_width(font, text) > limit;
+    if (cut) end -= 3 * font->glyphs['.' - 32].advance;
+    while (*text) {
+        const struct xmb_glyph *g = ink_next_glyph(font, &text);
+        if (pen + g->advance > end) break;
+        int left = pen + g->left, y0 = top + g->top;
+        int from = left < 0 ? -left : 0;
+        int to = left + g->width > ink_w ? ink_w - left : g->width;
+        int first = y0 < ink_top ? ink_top - y0 : 0;
+        int last = y0 + g->height > ink_end ? ink_end - y0 : g->height;
+        for (int row = first; row < last; row++) {
+            u32 *out = ink_to + (y0 + row) * ink_w;
+            const u8 *in = font->bits + g->at + row * g->width;
+            for (int col = from; col < to; col++)
+                if (in[col]) out[left+col] = ink_mix(out[left+col], tone, in[col]);
+        }
+        pen += g->advance;
+    }
+    if (cut) pen = cw_text(font, pen, y, "...", tone, limit);
+    return pen;
+}
+
 static u32 cw_letter(const char **text) {
     const u8 *s = (const u8 *)*text;
     u32 n = 1U, c = s[0];
@@ -91,7 +119,7 @@ static void cw_square(struct cw_tile t, u32 letter, u32 paper, u32 ink) {
     ink_fill(t.x + 2, t.y + 2, t.x + t.w, t.y + t.h, paper, 256U);
     if (letter) {
         int width = ink_width(font, text);
-        (void)ink_text(font, t.x + 1 + (t.w - width) / 2, t.y + 2 + t.h / 2, text, ink, t.w);
+        (void)cw_text(font, t.x + 1 + (t.w - width) / 2, t.y + 2 + t.h / 2, text, ink, t.w);
     }
 }
 
@@ -254,7 +282,7 @@ static void cw_home(void) {
     u32 lit = selection < cw_grid.count ? selection : 0U;
     int status = ink_status(INK_SW - 16, 27, INK_TEXT);
     (void)status;
-    (void)ink_text(&ink_big, 16, 28, "birdOS", INK_TEXT, 200);
+    (void)cw_text(&ink_big, 16, 28, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), INK_TEXT, 200);
     if (view != VIEW_MENU || !menu_row_count) return;
     /* Every word, the chosen one last so that its colour has the crossings. */
     for (u32 pass = 0U; pass < 2U; pass++)
@@ -300,7 +328,7 @@ static void cw_home(void) {
         if (width > 660) width = 660;
         ink_fill(INK_SW / 2 - width / 2 - 16, 404, INK_SW / 2 + width / 2 + 16, 436, CWWHITE, 256U);
         ink_fill(INK_SW / 2 - width / 2 - 16, 404, INK_SW / 2 - width / 2 - 10, 436, hue, 256U);
-        (void)ink_text(&ink_mid, INK_SW / 2 - width / 2, 420, line, INK_TEXT, 660);
+        (void)cw_text(&ink_mid, INK_SW / 2 - width / 2, 420, line, INK_TEXT, 660);
     }
 }
 
@@ -332,11 +360,11 @@ static void cw_rows(u32 hue) {
             if (width > 140) width = 140;
             int right = CWCARD - 20;
             if (chevrons) {
-                (void)ink_text(&ink_mid, right - 10, y + 20, ">", INK_TEXT, 16);
-                (void)ink_text(&ink_mid, right - 30 - width, y + 20, "<", INK_TEXT, 16);
+                (void)cw_text(&ink_mid, right - 10, y + 20, ">", INK_TEXT, 16);
+                (void)cw_text(&ink_mid, right - 30 - width, y + 20, "<", INK_TEXT, 16);
                 right -= 16;
             }
-            (void)ink_text(&ink_mid, right - width, y + 20, text, lit ? INK_TEXT : INK_SOFT, width + 4);
+            (void)cw_text(&ink_mid, right - width, y + 20, text, lit ? INK_TEXT : INK_SOFT, width + 4);
             room = (right - width - 30 - x) / CWCELL_W;
         }
         length = cw_letters(shown, letter, (u32)room);
@@ -383,9 +411,16 @@ static void cw_card(u32 hue) {
         }
         while (*title && n + 1U < sizeof(small)) small[n++] = *title++;
         small[n] = 0;
-        (void)ink_text(&ink_mid, x + 12, top + 18, small, CWWHITE, w - 20);
+        (void)cw_text(&ink_mid, x + 12, top + 18, small, CWWHITE, w - 20);
     }
     top += 36;
+    struct look_lines details;
+    if (ink_details(&details)) {
+        /* The clue's small print, at the card's foot. */
+        bottom -= 58;
+        ink_fill(x + 16, bottom + 2, x + w - 16, bottom + 3, INK_SOFT, 256U);
+        ink_details_centred(&details, &ink_small, x + w / 2, bottom + 17, w - 16, INK_TEXT, INK_SOFT);
+    }
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
         int wide = (int)picture_width, high = (int)picture_height, most = w - 20;
         art_draw(cw_scratch.art, picture_width, picture_blocks, picture_width, picture_height);
@@ -413,8 +448,8 @@ static void cw_card(u32 hue) {
                 int y = top + 24 + (int)i * 32;
                 u32 length = append_number(small, 0U, i + 1U);
                 small[length] = 0;
-                (void)ink_text(&ink_small, x + 14, y, small, hue, 24);
-                (void)ink_text(&ink_mid, x + 38, y,
+                (void)cw_text(&ink_small, x + 14, y, small, hue, 24);
+                (void)cw_text(&ink_mid, x + 38, y,
                                ink_title(menu_node[behind[i]].label, words, sizeof(words)), INK_TEXT,
                                w - 48);
             }
@@ -423,7 +458,7 @@ static void cw_card(u32 hue) {
             if (n) {
                 u32 length = append_number(small, 0U, n);
                 small[length] = 0;
-                (void)ink_text(&ink_big, x + (w - ink_width(&ink_big, small)) / 2, top + 196, small,
+                (void)cw_text(&ink_big, x + (w - ink_width(&ink_big, small)) / 2, top + 196, small,
                                INK_TEXT, w);
             } else if (item < ITEM_MEDIA) {
                 const char *system = ink_system(catalog_system_name(catalog_entry_system(item)), words,
@@ -431,7 +466,7 @@ static void cw_card(u32 hue) {
                 const struct ink_font *font = ink_width(&ink_mid, system) > w - 20 ? &ink_small : &ink_mid;
                 int width = ink_width(font, system);
                 if (width > w - 16) width = w - 16;
-                (void)ink_text(font, x + (w - width) / 2, top + 196, system, INK_TEXT, width + 4);
+                (void)cw_text(font, x + (w - width) / 2, top + 196, system, INK_TEXT, width + 4);
             }
         }
     }
@@ -441,7 +476,7 @@ static void cw_card(u32 hue) {
             const char *shown = ink_note(note, words, sizeof(words));
             int width = ink_width(&ink_small, shown);
             if (width > w - 16) width = w - 16;
-            (void)ink_text(&ink_small, x + (w - width) / 2, bottom - 16, shown, INK_SOFT, width + 4);
+            (void)cw_text(&ink_small, x + (w - width) / 2, bottom - 16, shown, INK_SOFT, width + 4);
         }
     }
 }
@@ -491,14 +526,14 @@ static void cw_compose(u32 *to) {
         (void)status;
         if (level > 1U) {
             const char *s = ink_title(menu_node[root].label, crumb, sizeof(crumb));
-            (void)ink_text(&ink_small, 16, 9, s, INK_SOFT, 300);
+            (void)cw_text(&ink_small, 16, 9, s, INK_SOFT, 300);
         }
         if (count > CWROWS) {
             u32 length = append_number(words, 0U, selection + 1U);
             words[length++] = ' ', words[length++] = '/', words[length++] = ' ';
             length = append_number(words, length, count);
             words[length] = 0;
-            (void)ink_text(&ink_small, INK_SW - 16 - ink_width(&ink_small, words), 52, words, INK_SOFT, 140);
+            (void)cw_text(&ink_small, INK_SW - 16 - ink_width(&ink_small, words), 52, words, INK_SOFT, 140);
         }
     }
     cw_head(root, hue, 0);
@@ -506,7 +541,7 @@ static void cw_compose(u32 *to) {
     cw_card(hue);
     if (!count && view != VIEW_MENU) {
         char words[48];
-        (void)ink_text(&ink_mid, 40, CWROW_Y + 20,
+        (void)cw_text(&ink_mid, 40, CWROW_Y + 20,
                        ink_note(menu_word[WORD_LOADING], words, sizeof(words)), INK_SOFT, 300);
     }
 }
@@ -536,6 +571,33 @@ static void cw_frame(int t) {
     }
 }
 
+/* Compare exact scanline damage in eight-pixel groups. */
+static int cw_same_line(const u32 *a, const u32 *b) {
+    const xrgb_quad *left = (const xrgb_quad *)a, *right = (const xrgb_quad *)b;
+    for (int i = 0; i < INK_SW / 4; i += 2)
+        if ((left[i] ^ right[i]) | (left[i+1] ^ right[i+1])) return 0;
+    return 1;
+}
+
+static void cw_present(const u32 *to, const u32 *was, int shown) {
+    for (int y = 0; y < INK_FOOT;) {
+        if (shown && cw_same_line(to + y * INK_SW, was + y * INK_SW)) {
+            y++;
+            continue;
+        }
+        int from = y++;
+        while (y < INK_FOOT &&
+               (!shown || !cw_same_line(to + y * INK_SW, was + y * INK_SW))) y++;
+        const xrgb_quad *in = (const xrgb_quad *)(to + from * INK_SW);
+        volatile xrgb_quad *out = (volatile xrgb_quad *)(fb + (u64)from * RG34XX_FB_STRIDE);
+        for (int i = 0; i < INK_SW * (y - from) / 4; i += 2) {
+            out[i] = in[i]; out[i+1] = in[i+1];
+        }
+        BIRD_PROFILE_RECTANGLE(0, from, INK_SW, y - from);
+    }
+    framebuffer_barrier();
+}
+
 static void cw_frame_at(u64 now) {
     int t = 256, shown = cw_at.shown;
     if (cw_at.fly && now < cw_at.started + CWFLY_MS)
@@ -548,7 +610,7 @@ static void cw_frame_at(u64 now) {
     shown = 0;
 #endif
     cw_frame(t);
-    ink_present(cw_back[!cw_at.flip], cw_back[cw_at.flip], shown);
+    cw_present(cw_back[!cw_at.flip], cw_back[cw_at.flip], shown);
     cw_at.flip = !cw_at.flip;
 }
 
@@ -677,18 +739,18 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
     ink_fill(x0, top, x1, bottom, INK_TEXT, 256U);
     ink_fill(x0 + 3, top + 3, x1 - 3, bottom - 3, INK_PAPER, 256U);
-    ink_text(&ink_mid, x0 + 26, top + 30, v->title, INK_TEXT, 280);
+    cw_text(&ink_mid, x0 + 26, top + 30, v->title, INK_TEXT, 280);
     if (v->battery[0])
-        ink_text(&ink_small, x1 - 26 - ink_width(&ink_small, v->battery), top + 30, v->battery, INK_SOFT, 80);
+        cw_text(&ink_small, x1 - 26 - ink_width(&ink_small, v->battery), top + 30, v->battery, INK_SOFT, 80);
     ink_fill(x0 + 20, top + 50, x1 - 20, top + 52, INK_TEXT, 256U);
     for (int row = 0; row < v->count; row++) {
         int y = top + 60 + row * 42, x = x0 + 52, lit = row == v->at;
         const char *at = v->label[row];
         one[0] = (char)('1' + row), one[1] = 0;
-        ink_text(&ink_small, x0 + 26, y + 18, one, lit ? INK_TEXT : INK_SOFT, 20);
+        cw_text(&ink_small, x0 + 26, y + 18, one, lit ? INK_TEXT : INK_SOFT, 20);
         if (ink_coded(at)) { /* other languages: the word on one strip */
             ink_fill(x, y + 2, x + 300, y + 36, lit ? 0xffd75aU : CWWHITE, 256U);
-            ink_text(&ink_mid, x + 8, y + 19, at, INK_TEXT, 284);
+            cw_text(&ink_mid, x + 8, y + 19, at, INK_TEXT, 284);
         } else {
             for (; *at && x < x1 - 40; x += 24) {
                 u32 code = ink_utf8(&at), n = 0U;
@@ -702,20 +764,31 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
                 ink_fill(x, y + 2, x + 26, y + 36, INK_TEXT, 256U);
                 if (code == ' ') continue; /* a black square */
                 ink_fill(x + 2, y + 4, x + 24, y + 34, lit ? 0xffd75aU : CWWHITE, 256U);
-                ink_text(&ink_mid, x + 13 - ink_width(&ink_mid, one) / 2, y + 19, one, INK_TEXT, 24);
+                cw_text(&ink_mid, x + 13 - ink_width(&ink_mid, one) / 2, y + 19, one, INK_TEXT, 24);
             }
         }
         if (row == v->light) { /* after the word */
             int end = x1 - 20, from = end - 14 - ink_width(&ink_small, v->value);
-            ink_text(&ink_small, from, y + 19, v->value, INK_TEXT, 70);
-            ink_text(&ink_small, from - 14, y + 19, "<", INK_SOFT, 20);
-            ink_text(&ink_small, end - 10, y + 19, ">", INK_SOFT, 20);
+            cw_text(&ink_small, from, y + 19, v->value, INK_TEXT, 70);
+            cw_text(&ink_small, from - 14, y + 19, "<", INK_SOFT, 20);
+            cw_text(&ink_small, end - 10, y + 19, ">", INK_SOFT, 20);
         }
     }
     int x = x0 + 26, y = bottom - 26;
-    x = ink_text(&ink_small, x, y, "A  ", INK_TEXT, 40);
-    x = ink_text(&ink_small, x, y, ink_note(v->open, text, sizeof(text)), INK_SOFT, 150) + 24;
-    x = ink_text(&ink_small, x, y, "B  ", INK_TEXT, 40);
-    ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 150);
+    x = cw_text(&ink_small, x, y, "A  ", INK_TEXT, 40);
+    x = cw_text(&ink_small, x, y, ink_note(v->open, text, sizeof(text)), INK_SOFT, 150) + 24;
+    x = cw_text(&ink_small, x, y, "B  ", INK_TEXT, 40);
+    cw_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 150);
     return (struct quick_rect){x0, top, x1, bottom};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    ink_into(cw_back[1], INK_SW, INK_FOOT);
+    (void)cw_text(&ink_big, 360 - ink_width(&ink_big, goodbye_title()) / 2, 330, goodbye_title(), INK_TEXT, 640);
+    ink_show(cw_back[1], 0, INK_FOOT);
+    goodbye_foot(INK_FOOT);
+}
+#endif

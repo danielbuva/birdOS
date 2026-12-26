@@ -236,6 +236,10 @@ install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \
 echo 'd /storage/.cache/bluetooth 0700 root root - -' >usr/lib/tmpfiles.d/bird-bluetooth.conf
 # bird-bluetooth loads the radio's driver when Bluetooth is switched on.
 echo 'blacklist hci_uart' >usr/lib/modprobe.d/bird-bluetooth.conf
+# kernel.sh's video_decoder. The device is there from the start, so nothing may load its
+# driver by itself: only the player will (docs/VIDEO_DECODE.md).
+video_decoder=0
+[ "$video_decoder" = 0 ] || echo 'blacklist sunxi-cedrus' >usr/lib/modprobe.d/bird-video.conf
 sed -i '/^StateDirectory=bluetooth$/a BindPaths=/storage/.cache/bluetooth:/var/lib/bluetooth' "$units/bluetooth.service"
 grep -qx 'BindPaths=/storage/.cache/bluetooth:/var/lib/bluetooth' "$units/bluetooth.service"
 sed -i -e 's/^#FastConnectable.*/FastConnectable=true/' -e 's/^#AutoEnable.*/AutoEnable=true/' etc/bluetooth/main.conf
@@ -341,6 +345,7 @@ BIRD_RECIPE=/recipe sh /kit/apps/player/build.sh usr/bin/bird-play "$host/aarch6
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-together /recipe/bird-together.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 install -m755 /recipe/bird-link.sh usr/bin/bird-link
+install -m755 /recipe/emulators.py usr/bin/bird-emulators
 # The last 30 seconds of a game (docs/CLIPS.md): the recorder, which runs beside
 # a game only while the setting is on, and the saver, which a button starts.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -O2 -std=gnu11 \
@@ -423,6 +428,9 @@ source /recipe/alone.sh
 alone_prepare
 # Their only library goes with them.
 install -Dm644 "$alone_musl/COPYRIGHT" usr/share/licenses/musl/COPYRIGHT
+# DSperate as a second choice for DS (docs/DSPERATE.md), from build.sh dsperate. Off until
+# dani has tried it. On, release.sh and changed-steps.py need its step and alpha-parts.py its files.
+dsperate=0
 # A game's memory in pieces of 64 KB (docs/CORTEX_A53.md#memory-in-larger-pieces). Off until
 # whole starts and full memory have been tried with it.
 large_pieces=0
@@ -443,7 +451,8 @@ python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
 # input_scan_time=1: a port with its own SDL finds the buttons although the
 # clock starts at 1970 (docs/BASEOS_BOOT.md#the-patch). Off until tried on A.
 input_scan_time=0
-alone -O2 $([ "$input_scan_time" = 0 ] || echo -DINPUT_SCAN_TIME) \
+alone -O2 -I/contract $([ "$input_scan_time" = 0 ] || echo -DINPUT_SCAN_TIME) \
+    $([[ ${BIRD_ALPHA_PARTS:-} != 1 ]] || echo -DBIRD_PARTS) \
     -o usr/lib/systemd/systemd /recipe/bird-init.c
 for link in usr/bin/systemctl usr/bin/systemd-run usr/sbin/bird-init; do
     rm -f "$link"
@@ -496,6 +505,7 @@ if [[ $2 != console && $2 != console-packs ]]; then
         cp -a --no-preserve=ownership /work/native-apps/root/. .
     else
         cp -a --no-preserve=ownership /work/providers/root/. .
+        [ "$dsperate" = 0 ] || cp -a --no-preserve=ownership /work/dsperate/root/. .
         # Only explicit legacy library users see these versions. Never add
         # compat to the global loader cache or the base SDK.
         cp -a --no-preserve=ownership /work/port-libs/lib/. usr/lib/compat/
@@ -513,7 +523,7 @@ if [[ $2 != console && $2 != console-packs ]]; then
         test -e usr/lib/libncurses.so.6
         ln -s libncurses.so.6 usr/lib/libtinfo.so.6
         for file in usr/bin/{box64,start_portmaster.sh} \
-            usr/config/{drastic/drastic,PortMaster/release/PortMaster.zip}; do test -s "$file"; done
+            usr/config/{drastic/config/drastic.cfg,PortMaster/release/PortMaster.zip}; do test -s "$file"; done
         # Share identical payloads through SquashFS. The provider stage
         # already checked this configurator archive against the pinned tree.
         (cd usr/config/PortMaster/release
@@ -532,6 +542,11 @@ if [[ $2 != console && $2 != console-packs ]]; then
     cp -al usr/config/ppsspp/PSP usr/share/ppsspp-defaults/
     sed -i 's|^SOURCE_DIR="/usr/config/ppsspp"$|SOURCE_DIR="/usr/share/ppsspp-defaults"|' usr/bin/start_ppsspp.sh
     grep -Fxq 'SOURCE_DIR="/usr/share/ppsspp-defaults"' usr/bin/start_ppsspp.sh
+    # The defaults are a link once PPSSPP is a part. Copy the files, also over such a link (bird-psp-ready.h).
+    sed -i -e 's/^if \[ ! -d "${CONF_DIR}" \]$/if [ -L "${CONF_DIR}" ] || [ ! -d "${CONF_DIR}" ]/' \
+        -e 's/^  cp -rf ${SOURCE_DIR} ${CONF_DIR}$/  rm -f ${CONF_DIR}\n  cp -rfL ${SOURCE_DIR} ${CONF_DIR}/' usr/bin/start_ppsspp.sh
+    grep -Fxq 'if [ -L "${CONF_DIR}" ] || [ ! -d "${CONF_DIR}" ]' usr/bin/start_ppsspp.sh
+    grep -Fxq '  cp -rfL ${SOURCE_DIR} ${CONF_DIR}' usr/bin/start_ppsspp.sh
     # Pictures are skipped only when the game falls behind, FrameSkip of them at most, and the
     # sound comes from PPSSPP 2's own mixer: 1.20 wrote its older one into every card's file.
     sed -i -e 's/^\tif \[ "${ASKIP}" = "1" \]; then$/\tif [ "${ASKIP}" != "0" ]; then/' \
@@ -596,7 +611,7 @@ if [[ $2 != console-packs ]]; then
 fi
 # A program's start asks its libraries for every symbol, one library after the other. The most
 # asked ones first: 1.6 ms less for RetroArch and 2.6 for PPSSPP on B, of `--version` alone
-# (docs/CORTEX_A53.md#programs-find-their-libraries-sooner). Off until a unit has run every program.
+# (docs/CORTEX_A53.md#programs-find-their-libraries-sooner). All 40 programs passed on B, but no game start got measurably shorter: off.
 library_order=0
 [ "$library_order" = 0 ] || python3 -B /recipe/library-order.py . --write
 # What bird-ready has in memory before a first game: these files, the program of the game
@@ -609,7 +624,9 @@ mkdir -p usr/lib/bird
 grep -q '^/usr/bin/retroarch 0-' usr/lib/bird/first-game
 grep -q '^PSP /usr/bin/ppsspp 0-' usr/lib/bird/first-game
 sed -nE 's|^([A-Za-z0-9_-]+ )?(/[^ ]*).*|\2|p' usr/lib/bird/first-game |
-    while read -r file; do [[ -e .$file || -L .$file ]]; done
+    while read -r file; do [[ $file == /storage/* || -e .$file || -L .$file ]]; done
+# No build holds a file of DraStic: the person adds their own copy (docs/DSPERATE.md).
+python3 -B /recipe/check-no-drastic.py .
 sh /recipe/units.sh "$units"
 # bird-init mounts these itself; its table must say what ROCKNIX's units say.
 while read -r _ where _ options _; do

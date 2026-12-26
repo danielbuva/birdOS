@@ -1,11 +1,11 @@
 # The menu inside a game
 
-dani, 2026-12-24: Menu opens one birdOS menu in every game instead of the emulator's own. It offers
+Decided 2026-12-24: Menu opens one birdOS menu in every game instead of the emulator's own. It offers
 everything the emulator's menu had, and what birdOS adds: song, guide, notes, the last 30 seconds.
 
-**State: written for RetroArch, PSP, DS and ports. RetroArch's half was tried with the real RetroArch on a computer,
-[the others](#psp-ds-and-ports) only by host tests. In no build, on no unit, and off** until C has run it: it works only while
-`/run/bird/game-menu` exists (one start).
+**State: written for RetroArch, PSP, DS and ports. RetroArch's half ran on C with build 20 (2026-12-25, below).
+[The others](#psp-ds-and-ports) had only host tests. On for 21, with no switch.** Off in 20, where it works only while
+`/run/bird/game-menu` exists (one start). To take it out again, revert the commit that removed that file.
 
 ## Buttons in a game
 
@@ -17,12 +17,15 @@ everything the emulator's menu had, and what birdOS adds: song, guide, notes, th
 | Menu + R3, Menu + D-pad | [Zoom](ZOOM.md), and moves the zoomed picture |
 | Menu + Select, Start, volume, L1, R1, L2, R2, A, X | As before: other game, quit, brightness, load, save, rewind, faster, pause, RetroArch's menu |
 
+While the menu is open, Menu closes it on its press. Volume then still means brightness, and Select + Start still
+ends the game: both repaired after the first round on C, in no build yet (20 changes the volume, and only closes the menu).
+
 Menu + Y showed RetroArch's speed before. With this menu that has a row of its own.
 
 ## How it works
 
-1. `bird-fixed-controls` is woken by every press of Menu already. It looks whether the trial file is there, and only
-   then asks the kernel for all buttons, until Menu is let go. It tells whoever shows the game (`/run/bird/osd-target`).
+1. `bird-fixed-controls` is woken by every press of Menu already. It asks
+   the kernel for all buttons then, until Menu is let go. It tells whoever shows the game (`/run/bird/osd-target`).
 2. That program, the **host**, finishes its picture, stops the sound and waits. RetroArch does this in its main loop
    between two frames ([`bird-menu.h`](../tools/system/bird-menu.h)). A save that is being written goes on.
 3. It starts **`/usr/bin/bird-game-menu`** ([`apps/game-menu`](../apps/game-menu/game-menu.c)) and lends it a
@@ -85,7 +88,7 @@ circle is a dimmed shade of the hint's own colour.
 * **One wrong value, or two colours too close to read, and the whole file is refused.** Then it is our look.
 * Names a birdOS doesn't know are passed over, so a newer theme still works.
 
-**Next, after the first version ran on C** (dani: a theme replaces the visuals completely). These names are kept free for it:
+**Next, after the first version ran on C** ( a theme replaces the visuals completely). These names are kept free for it:
 `font FILE` (letters, at most 256 KB) and `game-menu-picture FILE` (raw pixels as big as the box, at most 1.4 MB, mapped and not copied
 to memory twice). Limits: opening the menu at most 20 ms slower than with our look, and nothing kept in memory while it is closed.
 A frontend that wants to draw all of it itself can later replace the program: the text protocol is the border.
@@ -108,18 +111,64 @@ They run under `bird-kiosk`, which is the second host, with the same menu progra
 
 The performance row, Keep this song and undo are RetroArch's only.
 
+DSperate, the open emulator for DS (in no build), draws to the panel
+itself, so it is a host of its own ([`bird_host.c`](../tools/dsperate/bird_host.c)): save, load, restart, all settings.
+
 ## Tested
 
 | Where | What |
 | --- | --- |
-| Host tests | `test-game-menu.py` (rows, picks, lock, quit, look, guide), `test-bird-frame.py` (plane), `test-fixed-controls-c.sh` (tap, chords, nothing without the file) |
+| Host tests | `test-game-menu.py` (rows, picks, lock, quit, look, guide), `test-bird-frame.py` (plane), `test-fixed-controls-c.sh` (tap, chords) |
 | The real RetroArch on a PC, a small test core, memory in place of the plane | Freeze and go on, save, load, undo, three slots, restart, all settings and back, guide, power off with the menu open and with a hung menu, a killed menu, 60 times in a row, threaded video. Repeated by hand, no test in the repo |
-| PSP, DS and ports | `test-kiosk-menu.py`: the kiosk's own lines with a real stopped process, rows, picks, power off, killed game. DraStic's wrapper by hand with SDL and pretended buttons. PPSSPP's changed file compiles on a PC, the program was not built |
-| Not at all yet | The plane, sound and buttons of a handheld, and any time |
+| PSP, DS and ports | `test-kiosk-menu.py`: the kiosk's own lines with a real stopped process, rows, picks, power off, killed game. `test-drastic-menu.py`: All settings against a loop that takes every event first, as DraStic does |
+| C | The rest of this page |
+
+## On C with build 20
+
+2026-12-25, 88 visits in five games, buttons sent over USB, every picture looked at. No crash, no lost save, no stuck button,
+nothing left over. The menu was whole, centered and readable, all rows with their help.
+
+| | Game Boy | SNES | N64 | PlayStation | GBA |
+| --- | --- | --- | --- | --- | --- |
+| Press to menu, middle and worst, ms | 54, 65 | 54, 64 | 54, 62 | 87, 100 | 88, 99 |
+
+Closing takes 16 ms, and the game's next picture comes after 34 ms (a game with 30 pictures a second: 50). Save in place 1,
+play on, load, undo, Quit and start again: all four games tried went on where they were. Quit takes 181 ms, N64 393 ms.
+The old button pairs did what they did. Switched on and not opened, the menu [costs nothing](PERFORMANCE_DISPLAY.md#on-c-with-build-20).
+
+**PSP and DS**, the same day, buttons sent over USB, sound recorded:
+
+| | PSP | DS |
+| --- | --- | --- |
+| Opened and closed | 15 of 15 | 17 of 17 |
+| Menu let go to our menu, ms | 21 to 45 | 17 to 35 |
+| Closing press to the game's next picture, ms | 15 to 18, once 31 | 15 to 27 |
+| Quit, and Select + Start beside it, ms | 235, 252 and 251, 262 | 85, 89, 120 and 100, 105, 106 |
+
+The game stands still while the menu is open, the sound is silent for exactly that long and has no break after. No button stuck, no
+plane left. The Menu button alone never opened the emulator's own menu, All settings always did, and leaving that menu goes back
+to the game. A state saved in place 1 (PSP) or in DraStic's menu loads, and the next PSP start went on where Quit left it.
+
+**Lid** (pretended through its own device, up to 6 s): the menu is still open on the same row, buttons pressed in the dark chose
+nothing, and the game goes on after B. Twice in Yoshi's Island, twice in LocoRoco. Owed: a real lid, closed for longer.
+
+One fault, repaired for 21 (`866efe8d`): All settings did nothing in DS games. DraStic takes every waiting event and only then looks
+which buttons are down. Ours went down and up within one look, and a press of 5 ms does nothing there either. It is held for 60 ms now.
+In DraStic's own settings on C its menu lies on the left stick's click, not on Menu, so in 20 the Menu button did nothing in DS games.
+
+**Ports: not in 21.** Tapping Menu does nothing there. Every port took the way of the old script, which starts
+no menu, because the card's list says `ports` and the launch table `Ports`. The first port after a start would have gone there anyway, and
+so did every PSP, DS or port game with a guide beside it. All three are repaired on `main` for the build after 21 and tried on C over build 20:
+the first port after a start and a second one, Menu 20 of 20, 21 to 47 ms, sound after 640 to 711 ms, and a DS game with a guide. Before, with the
+other spelling asked for by hand C showed it working: 10 opens and closes in 6 Feet Under, 24 to 35 ms, 14 to 15 ms back, sound right.
+In A Tower in the Forest 10 of 10 too, 34 to 45 ms and 13 to 30 ms. Quit takes 160 and 217 ms, Select + Start 153 and 199.
+On the script's way Select + Start takes **3.06 s**, four times out of four, and the sound comes about half a second later.
+What a port finds around it is the same both ways but for a few names nobody asks for. No own save of a port was written yet.
 
 ## On a handheld
 
-On C, with the next RetroArch build and `touch /run/bird/game-menu`.
+On C with 21. On 20, `touch /run/bird/game-menu` first.
+[visits.py and late.py](../tools/a53/gaming-trial/README.md#what-each-one-does) do GM1 to GM3, GM6 and GM8 without hands.
 
 - **GM1** Tap Menu in a GB, GBA, SNES, PS1 and N64 game: the menu is in the middle, whole, with the still game around it. Film it: time from the press to the menu.
 - **GM2** Close it with Menu and with B: the game goes on without a jump, a stuck button or a noise. Ten times.
@@ -132,5 +181,5 @@ On C, with the next RetroArch build and `touch /run/bird/game-menu`.
 - **GM9** With HDMI, and with the lock on.
 - **GM10** PSP: GM1, GM2, GM3 and GM7 there. Listen when the menu opens: does the sound stop cleanly, and come back without a delay?
 - **GM11** DS: All settings opens DraStic's menu once, and the Menu button alone never does. A state saved there loads.
-- **GM12** Three ports, one of them an X11 one: open, close ten times, quit.
+- **GM12** With the build after 21, from the menu: three ports, one of them an X11 one, the first right after a start: open, close ten times, quit. Their saves land where they did.
 - **GM13** One RetroArch game and one PSP game: open the menu, close the lid, press buttons, open the lid. The menu is on the same row and nothing was chosen.

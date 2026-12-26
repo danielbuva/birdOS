@@ -10,6 +10,8 @@ fi
 
 profile=/storage/.config/drastic
 defaults=/usr/config/drastic
+# The person's own DraStic (bird-drastic.h said it is complete). Only read here.
+own=/storage/bird-data/DraStic
 roms=/storage/roms
 game=${1##*/}
 stem=${game%.*}
@@ -69,12 +71,12 @@ if [[ ! -e $profile && ! -L $profile ]]; then
     for file in "$from"/*; do
         case ${file##*/} in drastic|backup|savestates) ;; *) files+=("$file") ;; esac
     done
-    cp -a "${files[@]}" "$tmp/" && ln -sT "$defaults/drastic" "$tmp/drastic" &&
+    cp -a "${files[@]}" "$tmp/" &&
         mv -nT "$tmp" "$profile" && [[ ! -e $tmp ]] || fail "$profile"
     trap - EXIT
 fi
 cd "$profile" || fail "$profile"
-[[ -x $defaults/drastic && -f config/drastic.cfg ]] || fail "$profile"
+[[ -x $own/drastic && -f config/drastic.cfg ]] || fail "$profile"
 backup=$roms/nds
 [[ -z $player ]] || backup=/storage/bird-data/Bird/players/$player/nds
 # On case-sensitive storage the catalogue spelling may be the only one.
@@ -92,6 +94,13 @@ save_directory backup "$backup"
 save_directory savestates "$roms/savestates/nds"
 
 [[ -d system ]] || mkdir system || fail "$profile/system"
+# What DraStic reads beside its settings, copied once. A cheat list may be absent.
+# An empty file counts as missing: power cut right after a copy can leave one.
+for file in game_database.xml usrcheat.dat drastic_logo_0.raw drastic_logo_1.raw \
+        system/drastic_bios_arm7.bin system/drastic_bios_arm9.bin; do
+    [[ -s $file || -L $file || ! -s $own/$file ]] ||
+        { cp "$own/$file" "$file.part" && mv "$file.part" "$file"; } || fail "$profile/$file"
+done
 for bios in nds_bios_arm9.bin nds_bios_arm7.bin; do
     if [[ ! -e system/$bios && ! -L system/$bios && -f $roms/bios/$bios ]]; then
         ln -sT "$roms/bios/$bios" "system/$bios" || fail "$profile/system/$bios"
@@ -102,6 +111,33 @@ if [[ ! -e drastic.gptk && ! -L drastic.gptk ]]; then
 fi
 [[ -f drastic.gptk ]] || fail "$profile/drastic.gptk"
 
+# DraStic comes with both 3D settings on: hires_3d draws four times the dots and is
+# slower, threaded_3d shows a press about a picture later. Once for each profile both
+# go to 0, as every start wrote them up to build 21. The empty file says so. It
+# comes last, and a game starts even if this fails.
+if [[ ! -e own-3d-settings ]]; then
+    { file=$(readlink -f config/drastic.cfg) &&
+        sed -i -e 's/^hires_3d = 1/hires_3d = 0/' -e 's/^threaded_3d = 1/threaded_3d = 0/' "$file" &&
+        : >own-3d-settings; } 2>/dev/null ||
+        printf 'The 3D settings in %s could not be changed, the next start tries again.\n' "$profile" >&2
+fi
+
+# Manage > Content > DS 3D. Only a change there is written, once, so a choice made in
+# DraStic since then stays. The file holds the word that was written last.
+sharp= shaped=
+{ read -r sharp </storage/bird-data/Bird/state/ds-3d; } 2>/dev/null
+{ read -r shaped <3d-from-menu; } 2>/dev/null
+if [[ $sharp != "$shaped" ]]; then
+    hires=0
+    if [[ $sharp == sharper ]]; then hires=1; fi
+    { file=$(readlink -f config/drastic.cfg) &&
+        sed -i "s/^hires_3d = .*/hires_3d = $hires/" "$file" &&
+        printf '%s\n' "$sharp" >3d-from-menu; } 2>/dev/null ||
+        printf 'DS 3D could not be written to %s, the next start tries again.\n' "$profile" >&2
+fi
+
+# After that DraStic's own menu decides about its 3D, unless system.cfg has a line
+# for it. A line for one game stays in force for the next one too.
 # Read the five settings together in get_setting order. Match the game
 # literally, including any regexp punctuation, backslashes and '='.
 cfg=config/drastic.cfg
@@ -130,6 +166,12 @@ options=$(BIRD_GAME="$game" LC_ALL=C awk -v language="$language" -v wrote="$wrot
         }
         return ""
     }
+    function choice(key, now,    v) {
+        v = setting(key)
+        if (length(v)) now = v == "1"
+        if ($3 != now) dirty = 1
+        return now + 0
+    }
     BEGIN {
         prefix[1] = "nds[\"" ENVIRON["BIRD_GAME"] "\"]."
         prefix[2] = "nds."
@@ -146,15 +188,14 @@ options=$(BIRD_GAME="$game" LC_ALL=C awk -v language="$language" -v wrote="$wrot
         }
         next
     }
-    /^hires_3d = /          { if ($3 != (setting("hires_3d") == "1")) dirty = 1 }
-    /^threaded_3d = /       { if ($3 != (setting("threaded_3d") == "1")) dirty = 1 }
-    /^fix_main_2d_screen = / { if ($3 != (setting("follow_3d_renderer") == "1")) dirty = 1 }
+    /^hires_3d = /          { hires = choice("hires_3d", $3) }
+    /^threaded_3d = /       { threaded = choice("threaded_3d", $3) }
+    /^fix_main_2d_screen = / { follow = choice("follow_3d_renderer", $3) }
     /^firmware.language = / { if ($3 != wrote) language = $3; else if ($3 != language) dirty = moved = 1 }
     END {
         print setting("microphone_sensitivity")
         print setting("shader")
-        print (setting("hires_3d") == "1"), (setting("threaded_3d") == "1"), \
-              (setting("follow_3d_renderer") == "1"), language, moved + 0, dirty + 0
+        print hires + 0, threaded + 0, follow + 0, language, moved + 0, dirty + 0
     }
 ' "$settings" "$cfg") || fail "$settings and $cfg"
 {
@@ -180,6 +221,6 @@ mapper=$!
 # same release when it is killed.
 trap 'kill -KILL "$mapper" 2>/dev/null || :; wait "$mapper" 2>/dev/null || :' EXIT
 # The profile is the data directory. An existing card may still have a
-# copy of the previous provider, which need not match this touch shim.
+# DraStic of an earlier build in it, which is left alone.
 LD_PRELOAD=/usr/lib/libdrastouch.so SDL_TOUCH_MOUSE_EVENTS=0 \
-    DSHOOK_MIC_THRESH="$mic" DSHOOK_SHADER="${shader:-none}" "$defaults/drastic" "$1"
+    DSHOOK_MIC_THRESH="$mic" DSHOOK_SHADER="${shader:-none}" "$own/drastic" "$1"

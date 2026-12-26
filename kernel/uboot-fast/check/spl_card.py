@@ -15,22 +15,25 @@ from unicorn import arm64_const as reg
 
 from spl_image import BASE, Package
 import bl31
+import bl31_program
 import bl31_restart
 import spl_cache
 import spl_idma
 import spl_marks
+import spl_opening
 import spl_session
 import spl_waits
 
 dram = import_module("spl-dram")
 sd = import_module("spl-read")
 MMC, CLOCK = 0x04020000, 0x03001830
+OTHER = 496     # sectors from one copy of the loader to the other
 ATF, PROPER = 0x40000000, 0x4a000000
 
 
 class Boot(dram.TwsiBoard):
     def __init__(self, pkg, caps, fail=0, low=False, busy=0, fel=False, fault=None, setup_case="",
-                 session=None):
+                 session=None, copy=None, upper=False):
         self.pkg, self.fel = pkg, fel
         self.sym_atf, self.session_case = ATF, session
         self.session = None
@@ -39,7 +42,15 @@ class Boot(dram.TwsiBoard):
         self.dtb = PROPER + len(self.images["uboot"][0])
         first = self.base = pkg.sector   # 96, right behind a 40,960-byte SPL
         self.expected = [(first, 1), (first, blocks)]
-        for name, _ in sd.DIRECT:
+        self.direct = sd.DIRECT
+        self.fixed = "bird_places" in pkg.sym
+        if self.fixed:
+            # fixed-places: no image format, and the program brings its tree.
+            self.expected, self.direct = [], sd.DIRECT[:2]
+            tree = self.images["fdt-1"][0]
+            assert self.images["uboot"][0].endswith(tree)
+            self.dtb -= len(tree)
+        for name, _ in self.direct:
             data, sector = self.images[name]
             if sector is None:
                 if hashlib.sha256(pkg.spl + pkg.fit).hexdigest() != sd.LOADER:
@@ -47,6 +58,18 @@ class Boot(dram.TwsiBoard):
                 break
             self.expected.append((first + sector, (len(data) + 511) // 512))
         self.caps, self.fail, self.busy, self.fault = caps, fail, busy, fault
+        # second-copy: what lies 496 sectors on. None: nothing. Or a function on this file's bytes, or "unreadable".
+        self.second, self.copy = getattr(pkg, "second", False), copy
+        self.asked = 0      # reads of the other copy
+        # The ROM took the copy at sector 512: all lies 496 sectors on, and the other copy 496 back.
+        self.upper, self.other = upper, -OTHER if upper else OTHER
+        if upper:
+            self.base += OTHER
+            self.expected = [(lba + OTHER, n) for lba, n in self.expected]
+        self.lost = False
+        if self.second and fail:
+            lba, n = self.expected[fail - 1]
+            self.expected.insert(fail, (lba + self.other, n))
         self.setup_case = setup_case
         self.landed = getattr(pkg, "landed", False)
         self.app = False
@@ -63,6 +86,8 @@ class Boot(dram.TwsiBoard):
         self.load()
 
     def instrument(self):
+        if self.upper:
+            self.uc.mem_write(spl_session.MEDIA, bytes([0x10]))
         self.cache = spl_cache.Trace(self)
         self.dma = spl_idma.Engine(self) if "bird_des" in self.sym else None
         if self.session_case:
@@ -100,7 +125,7 @@ class Boot(dram.TwsiBoard):
         ready = self.sym["board_init_r"]
         uc.hook_add(unicorn.UC_HOOK_CODE, self.cleared, begin=ready, end=ready)
         uc.mem_write(self.dtb, self.images["fdt-1"][0][:8])  # stale header
-        entry = self.sym["h_spl_load_read"]
+        entry = self.sym["mmc_bread" if self.fixed else "h_spl_load_read"]
         uc.hook_add(unicorn.UC_HOOK_CODE, self.request, begin=entry, end=entry)
         self.calls[self.sym["get_timer"]] = self.timer
         halt = self.sym["return_to_fel" if self.fel else "hang"]
@@ -129,7 +154,8 @@ class Boot(dram.TwsiBoard):
         if not self.transfers:
             self.first_inits = self.inits
         lba, count = self.expected[len(self.transfers)]
-        assert (self.x(1), self.x(2)) == (lba * 512, count * 512)
+        unit = 1 if self.fixed else 512
+        assert (self.x(1), self.x(2)) == (lba * unit, count * unit)
         self.transfers.append((lba, count))
         self.destination = self.x(3)
 
@@ -212,9 +238,10 @@ class Boot(dram.TwsiBoard):
         buf = None
         if index == 0:
             self.inits += 1
-            if self.dma and self.dma.changed("lost-card"):
-                self.host[0x38] = 0  # second identification gets no response
-        if self.setup and self.setup.intercept(index):
+            self.lost = bool(self.dma and self.dma.changed("lost-card"))
+        if self.lost:
+            self.host[0x38] = 0  # from the second identification on no response to anything
+        if self.setup and self.setup.intercept(index) or self.lost:
             return
         if self.session and self.session.command(index, cmd):
             return
@@ -269,13 +296,19 @@ class Boot(dram.TwsiBoard):
             self.cache.events.append(f"LBA {arg}+{size // 512}")
             start = (arg - self.base) * 512
             buf = self.fit[start:start + size]
+            if self.second and self.fail and len(self.transfers) == self.fail + 1:
+                self.asked += 1
+                buf = self.fit[start - self.other * 512:][:size] if self.copy else bytes(size)
+                if callable(self.copy):
+                    buf = self.copy(buf)
             if using_dma:
                 assert self.dma and index == 18
                 self.dma.issue(cmd, buf)
                 return
             if self.dma:
                 self.dma.pio()
-            if len(self.transfers) == self.fail and not (self.dma and self.dma.mode in spl_idma.BAD_PIO):
+            bad = {self.fail, self.fail + 1} if self.copy == "unreadable" else {self.fail}
+            if len(self.transfers) in bad and self.fail and not (self.dma and self.dma.mode in spl_idma.BAD_PIO):
                 # A late data CRC error, with half an image already present.
                 self.host[0x38] |= 0x80
                 buf = buf[:size // 2] + bytes(size // 2)
@@ -305,15 +338,23 @@ class Boot(dram.TwsiBoard):
             setups = self.inits - int(bool(self.dma and self.dma.changed("lost-card")))
             assert self.first_inits == 1 and self.polls == self.busy + setups
             assert self.refusals == refused * setups
-        assert self.transfers == self.expected[:self.fail or None] and not self.fifo
-        if 1 <= self.fail <= 4:
+        end = self.fail or None
+        if self.second and self.fail:
+            assert self.asked == int(not self.lost)
+            end = None if self.copy == "same" else self.fail + 1
+        assert self.transfers == self.expected[:end] and not self.fifo
+        if self.second and self.fail and self.copy == "same":
+            assert self.pc == ATF, hex(self.pc)
+            self.check_images()
+            return
+        if 1 <= self.fail <= 4 or self.fixed and self.fail:
             assert self.pc == self.sym["hang"], hex(self.pc)
             return
         assert self.pc == ATF, hex(self.pc)
         self.check_images()
 
     def check_images(self):
-        for name, address in sd.DIRECT:
+        for name, address in self.direct:
             expected = self.images[name][0]
             if self.fail == 5 and address is None:
                 expected = bytes(8)
@@ -333,7 +374,7 @@ def previous(folder, reader):
 
 def check_linked(folder, linux_dtb=None, compat=None):
     pkg = Package(folder)
-    import_module("fel-image").check(pkg.spl + pkg.fit)
+    import_module("fel-image").check(pkg.spl.ljust(32768, b"\0") + pkg.fit)
     cache = spl_cache.sites(pkg)
     items = (folder / "items").read_text().strip().split(",")
     assert bool(cache) == ("spl:card-icache" in items)
@@ -342,17 +383,27 @@ def check_linked(folder, linux_dtb=None, compat=None):
     pkg.landed = "spl:card-landed" in items    # the replay sees whether the marks are there
     assert ("bird_full_waits" in pkg.sym) == ("spl:card-waits" in items)
     assert ("bird_session" in pkg.sym) == ("spl:card-session" in items)
+    assert any(name.startswith("mmc_startup_v4") for name in pkg.sym) != ("spl:sd-only" in items)
+    assert ("bird_opening" in pkg.sym) == ("spl:opening" in items)
+    pkg.second = "spl:second-copy" in items
     pkg.fast = "spl:card-25mhz" in items       # the replay sees the clock of every command
     assert (b"U-Boot SPL 20" in pkg.spl) != ("spl:quiet-spl" in items)
     images, _ = sd.layout(pkg.fit)
     atf = images["atf"][0]
+    assert (hashlib.sha256(atf).hexdigest() == bl31_program.PATCH["PROGRAM"]) == ("program-bl31" in items)
+    if "program-bl31" in items:
+        atf = bl31_program.PATCH["undo"](atf)
+        bl31_program.check(atf)
     assert (hashlib.sha256(atf).hexdigest() == bl31_restart.PATCH["RESTART"]) == ("restart-bl31" in items)
     if "restart-bl31" in items:
         images = {**images, "atf": (bl31_restart.check(atf), *images["atf"][1:])}
     quiet = hashlib.sha256(images["atf"][0]).hexdigest() == bl31.PATCH["QUIET"]
     assert quiet == ("quiet-bl31" in items)
     if quiet:
-        bl31.check(folder, images)
+        alone = images["uboot"][0]
+        if "spl:fixed-places" in items:
+            alone = alone.removesuffix(images["fdt-1"][0])
+        bl31.check(folder, {**images, "uboot": (alone, None)})
     if "bird_spl_record" in pkg.sym:
         pkg.entry = spl_marks.entry(pkg)
     elif compat:
@@ -362,7 +413,8 @@ def check_linked(folder, linux_dtb=None, compat=None):
     for low in (False, True):
         Boot(pkg, sd.BOTH, low=low, fel=True).check()
     Boot(pkg, sd.BOTH, low=True).check()
-    cases = 6 if sd.layout(pkg.fit)[0]["atf"][1] is not None else 3
+    assert ("bird_places" in pkg.sym) == ("spl:fixed-places" in items)
+    cases = 3 if "bird_places" in pkg.sym else 6 if sd.layout(pkg.fit)[0]["atf"][1] is not None else 3
     for caps in sd.MODES:
         for fail in range(cases):
             boot = Boot(pkg, caps, fail, low=bool(fail % 2))
@@ -389,9 +441,33 @@ def check_linked(folder, linux_dtb=None, compat=None):
         print("MMC with I only, final code in RAM at IC IALLU, off at BL31 or hang. FEL bypassed both.")
     print(f"PASS {pkg.digest[:8]} from _main to BL31 or hang, {cases * len(sd.MODES)} register replays. "
           "All modes, each partial read, stale tree and final placement. Extra LPDDR3 start and both FEL paths.")
+    if pkg.second:
+        second_copy(pkg)
     if "bird_des" in pkg.sym:
         spl_idma.faults(Boot, pkg, sd, tables, pkg.landed)
     if "bird_full_waits" in pkg.sym:
         spl_waits.scripts(Boot, pkg, sd)
     if "bird_session" in pkg.sym:
         spl_session.replays(Boot, pkg, sd)
+    if "bird_opening" in pkg.sym:
+        spl_opening.replays(Boot, pkg, sd)
+
+
+def second_copy(pkg):
+    """An image that can't be read, with every kind of thing in the loader's other copy."""
+    def one_bit(at):
+        def change(data):
+            data = bytearray(data)
+            data[at] ^= 1
+            return bytes(data)
+        return change
+    copies = ("same", None, "unreadable", one_bit(0), one_bit(20_000))
+    for fail in (1, 2):
+        for copy in copies:
+            for caps in (sd.BOTH, 0):
+                for upper in (False, True):
+                    Boot(pkg, caps, fail, copy=copy, upper=upper).check()
+    for caps in sd.MODES:
+        Boot(pkg, caps, upper=True).check()
+    print(f"PASS {2 * 2 * 2 * len(copies)} replays, from either copy, with an image that can't be read: taken from the second copy if every byte "
+          "is right, and a stop without one, with a damaged one or with another version.")

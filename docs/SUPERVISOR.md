@@ -29,7 +29,7 @@ For comparison the launcher is 960 and WirePlumber 7419. SYSTEM also carries
 a 13.0 MB `hwdb.bin` and 44 udev rule files, most for hardware this board
 cannot have.
 
-Startup costs, from the [isolated trials on C](BOOT_TO_GAME_HANDOFF.md#what-start-up-still-waits-for):
+Startup costs, from the isolated trials on C:
 systemd spends 300–410 ms loading units before it starts any job. With one
 CPU online, PID 1 used 0.8–1.5 s of CPU, udevd 1.0 s and the device replay
 0.4 s before a queued game started. The early menu is already on screen
@@ -275,6 +275,8 @@ the job were missing.
 | `systemd-journald` (+ two sockets, `/dev/log`) | Service stdout and stderr, `syslog()` callers | Each service's output goes to a bounded ring in `/run/bird/log`. `/dev/log` datagram socket kept for `syslog()` callers. Kernel messages already survive a restart through the [crash log](CRASH_LOG.md); service rings stay in RAM | Before any service |
 | `systemd-udevd`, `systemd-udev-trigger`, `bird-coldplug{,-idle}` | wlroots/libinput, SDL, PipeWire, the mount helper, USB host drivers | See [device events](#device-events) | Boot set before services, rest when idle |
 | `bird-crashlog` | Whoever investigates an unexpected restart | Same program after `bird-coldplug`, nice 19. Under the device table, load `ramoops` when idle before it ([crash log](CRASH_LOG.md)) | When idle |
+| `bird-parts` | The last game's read-ahead | New, only in a build split into [parts](CHOICES.md#every-emulator-is-a-choice): mounts the last game's part, beside the read-ahead | After apps ready |
+| `bird-ahead` | A game that may be chosen next | New, **off** unless the setting Read ahead is on: then `bird-last-game` at the start, or the menu when it is turned on, makes `/run/bird/ahead-on`, so PID 1 never looks at the card for it. The menu asks for it by a `restart` when somebody rests on a console: it mounts that emulator's part and reads its files at idle priority, until the menu leaves ([how](APPS_READY_PATH.md#an-emulator-before-its-game-is-chosen)) | On demand, after `bird-last-game` |
 | `bird-second-card` | The menu's list, when a card with games is in the second slot | New. A shell that looks once after `bird-coldplug` and `bird-last-game`, then again when `bird-dev watch` hears of a card. PID 1 detaches the card before the last unmounts ([second card](SECOND_CARD.md)) | When idle |
 | `systemd-machine-id-commit`, `machine-id.service` | D-Bus, PipeWire | PID 1 commits the per-card ID once, same rule as today | First boot only |
 | `userconfig.service` | Profiles | Same script, first boot only | First boot only |
@@ -283,9 +285,9 @@ the job were missing.
 | `essway.service` (`supervisor.sh`) | The menu, games | Same program, started as soon as storage is mounted. `bird-scope recover` on its exit | After storage |
 | `input.service`, `powerstate.service`, `bird-screen-off-charge` | Controls, battery, charging | Same programs and restart rules | After storage |
 | `pipewire` (once also `bird-codec`, `pipewire-pulse` and `wireplumber`; [now one process](AUDIO_SESSION.md)) | Audio | Same programs. Sockets created by PID 1 and passed in (`LISTEN_FDS`), so audio clients can connect before the daemons are ready | After the codec job |
-| `rocknix-autostart` (once also `bird-prepare-profiles`) | Application contract | `bird-ready start`, in a private mount namespace. It runs the original scripts when anything differs ([costs](BASELINE.md)). On `main` it no longer waits for RetroArch's six views. A RetroArch launch does, up to 30 s (`wait_views()` in `bird-run.h`) | After storage and powerstate |
+| `rocknix-autostart` (once also `bird-prepare-profiles`) | Application contract | `bird-ready start`, in a private mount namespace. It runs the original scripts when anything differs (costs). On `main` it no longer waits for RetroArch's six views. A RetroArch launch does, up to 30 s (`wait_views()` in `bird-run.h`) | After storage and powerstate |
 | `bird-usb-sshd`, `bird-usb-dhcp` | Developer access, recovery | Same daemons and arguments, started by the USB link helper. Must come up even when storage or the menu fail | Independent of everything else |
-| Systemd scopes for games (`bird-scope.c` over sd-bus) | Crash cleanup, return to the menu | `bird-scope` creates and kills a cgroup2 directory itself (`cgroup.kill`). No IPC with PID 1. Removes the manager round trips at each launch and exit ([current costs](BOOT_TO_GAME_HANDOFF.md#gated-launch)) | Per launch |
+| Systemd scopes for games (`bird-scope.c` over sd-bus) | Crash cleanup, return to the menu | `bird-scope` creates and kills a cgroup2 directory itself (`cgroup.kill`). No IPC with PID 1. Removes the manager round trips at each launch and exit (current costs) | Per launch |
 | `systemctl poweroff/reboot`, shutdown ordering | Saves, checkpoints | Fixed order: stop the game scope and wait for its save hold, stop the menu, stop services in reverse order, sync, unmount writable mounts, `reboot(2)` | Shutdown |
 | `systemd-tmpfiles-clean.timer` | Nothing: `/tmp` and `/var` are RAM | Dropped | — |
 | `systemd-logind` | Nothing running. seatd owns the seat | Dropped | — |
@@ -337,7 +339,7 @@ Replacement, first step (built and timed in the C trial, not installed):
 - **udevd later.** udevd is an on-demand service. `bird-coldplug` starts
   it (`bird-dev udevd` waits for its control socket) after the menu or a
   queued game, then triggers the kinds of device that load a module or
-  whose record is read later ([costs](BASELINE.md)).
+  whose record is read later (costs).
 - **udevd only around events.** `bird-dev watch` stays on kernel uevents. On `main` the
   USB host drivers load once applications are ready (`bird-dev hosts`), before that with the
   watcher. The USB cable's port needs none, its driver is in the kernel. With udevd
@@ -502,11 +504,11 @@ trials need the Mac.
    Status 2026-12-21: the isolated trial and the installed test build pass
    boot, services, USB SSH, a game launched by the menu's handoff files,
    game exit and restart, faster than systemd on each
-   ([test build](#installed-test-build-on-c)). Left for dani, on the device:
+   ([test build](#installed-test-build-on-c)). Left for the owner, on the device:
    a game chosen with the buttons, USB and Bluetooth pads, the power
    button, the lid and the jack.
 5. **Integrated build** only after the C trial passes with no regression.
-   Done 2026-12-21 at dani's direction (one build): every `system*` stage
+   Done 2026-12-21 at the owner's direction (one build): every `system*` stage
    builds bird-init (63 KB, dynamic) as `/usr/lib/systemd/systemd` with the
    `systemctl`, `systemd-run` and `/usr/sbin/bird-init` links, and
    `bird-dev`, into the SYSTEM. There is no systemd variant. The hotplug

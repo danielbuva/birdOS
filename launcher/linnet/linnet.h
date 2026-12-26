@@ -84,14 +84,17 @@ static void ln_fill(int x, int y, int w, int h, u32 tone, u32 share) {
 }
 
 /* The paper's tooth: lighter or darker by the grain at this place. */
-static inline u32 ln_toothed(u32 tone, int x, int y, int strength) {
-    int lift = ((int)ln_grain[(y & 127) * 128 + (x & 127)] - 128) * strength / 16;
+static inline u32 ln_lift(u32 tone, int lift) {
     int r = (int)(tone >> 16 & 255U) + lift, g = (int)(tone >> 8 & 255U) + lift;
     int b = (int)(tone & 255U) + lift;
     r = r < 0 ? 0 : r > 255 ? 255 : r;
     g = g < 0 ? 0 : g > 255 ? 255 : g;
     b = b < 0 ? 0 : b > 255 ? 255 : b;
     return (u32)r << 16 | (u32)g << 8 | (u32)b;
+}
+static inline u32 ln_toothed(u32 tone, int x, int y, int strength) {
+    int lift = ((int)ln_grain[(y & 127) * 128 + (x & 127)] - 128) * strength / 16;
+    return ln_lift(tone, lift);
 }
 
 /* A strip of tape or a scrap of paper with torn ends. */
@@ -132,13 +135,34 @@ static void ln_picture(const struct ln_picture *p, int x, int y, int mirrored) {
         u32 count = ln_digit(at[2]);
         place += ln_digit(at[0]) * 90U + ln_digit(at[1]);
         at += 3;
-        for (u32 i = 0U; i < count; i++, place++, at += 2) {
-            int column = (int)(place % p->width), row = (int)(place / p->width);
-            int px = x + (mirrored ? (int)p->width - 1 - column : column), py = y + row;
-            u32 cover = ln_digit(at[1]);
-            if (px < 0 || px >= LW || py < 0 || py >= LH) continue;
-            ln_back[py * LW + px] =
-                ln_mix(ln_back[py * LW + px], p->colours[ln_digit(at[0])], cover * 256U / 15U);
+        if (!count) continue;
+        /* One division per encoded run; split only where it crosses a
+         * source row. Clip the contiguous visible portion before blending. */
+        int column = (int)(place % p->width), row = (int)(place / p->width);
+        place += count;
+        while (count) {
+            int take = p->width - column;
+            if ((u32)take > count) take = (int)count;
+            int px = x + (mirrored ? (int)p->width - 1 - column : column);
+            int py = y + row, step = mirrored ? -1 : 1;
+            int first = mirrored ? px - (LW - 1) : -px;
+            int end = mirrored ? px + 1 : LW - px;
+            if (first < 0) first = 0;
+            if (end > take) end = take;
+            if (py >= 0 && py < LH && first < end) {
+                u32 *out = ln_back + py * LW;
+                int where = px + first * step;
+                const char *data = at + 2 * first;
+                for (int i = first; i < end; i++, data += 2, where += step) {
+                    u32 cover = ln_digit(data[1]);
+                    u32 tone = p->colours[ln_digit(data[0])];
+                    out[where] = cover == 15U ? tone : ln_mix(out[where], tone, cover * 256U / 15U);
+                }
+            }
+            at += 2 * take;
+            count -= (u32)take;
+            column = 0;
+            row++;
         }
     }
 }
@@ -148,28 +172,43 @@ static void ln_picture(const struct ln_picture *p, int x, int y, int mirrored) {
 static void ln_make_blank(u32 root) {
     const struct ln_root *r = &ln_roots[root];
     const u8 *wash = root & 1U ? ln_wash1 : ln_wash0;
+    /* The 128-period grain has only 256 values. Work out the unwashed
+     * paper and signed tooth once, and the wash colours before applying it. */
+    u32 paper[256], washed[32][64], binding[14];
+    signed char lift[256];
+    for (int i = 0; i < 256; i++) {
+        lift[i] = (signed char)((i - 128) * 9 / 16);
+        paper[i] = ln_lift(LN_PAPER, lift[i]);
+    }
+    /* generate-assets.py quantizes wash to multiples of eight and grain
+     * to multiples of four. Cover the entire quantized byte domains. */
+    for (u32 i = 0; i < 32U; i++) {
+        u32 tone = ln_mix(LN_PAPER, r->wash, i * 8U * 190U >> 8);
+        for (u32 j = 0; j < 64U; j++) washed[i][j] = ln_lift(tone, lift[j * 4U]);
+    }
+    for (int i = 0; i < 14; i++)
+        binding[i] = ln_mix(LN_PAPER, 0x6a5848U, (u32)(14 - i) * 7U);
     for (int y = 0; y < LH; y++) {
-        for (int x = 0; x < LW; x++) {
-            u32 tone = LN_PAPER;
-            /* The wash, twice its stored size, its corner at 360, 12. */
-            int wx = x - 360, wy = y - 12;
-            if (wx >= 0 && wy >= 0) {
-                int sx = wx >> 1, sy = wy >> 1;
+        u32 *out = ln_blank + y * LW;
+        const u8 *grain = ln_grain + (y & 127) * 128;
+        for (int x = 0; x < LN_PAGE_X; x++) {
+            u32 weave = (u32)(((x ^ (y * 3)) & 3) * 9 + ((y & 3) == 0 ? 14 : 0));
+            u32 tone = ln_mix(0x9a8a72U, 0x4a3c2eU, weave + (x > LN_PAGE_X - 4 ? 60U : 0U));
+            out[x] = ln_toothed(tone, x, y, 20);
+        }
+        for (int x = LN_PAGE_X; x < LN_PAGE_X + 14; x++)
+            out[x] = ln_lift(binding[x - LN_PAGE_X], lift[grain[x & 127]]);
+        for (int x = LN_PAGE_X + 14; x < (y < 12 ? LW : 360); x++)
+            out[x] = paper[grain[x & 127]];
+        if (y >= 12) {
+            const u8 *row = wash + ((y - 12) >> 1) * 180;
+            for (int x = 360; x < LW; x += 2) {
+                int sx = (x - 360) >> 1;
                 if (root & 2U) sx = 179 - sx;
-                if (sx >= 0 && sx < 180 && sy < 240) {
-                    u32 d = wash[sy * 180 + sx];
-                    tone = ln_mix(tone, r->wash, d * 190U >> 8);
-                }
+                const u32 *colours = washed[row[sx] >> 3];
+                out[x] = colours[grain[x & 127] >> 2];
+                out[x + 1] = colours[grain[(x + 1) & 127] >> 2];
             }
-            if (x < LN_PAGE_X + 14 && x >= LN_PAGE_X) /* the page dips into the binding */
-                tone = ln_mix(tone, 0x6a5848U, (u32)(LN_PAGE_X + 14 - x) * 7U);
-            tone = ln_toothed(tone, x, y, x < LN_PAGE_X ? 0 : 9);
-            if (x < LN_PAGE_X) { /* linen */
-                u32 weave = (u32)(((x ^ (y * 3)) & 3) * 9 + ((y & 3) == 0 ? 14 : 0));
-                tone = ln_mix(0x9a8a72U, 0x4a3c2eU, weave + (x > LN_PAGE_X - 4 ? 60U : 0U));
-                tone = ln_toothed(tone, x, y, 20);
-            }
-            ln_blank[y * LW + x] = tone;
         }
     }
     /* The stitches. */
@@ -502,9 +541,14 @@ static void ln_sheet(int x, int y, int w, int h) {
     ln_fill(x + 3, y + h, w, 3, 0x4a3a28U, 40U);
     ln_fill(x + w, y + 3, 3, h - 3, 0x4a3a28U, 40U);
     ln_fill(x + 1, y + h + 3, w, 2, 0x4a3a28U, 18U);
-    for (int row = y; row < y + h && row < LH; row++)
+    u32 paper[256];
+    for (int i = 0; i < 256; i++)
+        paper[i] = ln_lift(0xfcf9f1U, (i - 128) * 7 / 16);
+    for (int row = y; row < y + h && row < LH; row++) {
+        const u8 *grain = ln_grain + ((row + 37) & 127) * 128;
         for (int column = x; column < x + w && column < LW; column++)
-            ln_back[row * LW + column] = ln_toothed(0xfcf9f1U, column + 61, row + 37, 7);
+            ln_back[row * LW + column] = paper[grain[(column + 61) & 127]];
+    }
 }
 
 /* A game, or a song or a film: its picture taped in, or else a card with a
@@ -944,3 +988,62 @@ static __attribute__((unused)) void ln_film_cost(int turn) {
     if (turn) ln_show(128U);
     else ln_compose(), ln_show(256U);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void ln_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) ln_back[row * 720 + column] = tone;
+}
+
+static void ln_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        ln_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* A journal page held with a strip of tape, the chosen line marked in soft green. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 10;
+
+    ln_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0xcbbba4U);
+    ln_slab(x0, top, x1, bottom, r, LN_PAPER);
+    ln_qfill(x0 + 150, top - 3, 100, 14, 0xe4cf9aU);
+    for (int y = top + 59; y < bottom - 40; y += 46)
+        for (int x = x0 + 24; x < x1 - 24; x += 10) ln_qfill(x, y, 4, 1, 0xbfae98U);
+    (void)ln_text(&ln_title, x0 + 26, top + 30, v->title, LN_INK, 220);
+    if (v->battery[0])
+        (void)ln_text(&ln_note, x1 - 26 - ln_width(&ln_note, v->battery), top + 30, v->battery, 0x86756cU, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? LN_INK : LN_INK;
+        if (lit) ln_slab(x0 + 18, mid - 21, x1 - 18, mid + 21, 18, 0xcddcb5U);
+        if (row == v->light) {
+            (void)ln_text(&ln_body, end - 10, mid, ">", tone, 20), end -= 22;
+            end -= ln_width(&ln_body, v->value);
+            (void)ln_text(&ln_body, end, mid, v->value, tone, 90);
+            (void)ln_text(&ln_body, end - 20, mid, "<", tone, 20), end -= 34;
+        }
+        (void)ln_text(&ln_body, x0 + 44, mid, v->label[row], tone, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = ln_text(&ln_note, x, y, "A ", 0x6f8a5cU, 40) + 8;
+    x = ln_text(&ln_note, x, y, v->open, 0x86756cU, 130) + 24;
+    x = ln_text(&ln_note, x, y, "B ", 0x6f8a5cU, 40) + 8;
+    (void)ln_text(&ln_note, x, y, v->back, 0x86756cU, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(ln_back, at);
+    return at;
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(ln_back);
+    ln_centre(&ln_head, 360, 240, goodbye_title(), LN_INK, 600);
+    goodbye_give(ln_back);
+}
+#endif

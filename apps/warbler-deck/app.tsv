@@ -9,5 +9,6 @@ source	https://github.com/danielbuva/birdOS
 start	screen	bin/warbler-deck
 row	listen	WARBLER DECK
 needs	sound
+needs	player
 folder	LISTEN/Warbler
 opens	LISTEN

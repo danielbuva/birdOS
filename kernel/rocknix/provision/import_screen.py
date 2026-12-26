@@ -176,11 +176,11 @@ def session(console, data, sources, routes, index):
             asked.add(system.lower())
             # Knulli and ROCKNIX keep no record of the default core, so the owner says.
             if console.ask(f"WHICH {system} CORE WROTE", f"{n} SAVE{'S' if n > 1 else ''} ON THE OLD CARD?",
-                           "", f"BIRDOS USES {core}.", f"WAS IT {core}?", "", "A YES   B NO OR NOT SURE"):
+                           "", f"THIS HANDHELD USES {core}.", f"WAS IT {core}?", "", "A YES   B NO OR NOT SURE"):
                 cores[system] = core
     summary = [f"{len(imports)} SAVE{'S' if len(imports) != 1 else ''} TO COPY",
                f"{count(report, 'done')} ALREADY HERE",
-               f"{count(report, 'conflict')} KEPT AS THEY ARE ON BIRDOS",
+               f"{count(report, 'conflict')} KEPT AS THEY ARE ON THIS CARD",
                f"{count(report, 'review', 'ambiguous')} NEED A CHECK",
                "SAVE STATES STAY ON THE OLD CARD"]
     if not imports:
@@ -195,7 +195,7 @@ def session(console, data, sources, routes, index):
     report.items["copied"] = [i for i in report.items.pop("import") if i["dest"] in done]
     write_report(data, report)
     console.tell(f"COPIED {len(done)} SAVE{'S' if len(done) != 1 else ''}",
-                 f"{count(report, 'conflict')} KEPT AS THEY ARE ON BIRDOS",
+                 f"{count(report, 'conflict')} KEPT AS THEY ARE ON THIS CARD",
                  f"{count(report, 'review', 'ambiguous')} NEED A CHECK",
                  "LIST IN BIRD/LOG/SAVE-IMPORT.TXT")
     return report

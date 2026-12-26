@@ -332,7 +332,11 @@ static void lo_header(u32 colour) {
     u32 charge_length = 0U;
     title = view == VIEW_CHOICES ? item_name(choices.item)
             : view == VIEW_SEARCH ? menu_node[view_node()].label
-            : view == VIEW_MENU ? (menu_page ? menu_node[menu_page].label : "BIRDOS")
+#ifdef BIRD_GOODBYE
+            : view == VIEW_MENU ? (menu_page ? menu_node[menu_page].label : LOOK_SAYS("HOME"))
+#else
+            : view == VIEW_MENU ? (menu_page ? menu_node[menu_page].label : menu_node[MENU_NODE_HOME].label)
+#endif
                                 : current_sidebar_label();
     if (!title) title = "";
     if (pending_launch.kind != PENDING_LAUNCH_NONE) {
@@ -890,14 +894,18 @@ static int look_frame(void) {
     return 1;
 }
 
-/* Before the buttons work: the name on a colour. After, the whole frame follows
+/* Before the buttons work: Home on a colour. After, the whole frame follows
  * at once. */
 static int look_startup(void) {
     if (!look_screen()) return 0;
     lo_forget();
     if (input_fd >= 0) return 1;
     lo_fill(0, 0, LO_W, LO_H, lo_root_colour(0U));
-    (void)lo_word(LO_TITLE, 20, 20, "BIRDOS", LO_WHITE);
+#ifdef BIRD_GOODBYE
+    (void)lo_word(LO_TITLE, 20, 20, LOOK_SAYS("HOME"), LO_WHITE);
+#else
+    (void)lo_word(LO_TITLE, 20, 20, menu_node[MENU_NODE_HOME].label, LO_WHITE);
+#endif
     lo_copy(0, 0, LO_W, LO_H);
     framebuffer_barrier();
     pending_render_invalid = 0U;

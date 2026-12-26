@@ -69,6 +69,11 @@ static int package_open(struct package *p, const char *id, const char *word)
     p->sound = false;
     for (at = p->file.text; (n = app_line(&at, "needs", line, sizeof(line), f)); ) {
         p->sound |= !strcmp(f[1], "sound");
+        /* An app that uses the player when the card has it: the radio, the
+         * decks, the scraper's film clips. It starts either way, and a build
+         * without parts ignores the line. */
+        if (!strcmp(f[1], "player"))
+            part_ready("mpv");
         if (n == 3 && !strcmp(f[1], "part") && part_ready(f[2]) != PART_READY) {
             result = PACKAGE_PART;
             goto out;
@@ -153,6 +158,32 @@ static bool package_folders(const struct package *p)
             return false;
     }
     return true;
+}
+
+/* The Vulkan add-on (apps/vulkan), when it says "use vulkan": ports find its driver,
+ * loader and SDL before the system's, also after PortMaster's get_controls, which
+ * goes by VK_DRIVER_FILES (portmaster-control.txt). No other app may do this to every
+ * port. Without it this is one missing file or a short read. Shaders take seconds to
+ * compile, so they are kept, in a folder that OpenGL ports don't use. */
+#define VULKAN_ENV 3
+static int package_vulkan(char env[VULKAN_ENV][256])
+{
+    static char list[APP_LIST_TEXT + 1];
+    static struct package p;
+    char line[600], *f[APP_FIELDS];
+    const char *at = list;
+    if (!app_list(list))
+        return 0;
+    while (app_line(&at, "use", line, sizeof(line), f))
+        if (f[2] && !strcmp(f[1], "vulkan") && !strcmp(f[2], "vulkan")) {
+            if (package_open(&p, "vulkan", NULL) != PACKAGE_READY || !package_folders(&p))
+                return 0;
+            snprintf(env[0], sizeof(*env), "LD_LIBRARY_PATH=%s/lib", p.dir);
+            snprintf(env[1], sizeof(*env), "VK_DRIVER_FILES=%s/lib/driver.json", p.dir);
+            snprintf(env[2], sizeof(*env), "PANVK_CACHE_DIR=%s/shaders", p.home);
+            return VULKAN_ENV;
+        }
+    return 0;
 }
 
 /* Every group of big downloads needs one of its files. */
@@ -325,6 +356,14 @@ static void hook_child(const char *name, bool idle)
  *                                isn't kept to idle time */
 static void hook_stay(const char *event, const char *only)
 {
+    struct stat ours, first;
+    /* Asked for by a program above, which has mounts of its own: this one outlives it. */
+    if (!stat("/proc/self/ns/mnt", &ours) && !stat("/proc/1/ns/mnt", &first) && ours.st_ino != first.st_ino) {
+        int fd = open("/proc/1/ns/mnt", O_RDONLY | O_CLOEXEC);
+        if (fd < 0 || setns(fd, CLONE_NEWNS))
+            return;
+        close(fd);
+    }
     char open_app[APP_ID + 2] = "";
     static char list[APP_LIST_TEXT + 1];
     static struct package p;
@@ -387,28 +426,44 @@ static void hook_quiet(const char *id)
     hook_stop(name);
 }
 
-/* One program after the other, each with its own limit. In the group. */
+/* The two events that may run without a file, with the flag "-": neither comes
+ * from playing or starting, and the program looks for itself. */
+static bool hook_unflagged(const char *event, const char *flag)
+{
+    return !strcmp(flag, "-") && (!strcmp(event, "fetch") || !strcmp(event, "ask"));
+}
+
+/* on ID EVENT FLAG PROGRAM, while the app keeps the file HOME/FLAG. Without it
+ * the app isn't set up, and nothing of it is opened or mounted. Nor is an older
+ * package's line without a flag. */
+static bool hook_marked(char *const *f, const char *event)
+{
+    char path[300];
+    if (strcmp(f[2], event) || !f[4] || !app_id_ok(f[1]) || !app_path_ok(f[3]) || !app_path_ok(f[4]))
+        return false;
+    snprintf(path, sizeof(path), APP_HOMES "/%s/%s", f[1], f[3]);
+    return hook_unflagged(event, f[3]) || !access(path, F_OK);
+}
+
+/* One program after the other, each with its own limit. In the group, and with
+ * mounts of its own: what it mounts goes with its last process, so the next game
+ * and the menu after it find nothing left. Private: what others unmount meanwhile
+ * stays here until this ends, a minute for each program at most. */
 static _Noreturn void hook_programs(const char *event, const char *argument, int seconds)
 {
     static char list[APP_LIST_TEXT + 1];
     static struct package p;
-    char line[600], path[300], *f[APP_FIELDS];
+    char line[600], *f[APP_FIELDS];
     const char *at = list;
-    bool flagged = strcmp(event, "after-game");
-    if (!app_list(list))
+    if (!app_list(list) || unshare(CLONE_NEWNS) || mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL))
         _exit(0);
     while (app_line(&at, "on", line, sizeof(line), f)) {
-        const char *program = flagged ? f[4] : f[3];
-        if (strcmp(f[2], event) || !program || !app_path_ok(program))
-            continue;
-        snprintf(path, sizeof(path), APP_HOMES "/%s/%s", f[1], f[3]);
-        if ((flagged && (!app_path_ok(f[3]) || access(path, F_OK))) ||
-            package_open(&p, f[1], NULL) != PACKAGE_READY || !package_folders(&p))
+        if (!hook_marked(f, event) || package_open(&p, f[1], NULL) != PACKAGE_READY || !package_folders(&p))
             continue;
         pid_t pid = fork();
         if (!pid) {
             setpgid(0, 0);
-            package_exec(&p, program, argument, NULL);
+            package_exec(&p, f[4], argument, NULL);
         }
         int fd = pid > 0 ? pidfd_open(pid, 0) : -1;
         struct pollfd wait = { .fd = fd, .events = POLLIN };
@@ -427,14 +482,22 @@ static _Noreturn void hook_programs(const char *event, const char *argument, int
     _exit(0);
 }
 
-/* bird-scope hook start|online|after-game [ADDRESS]|waiting|wifi, or hook stop EVENT, where
+/* bird-scope hook start|online|after-game [ADDRESS]|ask|waiting|wifi, or hook stop EVENT, where
  * the store says app-ID for the programs of one app that stay.
- * Without an installed app this opens one missing file. */
+ * Without an installed app this opens one missing file, and without one that is
+ * set up for the event it only looks for their flags. */
+static int hook_done(pid_t beside, int result)
+{
+    if (beside > 0)
+        waitpid(beside, NULL, 0);
+    return result;
+}
+
 static int hook(const char *event, const char *argument)
 {
     static char list[APP_LIST_TEXT + 1];
     static const struct { const char *name; int seconds; } known[] = {
-        { "start", 10 }, { "online", 60 }, { "after-game", 60 },
+        { "start", 10 }, { "online", 60 }, { "after-game", 60 }, { "ask", 90 }, { "fetch", 75 },
     };
     char line[600], *f[APP_FIELDS];
     const char *at = list;
@@ -468,25 +531,38 @@ static int hook(const char *event, const char *argument)
             seconds = known[i].seconds;
     if (!seconds)
         return 2;
+    /* What fetches for itself on a new connection runs beside the online programs
+     * in a group of its own, so that a game can end it and nothing else
+     * (supervisor.sh art_stop). The connection waits for both. */
+    pid_t beside = 0;
+    if (!strcmp(event, "online")) {
+        fflush(stdout);
+        beside = fork();
+        if (!beside)
+            _exit(hook("fetch", NULL));
+    }
     if (!app_list(list))
-        return 0;
+        return hook_done(beside, 0);
     if (!strcmp(event, "start"))
         hook_waiting(NULL);
     while (app_line(&at, "on", line, sizeof(line), f))
-        wanted |= !strcmp(f[2], event);
+        wanted |= hook_marked(f, event);
     if (!wanted || !hook_group(event))
-        return 0;
+        return hook_done(beside, 0);
     fflush(stdout);
     pid_t pid = fork();
     if (!pid) {
-        hook_child(event, true);
+        /* A question is on the screen while somebody waits for it. */
+        hook_child(event, strcmp(event, "ask") != 0);
         hook_programs(event, argument, seconds);
     }
+    int status = 0;
     if (pid > 0)
-        waitpid(pid, NULL, 0);
+        waitpid(pid, &status, 0);
     hook_write(event, "cgroup.kill", "1");
     hook_remove(event);
-    return 0;
+    /* Ended from outside before all had their turn. */
+    return hook_done(beside, WIFSIGNALED(status) ? 75 : 0);
 }
 
 /* Standby froze or is about to release the foreground. If that is an app with

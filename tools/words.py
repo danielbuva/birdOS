@@ -25,6 +25,7 @@ SCREENS = {
     "apps/browser/starter.c": "Web browser", "apps/calculator/calculator.c": "Calculator",
     "apps/clock/clock.c": "Clock", "apps/clock/clock-data.c": "Clock", "apps/clock/ring.c": "Alarm",
     "apps/file-transfer/transfer.c": "File sharing", "apps/files/files.c": "Files",
+    "launcher/bird-goodbye.h": "Switching off",
     "apps/games/games.c": "Games", "apps/guide/guide-main.c": "Game guides", "apps/guide/guide.c": "Game guides",
     "apps/guide/page.c": "Game guides", "apps/kit/bird-kit.c": "Every app", "apps/moonlight/app.c": "PC games",
     "apps/moonlight/pc.c": "PC games", "apps/notes/notes-main.c": "Notes", "apps/notes/notes.c": "Notes",
@@ -36,7 +37,7 @@ SCREENS = {
     "apps/sunvox/pad.c": "SunVox", "apps/terminal/terminal.c": "Terminal",
     "apps/welcome/welcome.c": "Welcome", "apps/welcome/cards.h": "Welcome",
     "launcher/bird-input-tester.c": "Button test and messages", "launcher/bird-wifi-screen.h": "Wi-Fi",
-    "tools/system/bird-bluetooth.c": "Bluetooth", "tools/system/bird-licenses.c": "Licenses",
+    "tools/system/bird-bluetooth.c": "Bluetooth", "tools/system/bird-drastic.h": "Messages", "tools/system/bird-licenses.c": "Licenses",
     "tools/system/bird-carry-screen.h": "Saves and emulators",
     "tools/system/bird-part.h": "Messages", "tools/system/bird-pair.h": "Play together",
     "tools/system/bird-playlimit.c": "Screen time limit", "tools/system/bird-players.c": "Players",
@@ -100,7 +101,7 @@ def main() -> int:
         screens = menu.screen_words(code)
         missing = [t for t in english if t not in screens]
         gone = [t for t in screens if t not in english]
-        long = [said for text, said in screens.items() if len(text) <= LINE < len(said)]
+        long = [said for text, said in screens.items() if len(text) <= LINE < menu.columns(said)]  # a wide letter takes two
         print(f"{code}: {len(missing)} of {len(english)} texts of screens and apps lack a translation"
               + (f", {len(long)} would be cut off on a line: {long[:3]}" if long else "")
               + (f", {len(gone)} translations are of texts no screen has: {gone[:5]}" if gone else ""))

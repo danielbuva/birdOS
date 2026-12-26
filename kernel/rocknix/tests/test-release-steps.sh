@@ -7,9 +7,10 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/repo/tools/system" "$work/bin" "$work/keys"
 cp "$root/tools/system/release.sh" "$work/repo/tools/system/"
 touch "$work/keys/key.pem" "$work/keys/key.pub"
-printf '#!/bin/bash\necho "stage $1" >>"$CALLS"\n[[ $1 != "${FAIL:-}" ]]\n' >"$work/repo/tools/system/build.sh"
-printf '#!/bin/bash\necho "docker $1 $2" >>"$CALLS"\n' >"$work/bin/docker"
+printf '#!/bin/bash\necho "stage $1${BIRD_ALPHA_PARTS:+ parts}" >>"$CALLS"\n[[ $1 != "${FAIL:-}" ]]\n' >"$work/repo/tools/system/build.sh"
+printf '#!/bin/bash\necho "docker $1 $2" >>"$CALLS"\n[[ "$*" != *" tar cf - "* ]] || tar cf - -T /dev/null\n' >"$work/bin/docker"
 printf '#!/bin/bash\n[[ $1 != rev-parse ]] || echo "${COMMIT:-one}"\n' >"$work/bin/git"
+printf 'import os, sys\nprint(*sys.argv[1:], file=open(os.environ["CALLS"], "a"))\nsys.exit("STALE" in os.environ)\n' >"$work/repo/tools/system/changed-steps.py"
 chmod +x "$work/bin/"* "$work/repo/tools/system/build.sh"
 export PATH="$work/bin:$PATH" CALLS="$work/calls" BIRD_SOURCE_VOLUME=test-pair
 release() { : >"$CALLS"; bash "$work/repo/tools/system/release.sh" "$work/$1" 21 15 "$work/keys" "${@:2}" >"$work/said" 2>&1; }
@@ -34,4 +35,54 @@ grep -q '^stage fetch$' "$CALLS" && grep -q '^stage cores$' "$CALLS" && ! grep -
 ! FAIL=armhf release c prepare base || fail 'a failed base passed'
 ! release d prepare nonsense || fail 'an unknown last step'
 [[ ! -s $CALLS ]] || fail 'an unknown last step ran something'
+# A release build has to have the public builds beside its keys, and is signed for nothing without them.
+touch "$work/keys/release"
+! release f prepare base || fail 'a release without the public builds'
+[[ ! -s $CALLS ]] && grep -q 'update files of all public builds' "$work/said" || fail 'it says what is missing'
+mkdir "$work/keys/public"
+release f prepare base || fail 'the first release'
+rm -r "$work/keys/release" "$work/keys/public"
+# A step's record goes before the step runs and comes back when all of it has passed.
+release g fetch fetch && release g cores cores || fail 'one step alone'
+[[ $(grep -v '^docker \(build\|image\)' "$CALLS" | tail -3 | cut -d' ' -f1,2 | tr '\n' ,) = 'docker run,stage cores,docker run,' ]] || fail 'the record of a step'
+! FAIL=cores release g cores cores || fail 'a failed step passed'
+[[ $(tail -1 "$CALLS") = 'stage cores' ]] || fail 'a failed step left a record'
+# The older output goes first, in both volumes, only this step's, and only where the base has a record.
+cat >"$work/bin/docker" <<'STUB'
+#!/bin/bash
+if [[ $1 = ps ]]; then [[ $* != *"=${BUSY:-none}" ]] || echo abc; exit; fi
+[[ $1 = run && ( $* = *' clear '* || $* = *' same '* ) ]] || exit 0
+for a; do case $a in *:/work) volume=${a%:/work} ;; *:/work:ro) volume=${a%:/work:ro} ;; *:/record:ro) record=${a%:/record:ro} ;; esac; done
+while [[ $1 != -ec ]]; do shift; done
+script=${2//\/record/$VOLUMES/$record}; shift 2
+bash -ec "${script//\/work/$VOLUMES/$volume}" "$@"
+STUB
+export VOLUMES=$work/volumes; mkdir -p "$VOLUMES"/test-pair{,-armhf}/{apps,clients,box86,compat,cores,root}/x
+release i fetch fetch && release i apps apps || fail 'a step without a record'
+[[ -d $VOLUMES/test-pair/apps && -d $VOLUMES/test-pair-armhf/compat ]] || fail 'an output went from a volume without a record'
+mkdir "$VOLUMES/test-pair/built"; echo one >"$VOLUMES/test-pair/built/base"
+! release i apps apps || fail 'a pair without its name'
+mkdir "$VOLUMES/test-pair-armhf/built"; echo test-pair >"$VOLUMES/test-pair/built/pair"
+echo other >"$VOLUMES/test-pair-armhf/built/pair"
+! release i apps apps || fail 'the -armhf volume of another pair'
+grep -q 'test-pair-armhf does not say' "$work/said" || fail 'it does not say which volume is wrong'
+echo test-pair >"$VOLUMES/test-pair-armhf/built/pair"
+! BUSY=test-pair-armhf release i apps apps || fail 'a container in the volume'
+[[ -d $VOLUMES/test-pair/apps && -d $VOLUMES/test-pair-armhf/compat ]] || fail 'something went although it was refused'
+release i apps apps || fail 'a step again'
+[[ $(cd "$VOLUMES" && echo */*) = 'test-pair-armhf/built test-pair-armhf/cores test-pair-armhf/root test-pair/built test-pair/cores test-pair/root' ]] || {
+    ls "$VOLUMES"/*; fail 'another output went, or an old one stayed'; }
+printf '#!/bin/bash\necho "docker $1 $2" >>"$CALLS"\n[[ "$*" != *" tar cf - "* ]] || tar cf - -T /dev/null\n' >"$work/bin/docker"
+# Nothing is packed from an output that is out of date.
+! STALE=1 release h system system || fail 'an old output was packed'
+grep -q '^--check one base= boot= cores= apps= providers=$' "$CALLS" || fail 'nobody asked how old the outputs are'
+! grep -q '^stage' "$CALLS" && grep -q 'run those steps first' "$work/said" || fail 'it went on with an old output'
+# The system step builds and checks the whole SYSTEM first, then the parts one,
+# which only that one stage is told about.
+release e system system || fail 'the system step'
+[[ $(grep -c '^stage system-multilib$' "$CALLS") = 1 ]] || fail 'the whole SYSTEM'
+[[ $(grep -c ' parts$' "$CALLS") = 1 ]] && grep -q '^stage system-multilib parts$' "$CALLS" || fail 'the parts SYSTEM'
+[[ $(grep -n '^stage boot-test$' "$CALLS" | cut -d: -f1) -lt $(grep -n ' parts$' "$CALLS" | cut -d: -f1) ]] ||
+    fail 'the parts came before the checks of the whole one'
+[[ -s $work/e/system-parts.log || -e $work/e/system-parts.log ]] || fail 'its log'
 echo 'release steps: PASS'

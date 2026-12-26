@@ -9,7 +9,8 @@ ROM is a binary dump of the non-secure boot ROM, from address 0 (rom-facts.py
 a made-up first stage of --length bytes at --at, and answers ACMD41 "busy" --busy
 times. Delays are counted, not waited. Card clocks are those of the ROM's own
 clock settings with about the shortest gaps the SD protocol allows, so the bus
-time is a floor: a real card adds its own waiting. Needs the unicorn module.
+time is a floor: a real card adds its own waiting. With --at 512 sector 16 is all
+zeros, as while a loader with a second copy is written. Needs the unicorn module.
 """
 import argparse
 import struct

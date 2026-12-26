@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""trial.py --installed and --way-back: only a start that is what it should be passes."""
+"""trial.py --installed, --way-back and --ends: only a start that is what it should be passes."""
 import json
 from pathlib import Path
 import runpy
@@ -12,8 +12,8 @@ own_build, space = TRIAL["own_build"], TRIAL["own_build"].__globals__
 
 class Unit:
     """What A answers. how: what each start from memory leaves, last: the ordinary restart."""
-    def __init__(self, how, last=("", 0, 0.1), ready="contract\n123", dies=False):
-        self.how, self.last, self.ready, self.dies = list(how), last, ready, dies
+    def __init__(self, how, last=("", 0, 0.1), ready="contract\n123", dies=False, words=""):
+        self.how, self.last, self.ready, self.dies, self.words = list(how), last, ready, dies, words
         self.boot, self.now, self.jumps = 0, None, []
 
     def ssh(self, command, data=None, check=True, timeout=600):
@@ -21,6 +21,8 @@ class Unit:
             return json.dumps(dict(zip(("loader", "unfinished", "entered"), self.now)))
         if "bird_release=" in command:
             return "v1"
+        if command == "cat /proc/cmdline":
+            return "quiet " + self.words
         if "application-contract-ready" in command:
             if self.dies:
                 self.boot += 1
@@ -39,12 +41,12 @@ class Unit:
         return self.boot
 
 
-def result(unit, times=1, back=None):
+def result(unit, times=1, back=None, start=None, ends="start"):
     with tempfile.TemporaryDirectory() as folder:
         space.update(ssh=unit.ssh, jump=unit.jump, wait=unit.wait, boot_id=lambda: unit.boot, gate=lambda: "70 %",
                      time=types.SimpleNamespace(sleep=lambda s: None),
                      runpy=types.SimpleNamespace(run_path=lambda *a, **k: {"collect_sample": lambda kind: {}}))
-        args = types.SimpleNamespace(way_back=back, times=times, out=Path(folder))
+        args = types.SimpleNamespace(way_back=back, times=times, start=start, ends=ends, out=Path(folder))
         try:
             return own_build(args, b"", b"", "v1"), len(list(Path(folder).glob("*.json")))
         except SystemExit as error:
@@ -66,6 +68,19 @@ for what, unit, more in (
         ("not clean", Unit([ours], last=ours), {})):
     said = result(unit, **more)
     assert isinstance(said, str) and what in said, (what, said)
+
+# A bird-boot in two parts with U-Boot behind it. ends: who had to start the card's own build.
+two, trial, spare = dict(back=Path("x"), start=Path("START")), "bird.trial=1", "bird.trial=1 bird.spare=1"
+theirs, own = ("", 1, 0.1), ("", 0, 0.1)
+for ends, how, words, fine in (
+        ("start", ours, trial, True), ("start", ours, spare, False), ("start", ("", 0, 130.0), "", False),
+        ("spare", ours, spare, True), ("spare", ours, trial, False),
+        ("uboot", ("", 2, 130.0), "", True), ("uboot", ours, trial, False), ("uboot", ("", 0, 130.0), trial, False),
+        ("restart", theirs, "", True), ("restart", own, "", False), ("restart", ("", 1, 130.0), "", False)):
+    unit = Unit([how], words=words)
+    said = result(unit, ends=ends, **two)
+    assert (said == (0, 1)) is fine, (ends, how, words, said)
+    assert unit.jumps == [""], "START counts from zero"
 
 # The way back's sector: U-Boot lies there in one piece.
 with tempfile.TemporaryDirectory() as folder:

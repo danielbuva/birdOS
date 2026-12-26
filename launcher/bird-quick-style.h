@@ -59,7 +59,7 @@ struct quick_rect { int x0, y0, x1, y1; };
 
 /* A look that keeps its screen in ordinary memory draws the panel there and
  * hands it over: the panel goes to fb and the art keeps what fb had. */
-#if defined LOOK_PANEL_DRAWS || defined LOOK_PANEL_SURPRISE
+#ifdef LOOK_PANEL_DRAWS
 static __attribute__((noinline, minsize)) void quick_swap(u32 *art, struct quick_rect at) {
     for (int y = at.y0; y < at.y1; y++)
         for (int x = at.x0; x < at.x1; x++) {

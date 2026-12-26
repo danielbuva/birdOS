@@ -56,7 +56,7 @@ class Engine:
         assert self.base + 12 * 16 <= boot.sym["__bss_end"] <= 0x4ff81000
         self.landed = boot.landed
         # card-idma leaves anything below 4 KiB to the CPU, such as bird-boot's tree.
-        self.bulk = {part for part, (_, blocks) in enumerate(boot.expected, 1) if part >= 3 and blocks >= 8}
+        self.bulk = {part for part, (_, blocks) in enumerate(boot.expected, 1) if (part >= 3 or boot.fixed) and blocks >= 8}
         self.target, self.mode = boot.fault or ((boot.fail, "crc") if boot.fail in self.bulk else (0, ""))
         self.current = ""
         self.active = self.stopping = self.unstoppable = self.may_write = False
@@ -163,10 +163,10 @@ class Engine:
         self.buf = buf
         self.closed = self.offset = 0
         self.finished = False
-        dest = (BL31, PROPER, (b.dtb + 63) & ~63)[self.part - 3]
+        dest = (BL31, PROPER, (b.dtb + 63) & ~63)[self.part - (1 if b.fixed else 3)]
         assert b.destination == dest and dest % 64 == 0
         end = dest + len(buf)
-        if self.part == 3:
+        if dest == BL31:
             assert end <= BL31 + 0x40000
         else:
             assert PROPER <= dest < end <= PROPER + 0x80000
@@ -220,7 +220,9 @@ class Engine:
             if mode == "descriptor":
                 flags |= ERROR
             uc.mem_write(desc, struct.pack("<I", flags))
-            if self.closed < len(self.desc) or mode == "early-owners":
+            # An image of one piece, as the locked part is: the error comes after it, not instead of it.
+            fails = mode in ("stuck", "abort-timeout") or any(mode in kind for kind in (RINT_ERRORS, IDST_ERRORS, NO_RETRY, BAD_PIO))
+            if self.closed < len(self.desc) or mode == "early-owners" or fails:
                 return
         if mode != "no-auto":
             h[0x38] |= AUTO
@@ -291,7 +293,8 @@ class Engine:
         assert not self.h[0x80] and not self.h[0] & (RESET | ENABLE) and not self.h[0x8c]
         assert b.inits == b.first_inits + failed
         expected = []
-        for part in range(1, len(b.transfers) + 1):
+        # second-copy: a lost card never sees the read of the other copy.
+        for part in range(1, len(b.transfers) + 1 - (b.lost and b.second)):
             engine = part in self.bulk and (not failed or part <= n)
             if not (part == n and self.mode in SETUP):
                 expected.append((part, engine))
@@ -303,16 +306,17 @@ class Engine:
 
 def faults(Boot, pkg, sd, tables, landed):
     """Every payload in every card mode, plus individual fault bits and orderings."""
+    parts = tuple(part for part, *_ in tables)
+    last = max(tables, key=lambda table: table[1])[0]       # the one in the most pieces
     cases = [(mode, part, caps) for mode in ("crc", "bus", "stuck", "no-owner")
-             for part in (3, 4, 5) for caps in sd.MODES]
+             for part in parts for caps in sd.MODES]
     special = (CLEAN | SETUP | SHUTDOWN | STALL | NO_RETRY | BAD_PIO | set(IDST_ERRORS) |
                {"descriptor", "r1", "abort-timeout", "late-idst", "late-rint", "sticky-enable"})
-    cases += [(mode, 4, sd.BOTH) for mode in RINT_ERRORS if mode != "crc"]
+    cases += [(mode, last, sd.BOTH) for mode in RINT_ERRORS if mode != "crc"]
     cases += [(mode, part, sd.BOTH) for mode in sorted(special - {"bus", "stuck", "no-owner", *DELAYED_PIO})
-              for part in (3, 4, 5)]
+              for part in parts]
     if landed:
         cases += [(f"vanished-{piece}", part, sd.BOTH) for part, pieces, *_ in tables for piece in range(pieces)]
-    cases = [case for case in cases if case[1] in {part for part, *_ in tables}]
     for i, (mode, part, caps) in enumerate(cases):
         try:
             boot = Boot(pkg, caps, fail=part if mode in NO_RETRY or mode in BAD_PIO else 0, low=bool(i % 2),
@@ -325,14 +329,15 @@ def faults(Boot, pkg, sd, tables, landed):
     for mode, fail in (("pio-slow", 0), ("pio-budget", 5)):
         if fail and len(tables) < 3:
             continue    # the shared deadline needs a third slow read, and a tree of one sector is none
-        boot = Boot(pkg, sd.BOTH, fail=fail, fault=(3, mode))
+        boot = Boot(pkg, sd.BOTH, fail=fail, fault=(parts[0], mode))
         boot.check()
         start, = struct.unpack("<Q", boot.uc.mem_read(pkg.sym["bird_failed"], 8))
         elapsed = boot.now // 1000 - start
         if fail:
             assert 5000 <= elapsed <= 5001 and boot.now - boot.dma.pio_start < DELAYED_PIO[mode]
         else:
-            assert 4200 <= elapsed < 5000
+            slow = len(boot.transfers) - parts[0] + 1
+            assert 1400 * slow <= elapsed < 5000
     print(f"PASS {len(cases) + len(tables) - 1} IDMA replays. Descriptor bounds, completion order, "
           "errors, timeouts, reset escalation, card identity and a single bounded CPU recovery."
           + (f" A piece that never reached RAM is noticed in all {sum(n for _, n, *_ in tables)} places." if landed else ""))

@@ -87,7 +87,7 @@ its input closes.
 | `confirm TITLE TEXT YES NO` | `yes` or `no` |
 | `message TITLE TEXT` | `ok` |
 | `ask TITLE HINT TEXT` and `secret` as a fifth word | `text TEXT` or `back` |
-| `progress TITLE TEXT DONE ALL` | none, or `back` at once when B is pressed |
+| `progress TITLE TEXT DONE ALL [HINT]` | none, or `back` at once when B is pressed. HINT replaces "B STOP"; empty shows nothing |
 | `qr TITLE LINK CODE TEXT` | none, or `back` |
 
 Rows count from 0. A new line replaces a list, a progress bar or a QR code. A question, a box and

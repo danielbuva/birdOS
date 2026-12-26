@@ -1,0 +1,27 @@
+gln64: a corner in the plane of the eye does not take its triangle away.
+
+A game may close its sky with one triangle that has no end: its third corner has W = 0. A computer's
+graphics driver cuts such a triangle off at the edge. The handheld's (Mesa's Panfrost) first divides by W
+in the program for the corners, where 0 times infinity is no number, and the triangle was gone. What had been drawn there
+before stayed: snowflakes left trails in the sky of Vigilante 8.
+
+Now W stays at least a thousandth away from 0, as in Glide64.
+
+Found on C, December 25. Not yet tried there.
+
+Check: tools/cloud/check-n64-commands.py, "a sky without an end", with a driver that loses such corners.
+
+--- a/gles2n64/src/gSP_gles2n64.c
++++ b/gles2n64/src/gSP_gles2n64.c
+@@ -367,6 +367,11 @@
+ 
+    gln64gSPClipVertex(v);
+ 
++   /* In the plane of the eye. The graphics chip is told 1 / w, and nothing is where that has no
++    * value: a sky up to such a corner would be missing. As in Glide64. */
++   if (fabsf(vtx->w) < 0.001f)
++      vtx->w = 0.001f;
++
+    if (gSP.geometryMode & G_LIGHTING)
+    {
+       float vPos[3];
