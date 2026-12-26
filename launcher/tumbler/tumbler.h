@@ -429,7 +429,7 @@ static void look_service(void) {
 /* The evening at the wheel: a string of lamps, and each thing in a cabin of its
  * own that hangs from the rim. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[5] = {0xd9486eU, 0x2f8f8aU, 0xc9821fU, 0x4f63c4U, 0x8a4fb0U};
+    static const u32 hue[QUICK_ROWS] = {0xd9486eU, 0x2f8f8aU, 0xc9821fU, 0x4f63c4U, 0x8a4fb0U, 0x4f6d7aU};
     char text[64];
     int h = 118 + v->count * 50, x0 = 170, x1 = 550, top = (INK_SH - h) / 2, bottom = top + h;
     ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
@@ -445,7 +445,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         int right = lit ? x1 - 22 : x1 - 34;
         ink_segment((float)INK_SW / 2, (float)(mid - 24), (float)INK_SW / 2, (float)(mid - 18), 2.0f, TSTEEL);
         if (lit) ink_box(left - 4, mid - 23, right + 4, mid + 24, 19, TLAMP);
-        ink_box(left, mid - 19, right, mid + 20, 15, lit ? hue[row % 5U] : ink_mix(INK_PAPER, hue[row % 5U], 150U));
+        ink_box(left, mid - 19, right, mid + 20, 15, lit ? hue[row] : ink_mix(INK_PAPER, hue[row], 150U));
         ink_fill(left + 6, mid - 11, right - 6, mid - 9, 0xffffffU, 90U);
         ink_text(&ink_mid, left + 18, mid + 2, ink_title(v->label[row], text, sizeof(text)), INK_TEXT, 190);
         if (row == v->light) {

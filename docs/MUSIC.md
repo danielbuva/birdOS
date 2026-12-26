@@ -13,7 +13,8 @@ a handheld.
 - **A file from Listen:** B in the player leaves and it plays on, followed by
   the later files of its folder. Start quits and stops.
 - **Menu panel:** while something plays it has a row for pause and play. Left
-  and right go to the file before or after. The panel's title is the name.
+  and right go to the file before or after. The panel's title is the name. The row
+  has the place of the Settings row, so the panel stays at six rows.
 - **In-game menu:** pause or play, next, music volume, and what the music does
   in games: quieter (35%, the default), as loud, or pause.
 - **A film, a TV channel or an app with its own sound** pauses it. A new song

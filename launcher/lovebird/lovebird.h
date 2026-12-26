@@ -631,7 +631,7 @@ static void look_service(void) {
 /* Two panels like the handheld's: the name above on paper, and a little door
  * for each thing below. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[5] = {0xe0674fU, 0x3d8f86U, 0xd99a2bU, 0x4a6fb3U, 0x7a5598U};
+    static const u32 hue[QUICK_ROWS] = {0xe0674fU, 0x3d8f86U, 0xd99a2bU, 0x4a6fb3U, 0x7a5598U, 0x4f6d7aU};
     char text[64];
     int h = 136 + v->count * 50, x0 = 180, x1 = 540, top = (INK_SH - h) / 2, bottom = top + h;
     ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
@@ -643,11 +643,11 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         ink_text(&ink_small, x1 - 24 - ink_width(&ink_small, v->battery), top + 38, v->battery, INK_SOFT, 80);
     for (int row = 0; row < v->count; row++) {
         int mid = top + 112 + row * 50, lit = row == v->at;
-        u32 door = lit ? hue[row % 5U] : ink_mix(INK_PAPER, hue[row % 5U], 40U);
+        u32 door = lit ? hue[row] : ink_mix(INK_PAPER, hue[row], 40U);
         u32 tone = lit ? LV_WHITE : INK_TEXT;
         ink_box(x0 + 22, mid - 22, x1 - 22, mid + 23, 20, ink_mix(INK_BACK, INK_TEXT, 90U));
         ink_box(x0 + 24, mid - 21, x1 - 24, mid + 20, 18, door);
-        ink_disc((float)(x0 + 46), (float)mid, 6.0f, lit ? LV_WHITE : hue[row % 5U]);
+        ink_disc((float)(x0 + 46), (float)mid, 6.0f, lit ? LV_WHITE : hue[row]);
         ink_text(&ink_mid, x0 + 64, mid, ink_title(v->label[row], text, sizeof(text)), tone, 170);
         if (row == v->light) {
             int at = x1 - 34 - 16 - ink_width(&ink_small, v->value);

@@ -101,6 +101,7 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 | Random game | A game from the system or the games on the screen, otherwise any game |
 | Brightness | Left and right (or A) change it in the steps of Menu + volume |
 | Wi-Fi | The Wi-Fi screen. Only on a card with Wi-Fi |
+| Settings | The Settings page. Not under a menu lock |
 | Sleep | The same standby as Quit > Sleep |
 | Pause or play music | Only while something [plays on](MUSIC.md). Left and right go to the file before or after, and the name is the title |
 

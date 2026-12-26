@@ -1489,9 +1489,9 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     for (int row = 0; row < v->count; row++) {
         int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
         u32 tone = lit ? 0x12141eU : KINK;
-        static const u32 hue[5] = {0x9a3048U, 0x1f6e62U, 0x8c5c14U, 0x2c4e92U, 0x5c3a86U};
-        pk_slab(lit ? x0 + 8 : x0 + 26, mid - 21, lit ? x1 - 8 : x1 - 26, mid + 21, 14, lit ? KINK : hue[row % 5U]);
-        if (lit) pk_slab(x0 + 18, mid - 13, x0 + 28, mid + 13, 5, hue[row % 5U]);
+        static const u32 hue[QUICK_ROWS] = {0x9a3048U, 0x1f6e62U, 0x8c5c14U, 0x2c4e92U, 0x5c3a86U, 0x4f6d7aU};
+        pk_slab(lit ? x0 + 8 : x0 + 26, mid - 21, lit ? x1 - 8 : x1 - 26, mid + 21, 14, lit ? KINK : hue[row]);
+        if (lit) pk_slab(x0 + 18, mid - 13, x0 + 28, mid + 13, 5, hue[row]);
         if (row == v->light) {
             (void)pk_text(&pk_mid, end - 10, mid, ">", tone, 20, 256), end -= 22;
             end -= pk_width(&pk_mid, v->value);
