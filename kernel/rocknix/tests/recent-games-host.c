@@ -614,6 +614,27 @@ static void kid_finds_favorites_only(void) {
     for (u32 i = 0U; i < catalog.entry_count; i++)
         expect(kid_may_play(i) == (i == games[1]), "a kid's search looks past the favorites");
 }
+static void kid_favorites_arrive(void) {
+    char lines[512];
+    u32 single = catalog_system_first(1U);
+    snprintf(lines, sizeof(lines), "%s\nsystem:%s\n", catalog_entry_path(single), catalog_system_name(2U));
+    clear_favorites();
+    favorites_loaded = 0;
+    search_type(0U); /* A, before Favorites could be read */
+    expect(!search_count, "a kid saw a result before Favorites loaded");
+    put("favorites.txt", lines);
+    load_favorites_and_update_view();
+    expect(search_count && selection == SEARCH_KEYS, "a kid's open search missed the new favorites");
+    search_type(12U); /* AM */
+    u32 expected = 0U;
+    for (u32 i = 0U; i < catalog.entry_count; i++)
+        if ((i == single || catalog_entry_system(i) == 2U) && strstr(catalog_entry_name(i), "AM"))
+            expected++;
+    expect(expected > 1U && search_count == expected, "a kid's narrower search missed games");
+    for (u32 i = 0U; i < search_count; i++)
+        expect(search_result[i] == single || catalog_entry_system(search_result[i]) == 2U,
+               "a kid saw a game outside the allowed lists");
+}
 static void on_the_favorite(void) {
     expect(view == VIEW_FAVORITES && item_on_row(selection) == games[1],
            "a kid's Random game didn't stay in Favorites");
@@ -635,6 +656,10 @@ static void quick_panel(void) {
     RUN(0, {6000, kid_locked}, {6001, press_menu}, {6002, kid_rows}, {6003, kid_finds_favorites_only},
         {6004, press_a}, {6005, on_search}, {6006, press_b}, {6007, kid_at_home},
         {6008, press_menu}, {6009, press_down}, {6010, press_a}, {6011, on_the_favorite}, {6012, done});
+    scenario = "a kid searches before Favorites arrives";
+    new_card();
+    RUN(0, {6000, kid_locked}, {6001, press_menu}, {6002, press_a}, {6003, on_search},
+        {6004, kid_favorites_arrive}, {6005, done});
 }
 
 /* A second press right after the panel opened (docs/GAME_SWITCH.md, A double tap). */

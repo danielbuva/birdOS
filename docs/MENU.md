@@ -247,8 +247,10 @@ digits, so the list changes with every letter. Code: `launcher/bird-search.h`.
 - **Keyboard:** the D-pad moves, A types, B erases, and leaves once nothing is typed. Up from the top row and Down from the bottom row go to the results.
 - **Results:** Up and Down move, L1 and R1 turn pages, A plays, Y marks a favorite, B goes back to the letters. The system of the lit game stands above the help line.
 - **After a game** the same search and the same row are there again. B from the keyboard then leads to Play.
-- **Cost:** nothing until the screen is opened. A letter reads every name once: under a millisecond for a few thousand games (estimate, not measured on a unit).
-  The program grows by the code and 200 KB of untouched memory. No index, no file.
+- **Cost** starts with the first letter. Search checks the whole name, including text past the first 96 letters and digits.
+  The next letter checks only games that still match. Erasing a letter or replacing the catalog checks all names again.
+  In Kids, the list also fills in when Favorites arrives. Results and the bits used to put them in order take up to
+  153 KiB in memory. Search reads no file.
 - The slot menu and `tools/frontend/plain.c` have no Search row.
 
 ## Emulator and power

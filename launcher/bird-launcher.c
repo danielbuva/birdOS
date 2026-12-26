@@ -9353,6 +9353,15 @@ __attribute__((noinline, minsize)) static void load_favorites_and_update_view(vo
     if (held_press && favorites_loaded) do_held_press();
     if (had) return;
     load_favorites();
+    /* A kid may already have typed while the card was catching up.
+     * These results are the starting point for the next letter. */
+    if (favorites_loaded && menu_lock == MENU_LOCK_KIDS &&
+        view == VIEW_SEARCH && search_length) {
+        search_run();
+        selection = SEARCH_KEYS;
+        search_update(SEARCH_KEYS, search_key, 1);
+        return;
+    }
     if (favorites_loaded && view == VIEW_FAVORITES && favorite_rows()) {
         if (return_item != ITEM_NONE) go_to_return_row();
         if (selection >= favorite_rows()) selection = favorite_rows() - 1U;

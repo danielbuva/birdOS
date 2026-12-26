@@ -3008,10 +3008,110 @@ static int search_step(u16 code, const char *message) {
     return dirty_framebuffer_matches_full(1U, message);
 }
 
-static int run_search_tests(void) {
+/* A deliberately plain answer. Fold the entire name, find each word with
+ * strstr and compare all three groups in library order. */
+static u32 reference_rank(const char *name) {
+    char folded[4096], word[SEARCH_MAX + 1U];
+    int gap = 1;
+    u8 starts[sizeof(folded)];
+    u32 n = 0U, rank = 3U;
+    for (; *name; name++) {
+        char c = *name;
+        if (c == ' ') gap = 1;
+        if (c >= 'a' && c <= 'z') c -= 32;
+        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+            if (n + 1U == sizeof(folded)) abort();
+            starts[n] = (u8)gap;
+            folded[n++] = c;
+            gap = 0;
+        }
+    }
+    folded[n] = 0;
+    for (u32 at = 0; at < search_length;) {
+        u32 length = 0;
+        while (at < search_length && search_query[at] != ' ')
+            word[length++] = search_query[at++];
+        word[length] = 0;
+        const char *hit = strstr(folded, word);
+        if (!hit) return 3U;
+        if (rank == 3U) {
+            rank = hit == folded ? 0U : 2U;
+            while (rank == 2U && hit) {
+                if (starts[hit - folded]) rank = 1U;
+                hit = strstr(hit + 1, word);
+            }
+        }
+        at++;
+    }
+    return rank;
+}
+
+static int check_search_order(void) {
+    u32 row = 0U;
+    for (u32 rank = 0U; rank < 3U; rank++)
+        for (u32 i = 0U; i < catalog.entry_count; i++) {
+            if (!kid_may_play(i) || reference_rank(catalog_entry_name(i)) != rank)
+                continue;
+            if (!check(row < search_count && search_result[row] == i,
+                       "Search omitted a game or put it in the wrong group")) return 0;
+            row++;
+        }
+    return check(row == search_count, "Search included an extra game");
+}
+
+static int run_search_libraries(void) {
+    struct catalog_view saved = catalog;
+    static u32 offsets[CATALOG_ENTRY_CAPACITY];
+    static char names[81][320];
+    const char letters[] = "AAAABBCD-ab . ? 49";
+    u32 seed = 173U;
     int ok = 1;
-    u32 word_at;
-    const char *name;
+    catalog.pool = &names[0][0];
+    catalog.entry_name_offsets = offsets;
+    for (u32 trial = 0; trial < 36U && ok; trial++) {
+        catalog.entry_count = 7U + trial * 2U;
+        for (u32 i = 0; i < catalog.entry_count; i++) {
+            offsets[i] = i * sizeof(names[0]);
+            seed = seed * 1664525U + 1013904223U;
+            u32 length = seed % 277U;
+            for (u32 j = 0; j < length; j++) {
+                seed = seed * 1664525U + 1013904223U;
+                names[i][j] = letters[seed % (sizeof(letters) - 1U)];
+            }
+            names[i][length] = 0;
+        }
+        /* A word beyond the previous cutoff, one across it, and one
+         * which changes rank as the first word gets longer. */
+        snprintf(names[0], sizeof(names[0]), "%0200u A.-BA 49", trial);
+        snprintf(names[1], sizeof(names[1]), "%095uA-B-A49", trial);
+        strcpy(names[2], "AB XXABA 49");
+        strcpy(names[3], "BAABA ABA 49");
+        strcpy(names[4], "ABA");
+        search_open();
+        for (const char *p = trial % 2U ? "ABA 49 ABA" : "B A AB 4"; *p && ok; p++) {
+            search_type(*p == ' ' ? SEARCH_KEY_SPACE :
+                        *p < 'A' ? 26U + (u32)(*p - '0') : (u32)(*p - 'A'));
+            ok &= check_search_order();
+        }
+        while (search_length && ok) {
+            search_type(SEARCH_KEY_ERASE);
+            ok &= check_search_order();
+        }
+    }
+    memset(offsets, 0, sizeof(offsets));
+    catalog.entry_count = CATALOG_ENTRY_CAPACITY;
+    search_open();
+    search_type(0U);
+    search_type(1U);
+    ok &= check(search_count == catalog.entry_count && search_result[search_count - 1U] == 65535U,
+                "Search lost the last game in a full catalog");
+    catalog = saved;
+    search_open();
+    return ok;
+}
+
+static int run_search_tests(void) {
+    int ok = run_search_libraries();
     setup_main_view();
     setup_test_framebuffer(1U, fake_framebuffer);
     pending_launch.kind = PENDING_LAUNCH_NONE;
@@ -3045,20 +3145,7 @@ static int run_search_tests(void) {
     search_press(BTN_EAST);
     ok &= check(search_length == 3U && !memcmp(search_query, "MAR", 3U),
                 "the query is not what was typed");
-    for (u32 row = 0U; row < search_count; row++) {
-        char letters[96];
-        u8 starts[96];
-        u32 length;
-        name = catalog_entry_name(search_result[row]);
-        length = search_fold(name, letters, starts, sizeof(letters) - 1U);
-        letters[length] = 0;
-        ok &= check(strstr(letters, "MAR") != 0, "a result does not match");
-    }
-    /* Names that begin with it come before names that only hold it. */
-    for (word_at = 0U; word_at + 1U < search_count; word_at++)
-        ok &= check(search_rank(catalog_entry_name(search_result[word_at])) <=
-                        search_rank(catalog_entry_name(search_result[word_at + 1U])),
-                    "results are not ordered by how they match");
+    ok &= check_search_order();
     setup_test_framebuffer(1U, fake_framebuffer);
     draw_screen();
     search_shot("search-typed");
