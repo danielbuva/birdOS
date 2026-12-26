@@ -1503,19 +1503,28 @@ static const char *missing_value(void *data, int row)
     return systems[games[((int *)data)[row]].system].directory;
 }
 
+/* Only after planning and all jobs have finished. Games changed in this
+ * run know their slot. The rest can use the sorted part of the store. */
+static int missing_rows(int *rows)
+{
+    int count = 0;
+    for (int system = 0; system < system_count; system++) {
+        struct store *s = &systems[system].store;
+        int first = systems[system].first, end = first + systems[system].count;
+        pthread_mutex_lock(&s->lock);
+        for (int g = first; g < end; g++)
+            if (!entry_now(s, g).width)
+                rows[count++] = g;
+        pthread_mutex_unlock(&s->lock);
+    }
+    return count;
+}
+
 static bool show_missing(void)
 {
-    int *rows = malloc((size_t)(game_count + 1) * sizeof(*rows)), count = 0;
+    int *rows = malloc((size_t)(game_count + 1) * sizeof(*rows));
+    int count = rows ? missing_rows(rows) : 0;
     bool leave = false;
-    for (int g = 0; rows && g < game_count; g++) {
-        struct art_entry *e = NULL;
-        struct store *s = &systems[games[g].system].store;
-        for (unsigned i = 0; i < s->count && !e; i++)
-            if (s->entry[i].game == games[g].hash && s->entry[i].width)
-                e = &s->entry[i];
-        if (!e)
-            rows[count++] = g;
-    }
     struct kit_list l = { .count = count, .label = missing_label, .value = missing_value, .data = rows, .scale = 2 };
     kit_page("WITHOUT A PICTURE");
     kit_status("To use your own, add images/NAME.png to the games folder");

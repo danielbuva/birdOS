@@ -57,7 +57,8 @@ The scraper looks up each full path in the menu's catalog, even when you choose 
 same name on other systems keep their places.
 
 The scraper processes pictures in the order they become available. Taking the next picture leaves the others in
-place, even when a whole folder is waiting.
+place, even when a whole folder is waiting. When it finishes, X lists the games without pictures. It checks each
+game's entry, including pictures added during this run.
 
 To use another picture for a game, put a PNG there and open the scraper again. JPEG isn't read there.
 

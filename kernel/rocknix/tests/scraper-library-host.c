@@ -135,6 +135,49 @@ static void waiting_pictures(void)
     free(seen);
 }
 
+static void missing(void)
+{
+    enum { N = 3600 };
+    game_count = 2 * N;
+    system_count = 2;
+    games = calloc(2 * N, sizeof(*games));
+    systems = calloc(2, sizeof(*systems));
+    assert(games && systems);
+    for (int i = 0; i < 2; i++) {
+        struct store *s = &systems[i].store;
+        systems[i].first = i * N, systems[i].count = N;
+        assert(store_open(s, ".", i ? "second" : "first"));
+        /* Old sorted entries, including a game that has left the card. */
+        for (int k = 0; k <= N; k += 2) {
+            struct art_entry e = { .game = (unsigned)k + 1, .width = k % 8 ? 4 : 0 };
+            int at = -1;
+            assert(store_set(s, &e, &at));
+        }
+        s->old = s->count;
+        /* Some old entries now have a picture, some are missing, and
+         * others were added this run, in an order unrelated to the hash. */
+        for (int k = 0; k < N; k++) {
+            int g = i * N + k;
+            unsigned key = ((unsigned)k * 703 + (unsigned)i) % N + 1;
+            games[g] = (struct game){ .hash = key, .system = i, .place = -1 };
+            if (k % 5)
+                continue;
+            struct art_entry e = { .game = key, .width = k % 3 ? 4 : 0 };
+            assert(store_set(s, &e, &games[g].place));
+        }
+    }
+    int rows[2 * N], count = missing_rows(rows), n = 0;
+    for (int g = 0; g < game_count; g++) {
+        struct store *s = &systems[games[g].system].store;
+        unsigned i = 0;
+        while (i < s->count && (s->entry[i].game != games[g].hash || !s->entry[i].width))
+            i++;
+        if (i == s->count)
+            assert(n < count && rows[n++] == g);
+    }
+    assert(n && n == count && n < game_count);
+}
+
 static void priorities(const char *which)
 {
     state = ".";
@@ -161,6 +204,8 @@ int main(int argc, char **argv)
         completed();
     else if (!strcmp(argv[1], "queue"))
         waiting_pictures();
+    else if (!strcmp(argv[1], "missing"))
+        missing();
     else if (!strcmp(argv[1], "all") || !strcmp(argv[1], "one") || !strcmp(argv[1], "invalid"))
         priorities(argv[1]);
     else

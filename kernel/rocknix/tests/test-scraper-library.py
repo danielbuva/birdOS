@@ -83,7 +83,7 @@ def priorities(work, exe):
 
 def run(work):
     exe = build(work)
-    for case in ("sharing", "completed", "queue"):
+    for case in ("sharing", "completed", "queue", "missing"):
         subprocess.run([exe, case], check=True, cwd=work)
         print("ok -", case)
     priorities(work, exe)
