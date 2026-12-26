@@ -91,6 +91,8 @@ only what the task needs:
 | Siskin, a shelf of tapes: spines, the inlay card, reels, its cost | [siskin](apps/siskin/README.md) |
 | Toucan, loud blocks with hard shadows: the grid, its cost | [toucan](apps/toucan/README.md) |
 | Merlin, a patch panel: the cable, the sequencer list, its cost | [merlin](apps/merlin/README.md) |
+| Cormorant, a see-through pocket player: the glass, the wheel, its cost | [cormorant](apps/cormorant/README.md) |
+| Oriole, a card catalog drawer: tabbed cards, its cost | [oriole](apps/oriole/README.md) |
 | Screen colours and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
 | Zoom in a game | [ZOOM](docs/ZOOM.md) |
 | A picture of one's own behind the menu at start, and the menu's colors from it | [START_PICTURE](docs/START_PICTURE.md) |

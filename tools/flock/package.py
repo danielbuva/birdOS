@@ -34,9 +34,17 @@ LOOKS = {
                "tiles", ["light", "colourful"], "brutalist blocks grid bold colour shadow poster loud", "",
                False, ("archivo-black", "space-grotesk")),
     "merlin": ("The menu as a patch panel: a cable to the chosen socket",
-               "A patch panel: an orange cable swings to the socket you choose",
+               "A patch panel: an orange cable goes to the socket you choose",
                "tech", ["light"], "synth modular patch cable socket knob sequencer lcd audio", "",
                False, ("ibm-plex-mono", "silkscreen")),
+    "cormorant": ("The menu as a see-through pocket player with a jog wheel",
+                  "A clear blue pocket player: dot letters on a green screen and a jog wheel",
+                  "tech", ["colourful", "old"], "y2k player lcd clear blue jog wheel minidisc mp3 2001", "",
+                  False, ("silkscreen",)),
+    "oriole": ("The menu as a card catalog: tabbed index cards in a drawer",
+               "A card catalog drawer: leaf through tabbed index cards",
+               "cards", ["old", "calm"], "library card catalog index drawer typewriter paper wood", "",
+               False, ("eb-garamond", "ibm-plex-mono")),
 }
 
 

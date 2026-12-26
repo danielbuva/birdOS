@@ -825,6 +825,20 @@
     "easy": true,
     "about": "The biggest letters the screen can carry, black on yellow"
    },
+   "cormorant": {
+    "picture": "looks/cormorant.jpg",
+    "clip": "looks/cormorant.mp4",
+    "kind": "tech",
+    "tags": [
+     "colourful",
+     "old"
+    ],
+    "words": "y2k player lcd clear blue jog wheel minidisc mp3 2001",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A clear blue pocket player: dot letters on a green screen and a jog wheel"
+   },
    "courser": {
     "picture": "looks/courser.jpg",
     "clip": "looks/courser.mp4",
@@ -1209,7 +1223,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A patch panel: an orange cable swings to the socket you choose"
+    "about": "A patch panel: an orange cable goes to the socket you choose"
    },
    "nightingale": {
     "picture": "looks/nightingale.jpg",
@@ -1252,6 +1266,20 @@
     "like": "vending machines",
     "moves": false,
     "about": "A vending machine: packets on coils behind glass, and a keypad"
+   },
+   "oriole": {
+    "picture": "looks/oriole.jpg",
+    "clip": "looks/oriole.mp4",
+    "kind": "cards",
+    "tags": [
+     "old",
+     "calm"
+    ],
+    "words": "library card catalog index drawer typewriter paper wood",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A card catalog drawer: leaf through tabbed index cards"
    },
    "owlet": {
     "picture": "looks/owlet.jpg",
