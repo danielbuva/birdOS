@@ -135,8 +135,19 @@ static __attribute__((noinline, minsize)) u32 saver_random(u32 below) {
     return below ? (saver_seed >> 8) % below : 0U;
 }
 
+/* Eight pixels at a time. Volatile, or the compiler makes a call to memcpy of it. */
+typedef u32 four_pixels __attribute__((vector_size(16), aligned(4), may_alias));
+static __attribute__((noinline)) void copy_pixels(volatile u32 *to, const volatile u32 *from, u32 count) {
+    for (; count >= 8U; count -= 8U, to += 8, from += 8) {
+        four_pixels first = *(const volatile four_pixels *)from, second = *(const volatile four_pixels *)(from + 4);
+        *(volatile four_pixels *)to = first;
+        *(volatile four_pixels *)(to + 4) = second;
+    }
+    for (u32 i = 0U; i < count; i++) to[i] = from[i];
+}
+
 static __attribute__((noinline)) void copy_screen(volatile u32 *to, const volatile u32 *from) {
-    for (u32 i = 0U; i < RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT; i++) to[i] = from[i];
+    copy_pixels(to, from, RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT);
 }
 
 /* A game's picture at a new place, or a small square. */
@@ -175,7 +186,7 @@ static __attribute__((noinline, minsize)) int start_saver(void) {
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 ||
         !storage_ready || read_setting(SETTING_SCREENSAVER) != 1U)
         return 0;
-    level_hide();
+    level_clear();
     finish_slide();
     clip_stop();
     copy_screen(saver_hold, (volatile u32 *)fb);

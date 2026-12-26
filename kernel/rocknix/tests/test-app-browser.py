@@ -9,6 +9,7 @@ import re
 import shutil
 import socket
 import subprocess
+from host_wait import process_read, process_wait
 import sys
 import tempfile
 import unittest
@@ -77,12 +78,16 @@ class Starter(unittest.TestCase):
             env.pop("WAYLAND_DISPLAY", None)
             run = self.enterContext(subprocess.Popen([t/"starter"], env=env, stdout=subprocess.PIPE, text=True))
             lines = []
-            for line in run.stdout:
-                lines.append(line.rstrip("\n"))
-                if line.startswith("net=") and "address=https://example.org/" in lines:
-                    break
+
+            def browser_ready():
+                for line in run.stdout:
+                    lines.append(line.rstrip("\n"))
+                    if line.startswith("net=") and "address=https://example.org/" in lines:
+                        break
+
+            process_read(run, browser_ready, "browser restart and network notification", 60)
             run.terminate()     # the exit chord
-            self.assertEqual(run.wait(4), 0)
+            self.assertEqual(process_wait(run, "browser exit chord", 4), 0)
             os.close(pad)
             screen.close()
             again = lines.index("address=") + 3

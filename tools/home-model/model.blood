@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// The launcher's Home page. An item's number stands for its address on
+/// the card. The same game selected in two lists has the same number.
+namespace home
+
+@derive(Eq, Copy)
+pub enum Tile {
+    Play, Listen, Read, Watch, Create, Tools, Recent, Manage, Quit, Favorites, Collections,
+    Game(u64), Media(u64), App(u64), System(u64), Album(u64), Place(u64),
+    Setting, Empty,
+}
+
+@derive(Eq, Copy)
+pub struct Order {
+    pub row: [Tile; 18] = [Tile.Empty; 18],
+    pub count: u64 = 0,
+}
+
+@derive(Eq, Copy)
+pub enum Page { Home, Play, Manage }
+
+@derive(Eq, Copy)
+pub enum Mode { Browse, AddTo, Arranging, Holding, Appearance }
+
+@derive(Eq, Copy)
+pub enum Choice { Hidden, Add, Remove }
+
+@derive(Eq, Copy)
+pub enum Rows { None, MoveOnly, MoveThenHome, HomeLast }
+
+@derive(Eq, Copy)
+pub enum ResultOfStep { None, Waiting, Saved, NotSaved }
+
+@derive(Copy)
+pub struct State {
+    pub live: Order,
+    pub saved: Order,
+    pub kept: Order = .{},
+    pub mode: Mode = .Browse,
+    pub result: ResultOfStep = .None,
+    pub item: Tile = .Empty,
+    pub on_tile: bool = false,
+    /// Visible rows, numbered from zero over all pages of Home.
+    pub cursor: u64 = 0,
+    pub picked: u64 = 0,
+    pub once: bool = false,
+    pub create_empty: bool = false,
+    pub tools_empty: bool = false,
+    pub storage: bool = true,
+    pub favorites_loaded: bool = true,
+    pub locked: bool = false,
+    /// Whether the new text fits and the card accepts it.
+    pub can_save: bool = true,
+}
+
+@derive(Copy)
+pub enum Action {
+    YOnTile(u64), YElsewhere(Tile), ChooseHome, ChooseMove, CloseAdd,
+    Arrange, Go(u64), A, B, LeaveView,
+}
+
+pub fn position(o: Order, tile: Tile) -> u64 {
+    for i in 0..o.count {
+        if o.row[i] == tile { return i }
+    }
+    o.count
+}
+
+fn valid(o: Order) -> bool {
+    if o.count < 2 || o.count > 18 { return false }
+    for i in 0..o.count {
+        let tile = o.row[i]
+        if tile == .Empty || tile == .Setting || position(o, tile) != i { return false }
+    }
+    position(o, .Manage) < o.count && position(o, .Quit) < o.count
+}
+
+/// Start with the decoded file. An absent or unreadable file supplies no rows.
+pub fn read(card: Order) -> State {
+    let o = card
+    if !valid(card) {
+        o = Order {
+            count: 9,
+            row: [.Play, .Listen, .Read, .Watch, .Create, .Tools, .Recent, .Manage, .Quit,
+                  .Empty, .Empty, .Empty, .Empty, .Empty, .Empty, .Empty, .Empty, .Empty],
+        }
+    }
+    State { live: o, saved: o }
+}
+
+/// The parent assigned to a root, before empty rows are hidden.
+pub fn parent(o: Order, root: Tile) -> Page {
+    if position(o, root) < o.count { return .Home }
+    if root == .Favorites || root == .Collections { return .Play }
+    .Manage
+}
+
+fn visible(s: State, tile: Tile) -> bool {
+    !(tile == .Create && s.create_empty || tile == .Tools && s.tools_empty)
+}
+
+fn slot(s: State, row: u64) -> u64 {
+    let seen: u64 = 0
+    for i in 0..s.live.count {
+        if !visible(s, s.live.row[i]) { continue }
+        if seen == row { return i }
+        seen += 1
+    }
+    s.live.count
+}
+
+pub fn selected(s: State) -> Tile {
+    let i = slot(s, s.cursor)
+    if i < s.live.count { s.live.row[i] } else { .Empty }
+}
+
+pub fn offers_move(s: State) -> bool { s.mode == .AddTo && s.on_tile }
+
+pub fn home_row(s: State) -> Choice {
+    if s.mode != .AddTo || s.item == .Manage || s.item == .Quit { return .Hidden }
+    if position(s.live, s.item) < s.live.count { return .Remove }
+    if s.live.count < 18 { .Add } else { .Hidden }
+}
+
+/// Only the rows concerned with Home, in the order Add to shows them.
+pub fn rows(s: State) -> Rows {
+    if offers_move(s) {
+        if home_row(s) == .Hidden { return .MoveOnly }
+        return .MoveThenHome
+    }
+    if home_row(s) == .Hidden { .None } else { .HomeLast }
+}
+
+fn open(s: State, item: Tile, on_tile: bool) -> State {
+    if s.locked || item == .Empty || item == .Setting { return s }
+    if !s.storage || !s.favorites_loaded { return State { result: .Waiting, ..s } }
+    let t = State { mode: .AddTo, item, on_tile, ..s }
+    if !on_tile && home_row(t) == .Hidden {
+        match item {
+            .Game(_) | .Media(_) | .App(_) | .System(_) | .Album(_) | .Place(_) => {},
+            _ => { return s },
+        }
+    }
+    t
+}
+
+fn change(s: State) -> State {
+    let choice = home_row(s)
+    if choice == .Hidden { return s }
+    let t = State { mode: .Browse, ..s }
+    if !s.can_save {
+        t.result = .NotSaved
+        return t
+    }
+    let o = s.live
+    if choice == .Remove {
+        let i = position(o, s.item)
+        o.count -= 1
+        while i < o.count {
+            o.row[i] = o.row[i + 1]
+            i += 1
+        }
+        o.row[o.count] = .Empty
+    } else {
+        let before = position(o, .Manage)
+        let i = o.count
+        while i > before {
+            o.row[i] = o.row[i - 1]
+            i -= 1
+        }
+        o.row[before] = s.item
+        o.count += 1
+    }
+    t.saved = o
+    t.live = o
+    t.result = .Saved
+    if s.on_tile && slot(t, t.cursor) == o.count { t.cursor -= 1 }
+    t
+}
+
+fn pick(s: State, once: bool) -> State {
+    State { kept: s.live, picked: s.cursor, once, mode: .Holding, ..s }
+}
+
+/// Go receives the destination chosen by the look. Move the intervening
+/// tiles one slot towards the hole, including any hidden ones.
+fn go(s: State, row: u64) -> State {
+    let to = slot(s, row)
+    if to == s.live.count { return s }
+    let t = State { cursor: row, ..s }
+    if s.mode == .Holding {
+        let i = slot(s, s.cursor)
+        let tile = s.live.row[i]
+        while i < to {
+            t.live.row[i] = t.live.row[i + 1]
+            i += 1
+        }
+        while i > to {
+            t.live.row[i] = t.live.row[i - 1]
+            i -= 1
+        }
+        t.live.row[to] = tile
+    }
+    t
+}
+
+fn put_down(s: State, cancel: bool) -> State {
+    let t = s
+    t.mode = if s.once { .Browse } else { .Arranging }
+    if cancel {
+        t.live = s.kept
+        t.cursor = s.picked
+    } else if s.cursor != s.picked {
+        if s.can_save {
+            t.saved = s.live
+            t.result = .Saved
+        } else {
+            t.live = s.kept
+            t.result = .NotSaved
+        }
+    }
+    t
+}
+
+pub fn step(s: State, a: Action) -> State {
+    let t = State { result: .None, ..s }
+    match s.mode {
+        .Browse => match a {
+            .YOnTile(row) => {
+                t.cursor = row
+                t = open(t, selected(t), true)
+            },
+            .YElsewhere(item) => { t = open(t, item, false) },
+            .Arrange => {
+                if s.storage && !s.locked {
+                    t.mode = .Arranging
+                    t.cursor = 0
+                }
+            },
+            _ => {},
+        },
+        .AddTo => match a {
+            .ChooseHome => { t = change(t) },
+            .ChooseMove => { if offers_move(t) { t = pick(t, true) } },
+            .CloseAdd | .B => { t.mode = .Browse },
+            _ => {},
+        },
+        .Arranging | .Holding => match a {
+            .Go(row) => { t = go(t, row) },
+            .A => { t = if s.mode == .Holding { put_down(t, false) } else { pick(t, false) } },
+            .B => {
+                if s.mode == .Holding { t = put_down(t, true) }
+                else { t.mode = .Appearance }
+            },
+            .LeaveView => {
+                if s.mode == .Holding { t.live = s.kept }
+                t.mode = .Browse
+            },
+            _ => {},
+        },
+        .Appearance => {},
+    }
+    t
+}

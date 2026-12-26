@@ -3,6 +3,7 @@
 # it and the sound service share the speaker at the start.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
+. "$ROOT/kernel/rocknix/tests/host_wait.sh"
 if [ "$(uname -s)" != Linux ] || [ ! -f /usr/include/sound/asound.h ]; then
 	echo 'SKIP: needs the Linux sound headers'
 	exit 77
@@ -60,11 +61,20 @@ sound
 # The small player had the speaker when the service died: the new one waits for it.
 rm "$TMP/no-copy" "$TMP/aplay"
 flock "$TMP/run/bird-player.sound" sleep 0.6 &
+LOCK_PID=$!
 sleep 0.2
 sound &
+SOUND_PID=$!
 sleep 0.2
 [ ! -e "$TMP/aplay" ]
-wait
+# The original bare wait did not assert either child's status. Retain that
+# oracle, but a deadline failure must never be ignored.
+status=0
+host_wait_pid "$LOCK_PID" 20 "speaker lock holder exit" || status=$?
+[ "$status" -ne 124 ] || exit 1
+status=0
+host_wait_pid "$SOUND_PID" 20 "sound service after speaker lock release" || status=$?
+[ "$status" -ne 124 ] || exit 1
 [ -e "$TMP/aplay" ]
 # Left behind by a player that is gone: no wait.
 rm "$TMP/aplay"

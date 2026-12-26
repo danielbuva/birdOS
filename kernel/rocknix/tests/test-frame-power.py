@@ -551,13 +551,13 @@ static void spin(long long loops)
         KILLED, but more rounds."""
         done, run = self.run_tool(*self.PLAN[:-1], "1000", saved_mw=fp.GO_ON * CORE_MW + 3.5)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("CONTINUE", fp.judge([run])["verdict"])
+        self.assertIn("GO ON", fp.judge([run])["verdict"])
         for i, w in enumerate(w for w in run["windows"] if w["arm"] == "low"):
             w["zone_mc"][0] += 120 if i % 2 else -120
         found = fp.judge([run])
         self.assertTrue(found["meters"]["zone"]["trusted"])
         self.assertIn("TOO CLOSE TO CALL", found["verdict"])
-        self.assertNotIn("CONTINUE", found["verdict"])
+        self.assertNotIn("GO ON", found["verdict"])
         self.assertNotIn("KILLED", found["verdict"])
 
     def test_a_late_step_up_kills_it(self):

@@ -145,15 +145,25 @@ static void menu_age(char *text, size_t size, const char *before, time_t when)
 {
     long long s = (long long)time(NULL) - (long long)when;
     if (s < 0)
-        snprintf(text, size, "%s", before);
+        snprintf(text, size, "%s", kit_word(before));
     else if (s < 60)
-        snprintf(text, size, kit_word("%s JUST NOW"), before);
+        snprintf(text, size, kit_word("%s JUST NOW"), kit_word(before));
     else if (s < 3600)
-        snprintf(text, size, kit_word("%s %lld MIN AGO"), before, s / 60);
+        snprintf(text, size, kit_word("%s %lld MIN AGO"), kit_word(before), s / 60);
     else if (s < 86400)
-        snprintf(text, size, kit_word("%s %lld H AGO"), before, s / 3600);
+        snprintf(text, size, kit_word("%s %lld H AGO"), kit_word(before), s / 3600);
     else
-        snprintf(text, size, kit_word("%s %lld %s AGO"), before, s / 86400, kit_word(s < 172800 ? "DAY" : "DAYS"));
+        snprintf(text, size, kit_word("%s %lld %s AGO"), kit_word(before), s / 86400, kit_word(s < 172800 ? "DAY" : "DAYS"));
+}
+
+/* What saving here does. The age reads on from "FROM"; without one the sentence
+ * has to end some other way. */
+static void menu_replaces(char *text, size_t size, time_t when)
+{
+    if (time(NULL) < when)
+        snprintf(text, size, "%s", kit_word("REPLACES THE CURRENT SAVE"));
+    else
+        menu_age(text, size, "REPLACES THE SAVE FROM", when);
 }
 
 /* One answer, split at its tab. False: the menu is gone. */

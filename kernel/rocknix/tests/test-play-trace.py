@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from host_wait import process_read
 import sys
 import tempfile
 import unittest
@@ -147,7 +148,7 @@ class Live(unittest.TestCase):
     def test_known_work(self):
         load = subprocess.Popen([self.load], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         try:
-            self.assertEqual(load.stdout.readline(), "ready\n")
+            self.assertEqual(process_read(load, load.stdout.readline, "trace load ready"), "ready\n")
             plain = self.record("--seconds", "2", "--warm", "400", "--top", "60")
             placed = self.record("--seconds", "1", "--warm", "400", "--arm", "trial", "--place", "load-beat=1,nice:5",
                                  "--place", "load-*=2")
@@ -183,7 +184,7 @@ class Live(unittest.TestCase):
     def test_stop_puts_threads_back(self):
         load = subprocess.Popen([self.load], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         try:
-            load.stdout.readline()
+            process_read(load, load.stdout.readline, "trace load ready")
             tasks = [int(p) for p in os.listdir(f"/proc/{load.pid}/task")]
             before = [os.sched_getaffinity(x) for x in tasks]
             trace = subprocess.Popen([self.trace, "--seconds", "60", "--place", "load*=1"],
@@ -193,7 +194,7 @@ class Live(unittest.TestCase):
             except subprocess.TimeoutExpired:
                 self.assertEqual(os.sched_getaffinity(tasks[0]), {0})
             else:
-                self.skipTest(trace.stderr.read().strip())
+                self.skipTest(process_read(trace, trace.stderr.read, "early trace stderr EOF").strip())
             trace.terminate()
             out, _ = trace.communicate(timeout=10)
             self.assertEqual(json.loads(out)["stopped_early"], 1)

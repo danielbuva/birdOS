@@ -18,5 +18,5 @@ of his work (https://www.davidrevoy.com/article1178). The pictures here are only
 | Create | Spell of Gravity | 2022-12-02 | https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2022-12-02_Spell-of-Gravity_by-David-Revoy.jpg |
 | Tools | vertical cover book two | 2016-11-14 | https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2016-11-14_vertical-cover-book-two_screen_by-David-Revoy.jpg |
 | Recent | Dawn | 2020-03-04 | https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2020-03-04_Dawn_by-David-Revoy.jpg |
-| Manage | In Bloom | 2022-03-02 | https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2022-03-02_In-Bloom_by-David-Revoy.jpg |
+| Settings | In Bloom | 2022-03-02 | https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2022-03-02_In-Bloom_by-David-Revoy.jpg |
 | Quit | Asleep | 2022-06-30 | https://www.peppercarrot.com/0_sources/0ther/artworks/low-res/2022-06-30_Asleep_by-David-Revoy.jpg |

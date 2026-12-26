@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// The menu nobody touches: it dims after a minute and asks for sleep after the chosen wait. It runs on
+/// behind a shut lid and hears nothing of that. Times are milliseconds, levels the panel's raw ones.
+namespace pw
+
+const MINUTE: u64 = 60000
+pub const DIM: u64 = 25
+
+@derive(Eq, Copy)
+pub enum Touch { Press, Volume(u64), Sleep, Wake, Plug, Unplug }
+
+@derive(Eq, Copy)
+pub struct Light {
+    pub level: u64 = 250,
+    /// The level to come back to, in /run/bird/menu-dim. Zero: no file. Whoever removes it writes the level.
+    pub record: u64 = 0,
+    /// The menu's own idea of being dimmed.
+    pub dimmed: bool = false,
+    pub dim_on: bool = true,
+    /// Zero: it has dimmed, or was told not to, and waits for a button.
+    pub dim_at: u64 = 0,
+    pub sleep_minutes: u64 = 0,
+    pub sleep_at: u64 = 0,
+    /// A sleep deadline passed while the handheld slept.
+    pub slept: bool = false,
+    pub asleep: bool = false,
+    pub saved: u64 = 0,
+    pub cable: bool = false,
+    /// When the menu asked for sleep. It ends with that.
+    pub asked: Option<u64> = .None,
+}
+
+/// The menu starts, or something lit it.
+pub fn fresh(l: Light, now: u64) -> Light { Light { dimmed: false, dim_at: now + MINUTE, ..l } }
+
+fn plan(l: Light, now: u64) -> Light {
+    Light { sleep_at: if l.sleep_minutes == 0 { 0 } else { now + l.sleep_minutes * MINUTE }, ..l }
+}
+
+/// The next deadline alone, at its own time.
+fn deadline(l: Light) -> Light {
+    let t = l
+    if l.dim_at != 0 {
+        t.dim_at = 0
+        if l.dim_on && l.level > DIM {
+            t.record = l.level
+            t.level = DIM
+            t.dimmed = true
+        }
+        t.slept = false
+        return plan(t, l.dim_at)
+    }
+    t = plan(l, l.sleep_at)
+    if l.asleep { t.slept = true }
+    else if l.slept { t.slept = false }
+    else if !l.cable { t.asked = .Some(l.sleep_at) }
+    t
+}
+
+/// Everything that is due before `now`.
+pub fn until(l: Light, now: u64) -> Light {
+    let t = l
+    while t.asked is .None && (t.dim_at != 0 && t.dim_at < now || t.dim_at == 0 && t.sleep_at != 0 && t.sleep_at < now) {
+        t = deadline(t)
+    }
+    t
+}
+
+pub fn touch(l: Light, what: Touch, now: u64) -> Light {
+    let t = l
+    match what {
+        .Press => {
+            if l.record != 0 { t.level = l.record }
+            t.record = 0
+            t = fresh(t, now)
+        },
+        // The volume keys with Menu held, in another program.
+        .Volume(level) => {
+            t.level = level
+            t.record = 0
+            if l.dimmed { t = fresh(t, now) }
+        },
+        // bird-standby. The panel is off, its level stays.
+        .Sleep => {
+            t.asleep = true
+            t.saved = if l.record != 0 { l.record } else { l.level }
+        },
+        .Wake => {
+            t.asleep = false
+            t.record = 0
+            t.level = l.saved
+            if l.dimmed { t = fresh(t, now) }
+        },
+        .Plug => { t.cable = true },
+        .Unplug => { t.cable = false },
+    }
+    t
+}

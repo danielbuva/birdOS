@@ -30,7 +30,7 @@ f9ca1dd011d7f2ec  kernel/rocknix/stock-root/supervisor.sh:supervisor_signal
 6791e359920526c9  kernel/rocknix/stock-root/supervisor.sh:first_game
 0b3106d397b539e8  kernel/rocknix/stock-root/supervisor.sh:join_first_game
 2e11203323b0eacb  kernel/rocknix/stock-root/supervisor.sh:run_games
-057e3d92dc598a50  kernel/rocknix/stock-root/supervisor.sh:run_content
+d679a916b9849324  kernel/rocknix/stock-root/supervisor.sh:run_content
 0571201e0c504562  kernel/rocknix/stock-root/supervisor.sh:wait_content_cleanup
 ac9fede571d7aee3  kernel/rocknix/stock-root/supervisor.sh:early_menu_stopped
 f9f5737649099be6  kernel/rocknix/stock-root/supervisor.sh:leave_own_theme
@@ -46,6 +46,6 @@ b292513a91b01fad  kernel/rocknix/stock-root/bird-early.sh:watchdog
 7ae81b30a45494de  tools/system/bird-dev.c:second_card
 79c80cceff6939e4  tools/system/bird-dev.c:watch
 39f35741699ae4e1  tools/system/bird-owner.h:second_ready
-edff33e3ce5656b0  bird-second-card.py
+856b8a313328b566  bird-second-card.py
 ae2e66af3f8c1954  kernel/rocknix/provision/two_lines.py
 f6fc68747b73352b  kernel/rocknix/stock-root/post-flash.sh

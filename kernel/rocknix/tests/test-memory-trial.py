@@ -7,6 +7,7 @@ import os
 import runpy
 import signal
 import subprocess
+from host_wait import process_read, process_wait
 import sys
 import tempfile
 import time
@@ -57,8 +58,9 @@ def child_observation_available():
     )
     with subprocess.Popen([sys.executable, "-c", command], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, text=True) as probe:
+        line = process_read(probe, probe.stdout.readline, "child observation PID")
         try:
-            known = int(probe.stdout.readline())
+            known = int(line)
             children = Path(f"/proc/{probe.pid}/task/{probe.pid}/children")
             try:
                 observed = children.read_text().split()
@@ -73,7 +75,7 @@ def child_observation_available():
             return True
         finally:
             probe.stdin.close()
-            assert probe.wait(5) == 0
+            assert process_wait(probe, "child observation exit", 5) == 0
 
 
 observe_guard = child_observation_available()
@@ -112,7 +114,7 @@ with tempfile.TemporaryDirectory() as tmp:
                                  env=dict(os.environ, MEMTRIAL_ROOT=tmp,
                                           MEMTRIAL_SYSTEMCTL=str(systemctl)),
                                  stdout=subprocess.PIPE, text=True)
-        assert child.stdout.readline() == "held\n", "guard did not start"
+        assert process_read(child, child.stdout.readline, "memory trial guard held") == "held\n", "guard did not start"
         return child
 
     def until(what):

@@ -53,6 +53,14 @@ is_key_pressed() {
   done
   return 1
 }
+KEY_VOLUMEDOWN=114
+KEY_VOLUMEUP=115
+recovery_mode() {
+  if ! is_key_pressed $KEY_VOLUMEDOWN; then
+    return
+  fi
+  g=/sys/kernel/config/usb_gadget/msc
+}
 check_disks() {
   fsck_mock "$RUN_FSCK_DISKS"
       /usr/sbin/fsck -T -M -p -a ${RUN_FSCK_DISKS} >/dev/fsck.latest 2>&1
@@ -80,7 +88,9 @@ clear >/dev/console
 hidecursor
 grep '^\(nameserver\|domain\) ' /proc/net/pnp 2>/dev/null | grep -v '^nameserver 0\.0\.0\.0$' > /etc/resolv.conf
 debug_msg "Unique identifier for this client: ${MACHINE_UID:-NOT AVAILABLE}"
-for BOOT_STEP in mount_flash cleanup_flash mount_sysroot mount_storage prepare_sysroot
+for BOOT_STEP in \
+    recovery_mode \
+    mount_flash cleanup_flash mount_sysroot mount_storage prepare_sysroot
 do
   ${BOOT_STEP}
 done
@@ -164,7 +174,7 @@ switch-root
 EOF
 # The pre-launch fragment must have everything it needs without parsing
 # the recovery and storage functions. The stock splash stays overridden.
-sed -n '/^if \/opt\/bird\/bird-early-fifo; then$/,/^fi$/p; /^if .*platform_init/p; /^printf .*25l/p; /echo 0 .*cursor_blink/p; /^bird_start()/,/^bird_start init-start$/p; /^unset BIRD_FRESH_FIFO/p; /^bird_console()/p; /^load_splash()/p; /^is_key_pressed()/p; /^mount_flash()/p' \
+sed -n '/^if \/opt\/bird\/bird-early-fifo; then$/,/^fi$/p; /^if .*platform_init/p; /^printf .*25l/p; /echo 0 .*cursor_blink/p; /^bird_start()/,/^bird_start init-start$/p; /^unset BIRD_FRESH_FIFO/p; /^bird_console()/p; /^load_splash()/p; /^mount_flash()/p' \
     "$PAYLOAD/init" >"$PAYLOAD/actual-order"
 cat >"$PAYLOAD/expected-order" <<'EOF'
 if /opt/bird/bird-early-fifo; then
@@ -183,7 +193,6 @@ bird_start init-start
 unset BIRD_FRESH_FIFO
 bird_console() {
 load_splash() { echo original; }
-is_key_pressed() {
 mount_flash() {
 load_splash() { :; }
 EOF
@@ -445,51 +454,13 @@ BIRD_SYSTEM_BIND_MOUNTED=1
 IMAGE_SYSTEM=alternate
 [ "$(mount_sysroot)" = '/flash/alternate /sysroot ro,loop' ]
 
-# Exercise the generated recovery function with private input fixtures.
-mkdir "$PAYLOAD/input"
-touch "$PAYLOAD/input/event0" "$PAYLOAD/input/event2" "$PAYLOAD/input/event4"
-printf '%s\n' gpio-keys-volume >"$PAYLOAD/name"
-sed -n '/^is_key_pressed() {/,/^}/p' "$PAYLOAD/init" |
-    sed "s|/sys/class/input/event2/device/name|$PAYLOAD/name|g; s|/dev/input/|$PAYLOAD/input/|g; s|/opt/bird/bird-card-keys|volume_sample|g" >"$PAYLOAD/keys"
-. "$PAYLOAD/keys"
-volume_sample() {
-    [ "$1" = --volume-down ] || return 1
-    echo sample >>"$PAYLOAD/calls"
-    printf '%s' "$SAMPLE"
-}
-evtest() {
-    [ "$1" = --query ] && [ "$3" = EV_KEY ] || fail 'invalid evtest arguments'
-    printf '%s/%s\n' "${2##*/}" "$4" >>"$PAYLOAD/calls"
-    case "${2##*/}" in
-        event2) return "$VOLUME_STATUS" ;;
-        event4) return 10 ;;
-        *) return 0 ;;
-    esac
-}
-check_keys() {
-    VOLUME_STATUS=$1
-    : >"$PAYLOAD/calls"
-    result=0
-    is_key_pressed "$2" || result=$?
-    [ "$result" = "$3" ] || fail "unexpected recovery key status $result"
-    [ "$(paste -sd ' ' "$PAYLOAD/calls")" = "$4" ] || fail 'unexpected recovery queries'
-}
-SAMPLE=0
-check_keys 10 114 1 sample
-SAMPLE=1
-check_keys 0 114 0 sample
-check_keys 10 115 0 'event2/115'
-for SAMPLE in '' invalid 01; do
-    check_keys 0 114 1 'sample event2/114'
-    check_keys 10 114 0 'sample event2/114'
-    check_keys 1 114 0 'sample event2/114 event0/114 event2/114 event4/114'
-done
-SAMPLE=0
-touch "$PAYLOAD/input/event5"
-check_keys 0 114 0 'event0/114 event2/114 event4/114'
-rm "$PAYLOAD/input/event5"
-printf '%s\n' gpio-keys-lid >"$PAYLOAD/name"
-check_keys 0 114 0 'event0/114 event2/114 event4/114'
+# Volume Down held at the start is an ordinary start: the pinned /init's own
+# rescue, its step and its key check are gone, and the steps around it are not.
+! grep -n 'recovery_mode\|is_key_pressed\|KEY_VOLUME\|evtest\|usb_gadget' "$PAYLOAD/init" ||
+    fail 'the old volume-key recovery is still there'
+[ "$(sed -n '/^for BOOT_STEP in/,/^do$/p' "$PAYLOAD/init" | tr -s ' \\\n' ' ')" = \
+    'for BOOT_STEP in mount_flash cleanup_flash mount_sysroot mount_storage prepare_sysroot do ' ] ||
+    fail 'the start lost a step'
 
 # Only our own system hands over in one program. Whatever it leaves goes
 # through the old lines: all of them, or SYSTEM's overlay script alone.
