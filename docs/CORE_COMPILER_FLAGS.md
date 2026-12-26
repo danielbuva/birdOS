@@ -33,7 +33,7 @@ listed below. No change to DeSmuME is proposed.
 
 The mGBA row is the c758314 make route. From 0756cfb the core builds with
 CMake only, and cores.sh passes the same flags plus `-ffast-math`, since the
-CMake target appends `-O3` after them ([GAMING_STACK](GAMING_STACK.md#mgba-version)).
+CMake target appends `-O3` after them ([GAMING_STACK](EMULATORS.md#mgba-version)).
 The matched pair below predates that change.
 | Snes9x | AArch64 | -mcpu=cortex-a53 -O2 -flto -O3 -fomit-frame-pointer | already LTO; omit explicit |
 | PCSX ReARMed | AArch64 / armhf | -mcpu=cortex-a53 -O2 -O3; armhf also passes -marm | neither in this H700 route |

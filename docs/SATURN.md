@@ -1,0 +1,226 @@
+# Saturn
+
+What birdOS changes in the Saturn emulator (YabaSanshiro), what each part gave, and what has to pass before the
+parts that are off go on. Upstream's own work is judged in [SATURN_UPSTREAM_REVIEW](SATURN_UPSTREAM_REVIEW.md).
+
+| Part | State |
+| --- | --- |
+| [Save states that go on exactly](#saturn-save-states) | On |
+| [Speed: three patches, our translator, our drawing](#saturn-games-at-speed) | On main, off |
+| [The sound chip in batches](#saturns-sound-chip-in-batches) | An option of the core, off |
+
+## Saturn games at speed
+
+2026-12-24. **On main, off, in no build:** `saturn_nuub=1` in
+[cores.sh](../tools/system/cores.sh) adds three patches from nuubOS and one of ours to
+the core. The largest cost of the game's own thread was copying: 14 to 36% of its time. The core
+keeps the parts of a picture in one large image, wrote it straight into the GPU's memory,
+and the driver read it back from there, which is slow memory without a cache.
+
+| Patch | What changes |
+| --- | --- |
+| [atlas](../tools/system/saturn-nuub-atlas.patch) | The image stays in ordinary memory. Four textures take turns, so an upload doesn't wait for the GPU |
+| [dirty bitmap](../tools/system/saturn-nuub-dirty-bitmap.patch) | A write to memory finds changed code by a bit, not a search |
+| [idle](../tools/system/saturn-nuub-scsp-idle.patch) | The sound thread sleeps 50 microseconds at a time when it has caught up, and no longer keeps a whole core busy |
+| [waiting loop](../tools/system/saturn-wait-loop.patch) (ours) | A loop that only waits for the other processor is skipped also when it reads a byte at an offset. Two entries of the core's table were swapped |
+
+Measured on B from memory, build 19's RetroArch, the games playing their own openings,
+the same emulated frames. Medians of three starts for Virtua Fighter 2 (its last 3,000
+of 9,000 frames, the heavy part) and two for the others. Full speed is 60:
+
+| Game | Speed before | Speed after | Game's thread, ms a frame | Sound thread, ms a frame |
+| --- | ---: | ---: | --- | --- |
+| Virtua Fighter 2 | 19.9 | 30.9 | 34.0 to 23.5 | 30.4 to 10.2 |
+| Sega Rally | 24.1 | 35.1 | 41.8 to 29.4 | 40.2 to 7.6 |
+| NiGHTS | 47.5 | 56.4 | 19.3 to 15.9 | 16.5 to 5.4 |
+
+This table is without the waiting loop. In Sega Rally the second processor spends 56%
+of all SH-2 cycles waiting for the first in one small loop. With the loop skipped,
+measured on B, two starts each over 7,000 frames, means: Sega Rally 37.5 to 41.3 and
+20.7 to 24.7 pictures drawn a second, its game thread 29.3 to 24.6 ms a picture.
+Virtua Fighter 2 (50) and NiGHTS (57) stay the same. Dot's shorter code for the sound
+chip's effects (branch `dot/saturn-dsp-review`, bdf19e77) was in the same runs and added
+nothing (Rally 41.2), so it is not taken.
+
+One patch at a time in Virtua Fighter 2: atlas 29.5, dirty bitmap 20.5, idle 19.9.
+Our own [sound in batches](#saturns-sound-chip-in-batches) alone changed nothing (20.0),
+and together with the three it was no faster (30.9) or slower (NiGHTS 53.8): it stays
+off. Memory use is the same.
+
+**Checked.** The core with all four passes its own check: eight generated programs, 0
+of 960 frames differ between its sound threads, 0 after a resume, and older states load
+(`check-saturn.py source`, on the host, nothing drawn). Against the core without them
+only one patch at a time was compared, with
+[equal states and frames](SATURN_UPSTREAM_REVIEW.md#independent-target-object-results-verified-arm64-qemu-user-only).
+The pictures in the three games show no visible damage, also with the waiting loop.
+Saved positions and save files go both ways between today's core and the one with
+nuubOS's three patches: 24 of 24 starts on B, and all 12 save files come back unchanged.
+What is owed before it is switched on: [the list below](#before-the-saturn-changes-go-on).
+
+**Next step, on main, off, measured on B:** `saturn_sh2=1` beside `saturn_nuub=1`. Build 19's RetroArch,
+the first 7,000 pictures of each game's own opening, two rounds by turns, both within 2%:
+
+| Game | Game's thread, ms a picture | Speed (full is 60) | Memory of the player, MB |
+| --- | --- | --- | --- |
+| Virtua Fighter 2 | 19.9 to 16.1 | its heavy end 31 to 38, the middle draws 60 instead of 27 pictures | 254 to 172 |
+| Sega Rally | 24.5 to 20.9 | its heavy part 29 to 38, now 34 to 45 | 293 to 196 |
+| NiGHTS | 15.9 to 13.5 | 52 to 59, now 60 nearly everywhere | 261 to 143 |
+
+Translated code is now 2% of the thread in Sega Rally and 16 to 19% in the other two. The largest parts left are
+the graphics driver (15 to 29%, [MESA_UPLOAD](MESA_UPLOAD.md)), copies (6 to 13%) and the sprites and tiles below.
+
+What it does: it puts
+[our own SH-2 translator](../tools/system/saturn-sh2.patch) into the core. After the three
+patches about half of the game's thread is translated code of the console's two processors.
+The core's translator copies a fixed piece of code for each instruction: registers come
+from memory and go back, each memory access is a call, each block returns to C++ to find
+the next one. Ours keeps all sixteen registers in processor registers, also from block to
+block, reads and writes the work RAM directly, and jumps on by itself. What a block costs
+the game, where a time slice ends and what a saved position holds stay the same to the bit.
+
+[check-saturn-translator.py](../tools/cloud/check-saturn-translator.py) runs both side by
+side in the emulator: random programs on both processors, all instructions covered, and the
+whole console with its test program and a saved position. 240 runs with
+109,000 translated blocks and four consoles: the same everywhere, emulated, no measure of speed.
+Two faults of the core turned up. Its table for code in the cache was written past its end
+when a game used an address above the cache's 32 KB: fixed in the patch. `mac.w` without
+saturation loses the upper half of the sum: kept as it is, so that both give the same
+results, and to be corrected in both at once.
+
+**Tiles and sprites, on main, off:** `saturn_draw=1` adds
+[shorter code](../tools/system/saturn-draw.patch) for turning the console's tiles and sprites
+into a picture's parts. In the recordings from B that is 18% of the game's thread in NiGHTS,
+8% in Virtua Fighter 2 and, with backgrounds that scroll line by line, 11% in Sega Rally. The core asks the same questions for every
+pixel; within one tile only the pixel's number changes, so ours asks once and turns eight or
+sixteen numbers into colors at a time. What hangs on the single pixel stays with the core.
+[check-saturn-drawing.py](../tools/cloud/check-saturn-drawing.py) compares both, byte by byte:
+60,000 random tiles, bitmaps, sprites and scrolling maps, 0 different, and all three planted faults found
+(emulated, no measure of speed). Saved positions don't hold any of it.
+
+Measured on B on 2026-12-25 together with [the shorter upload in the graphics driver](MESA_UPLOAD.md), two rounds
+of the same scenes, `saturn_nuub` and `saturn_sh2` in both. Time of the game's own thread for one picture:
+
+| Game | Old driver, old drawing | New driver, new drawing |
+| --- | --- | --- |
+| Sega Rally | 20.8 ms (47.3 pictures a second) | 14.8 ms (57.2) |
+| Virtua Fighter 2 | 13.6 ms | 12.2 ms |
+| NiGHTS | 13.0 ms | 11.4 ms |
+
+### Before the Saturn changes go on
+
+`saturn_nuub`, `saturn_sh2` and `saturn_draw` go on together or not at all. "Old" is the core of build 20.
+
+| # | What has to pass | Games | Time on B | State |
+| --- | --- | --- | --- | --- |
+| 1 | Played exactly the same way, the console's memory is the same every 60 pictures and a whole position every 600, over 9,000 pictures: old translator against new | NiGHTS, Virtua Fighter 2, Sega Rally, Burning Rangers, Panzer Dragoon Saga (first disc) and up to six more | 10 to 15 min a game | queued |
+| 2 | In the same runs, each tile, bitmap and sprite drawn by our code and by the core's: 0 different | the same | with 1 | queued |
+| 3 | Positions at 1,800 and 5,400 pictures, made by either core, go on in both for 900 pictures with the same memory | the same | with 1 | queued |
+| 4 | The same between build 20's core and the new one with all patches, so also across the waiting loop | NiGHTS, Virtua Fighter 2, Sega Rally | 30 min | queued |
+| 5 | Out of the game and in again through birdOS, three times each way between the two cores; the picture goes on where it was | the same three | 35 min | queued |
+| 6 | The save file in the console's memory is the same to the byte after each run of 1, and opens in the other core | all | with 1 | queued |
+| 7 | 60,000 pictures (17 min) in one go: no standstill, memory use does not grow | NiGHTS | 20 min | queued |
+| 8 | Pictures of old and new side by side, looked at one by one | all | none | after 1 |
+| 9 | Speed no lower than the old core in any game of 1, with the driver of the build it goes into | all | 5 min a game | after 1 |
+| 10 | Somebody listens: music and effects in three games, two minutes each, and after going on from a position | three | 15 min | needs the owner |
+
+1 to 7 take about three hours and run by themselves. A single difference in 1, 3 or 6 is a fault to find first, not a
+matter of taste. The console's sound chip runs [in batches](#saturns-sound-chip-in-batches) for 1 to 4, because only
+then does a game repeat itself exactly. The old core plays its first game twice to show that it does. 5, 7 and 9 use
+the ordinary sound path. In the emulator, with a program of our own: two runs of the old core, one of the new and one of
+build 20's give the same memory and the same position to the byte, and a position of each goes on in the others the same way.
+
+## Saturn's sound chip in batches
+
+2026-12-22. **In the core, off by default.** [saturn-sound.patch](../tools/system/saturn-sound.patch)
+adds the core option `yabasanshiro_sound_thread`: `follow` is today's path, `batch`
+the new one. It takes effect when a game starts. Everything here ran on the host with
+generated programs. No unit and no commercial game has run it.
+
+**Today.** The main thread runs both SH-2s and the drawing. The sound chip and its
+68000 run in a thread of their own, which spins until the main thread has moved on
+([why that costs a core](SCHEDULING.md#work-that-spins)). When the SH-2s read a sound
+register they get whatever the thread has reached by then, so two runs of one game
+never match exactly.
+
+**In batches.** The thread sleeps until 32 samples are due (about 16 wakeups a frame)
+or the frame ends. Whatever depends on the chip's state first brings it up to the
+current time:
+
+| Who touches the chip | What happens |
+| --- | --- |
+| An SH-2 or its DMA reads or writes a sound register or sound RAM | The chip runs up to now, in the game's thread or by waiting for the thread that is on it |
+| Sound off, sound on, reset, a save or a load | Same |
+| The 68000, the chip's timers and its interrupts to the 68000 | Nothing: they live inside the batch and keep their exact sample |
+| The end of a frame | The thread finishes the frame's samples and hands them over, as today |
+| The game turned on the chip's interrupt to the SH-2s | The thread follows without a pause, as today, for as long as it is on. The interrupt can't be foreseen, so a batch would deliver it late |
+
+The thread also no longer binds itself to CPU 3: waking up there would put it on top
+of whatever took that core meanwhile.
+
+**The same sound.** The control is today's code with the SH-2s held until the chip has
+caught up, because today's free run doesn't repeat. Samples, sound RAM, registers,
+timers and interrupts were compared after every frame.
+
+| Case | Frames | Different |
+| --- | --- | --- |
+| Eight kinds of generated program, three seeds each | 7200 | 0 |
+| 50 Hz, and a reset in mid-game | 500 | 0 |
+| The AArch64 core in qemu-user, a shorter run of the same | all | 0 |
+| `follow` against the unpatched core | 180 | 0 |
+| Save states | Byte for byte the same on both paths, and each continues the other's | 0 |
+
+The thread sanitizer reports no race in batches and 87 in five frames of today's thread.
+
+**Work per frame on the host**, with a game slowed to about 5.5 ms a frame:
+
+| Program | Thread today | In batches | Sleeps a frame, today and in batches |
+| --- | --- | --- | --- |
+| Quiet, the chip plays by itself | 5.6 to 6.4 ms | 1.5 ms | 1 and 15.6 |
+| Streams sound from the SH-2s | same | 0.4 to 0.5 ms | 1 and 12.3 |
+| Everything at once | same | 0.5 to 0.6 ms | 1 and 16.4 |
+| The interrupt to the SH-2s is on | 5.2 to 5.3 ms | 5.2 to 5.3 ms | It never sleeps, no gain |
+
+The game's own thread took no longer in any of them. A game starts about 0.2 s sooner
+and a save state is about 35 ms shorter, because fixed sleeps are gone.
+
+**Rerun.** `python3 tools/system/check-saturn.py source DIR` with the patched source
+(21 s). The recipe runs the same check on the objects it just built, so on the Mac's
+AArch64 builder it also covers that processor's memory order, which qemu doesn't.
+
+Its save states used to differ from the game that made them. That is fixed in the
+[next section](#saturn-save-states).
+
+**Needs a unit.** B18 in HANDHELD_CHECKS.
+
+## Saturn save states
+
+2026-12-22. **Fixed in the core, on for everyone.** [saturn-state.patch](../tools/system/saturn-state.patch).
+A resume point on the unpatched core opened, but in a new session the game never went
+on as it had been: every frame after it differed. The state left out:
+
+- all registers of the 68000 that plays the music, and how far into the frame the
+  sound chip was;
+- the CD music already read, up to two seconds;
+- the disc drive's timing, its half-read sector and its link to a transfer under way.
+  A game saved during a transfer would follow an empty pointer in a new session
+  (from the source, not seen in a game);
+- interrupts waiting for the SH-2s. The recompiler counted them as zero;
+- the SH-2s' watchdog timers and leftover cycles, the interlace field, and smaller
+  clocks.
+
+They go in one new chunk at the end. **Older states still load**, and go on as they
+did before: what they never held can't come back. The unpatched core loads new states
+too, so the state number stays 1. A state grows from 4.85 to 5.22 MB before packing,
+nearly all of it the CD music. Music already played is written as zeros.
+
+The recompiler also charged a game for reading ahead when it compiled a block. After a
+load every block is compiled anew, so the game lost cycles. Compiling is now free.
+
+**Host.** Eight generated programs, each saved and opened in a new session and in the
+middle of a running one: 0 of 480 frames differ in sound, sound chip, memory, registers
+and clocks. The AArch64 core with its recompiler gives the same in qemu-user. Also equal:
+50 Hz, and states crossing between `follow` and `batch`. The check runs after every
+build of the core.
+
+**Not covered.** What the GPU has drawn, so the first picture after a resume can be off
+as before. The check doesn't draw. No unit and no commercial game has run it: B18.
