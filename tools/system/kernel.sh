@@ -333,9 +333,9 @@ records_beside=1
 early_spans=0
 [ "$early_spans" = 0 ] || recipe_patch "$recipe/early-spans.patch" -p1 --fuzz=0
 # A driver that comes before the pin controller is tried again. Its error line went out on the
-# serial port at 115,200 baud, 7 ms of standing still on A in every start
+# serial port at 115,200 baud, 7 ms of standing still on A in every start. On for build 23
 # (docs/LINUX_BEFORE_MENU.md#a-line-on-the-serial-port).
-quiet_retry=0
+quiet_retry=1
 [ "$quiet_retry" = 0 ] || recipe_patch "$recipe/quiet-retry.patch" -p1 --fuzz=0
 # Drivers that missed the pin controller are tried again beside the other initcalls, on another
 # core, and not after them all while the boot core waits (docs/LINUX_BEFORE_MENU.md#drivers-that-are-tried-twice).
@@ -345,19 +345,19 @@ retry_early=0
 # (docs/LINUX_BEFORE_MENU.md#fewer-questions-to-the-power-chip). It only reads.
 power_chip_blocks=0
 [ "$power_chip_blocks" = 0 ] || recipe_patch "$recipe/power-chip-blocks.patch" -p1 --fuzz=0
-# Six pieces for the kernel after next, each off until the complete guest and A have run it
-# (docs/LINUX_BEFORE_MENU.md#what-a-start-does-with-names and
+# Six pieces, on for build 23 after complete starts in the emulator, except files_later, which waits until
+# the others have run on a handheld (docs/LINUX_BEFORE_MENU.md#what-a-start-does-with-names and
 # docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu). Files in /dev are made beside the start,
 # not one by one in front of it. Names take fewer steps (needs driver_match and sysfs_activate).
 # A driver and a device without a string in common are told apart by one test. Four in ten names in
 # /sys are made 100 ms after /init has started, and bird-init waits for them. Atomics and device
 # reads come only in the form a Cortex-A53 has. The linker drops what nothing refers to.
-nodes_beside=0
-start_names=0
-driver_bits=0
+nodes_beside=1
+start_names=1
+driver_bits=1
 files_later=0
-a53_plain=0
-drop_unreached=0
+a53_plain=1
+drop_unreached=1
 [ "$nodes_beside" = 0 ] || recipe_patch "$recipe/nodes-beside.patch" -p1 --fuzz=0
 [ "$start_names" = 0 ] || recipe_patch "$recipe/start-names.patch" -p1 --fuzz=0
 [ "$driver_bits" = 0 ] || recipe_patch "$recipe/driver-bits.patch" -p1 --fuzz=0
@@ -527,8 +527,8 @@ fi
 # build keeps beside its Image. BUG and WARN lose their file and line the same way. MODVERSIONS
 # stays: a kernel tried from memory must not load modules that don't fit it.
 # Modules from outside, which start those trials, name what they need in kept-symbols.txt.
-# Off until the complete guest and A have run it (docs/KERNEL_SPECIALIZATION.md).
-nameless=0
+# On for build 23 (docs/KERNEL_SPECIALIZATION.md#names-and-unused-exports).
+nameless=1
 if [ "$nameless" = 1 ]; then
     absent+=' KALLSYMS DEBUG_BUGVERBOSE'
     for option in KALLSYMS DEBUG_BUGVERBOSE; do scripts/config --disable "$option"; done
@@ -537,9 +537,9 @@ if [ "$nameless" = 1 ]; then
 fi
 # Two doors into the kernel that nothing on the card uses: programs for the kernel's
 # own machine (bpf) and io_uring. Packet and seccomp filters stay. About 0.3 MB of the
-# packed Image. Off until the complete guest and A have run it
+# packed Image. On for build 23
 # (docs/KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size).
-unused_calls_off=0
+unused_calls_off=1
 if [ "$unused_calls_off" = 1 ]; then
     absent+=' BPF_SYSCALL IO_URING'
     for option in BPF_SYSCALL IO_URING; do scripts/config --disable "$option"; done
@@ -575,9 +575,9 @@ if [ "$va39" = 1 ]; then
 fi
 # Without support for processor features the Cortex-A53 does not have. Pointer
 # authentication alone puts two instructions that do nothing into almost every
-# function. Off until the complete guest and A have run it
+# function. On for build 23
 # (docs/CORTEX_A53.md#a-kernel-for-this-processor-only).
-only_a53=0
+only_a53=1
 if [ "$only_a53" = 1 ]; then
     cp .config .config.any
     scripts/kconfig/merge_config.sh -m .config /integration/trim/bird-only-a53.config

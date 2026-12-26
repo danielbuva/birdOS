@@ -25,11 +25,11 @@ A: use them to compare two variants, not as a forecast.
 | 7 | Device-tree files in `/sys` on another core, all there before `/init`. **Written, off**, one start in eight was late (`tree_files_late=1`) | 3 ms (M) | Low | Boot thread, on A | [Below](#four-cuts-that-wait-for-a) |
 | 8 | Less memory set-up before the clock. **On for the build after 20** (`early_records=1`) | 4 ms (M) | Low to medium | As above | [Below](#four-cuts-that-wait-for-a) |
 | 9 | Go on while the page records are written. **On for the build after 20** (`records_beside=1`) | 6 to 7 ms (M) | **High**: memory | As above | [Below](#four-cuts-that-wait-for-a) |
-| 10 | Names compared, formatted and numbered in fewer steps. **Written, off** (`start_names=1`) | 5 ms (E) | Low | A53 optimizer's reading, then A | [Below](#names) |
-| 11 | A driver and a device told apart by one test. **Written, off** (`driver_bits=1`) | 2.7 ms (E) | Low | As above | [Below](#names) |
+| 10 | Names compared, formatted and numbered in fewer steps. **On for build 23** (`start_names=1`) | 5 ms (E) | Low | A53 optimizer's reading, then A | [Below](#names) |
+| 11 | A driver and a device told apart by one test. **On for build 23** (`driver_bits=1`) | 2.7 ms (E) | Low | As above | [Below](#names) |
 | 12 | Four in ten names in `/sys` after the menu. **Written, off** (`files_later=1`), takes the place of row 7 | 2.7 ms (E) | Low to medium | Supervisor's reading, a complete start, then A | [Below](#files-after-the-menu) |
-| 13 | Files in `/dev` beside the start. **Written, off** (`nodes_beside=1`) | 1.3 ms (E) | Low | As above | [Below](#files-in-dev) |
-| 14 | No error line for a driver that is only early. **Written, off** (`quiet_retry=1`) | 6 ms (E, from a gap measured in 42 starts) | Low | As above | [Below](#a-line-on-the-serial-port) |
+| 13 | Files in `/dev` beside the start. **On for build 23** (`nodes_beside=1`) | 1.3 ms (E) | Low | As above | [Below](#files-in-dev) |
+| 14 | No error line for a driver that is only early. **On for build 23** (`quiet_retry=1`) | 6 ms (E, from a gap measured in 42 starts) | Low | As above | [Below](#a-line-on-the-serial-port) |
 | 15 | Drivers that missed the pin controller tried again at once, on another core. **Written, off** (`retry_early=1`) | 8 ms (E) | Medium: driver order | As above | [Below](#drivers-that-are-tried-twice) |
 | 16 | The graphics chip starts beside the others. **Written, off** (`graphics_beside=1`) | 4 ms (E) | Low | As above | [Below](#drivers-that-are-tried-twice) |
 | 17 | Four longer reads of the power chip in place of 24 short ones. **Written, off** (`power_chip_blocks=1`) | about 2 ms (E) | Low: it only reads | As above | [Below](#fewer-questions-to-the-power-chip) |
@@ -218,7 +218,7 @@ Three standbys and wake-ups with the power chip's bus in its new order passed, s
 
 ## What a start does with names
 
-Written on 2026-12-26, in no build and on no unit. Priced with the [model of the core](../tools/a53/README.md#linuxs-start-in-the-model),
+Written on 2026-12-26, on no unit yet. On for build 23, except `files_later`. Priced with the [model of the core](../tools/a53/README.md#linuxs-start-in-the-model),
 which runs the whole of Linux's start on one core and adds up what every instruction costs. Medians of three, milliseconds are estimates (E):
 
 | Kernel | Linux's start | Million instructions |
@@ -268,7 +268,7 @@ hands the name over and goes on. Three waits are left: the console, the last one
 
 **Checked in the emulator:** the four switches keep every device number at three bus speeds, and `/sys` (8,948 names with modes and links), the events and the memory
 in five layouts are the same as without them. Of 4,896 pairs that `driver_bits` turned away none would have matched. With `files_later`, taking drivers off
-their devices and putting them back while the folders waited left the same `/sys` and no warning. **Owed:** a complete start up to applications, then A.
+their devices and putting them back while the folders waited left the same `/sys` and no warning. Complete starts to applications ready give the same names, numbers and voltages, and 60 starts with random delays end with the same devices. **Owed:** A.
 
 ## The rows
 

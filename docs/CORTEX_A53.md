@@ -384,7 +384,7 @@ full memory is not proven. Owed: that, and whole starts on A.
 
 ## A kernel for this processor only
 
-`only_a53=1` in [kernel.sh](../tools/system/kernel.sh), **off, in no build**.
+`only_a53=1` in [kernel.sh](../tools/system/kernel.sh), **on for build 23, on no unit yet**.
 Our kernel supports features of later processors: signed return addresses,
 branch targets, protection keys, shadow stacks, activity monitors, hardware
 access flags and others. This A53 has none of them, and 78,500 instructions do
@@ -399,5 +399,5 @@ another processor's. 819472, 824069, 826319, 827319, 843419 and 845719 stay. For
 put 3 detours in each. A search of both files for that fault's instructions finds none left. For 845719 both write the register at the
 same places. `a53_plain` drops one more choice made at the start, `DEVICE_LOAD_ACQUIRE`, which is for a fault of the Cortex-A57.
 
-Owed: the packed size beside the loader's branch filter, the complete guest
-with a game and a clean power-off (two options touch page tables), then A.
+A complete start to applications ready passed in the emulator. Owed: a game and a clean power-off
+(two options touch page tables), then A.

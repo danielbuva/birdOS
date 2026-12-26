@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The switches for a smaller and shorter kernel start are off, each has its own patch or list, and on_demand only turns
-built-in parts into modules. What a start needs before SYSTEM is there, or finds by a file in /dev, stays built in."""
+"""Each switch for a smaller and shorter kernel start has its own patch or list and stands as decided, and on_demand only
+turns built-in parts into modules. What a start needs before SYSTEM is there, or finds by a file in /dev, stays built in."""
 from pathlib import Path
 import re
 
@@ -25,8 +25,9 @@ PATCHES = {
     "power_chip_blocks": ("power-chip-blocks", ["drivers/mfd/axp20x-i2c.c"]),
     "drop_unreached": ("drop-unreached", ["arch/arm64/Kconfig", "arch/arm64/kernel/vmlinux.lds.S"]),
 }
+WAITING = {"files_later", "retry_early", "power_chip_blocks"}    # until a handheld has run the others
 for switch, (name, files) in PATCHES.items():
-    assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["0"], switch
+    assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["0" if switch in WAITING else "1"], switch
     line = f'recipe_patch "$recipe/{name}.patch" -p1 --fuzz=0\n'
     assert RECIPE.count(line) == 1, switch
     assert f'[ "${switch}" = 0 ] || {line}' in RECIPE or switch == "files_later", switch

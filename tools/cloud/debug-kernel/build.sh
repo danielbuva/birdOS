@@ -26,10 +26,13 @@ cd "$out"
     printf 'recipe=%q integration=%q contract=%q out=%q\n' \
         "$repo/tools/system" "$repo/kernel/rocknix" "$repo/launcher" "$config"
     # Its switches stand further up.
-    sed -n 's/^\(hdmi_modules\|tv_out\|video_decoder\|trial_watchdog\)=\([01]\)$/\1=\2/p' "$repo/tools/system/kernel.sh"
+    sed -n 's/^\(hdmi_modules\|tv_out\|video_decoder\|trial_watchdog\|a53_plain\)=\([01]\)$/\1=\2/p' "$repo/tools/system/kernel.sh"
+    # The linker may not drop what a checker looks for by its place.
+    echo drop_unreached=0
     sed -n '/^cp \/integration\/trim\/expected\/tier1-none.config/,/^cp .config "\$out\/config"/p' \
         "$repo/tools/system/kernel.sh" |
-        sed 's,/integration/,$integration/,g; s,/recipe/,$recipe/,g'
+        # A checker's report needs the function names.
+        sed 's,/integration/,$integration/,g; s,/recipe/,$recipe/,g; s/^nameless=1$/nameless=0/'
 } >"$config/release.sh"
 bash "$config/release.sh" >/dev/null
 scripts/kconfig/merge_config.sh -m .config "$here/$3.config" >/dev/null

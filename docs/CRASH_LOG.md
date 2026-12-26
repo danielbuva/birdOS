@@ -65,7 +65,7 @@ bird-init has not.
 
 ## Names for the addresses
 
-A kernel built with [`nameless=1`](KERNEL_SPECIALIZATION.md#names-and-unused-exports) (off, in no build) writes addresses where others write function names. Put them back on a computer:
+A kernel built with [`nameless=1`](KERNEL_SPECIALIZATION.md#names-and-unused-exports) (on for build 23) writes addresses where others write function names. Put them back on a computer:
 
 ```sh
 tools/system/kernel-names.py OUT/names-bNUMBER CRASH-FOLDER

@@ -421,7 +421,7 @@ trial sets others.
 
 ## Names and unused exports
 
-`nameless=1` in [kernel.sh](../tools/system/kernel.sh), off, **in no build and on no unit**. The kernel
+`nameless=1` in [kernel.sh](../tools/system/kernel.sh), **on for build 23, on no unit yet**. The kernel
 carries a name for each of its functions, for crash logs, and an entry for each function a module could call.
 Cloud build with GCC of main's configuration, zstd 19:
 
@@ -466,7 +466,7 @@ kernel before the menu, so [one patch](../tools/system/small-parts.patch) builds
 drivers, sound, network, file systems and a few parts a game never calls. The patch lists what keeps `-O2`: graphics, card, buttons, sound's data path,
 sockets, squashfs, exFAT, ext4, FAT, overlays and the files behind open, read, poll and pipes. Modules, the scheduler, memory and `lib/` are not touched.
 
-Two more switches go with it, both off. `unused_calls_off=1` leaves out BPF_SYSCALL and io_uring. `only_a53=1` leaves out
+Two more switches go with it, both on for build 23. `unused_calls_off=1` leaves out BPF_SYSCALL and io_uring. `only_a53=1` leaves out
 code for [newer processors](CORTEX_A53.md#a-kernel-for-this-processor-only). Counted on 2026-12-24 in the cloud with GCC 13.3 (the build uses 14.4), main's
 recipe and patches, packed with `branch.py` and zstd 19. Card time at 23.8 MB/s:
 
@@ -527,7 +527,7 @@ Owed: the complete guest, then eight starts each way from memory on A, a game's 
 ## Bytes before the menu
 
 Every start reads the whole kernel before the menu: 42 ms for each packed MB at 23.8 MB/s. Written on
-2026-12-26, three switches in [kernel.sh](../tools/system/kernel.sh), all **off, in no build and on no unit**. Each needs the modules of its
+2026-12-26, three switches in [kernel.sh](../tools/system/kernel.sh). `a53_plain` and `drop_unreached` are **on for build 23, on no unit yet**, `on_demand` is off. Each needs the modules of its
 own build. Counted on top of `small_parts`, `nameless`, `unused_calls_off` and `only_a53`, packed with `branch.py` and zstd 19:
 
 | Kernel | Packed bytes | Less | Card time (E) |
@@ -537,9 +537,9 @@ own build. Counted on top of `small_parts`, `nameless`, `unused_calls_off` and `
 | Those four and `drop_unreached=1` | 4,026,127 | 210,166 | 8.8 ms |
 | Those four and all three, `on_demand=1` too | 3,638,109 | 598,184 | **25.1 ms** |
 
-**The order to turn them on**, each step in a build of its own that a unit has run:
+**The order to turn them on.** 1 and 2 go into build 23 together, 3 only when a unit has run that:
 
-1. What is still off of `small_parts` (on for the build after 20), `nameless`, `unused_calls_off` and `only_a53`. The bytes above count on top of them.
+1. `small_parts` (on for the build after 20), `nameless`, `unused_calls_off` and `only_a53`. The bytes above count on top of them.
 2. `a53_plain` and `drop_unreached`: 290 KB, about 12 ms. They only leave out what never runs. No work moves.
 3. `on_demand`: another 308 KB, about 13 ms. It moves work, so it counts only if applications are ready no later.
 
