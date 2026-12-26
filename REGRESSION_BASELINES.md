@@ -4,8 +4,7 @@ What has worked on a handheld before and must keep working, and what has broken 
 
 ## Private independent checks at 08fe2b7
 
-Use the installed sample table
-for B and C. It was taken under systemd, before
+For B and C, use the sample table in `SOURCE_SYSTEM_HANDOFF.md`. It was taken under systemd, before
 [bird-init](docs/SUPERVISOR.md#installed-test-build-on-c). Keep the accepted stock-root gates below separate.
 
 - The old generic codec route left the physical DAC off, PCM stalled and

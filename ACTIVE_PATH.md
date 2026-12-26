@@ -2,9 +2,8 @@
 
 This document records the launcher, readiness and runtime contracts that
 every birdOS build keeps. The independent build is the only build. Its
-state, recipes and differences are in the
-source handoff
-and [tools/system](tools/system/README.md). The stock ROCKNIX release tooling
+recipes are in
+[tools/system](tools/system/README.md), and its state is in `SOURCE_SYSTEM_HANDOFF.md`. The stock ROCKNIX release tooling
 was retired on 2026-12-20 (last source at commit `fc41e3c`). Accepted
 behavior to protect is in [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md).
 
