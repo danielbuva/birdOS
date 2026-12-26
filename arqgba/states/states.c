@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "libretro.h"
-static int format = 0; static unsigned long long vh; static FILE* audio; static int frame; static int live;
+static int format = 0; static unsigned long long vh; static int frame; static int live;
 static void say(enum retro_log_level l, const char* f, ...) { if (l < RETRO_LOG_WARN) return; va_list a; va_start(a, f); vfprintf(stderr, f, a); va_end(a); }
 static bool env(unsigned c, void* d) {
 	switch (c) {
@@ -39,7 +39,8 @@ static void video(const void* d, unsigned w, unsigned h, size_t pitch) {
 	}
 	if (out) fclose(out);
 }
-static size_t audios(const int16_t* d, size_t n) { if (live && audio) fwrite(d, 4, n, audio); return n; }
+static unsigned long long sum, samples;   /* mean absolute value of the sound, for LOUD */
+static size_t audios(const int16_t* d, size_t n) { if (live) for (size_t i = 0; i < 2 * n; ++i, ++samples) sum += abs(d[i]); return n; }
 static void audio1(int16_t l, int16_t r) { int16_t s[2] = { l, r }; audios(s, 1); }
 static void poll_(void) {}
 static int16_t input(unsigned port, unsigned device, unsigned index, unsigned id) {
@@ -96,8 +97,9 @@ int main(int argc, char** argv) {
 		if (!retro_unserialize_(d, s)) { puts("refused"); return 1; }
 		if (sram && sram[100] != 0x5A) puts("SAVE CHANGED");
 	}
-	f = fopen(argv[7], "w"); char path[512]; snprintf(path, sizeof(path), "%s.pcm", argv[7]); audio = fopen(path, "wb"); live = 1;
+	f = fopen(argv[7], "w"); live = 1;
 	for (frame = 0; frame < M; ++frame) { retro_run_(); fprintf(f, "%016llx\n", vh); }
-	fclose(f); fclose(audio);
+	fclose(f);
+	printf("LOUD %llu\n", samples ? sum / samples : 0);
 	return 0;
 }
