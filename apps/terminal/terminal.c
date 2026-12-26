@@ -259,7 +259,7 @@ static int on_push(int count, const VTermScreenCell *cells, void *user)
         free(into->cell);
     } else
         into = &past[(past_first + past_count++) % PAST];
-    into->cell = malloc(sizeof(*line) * (size_t)(used ? used : 1));
+    into->cell = used ? malloc(sizeof(*line) * (size_t)used) : NULL;
     into->count = into->cell ? used : 0;
     if (into->cell)
         memcpy(into->cell, line, sizeof(*line) * (size_t)used);
