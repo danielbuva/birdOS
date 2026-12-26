@@ -434,7 +434,7 @@ order. Up to 128 places, any number of games. B from something opened there lead
 ## Themes
 
 **Settings > Appearance > Themes** holds one row for each added [theme](FRONTENDS.md#choosing-one-and-keeping-it) and is absent without one.
-A row asks before it restarts with that menu, and in the theme that is in use it leads back to ours. So a theme must
+A row asks, then puts that menu up [without a restart](FRONTENDS.md#switching-without-a-restart), and in the theme that is in use it leads back to ours. So a theme must
 show this page like any other.
 
 ## Home style

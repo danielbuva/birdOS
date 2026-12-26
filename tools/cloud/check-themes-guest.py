@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Choose, use, update, break and remove an added theme on an emulated ARM64 machine,
+"""Choose, use, update, break and remove an added theme on an emulated ARM64 machine (a
+chosen menu takes over without a restart),
 the same with a theme file the person converted, and with a look's own digits.
 
 usage: check-themes-guest.py IMAGE ROOT PYTHON_ROOT [--only WORD] [--cuts N]
@@ -164,7 +165,11 @@ app:*)
 	IFS=: read -r _ address keys <<<"$step"
 	echo "$address" >/run/bird/bird-launch-request
 	[ -z "$keys" ] || (
-		until busybox ls -l /proc/$(pidof python3)/fd 2>/dev/null | grep -q /dev/input; do usleep 200000; done
+		# Not the one writing the last choice behind this menu: it holds the pad too.
+		asks() { for p in $(pidof python3); do
+			grep -q write /proc/$p/cmdline || ! busybox ls -l /proc/$p/fd | grep -q /dev/input || return 0
+		done; return 1; }
+		until asks 2>/dev/null; do usleep 200000; done
 		sleep 1
 		for ((i = 0; i < ${#keys}; i++)); do echo "GUEST press ${keys:i:1}"; echo "${keys:i:1}" >/run/pad; sleep 1; done
 	) &
@@ -424,8 +429,11 @@ def main():
             print("FAIL", name, error, flush=True)
 
     def choose(card):
+        # The chosen menu is up at once, without a restart, and the next start has it.
         card.starts(None).boot("app:plain:a", "early=13")
-        card.says("GUEST early ours, theme folder absent", "GUEST later ours", "GUEST press a").starts("plain-1")
+        card.says("GUEST early ours, theme folder absent", "GUEST later ours", "GUEST press a",
+                  "GUEST later plain-1 off").starts("plain-1")
+        card.need(not any("Restarting system" in x for x in card.said), "it restarted")
         return card
 
     def whole(card):
@@ -433,8 +441,12 @@ def main():
         card.says("GUEST early plain number 1 with picture 1", "GUEST app clock-1", "GUEST later plain-1 app:clock",
                   "GUEST app clock-1", "GUEST later plain-1 app:plain:b", "GUEST press b", "GUEST later plain-1 off")
         card.starts("plain-1").boot("app:plain:a", "early=13")
-        card.says("GUEST early plain", "GUEST later plain-1", "GUEST press a").starts(None)
+        card.says("GUEST early plain", "GUEST later plain-1", "GUEST press a", "GUEST later ours off").starts(None)
         card.boot("off", "early=13").says("GUEST early ours, theme folder absent", "GUEST later ours off")
+        # There and back with the same start, and the page is where it was.
+        card.boot("app:plain:a,app:plain:a,show,off", "early=13")
+        card.says("GUEST later ours app:plain:a", "GUEST later plain-1 app:plain:a", "GUEST later ours show",
+                  "GUEST log bird menu").starts(None)
 
     def crashes(card):
         choose(card).boot("app:clock,off", "early=crash")
@@ -442,6 +454,13 @@ def main():
         card.boot("crash,off", "early=13")
         card.says("GUEST later plain-1 crash", "GUEST screen --notice THE MENU STOPPED", "GUEST later ours off")
         card.boot("off", "early=13").says("GUEST later plain-1 off")  # Once more at the next start.
+
+    def stops(card):
+        """A menu chosen just now that stops gives way to the one before, on the card too."""
+        card.starts(None).boot("app:plain:a,crash,off", "early=13")
+        card.says("GUEST later plain-1 crash", "GUEST screen --notice THE MENU STOPPED THE MENU BEFORE IT IS BACK.",
+                  "GUEST later ours off").starts(None)
+        card.boot("off", "early=13").says("GUEST early ours, theme folder absent", "GUEST later ours off")
 
     def converted(card):
         """A theme without a signature: tried first, and out of the start after one crash."""
@@ -504,6 +523,7 @@ def main():
         made = make(work, args.image, args.root, args.python)
         case("chosen and back", whole)
         case("crashes", crashes)
+        case("new menu stops", stops)
         case("converted", converted)
         case("digits", digits)
         case("updated", updated)
