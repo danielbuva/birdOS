@@ -1799,7 +1799,7 @@ static int run_package(const char *id, const char *word, const char *path)
     if (why != PACKAGE_READY) {
         package_say(&p, why == PACKAGE_ABSENT ? "%s ISN'T ON THIS CARD" : why == PACKAGE_PART ?
                     "%s NEEDS AN ADD-ON" : "%s IS DAMAGED", why == PACKAGE_PART ?
-                    "ADD IT IN SOFTWARE UPDATES." : "ADD IT AGAIN FROM THE APP STORE.");
+                    "ADD IT IN SOFTWARE UPDATE." : "ADD IT AGAIN FROM THE APP STORE.");
         return 1;
     }
     /* Opening a theme's row means choosing it: the supervisor asks. */
