@@ -141,6 +141,10 @@ MODELS = {
         SYSTEM + "bird-switch.h": ("f", "switch_ready switch_wait switch_game"),
         SYSTEM + "bird-session.h": ("f", "bird_pad_choices"),
     },
+    "tools/music-model": {
+        SYSTEM + "bird-chime.c": ("f", """own_music stop_player close_stream on_room open_stream on_idle rest_later apply heard on_datagram
+            on_run_changed on_child on_context menu_runs chosen on_second_look take_socket main"""),
+    },
     "tools/home-model": {
         "launcher/bird-home.h": ("f", "home_place_of item_can_be_home write_home add_rows add_item_on_row add_row_is_member add_home_rows change_home"),
         "launcher/bird-move.h": ("f", "move_index move_count move_shift move_pick move_save move_put_back move_end move_start move_still move_input"),
@@ -155,7 +159,7 @@ MODELS = {
         SYSTEM + "axp717-charge.h": ("f", "axp717_charge"),
     },
     "tools/playtime-model": {
-        "apps/playtime/playtime.c": ("f", "read_now add_boot awake account date_of still_needed fold save_totals add_finished collect"),
+        "apps/playtime/playtime.c": ("f", "read_now add_boot awake account date_of still_needed fold late_lines save_totals add_finished collect"),
         "launcher/bird-playlog.h": ("a", ""),
         "kernel/rocknix/stock-root/supervisor.sh": ("s", "play_note play_enabled"),
     },

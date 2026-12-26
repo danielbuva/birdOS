@@ -37,9 +37,10 @@ manage.network.bluetooth	BLUETOOTH	open	bluetooth	bluetooth
 manage.network.sharing	FILE SHARING	later
 manage.screen	SCREEN & SOUND	page
 manage.screen.brightness	BRIGHTNESS	later
-manage.screen.brightnessstep	BRIGHTNESS STEP	later
 manage.screen.volume	VOLUME	later
-manage.screen.volumestep	VOLUME STEP	later
+manage.screen.step	STEP SIZE	page
+manage.screen.step.brightness	BRIGHTNESS	setting	brightness-step
+manage.screen.step.volume	VOLUME	setting	volume-step
 manage.screen.sound	MENU SOUND	setting	menu-sound
 manage.screen.haptics	VIBRATION	setting	haptics
 manage.screen.dimming	DIM THE MENU	setting	menu-dim
@@ -116,6 +117,12 @@ recent-games	word	36	36	KEEPS THE LAST 36 ITEMS YOU OPENED
 recent-games	word	OFF	0	DOESN'T SAVE A RECENT LIST
 menu-dim	word	ON	D11	DIMS THE MENU AFTER A MINUTE
 menu-dim	word	OFF	D10	THE SCREEN DOESN'T DIM IN THE MENU
+brightness-step	word	5%		HOW MUCH ONE PRESS CHANGES THE BRIGHTNESS
+brightness-step	word	10%	10	HOW MUCH ONE PRESS CHANGES THE BRIGHTNESS
+brightness-step	word	2%	2	HOW MUCH ONE PRESS CHANGES THE BRIGHTNESS
+volume-step	word	5%		HOW MUCH ONE PRESS CHANGES THE VOLUME
+volume-step	word	10%	10	HOW MUCH ONE PRESS CHANGES THE VOLUME
+volume-step	word	2%	2	HOW MUCH ONE PRESS CHANGES THE VOLUME
 power-mode	word	BALANCED		APPLIES TO THE NEXT GAME YOU OPEN
 power-mode	word	PERFORMANCE	performance	FASTEST GRAPHICS. APPLIES TO THE NEXT GAME
 power-mode	word	SAVER	saver	LONGER BATTERY LIFE. APPLIES TO THE NEXT GAME

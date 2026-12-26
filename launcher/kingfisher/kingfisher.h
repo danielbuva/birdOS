@@ -731,6 +731,7 @@ static void kf_status(int end, int y, u32 ink, u32 quiet) {
     (void)kf_text(&kf_small, end - kf_width(&kf_small, text), y, text, quiet, 256U, 80);
 }
 
+static void kf_dot(int x, int y, int w, int h, u32 tone) { kf_blend(x, y, w, h, tone, 256U); }
 /* A button in a little orb, and its word after it. Draws if alpha. Returns how
  * wide it is. */
 static int kf_hint(int x, int y, const char *button, const char *word, u32 alpha) {
@@ -740,10 +741,12 @@ static int kf_hint(int x, int y, const char *button, const char *word, u32 alpha
     if (alpha) {
         u32 tone = button[0] == 'A' ? 0x2fb457U : button[0] == 'B' ? 0xf29a0fU
                    : button[0] == 'Y' ? 0x8b62f0U : 0x0f9df5U;
+        tone = bird_key_fill(button, tone);
         kf_round(x, y - 10, 20, 20, 10, kf_mix(tone, KF_WHITE, 90U), tone, 256, 256);
         kf_round(x + 4, y - 9, 12, 7, 3, KF_WHITE, KF_WHITE, 150, 20);
-        (void)kf_text(&kf_small, x + 10 - kf_width(&kf_small, button) / 2, y, button, KF_WHITE,
+        (void)kf_text(&kf_small, x + 10 - kf_width(&kf_small, button) / 2, y, bird_key_mark(button), KF_WHITE,
                       256U, 20);
+        bird_key_over(button, x + 10, y, 20, KF_WHITE, kf_dot);
         (void)kf_text(&kf_small, x + 26, y, name, KF_WHITE, alpha, width);
     }
     return width;

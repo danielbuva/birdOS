@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace menumusic
+
+fn up(clicks: bool, music: bool, songs: bool) -> Chime {
+    step(begin(clicks, music, true, false, false, songs), .SoundUp)
+}
+fn silent(c: Chime) -> bool { !c.stream && !c.player && !c.click }
+
+test "menu: clicks open a stream, and it rests when no more come" {
+    assert silent(up(true, false, true))
+    let c = step(up(true, false, true), .Press)
+    assert c.stream && c.click && !tune(c) && !c.player
+    assert silent(step(step(c, .Rendered), .Idle))
+}
+test "menu: a click before the sound process is there is heard once it is" {
+    let c = step(begin(true, false, true, false, false, false), .Press)
+    assert !c.stream && c.click && step(c, .Rendered).click
+    assert step(c, .SoundUp).stream
+}
+test "menu: music is the person's files, else the tune" {
+    let own = up(false, true, true)
+    assert own.player && !own.stream
+    let ours = up(false, true, false)
+    assert tune(ours) && !ours.player && step(ours, .Idle) == ours
+    assert !step(ours, .Press).click
+}
+test "menu: files that can't be played give the tune until the menu comes again" {
+    let c = step(up(false, true, true), .PlayerEnds)
+    assert tune(c) && !c.player && tune(step(c, .Here))
+    let back = step(step(c, .Leaves), .Here)
+    assert back.player && !back.stream
+}
+test "menu: files added while the tune plays replace it at the next word" {
+    let c = step(up(false, true, false), .Songs(true))
+    assert tune(c) && step(c, .Here).player && !step(c, .Here).stream
+}
+test "menu: a game or an app gets silence, and the music comes back with the menu" {
+    let c = step(up(true, true, true), .Press)
+    assert c.player && c.stream && silent(step(c, .Leaves))
+    assert step(step(c, .Leaves), .Here).player
+    assert silent(begin(true, true, false, false, false, true))
+}
+test "menu: a menu that left before it could say so is noticed" {
+    assert silent(step(up(true, true, true), .SecondLook(false)))
+    assert step(up(true, true, true), .SecondLook(true)).player
+}
+test "menu: asleep it is silent, whoever says something" {
+    let c = step(step(up(true, true, false), .Press), .Sleep)
+    assert silent(c) && silent(step(c, .Press)) && silent(step(c, .Here))
+    assert tune(step(c, .Wake)) && silent(step(step(c, .Leaves), .Wake))
+}
+test "menu: kept music takes the place of the menu's, and clicks stay" {
+    let own = step(up(true, true, true), .Kept)
+    assert !own.player && !own.stream && step(own, .Press).stream && !step(own, .Press).player
+    let ours = step(step(up(true, true, false), .Kept), .Press)
+    assert ours.stream && !tune(ours) && !step(ours, .Idle).stream
+    assert step(own, .KeptEnds).player && tune(step(ours, .KeptEnds))
+    assert silent(step(up(false, true, false), .Kept))
+}
+test "menu: when the sound process is gone the tune waits for it" {
+    let c = step(up(false, true, false), .SoundGone)
+    assert silent(c) && !step(c, .Here).stream && tune(step(c, .SoundUp))
+}
+test "menu: the menu coming back clears an old click" {
+    let c = step(step(up(true, false, false), .Press), .Here)
+    assert !c.click && c.stream
+}

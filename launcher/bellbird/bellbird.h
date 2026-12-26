@@ -811,8 +811,9 @@ static int bb_hint(int x, const char *button, const char *word) {
     x -= bb_width(&bb_small, word) + 10;
     (void)bb_write(&bb_small, x, BB_TICKER_Y + 21, word, BB_PAPER, 200);
     x -= 22;
-    bb_disc(x + 8, BB_TICKER_Y + 15, 10, BB_AMBER);
-    (void)bb_write(&bb_small, x + 8 - bb_width(&bb_small, button) / 2, BB_TICKER_Y + 21, button, BB_INK, 20);
+    bb_disc(x + 8, BB_TICKER_Y + 15, 10, bird_key_fill(button, BB_AMBER));
+    (void)bb_write(&bb_small, x + 8 - bb_width(&bb_small, button) / 2, BB_TICKER_Y + 21, bird_key_mark(button), bird_key_ink(button, BB_INK), 20);
+    bird_key_over(button, x + 8, BB_TICKER_Y + 15, 20, bird_key_ink(button, BB_INK), bb_rect);
     return x - 14;
 }
 
