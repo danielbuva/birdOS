@@ -38,6 +38,34 @@ Nothing playful and nothing clever. A line that tries to charm reads as a riddle
 | START ALL IN TURN | START SLIDESHOW |
 | Somebody typed five wrong passwords, so the door is shut. | Turned off after five wrong passwords. |
 
+## The website
+
+The landing page's first screen is the model: a normal heading, then one or two
+full sentences that say what you get.
+
+1. **A heading names the topic:** Themes, Apps, Saves. Use a question only
+   where a visitor would ask it in those words.
+2. **Every sentence has a subject and a verb.** Step labels may be short
+   commands, such as "Turn off your handheld".
+3. **No teasers and no jokes,** and no line that needs the next one to make
+   sense.
+4. **Use normal words:** transfer, copy, keep, install, back up, preset,
+   supported, coming soon.
+5. **The device is a "handheld".** A "console" is a system it plays games from.
+6. **Read each line aloud.** If you wouldn't say it to a friend who has never
+   heard of birdOS, rewrite it.
+7. **Facts, numbers and warnings stay as true as they were.** If the new
+   sentence doesn't fit, change the layout first.
+
+| Before | After |
+| --- | --- |
+| We convert your card | Switch without losing your games |
+| Whatever system is on it, your games and saves come along. | The installer transfers your games, saves, favorites, box art and music to birdOS. |
+| How do you like it? | Home screen, buttons and language |
+| Yours | Summary |
+| Two buttons keep it. | Press two buttons to save the last 30 seconds of your game as a video. |
+| Updates without starting over. | Updates you can undo. |
+
 ## American English
 
 Everything people read is in American English: color, favorite, gray, center,

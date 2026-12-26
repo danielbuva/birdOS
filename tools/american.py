@@ -151,6 +151,16 @@ def first_column(text):
     return "\n".join(rows)
 
 
+def menu(text):
+    """All of it but a setting's value, which is a word in a saved file."""
+    rows = []
+    for line in text.split("\n"):
+        f = line.split("\t")
+        saved = len(f) == 5 and f[1] == "word"
+        rows.append("\t".join([*map(american, f[:3]), f[3], american(f[4])]) if saved else american(line))
+    return "\n".join(rows)
+
+
 def values(text):
     """JSON string values, never keys."""
     string = re.compile(r'("(?:[^"\\]|\\.)*")(\s*:)?')
@@ -163,7 +173,9 @@ def rewritten(path, text):
         return apart(text, MD_KEEP, american)
     if path.startswith(("launcher/screen-text/", "launcher/menu-text/")):
         return first_column(text)
-    if path == "launcher/menu.tsv" or name == "app.tsv":
+    if path == "launcher/menu.tsv":
+        return menu(text)
+    if name == "app.tsv":
         return american(text)
     if SKIP.search(path) or not path.startswith(PROGRAMS):
         return text

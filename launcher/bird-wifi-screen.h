@@ -338,6 +338,7 @@ static int wifi_hint_letters(int x, int y, u32 color, const char *text, int byte
 #include "bird-hint.h"
 
 static void wifi_hint(const char *help) {
+    hint_layout = press_layout;
     hint_draw(50, 440, WIFI_COLOR_BAR, WIFI_COLOR_BACKGROUND,
               hint_mix(WIFI_COLOR_BAR, WIFI_COLOR_BACKGROUND, 5U), WIFI_COLOR_BAR, words_of(help));
 }
@@ -622,7 +623,8 @@ static u16 wifi_wait_press(struct wifi_screen *screen) {
             result = sys_read(screen->input, &event, sizeof(event));
             if (result == -EINTR || result == -EAGAIN) continue;
             if (result != sizeof(event)) return 0;
-            if (event.type == EV_KEY && event.value == 1) return event.code;
+            if (event.type == EV_KEY && event.value == 1)
+                return (u16)layout_code(press_layout, event.code);
             continue;
         }
         if (poll[1].revents) ended = radio_event(radio);
