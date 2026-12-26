@@ -45,7 +45,9 @@
 #define RADIO_BUFFER 16384
 #define RADIO_STAGES 3
 #define RADIO_STAGE_LIMIT_NS 6000000000UL
-#define RADIO_LINK_LIMIT_NS 10000000000UL
+/* A first join after a start took 25 s on C, and a login that is tried again
+ * can take over a minute. */
+#define RADIO_LINK_LIMIT_NS 90000000000UL
 
 struct wifi_radio {
     int command;
