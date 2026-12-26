@@ -81,11 +81,10 @@ static __attribute__((noinline, minsize)) void level_colours(struct bird_level_c
 #endif
 }
 
-static __attribute__((noinline, minsize)) void level_show(u32 kind, u32 percent) {
-    volatile u8 *hold;
-    if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) return;
-    /* Menu is held for a volume key: letting go does nothing. */
-    menu_cancel();
+/* The next thing drawn over the menu goes to the screen, all else to a copy
+ * that is brought there around it. Also the strip of moving things
+ * (bird-move.h). */
+static __attribute__((noinline, minsize)) void level_take(void) {
     if (saver == SAVER_PICTURE) stop_saver();
     if (level_up) {
         level_uncover();
@@ -98,6 +97,14 @@ static __attribute__((noinline, minsize)) void level_show(u32 kind, u32 percent)
         level_owns = 1;
     }
     level_up = 1;
+}
+
+static __attribute__((noinline, minsize)) void level_show(u32 kind, u32 percent) {
+    volatile u8 *hold;
+    if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) return;
+    /* Menu is held for a volume key: letting go does nothing. */
+    menu_cancel();
+    level_take();
     level_until_ms = boot_ms() + LEVEL_SHOW_MS;
     menu_dim_deadline_ms = 0U;
     hold = fb;
