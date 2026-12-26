@@ -50,6 +50,12 @@ mesa_repairs=0
 if [[ $mesa_repairs = 1 ]]; then
     fingerprint+=$(sha256sum /recipe/mesa-repairs/*.patch)
 fi
+# Less work before a program's first new shader and its first window (docs/MESA_FIRST.md), for both sides.
+# On, the base needs a fresh volume. Off, nothing here changes.
+mesa_few=0
+if [[ $mesa_few = 1 ]]; then
+    fingerprint+=$(sha256sum /recipe/mesa-few-{builtins,configs,steps}.patch)
+fi
 if [[ $1 == port-libs ]]; then
     [[ $(cat /base/prepared) = "$fingerprint" ]]
     bash /recipe/check-config.sh "$config" /base/root/.config
@@ -85,6 +91,11 @@ if [[ ! -f prepared ]]; then
         for file in /recipe/mesa-repairs/*.patch; do
             cp "$file" "fresh/package/mesa3d/011${file##*/}"
         done
+    fi
+    if [[ $mesa_few = 1 ]]; then
+        cp /recipe/mesa-few-builtins.patch fresh/package/mesa3d/0120-bird-few-builtins.patch
+        cp /recipe/mesa-few-configs.patch fresh/package/mesa3d/0121-bird-few-configs.patch
+        cp /recipe/mesa-few-steps.patch fresh/package/mesa3d/0122-bird-few-steps.patch
     fi
     cp /recipe/sdl2-wayland.patch fresh/package/sdl2/0003-wayland-recreate.patch
     cp /recipe/sdl2-mappings.patch fresh/package/sdl2/0002-index-mappings.patch

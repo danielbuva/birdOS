@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace playtime
+
+fn at(up: u64, event: Event) -> Line { record(true, up, event) }
+fn start(up: u64) -> Line { at(up, .Launch(.Game(1))) }
+fn live(up: u64) -> Query { Query { now: .Some(up) } }
+
+/// One ordinary midnight and the next, supplied by the local calendar.
+const DAY: u64 = 1767312000
+fn dated() -> Query { Query { midnight: DAY, tomorrow: DAY + 86400 } }
+
+test "P01 without a request for play-log the writers leave no lines" {
+    let g = record(false, 10, .Launch(.Game(1)))
+    let s = record(false, 30, .Standby)
+    let a = record(false, 40, .BatteryChanged)
+    assert g.mark == .Absent && s.mark == .Absent && a.mark == .Absent
+    assert read([g, s, a], .{}).starts == 0
+}
+test "P02 screen time begins at boot before a game is chosen" {
+    let s = read([at(10, .App)], live(30))
+    assert s.phase == .ScreenOnly && s.screen == 30 && s.play == 0
+}
+test "P03 a refused launch does not start a session" {
+    let s = read([at(20, .Refused)], live(35))
+    assert s.phase == .ScreenOnly && s.starts == 0 && s.play == 0
+}
+test "P04 the start record precedes the first picture" {
+    let g = start(12)
+    let frame = at(19, .FirstPicture)
+    let s = read([g, frame], live(22))
+    assert g.mark == .G(.Game(1)) && frame.mark == .Absent
+    assert s.phase == .Playing && s.seconds == 10 && s.starts == 1
+}
+test "P05 a port counts as play and the PortMaster tool counts as screen time" {
+    let log = [at(5, .Launch(.PortMaster)), at(15, .CleanupDone),
+               at(20, .Launch(.Port(2))), at(53, .CleanupDone)]
+    let s = read(log, .{ title: .Port(2) })
+    assert s.screen == 53 && s.play == 33 && s.seconds == 33 && s.starts == 1
+}
+test "P06 media and an app contribute only screen time" {
+    let media = at(7, .Launch(.Media))
+    let app = at(55, .App)
+    let s = read([media, at(50, .CleanupDone), app], live(80))
+    assert media.mark == .G(.Media) && app.mark == .Absent
+    assert s.screen == 80 && s.play == 0 && s.starts == 0
+}
+test "P07 a player mark belongs to exactly the next start" {
+    let log = [at(5, .Player(2)), start(5), at(20, .CleanupDone),
+               at(25, .Player(1)), start(25), at(35, .CleanupDone)]
+    let second = read(log, .{ person: 2 })
+    let first = read(log, .{})
+    assert log[0].mark == .U(2) && log[3].mark == .Absent
+    assert second.seconds == 15 && second.starts == 1
+    assert first.seconds == 10 && first.starts == 1
+    assert first.play == 25 && second.play == 25 && first.screen == second.screen
+}
+test "P08 opening the in-game menu leaves play time running" {
+    let menu = at(15, .GameMenu)
+    let s = read([start(5), menu], live(45))
+    assert menu.mark == .Absent && s.phase == .Playing && s.play == 40
+}
+test "P09 standby pauses both clocks while the game remains open" {
+    let sleep = at(30, .Standby)
+    let s = read([start(10), sleep], live(70))
+    assert sleep.mark == .S && s.phase == .Paused && s.open == .Game(1)
+    assert s.play == 20 && s.screen == 30
+}
+test "P10 waking resumes the same session" {
+    let wake = at(60, .Restored)
+    let s = read([start(10), at(30, .Standby), wake], live(72))
+    assert wake.mark == .W && s.phase == .Playing && s.starts == 1
+    assert s.screen == 42 && s.play == 32 && s.seconds == 32
+}
+test "P11 music can keep playing through a dark interval" {
+    let log = [at(5, .Launch(.Media)), at(20, .Standby)]
+    let s = read(log, live(90))
+    assert s.phase == .Asleep && s.open == .Media
+    assert s.screen == 20 && s.play == 0
+}
+test "P12 a game that ends during standby stays ended after wake" {
+    let log = [start(10), at(30, .Standby), at(50, .CleanupDone), at(70, .Restored)]
+    let s = read(log, live(80))
+    assert s.phase == .ScreenOnly && s.open == .None
+    assert s.play == 20 && s.screen == 40
+}
+test "P13 the time-up notice alone does not pause a running game" {
+    let notice = at(60, .TimeUp)
+    let s = read([start(20), notice], live(80))
+    assert notice.mark == .Absent && s.phase == .Playing && s.play == 60
+}
+test "P14 counting stops after content cleanup and screen time continues" {
+    let returned = at(40, .RunnerReturned)
+    let end = at(43, .CleanupDone)
+    let s = read([start(13), returned, end], live(50))
+    assert returned.mark == .Absent && end.mark == .E
+    assert s.phase == .ScreenOnly && s.seconds == 30 && s.screen == 50
+}
+test "P15 a new start closes the previous session at the same second" {
+    let log = [start(10), at(30, .Launch(.Game(2))), at(60, .CleanupDone)]
+    let first = read(log, .{})
+    let second = read(log, .{ title: .Game(2) })
+    assert first.seconds == 20 && second.seconds == 30 && second.play == 50
+}
+test "P16 a battery change gives the boot another timestamp without ending play" {
+    let a = at(35, .BatteryChanged)
+    let s = read([start(5), a], live(50))
+    assert a.mark == .A && s.phase == .Playing && s.play == 45
+}
+test "P17 the power-off record includes menu time after the game" {
+    let q = at(75, .PowerOff)
+    let s = read([start(15), at(55, .CleanupDone), q], .{})
+    assert q.mark == .Q && s.phase == .Finished && s.screen == 75 && s.play == 40
+}
+test "P18 a finished boot with no exit counts up to its last recorded time" {
+    let log = [start(20), at(55, .BatteryChanged)]
+    let finished = read(log, .{})
+    assert finished.phase == .Finished && finished.up == 55 && finished.play == 35
+    assert read(log, live(70)).play == 50
+}
+test "P19 two launches of the same title make two sessions" {
+    let log = [start(10), at(14, .CleanupDone), start(20),
+               Line { epoch: DAY + 28, ..at(28, .CleanupDone) }]
+    let s = read(log, dated())
+    assert s.seconds == 12 && s.starts == 2
+    assert s.first == .Some(DAY + 10) && s.last == .Some(DAY + 20)
+}
+test "P20 a new boot starts its own clock and player selection" {
+    let log = [at(5, .Player(2)), start(5), at(20, .Standby),
+               Line { boot: 2, ..start(3) }, Line { boot: 2, ..at(11, .CleanupDone) }]
+    let s = read(log, .{ boot: 2 })
+    assert s.screen == 11 && s.play == 8 && s.seconds == 8 && s.starts == 1
+}
+test "P21 without a believable clock the seconds still count" {
+    let log = [start(8), Line { epoch: 1000, ..at(23, .CleanupDone) }]
+    let s = read(log, dated())
+    assert s.seconds == 15 && s.first == .None && s.last == .None
+    assert s.day_seconds == 0 && s.day_screen == 0
+}
+test "P22 the last believable clock dates the whole boot" {
+    let log = [Line { epoch: DAY - 500, ..start(5) },
+               Line { epoch: DAY + 25, ..at(25, .CleanupDone) }]
+    let s = read(log, dated())
+    assert s.first == .Some(DAY + 5) && s.day_seconds == 20 && s.play == 20
+}
+test "P23 a running boot uses the current clock when it can" {
+    let log = [Line { epoch: DAY - 300, ..start(15) }]
+    let s = read(log, Query { now: .Some(45), epoch: DAY + 45, ..dated() })
+    assert s.phase == .Playing && s.first == .Some(DAY + 15)
+    assert s.day_seconds == 30 && s.day_screen == 45
+}
+test "P24 midnight divides awake seconds without splitting the session" {
+    let log = [start(10), at(13, .Standby), at(18, .Restored),
+               Line { epoch: DAY + 12, ..at(32, .CleanupDone) }]
+    let today = read(log, dated())
+    let yesterday = read(log, .{ midnight: DAY - 86400, tomorrow: DAY })
+    assert yesterday.day_seconds == 5 && today.day_seconds == 12
+    assert today.day_play == 12 && today.seconds == 17 && today.starts == 1
+}
+test "P25 only a finished boot is added to saved totals and only once" {
+    let log = [start(10), at(30, .CleanupDone)]
+    let running = read(log, live(40))
+    let ended = read(log, .{})
+    let empty = History {}
+    assert fold(empty, running) == empty
+    let saved = fold(empty, ended)
+    assert saved.folded && saved.play == 20 && saved.screen == 30
+    assert fold(saved, ended) == saved
+}
+test "P26 a time from before 2026 is not believed and a line that only shows an event is not read" {
+    let edge = read([Line { epoch: 1767225600, ..start(5) }], .{})
+    assert edge.first == .Some(1767225600)
+    let live = read([start(5)], .{ now: .Some(5), epoch: 1767225600 })
+    assert live.first == .Some(1767225600)
+    assert record(true, 3, .Launch(.None)).mark == .Absent
+    assert read([start(5), at(40, .Refused)], .{}).screen == 5
+}

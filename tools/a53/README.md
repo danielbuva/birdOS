@@ -352,7 +352,7 @@ What didn't pay, so nobody tries it again without a new reason:
 - Two for the Vulkan driver (same day). Fewer comparisons of memory handles when work is sent: a picture has a dozen, so
   nothing to win. Leaving out draws with an empty scissor: a question at every draw for something our programs already
   leave out themselves. What did help is counted: constants of a stage uploaded only when they changed (one of two
-  uploads, 200 of 4,900 instructions a PSP-style draw), and two shortcuts in the shader compiler's schedulers (1.8% fewer
+  uploads, 2.4% of a PSP-style draw), and two shortcuts in the shader compiler's schedulers (1.8% fewer
   instructions, the same shader text).
 
 [test-a53-gpu-reads.py](../../kernel/rocknix/tests/test-a53-gpu-reads.py) checks the counting and the prices.

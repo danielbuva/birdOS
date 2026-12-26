@@ -2627,7 +2627,8 @@ static int run_phase6_background_tests(void) {
     set_fake_read_script(read_steps, 5U);
     ok &= check(service_power_poll_event(POLLIN, 1) &&
                     fake_read_count_for_fd(42) <= POWER_EVENT_READ_BUDGET &&
-                    fake_open_calls <= 2U && charging_state == 1 &&
+                    /* charging, percent and the Wi-Fi mark */
+                    fake_open_calls <= 3U && charging_state == 1 &&
                     battery_percent == 75 && displayed_charging_state == 1 &&
                     displayed_battery_percent == 75,
                 "relevant power burst did not coalesce one sysfs snapshot");
@@ -4756,7 +4757,7 @@ static int run_setting_row_tests(void) {
                     strstr(fake_rename_new_path, "menu-dim") != 0 &&
                     strcmp(fake_rename_new_path, fake_rename_old_path) != 0 &&
                     !strcmp(current_selected_text(), "MENU DIMMING  OFF") &&
-                    note_is("THE MENU STAYS BRIGHT"),
+                    note_is("THE SCREEN DOESN'T DIM IN THE MENU"),
                 "Menu dimming did not turn off in place");
     action = press_row(DISPLAY, DIM, "D10");
     ok &= check(action == ACTION_NONE && !captured("D10") &&
@@ -4768,7 +4769,7 @@ static int run_setting_row_tests(void) {
                     strstr(fake_rename_new_path, "power-mode") != 0,
                 "Power did not move from balanced to performance");
     (void)press_row(BATTERY, POWER, "performance\n");
-    ok &= check(captured("saver") && note_is("BATTERY LASTS LONGER, FROM THE NEXT GAME"),
+    ok &= check(captured("saver") && note_is("LONGER BATTERY LIFE. APPLIES TO THE NEXT GAME"),
                 "Power did not move from performance to saver");
     (void)press_row(BATTERY, POWER, "saver");
     ok &= check(fake_rename_calls == 0 && fake_unlink_calls >= 1 &&
@@ -4811,7 +4812,7 @@ static int run_setting_row_tests(void) {
     /* Both battery settings are one record, which only the battery service's
      * reader decodes. */
     (void)press_row(BATTERY, LIMIT, "B1P");
-    ok &= check(!fake_rename_calls && note_is("BATTERY SERVICE UNAVAILABLE"),
+    ok &= check(!fake_rename_calls && note_is("CAN'T READ THE BATTERY"),
                 "a damaged battery record was overwritten");
     storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);
@@ -4841,7 +4842,7 @@ static int run_setting_row_tests(void) {
     end_fake_file_write_capture();
     ok &= check(fake_write_capture_bytes >= 4U &&
                     !memcmp(fake_write_capture, "B1\x55\x01", 4U) &&
-                    !strcmp(current_selected_text(), "PASSTHROUGH  ON"),
+                    !strcmp(current_selected_text(), "BYPASS CHARGE  ON"),
                 "passthrough was not saved with the charge limit");
 
     /* The new value shows before the card is written, and a write that
@@ -5382,7 +5383,7 @@ static int run_card_menu_tests(void) {
         refresh_page_info();
         storage_dir_fd = storage;
         ok &= check(!strcmp(current_selected_text(), "RAM RESERVE: 61 MB") &&
-                        note_is("KEEPS HEAVY GAMES SMOOTH"),
+                        note_is("HELPS DEMANDING GAMES RUN WELL"),
                     "the memory row did not show this handheld's reserve");
         ok &= check(strcmp(fake_open_path[fake_open_path_count - 1U],
                            "../proc/zoneinfo") == 0,
@@ -5399,13 +5400,13 @@ static int run_card_menu_tests(void) {
     /* The second slot: what the card there holds, or why nothing shows. */
     {
         static const struct { const char *file, *row, *note; } said[] = {
-            { "", "CARD 2: NONE", "PUT IN A CARD WITH GAMES" },
-            { "reading\n", "CARD 2: READING", "ITS GAMES APPEAR BY THEMSELVES" },
-            { "files 1234\n", "CARD 2: 1234 FILES", "IN THE LISTS WITH CARD 1" },
-            { "some 7\n", "CARD 2: 7 FILES", "SOME LEFT OUT, SEE REPORT.TXT" },
+            { "", "CARD 2: NONE", "INSERT A CARD WITH GAMES" },
+            { "reading\n", "CARD 2: READING", "ITS GAMES WILL APPEAR SOON" },
+            { "files 1234\n", "CARD 2: 1234 FILES", "LISTED WITH CARD 1'S FILES" },
+            { "some 7\n", "CARD 2: 7 FILES", "SOME SKIPPED. SEE REPORT.TXT" },
             { "format\n", "CARD 2: UNREADABLE", "NEEDS EXFAT, FAT32 OR EXT4" },
-            { "a word of a later build\n", "CARD 2: NONE", "PUT IN A CARD WITH GAMES" },
-            { "files 123456789\n", "CARD 2: FILES", "IN THE LISTS WITH CARD 1" },
+            { "a word of a later build\n", "CARD 2: NONE", "INSERT A CARD WITH GAMES" },
+            { "files 123456789\n", "CARD 2: FILES", "LISTED WITH CARD 1'S FILES" },
         };
         int storage = storage_dir_fd, watch = catalog_watch_fd;
         _Alignas(8) char bytes[sizeof(struct inotify_event) + 16U] = {0};
@@ -5448,11 +5449,11 @@ static int run_card_menu_tests(void) {
         open_test_page(MENU_NODE_HOME, 0U);
         catalog.system_count = 0U;
         catalog_load_result = CATALOG_LOAD_MISSING;
-        ok &= check(!note_is("PUT GAMES IN ROMS ON A PC"), "said before the card was read");
+        ok &= check(!note_is("COPY GAMES INTO THE ROMS FOLDER"), "said before the card was read");
         catalog_load_result = CATALOG_LOAD_ADOPTED;
-        ok &= check(note_is("PUT GAMES IN ROMS ON A PC"), "an empty card says nothing");
+        ok &= check(note_is("COPY GAMES INTO THE ROMS FOLDER"), "an empty card says nothing");
         catalog.system_count = 1U;
-        ok &= check(!note_is("PUT GAMES IN ROMS ON A PC"), "said on a card with games");
+        ok &= check(!note_is("COPY GAMES INTO THE ROMS FOLDER"), "said on a card with games");
         catalog.system_count = systems;
         catalog_load_result = result;
     }

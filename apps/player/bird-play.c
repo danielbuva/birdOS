@@ -386,14 +386,13 @@ static void hotkeys(void)
         slot_save(play_settings.ints.state_slot);
     if (pressed & BIT(L))
         slot_load();
-    if (pressed & BIT(X))
-        leave();
     if (pressed & BIT(R2)) {
         core.fast = !core.fast;
         play_say(core.fast ? "Fast forward" : "Normal speed", 1000);
         bird_pace_idle(&screen.pace);
     }
-    /* Y is the game's guide, and comes as a command. */
+    /* Y is the game's guide, and comes as a command. X is the D-pad's mode
+     * (docs/DPAD_STICK.md), the controls' own. */
     if (pressed & BIT(START)) {
         if (now_ns(CLOCK_MONOTONIC) < play.quit_until)
             ended = 1;

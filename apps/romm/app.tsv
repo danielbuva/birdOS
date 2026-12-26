@@ -3,7 +3,7 @@ id	romm
 number	3
 version	1.2
 name	RomM
-about	Saves and games from your own RomM server
+about	Sync saves and download games from a RomM server
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/romm

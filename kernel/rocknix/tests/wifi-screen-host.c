@@ -71,7 +71,9 @@ static int join_count;
 static int scan_count;
 static const char *saved_answer = "";
 static int forget_count;
+static char last_action[16]; /* the last connect, join or switch */
 static char forgot[80];
+static int marked_off; /* the file that says Wi-Fi was turned off */
 static char stdin_seen[256];
 static int stdin_length;
 static char argv_seen[8][80];
@@ -211,6 +213,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         if (strings_equal(path, "/dev/null")) return FD_NULL;
         if (strings_equal(path, "/dev/input/event4")) return FD_INPUT;
         if (strings_equal(path, "/dev/rfkill") && radio_present) return FD_RFKILL;
+        if (strings_equal(path, WIFI_OFF_MARK) && marked_off) return FD_NULL;
         return -ENOENT;
     }
     if (number == 222) return (long)host_frame;
@@ -312,6 +315,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
             exit_status = 0;
         } else {
             join_count++;
+            snprintf(last_action, sizeof(last_action), "%s", wifi_argv[2]);
             answer = join_status == 0 ? "connected\n" : "";
             exit_status = join_status;
         }
@@ -616,7 +620,7 @@ int main(void) {
      * calls it connected. */
     {
         static const u16 codes[] = {
-            BIRD_BUTTON_X, BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_B, /* keep */
+            BIRD_BUTTON_X, BTN_DPAD_DOWN, BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_B, /* keep */
             BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_A,                /* forget the second */
             BIRD_BUTTON_B, BIRD_BUTTON_B,
         };
@@ -630,10 +634,52 @@ int main(void) {
         ok &= check(press_next == press_count && join_count == 0, "back through the list");
     }
 
+    /* A saved network needs no password, and the one it is on only tells. */
+    {
+        static const u16 codes[] = {
+            BIRD_BUTTON_A, BIRD_BUTTON_B,              /* connected: told, back */
+            BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_A, /* saved: joins, done */
+        };
+        scan_answer = "1\t80\tpsk\t486F6D65\n0\t50\tpsk\t43616665\n";
+        saved_answer = "0\t0\tpsk\t43616665\n0\t0\tpsk\t486F6D65\n";
+        join_status = 0;
+        script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
+        wifi_application(envp);
+        ok &= check(join_count == 1 && !strcmp(argv_seen[2], "wifi-connect") &&
+                        !strcmp(argv_seen[3], "43616665") && stdin_length == 0,
+                    "a saved network connects without its password");
+        ok &= check(press_next == press_count, "told, back, joined, done");
+    }
+
+    /* The row above the networks is the switch: up from the first, then A. It
+     * turns Wi-Fi off, and the page says so until it is left. */
+    {
+        static const u16 codes[] = {BTN_DPAD_UP, BIRD_BUTTON_A, BIRD_BUTTON_B};
+        saved_answer = "";
+        script(codes, 3);
+        wifi_application(envp);
+        ok &= check(join_count == 1 && !strcmp(last_action, "off"), "the row turns Wi-Fi off");
+        ok &= check(press_next == press_count, "B leaves the off page");
+    }
+
+    /* Off: nothing is looked for until A turns it on. */
+    {
+        static const u16 codes[] = {BIRD_BUTTON_B};
+        marked_off = 1;
+        script(codes, 1);
+        wifi_application(envp);
+        ok &= check(scan_count == 0 && join_count == 0, "off stays off");
+        static const u16 on[] = {BIRD_BUTTON_A, BIRD_BUTTON_B};
+        script(on, 2);
+        wifi_application(envp);
+        ok &= check(!strcmp(last_action, "on") && scan_count == 1, "A turns it on and lists");
+        marked_off = 0;
+    }
+
     /* A hidden network: its name, then its password. */
     {
         static const u16 codes[] = {
-            BIRD_BUTTON_X, BIRD_BUTTON_A,
+            BIRD_BUTTON_X, BTN_DPAD_DOWN, BIRD_BUTTON_A,
             BTN_START,                                          /* no name yet */
             BIRD_BUTTON_X, BIRD_BUTTON_A, BTN_DPAD_RIGHT, BIRD_BUTTON_A, /* 12 */
             BTN_START,
@@ -654,7 +700,7 @@ int main(void) {
      * back to what the list says, then leaves. */
     {
         static const u16 codes[] = {
-            BIRD_BUTTON_X, BIRD_BUTTON_A, BIRD_BUTTON_A, BTN_START, BTN_START,
+            BIRD_BUTTON_X, BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_A, BTN_START, BTN_START,
             BIRD_BUTTON_A, BIRD_BUTTON_B, BIRD_BUTTON_B,
         };
         scan_answer = "";
