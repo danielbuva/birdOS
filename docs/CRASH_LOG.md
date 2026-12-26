@@ -283,7 +283,7 @@ C's restart probably cuts power to more than the processor. Not measured.
 ## The brightness lock
 
 Found on 2026-12-25, in every build so far (20 and 21 included). Repaired in source by
-[h700-pwm-lock.patch](../tools/system/h700-pwm-lock.patch), in no build yet.
+[h700-pwm-lock.patch](../tools/system/h700-pwm-lock.patch), in build 22 and later.
 
 The backlight's driver (from ROCKNIX's patches) held a spinlock while it asked for a clock's rate. That question waits
 when another processor is changing a clock, which every step of the CPU's speed does. The kernel then says `BUG: scheduling

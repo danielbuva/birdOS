@@ -468,8 +468,8 @@ because it runs 60 times a second in every game.
 
 What became of the five largest costs:
 
-1. **Hotkeys and pads for five players: done, 62,000 to 110,000 less. On main, in
-   no build yet.** RetroArch asked for the buttons of five players and searched every
+1. **Hotkeys and pads for five players: done, 62,000 to 110,000 less. In build 20
+   and later.** RetroArch asked for the buttons of five players and searched every
    hotkey in each frame. Now a pad, keyboard or mouse is an event
    ([bird-input.h](../tools/system/bird-input.h),
    [bird-input.patch](../tools/system/bird-input.patch)). Hotkeys are searched only

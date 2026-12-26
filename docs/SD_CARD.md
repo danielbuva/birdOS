@@ -260,7 +260,7 @@ messages, saved places. On A the page tables of a running game tell what is miss
    and 23.0 at normal priority (n=360 each). The read takes 0.67 s after a
    restart, 0.39 s at normal priority. Not measured in the boot itself, or
    before a large game.
-   **On main, in no build: by exact list, and unpacked.** That read left the unpacking to
+   **In build 20 and later: by exact list, and unpacked.** That read left the unpacking to
    the game's start, and stopped before the driver's end. `bird-ready unpack` now reads one
    byte of every 128 KiB of the [files a first game opens](../tools/system/first-game.txt),
    which leaves them unpacked in memory (53 MB of page cache, dropped when memory is short).

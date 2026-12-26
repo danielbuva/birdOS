@@ -47,7 +47,7 @@ the menu.
 
 ### Every emulator is a choice
 
-Decided 2026-12-24, for builds after 20. Built on a branch, in no build.
+Decided 2026-12-24, for builds after 20. In build 21 and later.
 
 The owner chose (2026-12-25): **the small emulators are always on the card**, with no switch and no
 choice. They are RetroArch and its single cores, OpenBOR and the player, all inside SYSTEM, so no
@@ -232,7 +232,7 @@ from the base, needs `"extra": true` in its `alpha-layout.json` row.
 
 ### New parts in an update
 
-*For the build after 20. Host tests and emulator, on no unit.*
+*In build 21 and later. Checked on a computer and in the emulator, not yet on a handheld.*
 
 Before it installs, an update that has `extra` parts the card never heard of names them and asks once: "NEW IN THIS
 VERSION", their names, "ADD ALL 3? 12 MB". B or no answer leaves them out and writes `-name`, so no later update asks again.
@@ -262,7 +262,7 @@ Only 32-bit and x86 ports used the libraries. DraStic, PortMaster itself and the
 
 ### Delete or add one part on the handheld
 
-*For the build after 20. Host tests and emulator, on no unit.* The menu's screen calls the running build's `handheld.py`:
+*In build 21 and later. Checked on a computer and in the emulator, not yet on a handheld.* The menu's screen calls the running build's `handheld.py`:
 
 | Call | What it does |
 | --- | --- |
