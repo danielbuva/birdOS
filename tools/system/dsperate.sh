@@ -31,7 +31,11 @@ done
 # What the volume bar and the menu share with birdOS's other programs.
 cp "$ours"/bird_host.[ch] "$recipe"/bird-{menu-plane,plane-find}.h "$menu/game-menu.h" headers/
 # Its OpenGL ES part stays in, unused: upstream's build without it doesn't compile.
+# Buildroot's toolchain file says -O2 and takes a Release build's own -O3 away,
+# and with -O2 most of the speed we measured is gone (docs/DSPERATE.md).
+fast="-O3 -DNDEBUG"
 opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE="$toolchain" -DCMAKE_BUILD_TYPE=Release
+    -DCMAKE_C_FLAGS_RELEASE="$fast" -DCMAKE_CXX_FLAGS_RELEASE="$fast"
     -DDSPERATE_VERSION=v4.6.0-birdos -DDSPERATE_BIRDOS="$work/headers" -DDSPERATE_TUNE=-mcpu=cortex-a53
     -DDSPERATE_TESTS=OFF -DDSPERATE_HEADLESS=OFF -DDSPERATE_VULKAN=OFF -DDSPERATE_WAYLAND=OFF)
 # Counts from real games, made on a handheld by the same version of the compiler:
@@ -47,6 +51,9 @@ if [[ -f $ours/profile.tar.xz ]]; then
     sed -i "s/^fingerprint .*/fingerprint $(cat build/pgo-fingerprint)/" profile/MANIFEST
 fi
 cmake -S src -B build "${opts[@]}"
+# The last -O of a file's flags is the one that counts.
+awk '/^  FLAGS = / { o = ""; for (i = 3; i <= NF; i++) if ($i ~ /^-O/) o = $i; if (o != "-O3") bad = 1 } END { exit bad }' \
+    build/build.ninja || { echo 'DSperate would be built without -O3' >&2; exit 1; }
 ninja -C build -j"${JOBS:-3}" >build.log 2>&1 || { tail -30 build.log >&2; exit 1; }
 if [[ -d profile ]]; then
     # The counts belong to these files, and at most a few functions differ from what was counted.
