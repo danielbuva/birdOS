@@ -556,12 +556,12 @@ static void status(void)
     char text[400], when[32] = "";
     int count = marked();
     if (held_count)
-        snprintf(text, sizeof(text), held_count == 1 ? kit_word("START: put %d item here   SELECT: cancel")
-                                                      : kit_word("START: put %d items here   SELECT: cancel"), held_count);
+        snprintf(text, sizeof(text), held_count == 1 ? kit_word("START: paste %d item here   SELECT: cancel")
+                                                      : kit_word("START: paste %d items here   SELECT: cancel"), held_count);
     else if (count)
         snprintf(text, sizeof(text), "%d marked", count);
     else if (!entry_count)
-        snprintf(text, sizeof(text), "Nothing here yet");
+        snprintf(text, sizeof(text), "This folder is empty");
     else {
         const struct entry *entry = &entries[list.selected];
         time_t t = entry->time;
@@ -618,7 +618,7 @@ static void draw(void)
     trail(654 - 66 - (*room ? kit_text_width(room, 2) + 16 : 0));
     kit_list_draw(&list);
     status();
-    kit_help(*here ? "A OPEN   X MORE   Y MARK   B BACK" : "A OPEN   B LEAVE");
+    kit_help(*here ? "A OPEN   X MORE   Y MARK   B BACK" : "A OPEN   B EXIT");
 }
 
 static void work_line(char *line)
@@ -697,7 +697,7 @@ static bool run(const char *title, const char *const argv[])
     memset(&work, 0, sizeof(work));
     work.pid = online_spawn(argv, &work.in, &work.out);
     if (work.pid < 0) {
-        kit_message(title, "It couldn't start.");
+        kit_message(title, "Couldn't open it.");
         return false;
     }
     work.set = (struct pollfd){work.out, POLLIN, 0};
@@ -806,8 +806,8 @@ static bool saves_agreed(char **from, int count, const char *folder, const char 
         leaves = leaves || (!(there && name) && files_leaves_saves(root, from[i], target));
         takes = takes || (!there && files_leaves_saves(root, target, from[i]));
     }
-    return (!leaves || kit_confirm("LEAVE THE SAVES BEHIND?", "Saves stay under the old name and place, and the game starts without them. Put it back and they are there again.", "GO ON", "LEAVE IT")) &&
-           (!takes || kit_confirm("TAKE OVER SAVES?", "There are saves under the new name already, and the game would go on with them. Are they its own?", "GO ON", "LEAVE IT"));
+    return (!leaves || kit_confirm("CONTINUE WITHOUT THE SAVES?", "The saves stay with the old name and folder, so the game will start without them. If you move it back, the saves return.", "GO ON", "CANCEL")) &&
+           (!takes || kit_confirm("USE THE EXISTING SAVES?", "Saves with the new name already exist, and the game will use them. Do they belong to this game?", "GO ON", "CANCEL"));
 }
 
 static void paste(void)
@@ -855,11 +855,11 @@ static void more(void)
         snprintf(name, sizeof(name), "%s", entries[list.selected].name);
         if (can_place(path)) {
             what[count] = PLACE;
-            names[count++] = "Put in its place";
+            names[count++] = "Move to the right folder";
         }
         if (save && !several && kept_save(name)) {
             what[count] = AGAIN;
-            names[count++] = "Use this save again";
+            names[count++] = "Restore this save";
         }
         what[count] = COPY;
         names[count++] = "Copy";
@@ -935,7 +935,7 @@ static void more(void)
         break;
     }
     case AGAIN:
-        if (kit_confirm("USE THIS SAVE AGAIN?", "Your current save is kept as an older save.", "USE IT", "CANCEL"))
+        if (kit_confirm("RESTORE THIS SAVE?", "Your current save will be kept as an older save.", "RESTORE", "CANCEL"))
             run_on("SAVE", "again", NULL, paths, 1);
         reread();
         break;
@@ -955,7 +955,7 @@ static void more(void)
             argv[4] = self;
             for (int i = 0; i < n; i++)
                 argv[5 + i] = paths[i];
-            run("PUT IN ITS PLACE", argv);
+            run("MOVE TO THE RIGHT FOLDER", argv);
             free(argv);
         }
         reread();

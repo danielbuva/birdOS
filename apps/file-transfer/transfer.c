@@ -1,4 +1,4 @@
-/* The server behind Manage > Network > File sharing (docs/TRANSFER.md).
+/* The server behind Settings > Network > File sharing (docs/TRANSFER.md).
  *
  *   transfer                          the screen, which runs the next one
  *   transfer serve ROOT ADDRESS [PORT]
@@ -843,7 +843,7 @@ static int screen(void)
                 break;
         } else if (show.ended > 0) {
             kit_message(TITLE, show.ended == 16 ? "Another program is still changing files. Try again in a moment."
-                                                : "The page couldn't start.");
+                                                : "The web page couldn't start.");
             break;
         }
         if (show.wifi.ready && show.server <= 0) {
@@ -861,7 +861,7 @@ static int screen(void)
         }
         if (show.fresh || !drawn || ready != show.wifi.ready) {
             if (show.wifi.ready && show.code[0])
-                online_draw(TITLE, show.host, show.code, show.wifi.open, "Scan this with your phone. A computer works too.");
+                online_draw(TITLE, show.host, show.code, show.wifi.open, "Scan this with your phone, or open it on a computer.");
             else {
                 kit_page(TITLE);
                 kit_text(50, 200, 3, KIT_TEXT, drawn ? "Looking for Wi-Fi again..." : "Connecting to Wi-Fi...");
@@ -877,7 +877,7 @@ static int screen(void)
         if (e.type == KIT_QUIT)
             break;
         if (e.type == KIT_PRESS && e.code == KIT_B &&
-            (!show.moving || kit_confirm("STILL SENDING", "A file is still transferring. Stop it?", "STOP", "GO ON")))
+            (!show.moving || kit_confirm("TRANSFER IN PROGRESS", "A file is still transferring. Stop it?", "STOP", "GO ON")))
             break;
     }
     server_end();

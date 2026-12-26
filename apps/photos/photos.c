@@ -577,14 +577,14 @@ static bool sharp(void)
 
 static void offer_start_picture(void)
 {
-    if (!sharp() || !kit_confirm("START PICTURE", "SHOW THIS WHEN THE HANDHELD STARTS?", "YES", "NO"))
+    if (!sharp() || !kit_confirm("MENU BACKGROUND", "SHOW THIS WHEN THE HANDHELD STARTS?", "YES", "NO"))
         return;
     bool was = info;
     info = false;
     draw_picture();
     bool ok = keep_start_picture();
     info = was;
-    kit_message("START PICTURE", ok ? "NOW CHOOSE IT AT MANAGE > APPEARANCE > START PICTURE" : "COULDN'T SAVE IT");
+    kit_message("MENU BACKGROUND", ok ? "NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND" : "COULDN'T SAVE IT");
     draw_picture();
 }
 
@@ -896,8 +896,7 @@ static void nothing(void)
     kit_page("PHOTOS");
     kit_text_wrap(66, 120, 590, 3, KIT_TEXT, "No pictures yet.");
     kit_text_wrap(66, 170, 590, 2, KIT_QUIET,
-                  "Put them on the card in MEDIA/Photos. Folders in there become albums. "
-                  "JPEG, PNG, WebP, GIF, BMP and the HEIC pictures of phones are shown.");
+                  "Add pictures to MEDIA/Photos on the card. Folders appear as albums. Supported formats: JPEG, PNG, WebP, GIF, BMP and HEIC.");
     kit_help("B BACK");
     for (;;) {
         struct kit_event e = kit_wait_press(-1);

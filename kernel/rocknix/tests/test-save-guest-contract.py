@@ -5,6 +5,7 @@ import importlib
 from pathlib import Path
 import shutil
 import subprocess
+from host_wait import process_read, process_wait
 import sys
 import tempfile
 
@@ -60,12 +61,16 @@ with tempfile.TemporaryDirectory() as d:
         with subprocess.Popen([exe, trial, "publish", str(stop)], text=True,
                               stdout=subprocess.PIPE) as proc:
             rows = []
-            for line in proc.stdout:
-                rows.append(line)
-                if line.strip() == "SAVE_CUT":
-                    proc.kill()
-                    break
-            proc.wait(timeout=5)
+
+            def cut_ready():
+                for line in proc.stdout:
+                    rows.append(line)
+                    if line.strip() == "SAVE_CUT":
+                        proc.kill()
+                        break
+
+            process_read(proc, cut_ready, f"save cut {stop} marker", 60)
+            process_wait(proc, f"save cut {stop} process exit", 5)
         cut = "".join(rows)
         assert g.checked_steps(cut, stop) == steps[:stop+1]
         minimum = g.commits(cut)

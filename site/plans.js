@@ -166,7 +166,7 @@ var birdPlans = (function () {
     requirePlan(!plan.menu || plan.menu === "list",
       "Other menu styles aren't available yet");
     requirePlan(plan.tiles === undefined || validTiles(plan.tiles, catalog.menu),
-      "Home takes 2 to 18 different tiles, Manage and Quit among them");
+      "Home takes 2 to 18 different tiles, Settings and Quit among them");
     requirePlan(plan.hide === undefined ||
       choices(plan.hide, catalog.menu.rows.map(function (r) { return r.id; })), "Unknown or repeated menu row");
     requirePlan(catalog.offer.parts.menu || !(plan.tiles || plan.hide), "The menu can't be changed here yet");

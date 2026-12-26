@@ -224,57 +224,32 @@ for COMPONENT in bird-early-fifo bird-card-keys bird-wait-tf1 bird-hand-over bir
 		fail "$COMPONENT output is not byte-identical to the previous recipe"
 done
 
-# Exercise the real recovery sample with fixture syscalls. A missing node, a
-# short read or a failed ioctl must not publish either key state.
-cat >"$TMP/volume.c" <<'EOF'
+# Exercise the real key sample with fixture syscalls. A missing node, a short
+# read, a failed ioctl or any other button must not lead to the repair.
+cat >"$TMP/held.c" <<'EOF'
 #include <assert.h>
 #include <string.h>
 static long syscall4(long, long, long, long, long);
 EOF
 sed '/^static long syscall4(/,/^}/d; /^static void start_c(/,$d' \
-	"$ROOT/launcher/bird-card-keys.c" >>"$TMP/volume.c"
-cat >>"$TMP/volume.c" <<'EOF'
-static const char *node = "/dev/input/event2";
-static int bytes = 96, bit, bit2, output, closed, calls, missing;
+	"$ROOT/launcher/bird-card-keys.c" >>"$TMP/held.c"
+cat >>"$TMP/held.c" <<'EOF'
+static int bytes = 96, bit, bit2, calls, missing = 1;
 static long syscall4(long nr, long a, long b, long c, long d) {
     calls++;
     if (nr == 56) {
-        assert(!strcmp((const char *)b, node));
+        assert(!strcmp((const char *)b, "/dev/input/event4"));
         return missing ? -2 : 3;
     }
     if (nr == 57 && a == 3) return 0;
-    if (nr == 29 && a == 3 && b == EVIOCGKEY_768) {
-        memset((void *)c, 0, 96);
-        ((u8 *)c)[bit/8] = 1 << (bit%8);
-        ((u8 *)c)[bit2/8] |= 1 << (bit2%8);
-        return bytes;
-    }
-    if (nr == 64 && a == 1 && c == 1 && !output && !closed) {
-        output = *(const char *)b;
-        return 1;
-    }
-    assert(nr == 57 && a == 1 && output && !closed);
-    closed = 1;
-    return 0;
+    assert(nr == 29 && a == 3 && b == EVIOCGKEY_768);
+    memset((void *)c, 0, 96);
+    ((u8 *)c)[bit/8] = 1 << (bit%8);
+    ((u8 *)c)[bit2/8] |= 1 << (bit2%8);
+    return bytes;
 }
 int main(void) {
-    bit = bit2 = 115;
-    assert(!volume_down() && output == '0' && closed);
-    output = closed = 0;
-    bit = bit2 = 114;
-    assert(!volume_down() && output == '1' && closed);
-    output = closed = 0;
-    bytes = 14;
-    assert(volume_down() && !output);
-    bytes = -1;
-    assert(volume_down() && !output);
-    bytes = 96;
-    missing = 1;
-    assert(volume_down() && !output);
-
     /* L2 and R2: only the built-in gamepad's node, one open and one sample. */
-    node = "/dev/input/event4";
-    calls = 0;
     assert(probe() == -1 && calls == 1);
     missing = 0;
     bit = 312;
@@ -285,14 +260,16 @@ int main(void) {
     assert(!probe());
     bit = bit2 = 313;
     assert(!probe());
+    bit = bit2 = 114; /* Volume Down: an ordinary start */
+    assert(!probe());
     bytes = 39;
     assert(probe() == -1);
     bytes = -1;
     assert(probe() == -1);
 }
 EOF
-"$CLANG" -I "$ROOT/launcher" "$TMP/volume.c" -o "$TMP/volume"
-"$TMP/volume"
+"$CLANG" -I "$ROOT/launcher" "$TMP/held.c" -o "$TMP/held"
+"$TMP/held"
 
 # Exercise the actual freestanding worker and the independent AF_ALG implementation.
 # Seven descriptors allow stdio, two sockets and only the current and next files.
@@ -315,8 +292,6 @@ set -eu
 cd /
 # Background ash jobs need /dev/null. No gamepad in this guest.
 /usr/bin/busybox mount -t devtmpfs devtmpfs /dev
-[ -z "$(/keys --volume-down &)" ]
-if /keys --volume-down; then exit 1; fi
 /keys &
 pid=$!
 actual=$(ulimit -n 7 && exec /worker {' '.join(names)})

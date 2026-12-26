@@ -635,11 +635,11 @@ static char *address_of(const char *typed)
 static const char *net_words(void)
 {
     switch (net_code) {
-    case 69: return "This card has no Wi-Fi part. Add it in Manage, Software.";
-    case 78: return "No Wi-Fi network is saved yet. Join one in Manage, Network, Wi-Fi.";
-    case 75: return "The saved Wi-Fi network did not answer. Is it near and switched on?";
+    case 69: return "This card has no Wi-Fi part. Add it in Settings > Applications.";
+    case 78: return "No Wi-Fi network is saved yet. Connect in Settings > Network > Wi-Fi.";
+    case 75: return "Couldn't connect to the saved Wi-Fi network. Make sure it's in range and turned on.";
     }
-    return "Wi-Fi stopped working. Leave the browser and open it again.";
+    return "Wi-Fi stopped working. Exit the browser and open it again.";
 }
 
 static void go(const char *uri)
@@ -720,7 +720,7 @@ static gboolean on_failed(WebKitWebView *v, WebKitLoadEvent event, const char *u
         return TRUE;                    /* B, or it became a download */
     char *host = place(uri);
     const char *why = error->domain == G_RESOLVER_ERROR ? "There is no such address, or Wi-Fi has no internet." :
-        g_error_matches(error, G_IO_ERROR, G_IO_ERROR_TIMED_OUT) ? "It took too long to answer." : "It did not answer.";
+        g_error_matches(error, G_IO_ERROR, G_IO_ERROR_TIMED_OUT) ? "The site took too long to respond." : "The site didn't respond.";
     explain("CAN'T OPEN THIS PAGE", g_strdup_printf("%s\n\n%s", host, why));
     g_message("load failed: %s %d %s", g_quark_to_string(error->domain), error->code, error->message);
     g_free(host);
@@ -797,7 +797,7 @@ static gboolean on_chooser(WebKitWebView *v, WebKitFileChooserRequest *request, 
 {
     (void)v, (void)data;
     webkit_file_chooser_request_cancel(request);
-    explain("NOT POSSIBLE HERE", g_strdup("The browser can't see the files on your card, so it can't upload one."));
+    explain("NOT SUPPORTED", g_strdup("The browser can't see the files on your card, so it can't upload one."));
     return TRUE;
 }
 
@@ -1153,8 +1153,8 @@ static void show_downloads(void)
             kit_list_draw(&list);
         else
             kit_text_center(220, 3, KIT_QUIET, "NOTHING DOWNLOADED YET");
-        kit_status("KEPT IN THE FOLDER DOWNLOADS ON YOUR CARD");
-        kit_help(rows.count ? "A ABOUT IT   B BACK" : "B BACK");
+        kit_status("SAVED IN THE DOWNLOADS FOLDER ON YOUR CARD");
+        kit_help(rows.count ? "A DETAILS   B BACK" : "B BACK");
         struct kit_event e = kit_wait(-1);
         if (e.type == KIT_PRESS && e.code == KIT_B)
             break;
@@ -1164,10 +1164,10 @@ static void show_downloads(void)
             continue;
         struct load *l = loads->pdata[list.selected];
         if (l->state == RUNS) {
-            if (kit_confirm("STOP THIS DOWNLOAD?", l->name, "STOP", "GO ON") && l->state == RUNS)
+            if (kit_confirm("STOP THIS DOWNLOAD?", l->name, "STOP", "CONTINUE") && l->state == RUNS)
                 webkit_download_cancel(l->download);
         } else if (l->state == SAVED)
-            kit_message(l->name, "It is in the folder Downloads. For a game or a port: open Tools, Files, press A on it and choose Put in its place.");
+            kit_message(l->name, "Saved in the Downloads folder. For a game or port, open Tools > Files, press A on it and choose Move to the right folder.");
         else if (l->state == FAILED)
             kit_message(l->name, l->why);
     }
@@ -1178,8 +1178,8 @@ static void show_buttons(void)
 {
     static const char *const lines[][2] = { { "D-PAD", "Jump to the next link or field" }, { "LEFT STICK", "Move the pointer" },
         { "RIGHT STICK", "Scroll" }, { "A", "Select what's highlighted" }, { "B", "Back, or stop loading" },
-        { "X", "Type an address or search" }, { "Y", "Your pages" }, { "L1  R1", "Text smaller, bigger" },
-        { "L2  R2", "A page up, down" }, { "START", "Menu" } };
+        { "X", "Type an address or search" }, { "Y", "Your bookmarks" }, { "L1  R1", "Smaller or larger text" },
+        { "L2  R2", "Page up or down" }, { "START", "Menu" } };
     kit_page("BUTTONS");
     for (int i = 0; i < 10; i++) {
         kit_text(50, 84 + i * 32, 2, KIT_ACTIVE, lines[i][0]);
@@ -1204,7 +1204,7 @@ static void start_again(bool same_page)
 
 static bool may_leave(void)
 {
-    return !running() || kit_confirm("STOP THE DOWNLOAD?", "A download is still running. If you leave, it stops.", "LEAVE", "STAY");
+    return !running() || kit_confirm("STOP THE DOWNLOAD?", "A download is still running. If you exit, it will stop.", "EXIT", "STAY");
 }
 
 static int page_kept(const char *uri)
@@ -1242,9 +1242,9 @@ static void show_menu(void)
         const char *uri = webkit_web_view_get_uri(view);
         int mine = page_kept(uri ? uri : "");
         rows_free(&rows);
-        int home = row_add(&rows, g_strdup("YOUR PAGES"), NULL);
-        int star = row_add(&rows, g_strdup(mine >= 0 ? "REMOVE FROM YOUR PAGES" : "ADD TO YOUR PAGES"), NULL);
-        int again = row_add(&rows, g_strdup("LOAD AGAIN"), NULL);
+        int home = row_add(&rows, g_strdup("BOOKMARKS"), NULL);
+        int star = row_add(&rows, g_strdup(mine >= 0 ? "REMOVE BOOKMARK" : "ADD BOOKMARK"), NULL);
+        int again = row_add(&rows, g_strdup("RELOAD"), NULL);
         int forward = webkit_web_view_can_go_forward(view) ? row_add(&rows, g_strdup("FORWARD"), NULL) : -1;
         int size = row_add(&rows, g_strdup("TEXT SIZE"), g_strdup_printf("%d%%", (int)(zoom * 100)));
         int down = row_add(&rows, g_strdup("DOWNLOADS"), running() ? g_strdup_printf("%d RUNNING", running()) : NULL);
@@ -1252,14 +1252,14 @@ static void show_menu(void)
         int run = row_add(&rows, g_strdup("SCRIPTS"), g_strdup(scripts ? "ON" : "OFF"));
         int stay = row_add(&rows, g_strdup("STAY SIGNED IN"), g_strdup(keep ? "ON" : "OFF"));
         int help = row_add(&rows, g_strdup("BUTTONS"), NULL);
-        int leave = row_add(&rows, g_strdup("LEAVE THE BROWSER"), NULL);
+        int leave = row_add(&rows, g_strdup("EXIT BROWSER"), NULL);
         list.count = rows.count;
         char *host = place(uri);
         kit_page(host);
         g_free(host);
         kit_list_draw(&list);
-        kit_status(list.selected == stay ? "OFF: SIGNS YOU OUT WHEN YOU LEAVE" : list.selected == ads ? "FASTER PAGES, FEWER TRACKERS" :
-            list.selected == run ? "OFF: LIGHTER, BUT MANY SITES NEED THEM" : "");
+        kit_status(list.selected == stay ? "OFF: SIGNS YOU OUT WHEN YOU EXIT" : list.selected == ads ? "FASTER PAGES, FEWER TRACKERS" :
+            list.selected == run ? "OFF: FASTER, BUT MANY SITES WON'T WORK" : "");
         kit_help("A OPEN   B BACK TO THE PAGE");
         struct kit_event e = kit_wait_press(-1);
         if (e.type == KIT_PRESS && (e.code == KIT_B || e.code == KIT_START))
@@ -1306,7 +1306,7 @@ static void show_menu(void)
         } else if (at == stay) {
             /* Which store a page writes to is fixed when it opens, so this takes a fresh start. */
             if (keep ? kit_confirm("SIGN OUT EVERYWHERE?", "The browser forgets all sign-ins and starts again.", "FORGET", "KEEP THEM")
-                     : kit_confirm("STAY SIGNED IN?", "Sites can then recognize you, and whoever has this handheld is signed in too. The browser starts again.", "YES", "NO"))
+                     : kit_confirm("STAY SIGNED IN?", "Sites will recognize you, and anyone using this handheld will be signed in. The browser will restart.", "YES", "NO"))
                 if (may_leave()) {
                     keep = !keep;
                     save_settings();
@@ -1347,7 +1347,7 @@ static void show_home(void)
         kit_list_draw(&list);
         bool page = list.selected >= first && list.selected < first + (int)kept->len;
         kit_status(net == NET_READY ? "" : net == NET_WAIT ? "JOINING WI-FI..." : "NO WI-FI");
-        kit_help(page ? "A OPEN   X TYPE   Y REMOVE   B LEAVE" : "A OPEN   X TYPE   B LEAVE");
+        kit_help(page ? "A OPEN   X TYPE   Y REMOVE   B EXIT" : "A OPEN   X TYPE   B EXIT");
         struct kit_event e = kit_wait_press(-1);
         if (kit_list_event(&list, e) || e.type != KIT_PRESS)
             continue;
@@ -1361,7 +1361,7 @@ static void show_home(void)
             if (ask_address())
                 break;
         } else if (e.code == KIT_Y && page) {
-            if (kit_confirm("REMOVE THIS PAGE?", strchr(kept->pdata[at - first], '\t') + 1, "REMOVE", "KEEP")) {
+            if (kit_confirm("REMOVE THIS BOOKMARK?", strchr(kept->pdata[at - first], '\t') + 1, "REMOVE", "KEEP")) {
                 g_ptr_array_remove_index(kept, (guint)(at - first));
                 save_pages();
             }
@@ -1506,7 +1506,7 @@ static void answer_page(void)
             webkit_script_dialog_confirm_set_confirmed(dialog, kit_confirm(title, text, "OK", "CANCEL"));
             break;
         case WEBKIT_SCRIPT_DIALOG_BEFORE_UNLOAD_CONFIRM:
-            webkit_script_dialog_confirm_set_confirmed(dialog, kit_confirm("LEAVE THIS PAGE?", "What you typed there may be lost.", "LEAVE", "STAY"));
+            webkit_script_dialog_confirm_set_confirmed(dialog, kit_confirm("LEAVE THIS PAGE?", "What you typed there may be lost.", "EXIT", "STAY"));
             break;
         case WEBKIT_SCRIPT_DIALOG_PROMPT:
             g_strlcpy(reply, webkit_script_dialog_prompt_get_default_text(dialog), sizeof reply);
@@ -1531,7 +1531,7 @@ static void answer_page(void)
         due.crashed = false;
         panel_in();
         kit_page("BROWSER");
-        bool again = kit_confirm("THIS PAGE STOPPED", "It ran out of memory or crashed. Everything else is fine.", "LOAD AGAIN", "YOUR PAGES");
+        bool again = kit_confirm("THIS PAGE STOPPED", "It ran out of memory or crashed. Everything else is fine.", "RELOAD", "BOOKMARKS");
         panel_out();
         if (again)
             webkit_web_view_reload(view);

@@ -36,9 +36,7 @@
 1500 p 11-manage
 700 d
 700 d
-700 d
 600 a
-900 d
 600 a
 1600 p 12-settings
 700 r

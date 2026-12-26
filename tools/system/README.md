@@ -93,7 +93,7 @@ driver, after the list in [mesa-start.txt](mesa-start.txt). See
 [without a copy](../../docs/MESA_UPLOAD.md).
 [mesa-counted.mk](mesa-counted.mk), [mesa-half.patch](mesa-half.patch), [mesa-index.patch](mesa-index.patch) and `mesa-counts.tar.xz` are off, in no build:
 the driver [built from counts of real drawing](../../docs/MESA_COUNTED.md), `mesa_counted` in compose.sh.
-[mesa-few-builtins.patch](mesa-few-builtins.patch) and [mesa-few-configs.patch](mesa-few-configs.patch) are off too, in no build:
+[mesa-few-builtins.patch](mesa-few-builtins.patch), [mesa-few-configs.patch](mesa-few-configs.patch) and [mesa-few-steps.patch](mesa-few-steps.patch) are off too, in no build:
 less work before [the first new shader and the first window](../../docs/MESA_FIRST.md), `mesa_few` in compose.sh.
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
@@ -827,7 +827,7 @@ goes to sleep, `bird-fixed-controls` also reads it once, 10 s after it starts,
 and sends a shut lid on as a close. Host-tested only.
 
 The power light is green, and red at or below a level: 35%, or the choice in
-Manage > Hardware > Battery > RED LIGHT AT (`Bird/state/low-light`). The charge
+Settings > Power & sleep > RED LIGHT AT (`Bird/state/low-light`). The charge
 alone decides, on the cable or off it, with one percent of slack on the way
 back to green. It is steady, as on the Game Boy Advance SP. Until the charging
 thread of 2026-12-24 it flashed red three times every 40 s at 41% and below.

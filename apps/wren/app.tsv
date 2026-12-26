@@ -3,7 +3,7 @@ id	wren
 number	1
 version	0.1
 name	My theme
-about	A theme you made with the theme maker
+about	Theme made with the theme maker
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

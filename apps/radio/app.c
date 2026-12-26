@@ -76,7 +76,7 @@ static void status(void)
     else if (player.state == RADIO_STOPPED)
         snprintf(line, sizeof(line), "%s",
                  net == NET_JOINING ? "Joining Wi-Fi..." :
-                 net == NET_NONE_SAVED ? "Set up Wi-Fi in Manage > Network > Wi-Fi" :
+                 net == NET_NONE_SAVED ? "Set up Wi-Fi in Settings > Network > Wi-Fi" :
                  net == NET_FAILED ? "Couldn't join Wi-Fi" :
                  net == NET_NO_WIFI ? "This system has no Wi-Fi" : net == NET_OFF ? "Wi-Fi is off" : "");
     else if (player.state == RADIO_PLAYING)
@@ -428,7 +428,7 @@ static void left_list(void)
 static const char *empty_text(void)
 {
     if (net == NET_NONE_SAVED)
-        return "Set up Wi-Fi in Manage > Network > Wi-Fi";
+        return "Set up Wi-Fi in Settings > Network > Wi-Fi";
     if (net == NET_NO_WIFI)
         return "This system has no Wi-Fi";
     if (net == NET_OFF)
@@ -451,7 +451,7 @@ static bool station_list(const char *title, const struct source *src)
             if (count)
                 kit_list_draw(&list);
             else
-                kit_text_center(220, 2, KIT_QUIET, src ? empty_text() : "Press Y on a station to add it here");
+                kit_text_center(220, 2, KIT_QUIET, src ? empty_text() : "Press Y on a station to add it to Favorites");
             status();
             kit_help("A PLAY   X STOP   Y FAVORITE   L1 R1 NEXT   B BACK");
             redraw = false;
@@ -678,7 +678,7 @@ int main(int argc, char **argv)
             list.count = R_SLEEP + 1 - first_row();
             kit_list_draw(&list);
             status();
-            kit_help("A OPEN   X STOP   B LEAVE");
+            kit_help("A OPEN   X STOP   B EXIT");
             redraw = false;
         }
         if (!warm) {

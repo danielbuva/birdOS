@@ -3,7 +3,10 @@ namespace music
 
 test "as it should be" { explore("as it should be", .{}, false) }
 
-test "the lock over a game" { explore("the lock over a game", .{ game_sleeps: false }, true) }
+test "the game plays on with the music" { explore("the game plays on with the music", .{ game_stops: false }, true) }
+test "nobody says that it sleeps" { explore("nobody says that it sleeps", .{ rests: false }, true) }
+test "plays after every wake" { explore("plays after every wake", .{ as_it_was: false }, true) }
+test "headphones pulled out" { explore("headphones pulled out", .{ unplug_pauses: false }, true) }
 test "told to play once it is open" { explore("told to play once it is open", .{ opens_silent: false }, true) }
 test "PLAY only takes back a pause" { explore("PLAY only takes back a pause", .{ press_counts: false }, true) }
 test "nobody says what is on the screen" { explore("nobody says what is on the screen", .{ told: false }, true) }

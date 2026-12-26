@@ -1,0 +1,6 @@
+Package {
+    name: "playtime"
+    version: "0.1.0"
+    entry: "playtime.main"
+    test_deps: [Dep { name: "verify", source: .Blood }]
+}

@@ -3,7 +3,7 @@ id	cardinal
 number	1
 version	0.1
 name	Cardinal
-about	Big cards one behind the other, walked through
+about	Large stacked cards
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu
