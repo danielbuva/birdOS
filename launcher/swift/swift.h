@@ -802,9 +802,10 @@ static void sw_told(int x, int w, int y) {
 /* A button's name on a black disc, or a longer black tag. Returns its end. */
 static int sw_key(int x, int y, const char *button) {
     int width = sw_width(SW_S, button), w = width > 12 ? width + 14 : 24;
-    sw_box(x + 3, y - 1, w - 6, 24, SW_INK);
-    sw_box(x, y + 2, w, 18, SW_INK);
-    sw_text_middle(SW_S, x, w, y + 4, button, SW_WHITE);
+    sw_box(x + 3, y - 1, w - 6, 24, bird_key_fill(button, SW_INK));
+    sw_box(x, y + 2, w, 18, bird_key_fill(button, SW_INK));
+    sw_text_middle(SW_S, x, w, y + 4, bird_key_mark(button), bird_key_ink(button, SW_WHITE));
+    bird_key_over(button, x + w / 2, y + 11, 20, bird_key_ink(button, SW_WHITE), sw_box);
     return x + w + 6;
 }
 

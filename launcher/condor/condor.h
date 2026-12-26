@@ -608,8 +608,11 @@ static int condor_gap; /* between two button hints */
 static int condor_hint(int x, const char *button, const char *word) {
     int wide = condor_width(CONDOR_XS, button, (u32)string_length(button)) + 18;
     if (wide < 36) wide = 36;
-    condor_box(x, CONDOR_FOOT + 7, wide, 38, CONDOR_WHITE);
-    (void)condor_word(CONDOR_XS, x + 9, CONDOR_FOOT + 13, button, CONDOR_BLACK, CONDOR_WHITE);
+    condor_box(x, CONDOR_FOOT + 7, wide, 38, bird_key_fill(button, CONDOR_WHITE));
+    (void)condor_word(CONDOR_XS, x + 9, CONDOR_FOOT + 13, bird_key_mark(button), bird_key_ink(button, CONDOR_BLACK),
+                      bird_key_fill(button, CONDOR_WHITE));
+    bird_key_over(button, x + wide / 2, CONDOR_FOOT + 26, 30, bird_key_ink(button, CONDOR_BLACK),
+                  condor_box);
     x += wide + 8;
     if (word[0]) x = condor_word(CONDOR_XS, x, CONDOR_FOOT + 13, word, CONDOR_WHITE, CONDOR_BLACK);
     return x + condor_gap;

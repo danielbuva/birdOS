@@ -162,8 +162,8 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
 - **Cost:** a menu frame without a toast does nothing more, counted in the plain menu and Shrike; when the menu starts,
   about 4,000 instructions once. While it slides, only its own strip is drawn, 34 rows and as wide as the text, every
   16 ms for 0.15 s. While it stands still nothing runs, and a press costs one copy of the screen from memory more, about
-  450,000 instructions. Before it comes the screen is read into that copy, in pieces of about 2 ms (estimate), so that a
-  press waits for one piece at most. The menu grows by 3.4 KB at the start and 6.0 KB afterward, 2.4 and 4.0 KB packed.
+  450,000 instructions. Before it comes the screen is read into that copy, in 12 pieces of about 0.8 ms (the whole
+  screen takes 9 ms on C), so that a press waits for one piece at most. The menu grows by 3.4 KB at the start and 6.0 KB afterward, 2.4 and 4.0 KB packed.
 
 ## The top bar
 
@@ -181,8 +181,12 @@ Volume and brightness, our own, everywhere. Written and run on a computer, **on 
 | RetroArch games, in place of its message | [bird-level.h](../tools/system/bird-level.h), as cleared boxes into the GL picture |
 | PSP, DS and ports | `bird-kiosk` |
 
-- **One drawing:** [bird-level-draw.h](../launcher/bird-level-draw.h) is a list of rectangles. A sign, twenty steps (one
-  a press) and the number.
+- **One drawing:** [bird-level-draw.h](../launcher/bird-level-draw.h) is a list of rectangles. A sign, twenty marks of five
+  percent each and the number.
+- **How far one press goes** is a setting for each: 5 percent, or 10 or 2 (`Bird/state/volume-step` and
+  `brightness-step`; no file means 5, and below 5 percent brightness always goes 3, then 1). `bird-fixed-controls` reads
+  the two files when the card's folder can first be watched and again when one changes, never for a press.
+  `bird-volume.sh` reads the volume one as it saves, and the menu the brightness one for its quick panel.
 - **With the press.** `bird-fixed-controls` says the new level before the slow volume worker has saved it, as a datagram:
   to the game's host, else to the menu. It reads the saved level from the card once and steps its own copy from then
   on, so a stuck card holds up no later button. A change that fails is followed by the level that holds. Known: very
@@ -320,7 +324,7 @@ Three rows under **Settings > Screen & sound** and **Appearance**, all off on a 
 datagram after the picture is drawn, and never waits. With the setting off the menu sends nothing and the supervisor
 skips the service. It starts after applications are ready ([the first press](#the-first-press) covers the time before), and lets go of the sound device when a game starts, in
 standby, and after 8 seconds without a click when there is no music. Music is the files in `Bird/music`, shuffled, or
-our own tune when there are none. The tune and the clicks are made by the program from numbers
+our own tune when there are none. It is silent while sound from Listen or the radio is kept, also a paused one. The tune and the clicks are made by the program from numbers
 (`tools/system/bird-tune.h`), so nothing recorded or borrowed ships.
 
 ### The first press

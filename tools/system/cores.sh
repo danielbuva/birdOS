@@ -547,7 +547,9 @@ one() (
             # them; -mcpu also turns on the CRC32 instructions arqgba-crc.patch uses.
             fast="-Ofast -mcpu=cortex-a53 -flto=4 -frename-registers -fomit-frame-pointer -fno-ident"
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
-                -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS=$fast" "-DCMAKE_SHARED_LINKER_FLAGS=$fast"
+                -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS=$fast" "-DCMAKE_SHARED_LINKER_FLAGS=$fast" \
+                "-DCMAKE_AR=/work/root/host/bin/${prefix}gcc-ar" \
+                "-DCMAKE_RANLIB=/work/root/host/bin/${prefix}gcc-ranlib"  # plain ar can't index -flto objects
             args=(-C build arq_gba_libretro) ;;
         nestopia|snes9x) args=(-C libretro) ;;
         pcsx_rearmed) args=(-f Makefile.libretro platform=H700 GIT_VERSION="$sha") ;;
