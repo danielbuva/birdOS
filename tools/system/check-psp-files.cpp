@@ -123,6 +123,89 @@ static int left(const std::string &where) {
     return n;
 }
 
+static void leave(const std::string &note) {
+    int fd = open((top + BIRD_SAVE_NOTE).c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    assert(fd >= 0 && ::write(fd, note.data(), note.size()) == (ssize_t)note.size() && !close(fd));
+}
+
+static std::string part(const std::string &name, const std::string &data, uint64_t size) {
+    return name + std::string(1, 0) + std::string((const char *)&size, sizeof(size)) + data;
+}
+static std::string part(const std::string &name) { return part(name, "bad", 3); }
+
+// A note from a stranger, whole by its sum. It may not reach out of the folder
+// nor past its own end, and then nothing of it is done.
+static void foreign() {
+    const std::string zero(1, 0), good = part("DATA.BIN");
+    const std::string whole = "GAME01" + zero;
+    const uint64_t most = ~0ull;
+    const std::vector<std::string> bodies{
+        "", "GAME01", zero, zero + good, "." + zero + good, ".." + zero + good, "../out" + zero + good, "/tmp" + zero + good,
+        "GAME01/../../out" + zero + good, whole + good + part(""), whole + good + part("."), whole + good + part(".."),
+        whole + good + part("../DATA.BIN"), whole + good + part("../../out/x"), whole + good + part("/tmp/x"),
+        whole + good + "NAME", whole + good + "NAME" + zero, whole + good + "NAME" + zero + "1234567",
+        whole + good + part("NAME", "bad", 4), whole + good + part("NAME", "bad", most), whole + good + part("NAME", "bad", most - 7),
+        whole + good + part("NAME", "bad", most - good.size() - whole.size() - 12), whole + good + part("NAME", "bad", 1ull << 63),
+    };
+    assert(!mkdir("out", 0755) && !mkdir((top + "/out").c_str(), 0755));
+    auto nothing = [] {
+        assert(BirdFinishSave(top) && !left(top) && read() == expected("three", 3));
+        assert(!rmdir("out") && !rmdir((top + "/out").c_str()) && access((top + "/DATA.BIN").c_str(), F_OK) && access("DATA.BIN", F_OK));
+        assert(!mkdir("out", 0755) && !mkdir((top + "/out").c_str(), 0755));
+    };
+    for (auto &body : bodies) {
+        const BirdNote head{ { 'B', 'I', 'R', 'D', 'S', 'E', 'T', '1' }, body.size(), BirdSum(body) };
+        leave(std::string((const char *)&head, sizeof(head)) + body);
+        nothing();
+    }
+    // As older builds wrote it.
+    for (const std::string &body : { ".." + zero + ".bird-save-a" + zero + "x" + zero + zero, "GAME01" + zero + "PARAM.SFO" + zero + "x" + zero + zero,
+             "GAME01" + zero + ".bird-save-a" + zero + "../x" + zero + zero, "GAME01" + zero + ".bird-save-../../out" + zero + "x" + zero + zero,
+             "GAME01" + zero + ".bird-save-a" + zero + zero, "GAME01" + zero + ".bird-save-a" + zero + "x" + zero,
+             "GAME01" + zero + zero, "GAME01" + zero + ".bird-save-a" + zero + "x" + zero + zero + zero }) {
+        leave(body);
+        nothing();
+    }
+    // Far too large to be one, though its head could be ours.
+    leave("BIRDSET1");
+    assert(!truncate((top + BIRD_SAVE_NOTE).c_str(), 1ll << 40));
+    nothing();
+    assert(!rmdir("out") && !rmdir((top + "/out").c_str()));
+}
+
+// Build 22 or older was interrupted: its note has names only, and the written
+// files lie beside the old ones. It is finished whatever had moved already.
+static void older() {
+    const std::string zero(1, 0);
+    Files next = expected("four", 3);
+    const std::vector<std::string> order{ "ICON0.PNG", "DATA.BIN", "PARAM.SFO" };
+    for (size_t moved = 0; moved <= order.size(); moved++) {
+        for (int at = 0; at < 8; at++) {
+            assert(save("three"));
+            std::string note = "GAME01" + zero;
+            for (size_t i = 0; i < order.size(); i++) {
+                const std::string from = ".bird-save-" + std::to_string(i), data = next[order[i]];
+                note += from + zero + order[i] + zero;
+                int fd = open((folder + "/" + (i < moved ? order[i] : from)).c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+                assert(fd >= 0 && ::write(fd, data.data(), data.size()) == (ssize_t)data.size() && !close(fd));
+            }
+            leave(note + zero);
+            if (at) {       // and this start is interrupted as well
+                pid_t pid = fork();
+                if (!pid) {
+                    *run = { KILL, at, 0 };
+                    BirdFinishSave(top);
+                    _exit(0);
+                }
+                waitpid(pid, nullptr, 0);
+                run->how = NONE;
+            }
+            assert(BirdFinishSave(top) && !left(top) && !left(folder) && read() == next);
+        }
+    }
+    assert(save("three"));
+}
+
 int main() {
     assert((run = (decltype(run))mmap(nullptr, sizeof(*run), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0)) != MAP_FAILED);
     assert(!mkdir(top.c_str(), 0755) && !mkdir(folder.c_str(), 0755));
@@ -182,6 +265,16 @@ int main() {
             assert(BirdFinishSave(top) && !left(top) && read() == expected("three", 3));
         }
     }
+    // While the card refuses, the caller hears which save is the half one.
+    play(KILL, 12, "half");
+    *run = { STUCK, 2, 0 };
+    std::string half;
+    assert(!BirdFinishSave(top, &half) && half == "GAME01");
+    run->how = NONE;
+    assert(BirdFinishSave(top) && read() == expected("half", 3));
+    assert(save("three"));
+    foreign();
+    older();
     // A save that was deleted meanwhile stays deleted, and holds nothing up.
     play(KILL, 12, "four");
     assert(left(top) == 1);

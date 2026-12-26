@@ -658,7 +658,9 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
 - Saving, closing, resuming and achievements: `tools/cloud/check-psp-resume.py`.
 - **A game's own save** is several files. PPSSPP wrote over them one by one, so a power cut in between could damage a save. Now all
   are written beside the old ones, then take their places, `PARAM.SFO` last. Before the first one moves, a note in `SAVEDATA` holds the whole
-  save. What was cut off is written again from it, before the next save and the next start of any PSP game (`BirdSaveFiles` in
+  save. What was cut off is written again from it, before the next save and the next start of any PSP game. While the card doesn't
+  let that happen, the game can't read this one save, and no save is written. The note of an older build is finished too. As people share
+  save folders, a note may only name files in one folder of `SAVEDATA`, or nothing of it is done (`BirdSaveFiles` in
   [bird-psp.h](../tools/system/bird-psp.h), [check-psp-files.cpp](../tools/system/check-psp-files.cpp)). It happens on PPSSPP's own save thread, so the game doesn't
   wait. Owed on A: one real save, left, and loaded again. Homebrew that writes files by itself is not covered.
 

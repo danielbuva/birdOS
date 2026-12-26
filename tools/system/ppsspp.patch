@@ -396,12 +396,18 @@ translated code are not filled with stop marks: they are zeros, which stop as we
  	return 0;
  }
  
-@@ -640,6 +641,8 @@ int SavedataParam::Load(SceUtilitySavedataParam *param, const std::string &saveDirName
+@@ -640,6 +641,14 @@ int SavedataParam::Load(SceUtilitySavedataParam *param, const std::string &saveDirName
  		return SCE_UTILITY_SAVEDATA_ERROR_LOAD_NO_DATA;
  	}
  
-+	// Two halves of an interrupted save don't fit together.
-+	BirdFinishSave(BirdSaves());
++	// Two halves of an interrupted save don't fit together. While the card doesn't let
++	// it be finished, reading that one fails, and other saves are read as always.
++	std::string half;
++	if (!BirdFinishSave(BirdSaves(), &half) &&
++		(half.empty() || !strcasecmp(half.c_str(), GetSaveDir(param, saveDirName).c_str()))) {
++		ERROR_LOG(Log::sceUtility, "The save in %s is only half written", half.c_str());
++		return SCE_UTILITY_SAVEDATA_ERROR_LOAD_ACCESS_ERROR;
++	}
  	bool isRWMode = param->mode == SCE_UTILITY_SAVEDATA_TYPE_READDATA || param->mode == SCE_UTILITY_SAVEDATA_TYPE_READDATASECURE;
  
  	std::string dirPath = GetSaveFilePath(param, GetSaveDir(param, saveDirName));
