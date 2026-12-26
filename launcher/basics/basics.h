@@ -4,7 +4,8 @@
  *   BASICS 1  Bunting: a grid of rounded covers
  *   BASICS 2  Wagtail: one row of large tiles under the day and time
  *   BASICS 3  Sparrow: a wall of small console drawings beside box art
- * Any Home works: games, consoles or the nine roots (docs/MENU.md, Home style).
+ * Home is the games until the person says otherwise; consoles and the nine
+ * roots work too (docs/MENU.md, Home style).
  * The console drawings are our own plain shapes, no maker's mark. */
 #define INK_PAPER 0x11131aU
 #define INK_TEXT 0xf4f5f8U

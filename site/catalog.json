@@ -990,6 +990,20 @@
     "moves": false,
     "about": "Early-1990s desktop design"
    },
+   "bunting": {
+    "picture": "looks/bunting.jpg",
+    "clip": "looks/bunting.mp4",
+    "kind": "tiles",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first covers grid box art dock simple",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "Your games as a grid of covers, the rest of the menu in a small dock"
+   },
    "cardinal": {
     "picture": "looks/cardinal.jpg",
     "clip": "looks/cardinal.mp4",
@@ -1238,6 +1252,20 @@
     "like": "",
     "moves": false,
     "about": "Island design"
+   },
+   "harrier": {
+    "picture": "looks/harrier.jpg",
+    "clip": "looks/harrier.mp4",
+    "kind": "cards",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first classic frontend emulator consoles carousel box art list details",
+    "measured": null,
+    "like": "classic emulator front ends",
+    "moves": false,
+    "about": "A carousel of consoles, then each game list beside box art and details"
    },
    "heron": {
     "picture": "looks/heron.jpg",
@@ -1500,6 +1528,20 @@
     "moves": false,
     "about": "Library card catalog design"
    },
+   "osprey": {
+    "picture": "looks/osprey.jpg",
+    "clip": "looks/osprey.mp4",
+    "kind": "tiles",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first classic frontend emulator consoles tabs cover grid box art",
+    "measured": null,
+    "like": "classic emulator front ends",
+    "moves": false,
+    "about": "Console tabs over a grid of covers"
+   },
    "owlet": {
     "picture": "looks/owlet.jpg",
     "clip": "looks/owlet.mp4",
@@ -1563,6 +1605,7 @@
     "clip": "looks/pipit.mp4",
     "kind": "places",
     "tags": [
+     "games",
      "dark",
      "colorful"
     ],
@@ -1654,6 +1697,20 @@
     "moves": false,
     "about": "Pinball table design"
    },
+   "rook": {
+    "picture": "looks/rook.jpg",
+    "clip": "looks/rook.mp4",
+    "kind": "cards",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first classic frontend emulator consoles covers last played resume",
+    "measured": null,
+    "like": "classic emulator front ends",
+    "moves": false,
+    "about": "A page for each console with your covers and the last game you played"
+   },
    "roost": {
     "picture": "looks/roost.jpg",
     "clip": "looks/roost.mp4",
@@ -1736,6 +1793,20 @@
     "about": "Action anime design",
     "art": "Morevna Project, changed, CC BY-SA 4.0",
     "art_url": "https://morevnaproject.org/"
+   },
+   "sparrow": {
+    "picture": "looks/sparrow.jpg",
+    "clip": "looks/sparrow.mp4",
+    "kind": "tiles",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first consoles wall box art recent blue",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "Your games in a grid, with box art of the last three you played"
    },
    "stopover": {
     "picture": "looks/stopover.jpg",
@@ -1858,6 +1929,20 @@
     "like": "",
     "moves": false,
     "about": "Violet tile layout"
+   },
+   "wagtail": {
+    "picture": "looks/wagtail.jpg",
+    "clip": "looks/wagtail.mp4",
+    "kind": "cards",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first row covers clock date simple",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "One row of large covers under the day and time"
    },
    "warbler": {
     "picture": "looks/warbler.jpg",

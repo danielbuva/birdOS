@@ -175,7 +175,7 @@
 
   // ---------- Looks ----------
   const FIRST = ["weaver", "gannet", "tumbler", "finch", "courser", "nuthatch", "nightingale", "condor", "roadrunner", "kingfisher", "goshawk", "bowerbird", "magpie", "birdcube", "jay", "waxwing", "shrike", "cockatoo", "wheelbird"];
-  const TAGS = [["dark", "Dark"], ["light", "Light"], ["calm", "Calm"], ["old", "Retro"], ["big", "Big"], ["kids", "For children"]];
+  const TAGS = [["games", "Games first"], ["dark", "Dark"], ["light", "Light"], ["calm", "Calm"], ["old", "Retro"], ["big", "Big"], ["kids", "For children"]];
   const KINDS = { places: "Places and nature", tiles: "Tiles and grids", cards: "Cards and covers", tech: "Old tech", lists: "Clear lists", friends: "Characters" };
   const STEP = 12;
   let few = 7, tag = "";
