@@ -149,11 +149,42 @@ grep -q '^NOTHING WAS TESTED: no test has' said
 # runner path. The watchdog must fail (not skip), name the wait, terminate
 # the owned group, keep the raw log, and run the following entrypoint.
 rm kernel/rocknix/tests/test-*
+# The child holds the lock until it dies. Publish readiness only once it
+# ignores TERM and holds the lock. A child left alive can finish on the FIFO.
+cat >child.py <<'PY'
+import fcntl
+import os
+import signal
+import sys
+
+action, name = sys.argv[1:]
+ready = name + "-ready"
+if action == "hold":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.alarm(60)
+    with open(name + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        os.mkfifo(ready)
+        os.open(ready, os.O_RDONLY)
+else:
+    def expired(*_):
+        raise TimeoutError
+
+    if not os.path.exists(ready):
+        sys.exit(f"The {name} child never started.")
+    with open(name + ".lock", "r") as lock:
+        signal.signal(signal.SIGALRM, expired)
+        signal.alarm(2)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH)
+        except TimeoutError:
+            os.open(ready, os.O_WRONLY | os.O_NONBLOCK)
+            sys.exit(f"The runner left its {name} child alive.")
+PY
 cat >kernel/rocknix/tests/test-a-never-ready.sh <<'SH'
 #!/bin/sh
 echo 'began waiting'
-# This child ignores TERM; it must still be stopped with its owned group.
-(trap '' TERM; sleep 4; touch escaped-deadline-child; sleep 60) &
+python3 child.py hold deadline &
 wait "$!"
 SH
 echo 'echo next' >kernel/rocknix/tests/test-b-after.sh
@@ -166,9 +197,7 @@ grep -q '^FAIL .* test-a-never-ready.sh (exit 124)' deadline-result
 grep -qx 'began waiting' deadline-logs/test-a-never-ready.sh.log
 grep -q 'timed out waiting for test process .*test-a-never-ready.sh after 1s' deadline-logs/test-a-never-ready.sh.log
 grep -qx next deadline-logs/test-b-after.sh.log
-# A surviving child would now reach the marker.
-sleep 3
-test ! -e escaped-deadline-child
+python3 child.py check deadline
 if BIRD_TEST_DEADLINE_SECONDS=0 bash run-host-tests.sh >/dev/null 2>&1; then
     echo 'runner accepted zero deadline' >&2
     exit 1
@@ -178,8 +207,7 @@ fi
 rm kernel/rocknix/tests/test-*
 cat >kernel/rocknix/tests/test-a-cancel.sh <<'SH'
 #!/bin/sh
-touch cancel-ready
-(trap '' TERM; sleep 4; touch escaped-cancel-child; sleep 60) &
+python3 child.py hold cancel &
 wait "$!"
 SH
 BIRD_TEST_LOGS="$PWD/cancel-logs" bash run-host-tests.sh >cancel-result &
@@ -199,5 +227,4 @@ status=0
 wait "$runner" || status=$?
 test "$status" -eq 143
 grep -q 'Canceled test process .*test-a-cancel.sh' cancel-logs/test-a-cancel.sh.log
-sleep 3
-test ! -e escaped-cancel-child
+python3 child.py check cancel
