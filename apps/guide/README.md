@@ -37,7 +37,8 @@ guides that `index.py` makes when birdOS is built. The request for the list does
 not name the game; a site learns it only when a person picks a title. The same
 title comes first, then titles that begin like it. Arcade short names
 (`sfa3.zip`) are not looked up yet. Wikimedia asks a program to name a contact
-in its User-Agent; `get.py` sends `birdOS-guide/1`.
+in its User-Agent; `get.py` sends `birdOS-guide/1`, and a client with no contact
+gets a lower request limit (a cloud machine was refused with 429 on 2026-12-26).
 
 The web browser app is not opened from a game: it would load WebKit beside the
 paused game.

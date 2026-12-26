@@ -227,6 +227,7 @@ static bool book_file(const char *title)
 
 /* A song kept from a game (docs/KEEP_SONG.md) names the game that plays it, and
  * the core. Nothing of its data is read here. */
+static void alias_view(const char *path);
 static bool song_game(struct game *g)
 {
     char text[4400], *line[4], *p = text;
@@ -257,11 +258,15 @@ static bool song_game(struct game *g)
             return false;
     }
     g->app = RETROARCH;
-    return (size_t)snprintf(g->path, sizeof(g->path), ROMS "%s", line[1]) < sizeof(g->path);
+    if ((size_t)snprintf(g->path, sizeof(g->path), ROMS "%s", line[1]) >= sizeof(g->path))
+        return false;
+    alias_view(g->path);
+    return true;
 }
 
 /* Same record and limits as load_launch_request. */
 static bool package_opens(const char *title);
+static void alias_view(const char *path);
 static bool filled(const char *path);
 #include "bird-choice.h"
 static bool requested(struct game *g, const char *request)
@@ -289,6 +294,7 @@ static bool requested(struct game *g, const char *request)
     bool script = length > 3 && !strcmp(title + length - 3, ".sh");
     if (!title[n] || script != (g->kind == 3))
         return false;
+    alias_view(g->path);
     if (g->kind == 6 && !strncmp(title, "LISTEN/", 7) && length > 5 && !strcmp(title + length - 5, ".song"))
         return song_game(g);
     if (g->kind >= 6 && package_opens(title)) {
@@ -551,6 +557,8 @@ static int get_ahead(void)
     if (setpriority(PRIO_PROCESS, 0, 19) || syscall(SYS_ioprio_set, 1 /* this process */, 0, 3 << 13 /* idle */))
         perror("Bird ahead priority");
     const char *game = word && !strcmp(word, "game") ? g.path : NULL;
+    if (game)
+        alias_view(game);
     execl(BIRD_READY, BIRD_READY, "ahead", usual->folder, *library ? library : game ? "-" : (char *)NULL, game, (char *)NULL);
     return 1;
 }
