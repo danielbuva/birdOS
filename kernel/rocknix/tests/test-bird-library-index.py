@@ -239,6 +239,14 @@ class IndexerTests(unittest.TestCase):
         (self.card / "ROMS/NDS/B/pair.nds").unlink()
         run_index(str(self.card))
         self.assertEqual(listed(), [])
+        # In a folder that keeps its own name, too. One left out of the menu is no other game.
+        touch(self.card / "Bird/library/keep-layout")
+        for name, content in (("ds/D/Pair.nds", b"three"), ("ds/Alone.nds", b"not x")):
+            touch(self.card / "ROMS" / name)
+            (self.card / "ROMS" / name).write_bytes(content)
+        run_index(str(self.card))
+        self.assertEqual(listed(), ["Pair.dsv"])
+        self.assertEqual((names / "Pair.dsv").read_text(), "NDS/C/Pair.nds\nds/D/Pair.nds\n")
 
     def test_ds_games_of_one_name_in_folders_of_other_names(self) -> None:
         touch(self.card / "Bird/library/keep-layout")

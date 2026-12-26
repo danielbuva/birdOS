@@ -193,7 +193,7 @@ static uint64_t game_facts(const char *path, bool before, bool *part)
 
 /* Every start that can't be made has a reason, and the person sees that one (tell). */
 enum why {
-    WHY_NONE, WHY_ROOM, WHY_WRITE, WHY_GAME, WHY_PART, WHY_TWO, WHY_PLAYER, WHY_NAME,
+    WHY_NONE, WHY_ROOM, WHY_WRITE, WHY_GAME, WHY_PART, WHY_TWO, WHY_PLAYER, WHY_NAME, WHY_CARRY,
     WHY_READ, WHY_WHOSE, WHY_OLDER, WHY_VERSION     /* and these ask */
 };
 static enum why refused;
@@ -260,12 +260,14 @@ static bool tell(int signals)
             "FOLDER. MOVE ONE OF THEM AWAY ON A COMPUTER.\n\nNO SAVE WAS CHANGED." },
         [WHY_PLAYER] = { "WHO IS PLAYING?", "CHOOSE IN MANAGE > PLAYERS. THE SAVES OF THIS GAME\nARE NOT TOUCHED BEFORE THAT." },
         [WHY_NAME] = { "THE NAME IS TOO LONG", "THE SAVES OF THIS GAME CAN'T GET A NAME OF THEIR\nOWN. GIVE THE GAME A SHORTER NAME." },
+        [WHY_CARRY] = { "COULDN'T CHECK YOUR SAVES", "YOU LAST PLAYED THIS GAME WITH ANOTHER EMULATOR,\n"
+            "AND ITS SAVES COULDN'T BE CHECKED.\n\nNO SAVE WAS CHANGED. TRY AGAIN, OR SWITCH BACK\nTO THE OTHER EMULATOR." },
         [WHY_READ] = { "OLD SAVES CAN'T BE READ", "SAVES OF THIS NAME ARE DAMAGED OR THE SD CARD DOES\n"
             "NOT GIVE THEM BACK.\n\nNO SAVE WAS CHANGED." },
         [WHY_WHOSE] = { "WHOSE SAVES ARE THESE?", "ANOTHER GAME HAS THIS NAME, AND THE SD CARD DOES\n"
             "NOT SAY WHOSE THE SAVES ARE.\n\nNO SAVE WAS CHANGED." },
-        [WHY_OLDER] = { "OLDER SAVES CAN'T BE READ", "SAVES FROM AN EARLIER VERSION OF THE SYSTEM COULD\n"
-            "NOT BE BROUGHT OVER.\n\nNO SAVE WAS CHANGED." },
+        [WHY_OLDER] = { "OLDER SAVES CAN'T BE READ", "THE SD CARD DOES NOT GIVE BACK YOUR SAVES FROM AN\n"
+            "EARLIER VERSION.\n\nNO SAVE WAS CHANGED. TRY AGAIN." },
         [WHY_VERSION] = { "A NEW VERSION?", "ANOTHER FILE OF THIS NAME WAS HERE BEFORE. THE\n"
             "QUESTION ABOUT ITS SAVES COULD NOT BE SHOWN.\n\nNO SAVE WAS CHANGED." },
     };
@@ -274,8 +276,8 @@ static bool tell(int signals)
             "The game can start without them. They stay on the card.", "START WITHOUT THEM", "BACK" },
         [WHY_WHOSE] = { "WHOSE SAVES ARE THESE?", "Another game has this name, and the SD card doesn't say whose the saves are. "
             "This game can start with a copy of them. The saves themselves are kept as they are.", "START WITH A COPY", "BACK" },
-        [WHY_OLDER] = { "OLDER SAVES CAN'T BE READ", "This game has saves from an earlier version of the system that the SD card doesn't give back. "
-            "The game can start without them. They are kept as they are.", "START WITHOUT THEM", "BACK" },
+        [WHY_OLDER] = { "OLDER SAVES CAN'T BE READ", "The SD card doesn't give back your saves from an earlier version. "
+            "You can play without them. They stay on the card.", "START WITHOUT THEM", "BACK" },
         [WHY_VERSION] = { "A NEW VERSION OF THE GAME?", "Another file of this name was here before, and it has saves of its own. "
             "Is this a newer version of the same game? Either way those saves are kept.", "YES, USE THEM", "NO" },
     };
@@ -338,7 +340,7 @@ static bool note_owner(const char *note, uint64_t mark)
  * knows, and everything stays as it is. */
 static bool absent(void)
 {
-    return errno == ENOENT || errno == ENOTDIR || errno == ENAMETOOLONG;
+    return bird_no_such(errno);
 }
 
 /* The note under this name, 0 without one, and damaged when its bytes are no note
@@ -395,7 +397,8 @@ static bool copy_saves(const char *from, const char *to)
         return !st.st_size || too_new(&st, to) || place(from, to, adopting.renew);
     adopting.from = from;
     adopting.to = to;
-    return !nftw(from, bring, ADOPT_DEPTH, FTW_PHYS) && !adopting.failed;
+    each(from, bring, 0);
+    return !adopting.failed;
 }
 
 enum { SAVES, STATES };
@@ -428,12 +431,13 @@ static int slots(const char *from, const char *to)
     struct dirent *e;
     struct stat st;
     int count = 0;
+    bool unread = false;
     adopting.trouble = 0;
     snprintf(dir, sizeof(dir), "%.*s", (int)(stem - 1 - from), from);
     DIR *d = opendir(dir);
     if (!d)
         return absent() ? 0 : -1;
-    while (count >= 0 && (errno = 0, e = readdir(d))) {
+    while (count >= 0 && (e = bird_next(d, &unread))) {
         const char *rest = e->d_name + n;
         if (strncmp(e->d_name, stem, n) || strcmp(rest + (*rest == '_' ? 1 + strspn(rest + 1, "0123456789") : 0), ".dss"))
             continue;
@@ -443,7 +447,7 @@ static int slots(const char *from, const char *to)
                    (S_ISREG(st.st_mode) && st.st_size && !too_new(&st, b) && !place(a, b, adopting.renew))))
             count = -1;
     }
-    if (count >= 0 && errno)
+    if (unread)
         count = -1;
     closedir(d);
     return count;
@@ -474,7 +478,8 @@ static int holds(const char *path)
         return st.st_size > 0;
     adopting.failed = false;
     adopting.seen = 0;
-    if (nftw(path, weigh, ADOPT_DEPTH, FTW_PHYS) || adopting.failed)
+    each(path, weigh, 0);
+    if (adopting.failed)
         return -1;
     return adopting.seen != 0;
 }
@@ -520,7 +525,7 @@ static int last_here(const struct game *g, const char *title, const char *tag, c
     DIR *d = opendir(dir);
     bool unsure = !d && !absent();
     *found = 0;
-    while (d && !*found && (errno = 0, (e = readdir(d)) || (unsure |= errno != 0, false))) {
+    while (d && !*found && (e = bird_next(d, &unsure))) {
         const char *end = e->d_name + n;
         if (strncmp(e->d_name, leaf, n) || *end != '@' || strlen(end) != 9 || strspn(end + 1, "0123456789abcdef") != 8 ||
             !strcmp(end, tag))
@@ -633,12 +638,10 @@ static bool own_place(const struct game *g, const char *title, const char *tag, 
 
 static int64_t weighed;
 
-static int add_size(const char *path, const struct stat *st, int type, struct FTW *at)
+static void add_size(const char *path, const struct stat *st)
 {
-    (void)path, (void)at;
-    if (type == FTW_F)
-        weighed += st->st_size;
-    return 0;
+    (void)path;
+    weighed += st->st_size;
 }
 
 /* Is there room for a copy of the states? DS slots are few, and are not counted. */
@@ -646,7 +649,7 @@ static bool room_for(const char *states)
 {
     struct statfs fs;
     weighed = 0;
-    nftw(states, add_size, ADOPT_DEPTH, FTW_PHYS);
+    each(states, add_size, 0);
     return statfs(DATA, &fs) || (uint64_t)weighed + (1 << 20) < (uint64_t)fs.f_bavail * fs.f_bsize;
 }
 
@@ -905,7 +908,10 @@ static bool settle_saves(struct game *g)
         const char *old = "";
         if (!second && due && owner != NOBODY && place_of(g, title, "@was", SAVES, to, sizeof(to)) && holds(to))
             old = "@was";
-        ok = own_place(g, title, tag, old, second ? NULL : lies_at(g->path + sizeof(ROMS) - 1), part);
+        /* Where the file really lies, as the library index writes it down. */
+        const char *lies = strstr(g->path, AS_MARK);
+        lies = lies ? lies + sizeof(AS_MARK) - 1 : g->path + sizeof(ROMS) - 1;
+        ok = own_place(g, title, tag, old, second ? NULL : lies, part);
     }
     if (ok && *tag && g->app == DS) {
         size_t n = strlen(title) - 4;

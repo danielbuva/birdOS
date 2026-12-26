@@ -249,7 +249,7 @@ class Site(unittest.TestCase):
         self.assertIsNone(offer["download"], "dani decides when the download goes up")
         # Other tools read this address: converter/fetch.go, and cards made from a link.
         self.assertEqual((out / "catalog.json").read_bytes(), (ROOT / "site/catalog.json").read_bytes())
-        wanted = {"index.html", "site.css", "app.js", "build.js", "screen.js", "live.js", "menu.js", "plans.js", "compose.js", "code.js", "codes.json",
+        wanted = {"index.html", "site.css", "app.js", "build.js", "screen.js", "pad.js", "live.js", "menu.js", "plans.js", "compose.js", "code.js", "codes.json",
                   "catalog.json", "apps.json", "menu-data.json", "looks-live/looks.json", "launcher.woff", "backdrop.png", "menu.png", "icon.svg", "logo.svg", "social.png",
                   "tangi.svg",
                   # The theme maker (create.html) and what it takes from tools/.
@@ -304,7 +304,7 @@ class Site(unittest.TestCase):
         self.assertNotRegex(page, r'(?:src|srcset)="(?:https?:)?//')
         self.assertFalse([t for t in re.findall(r"<link [^>]*>", page) if "//" in t])
         self.assertNotRegex((out / "site.css").read_text(), r"@import|url\([\"']?(?:https?:)?//")
-        for name in ("app.js", "build.js", "screen.js", "live.js", "menu.js", "plans.js", "compose.js"):
+        for name in ("app.js", "build.js", "screen.js", "pad.js", "live.js", "menu.js", "plans.js", "compose.js"):
             self.assertNotRegex((out / name).read_text(), r"""(?:fetch|getJSON|picture|import|Beacon|WebSocket|importScripts)\(["'`](?:https?:)?//""")
 
     def test_a_release_brings_its_files_to_the_same_addresses(self):

@@ -66,6 +66,7 @@ Each case has its own notice, so nobody deletes a healthy game (`tell()` in [bir
 | TWO SAVES OF THIS GAME | An old card has one in `ROMS/NDS` and one in DraStic's folder | Move one away |
 | WHO IS PLAYING? | The note of who plays can't be read | Manage > Players |
 | THE NAME IS TOO LONG | No room for the mark | A shorter name |
+| COULDN'T CHECK YOUR SAVES | The game ran with another emulator last, and `bird-carry` ended without an answer ([SAVE_CARRY](SAVE_CARRY.md)) | Try again, or the other emulator |
 | OLD SAVES CAN'T BE READ | The copy fails at the old save, not at the card's room | Asks: start without them |
 | WHOSE SAVES ARE THESE? | The note of a name's owner, or the first card's game, can't be read | Asks: start with a copy |
 | OLDER SAVES CAN'T BE READ | The same for saves of a build before 2026-12 ([DATA_V1](DATA_V1.md)) | Asks: start without them |

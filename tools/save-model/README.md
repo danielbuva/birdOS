@@ -87,10 +87,21 @@ again. It holds in every order of saving, loading, undoing, leaving, a kill and 
 that don't. Each rule left out is found, the small player's fault among them (`writes_first`). `replay.py` also runs both players through random
 slots: 1,200 runs with 154,000 steps agree. Left out: a slot loaded while another state waits in RAM.
 
+## A card that doesn't answer for a moment
+
+The models take every lookup as true. Read beside the code (2026-12-26), nine places took a failed one for "there is nothing": a battery file
+that couldn't be looked up at the start was a first run, and the end of the game wrote an empty one over it. Likewise for the resume point, for the state
+a start had refused and the next exit replaces, and for the note of who plays. A folder read half showed free slots that weren't, and an older
+slot chosen for loading sent the next new state over the one after it. An older state that waits in RAM came back if it couldn't be marked as overtaken, or if
+the game was killed right after a state saved at an interval. Such a state now waits in RAM too, as a closing one does, until the older one is marked:
+`check-commit.c` kills a session at every step of its saves and goes on from the last one. The model has the same rule (`mid_copy`): without it a killed session goes back to the older state, with it none does. A battery file set aside for one that then had no room left no save under its name.
+All are repaired, for a build after 22, with `bird_absent` as the one question and `test-state-slots.py` and `test-app-player.py` for a card that says EIO. Still open: a
+power cut between setting a battery file aside and its successor leaves only the copy, `.bird-1`, beside it.
+
 ## Two games of one name on two cards
 
 [names.blood](names.blood) follows [bird-owner.h](../system/bird-owner.h) with a card that comes and goes, a game that leaves the first card and
-returns, and a power cut at every step (7,042 states, six planted faults found). No game writes over the other's only save. **One order did**
+returns, and a power cut at every step (27,639 states, eight planted faults found). No game writes over the other's only save. **One order did**
 (fixed 2026-12-24, before any build with a second card was on a handheld): the name was given to the new game before the note that the old saves are to be
 copied. A cut between the two left saves that nobody copied. `test-second-card-saves.py` stops the real code at every change and shows it with
 the old one. It also shows two faults without a model: a card that failed between the list of a disc and its first track gave the game another
@@ -98,9 +109,10 @@ mark, and with it another place, and a game on the first card that couldn't be r
 The model takes it that the copy is done before the new game's first save is on the card. Since 2026-12-26 that is so for the battery save: it is copied
 before the game runs, and without the copy it doesn't. A long copy of the states cut short, or a full card, can still miss one, but what the new game
 wrote is no longer taken for it (the note's time tells). Not in the model, and tested instead: several emulators, a returning game that starts from the
-kept copy or from the place of the game its file replaced, names that belong to nobody (two DS games on one card), and a person who starts
-without an old save that can't be read. They only add copies, but for one rename: another emulator's unreadable old file, older than the note, under a
-name that is already this game's goes to `.bird-1` beside it.
+kept copy or from the place of the game its file replaced, and two DS games of one name on one card. They only add copies.
+A save that can't be read any more is in the model. The person may start without it. Then the name goes to nobody and each game gets a place of its
+own, or, where the name is this game's already and the save is another emulator's, that one file is renamed to `.bird-1`. Without either rule the game
+would write over it.
 **The new order lost one** (found with the model and repaired the same day): the start that takes the name was cut after the copy, the older game came back
 and was played, and the next start kept the older copy and gave the name away. Whoever takes the name now copies what lies there, and sets the older copy aside.
 Only a start with a copy of its own to make waits for the one before it. Were that wait in the background, the game would run before
@@ -188,7 +200,9 @@ again with the 7.0.11 one birdOS builds, with the same result.
 
   The background writer now copies a state to its slot instead. Still renaming, because something
   waits for them: a state that did not fit at a start, the save before leaving when there is no
-  writer, and the two ways a conflicting battery file is set aside.
+  writer, and the save that two emulators' files disagree about (`bird_set_aside`). The other way, in `bird-adopt.h`, copies since 2026-12-26.
+- **A file or folder that gets its second piece** could lose what it already held. Fixed by
+  [exfat-chain-first.patch](../system/exfat-chain-first.patch), checked by the [exFAT append check](../cloud/README.md#exfat-append-check).
 
 ## Files deleted while open, on `/storage`
 
@@ -221,6 +235,8 @@ so a step with many writes needs more than 16 GB.
   what only RAM had, as it did before. The recorder does not run a power off's shell code: its tests do.
 - A game that hangs through two requests: the second goes on without that game's own save. Others are copied or named (29e062a3).
 - A kill right after a periodic save, before an older refused state is marked, is not in it: that copy is still read first.
+- arqGBA's copies of mGBA's saved positions (`bring_positions()`), read by hand: they go to names that are free, or that still hold what was copied
+  before, by size and date. mGBA's own files are only read.
 - One game, one automatic state, one battery file. In model.blood slots are only remembered, slots.blood loads one, without anything left in RAM.
 - A file write is one step that happens or fails. Partial files are the cut test's subject.
 - Two DS games of one file name on the first card share a save.
@@ -234,9 +250,11 @@ Read from the pinned sources, not tested.
 
 - **PPSSPP's in-game saves were written in place**: each file was opened with truncate and written without `fsync`,
   `PARAM.SFO` before the data. Fixed in source with 2.0.2: all files of a save are written and synced beside the old
-  ones, then take their places, `PARAM.SFO` last. A synced note lists the renames while they run, and the next start
-  of PPSSPP finishes them, so files of two saves don't stay together. `check-psp.cpp` ends the process between any two
-  renames and tears the note at every byte. The model and the exFAT cut test don't cover it.
+  ones, then take their places, `PARAM.SFO` last. A synced note keeps the whole save while they move, and what was cut is
+  written again from it, so files of two saves don't stay together. Up to build 22 the note had only the names: a refused
+  rename threw it away, and a power cut inside the last move left the new data beside the old `PARAM.SFO` for good.
+  `check-psp-files.cpp` kills, cuts or refuses at every step of the save and of the repair, and tears the note. The
+  exFAT order is imitated there, not tried on a card.
 - **Arcade cores, DOSBox, ScummVM, ports** write files without `fsync`, and nothing synced when a game was left.
   Linux wrote them back after about 30 s. Fixed in source: [behind the menu](../../docs/RETURN_PATH.md#saving-behind-the-menu),
   a second after the game. While a game runs its last 30 s are still exposed.
@@ -252,12 +270,37 @@ file empty or [on blocks marked free](../cloud/README.md#exfat-replace-check), a
 | Neo Geo CD, Neo Geo Pocket, Famicom Disk System | emptied | once, when the game is left |
 | Arcade: FinalBurn Neo, MAME 2003-Plus | scores and settings, emptied | when the game is left |
 | Cave Story, Doom, Quake | the save slot, emptied | when the player saves |
-| ScummVM, DOSBox, OpenBOR, EasyRPG, ports | not looked at one by one | |
+| DOSBox Pure, ScummVM, EasyRPG | every save | beside, `fsync`, rename, in a thread: [below](#dos-scummvm-and-rpg-maker) |
+| OpenBOR | a level and its script | beside, `fsync`, rename. Both or neither: a start puts the old pair back when the game ended between the two |
+| Ports | not looked at one by one | |
 
 After a game the writer behind the menu syncs all of it about a second later, and an ordinary power off waits for that. What stays open is that second, and for
 the last group and the ones in place the up to 30 s before Linux writes by itself. The states of these systems are safe either way.
 A cure in one place exists for the ones that open files through RetroArch: Genesis Plus GX, both Neo Geo cores, FinalBurn Neo, Cave Story,
 Doom and Quake (not MAME and the Famicom disks) hand their opens to its file interface, which could write beside and rename at close. Proposed, not built.
+
+### DOS, ScummVM and RPG Maker
+
+Up to build 22 DOSBox Pure wrote over a game's one ZIP of saves in place, with the table of contents last. On a full card, or killed in
+the middle, the file had no table, the next start saw no saves and wrote over what was left (seen with the real core, 2026-12-26).
+ScummVM and EasyRPG emptied the slot and wrote it again. Repaired in source, tried on a PC with the real save code of all three, on no handheld:
+
+- [bird-beside.h](../system/bird-beside.h), for ScummVM and EasyRPG: the save is written to a new file as fast as before, a thread syncs it and
+  renames it. Lists and reads wait for that, and so does the end of the game. A second save of the same slot waits for the first.
+- [dos-save.h](../system/dos-save.h), for DOS: the same up to 8 MB. A larger ZIP, or one on a card with no room for a second, gets the changed files
+  and a new table behind its old end, with a synced note of where that was. A cut goes back to it. The note goes only when the file is surely gone,
+  has another end, or was cut back and synced. After any other error it stays, and that session writes nothing. For a file that grows
+  in place the exFAT driver needed a [repair](../cloud/README.md#exfat-append-check).
+- `test-dos-save.py` and `test-beside.py` kill it, fill the card and fail one call, at every change to the card. The file always held the older
+  saves or the new ones, whole, and the player was told ("Not saved. The card may be full.").
+
+What remains:
+
+- Until the rename, a kill or a power cut loses the newest save (not the older ones). In DOS that is the core's own wait of a second or more, and the write.
+- Leaving a game right after saving waits for the card: 20 KB is one `fsync` and one rename, 8 MB about 2 seconds on a card of 10 MB a second (guest). Not measured on a handheld.
+- A failure while the game closes can't be shown: no picture is left. The older saves stay.
+- A very first save that is cut before its rename: DOS uses the new file if it is whole. ScummVM and EasyRPG can't tell, so it stays hidden until the next save of that slot replaces it.
+- DOS changes of more than 32 MB at once are written while the game stands still, as before.
 
 ## The same question on a handheld
 

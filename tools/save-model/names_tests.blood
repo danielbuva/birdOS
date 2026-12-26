@@ -10,3 +10,5 @@ test "names, one place for both" { run_names("names, one place for both", .{ mov
 test "names, no copy" { run_names("names, no copy", .{ moves: 5u8, copies: false }, false) }
 test "names, a copy made twice" { run_names("names, a copy made twice", .{ moves: 5u8, leaves: false }, false) }
 test "names, copies queue behind each other" { run_names("names, copies queue behind each other", .{ moves: 5u8, battery_first: false, waits: false }, false) }
+test "names, a name taken over what can't be read" { run_names("names, a name taken over what can't be read", .{ moves: 5u8, nobody: false }, false) }
+test "names, what can't be read left in the way" { run_names("names, what can't be read left in the way", .{ moves: 5u8, renames: false }, false) }

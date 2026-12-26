@@ -2877,9 +2877,9 @@ run_selected() {
 			fi
 			local OWNED
 			unset BIRD_SAVE_TITLE
-			# A second card's game (docs/SECOND_CARD.md), one that
-			# met a namesake from there, or one in a folder that keeps
-			# its own name (docs/LIBRARY_INDEX.md). OpenBOR has no such table row.
+			# A second card's game (docs/SECOND_CARD.md), one that met a
+			# namesake, or one in a folder that keeps its own name
+			# (docs/LIBRARY_INDEX.md). OpenBOR has no such table row.
 			if [[ -d /storage/bird-data/Saves/.games || $CONTENT == */.sd2/* || $CONTENT == */.as/* ||
 				-d /storage/bird-data/Bird/library/same-name ]] &&
 				[[ $BIRD_EMULATOR != OpenBOR ]]; then
@@ -2894,6 +2894,11 @@ run_selected() {
 				OWNED=0
 				/usr/bin/bird-scope carry "$BIRD_CORE" "${BIRD_SAVE_TITLE:-${CONTENT#/storage/roms/}}" "$CONTENT" || OWNED=$?
 				[ "$OWNED" -ne 3 ] || return 0
+				if [ "$OWNED" -ne 0 ]; then
+					run_managed /usr/bin/bird-ask message "COULDN'T CHECK YOUR SAVES" \
+						"The game didn't start. No save was changed. Try again."
+					return 0
+				fi
 			fi
 			if [[ $BIRD_EMULATOR == retroarch && ${BIRD_ARCH_READY:-} == 1 &&
 				$CONTENT != *.sh && ! -e /storage/roms/bezels &&

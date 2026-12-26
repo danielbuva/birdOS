@@ -752,6 +752,19 @@ with tempfile.TemporaryDirectory() as tmp:
     put(roms/"NDS/A/Pair.nds", "game c"), list_pair("A", "B", "C")
     c = ds("A")[0]
     assert c not in (a, b) and c.read_text() == "stars" and ds("C")[0] == a and a.read_text() == "a's"
+    # A folder of another name (keep-layout): the list says where the file really lies.
+    if own_mounts():
+        pair(), put(roms/"ds/E/Pair.nds", "game e")
+        put(data/"Bird/library/same-name/NDS/Pair.dsv", "NDS/A/Pair.nds\nds/E/Pair.nds\n")
+        try:
+            e = ds(".as/ds/E")[0]
+            put(e, "e's")
+            assert any("ds/E/Pair.nds" in p.read_text() and ".as" not in p.read_text()
+                       for p in (data/"Saves/.games").rglob("Pair.dsv@*"))
+            put(roms/"ds/E/Pair.nds", "game e, version 2")
+            assert ds(".as/ds/E")[0].read_text() == "e's" and ds("A")[0].read_text() == "stars"
+        finally:
+            subprocess.run(["umount", roms/"NDS/.as/ds"], check=True)
     # The one that moved is replaced there before it was started there: it still has its path.
     pair(), list_pair("A", "B")
     put(ds("A")[0], "a's")

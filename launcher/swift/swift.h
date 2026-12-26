@@ -1369,6 +1369,8 @@ static void sw_move_hand(u32 code) {
 /* Start on Home takes a sticker in the hand; Start again the next one. Kiosk
  * mode changes nothing, so it has no wall; Kids mode keeps it, as it shows and
  * opens nothing. */
+/* Menu closes this first, so the panel is not drawn before it is let go. */
+#define LOOK_MENU_FIRST sw_wall_on
 static int look_press(u32 code, int *redraw) {
     *redraw = 0;
     if (!look_screen()) return 0;

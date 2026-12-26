@@ -16,6 +16,10 @@ static u32 px_glyph(char c, int row) {
 }
 #include "../../launcher/pipit/psx.h"
 #include "../../launcher/pipit/shop3d.h"
+struct xmb_glyph { unsigned int at; unsigned char width, height, advance; signed char left, top; };
+struct ink_font { const struct xmb_glyph *glyphs; const unsigned char *bits; int ascent, old_scale; };
+#include "../../launcher/pipit/assets.generated.h"
+#include "../../launcher/pipit/read.h"
 
 static u32 full[720 * 480];
 
@@ -120,59 +124,81 @@ static void tag(const char *name, const char *hint) {
     px_write(px_screen, PX_W, PX_H, 16, PX_H - 17, hint, 0x6a5a40, 1);
 }
 
-static void big(int x, int y, const char *text, u32 tone, int size) { px_write(full, 720, 480, x, y, text, tone, size); }
+static const char *title(u32 game) {
+    static const char *const first[] = {"Lantern", "Copper", "Moss", "Star", "Paper", "Iron", "Tide", "Cloud", "Ember", "Glass"};
+    static const char *const second[] = {"Hollow", "Harbor", "Knight", "Racer", "Garden", "Frontier", "Quest", "Kingdom", "Circuit"};
+    static char names[4096][24];
+    char *out = names[game % 4096U];
+    snprintf(out, 24, "%s %s", first[game % 10U], second[(game * 7U + game / 10U) % 9U]);
+    return out;
+}
+
+static void library(struct sh_library *lib, u32 games) {
+    static const char *const name[] = {"Super NES", "Game Boy", "PlayStation", "Game Boy Advance", "Mega Drive", "NES", "Arcade", "DS"};
+    u32 consoles = games < 150U ? 3U : games < 2000U ? 6U : 8U, at = 0U;
+    memset(lib, 0, sizeof(*lib));
+    lib->consoles = consoles, lib->title = title;
+    for (u32 i = 0U; i < consoles; i++) {
+        lib->console[i].name = name[i], lib->console[i].first = at, lib->console[i].games = games / consoles;
+        at += games / consoles;
+    }
+    lib->corners = 0xfffU & ~(1U << SH_AT_STAND);
+    static const char *const label[SH_KINDS] = {"", "Recent", "Manage", "Listen", "Read", "Watch", "Create", "Tools", "Play", "Quit", ""};
+    for (u32 i = 0U; i < SH_KINDS; i++) lib->label[i] = label[i];
+}
 
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : ".";
-    sh_build();
+    static struct sh_library lib;
     make_art();
-    struct px_tex front = shrink(art, ART_W, ART_H, 150, 108), back = make_back(), spine = make_spine();
-
-    px_look_from(0.1f, 1.65f, -3.7f, 0.0f, -22.0f);
-    sh_draw();
-    show(), save(dir, "front");
-    px_look_from(0.15f, 1.65f, 0.35f, -0.02f, 6.0f);
-    sh_draw();
-    sh_say("PIPIT GAMES", "D-PAD WALK   L1 R1 NEXT PLACE   A ENTER THE AISLE");
-    show(), save(dir, "entrance");
-
-    /* the box in the hand: a wide cardboard one, 17.8 x 12.7 x 3.2 cm */
-    float yaw = -0.62f, hx = -2.6f - 0.581f * 0.30f, hz = 5.2f + 0.814f * 0.30f;
-    for (int side = 0; side < 2; side++) {
-        px_look_from(-2.6f, 1.65f, 5.2f, yaw, 4.0f);
+    static const u32 sizes[] = {100U, 1000U, 5000U, 20000U};
+    for (u32 k = 0U; k < 4U; k++) {
+        char name[32];
+        struct timespec a, b;
+        library(&lib, sizes[k]);
+        clock_gettime(CLOCK_MONOTONIC, &a);
+        sh_build(&lib);
+        clock_gettime(CLOCK_MONOTONIC, &b);
+        double built = (double)(b.tv_sec - a.tv_sec) * 1e3 + (double)(b.tv_nsec - a.tv_nsec) / 1e6;
+        px_look_from(0.15f, 1.65f, 0.35f, -0.02f, 6.0f);
         sh_draw();
-        sh_box(hx, 1.62f, hz, yaw, 0.178f, 0.127f, 0.032f, side ? 3.14159265f - 0.30f : 0.38f, &front, &back, &spine);
-        tag("LANTERN HOLLOW   SUPER NES", side ? "A PLAY  L1 R1 TURN  X READ  Y ADD TO  B PUT BACK"
-                                              : "A PLAY  L1 R1 TURN  X LOOK  Y ADD TO  B PUT BACK");
-        show(), save(dir, side ? "held-back" : "held-front");
+        snprintf(name, sizeof(name), "entrance-%u", sizes[k]);
+        show(), save(dir, name);
+        px_look_from(-0.4f, 1.65f, 6.0f, -0.75f, 14.0f);
+        sh_draw();
+        snprintf(name, sizeof(name), "aisle-%u", sizes[k]);
+        show(), save(dir, name);
+        clock_gettime(CLOCK_MONOTONIC, &a);
+        for (int i = 0; i < 100; i++) sh_draw();
+        clock_gettime(CLOCK_MONOTONIC, &b);
+        printf("%u games: depth %.1f m, faces %u, texels %u, build %.1f ms, %.2f ms a frame on this computer\n",
+               sizes[k], (double)sh_deep, sh_quads, sh_used, built,
+               ((double)(b.tv_sec - a.tv_sec) * 1e3 + (double)(b.tv_nsec - a.tv_nsec) / 1e6) / 100.0);
     }
 
-    /* the same, read: the room dims and the picture and words are sharp */
-    px_look_from(-2.6f, 1.65f, 5.2f, yaw, 4.0f);
-    sh_draw();
-    show();
-    for (int i = 0; i < 720 * 480; i++) full[i] = (full[i] >> 2 & 0x3f3f3fU) - (full[i] >> 4 & 0x0f0f0fU);
-    paint(full, 720, 480, 24, 56, ART_W + 8, ART_H + 8, 0xffd048);
-    for (int y = 0; y < ART_H; y++) memcpy(&full[(60 + y) * 720 + 28], &art[y * ART_W], ART_W * 4);
-    big(416, 60, "LANTERN", 0xfff0c0, 4);
-    big(416, 96, "HOLLOW", 0xfff0c0, 4);
-    big(416, 140, "SUPER NES", 0x90b8c8, 2);
-    static const char *const fact[4][2] = {{"YEAR", "1994"}, {"MADE BY", "MOTH AND CO"}, {"GENRE", "ADVENTURE"}, {"PLAYERS", "1"}};
-    for (int i = 0; i < 4; i++) {
-        big(416, 170 + i * 42, fact[i][0], 0x8890a8, 2);
-        big(416, 187 + i * 42, fact[i][1], 0xf4f4f4, 3);
+    /* the box in the hand and the reading view, in front of a shelf */
+    library(&lib, 1000U);
+    sh_build(&lib);
+    struct px_tex front = shrink(art, ART_W, ART_H, 150, 108), back = make_back(), spine = make_spine();
+    float yaw = -1.5707963f, cx = -0.3f, cz = SH_FIRST_Z + 0.9f;
+    for (int side = 0; side < 3; side++) {
+        px_look_from(cx, 1.65f, cz, yaw, 14.0f);
+        sh_draw();
+        if (side < 2) {
+            sh_box(cx - 0.30f, 1.60f, cz, yaw, 0.178f, 0.127f, 0.032f, side ? 3.14159265f - 0.30f : 0.38f, &front, &back, &spine);
+            tag("LANTERN HOLLOW   SUPER NES", side ? "A PLAY  L1 R1 TURN  X READ  Y ADD TO  B PUT BACK"
+                                                  : "A PLAY  L1 R1 TURN  X LOOK  Y ADD TO  B PUT BACK");
+            show(), save(dir, side ? "held-back" : "held-front");
+        } else {
+            show();
+            for (int i = 0; i < 720 * 480; i++) full[i] = (full[i] >> 2 & 0x3f3f3fU) - (full[i] >> 4 & 0x0f0f0fU);
+            paint(full, 720, 480, 24, 56, ART_W + 8, ART_H + 8, 0xffd048);
+            for (int y = 0; y < ART_H; y++) memcpy(&full[(60 + y) * 720 + 28], &art[y * ART_W], ART_W * 4);
+            struct rd_game game = {"Lantern Hollow", "Super NES", "1994", "Moth and Co", "Adventure", "1", "",
+                                   "A  Play      B or X  Back to the box      Y  Add to"};
+            rd_facts(full, &game);
+            save(dir, "reading");
+        }
     }
-    paint(full, 720, 480, 24, 350, 672, 2, 0x505870);
-    big(28, 366, "YOU HAVE PLAYED 6 H 20 MIN, LAST ON TUESDAY.", 0xffd048, 2);
-    big(28, 430, "A PLAY     B OR X BACK TO THE BOX     Y ADD TO", 0xc8ccd8, 2);
-    save(dir, "reading");
-
-    struct timespec a, b;
-    px_look_from(0.15f, 1.65f, 0.35f, -0.02f, 6.0f);
-    clock_gettime(CLOCK_MONOTONIC, &a);
-    for (int i = 0; i < 100; i++) sh_draw();
-    clock_gettime(CLOCK_MONOTONIC, &b);
-    printf("faces %u, texels %u, %.2f ms a frame on this computer\n", sh_quads, sh_used,
-           ((double)(b.tv_sec - a.tv_sec) * 1e3 + (double)(b.tv_nsec - a.tv_nsec) / 1e6) / 100.0);
     return 0;
 }

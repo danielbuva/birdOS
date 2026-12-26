@@ -1353,9 +1353,10 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         return 0
 
     if files:
-        # Under every name the folder has, and as the file lies on the card.
-        same_names(paths, [*files[0]["NDS"], *(path for (directory, _name), found in as_files.items()
-                                               if directory == "NDS" for path in found)], gate)
+        one_each = {path.relative_to(paths.roms / name).as_posix().casefold(): path
+                    for (directory, name), found in reversed(as_files.items()) if directory == "NDS" for path in found}
+        one_each |= {path.relative_to(paths.roms / "NDS").as_posix().casefold(): path for path in files[0]["NDS"]}
+        same_names(paths, list(one_each.values()), gate)
     gate.wait()
     if changed:
         CATALOG.write_atomic(paths.catalog, binary)

@@ -29,10 +29,11 @@ The [ownership map](ROCKNIX_AUDIT.md#stage-1-ownership-map) shows the whole syst
 There is one build: birdOS's own Linux, launcher, services and apps, built
 from pinned source with Buildroot. A small birdOS program,
 [bird-init](docs/SUPERVISOR.md), starts and stops everything after the menu
-in place of systemd. All three development handhelds run build 20, with a
-loader of our own that is still experimental. There is no public image yet.
-The [roadmap](ROADMAP.md) says which features have run on a handheld, which are
-in the build but untried, and which are still coming. The
+in place of systemd. Two of our development handhelds run build 20 and the third
+runs build 21. All three start with a loader of our own that is still
+experimental. There is no public image yet. The [roadmap](ROADMAP.md) says which
+features have run on a handheld, which are built but untried, and which are
+still coming. The
 [dev plan](DEV_PLAN.md) has the vision and the engineering rules.
 
 Where a page names handhelds A, B and C, they are our three test units.
@@ -60,7 +61,7 @@ There is no fallback kernel or interface on the card.
 | Device contract and behavior to protect | [DEVICE_PROFILE.md](DEVICE_PROFILE.md) · [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md) |
 | Launcher, kernel, loader, firmware tools | [launcher](launcher/README.md) · [kernel](kernel/README.md) · [loader](kernel/uboot-fast/README.md) · [firmware](firmware/README.md) |
 | Startup, services and device events | [SUPERVISOR](docs/SUPERVISOR.md) · [CRASH_LOG](docs/CRASH_LOG.md) |
-| Games, sound and memory | [GAMING_STACK](docs/GAMING_STACK.md) · [AUDIO_SESSION](docs/AUDIO_SESSION.md) · [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
+| Games, sound and memory | [GAMING_STACK](docs/GAMING_STACK.md) · [EMULATORS](docs/EMULATORS.md) · [AUDIO_SESSION](docs/AUDIO_SESSION.md) · [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
 | What still comes from ROCKNIX | [ROCKNIX_AUDIT.md](ROCKNIX_AUDIT.md) |
 | Saves and user data | [DATA_V1](docs/DATA_V1.md) · [STORAGE](docs/STORAGE.md) · [LIBRARY_INDEX](docs/LIBRARY_INDEX.md) |
 | Packs and choices | [COMPONENTS](docs/COMPONENTS.md) · [configurator](configurator/README.md) · [themes](themes/README.md) |

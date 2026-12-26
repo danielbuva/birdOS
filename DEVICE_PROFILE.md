@@ -47,8 +47,8 @@ Protect responsiveness through the entire transition, including regaining
 input on return. Defer unrelated cleanup. Measure the launch benefit,
 memory and idle energy of warm services before changing their lifetime.
 
-- Launcher language: English only. Applications can ship other languages as
-  a build choice.
+- Launcher language: English is built in. Any other language is one optional
+  file on the card ([LANGUAGES](docs/LANGUAGES.md)).
 - Startup destination: the custom launcher's main menu.
 - Network: completely off at boot; loaded only for the explicit PortMaster
   network task.
