@@ -453,6 +453,9 @@ games should not have to go through Play.
 The dock is Play, Listen, Read, Watch and Tools where they hold something, then Settings and Quit. A theme may draw
 it small ([Bunting](../apps/bunting/README.md), Wagtail, Sparrow); any other draws it as the last tiles.
 
+- Egret, Waxbill, Kingfisher and Roller show a game's cover on its Home tile
+  ([bird-covers.h](../launcher/bird-covers.h)). A press never waits for one: the tile is drawn as before, and covers
+  are read one at a time once no button waits. On a handheld: not timed.
 - It is made in [bird-home-style.h](../launcher/bird-home-style.h) as the same lines as a tiles file, so every look
   draws it with no code of its own, and a game on Home is that game, with its picture and facts.
 - `Bird/state/home-style` holds `games` or `systems`; without the file it is Everything. The tiles file is not touched.

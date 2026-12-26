@@ -113,6 +113,8 @@ def main():
         tmp = pathlib.Path(tmp)
         make_card(tmp / "storage")
         extra = ROOT / "tools" / look / "card.py"  # what a look wants on the card besides
+        if "BIRD_CARD" in os.environ:  # a test's own, or "" for none
+            extra = pathlib.Path(os.environ["BIRD_CARD"] or "/nonexistent")
         if extra.exists():
             subprocess.run([sys.executable, "-B", extra, tmp / "storage"], check=True)
         battery = tmp / "sys/class/power_supply/battery"
