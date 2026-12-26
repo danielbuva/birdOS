@@ -468,7 +468,10 @@ static struct {
 static int by_name(const void *a, const void *b)
 {
     const struct entry *x = a, *y = b;
-    return x->folder != y->folder ? y->folder - x->folder : strverscmp(x->name, y->name) ? strcasecmp(x->name, y->name) ? strcasecmp(x->name, y->name) : strcmp(x->name, y->name) : 0;
+    if (x->folder != y->folder)
+        return y->folder - x->folder;
+    int order = strcasecmp(x->name, y->name);
+    return order ? order : strcmp(x->name, y->name);
 }
 
 static const char *amount(unsigned long long n)
