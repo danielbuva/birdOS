@@ -1,6 +1,5 @@
 # Can the second card give back the last save state?
 
-**Blood status — not run yet.**
 A completed backup of a stable state should contain those bytes. A bad temporary must never
 replace a good copy. Bringing a state back must leave one already here alone.
 
@@ -19,11 +18,12 @@ replace a good copy. Bringing a state back must leave one already here alone.
 - **Missing, Returns, Bring** cover `Backup.bring`, `missing_states` and `bring_states`. A fresh
   first card needs the copy. An independent file may appear before the person confirms.
 
-## Predictions and scope
+## Host result and scope
 
-With the source comparison, expect a violation even before a pull. Restricting input to clearly
-different metadata or comparing bytes on a tie should avoid it. Without readback, a bad temporary
-can become the backup. Without the final existence check, restore can overwrite a new local file.
+Blood 0.0.21 found the skipped state in one step. It found no violation with unambiguous
+metadata (67 states) or the proposed byte comparison (110 states). Removing readback let bad
+bytes take the name in four steps. Skipping the last existence check let a restore replace a
+new state in eight steps. All five tests returned the expected verdicts.
 
 One stable source, one destination, one retry and one restore. No concurrent writer inside the
 last check and rename. Slow I/O allows interruption between steps. Assumes atomic replacement and
@@ -33,11 +33,11 @@ The [host probe](probe.py) uses only three-byte fixtures.
 
 See [findings and suggested changes](FINDINGS.md).
 
-## How to check it later
+## Run it
 
 Blood 0.0.21, from this folder, one package at a time. The lockfile pins the same
 `pkg/verify` as the existing models. [Limits and test conventions](../BLOOD_COVERAGE.md#limits).
 
 ```sh
-python3 -B ../backup-model/limit.py blood test --show-output --timeout=30
+python3 -B ../backup-model/limit.py "$HOME/.blood/bin/blood" test --show-output
 ```

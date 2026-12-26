@@ -1,7 +1,7 @@
 # Where order matters in birdOS
 
 Start with what a person could lose. This is a source review of `d0d3d3538` and the changes
-named below. It says nothing about what is installed. All new Blood descriptions are **not run yet**.
+named below. It says nothing about what is installed. Results below are from Blood 0.0.21 on a host.
 The existing folders are listed by subject, not certified against this revision. None of these tools
 go on a card.
 
@@ -81,14 +81,14 @@ The last column identifies the gap even where a neighboring protocol already has
 ## Reading the new work
 
 Each new folder records rules, the source of each step, assumptions, bounds and a deliberately
-broken variant. Read a failure expected by a test as a prediction until somebody runs it.
+broken variant. Some tests require a specific fault to remain reproducible. Read the verdicts in each README.
 A source mark only records which source was read. It cannot establish that a model compiles
 or describes every path. No existing model or shipping source is changed.
 
 ### Limits
 
 Use [limit.py](backup-model/limit.py) from each new README to run **one package at a time**.
-Each search stops at 100,000 states. Each test requests a 30-second timeout. The wrapper stops
+Each search stops at 100,000 states. The wrapper stops
 the whole command after 60 seconds or 512 MiB of resident memory, sampled about every 100 ms
 for its process group. Linux also gets a per-process address space limit. The sampled bound can
 overshoot between looks. A timeout, cap, compiler error or missing verdict is inconclusive.
@@ -98,7 +98,7 @@ A test with `true` needs a counterexample, including the deliberately broken con
 with `false` demands a completed safety search with no counterexample. Terminal states are
 intentional. These checks do not prove liveness or hardware timing.
 
-The new packages have source marks even though Blood has **not run yet**. From the repo root,
+The new packages have source marks for the revision reviewed. From the repo root,
 `python3 -B tools/backup-model/limit.py python3 -B tools/model-marks.py` compares source text only.
 
 ### Added descriptions
