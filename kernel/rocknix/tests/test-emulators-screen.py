@@ -246,7 +246,7 @@ def real(directory, button, *, erase=False, interrupt=False):
                 expect(app, "answer")
                 gate.write(b".")
                 expect(app, "picture\tSAVE FILES KEPT")
-        press(app, button, "Arcade\tDELETED" if button == "a" else "Arcade\tON CARD")
+        press(app, button, "Arcade\tNOT ADDED" if button == "a" else "Arcade\tON CARD")
         app.press("b", settle=0)
         process_wait(app.process, "B to close the emulator list", seconds=5)
     finally:
