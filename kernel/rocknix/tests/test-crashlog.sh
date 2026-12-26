@@ -146,6 +146,36 @@ printf 'aaaabbbbccccddddeeeeffff\002FSBhhhh' >"$words"
 [ "$(od -An -c "$words" | tr -d ' \n')" = 'aaaabbbbccccddddeeeeffff\0\0\0\0hhhh' ]
 echo "ok - a start that came this far is not counted as unfinished"
 
+# All starts of a card added up. Three did not finish before the second one: bird-ready
+# may have cleared the count, and left what it said in /run.
+fresh
+mkdir -p "$root/run/bird" "$root/sys/devices/platform/soc/7000000.rtc/nvmem0"
+words=$root/sys/devices/platform/soc/7000000.rtc/nvmem0/nvmem
+start() { # COUNT FRAME INPUT, WANT-STARTS, WANT-MENU
+    printf 'aaaabbbbccccddddeeeeffff\'"$1"'FSBhhhh' >"$words"
+    printf 'direct launcher start boot_ms=300\ninput /dev/input/event3 name=pad map=x ready_boot_ms=%s\nfirst_frame_visible boot_ms=%s input_ready=1 render=full\n' \
+        "$3" "$2" >"$root/run/bird/initramfs-launcher.log"
+    rm -f "$log/session.txt"
+    "$tmp/crashlog" "$root" >/dev/null
+    grep -qx "$4" "$log/last-restart.txt" && grep -qx "$5" "$log/last-restart.txt" || {
+        cat "$log/last-restart.txt"; echo "want $4, $5" >&2; exit 1; }
+}
+start 001 470 460 'starts 1 unfinished 0 row 0' 'menu-ms 470 470 470 1'
+[ ! -e "$root/run/bird/unfinished" ]
+# The upper half of the count marks how far a read came.
+start 044 480 610 'starts 5 unfinished 3 row 3' 'menu-ms 470 610 1080 2'
+[ "$(cat "$root/run/bird/unfinished")" = 3 ]
+rm "$root/run/bird/unfinished"
+echo 1 >"$root/run/bird/unfinished"
+start 000 450 440 'starts 7 unfinished 4 row 3' 'menu-ms 450 610 1530 3'
+rm "$root/run/bird/unfinished"
+# Straight into a game: a start, but no menu to time.
+start 001 '' 440 'starts 8 unfinished 4 row 3' 'menu-ms 450 610 1530 3'
+# Run twice in one start, it counts once.
+"$tmp/crashlog" "$root" | grep -qx 'already recorded'
+grep -qx 'starts 8 unfinished 4 row 3' "$log/last-restart.txt"
+echo "ok - starts, those that did not finish and the menu's times add up"
+
 # The note on the card, for units whose RAM does not survive a restart.
 old=99999999-0000-4000-8000-00000000000a
 new=0123abcd-0000-4000-8000-000000000001

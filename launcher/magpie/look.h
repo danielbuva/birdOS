@@ -16,3 +16,5 @@
 #define LOOK_TOAST_TEXT(x, mid, text, colour) mp_text(&mp_small, x, mid, text, colour, 640)
 #define LOOK_TOAST_INTO mp_back
 #define LOOK_TOAST_BEGIN mp_clip.x0 = 0, mp_clip.y0 = 0, mp_clip.x1 = MP_W, mp_clip.y1 = MP_H
+#define LOOK_LEVEL_COLOURS 0xf4e7c5U, 0x1a232eU, 0xbe4e89U, 0xd8c89eU, 0x1a232eU
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

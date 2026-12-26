@@ -372,7 +372,9 @@ def note_choices(data, desc, wanted):
 
 # A build's own second part of the loader, beside its kernel (kernel/bird-boot/agreement.h).
 # The locked part refuses one that asks for more than its version, so no updater installs it.
-START, START_VERSION, START_WORD = "START", 1, b"bird.start=1"
+START, START_VERSION, START_WORD = "START", 2, b"bird.start=1"
+# By what a START asks for, the first build whose updater takes it. 22 and 23 stop at 1.
+START_SINCE = {1: 0, 2: 24}
 
 
 def check_start(boot, files, own):
@@ -1268,6 +1270,10 @@ def sign_build(bundle, key, number, follows, packs=None, extras=()):
     for tree in ("boot", "runtime"):
         names = {name for name, _ in inventory_paths(bundle/tree, managed=target[tree])}
         require(names == target[tree].keys(), "bundle changed before signing")
+    if START in target["boot"]:
+        asked, = struct.unpack_from("<I", (bundle/"boot"/START).read_bytes(), 8)
+        require(asked in START_SINCE and follows >= START_SINCE[asked],
+                f"earlier updaters refuse this START: the build has to follow {START_SINCE.get(asked)}")
     if extras:
         require(set(extras) <= set(target.get("packs", {})), "an extra is not a part of this build")
         target = dict(target, extras=sorted(extras))

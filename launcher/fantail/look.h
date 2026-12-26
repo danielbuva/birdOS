@@ -8,3 +8,4 @@
 #define LOOK_FILM_COST(wave) ft_compose((wave) ? 128 : 0, 256)
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
+#define LOOK_LEVEL_COLOURS 0xfdfcf5U, 0x0d984eU, 0x0d984eU, 0xc6e4cfU, 0x1d2a20U

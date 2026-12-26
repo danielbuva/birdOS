@@ -46,6 +46,9 @@ test "a failure stops every power off" { behind("a failure stops every power off
 test "the lid freezes what closes" { behind("the lid freezes what closes", .{ lid_spares: false }, true) }
 test "nobody takes over" { behind("nobody takes over", .{ taken_over: false }, true) }
 test "as built for ports" { behind("as built for ports", .{ one_file: true }, false) }
+test "as built, the panel taken from RetroArch" { behind("as built, RetroArch", .{ one_file: true, takes_panel: true }, false) }
+test "as built, nothing waits for the writer" { behind("as built, nothing waits for the writer", .{ one_file: true, risky_wait: false }, true) }
+test "as built, only the last game counts" { behind("as built, only the last game counts", .{ one_file: true, all_left: false }, true) }
 test "as built, nobody takes over" { behind("as built, nobody takes over", .{ one_file: true, taken_over: false }, true) }
 test "as built, power off does not go on" { behind("as built, power off does not go on", .{ one_file: true, off_goes_on: false }, true) }
 test "the supervisor forgets" { behind("the supervisor forgets", .{ finds: false }, true) }
