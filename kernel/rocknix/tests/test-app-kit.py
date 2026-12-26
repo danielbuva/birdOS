@@ -141,6 +141,75 @@ int main(void)
         app.press("b")
         self.assertEqual(app.end(), 0)
 
+    def test_question_saves_only_drawn_rows_even_with_a_second_box(self):
+        source = self.folder / "question.c"
+        source.write_text(r'''#include "bird-kit.h"
+#include <assert.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+static uint32_t *retained;
+static int checks, fail;
+void *__real_malloc(size_t);
+void *__wrap_malloc(size_t size)
+{
+    if (fail)
+        return NULL;
+    if (checks++ == 0)
+        assert(size < 4096);  /* one drawn row */
+    return __real_malloc(size);
+}
+
+static void ready(void *unused)
+{
+    (void)unused;
+    kit_watch(NULL, 0, NULL, NULL);
+    retained = kit_canvas();
+    kit_fill(0, 0, 1, 1, KIT_TEXT);
+    kit_message("SECOND", "Inside the first question");
+    assert(retained[0] == KIT_TEXT);
+    kit_fill(0, 0, 1, 1, KIT_PANEL);
+}
+
+int main(void)
+{
+    assert(kit_open(0));
+    int p[2];
+    assert(!pipe(p) && write(p[1], "x", 1) == 1);
+    struct pollfd watch = { .fd = p[0], .events = POLLIN };
+    kit_watch(&watch, 1, ready, NULL);
+    kit_fill(0, 1, 1, 1, KIT_ACTIVE);
+    assert(!kit_confirm("FIRST", "Continue?", "YES", "NO"));
+    assert(checks == 2 && retained);
+    for (int i = 0; i < KIT_W * KIT_H; i++)
+        assert(retained[i] == (i == KIT_W ? KIT_ACTIVE : KIT_BACK));
+    close(p[0]);
+    close(p[1]);
+    assert(kit_wait_press(-1).code == KIT_A);
+    fail = 1;
+    assert(!kit_confirm("FAILED", "Continue?", "YES", "NO"));
+    const char *items[] = {"Item"};
+    assert(kit_choose("FAILED", items, 1) == -1);
+    kit_close();
+    return 0;
+}
+''')
+        app = try_app.App([build(self.folder, "question", source, "-Wl,--wrap=malloc")])
+        try:
+            self.wait_pixel(app, 0, 0, 0xf4f7fa)
+            app.press("b")
+            self.wait_pixel(app, 0, 0, PANEL)
+            app.press("b")
+            self.wait_pixel(app, 0, 0, BACK)
+            self.wait_pixel(app, 0, 1, ACTIVE)
+            app.press("a")
+            self.wait_pixel(app, 95, 240, PANEL)
+            app.press("a")
+            app.press("a")
+            self.assertEqual(process_wait(app.process, "closing the questions"), 0)
+        finally:
+            app.end(0)
+
     def test_menu_acts_on_a_tap_only(self):
         source = self.folder / "menu.c"
         source.write_text('#include "bird-kit.h"\nint main(void) { if (!kit_open(0)) return 1;'
