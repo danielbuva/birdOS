@@ -278,6 +278,26 @@ and `on 0x04 off 0x02` on A. After a menu power-off and the power button C reads
 zeros again, while A and B keep theirs. C also loses its RAM in a restart, so
 C's restart probably cuts power to more than the processor. Not measured.
 
+## The brightness lock
+
+Found on 2026-12-25, in every build so far (20 and 21 included). Repaired in source by
+[h700-pwm-lock.patch](../tools/system/h700-pwm-lock.patch), in no build yet.
+
+The backlight's driver (from ROCKNIX's patches) held a spinlock while it asked for a clock's rate. That question waits
+when another processor is changing a clock, which every step of the CPU's speed does. The kernel then says `BUG: scheduling
+while atomic`, and the program that set the brightness goes on with a preemption count of -1 until it next sleeps. For the
+kernel that looks like being inside an interrupt, so a fault or an interrupt in that moment can end the start.
+
+| Seen | Result |
+| --- | --- |
+| C, build 21 from memory, menu left alone for 60 s until it dims | The message in 1 of 6 starts, nothing worse |
+| A, 2026-12-23, build `i607a8df`, brightness set by the controls program | The message once, nothing worse |
+| C, build 20, brightness written as fast as possible | Restarted within seconds, `ended-without-shutdown`, no kernel text kept |
+
+So dimming, waking the screen or the brightness buttons could restart a handheld, rarely. It may explain an older
+restart without a cause, but nothing ties the two together. The lock guarded nothing: the PWM core's own mutex is around
+every call. [check-pwm-lock.sh](../tools/device/check-pwm-lock.sh) repeats the last row.
+
 ## Device trial
 
 Build v0.1.0-alpha.1-i4e5879b, 2026-12-22, installed:
