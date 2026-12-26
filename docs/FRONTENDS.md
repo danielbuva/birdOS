@@ -346,8 +346,8 @@ menu is the one on the screen. Put any of these in the package folder:
 
 ## What must stay open in the boot work
 
-For [roadmap](BOOT_STAGES.md#next-boot-work) steps 7 and 8. `dot/early-init` at `7b045290` closes nothing: it starts
-`/opt/bird/bird-launcher` as its own process and falls back when that fails.
+For [roadmap](BOOT_STAGES.md#next-boot-work) steps 7 and 8. The branch `dot/early-init` (at `7b045290`) keeps all of this
+possible: it starts `/opt/bird/bird-launcher` as its own process and falls back when that fails.
 
 1. **The menu stays its own program at that path.** Do not make it `/init` itself. That saves 2 to 3 ms (estimate), but then a frontend's crash is a kernel panic. A native `/init` that starts it gets nearly all of it.
 2. **The archive stays a file beside the kernel**, not inside it, and may consist of several archives in a row.

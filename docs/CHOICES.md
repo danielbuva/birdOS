@@ -500,7 +500,7 @@ written from the code and have **not been run**.
 Step 5 decides whether a part may be a pack: if its launch gets slower in a way that
 can be measured, it stays in the base. Steps 8 to 10 don't hold up 1 to 7.
 
-### The launch path (task 44, built, on no unit)
+### The launch path
 
 [`bird-part.h`](../tools/system/bird-part.h) mounts a part in `bird-scope`, at
 the first launch that needs it, before anything looks for its files. It stays

@@ -11,10 +11,10 @@
 {"model": "draw", "what": "OpenGL ES 24.0.9 built from counts, one buffer a picture", "unit": "B", "driver": "gl", "before": [5952, 0], "after": [5136, 0], "predicted": -13.7, "measured": -15.2, "fitted": true}
 {"model": "draw", "what": "OpenGL ES 24.0.9 built from counts, mapped buffer", "unit": "B", "driver": "gl", "before": [5954, 0], "after": [5136, 0], "predicted": -13.7, "measured": -15.1, "fitted": true}
 {"model": "draw", "what": "OpenGL ES 24.0.9 built from counts, client arrays", "unit": "B", "driver": "gl", "before": [8964, 0], "after": [7798, 0], "predicted": -13.0, "measured": -15.7, "fitted": true}
-{"model": "draw", "what": "mesa-index.patch on top, no index range", "unit": "B", "driver": "gl", "before": [6198, 7.8], "after": [6169, 5.8], "predicted": -4.8}
+{"model": "draw", "what": "mesa-index.patch on top, no index range", "unit": "B", "driver": "gl", "before": [6198, 7.8], "after": [6169, 5.8], "predicted": -4.8, "measured": -9.6}
 {"model": "draw", "what": "PanVK 0031 to 0036, like PPSSPP", "unit": "B", "driver": "vk", "before": [6100, 0], "after": [5469, 0], "predicted": -10.3, "measured": -7.5, "fitted": true}
 {"model": "draw", "what": "PanVK 0031 to 0036, like a port", "unit": "B", "driver": "vk", "before": [5233, 0], "after": [4615, 0], "predicted": -11.8, "measured": -9.1, "fitted": true}
 {"model": "draw", "what": "the same built from counts, like PPSSPP", "unit": "B", "driver": "vk", "before": [6100, 0], "after": [4998, 0], "predicted": -18.1, "measured": -18.3, "fitted": true}
 {"model": "draw", "what": "the same built from counts, like a port", "unit": "B", "driver": "vk", "before": [5233, 0], "after": [4263, 0], "predicted": -18.5, "measured": -18.2, "fitted": true}
-{"model": "draw", "what": "PanVK 0038, one shared job, like PPSSPP", "unit": "B", "driver": "vk", "before": [5469, 0], "after": [4907, 0], "predicted": -10.3}
-{"model": "draw", "what": "PanVK 0038, one shared job, like a port", "unit": "B", "driver": "vk", "before": [4615, 0], "after": [3876, 0], "predicted": -16.0}
+{"model": "draw", "what": "PanVK 0038, one shared job, like PPSSPP", "unit": "B", "driver": "vk", "before": [5469, 0], "after": [4907, 0], "predicted": -10.3, "measured": -13.7}
+{"model": "draw", "what": "PanVK 0038, one shared job, like a port", "unit": "B", "driver": "vk", "before": [4615, 0], "after": [3876, 0], "predicted": -16.0, "measured": -18.8}
