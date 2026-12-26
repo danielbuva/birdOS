@@ -19,7 +19,12 @@ static const char *home(const char *name, char *path, size_t size)
 
 int64_t clock_now(void)
 {
-    return time(NULL);
+    /* Use the same clock as clock_next(). Just after a timer fires, time()
+     * can still give the preceding second. Then clock_take() misses the
+     * alarm and a question on the screen has no timer left to wake it. */
+    struct timespec t;
+    clock_gettime(CLOCK_REALTIME, &t);
+    return t.tv_sec;
 }
 
 int64_t clock_boot_ms(void)
