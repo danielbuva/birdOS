@@ -4,6 +4,20 @@
  * contrast of 4.8 to the ink drawn on it. */
 
 static const struct { const char *title, *code; u32 colour; } lo_systems[] = {
+    {"WOLFENSTEIN 3D", "WOLF", 0x6b1d1dU},
+    {"OUT RUN", "OUTRUN", 0xc81e5aU},
+    {"ONSCRIPTER", "ONS", 0x8b3a62U},
+    {"APPLE II", "AP2", 0x2e6b3aU},
+    {"LASERDISC", "LD", 0x5b4a8aU},
+    {"3DO", "3DO", 0x7a1b2eU},
+    {"C128", "C128", 0x56606bU},
+    {"COMMODORE PET", "PET", 0x14532dU},
+    {"JAVA PHONE", "JAVA", 0xd9480fU},
+    {"PC-88", "PC88", 0x0e4f8bU},
+    {"PC-98", "PC98", 0x5b2a86U},
+    {"PLUS 4", "PLUS4", 0x6e5849U},
+    {"SHARP X1", "X1", 0x1f4e5aU},
+    {"VIC-20", "VIC20", 0x8a5a00U},
     {"ATARI 2600", "2600", 0xb8321fU},
     {"ATARI 5200", "5200", 0x2d4f9eU},
     {"ATARI 7800", "7800", 0x8a1f3dU},

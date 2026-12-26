@@ -116,6 +116,34 @@ A second press within 400 ms opens [Recent](RECENT_GAMES.md) in its place ([a do
 - **Cost:** nothing while closed. Opening copies the screen once (720 x 480 read from the framebuffer; not timed on a
   unit). The menu program is 3.7 KB larger in both copies, about 1.6 KB compressed: an estimated 0.07 ms of each start.
 
+## The level bar
+
+Volume and brightness, our own, everywhere. Written and run on a computer, **on no unit**.
+The keys' side (`bird-fixed-controls`) is not on `main` yet, so nothing calls the bar there.
+
+| Where | Who draws it |
+| --- | --- |
+| The menu, every look | [bird-level.h](../launcher/bird-level.h), over the look's screen |
+| RetroArch games, in place of its message | [bird-level.h](../tools/system/bird-level.h), as cleared boxes into the GL picture |
+| PSP, DS and ports | `bird-kiosk` |
+
+- **One drawing:** [bird-level-draw.h](../launcher/bird-level-draw.h) is a list of rectangles. A sign, twenty steps (one
+  a press) and the number.
+- **With the press.** `bird-fixed-controls` says the new level before the slow volume worker has saved it, as a datagram:
+  to the game's host, else to the menu. Presses that follow each other step from the level last shown.
+- **It leaves by itself** after 1.2 s. In the menu any button takes it away at once and then does what it does.
+- **A look's colours:** its quick panel's, or `LOOK_LEVEL_COLOURS` in its `look.h` (back, edge, filled, empty, sign and
+  number). A look that draws its own panel and names none gets a neutral dark bar.
+- **A look's own drawing**, a knob that turns: `#define LOOK_LEVEL 1` and `look_level()`
+  ([bird-quick-style.h](../launcher/bird-quick-style.h)).
+- **Cost:** hidden, one idle socket in the menu and one comparison a picture in RetroArch. Shown, the menu copies the
+  screen once when the bar comes and after each thing it does; RetroArch clears some 70 small boxes a picture; the
+  kiosk composes with the GPU, as its bar did before. None of it timed on a unit.
+- Not there: the apps that draw the screen themselves (app kit, DSperate).
+- **On a handheld (LB1):** press volume in the menu under three looks, in a GBA, a PlayStation and an N64 game with and
+  without a bezel, and in a PSP game. The bar comes with the press, RetroArch shows no box of its own, the late-picture
+  count does not rise, and Menu + volume shows brightness.
+
 ## Search
 
 Host-tested, on no unit (M8). **Menu > Search**, in the [quick panel](#the-quick-panel), finds games by name. The Play page does not show it. The screen holds what was typed, four results and a keyboard of letters and
@@ -419,6 +447,8 @@ isn't known has no line.
   there is no journal and no line.
 - The words are drawn first, then the picture, then the time, so a step never waits for a picture. The setting for pictures
   beside the list doesn't apply here.
+- **Screenshot.** If the [Scraper](SCRAPER.md#screenshots) was told to fetch them, the box and the game in play stand side
+  by side and the facts go under them.
 - **Cost:** nothing until Select. Its labels are English only so far.
 
 ## Locking the menu

@@ -1,0 +1,235 @@
+diff -ru -x compile_commands.json a/resource/CMakeLists.txt b/resource/CMakeLists.txt
+--- a/resource/CMakeLists.txt	2026-12-26 03:20:54.141994985 +0000
++++ b/resource/CMakeLists.txt	2026-12-26 03:28:05.586287509 +0000
+@@ -1,44 +1,17 @@
+ include(CMakeResources.cmake)
+ 
+ add_resources(source_files apple2roms
+-  IDR_DISK2_13SECTOR_FW               "DISK2-13sector.rom"
+-  IDR_DISK2_16SECTOR_FW               "DISK2.rom"
+-  IDR_SSC_FW                          "SSC.rom"
+   IDR_HDDRVR_FW                       "Hddrvr.bin"
+   IDR_HDDRVR_V2_FW                    "Hddrvr-v2.bin"
+   IDR_HDC_SMARTPORT_FW                "HDC-SmartPort.bin"
+-  IDR_PRINTDRVR_FW                    "Parallel.rom"
+-  IDR_MOCKINGBOARD_D_FW               "Mockingboard-D.rom"
+-  IDR_MOUSEINTERFACE_FW               "MouseInterface.rom"
+-  IDR_THUNDERCLOCKPLUS_FW             "ThunderClockPlus.rom"
+-  IDR_TKCLOCK_FW                      "TKClock.rom"
+-
+-  IDR_APPLE2_ROM                      "Apple2.rom"
+-  IDR_APPLE2_PLUS_ROM                 "Apple2_Plus.rom"
+-  IDR_APPLE2_JPLUS_ROM                "Apple2_JPlus.rom"
+-  IDR_APPLE2E_ROM                     "Apple2e.rom"
+-  IDR_APPLE2E_ENHANCED_ROM            "Apple2e_Enhanced.rom"
+-  IDR_PRAVETS_82_ROM                  "PRAVETS82.ROM"
+-  IDR_PRAVETS_8M_ROM                  "PRAVETS8M.ROM"
+-  IDR_PRAVETS_8C_ROM                  "PRAVETS8C.ROM"
+-  IDR_TK3000_2E_ROM                   "TK3000e.rom"
+-  IDR_BASE_64A_ROM                    "Base64A.rom"
+-  IDR_FREEZES_F8_ROM                  "Freezes_Non-autostart_F8_Rom.rom"
+-
+-  IDR_APPLE2_VIDEO_ROM                "Apple2_Video.rom"
+-  IDR_APPLE2_JPLUS_VIDEO_ROM          "Apple2_JPlus_Video.rom"
+-  IDR_APPLE2E_ENHANCED_VIDEO_ROM      "Apple2e_Enhanced_Video.rom"
+-  IDR_BASE64A_VIDEO_ROM               "Base64A_German_Video.rom"
+-
+-  IDB_CHARSET82                       "CHARSET82.bmp"
+-  IDB_CHARSET8M                       "CHARSET8M.bmp"
+-  IDB_CHARSET8C                       "CHARSET8C.bmp"
++
++
++
+ 
+   IDB_APPLEWIN                        "ApplewinLogo.bmp"
+   IDC_APPLEWIN_ICON                   "APPLEWIN.ICO"
+ 
+   IDB_DEBUG_FONT_7_by_8               "debug6502.ttf"
+-  IDB_IMGUI_FONT_COUSINE              "Cousine-Regular.ttf"
+   )
+ 
+ add_library(apple2roms STATIC
+diff -ru -x compile_commands.json a/resource/CMakeResources.cmake b/resource/CMakeResources.cmake
+--- a/resource/CMakeResources.cmake	2026-12-26 03:20:54.142004763 +0000
++++ b/resource/CMakeResources.cmake	2026-12-26 03:28:05.586752869 +0000
+@@ -30,16 +30,11 @@
+     get_filename_component(in_f_name "${in_f_bin}" NAME)
+ 
+     set(out_f_cpp "${CMAKE_CURRENT_BINARY_DIR}/${in_f_name}.cpp")
+-    add_custom_command(
+-      OUTPUT ${out_f_cpp}
+-      COMMAND xxd -i ${in_f_bin} > ${out_f_cpp}
+-      COMMENT "Adding resource: ${in_f_bin} -> ${out_f_cpp}"
+-      DEPENDS ${binary_file}
+-      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+-    )
+-
+     # this is the same as what xxd does re. filename
+     string(REGEX REPLACE "[ ./-]" "_" symbol ${in_f_name})
++    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/${in_f_bin}" hex HEX)
++    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," hex "${hex}")
++    file(WRITE ${out_f_cpp} "unsigned char ${symbol}[] = {${hex}};\nunsigned int ${symbol}_len = sizeof(${symbol});\n")
+ 
+     string(APPEND content_cpp_private
+       "// ${in_f_bin}\n"
+diff -ru -x compile_commands.json a/source/frontends/common2/gnuframe.cpp b/source/frontends/common2/gnuframe.cpp
+--- a/source/frontends/common2/gnuframe.cpp	2026-12-26 03:20:54.146588347 +0000
++++ b/source/frontends/common2/gnuframe.cpp	2026-12-26 03:28:05.587764159 +0000
+@@ -2,6 +2,11 @@
+ #include "frontends/common2/gnuframe.h"
+ #include "frontends/common2/utils.h"
+ #include "apple2roms_data.h"
++#include "../resource/resource.h"
++
++#include <fstream>
++#include <map>
++#include <vector>
+ 
+ #ifdef __APPLE__
+ #include "mach-o/dyld.h"
+@@ -47,7 +52,7 @@
+         std::vector<std::filesystem::path> paths;
+         if (std::filesystem::exists(executable))
+         {
+-            const auto root = std::filesystem::canonical(executable.parent_path() / ROOT_PATH);
++            const auto root = std::filesystem::weakly_canonical(executable.parent_path() / ROOT_PATH);
+             paths.push_back(root);
+         }
+ 
+@@ -80,14 +85,65 @@
+         LogFileOutput("Program Dir: '%s'\n", g_sProgramDir.c_str());
+     }
+ 
++    std::string g_romFolder;
++
+     std::pair<const unsigned char *, unsigned int> GNUFrame::GetResourceData(WORD id) const
+     {
+         const auto it = apple2roms::data.find(id);
+-        if (it == apple2roms::data.end())
++        if (it != apple2roms::data.end())
++        {
++            return it->second;
++        }
++
++        // birdOS: Apple's firmware and the clone makers' is not ours to hand out.
++        struct File { WORD id; const char *name; size_t size; };
++        static const File files[] = {
++            {IDR_APPLE2E_ENHANCED_ROM, "Apple2e_Enhanced.rom", 16384},
++            {IDR_APPLE2E_ENHANCED_VIDEO_ROM, "Apple2e_Enhanced_Video.rom", 4096},
++            {IDR_DISK2_16SECTOR_FW, "DISK2.rom", 256},
++            {IDR_DISK2_13SECTOR_FW, "DISK2-13sector.rom", 256},
++            {IDR_APPLE2E_ROM, "Apple2e.rom", 16384},
++            {IDR_APPLE2_ROM, "Apple2.rom", 12288},
++            {IDR_APPLE2_PLUS_ROM, "Apple2_Plus.rom", 12288},
++            {IDR_APPLE2_VIDEO_ROM, "Apple2_Video.rom", 2048},
++            {IDR_APPLE2_JPLUS_ROM, "Apple2_JPlus.rom", 12288},
++            {IDR_APPLE2_JPLUS_VIDEO_ROM, "Apple2_JPlus_Video.rom", 2048},
++            {IDR_SSC_FW, "SSC.rom", 2048},
++            {IDR_PRINTDRVR_FW, "Parallel.rom", 256},
++            {IDR_MOCKINGBOARD_D_FW, "Mockingboard-D.rom", 2048},
++            {IDR_MOUSEINTERFACE_FW, "MouseInterface.rom", 2048},
++            {IDR_THUNDERCLOCKPLUS_FW, "ThunderClockPlus.rom", 2048},
++            {IDR_TKCLOCK_FW, "TKClock.rom", 2304},
++            {IDR_PRAVETS_82_ROM, "PRAVETS82.ROM", 12288},
++            {IDR_PRAVETS_8M_ROM, "PRAVETS8M.ROM", 12288},
++            {IDR_PRAVETS_8C_ROM, "PRAVETS8C.ROM", 16384},
++            {IDR_TK3000_2E_ROM, "TK3000e.rom", 16384},
++            {IDR_BASE_64A_ROM, "Base64A.rom", 49152},
++            {IDR_BASE64A_VIDEO_ROM, "Base64A_German_Video.rom", 4096},
++            {IDR_FREEZES_F8_ROM, "Freezes_Non-autostart_F8_Rom.rom", 2048},
++        };
++
++        // A file that is not there reads as an empty card. The three a game
++        // cannot do without are asked for before it starts.
++        static std::map<WORD, std::vector<unsigned char>> loaded;
++        for (const File &file : files)
+         {
+-            throw std::runtime_error("Cannot locate resource: " + std::to_string(id));
++            if (file.id != id)
++            {
++                continue;
++            }
++            std::vector<unsigned char> &bytes = loaded[id];
++            if (bytes.empty())
++            {
++                bytes.assign(file.size, 0);
++                std::ifstream in(std::filesystem::path(g_romFolder) / file.name, std::ios::binary);
++                in.read(reinterpret_cast<char *>(bytes.data()), bytes.size());
++            }
++            return {bytes.data(), static_cast<unsigned int>(bytes.size())};
+         }
+-        return it->second;
++
++        // The other clones' character sets: left blank.
++        return {nullptr, 0};
+     }
+ 
+     std::string GNUFrame::Video_GetScreenShotFolder() const
+diff -ru -x compile_commands.json a/source/frontends/common2/gnuframe.h b/source/frontends/common2/gnuframe.h
+--- a/source/frontends/common2/gnuframe.h	2026-12-26 03:20:54.146607010 +0000
++++ b/source/frontends/common2/gnuframe.h	2026-12-26 03:28:05.586804332 +0000
+@@ -6,6 +6,9 @@
+ namespace common2
+ {
+ 
++    // birdOS: where the Apple II firmware files are, BIOS/apple2 on the card.
++    extern std::string g_romFolder;
++
+     class GNUFrame : public CommonFrame
+     {
+     public:
+diff -ru -x compile_commands.json a/source/frontends/libretro/libretro.cpp b/source/frontends/libretro/libretro.cpp
+--- a/source/frontends/libretro/libretro.cpp	2026-12-26 03:20:54.147349311 +0000
++++ b/source/frontends/libretro/libretro.cpp	2026-12-26 03:28:05.587880788 +0000
+@@ -3,6 +3,7 @@
+ #include <cstring>
+ 
+ #include "StdAfx.h"
++#include "frontends/common2/gnuframe.h"
+ #include "Video.h"
+ #include "Interface.h"
+ #include "Memory.h"
+@@ -350,6 +351,12 @@
+ 
+ bool retro_load_game(const retro_game_info *info)
+ {
++
++    const char *system = nullptr;
++    if (ra2::environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system) && system)
++    {
++        common2::g_romFolder = std::string(system) + "/apple2";
++    }
+     ourGame.reset();
+     ra2::log_cb(RETRO_LOG_INFO, "RA2: %s\n", __FUNCTION__);
+ 
+diff -ru -x compile_commands.json a/source/frontends/libretro/retroregistry.cpp b/source/frontends/libretro/retroregistry.cpp
+--- a/source/frontends/libretro/retroregistry.cpp	2026-12-26 03:20:54.147420396 +0000
++++ b/source/frontends/libretro/retroregistry.cpp	2026-12-26 03:28:05.588103400 +0000
+@@ -181,11 +181,11 @@
+                 "Apple II Type",
+                 CATEGORY_SYSTEM,
+                 {
++                    {"Apple //e (enhanced)", A2TYPE_APPLE2EENHANCED},
+                     {"Apple II (original)", A2TYPE_APPLE2},
+                     {"Apple II Plus", A2TYPE_APPLE2PLUS},
+                     {"Apple II J-Plus", A2TYPE_APPLE2JPLUS},
+                     {"Apple //e (original)", A2TYPE_APPLE2E},
+-                    {"Apple //e (enhanced)", A2TYPE_APPLE2EENHANCED},
+                     {"Pravets 82", A2TYPE_PRAVETS82},
+                     {"Pravets 8M", A2TYPE_PRAVETS8M},
+                     {"Pravets 8A", A2TYPE_PRAVETS8A},
+diff -ru -x compile_commands.json a/source/linux/linuxframe.cpp b/source/linux/linuxframe.cpp
+--- a/source/linux/linuxframe.cpp	2026-12-26 03:20:54.149224497 +0000
++++ b/source/linux/linuxframe.cpp	2026-12-26 03:28:05.587506413 +0000
+@@ -144,6 +144,11 @@
+ void LinuxFrame::GetBitmap(WORD id, LONG cb, LPVOID lpvBits)
+ {
+     const auto resource = GetResourceData(id);
++    if (!resource.second)
++    {
++        memset(lpvBits, 0, cb);
++        return;
++    }
+     if (!GetBitmapFromResource(resource, cb, lpvBits))
+     {
+         throw std::runtime_error("Cannot process bitmap resource " + std::to_string(id));

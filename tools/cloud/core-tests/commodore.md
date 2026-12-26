@@ -67,3 +67,6 @@ the strict probe safely refuses one frame-0 geometry (856x288 XRGB8888,
 pitch 1536, smaller than 856x4). Subsequent video is valid. Do not relax
 the dimension check or label this a clean strict pass. No upstream core
 changes are included.
+
+Repaired 2026-12-26: `tools/system/vice-crop.patch` keeps the first picture inside
+its canvas, and the same run then passes on a PC with no rejected frame.
