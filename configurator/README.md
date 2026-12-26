@@ -106,7 +106,7 @@ page never reads GitHub's latest release, so publishing one announces nothing.
 ## Home tiles and menu rows
 
 `build-catalog.py` copies the roots and rows of [menu.tsv](../launcher/menu.tsv) into the
-catalog, so a new row appears here by itself. The page sets the tiles of Home: their order, and any from 2 to 18, Manage and Quit among them. It has no list to leave out
+catalog, so a new row appears here by itself. The page sets the tiles of Home: their order, and any from 2 to 18, Manage and Quit among them. It also sets the button layout, then its style, from `controllers` in the catalog (a new card writes `Bird/state/button-layout` and `button-style` only for what isn't the default). It has no list to leave out
 rows, but a link with `hide` still does, and "What's in it" can bring them back. Both end up in `Bird/state/home-tiles` and `Bird/choices.txt` of the card image
 ([what they mean](../docs/MENU.md#tiles)). The link carries them (`tiles`, `hide`).
 

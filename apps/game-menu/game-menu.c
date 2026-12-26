@@ -448,7 +448,7 @@ static int guide(const char *path)
 int main(void)
 {
     bool quit = false, twice;
-    const char *to = NULL;
+    bool gone_on = false; /* to another game */
     /* A menu that hangs would keep the buttons. The kernel gives them back when it dies. */
     signal(SIGALRM, SIG_DFL);
     alarm(10);
@@ -468,7 +468,7 @@ int main(void)
         goto out;
 #endif
     if (twice && !straight && read_others()) {
-        to = switcher(&quit);
+        gone_on = switcher(&quit);
         goto out;
     }
     draw();
@@ -497,7 +497,7 @@ int main(void)
             else
                 break;
         } else if (first && e.code == KIT_MENU && kit_now() - opened < TWICE_MS && read_others()) {
-            to = switcher(&quit);
+            gone_on = switcher(&quit);
             break;
         } else if (first && (e.code == KIT_B || e.code == KIT_MENU))
             break;
@@ -546,18 +546,13 @@ int main(void)
     }
 out:
     told_twice(); /* a word for this menu is not for the next one */
-    int codes[KIT_BUTTONS], held_down = 0;
-    if (to)
-        held_down = kit_ungrab(codes, KIT_BUTTONS);
-    else if (quit)
+    if (quit)
         say("quit", "");        /* so that no sound and no picture of the game comes back for a moment */
-    else
-        give_back();
+    else if (!gone_on)
+        give_back(); /* a choice that failed has given back already */
     kit_on_show(NULL);
     kit_close();
     if (quit)
         quit_game();
-    else if (to && !switch_to(to))
-        press_again(codes, held_down); /* the game goes on: what is held is its own */
     return 0;
 }
