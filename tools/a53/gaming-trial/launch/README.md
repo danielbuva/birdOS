@@ -1,6 +1,8 @@
 # Two trials on the way from A to a game's first picture and sound
 
-From a source study by Codex (2026-12-26). **Nothing here is built or measured, and no build uses these patches.** Both apply
+From a source study by Codex (2026-12-26). **Tried once on a handheld and closed: neither is in a build.** No sound piece was
+refused at the start (75 of 75 taken at once), so there is no lost opening sound to fix. The copy arm was not sooner by more
+than the spread between starts (one pass each, a Game Boy and a SNES game). Both apply
 to RetroArch's pinned source after the patches of [apps.sh](../../../system/apps.sh); each patch's head says what was checked
 on a computer. A third idea, the lost sound's fix, waits for what the first trial shows.
 
