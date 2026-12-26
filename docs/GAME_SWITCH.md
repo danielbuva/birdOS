@@ -149,6 +149,18 @@ while its hotkey button is held, so the brightness line and [zoom](ZOOM.md) wait
 `check-input.py --commands` asks both builds something during the same random presses. Before, an answer took up to 1,093 frames, now
 always one, and the game and the hotkeys read the same in all 68 runs (host). Owed: the name seen on C with a build that has it.
 
+**Tried again on 2026-12-26 with build 22,** a DS game and a Game Boy game, twice each way, sound muted. Every game went on where it was left. In ms after
+Menu is let go, and for the way over the menu after Select + Start:
+
+| | Old game gone | New picture | New sound |
+| --- | --- | --- | --- |
+| DS to Game Boy, by the switch | 87 | 183 | 262 |
+| Game Boy to DS, by the switch | 55 | 604 | 288 |
+| DS to Game Boy, over the menu | 641 | 842 | 839 |
+| Game Boy to DS, over the menu | 642 | 1229 | 892 |
+
+The way over the menu holds the presses that the test made, with no time to look for the game. A DS game's own first picture is most of the 604.
+
 `touch /run/bird/game-switch` after each start. Leave `quick-close` off.
 
 1. **GS1** GB to SNES, back, and on, ten times. Each goes on where it was left. Note from the end of the first to `provider` of the second in
