@@ -15,6 +15,7 @@
 #include "game-menu.h"
 #include "bird-pick.h"
 #define MENU_LOOK_MS 100
+#define MENU_LEAVING_MS 4
 #define PSP_SLOTS 5
 #define WL_EVENT_READABLE 1
 #define WLR_ERROR 0
@@ -40,6 +41,7 @@ struct kiosk {
 	struct menu_host menu;
 	pid_t menu_pid;
 	bool menu_seen;
+	bool menu_leaving;
 	int menu_slot;
 	struct bird_pick *pick;
 	struct wl_event_source *menu_source, *menu_timer;

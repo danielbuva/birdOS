@@ -86,6 +86,8 @@ static int switch_games(char *text, char *games[], int limit)
             return 0;
         for (int i = 0; i < count; i++)
             again |= !strcmp(games[i], line);
+        if (game && !again)
+            alias_view(line);
         if (game && !again && !access(line, R_OK))
             games[count++] = line;
         else if (!count)

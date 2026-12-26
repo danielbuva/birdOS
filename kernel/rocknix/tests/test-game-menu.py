@@ -283,7 +283,7 @@ class Menu(unittest.TestCase):
         shim.with_suffix(".c").write_text(
             "#include <fcntl.h>\n#include <stdarg.h>\n#include <stdlib.h>\n#include <sys/ioctl.h>\n#include <linux/input.h>\n"
             "#include <sys/syscall.h>\n#include <unistd.h>\nint ioctl(int fd, unsigned long what, ...) { va_list a; va_start(a, what);"
-            " void *p = va_arg(a, void *); va_end(a); if (what == EVIOCGRAB) return 0;"
+            " void *p = va_arg(a, void *); va_end(a); if (what == EVIOCGRAB || what == EVIOCSCLOCKID) return 0;"
             " if ((what >> 8 & 0xff) == 'E' && (what & 0xff) == 0x18) { int f = open(getenv(\"DOWN\"), O_RDONLY);"
             " if (f >= 0) { if (read(f, p, _IOC_SIZE(what)) < 0) {} close(f); } return 0; }"
             " return (int)syscall(SYS_ioctl, fd, what, p); }\n")
@@ -381,6 +381,13 @@ class Menu(unittest.TestCase):
     def switcher(self, host):
         self.box(host, 720)
 
+    def chosen(self, host):
+        """After A: the menu says it leaves, the card grows, and the menu is gone."""
+        parts = []
+        while part := host.hear():
+            parts.append(part)
+        self.assertEqual(parts, [["leaving", ""], ["show", "0", "0", "720", "480"]])
+
     def test_a_second_tap_is_the_switcher(self):
         host = self.ready()
         host.switch(*self.GAMES)
@@ -390,7 +397,7 @@ class Menu(unittest.TestCase):
         time.sleep(0.4)                         # resting on a game reads it ahead
         self.assertEqual(host.asked()[1:], [f"switch-warm {host.folder}/roms/GB/{self.GAMES[0]}.gb"])
         host.press("right", "right", "right", "a")           # the third one only gives
-        self.assertEqual(host.hear(), [])
+        self.chosen(host)
         self.assertEqual(host.picked(), f"{host.folder}/roms/GB/MOON GARDEN.gb")
         self.assertEqual(host.injected(), self.CHORD)
         host.end()
@@ -427,6 +434,45 @@ class Menu(unittest.TestCase):
         self.assertIsNone(host.picked())
         host.end()
 
+    def test_the_word_to_end_stops_the_growing_card(self):
+        host = self.ready()
+        host.switch(*self.GAMES)
+        host.press("menu")
+        self.switcher(host)
+        host.press("a")
+        self.assertEqual(host.hear(), ["leaving", ""])
+        start = time.monotonic()
+        host.process.terminate()
+        self.assertEqual(host.process.wait(5), 0)
+        self.assertLess(time.monotonic() - start, 0.1)
+        host.end()
+
+    def test_the_grown_card_waits_for_its_games_end(self):
+        """A word to end that comes late: the menu is still there, so the old game
+        is not seen in between. One that never comes: the game goes on."""
+        for late in (True, False):
+            host = self.ready()
+            host.switch(*self.GAMES)
+            host.press("menu")
+            self.switcher(host)
+            host.press("a")
+            start = time.monotonic()
+            self.assertEqual(host.hear(), ["leaving", ""])
+            self.assertEqual(host.hear(), ["show", "0", "0", "720", "480"])
+            time.sleep(0.3)
+            self.assertIsNone(host.process.poll())
+            still = host.pixels()
+            if late:
+                time.sleep(0.1)
+                self.assertEqual(host.pixels(), still)
+                host.process.terminate()
+                self.assertEqual(host.process.wait(0.2), 0)
+            else:
+                self.assertEqual(host.process.wait(3), 0)
+                self.assertGreater(time.monotonic() - start, 1)
+                self.assertEqual(host.pixels(), still)
+            host.end()
+
     def test_the_switcher_stays(self):
         for button in ("b", "menu"):
             host = self.ready()
@@ -445,6 +491,33 @@ class Menu(unittest.TestCase):
         host.press("menu")
         self.assertEqual(host.hear(), [])
         self.assertEqual(host.asked(), [])
+        host.end()
+
+    def test_a_second_tap_counts_by_when_it_was_pressed(self):
+        """A busy handheld gets to a press late. The kernel's stamp on it decides."""
+        for pressed, width in ((0.0, 720), (0.45, None)):
+            host = self.grabbing()      # its shim also takes the clock that is asked for
+            host.switch(*self.GAMES)
+            host.open()
+            self.addCleanup(lambda h=host: h.process.poll() is None and h.process.kill())
+            self.box(host)
+            stamp = time.clock_gettime(time.CLOCK_BOOTTIME) + pressed
+            time.sleep(0.6)             # seen long after
+            for value in (1, 0):
+                os.write(host.pad, struct.pack("<qqHHi", int(stamp), int(stamp % 1 * 1e6), 1, KEYS["menu"], value) + bytes(24))
+            if width:
+                self.switcher(host)
+                host.press("b")
+            self.assertEqual(host.hear(), [])
+            host.end()
+
+    def test_the_word_of_a_busy_button_program_comes_late(self):
+        host = self.ready()                     # it has looked for the word already
+        host.switch(*self.GAMES)
+        (host.folder / "menu-twice").write_text(f"{int(time.clock_gettime(time.CLOCK_BOOTTIME) * 1000)}\n")
+        self.switcher(host)
+        host.press("b")
+        self.assertEqual(host.hear(), [])
         host.end()
 
     def test_nothing_to_switch_to_closes_as_before(self):

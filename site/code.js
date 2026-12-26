@@ -8,6 +8,10 @@ var birdCode = (function () {
   "use strict";
   var LETTERS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ", TILES = 1023;
 
+  // Keys with one value, beside look and start. A key that isn't here can't be told in a code.
+  var WORDS = ["home", "buttons", "letters"];
+  var KEYS = WORDS.concat("p", "own", "add", "del", "tiles", "hide", "apps", "look", "lang", "start", "name");
+
   function check(values) {
     var sum = values.reduce(function (n, v) { return (n * 33 + v + 1) % 1021; }, 7);
     return [sum >> 5, sum & 31];
@@ -25,6 +29,8 @@ var birdCode = (function () {
         if (!(key === "apps" && id === look || key === "lang" && id === start)) items.push(key + " " + id);
       });
     });
+    WORDS.forEach(function (key) { if (q.get(key)) items.push(key + " " + q.get(key)); });
+    q.forEach(function (value, key) { if (!KEYS.includes(key)) ok = false; });
     function at(all, id) { var n = all.indexOf(id); if (n < 0) ok = false; return n; }
     var values = [at(codes.presets, q.get("p") || "standard")];
     items.map(function (i) { return at(codes.items, i); }).sort(function (a, b) { return a - b; })
@@ -63,7 +69,7 @@ var birdCode = (function () {
         var ids = k === "tiles" ? out[k] : out[k].sort();
         return (ids.length ? "&" + k + "=" + ids : "") + (k === "apps" && one.look ? "&look=" + one.look : "") +
           (k === "lang" && one.start ? "&start=" + one.start : "");
-      }).join("");
+      }).join("") + WORDS.map(function (k) { return one[k] ? "&" + k + "=" + one[k] : ""; }).join("");
   }
   return { encode: encode, decode: decode };
 })();

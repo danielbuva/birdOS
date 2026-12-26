@@ -31,6 +31,7 @@
 #include "bird-player.h"
 #include "bird-playlog.h"
 #include "bird-straight-word.h"
+#include "bird-wifi-rest.h"
 
 #define RUN "/run/bird"
 #define LID "/run/lid-closed.flag"
@@ -764,32 +765,13 @@ static void unpark(void)
             set_level(online[i], 1);
 }
 
-/* Wi-Fi left switched on (docs/WIFI.md) rests while the handheld sleeps: the
- * radio only, so it comes back with its services already there. */
 #define WIFI_SWITCH "/storage/bird-data/Bird/state/wifi-on"
 #define NETPLAY RUN "/netplay"
 
 static void wifi_rest(bool sleeping)
 {
-    /* struct rfkill_event: all wireless LAN radios, soft-blocked or not. */
-    const struct { uint32_t index; uint8_t type, op, soft, hard; } event = { 0, 1, 3, sleeping, 0 };
-    if (!exists(WIFI_SWITCH) || exists(NETPLAY))
-        return;
-    /* The write waits in the radio's driver, O_NONBLOCK or not, so a hung radio
-     * would hang the sleeper. A process nobody waits for does it, holding none
-     * of our files: the owner lock must not live on in it. */
-    pid_t pid = fork();
-    if (!pid) {
-        if (fork())
-            _exit(0);
-        close_range(3, ~0U, 0);
-        int fd = open("/dev/rfkill", O_WRONLY | O_CLOEXEC);
-        if (fd < 0 || write(fd, &event, sizeof(event)) != sizeof(event))
-            _exit(1);
-        _exit(0);
-    }
-    if (pid > 0)
-        waitpid(pid, NULL, 0);
+    if (exists(WIFI_SWITCH) && !exists(NETPLAY))
+        wifi_radio_wanted(sleeping);
 }
 
 static bool restore(void)
