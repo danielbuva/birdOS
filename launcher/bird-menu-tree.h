@@ -480,12 +480,12 @@ static __attribute__((noinline, minsize)) void read_menu_from_card(void) {
     /* A row for something a person adds to the card themselves. */
     for (u32 node = MENU_ROOTS + 1U; node < MENU_NODE_COUNT; node++) {
         const char *part = menu_node[node].part;
-        int fd;
+        char path[64];
         if (!part || !string_starts_with(part, "own:")) continue;
-        (void)append_text(text, append_text(text, 0U, "/storage/bird-data/"), part + 4);
-        fd = (int)fixed_open(text, O_RDONLY | O_CLOEXEC);
-        if (fd < 0) menu_hidden |= HIDDEN_BIT(node);
-        else sys_close(fd);
+        (void)append_text(path, append_text(path, 0U, "/storage/bird-data/"), part + 4);
+        /* A folder can't be read as a file, but then it is there. */
+        if (read_small_file(path, text, sizeof(text)) == -ENOENT)
+            menu_hidden |= HIDDEN_BIT(node);
     }
 }
 

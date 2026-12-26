@@ -92,6 +92,10 @@ static const struct { const char *path, *target; } links[] = {
  * have no interface at boot. */
 static const struct { const char *file, *value; } sysctls[] = {
     { "/proc/sys/kernel/sysrq", "16" },
+    /* The selector says 20, so that a kernel that crashes in its first moments leaves the
+     * restart to the loader's 16 s watchdog: the firmware of older loaders can't restart
+     * while that runs (kernel/uboot-fast/jump/patches/restart-bl31.py). Here it is off. */
+    { "/proc/sys/kernel/panic", "5" },
     { "/proc/sys/kernel/core_uses_pid", "1" },
     { "/proc/sys/kernel/pid_max", "4194304" },
     { "/proc/sys/fs/protected_hardlinks", "1" },
