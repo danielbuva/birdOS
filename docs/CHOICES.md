@@ -319,6 +319,9 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
   `purple` or `no-letters`). Spaces and a newline follow the word. Blank means what a card without the file shows: Nintendo's
   buttons, plain. The allowed pairs and the usual style of each controller are `CONTROLLERS` in
   [build-catalog.py](../configurator/build-catalog.py). A link names only what isn't usual.
+- The page offers Home as Everything, Games or Systems; the tiles can be arranged only for Everything. A new card
+  also carries `Bird/state/home-retry` holding `0`, so the first start writes the start's note of Home
+  ([MENU.md](MENU.md)) and the second start shows the chosen Home in its first picture.
 
 **Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
 layout from `image.py` with made-up contents, choosing everything gives the
