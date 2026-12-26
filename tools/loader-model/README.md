@@ -94,6 +94,7 @@ Even so **it can't hold when the words are lost** (an empty or pulled battery): 
 | Locked part: all rows | `split`. [steps.py](steps.py) runs this `lock.c`: 0 of 11.9 million runs differ |
 | BL31 found no power chip | Read only: one restart. The next start has a count and goes on without asking for the chip |
 | `START`: gives up, restarts, hangs, its Linux hangs | `split`. The second core is in `cores` |
+| Switched off in order before Linux has said that it runs (`bird-init` clears the count, since 539b21993) | `split`, at any start, also in a try and with the spare. The trial's word stays, so a try that was switched off counts as failed |
 | U-Boot at the count 0, 1 and 2 | `split`. From 2 on it isn't watched, so what hangs there stays dark until a person switches off and on |
 | The opening for the deeper sleep | `split`, with a wake program that isn't written. One difference: a bad program goes on into an ordinary start here, and restarts first in the model |
 
@@ -167,7 +168,7 @@ with half written images runs into them and stays dark until the card is in a re
 | --- | --- |
 | In the file's order, or the first stage last (until 2026-12-24) | Can leave that mixture |
 | **Header zeroed first, written last after reading the rest back** ([bird-uboot-flash.sh](../../firmware/bird-uboot-flash.sh) now, [tested](../../kernel/rocknix/tests/test-uboot-flash.py)) | Never a mixture. Dark, but the ROM finds nothing and waits for USB ([FEL](../../docs/FEL.md), untried). Writing again repairs it and keeps the first backup. Ctrl-C or a lost connection does not stop a write |
-| **First stage and images a second time at sector 512**, one copy touched only while the other is whole. Written (2026-12-25: `package.py copy`, and the order in [bird-uboot-flash.sh](../../firmware/bird-uboot-flash.sh), [tested](../../kernel/rocknix/tests/test-uboot-flash.py) on a file with a cut in every write, also of a second try). On no card, and dani decides | **Always starts**, old or new |
+| **First stage and images a second time at sector 512**, one copy touched only while the other is whole. Written (2026-12-25: `package.py copy`, and the order in [bird-uboot-flash.sh](../../firmware/bird-uboot-flash.sh), [tested](../../kernel/rocknix/tests/test-uboot-flash.py) on a file with a cut in every write, also of a second try). On no card, and the owner decides | **Always starts**, old or new |
 
 ### The real script
 
@@ -192,7 +193,7 @@ The second copy needs no new code: the ROM looks there by itself, a first stage 
 (U-Boot's own code, and [the linked replay](../../kernel/uboot-fast/check/spl_session.py) runs it), and it costs no time at a start. It needs
 U-Boot behind bird-boot at sector 1024 (since 2026-12-25, for the next file), and at another place (2048) in every second file, so that
 the old file's U-Boot is never overwritten. The first such write on A only loses U-Boot for its length. Over `fe50103b`, whose
-images cover sector 512, the first write can still leave a dark unit. A new layout is dani's decision.
+images cover sector 512, the first write can still leave a dark unit. A new layout is the owner's decision.
 
 **Not solved by a second copy:** images that can't be read. The first stage reads them twice and stops, and the ROM doesn't know. A read
 error in the first stage itself does lead to the second copy. **Assumed:** a card writes a sector whole or not at all. If one tears,

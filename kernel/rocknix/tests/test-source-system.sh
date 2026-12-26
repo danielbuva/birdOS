@@ -228,6 +228,13 @@ EOF
     cc -std=c11 -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-codec.c" -o check-codec
     ./check-codec
 )
+# Setting the brightness must not sleep inside a spinlock: the PWM core's mutex is enough.
+grep -Fq 'recipe_patch "$recipe/h700-pwm-lock.patch" -p1 --fuzz=0' "$dir/kernel.sh"
+test "$(grep -c '^-.*spin' "$dir/h700-pwm-lock.patch")" = 6
+! grep '^+.*spin' "$dir/h700-pwm-lock.patch"
+# A PLL that nobody uses is off, and never locks: the wait has to be skipped.
+grep -Fq 'recipe_patch "$recipe/h700-pll-idle.patch" -p1 --fuzz=0' "$dir/kernel.sh"
+grep -Fq '+	if (!clk_hw_is_enabled(&pll->common->hw))' "$dir/h700-pll-idle.patch"
 # The sound engine's position must be right at a block's end, where Linux 7.0.11's is not.
 (
     cd "$BIRD_SOURCE_DIR"
@@ -677,7 +684,7 @@ done
     printf '#!/bin/sh\nexit 0\n' >"$stub/docker"
     chmod +x "$stub/"*
     for mode in native-apps providers; do
-        PATH="$stub:$PATH" "$dir/build.sh" "$mode" | awk '$2 ~ /^providers\/[^/]*$/ {print $2}' >"$stub/$mode"
+        PATH="$stub:$PATH" "$dir/build.sh" "$mode" | awk '$2 ~ /^providers\/[^\/]*$/ {print $2}' >"$stub/$mode"
     done
     awk '{print "providers/" $2}' "$dir/providers.sources" | cmp - "$stub/providers"
     grep -Ev '/(PortMaster.zip|PortMaster-GUI.tgz|drastic.tar.gz|box64.tgz|box86.tgz|compat.tar.gz|koreader.zip|openal-soft.tgz)$' \
@@ -755,7 +762,7 @@ grep -Fq 'input_setup_polling(pad->input, poll_sticks);' "$dir/h700-gamepad.c"
 grep -Fq 'cp "$recipe/h700-gamepad.c" "$driver"' "$dir/kernel.sh"
 # console.sh rechecks the final DTB that kernel.sh pins. A stale copy stops
 # every SYSTEM build.
-dtb=$(sed -n 's/^echo "\([0-9a-f]\{64\}\)  $out\/${dt##\*\/}".*/\1/p' "$dir/kernel.sh")
+dtb=$(sed -n 's/^    tree_sha=\([0-9a-f]\{64\}\)$/\1/p' "$dir/kernel.sh" | head -1)  # without the video decoder
 test "${#dtb}" = 64
 grep -Fqx "$dtb  /work/boot/linux/sun50i-h700-anbernic-rg34xx-sp.dtb" "$dir/console.sh"
 # The panel-only and SD transforms take that same tree.
@@ -1266,6 +1273,10 @@ for swap in 0 498000; do
         '1gb 3:2 720x480 aarch64 analog_0 analog_1 analog_2 opengl power restore rumble wide' | cmp - "$fixture/seen"
     test ! -e "$fixture/probed"
 done
+# A port still finds the Vulkan add-on after get_controls, and before all else.
+VK_DRIVER_FILES=/run/bird/apps/vulkan-1/lib/driver.json bash -c \
+    ". '$fixture/control.txt'; get_controls; echo \"\$LD_LIBRARY_PATH\"" >"$fixture/seen"
+echo "/run/bird/apps/vulkan-1/lib:/usr/lib/compat/:$fixture/libs.aarch64" | cmp - "$fixture/seen"
 
 # Only prepare-ports owns installation. Even a broken local directory must
 # survive cancellation, missing preparation, and mismatched checkpoints.

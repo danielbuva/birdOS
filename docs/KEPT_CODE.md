@@ -5,13 +5,13 @@ programs of our own, then timed and counted on handheld B. In no build, installe
 unit, never run with a game.** On B kept code saved 27% of the cycles of the test's
 pictures, a little more than the cycle model had said. In the openings of three games this
 version could replace 48 to 63% of the translated code's work. The line set beforehand was
-half, so by its own rule it stopped, and dani decided the same day to leave it there: it
+half, so by its own rule it stopped, and the owner decided the same day to leave it there: it
 stays on `main`, switched off. It comes back if the check of 15 Dreamcast games finds one
 that its game thread holds back.
 Tools and how to run them: [tools/a53/kept](../tools/a53/kept/README.md). The lab core:
 [flycast-kept.patch](../tools/system/flycast-kept.patch), selected by no build.
 
-The question (dani, 2026-12-24, through the coordinator): N64, Saturn and Dreamcast emulators
+The question (2026-12-24, through the coordinator): N64, Saturn and Dreamcast emulators
 translate the console's code quickly and roughly while the game runs. Can birdOS do the slow,
 clever translation once, keep it on the card, use it again at the next start, and prove that it
 behaves exactly like the original?
@@ -457,7 +457,7 @@ it covers about half of a game. What it would give a real game, 9% of Soulcalibu
 thread at best, shows as pictures only where that thread is the limit, and with the
 optimizer's translator no game is known yet where it is.
 
-**dani decided on 2026-12-25 to stop here and keep it switched off.** It comes back if the
+**The owner decided on 2026-12-25 to stop here and keep it switched off.** It comes back if the
 gaming thread's check of 15 Dreamcast games, old core against new on C, finds a game that
 its game thread holds back with the optimizer's translator: speed under full while that
 thread is the busy one.
@@ -495,7 +495,7 @@ If it comes back, the order is:
 
 ## What it costs, if it is ever built in
 
-Nothing is in a build, so nothing is paid today. A product would pay, and dani decides before
+Nothing is in a build, so nothing is paid today. A product would pay, and the owner decides before
 any of it is switched on:
 
 | Priority | Price |

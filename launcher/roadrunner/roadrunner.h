@@ -374,6 +374,13 @@ static int rr_has_picture(u32 item) {
            rr_pictured == (view << 16 | (view == VIEW_GAMES ? active_system + 1U : 0U));
 }
 
+static void rr_details(int y) {
+    struct ink_details details;
+    if (!ink_details(&details)) return;
+    ink_box(RR_BOARD_X - 124, y, RR_BOARD_X + 124, y + 50, 8, INK_BACK);
+    ink_details_centred(&details, &ink_small, RR_BOARD_X, y + 14, 232, RR_GOLD, 0xaef6ffU);
+}
+
 static void rr_billboard(void) {
     int w = 190, h = 190, x, y, shown = ink_picture_shown() && picture_width <= 288U &&
                                         picture_height <= 272U;
@@ -387,6 +394,8 @@ static void rr_billboard(void) {
     ink_fill(x + w * 4 / 5 - 6, y + h, x + w * 4 / 5, RR_HORIZON + 14, 0x0a0318U, 256U);
     ink_box(x - 9, y - 9, x + w + 9, y + h + 9, 10, RR_CYAN);
     ink_box(x - 6, y - 6, x + w + 6, y + h + 6, 8, INK_BACK);
+    /* A second board under it, on the same posts. */
+    rr_details(y + h + 16);
     if (!shown) return;
     art_draw(rr_art, picture_width, picture_blocks, picture_width, picture_height);
     {
@@ -494,7 +503,7 @@ static void rr_compose(u32 gait) {
     }
     picture = item != ITEM_NONE && item_name(item) && rr_has_picture(item);
     if (picture) rr_billboard();
-    else if (item != ITEM_NONE && item_name(item)) rr_sign(item, level);
+    else if (item != ITEM_NONE && item_name(item)) rr_sign(item, level), rr_details(RR_HORIZON + 24);
     rr_header(root, level);
     rr_rows(!level);
     if (!count && view != VIEW_MENU) {

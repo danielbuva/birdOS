@@ -34,6 +34,6 @@ ad13b8a19989d00b  launcher/bird-powerstate.c:restore_charge_voltage
 924846635480073d  launcher/bird-powerstate.c:charge_stop
 b211fecf3d8d748f  launcher/bird-powerstate.c:charge_tick
 df18658f3897102e  launcher/bird-powerstate.c:mark_empty
-c1d50204f6f1e8b7  launcher/bird-powerstate.c:say_empty
-99391135f86fa521  launcher/bird-powerstate.c:look_for_empty
+96c997b80b5399e5  launcher/bird-powerstate.c:say_empty
+0c36c02f9deeb980  launcher/bird-powerstate.c:look_for_empty
 5fff6592d2d61b6d  launcher/bird-battery-empty.h

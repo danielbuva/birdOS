@@ -53,7 +53,7 @@ Keep the previous file through a failed update. A complete failed save
 can be retried with the next flush in the same process. Never replace a
 short read, broken link or concurrently replaced file. The shim can only
 protect writes the emulator submits. A failed save may still be in memory
-at exit. Use disposable copies until the [handheld checks](BOOT_TO_GAME_HANDOFF.md#drastic-on-the-full-system).
+at exit. Use disposable copies until the handheld checks.
 
 Loading a numbered state may also replace the cartridge in memory. For
 the pinned 2.5.2.2 v14 layout, keep those bytes private until the game
@@ -81,7 +81,7 @@ writer inside each state. The frontend already uses that name:
 - It checks a state from another writer against the battery file on the card.
   A newer battery wins, and the state moves to a numbered slot.
 - A state the core refuses also moves to a slot. The core starts again from
-  the battery file ([mixed generations](BOOT_TO_GAME_HANDOFF.md#mixed-save-generations)).
+  the battery file (mixed generations).
 - The first new resume point after an update or going back leaves the other
   build's one in a slot.
 
@@ -153,7 +153,7 @@ load, and a state from another game no longer replaces the battery. The
 authored saves and states from two older builds each of these cores,
 PokeMini and Handy. They resumed, and every original was kept.
 Mixed pairs started from the newer save. That ran in the arm64 container, not on a handheld. Build 12
-has the new cores, and made-up saves [came over on C and B](HANDHELD_CHECKS.md#2-on-c-first-install-safety-and-sound).
+has the new cores, and made-up saves came over on C and B.
 No real in-game save has been tested there. Unpatched, the pinned Beetle NGP
 [commits cartridge flash on unload](https://github.com/libretro/beetle-ngp-libretro/blob/139fe34c8dfc5585d6ee1793a7902bca79d544de/mednafen/ngp/rom.c#L78-L89).
 Its [`.flash` writer](https://github.com/libretro/beetle-ngp-libretro/blob/139fe34c8dfc5585d6ee1793a7902bca79d544de/mednafen/ngp/system.c#L35-L51)
@@ -250,7 +250,7 @@ databases, save states and settings. They must accept each other's edits
 without discarding unfamiliar fields. A matching state epoch is not enough.
 If the review fails or is missing, do not arm the trial.
 
-Include the [mixed save counterexample](BOOT_TO_GAME_HANDOFF.md#mixed-save-generations).
+Include the mixed save counterexample.
 Preserve independent battery saves, manual slots and the last recoverable
 set. A successful core load cannot establish that the state belongs with
 the current battery file. Never choose or discard progress by timestamp.

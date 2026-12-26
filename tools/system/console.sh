@@ -236,6 +236,10 @@ install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \
 echo 'd /storage/.cache/bluetooth 0700 root root - -' >usr/lib/tmpfiles.d/bird-bluetooth.conf
 # bird-bluetooth loads the radio's driver when Bluetooth is switched on.
 echo 'blacklist hci_uart' >usr/lib/modprobe.d/bird-bluetooth.conf
+# kernel.sh's video_decoder. The device is there from the start, so nothing may load its
+# driver by itself: only the player will (docs/VIDEO_DECODE.md).
+video_decoder=0
+[ "$video_decoder" = 0 ] || echo 'blacklist sunxi-cedrus' >usr/lib/modprobe.d/bird-video.conf
 sed -i '/^StateDirectory=bluetooth$/a BindPaths=/storage/.cache/bluetooth:/var/lib/bluetooth' "$units/bluetooth.service"
 grep -qx 'BindPaths=/storage/.cache/bluetooth:/var/lib/bluetooth' "$units/bluetooth.service"
 sed -i -e 's/^#FastConnectable.*/FastConnectable=true/' -e 's/^#AutoEnable.*/AutoEnable=true/' etc/bluetooth/main.conf
@@ -538,6 +542,11 @@ if [[ $2 != console && $2 != console-packs ]]; then
     cp -al usr/config/ppsspp/PSP usr/share/ppsspp-defaults/
     sed -i 's|^SOURCE_DIR="/usr/config/ppsspp"$|SOURCE_DIR="/usr/share/ppsspp-defaults"|' usr/bin/start_ppsspp.sh
     grep -Fxq 'SOURCE_DIR="/usr/share/ppsspp-defaults"' usr/bin/start_ppsspp.sh
+    # The defaults are a link once PPSSPP is a part. Copy the files, also over such a link (bird-psp-ready.h).
+    sed -i -e 's/^if \[ ! -d "${CONF_DIR}" \]$/if [ -L "${CONF_DIR}" ] || [ ! -d "${CONF_DIR}" ]/' \
+        -e 's/^  cp -rf ${SOURCE_DIR} ${CONF_DIR}$/  rm -f ${CONF_DIR}\n  cp -rfL ${SOURCE_DIR} ${CONF_DIR}/' usr/bin/start_ppsspp.sh
+    grep -Fxq 'if [ -L "${CONF_DIR}" ] || [ ! -d "${CONF_DIR}" ]' usr/bin/start_ppsspp.sh
+    grep -Fxq '  cp -rfL ${SOURCE_DIR} ${CONF_DIR}' usr/bin/start_ppsspp.sh
     # Pictures are skipped only when the game falls behind, FrameSkip of them at most, and the
     # sound comes from PPSSPP 2's own mixer: 1.20 wrote its older one into every card's file.
     sed -i -e 's/^\tif \[ "${ASKIP}" = "1" \]; then$/\tif [ "${ASKIP}" != "0" ]; then/' \

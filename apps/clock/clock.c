@@ -382,8 +382,9 @@ static void clock_page(enum page *page)
 {
     struct digits time_digits = { .y = DIGITS_Y - 20, .scale = data.twelve ? 9 : 13 };
     int day = -1;
+    bool hidden = false;        /* only the time, until any button */
     head(CLOCK);
-    kit_help("A CHANGE   L1 R1 ALARM, TIMER   B BACK");
+    kit_help("A CHANGE   X HIDE   L1 R1 ALARM, TIMER   B BACK");
     while (!quit) {
         struct timespec now;
         clock_gettime(CLOCK_REALTIME, &now);
@@ -396,7 +397,7 @@ static void clock_page(enum page *page)
         else
             snprintf(text, sizeof(text), "%s:%02d", at, tm.tm_sec);
         digits_draw(&time_digits, text, KIT_TEXT);
-        if (day != tm.tm_mday) {
+        if (!hidden && day != tm.tm_mday) {
             static const char *const days[] = { "SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY",
                 "SATURDAY" };
             day = tm.tm_mday;
@@ -419,13 +420,25 @@ static void clock_page(enum page *page)
             snprintf(text, sizeof(text), kit_word("NEXT ALARM: %s"), at);
         } else
             *text = 0;
-        kit_status(text);
+        if (!hidden)
+            kit_status(text);
         struct kit_event e;
         clock_gettime(CLOCK_REALTIME, &now);
         if (page_wait(1001 - (int)(now.tv_nsec / 1000000), &e))
-            return;
+            return;             /* something rang: its screen is gone, draw all again */
+        if (hidden) {
+            if (e.type == KIT_PRESS)
+                return;         /* the press only brings the page back */
+            continue;
+        }
         if (turn(e, page))
             return;
+        if (e.type == KIT_PRESS && e.code == KIT_X) {
+            hidden = true;
+            kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+            time_digits.y = (KIT_H - 7 * time_digits.scale) / 2;
+            time_digits.shown[0] = 0;
+        }
         if (e.type == KIT_PRESS && e.code == KIT_A) {
             clock_menu();
             return;

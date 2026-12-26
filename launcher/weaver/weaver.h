@@ -368,8 +368,15 @@ static void wv_detail(u32 item) {
             }
         }
     }
-    wv_centre(&ink_small, cx, cy + r + 22, "DETAIL A", INK_SOFT, 160);
-    wv_line(cx - 40, cy + r + 34, cx + 40, cy + r + 34, WDIM, 1);
+    struct ink_details details;
+    if (ink_details(&details)) {
+        /* The part's specification, where the circle's name stood. */
+        wv_centre(&ink_small, cx, cy + r + 16, details.who, INK_TEXT, 240);
+        wv_centre(&ink_small, cx, cy + r + 36, details.what, INK_SOFT, 240);
+    } else {
+        wv_centre(&ink_small, cx, cy + r + 22, "DETAIL A", INK_SOFT, 160);
+        wv_line(cx - 40, cy + r + 34, cx + 40, cy + r + 34, WDIM, 1);
+    }
 }
 
 /* The dimension line beside the list: the window's share of the whole. */

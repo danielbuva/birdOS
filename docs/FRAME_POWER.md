@@ -5,7 +5,7 @@ as fast as that, without ever missing a picture and without a press showing any
 later? **A study with a model and one lab program. Nothing is in a build, and no
 milliwatt has been measured on a handheld.** 2026-12-25.
 
-**Closed by dani on 2026-12-25.** The answer below stands as the result: nothing
+**Closed by the owner on 2026-12-25.** The answer below stands as the result: nothing
 is to be built. The cable test is ready, has run on no handheld, and is optional
 and not planned.
 
@@ -190,7 +190,7 @@ the sums that the documents record.
 
 **One number decides "rest": what an idle chip saves at 0.90 V.** If that is
 under 0.05 of a busy core (about 18 mW), resting cannot reach 10 mW and the idea
-is dead. It also tells [the session with dani](IDLE_POWER.md#the-one-session-with-dani)
+is dead. It also tells [the session with the owner](IDLE_POWER.md#the-one-session-with-the-owner)
 what its `governor=performance` arm should read.
 
 [frame-rest.c](../tools/a53/frame-rest.c) measures it on the cable with nobody
@@ -248,12 +248,12 @@ thermometer takes to follow, and whether it sees 6 mW at all. The second run is
 the first time these units would
 change voltage in every frame. It uses only steps and the path the kernel
 already uses at the menu, but at a rate nothing here has run. C's one
-[unexplained restart](C_RESTART.md) came on a clock change of the kernel before
+unexplained restart came on a clock change of the kernel before
 the PLL fix, so the second run goes on B or A first, and it is the
 coordinator's call whether it counts as an electrical experiment.
 
 How to run it, should the question come back: [tools/a53](../tools/a53/README.md#power-inside-a-frame-isolated-lab-only),
-check [B43](HANDHELD_CHECKS.md#3-on-b-speed-and-power), which is optional and not planned.
+check B43, which is optional and not planned.
 
 ## If a unit says it lives
 
@@ -267,7 +267,7 @@ Not designed further than this, on purpose, and not planned.
   for a moment in every change. Staying there for the rest, with the PLL left
   at its rate, would take the lock wait out of the step up and all PLL changes
   out of the frame. 600 MHz at 0.90 V is a step the kernel does not offer on
-  bin 5, so that is a kernel change for dani to allow.
+  bin 5, so that is a kernel change for the owner to allow.
 - Only for the cores that late reading has passed, restored by the launch owner
   like [saver](../tools/system/bird-perf.h), and with a reader row first.
 

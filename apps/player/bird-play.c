@@ -11,6 +11,7 @@
  *   bird-play --fit PLATFORM CORE GAME SAVES STATES     only says whether, and why not
  */
 #include <arpa/inet.h>
+#include <linux/netlink.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <time.h>
@@ -42,9 +43,11 @@ static struct {
     bool leave;                 /* to RetroArch, with everything */
     int menu;                   /* 1 the game's, 2 the guide */
     int socket;
+    int news;                   /* what the kernel says about things that come and go */
+    int64_t look_at;            /* something came: look then */
     int64_t quit_until;
     unsigned turns;
-} play = { .socket = -1 };
+} play = { .socket = -1, .news = -1 };
 
 static void on_signal(int signal) { (void)signal; ended = 1; }
 
@@ -136,6 +139,8 @@ static void commands(void)
             play.menu = 1;
         else if (!strcmp(text, "BIRD_MENU guide"))
             play.menu = 2;
+        else if (!strncmp(text, "BIRD_ZOOM ", 10))
+            bird_zoom_word(&screen.zoom, text + 10);
         else if (!strcmp(text, "BIRD_SOUND_AWAY"))
             sound_away();
         else if (!strcmp(text, "SAVE_STATE"))
@@ -158,8 +163,61 @@ static void leave(void)
         play_say("Turn on automatic saving to open all settings from here.", 4000);
     else if (bird_resume != BIRD_RESUME_IDLE)       /* saves_close() would leave this moment out */
         play_say("The last automatic save must stay as it is. All settings can't be opened now.", 4000);
-    else
+    else {
+        setenv("BIRD_ALL_SETTINGS", "1", 1);        /* bird-menu.h opens them */
         play.leave = true;
+    }
+}
+
+/* The same for something only RetroArch does, without its menu. */
+static void go_on_there(const char *otherwise)
+{
+    if (fit.resume && saves_supported() && !bird_blocked && bird_resume == BIRD_RESUME_IDLE)
+        play.leave = true;
+    else
+        play_say(otherwise, 4000);
+}
+
+/* ---- A pad, a headset or a TV that comes during a game ---- */
+
+static void news_open(void)
+{
+    struct sockaddr_nl at = { .nl_family = AF_NETLINK, .nl_groups = 1 };    /* the kernel itself, not udev */
+    play.news = socket(AF_NETLINK, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, NETLINK_KOBJECT_UEVENT);
+    if (play.news >= 0 && bind(play.news, (struct sockaddr *)&at, sizeof(at)))
+        perror("bird-play: news of the kernel");
+}
+
+/* One message, "add@/devices/..." and then lines that end in 0. */
+static bool news_matters(const char *text, size_t length)
+{
+    if (!memcmp(text, "remove@", length < 7 ? length : 7))
+        return false;
+    for (size_t i = 0; i < length; i += strnlen(text + i, length - i) + 1)
+        if (length - i > 10 && !memcmp(text + i, "SUBSYSTEM=", 10) &&
+            one_of(text + i + 10, "input|bluetooth|sound|drm"))
+            return true;
+    return false;
+}
+
+/* Once a picture: one call that finds nothing. What came gets half a second to be whole. */
+static void news(void)
+{
+    char text[4096];
+    ssize_t n;
+    while (play.news >= 0 && (n = recv(play.news, text, sizeof(text) - 1, 0)) > 0) {
+        text[n] = 0;
+        if (news_matters(text, (size_t)n))
+            play.look_at = now_ns(CLOCK_MONOTONIC) + 500000000LL;
+    }
+    if (!play.look_at || now_ns(CLOCK_MONOTONIC) < play.look_at)
+        return;
+    play.look_at = 0;
+    fit.why = NULL;
+    if (!fit_devices()) {
+        fprintf(stderr, "bird-play: RetroArch goes on: %s\n", fit.why);
+        go_on_there("Start the game again to use what was connected.");
+    }
 }
 
 static void menu_rows(const struct menu_host *m)
@@ -187,6 +245,9 @@ static void menu_rows(const struct menu_host *m)
         if (undo_save.fd >= 0)
             menu_row(m, "unsave", "UNDO SAVE", "", "k", "BRINGS BACK THE STATE THAT WAS REPLACED");
     }
+    menu_row(m, "stats", "PERFORMANCE", bird_stats_names[bird_stats_level(play.args[4])], "<",
+             "SPEED AND LOAD WHILE YOU PLAY THIS GAME");
+    menu_row(m, "zoom", "ZOOM", bird_zoom_name(&screen.zoom), "<", "MENU AND D-PAD MOVE IT, MENU AND R3 CHANGE IT");
     menu_row(m, "reset", "RESTART GAME", "", "!", "WHAT ISN'T SAVED IN THE GAME IS LOST");
     menu_row(m, "settings", "ALL SETTINGS", "", "", "PICTURE, BUTTONS, CHEATS, DISCS, THIS SYSTEM'S OPTIONS");
     menu_send(m, "go");
@@ -202,6 +263,17 @@ static void menu_turn(int by)
     else if (slot > (more ? 999 : 9))
         slot = more ? 999 : 0;
     play_settings.ints.state_slot = slot;
+}
+
+/* Left and right on a row. bird_menu_turn() of bird-menu.h. */
+static void menu_change(const char *id, int by)
+{
+    if (!strcmp(id, "stats"))
+        bird_stats_set(play.args[4], (bird_stats_level(play.args[4]) + by + BIRD_STATS_LEVELS) % BIRD_STATS_LEVELS, true);
+    else if (!strcmp(id, "zoom"))
+        bird_zoom_word(&screen.zoom, by < 0 ? "back" : "next");
+    else if (!strcmp(id, "save") || !strcmp(id, "load"))
+        menu_turn(by);
 }
 
 static void restart(void)
@@ -263,8 +335,7 @@ static bool menu_run(bool guide)
                 break;
             seen = true;
         } else if (!strcmp(text, "left") || !strcmp(text, "right")) {
-            if (!strcmp(id, "save") || !strcmp(id, "load"))
-                menu_turn(*text == 'l' ? -1 : 1);
+            menu_change(id, *text == 'l' ? -1 : 1);
             menu_rows(&m);
         } else if (!strcmp(text, "pick")) {
             snprintf(picked, sizeof(picked), "%s", id);
@@ -281,6 +352,9 @@ static bool menu_run(bool guide)
     screen.sequence = 0;        /* nothing was late meanwhile */
     if (*picked)
         menu_pick(picked);
+    /* The display counts what RetroArch does, and the next start of this game goes there too. */
+    if (!ended && !play.leave && bird_stats_level(play.args[4]))
+        go_on_there("The performance display comes with the next start of this game.");
     return seen;
 }
 
@@ -372,6 +446,7 @@ static void loop(void)
     screen_turn(fit.late && !core.fast);
 #endif
     commands();
+    news();
     hotkeys();
     if (play.menu) {
         const bool guide = play.menu == 2;
@@ -500,6 +575,7 @@ int main(int argc, char **argv)
     rates();
     battery_load();
     commands_open();
+    news_open();
     sound_start();
     warm_up();
     /* The cartridge as the state left it, or as the card has it. */
@@ -522,6 +598,8 @@ int main(int argc, char **argv)
     sound_end();
     if (play.socket >= 0)
         close(play.socket);
+    if (play.news >= 0)
+        close(play.news);
     bool saved = saves_close(fit.resume);
     screen_close();
     fprintf(stderr, "bird-play: started %.3f, left %.3f\n", started, uptime());

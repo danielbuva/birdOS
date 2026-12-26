@@ -1,6 +1,6 @@
 # The locked loader: what keeps a handheld starting
 
-The safety around the [loader that is to be locked](LOADER_LOCK.md). dani, 2026-12-25: a loader change may need a reflash.
+The safety around the [loader that is to be locked](LOADER_LOCK.md). Decided 2026-12-25: a loader change may need a reflash.
 **State:** the loader's part of the fallback is written and passes on the emulated board. The updater's and Linux's parts are
 written and host-tested, and both are off: `FALLBACK_LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py) is empty and
 `trial_watchdog=0` in [kernel.sh](../tools/system/kernel.sh). Nothing here is in a loader file or has run on a unit.
@@ -48,7 +48,7 @@ the first one could end dark.)
 | Arm | New build's updater | Only if the card's loader has the fallback. Writes `trial.conf` and syncs, **then** writes `BTR1` to RTC word `0x0700011c`, then restarts. `extlinux.conf` is not touched | No |
 | One try | Locked bird-boot | [`trial_step()`](../kernel/bird-boot/README.md#a-new-build-that-hangs) marks the word tried before anything of the new build runs | **Yes** |
 | A hang before Linux | Watchdog, 16 s | Armed by the loader | Yes |
-| A panic | `panic=5` | Restarts | Yes |
+| A panic | `panic=20`, 5 s once bird-init runs | Before Linux's watchdog driver starts, the loader's 16 s watchdog restarts. After that Linux does | Proposed, untested on a handheld |
 | A hang in Linux or before the menu | New build's kernel | Its watchdog driver stops the loader's watchdog today. For a start with the word at `BTR2` it has to leave it running, with a limit until the build says it is up (`WATCHDOG_OPEN_TIMEOUT`). Needed, not an extra: without it a Linux that hangs stays dark until the person switches off and on | No |
 | A good start | New build | Writes `trial.conf`'s text into `extlinux.conf`, then clears the word, stops the watchdog. Before the menu can open Updates, or Updates does it first | No |
 | The next start after a try that did not get that far | Locked bird-boot | `extlinux.conf`, so the old build | **Yes** |
@@ -126,7 +126,7 @@ anyway. L2+R2 stays the way a person goes back.
 
 ## Sleep
 
-dani, 2026-12-25: both kinds of [deep sleep](LOADER_LOCK.md#deep-sleep-what-it-really-costs) stay possible, off until proven.
+Decided 2026-12-25: both kinds of [deep sleep](LOADER_LOCK.md#deep-sleep-what-it-really-costs) stay possible, off until proven.
 
 | Rule | How |
 | --- | --- |

@@ -121,6 +121,10 @@ class Http:
                     self.close()
                     raise ServerError(answer.status, "too big")
                 data = answer.read(limit + 1)
+                # Python hands back a cut answer as if it were whole when its
+                # length was named: a part of a save must never pass for one.
+                if answer.length and len(data) <= limit:
+                    raise http.client.IncompleteRead(data, answer.length)
                 break
             except ssl.SSLCertVerificationError:
                 self.close()

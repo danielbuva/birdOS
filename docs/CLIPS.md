@@ -3,7 +3,7 @@
 Something good just happened. **Menu + B**, or SAVE LAST 30 SECONDS in the in-game menu,
 keeps it as a video with sound. It appears in Watch > Clips a few seconds after the game ends,
 and [file sharing](TRANSFER.md) sends it to a phone as it is: MP4, H.264, AAC, 640x480 or 720x480.
-Asked for by dani on 2026-12-24.
+Asked for by the owner on 2026-12-24.
 
 **It does not work yet, and nothing offers it.** One number is missing: how the H700's encoder is
 told that a picture is RGB. No public source has it, so [C has to find it](#on-c) in one run of about
@@ -87,7 +87,7 @@ Needs a build that has the module and the two programs. Order matters: CL1 decid
 - **CL4, leaving.** Ten exits on and off: time to the menu, and the menu's picture is there at once.
 - **CL5, the rest.** Memory while on, heat and battery over 20 minutes, lid closed and opened, Menu + B twice, a full card,
   a DS game, a port, a TV.
-- **CL6, with dani.** Does the clip open and play on a phone, sent with file sharing?
+- **CL6, with the owner.** Does the clip open and play on a phone, sent with file sharing?
 
 **When CL1 to CL4 have passed:** write the numbers into `ISP_XRGB` and `ISP_XRGB_STRIDE` in the driver, remove the
 `clip-isp` file from the recorder, and turn `manage.content.clips` in [menu.tsv](../launcher/menu.tsv) into a setting of store

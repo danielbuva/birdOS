@@ -178,6 +178,28 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
             cfg.write_text(theirs)
             assert not launch()
             assert cfg.read_text() == theirs
+    # Manage > Content > DS 3D: a change there is written once, and what they
+    # pick in DraStic after that stays.
+    row = root / "storage/bird-data/Bird/state/ds-3d"
+    row.parent.mkdir(parents=True, exist_ok=True)
+    cfg.write_text(shape(0, 1))
+    row.write_text("sharper\n")
+    assert b"the next start tries again" in launch(before='sed() { return 1; }')
+    assert cfg.read_text() == shape(0, 1)
+    for _ in range(2):
+        assert not launch()
+        assert cfg.read_text() == shape(1, 1)
+    cfg.write_text(shape(0, 1))
+    launch()
+    assert cfg.read_text() == shape(0, 1)
+    row.unlink()
+    cfg.write_text(shape(1, 0))
+    for _ in range(2):
+        launch()
+        assert cfg.read_text() == shape(0, 0)
+    cfg.write_text(shape(1, 0))
+    launch()
+    assert cfg.read_text() == shape(1, 0)
     # A line in system.cfg wins over that too.
     marker.unlink()
     settings.write_text(quiet + "nds.threaded_3d=0\nnds.hires_3d=1\n")
@@ -194,7 +216,7 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
 
     # The menu's language, until the player picks one in DraStic.
     menu = root / "storage/bird-data/Bird/state/language"
-    menu.parent.mkdir(parents=True)
+    menu.parent.mkdir(parents=True, exist_ok=True)
     for code, before, after in ((None, 0, 0), ("es", 1, 5), ("es", 5, 5), ("fr", 5, 2), ("pt", 2, 1),
                                 ("es", 1, 5), (None, 5, 1), ("de", 1, 3), ("de", 0, 0), ("it", 0, 0),
                                 ("es", 1, 1), (None, 1, 1)):

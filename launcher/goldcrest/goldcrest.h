@@ -150,6 +150,8 @@ static void gc_inside(u32 item, struct gc_rect r, u32 hue) {
     char words[96];
     u32 place = view << 16 | (view == VIEW_GAMES ? active_system + 1U : 0U);
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) node = &menu_node[item & ITEM_INDEX];
+    struct ink_details details;
+    int told = ink_details(&details);
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
         int high = r.h, wide = (int)picture_width * high / (int)picture_height;
         if (wide > r.w) wide = r.w, high = (int)picture_height * wide / (int)picture_width;
@@ -162,6 +164,10 @@ static void gc_inside(u32 item, struct gc_rect r, u32 hue) {
             for (int x = 0; x < wide; x++) out[x] = row[((u32)x * sx) >> 16];
         }
         gc_pictured = place;
+        if (told && r.w - wide > 120) {
+            (void)gc_text(&ink_small, r.x + 8, r.y + r.h / 2 + 30, details.who, INK_TEXT, r.w - wide - 24);
+            (void)gc_text(&ink_small, r.x + 8, r.y + r.h / 2 + 52, details.what, INK_SOFT, r.w - wide - 24);
+        }
         if (item < ITEM_MEDIA && r.w - wide > 180)
             (void)gc_text(&ink_mid, r.x + 8, r.y + r.h / 2,
                            ink_system(catalog_system_name(catalog_entry_system(item)), words,
@@ -191,6 +197,10 @@ static void gc_inside(u32 item, struct gc_rect r, u32 hue) {
         list_known(node->target))
         n = list_count(node->target);
     ink_icon(r.x + r.w - 50, r.y + r.h / 2, ink_item_icon(item), 76, ink_mix(GWHITE, hue, 200U));
+    if (told) {
+        (void)gc_text(&ink_small, r.x + 8, r.y + r.h / 2 + 30, details.who, INK_TEXT, r.w - 110);
+        (void)gc_text(&ink_small, r.x + 8, r.y + r.h / 2 + 52, details.what, INK_SOFT, r.w - 110);
+    }
     if (n) {
         u32 length = append_number(words, 0U, n);
         words[length] = 0;

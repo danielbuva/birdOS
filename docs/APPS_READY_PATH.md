@@ -73,7 +73,7 @@ emulated start went on as before. Smaller inode read-ahead (`inode_readahead_blk
 | 6 | **PipeWire starts when applications are ready**, or when a waiting game asks | 0 to 15 | Move | Sound comes that much later. Worth it only if A shows the two competing for the card. Try with 7 | Supervisor thread |
 | 7 | **The codec powers up in the early archive** | nothing to applications, up to 0.2 s to a first game's sound | Overlap | **No longer worth it:** with build 18 the codec needs about 40 ms at the first open and 2 later ([measured on A](AUDIO_SESSION.md#start-up)), not 0.27 s. It needs no card, and its driver is ready at 104. A small program would open it and hold it until PipeWire is there. Listen for a click | Sound's owner |
 | 8 | **The last boot's logs are copied after the take-over**, by `supervisor.sh` itself | about 25 for a game chosen early (2 starts each), 35 for the menu's take-over (4 each), both in the emulator | Move | It ran up to five small programs before it looked at the menu. This boot's first lines wait in memory until a menu is up | Written, on. A with build 19 (medians of 8, from memory): menu adopted at 595 ms, build 18 at 690 |
-| 9 | **An early game starts beside `supervisor.sh`** | about 80 (emulator, 3 starts each). On A with build 19 applications are ready at 420 ms and a chosen game waits for the shell until 595, so up to 175 there (estimate) | Overlap | Loading bash is the largest part, about 100 ms in the emulator. A program that is there sooner owns the game, and the shell waits for its result | Written, off ([bird-first.h](../tools/system/bird-first.h)): on for a card with `Bird/dev/first-game`. **It leaves the game to the shell** for another player or a guest, a link or what one left behind, the second card, ports, music, films and books, another menu, and an app that takes part in games, such as playtime with its limits. `test-first-game.py` fails when the shell gets a new step before a game that isn't on that list. Next: [B42](HANDHELD_CHECKS.md#3-on-b-speed-and-power), whose first part presses the buttons by program |
+| 9 | **An early game starts beside `supervisor.sh`** | about 80 (emulator, 3 starts each). On A with build 19 applications are ready at 420 ms and a chosen game waits for the shell until 595, so up to 175 there (estimate) | Overlap | Loading bash is the largest part, about 100 ms in the emulator. A program that is there sooner owns the game, and the shell waits for its result | Written, off ([bird-first.h](../tools/system/bird-first.h)): on for a card with `Bird/dev/first-game`. **It leaves the game to the shell** for another player or a guest, a link or what one left behind, the second card, ports, music, films and books, another menu, and an app that takes part in games, such as playtime with its limits. `test-first-game.py` fails when the shell gets a new step before a game that isn't on that list. Next: B42, whose first part presses the buttons by program |
 | 10 | **`bird-ready`'s files are asked for as soon as `/storage` is open** | **45 on A** to applications ready, 10 to the menu's take-over (below). Emulator: 44 | Overlap | `bird-ready start` reads about twenty small files in a row, each a wait for the card. A program of 3 KB in the early archive opens them all and only asks for the contents, so the reads wait in the card's queue together, beside mounts that are on the line already. It judges nothing: `bird-ready` still compares every file | Written, on for build 20 with row 11 ([early-warm.c](../tools/system/early-warm.c)). `test-early-warm.py` keeps its list equal to `bird-ready`'s |
 | 11 | **The same program goes on with bash, the C library and `supervisor.sh`** | **On A 40 to applications ready and 35 to the take-over**, both rows together. On top of row 10: 25 to the shell's first line and to the take-over | Overlap | Bash, the loader and the C library are 1.36 MB in 27 packed blocks, 3.3 MB unpacked (build 18's reads), so 57 ms of card. In the emulator applications came 16 to 32 ms later than with row 10 alone, 27 even with a card that takes no time: that was unpacking, which its shared clock charges to everybody. A does it on a free core, and it cost 5 there, less than one step of the clock. Asking 40 ms later gave the shell almost nothing | Written, on for build 20: `early_warm=2` in `early.sh`, 1 for row 10 alone, 0 for neither |
 
@@ -116,7 +116,7 @@ the data folder is there (8e04ef6c), and one full file check after BIRD was writ
 
 ## Deadlines: when could a person first need it?
 
-dani's idea of 2026-12-23. One table, not a scheduler: the order is fixed when we build, nothing is decided at start-up.
+The owner's idea of 2026-12-23. One table, not a scheduler: the order is fixed when we build, nothing is decided at start-up.
 
 - **A deadline says when to be finished, not when to start.** Each step starts as early as it can without delaying one with an earlier deadline.
 - **Leaving work to the moment of use is a cost**, because then the person waits for it.
@@ -134,7 +134,7 @@ a button was pressed within 10 s, in 31 a game was chosen within 10 s. Times are
 | A on a game, four presses of A | 404, then 410 and 830 | 889 | 2047 |
 | Between two presses on the way to a game | 119 | 144 | 186 |
 
-- These are mostly dani's own tests, often of exactly this, so ordinary use is slower. No sign of a script: the times differ on every start.
+- These are mostly the owner's own tests, often of exactly this, so ordinary use is slower. No sign of a script: the times differ on every start.
 - Then the menu came at 520 to 1240 ms, so there was time to have a thumb ready. It comes at 130 now. No start with today's early menu had a game chosen within 10 s.
 - **Recent needs two presses** (Menu, A), so about 250 after the menu is possible (E: the two quickest first presses plus one gap). It is on main, on no handheld.
 - Every future start logs the same lines, so this can be repeated without asking anyone.
@@ -174,7 +174,7 @@ Being cancelled matters in two rows only: the last one, which already stops for 
 
 | | Step | Why |
 | --- | --- | --- |
-| **Move first**, on main in no build | **The first game's files before the device replay**, by exact list and unpacked ([result](SD_CARD.md#needs-c)) | The one clear mistake in the order. The replay keeps the card and the CPU for 0.7 s for something nobody needs within 2 s, and the files are all there only at about 2.4 s (E), when more than half of the 31 had chosen. When they were read in time, the first game started 0.2 to 0.3 s sooner on C ([M](SD_CARD.md)). An exact list instead of SYSTEM's first 20 MB is [the next step](PAPERPLANE_BOOT.md#worth-taking-ranked) (row 3 there). Dot's [early trial](FIRST_GAME_PREFETCH.md) moved them before applications are ready and was rejected. This is after it |
+| **Move first**, on main in no build | **The first game's files before the device replay**, by exact list and unpacked ([result](SD_CARD.md#needs-c)) | The one clear mistake in the order. The replay keeps the card and the CPU for 0.7 s for something nobody needs within 2 s, and the files are all there only at about 2.4 s (E), when more than half of the 31 had chosen. When they were read in time, the first game started 0.2 to 0.3 s sooner on C ([M](SD_CARD.md)). An exact list instead of SYSTEM's first 20 MB is the next step (row 3 there). Dot's [early trial](FIRST_GAME_PREFETCH.md) moved them before applications are ready and was rejected. This is after it |
 | **Measure, then move** | `supervisor.sh` taking over | It is what a quickly chosen game waits for (build 18's logs on A). Rows 8 and 9 above |
 | **Overlap** | The codec's power-up in the early archive | The only long wait that needs no card. Row 7 above |
 | **Defer** | Wi-Fi, Bluetooth and crash log behind the game's files | They stay automatic, about 0.5 s later. Nobody who opens Manage at a normal speed sees it (E) |
@@ -187,7 +187,7 @@ Being cancelled matters in two rows only: the last one, which already stops for 
 
 ### An emulator before its game is chosen
 
-Written for the build after 20 and **off**: only a card with the file `Bird/dev/emulator-ahead` on BIRD-DATA has it, from the next start on. On no handheld yet.
+Written for the build after 20. **Off unless the person turns on Manage > Content > Read ahead** (dani, 2026-12-25: a user option, off by default). It holds from that press on; off, nothing is read or started for it. The setting is `Bird/state/read-ahead`.
 
 **What there is to gain** (C, 2026-12-25, first start with nothing in memory, the emulator as a part, without against with its files read before):
 
@@ -228,12 +228,15 @@ and one lookup in memory, and the start one lookup on the card.
 mount nothing and read nothing. With it PSP is mounted and read, looking again reads nothing, two consoles passed in 0.1 s each are not asked for, and a PSP
 game chosen 50 ms into the reading ends it at once and runs from the part. The part can then be let go, and one whose file is gone stays unmounted.
 Its times say nothing about the handheld.
-**Owed:** [B44](HANDHELD_CHECKS.md) on C.
+**Owed:** B44 on C.
 
 ### The game under the cursor
 
-Behind the same switch (2026-12-25). Resting 0.2 s on a game asks for its own file after the emulator's: the menu writes the path with a
-second line, `game`, and `bird-ready ahead` reads the file if it is at most 32 MB (a bigger one is a disc, read as the game goes). Moving
+Behind the same setting (2026-12-25). Resting 0.2 s on a game asks for its own file after the emulator's: the menu writes the path with a
+second line, `game`, and `bird-ready ahead` reads the file if it is at most 32 MB (a bigger one is a disc, read as the game goes). Arcade sets
+(CPS1 to 3, FBNeo, HBMAME, MAME, Neo Geo) and N64 games are read up to 192 MB, here and, with the setting on, by
+`bird-ready last` for the game played last (without it 32 MB, as before), while 64 MB stay free: their cores read all of such a file before the first picture, so there is no smaller part to read. On C with build 20 a
+CPS3 game showed its picture after 3.95 s from the card, 3.55 s with programs in memory and 1.03 s with its own file there too. Moving
 off the game takes the request away, so the reader stops within one block, and scrolling never rests long enough to ask. On A with build 17
 a SNES game not read before took 848 ms to its picture and 559 read ahead, N64 914 and 476 ([the table](GAME_LAUNCH.md#the-everyday-case-beside-it-a)).
 A Game Boy file is too small to matter.
@@ -241,11 +244,9 @@ A Game Boy file is too small to matter.
 | Price | |
 | --- | --- |
 | Menu | One timer wake-up for each rest on a game, one write in memory, one `unlink` when moving off. About 150 to 200 bytes of program |
-| Card and battery | Every game rested on is read once, up to 32 MB (about 1.3 s of card). Not measured |
+| Card and battery | Every game rested on is read once, up to 32 MB (about 1.3 s of card), an arcade or N64 game up to 192 MB. Not measured |
 | Processor | A new `bird-scope` process for each rest, at idle priority. Not measured |
 | Memory | Page cache only, and only while 64 MB are free |
-
-Nothing of it has run on a unit. **Owed:** B48.
 
 ### The test
 

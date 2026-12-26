@@ -64,7 +64,7 @@ Why this should work, from public sources:
 
 If the screen stays dark and no `1f3a:efe8` appears, sunxi-tools' magic FEL
 image written to a spare card forces FEL. That writes a spare card, never a
-unit's own, and is dani's call.
+unit's own, and is the owner's call.
 
 ## Recovery flows
 
@@ -82,7 +82,7 @@ reading on an LPDDR3 unit):
 
 **Trying a loader on a unit without writing its card**, for example
 [LPDDR3 step 4](LPDDR3.md#before-writing-a-unit): `spl` proves the strap and
-RAM setup, `boot` the whole chain. A new loader is still dani's decision,
+RAM setup, `boot` the whole chain. A new loader is still the owner's decision,
 because the card and the update verifier bind the installed one.
 
 ## How a FEL start differs from a card start
@@ -99,7 +99,7 @@ because the card and the update verifier bind the installed one.
 * The RAM probe only finds aliasing in the 3 GiB below 4 GiB. It checks no
   data and measures no timing.
 
-## Device checks for dani
+## Device checks for the owner
 
 Run `python3 -B kernel/uboot-fast/check/fel-image.py kernel/work/loader/loader.bin`
 on the Mac first. If it refuses `fe50103b`, stop: `boot` would misplace
@@ -123,5 +123,5 @@ something. Then, on B with stable power, one unit at a time:
 ## Not done
 
 * A button held at power-on that sends a card start into FEL would need SPL
-  code, so a new loader: dani's decision.
+  code, so a new loader: the owner's decision.
 * `sunxi-fel` is not installed anywhere by these tools.

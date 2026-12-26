@@ -19,6 +19,9 @@ The tiles stand three across in reading order, as Home has them. The front face 
 names its four neighbours on its edges, and every row and column goes round, so any of nine is at most two presses
 away. A small map at the lower left shows where you are.
 
+A tile alone in its row (Quit, on a card with seven tiles) has nothing beside it, so there Left and Right go to the
+tile before and after it in Home's order.
+
 Inside a root the buttons do what they do in the plain menu, on a grid of light with the chosen row in big dot
 letters. B goes back, and from the root's first screen to the cube.
 
@@ -74,7 +77,7 @@ the cube is drawn live.
 
 ## Legal
 
-dani asked for this look on 2026-12-24. Not legal advice. What remains:
+The owner asked for this look on 2026-12-24. Not legal advice. What remains:
 
 * **Look and layout.** A glass cube with a section on each side and a grid of squares behind the sections is
   recognisably Nintendo's menu, and Nintendo acts quickly on lookalikes. This is the largest risk. Our own colours,

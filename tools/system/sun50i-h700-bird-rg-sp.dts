@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+/*
+ * Anbernic RG SP: the RG34XX-SP with the revised screen, less its sticks.
+ * ROCKNIX's tree says the same: rg35xx-sp, this panel, no ADC channels. A
+ * unit's own tree has these buttons, lid pin, panel pins and second card slot
+ * (github.com/kek/nerves_system_rgsp). In no build and on no unit yet.
+ */
+#include "sun50i-h700-anbernic-rg34xx-sp-v2-panel.dts"
+
+/ {
+	model = "Anbernic RG SP";
+	/* birdOS's own tools know the board by the second name. */
+	compatible = "anbernic,rg-sp", "anbernic,rg34xx-sp", "allwinner,sun50i-h700";
+	rocknix-dt-id = "sun50i-h700-anbernic-rg-sp";
+};
+
+/* Without a channel h700-gamepad.c leaves the axes at rest. */
+&joypad {
+	/delete-property/ io-channels;
+	/delete-property/ io-channel-names;
+};

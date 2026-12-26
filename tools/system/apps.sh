@@ -28,6 +28,8 @@ apps_prepare_mpv_sources() {
     local inputs=$1 recipe=$2 bird=$3
     apps_unpack "$inputs" mpv mpv
     recipe_patch "$recipe/bird-mpv.patch" -d mpv -p1 --fuzz=0
+    # A decoded film goes to the display plane in its own colours (docs/VIDEO_DECODE.md).
+    if (( video_decoder )); then recipe_patch "$recipe/mpv-plane-color.patch" -d mpv -p1 --fuzz=0; fi
     cp "$recipe/bird-mpv.h" "$bird/bird-position.h" mpv/player/
 }
 # The production caller performs the SDK adapter check before this edit.
@@ -46,6 +48,8 @@ apps_prepare_frontend_inputs() {
 # A game's sound falls to silence and rises again instead of breaking off (docs/AUDIO_SESSION.md, "Clicks at a
 # game's edges"). Off until a build with it has been heard on C and leaving a game was timed.
 soft_edge=0
+# kernel.sh's video_decoder (docs/VIDEO_DECODE.md).
+video_decoder=0
 # The caller has changed into the extracted RetroArch directory.
 apps_patch_frontend() {
     local recipe=$1 contract=$2 patch
@@ -203,8 +207,13 @@ frontend() (
     for flag in KMS UDEV PIPEWIRE DYNAMIC OVERLAY OPENGLES3_1 FFMPEG SSA WAYLAND XKBCOMMON; do
         grep -qx "HAVE_$flag = 1" config.mk || { echo "Missing $flag"; exit 1; }
     done
-    make -j4 HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 \
+    # No Cloud Sync: it keeps one record for the save folder, and a game of another system has another
+    # folder, so it takes the saves it saw before for deleted and deletes them on the server.
+    make -j4 HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 HAVE_CLOUDSYNC=0 \
         HAVE_ZARCH=1 HAVE_QT=0 HAVE_LANGEXTRA=1 retroarch libretroarch-media.so
+    if grep -qa manifest.server retroarch libretroarch-media.so; then  # the sync task's own file
+        echo "RetroArch has Cloud Sync in it"; exit 1
+    fi
     cp libretroarch-media.so "$dest/usr/lib/"
     cp retroarch "$dest/usr/bin/"
     cp COPYING "$work/licenses/RetroArch"

@@ -42,6 +42,7 @@ EMULATORS = {"fbneo": "FBNeo", "gambatte": "Gambatte", "gearsystem": "Gearsystem
              "mame2003_plus": "MAME 2003+", "mgba": "mGBA", "picodrive": "PicoDrive"}
 NOBODY = "?"                    # in bird-carry's note
 KEEP = 20                       # replaced saves kept for each game
+PAST = 100                      # earlier common saves remembered for each game
 LARGEST = cards.MOST            # only PSP saves come near this
 RUN = Path("/run/bird")
 
@@ -184,11 +185,18 @@ class Item:
         return self.title.split("/")[0]
 
 
-def decide(here, there, base, other_core=False):
+def earlier(new, old, past):
+    """The saves before `new`, the last one first, as the start of each digest."""
+    return [d for d in dict.fromkeys([*([old[:12]] if old else []), *past]) if d != new[:12]][:PAST]
+
+
+def decide(here, there, base, other_core=False, older=False):
     """(action, why) from three digests. None means there is no save.
 
     Only the side that did not change since both agreed may be replaced
-    without asking. Nothing is ever deleted on either side."""
+    without asking. Nothing is ever deleted on either side.
+    `older`: the save there may be from before the one here. That side was
+    put back to an older copy, so its save is no progress."""
     if there is None:
         if here is None:
             return REST, ""
@@ -201,6 +209,8 @@ def decide(here, there, base, other_core=False):
         return SEND, ""
     if other_core:
         return ASK, "other core"
+    if here is not None and here == base and older:
+        return ASK, "older"
     if here is None or here == base:
         return FETCH, ""
     return ASK, "both changed" if base else "both have one"
@@ -1011,14 +1021,17 @@ class Sync:
         # {"GBA/Game.gba|.srm": MD5}. It belongs to one server and one sign-in.
         record = read_state(self.path, {})
         self.base = record.get("saves", {}) if record.get("server") == store.identity else {}
+        # Those before it. One that turns up again comes from an older copy.
+        self.past = record.get("past", {}) if self.base else {}
         self.trusted = read_state(home/"cores.json", [])
 
     def agree(self, item, both):
         key = item.title + "|" + item.suffix
         if self.base.get(key) == both:
             return False
+        self.past[key] = earlier(both, self.base.get(key), self.past.get(key, ()))
         self.base[key] = both
-        write_state(self.path, {"server": self.store.identity, "saves": self.base})
+        write_state(self.path, {"server": self.store.identity, "saves": self.base, "past": self.past})
         return True
 
     def judge(self, item):
@@ -1031,10 +1044,14 @@ class Sync:
         if there and there.rival:
             item.action, item.why = ASK, "both changed"
             return item
-        item.action, item.why = decide(item.here, there and (there.digest or "?"), base, other)
+        item.action, item.why = decide(item.here, there and (there.digest or "?"), base, other, self.older(item))
         if item.unsure and there and item.action == SEND:
             item.action, item.why = ASK, "both changed"
         return item
+
+    def older(self, item):
+        """Is the save there one that this handheld had and went on from?"""
+        return bool(item.there and item.there.digest) and item.there.digest[:12] in self.past.get(item.title + "|" + item.suffix, ())
 
     def same_core(self, item):
         """Written by birdOS's own core, or by one the person said yes to for

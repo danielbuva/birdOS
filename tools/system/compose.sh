@@ -32,6 +32,12 @@ libc_copy_ahead=0
 if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/glibc-copy.patch)
 fi
+# FFmpeg's way to the video decoder (docs/VIDEO_DECODE.md), for the 64-bit side only.
+# kernel.sh's video_decoder. On, the base needs a fresh volume. Off, nothing here changes.
+video_decoder=0
+if [[ $video_decoder = 1 && $1 != *armhf ]]; then
+    fingerprint+=$(sha256sum /recipe/ffmpeg-v4l2-request.patch)
+fi
 if [[ $1 == port-libs ]]; then
     [[ $(cat /base/prepared) = "$fingerprint" ]]
     bash /recipe/check-config.sh "$config" /base/root/.config
@@ -63,6 +69,11 @@ if [[ ! -f prepared ]]; then
     cp /recipe/systemd-syspath.patch fresh/package/systemd/0100-bird-syspath.patch
     if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then
         cp /recipe/glibc-copy.patch fresh/package/glibc/0002-bird-copy-ahead.patch
+    fi
+    if [[ $video_decoder = 1 && $1 != *armhf ]]; then
+        cp /recipe/ffmpeg-v4l2-request.patch fresh/package/ffmpeg/0099-bird-v4l2-request.patch
+        sed -i '/^$(eval $(autotools-package))$/i FFMPEG_CONF_OPTS += --enable-v4l2-request' fresh/package/ffmpeg/ffmpeg.mk
+        grep -qx 'FFMPEG_CONF_OPTS += --enable-v4l2-request' fresh/package/ffmpeg/ffmpeg.mk
     fi
     if [[ $1 = *armhf ]]; then
         # Include after package definitions and before building targets.
@@ -109,7 +120,7 @@ case $1 in
         # Link the same objects with four menu actions on test hotkeys.
         # Leave the production frontend, bindings and core API unchanged.
         PATH=/work/root/host/bin:$PATH make -s -C /work/apps/retroarch -f Makefile -f - \
-            HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 \
+            HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 HAVE_CLOUDSYNC=0 \
             HAVE_ZARCH=1 HAVE_QT=0 HAVE_LANGEXTRA=1 check-load <<'MAKE'
 check-load:
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEFINES) -fPIC -shared /recipe/check-load.c -o /tmp/test_libretro.so

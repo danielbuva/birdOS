@@ -1,7 +1,7 @@
 # Collections
 
 Lists a person makes and names, with games from any system, and songs, books, films, systems, albums and apps beside them.
-Host-tested, on no unit ([M9](HANDHELD_CHECKS.md)).
+Host-tested, on no unit (M9).
 
 ## In the menu
 
@@ -21,6 +21,18 @@ Host-tested, on no unit ([M9](HANDHELD_CHECKS.md)).
 
 The keyboard is Wi-Fi's. It runs in `bird-input-tester --collection`, started by the supervisor when the menu leaves
 with status 26, with `new` and an address or `edit` and a name in `/run/bird/bird-launch-request`.
+
+## Finished
+
+A game's "Add to" page offers **Finished** right under Favorites, before any such collection exists (Y, down, A).
+It is an ordinary collection, so Play > Collections > Finished is the list of finished games, and X picks one
+at random. In every list of games a finished one carries a tick. The file is `Finished.txt` in every language and
+the menu shows the word in its own; a collection a person had already named Finished is the same one, whatever its
+capitals. Taking the last game out removes the file. Songs, films and books are not offered it.
+
+The tick is drawn by the plain menu only: the other looks list the collection but don't mark the games yet.
+
+The file is read once, when a list of games is first drawn. Without one that is a single open that finds nothing.
 
 ## The files
 

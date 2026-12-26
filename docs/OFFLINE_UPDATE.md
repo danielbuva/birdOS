@@ -35,7 +35,7 @@ signed fixtures, interruption/retry, and user edits on both sides of
 reversion. The preservation test reads a disposable ext4 profile if
 e2fsprogs is available and checks that a changed card export survives.
 Host and guest results do not establish physical SD durability. See the
-[pack release handoff](PACK_RELEASE_HANDOFF.md) for separate host gates.
+pack release handoff for separate host gates.
 
 **Proposed.** Preserve a no-reflash path for supported migrations by
 validating a detached copy and keeping both readers compatible over the

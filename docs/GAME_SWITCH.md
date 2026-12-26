@@ -8,7 +8,7 @@ round, or waiting ten seconds. So does Start, but Menu + Start is also RetroArch
 
 **Off.** It works only while `/run/bird/game-switch` exists, so until the next start, and until
 [C has tried it](#on-c). Host-tested and tried in an ARM guest on 2026-12-24, in no build
-and on no unit. Asked for by dani after a look at other systems.
+and on no unit. Asked for by the owner after a look at other systems.
 
 ## What others do
 
@@ -99,4 +99,4 @@ always one, and the game and the hotkeys read the same in all 68 runs (host). Ow
 5. **GS5** A port to a game and back.
 6. **GS6** (passed) Menu+Select+Start still recovers, Select+Start still leaves, Menu+volume still dims. B held in play and then the chord: it still opens.
 7. **GS7** Choose Shutdown over SSH during a switch: it goes off, and both games go on where they were.
-8. **GS8** Decide with dani whether the taps and the wording are right. Then remove the file check, so it is on for everyone.
+8. **GS8** Decide with the owner whether the taps and the wording are right. Then remove the file check, so it is on for everyone.

@@ -1,6 +1,6 @@
 # Languages
 
-Host-tested, on no unit ([M5](HANDHELD_CHECKS.md)). dani, 2026-12-24: the whole system can follow a language, a
+Host-tested, on no unit (M5). Decided 2026-12-24: the whole system can follow a language, a
 card holds only the chosen ones, and more can be fetched later.
 
 **Manage > System > Language.** Left and right go through the languages the card has, and the menu changes with the
@@ -41,7 +41,7 @@ follow is the emulator side's job.
 
 ## The Language screen
 
-dani, 2026-12-24: a language is not an app, so it is downloaded from the setting itself. Nothing of the screen
+Decided 2026-12-24: a language is not an app, so it is downloaded from the setting itself. Nothing of the screen
 depends on the app store or names it. (It is built into the store's program, `bird-store languages`, for the Wi-Fi
 and download code.)
 
@@ -79,7 +79,7 @@ the English, ours, and a column for a better wording.
 ## Adding a language
 
 Its `.tsv` files, a line for it under `language` in `menu.tsv`, and any new letter in `ACCENTED` and in the
-launcher's font. **A language stays hidden until somebody who reads it has checked it** (dani): without a line in
+launcher's font. **A language stays hidden until somebody who reads it has checked it**: without a line in
 `menu.tsv` its texts are checked like the others and no card gets a file. Spanish and Brazilian Portuguese are
 released; no native speaker has read them. French, German, Italian, Russian, Chinese (simplified), Japanese and
 Korean wait for a reader.

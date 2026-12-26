@@ -94,7 +94,7 @@ One core at a time.
 
 | Core | What we would gain |
 | --- | --- |
-| PCSX-ReARMed | Already [proposed as B13](HANDHELD_CHECKS.md) at `e18c574` |
+| PCSX-ReARMed | Already proposed as B13 at `e18c574` |
 | Snes9x | A memory overrun in interlaced Mode 7, MSU-1 sound, faster tiles, and DSP-4 kept in bounds (after ROCKNIX's version) |
 | PicoDrive | State loading, 32X drawing in step, a crash in video transfers |
 | Beetle PCE Fast | Faster tile cache and memory fixes |

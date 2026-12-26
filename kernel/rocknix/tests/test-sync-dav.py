@@ -166,6 +166,17 @@ class Dav(T.Emulators, Base):
                 self.assertIn(save(1), self.kept(self.one))
                 self.assertFalse([p for p in self.lab.files if "/." in p])
 
+    def test_a_server_put_back_to_an_older_day(self):
+        there = "/birdOS/saves/GBA/Test Quest (USA).srm"
+        for seed in (1, 2):
+            self.put(self.one, GAME, save(seed))
+            self.run_(self.one)
+        self.lab.files[there] = save(1)
+        self.assertEqual(self.run_(self.one), (0, 0, 1, 0))
+        self.assertEqual(self.path(self.one, GAME).read_bytes(), save(2))
+        self.lab.files[there] = save(3)             # progress from elsewhere still comes
+        self.assertEqual(self.run_(self.one), (0, 1, 0, 0))
+
     def test_nothing_new_reads_no_save(self):
         self.put(self.one, GAME, save(1))
         self.run_(self.one)

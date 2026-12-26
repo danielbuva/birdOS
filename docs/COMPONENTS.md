@@ -230,7 +230,7 @@ to birdArch and both shell routes, including re-entry. The two SHA-256
 fields in pack.tsv identify the [save owner](DATA_V1.md#managed-core-ownership).
 Keep the exact matching .info beside each binary and preserve user overrides
 separately. The assembly check cannot prove which files the frontend consumes.
-Require [foreground replay](BOOT_TO_GAME_HANDOFF.md#managed-provider-replay)
+Require foreground replay
 on each new runner and SYSTEM pair. No pack format change is needed.
 
 Two unpersonalized 8 GiB images passed readback. In an offline directory
@@ -257,7 +257,7 @@ Standalone, wireless and firmware separation remain open.
 ## Load map
 
 Every process, library and data folder of SYSTEM: who starts or opens it, when, and
-a first verdict. It is the input to phase 5, whose order is in [OWN_STACK](OWN_STACK.md). The verdicts are proposals. None
+a first verdict. It is the input to phase 5, whose order is in OWN_STACK. The verdicts are proposals. None
 of them has changed the recipe or a default.
 
 | Verdict | Meaning |
@@ -273,7 +273,7 @@ our patch. Who loads what is read from the recipe, our scripts and the upstream 
 The files of a real start on C ([boot order](../tools/system/system-boot-order.txt)) all
 have a row. No built SYSTEM was at hand, so sizes marked ≈ come from the same projects
 in Ubuntu 24.04 for ARM or from an earlier reference image, and ? has no size yet.
-A run on a real SYSTEM replaces them all ([check](HANDHELD_CHECKS.md#1-build-mac)).
+A run on a real SYSTEM replaces them all (check).
 
 The rules are in [load-map.tsv](../tools/system/load-map.tsv), and the first path that
 matches wins. Edit the rules, never the table.
@@ -293,13 +293,13 @@ In the order of the priorities. Host results are from ARM builds of the pinned
 sources (kmod and HarfBuzz: the nearest release) against Ubuntu's libraries, run in
 an emulator. They show which files open and how much the loader relocates, not time.
 **They overstate the gain.** Ubuntu links more into each program than our base does: on
-[build 12](BASELINE.md#program-starts) RetroArch already opens 35 files and not 66, `true` and `bash`
+build 12 RetroArch already opens 35 files and not 66, `true` and `bash`
 6, and `kmod` 7. Judge the cuts against those numbers and the times beside them.
 [start-cost](../tools/a53/README.md#start-cost-isolated-lab-only) measures time on a unit.
 
 | | Cut | State | Host result |
 | ---: | --- | --- | --- |
-| 1 | PipeWire without GSettings: no GLib, GIO, GObject or PCRE2 in the sound process | With the PipeWire 1.6 update, on the Mac ([how](HANDHELD_CHECKS.md#1-build-mac)) | |
+| 1 | PipeWire without GSettings: no GLib, GIO, GObject or PCRE2 in the sound process | With the PipeWire 1.6 update, on the Mac (how) | |
 | 2 | coreutils without OpenSSL, GMP and libcap | In the recipe | `true`: 22,164 to 4,108 relative relocations, 17 to 7 mappings, only the C library left. Checksums match |
 | 3 | RetroArch without SDL2, PulseAudio and ALSA | In the recipe | 66 to 35 libraries and 6,299 to 3,589 symbol lookups against Ubuntu's. The gain on a unit is unknown until the cut build is compared with build 12's 35 files. A config that names ALSA falls back to PipeWire |
 | 4 | wlroots without XWayland | Waits for portmaster-runtime to have its own kiosk ([ports](#ports-that-open-an-x-display)) | |

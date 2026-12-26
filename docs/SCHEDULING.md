@@ -1,7 +1,7 @@
 # What runs where
 
 Every thread that runs during play, what wakes it, and where it should run.
-Started 2026-12-22 for [phase 4](../DEV_PLAN.md#phases). Labels as in
+Started 2026-12-22 for phase 4. Labels as in
 [GAMING_STACK](GAMING_STACK.md): **source** was read in our tree, a pinned
 input or Linux 7.0, **guest** ran in an emulator, **device** was measured,
 **model** and **estimate** are arithmetic. **No proposal here has run on a unit
@@ -40,7 +40,7 @@ Nobody chooses any placement today: nothing in birdOS sets a thread's cores
 | --- | --- | --- | --- | --- |
 | Interrupts, CPU 0 | - | Pad sticks, refresh, sound DMA, GPU, card | Sticks about 290/s (device), 600 with the new driver (guest). Refresh 60 | Leave on CPU 0 |
 | `irq/…-panfros` (GPU jobs), `irq/…-sunxi-m` (card) | fifo 50, CPU 0 | Their interrupt | At least 2 per GPU-drawn picture | Leave |
-| `kworker/u…` | normal | Each page flip's commit, each GPU job handed over | 1 per flip plus 1 or more per GPU job | Leave. Fewer jobs is the only cure: [pictures without the GPU](../DEV_PLAN.md#phases) |
+| `kworker/u…` | normal | Each page flip's commit, each GPU job handed over | 1 per flip plus 1 or more per GPU job | Leave. Fewer jobs is the only cure: pictures without the GPU |
 | `pipewire`, main | normal, nice -11 | A stream starting, volume, a jack | Near 0 | Leave |
 | `pipewire`, data loop | fifo 88 | Its timer, once a quantum, then the client finishing | 47/s at 1024 frames, 63/s at 768 | Leave free. On CPU 0 it would hold up the GPU's interrupt thread |
 | `bird-fixed-contr` | normal | Buttons it watches (source) | 0 unless pressed | Leave |
@@ -180,7 +180,7 @@ RetroArch, PSP, DS and ports, not for the player and the reader. The fallback in
 **P2: `bird-kiosk` at fifo 1**, only if B1 shows late commits under load.
 
 **P3: Saturn's sound thread in batches.** Built, off, and the same on every host
-case. It becomes the default if [B18](HANDHELD_CHECKS.md) shows less CPU time and
+case. It becomes the default if B18 shows less CPU time and
 no more late pictures in two games.
 
 ## Trial on B

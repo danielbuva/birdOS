@@ -41,7 +41,7 @@ in Recent. The leaves are never lost, because Playtime keeps its totals for good
   sum is kept in `/run/bird`, so after a game the tree is whole in the first picture.
 * At rest nothing wakes up. A dimmed screen and the screensaver stop any growing.
 
-Two things to compare on a handheld (dani, 2026-12-24: build both, decide afterwards):
+Two things to compare on a handheld (2026-12-24: build both, decide afterwards):
 
 | Build | Leaves and new pages grow |
 | --- | --- |
