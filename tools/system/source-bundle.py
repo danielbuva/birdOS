@@ -60,7 +60,9 @@ APPLE = (r"/(resource/(?!Hddrvr|HDC-SmartPort)[^/]*\.(rom|ROM|bin)|resource/CHAR
 STRIP = {"patches.tgz": r"/projects/ROCKNIX/packages/emulators/libretro/retroarch/sounds/",
          "providers/box64.tgz": BOX, "providers/box86.tgz": BOX, "box86.tgz": BOX,
          "core/mupen64plus_next.tgz": r"/mupen64plus-video-angrylion/",
-         "core/applewin.tgz": APPLE}
+         "core/applewin.tgz": APPLE,
+         # Sounds and screenshots recorded from the arcade games.
+         "core/hypseushw.tgz": r"/core/(sound|screenshots|midi|roms)/"}
 # Buildroot host packages whose code ends up on the card (libgcc, libstdc++).
 HOST_SHIPPED = ("gcc-final-",)
 # Legal-info folders in the build volumes, and the volume they come from.

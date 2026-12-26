@@ -2293,6 +2293,7 @@ rocknix_tuple() {
 		/storage/roms/OUTRUN/*)  printf '%s %s %s\n' outrun retroarch cannonball ;;
 		/storage/roms/ONSCRIPTER/*) printf '%s %s %s\n' onscripter retroarch onscripter ;;
 		/storage/roms/APPLE2/*)  printf '%s %s %s\n' apple2 retroarch applewin ;;
+		/storage/roms/DAPHNE/*)  printf '%s %s %s\n' daphne retroarch hypseushw ;;
 		/storage/roms/CHANNELF/*)   printf '%s %s %s\n' channelf retroarch freechaf ;;
 		/storage/roms/CHIP8/*)      printf '%s %s %s\n' chip8 retroarch jaxe ;;
 		/storage/roms/COLECO/*)     printf '%s %s %s\n' colecovision retroarch gearcoleco ;;

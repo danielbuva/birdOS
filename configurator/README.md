@@ -260,6 +260,7 @@ and exit to menu.
 | EASYRPG | RPG Maker 2000 and 2003 games | easyrpg | none |
 | SCUMMVM | point-and-click adventures (computers group), its own part that a card can leave out | scummvm | none |
 | ATARIST, X68000, ODYSSEY2, CHANNELF | Atari ST, Sharp X68000, Odyssey 2, Channel F | hatari, px68k, o2em, freechaf | tos.img, keropi/iplrom.dat and cgrom.dat, o2rom.bin, sl31253.bin and sl31254.bin |
+| DAPHNE | Laserdisc | hypseushw | each game's own files in `roms/`, `vldp/` and `framefile/` |
 | APPLE2 | Apple II | applewin | three ROM files in `bios/apple2/`: `Apple2e_Enhanced.rom`, `Apple2e_Enhanced_Video.rom`, `DISK2.rom` |
 | PC88, PC98, X1 | PC-8800, PC-9800, Sharp X1 | quasi88, np2kai, x1 | quasi88/n88.rom for PC-8800; np2kai/bios.rom and np2kai/font.bmp for PC-9800 |
 | VIC20, PLUS4, C128, PET | the other Commodore computers | vice_xvic, vice_xplus4, vice_x128, vice_xpet | none |
@@ -297,7 +298,7 @@ downloaded. Its saves go to the save folder, one folder per game (`easyrpg-saves
 without ICU, so text in Japanese or another non-Latin encoding shows wrong. It ran EasyRPG's own test game
 on a computer, not on a handheld.
 
-The ten cores added on 2026-12-25 (quasi88 to nano_j2me above) add about 25 MB uncompressed, 8 MB packed.
+The eleven cores added on 2026-12-25 (quasi88 to nano_j2me above) add about 25 MB uncompressed, 8 MB packed.
 All cross-compile for the Cortex-A53 with the cloud's gcc and drew something on a PC
 (`tools/cloud/core-try.py`); Opera only loaded, for want of a BIOS. None is built with birdOS's own toolchain
 or tried on a handheld. Neo Geo's home-console (AES) mode needs no core of its own: in a game, Menu + X,

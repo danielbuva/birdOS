@@ -233,6 +233,19 @@
     "requires": [],
     "bios": [],
     "shared": [],
+    "id": "core-hypseushw",
+    "part": "core-hypseushw",
+    "bytes": 4583424,
+    "name": "Laserdisc",
+    "desc": "",
+    "covers": [
+     "sys-daphne"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "core-onscripter",
     "part": "core-onscripter",
     "bytes": 1077248,
@@ -2570,6 +2583,24 @@
    "requires": []
   },
   {
+   "id": "sys-daphne",
+   "group": "consoles",
+   "name": "Laserdisc",
+   "desc": "HypseusHW. You bring each game's files. Some recorded arcade sounds are left out.",
+   "packs": [
+    "core-hypseushw"
+   ],
+   "folder": "DAPHNE",
+   "core": "hypseushw",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".zip",
+    ".bat"
+   ],
+   "requires": []
+  },
+  {
    "id": "sys-doom",
    "group": "consoles",
    "name": "Doom",
@@ -4141,6 +4172,10 @@
    "bytes": 3516139,
    "download_bytes": 1220608
   },
+  "core-hypseushw": {
+   "bytes": 9887184,
+   "download_bytes": 4583424
+  },
   "core-jaxe": {
    "bytes": 68742,
    "download_bytes": 12288
@@ -4486,6 +4521,7 @@
     "sys-cps1",
     "sys-cps2",
     "sys-cps3",
+    "sys-daphne",
     "sys-doom",
     "sys-dos",
     "sys-dreamcast",

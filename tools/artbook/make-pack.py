@@ -39,7 +39,7 @@ SYSTEMS = {                 # birdOS's ROMS folder: the theme's name for it
     "GBC": "gbc", "GG": "gamegear", "GW": "gameandwatch", "HBMAME": "mame", "INTV": "intellivision",
     "LYNX": "atarilynx", "ATARIST": "atarist", "EASYRPG": "easyrpg", "SCUMMVM": "scummvm",
     "CAVESTORY": "cavestory", "CHANNELF": "channelf", "PC88": "pc88", "PC98": "pc98", "X1": "x1", "VIC20": "vic20", "PLUS4": "plus4", "C128": "c128", "PET": "pet", "3DO": "3do", "J2ME": "j2me", 
-    "WOLF": "dos", "OUTRUN": "arcade", "ONSCRIPTER": "dos", "APPLE2": "apple2", "CHIP8": "chip-8", "DOOM": "doom",
+    "WOLF": "dos", "OUTRUN": "arcade", "ONSCRIPTER": "dos", "APPLE2": "apple2", "DAPHNE": "daphne", "CHIP8": "chip-8", "DOOM": "doom",
     "MAME": "mame", "MD": "megadrive", "32X": "sega32x", "MS": "mastersystem",
     "MEGADUCK": "megaduck", "MSX": "msx", "N64": "n64", "NAOMI": "naomi", "NDS": "nds",
     "NEOCD": "neogeocd", "NEOGEO": "neogeo", "NGP": "ngp", "ODYSSEY2": "odyssey2",

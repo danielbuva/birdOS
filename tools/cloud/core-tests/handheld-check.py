@@ -31,8 +31,12 @@ SYSTEMS = (
     ("PLUS4", "vice_xplus4", "plus4.prg", "A RECEIVED, and the tone changes"),
     ("C128", "vice_x128", "c128.prg", "A RECEIVED, and the tone changes"),
     ("PET", "vice_xpet", "pet.prg", "A RECEIVED, and the tone changes"),
+    ("DAPHNE", "hypseushw", "bird.bat", "A RECEIVED"),
     ("J2ME", "nano_j2me", "birddiag.jar", "the picture and the tone change"),
 )
+
+# Cores that have no save states, by their own account.
+NO_STATES = {"hypseushw"}
 
 
 def emulator(core):
@@ -103,10 +107,11 @@ def check(folder, core, name, button):
     result["sound heard"] = yes("Do you hear a tone?")
     if button:
         result["button"] = yes(f"Press A. Do you see this: {button}?")
-    before = states(core)
-    command("SAVE_STATE")
-    result["save"] = until(lambda: any(states(core).get(p) != t for p, t in before.items()) or
-                           set(states(core)) - set(before), 15)
+    if core not in NO_STATES:
+        before = states(core)
+        command("SAVE_STATE")
+        result["save"] = until(lambda: any(states(core).get(p) != t for p, t in before.items()) or
+                               set(states(core)) - set(before), 15)
     print("  Now leave the game the way you always do.")
     result["exit"] = until(lambda: not emulator(core))
     return result

@@ -25,7 +25,7 @@ ASK = os.environ.get("BIRD_ASK", "/usr/bin/bird-ask")
 
 # The cores a card carries only when chosen (CHOSEN in alpha-parts.py).
 CHOSEN = ("quasi88", "x1", "np2kai", "opera", "nano_j2me", "vice_xvic", "vice_xplus4", "vice_x128",
-          "vice_xpet", "ecwolf", "cannonball", "onscripter", "applewin")
+          "vice_xpet", "ecwolf", "cannonball", "onscripter", "applewin", "hypseushw")
 BIG = ("ppsspp", "ds", "arcade", "scummvm", "scummvm-cjk", "scummvm-ultima",
        "portmaster-runtime", "compat32", "koreader", *("core-" + c.replace("_", "-") for c in CHOSEN))
 # What stays when one without save folders of its own goes.

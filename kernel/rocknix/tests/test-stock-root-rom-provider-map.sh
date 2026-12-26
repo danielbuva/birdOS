@@ -80,6 +80,7 @@ CAVESTORY	cavestory retroarch nxengine
 SCUMMVM	scummvm retroarch scummvm
 EASYRPG	easyrpg retroarch easyrpg
 CHANNELF	channelf retroarch freechaf
+DAPHNE	daphne retroarch hypseushw
 APPLE2	apple2 retroarch applewin
 ONSCRIPTER	onscripter retroarch onscripter
 WOLF	wolf retroarch ecwolf

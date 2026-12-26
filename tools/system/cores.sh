@@ -134,6 +134,8 @@ cores_prepare_source() {
             recipe_patch "$recipe/np2kai-adpcm.patch" -p1 --fuzz=0 ;;
         # No firmware of Apple or of the clone makers: the person's own, from BIOS/apple2.
         applewin) recipe_patch "$recipe/applewin-roms.patch" -p1 --fuzz=0 ;;
+        # No recorded arcade samples are shipped, and it could hang on leaving without unload.
+        hypseushw) recipe_patch "$recipe/hypseushw.patch" -p1 --fuzz=0 ;;
         # A game's folder holds many files and the menu lists one, an empty .ecwolf beside them.
         ecwolf) recipe_patch "$recipe/ecwolf-marker.patch" -p1 --fuzz=0 ;;
         nestopia)
@@ -481,6 +483,11 @@ one() (
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
                 -DCMAKE_BUILD_TYPE=Release -DBUILD_LIBRETRO=ON
             args=(-C build applewin_libretro) ;;
+        hypseushw)
+            rm -rf core/sound core/screenshots core/midi core/roms
+            cmake -S libretro -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DCMAKE_BUILD_TYPE=Release
+            args=(-C build hypseushw_libretro) ;;
         ecwolf) args=(-C src/libretro platform=unix) ;;
         cannonball) args=(platform=unix) ;;
         # Its libraries and the engine come as one archive beside the release, not in the repository.
@@ -621,6 +628,7 @@ one() (
     if [[ $core = fake08 ]]; then info=platform/libretro/fake08_libretro.info; fi
     # Newer than the pinned info files, which ship their own.
     if [[ $core = nano_j2me ]]; then info=src/port/libretro/nano_j2me_libretro.info; fi
+    if [[ $core = hypseushw ]]; then info=libretro/hypseushw_libretro.info; fi
     dest="$work/pack/usr/lib/libretro"
     mkdir -p "$dest"
     "$STRIP" -o "$dest/${core}_libretro.so" "$so"

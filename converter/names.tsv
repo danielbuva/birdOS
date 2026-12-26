@@ -42,6 +42,7 @@ system	WOLF	.ecwolf	wolfenstein|wolf3d|wolfenstein 3d
 system	OUTRUN	.game	out run|cannonball
 system	ONSCRIPTER	.ons	onscripter|nscripter
 system	APPLE2	.do .dsk .po .nib .woz .2mg .hdv .zip	apple ii|apple 2|apple-ii
+system	DAPHNE	.zip .bat	daphne|laserdisc|hypseus
 system	CHIP8	.ch8 .sc8 .xo8 .hc8 .zip	chip-8|chip 8|chai|schip
 system	DOOM	.wad .iwad .pwad	prboom
 system	MAME	.zip	mame2003|mame2003plus|mame2003-plus|mame 2003 plus
@@ -168,6 +169,7 @@ called	CPC		Amstrad CPC
 called	CPS1		Capcom CPS I
 called	CPS2		Capcom CPS II
 called	CPS3		Capcom CPS III
+called	DAPHNE		Laserdisc
 called	DOOM		Doom
 called	DOS		DOS
 called	DREAMCAST		Dreamcast
@@ -243,6 +245,7 @@ part	core-applewin	APPLE2	core-applewin|Apple II
 part	core-vice-x128	C128	core-vice-x128|C128
 part	core-vice-xpet	PET	core-vice-xpet|Commodore PET
 part	core-nano-j2me	J2ME	core-nano-j2me|Java phone games
+part	core-hypseushw	DAPHNE	core-hypseushw|Laserdisc
 part	core-onscripter	ONSCRIPTER	core-onscripter|ONScripter
 part	core-cannonball	OUTRUN	core-cannonball|Out Run
 part	core-quasi88	PC88	core-quasi88|PC-88
@@ -276,6 +279,7 @@ starts	CPC		cap32
 starts	CPS1		fbneo
 starts	CPS2		fbneo
 starts	CPS3		fbneo
+starts	DAPHNE		hypseushw
 starts	DOOM		prboom
 starts	DOS		dosbox_pure
 starts	DREAMCAST		flycast2021

@@ -60,7 +60,7 @@ BIOS = {
 }
 # Systems wired up after the first device-tested set. They show an "untested"
 # pill until a device run confirms launch, input, audio, save and exit.
-UNTESTED = {"32X", "A5200", "A7800", "AMIGA", "ARDUBOY", "ATARI800", "ATARIST", "C64", "CAVESTORY", "PC88", "PC98", "X1", "VIC20", "PLUS4", "C128", "PET", "3DO", "J2ME", "WOLF", "OUTRUN", "ONSCRIPTER", "APPLE2", "CHANNELF", "CHIP8", "COLECO", "CPC", "DOOM", "EASYRPG", "INTV", "LYNX", "MEGADUCK", "MS", "NEOCD", "NEOGEO", "NGP", "ODYSSEY2", "PCECD", "POKEMINI", "PS", "QUAKE", "SATURN", "SCUMMVM", "SEGACD", "SEGAPICO", "SG1000", "SGB", "SUPERGRAFX", "SUPERVISION", "TIC80", "UZEBOX", "VB", "VECTREX", "VIRCON32", "WASM4", "WS", "X68000", "ZX81", "ZXS"}
+UNTESTED = {"32X", "A5200", "A7800", "AMIGA", "ARDUBOY", "ATARI800", "ATARIST", "C64", "CAVESTORY", "PC88", "PC98", "X1", "VIC20", "PLUS4", "C128", "PET", "3DO", "J2ME", "WOLF", "OUTRUN", "ONSCRIPTER", "APPLE2", "DAPHNE", "CHANNELF", "CHIP8", "COLECO", "CPC", "DOOM", "EASYRPG", "INTV", "LYNX", "MEGADUCK", "MS", "NEOCD", "NEOGEO", "NGP", "ODYSSEY2", "PCECD", "POKEMINI", "PS", "QUAKE", "SATURN", "SCUMMVM", "SEGACD", "SEGAPICO", "SG1000", "SGB", "SUPERGRAFX", "SUPERVISION", "TIC80", "UZEBOX", "VB", "VECTREX", "VIRCON32", "WASM4", "WS", "X68000", "ZX81", "ZXS"}
 # Honest per-system notes, shown instead of the generic core line.
 NOTES = {
     "ATARIST": "Hatari. Needs a TOS ROM (tos.img); the free EmuTOS works as one.",
@@ -77,6 +77,7 @@ NOTES = {
     "OUTRUN": "Cannonball. Needs your own Out Run arcade ROM files.",
     "ONSCRIPTER": "ONScripter: NScripter visual novels. One folder for each, with its script, its data and a default.ttf.",
     "APPLE2": "AppleWin. You bring three Apple II ROM files, in bios/apple2.",
+    "DAPHNE": "HypseusHW. You bring each game's files. Some recorded arcade sounds are left out.",
     "CAVESTORY": "NXEngine. Copy the free game's folder here, with Doukutsu.exe in it.",
     "DOOM": "PrBoom. Copy a WAD here, for example the free Freedoom.",
     "EASYRPG": "EasyRPG Player, for RPG Maker 2000 and 2003 games: one .zip or .easyrpg per game.",

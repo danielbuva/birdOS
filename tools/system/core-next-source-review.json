@@ -14,6 +14,92 @@
     "restriction": "unknown",
     "sha256": "fdd4768c1615d805994f188809adc55a6ad2061534ad0a6f0829428a6527ac7b"
   },
+  "core/hypseushw.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/hypseushw.tgz:LICENSE, sha256:c61f12da7cdad526bdcbed47a4c0a603e60dbbfdaf8b66933cd088e9132c303f",
+      "core/hypseushw.tgz:THIRD_PARTY.md, sha256:0adac8695cb320246b05b5c4cecb76c68606383b066735a20da028dc40b1f103",
+      "tools/system/source-bundle.py"
+    ],
+    "license": "GPL-3.0 core, with libmpeg2 (GPL-2.0-or-later), plog (MPL-2.0), Lua, LPeg, LuaSocket, LuaFileSystem, cJSON and librs232 (MIT), SDL3_gfx and ManyMouse (zlib); the archive also carries sounds and screenshots recorded from the arcade games, which the build leaves out and the published source drops",
+    "patches": [
+      "tools/system/hypseushw.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "391384d35824def461ae285b8648cc5966bcf7e4c0ad32159d0204ac7b146755"
+  },
+  "core/hypseushw-SDL3.tgz": {
+    "evidence": [
+      "tools/system/cores.sh"
+    ],
+    "license": "Zlib",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "48e15cf1a6928453d77afa955d1fdfbbca9169e2bc3d76d111acb9b8bb076d66"
+  },
+  "core/hypseushw-libogg.tgz": {
+    "evidence": [
+      "tools/system/cores.sh"
+    ],
+    "license": "BSD-3-Clause",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "b2ff5c003e5697507169f7d614d64dc4e8bf030c85ad081bec75c164566f8246"
+  },
+  "core/hypseushw-libvorbis.tgz": {
+    "evidence": [
+      "tools/system/cores.sh"
+    ],
+    "license": "BSD-3-Clause",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "6ccc3fa4cfd3072f9a772025cc8fd712098d081c00171b09b6627ffced7faa88"
+  },
+  "core/hypseushw-SDL3_image.tgz": {
+    "evidence": [
+      "tools/system/cores.sh"
+    ],
+    "license": "Zlib",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "191bb94023a79b99b07ed7a43ed213ee38233503e2a860000a83fb7a2a041bf8"
+  },
+  "core/hypseushw-SDL3_ttf.tgz": {
+    "evidence": [
+      "tools/system/cores.sh"
+    ],
+    "license": "Zlib",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "5024f953a5ce207e87ae73e09644ec3e5357d9907952209035b88bdaeac7edeb"
+  },
+  "core/hypseushw-freetype.tgz": {
+    "evidence": [
+      "tools/system/cores.sh"
+    ],
+    "license": "FreeType License, chosen from FTL or GPL-2.0-or-later",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "11cd478953fc1d382f20a233b8e2aed6c31b47cbf0568c4bdb3334bcc1550698"
+  },
+  "core/hypseushw-ffmpeg.tgz": {
+    "evidence": [
+      "tools/system/cores.sh"
+    ],
+    "license": "LGPL-2.1-or-later (built without its GPL or non-free parts)",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "a406fe831cbb605f5fe50e43eb566e502ae63ff3b3206bfa744e4b31b8bb73ac"
+  },
+  "core/hypseushw-libretro-common.tgz": {
+    "evidence": [
+      "tools/system/cores.sh"
+    ],
+    "license": "MIT (libretro-common file headers)",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "0574a195bc6e740c3a6adcac932ffa781bc1737e8c0dac263fd82aff27890c0d"
+  },
   "core/a5200.tgz": {
     "evidence": [
       "tools/system/cores.sh",
