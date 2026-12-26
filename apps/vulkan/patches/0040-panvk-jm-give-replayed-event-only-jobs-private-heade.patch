@@ -1,0 +1,169 @@
+From 92f26d0f8da80e5f3c44969501a75b05b91dac65 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 07:05:48 +0000
+Subject: [PATCH 40/45] panvk/jm: give replayed event-only jobs private headers
+
+A command buffer for simultaneous use can be submitted again while the chip
+still writes the first run's completion status. The queue fence orders the
+chip's jobs, but not the processor's clearing of the header against that write.
+Each replay of a batch with only events now packs its own NULL job. No new wait.
+
+Found by Codex by reading the source.
+---
+ src/panfrost/vulkan/jm/panvk_cmd_buffer.h    |  1 +
+ src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c |  1 +
+ src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c  | 53 +++++++++++++++-----
+ 3 files changed, 43 insertions(+), 12 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+index 2ef61227eb3..e4b55f52deb 100644
+--- a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+@@ -68,6 +68,7 @@ struct panvk_batch {
+    } tiler;
+    struct pan_tls_info tlsinfo;
+    unsigned wls_total_size;
++   bool event_only;
+    bool issued;
+ };
+ 
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+index 09cbf4a6611..4c0b9b7cce7 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+@@ -85,6 +85,7 @@ panvk_per_arch(cmd_close_batch)(struct panvk_cmd_buffer *cmdbuf)
+          /* Batch has no jobs but is needed for synchronization, let's add a
+           * NULL job so the SUBMIT ioctl doesn't choke on it.
+           */
++         batch->event_only = true;
+          struct pan_ptr ptr = panvk_cmd_alloc_desc(cmdbuf, JOB_HEADER);
+ 
+          if (ptr.gpu) {
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+index cd203fa26f8..b7522874ffe 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+@@ -36,15 +36,22 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+                          struct panvk_cmd_buffer *cmdbuf,
+                          struct panvk_batch *batch, uint32_t *bos,
+                          unsigned nr_bos, uint32_t *in_fences,
+-                         unsigned nr_in_fences)
++                         unsigned nr_in_fences,
++                         struct panvk_priv_mem replay_job)
+ {
+    struct panvk_device *dev = to_panvk_device(queue->vk.base.device);
+    struct panvk_physical_device *phys_dev =
+       to_panvk_physical_device(dev->vk.physical);
+    ASSERTED int ret;
+ 
+-   /* Reset the batch if it's already been issued */
+-   if (batch->issued) {
++   uint64_t vtc_jc = batch->vtc_jc.first_job;
++   if (panvk_priv_mem_check_alloc(replay_job)) {
++      panvk_priv_mem_write_desc(replay_job, 0, JOB_HEADER, header) {
++         header.type = MALI_JOB_TYPE_NULL;
++         header.index = 1;
++      }
++      vtc_jc = panvk_priv_mem_dev_addr(replay_job);
++   } else if (batch->issued) {
+       util_dynarray_foreach(&batch->jobs, void *, job)
+          memset((*job), 0, 4 * 4);
+ 
+@@ -68,14 +75,14 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+     * make sure things are GPU-visible. */
+    pan_kmod_flush_bo_map_syncs(dev->kmod.dev);
+ 
+-   if (batch->vtc_jc.first_job) {
++   if (vtc_jc) {
+       struct drm_panfrost_submit submit = {
+          .bo_handles = (uintptr_t)bos,
+          .bo_handle_count = nr_bos,
+          .in_syncs = (uintptr_t)in_fences,
+          .in_sync_count = nr_in_fences,
+          .out_sync = queue->sync,
+-         .jc = batch->vtc_jc.first_job,
++         .jc = vtc_jc,
+       };
+ 
+       ret = pan_kmod_ioctl(dev->drm_fd, DRM_IOCTL_PANFROST_SUBMIT, &submit);
+@@ -86,14 +93,15 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+                                   INT64_MAX, 0, NULL);
+          assert(!ret);
+ 
+-         /* If we want to read the descriptors back, we need to invalidate the
+-          * whole desc pool, otherwise we might end up with stale data. */
+-         panvk_pool_invalidate_maps(&cmdbuf->desc_pool);
++         if (panvk_priv_mem_check_alloc(replay_job))
++            panvk_priv_mem_invalidate(replay_job, 0, pan_size(JOB_HEADER));
++         else
++            panvk_pool_invalidate_maps(&cmdbuf->desc_pool);
+          pan_kmod_flush_bo_map_syncs(dev->kmod.dev);
+       }
+ 
+       if (PANVK_DEBUG(TRACE)) {
+-         pandecode_jc(dev->debug.decode_ctx, batch->vtc_jc.first_job,
++         pandecode_jc(dev->debug.decode_ctx, submit.jc,
+                       phys_dev->kmod.dev->props.gpu_id);
+       }
+ 
+@@ -114,7 +122,7 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+          .requirements = PANFROST_JD_REQ_FS,
+       };
+ 
+-      if (batch->vtc_jc.first_job) {
++      if (vtc_jc) {
+          submit.in_syncs = (uintptr_t)(&queue->sync);
+          submit.in_sync_count = 1;
+       } else {
+@@ -253,13 +261,21 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue, struct vk_queue_subm
+          container_of(submit->command_buffers[j], struct panvk_cmd_buffer, vk);
+ 
+       list_for_each_entry(struct panvk_batch, batch, &cmdbuf->batches, node) {
++         /* JM writes completion into the header. An in-fence orders the GPU
++          * jobs but cannot protect a CPU reset during simultaneous use.
++          * Give each replay of a standalone NULL job its own header.
++          */
++         const bool replay_null = batch->event_only && batch->issued;
++         struct panvk_priv_mem replay_job = {0};
++
+          /* FIXME: should be done at the batch level */
+          unsigned nr_bos = panvk_pool_num_bos(&cmdbuf->desc_pool) +
+                            panvk_pool_num_bos(&cmdbuf->varying_pool) +
+                            panvk_pool_num_bos(&cmdbuf->tls_pool) +
+                            batch->fb.bo_count + (batch->blit.src ? 1 : 0) +
+                            (batch->blit.dst ? 1 : 0) +
+-                           (batch->vtc_jc.first_tiler ? 1 : 0) + 1;
++                           (batch->vtc_jc.first_tiler ? 1 : 0) +
++                           replay_null + 1;
+          unsigned bo_idx = 0;
+          uint32_t bos[nr_bos];
+ 
+@@ -284,6 +300,15 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue, struct vk_queue_subm
+          if (batch->vtc_jc.first_tiler)
+             bos[bo_idx++] = pan_kmod_bo_handle(dev->tiler_heap->bo);
+ 
++         if (replay_null) {
++            replay_job = panvk_pool_alloc_desc(&dev->mempools.rw, JOB_HEADER);
++            if (!panvk_priv_mem_check_alloc(replay_job))
++               return vk_queue_set_lost(vk_queue, "NULL job allocation failed");
++
++            struct panvk_priv_bo *bo = panvk_priv_mem_bo(replay_job);
++            bos[bo_idx++] = pan_kmod_bo_handle(bo->bo);
++         }
++
+          bos[bo_idx++] = pan_kmod_bo_handle(dev->sample_positions->bo);
+          assert(bo_idx == nr_bos);
+ 
+@@ -307,7 +332,11 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue, struct vk_queue_subm
+          panvk_add_wait_event_syncobjs(batch, in_fences, &nr_in_fences);
+ 
+          panvk_queue_submit_batch(queue, cmdbuf, batch, bos, nr_bos, in_fences,
+-                                  nr_in_fences);
++                                  nr_in_fences, replay_job);
++
++         /* SUBMIT holds the BO mapping. The pool never reuses a freed slot. */
++         if (replay_null)
++            panvk_pool_free_mem(&replay_job);
+ 
+          panvk_signal_event_syncobjs(queue, batch);
+       }

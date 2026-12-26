@@ -1,0 +1,53 @@
+From 5cf5b882b2fada4a2421662421cbe75d0c4d5e11 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 08:46:31 +0000
+Subject: [PATCH 43/45] libpan, panvk/jm: an indirect dispatch keeps its job
+ type when run again
+
+The job's type was merged into the header with OR. Submitting a recording again
+after its arguments changed between nothing and something made NULL (1) or
+COMPUTE (4) into 1 | 4 = 5, a vertex job. Replace the type instead.
+
+Also, the job was in the list of jobs to clear twice.
+
+Found by Codex by reading the source.
+---
+ src/panfrost/libpan/indirect_dispatch.cl       | 8 +++++---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_dispatch.c | 2 --
+ 2 files changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/src/panfrost/libpan/indirect_dispatch.cl b/src/panfrost/libpan/indirect_dispatch.cl
+index 540d0d0953f..e3fbfbba4ca 100644
+--- a/src/panfrost/libpan/indirect_dispatch.cl
++++ b/src/panfrost/libpan/indirect_dispatch.cl
+@@ -24,12 +24,14 @@ panlib_indirect_dispatch(constant VkDispatchIndirectCommand *cmd,
+    /* In case there is nothing to dispatch, set a null job otherwise we ensure
+     * that the type is compute */
+    const bool is_no_op = num_x * num_y * num_z == 0;
+-   struct mali_job_header_packed job_header;
++   global struct mali_job_header_packed *header =
++      (global struct mali_job_header_packed *)indirect_job;
+ 
+-   pan_pack(&job_header, JOB_HEADER, cfg) {
++   pan_unpack(header, JOB_HEADER, old_header);
++   pan_pack(header, JOB_HEADER, cfg) {
++      memcpy(&cfg, &old_header, sizeof(cfg));
+       cfg.type = is_no_op ? MALI_JOB_TYPE_NULL : MALI_JOB_TYPE_COMPUTE;
+    }
+-   pan_merge((global struct mali_job_header_packed *)indirect_job, &job_header, JOB_HEADER);
+ 
+    /* If there is nothing else to do, let's just return now */
+    if (is_no_op)
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_dispatch.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_dispatch.c
+index 5765d7cb8a2..2b7689d3ff8 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_dispatch.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_dispatch.c
+@@ -132,8 +132,6 @@ cmd_dispatch(struct panvk_cmd_buffer *cmdbuf, struct panvk_dispatch_info *info)
+    if (!job.gpu)
+       return;
+ 
+-   util_dynarray_append(&batch->jobs, job.cpu);
+-
+    if (!indirect) {
+       pan_pack_work_groups_compute(
+          pan_section_ptr(job.cpu, COMPUTE_JOB, INVOCATION), wg_count.x,

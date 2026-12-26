@@ -1,8 +1,7 @@
 From b836f2f3c821fd606165a7ac9a41e63372a54177 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 06:27:43 +0000
-Subject: [PATCH 31/36] pan/bi: don't clear tables of all variables at every
- block
+Subject: [PATCH] pan/bi: don't clear tables of all variables at every block
 
 The scheduler for register pressure and the choice of what enters a block in
 registers each allocated and cleared tables with room for every variable of the

@@ -1,7 +1,7 @@
 From aeef2ff4ca2905ad139e9945e4ad5b2f5143394e Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 06:27:44 +0000
-Subject: [PATCH 34/36] panvk: allocate from the topmost BO without a call
+Subject: [PATCH] panvk: allocate from the topmost BO without a call
 
 A draw allocates up to 16 times from the pools of its command buffer, and each
 one went through three functions to add a number. Keep the address and size of

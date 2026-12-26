@@ -1,8 +1,8 @@
-From 4f46dfd3b390544256fbd2facd13cd900bcc732b Mon Sep 17 00:00:00 2001
+From 275a01d1a4761178a1f3f18d461856fb0bc58032 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 06:27:44 +0000
-Subject: [PATCH 36/36] panvk: PANVK_DEBUG=cpu_index reads the indices of a
- draw on the CPU
+Subject: [PATCH] panvk: PANVK_DEBUG=cpu_index reads the indices of a draw on
+ the CPU
 
 An indexed draw needs its lowest and highest index before Bifrost can shade
 its vertices. The GPU finds them because indices may still change until the
@@ -14,20 +14,28 @@ mapped. That is right only for programs that write indices before they record
 the draw that uses them, which nearly all do, but Vulkan does not ask for it.
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
- src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c | 114 ++++++++++++++++++++-
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c | 118 ++++++++++++++++++++-
  src/panfrost/vulkan/panvk_buffer.c         |   2 +
  src/panfrost/vulkan/panvk_buffer.h         |   6 ++
- src/panfrost/vulkan/panvk_cmd_draw.h       |   2 +
+ src/panfrost/vulkan/panvk_cmd_draw.h       |   4 +
  src/panfrost/vulkan/panvk_instance.c       |   1 +
  src/panfrost/vulkan/panvk_instance.h       |   1 +
- src/panfrost/vulkan/panvk_vX_cmd_draw.c    |   5 +
- 7 files changed, 129 insertions(+), 2 deletions(-)
+ src/panfrost/vulkan/panvk_vX_cmd_draw.c    |   2 +
+ 7 files changed, 132 insertions(+), 2 deletions(-)
 
 diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
-index 7df80b3..7866ea8 100644
+index 7df80b3..566bb06 100644
 --- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
 +++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
-@@ -85,8 +85,7 @@ struct panvk_draw_data {
+@@ -13,6 +13,7 @@
+ #include "genxml/gen_macros.h"
+ 
+ #include "panvk_buffer.h"
++#include "panvk_device_memory.h"
+ #include "panvk_cmd_alloc.h"
+ #include "panvk_cmd_buffer.h"
+ #include "panvk_cmd_desc_state.h"
+@@ -85,8 +86,7 @@ struct panvk_draw_data {
  static bool
  is_indirect_draw(const struct panvk_draw_data *draw)
  {
@@ -37,7 +45,7 @@ index 7df80b3..7866ea8 100644
  }
  
  static bool
-@@ -915,6 +914,14 @@ panvk_emit_tiler_primitive(struct panvk_cmd_buffer *cmdbuf,
+@@ -915,6 +915,14 @@ panvk_emit_tiler_primitive(struct panvk_cmd_buffer *cmdbuf,
           default:
              UNREACHABLE("Invalid index size");
           }
@@ -52,7 +60,7 @@ index 7df80b3..7866ea8 100644
        }
  
        /* In case of indirect draw, the descriptor will be patched at runtime */
-@@ -1767,6 +1774,76 @@ panvk_per_arch(CmdDraw)(VkCommandBuffer commandBuffer, uint32_t vertexCount,
+@@ -1767,6 +1775,76 @@ panvk_per_arch(CmdDraw)(VkCommandBuffer commandBuffer, uint32_t vertexCount,
     panvk_cmd_draw(cmdbuf, &draw);
  }
  
@@ -129,17 +137,20 @@ index 7df80b3..7866ea8 100644
  VKAPI_ATTR void VKAPI_CALL
  panvk_per_arch(CmdDrawIndexed)(VkCommandBuffer commandBuffer,
                                 uint32_t indexCount, uint32_t instanceCount,
-@@ -1782,6 +1859,39 @@ panvk_per_arch(CmdDrawIndexed)(VkCommandBuffer commandBuffer,
+@@ -1782,6 +1860,42 @@ panvk_per_arch(CmdDrawIndexed)(VkCommandBuffer commandBuffer,
      * firstInstnace. */
     assert(firstInstance < INT32_MAX);
  
 +   const uint32_t index_size = cmdbuf->state.gfx.ib.index_size;
-+   if (PANVK_DEBUG(CPU_INDEX) && cmdbuf->state.gfx.ib.host &&
++   const struct panvk_buffer *index_buf = cmdbuf->state.gfx.ib.buf;
++   if (PANVK_DEBUG(CPU_INDEX) && index_buf && index_buf->mem &&
++       index_buf->mem->addr.host &&
 +       ((uint64_t)firstIndex + indexCount) * index_size <=
 +          cmdbuf->state.gfx.ib.size) {
 +      uint32_t min, max;
 +
-+      index_range((const uint8_t *)cmdbuf->state.gfx.ib.host +
++      index_range((const uint8_t *)index_buf->mem->addr.host +
++                     index_buf->mem_offset + cmdbuf->state.gfx.ib.buf_offset +
 +                     (uint64_t)firstIndex * index_size,
 +                  indexCount, index_size,
 +                  cmdbuf->vk.dynamic_graphics_state.ia.primitive_restart_enable,
@@ -202,15 +213,17 @@ index 5b3b47f..928eacd 100644
  
  VK_DEFINE_NONDISP_HANDLE_CASTS(panvk_buffer, vk.base, VkBuffer,
 diff --git a/src/panfrost/vulkan/panvk_cmd_draw.h b/src/panfrost/vulkan/panvk_cmd_draw.h
-index 735d1e7..cd069f0 100644
+index 735d1e7..fdd55c9 100644
 --- a/src/panfrost/vulkan/panvk_cmd_draw.h
 +++ b/src/panfrost/vulkan/panvk_cmd_draw.h
-@@ -214,6 +214,8 @@ struct panvk_cmd_graphics_state {
+@@ -214,6 +214,10 @@ struct panvk_cmd_graphics_state {
  
     /* Index buffer */
     struct {
-+      /* Set if the CPU can read the indices. */
-+      const void *host;
++      /* The memory of buf may be unmapped between the bind and a draw, so ask
++       * at the draw where the indices are for the CPU. */
++      const struct panvk_buffer *buf;
++      uint64_t buf_offset;
        uint64_t dev_addr;
        uint64_t size;
        uint8_t index_size;
@@ -239,22 +252,18 @@ index e2b0387..085bca7 100644
  
  extern uint64_t panvk_debug;
 diff --git a/src/panfrost/vulkan/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/panvk_vX_cmd_draw.c
-index 596ada0..6c5c777 100644
+index 596ada0..3931046 100644
 --- a/src/panfrost/vulkan/panvk_vX_cmd_draw.c
 +++ b/src/panfrost/vulkan/panvk_vX_cmd_draw.c
-@@ -1066,7 +1066,12 @@ panvk_per_arch(CmdBindIndexBuffer2)(VkCommandBuffer commandBuffer,
+@@ -1062,6 +1062,8 @@ panvk_per_arch(CmdBindIndexBuffer2)(VkCommandBuffer commandBuffer,
+    VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
+    VK_FROM_HANDLE(panvk_buffer, buf, buffer);
+ 
++   cmdbuf->state.gfx.ib.buf = buf;
++   cmdbuf->state.gfx.ib.buf_offset = offset;
+    if (buf) {
        cmdbuf->state.gfx.ib.size = panvk_buffer_range(buf, offset, size);
        assert(cmdbuf->state.gfx.ib.size <= UINT32_MAX);
-       cmdbuf->state.gfx.ib.dev_addr = panvk_buffer_gpu_ptr(buf, offset);
-+      cmdbuf->state.gfx.ib.host =
-+         buf->mem && buf->mem->addr.host
-+            ? (const uint8_t *)buf->mem->addr.host + buf->mem_offset + offset
-+            : NULL;
-    } else {
-+      cmdbuf->state.gfx.ib.host = NULL;
-       cmdbuf->state.gfx.ib.size = 0;
-       /* In case of NullDescriptors, we need to set a non-NULL address and rely
-        * on out-of-bounds behavior against the zero size of the buffer. Note
 -- 
 2.43.0
 

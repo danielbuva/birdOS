@@ -1,8 +1,8 @@
 From a343ac08a207d969bbf27aa6d4ecd7053027ea17 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 06:27:44 +0000
-Subject: [PATCH 33/36] pan/bi: store instructions in one piece, look for loops
- from their ends
+Subject: [PATCH] pan/bi: store instructions in one piece, look for loops from
+ their ends
 
 Instructions of the back end came from ralloc one by one, with a header of 48
 bytes each. They are never freed on their own, so take them from a linear

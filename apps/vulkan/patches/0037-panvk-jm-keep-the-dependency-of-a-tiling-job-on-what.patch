@@ -1,0 +1,44 @@
+From 7e49788e8b909c8f212ca89260f58cf8130cab12 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 06:57:35 +0000
+Subject: [PATCH] panvk/jm: keep the dependency of a tiling job on what it
+ needs
+
+pan_jc_add_job() replaces the global dependency of a job that tiles by the
+previous such job. An IDVS job that waits for the job that patches it, or
+for the copy of its descriptors, only did so as the first draw of a batch.
+Use the local dependency.
+
+Found by comparing with malisx2.
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index 566bb06..aa617f5 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -1467,7 +1467,7 @@ panvk_cmd_draw(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_data *draw)
+ 
+       if (vs->info.vs.idvs) {
+          pan_jc_add_job(&batch->vtc_jc, MALI_JOB_TYPE_INDEXED_VERTEX, false,
+-                        false, 0, copy_desc_job_id, &draw->jobs.idvs, false);
++                        false, copy_desc_job_id, 0, &draw->jobs.idvs, false);
+       } else {
+          unsigned vjob_id =
+             pan_jc_add_job(&batch->vtc_jc, MALI_JOB_TYPE_VERTEX, false, false,
+@@ -1685,8 +1685,10 @@ panvk_cmd_draw_indirect(struct panvk_cmd_buffer *cmdbuf,
+       uint32_t prev_job = batch->vtc_jc.job_index;
+ 
+       if (vs->info.vs.idvs) {
++         /* The second dependency of a job that tiles is replaced by the
++          * previous one of these jobs. */
+          pan_jc_add_job(&batch->vtc_jc, MALI_JOB_TYPE_INDEXED_VERTEX, false,
+-                        false, 0, prev_job, &draw->jobs.idvs, false);
++                        false, prev_job, 0, &draw->jobs.idvs, false);
+       } else {
+          unsigned vjob_id =
+             pan_jc_add_job(&batch->vtc_jc, MALI_JOB_TYPE_VERTEX, false, true, 0,
+-- 
+2.43.0
+

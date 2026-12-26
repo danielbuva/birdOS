@@ -1,7 +1,7 @@
 From 7fe1ab7ca20a98d5299a89897752df2d5c6915f1 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 06:27:43 +0000
-Subject: [PATCH 32/36] pan/bi, nir: fetch the next instructions ahead
+Subject: [PATCH] pan/bi, nir: fetch the next instructions ahead
 
 The Cortex-A53 runs in order and waits for each instruction that a pass walks
 to. Most of the time left in the compiler was that wait. While one instruction

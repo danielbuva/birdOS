@@ -1,0 +1,26 @@
+From bb32833fac81c7bb419f09f74c4969c942f424fb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 08:46:32 +0000
+Subject: [PATCH 44/45] panvk/jm: reset the tiler contexts of a batch without
+ framebuffer, too
+
+A batch that discards everything before the rasterizer has tiler contexts, but
+no framebuffer, so its number of layers stayed 0 and a second run got the
+contexts as the first run left them. Found by Codex by reading the source.
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+index e61a63ff986..37f55af262c 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+@@ -271,6 +271,8 @@ panvk_per_arch(cmd_prepare_tiler_context)(struct panvk_cmd_buffer *cmdbuf,
+ 
+    const struct pan_fb_layout *fb = &cmdbuf->state.gfx.render.fb.layout;
+    uint32_t layer_count = cmdbuf->state.gfx.render.layer_count;
++   /* For the next run, also without a framebuffer. */
++   batch->fb.layer_count = layer_count;
+    batch->tiler.heap_desc = panvk_cmd_alloc_desc(cmdbuf, TILER_HEAP);
+    batch->tiler.ctx_descs =
+       panvk_cmd_alloc_desc_array(cmdbuf, layer_count, TILER_CONTEXT);

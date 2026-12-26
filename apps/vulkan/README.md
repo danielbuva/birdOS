@@ -17,7 +17,7 @@ In no build and not in the store's list.
 
 | File | What |
 | --- | --- |
-| `lib/libvulkan_panfrost.so` | PanVK of Mesa 26.3.3, for the Mali-G31 (Bifrost v7) alone, with [36 patches](upstream.tsv) |
+| `lib/libvulkan_panfrost.so` | PanVK of Mesa 26.3.3, for the Mali-G31 (Bifrost v7) alone, with [43 patches](upstream.tsv) |
 | `lib/libvulkan.so.1` | Khronos' loader. It looks nowhere but where `VK_DRIVER_FILES` points |
 | `lib/libSDL2-2.0.so.0` | birdOS's SDL, same version and patches, with Vulkan switched on |
 | `recomp/` | Empty stand-ins for GTK, see [recomps](#recomps) |
@@ -47,16 +47,21 @@ the pin here with it.
   general one has 42 more reads from memory among 4,743, and as many writes. All of RT64's other
   shaders are the same text. 31 brought 5.28 s down to 4.86 and the memory to 77 MB, an early form of
   32 to 4.49 s. 33 has only been counted, 4% fewer instructions. None of the three changes a shader.
-- **Recording a draw (34 to 36, and the build from counts).** On a handheld a picture of 800 draws like PPSSPP's
-  takes the processor 4.47 ms instead of 5.47, with the same pictures bit for bit. Counted in emulation, a draw like PPSSPP's takes 4,998 instructions instead of 6,100, one like a port's 4,263 instead of 5,233.
-  35 gains nothing on birdOS, whose kernel
-  maps these buffers cached. It goes with the next set of counts. `driver-counts.tar.xz` tells GCC which
-  paths run often. It fits GCC 14 and these sources; a function changed later is built without it.
-- **The switch `PANVK_DEBUG=cpu_index` (36), off.** An indexed draw needs its lowest and highest index first,
-  and the graphics chip runs three jobs to find them. With the switch the processor looks when the
-  draw is recorded. On a handheld the chip then takes 130 ms for those 800 draws (600 with indices) instead of 203, and the
-  processor 4.88 ms instead of 4.47. A program that writes its indices after that gets wrong triangles, which
-  Vulkan allows it to do. PPSSPP 2.0.2 writes them before, by its source.
+- **Recording a draw (34, 36 to 38, and the build from counts).** Counted in emulation, a draw like PPSSPP's takes
+  3,686 instructions instead of 6,100, one like a port's 3,253 instead of 5,233. An earlier set without 37 and 38
+  brought a picture of 800 draws from 5.47 to 4.47 ms of the processor on a handheld. `driver-counts.tar.xz` tells
+  GCC which paths run often. It fits GCC 14 and these sources. A function changed later is built without it.
+- **Index ranges (36 to 38).** An indexed draw needs its lowest and highest index first. Upstream runs three jobs on
+  the chip for each draw to find them, which costs the chip 0.12 ms, because each waits for the last one. 38 lets up
+  to 64 draws share one job. That is not measured on a handheld yet. The switch `PANVK_DEBUG=cpu_index` (36), off,
+  lets the processor look when the draw is recorded: 800 draws, 600 with indices, then take the chip 130 ms instead
+  of 203. With the switch, a program that writes its indices after recording gets wrong triangles, which Vulkan
+  allows it to do. PPSSPP 2.0.2 writes them before, by its source.
+- **Recordings that are sent again (40 to 44).** Upstream put job headers and tiler state back with the processor
+  while the last run could still use them. That gives faults, or a wrong picture without a fault. Only a recording
+  begun with `SIMULTANEOUS_USE` is hit, and only it waits now, once each time it is sent. A recording with only events
+  gets a new job header and doesn't wait. 43 is a fault of its own: an indirect dispatch sent again
+  after its size changed between nothing and something became a vertex job. Seen in emulation only.
 - **Groups of four (14 and 17).** The G31 runs four threads together, not the eight that Mesa
   assumed for v7. Group operations stopped the chip.
 

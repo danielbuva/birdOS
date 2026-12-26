@@ -36,8 +36,15 @@ patch	mesa	patches/0031-pan-bi-don-t-clear-tables-of-all-variables-at-every-.pat
 patch	mesa	patches/0032-pan-bi-nir-fetch-the-next-instructions-ahead.patch	Asks for the next instructions ahead, because this processor waits for each
 patch	mesa	patches/0033-pan-bi-store-instructions-in-one-piece-look-for-loop.patch	The compiler's instructions lie in one piece of memory
 patch	mesa	patches/0034-panvk-allocate-from-the-topmost-BO-without-a-call.patch	A draw's small allocations are an addition, not three calls
-patch	mesa	patches/0035-panvk-read-nothing-back-from-uncached-memory-while-r.patch	Reads nothing back while a draw is recorded where buffers are uncached. No gain on birdOS, whose kernel has them cached
 patch	mesa	patches/0036-panvk-PANVK_DEBUG-cpu_index-reads-the-indices-of-a-d.patch	A switch, off: the processor finds the vertices of an indexed draw, not three jobs on the chip
+patch	mesa	patches/0037-panvk-jm-keep-the-dependency-of-a-tiling-job-on-what.patch	A draw's job waits for the job that patches it, not only in the first draw of a batch
+patch	mesa	patches/0038-panvk-jm-find-the-index-ranges-of-many-draws-in-one-.patch	One job on the chip finds the index ranges of up to 64 draws, instead of three jobs for each
+patch	mesa	patches/0040-panvk-jm-give-replayed-event-only-jobs-private-heade.patch	An event that runs again while its last run goes on gets a job header of its own
+patch	mesa	patches/0041-panvk-jm-wait-for-the-last-run-before-a-recording-is.patch	A recording sent again while it still runs waits before its jobs are put back
+patch	mesa	patches/0042-panvk-jm-say-so-when-the-kernel-refuses-a-job.patch	Says so when the kernel refuses a job, and leaves out the drawing that needs it
+patch	mesa	patches/0043-libpan-panvk-jm-an-indirect-dispatch-keeps-its-job-t.patch	An indirect dispatch keeps its type when it runs again with another size
+patch	mesa	patches/0044-panvk-jm-reset-the-tiler-contexts-of-a-batch-without.patch	Puts back the tiler's state also for work without a picture
+patch	mesa	patches/0045-panvk-jm-don-t-compare-the-pools-own-buffers-with-ea.patch	Compares fewer buffers with each other when work is sent
 git	wayland-protocols	https://gitlab.freedesktop.org/wayland/wayland-protocols.git	1.49	ee78491a237eaff9389a0ccf8680521d074407d3
 git	vulkan-headers	https://github.com/KhronosGroup/Vulkan-Headers	1.4.372	b32b336a4e540ca06c830c48deee337b6f5bca20
 git	vulkan-loader	https://github.com/KhronosGroup/Vulkan-Loader	1.4.372	624db06fcf3e47160a13aa9651601dc0f147c0dd
