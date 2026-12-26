@@ -86,6 +86,33 @@ class Battery(unittest.TestCase):
         rows = {r[0]: r[1:] for r in self.report()}
         self.assertEqual(rows["games"], ["0", "0"])
 
+    def test_a_pipe_in_place_of_a_journal_stops_the_app(self):
+        for name in ("battery-log", "play-log"):
+            self.journals()
+            path = self.top / name
+            path.unlink()
+            os.mkfifo(path)
+            app = App([str(self.app)], env=self.env)
+            self.assertEqual(app.end(), 1)  # the launcher shows the app error
+            path.unlink()
+
+    def test_a_pipe_in_place_of_the_gauge_shows_the_read_error(self):
+        def picture():
+            app = App([str(self.app)], env=self.env)
+            time.sleep(0.3)
+            pixels = app.pixels()
+            app.press("b")
+            self.assertEqual(app.end(), 0)
+            return pixels
+
+        normal = picture()
+        gauge = self.top / "capacity"
+        gauge.unlink()
+        error = picture()
+        self.assertNotEqual(error, normal)
+        os.mkfifo(gauge)
+        self.assertEqual(picture(), error)
+
     def test_one_name_per_game_after_the_sessions_are_gone(self):
         log = "".join(mark("a", 300 * i, 80 - i) for i in range(7))
         play = "".join(f"g {BOOT} {300 * i} {T} /storage/roms/GB/{name}.gb\n"

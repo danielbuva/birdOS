@@ -29,17 +29,20 @@ static void read_sys(void)
     FILE *f;
     snprintf(path, sizeof(path), "%s/capacity", dir);
     percent = -1;
-    if ((f = fopen(path, "r"))) {
+    if ((f = bird_read(path))) {
         if (fgets(text, sizeof(text), f))
             percent = atoi(text);
         fclose(f);
     }
     snprintf(path, sizeof(path), "%s/status", dir);
     cable = false;
-    if ((f = fopen(path, "r"))) {
+    if ((f = bird_read(path))) {
         cable = fgets(text, sizeof(text), f) && strncmp(text, "Discharging", 11);
+        if (ferror(f))
+            percent = -1;
         fclose(f);
-    }
+    } else if (errno != ENOENT)
+        percent = -1;
 }
 
 static void load(void)

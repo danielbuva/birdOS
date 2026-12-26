@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
+#include "../kit/bird-read.h"
 
 #define PLAUSIBLE 1700000000LL
 #define LONGEST_STEP 3600       /* one percent never lasts this long awake */
@@ -47,6 +47,15 @@ static inline void *history_more(void *at, size_t count, size_t size)
 
 static inline FILE *history_open(const char *path, long limit);
 
+/* A new card has no journals. An unreadable one needs the app error screen. */
+static inline FILE *history_file(const char *path)
+{
+    FILE *f = bird_read(path);
+    if (!f && errno != ENOENT)
+        exit(1);
+    return f;
+}
+
 /* "<type> <boot> <uptime> <epoch> <percent> <d|c>". A torn line is skipped. */
 static inline void history_marks(struct history *h, const char *path, long limit)
 {
@@ -64,6 +73,8 @@ static inline void history_marks(struct history *h, const char *path, long limit
         h->marks = history_more(h->marks, h->count, sizeof(m));
         h->marks[h->count++] = m;
     }
+    if (ferror(f))
+        exit(1);
     fclose(f);
 }
 
@@ -75,7 +86,7 @@ static inline void history_plays(struct history *h, const char *path)
     bool open = false;
     if (h->count < 2)           /* No interval to match to a game. */
         return;
-    FILE *f = fopen(path, "r");
+    FILE *f = history_file(path);
     if (!f)
         return;
     while (fgets(line, sizeof(line), f)) {
@@ -110,6 +121,8 @@ static inline void history_plays(struct history *h, const char *path)
             exit(1);
         open = true;
     }
+    if (ferror(f))
+        exit(1);
     fclose(f);
 }
 
@@ -232,14 +245,14 @@ static inline FILE *history_open(const char *path, long limit)
 {
     char temp[560];
     struct stat st;
-    FILE *f = fopen(path, "r"), *out;
+    FILE *f = history_file(path), *out;
     if (!f)
         return NULL;
     if (fstat(fileno(f), &st) || st.st_size <= limit)
         return f;
     if (fseek(f, -limit / 2, SEEK_END)) {
         fclose(f);
-        return fopen(path, "r");
+        return history_file(path);
     }
     for (int c; (c = fgetc(f)) != EOF && c != '\n';)
         ;
@@ -256,7 +269,7 @@ static inline FILE *history_open(const char *path, long limit)
             remove(temp);
     }
     fclose(f);
-    return fopen(path, "r");
+    return history_file(path);
 }
 
 #endif
