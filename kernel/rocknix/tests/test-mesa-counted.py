@@ -15,7 +15,7 @@ compose = (SYSTEM / "compose.sh").read_text()
 assert re.findall(r"^mesa_counted=(.*)$", compose, re.M) == ["0"]
 uses = [m.start() for m in re.finditer(r"\$mesa_counted = 1", compose)]
 assert len(uses) == 2 and all(compose[u:].startswith("$mesa_counted = 1 && $1 != *armhf ]]; then") for u in uses)
-for name in ("mesa-upload.patch", "mesa-half.patch", "mesa-counted.mk", "mesa-counts.tar.xz"):
+for name in ("mesa-upload.patch", "mesa-half.patch", "mesa-index.patch", "mesa-counted.mk", "mesa-counts.tar.xz"):
     assert (SYSTEM / name).is_file(), name
 
 counts = hashlib.sha256((SYSTEM / "mesa-counts.tar.xz").read_bytes()).hexdigest()
@@ -41,6 +41,7 @@ with tempfile.TemporaryDirectory() as d:
     mk = (package / "mesa3d.mk").read_text()
     assert mk.count("$(eval $(meson-package))") == 1 and mk.endswith("$(eval $(meson-package))\n")
     assert mk.index("MESA3D_CONF_OPTS += -Db_pgo=use") < mk.index("$(eval")
+    assert sorted(f.name for f in package.glob("010[345]-*")) == ["0103-bird-upload.patch", "0104-bird-half.patch", "0105-bird-index.patch"]
     # The rules for the list of a start find functions that the counts call much used.
     order = (package / "0101-bird-order.patch").read_text()
     text = re.search(r"^\+\+\+ b/src/gallium/targets/dri/start-order.awk\n@@.*\n((?:\+.*\n)+)", order, re.M)[1]

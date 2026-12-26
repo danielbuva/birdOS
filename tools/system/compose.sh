@@ -42,7 +42,7 @@ fi
 # upload patch the counts were taken with. On, the base needs a fresh volume. Off, nothing here changes.
 mesa_counted=0
 if [[ $mesa_counted = 1 && $1 != *armhf ]]; then
-    fingerprint+=$(sha256sum /recipe/mesa-{upload.patch,half.patch,counted.mk,counts.tar.xz})
+    fingerprint+=$(sha256sum /recipe/mesa-{upload.patch,half.patch,index.patch,counted.mk,counts.tar.xz})
 fi
 if [[ $1 == port-libs ]]; then
     [[ $(cat /base/prepared) = "$fingerprint" ]]
@@ -68,6 +68,7 @@ if [[ ! -f prepared ]]; then
     if [[ $mesa_counted = 1 && $1 != *armhf ]]; then
         cp /recipe/mesa-upload.patch fresh/package/mesa3d/0103-bird-upload.patch
         cp /recipe/mesa-half.patch fresh/package/mesa3d/0104-bird-half.patch
+        cp /recipe/mesa-index.patch fresh/package/mesa3d/0105-bird-index.patch
         # The compiler puts much-used functions into sections of their own name after ".text.hot".
         sed -i 's/ " .text." $1 ".\*)\\n"/ " .text." $1 ".* .text.hot." $1 " .text.hot." $1 ".*)\\n"/' fresh/package/mesa3d/0101-bird-order.patch
         grep -qF '.text.hot." $1 ".*)' fresh/package/mesa3d/0101-bird-order.patch
