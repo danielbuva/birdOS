@@ -1,0 +1,107 @@
+diff --git a/command.h b/command.h
+index 9fa3abe..4dcf5ae 100644
+--- a/command.h
++++ b/command.h
+@@ -448,6 +448,7 @@ bool command_read_memory(command_t *cmd, const char *arg);
+ bool command_write_memory(command_t *cmd, const char *arg);
+ bool command_load_core(command_t *cmd, const char* arg);
+ bool command_bird_menu(command_t *cmd, const char *arg);
++bool command_bird_level(command_t *cmd, const char *arg);
+ bool command_bird_zoom(command_t *cmd, const char *arg); /* video_driver.c */
+ 
+ static const struct cmd_action_map action_map[] = {
+@@ -459,6 +460,7 @@ static const struct cmd_action_map action_map[] = {
+    { "GET_CONFIG_PARAM", command_get_config_param, "<param name>" },
+    { "SHOW_MSG",         command_show_osd_msg,     "No argument" },
+    { "BIRD_MENU",        command_bird_menu,        "<game or guide>" }, /* birdOS */
++   { "BIRD_LEVEL",       command_bird_level,       "<Volume or Brightness> <percent>" },
+    { "BIRD_ZOOM",        command_bird_zoom,        "<next, back, left, right, up or down>" }, /* birdOS */
+ #if defined(HAVE_CHEEVOS)
+    /* These functions use achievement addresses and only work if a game with achievements is
+diff --git a/gfx/drivers/gl2.c b/gfx/drivers/gl2.c
+index 1f69bde..ce5d62f 100644
+--- a/gfx/drivers/gl2.c
++++ b/gfx/drivers/gl2.c
+@@ -66,6 +66,8 @@ void bird_frame_step(const struct video_viewport *vp,
+       unsigned frame_width, unsigned frame_height, bool menu);
+ void bird_stats_new_picture(bool fresh);
+ #endif
++#define BIRD_LEVEL_DRAWS
++#include "../../bird-level.h"
+ #include "../../verbosity.h"
+ #include "../common/gl2_common.h"
+ 
+@@ -3874,6 +3876,9 @@ static bool gl2_frame(void *data, const void *frame,
+       }
+    }
+ 
++   /* birdOS: the volume bar, after screenshots and recording have their picture. */
++   bird_level_gl(gl->video_width, gl->video_height);
++
+    /* birdOS: the frame and effect on their own plane (bird-frame.h). */
+ #ifdef HAVE_KMS
+    bird_stats_new_picture(frame != NULL);
+diff --git a/gfx/drivers/gl3.c b/gfx/drivers/gl3.c
+index 899aea9..7093fc5 100644
+--- a/gfx/drivers/gl3.c
++++ b/gfx/drivers/gl3.c
+@@ -49,6 +49,8 @@ void bird_frame_step(const struct video_viewport *vp,
+       unsigned frame_width, unsigned frame_height, bool menu);
+ void bird_stats_new_picture(bool fresh);
+ #endif
++#define BIRD_LEVEL_DRAWS
++#include "../../bird-level.h"
+ #include "../../verbosity.h"
+ 
+ #ifdef HAVE_THREADS
+@@ -4407,6 +4409,9 @@ static bool gl3_frame(void *data, const void *frame,
+       }
+    }
+ 
++   /* birdOS: the volume bar, after screenshots and recording have their picture. */
++   bird_level_gl(gl->video_width, gl->video_height);
++
+    /* birdOS: the frame and effect on their own plane (bird-frame.h). */
+ #ifdef HAVE_KMS
+    bird_stats_new_picture(frame != NULL);
+diff --git a/gfx/video_driver.c b/gfx/video_driver.c
+index d8ffb27..8e5374d 100644
+--- a/gfx/video_driver.c
++++ b/gfx/video_driver.c
+@@ -4380,6 +4380,7 @@ bool video_driver_init_internal(bool *video_is_threaded, bool verbosity_enabled)
+ #ifdef HAVE_KMS
+ bool bird_pace_skip(void *data);
+ extern bool bird_drawn_over; /* gl3.c */
++#include "../bird-level.h"
+ 
+ /* birdOS: a core that draws with the GPU and sends no picture still has the
+  * one before in its framebuffer. When that is all the screen shows, drawing
+@@ -4412,7 +4413,8 @@ static bool bird_repeat(video_driver_state_t *video_st, const video_frame_info_t
+          && !*msg && !RBUF_LEN(anim->list) && !RBUF_LEN(anim->pending);
+    width  = info->width;
+    height = info->height;
+-   return !data && shown && *plain && !bird_redraw && bird_pace_skip(video_st->context_data);
++   /* The volume bar is drawn with a picture, and taken away with one. */
++   return !data && shown && *plain && !bird_redraw && !bird_level.until && bird_pace_skip(video_st->context_data);
+ }
+ #endif
+ 
+diff --git a/runloop.c b/runloop.c
+index 47e4b2b..2f26f3f 100644
+--- a/runloop.c
++++ b/runloop.c
+@@ -7467,6 +7467,14 @@ end:
+ extern struct bird_zoom bird_zoom; /* video_driver.c */
+ void bird_zoom_step(void);
+ #include "bird-menu.h"
++/* birdOS: our volume and brightness bar in place of a message. */
++#include "bird-level.h"
++struct bird_level bird_level;
++bool command_bird_level(command_t *cmd, const char *arg)
++{
++   (void)cmd;
++   return bird_level_take(arg);
++}
+ 
+ int runloop_iterate(void)
+ {

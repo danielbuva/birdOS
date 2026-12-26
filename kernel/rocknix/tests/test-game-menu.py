@@ -276,18 +276,47 @@ class Menu(unittest.TestCase):
         self.assertIn("zoom", rows)
         self.assertEqual(rows.count("zoom"), 1)
 
+    def grabbing(self):
+        """The pad here is a pipe, which has no grab. What the kernel says is down stands in a file."""
+        host = Host(PROGRAMS[self.guide])
+        shim = host.folder / "grab.so"
+        shim.with_suffix(".c").write_text(
+            "#include <fcntl.h>\n#include <stdarg.h>\n#include <stdlib.h>\n#include <sys/ioctl.h>\n#include <linux/input.h>\n"
+            "#include <sys/syscall.h>\n#include <unistd.h>\nint ioctl(int fd, unsigned long what, ...) { va_list a; va_start(a, what);"
+            " void *p = va_arg(a, void *); va_end(a); if (what == EVIOCGRAB) return 0;"
+            " if ((what >> 8 & 0xff) == 'E' && (what & 0xff) == 0x18) { int f = open(getenv(\"DOWN\"), O_RDONLY);"
+            " if (f >= 0) { if (read(f, p, _IOC_SIZE(what)) < 0) {} close(f); } return 0; }"
+            " return (int)syscall(SYS_ioctl, fd, what, p); }\n")
+        subprocess.run([CC, "-shared", "-fPIC", "-o", shim, shim.with_suffix(".c")], check=True)
+        host.environment.update(LD_PRELOAD=str(shim), DOWN=str(host.folder / "down"))
+        return host
+
+    def test_a_press_while_it_closes_is_the_games(self):
+        """Select + Start in the moment B closes the menu: the menu alone has the buttons
+        still, so nobody else heard of them. B itself stays the menu's."""
+        for down, asleep, said in (((304, 314, 315), False, [(314, 0), (315, 0), (314, 1), (315, 1)]),
+                                   ((304, 305), False, [(305, 0), (305, 1)]),
+                                   ((304,), False, []), ((), False, []), ((304, 314, 315), True, [])):
+            host = self.grabbing().open()
+            self.addCleanup(lambda h=host: h.process.poll() is None and h.process.kill())
+            self.box(host)
+            bits = bytearray(96)
+            for code in down:
+                bits[code // 8] |= 1 << code % 8
+            (host.folder / "down").write_bytes(bits)
+            if asleep:
+                (host.folder / "standby.state").touch()
+                host.process.terminate()
+            else:
+                os.write(host.pad, struct.pack("<qqHHi", 0, 0, 1, 304, 1) + bytes(24))
+            self.assertEqual(host.hear(), [])
+            self.assertEqual(host.injected(*down), said, (down, asleep))
+            host.end()
+
     def test_a_bag_presses_nothing(self):
         """Standby can't take the buttons from a menu that has them alone, and its
         presses arrive at the wake: none may act, whatever was held."""
-        host = Host(PROGRAMS[self.guide])
-        shim = host.folder / "grab.so"          # the pad here is a pipe, which has no grab
-        shim.with_suffix(".c").write_text(
-            "#include <stdarg.h>\n#include <sys/ioctl.h>\n#include <linux/input.h>\n#include <sys/syscall.h>\n"
-            "#include <unistd.h>\nint ioctl(int fd, unsigned long what, ...) { va_list a; va_start(a, what);"
-            " void *p = va_arg(a, void *); va_end(a);"
-            " return what == EVIOCGRAB || (what >> 8 & 0xff) == 'E' && (what & 0xff) == 0x18 ? 0 : (int)syscall(SYS_ioctl, fd, what, p); }\n")
-        subprocess.run([CC, "-shared", "-fPIC", "-o", shim, shim.with_suffix(".c")], check=True)
-        host.environment["LD_PRELOAD"] = str(shim)
+        host = self.grabbing()
         host.open()
         self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
         self.box(host)
@@ -326,11 +355,11 @@ class Menu(unittest.TestCase):
         self.box(host, 720)
 
     def chosen(self, host):
-        """After A: the card grows to the whole screen, and the menu is gone."""
+        """After A: the menu says it leaves, the card grows, and the menu is gone."""
         parts = []
         while part := host.hear():
             parts.append(part)
-        self.assertEqual(parts, [["show", "0", "0", "720", "480"]])
+        self.assertEqual(parts, [["leaving", ""], ["show", "0", "0", "720", "480"]])
 
     def test_a_second_tap_is_the_switcher(self):
         host = self.ready()
@@ -354,9 +383,41 @@ class Menu(unittest.TestCase):
         host.press("menu")
         self.switcher(host)
         host.press("a")
-        self.chosen(host)
+        self.assertEqual(host.hear(), [])
         self.assertEqual(host.process.wait(5), 0)
         self.assertEqual((host.picked(), (host.folder / "switch-pick.new").exists()), (None, False))
+        host.end()
+
+    def test_a_choice_that_fails_gives_the_game_what_is_held(self):
+        host = self.grabbing()
+        host.switch(*self.GAMES)
+        (host.folder / "switch-pick.new").mkdir()   # the choice can't be written
+        host.open()
+        self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
+        self.box(host)
+        host.press("menu")
+        self.switcher(host)
+        bits = bytearray(96)
+        for code in (314, 315):                     # Select and Start went down as it closed
+            bits[code // 8] |= 1 << code % 8
+        (host.folder / "down").write_bytes(bits)
+        host.press("a")
+        self.assertEqual(host.hear(), [])
+        self.assertEqual(host.injected(314, 315), [(314, 0), (315, 0), (314, 1), (315, 1)])
+        self.assertIsNone(host.picked())
+        host.end()
+
+    def test_the_word_to_end_stops_the_growing_card(self):
+        host = self.ready()
+        host.switch(*self.GAMES)
+        host.press("menu")
+        self.switcher(host)
+        host.press("a")
+        self.assertEqual(host.hear(), ["leaving", ""])
+        start = time.monotonic()
+        host.process.terminate()
+        self.assertEqual(host.process.wait(5), 0)
+        self.assertLess(time.monotonic() - start, 0.1)
         host.end()
 
     def test_the_switcher_stays(self):

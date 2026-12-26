@@ -303,7 +303,9 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
     case 82:
         if (f) { f->synced = f->size; card->syncs++; }
         return 0;
-    case 57: case 215: case 200: case 233: case 101: return 0;
+    case 200: /* bind: the uevent socket only, so the menu has no level socket here */
+        return *(const unsigned short *)a1 == 1 ? -22 : 0;
+    case 57: case 215: case 233: case 101: return 0;
     }
     return -22;
 }

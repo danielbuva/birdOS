@@ -21,8 +21,13 @@
 #define SETTLE_MS 45  /* the row covers two thirds of what is left in this long */
 #define GIVE .16f     /* past an end, in cards */
 #define ENTER_MS 130
-#define GROW_MS 150   /* the chosen card to the whole screen, while its game opens */
 
+#ifndef SCREEN_CARD
+#define SCREEN_CARD "/dev/dri/card1" /* the display, as in tools/system/bird-screen.h; card0 is the GPU */
+#endif
+#ifndef GROW_MS
+#define GROW_MS 150   /* the chosen card to the whole screen, while its game opens */
+#endif
 #define RUN_DIR (getenv("KIT_RUN") ? getenv("KIT_RUN") : "/run/bird")
 #define SCOPE (getenv("MENU_SCOPE") ? getenv("MENU_SCOPE") : "/usr/bin/bird-scope")
 #define ART_DIR (getenv("MENU_ART") ? getenv("MENU_ART") : "/storage/bird-data/Bird/app-files/scraper")
@@ -302,8 +307,8 @@ static bool next_picture(void)
 /* The choice goes where the chord's own program looks for it, and that program is
  * started the one way it has: Menu held and Select tapped, which bird-fixed-controls
  * hears outside the game's group of programs. A choice whose keys could not be
- * written is taken back. */
-static void switch_to(const char *path)
+ * written is taken back. True: it is on its way. */
+static bool switch_to(const char *path)
 {
     static const struct { int code, value; } keys[] = {
         { BTN_MODE, 0 }, { BTN_SELECT, 0 },
@@ -314,11 +319,11 @@ static void switch_to(const char *path)
     snprintf(temp, sizeof(temp), "%s.new", file);
     FILE *f = fopen(temp, "we");
     if (!f)
-        return;
+        return false;
     bool ok = fprintf(f, "%s\n%lld\n%s\n", front, boot_time_ms(), path) > 0;
     if (fclose(f) || !ok || rename(temp, file)) {
         unlink(temp);
-        return;
+        return false;
     }
     const char *test = getenv("MENU_KEYS");
     int fd = open(test ? test : "/dev/input/event4", O_WRONLY | O_CLOEXEC);
@@ -334,10 +339,20 @@ static void switch_to(const char *path)
         close(fd);
     if (!ok)
         unlink(file);
+    return ok;
 }
 
-/* The chosen card fills the screen while its game opens. The game's end ends
- * this program too, so a quick one cuts it short. */
+/* While the card grows, the word to end ends this program where it stands: the
+ * host waits for it, and there is nothing left to put away. */
+static void leave(int number)
+{
+    (void)number;
+    go_on(); /* a game that was stopped for this menu */
+    _exit(0);
+}
+
+/* The chosen card fills the screen while its game opens. The host waits for this
+ * program when the game is told to end, so that word stops the movement at once. */
 static void grow(void)
 {
     struct other *o = others + other_at;
@@ -348,8 +363,11 @@ static void grow(void)
     float large = KIT_W / fw < KIT_H / fh ? KIT_W / fw : KIT_H / fh;
     int64_t start = kit_now();
     seen = screen;
-    for (float t = 0; t < 1 && !gone;) {
-        t = (kit_now() - start) / (float)GROW_MS;
+    signal(SIGTERM, leave);
+    signal(SIGINT, leave);
+    signal(SIGHUP, leave);
+    for (float t = 0; GROW_MS > 0 && t < 1 && !gone;) {
+        t = (kit_now() - start) / (float)(GROW_MS ? GROW_MS : 1);
         t = t > 1 ? 1 : t;
         float eased = t * (2 - t), scale = small + (large - small) * eased;
         float centre_y = from_y + (KIT_H / 2.f - from_y) * eased;
@@ -362,19 +380,37 @@ static void grow(void)
         kit_changed(0, 0, KIT_W, KIT_H);
         bool paced = next_picture();
         kit_show();
-        if (!paced)
-            kit_wait(16);
+        alarm(10);
+        /* Buttons mean nothing now; only a host that is gone does. */
+        struct kit_event e;
+        while ((e = kit_wait(paced ? 0 : 16)).type != KIT_TIME && e.type != KIT_QUIT && !gone)
+            paced = true;
     }
 }
 
-/* From the second tap until a choice. */
-static void switcher(bool *quit)
+/* The choice, asked for at once: the card grows while the game ends, so nothing
+ * waits for the movement. False: it could not be asked, and the game goes on. */
+static bool go_to(const char *path)
 {
+    int codes[KIT_BUTTONS], held_down = kit_ungrab(codes, KIT_BUTTONS); /* so the keys are heard */
+    if (!switch_to(path)) {
+        press_again(codes, held_down); /* what is held is the game's */
+        return false;
+    }
+    say("leaving", ""); /* a host that looks only now and then looks often */
+    grow();
+    return true;
+}
+
+/* From the second tap until a choice. True: another game is on its way. */
+static bool switcher(bool *quit)
+{
+    bool chosen = false;
     bool warm = true;
     float position = 0, give = 0;
     int64_t entered = kit_now(), last = entered;
     const char *test = getenv("MENU_CARD");
-    screen_card = open(test ? test : "/dev/dri/card0", O_RDWR | O_CLOEXEC);
+    screen_card = open(test ? test : SCREEN_CARD, O_RDWR | O_CLOEXEC);
     while (!gone) {
         int64_t now = kit_now();
         float passed = (float)(now - last), in = (now - entered) / (float)ENTER_MS;
@@ -422,13 +458,12 @@ static void switcher(bool *quit)
             } else if (e.type == KIT_PRESS)
                 give = by * GIVE; /* it gives, and settles back */
         } else if (e.type == KIT_PRESS && e.code == KIT_A) {
-            kit_release(); /* so the keys below are heard */
-            switch_to(others[other_at].path);
-            grow();
+            chosen = go_to(others[other_at].path);
             break;
         } else if (e.type == KIT_PRESS && (e.code == KIT_B || e.code == KIT_MENU))
             break;
     }
     if (screen_card >= 0)
         close(screen_card);
+    return chosen;
 }
