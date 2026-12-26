@@ -84,6 +84,7 @@ A separate review on 2026-12-26 found no way to read or write memory or files. I
 not bounded and that the trial before a theme is chosen is easy to pass: both limits above answer the first.
 The trial is only a filter. Random programs go through the address and behaviour checkers
 (`test-plumage.sh`). The supervisor's reading of `script.h` is owed before a build carries it.
+[fuzz.c](../tools/plumage/fuzz.c) does the same following coverage, over programs, a pack's tables and whole files.
 
 A theme can still be ugly or unreadable. Holding L2 and R2 at a start leads back to our menu.
 

@@ -367,15 +367,26 @@ show this page like any other.
 
 ## Tiles
 
-**Manage > Appearance > Home tiles** changes any of the nine, on rows 1 to 9. There are eleven roots: the nine
-above, Favorites and Collections. A tile that takes a root another tile has swaps with it.
+Home holds 2 to 18 tiles. A tile is a root, a system or a game. It starts as the nine roots above.
 
+- **Add:** Y on a root, a system or a game, then **Home** on the "Add to" page. It is the last row, so
+  Y, Up, A does it. A new tile goes just before Manage.
+- **Move or remove:** Y on a tile. The page starts with **Move earlier**, **Move later** and **Home**
+  (ticked; choosing it takes the tile off).
+- **Manage and Quit always have a tile.** Without them nobody could change it back or switch off.
 - **A root without a tile stays in reach.** Favorites and Collections are then the last rows of Play, any
   other root the last row of Manage.
-- **Manage and Quit always have a tile.** Without them nobody could change it back or switch off.
-- `Bird/state/home-tiles` holds the nine ids on one line, such as
-  `play listen read watch favorites tools recent manage quit`. Anything else in it is
-  ignored whole, and the nine above are used.
+- **Manage > Appearance > Home tiles** still sets which root stands on each of the first nine places.
+- `Bird/state/home-tiles`: root ids separated by spaces, as
+  `play listen read watch favorites tools recent manage quit`. A system or game tile is a line of its own,
+  its address, a tab and the name shown, as `system:SNES<tab>SNES`. A file that is damaged in any way,
+  has fewer than 2 or more than 18 tiles, or lacks Manage or Quit is ignored whole, and the nine are used.
+  A file is never saved past 4,094 bytes: a tile that would pass that is not added, and the menu says so.
+  An older build ignores a file with a system or game tile and shows the nine; changing a tile there loses the others.
+- **A tile whose game or system is gone** keeps its name. A does nothing on it; Y takes it off.
+
+A look draws every tile, or says how many it holds at once (`LOOK_HOME_CAP`, [FRONTENDS](FRONTENDS.md)).
+In such a look the others are a page on: a press that goes round the end of the page turns it.
 
 `Bird/choices.txt` can also leave out a row or page below the roots: `-menu-` and its id with
 dashes, such as `-menu-manage-system-diagnostics`. An update keeps such lines.
@@ -530,6 +541,11 @@ The slot menu ([slot-launcher.c](../launcher/slot-launcher.c)) does not use the 
 Builds up to 15 have the old places.
 
 ## What it costs
+
+Any number of home tiles, against main on 2026-12-26: the early menu program is 4.4 KB larger, 2.5 KB
+compressed, about 0.1 ms of a start by the same rate (estimate). It reaches the first picture in fewer
+instructions than before in all 79 looks, because the same change stops searching pages for a root without
+a tile where none can be (counted on a computer, not timed on a handheld). No file is added.
 
 Host figures against the menu before, dc14c0e. The menu program is 3.1 KB larger compressed.
 One step in a list writes the same pixels with the same two system calls. Opening Home
