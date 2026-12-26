@@ -7391,6 +7391,38 @@ static int run_card_catalog_tests(void) {
                         fake_payload_offset == CATALOG_BINARY_HEADER_BYTES,
                     "an unchanged list was read whole");
 
+        /* A new list while a row is held: the move is over first, what was
+         * held is back in its place and nothing is written. */
+        {
+            u32 first, second;
+            host_load_catalog_bytes(card, card_bytes);
+            clear_favorites();
+            favorite_places[0] = ITEM_SYSTEM | 0U;
+            favorite_places[1] = ITEM_SYSTEM | 1U;
+            favorite_place_count = 2U;
+            first = favorite_places[0];
+            second = favorite_places[1];
+            view = VIEW_FAVORITES;
+            selection = 0U;
+            move_start(1);
+            struct input_event down = { .type = EV_KEY, .code = BTN_DPAD_DOWN, .value = 1 };
+            move_input(&down);
+            ok &= check(move_mode == MOVE_HOLDING && favorite_places[1] == first,
+                        "the row was not held and carried");
+            reset_fake_file(FAKE_FD, 0, 0);
+            fake_payload = grown;
+            fake_payload_bytes = grown_bytes;
+            fake_rename_new_path[0] = 0;
+            refresh_card_catalog();
+            ok &= check(!move_mode && catalog.entry_count == 8U && favorite_places[0] == first &&
+                            favorite_places[1] == second && !fake_rename_new_path[0],
+                        "a new list found a row still held");
+            clear_favorites();
+            view = VIEW_GAMES;
+            selection = 2U;
+            pool = catalog.pool;
+        }
+
         /* Recent and Favorites follow by path as well. */
         host_load_catalog_bytes(card, card_bytes);
         old_beta = catalog_find_entry_by_path(beta, (u32)strlen(beta));

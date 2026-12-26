@@ -121,16 +121,28 @@ static __attribute__((noinline, minsize)) int move_save(void) {
     return move_in_collection(open_name, line, after ? next : 0);
 }
 
+/* The order from before the pick up, in memory. The view may have changed. */
 static __attribute__((noinline, minsize)) void move_put_back(void) {
-    u32 count;
     move_mark(0);
-    if (view == VIEW_MENU) {
+    if (move_view == VIEW_MENU) {
         for (u32 i = 0U; i < home_count; i++) home_tile[i] = (u8)move_kept[i];
-        menu_row_count = home_page_rows(menu_row, &menu_row_muted);
-    } else {
-        u32 *list = move_list(&count);
-        for (u32 i = 0U; i < count; i++) list[i] = move_kept[i];
+        if (view == VIEW_MENU && !menu_page)
+            menu_row_count = home_page_rows(menu_row, &menu_row_muted);
+        return;
     }
+    u32 *list = move_view == VIEW_FAVORITES ? favorite_places : open_items;
+    u32 count = move_view == VIEW_FAVORITES ? favorite_place_count : open_count;
+    for (u32 i = 0U; i < count; i++) list[i] = move_kept[i];
+}
+
+/* Ends arranging with nothing written: what is held goes back. 1 if there was
+ * anything to end. Before a new game list is taken over, too: the kept order
+ * holds the old list's numbers. */
+static __attribute__((noinline, minsize)) int move_end(void) {
+    if (!move_mode) return 0;
+    if (move_mode == MOVE_HOLDING) move_put_back();
+    move_mode = MOVE_NONE;
+    return 1;
 }
 
 /* The row lit, on whatever page it is. */
@@ -158,8 +170,7 @@ static __attribute__((noinline, minsize)) int move_still(void) {
     if (view == move_view && !(view == VIEW_MENU && menu_page) &&
         (move_mode != MOVE_HOLDING || move_at < move_count()))
         return 1;
-    move_mark(0);
-    move_mode = MOVE_NONE;
+    (void)move_end();
     draw_screen();
     return 0;
 }
@@ -176,14 +187,7 @@ static __attribute__((noinline, minsize)) void move_input(const struct input_eve
         (void)handle_event(event);
         /* A look may use a direction to leave: what was held goes back. */
         if (view != move_view || (view == VIEW_MENU && menu_page)) {
-            u32 now = view, page = menu_page, at = selection;
-            view = move_view;
-            menu_page = 0U;
-            if (move_mode == MOVE_HOLDING) move_put_back();
-            view = now;
-            menu_page = page;
-            selection = at;
-            move_mode = MOVE_NONE;
+            (void)move_end();
             draw_screen();
             return;
         }

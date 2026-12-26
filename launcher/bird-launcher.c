@@ -665,6 +665,7 @@ static u32 favorite_removed = ITEM_NONE;
 enum { MOVE_NONE, MOVE_ARRANGING, MOVE_HOLDING };
 static u8 move_mode, move_once; /* bird-move.h */
 static int move_still(void);
+static int move_end(void);
 /* Names are shown in capitals, the only letters the menu has for names. */
 static char collection_file[COLLECTION_MAX][COLLECTION_NAME_MAX + 1U];
 static char collection_label[COLLECTION_MAX][COLLECTION_NAME_MAX + 1U];
@@ -8779,8 +8780,14 @@ static __attribute__((noinline, minsize)) void follow_catalog_change(
 }
 
 static void adopt_card_catalog_after_storage(void) {
-    if (catalog_runtime_active || catalog_load_runtime_once() != CATALOG_LOAD_ADOPTED) return;
+    if (catalog_runtime_active) return;
+    int moving = move_end(); /* before the numbers change */
+    if (catalog_load_runtime_once() != CATALOG_LOAD_ADOPTED) {
+        if (moving) draw_screen();
+        return;
+    }
     follow_catalog_change(&catalog_embedded, ITEM_NONE, ITEM_NONE);
+    if (moving) draw_screen();
 }
 
 /* The card's list was replaced behind the open menu. The one on the screen
@@ -8805,6 +8812,7 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
         if (outcome != CATALOG_LOAD_SAME) log_catalog_load(result, bytes);
         return;
     }
+    int moving = move_end(); /* first: its numbers are the old list's */
     if (view == VIEW_ADD) close_add();
     listed = place_listed_item(&here);
     origin_listed = place_listed_item(&recent_origin);
@@ -8823,6 +8831,7 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
     forget_pictures();
     follow_catalog_change(&previous, listed, origin_listed);
     refresh_menu();
+    if (moving) draw_screen(); /* the strip goes */
     preserve_early_handoff_state();
     if (previous.pool != catalog_embedded.pool)
         discard_pages(catalog_runtime_storage[slot ^ 1U],
