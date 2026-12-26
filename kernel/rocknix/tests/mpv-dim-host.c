@@ -6,6 +6,7 @@
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/file.h>
 #include <string.h>
 #include <sys/inotify.h>
 #include <sys/socket.h>
@@ -24,6 +25,8 @@ static const char *moved(const char *path) {
         !strcmp(path, "/run/bird/menu-dim") ? "run/menu-dim" :
         !strcmp(path, "/sys/class/backlight/backlight/brightness") ? "light" :
         !strcmp(path, "/storage/bird-data/Bird/state/menu-dim") ? "choice" :
+        !strcmp(path, "/storage/bird-data/Bird/state/lid-sound") ? "lid-sound" :
+        !strcmp(path, "/run/bird/stay-awake") ? "run/stay-awake" :
         !strcmp(path, "/tmp/mpvsocket") ? "mpv" : NULL;
     if (!name) {
         fprintf(stderr, "unexpected path %s\n", path);
@@ -41,6 +44,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
     case 26: n = inotify_init1((int)a0); break;
     case 27: n = inotify_add_watch((int)a0, moved((char *)a1), (uint32_t)a2); break;
     case 29: return 96;                       /* no key is held */
+    case 32: n = flock((int)a0, (int)a1); break;
     case 35: n = unlink(moved((char *)a1)); break;
     case 56: {
         /* AArch64 has another bit for O_NOFOLLOW. */

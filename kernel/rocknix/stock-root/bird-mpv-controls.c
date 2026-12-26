@@ -153,6 +153,7 @@ struct light {
     enum light_state state;
     int unwatched; /* music, or no picture at all */
     int paused;
+    int awake; /* 1 + the lock's descriptor while the lid may be shut on it */
     u64 quiet_since;
     char reply[REPLY_BYTES]; /* the line MPV is sending */
     u32 reply_length;
@@ -784,6 +785,26 @@ static int reply_has(const struct light *light, const char *text) {
     return 0;
 }
 
+/* Sound from Listen goes on behind a shut lid (docs/MUSIC.md), unless PLAY WITH
+ * LID CLOSED is off. The lock is the one of docs/APPS.md, "Stay awake". */
+static void keep_awake(struct light *light) {
+    int want = light->unwatched && !light->paused;
+    char text[4] = {0, 0, 0, 0};
+    int fd;
+    if (want && (fd = (int)sys_open("/storage/bird-data/Bird/state/lid-sound", O_RDONLY | O_CLOEXEC)) >= 0) {
+        if (sys_read(fd, text, 3U) == 3 && text[0] == 'o' && text[1] == 'f' && text[2] == 'f') want = 0;
+        sys_close(fd);
+    }
+    if (!want && light->awake) {
+        sys_close(light->awake - 1);
+        light->awake = 0;
+    } else if (want && !light->awake) {
+        fd = (int)sys_open("/run/bird/stay-awake", O_WRONLY | O_CREAT | O_CLOEXEC);
+        if (fd >= 0 && !syscall6(32, fd, 2 | 4, 0, 0, 0, 0)) light->awake = fd + 1; /* flock */
+        else if (fd >= 0) sys_close(fd);
+    }
+}
+
 static void handle_reply(struct light *light) {
     int rested = light->unwatched || light->paused;
     if (!reply_has(light, "\"property-change\"")) return;
@@ -792,6 +813,7 @@ static void handle_reply(struct light *light) {
     else if (reply_has(light, "\"name\":\"pause\""))
         light->paused = reply_has(light, "\"data\":true");
     else return;
+    keep_awake(light);
     /* The minute starts when watching ends, and a film starts lit. */
     if (rested != (light->unwatched || light->paused)) light_panel(light);
 }

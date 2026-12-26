@@ -45,6 +45,7 @@
 #include <pipewire/impl.h>
 #include <pipewire/pipewire.h>
 
+#include "bird-music.h"
 #include "bird-audio.h"
 
 PW_LOG_TOPIC_STATIC(topic, "mod.bird-audio");
@@ -849,6 +850,9 @@ static void publish_default(struct impl *impl, enum kind kind)
     const char *name = n ? prop(n, PW_KEY_NODE_NAME) : "";
     if (spa_streq(impl->chosen[kind], name))
         return;
+    /* Bluetooth headphones are gone: music behind a shut lid pauses (docs/MUSIC.md). */
+    if (kind == SINK && !strncmp(impl->chosen[kind], "bluez_output", 12) && strncmp(name, "bluez_output", 12))
+        bird_music_tell("unplugged");
     snprintf(impl->chosen[kind], sizeof(impl->chosen[kind]), "%s", name);
     if (*name)
         pw_impl_metadata_set_propertyf(impl->metadata, PW_ID_CORE, keys[kind], "Spa:String:JSON",

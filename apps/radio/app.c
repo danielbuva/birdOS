@@ -638,6 +638,20 @@ static const char *home_value(void *data, int row)
 }
 
 /* Manage > Content > KEEP PLAYING, off: the radio is as it was without it. */
+/* PLAY WITH LID CLOSED, off: the station pauses with the lid like anything else. */
+static bool lid_off(void)
+{
+    const char *path = getenv("BIRD_RADIO_LID_SETTING");
+    FILE *f = fopen(path ? path : "/storage/bird-data/Bird/state/lid-sound", "r");
+    char text[8] = "";
+    if (!f)
+        return false;
+    if (!fgets(text, sizeof(text), f))
+        text[0] = 0;
+    fclose(f);
+    return !strncmp(text, "off", 3);
+}
+
 static bool keep_off(void)
 {
     const char *path = getenv("BIRD_RADIO_SETTING");
@@ -664,7 +678,8 @@ int main(int argc, char **argv)
     snprintf(click_path, sizeof(click_path), "%s/cache/click", home);
     snprintf(ipc, sizeof(ipc), "%s/radio.ipc", run);
     snprintf(lease, sizeof(lease), "%s/stay-awake", run);
-    radio_player_init(&player, getenv("BIRD_RADIO_MPV") ? getenv("BIRD_RADIO_MPV") : "/usr/bin/mpv", ipc, lease);
+    radio_player_init(&player, getenv("BIRD_RADIO_MPV") ? getenv("BIRD_RADIO_MPV") : "/usr/bin/mpv", ipc,
+                      lid_off() ? NULL : lease);
     const char *keeper = getenv("BIRD_RADIO_KEEPER");
     keeper = keeper ? keeper : "/usr/bin/bird-music";
     player.keeper = access(keeper, X_OK) || keep_off() ? NULL : keeper;

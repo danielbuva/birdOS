@@ -71,7 +71,13 @@
 #ifndef BIRD_MUSIC_SCREEN /* the Listen player's socket */
 #define BIRD_MUSIC_SCREEN "/tmp/mpvsocket"
 #endif
-#define AWAKE BIRD_MUSIC_RUN "/stay-awake"
+/* PLAY WITH LID CLOSED (Manage > Content): the menu writes "off" or removes it. */
+#ifndef BIRD_MUSIC_LID_SETTING
+#define BIRD_MUSIC_LID_SETTING "/storage/bird-data/Bird/state/lid-sound"
+#endif
+#ifndef BIRD_MUSIC_LID /* bird-standby's note that the lid is shut */
+#define BIRD_MUSIC_LID "/run/lid-closed.flag"
+#endif
 #define PAUSED_EXIT_MS (30 * 60000L)
 #define STALL_MS 12000L
 #define RETRY_MAX_MS 16000L
@@ -91,6 +97,9 @@ static struct {
     bool paused;         /* by the person */
     bool held;           /* by what is on the card: a game, a film */
     bool quiet;          /* turned down for a game */
+    bool in_game;
+    bool resting;        /* the handheld sleeps */
+    bool was_held;       /* and what "held" was before it did */
     bool idle;           /* mpv has nothing loaded */
     bool live;           /* a stream: reopen it when it drops */
     bool ended;          /* mpv has closed a file since it last played one */
@@ -146,16 +155,27 @@ static void set_volume(void)
 
 static bool sounding(void) { return !k.paused && !k.held && !k.idle; }
 
-/* A closed lid only darkens the screen while music plays (docs/APPS.md, "Stay
- * awake"). While an app drives the player the lock is the app's. */
+static bool set_off(const char *path)
+{
+    char text[8] = "";
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return false;
+    ssize_t n = read(fd, text, sizeof(text) - 1);
+    close(fd);
+    return n >= 3 && !strncmp(text, "off", 3);
+}
+
+/* The lock that says: play on behind a shut lid. While an app drives the
+ * player the app says that for itself. */
 static void keep_awake(void)
 {
-    bool want = k.app < 0 && sounding();
+    bool want = k.app < 0 && sounding() && !set_off(BIRD_MUSIC_LID_SETTING);
     if (!want && k.awake >= 0) {
         close(k.awake);
         k.awake = -1;
     } else if (want && k.awake < 0) {
-        int fd = open(AWAKE, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+        int fd = open(BIRD_MUSIC_AWAKE, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
         /* bird-standby looks at the lock by taking it for an instant. */
         for (int i = 0; fd >= 0 && i < 20; i++) {
             if (!flock(fd, LOCK_EX | LOCK_NB)) {
@@ -230,7 +250,9 @@ static void settle(void)
     wifi(k.app < 0 && is_url(k.url) && !k.paused && !k.held);
     if (k.paused || k.held) {
         k.stall_at = k.retry_at = 0;
-        if (!k.paused_at)
+        if (k.resting)
+            k.paused_at = 0; /* a sleep is not a pause */
+        else if (!k.paused_at)
             k.paused_at = now_ms();
     } else {
         k.paused_at = 0;
@@ -333,26 +355,25 @@ static void hold(bool held)
     }
 }
 
-static void content(char *what, bool *in_game)
+static void content(char *what)
 {
     char *app = strchr(what, ' ');
     if (app)
         *app++ = 0;
     if (app && !strcmp(app, k.owner))
         return;
-    *in_game = !strcmp(what, "game");
-    k.quiet = *in_game && k.games == GAMES_QUIETER;
+    k.in_game = !strcmp(what, "game");
+    k.quiet = k.in_game && k.games == GAMES_QUIETER;
     if (!strcmp(what, "listen")) { /* a new song takes the old one's place */
         ending = k.app < 0;
         return;
     }
-    hold((*in_game && k.games == GAMES_PAUSE) || !strcmp(what, "watch") || !strcmp(what, "app"));
+    hold((k.in_game && k.games == GAMES_PAUSE) || !strcmp(what, "watch") || !strcmp(what, "app"));
     set_volume();
 }
 
 static void message(char *text)
 {
-    static bool in_game;
     char *rest = strchr(text, '\n');
     if (rest)
         *rest++ = 0;
@@ -364,16 +385,13 @@ static void message(char *text)
     } else if (!strcmp(text, "stop")) {
         ending = 1;
     } else if (!strcmp(text, "toggle")) {
-        k.paused = !k.paused;
-        hold(k.held);
-        if (k.live && is_url(k.url)) {
-            if (k.paused) {
-                send_mpv("{\"command\":[\"stop\"]}\n");
-                k.idle = true;
-            } else if (!k.held) {
-                load(k.url, 0);
-            }
+        /* The rows say PLAY while a game holds it too: then it plays now. */
+        k.paused = !k.paused && !k.held;
+        if (k.paused && k.live && is_url(k.url)) {
+            send_mpv("{\"command\":[\"stop\"]}\n");
+            k.idle = true;
         }
+        hold(false);
     } else if (!strcmp(text, "next")) {
         send_mpv("{\"command\":[\"playlist-next\"]}\n");
     } else if (!strcmp(text, "prev")) {
@@ -385,11 +403,37 @@ static void message(char *text)
     } else if (!strcmp(text, "games")) {
         k.games = (k.games + 1) % 3;
         games_write();
-        k.quiet = in_game && k.games == GAMES_QUIETER;
-        hold(in_game && k.games == GAMES_PAUSE);
+        k.quiet = k.in_game && k.games == GAMES_QUIETER;
+        hold(k.in_game && k.games == GAMES_PAUSE);
         set_volume();
+    } else if (!strcmp(text, "alone")) { /* the lid is shut and the game stands still */
+        k.quiet = false;
+        set_volume();
+    } else if (!strcmp(text, "rest")) {
+        if (!k.resting) {
+            k.resting = true;
+            k.was_held = k.held;
+            hold(true);
+        }
+    } else if (!strcmp(text, "wake")) {
+        k.quiet = k.in_game && k.games == GAMES_QUIETER;
+        set_volume();
+        if (k.resting) {
+            k.resting = false;
+            hold(k.was_held);
+        }
+    } else if (!strcmp(text, "unplugged")) {
+        /* Behind a shut lid nobody would hear that it plays into a bag. */
+        if (!k.paused && !access(BIRD_MUSIC_LID, F_OK)) {
+            k.paused = true;
+            if (k.live && is_url(k.url)) {
+                send_mpv("{\"command\":[\"stop\"]}\n");
+                k.idle = true;
+            }
+            hold(k.held);
+        }
     } else if (!strcmp(text, "content") && arg) {
-        content(arg, &in_game);
+        content(arg);
     } else if (!strcmp(text, "attach") && arg) {
         if (k.app >= 0)
             close(k.app);
@@ -400,6 +444,7 @@ static void message(char *text)
         k.paused = k.held = k.live = false;
         k.sleep_at = k.stall_at = k.retry_at = 0;
         k.volume = 100;
+        set_volume(); /* the player too, not only the number shown */
     } else if (!strcmp(text, "leave") && arg && rest) {
         char *title = strchr(rest, '\n');
         if (title)
@@ -461,7 +506,8 @@ static void event(const char *line)
         if (k.seek_to > 0 && strstr(line, "playback-restart")) {
             char cmd[96];
             snprintf(cmd, sizeof(cmd), "{\"command\":[\"seek\",%ld,\"absolute\"]}\n"
-                     "{\"command\":[\"set_property\",\"pause\",false]}\n", k.seek_to);
+                     "%s", k.seek_to, k.paused || k.held ? "" :
+                     "{\"command\":[\"set_property\",\"pause\",false]}\n");
             k.seek_to = 0;
             send_mpv(cmd);
         }

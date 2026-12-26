@@ -2080,6 +2080,12 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-content-lid",
+    "name": "Play lid shut",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-storage",
     "name": "Storage",
     "root": "manage",

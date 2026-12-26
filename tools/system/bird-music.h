@@ -13,7 +13,10 @@
 #endif
 #define BIRD_MUSIC_SOCKET BIRD_MUSIC_RUN "/music.sock" /* datagrams to the keeper */
 #define BIRD_MUSIC_PLAYER BIRD_MUSIC_RUN "/music-mpv.sock" /* mpv's JSON IPC */
-#define BIRD_MUSIC_NOW BIRD_MUSIC_RUN "/music.now" /* state, volume, in games, title */
+#define BIRD_MUSIC_NOW BIRD_MUSIC_RUN "/music.now" /* state, title, volume, in games, address */
+/* Held while music should go on behind a shut lid: bird-standby then stops
+ * the game or film that is open and lets only the sound go on. */
+#define BIRD_MUSIC_AWAKE BIRD_MUSIC_RUN "/music-awake"
 
 /* One datagram. False when nothing keeps music, which costs one failed send. */
 static inline int bird_music_tell(const char *text)

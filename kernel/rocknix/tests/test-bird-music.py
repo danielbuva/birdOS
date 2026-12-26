@@ -56,6 +56,7 @@ if True:
         "BIRD_MUSIC_RUN": run, "BIRD_MUSIC_MPV": tmp / "mpv", "BIRD_MUSIC_PHONE": tmp / "phone",
         "BIRD_MUSIC_SELF": keeper, "BIRD_MUSIC_SPAWN": tmp / "spawn", "BIRD_MUSIC_GAMES": tmp / "games",
         "BIRD_MUSIC_POSITIONS": tmp / "none",
+        "BIRD_MUSIC_LID_SETTING": tmp / "lid-sound", "BIRD_MUSIC_LID": tmp / "lid-closed",
     }
     flags = ["cc", "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror"]
     flags += [f'-D{name}="{value}"' for name, value in defines.items()]
@@ -97,7 +98,7 @@ if True:
 
     def awake():
         try:
-            with open(run / "stay-awake", "w") as lock:
+            with open(run / "music-awake", "w") as lock:
                 fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except OSError:
             return True
@@ -152,6 +153,27 @@ if True:
     tell("content watch")
     until(lambda: now()[0] == "paused")
     tell("content off")
+    until(lambda: now()[0] == "playing")
+    # PLAY LID SHUT off: no lock. The handheld sleeping pauses it, waking goes on.
+    (tmp / "lid-sound").write_text("off\n")
+    tell("alone")
+    until(lambda: not awake())
+    (tmp / "lid-sound").unlink()
+    tell("wake")
+    until(awake)
+    tell("rest")
+    until(lambda: now()[0] == "paused" and not awake())
+    tell("wake")
+    until(lambda: now()[0] == "playing")
+    # Headphones gone: only behind a shut lid.
+    tell("unplugged")
+    time.sleep(0.2)
+    assert now()[0] == "playing"
+    (tmp / "lid-closed").touch()
+    tell("unplugged")
+    until(lambda: now()[0] == "paused")
+    (tmp / "lid-closed").unlink()
+    tell("toggle")
     until(lambda: now()[0] == "playing")
     # Another song chosen in Listen takes its place.
     tell("content listen")
