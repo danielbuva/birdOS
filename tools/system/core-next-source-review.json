@@ -1017,7 +1017,7 @@
       "tools/system/applewin-roms.patch"
     ],
     "restriction": "none-recorded",
-    "sha256": "8e4cc673f0cc9e46e024151d3199f69cf8bef32bbd9928a31a08004aa8f4d0b9"
+    "sha256": "de0e52e316b40632888867db5e3c6ff3fded91a8732517cf41a24dbe50b2dfe3"
   },
   "core/arduous.tgz": {
     "evidence": [
@@ -1417,7 +1417,7 @@
       "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
     ],
     "restriction": "none-recorded",
-    "sha256": "8915f37555154dea6bc8b5801a03f21289ea9e8a876041546e0d6364ba16213b"
+    "sha256": "8ff232d82dd12d44d4e39cd6e334c721f252bdd0011bce65484037aa8ceecde0"
   },
   "core/x1.tgz": {
     "evidence": [
@@ -1431,7 +1431,7 @@
       "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
     ],
     "restriction": "none-recorded",
-    "sha256": "a40246ac5fa2ef669e30ed4f6be14aa65a2b3f3ce0c08022258ecd46a7773d4e"
+    "sha256": "1c85534afc4406ef8afa41738ba6d323479ea01165ab9e5f3da4bb8ae8df1768"
   },
   "core/np2kai.tgz": {
     "evidence": [
@@ -1447,7 +1447,7 @@
       "tools/system/np2kai-adpcm.patch"
     ],
     "restriction": "non-commercial",
-    "sha256": "ba8fc9ac89a05b4b4e9278cc15b4d41827a81085f11919e2906341bd01065bbb"
+    "sha256": "8080b89ac0f9a63c9430fd60b3c129f63c1dbbe38b41f086a1df802dd2b4b53b"
   },
   "core/opera.tgz": {
     "evidence": [
@@ -1460,7 +1460,7 @@
       "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
     ],
     "restriction": "non-commercial",
-    "sha256": "19acd85d486c7133f39281d6815925d9cfdd74af346c76eb14ba80800dc9b03e"
+    "sha256": "e6d554677d8094f3df2b2b995c1ee4dc99da3dc77b4c536fc094b0b53bf776f7"
   },
   "core/nano_j2me.tgz": {
     "evidence": [
@@ -1473,7 +1473,7 @@
       "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
     ],
     "restriction": "none-recorded",
-    "sha256": "0b4b944ae633d13841ebed70c2d672691de76190f790772d35c27cb42b69319e"
+    "sha256": "1dfc1eb749d310b5e8c7a85f48e4631a4b58c37a1c9383f4d8baa7a43eb6a9c8"
   },
   "core/vice_xvic.tgz": {
     "evidence": [
@@ -1538,7 +1538,7 @@
       "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
     ],
     "restriction": "non-commercial",
-    "sha256": "b197e480bb7c8e60b0f2090ca2bb5073bc8cb025d8ac4bbd5a0fe6554ea0b249"
+    "sha256": "a8418328ff964a6b24c2ae1f0c69738f429f38c0a3664bb8caa6eaa308324ae0"
   },
   "core/ecwolf.tgz": {
     "evidence": [
@@ -1551,7 +1551,7 @@
       "tools/system/ecwolf-marker.patch"
     ],
     "restriction": "none-recorded",
-    "sha256": "5c11c4aeb4ad3bbe315702c9869e6faeaf3a797658758f98f88324c94a155f25"
+    "sha256": "eda0719e0d93abea3667e658764cbab21c9f370c5f6e1166c31f39fe00c3e246"
   },
   "core/onscripter.tgz": {
     "evidence": [
@@ -1563,7 +1563,7 @@
       "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
     ],
     "restriction": "none-recorded",
-    "sha256": "5ffd0353849281f1c8e3a0a7e0497c8b165abe7bf8c37226e67a65e94089477b"
+    "sha256": "b66dd327c6cf34f90b482b9517c05b11671e3277f56507ca7fd354b6d1f14dc7"
   },
   "core/onscripter-libretro-common.tgz": {
     "evidence": [
@@ -1572,7 +1572,7 @@
     "license": "MIT (libretro-common file headers)",
     "patches": [],
     "restriction": "none-recorded",
-    "sha256": "7c6f7034f6431d253eb81967b17acd7814a872482aea1e2506770f4e738de4ae"
+    "sha256": "03a367c668237f13c37aedf3f4b0a5afd7ac6707bfefe354a5ab6ea9e4b91021"
   },
   "onscripter-deps.tar.xz": {
     "evidence": [
