@@ -761,12 +761,13 @@ static void play_on(bool for_music)
             stopped = true;
             bird_music_tell(music || for_music ? "alone" : "rest");
         }
-        if (!app && !job && stopped && !slow) {
-            slow = true;
+        /* Back up again for a download that starts beside the music. */
+        if (slow != (!app && !job && stopped)) {
+            slow = !slow;
             if (*saved.cpu)
-                put(CPU_GOV, "powersave\n");
+                put(CPU_GOV, slow ? "powersave\n" : saved.cpu);
             if (*saved.gpu)
-                put(GPU_GOV, "powersave\n");
+                put(GPU_GOV, slow ? "powersave\n" : saved.gpu);
         }
         /* Every round: a game may open after the lid closed, and a freeze may fail. */
         if (!app && stopped && !paused)

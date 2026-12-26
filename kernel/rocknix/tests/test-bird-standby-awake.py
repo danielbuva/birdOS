@@ -97,6 +97,17 @@ for sounds in (False, True):
     assert keeper.recv(64) == b"wake"
     os.remove(root + "/run/calls") if os.path.exists(root + "/run/calls") else None
 put("/run/calls", "")  # the next part removes it
+# Music alone puts the clocks down. A download that starts beside it brings them up.
+fcntl.flock(music, fcntl.LOCK_EX); fcntl.flock(lock, fcntl.LOCK_UN); put("/run/jack", "1")
+clock = lambda: read("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor")
+s = standby("lid", "close"); time.sleep(0.7)
+assert clock() == "powersave", clock()
+fcntl.flock(lock, fcntl.LOCK_EX); time.sleep(1.5)
+assert clock() == "schedutil", clock()
+fcntl.flock(lock, fcntl.LOCK_UN); time.sleep(1.5)
+assert clock() == "powersave", clock()
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0 and clock() == "schedutil"
+put("/run/calls", "")
 os.close(music); os.close(lock)
 keeper.close(); os.remove(root + "/run/bird/music.sock")
 os.remove(root + "/run/bird/music-awake"); os.remove(root + "/run/jack")
