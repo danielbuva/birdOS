@@ -171,6 +171,7 @@ cores_prepare_source() {
             sed -i 's/\r$//' mednafen/pce_fast/pcecd.h
             recipe_patch "$recipe/pce-io.patch" -p1 --fuzz=0
             recipe_patch "$recipe/pce-fast-state.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/pce-rows.patch" -p1 --fuzz=0
             recipe_patch "$recipe/pce-pixels.patch" -p1 --fuzz=0
             recipe_patch "$recipe/pce-ram.patch" -p1 --fuzz=0
             recipe_patch "$recipe/pce-start.patch" -p1 --fuzz=0 ;;
