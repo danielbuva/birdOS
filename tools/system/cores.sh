@@ -98,7 +98,8 @@ cores_prepare_source() {
         arq_gba)
             recipe_patch "$recipe/arqgba-crc.patch" -p1 --fuzz=0
             recipe_patch "$recipe/arqgba-arrive.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/arqgba-states.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/arqgba-states.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/arqgba-sound.patch" -p1 --fuzz=0 ;;
         beetle_ngp) recipe_patch "$recipe/ngp-flash.patch" -p1 --fuzz=0; recipe_patch "$recipe/ngp-lineage.patch" -p1 --fuzz=0 ;;
         mgba)
             recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0

@@ -4,7 +4,7 @@
 # 1 is the starting point of 2026-12-22, not the result of a test.
 81	1	-	e1c0eb176a2b22e5c6166e4643840951137d1242a6f1010cc27391da046af71d
 a5200	1	-	20b8a29e140a6610942d1e6adcbed8ddec3f4738859df53da7e910bb30d01fe7
-arq_gba	1	arqgba-crc.patch,arqgba-arrive.patch,arqgba-states.patch	b2cc959615196cbce2cff539b61834deb6590f32768bf7066102c26f217ec52a
+arq_gba	1	arqgba-crc.patch,arqgba-arrive.patch,arqgba-states.patch,arqgba-sound.patch	f8b80fde5a76ec579b55ad57baf953d6dbf3ea3eff6429e388ded31a43608e79
 arduous	1	-	1bd22c0c288eb5aea751ba891d0eff57d82085afc3ce4ebb7b7a9669ec9f742a
 atari800	1	-	650d41ce3e552f89c3b6263fcfaa3da1a05641689c7a9336d696615feed04978
 beetle_ngp	1	ngp-flash.patch,ngp-lineage.patch	3bb0d392a95b5e1aac252504d41ae9df328f1fecfe78b8853794895fbf917e04
