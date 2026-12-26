@@ -457,7 +457,7 @@ index, updates, the save queue, the second card, clips. So they wait for this on
 | The menu | Works. What would leave it [waits](MENU.md#a-game-that-still-closes): a game, an app, a restart |
 | Supervisor | Asks `bird-scope closed` before it starts anything, for what the menu can't know. A reload and sleep don't wait |
 | Restart, power off | Wait for it with `bird-scope closed`, in the same 27 s that an open game would get, then for its save |
-| Sleep | The screen goes dark at once. The processor is slowed only when the port has gone, unless the lid opens before |
+| Sleep | The screen goes dark at once. The processor is slowed only when the port has gone, also while music plays on, unless the lid opens before |
 | The exit buttons again | Nothing: the menu leaves out Select and Start for its first two seconds |
 
 **The limits** are those of the ordinary exit, counted from the one request: four seconds, or 20 while it writes to the card. A port that computes for a while and

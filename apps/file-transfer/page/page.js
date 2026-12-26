@@ -307,7 +307,7 @@ async function sendAll(list) {
   $("sending").hidden = true;
   $("drop").hidden = false;
   busy = false;
-  const REASON = { full: "the handheld is full", changed: "it changed on the handheld meanwhile", name: "the name doesn't work there", busy: "a game is still saving", broken: "the file is damaged", failed: "the handheld couldn't write it" };
+  const REASON = { full: "the handheld is full", changed: "it changed on the handheld meanwhile", name: "the name doesn't work there", psp: "the files of a PSP save belong together, so delete the old save in Files on the handheld first", busy: "a game is still saving", broken: "the file is damaged", failed: "the handheld couldn't write it" };
   tasks = tasks.filter((t) => !t.sent && fate(t) === "clash");
   note(`${stopped ? "Stopped. " : ""}${counted(sent, "item")} sent.` + (sent ? " They're in the menu when you close file sharing on the handheld." : "") +
     failed.slice(0, 5).map(([t, word]) => ` ${t.title}: ${REASON[word] || word}.`).join(""));
@@ -337,7 +337,7 @@ async function look(path) {
         const remove = make("button", { className: "quiet", textContent: "Delete" });
         remove.onclick = async () => {
           if (remove.textContent === "Delete") { remove.textContent = f.folder ? "Delete all of it?" : "Really delete?"; setTimeout(() => { remove.textContent = "Delete"; }, 4000); return; }
-          try { const word = (await hand.ask("/api/remove", full)).trim(); if (word !== "ok") note("That couldn't be deleted."); look(path); } catch (error) { lost(error); }
+          try { const word = (await hand.ask("/api/remove", full)).trim(); if (word !== "ok") note(word === "busy" ? "A game is still saving. Try again in a moment." : "That couldn't be deleted."); look(path); } catch (error) { lost(error); }
         };
         const rename = make("button", { className: "quiet", textContent: "Rename" });
         rename.onclick = () => {
