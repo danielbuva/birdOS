@@ -17,7 +17,7 @@ In no build and not in the store's list.
 
 | File | What |
 | --- | --- |
-| `lib/libvulkan_panfrost.so` | PanVK of Mesa 26.3.3, for the Mali-G31 (Bifrost v7) alone, with [49 patches](upstream.tsv) |
+| `lib/libvulkan_panfrost.so` | PanVK of Mesa 26.3.3, for the Mali-G31 (Bifrost v7) alone, with [48 patches](upstream.tsv) |
 | `lib/libvulkan.so.1` | Khronos' loader. It looks nowhere but where `VK_DRIVER_FILES` points |
 | `lib/libSDL2-2.0.so.0` | birdOS's SDL, same version and patches, with Vulkan switched on |
 | `recomp/` | Empty stand-ins for GTK, see [recomps](#recomps) |
@@ -79,9 +79,9 @@ the pin here with it.
   (`vkCmdBindVertexBuffers2`). Then the range is that size, if the program doesn't ask for robust access and the size is no
   more than the draw can use. On a handheld, with
   PPSSPP changed to say it: 5.5 s, less processor work than with `cpu_index`, and the pictures drawn alike.
-- **Old depth in every tile (51).** When a pass goes on with the depth of an earlier one, the G31 left it out in some of the
-  tiles under a large triangle, and whole tiles of a floor or wall were missing. That was seen and repaired with the OpenGL driver,
-  which has the same rule. With Vulkan nobody has seen it yet. The price is depth loaded in tiles nothing is drawn to; not measured yet.
+- **Not needed: old depth in every tile.** The OpenGL driver loses pieces of a large triangle on the G31 when a pass goes on
+  with the depth of an earlier one, unless it loads that depth in every tile. A handheld drew [640 random scenes](../../tools/cloud/frame-path/vulkan-passes-pixels.c)
+  with this driver, in several passes and in one, and all were the same bit for bit. Loading every tile would cost about 0.35 ms a pass, so it is left out.
 - **Groups of four (14 and 17).** The G31 runs four threads together, not the eight that Mesa
   assumed for v7. Group operations stopped the chip.
 
