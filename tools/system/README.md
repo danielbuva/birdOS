@@ -4,8 +4,7 @@ How to build all of birdOS from pinned source: the kernel, the system and everyt
 
 Every `system*` stage builds [bird-init](../../docs/SUPERVISOR.md) and
 `bird-dev` into SYSTEM as PID 1 and its device helper. There is no systemd
-variant. For the installed private multilib build see the component identities
-and stage reuse rules.
+variant.
 Rebuild both frontends and affected providers before repacking. Test the
 actual migrated profile as well as a blank seed. Compare the extracted
 inventory to the manifest and repeat the handoff with each USB slot.
@@ -1320,7 +1319,7 @@ Retain named recovery for the older shell provider.
 
 The native guest exercises an ordinary app, surviving descendants, a
 pending record, name reuse, manager failure and a TERM-resistant child.
-The same disposable check ran on C. See the matched return measurements.
+The same disposable check ran on C.
 
 The pinned manager resolves the 128-bit suffix on the first Unit
 property read. Require the same Id, LoadState and ActiveState. Only
@@ -1423,7 +1422,6 @@ review. A digest establishes identity only.
   The build checks the starter's save directories, failures and mapper lifetime
   with temporary files. [check-drastic-save.c](check-drastic-save.c)
   exercises the arm64 glibc adapter built into the touch shim.
-  See gameplay checks.
   Keep optional DS cores separate.
 * PortMaster's sealed payload includes precompiled helpers, libraries and
   runtimes. The separate /work/providers/reader tree reproduces the selected

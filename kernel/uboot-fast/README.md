@@ -33,7 +33,7 @@ On the Mac, with Docker. The inputs, each checked by digest or name:
 | U-Boot and TF-A archives | `composition/boot`, downloaded by `tools/system/build.sh fetch-boot` |
 | ROCKNIX's patch archive | `composition/patches.tgz` |
 | Container | `ghcr.io/rocknix/rocknix-build`, pinned by digest in the script |
-| Compiler | ROCKNIX's own toolchain in `kernel/work/reusable/rocknix-uboot-toolchain-20260701.sparseimage`, attached with `hdiutil attach`. **The only copy is on the owner's Mac: keep it.** Without it, ROCKNIX's `toolchain` package at `3e4ee5852e` has to be built again |
+| Compiler | ROCKNIX's own toolchain in `kernel/work/reusable/rocknix-uboot-toolchain-20260701.sparseimage`, attached with `hdiutil attach`. It is not in the repository, so keep it. Without it, ROCKNIX's `toolchain` package at `3e4ee5852e` has to be built again |
 
 
 ```sh
@@ -102,7 +102,7 @@ descriptor chains. It verifies destinations and word addresses before
 each transfer, watches for CPU access to a live buffer, then checks
 placement and completion. Injected errors cover setup, transfer, shutdown
 and a single retry through the FIFO, including changed media and a failed
-reset. See card controller reads.
+reset.
 
 `spl:quiet-spl` leaves out the first stage's banner. Error messages stay.
 
@@ -114,7 +114,7 @@ the four changes to the original symbols and compare the PSCI handlers.
 The [BL31 check](check/bl31.py) also runs the linked console code with
 and without a valid control DTB. With the tree present it checks that
 both runtime fixups yield identical packed trees under the same modeled
-L2 geometry. See quiet BL31.
+L2 geometry.
 
 `restart-bl31` goes after it. BL31 ends every restart by shortening the
 watchdog to 0.5 s, but never reloads its count as Linux and U-Boot do. With a
@@ -127,8 +127,7 @@ like the one that misses (measured).
 For the legacy SPL, put `spl:card-waits` after `spl:card-idma`.
 This leaves proper's separate `card-quick` item in place. The linked
 [card scripts](check/spl_waits.py) check the first setup and the original
-waits on retry, including re-identification during DMA recovery. See
-short card waits.
+waits on retry, including re-identification during DMA recovery.
 
 `spl:card-25mhz` goes after `spl:card-waits` and is in no loader. The first setup leaves
 400 kHz for 25 MHz once the card has its address (CMD3), where the SD rules allow it.
@@ -232,7 +231,7 @@ Before a write on a unit:
 1. Match the board's SID and the card's CID and size to the unit's private record.
 2. Run [strap.py](check/strap.py) and check that Linux's `vdd-dram` range is
    1.1 to 1.2 V. See [LPDDR3](../../docs/LPDDR3.md#before-writing-a-unit).
-3. Read the first 16 MiB twice, compare, and keep a copy on the Mac.
+3. Read the first 16 MiB twice, compare, and keep a copy off the card.
 4. Zero sector 16, then write what differs, read it back, and write sector 16 last. A power cut then
    leaves no first stage with half written images ([why](../../tools/loader-model/README.md#writing-a-loader-file)).
    Reread all 16 MiB before restarting.

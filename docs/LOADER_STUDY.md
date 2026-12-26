@@ -150,8 +150,7 @@ filter and 5.03 in four parts for four cores. That is 22 ms of card time at best
 | and a start kernel of 3 MB instead | **about 360 E** |
 | and ideas 4 and 5, if the owner allows them | about 335 E |
 
-These add estimates from different runs, so they show a direction. ROM, RAM training and the power chip alone are about 55 ms. PaperPlane's first frame
-is at 1366 ms and its full menu near 1460 (measured on B).
+These add estimates from different runs, so they show a direction. ROM, RAM training and the power chip alone are about 55 ms.
 
 ## Where effort pays most
 

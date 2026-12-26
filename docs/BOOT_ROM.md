@@ -224,5 +224,5 @@ which means something has used that memory since. A's zeros at `rom_ocr` make th
 
 ## How others do it
 
-[BaseOS](BASEOS_BOOT.md) and PaperPlane take the same ROM as given (28.1 ms on B), and neither's
-notes mention keeping its card session. Mainline U-Boot identifies the card again.
+[BaseOS](BASEOS_BOOT.md) takes the same ROM as given, and its
+notes don't mention keeping its card session. Mainline U-Boot identifies the card again.

@@ -158,8 +158,8 @@ have the right names, sizes and checksums, and compares every large block of mem
 ## PCSX-ReARMed version
 
 2026-12-26. **Proposal: move the pin** from 228c14e (Aug 2025) to e18c574
-(libretro/pcsx_rearmed, 14 Dec 2026, 304 commits later). The recipe is ready as commit 81c713096,
-which the next one takes back, and waits for a comparison on a handheld. Until then the pin is unchanged. Everything here ran in qemu-user on
+(libretro/pcsx_rearmed, 14 Dec 2026, 304 commits later). The recipe is ready in commit 81c713096,
+which the following commit reverts, and waits for a comparison on a handheld. Until then the pin is unchanged. Everything here ran in qemu-user on
 generated or freely licensed programs, never on a unit and never with a commercial game.
 
 **A mistake in today's build.** The AArch64 core draws everything on the
