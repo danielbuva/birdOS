@@ -1,17 +1,7 @@
 Draw rows of eight pixels at once when a layer has no color math.
 --- a/tileimpl.h
 +++ b/tileimpl.h
-@@ -10,6 +10,9 @@
- #include "snes9x.h"
- #include "ppu.h"
- #include "tile.h"
-+#if defined(__aarch64__) && !defined(__AARCH64EB__)
-+#include <arm_neon.h>
-+#endif
- 
- extern struct SLineMatrixData	LineMatrixData[240];
- 
-@@ -231,6 +234,75 @@
+@@ -231,6 +231,62 @@
  	#define Z1	GFX.Z1
  	#define Z2	GFX.Z2
  
@@ -56,25 +46,12 @@ Draw rows of eight pixels at once when a layer has no color math.
 +			if (!any)
 +				return;
 +
-+#if defined(__aarch64__) && !defined(__AARCH64EB__)
-+			// Two- and four-bit tiles can address at most 16 colors.
-+			// For a pixel k, select bytes 2k and 2k+1 from the same palette.
-+			if (BG.PaletteMask)
-+			{
-+				uint16x8_t index = vmlaq_n_u16(vdupq_n_u16(0x100), vmovl_u8(pix), 0x202);
-+				uint8x16x2_t palette = vld1q_u8_x2((const uint8 *) colors);
-+				color = vreinterpretq_u16_u8(vqtbl2q_u8(palette, vreinterpretq_u8_u16(index)));
-+			}
-+			else
-+#endif
-+			{
-+				uint64	low = colors[p & 0xff] | (uint64) colors[p >> 8 & 0xff] << 16 |
-+					(uint64) colors[p >> 16 & 0xff] << 32 | (uint64) colors[p >> 24 & 0xff] << 48;
-+				uint64	high = colors[p >> 32 & 0xff] | (uint64) colors[p >> 40 & 0xff] << 16 |
-+					(uint64) colors[p >> 48 & 0xff] << 32 | (uint64) colors[p >> 56] << 48;
-+				__builtin_memcpy(&color, &low, 8);
-+				__builtin_memcpy((uint8 *) &color + 8, &high, 8);
-+			}
++			uint64	low = colors[p & 0xff] | (uint64) colors[p >> 8 & 0xff] << 16 |
++				(uint64) colors[p >> 16 & 0xff] << 32 | (uint64) colors[p >> 24 & 0xff] << 48;
++			uint64	high = colors[p >> 32 & 0xff] | (uint64) colors[p >> 40 & 0xff] << 16 |
++				(uint64) colors[p >> 48 & 0xff] << 32 | (uint64) colors[p >> 56] << 48;
++			__builtin_memcpy(&color, &low, 8);
++			__builtin_memcpy((uint8 *) &color + 8, &high, 8);
 +			__builtin_memcpy(&old_screen, screen, 16);
 +			const swords	wide = __builtin_convertvector(draw, swords);
 +			color = (color & (words) wide) | (old_screen & ~(words) wide);
@@ -87,7 +64,7 @@ Draw rows of eight pixels at once when a layer has no color math.
  	template<class PIXEL>
  	struct DrawTile16
  	{
-@@ -243,7 +315,7 @@
+@@ -243,7 +299,7 @@
  		{
  			CachedTile cache(Tile);
  			int32	l;
@@ -96,7 +73,7 @@ Draw rows of eight pixels at once when a layer has no color math.
  
  			cache.GetCachedTile();
  			if (cache.IsBlankTile())
-@@ -256,9 +328,7 @@
+@@ -256,9 +312,7 @@
  				OFFSET_IN_LINE;
  				for (l = LineCount; l > 0; l--, bp += 8 * Pitch, Offset += GFX.PPL)
  				{
@@ -107,7 +84,7 @@ Draw rows of eight pixels at once when a layer has no color math.
  				}
  			}
  			else
-@@ -268,9 +338,7 @@
+@@ -268,9 +322,7 @@
  				OFFSET_IN_LINE;
  				for (l = LineCount; l > 0; l--, bp += 8 * Pitch, Offset += GFX.PPL)
  				{
@@ -118,7 +95,7 @@ Draw rows of eight pixels at once when a layer has no color math.
  				}
  			}
  			else
-@@ -280,9 +348,7 @@
+@@ -280,9 +332,7 @@
  				OFFSET_IN_LINE;
  				for (l = LineCount; l > 0; l--, bp -= 8 * Pitch, Offset += GFX.PPL)
  				{
@@ -129,7 +106,7 @@ Draw rows of eight pixels at once when a layer has no color math.
  				}
  			}
  			else
-@@ -291,9 +357,7 @@
+@@ -291,9 +341,7 @@
  				OFFSET_IN_LINE;
  				for (l = LineCount; l > 0; l--, bp -= 8 * Pitch, Offset += GFX.PPL)
  				{
@@ -140,7 +117,7 @@ Draw rows of eight pixels at once when a layer has no color math.
  				}
  			}
  		}
-@@ -471,13 +535,54 @@
+@@ -471,13 +519,54 @@
  	#define Pix				0
  
  	template<class PIXEL>
@@ -196,7 +173,7 @@ Draw rows of eight pixels at once when a layer has no color math.
  
  			GFX.RealScreenColors = IPPU.ScreenColors;
  			GFX.ScreenColors = GFX.ClipColors ? BlackColourMap : GFX.RealScreenColors;
-@@ -487,8 +592,7 @@
+@@ -487,8 +576,7 @@
  			OFFSET_IN_LINE;
  			for (l = GFX.StartY; l <= GFX.EndY; l++, Offset += GFX.PPL)
  			{

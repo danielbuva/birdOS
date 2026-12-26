@@ -56,6 +56,17 @@ n64_tiles=0
 # A loaded Game Boy Advance state goes on just as it did when it was saved (docs/GO_BACK.md, "The repair alone").
 # For build 22, off until then. The build then checks it with check-runahead.py --mended.
 mgba_rest=0
+# List the changes to use in the six light cores, separated by spaces.
+# All are off pending handheld timings. See tools/a53/light/README.md.
+light_changes=
+light() {
+    [[ " $light_changes " = *" $1 "* ]] || return 0
+    case "$1" in
+        nestopia-sprites) sed -i 's/\r$//' source/core/NstPpu.[ch]pp ;;
+        genesis-envelopes) sed -i 's/\r$//' core/sound/ym2612.c ;;
+    esac
+    recipe_patch "$recipe/$1.patch" -p1 --fuzz=0
+}
 # Pinned core source preparation. Production supplies its existing aarch64
 # vendor work tree; the audit supplies a disposable tree with the same paths.
 cores_vendor_inputs() {
@@ -113,10 +124,10 @@ cores_prepare_source() {
         beetle_ngp) recipe_patch "$recipe/ngp-flash.patch" -p1 --fuzz=0; recipe_patch "$recipe/ngp-lineage.patch" -p1 --fuzz=0 ;;
         mgba)
             recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/mgba-objects.patch" -p1 --fuzz=0
+            light mgba-objects
             recipe_patch "$recipe/mgba-settle.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-arrive.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/mgba-thumb.patch" -p1 --fuzz=0
+            light mgba-thumb
             recipe_patch "$recipe/mgba-fast.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-small-save.patch" -p1 --fuzz=0
             if (( mgba_rest )); then recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0; fi
@@ -137,9 +148,9 @@ cores_prepare_source() {
         # what no register tells, and don't let saving move the machine.
         gambatte)
             recipe_patch "$recipe/gambatte-refuse.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/gambatte-palette.patch" -p1 --fuzz=0
+            light gambatte-palette
             recipe_patch "$recipe/gambatte-state.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/gambatte-steps.patch" -p1 --fuzz=0
+            light gambatte-steps
             # The game's clock when the handheld's went back.
             recipe_patch "$recipe/gambatte-clock.patch" -p1 --fuzz=0
             # The link cable over Wi-Fi: docs/NETPLAY.md.
@@ -166,36 +177,36 @@ cores_prepare_source() {
         nestopia)
             sed -i 's/\r$//' source/core/NstApu.cpp source/core/NstVideoFilterNone.cpp \
                 source/core/Nst{Cartridge,CartridgeInes,Crc32,ImageDatabase}.cpp source/core/NstImageDatabase.hpp \
-                source/core/api/NstApiCartridge.[ch]pp source/core/NstPpu.[ch]pp
+                source/core/api/NstApiCartridge.[ch]pp
             recipe_patch "$recipe/nestopia-state.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/nestopia-sprites.patch" -p1 --fuzz=0
+            light nestopia-sprites
             recipe_patch "$recipe/nestopia-pixels.patch" -p1 --fuzz=0
             recipe_patch "$recipe/nestopia-start.patch" -p1 --fuzz=0 ;;
         # FM busy time, bus refresh, pads and the sound still on its way.
         genesis_plus_gx)
             sed -i 's/\r$//' core/state.[ch] core/system.[ch] core/sound/sound.[ch] core/input_hw/gamepad.[ch] core/vdp_render.c core/loadrom.c core/z80/z80.c libretro/libretro.c
-            sed -i 's/\r$//' core/sound/ym2612.c
-            recipe_patch "$recipe/genesis-envelopes.patch" -p1 --fuzz=0
+            light genesis-envelopes
             recipe_patch "$recipe/genesis-state.patch" -p1 --fuzz=0
             recipe_patch "$recipe/genesis-pixels.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/genesis-planes.patch" -p1 --fuzz=0
+            light genesis-planes
             recipe_patch "$recipe/genesis-start.patch" -p1 --fuzz=0 ;;
         # Each channel's last level and the sound still on its way. Look before a load.
         beetle_pce_fast)
-            recipe_patch "$recipe/pce-wave.patch" -p1 --fuzz=0
             sed -i 's/\r$//' mednafen/pce_fast/pcecd.h
-            recipe_patch "$recipe/pce-io.patch" -p1 --fuzz=0
+            light pce-wave
+            light pce-io
             recipe_patch "$recipe/pce-fast-state.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/pce-rows.patch" -p1 --fuzz=0
+            light pce-rows
             recipe_patch "$recipe/pce-pixels.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/pce-ram.patch" -p1 --fuzz=0
+            light pce-ram
             recipe_patch "$recipe/pce-start.patch" -p1 --fuzz=0 ;;
         # A game file may be refused, but never end the frontend. No fingerprints of the game.
         snes9x)
             recipe_patch "$recipe/snes9x-load.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/snes9x-voices.patch" -p1 --fuzz=0
+            light snes9x-voices
             recipe_patch "$recipe/snes9x-pixels.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/snes9x-half.patch" -p1 --fuzz=0
+            light snes9x-palette
+            light snes9x-half
             recipe_patch "$recipe/snes9x-start.patch" -p1 --fuzz=0 ;;
         # Load a state right after saving one, as undo does. Tell the driver each
         # draw's vertex range. Unpack large disc reads beside the game, at a steady

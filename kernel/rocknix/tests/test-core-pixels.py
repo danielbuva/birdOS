@@ -93,10 +93,6 @@ SNES = """
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#if defined(__aarch64__) && !defined(__AARCH64EB__)
-#include <arm_neon.h>
-#endif
-static struct { unsigned PaletteMask; } BG;
 typedef uint8_t uint8; typedef int8_t int8; typedef uint16_t uint16; typedef int16_t int16; typedef uint32_t uint32; typedef uint64_t uint64;
 #define alwaysinline inline __attribute__((always_inline))
 static struct { uint16 *S, *ScreenColors; uint8 *DB, Z1, Z2; } GFX;
@@ -129,11 +125,7 @@ int main() {
         uint8 *tiles = (uint8 *)malloc(8), *depth[2]; uint16 *screen[2];
         for (int n = 0; n < 2; n++) { depth[n] = (uint8 *)malloc(size); screen[n] = (uint16 *)malloc(2 * size); }
         noise(tiles, 8); noise(depth[0], size); noise(screen[0], 2 * size);
-        BG.PaletteMask = turn & 4 ? 112 : 0;
-        for (int n = 0; n < 8; n++) {
-            if (BG.PaletteMask) tiles[n] &= 15;
-            if (rand() & 64) tiles[n] = 0;
-        }
+        for (int n = 0; n < 8; n++) if (rand() & 64) tiles[n] = 0;
         for (int n = 0; n < size; n++) if (rand() & 64) depth[0][n] = 0;
         memcpy(depth[1], depth[0], size); memcpy(screen[1], screen[0], 2 * size);
         GFX.Z1 = rand() >> 5; GFX.Z2 = rand() >> 5;
