@@ -542,6 +542,11 @@ if [[ $2 != console && $2 != console-packs ]]; then
     cp -al usr/config/ppsspp/PSP usr/share/ppsspp-defaults/
     sed -i 's|^SOURCE_DIR="/usr/config/ppsspp"$|SOURCE_DIR="/usr/share/ppsspp-defaults"|' usr/bin/start_ppsspp.sh
     grep -Fxq 'SOURCE_DIR="/usr/share/ppsspp-defaults"' usr/bin/start_ppsspp.sh
+    # The defaults are a link once PPSSPP is a part. Copy the files, also over such a link (bird-psp-ready.h).
+    sed -i -e 's/^if \[ ! -d "${CONF_DIR}" \]$/if [ -L "${CONF_DIR}" ] || [ ! -d "${CONF_DIR}" ]/' \
+        -e 's/^  cp -rf ${SOURCE_DIR} ${CONF_DIR}$/  rm -f ${CONF_DIR}\n  cp -rfL ${SOURCE_DIR} ${CONF_DIR}/' usr/bin/start_ppsspp.sh
+    grep -Fxq 'if [ -L "${CONF_DIR}" ] || [ ! -d "${CONF_DIR}" ]' usr/bin/start_ppsspp.sh
+    grep -Fxq '  cp -rfL ${SOURCE_DIR} ${CONF_DIR}' usr/bin/start_ppsspp.sh
     # Pictures are skipped only when the game falls behind, FrameSkip of them at most, and the
     # sound comes from PPSSPP 2's own mixer: 1.20 wrote its older one into every card's file.
     sed -i -e 's/^\tif \[ "${ASKIP}" = "1" \]; then$/\tif [ "${ASKIP}" != "0" ]; then/' \
