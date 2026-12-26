@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
@@ -38,6 +39,9 @@
 #define BIRD_WIFI_CARD "/sys/bus/sdio/devices/mmc2:0001:1"
 #ifndef BIRD_BONDS
 #define BIRD_BONDS "/storage/.cache/bluetooth"
+#endif
+#ifndef BIRD_SWITCH_LOCK
+#define BIRD_SWITCH_LOCK "/run/bird/bluetooth.lock"
 #endif
 
 extern char **environ;
@@ -557,6 +561,16 @@ static int scan(int seconds)
     return 0;
 }
 
+/* One switching at a time, the saved setting included. Else the start-up's
+ * "start", which read "on", could bring the daemon up after an "off". */
+static int hold_switch(void)
+{
+    int fd = open(BIRD_SWITCH_LOCK, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    while (fd >= 0 && flock(fd, LOCK_EX) && !stop)
+        ;
+    return fd;
+}
+
 static int start(void)
 {
     /* The radio's Wi-Fi half didn't answer at start, which leaves the whole
@@ -602,9 +616,16 @@ static void hold_radio_off(void)
     }
 }
 
+static int on(void)
+{
+    int held = hold_switch(), failed = setting("1") || start();
+    close(held);
+    return failed;
+}
+
 static int off(void)
 {
-    int failed = setting("0");
+    int held = hold_switch(), failed = setting("0");
     unit("stop", "wireplumber-bluetooth");
     failed |= unit("stop", "bluetooth") != 0;
     run((const char *const[]){ "modprobe", "-r", "uhid", NULL });
@@ -613,6 +634,7 @@ static int off(void)
      * frees memory the kernel still uses. */
     if (!access(UART_ADAPTER, F_OK))
         failed |= run((const char *const[]){ "modprobe", "-r", "hci_uart", NULL }) != 0;
+    close(held);
     return failed;
 }
 
@@ -765,7 +787,7 @@ static bool reopen_bus(void)
 static void switch_on(void)
 {
     say("TURNING ON");
-    screen_on = !setting("1") && !start();
+    screen_on = !on();
     if (!screen_on || !reopen_bus() || !wait_adapter()) {
         screen_on = bird_enabled(BIRD_SETTINGS);
         status = "BLUETOOTH DIDN'T RESPOND";
@@ -943,12 +965,13 @@ int main(int argc, char **argv)
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
     if (!strcmp(command, "on") && !arg)
-        return setting("1") || start();
+        return on();
     if (!strcmp(command, "off") && !arg)
         return off();
     if (!strcmp(command, "screen") && !arg)
         return screen();
     if (!strcmp(command, "start") && !arg) {
+        hold_switch();          /* until this program ends */
         if (bird_enabled(BIRD_SETTINGS))
             return start();
         hold_radio_off();

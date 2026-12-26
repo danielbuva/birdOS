@@ -68,6 +68,34 @@ def screen_test(tmp, dbus_flags):
             process_wait(child, "killed Bluetooth probe exit")
 
 
+def switch_test(tmp, dbus_flags):
+    """The start-up's "start" and a person's "off" at once: off stays off."""
+    program, settings, log, bins = tmp / "switch", tmp / "system.cfg", tmp / "log", tmp / "bins"
+    subprocess.run([os.environ.get("CC", "clang"), "-std=gnu11", "-O1", *dbus_flags, "-I", REPO / "launcher",
+                    f'-DBIRD_SETTINGS="{settings}"', f'-DBIRD_SWITCH_LOCK="{tmp}/lock"', f'-DBIRD_BONDS="{tmp}/bonds"',
+                    "-o", program, SYSTEM / "bird-bluetooth.c", "-ldbus-1"], check=True)
+    bins.mkdir()
+    stubs = {"bash": f'[ "$1" != -c ] || echo "controllers.bluetooth.enabled=$4" >"{settings}"',
+             "modprobe": f'echo "$@" >>"{log}"; [ "$1" = -r ] || sleep .3', "systemctl": f'echo "$@" >>"{log}"'}
+    for name, text in stubs.items():
+        (bins / name).write_text(f"#!/bin/sh\n{text}\n")
+        (bins / name).chmod(0o755)
+    env = dict(os.environ, PATH=f"{bins}:{os.environ['PATH']}")
+    settings.write_text("controllers.bluetooth.enabled=1\n")
+    start = subprocess.Popen([program, "start"], env=env)
+    end = time.monotonic() + 5
+    while not log.exists() and time.monotonic() < end:
+        time.sleep(.01)
+    subprocess.run([program, "off"], env=env, check=True)
+    assert start.wait(timeout=10) == 0
+    did = log.read_text().splitlines()
+    assert did.index("start bluetooth") < did.index("stop bluetooth"), did
+    # And the other way round: what waits looks at the switch only then.
+    log.unlink()
+    subprocess.run([program, "start"], env=env, check=True)
+    assert not log.exists(), log.read_text()
+
+
 with tempfile.TemporaryDirectory() as tmp:
     probe = Path(tmp) / "probe"
     subprocess.run([os.environ.get("CC", "clang"), "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g",
@@ -82,6 +110,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         "-fsyntax-only", *dbus.stdout.split(), "-I", REPO / "launcher",
                         SYSTEM / "bird-bluetooth.c"], check=True)
         screen_test(Path(tmp), dbus.stdout.split())
+        switch_test(Path(tmp), dbus.stdout.split())
     else:
         print("skip - bird-bluetooth.c compile and screen: no libdbus headers on this host")
 

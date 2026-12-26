@@ -49,6 +49,7 @@ BLUETOOTH=${BIRD_BLUETOOTH_PROGRAM:-/usr/bin/bird-bluetooth}
 SYS_BT=${BIRD_SYS_CLASS_BLUETOOTH:-/sys/class/bluetooth}
 # On the card: the switch is saved, so a cut-off session must not leave it on.
 BT_OFF=${BIRD_LINK_BT_MARK:-/storage/bird-data/Bird/state/link-bt-was-off}
+SETTINGS=${BIRD_SETTINGS:-/storage/.config/system/configs/system.cfg}
 PSP_INI=${BIRD_PSP_CONFIG:-/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini}
 # Which resume point is aside (retroarch_netplay in run-content.sh), one record
 # for each player. "-", and so no record: nobody's saves are in place.
@@ -175,11 +176,14 @@ lan() {
 	say lan=up
 }
 
+bt_saved() { grep -qx controllers.bluetooth.enabled=1 "$SETTINGS"; } 2>/dev/null
+
 bt_up() {
 	mkdir -p "$RUN" "${BT_OFF%/*}" || return 1
 	[ -x "$BLUETOOTH" ] && [ -x "$LINKD" ] || { say bluetooth=missing; return 69; }
 	if [ ! -e "$SYS_BT/hci0" ]; then
-		: >"$BT_OFF" && sync "$BT_OFF" || return 1
+		# Left on, its adapter only not there yet: it stays on afterward.
+		bt_saved || { : >"$BT_OFF" && sync "$BT_OFF"; } || return 1
 		"$BLUETOOTH" on || return 69
 		for ((i = 0; i < TRIES; i++)); do
 			[ ! -e "$SYS_BT/hci0" ] || break
@@ -192,7 +196,10 @@ bt_up() {
 
 bt_down() {
 	[ -e "$BT_OFF" ] || return 0
-	"$BLUETOOTH" off && rm -f "$BT_OFF"
+	"$BLUETOOTH" off
+	# Also when the driver would not go: kept, the mark would later switch off
+	# what a person has switched on since.
+	! bt_saved && rm -f "$BT_OFF"
 }
 
 relay_lives() {
