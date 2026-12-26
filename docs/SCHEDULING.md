@@ -133,8 +133,8 @@ Pictures a second, processor time and button to picture stayed the same. The thr
   covers every program without touching one, 32-bit ports too.
 - [bird-audio.c](../tools/system/bird-audio.c) puts the server's main thread there while a Pulse program plays, and
   back afterward. Not before: at the start this thread looks for the sound cards, which is long work beside the menu.
-- `SDLAudioP…` stays at nice -20. On a computer that was enough once the other two were raised (0 holes in three runs of 7 s,
-  5 to 6 before). A handheld has to confirm it.
+- `SDLAudioP…` stays at nice -20. On a computer that was enough once the other two were raised (0 holes in twelve runs of 7 s,
+  2 to 7 before). A handheld has to confirm it.
 
 RetroArch uses PipeWire directly, with a thread of its own at fifo 83, so nothing changes for it.
 
