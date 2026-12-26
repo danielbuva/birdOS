@@ -3,10 +3,10 @@
 The menu as little things on a floor of tiles. Home is the floor: each part of
 the menu is an object on its own tile (a handheld for Play, a record player for
 Listen, a stack of books for Read), and a red pointer hops from tile to tile
-with the D-pad. The chosen tile rises and turns gold. A list is a shelf of
-thick slabs with the chosen one pulled out, beside a card with what is known and
-the picture. Nothing moves at rest. It fits 2 to 18 home tiles and screens 720
-and 640 pixels wide.
+with the D-pad. The chosen tile turns gold and its thing lifts. A list is a stair of books with
+the chosen one pulled out, beside a card with what is known and the picture; only
+that book is named. Nothing moves at rest. It fits 2 to 18 home tiles and screens
+720 and 640 pixels wide.
 
 ## Cost
 
@@ -15,10 +15,11 @@ handheld.
 
 | What | Million instructions |
 | --- | --- |
-| A frame composed, on average over the look's frames | 3.4 (3.3 before it was finished) |
-| Everything up to the first picture at rest | about 22 (10) |
+| A frame composed, on average over the look's frames | 1.8 |
+| Everything up to the first picture at rest | about 8 |
 
-The early-start program packs to 311 KB (348 before); memory set aside for kept drawings: 2.5 MB more.
+The early-start program packs to about 241 KB. Its screens are flat colour, so
+it keeps no drawing of a background.
 
 ## Where things are
 

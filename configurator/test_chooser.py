@@ -776,6 +776,18 @@ class Chooser(unittest.TestCase):
         press("c-nintendo")
         self.assertEqual(self.mine(), "#p=standard")
 
+    def test_the_handheld_is_not_selected(self):
+        self.open("#make-look")
+        styles = self.page.evaluate("""() => ["#screen", "#base [data-key=a]", "#base", "#says-text"].map(q =>
+            getComputedStyle(document.querySelector(q)).userSelect)""")
+        self.assertEqual(styles, ["none"] * 4)
+        # Held on the handheld, a selection can't start in the text beside it.
+        started = """() => document.querySelector("#make h1").dispatchEvent(new Event("selectstart", { bubbles: true, cancelable: true }))"""
+        self.page.locator("#base").dispatch_event("pointerdown")
+        self.assertFalse(self.page.evaluate(started))
+        self.page.locator("#base").dispatch_event("pointerup")
+        self.assertTrue(self.page.evaluate(started))
+
     def test_apps_and_looks_reach_the_card(self):
         self.card()
         plan = self.plan()
