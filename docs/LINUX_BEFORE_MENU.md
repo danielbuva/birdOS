@@ -392,8 +392,8 @@ of ours uses them. Find a sensor by its device, not by its number.
 
 ## Fewer questions to the power chip
 
-The boot core waits about 5 ms for the power chip (row 6), and most of that is a 400 kHz bus. Counted on the emulated bus: 104 transfers in a start, 32 of them single
-reads before the supplies are known. A single read is 38 bits and four interrupts. Each further register in the same read is 9 bits.
+The boot core waits about 5 ms for the power chip (row 6), and most of that is a 400 kHz bus. Counted on the emulated bus: 104 transfers in a start, 29 of them single
+reads before the first voltage is set. A single read is 38 bits and four interrupts. Each further register in the same read is 9 bits.
 
 [`power_chip_blocks`](../tools/system/power-chip-blocks.patch) reads the interrupt switches (0x40 to 0x44), the voltages of the big supplies (0x83 to 0x86), the
 switches of the small ones (0x90, 0x91), their voltages (0x93 to 0x9f) and the interrupt states (0x48 to 0x4c) in one read each. The first four go into the register
@@ -404,7 +404,7 @@ cache that Linux keeps anyway, before anybody asks.
 - **None changes by being read.** The switches and voltages are plain settings, not among the registers Linux treats as changing by themselves. An interrupt state is
   cleared by writing a one to it, not by reading, and Linux already reads all five in one go at every interrupt of the chip.
 - **Not the battery gauge.** Its percentage is at 0xa4, its curve goes through 0xa1 and 0xa2. The last read ends at 0x9f, where a single read ends today.
-- **Counted:** 79 transfers in a start instead of 104, all 25 fewer on the path the boot core waits for. 1.8 ms less on the bus, and 25 waits for a transfer less.
+- **Counted:** 5 transfers instead of 29, all on the path the boot core waits for. 1.7 ms less on the bus, and 24 waits for a transfer less.
 - **The same writes** in each register. One order differs: today Linux switches off the interrupts of one register, clears its old states and goes on to the next. Now
   all five are off before the first is cleared. If a long read fails, Linux asks one by one as today. The values read count as the cache's starting values. That
   matters only when a driver writes its whole cache back, and none of this chip's drivers does.
