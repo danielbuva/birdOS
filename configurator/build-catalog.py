@@ -229,14 +229,15 @@ def build_model() -> dict:
         visit(oid, ())
 
     # A core that is a choice of its own (alpha-parts.py CHOSEN) comes only when it is
-    # picked: a named group leaves it out, "@all" takes it.
+    # picked: a named group leaves it out, "@all" takes it. An option marked "by_hand" is in no
+    # preset, "@all" included: only the person adds it.
     opt_in = runpy.run_path(str(ALPHA_PARTS))["CHOSEN"]
     presets = []
     for p in src["presets"]:
         chosen: list[str] = []
         for item in p["options"]:
             if item == "@all":
-                chosen += [o["id"] for o in options if o["status"] in SELECTABLE]
+                chosen += [o["id"] for o in options if o["status"] in SELECTABLE and not o.get("by_hand")]
             elif item.startswith("@"):
                 chosen += [o["id"] for o in options if o["group"] == item[1:] and o["status"] in SELECTABLE
                            and not opt_in & set(o["packs"])]

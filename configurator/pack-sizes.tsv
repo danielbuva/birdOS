@@ -88,3 +88,5 @@ core-cannonball	538288	2
 core-onscripter	1989344	2
 core-applewin	3460928	2
 core-hypseushw	9887184	2
+# dsperate: estimated from a test build (docs/DSPERATE.md), to be measured with the part
+dsperate	6200000	2

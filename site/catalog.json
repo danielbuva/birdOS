@@ -86,6 +86,22 @@
     "requires": [],
     "bios": [],
     "shared": [],
+    "id": "nds-dsperate",
+    "part": "dsperate",
+    "bytes": 3000000,
+    "name": "Nintendo DS with DSperate",
+    "desc": "Open-source Nintendo DS emulator.",
+    "covers": [
+     "nds-dsperate"
+    ],
+    "also": [
+     "nds"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "portmaster",
     "part": "portmaster-runtime",
     "bytes": 41222144,
@@ -4128,6 +4144,19 @@
    "bios": []
   },
   {
+   "id": "nds-dsperate",
+   "group": "standalone",
+   "name": "Nintendo DS (DSperate)",
+   "desc": "Open-source Nintendo DS emulator.",
+   "packs": [
+    "dsperate"
+   ],
+   "status": "untested",
+   "by_hand": true,
+   "requires": [],
+   "bios": []
+  },
+  {
    "id": "openbor",
    "group": "standalone",
    "name": "OpenBOR",
@@ -4585,6 +4614,10 @@
   "ds": {
    "bytes": 20201185,
    "download_bytes": 8048640
+  },
+  "dsperate": {
+   "bytes": 6200000,
+   "download_bytes": 3000000
   },
   "dtb-hdmi-on": {
    "bytes": 49090,

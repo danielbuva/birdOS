@@ -35,7 +35,7 @@ var birdBuild = (function () {
     catalog.options.forEach(o => { byId[o.id] = o; });
     Object.keys(UNDER).forEach(id => { const o = byId[id]; if (o && byId[UNDER[id]] && !o.requires.includes(UNDER[id])) o.requires = o.requires.concat(UNDER[id]); });
     const extras = catalog.options;
-    const base = systems.filter(o => !extras.some(c => c.covers.includes(o.id)));
+    const base = systems.filter(o => !extras.some(c => c.covers.concat(c.also || []).includes(o.id)));
     const listeners = [];
     const B = { catalog, offer, byId, systems, extras, image: null, S: null, guest: false, gone: 0, UNDER, stored, keep,
       real: () => !!offer.download, tried: id => offer.tried.includes(id), on: f => listeners.push(f) };
@@ -221,7 +221,7 @@ var birdBuild = (function () {
     // As the updater counts (handheld.py): the update file with every extra in it, and two copies of what this card has.
     B.updateRoom = () => bytes(new Set(catalog.options.map(o => o.id))) + 2 * bytes(B.S.sel);
     B.mySystems = function (sel) {
-      const covers = new Set(extras.filter(c => (sel || B.S.sel).has(c.id)).flatMap(c => c.covers));
+      const covers = new Set(extras.filter(c => (sel || B.S.sel).has(c.id)).flatMap(c => c.covers.concat(c.also || [])));
       return systems.filter(o => base.includes(o) || covers.has(o.id));
     };
     B.myExtras = () => extras.filter(o => B.S.sel.has(o.id)).map(o => o.id);

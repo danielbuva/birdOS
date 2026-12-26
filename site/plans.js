@@ -81,7 +81,7 @@ var birdPlans = (function () {
       groups: [{ id: "choices", name: "Optional parts", note: "Left out, these make the card smaller." }],
       options: choices.map(function (c) {
         return { id: c.id, name: c.name, desc: c.desc, group: "choices", status: "supported",
-          packs: [c.part].concat(c.shared), requires: c.requires, bios: c.bios, covers: c.covers };
+          packs: [c.part].concat(c.shared), requires: c.requires, bios: c.bios, covers: c.covers, also: c.also };
       }),
       emulators: offer.emulators || [],
       packs: packs,
