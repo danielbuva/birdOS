@@ -495,22 +495,44 @@ static int sp_has_picture(void) {
     return view_takes_pictures() && picture_width && picture_item == selected_game();
 }
 
+/* The room a game's details need on its postcard. */
+static u32 sp_told(struct look_lines *told) {
+    if (view == VIEW_ADD || view == VIEW_SEARCH || view == VIEW_CHOICES ||
+        !look_lines(told, in_small))
+        return 0U;
+    return told->what[0] ? 46U : 24U;
+}
+
 static void sp_picture(void) {
-    u32 x, y;
-    if (!sp_has_picture()) return;
-    x = SP_W - SP_LEFT - 8U - picture_width;
-    y = SP_H - 40U - picture_height;
-    for (u32 row = y - 6U; row < y + picture_height + 6U; row++)
-        for (u32 column = x - 6U; column < x + picture_width + 6U; column++)
+    struct look_lines told;
+    u32 x, y, under = sp_told(&told), wide = sp_has_picture() ? picture_width : 0U;
+    u32 high = sp_has_picture() ? picture_height : 0U;
+    if (!wide && !under) return;
+    if (under && wide < 280U) wide = 280U;
+    x = SP_W - SP_LEFT - 8U - wide;
+    y = SP_H - 40U - high - under;
+    for (u32 row = y - 6U; row < y + high + under + 6U; row++)
+        for (u32 column = x - 6U; column < x + wide + 6U; column++)
             sp_back[row * SP_W + column] = 0xf1ece0U;
+    if (under) {
+        int w = sp_small_width(told.who);
+        if (w > (int)wide) w = (int)wide;
+        (void)sp_small((int)x + ((int)wide - w) / 2, (int)(y + high) + 8, told.who, 0x1c1a16U, w);
+        w = sp_small_width(told.what);
+        if (w > (int)wide) w = (int)wide;
+        (void)sp_small((int)x + ((int)wide - w) / 2, (int)(y + high) + 30, told.what, 0x6a665cU, w);
+    }
+    if (!sp_has_picture()) return;
+    x += (wide - picture_width) / 2U;
     art_draw(sp_back + y * SP_W + x, SP_W, picture_blocks, picture_width, picture_height);
 }
 
 /* The first row the postcard covers. */
 static u32 sp_picture_row(void) {
-    u32 top;
-    if (!sp_has_picture()) return SP_ROWS;
-    top = SP_H - 46U - picture_height;
+    struct look_lines told;
+    u32 top, under = sp_told(&told), high = sp_has_picture() ? picture_height : 0U;
+    if (!high && !under) return SP_ROWS;
+    top = SP_H - 46U - high - under;
     return top < SP_BODY_Y ? 1U : (top - SP_BODY_Y) / SP_PITCH_Y + 1U;
 }
 

@@ -580,7 +580,14 @@ static void ln_record(const struct ln_root *r, u32 item) {
     ln_centre(&ln_note, 562, y - 2,
               ln_system(catalog_system_name(catalog_entry_system(item)), words, sizeof(words)),
               LN_FADED, 280);
-    if (ln_is_recent(item)) ln_centre(&ln_note, 562, y + 20, "opened lately", r->ink, 280);
+    struct look_lines told;
+    int under = y + 20;
+    if (look_lines(&told, in_small)) {
+        ln_centre(&ln_note, 562, under, told.who, LN_INK, 280);
+        ln_centre(&ln_note, 562, under + 20, told.what, LN_FADED, 280);
+        under += told.what[0] ? 40 : 20;
+    }
+    if (ln_is_recent(item)) ln_centre(&ln_note, 562, under, "opened lately", r->ink, 280);
 }
 
 /* ---- the left of the page ---- */

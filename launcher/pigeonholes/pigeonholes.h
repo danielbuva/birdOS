@@ -685,14 +685,21 @@ static void pg_foot(void) {
     struct pg_date now = pg_date_of(utc + pg_offset(utc));
     u32 length = 0U, hour = now.hour;
     pg_round((struct pg_rect){24, 376, 672, 3}, 1, 0xc3c8ceU, 0xc3c8ceU, 256U);
-    pg_icon(262, 406, PI_BIRD, 38, PG_INK, 256U);
+    struct look_lines told;
+    int known = view != VIEW_ADD && look_lines(&told, in_small);
+    if (!known) pg_icon(262, 406, PI_BIRD, 38, PG_INK, 256U);
     if (pg_clock.twelve) hour = hour % 12U ? hour % 12U : 12U;
     length = append_number(text, 0U, hour);
     text[length++] = ':';
     if (now.minute < 10U) text[length++] = '0';
     length = append_number(text, length, now.minute);
     text[length] = 0;
-    pg_middle(&pg_time, 360, 407, text, PG_INK, 200);
+    /* A game's details take the clock's and the bird's place while it is chosen. */
+    if (known) {
+        pg_middle(&pg_small, 360, 397, told.who, PG_INK, 380);
+        pg_middle(&pg_small, 360, 419, told.what, PG_FAINT, 380);
+    } else
+        pg_middle(&pg_time, 360, 407, text, PG_INK, 200);
     length = 0U;
     for (u32 i = 0U; i < 3U; i++) text[length++] = day[now.weekday][i];
     text[length++] = ' ';

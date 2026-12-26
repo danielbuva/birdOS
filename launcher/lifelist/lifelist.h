@@ -737,9 +737,19 @@ static void ll_record(const struct ll_bird *bird, u32 item) {
         text[n] = 0;
         ll_centre(&ll_note, 180, 462, text, LL_LEAF, 320);
     }
-    y = ll_field(y + 4, "Habitat",
-                 ll_system(catalog_system_name(catalog_entry_system(item)), habitat,
-                           sizeof(habitat)));
+    struct look_lines told;
+    int known = look_lines(&told, in_small);
+    y += 4;
+    if (known) {
+        ll_centre(&ll_note, 180, y + 2, told.who, LL_INK, 300);
+        ll_centre(&ll_note, 180, y + 24, told.what, LL_FADED, 300);
+        y += told.what[0] ? 52 : 30;
+    }
+    /* In one system's list the page's head already says which. */
+    if (!known || view != VIEW_GAMES)
+        y = ll_field(y, "Habitat",
+                     ll_system(catalog_system_name(catalog_entry_system(item)), habitat,
+                               sizeof(habitat)));
     if (seen && seen->first) {
         ll_when((long)seen->first, text);
         y = ll_field(y, "First seen", text);

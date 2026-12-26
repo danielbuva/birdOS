@@ -12,7 +12,7 @@ const OP = { pic: 1, text: 2, gamepic: 3, favorite: 4, help: 5, clock: 6, status
 const BIND = { name: 1, fullname: 2, games: 3, gamesnumber: 4, about: 5, developer: 6, publisher: 7, genre: 8, players: 9, year: 10, system: 11, position: 12 };
 const CASE = { none: 0, uppercase: 1, lowercase: 2, capitalize: 3 };
 const SIDE = { left: 0, top: 0, center: 1, right: 2, bottom: 2 };
-const LETTERS = [...Array(95).keys()].map((i) => i + 32).concat([...Array(96).keys()].map((i) => i + 160), [0x2019, 0x2013, 0x2026, 0x2022]);
+export const LETTERS = [...Array(95).keys()].map((i) => i + 32).concat([...Array(96).keys()].map((i) => i + 160), [0x2019, 0x2013, 0x2026, 0x2022]);
 const F = 16; // positions that need more than a pixel are in sixteenths
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };

@@ -866,12 +866,19 @@ static void hb_list(u32 root, int level) {
     /* Beside the card: the root's charm, and the game's picture or the root's name. */
     hb_link(602, 4, 8, 3);
     hb_piece_draw(&hb_piece[HB_SIDE]);
-    if (hb_pictured()) hb_picture(602, 302);
-    else {
+    struct look_lines told;
+    if (view == VIEW_ADD || !look_lines(&told, in_small)) told.who[0] = told.what[0] = 0;
+    int cy = told.who[0] ? 278 : 302, at = 318;
+    if (hb_pictured()) {
+        hb_picture(602, cy);
+        at = cy + (int)picture_height / 2 + 26;
+    } else {
         char name[48];
         hb_centred(&hb_head, 602, 214, hb_title(menu_node[root].label, name, sizeof(name)), tone,
                    256U, 200);
     }
+    if (told.who[0]) hb_centred(&hb_small, 602, at, told.who, HB_INK, 256U, 210);
+    if (told.what[0]) hb_centred(&hb_small, 602, at + 22, told.what, HB_DIM, 256U, 210);
 }
 
 /* The hummingbird, and the battery beside a little heart. */
