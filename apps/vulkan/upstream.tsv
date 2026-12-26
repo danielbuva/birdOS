@@ -47,6 +47,9 @@ patch	mesa	patches/0044-panvk-jm-reset-the-tiler-contexts-of-a-batch-without.pat
 patch	mesa	patches/0045-panvk-jm-don-t-compare-the-pools-own-buffers-with-ea.patch	Compares fewer buffers with each other when work is sent
 patch	mesa	patches/0046-panvk-a-depth-that-the-shader-promises-not-to-change.patch	A depth write that changes nothing no longer makes the chip shade hidden pixels
 patch	mesa	patches/0047-panvk-jm-take-the-vertex-range-of-an-indexed-draw-fr.patch	Nobody searches a draw's vertex range when the program binds just the vertices it uses
+patch	mesa	patches/0048-pan-bi-stop-a-schedule-that-can-t-win-follow-only-th.patch	The shader compiler gives up a schedule that can't win
+patch	mesa	patches/0049-panvk-jm-upload-the-constants-of-a-stage-only-when-t.patch	A stage's constants are uploaded only when they changed
+patch	mesa	patches/0050-panvk-jm-many-threads-look-for-the-index-range-of-a-.patch	Draws with up to 65,536 indices share that one job too, with a thread for every 1 KB
 git	wayland-protocols	https://gitlab.freedesktop.org/wayland/wayland-protocols.git	1.49	ee78491a237eaff9389a0ccf8680521d074407d3
 git	vulkan-headers	https://github.com/KhronosGroup/Vulkan-Headers	1.4.372	b32b336a4e540ca06c830c48deee337b6f5bca20
 git	vulkan-loader	https://github.com/KhronosGroup/Vulkan-Loader	1.4.372	624db06fcf3e47160a13aa9651601dc0f147c0dd

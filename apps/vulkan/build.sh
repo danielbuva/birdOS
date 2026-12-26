@@ -40,7 +40,8 @@ ninja -C "$b/protocols" install >/dev/null
 libs=$b/wp/share/pkgconfig:/usr/lib/$cross/pkgconfig:/usr/share/pkgconfig
 # driver-counts.tar.xz says which paths the driver takes while it draws and compiles shaders, so that GCC
 # makes those fast (README.md). It fits this compiler and these sources. Changed functions are built without it.
-args="'-mcpu=cortex-a53', '-mno-outline-atomics', '-fprofile-partial-training', '-Wno-missing-profile', \
+# GCC files the counts of private functions under the path of their file, so the build folder has to lie in the sources.
+args="'-mcpu=cortex-a53', '-mno-outline-atomics', '-fprofile-partial-training', '-Wmissing-profile', \
 '-Wno-error=coverage-mismatch', '-ffunction-sections', '-fno-ipa-cp-clone', '-fno-unroll-loops', '-fno-tracer'"
 cat >"$b/cross.ini" <<T
 [binaries]
@@ -61,13 +62,19 @@ cpu_family = 'aarch64'
 cpu = 'cortex-a53'
 endian = 'little'
 T
-meson setup "$b/mesa" "$src/mesa" --cross-file "$b/cross.ini" "${mesa[@]}" -Doptimization=2 -Db_ndebug=true -Db_pgo=use \
+driver=$src/mesa/in-use
+rm -rf "$driver"
+meson setup "$driver" "$src/mesa" --cross-file "$b/cross.ini" "${mesa[@]}" -Doptimization=2 -Db_ndebug=true -Db_pgo=use \
     -Dplatforms=wayland -Dvulkan-drivers=panfrost -Dvulkan-layers= -Dmesa-clc=system -Dprecomp-compiler=system \
     -Dllvm=disabled -Dxmlconfig=disabled -Dexpat=disabled -Dpanfrost-rust=false -Ddisplay-info=disabled \
     -Dzstd=enabled -Dshader-cache-max-size=32M >/dev/null
-tar -xJf "$recipe/driver-counts.tar.xz" -C "$b/mesa"
-ninja -C "$b/mesa" >/dev/null
-$cross-strip --strip-unneeded -o "$out/lib/libvulkan_panfrost.so" "$b/mesa/src/panfrost/vulkan/libvulkan_panfrost.so"
+tar -xJf "$recipe/driver-counts.tar.xz" -C "$driver"
+ninja -C "$driver" >"$b/driver.log" || { tail -40 "$b/driver.log" >&2; exit 1; }
+lost=$({ grep -o "profile for function '[^']*' not found" "$b/driver.log" || true; } | sort -u | wc -l)
+refused=$({ grep -o "control flow of function '[^']*'" "$b/driver.log" || true; } | sort -u | wc -l)
+echo "driver counts: $refused functions refused, $lost not found"
+[ "$refused" -le 20 ] && [ "$lost" -le 40 ] || { echo "The counts don't fit these sources: take them anew with driver-counts.sh" >&2; exit 1; }
+$cross-strip --strip-unneeded -o "$out/lib/libvulkan_panfrost.so" "$driver/src/panfrost/vulkan/libvulkan_panfrost.so"
 printf '{"file_format_version":"1.0.1","ICD":{"api_version":"1.3.0","library_path":"./libvulkan_panfrost.so"}}\n' >"$out/lib/driver.json"
 
 # The loader, which looks nowhere but where VK_DRIVER_FILES points.

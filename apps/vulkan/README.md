@@ -17,7 +17,7 @@ In no build and not in the store's list.
 
 | File | What |
 | --- | --- |
-| `lib/libvulkan_panfrost.so` | PanVK of Mesa 26.3.3, for the Mali-G31 (Bifrost v7) alone, with [45 patches](upstream.tsv) |
+| `lib/libvulkan_panfrost.so` | PanVK of Mesa 26.3.3, for the Mali-G31 (Bifrost v7) alone, with [48 patches](upstream.tsv) |
 | `lib/libvulkan.so.1` | Khronos' loader. It looks nowhere but where `VK_DRIVER_FILES` points |
 | `lib/libSDL2-2.0.so.0` | birdOS's SDL, same version and patches, with Vulkan switched on |
 | `recomp/` | Empty stand-ins for GTK, see [recomps](#recomps) |
@@ -50,14 +50,18 @@ the pin here with it.
 - **Recording a draw (34, 36 to 38, and the build from counts).** Counted in emulation, a draw like PPSSPP's takes
   3,686 instructions instead of 6,100, one like a port's 3,253 instead of 5,233. An earlier set without 37 and 38
   brought a picture of 800 draws from 5.47 to 4.47 ms of the processor on a handheld. `driver-counts.tar.xz` tells
-  GCC which paths run often. It fits GCC 14 and these sources. A function changed later is built without it.
+  GCC which paths run often. It fits GCC 14 and these sources. A function changed later is built without it, and `build.sh`
+  says how many there are. The build folder has to lie inside of Mesa's sources: with one outside, GCC found no counts for
+  4,500 private functions and didn't say so. 49 uploads a stage's constants only when they changed.
 - **Index ranges (36 to 38).** An indexed draw needs its lowest and highest index first. Upstream runs three jobs on
   the chip for each draw to find them, which costs the chip 0.12 ms, because each waits for the last one. 38 lets up
   to 64 draws share one job. On a handheld, 800
   draws like PPSSPP's then take the chip 137 ms instead of 204 and the processor 4.40 ms instead of 5.10, and 800 like a
   port's 156 instead of 247, with the same pictures bit for bit. The switch `PANVK_DEBUG=cpu_index` (36), off,
   lets the processor look when the draw is recorded. It gains the chip 5% more and costs the
-  processor more. Draws with more than 1,024 indices still run a job of their own each, so real scenes gain more than those 5%. With the switch, a program that writes its indices after recording gets wrong triangles, which Vulkan
+  processor more. Draws of 1,024 to 65,536 indices share the job too since 50, with a thread for every 1 KB of indices: a
+  picture with one draw of 3,000 indices among 14 takes a handheld's chip 6.31 ms instead of 6.72, small draws take as long
+  as before, and 21 pictures with indices of every kind are the same. Larger draws run jobs of their own. With the switch, a program that writes its indices after recording gets wrong triangles, which Vulkan
   allows it to do. PPSSPP 2.0.2 writes them before, by its source.
 - **Recordings that are sent again (40 to 44).** Upstream put job headers and tiler state back with the processor
   while the last run could still use them. That gives faults, or a wrong picture without a fault. Only a recording
