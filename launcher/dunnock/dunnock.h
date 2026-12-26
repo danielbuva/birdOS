@@ -579,8 +579,10 @@ static void dk_typing(void) {
 static int dk_hint(int x, const char *button, const char *word) {
     int wide = dk_width(DK_S, button, (u32)string_length(button)) + 12;
     if (wide < 26) wide = 26;
-    dk_box(x, DK_HINT_Y, wide, 27, DK_WHITE);
-    (void)dk_word(DK_S, x + 6, DK_HINT_Y + 5, button, DK_BLACK, DK_WHITE);
+    dk_box(x, DK_HINT_Y, wide, 27, bird_key_fill(button, DK_WHITE));
+    (void)dk_word(DK_S, x + 6, DK_HINT_Y + 5, bird_key_mark(button), bird_key_ink(button, DK_BLACK),
+                  bird_key_fill(button, DK_WHITE));
+    bird_key_over(button, x + wide / 2, DK_HINT_Y + 13, 24, bird_key_ink(button, DK_BLACK), dk_box);
     x += wide + 7;
     x = dk_word(DK_S, x, DK_HINT_Y + 5, word, DK_TEXT, DK_BLACK);
     return x + 18;
@@ -827,9 +829,9 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         (void)dk_word(DK_S, at.x + at.w - 28 - dk_width(DK_S, v->battery, (u32)string_length(v->battery)),
                       at.y + 28, v->battery, DK_QUIET, DK_BLACK);
     for (int i = 0; i < v->count; i++) {
-        int y = at.y + 62 + i * 50, lit = i == v->at;
+        int pitch = v->count > 5 ? 44 : 50, y = at.y + 62 + i * pitch, lit = i == v->at;
         u32 back = lit ? DK_WHITE : DK_FACE, ink = lit ? DK_BLACK : DK_TEXT;
-        dk_box(at.x + 16, y, at.w - 32, 44, back);
+        dk_box(at.x + 16, y, at.w - 32, pitch - 6, back);
         (void)dk_word(DK_M, at.x + 32, y + 12, v->label[i], ink, back);
         if (i == v->light) {
             int width = dk_width(DK_M, v->value, (u32)string_length(v->value)), end = at.x + at.w - 56;

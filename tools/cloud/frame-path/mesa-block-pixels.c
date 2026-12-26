@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  * Constants that lie in a buffer (uniform blocks). For every draw the driver copies the words that a shader reads by itself.
- * Stripes, each drawn with its own constants, in the ways programs set them. The last two are faults of Mesa 24.0.9: words
- * that the graphics chip writes in the same picture, and a block without a buffer, which ends the program there.
+ * Stripes, each drawn with its own constants, in the ways programs set them. Three are faults of Mesa 24.0.9: words that
+ * change in a buffer that stays bound (the draws go on with the old ones), words that the graphics chip writes in the same
+ * picture, and a block without a buffer. The last two end the program there, so each line is out before the next picture.
  *    cc -O2 -std=gnu11 mesa-block-pixels.c -ldl -o mesa-block-pixels
  *    LIBGL_DRIVERS_PATH=DRIVER ./mesa-block-pixels       leaves with 1 if a picture is wrong */
 #include "mesa-pixels.h"
@@ -40,10 +41,11 @@ static void draw(int i)
 
 int main(void)
 {
-    static const char *const ways[] = {"a range for each draw", "a new buffer for each draw", "changed between draws", "written by the graphics chip"};
+    static const char *const ways[] = {"a range for each draw", "a new buffer for each draw", "changed in a buffer that stays bound", "written by the graphics chip"};
     GLuint drawn[SHAPES], plain, writer, buffers[3];
     GLint color;
     const char *out = "o";
+    setvbuf(stdout, NULL, _IOLBF, 0);
     start();
     framebuffer(SIDE, SIDE, 0);
     for (int s = 0; s < SHAPES; s++) {
@@ -98,9 +100,15 @@ int main(void)
                     } else if (way == 1) {
                         gBufferData(GL_UNIFORM_BUFFER, WORDS * 4, data[i], GL_STREAM_DRAW);
                         gBindBufferBase(GL_UNIFORM_BUFFER, 0, buffers[0]);
-                    } else if (way == 2) {
-                        gBufferSubData(GL_UNIFORM_BUFFER, 0, WORDS * 4, data[i]);
-                        gBindBufferRange(GL_UNIFORM_BUFFER, 0, buffers[0], 0, WORDS * 4);
+                    } else if (way == 2) {   /* once through each of the two doors */
+                        if (!i) gBindBufferRange(GL_UNIFORM_BUFFER, 0, buffers[0], 0, WORDS * 4);
+                        void *to = i & 1 ? gMapBufferRange(GL_UNIFORM_BUFFER, 0, WORDS * 4, GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT) : NULL;
+                        if (to) {
+                            memcpy(to, data[i], WORDS * 4);
+                            gUnmapBuffer(GL_UNIFORM_BUFFER);
+                        } else {
+                            gBufferSubData(GL_UNIFORM_BUFFER, 0, WORDS * 4, data[i]);
+                        }
                     } else {
                         gUseProgram(writer);
                         gEnableVertexAttribArray(0);
@@ -117,7 +125,6 @@ int main(void)
                 }
                 verdict(name, look(SIDE, SIDE, stripe, 1), without);
             }
-    fflush(stdout);
     for (int s = 0; s < SHAPES; s++) {   /* what it reads is nobody's promise, that the program goes on is */
         gBindBufferBase(GL_UNIFORM_BUFFER, 0, 0);
         gUseProgram(drawn[s]);

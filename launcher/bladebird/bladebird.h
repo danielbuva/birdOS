@@ -950,6 +950,7 @@ static int blade_status(int right, u32 ink) {
     return x;
 }
 
+static void blade_dot(int x, int y, int w, int h, u32 tone) { blade_fill(x, y, x + w, y + h, tone, 256U); }
 static int blade_hint(int x, const char *button, const char *word, u32 ink) {
     char title[48];
     const char *name = blade_note(word, title, sizeof(title));
@@ -957,9 +958,10 @@ static int blade_hint(int x, const char *button, const char *word, u32 ink) {
     x -= width;
     (void)blade_text(&blade_small, x, 446, name, ink, 230U, width + 4, 0);
     x -= 16;
-    blade_disc(x, 447, 10, 0xf2f3f5U, 256U);
+    blade_disc(x, 447, 10, bird_key_fill(button, 0xf2f3f5U), 256U);
     width = blade_width(&blade_small, button);
-    (void)blade_text(&blade_small, x - width / 2, 447, button, 0x202328U, 256U, width + 4, 0);
+    (void)blade_text(&blade_small, x - width / 2, 447, bird_key_mark(button), bird_key_ink(button, 0x202328U), 256U, width + 4, 0);
+    bird_key_over(button, x, 447, 20, bird_key_ink(button, 0x202328U), blade_dot);
     return x - 24;
 }
 

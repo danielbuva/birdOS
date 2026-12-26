@@ -1029,6 +1029,7 @@ static void tn_widgets(void) {
     }
 }
 
+static void tn_key_dot(int x, int y, int w, int h, u32 tone) { tn_round((struct tn_rect){x, y, w, h}, 0, tone, 256U); }
 /* A button's letter in a disc, and what it does. */
 static int tn_hint(int x, const char *button, const char *word, int draw) {
     char title[48];
@@ -1037,8 +1038,9 @@ static int tn_hint(int x, const char *button, const char *word, int draw) {
     if (disc < 24) disc = 24;
     width = disc + 7 + tn_width(&tn_small, name);
     if (draw) {
-        tn_round((struct tn_rect){x, 448, disc, 24}, 12, TN_WHITE, 256U);
-        tn_middle(&tn_small, x + disc / 2, 460, button, TN_INK, 256U, disc);
+        tn_round((struct tn_rect){x, 448, disc, 24}, 12, bird_key_fill(button, TN_WHITE), 256U);
+        tn_middle(&tn_small, x + disc / 2, 460, bird_key_mark(button), bird_key_ink(button, TN_INK), 256U, disc);
+        bird_key_over(button, x + disc / 2, 460, 22, bird_key_ink(button, TN_INK), tn_key_dot);
         (void)tn_text(&tn_small, x + disc + 7, 460, name, TN_WHITE, 256U, 140);
     }
     return width;
@@ -1589,7 +1591,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     for (int row = 0; row < v->count; row++) {
         int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
         u32 tone = lit ? TN_WHITE : TN_INK;
-        static const u32 hue[QUICK_ROWS] = {0xe0465aU, 0x10a07aU, 0xf09a10U, 0x3d6fe0U, 0x8a4fd0U};
+        static const u32 hue[QUICK_ROWS] = {0xe0465aU, 0x10a07aU, 0xf09a10U, 0x3d6fe0U, 0x8a4fd0U, 0x4f6d7aU};
         if (lit) tn_slab(x0 + 14, mid - 21, x1 - 14, mid + 21, 16, hue[row]);
         tn_slab(x0 + 22, mid - 9, x0 + 36, mid + 9, 5, lit ? TN_WHITE : hue[row]);
         if (row == v->light) {

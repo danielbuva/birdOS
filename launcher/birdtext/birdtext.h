@@ -191,6 +191,7 @@ static u32 ttx_line(const u8 *rows, u32 line) {
 /* The character's eight rows of five points: the mark, then the seven. */
 static void ttx_rows(u32 code, u8 *rows) {
     for (u32 i = 0U; i < 8U; i++) rows[i] = 0U;
+    if (bird_key_rows(code, rows)) return;
     if (code == ' ' || code > 0xffU) return;
     if (language_byte((char)code)) {
         if (code < 0x20U && code <= menu_glyphs[0])
@@ -583,7 +584,7 @@ static int ttx_link(int column, u32 colour, const char *button, const char *word
     int end;
     if (column > TTX_COLUMNS - 5) return column;
     ttx_fill(23, 1, column, 3, colour);
-    (void)ttx_text(23, column + 1, button, TTX_FG(ink) | TTX_BG(colour), 1);
+    (void)ttx_text(23, column + 1, bird_key_ascii(button), TTX_FG(ink) | TTX_BG(colour), 1);
     end = ttx_text(23, column + 4, word, TTX_FG(colour), TTX_COLUMNS - column - 4);
     return end + 1;
 }
@@ -782,7 +783,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     (void)ttx_text(4, 8, v->title, TTX_FG(TTX_YELLOW) | TTX_BG(TTX_BLUE) | TTX_TALL, 16);
     if (v->battery[0]) (void)ttx_right(5, 32, v->battery, TTX_FG(TTX_WHITE) | TTX_BG(TTX_BLUE));
     for (int i = 0; i < v->count; i++) {
-        int row = 7 + i * 2, lit = i == v->at;
+        int row = (v->count > 5 ? 6 : 7) + i * 2, lit = i == v->at;
         u32 style = TTX_FG(lit ? TTX_BLACK : TTX_WHITE) | TTX_BG(lit ? TTX_CYAN : TTX_BLACK) | TTX_TALL;
         if (lit) ttx_fill(row, 2, 7, 26, TTX_CYAN);
         (void)ttx_text(row, 8, v->label[i], style, 18);

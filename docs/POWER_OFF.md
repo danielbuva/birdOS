@@ -164,6 +164,12 @@ Not worth it: skipping the unmount or the last flush, which is what makes the ca
 A restart also loses about half a second to the chip's watchdog: the shortest it can be set to is 0.5 s
 (`sunxi_system_reset` in BL31). That is loader code and the owner's decision.
 
+**A restart that stays dark (from build 23 on repaired in the kernel).** That code in the loader most cards have sets 0.5 s but does not start
+the count again. If the watchdog is running, its count may already be past 0.5 s, and the chip never restarts: only the reset button
+helps. With [restart-sure.patch](../tools/system/restart-sure.patch) Linux restarts the chip itself, before the firmware is asked, and starts the
+count again. A stopped watchdog is no danger: on A, seven restarts after a start and stop of the watchdog all came back (2026-12-26). A crash so
+early that Linux has not set up its watchdog still goes the loader's way.
+
 ## Marks
 
 bird-init writes these lines to the kernel's log, below the console's level: `end everything`, `not all ended, kill` (only

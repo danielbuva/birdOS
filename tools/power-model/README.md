@@ -35,12 +35,17 @@ Deep sleep and `bird-fixed-controls` are still only read here, not run.
 
 ## The idle menu
 
-`light.blood` has the menu's own clock: it dims after a minute, asks for sleep after the chosen wait, and runs on behind a shut
-lid. `light-replay.py` puts the real menu loop and the model through the same presses, volume keys, sleeps and cables: 900 of
-900 random runs agree (2026-12-26, on a PC), and each of three rules taken out of the real menu is noticed. No fault found: the
-brightness always comes back, and a menu that slept past its deadline gets a whole wait again after the wake. Left out: the
-screensaver and a press in the microseconds while `bird-standby` reads the brightness, which could
-bring back the dimmed level until the next brightness key.
+`light.blood` has the menu's own clock: after a minute it dims or shows the screensaver, which dims four minutes later, and it asks for
+sleep after the chosen wait. It runs on behind a shut lid. `light-replay.py` puts the real menu loop and the model through the same
+presses, volume keys, sleeps, cables and open panels: 1,200 of 1,200 random runs agree (2026-12-26, on a PC).
+
+| Found | State |
+| --- | --- |
+| A menu left with the Menu button's panel or a game's page open dimmed but never slept by itself, until the battery was empty | Fixed, `menu-dim-host.c` |
+| Behind a panel or a screensaver, brightness set with the volume keys did not count as somebody being there: sleep could follow seconds later | Fixed with it |
+
+The brightness always comes back, and a menu that slept past its deadline gets a whole wait again after the wake. Left out: a press
+in the microseconds while `bird-standby` reads the brightness, which could bring back the dimmed level until the next brightness key.
 
 ## The empty battery, off
 
@@ -105,3 +110,11 @@ every action is optional. "Never sleeps" and "doesn't wake" are states with no d
 - A killed `bird-standby` or `bird-powerstate`, failed writes to the hardware, charger faults,
   passthrough, a local charge-limit unit and the playtime limit (it already refuses to ask a
   sleeping handheld) are not in it.
+
+## A button held while the lid closes
+
+Standby takes the pad, so nobody else hears a button come up behind the lid. Until 2026-12-26 it stayed held after the
+wake: a game went on running to the right, a held volume key went on repeating, and with Menu held Select and Start
+started the emergency recovery instead of closing the game. Now standby lets every held button up first, and the stick that the
+D-pad can be. Menu let up that way is no tap: the lid and Power cancel it, as the volume keys do.
+[held.py](held.py) shows it with the real `bird-fixed-controls` on a real kernel in QEMU.

@@ -1,6 +1,6 @@
 # A picture's way to the GPU
 
-2026-12-25. **On main, off, in no build. Measured on B by itself and in three Saturn games:**
+2026-12-25. **On for the build after 22 (`mesa_counted`), in no build yet. Measured on B by itself and in three Saturn games:**
 [mesa-upload.patch](../tools/system/mesa-upload.patch), for every program that hands pictures to
 OpenGL: the Saturn, Nintendo 64, Dreamcast and PSP cores, and the frontend with software cores.
 

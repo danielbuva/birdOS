@@ -254,9 +254,20 @@ def label(release):
 NOT_STARTED = "Bird/state/update-not-started"
 
 
+def renew_theme(card, theme):
+    """The old selector's choice, for the build that is selected now."""
+    if theme:
+        try:
+            why = card.change(themes.renew, card.running, card.work, theme[0])
+        except (OSError, ValueError) as error:
+            why = str(error)
+        print(f"bird update: theme {theme[0]}: {why or 'kept'}", flush=True)
+
+
 def settle_trial(card):
     """At the start of a build, and before anything here changes the card. The
-    two selectors say the same unless an update is on its way."""
+    two selectors say the same unless an update is on its way, or the loader
+    started its spare build."""
     selector, second = card.flash/u.SELECTOR, card.flash/u.SECOND
     if not os.path.lexists(second):
         return
@@ -277,14 +288,37 @@ def settle_trial(card):
         theme = themes.chosen(card.flash) if first else None
         card.change(lambda flash, data: u.promote(flash, data, card.running))
         card.word.set(0)
-        if theme:  # The old selector's choice, for the new build.
-            try:
-                why = card.change(themes.renew, card.running, card.work, theme[0])
-            except (OSError, ValueError) as error:
-                why = str(error)
-            print(f"bird update: theme {theme[0]}: {why or 'kept'}", flush=True)
+        renew_theme(card, theme)
+
+    def not_started(name):  # For tell_note(), on disk before the card says anything else.
+        note = card.data/NOT_STARTED
+        try:
+            note.parent.mkdir(parents=True, exist_ok=True)
+            if note.is_file():
+                u.erase([note])  # Not written over: that frees its blocks first.
+            note.write_text(f"{name}\n")
+            u.sync_volume(note.parent)
+        except OSError as error:  # A full card. The repair goes on without it.
+            print(f"bird update: no note: {error}", flush=True)
 
     first, other = release(selector), release(second)
+    # Once a start: after it, the selector is the person's again.
+    if card.spared and not card.settled.exists():
+        stayed = first != card.running
+        if stayed:
+            theme = themes.chosen(card.flash) if first else None
+            if (gave_up := first or other) and gave_up != card.running:
+                not_started(gave_up)
+            card.change(lambda flash, data: u.stay_on(flash, data, card.running))
+            card.word.set(0)
+            renew_theme(card, theme)
+        card.settled.parent.mkdir(parents=True, exist_ok=True)
+        card.settled.touch()
+        if stayed:
+            return
+    # Left by a cut while staying: the spare must not name the chosen build.
+    if first == other == card.running and release(card.flash/u.SPARE_SELECTOR) == card.running:
+        card.change(lambda flash, data: u.drop_spare(flash))
     word = card.word.get()
     try:
         if other == card.running and first != card.running:
@@ -297,9 +331,7 @@ def settle_trial(card):
                 return  # Not restarted yet.
             # Only a newer build that had its try. An older updater leaves the second selector behind.
             if word in (u.TRIAL_TRIED, u.TRIAL_FAILED) and newer(other):
-                note = card.data/NOT_STARTED
-                note.parent.mkdir(parents=True, exist_ok=True)
-                note.write_text(f"{other}\n")
+                not_started(other)
             if word:
                 card.word.set(0)
             card.change(lambda flash, data: u.mirror(flash))
@@ -308,6 +340,58 @@ def settle_trial(card):
         # happened here, it must not restart the handheld in the middle of use.
         if word == u.TRIAL_TRIED:
             card.word.stop_watchdog()
+
+
+def tell_note(card):
+    """Another version did not start, and this one runs (docs/LOADER_SAFETY.md).
+    Said once: supervisor.sh asks for it as the menu hands the screen over, and
+    Updates does too. No answer changes nothing. None to go on, or RESTART."""
+    note = card.data/NOT_STARTED
+    if not note.is_file():
+        return None
+    other = note.read_text().strip()
+    if other == card.running:  # A cut came before anything changed, and it did start after all.
+        u.erase([note])
+        return None
+    said = ("THE OTHER VERSION DID NOT START", "THIS ONE RUNS INSTEAD")
+    if other not in u.stored_builds(card.data) or u.selected(card.flash/u.SELECTOR) != card.running:
+        card.console.tell(*said)
+        u.erase([note])
+        return None
+    again = card.console.ask(*said, "", "A  TRY THE OTHER ONE AGAIN", "B  STAY ON THIS ONE")
+    if again:  # Refused for the battery, the note stays and asks again.
+        u.require(card.charged(), "charge the battery first")
+    u.erase([note])
+    if not again:
+        return None
+    card.console.show("CHECKING THE OTHER VERSION", "DO NOT TURN OFF")
+    keys = card.both_keys(other)
+    if card.number(other) < card.number(card.running):
+        card.change(lambda *a: u.revert_build(*a, running=card.running), keys)
+    else:  # As an update chooses it: with one try, where the loader has that.
+        arm = check_loader(card.disk) in u.FALLBACK_LOADERS
+
+        def choose(flash, data):
+            desc = u.installed_build(flash, data, keys, other)
+            if arm:
+                u.try_build(flash, data, desc, lambda: card.word.set(u.TRIAL_ARMED))
+            else:
+                u.keep_spare(flash, card.running)
+                u.select_build(flash, data, desc, keys)
+        card.change(choose)
+    card.console.show("RESTARTING")
+    return RESTART
+
+
+def said_note(card):
+    """supervisor.sh's way to the note."""
+    try:
+        settle_trial(card)
+        return tell_note(card) or 0
+    except (OSError, ValueError, KeyError) as error:
+        print(f"bird update: {error}", flush=True)
+        card.console.tell("THE VERSION WAS NOT CHANGED", str(error))
+        return 1
 
 
 # ---- the card ----
@@ -324,7 +408,10 @@ class Card:
         self.kept = False  # The question of settle() was just answered with yes.
         self.word = word or u.Word()
         self.cmdline, self.writable, self.console = cmdline, writable, console or Console()
-        self.running, = [w.split("=", 1)[1] for w in cmdline.read_text().split() if w.startswith("bird_release=")]
+        words = cmdline.read_text().split()
+        self.running, = [w.split("=", 1)[1] for w in words if w.startswith("bird_release=")]
+        self.spared = u.SPARE_WORD.decode() in words  # The loader started the spare.
+        self.settled = work.with_name("bird-spare-settled")  # In /run: gone at the next start.
         self.incoming = data/"Bird/incoming/update"
         self.parts, self.loops = PARTS, Path("/sys/block")
 
@@ -988,11 +1075,9 @@ def run(card, argv):
         checked = True
         u.READ = card.console.working
         settle_trial(card)
-        note = card.data/NOT_STARTED
-        if not argv and note.is_file():
-            card.console.tell("THE LAST UPDATE DID NOT START", "THE VERSION BEFORE IT RUNS")
-            note.unlink()
         if not argv:
+            if (status := tell_note(card)) is not None:
+                return status
             return offer(card)
         return apply(card, Path(argv[1]), Path(argv[2]))
     except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile) as error:
@@ -1064,7 +1149,9 @@ def part(card, action, name=None):
 
 
 def main(argv):
-    if argv == ["trial"]:  # supervisor.sh, when the two selectors differ.
+    if argv == ["note"]:  # supervisor.sh, when there is one to say.
+        return said_note(Card())
+    if argv == ["trial"]:  # supervisor.sh, when the selectors differ or don't name the build that runs.
         settle_trial(Card())
         return 0
     if argv[:1] == ["pack"] and len(argv) in (3, 4):

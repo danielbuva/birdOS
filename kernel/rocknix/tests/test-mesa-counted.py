@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as d:
     package = Path(d) / "fresh/package/mesa3d"
     package.mkdir(parents=True)
     (package / "mesa3d.mk").write_text("MESA3D_CFLAGS = $(TARGET_CFLAGS)\n\n$(eval $(meson-package))\n")
-    script = "mesa_counted=1\n" + part.replace("/recipe/", f"{SYSTEM}/")
+    script = "mesa_counted=1\n" + part.replace("/recipe/", f"{SYSTEM}/").replace("sed -i ", "sed -i.old ")  # macOS wants an ending
     subprocess.run(["bash", "-euc", script, "compose.sh", "system"], cwd=d, check=True)
     mk = (package / "mesa3d.mk").read_text()
     assert mk.count("$(eval $(meson-package))") == 1 and mk.endswith("$(eval $(meson-package))\n")
