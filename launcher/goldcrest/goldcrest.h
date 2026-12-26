@@ -150,7 +150,7 @@ static void gc_inside(u32 item, struct gc_rect r, u32 hue) {
     char words[96];
     u32 place = view << 16 | (view == VIEW_GAMES ? active_system + 1U : 0U);
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) node = &menu_node[item & ITEM_INDEX];
-    struct ink_details details;
+    struct look_lines details;
     int told = ink_details(&details);
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
         int high = r.h, wide = (int)picture_width * high / (int)picture_height;

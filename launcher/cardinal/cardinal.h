@@ -184,7 +184,7 @@ static void cd_inside(const struct cd_face *f, int x, int w) {
                                         sizeof(words));
         (void)cd_text(ink_width(&ink_mid, system) > w ? &ink_small : &ink_mid, x, CBAND + 44, system,
                        0x3a2c36U, w);
-        struct ink_details details;
+        struct look_lines details;
         if (f->told && ink_details(&details)) {
             (void)cd_text(&ink_small, x, CBAND + 166, details.who, 0x3a2c36U, w);
             (void)cd_text(&ink_small, x, CBAND + 188, details.what, 0x6e5c68U, w);
@@ -337,7 +337,7 @@ static struct cd_slot *cd_row(u32 row, u32 hue, int front, int home) {
         else if (picture_item != item && cd_pictured == list)
             f.art = 2U;
     }
-    struct ink_details details;
+    struct look_lines details;
     if (front && item < ITEM_MEDIA && ink_details(&details)) f.told = 1U;
     /* What the card shows of the place behind it can change under the same name. */
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) {

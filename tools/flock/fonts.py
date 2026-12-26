@@ -23,6 +23,12 @@ LOOKS = {
     "heron": (("title", 34, "eb-garamond-500", None),
               ("text", 27, "eb-garamond-500", None),
               ("note", 21, "eb-garamond-500", None)),
+    "lark": (("title", 24, "ibm-plex-mono-500", None),
+             ("text", 21, "ibm-plex-mono-500", None),
+             ("note", 17, "ibm-plex-mono-500", None)),
+    "siskin": (("title", 28, "nunito-800", None),
+               ("text", 21, "nunito-800", None),
+               ("note", 17, "nunito-800", None)),
 }
 
 

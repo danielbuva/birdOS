@@ -232,6 +232,28 @@ static __attribute__((noinline, minsize)) const char *join_facts(char *out, u32 
     out[length] = 0;
     return out;
 }
+/* The same as two lines: who made it and when, then what it is. cased is the
+ * look's way of writing a word of the menu, 0 for capitals throughout. 0:
+ * nothing to show. The second line may be empty, the first then isn't. */
+struct look_lines { char who[56], what[56]; };
+
+static __attribute__((noinline, minsize)) int look_lines(
+    struct look_lines *lines, const char *(*cased)(const char *, char *, u32)) {
+    struct game_facts facts;
+    char players[20];
+    const char *count = "";
+    if (!look_facts(&facts)) return 0;
+    if (!cased) raise_facts(&facts);
+    if (facts.players[0])
+        count = cased ? cased(facts.players, players, sizeof(players)) : facts.players;
+    (void)join_facts(lines->who, sizeof(lines->who), facts.maker, ", ", facts.year);
+    (void)join_facts(lines->what, sizeof(lines->what), facts.genre, ", ", count);
+    if (!lines->who[0]) {
+        (void)join_facts(lines->who, sizeof(lines->who), lines->what, "", "");
+        lines->what[0] = 0;
+    }
+    return 1;
+}
 #endif
 
 /* Small letters become large ones: the font has no others. */
