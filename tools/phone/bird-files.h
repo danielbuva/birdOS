@@ -25,12 +25,17 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #define FILES_PATH 1024
 #define FILES_SPARE (16ULL << 20) /* always left free, for saves */
 #ifndef FILES_UNSAVED
 #define FILES_UNSAVED "/run/bird/unsaved-*"
+#endif
+/* Held while a save is put in place, also by a sync that runs behind us. */
+#ifndef FILES_SAVES
+#define FILES_SAVES "/run/bird/save-adopt.lock"
 #endif
 
 /* The only top folders anything here may change. States belong to one exact
@@ -41,6 +46,7 @@ struct files {
     int root;     /* the games drive */
     int incoming; /* Bird/incoming, locked by us */
     unsigned next;
+    char *left;   /* journal lines that the card would not let us finish */
 };
 
 /* What the asker saw under that name: nothing, or a size and a time. */
@@ -178,8 +184,12 @@ static int files_stat(int root, const char *path, struct stat *info)
     return result;
 }
 
-/* Rename, but never over something. exFAT can't promise that by itself, and
- * the lock keeps our own programs apart. */
+static bool files_gone(int error)
+{
+    return error == ENOENT || error == ENOTDIR;
+}
+
+/* Rename, but never over something, also not over what the card can't show us. */
 static int files_move(int root, const char *from, const char *to)
 {
     const char *a, *b;
@@ -189,8 +199,13 @@ static int files_move(int root, const char *from, const char *to)
     if (target >= 0) {
         /* Another spelling of one name is the same file on exFAT. */
         struct stat self;
-        if (!fstatat(target, b, &info, AT_SYMLINK_NOFOLLOW) &&
-            (fstatat(source, a, &self, AT_SYMLINK_NOFOLLOW) || self.st_ino != info.st_ino || self.st_dev != info.st_dev))
+        if (fstatat(target, b, &info, AT_SYMLINK_NOFOLLOW)) {
+            if (errno == ENOENT) {
+                result = (int)syscall(SYS_renameat2, source, a, target, b, 1 /* RENAME_NOREPLACE */);
+                if (result && (errno == EINVAL || errno == ENOSYS)) /* not every file system has it */
+                    result = renameat(source, a, target, b);
+            }
+        } else if (fstatat(source, a, &self, AT_SYMLINK_NOFOLLOW) || self.st_ino != info.st_ino || self.st_dev != info.st_dev)
             errno = EEXIST;
         else
             result = renameat(source, a, target, b);
@@ -385,8 +400,30 @@ static bool files_same(int root, const char *one, const char *other)
     return same;
 }
 
+/* Not finished: this line is for the next one that opens. */
+static void files_leave(struct files *files, const char *path, const char *kept)
+{
+    char *left;
+    if (asprintf(&left, "%s%s\t%s\n", files->left ? files->left : "", path, kept) < 0)
+        return;
+    free(files->left);
+    files->left = left;
+}
+
+/* What is left from before, then the files about to move aside. */
+static bool files_note(const struct files *files, const struct files_item *items, int count)
+{
+    int fd = openat(files->incoming, "journal", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    bool saved = fd >= 0 && (!files->left || dprintf(fd, "%s", files->left) > 0);
+    for (int i = 0; i < count && saved; i++)
+        if (items[i].kept)
+            saved = dprintf(fd, "%s\t%s\n", items[i].path, items[i].kept) > 0;
+    return !(fd >= 0 && close(fd)) && saved;
+}
+
 /* Finish what a power cut interrupted. The journal names each old file that
- * was moved aside. If nothing took its place, it goes back. */
+ * was moved aside. If nothing took its place, it goes back. A card that can't say
+ * whether something did is asked again the next time. */
 static void files_recover(struct files *files)
 {
     FILE *in = NULL;
@@ -402,10 +439,16 @@ static void files_recover(struct files *files)
             break;
         *kept++ = 0;
         line[n - 1] = 0;
-        if (!files_may_change(line) || !files_may_change(kept) || files_stat(files->root, kept, &info))
+        if (!files_may_change(line) || !files_may_change(kept))
             continue;
-        if (files_stat(files->root, line, &info) && errno == ENOENT)
-            files_move(files->root, kept, line);
+        int aside = files_stat(files->root, kept, &info) ? errno : 0;
+        int place = files_stat(files->root, line, &info) ? errno : 0;
+        if (files_gone(aside))
+            continue;
+        if (aside || (place && !files_gone(place)) || (place && files_move(files->root, kept, line)))
+            files_leave(files, line, kept);
+        else if (place)
+            continue;
         else if (!files_is_save(line) || files_same(files->root, kept, line))
             files_remove(files->root, kept);
     }
@@ -424,6 +467,8 @@ static void files_recover(struct files *files)
         closedir(dir);
     else if (fd >= 0)
         close(fd);
+    if (files->left)
+        files_note(files, NULL, 0);
 }
 
 /* False with EWOULDBLOCK when another of our programs is at work. */
@@ -431,6 +476,7 @@ static bool files_open(struct files *files, const char *root)
 {
     const char *leaf;
     files->next = 1;
+    files->left = NULL;
     files->root = open(root, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     files->incoming = files->root < 0 ? -1 : files_folder(files->root, "Bird/incoming/x", true, &leaf);
     if (files->incoming < 0 || flock(files->incoming, LOCK_EX | LOCK_NB))
@@ -522,7 +568,7 @@ static char *files_kept_name(int root, const char *path)
 #define FILES_STEP(name) ((void)0)
 #endif
 
-static void files_commit(struct files *files, struct files_item *items, int count)
+static void files_commit_held(struct files *files, struct files_item *items, int count)
 {
     bool replacing = false, saved = true;
     for (int i = 0; i < count; i++) {
@@ -557,15 +603,8 @@ static void files_commit(struct files *files, struct files_item *items, int coun
         }
         replacing |= item->kept != NULL;
     }
-    if (replacing) {
-        int fd = openat(files->incoming, "journal", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-        saved = fd >= 0;
-        for (int i = 0; i < count && saved; i++)
-            if (items[i].kept)
-                saved = dprintf(fd, "%s\t%s\n", items[i].path, items[i].kept) > 0;
-        if (fd >= 0 && close(fd))
-            saved = false;
-    }
+    if (replacing)
+        saved = files_note(files, items, count);
     FILES_STEP("written");
     if (!saved || files_settle(files->root)) {
         for (int i = 0; i < count; i++)
@@ -604,7 +643,8 @@ static void files_commit(struct files *files, struct files_item *items, int coun
                                      files_remove(files->root, items[i].kept))) {
                 free(items[i].kept);
                 items[i].kept = NULL;
-            }
+            } else if (items[i].kept)
+                files_leave(files, items[i].path, items[i].kept);
         }
     }
     FILES_STEP("named");
@@ -622,8 +662,23 @@ static void files_commit(struct files *files, struct files_item *items, int coun
                 free(items[i].kept);
                 items[i].kept = NULL;
             }
-        unlinkat(files->incoming, "journal", 0);
+        if (files->left)
+            files_note(files, NULL, 0);
+        else
+            unlinkat(files->incoming, "journal", 0);
         FILES_STEP("cleaned");
     }
+}
+
+static void files_commit(struct files *files, struct files_item *items, int count)
+{
+    int lock = -1;
+    for (int i = 0; i < count && lock < 0; i++)
+        if (files_is_save(items[i].path))
+            lock = open(FILES_SAVES, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    while (lock >= 0 && flock(lock, LOCK_EX) && errno == EINTR) {}
+    files_commit_held(files, items, count);
+    if (lock >= 0)
+        close(lock);
 }
 #endif

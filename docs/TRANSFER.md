@@ -65,7 +65,8 @@ brings them back. It also asks when the new name has saves already. Taking the s
 4. The old one is removed, or stays if it is a save.
 
 A cut before 3 leaves the old file. A cut during 3 is put right the next time either app opens: if nothing took
-the name, the old file goes back. The test stops the program at every step and checks. One program at a time holds the lock.
+the name, the old file goes back. If the card can't say whether something did, nothing is removed and the note stays for the next time.
+While saves are replaced no other program places one. The test stops the program at every step and checks. One program at a time holds the lock.
 16 MB always stay free for saves.
 
 ## The file browser
@@ -129,7 +130,7 @@ Up to 16 fields. The answers come back as `name TAB value`. Wi-Fi stays 5 second
 
 | Test | |
 | --- | --- |
-| `test-file-transfer.py` | 161 checks: who gets in, what may be written, a cut at every step |
+| `test-file-transfer.py` | 210 checks: who gets in, what may be written, a cut at every step |
 | `test-file-transfer-page.py` | 46 dropped files, on the page (needs node) and on the handheld's side. ZIPs with deflate, stored and 64-bit |
 | `test-files.py` | 76 checks: each job, stopping, downloads, a damaged ZIP, the screen |
 | `test-bird-phone.py` | 40 checks: Wi-Fi on once for any number of jobs, and off however they end |
