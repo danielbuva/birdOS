@@ -146,8 +146,8 @@ that did not end, with and without its count, both builds failing, no second sel
 | A kernel that fails its checksum, has none, or is not an Image we know | U-Boot at once, as a first try |
 | A read error, an error the card reports, data that never reached RAM, or no data for 1.5 s | Restart by the watchdog, then U-Boot in its safe mode |
 | An exception in bird-boot | The same |
-| U-Boot's own copy damaged | Restart, at most twice, then the light blinks |
-| Linux hangs before it says it runs | With `bird.unfinished=1` in the selector's arguments: restart by the watchdog, then U-Boot in its safe mode. Without: bird-boot again |
+| U-Boot's own copy damaged | Restart, at most twice, then the light blinks for a minute and the handheld switches off |
+| Linux hangs before it says it runs | With `bird.unfinished=1` in the selector's arguments: restart by the watchdog, then U-Boot in its safe mode, which leaves the count too ([count](../uboot-fast/jump/patches/count.patch)). After three such starts the spare build, or U-Boot twice more, then the light. Without the word: bird-boot again |
 
 The word `bird.unfinished=1` means: this build's Linux clears the count itself.
 `bird-ready` does, once the applications are ready. Builds from 22 on have the word.

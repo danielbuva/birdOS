@@ -1,43 +1,59 @@
 # Pipit
 
-The menu as a little game store walked in first person, drawn blocky at
-240 x 160 and shown three times the size. Asked for by the owner on 2026-12-26.
+The menu as a game store walked in first person, drawn at 360 x 240 in the
+manner of an early 3D console and shown twice the size. The shelves hold the
+library on the card. Asked for by the owner on 2026-12-26.
 
 ## What a person does
 
+The person starts inside the store.
+
 | Where | Buttons |
 | --- | --- |
-| Home, the shop floor | Up and Down (or the stick) walk, Left and Right turn. L1 and R1 go to the corner before or after. A opens the corner in front |
-| A page, an aisle | The rows are cases on two shelves. Up and Down go case by case, Left and Right column by column, L1 and R1 eight cases, L2 and R2 by letter |
+| Home, the store | Stick or D-pad: walk and turn. L1 and R1: the place before or after. A: open what is in front |
+| A game in the hand | A: play. L1 and R1: turn the box. X: read it. Up and Down: the game before or after. Left and Right: ten. L2 and R2: by letter. Y: add to. B: put it back |
+| Reading | The room is dimmed; the front is shown sharp beside the year, maker, genre, players and text. B or X: back to the box |
+| Any other page | A card of rows over the dimmed store |
 
-Each row of Home has its own corner: shelves of games for Play, record bins for
-Listen, a magazine rack for Read, a screen for Watch, the counter for Manage,
-the door one came in by for Quit. Home's first row is straight ahead at start,
-so A opens it without walking. A game's box art is put on its case once the menu
-has read it, and stays there.
+Every system on the card has its shelves, and each other row of Home its own
+place in the store: Listen, Read, Watch and so on stay one A away.
 
-Nothing moves unless a button is held or a short movement is under way. There
-are no picture files and no fonts: textures are made in code and the letters are
-the menu's own.
+## The shelves
+
+- A box has the shape its console's games were sold in (USA releases), in true
+  relative size.
+- Its front is the scraper's small picture. A game without one gets a plain box
+  with its title.
+- The store grows with the library, up to 72 runs of shelf (about 6,000 games of
+  an average box). Past that the longest systems are cut first; every game is
+  still in its system's list. A small library has several copies of each game,
+  so that no shelf is empty.
+- The store is laid out from the counts alone, so a game is in the same place
+  the next time.
+- No shop's or console's name, logo or art is copied. The store's name is made
+  up.
 
 ## Cost
 
-Counted or built on a computer, not measured on a handheld.
+Counted on a computer, not measured on a handheld.
 
-| What | |
-| --- | --- |
-| Early menu program, gzip -9 | 116 KB (the plain menu's 79 KB, birdCube's 155 KB; programs only) |
-| A frame composed, in the shop or in an aisle | about 2.7 million x86 instructions |
+| What | 1,000 games | 5,000 games |
+| --- | --- | --- |
+| Building the store, once | about 10 million instructions | about 30 million |
+| A frame while walking (AArch64, in an emulator) | about 8 million | about 13 million |
 
-While the player walks, a frame is composed every 16 ms. Only the lines that
-changed are written to the screen.
+The early menu program is 176 KB with gzip -9 (the plain menu's is 79 KB). The
+store and the box art take about 5 MB more memory than a flat look. Nothing is
+drawn while nothing moves. Pictures are read one at a time, after what is on
+screen.
 
 ## Where things are
 
 | File | What |
 | --- | --- |
-| `launcher/pipit/raster.h` | The small 3D renderer |
-| `launcher/pipit/pipit.h` | The shop, walking, the aisles |
+| `launcher/pipit/psx.h` | The small 3D renderer |
+| `launcher/pipit/shop3d.h` | The store, built from the library |
+| `launcher/pipit/pipit.h` | Walking, the box in the hand |
+| `launcher/pipit/read.h` | The reading view |
 | `tools/pipit/tour.txt`, `clip.txt` | The test's tour and the page's clip |
-
-The store and its name are made up. No shop's name, logo or art is used.
+| `tools/pipit/still.sh` | Stills of stores of 100 to 20,000 games |

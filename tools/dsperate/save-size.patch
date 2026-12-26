@@ -1,0 +1,245 @@
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index 6e734c63..5fc12ed5 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -439,12 +439,10 @@ std::vector<std::string> camera_images(const ds::sdl::Config& cfg) {
+ 
+ // DeSmuME ends a .dsv with a 122-byte footer: a line of text, the chip's
+ // parameters, a version and a cookie, and DraStic writes it too. The save
+-// loaded from such a file is written back with it, so the other emulator goes
+-// on reading the file; a .dsv without one stays bare. Empty for any other save.
+-// A .dsv that does not exist yet gets one with the game's first save.
+-std::vector<u8> g_dsv_footer;
+-bool g_dsv_new = false;
+-constexpr size_t kDsvFooter = 122;
++// loaded from such a file is written back with it and as long as it was, so the
++// other emulator goes on using the file; a .dsv without one stays bare. A .dsv
++// that does not exist yet gets one with the game's first save (save_file.h).
++ds::sdl::DsvFrame g_dsv;
+ 
+ std::string prestate_bak(const std::string& path);
+ bool g_keep_first_save = false;   // emu.keep_first_save
+@@ -454,8 +452,9 @@ std::string g_our_save;           // KEY.saved beside the positions (save_mark.h
+ 
+ bool load_save(NDS& nds, const std::string& path) {
+   const ds::sdl::OffRealtime off_rt;
+-  g_dsv_footer.clear();
+-  g_dsv_new = false;
++  g_dsv = {};
++  g_dsv.dsv = path.size() > 4 && path.compare(path.size() - 4, 4, ".dsv") == 0;
++  g_dsv.take({}, 0);
+   g_save_theirs = true;
+   if (!nds.cart) return true;
+   std::vector<u8> data;
+@@ -465,7 +464,6 @@ bool load_save(NDS& nds, const std::string& path) {
+   // A read cut short is not a save of another size: nothing is loaded, and no .bak is made from the part read.
+   switch (ds::sdl::read_save_file(path, data, read_err)) {
+     case ds::sdl::ReadResult::Missing:
+-      g_dsv_new = path.size() > 4 && path.compare(path.size() - 4, 4, ".dsv") == 0;
+       if (!nds.cart->save_type_listed()) VLOG("save: game code not in the save list; the chip is detected on first use\n");
+       return true;
+     case ds::sdl::ReadResult::Error: std::fprintf(stderr, "save: %s\n", read_err.c_str()); return false;
+@@ -474,13 +472,10 @@ bool load_save(NDS& nds, const std::string& path) {
+   // RetroArch reads a bare .srm whatever its compression setting, so it is written back bare.
+   if (ds::sdl::is_rzip_file(path)) std::fprintf(stderr, "save: %s is RetroArch-compressed; it is written back uncompressed, which RetroArch reads\n", path.c_str());
+   const ds::cart::Cart::SaveLoad r = nds.cart->load_save(data.data(), data.size());
+-  if (data.size() >= kDsvFooter && !std::memcmp(data.data() + data.size() - 16, "|-DESMUME SAVE-|", 16)) {
+-    g_dsv_footer.assign(data.end() - kDsvFooter, data.end());
+-    // The image will be written at the chip's size: the footer's three size
+-    // fields (the data's, the padded one's, the memory's) say the same.
+-    if (!r.fitted && r.chip_bytes) for (size_t at : {size_t{82}, size_t{86}, size_t{98}}) std::memcpy(&g_dsv_footer[at], &r.chip_bytes, 4);
+-  }
++  g_dsv.take(data, r.chip_bytes);
+   if (r.fitted) { VLOG("save: loaded %zu bytes from %s\n", data.size(), path.c_str()); return true; }
++  // Longer than the chip, with nothing in the rest: it is written back just so.
++  if (g_dsv.dsv && !g_dsv.after.empty() && g_dsv.plain()) { VLOG("save: loaded %u of %zu bytes from %s\n", r.chip_bytes, data.size(), path.c_str()); return true; }
+   // First write resizes to the chip's size, which would cut off/pad the
+   // player's original: keep it as .bak.
+   const std::string bak = path + ".bak";
+@@ -498,14 +493,7 @@ std::string prestate_bak(const std::string& path) { return path + ".prestate.bak
+ 
+ // Dirty stays set on a failure, so the next flush tries again.
+ std::vector<u8> save_image(const NDS& nds) {
+-  const std::vector<u8>& sram = nds.cart->sram();
+-  // Made anew each time: a chip that is being found out may still grow.
+-  const std::vector<u8> footer = g_dsv_new ? ds::sdl::dsv_footer(static_cast<uint32_t>(sram.size())) : g_dsv_footer;
+-  std::vector<u8> out;
+-  out.reserve(sram.size() + footer.size());
+-  out.assign(sram.begin(), sram.end());
+-  out.insert(out.end(), footer.begin(), footer.end());
+-  return out;
++  return g_dsv.file(nds.cart->sram());   // anew each time: a chip that is being found out may still grow
+ }
+ 
+ // What the background write did (save_writer.h). After a failure the flags are
+diff --git a/src/frontend/sdl/save_file.cpp b/src/frontend/sdl/save_file.cpp
+index 65f8a4ac..fd4eec6c 100644
+--- a/src/frontend/sdl/save_file.cpp
++++ b/src/frontend/sdl/save_file.cpp
+@@ -116,18 +116,61 @@ bool rzip_decode(const uint8_t* p, size_t n, std::vector<uint8_t>& out) {
+   return true;
+ }
+ 
+-std::vector<uint8_t> dsv_footer(uint32_t chip_bytes) {
++uint32_t dsv_bytes(uint32_t chip_bytes) { return chip_bytes == 1048576 ? 8388608 : chip_bytes; }
++
++namespace {
++constexpr char kDsvCookie[] = "|-DESMUME SAVE-|";
++} // namespace
++
++bool has_dsv_footer(const std::vector<uint8_t>& f) {
++  return f.size() >= kDsvFooter && std::memcmp(f.data() + f.size() - 16, kDsvCookie, 16) == 0;
++}
++
++void DsvFrame::take(const std::vector<uint8_t>& f, uint32_t chip_bytes) {
++  after.clear();
++  footer.clear();
++  image = f.size();
++  if (has_dsv_footer(f)) {
++    dsv = true;   // whatever its name says
++    image -= kDsvFooter;
++    footer.assign(f.begin() + static_cast<std::ptrdiff_t>(image), f.end());
++  } else if (f.empty()) {
++    footer = dsv_footer(0);   // file() makes the real one
++  }
++  if (chip_bytes && image > chip_bytes) after.assign(f.begin() + chip_bytes, f.begin() + static_cast<std::ptrdiff_t>(image));
++}
++
++bool DsvFrame::plain() const {
++  return std::all_of(after.begin(), after.end(), [&](uint8_t b) { return b == after[0]; });
++}
++
++std::vector<uint8_t> DsvFrame::file(const std::vector<uint8_t>& chip) const {
++  if (!dsv) return chip;
++  const size_t bytes = std::max<size_t>(chip.size() + after.size(), dsv_bytes(static_cast<uint32_t>(chip.size())));
++  std::vector<uint8_t> out;
++  out.reserve(bytes + footer.size());
++  out.assign(chip.begin(), chip.end());
++  out.insert(out.end(), after.begin(), after.end());
++  out.resize(bytes, 0);
++  if (footer.empty()) return out;
++  // The one that came with the file stays while the file is as long as it was.
++  const std::vector<uint8_t> made = dsv_footer(static_cast<uint32_t>(bytes));
++  const std::vector<uint8_t>& end = bytes == image ? footer : made;
++  out.insert(out.end(), end.begin(), end.end());
++  return out;
++}
++
++std::vector<uint8_t> dsv_footer(uint32_t bytes) {
+   static const char text[] = "|<--Snip above here to create a raw sav by excluding this DeSmuME savedata footer:";
+-  static const char cookie[] = "|-DESMUME SAVE-|";
+   // The data's size, the padded one, the kind of chip in DeSmuME's list (0: it
+   // has none of this size), address bytes, the memory's size, a version.
+   static constexpr uint32_t kListed[][2] = {{512, 1}, {8192, 2}, {65536, 3}, {262144, 5}, {524288, 6}, {1048576, 7}};
+   uint32_t kind = 0;
+-  for (const auto& k : kListed) if (k[0] == chip_bytes) kind = k[1];
+-  const uint32_t fields[] = {chip_bytes, chip_bytes, kind, chip_bytes <= 512 ? 1u : chip_bytes <= 65536 ? 2u : 3u, chip_bytes, 0};
++  for (const auto& k : kListed) if (k[0] == bytes) kind = k[1];
++  const uint32_t fields[] = {bytes, bytes, kind, bytes <= 512 ? 1u : bytes <= 65536 ? 2u : 3u, bytes, 0};
+   std::vector<uint8_t> out(text, text + sizeof text - 1);
+   for (uint32_t f : fields) for (int i = 0; i < 4; ++i) out.push_back(static_cast<uint8_t>(f >> (8 * i)));
+-  out.insert(out.end(), cookie, cookie + sizeof cookie - 1);
++  out.insert(out.end(), kDsvCookie, kDsvCookie + sizeof kDsvCookie - 1);
+   return out;
+ }
+ 
+diff --git a/src/frontend/sdl/save_file.h b/src/frontend/sdl/save_file.h
+index 4d888bd2..b1273d5e 100644
+--- a/src/frontend/sdl/save_file.h
++++ b/src/frontend/sdl/save_file.h
+@@ -48,8 +48,31 @@ enum class ReadResult { Ok, Missing, Error };
+ // The save's bytes, a RetroArch rzip inflated. Error carries the reason in `err`.
+ ReadResult read_save_file(const std::string& path, std::vector<uint8_t>& out, std::string& err);
+ 
+-// DeSmuME's footer for a chip of that many bytes, as DeSmuME writes it.
+-std::vector<uint8_t> dsv_footer(uint32_t chip_bytes);
++// How long the image in a .dsv is for a chip of that many bytes. DraStic keeps a
++// 1 MB chip in 8 MB, zeros after the chip's bytes; it reads a file of 1 MB, and
++// then loses everything the game writes (seen from outside, 2026-12-26).
++uint32_t dsv_bytes(uint32_t chip_bytes);
++
++// DeSmuME's footer for an image of that many bytes, as DeSmuME writes it.
++std::vector<uint8_t> dsv_footer(uint32_t bytes);
++constexpr size_t kDsvFooter = 122;
++bool has_dsv_footer(const std::vector<uint8_t>& file);
++
++// What a .dsv holds besides the chip's bytes: what follows them in a file that
++// is longer than the chip, and the footer. The other emulator finds the file as
++// long as it made it, so it goes on writing to it.
++struct DsvFrame {
++  bool dsv = false;              // the save is a .dsv
++  size_t image = 0;              // bytes before the footer
++  std::vector<uint8_t> after;    // those of them past the chip
++  std::vector<uint8_t> footer;   // empty: a file without one stays bare
++  // From the file as read (no bytes: it does not exist yet) and the size of the
++  // chip it was loaded into, 0 while that is not known.
++  void take(const std::vector<uint8_t>& file, uint32_t chip_bytes);
++  // Past the chip there is nothing but one value.
++  bool plain() const;
++  std::vector<uint8_t> file(const std::vector<uint8_t>& chip) const;
++};
+ 
+ bool is_rzip(const uint8_t* p, size_t n);
+ bool is_rzip_file(const std::string& path);
+diff --git a/tests/save_file_test.cpp b/tests/save_file_test.cpp
+index 581e6283..3492fb99 100644
+--- a/tests/save_file_test.cpp
++++ b/tests/save_file_test.cpp
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ // The battery save's file (frontend/sdl/save_file): which of .sav, .dsv and
+ // .srm are there, which is newest, and RetroArch's rzip read back.
++#include <algorithm>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
+@@ -119,6 +120,49 @@ int main() {
+   CHECK(dsv_footer(524288) == footer(524288, 6, 3) && dsv_footer(512) == footer(512, 1, 1));
+   CHECK(dsv_footer(131072) == footer(131072, 0, 3));
+ 
++  // A .dsv goes back as it came, and a new one as DraStic would have made it.
++  const auto join = [](std::vector<uint8_t> a, size_t pad, uint8_t v, const std::vector<uint8_t>& b) {
++    a.insert(a.end(), pad, v);
++    a.insert(a.end(), b.begin(), b.end());
++    return a;
++  };
++  const auto chip = [](size_t bytes, uint8_t v) {
++    std::vector<uint8_t> c(bytes);
++    for (size_t i = 0; i < bytes; ++i) c[i] = static_cast<uint8_t>(i * 7 + v);
++    return c;
++  };
++  constexpr uint32_t kMega = 1048576;
++  const auto same = [&](const std::vector<uint8_t>& file, uint32_t chip_bytes, uint32_t now, const std::vector<uint8_t>& want, bool plain) {
++    DsvFrame d;
++    d.dsv = true;
++    d.take(file, chip_bytes);
++    return d.plain() == plain && d.file(chip(now, 9)) == want;
++  };
++  std::vector<uint8_t> odd = footer(65536, 3, 2);
++  odd[82] = 1;   // DeSmuME writes the bytes in use there, and the padded size after it
++  CHECK(same({}, 0, 65536, join(chip(65536, 9), 0, 0, footer(65536, 3, 2)), true));                                              // none yet
++  CHECK(same({}, 0, kMega, join(chip(kMega, 9), 7 * kMega, 0, footer(8 * kMega, 0, 3)), true));                                  // none yet, 1 MB
++  CHECK(same(join(chip(65536, 1), 0, 0, odd), 65536, 65536, join(chip(65536, 9), 0, 0, odd), true));                             // as long as the chip
++  CHECK(same(chip(65536, 1), 65536, 65536, chip(65536, 9), true));                                                               // bare
++  CHECK(same(join(chip(kMega, 1), 7 * kMega, 0, footer(8 * kMega, 0, 3)), kMega, kMega, join(chip(kMega, 9), 7 * kMega, 0, footer(8 * kMega, 0, 3)), true));
++  CHECK(same(join(chip(kMega, 1), 0, 0, footer(kMega, 7, 3)), kMega, kMega, join(chip(kMega, 9), 7 * kMega, 0, footer(8 * kMega, 0, 3)), true));  // 1 MB, ours of before
++  CHECK(same(join(chip(8192, 1), 57344, 0xFF, odd), 8192, 8192, join(chip(8192, 9), 57344, 0xFF, odd), true));                   // longer, the rest empty
++  {
++    const std::vector<uint8_t> all = join(chip(65536, 1), 0, 0, odd);   // longer, with something in the rest
++    std::vector<uint8_t> want = all;
++    std::copy_n(chip(8192, 9).begin(), 8192, want.begin());
++    CHECK(same(all, 8192, 8192, want, false));
++  }
++  CHECK(same(join(chip(8192, 1), 0, 0, footer(8192, 2, 2)), 65536, 65536, join(chip(65536, 9), 0, 0, footer(65536, 3, 2)), true));   // shorter than the chip
++  CHECK(same(join(chip(524288, 1), 0, 0, footer(524288, 6, 3)), 524288, 2 * kMega, join(chip(2 * kMega, 9), 0, 0, footer(2 * kMega, 0, 3)), true));   // a chip that grew
++  {
++    DsvFrame d;   // a .sav is the chip and no more, and one with a footer keeps it
++    d.take({}, 0);
++    CHECK(d.file(chip(kMega, 9)) == chip(kMega, 9));
++    d.take(join(chip(65536, 1), 0, 0, odd), 65536);
++    CHECK(d.file(chip(65536, 9)) == join(chip(65536, 9), 0, 0, odd));
++  }
++
+   SaveKind k;
+   CHECK(parse_save_kind("srm", k) && k == SaveKind::Srm);
+   CHECK(parse_save_kind(".DSV", k) && k == SaveKind::Dsv);
