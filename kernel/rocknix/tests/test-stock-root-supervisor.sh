@@ -261,7 +261,10 @@ PLAYER= PLAYER_LOST= PLAYERS=$TMP/players PLAYER_CHOICE=$TMP/Bird/state/player P
 APPS_LIST=$TMP/installed.tsv PLAY_LOG=$TMP/play-log PLAYING=$TMP/playing BOOT_ID=0a1b2c3d
 PLAY_LIMIT=$TMP/play-limit PLAY_LIMITER=$TMP/limiter PLAY_WATCH=
 AFTER_GAME= AFTER_PID= AFTER_LOADED=1 AFTER_KEPT=$TMP/after-kept
+BIRD_UPTIME_PATH=$TMP/play-uptime
+printf '23.75 1.00\n' >"$BIRD_UPTIME_PATH"
 uptime_now() { echo 1.00; }
+art_stop() { :; }  # The art worker has its own checks below.
 transition_boost() { :; }
 LIBRARY_CHANGED=$TMP/changed
 CLIP_SAVED=$TMP/clip-saved
@@ -340,7 +343,7 @@ run_content "$REQUEST" >/dev/null || :
 printf 'bird-apps 1\nuse\tplaytime\tplay-log\nend\t1\n' >"$APPS_LIST"
 run_content "$REQUEST" >/dev/null || :
 run_content --portmaster >/dev/null || :
-awk 'NF && $2 == "0a1b2c3d" && $3 ~ /^[0-9]+$/ && $4 > 1700000000 {
+awk 'NF && $2 == "0a1b2c3d" && $3 == "23" && $4 > 1700000000 {
 	rest = $0; sub(/^[^ ]+ [^ ]+ [^ ]+ [^ ]+ ?/, "", rest); print $1 ":" rest }' "$PLAY_LOG" >"$TMP/marks"
 printf '%s\n' 'g:/storage/roms/GB/A Game.gb' 'e:5' 'g:app:portmaster' 'e:5' | cmp - "$TMP/marks"
 [ -f "$PLAYING" ] && [ ! -s "$PLAYING" ]
