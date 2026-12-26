@@ -679,6 +679,18 @@ static void tc_footer(void) {
                       (TC_COLUMNS - at - 4) / 2);
     } else {
         const char *note = selected_note();
+        struct look_lines told;
+        char line[120];
+        /* A game's details, under the list. */
+        if (!note && view != VIEW_ADD && view != VIEW_SEARCH && view != VIEW_CHOICES &&
+            !tc_want[35][10] && look_lines(&told, 0))
+        {
+            note = join_facts(line, sizeof(line), told.who, " - ", told.what);
+            /* Too long for the line: the players go first. */
+            if (string_length(line) > 34U)
+                for (u64 i = string_length(line); i && line[i - 1U] != '-'; i--)
+                    if (line[i - 1U] == ',') { line[i - 1U] = 0; break; }
+        }
         if (note) (void)tc_text(10, 35, note, TC_FG(TC_LIGHT), 34);
     }
 }

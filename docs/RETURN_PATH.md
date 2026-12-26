@@ -253,7 +253,8 @@ a `job` belongs to the writer. RetroArch then ends without deleting the claim.
 `BIRDPSP1`, so one implementation owns each state format. `bird-scope run` starts it in `bird-save.scope` before it
 drops its lease, and never waits for it. `bird-scope recover` starts a missing
 one. One queue ([bird-save-queue.h](../tools/system/bird-save-queue.h)) writes the
-claims oldest first. Each writer works beside the old state, syncs, then
+claims oldest first. A claim is as old as its `0.path`, which gets the time since power-on as its date: by the
+wall clock, set back in between, a state the card had refused could pass for newer than the one after it. Each writer works beside the old state, syncs, then
 renames, so the old state stays until the new one is safe. Only then does it
 rename the claim to `done-ID` in one step and delete it. A killed or stuck
 writer (45 seconds) is run once more. After that `job` becomes `failed`, the
@@ -272,6 +273,17 @@ A, build 17 with this `bird-scope`, against its own, 2026-12-24, medians: exit t
 282 against 278 for an arcade game, a game started right after leaving another no slower, and a restart from the menu
 after 0.3 s no slower. Both volumes were synced 1.5 to 2.8 s after the exit, before that 5.7 to 6.9 s. With little to
 write the sync takes up to 15 ms. In no build yet.
+
+**ScummVM.** Select, the first button of the chord, opens ScummVM's on-screen keyboard, and that keyboard kept the
+one quit event for itself. The game's main loop asks for the quit another way and ended, 1.6 s later, but an opening
+film looks for the event alone and played on until it was killed after 20 s: C, 2026-12-26, builds 20 and 21, every
+time in a film, never in play. A question before leaving, if someone turns it on in ScummVM, held it the same way.
+[scummvm-leave.patch](../tools/system/scummvm-leave.patch) offers the quit again at every turn until the engine has
+ended, turns that question off, lets the engine's pauses at the end pass at once (Beneath a Steel Sky waits 1.5 s) and
+gives up on an engine that has not ended after 5 s. It also makes ScummVM's own autosave first, unless one is less
+than 5 s old: before, only the one it makes every five minutes was there. On a PC with that game: 10 to 60 ms from
+leaving to the end in a film, in play and with its menus open, and the autosave loads at the same place. In no build
+yet, not tried on a handheld.
 
 **What may run into a pending save**
 

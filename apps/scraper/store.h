@@ -17,7 +17,7 @@
 #include "bird-art.h"
 
 struct store {
-    char folder[400], system[32];
+    char folder[400], system[40];
     int pix, slot;              /* slot: the place the next table goes to */
     art_u64 serial, end;
     struct art_entry *entry;

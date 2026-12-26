@@ -80,6 +80,9 @@ static bool bird_claim_find(const char *path, char claim[64], bool waiting)
                continue;
          }
       }
+      snprintf(file, sizeof(file), "%s/0.path", name);
+      if (lstat(file, &st))
+         continue;
       if ((found && (st.st_mtim.tv_sec < newest.tv_sec ||
                   (st.st_mtim.tv_sec == newest.tv_sec && st.st_mtim.tv_nsec < newest.tv_nsec))))
          continue;
@@ -263,7 +266,7 @@ static bool bird_early_name(const char *path, const struct bird_record *record)
          return false;
    }
    snprintf(file, sizeof(file), "%s/0.path", bird_pending);
-   if (!bird_save_buffer(file, path, strlen(path), false))
+   if (!bird_save_buffer(file, path, strlen(path), false) || !bird_claim_date(file))
       return false;
    snprintf(from, sizeof(from), "/proc/self/fd/%d", bird_early.fd);
    snprintf(file, sizeof(file), "%s/0.data", bird_pending);
@@ -405,7 +408,7 @@ static int bird_job_run(const char *claim)
    if (ok)
    {
       bird_recap_pass(claim, path, tail->crc);
-      snprintf(file, sizeof(file), "%s/job", claim);
+      snprintf(file, sizeof(file), "%s/0.path", claim);
       if (!lstat(file, &st))
          bird_claim_supersede(path, &st.st_mtim, NULL);
    }

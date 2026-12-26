@@ -667,10 +667,8 @@ The date is wrong, so no server can be trusted.	날짜가 틀려 어떤 서버�
 No connection. What is done is kept.	연결 없음. 완료분은 남습니다.
 The picture server asks for a short break.	그림 서버가 잠시 쉬어 달라고 합니다.
 Connecting to Wi-Fi	WI-FI 연결 중
-X SHOW THEM   B BACK	X 보기   B 뒤로
 A JOIN WI-FI   B BACK	A WI-FI 연결   B 뒤로
 A TRY AGAIN   B BACK	A 다시   B 뒤로
-B STOP, KEEPS WHAT IS DONE	B 중지, 완료분 유지
 A part of this app is damaged. Add it again.	앱의 일부가 손상되었습니다. 다시 추가하세요.
 The list of games isn't ready yet. Go back to the menu and try again in a minute.	게임 목록이 아직 준비되지 않았습니다. 메뉴로 돌아가 1분 뒤 다시 해 보세요.
 One moment	잠시만
@@ -1092,3 +1090,21 @@ PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS	화면, 버튼, 치트, 이 게임
 DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	DRASTIC 메뉴: 상태 저장, 화면, 버튼
 NEXT 	다음: 
 STAY 	유지 
+NOT CHECKED BY A READER YET	아직 원어민 확인을 받지 않음
+ADD IT IN MANAGE, SOFTWARE	관리의 소프트웨어에서 추가하세요
+Y AUTO PICTURES: ON   B BACK	Y 그림 자동: 켬   B 뒤로
+Y AUTO PICTURES: OFF   B BACK	Y 그림 자동: 끔   B 뒤로
+X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X 보기   Y 그림 자동: 켬   B 뒤로
+X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X 보기   Y 그림 자동: 끔   B 뒤로
+Y AUTO PICTURES: ON   B STOP, KEEPS WHAT IS DONE	Y 그림 자동: 켬   B 중지, 완료분 유지
+Y AUTO PICTURES: OFF   B STOP, KEEPS WHAT IS DONE	Y 그림 자동: 끔   B 중지, 완료분 유지
+Shall I find pictures for new games, whenever Wi-Fi is on?	Wi-Fi가 켜지면 새 게임 그림을 찾아 줄까?
+PICTURES FOR YOUR GAMES	게임 그림
+Get pictures for new	새 게임의 그림을
+games by themselves?	자동으로 받을까요?
+Only while Wi-Fi is on anyway.	Wi-Fi가 켜져 있을 때만 받아요.
+Never while you play.	게임 중에는 받지 않아요.
+A YES   B NO	A 예   B 아니요
+New games get theirs while Wi-Fi is on.	새 게임은 Wi-Fi로 그림을 받아요.
+SELECT SCREENSHOTS: ON	SELECT 스크린샷: 켬
+SELECT SCREENSHOTS: OFF	SELECT 스크린샷: 끔

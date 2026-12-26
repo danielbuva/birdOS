@@ -145,6 +145,13 @@ lock-code	code	ON	-	UNLOCKING ASKS FOR 4 BUTTONS
 language	word	ENGLISH		THE MENU'S OWN WORDS
 language	word	ESPAÑOL	es	EL MENÚ EN ESPAÑOL
 language	word	BRASIL	pt	MENU EM PORTUGUÊS DO BRASIL
+language	word	FRANÇAIS	fr	NOT CHECKED BY A READER YET
+language	word	DEUTSCH	de	NOT CHECKED BY A READER YET
+language	word	ITALIANO	it	NOT CHECKED BY A READER YET
+language	word	RUSSIAN	ru	NOT CHECKED BY A READER YET
+language	word	CHINESE	zh	NOT CHECKED BY A READER YET
+language	word	JAPANESE	ja	NOT CHECKED BY A READER YET
+language	word	KOREAN	ko	NOT CHECKED BY A READER YET
 game-language	word	ON		GAMES FOLLOW WHERE THEY CAN
 game-language	word	OFF	off	GAMES KEEP THEIR OWN LANGUAGE
 low-light	word	35%		GREEN ABOVE IT, RED FROM IT
@@ -174,7 +181,7 @@ haptics	word	STRONG	strong	A STRONG TICK AS YOU MOVE
 screensaver	word	OFF		ONLY THE MENU DIMS
 screensaver	word	ON	on	AT 1 MIN, DIMS AT 5 MIN
 read-ahead	word	OFF		GAMES LOAD WHEN YOU PRESS A
-read-ahead	word	ON	on	FASTER, BUT MORE CARD READS
+read-ahead	word	ON	on	FASTER, MORE CARD AND BATTERY
 ds-3d	word	DS SIZE		AS SHARP AS ON A REAL DS
 ds-3d	word	SHARPER	sharper	HEAVY GAMES MAY DROP PICTURES
 game-clips	word	OFF		ONLY THE PICTURE
@@ -226,6 +233,13 @@ as-settings	AS IN SETTINGS
 as-its-system	AS ITS SYSTEM
 saves-note	EACH KEEPS ITS OWN SAVES
 rom-set-note	SOME GAMES FAIL ON THE OTHER
+opens	OPENS
+fastest	FASTEST
+all-extras	WITH ALL EXTRAS
+fastest-note	READY AT ONCE. ANY EXTRA YOU
+fastest-more	TURN ON STILL WORKS
+all-extras-note	FOR REWIND, SHADERS AND
+all-extras-more	CHEATS. OPENS A LITTLE LATER
 options-hint	START: EMULATOR, POWER
 replace	REPLACE
 keep	KEEP

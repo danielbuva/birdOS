@@ -4,7 +4,7 @@ A page, `create.html`, where a person makes a theme: from an empty screen, or fr
 parts. The preview is the menu itself built for the browser ([look-web](../tools/look-web/README.md)).
 
 **State:** the page is built. The part of the menu that draws such a theme is **in no handheld build**: it is
-compiled only with `PL_PROGRAMS=1`, which the page's preview and the tests use.
+compiled only with `PL_PROGRAMS=1`, which the page's preview, the tests and the [wren package](../apps/wren/README.md) use.
 
 ## How it fits together
 
@@ -28,7 +28,9 @@ most can glide to a new value. The same program can be edited as code.
 
 Measured on a computer. Nothing is measured on a handheld.
 
-* The menu program, packed: nothing more without programs, about 14 KB more with them.
+* The machine is in its own package, so `plumage`, which draws converted themes, pays nothing for it. Packed,
+  the early menu program is 110 KB for `plumage` and 128 KB for `wren`: 18 KB more, about 1 ms of card read at
+  [42 ms a MB](BOOT_STAGES.md#the-initramfs), calculated and not timed.
 * Three remakes against the looks they copy, over one walk of the menu:
 
 | | Instructions to draw, original / remake | Per drawn frame, remake | Start files packed, original / remake |
@@ -47,7 +49,9 @@ words on its face in place of each row's picture.
 
 ## What it cannot make
 
-* Pictures or words turned, tilted or bent: cover shelves and wheels in perspective, page turns.
+* Curved or bent surfaces, such as a page turning. (Words and pictures can be turned and stretched, and a
+  picture or a game's picture laid into any four corners. This is flat mapping, not true perspective, and
+  glide of an angle is in whole steps. Letters in the menu's own lettering for other scripts stay straight.)
 * Effects worked out pixel by pixel, such as liquid, wax, water or ripples.
 * Zooming or sliding the whole screen as it was.
 * Anything from data the program is not given: hours played, sightings, several games' pictures of different systems.
@@ -76,5 +80,6 @@ A theme can still be ugly or unreadable. Holding L2 and R2 at a start leads back
 ## Owed
 
 * The owner's and the coordinator's word on the price before a handheld build carries it.
-* The `plumage` package on a card: no download installs it.
+* The `wren` package on a card: no download installs it, and the start cannot take a made theme until
+  `themes.py` knows that package (a change to the start, waiting for review).
 * A second reading of `script.h`, a fuzzer that follows coverage, and a run on a handheld, with the time a frame takes.
