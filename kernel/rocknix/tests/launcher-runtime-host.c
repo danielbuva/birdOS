@@ -7458,8 +7458,8 @@ static int run_profile_tests(void) {
                         favorite_catalog_index(2U) ==
                             CATALOG_ENTRY_COUNT - 1U &&
                         load_iterations <=
-                            CATALOG_ENTRY_COUNT + 4U * lookup_bound,
-                    "Favorites load exceeded one bounded index rebuild plus path lookups");
+                            (CATALOG_ENTRY_COUNT + 63U) / 64U + 4U * lookup_bound,
+                    "Favorites load exceeded one bitmap pass plus path lookups");
 
         bird_profile_zero(&bird_profile_deep, sizeof(bird_profile_deep));
         reset_fake_file(FAKE_FD, 0, 0);
@@ -7476,7 +7476,7 @@ static int run_profile_tests(void) {
                "prior_linear_save_iterations=%u\n",
                (unsigned long)lookup_iterations, lookup_bound,
                (unsigned long)load_iterations,
-               CATALOG_ENTRY_COUNT + 4U * lookup_bound,
+               (CATALOG_ENTRY_COUNT + 63U) / 64U + 4U * lookup_bound,
                (unsigned long)load_string_bytes,
                (unsigned long)save_iterations, favorite_count,
                CATALOG_ENTRY_COUNT + CATALOG_ENTRY_COUNT / 2U + 3U,
@@ -8121,6 +8121,44 @@ static int run_card_catalog_tests(void) {
 }
 #endif
 
+static int run_favorite_bitmap_tests(void) {
+    struct frame_resume_state frame = { 0 };
+    static const u32 sizes[] = { 0U, 1U, 7U, 8U, 9U, 63U, 64U, 65U, 30000U, 65535U, 65536U };
+    u32 old = catalog.entry_count, seed = 2121U;
+    int ok = 1;
+    frame.catalog_id_a = catalog.id_a;
+    frame.catalog_id_b = catalog.id_b;
+    frame.favorites_loaded = 1U;
+    for (u32 i = 0; i < sizeof(sizes) / sizeof(*sizes); i++) {
+        catalog.entry_count = sizes[i];
+        frame.favorites_bytes = catalog_favorites_bytes();
+        for (u32 trial = 0U; trial < 9U; trial++) {
+            memset(frame.favorites, 0, sizeof(frame.favorites));
+            for (u32 j = 0U; j < catalog.entry_count; j++) {
+                seed = seed * 1664525U + 1013904223U;
+                int set = trial == 0U ? 0 : trial == 1U ? 1 : (seed >> (32U - trial)) == 0U;
+                bitmap_set_favorite(frame.favorites, j, set);
+            }
+            frame.favorite_count = read_favorite_bitmap(frame.favorites, favorite_indices);
+            u32 count = 0;
+            for (u32 j = 0U; j < catalog.entry_count; j++)
+                if (bitmap_is_favorite(frame.favorites, j))
+                    ok &= check(favorite_indices[count++] == j, "Favorites changed game order");
+            ok &= check(count == frame.favorite_count && frame_resume_favorites_are_consistent(&frame),
+                        "the bitmap and the saved list disagree");
+            if (catalog.entry_count & 7U) {
+                bitmap_set_favorite(frame.favorites, catalog.entry_count, 1);
+                frame.favorite_count++;
+                ok &= check(!frame_resume_favorites_are_consistent(&frame),
+                            "a saved frame accepted a favorite beyond the catalog");
+            }
+        }
+    }
+    catalog.entry_count = old;
+    clear_favorites();
+    return ok;
+}
+
 int main(void) {
     char partial[CATALOG_PATH_MAX_BYTES + 8U];
     char complete[CATALOG_PATH_MAX_BYTES * 2U + 8U];
@@ -8130,6 +8168,7 @@ int main(void) {
     int ok = 1;
 
     ok &= run_framebuffer_primitive_tests();
+    ok &= run_favorite_bitmap_tests();
     ok &= run_phase7_catalog_and_favorites_tests();
     ok &= run_fixed_input_open_tests();
     ok &= run_phase5_startup_tests();

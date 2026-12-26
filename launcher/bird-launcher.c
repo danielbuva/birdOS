@@ -3158,14 +3158,28 @@ static int match_favorite_line(const char *line, u32 length, u8 *bitmap,
     return 1;
 }
 
-__attribute__((noinline, minsize)) static u32 rebuild_favorite_index(const u8 *bitmap) {
-    u32 catalog_index;
+static u32 catalog_favorites_bytes(void) {
+    return (catalog.entry_count + 7U) / 8U;
+}
+
+/* Read the bitmap a word at a time. A sparse list only has to visit
+ * the set bits. Pass no output to check a saved frame before using it. */
+__attribute__((noinline, minsize)) static u32 read_favorite_bitmap(const u8 *bitmap, u16 *indices) {
+    u32 bytes = catalog_favorites_bytes();
     u32 count = 0U;
-    for (catalog_index = 0U; catalog_index < catalog.entry_count;
-         catalog_index++) {
+    for (u32 at = 0U; at < bytes; at += 8U) {
+        u64 bits = 0U;
         BIRD_PROFILE_DEEP_CATALOG_ITERATION();
-        if (bitmap_is_favorite(bitmap, catalog_index))
-            favorite_indices[count++] = (u16)catalog_index;
+        if (at + 8U <= bytes) {
+            __builtin_memcpy(&bits, bitmap + at, sizeof(bits));
+        } else {
+            for (u32 i = at; i < bytes; i++)
+                bits |= (u64)bitmap[i] << ((i - at) * 8U);
+        }
+        for (; bits; bits &= bits - 1U) {
+            if (indices) indices[count] = (u16)(at * 8U + (u32)__builtin_ctzl(bits));
+            count++;
+        }
     }
     return count;
 }
@@ -3243,8 +3257,8 @@ __attribute__((noinline, minsize)) static void schedule_favorites_retry(const ch
 __attribute__((noinline, minsize)) static void finish_favorites_load(const u8 *bitmap, u32 count,
                                   const char *result) {
     u32 i;
-    for (i = 0; i < sizeof(favorites); i++) favorites[i] = bitmap[i];
-    favorite_count = rebuild_favorite_index(favorites);
+    for (i = 0; i < catalog_favorites_bytes(); i++) favorites[i] = bitmap[i];
+    favorite_count = read_favorite_bitmap(favorites, favorite_indices);
     if (favorite_count != count) result = "index-recovered";
     favorites_loaded = 1;
     next_favorites_retry = 0;
@@ -3287,7 +3301,7 @@ __attribute__((noinline, minsize)) static void load_favorites(void) {
     }
     now = boot_ms();
     if (now < next_favorites_retry) return;
-    for (i = 0; i < sizeof(candidate); i++) candidate[i] = 0;
+    for (i = 0; i < catalog_favorites_bytes(); i++) candidate[i] = 0;
 
     favorites_unresolved = 0;
     favorite_place_count = 0;
@@ -3966,10 +3980,6 @@ static void hash_frame_resume_bytes(const u8 *bytes, u64 length,
     *hash_b = b;
 }
 
-static u32 catalog_favorites_bytes(void) {
-    return (catalog.entry_count + 7U) / 8U;
-}
-
 /* Only the current catalogue's prefix is serialized. A record can restore
  * UI state, never authorize reuse of pixels left by a different process. */
 static u64 frame_resume_bytes(void) {
@@ -4057,19 +4067,14 @@ static int capture_frame_resume_state(struct frame_resume_state *state) {
 
 static int frame_resume_favorites_are_consistent(
     const struct frame_resume_state *state) {
-    u32 catalog_index;
-    u32 count = 0U;
+    u32 tail = catalog.entry_count & 7U;
+    u32 count;
     if (state->catalog_id_a != catalog.id_a ||
         state->catalog_id_b != catalog.id_b ||
         state->favorites_bytes != catalog_favorites_bytes())
         return 0;
-    for (catalog_index = 0U;
-         catalog_index < state->favorites_bytes * 8U;
-         catalog_index++) {
-        if (!bitmap_is_favorite(state->favorites, catalog_index)) continue;
-        if (catalog_index >= catalog.entry_count) return 0;
-        count++;
-    }
+    if (tail && (state->favorites[state->favorites_bytes - 1U] >> tail)) return 0;
+    count = read_favorite_bitmap(state->favorites, 0);
     if (count != state->favorite_count) return 0;
     if (state->favorite_place_count > FAVORITE_PLACES_MAX) return 0;
     for (u32 i = 0U; i < state->favorite_place_count; i++)
@@ -4162,7 +4167,7 @@ __attribute__((noinline, minsize)) static void restore_frame_resume_snapshot(
     for (offset = 0; offset < state->favorites_bytes; offset++)
         favorites[offset] = state->favorites[offset];
     for (; offset < sizeof(favorites); offset++) favorites[offset] = 0U;
-    favorite_count = rebuild_favorite_index(favorites);
+    favorite_count = read_favorite_bitmap(favorites, favorite_indices);
     favorite_place_count = state->favorite_place_count;
     for (offset = 0; offset < favorite_place_count; offset++)
         favorite_places[offset] = state->favorite_places[offset];
