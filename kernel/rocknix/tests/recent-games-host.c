@@ -165,6 +165,7 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
     struct file *f = a0 >= FILES && a0 < FILES + 16 ? &card->file[a0 - FILES] : 0;
     (void)a4; (void)a5;
     switch (n) {
+    case 34: return 0;
     case 56:
         if (!strcmp(base(path), "fb0")) return FB;
         if (!strcmp(base(path), "event4")) return PAD;
@@ -1407,8 +1408,8 @@ static void in_rpg(void) {
     shot("collection");
 }
 static void add_page_in_rpg(void) {
-    expect(view == VIEW_ADD && add_item == games[1] && add_members == 1U && !selection &&
-               add_rows() == 3U, "Y did not open Add to");
+    expect(view == VIEW_ADD && add_item == games[1] && add_members == 2U && !selection &&
+               add_rows() == 4U && !strcmp(collection_label[0], "FINISHED"), "Y did not open Add to");
     shot("add-to");
 }
 static void one_left(void) {
@@ -1421,6 +1422,14 @@ static void marked(void) {
 }
 static void added(void) {
     expect(view == VIEW_GAMES, "adding did not go back to the list");
+}
+static void ticked(void) {
+    expect(view == VIEW_GAMES && is_finished(games[3]) && !is_finished(games[2]), "no tick");
+    draw_screen();
+    shot("finished");
+}
+static void unticked(void) {
+    expect(view == VIEW_GAMES && !is_finished(games[3]), "the tick stayed");
 }
 static void on_new_row(void) {
     expect(view == VIEW_ADD && selection == add_rows() - 1U, "not on New collection");
@@ -1458,7 +1467,7 @@ static void collections(void) {
     snprintf(text, sizeof(text), "%s\n%s\n/storage/roms/GB/Gone.gb\n", a, b);
     put("RPG.txt", text);
     RUN(0, {6000, on_collections_row}, {6001, press_a}, {6002, in_names}, {6003, press_a}, {6004, in_rpg},
-        {6005, press_y}, {6006, add_page_in_rpg}, {6007, press_down}, {6008, press_a}, {6009, one_left},
+        {6005, press_y}, {6006, add_page_in_rpg}, {6007, press_down}, {6007, press_down}, {6008, press_a}, {6009, one_left},
         {6010, press_y}, {6011, press_a}, {6012, marked}, {6013, press_b}, {6014, in_names},
         {6015, press_b}, {6016, done});
     snprintf(text, sizeof(text), "%s\n/storage/roms/GB/Gone.gb\n", b);
@@ -1468,12 +1477,12 @@ static void collections(void) {
 
     restart();
     start_row = 1;
-    RUN(0, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6003, press_a}, {6004, added}, {6005, done});
+    RUN(0, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6002, press_down}, {6003, press_a}, {6004, added}, {6005, done});
     snprintf(text, sizeof(text), "%s\n/storage/roms/GB/Gone.gb\n%s\n", b, a);
     expect(holds("RPG.txt", text), "a game was not added at the end");
 
     start_row = 3;
-    RUN(ACTION_COLLECTIONS, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6003, press_down},
+    RUN(ACTION_COLLECTIONS, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6002, press_down}, {6003, press_down},
         {6004, on_new_row}, {6005, press_a});
     snprintf(text, sizeof(text), "new\n%s\n", catalog_entry_path(games[3]));
     expect(holds("bird-launch-request", text), "the keyboard was not asked for a new one");
@@ -1483,6 +1492,17 @@ static void collections(void) {
     RUN(ACTION_COLLECTIONS, {6000, on_collections_row}, {6001, press_a}, {6002, press_y});
     expect(holds("bird-launch-request", "edit\nRPG\n"), "the keyboard was not asked to edit");
     RUN(0, {5000, still_named}, {5001, done});
+
+    scenario = "a finished game";
+    restart();
+    start_row = 3;
+    RUN(0, {6000, at_game}, {6001, press_y}, {6002, press_down}, {6003, press_a}, {6004, ticked}, {6005, done});
+    snprintf(text, sizeof(text), "%s\n", catalog_entry_path(games[3]));
+    expect(holds("Finished.txt", text), "the finished game was not written");
+    restart();
+    RUN(0, {6000, at_game}, {6001, ticked}, {6002, press_y}, {6003, press_down}, {6004, press_a},
+        {6005, unticked}, {6006, done});
+    expect(!find("Finished.txt", 0), "an empty list was kept");
 
     scenario = "playing from a collection";
     restart();
@@ -1504,7 +1524,7 @@ static void collections(void) {
     snprintf(text, sizeof(text), "%s\n", a);
     put("RPG.txt", text);
     RUN(0, {6000, on_collections_row}, {6001, press_a}, {6002, press_a}, {6003, press_y},
-        {6004, press_down}, {6005, press_a}, {6006, left_empty}, {6007, done});
+        {6004, press_down}, {6004, press_down}, {6005, press_a}, {6006, left_empty}, {6007, done});
     expect(!find("RPG.txt", 0), "an empty collection was kept");
     printf("ok - collections: open, add, remove, new, edit, play and a random game\n");
 }

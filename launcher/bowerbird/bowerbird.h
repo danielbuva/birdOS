@@ -629,6 +629,8 @@ static void bw_list(void) {
     int x = BW_WIN_X + 9, w = BW_WIN_W - 18;
     int picture = view_takes_pictures() && picture_width && picture_item == selected_game() &&
                   view != VIEW_ADD;
+    struct game_facts facts;
+    int told = view != VIEW_ADD && look_facts(&facts);
     char text[24];
     bw_paper();
     if (count) {
@@ -652,6 +654,25 @@ static void bw_list(void) {
                                                      (u32)bw_pic.at.x, 0x200U));
         bw_frame_rect(bw_pic.at.x - 2, bw_pic.at.y - 2, bw_pic.at.w + 4, bw_pic.at.h + 4, 2,
                       BW_INK);
+    } else if (told) {
+        /* No cover: the game's own icon stands in its place. */
+        w -= 256;
+        bw_fill(x + w, BW_LIST_Y - 2, 1, (int)(MENU_PAGE_ROWS * BW_ROW_H), BW_GREY);
+        bw_icon(x + w + 96, BW_LIST_Y + 24, BW_ICON_GAME, 2, BW_ICON_PLAIN);
+    }
+    if (told) {
+        int left = x + w + 10, wide = (picture ? (int)picture_width : 240) - 4;
+        int at = picture ? BW_LIST_Y + (int)picture_height + 18 : BW_LIST_Y + 108;
+        int end = BW_LIST_Y - 2 + (int)(MENU_PAGE_ROWS * BW_ROW_H);
+        char first[32];
+        raise_facts(&facts);
+        const char *line[3] = {join_facts(first, sizeof(first), facts.year, "  ", facts.players),
+                               facts.maker, facts.genre};
+        for (u32 i = 0U; i < 3U; i++) {
+            if (!line[i][0] || at + 16 > end) continue;
+            (void)bw_text(left, at, line[i], 2, i ? BW_GREY : BW_INK, wide, 0);
+            at += 19;
+        }
     }
     if (count > MENU_PAGE_ROWS) {
         w -= 18;

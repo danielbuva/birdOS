@@ -211,6 +211,7 @@ random	RANDOM
 add	ADD
 remove	REMOVE
 new-collection	NEW COLLECTION
+finished	FINISHED
 type	TYPE
 erase	ERASE
 space	SPC

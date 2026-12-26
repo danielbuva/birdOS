@@ -776,8 +776,8 @@ static void xmb_column(int row_q8, int shift, u32 fade) {
         return;
     }
     for (int i = lit - 3; i < lit + XCOLUMN_MAX; i++) {
-        char title[96], system[48];
-        const char *name, *value, *under = 0;
+        char title[96], system[48], head[72], tail[56];
+        const char *name, *value, *under = 0, *more = 0;
         const struct xmb_font *font;
         u32 item, alpha;
         int y, size, x, end, limit, from = 0, is_lit = i == lit, is_name = 0;
@@ -800,7 +800,18 @@ static void xmb_column(int row_q8, int shift, u32 fade) {
         x = text_x;
         limit = (value ? 520 : 690) - x;
         if (is_lit) {
+            struct game_facts facts;
+            char players[20];
             under = selected_note();
+            /* Two lines: the picture stands to the right of them. */
+            if (!under && look_facts(&facts)) {
+                under = join_facts(head, sizeof(head), facts.year, "   ", facts.maker);
+                more = join_facts(tail, sizeof(tail), facts.genre, "   ",
+                                  facts.players[0] ? xmb_note(facts.players, players,
+                                                              sizeof(players)) : "");
+                if (!under[0]) under = more, more = 0;
+                is_name = 1;
+            }
             if (!under && item < ITEM_MEDIA && view != VIEW_GAMES) {
                 under = xmb_system(catalog_system_name(catalog_entry_system(item)),
                                    system, sizeof(system));
@@ -813,12 +824,17 @@ static void xmb_column(int row_q8, int shift, u32 fade) {
                 if (since > 1500U) from = (int)((since - 1500U) / 20U % (u32)(width + 60));
             }
         }
-        end = xmb_text(font, x, under ? y - 8 : y, name, alpha, limit, from);
+        int up = more && more[0] ? 12 : under ? 8 : 0;
+        end = xmb_text(font, x, y - up, name, alpha, limit, from);
         if (under) {
             char note[96];
-            (void)xmb_text(&xmb_small, x + 1, y + 19,
+            int room = (view_takes_pictures() && picture_width && picture_item == selected_game()
+                            ? XW - 32 - (int)picture_width : 690) - x;
+            (void)xmb_text(&xmb_small, x + 1, y + 27 - up,
                            is_name ? under : xmb_note(under, note, sizeof(note)),
-                           200U * fade >> 8, 690 - x, 0);
+                           200U * fade >> 8, room, 0);
+            if (more && more[0])
+                (void)xmb_text(&xmb_small, x + 1, y + 47 - up, more, 160U * fade >> 8, room, 0);
         }
         if (value) {
             char words[64];
@@ -831,7 +847,7 @@ static void xmb_column(int row_q8, int shift, u32 fade) {
                 (void)xmb_text(&xmb_mid, right + 8, y, ">", alpha, 20, 0);
             }
         } else if (view != VIEW_FAVORITES && is_item_favorite(item)) {
-            xmb_icon(end + 16 < 706 ? end + 16 : 706, under ? y - 8 : y, XI_STAR, 16, alpha);
+            xmb_icon(end + 16 < 706 ? end + 16 : 706, y - up, XI_STAR, 16, alpha);
         }
     }
 }
@@ -1099,7 +1115,7 @@ static void xmb_picture(void) {
     if (!view_takes_pictures() || !picture_width || picture_item != selected_game()) return;
     x = XW - 20 - (int)picture_width;
     y = 450 - 24 - (int)picture_height;
-    if (y < XBELOW_Y - 24) y = XH - 30 - (int)picture_height;
+    if (y < XBELOW_Y - 24) y = XH - 44 - (int)picture_height; /* clear of the buttons */
     if (y >= clip_top || y + (int)picture_height <= clip_bottom)
         art_draw(xmb_back + (u32)y * XW + (u32)x, XW, picture_blocks, picture_width, picture_height);
 }

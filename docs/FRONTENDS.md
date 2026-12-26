@@ -263,7 +263,7 @@ any look.
 
 | File | What |
 | --- | --- |
-| `launcher/NAME/look.h` | Macros only: `LOOK_NAME "NAME"`, `LOOK_CODE "NAME/NAME.h"`, and where wanted `LOOK_OWNS_LEFT_RIGHT 1`, `LOOK_OWNS_UP_DOWN 1`, `LOOK_PICTURES 1`, `LOOK_MOVES 1` (a grid: `look_move` says where the D-pad goes), `LOOK_FILM_COST(wave)` |
+| `launcher/NAME/look.h` | Macros only: `LOOK_NAME "NAME"`, `LOOK_CODE "NAME/NAME.h"`, and where wanted `LOOK_OWNS_LEFT_RIGHT 1`, `LOOK_OWNS_UP_DOWN 1`, `LOOK_PICTURES 1`, `LOOK_MOVES 1` (a grid: `look_move` says where the D-pad goes), `LOOK_STICK 1` (`look_stick` reads the left stick), `LOOK_FILM_COST(wave)` |
 | `launcher/NAME/NAME.h` | The look. It is included near the end of `bird-launcher.c`, so it sees the launcher's state and functions |
 | `tools/NAME/` | `tour.txt` for the film, your generators (fonts, icons), and nothing shared |
 | `apps/NAME/` | `app.tsv`, `build.sh` and `README.md`, as [xmbird's](../apps/xmbird/build.sh) |
@@ -293,6 +293,12 @@ applications are ready, so that both can be measured on a handheld (2026-12-24: 
 afterwards). With `LOOK_PICTURES` the launcher reads the selected game's picture (`picture_item`, `picture_width`,
 `picture_blocks`, drawn with `art_draw`). `look_read_picture(item, small, blocks, &w, &h)` reads any game's. With
 `LOOK_PICTURES 2` the launcher reads none itself, for a look that asks for each one it shows.
+
+**A game's details** (year, maker, genre, players, from the [scraper](SCRAPER.md#details)) have a place in a look's own
+style. `look_facts(&facts)` gives the chosen game's as short texts and returns 0 when there is nothing to show. With
+`LOOK_PICTURES 1` they are already read with the picture, so they cost no further read. The place has to work for a game
+without a picture, without details, and without both. So far: xmbird (two lines under the name), Jay (a caption),
+Bowerbird (a slip under the cover) and Kestrel (readouts).
 The clock with time zones, the smooth letters and the icons are in xmbird's files for now: copy what you need.
 
 **Keep:** read nothing from the card between storage ready and applications ready (step 3 under
