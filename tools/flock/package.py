@@ -33,6 +33,10 @@ LOOKS = {
                "Loud colour blocks with hard black shadows; the chosen one lifts",
                "tiles", ["light", "colourful"], "brutalist blocks grid bold colour shadow poster loud", "",
                False, ("archivo-black", "space-grotesk")),
+    "merlin": ("The menu as a patch panel: a cable to the chosen socket",
+               "A patch panel: an orange cable swings to the socket you choose",
+               "tech", ["light"], "synth modular patch cable socket knob sequencer lcd audio", "",
+               False, ("ibm-plex-mono", "silkscreen")),
 }
 
 

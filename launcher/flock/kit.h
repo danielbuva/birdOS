@@ -351,7 +351,13 @@ static int look_frame(void) {
             if (round < -(count / 2)) round += count;
             fk_at.last_step = round > 0 ? 1 : -1;
             if (may && round <= 6 && round >= -6) {
-                fk_at.from_off = -round * 256;
+                /* Never more than one row behind, from where the last movement
+                 * had got to: held or paged, it stays calm. */
+                int left = fk_at.started && now < fk_at.started + LK_MS
+                               ? fk_at.from_off * ink_ease(256, 0, (u32)(now - fk_at.started), LK_MS) / 256
+                               : 0;
+                left -= (round > 0 ? 1 : -1) * 256;
+                fk_at.from_off = left > 256 ? 256 : left < -256 ? -256 : left;
                 fk_at.started = now - LK_FRAME_MS; /* the first frame shows the press */
             } else {
                 fk_at.started = 0U;

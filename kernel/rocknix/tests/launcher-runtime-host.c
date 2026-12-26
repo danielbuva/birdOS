@@ -2338,6 +2338,7 @@ static int run_phase6_background_tests(void) {
     storage_ready = 1;
     favorites_loaded = 1;
     recent_loaded = 1;
+    finished_read = 1;
     storage_signal_fd = -1;
     storage_signal_disabled = 0;
     storage_probe_attempted = 1;
