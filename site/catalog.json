@@ -1542,6 +1542,20 @@
     "moves": true,
     "about": "A wall of little animated scenes; the one you pick lifts and opens to fill the screen"
    },
+   "pipit": {
+    "picture": "looks/pipit.jpg",
+    "clip": "looks/pipit.mp4",
+    "kind": "places",
+    "tags": [
+     "dark",
+     "colourful"
+    ],
+    "words": "video game store shop first person 3d blocky low poly pixel retro walk mall",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A little game store you walk in: go up to a corner, take a game off the shelf"
+   },
    "plover": {
     "picture": "looks/plover.jpg",
     "clip": "looks/plover.mp4",

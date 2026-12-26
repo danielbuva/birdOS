@@ -25,6 +25,7 @@ export const PARTS = {
   text: { label: 'Words', fields: [F('content', 'Says', '"Hello"', 'content'), F('x', 'Across', 360), F('y', 'Line it stands on', 80), F('w', 'Widest', 400), ...letters(28), F('align', 'Lined up', 'CENTER', 'pick', { options: [['LEFT', 'From the left'], ['CENTER', 'Middle'], ['RIGHT', 'To the right']] }), F('color', 'Colour', '#ffffff', 'color'), turned()] },
   picture: { label: 'Your picture', fields: [F('picture', 'Picture', '', 'picture'), ...place(280, 160, 160, 160), F('alpha', 'Solid, 0 to 256', 256), turned(), leaning()] },
   cover: { label: "Game's picture", fields: [...place(470, 100, 210, 260), F('row', 'Of which row', 'sel'), F('fit', 'Fit', 'CONTAIN', 'pick', { options: [['CONTAIN', 'All of it'], ['COVER', 'Fill the space'], ['STRETCH', 'Stretched']] }), F('radius', 'Round corners', 12), turned(), leaning()] },
+  water: { label: 'Water below a line', fields: [F('y', 'Where the water starts', 300), F('h', 'How deep', 180), F('strength', 'Reflection, 0 to 256', 120), F('far', 'Ripple, points', 3), F('every', 'Ripple spacing', 24), F('speed', 'Ripple speed', 4)] },
   cube: { label: 'Turning cube', fields: [F('x', 'Middle, across', 360), F('y', 'Middle, down', 228), F('r', 'Size', 150), F('turn', 'Turning time, ms', 300), F('sway', 'Idle sway', 40), F('color', 'Glass', '#6b4fd8', 'color'), F('color2', 'Edges', '#c9bcff', 'color'), F('color3', 'Letters', '#ffffff', 'color')] },
   trail: { label: 'Stroke of characters', fields: [F('x', 'From, across', 360), F('y', 'From, down', 420), F('x1', 'To, across', 360), F('y1', 'To, down', 140), F('chars', 'Characters (empty: follow the slope)', '', 'words'), F('grown', 'Drawn so far, 0 to 256', 256), ...letters(18), F('color', 'Colour', '#b08050', 'color')] },
   scatter: { label: 'Cloud of characters', fields: [F('x', 'Middle, across', 360), F('y', 'Middle, down', 150), F('w', 'Half as wide', 60), F('h', 'Half as high', 30), F('count', 'How many', 60), F('chars', 'Characters', '@&', 'words'), F('seed', 'Which scatter', 1), ...letters(18), F('color', 'Colour', '#5fbf5f', 'color'), F('color2', 'Second colour', '#b8e06a', 'color'), F('share2', 'Second, in 100', 30), F('color3', 'Third colour', '#ff9ac0', 'color'), F('share3', 'Third, in 100', 8)] },
@@ -58,19 +59,6 @@ const HELPERS = {
     else if (abs(x1 - x0) > abs(y1 - y0) * 2) c = "~";
     else if (abs(x1 - x0) * 2 > abs(y1 - y0)) c = x1 > x0 == y1 < y0 ? "/" : "\\\\";
     glyph(f, c, x + random(i * 31 + x1) % 5 - 2, y, color);
-  }
-}`,
-  scatter: `fn scatter(f, cx, cy, rx, ry, many, chars, seed, c1, c2, s2, c3, s3) {
-  var k = length(chars);
-  if (k == 0 || rx <= 0 || ry <= 0) return 0;
-  for (var i = 0; i < min(many, 400); i++) {
-    var r = random(seed * 977 + i), q = random(seed * 331 + i * 7);
-    var x = r % (rx * 2 + 1) - rx, y = q % (ry * 2 + 1) - ry;
-    var ex = x * 64 / rx, ey = y * 64 / ry;
-    if (ex * ex + ey * ey > 4096) continue;
-    var share = (r >> 7) % 100;
-    var color = share < s3 ? c3 : share < s3 + s2 ? c2 : c1;
-    glyph(f, charOf(chars, (r >> 3) % k), cx + x, cy + y, color);
   }
 }`,
   cube: `var cb_x[8], cb_y[8];
@@ -199,13 +187,18 @@ export function write(project) {
         if (corners) line(`${pad}gameCorners(${v('row')}, ${wide()}, ${high()}, ${corners});`);
         else line(`${pad}gamePicture(${v('row')}, ${left()}, ${top()}, ${wide()}, ${high()}, ${v('fit')}, ${num('radius')});`);
         break;
+      case 'water': {
+        const speed = v('speed');
+        line(`${pad}mirror(${num('y')}, ${num('h')}, ${v('strength')});`);
+        line(`${pad}ripple(${num('y')}, ${num('h')}, ${num('far')}, ${num('every')}, time() * (${speed}) / 16);`);
+        if (speed !== '0') line(`${pad}wake(33);`);
+      } break;
       case 'trail':
         uses.add('glyph').add('trail');
         line(`${pad}trail(${face()}, ${X('x')}, ${Y('y')}, ${X('x1')}, ${Y('y1')}, ${num('grown')}, ${v('color')}, ${quoted(p.chars)});`);
         break;
       case 'scatter':
-        uses.add('glyph').add('scatter');
-        line(`${pad}scatter(${face()}, ${X('x')}, ${Y('y')}, ${num('w')}, ${num('h')}, ${num('count')}, ${quoted(p.chars)}, ${v('seed')}, ${v('color')}, ${v('color2')}, ${v('share2')}, ${v('color3')}, ${v('share3')});`);
+        line(`${pad}cloud(${face()}, ${X('x')}, ${Y('y')}, ${num('w')}, ${num('h')}, ${num('count')}, ${quoted(p.chars)}, ${v('seed')}, ${v('color')}, ${v('color2')}, ${v('share2')}, ${v('color3')}, ${v('share3')});`);
         break;
       case 'cube': {
         uses.add('cube');
@@ -288,7 +281,7 @@ export function write(project) {
     else line(`tune int ${k.id} = ${k.value | 0} [${k.min | 0}, ${k.max | 0}] ${quoted(k.label || k.id)};`);
   }
   line('var since, last;');
-  for (const h of ['glyph', 'trail', 'scatter', 'cube']) if (uses.has(h)) line(HELPERS[h]);
+  for (const h of ['glyph', 'trail', 'cube']) if (uses.has(h)) line(HELPERS[h]);
   line('fn frame() {');
   line('  var n = count(), sel = selected(), home = atHome(), games = kind() == GAMES, name = rowName(sel);');
   line('  if (place() != last) { last = place(); since = time(); }');

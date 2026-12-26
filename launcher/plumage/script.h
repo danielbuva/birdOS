@@ -38,7 +38,7 @@ enum { S_FILL, S_GRAD, S_CIRCLE, S_TRI, S_QUAD, S_LINE, S_PIC, S_PICSIZE, S_PICW
        S_EASE, S_SNAP, S_WAKE, S_AGE, S_TIME, S_DIR, S_PLACE,
        S_HOUR, S_MINUTE, S_MONTH, S_DAY, S_WEEKDAY, S_BATTERY, S_CHARGING,
        S_SIN, S_COS, S_SQRT, S_RAND, S_ABS, S_MIN, S_MAX, S_CLAMP, S_MIX, S_ALPHA, S_DOTS, S_CHAR, S_LEN, S_CHAROF, S_SYSTEMS,
-       S_TURN, S_PICCORNERS, S_GAMECORNERS };
+       S_TURN, S_PICCORNERS, S_GAMECORNERS, S_CLOUD, S_PLAYED, S_PLAYEDALL, S_WAVE, S_MIRROR };
 
 static u8 ms_room[MS_BYTES] __attribute__((aligned(4)));
 static struct {
@@ -75,8 +75,8 @@ static const u8 ms_arity[] = {6, 6, 4, 7, 9, 6, 4, 6, 1, 1, 7, 2, 1, 8,
                               3, 2, 1, 0, 0, 0, 0,
                               0, 0, 0, 0, 0, 0, 0,
                               1, 1, 1, 1, 1, 2, 2, 3, 3, 2, 2, 2, 1, 2, 0,
-                              5, 10, 12};
-_Static_assert(sizeof(ms_arity) == S_GAMECORNERS + 1, "one for each");
+                              5, 10, 12, 13, 1, 0, 5, 3};
+_Static_assert(sizeof(ms_arity) == S_MIRROR + 1, "one for each");
 
 static int ms_load(const u8 *blob, u32 bytes) {
     const struct ms_head *h = (const struct ms_head *)(const void *)blob;
@@ -336,6 +336,145 @@ static void ms_turned_words(const struct pl_font *font, const char *text, int x,
     }
 }
 
+/* The same for the same number, 0..32767. */
+static int ms_random(u32 n) {
+    u32 v = n * 2654435761U + 12345U;
+    v ^= v >> 15, v *= 0x2c1b3c6dU, v ^= v >> 12;
+    return (int)(v & 0x7fffU);
+}
+
+/* Characters strewn over an oval, the same way for the same seed: leaves,
+ * stars, snow. Written here because the same in the program's own steps cost
+ * several times as much. s2, s3: how many of a hundred take the other colours. */
+static void ms_cloud(const int *a) {
+    const struct pl_font *font = pl_font_of(a[0]);
+    const char *chars = ms_string(a[6]);
+    int cx = ms_c(a[1]), cy = ms_c(a[2]), rx = ms_c(a[3]), ry = ms_c(a[4]), many = a[5] > 400 ? 400 : a[5];
+    u32 count = ms_length(chars), seed = (u32)a[7];
+    if (!count || count >= MS_STRING || rx <= 0 || ry <= 0) return;
+    for (int i = 0; i < many && !pl_enough() && ms_fuel > 0; i++) {
+        int r = ms_random(seed * 977U + (u32)i), q = ms_random(seed * 331U + (u32)i * 7U);
+        int x = r % (rx * 2 + 1) - rx, y = q % (ry * 2 + 1) - ry, ex = x * 64 / rx, ey = y * 64 / ry;
+        int share = (r >> 7) % 100, wide;
+        u32 tone = (u32)(share < a[12] ? a[11] : share < (int)((u32)a[12] + (u32)a[10]) ? a[9] : a[8]);
+        char one[2] = {chars[(u32)(r >> 3) % count], 0};
+        ms_fuel -= 20;
+        if (ex * ex + ey * ey > 4096 || !one[0]) continue;
+        wide = pl_width(font, one);
+        x += cx - (wide > 80 ? 80 : wide) / 2, y += cy;
+        if (ms_way.on && !pl_coded(one)) ms_turned_words(font, one, x, y, tone, 80);
+        else (void)pl_say(font, x, y, one, 0, tone, 80, 0);
+    }
+}
+
+/* ---- what Playtime has counted ---- */
+
+#define MS_PLAYED 1024U /* games it has room for */
+#define MS_SYSTEMS_KEPT 64U
+static struct { u32 name, seconds; } ms_played[MS_PLAYED];
+static struct { u32 minutes; u8 known; } ms_system_played[MS_SYSTEMS_KEPT];
+static u32 ms_played_count;
+static u64 ms_played_all; /* seconds */
+static int ms_played_read;
+
+static u32 ms_path_name(const char *text) {
+    u32 hash = 2166136261U;
+    while (*text) hash = (hash ^ (u8)*text++) * 16777619U;
+    return hash ? hash : 1U;
+}
+
+static u32 ms_seconds_of(u32 name, u32 add) {
+    for (u32 i = name % MS_PLAYED, n = 0U; n < MS_PLAYED; n++, i = (i + 1U) % MS_PLAYED) {
+        if (ms_played[i].name == name) return ms_played[i].seconds += add;
+        if (!ms_played[i].name) {
+            if (!add || ms_played_count >= MS_PLAYED * 3U / 4U) return 0U;
+            ms_played_count++;
+            ms_played[i].name = name;
+            return ms_played[i].seconds = add;
+        }
+    }
+    return 0U;
+}
+
+/* "t SECONDS SESSIONS LAST PATH" */
+static void ms_total_line(const char *line) {
+    const char *at = line + 2;
+    u64 seconds = 0U;
+    if (line[0] != 't' || line[1] != ' ') return;
+    while (*at >= '0' && *at <= '9' && seconds < 1000000000U) seconds = seconds * 10U + (u64)(*at++ - '0');
+    for (int skip = 0; skip < 2; skip++) {
+        while (*at == ' ') at++;
+        while (*at && *at != ' ') at++;
+    }
+    while (*at == ' ') at++;
+    if (!*at || !seconds) return;
+    ms_played_all += seconds;
+    (void)ms_seconds_of(ms_path_name(at), (u32)seconds);
+}
+
+/* Read once, when a program first asks and applications are ready: nothing of
+ * it is near the start. It is what Playtime has added up, so a game of this
+ * very boot may not be in it yet. 0: not read yet. */
+static int ms_read_played(void) {
+    static char buffer[4096];
+    u32 have = 0U;
+    long fd, got;
+    if (ms_played_read) return 1;
+    if (!storage_ready) return 0;
+    fd = fixed_open("/run/bird/application-contract-ready", O_RDONLY);
+    if (fd < 0) return 0;
+    sys_close((int)fd);
+    ms_played_read = 1;
+    fd = fixed_open(LIVE_STORAGE_ROOT "/.config/bird-apps/playtime/playtime-totals", O_RDONLY);
+    if (fd < 0) return 1;
+    for (u32 reads = 0U; reads < 256U && (got = sys_read((int)fd, buffer + have, sizeof(buffer) - 1U - have)) > 0; reads++) {
+        u32 start = 0U;
+        have += (u32)got;
+        for (u32 i = 0U; i < have; i++) {
+            if (buffer[i] != '\n') continue;
+            buffer[i] = 0;
+            ms_total_line(buffer + start);
+            start = i + 1U;
+        }
+        if (!start && have >= sizeof(buffer) - 1U) start = have; /* a line too long */
+        for (u32 i = start; i < have; i++) buffer[i - start] = buffer[i];
+        have -= start;
+    }
+    sys_close((int)fd);
+    return 1;
+}
+
+static u32 ms_item_seconds(u32 item) {
+    if (item >= ITEM_MEDIA || item >= catalog.entry_count) return 0U;
+    return ms_seconds_of(ms_path_name(catalog_entry_path(item)), 0U);
+}
+
+/* Minutes a row's game was played, or all the games of a row's system. */
+static int ms_row_played(int row) {
+    u32 item, system, first, count;
+    u64 seconds = 0U;
+    if (!ms_row(row) || !ms_read_played() || !ms_played_count) return 0;
+    item = item_on_row((u32)row);
+    if (item < ITEM_MEDIA) return (int)(ms_item_seconds(item) / 60U);
+    if (item < ITEM_SYSTEM || item >= ITEM_CATEGORY) return 0;
+    system = item & ITEM_INDEX;
+    if (system >= MS_SYSTEMS_KEPT) return 0;
+    if (!ms_system_played[system].known) {
+        first = catalog_system_first(system), count = catalog_system_entry_count(system);
+        for (u32 i = 0U; i < count && ms_fuel > 0; i++) seconds += ms_item_seconds(first + i), ms_fuel -= 4;
+        ms_system_played[system].minutes = (u32)(seconds / 60U), ms_system_played[system].known = 1U;
+    }
+    return (int)ms_system_played[system].minutes;
+}
+
+/* An effect over the rows from y: it reads what was drawn before it. */
+static void ms_effect(u8 kind, int y, int h, int w, int every, int along, u32 share) {
+    struct pl_thing t = {.box = {0, y, PLW, y + h}, .kind = kind, .y = y, .h = h, .w = w, .extra = every, .corner = along, .tone = share};
+    if (h <= 0 || pl_enough()) return;
+    pl_effect = 1, pl_page.whole = 1;
+    pl_add(&t, 0U);
+}
+
 static int ms_call_out(u32 id, const int *a, u64 now) {
     static char out[160];
     struct pl_words w;
@@ -482,11 +621,17 @@ static int ms_call_out(u32 id, const int *a, u64 now) {
     case S_SIN: return ms_sin(a[0]);
     case S_COS: return ms_sin((int)((u32)a[0] + 256U));
     case S_SQRT: return ms_sqrt(a[0]);
-    case S_RAND: { /* the same for the same number, 0..32767 */
-        u32 v = (u32)a[0] * 2654435761U + 12345U;
-        v ^= v >> 15, v *= 0x2c1b3c6dU, v ^= v >> 12;
-        return (int)(v & 0x7fffU);
-    }
+    case S_RAND: return ms_random((u32)a[0]);
+    case S_CLOUD: ms_cloud(a); break;
+    case S_PLAYED: return ms_row_played(a[0]);
+    case S_WAVE: {
+        int far = ms_c(a[2]) > 64 ? 64 : a[2] < -64 ? -64 : ms_c(a[2]);
+        if (far && ms_c(a[3]) > 0) ms_effect(PL_WAVE, ms_c(a[0]), ms_c(a[1]) > PLH ? PLH : ms_c(a[1]), far, ms_c(a[3]), (int)((u32)a[4] & 1023U), 0U);
+    } break;
+    case S_MIRROR:
+        if (a[2] > 0) ms_effect(PL_MIRROR, ms_c(a[0]), ms_c(a[1]) > PLH ? PLH : ms_c(a[1]), 0, 0, 0, (u32)(a[2] > 256 ? 256 : a[2]));
+        break;
+    case S_PLAYEDALL: return ms_read_played() ? (int)(ms_played_all / 60U > 100000000U ? 100000000U : ms_played_all / 60U) : 0;
     case S_ABS: return a[0] < 0 ? (int)(0U - (u32)a[0]) : a[0];
     case S_MIN: return a[0] < a[1] ? a[0] : a[1];
     case S_MAX: return a[0] > a[1] ? a[0] : a[1];
