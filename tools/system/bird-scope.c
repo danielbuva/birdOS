@@ -861,6 +861,13 @@ int main(int argc, char **argv)
     /* For the script: the title a game's saves go by, and what to open. */
     if (argc == 3 && !strcmp(argv[1], "owner"))
         return print_owner(argv[2]);
+    /* For the script: what a port gets from the Vulkan add-on. */
+    if (argc == 2 && !strcmp(argv[1], "port-libraries")) {
+        char env[VULKAN_ENV][256];
+        for (int i = 0, n = package_vulkan(env); i < n; i++)
+            puts(env[i]);
+        return 0;
+    }
     if (argc == 5 && !strcmp(argv[1], "carry"))
         return carry_command(argv[2], argv[3], argv[4]);
     if (argc == 2 && !strcmp(argv[1], "environment")) {
