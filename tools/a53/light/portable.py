@@ -119,10 +119,81 @@ def _tiles(source):
     return source
 
 
+def _arm(source, ram):
+    # One ARM loop with two placements. Use the ordinary frame interrupt,
+    # line DMA and sound. Put the last result in the background palette.
+    source = _once(source, "mov r1, #0x05000000\n\tstrh r0, [r1]", """mov r1, #0x05000000
+	strh r0, [r1]
+	ldr r7, [r5, #0x28]
+	strh r7, [r1, #2]""")
+    start = source.index("\tldr r0, =idle+1")
+    end = source.index("irq:\tpush", start)
+    loop = """	ldr r1, =0x03000020
+	ldr r2, =0x02000800
+	mov r10, #0x01000000
+	bx r8
+	.pool
+work:	ldr r0, [r1]
+	adds r0, r0, #1
+	str r0, [r1]
+	and r3, r0, #3
+	ldr r4, [r1, r3]
+	eor r4, r4, r0, ror r3
+	str r4, [r2, r3]
+	ldr r5, [r2, r3]
+	cmp r4, r5
+	adcne r4, r4, r5
+	rsbeq r4, r4, r0
+	tst r0, #255
+	ldreq r4, [r10]
+	str r4, [r1, #8]
+"""
+    if ram:
+        # Copy this position-independent loop into both work RAMs. Switch
+        # between them each time through. All literals stay outside the loop.
+        setup = """	ldr r8, =0x03000400
+	mov r5, r8
+	eor r6, r5, #0x01000000
+	adr r7, work
+	mov r0, #(work_end-work)/4
+copy:	ldr r3, [r7], #4
+	str r3, [r5], #4
+	str r3, [r6], #4
+	subs r0, r0, #1
+	bne copy
+"""
+        loop += """	eor r8, r8, #0x01000000
+	bx r8
+work_end:
+"""
+    else:
+        # Visit all three cartridge wait regions. Change the sequential
+        # waits and prefetch enable bit in the interrupt on every frame.
+        setup = """	ldr r8, =work
+	mov r9, r8
+"""
+        loop += """	tst r0, #31
+	bne work
+	add r8, r8, #0x02000000
+	cmp r8, #0x0e000000
+	movhs r8, r9
+	bx r8
+"""
+        source = _once(source, "\tstr r0, [r5]\n\tstrh r0, [r4, #0x12]", """	str r0, [r5]
+	mov r7, r0, lsl #2
+	bic r7, r7, #0x8000
+	tst r0, #1
+	orrne r7, r7, #0x4000
+	strh r7, [r6, #4]
+	strh r0, [r4, #0x12]""")
+    return source[:start] + setup + loop + source[end:]
+
+
 def variants(name, source):
     """Return z80asm or GNU as source for each named variant."""
     if name == "gb":
         return {"stereo": _stereo(source)}
     if name == "gba":
-        return {"switch": _switch(source), "tiles": _tiles(source)}
+        return {"switch": _switch(source), "tiles": _tiles(source),
+                "waits": _arm(source, False), "work": _arm(source, True)}
     raise ValueError(f"Unknown system {name!r}")

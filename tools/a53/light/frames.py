@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
 import subprocess
 
@@ -14,7 +15,7 @@ from check import SYSTEMS
 # The accuracy suite has its own options and checks the reference palette too.
 EXTRA = {
     "gb": "stereo.gb",
-    "gba": "switch.gba tiles.gba",
+    "gba": "switch.gba tiles.gba waits.gba work.gba",
     "nes": "sprites.nes",
     "snes": "voices.sfc math.sfc add.sfc second.sfc",
     "md": "layers.md envelopes.md",
@@ -64,10 +65,13 @@ def measure(a, system, library, rom, tools):
     if run.returncode:
         raise RuntimeError(f"{rom.name} exited {run.returncode}\n{run.stderr[-1500:]}")
     series = counts((directory / "marks").read_bytes(), a.frames)
+    output, = re.findall(r"^\d+ frames, \d+ pixels, \d+ stereo pairs$", run.stdout, re.M)
+    if not output.startswith(f"{a.frames} frames, "):
+        raise ValueError(f"{rom.name} reported a different frame count")
     peak = max(series)
     row = dict(system=system, rom=rom.name, frames=len(series), total=sum(series),
                mean=round(sum(series) / len(series), 2), maximum=peak, frame=series.index(peak) + 1,
-               output=run.stdout.strip().splitlines()[-1],
+               output=output,
                sha256=dict(tools, rom=digest(rom), core=digest(library)))
     if a.before:
         other = json.loads((a.before / rom.name / "result.json").read_text())
@@ -90,6 +94,7 @@ def main():
         p.add_argument(arg, type=Path)
     p.add_argument("--frames", type=int, default=3600)
     p.add_argument("--system", action="append", choices=SYSTEMS)
+    p.add_argument("--program", action="append", help="count only this file name, repeat as needed")
     p.add_argument("--before", type=Path)
     a = p.parse_args()
     if not 1 <= a.frames <= 1000000:
@@ -100,7 +105,11 @@ def main():
     for system in a.system or SYSTEMS:
         library = a.libraries / (SYSTEMS[system] + "_libretro.so")
         for game in programs(system, a.games, a.extra, a.assets):
+            if a.program and game.name not in a.program:
+                continue
             results.append(measure(a, system, library, game, tools))
+    if a.program and {row["rom"] for row in results} != set(a.program):
+        p.error("Unknown program for the requested systems")
     (a.out / "results.json").write_text(json.dumps(results, indent=2) + "\n")
 
 

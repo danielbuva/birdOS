@@ -140,6 +140,7 @@ from the same sources with changes in memory. None is used for training.
 | --- | --- | --- |
 | Game Boy | stereo.gb | Fast wave and noise, silence and midframe channel swaps |
 | Game Boy Advance | switch.gba, tiles.gba | ARM and Thumb interworking, odd addresses, overlapping sprites and two palette sizes |
+| Game Boy Advance | waits.gba, work.gba | ARM code jumps through three ROM wait regions or between the two work RAMs, with conditional instructions, unaligned accesses and open bus reads |
 | NES | sprites.nes | Sprite priority and overflow, left edge masks and x = 255 |
 | SNES | voices.sfc, math.sfc | Eight voices, noise, pitch modulation and echo, then half subtraction and two background modes |
 | SNES | add.sfc, second.sfc | Fixed half addition, then an alternating sum and difference with the second screen |
