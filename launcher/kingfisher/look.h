@@ -10,3 +10,4 @@
 #define LOOK_FILM_COST(wave) do { if (wave) kf_present(0); else { kf_scene_all(); kf_present(1); } } while (0)
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
+#define LOOK_LEVEL_COLOURS 0xeaf6fcU, 0x52c4f2U, 0x12a5e8U, 0xbcd8e8U, 0x0b2f4eU

@@ -442,6 +442,7 @@ docker run --platform linux/arm64 --rm --pull never --network "$network" --init 
     -v "$repo/apps/achievements:/cheevos:ro" -e CHEEVOS=/cheevos \
     -v "$repo/apps/game-menu:/game-menu:ro" -e GAME_MENU=/game-menu \
     -v "$repo/launcher/bird-label.h:/bird-label.h:ro" -e BIRD_LABEL=/bird-label.h \
+    -v "$repo/launcher/bird-level-draw.h:/bird-level-draw.h:ro" -e LEVEL_DRAW=/bird-level-draw.h \
     -v "$repo/LICENSE:/own/LICENSE:ro" -v "$repo/LICENSING.md:/own/LICENSING.md:ro" \
     -v "$repo/kernel/rocknix:/integration:ro" -v "$repo/kernel/uboot-fast:/loader:ro" \
     -v "$repo/kernel/uboot-fast:/kernel/uboot-fast:ro" -v "$repo/kernel/bird-boot:/kernel/bird-boot:ro" \
