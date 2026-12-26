@@ -115,6 +115,23 @@ class Battery(unittest.TestCase):
         self.assertEqual(graph(mark("a", 100, 80) + crossing), graph(crossing))
         self.assertNotEqual(graph(crossing), graph(recent))
 
+    def test_overlapping_sessions_out_of_order_and_another_boot(self):
+        other = "fedcba98"
+        # A repeated start time forces a fresh lookup. The interval centered
+        # at 650 falls outside the short session, but the one at 400 is in it.
+        log = "".join(mark("a", up, 90 - n) for n, up in enumerate([0, 200, 600, 700, 1000, 0, 300]))
+        log += (mark("a", 0, 80) + mark("a", 400, 79)).replace(BOOT, other)
+        sessions = [(BOOT, 0, 1000), (other, 0, 1000), (BOOT, 400, 600), (BOOT, 700, 1100)]
+        play = "".join(f"g {boot} {start} {T} /storage/roms/GB/Sample-{i}.gb\n"
+                       f"e {boot} {end} {T} 0\n" for i, (boot, start, end) in enumerate(sessions))
+        (self.top / "battery-log").write_text(log)
+        (self.top / "play-log").write_text(play)
+        self.assertEqual([row[1:] for row in self.report() if row[0] == "title"],
+                         [["400", "1", "/storage/roms/GB/Sample-1.gb"],
+                          ["600", "3", "/storage/roms/GB/Sample-0.gb"],
+                          ["300", "1", "/storage/roms/GB/Sample-3.gb"],
+                          ["400", "1", "/storage/roms/GB/Sample-2.gb"]])
+
     def test_a_long_journal_loses_its_older_half(self):
         log = self.top / "battery-log"
         log.write_text("".join(mark("a", i, 50) for i in range(1, 12000)))

@@ -113,11 +113,19 @@ static inline void history_plays(struct history *h, const char *path)
     fclose(f);
 }
 
-static inline struct play *history_game(struct history *h, const char *boot, long up)
+static inline struct play *history_game(struct history *h, const char *boot, long up, size_t *end)
 {
-    for (size_t i = h->play_count; i--;) {
+    /* An earlier point in this boot cannot match a later start or another boot.
+     * Keep a session that ended before this point. It may match the next one. */
+    while (*end) {
+        const struct play *p = &h->plays[*end - 1];
+        if (p->from <= up && !strcmp(p->boot, boot))
+            break;
+        (*end)--;
+    }
+    for (size_t i = *end; i--;) {
         struct play *p = &h->plays[i];
-        if (!strcmp(p->boot, boot) && p->from <= up && (p->to < 0 || up <= p->to))
+        if (p->from <= up && (p->to < 0 || up <= p->to) && !strcmp(p->boot, boot))
             return p;
     }
     return NULL;
@@ -132,6 +140,9 @@ static inline void history_add(struct use *use, long seconds, int percent)
 /* Newest first, so the estimates follow how the handheld is used now. */
 static inline void history_sum(struct history *h)
 {
+    size_t end = h->play_count;
+    const char *boot = NULL;
+    long last = 0;
     for (size_t i = h->count; i-- > 1;) {
         const struct mark *from = &h->marks[i - 1], *to = &h->marks[i];
         long seconds = to->up - from->up;
@@ -145,7 +156,12 @@ static inline void history_sum(struct history *h)
         }
         if (seconds > LONGEST_STEP)
             continue;
-        struct play *p = history_game(h, from->boot, from->up + seconds / 2);
+        long up = from->up + seconds / 2;
+        if (boot && (up > last || strcmp(from->boot, boot)))
+            end = h->play_count;
+        boot = from->boot;
+        last = up;
+        struct play *p = history_game(h, boot, up, &end);
         struct use *recent = p ? &h->games : &h->menu;
         if (recent->seconds < RECENT_SECONDS)
             history_add(recent, seconds, lost);
