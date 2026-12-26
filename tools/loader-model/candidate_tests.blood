@@ -2,28 +2,54 @@
 namespace loader
 
 // Findings of a review of da698e313fec (README, Findings). As everywhere here, true at the end: it is there and has
-// to be found. When the loader is mended its test turns red, and the verdict becomes false.
+// to be found. What is mended says "repaired" and is tried with and without the repair.
 // A focus run supplies the card and words at power-on, then follows only the code.
-test "finding 01 early panic with a sound spare" {
-    split("early panic", .{ focus: true, initial_old: RESTARTS, kept: FINE }, true)
+
+/// A finding that is repaired: not there, and there again without the repair.
+fn repaired(name: str, m: Split, was: Split) needs { std.test.Asserts } {
+    split(name.clone(), m, false)
+    split("${name}, before", was, true)
 }
-test "finding 01 common hang before probe" {
-    split("two watched jumps", .{ focus: true, initial_old: EARLY_HANG, kept: FINE }, true)
+
+test "repaired 01 early panic with a sound spare" {
+    let m: Split = .{ focus: true, initial_old: RESTARTS, kept: FINE, require_spare: true }
+    let was = m
+    was.uboot_keeps_count = false
+    repaired("early panic", m, was)
 }
-test "finding 02 hang before U-Boot counts" {
-    split("before safe_begin", .{ focus: true, initial_count: 1u8, rescue_hangs: true }, true)
+test "repaired 01 common hang before probe" {
+    let m: Split = .{ focus: true, initial_old: EARLY_HANG, kept: FINE, require_spare: true }
+    let was = m
+    was.uboot_keeps_count = false
+    repaired("two watched jumps", m, was)
 }
-test "finding 03 read mark bit stays low" {
-    split("mark bit", .{ focus: true, read_crashes: 1u8, mark_bit_low: true }, true)
+test "repaired 02 hang before U-Boot counts" {
+    let m: Split = .{ focus: true, initial_count: 1u8, rescue_hangs: true }
+    let was = m
+    was.marks_to_uboot = false
+    repaired("before safe_begin", m, was)
 }
-test "finding 03 frozen nonzero count" {
-    split("frozen C", .{ focus: true, read_crashes: 1u8, initial_count: 1u8, count_stuck: true }, true)
+// It ends dark now, and no longer comes back for ever.
+test "repaired 03 read mark bit stays low" {
+    let m: Split = .{ focus: true, read_crashes: 1u8, mark_bit_low: true, person_helps: true }
+    let was = m
+    was.marks_read_back = false
+    repaired("mark bit", m, was)
+}
+test "repaired 03 frozen nonzero count" {
+    let m: Split = .{ focus: true, read_crashes: 1u8, initial_count: 1u8, count_stuck: true, person_helps: true }
+    let was = m
+    was.marks_read_back = false
+    repaired("frozen C", m, was)
 }
 test "finding 03 count lost at every restart" {
     split("lost C", .{ focus: true, initial_old: HANGS, forget_count: true }, true)
 }
-test "finding 04 BROKEN after a refused count" {
-    split("uncounted return", .{ focus: true, count_stuck: true, old_alone: true, initial_old: BROKEN }, true)
+test "repaired 04 BROKEN after a refused count" {
+    let m: Split = .{ focus: true, count_stuck: true, old_alone: true, initial_old: BROKEN }
+    let was = m
+    was.broken_stops = false
+    repaired("uncounted return", m, was)
 }
 test "finding 04 optional pair and uncounted return" {
     cores("uncounted pair", .{ uncounted: true }, true)
@@ -37,18 +63,44 @@ test "finding 05 lost trial word with missing first" {
 test "finding 05 publishing the failed trial" {
     split("promotion after failure", .{ focus: true, initial_main: B_NONE, initial_second: B_NEW, initial_trial: T_FAILED, require_old: true }, true)
 }
-test "finding 06 permanent primary read error" {
-    split("selector I/O", .{ focus: true, first_read: S_BROKEN, initial_second: B_OLD, kept: FINE, require_spare: true }, true)
+test "repaired 06 permanent primary read error" {
+    let m: Split = .{ focus: true, first_read: S_BROKEN, initial_second: B_OLD, may_stop: false }
+    let was = m
+    was.second_after_broken = false
+    repaired("selector I/O", m, was)
 }
-test "finding 07 sound START declines a damaged kernel" {
-    split("declined kernel", .{ focus: true, initial_old: BAD_KERNEL, kept: FINE, require_spare: true }, true)
+test "repaired 06 permanent primary read error, only a spare" {
+    let m: Split = .{ focus: true, first_read: S_BROKEN, kept: FINE, require_spare: true }
+    let was = m
+    was.spare_at_three = false
+    was.second_after_broken = false
+    repaired("selector I/O, spare", m, was)
 }
-test "finding 07 edited selector and failed U-Boot command" {
-    split("edited selector", .{ focus: true, first_read: S_EDITED, command_bad: true, initial_second: B_OLD, kept: FINE, require_spare: true }, true)
+test "repaired 07 sound START declines a damaged kernel" {
+    let m: Split = .{ focus: true, initial_old: BAD_KERNEL, kept: FINE, require_spare: true }
+    let was = m
+    was.spare_at_three = false
+    repaired("declined kernel", m, was)
 }
-test "finding 11 fourth stage hang" {
-    split("last stage", .{ focus: true, stage_ill: 2u8, require_visible: true }, true)
+test "repaired 07 edited selector and failed U-Boot command" {
+    let m: Split = .{ focus: true, first_read: S_EDITED, command_bad: true, initial_second: B_OLD, kept: FINE, require_spare: true }
+    let was = m
+    was.spare_at_three = false
+    repaired("edited selector", m, was)
 }
+test "repaired 11 fourth stage hang" {
+    let m: Split = .{ focus: true, stage_ill: 2u8, require_visible: true }
+    let was = m
+    was.stage_blinks = false
+    repaired("last stage", m, was)
+}
+test "repaired 11 U-Boot hangs at two" {
+    let m: Split = .{ focus: true, initial_count: 2u8, command_hangs: true }
+    let was = m
+    was.uboot_watched = false
+    repaired("unwatched command", m, was)
+}
+// Broken hardware. Nothing could end a loop here, so it stays dark.
 test "finding 11 first stage store refused" {
     split("unwatched first stage", .{ focus: true, stage_stuck: true, stage_ill: 2u8, require_visible: true }, true)
 }
@@ -57,9 +109,6 @@ test "finding 11 watchdog ineffective" {
 }
 test "finding 11 uncounted alone hang" {
     split("unwatched START", .{ focus: true, count_stuck: true, initial_main: B_NONE, initial_second: B_OLD, initial_old: HANGS }, true)
-}
-test "finding 11 U-Boot hangs at two" {
-    split("unwatched command", .{ focus: true, initial_count: 2u8, command_hangs: true }, true)
 }
 test "finding 13 aliasing RAM during a trial" {
     split("alias trial", .{ focus: true, initial_second: B_NEW, initial_trial: T_ARMED, alias_ram: true, require_trial: true }, true)
@@ -78,8 +127,7 @@ test "finding 16 trial with ordinary Linux probe" {
 }
 
 // What the other tests leave out, because it is by design or because it is the updater's.
-test "limit, the last try fails" { split("the last try fails", .{ last_try_fails: true }, true) }
-test "limit, the last try fails, switched off and on" { split("the last try fails, switched off and on", .{ last_try_fails: true, person_helps: true }, false) }
+test "limit, U-Boot's last try unwatched" { split("the last try fails", .{ last_try_fails: true, uboot_watched: false }, true) }
 test "spare, a damaged build after going back" { split("damaged after going back", .{ kept: FINE, spare_rewritten: true, damaged_restarts: true, max_cuts: 0u8 }, false) }
 test "spare, a damaged build after going back, before d90d8a0dd" { split("damaged after going back, before", .{ kept: FINE, spare_rewritten: true, spare_forgets_return: true, damaged_restarts: true, max_cuts: 0u8 }, true) }
 
@@ -127,17 +175,21 @@ test "control five intact marks after consecutive stalls" {
         assert s.at == X_STAGE && s.count == 1u8 && s.reading == n
     }
     for tick: u8 in 0u8..5u8 { s = goes_on(m, s) }
-    assert s.at == X_STOPS && s.count == 0u8 && s.reading == 0u8 && !s.watched
+    // The spare has its turn, and only then the light.
+    assert s.at == X_STAGE && s.count == 3u8 && s.reading == 0u8
 }
 test "control words and selector read" {
     let m: Split = .{}
     let s = initial(FINE, FINE, NO_START)
     s.reading = 5u8
     let u = locked(m, s, false, false)
-    assert u.at == X_UBOOT && u.count == 1u8 && u.reading == 0u8
+    assert u.at == X_STAGE && u.count == 3u8 && u.reading == 0u8
     s.count = 1u8
     let b = locked(m, s, false, false)
-    assert b.at == X_STOPS && b.count == 0u8 && b.reading == 0u8
+    assert b.at == X_STAGE && b.count == 3u8 && b.reading == 0u8
+    s.count = 3u8
+    let c = locked(m, s, false, false)
+    assert c.at == X_STOPS && c.count == 0u8 && c.reading == 0u8
     s.trial = T_ARMED
     s.second = B_NEW
     s.written = true
@@ -163,26 +215,26 @@ test "control EDITED ODD and BROKEN are distinct" {
 test "control spare return strips the deferred zero" {
     let m: Split = .{}
     let s = locked(m, initial(DAMAGED, FINE, UNKNOWN), false, false)
-    assert s.at == X_UBOOT && s.count == 4u8 && s.reading == 0u8
+    assert s.at == X_UBOOT && s.count == 4u8 && s.reading == 1u8
 }
 test "control failed spare lookup keeps deferred zero" {
     let m: Split = .{}
     let s = locked(m, initial(DAMAGED, FINE, NO_START), false, false)
-    assert s.at == X_UBOOT && s.count == 0u8 && s.reading == 0u8
+    assert s.at == X_UBOOT && s.count == 0u8 && s.reading == 1u8
 }
-test "control interrupted trial consumes T before clearing S or C" {
+test "control interrupted trial consumes T, then counts, then clears S" {
     let m: Split = .{}
     let s = initial(FINE, FINE, FINE)
     s.trial = T_ARMED
     s.count = 3u8
     s.begun = 2u8
     let a = lock(m, s)
-    let b = clear_stage(m, a)
-    let c = charge(m, b)
+    let b = charge(m, a)
+    let c = clear_stage(m, b)
     assert a.trial == T_TRIED && a.begun == 2u8 && a.count == 3u8
-    assert b.begun == 0u8 && b.count == 3u8
-    assert c.count == 1u8
-    let d = lock(m, powered_off(a, false))
+    assert b.begun == 2u8 && b.count == 1u8
+    assert c.begun == 0u8 && c.count == 1u8
+    let d = lock(m, powered_off(m, a, false))
     assert d.trial == T_FAILED && d.before == 0u8
 }
 test "control missing tree affects only the first counted start" {
