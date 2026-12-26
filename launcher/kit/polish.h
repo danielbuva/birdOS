@@ -5,14 +5,12 @@
 #ifndef BIRD_KIT_POLISH_H
 #define BIRD_KIT_POLISH_H
 
-static u32 pl_root(u32 value) {
-    u32 root = 0U, bit = 1U << 30;
-    while (bit > value) bit >>= 2;
-    while (bit) {
-        if (value >= root + bit) value -= root + bit, root = (root >> 1) + bit;
-        else root >>= 1;
-        bit >>= 2;
-    }
+/* The whole square root. The processor's own, set right where its rounding of a
+ * large number went up to the next whole one: far quicker than bit by bit. */
+static inline u32 pl_root(u32 value) {
+    u32 root = (u32)ink_sqrt((float)value);
+    while (root && (u64)root * root > value) root--;
+    while ((u64)(root + 1U) * (root + 1U) <= value) root++;
     return root;
 }
 
@@ -52,20 +50,70 @@ static __attribute__((unused)) void pl_box(int x0, int y0, int x1, int y1, int r
 }
 
 /* The soft shadow of such a box, dropped `drop` lower, fading over `blur`. */
+/* A mask made larger once, with the same dots ink_mask would blend, so that
+ * it can then be drawn several times at its own size. */
+static __attribute__((unused)) void pl_grow(u8 *big, const u8 *mask, int mask_w, int mask_h,
+                                            int w, int h) {
+    u32 step_x = ((u32)mask_w << 16) / (u32)w, step_y = ((u32)mask_h << 16) / (u32)h;
+    int left = mask_w, right = -1, top = mask_h, low = -1;
+    for (int y = 0; y < mask_h; y++)
+        for (int x = 0; x < mask_w; x++)
+            if (mask[y * mask_w + x]) {
+                if (x < left) left = x;
+                if (x > right) right = x;
+                if (y < top) top = y;
+                low = y;
+            }
+    /* Cleared eight at a time (`big` is so aligned); volatile, since there is no
+     * memset in the start and the compiler would ask for one. */
+    for (int i = 0; i < (w * h + 7) / 8; i++) ((volatile u64 *)(void *)big)[i] = 0U;
+    if (right < 0) return;
+    for (int row = 0; row < h; row++) {
+        u32 v = (u32)row * step_y, fy = v >> 8 & 255U;
+        int y = (int)(v >> 16);
+        if (y < top - 1 || y > low) continue; /* no dots near this line */
+        const u8 *upper = mask + y * mask_w;
+        const u8 *lower = y + 1 < mask_h ? upper + mask_w : upper;
+        for (int column = 0; column < w; column++) {
+            u32 u = (u32)column * step_x, fx = u >> 8 & 255U, x0 = u >> 16;
+            if ((int)x0 < left - 1 || (int)x0 > right) continue;
+            u32 x1 = x0 + 1U < (u32)mask_w ? x0 + 1U : x0;
+            big[row * w + column] =
+                (u8)(((upper[x0] * (256U - fx) + upper[x1] * fx) * (256U - fy) +
+                      (lower[x0] * (256U - fx) + lower[x1] * fx) * fy) >>
+                     16);
+        }
+    }
+}
+
 static __attribute__((unused)) void pl_shadow(int x0, int y0, int x1, int y1, int r, int drop,
                                               int blur, u32 share) {
     y0 += drop, y1 += drop;
     for (int y = y0 - blur; y < y1 + blur; y++) {
         if (y < ink_top || y >= ink_end || y < 0 || y >= ink_h) continue;
+        u32 *row = ink_to + y * ink_w;
         int mid = y >= y0 + r && y < y1 - r;
-        for (int x = x0 - blur; x < x1 + blur; x++) {
-            if (mid && x == x0 + r) x = x1 - r; /* under the box itself */
-            if (x < 0 || x >= ink_w) continue;
+        /* A box is alike left and right: each distance serves two pixels. */
+        for (int x = x0 - blur, far = x1 - 1 + blur; x <= far; x++, far--) {
+            int flat = x >= x0 + r && far < x1 - r; /* between the corners */
+            if (mid && x >= x0 + r) break; /* under the box itself */
             int away = pl_away(x, y, x0, y0, x1, y1, r);
-            if (away >= blur * 16) continue;
-            u32 near = away <= 0 ? 256U : (u32)(blur * 16 - away) * 256U / (u32)(blur * 16);
-            ink_to[y * ink_w + x] =
-                ink_mix(ink_to[y * ink_w + x], 0x000000U, share * (near * near >> 8) >> 8);
+            u32 part = 0U;
+            if (away < blur * 16) {
+                u32 near =
+                    away <= 0 ? 256U : (u32)(blur * 16 - away) * 256U / (u32)(blur * 16);
+                part = share * (near * near >> 8) >> 8;
+            }
+            if (flat) { /* above and below, a row is one shade from here across */
+                int from = x < 0 ? 0 : x, to = far + 1 > ink_w ? ink_w : far + 1;
+                if (part)
+                    for (int i = from; i < to; i++) row[i] = ink_mix(row[i], 0x000000U, part);
+                break;
+            }
+            if (!part) continue;
+            if (x >= 0 && x < ink_w) row[x] = ink_mix(row[x], 0x000000U, part);
+            if (far != x && far >= 0 && far < ink_w)
+                row[far] = ink_mix(row[far], 0x000000U, part);
         }
     }
 }
@@ -75,16 +123,18 @@ static __attribute__((unused)) void pl_ring(int x0, int y0, int x1, int y1, int 
                                             u32 tone, u32 share) {
     for (int y = y0; y < y1; y++) {
         if (y < ink_top || y >= ink_end || y < 0 || y >= ink_h) continue;
-        int mid = y >= y0 + r && y < y1 - r;
-        for (int x = x0; x < x1; x++) {
-            if (mid && x == x0 + thick + 1) x = x1 - thick - 1;
-            if (x < 0 || x >= ink_w) continue;
+        /* From each side inwards until past the line; the sides are alike. */
+        for (int x = x0, far = x1 - 1; x <= far; x++, far--) {
             int away = pl_away(x, y, x0, y0, x1, y1, r);
             int out = 8 - away, in = 8 + away + thick * 16;
+            if (in <= 0) break; /* everything further in is further from the line */
             int part = out < in ? out : in;
             if (part <= 0) continue;
-            ink_to[y * ink_w + x] = ink_mix(ink_to[y * ink_w + x], tone,
-                                            part >= 16 ? share : share * (u32)part / 16U);
+            u32 over = part >= 16 ? share : share * (u32)part / 16U;
+            if (x >= 0 && x < ink_w)
+                ink_to[y * ink_w + x] = ink_mix(ink_to[y * ink_w + x], tone, over);
+            if (far != x && far >= 0 && far < ink_w)
+                ink_to[y * ink_w + far] = ink_mix(ink_to[y * ink_w + far], tone, over);
         }
     }
 }
@@ -177,13 +227,16 @@ static u32 pl_noise(u32 *seed) {
 /* Sky from `a` through `b` to `c`, in bands that meet in a checked pattern. */
 static void pl_sky(int h, u32 a, u32 b, u32 c) {
     static const u8 order[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
-    for (int y = 0; y < h; y++)
-        for (int x = 0; x < ink_w; x++) {
-            int step = (y * 160 / h) + order[y & 3][x & 3] - 8; /* 0..160, ten bands */
+    for (int y = 0; y < h; y++) {
+        u32 four[4];
+        for (int x = 0; x < 4; x++) {
+            int step = (y * 160 / h) + order[y & 3][x] - 8; /* 0..160, ten bands */
             u32 band = step < 0 ? 0U : (u32)step / 16U;
-            u32 tone = band < 5U ? ink_mix(a, b, band * 51U) : ink_mix(b, c, (band - 5U) * 63U);
-            ink_to[y * ink_w + x] = 0xff000000U | tone;
+            four[x] = 0xff000000U |
+                      (band < 5U ? ink_mix(a, b, band * 51U) : ink_mix(b, c, (band - 5U) * 63U));
         }
+        for (int x = 0; x < ink_w; x++) ink_to[y * ink_w + x] = four[x & 3];
+    }
 }
 
 /* A ridge line across, filled below: `base` of the height, `rise` how far its
@@ -246,7 +299,13 @@ static void pl_water(u32 *seed, int from, u32 tint) {
  * against what is above it and a dark one under it, grain, and shade towards
  * the corners. */
 static void pl_light(u32 *seed, u32 *to, int w, int h) {
+    int across[512]; /* the column's part of the corner shade, worked out once */
+    for (int x = 0; x < w && x < 512; x++) {
+        int dx = (2 * x - w) * 128 / w;
+        across[x] = dx * dx;
+    }
     for (int y = h - 1; y >= 0; y--) {
+        int dy = (2 * y - h) * 128 / h;
         int horizon = y - h * 9 / 16;
         if (horizon < 0) horizon = -horizon;
         u32 glow = horizon < h / 4 ? (u32)((h / 4 - horizon) * 56 / (h / 4)) : 0U;
@@ -259,12 +318,11 @@ static void pl_light(u32 *seed, u32 *to, int w, int h) {
                 if (above - now > 90) tone = ink_mix(tone, up, 70U);
                 else if (now - above > 90) tone = ink_mix(tone, 0x05060cU, 50U);
             }
-            tone = ink_mix(tone, 0xffc890U, glow);
+            if (glow) tone = ink_mix(tone, 0xffc890U, glow);
             u32 grain = pl_noise(seed) & 7U;
             if (grain == 0U) tone = ink_mix(tone, 0xffffffU, 20U);
             else if (grain == 1U) tone = ink_mix(tone, 0x000000U, 26U);
-            int dx = (2 * x - w) * 128 / w, dy = (2 * y - h) * 128 / h;
-            int far = (dx * dx + dy * dy) >> 7;
+            int far = (across[x] + dy * dy) >> 7;
             if (far > 90) tone = ink_mix(tone, 0x04040aU, (u32)(far - 90) / 2U + 8U);
             to[y * w + x] = 0xff000000U | tone;
         }
