@@ -42,15 +42,13 @@ tier-one 7.0.11 configuration and 2048 MiB:
 | 5632 / 10 | 5.6 MB | 7.7 MB | 9.7 MB | 1990580 KiB |
 
 `MemAvailable` leaves out the high mark, and the low mark once more from the page cache. With more than
-about 56 MB of cache today's setting therefore hides 62 MB, and the rejected one 28 MB. PaperPlane hides 17.5
-(comparison).
+about 56 MB of cache today's setting therefore hides 62 MB, and the rejected one 28 MB.
 
 Users see it under Manage > System > Information, `RAM RESERVE: 61 MB`, with `KEEPS HEAVY
 GAMES SMOOTH` under the list when selected. The menu reads the figure from
 `/proc/zoneinfo` (every zone's low and high marks, in MiB) once, after that page is
 on screen. An arm64 7.0.0 guest with 2048 MiB read 61, with the same 22528
-`min_free_kbytes`. The 44 MB in PAPERPLANE_BOOT
-is how much more this is than PaperPlane's, not the whole reserve. The slot
+`min_free_kbytes`. The slot
 theme's settings screen has no such row. Not seen on a handheld yet.
 
 ## Changed in source
