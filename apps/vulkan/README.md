@@ -49,7 +49,8 @@ the pin here with it.
   32 to 4.49 s. 33 has only been counted, 4% fewer instructions. None of the three changes a shader.
 - **Recording a draw (34 to 36, and the build from counts).** On a handheld a picture of 800 draws like PPSSPP's
   takes the processor 4.47 ms instead of 5.47, with the same pictures bit for bit. Counted in emulation, a draw like PPSSPP's takes 4,998 instructions instead of 6,100, one like a port's 4,263 instead of 5,233.
-  Descriptors are no longer read back from uncached memory. `driver-counts.tar.xz` tells GCC which
+  35 gains nothing on birdOS, whose kernel
+  maps these buffers cached. It goes with the next set of counts. `driver-counts.tar.xz` tells GCC which
   paths run often. It fits GCC 14 and these sources; a function changed later is built without it.
 - **The switch `PANVK_DEBUG=cpu_index` (36), off.** An indexed draw needs its lowest and highest index first,
   and the graphics chip runs three jobs to find them. With the switch the processor looks when the

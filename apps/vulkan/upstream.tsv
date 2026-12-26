@@ -36,7 +36,7 @@ patch	mesa	patches/0031-pan-bi-don-t-clear-tables-of-all-variables-at-every-.pat
 patch	mesa	patches/0032-pan-bi-nir-fetch-the-next-instructions-ahead.patch	Asks for the next instructions ahead, because this processor waits for each
 patch	mesa	patches/0033-pan-bi-store-instructions-in-one-piece-look-for-loop.patch	The compiler's instructions lie in one piece of memory
 patch	mesa	patches/0034-panvk-allocate-from-the-topmost-BO-without-a-call.patch	A draw's small allocations are an addition, not three calls
-patch	mesa	patches/0035-panvk-read-nothing-back-from-uncached-memory-while-r.patch	Reads nothing back from slow memory while a draw is recorded
+patch	mesa	patches/0035-panvk-read-nothing-back-from-uncached-memory-while-r.patch	Reads nothing back while a draw is recorded where buffers are uncached. No gain on birdOS, whose kernel has them cached
 patch	mesa	patches/0036-panvk-PANVK_DEBUG-cpu_index-reads-the-indices-of-a-d.patch	A switch, off: the processor finds the vertices of an indexed draw, not three jobs on the chip
 git	wayland-protocols	https://gitlab.freedesktop.org/wayland/wayland-protocols.git	1.49	ee78491a237eaff9389a0ccf8680521d074407d3
 git	vulkan-headers	https://github.com/KhronosGroup/Vulkan-Headers	1.4.372	b32b336a4e540ca06c830c48deee337b6f5bca20
