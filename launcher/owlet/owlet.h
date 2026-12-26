@@ -406,7 +406,7 @@ static void ow_search(void) {
 static void ow_choices(void) {
     const char *note = choices_note();
     (void)ow_text(12, 24, item_name(choices.item), OW_TEXT, 22);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int y = 44 + (int)row * 32, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 tone = lit ? OW_INK : fixed ? OW_QUIET : OW_TEXT;

@@ -592,7 +592,7 @@ static void dp_list(u32 root, u32 tile, int level) {
     const char *place = view == VIEW_CHOICES ? item_name(choices.item)
                         : view == VIEW_ADD ? item_name(add_item) : dp_place(root);
     const char *note;
-    if (view == VIEW_CHOICES) count = CHOICES_ROWS;
+    if (view == VIEW_CHOICES) count = current_count();
     if (view == VIEW_ADD) count = add_rows();
     if (view == VIEW_SEARCH) {
         count = search_count;

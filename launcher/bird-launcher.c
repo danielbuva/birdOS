@@ -3345,6 +3345,7 @@ static int item_can_be_favorite(u32 item);
 #include "bird-home.h"
 #include "bird-home-style.h"
 static void choices_behind(u32 *under_view, u32 *under_selection);
+static int choices_opens(void);
 
 __attribute__((noinline, minsize)) static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->magic = UI_RESUME_MAGIC;
@@ -4950,7 +4951,7 @@ static __attribute__((noinline, minsize)) u32 current_count(void) {
     if (view == VIEW_COLLECTION) return open_count;
     if (view == VIEW_ADD) return add_rows();
     if (view == VIEW_SEARCH) return search_count;
-    if (view == VIEW_CHOICES) return 3U;
+    if (view == VIEW_CHOICES) return 2U + (u32)choices_opens();
     if (view == VIEW_MEDIA_CATEGORIES) return media_row_count();
     return catalog_media_category_entry_count(active_media_category);
 }
@@ -5790,11 +5791,23 @@ static __attribute__((noinline, minsize)) int selected_can_go_home(void) {
 #define RANDOM_INSIDE 2U /* open the row, then one of its rows */
 #define RANDOM_GAMES 3U  /* any game */
 /* What X picks from. */
+static int choices_of_game(void);
+
 static __attribute__((noinline, minsize)) u32 random_scope(void) {
     u32 item = item_on_row(selection);
     /* On a page the row's own node: a Home tile's item may not be a node. */
     u32 node = view == VIEW_MENU ? selected_node() : 0U;
+    /* On a game's Start page X opens the game's page, so the footer every
+     * look draws for X says so. Put back at the next footer elsewhere. */
+    static const char *x_word;
+    if (x_word) menu_word[WORD_RANDOM] = x_word, x_word = 0;
     if (view == VIEW_ADD || view == VIEW_SEARCH) return RANDOM_NONE;
+    if (view == VIEW_CHOICES) {
+        if (!choices_of_game()) return RANDOM_NONE;
+        x_word = menu_word[WORD_RANDOM];
+        menu_word[WORD_RANDOM] = menu_word[WORD_DETAILS];
+        return RANDOM_HERE;
+    }
     /* A kid stays in the list on the screen. */
     if (menu_lock == MENU_LOCK_KIDS)
         return view != VIEW_MENU && view != VIEW_SYSTEMS &&

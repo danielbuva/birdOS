@@ -144,6 +144,16 @@ static __attribute__((unused)) void pl_text(const struct ink_font *font, int cx,
     (void)fk_text_c(font, cx, cy, words, tone, room);
 }
 
+/* The small pill at lower left that says what Select gives. */
+static __attribute__((unused)) void pl_hint(int x, int y, const char *words) {
+    int w = ink_width(&ink_small, words) + 108;
+    pl_box(x, y, x + w, y + 34, 17, 0x05060aU, 0x05060aU, 160U);
+    pl_ring(x, y, x + w, y + 34, 17, 1, 0xffffffU, 46U);
+    pl_box(x + 6, y + 6, x + 70, y + 28, 6, 0x3a4054U, 0x2a3042U, 256U);
+    (void)fk_text_c(&ink_small, x + 38, y + 17, "SELECT", 0xf4f5f8U, 62);
+    (void)ink_text(&ink_small, x + 80, y + 17, words, 0xf4f5f8U, w - 90);
+}
+
 /* ---- painted countries, in pixels as large as they are drawn ---- */
 
 static u32 pl_noise(u32 *seed) {
