@@ -120,7 +120,7 @@ the count to a build that says `bird.unfinished=1`.
   fourth start brings that one, and the chosen build is back at the next switch-on.
 - **All of these starts are watched,** U-Boot's last one too. Without a working clock chip there is no count, and then there is no watchdog either.
 - **Checked by playing whole chains** with the real `lock.c`, `step.c` and U-Boot's own counting ([chain.c](../kernel/bird-boot/check/chain.c)): 1.8 million, each with a fault once, twice or always. All end in a
-  system that runs or at the light, after at most 13 starts. With the U-Boot of `da698e313fec` tens of thousands don't.
+  system that runs or at the light, after at most 14 starts, and never at the light beside a spare that is good. Five starts that end in or right behind the read of U-Boot lead to the count 3 for that. With the U-Boot of `da698e313fec` tens of thousands don't.
 - **Played with people too:** somebody who switches off at any moment of a start, up to eight starts in a row, comes to a system that runs with the next press, or with the one after the light.
 - **A Linux that runs but can't clear the count** would be punished: every fourth start would be the spare build and every sixth the light. So Linux looks for the clock chip by its fixed path and by its class
   ([bird-unfinished.h](../tools/system/bird-unfinished.h)), and [check-bird-boot.py](../tools/cloud/check-bird-boot.py) fails if the word isn't 0 after that. **Run it with every release's kernel and tree.**

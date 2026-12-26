@@ -137,7 +137,9 @@ static void __attribute__((noreturn)) uboot(struct step step)
 	u32 marks;
 
 	if (counted() >= ENDED_FIVE) {
-		writel(COUNT_MAGIC, COUNT);
+		step = step_no_way(unfinished());
+		if (write_count(step) && step.next == NEXT_RESTART)
+			restart();
 		stop();
 	}
 	more_time();

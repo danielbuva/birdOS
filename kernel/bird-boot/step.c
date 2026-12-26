@@ -134,6 +134,12 @@ struct step step_try(struct step step)
 	return step.next == NEXT_UBOOT ? keep(NEXT_RESTART) : step;
 }
 
+/* Neither this build nor U-Boot came to an end, five times. The spare has its turn, or had it. */
+struct step step_no_way(u32 unfinished)
+{
+	return unfinished < LAST ? count(NEXT_RESTART, LAST) : count(NEXT_STOP, 0);
+}
+
 /* U-Boot can't be read. The next switch-on begins anew, so the count goes before the stop. */
 struct step step_no_uboot(u32 unfinished)
 {

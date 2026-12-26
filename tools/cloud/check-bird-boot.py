@@ -259,7 +259,7 @@ def two_parts(start, damaged, lz4, update, dies):
         ('looking for a file goes wrong on a trial', update, {'wrong': ('file_find', 0), 'trial': ARMED, 'after': FAILED}, theirs, 4),
         ('looking for the spare goes wrong', {'START': None, **spared}, {'wrong': ('spare', 0)}, theirs, 3),
         # Not even U-Boot can be read: the light, and all tries again for the next switch-on.
-        ('opening the card goes wrong', {}, {'wrong': ('card_open', 0), 'stops': True}, None, 6),
+        ('opening the card goes wrong', {}, {'wrong': ('card_open', 0), 'stops': True}, None, 12),
         ('no selector but the second, after three', {'selector': None, 'second': SELECTOR.encode()}, {'unfinished': 3, 'stops': True}, None, 2),
     )
 

@@ -7,9 +7,7 @@
  * of tools/loader-model/lock-host.c.
  *
  * Every chain has to end with a system that runs or with the light, after a few starts,
- * and the light leaves all tries to the next switch-on. Two faults that last may end at the
- * light beside a good spare: a U-Boot that hangs at once, or can't be read, and a START that
- * doesn't start its build.
+ * and the light leaves all tries to the next switch-on. Never at the light beside a good spare.
  *
  * The argument 4 plays people and time instead: somebody who switches off before any write to
  * the clock chip or watchdog, at any read or while Linux starts, once or in several starts in a
@@ -195,7 +193,7 @@ static int people(void)
 			lights = 0;
 			for (k = 0; k < times; k++) {
 				off_at = at;
-				one_start();
+				chain();
 				if (ended != 'P' && ended != 'L' && ended != 'B')
 					wrong++, printf("switched off at %d, %d times: %c\n", at, times, ended);
 				lights += ended == 'B';
@@ -203,9 +201,9 @@ static int people(void)
 			off_at = -1;
 			if (lights && times < 5 - by_uboot)
 				wrong++, printf("the light after %d starts switched off at %d\n", times, at);
-			one_start();
+			chain();
 			if (ended == 'B' && times >= 5 - by_uboot)
-				one_start();		/* and a press after the light */
+				chain();		/* and a press after the light */
 			if (ended != 'L' || times + by_uboot < 3 && entered == KEPT)
 				wrong++, printf("spare %d, count %d, then %d starts switched off at %d: %c, build %d\n", spare, by_uboot, times, at, ended, entered);
 		}
@@ -214,7 +212,7 @@ static int people(void)
 		for (k = 1; k < 200; k++, played++) {
 			healthy(count, spare);
 			slower = k;
-			one_start();
+			chain();
 			if (ended != 'L') {
 				if (k < slowest)
 					slowest = k;
@@ -298,7 +296,7 @@ int main(int argc, char **argv)
 		else if (ended != 'L' && sound && !uboot_fails && often < 3)
 			why = "gives a good build up after one or two faults";
 		else if (ended != 'L' && kept == 5 && !spare_dies && word && fault != FINDS_SPARE && fault != READS_SPARE &&
-			 (fault > READS || fault == NOWHERE) && fault != READS_UBOOT && fault != UBOOT_EARLY && !uboot_fails)
+			 (fault > READS || fault == NOWHERE))
 			why = "never comes to a good spare";
 		else if (ended != 'L' && fault == SELECTOR_BAD && sound)
 			why = "stops at a selector that can't be read, beside a whole one";

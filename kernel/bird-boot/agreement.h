@@ -82,6 +82,7 @@ bool step_spare(int read, bool due);
 struct step step_count_spare(void);
 struct step step_back_spare(int said);
 struct step step_no_spare(void);
+struct step step_no_way(u32 unfinished);
 struct step step_no_uboot(u32 unfinished);
 /*
  * One try for a new build (README.md#a-new-build-that-hangs): the RTC word the
