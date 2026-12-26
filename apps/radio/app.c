@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 #include "bird-kit.h"
 #include "radio.h"
+#include "../../tools/music/bird-music.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -651,6 +652,9 @@ int main(int argc, char **argv)
     snprintf(ipc, sizeof(ipc), "%s/radio.ipc", run);
     snprintf(lease, sizeof(lease), "%s/stay-awake", run);
     radio_player_init(&player, getenv("BIRD_RADIO_MPV") ? getenv("BIRD_RADIO_MPV") : "/usr/bin/mpv", ipc, lease);
+    const char *keeper = getenv("BIRD_RADIO_KEEPER");
+    keeper = keeper ? keeper : "/usr/bin/bird-music";
+    player.keeper = access(keeper, X_OK) ? NULL : keeper;
     /* A station file opened from the menu arrives as a full path (docs/APPS.md, "opens"). */
     struct station opened;
     bool autoplay = argc > 1 && argv[1][0] == '/' && radio_station_read(argv[1], &opened);
@@ -669,28 +673,38 @@ int main(int argc, char **argv)
     wifi_begin();
 
     struct kit_list list = { .label = home_label, .value = home_value };
-    bool redraw = true, warm = false;
+    bool redraw = true, warm = false, goes_on = false;
     for (;;) {
         if (redraw) {
             kit_page("LISTEN / RADIO");
             list.count = R_SLEEP + 1 - first_row();
             kit_list_draw(&list);
             status();
-            kit_help("A OPEN   X STOP   B LEAVE");
+            kit_help(player.keeper ? "A OPEN   X STOP   B BACK, KEEPS PLAYING" : "A OPEN   X STOP   B LEAVE");
             redraw = false;
         }
         if (!warm) {
             /* Behind the first picture, so it is never waited for. */
             kit_show();
+            if (player.keeper && !autoplay)
+                radio_rejoin(&player, current.url, BIRD_MUSIC_NOW);
+            enum radio_state found = player.state;
             radio_warm(&player);
+            if (found == RADIO_PLAYING) {
+                /* radio_play would open the stream again: it never stopped. */
+                radio_keep(&player);
+            }
             rearm();
             warm = true;
             if (autoplay)
                 play(&current);
         }
         struct kit_event e = kit_wait_press(-1);
-        if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
+        /* B leaves it playing. Select + Start, or a power off, ends it. */
+        if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B)) {
+            goes_on = e.type == KIT_PRESS;
             break;
+        }
         if (e.type == KIT_POSTED)
             continue;
         note = NULL;
@@ -749,7 +763,11 @@ int main(int argc, char **argv)
     }
     fetch.query[0] = 0;
     fetch_stop();
-    radio_stop(&player);
+    if (!goes_on || !radio_leave(&player, current.name)) {
+        if (player.keeper)
+            bird_music_tell("stop");
+        radio_stop(&player);
+    }
     if (click > 0) {
         bool finished;
         kill(click, SIGKILL);
