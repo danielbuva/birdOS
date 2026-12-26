@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as d:
     full = tmp/"SYSTEM"
     for part, (_, _, _, paths) in parts.items():
         for name in paths:
-            directory = name in ("usr/lib/koreader", "usr/share/box86", "usr/share/box64",
+            directory = name in ("usr/lib/koreader", "usr/lib32", "usr/share/box86", "usr/share/box64",
                                  "usr/config/PortMaster", "usr/config/ppsspp",
                                  "usr/share/ppsspp-defaults", "usr/config/drastic",
                                  "usr/lib/bird-import", "usr/share/scummvm-core",
@@ -67,7 +67,10 @@ with tempfile.TemporaryDirectory() as d:
     # ScummVM links into two parts it can do without (cores.sh).
     for name, part in (("fonts-cjk.dat", "cjk"), ("ultima.dat", "ultima")):
         (full/"usr/share/scummvm-core"/name).symlink_to(f"/usr/share/scummvm-{part}/{name}")
-    put(full, "usr/lib32/libc.so.6")
+    # The loader's name for 32-bit programs stays in the base and dangles
+    # on a card without the part.
+    put(full, "usr/lib/keep")
+    (full/"usr/lib/ld-linux-armhf.so.3").symlink_to("../lib32/payload")
     put(full, "usr/lib/libretro/fbneo_libretro.info")
     put(full, "usr/lib/python3.13/site.py")
     put(full, "usr/config/ppsspp/assets/lang/en_US.ini")
@@ -80,7 +83,7 @@ with tempfile.TemporaryDirectory() as d:
     assert p["compat32"]["requires"] == ["portmaster-runtime"]
     leaves = [name for bundle in p.values() for name in bundle["entries"]]
     assert len(leaves) == len(set(leaves))
-    assert not set(leaves) & {"usr/bin/retroarch32", "usr/lib32/libc.so.6",
+    assert not set(leaves) & {"usr/bin/retroarch32", "usr/lib/ld-linux-armhf.so.3",
                               "usr/lib/libretro/fbneo_libretro.info", "usr/lib/python3.13/site.py"}
     original = []
     for path in sorted(full.rglob("*")):
@@ -229,7 +232,7 @@ with tempfile.TemporaryDirectory() as d:
                 fail(verify, "changed file metadata")
             for path in made:
                 path.unlink()
-        removed = tree/"usr/lib32/libc.so.6"
+        removed = tree/"usr/lib/keep"
         removed.rename(tmp/"saved-base")
         fail(verify, "base file inventory differs")
         (tmp/"saved-base").rename(removed)

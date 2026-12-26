@@ -47,6 +47,7 @@ with tempfile.TemporaryDirectory() as tmp:
     def claim(number, job):
         path = run / f"unsaved-{number:032x}"
         path.mkdir()
+        (path / "0.path").write_text(f"/a/{path.name}.state")
         (path / "0.data").write_text("state")
         if job:
             (path / "job").write_text(job)
@@ -90,8 +91,6 @@ with tempfile.TemporaryDirectory() as tmp:
     # Asked for again, once there is room: what the card refused, oldest first. One
     # that a later save has replaced stays as it is. An ordinary run tries none.
     refused = [claim(number, "full") for number in (13, 12, 14)]
-    for path in refused:
-        (path / "0.path").write_text(f"/a/{path.name}.state")
     save(74)
     assert calls() == [13, 12, 14]
     (refused[1] / "superseded").touch()
@@ -101,7 +100,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for path in refused:
         assert (path / "failed").exists() and not (path / "job").exists()
         (path / "failed").write_text("ok")
-        os.utime(path / "failed", (1000 - int(path.name[-1], 16),) * 2)
+        os.utime(path / "0.path", (1000 - int(path.name[-1], 16),) * 2)
     save(0, "save-again")
     assert calls() == [14, 13]
     assert (refused[1] / "0.data").read_text() == "state" and not refused[0].exists() and not refused[2].exists()
@@ -109,13 +108,15 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # Several of one game: only the latest may go back, whatever became of it. A game
     # that was killed can have put its state on the card and left only 0.data here.
+    # The other files keep the wall clock's dates, which say nothing: it can be set back.
     def dated(number, part, date, target="/a/Game.state"):
         path = run / f"unsaved-{number:032x}"
         path.mkdir()
         (path / "0.path").write_text(target)
+        os.utime(path / "0.path", (date, date))
         for name in {"0.data", part}:
             (path / name).write_text("ok")
-            os.utime(path / name, (date, date))
+            os.utime(path / name, (9000 - date, 9000 - date))
         return path
     old, new = dated(15, "failed", 1000), dated(16, "0.data", 2000)
     dated(17, "failed", 3000, "/a/Game 2.state")
@@ -224,7 +225,7 @@ int main(int argc, char **argv)
     # Out of memory, the game goes first and the writer behind the menu last.
     # Raising the score needs no privilege, so read that one back.
     source = (ROOT / "tools/system/bird-save-queue.h").read_text()
-    helper = source[source.index("#define OOM_GAME"):source.index("/* The claim whose game closed first")]
+    helper = source[source.index("#define OOM_GAME"):source.index("static bool claim_part(")]
     probe = Path(tmp) / "oom.c"
     probe.write_text("#include <fcntl.h>\n#include <stdio.h>\n#include <string.h>\n#include <unistd.h>\n"
                      + helper + "int main(void) { oom_score(OOM_GAME);\n"

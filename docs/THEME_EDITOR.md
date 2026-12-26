@@ -4,7 +4,7 @@ A page, `create.html`, where a person makes a theme: from an empty screen, or fr
 parts. The preview is the menu itself built for the browser ([look-web](../tools/look-web/README.md)).
 
 **State:** the page is built. The part of the menu that draws such a theme is **in no handheld build**: it is
-compiled only with `PL_PROGRAMS=1`, which the page's preview and the tests use.
+compiled only with `PL_PROGRAMS=1`, which the page's preview, the tests and the [wren package](../apps/wren/README.md) use.
 
 ## How it fits together
 
@@ -28,24 +28,30 @@ most can glide to a new value. The same program can be edited as code.
 
 Measured on a computer. Nothing is measured on a handheld.
 
-* The menu program, packed: 0.4 KB more without programs (paint.h grew), about 10 KB more with them.
+* The machine is in its own package, so `plumage`, which draws converted themes, pays nothing for it. Packed,
+  the early menu program is 110 KB for `plumage` and 128 KB for `wren`: 18 KB more, about 1 ms of card read at
+  [42 ms a MB](BOOT_STAGES.md#the-initramfs), calculated and not timed.
 * Three remakes against the looks they copy, over one walk of the menu:
 
-| | Instructions to draw, original / remake | Start files packed, original / remake |
-| --- | --- | --- |
-| Halcyon | 16 M / 38 M | 139 / 197 KB |
-| birdcube | 85 M / 62 M | 145 / 166 KB |
-| Treecreeper | 10 M / 45 M | 80 / 159 KB |
+| | Instructions to draw, original / remake | Per drawn frame, remake | Start files packed, original / remake |
+| --- | --- | --- | --- |
+| Halcyon | 16 M / 23 M | 0.11 M | 143 / 172 KB |
+| birdcube | 85 M / 54 M | 0.17 M | 148 / 154 KB |
+| Treecreeper | 10 M / 41 M | 0.06 M | 83 / 150 KB |
 
-So a made theme starts 20 to 80 KB heavier than a look written in C, mostly its letters, and two of the three
-take two to four times the work to draw. Memory is that of a converted theme, not yet compared.
+The counts are x86. A frame at 60 a second has some 25 million cycles of one core, so the step counts leave
+room; what memory traffic costs on the handheld is unmeasured. The start file carries letters without accents,
+which the card's file brings moments later. What is left of the difference is mostly the menu that draws
+converted themes and programs, which is larger than a small look's own program.
 
 The remakes are close, not identical. The bonsai does not grow with the hours played, and the cube shows
 words on its face in place of each row's picture.
 
 ## What it cannot make
 
-* Pictures or words turned, tilted or bent: cover shelves and wheels in perspective, page turns.
+* Curved or bent surfaces, such as a page turning. (Words and pictures can be turned and stretched, and a
+  picture or a game's picture laid into any four corners. This is flat mapping, not true perspective, and
+  glide of an angle is in whole steps. Letters in the menu's own lettering for other scripts stay straight.)
 * Effects worked out pixel by pixel, such as liquid, wax, water or ripples.
 * Zooming or sliding the whole screen as it was.
 * Anything from data the program is not given: hours played, sightings, several games' pictures of different systems.
@@ -57,14 +63,23 @@ needs a new shape or a new fact in the machine first.
 
 ## Safety
 
-The menu runs as root and a theme can come from a stranger. The machine checks each step's kind when loading,
-every index when running, and stops a frame that takes too many steps. A program that fails is replaced by a
-plain list. The start's safeguards for a person's own file apply ([ES_THEMES](ES_THEMES.md#a-persons-own-theme-in-the-start)).
-Tried with 300,000 random programs under the address and behaviour checkers on 2026-12-26 with no fault;
-`test-plumage.sh` tries 3,000 each run. That is not a review: one is owed before a build carries it.
+The menu runs as root and a theme can come from a stranger. When a program is loaded, every step, jump and call
+of the menu's functions is checked, and a version number refuses one made for a newer menu. When it runs,
+every index is checked, and a frame ends after a set number of steps or 100 ms. A theme that fails or draws
+nothing gives way to a plain list. The panel on the Menu button and the menu's messages have room a theme
+cannot fill. Nothing a theme moves goes on 60 seconds after the last press. The start's safeguards for a
+person's own file apply ([ES_THEMES](ES_THEMES.md#a-persons-own-theme-in-the-start)).
+
+A separate review on 2026-12-26 found no way to read or write memory or files. It found that a frame's time was
+not bounded and that the trial before a theme is chosen is easy to pass: both limits above answer the first.
+The trial is only a filter. Random programs go through the address and behaviour checkers
+(`test-plumage.sh`). The supervisor's reading of `script.h` is owed before a build carries it.
+
+A theme can still be ugly or unreadable. Holding L2 and R2 at a start leads back to our menu.
 
 ## Owed
 
 * The owner's and the coordinator's word on the price before a handheld build carries it.
-* The `plumage` package on a card: no download installs it.
-* A review of `script.h`, a fuzzer that follows coverage, and a run on a handheld.
+* The `wren` package on a card: no download installs it, and the start cannot take a made theme until
+  `themes.py` knows that package (a change to the start, waiting for review).
+* A second reading of `script.h`, a fuzzer that follows coverage, and a run on a handheld, with the time a frame takes.

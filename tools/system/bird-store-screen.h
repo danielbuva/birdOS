@@ -740,11 +740,15 @@ static int screen(void)
 }
 
 /* ---- Language: Manage > System (docs/LANGUAGES.md) ---- */
+#include "language-names.generated.h"
 /* English, which the menu holds, and the released ones, as under `language` in
  * launcher/menu.tsv; a test holds the two together. A card can't choose a
  * language its menu doesn't know. */
-static const struct { const char *code, *name; } released[] = {
-    { "", "ENGLISH" }, { "es", "ESPAÑOL" }, { "pt", "BRASIL" },
+static const struct { const char *code, *name; bool unread; } released[] = {
+    { "", "ENGLISH", false }, { "es", "ESPAÑOL", false }, { "pt", "BRASIL", false },
+    /* Offered before anybody who reads them has checked them, and marked so. */
+    { "fr", "FRANÇAIS", true }, { "de", "DEUTSCH", true }, { "it", "ITALIANO", true }, { "ru", "RUSSIAN", true },
+    { "zh", "CHINESE", true }, { "ja", "JAPANESE", true }, { "ko", "KOREAN", true },
 };
 #define RELEASED ((int)(sizeof(released) / sizeof(*released)))
 
@@ -783,6 +787,22 @@ static const char *language_value(void *data, int row)
            tongues[row].there ? "ON CARD" : tongues[row].offered ? size_text(tongues[row].offer.bytes) : "NOT ON CARD";
 }
 
+/* Each row's name in its own letters, where ours don't have them: a small
+ * picture, so no font of that language has to be on the card. */
+static void draw_language_names(const struct kit_list *list)
+{
+    for (int i = list->top; i < list->top + list->rows && i < RELEASED; i++)
+        for (size_t n = 0; n < sizeof(language_names) / sizeof(*language_names); n++) {
+            if (strcmp(released[i].code, language_names[n].code))
+                continue;
+            for (int row = 0; row < LANGUAGE_NAME_ROWS; row++)
+                for (int x = 0; x < 64; x++)
+                    if (language_names[n].row[row] >> (63 - x) & 1)
+                        kit_fill(320 + 2 * x, list->y + (i - list->top) * 32 + 2 + 2 * row, 2, 2,
+                                 i == list->selected ? KIT_ACTIVE_TEXT : KIT_TEXT);
+        }
+}
+
 static void draw_languages(struct kit_list *list, const char *said)
 {
     int i = list->selected < 0 || list->selected >= RELEASED ? 0 : list->selected;
@@ -790,14 +810,18 @@ static void draw_languages(struct kit_list *list, const char *said)
     kit_page("LANGUAGE");
     list->count = RELEASED;
     kit_list_draw(list);
+    draw_language_names(list);
     /* What a press did, or else how looking for the others goes. */
     if (!said && tongue_url)
         said = net.joining ? "CONNECTING" : net.listing ? "CHECKING" :
                !net.online ? *net.say ? net.say : "NO CONNECTION" : net.say;
     kit_status(said ? said : "");
+    /* One line under the list: where it comes from, or else that nobody has checked it. */
     if (!tongues[i].there && !tongues[i].offered)
-        kit_text_center(330, 2, KIT_QUIET, tongue_url && !net.online && !net.joining ?
+        kit_text_center(388, 2, KIT_QUIET, tongue_url && !net.online && !net.joining ?
                         "NEEDS WI-FI, OR COPY A FILE TO BIRD/LANGUAGES" : "COPY A FILE TO BIRD/LANGUAGES");
+    else if (released[i].unread)
+        kit_text_center(388, 2, KIT_QUIET, "NOT CHECKED BY A READER YET");
     snprintf(catalogue_help, sizeof(catalogue_help), kit_word("%s%s%sB BACK"),
              fetch ? kit_word("A ADD   ") : tongues[i].there ? kit_word("A CHOOSE   ") : "",
              *released[i].code && tongues[i].there ? kit_word("X REMOVE   ") : "",
@@ -809,7 +833,8 @@ static void draw_languages(struct kit_list *list, const char *said)
 /* url names the signed list, or is NULL. */
 static int languages_screen(const char *url)
 {
-    struct kit_list list = { .label = language_label, .value = language_value };
+    struct kit_list list = { .label = language_label, .value = language_value,
+                             .y = 70, .rows = 10, .scale = 2 }; /* all of them on one page */
     const char *said = NULL;
     if (!kit_open(0))
         return 1;

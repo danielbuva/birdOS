@@ -1030,7 +1030,6 @@ static bool poweroff(enum policy policy, struct settings s)
     return false;
 }
 
-#if BIRD_CHARGER_START
 #include <linux/fb.h>
 #include <sys/mman.h>
 #include "bird-charge-picture.h"
@@ -1120,7 +1119,6 @@ static bool show_battery(void)
         close(fd);
     return go;
 }
-#endif
 
 static bool standby(enum policy policy, struct settings s)
 {
@@ -1165,7 +1163,7 @@ static bool standby(enum policy policy, struct settings s)
     while (!off && !waking()) {
         /* Started by the cable, so without it there is nothing to stay on for. The
          * lid's sleeper hears of it from the file; making it wakes our poll. */
-        bool by_cable = BIRD_CHARGER_START && (charger || exists(CHARGER));
+        bool by_cable = charger || exists(CHARGER);
         if (by_cable) {
             if (value(POWER "/axp20x-usb/online") != 0)
                 unplugged = 0;
@@ -1214,15 +1212,14 @@ static void clear_flags(void)
     unlink(LID);
     unlink(BUTTON);
     unlink(WAKE);
-    if (BIRD_CHARGER_START)
-        unlink(CHARGER);
+    unlink(CHARGER);
 }
 
 /* A dispatch that ends with nothing asleep leaves no note of the cable behind: the
  * next sleep, hours later, would switch off with it. */
 static int nothing_sleeps(int owner)
 {
-    if (BIRD_CHARGER_START && owner >= 0)
+    if (owner >= 0)
         unlink(CHARGER);
     return 0;
 }
@@ -1284,7 +1281,7 @@ int main(int argc, char **argv)
     bool still = lid && !strcmp(argv[3], "still"); /* our own, see the end, and bird-dev's when a TV lets go */
     empty = argc == 4 && !strcmp(argv[2], "power") && !strcmp(argv[3], "empty");
     off = empty || (argc == 4 && !strcmp(argv[2], "power") && !strcmp(argv[3], "hold"));
-    charger = BIRD_CHARGER_START && argc == 4 && !strcmp(argv[2], "power") && !strcmp(argv[3], "charger");
+    charger = argc == 4 && !strcmp(argv[2], "power") && !strcmp(argv[3], "charger");
     if (!button && !off && !charger && !(lid && (still || !strcmp(argv[3], "close") || !strcmp(argv[3], "open"))))
         return 2;
 
@@ -1354,7 +1351,6 @@ int main(int argc, char **argv)
     signal(SIGHUP, interrupt);
     signal(SIGINT, interrupt);
     close(dispatch);
-#if BIRD_CHARGER_START
     bool dark = !charger || show_battery();
     /* An empty battery said during the picture switches off, whatever ended it. */
     if (charger && empty)
@@ -1372,7 +1368,6 @@ int main(int argc, char **argv)
         unlink(CHARGER);
         return 0;
     }
-#endif
     if (standby(saved.policy, s))
         return 0;
     /* Nobody woke it: switching off failed. */

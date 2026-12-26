@@ -21,7 +21,10 @@
 #define PL_FRAME_MS 16U
 #define PL_NAME_REST_MS 1200U /* then a long name runs by, twice */
 #define PL_START "/opt/bird/theme/start.bird"
-#define PL_CARD LIVE_STORAGE_ROOT "/bird-data/Bird/app-files/plumage/theme.bird"
+#ifndef PL_APP
+#define PL_APP "plumage" /* the package, and so its folder on the card */
+#endif
+#define PL_CARD LIVE_STORAGE_ROOT "/bird-data/Bird/app-files/" PL_APP "/theme.bird"
 
 static int pl_shown, pl_tried_card, pl_missing;
 static int pl_missing_id[32];
@@ -243,8 +246,13 @@ static int look_press(u32 code, int *redraw) {
 
 static struct pl_slot *pl_get(int id) {
     u32 reads = pl_reads;
-    struct pl_slot *slot = pl_picture_of(id, pl_pack.map != 0 && !pl_enough());
+    struct pl_slot *slot = pl_picture_of(id, pl_pack.map != 0 && !pl_enough() &&
+                                             !(PL_PROGRAMS && pl_program() && (u32)id / 32U < 128U && (pl_bad[(u32)id / 32U] >> ((u32)id % 32U) & 1U)));
     if (pl_reads != reads) pl_page.left -= (int)pl_pack.pics[id].raw;
+    if (PL_PROGRAMS && pl_program() && !slot && id >= 0 && (u32)id < pl_pack.pic_count && (u32)id / 32U < 128U && pl_pack.map && !pl_enough()) {
+        if (!(pl_bad[id / 32] >> (id % 32) & 1U)) pl_page.left -= (int)pl_pack.pics[id].raw;
+        pl_bad[id / 32] |= 1U << (id % 32);
+    }
     if (!slot && id >= 0 && (u32)id < pl_pack.pic_count && (u32)id / 32U < 128U &&
         !(pl_bad[id / 32] >> (id % 32) & 1U) && (u32)pl_missing < sizeof(pl_missing_id) / sizeof(pl_missing_id[0]))
         pl_missing_id[pl_missing++] = id;
@@ -931,13 +939,16 @@ static PL_COUNTED void pl_compose(u64 now) {
     }
     if (ms_serial != pl_pack.serial) ms_serial = pl_pack.serial, ms_find();
     if (ms.code) {
-        if (ms.failed || !ms_frame(now)) { /* the program stopped: a plain list in its place */
+        if (ms.failed || !ms_frame(now) || (!pl_page.count && current_count())) { /* stopped, or a blank screen: a plain list */
             static const int plain[PL_OP] = {PL_LIST, 0, 80, 60, 560, 360, 0, (int)0xffc8c8c8U, 0, 0, (int)0xffffffffU, 0, 36 * 16, 10, 8, -1, 0, 0, 30, (int)0xff303038U, 10, 10, 6, 0, 0};
             pl_begin();
+            pl_ours = 1;
             pl_list(plain);
         }
+        pl_ours = 1;
         pl_notice(0);
         pl_show();
+        pl_ours = 0;
         return;
     }
     ops = pl_screen(pl_place_of(selection), pl_kind(), &count);
@@ -1015,7 +1026,8 @@ static int look_startup(void) {
 static void look_input(void) { ms_pressed_ms = boot_ms(); }
 
 /* A program's movement: frames while it eases, then when it asked. */
-static int ms_busy(u64 now) { return ms.code && !ms.failed && (ms_moving || (ms_wake_at && now >= ms_wake_at)); }
+static int ms_idle(u64 now) { return ms.code && now - ms_pressed_ms >= MS_IDLE_MS; }
+static int ms_busy(u64 now) { return ms.code && !ms.failed && !ms_idle(now) && (ms_moving || (ms_wake_at && now >= ms_wake_at)); }
 
 static int pl_moving(u64 now) { return pl_at.started && now < pl_at.started + PL_MOVE_MS + PL_FRAME_MS; }
 static int pl_running(u64 now) { /* a long name */
@@ -1023,7 +1035,7 @@ static int pl_running(u64 now) { /* a long name */
 }
 static int pl_awake(void) { return pl_shown && !saver && !menu_dim_level; }
 static int pl_reading(void) { /* something is still to be fetched */
-    return pl_awake() && (pl_missing || (pl_game_wait && view_takes_pictures()) ||
+    return pl_awake() && !ms_idle(boot_ms()) && (pl_missing || (pl_game_wait && view_takes_pictures()) ||
                           (look_may_animate() && pl_pack.fd >= 0 && pl_ahead_at != 0xffffffffU && pl_kind() == 0U));
 }
 
@@ -1033,7 +1045,7 @@ static u64 look_poll_timeout(u64 timeout_ms) {
     if (saver || menu_dim_level) pl_page.whole = 1; /* something else was on the screen */
     if (!pl_awake()) return timeout_ms;
     if (pl_reading() && look_may_animate()) return 0U;
-    if (ms.code && !ms.failed && ms_wake_at && !ms_moving && !pl_running(now)) {
+    if (ms.code && !ms.failed && pl_pack.place_count && ms_wake_at && !ms_idle(now) && !ms_moving && !pl_running(now)) {
         wait = ms_wake_at > now ? ms_wake_at - now : 0U;
         return wait < timeout_ms ? wait : timeout_ms;
     }
@@ -1099,6 +1111,7 @@ static int pl_try_all(void) {
         most = pl_least(most, pl_page.left);
     }
     if (ms.code) {
+        battery_percent = 64; /* a program may look: it is tried as on a handheld */
         static const u32 pages[] = {MENU_NODE_PLAY, 0U};
         for (u32 p = 0U; p < sizeof(pages) / sizeof(pages[0]); p++) {
             menu_page = pages[p], selection = 0U;
@@ -1163,7 +1176,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     u32 things = pl_page.count, words = pl_page.word;
     u8 whole = pl_page.whole;
     int left = pl_page.left;
-    pl_page.left = PL_WORK;
+    pl_page.left = PL_WORK, pl_ours = 1;
     pl_fill(at.x, at.y, at.w, at.h, 18, 0xf8101014U);
     (void)pl_say(font, at.x + 28, pl_base(font, at.y + 14, 40), v->title, 0, 0xffffffffU, 250, 0);
     if (v->battery[0])
@@ -1189,7 +1202,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         const struct pl_rect clip = {at.x, at.y, at.x + at.w, at.y + at.h};
         pl_paint(&clip);
     }
-    pl_page.count = things, pl_page.word = words, pl_page.left = left, pl_page.whole = whole;
+    pl_page.count = things, pl_page.word = words, pl_page.left = left, pl_page.whole = whole, pl_ours = 0;
     quick_swap(pl_back, (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h});
     return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
 }

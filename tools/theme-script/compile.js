@@ -16,6 +16,7 @@ export const BUILTINS = [
   ['hour', ''], ['minute', ''], ['month', ''], ['day', ''], ['weekday', ''], ['battery', ''], ['charging', ''],
   ['sin', 'angle'], ['cos', 'angle'], ['sqrt', 'n'], ['random', 'seed'], ['abs', 'n'], ['min', 'a b'], ['max', 'a b'], ['clamp', 'v low high'], ['mix', 'a b share'],
   ['alpha', 'color share'], ['dots', 'char line'], ['charAt', 'string i'], ['length', 'string'], ['charOf', 'string i'], ['inSystems', ''],
+  ['turn', 'x y angle wide high', [256, 256]], ['pictureCorners', 'pic x0 y0 x1 y1 x2 y2 x3 y3 alpha', [256]], ['gameCorners', 'row wide high x0 y0 x1 y1 x2 y2 x3 y3 alpha', [256]],
 ].map(([name, args, rest = []], id) => ({ name, id, args: args ? args.split(' ') : [], rest }));
 const builtin = new Map(BUILTINS.map((b) => [b.name, b]));
 const NAMED = { LEFT: 0, CENTER: 1, RIGHT: 2, CONTAIN: 0, COVER: 1, STRETCH: 2, SYSTEMS: 0, GAMES: 1, LIST: 2, MAKER: 0, PUBLISHER: 1, GENRE: 2, YEAR: 3, PLAYERS: 4, ABOUT: 5, W: 720, H: 480, true: 1, false: 0 };
@@ -354,9 +355,9 @@ export function assemble(program, names = []) {
   const bytes = new TextEncoder(), parts = program.strings.map((s) => bytes.encode(`${s}\0`));
   const textBytes = Math.max(1, parts.reduce((a, p) => a + p.length, 0));
   if (textBytes > LIMITS.text) throw new ScriptError('too much text', 1);
-  const out = new Uint8Array(32 + program.code.length * 4 + parts.length * 4 + names.length * 8 + textBytes), view = new DataView(out.buffer);
-  [0x3153524d, program.code.length, parts.length, textBytes, program.globals, names.length, program.entry, program.init].forEach((v, i) => view.setUint32(i * 4, v, true));
-  let at = 32, text = 0;
+  const out = new Uint8Array(36 + program.code.length * 4 + parts.length * 4 + names.length * 8 + textBytes), view = new DataView(out.buffer);
+  [0x3153524d, 1, program.code.length, parts.length, textBytes, program.globals, names.length, program.entry, program.init].forEach((v, i) => view.setUint32(i * 4, v, true));
+  let at = 36, text = 0;
   for (const w of program.code) { view.setUint32(at, w, true); at += 4; }
   for (const p of parts) { view.setUint32(at, text, true); at += 4; text += p.length; }
   for (const [key, id] of names) { view.setUint32(at, nameHash(key), true); view.setInt32(at + 4, id, true); at += 8; }

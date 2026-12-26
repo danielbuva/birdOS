@@ -1087,6 +1087,10 @@ static void pk_names(int done) {
     if (sub) sub = pk_sentence(sub, value_words, sizeof(value_words));
     else if (!pk_value(item, &changes) && item < ITEM_MEDIA && view != VIEW_GAMES)
         sub = catalog_system_name(catalog_entry_system(item));
+    /* A game's details, under its name. */
+    struct look_lines told;
+    if (!sub && view != VIEW_ADD && look_lines(&told, in_small))
+        sub = join_facts(words, sizeof(words), told.who, " - ", told.what);
     if (sub) pk_centre(&pk_small, KW / 2, KSUB, sub, KSOFT, KW - 48, 256);
 }
 
@@ -1355,6 +1359,12 @@ static int pk_may_read(void) {
            pk_pictures_on() && view != VIEW_CHOICES;
 }
 
+/* The chosen game's details are read at rest, like its picture. */
+static int pk_may_tell(void) {
+    return pk.valid && pk.kind == PK_REST && look_may_animate() && view != VIEW_CHOICES &&
+           look_about_due();
+}
+
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), due;
 #ifdef LOOK_ANIMATE_AFTER_APPS
@@ -1362,7 +1372,7 @@ static u64 look_poll_timeout(u64 timeout_ms) {
 #endif
     if (pk_alone) return 0U;
     if (pk.kind != PK_REST) due = pk_next_ms;
-    else if (pk_may_read()) due = pk_rest_ms;
+    else if (pk_may_read() || pk_may_tell()) due = pk_rest_ms;
     else return timeout_ms;
     due = due > now ? due - now : 0U;
     return due < timeout_ms ? due : timeout_ms;
@@ -1431,6 +1441,12 @@ static void look_service(void) {
         u32 waited = 0U;
         (void)sys_ioctl(fb_fd, PK_VSYNC, &waited);
         pk_draw(now);
+        return;
+    }
+    if (pk_may_tell() && now >= pk_rest_ms) {
+        look_read_about();
+        pk_draw(now);
+        pk_remember();
         return;
     }
     if (pk_may_read() && now >= pk_rest_ms) pk_read_one(now);

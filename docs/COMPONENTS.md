@@ -582,6 +582,6 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 
 | Component | Size | Started or loaded by, and when | Verdict | Why, and what next |
 | --- | ---: | --- | --- | --- |
-| 32-bit libraries | ≈68.9 MB | Box86 and 32-bit ports | part | No 32-bit core is left, so it can go to the compat32 part |
+| 32-bit libraries | ≈68.9 MB | Box86 and 32-bit ports | part | Already the compat32 part |
 
 <!-- load-map: end -->

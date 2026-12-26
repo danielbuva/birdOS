@@ -1010,6 +1010,13 @@ static void lb_side(u32 item) {
     } else {
         lb_sleeve(432, 90, 240, 240, item, name);
     }
+    struct look_lines told;
+    if (item < ITEM_MEDIA && look_lines(&told, in_small)) {
+        int y = item == lb_art_item && lb_art_w ? 210 + (int)lb_art_h / 2 + 30 : 360;
+        if (y > 372) y = 372;
+        lb_centred(&lb_mid, 552, y, told.who, lb_ink(), 256U, 270);
+        lb_centred(&lb_mid, 552, y + 22, told.what, lb_faint(), 256U, 270);
+    }
 }
 
 /* The rows of a root or of anything in it. */
@@ -1457,6 +1464,7 @@ static u64 look_poll_timeout(u64 timeout_ms) {
         wait = lb_check_ms > now ? lb_check_ms - now : 0U;
         if (wait < timeout_ms) timeout_ms = wait;
     }
+    if (lb_shown && lb_apps_ready && look_about_due()) return 0U;
     if (!lb_moving) return timeout_ms;
     wait = lb_next_ms > now ? lb_next_ms - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
@@ -1467,6 +1475,11 @@ static void look_service(void) {
     u64 now = boot_ms();
     struct lb_box box;
     (void)look_hold_over(now);
+    if (lb_shown && lb_apps_ready && look_about_due()) {
+        look_read_about();
+        (void)look_frame();
+        return;
+    }
     if (lb_shown && (lb_ready_now(now) || (lb_at_home() && lb_was.pins != lb_pins_tag()))) {
         (void)look_frame();
         return;

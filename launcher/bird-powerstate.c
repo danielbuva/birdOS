@@ -16,6 +16,9 @@
 
 #include "bird-battery-empty.h"
 #include "bird-battery-policy.h"
+#ifndef BIRD_RELEASE_BUILD
+#define BIRD_RELEASE_BUILD 0 /* payload.py's release builds give 1 */
+#endif
 #include "bird-charger-start.h"
 #include "bird-timeleft.h"
 
@@ -436,7 +439,6 @@ static void refresh_time_left(void) {
     replace_file(LEFT_NEW, LEFT_PATH, put_number(p, (unsigned)minutes));
 }
 
-#if BIRD_CHARGER_START || BIRD_BATTERY_EMPTY
 /* In a child of ours: bird-standby, outside our group. bird-init ends all of
  * the group should we fail, and it may be saving a game, or holding the screen
  * dark. Returns only when the program can't be started. */
@@ -450,9 +452,7 @@ static void run_outside(const char *const *argv, const char *const *envp) {
     }
     syscall6(221 /* execve */, (long)argv[0], (long)argv, (long)envp, 0, 0, 0);
 }
-#endif
 
-#if BIRD_CHARGER_START
 /* A start the cable made goes dark and only charges (docs/CHARGER_START.md).
  * Asked once, after the menu. The mark is on the card before anything goes
  * dark, so a start that fails there is followed by an ordinary one. */
@@ -462,9 +462,13 @@ static void charger_start(void) {
     char text[48];
     long n = read_text(CHARGER_START_REASON, text, sizeof(text));
     if (!charger_reason(text, n)) return;
+    /* The mark is made with the row on too: turning it off later in this run,
+     * then a restart of this service or of the handheld, must not go dark. */
     long fd = sys_open(CHARGER_START_MARK, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
     if (fd < 0) return; /* A restart, or no card to write. */
-    long kept = syscall6(267 /* syncfs */, fd, 0, 0, 0, 0, 0);
+    n = read_text(CHARGER_START_SETTING, text, sizeof(text));
+    long kept = charger_stays_dark(text, n, CHARGER_DARK_BY_DEFAULT)
+                    ? syscall6(267 /* syncfs */, fd, 0, 0, 0, 0, 0) : -1;
     sys_close((int)fd);
     if (kept < 0 || read_integer(CHARGER_START_CABLE) != 1) return;
     log_text("start=charger\n");
@@ -473,7 +477,6 @@ static void charger_start(void) {
         sys_exit(127);
     }
 }
-#endif
 
 #if BIRD_BATTERY_EMPTY
 /* The battery is as good as empty: warn, then have bird-standby save and
@@ -523,7 +526,6 @@ static void say_empty(void) {
     }
 }
 
-#if BIRD_CHARGER_START
 /* Charged past empty: the guard against a second dark start has done its work
  * (docs/CHARGER_START.md). Looked at once, after the menu. */
 static void end_guard(void) {
@@ -537,7 +539,6 @@ static void end_guard(void) {
     sys_write((int)fd, "c\n", 2); /* as long as what was there */
     sys_close((int)fd);
 }
-#endif
 
 static void look_for_empty(void) {
     struct timespec now = {0, 0};
@@ -550,9 +551,7 @@ static void look_for_empty(void) {
     }
     int cable = read_integer("/sys/class/power_supply/axp20x-usb/online");
     mark_empty(empty_reading(discharging, cable, capacity, millivolts));
-#if BIRD_CHARGER_START
     end_guard();
-#endif
     switch (empty_look(&battery_empty, discharging, cable, capacity, millivolts, now.sec)) {
     case EMPTY_WARN:
         if (!path_exists(STANDBY_STATE)) warn_empty();
@@ -673,7 +672,8 @@ static int healthy_supplies(void) {
 /* The USB PHY doesn't program the AXP717 input limit. A configured
  * birdlink has a known budget even if the PMIC calls it a DCP. Never
  * raise the input on a suspended, enumerating or unreadable link. */
-enum link_state { LINK_UNKNOWN, LINK_ABSENT, LINK_CONFIGURED };
+/* POWERED: VBUS seen, and no host has reset the bus. A charger stays there. */
+enum link_state { LINK_UNKNOWN, LINK_POWERED, LINK_ABSENT, LINK_CONFIGURED };
 
 static enum link_state data_link(void) {
     char name[64], path[sizeof(UDC_ROOT) + sizeof(name) + 12];
@@ -692,6 +692,7 @@ static enum link_state data_link(void) {
     __builtin_memcpy(p, "/state", sizeof("/state"));
     n = read_text(path, name, sizeof(name));
     if (n > 0 && string_equal_bounded(name, n, "not attached")) return LINK_ABSENT;
+    if (n > 0 && string_equal_bounded(name, n, "powered")) return LINK_POWERED;
     if (n > 0 && string_equal_bounded(name, n, "configured") &&
         value_is(GADGET "configs/c.1/MaxPower", "500")) return LINK_CONFIGURED;
     return LINK_UNKNOWN;
@@ -700,6 +701,18 @@ static enum link_state data_link(void) {
 static int healthy_input(void) {
     int voltage = read_integer(USB "voltage_now");
     return voltage >= 4750000 && voltage <= 5250000 && healthy_supplies();
+}
+
+/* The chip's own detection says a charger: DCP or CDP, which give 500 mA
+ * and more before any host speaks. An ordinary port (SDP) does not. */
+static int charger_detected(void) {
+    char type[64];
+    long n = read_text(USB "usb_type", type, sizeof(type));
+    for (long i = 0; i + 4 < n; i++)
+        if (type[i] == '[' && (type[i + 1] == 'D' || type[i + 1] == 'C') &&
+            type[i + 2] == (type[i + 1] == 'D' ? 'C' : 'D') && type[i + 3] == 'P')
+            return 1;
+    return 0;
 }
 
 static void disconnected(void) {
@@ -739,9 +752,11 @@ static int write_number(const char *path, int target) {
 }
 
 /* Restore only this attachment's observed budget. A boot or service
- * restart can leave the PMIC at its minimum with no saved value. In
- * that case wait for two healthy configured observations ten seconds
- * apart. Respect later reductions. Check the upper bound independently
+ * restart can leave the PMIC at its minimum with no saved value, after
+ * a crash or a forced off too. In that case wait for two healthy
+ * observations ten seconds apart, with a configured host, or with none
+ * and the chip detecting a charger, and set 500 mA. A replug
+ * lets the chip's detection choose again. Respect later reductions. Check the upper bound independently
  * on the powered tick, even if the battery or charger can't be read. */
 enum input_mode { LIMIT_ONLY, NORMAL_INPUT, PREFER_BATTERY };
 
@@ -776,11 +791,13 @@ static int apply_input(enum input_mode mode) {
         charge.configured_ns = -1;
         return 0;
     } else if (charge.saved_input) {
-        if (link == LINK_UNKNOWN || !healthy_input()) return 0;
+        if (link == LINK_UNKNOWN || (link == LINK_POWERED && !charger_detected()) ||
+            !healthy_input()) return 0;
         target = charge.saved_input;
     } else if (charge.check_initial) {
         s64 ns = -1;
-        if (link != LINK_CONFIGURED || !healthy_input() || (ns = monotonic_ns()) < 0) {
+        if (link == LINK_UNKNOWN || (link != LINK_CONFIGURED && !charger_detected()) ||
+            !healthy_input() || (ns = monotonic_ns()) < 0) {
             charge.configured_ns = -1;
             return 0;
         }
@@ -1089,9 +1106,7 @@ static void run(u64 *stack) {
     int soon = SOON();
     if (discharging == 1) arm_timer(soon ? EMPTY_APART : CAPACITY_SECONDS, 0);
     if (native) charge_tick(events[CHARGE].fd, 0);
-#if BIRD_CHARGER_START
     if (native) charger_start(); /* only with the limit in our hands */
-#endif
     for (int i = 0; i < nfds; i++) events[i].events = POLLIN;
 
     for (;;) {
