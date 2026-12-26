@@ -142,6 +142,11 @@ static void bird_pip_focus(runloop_state_t *runloop_st)
       bird_pip_sound(false);
       return;
    }
+#ifdef HAVE_NETWORKING
+   /* Netplay began after the window was opened: the game can't stand still for one person. */
+   if (!netplay_driver_ctl(RARCH_NETPLAY_CTL_ALLOW_PAUSE, NULL))
+      return;
+#endif
    /* The same press paused the game, as Menu + A does without a window. */
    command_event(CMD_EVENT_UNPAUSE, NULL);
    video_thread_wait_idle();
