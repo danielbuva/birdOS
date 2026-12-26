@@ -85,6 +85,9 @@ only what the task needs:
 | wheelbird, the click-wheel style theme: lists, split view, shelf of covers, costs, legal points | [wheelbird](apps/wheelbird/README.md) |
 | Violetear, the violet tile theme: the tiles that divide anew, its cost | [violetear](apps/violetear/README.md) |
 | Egret, the menu as a Swiss poster on e-ink: nothing moves; and the kit the other looks of that research share (`launcher/flock/kit.h`, `tools/flock`) | [egret](apps/egret/README.md) |
+| Heron, the museum at night: framed works under a lamp, a placard for each game, its cost | [heron](apps/heron/README.md) |
+| Lark, an old workstation's front panel: dock, drawers, windows | [lark](apps/lark/README.md) |
+| Siskin, a shelf of tapes: spines, the inlay card, reels, its cost | [siskin](apps/siskin/README.md) |
 | Screen colours and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
 | Zoom in a game | [ZOOM](docs/ZOOM.md) |
 | A picture of one's own behind the menu at start, and the menu's colors from it | [START_PICTURE](docs/START_PICTURE.md) |

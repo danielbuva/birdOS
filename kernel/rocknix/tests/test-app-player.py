@@ -6,7 +6,9 @@ import array
 import os
 import pathlib
 import re
+import resource
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -267,14 +269,14 @@ class Player(unittest.TestCase):
         self.assertIn("settings \n", out)
         self.assertEqual(self.battery(), 15)
 
-    def play(self, script, writer=False, tool="test-play"):
+    def play(self, script, writer=False, tool="test-play", before=None):
         file = self.tmp / "steps"
         file.write_text(script)
         env = {**self.env, "PLAY_SCRIPT": str(file), "INVOCATION_ID": uuid.uuid4().hex}
         if writer:
             env["BIRD_SAVE_WRITER"] = "1"
         return subprocess.run([self.tmp / tool, "--bird-session", "gb", "gambatte", *self.args], env=env,
-                              cwd=self.tmp, capture_output=True, text=True, timeout=60)
+                              cwd=self.tmp, capture_output=True, text=True, timeout=60, preexec_fn=before)
 
     def test_becomes_retroarch(self):
         """What it can't do goes to RetroArch with the same words, and nothing was written."""
@@ -347,6 +349,25 @@ class Player(unittest.TestCase):
         p = self.play("run 5\n")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(sorted(f.name for f in states.iterdir() if f.suffix != ".png"), ["Game.state.auto", "Game.state1"], p.stderr)
+
+    def test_a_full_card_ends_no_game(self):
+        """ALL SETTINGS, PERFORMANCE and what is plugged in close the game to go on in RetroArch.
+        When the card takes no state, the game stays where it is and says so."""
+        def full():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (200 * 1024,) * 2)    # small files still go
+        for word in ("leave", "over"):
+            with self.subTest(word):
+                shutil.rmtree(self.args[1]), shutil.rmtree(self.args[2])
+                pathlib.Path(self.args[1]).mkdir(), pathlib.Path(self.args[2]).mkdir()
+                p = self.play(f"run 5\n{word}\nrun 5\n", before=full)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertNotIn("RetroArch --bird-session", p.stdout)
+                self.assertEqual(self.battery(), 10)    # it went on, and its end was saved
+                p = self.play(f"run 5\n{word}\nrun 5\n")
+                self.assertIn("RetroArch --bird-session", p.stdout)
+                self.assertEqual(self.battery(), 15)
+                self.assertEqual([f for f in os.listdir(self.args[2]) if "try" in f or "bird-save" in f], [])
 
     def test_a_refused_state_stays(self):
         """It could not go to a slot, so nothing may take its place: not after a restart, and

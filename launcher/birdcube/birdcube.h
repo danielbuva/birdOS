@@ -799,6 +799,10 @@ static void cube_list(u32 root, float come, float gather, u32 under) {
         const char *note = view == VIEW_CHOICES ? choices_note() : selected_note();
         u32 item = view == VIEW_CHOICES || view == VIEW_ADD || chosen >= count ? ITEM_NONE
                                                                                 : item_on_row(chosen);
+        struct look_lines details;
+        char told[120];
+        if (!note && view != VIEW_CHOICES && view != VIEW_ADD && look_lines(&details, 0))
+            note = join_facts(told, sizeof(told), details.who, "   ", details.what);
         if (!note && item < ITEM_MEDIA && view != VIEW_GAMES)
             note = catalog_system_name(catalog_entry_system(item));
         cube_fill(72, 392, 576, 46, 0x2830a0U, 110U * fade >> 8);

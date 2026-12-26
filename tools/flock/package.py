@@ -17,6 +17,18 @@ LOOKS = {
               "One huge number and word on paper, black and one red; nothing moves",
               "lists", ["light", "calm"], "minimal simple plain eink paper swiss poster typography mode white red", "",
               False, ("archivo-black", "space-grotesk")),
+    "heron": ("The menu as a museum at night: framed works under a lamp",
+              "A museum wall at night: each game a framed work with a placard",
+              "places", ["dark", "calm"], "museum gallery art frames paintings mode green gold elegant", "",
+              False, ("eb-garamond",)),
+    "lark": ("The menu as an old workstation: a dock with drawers, and windows",
+             "An old workstation's front panel: a drawer shows what is inside before you press",
+             "tech", ["calm", "old"], "unix workstation cde panel dock drawer window retro teal bevel", "",
+             False, ("ibm-plex-mono",)),
+    "siskin": ("The menu as a shelf of tapes: the chosen one slides out",
+               "A shelf of tapes: the chosen one slides out, with its inlay card beside it",
+               "cards", ["dark", "old"], "tape cassette spine shelf mixtape reels retro warm", "",
+               False, ("nunito",)),
 }
 
 

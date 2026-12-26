@@ -509,6 +509,38 @@ static int ink_picture_shown(void) {
     return view_takes_pictures() && picture_width && picture_item == selected_game();
 }
 
+static int ink_details(struct look_lines *d) { return look_lines(d, ink_note); }
+
+/* Both lines around cx, the first at y. */
+static void ink_details_centred(const struct look_lines *d, const struct ink_font *font, int cx,
+                                int y, int limit, u32 tone, u32 soft) {
+    const char *line[2] = {d->who, d->what};
+    for (u32 i = 0U; i < 2U; i++) {
+        int width = ink_width(font, line[i]);
+        if (width > limit) width = limit;
+        if (width) (void)ink_text(font, cx - width / 2, y + (int)i * 20, line[i], i ? soft : tone, width + 4);
+    }
+}
+
+/* For a narrow place: maker, genre, then year and players, the first line at y.
+ * Returns how many lines the game has. */
+static int ink_details_narrow(int cx, int y, int limit, u32 tone, u32 soft) {
+    struct game_facts facts;
+    char when[32], players[20];
+    int lines = 0;
+    if (!look_facts(&facts)) return 0;
+    (void)join_facts(when, sizeof(when), facts.year, ", ",
+                     facts.players[0] ? ink_note(facts.players, players, sizeof(players)) : "");
+    const char *line[3] = {facts.maker, facts.genre, when};
+    for (u32 i = 0U; i < 3U; i++) {
+        if (!line[i][0]) continue;
+        int width = ink_width(&ink_small, line[i]);
+        if (width > limit) width = limit;
+        (void)ink_text(&ink_small, cx - width / 2, y + lines++ * 19, line[i], i ? soft : tone, width + 4);
+    }
+    return lines;
+}
+
 /* ---- the sheets every look of this set shares ---- */
 
 static void ink_add(u32 hue) {

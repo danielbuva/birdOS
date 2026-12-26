@@ -340,9 +340,10 @@ static void nh_window(u32 item, u32 hue) {
     ink_box(x0, 162, x1, 338, 8, NCHROME);
     ink_box(x0 + 3, 165, x1 - 3, 335, 6, INK_PAPER);
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
+        int told = ink_details_narrow(cx, 284, 148, INK_TEXT, INK_SOFT), most = told ? 100 : 164;
         int wide = 148, high = (int)picture_height * wide / (int)picture_width;
-        if (high > 164) high = 164, wide = (int)picture_width * high / (int)picture_height;
-        int px = cx - wide / 2, py = 250 - high / 2;
+        if (high > most) high = most, wide = (int)picture_width * high / (int)picture_height;
+        int px = cx - wide / 2, py = (told ? 222 : 250) - high / 2;
         art_draw(nh_scratch.art, picture_width, picture_blocks, picture_width, picture_height);
         u32 sx = (picture_width << 16) / (u32)wide, sy = (picture_height << 16) / (u32)high;
         for (int y = 0; y < high; y++) {
@@ -361,9 +362,12 @@ static void nh_window(u32 item, u32 hue) {
         if (node && node->kind == MENU_KIND_LIST && node->target != MENU_LIST_SEARCH &&
             list_known(node->target))
             count = list_count(node->target);
-        nh_coil(cx - 60, cx + 64, 322, 18, NLIT);
+        if (ink_details_narrow(cx, 284, 148, INK_TEXT, INK_SOFT))
+            bag.y = 172, bag.h = 100;
+        else
+            nh_coil(cx - 60, cx + 64, 322, 18, NLIT);
         nh_packet(bag, hue);
-        nh_icon(cx, count ? 228 : 242, ink_item_icon(item), 64, INK_TEXT);
+        nh_icon(cx, count ? 228 : bag.h < 124 ? 222 : 242, ink_item_icon(item), 64, INK_TEXT);
         if (count) {
             u32 length = append_number(words, 0U, count);
             words[length] = 0;

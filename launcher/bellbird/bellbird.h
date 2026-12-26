@@ -768,9 +768,24 @@ static void bb_panel(void) {
     } else if (!(view_takes_pictures() && item < ITEM_MEDIA && picture_item != item)) {
         bb_shirt(item, selection + 1U);
     } /* else: not read yet, and a shirt would only flash before the picture */
+    struct look_lines details;
+    int told = look_lines(&details, 0);
+    if (told && under == 376) {
+        /* The list names the game: under its picture stand its figures. */
+        (void)bb_write(&bb_small, BB_PANEL_X + 10, under, details.who, BB_WHITE, BB_PANEL_W - 24);
+        (void)bb_write(&bb_small, BB_PANEL_X + 10, under + 22, details.what, BB_WHITE, BB_PANEL_W - 24);
+        if (system)
+            (void)bb_write(&bb_small, BB_PANEL_X + 10, under + 46, system, BB_AMBER, BB_PANEL_W - 24);
+        return;
+    }
     bb_two_lines(BB_PANEL_X + 10, under, name, BB_WHITE, BB_PANEL_W - 24);
     if (system)
         (void)bb_write(&bb_small, BB_PANEL_X + 10, under + 50, system, BB_AMBER, BB_PANEL_W - 24);
+    if (told) {
+        /* The player's card figures. */
+        (void)bb_write(&bb_small, BB_PANEL_X + 10, under + 74, details.who, BB_WHITE, BB_PANEL_W - 24);
+        (void)bb_write(&bb_small, BB_PANEL_X + 10, under + 96, details.what, BB_WHITE, BB_PANEL_W - 24);
+    }
 }
 
 static void bb_cards(void) {
