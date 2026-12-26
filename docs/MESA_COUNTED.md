@@ -22,7 +22,8 @@ the first step alone, "whole" is all that the switch does. The upload is in all 
 In the last row the driver has to look through the indices of every draw, in memory that the
 processor doesn't cache: each load is a trip to RAM, about 0.25 µs. [gpu_reads.py](../tools/a53/README.md#where-a-driver-reads-back-from-graphics-memory)
 counts 36 such loads a draw today and 8 with counts, because the compiler then reads 16 bytes at a time.
-The index patch below, added after this table was measured, makes it 6 (counted, not yet on a handheld).
+The index patch below makes it 6. Measured on B in a later run, three rounds: today 15.71 ms, whole without that patch
+8.89, whole with it 8.04 (−49%). The other three ways stay as they are, within 1%.
 
 **Counted in the cloud** with the base's own compiler (GCC 14.4.0), its exact patches and settings, today's
 driver against the switch's:

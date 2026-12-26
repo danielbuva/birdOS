@@ -190,6 +190,16 @@ def program(card):
     card.put("Bird/state/player", "2\n")
     check(card.enter() == 0 and card.who() == "2\n", "it did not recover from a stuck writer")
 
+    # A lock that can't be asked says nothing about the writer, so it counts as one that is stuck.
+    lock = card.top/"run/bird/save-writer.lock"
+    lock.unlink()
+    lock.mkdir()
+    card.put("Bird/state/player", "damaged")
+    check(card.enter() == 1 and card.who() == "-\n" and card.covered(), "changed without knowing the writer")
+    lock.rmdir()
+    card.put("Bird/state/player", "2\n")
+    check(card.enter() == 0 and card.who() == "2\n", "it did not recover from an unknown writer")
+
     # A save still on its way goes by the usual paths: its folders stay until it is there.
     for name in ("save-queue.lock", "save-writer.lock"):
         card.put("Bird/state/player", "2\n")

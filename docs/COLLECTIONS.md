@@ -8,7 +8,7 @@ Host-tested, on no unit (M9).
 - **Y is "Add to"** on everything Y could make a favorite. The page holds Favorites first, then each collection, then
   New collection. `*` marks the ones that hold the row. A adds or takes out and goes back. Y then A is a favorite, as
   quick as before. Y or B leaves without a change.
-- **Play > Collections** lists them by name; A opens one. Rows are in the order they were added, up to 512.
+- **Play > Collections** lists them by name; A opens one. Rows are in the order they were added, up to 512; Y, **Move** changes it ([Moving things](MENU.md#moving-things)).
   B from a game started there comes back to it.
 - **Y on a collection's name** renames or deletes it. Deleting removes the list, never a game.
 - **Taking out the last row** removes the collection.

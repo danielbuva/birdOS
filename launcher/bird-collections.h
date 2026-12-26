@@ -231,6 +231,56 @@ static __attribute__((noinline, minsize)) int write_collection(
     return 0;
 }
 
+struct address_move {
+    const char *address, *before; /* before 0: to the end */
+    int out, done;
+};
+
+static int move_line(char *line, u32 length, void *context) {
+    struct address_move *move = context;
+    if (line_is(line, length, move->address)) return 0;
+    if (move->before && !move->done && line_is(line, length, move->before)) {
+        move->done = 1;
+        if (write_exact(move->out, move->address, (u32)string_length(move->address)) < 0 ||
+            write_exact(move->out, "\n", 1U) < 0)
+            return -1;
+    }
+    line[length] = '\n';
+    return write_exact(move->out, line, length + 1U);
+}
+
+/* Moves one line of a collection before another. Lines the card can't show
+ * stay where they are. 0: written. */
+static __attribute__((noinline, minsize)) int move_in_collection(
+    const char *name, const char *address, const char *before) {
+    char path[COLLECTION_PATH_BYTES];
+    char temp[COLLECTION_PATH_BYTES];
+    struct address_move move = {address, before, -1, 0};
+    long dir;
+    int failed;
+    collection_path(name, COLLECTION_SUFFIX, path);
+    collection_path(name, ".tmp", temp);
+    move.out = (int)fixed_create(temp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (move.out < 0) return 1;
+    failed = walk_addresses(path, move_line, &move) < 0;
+    if (!failed && !move.done)
+        failed = write_exact(move.out, address, (u32)string_length(address)) < 0 ||
+                 write_exact(move.out, "\n", 1U) < 0;
+    failed = failed || sys_fsync(move.out) < 0;
+    failed = sys_close(move.out) < 0 || failed;
+    failed = failed || fixed_rename(temp, path) < 0;
+    if (failed) {
+        fixed_unlink(temp);
+        return 1;
+    }
+    dir = fixed_open(collections_folder(), O_RDONLY | O_CLOEXEC);
+    if (dir >= 0) {
+        (void)sys_fsync((int)dir);
+        sys_close((int)dir);
+    }
+    return 0;
+}
+
 static __attribute__((noinline, minsize)) int collection_holds(
     const char *name, const char *address) {
     char path[COLLECTION_PATH_BYTES];

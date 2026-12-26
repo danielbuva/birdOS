@@ -22,8 +22,8 @@ A frame is composed whole and only the lines that differ are written.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 1.1 million |
-| Everything up to the first picture at rest | about 7 million |
+| A frame composed, on average over the look's frames | 0.8 million |
+| Everything up to the first picture at rest | about 5 million |
 | The early-start program, packed | 213 KB |
 | Memory set aside for kept drawings | 1.3 MB |
 | Fantail's moving frame, a heavy look, for scale | 6.1 million |

@@ -20,8 +20,8 @@ no drawing of a background.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 1.0 million |
-| Everything up to the first picture at rest | about 6 million |
+| A frame composed, on average over the look's frames | 0.7 million |
+| Everything up to the first picture at rest | about 4 million |
 | The early-start program, packed | about 190 KB |
 
 **Never measured on a handheld.**
