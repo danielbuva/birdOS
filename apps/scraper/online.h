@@ -462,14 +462,17 @@ static bool any_source(int system, bool before, bool text)
 }
 
 /* With the lock held. The job's place in line is counted as one to fetch. */
-static void wish_for(int game, struct job *libretro, bool box, bool text)
+static void wish_for(int game, const struct job *libretro, bool box, bool text)
 {
     struct wish *w = calloc(1, sizeof(*w));
-    if (!w) {
-        free(libretro);
+    if (!w || (libretro && !(w->libretro = malloc(sizeof(*libretro))))) {
+        free(w);
+        box ? given_up++ : extras_failed++;
         return;
     }
-    w->game = game, w->libretro = libretro, w->box = box, w->text = text;
+    if (libretro)
+        *w->libretro = *libretro;
+    w->game = game, w->box = box, w->text = text;
     *last_wish = w, last_wish = &w->next;
     open_jobs++, network_jobs++, wishes_left++;
     pthread_cond_signal(&asker_wake);
@@ -510,14 +513,16 @@ static void describe_text(int g, const char *text)
 }
 
 /* The picture's bytes go the same way as libretro's: to the makers. */
-static bool fetch_picture(CURL *c, int s, const char *url, int g, struct answer *a)
+static bool fetch_picture(CURL *c, int s, const char *url, int g, struct answer *a, bool *broke)
 {
     bool ours = !strncmp(url, "https://", 8) || getenv("BIRD_SOURCE_HOST");
     if (!ours || !asked(s, c, url, NULL, NULL, a))
         return false;
     struct job *j = calloc(1, sizeof(*j));
-    if (!j)
+    if (!j) {
+        *broke = true;                 /* try again instead of remembering a miss */
         return false;
+    }
     j->system = games[g].system, j->set = -1, j->game = g, j->kind = 'B';
     j->picture = art_hash(url);
     j->data = (uint8_t *)a->data, j->size = a->size;
@@ -547,7 +552,8 @@ static void answer_wish(CURL *c, struct wish *w, struct answer *a)
                     w->libretro = NULL, box = false;
                     pthread_cond_signal(&network_wake);
                     curl_multi_wakeup(multi);
-                }
+                } else
+                    broke = true;
                 pthread_mutex_unlock(&lock);
             }
             continue;
@@ -566,7 +572,7 @@ static void answer_wish(CURL *c, struct wish *w, struct answer *a)
             ask_steamgriddb(c, stem, &f, a);
         if (text && *f.text)
             describe_text(g, f.text), text = false;
-        if (box && *f.image && fetch_picture(c, s, f.image, g, a))
+        if (box && *f.image && fetch_picture(c, s, f.image, g, a, &broke))
             box = false;
         broke = broke || asked_of[s].out || asked_of[s].fails;
     }

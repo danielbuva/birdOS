@@ -108,7 +108,8 @@ def run(work):
                     HERE / "scraper-match-host.c", "-lm", "-o", match], check=True)
     subprocess.run([match], check=True, cwd=work)
     exe = build(work)
-    for case in ("sharing", "completed", "queue", "missing", "blocked", "short"):
+    for case in ("sharing", "completed", "allocations", "local-memory", "queue", "missing",
+                 "blocked", "short"):
         subprocess.run([exe, case], check=True, cwd=work)
         print("ok -", case)
     priorities(work, exe)

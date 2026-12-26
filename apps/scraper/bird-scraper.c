@@ -66,7 +66,7 @@ struct game {
 struct job {
     int system, set, game, tries, host, missing;   /* missing: hosts without it, as bits */
     uint32_t name;                      /* in the index, or 0 for a file on the card */
-    char *file;
+    char *file;                         /* a local job keeps its path right after the job */
     art_u64 picture;
     char kind;
     bool cart, over, retained;          /* retained: in jobs[] for later lookups */
@@ -86,7 +86,7 @@ static art_u64 list_id;
 static struct game *games;
 static int game_count, system_count;
 static bool shots;                      /* HOME/shots says "on" */
-static int shots_failed;
+static int extras_failed;               /* screenshots and descriptions have no game of their own to count */
 static struct { char directory[40]; const char *label; const struct match_system *match; int first, count; _Atomic bool open; struct store store; } *systems;
 static const char *roms, *files, *state;
 
@@ -390,11 +390,11 @@ static bool add_shots(void)
 {
     void *more = realloc(systems, (size_t)(2 * system_count + 1) * sizeof(*systems));
     if (!more)
-        return false;
+        goto failed;
     systems = more;
     struct game *twice = realloc(games, (size_t)(2 * game_count + 1) * sizeof(*games));
     if (!twice)
-        return false;
+        goto failed;
     games = twice;
     for (int i = 0; i < system_count; i++) {
         __typeof__(*systems) *to = &systems[system_count + i];
@@ -408,6 +408,9 @@ static bool add_shots(void)
         games[game_count + i].first = false;
     }
     return true;
+failed:
+    extras_failed++;
+    return false;
 }
 
 static int store_count(void) { return shots ? 2 * system_count : system_count; }
@@ -469,7 +472,7 @@ static void mark_first(const char *file)
 }
 
 struct local { art_u64 stem; char *file; int rank; };   /* 0: the person's own */
-struct locals { struct local *item; int count, room; };
+struct locals { struct local *item; int count, room; bool failed; };
 
 static art_u64 stem_hash(const char *stem, size_t length)
 {
@@ -488,13 +491,21 @@ static int local_order(const void *a_, const void *b_)
 
 static void local_add(struct locals *l, art_u64 stem, const char *file, int rank)
 {
+    if (l->failed)
+        return;
     if (l->count == l->room) {
         struct local *more = realloc(l->item, (size_t)(l->room + 256) * sizeof(*more));
-        if (!more)
+        if (!more) {
+            l->failed = true;
             return;
+        }
         l->item = more, l->room += 256;
     }
-    l->item[l->count++] = (struct local){ stem, strdup(file), rank };
+    char *copy = strdup(file);
+    if (copy)
+        l->item[l->count++] = (struct local){ stem, copy, rank };
+    else
+        l->failed = true;
 }
 
 static void find_pictures(struct locals *l, const char *directory)
@@ -503,11 +514,11 @@ static void find_pictures(struct locals *l, const char *directory)
                                            "downloaded_images", "imgs", "Imgs" };
     static const char *const ends[] = { "-image", "-boxart", "-thumb", "" };
     char name[1024];
-    for (unsigned f = 0; f < sizeof(folders) / sizeof(*folders); f++) {
+    for (unsigned f = 0; !l->failed && f < sizeof(folders) / sizeof(*folders); f++) {
         snprintf(name, sizeof(name), "%s/%s/%s", roms, directory, folders[f]);
         size_t base = strlen(name);
         DIR *d = opendir(name);
-        for (struct dirent *e; d && (e = readdir(d));) {
+        for (struct dirent *e; d && !l->failed && (e = readdir(d));) {
             size_t length = strlen(e->d_name);
             if (e->d_name[0] == '.' || length < 5 || strcasecmp(e->d_name + length - 4, ".png"))
                 continue;
@@ -616,7 +627,7 @@ static void find_port_pictures(struct locals *l, const char *directory)
     char name[1024], file[2048];
     snprintf(name, sizeof(name), "%s/%s", roms, directory);
     DIR *d = opendir(name);
-    for (struct dirent *e; d && (e = readdir(d));) {
+    for (struct dirent *e; d && !l->failed && (e = readdir(d));) {
         size_t size;
         if (e->d_name[0] == '.')
             continue;
@@ -791,7 +802,7 @@ static size_t wanted_buckets(void)
 }
 
 /* One picture for one game. A picture that is already wanted gets one more game. */
-static void want(struct job *found, int game, int *seen)
+static void want(const struct job *found, int game, int *seen)
 {
     struct store *s = &systems[found->system].store;
     struct art_entry e;
@@ -826,15 +837,18 @@ static void want(struct job *found, int game, int *seen)
         settle(game, true);
         goto done;
     }
-    j = malloc(sizeof(*j));
+    /* Borrow the path until we know a maker needs it. A missing copy
+     * must never turn a local picture into a download. */
+    size_t length = found->file ? strlen(found->file) + 1 : 0;
+    j = malloc(sizeof(*j) + length);
     if (!j)
-        goto done;
+        goto failed;
     *j = *found;
     j->game = game;
-    found->file = NULL;
-    if (j->file)
+    if (length) {
+        j->file = memcpy(j + 1, found->file, length);
         queue_ready(j), open_jobs++;
-    else if (push(&jobs, &job_count, &job_room, j)) {
+    } else if (push(&jobs, &job_count, &job_room, j)) {
         open_jobs++, network_jobs++;
         j->previous = seen[bucket];
         seen[bucket] = job_count;
@@ -843,11 +857,16 @@ static void want(struct job *found, int game, int *seen)
             curl_multi_wakeup(multi);
         if (network_jobs == 1)
             tell_screen();
+    } else {
+        free(j);
+        goto failed;
     }
 done:
     pthread_mutex_unlock(&lock);
-    free(found->file);
-    found->file = NULL;
+    return;
+failed:
+    game < game_count ? given_up++ : extras_failed++;
+    goto done;
 }
 
 #include "online.h"
@@ -961,7 +980,7 @@ static bool plan_game(int g, struct locals *l, bool deep, int *seen)
         }
         if (file[0] && !stat(file, &st) && st.st_size > 0 && st.st_size < (off_t)PNG_MOST) {
             describe(g, stem, &(struct match_answer){ -1, 0, 0 });
-            j.file = strdup(file);
+            j.file = file;
             j.kind = 'O';
             j.picture = art_hash(file) ^ (art_u64)st.st_size * 31 ^ (art_u64)st.st_mtime * 1000003;
             want(&j, g, seen);
@@ -1015,13 +1034,10 @@ static bool plan_game(int g, struct locals *l, bool deep, int *seen)
         elsewhere(g, old.width);
     } else if (any_source(j.system, true, false) && (!old.width || chosen.replace) && !was_missed(games[g].hash)) {
         /* Another source comes first: libretro's picture waits behind it. */
-        struct job *held = malloc(sizeof(*held));
-        if (held) {
-            *held = j, held->game = g;
-            pthread_mutex_lock(&lock);
-            wish_for(g, held, true, text);
-            pthread_mutex_unlock(&lock);
-        }
+        j.game = g;
+        pthread_mutex_lock(&lock);
+        wish_for(g, &j, true, text);
+        pthread_mutex_unlock(&lock);
     } else if (old.width && !chosen.replace && old.picture != j.picture && any_source(j.system, true, false)) {
         pthread_mutex_lock(&lock);
         settle(g, true);                /* the earlier source's picture stays */
@@ -1062,9 +1078,17 @@ static void *plan(void *unused)
                 find_locals(&own[s], systems[s].directory);
                 if (!strcasecmp(systems[s].directory, "Ports"))
                     find_port_pictures(&own[s], systems[s].directory);
-                if (own[s].count)
+                if (own[s].failed) {
+                    /* Do not replace a person's own pictures on the strength
+                     * of an incomplete list. Try this system again later. */
+                    pthread_mutex_lock(&lock);
+                    given_up += systems[s].count;
+                    pthread_mutex_unlock(&lock);
+                } else if (own[s].count)
                     qsort(own[s].item, (size_t)own[s].count, sizeof(*own[s].item), local_order);
             }
+            if (own[s].failed)
+                continue;
             for (int g = systems[s].first; g < systems[s].first + systems[s].count && !stop; g++)
                 if (turn == 2 ? later[g] : games[g].first == !turn)
                     later[g] = !plan_game(g, &own[s], turn == 2, seen);
@@ -1110,13 +1134,13 @@ static void finish(struct job *j, const struct art_entry *e, bool failed)
             store_set(s, &mine, &games[g].place);
         pthread_mutex_unlock(&s->lock);
         if (failed)
-            g < game_count ? given_up++ : shots_failed++;
+            g < game_count ? given_up++ : extras_failed++;
         else
             settle(g, mine.width || keeps);
     }
     open_jobs--;
     network_done += !j->file;
-    free(j->file), free(j->data);
+    free(j->data);
     if (j->retained)
         j->file = NULL, j->data = NULL;
     else
@@ -1144,8 +1168,13 @@ static void *maker(void *unused)
         struct job *j = take_ready();
         pthread_cond_signal(&asker_wake);
         pthread_mutex_unlock(&lock);
-        if (j->file)
+        if (j->file) {
             j->data = store_read(j->file, &j->size);
+            if (!j->data) {
+                finish(j, &e, true);     /* the file itself may still be good */
+                continue;
+            }
+        }
         e.picture = j->picture, e.kind = (art_u8)j->kind;
         if (j->data && picture_make(&p, j->data, j->size, j->cart)) {
             e.width = (art_u16)p.width, e.height = (art_u16)p.height;
@@ -1791,7 +1820,7 @@ static int as_job(void)
     for (;;) {
         pthread_mutex_lock(&lock);
         bool over = planned && !open_jobs, is_full = full, is_lost = lost;
-        bool missed = given_up || shots_failed;
+        bool missed = given_up || extras_failed;
         int done = have + none + given_up;
         pthread_mutex_unlock(&lock);
         if (is_full)
@@ -1912,7 +1941,7 @@ int main(int argc, char **argv)
         kit_show();
     }
     pthread_mutex_lock(&lock);
-    bool complete = planned && !open_jobs && !given_up && !shots_failed && !full && !lost && !again;
+    bool complete = planned && !open_jobs && !given_up && !extras_failed && !full && !lost && !again;
     bool unfinished = !(planned && !open_jobs) && !full && phone_answer != 69 && phone_answer != 78;
     int fetched = network_done;
     stop = true;

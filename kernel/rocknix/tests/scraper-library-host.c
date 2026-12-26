@@ -7,8 +7,10 @@
 #include <unistd.h>
 #include <errno.h>
 #include <stdlib.h>
+#include <string.h>
+#include <pthread.h>
 
-static size_t fail_allocation;
+static size_t fail_allocation, watch_allocation;
 static void *watched_job;
 static void card_free(void *data)
 {
@@ -22,6 +24,30 @@ static void *card_calloc(size_t count, size_t size)
     if (fail_allocation && count * size == fail_allocation)
         return errno = ENOMEM, NULL;
     return calloc(count, size);
+}
+
+static void *card_malloc(size_t size)
+{
+    if (fail_allocation && size == fail_allocation)
+        return errno = ENOMEM, NULL;
+    void *memory = malloc(size);
+    if (watch_allocation && size == watch_allocation)
+        watched_job = memory;
+    return memory;
+}
+
+static void *card_realloc(void *p, size_t size)
+{
+    if (fail_allocation && size == fail_allocation)
+        return errno = ENOMEM, NULL;
+    return realloc(p, size);
+}
+
+static char *card_strdup(const char *s)
+{
+    if (fail_allocation && strlen(s) + 1 == fail_allocation)
+        return errno = ENOMEM, NULL;
+    return strdup(s);
 }
 
 static ssize_t bytes_left = -1;
@@ -39,11 +65,19 @@ static ssize_t card_pwrite(int fd, const void *data, size_t size, off_t offset)
 
 #define calloc card_calloc
 #define free card_free
+#define malloc card_malloc
+#define realloc card_realloc
+#define strdup card_strdup
 #define pwrite card_pwrite
+#define pthread_cond_wait(cond, mutex) ((void)(stop = true)) /* one maker, no other producer */
 #define main scraper_main
 #include "bird-scraper.c"
 #undef main
+#undef pthread_cond_wait
 #undef pwrite
+#undef strdup
+#undef realloc
+#undef malloc
 #undef free
 #undef calloc
 
@@ -129,6 +163,93 @@ static void completed(void)
     free(seen);
 }
 
+static void allocations(void)
+{
+    system_count = 1;
+    game_count = 6;
+    games = calloc(7, sizeof(*games));
+    systems = calloc(1, sizeof(*systems));
+    int *seen = calloc(wanted_buckets(), sizeof(*seen));
+    assert(games && systems && seen && store_open(&systems[0].store, ".", "allocations"));
+    for (int i = 0; i < 7; i++)
+        games[i] = (struct game){ .hash = (unsigned)i + 1, .next = -1, .place = -1 };
+    struct job request = { .picture = 12 };
+    fail_allocation = sizeof(request);
+    want(&request, 0, seen);
+    assert(given_up == 1 && !open_jobs && !job_count);
+    /* The job fits, but adding it to the download queue does not. */
+    watch_allocation = sizeof(request);
+    fail_allocation = 1024 * sizeof(*jobs);
+    want(&request, 1, seen);
+    assert(given_up == 2 && !watched_job && !job_count && !open_jobs);
+    assert(!seen[request.picture % wanted_buckets()]);
+    watch_allocation = 0;
+
+    /* Do not treat a failed local request as a network request. */
+    char file[] = "own.png";
+    struct job local = { .picture = 99, .file = file, .set = -1 };
+    fail_allocation = sizeof(local) + sizeof(file);
+    want(&local, 2, seen);
+    assert(given_up == 3 && !network_jobs && !ready_count && !open_jobs);
+    fail_allocation = sizeof(request);
+    wish_for(3, &request, true, false);
+    assert(given_up == 4 && !wishes && !wishes_left && !open_jobs);
+    fail_allocation = sizeof(struct wish);
+    wish_for(4, NULL, true, false);
+    assert(given_up == 5 && !wishes && !open_jobs);
+    /* Missing details or a screenshot must not count the same game twice. */
+    wish_for(4, NULL, false, true);
+    fail_allocation = sizeof(request);
+    want(&request, 6, seen);
+    fail_allocation = 3 * sizeof(*systems);
+    assert(!add_shots() && extras_failed == 3 && given_up == 5);
+    /* A later request for the same picture can still succeed. */
+    fail_allocation = 0;
+    want(&request, 5, seen);
+    assert(job_count == 1 && open_jobs == 1 && jobs[0]->game == 5);
+    finish(jobs[0], &(struct art_entry){ .picture = 12, .width = 4, .height = 4 }, false);
+    assert(have == 1 && given_up == 5 && !open_jobs);
+    wish_for(0, &request, true, false);
+    request.picture = 42;
+    assert(wishes && wishes->libretro->picture == 12 && open_jobs == 1 && wishes_left == 1);
+    free(seen);
+}
+
+static void local_memory(void)
+{
+    files = state = roms = ".";
+    struct locals local = {0};
+    fail_allocation = sizeof("own.png");
+    local_add(&local, 1, "own.png");
+    assert(local.failed && !local.count);
+    free(local.item);
+
+    /* An incomplete list should never cause downloads over local art. */
+    assert(!mkdir("local-test", 0755) && !mkdir("local-test/images", 0755));
+    const char *path = "local-test/images/own.png";
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
+    assert(fd >= 0 && write(fd, "test pixels", 11) == 11 && !close(fd));
+    system_count = game_count = 1;
+    systems = calloc(1, sizeof(*systems));
+    games = calloc(1, sizeof(*games));
+    assert(systems && games);
+    strcpy(systems[0].directory, "local-test");
+    systems[0].count = 1;
+    games[0] = (struct game){ .path = "/storage/roms/local-test/own.zip", .hash = 1, .place = -1, .next = -1 };
+    fail_allocation = 256 * sizeof(struct local);
+    plan(NULL);
+    assert(planned && given_up == 1 && !open_jobs && !network_jobs && !ready_count && !games[0].settled);
+
+    /* If reading the file runs out of memory, do not remember it as broken. */
+    int seen[3] = {0};
+    struct job request = { .file = "local-test/images/own.png", .picture = 90, .set = -1 };
+    fail_allocation = 12;
+    want(&request, 0, seen);
+    assert(ready_count == 1 && open_jobs == 1);
+    maker(NULL);
+    assert(given_up == 2 && !none && !open_jobs && !systems[0].store.count);
+}
+
 static void waiting_pictures(void)
 {
     enum { N = 10000 };
@@ -155,9 +276,11 @@ static void waiting_pictures(void)
     assert(games && systems && seen && store_open(&systems[0].store, ".", "local"));
     for (int i = 0; i < 3; i++)
         games[i] = (struct game){ .hash = (unsigned)i + 1, .next = -1, .place = -1 };
-    struct job local = { .file = strdup("own.png") }, *downloaded = calloc(1, sizeof(*downloaded));
-    assert(local.file && downloaded);
+    char path[] = "own.png";
+    struct job local = { .file = path }, *downloaded = calloc(1, sizeof(*downloaded));
+    assert(downloaded);
     want(&local, 0, seen);
+    path[0] = 'x';
     downloaded->game = 1, downloaded->set = -1;
     queue_ready(downloaded);
     open_jobs++, network_jobs++;
@@ -415,6 +538,10 @@ int main(int argc, char **argv)
     assert(argc == 2);
     if (!strcmp(argv[1], "sharing"))
         sharing();
+    else if (!strcmp(argv[1], "allocations"))
+        allocations();
+    else if (!strcmp(argv[1], "local-memory"))
+        local_memory();
     else if (!strcmp(argv[1], "completed"))
         completed();
     else if (!strcmp(argv[1], "queue"))
