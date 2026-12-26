@@ -302,6 +302,11 @@ All cross-compile for the Cortex-A53 with the cloud's gcc and drew something on 
 or tried on a handheld. Neo Geo's home-console (AES) mode needs no core of its own: in a game, Menu + X,
 Core Options, Neo-Geo mode.
 
+Three more are games more than machines, each one folder of its own files, for which the library index leaves
+the empty file the menu lists: Wolfenstein 3D (`ROMS/WOLF/<game>/`, ecwolf), Out Run (`ROMS/OUTRUN/` with the
+arcade ROM files, cannonball) and NScripter visual novels (`ROMS/ONSCRIPTER/<game>/` with a `default.ttf`,
+onscripter).
+
 Not added: Thomson (the theodore core carries Thomson's ROMs, and no permission
 for them was found).
 

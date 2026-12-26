@@ -2289,6 +2289,7 @@ rocknix_tuple() {
 		/storage/roms/J2ME/*)    printf '%s %s %s\n' j2me retroarch nano_j2me ;;
 		/storage/roms/WOLF/*)    printf '%s %s %s\n' wolf retroarch ecwolf ;;
 		/storage/roms/OUTRUN/*)  printf '%s %s %s\n' outrun retroarch cannonball ;;
+		/storage/roms/ONSCRIPTER/*) printf '%s %s %s\n' onscripter retroarch onscripter ;;
 		/storage/roms/CHANNELF/*)   printf '%s %s %s\n' channelf retroarch freechaf ;;
 		/storage/roms/CHIP8/*)      printf '%s %s %s\n' chip8 retroarch jaxe ;;
 		/storage/roms/COLECO/*)     printf '%s %s %s\n' colecovision retroarch gearcoleco ;;

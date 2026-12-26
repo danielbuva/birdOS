@@ -475,6 +475,17 @@ one() (
             args=(-C build nano_j2me_libretro) ;;
         ecwolf) args=(-C src/libretro platform=unix) ;;
         cannonball) args=(platform=unix) ;;
+        # Its libraries and the engine come as one archive beside the release, not in the repository.
+        onscripter)
+            tar -C deps -xf /inputs/onscripter-deps.tar.xz
+            chmod -R u+w deps
+            cp -r deps.overlay/. deps/
+            sed -i 's#vf, char \*initial#vf, const char *initial#' deps/sdl-mixer/dynamic_ogg.h
+            sed -i 's#^\treturn;#\treturn 0;#' deps/sdl-mixer/music_mad.c
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+                "-DCMAKE_C_FLAGS=$CFLAGS -std=gnu17 -w" "-DCMAKE_CXX_FLAGS=$CXXFLAGS -std=gnu++14 -w -fpermissive"
+            args=(-C build) ;;
         sameduck) args=(-C libretro) ;;
         # The Makefile wants the archive mode inside AR, and a later assignment wins.
         scummvm) args=(-C backends/platform/libretro platform=unix FORCE_OPENGLES2=1 "AR=$AR cru") ;;

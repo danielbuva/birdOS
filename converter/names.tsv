@@ -41,6 +41,7 @@ system	3DO	.iso .chd .cue	panasonic 3do|3do interactive
 system	J2ME	.jar	java|j2me phone
 system	WOLF	.ecwolf	wolfenstein|wolf3d|wolfenstein 3d
 system	OUTRUN	.game	out run|cannonball
+system	ONSCRIPTER	.ons	onscripter|nscripter
 system	CHIP8	.ch8 .sc8 .xo8 .hc8 .zip	chip-8|chip 8|chai|schip
 system	DOOM	.wad .iwad .pwad	prboom
 system	MAME	.zip	mame2003|mame2003plus|mame2003-plus|mame 2003 plus
@@ -116,6 +117,7 @@ route	MSX	.cas
 route	N64	.n64 .v64 .z64	
 route	NDS	.nds	
 route	NGP	.ngc .ngp	
+route	ONSCRIPTER	.ons	
 route	OPENBOR	.pak	
 route	OUTRUN	.game	
 route	PC88	.cmt .t88 .u88	
@@ -192,6 +194,7 @@ called	NEOCD		Neo Geo CD
 called	NEOGEO		Neo Geo
 called	NGP		Neo Geo Pocket
 called	ODYSSEY2		Odyssey 2
+called	ONSCRIPTER		Onscripter
 called	OPENBOR		OpenBOR
 called	OUTRUN		Out Run
 called	PC88		PC-88
@@ -297,6 +300,7 @@ starts	NEOCD		neocd
 starts	NEOGEO		fbneo
 starts	NGP		beetle_ngp
 starts	ODYSSEY2		o2em
+starts	ONSCRIPTER		onscripter
 starts	OUTRUN		cannonball
 starts	PC88		quasi88
 starts	PC98		np2kai

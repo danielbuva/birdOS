@@ -32,7 +32,7 @@ ODYSSEY 2=odyssey2 o2em videopac|OPENBOR=openbor|PC ENGINE=pcengine tg16|PC ENGI
 POKEMON MINI=pokemini|PLAYSTATION=psx|PSP=psp|PORTS=ports|QUAKE=quake tyrquake|SEGA SATURN=saturn|SEGA CD=segacd megacd|SEGA PICO=segapico pico|
 SG-1000=sg-1000 sg1000|SHARP X68000=x68000|SUPER GAME BOY=sgb gb|SNES=snes sfc|SUPERGRAFX=supergrafx|WATARA SUPERVISION=supervision|TIC-80=tic80|
 UZEBOX=uzebox|VIRTUAL BOY=virtualboy|VECTREX=vectrex|VIRCON32=vircon32|WASM-4=wasm4|WONDERSWAN=wonderswan wswan|ZX SPECTRUM=zxspectrum|ZX81=zx81|
-PC-88=pc88|PC-98=pc98|SHARP X1=x1|SAM COUPE=samcoupe|VIC-20=vic20|PLUS 4=plus4|C128=c128|COMMODORE PET=pet|WOLFENSTEIN 3D=wolf3d|OUT RUN=outrun|3DO=3do|JAVA PHONE=j2me`;
+PC-88=pc88|PC-98=pc98|SHARP X1=x1|SAM COUPE=samcoupe|VIC-20=vic20|PLUS 4=plus4|C128=c128|COMMODORE PET=pet|WOLFENSTEIN 3D=wolf3d|OUT RUN=outrun|ONSCRIPTER=onscripter|3DO=3do|JAVA PHONE=j2me`;
 const PROPER = { 'DOS': 1, 'HBMAME': 1, 'RPG MAKER': 'RPG Maker', 'MAME': 1, 'MSX': 1, 'PSP': 1, 'SNES': 1, 'NAOMI': 1,
   'SCUMMVM': 'ScummVM', 'NINTENDO DS': 'Nintendo DS', 'NEO GEO CD': 'Neo Geo CD', 'PC ENGINE': 'PC Engine', 'PC ENGINE CD': 'PC Engine CD',
   'SEGA CD': 'Sega CD', 'SG-1000': 1, 'SHARP X68000': 'Sharp X68000', 'ZX SPECTRUM': 'ZX Spectrum', 'ZX81': 1, 'WASM-4': 1, 'TIC-80': 1, 'PICO-8': 1,

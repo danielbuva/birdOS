@@ -87,6 +87,7 @@ SYSTEMS = (
     System("J2ME", "JAVA PHONE", (".jar",), "RETROARCH", "nano_j2me_libretro.so"),
     System("WOLF", "WOLFENSTEIN 3D", (".ecwolf",), "RETROARCH", "ecwolf_libretro.so"),
     System("OUTRUN", "OUT RUN", (".game",), "RETROARCH", "cannonball_libretro.so"),
+    System("ONSCRIPTER", "ONSCRIPTER", (".ons",), "RETROARCH", "onscripter_libretro.so"),
     System("CHIP8", "CHIP-8", (".ch8", ".sc8", ".xo8", ".hc8", ".zip"), "RETROARCH", "jaxe_libretro.so"),
     System("DOOM", "DOOM", (".wad", ".iwad", ".pwad"), "RETROARCH", "prboom_libretro.so"),
     System("MAME", "MAME", (".zip",), "RETROARCH", "km_fbneo_xtreme_amped_libretro.so"),

@@ -107,6 +107,7 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "J2ME": ("java", "j2me phone"),
     "WOLF": ("wolfenstein", "wolf3d", "wolfenstein 3d"),
     "OUTRUN": ("out run", "cannonball"),
+    "ONSCRIPTER": ("onscripter", "nscripter"),
     "CHIP8": ("chip-8", "chip 8", "chai", "schip"),
     "COLECO": ("colecovision",),
     "CPC": ("amstradcpc", "amstrad cpc", "amstrad"),
@@ -725,6 +726,7 @@ HOOKS = (
     ("SCUMMVM", ".scummvm", bool),           # the core finds out what the game is (scummvm-hook.patch)
     ("WOLF", ".ecwolf", is_wolfenstein),     # ecwolf-marker.patch
     ("OUTRUN", ".game", lambda names: "epr-10380b.133" in names),
+    ("ONSCRIPTER", ".ons", lambda names: bool(names & {"0.txt", "00.txt", "nscript.dat", "nscript.___", "onscript.nt2"})),
 )
 
 

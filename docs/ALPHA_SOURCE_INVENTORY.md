@@ -238,6 +238,9 @@ recorded in [core-next-source-review.json](../tools/system/core-next-source-revi
 | `quasi88` | PC-88 | BSD-3-Clause, with a substitute ROM, no NEC ROM |
 | `x1` | Sharp X1 | BSD-3-Clause, no Sharp ROM |
 | `nano_j2me` | Java phone games | MIT, with MIT, Apache-2.0 and OFL 1.1 parts |
+| `cannonball` | Out Run | **Non-commercial**, changed versions with full source. No Sega ROM |
+| `ecwolf` | Wolfenstein 3D | GPL-2.0-or-later with BSD parts. No game data |
+| `onscripter` | visual novels | GPL-2.0-or-later, its libraries from the port's own archive |
 
 ## Conditional source: deep sleep (owner decision pending)
 

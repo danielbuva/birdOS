@@ -1460,5 +1460,37 @@
     ],
     "restriction": "none-recorded",
     "sha256": "5c11c4aeb4ad3bbe315702c9869e6faeaf3a797658758f98f88324c94a155f25"
+  },
+  "core/onscripter.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/onscripter.tgz:COPYING, sha256:8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+    ],
+    "license": "GPL-2.0-or-later (ONScripter and its libretro port)",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "5ffd0353849281f1c8e3a0a7e0497c8b165abe7bf8c37226e67a65e94089477b"
+  },
+  "core/onscripter-libretro-common.tgz": {
+    "evidence": [
+      "tools/system/cores.sh"
+    ],
+    "license": "MIT (libretro-common file headers)",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "7c6f7034f6431d253eb81967b17acd7814a872482aea1e2506770f4e738de4ae"
+  },
+  "onscripter-deps.tar.xz": {
+    "evidence": [
+      "tools/system/cores.sh"
+    ],
+    "license": "Sources, each under its own: ONScripter GPL-2.0-or-later, libmad GPL-2.0-or-later, SDL 1.2, SDL_image, SDL_mixer and SDL_ttf LGPL or zlib, FreeType FTL or GPL-2.0, libjpeg-turbo, libpng, zlib, libogg, libvorbis, bzip2 permissive",
+    "patches": [
+      "tools/system/cores.sh edits two lines that a current compiler refuses"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "09269ef2262c00d479ac602cb73820081a69d38e2145337c74d23775efde20f2"
   }
 }

@@ -625,11 +625,12 @@ index["main"](["--no-normalize", str(card)])
         touch(roms / "WOLF/Not one/readme.txt")
         touch(roms / "OUTRUN/epr-10380b.133")                     # loose in the folder itself
         touch(roms / "OUTRUN/Japan/other.133")
+        touch(roms / "ONSCRIPTER/Novel/nscript.dat")
         run_index(str(self.card))
-        made = sorted(p.relative_to(roms).as_posix() for p in roms.rglob("*") if p.suffix in (".ecwolf", ".game"))
-        self.assertEqual(made, ["OUTRUN/Out Run.game", "WOLF/Spear/sod/Spear.ecwolf",
+        made = sorted(p.relative_to(roms).as_posix() for p in roms.rglob("*") if p.suffix in (".ecwolf", ".game", ".ons"))
+        self.assertEqual(made, ["ONSCRIPTER/Novel/Novel.ons", "OUTRUN/Out Run.game", "WOLF/Spear/sod/Spear.ecwolf",
                                 "WOLF/Wolfenstein 3D/Wolfenstein 3D.ecwolf"])
-        self.assertEqual(struct.unpack_from("<IIII", self.catalog.read_bytes(), 20)[1], 3)
+        self.assertEqual(struct.unpack_from("<IIII", self.catalog.read_bytes(), 20)[1], 4)
         age_tree(self.card)
         run_index(str(self.card))
         self.assertEqual(len(list(roms.rglob("*.game"))), 1)

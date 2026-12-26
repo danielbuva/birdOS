@@ -80,6 +80,7 @@ CAVESTORY	cavestory retroarch nxengine
 SCUMMVM	scummvm retroarch scummvm
 EASYRPG	easyrpg retroarch easyrpg
 CHANNELF	channelf retroarch freechaf
+ONSCRIPTER	onscripter retroarch onscripter
 WOLF	wolf retroarch ecwolf
 OUTRUN	outrun retroarch cannonball
 PC88	pc88 retroarch quasi88

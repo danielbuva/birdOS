@@ -220,6 +220,19 @@
     "requires": [],
     "bios": [],
     "shared": [],
+    "id": "core-onscripter",
+    "part": "core-onscripter",
+    "bytes": 1077248,
+    "name": "ONScripter",
+    "desc": "",
+    "covers": [
+     "sys-onscripter"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "core-cannonball",
     "part": "core-cannonball",
     "bytes": 278528,
@@ -3018,6 +3031,23 @@
    "requires": []
   },
   {
+   "id": "sys-onscripter",
+   "group": "consoles",
+   "name": "ONScripter",
+   "desc": "ONScripter: NScripter visual novels. One folder for each, with its script, its data and a default.ttf.",
+   "packs": [
+    "core-onscripter"
+   ],
+   "folder": "ONSCRIPTER",
+   "core": "onscripter",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".ons"
+   ],
+   "requires": []
+  },
+  {
    "id": "sys-outrun",
    "group": "consoles",
    "name": "Out Run",
@@ -4137,6 +4167,10 @@
    "bytes": 363955,
    "download_bytes": 131072
   },
+  "core-onscripter": {
+   "bytes": 1989344,
+   "download_bytes": 1077248
+  },
   "core-opera": {
    "bytes": 677688,
    "download_bytes": 303104
@@ -4467,6 +4501,7 @@
     "sys-neogeo",
     "sys-ngp",
     "sys-odyssey2",
+    "sys-onscripter",
     "sys-outrun",
     "sys-pc88",
     "sys-pc98",
