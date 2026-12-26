@@ -27,7 +27,7 @@ stickers are drawn at build time (`tools/toucan/parts.py`).
 | Size | |
 | --- | --- |
 | The early program | 839 KB, 259 KB compressed |
-| Kept memory | about 4 MB |
+| Kept memory | about 4 MB more than the first drawing of this look |
 
 **Never measured on a handheld.**
 

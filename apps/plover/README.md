@@ -25,7 +25,7 @@ that differ. While it moves the buildings are sampled roughly; the frame at rest
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
 | A frame composed, on average over the look's frames | 6.4 million |
-| Painting the sky and the planet, once, at the first screen | 13 million |
+| Painting the sky and the planet, once, at the first screen | 14 million |
 | Fantail's moving frame, a heavy look, for scale | 6.1 million |
 
 | Size | |
