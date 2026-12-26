@@ -51,7 +51,7 @@ static void rk_disc(u32 item, int cx, int cy, int r, int turn) {
             for (int dx = -wide; dx <= wide; dx++) {
                 if (cx + dx < 0 || cx + dx >= ink_w) continue;
                 int u = (dx * c + dy * s) >> 15, v = (dy * c - dx * s) >> 15;
-                int px = BS_PIX / 2 + (u * step >> 14), py = BS_PIX / 2 + (v * step >> 14);
+                int px = BS_PIX / 2 + (u * step >> 15), py = BS_PIX / 2 + (v * step >> 15);
                 px = px < 0 ? 0 : px >= BS_PIX ? BS_PIX - 1 : px;
                 py = py < 0 ? 0 : py >= BS_PIX ? BS_PIX - 1 : py;
                 ink_to[y * ink_w + cx + dx] = art[py * BS_PIX + px];
