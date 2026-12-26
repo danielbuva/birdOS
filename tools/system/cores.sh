@@ -176,6 +176,7 @@ cores_prepare_source() {
         # A game file may be refused, but never end the frontend. No fingerprints of the game.
         snes9x)
             recipe_patch "$recipe/snes9x-load.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/snes9x-voices.patch" -p1 --fuzz=0
             recipe_patch "$recipe/snes9x-pixels.patch" -p1 --fuzz=0
             recipe_patch "$recipe/snes9x-start.patch" -p1 --fuzz=0 ;;
         # Load a state right after saving one, as undo does. Tell the driver each
