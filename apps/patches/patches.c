@@ -500,7 +500,7 @@ static bool ask_for(const struct ask *a, bool wanted)
         n += (size_t)snprintf(kept + n, sizeof(kept) - n, "%s", want);
     }
     if (!n)
-        return !unlink(QUEUE);
+        return !unlink(QUEUE) || errno == ENOENT;
     snprintf(folder, sizeof(folder), "%s", QUEUE);
     char *slash = strrchr(folder, '/');
     if (slash) {
