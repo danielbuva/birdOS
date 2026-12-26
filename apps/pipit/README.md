@@ -13,7 +13,7 @@ or L1 and R1 sets off into the shelves.
 | Where | Buttons |
 | --- | --- |
 | Home, the store | Stick or D-pad: walk and turn. L1 and R1: the place before or after. A: open what is in front |
-| A game in the hand | A: play. L1 and R1: turn the box. X: read it. Up and Down: the game before or after. Left and Right: ten. L2 and R2: by letter. Y: add to. B: put it back |
+| A game in the hand | The box comes off its shelf to you from where you stand. The camera stays still, and the room behind goes a little dim, pale and soft. A: play. L1 and R1: turn the box. X: read it. Up and Down: the game before or after. Left and Right: ten. L2 and R2: by letter. Y: add to. B: put it back on its shelf |
 | Reading | The room is dimmed; the front is shown sharp beside the year, maker, genre, players and text. B or X: back to the box |
 | Any other page | A card of rows over the dimmed store |
 
@@ -44,6 +44,8 @@ Counted on a computer, not measured on a handheld.
 | First picture | about 0.5 million instructions | the same |
 | Building the store, once, after the card is read | about 9 million | about 29 million |
 | A frame while walking | about 8 million | about 13 million |
+| Lifting a box: the room behind, once | about 9 million | about 13 million |
+| A frame of a box lifting or turning | about 0.9 million | about 0.9 million |
 
 The first picture is the opening view, drawn ahead of time and kept in the
 program (`tools/pipit/door.sh` draws it for the handheld's processor, and fails if
