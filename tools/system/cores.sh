@@ -150,8 +150,9 @@ cores_prepare_source() {
             if [ "$core" = vice_x128 ]; then recipe_patch "$recipe/vice-crop.patch" -p1 --fuzz=0; fi ;;
         # The PC-98's ADPCM-B sources are missing from upstream's list: the core would not load.
         np2kai)
-            sed -i 's/\r$//' sdl/Makefile.common
-            recipe_patch "$recipe/np2kai-adpcm.patch" -p1 --fuzz=0 ;;
+            sed -i 's/\r$//' sdl/Makefile.common sdl/libretro/libretro.c sdl/libretro/libretro_core_options.h
+            recipe_patch "$recipe/np2kai-adpcm.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/np2kai-pad-state.patch" -p1 --fuzz=0 ;;
         # No firmware of Apple or of the clone makers: the person's own, from BIOS/apple2.
         applewin) recipe_patch "$recipe/applewin-roms.patch" -p1 --fuzz=0 ;;
         # No recorded arcade samples are shipped, and it could hang on leaving without unload.
@@ -542,6 +543,8 @@ one() (
             tar -C deps -xf /inputs/onscripter-deps.tar.xz
             chmod -R u+w deps
             cp -r deps.overlay/. deps/
+            # The game's end, and leaving, ended the whole emulator with exit().
+            recipe_patch /recipe/onscripter-exit.patch -p1 --fuzz=0
             sed -i 's#vf, char \*initial#vf, const char *initial#' deps/sdl-mixer/dynamic_ogg.h
             sed -i 's#^\treturn;#\treturn 0;#' deps/sdl-mixer/music_mad.c
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \

@@ -41,6 +41,7 @@
 #ifndef ROMS
 #define ROMS "/storage/roms/"
 #endif
+#define APPLE2_ROMS ROMS "bios/apple2/"
 #define MEDIA "/storage/media/"
 #define PLAYER "/flash/bird/bird-mpv-player.sh"
 #define READER_DIR "/usr/lib/koreader"
@@ -619,6 +620,12 @@ static bool provider(struct game *g)
     /* fMSX copies its BIOS set first. */
     if (!strcmp(core, "fmsx") ||
         (!strcmp(core, "gambatte") && !filled("/storage/.config/retroarch/config/Gambatte/Gambatte.opt")))
+        return false;
+    /* Without Apple's ROMs AppleWin runs and shows white, so it never comes
+     * back to say why. The script names the files before it starts a core. */
+    if (!strcmp(core, "applewin") &&
+        !(present(APPLE2_ROMS "Apple2e_Enhanced.rom") && present(APPLE2_ROMS "Apple2e_Enhanced_Video.rom") &&
+          present(APPLE2_ROMS "DISK2.rom")))
         return false;
     if (load(SAVE_PROFILE, text, sizeof(text)) < 0 || strcmp(text, "bird-saves-v1\n"))
         return false;

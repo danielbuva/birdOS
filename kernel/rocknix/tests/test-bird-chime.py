@@ -31,13 +31,15 @@ with tempfile.TemporaryDirectory() as temporary:
     player.write_text(f"#!/bin/sh\necho $$ >{tmp}/player.pid\nexec sleep 100\n")
     player.chmod(0o755)
     name = f"bird-chime-test-{os.getpid()}"
-    built = subprocess.run([CC, "-Wall", "-Wextra", "-Werror", "-O2", "-std=gnu11", f'-DROOT="{root}"',
-                            f'-DPROCESSES="{tmp}/proc"', f'-DMIXER="{tmp}/no-mixer"', f'-DADDRESS="{name}"', f'-DPLAYER="{player}"',
-                            str(SOURCE), "-o", str(program), "-lpulse"], capture_output=True, text=True)
-    if "pulse/pulseaudio.h" in built.stderr:
-        print("SKIP: needs the development files of libpulse")
-        sys.exit(77)
-    assert built.returncode == 0, built.stderr
+    soon = tmp / "bird-chime-soon"   # rests after 1.5 s instead of 8
+    for output, extra in ((program, []), (soon, ["-DIDLE_USEC=1500000"])):
+        built = subprocess.run([CC, "-Wall", "-Wextra", "-Werror", "-O2", "-std=gnu11", f'-DROOT="{root}"',
+                                f'-DPROCESSES="{tmp}/proc"', f'-DMIXER="{tmp}/no-mixer"', f'-DADDRESS="{name}"', f'-DPLAYER="{player}"',
+                                *extra, str(SOURCE), "-o", str(output), "-lpulse"], capture_output=True, text=True)
+        if "pulse/pulseaudio.h" in built.stderr:
+            print("SKIP: needs the development files of libpulse")
+            sys.exit(77)
+        assert built.returncode == 0, built.stderr
 
     env = {**os.environ, "XDG_RUNTIME_DIR": str(tmp / "pulse"), "HOME": str(tmp)}
     env.pop("PULSE_SERVER", None)
@@ -70,7 +72,7 @@ with tempfile.TemporaryDirectory() as temporary:
         # Off: it ends at once and opens nothing.
         assert subprocess.run([str(program)], env=env, timeout=5).returncode == 0
 
-        def start(choice, menu=True):
+        def start(choice, menu=True, program=program):
             (state / "menu-sound").write_text(choice)
             (tmp / "proc/123/comm").write_text("bird-launcher\n" if menu else "retroarch\n")
             process = subprocess.Popen([str(program)], env=env)
@@ -160,6 +162,59 @@ with tempfile.TemporaryDirectory() as temporary:
         chime.kill()
         process_wait(chime, "killed chime fixture exit")
 
+        # Nobody hears it at volume 0: the music rests, and begins when the volume goes up.
+        def volume(percent, sink="out"):
+            ask("set-sink-volume", sink, f"{percent}%")
+
+        def stays(want, what, seconds):
+            end = time.time() + seconds
+            while time.time() < end:
+                assert streams() == want, f"{what}: {streams()} streams"
+                time.sleep(0.05)
+
+        volume(0)
+        chime = start("music", program=soon)
+        stays(0, "music at volume 0", 0.5)
+        volume(5)
+        settled(1, "the volume goes up", seconds=1)
+        volume(0)
+        stays(1, "just down at 0", 0.8)
+        volume(5)
+        stays(1, "only passing 0", 2.0)
+        volume(0)
+        settled(0, "at 0 for a while", seconds=4)
+        volume(30)
+        settled(1, "up again", seconds=1)
+        ask("set-sink-mute", "out", "1")
+        settled(0, "muted", seconds=4)
+        ask("load-module", "module-null-sink", "sink_name=headset")
+        ask("set-default-sink", "headset")
+        settled(1, "a headset with its own volume", seconds=1)
+        ask("set-default-sink", "out")
+        settled(0, "back on the muted speaker", seconds=4)
+        tell("g")
+        ask("set-sink-mute", "out", "0")
+        stays(0, "unmuted by a game", 0.5)
+        tell("h")
+        settled(1, "the menu is back, and heard", seconds=1)
+        tell("g")
+        volume(0)
+        settled(0, "a game starts")
+        tell("h")
+        settled(0, "turned down in a game", seconds=4)
+        chime.kill()
+        process_wait(chime, "killed chime fixture exit")
+        # The clicks keep their way, also at 0. The sound process gone and back changes nothing.
+        chime = start("both", program=soon)
+        stays(0, "both at volume 0", 0.4)
+        tell("m")
+        settled(1, "a press at volume 0", seconds=1)
+        settled(0, "no press for a while", seconds=4)
+        volume(100)
+        settled(1, "the music with the clicks", seconds=1)
+        chime.kill()
+        process_wait(chime, "killed chime fixture exit")
+
         # A file of the person's goes to the player, which is gone with the menu.
         (music / "song.ogg").write_bytes(b"x")
         chime = start("both")
@@ -169,6 +224,7 @@ with tempfile.TemporaryDirectory() as temporary:
             time.sleep(0.05)
         pid = int((tmp / "player.pid").read_text())
         assert streams() == 0, "our tune beside the person's"
+        assert loudest(0.5, lambda: None) == 0, "our tune beside the person's"
         tell("m")
         settled(1, "clicks beside the music")
         tell("g")
@@ -179,6 +235,35 @@ with tempfile.TemporaryDirectory() as temporary:
             raise AssertionError("the player outlived the menu")
         except ProcessLookupError:
             pass
+        chime.kill()
+        process_wait(chime, "killed chime fixture exit")
+
+        # The player rests and begins the same way.
+        def played():
+            text = (tmp / "player.pid").read_text() if (tmp / "player.pid").exists() else ""
+            if text.strip():
+                try:
+                    os.kill(int(text), 0)
+                    return True
+                except ProcessLookupError:
+                    pass
+            return False
+
+        def playing(want, what, seconds):
+            end = time.time() + seconds
+            while time.time() < end:
+                if played() == want:
+                    return
+                time.sleep(0.05)
+            raise AssertionError(what)
+
+        volume(0)
+        chime = start("music", program=soon)
+        assert not played(), "a player at volume 0"
+        volume(40)
+        playing(True, "no player when the volume goes up", 2)
+        volume(0)
+        playing(False, "a player long after the volume went to 0", 4)
         print("ok - menu sounds: heard in the menu, no stream for a game, in standby or at rest")
     finally:
         for process in (chime, server):

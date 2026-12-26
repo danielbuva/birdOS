@@ -299,6 +299,39 @@ for name in Hi 'Hi ;\'; do
 	done
 done
 
+# The channels IWD learned stay over a restart: saved networks only, and no
+# password. IWD gets an empty file for each, so that it keeps them.
+C=$TMP/channels
+mkdir -p "$C/iwd" "$C/conn"
+: >"$C/wifi-on"
+printf '%s\n' '[wifi]' 'ssid=72;105;' >"$C/conn/bird-wifi-1.nmconnection"
+printf '%s\n' '[aaaa]' "name=$C/iwd/Hi.psk" 'list=2412 5180' '' \
+	'[bbbb]' "name=$C/iwd/Other.psk" 'list=2437' >"$C/iwd/.known_network.freq"
+printf 'Passphrase=secret\n' >"$C/iwd/Hi.psk"
+run channels ready 0 wifi-start
+run channels ready 0 stop
+[ "$(cat "$C/bird-wifi-channels")" = "$(printf '%s\n' '[aaaa]' "name=$C/iwd/Hi.psk" 'list=2412 5180')" ] ||
+	fail 'the card keeps the channels of saved networks only'
+rm -rf "$C/iwd"
+run channels ready 0 wifi-start
+[ -f "$C/iwd/Hi.psk" ] && [ ! -s "$C/iwd/Hi.psk" ] || fail 'IWD gets an empty file for a saved network'
+grep -Fxq 'list=2412 5180' "$C/iwd/.known_network.freq" || fail 'IWD gets the channels back'
+# Forgetting takes the name off the card too.
+run channels ready 0 wifi-forget "$(hex Hi)"
+[ ! -e "$C/bird-wifi-channels" ] && [ ! -e "$C/iwd/Hi.psk" ] || fail 'a forgotten network is gone'
+# An open network's file says that IWD must not join it by itself.
+rm -rf "$C/iwd"
+printf '%s\n' '[wifi]' 'ssid=72;105;' >"$C/conn/bird-wifi-1.nmconnection"
+printf '%s\n' '[cccc]' "name=$C/iwd/Hi.open" 'list=2412' >"$C/bird-wifi-channels"
+run channels ready 0 wifi-start
+[ "$(cat "$C/iwd/Hi.open")" = "$(printf '[Settings]\nAutoConnect=false')" ] ||
+	fail 'IWD would join an open network before NetworkManager is up'
+# A file cut short or ruined never stops Wi-Fi from starting.
+rm -rf "$C/iwd"
+printf '[aaaa]\nname=/etc/x\0\377garbage' >"$C/bird-wifi-channels"
+run channels ready 0 wifi-start
+[ -z "$(ls "$C/iwd")" ] || fail 'a ruined file makes no network'
+
 # Without a wifi-start before it, a join moves only its own network's copy.
 mkdir -p "$TMP/aside-one/iwd"
 printf 'old\n' >"$TMP/aside-one/iwd/Hi.psk"

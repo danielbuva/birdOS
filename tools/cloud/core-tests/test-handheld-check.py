@@ -13,12 +13,12 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 
 
-def run(tmp, *, saves):
+def run(tmp, *, saves, cmdline=b"retroarch\0-L\0/usr/lib/libretro/x1_libretro.so\0"):
     proc, alsa, storage = tmp / "proc/7", tmp / "asound/card0/pcm0p/sub0", tmp / "storage"
     proc.mkdir(parents=True)
     alsa.mkdir(parents=True)
     (storage / "bird-data/Bird/log").mkdir(parents=True)
-    (proc / "cmdline").write_bytes(b"retroarch\0-L\0/usr/lib/libretro/x1_libretro.so\0")
+    (proc / "cmdline").write_bytes(cmdline)
     (alsa / "status").write_text("state: RUNNING\n")
     port = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     port.bind(("127.0.0.1", 0))
@@ -52,6 +52,9 @@ with tempfile.TemporaryDirectory() as directory:
     done, log = run(pathlib.Path(directory) / "good", saves=True)
     assert done.returncode == 0 and "X1: all passed" in log, done.stdout + done.stderr
     assert "sound out" in log and "save" in log
+    done, log = run(pathlib.Path(directory) / "menu", saves=True,
+                    cmdline=b"retroarch\0--bird-session\0x1\0x1\0/storage/roms/X1/bird-x1.d88\0")
+    assert done.returncode == 0 and "X1: all passed" in log, done.stdout + done.stderr
     done, log = run(pathlib.Path(directory) / "bad", saves=False)
     assert done.returncode == 1 and "FAILED: save" in log, done.stdout + done.stderr
 print("PASS the handheld check records what passed and what failed")
