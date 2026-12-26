@@ -404,6 +404,9 @@ static void pp_cut(char *line, u32 most) {
     for (u32 i = 0U; i < 3U; i++) line[at++] = '.';
     for (u32 i = tail; i <= len; i++) line[at++] = line[i];
 }
+static void pp_mark_fill(int x, int y, int w, int h, u32 colour) { struct px_tex screen = {px_screen, PX_W, PX_H};
+    sh_fill(&screen, x / 2, y / 2, (w + 1) / 2, (h + 1) / 2, colour); }
+
 static void pp_tag(const char *name, const char *hint) {
     struct px_tex screen = {px_screen, PX_W, PX_H};
     char line[84], battery[8];
@@ -411,11 +414,12 @@ static void pp_tag(const char *name, const char *hint) {
     sh_fill(&screen, 6, PX_H - 31, PX_W - 12, 26, 0x14141a);
     sh_fill(&screen, 5, PX_H - 33, PX_W - 12, 26, 0xe8dcb8);
     sh_fill(&screen, 5, PX_H - 33, 4, 26, 0x801830);
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         n = append_number(battery, 0U, (u32)battery_percent);
         battery[n++] = '%';
         room -= n * 6U + 6U;
     }
+    room -= (u32)bar_marks_wide() / 2U;
     battery[n] = 0;
     pp_upper(line, sizeof(line), name);
     pp_cut(line, room / 6U);
@@ -424,6 +428,7 @@ static void pp_tag(const char *name, const char *hint) {
     if (n)
         px_write(px_screen, PX_W, PX_H, PX_W - 14 - (int)n * 6, PX_H - 29, battery,
                  charging_state > 0 ? 0x1c7a30 : 0x6a5a40, 1);
+    (void)draw_bar_marks(pp_mark_fill, 2 * (PX_W - 14 - (int)n * 6) - (n ? 8 : 0), 420, 0x6a5a40);
 }
 
 static void pp_view_from(const struct pp_pose *p) { px_look_from(p->x, PP_EYE, p->z, p->yaw, p->pitch); }

@@ -1011,6 +1011,8 @@ static void pk_footer(void) {
 
 /* Where you are on the left, the place in the row and the battery on the right.
  * Something queued, or a question about it, takes the whole line. */
+static void pk_mark_fill(int x, int y, int w, int h, u32 colour) { pk_box(x, y, w, h, 0, colour, 256U); }
+
 static void pk_header(void) {
     char text[24], words[96];
     const char *title;
@@ -1025,18 +1027,24 @@ static void pk_header(void) {
                       KW - 40 - x, 256);
         return;
     }
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 tone = charging_state == 1 ? 0x8dff9aU : battery_percent <= 15 ? 0xff8a7aU : KINK;
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
         end -= pk_width(&pk_small, text);
-        (void)pk_text(&pk_small, end, 23, text, tone, 80, 256);
-        pk_box(end - 32, 16, 24, 14, 3, tone, 110U);
-        pk_box(end - 8, 20, 3, 6, 1, tone, 110U);
-        pk_box(end - 30, 18, 20 * battery_percent / 100 + 1, 10, 2, tone, 256U);
-        end -= 50;
+        if (bar_battery_percent()) (void)pk_text(&pk_small, end, 23, text, tone, 80, 256);
+        else end += pk_width(&pk_small, text);
+        if (bar_battery_icon()) {
+            pk_box(end - 32, 16, 24, 14, 3, tone, 110U);
+            pk_box(end - 8, 20, 3, 6, 1, tone, 110U);
+            pk_box(end - 30, 18, 20 * battery_percent / 100 + 1, 10, 2, tone, 256U);
+            end -= 32;
+        }
+        end -= 18;
     }
+    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH))
+        end = draw_bar_marks(pk_mark_fill, end + 8, 14, KINK) - 14;
     if (view != VIEW_CHOICES && !(view == VIEW_SEARCH && selection == SEARCH_KEYS) && count > 1U &&
         selection < count) {
         length = append_number(text, 0U, selection + 1U);

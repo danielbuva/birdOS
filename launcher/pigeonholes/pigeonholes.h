@@ -678,6 +678,8 @@ static int pg_hint_left(int x, const char *button, const char *word) {
 }
 
 /* The perch, the little bird on it, the time, the date and the battery. */
+static void pg_mark_fill(int x, int y, int w, int h, u32 colour) { pg_round((struct pg_rect){x, y, w, h}, 0, colour, colour, 256U); }
+
 static void pg_foot(void) {
     static const char day[7][4] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
     char text[24];
@@ -698,7 +700,7 @@ static void pg_foot(void) {
     if (known) {
         pg_middle(&pg_small, 360, 397, told.who, PG_INK, 380);
         pg_middle(&pg_small, 360, 419, told.what, PG_FAINT, 380);
-    } else
+    } else if (bar_clock())
         pg_middle(&pg_time, 360, 407, text, PG_INK, 200);
     length = 0U;
     for (u32 i = 0U; i < 3U; i++) text[length++] = day[now.weekday][i];
@@ -707,21 +709,29 @@ static void pg_foot(void) {
     text[length++] = '/';
     length = append_number(text, length, now.day);
     text[length] = 0;
-    pg_middle(&pg_small, 360, 450, text, PG_FAINT, 120);
+    if (bar_clock()) pg_middle(&pg_small, 360, 450, text, PG_FAINT, 120);
     pg_minute = now.minute;
+    int x = 696;
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 tone = charging_state == 1 ? 0x3c9a4cU : PG_FAINT;
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        int x = 696 - pg_width(&pg_small, text);
-        (void)pg_text(&pg_small, x, 18, text, tone, 60);
-        x -= 36;
-        pg_round((struct pg_rect){x, 11, 28, 14}, 4, tone, tone, 256U);
-        pg_round((struct pg_rect){x + 2, 13, 24, 10}, 2, PG_PAPER, PG_PAPER, 256U);
-        pg_round((struct pg_rect){x + 28, 15, 3, 6}, 1, tone, tone, 256U);
-        pg_round((struct pg_rect){x + 4, 15, battery_percent * 20 / 100, 6}, 1, tone, tone, 256U);
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            x -= pg_width(&pg_small, text);
+            (void)pg_text(&pg_small, x, 18, text, tone, 60);
+            x -= 8;
+        }
+        if (bar_battery_icon()) {
+            x -= 28;
+            pg_round((struct pg_rect){x, 11, 28, 14}, 4, tone, tone, 256U);
+            pg_round((struct pg_rect){x + 2, 13, 24, 10}, 2, PG_PAPER, PG_PAPER, 256U);
+            pg_round((struct pg_rect){x + 28, 15, 3, 6}, 1, tone, tone, 256U);
+            pg_round((struct pg_rect){x + 4, 15, battery_percent * 20 / 100, 6}, 1, tone, tone, 256U);
+            x -= 8;
+        }
     }
+    (void)draw_bar_marks(pg_mark_fill, x, 9, PG_FAINT);
 }
 
 static void pg_paper(void) {

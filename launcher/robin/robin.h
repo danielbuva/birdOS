@@ -483,14 +483,22 @@ static const char *rb_title(void) {
     return menu_node[node].label;
 }
 
+static void rb_mark_fill(int x, int y, int w, int h, u32 colour) { rb_rect(x, y, x + w, y + h, colour, 256U); }
+
 static void rb_header(void) {
     char text[8], shown[64];
     int end = RB_END;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
         end = rb_say_end(&rb_small, end, 44, text, charging_state == 1 ? 0x9be08c : RB_QUIET) - 12;
+    }
+    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) {
+        u32 *was = rb_to;
+        rb_to = rb_frame;
+        end = draw_bar_marks(rb_mark_fill, end + 4, 35, RB_QUIET) - 8;
+        rb_to = was;
     }
     const char *title = rb_title();
     if (view == VIEW_MENU ? menu_page != 0 : view != VIEW_SEARCH)

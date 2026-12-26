@@ -409,7 +409,7 @@ static void pt_top_now(struct pt_top *top) {
     }
     top->at[length] = 0;
     length = 0U;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         length = append_number(top->charge, 0U, (u32)battery_percent);
         top->charge[length++] = '%';
         if (charging_state == 1) top->charge[length++] = '+';
@@ -419,7 +419,7 @@ static void pt_top_now(struct pt_top *top) {
 
 static u64 pt_top_key(const struct pt_top *top) {
     return pt_hash_text(pt_hash_text(pt_hash_text(pt_hash_text(1U, top->title), top->note), top->at),
-                        top->charge);
+                        top->charge) ^ (u64)menu_marks << 40;
 }
 
 /* A button in a circle, then what it does. */

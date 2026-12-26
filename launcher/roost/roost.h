@@ -289,15 +289,22 @@ static void roost_trail(void) {
     }
 }
 
+static void roost_mark_fill(int x, int y, int w, int h, u32 colour) { roost_shade(x, y, w, h, colour, 256U); }
+
 static void roost_status(void) {
     char text[8];
     u32 length;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    (void)roost_text(&roost_small, 694 - roost_width(&roost_small, text), 30, text,
-                     charging_state == 1 ? 0xa8e8a0U : 0xffffffU, 220U, 60);
+    int x = 694;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        x -= roost_width(&roost_small, text);
+        (void)roost_text(&roost_small, x, 30, text,
+                         charging_state == 1 ? 0xa8e8a0U : 0xffffffU, 220U, 60);
+        x -= 8;
+    }
+    (void)draw_bar_marks(roost_mark_fill, x, 21, 0xffffffU);
 }
 
 /* The list, with the lit row marked. */

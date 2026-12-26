@@ -345,6 +345,8 @@ static void sw_head(void) {
     pt_clear(0, SW_HEAD);
     end -= pt_wide(PT_ROW, top.charge);
     (void)pt_word(PT_ROW, end, 18, top.charge, PT_QUIET);
+    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH))
+        end = draw_bar_marks(pt_fill, end - 6, 16, PT_QUIET) - 6;
     if (top.at[0]) {
         end -= pt_wide(PT_ROW, top.at) + 22;
         (void)pt_word(PT_ROW, end, 18, top.at, PT_QUIET);

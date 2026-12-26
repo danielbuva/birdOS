@@ -42,6 +42,10 @@ static __attribute__((unused)) int bar_battery_percent(void) {
 }
 /* For a look whose battery is one thing only: hidden or not. */
 static __attribute__((unused)) int bar_battery(void) { return bar_battery_icon() || bar_battery_percent(); }
+/* How wide the marks come out, for a look that draws a frame around them. */
+static __attribute__((unused)) int bar_marks_wide(void) {
+    return !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+}
 static __attribute__((unused)) int bar_clock(void) { return !(menu_marks & MARK_NO_CLOCK); }
 
 static __attribute__((noinline, minsize)) int wifi_joined(void) {

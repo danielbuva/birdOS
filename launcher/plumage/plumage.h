@@ -746,6 +746,8 @@ static void pl_hour(const int *o) {
     (void)pl_say(font, x, pl_base(font, y, high), text, 0, (u32)o[7], wide + 4, 0);
 }
 
+static void pl_mark_fill(int x, int y, int w, int h, u32 colour) { pl_fill(x, y, w, h, 0, colour); }
+
 static void pl_battery(const int *o) {
     char text[8];
     const struct pl_font *font = pl_font_of(o[6]);
@@ -754,15 +756,21 @@ static void pl_battery(const int *o) {
     if (battery_percent < 0 || battery_percent > 100) return;
     n = append_number(text, 0U, (u32)battery_percent);
     text[n++] = '%', text[n] = 0;
-    wide = body + line * 2 + o[18] + pl_width(font, text);
+    int icon = bar_battery_icon() ? body + line * 2 : 0;
+    if (!bar_battery_percent()) text[0] = 0;
+    wide = icon + (icon && text[0] ? o[18] : 0) + (text[0] ? pl_width(font, text) : 0);
     x = o[2] - (int)(o[16] * (s64)wide / 256), y = o[3] - (int)(o[17] * (s64)high / 256);
+    (void)draw_bar_marks(pl_mark_fill, wide ? x - o[13] - 6 : o[2], y + high / 2 - 9, tone);
+    if (!wide) return;
     if ((u32)o[12] >> 24) pl_fill(x - o[13], y - o[20], wide + o[13] + o[14], high + o[20] + o[21], o[15], (u32)o[12]);
     top = y + (high - tall) / 2;
-    pl_fill(x, top, body, line, 0, tone), pl_fill(x, top + tall - line, body, line, 0, tone);
-    pl_fill(x, top + line, line, tall - 2 * line, 0, tone), pl_fill(x + body - line, top + line, line, tall - 2 * line, 0, tone);
-    pl_fill(x + body, top + tall / 3, line * 2, tall - tall / 3 * 2, 0, tone);
-    pl_fill(x + line * 2, top + line * 2, (body - line * 4) * battery_percent / 100, tall - line * 4, 0, charging_state == 1 ? 0xff60c060U : tone);
-    (void)pl_say(font, x + body + line * 2 + o[18], pl_base(font, y, high), text, 0, tone, 90, 0);
+    if (icon) {
+        pl_fill(x, top, body, line, 0, tone), pl_fill(x, top + tall - line, body, line, 0, tone);
+        pl_fill(x, top + line, line, tall - 2 * line, 0, tone), pl_fill(x + body - line, top + line, line, tall - 2 * line, 0, tone);
+        pl_fill(x + body, top + tall / 3, line * 2, tall - tall / 3 * 2, 0, tone);
+        pl_fill(x + line * 2, top + line * 2, (body - line * 4) * battery_percent / 100, tall - line * 4, 0, charging_state == 1 ? 0xff60c060U : tone);
+    }
+    if (text[0]) (void)pl_say(font, x + (icon ? icon + o[18] : 0), pl_base(font, y, high), text, 0, tone, 90, 0);
 }
 
 /* ---- pages a theme knows nothing of, on its background ---- */

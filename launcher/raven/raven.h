@@ -239,13 +239,18 @@ static void rv_name(int place, const char *name, u32 tone, u32 board) {
     (void)rv_text(x + (74 - wide) / 2, y + 1, name, tone, 12);
 }
 
+static void rv_mark_fill(int x, int y, int w, int h, u32 colour) { rv_box(rv_still, x / 2, y / 2, (w + 1) / 2, (h + 1) / 2, colour, 256U); }
+
 static void rv_battery(u32 tone) {
     char text[8];
-    if (battery_percent < 0 || battery_percent > 100) return;
-    u32 length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    (void)rv_text_end(236, 2, text, charging_state == 1 ? 0x9be08cU : tone);
+    int x = 236;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        u32 length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        x = rv_text_end(x, 2, text, charging_state == 1 ? 0x9be08cU : tone) - 4;
+    }
+    (void)draw_bar_marks(rv_mark_fill, x * 2, 2, tone);
 }
 
 /* What the buttons do, along the bottom. */
