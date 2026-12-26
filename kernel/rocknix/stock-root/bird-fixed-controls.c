@@ -49,7 +49,11 @@ typedef signed long s64;
 #define POLLERR 0x0008
 #define POLLHUP 0x0010
 #define POLLNVAL 0x0020
+#define IN_CLOSE_WRITE 0x00000008U
 #define IN_MOVED_TO 0x00000080U
+#define IN_DELETE 0x00000200U
+#define IN_Q_OVERFLOW 0x00004000U
+#define IN_IGNORED 0x00008000U
 #define IN_CREATE 0x00000100U
 #define WNOHANG 1
 #define EAGAIN 11
@@ -917,6 +921,39 @@ static int spawn_action(const char *path, const char *first,
     return dispatch_action(path, first, second, THEN_NOTHING);
 }
 
+/* The chosen step sizes (MENU > settings), read when the card's folder can
+ * first be watched and again only when one of the two files changes. */
+static int input_watch_fd = -1;
+static int step_watch; /* 0 until the folder is watched */
+static u64 volume_step = BIRD_STEP;
+static u64 brightness_step = BIRD_STEP;
+
+static u64 step_in(const char *path) {
+    char text[8];
+    long count;
+    long fd = sys_open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return BIRD_STEP;
+    count = sys_read((int)fd, text, sizeof(text));
+    sys_close((int)fd);
+    return bird_step_of(text, count);
+}
+
+static void read_steps(void) {
+    volume_step = step_in(MENU_DIM_SETTING_DIRECTORY "/" BIRD_VOLUME_STEP_NAME);
+    brightness_step = step_in(MENU_DIM_SETTING_DIRECTORY "/" BIRD_BRIGHTNESS_STEP_NAME);
+}
+
+/* Watch first, then read: a change between the two is read again. */
+static void watch_steps(void) {
+    long watch;
+    if (step_watch || input_watch_fd < 0) return;
+    watch = sys_inotify_add_watch(input_watch_fd, MENU_DIM_SETTING_DIRECTORY,
+                                  IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE);
+    if (watch <= 0) return; /* no card yet */
+    step_watch = (int)watch;
+    read_steps();
+}
+
 /* The bar comes with the press, before the slow worker has saved anything. The
  * level is read from the card once, then stepped here as the workers, one after
  * another, step the saved one: a stuck card holds up no later button. */
@@ -935,8 +972,11 @@ static void run_volume(int direction) {
         volume_known = settings_read; /* not before storage is there */
     }
     before = volume_level;
-    if (direction > 0) volume_level = before > 95U ? 100U : before + 5U;
-    else volume_level = before < 5U ? 0U : before - 5U;
+    watch_steps();
+    if (direction > 0)
+        volume_level = before + volume_step > 100U ? 100U : before + volume_step;
+    else
+        volume_level = before < volume_step ? 0U : before - volume_step;
     (void)show_level("Volume", volume_level);
 
     int result = dispatch_action(VOLUME_PROGRAM, direction > 0 ? "up" : "down",
@@ -974,7 +1014,8 @@ static void run_brightness(int direction) {
         log_text("bird-fixed-controls: brightness-read-failed\n");
         return;
     }
-    raw = bird_brightness_step(current, maximum, direction);
+    watch_steps();
+    raw = bird_brightness_step(current, maximum, direction, brightness_step);
     if (write_number(BRIGHTNESS_CURRENT, raw)) {
         u64 percent = (raw * 100U + maximum / 2U) / maximum;
         if (needs_osd_program("Brightness", percent ? percent : 1U))
@@ -1122,6 +1163,25 @@ static int open_input_watch(void) {
     return fd;
 }
 
+/* Whether a batch of records says a step file changed or the folder went. */
+static void note_steps(const unsigned char *buffer, long bytes) {
+    long at = 0;
+    int changed = 0;
+    while (at + 16 <= bytes) {
+        const u32 *record = (const u32 *)(const void *)(buffer + at);
+        const char *name = (const char *)buffer + at + 16;
+        if (record[1] & IN_Q_OVERFLOW) changed = 1;
+        if (step_watch && (int)record[0] == step_watch) {
+            if (record[1] & IN_IGNORED) step_watch = 0;
+            else if (record[3] && (strings_equal(name, BIRD_VOLUME_STEP_NAME) ||
+                                   strings_equal(name, BIRD_BRIGHTNESS_STEP_NAME)))
+                changed = 1;
+        }
+        at += 16 + (long)record[3];
+    }
+    if (changed && step_watch) read_steps();
+}
+
 /* Any new node, or a lost record, is a reason to try the missing ones. */
 static int process_input_watch(int watch_fd, struct input_source *sources) {
     _Alignas(8) unsigned char buffer[512];
@@ -1132,6 +1192,7 @@ static int process_input_watch(int watch_fd, struct input_source *sources) {
         if (bytes == -EINTR) continue;
         if (bytes == -EAGAIN) break;
         if (bytes <= 0) return 0;
+        note_steps(buffer, bytes);
     }
     discover_inputs(sources);
     return 1;
@@ -1490,6 +1551,8 @@ static int process_source(struct input_source *source, int source_index,
         bytes = sys_read(source->fd, events, sizeof(events));
         if (bytes <= 0) break;
         count = (int)(bytes / (long)sizeof(events[0]));
+        /* Standby lets Menu up when the lid or Power comes. That is no tap. */
+        if (source_index >= SOURCE_POWER) state->menu_alone = 0;
         for (index = 0; index < count; index++) {
             if (source_index == SOURCE_GAMEPAD)
                 handle_gamepad(&events[index], state);
@@ -1645,11 +1708,10 @@ static void application(void) {
     struct suspend_state suspend = {0};
     struct pollfd polls[SOURCE_COUNT + 1];
     u64 poll_error_delay_ns = 1000000UL;
-    int watch_fd;
 
     kmsg_fd = (int)sys_open(KMSG_DEVICE, O_WRONLY | O_CLOEXEC);
     log_text("bird-fixed-controls: start\n");
-    watch_fd = open_input_watch();
+    input_watch_fd = open_input_watch();
     discover_inputs(sources);
     suspend.boot_lid_at_ns = now_ns() + BOOT_LID_WAIT_NS;
     for (;;) {
@@ -1660,23 +1722,24 @@ static void application(void) {
         int rescan_required = 0;
         int index;
 
-        if (missing_sources(sources) && watch_fd < 0) {
-            watch_fd = open_input_watch();
+        if (missing_sources(sources) && input_watch_fd < 0) {
+            input_watch_fd = open_input_watch();
             discover_inputs(sources);
         }
+        watch_steps();
         for (index = 0; index < SOURCE_COUNT; index++) {
             polls[index].fd = sources[index].fd;
             polls[index].events = POLLIN;
             polls[index].revents = 0;
         }
-        if (watch_fd >= 0) {
-            polls[SOURCE_COUNT].fd = watch_fd;
+        if (input_watch_fd >= 0) {
+            polls[SOURCE_COUNT].fd = input_watch_fd;
             polls[SOURCE_COUNT].events = POLLIN;
             polls[SOURCE_COUNT].revents = 0;
             poll_count++;
         }
         timeout_pointer = poll_timeout(sources, &state, &suspend,
-                                       watch_fd < 0, &timeout);
+                                       input_watch_fd < 0, &timeout);
         ready = sys_ppoll(polls, poll_count, timeout_pointer);
         if (classify_poll_result(ready) == POLL_RESULT_INTERRUPTED) continue;
         if (classify_poll_result(ready) == POLL_RESULT_FAILED) {
@@ -1684,19 +1747,21 @@ static void application(void) {
              * service into a full-core spin. Drop every descriptor, clear
              * held-key state, sleep with capped backoff, and rediscover the
              * immutable devices on the next iteration. */
-            if (watch_fd >= 0) sys_close(watch_fd);
-            watch_fd = -1;
+            if (input_watch_fd >= 0) sys_close(input_watch_fd);
+            input_watch_fd = -1;
+            step_watch = 0;
             poll_error_delay_ns = recover_poll_failure(
                 sources, &state, poll_error_delay_ns);
             continue;
         }
         poll_error_delay_ns = 1000000UL;
-        if (watch_fd >= 0) {
+        if (input_watch_fd >= 0) {
             if (poll_descriptor_failed(polls[SOURCE_COUNT].revents) ||
                 ((polls[SOURCE_COUNT].revents & POLLIN) &&
-                 !process_input_watch(watch_fd, sources))) {
-                sys_close(watch_fd);
-                watch_fd = -1;
+                 !process_input_watch(input_watch_fd, sources))) {
+                sys_close(input_watch_fd);
+                input_watch_fd = -1;
+                step_watch = 0;
                 rescan_required = 1;
             }
         }
@@ -1715,7 +1780,7 @@ static void application(void) {
             }
         }
         if (rescan_required && missing_sources(sources)) {
-            if (watch_fd < 0) watch_fd = open_input_watch();
+            if (input_watch_fd < 0) input_watch_fd = open_input_watch();
             discover_inputs(sources);
         }
         process_resume_transition(&suspend);

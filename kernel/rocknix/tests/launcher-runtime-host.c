@@ -4890,8 +4890,8 @@ static int run_setting_row_tests(void) {
     draw_screen();
     storage_ready = 1;
     reset_fake_file(FAKE_FD, "D10", 0);
-    for (u32 i = 0U; i < 3U; i++) fake_read_script[i] = (struct fake_read_step){3, "D10"};
-    fake_read_script_count = 3U;
+    for (u32 i = 0U; i < 5U; i++) fake_read_script[i] = (struct fake_read_step){3, "D10"};
+    fake_read_script_count = 5U;
     refresh_menu();
     ok &= check(!strcmp(current_selected_text(), "DIM THE MENU  OFF"),
                 "an open settings page stayed without a value");

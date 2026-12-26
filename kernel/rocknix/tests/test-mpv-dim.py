@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The panel dims for music and a paused film, never for a film (bird-mpv-controls.c).
 The real loop talks to a real mpv. A minute lasts 1.5 seconds here."""
+import fcntl
 import json
 import os
 import pathlib
@@ -46,7 +47,7 @@ class Dim(unittest.TestCase):
                         "-o", cls.program], check=True)
         media(cls.base)
 
-    def play(self, *files, choice=None):
+    def play(self, *files, choice=None, lid=None):
         self.at = pathlib.Path(tempfile.mkdtemp(dir=self.base))
         for name in ("run", "input"):
             (self.at / name).mkdir()
@@ -56,6 +57,8 @@ class Dim(unittest.TestCase):
         (self.at / "light").write_text("900\n")
         if choice:
             (self.at / "choice").write_text(choice)
+        if lid:
+            (self.at / "lid-sound").write_text(lid)
         self.wakes = open(self.at / "wakes", "w+")
         self.addCleanup(self.wakes.close)
         for command, log in (
@@ -132,6 +135,31 @@ class Dim(unittest.TestCase):
         self.ask("playlist-next")
         self.wait(lambda: self.light() == "900" and not self.dimmed())
         self.assert_stays_lit()
+
+    def held(self):
+        """The lock that lets a closed lid keep the sound (bird-standby)."""
+        try:
+            with open(self.at / "run/stay-awake") as lock:
+                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            return False
+        except FileNotFoundError:
+            return False
+        except BlockingIOError:
+            return True
+
+    def test_a_shut_lid_keeps_the_sound_of_music_only(self):
+        self.play("song.flac")
+        self.wait(self.held)
+        self.ask("set_property", "pause", True)
+        self.wait(lambda: not self.held())
+        self.ask("set_property", "pause", False)
+        self.wait(self.held)
+
+    def test_a_film_or_the_setting_off_holds_nothing(self):
+        for files, setting in (("film.mkv", None), ("song.flac", "off\n")):
+            self.play(files, lid=setting)
+            time.sleep(1)
+            self.assertFalse(self.held(), files)
 
     def test_volume_key_starts_a_new_minute(self):
         self.play("song.flac")

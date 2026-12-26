@@ -926,7 +926,7 @@ CAN'T PLAY THIS SONG	이 곡은 재생할 수 없음
 %s ISN'T ON THIS CARD	%s: 이 카드에 없음
 %s NEEDS AN ADD-ON	%s: 시스템 부품이 필요함
 %s IS DAMAGED	%s: 손상됨
-ADD IT IN SOFTWARE UPDATES.	소프트웨어 업데이트에서 추가하세요.
+ADD IT IN SOFTWARE UPDATE.	소프트웨어 업데이트에서 추가하세요.
 ADD IT AGAIN FROM THE APP STORE.	앱 스토어에서 다시 추가하세요.
 %s IS NOT COMPLETE	%s: 불완전함
 %s CAN'T START	%s: 시작할 수 없음
@@ -1091,6 +1091,16 @@ Only while Wi-Fi is on anyway.	Wi-Fi가 켜져 있을 때만 받아요.
 Never while you play.	게임 중에는 받지 않아요.
 A YES   B NO	A 예   B 아니요
 New games get theirs while Wi-Fi is on.	새 게임은 Wi-Fi로 그림을 받아요.
+A OPEN   X STOP   B EXIT, KEEPS PLAYING	A 열기   X 정지   B 뒤로, 계속 재생
+AS LOUD	그대로
+PAUSE	일시정지
+QUIETER	작게
+PLAY MUSIC	음악 재생
+PAUSE MUSIC	음악 정지
+NEXT SONG	다음 곡
+MUSIC VOLUME	음악 음량
+IN GAMES	게임 중
+MUSIC WHILE A GAME PLAYS	게임 중의 음악
 TURN WI-FI OFF	WI-FI 끄기
 TURN WI-FI ON	WI-FI 켜기
 CONNECTING...	연결 중...

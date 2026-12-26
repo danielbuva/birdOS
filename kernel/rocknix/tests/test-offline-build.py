@@ -742,7 +742,12 @@ class OneBuild(BuildFixture):
         text = (self.flash/u.SELECTOR).read_bytes()[:-1]+b" bird.unfinished=1 bird.start=1\n"
         put(self.flash, u.SELECTOR, text)
         u.keep_spare(self.flash)
-        self.assertEqual(spare.read_bytes(), text)
+        marked = text[:-1]+b" bird.spare=1\n"  # So that Linux knows it was started.
+        self.assertEqual(spare.read_bytes(), marked)
+        put(self.flash, u.SELECTOR, marked)
+        u.keep_spare(self.flash)
+        self.assertEqual(spare.read_bytes(), marked)
+        put(self.flash, u.SELECTOR, text)
         u.drop_spare(self.flash)
         self.assertFalse(spare.exists())
 
@@ -759,7 +764,8 @@ class OneBuild(BuildFixture):
                 if fallback:
                     put(self.flash, u.SECOND, new)
                 u.spare_for_going_back(self.flash, running)
-                self.assertEqual(spare.read_bytes() if spare.exists() else None, left)
+                self.assertEqual(spare.read_bytes() if spare.exists() else None,
+                                 left and left[:-1]+b" bird.spare=1\n")
         put(self.flash, u.SPARE_SELECTOR, stale)
         with patch.object(u, "erase", side_effect=OSError("read error")), contextlib.redirect_stdout(io.StringIO()):
             u.spare_for_going_back(self.flash, "v2")  # Going back goes on.

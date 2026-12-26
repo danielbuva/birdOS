@@ -66,6 +66,7 @@
       "tools/system/h700-pll.patch",
       "tools/system/h700-pll-search.patch",
       "tools/system/h700-codec.patch",
+      "tools/system/restart-sure.patch",
       "tools/system/h700-dma-position.patch",
       "tools/system/h700-pll-idle.patch",
       "tools/system/h700-pwm-lock.patch",

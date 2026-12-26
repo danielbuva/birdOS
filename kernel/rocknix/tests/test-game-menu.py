@@ -97,7 +97,7 @@ def build(work, guide):
     program = work / ("with-guide" if guide else "without-guide")
     more = [f"-I{work}", ROOT / "apps/guide/guide.c"] if guide else ["-DMENU_NO_GUIDE"]
     subprocess.run([CC, "-O1", "-std=gnu11", "-Wall", "-Wextra", "-Werror", f"-I{ROOT / 'apps/kit'}", "-o", program,
-                    ROOT / "apps/game-menu/game-menu.c", *more, ROOT / "apps/kit/bird-kit.c",
+                    ROOT / "apps/game-menu/game-menu.c", f"-I{ROOT}/tools/system", f'-DBIRD_MUSIC_RUN="{work}/run"', *more, ROOT / "apps/kit/bird-kit.c",
                     ROOT / "apps/kit/qrcodegen.c", ROOT / "apps/notes/notes.c", f"-I{ROOT / 'tools/phone'}",
                     ROOT / "apps/patches/patches.c", "-lm"], check=True)
     return program
@@ -247,6 +247,31 @@ class Menu(unittest.TestCase):
             self.assertEqual(host.hear(), [])
             self.assertEqual(host.injected(), [])
             self.assertEqual(host.end(), 0)
+
+    def test_music_that_plays_on(self):
+        """The keeper's status file makes the rows; a press tells it (docs/MUSIC.md)."""
+        run = PROGRAMS[self.guide].parent / "run"
+        run.mkdir(exist_ok=True)
+        now, path = run / "music.now", run / "music.sock"
+        now.write_text("playing\nSome song\n40\nquieter\n/x.mp3\n")
+        path.unlink(missing_ok=True)
+        keeper = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        keeper.bind(str(path))
+        keeper.settimeout(5)
+        self.addCleanup(lambda: (keeper.close(), now.unlink(), path.unlink()))
+        host = self.ready()
+        def told(*presses):
+            host.press(*presses)
+            return keeper.recv(100).decode()
+        self.assertEqual(told(*["down"] * (len(ROWS) + 1), "a"), "toggle")
+        self.assertEqual(told("down", "a"), "next")
+        self.assertEqual(told("down", "right"), "up-volume")
+        self.assertEqual(told("left"), "down-volume")
+        self.assertEqual(told("down", "right"), "games")
+        self.assertEqual(told("left"), "games")     # back is twice forwards
+        self.assertEqual(keeper.recv(100).decode(), "games")
+        host.press("b")
+        self.assertEqual(host.end(), 0)
 
     def test_picks_and_values(self):
         host = self.ready(game="/storage/roms/GB/Tetris (World).gb")

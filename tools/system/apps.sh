@@ -273,7 +273,8 @@ bluetooth_audio() (
         cmake -G Ninja -S "$src" -B "$src/build" -DCMAKE_TOOLCHAIN_FILE="$host/share/buildroot/toolchainfile.cmake" \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
             -DCMAKE_C_FLAGS_RELEASE="-O3 -mcpu=cortex-a53 -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-O3 -mcpu=cortex-a53 -DNDEBUG" \
-            -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=ON
+            -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+        python3 -B /recipe/opt-check.py "$src/build" 3
         ninja -C "$src/build" -j4
         DESTDIR=$stage ninja -C "$src/build" install
     done

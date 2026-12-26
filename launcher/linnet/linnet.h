@@ -694,6 +694,7 @@ static void ln_rows(const struct ln_root *r) {
     }
 }
 
+static void ln_dot(int x, int y, int w, int h, u32 tone) { ln_fill(x, y, w, h, tone, 256U); }
 static int ln_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = ln_case(word, title, sizeof(title), 1);
@@ -702,7 +703,8 @@ static int ln_hint(int x, const char *button, const char *word) {
     (void)ln_text(&ln_note, x, 458, name, LN_FADED, width + 4);
     width = ln_width(&ln_title, button);
     x -= width + 5;
-    (void)ln_text(&ln_title, x, 457, button, LN_INK, width + 4);
+    (void)ln_text(&ln_title, x, 457, bird_key_mark(button), LN_INK, width + 4);
+    bird_key_over(button, x + width / 2, 457, 14, LN_INK, ln_dot);
     return x - 13;
 }
 

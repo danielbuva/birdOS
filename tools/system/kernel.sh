@@ -113,6 +113,8 @@ recipe_patch "$recipe/h700-pll.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-clock-range.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-pll-search.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-codec.patch" -p1 --fuzz=0
+# Linux restarts the chip itself: the loader's way can miss, and the handheld stays dark (docs/POWER_OFF.md).
+recipe_patch "$recipe/restart-sure.patch" -p1 --fuzz=0
 # The crackle in every game: a misread position stopped the sound (docs/AUDIO_SESSION.md).
 recipe_patch "$recipe/h700-dma-position.patch" -p1 --fuzz=0
 # Changing the brightness slept inside a spinlock, and could restart the handheld (docs/CRASH_LOG.md).

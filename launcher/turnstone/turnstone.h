@@ -56,6 +56,7 @@ static struct {
 /* The letter's eight rows of five points: the mark, then the seven. */
 static void ts_letter_rows(u32 code, u8 *rows) {
     for (u32 i = 0U; i < 8U; i++) rows[i] = 0U;
+    if (bird_key_rows(code, rows)) return;
     if (code == ' ') return;
     if (language_byte((char)code)) {
         if (code < 0x20U && code <= menu_glyphs[0])
@@ -489,7 +490,7 @@ static void ts_choices(void) {
 /* What the buttons do, along the bottom, and what is queued above it. */
 static int ts_key(int x, const char *button, const char *word) {
     if (x > 204) return x;
-    x = ts_text(x, 150, button, TS_BAR, 1) + 3;
+    x = ts_text(x, 150, bird_key_ascii(button), TS_BAR, 1) + 3;
     return ts_text(x, 150, word, TS_QUIET, (240 - x) / 6) + 9;
 }
 
