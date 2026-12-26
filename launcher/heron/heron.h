@@ -51,7 +51,9 @@ static void he_room(int lamp) {
 /* The frame and its mat; the canvas inside is left to the caller. */
 static void he_frame(int cx, int top, int w, int h) {
     int x = cx - w / 2;
-    ink_fill(x + 8, top + 10, x + w + 10, top + h + 12, 0x000000U, 70U);
+    /* Only the strips that show past the frame are blended. */
+    ink_fill(x + w, top + 10, x + w + 10, top + h, 0x000000U, 70U);
+    ink_fill(x + 8, top + h, x + w + 10, top + h + 12, 0x000000U, 70U);
     ink_fill(x, top, x + w, top + h, HE_GOLD, 256U);
     ink_fill(x + 4, top + 4, x + w - 4, top + h - 4, HE_GILT, 256U);
     ink_fill(x + 8, top + 8, x + w - 8, top + h - 8, 0x8a6a3bU, 256U);
@@ -133,7 +135,8 @@ static void he_placard(const struct fk *s, int x0, const struct fk_row *row) {
     struct fk_game game;
     char words[96], behind[9][48];
     int x1 = FW - 18, limit = x1 - x0 - 36, y = 106;
-    ink_fill(x0 + 6, 74, x1 + 6, 356, 0x000000U, 70U);
+    ink_fill(x1, 74, x1 + 6, 350, 0x000000U, 70U);
+    ink_fill(x0 + 6, 350, x1 + 6, 356, 0x000000U, 70U);
     ink_fill(x0, 66, x1, 350, INK_PAPER, 256U);
     (void)ink_text(&heron_title, x0 + 18, y, row->name, INK_TEXT, limit);
     ink_fill(x0 + 18, y + 26, x0 + 90, y + 28, HE_GOLD, 256U);

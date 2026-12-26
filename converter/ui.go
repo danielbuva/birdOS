@@ -42,6 +42,7 @@ type server struct {
 	saves     bool      // the job makes a backup
 	touched   bool      // the card is marked, now or by an earlier run
 	told      bool      // the page has seen the result
+	away      bool      // the person is choosing on the website
 	asked     time.Time // when the page last said something
 
 	// The card stays open from the look to the end: one question for the
@@ -115,6 +116,7 @@ type Seen struct {
 	Missing string  `json:"missing"` // half done: where the backup it needs was
 	Rate    int64   `json:"rate"`    // bytes a second it was read with just now, 0 unknown
 	Suggest string  `json:"suggest"` // a new backup of it
+	Blank   bool    `json:"blank"`   // nothing on it can be read
 	Birds   bool    `json:"birds"`   // it was made by this program
 }
 
@@ -160,6 +162,7 @@ func (s *server) open(name string) (any, error) {
 		out.Backups = append(out.Backups, *k)
 	}
 	if seen.c != nil {
+		out.Blank = !slices.ContainsFunc(seen.c.Volumes, func(v *Volume) bool { return v.Bad == "" })
 		out.Rate = speed(card, seen.c.Used)
 	}
 	out.Suggest = freshName(filepath.Join(home(), "birdOS backups"), out.System)
@@ -475,7 +478,7 @@ func (s *server) handler() http.Handler {
 				return
 			}
 			s.mu.Lock()
-			s.asked = time.Now()
+			s.asked, s.away = time.Now(), false
 			s.mu.Unlock()
 			out, err := work(json.NewDecoder(http.MaxBytesReader(w, r.Body, mib)))
 			if err != nil {
@@ -486,7 +489,7 @@ func (s *server) handler() http.Handler {
 		})
 	}
 	api("begin", func(*json.Decoder) (any, error) {
-		return map[string]any{"systems": called, "names": systemNames, "ask": askWho, "page": pageAddress, "os": runtime.GOOS}, nil
+		return map[string]any{"code": named(program()), "systems": called, "names": systemNames, "ask": askWho, "page": pageAddress, "os": runtime.GOOS}, nil
 	})
 	api("about", func(d *json.Decoder) (any, error) {
 		var j struct{ Backup string }
@@ -558,6 +561,30 @@ func (s *server) handler() http.Handler {
 		s.offer = o
 		s.mu.Unlock()
 		return map[string]any{"version": o.Version, "ready": o.Download != nil}, nil
+	})
+	api("away", func(*json.Decoder) (any, error) { // choosing on the website takes a while
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.away = true
+		return true, nil
+	})
+	api("build", func(d *json.Decoder) (any, error) {
+		var j struct{ Text string }
+		if err := d.Decode(&j); err != nil {
+			return nil, err
+		}
+		o, err := offered()
+		if err != nil {
+			return nil, err
+		}
+		b, err := o.read(j.Text)
+		if err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		s.offer = o
+		s.mu.Unlock()
+		return o.told(b), nil
 	})
 	type wanted struct {
 		Job
@@ -716,7 +743,7 @@ func (s *server) end() {
 }
 
 // watch ends the program some minutes after its page was closed. A result
-// that nobody has seen yet waits half a day. A computer that slept doesn't
+// that nobody has seen yet, or a person who went to the website, has half a day. A computer that slept doesn't
 // count: only the minutes this loop saw.
 func (s *server) watch() {
 	for quiet := 0; ; {
@@ -726,7 +753,7 @@ func (s *server) watch() {
 			quiet = 0
 		}
 		wait := 30
-		if s.job != "" && !s.told {
+		if s.away || s.job != "" && !s.told {
 			wait = 12 * 360
 		}
 		s.mu.Unlock()
@@ -761,7 +788,7 @@ func already() string {
 
 func serve() error {
 	show := func(link string) {
-		fmt.Println("The converter is open in your browser. If not, open this link:")
+		fmt.Println("The installer is open in your browser. If not, open this link:")
 		fmt.Println(link)
 		if os.Getenv("BIRD_NO_BROWSER") == "" {
 			openLink(link)
