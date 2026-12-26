@@ -396,6 +396,15 @@ translated code are not filled with stop marks: they are zeros, which stop as we
  	return 0;
  }
  
+@@ -640,6 +641,8 @@ int SavedataParam::Load(SceUtilitySavedataParam *param, const std::string &saveDirName
+ 		return SCE_UTILITY_SAVEDATA_ERROR_LOAD_NO_DATA;
+ 	}
+ 
++	// Two halves of an interrupted save don't fit together.
++	BirdFinishSave(BirdSaves());
+ 	bool isRWMode = param->mode == SCE_UTILITY_SAVEDATA_TYPE_READDATA || param->mode == SCE_UTILITY_SAVEDATA_TYPE_READDATASECURE;
+ 
+ 	std::string dirPath = GetSaveFilePath(param, GetSaveDir(param, saveDirName));
 --- a/Core/EmuThread.cpp
 +++ b/Core/EmuThread.cpp
 @@ -19,6 +19,7 @@

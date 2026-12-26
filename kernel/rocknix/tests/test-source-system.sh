@@ -551,7 +551,8 @@ EOF
             -lz -o commit
         mkdir committed
         (cd committed && ../commit)
-        sed -n '/^static std::string BirdPending(/,/^}$/p' "$OLDPWD/$dir/bird-psp-resume.h" >psp-pending.h
+        sed -n -e '/^#define BIRD_POINT/p' -e '/^template <class Each> static bool BirdNames(/,/^bool BirdResume(/{/^bool/!p}' \
+            -e '/^void BirdLeave(/,/^}$/p' "$OLDPWD/$dir/bird-psp-resume.h" >psp-point.h
         mkdir -p Common/Crypto   # BirdPending asks nothing of the hash
         printf '%s\n' '#include <cstdint>' 'struct sha256_context {};' \
             'void sha256_starts(sha256_context *), sha256_update(sha256_context *, const uint8_t *, size_t),' \
@@ -560,6 +561,9 @@ EOF
             "$OLDPWD/$dir/check-claims-psp.cpp" -o claims-psp
         mkdir claimed-psp
         (cd claimed-psp && ../claims-psp)
+        c++ -std=gnu++17 -Wall -Wextra -Werror -Wno-unused-function -I. "$OLDPWD/$dir/check-psp-files.cpp" -o files-psp
+        mkdir saved-psp
+        (cd saved-psp && ../files-psp)
     else
         echo 'skip - DraStic stdio adapter needs Linux glibc and zlib headers'
     fi
