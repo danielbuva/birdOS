@@ -76,10 +76,10 @@ fn heard(m: SwitchRules, s: Sw) -> Sw {
 }
 
 /// menu_crashed
-fn menu_stopped(m: SwitchRules, s: Sw, who: u8) -> Sw {
+fn menu_stopped(m: SwitchRules, s: Sw, replaced: bool) -> Sw {
     let t = s
     t.at = Sp.Comes
-    if m.names_it && who != s.up { return t }
+    if m.names_it && replaced { return t }
     if s.back != NOBODY && m.goes_back {
         t.pending = s.back
         t.back = NOBODY
@@ -156,8 +156,10 @@ impl verify.Model<Sw, Sa> for SwitchRules {
             },
             Sa.Stops => {
                 // One that never drew is judged at once, any other after the end of the write.
-                let who = s.up
-                t = menu_stopped(m, if s.at == Sp.Comes { s } else { heard(m, s) }, who)
+                // A refusal heard there has replaced the menu that stopped (STOPPED is empty then).
+                let late = s.at != Sp.Comes
+                let replaced = late && m.undoes && s.failed && s.back != NOBODY
+                t = menu_stopped(m, if late { heard(m, s) } else { s }, replaced)
             },
             Sa.Written => {
                 t.start = s.writing
@@ -247,8 +249,8 @@ test "menu switch: the write that was put off comes over a newer one" { assert !
 /// As on main: menu 1 is put off for a game, then another one is chosen and stops. Menu 1 is back, the start still has the one before both.
 test "menu switch: back to a menu that was never written" { assert !switch_holds(.{ same_back: false }, "switch, back to one never written") }
 test "menu switch planted: what was put off is forgotten" { assert !switch_holds(.{ again: false }, "switch, put off for good") }
-/// As it is on main: two faults at once, a refused write and a new menu that stops. The one before pays for it.
-test "menu switch: a refused write and a menu that stops" { assert !switch_holds(.{ names_it: false }, "switch, the wrong one blamed") }
+/// Repaired in 9527978f0: the one before paid for it.
+test "menu switch planted: a refused write and a menu that stops" { assert !switch_holds(.{ names_it: false }, "switch, the wrong one blamed") }
 test "menu switch planted: the start is written before it draws" { assert !switch_holds(.{ draws_first: false, game_beside: false }, "switch, written first") }
 test "menu switch planted: no way back" { assert !switch_holds(.{ goes_back: false }, "switch, no way back") }
 test "menu switch planted: a refused write is not undone" { assert !switch_holds(.{ undoes: false }, "switch, not undone") }
