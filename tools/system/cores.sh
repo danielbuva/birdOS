@@ -167,6 +167,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/pce-io.patch" -p1 --fuzz=0
             recipe_patch "$recipe/pce-fast-state.patch" -p1 --fuzz=0
             recipe_patch "$recipe/pce-pixels.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/pce-ram.patch" -p1 --fuzz=0
             recipe_patch "$recipe/pce-start.patch" -p1 --fuzz=0 ;;
         # A game file may be refused, but never end the frontend. No fingerprints of the game.
         snes9x)

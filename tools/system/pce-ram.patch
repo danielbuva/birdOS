@@ -1,0 +1,23 @@
+Read and write the four work RAM banks directly after mapping the address.
+
+--- a/mednafen/pce_fast/huc6280.c
++++ b/mednafen/pce_fast/huc6280.c
+@@ -137,4 +137,8 @@
+ {
+    uint8 wmpr = HuCPU.MPR[A >> 13];
++   /* LoadCommon maps these four banks to the same 8 KiB. Keep all
++    * device and cartridge accesses on their original handlers. */
++   if ((wmpr & 0xFC) == 0xF8)
++      return BaseRAM[A & 0x1FFF];
+  return(HuCPU.PCERead[wmpr]((wmpr << 13) | (A & 0x1FFF)));
+ }
+@@ -153,4 +157,9 @@
+ {
+    uint8 wmpr = HuCPU.MPR[A >> 13];
++   if ((wmpr & 0xFC) == 0xF8)
++   {
++      BaseRAM[A & 0x1FFF] = V;
++      return;
++   }
+  HuCPU.PCEWrite[wmpr]((wmpr << 13) | (A & 0x1FFF), V);
+ }
