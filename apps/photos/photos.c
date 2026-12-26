@@ -665,7 +665,9 @@ static void look(bool show)
     while (!quit) {
         int64_t left = next - kit_now();
         /* The line below goes by itself after a while, X brings it back. */
-        struct kit_event e = kit_wait_press(show ? left > 0 ? (int)left : 0 : info && !asked ? 3000 : -1);
+        /* A show of one picture can only change on a button or a worker reply. */
+        int delay = count == 1 ? -1 : left > 0 ? (int)left : 0;
+        struct kit_event e = kit_wait_press(show ? delay : info && !asked ? 3000 : -1);
         if (!show && e.type == KIT_TIME && info && !asked) {
             info = false;
             draw_picture();
@@ -677,7 +679,7 @@ static void look(bool show)
         if (show) {
             if (e.type == KIT_TIME && kit_now() >= next) {
                 int at = (chosen + 1) % count, place = entry[at].fit;
-                if (count == 1 || (place != NOTHING && fit[place].picture->state < DONE && fit[place].picture->state >= 0)) {
+                if (place != NOTHING && fit[place].picture->state < DONE && fit[place].picture->state >= 0) {
                     next = kit_now() + 200;     /* not ready: the old one stays a little longer */
                     continue;
                 }
