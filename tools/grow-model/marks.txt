@@ -1,0 +1,6 @@
+cec89012ba68c154  launcher/bird-grow.c
+f58fa746a18dda7e  kernel/rocknix/stock-root/bird-card-mode.sh:grow
+faabfefa067e450b  kernel/rocknix/stock-root/bird-card-mode.sh:ask_screen
+1850007b98ad21d4  kernel/rocknix/stock-root/bird-card-mode.sh:consume
+7398dba7afbfbffa  kernel/rocknix/provision/growable.py:cut
+06fb79224eb1a09b  kernel/rocknix/build-stock-root-early-initramfs.sh

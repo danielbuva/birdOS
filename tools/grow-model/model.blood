@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace grow
+
+pub const BEGIN: u8 = 0u8
+pub const MAP: u8 = 1u8
+pub const ENTRY: u8 = 2u8
+pub const FIRST: u8 = 3u8
+pub const SECOND: u8 = 4u8
+pub const LENGTH: u8 = 5u8
+pub const SCREEN: u8 = 6u8
+pub const END: u8 = 7u8
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct S {
+    pub phase: u8,
+    /// Each header is 0 invalid, 1 original or 2 expanded.
+    pub primary: u8,
+    pub spare: u8,
+    /// New bitmap bytes and any new FAT chain are durable.
+    pub prepared: bool,
+    /// Root names the expanded bitmap.
+    pub pointed: bool,
+    /// Partition length on the card.
+    pub large: bool,
+    pub primary_first: bool,
+    pub cuts: u8,
+    pub consumed: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum A {
+    Open,
+    Prepare,
+    Point,
+    Header,
+    Partial,
+    Size,
+    Consume,
+    Cut,
+    Refused,
+}
+
+@derive(Copy)
+pub struct Rules {
+    /// Also allow an initially unreadable checksum on the primary.
+    pub damaged: bool = false,
+    /// Proposal to repair the bad primary before rewriting the only good copy.
+    pub preserve: bool = false,
+    /// Flush the new map before pointing at it.
+    pub map_first: bool = true,
+    /// Write the partition length last.
+    pub last: bool = true,
+    /// Retain the helper on failure.
+    pub keep: bool = true,
+}
+
+fn fresh(primary: u8) -> S {
+    S { phase: BEGIN, primary: primary, spare: 1u8, prepared: false, pointed: false,
+        large: false, primary_first: false, cuts: 0u8, consumed: false }
+}
+
+fn writes_primary(s: S) -> bool {
+    (s.phase == FIRST && s.primary_first) || (s.phase == SECOND && !s.primary_first)
+}
+
+impl verify.Named<A> for Rules {
+    fn action_name(_m: Self, a: A) -> str {
+        match (a) {
+            A.Open => "resize the live partition view, choose a valid header",
+            A.Prepare => "write the bitmap, any new chain and the first barrier",
+            A.Point => "publish the root entry and flush",
+            A.Header => "write and flush one complete boot region",
+            A.Partial => "power fails between a changed size and its checksum",
+            A.Size => "write and flush the partition size",
+            A.Consume => "screen choice settled, remove the grow helper",
+            A.Cut => "cut or crash at a boundary, retry on the next start",
+            A.Refused => "no room, an I/O failure, or the screen question waits for another start",
+        }
+    }
+}
+
+impl verify.Model<S, A> for Rules {
+    fn init(m: Self, mut out: Vec<S>) {
+        out.push(fresh(1u8))
+        if m.damaged { out.push(fresh(0u8)) }
+    }
+
+    fn actions(_m: Self, s: S, mut out: Vec<A>) {
+        if s.phase == END || (s.primary == 0u8 && s.spare == 0u8) { return }
+        if s.phase == BEGIN { out.push(A.Open) }
+        if s.phase == MAP { out.push(A.Prepare) }
+        if s.phase == ENTRY { out.push(A.Point) }
+        if s.phase == FIRST || s.phase == SECOND {
+            out.push(A.Header)
+            if s.cuts < 2u8 { out.push(A.Partial) }
+        }
+        if s.phase == LENGTH { out.push(A.Size) }
+        if s.phase == SCREEN { out.push(A.Consume) }
+        if s.cuts < 2u8 {
+            out.push(A.Cut)
+            out.push(A.Refused)
+        }
+    }
+
+    fn step(m: Self, s: S, a: A) -> Option<S> {
+        let t = s
+        match (a) {
+            A.Open => {
+                t.primary_first = m.preserve && s.primary == 0u8
+                if !m.last { t.large = true }
+                t.phase = if s.pointed { FIRST } else { MAP }
+            },
+            A.Prepare => {
+                t.prepared = m.map_first
+                t.phase = ENTRY
+            },
+            A.Point => {
+                t.pointed = true
+                t.phase = FIRST
+            },
+            A.Header => {
+                if writes_primary(s) { t.primary = 2u8 } else { t.spare = 2u8 }
+                t.phase = if s.phase == FIRST { SECOND } else { LENGTH }
+            },
+            A.Partial => {
+                if writes_primary(s) {
+                    if s.primary != 2u8 { t.primary = 0u8 }
+                } else {
+                    if s.spare != 2u8 { t.spare = 0u8 }
+                }
+                t.phase = BEGIN
+                t.cuts = s.cuts + 1u8
+            },
+            A.Size => {
+                t.large = true
+                t.phase = SCREEN
+            },
+            A.Consume => {
+                t.consumed = true
+                t.phase = END
+            },
+            A.Cut => {
+                t.phase = BEGIN
+                t.cuts = s.cuts + 1u8
+            },
+            A.Refused => {
+                t.cuts = s.cuts + 1u8
+                t.phase = if m.keep { BEGIN } else { END }
+                t.consumed = !m.keep
+            },
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(_m: Self, s: S, mut broken: Vec<verify.FailureId>) {
+        if s.primary == 0u8 && s.spare == 0u8 {
+            broken.push(rule("headers", move "no boot region remains for another try"))
+        }
+        if s.pointed && !s.prepared { broken.push(rule("map", move "the root can name an incomplete map")) }
+        if s.large && (!s.pointed || s.primary != 2u8 || s.spare != 2u8) {
+            broken.push(rule("size", move "partition grew before both headers and map were ready"))
+        }
+        if s.consumed && !s.large { broken.push(rule("retry", move "incomplete expansion lost its next try")) }
+    }
+}
+
+pub fn rule(id: str, move what: str) -> verify.FailureId {
+    verify.FailureId.invariant(id, verify.FailureKind.Custom(what))
+}

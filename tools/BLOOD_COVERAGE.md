@@ -106,3 +106,4 @@ The new packages have source marks for the revision reviewed. From the repo root
 | Folder | Specific question | Source issues |
 | --- | --- | --- |
 | [backup](backup-model) | Can a changed state be skipped, corrupted or restored over a live one? | [Findings](backup-model/FINDINGS.md) |
+| [grow](grow-model) | Can an interrupted first-start expansion be retried with one damaged header? | [Findings](grow-model/FINDINGS.md) |

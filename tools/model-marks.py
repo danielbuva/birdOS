@@ -127,6 +127,12 @@ MODELS = {
         "apps/backup/backup_app.py": ("p", "after bring"),
         "tools/apps/sync/sync_screen.py": ("p", "sync report"),
     },
+    "tools/grow-model": {
+        "launcher/bird-grow.c": ("a", ""),
+        "kernel/rocknix/stock-root/bird-card-mode.sh": ("s", "grow ask_screen consume"),
+        PROVISION + "growable.py": ("p", "cut"),
+        "kernel/rocknix/build-stock-root-early-initramfs.sh": ("a", ""),
+    },
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),
         "tools/system/kernel-split.patch": ("a", ""),
