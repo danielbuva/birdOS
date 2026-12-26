@@ -122,9 +122,9 @@
     "evidence": [
       "tools/system/cores.sh",
       "core/beetle_vb.tgz:COPYING, sha256:a6996dcf0c334281f734560926e079b2dbbd5b78e81c0ca00a413ec01e1cd2fb",
-      "core/beetle_vb.tgz:libretro.cpp, sha256:53465b6145cdf8c4131f3bcda2d1d2776bb8900b4a47f8d9bdc75fe3e5ca07b5",
-      "core/beetle_vb.tgz:Makefile.common, sha256:5de804670cc72da74c1d93add4dd3f39ca4aa6412b153cfc7ac0fe0b465b6c72",
-      "core/beetle_vb.tgz:mednafen/hw_cpu/v810/v810_cpu.cpp, sha256:8103262bcae21657daf384e1a7c1b7c1aa315de7f28ab91bfada285a329e5a67",
+      "core/beetle_vb.tgz:libretro.cpp, sha256:b74cb2f8a04e78d3d8cbdb91cc96ec96f26710d067633a772014daa50ee6f19f",
+      "core/beetle_vb.tgz:Makefile.common, sha256:2c832f2c200e6b65ee85fe87355232e3a040df84d2baea74d487f878321bb29d",
+      "core/beetle_vb.tgz:mednafen/hw_cpu/v810/v810_cpu.cpp, sha256:fc745108e379310de72b8d8cf7bb1e5530fec7a142a2835e85d3e07bc29be650",
       "core/beetle_vb.tgz:mednafen/sound/Blip_Buffer.c, sha256:57d0544c8abf64a74e95f26593322025c0e9ef0ccdb51b0eadcaf09cea6db39c",
       "core/beetle_vb.tgz:mednafen/hw_cpu/v810/fpu-new/softfloat.c, sha256:c5ca16f6f139636c3f26980d39f4df5b45dfdfe66e670186671adffb7085efb0",
       "core/beetle_vb.tgz:mednafen/hw_cpu/v810/fpu-new/softfloat.h, sha256:30344f5a8f83443304e34b45d6442477018361467bcd47872b4ea285041cc1c9",
@@ -137,7 +137,7 @@
     "license": "GPL-2.0-or-later Mednafen/V810; LGPL-2.1-or-later Blip_Buffer; SoftFloat Release 2b custom derivative notice and indemnification conditions (commercial derivatives allowed); review combined output and preserve notices",
     "patches": [],
     "restriction": "redistribution-limited",
-    "sha256": "8e6aeab637ed74b395e3dbd02b66031dd6f0c00cdacd2cc975b06b50111977d1"
+    "sha256": "d2733026bde2b8049b8258f68d49954687ab43e2639d6a879c79cca68e91dea6"
   },
   "core/beetle_wswan.tgz": {
     "evidence": [
