@@ -5,6 +5,8 @@ cd /work
 export PATH=/work/root/host/bin:$PATH SOURCE_DATE_EPOCH=1794939800
 mkdir box86
 tar xf /inputs/box86.tgz --strip-components=1 -C box86
+# Any division in a 32-bit bash crashed it.
+patch -d box86 -p1 --fuzz=0 </recipe/box86-imaxdiv.patch
 # Buildroot links terminfo into ncurses. Keep the guest lookup name.
 sed -i '/^#define LIBNAME libtinfo6$/a #define ALTNAME "libncurses.so.6"' box86/src/wrapped/wrappedlibtinfo6.c
 export CMAKE_EXPORT_COMPILE_COMMANDS=ON
