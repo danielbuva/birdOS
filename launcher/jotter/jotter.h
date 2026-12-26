@@ -241,13 +241,32 @@ static void jot_tabs(u32 root) {
     }
 }
 
+/* What is known of the game, in two short lines under its picture's place. */
+static int jot_told_high(void) {
+    struct look_lines told;
+    return view != VIEW_ADD && look_lines(&told, in_small) ? told.what[0] ? 32 : 17 : 0;
+}
+
+static void jot_told(void) {
+    struct look_lines told;
+    if (view == VIEW_ADD || !look_lines(&told, in_small)) return;
+    const char *word[2] = {told.who, told.what};
+    int y = JOT_FOOT_Y - jot_told_high() - 1;
+    for (int i = 0; i < 2 && word[i][0]; i++, y += 15) {
+        int wide = jot_width(word[i]);
+        if (wide > 170) wide = 170;
+        jot_fill(342 - wide - 4, y, wide + 8, 15, JOT_PAPER);
+        (void)jot_text(342 - wide, y + 2, word[i], i ? JOT_PENCIL : JOT_INK, wide);
+    }
+}
+
 /* Where the list and a game's picture go. */
 static int jot_picture_place(int *x, int *y, int *w, int *h) {
     if (!view_takes_pictures() || !picture_width || picture_item != selected_game()) return 0;
     *w = (int)(picture_width + 1U) / 2;
     *h = (int)(picture_height + 1U) / 2;
     *x = 342 - *w;
-    *y = JOT_FOOT_Y - 8 - *h;
+    *y = JOT_FOOT_Y - 8 - *h - jot_told_high();
     return 1;
 }
 
@@ -344,8 +363,9 @@ static void jot_list(u32 root) {
                      first + JOT_ROWS < count ? JOT_INK : JOT_RULE);
         }
     }
+    jot_told();
     if (picture) jot_picture(px, py, pw, ph);
-    else if (count <= 5U) /* room for a bird */
+    else if (count <= 5U && !jot_told_high()) /* room for a bird */
         jot_bits(274, JOT_FOOT_Y - 56, jot_birds + root % JOT_BIRDS * 384U, 64, 48, 1,
                  JOT_PENCIL);
 }

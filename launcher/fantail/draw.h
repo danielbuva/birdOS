@@ -423,7 +423,8 @@ static int ink_text(const struct ink_font *font, int x, int y, const char *text,
                   g->height, tone, 256U);
         pen += g->advance;
     }
-    if (cut) pen = ink_text(font, pen, y, "...", tone, limit);
+    /* Where not even the dots fit, nothing more: they would ask for dots again. */
+    if (cut && ink_width(font, "...") <= limit) pen = ink_text(font, pen, y, "...", tone, limit);
     return pen;
 }
 

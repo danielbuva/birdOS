@@ -1,0 +1,119 @@
+diff -ru a/frontend/drivers/platform_unix.c b/frontend/drivers/platform_unix.c
+--- a/frontend/drivers/platform_unix.c
++++ b/frontend/drivers/platform_unix.c
+@@ -2935,6 +2935,8 @@
+     * that does not. */
+    if (++unix_sighandler_quit == 1)
+    {
++      extern struct timespec bird_probe_asked;
++      clock_gettime(CLOCK_MONOTONIC, &bird_probe_asked);
+ #if defined(HAVE_SDL_DINGUX)
+       retroarch_ctl(RARCH_CTL_SET_SHUTDOWN, NULL);
+ #endif
+diff -ru a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
+--- a/gfx/drivers_context/drm_ctx.c
++++ b/gfx/drivers_context/drm_ctx.c
+@@ -769,6 +769,63 @@
+    return true;
+ }
+ 
++/* LAB, in no build (tools/a53/gaming-trial/exit). When quitting begins, nothing
++ * draws any more. How soon can a picture that is ready, the menu's old one, be on
++ * the panel from here, and what does a copy of this process cost? Then everything
++ * goes on as usual. Times are CLOCK_MONOTONIC, in ms. */
++#include <sys/wait.h>
++#include "../video_thread_wrapper.h"
++struct timespec bird_probe_asked;
++static int bird_probe_flips = -1;
++
++static double bird_probe_now(void)
++{
++   return bird_pace_now() / 1e6;
++}
++
++void bird_exit_probe(void)
++{
++   video_driver_state_t *video_st = video_state_get_ptr();
++   double quit = bird_probe_now(), idle, shown, copied, gone;
++   drmVBlank blank = {0};
++   int failed;
++   pid_t copy;
++   FILE *log;
++   if (access("/run/bird/exit-probe", F_OK) || g_drm_fd < 0 || !g_orig_crtc || !g_orig_crtc->buffer_id)
++      return;
++   if (VIDEO_DRIVER_IS_THREADED_INTERNAL(video_st))
++   {
++      thread_video_t *thr = (thread_video_t*)video_st->data;
++      slock_lock(thr->lock);
++      while (thr->frame.updated)
++         scond_wait(thr->cond_cmd, thr->lock);
++      slock_unlock(thr->lock);
++   }
++   idle   = bird_probe_now();
++   /* As drm_restore_crtc(), which the end does once more. It returns with the refresh. */
++   failed = drmModeSetCrtc(g_drm_fd, g_orig_crtc->crtc_id, g_orig_crtc->buffer_id,
++         g_orig_crtc->x, g_orig_crtc->y, &g_connector_id, 1, &g_orig_crtc->mode);
++   shown  = bird_probe_now();
++   blank.request.type = DRM_VBLANK_RELATIVE;
++   if (drmWaitVBlank(g_drm_fd, &blank))
++      memset(&blank, 0, sizeof(blank));
++   bird_probe_flips = 0;
++   if ((copy = fork()) == 0)
++      _exit(0);
++   copied = bird_probe_now();
++   if (copy > 0)
++      waitpid(copy, NULL, 0);
++   gone   = bird_probe_now();
++   if ((log = fopen("/run/bird/exit-probe.log", "a")))
++   {
++      fprintf(log, "asked %.3f quit %.3f idle %.3f shown %.3f refresh %.3f failed %d copied %.3f gone %.3f threaded %d\n",
++            bird_probe_asked.tv_sec * 1e3 + bird_probe_asked.tv_nsec / 1e6, quit, idle, shown,
++            blank.reply.tval_sec * 1e3 + blank.reply.tval_usec / 1e3, failed, copied, gone,
++            (int)VIDEO_DRIVER_IS_THREADED_INTERNAL(video_st));
++      fclose(log);
++   }
++}
++
+ static void gfx_ctx_drm_swap_buffers(void *data)
+ {
+    gfx_ctx_drm_data_t        *drm = (gfx_ctx_drm_data_t*)data;
+@@ -777,6 +834,9 @@
+    int64_t gate, handed;
+    bool ahead;
+ 
++   if (bird_probe_flips >= 0)
++      bird_probe_flips++;
++
+    /* Recreate the surface */
+    if (switch_mode)
+    {
+@@ -902,6 +962,15 @@
+    if (!drm)
+       return;
+ 
++   if (bird_probe_flips >= 0)
++   {
++      FILE *log = fopen("/run/bird/exit-probe.log", "a");
++      if (log)
++      {
++         fprintf(log, "closing %.3f flips %d\n", bird_probe_now(), bird_probe_flips);
++         fclose(log);
++      }
++   }
+    /* Make sure we acknowledge all page-flips. */
+    gfx_ctx_drm_wait_flip(drm, true);
+    /* birdOS: our plane goes before the menu's picture comes back. */
+diff -ru a/retroarch.c b/retroarch.c
+--- a/retroarch.c
++++ b/retroarch.c
+@@ -9022,6 +9022,10 @@
+       /* Settle any manual replacement before snapshotting the final
+        * state. No two writers may publish the same slot out of order. */
+       bird_save_closing();
++      {
++         extern void bird_exit_probe(void);
++         bird_exit_probe();
++      }
+       bird_finish_states();
+       if (   settings->bools.savestate_auto_save
+           && runloop_st->current_core_type != CORE_TYPE_DUMMY)

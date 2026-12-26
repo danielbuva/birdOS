@@ -1428,7 +1428,11 @@ static void draw_part_result(const char *title, int damaged) {
     } else {
         draw_text(108, 150, "NOT ON THIS CARD", 3, paper);
         draw_text(108, 196, "THIS CARD WAS MADE WITHOUT IT", 2, paper);
-        draw_text(108, 226, "ADD IT WITH AN UPDATE", 2, paper);
+        /* Every part but this one is in Add or delete. */
+        if (strings_equal(title, "SAVE IMPORT"))
+            draw_text(108, 226, "ADD IT WITH AN UPDATE", 2, paper);
+        else
+            draw_text(108, 226, "ADD IT IN MANAGE, SOFTWARE", 2, paper);
     }
     draw_text(108, 405, "A OR B BACK", 2, paper);
 #ifndef BIRD_HOST_TEST
