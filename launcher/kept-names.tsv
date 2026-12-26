@@ -101,6 +101,7 @@ row	create-music
 row	create-writing
 row	manage-appearance
 row	manage-appearance-clips	the row is gone; nothing is released, so at most a hidden row shows again
+row	manage-appearance-colors
 row	manage-appearance-haptics	moved to manage-screen-haptics; nothing is released, so at most a hidden row shows again
 row	manage-appearance-home
 row	manage-appearance-picture
@@ -275,6 +276,8 @@ setting	language ru
 setting	language zh
 setting	lid-sound off
 setting	lock-mode kids
+setting	look-theme 1
+setting	look-theme 2
 setting	low-light 10
 setting	low-light 15
 setting	low-light 20

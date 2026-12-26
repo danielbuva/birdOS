@@ -6767,10 +6767,12 @@ static __attribute__((noinline, minsize)) int write_setting(u32 index, u32 value
     }
     if (index == SETTING_RECENT_GAMES) value = recent_choice(value);
 #ifdef LOOK_THEMES
-    /* The first is written too: the start may have been built with another. */
-    if (index == SETTING_LOOK_THEME)
-        return store_setting(LOOK_THEME_CARD ".tmp", LOOK_THEME_CARD,
-                             setting->choice[value].value);
+    /* A digit and a newline, as themes.py takes it. The first is written too:
+     * the start may have been built with another. */
+    if (index == SETTING_LOOK_THEME) {
+        char digit[3] = {(char)('0' + value), '\n', 0};
+        return store_setting(LOOK_THEME_CARD ".tmp", LOOK_THEME_CARD, digit);
+    }
 #endif
 #ifdef LOOK_HOME_DEFAULT
     /* No file means this look's own Home, so Everything is written down. */
