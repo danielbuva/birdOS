@@ -319,7 +319,7 @@ overlay = tmp / "worker.cpio"
 base = (image.parents[1] / "early/base.cpio.gz").read_bytes()
 overlay.write_bytes(base + bytes(-len(base) % 512) + archive + bytes(-len(archive) % 512))
 # A failed PID 1 assertion leaves the VM stopped until the timeout.
-subprocess.run(["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+subprocess.run(["qemu-system-aarch64", "-machine", "virt,gic-version=2", "-cpu", "cortex-a53",
                 "-m", "256", "-nodefaults", "-nographic", "-nic", "none", "-kernel", str(image),
                 "-initrd", str(overlay), "-append", "rdinit=/check panic=0"],
                check=True, timeout=15, stdin=subprocess.DEVNULL)

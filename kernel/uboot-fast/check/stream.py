@@ -144,7 +144,7 @@ def volume(files, layout):
 
 
 def run(work, ram, extra, marker, controller=False):
-    cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+    cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=2", "-cpu", "cortex-a53",
            "-m", str(ram), "-smp", "2", "-nodefaults", "-nographic", "-icount", "shift=0",
            "-serial", "stdio", "-nic", "none", "-kernel", "entry", "-append",
            "rdinit=/bird-check panic=0 boot=LABEL=BIRD disk=FILE=BIRD-STORAGE quiet bird_release=source-test"]

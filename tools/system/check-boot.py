@@ -78,7 +78,7 @@ def check(boot, fixture, ram):
         tmp = Path(directory)
         (tmp / "initrd").write_bytes(base + bytes(-len(base) % 512) + overlay)
         (tmp / "reference").write_bytes(struct.pack("<Q", len(image)) + image)
-        cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+        cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=2", "-cpu", "cortex-a53",
                "-m", str(ram), "-smp", "2", "-nodefaults", "-nographic", "-icount", "shift=0",
                "-serial", "stdio", "-nic", "none", "-kernel", str(boot / "firmware/test-inline.bin"),
                "-initrd", str(tmp / "initrd"), "-append",

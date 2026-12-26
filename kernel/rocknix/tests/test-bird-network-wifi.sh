@@ -156,6 +156,7 @@ run() {
 		BIRD_UPTIME_PATH="$CASE/uptime" \
 		BIRD_WIFI_WANTED="$CASE/wifi-on" \
 		BIRD_SYS_CLASS_NET="$CASE/sys-net" \
+		BIRD_IPV6_PATH=/dev/null \
 		BIRD_SDIO_BUS="$CASE/sdio" \
 		BIRD_MMC_DRIVER="$CASE/mmc-driver" \
 		BIRD_TIMEOUT_PROGRAM="$TIMEOUT_PROGRAM" \

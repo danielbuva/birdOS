@@ -194,7 +194,7 @@ def md_status(image, ram):
                   (crc[0], want[0], crc[1], want[1]))
 
 
-def observe(core_path, spec, assets, output):
+def observe(core_path, spec, assets, output, checkpoint=None, restore=None):
     fmt = 0
     picture = None
     errors = []
@@ -326,6 +326,29 @@ def observe(core_path, spec, assets, output):
             ptr = core.retro_get_memory_data(2)
             return C.string_at(ptr, size) if ptr and 0 < size <= 1048576 else b""
 
+        # Optional review-only state lifecycle witness, with the same frontend
+        # negotiation and actual core API. Normal author oracles never use it.
+        if checkpoint is not None or restore is not None:
+            core.retro_serialize_size.restype = C.c_size_t
+            core.retro_serialize.argtypes = [C.c_void_p, C.c_size_t]
+            core.retro_serialize.restype = C.c_bool
+            core.retro_unserialize.argtypes = [C.c_void_p, C.c_size_t]
+            core.retro_unserialize.restype = C.c_bool
+            if restore is not None:
+                if not 0 < len(restore) <= 8 << 20:
+                    raise ValueError("invalid state review length")
+                state = C.create_string_buffer(restore, len(restore))
+                if not core.retro_unserialize(state, len(restore)):
+                    raise RuntimeError("core refused saved state")
+            def snapshot():
+                size = core.retro_serialize_size()
+                if not 0 < size <= 8 << 20:
+                    raise RuntimeError("invalid state review size")
+                state = C.create_string_buffer(size)
+                if not core.retro_serialize(state, size):
+                    raise RuntimeError("core refused state capture")
+                return state.raw
+
         method = spec["oracle"]
         pad_test = method in ("md-pad", "pce-pad")
         samples = {}
@@ -345,6 +368,8 @@ def observe(core_path, spec, assets, output):
             if pad_test:
                 stage, active_mask = pad_mask(method, frame)
             core.retro_run()
+            if checkpoint is not None:
+                checkpoint(frame + 1, snapshot(), memory(), picture)
             if pad_test:
                 ram = memory()
                 sample = None

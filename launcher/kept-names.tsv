@@ -179,6 +179,7 @@ row	manage-screen-dimming
 row	manage-screen-haptics
 row	manage-screen-keepplaying
 row	manage-screen-lid
+row	manage-screen-pip
 row	manage-screen-sound
 row	manage-screen-step
 row	manage-screen-step-brightness
@@ -243,9 +244,9 @@ setting	game-language off
 setting	haptics light
 setting	haptics medium
 setting	haptics strong
-setting	keep-playing off
 setting	home-style games
 setting	home-style systems
+setting	keep-playing off
 setting	language de
 setting	language es
 setting	language fr
@@ -279,6 +280,7 @@ setting	pictures behind
 setting	pictures off
 setting	pictures rows
 setting	pictures video
+setting	pip off
 setting	plug-in off
 setting	plug-in on
 setting	power-mode performance

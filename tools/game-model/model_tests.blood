@@ -44,3 +44,11 @@ test "it goes on after a failure" { behind("it goes on after a failure", .{ stop
 test "a failure stops every power off" { behind("a failure stops every power off", .{ off_goes_on: false }, true) }
 test "the lid freezes what closes" { behind("the lid freezes what closes", .{ lid_spares: false }, true) }
 test "the supervisor forgets" { behind("the supervisor forgets", .{ finds: false }, true) }
+
+test "the video window" { window("the video window", .{}, false) }
+test "nobody waits for its player" { window("nobody waits for its player", .{ reaps: false }, true) }
+test "silent after a refused video" { window("silent after a refused video", .{ sounds: false }, true) }
+test "covered by no menu" { window("covered by no menu", .{ covers_late: false }, true) }
+test "a window in a bag" { window("a window in a bag", .{ drops: false }, true) }
+test "a button held for good" { window("a button held for good", .{ looks_again: false }, true) }
+test "a window opened again at once" { window("a window opened again at once", .{ file_first: false }, true) }

@@ -1,0 +1,520 @@
+Linux 7.0.11, after driver-match.patch and sysfs-activate.patch. What a start does with names,
+in fewer steps and with the same results. 150,000 of 169,000 comparisons end at the first letter
+and most others at the second, so look at those before calling strcmp(). A driver isn't compared with devices that have theirs
+already. A short text is formatted once, not twice. A file in /sys gets its number from a count,
+not from a tree of numbers nobody searches, and takes its parent's lock once, not twice.
+docs/LINUX_BEFORE_MENU.md#names.
+--- a/crypto/algapi.c
++++ b/crypto/algapi.c
+@@ -258,7 +258,7 @@
+ 		if (crypto_is_larval(q))
+ 			continue;
+ 
+-		if (strcmp(alg->cra_name, q->cra_name))
++		if (!str_same(alg->cra_name, q->cra_name))
+ 			continue;
+ 
+ 		if (strcmp(alg->cra_driver_name, q->cra_driver_name) &&
+@@ -326,9 +326,9 @@
+ 			continue;
+ 		}
+ 
+-		if (!strcmp(q->cra_driver_name, alg->cra_name) ||
+-		    !strcmp(q->cra_driver_name, alg->cra_driver_name) ||
+-		    !strcmp(q->cra_name, alg->cra_driver_name))
++		if (str_same(q->cra_driver_name, alg->cra_name) ||
++		    str_same(q->cra_driver_name, alg->cra_driver_name) ||
++		    str_same(q->cra_name, alg->cra_driver_name))
+ 			goto err;
+ 	}
+ 
+--- a/drivers/base/dd.c
++++ b/drivers/base/dd.c
+@@ -1274,6 +1274,14 @@
+ 	int ret;
+ 
+ 	/*
++	 * A device that has its driver can't get another, so don't compare
++	 * names with it. One whose first driver is still starting goes on
++	 * below, because that driver may yet give up.
++	 */
++	if (device_is_bound(dev))
++		return 0;
++
++	/*
+ 	 * Lock device and try to bind to it. We drop the error
+ 	 * here and always return 0, because we need to keep trying
+ 	 * to bind to devices and some drivers will return an error
+--- a/drivers/base/platform.c
++++ b/drivers/base/platform.c
+@@ -1121,7 +1121,7 @@
+ 			struct platform_device *pdev)
+ {
+ 	while (id->name[0]) {
+-		if (strcmp(pdev->name, id->name) == 0) {
++		if (str_same(pdev->name, id->name)) {
+ 			pdev->id_entry = id;
+ 			return id;
+ 		}
+@@ -1367,7 +1367,7 @@
+ 		return platform_match_id(pdrv->id_table, pdev) != NULL;
+ 
+ 	/* fall-back to driver name match */
+-	return (strcmp(pdev->name, drv->name) == 0);
++	return str_same(pdev->name, drv->name);
+ }
+ 
+ static int platform_uevent(const struct device *dev, struct kobj_uevent_env *env)
+--- a/drivers/of/base.c
++++ b/drivers/of/base.c
+@@ -84,7 +84,7 @@
+ {
+ 	const char *match = __of_get_property(np, "device_type", NULL);
+ 
+-	return np && match && type && !strcmp(match, type);
++	return np && match && type && str_same(match, type);
+ }
+ 
+ #define EXCLUDED_DEFAULT_CELLS_PLATFORMS ( \
+@@ -216,7 +216,7 @@
+ 		return NULL;
+ 
+ 	for (pp = np->properties; pp; pp = pp->next) {
+-		if (of_prop_cmp(pp->name, name) == 0) {
++		if (str_same(pp->name, name)) {
+ 			if (lenp)
+ 				*lenp = pp->length;
+ 			break;
+--- a/drivers/of/fdt.c
++++ b/drivers/of/fdt.c
+@@ -121,7 +121,7 @@
+ 			continue;
+ 		}
+ 
+-		if (!strcmp(pname, "name"))
++		if (str_same(pname, "name"))
+ 			has_name = true;
+ 
+ 		pp = unflatten_dt_alloc(mem, sizeof(struct property),
+@@ -135,8 +135,8 @@
+ 		 * appear and have different values, things
+ 		 * will get weird. Don't do that.
+ 		 */
+-		if (!strcmp(pname, "phandle") ||
+-		    !strcmp(pname, "linux,phandle")) {
++		if (str_same(pname, "phandle") ||
++		    str_same(pname, "linux,phandle")) {
+ 			if (!np->phandle)
+ 				np->phandle = be32_to_cpup(val);
+ 		}
+@@ -145,7 +145,7 @@
+ 		 * used in pSeries dynamic device tree
+ 		 * stuff
+ 		 */
+-		if (!strcmp(pname, "ibm,phandle"))
++		if (str_same(pname, "ibm,phandle"))
+ 			np->phandle = be32_to_cpup(val);
+ 
+ 		pp->name   = (char *)pname;
+--- a/drivers/pinctrl/core.c
++++ b/drivers/pinctrl/core.c
+@@ -153,7 +153,7 @@
+ 		pin = pctldev->desc->pins[i].number;
+ 		desc = pin_desc_get(pctldev, pin);
+ 		/* Pin space may be sparse */
+-		if (desc && !strcmp(name, desc->name))
++		if (desc && str_same(name, desc->name))
+ 			return pin;
+ 	}
+ 
+@@ -628,7 +628,7 @@
+ 	while (selector < ngroups) {
+ 		const char *gname = ops->get_group_name(pctldev, selector);
+ 
+-		if (gname && !strcmp(function, gname))
++		if (gname && str_same(function, gname))
+ 			return selector;
+ 
+ 		selector++;
+@@ -743,7 +743,7 @@
+ 	while (group_selector < ngroups) {
+ 		const char *gname = pctlops->get_group_name(pctldev,
+ 							    group_selector);
+-		if (gname && !strcmp(gname, pin_group)) {
++		if (gname && str_same(gname, pin_group)) {
+ 			dev_dbg(pctldev->dev,
+ 				"found group selector %u for %s\n",
+ 				group_selector,
+@@ -1082,7 +1082,7 @@
+ 	/* Iterate over the pin control maps to locate the right ones */
+ 	for_each_pin_map(maps_node, map) {
+ 		/* Map must be for this device */
+-		if (strcmp(map->dev_name, devname))
++		if (!str_same(map->dev_name, devname))
+ 			continue;
+ 		/*
+ 		 * If pctldev is not null, we are claiming hog for it,
+--- a/drivers/pinctrl/sunxi/pinctrl-sunxi.c
++++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
+@@ -128,7 +128,7 @@
+ 	for (i = 0; i < pctl->ngroups; i++) {
+ 		struct sunxi_pinctrl_group *grp = pctl->groups + i;
+ 
+-		if (!strcmp(grp->name, group))
++		if (str_same(grp->name, group))
+ 			return grp;
+ 	}
+ 
+@@ -146,7 +146,7 @@
+ 		if (!func[i].name)
+ 			break;
+ 
+-		if (!strcmp(func[i].name, name))
++		if (str_same(func[i].name, name))
+ 			return func + i;
+ 	}
+ 
+@@ -164,11 +164,11 @@
+ 	for (i = 0; i < pctl->desc->npins; i++) {
+ 		const struct sunxi_desc_pin *pin = pctl->desc->pins + i;
+ 
+-		if (!strcmp(pin->pin.name, pin_name)) {
++		if (str_same(pin->pin.name, pin_name)) {
+ 			struct sunxi_desc_function *func = pin->functions;
+ 
+ 			while (func->name) {
+-				if (!strcmp(func->name, func_name) &&
++				if (str_same(func->name, func_name) &&
+ 					(!func->variant ||
+ 					func->variant & variant))
+ 					return func;
+@@ -195,7 +195,7 @@
+ 			struct sunxi_desc_function *func = pin->functions;
+ 
+ 			while (func->name) {
+-				if (!strcmp(func->name, func_name))
++				if (str_same(func->name, func_name))
+ 					return func;
+ 
+ 				func++;
+@@ -1364,7 +1364,7 @@
+ 
+ 	while (func->name) {
+ 		/* function already there */
+-		if (strcmp(func->name, name) == 0) {
++		if (str_same(func->name, name)) {
+ 			func->ngroups++;
+ 			return -EEXIST;
+ 		}
+@@ -1440,7 +1440,7 @@
+ 				continue;
+ 
+ 			/* Create interrupt mapping while we're at it */
+-			if (!strcmp(func->name, "irq")) {
++			if (str_same(func->name, "irq")) {
+ 				int irqnum = func->irqnum + func->irqbank * IRQ_PER_BANK;
+ 				pctl->irq_array[irqnum] = pin->pin.number;
+ 			}
+--- a/fs/kernfs/dir.c
++++ b/fs/kernfs/dir.c
+@@ -368,7 +368,9 @@
+ 
+ /**
+  *	kernfs_link_sibling - link kernfs_node into sibling rbtree
++ *	@root: the root @kn belongs to
+  *	@kn: kernfs_node of interest
++ *	@stamp: whether the parent's times change with it
+  *
+  *	Link @kn into its sibling rbtree which starts from
+  *	@kn->parent->dir.children.
+@@ -379,7 +381,8 @@
+  *	Return:
+  *	%0 on success, -EEXIST on failure.
+  */
+-static int kernfs_link_sibling(struct kernfs_node *kn)
++static int kernfs_link_sibling(struct kernfs_root *root, struct kernfs_node *kn,
++			       bool stamp)
+ {
+ 	struct rb_node *parent = NULL;
+ 	struct kernfs_node *kn_parent;
+@@ -408,11 +411,15 @@
+ 	rb_insert_color(&kn->rb, &kn_parent->dir.children);
+ 
+ 	/* successfully added, account subdir number */
+-	down_write(&kernfs_root(kn)->kernfs_iattr_rwsem);
++	down_write(&root->kernfs_iattr_rwsem);
+ 	if (kernfs_type(kn) == KERNFS_DIR)
+ 		kn_parent->dir.subdirs++;
+ 	kernfs_inc_rev(kn_parent);
+-	up_write(&kernfs_root(kn)->kernfs_iattr_rwsem);
++	if (stamp && kn_parent->iattr) {
++		ktime_get_real_ts64(&kn_parent->iattr->ia_ctime);
++		kn_parent->iattr->ia_mtime = kn_parent->iattr->ia_ctime;
++	}
++	up_write(&root->kernfs_iattr_rwsem);
+ 
+ 	return 0;
+ }
+@@ -557,6 +564,16 @@
+ }
+ EXPORT_SYMBOL_GPL(kernfs_get);
+ 
++static void kernfs_drop_id(struct kernfs_root *root, struct kernfs_node *kn)
++{
++	if (!kernfs_finds_ids(root))
++		return;
++
++	spin_lock(&root->kernfs_idr_lock);
++	idr_remove(&root->ino_idr, (u32)kernfs_ino(kn));
++	spin_unlock(&root->kernfs_idr_lock);
++}
++
+ static void kernfs_free_rcu(struct rcu_head *rcu)
+ {
+ 	struct kernfs_node *kn = container_of(rcu, struct kernfs_node, rcu);
+@@ -601,9 +618,7 @@
+ 	if (kernfs_type(kn) == KERNFS_LINK)
+ 		kernfs_put(kn->symlink.target_kn);
+ 
+-	spin_lock(&root->kernfs_idr_lock);
+-	idr_remove(&root->ino_idr, (u32)kernfs_ino(kn));
+-	spin_unlock(&root->kernfs_idr_lock);
++	kernfs_drop_id(root, kn);
+ 
+ 	call_rcu(&kn->rcu, kernfs_free_rcu);
+ 
+@@ -637,6 +652,32 @@
+ 	return NULL;
+ }
+ 
++static int kernfs_take_id(struct kernfs_root *root, struct kernfs_node *kn)
++{
++	u32 id_highbits;
++	int ret;
++
++	if (!kernfs_finds_ids(root)) {
++		kn->id = atomic64_inc_return_relaxed(&root->last_id);
++		return 0;
++	}
++
++	idr_preload(GFP_KERNEL);
++	spin_lock(&root->kernfs_idr_lock);
++	ret = idr_alloc_cyclic(&root->ino_idr, kn, 1, 0, GFP_ATOMIC);
++	if (ret >= 0 && ret < root->last_id_lowbits)
++		root->id_highbits++;
++	id_highbits = root->id_highbits;
++	root->last_id_lowbits = ret;
++	spin_unlock(&root->kernfs_idr_lock);
++	idr_preload_end();
++	if (ret < 0)
++		return ret;
++
++	kn->id = (u64)id_highbits << 32 | ret;
++	return 0;
++}
++
+ static struct kernfs_node *__kernfs_new_node(struct kernfs_root *root,
+ 					     struct kernfs_node *parent,
+ 					     const char *name, umode_t mode,
+@@ -644,7 +685,6 @@
+ 					     unsigned flags)
+ {
+ 	struct kernfs_node *kn;
+-	u32 id_highbits;
+ 	int ret;
+ 
+ 	name = kstrdup_const(name, GFP_KERNEL);
+@@ -655,20 +695,10 @@
+ 	if (!kn)
+ 		goto err_out1;
+ 
+-	idr_preload(GFP_KERNEL);
+-	spin_lock(&root->kernfs_idr_lock);
+-	ret = idr_alloc_cyclic(&root->ino_idr, kn, 1, 0, GFP_ATOMIC);
+-	if (ret >= 0 && ret < root->last_id_lowbits)
+-		root->id_highbits++;
+-	id_highbits = root->id_highbits;
+-	root->last_id_lowbits = ret;
+-	spin_unlock(&root->kernfs_idr_lock);
+-	idr_preload_end();
++	ret = kernfs_take_id(root, kn);
+ 	if (ret < 0)
+ 		goto err_out2;
+ 
+-	kn->id = (u64)id_highbits << 32 | ret;
+-
+ 	atomic_set(&kn->count, 1);
+ 	atomic_set(&kn->active, KN_DEACTIVATED_BIAS);
+ 	RB_CLEAR_NODE(&kn->rb);
+@@ -703,9 +733,7 @@
+ 		kmem_cache_free(kernfs_iattrs_cache, kn->iattr);
+ 	}
+  err_out3:
+-	spin_lock(&root->kernfs_idr_lock);
+-	idr_remove(&root->ino_idr, (u32)kernfs_ino(kn));
+-	spin_unlock(&root->kernfs_idr_lock);
++	kernfs_drop_id(root, kn);
+  err_out2:
+ 	kmem_cache_free(kernfs_node_cache, kn);
+  err_out1:
+@@ -747,7 +775,8 @@
+  * @id: the target node id
+  *
+  * @id's lower 32bits encode ino and upper gen.  If the gen portion is
+- * zero, all generations are matched.
++ * zero, all generations are matched.  Finds nothing in a root without
++ * kernfs_finds_ids().
+  *
+  * Return: %NULL on failure,
+  * otherwise a kernfs node with reference counter incremented.
+@@ -820,7 +849,6 @@
+ int kernfs_add_one(struct kernfs_node *kn)
+ {
+ 	struct kernfs_root *root = kernfs_root(kn);
+-	struct kernfs_iattrs *ps_iattr;
+ 	struct kernfs_node *parent;
+ 	bool has_ns;
+ 	int ret;
+@@ -844,21 +872,11 @@
+ 
+ 	kn->hash = kernfs_name_hash(kernfs_rcu_name(kn), kn->ns);
+ 
+-	ret = kernfs_link_sibling(kn);
++	/* This also updates the times of the parent */
++	ret = kernfs_link_sibling(root, kn, true);
+ 	if (ret)
+ 		goto out_unlock;
+ 
+-	/* Update timestamps on the parent */
+-	down_write(&root->kernfs_iattr_rwsem);
+-
+-	ps_iattr = parent->iattr;
+-	if (ps_iattr) {
+-		ktime_get_real_ts64(&ps_iattr->ia_ctime);
+-		ps_iattr->ia_mtime = ps_iattr->ia_ctime;
+-	}
+-
+-	up_write(&root->kernfs_iattr_rwsem);
+-
+ 	/*
+ 	 * Activate the new node unless CREATE_DEACTIVATED is requested.
+ 	 * If not activated here, the kernfs user is responsible for
+@@ -1030,6 +1048,8 @@
+ 	if (!root)
+ 		return ERR_PTR(-ENOMEM);
+ 
++	/* Decides how the first node gets its number */
++	root->flags = flags;
+ 	idr_init(&root->ino_idr);
+ 	spin_lock_init(&root->kernfs_idr_lock);
+ 	init_rwsem(&root->kernfs_rwsem);
+@@ -1062,7 +1082,6 @@
+ 	kn->dir.root = root;
+ 
+ 	root->syscall_ops = scops;
+-	root->flags = flags;
+ 	root->kn = kn;
+ 	init_waitqueue_head(&root->deactivate_waitq);
+ 
+@@ -1839,7 +1858,7 @@
+ 	}
+ 
+ 	kn->hash = kernfs_name_hash(new_name ?: old_name, kn->ns);
+-	kernfs_link_sibling(kn);
++	kernfs_link_sibling(root, kn, false);
+ 
+ 	if (new_name && !is_kernel_rodata((unsigned long)old_name))
+ 		kfree_rcu_mightsleep(old_name);
+--- a/fs/kernfs/kernfs-internal.h
++++ b/fs/kernfs/kernfs-internal.h
+@@ -37,6 +37,7 @@
+ 	unsigned int		flags;	/* KERNFS_ROOT_* flags */
+ 
+ 	/* private fields, do not use outside kernfs proper */
++	atomic64_t		last_id;	/* if kernfs_finds_ids() is false */
+ 	struct idr		ino_idr;
+ 	spinlock_t		kernfs_idr_lock;	/* root->ino_idr */
+ 	u32			last_id_lowbits;
+@@ -80,6 +81,16 @@
+ }
+ 
+ /*
++ * Only cgroup looks nodes up by their number. The others, sysfs among them, need numbers that
++ * never come twice, and a 64-bit count hands out the same ones (1, 2, 3, ...) without a tree.
++ */
++static inline bool kernfs_finds_ids(const struct kernfs_root *root)
++{
++	return sizeof(ino_t) < sizeof(u64) ||
++	       (root->flags & KERNFS_ROOT_SUPPORT_EXPORTOP);
++}
++
++/*
+  * mount.c
+  */
+ struct kernfs_super_info {
+--- a/include/linux/compiler-context-analysis.h
++++ b/include/linux/compiler-context-analysis.h
+@@ -169,8 +169,8 @@
+ # define __try_acquire_shared_ctx_lock(var, ret)	(ret)
+ # define __release_ctx_lock(var)			do { } while (0)
+ # define __release_shared_ctx_lock(var)		do { } while (0)
+-# define __assume_ctx_lock(var)			do { (void)(var); } while (0)
+-# define __assume_shared_ctx_lock(var)			do { (void)(var); } while (0)
++# define __assume_ctx_lock(var)			do { (void)sizeof(var); } while (0)
++# define __assume_shared_ctx_lock(var)			do { (void)sizeof(var); } while (0)
+ # define context_lock_struct(name, ...)		struct __VA_ARGS__ name
+ # define disable_context_analysis()
+ # define enable_context_analysis()
+--- a/include/linux/string.h
++++ b/include/linux/string.h
+@@ -160,6 +160,12 @@
+ #ifndef __HAVE_ARCH_STRCMP
+ extern int strcmp(const char *,const char *);
+ #endif
++
++/* Are two names the same? Nearly all that aren't differ in the first two letters. */
++static __always_inline bool str_same(const char *a, const char *b)
++{
++	return a[0] == b[0] && (!a[0] || a[1] == b[1]) && !strcmp(a, b);
++}
+ #ifndef __HAVE_ARCH_STRNCMP
+ extern int strncmp(const char *,const char *,__kernel_size_t);
+ #endif
+--- a/lib/kasprintf.c
++++ b/lib/kasprintf.c
+@@ -14,18 +14,23 @@
+ /* Simplified asprintf. */
+ char *kvasprintf(gfp_t gfp, const char *fmt, va_list ap)
+ {
++	/* Written once if it is short. Only the first bytes are ever read. */
++	char small[64] __uninitialized;
+ 	unsigned int first, second;
+ 	char *p;
+ 	va_list aq;
+ 
+ 	va_copy(aq, ap);
+-	first = vsnprintf(NULL, 0, fmt, aq);
++	first = vsnprintf(small, sizeof(small), fmt, aq);
+ 	va_end(aq);
+ 
+ 	p = kmalloc_track_caller(first+1, gfp);
+ 	if (!p)
+ 		return NULL;
+ 
++	if (first < sizeof(small))
++		return memcpy(p, small, first + 1);
++
+ 	second = vsnprintf(p, first+1, fmt, ap);
+ 	WARN(first != second, "different return values (%u and %u) from vsnprintf(\"%s\", ...)",
+ 	     first, second, fmt);
+--- a/lib/kobject.c
++++ b/lib/kobject.c
+@@ -909,7 +909,7 @@
+ 	spin_lock(&kset->list_lock);
+ 
+ 	list_for_each_entry(k, &kset->list, entry) {
+-		if (kobject_name(k) && !strcmp(kobject_name(k), name)) {
++		if (kobject_name(k) && str_same(kobject_name(k), name)) {
+ 			ret = kobject_get_unless_zero(k);
+ 			break;
+ 		}

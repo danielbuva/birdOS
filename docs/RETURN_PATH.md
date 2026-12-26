@@ -427,7 +427,7 @@ our start script removed the helper first, so it never came through in 13 exits 
 ## The menu first
 
 A port that saves for two seconds needs those two seconds, but the person doesn't. **Off:** it works
-only while `/run/bird/menu-first` exists. [Tried on C](#the-menu-first-on-c) with test ports, not yet with real ones. Ports only. A PSP and a DS game have the same compositor and could follow; RetroArch has its [own
+only while `/run/bird/menu-first` exists. [Tried on C](#the-menu-first-on-c) with test ports and two real ones. Ports only. A PSP and a DS game have the same compositor and could follow; RetroArch has its [own
 way](#saving-behind-the-menu).
 
 **What happens** ([bird-behind.h](../tools/system/bird-behind.h), all of it inside `bird-scope exit`, the program that the exit buttons start):
@@ -487,6 +487,17 @@ nothing for the port, but opened a page in the menu, which it now leaves out; wi
 awake until the save was done; with `bird-scope exit` killed the next start took over; a port that hangs was ended after 4.2 s. A restart asked for while a port had written 0.15 of 1 MB waited 2.9 s for the rest, and the save was whole
 after it (once).
 
+**Two real ports**, five exits each way, median and range in ms after the buttons:
+
+| Port | Menu, ordinary way | Menu first | The port is gone, ordinary way | Menu first |
+| --- | ---: | ---: | ---: | ---: |
+| 6 Feet Under (GameMaker) | 205 (197 to 219) | 24 (17 to 30) | 240 | 253 |
+| A Tower in the Forest (Godot) | 475 (466 to 503) | 25 (16 to 31) | 512 | 283 |
+
+"Ordinary way" is the repaired exit of build 23. Build 21 took 3,158 for the first one. In all 40 exits a picture stood on the panel, no program and no mount was left, and every file of both ports was as before. The
+sound was muted at the first look, after about 120 ms. The same port chosen again at once began after 620 ms and ran. The ordinary way ran with build 21's menu, the other with the newer one. No port with .NET or
+another runtime was on the card.
+
 **Measured on C** (build 21, by hand, four times with two real ports): the menu's picture was on the panel 12.1 to 18.7 ms after the port lost the display, with
 no picture between the two, and the ports lived on and could take the display back. Not measured: from the buttons to a usable menu.
 
@@ -537,7 +548,5 @@ the real panel, a real controller file, how the menu feels beside a port that sa
     shows what the large pages do. They must not make a single exit slower than the old range, which could happen when memory is in pieces: try it after an hour
     of play too. Resume must continue at the last picture every time.
 12. **Ports**: done on C, [above](#who-is-asked). Left: a port with a display program of its own, and one real port played, saved and left by a person.
-13. **[The menu first](#the-menu-first)**, with `touch /run/bird/menu-first`: the three ports of our own and two real ones, ten exits each, with and without it,
-    alternating. Milliseconds to the usable menu, every save whole, no black picture, the port's sound gone. Then, while one still closes: move through the menu,
-    choose the same game, choose another, take it back, close the lid, restart. Last, `kill -9` of `bird-scope exit`: the file must be gone within 20 s of the
-    next choice.
+13. **[The menu first](#the-menu-first)**: [done on C](#the-menu-first-on-c) with build 21 and the new files in memory. Left for the build that has them: ten exits with
+    `/run/bird/menu-first`, one port with .NET, and while one still closes, another game chosen and taken back.
