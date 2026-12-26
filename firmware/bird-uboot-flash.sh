@@ -12,6 +12,9 @@
 # DEV is the whole card: "auto" on the device (the disk that holds /flash),
 # /dev/mmcblk0 on Linux, or /dev/rdiskN on macOS (diskutil list).
 #
+# bird-uboot-check.py has to lie beside this script and needs Python. A file that it
+# finds broken is not written. To write one nevertheless: BIRD_UBOOT_BROKEN=yes.
+#
 # "write" refuses to run without a fresh backup and prints the exact restore
 # command. The backup is 1 MiB starting at byte 8192, which covers SPL, BL31,
 # U-Boot and the control DTB of any birdOS U-Boot. A card whose new U-Boot
@@ -67,6 +70,17 @@ prepare_dev() {
 		fail "first partition starts at sector $P1, inside the U-Boot window"
 }
 
+# Prints what is wrong with a loader file and fails, or prints what could not be checked.
+whole() { python3 -B "$(dirname "$0")/bird-uboot-check.py" "$1" 2>&1; }
+
+refuse_broken() {
+	found=$(whole "$FILE") || {
+		[ "${BIRD_UBOOT_BROKEN:-}" = yes ] || fail "$FILE: ${found:-can not be checked}; nothing written"
+		say "warning: written nevertheless: $found"
+	}
+	case $found in only*) say "$FILE: $found" ;; esac
+}
+
 has_header() { [ "$(od -An -c -j4 -N8 "$1" | tr -d ' ')" = eGON.BT0 ]; }
 
 # For a card without a loader, as a write that was cut short leaves it: the
@@ -74,7 +88,7 @@ has_header() { [ "$(od -An -c -j4 -N8 "$1" | tr -d ' ')" = eGON.BT0 ]; }
 earlier_backup() { # newest, or "first"
 	found=
 	for old in "$(dirname "$FILE")"/uboot-backup-*.bin ${BIRD_UBOOT_BACKUP:+"$BIRD_UBOOT_BACKUP"}; do
-		[ -f "$old" ] && [ "$(bytes "$old")" -eq $((AREA_SECTORS * SECTOR)) ] && has_header "$old" || continue
+		[ -f "$old" ] && [ "$(bytes "$old")" -eq $((AREA_SECTORS * SECTOR)) ] && has_header "$old" && whole "$old" >/dev/null || continue
 		found=$old
 		[ "${1:-}" != first ] || break
 	done
@@ -104,6 +118,12 @@ holds() {
 	cmp -s "$TMP/wanted" "$TMP/readback"
 }
 
+clear() {
+	# No first stage in this sector any more. What follows trusts that, so it is read back.
+	put /dev/zero "$1" 1
+	same /dev/zero "$1" 1
+}
+
 same() {
 	holds "$1" "$2" "$3" || fail "readback differs; restore with: $0 restore $DEV $BACKUP"
 }
@@ -119,7 +139,7 @@ place_copy() {
 	# As place, for sectors from COPY on: a header there always has a whole copy behind it.
 	holds "$1" $COPY "$2" && return 0
 	dd if="$DEV" of="$TMP/header" bs=$SECTOR skip=$((OFFSET_SECTORS + COPY)) count=1 2>/dev/null
-	! has_header "$TMP/header" || put /dev/zero $COPY 1
+	! has_header "$TMP/header" || clear $COPY
 	place "$1" $((COPY + 1)) $(($2 - 1))
 	place "$1" $COPY 1
 }
@@ -181,10 +201,10 @@ write_area() {
 			# The old front starts until the copy is there.
 			place "$1" $BEHIND $((count - BEHIND))
 			place_copy "$1" $((BEHIND - COPY))
-			put /dev/zero 0 1
+			clear 0
 		elif has_header "$TMP/area" || [ $old = no ]; then
 			# The old loader reaches over sector 512: a moment without any.
-			put /dev/zero 0 1
+			clear 0
 			place "$1" $BEHIND $((count - BEHIND))
 			place_copy "$1" $((BEHIND - COPY))
 		fi # else only the copy starts: the front goes before it
@@ -194,18 +214,18 @@ write_area() {
 		place_copy "$1" $((BEHIND - COPY))
 	elif [ "$count" -gt $COPY ] && alone "$1" && { [ $old = yes ] || holds "$1" 0 $COPY; }; then
 		# The copy starts until the front is there. After a cut it may be there already.
-		holds "$1" 0 $COPY || put /dev/zero 0 1
+		holds "$1" 0 $COPY || clear 0
 		place "$1" 1 $((COPY - 1))
 		place "$1" 0 1
 		place_copy "$1" $((count - COPY))
 	elif [ "$count" -gt $COPY ] && [ $old = yes ]; then
 		# The new loader reaches over the copy, which starts until its turn comes.
-		put /dev/zero 0 1
+		clear 0
 		place "$1" 1 $((COPY - 1))
 		place_copy "$1" $((count - COPY))
 		place "$1" 0 1
 	else
-		put /dev/zero 0 1
+		clear 0
 		put "$1" 1 $((count - 1))
 		same "$1" 1 $((count - 1))
 		put "$1" 0 1
@@ -213,7 +233,7 @@ write_area() {
 	same "$1" 0 $count
 }
 
-[ $# -eq 3 ] || { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# -eq 3 ] || { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 ACTION=$1
 DEV=$(resolve_dev "$2")
 FILE=$3
@@ -234,6 +254,7 @@ write)
 	size=$(bytes "$FILE")
 	[ "$size" -gt 40960 ] && [ "$size" -le $((AREA_SECTORS * SECTOR)) ] || fail "implausible image size $size"
 	has_header "$FILE" || fail "$FILE has no Allwinner SPL header"
+	refuse_broken
 	prepare_dev
 	BACKUP=${BIRD_UBOOT_BACKUP:-$(dirname "$FILE")/uboot-backup-$(date -u +%Y%m%dT%H%M%SZ).bin}
 	read_area "$TMP/area"
@@ -243,6 +264,10 @@ write)
 		first=$(earlier_backup first)
 		cp "$TMP/area" "$BACKUP"
 		say "backup of the current U-Boot: $BACKUP"
+		found=$(whole "$BACKUP") || {
+			say "warning: the card's own loader is not whole, so neither is this backup: $found"
+			[ -z "$first" ] || say "newest whole backup here: $(earlier_backup)"
+		}
 	else
 		BACKUP=$(earlier_backup)
 		say "the card holds no loader (was an earlier write cut short?), so no new backup"
@@ -271,6 +296,7 @@ restore)
 	[ -f "$FILE" ] || fail "missing backup $FILE"
 	[ "$(bytes "$FILE")" -eq $((AREA_SECTORS * SECTOR)) ] || fail "$FILE is not a 1 MiB backup"
 	has_header "$FILE" || fail "$FILE has no Allwinner SPL header"
+	refuse_broken
 	prepare_dev
 	BACKUP=$FILE
 	read_area "$TMP/area"

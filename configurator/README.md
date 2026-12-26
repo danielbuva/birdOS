@@ -14,12 +14,13 @@ remain live even with the [SD-only slot candidate](../kernel/rocknix/trim/README
 
 ## The page, step by step
 
-One HTML file with a few views; the address after `#` says which. A landing page (what it is, why, the card
-conversion, a drawn walk through the four phases, what's next), a setup welcome (`#setup`), a wizard (`#make-start`,
+One HTML file with a few views; the address after `#` says which. A landing page (what it is, the card
+conversion, a drawn walk through the four phases, the roadmap), a setup welcome (`#setup`), a wizard (`#make-start`,
 `-look`, `-games`, `-apps`, `-prefs`, `-review`, `-ready`), an installation guide (`#install`, `#install-keep-N`,
 `#install-fresh-N`) and short texts (systems, moving, licenses, roadmap, help and its questions). The one handheld
 moves to whichever view shows it. All of it comes from `catalog.json`, `apps.json`, `menu-data.json` and `codes.json`.
-The four phases keep their colours everywhere: configure, prepare, install, play.
+The four phases keep their colours everywhere: configure, prepare, install, play. The page never imitates footage of
+birdOS starting: speed is shown only with real clips and measured numbers.
 
 It describes the first release as it should be. What isn't true yet is in the private note, not on the page.
 The last wizard step shows the short code that birdOS Installer takes (`code.js`), and opened with `#installer=PORT`

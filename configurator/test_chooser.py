@@ -310,27 +310,27 @@ class Chooser(unittest.TestCase):
 
     def test_back_goes_to_where_the_page_was(self):
         self.open()
-        self.go("why")
-        self.sees("why")
-        link = self.page.locator('#why a[href="#q-speed"]')
+        self.go("move")
+        self.sees("move")
+        link = self.page.locator('#move a[href="#moving"]')
         link.scroll_into_view_if_needed()
         was = self.page.evaluate("scrollY")
         link.click()
-        self.reads("q-speed")
+        self.reads("moving")
         self.page.locator("#back").click()
-        self.sees("why")
+        self.sees("move")
         self.page.wait_for_function("was => Math.abs(scrollY - was) < 3", arg=was)
 
     def test_addresses_of_the_pages_before_this_one(self):
         """They are in posts, in issues and in people's bookmarks."""
-        views = dict(top="", home="", speed="why", move="move", news="news", nonsense="", start="make-start", plays="make-games", add="make-games",
+        views = dict(top="", home="", move="move", news="news", nonsense="", start="make-start", plays="make-games", add="make-games",
                      parts="make-games", themes="make-look", looks="make-look", look="make-look", apps="make-apps", tiles="make-prefs",
                      language="make-prefs", languages="make-prefs", get="make-review", make="make-review", summary="make-review",
                      build="make-review", card="make-review", share="make-review", send="make-ready", source="make-review", install="install",
                      **{"fine-tune": "make-prefs", "menu-layout": "make-prefs", "home-screen": "make-prefs",
                         "source=packs&languages=all&options=": "make-review"})
         texts = dict(help="help", features="features", systems="systems", folders="systems", included="systems", roadmap="roadmap",
-                     making="roadmap", converter="moving", **{"good-to-know": "about", "q-move": "moving", "update-file": "q-update", "q-gone": "help"},
+                     making="roadmap", converter="moving", speed="q-speed", **{"good-to-know": "about", "q-move": "moving", "update-file": "q-update", "q-gone": "help"},
                      **{"q-" + q: "q-" + q for q in
                         "back blue change drive experimental files games looks memory speed start undo update worked write".split()})
         for old, now in (views | texts).items():

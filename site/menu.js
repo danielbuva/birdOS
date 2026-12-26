@@ -51,7 +51,7 @@ var birdMenu = (function () {
       if (t >= 0) return tr(data.nodes.find(x => x[0] === S.tiles[t])[1], S.tiles[t]);
       if (n.target === "charge-limit") return (values[n.target] === undefined ? 80 : values[n.target]) + "%";
       if (n.target === "passthrough") return word(values[n.target] ? "on" : "off");
-      if (n.target === "language") return S.lang ? data.settings.language[["", "es", "pt"].indexOf(S.lang)][0] : "ENGLISH";
+      if (n.target === "language") return S.lang ? data.settings.language[Math.max(0, ["", ...Object.keys(data.languages)].indexOf(S.lang))][0] : "ENGLISH";
       return tr(data.settings[n.target][values[n.target] || 0][0]);
     }
     const INFO = { reserve: ["61 MB", "reserve-note"], "time-left": ["--", "left-learning"], "second-card": ["NONE", "card-none-note"] };
@@ -61,7 +61,7 @@ var birdMenu = (function () {
       if (!n) return "";
       if (n.kind === "info") return word(INFO[n.target][1]);
       if (n.kind !== "setting") return "";
-      if (n.target === "language") return data.settings.language[["", "es", "pt"].indexOf(S.lang)][1];
+      if (n.target === "language") return data.settings.language[Math.max(0, ["", ...Object.keys(data.languages)].indexOf(S.lang))][1];
       const all = data.settings[n.target];
       return tr(all[(all.length > 1 && values[n.target]) || 0][1]);
     }
