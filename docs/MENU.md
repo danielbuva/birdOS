@@ -342,7 +342,8 @@ For all of them:
 - **The row of the setting** is there only with the scraper installed.
   Its `part` is `app:scraper`: such a row needs that installed app. The menu reads the setting with the rows of installed apps.
 - **The files** are the scraper's, read with [bird-art.h](../apps/scraper/bird-art.h) and drawn as they are
-  beside the list: at most 288 by 272. A larger one counts as none. So does a system whose table is over 512 KB (16,000 games).
+  beside the list, at most 288 by 272. A larger picture counts as none. A system can have up to 65,536 entries
+  in its picture table. The menu reads the newest complete copy and checks its sum before using it.
 - **Code:** `launcher/bird-pictures.h`. The open menu is composed out of sight and copied, so the slide draws no text twice.
 
 ## Sounds, screensaver and clips

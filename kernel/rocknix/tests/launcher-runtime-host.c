@@ -119,6 +119,12 @@ static u32 fake_tile_word;
 static int fake_tile_word_there;
 static unsigned fake_tile_word_reads, fake_tile_word_writes;
 
+enum { TEST_ART_A = 80, TEST_ART_B, TEST_PIX };
+static struct test_art_file {
+    const void *data;
+    u64 size, bytes;
+} test_art[3];
+
 long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
                         long a4, long a5) {
     (void)a0;
@@ -127,6 +133,15 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     (void)a5;
     if (number == 56 && !strcmp((const char *)a1, TILE_WORD_PATH))
         return fake_tile_word_there ? FAKE_WORD_FD : -EIO_LINUX;
+    if (number == 67 && a0 >= TEST_ART_A && a0 <= TEST_PIX) {
+        struct test_art_file *f = &test_art[a0 - TEST_ART_A];
+        if ((u64)a3 >= f->size) return 0;
+        u64 bytes = f->size - (u64)a3;
+        if (bytes > (u64)a2) bytes = (u64)a2;
+        memcpy((void *)a1, (const u8 *)f->data + a3, bytes);
+        f->bytes += bytes;
+        return (long)bytes;
+    }
     if ((number == 67 || number == 68) && a0 == FAKE_WORD_FD) {
         if (a2 != 4 || a3) return -EIO_LINUX;
         if (number == 67) memcpy((void *)a1, &fake_tile_word, 4U);
@@ -4351,6 +4366,123 @@ static int run_pending_launch_ui_tests(void) {
     return ok;
 }
 
+/* A sorted table with the selected game at its far end. Other rows
+ * share a picture. The second copy can stop in the middle of a write. */
+static int run_art_table_tests(void) {
+    static struct {
+        struct art_head head;
+        struct art_entry entries[ART_MAX_ENTRIES];
+    } table;
+    static u8 blocks[ART_UNIT + 8U];
+    struct art_head torn = { .magic = ART_MAGIC, .serial = 6U, .count = 30000U };
+    const long files[] = {TEST_ART_A, TEST_ART_B, TEST_PIX};
+    const u32 counts[] = {1U, 16383U, 16384U, 30000U, ART_MAX_ENTRIES};
+    u64 target = art_hash(catalog_entry_path(0U));
+    int old_ready = storage_ready, ok = 1;
+    storage_ready = 1;
+    blocks[ART_UNIT] = 19U;
+    test_art[1] = (struct test_art_file){&torn, sizeof(torn), 0};
+    for (u32 k = 0; k < sizeof(counts) / sizeof(counts[0]); k++) {
+        u32 count = counts[k];
+        table.head = (struct art_head){.magic = ART_MAGIC, .serial = 5U, .count = count};
+        for (u32 i = 0; i < count; i++)
+            table.entries[i] = (struct art_entry){.game = i, .width = 4U, .height = 4U};
+        table.entries[count - 1U].game = target;
+        table.entries[count - 1U].at = 1U;
+        table.head.sum = art_sum(&table.head);
+        test_art[0] = (struct test_art_file){&table, sizeof(table.head) + count * sizeof(*table.entries), 0};
+        test_art[2] = (struct test_art_file){blocks, sizeof(blocks), 0};
+        close_art();
+        reset_fake_file(-ENOENT, 0, 0);
+        set_fake_open_script(files, 3U);
+        read_picture(0U);
+        ok &= check(picture_width == 4U && picture_height == 4U && picture_blocks[0] == 19U,
+                    "the intact table behind a torn one lost its last cover");
+        u64 total = test_art[0].bytes;
+        ok &= check(total == test_art[0].size, "the table was not read exactly once");
+        read_picture(1U);
+        ok &= check(!picture_width && test_art[0].bytes == total && test_art[2].bytes == 8U,
+                    "a missing cover read pixels or reopened the table");
+        test_art[2].size--;
+        read_picture(0U);
+        ok &= check(!picture_width, "a short picture left a cover on screen");
+    }
+    close_art();
+    table.head.count = ART_MAX_ENTRIES + 1U;
+    test_art[0].bytes = 0U;
+    reset_fake_file(-ENOENT, 0, 0);
+    set_fake_open_script(files, 3U);
+    read_picture(0U);
+    ok &= check(!picture_width && test_art[0].bytes == sizeof(table.head),
+                "an oversized table was read past its header");
+    close_art();
+    forget_pictures();
+    storage_ready = old_ready;
+    return ok;
+}
+
+static u32 reference_letter(u32 initial) {
+    if (initial >= 'a' && initial <= 'z') initial -= 'a' - 'A';
+    return initial >= 'A' && initial <= 'Z' ? initial : 0U;
+}
+
+static int run_letter_tests(void) {
+    struct catalog_view saved = catalog;
+    u32 old_view = view, old_row = selection, system = active_system, category = active_media_category;
+    static u32 offsets[CATALOG_ENTRY_CAPACITY];
+    static char pool[256][2];
+    const char *sets[] = {"01[]~", "AAAAAAAAAA", "!@AZ[", "0129AZ[_~", "ABCDEFGLMNOQSTZ",
+                          "bBA?AabB!aZ[z", "!!1AABBCDEZ[~"};
+    u32 count, first = 0U, seed = 6207U;
+    int ok = 1;
+    for (u32 n = 0; n < 256U; n++) pool[n][0] = (char)n;
+    catalog.pool = &pool[0][0];
+    active_system = active_media_category = 0U;
+    catalog.system_counts = catalog.media_category_counts = &count;
+    catalog.system_firsts = catalog.media_category_firsts = &first;
+    catalog.entry_name_offsets = catalog.media_entry_name_offsets = offsets;
+    for (u32 trial = 0; trial < 70U && ok; trial++) {
+        u32 which = trial % (sizeof(sets) / sizeof(sets[0]));
+        const char *set = sets[which];
+        catalog.ordered_initials = which != 5U && trial % 4U != 0U;
+        view = trial % 2U ? VIEW_GAMES : VIEW_MEDIA_ENTRIES;
+        count = 0U;
+        for (const char *p = set; *p; p++) {
+            seed = seed * 1664525U + 1013904223U;
+            u32 run = (seed >> 12) % 51U;
+            while (run--) offsets[count++] = (u32)*p * 2U;
+        }
+        /* Walk from every row in both directions, including L2 at
+         * the start and R2 from the last run. */
+        for (selection = 0; selection < count && ok; selection++) {
+            u32 next = selection;
+            u32 previous = selection ? selection : count;
+            u32 initial = reference_letter(offsets[next] / 2U);
+            while (next < count && reference_letter(offsets[next] / 2U) == initial) next++;
+            initial = reference_letter(offsets[previous - 1U] / 2U);
+            while (previous && reference_letter(offsets[previous - 1U] / 2U) == initial) previous--;
+            ok &= check(letter_steps(1) == next - selection &&
+                        letter_steps(-1) == (selection ? selection : count) - previous,
+                        "a letter jump skipped a different group than a row-by-row walk");
+        }
+    }
+    view = VIEW_GAMES;
+    catalog.ordered_initials = 1U;
+    selection = count = 0U;
+    ok &= check(!letter_steps(-1) && !letter_steps(1), "a jump moved in an empty list");
+    count = CATALOG_ENTRY_CAPACITY;
+    for (u32 i = 0; i < count; i++) offsets[i] = 2U * 'Q';
+    offsets[count - 1U] = 2U * 'Z';
+    ok &= check(letter_steps(1) == count - 1U && letter_steps(-1) == 1U,
+                "a jump missed the last entry in a full list");
+    catalog = saved;
+    active_system = system;
+    active_media_category = category;
+    view = old_view;
+    selection = old_row;
+    return ok;
+}
+
 static int run_jump_tests(void) {
     const u32 lengths[] = {1U, 2U, 5U, 9U, 10U, 39U, 1000U, 30000U, 65536U};
     u32 seed = 27491U;
@@ -7904,6 +8036,8 @@ int main(void) {
     ok &= run_choices_tests();
     ok &= run_ds_choice_tests();
     ok &= run_pending_launch_ui_tests();
+    ok &= run_art_table_tests();
+    ok &= run_letter_tests();
     ok &= run_jump_tests();
     ok &= run_navigation_batch_tests();
     ok &= run_resume_diagnostic_tests();

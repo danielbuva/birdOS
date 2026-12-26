@@ -27,8 +27,11 @@ static u32 picture_item = PICTURE_NOT_READ;
 static u32 picture_rest_item = PICTURE_NOT_READ;
 static u64 picture_due_ms;
 
-/* The table of one system and its open .pix file. */
-static u64 art_table[(512U * 1024U) / 8U];
+/* The table of one system and its open .pix file. Only the part read
+ * takes memory. Keep both ends on page boundaries for discard_pages. */
+#define ART_TABLE_BYTES (sizeof(struct art_head) + ART_MAX_ENTRIES * sizeof(struct art_entry))
+static u64 art_table[(ART_TABLE_BYTES + RETURN_PAGE - 1U) / RETURN_PAGE * RETURN_PAGE / sizeof(u64)]
+    __attribute__((aligned(RETURN_PAGE)));
 static char art_system[32];
 static int art_pix_fd = -1;
 static u32 picture_width, picture_height; /* 0: the game has none */
@@ -110,11 +113,14 @@ static __attribute__((noinline, minsize)) int open_art(const char *system) {
     }
     for (u32 turn = 0U; turn < 2U && !found; turn++) {
         u32 i = head[1].serial > head[0].serial;
-        u64 bytes = sizeof(head[i]) +
-                    (u64)head[i].count * sizeof(struct art_entry);
-        found = head[i].serial && bytes <= sizeof(art_table) &&
-                read_exact(fd[i], art_table, bytes, 0U) == 0 &&
-                art_check(art_table, bytes) == head[i].serial;
+        if (!head[i].serial) break;
+        if (head[i].count <= ART_MAX_ENTRIES) {
+            struct art_head *table = (struct art_head *)art_table;
+            u64 bytes = (u64)head[i].count * sizeof(struct art_entry);
+            *table = head[i];
+            found = read_exact(fd[i], table + 1, bytes, sizeof(*table)) == 0 &&
+                    art_check(table, sizeof(*table) + bytes) == head[i].serial;
+        }
         head[i].serial = 0U;
     }
     for (u32 i = 0U; i < 2U; i++)
