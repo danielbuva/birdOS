@@ -90,7 +90,8 @@ get_controls() {
     export SDL_GAMECONTROLLERCONFIG_FILE="/tmp/gamecontrollerdb.txt"
     printf '%s' "$sdl_controllerconfig" >"$SDL_GAMECONTROLLERCONFIG_FILE"
     # funcs.txt 5 and later name PortMaster's own libraries, for what we lack.
-    export LD_LIBRARY_PATH=${clibs}${PM_LIBRARY_PATH:+:$PM_LIBRARY_PATH}
+    # The Vulkan add-on's driver, loader and SDL go first, when it is on the card.
+    export LD_LIBRARY_PATH=${VK_DRIVER_FILES:+${VK_DRIVER_FILES%/*}:}${clibs}${PM_LIBRARY_PATH:+:$PM_LIBRARY_PATH}
 }
 
 GPTOKEYB2="$ESUDO env LD_PRELOAD=$controlfolder/libinterpose.${DEVICE_ARCH}.so $controlfolder/gptokeyb2 $ESUDOKILL"

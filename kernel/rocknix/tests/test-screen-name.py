@@ -43,6 +43,7 @@ ALLOWED = {
     "apps/guide/get.py": ["birdOS-guide/"],
     "apps/radio/radio-data.c": ["birdOS-radio/"],
     "apps/radio/radio-player.c": ["birdOS-radio/"],
+    "apps/tv/app.c": ["birdOS-tv/"],
     "tools/system/bird-store.h": ["github.com/danielbuva/birdOS", '"-A", "birdOS"'],
     # Never on the screen: logs, unit names, module descriptions, a report file.
     "kernel/rocknix/stock-root/run-content.sh": ["ID=birdos", "--description='birdOS"],
