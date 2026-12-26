@@ -421,7 +421,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | ours | 18 | ≈0.0 MB | 18 |
 | own | 8 | ≈3.8 MB | 2 |
 | keep | 40 | ≈151 MB | 5 |
-| part | 36 | ≈581 MB | 8 |
+| part | 37 | ≈581 MB | 9 |
 | remove | 27 | ≈53.7 MB | 5 |
 
 ### Started by PID 1 and birdOS's own programs
@@ -462,6 +462,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | MPV, placebo, LuaJIT | ≈2.1 MB | bird-mpv-player.sh, Listen and Watch | keep | Lua serves only MPV's own scripts: check an MPV without it |
 | PPSSPP | ≈57.2 MB | bird-scope, PSP | part | Already the ppsspp part |
 | DraStic | 17.5 MB | bird-scope through start_drastic.sh, DS | part | No build holds it: the person adds their own (DSPERATE.md). Here: our settings, touch library and starter |
+| DSperate | ? | bird-scope, DS | part | The dsperate part: the open emulator for DS games, only on a card whose owner added it. It draws straight to the screen, without the compositor |
 | OpenBOR | ≈1.3 MB | bird-scope, OpenBOR | part | The openbor part, so that it can be left out |
 | OpenBOR starter and settings | ? | bird-scope, OpenBOR | keep | Under 10 KB |
 | KOReader | ≈109 MB | bird-scope, Read | part | Already the koreader part. Carries its own libraries |

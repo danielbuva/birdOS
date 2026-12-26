@@ -19,7 +19,7 @@
 # FOLLOWS is the lowest build number this one may replace. With an unused
 # BIRD_SOURCE_VOLUME pair every stage is rebuilt. BIRD_CACHE_VOLUME names an
 # older pair to copy only the checked downloads from. STEP resumes a stopped
-# run: prepare fetch base boot cores apps providers system sign. LAST ends it after
+# run: prepare fetch base boot cores apps providers dsperate system sign. LAST ends it after
 # that step. A later commit goes on in the same volumes with a new OUT and fetch.
 # changed-steps.py BUILT says which of the steps between it needs: fetch fetch, then
 # each of those as STEP STEP, then system. The volume keeps the commit that each step
@@ -40,7 +40,7 @@ repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
 out=$(cd "$1" && pwd); number=$2; follows=$3; keys=$(cd "$4" && pwd); from=${5:-prepare}; last=${6:-sign}
 for name in "$from" "$last"; do
-    case $name in prepare|fetch|base|boot|cores|apps|providers|system|sign) ;; *) exit 2 ;; esac
+    case $name in prepare|fetch|base|boot|cores|apps|providers|dsperate|system|sign) ;; *) exit 2 ;; esac
 done
 [[ $number =~ ^[0-9]+$ && $follows =~ ^[0-9]+$ && -f $keys/key.pem && -f $keys/key.pub ]] || exit 2
 if [[ $(grep -c '^-----BEGIN' "$keys/key.pub") -gt 1 && ! -f $keys/release ]]; then
@@ -140,17 +140,19 @@ if step prepare; then
     done
 fi
 if step fetch; then
-    for stage in fetch fetch-boot fetch-cores fetch-providers fetch-reader fetch-armhf check; do run $stage; done
+    for stage in fetch fetch-boot fetch-cores fetch-providers fetch-reader fetch-dsperate fetch-armhf check; do run $stage; done
 fi
 if step base; then built base; both armhf base; name_pair; built base "$commit"; fi
 if step boot; then clear boot boot; run firmware; run kernel; run early; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; fi
 if step cores; then clear cores cores; run cores; built cores "$commit"; fi
 if step apps; then clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; fi
 if step providers; then clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; fi
+# A step of its own: its patches change more often than the other programs.
+if step dsperate; then clear dsperate dsperate; run dsperate; built dsperate "$commit"; fi
 if step system; then
     # The system stage packs whatever is there, so an old output would be signed unseen.
     from_commit=()
-    for one in base boot cores apps providers; do
+    for one in base boot cores apps providers dsperate; do
         from_commit+=("$one=$(docker run --rm --network none -v "$BIRD_SOURCE_VOLUME:/work:ro" "$image" \
             bash -c 'cat "/work/built/$1" 2>/dev/null || true' cat "$one")")
     done

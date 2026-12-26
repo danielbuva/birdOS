@@ -1,0 +1,74 @@
+--- a/src/arm/isa-arm.c
++++ b/src/arm/isa-arm.c
+@@ -7,7 +7,8 @@
+ 
+ #include <mgba/internal/arm/arm.h>
+ #include <mgba/internal/arm/emitter-arm.h>
+-#include <mgba/internal/arm/isa-inlines.h>
++#include <mgba/internal/arm/isa-inlines.h>
++#include <mgba-util/math.h>
+ 
+ #define PSR_USER_MASK   0xF0000000
+ #define PSR_PRIV_MASK   0x000000CF
+@@ -415,7 +416,18 @@
+ 	DEFINE_LOAD_STORE_INSTRUCTION_EX_ARM(NAME ## I, ADDR_MODE_2_RN, ADDR_MODE_2_WRITEBACK(ADDR_MODE_2_INDEX(-, ADDR_MODE_2_IMMEDIATE)), LS, BODY) \
+ 	DEFINE_LOAD_STORE_INSTRUCTION_EX_ARM(NAME ## IU, ADDR_MODE_2_RN, ADDR_MODE_2_WRITEBACK(ADDR_MODE_2_INDEX(+, ADDR_MODE_2_IMMEDIATE)), LS, BODY) \
+ 
+-#define ARM_MS_PRE_store \
++/* ARM7TDMI stores the updated base if it is not the first register.
++ * Keep the transfer address captured before writeback. Leave the user-bank
++ * (S=1) form to its existing privilege-mode path. */
++#define ARM_MS_BASE_PRE_load
++#define ARM_MS_BASE_PRE_store \
++	if ((opcode & 0x00600000) == 0x00200000 && rn != ARM_PC && \
++	    (rs & (1U << rn)) && (rs & ((1U << rn) - 1U))) { \
++		uint32_t size = 4U * popcount32(rs); \
++		cpu->gprs[rn] = (opcode & 0x00800000) ? address + size : address - size; \
++	}
++
++#define ARM_MS_PRE_store \
+ 	enum PrivilegeMode privilegeMode = cpu->privilegeMode; \
+ 	ARMSetPrivilegeMode(cpu, MODE_SYSTEM);
+ 
+@@ -441,7 +453,8 @@
+ 		int rn = (opcode >> 16) & 0xF; \
+ 		int rs = opcode & 0x0000FFFF; \
+ 		uint32_t address = cpu->gprs[rn]; \
+-		S_PRE; \
++		S_PRE; \
++		ARM_MS_BASE_PRE_ ## LS; \
+ 		address = cpu->memory. LS ## Multiple(cpu, address, rs, LSM_ ## DIRECTION, &currentCycles); \
+ 		WRITEBACK; \
+ 		S_POST; \
+--- a/src/arm/isa-thumb.c
++++ b/src/arm/isa-thumb.c
+@@ -6,7 +6,8 @@
+ #include <mgba/internal/arm/isa-thumb.h>
+ 
+ #include <mgba/internal/arm/isa-inlines.h>
+-#include <mgba/internal/arm/emitter-thumb.h>
++#include <mgba/internal/arm/emitter-thumb.h>
++#include <mgba-util/math.h>
+ 
+ // Instruction definitions
+ // Beware pre-processor insanity
+@@ -313,11 +314,14 @@
+ 		cpu->gprs[rn] = address;
+ 	})
+ 
+-DEFINE_LOAD_STORE_MULTIPLE_THUMB(STMIA,
+-	(opcode >> 8) & 0x0007,
+-	store,
+-	IA,
+-	,
++DEFINE_LOAD_STORE_MULTIPLE_THUMB(STMIA,
++	(opcode >> 8) & 0x0007,
++	store,
++	IA,
++	/* Captured address above; a later-listed base is stored updated. */
++	if ((rs & (1U << rn)) && (rs & ((1U << rn) - 1U))) {
++		cpu->gprs[rn] = (uint32_t) address + 4U * popcount32(rs);
++	},
+ 	THUMB_STORE_POST_BODY;
+ 	cpu->gprs[rn] = address;)
+ 
