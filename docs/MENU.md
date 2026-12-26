@@ -145,7 +145,7 @@ It costs two small writes to memory when a game is opened, and one search throug
 
 ## A game that still closes
 
-**Off**, and [tried on C](RETURN_PATH.md#the-menu-first-on-c) with ports: today the menu comes back when the game is gone. When a port or a PSP game closes
+**Off**, and [tried on C](RETURN_PATH.md#the-menu-first-on-c) with ports and PSP games: today the menu comes back when the game is gone. When a game closes
 [behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
 menu ([bird-closing.h](../launcher/bird-closing.h)) works as always:
 
@@ -201,8 +201,8 @@ asks `bar_battery_icon()` and `bar_battery_percent()` what to draw of it, and ca
 calls `draw_bar_smooth`, with antialiased icons in three weights, drawn ahead of time by
 [tools/mark-icons.py](../tools/mark-icons.py). A look whose text is pixels, and the plain menu, call `draw_bar_marks`.
 Every look that shows a battery has them. Avocet, Cormorant, Egret, Heron, Merlin, Oriole, Plover, Puffin, Sandpiper,
-Siskin and Toucan show no status. Looks with a clock also have a row for it. Not built: a download or music mark, and
-the order of the marks.
+Siskin and Toucan show no status. Looks with a clock also have a row for it. A download has one more mark, with no choice to hide it
+([background jobs](BACKGROUND_JOBS.md#in-the-menu)). Not built: a music mark, and the order of the marks.
 
 ## The level bar
 
@@ -225,8 +225,10 @@ Volume and brightness, our own, everywhere. Written and run on a computer, **on 
   on, so a stuck card holds up no later button. A change that fails is followed by the level that holds. Known: very
   fast up and down right at 0 or 100 can show a wrong end level.
 - **It leaves by itself** after 1.2 s. In the menu any button takes it away at once and then does what it does.
-- **A look's colors:** its quick panel's, or `LOOK_LEVEL_COLOURS` in its `look.h` (back, edge, filled, empty, sign and
-  number). A look that draws its own panel and names none gets a neutral dark bar.
+- **A look's colors:** `LOOK_LEVEL_COLOURS` in its `look.h` (back, edge, filled, empty, sign and number), or else its
+  quick panel's. A look that draws its own panel should name them; one that doesn't gets a neutral dark bar.
+- **Where it sits in the menu:** at the top center, or `LOOK_LEVEL_Y` lines down, for a look with a title or a header
+  there. Most of those put it at 388, just above the hints.
 - **A look's own drawing**, a knob that turns: `#define LOOK_LEVEL 1` and `look_level()`
   ([bird-quick-style.h](../launcher/bird-quick-style.h)).
 - **Cost:** hidden, one idle socket in the menu and one comparison a picture in RetroArch. Shown, the menu copies the
@@ -454,7 +456,7 @@ order. Up to 128 places, any number of games. B from something opened there lead
 ## Themes
 
 **Settings > Appearance > Themes** holds one row for each added [theme](FRONTENDS.md#choosing-one-and-keeping-it) and is absent without one.
-A row asks before it restarts with that menu, and in the theme that is in use it leads back to ours. So a theme must
+A row asks, then puts that menu up [without a restart](FRONTENDS.md#switching-without-a-restart), and in the theme that is in use it leads back to ours. So a theme must
 show this page like any other.
 
 ## Home style

@@ -12,3 +12,5 @@
 #define LOOK_TOAST_WIDTH(text) shrike_width(SHRIKE_S, text, (u32)string_length(text))
 #define LOOK_TOAST_TEXT(x, mid, text, colour) shrike_word(SHRIKE_S, x, (mid) - (int)shrike_cap[SHRIKE_S] / 2, text, colour)
 #define LOOK_TOAST_INTO shrike_buffer
+#define LOOK_LEVEL_COLOURS 0x150929U, 0xc4fd1dU, 0xc4fd1dU, 0x3c3f53U, 0xfdf9e8U
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

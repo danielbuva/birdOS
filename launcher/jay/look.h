@@ -13,3 +13,5 @@
 /* The panel on the Menu button, in this look's own character. */
 #define LOOK_PANEL_DRAWS 1
 #define LOOK_PAGE 0xf1ead8U, 0x1b1a17U, 0x6e675aU, 0xb3261eU, 0xffffffU /* a game's page (bird-details.h) */
+#define LOOK_LEVEL_COLOURS 0xeee7d7U, 0x37312aU, 0xb32f20U, 0xc1baaaU, 0x211d17U
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

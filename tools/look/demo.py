@@ -29,7 +29,7 @@ GAMES = {
     "GBC": ["Pokemon Crystal Version"],
     "FC": ["Super Mario Bros. 3", "Mega Man 2", "Metroid", "Castlevania", "The Legend of Zelda"],
     "MD": ["Sonic the Hedgehog 2", "Streets of Rage 2", "Gunstar Heroes", "Aladdin"],
-    "PSX": ["Castlevania - Symphony of the Night", "Crash Bandicoot", "Final Fantasy VII"],
+    "PS": ["Castlevania - Symphony of the Night", "Crash Bandicoot", "Final Fantasy VII"],
 }
 
 
@@ -91,7 +91,7 @@ def make_card(card):
 def create_card(card):
     state = card / "bird-data/Bird/state"
     state.mkdir(parents=True)
-    ext = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PSX": "chd", "FC": "nes", "GBC": "gbc"}
+    ext = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PS": "chd", "FC": "nes", "GBC": "gbc"}
     for folder, names in GAMES.items():
         (card / "roms" / folder).mkdir(parents=True)
         for name in names:

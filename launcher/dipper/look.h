@@ -21,3 +21,5 @@
 #define LOOK_TOAST_WORDS toast_sentence
 #define LOOK_TOAST_MID 382
 #define LOOK_TOAST_HIGH 28
+#define LOOK_LEVEL_COLOURS 0x182534U, 0x425f6fU, 0xff7a86U, 0x2d4758U, 0xecf0f4U
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

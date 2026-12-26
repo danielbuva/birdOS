@@ -5,3 +5,4 @@
 #define LOOK_PICTURES 2
 #define LOOK_PANEL 1
 #define LOOK_FILM_COST(wave) ((void)(wave), fk_frame_at(boot_ms()))
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

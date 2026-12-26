@@ -10,3 +10,5 @@
 #define LOOK_PANEL_DRAWS 1
 /* bird-toast.h: the small message. Back, edge, letters. */
 #define LOOK_TOAST_COLOURS RV_PAGE, RV_GOLD, RV_INK
+#define LOOK_LEVEL_COLOURS 0xdac9a2U, 0x492d24U, 0x7c202fU, 0xb9a67eU, 0x2a1a18U
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

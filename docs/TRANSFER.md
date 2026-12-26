@@ -41,6 +41,7 @@ brings them back. It also asks when the new name has saves already. Taking the s
 - **A save** needs its game, on the card or in the same drop. If another save is there, both dates are shown and it is asked for
   that game alone. The old one always stays, as `NAME.bird-N`: a
   copy, so a game started after a power cut always finds a save. While the last game's save is still being written, no save is replaced.
+  The same goes for saves under `ROMS`: DS, Dreamcast and those of ports. A file of a PSP save is never replaced alone: the page asks for the old save to be deleted in Files first.
 - **Refused, with the reason:** save states (they only fit the emulator build that wrote them), DS saves so far, 7z and RAR, ZIPs with a password.
 - **Never touched:** save states, `Bird/` and anything outside `ROMS`, `MEDIA`, `Saves` and `Downloads`.
 
@@ -130,7 +131,7 @@ Up to 16 fields. The answers come back as `name TAB value`. Wi-Fi stays 5 second
 
 | Test | |
 | --- | --- |
-| `test-file-transfer.py` | 214 checks: who gets in, what may be written, a cut at every step |
+| `test-file-transfer.py` | 237 checks: who gets in, what may be written, a cut at every step |
 | `test-file-transfer-page.py` | 46 dropped files, on the page (needs node) and on the handheld's side. ZIPs with deflate, stored and 64-bit |
 | `test-files.py` | 76 checks: each job, stopping, downloads, a damaged ZIP, the screen |
 | `test-bird-phone.py` | 40 checks: Wi-Fi on once for any number of jobs, and off however they end |
