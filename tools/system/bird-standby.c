@@ -44,6 +44,7 @@
 #define STAY_ON RUN "/stay-on"
 #define SESSION RUN "/content-session.pid"
 #define AWAKE RUN "/stay-awake"
+#define AWAKE_JOBS RUN "/stay-awake-jobs" /* a download (bird-jobs.h) */
 #define SMALL_PLAYER "/storage/bird-data/Bird/dev/small-player"
 #define SCOPE "/usr/bin/bird-scope"
 #define GAIN "/usr/bin/bird-gain"
@@ -701,6 +702,12 @@ static bool stay_awake(void)
     return locked_by_another(AWAKE) && !battery_low();
 }
 
+/* A download behind the menu (bird-jobs.h). It has nothing to do with sound. */
+static bool job_awake(void)
+{
+    return locked_by_another(AWAKE_JOBS) && !battery_low();
+}
+
 /* Music that goes on after its app (docs/MUSIC.md): the sound, not the app. */
 static bool music_awake(void)
 {
@@ -726,7 +733,9 @@ static int headphones(void)
 /* Screen off and the sound goes on. An app that sounds keeps running at its
  * clock speeds. For music that plays on its own the open game or film is
  * stopped and the clocks go to their lowest. The volume keys keep working.
- * Ends on a wake, or a while after the last lock is let go. */
+ * For a download only that goes on: music without a lock of its own rests, and
+ * the clocks stay. Ends on a wake, when the download is over, or a while after
+ * the last sound's lock is let go. */
 static void play_on(bool for_music)
 {
     /* A dying app says nothing, so also listen for its file closing. */
@@ -736,15 +745,19 @@ static void play_on(bool for_music)
     grab_inputs();
     pause_sticks();
     unlink(BIRD_MUSIC_LOST);
-    bool stopped = false;
+    bool stopped = false, slow = false, sound = for_music;
     int plugged = headphones();
     int64_t silent = 0;
     while (!waking()) {
-        bool app = stay_awake(), music = music_awake();
+        bool app = stay_awake(), music = music_awake(), job = job_awake();
+        sound |= app || music;
         /* for_music: its lock may be let go before the first look, between two songs. */
-        if (!app && (music || for_music) && !stopped) {
+        if (!app && (music || for_music || job) && !stopped) {
             stopped = true;
-            bird_music_tell("alone");
+            bird_music_tell(music || for_music ? "alone" : "rest");
+        }
+        if (!app && !job && stopped && !slow) {
+            slow = true;
             if (*saved.cpu)
                 put(CPU_GOV, "powersave\n");
             if (*saved.gpu)
@@ -757,14 +770,17 @@ static void play_on(bool for_music)
          * go on from the speaker. */
         int jack = headphones();
         if ((plugged == 1 && jack == 0) || exists(BIRD_MUSIC_LOST)) {
-            bird_music_tell("unplugged");
-            break;
+            if (app || music || !job)
+                bird_music_tell("unplugged");
+            if (app || !job)
+                break;
+            unlink(BIRD_MUSIC_LOST); /* the download goes on, in silence */
         }
         plugged = jack;
-        if (app || music) {
+        if (app || music || job) {
             silent = 0;
         } else {
-            if (battery_low() || (silent && now() - silent >= LID_GRACE_MS))
+            if (!sound || battery_low() || (silent && now() - silent >= LID_GRACE_MS))
                 break;
             if (!silent)
                 silent = now();
@@ -1245,7 +1261,8 @@ static bool standby(enum policy policy, struct settings s)
     if (exists("/sys/fs/cgroup/system.slice/bird-hook-after-game.scope"))
         run(2500, false, SCOPE, "hook", "stop", "after-game");
     bool app = !off && stay_awake();
-    bool awake = app || (!off && music_awake());
+    bool music = !app && !off && music_awake();
+    bool awake = app || music || (!off && job_awake());
     watch(!awake);
     if (saved.sway)
         run(1000, true, SWAY, "-s", SWAY_SOCKET, "output * power off");
@@ -1257,7 +1274,7 @@ static bool standby(enum policy policy, struct settings s)
             close(slept);
     }
     if (awake) {
-        play_on(!app);
+        play_on(music);
         /* Woken, or the button is now held, before the app let go. */
         if (waking() || empty) {
             off = held();

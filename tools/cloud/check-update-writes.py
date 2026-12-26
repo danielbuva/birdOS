@@ -32,7 +32,8 @@ along-install takes an update file from the card, with a newer version of a lang
 card has inside it and one of a look beside it. along-wifi gets all three from the page.
 along-later adds the two to a card that has the new build already.
 
-wifi-install gets the update from a page that the guest only pretends to have,
+wifi-install gets the update from a page that the guest only pretends to have
+(the guest does the background job's work between two visits to Updates),
 installs it, and after a cut goes on with nothing but A in Updates.
 
 The try- cases have a loader that gives a new build one try (docs/LOADER_SAFETY.md) and an
@@ -304,8 +305,8 @@ class Dress:
             rescue_guest.put(boot, wireless.NEWEST, b"https://birdos.test/newest\n")
             listed = [*listed, ["file", wireless.NEWEST, "644", *map(str, u.record(boot/wireless.NEWEST))]]
             source = (boot/"update/wireless.py").read_bytes()
-            assert b"\nSTEP = 16 << 20" in source
-            replace(boot, "update/wireless.py", source.replace(b"\nSTEP = 16 << 20", b"\nSTEP = 1 << 20"))
+            assert b"\nSTEP = 4 << 20" in source
+            replace(boot, "update/wireless.py", source.replace(b"\nSTEP = 4 << 20", b"\nSTEP = 1 << 20"))
         if (boot/"bird").is_dir():  # As many names as a real build has there, over many sectors.
             for source in sorted((update_guest.ROOT/"kernel/rocknix/stock-root").iterdir()):
                 if source.suffix != ".c" and not (boot/"bird"/source.name).exists():
@@ -1409,7 +1410,7 @@ def main():
 
         updated = case("install", fresh, link("install"), both, both, kept)
         if not options.new and not options.since:
-            case(WIFI, fresh, lambda card: guest.press(card, "A"), both, both, kept)
+            case(WIFI, fresh, lambda card: guest.press(card, "A", "wifi"), both, both, kept)
         holed = work/"holed"
         run("cp", "--sparse=always", fresh, holed)
         sizes = [size for size, _ in u.inventory(work/new/"boot").values()]
@@ -1644,7 +1645,7 @@ def main():
                 shutil.copy(home/"files"/name, later/"data")
             for name, source, builds in (("along-install", before, ("v1", "v2")), ("along-wifi", full, ("v1", "v2")),
                                          ("along-later", later, ("v2",))):
-                case(name, along.card(name+"-from", source), lambda card: along.press(card, "A"),
+                case(name, along.card(name+"-from", source), lambda card: along.press(card, "A", "wifi"),
                      builds, builds, want, at=home)
                 again_with[name] = ["A", "A", "A"], want
 
@@ -1802,7 +1803,7 @@ def main():
                         played = {k: v for k, v in shown.items() if k.startswith("d/ROMS/") and "/played" in k}
                         steps, left = again_with[name]
                         want = {**(end if name in TRY else left), **played}
-                        texts = tries(number, card) if name in TRY else [with_parts.get(name, guest).press(card, step) if name in PAGE else
+                        texts = tries(number, card) if name in TRY else [with_parts.get(name, guest).press(card, step, "wifi") if name in PAGE else
                                  with_parts.get(name, guest).press(card, "", f"tool link={step}")
                                  for step in steps]
                         text, ends = texts[-1], "^RESULT (0|10)$" if name in PAGE or name in TRY else "^RESULT 0$"

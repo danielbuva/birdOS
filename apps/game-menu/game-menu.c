@@ -565,7 +565,7 @@ int main(void)
     if (straight && *game && visit(guide))
         goto out;
 #endif
-    if (twice && !straight && read_others()) {
+    if (twice && !straight && read_cards()) {
         gone_on = switcher(&quit);
         goto out;
     }
@@ -583,7 +583,7 @@ int main(void)
             break;
         if (e.type == KIT_TIME && late) {
             late = false;
-            if (told_twice() && read_others()) {
+            if (told_twice() && read_cards()) {
                 gone_on = switcher(&quit);
                 break;
             }
@@ -614,7 +614,7 @@ int main(void)
                 draw();
             else
                 break;
-        } else if (first && e.code == KIT_MENU && kit_menu_at() - opened < TWICE_MS /* when pressed, not when seen */ && read_others()) {
+        } else if (first && e.code == KIT_MENU && kit_menu_at() - opened < TWICE_MS /* when pressed, not when seen */ && read_cards()) {
             gone_on = switcher(&quit);
             break;
         } else if (first && (e.code == KIT_B || e.code == KIT_MENU))
