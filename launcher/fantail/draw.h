@@ -649,16 +649,28 @@ static u64 ink_hash_text(u64 key, const char *text) {
     return text ? ink_hash(key, text, (u32)string_length(text) + 1U) : ink_hash(key, "", 1U);
 }
 
+/* The hints' colours. A look may set them, and define INK_OWN_FOOT and
+ * ink_own_foot() to draw the strip they stand on. */
+#ifndef FOOT_WORD
+#define FOOT_WORD INK_SOFT
+#define FOOT_DISC INK_TEXT
+#define FOOT_LETTER INK_BACK
+#define FOOT_TEXT INK_TEXT
+#endif
+#ifdef INK_OWN_FOOT
+static void ink_own_foot(void);
+#endif
+
 static int ink_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = ink_note(word, title, sizeof(title));
     int width = ink_width(&ink_small, name);
     x -= width;
-    (void)ink_text(&ink_small, x, 18, name, INK_SOFT, width + 4);
+    (void)ink_text(&ink_small, x, 18, name, FOOT_WORD, width + 4);
     x -= 14;
-    ink_box(x - 10, 8, x + 10, 29, 10, INK_TEXT);
+    ink_box(x - 10, 8, x + 10, 29, 10, FOOT_DISC);
     width = ink_width(&ink_small, button);
-    (void)ink_text(&ink_small, x - width / 2, 18, button, INK_BACK, width + 4);
+    (void)ink_text(&ink_small, x - width / 2, 18, button, FOOT_LETTER, width + 4);
     return x - 24;
 }
 
@@ -678,7 +690,11 @@ static void ink_draw_foot(u32 level) {
     const char *action = selected_action();
     int x = INK_SW - 14, left = 14;
     ink_into(ink_foot, INK_SW, INK_SH - INK_FOOT);
+#ifdef INK_OWN_FOOT
+    ink_own_foot();
+#else
     ink_fill(0, 0, INK_SW, INK_SH - INK_FOOT, INK_BACK, 256U);
+#endif
     if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {
         x = ink_hint(x, "B", menu_word[WORD_KEEP]);
         x = ink_hint(x, "A", menu_word[WORD_REPLACE]);
@@ -696,7 +712,7 @@ static void ink_draw_foot(u32 level) {
         const char *head = ink_title(menu_word[pending_replacement == PENDING_REPLACEMENT_CONFIRM
                                                     ? WORD_REPLACE : WORD_QUEUED], title, sizeof(title));
         int end = ink_text(&ink_small, left, 18, head, 0xf5d24cU, 110);
-        (void)ink_text(&ink_small, end + 8, 18, pending_launch_name(&pending_launch), INK_TEXT,
+        (void)ink_text(&ink_small, end + 8, 18, pending_launch_name(&pending_launch), FOOT_TEXT,
                         x - end - 8);
     }
 }
