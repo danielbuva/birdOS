@@ -133,6 +133,28 @@ with tempfile.TemporaryDirectory() as folder:
         core_model.emit(folder / "core-model.S")
         subprocess.run([cc, "-O2", "-static", TOOLS / "core-model.c", folder / "core-model.S", "-o", model], check=True)
 
+        # Ignore setup and exit. A missing or extra marker must not give a count.
+        (folder / "window.c").write_text(r"""
+int main(int argc, char **argv) {
+    if (argc == 4) { __asm__ volatile("hint #42\nhint #42"); return 0; }
+    if (argc == 5) return 0;
+    if (argc == 3) __asm__ volatile("hint #42");
+    if (argc == 2) __asm__ volatile("hint #42");
+    else __asm__ volatile("hint #42\nnop\nnop\nhint #42");
+    return 0;
+}
+""")
+        subprocess.run([cc, "-O2", "-static", folder / "window.c", "-o", folder / "window"], check=True)
+        for extra in range(5):
+            path = folder / f"window{extra}"
+            run = subprocess.run([emulator, "-plugin", f"{plugin},out={path},window=on", folder / "window",
+                                  *(["extra"] * extra)], check=True, capture_output=True, text=True)
+            if extra:
+                assert not path.with_suffix(".json").exists() and "expected two markers" in run.stderr
+            else:
+                totals = json.loads(path.with_suffix(".json").read_text())
+                assert totals["window_markers"] == 2 and totals["instructions"] == 2
+
         def rounds(only, name):
             command = [emulator, "-plugin", f"{plugin},out={folder / name}", model, "--marks", "1", "--only", only]
             text = subprocess.run(command, check=True, capture_output=True, text=True).stdout.split("\n")

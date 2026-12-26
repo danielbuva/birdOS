@@ -259,6 +259,12 @@ python3 -B tools/a53/cycles.py report "$out/run"
 python3 -B tools/a53/cycles.py show "$out/run" render_bg_m5
 ```
 
+For just one part of a user program, use `-plugin cycles.so,out=NEW,window=on`
+with a fresh output name. Put `__asm__ volatile("hint #42" ::: "memory");`
+before and after that part. The model starts with empty caches at the first
+marker and counts through the instruction before the second. Missing, extra
+or adjacent markers leave no report. Use one thread.
+
 **It ranks causes and candidates. It never decides.** Against A's counters
 seven runs of four cores came out 4 to 7% too fast, all on the same side, and a
 change came out within 3 points: the vectorized Game Boy resampler -26% against
