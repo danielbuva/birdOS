@@ -163,6 +163,13 @@ MODELS = {
         "launcher/bird-playlog.h": ("a", ""),
         "kernel/rocknix/stock-root/supervisor.sh": ("s", "play_note play_enabled"),
     },
+    "tools/driver-model": {
+        SYSTEM + "boot-order.patch": ("a", ""),
+        SYSTEM + "uart-number.patch": ("a", ""),
+        SYSTEM + "retry-early.patch": ("a", ""),
+        SYSTEM + "driver-bits.patch": ("a", ""),
+        SYSTEM + "quiet-retry.patch": ("a", ""),
+    },
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),
         "tools/system/kernel-split.patch": ("a", ""),

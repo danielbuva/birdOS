@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// How Linux's own drivers start on this board (drivers/base/dd.c with boot-order.patch), up to /init. Some start on other
+/// cores. One that misses its supplier is put on a list and tried again. Does every device that hands out a number get the same
+/// one in every order, and is everything there when /init runs?
+namespace drivers
+
+pub const COUNT: u8 = 25u8
+
+/// One step of the boot core. `Turn`: a driver is registered and tried.
+@derive(Eq, Ord, Hash, Copy)
+pub enum Line {
+    End,
+    Turn { who: u8 },
+    /// Waits until no driver runs on another core.
+    Beside,
+    /// Waits for the list as it stands now (flush_work).
+    Flush,
+    /// From here on the list is worked off (driver_deferred_probe_enable), and right now once.
+    Again,
+    /// The same, unless it is on already and the headphone jack has its number (retry-early.patch).
+    AgainUnless { past: u8 },
+    /// A round of retry-early.patch's wait begins at Look, and Repeat goes back there if something came up since.
+    Look,
+    Repeat { line: u8 },
+    Init,
+}
+
+/// What a driver waits for, a bit for each supplier, and whether it runs on another core.
+@derive(Copy)
+pub struct Driver { pub needs: u32 = 0u32, pub beside: bool = false }
+
+/// Where a driver is: 0 not registered, 1 its turn has come on another core, 2 tried, 3 tried and a supplier was missing, 4 on the
+/// list, 5 about to be tried again, 6 there.
+@derive(Eq, Ord, Hash, Copy)
+pub struct S {
+    pub at: [u8; 25],
+    /// The list, and before it what is about to be tried again, first come first served. Counted from 1.
+    pub list: [u8; 20],
+    pub next: [u8; 20],
+    pub line: u8,
+    /// The boot core tries this driver, counted from 1.
+    pub core: u8,
+    /// The one that works off the list tries this driver. 0 none.
+    pub hand: u8,
+    /// That one is at work, and is asked to come once more.
+    pub works: bool,
+    pub asked: bool,
+    /// Flush: 0 not begun, 1 waits for the work going on, 2 for the one asked for.
+    pub waits: u8,
+    pub on: bool,
+    /// Failed tries during which something else came up.
+    pub news: u32,
+    /// Something came up since the last Look.
+    pub fresh: bool,
+    pub inputs: u8,
+    pub ports: u8,
+    pub wrong: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum A { Boot { early: bool }, Tries { who: u8, early: bool }, Done { who: u8 }, Takes { early: bool }, Rests }
+
+@derive(Copy)
+pub struct Start {
+    pub drivers: [Driver; 25],
+    pub lines: [Line; 56],
+    /// Drivers that this board doesn't have, to look at a part of it.
+    pub without: u32 = 0u32,
+    /// uart-number.patch: a serial port has the number of the board's description.
+    pub ports_fixed: bool = true,
+    /// Linux tries again what missed a supplier that came up during the try (deferred_trigger_count).
+    pub counts: bool = true,
+    /// retry-early.patch: the list is worked off as soon as the pins are there.
+    pub from_pins: bool = false,
+}
+
+pub fn rule(id: str, move what: str) -> verify.FailureId { verify.FailureId.invariant(id, verify.FailureKind.Custom(what)) }
+
+fn bit(who: u8) -> u32 { 1u32 << who.to_u32() }
+
+/// `early`: a supplier can already be used while its own try goes on.
+fn missing(m: Start, s: S, who: u8, early: bool) -> bool {
+    let needs = m.drivers[who.to_u64()].needs & ~m.without
+    for i: u8 in 0..COUNT {
+        let at = s.at[i.to_u64()]
+        if (needs & bit(i)) != 0u32 && at != 6u8 && !(early && at == 2u8) { return true }
+    }
+    false
+}
+
+/// A supplier can already be used while its own try goes on. Is that why this one may come up?
+fn early_helps(m: Start, s: S, who: u8) -> bool { missing(m, s, who, false) && !missing(m, s, who, true) }
+
+fn tried(m: Start, s: S, who: u8, early: bool) -> S {
+    let t = s
+    t.at[who.to_u64()] = if missing(m, s, who, early) { 3u8 } else { 2u8 }
+    t.news = s.news & ~bit(who)
+    t
+}
+
+/// A driver without suppliers comes up whenever it is tried.
+fn begins(m: Start, s: S, who: u8, early: bool) -> S {
+    let t = s
+    let d = m.drivers[who.to_u64()]
+    if d.beside && d.needs != 0u32 { t.at[who.to_u64()] = 1u8; return t }
+    tried(m, t, who, early)
+}
+
+/// driver_deferred_probe_trigger(): all on the list are about to be tried again.
+fn trigger(s: S) -> S {
+    let t = s
+    if !s.on { return t }
+    let to = 0u64
+    for i: u64 in 0..20u64 { if s.next[i] != 0u8 { to = i + 1u64 } }
+    for i: u64 in 0..20u64 {
+        if s.list[i] != 0u8 {
+            t.next[to] = s.list[i]
+            t.at[s.list[i].to_u64() - 1u64] = 5u8
+            t.list[i] = 0u8
+            to = to + 1u64
+        }
+    }
+    if t.works { t.asked = true } else { t.works = true }
+    t
+}
+
+/// A try has ended.
+fn finish(m: Start, s: S, who: u8) -> S {
+    let t = s
+    let w = who.to_u64()
+    if s.at[w] == 3u8 {
+        t.at[w] = 4u8
+        let to = 0u64
+        for i: u64 in 0..20u64 { if s.list[i] != 0u8 { to = i + 1u64 } }
+        t.list[to] = who + 1u8
+        t.news = s.news & ~bit(who)
+        if m.counts && (s.news & bit(who)) != 0u32 { t = trigger(t) }
+        return t
+    }
+    t.at[w] = 6u8
+    t.fresh = m.from_pins
+    for i: u8 in 0..COUNT { if s.at[i.to_u64()] == 3u8 { t.news = t.news | bit(i) } }
+    // Numbers, in the order of the promise: buttons and switches, serial ports.
+    for i: u8 in 0..5u8 {
+        if INPUTS[i.to_u64()] == who { if s.inputs != i { t.wrong = 1u8 }; t.inputs = s.inputs + 1u8 }
+    }
+    if who == UART0 || who == UART1 {
+        if !m.ports_fixed && s.ports != (if who == UART0 { 0u8 } else { 1u8 }) { t.wrong = 2u8 }
+        t.ports = s.ports + 1u8
+    }
+    if who == PINS && m.from_pins { t.on = true }
+    trigger(t)
+}
+
+fn quiet(s: S, m: Start) -> bool {
+    for i: u64 in 0..COUNT.to_u64() {
+        if m.drivers[i].beside && s.at[i] >= 1u8 && s.at[i] <= 3u8 { return false }
+    }
+    true
+}
+
+impl verify.Named<A> for Start {
+    fn action_name(m: Self, a: A) -> str {
+        match (a) {
+            A.Boot { .. } => "boot core goes on",
+            A.Tries { who, .. } => "${NAMES[who.to_u64()]} is tried",
+            A.Done { who } => "${NAMES[who.to_u64()]}: the try ends",
+            A.Takes { .. } => "the next one from the list is tried",
+            A.Rests => "the list is worked off",
+        }
+    }
+}
+
+impl verify.Model<S, A> for Start {
+    fn init(m: Self, mut out: Vec<S>) {
+        out.push(S {
+            at: [0u8; 25], list: [0u8; 20], next: [0u8; 20], line: 0u8, core: 0u8, hand: 0u8, works: false, asked: false, waits: 0u8, on: false, news: 0u32,
+            fresh: false, inputs: 0u8, ports: 0u8, wrong: 0u8,
+        })
+    }
+
+    fn actions(m: Self, s: S, mut out: Vec<A>) {
+        if s.wrong != 0u8 { return }
+        for i: u8 in 0..COUNT {
+            let at = s.at[i.to_u64()]
+            if at == 1u8 {
+                out.push(A.Tries { who: i, early: false })
+                if early_helps(m, s, i) { out.push(A.Tries { who: i, early: true }) }
+            }
+            if at == 2u8 || at == 3u8 { out.push(A.Done { who: i }) }
+        }
+        if s.works && s.hand == 0u8 {
+            if s.next[0] == 0u8 { out.push(A.Rests) }
+            else {
+                out.push(A.Takes { early: false })
+                if early_helps(m, s, s.next[0] - 1u8) { out.push(A.Takes { early: true }) }
+            }
+        }
+        if s.core != 0u8 { return }
+        let free = match (m.lines[s.line.to_u64()]) {
+            Line.End => false,
+            Line.Init => false,
+            Line.Beside => quiet(s, m),
+            Line.Flush => s.waits == 0u8 || s.waits == 3u8,
+            _ => true,
+        }
+        if free { out.push(A.Boot { early: false }) }
+        if m.lines[s.line.to_u64()] is Line.Turn { who } && early_helps(m, s, who) { out.push(A.Boot { early: true }) }
+    }
+
+    fn step(m: Self, s: S, a: A) -> Option<S> {
+        let t = s
+        match (a) {
+            A.Tries { who, early } => { t = tried(m, s, who, early) },
+            A.Done { who } => {
+                t = finish(m, s, who)
+                if s.core == who + 1u8 { t.core = 0u8 }
+                if s.hand == who + 1u8 { t.hand = 0u8 }
+            },
+            A.Takes { early } => {
+                let who = s.next[0] - 1u8
+                for i: u64 in 0..19u64 { t.next[i] = s.next[i + 1u64] }
+                t.next[19] = 0u8
+                t = begins(m, t, who, early)
+                if !m.drivers[who.to_u64()].beside { t.hand = who + 1u8 }
+            },
+            A.Rests => {
+                t.works = s.asked
+                t.asked = false
+                if s.waits == 1u8 { t.waits = 3u8 }
+                if s.waits == 2u8 { t.waits = 1u8 }
+            },
+            A.Boot { early } => {
+                match (m.lines[s.line.to_u64()]) {
+                    Line.Turn { who } => {
+                        if (m.without & bit(who)) != 0u32 { t.line = s.line + 1u8; return .Some(t) }
+                        t = begins(m, s, who, early)
+                        if !m.drivers[who.to_u64()].beside { t.core = who + 1u8 }
+                        t.line = s.line + 1u8
+                    },
+                    Line.Flush => {
+                        if s.waits == 0u8 && s.works { t.waits = if s.asked { 2u8 } else { 1u8 } }
+                        else { t.waits = 0u8; t.line = s.line + 1u8 }
+                    },
+                    Line.Again => { t.on = true; t = trigger(t); t.line = s.line + 1u8 },
+                    Line.AgainUnless { past } => {
+                        if s.on && (s.at[CODEC.to_u64()] == 6u8 || (m.without & bit(CODEC)) != 0u32) { t.line = past }
+                        else { t.on = true; t = trigger(t); t.line = s.line + 1u8 }
+                    },
+                    Line.Repeat { line } => {
+                        t.line = if s.fresh { line } else { s.line + 1u8 }
+                    },
+                    Line.Look => { t.fresh = false; t.line = s.line + 1u8 },
+                    _ => { t.line = s.line + 1u8 },
+                }
+            },
+        }
+        .Some(t)
+    }
+
+    fn check(m: Self, s: S, mut broken: Vec<verify.FailureId>) {
+        if s.wrong == 1u8 { broken.push(rule("input", move "a button device gets another number")) }
+        if s.wrong == 2u8 { broken.push(rule("port", move "the serial ports swap their numbers")) }
+        if m.lines[s.line.to_u64()] == Line.Init {
+            for i: u64 in 0..COUNT.to_u64() {
+                if s.at[i] != 6u8 && (m.without & bit(i.to_u8())) == 0u32 { broken.push(rule("late", move "/init runs before ${NAMES[i]} is there")) }
+            }
+        }
+    }
+}
