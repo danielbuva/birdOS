@@ -13,6 +13,7 @@ import tempfile
 import zlib
 
 from PIL import Image
+from wide import gambatte_fields, mooneye_status, samesuite_status, holy_status, pad_mask, md_pad_sample, pad_status
 
 ENV = C.CFUNCTYPE(C.c_bool, C.c_uint, C.c_void_p)
 VIDEO = C.CFUNCTYPE(None, C.c_void_p, C.c_uint, C.c_uint, C.c_size_t)
@@ -126,10 +127,10 @@ def gba_status(image, glyphs):
     return None
 
 
-def snes_status(image, ram, glyphs, final):
-    if len(ram) < 0x12 or image.width != 256:
+def snes_status(image, ram, glyphs, final, num_offset=0x10):
+    if len(ram) < num_offset+2 or image.width != 256:
         return None
-    num = int.from_bytes(ram[0x10:0x12], "little")
+    num = int.from_bytes(ram[num_offset:num_offset+2], "little")
     # Author write_text writes at word address $32 (tile column18, row1).
     # Different frontend overscan may shift the origin by a line.
     for y in range(0, 17):
@@ -204,6 +205,7 @@ def observe(core_path, spec, assets, output):
     running = False
     marker = None
     received = 0
+    active_mask = 0
     with tempfile.TemporaryDirectory(prefix="accuracy-core-") as d:
         work = Path(d)
         for dirname in ("system", "save"):
@@ -289,9 +291,15 @@ def observe(core_path, spec, assets, output):
             received += 1
 
         core = C.CDLL(str(core_path.resolve(strict=True)))
+        def input_state(port, dev, idx, ident):
+            if port != 0 or dev != 1 or idx != 0:
+                return 0
+            if ident == 256:
+                return active_mask
+            return int(0 <= ident < 16 and bool(active_mask & (1 << ident)))
         callbacks = [ENV(env), VIDEO(video), SAMPLE(lambda l, r: None),
                      BATCH(lambda d, n: n), POLL(lambda: None),
-                     INPUT(lambda port, dev, idx, ident: 0)]
+                     INPUT(input_state)]
         for name, cb in zip(("environment", "video_refresh", "audio_sample",
                              "audio_sample_batch", "input_poll", "input_state"), callbacks):
             getattr(core, "retro_set_" + name)(cb)
@@ -319,13 +327,50 @@ def observe(core_path, spec, assets, output):
             return C.string_at(ptr, size) if ptr and 0 < size <= 1048576 else b""
 
         method = spec["oracle"]
+        pad_test = method in ("md-pad", "pce-pad")
+        samples = {}
+        previous = None
+        rom = content.read_bytes() if method in ("mooneye", "samesuite", "holy") else None
+        symbols = (assets / spec["symbols"]).read_text() if method == "mooneye" else None
+        if method in ("mooneye", "samesuite"):
+            core.retro_serialize_size.restype = C.c_size_t
+            core.retro_serialize.argtypes = [C.c_void_p, C.c_size_t]
+            core.retro_serialize.restype = C.c_bool
         glyphs = (gba_glyphs(assets / spec["glyphs"]) if method == "gba" else
                   snes_glyphs(assets / spec["glyphs"]) if method == "snes" else None)
         ref = Image.open(assets / spec["reference"]).convert("RGB") if method == "reference" else None
         image = None
         frame = -1
         for frame in range(spec["frames"]):
+            if pad_test:
+                stage, active_mask = pad_mask(method, frame)
             core.retro_run()
+            if pad_test:
+                ram = memory()
+                sample = None
+                settled = frame >= 32 and (stage == 0 or (frame - 40) % 12 >= 8)
+                if method == "md-pad" and settled and picture:
+                    sample = md_pad_sample(rgb_frame(picture), ram, stage)
+                elif method == "pce-pad" and len(ram) >= 8192:
+                    if settled and previous is not None:
+                        sample = (ram[0] - previous) & 255
+                    previous = ram[0]
+                if sample is not None:
+                    samples.setdefault(stage, []).append(sample)
+                if frame == spec["frames"] - 1:
+                    marker = pad_status(method, samples)
+                continue
+            if method in ("mooneye", "samesuite") and frame % 20 == 19:
+                size = core.retro_serialize_size()
+                if 0 < size <= 8 << 20:
+                    state = C.create_string_buffer(size)
+                    if core.retro_serialize(state, size):
+                        if method == "mooneye":
+                            if len(memory()) == 8192:
+                                marker = mooneye_status(gambatte_fields(state.raw), rom, symbols)
+                        else:
+                            marker = samesuite_status(gambatte_fields(state.raw, include_halt=True), memory(), rom)
+                if marker: break
             if method == "nes":
                 ram = memory()
                 running |= len(ram) == 2048 and ram[8] == 1
@@ -341,9 +386,11 @@ def observe(core_path, spec, assets, output):
             if method == "gba":
                 marker = gba_status(image, glyphs)
             elif method == "snes":
-                marker = snes_status(image, memory(), glyphs, spec["final"])
+                marker = snes_status(image, memory(), glyphs, spec["final"], spec.get("num_offset", 0x10))
             elif method == "md":
                 marker = md_status(image, memory())
+            elif method == "holy":
+                marker = holy_status(image, memory(), rom)
             if marker:
                 break
         if picture:

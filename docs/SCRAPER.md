@@ -3,8 +3,8 @@
 The goal, set on 2026-12-23: a scraper that is very simple and complete, as easy, responsive and quick for the person as we can make it. An app of our own, [added like any other](APPS.md), in no build and on no unit yet.
 
 **What a person does:** opens Settings > Games > Scraper. That is all. Nothing has to be chosen and no account is
-needed; who wants to choose presses START ([Settings](#settings)). Pictures appear on the screen as they arrive. B leaves at any moment
-and keeps everything so far, and opening it again goes on there. A card that is already done says so at once,
+needed; who wants to choose presses START ([Settings](#settings)). Pictures appear on the screen as they arrive. B leaves at any moment and the run
+goes on behind the menu, and opening it again goes on there. A card that is already done says so at once,
 without Wi-Fi.
 
 State: tested on a computer and as the finished ARM program in an emulator. **Nothing here was measured on a
@@ -161,6 +161,14 @@ against stand-ins of our own; this computer can't reach them. The IGDB platform 
   encrypted with the code on screen). They are kept in `HOME/accounts`, readable by the owner of the files only, and are
   never printed. They are not encrypted on the card.
 - These services learn the titles of the games asked about. libretro learns only which pictures are fetched.
+
+## Leaving a run
+
+B leaves the app and the run goes on behind the menu; X stops it and keeps what is done. The app writes
+`bird-jobs/app-scraper` and the base runs `scraper --job` ([background jobs](BACKGROUND_JOBS.md), `on job - bin/job`): no
+screen, idle priority, Wi-Fi held, ended by a game or any app and started again at a later menu. Opening the Scraper takes
+the run back. When it is done, the menu says BOX ART FINISHED once. Video clips are only made with the app open. With
+REPLACE OLD ART on, a run that was cut short fetches the same pictures again.
 
 ## Screenshots
 

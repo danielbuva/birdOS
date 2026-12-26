@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """A stand-in for a port's game. It talks all the time, as games do, and saves when it is asked to end: ten
-pieces in a second, a line of talk after each. A reader of its talk that is gone ends it, as it does a C program."""
+pieces (or as many as the file "pieces" says) in a second, a line of talk after each. A reader of its talk that is gone ends it, as it does a C program."""
 import os, signal, sys, time
 
 signal.signal(signal.SIGPIPE, signal.SIG_DFL)
@@ -20,7 +20,7 @@ while not asked:
     time.sleep(.05)
 note("asked")
 with open("save.new", "wb") as f:
-    for i in range(10):
+    for i in range(int(open("pieces").read())):
         f.write(f"{number} piece {i}\n".encode() * 2000)
         f.flush()
         os.fsync(f.fileno())

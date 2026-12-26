@@ -1442,15 +1442,16 @@ static void handle_volume(const struct input_event *event,
 }
 
 static void queue_power_suspend(struct suspend_state *suspend) {
+    /* The lid is shut meanwhile: that sleep stays, and a press is nothing. */
+    if (suspend->pending_suspend == PENDING_SUSPEND_LID_CLOSE) return;
     suspend->pending_suspend =
         suspend->pending_suspend == PENDING_SUSPEND_POWER
             ? PENDING_SUSPEND_NONE
             : PENDING_SUSPEND_POWER;
 }
 
-static void queue_lid_suspend(struct suspend_state *suspend, int closed) {
-    suspend->pending_suspend =
-        closed ? PENDING_SUSPEND_LID_CLOSE : PENDING_SUSPEND_NONE;
+static void queue_lid_suspend(struct suspend_state *suspend) {
+    suspend->pending_suspend = PENDING_SUSPEND_LID_CLOSE;
 }
 
 static void begin_resume(struct suspend_state *suspend, const char *source,
@@ -1526,11 +1527,11 @@ static void handle_lid(const struct input_event *event,
     if (event->type != EV_SW || event->code != SW_LID) return;
     provider_active = path_exists(POWER_SUSPEND_ACTIVE);
     capture_suspend_trace(&snapshot, event, provider_active);
-    if (suspend->resume_in_flight) {
-        queue_lid_suspend(suspend, event->value == 1);
-        trace_suspend("lid", event->value == 1 ? "close" : "open",
-                      event->value == 1 ? "queued" : "cancelled",
-                      event->value == 1 ? "queued" : "cancelled", &snapshot);
+    /* An open always goes out, also during a wake. Standby doesn't answer a press
+     * behind a shut lid, and that wake would swallow the open that follows it. */
+    if (suspend->resume_in_flight && event->value == 1) {
+        queue_lid_suspend(suspend);
+        trace_suspend("lid", "close", "queued", "queued", &snapshot);
     } else if (event->value == 1) {
         (void)run_suspend("lid", "close", "suspend", &snapshot);
     } else if (event->value == 0) {
@@ -1628,7 +1629,7 @@ static void process_boot_lid(const struct input_source *sources,
         !(switches >> SW_LID & 1U))
         return;
     if (suspend->resume_in_flight) {
-        queue_lid_suspend(suspend, 1);
+        queue_lid_suspend(suspend);
         return;
     }
     capture_suspend_trace(&snapshot, 0, path_exists(POWER_SUSPEND_ACTIVE));

@@ -41,6 +41,12 @@ pub const X_RETIRE: u8 = 30u8  // spare erased before retiring the old files
 
 pub const X_SETTLE: u8 = 31u8  // C was handled separately, before selector settlement
 
+// offline.py:stay_on, after the loader's spare has started.
+pub const X_STAY: u8 = 32u8        // before second names what first says
+pub const X_STAY_FIRST: u8 = 33u8  // before first names the build that runs
+pub const X_STAY_SECOND: u8 = 34u8 // before second does, too
+pub const X_STAY_DROP: u8 = 35u8   // before the spare is removed
+
 pub const B_OLD: u8 = 0u8
 pub const B_NEW: u8 = 1u8
 pub const B_NONE: u8 = 2u8       // torn, missing, or names nothing whole
@@ -194,6 +200,10 @@ pub struct Split {
     pub spare_rewritten: bool = false,
     /// The updater before d90d8a0dd: going back leaves the spare alone, which names the build that is gone back to.
     pub spare_forgets_return: bool = false,
+    /// The spare that runs becomes the chosen build. False: as before e632fbfc, it stays the spare and has its turn again.
+    pub spare_stays: bool = true,
+    /// Then the spare is removed before the selectors are written, not last.
+    pub spare_dropped_first: bool = false,
     /// The clock chip keeps no word at all.
     pub dead_clock: bool = false,
     pub tries_unwatched: bool = true,
@@ -737,6 +747,16 @@ fn settle_build(m: Split, s: X) -> X {
         }
         return runs(m, clear_trial(m, s))
     }
+    if m.spare_stays && s.from_start && s.which == 2u8 && s.main != s.build {
+        t.at = if m.spare_dropped_first { X_STAY_DROP } else { X_STAY }
+        return t
+    }
+    // One that a cut has torn is written anew. It was there, once NEW has run.
+    if s.second == B_NONE && s.proven && s.main == s.build && s.trial != T_ARMED {
+        t = clear_trial(m, s)
+        t.at = X_MIRROR
+        return t
+    }
     if s.second == B_NONE || m.gate_equal || s.main == s.second && !m.records_differ {
         if s.trial == T_TRIED && s.watched {
             t.at = X_UNCLAIMED
@@ -754,6 +774,16 @@ fn settle_build(m: Split, s: X) -> X {
         return t
     }
     return runs(m, s)
+}
+
+/// The word goes last, and nothing here ends a watchdog that Linux left on.
+fn stayed(m: Split, s: X) -> X {
+    let t = clear_trial(m, s)
+    if s.watched {
+        t.at = X_UNCLAIMED
+        return t
+    }
+    runs(m, t)
 }
 
 fn start_return(m: Split, s: X, said: u8) -> X {
@@ -894,6 +924,32 @@ pub fn goes_on(m: Split, s: X) -> X {
         if !m.trial_stuck || s.trial == T_NO { t.second = s.main }
         return runs(m, t)
     }
+    if s.at == X_STAY {
+        // mirror(): a first that names nothing is left alone, and so is a second that was never there.
+        if s.main != B_NONE && s.second != B_NONE && s.second != s.main {
+            t = clear_trial(m, t)
+            t.second = s.main
+        }
+        t.at = X_STAY_FIRST
+        return t
+    }
+    if s.at == X_STAY_FIRST {
+        t.main = s.build
+        t.at = X_STAY_SECOND
+        return t
+    }
+    if s.at == X_STAY_SECOND {
+        t.second = s.build
+        t.at = X_STAY_DROP
+        if m.spare_dropped_first { return stayed(m, t) }
+        return t
+    }
+    if s.at == X_STAY_DROP {
+        t.spare = B_NONE
+        t.at = X_STAY
+        if m.spare_dropped_first { return t }
+        return stayed(m, t)
+    }
     if s.at == X_RETIRE {
         t.old_there = false
         return runs(m, t)
@@ -991,12 +1047,13 @@ pub fn updates(m: Split, s: X) -> X {
 fn last_step(m: Split) -> u8 { if m.proven_first { 3u8 } else { 4u8 } }
 
 fn writes_main(m: Split, s: X) -> bool {
-    s.at == X_PUBLISH || s.at == X_REVERT || s.at == X_RUNS && s.build == B_OLD && (
+    s.at == X_PUBLISH || s.at == X_REVERT || s.at == X_STAY_FIRST || s.at == X_RUNS && s.build == B_OLD && (
         m.direct_install && s.todo == 2u8 || !m.proven_first && s.todo == (if m.arms_first { 3u8 } else { 2u8 }))
 }
 
 fn writes_second(m: Split, s: X) -> bool {
     if s.at == X_MIRROR || s.at == X_RETURN { return s.second != B_NONE && (s.second != s.main || m.records_differ) && s.trial == T_NO }
+    if s.at == X_STAY || s.at == X_STAY_SECOND { return s.second != B_NONE && s.second != (if s.at == X_STAY { s.main } else { s.build }) }
     if s.at != X_RUNS || s.build != B_OLD || s.todo != 1u8 { return false }
     if m.direct_install { return s.second != B_NONE && s.second != s.main }
     true
@@ -1029,7 +1086,8 @@ impl verify.Named<Y> for Split {
             16u8 => "charge C", 17u8 => "clear S", 18u8 => "read START", 19u8 => "apply deferred count",
             20u8 => "U-Boot command", 21u8 => "after Linux probe", 22u8 => "publish first", 23u8 => "clear T",
             24u8 => "mirror first", 25u8 => "mirror after switch", 26u8 => "watchdog unclaimed",
-            27u8 => "SPL after stage word", 28u8 => "U-Boot sets watchdog", 29u8 => "select OLD", 30u8 => "retire OLD", 31u8 => "settle selectors", _ => "wake program",
+            27u8 => "SPL after stage word", 28u8 => "U-Boot sets watchdog", 29u8 => "select OLD", 30u8 => "retire OLD", 31u8 => "settle selectors",
+            32u8 => "stay: mirror first", 33u8 => "stay: first", 34u8 => "stay: second", 35u8 => "stay: drop the spare", _ => "wake program",
         }
         let what = match (a.does) {
             0u8 => "goes on", 1u8 => "HANGS ONCE", 2u8 => "POWER CUT", 3u8 => "POWER CUT, WORDS LOST", 4u8 => "POWER CUT IN THE SELECTOR", 5u8 => "update step ${s.todo}",
@@ -1223,6 +1281,7 @@ impl verify.Model<X, Y> for Split {
         if s.lights > 3u8 && !m.hopeless && !(m.read_crashes != 0u8 && uboot_cannot(ill(s, s.main))) && !(m.read_crashes == 3u8 && ill(s, s.main) != FINE) && m.stage_ill == 0u8 { broken.push(rule("for good", move "it gives up at every switch-on, though a build could start")) }
         if s.spared && s.at == X_START && s.which == 2u8 { broken.push(rule("spare twice", move "the spare build has a second turn before the chain has ended")) }
         if s.at == X_START && s.build == B_KEPT && s.before < LAST && s.main == B_OLD && m.first_read == S_OK && !m.old_alone && ((s.old < DAMAGED_ALONE || s.old == RESTARTS) && !uboot_cannot(s.old)) && !s.glitch { broken.push(rule("spare for nothing", move "the spare starts, though the chosen START is whole or was never promised, and U-Boot can start that build")) }
+        if m.spare_stays && s.at == X_RUNS && s.build == B_KEPT && s.main != B_KEPT { broken.push(rule("spare left", move "the spare runs, and the next start asks the failed build again")) }
         if s.starts > m.longest { broken.push(rule("loops", move "more consecutive starts than the configured bound")) }
     }
 }
