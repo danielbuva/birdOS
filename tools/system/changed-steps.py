@@ -33,7 +33,7 @@ RECIPES = {"base": ["armhf.mk", "rg34xx_sp_defconfig", "armhf_defconfig"],
                          "compat.lock", "compat.tsv", "x86.tsv"],
            "dsperate": ["dsperate.sh", "dsperate.sources"],
            "system": ["image.sh", "console.sh", "prune.sh", "alpha-parts.py", "check-parts.sh"]}
-FOLDERS = {"boot": ["kernel/uboot-fast/"]}  # Read as a whole.
+FOLDERS = {"boot": ["kernel/uboot-fast/"], "dsperate": ["tools/dsperate/"]}  # Read as a whole.
 STEPS = [step for step in RECIPES if step != "system"]
 # These run every step, or choose what a step sees.
 EVERY = {SYSTEM+"build.sh", SYSTEM+"compose.sh", SYSTEM+"sources"}
