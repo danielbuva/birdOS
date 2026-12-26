@@ -161,7 +161,7 @@ int main(void) {
 	heard(text, sizeof(text), "go\n");
 	assert(strstr(text, "game\t/storage/roms/psp/A Game.iso\nguide\n"));
 	assert(strstr(text, "paused\t"));
-	assert(strstr(text, "row\tsave\tSAVE STATE\t2\tk<\tTHIS PLACE IS FREE\n"));
+	assert(strstr(text, "row\tsave\tSAVE STATE\t2\tk<\tTHIS SLOT IS EMPTY\n"));
 	assert(strstr(text, "row\tload\tLOAD STATE\t2\tk<x\tNOTHING SAVED HERE\n"));
 	game_menu_hear(k.menu.socket, 1, &k);
 	assert(k.menu_seen && part_seen[0] == 140 && part_seen[3] == 400);

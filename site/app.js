@@ -277,9 +277,35 @@
       h("button", { type: "button", "data-k": "u-" + id, "aria-label": root(id) + " up", disabled: !i || i > many, onclick: () => place(all, i, i - 1) }, "\u2191"),
       h("button", { type: "button", "data-k": "d-" + id, "aria-label": root(id) + " down", disabled: i >= many || i === many - 1 && (all.length === many || must.includes(id)), onclick: () => place(all, i, i + 1) }, "\u2193"),
       h("button", { type: "button", "data-k": "t-" + id, "aria-label": (i < many ? "Take " + root(id) + " off Home" : "Add " + root(id) + " to Home"), disabled: i < many ? must.includes(id) || many <= 2 : many >= 18, onclick: () => shown(id, i >= many) }, i < many ? "\u2212" : "+"))));
+    $("pads").hidden = !B.offer.parts.menu;
+    const at = B.catalog.menu.controllers.find(c => c.id === S.buttons);
+    const choice = (key, on, name, picture, act) => h("button", { type: "button", class: "choice", "data-k": key, "aria-pressed": String(on), onclick: () => { act(); B.changed(); } }, picture, h("b", null, name));
+    redraw($("controllers"), B.catalog.menu.controllers.map(c => choice("c-" + c.id, c === at, PADS[c.id].name, pad(c.id, c.styles[0]), () => { if (c !== at) { S.buttons = c.id; S.letters = c.styles[0]; } })));
+    redraw($("button-styles"), at.styles.map(id => choice("y-" + id, S.letters === id, STYLES[id], pad(at.id, id), () => { S.letters = id; })));
+    $("yes-back").textContent = "Open with the " + PADS[at.id].open + " button, go back with the " + PADS[at.id].back + " one.";
     const can = B.tongues();
     $("language").hidden = !can.length;
     redraw($("tongues"), [""].concat(can).map(c => h("button", { type: "button", class: "choice", "data-k": "s-" + c, lang: c || "en", "aria-pressed": String(S.start === c), onclick: () => B.speak(c) }, h("b", null, B.tongue(c)))));
+  }
+  // The four face buttons as they sit on the handheld: top, right, bottom, left. Each is its letter and its color.
+  const RED = "#d63639", BLUE = "#2e5bcc", GREEN = "#47bd69", YELLOW = "#ffd43d", GREY = "#b0b2bd", PINK = "#ea80bc";
+  const PADS = {
+    nintendo: { name: "Nintendo", open: "right", back: "bottom", letters: ["X", "A", "B", "Y"], colors: [BLUE, RED, YELLOW, GREEN] },
+    xbox: { name: "Xbox", open: "bottom", back: "right", letters: ["Y", "B", "A", "X"], colors: [YELLOW, RED, GREEN, BLUE] },
+    playstation: { name: "PlayStation", open: "bottom", back: "right", letters: ["\u25b3", "\u25cb", "\u2715", "\u25a1"], colors: [GREEN, RED, BLUE, PINK] },
+    dreamcast: { name: "Dreamcast", open: "bottom", back: "right", letters: ["Y", "B", "A", "X"], colors: [GREEN, BLUE, RED, YELLOW] },
+    gamecube: { name: "GameCube", open: "bottom", back: "left", letters: ["Y", "X", "A", "B"], colors: [GREY, GREY, GREEN, RED] },
+    neogeo: { name: "Neo Geo", open: "bottom", back: "right", letters: ["D", "B", "A", "C"], colors: [BLUE, YELLOW, RED, GREEN] }
+  };
+  const STYLES = { plain: "Plain", colour: "Color", purple: "Purple", "no-letters": "No letters" };
+  function pad(id, style) {
+    const p = PADS[id], purple = ["#b3a5da", "#6046a1", "#6046a1", "#b3a5da"];
+    const colors = style === "plain" ? null : style === "purple" ? purple : p.colors;
+    return h("span", { class: "pad", "aria-hidden": "true" }, p.letters.map((l, i) => {
+      const dot = h("i", null, style === "no-letters" ? "" : l);
+      if (colors) { dot.style.background = colors[i]; dot.style.color = [YELLOW, GREEN, GREY, PINK, "#b3a5da"].includes(colors[i]) ? "#16181d" : "#fff"; }
+      return dot;
+    }));
   }
   // A new tile goes just before Manage, as on the handheld.
   function shown(id, on) {
@@ -423,6 +449,7 @@
     const texts = { choices: birdPlans.choiceFile(Object.keys(image.packs), packs, B.hidden()), tiles: S.tiles.join(" ") + "\n" };
     if (image.languages) texts.language = S.start;
     if (image.apps) texts.list = birdCompose.apps(image, apps);
+    Object.entries(B.words()).forEach(([file, word]) => { if (image[file]) texts[file] = word; });
     if (image.look) texts.look = apps.includes(S.look) ? S.look : "";
     const chosen = packs.concat(apps.map(id => "app:" + id), image.languages ? [...S.langs].map(c => "lang:" + c) : []);
     return birdCompose.compose(image, chosen, texts, file => getPart(file, 2), (done, total) => { job.done = done; job.total = total; drawJob(); });
@@ -476,6 +503,7 @@
       row("Plays", plural(B.mySystems().length, "system") + ", music and video" + (have.length ? ". With " + words(have.map(id => NAMES[id] || B.byId[id].name)) : ""), "games"),
       row("Apps", words(B.myApps().map(id => B.pkgs[id].name)) || "None", "apps"),
       row("Home", (B.usual() ? "Usual order" : "Your order") + (n ? ", " + n + " menu entries hidden" : "") + ". " + B.tongue(S.start), "prefs"),
+      (S.buttons !== B.catalog.menu.controllers[0].id || S.letters !== "plain") && row("Buttons", PADS[S.buttons].name + ", " + STYLES[S.letters].toLowerCase(), "prefs"),
       row("Size", (B.image ? "" : "About ") + size(B.total().file) + ". A card of " + smallest() + " GB or more"),
       trying.length && [h("dt", null, "New"), h("dd", null, words(trying) + " still experimental. "), h("dd", { class: "edit" }, h("a", { href: "#q-experimental" }, "What's that?"))]
     ].filter(Boolean).flat());

@@ -215,7 +215,7 @@ static enum answer ring(const struct clock_data *data, enum ring what, int64_t w
     if (what == RING_TIMER)
         snprintf(text, sizeof(text), "%s", kit_word("TIMER DONE. A VOLUME KEY STOPS IT"));
     else
-        snprintf(text, sizeof(text), kit_word("ALARM %s. VOLUME DOWN STOPS, UP GIVES 9 MINUTES"), at);
+        snprintf(text, sizeof(text), kit_word("ALARM %s. VOL DOWN: STOP, VOL UP: SNOOZE"), at);
 
     bool was_asleep = asleep();
     int keys = open(or("CLOCK_KEYS", VOLUME), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
@@ -281,7 +281,7 @@ static enum answer ring(const struct clock_data *data, enum ring what, int64_t w
     if (keys >= 0)
         close(keys);
     if (answer == LATER)
-        say("AGAIN IN 9 MINUTES");
+        say("SNOOZED FOR 9 MINUTES");
     return ended ? STOP : answer;
 }
 

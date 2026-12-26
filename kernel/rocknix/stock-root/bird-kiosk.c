@@ -741,11 +741,11 @@ static void menu_rows(struct kiosk *kiosk) {
 			menu_age(note, sizeof(note), "SAVED", st.st_mtime);
 		}
 		menu_row(m, "save", "SAVE STATE", slot, "k<",
-			exists ? old : "THIS PLACE IS FREE");
+			exists ? old : "THIS SLOT IS EMPTY");
 		menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x",
 			exists ? note : "NOTHING SAVED HERE");
 		menu_row(m, "reset", "RESTART GAME", "", "!",
-			"WHAT ISN'T SAVED IN THE GAME IS LOST");
+			"UNSAVED PROGRESS WILL BE LOST");
 	}
 	if (kiosk->pick && strcmp(kiosk->game_kind, "port"))
 		menu_row(m, "settings", "ALL SETTINGS", "", "", psp ?

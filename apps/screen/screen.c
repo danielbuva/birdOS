@@ -57,8 +57,8 @@ static void draw(const char *status)
     kit_page("SCREEN COLOURS");
     kit_list_draw(&list);
     if (refused || status)
-        kit_status(refused ? "THIS SCREEN DOES NOT TAKE COLOUR SETTINGS" : status);
-    kit_help("A CHANGE   Y USUAL   B BACK");
+        kit_status(refused ? "THIS SCREEN CAN'T CHANGE ITS COLOURS" : status);
+    kit_help("A CHANGE   Y RESET   B BACK");
 }
 
 int main(void)
