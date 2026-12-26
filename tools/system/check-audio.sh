@@ -120,6 +120,7 @@ stream_sink() {
     pw-link -l 2>/dev/null | awk -v a="$1" '$0 !~ /^ /{out=$1} index($0, "<- " a ":"){sub(/:.*/,"",out); print out}' | sort -u
 }
 stream_on() { [ "$(stream_sink "$1")" = "$2" ]; }
+server_class() { cut -d' ' -f40-41 /proc/"${pids[0]}"/stat | awk '{print $2, $1}'; }
 play() { head -c 9600000 /dev/zero | exec pacat --raw --rate=48000 --channels=2 --format=s16le --client-name="$1" -n "$1" "${@:2}"; }
 
 /usr/lib/systemd/systemd-udevd --daemon 2>/dev/null
@@ -147,6 +148,10 @@ ok "analog level restored" equal "$(get 'Line Out Playback Volume')" "$level"
 play game & client=$!
 ok "a stream reaches the speaker" until_ok 150 stream_on game "$codec"
 ok "it plays" until_ok 150 running
+if [ "$arm" = bird ]; then
+    # docs/SCHEDULING.md#sound-under-load: class and priority of the server's own thread.
+    ok "the server's thread goes ahead of a busy game" until_ok 50 eval '[ "$(server_class)" = "2 5" ]'
+fi
 "$control" jack 1
 ok "headphones take over" until_ok 100 port_is bird-headphones
 ok "amplifier off" until_ok 50 equal "$(get 'Speaker Switch')" 0
@@ -194,6 +199,7 @@ ok "both streams come back" until_ok 100 eval 'stream_on game "$codec" && stream
 kill $client $second; wait $client $second 2>/dev/null
 idle() { grep -q closed /proc/asound/card0/pcm0p/sub0/status; }
 ok "the output closes after the last sound" until_ok 400 idle
+[ "$arm" != bird ] || ok "the server's thread is an ordinary one again" equal "$(server_class)" "0 0"
 
 # Order of arrival: clients first, sound server restarting under them.
 kill -9 "${pids[@]}"; wait 2>/dev/null

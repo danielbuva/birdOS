@@ -11,6 +11,9 @@
 #define MARK_NO_ICON 4U   /* Settings, Top bar: the battery without its icon */
 #define MARK_NO_PERCENT 8U
 #define MARK_NO_CLOCK 16U  /* only looks that show one have the row */
+#define MARK_DOWNLOAD 32U  /* something is downloading now */
+#define MARK_QUARTER 64U   /* times 0 to 3: how far it is */
+#define MARK_SHOWN (MARK_WIFI | MARK_BLUETOOTH | MARK_DOWNLOAD) /* each takes room */
 
 #define BAR_LOW_PERCENT 15 /* a hidden battery shows again from here down */
 #define BLUETOOTH_PATH "/sys/class/bluetooth/hci0"
@@ -42,7 +45,8 @@ static __attribute__((unused)) int bar_battery_percent(void) {
 static __attribute__((unused)) int bar_battery(void) { return bar_battery_icon() || bar_battery_percent(); }
 /* How wide the marks come out, for a look that draws a frame around them. */
 static __attribute__((unused)) int bar_marks_wide(void) {
-    return !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+    return !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18 +
+           !!(menu_marks & MARK_DOWNLOAD) * 24;
 }
 static __attribute__((unused)) int bar_clock(void) { return !(menu_marks & MARK_NO_CLOCK); }
 
@@ -65,6 +69,29 @@ static __attribute__((noinline, minsize)) int wifi_link_state(void) {
     return WIFI_IS_WAITING;
 }
 
+#define JOBS_STATUS_PATH LIVE_ROOT "/run/bird/jobs"
+
+static __attribute__((noinline, minsize)) void read_jobs_state(void) {
+    char text[1025];
+    long count = read_small_file(JOBS_STATUS_PATH, text, sizeof(text));
+    u32 seen = JOBS_READ;
+    for (long at = 0; at < count; at++) {
+        u32 percent = 0U;
+        while (at < count && text[at] != '\t') at++;
+        const char *state = text + ++at;
+        while (at < count && text[at] != '\t') at++;
+        if (at >= count) break;
+        for (at++; at < count && text[at] >= '0' && text[at] <= '9'; at++)
+            percent = percent * 10U + (u32)(text[at] - '0');
+        if (*state == 'r' && state[1] == 'u') /* running */
+            seen |= JOBS_LISTED | JOBS_RUNNING | (percent > 99U ? 3U : percent / 25U) * JOBS_QUARTER;
+        else if (*state != 'r') /* "ready": downloaded, nothing left to list */
+            seen |= JOBS_LISTED;
+        while (at < count && text[at] != '\n') at++;
+    }
+    jobs_seen = (u8)seen;
+}
+
 /* A few opens, taken when the battery is read and when a setting changes. A
  * hidden mark is not looked for. */
 static __attribute__((noinline, minsize)) void read_menu_marks(void) {
@@ -81,7 +108,20 @@ static __attribute__((noinline, minsize)) void read_menu_marks(void) {
             marks |= MARK_BLUETOOTH;
         }
     }
+    read_jobs_state();
+    if (jobs_seen & JOBS_RUNNING)
+        marks |= MARK_DOWNLOAD | (u32)(jobs_seen / JOBS_QUARTER & 3U) * MARK_QUARTER;
     menu_marks = marks;
+}
+
+/* A download: an arrow, and under it a bar that fills by quarters. 16 by 18. */
+static __attribute__((noinline, minsize, unused)) void download_shape(bar_fill_fn fill, int x, int y, u32 colour) {
+    int done = 4 * (int)(menu_marks / MARK_QUARTER & 3U) + 4;
+    fill(x + 6, y, 4, 7, colour);
+    for (int step = 0; step < 5; step++)
+        fill(x + 3 + step, y + 6 + step, 10 - 2 * step, 1, colour);
+    fill(x, y + 17, 16, 1, colour);
+    fill(x, y + 13, done, 4, colour);
 }
 
 /* The marks, ending at right, 18 high from y. Returns where they begin. */
@@ -110,6 +150,11 @@ static __attribute__((noinline, minsize, unused)) int draw_bar_marks(bar_fill_fn
             fill(right + step * 2, y + 5 + step * 2, 2, 2, colour);
             fill(right + step * 2, y + 11 - step * 2, 2, 2, colour);
         }
+        right -= 8;
+    }
+    if (menu_marks & MARK_DOWNLOAD) {
+        right -= 16;
+        download_shape(fill, right, y, colour);
         right -= 8;
     }
     return right;
@@ -148,6 +193,14 @@ static inline __attribute__((unused)) void bar_blend_row(u32 *to, const u8 *mask
     }
 }
 
+/* The download's shape as a mask, for put. */
+static u8 download_points[16 * 18];
+static __attribute__((unused)) void download_dots(int x, int y, int width, int height, u32 value) {
+    (void)value;
+    for (int row = y; row < y + height; row++)
+        for (int column = x; column < x + width; column++) download_points[row * 16 + column] = 15;
+}
+
 /* As draw_bar_marks: ends at right, y is the top of an 18 point row, and what
  * each mark takes of the line is the same. style: BAR_REGULAR, BAR_BOLD, or
  * BAR_LARGE for large text, which takes a little more. */
@@ -164,6 +217,13 @@ static __attribute__((noinline, unused)) int draw_bar_smooth(bar_put_fn put, int
     if (menu_marks & MARK_BLUETOOTH) {
         right -= narrow;
         put(right, y, bar_icons[style].rune, narrow, high, colour);
+        right -= 8;
+    }
+    if (menu_marks & MARK_DOWNLOAD) {
+        right -= 16;
+        for (u32 at = 0U; at < sizeof(download_points); at++) download_points[at] = 0;
+        download_shape(download_dots, 0, 0, 0U);
+        put(right, y + (high - 18) / 2, download_points, 16, 18, colour);
         right -= 8;
     }
     return right;

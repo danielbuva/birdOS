@@ -629,8 +629,8 @@ static bool saving(const struct scope *s, char path[80])
 static bool behind_menu(void);
 static int behind_look(struct scope *s, const char *procs);
 static bool computes(const struct scope *s);
-static int menu_first_ask(const struct scope *s, const struct lease *l);
-static bool menu_first(const struct lease *l, int answer, unsigned long long asked);
+static bool menu_first_ask(const struct scope *s, const struct lease *l);
+static bool menu_first(const struct lease *l, unsigned long long asked);
 
 /* After TERM. A game gets four seconds, and 20 in all while it saves: it holds
  * the file above (compressing a Dreamcast state took 4.2 seconds on B) or has written
@@ -698,7 +698,7 @@ static int complete(struct scope *s, bool stop, const struct lease *chord)
         if ((gate = standby_lock()) < 0)
             return UNKNOWN;
     }
-    int answer = menu_first_ask(s, chord);
+    bool first_menu = menu_first_ask(s, chord);
     /* From before the first request, and a tick earlier as /proc counts in
      * those: a program that starts while the others are asked is asked later. */
     unsigned long long first = ticks_now() - 1;
@@ -708,7 +708,7 @@ static int complete(struct scope *s, bool stop, const struct lease *chord)
     if (!stop)
         return wait_scope(s, SECOND);
     /* No game is in front any more, so standby has none to freeze. */
-    if (answer >= 0 && menu_first(chord, answer, first))
+    if (first_menu && menu_first(chord, first))
         close(gate);
     return see_out(s, first, 0);
 }

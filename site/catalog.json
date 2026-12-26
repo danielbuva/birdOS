@@ -2406,6 +2406,12 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-applications-downloads",
+    "name": "Downloads",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-players",
     "name": "Profiles",
     "root": "manage",

@@ -28,7 +28,7 @@ SOURCES = {
 AGENT = "birdOS-guide/1"
 # Wikimedia asks a program to say where it can be reached, and lets the ones that
 # don't ask for less. The project's page and nothing about the person or the handheld.
-CONTACT = {"wikibooks": " (https://github.com/danielbuva/birdos)"}
+CONTACT = {"wikibooks": " (https://github.com/danielbuva/birdOS)"}
 MOST = 8 << 20
 # Templates that stand for a button or a direction: the word is what a reader needs.
 BUTTONS = {"nes", "snes", "gb", "gbc", "gba", "n64", "gcn", "genesis", "sms", "gg", "psx", "psp", "ds", "arcade",

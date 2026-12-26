@@ -37,7 +37,14 @@ static bool step(const char *moving = nullptr) {
 }
 static ssize_t simWrite(int fd, const void *data, size_t n) { return step() ? -1 : write(fd, data, n); }
 static ssize_t simPwrite(int fd, const void *data, size_t n, off_t at) { return step() ? -1 : pwrite(fd, data, n, at); }
-static ssize_t simPread(int fd, void *data, size_t n, off_t at) { return step() ? -1 : pread(fd, data, n, at); }
+static bool unreadable;
+static ssize_t simPread(int fd, void *data, size_t n, off_t at) {
+    if (unreadable) {
+        errno = EIO;
+        return -1;
+    }
+    return step() ? -1 : pread(fd, data, n, at);
+}
 static int simFsync(int fd) { return step() ? -1 : fsync(fd); }
 static int simUnlink(const char *path) { return step() ? -1 : unlink(path); }
 static int simRename(const char *from, const char *to) {
@@ -49,6 +56,7 @@ static int simRename(const char *from, const char *to) {
 #define fsync simFsync
 #define unlink simUnlink
 #define rename simRename
+#define BIRD_NOTE_PATIENCE 1
 #include "bird-psp.h"
 #undef unlink
 #undef rename
@@ -272,6 +280,31 @@ int main() {
     assert(!BirdFinishSave(top, &half) && half == "GAME01");
     run->how = NONE;
     assert(BirdFinishSave(top) && read() == expected("half", 3));
+    // DATA.BIN has moved, PARAM.SFO hasn't. If the card won't give the note
+    // back, neither a load nor another save may pass it by.
+    assert(play(KILL, 15, "next") == 9);
+    const Files mixed = read();
+    assert(mixed.at("PARAM.SFO") == "half" && mixed.at("DATA.BIN") == expected("next", 3).at("DATA.BIN"));
+    unreadable = true;
+    std::string unknown;
+    assert(!BirdFinishSave(top, &unknown) && unknown.empty());
+    assert(!save("later") && read() == mixed && !access((top + BIRD_SAVE_NOTE).c_str(), F_OK));
+    unreadable = false;
+    assert(BirdFinishSave(top) && read() == expected("next", 3) && !left(top));
+    // A note that never comes back doesn't stop the games for good.
+    assert(play(KILL, 15, "last") == 9);
+    unreadable = true;
+    assert(!BirdFinishSave(top) && !BirdFinishSave(top));
+    sleep(BIRD_NOTE_PATIENCE + 2);
+    assert(BirdFinishSave(top) && !access((top + BIRD_SAVE_LOST).c_str(), F_OK));
+    unreadable = false;
+    assert(!unlink((top + BIRD_SAVE_LOST).c_str()) && save("next"));
+    // And the next one gets its own time.
+    assert(play(KILL, 15, "last") == 9);
+    unreadable = true;
+    assert(!BirdFinishSave(top) && !access((top + BIRD_SAVE_NOTE).c_str(), F_OK));
+    unreadable = false;
+    assert(BirdFinishSave(top) && save("next"));
     assert(save("three"));
     foreign();
     older();

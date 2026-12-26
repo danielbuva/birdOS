@@ -125,6 +125,7 @@ row	manage-appearance-topbar-clock
 row	manage-appearance-topbar-wifi
 row	manage-applications
 row	manage-applications-emulators
+row	manage-applications-downloads
 row	manage-battery
 row	manage-battery-auto
 row	manage-battery-left

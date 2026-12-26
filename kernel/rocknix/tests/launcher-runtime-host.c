@@ -166,7 +166,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     }
     /* The top bar's own looks at the card and at Bluetooth: none of them there,
      * and none counted among the opens that a test scripts. */
-    if (number == 56 && (strstr((const char *)a1, "bar-") || strstr((const char *)a1, "bluetooth") || strstr((const char *)a1, "operstate")))
+    if (number == 56 && (strstr((const char *)a1, "bar-") || strstr((const char *)a1, "bluetooth") || strstr((const char *)a1, "operstate") || strstr((const char *)a1, "/run/bird/jobs")))
         return -2;
     if (number == 56) {
         long result = fake_open_result;

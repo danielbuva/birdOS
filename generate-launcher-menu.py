@@ -32,7 +32,8 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "together": 25,
            "collections": 26,  # what to do is in the request file
            "players": 27, "start-picture": 28,
-           "emulators": 29}
+           "emulators": 29,
+           "downloads": 30}
 # Rows the menu acts on itself. It never leaves one for the supervisor.
 # home-tiles: A starts arranging Home. brightness: A opens the panel at its row.
 OWN_ACTIONS = ("home-tiles", "brightness")

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The transfer server (apps/file-transfer, docs/TRANSFER.md) against a real
 folder: who gets in, what may be written where, and what a cut leaves."""
+import fcntl
 import hashlib
 import hmac
 import http.client
@@ -147,7 +148,7 @@ def main():
         source = generated / "transfer.c"
         shutil.copy(ROOT / "apps/file-transfer/transfer.c", source)
         program = temporary / "transfer"
-        compile_(source, program, *KIT, f'-DTRANSFER_CORES="{temporary}/cores.sh"', f'-DFILES_UNSAVED="{temporary}/unsaved-*"')
+        compile_(source, program, *KIT, f'-DTRANSFER_CORES="{temporary}/cores.sh"', f'-DFILES_UNSAVED="{temporary}/unsaved-*"', f'-DFILES_SAVES="{temporary}/saves.lock"')
 
         without_phone(temporary, source)
         door(program, card)
@@ -236,8 +237,23 @@ def files(program, card, unsaved):
     answer = page.put((name, b"second", seen(save)))
     check("the old save stays beside it", answer == [["ok", name + ".bird-1"]])
     check("both are whole", save.read_bytes() == b"second" and Path(f"{save}.bird-1").read_bytes() == b"first")
+    # Other emulators and ports keep theirs under ROMS.
+    for name_ in ("ROMS/NDS/Mario.dsv", "ROMS/bios/dc/vmu_save_A1.bin", "ROMS/Ports/celeste/Saves/0.celeste"):
+        one = card / name_
+        check("a save under ROMS", page.put((name_, b"first")) == [["ok", ""]])
+        check("its old one stays too", page.put((name_, b"second", seen(one))) == [["ok", name_ + ".bird-1"]])
+        check("both are there", one.read_bytes() == b"second" and Path(f"{one}.bird-1").read_bytes() == b"first")
+    port = card / "ROMS/Ports/celeste/game.data"
+    page.put((str(port.relative_to(card)), b"first"))
+    check("the rest of a port", page.put((str(port.relative_to(card)), b"second", seen(port))) == [["ok", ""]])
+    psp = card / "ROMS/PSP/PSP/SAVEDATA/ULUS10064DATA00/DATA.BIN"
+    check("a PSP save", page.put((str(psp.relative_to(card)), b"first")) == [["ok", ""]])
+    check("no file of it is replaced alone",
+          page.put((str(psp.relative_to(card)), b"second", seen(psp))) == [["psp", ""]] and psp.read_bytes() == b"first")
     unsaved.mkdir()
     check("not while a game still saves", page.put((name, b"third", seen(save))) == [["busy", ""]])
+    kart = card / "ROMS/NDS/Mario.dsv"
+    check("nor is one deleted", "busy" in str(page.post("/api/remove", "ROMS/NDS/Mario.dsv")) and kart.exists())
     unsaved.rmdir()
     check("one name twice asks", page.put(("ROMS/GBA/A.gba", b"1"), ("ROMS/GBA/a.gba", b"2")) == [["ok", ""], ["changed", ""]])
 
@@ -414,6 +430,7 @@ int main(int argc, char **argv)
     files_commit(&files, items, 3);
     for (int i = 0; i < 3; i++)
         free(items[i].kept);
+    free(files.left);
     return items[0].result || items[1].result || items[2].result;
 }
 """
@@ -422,7 +439,7 @@ int main(int argc, char **argv)
 def cuts(temporary, card):
     """The program dies at each step. The next one has to find every old file."""
     (temporary / "cut.c").write_text(CUT)
-    compile_(temporary / "cut.c", temporary / "cut", "-Wno-unused-function", f'-DFILES_UNSAVED="{temporary}/unsaved-*"')
+    compile_(temporary / "cut.c", temporary / "cut", "-Wno-unused-function", f'-DFILES_UNSAVED="{temporary}/unsaved-*"', f'-DFILES_SAVES="{temporary}/saves.lock"')
     for step in [*STEPS, "never"]:
         shutil.rmtree(card)
         old, save = card / "ROMS/GBA/Old.gba", card / "Saves/c/Old/Old.srm"
@@ -450,6 +467,52 @@ def cuts(temporary, card):
         kept = list(save.parent.glob("*.bird-*"))
         check(f"{how}: the old save", save.exists() == there and (not there or save.read_bytes() == b"old"))
         check(f"{how}: its copy", len(kept) == copies and all(k.read_bytes() == b"old" for k in kept))
+        # What the card took is there again as soon as one of the apps opens.
+        if not there:
+            subprocess.run([temporary / "cut", card])
+            check(f"{how}: the save is back", save.exists() and save.read_bytes() == b"old")
+    # A sync puts a save in place under this lock. Ours was made against the one before.
+    shutil.rmtree(card)
+    save.parent.mkdir(parents=True)
+    save.write_bytes(b"old")
+    with open(temporary / "saves.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        program = subprocess.Popen([temporary / "cut", card, "never"])
+        time.sleep(1)
+        waits = program.poll() is None
+        save.write_bytes(b"from the server")
+    program.wait(10)
+    check("it waits for a sync, and leaves its save", waits and save.read_bytes() == b"from the server")
+    # Putting one back after a cut waits too, and then sees the sync's.
+    kept = Path(f"{save}.bird-1")
+    kept.write_bytes(b"old")
+    save.unlink()
+    (card / "Bird/incoming/journal").write_text("Saves/c/Old/Old.srm\tSaves/c/Old/Old.srm.bird-1\n")
+    with open(temporary / "saves.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        program = subprocess.Popen([temporary / "cut", card])
+        time.sleep(1)
+        waits = program.poll() is None
+        save.write_bytes(b"from the server")
+    program.wait(10)
+    check("a repair waits for a sync", waits and save.read_bytes() == b"from the server" and kept.read_bytes() == b"old")
+    # Another player's Saves are a mount of their own, which nothing can be renamed into.
+    own = card.parent / "own"
+    for new in (False, True):
+        shutil.rmtree(card)
+        shutil.rmtree(own, ignore_errors=True)
+        (card / "Saves").mkdir(parents=True)
+        (own / "c/Old").mkdir(parents=True)
+        if not new:
+            (own / "c/Old/Old.srm").write_bytes(b"old")
+        result = subprocess.run(["unshare", "-rm", "sh", "-c", 'mount --bind "$1" "$2/Saves" || exit 77; exec "$3" "$2" never',
+                                 "sh", own, card, temporary / "cut"])
+        if result.returncode == 77 or not (card / "ROMS").exists():
+            print("skip - another player's saves (no mounts here)")
+            break
+        found = {p.name: p.read_bytes() for p in (own / "c/Old").iterdir()}
+        check("a save for another player", found == ({"Old.srm": b"new"} if new else {"Old.srm": b"new", "Old.srm.bird-1": b"old"}))
+        check("nothing for the first one", not list((card / "Saves").iterdir()))
     # The last game's save is still on its way to the card.
     shutil.rmtree(card)
     save.parent.mkdir(parents=True)

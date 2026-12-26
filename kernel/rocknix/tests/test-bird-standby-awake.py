@@ -113,6 +113,13 @@ assert clock() == "schedutil", clock()
 fcntl.flock(lock, fcntl.LOCK_UN); time.sleep(1.5)
 assert clock() == "powersave", clock()
 assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0 and clock() == "schedutil"
+# A port that was left and still saves keeps them up until it is gone.
+put("/run/bird/content-runner-closing.state", "1")
+s = standby("lid", "close"); time.sleep(0.7)
+assert clock() == "schedutil", clock()
+os.remove(root + "/run/bird/content-runner-closing.state"); time.sleep(1.5)
+assert clock() == "powersave", clock()
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
 put("/run/calls", "")
 os.close(music); os.close(lock)
 keeper.close(); os.remove(root + "/run/bird/music.sock")
