@@ -79,18 +79,24 @@ with tempfile.TemporaryDirectory() as name:
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <unistd.h>
 static volatile sig_atomic_t asked;
 static void ask(int s) { asked = s; }
 int main(int argc, char **argv)
 {
     if (strstr(argv[0], "gptokeyb")) for (;;) pause();
-    int seconds = atoi(argv[2]), loops = argc > 3;
+    int seconds = atoi(argv[2]), again = argc > 3 && !strcmp(argv[3], "again"), loops = argc > 3 && !again;
     static char block[4096];
     signal(SIGTERM, ask);
     if (!strcmp(argv[1], "-")) signal(SIGTERM, SIG_DFL);
     if (*argv[1] == '/') { int r = open(argv[1], O_CREAT | O_WRONLY, 0644); close(r); }
-    while (!asked) usleep(5000);
+    while (!asked) usleep(100);
+    if (again) {
+        pid_t next = fork();
+        if (next) return waitpid(next, NULL, 0) != next;
+        for (asked = 0; !asked;) usleep(5000);
+    }
     puts("saving"); fflush(stdout); usleep(100000);
     puts("saving"); fflush(stdout);
     char name[256]; snprintf(name, sizeof(name), "%s.save", argv[1]);
@@ -208,6 +214,11 @@ int main(int argc, char **argv)
         assert code == 0 and 1 < took < 4 and save.read_text() == "end" and rest.exists(), (code, took)
         assert "action=kill" not in log.read_text()
         rest.unlink()
+        # One that starts while the others are being asked is asked a second later.
+        code, took, _ = chord("", port=f'"{program}" "{tmp}/ready" 0 again\n')
+        assert code == 0 and 1 < took < 4 and save.read_text() == "end", (code, took)
+        assert "action=kill" not in log.read_text()
+        save.unlink()
         # One that waits for a press nobody can give.
         os.mkfifo(tmp / "press")
         code, took, _ = chord("", port=f'"{program}" "{tmp}/ready" 0\nread -r _ <>"{tmp}/press"\necho done >"{rest}"\n')

@@ -631,14 +631,14 @@ static bool saving(const struct scope *s, char path[80])
  * failed clock. A script can start another game after the first, or the same one
  * again: each is asked once it is a second old. When the game has gone and the rest of
  * its group writes nothing for a second, the rest is asked as well. */
-static int leaving(struct scope *s)
+static int leaving(struct scope *s, unsigned long long first)
 {
     char path[80], procs[160];
     bool saved = false; /* its file was seen */
     bool group = native && native_procs(s, procs);
-    unsigned long long before = group ? written(procs) : 0, now, asked[2];
+    unsigned long long before = group ? written(procs) : 0, now;
+    unsigned long long asked[2] = { first, ticks_now() };
     int result = ACTIVE, quiet = 0, alone = 0;
-    asked[0] = asked[1] = ticks_now();
     for (int i = 0; i < 80 && (i < 16 || quiet < 4); i++) {
         if ((result = wait_scope(s, SECOND / 4)) != ACTIVE)
             break;
@@ -677,12 +677,15 @@ static int complete(struct scope *s, bool stop)
         if (standby_lock() < 0)
             return UNKNOWN;
     }
+    /* From before the first request, and a tick earlier as /proc counts in
+     * those: a program that starts while the others are asked is asked later. */
+    unsigned long long first = ticks_now() - 1;
     result = inspect(s, stop ? SIGTERM : 0);
     if (result != ACTIVE)
         return result;
     if (!stop)
         return wait_scope(s, SECOND);
-    result = leaving(s);
+    result = leaving(s, first);
     if (result != ACTIVE)
         return result;
     result = inspect(s, SIGKILL);
