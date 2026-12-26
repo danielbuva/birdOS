@@ -2,14 +2,17 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Check that tours get private files even when two start at once."""
 from concurrent.futures import ThreadPoolExecutor
+import io
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 from threading import Barrier
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools/look"))
 import demo
@@ -79,7 +82,6 @@ with tempfile.TemporaryDirectory() as tmp:
         art = Path("bird-data/Bird/app-files/scraper")
 
         def draw(card, read):
-            import io
             with Image.open(io.BytesIO(read("A", "cover"))) as image:
                 assert image.format == "PNG" and image.width < image.height
             (card / art).mkdir(parents=True)
@@ -96,5 +98,15 @@ with tempfile.TemporaryDirectory() as tmp:
         sample.dress = None  # A second request must use the prepared table.
         fixtures.dress(root / "b", sample)
         assert (root / "b" / art / "A.a").read_bytes() == b"new"
+
+        # The real writer scales a large cover and rounds the size down
+        # so the smaller copy still consists of whole blocks.
+        picture = io.BytesIO()
+        Image.new("RGB", (361, 237), (26, 100, 170)).save(picture, "PNG")
+        entry = dict(folder="GB", name="Example", cover="box", year=2000, players=1, genre="", maker="")
+        with patch.object(demo.library, "games", return_value=[entry]):
+            demo.library.dress(root / "large", read=lambda *_: picture.getvalue())
+        table = (root / "large" / art / "GB.a").read_bytes()
+        assert struct.unpack_from("<HH", table, 52) == (208, 128)
 
 print("ok - concurrent starts, private cards, failed builds and separate home settings")
