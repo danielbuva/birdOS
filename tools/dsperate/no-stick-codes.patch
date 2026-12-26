@@ -1,0 +1,160 @@
+diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
+index 29f50e8f..ce792e71 100644
+--- a/src/core/CMakeLists.txt
++++ b/src/core/CMakeLists.txt
+@@ -27,7 +27,6 @@ add_library(dsperate_core STATIC
+   slot2/slot2.cpp
+   slot2/compat.cpp
+   cheat/ar_engine.cpp
+-  cheat/analog_db.cpp
+   cheat/database.cpp
+   sched/scheduler.cpp
+   cpu/cpu.cpp
+@@ -157,11 +156,6 @@ if(DSPERATE_DSI_FONTS)
+                "${CMAKE_CURRENT_SOURCE_DIR}/io/dsi_font/TWLFontTable-cn.dat"
+                "${CMAKE_CURRENT_SOURCE_DIR}/io/dsi_font/TWLFontTable-kr.dat")
+ endif()
+-# The analog controls database is linked in the same way (cheat/analog_db.cpp).
+-set_property(SOURCE cheat/analog_db.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+-             DSPERATE_ANALOG_DB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/cheat/analog_db")
+-set_property(SOURCE cheat/analog_db.cpp APPEND PROPERTY OBJECT_DEPENDS
+-             "${CMAKE_CURRENT_SOURCE_DIR}/cheat/analog_db/usrcheat-analog.dat")
+ # The Vulkan device layer behind the frontend's dma-buf import presenter
+ # (frontend/sdl/gpu_present.cpp). Opt-in at build time and at run time both:
+ # libvulkan is loaded with dlopen, so a build with this on still starts on a
+diff --git a/src/core/cheat/analog_db.cpp b/src/core/cheat/analog_db.cpp
+deleted file mode 100644
+index a3681b9c..00000000
+--- a/src/core/cheat/analog_db.cpp
++++ /dev/null
+@@ -1,24 +0,0 @@
+-// SPDX-License-Identifier: GPL-3.0-or-later
+-// DSperate - Nintendo DS emulator. Copyright (C) 2026 DSperate contributors.
+-//
+-// The analog controls database, linked in whole. The data is shocoman's CPAD
+-// codes, not under this file's licence: see analog_db/README.md.
+-#include "core/cheat/database.h"
+-
+-// The directory comes from CMake (DSPERATE_ANALOG_DB_DIR), absolute.
+-__asm__(
+-  "\t.section .rodata.dsperate_analog_db,\"a\",%progbits\n"
+-  "\t.balign 4\n"
+-  "\t.globl dsperate_analog_db_begin\ndsperate_analog_db_begin:\n"
+-  "\t.incbin \"" DSPERATE_ANALOG_DB_DIR "/usrcheat-analog.dat\"\n"
+-  "\t.globl dsperate_analog_db_end\ndsperate_analog_db_end:\n"
+-  "\t.previous\n");
+-extern "C" const ds::u8 dsperate_analog_db_begin[], dsperate_analog_db_end[];
+-
+-namespace ds::cheat {
+-
+-std::vector<u8> builtin_analog_database() {
+-  return std::vector<u8>(dsperate_analog_db_begin, dsperate_analog_db_end);
+-}
+-
+-} // namespace ds::cheat
+diff --git a/src/core/cheat/database.cpp b/src/core/cheat/database.cpp
+index 4211378b..0200238f 100644
+--- a/src/core/cheat/database.cpp
++++ b/src/core/cheat/database.cpp
+@@ -131,10 +131,8 @@ bool load_for_header(const std::string& db_path, const u8 header[512], GameCheat
+ }
+ 
+ bool load_analog_for_header(const std::string& path, const u8 header[512], GameCheats& out, std::string& err) {
+-  if (!path.empty()) return load_for_header(path, header, out, err);
+-  Database db;
+-  if (!db.open_memory(builtin_analog_database(), "the built-in analog database", err)) return false;
+-  return entry_for_header(db, header, out, err);
++  err.clear();
++  return !path.empty() && load_for_header(path, header, out, err);
+ }
+ 
+ void enforce_exclusive(std::vector<Code>& codes, const std::vector<Group>& groups) {
+diff --git a/src/core/cheat/database.h b/src/core/cheat/database.h
+index 491a330a..e02c0331 100644
+--- a/src/core/cheat/database.h
++++ b/src/core/cheat/database.h
+@@ -59,13 +59,8 @@ void enforce_exclusive(std::vector<Code>& codes, const std::vector<Group>& group
+ // another revision.
+ bool merge_analog(GameCheats& into, GameCheats analog, u32 checksum);
+ 
+-// The analog controls database DSperate is built with (analog_db/): shocoman's
+-// CPAD codes, converted for emulators. Not under DSperate's licence; see
+-// analog_db/README.md.
+-std::vector<u8> builtin_analog_database();
+-
+-// load_for_header for the analog controls database: from `path`, or from the
+-// built-in copy when `path` is empty.
++// load_for_header for the analog controls database at `path`. birdOS builds in
++// none (its codes come without a licence), so an empty `path` finds nothing.
+ bool load_analog_for_header(const std::string& path, const u8 header[512], GameCheats& out, std::string& err);
+ 
+ class Database {
+diff --git a/tests/cheat_db_test.cpp b/tests/cheat_db_test.cpp
+index f1850f86..7a387603 100644
+--- a/tests/cheat_db_test.cpp
++++ b/tests/cheat_db_test.cpp
+@@ -376,47 +376,14 @@ void test_merge_analog() {
+   CHECK(main.codes[2].group == 1);                                  // renumbered past the game's own
+ }
+ 
+-// The database DSperate is built with: every entry parses, every real code
+-// in it is an analog one, and SM64DS USA v1.0 is there at its own checksum
+-// with both variants. The count of extended-layout ROMs is the one
+-// docs/techniques/07 states.
+-void test_builtin_analog() {
+-  cheat::Database db;
+-  std::string err;
+-  CHECK(db.open_memory(cheat::builtin_analog_database(), "built-in", err));
+-  CHECK(db.game_count() == 229);
+-  size_t extended = 0, revisions = 0;
+-  bool sm64ds = false;
+-  std::vector<u32> seen;
+-  for (const u32 code : db.game_codes()) {
+-    bool dup = false;
+-    for (const u32 s : seen) dup = dup || s == code;
+-    if (dup) continue;
+-    seen.push_back(code);
+-    std::string one;
+-    for (const cheat::GameCheats& g : db.entries_for(code, one)) {
+-      ++revisions;
+-      bool any_extended = false;
+-      for (const cheat::Code& c : g.codes) {
+-        CHECK(c.is_note() || c.analog);
+-        if (!c.is_note() && cheat::reads_extended_analog(c)) any_extended = true;
+-      }
+-      if (any_extended) ++extended;
+-      if (code == 0x454D5341u && g.checksum == 0xAEA63749u) {    // "ASME"
+-        bool plain = false, nub = false;
+-        for (const cheat::Code& c : g.codes) {
+-          if (c.name == "CPAD") plain = true;
+-          if (c.analog_nub()) nub = true;
+-        }
+-        sm64ds = plain && nub;
+-      }
+-    }
+-    CHECK(one.empty());
+-  }
+-  CHECK(revisions == 229);
+-  CHECK(sm64ds);
+-  std::printf("built-in analog database: %zu revisions, %zu extended\n", revisions, extended);
+-  CHECK(extended == 64);
++// birdOS builds no analog database in: without a file there are no codes, and nothing is reported.
++void test_no_builtin_analog() {
++  u8 header[512] = {};
++  std::memcpy(header + 0x0C, "ASME", 4);
++  cheat::GameCheats out;
++  std::string err = "x";
++  CHECK(!cheat::load_analog_for_header("", header, out, err));
++  CHECK(err.empty() && out.codes.empty());
+ }
+ 
+ void test_enforce_exclusive() {
+@@ -432,7 +399,7 @@ void test_enforce_exclusive() {
+ 
+ int main() {
+   test_merge_analog();
+-  test_builtin_analog();
++  test_no_builtin_analog();
+   test_enforce_exclusive();
+   test_header();
+   test_basic_entry();

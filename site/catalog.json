@@ -1339,6 +1339,20 @@
     "moves": true,
     "about": "A wall of little animated scenes; the one you pick lifts and opens to fill the screen"
    },
+   "plover": {
+    "picture": "looks/plover.jpg",
+    "clip": "looks/plover.mp4",
+    "kind": "places",
+    "tags": [
+     "colourful",
+     "dark"
+    ],
+    "words": "planet world houses trees space sky cute turn",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A small planet: every part of the menu is a place on it, and a press turns the world"
+   },
    "raven": {
     "picture": "looks/raven.jpg",
     "clip": "looks/raven.mp4",
@@ -1405,6 +1419,20 @@
     "like": "",
     "moves": true,
     "about": "Starlings at dusk fly into the shape of what you pick"
+   },
+   "sandpiper": {
+    "picture": "looks/sandpiper.jpg",
+    "clip": "looks/sandpiper.mp4",
+    "kind": "places",
+    "tags": [
+     "light",
+     "calm"
+    ],
+    "words": "beach sea shells sand footprints photos summer",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A shore: shells on the tide line, and games as photos with footprints under them"
    },
    "shearwater": {
     "picture": "looks/shearwater.jpg",

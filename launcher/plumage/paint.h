@@ -16,6 +16,9 @@
 /* A program draws its own letters one by one, so it needs room for more on a page. */
 #define PL_THINGS (PL_PROGRAMS ? 1536U : 512U)
 #define PL_WORDS (PL_PROGRAMS ? 12288U : 8192U)
+/* Room a theme cannot fill, for the menu's own panel and messages. */
+#define PL_SPARE_THINGS (PL_PROGRAMS ? 96U : 0U)
+#define PL_SPARE_WORDS (PL_PROGRAMS ? 1024U : 0U)
 #define PL_WORK (16 * PLW * PLH)
 #define PL_RECTS 10U
 #define PL_VSYNC 0x40044620UL
@@ -37,9 +40,9 @@ struct pl_thing {
 };
 struct pl_was { u64 mark; struct pl_rect box; };
 static struct {
-    struct pl_thing thing[PL_THINGS];
-    struct pl_was now[PL_THINGS], was[PL_THINGS];
-    char words[PL_WORDS];
+    struct pl_thing thing[PL_THINGS + PL_SPARE_THINGS];
+    struct pl_was now[PL_THINGS + PL_SPARE_THINGS], was[PL_THINGS + PL_SPARE_THINGS];
+    char words[PL_WORDS + PL_SPARE_WORDS];
     u32 count, was_count, word;
     int left;                  /* of PL_WORK */
     int whole;                 /* all of the screen has to be drawn */
@@ -298,6 +301,7 @@ static int pl_letters(const struct pl_thing *t, struct pl_rect *box) {
         if (pen + g->advance > t->w + 16) break;
         if (pen < t->x * 16 - 8) { /* has run by */
         } else if (box) {
+            if (PL_PROGRAMS) pl_page.left -= g->w * g->h / 2; /* letters on one spot are work each */
             box->x0 = pl_least(box->x0, gx), box->x1 = pl_most(box->x1, gx + g->w);
             box->y0 = pl_least(box->y0, gy), box->y1 = pl_most(box->y1, gy + g->h);
         } else
@@ -333,7 +337,8 @@ static u64 pl_mark(u64 mark, u64 with) {
 }
 
 /* No more fits, or enough is drawn. */
-static int pl_enough(void) { return pl_page.left <= 0 || pl_page.count >= PL_THINGS; }
+static int pl_ours; /* the menu is drawing, not the theme */
+static int pl_enough(void) { return pl_ours ? pl_page.count >= PL_THINGS + PL_SPARE_THINGS : pl_page.left <= 0 || pl_page.count >= PL_THINGS; }
 
 /* id: what the picture or the text is, for telling this thing from another. */
 static void pl_add(struct pl_thing *t, u64 id) {
@@ -345,7 +350,7 @@ static void pl_add(struct pl_thing *t, u64 id) {
     pl_page.left -= 400; /* looking at it is work too */
     if (t->box.x0 >= t->box.x1 || t->box.y0 >= t->box.y1 || pl_enough()) return;
     area = (t->box.x1 - t->box.x0) * (t->box.y1 - t->box.y0);
-    if (area > pl_page.left) {
+    if (area > pl_page.left && !pl_ours) {
         pl_page.left = 0;
         return;
     }
@@ -405,7 +410,7 @@ static int pl_say(const struct pl_font *font, int x, int base, const char *text,
     if (!(tone >> 24) || limit <= 0 || pl_enough()) return x;
     t.text = pl_page.words + pl_page.word;
     for (const char *at = text; *at && (!end || at < end); at++) {
-        if (pl_page.word + 2U > PL_WORDS) return x;
+        if (pl_page.word + 2U > PL_WORDS + (pl_ours ? PL_SPARE_WORDS : 0U)) return x;
         pl_page.words[pl_page.word++] = *at, mark = pl_mark(mark, (u8)*at);
     }
     pl_page.words[pl_page.word++] = 0;
