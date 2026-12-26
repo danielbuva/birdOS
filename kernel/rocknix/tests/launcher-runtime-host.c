@@ -4943,7 +4943,9 @@ static menu_mask hidden_by(const char *choices) {
     fake_open_script[2] = own_drastic;
     fake_open_script_count = 3U;
     read_card_menu();
-    return menu_hidden & ~(menu_mask)1;
+    /* The plain menu has no clock, so its row is always left out. */
+    return menu_hidden & ~(menu_mask)1 &
+           ~HIDDEN_BIT(MENU_NODE_MANAGE_APPEARANCE_BAR_CLOCK);
 }
 
 static int run_card_menu_tests(void) {
@@ -5030,7 +5032,8 @@ static int run_card_menu_tests(void) {
     fake_payload = (const char *)&resume;
     fake_payload_bytes = sizeof(resume);
     ok &= check(load_ui_resume() == 1 &&
-                    (menu_hidden & ~(menu_mask)1) == ROW(MANAGE_NETWORK_BLUETOOTH) &&
+                    (menu_hidden & ~(menu_mask)1) ==
+                        (ROW(MANAGE_NETWORK_BLUETOOTH) | ROW(MANAGE_APPEARANCE_BAR_CLOCK)) &&
                     on_node(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI),
                 "returning to the menu lost its page or its hidden rows");
 
