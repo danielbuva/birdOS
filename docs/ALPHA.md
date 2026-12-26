@@ -1,7 +1,7 @@
 # birdOS alpha
 
-The alpha is a small public test, shared in a Discord. **It is not out yet.**
-Nothing is published yet. To install it, see
+The alpha is a small public test, shared in a Discord. **It is not out yet**, and there is nothing
+to download. When there is, install it with
 [INSTALL.md](INSTALL.md).
 
 ## Known problems

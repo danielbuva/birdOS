@@ -100,8 +100,8 @@ Favorites is an exact-path cache, not a scan. Y adds or removes the selected
 title, album, system, app or page, an atomic text file persists the selection across boots and catalog
 reordering, and the cache is loaded only after ROM storage becomes ready.
 
-Menu opens [Recent](docs/RECENT_GAMES.md) from any page, unless Manage > Content >
-RECENT LIST hides it or nothing was opened yet. Menu with a volume key stays the brightness chord.
+Menu opens the [quick panel](docs/MENU.md#the-quick-panel) from any page (build 21 and later; in build 20 it
+opens [Recent](docs/RECENT_GAMES.md)). Menu with a volume key stays the brightness chord.
 
 Ready titles use their compiled launch mappings, including RetroArch cores,
 standalone PPSSPP, DraStic, OpenBOR and Port scripts. The custom launcher
@@ -185,6 +185,5 @@ storage use in that order. Preserve supported optional configurations.
   budget without adding an ordinary idle wakeup.
 - Animation motion and duration.
 - Boot sound.
-- Whether History/Resume gets a permanent first-level entry.
 - Exact game-system grouping and emulator mappings after the real library is
   added.
