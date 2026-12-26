@@ -461,6 +461,14 @@ static bool files_note(const struct files *files, const struct files_item *items
     return !(fd >= 0 && close(fd)) && saved;
 }
 
+/* A sync behind us waits, and we for it. Closed, it is free again. */
+static int files_lock_saves(void)
+{
+    int lock = open(FILES_SAVES, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    while (lock >= 0 && flock(lock, LOCK_EX) && errno == EINTR) {}
+    return lock;
+}
+
 /* Finish what a power cut interrupted. The journal names each old file that
  * was moved aside. If nothing took its place, it goes back. A card that can't say
  * whether something did is asked again the next time. */
@@ -469,7 +477,7 @@ static void files_recover(struct files *files)
     FILE *in = NULL;
     char *line = NULL;
     size_t room = 0;
-    int fd = openat(files->incoming, "journal", O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    int lock = -1, fd = openat(files->incoming, "journal", O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
     if (fd >= 0 && !(in = fdopen(fd, "r")))
         close(fd);
     for (ssize_t n; in && (n = getline(&line, &room, in)) > 0;) {
@@ -481,6 +489,8 @@ static void files_recover(struct files *files)
         line[n - 1] = 0;
         if (!files_may_change(line) || !files_may_change(kept))
             continue;
+        if (lock < 0 && files_is_save(line))
+            lock = files_lock_saves();
         int aside = files_stat(files->root, kept, &info) ? errno : 0;
         int place = files_stat(files->root, line, &info) ? errno : 0;
         if (files_gone(aside))
@@ -496,6 +506,8 @@ static void files_recover(struct files *files)
     if (in)
         fclose(in);
     files_settle(files->root);
+    if (lock >= 0)
+        close(lock);
     fd = fcntl(files->incoming, F_DUPFD_CLOEXEC, 0);
     DIR *dir = fd < 0 ? NULL : fdopendir(fd);
     if (dir)
@@ -701,8 +713,7 @@ static void files_commit(struct files *files, struct files_item *items, int coun
     int lock = -1;
     for (int i = 0; i < count && lock < 0; i++)
         if (files_is_save(items[i].path))
-            lock = open(FILES_SAVES, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-    while (lock >= 0 && flock(lock, LOCK_EX) && errno == EINTR) {}
+            lock = files_lock_saves();
     files_commit_held(files, items, count);
     if (lock >= 0)
         close(lock);

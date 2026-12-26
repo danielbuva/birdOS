@@ -468,6 +468,19 @@ def cuts(temporary, card):
         save.write_bytes(b"from the server")
     program.wait(10)
     check("it waits for a sync, and leaves its save", waits and save.read_bytes() == b"from the server")
+    # Putting one back after a cut waits too, and then sees the sync's.
+    kept = Path(f"{save}.bird-1")
+    kept.write_bytes(b"old")
+    save.unlink()
+    (card / "Bird/incoming/journal").write_text("Saves/c/Old/Old.srm\tSaves/c/Old/Old.srm.bird-1\n")
+    with open(temporary / "saves.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        program = subprocess.Popen([temporary / "cut", card])
+        time.sleep(1)
+        waits = program.poll() is None
+        save.write_bytes(b"from the server")
+    program.wait(10)
+    check("a repair waits for a sync", waits and save.read_bytes() == b"from the server" and kept.read_bytes() == b"old")
     # Another player's Saves are a mount of their own, which nothing can be renamed into.
     own = card.parent / "own"
     for new in (False, True):
