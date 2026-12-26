@@ -103,12 +103,12 @@ One core at a time.
 
 | Core | What we would gain |
 | --- | --- |
-| PCSX-ReARMed | Already proposed as B13 at `e18c574` |
-| Snes9x | A memory overrun in interlaced Mode 7, MSU-1 sound, faster tiles, and DSP-4 kept in bounds (after ROCKNIX's version) |
-| PicoDrive | State loading, 32X drawing in step, a crash in video transfers |
-| Beetle PCE Fast | Faster tile cache and memory fixes |
+| PCSX-ReARMed | At `e18c574` 6 to 8% less time for a picture in two games on a handheld, positions and memory cards open both ways. Longer runs and fifteen games come before it goes in |
+| Snes9x | Nothing as a whole: since August it is another program, with the chips and the tiles of Snes9x 2010. The overrun in interlaced Mode 7 came with that and isn't in ours. Three repairs of the chips are ready to be taken alone (commit 300c20cbb) |
+| PicoDrive | The 32X's processors, picture and interrupts in step in many more places, a crash in video transfers, FM voices after a load. Fitted at `dbdec26` (commit aabc98c28): 1.1% more work for a 32X test program, none for the Mega Drive, positions open both ways. A 32X game on a handheld comes first |
+| Beetle PCE Fast | Nothing as a whole: rewritten in C it needs 15% more work for a picture. Lists of discs and two memory repairs are ready to be taken alone (commit 300c20cbb) |
 | Gambatte | Faster palettes. Its many December state changes are after ROCKNIX's version and overlap [ours](../tools/system/gambatte-state.patch): compare first |
-| Genesis Plus GX | Mega CD timing and checks on damaged states |
+| Genesis Plus GX | Mega CD timing and checks on damaged states. Fitted at `5d0164b` (commit 0f27e30b0): the same work and pictures, positions open both ways. A Mega Drive and a Mega CD game on a handheld come first |
 | Stella | Version 8, due in December: about 10% less work for picture and sound, a game that jams the CPU no longer hangs the core, SaveKey and AtariVox saves, Star Raiders' keypad. Its states are new, so ours need a new number and [our sound block](../tools/system/stella-state.patch) a new version. Keep [our start](../tools/system/stella-start.patch): version 8 still plays all 61 pictures |
 | Beetle VB | Load leak, faster drawing and memory access (December, after ROCKNIX's version) |
 | Nestopia | Sound accuracy and state fixes |
