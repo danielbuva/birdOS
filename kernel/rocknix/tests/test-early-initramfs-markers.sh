@@ -108,6 +108,35 @@ if [ -f "$BACKUP_FILE" ]; then echo "$BACKUP_FILE"; fi
   rm -f /sysroot/dev/init.log
   rm -f /sysroot/storage/init.log
 EOF
+# The functions an ordinary start never calls, each telling who called it with what.
+RARE='get_iscsistart_options mount_iscsi mount_nbd mount_nfs mount_ubifs mount_folder
+    get_project_arch get_project_device get_project_version is_compatible check_is_compatible display_versions
+    update_file update_partition update_bootloader hdmi_con do_reboot force_fsck cleanup_flash update_bootmenu
+    check_out_of_space do_cleanup'
+{
+    for name in $RARE; do
+        printf '%s() {\n  # Not for us.\n  local a="${1-}"\n  echo "%s $# <$a> <${2-}> ${BOOT_STEP:-none}"\n  return 3\n}\n\n' "$name" "$name"
+    done
+    cat <<'EOF'
+mount_part() {
+  case $1 in
+    /dev/ubi*) MOUNT_CMD="mount_ubifs" ;;
+    ISCSI=*) MOUNT_CMD="mount_iscsi" ;; NBD=*) MOUNT_CMD="mount_nbd" ;; NFS=*) MOUNT_CMD="mount_nfs" ;;
+    *) MOUNT_CMD="mount_folder" ;;
+  esac
+  # A line about nothing, get_project_arch aside.
+  ${MOUNT_CMD} "$@"
+}
+check_update() {
+  UPDATE_TAR=$(ls -1 "${UPDATE_DIR}"/*.tar 2>/dev/null | head -n 1)
+  do_cleanup "$UPDATE_TAR" "it's an update"
+}
+EOF
+} >"$PAYLOAD/rare"
+sed -i.whole "/^# Do init tasks to bring up system/{
+r $PAYLOAD/rare
+N
+}" "$OFFICIAL_INIT"
 sed -n '/^# Inject three fixed calls/,/^cp -fp /{ /^cp -fp /!p; }' \
     "$ROOT/kernel/rocknix/build-stock-root-early-initramfs.sh" >"$PAYLOAD/rewrite"
 . "$PAYLOAD/rewrite"
@@ -129,7 +158,7 @@ sh -n "$PAYLOAD/init"
     (PATH=/nonexistent; . ./dns)
     diff -u expected resolver
 
-    sed -n '/^set_consolefont() {/,/^}/p' init |
+    sed -n '/^set_consolefont() {/,/^}/p' init-rest |
         sed 's|/sys/class/graphics/fb0/virtual_size|size|' >font
     . ./font
     fbset() { echo called >>queries; echo 'geometry 1280 720 1280 720 32'; }
@@ -140,6 +169,37 @@ sh -n "$PAYLOAD/init"
         if [ "$dims" = absent ]; then rm size; else echo "$dims" >size; fi
         [ "$(set_consolefont 2>/dev/null)" = 1280 ] || fail "lost fbset fallback for $dims"
     done
+)
+# What an ordinary start never calls waits in /init-rest, and works from there as from /init.
+(
+    cd "$PAYLOAD"
+    sed -n '/^mount_part() {/,/^}/p; /^check_update() {/,/^}/p; /() { [.] \/init-rest; /p' init | sed 's|/init-rest|./rest-seen|' >short
+    { echo 'echo loaded >>loads'; cat init-rest; } >rest-seen
+    # Only the names that something left in /init mentions have a line there. A comment is none.
+    [ "$(sed -n 's/() { .*init-rest; .*//p' init | sort | tr '\n' ' ')" = 'cleanup_flash mount_folder mount_iscsi mount_nbd mount_nfs mount_ubifs ' ] ||
+        fail 'the wrong functions have a line in init'
+    ! grep -n '^[ \t]*#[^!]' init || fail 'a comment is left for the shell to read'
+    BOOT_STEP=some_step UPDATE_DIR=$PAYLOAD/updates
+    mkdir updates
+    each() { # who answers: the original or the short form
+        for call in 'mount_part NBD=a b' 'mount_part NFS=a b' 'mount_part ISCSI=a "b c"' 'mount_part /dev/ubi0 b' \
+            'mount_part FOLDER=a ""' 'mount_folder' "mount_nfs '*' 'a  b'" check_update; do
+            : >loads
+            (. "./$1"; status=0; eval "$call" || status=$?; echo "status $status"; [ "$call" = check_update ] || eval "$call" || echo "again $?")
+            [ "$1" = rare ] || [ "$(cat loads)" = "$2" ] || fail "$call read init-rest $(wc -l <loads) times"
+        done
+    }
+    touch updates/a.tar
+    each rare >want
+    each short loaded >got
+    diff -u want got
+    # Nothing there: no second file, no answer.
+    rm updates/a.tar; : >loads
+    [ -z "$(. ./short; check_update)" ] && [ ! -s loads ] || fail 'a start without an update read init-rest'
+    # Every function is whole, comments and all.
+    for name in $RARE; do sed -n "/^$name() {/,/^}/p" rare; done >want
+    for name in $RARE; do sed -n "/^$name() {/,/^}/p" init-rest; done >got
+    diff -u want got
 )
 cat >"$PAYLOAD/expected-mounts" <<'EOF'
 devtmpfs /dev devtmpfs rw 0 0

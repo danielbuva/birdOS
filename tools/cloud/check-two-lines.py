@@ -365,6 +365,12 @@ def own_firmware(image):
         run("debugfs", "-w", "-R", command, image, stderr=subprocess.DEVNULL)
 
 
+def old_update(image):
+    """Another system's update: /init says so, clears the folder and goes on. That takes the functions in /init-rest."""
+    for command in ("mkdir .update", "write /etc/hostname .update/other.tar"):
+        run("debugfs", "-w", "-R", command, image, stderr=subprocess.DEVNULL)
+
+
 def handed_over(text, script):
     """Who made the link for modules, and that the early archive's files are gone from memory. What stays is the running menu."""
     link = "OVERLAYS  script" if script else "OVERLAYS /usr/lib/kernel-overlays/base/lib "
@@ -389,6 +395,7 @@ CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "whole": (lambda card, data: None, None),
     "open-card": (lambda card, data: None, None),
     "own-firmware": (lambda card, data: own_firmware(data/STORAGE), None),
+    "old-update": (lambda card, data: old_update(data/STORAGE), None),
     "damaged-file": (lambda card, data: flip(card/"bird/supervisor.sh"), DAMAGED),
     "damaged-mount-storage": (lambda card, data: flip(card/"mount-storage.sh"), "runtime checksum mismatch: mount-storage.sh"),
     "missing-file": (lambda card, data: lose(card/"bird/supervisor.sh"),
@@ -484,13 +491,14 @@ def main():
                 if reason is None:
                     good = all(re.search(rf"{x}$", text, re.M) for x in ("PID1 1", "FOLDERS", "WRITABLE",
                                                                           "storage-anchor-ready", "END")) and \
-                        same_files(text, form) and handed_over(text, form.endswith("shell") or name == "own-firmware")
+                        same_files(text, form) and handed_over(text, form.endswith("shell") or name in ("own-firmware", "old-update"))
                     seen[form] = mounts(text), re.findall("^SUM (.*)$", text, re.M)
                 else:
                     good = "PID1" not in text and any(x in notes for x in ([reason] if isinstance(reason, str) else reason))
                     found = (x.split()[1] for x in notes.partition("section=mounts\n")[2].partition("section=")[0].splitlines())
                     seen[form] = sorted(x for x in found if x != "/flash/bird/launcher-base.xrgb")  # Lies beside the pack.
-                if name == "open-card" and open_bird(image):
+                if name == "open-card" and open_bird(image) or \
+                        name == "old-update" and not re.search(r"^Unsupported operating.*\n(.*\n)*Cleaning up.*done$", text, re.M):
                     good = False
                 if args.late and reason is None and not re.search(r"^LOADER bird-boot[^\0]*\0?\n(.*\n)*LOG .*bird-archive: complete", text, re.M):
                     good = False

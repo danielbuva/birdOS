@@ -676,6 +676,51 @@ awk -v table="$PAYLOAD/etc/fstab" '
 	}
 	END { if (emitted != 1 || defer) exit 1 }
 ' "$PAYLOAD/init" >"$PAYLOAD/init.ordered" || fail 'could not batch mounts or defer init functions'
+# The shell reads all of /init before it looks at the card, and more than half of
+# it is for other machines, starts over a network, updates that don't lie there
+# and repairs. Those functions wait, unchanged, in /init-rest. One that is needed
+# after all brings the whole file, which puts them back as they were. error stays:
+# it is also the last line behind switch_root, when these files are gone. An
+# ordinary start calls only check_update, so its two lines that find nothing stay.
+# Comments go too, but for the one by which our checks find the main loop. The
+# first ones, with the license, head /init-rest.
+INIT_REST='get_iscsistart_options mount_iscsi mount_nbd mount_nfs mount_ubifs mount_folder
+	get_project_arch get_project_device get_project_version is_compatible check_is_compatible
+	display_versions update_file update_partition update_bootloader set_consolefont hdmi_con
+	do_reboot force_fsck cleanup_flash update_bootmenu check_out_of_space do_cleanup check_update'
+: >"$PAYLOAD/init-rest"
+awk -v rest="$PAYLOAD/init-rest" -v names="$INIT_REST" '
+	BEGIN { n = split(names, list, /[ \t\n]+/); for (i = 1; i <= n; i++) move[list[i]] = 1 }
+	FNR == 1 { pass++; head = 1 }
+	inside == "" && /^[a-z_]+\(\) *\{$/ {
+		name = $0
+		sub(/\(.*/, "", name)
+		if (name in move) { inside = name; looking = name == "check_update"; replaced = 0 }
+	}
+	inside != "" {
+		# The first pass keeps the text of what stays, to see who is called from there.
+		if (pass == 2) print >rest
+		if (looking) {
+			if (pass == 1) kept = kept $0 "\n"; else print
+			if ($0 == "  [ -e \"$1\" ] || return 0") {
+				if (pass == 2) print "  . /init-rest\n  " inside "\n}"
+				looking = 0
+				replaced = 1
+			}
+		} else if (pass == 2 && $0 == "}" && !replaced && kept ~ ("[^a-z_]" inside "[^a-z_]")) {
+			print inside "() { . /init-rest; " inside " \"$@\"; }"
+		}
+		if ($0 == "}") { if (looking) exit 1; inside = "" }
+		next
+	}
+	!/^(#|$)/ { head = 0 }
+	FNR > 1 && /^[ \t]*(#|$)/ && $0 != "# main boot sequence" { if (pass == 2 && head) print >rest; next }
+	pass == 1 { kept = kept $0 "\n"; next }
+	{ print }
+	END { if (inside != "") exit 1 }
+' "$PAYLOAD/init.ordered" "$PAYLOAD/init.ordered" >"$PAYLOAD/init.short" &&
+	sh -n "$PAYLOAD/init.short" && sh -n "$PAYLOAD/init-rest" || fail 'could not set the rare functions of init aside'
+mv "$PAYLOAD/init.short" "$PAYLOAD/init.ordered"
 chmod 0644 "$PAYLOAD/etc/fstab"
 # The native mount table is fixed to these ROCKNIX inputs.
 cmp -s "$PAYLOAD/etc/fstab" - <<'EOF' || fail 'stock early mounts changed, review bird-early-fifo.c'
@@ -687,8 +732,11 @@ EOF
 mv "$PAYLOAD/init.ordered" "$PAYLOAD/init"
 [ "$(grep -Fxc '  if [ ! -d "/sysroot/usr/lib/kernel-overlays/base/lib/modules/$BIRD_KERNEL_RELEASE/" -a -f "/sysroot/usr/lib/systemd/systemd" ]; then' "$PAYLOAD/init")" = 1 ] || \
 	fail 'live kernel release comparison changed'
+for NAME in $INIT_REST; do
+	[ "$(grep -c "^$NAME() *{\$" "$PAYLOAD/init-rest")" = 1 ] || fail "init lost $NAME"
+done
 [ "$(grep -Fxc 'fi >/etc/resolv.conf' "$PAYLOAD/init")" = 1 ] &&
-[ "$(grep -Fc 'read -r hres </sys/class/graphics/fb0/virtual_size' "$PAYLOAD/init")" = 1 ] || \
+[ "$(grep -Fc 'read -r hres </sys/class/graphics/fb0/virtual_size' "$PAYLOAD/init-rest")" = 1 ] || \
 	fail 'early resolver or console font rewrite missing'
 [ "$(grep -Fc 'BIRD_LABEL=$(/usr/sbin/blkid -p -n vfat -s LABEL -o value /dev/mmcblk0p1' "$PAYLOAD/init")" = 1 ] &&
 [ "$(grep -Fc '/usr/sbin/fsck.vfat -p -a /dev/mmcblk0p1 >/dev/fsck.latest 2>&1' "$PAYLOAD/init")" = 1 ] &&
@@ -773,7 +821,7 @@ chmod 0755 "$PAYLOAD/init" "$PAYLOAD/bird-early.sh" \
 [ "$(grep -c 'storage-anchor-ready >/run/bird/boot-watchdog-disarmed$' \
 	"$PAYLOAD/init")" = 1 ] || \
 	fail 'storage watchdog disarm authority changed'
-bash -n "$PAYLOAD/init" || fail 'overlaid ROCKNIX init syntax failed'
+bash -n "$PAYLOAD/init" && bash -n "$PAYLOAD/init-rest" || fail 'overlaid ROCKNIX init syntax failed'
 bash -n "$PAYLOAD/bird-early.sh" || fail 'Bird early hook syntax failed'
 bash -n "$PAYLOAD/bird-card-mode.sh" || fail 'card-mode syntax failed'
 bash -n "$PAYLOAD/bird-card-update.sh" || fail 'card-update syntax failed'
