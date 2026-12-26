@@ -49,17 +49,22 @@ static void rs_round(int x0, int y0, int x1, int y1, int r, u32 tone, u32 share)
     }
 }
 
-/* What a thing throws on the backdrop. */
+/* What a thing throws on the backdrop. Only what shows past the box is laid:
+ * what lies under it is painted over a moment later. */
 static void rs_shadow(int x0, int y0, int x1, int y1, int r, int lift) {
     if (rs_theme.hard) {
         int by = rs_theme.hard * lift / 2;
-        rs_round(x0 + by, y0 + by, x1 + by, y1 + by, r, 0x14110dU, rs_theme.shade);
+        ink_fill(x1, y0 + by, x1 + by, y1 + by, rs_theme.line, rs_theme.shade);
+        ink_fill(x0 + by, y1, x1, y1 + by, rs_theme.line, rs_theme.shade);
         return;
     }
+    u32 step = rs_theme.shade / 9U;
     for (int k = 0; k < 6; k++) {
-        int grow = lift * 3 - k * lift;
-        rs_round(x0 - grow, y0 - grow + lift * 3, x1 + grow, y1 + grow + lift * 3, r + lift * 3,
-                 0x000000U, rs_theme.shade / 9U);
+        int grow = lift * 3 - k * lift, down = lift * 3;
+        int l = x0 - grow, rt = x1 + grow, t = y0 - grow + down, low = y1 + grow + down;
+        ink_fill(l + r, y1, rt - r, low, 0x000000U, step);      /* below */
+        ink_fill(l, t + r, x0, y1, 0x000000U, step);            /* left */
+        ink_fill(x1, t + r, rt, y1, 0x000000U, step);           /* right */
     }
 }
 
@@ -98,6 +103,12 @@ static void rs_blit(const u32 *from, int fw, int fh, int x, int y, int w, int h)
         if (y + row < ink_top || y + row >= ink_end) continue;
         int d = row < r ? r - row : h - 1 - row < r ? row - (h - 1 - r) : 0, in = 0;
         while (d && (r - in) * (r - in) + d * d > r * r + r) in++;
+        if (w == fw && h == fh && x >= 0 && x + w <= ink_w) {
+            u32 *out = ink_to + (y + row) * ink_w + x;
+            const u32 *at = from + row * fw;
+            for (int c = in; c < w - in; c++) out[c] = at[c];
+            continue;
+        }
         u32 sy = (u32)row * (u32)fh * 256U / (u32)h;
         const u32 *up = from + (sy >> 8) * (u32)fw;
         const u32 *down = (int)(sy >> 8) + 1 < fh ? up + fw : up;
@@ -171,10 +182,11 @@ static void rs_rows(const struct fk *s, int x0, int x1, int y0, u32 room) {
 /* ---- pictures, for either view ---- */
 
 #define RS_SLOTS 24U
-#define RS_PIX 208
-static struct { u32 item, stamp; int w, h; u32 pixel[RS_PIX * RS_PIX]; } rs_slot[RS_SLOTS];
+#define RS_PIX 232
+static struct { u32 item, stamp; int size, w, h; u32 pixel[RS_PIX * RS_PIX]; } rs_slot[RS_SLOTS];
 static u32 rs_large[PICTURE_MAX_WIDTH * PICTURE_MAX_HEIGHT];
 static u32 rs_want = ITEM_NONE, rs_stamp;
+static int rs_want_size;
 
 static int lk_idle_wanted(void) {
     if (look_about_due()) return 1;
@@ -195,8 +207,9 @@ static void lk_idle(void) {
     rs_slot[old].w = rs_slot[old].h = 0;
     if (!look_read_picture(item, 0, picture_blocks, &w, &h) || w < 4U || h < 4U) return;
     art_draw(rs_large, w, picture_blocks, w, h);
-    u32 long_side = w > h ? w : h;
-    int kw = (int)(w * RS_PIX / long_side), kh = (int)(h * RS_PIX / long_side);
+    u32 long_side = w > h ? w : h, size = (u32)rs_want_size;
+    int kw = (int)(w * size / long_side), kh = (int)(h * size / long_side);
+    rs_slot[old].size = rs_want_size;
     for (int y = 0; y < kh; y++)
         for (int x = 0; x < kw; x++)
             rs_slot[old].pixel[y * kw + x] = rs_large[(u32)y * h / (u32)kh * w + (u32)x * w / (u32)kw];
@@ -207,15 +220,14 @@ static void lk_idle(void) {
 static void rs_cover(u32 item, int cx, int low, int size, int chosen) {
     int at = -1;
     for (u32 i = 0U; i < RS_SLOTS; i++)
-        if (rs_slot[i].item == item + 1U) at = (int)i;
-    if (at < 0 && rs_want == ITEM_NONE) rs_want = item;
+        if (rs_slot[i].item == item + 1U && rs_slot[i].size == size) at = (int)i;
+    if (at < 0 && rs_want == ITEM_NONE) rs_want = item, rs_want_size = size;
     if (at < 0 || !rs_slot[at].w) {
         rs_blank(item, cx - size * 2 / 5, low - size, size * 4 / 5, size, chosen);
         return;
     }
     rs_slot[at].stamp = ++rs_stamp;
-    int kw = rs_slot[at].w, kh = rs_slot[at].h, long_side = kw > kh ? kw : kh;
-    int w = kw * size / long_side, h = kh * size / long_side;
+    int w = rs_slot[at].w, h = rs_slot[at].h, kw = w, kh = h;
     rs_mount(cx - w / 2, low - h, w, h, chosen);
     rs_blit(rs_slot[at].pixel, kw, kh, cx - w / 2, low - h, w, h);
 }
@@ -272,9 +284,8 @@ static void rs_grid(const struct fk *s) {
             if ((i == s->sel) != chosen) continue;
             int cx = 108 + (int)((i - first) % 4U) * 168;
             int low = (docked ? 204 : 224) + (int)((i - first) / 4U) * (docked ? 160 : 184);
-            int grow = chosen ? 12 : 0;
-            u32 item = item_on_row(i);
-            if (item < ITEM_MEDIA) rs_cover(item, cx, low + grow / 2, size + grow, chosen);
+                        u32 item = item_on_row(i);
+            if (item < ITEM_MEDIA) rs_cover(item, cx, low, size, chosen);
             else {
                 rs_panel(cx - size / 2, low - size, cx + size / 2, low, chosen ? 3 : 1);
                 ink_icon(cx, low - size / 2, ink_item_icon(item), size / 2, rs_theme.text);
