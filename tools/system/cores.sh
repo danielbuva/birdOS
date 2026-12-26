@@ -497,8 +497,9 @@ one() (
         np2kai) args=(-C sdl -f Makefile.libretro platform=unix "NP2KAI_VERSION=rev" "NP2KAI_HASH=${sha:0:7}") ;;
         vice_xvic|vice_xplus4|vice_x128|vice_xpet) args=(EMUTYPE="${core#vice_}") ;;
         nano_j2me)
+            # No network: it would need libcurl, which a card without Wi-Fi may lack.
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
-                -DCMAKE_BUILD_TYPE=Release -DNJ_BUILD_TESTS=OFF -DNJ_BUILD_CLI=OFF -DNJ_BUILD_SDL2=OFF -DNJ_BUILD_EMBEDDED_PORTS=OFF "${o3[@]}"
+                -DCMAKE_BUILD_TYPE=Release -DNJ_BUILD_POSIX_NETWORK=OFF -DNJ_BUILD_TESTS=OFF -DNJ_BUILD_CLI=OFF -DNJ_BUILD_SDL2=OFF -DNJ_BUILD_EMBEDDED_PORTS=OFF "${o3[@]}"
             python3 -B /recipe/opt-check.py build 3
             args=(-C build nano_j2me_libretro) ;;
         applewin)
@@ -508,8 +509,11 @@ one() (
             args=(-C build applewin_libretro) ;;
         hypseushw)
             rm -rf core/sound core/screenshots core/midi core/roms
+            # It takes fopen over, which Buildroot's _FILE_OFFSET_BITS=64 prevents.
+            # AArch64 file offsets are 64 bits without it.
             cmake -S libretro -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
-                -DCMAKE_BUILD_TYPE=Release "${o3[@]}"
+                -DCMAKE_BUILD_TYPE=Release "${o3[@]}" \
+                "-DCMAKE_C_FLAGS=$CFLAGS -D_FORTIFY_SOURCE=1" "-DCMAKE_CXX_FLAGS=$CXXFLAGS -D_FORTIFY_SOURCE=1"
             python3 -B /recipe/opt-check.py build 3
             args=(-C build hypseushw_libretro) ;;
         ecwolf) args=(-C src/libretro platform=unix) ;;
