@@ -90,6 +90,16 @@ one in the saved profile. IWD's copies in `/var/lib/iwd` (tmpfs) now step aside
 to `/run/bird/wifi-aside` for a join, and `stop` brings them back, except the
 one a successful join replaced.
 
+`/var/lib/iwd` is in RAM, so after a start IWD knew no channel and the first
+join waited for a full scan. The channels of the saved networks are now kept in
+`bird-wifi-channels` in NetworkManager's folder: names and channels, no
+password. IWD drops a channel unless it has its own file for the network, so
+an empty one is made before IWD starts, and IWD asks NetworkManager for the
+password as it does for a new network. IWD writes its list at every scan, so
+it stays in RAM and is copied only after a connection, when it changed.
+Anything that copies, resets or clears NetworkManager's folder covers this
+file. Not measured on a unit yet.
+
 `wifi-scan` prints one line per network, `in-use<TAB>signal<TAB>open|psk|sae|other<TAB>SSID hex`,
 strongest entry per name, at most 32. `nmcli device wifi rescan` returns at
 once, so the script then watches IWD's `Scanning` state until the scan has

@@ -64,6 +64,9 @@ static u64 kit_us(void) {
 #define KIT_MOST 4096
 static u32 kit_took[KIT_MOST], kit_count, kit_first;
 static u64 kit_start, kit_woke;
+/* The first frame after each Select, which changes a layout's view. */
+static u32 kit_views[64], kit_view_count;
+static int kit_view_due;
 static void *kit_screen; /* /dev/fb0 mapped, or memory */
 
 static int kit_order(const void *a, const void *b) {
@@ -88,6 +91,13 @@ static void kit_report(void) {
                "over 16.7 ms: %u, over 33.3 ms: %u\n",
                kit_count, sum / 1000.0 / kit_count, kit_took[kit_count / 2] / 1000.0,
                kit_took[kit_count * 99 / 100] / 1000.0, kit_took[kit_count - 1] / 1000.0, over16, over33);
+    if (kit_view_count) {
+        u64 all = 0;
+        for (u32 i = 0; i < kit_view_count; i++) all += kit_views[i];
+        qsort(kit_views, kit_view_count, sizeof(*kit_views), kit_order);
+        printf("first frame after Select: %u times, mean %.2f ms, longest %.2f\n", kit_view_count,
+               all / 1000.0 / kit_view_count, kit_views[kit_view_count - 1] / 1000.0);
+    }
     while (status && fgets(line, sizeof(line), status))
         if (!strncmp(line, "VmHWM:", 6)) printf("most memory held %s", line + 6);
     if (status) fclose(status);
@@ -204,8 +214,11 @@ static long film_wait(struct pollfd *polls, u64 count, const struct timespec *ti
         u64 us = kit_us();
         if (!kit_first)
             kit_first = (u32)(us - kit_start);
-        else if (us - kit_woke > 200 && kit_count < KIT_MOST)
+        else if (us - kit_woke > 200 && kit_count < KIT_MOST) {
             kit_took[kit_count++] = (u32)(us - kit_woke);
+            if (kit_view_due && kit_view_count < 64)
+                kit_views[kit_view_count++] = (u32)(us - kit_woke), kit_view_due = 0;
+        }
         film_ms = us / 1000;
         end = timeout ? film_ms + (u64)timeout->sec * 1000 + (u64)timeout->nsec / 1000000 : ~0ULL;
     }
@@ -243,6 +256,9 @@ static long film_wait(struct pollfd *polls, u64 count, const struct timespec *ti
         }
         if (film_button == 'p')
             fprintf(stderr, "frame %llu %s\n", (unsigned long long)(film_frames - 1), film_note);
+#ifdef BIRD_KIT
+        if (film_button == 't') kit_view_due = 1;
+#endif
         film_press();
         film_button = 0;
         if (film_level[0])

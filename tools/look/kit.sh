@@ -27,7 +27,7 @@ done
 # The card a look sees, and the buttons: move around Home, go three pages down
 # to a list of games, scroll it, come back. A is pressed only on the way down,
 # so that no film or game is started.
-BIRD_COVERS_MARK=1 python3 -B - "$root" "$work" <<'PY'
+BIRD_HOME_STYLE=everything BIRD_COVERS_MARK=1 python3 -B - "$root" "$work" <<'PY'
 import pathlib, sys
 root, work = map(pathlib.Path, sys.argv[1:])
 sys.path.insert(0, str(root / "tools/look"))
@@ -52,6 +52,7 @@ press() { # times, pause in ms, button
 	press 1 900 a; press 1 900 a
 	press 3 500 d; press 3 500 u
 	press 1 900 a
+	press 6 700 t # each view of the games, and back to the first
 	press 20 250 d; press 10 250 u; press 12 90 d; press 4 500 r; press 4 500 l
 	press 3 900 b
 	press 12 300 r

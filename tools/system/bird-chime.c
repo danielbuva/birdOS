@@ -10,7 +10,8 @@
  *
  * Silent means no stream at all, so the sound process closes the device and a
  * game finds it as if this program did not exist. It is silent too in standby,
- * and, without music, a few seconds after the last press.
+ * and, without music, a few seconds after the last press. Music rests the same
+ * way while the volume is 0 or muted, and begins again when it goes up.
  *
  * Music is a file of the person's from Bird/music, played by mpv, or else the
  * tune in bird-tune.h. Sound kept from Listen or the radio (docs/MUSIC.md) takes
@@ -68,12 +69,17 @@
 #ifndef ADDRESS
 #define ADDRESS "bird-chime" /* abstract */
 #endif
-#define IDLE_USEC (8 * PA_USEC_PER_SEC) /* clicks only: then let the codec sleep */
+#ifndef IDLE_USEC
+#define IDLE_USEC (8 * PA_USEC_PER_SEC) /* no click, or music at volume 0: then let the codec sleep */
+#endif
 
 static bool clicks, music;
 static bool menu, asleep;       /* the menu is on the screen; standby */
 static bool kept;
 static bool ready;              /* the context is connected */
+static bool quiet;              /* where sound goes now, the volume is 0 or muted */
+static bool unheard = true;     /* it has been for a while, or isn't known yet: no music */
+static bool asking, changed;    /* a question about it is out; it may be different since */
 static pid_t player;
 static bool player_failed;
 static struct tune tune;
@@ -229,7 +235,7 @@ static void on_room(pa_stream *s, size_t bytes, void *unused)
         size_t frames = bytes / 4 < 480 ? bytes / 4 : 480;
         for (size_t i = 0; i < frames; i++) {
             int v = click_sample(&click);
-            if (music && !kept && !player)
+            if (music && !kept && !unheard && !player)
                 v += tune_sample(&tune);
             block[2 * i] = block[2 * i + 1] = (int16_t)v;
         }
@@ -259,7 +265,10 @@ static void open_stream(void)
 static void on_idle(pa_mainloop_api *a, pa_time_event *e, const struct timeval *tv, void *unused)
 {
     (void)a, (void)e, (void)tv, (void)unused;
-    if (!music || kept)
+    unheard = unheard || quiet;
+    if (unheard)
+        stop_player();
+    if (!music || kept || unheard)
         close_stream();
     note_level();
 }
@@ -274,6 +283,71 @@ static void rest_later(void)
         idle = api->time_new(api, &tv, on_idle, NULL);
 }
 
+/* ---- can the music be heard? ---- */
+
+static void level_is(bool nothing)
+{
+    bool was = quiet;
+    quiet = nothing;
+    if (quiet == unheard)
+        return;
+    if (!quiet || !menu || asleep) {
+        unheard = quiet;
+        apply();
+    } else if (!was) {
+        rest_later(); /* someone may only be passing 0 */
+    }
+}
+
+static void ask_level(void);
+
+/* Everything the person sees as 0 % counts as 0, as in bird-gain.c. */
+static void on_sink(pa_context *c, const pa_sink_info *info, int end, void *unused)
+{
+    (void)c, (void)unused;
+    if (!end && info) {
+        level_is(info->mute || (uint64_t)pa_cvolume_max(&info->volume) * 200 < PA_VOLUME_NORM);
+        return;
+    }
+    asking = false;
+    if (end < 0)
+        level_is(false); /* no answer: rather play for nobody than stay silent */
+    if (changed && menu && !asleep)
+        ask_level();
+}
+
+static void ask_level(void)
+{
+    pa_operation *o;
+    if (!ready || asking)
+        return;
+    changed = false;
+    if (!(o = pa_context_get_sink_info_by_name(context, "@DEFAULT_SINK@", on_sink, NULL)))
+        return;
+    asking = true;
+    pa_operation_unref(o);
+}
+
+/* A volume, a mute, a headphone or a headset. While a game has the screen it
+ * is only noted, and asked when the menu is back. */
+static void on_sound_changed(pa_context *c, pa_subscription_event_type_t type, uint32_t index, void *unused)
+{
+    (void)c, (void)type, (void)index, (void)unused;
+    changed = true;
+    if (menu && !asleep)
+        ask_level();
+}
+
+static void watch_level(void)
+{
+    pa_operation *o;
+    asking = false;
+    pa_context_set_subscribe_callback(context, on_sound_changed, NULL);
+    if ((o = pa_context_subscribe(context, PA_SUBSCRIPTION_MASK_SINK | PA_SUBSCRIPTION_MASK_SERVER, NULL, NULL)))
+        pa_operation_unref(o);
+    ask_level();
+}
+
 static void apply(void)
 {
     if (!menu || asleep) {
@@ -282,12 +356,14 @@ static void apply(void)
         click.at = click.length = 0;
         return;
     }
+    if (changed)
+        ask_level();
     if (kept) {
         stop_player();
         if (stream)
             rest_later();
     }
-    bool ours = music && !kept;
+    bool ours = music && !kept && !unheard;
     if (ours && !player && !player_failed && !access(PLAYER, X_OK) && own_music())
         start_player();
     if (ours && !player)
@@ -378,6 +454,8 @@ static void on_context(pa_context *c, void *unused)
     (void)unused;
     if (state == PA_CONTEXT_READY) {
         ready = true;
+        if (music)
+            watch_level();
         apply();
         if (listening)
             note_level();

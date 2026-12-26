@@ -281,6 +281,31 @@ static int wifi_is_saved(const struct wifi_screen *screen, const struct wifi_net
     return 0;
 }
 
+static int wifi_note_number(char *out, int length, const char *before, u32 value) {
+    char digits[10];
+    int count = 0;
+    while (*before) out[length++] = *before++;
+    do digits[count++] = (char)('0' + value % 10U);
+    while (value /= 10U);
+    while (count) out[length++] = digits[--count];
+    return length;
+}
+
+/* Where the time went before the services were asked for, in milliseconds,
+ * for the network log: the radio, each stage of the scan, and all of it. */
+static const char *wifi_scan_note(const struct wifi_radio *radio) {
+    static char note[96];
+    int length, stage;
+    if (!radio->began) return 0;
+    length = wifi_note_number(note, 0, "radio_ms=", radio->ready_ms);
+    for (stage = 0; stage < RADIO_STAGES; stage++)
+        length = wifi_note_number(note, length, stage ? "," : " stage_ms=", radio->stage_ms[stage]);
+    length = wifi_note_number(note, length, " since_scan_ms=",
+                              (u32)((radio_now() - radio->began) / 1000000UL));
+    note[length] = '\0';
+    return note;
+}
+
 /* Bring up what joining needs, beside the screen. */
 static void wifi_services_start(struct wifi_screen *screen, int picked) {
     long pid;
@@ -288,8 +313,9 @@ static void wifi_services_start(struct wifi_screen *screen, int picked) {
     wifi_argv[0] = "bash";
     wifi_argv[1] = WIFI_HELPER;
     wifi_argv[2] = "wifi-start";
-    wifi_argv[3] = picked ? "picked" : 0;
-    wifi_argv[4] = 0;
+    wifi_argv[3] = picked ? "picked" : "";
+    wifi_argv[4] = wifi_scan_note(&screen->radio);
+    wifi_argv[5] = 0;
     pid = syscall6(220, 17 /* SIGCHLD */, 0, 0, 0, 0, 0);
     if (pid == 0) {
         long null = sys_open("/dev/null", O_RDWR);
