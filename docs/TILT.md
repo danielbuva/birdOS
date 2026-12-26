@@ -8,7 +8,7 @@ The handheld has no motion sensor. In a game whose cartridge had one, the left s
 | --- | --- | --- |
 | WarioWare: Twisted! | gyro | left and right turn; further is faster |
 | Yoshi Topsy-Turvy (Universal Gravitation), Koro Koro Puzzle | tilt | the stick is the tilt |
-| Kirby Tilt 'n' Tumble (Game Boy Color) | tilt | the same. Pick **mGBA** on its Start page once: the usual emulator, Gambatte, can't run this cartridge |
+| Kirby Tilt 'n' Tumble (Game Boy Color) | tilt | the same. It opens in mGBA by itself ([below](#game-boy-cartridges-with-a-tilt-sensor)) |
 
 ## For the player
 
@@ -35,6 +35,15 @@ desktop program and arqGBA give a full push 172, in a straight line: slower at t
 mGBA's desktop program takes it. The curve's feel is a guess until someone has played with it.
 
 **Rumble** (Twisted) goes through RetroArch's usual rumble and needed no change. Not tried on a handheld.
+
+## Game Boy cartridges with a tilt sensor
+
+The usual Game Boy emulator, Gambatte, refuses them (cartridge type `0x22`, MBC7). The card's indexer reads that
+byte once for each new Game Boy file and chooses mGBA for the game, in the same file the Start page writes
+(`cart_cores` in [bird-library-index.py](../bird-library-index.py)). Starting a game looks up nothing new.
+
+- A choice the player made for the game stays. Taking mGBA back is not undone.
+- A game on the second card is not looked at: pick mGBA on its Start page.
 
 ## Test
 

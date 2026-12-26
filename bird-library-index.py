@@ -24,6 +24,8 @@ the library a property of the card instead:
 5. Make a game of its own from a patch dropped beside a game (docs/PATCHES.md,
    ``bird-patch.py``). Only a folder that is listed is looked at, so an
    unchanged library pays nothing.
+6. Choose mGBA, once, for a Game Boy cartridge with a tilt sensor: see
+   ``cart_cores``.
 
 The catalogue model, display names, ordering and binary format all come from
 ``generate-launcher-catalog.py``; this tool only replaces its full-tree walk.
@@ -46,6 +48,7 @@ import sys
 import time
 import typing
 import unicodedata
+import zipfile
 from collections.abc import Iterator
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -1187,6 +1190,81 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
     return len(moved)
 
 
+def tilt_cartridge(path: pathlib.Path) -> bool:
+    """A Game Boy cartridge with a tilt sensor (MBC7, type 0x22 in its header)."""
+    try:
+        if path.suffix.lower() != ".zip":
+            with open(path, "rb") as file:
+                return file.read(0x148)[0x147:] == b"\x22"
+        with zipfile.ZipFile(path) as packed:
+            name = next((n for n in packed.namelist() if n.lower().endswith((".gb", ".gbc"))), None)
+            if name is None:
+                return False
+            with packed.open(name) as file:
+                return file.read(0x148)[0x147:] == b"\x22"
+    except Exception:       # a damaged archive is the emulator's to refuse, not ours
+        return False
+
+
+def cart_cores(paths: Paths, systems, gate: ContentGate) -> bool:
+    """The usual Game Boy emulator, Gambatte, can't run a cartridge with a
+    tilt sensor. Such a game gets mGBA as its own choice (docs/MENU.md,
+    Emulator and power), so it opens like any chosen emulator and nothing is
+    looked up when a game starts. Once per game: whatever the person chooses
+    afterwards stays, and a choice they had made already counts. False if the
+    choices changed while we wrote, for the next run to try again."""
+    store = paths.library / "cart-cores.json"
+    try:
+        old = json.loads(store.read_text(encoding="utf-8"))
+        assert isinstance(old, dict)
+    except (OSError, ValueError, AssertionError):
+        old = {}
+    known, chosen = dict(old), []
+    for system, entries in systems:
+        if system.directory not in ("GB", "GBC"):
+            continue
+        for _name, address, _relative in entries:
+            # [size, time, whether mGBA was chosen for it]; a game once chosen is left alone.
+            mark = old.get(address)
+            if isinstance(mark, list) and len(mark) == 3 and mark[2]:
+                continue
+            source = address_file(paths, address)
+            try:
+                status = source.stat()
+            except (OSError, AttributeError):
+                continue
+            if isinstance(mark, list) and mark[:2] == [status.st_size, status.st_mtime_ns]:
+                continue
+            gate.wait()
+            tilt = tilt_cartridge(source)
+            known[address] = [status.st_size, status.st_mtime_ns, tilt]
+            if tilt:
+                chosen.append(address.encode("utf-8"))
+    if chosen:
+        choices = paths.data_root / "Bird" / "state" / "play-choices"
+
+        def current() -> bytes:
+            try:
+                return choices.read_bytes()
+            except FileNotFoundError:
+                return b""
+
+        before = current()
+        own = {line.split(b"\t")[0] for line in before.split(b"\n")}
+        lines = b"".join(address + b"\tmgba\t-\n" for address in chosen if address not in own)
+        if lines:
+            if before and not before.endswith(b"\n"):
+                lines = b"\n" + lines
+            # The menu reads no more than this (CHOICES_BYTES, bird-choices.h).
+            if len(before) + len(lines) >= 32767 or current() != before:
+                return False
+            choices.parent.mkdir(parents=True, exist_ok=True)
+            CATALOG.write_atomic(choices, before + lines)
+    if known != old:
+        CATALOG.write_atomic(store, json.dumps(known, ensure_ascii=False).encode("utf-8"))
+    return True
+
+
 def write_report(paths: Paths, normalizer: Normalizer | None, summary: str,
                  changed: bool, unlisted: list[str] = (), twice_named: list[str] = (),
                  shown: dict | None = None) -> None:
@@ -1304,7 +1382,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     inventory_missing = not paths.inventory.is_file()
     if (previous and state.get("catalog_id") == previous[0].hex()
             and scanner.new == scanner.old and second.unchanged(state) and not inventory_missing and not args.header_output
-            and state.get("same_names")):
+            and state.get("same_names") and state.get("cart_cores")):
         new_id, system_count, games, media = previous
         changed = False
     else:
@@ -1358,6 +1436,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         one_each |= {path.relative_to(paths.roms / "NDS").as_posix().casefold(): path for path in files[0]["NDS"]}
         same_names(paths, list(one_each.values()), gate)
     gate.wait()
+    seeded = cart_cores(paths, systems, gate) if files else True
     if changed:
         CATALOG.write_atomic(paths.catalog, binary)
     # A previous run could have stopped after publishing the binary, before
@@ -1372,13 +1451,14 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     if renamed:
         print(f"library index followed {renamed} renamed files in lists")
     if (changed or scanner.new != scanner.old or not second.unchanged(state)
-            or state.get("catalog_id") != new_id.hex() or not state.get("same_names")):
+            or state.get("catalog_id") != new_id.hex() or not state.get("same_names")
+            or state.get("cart_cores") != seeded):
         CATALOG.write_atomic(
             paths.state,
             json.dumps(
                 {"version": STATE_VERSION, "schema": schema,
                  "catalog_id": new_id.hex(), "dirs": scanner.new,
-                 "second": second.state(), "same_names": True},
+                 "second": second.state(), "same_names": True, "cart_cores": seeded},
                 separators=(",", ":"),
                 ensure_ascii=False,
             ).encode("utf-8"),
