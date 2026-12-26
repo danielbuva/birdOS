@@ -93,6 +93,8 @@ driver, after the list in [mesa-start.txt](mesa-start.txt). See
 [without a copy](../../docs/MESA_UPLOAD.md).
 [mesa-counted.mk](mesa-counted.mk), [mesa-half.patch](mesa-half.patch), [mesa-index.patch](mesa-index.patch) and `mesa-counts.tar.xz` are off, in no build:
 the driver [built from counts of real drawing](../../docs/MESA_COUNTED.md), `mesa_counted` in compose.sh.
+[mesa-few-builtins.patch](mesa-few-builtins.patch) and [mesa-few-configs.patch](mesa-few-configs.patch) are off too, in no build:
+less work before [the first new shader and the first window](../../docs/MESA_FIRST.md), `mesa_few` in compose.sh.
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
 GUID. Upstream walks the whole list twice for each line of the controller
