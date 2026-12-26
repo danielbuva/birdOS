@@ -194,7 +194,8 @@ def md_status(image, ram):
                   (crc[0], want[0], crc[1], want[1]))
 
 
-def observe(core_path, spec, assets, output, checkpoint=None, restore=None):
+def observe(core_path, spec, assets, output, checkpoint=None, restore=None,
+            audio_checkpoint=None, capture_restore=False):
     fmt = 0
     picture = None
     errors = []
@@ -297,8 +298,19 @@ def observe(core_path, spec, assets, output, checkpoint=None, restore=None):
             if ident == 256:
                 return active_mask
             return int(0 <= ident < 16 and bool(active_mask & (1 << ident)))
-        callbacks = [ENV(env), VIDEO(video), SAMPLE(lambda l, r: None),
-                     BATCH(lambda d, n: n), POLL(lambda: None),
+        captured_audio = bytearray()
+        def sample(l, r):
+            if audio_checkpoint is not None:
+                captured_audio.extend(struct.pack("=hh", l, r))
+        def batch(data, frames):
+            if audio_checkpoint is not None:
+                if frames > 1 << 20 or (frames and not data):
+                    errors.append("invalid audio batch")
+                elif frames:
+                    captured_audio.extend(C.string_at(data, 4 * frames))
+            return frames
+        callbacks = [ENV(env), VIDEO(video), SAMPLE(sample),
+                     BATCH(batch), POLL(lambda: None),
                      INPUT(input_state)]
         for name, cb in zip(("environment", "video_refresh", "audio_sample",
                              "audio_sample_batch", "input_poll", "input_state"), callbacks):
@@ -349,6 +361,12 @@ def observe(core_path, spec, assets, output, checkpoint=None, restore=None):
                     raise RuntimeError("core refused state capture")
                 return state.raw
 
+        if capture_restore:
+            if restore is None or checkpoint is None:
+                raise ValueError("restore capture requires supplied state and checkpoint")
+            checkpoint(0, snapshot(), memory(), None)
+        captured_audio.clear()
+
         method = spec["oracle"]
         pad_test = method in ("md-pad", "pce-pad")
         samples = {}
@@ -368,6 +386,9 @@ def observe(core_path, spec, assets, output, checkpoint=None, restore=None):
             if pad_test:
                 stage, active_mask = pad_mask(method, frame)
             core.retro_run()
+            if audio_checkpoint is not None:
+                audio_checkpoint(frame + 1, bytes(captured_audio))
+                captured_audio.clear()
             if checkpoint is not None:
                 checkpoint(frame + 1, snapshot(), memory(), picture)
             if pad_test:
