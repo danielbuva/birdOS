@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Puffin's little objects, one for each part of the menu, built here out of
-blocks, cylinders and balls seen from above at a corner, lit from the top left,
-drawn at four times their size and brought down, into
+"""Puffin's little objects, one for each part of the menu, the gallery sketch's
+own shapes seen from above at a corner, lit from the top left, drawn at four
+times their size and brought down to blocks of two pixels, into
 launcher/puffin/parts.generated.h as premultiplied ARGB, in two sizes. The point
 where an object stands on the floor is its picture's middle across, PF_FOOT down.
 usage: parts.py [--check] [--sheet OUT.png]"""
@@ -14,8 +14,10 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "launcher/puffin/parts.generated.h"
 UNIT = 100                     # the drawing's own square
+UNITS = 3 / 1.08               # its units in one of the sketch's
 SIZES = {"big": 108, "small": 80}
 K = 4
+PIXEL = 2                      # an object's pixel, in the panel's pixels
 INK = (61, 43, 86)
 
 
@@ -30,7 +32,7 @@ class Model:
         """x runs down to the right, y down to the left, z up."""
         return ((50 + (x - y)) * self.s, (74 + (x + y) / 2 - z) * self.s)
 
-    def face(self, points, colour, edge=True):
+    def face(self, points, colour, edge=False):
         pts = [self.at(*p) for p in points]
         self.d.polygon(pts, fill=colour)
         if edge:
@@ -43,7 +45,7 @@ class Model:
         self.face([(x1, y0, z), (x1, y1, z), (x1, y1, z1), (x1, y0, z1)], tone(colour, 0.68))
         self.face([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], tone(colour, 1.12))
 
-    def flat(self, x, y, z, r, colour, edge=True):
+    def flat(self, x, y, z, r, colour, edge=False):
         """A round lying level."""
         self.face([(x + r * math.cos(a), y + r * math.sin(a), z) for a in
                    (i * math.tau / 40 for i in range(40))], colour, edge)
@@ -72,6 +74,39 @@ class Model:
             q = width * self.s / 2
             self.d.ellipse((cx - q, cy - q, cx + q, cy + q), fill=colour)
 
+    # The gallery sketch's own shapes, in its units (one is three panel pixels on
+    # a big object), from the point where the object stands.
+    def u(self, x, y):
+        return ((50 + x * UNITS) * self.s, (74 + y * UNITS) * self.s)
+
+    def poly(self, points, colour):
+        self.d.polygon([self.u(*p) for p in points], fill=colour)
+
+    def block(self, x, y, w, h, top, left, right):
+        """A block w wide and h tall, its foot's middle at (x,y)."""
+        hw, q = w / 2, w / 4
+        self.poly([(x - hw, y - h), (x, y - h + q), (x, y + q), (x - hw, y)], hexa(left))
+        self.poly([(x, y - h + q), (x + hw, y - h), (x + hw, y), (x, y + q)], hexa(right))
+        self.poly([(x, y - h - q), (x + hw, y - h), (x, y - h + q), (x - hw, y - h)], hexa(top))
+        # Light caught along the near edges of the top.
+        self.stroke([(x - hw + 0.4, y - h), (x, y - h + q - 0.2), (x + hw - 0.4, y - h)],
+                    tone(hexa(top), 1.2), 0.5)
+
+    def stroke(self, points, colour, width):
+        pts = [self.u(*p) for p in points]
+        width = width * UNITS * self.s
+        self.d.line(pts, fill=hexa(colour), width=max(1, round(width)), joint="curve")
+        for x, y in (pts[0], pts[-1]):
+            self.d.ellipse((x - width / 2, y - width / 2, x + width / 2, y + width / 2), fill=hexa(colour))
+
+    def round(self, x, y, r, fill=None, line=None, width=0, squash=1):
+        cx, cy = self.u(x, y)
+        a, b = r * UNITS * self.s, r * squash * UNITS * self.s
+        w = round(width * UNITS * self.s)
+        self.d.ellipse((cx - a - w / 2, cy - b - w / 2, cx + a + w / 2, cy + b + w / 2) if line else
+                       (cx - a, cy - b, cx + a, cy + b),
+                       fill=hexa(fill) if fill else None, outline=hexa(line) if line else None, width=w)
+
     def side(self, x, pts, colour):
         """A shape on the face that looks down to the right (a plane of one x)."""
         self.face([(x, y, z) for y, z in pts], colour)
@@ -85,121 +120,88 @@ def tone(colour, share):
     return tuple(min(255, int(v * share)) for v in colour[:3]) + (255,)
 
 
+def hexa(c):
+    if not isinstance(c, str):
+        return c
+    c = c[1:] if len(c) > 4 else "".join(v * 2 for v in c[1:])
+    return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+
+
 def handheld(m):
-    m.box(0, 0, 0, 30, 46, 10, (141, 153, 174))
-    m.face([(-10, -10, 10.4), (10, -10, 10.4), (10, 10, 10.4), (-10, 10, 10.4)], (40, 62, 74))
-    m.face([(-7, -7, 10.6), (2, -7, 10.6), (-7, 6, 10.6)], (123, 223, 242), False)
-    m.box(0, -16, 10, 10, 3.5, 2.5, (61, 43, 86))
-    m.box(0, -16, 10, 3.5, 10, 2.5, (61, 43, 86))
-    m.can(-4, 17, 10, 4, 3, (239, 71, 111))
-    m.can(6, 15, 10, 4, 3, (255, 209, 102))
+    m.block(0, 0, 18, 7, "#8d99ae", "#5c677d", "#474f63")
+    m.block(0, -7, 8, 8, "#ef476f", "#c9365b", "#a62a4a")
 
 
 def record(m):
-    m.box(0, 0, 0, 44, 44, 12, (201, 162, 126))
-    m.flat(-2, 2, 12.5, 18, (38, 34, 40))
-    for r in (15, 12, 9):
-        m.flat(-2, 2, 12.6, r, (38, 34, 40))
-    m.flat(-2, 2, 13, 6, (255, 209, 102))
-    m.flat(-2, 2, 13.2, 1.5, (38, 34, 40), False)
-    m.can(16, -16, 12, 3.5, 6, (200, 204, 212))
-    m.line((16, -16, 19), (4, 6, 17), (225, 228, 235), 2.6)
-    m.box(4, 7, 14, 5, 5, 3, (239, 71, 111))
+    m.block(0, 0, 22, 4, "#c9a27e", "#a37f5d", "#85664a")
+    m.round(0, -5, 8, "#222", squash=0.5)
+    m.round(0, -5, 5.6, line="#3a3a40", width=0.5, squash=0.5)
+    m.round(0, -5, 2.5, "#ffd166", squash=0.5)
 
 
 def books(m):
-    for z, colour, dx, dy in ((0, (17, 138, 178), 40, 32), (11, (6, 214, 160), 36, 30), (22, (239, 71, 111), 32, 26)):
-        m.box(0, 0, z, dx, dy, 3, colour)
-        m.box(-1, -1, z + 3, dx - 3, dy - 3, 5, (255, 243, 214))
-        m.box(0, 0, z + 8, dx, dy, 3, colour)
+    m.block(0, 0, 18, 4, "#118ab2", "#0d6e8e", "#0a556e")
+    m.block(0, -4, 16, 4, "#fff3d6", "#e5d3a5", "#cbb887")
+    m.block(0, -8, 18, 3, "#06d6a0", "#05a87e", "#048562")
 
 
 def television(m):
-    for x, y in ((-10, -14), (10, 14), (-10, 14), (10, -14)):
-        m.can(x, y, 0, 2.5, 6, (85, 85, 85))
-    m.box(0, 0, 5, 30, 42, 32, (173, 181, 189))
-    m.side(15.3, [(-17, 10), (11, 10), (11, 33), (-17, 33)], (52, 58, 64))
-    m.side(15.6, [(-14, 13), (8, 13), (8, 30), (-14, 30)], (123, 223, 242))
-    m.side(15.8, [(-12, 27), (-4, 29), (-13, 17)], (214, 247, 253))
-    m.side(15.6, [(15, 28), (18, 28), (18, 31), (15, 31)], (61, 43, 86))
-    m.side(15.6, [(15, 20), (18, 20), (18, 23), (15, 23)], (61, 43, 86))
-    m.line((-4, -4, 37), (-12, -16, 56), (90, 90, 100), 1.8)
-    m.line((-4, -4, 37), (-8, 10, 54), (90, 90, 100), 1.8)
+    m.block(0, 0, 6, 4, "#555", "#333", "#222")
+    m.block(0, -4, 22, 14, "#adb5bd", "#495057", "#343a40")
+    m.poly([(-9, -15), (-1, -11), (-1, -4), (-9, -8)], hexa("#7bdff2"))
+    m.poly([(-8, -13.5), (-5, -12), (-8, -9.5)], hexa("#c8f2fa"))
 
 
 def brushes(m):
-    for (x, y, tx, ty, tz, wood, tip) in ((-4, -4, -14, -8, 52, (255, 190, 11), (239, 71, 111)),
-                                          (2, -2, 2, -14, 56, (84, 160, 200), (6, 214, 160)),
-                                          (-2, 2, 0, 12, 50, (230, 120, 80), (61, 43, 86))):
-        m.line((x, y, 14), (tx, ty, tz), wood, 3.6)
-        m.line((tx, ty, tz), (tx * 1.12, ty * 1.12, tz + 6), tip, 4.4)
-    m.can(0, 0, 0, 15, 26, (244, 162, 97), (120, 80, 60))
-    m.can(0, 0, 8, 15.4, 6, (255, 243, 214), (0, 0, 0, 0))
-    m.can(0, 0, 14, 15, 12, (244, 162, 97), (0, 0, 0, 0))
+    m.block(0, 0, 14, 14, "#f4a261", "#d9823f", "#b56a30")
+    m.round(0, -14, 4.6, "#8a4f22", squash=0.5)
+    m.stroke([(-2, -15), (6, -26)], "#333", 2)
+    m.stroke([(5, -24.6), (6.4, -26.6)], "#ef476f", 2.6)
 
 
 def toolbox(m):
-    m.box(0, 0, 0, 24, 46, 18, (230, 57, 70))
-    m.box(0, 0, 18, 26, 48, 6, (193, 18, 31))
-    m.side(12.3, [(-7, 12), (7, 12), (7, 19), (-7, 19)], (255, 209, 102))
-    for y in (-12, 12):
-        m.line((0, y, 24), (0, y, 36), (70, 74, 86), 3.5)
-    m.line((0, -12, 36), (0, 12, 36), (70, 74, 86), 5)
+    m.block(0, 0, 20, 9, "#e63946", "#c1121f", "#9b0e19")
+    m.stroke([(-6, -13), (-6, -17), (6, -17), (6, -13)], "#333", 2)
+    m.poly([(-6, -3.4), (-3, -1.9), (-3, 0.6), (-6, -0.9)], hexa("#ffd166"))
 
 
 def clock(m):
-    for y in (-11, 11):
-        m.can(-y * 0.4, y, 0, 3.5, 8, (61, 43, 86))
-    m.ball(-8, -12, 45, 7, (255, 190, 11))
-    m.ball(-12, 8, 45, 7, (255, 190, 11))
-    m.ball(0, 0, 25, 21, (239, 71, 111))
-    cx, cy = m.at(2, 2, 25)
-    s = m.s
-    m.d.ellipse((cx - 15 * s, cy - 15 * s, cx + 15 * s, cy + 15 * s), fill=(255, 250, 240), outline=INK, width=int(s * 1.5))
+    m.round(1.2, -11.4, 10, "#3d2b56", "#3d2b56", 2)
+    m.round(0, -12, 10, "#fffaf0", "#3d2b56", 2)
     for i in range(12):
         a = i * math.tau / 12
-        m.d.line((cx + math.cos(a) * 12 * s, cy + math.sin(a) * 12 * s,
-                  cx + math.cos(a) * 14 * s, cy + math.sin(a) * 14 * s), fill=INK, width=int(s))
-    m.d.line((cx, cy, cx, cy - 10 * s), fill=INK, width=int(2.4 * s))
-    m.d.line((cx, cy, cx + 7 * s, cy + 3 * s), fill=INK, width=int(2.4 * s))
+        m.round(math.cos(a) * 7.6, -12 + math.sin(a) * 7.6, 0.55, "#9b86b8")
+    m.stroke([(0, -19), (0, -12), (5, -10)], "#3d2b56", 1.5)
 
 
 def mixer(m):
-    m.box(0, 0, 0, 38, 46, 12, (108, 117, 125))
-    for x, at, colour in ((-10, 8, (239, 71, 111)), (1, -10, (255, 209, 102)), (12, 2, (6, 214, 160))):
-        m.line((x, -16, 12.6), (x, 16, 12.6), (44, 48, 56), 2.4)
-        m.box(x, at, 12, 8, 7, 7, colour)
+    for off, colour in ((1.2, "#495057"), (0, "#6c757d")):
+        for k in range(8):
+            a = k * math.pi / 4
+            m.round(off + math.cos(a) * 9, -11 + off / 2 + math.sin(a) * 9, 2.5, colour)
+        m.round(off, -11 + off / 2, 8, colour)
+    m.round(0, -11, 3.6, "#495057")
+    m.round(0, -11, 3, "#ffe8d6")
 
 
 def door(m):
-    m.box(-2, 0, 0, 10, 38, 54, (109, 76, 65))
-    m.side(3.3, [(-15, 1), (15, 1), (15, 50), (-15, 50)], (181, 140, 120))
-    for z0, z1 in ((7, 23), (28, 45)):
-        m.side(3.6, [(-10, z0), (10, z0), (10, z1), (-10, z1)], (161, 120, 101))
-    m.ball(6, -10, 25, 3, (255, 209, 102))
-    m.box(10, 0, 0, 14, 30, 2, (6, 214, 160))
+    m.block(0, 0, 14, 22, "#8d6e63", "#6d4c41", "#5d4037")
+    for top, low in ((-17, -10), (-7, -2)):
+        m.stroke([(-5.4, top), (-1.6, top + 1.9), (-1.6, low + 1.9), (-5.4, low), (-5.4, top)], "#8d6e63", 0.6)
+    m.round(-2, -10, 1.5, "#ffd166")
 
 
 def magnifier(m):
-    cx, cy = m.at(0, 0, 34)
-    s = m.s
-    m.d.line((cx + 8 * s, cy + 9 * s, cx + 22 * s, cy + 27 * s), fill=(109, 76, 65), width=int(8 * s))
-    m.d.ellipse((cx - 18 * s, cy - 18 * s, cx + 15 * s, cy + 15 * s), fill=(190, 232, 244), outline=INK, width=int(5 * s))
-    m.d.arc((cx - 12 * s, cy - 12 * s, cx + 8 * s, cy + 8 * s), 180, 270, fill=(255, 255, 255), width=int(3 * s))
+    m.stroke([(3, -9), (9, -3)], "#3d2b56", 3)
+    m.round(-2, -14, 7, "#bee8f4", "#3d2b56", 2.5)
+    m.round(-4.2, -16.2, 1.8, "#ffffff")
 
 
 def star(m):
-    cx, cy = m.at(0, 0, 30)
-    s = m.s
-
-    def points(dx, dy):
-        return [(cx + dx + math.sin(i * math.pi / 5) * (11 if i % 2 else 26) * s,
-                 cy + dy - math.cos(i * math.pi / 5) * (11 if i % 2 else 26) * s) for i in range(10)]
-
-    for i in range(6, -1, -1):
-        m.d.polygon(points(i * s, i * 0.5 * s), fill=(206, 130, 0))
-    m.d.polygon(points(0, 0), fill=(255, 190, 11))
-    m.d.polygon([(cx, cy - 20 * s), (cx - 5 * s, cy - 6 * s), (cx, cy)], fill=(255, 220, 110))
+    star = [(0, -22), (3, -14), (11, -14), (5, -9), (7, -1), (0, -6), (-7, -1), (-5, -9), (-11, -14), (-3, -14)]
+    m.poly([(x + 1.2, y + 0.8) for x, y in star], hexa("#c77f00"))
+    m.poly(star, hexa("#ffb703"))
+    m.poly([(0, -20), (-2.4, -13), (0, -11)], hexa("#ffd56b"))
 
 
 def console(m):
@@ -228,11 +230,9 @@ def crate(m):
 
 
 def parcel(m):
-    m.box(0, 0, 0, 34, 34, 28, (155, 93, 229))
-    m.box(0, 0, 0, 7, 34.6, 28.4, (254, 228, 64))
-    m.box(0, 0, 0, 34.6, 7, 28.4, (254, 228, 64))
-    m.ball(-4, 3, 33, 6, (254, 228, 64))
-    m.ball(4, -3, 33, 6, (254, 228, 64))
+    m.block(0, 0, 16, 10, "#9b5de5", "#7b41c2", "#63339d")
+    m.round(0, -14, 4, "#fee440")
+    m.round(-1.2, -15.2, 1.2, "#fff6b0")
 
 
 # The order is the header's; puffin.h names them by it.
@@ -244,11 +244,11 @@ def draw(make, size):
     m = Model(size)
     make(m)
     drop = Model(size)
-    drop.flat(5, 1, 0, 24, (40, 20, 60, 90), False)
+    drop.flat(3, 1, 0, 19, (60, 30, 60, 60), False)
     drop = drop.image.filter(ImageFilter.GaussianBlur(3 * m.s))
     # A closer, darker touch of shade right under it.
     touch = Model(size)
-    touch.flat(3, 1, 0, 17, (40, 20, 60, 80), False)
+    touch.flat(2, 1, 0, 13, (60, 30, 60, 60), False)
     drop = Image.alpha_composite(drop, touch.image.filter(ImageFilter.GaussianBlur(1.2 * m.s)))
     # Lamp light from the upper left over the thing itself, falling off to the lower right.
     edge = size * K
@@ -258,7 +258,11 @@ def draw(make, size):
     dusk = Image.new("RGBA", (edge, edge), (50, 24, 70, 0))
     dusk.putalpha(ImageChops.multiply(m.image.getchannel("A"), shade.point(lambda v: max(0, v - 128) // 2)))
     thing = Image.alpha_composite(Image.alpha_composite(m.image, glow), dusk)
-    done = Image.alpha_composite(drop, thing).resize((size, size), Image.LANCZOS)
+    # The thing in blocks of two panel pixels, a little like a sprite; its shade stays soft.
+    thing = thing.resize((size // PIXEL, size // PIXEL), Image.BOX)
+    thing.putalpha(thing.getchannel("A").point(lambda v: 0 if v < 64 else 255 if v > 192 else 128))
+    thing = thing.resize((size, size), Image.NEAREST)
+    done = Image.alpha_composite(drop.resize((size, size), Image.LANCZOS), thing)
     # Soft light makes every pixel its own; in steps of 8 it packs far smaller.
     return done.point(lambda v: min(255, (v + 4) & ~7))
 
