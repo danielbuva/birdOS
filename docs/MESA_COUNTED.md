@@ -91,7 +91,7 @@ usual. Three ways to lose them, the last two met in the build after 22. Its driv
   `../src/…`, 9,207 names were not found, and `-Wno-missing-profile` kept GCC silent about it.
 
 Now the warning is on, and [mesa-counts-check.sh](../tools/system/mesa-counts-check.sh) reads the build's log and stops the base when more than
-a few functions are refused or not found. The file (sha256 `ad35915283fcc71a`) was counted in the base's folder layout with its full flags, the stack
+a few functions are refused or not found. The file (sha256 `7dd6092acd5b6e82`) was counted in the base's folder layout with its full flags, the stack
 protector included: none refused, none lost (host). Instructions of the driver a draw, counted:
 
 | | Build 20 | The build after 22 | With these counts |

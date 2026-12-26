@@ -14,7 +14,7 @@ gives the chip wrong orders before the patch and right ones after.
 
 | Patch | Fault | From | Reached by | Shown |
 | --- | --- | --- | --- | --- |
-| 1 | Depth and stencil are read back from memory in a mode that only later chips have | Mesa `13b35a3c9c3` | PSP: a game returns to a picture it has already used | stream |
+| 1 | Depth and stencil are read back from memory in a mode that only later chips have, and Mesa's repair takes one that [loses tiles](#patch-1-whole-tiles-of-the-ground-were-missing) | Mesa `13b35a3c9c3`, the second half ours | Nintendo 64: a sports game (MT). PSP: a game returns to a picture it has already used | **a game on B** |
 | 2 | A draw that writes only depth or stencil may overtake earlier draws. A clear in the middle of a picture is such a draw | Mesa `79517d8a65f` | PSP, Nintendo 64, Saturn windows | stream |
 | 3 | A draw with instances keeps the buffer description of the draw before | After Mesa `7a30a999e0a`, which pays for every draw. Ours only for those with instances | none found | stream |
 | 4 | After eight complete uploads a texture moves, and the next draw shows the old picture once | ours, not repaired in Mesa | none found | stream |
@@ -29,7 +29,7 @@ gives the chip wrong orders before the patch and right ones after.
 - 3, 5, 7, 8 and 9 are real there and gone with the patches: 24 of 36 pictures with instances wrong, the clamped loop wrong in
   every pixel, 9 of 12 pictures after "no longer needed" wrong, every picture whose constants change in a bound buffer wrong
   but for the first stripe, and two programs ended.
-- 1, 2, 4 and 6 show nothing wrong on B, with or without. The chip forgives them in these tests, or needs a case we haven't found.
+- 1, 2, 4 and 6 show nothing wrong on B in these tests, with or without. The chip forgives them in these tests, or needs a case we haven't found.
 - With all four switches on no picture is wrong. With these patches alone 3 of the 23 pictures with index ranges are: those are repaired by
   the [index patch](MESA_COUNTED.md) of `mesa_counted`. So this switch by itself is only the way out if the four can't go on together.
 - 800 draws, milliseconds of the processor. The last column is the driver of the build after 22, whole, from a later run of four rounds; the others are means of six:
@@ -51,13 +51,42 @@ returns to a picture, or after a clear in its middle.
   owed by every later driver. Each prints what is wrong and has a control: `mesa-depth-reload-pixels.c` (1),
   `mesa-mask-draws-pixels.c` (2), `mesa-instances-pixels.c` (3),
   `mesa-stream-texture-pixels.c` (4), `mesa-shader-flow-pixels.c` (5, 6),
-  `mesa-discard-pixels.c` (7), `mesa-index-pixels.c` (8), `mesa-block-pixels.c` (9), all in
+  `mesa-discard-pixels.c` (7), `mesa-index-pixels.c` (8), `mesa-block-pixels.c` (9), `mesa-passes-pixels.c` (1), all in
   [tools/cloud/frame-path](../tools/cloud/frame-path).
 - The picture time of a PSP and a Nintendo 64 game before and after. Patch 1 gives up
   reading depth ahead of the tile, which this chip may never have done.
 - Patches 5 and 6 change compiled programs, so programs kept on the card must be made
   anew. The driver's build id does that by itself. Look at one start of a game with
   an old store.
+
+## Patch 1: whole tiles of the ground were missing
+
+Found on 2026-12-26 with a recording of a Nintendo 64 game's graphics calls (MT), played on B through each driver and through Mesa's software
+renderer. Nintendo 64 games draw 384 by 224 into a picture of 384 by 480 and go on with it in several passes. Each pass first loads the depth
+that the one before left. The chip has modes for that:
+
+| Mode | Who asks for it | Picture 518, pixels far off the software renderer's |
+| --- | --- | ---: |
+| `EARLY_ZS_ALWAYS` | today's driver. A Mali-G31 (7.0) doesn't have it, it came with 7.2 | 14,506 |
+| `INTERSECT`, only where something is drawn | Mesa since `13b35a3c9c3`, also 26.3.3, unless the pass covers the whole picture | 22,836 |
+| `ALWAYS`, every tile of the pass | our patch 1 | **0** |
+
+What a player sees: steps and notches of whole tiles in a floor or wall close to the camera. The parts that are missing have failed the depth test
+against something that isn't the old depth. Why `INTERSECT` fails there is not known: with other sizes of the tiler's bins (hierarchy masks) the hole changes its shape,
+which points to how a large triangle is filed. Without effect on it: heap size, clipping planes, a late depth test, compression, 16-bit arithmetic, waiting after every job,
+the same change for the color.
+
+Whether other chips have it: not known, and we can't try. Upstream's repair says of the G31 alone that full screens need `ALWAYS`. The same rule serves
+G71, G72 (6.x) and G51 (7.0); ours changes 7.0 only. G52 and G76 (7.2) and later have the mode that loads early.
+
+**Price**: none that shows. The whole recording, 2,502 pictures played as fast as the unit can, three rounds on B: 52.8 s with today's driver, 51.6 s with the repaired one,
+51.5 s with the same without this change. A pass over 384 by 224 loads at most 344 KB of depth, and only the tiles that nothing is drawn to are extra.
+In two other pictures where `INTERSECT` had parted from today's driver (by 725 and 766 pixels) the repaired one draws what today's does.
+
+**The lasting test** is `mesa-passes-pixels.c`: 2,400 random scenes, each drawn in one pass and in several, which must give the same picture bit for bit. On B, of
+24 kinds of framebuffer today's driver draws 24 wrong, `INTERSECT` 16 (all but depth with stencil, where everything is loaded anyway), patch 1 none. So any game
+that goes on with a picture in a later pass can meet the fault, not only this one. The eight older tests had passed, and so had a floor under the camera drawn
+on purpose: they lacked the mix. [Recordings of games](../tools/a53/gl-replay/README.md) stay the other standard check for every later driver.
 
 ## Patch 9 is faster, and one part of it costs
 
@@ -83,5 +112,5 @@ Ports of 32 bits draw with a driver of their own, which has the same faults. It 
 - Built for 32 bits from the same source, with the nine patches and with all of `mesa_repairs`, `mesa_counted` and `mesa_few`
   but the counts, which belong to 64-bit code. Without a chip today's driver ends the program in `mesa-block-pixels.c` and both others
   go to the end (2026-12-26, emulated, so it says nothing about the pictures).
-- Owed: the eight picture tests and the times on a handheld, all three drivers, then one 32-bit port. Then `$1 != *armhf` goes from this
+- Owed: the nine picture tests and the times on a handheld, all three drivers, then one 32-bit port. Then `$1 != *armhf` goes from this
   switch in compose.sh, and the 32-bit base needs a fresh volume.
