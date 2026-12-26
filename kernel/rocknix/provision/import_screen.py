@@ -20,7 +20,8 @@ DATA = Path("/storage/bird-data")
 # A split build has the first, every build the second.
 ROUTES = (Path("/flash/bird/core-routes.tsv"), Path("/flash/bird/run-content.sh"))
 REPORT = "Bird/log/save-import.txt"
-MOUNTS = Path("/run/bird/save-import")
+RUN = Path("/run/bird")
+MOUNTS = RUN/"save-import"
 TF2 = "4022000.mmc"
 NAMES = {"muos": "MUOS", "knulli": "KNULLI", "rocknix": "ROCKNIX"}
 
@@ -161,7 +162,7 @@ def count(report, *statuses):
     return sum(len(report.items.get(s, [])) for s in statuses)
 
 
-def session(console, data, sources, routes, index):
+def session(console, data, sources, routes, index, run=None):
     """Ask, plan, confirm and copy. Returns the final report."""
     cores, asked = {}, set()
     while True:
@@ -191,7 +192,7 @@ def session(console, data, sources, routes, index):
         write_report(data, report)
         return report
     console.show("COPYING SAVES", "DO NOT REMOVE EITHER CARD")
-    done = set(ios.apply(data, imports, report))
+    done = set(ios.apply(data, imports, report, run=run))
     report.items["copied"] = [i for i in report.items.pop("import") if i["dest"] in done]
     write_report(data, report)
     console.tell(f"COPIED {len(done)} SAVE{'S' if len(done) != 1 else ''}",
@@ -217,7 +218,7 @@ def main():
             console.tell("NO OLD CARD FOUND", "PUT A MUOS, KNULLI OR ROCKNIX", "CARD IN THE SECOND SLOT")
             return 0
         console.show("FOUND " + " AND ".join(sorted({NAMES[k] for _, k in sources})), "READING SAVES")
-        session(console, DATA, sources, routes, index)
+        session(console, DATA, sources, routes, index, RUN)
         return 0
     except (OSError, ValueError) as error:
         print(f"bird import saves: {error}", flush=True)
