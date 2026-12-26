@@ -16,7 +16,8 @@ PATCHES = {
     "driver_bits": ("driver-bits", ["drivers/base/driver.c", "drivers/of/base.c", "drivers/of/device.c", "include/linux/device/driver.h",
                                     "include/linux/device.h", "include/linux/of.h", "include/linux/of_device.h"]),
     "files_later": ("files-later", ["drivers/base/Makefile", "drivers/base/files_later.c", "drivers/base/power/sysfs.c",
-                                    "drivers/of/kobj.c", "include/linux/files_later.h", "init/main.c"]),
+                                    "drivers/of/kobj.c", "fs/sysfs/file.c", "fs/sysfs/group.c", "fs/sysfs/sysfs.h",
+                                    "include/linux/files_later.h", "init/main.c"]),
     "a53_plain": ("a53-plain", None),
     "drop_unreached": ("drop-unreached", ["arch/arm64/Kconfig", "arch/arm64/kernel/vmlinux.lds.S"]),
 }
