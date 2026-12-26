@@ -159,11 +159,14 @@ def setUpModule():
                     f'-DBIRD_PHONE="{phone}"', "-DGUIDE_PAGE_TIMEOUT_MS=1250", "-I", str(WORK), "-I", str(ROOT / "apps/kit"),
                     "-o", str(WORK / "bird-guide"), str(GUIDE / "guide-main.c"), str(GUIDE / "guide.c"),
                     str(ROOT / "apps/kit/bird-kit.c"), str(ROOT / "apps/kit/qrcodegen.c"), "-lm"], check=True)
-    # The page drawer with the computer's own MuPDF, which lists its parts apart.
+    # A shared MuPDF brings its own dependencies. Some hosts provide only
+    # the static library, with the rest of the libraries listed separately.
     if pathlib.Path("/usr/include/mupdf/fitz.h").exists():
         parts = "mupdf-third freetype harfbuzz jpeg openjp2 jbig2dec gumbo mujs z m".split()
-        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O1", "-o", str(WORK / "bird-page"),
-                        str(GUIDE / "page.c"), "-lmupdf", *(f"-l{p}" for p in parts)], stderr=subprocess.DEVNULL)
+        command = [CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O1",
+                   "-o", str(WORK / "bird-page"), str(GUIDE / "page.c"), "-lmupdf"]
+        if subprocess.run(command, stderr=subprocess.DEVNULL).returncode:
+            subprocess.run([*command, *(f"-l{p}" for p in parts)], stderr=subprocess.DEVNULL)
 
 
 def tearDownModule():
