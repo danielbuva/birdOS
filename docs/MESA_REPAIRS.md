@@ -4,7 +4,8 @@ The OpenGL ES driver is Mesa 24.0.9 on a Mali-G31. These nine faults are in it, 
 one family of reasons: a clear, a store, a buffer or a texture changes while a draw
 still needs it, or a description is kept that no longer fits. The patches are in
 [tools/system/mesa-repairs](../tools/system/mesa-repairs), the switch is
-`mesa_repairs` in compose.sh, for the 64-bit and the 32-bit driver. **In no build.**
+`mesa_repairs` in compose.sh, for the 64-bit driver. The 32-bit one of the ports follows once a port has been
+tried with it. The four switches of the driver go on together, compose.sh refuses other sets. **In no build.**
 
 2,716 changes to the driver since 24.0 were sorted by title on 2026-12-26, about 80
 were opened. "Reached by" was looked up in the emulators' sources. How far each is
@@ -55,3 +56,10 @@ time on a handheld is owed.
 Later faults that 24.0.9 does not have, and repairs of parts that are switched off in
 our build (checksums, packed AFBC). Mesa `c4151344549` changes how the nearest texel is
 chosen, so it touches every sharp picture: only with a picture that shows the need.
+
+## The 32-bit driver
+
+Ports of 32 bits draw with a driver of their own, which has the same faults. It keeps them for now: nobody has tried it with the
+patches. Next step, for the build after 23: the picture tests built for 32 bits and one 32-bit port on a handheld, at first with
+the two repairs of crashes alone (patches 8 and 9). Then `$1 != *armhf` goes from this switch in
+compose.sh, and the 32-bit base needs a fresh volume.

@@ -12,7 +12,7 @@ ce7e24ef8fd5ed11  kernel/rocknix/stock-root/bird-fixed-controls.c:send_zoom
 c00d52bf200a5152  kernel/rocknix/stock-root/bird-fixed-controls.c:handle_gamepad
 e4aaab40afdc6e80  kernel/rocknix/stock-root/bird-fixed-controls.c:menu_down
 9ce416fcd20248c7  kernel/rocknix/stock-root/bird-fixed-controls.c:handle_volume
-71b389787ee55792  launcher/bird-quick.h:quick_open
+00f6424819bd979c  launcher/bird-quick.h:quick_open
 b684a9b506a59c6a  launcher/bird-quick.h:quick_present
 b7e9fe2549a4b981  launcher/bird-quick.h:quick_twice
 d653d5c13ef23f0c  launcher/bird-quick.h:quick_press
