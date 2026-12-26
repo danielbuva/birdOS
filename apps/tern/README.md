@@ -35,7 +35,7 @@ starts. It was not built: it would save about a millisecond of processor time a 
 So a glide is redrawn, as cheaply as it can be:
 
 * Each column is drawn once, out of sight, into a buffer of its own (four are kept).
-* A frame of a glide copies the columns and the colour between them to the screen: every pixel of the
+* A frame of a glide copies the columns and the color between them to the screen: every pixel of the
   strip once, top to bottom, reading none back. It waits for the panel's vertical blank first.
 * At rest only the rows that changed are drawn and copied: a press of Down writes two rows.
 
@@ -71,7 +71,7 @@ Against our menu's program and wallpaper that is about 320 KB less to load, so a
 glide and tearing, and the look on the real screen.
 
 **Not there:** game clips, the in-game menu's
-colours (a `look` file). Russian, Japanese, Korean and Chinese use the plain menu's letters, and their
+colors (a `look` file). Russian, Japanese, Korean and Chinese use the plain menu's letters, and their
 columns have no names at the edges.
 
 ## Files

@@ -8019,6 +8019,7 @@ static int input_event_is_action_boundary(const struct input_event *event) {
         return 1;
     if (LOOK_OWNS_UP_DOWN && (event->code == BTN_DPAD_UP || event->code == BTN_DPAD_DOWN))
         return 1;
+    if (LOOK_OWNS_X && event->code == BTN_WEST) return 1;
     if (event->code == BTN_WEST) return random_scope() != RANDOM_NONE;
     return event->code == BTN_NORTH &&
            (view == VIEW_ADD || selected_can_be_favorite() || selected_can_go_home());

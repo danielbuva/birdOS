@@ -9,7 +9,10 @@
 #
 # A test exits 77 to skip itself with a "SKIP:" reason, when the host truly
 # lacks what it needs (Docker, the Mac-only kernel/work ROCKNIX trees). Tests
-# that run but skip a section print "skip - ..."; those lines are listed too.
+# that run but skip a section print "skip - ..."; those lines are listed too, and
+# so is a Python test that left cases out ("skipped=3"). A skip is never a pass:
+# the summary says SKIPPED, and a run in which nothing was tested exits 77, or 2
+# when no test has such a name.
 # Keep $BIRD_TEST_LOGS on every run. Remove only our temporary logs on success.
 
 set -u
@@ -66,6 +69,11 @@ for test in kernel/rocknix/tests/test-* configurator/test_*.py; do
 	[ $((count / 2 % ${part#*/} + 1)) -eq "${part%/*}" ] || continue
 	TESTS+=("$test")
 done
+
+if [ "$count" -eq 0 ]; then
+	printf 'NOTHING WAS TESTED: no test has a name with: %s\n' "$*" >&2
+	exit 2
+fi
 
 command_for() {
 	case "$1" in
@@ -209,11 +217,15 @@ for test in ${TESTS[@]+"${TESTS[@]}"}; do
 			while IFS= read -r line; do
 				PARTIAL+=("$name: ${line#skip - }")
 			done < <(grep '^skip - ' "$log")
+			# Python's own summary, which gives only the number.
+			while IFS= read -r line; do
+				PARTIAL+=("$name: $line of its cases (run it with -v for the reasons)")
+			done < <(sed -nE 's/^OK \(.*skipped=([0-9]+).*/\1/p' "$log")
 			;;
 		77)
 			skip=$((skip + 1))
 			reason=$(grep -m1 '^SKIP:' "$log" | sed 's/^SKIP: *//')
-			printf 'skip %3ss  %s (%s)\n' "$seconds" "$name" "${reason:-no reason given}"
+			printf 'SKIP %3ss  %s: NOT TESTED (%s)\n' "$seconds" "$name" "${reason:-no reason given}"
 			SKIPPED+=("$name: ${reason:-no reason given}")
 			;;
 		*)
@@ -224,10 +236,13 @@ for test in ${TESTS[@]+"${TESTS[@]}"}; do
 	esac
 done
 
-printf '\n%s passed, %s failed, %s skipped in %ss on %s\n' \
-	"$pass" "$fail" "$skip" "$(($(date +%s) - start_all))" "$(uname -s)"
+skipped="$skip skipped"
+[ "$skip" -eq 0 ] || skipped="$skip SKIPPED (NOT TESTED)"
+[ "${#PARTIAL[@]}" -eq 0 ] || skipped="$skipped, parts left out: ${#PARTIAL[@]},"
+printf '\n%s passed, %s failed, %s in %ss on %s\n' \
+	"$pass" "$fail" "$skipped" "$(($(date +%s) - start_all))" "$(uname -s)"
 if [ "${#SKIPPED[@]}" -gt 0 ] || [ "${#PARTIAL[@]}" -gt 0 ]; then
-	printf '\nNot covered on this host:\n'
+	printf '\nNOT TESTED on this host:\n'
 	# macOS Bash 3 treats an empty array as unset under nounset.
 	for line in ${SKIPPED[@]+"${SKIPPED[@]}"} ${PARTIAL[@]+"${PARTIAL[@]}"}; do
 		printf '  %s\n' "$line"
@@ -242,4 +257,8 @@ if [ "$fail" -gt 0 ]; then
 	exit 1
 fi
 if [ "$temporary_logs" = 1 ]; then rm -rf -- "$LOGS"; fi
+if [ "$pass" -eq 0 ] && [ "$skip" -gt 0 ]; then
+	printf '\nNOTHING WAS TESTED: every chosen test was skipped.\n'
+	exit 77
+fi
 exit 0

@@ -37,7 +37,7 @@ Deep sleep, `bird-fixed-controls`, `bird-powerstate` and the menu's timer are st
 
 `empty.blood` is [the design](../../docs/LOW_BATTERY.md) of "power empty", written before the code: `bird-powerstate` says it
 once, `bird-standby` saves and switches off. Every order of lid, button, cable (twice), a hold already saving, a hanging game,
-a failed save, music behind the lid, an update and a start afterwards: 307,000 states, no save lost. The code (off, on `main` since
+a failed save, music behind the lid, an update and a start afterward: 307,000 states, no save lost. The code (off, on `main` since
 2026-12-25) was read against it and has all nine rules. With the switch off, the replay's 40 random runs of the changed `bird-standby` all fit `model.blood`. **Each rule is needed;
 without it a run is found that breaks:**
 
@@ -84,7 +84,7 @@ every action is optional. "Never sleeps" and "doesn't wake" are states with no d
 ## Assumed or left out
 
 - **Each dispatch is one step.** A lid or press that lands between two lines of `bird-standby`'s
-  shutdown is not modelled, apart from the wait for a game and its save, and deep sleep's way in. `check-standby.py` covers
+  shutdown is not modeled, apart from the wait for a game and its save, and deep sleep's way in. `check-standby.py` covers
   cancellation and a power cut at each step.
 - **Time.** Timers fire at any moment. How long anything takes, and the one-second hold, are not checked.
 - At most two dispatches are on their way at once.

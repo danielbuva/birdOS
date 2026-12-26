@@ -38,7 +38,7 @@ A, a restart with loader next-b, ms from the chip's counter. The power key's hol
 Build 19 on A, started from memory, medians of eight (M): usable menu 100 ms of Linux's clock, applications ready 420,
 but a game chosen early waits until 595, when the menu's shell has adopted the menu. "Everything written" starts the
 game beside that shell. The last row rests on 779 ms from a press as the read begins (M, A, build 15, [first game's read](SD_CARD.md#needs-c)).
-Build 20's [lean start](GAMING_STACK.md#what-a-retroarch-start-leaves-out) and code order have no time from a unit.
+Build 20's [lean start](EMULATORS.md#what-a-retroarch-start-leaves-out) and code order have no time from a unit.
 "Everything written" adds the start-up cuts for applications ready ([audit](BOOT_AUDIT.md)), the game started beside the shell, and the read ahead below.
 Someone who presses a second or more after applications are ready gets the picture about 0.3 s after the press.
 
@@ -96,7 +96,7 @@ From the A press to the game's first own picture, ms (M).
 
 **Here the card is not the largest piece for a light game.** A second start reads nothing, and the emulator read ahead
 leaves a Game Boy game 46 ms from it. What is largest is RetroArch setting itself up (the last row; build 20's
-[lean start](GAMING_STACK.md#what-a-retroarch-start-leaves-out) cuts at it and has no time yet). For a larger game not
+[lean start](EMULATORS.md#what-a-retroarch-start-leaves-out) cuts at it and has no time yet). For a larger game not
 played last, the card returns: reading the game costs SNES about 290 ms and N64 about 440. "After another game" has no
 run of its own; it should match the row "a minute later" or be a little under it (E). C's split run times both again on
 build 20. When the one-pass read has a number, late sound and the early first game are tried
@@ -286,7 +286,7 @@ Times in this table are **durations inside** the preceding table.
 
 | Interval | Work and what it waits for | Depends on → earliest settlement |
 |---|---|---|
-| 0–11, M total, split U | [Launcher](../launcher/bird-launcher.c) `select_current → start_launch → launch_catalog_entry` resolves and tests the live ROM, writes the request and return state, records selection and exits with action 10. [Supervisor](../kernel/rocknix/stock-root/supervisor.sh) takes the result, boosts and invokes `bird-scope run`. | Game, settings, theme, live card → catalogue at install, row and path candidate at cursor rest. Confirm file and preserve the exact page only on selection. Before storage, keep one replaceable, cancellable intent. |
+| 0–11, M total, split U | [Launcher](../launcher/bird-launcher.c) `select_current → start_launch → launch_catalog_entry` resolves and tests the live ROM, writes the request and return state, records selection and exits with action 10. [Supervisor](../kernel/rocknix/stock-root/supervisor.sh) takes the result, boosts and invokes `bird-scope run`. | Game, settings, theme, live card → catalog at install, row and path candidate at cursor rest. Confirm file and preserve the exact page only on selection. Before storage, keep one replaceable, cancellable intent. |
 | Same 11, C order | [Owner](../tools/system/bird-run.h) `run_game → session → play` checks request, tuple, provider, save profile, lease, profile or application contract, config and known profile, direct KMS, sound service, power policy, save adoption and safe directories. Forked child blocks until scope and session record exist and cancellation is checked. Then `execve` starts `retroarch --bird-session`. | Fixed tuples and profile → compile. Core ID → image. Game and settings → install or edit. Profile and service readiness → after menu appears. Identity, directory safety, admission and gate → live. Unrecognized cases can take the script path. No kiosk here. |
 | 11–38, E 12 | Fresh address space, ELF interpreter, map libraries, resolve symbols, relocate and protect pages before frontend entry. C 26 library opens plus loader cache, 64 mappings and 28 protection calls up to `system.cfg`. Relocation time alone U. | Fixed dependencies and tables → compile/link and image. Actual addresses, private pages, constructors and permissions → new process. Warm page cache does not supply them. |
 | 11–38, E 11 + 4 | [Session](../tools/system/bird-session.h) checks provider arguments, reads system settings, sets governor and supplies core and config arguments. Base config and probes, then core descriptions. C owner checked five keys, frontend opens the base twice across core open. | Fixed defaults → compile. User, system and game layers → settings change. Installed core metadata → image or pack install. Select after live validation. |
@@ -295,11 +295,11 @@ Times in this table are **durations inside** the preceding table.
 | 38–92, E 29 + 9 | Open KMS `card1`, choose connector and mode, initialize GBM, load `sun4i-drm_dri.so`, open Panfrost render node, create EGL resources and initial buffer, set CRTC. C 158 open attempts under `/sys/dev/char` before the set. GPU power-up and driver relocation split U. | Fixed GPU/display pairing → compile. Panel variant → unit setup at install. Game rate, scale, HDMI and live master → decide after options and AV info. On GL, test supplying the fixed pairing to Mesa if enumeration still matters. It is inside the 29. |
 | 92–229, E 39 | Input initialization after video setup, keyboard tables and device enumeration, then open input devices. C 31 XKB opens and 1,546 opens across the following device search window. | Fixed built-in controls → compile. Remaps → settings change. Existing device records → after menu appears and on hotplug. Open current pads, reconcile held buttons and poll live before play. |
 | 92–229, E 10 | GL programs after input. C cache index opened during Mesa setup, then 12 successful opens of 10 cache entries. Actual compiler time and misses U. | Fixed stock shader sources → image. User preset, filter and theme → settings change. Driver version and GPU must match. Link and bind against the live context. Keep real cache misses separate. |
-| 92–229, E 17 + 37 | One font before audio, three afterwards, plus widget work. C four reads of 2,207,744 bytes each. These serve messages and RetroArch menus. | Fixed assets → image. Fonts, theme and enabled widgets → install or edit. Render what a visible message needs, including a first-frame warning. |
+| 92–229, E 17 + 37 | One font before audio, three afterward, plus widget work. C four reads of 2,207,744 bytes each. These serve messages and RetroArch menus. | Fixed assets → image. Fonts, theme and enabled widgets → install or edit. Render what a visible message needs, including a first-frame warning. |
 | 92–229, E 23 | Native [PipeWire client](AUDIO_SESSION.md), modules, registry, playback and microphone setup. C seven PipeWire module and three SPA library opens, two successful server connects. Requires service, output settings and negotiated stream. | Fixed module policy → image. Rate/latency preferences → edit. Server → after menu appears. Session route, volume, live connection and graph → launch. |
 | 92–229, E 11 | Second metadata pass, histories, remaining setup and save claim. C two passes of 35 descriptions across startup. Claim required before loop. | Provider list → image. History → when changed, with live updates respected. Writable claim → this invocation only. |
 | 229–242, M total, split U | Poll, `retro_run`, video callback, texture upload, GPU draw, swap and KMS page flip. GPU fence and eligible vblank gate scanout. Two-image path waits for the flip event. | Game, options, inputs, battery and current machine → only now. Format policy → compile. A real frame cannot be prepared on hover. |
-| From 242, U light | First affected scanline and LCD response. E about 15 ms active scan top to bottom, about 7.5 ms to centre from active scan start at 60 Hz. | Unit and live refresh phase → panel timing at setup, actual light only on scanout. Do not append a second whole refresh to the sampled buffer. |
+| From 242, U light | First affected scanline and LCD response. E about 15 ms active scan top to bottom, about 7.5 ms to center from active scan start at 60 Hz. | Unit and live refresh phase → panel timing at setup, actual light only on scanout. Do not append a second whole refresh to the sampled buffer. |
 
 ### How much of that is evidence?
 
@@ -488,7 +488,7 @@ a game's own blank frames remain outside this numeric target.
 The [first-game study](LINUX_BEFORE_MENU.md#from-the-menu-to-the-first-game-picture)
 had sound alone. These recordings add a scanout proxy. The reader checks
 the first 360 pixels every 24 rows inside the margins, calling a buffer
-plain if each sampled colour channel spans less than 24. It stops checking
+plain if each sampled color channel spans less than 24. It stops checking
 after 61 changed non-menu samples. It can miss dark or late content and
 accept an overlay. It does not establish a physical switch edge, a first
 core callback, a successful restore or panel light. A null SNES picture is
@@ -501,7 +501,7 @@ through every queue. Check that the marks themselves leave the distribution unch
 
 | Where | Marks in order |
 |---|---|
-| Input and handoff | Evdev A timestamp, launcher dequeue, queued/replaced/cancelled, storage acknowledged, ROM test, request and resume record complete, launcher exit, supervisor adoption and receipt, limit check, owner entry |
+| Input and handoff | Evdev A timestamp, launcher dequeue, queued/replaced/canceled, storage acknowledged, ROM test, request and resume record complete, launcher exit, supervisor adoption and receipt, limit check, owner entry |
 | Admission | Profile wait begin/end, provider and ownership checks, save adoption and folder completion, service request/ready, fork, scope recorded, gate released, exec and error or fallback |
 | Loader and settings | Exec to frontend entry, map/relocate/constructor boundaries for executable, core and DRI, faults and CPU by thread. Time config validation, parse, effective overrides, selected options and input ready separately |
 | Core and data | Each core open, init, ROM open/read/decompress/patch, first required and last byte, load return, AV info, SRAM/RTC accepted, pending claim or disk, state read/verify end, warmup end, apply result, new save claim |
@@ -522,5 +522,5 @@ Verify paired battery, RTC and state bytes, immediate exit, interrupted
 writer and relaunch, changed card or provider, external settings edits,
 updated themes, accessory changes, HDMI and a non-game app before and
 after. Reject slower boot, navigation, first sound, play or exact return.
-Include idle menu memory, wakeups and cancelled launches. A successful
+Include idle menu memory, wakeups and canceled launches. A successful
 build or a faster trace alone settles none of these checks.

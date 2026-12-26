@@ -317,7 +317,7 @@ func (p *planner) file(s source) error {
 	}
 	m, ok := place(p.System, s.f.Path)
 	if !ok {
-		p.keep(s, "Not recognised")
+		p.keep(s, "Not recognized")
 		return nil
 	}
 	switch m.what {
@@ -376,7 +376,7 @@ func (p *planner) file(s source) error {
 		p.keep(s, "Belongs to the old system")
 		return nil
 	}
-	p.keep(s, "Not recognised")
+	p.keep(s, "Not recognized")
 	return nil
 }
 

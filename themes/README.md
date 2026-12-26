@@ -72,8 +72,8 @@ this line into the download's README for color and none modes.
 
 ## Cartridge shelf themes (`kind: "cart-shelf"`)
 
-A slot-style carousel: the systems, games, favourites and media lists show
-one cartridge in the centre and its neighbours at 0.78 scale on each side,
+A slot-style carousel: the systems, games, favorites and media lists show
+one cartridge in the center and its neighbors at 0.78 scale on each side,
 over a backdrop and slot front. The main, Play, Tools and Quit menus keep
 the list layout. Labels are plain paper with the game's short name (tags in
 `(...)`/`[...]` dropped) in the theme's font, laid out exactly as slot's
@@ -82,7 +82,7 @@ title cards (fit up to three lines, shrink one pixel at a time).
 Nothing about it happens at runtime except copying: `firmware/cart_theme.py`
 composites every cart over the backdrop pixels it covers at each position,
 paints its label flat paper, and rasterises the font into 4-bit coverage with
-a 16-colour ink-on-paper table, all into one `.birdtheme` pack. The launcher
+a 16-color ink-on-paper table, all into one `.birdtheme` pack. The launcher
 built with `-DBIRD_CART_THEME_PATH="/storage/bird-data/Bird/themes/cart.birdtheme"` maps it on
 the first shelf view (never at boot for the main menu), validates every
 offset once, and from then on a move copies at most three cells, or only the
@@ -97,19 +97,19 @@ A canonical deploy only enables the launcher. Use a dev deploy or the
 configurator to install the pack.
 `1` enables launcher support alone, and `0` or unset keeps the default lists.
 
-Systems map to shells by catalogue folder in `theme.json` `systems`; any
+Systems map to shells by catalog folder in `theme.json` `systems`; any
 folder not listed (a new emulator pack, ports) gets `fallback`, and media
 sections use `media`. `cart-original` is slot's own art (GPL-3.0, a separate
 pack; see `cart-original/art/NOTICE.md`), about 21 MB of pre-composited
 pixels. `cart-bird` is the birdOS edition (GPL-2.0-or-later): flat carts drawn from shapes
-by `cart-bird/draw_shells.py` and stored as colour runs (`"encoding":
+by `cart-bird/draw_shells.py` and stored as color runs (`"encoding":
 "runs"`), about 1.2 MB with the font. A run image keeps a row table, so any
 rectangle of it (the backdrop under a moved cart, a label well) is painted
 straight from the runs with paired fills; no pixel buffer is ever expanded.
 
 `cart-3d` (GPL-2.0-or-later) models nine original shells as height fields in
 `cart-3d/draw_shells.py`. Python lights the bevels, grips and recessed label
-wells at build time and stores the finished shelf as colour runs (about
+wells at build time and stores the finished shelf as color runs (about
 4.7 MB including the font). It uses the same folder mappings and label
 sizes as `cart-bird`, including in the pocket (`gb`) and slim (`gba`) variants.
 The launcher does no 3D rendering.
@@ -117,7 +117,7 @@ The launcher does no 3D rendering.
 Game label images: `firmware/generate-cart-labels.py` turns one PNG per game
 (`Bird/labels/<FOLDER>/<rom stem>.png`, fetched on the user's machine, never
 shipped) into `Bird/themes/cart.birdlabels` next to the pack: each label
-cover-fitted to every well size the pack uses, on the paper colour, dithered
+cover-fitted to every well size the pack uses, on the paper color, dithered
 to RGB565, indexed by FNV-1a of the game's path below the ROM root
 (`firmware/cart_labels.py` documents the format). The launcher maps it with
 the pack (lazily: only labels drawn are read), binary-searches (hash, width,
@@ -140,11 +140,11 @@ fetcher only as a separate process. It saves PNGs in `Bird/labels` and builds
 present. Label art stays on your computer and card and is never shipped with birdOS.
 
 `"variants"` put every system on one cartridge: `{"shell": ..., "keep":
-{folder: shell}}` maps every catalogue folder (and the fallback) to `shell`
+{folder: shell}}` maps every catalog folder (and the fallback) to `shell`
 except the ones in `keep`; media keep their own shells. `cart-original` has
 `gb` (GB and GBC keep the Game Boy logo, everything else gets `gb-plain`) and
 `gba` (only GBA keeps the logo). The logo-free shells are `"derived_faces"`:
-the build paints the moulded logo out of the source face (`erase` boxes,
+the build paints the molded logo out of the source face (`erase` boxes,
 blended from the plastic around them plus the grain of a plain `grain`
 patch). Each variant is its own, smaller pack (`cart-original-gb` 6.4 MB,
 `cart-bird-gb` 0.8 MB), so the launcher needs no setting: the configurator's

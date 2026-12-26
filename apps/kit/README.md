@@ -42,7 +42,7 @@ kit_close();
   with "no" and the next wait says it again.
 - Names are UTF-8. Letters the menu's font lacks show without their accent, or as `?`.
 - Volume, brightness, the power button and the lid are not the app's. They work as always.
-- **Colours are not constants.** `KIT_BACK` and the others follow the [frontend in use](../../docs/GAME_MENU.md#a-frontends-own-look), so draw with them and not with numbers.
+- **Colors are not constants.** `KIT_BACK` and the others follow the [frontend in use](../../docs/GAME_MENU.md#a-frontends-own-look), so draw with them and not with numbers.
 - **Hints show round buttons.** `kit_help`, or `kit_hint` anywhere else, draws a button's name at the front of each part on a button. The drawing is [`bird-hint.h`](../../launcher/bird-hint.h), which the Wi-Fi and Bluetooth screens share.
 - **B goes back, A does it, START finishes.** Help lines are in capitals: `A OPEN   B BACK`.
 
@@ -105,7 +105,7 @@ answer, 1 is back.
 
 - **X and Y.** The launcher and films take BTN_WEST as the printed X. The input tester and the Bluetooth page take
   BTN_NORTH. The kit follows the launcher, whose Favorites button was accepted on a unit. Press both in `demo`: the wrong side changes.
-- Every page of `demo` on the panel: letters, colours, no torn or left-over pieces. Time from a press to the changed row.
+- Every page of `demo` on the panel: letters, colors, no torn or left-over pieces. Time from a press to the changed row.
 - Typing a 16-letter word, and a USB keyboard. Close the lid on a running progress bar: no work until it opens.
 
 ## Who else draws

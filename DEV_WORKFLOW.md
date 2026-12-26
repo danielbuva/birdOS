@@ -94,7 +94,7 @@ including the shutdown, reset and loader that `bird-bench.py` can't see.
 
 The menu dims after a minute. `bird-dim wake` over SSH lights a dimmed or
 sleeping unit without a button. `bird-dim off` keeps it lit during longer
-work; put back `bird-dim on` afterwards. See
+work; put back `bird-dim on` afterward. See
 [menu dimming](docs/IDLE_POWER.md#menu-dimming).
 
 ### Screen-off charging
@@ -248,7 +248,7 @@ or test condition.
 ./bird-bench.py mem --label menu-idle --out kernel/work/bench/baseline
 ```
 
-For application residency append labelled `mem` snapshots to the same
+For application residency append labeled `mem` snapshots to the same
 directory on one boot. Bracket each activity with `menu-idle` after the
 foreground scope has closed. Use the [offline memory report](tools/a53/README.md#memory-across-applications).
 Keep collection separate from timed runs.

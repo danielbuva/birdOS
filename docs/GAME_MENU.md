@@ -95,10 +95,10 @@ game-menu-edge 2f5d8a           the border's colour, else active
 ```
 
 One `name value` a line in the file; the columns above are only to save room. What is left out is ours. Without `button` the
-circle is a dimmed shade of the hint's own colour.
+circle is a dimmed shade of the hint's own color.
 
 * **A look can't take a row, a save or the way out away.** It has no say in what the menu does.
-* **One wrong value, or two colours too close to read, and the whole file is refused.** Then it is our look.
+* **One wrong value, or two colors too close to read, and the whole file is refused.** Then it is our look.
 * Names a birdOS doesn't know are passed over, so a newer theme still works.
 
 **Next, after the first version ran on C** ( a theme replaces the visuals completely). These names are kept free for it:
@@ -119,7 +119,7 @@ They run under `bird-kiosk`, which is the second host, with the same menu progra
 | | Besides continue, guide, notes, clip and quit |
 | --- | --- |
 | PPSSPP ([`psp-menu.patch`](../tools/system/psp-menu.patch)) | Save and load in its five places, restart, all settings (its own menu) |
-| DraStic (`drastic-touch.patch`) | All settings, which is DraStic's own menu with its save states. A game can be ended while that menu is open: DraStic takes no notice of the request there, so the library closes it, page by page, with the player's own control for that (B) and asks again. Saving straight from our menu needs a key in the player's `drastic.cfg` and a trial on C, so not yet |
+| DraStic (`drastic-touch.patch`) | All settings, which is DraStic's own menu with its save states. A game can be ended while that menu is open: DraStic takes no notice of the request there, so the library closes it, page by page, with the player's own control for that (B) and asks again. A player who put that control on a stick gets no such press: DraStic is then ended after four seconds, and what the game saved just before can be missing. Saving straight from our menu needs a key in the player's `drastic.cfg` and a trial on C, so not yet |
 | Ports | Nothing more: each is different |
 
 The Show stats row, Keep this song and undo are RetroArch's only.

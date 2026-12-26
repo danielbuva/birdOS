@@ -28,7 +28,7 @@ plain menu.
 
 ## Telling the lines apart
 
-Colour is never the only sign. Each line has a number (Favorites is F, Collections is C), a badge
+Color is never the only sign. Each line has a number (Favorites is F, Collections is C), a badge
 shape (odd numbers round, even square, letters pointed) and its own stripe inside the track: solid,
 a light core, dashes, dots, two rails, ties, a dark core, blocks, hollow, beads or slants. The line
 shown on the map is also wider and on top, and its station's sign is black. A stop's shape says what
@@ -65,9 +65,9 @@ and its wallpaper: about 11 ms sooner to load (estimate, 4.2 ms per 100 KB).
 
 **Owed on a handheld:** time to a usable menu and to ready games in both builds (the joint trial,
 [`tools/look/trial.py`](../../tools/look/trial.py), also has a variant without any glide), tearing
-during a glide, the sounds, and the colours and small letters on the real screen.
+during a glide, the sounds, and the colors and small letters on the real screen.
 
-**Not there:** game clips and the in-game menu's colours (a `look` file). Russian, Japanese, Korean
+**Not there:** game clips and the in-game menu's colors (a `look` file). Russian, Japanese, Korean
 and Chinese use the plain menu's letters. Those need the card, so they were not filmed here.
 
 ## Files

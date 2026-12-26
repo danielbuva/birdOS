@@ -2,7 +2,7 @@
 
 The menu as tiles of thin boxes on near-black, soft violet with cyan and magenta. The list is on the left, what it
 points at is on the right, and small tiles hold the clock and the battery. Every level deeper divides the screen
-another way. The violetear is a violet hummingbird with a coloured ear patch.
+another way. The violetear is a violet hummingbird with a colored ear patch.
 
 The mood and the split of the screen come from [diinki-retrofuture](https://github.com/diinki/diinki-retrofuture)
 (MIT). **No code, picture, font, wallpaper or other artwork of theirs is used**; its author says some of that artwork
@@ -29,7 +29,7 @@ pictures and languages with accents are all the launcher's, and every button doe
 
 The new page is there at once. Then only the tile edges that travel run from their old places to their new ones over
 it, cyan with a magenta trail: six steps of 22 ms. Any press takes them off at once. To compare on a handheld (
-2026-12-24: build both, decide afterwards):
+2026-12-24: build both, decide afterward):
 
 | Build | The edges move |
 | --- | --- |
@@ -67,7 +67,7 @@ In the emulated handheld it passes `tools/frontend/check.py`: ready only once th
 | --- | --- |
 | [`launcher/violetear/`](../../launcher/violetear) | The look. The clock's time zones are xmbird's, the band drawing started as Bowerbird's |
 | `tools/violetear/` | The film's tour and card, and the variant for the joint handheld trial |
-| `apps/violetear/` | The package, and `look`, the same colours for the in-game menu and our app screens |
+| `apps/violetear/` | The package, and `look`, the same colors for the in-game menu and our app screens |
 
 ```sh
 python3 -B tools/look/demo.py violetear /tmp/out       # film the real menu on a computer, invented titles (needs Pillow)

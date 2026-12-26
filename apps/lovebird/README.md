@@ -9,7 +9,7 @@ State: in the source, **on no unit**, in no build. Host runs and the emulated ha
 no wake-ups in the quiet seconds). Not meant for build 20.
 
 The idea of the picture above and the tiles below comes from "DS Style" by Sophie, a 3DS home theme
-on Theme Plaza. We took that arrangement only: the doors, the rail, the birds, the colours, the
+on Theme Plaza. We took that arrangement only: the doors, the rail, the birds, the colors, the
 sounds and the code are our own. No art, mark, shape or sound of theirs or Nintendo's is used.
 
 ## Buttons
@@ -21,7 +21,7 @@ sounds and the code are our own. No art, mark, shape or sound of theirs or Ninte
 | On a page with settings | The tray is a column of rows: Up and Down choose, Left and Right change |
 | Everything else | As in our menu: A starts at once |
 
-A game without a picture gets a cover in its own colours with two initials. A door shows as much of
+A game without a picture gets a cover in its own colors with two initials. A door shows as much of
 a name as fits; the whole name is above.
 
 ## Movement
@@ -45,7 +45,7 @@ Measured on a computer (**not the handheld's processor**).
 | Battery at rest | No timer |
 
 **Owed on a handheld:** time to a usable menu and to ready games in both builds, frames per slide,
-and the colours and small text on the real screen.
+and the colors and small text on the real screen.
 
 ## Files
 
