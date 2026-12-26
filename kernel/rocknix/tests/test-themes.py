@@ -662,6 +662,13 @@ class Themes(console.Handheld):
         kept.write_bytes(sounds)
         self.assertEqual(self.write_behind("-"), 0)
         self.assertFalse(kept.exists())
+        # Switching away keeps the tried bytes. The same row picked again once
+        # the made theme is deleted does not show it.
+        self.assertTrue(waiting.exists())
+        (self.data/t.MADE_FILE).unlink()
+        self.assertEqual(self.choose(True, argv=(t.MADE_APP,))[0], t.SWITCH)
+        self.assertEqual(self.switched, [t.MADE_APP, t.MADE_APP, "-"])
+        self.assertFalse(waiting.exists())
 
     def test_a_converted_theme_that_is_refused(self):
         self.own()

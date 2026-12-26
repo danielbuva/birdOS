@@ -99,8 +99,8 @@ HOME_WORK = "bird-home"  # Beside the updater's work folder, /run/bird-update.
 SWITCH = 11  # The exit that asks the supervisor for another menu now.
 # A theme the person brings themselves, unsigned, for the package that draws such
 # files: one they converted, or one made with the theme maker, whose program has a
-# package of its own so that converted themes pay nothing for it. Both names match
-# the supervisor's own-theme-*.
+# package of its own so that converted themes pay nothing for it. After a start
+# whose menu stopped, `themes.py failed` leaves either of them for good.
 OWN, OWN_APP = "own-theme", "plumage"
 MADE, MADE_APP = "own-theme-made", "wren"
 OWNERS = {OWN: OWN_APP, MADE: MADE_APP}
@@ -880,10 +880,14 @@ def switch_to(card, theme):
     look_sounds(card.data, card.work, theme, package, None if theme == "-" else app)
     note = card.work.parent/"bird"
     note.mkdir(exist_ok=True)
+    # The new menu runs before the start holds its theme. A made theme's program
+    # is taken from a tried file alone, so it waits here (plumage.h).
+    tried = note/f"theme-start-{MADE_APP}.bird"
+    if app == MADE_APP and theme != MADE:
+        # Picked without a made theme: one tried earlier is not it. It stays on
+        # a switch away, which needs it if the start can't be written.
+        tried.unlink(missing_ok=True)
     if theme == MADE:
-        # The new menu runs before the start holds its theme. A made theme's
-        # program is taken from a tried file alone, so it waits here (plumage.h).
-        tried = note/f"theme-start-{app}.bird"
         tried.with_suffix(".new").write_bytes(body)
         os.replace(tried.with_suffix(".new"), tried)
     (note/"theme-switch").write_text(f"{app} {theme} {now[0] if now else '-'}\n")
