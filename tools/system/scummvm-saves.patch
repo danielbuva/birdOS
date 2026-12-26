@@ -1,0 +1,171 @@
+diff --git a/backends/platform/libretro/include/libretro-fs.h b/backends/platform/libretro/include/libretro-fs.h
+--- a/backends/platform/libretro/include/libretro-fs.h
++++ b/backends/platform/libretro/include/libretro-fs.h
+@@ -98,6 +98,9 @@ public:
+ 	static bool hasAuthorizedLocations(void);
+ 	static bool useAuthorizedRoot(void);
+ 	static bool isBrowserLastPathCompatible(const Common::String &path);
++	/** birdOS: until every save is on the card, and whether one didn't get there. */
++	static void waitForSaves(void);
++	static bool saveFailed(void);
+ private:
+ 	/**
+ 	 * Tests and sets the _isValid and _isDirectory flags, using the stat() function.
+diff --git a/backends/platform/libretro/src/libretro-core.cpp b/backends/platform/libretro/src/libretro-core.cpp
+--- a/backends/platform/libretro/src/libretro-core.cpp
++++ b/backends/platform/libretro/src/libretro-core.cpp
+@@ -1296,6 +1296,9 @@ void retro_run(void) {
+ 		/* If this flag is not supported, the core assumes that the frontend will not skip any steps, as per API contract */
+ 		audio_video_enable = RETRO_AV_ENABLE_VIDEO | RETRO_AV_ENABLE_AUDIO;
+ 
++	if (LibRetroFilesystemNode::saveFailed())
++		retro_osd_notification("Not saved. The card may be full.", RETRO_LOG_ERROR);
++
+ 	if (g_system) {
+ 		/* Switch to ScummVM thread */
+ 		retro_switch_to_emu_thread();
+@@ -1329,6 +1332,7 @@ void retro_run(void) {
+ 
+ void retro_unload_game(void) {
+ 	close_emu_thread();
++	LibRetroFilesystemNode::waitForSaves();
+ }
+ 
+ void retro_reset(void) {
+diff --git a/backends/platform/libretro/src/libretro-fs.cpp b/backends/platform/libretro/src/libretro-fs.cpp
+--- a/backends/platform/libretro/src/libretro-fs.cpp
++++ b/backends/platform/libretro/src/libretro-fs.cpp
+@@ -40,6 +40,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
++#include "backends/platform/libretro/include/bird-beside.h"
+ #include "backends/platform/libretro/include/libretro-fs.h"
+ #include "backends/platform/libretro/include/libretro-core.h"
+ #include "common/algorithm.h"
+@@ -265,7 +266,7 @@ private:
+ 
+ class LibRetroFileWriteStream final : public Common::SeekableWriteStream {
+ public:
+-	explicit LibRetroFileWriteStream(RFILE *file) : _file(file), _err(false) {
++	LibRetroFileWriteStream(RFILE *file, bird_beside *beside) : _file(file), _beside(beside), _err(false), _whole(true) {
+ 	}
+ 
+ 	~LibRetroFileWriteStream() override {
+@@ -285,11 +286,14 @@ public:
+ 
+ 		if (ret < 0) {
+ 			_err = true;
++			_whole = false;
+ 			return 0;
+ 		}
+ 
+-		if ((uint32)ret < dataSize)
++		if ((uint32)ret < dataSize) {
+ 			_err = true;
++			_whole = false;
++		}
+ 
+ 		return (uint32)ret;
+ 	}
+@@ -302,6 +306,7 @@ public:
+ 
+ 		if (filestream_flush(_file) != 0) {
+ 			_err = true;
++			_whole = false;
+ 			return false;
+ 		}
+ 
+@@ -353,13 +358,18 @@ private:
+ 	void close() {
+ 		if (_file) {
+ 			flush();
+-			filestream_close(_file);
++			if (filestream_close(_file) != 0)
++				_whole = false;
+ 			_file = nullptr;
++			// birdOS: from here a thread puts it in the old one's place.
++			bird_beside_close(_beside, _whole);
+ 		}
+ 	}
+ 
+ 	RFILE *_file;
++	bird_beside *_beside;
+ 	bool _err;
++	bool _whole; // clearErr() doesn't make it so
+ };
+ 
+ void LibRetroFilesystemNode::setFlags() {
+@@ -368,7 +378,9 @@ void LibRetroFilesystemNode::setFlags() {
+ 	// Keep all filesystem state queries on libretro-common VFS.
+ 	// This is important on Android/SAF and also keeps POSIX paths consistent
+ 	// with the same VFS path used later by filestream_open().
+-	_isValid = path_is_valid(fspath);
++	// birdOS: a new save counts as there from the moment it is opened, as before.
++	bool coming = bird_beside_busy(fspath);
++	_isValid = path_is_valid(fspath) || coming;
+ 	_isDirectory = path_is_directory(fspath);
+ 
+ 	// libretro-common exposes stat-style validity/directory queries here, but
+@@ -463,6 +475,7 @@ bool LibRetroFilesystemNode::getChildren(AbstractFSList &myList, ListMode mode,
+ 		return true;
+ 	}
+ 
++	bird_beside_wait(NULL);
+ 	struct RDIR *dirp = retro_opendir(_path.c_str());
+ 
+ 	if (dirp == NULL)
+@@ -585,6 +598,7 @@ AbstractFSNode *LibRetroFilesystemNode::getParent() const {
+ }
+ 
+ Common::SeekableReadStream *LibRetroFilesystemNode::createReadStream() {
++	bird_beside_wait(getPath().c_str());
+ 	RFILE *file = filestream_open(getPath().c_str(), RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);
+ 
+ 	if (!file)
+@@ -594,12 +608,18 @@ Common::SeekableReadStream *LibRetroFilesystemNode::createReadStream() {
+ 
+ Common::SeekableWriteStream *LibRetroFilesystemNode::createWriteStream(bool atomic) {
+ 	(void)atomic;
+-	RFILE *file = filestream_open(getPath().c_str(), RETRO_VFS_FILE_ACCESS_WRITE, RETRO_VFS_FILE_ACCESS_HINT_NONE);
++	bird_beside *beside = bird_beside_open(getPath().c_str());
++	if (!beside)
++		return nullptr;
+ 
+-	if (!file)
++	RFILE *file = filestream_open(beside->out->stage, RETRO_VFS_FILE_ACCESS_WRITE, RETRO_VFS_FILE_ACCESS_HINT_NONE);
++
++	if (!file) {
++		bird_beside_close(beside, false);
+ 		return nullptr;
++	}
+ 
+-	return new LibRetroFileWriteStream(file);
++	return new LibRetroFileWriteStream(file, beside);
+ }
+ 
+ bool LibRetroFilesystemNode::createDirectory() {
+@@ -783,3 +803,11 @@ Common::String LibRetroFilesystemNode::getDefaultDir(void) {
+ 
+ 	return libretroFsPosixDefaultDir();
+ }
++
++void LibRetroFilesystemNode::waitForSaves(void) {
++	bird_beside_wait(NULL);
++}
++
++bool LibRetroFilesystemNode::saveFailed(void) {
++	return bird_beside_failed();
++}
+diff --git a/backends/saves/default/default-saves.cpp b/backends/saves/default/default-saves.cpp
+--- a/backends/saves/default/default-saves.cpp
++++ b/backends/saves/default/default-saves.cpp
+@@ -212,6 +212,8 @@ bool DefaultSaveFileManager::removeSavefile(const Common::String &filename) {
+ 
+ Common::ErrorCode DefaultSaveFileManager::removeFile(const Common::FSNode &fileNode) {
+ 	Common::String filepath(fileNode.getPath().toString(Common::Path::kNativeSeparator));
++	// birdOS: opening it waits for a save that is still on its way.
++	delete fileNode.createReadStream();
+ 	if (remove(filepath.c_str()) == 0)
+ 		return Common::kNoError;
+ 	if (errno == EACCES)

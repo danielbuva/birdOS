@@ -225,6 +225,33 @@ error:
    return NULL;
 }
 
+/* The six letters of an unfinished file that belongs to one save. */
+static inline void bird_save_letters(const char *path, char *to)
+{
+   const char *leaf = strrchr(path, '/');
+   uint32_t sum = 2166136261u;
+   int i;
+   for (leaf = leaf ? leaf + 1 : path; *leaf; leaf++)
+      sum = (sum ^ (unsigned char)*leaf) * 16777619u;
+   for (i = 0; i < 6; i++, sum >>= 5)
+      to[i] = "abcdefghijklmnopqrstuvwxyz234567"[sum & 31];
+}
+
+/* Always the same name for the unfinished file of one save: what a kill leaves
+ * is replaced by the next one. Only where one thread writes it. */
+static inline bool bird_save_one_stage(struct bird_save *out)
+{
+   size_t length = strlen(out->stage);
+   char *from = strdup(out->stage);
+   bool ok;
+   bird_save_letters(out->target, out->stage + length - 6);
+   ok = from && !rename(from, out->stage);
+   if (!ok && from)
+      memcpy(out->stage, from, length);
+   free(from);
+   return ok;
+}
+
 /* Name the unfinished file for whoever cleans up after a kill. */
 static inline void bird_save_note(const struct bird_save *out, const char *note)
 {

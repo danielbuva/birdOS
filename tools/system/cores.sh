@@ -222,13 +222,22 @@ cores_prepare_source() {
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;
         # Saves go with every other core's, not beside the game among the ROMs.
-        easyrpg) recipe_patch "$recipe/easyrpg-saves.patch" -p1 --fuzz=0 ;;
+        # A new save is written beside the old one, which stays whole until then.
+        easyrpg)
+            recipe_patch "$recipe/easyrpg-saves.patch" -p1 --fuzz=0
+            cp "$recipe/bird-beside.h" "$recipe/bird-save.h" src/
+            recipe_patch "$recipe/easyrpg-beside.patch" -p1 --fuzz=0 ;;
+        dosbox_pure)
+            cp "$recipe/dos-save.h" "$recipe/bird-save.h" src/dos/
+            recipe_patch "$recipe/dosbox-saves.patch" -p1 --fuzz=0 ;;
         # The engine data is in the system, not on the card. Upstream's Makefile would
         # also clone its two dependencies, which the lock file already unpacked.
         scummvm)
             recipe_patch "$recipe/scummvm-data.patch" -p1 --fuzz=0
             # An empty .scummvm file, as the card's index leaves one, means "find out".
             recipe_patch "$recipe/scummvm-hook.patch" -p1 --fuzz=0
+            cp "$recipe/bird-beside.h" "$recipe/bird-save.h" backends/platform/libretro/include/
+            recipe_patch "$recipe/scummvm-saves.patch" -p1 --fuzz=0
             printf '#!/bin/sh\necho 0\n' >backends/platform/libretro/scripts/configure_submodules.sh ;;
         # Carry the sound still on its way to the speaker in states, and
         # Gearsystem's sound chip.

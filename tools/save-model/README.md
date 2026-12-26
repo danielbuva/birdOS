@@ -245,12 +245,34 @@ file empty or [on blocks marked free](../cloud/README.md#exfat-replace-check), a
 | Neo Geo CD, Neo Geo Pocket, Famicom Disk System | emptied | once, when the game is left |
 | Arcade: FinalBurn Neo, MAME 2003-Plus | scores and settings, emptied | when the game is left |
 | Cave Story, Doom, Quake | the save slot, emptied | when the player saves |
-| ScummVM, DOSBox, OpenBOR, EasyRPG, ports | not looked at one by one | |
+| DOSBox Pure, ScummVM, EasyRPG | every save | beside, `fsync`, rename, in a thread: [below](#dos-scummvm-and-rpg-maker) |
+| OpenBOR, ports | not looked at one by one | |
 
 After a game the writer behind the menu syncs all of it about a second later, and an ordinary power off waits for that. What stays open is that second, and for
 the last group and the ones in place the up to 30 s before Linux writes by itself. The states of these systems are safe either way.
 A cure in one place exists for the ones that open files through RetroArch: Genesis Plus GX, both Neo Geo cores, FinalBurn Neo, Cave Story,
 Doom and Quake (not MAME and the Famicom disks) hand their opens to its file interface, which could write beside and rename at close. Proposed, not built.
+
+### DOS, ScummVM and RPG Maker
+
+Up to build 22 DOSBox Pure wrote over a game's one ZIP of saves in place, with the table of contents last. On a full card, or killed in
+the middle, the file had no table, the next start saw no saves and wrote over what was left (seen with the real core, 2026-12-26).
+ScummVM and EasyRPG emptied the slot and wrote it again. Repaired in source, tried on a PC with the real save code of all three, on no handheld:
+
+- [bird-beside.h](../system/bird-beside.h), for ScummVM and EasyRPG: the save is written to a new file as fast as before, a thread syncs it and
+  renames it. Lists and reads wait for that, and so does the end of the game. A second save of the same slot waits for the first.
+- [dos-save.h](../system/dos-save.h), for DOS: the same up to 8 MB. A larger ZIP, or one on a card with no room for a second, gets the changed files
+  and a new table behind its old end, with a synced note of where that was. A cut goes back to it.
+- `test-dos-save.py` and `test-beside.py` kill it, fill the card and fail one call, at every change to the card. The file always held the older
+  saves or the new ones, whole, and the player was told ("Not saved. The card may be full.").
+
+What remains:
+
+- Until the rename, a kill or a power cut loses the newest save (not the older ones). In DOS that is the core's own wait of a second or more, and the write.
+- Leaving a game right after saving waits for the card: 20 KB is one `fsync` and one rename, 8 MB as long as the card needs for 8 MB. Not measured on a handheld.
+- A failure while the game closes can't be shown: no picture is left. The older saves stay.
+- A very first save that is cut before its rename: DOS uses the new file if it is whole. ScummVM and EasyRPG can't tell, so it stays hidden until the next save of that slot replaces it.
+- DOS changes of more than 32 MB at once are written while the game stands still, as before.
 
 ## The same question on a handheld
 
