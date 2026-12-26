@@ -77,6 +77,9 @@ int main(void)
 }
 """
 
+if sys.platform != "linux":
+    print("SKIP: the app kit needs Linux input and file notification headers")
+    sys.exit(77)
 compiler = shutil.which("gcc") or shutil.which("clang")
 if not compiler:
     print("SKIP: no C compiler")

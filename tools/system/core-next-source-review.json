@@ -1447,7 +1447,8 @@
     ],
     "license": "MIT, with fmgen and old MAME parts under non-commercial terms (LICENSES/); no NEC ROM",
     "patches": [
-      "tools/system/np2kai-adpcm.patch"
+      "tools/system/np2kai-adpcm.patch",
+      "tools/system/np2kai-pad-state.patch"
     ],
     "restriction": "non-commercial",
     "sha256": "8080b89ac0f9a63c9430fd60b3c129f63c1dbbe38b41f086a1df802dd2b4b53b"
@@ -1563,7 +1564,7 @@
     ],
     "license": "GPL-2.0-or-later (ONScripter and its libretro port)",
     "patches": [
-      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+      "tools/system/onscripter-exit.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "b66dd327c6cf34f90b482b9517c05b11671e3277f56507ca7fd354b6d1f14dc7"

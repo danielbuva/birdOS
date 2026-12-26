@@ -263,7 +263,7 @@ class Clock(unittest.TestCase):
         self.assertEqual(app.end(), 0)
 
     def test_waits_alone_and_rings_over_a_game(self):
-        self.soon()
+        when = self.soon()
         (self.run_folder / "osd-target").write_text("kiosk\n")
         try:
             osd = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
@@ -284,8 +284,9 @@ class Clock(unittest.TestCase):
             time.sleep(0.3)
             self.assertNotEqual(subprocess.run(["flock", "-n", self.run_folder / "stay-on", "true"]).returncode, 0,
                                 "standby must not switch off")
+            # The alarm shows its due time even if the next minute has begun.
             self.assertEqual(osd.recv(200), b"ALARM %s. VOL DOWN: STOP, VOL UP: SNOOZE\n" %
-                             time.strftime("%H:%M", time.gmtime()).encode())
+                             time.strftime("%H:%M", time.gmtime(when)).encode())
         self.until(self.pcm.exists)
         self.key(114)
         # It rings every day, so it waits again: the same process, a day away.

@@ -706,6 +706,9 @@ static u64 ink_foot_key(u32 root, u32 level) {
         button_layout,
     };
     u64 key = ink_hash(1469598103934665603UL, facts, sizeof(facts));
+#ifdef LOOK_THEMES
+    key += look_theme; /* the hints are in its colors */
+#endif
     key = ink_hash_text(key, selected_action());
     if (pending_launch.kind != PENDING_LAUNCH_NONE)
         key = ink_hash_text(key, pending_launch_name(&pending_launch));

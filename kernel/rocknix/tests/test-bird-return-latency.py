@@ -42,6 +42,30 @@ class ReturnTests(unittest.TestCase):
             device["press"](["a", "down"])
         keys = [device["EVENT"].unpack_from(data)[2:] for data in sent]
         self.assertEqual(keys, [(1, 305, 1), (1, 305, 0), (1, 545, 1), (1, 545, 0)])
+
+        files = {
+            "/proc/self/mountinfo": (
+                "1 0 8:1 / / rw - ext4 /dev/root rw\n"
+                "2 1 7:0 / /run/bird/apps/one ro - squashfs /dev/loop0 ro\n"
+                "3 1 7:2 / /run/bird/apps-old ro - squashfs /dev/loop2 ro\n"
+            ),
+            "/proc/meminfo": "MemFree: 125 kB\nMemAvailable: 300 kB\nCached: 90 kB\nSlab: 12 kB\n",
+        }
+        directories = {
+            "/sys/block": ["loop0", "loop1", "loop2", "sda"],
+            "/proc": ["1", "52", "52abc", "self"],
+            "/sys/fs/cgroup/system.slice": ["bird-hook-after-game.scope", "bird-hooks.scope", "x.scope"],
+        }
+        backing = {"/sys/block/loop0/loop/backing_file", "/sys/block/loop2/loop/backing_file"}
+        with patch.dict(device, open=lambda path: io.StringIO(files[path])), \
+                patch("os.listdir", directories.__getitem__), patch("os.path.exists", backing.__contains__):
+            self.assertEqual(device["left"](), dict(mounts=3, apps=1, loops=2, processes=2, hooks=1,
+                                                    memfree=125, memavailable=300, cached=90, slab=12))
+
+        # Also read the host's real process and memory counts on Linux.
+        if sys.platform != "linux":
+            print("skip - the host's live process and memory counts need Linux")
+            return
         groups = ["bird-hook-after-game.scope", "x.scope"]
         real = os.listdir
         with patch("os.listdir", lambda path: groups if "cgroup" in path else real(path) if Path(path).is_dir() else []):

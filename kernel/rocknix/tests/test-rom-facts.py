@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """rom-facts.py against a file that stands for the memory map."""
 from pathlib import Path
+import mmap
 import struct
 import subprocess
 import sys
@@ -19,7 +20,8 @@ with tempfile.TemporaryDirectory() as tmp:
                          (0x54fec, (24000 * 11).to_bytes(8, "little")), (0x5505c, (24000 * 18).to_bytes(8, "little"))):
             f.seek(at)
             f.write(data)
-        f.truncate(0x07002000)
+        # The reader maps a whole host page at the last register.
+        f.truncate(0x07000000 + max(0x2000, mmap.PAGESIZE))
     chosen = Path(tmp) / "chosen"          # what bird-boot hands on from the first stage
     chosen.mkdir()
     (chosen / "bird,spl-card").write_bytes(struct.pack(">8I", 7, 0xc0ff8000, 0x59b4, 0x900,

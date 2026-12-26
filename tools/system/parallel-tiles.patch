@@ -1,0 +1,67 @@
+diff --git a/mupen64plus-video-gliden64/src/TextureDecode.c b/mupen64plus-video-gliden64/src/TextureDecode.c
+index 6cfafae..632bb8a 100644
+--- a/mupen64plus-video-gliden64/src/TextureDecode.c
++++ b/mupen64plus-video-gliden64/src/TextureDecode.c
+@@ -251,6 +251,45 @@ const gli_tex_format *gli_tex_format_get(u32 tlut, u32 size, u32 format)
+ 	return &l_formats[tlut & 3][size & 3][format < 5 ? format : 0];
+ }
+ 
++/* A row of a texture that repeats: only the first repeat is decoded, the
++ * others are copies of it.  A tile of 32 texels can be asked for as a
++ * texture of 1024.  Past the clamp the last texel goes on, at the place that
++ * the mirror gives it.  @_dst is only written, it can be slow to read.
++ * Returns 0 when the row has too few repeats for this. */
++#define REPEAT_BYTES 1024
++static int repeat_row(gli_tex_row_fn row, void *_dst, const u8 *s, u32 i, u32 p,
++		u32 n, u32 clamp, u32 mask, u32 mirror, u32 shift)
++{
++	static u32 once[REPEAT_BYTES / sizeof(u32)];
++	const u32 period = (mask + 1) << (mirror != 0);
++	const u32 live = n < clamp + 1 ? n : clamp + 1;
++	u32 bytes = period << shift;
++	u8 *dst = (u8*)_dst;
++	u32 left = live << shift;
++	if (mask == 0xFFFF || bytes * 2 > sizeof(once) || live < period * 2)
++		return 0;
++	row(once, s, i, p, period, period - 1, mask, mirror);
++	while (bytes * 2 <= sizeof(once) && bytes * 2 <= left) {
++		memcpy((u8*)once + bytes, once, bytes);
++		bytes *= 2;
++	}
++	for (; left > bytes; left -= bytes, dst += bytes)
++		memcpy(dst, once, bytes);
++	memcpy(dst, once, left);
++	if (live < n) {
++		const u32 last = clamp & mask;
++		u32 x;
++		for (x = live; x < n; ++x) {
++			const u32 at = (x & mirror) ? last + mask + 1 : last;
++			if (shift == 2)
++				((u32*)_dst)[x] = once[at];
++			else
++				((u16*)_dst)[x] = ((u16*)once)[at];
++		}
++	}
++	return 1;
++}
++
+ void gli_tex_decode_tmem(const struct gli_tex *t, const gli_tex_format *f,
+ 		int out32, u32 tlut, u16 *line, void *dst)
+ {
+@@ -343,10 +382,14 @@ void gli_tex_decode_tmem(const struct gli_tex *t, const gli_tex_format *f,
+ 		rowBytes = ((maxTx + 1) << 1) + 8;
+ 		for (y = 0; y < t->realHeight; ++y, d += pitch) {
+ 			u16 ty = (u16)((y < clampTClamp ? y : clampTClamp) & maskTMask);
++			const u8 *s;
+ 			if (y & mirrorTBit)
+ 				ty ^= maskTMask;
+-			row(d, tmem_row(((t->tMem + *line * ty) & tMemMask) << 3, rowBytes), (u32)(ty & 1) << 1,
+-				(u8)t->palette, t->realWidth, clampSClamp, maskSMask, mirrorSBit);
++			s = tmem_row(((t->tMem + *line * ty) & tMemMask) << 3, rowBytes);
++			if (!repeat_row(row, d, s, (u32)(ty & 1) << 1, (u8)t->palette, t->realWidth,
++					clampSClamp, maskSMask, mirrorSBit, out32 ? 2 : 1))
++				row(d, s, (u32)(ty & 1) << 1,
++					(u8)t->palette, t->realWidth, clampSClamp, maskSMask, mirrorSBit);
+ 		}
+ 	}
+ }
