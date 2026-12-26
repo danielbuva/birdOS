@@ -28,6 +28,7 @@
 #ifndef GROW_MS
 #define GROW_MS 150   /* the chosen card to the whole screen, while its game opens */
 #endif
+#define HOLD_MS 1000  /* the grown card waits this long for its game to be told to end */
 #define RUN_DIR (getenv("KIT_RUN") ? getenv("KIT_RUN") : "/run/bird")
 #define SCOPE (getenv("MENU_SCOPE") ? getenv("MENU_SCOPE") : "/usr/bin/bird-scope")
 #define ART_DIR (getenv("MENU_ART") ? getenv("MENU_ART") : "/storage/bird-data/Bird/app-files/scraper")
@@ -385,6 +386,14 @@ static void grow(void)
         struct kit_event e;
         while ((e = kit_wait(paced ? 0 : 16)).type != KIT_TIME && e.type != KIT_QUIT && !gone)
             paced = true;
+    }
+    /* Closing before the game is told to end would show the old game again. So
+     * the last picture stays until that word ends this program. One that never
+     * comes is a switch that didn't happen: the game then goes on. */
+    for (int64_t until = kit_now() + HOLD_MS, left; GROW_MS > 0 && !gone && (left = until - kit_now()) > 0;) {
+        alarm(10);
+        if (kit_wait((int)left).type == KIT_QUIT)
+            break;
     }
 }
 
