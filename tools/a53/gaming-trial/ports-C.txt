@@ -1,0 +1,5 @@
+# Which ports and runtimes on C call bpf or io_uring (calls.py of 226c5abe3, folders: ports, the mounted parts, the system's port helpers)
+packed	.gz	2 files	
+packed	.squashfs	3 files	/storage/roms/ports/PortMaster/libs/gmtoolkit.squashfs /storage/roms/ports/PortMaster/libs/dotnet-8.0.12.squashfs /storage/roms/ports/PortMaster/libs/frt_3.5.2.squashfs
+packed	.zip	2 files	
+read arm32 17 arm64 40 machine 3 7 machine 62 34 hits 0
