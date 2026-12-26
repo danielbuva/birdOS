@@ -24,7 +24,7 @@ static struct entry {
 static int entry_count;
 static char catalogue[STORE_CATALOGUE_TEXT + 1];
 static bool quit;
-static char catalogue_help[96];
+static char catalogue_help[192];
 
 /* ---- the connection ---- */
 static struct {
@@ -569,7 +569,7 @@ static bool add_entry(struct entry e)
 static bool remove_entry(const struct entry *e)
 {
     static const char *const choices[] = { "KEEP ITS SETTINGS", "DELETE THEM TOO" };
-    char title[40], path[256];
+    char title[96], path[256];
     int settings = 0;
     snprintf(title, sizeof(title), kit_word("REMOVE %s?"), e->app.name);
     if (!kit_confirm(title, "Files you made with it stay on the card.", "REMOVE", "KEEP IT"))
@@ -853,7 +853,7 @@ static int languages_screen(const char *url)
             if (!(said = language_choose(released[i].code)))
                 break;
         } else if (e.type == KIT_PRESS && e.code == KIT_X && *released[i].code && tongues[i].there) {
-            char title[40];
+            char title[96];
             snprintf(title, sizeof(title), kit_word("REMOVE %s?"), released[i].name);
             if (kit_confirm(title, "You can add it again later.", "REMOVE", "KEEP IT")) {
                 said = language_remove(released[i].code);
