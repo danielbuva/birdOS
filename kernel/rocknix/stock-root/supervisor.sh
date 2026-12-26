@@ -1113,6 +1113,14 @@ join_first_game() {
 	return "$result"
 }
 
+# A game may have left the D-pad as the left stick, also one that was killed
+# with its owner. Our menu reads no stick, so the D-pad is a D-pad again before
+# whatever follows a game, and before every menu (docs/DPAD_STICK.md).
+DPAD_STICK=${BIRD_DPAD_STICK:-/sys/devices/platform/rocknix-singleadc-joypad/dpad_stick}
+dpad_reset() {
+	[ ! -e "$DPAD_STICK" ] || echo 0 >"$DPAD_STICK" || :
+}
+
 run_content() {
 	local result kind= port= started= ignored address= first=${2-} chosen=$SECONDS
 	if [ "$1" = "$REQUEST" ]; then
@@ -1171,6 +1179,7 @@ run_content() {
 	# reconcile the exact scope and display resources.  Its atomic state file is
 	# the foreground lease and the guard removes it only after cleanup completes.
 	wait_content_cleanup
+	dpad_reset
 	if [ -n "$address" ] && [ -z "$first" ]; then
 		play_note e "$result"
 		play_limit_end
@@ -2041,6 +2050,7 @@ while :; do
 	# A launcher that left for a game has removed its own marker. A crash, the
 	# early launcher and the slot launcher leave one behind.
 	[ ! -e "$FIRST_FRAME" ] || rm -f "$FIRST_FRAME"
+	dpad_reset
 	"$LAUNCHER" ${SWITCHED:+"$SWITCHED"} &
 	LAUNCHER_PID=$!
 	SWITCHED=

@@ -149,13 +149,13 @@ static void draw_help(void)
     int y = typing ? KEYS_Y - HELP_H : KIT_H - HELP_H;
     char text[96];
     if (back)
-        snprintf(text, sizeof(text), kit_word("%d LINES BACK   R2 DOWN   L2 UP   B TO THE END"), back);
+        snprintf(text, sizeof(text), kit_word("%d LINES BACK   R2 DOWN   L2 UP   B GO TO END"), back);
     else if (control)
-        snprintf(text, sizeof(text), "%s", kit_word("CTRL AND ONE MORE KEY   L1 NO"));
+        snprintf(text, sizeof(text), "%s", kit_word("CTRL: PRESS ANOTHER KEY   L1 CANCEL"));
     else if (typing)
         snprintf(text, sizeof(text), "%s", kit_word("A TYPE  B DELETE  START ENTER  X LIST  Y SHIFT  SELECT HIDE"));
     else
-        snprintf(text, sizeof(text), "%s", kit_word("A ENTER  B ESC  Y CTRL+C  X LIST  SELECT KEYS  MENU LEAVE"));
+        snprintf(text, sizeof(text), "%s", kit_word("A ENTER  B ESC  Y CTRL+C  X LIST  SELECT KEYS  MENU EXIT"));
     kit_fill(0, y, KIT_W, HELP_H, KIT_PANEL);
     kit_hint(12, y + 5, back || control ? KIT_ACTIVE : KIT_QUIET, KIT_PANEL, text);
 }
@@ -511,7 +511,7 @@ static void show_list(void)
     item[0] = small ? "BIG LETTERS" : "SMALL LETTERS";
     for (int i = 0; i < count; i++)
         item[i + 1] = found[i];
-    int chosen = kit_choose("PUT ON THE COMMAND LINE", item, count + 1);
+    int chosen = kit_choose("INSERT INTO COMMAND LINE", item, count + 1);
     if (!chosen) {
         small = !small;
         arrange();
@@ -526,7 +526,7 @@ static void show_list(void)
 
 static void leave(void)
 {
-    if (at_prompt() || kit_confirm("LEAVE", "A program is still running. If you leave, it stops.", "LEAVE", "STAY"))
+    if (at_prompt() || kit_confirm("LEAVE", "A program is still running. If you exit, it will stop.", "LEAVE", "STAY"))
         quit = true;
 }
 
@@ -582,7 +582,7 @@ static void first_time(void)
     snprintf(path, sizeof(path), "%s/seen", home ? home : "/tmp");
     if (!access(path, F_OK))
         return;
-    kit_message("THE WHOLE SYSTEM", "Commands here can change and delete anything on the card, also games and saves.");
+    kit_message("FULL SYSTEM ACCESS", "Commands here can change and delete anything on the card, also games and saves.");
     int fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
     if (fd >= 0)
         close(fd);

@@ -6,9 +6,11 @@ library on the card. Asked for by the owner on 2026-12-26.
 
 ## What a person does
 
-The person starts inside the store, by the door, facing the magazine rack, the
-listening post and the table of recent games. A opens Play there; a step, a turn
-or L1 and R1 sets off into the shelves.
+The person starts inside the store, in the aisle between the shelves. The first
+picture shows the room with its lights off. When the card is read and the shelves
+hold the library, the lights come up (0.16 s, one fade). With the menu set to
+hold still they are simply on. Buttons work from the first picture: A opens Play
+there; a step, a turn or L1 and R1 sets off into the shelves.
 
 | Where | Buttons |
 | --- | --- |
@@ -47,18 +49,16 @@ Counted on a computer, not measured on a handheld.
 | Lifting a box: the room behind, once | about 9 million | about 13 million |
 | A frame of a box lifting or turning | about 0.9 million | about 0.9 million |
 
-The first picture is the opening view, drawn ahead of time and kept in the
-program (`tools/pipit/door.sh` draws it for the handheld's processor, and fails if
-it would differ between a small library and a large one; the test fails if the
-kept one is old). The store is built behind it when the card is ready, and the
-live drawing is the same dot for dot. Before the card is read, a step or a turn
-shows made-up stock. With Home rearranged so that Read, Listen or Recent is
-missing, or another language, the first picture is drawn live (about 18 million
-instructions at 1,000 games).
+The first picture is the aisle with the lights off, drawn ahead of time and kept
+in the program (`tools/pipit/door.sh` draws it for the handheld's processor; the
+test fails if the kept one is old). It is the same for every library: shelves of
+stock too far or too dark to tell apart, and signs without their words. The store
+is built when the card is ready, or after 3 s without it, and the lights then
+show it. A step or a turn before that walks the dark store.
 
-The early menu program is 213 KB with gzip -9 (36 KB of it the kept view; the
+The early menu program is 213 KB with gzip -9 (the kept view is part of it; the
 plain menu's is 79 KB, a look with smooth letters about 170 KB). The store holds
-up to about 10 MB more memory than the plain menu. Nothing is drawn while
+up to about 11 MB more memory than the plain menu. Nothing is drawn while
 nothing moves. Pictures are read one at a time, after what is on screen.
 
 `tools/pipit/kit.sh OUT` builds a program that walks the store on a handheld,
@@ -74,7 +74,7 @@ changes nothing; `pipit-kit ram` draws into memory.
 | `launcher/pipit/shop3d.h` | The store, built from the library |
 | `launcher/pipit/pipit.h` | Walking, the box in the hand |
 | `launcher/pipit/read.h` | The reading view |
-| `launcher/pipit/door.generated.h`, `tools/pipit/door.sh`, `door.c` | The kept opening view |
+| `launcher/pipit/door.generated.h`, `tools/pipit/door.sh`, `door.c` | The kept dark view |
 | `tools/pipit/tour.txt`, `clip.txt` | The test's tour and the page's clip |
 | `tools/pipit/still.sh` | Stills of stores of 100 to 20,000 games |
 | `tools/pipit/kit.sh`, `kit.c` | The handheld's measuring program |
