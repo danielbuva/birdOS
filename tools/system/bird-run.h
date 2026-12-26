@@ -1659,7 +1659,7 @@ static int run_package(const char *id, const char *word, const char *path);
 static int song_refused(const char *request)
 {
     unlink(request);
-    pid_t pid = spawn((char *const[]){ PART_SCREEN, "--notice", "THIS SONG CAN NOT PLAY",
+    pid_t pid = spawn((char *const[]){ PART_SCREEN, "--notice", "CAN'T PLAY THIS SONG",
                                        "IT NEEDS ITS GAME, AND THE SAME\nEMULATOR AS WHEN YOU KEPT IT.", NULL });
     if (pid > 0)
         waitpid(pid, NULL, 0);
@@ -1797,9 +1797,9 @@ static int run_package(const char *id, const char *word, const char *path)
     struct timespec t;
     int why = package_open(&p, id, word);
     if (why != PACKAGE_READY) {
-        package_say(&p, why == PACKAGE_ABSENT ? "%s IS NOT ON THIS CARD" : why == PACKAGE_PART ?
-                    "%s NEEDS AN EXTRA PART" : "%s IS DAMAGED", why == PACKAGE_PART ?
-                    "ADD IT IN SOFTWARE UPDATES." : "ADD IT AGAIN IN THE APP STORE.");
+        package_say(&p, why == PACKAGE_ABSENT ? "%s ISN'T ON THIS CARD" : why == PACKAGE_PART ?
+                    "%s NEEDS AN ADD-ON" : "%s IS DAMAGED", why == PACKAGE_PART ?
+                    "ADD IT IN SOFTWARE UPDATES." : "ADD IT AGAIN FROM THE APP STORE.");
         return 1;
     }
     /* Opening a theme's row means choosing it: the supervisor asks. */
@@ -1812,7 +1812,7 @@ static int run_package(const char *id, const char *word, const char *path)
     g.package = &p;
     snprintf(g.path, sizeof(g.path), "%s", path ? path : "");
     if (!package_folders(&p) || !named(&g, &t) || (g.signals = own_signals()) < 0) {
-        package_say(&p, "%s CAN NOT START", "COULDN'T WRITE TO THE CARD.");
+        package_say(&p, "%s CAN'T START", "COULDN'T WRITE TO THE CARD.");
         return 1;
     }
     snprintf(g.log, sizeof(g.log), LOGS "/app-%s.log", p.id);
@@ -1856,7 +1856,7 @@ static int run_package(const char *id, const char *word, const char *path)
     if (stopped)
         result = stopped;
     else if (result && result != 129 && result != 130 && result != 137 && result != 143)
-        package_say(&p, "%s STOPPED", "IT ENDED BY ITSELF. WHAT YOU\nSAVED IN IT IS STILL THERE.");
+        package_say(&p, "%s STOPPED WORKING", "IT ENDED BY ITSELF. WHAT YOU\nSAVED IN IT IS STILL THERE.");
     while (unlink(g.lease) && errno != ENOENT)
         usleep(250000);
     return result == PACKAGE_IS_MENU ? 1 : result;

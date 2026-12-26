@@ -3,7 +3,7 @@ id	raven
 number	1
 version	0.1
 name	Raven
-about	A haunted house cut open: the rooms are your menu
+about	Haunted house design
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu
