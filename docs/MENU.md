@@ -134,6 +134,11 @@ Host-tested, on no unit (M9). **Start** on a system in Play > Systems, or on a g
 Favorites, Recent and a search result), opens two rows: the emulator and the power mode. Left, Right or A change the lit
 one, which is saved at once. B goes back. The line under the systems list says so.
 
+While our [small player](../apps/player/README.md) is on (it is off today), its systems have a third row, **Opens**:
+**Fastest**, as it comes, or **With all extras**, which starts the game in RetroArch for rewind, shaders and cheats. No
+program is named, and nothing has to be chosen: a game that asks for an extra gets it by itself. A game shows what its
+system does until it is told otherwise. The words are the owner's (2026-12-26).
+
 | Folder | Usual core | Also offered |
 | --- | --- | --- |
 | GB, GBC | gambatte | mgba |
@@ -152,7 +157,8 @@ isn't on the card is not shown, and a system with one core says **Only one**.
   (`bird-saves-v1`) the choice of core is ignored, and so it is while two handhelds [play together](NETPLAY.md), which need the same one. Arcade cores expect different ROM sets, so a game may not start on the other.
 - **Order.** The game's own line, then its system's, then the usual core and [the power mode in settings](GAMING_STACK.md),
   field by field. A game whose emulator says **As system** follows the system.
-- **The file** is `Bird/state/play-choices`: address, tab, core or `-`, tab, `balanced`, `performance`, `saver` or `-`.
+- **The file** is `Bird/state/play-choices`: address, tab, core or `-`, tab, `balanced`, `performance`, `saver` or `-`,
+  and where it was chosen a tab and `extras` or `fastest`.
   The address is the game's path or `system:` and its folder. A line that chooses nothing is removed.
 - **Cost.** Nothing at start. The menu reads the file when the page opens, a launch reads it once.
 - A locked menu (Kiosk, Kids) has no such page.

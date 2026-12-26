@@ -47,8 +47,9 @@ SELECTOR = "extlinux/extlinux.conf"
 # same. A card without it never gets one here but from try_build().
 SECOND = "extlinux/trial.conf"
 # The RTC word an update arms for the new build's one try (kernel/bird-boot/boot.h).
-# A spare build the locked loader may start (docs/LOADER_LOCK.md). Nothing writes
-# it yet. It has to go before its build does, and without it all is as before.
+# A spare build the locked loader may start (docs/LOADER_LOCK.md): one that has run,
+# and never the one that is selected. It has to go before its build does, and without
+# it all is as before.
 SPARE_SELECTOR = "extlinux/spare.conf"
 TRIAL_ARMED, TRIAL_TRIED, TRIAL_FAILED = 0x42545231, 0x42545232, 0x42545230
 # Loaders in LOADERS that give a new build that try. None yet: the locked one comes here.
@@ -1516,17 +1517,23 @@ def pending(flash):
         return False
 
 
-def keep_spare(flash):
-    """Before the selector names a new build: the one it names now has run, so
-    the locked loader may start it if the new one's START is ever bad. Only one
-    with a START of its own that says when it runs."""
+def spare_text(flash, running=None):
+    """The selector of the build it names, if that one can be a spare: with a
+    START of its own that says when it runs. `running` asks that it is this one."""
     selector = flash/SELECTOR
     try:
         text = plain_selector(selector)[0]  # Its theme's archive is not kept.
-        selected(selector)
+        release = selected(selector)
     except (OSError, ValueError):
-        return
-    if not {START_WORD, b"bird.unfinished=1"} <= set(text.split()):
+        return None
+    good = {START_WORD, b"bird.unfinished=1"} <= set(text.split()) and running in (None, release)
+    return text if good else None
+
+
+def keep_spare(flash, running=None):
+    """Before the selector names another build: the one it names now has run, so
+    the locked loader may start it if the other's START is ever bad."""
+    if (text := spare_text(flash, running)) is None:
         return
     scratch = flash/"extlinux"/SCRATCH
     try:
@@ -1542,6 +1549,19 @@ def drop_spare(flash):
     if os.path.lexists(spare):
         erase([regular(spare)])
         sync_volume(flash)
+
+
+def spare_for_going_back(flash, running):
+    """The spare names the build that is about to be selected, which is no spare.
+    The one that runs now takes its place, if the selector names it: after an
+    install that nobody has started it doesn't. Nothing here stops the going back."""
+    try:
+        drop_spare(flash)
+    except (OSError, ValueError) as error:
+        print(f"bird update: the old spare stays: {error}", flush=True)
+        return
+    if running and os.path.lexists(flash/SECOND):  # Only a loader with the fallback reads one.
+        keep_spare(flash, running)
 
 
 def forget_adopted(data):
@@ -1773,8 +1793,9 @@ def accept_build(flash, data, public, *, checkpoint=lambda step: None):
     return dict(action="accepted", release=active["release"])
 
 
-def revert_build(flash, data, public):
-    """Before acceptance only: select the previous build again, deleting nothing."""
+def revert_build(flash, data, public, *, running=None):
+    """Before acceptance only: select the previous build again, deleting no build.
+    `running` is the build that runs, on a handheld."""
     active = installed_build(flash, data, public)
     others = [n for n in stored_builds(data) if n != active["release"]]
     require(len(others) == 1, "no previous build to switch back to")
@@ -1784,6 +1805,7 @@ def revert_build(flash, data, public):
         sync_volume(flash)  # A retry after the selector already moved back.
         previous = active
     else:
+        spare_for_going_back(flash, running)
         select_build(flash, data, previous, public)
     try:  # The older build may not know themes, so nobody would tidy theirs.
         if tidy_themes(flash):

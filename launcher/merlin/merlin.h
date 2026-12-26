@@ -41,6 +41,27 @@ static u32 me_noise(u32 x, u32 y) {
     return h >> 24;
 }
 
+/* What years of a screwdriver leave: a ring rubbed dull under the head and a
+ * few bright nicks around it. */
+static void me_worn(int cx, int cy, int black) {
+    for (int dy = -15; dy <= 15; dy++)
+        for (int dx = -15; dx <= 15; dx++) {
+            int d = dx * dx + dy * dy, px = cx + dx, py = cy + dy;
+            if (d > 225 || d < 64 || px < 0 || px >= ink_w || py < ink_top || py >= ink_end) continue;
+            u32 n = me_noise((u32)px * 3U, (u32)py * 5U);
+            u32 *out = ink_to + py * ink_w + px;
+            if (n < 150U) *out = ink_mix(*out, 0x000000U, (black ? 40U : 20U) * (225U - (u32)d) / 161U);
+        }
+    for (int k = 0; k < 6; k++) {
+        u32 n = me_noise((u32)(cx + k * 19), (u32)(cy + k * 7));
+        int a = (int)n * 257 + k * 9000, r = 11 + (int)(n % 7U);
+        int x = cx + fk_cos(a) * r / 32768, y = cy + fk_sin(a) * r / 32768;
+        fk_line(x, y, x + fk_cos(a + 17000) * (3 + (int)(n % 5U)) / 32768,
+                y + fk_sin(a + 17000) * (3 + (int)(n % 5U)) / 32768, 1,
+                black ? 0x8a8a8aU : k % 2 ? 0xf8f6f0U : 0x8a867dU);
+    }
+}
+
 /* One module of the rack: brushed aluminium (or, `black`, a powder coat) with a
  * lit top and left edge, a shaded bottom and right, and a screw in each corner. */
 static void me_module(int x0, int y0, int x1, int y1, int black) {
@@ -48,14 +69,15 @@ static void me_module(int x0, int y0, int x1, int y1, int black) {
         u32 *out = ink_to + y * ink_w;
         /* The brush's long strokes: one tone for a line, broken along it. */
         int line = (int)(me_noise(7U, (u32)y) % 13U) - 6;
-        int fall = (y - y0) * 22 / (y1 - y0);
         for (int x = x0; x < x1; x++) {
+            /* The light comes from the top left and falls away across the plate. */
+            int fall = (y - y0) * 34 / (y1 - y0) + (x - x0) * 20 / (x1 - x0) - 6;
             int tone;
             if (black) {
-                tone = 40 - fall / 2 + (int)(me_noise((u32)x / 2U, (u32)y / 2U) % 11U) - 5;
+                tone = 46 - fall / 2 + (int)(me_noise((u32)x / 2U, (u32)y / 2U) % 15U) - 7;
             } else {
                 int run = (int)(me_noise((u32)(x + y * 37) / 23U, (u32)y) % 9U) - 4;
-                tone = 212 - fall + line + run + (int)(me_noise((u32)x, (u32)y) % 5U) - 2;
+                tone = 220 - fall + line + run + (int)(me_noise((u32)x, (u32)y) % 11U) - 5;
             }
             out[x] = (u32)tone << 16 | (u32)(tone - (black ? 0 : 2)) << 8 | (u32)(tone - (black ? 0 : 7));
         }
@@ -63,8 +85,11 @@ static void me_module(int x0, int y0, int x1, int y1, int black) {
     u32 high = black ? 0x6a6a6aU : 0xf4f2ecU, low = black ? 0x0c0c0cU : 0x76726aU;
     ink_fill(x0, y0, x1, y0 + 2, high, 256U), ink_fill(x0, y0, x0 + 2, y1, high, 256U);
     ink_fill(x0, y1 - 3, x1, y1, low, 256U), ink_fill(x1 - 3, y0, x1, y1, low, 256U);
-    me_part(x0 + 17, y0 + 17, me_screw, ME_SCREW), me_part(x1 - 18, y0 + 17, me_screw, ME_SCREW);
-    me_part(x0 + 17, y1 - 18, me_screw, ME_SCREW), me_part(x1 - 18, y1 - 18, me_screw, ME_SCREW);
+    for (int k = 0; k < 4; k++) {
+        int sx = k & 1 ? x1 - 18 : x0 + 17, sy = k & 2 ? y1 - 18 : y0 + 17;
+        me_worn(sx, sy, black);
+        me_part(sx, sy, me_screw, ME_SCREW);
+    }
 }
 
 /* A screen let into the panel: its bezel, the glass and the shade under its lip. */
@@ -151,6 +176,16 @@ static void me_dial(int x, int y, int turn, const char *label) {
     (void)fk_text_c(&merlin_note, x, y + 64, label, INK_TEXT, 130);
 }
 
+/* A strip of printed label stuck to the panel, its middle at (cx,cy). */
+static void me_label(const struct ink_font *font, int cx, int cy, const char *name, int on, int max) {
+    int width = ink_width(font, name);
+    if (width > max) width = max;
+    int x0 = cx - width / 2 - 6, x1 = cx + (width + 1) / 2 + 6;
+    ink_box(x0 + 1, cy - 9, x1 + 2, cy + 13, 3, 0x76726aU);
+    ink_box(x0, cy - 11, x1, cy + 11, 3, on ? INK_TEXT : 0xedeae0U);
+    (void)ink_text(font, cx - width / 2, cy, name, on ? 0xf6f4eeU : INK_TEXT, max);
+}
+
 static void me_home(const struct fk *s) {
     char words[96];
     struct fk_row row;
@@ -187,22 +222,22 @@ static void me_home(const struct fk *s) {
     else end_x = from_x + (to_x - from_x) * p / 256, end_y = from_y + (to_y - from_y) * p / 256;
     int x = end_x, y = end_y;
     me_part(84, 322, me_jack, ME_JACK);
-    (void)fk_text_c(&merlin_note, 84, 366, "SOURCE", INK_TEXT, 120);
     me_dial(84, 112, -40000 + (int)s->sel * 5200 - s->off * 20, "SELECT");
     me_screen(52, 194, 118, 228);
     char number[8];
     fk_number(number, s->sel + 1U, 1);
     (void)fk_text_c(&merlin_lcd, 85, 211, number, ME_GREEN, 60);
-    /* Names last, on their own plates, so that the cable never hides one. */
+    me_cable(84, 322, x, y, 46);
+    /* The names after the cable, each on its own label strip: the cable passes
+     * under them and never hides one. */
+    me_label(&merlin_note, 84, 392, "SOURCE", 0, 120);
     for (int i = 0; i < n; i++) {
         if (!fk_row((u32)i, &row)) continue;
         int width = ink_width(font, row.name), max = cw - 10;
         if (width > max) width = max;
         int cx = ME_AT_X(i), cy = ME_AT_Y(i) - r - (big ? 17 : 13), on = i == (int)s->sel;
-        if (on) ink_box(cx - width / 2 - 7, cy - 12, cx + width / 2 + 7, cy + 12, 3, INK_TEXT);
-        (void)ink_text(font, cx - width / 2, cy, row.name, on ? 0xf6f4eeU : INK_TEXT, max);
+        me_label(font, cx, cy, row.name, on, max);
     }
-    me_cable(84, 322, x, y, 46);
 #undef ME_AT_X
 #undef ME_AT_Y
 }
