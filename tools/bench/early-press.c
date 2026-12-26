@@ -68,7 +68,7 @@ static long number(const char *text, const char **rest)
 {
     long n = 0;
     const char *at = text;
-    for (; *at >= '0' && *at <= '9' && n <= 1000000; at++)
+    for (; *at >= '0' && *at <= '9' && n <= 100000000; at++)
         n = n * 10 + *at - '0';
     *rest = at;
     return at == text ? -1 : n;

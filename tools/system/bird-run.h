@@ -993,6 +993,11 @@ static bool folders(char *path)
     }
 }
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#define BIRD_SAVE_RAW
+#include "bird-save.h"
+#pragma GCC diagnostic pop
 #include "bird-adopt.h"
 
 static int session_lock(void)
@@ -1606,8 +1611,8 @@ static int session(struct game *g, struct scope *s, const char *request)
     /* What follows the core's own folder is the title. */
     saves_quiet();
     size_t owner = sizeof(DATA "/Saves/") + (g->app ? 0 : strlen(g->tuple->saves)); /* a book or a film has none */
-    if ((!g->app && !adopted(g->tuple, g->saves + owner)) || !owned_saves(g))
-        result = 1;
+    if ((!g->app && !adopted(g->tuple, g->saves + owner) && !without_older(g->signals)) || !owned_saves(g))
+        result = TOLD;
     else if (!g->app && !*g->song && !carried(g->tuple, g->saves + owner, g->path, g->signals))
         result = TOLD;
     else

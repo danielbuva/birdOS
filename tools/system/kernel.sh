@@ -181,6 +181,8 @@ recipe_patch "$recipe/exfat-new-file.patch" -p1 --fuzz=0
 # build after 20: A's times are the same with and without (docs/HANDHELD_CHECKS.md, P4b).
 deleted_names=1
 [ "$deleted_names" = 0 ] || recipe_patch "$recipe/exfat-deleted-name.patch" -p1 --fuzz=0
+# One while a file or a folder got its second piece could cut off what it already held.
+recipe_patch "$recipe/exfat-chain-first.patch" -p1 --fuzz=0
 # Looking at a folder on the data partition reads 4 KB first, not 128 (docs/SD_CARD.md#folders-on-the-data-partition).
 # On for the build after 20, with the next two: from memory on A applications were ready at
 # 300 ms instead of 380 (medians of 8), the menu as before.
