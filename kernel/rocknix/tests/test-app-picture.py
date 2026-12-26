@@ -153,6 +153,37 @@ class Picture(unittest.TestCase):
         self.assertIn("audio.volume=40", self.config.read_text())
         self.assertIn("snes.ratio=full", self.config.read_text())
 
+    def test_stuck_writer_shows_an_error_and_allows_back(self):
+        before = self.config.read_bytes()
+        look = self.top / "picture-look"
+        look.write_text("shell grid *\n")
+        app = self.start()
+        app.press("a")
+        normal = app.pixels()
+        lock = os.open(self.config.parent, os.O_RDONLY)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            app.press("y")
+            end = time.monotonic() + 4
+            while app.pixels() == normal and time.monotonic() < end:
+                time.sleep(0.05)
+            self.assertNotEqual(app.pixels()[400 * 720 * 4:], normal[400 * 720 * 4:])
+            self.assertEqual(self.config.read_bytes(), before)
+            self.assertEqual(look.read_text(), "shell grid *\n")
+            app.press("b")
+            app.press("b")
+            self.assertEqual(app.end(), 0)
+        finally:
+            os.close(lock)
+
+    def test_unreadable_look_does_not_get_replaced(self):
+        look = self.top / "picture-look"
+        os.mkfifo(look)
+        app = self.start()
+        app.press("a")  # dismiss the settings error
+        self.assertEqual(app.end(), 0)
+        self.assertTrue(look.is_fifo())
+
     def test_game_names_only_belong_to_the_open_list(self):
         folder = self.top / "roms/GB"
         for n in range(140):

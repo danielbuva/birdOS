@@ -77,14 +77,14 @@ static char **games;            /* of the open system */
 static int game_count;
 static enum { SYSTEMS, PAGE, GAMES, GAME } at = SYSTEMS;
 
-static bool read_text(const char *path, struct text *text)
+static bool read_text(const char *path, struct text *text, bool optional)
 {
     struct stat st;
-    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     char *data = NULL;
     size_t have = 0;
     if (fd < 0)
-        return false;
+        return optional && errno == ENOENT;
     if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size < 1 << 20 && (data = malloc(st.st_size + 1)))
         while (have < (size_t)st.st_size) {
             ssize_t n = read(fd, data + have, st.st_size - have);
@@ -205,8 +205,15 @@ static bool store(int row, const bool *change, const int *value)
     *strrchr(temp, '/') = 0;
     if ((dir = open(temp, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0)
         return false;
-    if (flock(dir, LOCK_EX) || fstatat(dir, strrchr(config, '/') + 1, &st, AT_SYMLINK_NOFOLLOW) ||
-        !read_text(config, &now))
+    /* A volume change can be writing. A stuck writer must not trap the screen. */
+    int64_t until = kit_now() + 2000;
+    while (flock(dir, LOCK_EX | LOCK_NB)) {
+        if ((errno != EWOULDBLOCK && errno != EINTR) || kit_now() >= until)
+            goto out;
+        usleep(25000);
+    }
+    if (fstatat(dir, strrchr(config, '/') + 1, &st, AT_SYMLINK_NOFOLLOW) ||
+        !read_text(config, &now, false))
         goto out;
     snprintf(temp + strlen(temp), sizeof(temp) - strlen(temp), "/.bird-settings.picture.%d", (int)getpid());
     if ((fd = open(temp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600)) < 0)
@@ -241,7 +248,7 @@ static bool store(int row, const bool *change, const int *value)
     }
 out:
     close(dir); /* and with it the lock */
-    return read_text(config, &now) && ok;
+    return read_text(config, &now, false) && ok;
 }
 
 /* ---- Frame and effect ---- */
@@ -322,7 +329,7 @@ static bool look_store(const char *scope, int half, int choice)
         fsync(fd);
         close(fd);
     }
-    return read_text(look_file, &look);
+    return read_text(look_file, &look, false);
 }
 
 static const char *scope_of(int game)
@@ -540,7 +547,8 @@ static void draw(const char *failed)
     if (at == SYSTEMS) {
         kit_page("GAME PICTURE");
         kit_list_draw(&list);
-        kit_status(failed);
+        if (*failed)
+            kit_status(failed);
         kit_help("A OPEN  B BACK");
     } else if (at == PAGE) {
         snprintf(head, sizeof(head), kit_word("PICTURE: %s"), list_label(NULL, open_row));
@@ -579,8 +587,8 @@ static const char *change(int step)
         which[SHAPE] = which[STEPS] = which[SOFT] = true;
     }
     bool ok = store(open_row, which, value);
-    if (!step)
-        ok &= look_store(scope_of(-1), LOOKS, -1);
+    if (ok && !step)
+        ok = look_store(scope_of(-1), LOOKS, -1);
     return ok ? "" : "COULDN'T WRITE TO THE CARD";
 }
 
@@ -636,12 +644,12 @@ int main(void)
     for (int i = 0; i < ALL; i++)
         if (has_games(all[i].folder))
             shown[systems++] = i;
-    if (!systems || !read_text(config, &now) || !read_text(usual_config, &usual)) {
+    if (!systems || !read_text(config, &now, false) || !read_text(usual_config, &usual, false) ||
+        !read_text(look_file, &look, true)) {
         kit_message("GAME PICTURE", systems ? "The settings could not be read." : "There are no games on the card yet.");
         kit_close();
         return 0;
     }
-    read_text(look_file, &look); /* none yet: nothing chosen */
     list = (struct kit_list){ .count = systems + 1, .label = list_label, .value = list_value };
     draw("");
     for (;;) {
