@@ -21,7 +21,7 @@ LOOKS = {
               "A museum wall at night: each game a framed work with a placard",
               "places", ["dark", "calm"], "museum gallery art frames paintings mode green gold elegant", "",
               False, ("eb-garamond",)),
-    "lark": ("The menu as an old workstation: a dock with drawers, and windows",
+    "lark": ("The menu as an old workstation: a dock, drawers and windows",
              "An old workstation's front panel: a drawer shows what is inside before you press",
              "tech", ["calm", "old"], "unix workstation cde panel dock drawer window retro teal bevel", "",
              False, ("ibm-plex-mono",)),
@@ -33,6 +33,10 @@ LOOKS = {
                "Loud colour blocks with hard black shadows; the chosen one lifts",
                "tiles", ["light", "colourful"], "brutalist blocks grid bold colour shadow poster loud", "",
                False, ("archivo-black", "space-grotesk")),
+    "merlin": ("The menu as a patch panel: a cable to the chosen socket",
+               "A patch panel: an orange cable swings to the socket you choose",
+               "tech", ["light"], "synth modular patch cable socket knob sequencer lcd audio", "",
+               False, ("ibm-plex-mono", "silkscreen")),
 }
 
 

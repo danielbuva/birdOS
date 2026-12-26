@@ -1198,6 +1198,19 @@
     "ages": "8 to 10",
     "about": "An island map to explore, with twelve small things to find"
    },
+   "merlin": {
+    "picture": "looks/merlin.jpg",
+    "clip": "looks/merlin.mp4",
+    "kind": "tech",
+    "tags": [
+     "light"
+    ],
+    "words": "synth modular patch cable socket knob sequencer lcd audio",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A patch panel: an orange cable swings to the socket you choose"
+   },
    "nightingale": {
     "picture": "looks/nightingale.jpg",
     "clip": "looks/nightingale.mp4",
@@ -1872,6 +1885,12 @@
    {
     "id": "menu-manage-hardware-battery-passthrough",
     "name": "Passthrough",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-hardware-battery-plugin",
+    "name": "Plug-in start",
     "root": "manage",
     "depth": 2
    },

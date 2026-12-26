@@ -1,0 +1,44 @@
+Convert half floats with the processor's own instructions.
+
+Every AArch64 processor has them. Uniforms of a shader in 16 bits took 27 instructions a number,
+three numbers a draw. Signaling NaNs still take the long way, FCVT would make them quiet, so every
+result is what it was: compared for all 65,536 halves and at every place where the result of a
+float changes (docs/MESA_COUNTED.md).
+
+--- a/src/util/half_float.h
++++ b/src/util/half_float.h
+@@ -29,6 +29,7 @@
+ #include <stdbool.h>
+ #include <stdint.h>
+ #include <string.h>
++#include "util/macros.h"
+ #include "util/u_cpu_detect.h"
+ 
+ #if defined(USE_X86_64_ASM)
+@@ -66,6 +67,14 @@
+       __asm volatile("vcvtps2ph $0, %1, %0" : "=v"(out) : "v"(in));
+       return out[0];
+    }
++#elif defined(__aarch64__)
++   /* Every AArch64 processor has the conversion. It rounds to nearest as the
++    * code below does. NaNs go there, FCVT would make signaling ones quiet.
++    */
++   if (likely(val == val)) {
++      union { __fp16 f; uint16_t u; } half = {.f = (__fp16)val};
++      return half.u;
++   }
+ #endif
+    return _mesa_float_to_half_slow(val);
+ }
+@@ -81,6 +90,11 @@
+       __asm volatile("vcvtph2ps %1, %0" : "=v"(out) : "v"(in));
+       return out[0];
+    }
++#elif defined(__aarch64__)
++   if (likely((val & 0x7fff) <= 0x7c00)) {
++      union { uint16_t u; __fp16 f; } half = {.u = val};
++      return half.f;
++   }
+ #endif
+    return _mesa_half_to_float_slow(val);
+ }

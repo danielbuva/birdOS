@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The feeder trial.py leaves on the handheld: a lease nobody renews ends in an orderly restart."""
+import gzip
 import os
 from pathlib import Path
 import runpy
@@ -34,6 +35,30 @@ def until(what, limit=10):
         time.sleep(0.02)
     return False
 
+
+def early_script(files):
+    """The last /bird-early.sh, the one Linux keeps."""
+    at = files.rindex(b"bird-early.sh\0")
+    return files[at + 14:files.rindex(b"070701")].strip(b"\0")
+
+
+# A start whose storage never comes waits for the timer. Switched off, nobody could be there to switch it on.
+root = Path(__file__).resolve().parents[3]
+record = runpy.run_path(str(root / "kernel/rocknix/trim/test-lean-initramfs.py"))["record"]
+script = (root / "kernel/rocknix/stock-root/bird-early.sh").read_bytes()
+early = b"".join(gzip.compress(files + record("TRAILER!!!") + bytes(512)) + bytes(5) for files in (
+    record("./usr/bin/busybox", b"program"), record("./bird-early.sh", script, 0o100755)))
+trial = TRIAL["stays_on"](early)
+assert trial.startswith(early) and trial[(len(early) + 3) & ~3:][:2] == b"\x1f\x8b"
+kept = early_script(gzip.decompress(trial))
+assert b"poweroff" in script and b"poweroff" not in kept
+assert len(set(script.splitlines()) ^ set(kept.splitlines())) == 2, "more than one line changed"
+try:
+    TRIAL["stays_on"](gzip.compress(record("bird-early.sh", b"poweroff -f\n") + record("TRAILER!!!")))
+except SystemExit:
+    pass
+else:
+    raise AssertionError("an archive that switches off another way was taken")
 
 with tempfile.TemporaryDirectory() as name:
     tmp = Path(name)

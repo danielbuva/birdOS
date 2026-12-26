@@ -49,6 +49,7 @@ IMPORT SAVES	ИМПОРТ
 MENU DIMMING	ЗАТЕМНЕНИЕ
 CHARGE LIMIT	ЗАРЯД ДО
 PASSTHROUGH	ПИТАНИЕ USB
+PLUG-IN START	ОТ ЗАРЯДКИ
 RED LIGHT AT	КРАСНЫЙ С
 POWER	РЕЖИМ
 AUTO SLEEP	АВТОСОН
@@ -110,6 +111,8 @@ OPENS YOUR LAST GAME AT START	ОТКРОЕТ ПОСЛЕДНЮЮ ИГРУ
 STARTS IN THE MENU	СТАРТ С МЕНЮ
 CHARGING STOPS HERE	ЗАРЯДКА ДО ЭТОГО УРОВНЯ
 ON RUNS FROM USB, NO CHARGING	ВКЛ: ОТ USB, БЕЗ ЗАРЯДА
+PLUGGING IN SWITCHES IT ON	ВКЛЮЧАЕТСЯ ОТ КАБЕЛЯ
+IT ONLY CHARGES, SCREEN OFF	ТОЛЬКО ЗАРЯДКА, БЕЗ ЭКРАНА
 A GAME'S PICTURE, LIST AT LEFT	КАРТИНКА СПРАВА ОТ СПИСКА
 A GAME'S PICTURE BEHIND IT	КАРТИНКА ЗА СПИСКОМ
 SMALL, BESIDE EVERY NAME	МАЛЕНЬКАЯ У КАЖДОГО

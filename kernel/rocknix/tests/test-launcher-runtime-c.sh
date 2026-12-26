@@ -83,13 +83,6 @@ python3 -B "$ROOT/generate-launcher-menu.py" --languages "$TMP/languages"
 	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
 	-o "$TMP/recent-games-host"
 "$TMP/recent-games-host"
-# The same with a charger start that leaves the note alone (switched off today).
-"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
-	-Wno-unused-function -Wno-unused-variable -DBIRD_CHARGER_START=1 \
-	-DBIRD_TEST_LANGUAGES=\"$TMP/languages\" \
-	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
-	-o "$TMP/recent-games-charger-host"
-"$TMP/recent-games-charger-host"
 # The same with the empty battery's switch on (docs/LOW_BATTERY.md).
 "$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
 	-Wno-unused-function -Wno-unused-variable -DBIRD_BATTERY_EMPTY=1 \
