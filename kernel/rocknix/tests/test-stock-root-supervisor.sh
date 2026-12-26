@@ -1108,10 +1108,10 @@ unset -f timeout app
 # the start is written behind it once it has drawn, and it gives way to the one
 # before when it stops or the start can not take it.
 (
-	eval "$(sed -n '/^use_menu() {$/,/^}$/p;/^own_look() {$/,/^}$/p;/^switch_menu() {$/,/^}$/p;/^theme_write_start() {$/,/^}$/p;/^theme_refused() {/,/^}$/p;/^home_write_wait() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#notice#')"
+	eval "$(sed -n '/^use_menu() {$/,/^}$/p;/^own_look() {$/,/^}$/p;/^switch_menu() {$/,/^}$/p;/^theme_write_start() {$/,/^}$/p;/^drop_wall() {$/,/^}$/p;/^theme_refused() {/,/^}$/p;/^home_write_wait() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#notice#')"
 	eval "$(sed -n '/^menu_crashed() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#notice#')"
 	CALLS=$TMP/switch-calls THEMES=$TMP/write.py CONTENT_CLIENT=$TMP/theme-client
-	THEME_SWITCH=$TMP/theme-switch THEME_WHY=$TMP/theme-why START_WALL=$TMP/wall CARD_SILENT=$TMP/no-silent
+	THEME_SWITCH=$TMP/theme-switch THEME_WHY=$TMP/theme-why START_WALL=$TMP/wall CARD_SILENT=$TMP/no-silent WALL_OURS=$TMP/wall-ours
 	OUR_LAUNCHER=/ours LAUNCHER=/ours MENU_NAME= MENU_PROGRAM= HOME_WRITER= THEME_WRITE= THEME_BACK= INPUT_TESTER=screen
 	HEALTH_REASON= LAUNCHER_RESULT=139 MENU_CRASHES=0 MENU_CRASHED_AT=0
 	printf '#!/bin/sh\n[ -x "%s/menu-$2" ] && echo "%s/menu-$2"\n' "$TMP" "$TMP" >"$CONTENT_CLIENT"
@@ -1134,8 +1134,14 @@ unset -f timeout app
 	home_write_wait
 	[ -z "$THEME_WRITE$HOME_WRITER$THEME_FAILED" ]
 	told 'write shelf;'
-	# To ours: a picture behind our menu goes with the start that held it.
+	# To ours, with nothing of ours over the background: the start's own mount stays.
 	chosen '- - shelf'
+	told ''
+	chosen 'shelf shelf -'; theme_write_start; home_write_wait; : >"$CALLS"
+	# To ours: a picture behind our menu goes with the start that held it.
+	: >"$WALL_OURS"
+	chosen '- - shelf'
+	[ ! -e "$WALL_OURS" ]
 	[ "$LAUNCHER:$MENU_NAME:$THEME_BACK_NAME" = /ours::shelf ]
 	told 'umount;'
 	# Ours stops: the theme comes back, and the start gets it again.

@@ -1557,6 +1557,12 @@ use_menu() {
 	MENU_NAME=$1
 	LAUNCHER=$program
 }
+# Our mount off the menu's background, if there is one: the built-in one shows.
+drop_wall() {
+	[ -e "$WALL_OURS" ] || return 0
+	umount "$START_WALL" 2>/dev/null || :
+	rm -f "$WALL_OURS"
+}
 # The colors of the menu that is up, for birdOS's own screens (bird-scope.c).
 own_look() {
 	if [ "$LAUNCHER" = "$OUR_LAUNCHER" ]; then
@@ -1584,7 +1590,7 @@ switch_menu() {
 		return 0
 	fi
 	# A picture behind our menu goes with the start that held it.
-	[ "$menu" != - ] || umount "$START_WALL" 2>/dev/null || :
+	[ "$menu" != - ] || drop_wall
 	THEME_WRITE=$pick THEME_BACK=$back THEME_BACK_NAME=$before THEME_FAILED=
 }
 theme_write_start() {
@@ -2118,6 +2124,9 @@ start_app_hooks() {
 START_MENUS=${BIRD_START_MENUS:-/flash/bird-menu}
 START_WALL=${BIRD_START_WALL:-/flash/bird/launcher-base.xrgb}
 START_STATE=${BIRD_START_STATE:-/storage/bird-data/Bird/state}
+# There while the top mount on START_WALL is ours. Under it can be the start's
+# own: with bird.sqfs the built-in picture is mounted there too, and stays.
+WALL_OURS=${BIRD_WALL_OURS:-/run/bird/wall-ours}
 show_start_picture() {
 	[ -d "$START_MENUS" ] || return 0
 	(
@@ -2128,9 +2137,11 @@ show_start_picture() {
 		{ IFS= read -r -d '' trial <"${START_SELECTOR%/*}/trial.conf"; } 2>/dev/null || :
 		[ -z "$trial" ] || case "$trial" in *"bird_release=$RELEASE_ID "*) selector=$trial ;; esac
 		case "$selector" in */bird-menu/*/start-picture-*) ;; *) exit 0 ;; esac
+		# A supervisor that started again has it already.
+		[ ! -e "$WALL_OURS" ] || exit 0
 		number=${selector##*/start-picture-}
 		number=${number%%.cpio.gz*}
-		exec mount --bind "$START_STATE/start-picture-$number.xrgb" "$START_WALL"
+		mount --bind "$START_STATE/start-picture-$number.xrgb" "$START_WALL" && : >"$WALL_OURS"
 	) </dev/null &
 }
 
