@@ -17,13 +17,13 @@ MORE = {"FC": ["Spacegulls.nes", "Streemerz.nes"], "GBC": ["Infinity.gbc"], "PS"
         "N64": ["Xeno Crisis.z64"], "DREAMCAST": ["Alice Dreams Tournament.chd"]}
 # system folder, file, sky, ground, year, players, genre, developer, publisher
 GAMES = [
-    ("GBA", "Apotris.gba", (52, 120, 190), (20, 60, 90), 0, 1, "Puzzle", "", ""),
-    ("GBA", "Skyland.gba", (196, 140, 60), (90, 50, 30), 0, 1, "Strategy", "Evan Bowman", ""),
-    ("GBA", "Blind Jump.gba", (40, 30, 80), (200, 110, 60), 0, 1, "Action", "Evan Bowman", ""),
-    ("GBA", "Celeste Classic.gba", (130, 200, 190), (50, 110, 70), 0, 1, "Platform", "", ""),
-    ("SNES", "Super Boss Gaiden.sfc", (30, 40, 70), (60, 40, 50), 0, 2, "Fighting", "", ""),
-    ("SNES", "N-Warp Daisakusen.sfc", (90, 140, 110), (30, 70, 40), 0, 4, "Action", "", ""),
-    ("GB", "Tobu Tobu Girl.gb", (170, 190, 200), (90, 90, 80), 2017, 1, "Platform", "Tangram Games", ""),
+    ("GBA", "Metroid Fusion.gba", (52, 120, 190), (20, 60, 90), 0, 1, "Puzzle", "", ""),
+    ("GBA", "Castlevania - Aria of Sorrow.gba", (196, 140, 60), (90, 50, 30), 0, 1, "Strategy", "Evan Bowman", ""),
+    ("GBA", "Golden Sun.gba", (40, 30, 80), (200, 110, 60), 0, 1, "Action", "Evan Bowman", ""),
+    ("GBA", "Pokemon Emerald Version.gba", (130, 200, 190), (50, 110, 70), 0, 1, "Platform", "", ""),
+    ("SNES", "Super Metroid.sfc", (30, 40, 70), (60, 40, 50), 0, 2, "Fighting", "", ""),
+    ("SNES", "Super Mario World.sfc", (90, 140, 110), (30, 70, 40), 0, 4, "Action", "", ""),
+    ("GB", "Super Mario Land 2.gb", (170, 190, 200), (90, 90, 80), 2017, 1, "Platform", "Tangram Games", ""),
 ]
 
 

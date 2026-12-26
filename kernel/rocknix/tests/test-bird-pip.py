@@ -17,7 +17,7 @@ PIP, KIT = ROOT / "tools/pip", ROOT / "apps/kit"
 BAR, PX = 720 * 52, 400 * 300
 HEAD = struct.Struct("<IiIIiiiiiiiii")
 NAMES = "magic pid seq front x y w h focus covered game_sound leaving bar_y".split()
-A, B, X, Y, L1, R1, UP, DOWN, LEFT, RIGHT, MENU = 305, 304, 308, 307, 310, 311, 544, 545, 546, 547, 316
+A, B, X, Y, L1, R1, UP, DOWN, LEFT, RIGHT, MENU, L2 = 305, 304, 308, 307, 310, 311, 544, 545, 546, 547, 316, 312
 
 cc = os.environ.get("CC") or shutil.which("cc")
 if not cc or not shutil.which("ffmpeg"):
@@ -40,7 +40,7 @@ def until(holds, what, seconds=10):
 with tempfile.TemporaryDirectory(prefix="bird-pip-") as temporary:
     top = Path(temporary)
     paths = {"BIRD_PIP_FILE": top / "pip", "BIRD_PIP_PLACE": top / "place", "BIRD_PIP_INPUT": top / "pad",
-             "BIRD_PIP_RECENT": top / "recent.txt"}
+             "BIRD_PIP_RECENT": top / "recent.txt", "BIRD_PIP_ASLEEP": top / "standby.state"}
     program = top / "bird-pip"
     # Notes the order of the two calls that decide whether the video's place is saved.
     (top / "order.c").write_text(f'''#include <mpv/render.h>
@@ -166,6 +166,16 @@ void __wrap_mpv_render_context_free(mpv_render_context *render) {{ note("free");
     assert still(), "A did not pause"
     press(A)
     assert not still(), "A did not play again"
+    # Pressed in a bag: nothing. The window has the buttons alone, so standby can't take them away.
+    paths["BIRD_PIP_ASLEEP"].touch()
+    press(R1)
+    press(X)
+    paths["BIRD_PIP_ASLEEP"].unlink()
+    assert shared()["w"] == 220 and player.poll() is None, "a press in a bag reached the window"
+    # Of too many events the kernel keeps none: a button that came up among them isn't held any more.
+    event(1, L2, 1)
+    event(0, 3, 0)
+    time.sleep(0.2)
     # Back only once nothing is held.
     event(1, B, 1)
     time.sleep(0.2)

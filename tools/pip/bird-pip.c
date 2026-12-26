@@ -32,6 +32,9 @@
 #ifndef BIRD_PIP_INPUT
 #define BIRD_PIP_INPUT "/dev/input"
 #endif
+#ifndef BIRD_PIP_ASLEEP
+#define BIRD_PIP_ASLEEP "/run/bird/standby.state"
+#endif
 
 enum { PANEL_W = 720, PANEL_H = 480, SIZES = 3, TICK_MS = 16, DEVICES = 4 };
 static const int widths[SIZES] = { 220, 300, 400 };
@@ -260,23 +263,29 @@ static bool any_down(void)
     return false;
 }
 
-static void device_add(int fd)
+/* What is held on it, and where its stick is, right now. */
+static void device_look(struct device *d)
 {
-    struct device *d = &devices[device_count++];
     uint8_t keys[sizeof(down)] = {0};
     size_t i;
     int axis;
-    *d = (struct device){ .fd = fd };
     for (axis = 0; axis < 2; axis++) {
         struct input_absinfo info = { .minimum = -32768, .maximum = 32767 };
-        ioctl(fd, EVIOCGABS(axis ? ABS_Y : ABS_X), &info);
+        ioctl(d->fd, EVIOCGABS(axis ? ABS_Y : ABS_X), &info);
         d->low[axis] = info.minimum;
         d->high[axis] = info.maximum;
-        d->value[axis] = (info.minimum + info.maximum) / 2;
+        d->value[axis] = info.value;
     }
-    if (ioctl(fd, EVIOCGKEY(sizeof(keys)), keys) >= 0)
+    if (ioctl(d->fd, EVIOCGKEY(sizeof(keys)), keys) >= 0)
         for (i = 0; i < sizeof(down); i++)
             down[i] |= keys[i];
+}
+
+static void device_add(int fd)
+{
+    struct device *d = &devices[device_count++];
+    *d = (struct device){ .fd = fd };
+    device_look(d);
 }
 
 /* The gamepad and the lid. A test gives one pipe instead of the folder. */
@@ -398,7 +407,9 @@ static bool device_read(struct device *d)
     struct input_event e[32];
     ssize_t n;
     size_t i;
-    bool stay = true;
+    /* Standby takes the buttons from everybody, but not from who has them alone:
+     * what was pressed in a bag does nothing here. */
+    bool stay = true, bag = !access(BIRD_PIP_ASLEEP, F_OK);
     while ((n = read(d->fd, e, sizeof(e))) > 0)
         for (i = 0; i < (size_t)n / sizeof(*e); i++) {
             if (e[i].type == EV_ABS && (e[i].code == ABS_X || e[i].code == ABS_Y))
@@ -412,8 +423,15 @@ static bool device_read(struct device *d)
                 else
                     down[e[i].code / 8] &= (uint8_t)~(1 << (e[i].code % 8));
                 /* Only presses made after the buttons became the window's. */
-                if (e[i].value == 1 && grabbed && !leaving_focus && !pressed(e[i].code))
+                if (e[i].value == 1 && grabbed && !leaving_focus && !bag && !pressed(e[i].code))
                     stay = false;
+            } else if (e[i].type == EV_SYN && e[i].code == SYN_DROPPED) {
+                /* Too many came to keep them all. A button that came up among them would
+                 * count as held for good, and the game would never get the buttons back. */
+                int j;
+                memset(down, 0, sizeof(down));
+                for (j = 0; j < device_count; j++)
+                    device_look(&devices[j]);
             }
         }
     return stay;
@@ -611,8 +629,9 @@ int main(int argc, char **argv)
     changed();
     if (grabbed)
         grab(false);
+    /* Before the video's place is saved: a window opened meanwhile has a file of its own. */
+    unlink(BIRD_PIP_FILE);
     window_write();
     player_end();
-    unlink(BIRD_PIP_FILE);
     return 0;
 }
