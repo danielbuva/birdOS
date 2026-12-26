@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""A port that closes behind the menu (tools/system/bird-behind.h): the real owner and the
-real exit program, with a compositor and ports that stand in. Each case has its own files,
+"""A port or a PSP game that closes behind the menu (tools/system/bird-behind.h): the real owner
+and the real exit program, with a compositor and games that stand in. Each case has its own files,
 sockets and groups, so they run beside each other. Root on Linux with cgroup2."""
 import ctypes
 import fcntl
@@ -23,6 +23,8 @@ CHECK = RUN / "check"
 PORT = Path("/storage/roms/ports/Port (A) & B.sh")
 LATEST = Path("/storage/bird-data/Bird/log/stock-root-content-latest.log")
 EXIT_LOG = LATEST.with_name("content-exit-latest.log")
+PSP = Path("/storage/roms/PSP/Game (A) & B.iso")
+PPSSPP = Path("/usr/bin/ppsspp")
 TOLD = 76
 CGROUP = next((p for p in map(Path, ("/sys/fs/cgroup", "/sys/fs/cgroup/unified"))
                if (p / "cgroup.controllers").exists()), None)
@@ -130,6 +132,25 @@ exec > >(tee /run/bird/check/log.txt) 2>&1
 /run/bird/check/bin/game %s
 """
 
+# PPSSPP leaves its position in memory as it ends, and is started again to write it.
+PSP_GAME = """#!/bin/bash
+cd /run/bird
+if [ "$1" = --bird-write-save ]; then
+    cat "unsaved-$2/0.data" "$PWD"/content-runner-* >check/position
+    mv "unsaved-$2" "done-$2"
+    exit 0
+fi
+trap : TERM
+check/bin/game saves 2 &
+while kill -0 $! 2>/dev/null; do wait $!; done
+claim=unsaved-$INVOCATION_ID
+mkdir "$claim"
+printf /storage/position >"$claim/0.path"
+printf 'in the second room\n' >"$claim/0.data"
+printf BIRDPSP1 >"$claim/.job"
+mv "$claim/.job" "$claim/job"
+"""
+
 
 def init_socket():
     """bird-init, as far as a port asks it: the sound service runs."""
@@ -177,14 +198,24 @@ def program(*args):
     return subprocess.Popen([CHECK / "bin/bird-scope", *args], env={"PATH": "/usr/bin:/bin"})
 
 
-def start(tools, game, extra="", first=True):
+def start(tools, game, extra="", first=True, request=f"3\nx\nTest\n{PORT}\n"):
     group = place(tools, game, extra)
-    if first:
-        (RUN / "menu-first").touch()
-    (RUN / "request").write_text(f"3\nx\nTest\n{PORT}\n")
+    if str(PSP) in request:
+        for path in (PSP, Path("/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini"), CHECK / "ppsspp"):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(PSP_GAME)
+            path.chmod(0o755)
+        subprocess.run(["mount", "--bind", CHECK / "ppsspp", PPSSPP], check=True)
+    asked = Path("/storage/bird-data/Bird/dev/menu-first")
+    asked.parent.mkdir(exist_ok=True)
+    asked.touch() if first else (RUN / "menu-first").touch()    # a port before it left this
+    (RUN / "request").write_text(request)
     owner = program("run", RUN / "request")
     until(lambda: (CHECK / "ready").exists() or owner.poll() is not None, "the port did not start", 20)
     assert owner.poll() is None, log()
+    # A port waits for the compositor, a PSP game starts beside it.
+    until((RUN / "kiosk-ready").exists, "no compositor")
+    assert (RUN / "menu-first").exists() == first
     time.sleep(.1)
     return owner, group
 
@@ -193,14 +224,14 @@ def leases():
     return [p for p in RUN.glob("content-runner-*.state")]
 
 
-def in_front(owner):
+def in_front(owner, game=PORT):
     """The supervisor may start the menu: what it looks for is gone, but the port isn't."""
     code = owner.wait(5)
     assert code == TOLD, (code, log())
     assert leases() == [CLOSING] and not RECORD.exists() and not (RUN / "osd-target").exists(), leases()
     text = CLOSING.read_text()
     assert re.fullmatch(r"version=4\nstate=closing\nunit=bird-content-\S+\.scope\ninvocation_id=[0-9a-f]{32}\n"
-                        r"asked=\d+\npath=" + re.escape(str(PORT)) + "\n", text), text
+                        r"asked=\d+\npath=" + re.escape(str(game)) + "\n", text), text
     with CLOSING.open() as f:
         try:
             fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
@@ -255,6 +286,23 @@ def saves(tools):
     assert leaving.wait(8) == 0
     all_gone(group)
     return f"the owner was back after {menu * 1000:.0f} ms"
+
+
+def psp(tools):
+    """A PSP game too. Its position is in memory when the menu is told that it has gone."""
+    owner, group = start(tools, "", request=f"1\nx\nTest\n{PSP}\n")
+    begin = time.monotonic()
+    leaving = program("exit")
+    in_front(owner, PSP)
+    menu = time.monotonic() - begin
+    assert menu < 1 and not list(RUN.glob("unsaved-*")), menu
+    # A power off: first the game, then what it left.
+    assert program("closed").wait(8) == 0 and time.monotonic() - begin > 1.9
+    assert program("save").wait(5) == 0 and leaving.wait(2) == 0
+    all_gone(group)
+    assert not list(RUN.glob("unsaved-*")) and list(RUN.glob("done-*")), log()
+    assert (CHECK / "position").read_text() == "in the second room\n"  # and no game was open any more
+    return f"the owner was back after {menu * 1000:.0f} ms, and the position was written"
 
 
 def waits_as_before(tools, first, extra="", silent=False):
@@ -434,7 +482,7 @@ def switches(tools):
     return "the next game was confirmed"
 
 
-CASES = [saves, off, silent, buttons, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
+CASES = [saves, psp, off, silent, buttons, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
          another_closes, switches]
 
 
@@ -446,6 +494,10 @@ def main():
         skip("needs root on Linux and cgroup2")
     if subprocess.run(["unshare", "-mn", "mount", "-t", "tmpfs", "tmpfs", "/mnt"], stderr=subprocess.DEVNULL).returncode:
         skip("mounts of one's own aren't allowed here")
+    # The compositor lets go of the same kinds of games that the owner marks.
+    kiosk = (ROOT / "kernel/rocknix/stock-root/bird-kiosk.c").read_text()
+    leave = kiosk[kiosk.index("static void leave("):]
+    assert re.findall(r'game_kind, "(\w+)"', leave[:leave.index("\n}\n")]) == ["port", "psp"]
     probe = CGROUP / f"bird-menu-first-{os.getpid()}"
     try:
         probe.mkdir()
@@ -458,6 +510,9 @@ def main():
                                 CGROUP / "system.slice")) if not p.exists()]
     for path in made:
         path.mkdir()
+    program_made = not PPSSPP.exists()
+    if program_made:
+        PPSSPP.touch()
     try:
         with tempfile.TemporaryDirectory() as name:
             tools = Path(name, "tools")
@@ -485,11 +540,13 @@ def main():
             if failed:
                 sys.exit(1)
     finally:
+        if program_made:
+            PPSSPP.unlink()
         for path in made:
             for left in path.iterdir() if path == Path("/dev/input") else ():
                 left.unlink()
             path.rmdir()
-    print("a port that closes behind the menu: PASS")
+    print("a game that closes behind the menu: PASS")
 
 
 def one(name, tools):

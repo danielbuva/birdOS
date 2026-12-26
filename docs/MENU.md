@@ -145,7 +145,7 @@ It costs two small writes to memory when a game is opened, and one search throug
 
 ## A game that still closes
 
-**Off**, and [tried on C](RETURN_PATH.md#the-menu-first-on-c) with test ports: today the menu comes back when the game is gone. When a port closes
+**Off**, and [tried on C](RETURN_PATH.md#the-menu-first-on-c) with ports: today the menu comes back when the game is gone. When a port or a PSP game closes
 [behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
 menu ([bird-closing.h](../launcher/bird-closing.h)) works as always:
 
