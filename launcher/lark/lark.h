@@ -64,6 +64,8 @@ static u32 la_tint(u32 row) {
     return tints[row % 6U];
 }
 
+static void la_mark_fill(int x, int y, int w, int h, u32 colour) { ink_fill(x, y, x + w, y + h, colour, 256U); }
+
 /* The clock panel: the time large, the battery under it. */
 static void la_clock(void) {
     char text[32];
@@ -76,8 +78,9 @@ static void la_clock(void) {
     length = append_number(text, length, now.minute);
     text[length] = 0;
     la_bevel(24, 24, 216, 84, LA_FACE, 0);
-    int known = battery_percent >= 0 && battery_percent <= 100;
-    (void)fk_text_c(&lark_clock, 132, known ? 57 : 66, text, LA_INK, 200);
+    int known = battery_percent >= 0 && battery_percent <= 100 && bar_battery();
+    if (bar_clock()) (void)fk_text_c(&lark_clock, 132, known ? 57 : 66, text, LA_INK, 200);
+    (void)draw_bar_marks(la_mark_fill, 232, 28, LA_INK);
     if (!known) return;
     length = 0U;
     for (const char *word = charging_state == 1 ? "charging " : "battery "; *word; word++)
@@ -85,7 +88,7 @@ static void la_clock(void) {
     length = append_number(text, length, (u32)battery_percent);
     text[length++] = '%';
     text[length] = 0;
-    (void)fk_text_c(&lark_note, 132, 90, text, LA_INK, 200);
+    (void)fk_text_c(&lark_note, 132, bar_clock() ? 90 : 66, text, LA_INK, 200);
 }
 
 /* The panel writes its own names in capitals; accented ones stay as they are. */

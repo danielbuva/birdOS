@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* nightjar as a look (launcher/bird-look.h). */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "nightjar"
 #define LOOK_CODE "nightjar/nightjar.h"
 /* The D-pad moves in two directions where there is a grid, and as usual elsewhere. */

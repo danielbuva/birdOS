@@ -662,12 +662,19 @@ static void nj_read_clock(void) {
 }
 
 /* The hour and the battery, top right. */
+static void nj_blend_mark(int x, int y, int w, int h, u32 colour) {
+    for (int row = 0; row < h; row++)
+        for (int at = 0; at < w; at++) nj_dot(x + at, y + row, colour, 256U);
+}
+
+static void nj_mark_fill(int x, int y, int w, int h, u32 colour) { nj_blend_mark(x, y, w, h, colour); }
+
 static void nj_status(void) {
     struct timespec clock = {0, 0};
     char text[16];
     u32 length = 0U;
     int x = 692;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 tone = charging_state == 1 ? 0x8ee08eU : NJ_GREY;
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
@@ -678,6 +685,8 @@ static void nj_status(void) {
         nj_light(x, 28, 7, tone, 256U);
         x -= 20;
     }
+    x = draw_bar_marks(nj_mark_fill, x + 6, 19, NJ_GREY) - 16;
+    if (!bar_clock()) return;
     (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&clock, 0, 0, 0, 0);
     struct nj_date now = nj_date_of((long)clock.sec + nj_offset((long)clock.sec));
     u32 hour = nj_time.twelve ? (now.hour % 12U ? now.hour % 12U : 12U) : now.hour;

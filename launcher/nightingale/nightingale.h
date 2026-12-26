@@ -662,6 +662,8 @@ static void ng_moon_draw(int cx, int cy, const u8 *face, int size, long angle) {
 }
 
 /* The clock at x and the battery ending at end. */
+static void ng_mark_fill(int x, int y, int w, int h, u32 colour) { ng_blend(x, y, w, h, colour, 256U); }
+
 static void ng_status(int x, int end, int y) {
     char text[16];
     u32 length;
@@ -673,20 +675,29 @@ static void ng_status(int x, int end, int y) {
     if (date.minute < 10U) text[length++] = '0';
     length = append_number(text, length, date.minute);
     text[length] = 0;
-    (void)ng_text(&ng_small_font, x, y, text, NG_MUTED, 256U, 90);
-    if (battery_percent < 0 || battery_percent > 100) return;
-    u32 tone = charging_state == 1 ? 0x9fe0b0U : battery_percent <= 15 ? 0xf0a090U : NG_MUTED;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    ng_right(&ng_small_font, end - 30, y, text, tone, 256U);
-    int left = end - 24;
-    ng_blend(left, y - 6, 22, 1, tone, 256U);
-    ng_blend(left, y + 5, 22, 1, tone, 256U);
-    ng_blend(left, y - 5, 1, 10, tone, 256U);
-    ng_blend(left + 21, y - 5, 1, 10, tone, 256U);
-    ng_blend(left + 22, y - 3, 2, 6, tone, 256U);
-    ng_blend(left + 2, y - 3, (battery_percent * 18 + 99) / 100, 6, tone, 256U);
+    if (bar_clock()) (void)ng_text(&ng_small_font, x, y, text, NG_MUTED, 256U, 90);
+    int right = end;
+    if (battery_percent >= 0 && battery_percent <= 100) {
+        u32 tone = charging_state == 1 ? 0x9fe0b0U : battery_percent <= 15 ? 0xf0a090U : NG_MUTED;
+        if (bar_battery_icon()) {
+            int left = right - 24;
+            ng_blend(left, y - 6, 22, 1, tone, 256U);
+            ng_blend(left, y + 5, 22, 1, tone, 256U);
+            ng_blend(left, y - 5, 1, 10, tone, 256U);
+            ng_blend(left + 21, y - 5, 1, 10, tone, 256U);
+            ng_blend(left + 22, y - 3, 2, 6, tone, 256U);
+            ng_blend(left + 2, y - 3, (battery_percent * 18 + 99) / 100, 6, tone, 256U);
+            right -= 30;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            ng_right(&ng_small_font, right, y, text, tone, 256U);
+            right -= ng_width(&ng_small_font, text) + 8;
+        }
+    }
+    (void)draw_bar_marks(ng_mark_fill, right, y - 9, NG_MUTED);
 }
 
 /* ---- constellations ---- */

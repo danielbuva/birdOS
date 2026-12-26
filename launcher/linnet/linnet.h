@@ -730,15 +730,21 @@ static void ln_footer(u32 level) {
     }
 }
 
+static void ln_mark_fill(int x, int y, int w, int h, u32 colour) { ln_fill(x, y, w, h, colour, 256U); }
+
 static void ln_status(void) {
     char text[16];
     u32 n;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    n = append_number(text, 0U, (u32)battery_percent);
-    text[n++] = '%';
-    text[n] = 0;
-    (void)ln_text(&ln_note, 704 - ln_width(&ln_note, text), 54, text,
-                  charging_state == 1 ? 0x3f6a1eU : LN_FADED, 60);
+    int x = 704;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        n = append_number(text, 0U, (u32)battery_percent);
+        text[n++] = '%';
+        text[n] = 0;
+        x -= ln_width(&ln_note, text);
+        (void)ln_text(&ln_note, x, 54, text, charging_state == 1 ? 0x3f6a1eU : LN_FADED, 60);
+        x -= 8;
+    }
+    (void)draw_bar_marks(ln_mark_fill, x, 45, LN_FADED);
 }
 
 /* The letter the lit row begins with, on a scrap of tape beside the heading. */

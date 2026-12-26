@@ -544,10 +544,19 @@ static void mp_place(u32 i, u32 count) {
 
 /* ---- what stands round every screen ---- */
 
+static void mp_mark_fill(int x, int y, int w, int h, u32 colour) { mp_fill(x, y, w, h, colour); }
+
 static void mp_battery(void) {
     char text[8];
     u32 length;
-    if (battery_percent < 0 || battery_percent > 100) return;
+    int shown = battery_percent >= 0 && battery_percent <= 100 && bar_battery();
+    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) {
+        int wide = !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+        int end = shown ? 606 : 712;
+        mp_box(end - wide - 12, 8, wide + 12, 28, 12, MP_INK, 0U);
+        (void)draw_bar_marks(mp_mark_fill, end - 6, 13, MP_WHITE);
+    }
+    if (!shown) return;
     u32 tone = charging_state == 1 ? 0x7fe0a0U : battery_percent <= 15 ? 0xff8a70U : MP_WHITE;
     mp_box(612, 8, 100, 28, 12, MP_INK, 0U);
     mp_box(622, 15, 30, 14, 3, tone, 0U);
@@ -1041,10 +1050,10 @@ static u32 mp_regions(struct mp_region *part) {
     h = mp_hash_word(h, (u32)selected_can_be_favorite() + 2U * (u32)(random_scope() != RANDOM_NONE) +
                             4U * mp_here() + 64U * (u32)pending_replacement);
     part[n++] = (struct mp_region){0, 444, MP_W, MP_H, h};
-    h = mp_hash_word(2166136261U, (u32)battery_percent * 4U + (u32)(charging_state == 1));
+    h = mp_hash_word(2166136261U, (u32)battery_percent * 4U + (u32)(charging_state == 1) + (menu_marks << 16));
     if (view == VIEW_MENU && !menu_page) {
         u32 count = mp_places();
-        part[n++] = (struct mp_region){608, 4, MP_W, 40, h};
+        part[n++] = (struct mp_region){540, 4, MP_W, 40, h};
         for (u32 i = 0U; i < count; i++) {
             struct mp_spot at = mp_spot_of(i, count);
             u32 sparkle = 0U;

@@ -354,15 +354,18 @@ static const char *ow_title(void) {
     return menu_node[node].label;
 }
 
+static void ow_mark_fill(int x, int y, int w, int h, u32 colour) { ow_box(ow_frame, x / 2, y / 2, (w + 1) / 2, (h + 1) / 2, colour, 256U); }
+
 static void ow_header(int right) {
     char text[8];
     int end = right - 6;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
         end = ow_text_end(end, 8, text, charging_state == 1 ? 0x9be08cU : OW_QUIET) - 6;
     }
+    end = draw_bar_marks(ow_mark_fill, end * 2, 14, OW_QUIET) / 2;
     (void)ow_text(12, 8, ow_title(), OW_WARM, (end - 12) / 6);
     ow_box(ow_frame, 9, 17, right - 12, 1, OW_WARM, 70U);
 }

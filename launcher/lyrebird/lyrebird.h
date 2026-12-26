@@ -1110,16 +1110,24 @@ static void lb_list(void) {
     }
 }
 
+static void lb_mark_fill(int x, int y, int w, int h, u32 colour) { lb_fill(x, y, w, h, colour, 256U); }
+
 static void lb_status(void) {
     char text[8];
-    u32 length;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
+    u32 length = 0U;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+    }
     text[length] = 0;
-    int x = 704 - lb_width(&lb_small, text);
+    int number = length ? lb_width(&lb_small, text) : 0;
+    int marks = !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+    if (!number && !marks) return;
+    int x = 704 - number - (number && marks ? 6 : 0) - marks;
     lb_round(x - 14, 12, 704 - x + 22, 26, 12, lb_paper(), 200U);
-    (void)lb_text(&lb_small, x - 4, 25, text, charging_state == 1 ? lb_mark() : lb_ink(), 256U, 60);
+    (void)draw_bar_marks(lb_mark_fill, x - 4 + marks, 16, lb_ink());
+    if (number)
+        (void)lb_text(&lb_small, 700 - number, 25, text, charging_state == 1 ? lb_mark() : lb_ink(), 256U, 60);
 }
 
 /* ---- the frame ---- */

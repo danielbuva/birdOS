@@ -824,21 +824,31 @@ static void lk_heading(void) {
     }
 }
 
+static void lk_mark_fill(int x, int y, int w, int h, u32 colour) { lk_band(x, y, w, h, colour, 210U); }
+
 static void lk_status(void) {
     char text[8];
     u32 length, tone = charging_state == 1 ? 0x8ee08eU : 0xffffffU;
     int x = 696, y = 24;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    x -= lk_width(&lk_small, text);
-    (void)lk_text(&lk_small, x, y, text, 0xffffffU, 210U, 60);
-    x -= 36;
-    lk_band(x, y - 7, 26, 2, tone, 210U), lk_band(x, y + 5, 26, 2, tone, 210U);
-    lk_band(x, y - 7, 2, 14, tone, 210U), lk_band(x + 24, y - 7, 2, 14, tone, 210U);
-    lk_band(x + 26, y - 3, 3, 6, tone, 210U);
-    lk_band(x + 4, y - 3, battery_percent * 18 / 100, 6, tone, 210U);
+    if (battery_percent >= 0 && battery_percent <= 100) {
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            x -= lk_width(&lk_small, text);
+            (void)lk_text(&lk_small, x, y, text, 0xffffffU, 210U, 60);
+            x -= 7;
+        }
+        if (bar_battery_icon()) {
+            x -= 29;
+            lk_band(x, y - 7, 26, 2, tone, 210U), lk_band(x, y + 5, 26, 2, tone, 210U);
+            lk_band(x, y - 7, 2, 14, tone, 210U), lk_band(x + 24, y - 7, 2, 14, tone, 210U);
+            lk_band(x + 26, y - 3, 3, 6, tone, 210U);
+            lk_band(x + 4, y - 3, battery_percent * 18 / 100, 6, tone, 210U);
+            x -= 8;
+        }
+    }
+    (void)draw_bar_marks(lk_mark_fill, x, y - 9, 0xffffffU);
 }
 
 static int lk_hint(int x, const char *button, const char *word) {
