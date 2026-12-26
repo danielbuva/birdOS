@@ -3,8 +3,8 @@ second copy come from ROCKNIX's patches 001, 003 and 004 (GPL-2.0-or-later).
 Saves, the resume point, the end of a dry movie queue, a sound reserve that follows
 the game, the console's language from the handheld's menu, drawing every picture while a PSP
 dialog is up, and a speed limiter that remembers how late a game is when it flips twice
-and skips no picture for being a little late are ours. SDL has read the list of
-controllers already.
+and skips no picture for being a little late are ours. So are buttons
+taken between two pictures as well. SDL has read the list of controllers already.
 
 So is a shorter start. Until they are needed, a game waits no more for the tables
 of Basis texture packs, the 2048x2048 font of the debug displays and the font of
@@ -39,6 +39,21 @@ translated code are not filled with stop marks: they are zeros, which stop as we
  #if PPSSPP_PLATFORM(SWITCH)
  	Jit jitController;
  #endif // PPSSPP_PLATFORM(SWITCH)
+--- a/Common/GPU/OpenGL/GLRenderManager.cpp
++++ b/Common/GPU/OpenGL/GLRenderManager.cpp
+@@ -152,7 +152,11 @@
+ 		// to keep things uniform.
+ 		{
+ 			std::unique_lock<std::mutex> lock(pushMutex_);
+-			pushCondVar_.wait(lock, [this] { return !renderThreadQueue_.empty(); });
++			// birdOS: the thread that draws also takes the buttons. It looks at them every 2 ms while there is
++			// nothing to draw, so that a short press isn't over before the next picture.
++			if (!pushCondVar_.wait_for(lock, std::chrono::milliseconds(2), [this] { return !renderThreadQueue_.empty(); })) {
++				return true;
++			}
+ 			task = renderThreadQueue_.front();
+ 			renderThreadQueue_.pop();
+ 		}
 --- a/Common/Net/Resolve.cpp
 +++ b/Common/Net/Resolve.cpp
 @@ -49,14 +49,16 @@ void Init() {
