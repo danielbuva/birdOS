@@ -49,7 +49,7 @@ def kill(child, name, log):
         print(f"FAIL: timed out reaping test process {name}", file=log)
 
 
-def run(groups, seconds, logs, env, finished):
+def run(groups, seconds, logs, environment, finished):
     """Wake on exit, cancellation or the nearest deadline. No per-test Python wrapper."""
     canceled = 0
 
@@ -80,7 +80,7 @@ def run(groups, seconds, logs, env, finished):
                             try:
                                 tmp = files.enter_context(tempfile.TemporaryDirectory(prefix="bird-test."))
                                 child = subprocess.Popen(command(test), stdin=subprocess.DEVNULL, stdout=log,
-                                                         stderr=subprocess.STDOUT, env=dict(env, TMPDIR=tmp),
+                                                         stderr=subprocess.STDOUT, env=environment(test, tmp),
                                                          start_new_session=True)
                             except OSError as error:
                                 print(f"Cannot start {test}: {error}", file=log, flush=True)

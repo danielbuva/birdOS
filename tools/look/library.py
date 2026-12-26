@@ -49,9 +49,9 @@ def fetch(folder, cover):
     raise SystemExit(f"library: no picture for {folder} {cover}")
 
 
-def picture(game):
+def picture(game, read=fetch):
     from PIL import Image
-    image = Image.open(io.BytesIO(fetch(game["folder"], game["cover"]))).convert("RGB")
+    image = Image.open(io.BytesIO(read(game["folder"], game["cover"]))).convert("RGB")
     image.thumbnail(BOX, Image.Resampling.LANCZOS)
     if os.environ.get("BIRD_COVERS_MARK"):  # pictures.py: find where a film shows covers
         image = Image.new("RGB", image.size, (255, 0, 255))
@@ -92,7 +92,7 @@ def about(game):
             + text(game["maker"], 40) + text("", 40) + text("", 400))
 
 
-def dress(card):
+def dress(card, read=fetch):
     """CARD is what demo.make_card made. One table a system, as the Scraper writes them."""
     art = card / "bird-data/Bird/app-files/scraper"
     art.mkdir(parents=True, exist_ok=True)
@@ -106,7 +106,7 @@ def dress(card):
             width = height = 0
             data = b""
             if game["cover"] != "-":
-                image = picture(game)
+                image = picture(game, read)
                 width, height = image.size
                 data = bc1(image) + bc1(image.resize((width // 4, height // 4)))
                 data += bytes(-len(data) % 512)

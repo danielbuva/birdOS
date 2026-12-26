@@ -14,6 +14,12 @@ Keep a test off the list if it uses a fixed port or socket, looks at
 other processes, mounts files, or starts several large jobs of its own.
 New tests run alone.
 
+The runner prepares sample folders and cover tables the first time a
+menu tour needs them. It generates the pictures locally. Tours use their
+own copies and run the real menu each time. When the run ends, the runner
+removes the shared files. Making a film outside the suite still uses the
+usual sample library.
+
 For a local change, preview the tests and then run them.
 
 ```sh

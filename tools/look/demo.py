@@ -80,6 +80,14 @@ COLLECTIONS = {
 
 
 def make_card(card):
+    if os.environ.get("BIRD_TEST_FIXTURES"):
+        import host_fixtures
+        inputs = GAMES, MEDIA, RECENT, FAVORITES, COLLECTIONS, os.environ.get("BIRD_HOME_STYLE")
+        return host_fixtures.copy_card(card, inputs, create_card)
+    create_card(card)
+
+
+def create_card(card):
     state = card / "bird-data/Bird/state"
     state.mkdir(parents=True)
     ext = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PSX": "chd", "FC": "nes", "GBC": "gbc"}
@@ -122,7 +130,11 @@ def main():
         if extra.exists():
             subprocess.run([sys.executable, "-B", extra, tmp / "storage"], check=True)
         if not os.environ.get("BIRD_NO_COVERS"):  # set for a film with no network
-            library.dress(tmp / "storage")
+            if os.environ.get("BIRD_TEST_FIXTURES"):
+                import host_fixtures
+                host_fixtures.dress(tmp / "storage", library)
+            else:
+                library.dress(tmp / "storage")
         battery = tmp / "sys/class/power_supply/battery"
         battery.mkdir(parents=True)
         (battery / "capacity").write_text("64\n")

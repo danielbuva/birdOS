@@ -1,6 +1,18 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Parallel host tests use disposable files and private endpoints."""
 
+# The menu tours. Only these share the sample folders and covers that
+# tools/look/host_fixtures.py prepares once a run.
+TOUR_NAMES = set("""
+albatross amber artbook avocet bellbird birdcube birdtext bladebird bowerbird bunting cardinal chorus
+cockatoo condor cormorant courser crossbill dipper duckling dunnock egret familiar fantail finch gannet
+goldcrest goshawk halcyon heron hummingbird jay jotter kestrel kingfisher lark lifelist linnet lookout
+lorikeet lovebird lyrebird magpie merlin nightingale nightjar nuthatch oriole owlet peacock phoebe
+pigeonholes pipit plover puffin raven roadrunner robin roller roost sandpiper shearwater shrike siskin
+skylark sparrow stopover swift tanager tern toucan treecreeper tumbler turnstone violetear wagtail warbler
+waxbill waxwing weaver wheelbird xmbird
+""".split())
+
 # List names, not patterns. Keep new tests alone until their files, sockets
 # and child processes have been checked. See docs/CLOUD_HOST_RUNNER.md.
 PARALLEL = {"test_selection.py"}
@@ -24,7 +36,7 @@ fat-cut-check fat-fsinfo-proof fetch-cart-labels file-transfer-page file-transfe
 filesystem-normal-guest-host fit-root-timestamp-patch fixed-controller-profile fixed-xor-decoder
 folder-first frame-power frame-tools frontend-tree game-menu game-notes game-patches
 gaming-inventory genesis-pgo-host go-back guest-diagnostics guide h700-pll-search h700-reclock
-h700-retime handheld hdmi-off-dtb hdmi-route host-selection host-socket-probe host-systemd-fixture
+h700-retime handheld hdmi-off-dtb hdmi-route host-socket-probe host-systemd-fixture
 host-wait idle-attribution import-os-saves import-screen input-scan-time joypad-irq-transform
 kept-names kernel-bird-init-fragment kernel-debug-options kernel-names kiosk-menu launch-split
 launch-views launcher-action-trace launcher-catalog launcher-menu launcher-state-controls

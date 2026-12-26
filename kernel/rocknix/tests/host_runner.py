@@ -10,8 +10,10 @@ import sys
 import tempfile
 import time
 
-from host_schedule import LONG, PARALLEL
+from host_schedule import LONG, PARALLEL, TOUR_NAMES
 from host_test_deadline import run
+
+TOURS = {f"test-{name}.sh" for name in TOUR_NAMES}
 
 
 def discover(words):
@@ -112,10 +114,17 @@ def main(words):
     def finished(test, status, duration):
         results[test] = status, duration
 
+    def environment(test, tmp):
+        child = dict(env, TMPDIR=tmp)
+        if test.name in TOURS:
+            child["BIRD_TEST_FIXTURES"] = fixtures
+        return child
+
     start = time.monotonic()
     if int(jobs) > 1:
         print(f"Running reviewed host fixtures with up to {jobs} workers; all other tests serially.", flush=True)
-    canceled = run(groups(tests, int(jobs)), int(deadline), logs, env, finished)
+    with tempfile.TemporaryDirectory(prefix="bird-fixtures.") as fixtures:
+        canceled = run(groups(tests, int(jobs)), int(deadline), logs, environment, finished)
     if canceled:
         return canceled
     times = os.environ.get("BIRD_TEST_TIMES")
