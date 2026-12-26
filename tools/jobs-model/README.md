@@ -11,9 +11,11 @@ describes the supervisor, the runner, what is on the card, a canceled download a
 | The job goes when the whole file has its name | The download is forgotten |
 | A canceled job is taken from the list | The menu shows a download that isn't there |
 
-The code is not on `main` yet. The first and the last rule were missing in it on 2026-12-26. The real runner is stopped
+The first and the last rule were missing in the code on 2026-12-26, before it came to `main`. The real runner is stopped
 at 40 different moments in `kernel/rocknix/tests/test-app-start.py`, and the real download is cut in
 `tools/cloud/check-update-writes.py`.
+
+Behind a shut lid: [lid.blood](../music-model/README.md#behind-the-shut-lid).
 
 Not described: Wi-Fi (the [Wi-Fi model](../wifi-model/README.md)), the battery, failed tries, two jobs in turn.
 

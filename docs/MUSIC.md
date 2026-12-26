@@ -55,7 +55,8 @@ a handheld.
   `/run/bird/stay-awake`, the lock of [APPS](APPS.md). Neither does with the
   setting off (`Bird/state/lid-sound`). Closed with only the keeper's lock, the
   foreground app is frozen and the processor and graphics clocks go to their
-  lowest. An app that holds `stay-awake` itself keeps running.
+  lowest. An app that holds `stay-awake` itself keeps running. With the setting
+  off the music rests beside such an app too.
 - Time with the lid closed doesn't count as screen time.
 - `bird-scope` says what starts (`content game|listen|watch|app`), so the
   keeper can lower, pause or end. A menu with nothing playing pays one failed

@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace lid
+
+test "lid: as it should be" { explore("lid: as it should be", .{}, false) }
+
+test "lid: a download doesn't count" { explore("lid: a download doesn't count", .{ job_counts: false }, true) }
+test "lid: nobody says rest for a download" { explore("lid: nobody says rest for a download", .{ job_rests: false, off_rests: false }, true) }
+test "lid: LID AUDIO off beside the scraper" { explore("lid: LID AUDIO off beside the scraper", .{ off_rests: false }, true) }
+test "lid: headphones pulled out change nothing" { explore("lid: headphones pulled out change nothing", .{ pull_ends: false }, true) }
+test "lid: headphones pulled out beside a download" { explore("lid: headphones pulled out beside a download", .{ pull_spares: false }, true) }
+test "lid: only the first look stops a game" { explore("lid: only the first look stops a game", .{ each_look: false }, true) }
+test "lid: the lowest clocks for a download" { explore("lid: the lowest clocks for a download", .{ clocks_stay: false }, true) }
+test "lid: the clocks stay down once they are" { explore("lid: the clocks stay down once they are", .{ clocks_back: false }, true) }
+test "lid: a lock counts at 10 percent" { explore("lid: a lock counts at 10 percent", .{ low_counts: false }, true) }
+
+pub fn explore(name: str, m: Rules, broken: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Rules, S, A>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${name}: PROVED states=${states} edges=${edges}")
+            }
+            assert !broken
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            assert broken
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}

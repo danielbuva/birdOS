@@ -22,6 +22,20 @@ battery in a bag.
 [replay.py](replay.py) tells the real [program](../../docs/MUSIC.md) random words, also those that `bird-standby` says at the lid, with a player that only
 pretends to play, and compares it with the model after each. On 2026-12-26, 300 of 300 runs agree.
 
+## Behind the shut lid
+
+`lid.blood` is the loop of `bird-standby` that decides, look by look, what goes on in the dark: an app that stays awake (the radio, or
+the scraper without sound), kept music, a download, a game that opens late, LID AUDIO, headphones pulled out and 10 percent, in any
+order. 1,609 states. Each of its nine rules left out breaks something.
+
+It found three faults on 2026-12-26, all repaired, with a test each in `kernel/rocknix/tests/test-bird-standby-awake.py`:
+
+- Headphones pulled out of an app that sounds put the handheld to sleep, and a download beside it ended.
+- With LID AUDIO off, kept music went on beside an app that stays awake, such as the scraper.
+- A download that starts beside music ran at the lowest clocks to its end.
+
+Headphones pulled out also stop an app without sound, as nothing tells `bird-standby` which of them sounds.
+
 ## The menu's own music
 
 `menu.blood` is `bird-chime`: clicks, the person's files or the built-in tune, and who makes them silent. `menu-replay.py` runs its
