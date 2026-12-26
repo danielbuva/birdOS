@@ -14,7 +14,7 @@
 
 static ssize_t proc_text(int pid, const char *file, char *text, size_t n)
 {
-    char path[32];
+    char path[64];
     snprintf(path, sizeof(path), "/proc/%d/%s", pid, file);
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     ssize_t got = fd < 0 ? -1 : read(fd, text, n - 1);
@@ -136,19 +136,59 @@ static bool ask_everyone(const char *procs)
     return n >= 0;
 }
 
-/* What the group has written to the card so far, without its log. A game that
- * still writes is saving and not hanging. */
+/* Whether a thread waits for the card, as in fsync: nothing can end that wait. */
+static bool waits_for_card(int pid)
+{
+    char path[64], text[1024], *tail;
+    struct dirent *thread;
+    bool waits = false;
+    snprintf(path, sizeof(path), "/proc/%d/task", pid);
+    DIR *threads = opendir(path);
+    while (threads && !waits && (thread = readdir(threads))) {
+        snprintf(path, sizeof(path), "task/%.12s/stat", thread->d_name);
+        waits = *thread->d_name != '.' && proc_text(pid, path, text, sizeof(text)) > 0 &&
+                (tail = strrchr(text, ')')) && !strncmp(tail, ") D", 3);
+    }
+    if (threads)
+        closedir(threads);
+    return waits;
+}
+
+/* A number that changes with every write of the group, without its log. A game that still
+ * writes is saving and not hanging. The files that a program has open for writing say
+ * it: each write changes when the file was last written. One that is only open, like a
+ * settings file, changes nothing. /proc/PID/io would say it too, but birdOS's kernel
+ * doesn't count that. Files in memory don't matter, the sound server's are among them. */
 static unsigned long long written(const char *procs)
 {
     int pids[MEMBERS], n = members(procs, pids);
-    unsigned long long all = 0, one;
-    char text[512], *at;
+    unsigned long long all = 0;
     for (int i = 0; i < n; i++) {
+        char text[512];
+        struct dirent *entry;
+        bool any = false;
         if (proc_text(pids[i], "comm", text, sizeof(text)) > 0 && !strcmp(text, "tee\n"))
             continue;
-        if (proc_text(pids[i], "io", text, sizeof(text)) > 0 && (at = strstr(text, "\nwrite_bytes: ")) &&
-            sscanf(at, " write_bytes: %llu", &one) == 1)
-            all += one;
+        snprintf(text, sizeof(text), "/proc/%d/fd", pids[i]);
+        DIR *open_files = opendir(text);
+        while (open_files && (entry = readdir(open_files))) {
+            int at = dirfd(open_files);
+            struct stat link, file;
+            struct statfs where;
+            /* The link's own rights say how the file was opened. */
+            if (*entry->d_name == '.' || fstatat(at, entry->d_name, &link, AT_SYMLINK_NOFOLLOW) ||
+                !(link.st_mode & S_IWUSR) || fstatat(at, entry->d_name, &file, 0) || !S_ISREG(file.st_mode))
+                continue;
+            snprintf(text, sizeof(text), "/proc/%d/fd/%.16s", pids[i], entry->d_name);
+            if (statfs(text, &where) || where.f_type == TMPFS_MAGIC)
+                continue;
+            any = true;
+            all += (file.st_ino * 31 + file.st_size) * 31 + file.st_mtim.tv_sec * 1000000000ull + file.st_mtim.tv_nsec;
+        }
+        if (open_files)
+            closedir(open_files);
+        if (any && waits_for_card(pids[i]))
+            all += ticks_now();
     }
     return all;
 }

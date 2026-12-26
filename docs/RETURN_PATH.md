@@ -388,8 +388,12 @@ the game gets no chance to save. birdOS answers the same buttons itself, so a po
 2. The helpers can't end a game any more. They look for `pkill` on a path where there is none. PortMaster's files stay as they are, since it updates itself.
 3. The script then does its rest, as it does when one leaves by the game's own menu. A game it starts after that is asked once it is a second old.
    What is still there two seconds after the game has gone, and writes nothing, is asked as well.
-4. Force comes after four seconds, as before, but not while the game still writes to the card (`write_bytes` in `/proc/PID/io`), up to 20 seconds.
-   Only emulators with a sign of their own had that until now.
+4. Force comes after four seconds, as before, but not while the game still writes to the card, up to 20 seconds. The files that it has open for
+   writing say so: four times a second bird-scope looks at when each was last written and how large it is. A thread that waits for the card
+   while such a file is open counts as well (`fsync`). A log or a settings file that is only open changes nothing, so a game that hangs is still ended
+   after four seconds. After those four, one that writes nothing for a whole second and doesn't compute either is taken for hanging,
+   also if it only paused between two parts of its save. PSP and DS games have the same limit. RetroArch says itself when it saves.
+   Build 23 asked `/proc/PID/io` instead, which [our kernel doesn't have](IDLE_MEMORY.md), so on C a save of ten seconds was cut off, 5 of 5 times.
 
 **On C.** Three ports of our own, one for each helper, save in their last second and take 1.1 to 1.4 s for it. Two real ones, 6 Feet Under and A Tower
 in the Forest, were timed only. Milliseconds from Select + Start to the usable menu:
