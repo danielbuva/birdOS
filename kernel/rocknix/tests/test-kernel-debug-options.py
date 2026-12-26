@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The kernel recipe refuses a configuration with a bug checker on."""
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -30,4 +31,12 @@ for name in ("asan.config", "kcsan.config"):
     assert checkers, name
     for line in checkers:
         assert not passes(release + line + "\n"), line
+
+# The kernel with checkers takes the recipe's configuration part. A switch that stands above it has to be handed over.
+build = (ROOT / "tools/cloud/debug-kernel/build.sh").read_text()
+start = recipe.index("\ncp /integration/trim/expected/tier1-none.config")
+above, part = recipe[:start], recipe[start:recipe.index('cp .config "$out/config"')]
+handed = set(re.search(r"s/\^\\\((.*?)\\\)=", build)[1].split("\\|")) | set(re.findall(r"^    echo (\w+)=[01]$", build, re.M))
+used = {name for name in re.findall(r"^(\w+)=[01]$", above, re.M) if re.search(r"\$" + name + r"\b", part)}
+assert "hdmi_modules" in used and used <= handed, used - handed
 print("PASS")

@@ -83,3 +83,12 @@ was taken on `kcsan` and `locks` (seen with a temporary print, not committed). P
 by each kernel. No report came from our changes. Reports: the power-off lock above, and under KCSAN two
 races in plain Linux (`xas_clear_mark`/`xas_find_marked` and `_find_next_bit`). The other guest checks
 were not repeated on these kernels.
+
+## Third run, 2026-12-26, build 23's kernel source (`5f1421b0`), guest
+
+The shorter waits, names and tests of build 23 (`start_names`, `driver_bits`, `nodes_beside`, `quiet_retry`), `unused_calls_off`, `only_a53` and
+`a53_plain`. `nameless` and `drop_unreached` are left out, because a checker needs the names and finds some of its places by their sections. One run each of `asan`
+and `kcsan`: every step done, every save read back right. No report came from our changes. The only two are known and plain Linux's: the
+power-off lock under `asan`, `xas_clear_mark`/`xas_find_marked` under `kcsan`.
+Needs `dosfstools`, `exfatprogs` and `fdisk`. Ubuntu's source package of QEMU 8.2.2 builds with `--disable-install-blobs` once
+`unpack_edk2_blobs` in `pc-bios/meson.build` is false.
