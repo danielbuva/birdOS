@@ -269,6 +269,7 @@ enum action { NOTHING, SAVE, UP, DOWN, LEFT, RIGHT, SMALLER, BIGGER, BACKWARD, F
  * still held, and letting it go must not close it again. */
 static bool menu_down;
 static bool leaving;            /* asked for the game while a list was up */
+static const char reader_help[] = "X CONTENTS  Y SEARCH";
 
 static enum action next_action(bool unsaved)
 {
@@ -687,15 +688,19 @@ static int read_text(const char *path)
     if (!wrap(&t, p.size == 0 || p.size == 1 ? p.size : fitting_size(&t)))
         goto failed;
     t.top = line_at(&t, p.at);
-    bool unsaved = false, marking = false;
-    const char *note = "X CONTENTS  Y SEARCH";
+    bool unsaved = false, marking = false, redraw = true;
+    const char *note = reader_help;
     int result;
     for (;;) {
         clamp(&t);
-        draw_text(&t, path, marking ? find : NULL, note);
+        if (redraw)
+            draw_text(&t, path, marking ? find : NULL, note);
         enum action a = next_action(unsaved);
         int old = t.top;
-        note = "X CONTENTS  Y SEARCH";
+        /* A release or a saved place can clear a search hint. Otherwise
+         * the reader is still looking at the same picture. */
+        redraw = note != reader_help || (a != NOTHING && a != SAVE);
+        note = reader_help;
         if (a == LEAVE_MENU || a == LEAVE_GAME || a == OTHER) {
             result = a == OTHER ? -1 : a == LEAVE_GAME ? GUIDE_TO_GAME : GUIDE_TO_MENU;
             break;

@@ -216,8 +216,8 @@ static int read_pages(const char *path)
         p.page = 0;
     p.y = (int)(was.at % 100000) * zoom_width[p.zoom] / KIT_W;
     int drawn = -1, zoomed = -1, result = GUIDE_TO_MENU;
-    bool unsaved = false, failed = false;
-    const char *note = "X CONTENTS  Y SEARCH";
+    bool unsaved = false, failed = false, redraw = true;
+    const char *note = reader_help;
 #define AT() ((long long)p.page * 100000 + p.y * KIT_W / zoom_width[p.zoom])
     for (;;) {
         if (drawn != p.page || zoomed != p.zoom) {
@@ -229,10 +229,12 @@ static int read_pages(const char *path)
             zoomed = p.zoom;
         }
         pages_clamp(&p);
-        pages_draw(&p, path, note);
+        if (redraw)
+            pages_draw(&p, path, note);
         enum action a = next_action(unsaved);
         int page = p.page, y = p.y, turn = 0;
-        note = "X CONTENTS  Y SEARCH";
+        redraw = note != reader_help || (a != NOTHING && a != SAVE);
+        note = reader_help;
         if (a == LEAVE_MENU || a == LEAVE_GAME || a == OTHER) {
             result = a == OTHER ? -1 : a == LEAVE_GAME ? GUIDE_TO_GAME : GUIDE_TO_MENU;
             break;

@@ -291,6 +291,28 @@ class Reader(unittest.TestCase):
         app.press("y")                                          # Menu + Y: back to the game
         self.assertEqual(app.end(), 0)
 
+    def test_release_and_place_timer_leave_the_picture_alone(self):
+        self.long_guide()
+        app = self.start()
+        first = app.pixels()
+        app.send(1, KEYS["down"], 1)
+        time.sleep(0.1)
+        moved = app.pixels()
+        # A mark in the test panel disappears if the reader draws again,
+        # even if it would have drawn exactly the same picture.
+        with app.panel.open("r+b") as panel:
+            panel.write(b"mark")
+        app.send(1, KEYS["down"], 0)
+        time.sleep(0.9)
+        quiet = app.pixels()
+        app.press("up", settle=0.1)
+        back = app.pixels()
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+        self.assertNotEqual(first, moved)
+        self.assertEqual(quiet, b"mark" + moved[4:])
+        self.assertEqual(back, first)
+
     def test_download(self):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Api)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -374,9 +396,14 @@ for command, pieces in {steps!r}:
         app.press("down")
         app.press("a", settle=0.2)
         after = app.pixels()[start:start + len(two)]
+        with app.panel.open("r+b") as panel:
+            panel.write(b"mark")
+        time.sleep(0.8)
+        quiet = app.pixels()[:4]
         app.press("b")
         self.assertEqual(app.end(), 0)
         self.assertEqual((before, after), (one, two))
+        self.assertEqual(quiet, b"mark")
         self.assertEqual(self.places()[str(self.game.with_suffix(".pdf"))], ["100000", "0"])
 
     def test_a_stalled_drawer_shows_the_same_errors_as_a_broken_file_or_page(self):
