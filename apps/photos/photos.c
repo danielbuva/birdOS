@@ -73,15 +73,24 @@ static int by_name(const void *a, const void *b)
     return strverscmp(((const struct entry *)a)->name, ((const struct entry *)b)->name);
 }
 
+static struct dirent *next_file(DIR *dir, int *error)
+{
+    errno = 0;
+    struct dirent *e = readdir(dir);
+    if (!e && errno)
+        *error = DAMAGED;
+    return e;
+}
+
 /* Only names are read here, so thousands of pictures cost one directory each. */
-static void find_albums(const char *folder, const char *title, int deeper)
+static int find_albums(const char *folder, const char *title, int deeper)
 {
     DIR *dir = opendir(folder);
     struct dirent *e;
-    int pictures = 0;
+    int pictures = 0, error = 0;
     if (!dir)
-        return;
-    while ((e = readdir(dir))) {
+        return errno == ENOENT ? 0 : DAMAGED;
+    while ((e = next_file(dir, &error))) {
         if (*e->d_name == '.')
             continue;
         char path[1024];
@@ -89,21 +98,36 @@ static void find_albums(const char *folder, const char *title, int deeper)
             continue;
         int kind = e->d_type;
         struct stat st;
-        if (kind == DT_UNKNOWN && !stat(path, &st))
+        if (kind == DT_UNKNOWN) {
+            if (stat(path, &st)) {
+                if (errno != ENOENT)
+                    error = DAMAGED;
+                continue;
+            }
             kind = S_ISDIR(st.st_mode) ? DT_DIR : S_ISREG(st.st_mode) ? DT_REG : DT_UNKNOWN;
-        if (kind == DT_DIR && deeper)
-            find_albums(path, e->d_name, deeper - 1);
-        else if (kind == DT_REG && picture_name(e->d_name))
+        }
+        if (kind == DT_DIR && deeper) {
+            int problem = find_albums(path, e->d_name, deeper - 1);
+            if (problem)
+                error = problem;
+        } else if (kind == DT_REG && picture_name(e->d_name))
             pictures++;
     }
     closedir(dir);
     if (!pictures)
-        return;
+        return error;
     struct album *more = realloc(albums, sizeof(*albums) * (size_t)(album_count + 1));
     if (!more)
-        return;
+        return TOO_BIG;
     albums = more;
-    albums[album_count++] = (struct album){ strdup(folder), strdup(title), pictures };
+    struct album a = { strdup(folder), strdup(title), pictures };
+    if (!a.folder || !a.title) {
+        free(a.folder);
+        free(a.title);
+        return TOO_BIG;
+    }
+    albums[album_count++] = a;
+    return error;
 }
 
 /* ---- Memory shared with the workers ---- */
@@ -777,30 +801,29 @@ static bool open_album(struct album *a)
         return false;
     }
     entry = NULL;
-    int room = 0;
-    bool ok = true;
-    while ((e = readdir(dir))) {
+    int room = 0, error = 0;
+    while ((e = next_file(dir, &error))) {
         if (!picture_name(e->d_name) || e->d_type == DT_DIR)
             continue;
         if (count == room) {
             room = room ? room * 2 : 256;
             struct entry *more = realloc(entry, sizeof(*entry) * (size_t)room);
             if (!more) {
-                ok = false;
+                error = TOO_BIG;
                 break;
             }
             entry = more;
         }
         char *name = strdup(e->d_name);
         if (!name) {
-            ok = false;
+            error = TOO_BIG;
             break;
         }
         entry[count++] = (struct entry){ name, NOTHING, NOTHING, 0 };
     }
     closedir(dir);
-    if (!ok || !count || !places_open()) {
-        kit_message("PHOTOS", reason(ok && !count ? DAMAGED : TOO_BIG));
+    if (error || !count || !places_open()) {
+        kit_message("PHOTOS", reason(error ? error : count ? TOO_BIG : DAMAGED));
         return false;
     }
     qsort(entry, (size_t)count, sizeof(*entry), by_name);
@@ -948,24 +971,31 @@ int main(int argc, char **argv)
         char *name = strrchr(argv[1], '/');
         one = (struct album){ *argv[1] ? argv[1] : "/", name ? name + 1 : argv[1], 0 };
         if (open_album(&one)) {
-            for (int i = 0; i < count; i++)
-                if (!strcmp(entry[i].name, slash + 1))
-                    chosen = i;
-            look(false);
+            while (chosen < count && strcmp(entry[chosen].name, slash + 1))
+                chosen++;
+            if (chosen < count)
+                look(false);
+            else
+                kit_message("PHOTOS", reason(DAMAGED));
         }
         close_album();
     } else {
         snprintf(path, sizeof(path), "%s/Photos", media ? media : ".");
-        find_albums(path, "Photos", 3);
+        int error = find_albums(path, "Photos", 3);
         if (album_count)
             qsort(albums, (size_t)album_count, sizeof(*albums), by_title);
         if (roms) {
             snprintf(path, sizeof(path), "%s/screenshots", roms);
-            find_albums(path, "Screenshots", 1);
+            int problem = find_albums(path, "Screenshots", 1);
+            if (problem)
+                error = problem;
         }
-        if (!album_count)
-            nothing();
-        else if (album_count > 1)
+        if (error)
+            kit_message("PHOTOS", reason(error));
+        if (!album_count) {
+            if (!error)
+                nothing();
+        } else if (album_count > 1)
             folders();
         else {
             if (open_album(&albums[0]))

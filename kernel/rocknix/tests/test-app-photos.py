@@ -137,7 +137,8 @@ class Photos(unittest.TestCase):
 
     def open(self, *words):
         self.app = App([str(WORK / "bin/photos"), *words],
-                       env={"BIRD_MEDIA": str(self.media), "BIRD_APP": str(WORK), "HOME": str(self.media),
+                       env={"BIRD_MEDIA": str(self.media), "BIRD_ROMS": str(self.media),
+                            "BIRD_APP": str(WORK), "HOME": str(self.media),
                             "BIRD_START_PICTURE": str(self.media / "start.rgb")})
 
     def pixel(self, x, y):
@@ -345,6 +346,38 @@ class Photos(unittest.TestCase):
     def test_nothing_there(self):
         self.open()
         time.sleep(0.3)
+        self.leave(1)
+
+    def error_screen(self):
+        end = time.monotonic() + 3
+        while not any(self.app.pixels()[-4:]):
+            self.assertIsNone(self.app.process.poll())
+            self.assertLess(time.monotonic(), end)
+            time.sleep(0.02)
+        screen = self.app.pixels()
+        self.assertGreater(len(set(screen)), 4)   # an error has more colors than a plain background
+        return screen
+
+    def test_missing_picture_does_not_open_a_neighbor(self):
+        def error(path):
+            self.open(str(path))
+            screen = self.error_screen()
+            self.leave(1)
+            return screen
+
+        missing = error(self.folder / "gone" / "one.png")
+        self.assertEqual(error(self.folder / "one.png"), missing)
+        png(self.folder / "other.png", 200, 200, bytes(RED) * 40000)
+        self.assertEqual(error(self.folder / "one.png"), missing)
+
+    def test_unreadable_album_does_not_hide_the_others(self):
+        # The screenshots path is not a directory. Show one error, then the good album.
+        (self.media / "screenshots").touch()
+        png(self.folder / "one.png", 200, 200, bytes(BLUE) * 40000)
+        self.open()
+        self.error_screen()
+        self.app.press("a")
+        self.until(120, 120, BLUE)
         self.leave(1)
 
     @unittest.skipUnless(HEIC, "libheif and heif-enc are not here")
