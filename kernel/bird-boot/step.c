@@ -6,8 +6,21 @@
  */
 #include "boot.h"
 
-#define LAST 3		/* starts in a row that may fail before it stops and shows it */
-#define SPARED 4	/* the spare build has started, and that did not finish. U-Boot makes it 3 */
+/*
+ * The one rule: every start raises the count before anything of a build runs, and only
+ * a system that runs clears it. The last starts of a chain, and what each may do:
+ *
+ *   0       START
+ *   1, 2    START without DMA to see what is there, then U-Boot, which counts too
+ *   3       the spare build, which counts as 4. If there is none, U-Boot
+ *   4       U-Boot once more
+ *   5       the light, and all tries again for the next switch-on
+ *
+ * U-Boot leaves the count to a build that says when it runs (count.patch), so a
+ * Linux that dies early under either ends here as well.
+ */
+#define LAST 3		/* starts in a row that may fail before the build itself is given up */
+#define SPARED 4	/* the spare build has started, and that did not finish. U-Boot makes it 5 */
 
 static struct step count(enum next next, u32 count)
 {
@@ -38,10 +51,17 @@ int trial_step(u32 *word)
 	return TRIAL_NONE;
 }
 
-/* Before anything is read. NEXT_UBOOT: read START the slow way first, if there are two parts. */
+/* Before anything is read. */
 struct step step_begin(u32 unfinished)
 {
-	return unfinished ? keep(NEXT_UBOOT) : count(NEXT_START, 1);
+	if (!unfinished)
+		return count(NEXT_START, 1);
+	if (unfinished < LAST)
+		return keep(NEXT_LOOK);
+	if (unfinished == LAST)
+		return keep(NEXT_SPARE);
+	/* The next switch-on begins anew, so the count goes before the stop. */
+	return unfinished == SPARED ? keep(NEXT_UBOOT) : count(NEXT_STOP, 0);
 }
 
 /* The selector and START have been read, or not. alone: START says that U-Boot can't start its kernel. */
@@ -49,33 +69,28 @@ struct step step_read(u32 unfinished, int read, bool alone)
 {
 	if (!unfinished)
 		return read == OK ? keep(NEXT_START) : step_back(read, false);
-	/*
-	 * Nobody knows then if U-Boot can start this build. It would run without its
-	 * watchdog and leave a count that stops the next start as well. Look once more.
-	 */
-	if (read == BROKEN && unfinished == LAST - 1)
-		return count(NEXT_RESTART, LAST);
-	if (read != OK || !alone)
-		return keep(NEXT_UBOOT);
-	return unfinished < LAST ? count(NEXT_START, unfinished + 1) : count(NEXT_STOP, 0);
+	return read == OK && alone ? count(NEXT_START, unfinished + 1) : keep(NEXT_UBOOT);
 }
 
 /*
- * Look for the spare build? due: the selector says that its build has a START,
- * or none names a kernel. A build from before the split is never missing one.
- * Never because of an unfinished start alone: a person who switches off says
- * nothing about the build. Only if that START is proven bad, before U-Boot. Or
- * if all tries are used up, before the last one: it can't be read, or U-Boot
- * can't start its kernel. At LAST too a START that is proven bad leads to
- * the spare: its last start may have been switched off, and U-Boot makes a SPARED
- * a LAST. That can't loop, as U-Boot runs without its watchdog and then stops
- * with the light. Only a person's next start comes back here.
+ * Does the other selector say what to start? If this one is gone or knows of no
+ * kernel. One that can't be read may be read next time, or by U-Boot. Not after two
+ * failed starts: U-Boot reads this one only, and has failed with it.
  */
-bool step_spare(u32 unfinished, int read, bool alone, bool due)
+bool step_other(u32 unfinished, int read)
 {
-	if (read == ODD)
-		return due && unfinished < SPARED;
-	return due && unfinished == LAST && (read == BROKEN || alone);
+	return read == ODD || (read == BROKEN && unfinished >= LAST - 1);
+}
+
+/*
+ * Look for the spare build before the count leads there? Only if this build's START is
+ * proven bad. due: the selector says that its build has one, or none names a kernel. A
+ * build from before the split is never missing one. Never because of an unfinished
+ * start: a person who switches off says nothing about the build.
+ */
+bool step_spare(int read, bool due)
+{
+	return due && read == ODD;
 }
 
 struct step step_count_spare(void)
@@ -83,12 +98,19 @@ struct step step_count_spare(void)
 	return count(NEXT_START, SPARED);
 }
 
-/* The spare's START came back. On to what would have come without it. The count stays: no second turn. */
-struct step step_back_spare(int said, struct step without)
+/* The spare's START came back. The count stays, so there is no second turn. */
+struct step step_back_spare(int said)
 {
-	if (said != ODD)
-		return keep(NEXT_RESTART);
-	return without.next == NEXT_UBOOT ? keep(NEXT_UBOOT) : without;
+	return keep(said == ODD ? NEXT_UBOOT : NEXT_RESTART);
+}
+
+/*
+ * All tries are used up and there is no spare. It may have been a person who switched
+ * off early each time, so U-Boot has two more turns before the light.
+ */
+struct step step_no_spare(void)
+{
+	return keep(NEXT_UBOOT);
 }
 
 /* The clock chip keeps no count, so nobody could stop a loop: from here on without the watchdog. */
@@ -110,6 +132,12 @@ struct step step_back(int said, bool alone)
 struct step step_try(struct step step)
 {
 	return step.next == NEXT_UBOOT ? keep(NEXT_RESTART) : step;
+}
+
+/* Neither this build nor U-Boot came to an end, five times. The spare has its turn, or had it. */
+struct step step_no_way(u32 unfinished)
+{
+	return unfinished < LAST ? count(NEXT_RESTART, LAST) : count(NEXT_STOP, 0);
 }
 
 /* U-Boot can't be read. The next switch-on begins anew, so the count goes before the stop. */

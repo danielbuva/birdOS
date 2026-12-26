@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace loader
+
+// Every kind of fault alone and with every other, for one, two or three starts or for good: where does a chain of
+// starts end? A focus of split.blood only follows the code, so this is quick.
+
+@derive(Copy)
+struct Case { m: Split, s: X }
+
+const BUILDS: u8 = 10u8    // the first ones are the chosen build's
+const CARD: u8 = 25u8      // then the card, U-Boot and the first stage
+const FAULTS: u8 = 31u8    // the rest is a broken clock chip or watchdog
+
+fn fault_name(kind: u8) -> str {
+    match (kind) {
+        0u8 => "Linux restarts early", 1u8 => "Linux hangs early", 2u8 => "START hangs", 3u8 => "START says broken", 4u8 => "START says unknown",
+        5u8 => "kernel damaged", 6u8 => "START damaged", 7u8 => "START can't be read", 8u8 => "U-Boot can't start the kernel", 9u8 => "Linux hangs after START only",
+        10u8 => "first stage gives up", 11u8 => "first stage hangs", 12u8 => "session hangs", 13u8 => "U-Boot hangs at once", 14u8 => "U-Boot hangs later",
+        15u8 => "U-Boot can't be read", 16u8 => "U-Boot's command fails", 17u8 => "a read of the build never ends", 18u8 => "the spare's read never ends",
+        19u8 => "U-Boot's read never ends", 20u8 => "extlinux.conf can't be read", 21u8 => "extlinux.conf is gone", 22u8 => "a person's extlinux.conf",
+        23u8 => "folders can't be read", 24u8 => "no tree of BL31",
+        25u8 => "count takes no change", 26u8 => "trial's word takes no change", 27u8 => "first stage's word takes no change", 28u8 => "a mark's bit stays low",
+        29u8 => "no watchdog", _ => "no clock chip",
+    }
+}
+
+fn with_fault(c: Case, kind: u8) -> Case {
+    let m = c.m
+    let s = c.s
+    if kind < BUILDS { s.old = [RESTARTS, EARLY_HANG, HANGS, BROKEN, UNKNOWN, BAD_KERNEL, DAMAGED, UNREAD, NOT_FOR_UBOOT, HANGS_FROM_START][kind] }
+    match (kind) {
+        10u8 => { m.stage_ill = 1u8 }, 11u8 => { m.stage_ill = 2u8 }, 12u8 => { m.session_hangs = true },
+        13u8 => { m.rescue_hangs = true }, 14u8 => { m.command_hangs = true }, 15u8 => { m.rescue_bad = true }, 16u8 => { m.command_bad = true },
+        17u8 => { m.read_crashes = 1u8 }, 18u8 => { m.read_crashes = 2u8 }, 19u8 => { m.read_crashes = 3u8 },
+        20u8 => { m.first_read = S_BROKEN }, 21u8 => { m.first_read = S_ODD }, 22u8 => { m.first_read = S_EDITED },
+        23u8 => { m.layout_io = true }, 24u8 => { m.missing_tree = true }, 25u8 => { m.count_stuck = true }, 26u8 => { m.trial_stuck = true },
+        27u8 => { m.stage_stuck = true }, 28u8 => { m.mark_bit_low = true }, 29u8 => { m.no_dog = true }, 30u8 => { m.dead_clock = true }, _ => {},
+    }
+    Case { m, s }
+}
+
+const E_RUNS: u8 = 0u8
+const E_LIGHT: u8 = 1u8
+const E_UBOOT: u8 = 2u8   // U-Boot's own light
+const E_DARK: u8 = 3u8
+const E_LOOPS: u8 = 4u8
+
+@derive(Copy)
+struct End { how: u8, build: u8, starts: u8, spared: bool }
+
+/// Start after start, the faults for so many of them (0: for good), until one runs or waits for a person.
+fn follow(ill_case: Case, well: Case, lasts: u8) -> End {
+    let s = ill_case.s
+    let spared = false
+    loop {
+        let sick = lasts == 0u8 || s.starts <= lasts
+        let m = if sick { ill_case.m } else { well.m }
+        s.old = if sick { ill_case.s.old } else { well.s.old }
+        s = goes_on(m, s)
+        if s.at == X_START && s.which == 2u8 { spared = true }
+        let how = match (s.at) { 0u8 => E_RUNS, 13u8 => E_LIGHT, 11u8 => E_UBOOT, 10u8 => E_DARK, _ => if s.starts > 40u8 { E_LOOPS } else { 9u8 } }
+        if how != 9u8 { return End { how, build: s.build, starts: s.starts, spared } }
+    }
+}
+
+fn case_of(second: u8, trial: u8, spare: u8) -> Case {
+    let m: Split = .{ focus: true, linux_watched: false }
+    let s = again(initial(FINE, FINE, spare))
+    s.written = true
+    s.second = second
+    s.trial = trial
+    Case { m, s }
+}
+
+/// Nobody comes to the spare: the first stage never ends, or the spare itself can't be read.
+fn no_way(kind: u8) -> bool { kind == 10u8 || kind == 11u8 || kind == 17u8 || kind == 18u8 || kind == 23u8 }
+
+/// Bad ends of all pairs that `wanted` picks. 0: anything but a build or the locked part's light. 1: the light after one or two
+/// ill starts. 2: the light for good beside a whole spare that nobody tried.
+fn bad_ends(rule_of: u8, clock: bool, spare: u8, more: bool) -> u64 {
+    let bad = 0u64
+    let runs = 0u64
+    let most = 0u8
+    for one: u8 in 0u8..FAULTS { for two: u8 in one..FAULTS {
+        if two != one && two < BUILDS { continue } // a build has one of them
+        if clock != (one >= CARD || two >= CARD) { continue }
+        for card: u8 in 0u8..3u8 { for lasts: u8 in 0u8..4u8 {
+            let well = case_of(if card == 0u8 { B_NONE } else if card == 1u8 { B_OLD } else { B_NEW }, if card == 2u8 { T_ARMED } else { T_NO }, spare)
+            well.m.spare_after_marks = more
+            let end = follow(with_fault(with_fault(well, one), two), well, lasts)
+            runs = runs + 1u64
+            if end.starts > most { most = end.starts }
+            let wrong = match (rule_of) {
+                0u8 => end.how != E_RUNS && end.how != E_LIGHT,
+                1u8 => (lasts == 1u8 || lasts == 2u8) && end.how != E_RUNS,
+                _ => lasts == 0u8 && end.how == E_LIGHT && !end.spared && !no_way(one) && !no_way(two),
+            }
+            if wrong {
+                bad = bad + 1u64
+                let ends = ["runs", "light", "U-Boot's light", "DARK", "LOOPS"][end.how]
+                let _x = dbg("bad ${rule_of}: ${fault_name(one)} + ${fault_name(two)}, card ${card}, for ${lasts}, spare ${spare}: ${ends} after ${end.starts}")
+            }
+        } }
+    } }
+    let _y = dbg("rule ${rule_of} clock ${clock} spare ${spare}: ${runs} chains, at most ${most} starts, ${bad} bad")
+    bad
+}
+
+test "faults, every chain ends" {
+    assert bad_ends(0u8, false, FINE, true) == 0u64 && bad_ends(0u8, false, NO_START, true) == 0u64
+}
+test "faults, one or two ill starts" {
+    assert bad_ends(1u8, false, FINE, true) == 0u64 && bad_ends(1u8, false, NO_START, true) == 0u64
+}
+test "faults, a whole spare" { assert bad_ends(2u8, false, FINE, true) == 0u64 }
+// Without the last rule: U-Boot hangs before its first write, or its read never ends, and START doesn't start its build.
+test "faults, a whole spare, before" { assert bad_ends(2u8, false, FINE, false) == 46u64 }
+// Without a count nothing ends a Linux that restarts by itself, and without a count or a watchdog what hangs stays dark.
+test "faults, a broken clock chip" { assert bad_ends(0u8, true, FINE, true) == 409u64 }

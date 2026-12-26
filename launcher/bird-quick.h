@@ -368,7 +368,7 @@ static __attribute__((noinline, minsize)) void quick_draw(int whole) {
 
 /* 0: nothing to open here. A kid's menu has Search, Random game and
  * Brightness; a look for children who can't read, only a surprise. */
-static __attribute__((noinline, minsize)) int quick_open(void) {
+static __attribute__((noinline, minsize)) int quick_open(int hidden) {
 #ifdef LOOK_GUEST /* an emulated screen, for tools/frontend/check.py */
     if (fb_fix.line_length == RG34XX_FB_STRIDE && fb_var.bits_per_pixel == 32U)
         framebuffer_path = FRAMEBUFFER_PATH_RG34XX_XRGB8888;
@@ -412,11 +412,30 @@ static __attribute__((noinline, minsize)) int quick_open(void) {
     clip_stop();
     copy_screen(saver_hold, (volatile u32 *)fb);
     saver_display = fb;
+    if (hidden) {
+        quick_screen = fb;
+        copy_screen(quick_ready, saver_hold);
+        saver_display = (volatile u8 *)quick_ready;
+    }
     fb = (volatile u8 *)saver_hold;
     saver = SAVER_PANEL;
     quick_draw(1);
     quick_twice_until = boot_ms() + QUICK_TWICE_MS;
     return 1;
+}
+
+/* Menu was let go with nothing else pressed: the panel that waits is shown. */
+static __attribute__((noinline, minsize)) void quick_present(void) {
+    saver_display = quick_screen;
+    quick_screen = 0;
+    copy_screen((volatile u32 *)saver_display, quick_ready);
+    framebuffer_barrier();
+    discard_pages(quick_ready, sizeof(quick_ready));
+}
+
+static void menu_cancel(void) {
+    menu_armed = 0;
+    if (quick_screen) stop_saver();
 }
 
 /* The second tap: Recent, as from its root, with the game left last on top, so A
@@ -425,7 +444,7 @@ static __attribute__((noinline, minsize)) int quick_open(void) {
  * menus and RECENT LIST off, the second press closes the panel as ever. */
 static __attribute__((noinline, minsize)) int quick_twice(void) {
     long fd;
-    if (menu_lock == MENU_LOCK_KIDS || view == VIEW_RECENT || boot_ms() > quick_twice_until)
+    if (menu_lock == MENU_LOCK_KIDS || view == VIEW_RECENT || menu_down_ms > quick_twice_until)
         return 0;
     fd = fixed_open(QUICK_TWICE_FILE, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return 0;
@@ -513,7 +532,6 @@ static __attribute__((noinline, minsize)) void quick_brightness(int direction) {
 /* A press while the panel is open. */
 static __attribute__((noinline, minsize)) int quick_press(u32 code) {
     u32 what = quick_row[quick_at];
-    menu_chord = 0;
     if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN) {
         quick_at = (quick_at + (code == BTN_DPAD_UP ? quick_count - 1U : 1U)) % quick_count;
         quick_draw(0);

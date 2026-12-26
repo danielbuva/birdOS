@@ -200,6 +200,69 @@ class IndexerTests(unittest.TestCase):
         self.assertIn(b"A.sfc", self.catalog.read_bytes())
         self.assertEqual(favorites.read_text(), "/storage/roms/SNES/.sd2/sfc/Zelda.sfc\n")
 
+    def test_ds_games_of_one_name(self) -> None:
+        """Their saves would be one file, so the start is told (bird-owner.h)."""
+        names = self.card / "Bird/library/same-name/NDS"
+        def listed():
+            return sorted(p.name for p in names.iterdir()) if names.is_dir() else []
+        for name, content in (("A/Pair.nds", b"one"), ("Alone.nds", b"x"), ("Twice.nds", b"same"), ("B/Twice.nds", b"same")):
+            touch(self.card / "ROMS/NDS" / name)
+            (self.card / "ROMS/NDS" / name).write_bytes(content)
+        run_index(str(self.card))
+        self.assertEqual(listed(), [])
+        touch(self.card / "ROMS/NDS/B/pair.nds")
+        (self.card / "ROMS/NDS/B/pair.nds").write_bytes(b"two")
+        run_index(str(self.card))
+        self.assertEqual(listed(), ["Pair.dsv", "pair.dsv"])
+        # Where they lie tells a new version of one from another game.
+        self.assertEqual((names / "Pair.dsv").read_text(), "NDS/A/Pair.nds\nNDS/B/pair.nds\n")
+        (self.card / "ROMS/NDS/A").rename(self.card / "ROMS/NDS/C")
+        run_index(str(self.card))
+        self.assertEqual((names / "Pair.dsv").read_text(), "NDS/B/pair.nds\nNDS/C/Pair.nds\n")
+        # Can't be read: neither forgotten nor made up.
+        with patch.object(INDEX, "fingerprint", side_effect=OSError(5, "I/O")):
+            touch(self.card / "ROMS/NDS/More.nds")
+            run_index(str(self.card))
+        self.assertEqual(listed(), ["Pair.dsv", "pair.dsv"])
+        # An index from before it knew this looks once more, with no folder changed.
+        state = self.card / "Bird/library/index-state.json"
+        if not state.exists():
+            state = next(p for p in (self.card / "Bird/library").glob("*.json") if "same_names" in p.read_text())
+        (names / "Pair.dsv").unlink(), (names / "pair.dsv").unlink()
+        run_index(str(self.card))
+        self.assertEqual(listed(), [])
+        facts = json.loads(state.read_text())
+        del facts["same_names"]
+        state.write_text(json.dumps(facts))
+        run_index(str(self.card))
+        self.assertEqual(listed(), ["Pair.dsv", "pair.dsv"])
+        (self.card / "ROMS/NDS/B/pair.nds").unlink()
+        run_index(str(self.card))
+        self.assertEqual(listed(), [])
+        # In a folder that keeps its own name, too. One left out of the menu is no other game.
+        touch(self.card / "Bird/library/keep-layout")
+        for name, content in (("ds/D/Pair.nds", b"three"), ("ds/Alone.nds", b"not x")):
+            touch(self.card / "ROMS" / name)
+            (self.card / "ROMS" / name).write_bytes(content)
+        run_index(str(self.card))
+        self.assertEqual(listed(), ["Pair.dsv"])
+        self.assertEqual((names / "Pair.dsv").read_text(), "NDS/C/Pair.nds\nds/D/Pair.nds\n")
+
+    def test_first_file_of_a_disc_list(self) -> None:
+        """As the emulators and bird-owner.h read it."""
+        folder = self.card / "discs"
+        for name in ("One.bin", "Two Three.bin", "sub/x.adf", "List.img"):
+            touch(folder / name)
+        for name, text, want in (
+            ("a.cue", b'TITLE "One.bin"\r\nFILE "Two Three.bin" BINARY\r\n', "Two Three.bin"),
+            ("a.cue", b"\xef\xbb\xbffile One.bin BINARY", "One.bin"),
+            ("a.m3u", b"\xef\xbb\xbf#EXTM3U\r\n\r\nsub\\x.adf|Disk 1\r\nOne.bin\r\n", "sub/x.adf"),
+            ("List.cue", b'FILE "gone.bin" BINARY', "List.img"),
+            ("a.cue", b'TITLE "One.bin"', None), ("a.sfc", b'FILE "One.bin"', None),
+        ):
+            found = INDEX.named_file(folder / name, text)
+            self.assertEqual(found and str(found.relative_to(folder)), want, (name, text))
+
     def test_game_on_both_cards(self) -> None:
         other = self.card.parent / "other"
         def game(path: pathlib.Path, content: bytes) -> None:

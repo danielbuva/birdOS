@@ -715,8 +715,8 @@ above. The menu came back after every launch.
 
 **Two bigger problems showed up.** WipEout Pulse draws about 15 pictures a second in
 this race, and Mario Kart DS 40 to 55 with the CPU about 75% idle. Both cost more
-than any kiosk timing can win back. They are
-[on the list after the next install](GAMING_STACK.md#resume-here).
+than any kiosk timing can win back. The race runs at full speed since [PPSSPP 2.0.2](EMULATORS.md#wipeout-on-psp), and
+[DSperate](DSPERATE.md) is being built for the DS.
 
 ## What is left, in order
 

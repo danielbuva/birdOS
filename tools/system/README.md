@@ -83,7 +83,7 @@ built-in functions: only when a shader misses the disk cache. It took 29 ms in
 every OpenGL ES process, the kiosk and its client both. See
 launch measurements.
 [mesa-readpixels.patch](mesa-readpixels.patch) reads pictures back
-[on the GPU](../../docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures).
+[on the GPU](../../docs/EMULATORS.md#why-soulcalibur-and-f-zero-x-show-few-pictures).
 [mesa-order.patch](mesa-order.patch) puts what a start runs at the front of the
 driver, after the list in [mesa-start.txt](mesa-start.txt). See
 [laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).
@@ -134,7 +134,7 @@ and per-core license restrictions until each replacement is reviewed.
 Yabasanshiro runs [check-saturn.py](check-saturn.py) on its own objects: the
 sound chip in batches must sound the same as in step, and a resumed game must go
 on like one that never stopped
-([evidence](../../docs/GAMING_STACK.md#saturns-sound-chip-in-batches)).
+([evidence](../../docs/SATURN.md#saturns-sound-chip-in-batches)).
 The PUAE recipe links a separate [timeout and retry
 test](check-puae.c) to its objects. It uses the probe's legacy defaults
 and a scratch blank disk. Only the test intercepts CPU execution.

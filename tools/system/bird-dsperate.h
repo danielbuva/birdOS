@@ -5,8 +5,8 @@
  * It is a part of its own that people add, and the switch is the program: no build has
  * it yet, and without it nothing here does anything. It flips its own pages, as RetroArch does, so no compositor starts. Both
  * emulators use the same save file, in the same folder. */
+#include "bird-ds-saves.h"
 #define DSPERATE_DEFAULTS "/usr/share/dsperate/birdos.ini"
-#define DS_PLAYERS "/storage/.config/bird-players/"
 
 static const struct tuple dsperate_tuple = { "NDS", "nds", "dsperate", "dsperate", "", "" };
 
@@ -29,35 +29,17 @@ static bool dsperate_wanted(const char *core)
     return on_card(DSPERATE) && (!strcmp(core, "dsperate") || drastic_copy() == DRASTIC_ABSENT);
 }
 
-/* The folder that holds this game's save, as start_drastic.sh finds it: "backup" in
- * DraStic's profile, a link into ROMS or, on an old card, a real folder. Two different
- * saves of one game in the two places are nobody's to choose between. */
+/* The folder that holds this game's save. */
 static bool ds_saves(const struct game *g, const char *player, char *saves, size_t size)
 {
-    char profile[256], first[4400], second[4400];
+    char usual[256], save[300];
     const char *leaf = strrchr(g->path, '/') + 1, *dot = strrchr(leaf, '.');
-    int stem = dot ? (int)(dot - leaf) : (int)strlen(leaf);
-    struct stat link, a, b;
-    if (*player) {
-        snprintf(profile, sizeof(profile), DS_PLAYERS "%s/drastic/backup", player);
-        snprintf(saves, size, PLAYER_ROOT "players/%s/nds", player);
-    } else {
-        snprintf(profile, sizeof(profile), "/storage/.config/drastic/backup");
-        snprintf(saves, size, ROMS "NDS");
-    }
-    if (lstat(profile, &link))
-        return errno == ENOENT;
-    if (S_ISDIR(link.st_mode)) {
-        snprintf(first, sizeof(first), "%s/%.*s.dsv", profile, stem, leaf);
-        snprintf(second, sizeof(second), "%s/%.*s.dsv", saves, stem, leaf);
-        if (!stat(second, &b) && (stat(first, &a) || a.st_dev != b.st_dev || a.st_ino != b.st_ino)) {
-            fprintf(stderr, "DSperate could not start. Check %s and %s.\n", profile, second);
-            return false;
-        }
-    }
-    if (!stat(profile, &a) && S_ISDIR(a.st_mode))
-        snprintf(saves, size, "%s", profile);
-    return true;
+    snprintf(save, sizeof(save), "%.*s.dsv", dot ? (int)(dot - leaf) : (int)strlen(leaf), leaf);
+    if (*player)
+        snprintf(usual, sizeof(usual), PLAYER_ROOT "players/%s/nds", player);
+    else
+        snprintf(usual, sizeof(usual), ROMS "NDS");
+    return ds_folder(player, "backup", usual, save, saves, size);
 }
 
 /* The menu's language for its own menus, and for the games where the DS has it. */
@@ -85,9 +67,7 @@ static void dsperate_exec(const struct game *g, const char **env)
 {
     char player[PLAYER_ID + 1] = "", home[128], saves[256], code[16], words[40];
     const char *states = ROMS "savestates/nds/dsperate"; /* a player's own lies there while they play */
-    if (present(PLAYER_NOW) && !player_read(PLAYER_NOW, player))
-        _exit(1);
-    if (!ds_saves(g, player, saves, sizeof(saves)))
+    if (!ds_player(player) || !ds_saves(g, player, saves, sizeof(saves)))
         _exit(1);
     mkdir(ROMS "savestates", 0755);
     mkdir(ROMS "savestates/nds", 0755);

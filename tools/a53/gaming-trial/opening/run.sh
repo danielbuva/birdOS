@@ -1,6 +1,6 @@
 #!/bin/bash
 # On C, build 20, at the menu:  cd /run/bird-lab && bash quiet.sh bash run.sh [step...]
-# Steps in order: b48 split sp save build20 player exits. By name only: button scene. No restart, no kernel start. Nothing is installed.
+# Steps in order: b48 split sp save build20 player exits. By name only: button scene port. No restart, no kernel start. Nothing is installed.
 # LOOK=1 waits after the first game of each step for a look from the Mac (touch go, or no).
 # B48=0 leaves only the browsing of the first step. EXITS='both|time' leaves more games than the first two.
 # Results: /run/bird-lab/out/. Copy it off, then: python3 report.py out
@@ -67,6 +67,9 @@ split) games 'both' | while read -r core rel; do say "split $rel"; tag=${core%%_
 for i in range(12):
     if i in (0, 6): [os.posix_fadvise(os.open(f, os.O_RDONLY), 0, 0, os.POSIX_FADV_DONTNEED) for f in ("/usr/bin/retroarch", "/flash/SYSTEM")]
     t = time.monotonic(); sp.run(["/usr/bin/retroarch", "--version"], stdout=sp.DEVNULL, stderr=sp.DEVNULL); print("cold" if i in (0, 6) else "warm", round((time.monotonic()-t)*1000, 1), "ms")' > $O/link.txt ;;
+port) # PORT='PORTS/Name.sh' [N=5] [PLAY=15]: how long closing it takes, and whom it waited for
+    [ -f "/storage/roms/${PORT:?}" ] || stop "MISSING $PORT"
+    python3 -B drive.py recent "$PORT" && python3 -B drive.py port $O/port.jsonl ${N:-5} "$PORT" ${PLAY:-15} || stop "port" ;;
 player) sh small-player/trial.sh on || stop "small player"
     games 'both' | while read -r core rel; do say "step 3 $rel"; times player "$core" "$rel" warm:1 cold:3 ready:3 warm:10 </dev/null; n=$((n+1)); look $n player </dev/null; done
     sh small-player/trial.sh off ;;

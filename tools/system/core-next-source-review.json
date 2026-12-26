@@ -204,7 +204,9 @@
       "include/config.h enables MIDI TSF, MIDI MT32 and Nuked OPL3; source includes these implementations, so match exact combined core and LGPL obligations. README requires externally supplied MT-32 control/PCM ROMs or SoundFont, no .rom/.bin/.sf2 media found in exact archive; do not package those without verified permissions"
     ],
     "license": "GPL-2.0-or-later DOSBox Pure; LGPL-2.1-or-later MT32Emu and Nuked OPL3; MIT TinySoundFont; MIT or Unlicense stb_vorbis; verify combined output obligations and preserve notices",
-    "patches": [],
+    "patches": [
+      "tools/system/dosbox-saves.patch: the old saves stay whole while new ones are written"
+    ],
     "restriction": "redistribution-limited",
     "sha256": "f1591a71ad8dcfc652a46f6b34aad6f0b5785e4ea59eb4ad5e5b1dbb567d85da"
   },
@@ -1262,7 +1264,8 @@
     "patches": [
       "tools/system/scummvm-data.patch: finds the engine data in the system",
       "tools/system/scummvm-hook.patch: an empty hook file autodetects the game",
-      "tools/system/scummvm-leave.patch: leaving always ends the game, and saves first"
+      "tools/system/scummvm-leave.patch: leaving always ends the game, and saves first",
+      "tools/system/scummvm-saves.patch: a save is written beside the old one"
     ],
     "restriction": "none-recorded",
     "sha256": "2f87ca94ce79af39571951f797712e350870c3e56f5b5d288328f377f73d15f9"
@@ -1300,7 +1303,8 @@
     ],
     "license": "GPL-3.0-or-later; bundled fonts and FmMidi under their own notices",
     "patches": [
-      "tools/system/easyrpg-saves.patch: saves go to the save folder"
+      "tools/system/easyrpg-saves.patch: saves go to the save folder",
+      "tools/system/easyrpg-beside.patch: a save is written beside the old one"
     ],
     "restriction": "none-recorded",
     "sha256": "e42812273526e1e9af382f2cf92a5dadfef4971acd28124a2571e96222e49c78"

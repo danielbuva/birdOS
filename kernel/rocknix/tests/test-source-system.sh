@@ -576,7 +576,7 @@ EOF
         -e '/^set_retroarch_key() {$/,/^}$/p' -e '/^prepare_retroarch_osd() {$/,/^}$/p' \
         -e '/^run_selected() {$/,/^}$/p' "$runner" |
         sed -e 's|/storage/bird-data|data|g' -e 's|/storage/roms/bezels|bezels|g' \
-            -e 's|/storage/\.config/retroarch|retroarch|g' >direct.sh
+            -e 's|/storage/\.config/retroarch|retroarch|g' -e 's|/usr/bin/bird-scope carry|true|' >direct.sh
     source ./direct.sh
     SESSION_MODE=content KIND=1 BIRD_EMULATOR=retroarch BIRD_PLATFORM=gb BIRD_CORE=gambatte
     CONTENT='/storage/roms/GB/A & B.gb' RUN_CONTENT=/flash/bird/run-content.sh

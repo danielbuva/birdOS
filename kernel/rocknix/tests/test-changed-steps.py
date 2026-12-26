@@ -33,7 +33,7 @@ CASES = {
     # A name put together in a loop: $core-battery.patch, saturn-nuub-$patch.patch.
     S+"pokemini-battery.patch": {"cores", "apps"}, S+"saturn-nuub-atlas.patch": {"cores", "apps"},
     # An include of programs in several steps.
-    S+"bird-save.h": {"apps", "providers"},
+    S+"bird-save.h": {"apps", "cores", "providers"},
     # What chooses the inputs of every step, and what nobody names.
     S+"build.sh": ALL, S+"compose.sh": ALL, S+"sources": ALL, S+"nobody-names-this.patch": ALL,
     # The base also has its own check, which asks for new volumes.
@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory(prefix="bird-steps.") as tmp:
         if "nobody" in name:
             tree.seen.add(name)
             found = tree.readers(name) - {"system"}
-        wanted = wanted - {"apps"} if "cores" in wanted and name not in steps.EVERY and "nobody" not in name else wanted
+        wanted = wanted - {"apps"} if "cores" in wanted and "providers" not in wanted and name not in steps.EVERY and "nobody" not in name else wanted
         assert wanted <= found and ("base" in wanted or found == wanted), f"{name}: {sorted(found)}, not {sorted(wanted)}"
 
     # The whole way round with commits: a changed patch, a new one with its line, and one taken away.

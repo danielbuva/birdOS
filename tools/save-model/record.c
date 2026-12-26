@@ -519,13 +519,11 @@ static int shared;
 static const char *small_record;
 static bool in_small;
 
-struct claim { int st, ver, bat; struct timespec at; };
+struct claim { int st, ver, bat; long game; };
 
 static int later(const void *a, const void *b)
 {
-   const struct timespec *x = &((const struct claim*)a)->at, *y = &((const struct claim*)b)->at;
-   return x->tv_sec != y->tv_sec ? (x->tv_sec > y->tv_sec ? 1 : -1) :
-          x->tv_nsec != y->tv_nsec ? (x->tv_nsec > y->tv_nsec ? 1 : -1) : 0;
+   return ((const struct claim*)a)->game - ((const struct claim*)b)->game;
 }
 
 static int claims(struct claim *list)
@@ -558,12 +556,10 @@ static int claims(struct claim *list)
          list[n].st = 4;
       /* Nobody reads a copy without its path. */
       snprintf(name, sizeof(name), "run/%s/0.path", e->d_name);
-      if (lstat(name, &st))
-      {
-         memset(&st, 0, sizeof(st));
+      if (access(name, F_OK))
          list[n].st = 4;
-      }
-      list[n].at = st.st_mtim;
+      /* start_game() counts the games in this name. The dates are the code's business. */
+      list[n].game = strtol(e->d_name + 8, NULL, 16);
       n++;
    }
    closedir(dir);
