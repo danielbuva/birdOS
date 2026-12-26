@@ -1705,7 +1705,10 @@ static int run_game(const char *request)
     unlink(OSD);
     kiosk_stop(&g);
     stage("cleanup-complete");
+    time_t began = t.tv_sec; /* when the run was named */
     clock_gettime(CLOCK_BOOTTIME, &t);
+    if (g.app == PORT && !stopped)
+        port_ended(g.path, (long)(t.tv_sec - began));
     printf("Bird ROCKNIX session result=%d uptime=%lld.%02ld\n", result, (long long)t.tv_sec,
            t.tv_nsec / 10000000);
     fflush(stdout);
