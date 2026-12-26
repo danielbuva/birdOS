@@ -19,6 +19,7 @@ NMCLI_PROGRAM=${BIRD_NMCLI_PROGRAM:-/usr/bin/nmcli}
 NM_ONLINE_PROGRAM=${BIRD_NM_ONLINE_PROGRAM:-/usr/bin/nm-online}
 IWCTL_PROGRAM=${BIRD_IWCTL_PROGRAM:-/usr/bin/iwctl}
 RFKILL_PROGRAM=${BIRD_RFKILL_PROGRAM:-/usr/sbin/rfkill}
+MODPROBE_PROGRAM=${BIRD_MODPROBE_PROGRAM:-/usr/sbin/modprobe}
 IP_PROGRAM=${BIRD_IP_PROGRAM:-/usr/sbin/ip}
 JOURNALCTL_PROGRAM=${BIRD_JOURNALCTL_PROGRAM:-/usr/bin/journalctl}
 LS_PROGRAM=${BIRD_LS_PROGRAM:-/bin/ls}
@@ -685,23 +686,25 @@ saved_profile() {
 }
 
 # A radio can reach a state where every login fails although the password is
-# right (seen on C, 2026-12-26; which layer holds it is not known). Start all of
-# it over: both daemons and the radio's driver, which loads its firmware again.
-# Only after a saved network in range refused to connect.
+# right: nothing is sent (seen on C, 2026-12-26; why is not known). Binding its
+# driver again helped there, but left the radio called wlan1, and NetworkManager's
+# rule and Playing together mean wlan0. iwd names it after the kernel's radio
+# count, which starts over only when cfg80211 goes too. So the whole wireless
+# stack is unloaded and loaded again. Only after a saved network in range
+# refused to connect.
 wifi_radio_restart() {
-	local driver=$SDIO_BUS/drivers/rtw88_8821cs status=0
+	local status=0
 	network_turn
 	bounded_command 7s "$SYSTEMCTL_PROGRAM" stop NetworkManager.service iwd.service || status=1
-	if [ -e "$WIFI_SDIO/driver" ]; then
-		printf '%s\n' mmc2:0001:1 >"$driver/unbind" || status=1
-		printf '%s\n' mmc2:0001:1 >"$driver/bind" || status=1
-	fi
+	bounded_command 5s "$MODPROBE_PROGRAM" -r rtw88_8821cs rtw88_8821c rtw88_sdio \
+		rtw88_core mac80211 cfg80211 || status=1
+	bounded_command 5s "$MODPROBE_PROGRAM" rtw88_8821cs || status=1
 	BIRD_NETWORK_TURN=held "$BASH" "$0" start-interactive 3>&- || status=1
 	wifi_stack_ready no || status=1
 	network_turn_over
 	# Kept apart from the network log: this is how a unit tells that it happens.
-	printf 'Bird network step=radio-restart status=%s at=%(%F_%T)T\n' "$status" -1 |
-		tee -a "${LOG%/*}/wifi-chip.log"
+	printf 'Bird network step=radio-restart status=%s name=%s at=%(%F_%T)T\n' \
+		"$status" "${WIFI_DEV:-none}" -1 | tee -a "${LOG%/*}/wifi-chip.log"
 	return "$status"
 }
 

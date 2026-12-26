@@ -112,6 +112,10 @@ cat >"$TMP/bin/sync" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$BIRD_WIFI_TEST_STATE/sync"
 EOF
+cat >"$TMP/bin/modprobe" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >>"$BIRD_WIFI_TEST_STATE/modprobe"
+EOF
 # A chip that answers only when its controller is bound again: the card and
 # wlan0 appear then, if the case says the chip answers.
 cat >"$TMP/bin/usleep" <<'EOF'
@@ -158,6 +162,7 @@ run() {
 		BIRD_IWCTL_PROGRAM="$TMP/bin/iwctl" \
 		BIRD_RFKILL_PROGRAM="$TMP/bin/rfkill" \
 		BIRD_SYNC_PROGRAM="$TMP/bin/sync" \
+		BIRD_MODPROBE_PROGRAM="$TMP/bin/modprobe" \
 		BIRD_LS_PROGRAM=/bin/ls BIRD_HEAD_PROGRAM=head \
 		BIRD_USLEEP_PROGRAM="$TMP/bin/usleep" \
 		"$SCRIPT" "$@" >"$CASE/out" || STATUS=$?
@@ -470,15 +475,13 @@ run connect ready 0 wifi-connect "$(hex Hi)" </dev/null
 run connect ready 1 wifi-connect "$(hex Other)" </dev/null
 run connect-fail join-fail 1 wifi-connect "$(hex Other)" </dev/null
 # Refused although in range: everything starts over once, then one more try.
-mkdir -p "$TMP/connect-stuck/conn" "$TMP/connect-stuck/sdio/devices/mmc2:0001:1/driver" \
-	"$TMP/connect-stuck/sdio/drivers/rtw88_8821cs"
+# The whole wireless stack goes, so the radio is wlan0 again afterwards.
+mkdir -p "$TMP/connect-stuck/conn" "$TMP/connect-stuck/state"
 cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/connect-stuck/conn/"
-mkdir -p "$TMP/connect-stuck/state"
 printf '%s\n' "$(hex Hi)" >"$TMP/connect-stuck/state/visible"
 run connect-stuck join-fail 1 wifi-connect "$(hex Hi)" </dev/null
-[ "$(cat "$TMP/connect-stuck/sdio/drivers/rtw88_8821cs/unbind")" = mmc2:0001:1 ] &&
-	[ "$(cat "$TMP/connect-stuck/sdio/drivers/rtw88_8821cs/bind")" = mmc2:0001:1 ] ||
-	fail 'a refused saved network restarts the radio driver'
+[ "$(cat "$TMP/connect-stuck/state/modprobe")" = '-r rtw88_8821cs rtw88_8821c rtw88_sdio rtw88_core mac80211 cfg80211
+rtw88_8821cs' ] || fail 'a refused saved network loads the wireless stack again'
 # Quick failures are tried three times, before the restart and after it.
 [ "$(grep -c 'connection up' "$TMP/connect-stuck/state/nmcli")" = 6 ] || fail 'and tries once more'
 grep -q 'step=radio-restart status=0' "$TMP/connect-stuck/wifi-chip.log" || fail 'the restart is noted'

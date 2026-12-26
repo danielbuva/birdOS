@@ -122,7 +122,10 @@ left several times within seconds. Which layer held on to it is not known. One
 answer, not tried on a handheld yet:
 
 - A saved network that is in range and refuses is tried once more after both
-  daemons and the radio's driver have started over. A changed password costs
+  daemons have started over and the whole wireless stack has been unloaded and
+  loaded again. Binding the driver alone helped once on C but left the radio
+  called `wlan1`; iwd names it after the kernel's radio count, which only
+  starts over when `cfg80211` is loaded anew. A changed password costs
   that wait once before the screen asks for the new one. Each time, a line goes
   to `Bird/log/wifi-chip.log`.
 
