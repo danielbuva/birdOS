@@ -1,0 +1,100 @@
+From 30f24e580edf249648bc4edba27f200ce576e293 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 13:31:43 +0000
+Subject: [PATCH 47/47] panvk/jm: take the vertex range of an indexed draw from the
+ bound buffers
+
+Mali before Valhall needs the lowest and highest vertex of a draw before it
+runs, and PanVK looks for them in the indices, on the GPU. In a PSP game that
+filled the vertex engine: 22.0 s of 50 s, against 5.1 s without the search.
+A program without robust access must not read behind the vertex buffers it
+bound. When those hold no more than the draw can use, their size is the
+range.
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c | 63 ++++++++++++++++++++++
+ 1 file changed, 63 insertions(+)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index 5ca516c957e..fdd2914cd55 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -1931,6 +1931,39 @@ index_range(const void *indices, uint32_t count, uint32_t index_size,
+    }
+ }
+ 
++/* How many vertices the bound vertex buffers hold, UINT32_MAX if they don't
++ * tell. Without robust buffer access a program must not use an index that
++ * makes the vertex shader read behind the range it bound, so no vertex of an
++ * indexed draw lies behind the shortest one. */
++static uint32_t
++bound_vertex_count(const struct panvk_cmd_buffer *cmdbuf)
++{
++   const struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
++   const struct panvk_shader_variant *vs =
++      panvk_shader_hw_variant(cmdbuf->state.gfx.vs.shader);
++   const struct vk_dynamic_graphics_state *dyns =
++      &cmdbuf->vk.dynamic_graphics_state;
++   const struct vk_vertex_input_state *vi = dyns->vi;
++   uint32_t count = UINT32_MAX;
++
++   if (dev->vk.enabled_features.robustBufferAccess ||
++       dev->vk.enabled_features.pipelineRobustness)
++      return UINT32_MAX;
++
++   u_foreach_bit(a, vi->attributes_valid &
++                       (uint32_t)(vs->info.attributes_read >>
++                                  VERT_ATTRIB_GENERIC0)) {
++      const unsigned b = vi->attributes[a].binding;
++      const uint32_t stride = dyns->vi_binding_strides[b];
++
++      if (stride && vi->bindings[b].input_rate == VK_VERTEX_INPUT_RATE_VERTEX)
++         count = MIN2(count, DIV_ROUND_UP(cmdbuf->state.gfx.vb.bufs[b].size,
++                                          stride));
++   }
++
++   return count;
++}
++
+ VKAPI_ATTR void VKAPI_CALL
+ panvk_per_arch(CmdDrawIndexed)(VkCommandBuffer commandBuffer,
+                                uint32_t indexCount, uint32_t instanceCount,
+@@ -1982,6 +2015,36 @@ panvk_per_arch(CmdDrawIndexed)(VkCommandBuffer commandBuffer,
+       return;
+    }
+ 
++   /* A program that binds no more than the vertices of this draw has told
++    * their range already. Nobody has to look for it in the indices then, which
++    * takes the GPU longer than many draws themselves. The varyings get memory
++    * for the whole range, so it must not be much more than the draw can use. */
++   const uint32_t bound_count = bound_vertex_count(cmdbuf);
++   const uint32_t first_vertex = MAX2(vertexOffset, 0);
++   if (bound_count > first_vertex &&
++       bound_count - first_vertex <= 2 * (uint64_t)indexCount + 16 &&
++       ((uint64_t)firstIndex + indexCount) * index_size <=
++          cmdbuf->state.gfx.ib.size) {
++      const uint32_t range = bound_count - first_vertex;
++      struct panvk_draw_data draw = {
++         .info = {
++            .index = panvk_draw_info_index(cmdbuf, firstIndex),
++            .vertex.base = vertexOffset,
++            .vertex.raw_offset = first_vertex,
++            .vertex.count = indexCount,
++            .instance.base = firstInstance,
++            .instance.count = instanceCount,
++            .prim = panvk_get_client_prim(cmdbuf),
++         },
++         .vertex_range = range,
++         .padded_vertex_count =
++            padded_vertex_count(cmdbuf, range, instanceCount),
++      };
++
++      panvk_cmd_draw(cmdbuf, &draw);
++      return;
++   }
++
+    struct pan_ptr indirect_index_alloc = panvk_cmd_alloc_dev_mem(
+       cmdbuf, desc, sizeof(struct VkDrawIndexedIndirectCommand), 8);
+ 
+-- 
+2.43.0
+

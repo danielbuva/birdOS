@@ -17,7 +17,7 @@ In no build and not in the store's list.
 
 | File | What |
 | --- | --- |
-| `lib/libvulkan_panfrost.so` | PanVK of Mesa 26.3.3, for the Mali-G31 (Bifrost v7) alone, with [43 patches](upstream.tsv) |
+| `lib/libvulkan_panfrost.so` | PanVK of Mesa 26.3.3, for the Mali-G31 (Bifrost v7) alone, with [45 patches](upstream.tsv) |
 | `lib/libvulkan.so.1` | Khronos' loader. It looks nowhere but where `VK_DRIVER_FILES` points |
 | `lib/libSDL2-2.0.so.0` | birdOS's SDL, same version and patches, with Vulkan switched on |
 | `recomp/` | Empty stand-ins for GTK, see [recomps](#recomps) |
@@ -57,13 +57,23 @@ the pin here with it.
   draws like PPSSPP's then take the chip 137 ms instead of 204 and the processor 4.40 ms instead of 5.10, and 800 like a
   port's 156 instead of 247, with the same pictures bit for bit. The switch `PANVK_DEBUG=cpu_index` (36), off,
   lets the processor look when the draw is recorded. It gains the chip 5% more and costs the
-  processor more, so nothing needs it. With the switch, a program that writes its indices after recording gets wrong triangles, which Vulkan
+  processor more. Draws with more than 1,024 indices still run a job of their own each, so real scenes gain more than those 5%. With the switch, a program that writes its indices after recording gets wrong triangles, which Vulkan
   allows it to do. PPSSPP 2.0.2 writes them before, by its source.
 - **Recordings that are sent again (40 to 44).** Upstream put job headers and tiler state back with the processor
   while the last run could still use them. That gives faults, or a wrong picture without a fault. Only a recording
   begun with `SIMULTANEOUS_USE` is hit, and only it waits now, once each time it is sent. A recording with only events
   gets a new job header and doesn't wait. 43 is a fault of its own: an indirect dispatch sent again
   after its size changed between nothing and something became a vertex job. Seen in emulation only.
+- **A depth that doesn't change (46).** PPSSPP takes PanVK for Arm's own driver and works around a fault of that one:
+  many draws that touch only the stencil write their own depth back from the shader. That moved the tests behind the
+  shader, so hidden pixels were shaded. The shader says that the depth doesn't change, so the write is left out now.
+  In one scene of one PSP game on a handheld, the fragment work of 50 seconds went from 24.7 to 21.3 s, with the pictures
+  drawn alike.
+- **No search at all (47).** In one scene of one PSP game on a handheld, looking for each draw's vertex range filled
+  the chip's vertex engine for 22.0 s of 50 s. With the processor looking (`cpu_index`) it was 5.1 s, but the processor
+  worked more. A program can say how many vertices there are: by binding its vertex buffer with a size
+  (`vkCmdBindVertexBuffers2`). Then the range is that size, if the program doesn't ask for robust access and the size is no
+  more than the draw can use. Built, not yet confirmed on a handheld.
 - **Groups of four (14 and 17).** The G31 runs four threads together, not the eight that Mesa
   assumed for v7. Group operations stopped the chip.
 
