@@ -454,6 +454,71 @@ class Menu(unittest.TestCase):
         self.assertEqual(host.injected(), self.CHORD)
         host.end()
 
+    def test_up_closes_the_game_under_the_menu(self):
+        host = Host(PROGRAMS[self.guide], game="/r/GB/Moss.gb").open()
+        self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
+        self.box(host)
+        host.switch(*self.GAMES)
+        host.press("menu")
+        self.switcher(host)
+        host.press("up")                        # an earlier game is not open: nothing
+        host.press("left", "up")                # the one under the menu
+        self.assertEqual(host.hear(), ["quit", ""])
+        self.assertEqual(host.hear(), [])
+        self.assertEqual((host.picked(), host.injected()), (None, [(314, 1), (315, 1), (315, 0), (314, 0)]))
+        host.end()
+
+    def test_the_game_under_the_menu_is_gone_back_to(self):
+        host = Host(PROGRAMS[self.guide], game="/r/GB/Moss.gb").open()
+        self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
+        self.box(host)
+        host.switch(*self.GAMES)
+        host.press("menu")
+        self.switcher(host)
+        host.press("left", "a")
+        self.assertEqual(host.hear(), [])
+        self.assertEqual((host.picked(), host.injected()), (None, []))
+        host.end()
+
+    def music(self):
+        """Music that plays on, and the keeper that hears what it is told."""
+        run = PROGRAMS[self.guide].parent / "run"
+        run.mkdir(exist_ok=True)
+        now, path = run / "music.now", run / "music.sock"
+        now.write_text("playing\nSome song\n40\nquieter\n/x.mp3\n")
+        path.unlink(missing_ok=True)
+        keeper = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        keeper.bind(str(path))
+        keeper.settimeout(5)
+        self.addCleanup(lambda: (keeper.close(), now.unlink(), path.unlink()))
+        return keeper
+
+    def test_music_has_a_card_that_up_closes(self):
+        keeper = self.music()
+        host = self.ready()
+        host.switch(*self.GAMES)
+        host.press("menu")
+        self.switcher(host)
+        host.press("left", "a")                 # left of the earlier games
+        self.assertEqual(keeper.recv(100), b"toggle")
+        host.press("up")
+        self.assertEqual(keeper.recv(100), b"stop")
+        host.press("a")                         # the earlier game took its place
+        self.chosen(host)
+        self.assertEqual(host.picked(), f"{host.folder}/roms/GB/{self.GAMES[0]}.gb")
+        host.end()
+
+    def test_music_alone_brings_the_switcher(self):
+        keeper = self.music()
+        host = self.ready()
+        (host.folder / "game-switch").touch()
+        host.press("menu")
+        self.switcher(host)
+        host.press("up")
+        self.assertEqual(keeper.recv(100), b"stop")
+        self.assertEqual(host.hear(), [])       # no card is left
+        host.end()
+
     def test_a_choice_that_can_not_be_asked_for_is_taken_back(self):
         host = self.ready()
         host.switch(*self.GAMES)
@@ -594,11 +659,14 @@ class Menu(unittest.TestCase):
             host.end()
 
     def test_pictures(self):
-        host = self.ready()
+        host = Host(PROGRAMS[self.guide])
         host.switch(*self.GAMES)
-        scraper_files(host.folder / "art", "GB",
+        scraper_files(host.folder / "art", "GB",       # first: it takes longer than a double tap
                       [(host.folder / f"roms/GB/{name}.gb", 288, 216, lambda x, y: (200, 40, 40))
                        for name in self.GAMES[:2]])
+        host.open()
+        self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
+        self.box(host)
         host.press("menu")
         self.switcher(host)
         def colour(x, y):
