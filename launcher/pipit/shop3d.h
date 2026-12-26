@@ -789,11 +789,13 @@ static void sh_build(const struct sh_library *lib) {
 
 /* Nearest first, so that what is behind is passed over at once: the faces are
  * put into bins by how far their middle is. */
+static int sh_without = -1; /* the box that is in the hand: its place is empty */
 static void sh_draw(void) {
     static u16 next[SH_QUADS];
     u16 head[64];
     for (u32 b = 0U; b < 64U; b++) head[b] = 0xffffU;
     for (u32 i = 0U; i < sh_quads; i++) {
+        if ((int)i == sh_without) continue;
         const struct px_quad *q = &sh_quad[i];
         float dx = (q->p[0].x + q->p[2].x) * 0.5f - px_cam.x, dz = (q->p[0].z + q->p[2].z) * 0.5f - px_cam.z;
         float z = dx * px_cam.sin + dz * px_cam.cos;

@@ -18,6 +18,7 @@ struct ink_font { const struct xmb_glyph *glyphs; const unsigned char *bits; int
 #define PP_MS 33U            /* a frame while something moves */
 #define PP_GLIDE_MS 280U     /* L1 and R1, and from box to box */
 #define PP_TURN_MS 220U      /* a box turned over */
+#define PP_LIFT_MS 220U      /* a box from its shelf to the hand, and back */
 #define PP_TAP_MS 140U       /* what one tap walks */
 #define PP_WALK 2.6f         /* meters a second */
 #define PP_TURN 2.0f         /* radians a second */
@@ -38,6 +39,11 @@ static struct {
     u32 held;                      /* the game in the hand, or SH_NO_GAME */
     u8 back, reading, built, seen, redraw;
     u32 view, page, place, sel;
+    u32 out;          /* the box off its shelf, or SH_NO_GAME */
+    int quad;         /* where it stood: the shelf's quad, or -1 */
+    u64 fly;          /* on its way, since then */
+    u8 home, made;    /* going back; the room behind it is drawn */
+    float angle;      /* how it was turned in the hand */
 } pp;
 
 /* Standing where the game began, nothing pressed yet: the view from there is
@@ -146,6 +152,7 @@ static void pp_build(void) {
     u64 sum = pp_signature();
     if (pp.built && pp.shop == sum) return;
     pp.shop = sum, pp.built = 1U;
+    pp.out = SH_NO_GAME, pp.home = pp.made = 0U, pp.fly = 0U; /* every box in its place */
     int play = pp_home();
     for (u32 i = 0U; play && i < catalog.system_count && pp_lib.consoles < SH_CONSOLES; i++) {
         if (!catalog_system_entry_count(i)) continue;
@@ -206,22 +213,6 @@ static void pp_choose(void) {
 }
 
 /* Where to stand with a game's box in hand: in front of its place on the shelf. */
-static struct pp_pose pp_before_box(u32 game) {
-    struct pp_pose pose = pp.me;
-    for (u32 i = 0U; i < sh_quads; i++) {
-        if (sh_box_game[i] != game || !pp_lib.consoles) continue;
-        const struct px_point *a = &sh_quad[i].p[0], *b = &sh_quad[i].p[1];
-        float rx = b->x - a->x, rz = b->z - a->z, len = sh_sqrt(rx * rx + rz * rz);
-        if (len <= 0.0f) continue;
-        float outx = rz / len, outz = -rx / len; /* a quarter turn: towards who looks */
-        pose.x = (a->x + b->x) * 0.5f + outx * 0.95f, pose.z = (a->z + b->z) * 0.5f + outz * 0.95f;
-        pose.yaw = outx > 0.5f ? -PP_PI / 2 : outx < -0.5f ? PP_PI / 2 : outz > 0.5f ? PP_PI : 0.0f;
-        pose.pitch = 16.0f;
-        return pose;
-    }
-    pose.pitch = 10.0f;
-    return pose;
-}
 
 /* ---- the box in the hand ---- */
 
@@ -404,6 +395,9 @@ static int pp_door_kept(void) {
     return 1;
 }
 
+static void pp_box_scene(float t, float angle);
+static float pp_ease(u64 from, u64 now, u32 span);
+
 static void pp_draw_shop(void) {
     char name[64], hint[64];
     if (pp_at_door && !pp.built && pp_door_kept()) {
@@ -411,7 +405,8 @@ static void pp_draw_shop(void) {
     } else {
         if (!pp.built) pp_build();
         pp_view_from(&pp.at);
-        sh_draw();
+        if (pp.home) pp_box_scene(1.0f - pp_ease(pp.fly, boot_ms(), PP_LIFT_MS), pp.angle);
+        else sh_draw();
     }
     const char *what = "WALK WITH THE D-PAD", *does = "L1 R1 NEXT PLACE";
     if (pp.game != SH_NO_GAME) what = catalog_entry_name(pp.game), does = "A PICK IT UP   L1 R1 NEXT PLACE";
@@ -436,23 +431,122 @@ static float pp_ease(u64 from, u64 now, u32 span) {
     return 1.0f - (1.0f - t) * (1.0f - t);
 }
 
+/* The room behind a box in the hand, and the same with the light on the box:
+ * darker, paler and a little soft. The camera stands still while a box is
+ * held, so both are made once. */
+static u32 pp_clear_room[PX_W * PX_H], pp_soft_room[PX_W * PX_H];
+
+static u32 pp_mean(u32 a, u32 b) { return ((a & 0xfefefeU) + (b & 0xfefefeU)) >> 1; }
+
+static void pp_make_rooms(void) {
+    sh_without = pp.quad;
+    pp_view_from(&pp.at);
+    sh_draw();
+    sh_without = -1;
+    for (u32 y = 0U; y < PX_H; y++) { /* soft across */
+        const u32 *from = px_screen + y * PX_W;
+        u32 *to = pp_clear_room + y * PX_W;
+        for (u32 x = 0U; x < PX_W; x++)
+            to[x] = pp_mean(pp_mean(from[x ? x - 1U : x], from[x + 1U < PX_W ? x + 1U : x]), from[x]);
+    }
+    for (u32 y = 0U; y < PX_H; y++) { /* and down, then the light off it */
+        const u32 *up = pp_clear_room + (y ? y - 1U : y) * PX_W, *at = pp_clear_room + y * PX_W,
+                  *down = pp_clear_room + (y + 1U < PX_H ? y + 1U : y) * PX_W;
+        for (u32 x = 0U; x < PX_W; x++) {
+            u32 c = pp_mean(pp_mean(up[x], down[x]), at[x]);
+            u32 r = c >> 16 & 255U, g = c >> 8 & 255U, b = c & 255U;
+            u32 grey = (r * 2U + g * 5U + b) >> 3;
+            r = (r + grey) * 5U >> 4, g = (g + grey) * 5U >> 4, b = (b + grey) * 5U >> 4;
+            pp_soft_room[y * PX_W + x] = (r << 16 | g << 8 | b) & 0xf8f8f8U;
+        }
+    }
+    for (u32 i = 0U; i < PX_W * PX_H; i++) pp_clear_room[i] = px_screen[i];
+    pp.made = 1U;
+}
+
+/* The box's quad on the shelves as seen from here, the nearest, or -1. */
+static int pp_shelf_quad(u32 game) {
+    int found = -1;
+    float best = 1000.0f;
+    for (u32 i = 0U; i < sh_quads; i++) {
+        if (sh_box_game[i] != game || !pp_lib.consoles) continue;
+        float dx = (sh_quad[i].p[0].x + sh_quad[i].p[2].x) * 0.5f - pp.at.x;
+        float dz = (sh_quad[i].p[0].z + sh_quad[i].p[2].z) * 0.5f - pp.at.z;
+        if (dx * dx + dz * dz < best) best = dx * dx + dz * dz, found = (int)i;
+    }
+    return found;
+}
+
+/* Takes a box off its shelf; the one held before is back in its place. */
+static void pp_lift_box(u32 game, u64 now) {
+    pp_take(game);
+    pp.home = 0U;
+    if (pp.out == game) return;
+    pp.out = game, pp.quad = pp_shelf_quad(game), pp.made = 0U;
+    pp.fly = pp.seen && look_may_animate() && !saver && !menu_dim_level ? now : 0U;
+}
+
+/* The room and the box, `t` of the way from the shelf (0) to the hand (1),
+ * turned `angle` there. From the shelf it goes as it is seen: across the
+ * screen and growing, whatever the lens has to do meanwhile. */
+static void pp_box_scene(float t, float angle) {
+    const struct sh_shape *s = &sh_shapes[pp_held_shape];
+    if (!pp.made) pp_make_rooms();
+    u32 share = (u32)(t * 256.0f);
+    for (u32 i = 0U; i < PX_W * PX_H; i++) {
+        u32 a = pp_clear_room[i], b = pp_soft_room[i];
+        px_screen[i] = share >= 256U ? b
+                       : (((a & 0xff00ffU) * (256U - share) + (b & 0xff00ffU) * share) >> 8 & 0xff00ffU) |
+                             (((a & 0xff00U) * (256U - share) + (b & 0xff00U) * share) >> 8 & 0xff00U);
+    }
+    pp_view_from(&pp.at);
+    float sin = px_sin(pp.at.yaw), cos = px_sin(pp.at.yaw + PP_PI / 2);
+    /* in the hand: the longer side 150 dots of the shop's, a little above the middle */
+    float large = s->w > s->h ? s->w : s->h, held = large * PX_F * 3.0f / 150.0f;
+    float u1 = 0.0f, v1 = -(pp.at.pitch - 4.0f), size1 = s->h * PX_F * 3.0f / held;
+    /* on the shelf, or from below when it has no place in sight */
+    float u0 = 0.0f, v0 = -(float)PX_H, size0 = size1 * 0.6f, tall = s->h, yaw0 = pp.at.yaw + angle;
+    float wide = s->w;
+    if (pp.quad >= 0) {
+        const struct px_point *p = sh_quad[pp.quad].p;
+        float dx = (p[0].x + p[2].x) * 0.5f - pp.at.x, dz = (p[0].z + p[2].z) * 0.5f - pp.at.z;
+        float rx = p[1].x - p[0].x, rz = p[1].z - p[0].z, len = sh_sqrt(rx * rx + rz * rz);
+        float z = dx * sin + dz * cos, high = pp_abs(p[2].y - p[0].y);
+        if (z > 0.15f && len > 0.0f && high > 0.0f) {
+            float outx = rz / len, outz = -rx / len; /* a quarter turn: towards who looks */
+            u0 = (dx * cos - dz * sin) / z * PX_F;
+            v0 = ((p[0].y + p[2].y) * 0.5f - PP_EYE) / z * PX_F;
+            tall = high, wide = len, size0 = high * PX_F / z;
+            yaw0 = outx > 0.5f ? -PP_PI / 2 : outx < -0.5f ? PP_PI / 2 : outz > 0.5f ? PP_PI : 0.0f;
+        }
+    }
+    float way = pp.at.yaw + angle - yaw0;
+    while (way > PP_PI) way -= 2 * PP_PI;
+    while (way < -PP_PI) way += 2 * PP_PI;
+    float focal = PX_F * (1.0f + 2.0f * t), size = size0 + (size1 - size0) * t;
+    float h = tall + (s->h - tall) * t, z = h * focal / size;
+    float x = (u0 + (u1 - u0) * t) * z / focal, y = (v0 + (v1 - v0) * t) * z / focal;
+    px_focal = focal;
+    sh_box(pp.at.x + x * cos + z * sin, PP_EYE + y, pp.at.z - x * sin + z * cos, yaw0, wide + (s->w - wide) * t, h,
+           s->d * h / s->h, way * t, &pp_front_tex, &pp_back_tex, &pp_spine_tex);
+    px_focal = PX_F;
+}
+
 static void pp_draw_box(u64 now) {
     u32 game = item_on_row(selection), count = current_count();
-    pp_take(game);
-    const struct sh_shape *s = &sh_shapes[pp_held_shape];
+    pp_lift_box(game, now);
     float turn = pp_ease(pp.turned, now, PP_TURN_MS);
     float angle = pp.back ? 0.38f + (PP_PI - 0.68f) * turn : PP_PI - 0.30f - (PP_PI - 0.68f) * turn;
     if (!pp.turned) angle = pp.back ? PP_PI - 0.30f : 0.38f;
-    pp_view_from(&pp.at);
-    sh_draw();
-    /* far enough that the longer side is 150 dots of the shop's */
-    px_focal = PX_F * 3.0f;
-    float large = s->w > s->h ? s->w : s->h, far = large * px_focal / 150.0f;
-    float fx = px_sin(pp.at.yaw), fz = px_sin(pp.at.yaw + PP_PI / 2);
-    if (!pp.reading) /* read, it is shown flat instead */
-        sh_box(pp.at.x + fx * far, PP_EYE - (pp.at.pitch - 4.0f) * far / px_focal, pp.at.z + fz * far, pp.at.yaw,
-               s->w, s->h, s->d, angle, &pp_front_tex, &pp_back_tex, &pp_spine_tex);
-    px_focal = PX_F;
+    float t = pp.fly ? pp_ease(pp.fly, now, PP_LIFT_MS) : 1.0f;
+    if (pp.fly && now >= pp.fly + PP_LIFT_MS) pp.fly = 0U, t = 1.0f;
+    if (pp.reading) { /* read, the box is shown flat instead */
+        if (!pp.made) pp_make_rooms();
+        for (u32 i = 0U; i < PX_W * PX_H; i++) px_screen[i] = pp_soft_room[i];
+    } else {
+        pp.angle = angle;
+        pp_box_scene(t, angle);
+    }
     char name[64], hint[64];
     const char *note = pending_launch.kind != PENDING_LAUNCH_NONE ? pending_launch_name(&pending_launch) : selected_note();
     u32 n = append_number(hint, 0U, selection + 1U);
@@ -583,6 +677,8 @@ static void pp_compose(u64 now) {
         pp.at.pitch = pp.from.pitch + (pp.to.pitch - pp.from.pitch) * t;
         if (now >= pp.glide + PP_GLIDE_MS) pp.glide = 0U, pp.at = pp.to;
     }
+    if (pp.home && (now >= pp.fly + PP_LIFT_MS || pp.walked || pp.glide || !pp_in_room()))
+        pp.home = 0U, pp.fly = 0U, pp.out = SH_NO_GAME; /* back on its shelf */
     if (pp_in_room()) {
         pp_draw_shop();
         return;
@@ -595,6 +691,7 @@ static void pp_compose(u64 now) {
 static void pp_frame(u64 now) { pp_compose(now); }
 
 static void pp_go(struct pp_pose to, int may, u64 now) {
+    if (to.x == pp.at.x && to.z == pp.at.z && to.yaw == pp.at.yaw && to.pitch == pp.at.pitch) may = 0;
     pp.from = pp.at, pp.to = to;
     float dx = to.x - pp.at.x, dz = to.z - pp.at.z;
     if (may && dx * dx + dz * dz < 16.0f) pp.glide = now;
@@ -617,6 +714,7 @@ static int look_frame(void) {
     may = pp.seen && look_may_animate() && !saver && !menu_dim_level;
     room = pp_in_room();
     if (!pp.seen) pp.me = pp.at = pp_door, pp.held = SH_NO_GAME, pp.spot = -1, pp.game = SH_NO_GAME, pp_at_door = 1U;
+    if (!pp.seen) pp.out = SH_NO_GAME;
     if (room && (!pp_at_door || pp.built)) pp_build();
     else if (room) (void)0; /* the kept view, or pp_draw_shop builds */
     else if (!pp.built) pp_build(); /* started inside a list: the shop from what there is */
@@ -624,13 +722,18 @@ static int look_frame(void) {
     if (!same) pp.reading = 0U, pp_shown_right = 0U;
     if (room) {
         pp.held = SH_NO_GAME;
+        /* A box in the hand goes back to where it came from. */
+        if (!same && pp.out != SH_NO_GAME && !pp.home) {
+            if (may) pp.home = 1U, pp.fly = now;
+            else pp.out = SH_NO_GAME;
+        }
         /* from a list or a page, back to where the feet are */
         if (!same) {
             pp_go(pp.me, may, now);
             if (!pp_at_door) pp_look_for(), pp_choose();
         }
-    } else if (pp_in_list() && (!same || pp.sel != selection)) {
-        pp_go(pp_before_box(item_on_row(selection)), may, now);
+    } else if (pp_in_list() && pp.glide) {
+        pp.glide = 0U, pp.at = pp.to; /* the camera holds still while a box is up */
     }
     pp.view = view, pp.page = menu_page, pp.sel = selection;
     pp_frame(now);
@@ -829,7 +932,7 @@ static void pp_fetch(u32 i) {
 
 static int pp_moving(u64 now) {
     if (saver || menu_dim_level || !pp.seen) return 0;
-    if (pp.glide) return 1;
+    if (pp.glide || pp.fly) return 1;
     if (pp.turned && now < pp.turned + PP_TURN_MS + PP_MS) return 1;
     return pp_in_room() && pp.walked;
 }
@@ -867,7 +970,7 @@ static void look_service(void) {
     if (i < SH_CACHE) {
         pp_fetch(i);
     } else if (pp.redraw) {
-        pp.redraw = 0U;
+        pp.redraw = 0U, pp.made = 0U; /* a picture has come in */
         pp_frame(now);
     }
 }
