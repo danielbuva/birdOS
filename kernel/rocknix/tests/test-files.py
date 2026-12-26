@@ -93,6 +93,13 @@ def main():
         check("removed", do("remove", "ROMS/GBC/Set (2)", "ROMS/GBC/New") == "" and not (card / "ROMS/GBC/Set (2)").exists())
         check("an old save again", do("again", save + ".bird-1") == "" and (card / save).read_bytes() == b"old save")
         check("and the one before is kept", (card / (save + ".bird-2")).read_bytes() == b"new save" and (card / (save + ".bird-1")).exists())
+        put("ROMS/NDS/Mario.dsv", b"new")
+        put("ROMS/NDS/Mario.dsv.bird-1", b"old")
+        put("ROMS/GBA/Game.gba.bird-1", b"old")
+        check("an old DS save", do("again", "ROMS/NDS/Mario.dsv.bird-1") == "" and
+              (card / "ROMS/NDS/Mario.dsv").read_bytes() == b"old" and (card / "ROMS/NDS/Mario.dsv.bird-2").read_bytes() == b"new")
+        check("not of a game", "isn't an old save" in do("again", "ROMS/GBA/Game.gba.bird-1"))
+        (card / "ROMS/GBA/Game.gba.bird-1").unlink()
         check("only an old save", "isn't an old save" in do("again", save))
 
         # A copy of its own is running: nobody else changes files.

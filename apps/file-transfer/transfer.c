@@ -147,7 +147,7 @@ static void record_start(struct batch *batch)
     batch->sizes[slot] = size;
     if (!files_may_change(item->path))
         item->result = FILES_BAD_NAME;
-    else if (files_is_save(item->path) && files_saving())
+    else if (files_keeps_old(item->path) && files_saving())
         item->result = FILES_BUSY;
     if (item->result != FILES_OK)
         return;

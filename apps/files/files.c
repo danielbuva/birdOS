@@ -296,11 +296,11 @@ static void job_again(const char *kept)
     struct files_seen seen = {0};
     char path[FILES_PATH];
     const char *end = strstr(kept, ".bird-"), *leaf;
-    if (!files_may_change(kept) || !files_is_save(kept) || !end || end[6 + strspn(end + 6, "0123456789")]) {
+    snprintf(path, sizeof(path), "%.*s", end ? (int)(end - kept) : 0, kept);
+    if (!files_may_change(kept) || !files_keeps_old(path) || !end || end[6 + strspn(end + 6, "0123456789")]) {
         trouble(kept, "it isn't an old save");
         return;
     }
-    snprintf(path, sizeof(path), "%.*s", (int)(end - kept), kept);
     if (!files_stat(files.root, path, &info))
         seen = (struct files_seen){true, (uint64_t)info.st_size, info.st_mtime};
     int folder = files_folder(files.root, kept, false, &leaf);
@@ -830,10 +830,12 @@ static bool ask_name(const char *title, char name[256])
     return name[0] != 0;
 }
 
-static bool kept_save(const char *name)
+static bool kept_save(const char *path)
 {
-    const char *end = strstr(name, ".bird-");
-    return end && end[6] && !end[6 + strspn(end + 6, "0123456789")];
+    const char *end = strstr(path, ".bird-");
+    char now[FILES_PATH];
+    snprintf(now, sizeof(now), "%.*s", end ? (int)(end - path) : 0, path);
+    return end && end[6] && !end[6 + strspn(end + 6, "0123456789")] && files_keeps_old(now);
 }
 
 /* Something a game, port or film could be in, lying where the menu doesn't look. */
@@ -858,7 +860,7 @@ static void more(void)
             what[count] = PLACE;
             names[count++] = "Move to the right folder";
         }
-        if (save && !several && kept_save(name)) {
+        if (!several && kept_save(path)) {
             what[count] = AGAIN;
             names[count++] = "Restore this save";
         }

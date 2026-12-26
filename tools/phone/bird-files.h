@@ -134,6 +134,29 @@ static bool files_is_save(const char *path)
     return !strncasecmp(path, "Saves/", 6);
 }
 
+/* The old one stays beside a new one: also what DraStic, Dreamcast and ports keep under ROMS. */
+static bool files_keeps_old(const char *path)
+{
+    static const char *const ends[] = {".dsv", ".sav", ".save", ".srm"};
+    const char *leaf = strrchr(path, '/'), *end = strrchr(path, '.');
+    if (files_is_save(path))
+        return true;
+    if (strncasecmp(path, "ROMS/", 5))
+        return false;
+    for (size_t i = 0; i < sizeof(ends) / sizeof(*ends); i++)
+        if (end && !strcasecmp(end, ends[i]))
+            return true;
+    return (leaf && !strncasecmp(leaf, "/vmu_save_", 10)) ||
+           (!strncasecmp(path, "ROMS/Ports/", 11) &&
+            (strcasestr(path, "/save/") || strcasestr(path, "/saves/") || strcasestr(path, "/savedata/")));
+}
+
+/* The files of one PSP save belong together, so none is replaced alone. */
+static bool files_in_psp_save(const char *path)
+{
+    return !strncasecmp(path, "ROMS/PSP/PSP/SAVEDATA/", 22);
+}
+
 /* A save on its way out of a game that just closed must land first. */
 static bool files_saving(void)
 {
@@ -489,7 +512,7 @@ static void files_recover(struct files *files)
         line[n - 1] = 0;
         if (!files_may_change(line) || !files_may_change(kept))
             continue;
-        if (lock < 0 && files_is_save(line))
+        if (lock < 0 && files_keeps_old(line))
             lock = files_lock_saves();
         int aside = files_stat(files->root, kept, &info) ? errno : 0;
         int place = files_stat(files->root, line, &info) ? errno : 0;
@@ -499,7 +522,7 @@ static void files_recover(struct files *files)
             files_leave(files, line, kept);
         else if (place)
             continue;
-        else if (!files_is_save(line) || files_same(files->root, kept, line))
+        else if (!files_keeps_old(line) || files_same(files->root, kept, line))
             files_remove(files->root, kept);
     }
     free(line);
@@ -619,7 +642,9 @@ static void files_commit_held(struct files *files, struct files_item *items, int
             item->result = FILES_BAD_NAME;
         else if (missing && missing != ENOENT)
             item->result = FILES_FAILED; /* a file where a folder should be */
-        else if (files_is_save(item->path) && files_saving())
+        else if (!missing && files_in_psp_save(item->path))
+            item->result = FILES_BAD_NAME;
+        else if (files_keeps_old(item->path) && files_saving())
             item->result = FILES_BUSY;
         else if (!files_as_seen(&info, missing, &item->seen))
             item->result = FILES_CHANGED;
@@ -633,7 +658,7 @@ static void files_commit_held(struct files *files, struct files_item *items, int
             free(item->kept);
             item->kept = NULL;
         }
-        if (item->kept && files_is_save(item->path) && !files_copy(files, item)) {
+        if (item->kept && files_keeps_old(item->path) && !files_copy(files, item)) {
             item->result = errno == ENOSPC ? FILES_FULL : FILES_FAILED;
             files_drop(files, item->copy);
             free(item->kept);
@@ -695,7 +720,7 @@ static void files_commit_held(struct files *files, struct files_item *items, int
     FILES_STEP("names synced");
     if (replacing) {
         for (int i = 0; i < count; i++)
-            if (items[i].result == FILES_OK && items[i].kept && !files_is_save(items[i].path)) {
+            if (items[i].result == FILES_OK && items[i].kept && !files_keeps_old(items[i].path)) {
                 files_remove(files->root, items[i].kept);
                 free(items[i].kept);
                 items[i].kept = NULL;
@@ -712,7 +737,7 @@ static void files_commit(struct files *files, struct files_item *items, int coun
 {
     int lock = -1;
     for (int i = 0; i < count && lock < 0; i++)
-        if (files_is_save(items[i].path))
+        if (files_keeps_old(items[i].path))
             lock = files_lock_saves();
     files_commit_held(files, items, count);
     if (lock >= 0)

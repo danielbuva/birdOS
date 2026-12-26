@@ -22,7 +22,7 @@ Add a line here with a new one. How a cut is survived is tried in [tools/save-mo
 | Sync, [sync_engine.py](../tools/apps/sync/sync_engine.py) | puts a newer save in place, keeps the old one in `Bird/sync/kept` and tidies there | copies beside, with a journal | the lock, no game open, no save on its way |
 | Second card, [sync_spare.py](../tools/apps/sync/sync_spare.py) | copies on the other card | beside, read back | as sync |
 | Play together, [run-content.sh](../kernel/rocknix/stock-root/run-content.sh) and [bird-link.sh](../tools/system/bird-link.sh) | puts the resume point aside and back, and keeps a copy of the save | copies beside, with a note | a save on its way, and an earlier resume point that is still aside |
-| File sharing and Files, [bird-files.h](../tools/phone/bird-files.h) | places, replaces, copies and deletes. A replaced save stays as `.bird-N` | copies beside, with a note | the lock, and a save on its way |
+| File sharing and Files, [bird-files.h](../tools/phone/bird-files.h) | places, replaces, copies and deletes. A replaced save stays as `.bird-N`, also a DS, Dreamcast or port save under `ROMS`. A file of a PSP save is not replaced | copies beside, with a note | the lock, and a save on its way |
 | Import saves, [import_os_saves.py](../kernel/rocknix/provision/import_os_saves.py) (hidden) | adds saves of another system, never over one | beside | the lock, and a save on its way |
 | Players, [bird-players.c](../tools/system/bird-players.c) | removes a guest's folders. The others' never | deletes | everything in memory is on the card |
 
@@ -44,7 +44,7 @@ The lock is `/run/bird/save-adopt.lock`. "A save on its way" is `/run/bird/unsav
 ## Not covered
 
 - Whoever writes to the card from outside goes by no rule: a card reader, USB, [SFTP](REMOTE_ACCESS.md).
-- DS, PSP and Dreamcast saves and those of ports lie under `ROMS`. File sharing's page refuses DS saves and leaves a port's saves alone when it
-  updates the port, but neither it nor Files keeps the old one as `.bird-N` there.
+- A port's save that lies in no `save`, `saves` or `savedata` folder and has no such ending looks like any other file. File sharing's page
+  asks before it replaces a port, and no old one stays.
 - The emulators that write in place can leave one save half new for the time until it is synced. Their states are safe.
 - The programs that run on a computer (`relocate.py`, `import_save.py`, the [converter](CONVERTER.md)) work on a card that nobody else uses.
