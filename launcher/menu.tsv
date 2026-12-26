@@ -220,11 +220,9 @@ saves-note	EACH KEEPS ITS OWN SAVES
 rom-set-note	SOME GAMES FAIL ON THE OTHER
 mgba-most	PLAYED THE MOST: SAFEST
 mgba-sound	SOUND AT 65 KHZ
-mgba-positions	OPENS YOUR SAVED POSITIONS
 arqgba-cpu	HALF THE CPU TIME OR LESS
 arqgba-sound	SOUND AT 32 KHZ
 arqgba-new	NEW: TRIED IN 7 GAMES
-arqgba-positions	NOT YOUR MGBA POSITIONS
 arqgba-saves	IN-GAME SAVES CARRY OVER
 options-hint	START: EMULATOR, POWER
 replace	REPLACE

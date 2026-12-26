@@ -97,7 +97,8 @@ static enum answer ask(enum question q, const struct side *old, const struct sid
         labels[1] = "BACK TO THE MENU";
     }
     int y = kit_text_wrap(32, 84, KIT_W - 64, 2, KIT_TEXT, text) + 14;
-    if (q != POSITIONS)
+    /* mGBA's saved positions do come along to arqGBA (bring_positions). */
+    if (q != POSITIONS && strcmp(new->core, "arq_gba"))
         kit_text_wrap(32, y, KIT_W - 64, 2, KIT_QUIET, old->cart && q <= EITHER ?
                   "Saved positions and what is on the backup cartridge do not come along." :
                   "Saved positions stay with the emulator that made them.");

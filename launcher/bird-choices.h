@@ -202,10 +202,10 @@ static __attribute__((noinline, minsize)) void choices_weigh(
     const struct launcher_palette *palette, int top) {
     u32 own = (u32)choices_of_game(), first, count;
     if (choices.core < own) return;
-    count = 3U;
+    count = 2U;
     first = WORD_MGBA_MOST;
     if (choices.emulators->cores[choices.core - own] == PLAY_CORE_ARQ_GBA) {
-        count = 5U;
+        count = 4U;
         first = WORD_ARQGBA_CPU;
     }
     for (u32 i = 0U; i < count; i++)

@@ -1,0 +1,745 @@
+arqGBA: open save states made by mGBA.
+
+retro_unserialize takes an mGBA state as well as arqGBA's own. The state file is only read, and the
+card's save is left as it is. A game often stops inside mGBA's BIOS while it waits: mGBA's waiting
+and copying routines (MPL-2.0) go where arqGBA's BIOS has nothing, and the addresses on the stacks
+are moved there. A state that can't be opened safely is refused with a message.
+
+diff -ruN a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt	2026-12-26 03:15:22.643389366 +0000
++++ b/CMakeLists.txt	2026-12-26 03:15:22.644775216 +0000
+@@ -35,6 +35,7 @@
+ 	src/gba.c
+ 	src/memory.c
+ 	src/state.c
++	src/mgba-state.c
+ 	src/timing.c
+ 	src/audio/audio.c
+ 	src/audio/audio-thread.c
+diff -ruN a/libretro/libretro.c b/libretro/libretro.c
+--- a/libretro/libretro.c	2026-12-26 03:15:22.655483353 +0000
++++ b/libretro/libretro.c	2026-12-26 03:15:22.656800880 +0000
+@@ -11,6 +11,7 @@
+ 
+ #include "cheats.h"
+ #include "gba.h"
++#include "mgba-state.h"
+ #include "gb.h"
+ #include "lcd.h"
+ #include "dolphin.h"
+@@ -5772,6 +5773,26 @@
+ }
+ 
+ bool retro_unserialize(const void* data, size_t size) {
++	// birdOS: a state made by mGBA is read, never written.
++	if (gba && !gbaTogether && mgbaStateIs(data, size)) {
++		const char* const refused = mgbaStateRefusal(gba, data, size);
++		if (refused) {
++			char message[200];
++			snprintf(message, sizeof(message), "Can't open this mGBA state: %s", refused);
++			notify(message, 360);
++			logMessage(RETRO_LOG_WARN, message);
++			return false;
++		}
++		if (!mgbaStateLoad(gba, data, size)) {
++			return false;
++		}
++		booting = stillBooting();
++		applyCpuClock(true);
++		copySaves = 0;
++		memset(&pressed, 0, sizeof(pressed));
++		memset(restartHeld, 0, sizeof(restartHeld));
++		return true;
++	}
+ 	// A Game Boy state from a 32-bit build up to 2.2 is a few bytes short in its consoles' parts:
+ 	// widened, it loads as one from now. (If the shortfall ever left the rounded length the same, it
+ 	// would load as it is.)
+diff -ruN a/src/gba.c b/src/gba.c
+--- a/src/gba.c	2026-12-26 03:15:22.649332638 +0000
++++ b/src/gba.c	2026-12-26 03:15:22.650386623 +0000
+@@ -6,6 +6,7 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ #include "cpu/decode.h"
+ #include "gba.h"
++#include "mgba-state.h"
+ #include "cpu/jit.h"
+ 
+ #include <fcntl.h>
+@@ -215,6 +216,10 @@
+ 		return false;
+ 	}
+ 	memcpy(gba->bios, data, SIZE_BIOS);
++	// birdOS: the routines an mGBA state may have stopped in.
++	if (data == arq_gbaBios) {
++		mgbaBiosRoutines(gba->bios);
++	}
+ 	gba->biosLoaded = true;
+ 	return true;
+ }
+diff -ruN a/src/mgba-state.c b/src/mgba-state.c
+--- a/src/mgba-state.c	1970-01-01 00:00:00.000000000 +0000
++++ b/src/mgba-state.c	2026-12-26 03:15:22.658179014 +0000
+@@ -0,0 +1,645 @@
++/* Copyright (c) 2026 Magnominus
++ * Copyright (c) 2026 birdOS
++ * The waiting routines at the end are from mGBA's HLE BIOS, Copyright (c) 2013-2015 Jeffrey Pfau,
++ * under the Mozilla Public License 2.0 (LICENSES/MPL-2.0.txt).
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later AND MPL-2.0
++ * Licensed under the GNU General Public License, version 2 or (at your option) any later version: see LICENSE. */
++
++// birdOS: opens a save state made by mGBA. The state is read only. The game carries on from the
++// same instruction with its memory, registers, timers, DMA and line; the sound and the timing within
++// a frame pick up a few milliseconds off. The card's save is left as it is, as mGBA leaves it.
++//
++// The fields and their places are mGBA's GBASerializedState (mgba/internal/gba/serialize.h), begun
++// from tests/mgba-state.c.
++
++#include "gba.h"
++#include "cpu/jit.h"
++#include "mgba-state.h"
++
++#include <stdlib.h>
++#include <string.h>
++
++enum {
++	ST_BIOS_SUM = 0x04,
++	ST_TITLE = 0x10,
++	ST_ID = 0x1C,
++	ST_GPRS = 0x20,
++	ST_CPSR = 0x60,
++	ST_SPSR = 0x64,
++	ST_CYCLES = 0x68,
++	ST_BANKED = 0x70,
++	ST_BANKED_SPSR = 0x118,
++	ST_CH1_ENVELOPE = 0x130,
++	ST_FRAME_NEXT = 0x134,
++	ST_CH1_SWEEP = 0x13C,
++	ST_CH1_UPDATE = 0x140,
++	ST_CH2_ENVELOPE = 0x144,
++	ST_CH2_UPDATE = 0x150,
++	ST_CH3_WAVE = 0x154,
++	ST_CH3_LENGTH = 0x174,
++	ST_CH3_NEXT = 0x178,
++	ST_CH4_LFSR = 0x17C,
++	ST_CH4_ENVELOPE = 0x180,
++	ST_CH4_LAST = 0x184,
++	ST_FIFO_A = 0x18C,
++	ST_FIFO_B = 0x1AC,
++	ST_INTERNAL_A = 0x1CC,
++	ST_INTERNAL_B = 0x1D0,
++	ST_GBA_FLAGS = 0x1DA,
++	ST_PSG_FLAGS = 0x1DC,
++	ST_GBA_FLAGS2 = 0x1E4,
++	ST_VIDEO_NEXT = 0x1F4,
++	ST_VIDEO_FLAGS = 0x1F8,
++	ST_TIMERS = 0x200,
++	ST_TIMER_SIZE = 0x14,
++	ST_DMA = 0x250,
++	ST_HW_PINS = 0x290,
++	ST_HW_LATCH = 0x291,
++	ST_HW_DIRECTION = 0x292,
++	ST_HW_FLAGS3 = 0x293,
++	ST_RTC_BYTES = 0x294,
++	ST_RTC_BITS_READ = 0x29C,
++	ST_RTC_BITS = 0x2A0,
++	ST_RTC_ACTIVE = 0x2A4,
++	ST_RTC_COMMAND = 0x2A8,
++	ST_RTC_CONTROL = 0x2AC,
++	ST_RTC_TIME = 0x2B0,
++	ST_HW_FLAGS1 = 0x2BE,
++	ST_DMA_LATCH0 = 0x2C8,
++	ST_SAVE_TYPE = 0x2E0,
++	ST_SAVE_COMMAND = 0x2E1,
++	ST_SAVE_FLAGS = 0x2E2,
++	ST_SAVE_READ_BITS = 0x2E3,
++	ST_SAVE_DUST = 0x2E4,
++	ST_SAVE_READ_AT = 0x2E8,
++	ST_SAVE_WRITE_AT = 0x2EC,
++	ST_SAVE_SECTOR = 0x2F0,
++	ST_BIOS_PREFETCH = 0x2F4,
++	ST_PREFETCH = 0x2F8,
++	ST_LAST_PREFETCHED = 0x318,
++	ST_MISC = 0x31C,
++	ST_BIOS_STALL = 0x324,
++	ST_DMA_LATCH = 0x3D4,
++	ST_IO = 0x400,
++	ST_PALETTE = 0x800,
++	ST_OAM = 0xC00,
++	ST_VRAM = 0x1000,
++	ST_IWRAM = 0x19000,
++	ST_EWRAM = 0x21000,
++	ST_SIZE = 0x61000,
++};
++
++// mGBA's HLE BIOS, by the sum of its words. A game saved while waiting stopped inside it.
++#define MGBA_BIOS_SUM 0xB6FA50C5U
++
++// Its waiting and copying routines, from Halt to the end of its stall loop, put where arqGBA's BIOS
++// has nothing: a state that stopped in one carries on in it. Its other addresses in use are the
++// interrupt entry, which arqGBA's has too, and the way back from a call.
++enum {
++	ROUTINES_FROM = 0x1B4,
++	ROUTINES_TO = 0x354,
++	ROUTINES_AT = 0x3E60,
++	MGBA_CPU_FAST_SET = 0x2A8,
++	MGBA_STALL = 0x348,
++	MGBA_SWI_FROM = 0x40,
++	MGBA_SWI_TO = 0xC8,
++	MGBA_SWI_PUSHED = 0x80,
++	MGBA_SWI_BACK = 0xA4,
++	MGBA_SWI_POP = 0xB0,
++	ARQ_SWI_BACK = 0x170,
++	MGBA_IRQ_FROM = 0x184,
++	MGBA_IRQ_TO = 0x19C,
++	ARQ_IRQ = 0x128,
++	MGBA_IRQ_BACK = 0x194,
++	ARQ_IRQ_BACK = 0x138,
++	// Where the BIOS leaves the stacks.
++	SYSTEM_STACK_TOP = 0x03007F00,
++	IRQ_STACK_TOP = 0x03007FA0,
++	SVC_STACK_TOP = 0x03007FE0,
++};
++
++static const uint8_t ROUTINES[ROUTINES_TO - ROUTINES_FROM] = {
++	0x00, 0xb0, 0xa0, 0xe3, 0x01, 0xc3, 0xa0, 0xe3, 0x01, 0xb3, 0xcc, 0xe5,
++	0x1e, 0xff, 0x2f, 0xe1, 0x01, 0x00, 0xa0, 0xe3, 0x01, 0x10, 0xa0, 0xe3,
++	0x0c, 0x40, 0x2d, 0xe9, 0x01, 0xc3, 0xa0, 0xe3, 0x00, 0x00, 0x50, 0xe3,
++	0x00, 0x00, 0xa0, 0xe3, 0x01, 0x20, 0xa0, 0xe3, 0x03, 0x00, 0x00, 0x0a,
++	0xb8, 0x30, 0x5c, 0xe1, 0x01, 0x30, 0xc3, 0xe1, 0xb8, 0x30, 0x4c, 0xe1,
++	0x01, 0x03, 0xcc, 0xe5, 0x08, 0x02, 0xcc, 0xe5, 0xb8, 0x30, 0x5c, 0xe1,
++	0x01, 0x30, 0x13, 0xe0, 0x01, 0x30, 0x23, 0x10, 0xb8, 0x30, 0x4c, 0x11,
++	0x08, 0x22, 0xcc, 0xe5, 0xf7, 0xff, 0xff, 0x0a, 0x0c, 0x80, 0xbd, 0xe8,
++	0x30, 0x40, 0x2d, 0xe9, 0x02, 0x46, 0xa0, 0xe1, 0x00, 0xc0, 0xa0, 0xe1,
++	0x01, 0x50, 0xa0, 0xe1, 0x01, 0x04, 0x12, 0xe3, 0x0f, 0x00, 0x00, 0x0a,
++	0x01, 0x03, 0x12, 0xe3, 0x05, 0x00, 0x00, 0x0a, 0x24, 0x45, 0x85, 0xe0,
++	0x08, 0x00, 0xb0, 0xe8, 0x04, 0x00, 0x51, 0xe1, 0x08, 0x00, 0xa1, 0xb8,
++	0xfc, 0xff, 0xff, 0xba, 0x14, 0x00, 0x00, 0xea, 0x01, 0xc0, 0xcc, 0xe3,
++	0x01, 0x50, 0xc5, 0xe3, 0xa4, 0x45, 0x85, 0xe0, 0xb0, 0x30, 0xdc, 0xe1,
++	0x04, 0x00, 0x55, 0xe1, 0xb2, 0x30, 0xc5, 0xb0, 0xfc, 0xff, 0xff, 0xba,
++	0x0c, 0x00, 0x00, 0xea, 0x01, 0x03, 0x12, 0xe3, 0x05, 0x00, 0x00, 0x0a,
++	0x24, 0x45, 0x85, 0xe0, 0x04, 0x00, 0x51, 0xe1, 0x08, 0x00, 0xb0, 0xb8,
++	0x08, 0x00, 0xa1, 0xb8, 0xfb, 0xff, 0xff, 0xba, 0x04, 0x00, 0x00, 0xea,
++	0xa4, 0x45, 0x85, 0xe0, 0x04, 0x00, 0x55, 0xe1, 0xb2, 0x30, 0xdc, 0xb0,
++	0xb2, 0x30, 0xc5, 0xb0, 0xfb, 0xff, 0xff, 0xba, 0x17, 0x3e, 0xa0, 0xe3,
++	0x30, 0x80, 0xbd, 0xe8, 0xf0, 0x47, 0x2d, 0xe9, 0x01, 0x04, 0x12, 0xe3,
++	0x02, 0x36, 0xa0, 0xe1, 0x23, 0x25, 0x81, 0xe0, 0x0b, 0x00, 0x00, 0x0a,
++	0x00, 0x30, 0x90, 0xe5, 0x03, 0x40, 0xa0, 0xe1, 0x03, 0x50, 0xa0, 0xe1,
++	0x03, 0x60, 0xa0, 0xe1, 0x03, 0x70, 0xa0, 0xe1, 0x03, 0x80, 0xa0, 0xe1,
++	0x03, 0x90, 0xa0, 0xe1, 0x03, 0xa0, 0xa0, 0xe1, 0x02, 0x00, 0x51, 0xe1,
++	0xf8, 0x07, 0xa1, 0xb8, 0xfc, 0xff, 0xff, 0xba, 0x03, 0x00, 0x00, 0xea,
++	0x02, 0x00, 0x51, 0xe1, 0xf8, 0x07, 0xb0, 0xb8, 0xf8, 0x07, 0xa1, 0xb8,
++	0xfb, 0xff, 0xff, 0xba, 0xf0, 0x87, 0xbd, 0xe8, 0xf0, 0x07, 0x2d, 0xe9,
++	0x38, 0x10, 0x9f, 0xe5, 0x01, 0x30, 0xa0, 0xe1, 0x01, 0x40, 0xa0, 0xe1,
++	0x01, 0x50, 0xa0, 0xe1, 0x01, 0x60, 0xa0, 0xe1, 0x01, 0x70, 0xa0, 0xe1,
++	0x01, 0x80, 0xa0, 0xe1, 0x01, 0x90, 0xa0, 0xe1, 0x01, 0xa0, 0xa0, 0xe1,
++	0xfa, 0x07, 0xa0, 0xe8, 0xfa, 0x07, 0xa0, 0xe8, 0xfa, 0x07, 0xa0, 0xe8,
++	0xfa, 0x07, 0xa0, 0xe8, 0x00, 0x10, 0xa0, 0xe3, 0xf0, 0x07, 0xbd, 0xe8,
++	0x1e, 0xff, 0x2f, 0xe1, 0xb0, 0x01, 0x00, 0x00, 0x04, 0xb0, 0x5b, 0xe2,
++	0xfd, 0xff, 0xff, 0x8a, 0x1e, 0xff, 0x2f, 0xe1,
++};
++
++// For arqGBA's own BIOS; a gba_bios.bin is left alone.
++void mgbaBiosRoutines(uint8_t* bios) {
++	_Static_assert(ROUTINES_AT + sizeof(ROUTINES) <= SIZE_BIOS, "the routines fit the BIOS");
++	memcpy(bios + ROUTINES_AT, ROUTINES, sizeof(ROUTINES));
++}
++
++static uint32_t get32(const uint8_t* state, size_t offset) {
++	uint32_t value;
++	memcpy(&value, state + offset, 4);
++	return value;
++}
++
++static uint16_t get16(const uint8_t* state, size_t offset) {
++	uint16_t value;
++	memcpy(&value, state + offset, 2);
++	return value;
++}
++
++static uint16_t io(const uint8_t* state, uint32_t reg) {
++	return get16(state, ST_IO + reg);
++}
++
++static void write(struct GBA* gba, const uint8_t* state, uint32_t from, uint32_t to) {
++	for (uint32_t reg = from; reg <= to; reg += 2) {
++		ioWrite(gba, reg, io(state, reg));
++	}
++}
++
++bool mgbaStateIs(const void* data, size_t size) {
++	return size >= ST_SIZE && (get32(data, 0) & 0xFFFFFF00U) == 0x01000000U;
++}
++
++static uint32_t biosSum(const uint8_t* bios) {
++	uint32_t sum = 0;
++	for (size_t i = 0; i < SIZE_BIOS; i += 4) {
++		sum += get32(bios, i);
++	}
++	return sum;
++}
++
++// An address in mGBA's BIOS as it is in arqGBA's, or ~0 if there is none for it.
++static uint32_t translated(uint32_t address) {
++	if (address >= 0x4000) {
++		return address;
++	}
++	if (address == MGBA_SWI_BACK) {
++		return ARQ_SWI_BACK;
++	}
++	// r15 runs up to two instructions ahead.
++	if (address >= ROUTINES_FROM && address < ROUTINES_TO + 8) {
++		return address - ROUTINES_FROM + ROUTINES_AT;
++	}
++	if (address >= MGBA_IRQ_FROM && address < MGBA_IRQ_TO) {
++		return address - MGBA_IRQ_FROM + ARQ_IRQ;
++	}
++	return ~0U;
++}
++
++// A state can stop in the call's way through the entry: before the call's routine, with only time
++// left to spend (a division or a decompression, which mGBA has already done), or with the call over.
++// Where it goes on in arqGBA's BIOS, or 0 if it didn't stop there. mGBA's r15 is one instruction past
++// the one to run next.
++static uint32_t callResume(const uint8_t* state) {
++	uint32_t const next = get32(state, ST_GPRS + 15 * 4) - 4;
++	if (get32(state, ST_CPSR) & 0x20) {
++		return 0;
++	}
++	if (next >= MGBA_SWI_PUSHED && next < MGBA_SWI_BACK) {
++		uint32_t const routine = get32(state, ST_GPRS + 12 * 4);
++		if (routine == MGBA_STALL) {
++			return ARQ_SWI_BACK;
++		}
++		return routine >= ROUTINES_FROM && routine < MGBA_STALL ? routine - ROUTINES_FROM + ROUTINES_AT : 0;
++	}
++	return next >= MGBA_SWI_BACK && next <= MGBA_SWI_POP ? ARQ_SWI_BACK : 0;
++}
++
++static uint32_t stackPointer(const uint8_t* state, unsigned mode, int bank) {
++	unsigned now = get32(state, ST_CPSR) & 0x1F;
++	bool here = now == mode || (mode == MODE_SYSTEM && now == MODE_USER);
++	return get32(state, here ? ST_GPRS + 13 * 4 : ST_BANKED + bank * 7 * 4);
++}
++
++static bool codeAddress(uint32_t address) {
++	unsigned const region = address >> 24;
++	return region == 2 || region == 3 || (region >= 8 && region <= 0xD);
++}
++
++// NULL when the state can be opened here.
++const char* mgbaStateRefusal(struct GBA* gba, const void* data, size_t size) {
++	const uint8_t* state = data;
++	uint32_t const magic = get32(state, 0);
++	if (!mgbaStateIs(data, size) || magic < 0x01000007U || magic > 0x0100000BU) {
++		return "it is from another mGBA version";
++	}
++	if (!gba->rom || gba->romSize < 0xC0 || memcmp(state + ST_TITLE, &gba->rom[0xA0], 12) || memcmp(state + ST_ID, &gba->rom[0xAC], 4)) {
++		return "it is from another game";
++	}
++	if (gba->cart.matrix || gba->cart.multi || gba->cart.vfame) {
++		return "this kind of cartridge isn't supported";
++	}
++	uint32_t const sum = get32(state, ST_BIOS_SUM);
++	uint32_t const pc = get32(state, ST_GPRS + 15 * 4);
++	uint8_t own[SIZE_BIOS];
++	memcpy(own, gba->bios, SIZE_BIOS);
++	memcpy(own + ROUTINES_AT, arq_gbaBios + ROUTINES_AT, sizeof(ROUTINES));
++	if (sum == MGBA_BIOS_SUM) {
++		if (memcmp(own, arq_gbaBios, SIZE_BIOS)) {
++			return "it was made without the GBA BIOS file";
++		}
++		if (pc < 0x4000 && !callResume(state) && (translated(pc) == ~0U || (pc >= MGBA_SWI_FROM && pc < MGBA_SWI_TO))) {
++			return "it stopped inside a BIOS call; save again a moment later in mGBA";
++		}
++		uint32_t const irq = stackPointer(state, MODE_IRQ, 2);
++		if (irq > IRQ_STACK_TOP || irq < SYSTEM_STACK_TOP) {
++			return "this game keeps its stacks somewhere unusual";
++		}
++	} else if (sum != biosSum(own)) {
++		return "it was made with another GBA BIOS";
++	}
++	return NULL;
++}
++
++// The addresses into mGBA's BIOS that the registers and stacks hold, moved to arqGBA's.
++static void moveBios(struct GBA* gba, const uint8_t* state) {
++	struct CPU* cpu = &gba->cpu;
++	uint32_t const resume = callResume(state);
++	if (resume) {
++		cpu->r[15] = resume + 4;
++		cpu->prefetch[0] = get32(gba->bios, resume);
++		cpu->prefetch[1] = get32(gba->bios, resume + 4);
++		if (resume != ARQ_SWI_BACK) {
++			cpu->r[14] = ARQ_SWI_BACK;
++		}
++	} else if (cpu->r[15] < 0x4000) {
++		cpu->r[15] = translated(cpu->r[15]);
++	}
++	uint32_t* links[7] = { &cpu->r[14] };
++	for (int i = 0; i < 6; ++i) {
++		links[i + 1] = &cpu->bank[i][1];
++	}
++	for (int i = resume ? 1 : 0; i < 7; ++i) {
++		uint32_t const value = *links[i];
++		if (value == MGBA_SWI_BACK || value == MGBA_IRQ_BACK || (value >= ROUTINES_FROM && value < ROUTINES_TO)) {
++			*links[i] = value == MGBA_IRQ_BACK ? ARQ_IRQ_BACK : translated(value);
++		}
++	}
++
++	// The interrupt entry keeps where it came from at the top of its stack.
++	uint32_t const irq = stackPointer(state, MODE_IRQ, 2);
++	bool const inIrq = irq < IRQ_STACK_TOP;
++	if (inIrq) {
++		uint8_t* at = &gba->iwram[(IRQ_STACK_TOP - 4) & (SIZE_IWRAM - 1)];
++		uint32_t const value = get32(at, 0);
++		if (value >= ROUTINES_FROM && value < ROUTINES_TO) {
++			uint32_t const moved = translated(value);
++			memcpy(at, &moved, 4);
++		}
++		// Above it, the way back to the interrupt entry as the game's handler pushed it.
++		for (uint32_t address = irq & ~3U; address < IRQ_STACK_TOP - 4; address += 4) {
++			uint8_t* slot = &gba->iwram[address & (SIZE_IWRAM - 1)];
++			if (get32(slot, 0) == MGBA_IRQ_BACK) {
++				uint32_t const back = ARQ_IRQ_BACK;
++				memcpy(slot, &back, 4);
++			}
++		}
++	}
++	// The system stack: a waiting routine's way back to its call, while a call is under way, and,
++	// while the game's interrupt handler runs, the way back to the interrupt entry. The way back from
++	// a wait is the word under the two the call's entry pushed (r2 and lr), and the wait pushed the
++	// same r2 two words below it.
++	uint32_t const sp = stackPointer(state, MODE_SYSTEM, 0);
++	if (sp < 0x03000000 || sp >= SYSTEM_STACK_TOP || SYSTEM_STACK_TOP - sp > 0x800) {
++		return;
++	}
++	bool calling = stackPointer(state, MODE_SUPERVISOR, 3) < SVC_STACK_TOP;
++	// Where a wait or a copy was when the state was made, or when the interrupt came, says how much
++	// it had pushed under its way back.
++	uint32_t at_ = get32(state, ST_GPRS + 15 * 4);
++	if (at_ >= 0x4000 && inIrq) {
++		at_ = get32(state, ST_IWRAM + ((IRQ_STACK_TOP - 4) & (SIZE_IWRAM - 1)));
++	}
++	if (calling && at_ >= ROUTINES_FROM && at_ < MGBA_STALL) {
++		uint32_t const back = sp + (at_ >= MGBA_CPU_FAST_SET + 8 ? 28 : 8);
++		if (back + 4 <= SYSTEM_STACK_TOP && get32(&gba->iwram[back & (SIZE_IWRAM - 1)], 0) == MGBA_SWI_BACK) {
++			uint32_t const moved = ARQ_SWI_BACK;
++			memcpy(&gba->iwram[back & (SIZE_IWRAM - 1)], &moved, 4);
++			calling = false;
++		}
++	}
++	for (uint32_t address = sp & ~3U; address < SYSTEM_STACK_TOP; address += 4) {
++		uint8_t* at = &gba->iwram[address & (SIZE_IWRAM - 1)];
++		uint32_t value = get32(at, 0);
++		if (value == MGBA_SWI_BACK && calling && address + 8 < SYSTEM_STACK_TOP &&
++		    (codeAddress(get32(at, 8)) || (address >= sp + 8 && get32(at, 4) == get32(at - 8, 0)))) {
++			value = ARQ_SWI_BACK;
++			calling = false;
++		} else if (value == MGBA_IRQ_BACK && inIrq) {
++			value = ARQ_IRQ_BACK;
++		} else {
++			continue;
++		}
++		memcpy(at, &value, 4);
++	}
++}
++
++static void loadTimers(struct GBA* gba, const uint8_t* state) {
++	static const int prescaleBits[4] = { 0, 6, 8, 10 };
++	uint32_t const now = timingCurrentTime(gba);
++	for (int i = 0; i < 4; ++i) {
++		const uint8_t* kept = state + ST_TIMERS + i * ST_TIMER_SIZE;
++		struct Timer* timer = &gba->timers[i];
++		uint16_t const control = io(state, REG_TM0CNT_LO + 4 * i + 2);
++		timer->reload = get16(kept, 0);
++		timer->pendingReload = timer->reload;
++		timer->prescaleBits = prescaleBits[control & 3];
++		timer->doIrq = control & 0x0040;
++		timer->enable = control & 0x0080;
++		timer->countUp = i && (control & 0x0004);
++		timer->counter = io(state, REG_TM0CNT_LO + 4 * i);
++		timer->running = timer->enable && !timer->countUp;
++		timer->quiet = 0;
++		timer->started = now;
++		gba->io[IO(REG_TM0CNT_LO + 4 * i + 2)] = control & 0x00C7;
++		timingDeschedule(gba, &timer->event);
++		if (!timer->running) {
++			continue;
++		}
++		// mGBA keeps when the next overflow comes; the count and the prescaler's place follow.
++		int32_t const most = (0x10000 - timer->reload) << timer->prescaleBits;
++		int32_t until = (int32_t) get32(kept, 8);
++		if (until < 1 || until > 0x10000 << timer->prescaleBits) {
++			until = most;
++		}
++		timer->counter = 0x10000 - (((uint32_t) until + (1U << timer->prescaleBits) - 1) >> timer->prescaleBits);
++		timer->started = now + until - ((0x10000 - timer->counter) << timer->prescaleBits);
++		timingSchedule(gba, &timer->event, until);
++	}
++}
++
++static void loadDma(struct GBA* gba, const uint8_t* state) {
++	for (int i = 0; i < 4; ++i) {
++		uint32_t const reg = REG_DMA0SAD_LO + 12 * i;
++		write(gba, state, reg, reg + 8);
++		struct Dma* dma = &gba->dma[i];
++		const uint8_t* kept = state + ST_DMA + i * 16;
++		uint16_t const control = io(state, reg + 10) & (i < 3 ? 0xF7E0 : 0xFFE0);
++		int const start = (control >> 12) & 3;
++		int32_t count = (int32_t) get32(kept, 8);
++		int32_t const most = i == 3 ? 0x10000 : 0x4000;
++		dma->reg = control;
++		gba->io[IO(reg + 10)] = control;
++		dma->latch = get32(state, i ? ST_DMA_LATCH + 4 * (i - 1) : ST_DMA_LATCH0);
++		if (!(control & 0x8000)) {
++			continue;
++		}
++		dma->nextSource = get32(kept, 0);
++		dma->nextDest = get32(kept, 4);
++		dma->fifo = start == 3 && (i == 1 || i == 2);
++		if (count < 0 || count > most) {
++			count = 0;
++		}
++		// mGBA holds a count only while a transfer is due or under way.
++		bool const due = count > 0;
++		if (!due) {
++			count = io(state, reg + 8) & (most - 1);
++			count = dma->fifo ? 4 : count ? count : most;
++		}
++		dma->nextCount = count;
++		if (due) {
++			int32_t until = (int32_t) get32(kept, 12) - (int32_t) get32(state, 0x0C) - (int32_t) get32(state, ST_CYCLES);
++			timingSchedule(gba, &dma->start, until > 2 && until < 0x1000 ? until : 2);
++		}
++		if (i == 3 && start == 3) {
++			videoCaptureArmed(gba);
++		}
++	}
++}
++
++static void loadSound(struct GBA* gba, const uint8_t* state) {
++	struct Audio* audio = &gba->audio;
++	struct Psg* psg = &audio->psg;
++	uint32_t const now = timingCurrentTime(gba);
++	uint32_t const then = get32(state, 0x0C) + get32(state, ST_CYCLES);
++	uint32_t const flags = get32(state, ST_PSG_FLAGS);
++	uint32_t const playing = io(state, REG_SOUNDCNT_X);
++	psg->playingCh1 = playing & 1;
++	psg->playingCh2 = playing & 2;
++	psg->playingCh3 = playing & 4;
++	psg->playingCh4 = playing & 8;
++	psg->frame = (flags >> 22) & 7;
++	psg->skipFrame = (flags >> 28) & 1;
++	int32_t const frame = (int32_t) get32(state, ST_FRAME_NEXT);
++	if (frame >= 0 && frame < 0x10000) {
++		timingDeschedule(gba, &psg->frameEvent);
++		timingSchedule(gba, &psg->frameEvent, frame);
++	}
++
++	struct PsgSquare* squares[2] = { &psg->ch1, &psg->ch2 };
++	for (int i = 0; i < 2; ++i) {
++		struct PsgSquare* ch = squares[i];
++		uint32_t const envelope = get32(state, i ? ST_CH2_ENVELOPE : ST_CH1_ENVELOPE);
++		ch->envelope.currentVolume = (flags >> (8 * i)) & 15;
++		ch->envelope.dead = (flags >> (8 * i + 4)) & 3;
++		ch->control.length = envelope & 0x7F;
++		ch->envelope.nextStep = (envelope >> 7) & 7;
++		ch->index = (envelope >> 21) & 7;
++		ch->lastUpdate = now + get32(state, i ? ST_CH2_UPDATE : ST_CH1_UPDATE);
++	}
++	psg->ch1.sweep.enable = (flags >> 25) & 1;
++	psg->ch1.sweep.occurred = (flags >> 26) & 1;
++	psg->ch1.sweep.realFrequency = (get32(state, ST_CH1_ENVELOPE) >> 10) & 0x7FF;
++	psg->ch1.sweep.time = get32(state, ST_CH1_SWEEP) & 7;
++	if (!psg->ch1.sweep.time) {
++		psg->ch1.sweep.time = 8;
++	}
++
++	psg->ch3.readable = (flags >> 27) & 1;
++	memcpy(psg->ch3.wavedata32, state + ST_CH3_WAVE, sizeof(psg->ch3.wavedata32));
++	psg->ch3.length = get16(state, ST_CH3_LENGTH);
++	psg->ch3.nextUpdate = now + get32(state, ST_CH3_NEXT);
++
++	uint32_t const noise = get32(state, ST_CH4_ENVELOPE);
++	psg->ch4.envelope.currentVolume = (flags >> 16) & 15;
++	psg->ch4.envelope.dead = (flags >> 20) & 3;
++	psg->ch4.length = noise & 0x7F;
++	psg->ch4.envelope.nextStep = (noise >> 7) & 7;
++	psg->ch4.lfsr = get32(state, ST_CH4_LFSR);
++	psg->ch4.lastEvent = now + (get32(state, ST_CH4_LAST) - then);
++	psg->cached = false;
++	psg->nextChange = now;
++
++	uint16_t const fifoFlags = get16(state, ST_GBA_FLAGS);
++	uint32_t const sources = get32(state, ST_GBA_FLAGS2);
++	struct Fifo* fifos[2] = { &audio->chA, &audio->chB };
++	for (int i = 0; i < 2; ++i) {
++		struct Fifo* fifo = fifos[i];
++		memcpy(fifo->fifo, state + (i ? ST_FIFO_B : ST_FIFO_A), sizeof(fifo->fifo));
++		fifo->fifoRead = 0;
++		fifo->fifoWrite = (fifoFlags >> (i ? 2 : 7)) & 7;
++		fifo->internalRemaining = (fifoFlags >> (i ? 0 : 5)) & 3;
++		fifo->internalSample = get32(state, i ? ST_INTERNAL_B : ST_INTERNAL_A);
++		int const source = (sources >> (i ? 6 : 4)) & 3;
++		if (source) {
++			fifo->dmaSource = source - 1;
++		}
++	}
++}
++
++static void loadSave(struct GBA* gba, const uint8_t* state) {
++	struct Savedata* save = &gba->savedata;
++	int const type = (int8_t) state[ST_SAVE_TYPE];
++	// The chip's contents are the card's save and stay; only where the game was in talking to it.
++	if (type != save->type && type > SAVEDATA_FORCE_NONE && type <= SAVEDATA_SRAM512) {
++		uint8_t* kept = malloc(sizeof(save->storage));
++		if (!kept) {
++			return;
++		}
++		memcpy(kept, save->storage, sizeof(save->storage));
++		savedataForceType(gba, type);
++		memcpy(save->storage, kept, sizeof(save->storage));
++		free(kept);
++	}
++	uint8_t const flags = state[ST_SAVE_FLAGS];
++	save->command = state[ST_SAVE_COMMAND];
++	save->flashState = flags & 3;
++	save->readBitsRemaining = state[ST_SAVE_READ_BITS];
++	save->readAddress = get32(state, ST_SAVE_READ_AT);
++	save->writeAddress = get32(state, ST_SAVE_WRITE_AT);
++	save->settling = get16(state, ST_SAVE_SECTOR) & 31;
++	if (save->type == SAVEDATA_FLASH1M && save->data) {
++		save->currentBank = save->data + (flags & 0x10 ? 0x10000 : 0);
++	}
++	int32_t const dust = (int32_t) get32(state, ST_SAVE_DUST);
++	if ((flags & 0x20) && dust > 0 && dust < 0x1000000) {
++		timingSchedule(gba, &save->dust, dust);
++	}
++}
++
++// The cartridge's clock and pins. Which of them the cartridge has is this core's to say.
++static void loadCartridge(struct GBA* gba, const uint8_t* state) {
++	struct Gpio* hw = &gba->gpio;
++	uint16_t const flags = get16(state, ST_HW_FLAGS1);
++	hw->readWrite = flags & 1;
++	hw->writeLatch = state[ST_HW_LATCH] & 0xF;
++	hw->pinState = state[ST_HW_PINS] & 0xF;
++	hw->direction = state[ST_HW_DIRECTION] & 0xF;
++	hw->rtc.sioOutput = state[ST_HW_FLAGS3] & 1;
++	hw->rtc.bytesRemaining = get32(state, ST_RTC_BYTES);
++	hw->rtc.bitsRead = get32(state, ST_RTC_BITS_READ);
++	hw->rtc.bits = get32(state, ST_RTC_BITS);
++	hw->rtc.commandActive = get32(state, ST_RTC_ACTIVE) != 0;
++	hw->rtc.sckEdge = (flags >> 3) & 1;
++	hw->rtc.command = state[ST_RTC_COMMAND];
++	hw->rtc.control = state[ST_RTC_CONTROL];
++	memcpy(hw->rtc.time, state + ST_RTC_TIME, sizeof(hw->rtc.time));
++	gpioLoaded(gba);
++}
++
++// Loads a state that mgbaStateRefusal let through.
++bool mgbaStateLoad(struct GBA* gba, const void* data, size_t size) {
++	const uint8_t* state = data;
++	if (mgbaStateRefusal(gba, data, size)) {
++		return false;
++	}
++	// A reset drops whatever was going on; the save chip keeps its contents through it.
++	gbaReset(gba, true);
++	memcpy(gba->palette, state + ST_PALETTE, sizeof(gba->palette));
++	memcpy(gba->oam, state + ST_OAM, sizeof(gba->oam));
++	memcpy(gba->vram, state + ST_VRAM, sizeof(gba->vram));
++	memcpy(gba->iwram, state + ST_IWRAM, sizeof(gba->iwram));
++	memcpy(gba->ewram, state + ST_EWRAM, sizeof(gba->ewram));
++	gba->renderer.memoryChanged = RENDER_VRAM | RENDER_OAM | RENDER_PALETTE;
++	memset(gba->renderer.vramChanged, 1, sizeof(gba->renderer.vramChanged));
++
++	// Wait states first, then sound on before its registers, which it gates. The trigger bits stay
++	// out: the channels carry on from where the state has them.
++	ioWrite(gba, REG_WAITCNT, io(state, REG_WAITCNT));
++	write(gba, state, 0x000, 0x054);
++	ioWrite(gba, REG_SOUNDCNT_X, io(state, REG_SOUNDCNT_X));
++	ioWrite(gba, REG_SOUNDCNT_HI, io(state, REG_SOUNDCNT_HI) & ~0x8800);
++	for (uint32_t reg = REG_SOUND1CNT_LO; reg <= REG_SOUNDCNT_LO; reg += 2) {
++		bool const trigger = reg == REG_SOUND1CNT_X || reg == REG_SOUND2CNT_HI || reg == REG_SOUND3CNT_X || reg == REG_SOUND4CNT_HI;
++		ioWrite(gba, reg, trigger ? io(state, reg) & 0x7FFF : io(state, reg));
++	}
++	ioWrite(gba, REG_SOUNDBIAS, io(state, REG_SOUNDBIAS));
++	loadTimers(gba, state);
++	loadDma(gba, state);
++	loadSound(gba, state);
++	loadSave(gba, state);
++	loadCartridge(gba, state);
++	gba->io[IO(REG_SIOCNT)] = io(state, REG_SIOCNT) & ~0x0080;
++	gba->sio.siocnt = gba->io[IO(REG_SIOCNT)];
++	ioWrite(gba, REG_RCNT, io(state, REG_RCNT));
++	ioWrite(gba, REG_KEYCNT, io(state, REG_KEYCNT));
++
++	// The line: mGBA's next video event is the next line's start in H-blank, else the H-blank.
++	int32_t const next = (int32_t) get32(state, ST_VIDEO_NEXT);
++	unsigned const mode = get32(state, ST_VIDEO_FLAGS) & 3;
++	bool const inHblank = mode == 1 || ((mode == 0) && (io(state, REG_DISPSTAT) & 2));
++	int32_t untilHblank = inHblank ? next - 1232 + 1007 : next;
++	// The line has started: its H-blank is at most a line's drawing away.
++	untilHblank = untilHblank > 1007 ? 1007 : untilHblank < -225 ? -225 : untilHblank;
++	videoStartAt(gba, io(state, REG_VCOUNT) & 0xFF, untilHblank);
++	gba->video.frameCounter = get32(state, 0x1FC);
++	gba->io[IO(REG_DISPSTAT)] = io(state, REG_DISPSTAT);
++
++	struct CPU* cpu = &gba->cpu;
++	memcpy(cpu->r, state + ST_GPRS, sizeof(cpu->r));
++	memcpy(cpu->bank, state + ST_BANKED, sizeof(cpu->bank));
++	memcpy(cpu->bankSpsr, state + ST_BANKED_SPSR, sizeof(cpu->bankSpsr));
++	cpu->cpsr = get32(state, ST_CPSR);
++	cpu->spsr = get32(state, ST_SPSR);
++	cpu->mode = cpu->cpsr & 0x1F;
++	cpu->prefetch[0] = get32(state, ST_PREFETCH);
++	cpu->prefetch[1] = get32(state, ST_PREFETCH + 4);
++	cpu->irqMasked = cpu->cpsr & PSR_I;
++	cpu->halted = get32(state, ST_MISC) & 1;
++	cpu->prefetching = false;
++	cpu->fetchSeq = true;
++	gba->biosPrefetch = get32(state, ST_BIOS_PREFETCH);
++	gba->lastPrefetchedPc = get32(state, ST_LAST_PREFETCHED);
++	gba->io[IO(REG_POSTFLG)] = (get32(state, ST_MISC) >> 1) & 1;
++	if (get32(state, ST_BIOS_SUM) == MGBA_BIOS_SUM) {
++		moveBios(gba, state);
++	}
++	memorySetActiveRegion(gba, cpu->r[15]);
++
++	// Interrupts last: they go by way of the controller's pipeline, a few cycles later.
++	gba->irq.iflags = io(state, REG_IF) & 0x3FFF;
++	gba->io[IO(REG_IF)] = gba->irq.iflags;
++	ioWrite(gba, REG_IE, io(state, REG_IE));
++	ioWrite(gba, REG_IME, io(state, REG_IME));
++	jitFlush(gba);
++
++	// Through arqGBA's own state, which hands everything to the recompiler and the threads.
++	size_t const whole = gbaStateSize();
++	void* own = malloc(whole);
++	if (!own) {
++		return false;
++	}
++	gbaSaveState(gba, own);
++	bool const loaded = gbaLoadState(gba, own, whole);
++	free(own);
++	return loaded;
++}
+diff -ruN a/src/mgba-state.h b/src/mgba-state.h
+--- a/src/mgba-state.h	1970-01-01 00:00:00.000000000 +0000
++++ b/src/mgba-state.h	2026-12-26 03:15:22.658206460 +0000
+@@ -0,0 +1,14 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++// birdOS: save states made by mGBA (mgba-state.c).
++#pragma once
++
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++struct GBA;
++
++bool mgbaStateIs(const void* data, size_t size);
++const char* mgbaStateRefusal(struct GBA*, const void* data, size_t size);
++bool mgbaStateLoad(struct GBA*, const void* data, size_t size);
++void mgbaBiosRoutines(uint8_t* bios);

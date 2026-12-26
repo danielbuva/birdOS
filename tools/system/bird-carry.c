@@ -903,6 +903,118 @@ static int who_had_it(const char *new, struct side *s, const char **who)
     return *who != NULL;
 }
 
+/* ---- GBA: arqGBA opens mGBA's saved positions (arqgba-states.patch) ---- */
+
+/* A folder's .carried names what was copied into it, "size seconds nanoseconds name" a line:
+ * such a file, still as it was copied, may be replaced by a newer one, and is no position of
+ * the emulator whose folder it is. */
+#define CARRIED ".carried"
+#define MOST_CARRIED 8192
+
+static bool states_of(const char *core, char dir[ROOM])
+{
+    for (size_t i = 0; i < ROWS; i++)
+        if (folder_is(rows[i].folder) && !strcmp(rows[i].core, core))
+            return (size_t)snprintf(dir, ROOM, STATES "%s/%s", rows[i].states, title) < ROOM;
+    return false;
+}
+
+static void read_carried(const char *dir, char list[MOST_CARRIED])
+{
+    char path[ROOM + sizeof(CARRIED) + 1];
+    snprintf(path, sizeof(path), "%s/" CARRIED, dir);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    ssize_t n = fd < 0 ? 0 : read(fd, list, MOST_CARRIED - 1);
+    if (fd >= 0)
+        close(fd);
+    list[n > 0 ? n : 0] = 0;
+}
+
+static bool as_copied(const char *list, const char *dir, const char *leaf)
+{
+    char path[ROOM + NAME_MAX + 2];
+    struct stat st;
+    snprintf(path, sizeof(path), "%s/%s", dir, leaf);
+    if (lstat(path, &st))
+        return false;
+    for (const char *line = list; *line; ) {
+        long long size, seconds;
+        int at = 0;
+        const char *end = strchr(line, '\n');
+        if (!end)
+            break;
+        /* FAT and exFAT keep a time to ten milliseconds or two seconds. */
+        if (sscanf(line, "%lld %lld %n", &size, &seconds, &at) == 2 && at && (size_t)(end - line - at) == strlen(leaf) &&
+            !memcmp(line + at, leaf, strlen(leaf)) && size == st.st_size && llabs(seconds - (long long)st.st_mtim.tv_sec) <= 2)
+            return true;
+        line = end + 1;
+    }
+    return false;
+}
+
+/* NAME.state, NAME.state1 and so on, with their pictures. Not the one a game resumes from by
+ * itself. */
+static bool position_file(const char *leaf)
+{
+    size_t n = strlen(stem);
+    if (strncmp(leaf, stem, n) || strncmp(leaf + n, ".state", 6))
+        return false;
+    const char *rest = leaf + n + 6;
+    while (*rest >= '0' && *rest <= '9')
+        rest++;
+    return !*rest || !strcmp(rest, ".png");
+}
+
+/* Copies what arqGBA doesn't have yet, or has only as an older copy. The originals are only
+ * read. False when the card can't say or won't take one. */
+static bool bring_positions(void)
+{
+    static char from[ROOM], to[ROOM], list[MOST_CARRIED], kept[MOST_CARRIED];
+    if (!states_of("mgba", from) || !states_of("arq_gba", to))
+        return false;
+    int lock = hold();
+    if (lock < 0)
+        return false;
+    read_carried(to, list);
+    size_t used = 0;
+    bool ok = true, changed = false;
+    DIR *dir = opendir(from);
+    for (struct dirent *e; ok && dir && (e = readdir(dir)); ) {
+        static struct part old;
+        char path[ROOM + NAME_MAX + 2];
+        struct stat st, there;
+        if (!position_file(e->d_name))
+            continue;
+        snprintf(path, sizeof(path), "%s/%s", from, e->d_name);
+        if (lstat(path, &st) || !S_ISREG(st.st_mode))
+            continue;
+        snprintf(path, sizeof(path), "%s/%s", to, e->d_name);
+        bool absent = lstat(path, &there) && errno == ENOENT;
+        bool copy = !absent && as_copied(list, to, e->d_name);
+        if (absent || (copy && newer(st.st_mtim, there.st_mtim))) {
+            ok = take_most(from, e->d_name, &old, LARGEST_STATE) > 0 && put(path, &old.file);
+            copy = ok;
+            changed |= ok;
+        }
+        if (copy && !lstat(path, &there)) {
+            int n = snprintf(kept + used, sizeof(kept) - used, "%lld %lld %s\n", (long long)there.st_size,
+                             (long long)there.st_mtim.tv_sec, e->d_name);
+            if (n > 0 && (size_t)n < sizeof(kept) - used)
+                used += (size_t)n;
+        }
+    }
+    if (dir)
+        closedir(dir);
+    if (changed) {
+        char path[ROOM + sizeof(CARRIED) + 1];
+        snprintf(path, sizeof(path), "%s/" CARRIED, to);
+        struct file f = { .data = (uint8_t *)kept, .size = used };
+        ok = put(path, &f) && ok;
+    }
+    close(lock);
+    return ok;
+}
+
 /* The core whose saved positions the new one can't read, or NULL. `last` ran it last, if known. */
 static const char *positions_of(const char *new, const char *last)
 {
@@ -911,9 +1023,12 @@ static const char *positions_of(const char *new, const char *last)
         if (!folder_is(rows[i].folder) || !strcmp(rows[i].core, new) || (last && strcmp(rows[i].core, last)) ||
             (size_t)snprintf(path, sizeof(path), STATES "%s/%s", rows[i].states, title) >= sizeof(path))
             continue;
+        static char list[MOST_CARRIED];
+        read_carried(path, list);
         DIR *dir = opendir(path);
         struct dirent *e = NULL;
-        while (dir && (e = readdir(dir)) && *e->d_name == '.')
+        /* What was copied from the other one is its own position still. */
+        while (dir && (e = readdir(dir)) && (*e->d_name == '.' || as_copied(list, path, e->d_name)))
             ;
         if (dir)
             closedir(dir);
@@ -928,8 +1043,10 @@ static const char *positions_of(const char *new, const char *last)
 static int begin(const char *new, const char *last, bool asked)
 {
     static struct side old, now;
+    /* mGBA's come along to arqGBA. If the card won't take them, the screen says they stay. */
+    bool brought = kind == ADVANCE && !strcmp(new, "arq_gba") && bring_positions();
     const char *from = kind == ADVANCE && !asked ? positions_of(new, last) : NULL;
-    if (from) {
+    if (from && !(brought && !strcmp(from, "mgba"))) {
         old.core = from;
         now.core = new;
         if (ask(POSITIONS, &old, &now) != START)

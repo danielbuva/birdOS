@@ -312,20 +312,43 @@ def main(tmp):
     card.fresh()
     card.put(f"Saves/{mine}", save("g", 0x1000))       # no cartridge has this much
     assert card.ask(title, "arq_gba", answers="s")[:2] == (0, ["cannot"]) and theirs not in card.files()
+    # mGBA's positions come along to arqGBA, which opens them. The one the game resumes from doesn't,
+    # and the originals stay as they were.
+    kept_mgba, arq = "States/mgba_p2_s1/GBA/Pet.gba/Pet", "States/arq_gba_p2_s1/GBA/Pet.gba/Pet"
+    copies = {f"{arq[7:]}.state{n}" for n in ("", ".png", "2")}
     for saved in (None, save("g", 0x8000)):          # no save at all, or the same on both sides
         card.fresh()
-        card.put(position, b"position")
+        for n in ("", ".png", "2", ".auto"):
+            card.put(f"{kept_mgba}.state{n}", f"mgba{n}".encode())
+        card.put(f"{kept_mgba}.other", b"not a position")
         if saved:
             card.put(f"Saves/{mine}", saved)
             card.put(f"Saves/{theirs}", saved)
-        assert card.ask(title, "arq_gba", answers="b")[:2] == (3, ["positions"]) and card.note(title) is None
-        assert card.ask(title, "arq_gba", answers="s")[:2] == (0, ["positions"]) and card.note(title) == "arq_gba\n"
-        # Back to mGBA: arqGBA made no position, so nothing is left behind.
+        before = card.files("States/mgba_p2_s1")
+        assert card.ask(title, "arq_gba")[:2] == (0, []) and card.note(title) == "arq_gba\n"
+        assert {k for k in card.files("States") if k.startswith("arq") and ".carried" not in k} == copies
+        assert card.files("States")[f"{arq[7:]}.state2"] == b"mgba2" and card.files("States/mgba_p2_s1") == before
+        # Back to mGBA: what was copied is mGBA's own, so nothing is left behind.
         assert card.ask(title, "mgba", "arq_gba")[:2] == (0, [])
+        # A newer mGBA position replaces the copy. One saved in arqGBA is never replaced.
+        card.put(f"{kept_mgba}.state", b"mgba later", when=1_700_000_100)
+        card.put(f"{arq}.state2", b"made in arqGBA", when=1_700_000_050)
+        card.put(f"{kept_mgba}.state2", b"mgba later", when=1_700_000_100)
+        assert card.ask(title, "arq_gba", "mgba")[:2] == (0, [])
+        after = card.files("States")
+        assert after[f"{arq[7:]}.state"] == b"mgba later" and after[f"{arq[7:]}.state2"] == b"made in arqGBA"
+        # ...and that one stays behind on the way back, which is said first.
+        assert card.ask(title, "mgba", "arq_gba", "b")[:2] == (3, ["positions"])
+        assert card.ask(title, "mgba", "arq_gba", "s")[:2] == (0, ["positions"])
     card.fresh()            # one screen is enough: the save question says it already
-    card.put(position, b"position")
+    card.put(f"{kept_mgba}.state", b"position")
     card.put(f"Saves/{mine}", save("g", 0x8000))
     assert card.ask(title, "arq_gba", answers="c")[:2] == (0, ["only-old"])
+    assert card.files("States")[f"{arq[7:]}.state"] == b"position"
+    card.fresh()            # a card that won't take the copy says that the positions stay
+    card.put(f"{kept_mgba}.state", b"position")
+    (card.data / f"{arq}.state").mkdir(parents=True)
+    assert card.ask(title, "arq_gba", answers="s")[1] in ([], ["positions"])
 
     # The card took a resume point but not the battery: the newest save is only in there.
     auto = "States/gambatte_p2_s1/GB/Shelf/Pet & Go.gb/Pet & Go.state.auto"
