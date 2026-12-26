@@ -1,0 +1,100 @@
+Linux 7.0.11. The linker leaves out every function and table that nothing
+refers to. Linux offers that for other processors, not for this one. What arm64
+finds only by its place is kept by name. docs/KERNEL_SPECIALIZATION.md, "Bytes
+before the menu".
+--- a/arch/arm64/Kconfig
++++ b/arch/arm64/Kconfig
+@@ -254,6 +254,7 @@
+ 	select HAVE_STACKPROTECTOR
+ 	select HAVE_STATIC_CALL if CFI
+ 	select HAVE_SYSCALL_TRACEPOINTS
++	select HAVE_LD_DEAD_CODE_DATA_ELIMINATION
+ 	select HAVE_KPROBES
+ 	select HAVE_KRETPROBES
+ 	select HAVE_GENERIC_VDSO
+--- a/arch/arm64/kernel/vmlinux.lds.S
++++ b/arch/arm64/kernel/vmlinux.lds.S
+@@ -87,10 +87,10 @@
+ #define HYPERVISOR_TEXT					\
+ 	. = ALIGN(PAGE_SIZE);				\
+ 	__hyp_idmap_text_start = .;			\
+-	*(.hyp.idmap.text)				\
++	KEEP(*(.hyp.idmap.text))				\
+ 	__hyp_idmap_text_end = .;			\
+ 	__hyp_text_start = .;				\
+-	*(.hyp.text)					\
++	KEEP(*(.hyp.text))					\
+ 	HYPERVISOR_EXTABLE				\
+ 	. = ALIGN(PAGE_SIZE);				\
+ 	__hyp_text_end = .;
+@@ -98,14 +98,14 @@
+ #define IDMAP_TEXT					\
+ 	. = ALIGN(SZ_4K);				\
+ 	__idmap_text_start = .;				\
+-	*(.idmap.text)					\
++	KEEP(*(.idmap.text))					\
+ 	__idmap_text_end = .;
+ 
+ #ifdef CONFIG_HIBERNATION
+ #define HIBERNATE_TEXT					\
+ 	ALIGN_FUNCTION();				\
+ 	__hibernate_exit_text_start = .;		\
+-	*(.hibernate_exit.text)				\
++	KEEP(*(.hibernate_exit.text))				\
+ 	__hibernate_exit_text_end = .;
+ #else
+ #define HIBERNATE_TEXT
+@@ -115,7 +115,7 @@
+ #define KEXEC_TEXT					\
+ 	ALIGN_FUNCTION();				\
+ 	__relocate_new_kernel_start = .;		\
+-	*(.kexec_relocate.text)				\
++	KEEP(*(.kexec_relocate.text))				\
+ 	__relocate_new_kernel_end = .;
+ #else
+ #define KEXEC_TEXT
+@@ -125,10 +125,10 @@
+ #define TRAMP_TEXT					\
+ 	. = ALIGN(PAGE_SIZE);				\
+ 	__entry_tramp_text_start = .;			\
+-	*(.entry.tramp.text)				\
++	KEEP(*(.entry.tramp.text))				\
+ 	. = ALIGN(PAGE_SIZE);				\
+ 	__entry_tramp_text_end = .;			\
+-	*(.entry.tramp.rodata)
++	KEEP(*(.entry.tramp.rodata))
+ #else
+ #define TRAMP_TEXT
+ #endif
+@@ -250,7 +250,7 @@
+ 	. = ALIGN(4);
+ 	.altinstructions : {
+ 		__alt_instructions = .;
+-		*(.altinstructions)
++		KEEP(*(.altinstructions))
+ 		__alt_instructions_end = .;
+ 	}
+ 
+@@ -270,7 +270,7 @@
+ 		INIT_CALLS
+ 		CON_INITCALL
+ 		INIT_RAM_FS
+-		*(.init.altinstructions .init.bss)	/* from the EFI stub */
++		KEEP(*(.init.altinstructions .init.bss))	/* from the EFI stub */
+ 	}
+ 	.exit.data : {
+ 		EXIT_DATA
+@@ -318,11 +318,11 @@
+ 	 */
+ 	.mmuoff.data.write : ALIGN(SZ_2K) {
+ 		__mmuoff_data_start = .;
+-		*(.mmuoff.data.write)
++		KEEP(*(.mmuoff.data.write))
+ 	}
+ 	. = ALIGN(SZ_2K);
+ 	.mmuoff.data.read : {
+-		*(.mmuoff.data.read)
++		KEEP(*(.mmuoff.data.read))
+ 		__mmuoff_data_end = .;
+ 	}
+ 

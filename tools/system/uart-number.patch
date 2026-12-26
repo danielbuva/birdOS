@@ -1,0 +1,20 @@
+birdOS: Bluetooth's serial port is always ttyS1.
+
+The device tree gives only the console's port a number. The other one takes the first free. Since
+drivers start side by side, the pin controller can come up between the two: the console's port is
+put off, the other one starts, and the console later writes to the Bluetooth chip. On A the pins were
+0.7 to 0.9 ms early in 40 of 42 starts. With random delays in the emulator the ports swapped in about
+one start in eight, with and without the later switches, and never with this.
+
+--- a/drivers/tty/serial/8250/8250_dw.c
++++ b/drivers/tty/serial/8250/8250_dw.c
+@@ -750,6 +750,9 @@
+ 		err = 0;
+ 	if (err)
+ 		return err;
++	/* birdOS: Bluetooth's port has no alias, and would take ttyS0 if it came first. */
++	if (p->mapbase == 0x5000400)
++		p->line = 1;
+ 
+ 	switch (p->iotype) {
+ 	case UPIO_MEM:
