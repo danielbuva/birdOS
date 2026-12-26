@@ -1,15 +1,16 @@
 # Sandpiper
 
-A theme for the menu as a shore. On Home each part of the menu is a shell on the tide line; the chosen
-one is larger and lifted, with what is inside written on a slip above. In a list every row is a photo
-laid along the sand over a trail of footprints, and the chosen game's photo holds its box art, with
-system, year, genre, maker and players above, as far as they are known. A sandpiper walks the edge of
-the water.
+A theme for the menu as a shore. On Home the last three games played lie as
+photos on the sand over a trail, and each part of the menu is a shell on the tide
+line; the chosen shell is larger and lifted, with its name and what is inside
+under it. In a list every row is a photo on the sand, the chosen one taller, with
+its name and facts over the sea and every name under its photo.
 
 State: in the source, **on no unit**. It runs on a computer.
 
-The sketch showed the games last played on Home. They are not there: the menu in the early start does
-not hold that list, and reading it would cost the start.
+The photos on Home appear once the menu has read the list of what was played,
+which it does after its first picture. They show no day, as the list holds none.
+The pictures on photos are read one at a time when the buttons have rested.
 
 ## Moving
 
@@ -19,16 +20,14 @@ behind. A list has ends. At rest nothing moves, the sea included.
 
 ## Cost
 
-The shore is painted once and kept, which costs about 1.3 MB of memory. A frame copies it, draws over
-it, and writes the lines that differ.
+The shore is painted once and kept, which costs about 1.3 MB of memory, and nine
+pictures for the photos about 0.9 MB.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 3.8 million (2.1 before it was finished) |
-| Everything up to the first picture at rest, the backgrounds painted once | about 19 million (8) |
-| The early-start program, packed | 219 KB (210) |
-| Memory set aside for kept drawings | no change |
-| Fantail's moving frame, a heavy look, for scale | 6.1 million |
+| A frame composed, on average over the look's frames | 2.4 million |
+| Everything up to the first picture at rest, the background painted once | about 17 million |
+| The early-start program, packed | 216 KB |
 
 **Never measured on a handheld.**
 

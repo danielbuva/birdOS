@@ -25,7 +25,8 @@ always did, at once: nothing waits to see whether a second one comes. Off with t
 - **How soon.** 350 ms from the first tap's release in a game, 400 ms from press to press on the main menu.
 - **In a game** the menu program has the buttons once it is up and sees the second tap itself (within 300 ms). One that
   comes before that is heard by `bird-fixed-controls`, which writes `/run/bird/menu-twice` instead of asking for a second menu.
-  The word holds the time on the clock that can't be set, and counts for 2 seconds.
+  The word holds the time on the clock that can't be set, and counts for 2 seconds. The menu looks for it as it opens and once
+  more 300 ms later. A second tap it sees itself counts by when the button went down, not by when the menu got to it.
 - **The same switch.** The list comes from `bird-scope switch-list`, with every refusal of the chord. A leaves the path in
   `/run/bird/switch-pick` and taps Menu + Select, so the controls start `bird-scope switch`, which takes that game in place of
   the taps. From there it is the chord's own way, and [the same rules for saves](#saves). The program that asks can't be
