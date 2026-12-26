@@ -667,6 +667,8 @@ static void gn_read_clock(void) {
 }
 
 
+static void gn_mark_fill(int x, int y, int w, int h, u32 colour) { gn_blend(x, y, w, h, colour, 256U); }
+
 /* The clock and the battery, ending at x. Not redrawn by themselves: nothing
  * wakes for them. */
 static void gn_status(int end, int y, u32 ink, u32 charging) {
@@ -678,6 +680,7 @@ static void gn_status(int end, int y, u32 ink, u32 charging) {
     if (gn_clock.twelve) date.hour = date.hour % 12U ? date.hour % 12U : 12U;
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 tone = charging_state == 1 ? charging : battery_percent <= 15 ? 0xff8a5cU : ink;
+        if (bar_battery_icon()) {
         int x = end - 24;
         gn_blend(x, y - 6, 22, 1, tone, 256U);
         gn_blend(x, y + 5, 22, 1, tone, 256U);
@@ -685,12 +688,20 @@ static void gn_status(int end, int y, u32 ink, u32 charging) {
         gn_blend(x + 21, y - 5, 1, 10, tone, 256U);
         gn_blend(x + 22, y - 3, 2, 6, tone, 256U);
         gn_blend(x + 2, y - 4, (battery_percent * 18 + 99) / 100, 8, tone, 256U);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        gn_right(&gn_small, x - 6, y, text, tone, 256U);
-        end = x - 14 - gn_width(&gn_small, text);
+        end = x - 6;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            gn_right(&gn_small, end, y, text, tone, 256U);
+            end -= gn_width(&gn_small, text) + 8;
+        }
+        end -= 6;
     }
+    end = draw_bar_marks(gn_mark_fill, end, y - 9, ink);
+    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) end -= 6;
+    if (!bar_clock()) return;
     length = append_number(text, 0U, date.hour);
     text[length++] = ':';
     if (date.minute < 10U) text[length++] = '0';

@@ -579,47 +579,50 @@ static void kes_readouts(void) {
     u32 length = 0U, year;
     const int y = KES_TOP_Y;
 
-    kes_block(KES_LEFT, y, 250, KES_TOP_H, "CLOCK", 0);
-    (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
-    struct kes_date date = kes_date_of((long)now.sec + kes_offset((long)now.sec), &year);
-    u32 hour = date.hour;
-    if (kes_clock.twelve) hour = hour % 12U ? hour % 12U : 12U;
-    length = append_number(text, 0U, hour);
-    text[length++] = ':';
-    if (date.minute < 10U) text[length++] = '0';
-    length = append_number(text, length, date.minute);
-    kes_word(KES_XL, KES_LEFT + 10, y + 28, kes_keep(text, length), KES_INK);
-    for (length = 0U; length < 3U; length++) text[length] = days[date.weekday * 3U + length];
-    text[length++] = ' ';
-    length = append_number(text, length, date.day);
-    text[length++] = ' ';
-    for (u32 i = 0U; i < 3U; i++) text[length++] = months[(date.month - 1U) * 3U + i];
-    kes_right(KES_S, KES_LEFT + 240, y + 36, kes_keep(text, length), KES_INK);
-    /* The town of the zone, in capitals. */
-    length = 0U;
-    for (const char *at = kes_clock.zone; *at; at++) {
-        char c = *at;
-        if (c == '/') {
-            length = 0U;
-            continue;
+    if (bar_clock()) {
+        kes_block(KES_LEFT, y, 250, KES_TOP_H, "CLOCK", 0);
+        (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
+        struct kes_date date = kes_date_of((long)now.sec + kes_offset((long)now.sec), &year);
+        u32 hour = date.hour;
+        if (kes_clock.twelve) hour = hour % 12U ? hour % 12U : 12U;
+        length = append_number(text, 0U, hour);
+        text[length++] = ':';
+        if (date.minute < 10U) text[length++] = '0';
+        length = append_number(text, length, date.minute);
+        kes_word(KES_XL, KES_LEFT + 10, y + 28, kes_keep(text, length), KES_INK);
+        for (length = 0U; length < 3U; length++) text[length] = days[date.weekday * 3U + length];
+        text[length++] = ' ';
+        length = append_number(text, length, date.day);
+        text[length++] = ' ';
+        for (u32 i = 0U; i < 3U; i++) text[length++] = months[(date.month - 1U) * 3U + i];
+        kes_right(KES_S, KES_LEFT + 240, y + 36, kes_keep(text, length), KES_INK);
+        /* The town of the zone, in capitals. */
+        length = 0U;
+        for (const char *at = kes_clock.zone; *at; at++) {
+            char c = *at;
+            if (c == '/') {
+                length = 0U;
+                continue;
+            }
+            if (length < 8U) text[length++] = c == '_' ? ' ' : c >= 'a' && c <= 'z' ? (char)(c - 32) : c;
         }
-        if (length < 8U) text[length++] = c == '_' ? ' ' : c >= 'a' && c <= 'z' ? (char)(c - 32) : c;
+        if (!length) text[0] = 'U', text[1] = 'T', text[2] = 'C', length = 3U;
+        kes_right(KES_S, KES_LEFT + 240, y + 52, kes_keep(text, length), KES_SOFT);
     }
-    if (!length) text[0] = 'U', text[1] = 'T', text[2] = 'C', length = 3U;
-    kes_right(KES_S, KES_LEFT + 240, y + 52, kes_keep(text, length), KES_SOFT);
 
     int x = KES_LEFT + 258;
     kes_block(x, y, 214, KES_TOP_H, "POWER", 0);
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 tone = charging_state == 1 ? KES_GOOD : battery_percent <= 15 ? KES_WARN : KES_INK;
-        kes_word(KES_XL, x + 10, y + 28, kes_number((u32)battery_percent, "%"), tone);
+        if (bar_battery_percent()) kes_word(KES_XL, x + 10, y + 28, kes_number((u32)battery_percent, "%"), tone);
         kes_right(KES_S, x + 204, y + 8, charging_state == 1 ? "CHARGING" : "BATTERY", tone);
         /* Ten cells, upright. */
-        for (int i = 0; i < 10; i++)
+        for (int i = 0; i < 10 && bar_battery_icon(); i++)
             kes_box(x + 136 + i * 7, y + 28, 5, 36, i * 10 < battery_percent ? tone : KES_HALO);
     } else {
         kes_word(KES_XL, x + 10, y + 28, "--", KES_FAINT);
     }
+    (void)draw_bar_marks(kes_box, x + 118, y + 2, KES_INK);
 
     x += 222;
     kes_block(x, y, KES_RIGHT - x, KES_TOP_H, "CARD", 0);

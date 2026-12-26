@@ -266,17 +266,26 @@ static u32 fam_system(const char *name, const char **short_name) {
 static void fam_battery(int right, int y) {
     char text[8];
     u32 length;
-    int x = right - 30;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    fam_fill(x, y - 8, 26, 2, FAM_WHITE), fam_fill(x, y + 6, 26, 2, FAM_WHITE);
-    fam_fill(x, y - 8, 2, 16, FAM_WHITE), fam_fill(x + 24, y - 8, 2, 16, FAM_WHITE);
-    fam_fill(x + 26, y - 4, 3, 8, FAM_WHITE);
-    fam_fill(x + 4, y - 4, battery_percent * 18 / 100, 8,
-             charging_state == 1 ? 0x5cc878U : FAM_WHITE);
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    fam_right(&fam_font_small, x - 8, y, text, FAM_WHITE);
+    int x = right;
+    if (battery_percent >= 0 && battery_percent <= 100) {
+        if (bar_battery_icon()) {
+            x -= 30;
+            fam_fill(x, y - 8, 26, 2, FAM_WHITE), fam_fill(x, y + 6, 26, 2, FAM_WHITE);
+            fam_fill(x, y - 8, 2, 16, FAM_WHITE), fam_fill(x + 24, y - 8, 2, 16, FAM_WHITE);
+            fam_fill(x + 26, y - 4, 3, 8, FAM_WHITE);
+            fam_fill(x + 4, y - 4, battery_percent * 18 / 100, 8,
+                     charging_state == 1 ? 0x5cc878U : FAM_WHITE);
+            x -= 8;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            fam_right(&fam_font_small, x, y, text, FAM_WHITE);
+            x -= fam_width(&fam_font_small, text) + 8;
+        }
+    }
+    (void)draw_bar_marks(fam_fill, x - 2, y - 9, FAM_WHITE);
 }
 
 /* The title at the left, the time in the middle, the battery at the right. */
@@ -284,7 +293,7 @@ static void fam_top_bar(const char *title) {
     char text[8];
     if (title) (void)fam_text(&fam_font_small, 14, 17, title, FAM_WHITE, 290);
     /* Not before the Clock app's zone is read: the time would be UTC. */
-    if (jot_clock.known) {
+    if (jot_clock.known && bar_clock()) {
         struct jot_date now = jot_now();
         u32 hour = jot_clock.twelve ? (now.hour % 12U ? now.hour % 12U : 12U) : now.hour;
         u32 length = 0U;

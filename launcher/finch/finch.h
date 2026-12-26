@@ -61,7 +61,7 @@ static int fn_bare;              /* before the buttons work: the room alone */
 static int fn_shown;
 static struct fn_key {
     u32 code, first, count, selection, pending, replacement, period, ready, searched, key,
-        picture, picture_width;
+        picture, picture_width, marks;
     int battery, charging;
 } fn_was;
 static u64 fn_input_ms, fn_next_ms;
@@ -651,20 +651,38 @@ static void fn_window(int x, int y, int w, int h, int bird_hop) {
 }
 
 /* A pill with the battery's level. */
+static void fn_mark_fill(int x, int y, int w, int h, u32 colour) { fn_box(x, y, w, h, colour, 256U); }
+
 static void fn_battery(int x, int y) {
     char text[8];
-    u32 length;
+    u32 length = 0U;
     u32 tone = charging_state == 1 ? 0x3c8c52U : FN_INK;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    fn_round(x, y, 92, 24, 12, FN_CREAM, 236U);
-    fn_round(x + 10, y + 6, 26, 12, 4, tone, 256U);
-    fn_round(x + 12, y + 8, 22, 8, 2, FN_CREAM, 256U);
-    fn_round(x + 36, y + 9, 3, 6, 1, tone, 256U);
-    fn_box(x + 13, y + 9, battery_percent / 5, 6, charging_state == 1 ? 0x6cc07cU : FN_ROSE, 256U);
-    (void)fn_text(&fn_small, x + 44, y + 12, text, tone, 46);
+    int right = x + 92, known = battery_percent >= 0 && battery_percent <= 100;
+    int icon = known && bar_battery_icon(), number = known && bar_battery_percent();
+    int wide = icon && number ? 92 : icon ? 50 : 62;
+    if (icon || number) {
+        x = right - wide;
+        fn_round(x, y, wide, 24, 12, FN_CREAM, 236U);
+    } else {
+        x = right;
+    }
+    if (icon) {
+        fn_round(x + 10, y + 6, 26, 12, 4, tone, 256U);
+        fn_round(x + 12, y + 8, 22, 8, 2, FN_CREAM, 256U);
+        fn_round(x + 36, y + 9, 3, 6, 1, tone, 256U);
+        fn_box(x + 13, y + 9, battery_percent / 5, 6, charging_state == 1 ? 0x6cc07cU : FN_ROSE, 256U);
+    }
+    if (number) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        (void)fn_text(&fn_small, x + (icon ? 44 : 12), y + 12, text, tone, 46);
+    }
+    /* The marks sit on a pill of their own. */
+    int marks = !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+    if (!marks) return;
+    fn_round(x - marks - 16, y, marks + 12, 24, 12, FN_CREAM, 236U);
+    (void)draw_bar_marks(fn_mark_fill, x - 10, y + 3, FN_INK);
 }
 
 /* ---- treats ---- */
@@ -1226,6 +1244,7 @@ static void fn_note_key(struct fn_key *k) {
     k->picture_width = picture_width;
     k->battery = battery_percent;
     k->charging = charging_state;
+    k->marks = menu_marks;
 }
 
 static int fn_may_move(u64 now) {

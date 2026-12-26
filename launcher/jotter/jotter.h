@@ -157,6 +157,9 @@ static u32 jot_item_icon(u32 item) {
     return item < ITEM_CATEGORY ? JI_GAME : JI_FOLDER;
 }
 
+/* The marks are drawn in the panel's own pixels; this screen is drawn doubled. */
+static void jot_mark_fill(int x, int y, int w, int h, u32 colour) { jot_fill(x / 2, y / 2, (w + 1) / 2, (h + 1) / 2, colour); }
+
 static void jot_title_bar(u32 root, u32 level) {
     char text[64], title[64];
     struct jot_date now = jot_now();
@@ -178,19 +181,26 @@ static void jot_title_bar(u32 root, u32 level) {
             (void)jot_text(end + 3, 2, under, JOT_PAPER, 224 - end);
         }
     }
-    if (battery_percent >= 0 && battery_percent <= 100) {
-        int x = right - 17;
-        jot_box(x, 5, 15, 8, JOT_PAPER);
-        jot_fill(x + 15, 7, 2, 4, JOT_PAPER);
-        jot_fill(x + 2, 7, battery_percent * 11 / 100, 4, JOT_PAPER);
-        if (charging_state == 1) (void)jot_text(x - 9, 2, "+", JOT_PAPER, 7);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        right = x - (charging_state == 1 ? 12 : 4);
-        jot_right(right, 2, text, JOT_PAPER);
-        right -= jot_width(text) + 10;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        if (bar_battery_icon()) {
+            int x = right - 17;
+            jot_box(x, 5, 15, 8, JOT_PAPER);
+            jot_fill(x + 15, 7, 2, 4, JOT_PAPER);
+            jot_fill(x + 2, 7, battery_percent * 11 / 100, 4, JOT_PAPER);
+            if (charging_state == 1) (void)jot_text(x - 9, 2, "+", JOT_PAPER, 7);
+            right = x - (charging_state == 1 ? 12 : 4);
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            jot_right(right, 2, text, JOT_PAPER);
+            right -= jot_width(text) + 4;
+        }
+        right -= 6;
     }
+    right = draw_bar_marks(jot_mark_fill, right * 2, 8, JOT_PAPER) / 2;
+    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) right -= 4;
     length = append_number(text, 0U, now.month);
     text[length++] = '/';
     length = append_number(text, length, now.day);
@@ -204,7 +214,7 @@ static void jot_title_bar(u32 root, u32 level) {
         jot_minute = now.minute;
     }
     text[length] = 0;
-    jot_right(right, 2, text, JOT_PAPER);
+    if (bar_clock()) jot_right(right, 2, text, JOT_PAPER);
 }
 
 /* The roots as tabs along the top of the page. The open one has its name. */

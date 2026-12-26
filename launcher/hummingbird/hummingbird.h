@@ -882,16 +882,23 @@ static void hb_list(u32 root, int level) {
 }
 
 /* The hummingbird, and the battery beside a little heart. */
+static void hb_mark_fill(int x, int y, int w, int h, u32 colour) { hb_fill(x, y, w, h, colour, 256U); }
+
 static void hb_status(void) {
     char text[8];
     u32 length, tone = charging_state == 1 ? 0x17825aU : HB_INK;
     struct hb_piece bird = {360, 6, 0, HB_CHARM_BIRD, 0, 1, 0.0f, 0.0f, 0U, 0.0f, {0, 0, 0, 0}};
     hb_hang(&bird, 0, 0, 0, 0);
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    (void)hb_text(&hb_small, 700 - hb_width(&hb_small, text), 24, text, tone, 256U, 60);
+    int x = 700;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        x -= hb_width(&hb_small, text);
+        (void)hb_text(&hb_small, x, 24, text, tone, 256U, 60);
+        x -= 8;
+    }
+    (void)draw_bar_marks(hb_mark_fill, x, 15, HB_INK);
 }
 
 /* ---- the frame ---- */

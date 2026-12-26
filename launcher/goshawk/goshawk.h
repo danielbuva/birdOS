@@ -784,18 +784,23 @@ static void gos_top_instruments(void) {
     char text[16];
     u32 length;
     struct timespec now = {0, 0};
-    int known;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    int known, left = 704;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 colour = charging_state == 1 ? GOS_CYAN : battery_percent <= 15 ? GOS_RED : GOS_AMBER;
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         if (charging_state == 1) text[length++] = '+';
         gos_slant(560, 8, 144, 42, 8, GOS_DEEP);
         (void)gos_word(GOS_S, 576, 14, "PWR", GOS_SOFT);
-        (void)gos_put(GOS_S, 696 - gos_width(GOS_S, text, length), 14, gos_keep(text, length),
-                      length, colour);
-        gos_cells(574, 36, 12, battery_percent * (int)gos_power / (int)GOS_POWER, colour);
+        if (bar_battery_percent())
+            (void)gos_put(GOS_S, 696 - gos_width(GOS_S, text, length), 14, gos_keep(text, length),
+                          length, colour);
+        if (bar_battery_icon())
+            gos_cells(574, 36, 12, battery_percent * (int)gos_power / (int)GOS_POWER, colour);
+        left = 560;
     }
+    (void)draw_bar_marks(gos_box, bar_clock() ? 446 : left - 10, 20, GOS_SOFT);
+    if (!bar_clock()) return;
     if (!gos_card.zone[0]) return;
     (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
     u32 year;
