@@ -177,14 +177,17 @@
   const FIRST = ["weaver", "gannet", "tumbler", "finch", "courser", "nuthatch", "nightingale", "condor", "roadrunner", "kingfisher", "goshawk", "bowerbird", "magpie", "birdcube", "jay", "waxwing", "shrike", "cockatoo", "wheelbird"];
   const TAGS = [["games", "Games first"], ["dark", "Dark"], ["light", "Light"], ["calm", "Calm"], ["old", "Retro"], ["big", "Big"], ["kids", "For children"]];
   const KINDS = { places: "Places and nature", tiles: "Tiles and grids", cards: "Cards and covers", tech: "Old tech", lists: "Clear lists", friends: "Characters" };
+  // How a theme organizes the menu. Picked first, then a theme of that layout. "Special" is a world of its own.
+  const LAYOUTS = [["shelf", "Shelf"], ["row", "Row"], ["carousel", "Carousel"], ["wall", "Console wall"], ["tabs", "Console tabs"], ["pages", "Console pages"], ["tiles", "Tiles"], ["sections", "Section tabs"], ["cards", "Big cards"], ["list", "List and picture"], ["cross", "Cross"], ["strip", "Strip"], ["wheel", "Click wheel"], ["special", "Special"]];
   const STEP = 12;
-  let few = 7, tag = "", allTag = "";
+  let few = 7, tag = "", allTag = "", layout = "", allLayout = "";
+  const layoutName = id => (LAYOUTS.find(l => l[0] === B.look(id).layout) || ["", ""])[1];
   const hasTag = (id, t) => KINDS[t] ? B.look(id).kind === t : t === "kids" ? parseInt(B.look(id).ages, 10) < 13 : (B.look(id).tags || []).includes(t);
   const front = id => (FIRST.indexOf(id) + 1 || 99);
   const sorted = () => B.looks().sort((a, b) => front(a) - front(b) || B.pkgs[a].name.localeCompare(B.pkgs[b].name));
   function lookWords(id) {
     const l = B.look(id);
-    return [B.pkgs[id].name, id, l.about, l.like, KINDS[l.kind], l.words, TAGS.filter(t => hasTag(id, t[0])).map(t => t[1]).join(" "), l.moves ? "moving" : "still"].join(" ").toLowerCase();
+    return [B.pkgs[id].name, id, l.about, l.like, KINDS[l.kind], layoutName(id), l.words, TAGS.filter(t => hasTag(id, t[0])).map(t => t[1]).join(" "), l.moves ? "moving" : "still"].join(" ").toLowerCase();
   }
   // A tile is made once, so its picture doesn't blink when a choice changes.
   const tiles = {};
@@ -194,8 +197,9 @@
     if (e && e.detail && matchMedia("(hover: hover)").matches) $("screen").focus({ preventScroll: true });
     if (!B.wear(id)) { said = "There\u2019s no room for this theme with so many apps. Remove an app first."; drawSays(); }
   }
-  const found = (q, t) => sorted().filter(id => (!t || hasTag(id, t)) && q.split(/\s+/).every(w => lookWords(id).includes(w)));
+  const found = (q, t, l) => sorted().filter(id => (!t || hasTag(id, t)) && (!l || B.look(id).layout === l) && q.split(/\s+/).every(w => lookWords(id).includes(w)));
   const chips = (box, t, pick) => redraw(box, TAGS.concat(KINDS[t] ? [[t, KINDS[t]]] : []).map(c => h("button", { type: "button", class: "chip", "data-k": "t-" + c[0], "aria-pressed": String(t === c[0]), onclick: () => pick(t === c[0] ? "" : c[0]) }, c[1])));
+  const layouts = (box, l, pick) => redraw(box, [["", "Every layout"]].concat(LAYOUTS.filter(c => B.looks().some(id => B.look(id).layout === c[0]))).map(c => h("button", { type: "button", class: "chip", "data-k": "y-" + (c[0] || "all"), "aria-pressed": String(l === c[0]), onclick: () => pick(c[0]) }, c[1])));
   const noThemes = () => h("p", null, "No themes match your search. ", h("a", Object.assign({ href: DISCORD_URL }, ext), "Request one"));
   // On a phone the handheld fills the first screen, so the search goes right under its picture. While a search or
   // a tag is on, its buttons make way and the themes found come next.
@@ -207,9 +211,9 @@
   }
   function drawLooks() {
     const q = $("look-find").value.trim().toLowerCase();
-    $("make").classList.toggle("filtering", !!(q || tag));
-    const list = found(q, tag);
-    const asked = q || tag, on = B.S.look, shown = list.slice(0, asked ? undefined : few);
+    $("make").classList.toggle("filtering", !!(q || tag || layout));
+    const list = found(q, tag, layout);
+    const asked = q || tag || layout, on = B.S.look, shown = list.slice(0, asked ? undefined : few);
     // The one that is on is always among them.
     if (on && !asked && !shown.includes(on) && B.isLook(on)) shown.splice(-1, 1, on);
     const tile = (id, name, src) => kept("l-" + id, on === id, () => h("button", { type: "button", class: "tile", "data-k": "l-" + id, onclick: e => wear(id, e) },
@@ -217,6 +221,7 @@
     redraw($("look-tiles"), !asked && tile("", "Original", "menu.png"), shown.map(id => tile(id, B.pkgs[id].name, B.look(id).picture)),
       !list.length && noThemes());
     $("look-more").hidden = asked || few >= list.length;
+    layouts($("look-layouts"), layout, l => { layout = l; drawLooks(); });
     chips($("look-tags"), tag, t => { tag = t; drawLooks(); });
   }
   function moreLooks() {
@@ -232,13 +237,14 @@
   const allTiles = {};
   const themeName = id => id ? B.pkgs[id].name : "Original";
   function drawThemes() {
-    const q = $("all-find").value.trim().toLowerCase(), list = found(q, allTag);
-    if (!q && !allTag) list.unshift("");
+    const q = $("all-find").value.trim().toLowerCase(), list = found(q, allTag, allLayout);
+    if (!q && !allTag && !allLayout) list.unshift("");
     const tile = id => allTiles[id] = allTiles[id] || h("a", { class: "tile", href: "#theme-" + (id || "original"), "data-k": "a-" + id },
       h("img", { src: id ? B.look(id).picture : "menu.png", alt: "", width: 360, height: 240, loading: "lazy" }), h("span", null, themeName(id)),
       h("small", null, id ? B.look(id).about : "The menu birdOS starts with"));
     redraw($("all-tiles"), list.map(tile), !list.length && noThemes());
     $("all-count").textContent = plural(list.length, "theme");
+    layouts($("all-layouts"), allLayout, l => { allLayout = l; drawThemes(); });
     chips($("all-tags"), allTag, t => { allTag = t; drawThemes(); });
   }
   let one_ = "";
