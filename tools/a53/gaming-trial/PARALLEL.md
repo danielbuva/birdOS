@@ -512,13 +512,13 @@ so a part of the difference could be the order. The memory of the six games says
 twice with today's translator, and the new one leaves that too (99 sums). The other five differ from themselves already.
 **Owed:** what of the five games' memory differs only with the new one, and the pictures on C.
 
-## Repeated textures
+## Quicker textures: no gain, dropped
 
-A small tile that repeats can be asked for as a texture of up to 1,024 dots a row, and each dot was looked up by itself.
-[parallel-tiles.patch](../../system/parallel-tiles.patch) (`n64_tiles=0`, **off on main**) looks the first repeat up and copies it. Mirrored tiles
-repeat after two, and what lies past the clamp is filled as before.
-[check-n64-tiles.py](../../cloud/check-n64-tiles.py) decodes 20,000 textures by dice both ways: 240,165 rows made by copying, none different,
-four planted faults found (emulated). **Owed on B:** the time.
+A small tile that repeats can be asked for as a texture of up to 1,024 dots a row, and each dot was looked up by itself. Copying the first repeat,
+and turning 16-bit textures for the driver eight dots at a time, gave the same textures (20,000 by dice, emulated), and nothing on B
+(December 26, build 23): MT three rounds of 5,400 pictures, 17.6 to 17.8 s beyond 25 ms a picture before, 17.7 to 17.8 with the first, 17.4 to 17.7 with both.
+Pictures over 60 ms 15 to 18 in every run, over 200 ms two in every run. Four other games once each: within 2 %. Textures are not what the
+remaining pauses are made of, so neither change is on main.
 
 ## Leaving in the middle of a picture
 
@@ -760,11 +760,11 @@ fits with it because the GPL parts say "or later", `rsp-hle` in every source but
 Build 21 has build 20's Nintendo 64 emulator and one line more: Yoshi's Story goes to GLideN64 (`65556cf0`, played on C). What was
 written after it has a switch each in
 [cores.sh](../../system/cores.sh), all off: `n64_second`, `n64_area`, `n64_sky`, `n64_mask`, `n64_nearer`, `n64_left`, `n64_boss`, `n64_page`,
-`n64_shorter`, `n64_translate` and `n64_tiles`. One goes on per build, when C has played the games it changes beside the day's build
+`n64_shorter` and `n64_translate`. One goes on per build, when C has played the games it changes beside the day's build
 (which games). Then its switch goes away and its patch is an ordinary line
 of the recipe.
 
-[check-n64-switches.py](../../cloud/check-n64-switches.py) runs the recipe on the locked source: all 2,048 mixes apply, and with all off
+[check-n64-switches.py](../../cloud/check-n64-switches.py) runs the recipe on the locked source: all 1,024 mixes apply, and with all off
 the source is build 21's, byte for byte.
 
 ### A second picture with a byte for each point

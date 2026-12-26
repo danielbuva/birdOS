@@ -50,9 +50,6 @@ n64_ready=0
 # The N64 translator asks about all 29 registers at once instead of one after the other. It writes the same code.
 # Fewer long pauses on B. Off until C has shown the pictures (PARALLEL.md, "Pauses while a game is translated").
 n64_translate=0
-# Repeated N64 textures: a row is made once and copied, not looked up again. The same textures.
-# Off until B has shown it (PARALLEL.md, "Repeated textures").
-n64_tiles=0
 # A loaded Game Boy Advance state goes on just as it did when it was saved (docs/GO_BACK.md, "The repair alone").
 # For build 22, off until then. The build then checks it with check-runahead.py --mended.
 mgba_rest=0
@@ -252,7 +249,6 @@ cores_prepare_source() {
                 recipe_patch "$recipe/parallel-joined.patch" -p1 --fuzz=0
             fi
             if (( n64_translate )); then recipe_patch "$recipe/parallel-translate.patch" -p1 --fuzz=0; fi
-            if (( n64_tiles )); then recipe_patch "$recipe/parallel-tiles.patch" -p1 --fuzz=0; fi
             if (( n64_ready )); then recipe_patch "$recipe/parallel-ready.patch" -p1 --fuzz=0; fi
             rm -rf mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
