@@ -135,6 +135,23 @@ static void waiting_pictures(void)
     free(seen);
 }
 
+static void priorities(const char *which)
+{
+    state = ".";
+    if (!strcmp(which, "invalid")) {
+        assert(!read_catalog());
+        return;
+    }
+    if (!strcmp(which, "one"))
+        strcpy(chosen.system, "GBA");
+    assert(read_catalog());
+    mark_first("favorites.txt");
+    mark_first("recent.txt");
+    for (int i = 0; i < game_count; i++)
+        if (games[i].first)
+            puts(games[i].path);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -144,6 +161,8 @@ int main(int argc, char **argv)
         completed();
     else if (!strcmp(argv[1], "queue"))
         waiting_pictures();
+    else if (!strcmp(argv[1], "all") || !strcmp(argv[1], "one") || !strcmp(argv[1], "invalid"))
+        priorities(argv[1]);
     else
         return 2;
     return 0;

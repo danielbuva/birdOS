@@ -53,6 +53,8 @@ A person's own picture always wins and needs no network: `NAME.png`, `NAME-image
 `NAME-thumb.png` in `images`, `media/images`, `media/box2dfront`, `media/covers`, `boxart`, `downloaded_images` or
 `imgs` of a system's folder. So a card scraped elsewhere just works. PICO-8 cartridges are their own
 picture, and ports bring one through `gameinfo.xml`. Favorites and recent games are fetched before the rest.
+The scraper looks up each full path in the menu's catalog, even when you choose just one system. Games with the
+same name on other systems keep their places.
 
 The scraper processes pictures in the order they become available. Taking the next picture leaves the others in
 place, even when a whole folder is waiting.

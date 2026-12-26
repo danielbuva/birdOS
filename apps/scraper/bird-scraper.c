@@ -61,6 +61,7 @@ struct game {
     int system, next;                   /* next: another game with the same picture */
     int place;                          /* its entry in the store, once known */
     bool first, settled;                /* first: a favorite or opened lately */
+    uint16_t row;                       /* before filtering to one system */
 };
 struct job {
     int system, set, game, tries, host, missing;   /* missing: hosts without it, as bits */
@@ -278,6 +279,12 @@ static void hand_over(void)
 /* library.catalog, docs/LIBRARY_INDEX.md#catalogue-file-v1 */
 static char every[64][40];              /* all of the card's, for the settings */
 static int every_count;
+static struct {
+    const uint16_t *order;
+    const uint32_t *paths;
+    const char *pool;
+    uint32_t count, bytes;
+} catalog;
 
 static bool read_catalog(void)
 {
@@ -286,7 +293,7 @@ static bool read_catalog(void)
     size_t size;
     snprintf(name, sizeof(name), "%s/library.catalog", state);
     unsigned char *data = store_read(name, &size);
-    uint32_t h[8], pool, names, firsts, counts, paths;
+    uint32_t h[8], pool, names, firsts, counts, paths, order, cursor = 0;
     if (!data || size < 128 || memcmp(data, "BIRDCAT", 8))
         return free(data), false;
     memcpy(h, data + 8, sizeof(h));     /* version, header, size, systems, games, media..., pool */
@@ -295,9 +302,14 @@ static bool read_catalog(void)
     names = 128;
     firsts = names + 8 * h[3], counts = firsts + 4 * h[3];
     paths = counts + 4 * h[3] + (h[3] + 3) / 4 * 4 + 4 * h[4];
+    order = paths + 4 * h[4] + (h[4] + 3) / 4 * 4;
     pool = h[2] - h[7];
-    if (paths + 4 * h[4] > pool || data[size - 1])
+    if (order + 2 * h[4] > pool || data[size - 1])
         return free(data), false;
+    catalog.order = (const void *)(data + order);
+    catalog.paths = (const void *)(data + paths);
+    catalog.pool = (const char *)data + pool;
+    catalog.count = h[4], catalog.bytes = h[7];
 #define WORD(at) (*(const uint32_t *)(const void *)(data + (at)))
     systems = calloc(h[3] + 1, sizeof(*systems));
     games = calloc(h[4] + 1, sizeof(*games));
@@ -305,18 +317,20 @@ static bool read_catalog(void)
         return false;
     for (uint32_t s = 0; s < h[3]; s++) {
         uint32_t first = WORD(firsts + 4 * s), count = WORD(counts + 4 * s), label = WORD(names + 4 * s);
-        if (first > h[4] || count > h[4] - first || label >= h[7])
+        if (first != cursor || count > h[4] - first || label >= h[7])
             return false;
+        cursor += count;
         systems[system_count].first = game_count;
         systems[system_count].label = (char *)data + pool + label;
         for (uint32_t i = first; i < first + count; i++) {
-            uint32_t at = WORD(paths + 4 * i);
-            const char *path = at < h[7] ? (char *)data + pool + at : "", *end;
+            uint32_t at = catalog.paths[i];
+            const char *path = at < catalog.bytes ? catalog.pool + at : "", *end;
             if (strncmp(path, "/storage/roms/", 14) || !(end = strchr(path + 14, '/')) || end - path - 14 > 30)
                 continue;
             if (!systems[system_count].directory[0])
                 memcpy(systems[system_count].directory, path + 14, (size_t)(end - path - 14));
-            games[game_count++] = (struct game){ .path = path, .hash = art_hash(path), .system = system_count, .next = -1, .place = -1 };
+            games[game_count++] = (struct game){ .path = path, .hash = art_hash(path), .system = system_count,
+                                                .next = -1, .place = -1, .row = (uint16_t)i };
             systems[system_count].count++;
         }
         systems[system_count].match = match_system(systems[system_count].directory);
@@ -331,7 +345,7 @@ static bool read_catalog(void)
             system_count++;
     }
 #undef WORD
-    return true;
+    return cursor == h[4];
 }
 
 /* The screenshots' stores, and the entries that go into them. */
@@ -366,6 +380,39 @@ static void real_path(char *to, size_t size, const char *path)
     snprintf(to, size, "%s/%s", roms, path + 14);
 }
 
+/* The same path order the menu uses. A single-system scrape or a skipped
+ * record can leave catalog rows out, but the ones left are still in order. */
+static void mark_path(const char *path)
+{
+    uint32_t low = 0, high = catalog.count;
+    while (low < high) {
+        uint32_t mid = (low + high) / 2, row = catalog.order[mid] ^ mid;
+        if (row >= catalog.count || catalog.paths[row] >= catalog.bytes)
+            return;
+        int order = strcmp(path, catalog.pool + catalog.paths[row]);
+        if (order < 0)
+            high = mid;
+        else if (order > 0)
+            low = mid + 1;
+        else {
+            uint32_t at = row;
+            if ((uint32_t)game_count != catalog.count) {
+                at = 0, high = (uint32_t)game_count;
+                while (at < high) {
+                    mid = (at + high) / 2;
+                    if (games[mid].row < row)
+                        at = mid + 1;
+                    else
+                        high = mid;
+                }
+            }
+            if (at < (uint32_t)game_count && games[at].row == row)
+                games[at].first = true;
+            return;
+        }
+    }
+}
+
 /* Favorites and what was opened lately come first. */
 static void mark_first(const char *file)
 {
@@ -378,11 +425,8 @@ static void mark_first(const char *file)
         char *path = strstr(line, "/storage/roms/");
         if (!path)
             continue;
-        path[strcspn(path, "\t")] = 0;
-        art_u64 hash = art_hash(path);
-        for (int i = 0; i < game_count; i++)
-            if (games[i].hash == hash)
-                games[i].first = true;
+        path[strcspn(path, "\t\r")] = 0;
+        mark_path(path);
     }
     free(data);
 }

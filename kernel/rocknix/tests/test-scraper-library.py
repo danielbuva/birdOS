@@ -3,7 +3,10 @@
 """The scraper's library operations on generated data, without Linux or a network."""
 import contextlib
 import pathlib
+import random
+import runpy
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -43,11 +46,47 @@ def build(work):
     return exe
 
 
+def priorities(work, exe):
+    catalog = runpy.run_path(str(ROOT / "generate-launcher-catalog.py"))
+    rng = random.Random(214)
+    folder = work / "library.catalog"
+    for size in (1, 2, 37, 1099):
+        systems = []
+        for system in catalog["SYSTEMS"]:
+            if system.directory not in ("GB", "GBA", "GBC"):
+                continue
+            entries = []
+            for i in range(size):
+                stem = ["空", "달", "قمر", "🌕"][i % 4] + str(i)
+                name = rng.choice(["", ".sd2/extra/", "trees/" * 12]) + stem + ".zip"
+                path = f"/storage/roms/{system.directory}/{name}"
+                entries.append((stem, path, name))
+            systems.append((system, sorted(entries)))
+        binary = catalog["render_binary"](systems, [])
+        folder.write_bytes(binary)
+        paths = [entry[1] for _, entries in systems for entry in entries]
+        favorites = rng.choices(paths, k=size)
+        recent = rng.choices(paths, k=9)
+        (work / "favorites.txt").write_bytes(("\r\n".join(favorites) + "\r\n/storage/roms/GB/absent.zip\r\n").encode())
+        (work / "recent.txt").write_bytes("\n".join(f"1\t{p}\t2" for p in recent).encode())
+        priority = set(favorites + recent)
+        for case in ("all", "one"):
+            found = subprocess.check_output([exe, case], cwd=work).decode().splitlines()
+            assert found == [p for p in paths if p in priority and (case == "all" or p.startswith("/storage/roms/GBA/"))]
+    # A damaged range must not make the second system reuse the first system's rows.
+    bad = bytearray(binary)
+    struct.pack_into("<I", bad, 128 + 8 * len(systems) + 4, 0)
+    folder.write_bytes(bad)
+    subprocess.run([exe, "invalid"], cwd=work, check=True)
+    print("ok - Favorites and Recent by exact path")
+
+
 def run(work):
     exe = build(work)
     for case in ("sharing", "completed", "queue"):
         subprocess.run([exe, case], check=True, cwd=work)
         print("ok -", case)
+    priorities(work, exe)
 
 
 if __name__ == "__main__":
