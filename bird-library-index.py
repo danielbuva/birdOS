@@ -1008,15 +1008,21 @@ def import_es_favorites(paths: Paths, folders: list[AsFolder], games_moved: bool
     added = 0
     if found:
         favorites = paths.data_root / "Bird/state/favorites.txt"
-        data = favorites.read_bytes() if favorites.is_file() else b""
-        have = set(data.split(b"\n"))
-        new = [line for line in (a.encode("utf-8", "surrogateescape") for a in found) if line not in have]
-        if new:
-            favorites.parent.mkdir(parents=True, exist_ok=True)
-            if data and not data.endswith(b"\n"):
-                data += b"\n"
-            CATALOG.write_atomic(favorites, data + b"".join(line + b"\n" for line in new))
-            added = len(new)
+        favorites.parent.mkdir(parents=True, exist_ok=True)
+        wanted = [a.encode("utf-8", "surrogateescape") for a in found]
+        for _ in range(3):
+            data = favorites.read_bytes() if favorites.is_file() else None
+            have = set((data or b"").split(b"\n"))
+            new = [line for line in wanted if line not in have]
+            if not new:
+                break
+            joined = data + b"\n" if data and not data.endswith(b"\n") else data or b""
+            # Only over the list as it was read: the menu writes it too.
+            if CATALOG.write_atomic(favorites, joined + b"".join(line + b"\n" for line in new), data):
+                added = len(new)
+                break
+        else:
+            return 0    # nothing is noted, so the next run tries again
     if (lists or seen) and (found or lists != seen):
         store.parent.mkdir(parents=True, exist_ok=True)
         CATALOG.write_atomic(store, json.dumps({"lists": lists, "added": sorted(done)}).encode("utf-8"))
