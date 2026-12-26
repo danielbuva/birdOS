@@ -41,7 +41,9 @@ An app that needs Wi-Fi asks first: "Wi-Fi is off", A turns it on and the app go
 (`tools/phone/bird-wifi-ask.h`, one screen for every app). The web browser doesn't ask yet.
 
 Only a person on the Wi-Fi page switches it on (`Bird/state/wifi-on`): by joining, connecting or "Turn Wi-Fi on", or
-by leaving the page while connected. An app, PortMaster or a background job brings Wi-Fi up for its own use and never
+by leaving the page while connected. Opening the page with a saved
+network switches it on too, unless it was turned off: without that a card whose networks an older build saved reads
+"ON" but keeps nothing. An app, PortMaster or a background job brings Wi-Fi up for its own use and never
 changes the switch. Every start but a job's leaves a mark (`/run/bird/wifi-jobs/held`), and a job's `stop job` does
 nothing while it is there, so a job never takes the radio from a screen, PortMaster or Playing together. The other way
 round, their `stop` leaves the radio to a job that is running. A job's keeper that is killed can't say "stop job",
