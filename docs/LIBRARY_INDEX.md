@@ -172,10 +172,11 @@ The selected game, song or book stays selected by its path, even when rows
 come in above it. This includes Favorites, Recent, collections and Search.
 Search runs the same query again and looks for the game in each of the three
 groups of results. A queued launch and the list under Recent or Search follow
-the same way. If the selected file is gone, the highlight stays at that row
-number or the last row. In Search it goes back to the keyboard if the row
-is gone. The old buffer's memory is given back. Pages without library rows
-are not redrawn.
+the same way. If Recent was opened over Search, B returns to the search
+result and a second B returns to the list under Search. If the selected
+file is gone, the highlight stays at that row number or the last row. In
+Search it goes back to the keyboard if the row is gone. The old buffer's
+memory is given back. Pages without library rows are not redrawn.
 
 A game's page stays open if the same game is still selected. Otherwise it
 closes so A can't start a different game from that page. The emulator and

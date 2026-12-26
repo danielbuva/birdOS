@@ -483,7 +483,7 @@ static __attribute__((noinline, minsize)) void quick_search(void) {
         /* In Kids, B always goes Home. The system under Search could
          * disappear and leave the full list of systems in its place. */
         search_from_panel = menu_lock != MENU_LOCK_KIDS;
-        if (search_from_panel) remember_origin();
+        if (search_from_panel) remember_origin(&search_origin);
     }
     if (selected_note()) pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
     view = VIEW_SEARCH;

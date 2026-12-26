@@ -703,6 +703,8 @@ struct menu_place {
  * back means its row on Home. */
 static struct menu_place recent_origin = {
     VIEW_MENU, MENU_NODE_RECENT, 0U, 0U, 0U, MENU_NODE_HOME};
+/* Recent can open over Search. Each needs its own way back. */
+static struct menu_place search_origin;
 static int menu_press_woke; /* the last press lit a dimmed panel */
 static int menu_armed;      /* Menu is down alone: it acts when let go */
 static u64 menu_down_ms;
@@ -7805,18 +7807,18 @@ static void move_selection(int direction, u32 steps) {
     commit_navigation_batch(&batch);
 }
 
-static __attribute__((noinline, minsize)) void remember_origin(void) {
-    recent_origin.view = view;
-    recent_origin.selection = view == VIEW_MENU ? menu_row[selection] : selection;
-    recent_origin.active_system = active_system;
-    recent_origin.active_media_category = active_media_category;
-    recent_origin.media_section = media_section;
-    recent_origin.page = menu_page;
+static __attribute__((noinline, minsize)) void remember_origin(struct menu_place *origin) {
+    origin->view = view;
+    origin->selection = view == VIEW_MENU ? menu_row[selection] : selection;
+    origin->active_system = active_system;
+    origin->active_media_category = active_media_category;
+    origin->media_section = media_section;
+    origin->page = menu_page;
 }
 
 /* From its tile or a row. */
 static __attribute__((noinline, minsize)) void open_recent(void) {
-    remember_origin();
+    remember_origin(&recent_origin);
     if (selected_note()) pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
     view = VIEW_RECENT;
     selection = 0U;
@@ -7825,24 +7827,28 @@ static __attribute__((noinline, minsize)) void open_recent(void) {
 
 /* Back to the row it was opened on. After a game that place is gone and the
  * origin is still its initial value, the Recent row. */
-static __attribute__((noinline, minsize)) void return_from_recent(void) {
+static __attribute__((noinline, minsize)) void return_to_place(const struct menu_place *origin) {
     u32 count;
-    if (recent_origin.view == VIEW_MENU) {
-        u32 page = recent_origin.page;
-        if (recent_origin.selection == MENU_NODE_RECENT)
+    if (origin->view == VIEW_MENU) {
+        u32 page = origin->page;
+        if (origin->selection == MENU_NODE_RECENT)
             page = menu_parent(MENU_NODE_RECENT);
-        (void)go_to_menu_page(page, recent_origin.selection);
+        (void)go_to_menu_page(page, origin->selection);
         return;
     }
-    view = recent_origin.view;
-    active_system = recent_origin.active_system;
-    active_media_category = recent_origin.active_media_category;
-    media_section = recent_origin.media_section;
+    view = origin->view;
+    active_system = origin->active_system;
+    active_media_category = origin->active_media_category;
+    media_section = origin->media_section;
     count = current_count();
-    selection = recent_origin.selection < count ? recent_origin.selection
+    selection = origin->selection < count ? origin->selection
                 : view == VIEW_SEARCH ? SEARCH_KEYS
                 : count ? count - 1U : 0U;
     (void)leave_empty_list();
+}
+
+static void return_from_recent(void) {
+    return_to_place(&recent_origin);
 }
 
 static __attribute__((noinline, minsize)) int go_back(void) {
@@ -7873,7 +7879,7 @@ static __attribute__((noinline, minsize)) int go_back(void) {
         return_from_recent();
     } else if (view == VIEW_SEARCH && search_from_panel) {
         search_from_panel = 0;
-        return_from_recent();
+        return_to_place(&search_origin);
     } else if (favorite_exit && (favorite_exit & 0xffffU) == view_code() &&
                favorite_exit >> 16 & EXIT_TO_HOME) {
         u32 row = (favorite_exit >> 16 & ~EXIT_TO_HOME) - 1U;
@@ -8972,10 +8978,15 @@ static __attribute__((noinline, minsize)) int remap_place(
 
 /* The tables were just swapped. Everything that holds an index follows its
  * path, so the same row stays selected even if rows came in above it. */
-static __attribute__((noinline, minsize)) void follow_catalog_change(
-    const struct catalog_view *c, u32 listed, u32 origin_listed) {
+static __attribute__((noinline, minsize)) void follow_catalog_change(const struct catalog_view *c) {
     struct menu_place here = { view, selection, active_system,
                                active_media_category, media_section, menu_page };
+    int searching = view == VIEW_SEARCH || (view == VIEW_RECENT && recent_origin.view == VIEW_SEARCH);
+    int panel_search = searching && search_from_panel;
+    /* The list rows still hold the numbers from the previous catalog. */
+    u32 listed = place_listed_item(&here);
+    u32 recent_listed = view == VIEW_RECENT ? place_listed_item(&recent_origin) : ITEM_NONE;
+    u32 search_listed = panel_search ? place_listed_item(&search_origin) : ITEM_NONE;
     int retained;
 
     finished_read = 0; /* kept by number */
@@ -9018,13 +9029,13 @@ static __attribute__((noinline, minsize)) void follow_catalog_change(
     if (view == VIEW_MENU) here.selection = menu_row[selection];
     /* Search and Recent keep the list under them for B. Rebuild those
      * rows too, before looking up the new position of either highlight. */
-    int origin_open = view == VIEW_RECENT || (view == VIEW_SEARCH && search_from_panel);
-    if (view == VIEW_SEARCH || (origin_open && recent_origin.view == VIEW_SEARCH))
-        search_run();
-    if (view == VIEW_COLLECTION || (origin_open && recent_origin.view == VIEW_COLLECTION))
+    if (searching) search_run();
+    if (view == VIEW_COLLECTION || (view == VIEW_RECENT && recent_origin.view == VIEW_COLLECTION) ||
+        (panel_search && search_origin.view == VIEW_COLLECTION))
         (void)load_open_collection();
     retained = remap_place(c, &here, listed);
-    (void)remap_place(c, &recent_origin, origin_open ? origin_listed : ITEM_NONE);
+    (void)remap_place(c, &recent_origin, recent_listed);
+    if (panel_search) (void)remap_place(c, &search_origin, search_listed);
     /* A on the game's page plays the highlighted row underneath it. */
     if (!retained && saver == SAVER_DETAILS) stop_saver();
     /* The page B leads back from may have another number now. */
@@ -9080,9 +9091,7 @@ static void adopt_card_catalog_after_storage(void) {
         if (moving) draw_screen();
         return;
     }
-    const struct menu_place here = { view, selection, 0U, 0U, 0U, 0U };
-    follow_catalog_change(&catalog_embedded, place_listed_item(&here),
-                          place_listed_item(&recent_origin));
+    follow_catalog_change(&catalog_embedded);
     if (moving) draw_screen();
 }
 
@@ -9093,7 +9102,7 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
     struct catalog_view next;
     const u64 *from = (const u64 *)&catalog;
     volatile u64 *to = (volatile u64 *)&previous;
-    u32 listed, origin_listed, index;
+    u32 index;
     u32 slot = catalog_runtime_active ? catalog_runtime_slot ^ 1U : catalog_runtime_slot;
     u32 outcome;
     const char *result;
@@ -9109,16 +9118,13 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
     int moving = move_end(); /* first: its numbers are the old list's */
     choices_leave(); /* after validation, before looking up the old row */
     if (view == VIEW_ADD) close_add();
-    const struct menu_place here = { view, selection, 0U, 0U, 0U, 0U };
-    listed = place_listed_item(&here);
-    origin_listed = place_listed_item(&recent_origin);
     for (index = 0U; index < sizeof(previous) / 8U; index++) to[index] = from[index];
     catalog_set_view(&next);
     catalog_runtime_active = 1;
     catalog_runtime_slot = slot;
     log_catalog_load("card-changed", bytes);
     forget_pictures();
-    follow_catalog_change(&previous, listed, origin_listed);
+    follow_catalog_change(&previous);
     refresh_menu();
     if (moving) draw_screen(); /* the strip goes */
     preserve_early_handoff_state();

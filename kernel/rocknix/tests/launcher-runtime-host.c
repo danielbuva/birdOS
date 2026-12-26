@@ -7737,6 +7737,20 @@ static int run_card_catalog_tests(void) {
                     "the highlight did not follow a renamed result into its new group");
         (void)go_back();
 
+        /* A double tap of Menu can put Recent over a panel search. B
+         * must walk back through both lists, even after a rescan. */
+        quick_search();
+        search_type(0U);
+        selection = search_count - 1U;
+        open_recent();
+        refresh_with_list(card, card_bytes, "/storage/roms/SNES/Alpha.sfc\n/storage/roms/SNES/Beta.smc\n");
+        (void)go_back();
+        ok &= check(view == VIEW_SEARCH && item_on_row(selection) == old_beta,
+                    "B from Recent lost the selected result");
+        (void)go_back();
+        ok &= check(view == VIEW_COLLECTION && selection == 1U && item_on_row(selection) == old_beta,
+                    "B from Search lost the collection after a visit to Recent");
+
         /* The Add to row itself is unrelated to the highlighted game. */
         host_load_catalog_bytes(card, card_bytes);
         view = VIEW_FAVORITES;
