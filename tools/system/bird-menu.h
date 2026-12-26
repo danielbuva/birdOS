@@ -431,11 +431,11 @@ static void bird_menu_asked(runloop_state_t *runloop_st, settings_t *settings)
    {
       bird_menu_wanted = BIRD_MENU_NOT;
       if ((runloop_st->flags & RUNLOOP_FLAG_CORE_RUNNING) && !(menu_state_get_ptr()->flags & MENU_ST_FLAG_ALIVE))
+      {
 #ifdef BIRD_PIP_H
          bird_pip_focus(runloop_st);
-#else
-         ;
 #endif
+      }
       return;
    }
    guide = bird_menu_wanted == BIRD_MENU_GUIDE;
