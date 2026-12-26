@@ -114,6 +114,12 @@ int main(void)
         while (!terms) pause();
         for (int i = 0; i < 100; i++) usleep(10000);
         put("/storage/save", "whole\n");
+        /* As PPSSPP: its position stays in memory, for a writer. */
+        if (!strcmp(kind, "leaves") && !chdir(path)) {
+            put("0.path", "/storage/point");
+            put("0.data", "written\n");
+            put("job", "BIRDPSP1");
+        }
         rmdir(path);
         _exit(0);
     }
@@ -123,7 +129,7 @@ int main(void)
              "boot_id=%s\nunit=%s\ninvocation_id=%s%s\ncontrol_group=/system.slice/%s\n",
              boot, strcmp(kind, "stale-boot") ? boot : "00000000-0000-0000-0000-000000000000", unit, id, id, unit);
     if (!strcmp(kind, "stale-torn")) text[strlen(text) - 9] = 0;
-    if (!strcmp(kind, "closes")) {
+    if (!strcmp(kind, "closes") || !strcmp(kind, "leaves")) {
         /* It was asked and closes behind the menu. Whoever saw to that has died. */
         struct timespec now;
         clock_gettime(CLOCK_BOOTTIME, &now);
@@ -155,6 +161,14 @@ int main(void)
     sigprocmask(SIG_UNBLOCK, &set, NULL);
     for (;;) pause();
 }
+'''
+
+# Started as `ppsspp --bird-write-save ID`.
+WRITER = r'''#!/bin/sh
+cd /run/bird || exit 74
+[ ! -e content-runner-closing.state ] || echo early >>/storage/reply
+sleep 1
+cat "unsaved-$2/0.data" >"$(cat "unsaved-$2/0.path")" && mv "unsaved-$2" "done-$2"
 '''
 
 ASKS = r'''
@@ -206,6 +220,8 @@ with tempfile.TemporaryDirectory() as name:
     (top / "usr/bin/systemctl").symlink_to("bird-init")
     (top / "usr/bin/usleep").write_text('#!/bin/sh\nexec sleep "$(printf "0.%06d" "$1")"\n')
     (top / "usr/bin/usleep").chmod(0o755)
+    (top / "usr/bin/ppsspp").write_text(WRITER)
+    (top / "usr/bin/ppsspp").chmod(0o755)
     for script in ("supervisor.sh", "bird-fixed-control-exit.sh"):
         shutil.copy(STOCK / script, top / "flash/bird")
         (top / "flash/bird" / script).chmod(0o755)
@@ -227,7 +243,7 @@ exec chroot $r /usr/bin/bird-init" >/dev/null 2>&1 || :
 IFS=' ' read -r now _ </proc/uptime
 echo "end=$now"
 cd $r/storage
-for f in asked save reply; do [ ! -e $f ] || sed "s/^/$f=/" $f; done
+for f in asked save point reply; do [ ! -e $f ] || sed "s/^/$f=/" $f; done
 cat $r/storage/bird-data/Bird/log/content-exit-latest.log 2>/dev/null || :
 ''')
 
@@ -252,6 +268,10 @@ cat $r/storage/bird-data/Bird/log/content-exit-latest.log 2>/dev/null || :
         # One that closes behind the menu was asked already, and a second time would end it.
         whole, took, text = end(how, "closes")
         assert whole and .8 <= took < 4 and "action=term" not in text, (how, took, text)
+        # So does a PSP game, and then its position has to reach the card.
+        whole, took, text = end(how, "leaves")
+        assert whole and "point=written" in text and 1.8 <= took < 5, (how, took, text)
+        assert "early" not in text and "try=2" not in text, text
     # One that never listens is killed after its four seconds, and the way out goes on.
     whole, took, text = end("poweroff", "deaf")
     assert not whole and 4 <= took < 9 and "action=kill" in text, (took, text)

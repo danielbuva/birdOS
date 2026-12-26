@@ -2,9 +2,11 @@
 /* A small message in the menu, from any other program (docs/MENU.md, The toast):
  *     bird_notice("notice", 3000, "box-art-finished");
  * The menu knows the words by their name, in the person's language, and says each once
- * until the handheld is switched off. During a game, or before applications are ready, the
- * message waits in its file. Nobody waits for anything here, and a menu that isn't there is
- * no error. Returns 0, or -1 when the file could not be written. */
+ * until the handheld is switched off, a save that isn't on the card each time. During a game,
+ * before applications are ready, or while the lid is closed, the message waits in its file.
+ * Nobody waits for anything here, and a menu that isn't there is no error. Returns 0, or -1
+ * when the file could not be written. bird_notice_over(NAME) takes back one that still
+ * waits and is no longer true. */
 #pragma once
 #include <fcntl.h>
 #include <stddef.h>
@@ -18,10 +20,22 @@
 #define BIRD_NOTICE_FILE "/run/bird/menu-notice"
 #endif
 
-static __attribute__((unused)) int bird_notice(const char *kind, unsigned ms, const char *name)
+/* The word alone: the menu looks at the file that waits. */
+static __attribute__((unused)) void bird_notice_look(void)
 {
     static const char menu[] = "\0bird-menu-level"; /* bird-level.h */
     struct sockaddr_un to = {.sun_family = AF_UNIX};
+    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (fd < 0)
+        return;
+    memcpy(to.sun_path, menu, sizeof(menu) - 1);
+    (void)!sendto(fd, "Notice", 6, 0, (struct sockaddr *)&to,
+                  (socklen_t)(offsetof(struct sockaddr_un, sun_path) + sizeof(menu) - 1));
+    close(fd);
+}
+
+static __attribute__((unused)) int bird_notice(const char *kind, unsigned ms, const char *name)
+{
     char line[64], temp[64], waiting = 0;
     int length = snprintf(line, sizeof(line), "%s %u %s\n", kind, ms, name);
     if (length < 0 || length >= (int)sizeof(line))
@@ -44,12 +58,19 @@ static __attribute__((unused)) int bird_notice(const char *kind, unsigned ms, co
         unlink(temp);
         return -1;
     }
-    fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
-    if (fd >= 0) {
-        memcpy(to.sun_path, menu, sizeof(menu) - 1);
-        (void)!sendto(fd, "Notice", 6, 0, (struct sockaddr *)&to,
-                      (socklen_t)(offsetof(struct sockaddr_un, sun_path) + sizeof(menu) - 1));
-        close(fd);
-    }
+    bird_notice_look();
     return 0;
+}
+
+static __attribute__((unused)) void bird_notice_over(const char *name)
+{
+    char line[64], waits[64] = "";
+    int fd = open(BIRD_NOTICE_FILE, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return;
+    ssize_t n = read(fd, line, sizeof(line) - 1);
+    close(fd);
+    line[n > 0 ? n : 0] = 0;
+    if (sscanf(line, "%*s %*u %63s", waits) == 1 && !strcmp(waits, name))
+        unlink(BIRD_NOTICE_FILE);
 }

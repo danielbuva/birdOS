@@ -48,6 +48,12 @@ a temporary directory and hashes only the selected downloads. It never
 fetches packages or trusts a previous build's inventory. Passing confirms
 the source set, not the builder image, host packages or generated binaries.
 
+PipeWire and wlroots exist only as archives that GitLab packs on request, and
+Buildroot's mirror has neither. `compose.sh` fetches them itself, checks the
+tar inside and packs it as the recorded hash expects, so another packing on the
+server does not stop a build. A new version of either needs its tar's SHA-256
+there.
+
 The pinned [Buildroot](https://buildroot.org/download.html) archive digest
 matched the checksum signed by 18C7DF2819C1733D822D599EA500D6EE9CB0E540.
 This identifies the key used in the check. The checked-in digest pins our
