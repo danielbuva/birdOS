@@ -551,8 +551,15 @@ These stay in the kernel, although a start doesn't need them: FUSE and CUSE, the
 lists them, and hashes for programs, because the early check of a release asks the kernel for them. Nor does anything move that iwd and
 bluetoothd ask the kernel for: AES, GHASH, MD4 and ciphers for programs (12 KB packed, 0.5 ms). A Wi-Fi login must not wait for a module.
 
-**Checked in the emulator (2026-12-26):** every device keeps its number in three starts each at three bus speeds. **Owed:** a complete start with its own modules, which modules load before applications
-are ready, then A.
+**Checked in the emulator (2026-12-26):** every device keeps its number in three starts each at three bus speeds. Complete starts to applications ready, each kernel with its own
+modules, against today's kernel with its 9,287 names in `/sys` and `/dev`: the same numbers, the same 72 voltages and charger values, no new error line, no new name.
+
+- `nameless`, `unused_calls_off`, `only_a53`, `a53_plain` and `drop_unreached`: 40 names less. They are the two doors that are closed (`/sys/fs/bpf`, FUSE's setting for
+  io_uring, eight settings of a lock only BPF uses), a driver for an interrupt controller we don't have, and each module's `sections` and `notes`, which are for debuggers. Nothing
+  of ours reads them.
+- With `on_demand` too: 255 names less, all of parts that come as modules now. Before applications are ready Linux loads only the USB host drivers, as today.
+
+**Owed:** A.
 
 ## Overlays without a write
 

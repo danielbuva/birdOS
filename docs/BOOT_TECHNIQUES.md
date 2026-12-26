@@ -79,6 +79,11 @@ The boot core runs 5.2 of 37.9 million instructions less, so up to about 5 ms (E
 | Each listed driver made to fail for good | The same devices missing as today, 14 of 14 (two that Linux never starts side by side were still listed then) |
 | Sleep and wake up to the devices' own calls | Every call answers 0. The order varies more than today, but among the 19 devices checked against pins, I2C, DMA, regulators, ADC and PWM none that sleeps before its supplier today slept after it. One exception with random delays: the GPU after the pins, which it doesn't use |
 
+**The power chip's drivers write in an order that changes from start to start, and that is all right.** They wait for the same supplier, start beside each other since then and
+share one bus. Six emulated starts of main's kernel on 2026-12-26 gave five orders for: the processor's voltage, the charge current and voltage, the temperature pin, the
+detection of a charger and one supply's switch. A second reading found no case where the order matters: no driver switches charging on at the start, the charge settings are one
+driver's and in one order, and registers that two drivers share end the same both ways. Every value was the same in every start. So nothing is put back in line.
+
 **The display sometimes needs a second try, and always gets it.** In 2 of 71 starts on A with this list (0 of 480 without it) Linux wrote
 "Couldn't bind all pipelines components" at 77 ms. The picture came at 88 and 93 ms instead of about 80, the menu at 98 and 102 instead of 92 (M). Read in the source of the kernel and its patches (nothing was tried):
 
