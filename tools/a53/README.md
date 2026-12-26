@@ -295,7 +295,10 @@ maps its own buffers cached (`PAN_KMOD_BO_FLAG_WB_MMAP`). The stand-in claims an
 The prices come from B at 1416 MHz with small draws. Every change goes into `predictions.jsonl` as a line with
 `"model": "draw"`, the counts before and after, what the price says and later what B measured. `"fitted"`
 marks those that the prices were made from: they show how well two prices describe eight changes (within
-2.8 points), not that they foretell. The lines without `measured` are the first real test.
+2.8 points), not that they foretell. The first three that were foretold on 2026-12-26 all came out better than said, by
+3 to 5 points: −13.7 instead of −10.3%, −18.8 instead of −16.0%, −9.6 instead of −4.8%. The direction and the
+order were right. The last one replaced reads that cross a line of memory; such a read is probably two trips, and the count takes it
+for one (a guess, not looked at).
 `variants.py` leaves all of them out of the cycle model's usual error.
 
 | What | Price | Where from |
@@ -309,7 +312,8 @@ What didn't pay, so nobody tries it again without a new reason:
 
 - Fewer reads from the Vulkan driver's own buffers: cached already, see above.
 - One small graphics job before a draw instead of three: 5% of 0.12 ms. The waiting costs, not the work. Only
-  fewer jobs help.
+  fewer jobs help: one for up to 64 draws costs 0.007 ms a draw (measured on B, 800 draws: 204 ms, then 137, and 131
+  without any). For 8 draws 145 ms, for 256 no better than for 64.
 - Fewer threads for such a job: 1 to 2% with short index lists.
 - Copying a shader before every round of the compiler's passes, or skipping repeated matches of
   commutative operations: no gain in compile time.
