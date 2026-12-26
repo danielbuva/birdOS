@@ -1132,6 +1132,7 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
         old = {}
     marks: dict = {}
     moved: dict[bytes, bytes] = {}
+    before: dict = {}
     for _path, data in lists:
         for line in data.split(b"\n"):
             try:
@@ -1165,6 +1166,7 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
                 continue
             moved[address.encode("utf-8")] = target.encode("utf-8")
             marks[target] = mark
+            before[address] = mark
     for path, data in lists:
         lines, seen = [], set()
         for line in data.split(b"\n"):
@@ -1179,11 +1181,11 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
         if written == data or not any(line.rstrip(b"\r") in moved for line in data.split(b"\n")):
             continue
         try:
-            # The menu may have changed the list meanwhile. The next run sees it.
-            if path.read_bytes() == data:
-                CATALOG.write_atomic(path, written)
+            done = CATALOG.write_atomic(path, written, data)
         except OSError:
-            pass
+            done = False
+        if not done:  # The menu changed the list meanwhile. The next run needs the old marks.
+            marks.update(before)
     if marks != old:
         CATALOG.write_atomic(store, json.dumps(marks, ensure_ascii=False).encode("utf-8"))
     append_moves(paths, [(a.decode(), b.decode()) for a, b in moved.items()])

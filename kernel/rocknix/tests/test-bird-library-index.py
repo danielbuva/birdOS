@@ -506,6 +506,31 @@ index["main"](["--no-normalize", str(card)])
         run_index(str(self.card))
         self.assertEqual(choices.read_bytes(), b"")
 
+    def test_a_list_the_menu_changes_meanwhile_is_not_written_over(self) -> None:
+        state, snes = self.card / "Bird" / "state", self.card / "ROMS" / "SNES"
+        for folder in (state, snes):
+            folder.mkdir(parents=True, exist_ok=True)
+        (snes / "Old.sfc").write_bytes(b"game")
+        favorites = state / "favorites.txt"
+        favorites.write_text("/storage/roms/SNES/Old.sfc\n")
+        run_index(str(self.card))
+        (snes / "Old.sfc").rename(snes / "New.sfc")
+        flush = os.fsync
+
+        def press(fd) -> None:
+            flush(fd)
+            if os.readlink(f"/proc/self/fd/{fd}").endswith(".favorites.txt.tmp"):
+                favorites.write_text("/storage/roms/SNES/Old.sfc\nsystem:SNES\n")
+
+        with patch.object(os, "fsync", press):
+            run_index(str(self.card))
+        self.assertEqual(favorites.read_text(), "/storage/roms/SNES/Old.sfc\nsystem:SNES\n")
+        self.assertEqual([p.name for p in state.glob(".favorites*")], [])
+        # The next change on the card follows it.
+        (snes / "Another.sfc").write_bytes(b"another")
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_text(), "/storage/roms/SNES/New.sfc\nsystem:SNES\n")
+
     def test_added_and_removed_files_are_picked_up(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
         touch(self.card / "ROMS/GBA/C.gba")
