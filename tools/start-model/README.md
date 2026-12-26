@@ -91,13 +91,17 @@ tries ends it too and counts as a crash. A menu that hangs with its picture up i
 ### Another menu without a restart
 
 In no build yet. `switch.blood`: the new menu comes up at once and the start is written behind it. It may stop, the card may refuse twice, a game or
-another menu may be chosen, the power may be cut (673 states, 1,193 with a game that starts beside the write).
+another menu may be chosen, the power may be cut. A game starts beside the write, which may then be put off and made again (6,653 states).
 
 - **The menu on the screen and the next start agree** once nothing is being written, and a menu that works is never taken away. Where the way back
   itself can't be written, they differ until the next choice.
-- **One thing in the code breaks this, and it takes two faults:** the card refuses the start of the new menu, and that menu then stops. The refusal brings
-  the one before back first, and `menu_crashed` takes that one for the menu that stopped: the built-in menu comes up, and a theme of one's
-  own also leaves the start (`names_it`).
+- **Three things in the code break this. Each takes a menu that stops and a write that did not get through:**
+  - The card refuses the start of the new menu, and that menu then stops. The refusal brings the one before back first, and `menu_crashed`
+    takes that one for the menu that stopped: the built-in menu comes up, and a theme of one's own also leaves the start (`names_it`).
+  - The write is put off for a game, and after it the new menu stops before it draws. The one before is up and to be written, but
+    `home_write_wait` puts the older name over it: the start is given the menu that stopped (`newer_wins`).
+  - The write is put off, and another menu is chosen that stops. The first one comes back, but the start gets the one before both, because
+    `themes.py` names what the start shows and not what is up (`same_back`).
 
 ### RetroArch's views, now that applications do not wait for them
 

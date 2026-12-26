@@ -69,6 +69,20 @@ class Screen(unittest.TestCase):
         self.assertEqual(self.words(0x100, 1), (0,))
         self.assertFalse((self.home / "on").exists())
 
+    def test_missing_registers_show_an_error(self):
+        def picture():
+            app = App([str(self.app)], env=self.env)
+            time.sleep(0.3)
+            pixels = app.pixels()
+            app.press("b")
+            self.assertEqual(app.end(), 0)
+            return pixels
+        normal = picture()
+        self.regs.unlink()
+        failed = picture()
+        self.assertEqual(failed[:400 * 720 * 4], normal[:400 * 720 * 4])
+        self.assertNotEqual(failed[400 * 720 * 4:426 * 720 * 4], normal[400 * 720 * 4:426 * 720 * 4])
+
     def test_night_light_and_back(self):
         self.run_app("a", "a", "a")  # HIGH
         self.assertEqual(self.words(0x100, 1), (0x80000000,))
