@@ -297,9 +297,9 @@ class Start(unittest.TestCase):
         self.run_app("clock/segv", 139, "CLOCK STOPPED")
 
     def test_cannot_start(self):
-        self.run_app("clock/other", 1, "CLOCK IS NOT ON THIS CARD")
-        self.run_app("radio", 1, "RADIO IS NOT ON THIS CARD")
-        self.run_app("part", 1, "PART NEEDS AN EXTRA PART")
+        self.run_app("clock/other", 1, "CLOCK ISN'T ON THIS CARD")
+        self.run_app("radio", 1, "RADIO ISN'T ON THIS CARD")
+        self.run_app("part", 1, "PART NEEDS AN ADD-ON")
         self.run_app("model", 1, "MODEL IS NOT COMPLETE")
         files = Path("/storage/bird-data/Bird/app-files/model")
         files.mkdir(parents=True)
