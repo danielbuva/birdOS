@@ -527,7 +527,7 @@ static void al_redraw(void) {
 /* The accordion: folded slats, and the chosen one opens into a banner wider
  * than the rest. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[QUICK_ROWS] = {0x2f6f62U, 0x7a3b62U, 0x86591fU, 0x2d5a8cU, 0x4b4a86U};
+    static const u32 hue[5] = {0x2f6f62U, 0x7a3b62U, 0x86591fU, 0x2d5a8cU, 0x4b4a86U};
     int h = 108 + (v->count - 1) * 40 + 90, x0 = 150, x1 = 570, top = (PT_H - h) / 2, bottom = top + h;
     pt_into((u32 *)(void *)fb, PT_W, PT_H);
     pt_fill(x0, top, x1 - x0, h, 0x000000U);
@@ -543,11 +543,11 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         u32 tone = lit ? 0xffffffU : PT_QUIET;
         for (int line = 0; line < high - 2; line++) {
             /* A slat is lighter at its upper fold. */
-            u32 base = lit ? hue[row] : PT_PANEL;
+            u32 base = lit ? hue[row % 5U] : PT_PANEL;
             u32 part = line < high / 2 ? (u32)(high / 2 - line) * 56U / (u32)(high / 2) : 0U;
             pt_fill(left, y + 1 + line, right - left, 1, pt_mix(base, 0xffffffU, part));
         }
-        pt_fill(left, y + 1, 6, high - 2, hue[row]);
+        pt_fill(left, y + 1, 6, high - 2, hue[row % 5U]);
         u32 size = lit ? PT_TITLE : PT_ROW;
         int mid = y + high / 2 - pt_cap[size] / 2, end = right - 24;
         if (row == v->light) {

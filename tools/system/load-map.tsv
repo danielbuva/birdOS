@@ -24,6 +24,7 @@ bird-crashlog	-	ours	PID 1 after the coldplug, Manage > System > Diagnostics	Cra
 bird-ready	-	ours	PID 1, before a game can start	Checks the settings files and sets the fixed controls. Runs the scripts only for a repair	usr/bin/bird-ready
 bird-bluetooth	-	ours	PID 1 once after the coldplug, Manage > Network > Bluetooth	Switch and pairing. Stays in the base when Bluetooth becomes a part	usr/bin/bird-bluetooth usr/lib/tmpfiles.d/bird-bluetooth.conf usr/lib/modprobe.d/bird-bluetooth.conf
 bird-phone	-	ours	An app or the store, for its own job	Wi-Fi for a job and the form on the phone	usr/bin/bird-phone
+bird-music	-	ours	Sound that goes on after its app is left	The player that keeps radio, music and podcasts going	usr/bin/bird-music
 bird-kiosk copy	-	remove	Nobody. Every launch path runs /flash/bird/bird-kiosk	A second copy of the compositor	usr/bin/bird-kiosk
 Audio session	-	ours	The pipewire process, at start	Session and routes inside the daemon	usr/lib/pipewire-0.3/libpipewire-module-bird-audio.so usr/share/pipewire/bird.conf usr/share/alsa-card-profile/mixer/*/bird-*.conf
 Import saves	-	part	Manage > Content > Saves	Already the save-import part	usr/lib/bird-import/*

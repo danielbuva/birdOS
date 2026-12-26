@@ -125,6 +125,8 @@ MENU	МЕНЮ
 BRIGHTNESS	ЯРКОСТЬ
 RANDOM GAME	СЛУЧАЙНАЯ ИГРА
 BUILT-IN MENU	ВСТРОЕННОЕ МЕНЮ
+PAUSE MUSIC	ПАУЗА МУЗЫКИ
+PLAY MUSIC	ИГРАТЬ МУЗЫКУ
 SELECT	ВЫБОР
 CHANGE	СМЕНИТЬ
 OPEN	ОТКРЫТЬ
@@ -242,6 +244,9 @@ STRONG	СИЛЬНАЯ
 A STRONG TICK AS YOU MOVE	СИЛЬНЫЙ ТОЛЧОК
 READ AHEAD	ЗАРАНЕЕ
 GAMES LOAD WHEN YOU PRESS A	ИГРА ГРУЗИТСЯ ПОСЛЕ A
+KEEP PLAYING	НЕ СТОПАТЬ
+LISTEN GOES ON WHEN YOU LEAVE	МУЗЫКА ИГРАЕТ И ПОСЛЕ ВЫХОДА
+LISTEN STOPS WHEN YOU LEAVE	ПРИ ВЫХОДЕ МУЗЫКА СТИХАЕТ
 FASTER, MORE CARD AND BATTERY	БЫСТРЕЕ, НО РАСХОД БОЛЬШЕ
 DS 3D	3D В DS
 DS SIZE	КАК НА DS

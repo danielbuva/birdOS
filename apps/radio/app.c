@@ -3,7 +3,7 @@
 #define _GNU_SOURCE
 #include "bird-kit.h"
 #include "radio.h"
-#include "../../tools/music/bird-music.h"
+#include "../../tools/system/bird-music.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -637,6 +637,19 @@ static const char *home_value(void *data, int row)
     return row == R_LAST ? "LAST" : NULL;
 }
 
+/* Manage > Content > KEEP PLAYING, off: the radio is as it was without it. */
+static bool keep_off(void)
+{
+    const char *path = getenv("BIRD_RADIO_SETTING");
+    FILE *f = fopen(path ? path : "/storage/bird-data/Bird/state/keep-playing", "r");
+    char word[8] = "";
+    if (!f)
+        return false;
+    bool off = fgets(word, sizeof(word), f) && !strncmp(word, "off", 3);
+    fclose(f);
+    return off;
+}
+
 int main(int argc, char **argv)
 {
     const char *h = getenv("BIRD_HOME"), *media = getenv("BIRD_MEDIA"), *run = getenv("BIRD_RADIO_RUN");
@@ -654,7 +667,7 @@ int main(int argc, char **argv)
     radio_player_init(&player, getenv("BIRD_RADIO_MPV") ? getenv("BIRD_RADIO_MPV") : "/usr/bin/mpv", ipc, lease);
     const char *keeper = getenv("BIRD_RADIO_KEEPER");
     keeper = keeper ? keeper : "/usr/bin/bird-music";
-    player.keeper = access(keeper, X_OK) ? NULL : keeper;
+    player.keeper = access(keeper, X_OK) || keep_off() ? NULL : keeper;
     /* A station file opened from the menu arrives as a full path (docs/APPS.md, "opens"). */
     struct station opened;
     bool autoplay = argc > 1 && argv[1][0] == '/' && radio_station_read(argv[1], &opened);

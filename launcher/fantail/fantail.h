@@ -624,7 +624,7 @@ static void look_service(void) {
 /* Paint swatches pinned by one rivet: each thing is a strip with a white end,
  * and the chosen one is pulled out further in its full colour. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[QUICK_ROWS] = {0xc4483aU, 0x2d7f6eU, 0xb57a14U, 0x35639eU, 0x77498aU};
+    static const u32 hue[5] = {0xc4483aU, 0x2d7f6eU, 0xb57a14U, 0x35639eU, 0x77498aU};
     char text[64], digit[2];
     int h = 110 + v->count * 50, x0 = 150, x1 = 570, top = (INK_SH - h) / 2, bottom = top + h;
     ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
@@ -635,7 +635,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         ink_text(&ink_small, x1 - 28 - ink_width(&ink_small, v->battery), top + 32, v->battery, INK_SOFT, 80);
     for (int row = 0; row < v->count; row++) {
         int mid = top + 82 + row * 50, lit = row == v->at, right = lit ? x1 - 14 : x1 - 46;
-        u32 tone = lit ? hue[row] : ink_mix(hue[row], FWHITE, 160U);
+        u32 tone = lit ? hue[row % 5U] : ink_mix(hue[row % 5U], FWHITE, 160U);
         u32 ink = lit ? FWHITE : INK_BACK;
         ink_box(x0 + 26, mid - 22, right, mid + 22, 9, FWHITE);
         ink_box(x0 + 92, mid - 19, right - 3, mid + 19, 7, tone);

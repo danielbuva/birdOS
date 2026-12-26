@@ -3,6 +3,9 @@
  *   bird-music tell WORDS...   say something to the keeper; "up" and "take"
  *                              start it first, anything else needs it running
  *   bird-music keep [WORDS]    the keeper: a service of bird-init, one mpv
+ *   bird-music back SECONDS PAUSED PATH
+ *                              what B does on music in the Listen player: the
+ *                              song goes on here, and that player is told to quit
  *
  * Nothing of it runs unless something plays. It ends by itself when the music
  * ends, is stopped, or has been paused for half an hour. SIGTERM, which a power
@@ -55,7 +58,17 @@
 #define BIRD_MUSIC_GAMES "/storage/bird-data/Bird/state/music-in-games"
 #endif
 #ifndef BIRD_MUSIC_POSITIONS
-#define BIRD_MUSIC_POSITIONS "/flash/bird/mpv-pos.so" /* keeps a book's or a show's place */
+#define BIRD_MUSIC_POSITIONS "--bird-positions" /* our mpv keeps a book's or a show's place */
+#endif
+/* KEEP PLAYING (Manage > Content): the menu writes "off" or removes it. */
+#ifndef BIRD_MUSIC_SETTING
+#define BIRD_MUSIC_SETTING "/storage/bird-data/Bird/state/keep-playing"
+#endif
+#ifndef BIRD_MUSIC_LISTEN
+#define BIRD_MUSIC_LISTEN "/storage/media/LISTEN/"
+#endif
+#ifndef BIRD_MUSIC_SCREEN /* the Listen player's socket */
+#define BIRD_MUSIC_SCREEN "/tmp/mpvsocket"
 #endif
 #define AWAKE BIRD_MUSIC_RUN "/stay-awake"
 #define PAUSED_EXIT_MS (30 * 60000L)
@@ -80,6 +93,7 @@ static struct {
     bool idle;           /* mpv has nothing loaded */
     bool live;           /* a stream: reopen it when it drops */
     bool ended;          /* mpv has closed a file since it last played one */
+    long seek_to;        /* where a taken file goes on from */
     long sleep_at, paused_at, stall_at, retry_at, wait;
     char line[4096];
     size_t used;
@@ -180,15 +194,17 @@ static void wifi(bool want)
     close(to[0]);
 }
 
-/* What the menu and the in-game menu read, written only when it changes. */
+/* What the menu and the in-game menu read, written only when it changes: state,
+ * name, volume, what happens in games, address or path. */
 static void say(void)
 {
     char text[sizeof(k.said)];
     if (!k.url[0])
         text[0] = 0;
     else
-        snprintf(text, sizeof(text), "%s\n%d\n%s\n%s\n%s\n", k.paused || k.held ? "paused" : "playing",
-                 k.volume, games_name[k.games], k.url, k.title);
+        /* The name second: the menu reads no further. */
+        snprintf(text, sizeof(text), "%s\n%s\n%d\n%s\n%s\n", k.paused || k.held ? "paused" : "playing",
+                 k.title, k.volume, games_name[k.games], k.url);
     if (!strcmp(text, k.said))
         return;
     strcpy(k.said, text);
@@ -219,15 +235,14 @@ static void settle(void)
     say();
 }
 
+/* A file that goes on from the middle is loaded held, moved there, then let go:
+ * not with mpv's "start", which would stop it keeping the file's place. */
 static void load(const char *what, long start)
 {
     char quoted[2 * sizeof(k.url)], cmd[sizeof(quoted) + 128];
-    if (start > 0) {
-        snprintf(cmd, sizeof(cmd), "{\"command\":[\"set_property\",\"start\",\"%ld\"]}\n", start);
-        send_mpv(cmd);
-    } else {
-        send_mpv("{\"command\":[\"set_property\",\"start\",\"none\"]}\n");
-    }
+    k.seek_to = start;
+    if (start > 0)
+        send_mpv("{\"command\":[\"set_property\",\"pause\",true]}\n");
     quote(quoted, sizeof(quoted), what);
     snprintf(cmd, sizeof(cmd), "{\"command\":[\"loadfile\",\"%s\",\"replace\"]}\n", quoted);
     send_mpv(cmd);
@@ -440,6 +455,13 @@ static void event(const char *line)
                (strstr(line, "\"name\":\"core-idle\"") && strstr(line, "\"data\":false"))) {
         k.stall_at = k.retry_at = k.wait = 0;
         k.idle = k.ended = false;
+        if (k.seek_to > 0 && strstr(line, "playback-restart")) {
+            char cmd[96];
+            snprintf(cmd, sizeof(cmd), "{\"command\":[\"seek\",%ld,\"absolute\"]}\n"
+                     "{\"command\":[\"set_property\",\"pause\",false]}\n", k.seek_to);
+            k.seek_to = 0;
+            send_mpv(cmd);
+        }
     } else if (strstr(line, "\"name\":\"core-idle\"")) {
         if (k.live && sounding())
             k.stall_at = now_ms() + STALL_MS;
@@ -495,10 +517,8 @@ static bool start_player(void)
         "--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_delay_max=2",
         "--input-ipc-server=" BIRD_MUSIC_PLAYER,
     };
-    int n = 19;
-    if (!access(BIRD_MUSIC_POSITIONS, R_OK))
-        args[n++] = "--script=" BIRD_MUSIC_POSITIONS;
-    args[n] = NULL;
+    args[19] = BIRD_MUSIC_POSITIONS;
+    args[20] = NULL;
     if (posix_spawn(&k.player, BIRD_MUSIC_MPV, NULL, NULL, (char *const *)args, environ))
         return false;
     for (int i = 0; i < 600; i++) {
@@ -617,8 +637,43 @@ static int tell(const char *text)
     return 1;
 }
 
+static bool wanted(void)
+{
+    char text[8] = "";
+    int fd = open(BIRD_MUSIC_SETTING, O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        ssize_t n = read(fd, text, sizeof(text) - 1);
+        text[n > 0 ? n : 0] = 0;
+        close(fd);
+    }
+    return strncmp(text, "off", 3) != 0;
+}
+
+/* The player hears "quit" only once the song is here, so nothing ends this
+ * halfway: its scope closes when it does. */
+static int back(const char *seconds, const char *paused, const char *path)
+{
+    static char text[4096];
+    if (!strcmp(paused, "no") && !strncmp(path, BIRD_MUSIC_LISTEN, strlen(BIRD_MUSIC_LISTEN)) && wanted()) {
+        snprintf(text, sizeof(text), "take %ld\n%s", atol(seconds), path);
+        if (tell(text))
+            perror("bird-music: take");
+    }
+    struct sockaddr_un a = { .sun_family = AF_UNIX };
+    strncpy(a.sun_path, BIRD_MUSIC_SCREEN, sizeof(a.sun_path) - 1);
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    static const char quit[] = "{\"command\":[\"quit\"]}\n";
+    if (fd < 0 || connect(fd, (struct sockaddr *)&a, sizeof(a)) ||
+        send(fd, quit, sizeof(quit) - 1, MSG_NOSIGNAL) != (ssize_t)sizeof(quit) - 1)
+        return 1;
+    close(fd);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc == 5 && !strcmp(argv[1], "back"))
+        return back(argv[2], argv[3], argv[4]);
     static char text[4096];
     size_t n = 0;
     for (int i = 2; i < argc && n + 1 < sizeof(text); i++)

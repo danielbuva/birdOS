@@ -201,6 +201,7 @@ case "$cmd" in
                 -v "$repo/apps/playtime:/kit/apps/playtime:ro" -v "$repo/apps/game-menu:/kit/apps/game-menu:ro"
                 -v "$repo/apps/guide:/kit/apps/guide:ro" -v "$repo/apps/notes:/kit/apps/notes:ro"
                 -v "$repo/tools/phone:/kit/tools/phone:ro" -v "$repo/apps/scraper:/kit/apps/scraper:ro"
+                -v "$repo/tools/music:/kit/tools/music:ro"
                 -v "$repo/apps/player:/kit/apps/player:ro" -v "$repo/apps/patches:/kit/apps/patches:ro"
                 -v "$repo/bird-patch.py:/kit/bird-patch.py:ro")
         # Tools > Import saves: three plain Python files, nothing compiled.

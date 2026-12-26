@@ -554,7 +554,7 @@ static void sw_redraw(void) {
 /* A small shelf: covers leaning at the panel's side, and the chosen line stands
  * out of its row. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[QUICK_ROWS] = {0xd9685aU, 0x3f9b8fU, 0xd8a23cU, 0x5a7fc4U, 0x8a67acU};
+    static const u32 hue[5] = {0xd9685aU, 0x3f9b8fU, 0xd8a23cU, 0x5a7fc4U, 0x8a67acU};
     int h = 116 + v->count * 48, x0 = 140, x1 = 580, top = (PT_H - h) / 2, bottom = top + h;
     pt_into((u32 *)(void *)fb, PT_W, PT_H);
     pt_round(x0 - 2, top - 2, x1 - x0 + 4, h + 4, 20, PT_FAINT);
@@ -570,7 +570,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         for (int line = 0; line < 40; line++) {
             int lean = lit ? 0 : (40 - line) / 4;
             pt_fill(x0 + 22 + lean, y + 1 + line, lit ? 30 : 22, 1,
-                    lit ? hue[row] : pt_mix(pt_back(top), hue[row], 170U));
+                    lit ? hue[row % 5U] : pt_mix(pt_back(top), hue[row % 5U], 170U));
         }
         pt_round(left, y + 2, right - left, 40, 12, lit ? PT_ACCENT : PT_PANEL);
         int end = right - 16;

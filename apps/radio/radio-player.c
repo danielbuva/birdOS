@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #define _GNU_SOURCE
 #include "radio.h"
-#include "../../tools/music/bird-music.h"
+#include "../../tools/system/bird-music.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -333,10 +333,11 @@ bool radio_leave(struct radio_player *p, const char *title)
 void radio_rejoin(struct radio_player *p, const char *url, const char *now)
 {
     FILE *f = fopen(now, "r");
-    char state[16], volume[8], games[16], playing[sizeof(p->url)];
+    char state[16], title[256], volume[8], games[16], playing[sizeof(p->url)];
     if (!f)
         return;
-    if (fgets(state, sizeof(state), f) && fgets(volume, sizeof(volume), f) && fgets(games, sizeof(games), f) &&
+    if (fgets(state, sizeof(state), f) && fgets(title, sizeof(title), f) && fgets(volume, sizeof(volume), f) &&
+        fgets(games, sizeof(games), f) &&
         fgets(playing, sizeof(playing), f) && !strcmp(state, "playing\n")) {
         playing[strcspn(playing, "\n")] = 0;
         if (*url && !strcmp(playing, url) && strlen(url) < sizeof(p->url)) {

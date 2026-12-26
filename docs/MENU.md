@@ -96,6 +96,7 @@ A second press within 400 ms opens [Recent](RECENT_GAMES.md) in its place ([a do
 | Brightness | Left and right (or A) change it in the steps of Menu + volume |
 | Wi-Fi | The Wi-Fi screen. Only on a card with Wi-Fi |
 | Sleep | The same standby as Quit > Sleep |
+| Pause or play music | Only while something [plays on](MUSIC.md). Left and right go to the file before or after, and the name is the title |
 
 - **Locked:** Kiosk leaves out Wi-Fi, as it is under Manage. Kids have Search, Random game and Brightness only. Both
   find what a kid's menu shows ([the lock](#locking-the-menu)), Random game moves to the game's row in Favorites or in

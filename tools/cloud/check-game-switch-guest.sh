@@ -53,7 +53,7 @@ for name in supervisor.sh first-frame-prep.sh bird-fixed-control-exit.sh; do
 done
 
 "$cc" -O1 -std=gnu11 -static -Wall -DMENU_NO_GUIDE -I"$repo/apps/kit" -I"$repo/tools/phone" \
-    -o "$root/usr/bin/bird-game-menu" "$repo"/apps/{game-menu/game-menu.c,kit/bird-kit.c,kit/qrcodegen.c,notes/notes.c,patches/patches.c} -lm
+    -I"$repo"/tools/system -o "$root/usr/bin/bird-game-menu" "$repo"/apps/{game-menu/game-menu.c,kit/bird-kit.c,kit/qrcodegen.c,notes/notes.c,patches/patches.c} -lm
 
 # What is not.
 "$cc" -static -O2 -Wall -o "$root/usr/bin/pad" "$repo/tools/cloud/game-switch-guest.c"

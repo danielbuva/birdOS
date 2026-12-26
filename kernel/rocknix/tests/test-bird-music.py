@@ -15,6 +15,8 @@ import time
 import wave
 from pathlib import Path
 
+T, VOL, GAMES, URL = 1, 2, 3, 4  # the lines of the status file, after the state
+
 ROOT = Path(__file__).resolve().parents[3]
 
 if not sys.platform.startswith("linux"):
@@ -56,7 +58,7 @@ if True:
     }
     flags = ["cc", "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror"]
     flags += [f'-D{name}="{value}"' for name, value in defines.items()]
-    subprocess.run(flags + [ROOT / "tools/music/bird-music.c", "-o", keeper], check=True)
+    subprocess.run(flags + [f"-I{ROOT}/tools/system", ROOT / "tools/music/bird-music.c", "-o", keeper], check=True)
     if not mpv:
         print("SKIP: mpv is not installed")
         sys.exit(77)
@@ -112,7 +114,7 @@ if True:
 
     # The Listen player leaves a song at 5 s.
     assert tell(f"take 5\n{folder}/01 first.wav") == 0
-    until(lambda: now() and now()[0] == "playing" and now()[4] == "01 first")
+    until(lambda: now() and now()[0] == "playing" and now()[T] == "01 first")
     assert until(lambda: (player("time-pos") or 0) >= 5)
     until(awake)
     assert until(lambda: player("playlist-count") == 2)
@@ -122,20 +124,20 @@ if True:
     tell("toggle")
     until(lambda: now()[0] == "playing" and player("pause") is False)
     tell("down-volume")
-    until(lambda: now()[1] == "90" and player("volume") == 90)
+    until(lambda: now()[VOL] == "90" and player("volume") == 90)
     tell("next")
-    until(lambda: now()[4] == "02 second")
+    until(lambda: now()[T] == "02 second")
     tell("prev")
-    until(lambda: now()[4] == "01 first")
+    until(lambda: now()[T] == "01 first")
 
     # A game: turned down by default; the choice moves on to keep, then pause.
     tell("content game")
     until(lambda: player("volume") == 31)
-    assert now()[2] == "quieter" and now()[0] == "playing"
+    assert now()[GAMES] == "quieter" and now()[0] == "playing"
     tell("games")
-    until(lambda: now()[2] == "keep" and player("volume") == 90)
+    until(lambda: now()[GAMES] == "keep" and player("volume") == 90)
     tell("games")
-    until(lambda: now()[2] == "pause" and now()[0] == "paused")
+    until(lambda: now()[GAMES] == "pause" and now()[0] == "paused")
     assert (tmp / "games").read_text() == "pause"
     tell("content off")
     until(lambda: now()[0] == "playing" and player("volume") == 90)
@@ -164,7 +166,7 @@ if True:
         s.sendall(json.dumps({"command": ["loadfile", str(folder / "01 first.wav")]}).encode() + b"\n")
     assert now() is None and not awake(), "while the app is there the screen and the lock are its own"
     tell("leave 0\nhttp://127.0.0.1:9/none\nSome station")
-    until(lambda: now() and now()[3] == "http://127.0.0.1:9/none")
+    until(lambda: now() and now()[URL] == "http://127.0.0.1:9/none")
     until(lambda: (tmp / "phone.log").exists())
     # The app that left it may start again without the sound being taken away.
     tell("content app radio")

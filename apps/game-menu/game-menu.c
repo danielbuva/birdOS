@@ -7,6 +7,7 @@
 #endif
 #include "bird-kit.h"
 #include "game-menu.h"
+#include "bird-music.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
@@ -106,10 +107,77 @@ static void add(const char *id, const char *label, const char *value, const char
     snprintf(r->note, sizeof(r->note), "%s", note);
 }
 
+/* Music that plays on its own (tools/music): state, name, volume, in games. */
+static struct { bool on, paused; char title[64], volume[8], games[16]; } music;
+
+static void music_read(void)
+{
+    char text[200] = "", *rest = text, *field[4];
+    int fd = open(BIRD_MUSIC_NOW, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? 0 : read(fd, text, sizeof(text) - 1);
+    if (fd >= 0)
+        close(fd);
+    text[n > 0 ? n : 0] = 0;
+    music.on = n > 0;
+    for (int i = 0; i < 4; i++)
+        field[i] = rest ? strsep(&rest, "\n") : "";
+    music.paused = !strcmp(field[0], "paused");
+    snprintf(music.title, sizeof(music.title), "%s", field[1]);
+    snprintf(music.volume, sizeof(music.volume), "%s", field[2]);
+    snprintf(music.games, sizeof(music.games), "%s", field[3]);
+    capitals(music.title);
+}
+
+static const char *games_word(void)
+{
+    return !strcmp(music.games, "keep") ? "AS LOUD" : !strcmp(music.games, "pause") ? "PAUSE" : "QUIETER";
+}
+
+static void music_rows(void)
+{
+    if (!music.on)
+        return;
+    char volume[16];
+    snprintf(volume, sizeof(volume), "%s%%", music.volume);
+    add("music", music.paused ? "PLAY MUSIC" : "PAUSE MUSIC", "", "k", music.title);
+    add("music-next", "NEXT SONG", "", "k", music.title);
+    add("music-volume", "MUSIC VOLUME", volume, "k<", "");
+    add("music-games", "IN GAMES", games_word(), "<", "MUSIC WHILE A GAME PLAYS");
+}
+
+/* The keeper does it; the row shows at once what it was told to do. */
+static void music_press(struct row *r, int by)
+{
+    if (!strcmp(r->id, "music")) {
+        bird_music_tell("toggle");
+        music.paused = !music.paused;
+        snprintf(r->label, sizeof(r->label), "%s", music.paused ? "PLAY MUSIC" : "PAUSE MUSIC");
+    } else if (!strcmp(r->id, "music-next")) {
+        bird_music_tell("next");
+    } else if (!strcmp(r->id, "music-volume")) {
+        int volume = atoi(music.volume) + 10 * by;
+        volume = volume < 0 ? 0 : volume > 100 ? 100 : volume;
+        bird_music_tell(by > 0 ? "up-volume" : "down-volume");
+        snprintf(music.volume, sizeof(music.volume), "%d", volume);
+        snprintf(r->value, sizeof(r->value), "%d%%", volume);
+    } else {
+        /* The keeper's order, both ways round. */
+        static const char *const order[] = { "quieter", "keep", "pause" };
+        int at = !strcmp(music.games, "keep") ? 1 : !strcmp(music.games, "pause") ? 2 : 0;
+        at = (at + (by > 0 ? 1 : 2)) % 3;
+        for (int i = 0; i < (by > 0 ? 1 : 2); i++)
+            bird_music_tell("games");
+        snprintf(music.games, sizeof(music.games), "%s", order[at]);
+        snprintf(r->value, sizeof(r->value), "%s", games_word());
+    }
+}
+
 /* What this program can do by itself, below the host's rows. */
 static void own_rows(void)
 {
     count = theirs;
+    music_read();
+    music_rows();
     if (!access(MENU_CLIP_RING, F_OK))
         add("clip", "SAVE LAST 30 SECONDS", "", "k", "AS A FILM IN WATCH");
 #if HAS_GUIDE
@@ -449,7 +517,11 @@ int main(void)
             move(first || selected > 0 ? -1 : 0);
         else if (e.code == KIT_DOWN || e.code == KIT_STICK_DOWN)
             move(first || selected < count - 1 ? 1 : 0);
-        else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT) && has(r, MENU_VALUES)) {
+        else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT || e.code == KIT_A) && !strncmp(r->id, "music-", 6) &&
+                 has(r, MENU_VALUES)) {
+            music_press(rows + selected, e.code == KIT_LEFT ? -1 : 1);
+            draw_row(selected);
+        } else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT) && has(r, MENU_VALUES)) {
             say(e.code == KIT_LEFT ? "left" : "right", r->id);
             if (!gone && listen_to_host())
                 draw();
@@ -468,6 +540,11 @@ int main(void)
             }
             if (!strcmp(r->id, "resume"))
                 break;
+            if (!strncmp(r->id, "music", 5)) {
+                music_press(rows + selected, 1);
+                draw_row(selected);
+                continue;
+            }
             if (!strcmp(r->id, "quit")) {
                 quit = true;
                 break;

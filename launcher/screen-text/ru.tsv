@@ -1108,3 +1108,13 @@ A YES   B NO	A ДА   B НЕТ
 New games get theirs while Wi-Fi is on.	НОВЫЕ ИГРЫ ПОЛУЧАТ ИХ ПО WI-FI.
 SELECT SCREENSHOTS: ON	SELECT СНИМКИ ИГР: ДА
 SELECT SCREENSHOTS: OFF	SELECT СНИМКИ ИГР: НЕТ
+A OPEN   X STOP   B BACK, KEEPS PLAYING	A ОТКР.  X СТОП  B НАЗАД, ИГРАЕТ ДАЛЬШЕ
+AS LOUD	КАК ЕСТЬ
+PAUSE	ПАУЗА
+QUIETER	ТИШЕ
+PLAY MUSIC	ИГРАТЬ МУЗЫКУ
+PAUSE MUSIC	ПАУЗА МУЗЫКИ
+NEXT SONG	СЛЕДУЮЩАЯ
+MUSIC VOLUME	ГРОМКОСТЬ
+IN GAMES	В ИГРАХ
+MUSIC WHILE A GAME PLAYS	МУЗЫКА ВО ВРЕМЯ ИГРЫ

@@ -138,6 +138,7 @@ struct control_state {
     int start_held;
     int exit_chord_latched;
     int discard_until_syn_report;
+    int music; /* MPV says there is nothing to look at */
     enum pending_button_action select_pending;
     enum pending_button_action start_pending;
 };
@@ -166,6 +167,11 @@ static const char command_pause[] =
     "{\"command\":[\"cycle\",\"pause\"]}\n";
 static const char command_frame_step[] =
     "{\"command\":[\"frame-step\"]}\n";
+/* B on music: back to the menu, and the song goes on (tools/music). bird-music
+ * quits this player once it has the song. */
+static const char command_back[] =
+    "{\"command\":[\"expand-properties\",\"run\",\"/usr/bin/bird-music\",\"back\","
+    "\"${=time-pos}\",\"${pause}\",\"${path}\"]}\n";
 static const char command_progress[] =
     "{\"command\":[\"show-progress\"]}\n";
 static const char command_seek_forward_short[] =
@@ -498,11 +504,11 @@ static void handle_picture_dpad(u16 code, struct command_queue *queue) {
         (void)queue_command(queue, command_saturation_up);
 }
 
-static void handle_regular(u16 code, struct command_queue *queue) {
+static void handle_regular(u16 code, struct command_queue *queue, int music) {
     if (code == BIRD_BUTTON_A)
         (void)queue_command(queue, command_pause);
-    else if (code == BIRD_BUTTON_B)
-        (void)queue_command(queue, command_frame_step);
+    else if (code == BIRD_BUTTON_B) /* music has no frames to step */
+        (void)queue_command(queue, music ? command_back : command_frame_step);
     else if (code == BIRD_BUTTON_X)
         (void)queue_command(queue, command_audio);
     else if (code == BIRD_BUTTON_Y)
@@ -630,7 +636,7 @@ static int handle_gamepad(const struct input_event *event,
         use_held_shoulders(state);
         handle_flipped(event->code, queue);
     } else {
-        handle_regular(event->code, queue);
+        handle_regular(event->code, queue, state->music);
     }
     return 0;
 }
@@ -915,6 +921,7 @@ static void application(void) {
         }
         if (ipc_fd >= 0 && (polls[2].revents & POLLIN) && !drain_ipc(ipc_fd, &light))
             disconnect_ipc(&ipc_fd, &queue);
+        state.music = light.unwatched;
         if (ipc_fd >= 0 && queue.count &&
             !flush_commands(ipc_fd, &queue))
             disconnect_ipc(&ipc_fd, &queue);

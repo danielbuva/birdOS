@@ -415,7 +415,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 
 | Verdict | Components | Unpacked size | Not sized yet |
 | --- | ---: | ---: | ---: |
-| ours | 17 | ≈0.0 MB | 17 |
+| ours | 18 | ≈0.0 MB | 18 |
 | own | 8 | ≈3.8 MB | 2 |
 | keep | 40 | ≈151 MB | 5 |
 | part | 36 | ≈581 MB | 8 |
@@ -440,6 +440,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | bird-ready | ? | PID 1, before a game can start | ours | Checks the settings files and sets the fixed controls. Runs the scripts only for a repair |
 | bird-bluetooth | ? | PID 1 once after the coldplug, Manage > Network > Bluetooth | ours | Switch and pairing. Stays in the base when Bluetooth becomes a part |
 | bird-phone | ? | An app or the store, for its own job | ours | Wi-Fi for a job and the form on the phone |
+| bird-music | ? | Sound that goes on after its app is left | ours | The player that keeps radio, music and podcasts going |
 | bird-kiosk copy | ? | Nobody. Every launch path runs /flash/bird/bird-kiosk | remove | A second copy of the compositor |
 | Audio session | ? | The pipewire process, at start | ours | Session and routes inside the daemon |
 | Import saves | 0.0 MB | Manage > Content > Saves | part | Already the save-import part |
