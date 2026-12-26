@@ -171,6 +171,26 @@ static void paint(int x, int y, int w, int h, uint32_t color)
         memset(plain + y, 1, (size_t)(bottom - y));
         return;
     }
+    /* A bar or a key repeats the same stretch of color. Make one, then
+     * copy it. A full row need not be painted with the background first. */
+    if (right - x >= 32 && bottom - y > 1) {
+        const uint32_t *sample = NULL;
+        for (; y < bottom; y++) {
+            if (plain[y] && color == background[0])
+                continue;
+            if (!x && right == KIT_W)
+                plain[y] = false;
+            uint32_t *row = write_row(y);
+            if (sample)
+                memcpy(row + x, sample, (size_t)(right - x) * sizeof(*row));
+            else {
+                for (int i = x; i < right; i++)
+                    row[i] = color;
+                sample = row + x;
+            }
+        }
+        return;
+    }
     for (; y < bottom; y++) {
         if (plain[y] && color == background[0])
             continue;

@@ -86,6 +86,16 @@ int main(void)
 {
     assert(kit_open(0));
     assert(!kit_rows(-1, 1) && !kit_rows(0, 0) && !kit_rows(KIT_H - 1, 2));
+    kit_fill(-13, 4, KIT_W + 14, 4, KIT_TEXT);
+    kit_fill(0, 5, KIT_W, 2, KIT_BACK);
+    kit_fill(40, 4, 160, 4, KIT_BACK);
+    uint32_t *band = kit_rows(4, 4);
+    for (int i = 0; i < 4 * KIT_W; i++) {
+        int x = i % KIT_W, y = i / KIT_W;
+        bool ink = (y == 0 || y == 3) && (x < 40 || x >= 200);
+        assert(band[i] == (ink ? KIT_TEXT : KIT_BACK));
+    }
+    kit_fill(0, 4, KIT_W, 4, KIT_BACK);
     kit_fill(-5, -1, 12, 3, KIT_TEXT);
     kit_fill(0, 0, KIT_W, 1, KIT_BACK);
     kit_fill(0, 0, 7, 1, KIT_BACK);
