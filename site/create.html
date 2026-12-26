@@ -35,11 +35,14 @@
       <div id="frame" hidden><i></i></div>
     </div>
     <p id="status" role="status"></p>
-    <div class="keys" role="group" aria-label="Buttons of the handheld">
-      <button type="button" data-key="left">&#9664;</button><button type="button" data-key="up">&#9650;</button><button type="button" data-key="down">&#9660;</button><button type="button" data-key="right">&#9654;</button>
-      <span></span>
-      <button type="button" data-key="b">B</button><button type="button" data-key="a">A</button>
-      <button type="button" data-key="y">Y</button><button type="button" data-key="x">X</button>
+    <div class="base" role="group" aria-label="Buttons of the handheld">
+      <div class="more-keys"><button type="button" data-key="l1">L</button><button type="button" data-key="select">Select</button><button type="button" data-key="start">Start</button><button type="button" data-key="r1">R</button></div>
+      <div class="dpad">
+        <button type="button" data-key="up" aria-label="Up"></button><button type="button" data-key="left" aria-label="Left"></button><button type="button" data-key="right" aria-label="Right"></button><button type="button" data-key="down" aria-label="Down"></button><i aria-hidden="true"></i>
+      </div>
+      <div class="faces">
+        <button type="button" data-key="x">X</button><button type="button" data-key="y">Y</button><button type="button" data-key="b" aria-label="B, back">B</button><button type="button" data-key="a" aria-label="A, open">A</button>
+      </div>
     </div>
     <p class="goto">Show: <button type="button" data-go="">first screen</button> <button type="button" data-go="a">a list</button> <button type="button" data-go="a,a,a">games</button></p>
     <p class="fine">This is the handheld's own menu running in your browser, with made-up games. Drag a part on the screen to move it.</p>
