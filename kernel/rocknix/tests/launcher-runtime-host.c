@@ -4458,6 +4458,45 @@ static int run_art_table_tests(void) {
     ok &= check(!picture_width && test_art[0].bytes == sizeof(table.head),
                 "an oversized table was read past its header");
     close_art();
+    table.head.count = 1U;
+    table.entries[0] = (struct art_entry){.game = target, .width = ART_WIDTH + 1U, .height = 4U};
+    table.head.sum = art_sum(&table.head);
+    test_art[0].size = sizeof(table.head) + sizeof(*table.entries);
+    test_art[2].bytes = 0;
+    reset_fake_file(-ENOENT, 0, 0);
+    set_fake_open_script(files, 3U);
+    read_picture(0U);
+    ok &= check(!picture_width && !test_art[2].bytes, "invalid dimensions reached the pixel reader");
+    close_art();
+
+    /* The page reads the facts for its labels. The box underneath
+     * those labels should not ask for them a second time. */
+    u32 old_view = view, old_system = active_system, old_selection = selection, mode = pictures_mode;
+    static u8 page[2U * ART_UNIT];
+    const long both[] = {TEST_ART_A, -ENOENT, TEST_PIX, TEST_ART_A, -ENOENT, TEST_PIX};
+    table.entries[0].width = 4U;
+    table.entries[0].about = 1U;
+    table.head.sum = art_sum(&table.head);
+    test_art[0].bytes = 0U;
+    test_art[2] = (struct test_art_file){page, sizeof(page), 0U};
+    setup_test_framebuffer(1U, fake_framebuffer);
+    view = VIEW_GAMES;
+    active_system = selection = 0U;
+    pictures_mode = PICTURES_BESIDE;
+    reset_fake_file(-ENOENT, 0, 0);
+    set_fake_open_script(both, 6U);
+    details_open();
+    ok &= check(saver == SAVER_DETAILS && test_art[2].bytes == ART_UNIT + 16U,
+                "the game page should read one box, one screenshot and one set of facts");
+    details_draw();
+    ok &= check(test_art[0].bytes == 2U * test_art[0].size,
+                "the game page reopened its picture tables");
+    stop_saver();
+    close_art();
+    view = old_view;
+    active_system = old_system;
+    selection = old_selection;
+    pictures_mode = mode;
     forget_pictures();
     storage_ready = old_ready;
     return ok;

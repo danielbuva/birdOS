@@ -197,9 +197,7 @@ static __attribute__((noinline, minsize)) const struct art_entry *entry_of_game(
            entry->height <= PICTURE_MAX_HEIGHT ? entry : 0;
 }
 
-/* One read for the picture and one short one for the details. */
-static __attribute__((noinline, minsize)) void read_picture(u32 item) {
-    const struct art_entry *entry = entry_of_game(item);
+static __attribute__((noinline, minsize)) void read_cover(u32 item, const struct art_entry *entry) {
     clip_stop();
     picture_item = item;
     picture_width = picture_height = 0U;
@@ -212,7 +210,13 @@ static __attribute__((noinline, minsize)) void read_picture(u32 item) {
         picture_width = entry->width;
         picture_height = entry->height;
     }
-    picture_has_about = pictures_mode == PICTURES_BESIDE && entry->about &&
+}
+
+/* One read for the picture and one short one for the details. */
+static __attribute__((noinline, minsize)) void read_picture(u32 item) {
+    const struct art_entry *entry = entry_of_game(item);
+    read_cover(item, entry);
+    picture_has_about = pictures_mode == PICTURES_BESIDE && entry && entry->about &&
         read_exact(art_pix_fd, &picture_about, sizeof(picture_about),
                    (u64)entry->about * ART_UNIT) == 0;
 }
