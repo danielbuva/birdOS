@@ -30,7 +30,7 @@ MODELS = {
             bird_job_run bird_write_save"""),
         SYSTEM + "bird-resume.h": ("f", "bird_resume_keep bird_resume_apply"),
         SYSTEM + "bird-adopt.h": ("f", "saves_quiet"),
-        SYSTEM + "bird-owner.h": ("f", "gone game_mark note_owner owner_tag copy_saves own_place keep_was owned_saves"),
+        SYSTEM + "bird-owner.h": ("f", "gone game_facts note_at note_read owner_tag copy_saves copy_place own_place others_hold keep_was settle_saves owned_saves settled last_here"),
         SYSTEM + "bird-carry.c": ("f", """main settle has_some who_had_it on_its_way resume_knows_more look_cd half_synced convert carry
             unfinished keep resume_aside"""),
         SYSTEM + "bird-carry.h": ("f", "carried carry_command"),
@@ -120,6 +120,14 @@ MODELS = {
             revert_build"""),
         PROVISION + "handheld.py": ("p", "settle missing_parts apply part detached let_go"),
         "launcher/bird-rescue.c": ("f", "packs_to_keep"),
+    },
+    "tools/backup-model": {
+        "tools/apps/sync/sync_spare.py": ("p", "states stale back_up_states write_on_card missing_states bring_states"),
+        "tools/apps/sync/sync_engine.py": ("p", "write_new sync_dir"),
+    },
+    "tools/grow-model": {
+        "launcher/bird-grow.c": ("a", ""),
+        "kernel/rocknix/stock-root/bird-card-mode.sh": ("s", "grow ask_screen consume"),
     },
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),

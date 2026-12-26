@@ -4,7 +4,7 @@ What a bad file, a bad update, or someone on the same Wi-Fi or in Bluetooth
 range could do to a handheld, its saves and a person's passwords. Reviewed
 2026-12-24 on a computer: by reading, by feeding the parsers damaged input, and
 with a failing test for a fault where one fits. Nothing here was tried on a
-handheld, and no fix below is in an installed build: they arrive with build 20.
+handheld. The fixes below are in build 20 and later.
 
 One fact shapes everything: birdOS runs its programs as root. Only the web
 browser, the name resolver and the clock service have accounts of their own. A
@@ -59,7 +59,7 @@ Ranked by what it could have cost.
 - **Our own code, read:** updates, rescue, the app store and its signatures,
   file sharing and its page, SSH, network play, all sync modules, the scraper,
   achievements, radio, guides, photos, PC streaming, Wi-Fi, Bluetooth, the
-  menu's catalogue, lists, settings and search, and how each game and app is
+  menu's catalog, lists, settings and search, and how each game and app is
   started. No file name is run as a command.
 - **Damaged input, with memory checks on:** radio lists 288,000 inputs, app
   packages 766,000, looks 8.0 million, the picture index 1.8 million, PC

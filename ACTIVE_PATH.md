@@ -2,9 +2,8 @@
 
 This document records the launcher, readiness and runtime contracts that
 every birdOS build keeps. The independent build is the only build. Its
-state, recipes and differences are in the
-source handoff
-and [tools/system](tools/system/README.md). The stock ROCKNIX release tooling
+recipes are in
+[tools/system](tools/system/README.md), and its state is in `SOURCE_SYSTEM_HANDOFF.md`. The stock ROCKNIX release tooling
 was retired on 2026-12-20 (last source at commit `fc41e3c`). Accepted
 behavior to protect is in [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md).
 
@@ -20,7 +19,7 @@ moved work into content launch. udevd runs only around device events.
 | PID 1, service table and shutdown | [`tools/system/bird-init.c`](tools/system/bird-init.c) and [`bird-init.h`](tools/system/bird-init.h) |
 | Built-in device records and hotplug | [`tools/system/bird-dev.c`](tools/system/bird-dev.c) |
 | Final-root runtime scripts | [`kernel/rocknix/stock-root/`](kernel/rocknix/stock-root/) |
-| Launcher | [`launcher/bird-launcher.c`](launcher/bird-launcher.c) and its generated catalogue |
+| Launcher | [`launcher/bird-launcher.c`](launcher/bird-launcher.c) and its generated catalog |
 | Launcher visual source | [`firmware/assets/bird-launcher-backdrop.png`](firmware/assets/bird-launcher-backdrop.png) and [`firmware/generate-launcher-bootlogo.py`](firmware/generate-launcher-bootlogo.py) |
 | Release-tree checks | [`kernel/rocknix/release_verify.py`](kernel/rocknix/release_verify.py) |
 | Hardware and product policy | [`DEVICE_PROFILE.md`](DEVICE_PROFILE.md) |
@@ -62,7 +61,7 @@ Nothing reads systemd unit files, nor user units in
    barrier and publish first-frame readiness. From that marker,
    every zero-time input poll and complete drain may advance at most one deferred
    profiling, logging, checkpoint, power, storage or Favorites task; input,
-   reconnect and exit work always interrupt that sequence. Its cached catalogue
+   reconnect and exit work always interrupt that sequence. Its cached catalog
    does not require a boot-time ROM scan. List viewports use fixed nine-row
    pages: movement within a page redraws only the old and new rows plus status,
    while crossing a page boundary redraws the bounded content region. The
@@ -71,18 +70,18 @@ Nothing reads systemd unit files, nor user units in
    attempt per post-input background slot. Power uevents consume at most eight
    read attempts per slot and coalesce matching records into one sysfs snapshot
    and at most one battery render; any unread tail yields to another complete
-   input sample. Generated catalogue access is isolated behind fixed-index
+   input sample. Generated catalog access is isolated behind fixed-index
    accessors. The generator rejects duplicate canonical game or media paths and
    emits one game-path order for logarithmic Favorites lookup. Favorites load
-   publishes a fixed catalogue-ordered `u16` member index in one bounded bitmap
+   publishes a fixed catalog-ordered `u16` member index in one bounded bitmap
    pass, independent of file order; browsing and saving then touch only the
    requested ordinal or the actual member count, while the persistent file
-   remains exact-path based and reorder-compatible. The generated catalogue
+   remains exact-path based and reorder-compatible. The generated catalog
    stores exact UTF-8 strings once in an immutable NUL-terminated pool and
    represents every logical record with naturally aligned `u32` pool offsets,
    `u32` ranges and `u8` identities. Accessors return stable pointers directly
    into that pool, so rendering and handoff do no runtime decoding or path
-   reconstruction and the launcher carries no catalogue pointer-relocation
+   reconstruction and the launcher carries no catalog pointer-relocation
    table.
 4. **Stock-root preparation:** the selected initramfs uses its immutable
    `bird-release-loader.sh`, not the mutable top-level compatibility hook. The
@@ -260,7 +259,7 @@ or decoded by the launcher. Runtime recovery maps those fixed native regions
 and composes fixed chrome before one framebuffer
 barrier.
 
-The home view has a narrow vertical rail labelled `HOME`; its cream top bar is
+The home view has a narrow vertical rail labeled `HOME`; its cream top bar is
 otherwise reserved for the vertical battery icon and percentage. Nested Play, Systems,
 Favorites and media views place their path in the top bar as fixed
 breadcrumbs, without its first names when it would not fit, while retaining the battery at the right. The content surface is
@@ -320,14 +319,14 @@ The installed matched return allowed 65,536 bytes written after two full
 page reads across launch and return. The generated boot contract
 separately records 345,600 logical pixels, 1,036,800 visible bytes, one
 framebuffer page and 1,382,400 physical XRGB bytes.
-The current generated catalogue additionally enforces host-test ceilings of
+The current generated catalog additionally enforces host-test ceilings of
 460,000 immutable string-pool bytes, 56 KiB of fixed-width logical records and
 16 KiB for the path-order index. Exact binary and section sizes remain reported
 benchmark outputs rather than brittle equality contracts.
 
 ## Ports that do not run
 
-In source since 2026-12-23, not installed. After a port returns, `port_notice` in
+Added on 2026-12-23, in build 20 and later. After a port returns, `port_notice` in
 `supervisor.sh` compares two uptimes. Only a port that closed within 10 s, or within
 60 s when its script fetches a runtime, starts `bird-port-notice.py`. It reads the
 port's own `port.json` and either exits quietly or shows one screen until A or B:

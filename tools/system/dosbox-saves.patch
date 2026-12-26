@@ -1,0 +1,172 @@
+diff --git a/src/dos/drive_union.cpp b/src/dos/drive_union.cpp
+--- a/src/dos/drive_union.cpp
++++ b/src/dos/drive_union.cpp
+@@ -24,6 +24,7 @@
+ #include <time.h>
+ #include <vector>
+ #include <climits>
++#include "dos-save.h"
+ 
+ #define TRUE_RESET_DOSERR (dos.errorcode = save_errorcode, true)
+ 
+@@ -150,6 +151,7 @@ struct unionDriveImpl
+ 	std::vector<Union_Search> searches;
+ 	std::vector<Bit16u> free_search_ids;
+ 	std::string save_file;
++	bird_dos_save saver;
+ 	Bit32u save_size, free_bytes;
+ 	bool writable, autodelete_under, autodelete_over, dirty;
+ 	Bit16u modification_date, modification_time;
+@@ -180,10 +182,14 @@ struct unionDriveImpl
+ 
+ 	~unionDriveImpl()
+ 	{
+-		if (dirty)
++		saver.Wait(); // birdOS: until the last one is on the card
++		if (saver.Failed() || dirty)
++		{
++			dirty = true;
+ 			WriteSaveFile((Bitu)this);
+-		if (dirty)
+-			PIC_RemoveSpecificEvents(WriteSaveFile, (Bitu)this);
++			saver.Wait();
++		}
++		PIC_RemoveSpecificEvents(WriteSaveFile, (Bitu)this);
+ 		for (Union_Modification* m : modifications)
+ 			delete m;
+ 		if (autodelete_under)
+@@ -310,6 +316,7 @@ struct unionDriveImpl
+ 				l.impl->save_size += size;
+ 			}
+ 		};
++		saver.Open(save_file.c_str());
+ 		FILE* zip_file_h = fopen_wrap(save_file.c_str(), "rb");
+ 		if (!zip_file_h) return;
+ 
+@@ -356,23 +363,28 @@ struct unionDriveImpl
+ 		}};
+ 
+ 		unionDriveImpl* impl = (unionDriveImpl*)implPtr;
+-		LOG_MSG("[DOSBOX] Saving filesystem modifications to %s", impl->save_file.c_str());
+-		FILE* fsave = fopen_wrap(impl->save_file.c_str(), "rb+");
+-		bool matches_existing = !!fsave, need_truncate = matches_existing;
+-		if (!fsave) fsave = fopen_wrap(impl->save_file.c_str(), "wb");
+-		if (!fsave)
++		// birdOS: a thread writes, so this comes back to see how it went. The old file stays whole until then.
++		if (impl->saver.Running())
+ 		{
+-			LOG_MSG("[DOSBOX] Opening file %s for writing failed", impl->save_file.c_str());
+-			reporterror:
++			if (impl->dirty) impl->saver.Hurry();
++			PIC_RemoveSpecificEvents(WriteSaveFile, implPtr);
++			PIC_AddEvent(WriteSaveFile, 50.f, implPtr);
++			return;
++		}
++		if (impl->saver.Failed())
++		{
++			LOG_MSG("[DOSBOX] Error while writing file %s", impl->save_file.c_str());
+ 			static int reportcount;
+ 			if (reportcount++ < 3 || !(reportcount % 6))
+ 			{
+ 				extern void emuthread_notify(int duration, LOG_SEVERITIES lvl, char const* format,...);
+-				emuthread_notify(2000, LOG_ERROR, "Error while writing game save file '%s'!", impl->save_file.c_str());
++				emuthread_notify(4000, LOG_ERROR, "Not saved. The card may be full.");
+ 			}
+ 			impl->ScheduleSave(5000.f);
+ 			return;
+ 		}
++		if (!impl->dirty) return;
++		LOG_MSG("[DOSBOX] Saving filesystem modifications to %s", impl->save_file.c_str());
+ 
+ 		// Sort files by age so oldest files (which don't change anymore) are at the front of the save file.
+ 		// This is so most of the save file can be kept as is when updating a (potentially large) existing save.
+@@ -385,10 +397,8 @@ struct unionDriveImpl
+ 			Local::QueueFile("FILEMODS.DBP", false, (Bit32u)-1, impl->modification_date, impl->modification_time, 0, (Bitu)&save_files);
+ 
+ 		std::string sbuf;
+-		std::vector<Bit8u> central_dir;
+-		Bit32u local_file_offset = 0, save_size = 0;
+-		Bit16u file_count = 0;
+-		bool failed = false;
++		Bit32u save_size = 0;
++		impl->saver.Begin();
+ 		for (SaveFile& sf : save_files)
+ 		{
+ 			Bit32u size = sf.size;
+@@ -460,73 +470,12 @@ struct unionDriveImpl
+ 			if (sf.is_dir)
+ 				lfh[lfhlen - 1] = '/';
+ 
+-			// Generate central directory file header
+-			const size_t centralDirPos = central_dir.size();
+-			central_dir.resize(centralDirPos + 46 + pathLen);
+-			Bit8u* cd = &central_dir[centralDirPos];
+-			ZIP_WRITE_LE32(cd+0, 0x02014b50);              // Central directory file header signature 
+-			ZIP_WRITE_LE16(cd+4, 0);                       // Version made by (0 = DOS)
+-			memcpy(cd+6, lfh+4, 26);                       // Copy middle section shared with local file header
+-			ZIP_WRITE_LE16(cd+32, 0);                      // File comment length
+-			ZIP_WRITE_LE16(cd+34, 0);                      // Disk number where file starts
+-			ZIP_WRITE_LE16(cd+36, 0);                      // Internal file attributes
+-			ZIP_WRITE_LE32(cd+38, (sf.is_dir ? 0x10 : 0)); // External file attributes
+-			ZIP_WRITE_LE32(cd+42, local_file_offset);      // Relative offset of local file header
+-			memcpy(cd + 46, lfh + 30, pathLen);            // File name
+-
+-			// Check if the file already exists at this position, and skip writing it if so
+-			if (matches_existing)
+-			{
+-				Bit32u match_len = (size > 16 ? 16 : size);
+-				Bit8u matchbuf[30 + DOS_PATHLENGTH + 8 + 16];
+-				matches_existing = fread(matchbuf, lfhlen + match_len, 1, fsave) && !memcmp(lfh, matchbuf, lfhlen)
+-					&& (!size || (!memcmp(filedata, matchbuf + lfhlen, match_len)
+-						&& (size == match_len || (!fseek(fsave, (int)(size - match_len - match_len), SEEK_CUR)
+-							&& fread(matchbuf, match_len, 1, fsave)
+-							&& !memcmp(filedata + size - match_len, matchbuf, match_len)))));
+-				if (!matches_existing) fseek(fsave, local_file_offset, SEEK_SET);
+-			}
+-
+-			if (!matches_existing)
+-			{
+-				// Write local file header followed by file data
+-				failed |= !(fwrite(lfh, lfhlen, 1, fsave) && (!size || fwrite(filedata, size, 1, fsave)));
+-			}
+-
+-			local_file_offset += (lfhlen + size);
++			impl->saver.Add(lfh, lfhlen, filedata, size, sf.is_dir);
+ 			save_size += size;
+-			file_count++;
+-		}
+-
+-		// Generate end of central directory
+-		Bit8u eocd[22];
+-		ZIP_WRITE_LE32(eocd+ 0, 0x06054b50);                 // End of central directory signature
+-		ZIP_WRITE_LE16(eocd+ 4, 0);                          // Number of this disk
+-		ZIP_WRITE_LE16(eocd+ 6, 0);                          // Disk where central directory starts
+-		ZIP_WRITE_LE16(eocd+ 8, file_count);                 // Number of central directory records on this disk
+-		ZIP_WRITE_LE16(eocd+10, file_count);                 // Total number of central directory records
+-		ZIP_WRITE_LE32(eocd+12, (Bit32u)central_dir.size()); // Size of central directory (bytes)
+-		ZIP_WRITE_LE32(eocd+16, local_file_offset);          // Offset of start of central directory, relative to start of archive
+-		ZIP_WRITE_LE16(eocd+20, 0);                          // Comment length (n)
+-
+-		// Check if all that remains is the central directory in the existing save file
+-		if (matches_existing)
+-		{
+-			Bit32u match_len = (file_count ? 46 : 22); //either compare CD or end of CD
+-			Bit8u matchbuf[46];
+-			matches_existing = fread(matchbuf, match_len, 1, fsave) && !memcmp((file_count ? &central_dir[0] : eocd), matchbuf, match_len);
+-			if (!matches_existing) fseek(fsave, local_file_offset, SEEK_SET);
+-		}
+-
+-		if (!matches_existing)
+-		{
+-			failed |= !((!file_count || fwrite(&central_dir[0], central_dir.size(), 1, fsave)) && fwrite(eocd, 22, 1, fsave));
+-			if (need_truncate)
+-				failed |= !!ftruncate(fileno(fsave), (local_file_offset + (Bit32u)central_dir.size() + 22));
+ 		}
+-		fclose(fsave);
+ 
+-		if (failed) { LOG_MSG("[DOSBOX] Error while writing file %s", impl->save_file.c_str()); goto reporterror; }
++		impl->saver.Commit();
++		PIC_AddEvent(WriteSaveFile, 50.f, implPtr);
+ 		impl->save_size = save_size;
+ 		impl->dirty = false;
+ 	}

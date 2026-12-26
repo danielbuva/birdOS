@@ -1219,6 +1219,8 @@ static void mp_find(u32 thing) {
     mp_keep(); /* after it has been seen */
 }
 
+/* Menu closes this first, so the panel is not drawn before it is let go. */
+#define LOOK_MENU_FIRST mp_things.nest
 static int look_press(u32 code, int *redraw) {
     u64 held[12] = {0};
     *redraw = 0;

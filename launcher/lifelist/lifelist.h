@@ -335,10 +335,12 @@ static u32 ll_date_text(long local, char *out, int with_year) {
     static const char months[12][4] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
     struct ll_date date = ll_date_of(local);
-    u32 n = append_number(out, 0U, date.day);
-    out[n++] = ' ';
+    u32 n = 0U;
     for (const char *m = months[(date.month - 1U) % 12U]; *m;) out[n++] = *m++;
+    out[n++] = ' ';
+    n = append_number(out, n, date.day);
     if (with_year) {
+        out[n++] = ',';
         out[n++] = ' ';
         n = append_number(out, n, date.year);
     }

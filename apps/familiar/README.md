@@ -33,7 +33,7 @@ python3 -B tools/familiar/generate-assets.py        # pictures and letters; --sh
 * The systems page names the chosen system in full at the top left.
 * The time shows only once the Clock app's zone is read, so it is never a wrong one.
 
-Not there: the colours of the in-game menu (a `look` file), the maker's colour
+Not there: the colors of the in-game menu (a `look` file), the maker's color
 choices and wallpapers, accented letters in the smooth font (those words use the plain menu's).
 
 ## Cost
@@ -57,10 +57,10 @@ For the handheld trial ([`tools/look/trial.py`](../../tools/look/trial.py)):
 
 Not legal advice. The risks that are left:
 
-* **Look and layout.** The arrangement is meant to be recognised as Anbernic's. Their name is on
+* **Look and layout.** The arrangement is meant to be recognized as Anbernic's. Their name is on
   nothing in the theme and it should not be advertised as theirs.
 * **Console drawings.** The cards draw simple shapes that resemble Nintendo, Sega and Sony
-  hardware (a twin-grip pad, four coloured face buttons). No logos. The short names (GBA, FC,
+  hardware (a twin-grip pad, four colored face buttons). No logos. The short names (GBA, FC,
   SFC, MD, PS) name the systems whose games are listed; several are trademarks.
 * **Reference.** Photos, a screenshot and theme packs were looked at. None of it is in the
   repository.

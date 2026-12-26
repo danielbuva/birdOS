@@ -1,5 +1,7 @@
 # Save durability boundaries (task 39)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Host/experimental:** `tools/cloud/check-save-boundary.c` calls the real
 `bird_save_begin`, `bird_save_chunk` and `bird_save_publish` in RAW mode.
 Only the test translation unit wraps the file syscalls. It creates a named

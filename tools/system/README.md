@@ -1,9 +1,10 @@
 # RG34XX-SP source composition
 
+How to build all of birdOS from pinned source: the kernel, the system and everything in it.
+
 Every `system*` stage builds [bird-init](../../docs/SUPERVISOR.md) and
 `bird-dev` into SYSTEM as PID 1 and its device helper. There is no systemd
-variant. For the installed private multilib build see the component identities
-and stage reuse rules.
+variant.
 Rebuild both frontends and affected providers before repacking. Test the
 actual migrated profile as well as a blank seed. Compare the extracted
 inventory to the manifest and repeat the handoff with each USB slot.
@@ -80,10 +81,9 @@ Pulse clients. Keep the ALSA fallback and Bluetooth and HDMI paths.
 
 [mesa-builtins.patch](mesa-builtins.patch) changes when Mesa creates GLSL's
 built-in functions: only when a shader misses the disk cache. It took 29 ms in
-every OpenGL ES process, the kiosk and its client both. See
-launch measurements.
+every OpenGL ES process, the kiosk and its client both.
 [mesa-readpixels.patch](mesa-readpixels.patch) reads pictures back
-[on the GPU](../../docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures).
+[on the GPU](../../docs/EMULATORS.md#why-soulcalibur-and-f-zero-x-show-few-pictures).
 [mesa-order.patch](mesa-order.patch) puts what a start runs at the front of the
 driver, after the list in [mesa-start.txt](mesa-start.txt). See
 [laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).
@@ -119,7 +119,7 @@ failure handling and recovery all require integration before installation.
 
 After base, use `tools/system/build.sh fetch-cores gambatte` then
 `tools/system/build.sh cores gambatte`. Omit the ID for the complete
-catalogue or pass several IDs. Each row of cores.lock pins a tarball
+catalog or pass several IDs. Each row of cores.lock pins a tarball
 digest, core, patch package, relative source directory, repository and
 revision. The dot rows select the main sources. Additional rows populate
 only the gitlinks needed for the selected builds.
@@ -134,13 +134,13 @@ and per-core license restrictions until each replacement is reviewed.
 Yabasanshiro runs [check-saturn.py](check-saturn.py) on its own objects: the
 sound chip in batches must sound the same as in step, and a resumed game must go
 on like one that never stopped
-([evidence](../../docs/GAMING_STACK.md#saturns-sound-chip-in-batches)).
+([evidence](../../docs/SATURN.md#saturns-sound-chip-in-batches)).
 The PUAE recipe links a separate [timeout and retry
 test](check-puae.c) to its objects. It uses the probe's legacy defaults
 and a scratch blank disk. Only the test intercepts CPU execution.
 Stella, Fuse, Gearsystem, Genesis Plus GX, Beetle PCE Fast and Gambatte run [check-continuity.py](check-continuity.py) after
 their build: a resumed authored game must repeat every picture and sample
-of the one that saved (evidence).
+of the one that saved.
 Snes9x runs [check-snes9x.py](check-snes9x.py): authored files with wrong headers and odd sizes may
 not end it, and interleaved ones must play
 ([evidence](../../docs/RETROARCH_LATENCY.md#a-snes-file-may-not-end-the-program)).
@@ -154,8 +154,7 @@ damaged states. It exercises four test cores that write files of their
 own. It also links the built frontend objects to test-only hotkeys for RAM saves,
 RAM loads, Undo Load and Undo Save. The test core can change its machine
 and battery before refusing a restore. Check the final frame, both
-battery copies and which point can still be undone. See
-mixed saves.
+battery copies and which point can still be undone.
 
 ### Core option ownership
 
@@ -181,7 +180,7 @@ registration. Copying that runtime table into a translation can change
 the original values. Keep other providers independent. To revert, remove the opt-in
 case in cores.sh, rebuild the affected core directories from their locked
 inputs and regenerate the relevant images and packs. Never edit an
-installed pack. See C measurements.
+installed pack.
 
 ## Firmware, kernel and early userspace
 
@@ -244,7 +243,7 @@ Bluetooth and shared configuration blobs and their license.
 
 ### START, the loader's part of a build
 
-On for build 22 (`START = 1` in card.py), host-tested, in no build yet. `build.sh start` compiles [START](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts) in seconds, without
+In build 22 and later (`START = 1` in card.py), host-tested. `build.sh start` compiles [START](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts) in seconds, without
 the network. With `START = 1` a build and a trial put it beside KERNEL and add `bird.start=1` to the selector, from which the second selector is made too.
 A damaged file stops the build. It carries zstd alone: Brotli's archive has to become an input before a build may ship a kernel in two halves. `bird.unfinished=1`
 in the selector says that bird-ready clears the loader's count of unfinished starts once applications are ready.
@@ -270,7 +269,7 @@ a file, a file of 4 GiB less one byte was cut to nothing (both upstream's,
 name could write over what lay between its two clusters or drop the name
 (`dosfstools-long-name.patch`, ours). [check-fsck.py](check-fsck.py) makes a
 card image for each and the build runs it. `fsck.fat` checks the start
-partition (BIRD) and nothing else on the handheld; no build has these yet.
+partition (BIRD) and nothing else on the handheld. Build 22 and later have these.
 
 RetroArch is built without Cloud Sync (`HAVE_CLOUDSYNC=0`). Its one record of
 what it last saw covers one save folder, and each system has its own here, so
@@ -329,7 +328,7 @@ In 7.0.11 the USB health path used bit 5 as an address, reading power-on
 status at 0x20. Battery health missed combined faults and its read-modify-write
 could acknowledge unrelated events. Both drivers read 0x08 without
 acknowledging it. Read the input limit live.
-The standard [charge_behaviour](https://github.com/torvalds/linux/blob/master/Documentation/ABI/testing/sysfs-class-power#L471-L484)
+The standard [charge_behavior](https://github.com/torvalds/linux/blob/master/Documentation/ABI/testing/sysfs-class-power#L471-L484)
 attribute exposes the live enable bit (0x19 bit 1) as auto or inhibit-charge.
 This separates the requested mode from the direction reported by status.
 Encode and decode the poweroff threshold in bits 6–4 of 0x24 and reject
@@ -367,7 +366,7 @@ on the independent kernel. Verify IRQ delivery and physical current separately.
 #### The limit while switched off
 
 Decided 2026-12-24: the charge limit holds while the handheld is off too.
-On main, host-tested only, on no handheld.
+In build 20 and later, not yet checked on a handheld.
 
 Stopping the charger does not last: the [AXP717 datasheet](https://dl.100ask.net/Hardware/MPU/R818-DshanPI-ROSx/AXP717_Datasheet_V1.0_en.pdf)
 gives its enable bit (REG 19H) a system reset, so it is on again at power
@@ -517,13 +516,13 @@ provokes it on a handheld.
 
 [h700-pll-idle.patch](h700-pll-idle.patch): changing the graphics chip's speed while it was
 idle waited 70 ms for a clock that is off, with the whole clock tree locked, and left a
-warning in the kernel's log. Closing the lid does that. In no build yet.
+warning in the kernel's log. Closing the lid does that. In build 22 and later.
 
 ### Pins asked for too early
 
 [sunxi-pin-ready.patch](sunxi-pin-ready.patch): a driver that asked for a pin while the pin
 driver was still starting got it without the bank's supply being counted, and giving it back
-left the count one short. It is told to come again instead. In no build yet.
+left the count one short. It is told to come again instead. In build 22 and later.
 
 ### H700 gamepad
 
@@ -545,7 +544,7 @@ Presses report on their first edge and only releases wait 5 ms. Linux
 input-core owns the stick interval, including pause at zero. The reasons,
 guest timings and device checks are in [input latency](../../docs/INPUT_LATENCY.md).
 Keep the memless FF callback atomic. The worker alone starts PWM.
-Block new effects before cancelling work and never pass the managed
+Block new effects before canceling work and never pass the managed
 pad as private storage to FF, which frees that argument on teardown.
 
 The v1 manifest still carries `linux/rocknix-singleadc-joypad.c`.
@@ -692,7 +691,7 @@ for each. In build 18 the seven small files that hold up the start sat in
 six blocks (222 KB packed, 580 KB unpacked). Now they fill three, next to each
 other: PID 1 with two tiny files, `bird-ready` with `seatd`, and `bird-dev`
 with the library list. Checked with mksquashfs 4.6.1 and files of build 18's
-sizes, in no image yet. Keep these lines when you refresh the rest, and
+sizes. In build 20 and later. Keep these lines when you refresh the rest, and
 check the sums when one of the programs grows: each group must stay under
 131,072 bytes.
 
@@ -715,8 +714,7 @@ input. The other rows used Ubuntu's arm64 systemd 255 and the data of kbd
 
 Build 15's real SYSTEM (296,181,760 bytes, 899 MB unpacked, 2026-12-23) was
 unpacked and rebuilt with the same options. The rebuild without changes was
-297.3 MB, with the four rows below it was 288.8 MB, so they are worth 8.5 MB.
-On main, in no build.
+297.3 MB, with the four rows below it was 288.8 MB, so they are worth 8.5 MB. In build 20 and later.
 
 | Left out | Unpacked | Why nobody misses it |
 | --- | ---: | --- |
@@ -793,7 +791,7 @@ Reconcile the enable bit only on divergence. Preserve the previous
 decision at 69% for a saved 70% ceiling. Never enable on a failed
 control read or unhealthy supplies. Older kernels retain the status
 interface. A retained local service can use the new control as well.
-On H700 the MUSB gadget forwards its power request to the generic USB
+On H700 the MUSB gadget passes its power request to the generic USB
 PHY, which has no AXP717 setter. The limiter checks the live PMIC
 ceiling on its powered tick. It bounds a configured 500 mA birdlink
 even with a DCP label or a later increase. It defers restoration during
@@ -833,7 +831,7 @@ back to green. It is steady, as on the Game Boy Advance SP. Until the charging
 thread of 2026-12-24 it flashed red three times every 40 s at 41% and below.
 
 `bird-powerstate` writes no LED while `/run/bird/standby.state` exists, so
-standby can't save a colour that changed under it. The next battery check after
+standby can't save a color that changed under it. The next battery check after
 a wake corrects the light, up to 40 s later on battery.
 
 At power-on the loader lights it. The source of both loaders now drives the
@@ -861,7 +859,7 @@ This is scheduling work, not a measured battery saving.
   a start, or a replug, that finds 100 mA with a healthy cable waits ten
   seconds and sets 500 mA, never more, if a host is configured, or if there is
   none and the chip detects a charger. The label is still not proof: an
-  ordinary port wrongly labelled a charger would be asked for 500 mA.
+  ordinary port wrongly labeled a charger would be asked for 500 mA.
 
   | On the cable | `usb_type` ([driver](https://github.com/torvalds/linux/blob/master/drivers/power/supply/axp20x_usb_power.c)) | Data link | Input after |
   | --- | --- | --- | --- |
@@ -918,7 +916,6 @@ recorded value on wake, worker recovery and ordered foreground exit.
 Release serially before CPU bring-up. The fixed controls can exec the
 existing native resume entry when a snapshot is present. A failed exec
 falls through to the wrapper. New closes still verify the provider.
-See C controls and limits.
 
 When the shutdown timer runs out, use deep sleep instead if the loader
 offers it. Today's does not, so nothing changes yet. Never on a cable, and
@@ -978,9 +975,7 @@ speaker codec gets a fixed profile instead of a search through surround,
 digital and capture layouts. Keep the stereo-fallback sink. The dedicated
 bird-speaker and bird-headphones paths enable DAC, put mute and volume on
 Line Out and switch the speaker amplifier according to the headphone jack.
-The generic path could report RUNNING with no DMA progress on B. See
-B qualification
-for the installed override and remaining jack tests.
+The generic path could report RUNNING with no DMA progress on B.
 WirePlumber normally persists each mute change. While the standby
 record exists, skip saving muted built-in routes so a temporary mute
 cannot become the next boot preference. Keep the previous route state.
@@ -1063,7 +1058,7 @@ profiles. Keep these trees separate from the real DATA partition.
 [trial.py](trial.py) pauses the launcher and the installed audio, input and
 power services, gives the new system its own cgroup, mount, PID, UTS, IPC and
 network namespaces, and restores every changed knob, sysctl, mixer and
-service afterwards. [trial-early.sh](trial-early.sh) takes the place of
+service afterward. [trial-early.sh](trial-early.sh) takes the place of
 initramfs `/init` and sources the release's real mount-storage.sh. Mount
 namespaces share devtmpfs inodes. Use a private tmpfs and recreate only
 the device nodes a trial uses so udev cannot change installed permissions.
@@ -1223,8 +1218,8 @@ Build the kiosk and `bird-scope` together: an older kiosk ignores the socket.
 `start_ppsspp.sh` rewrites the same lines of `ppsspp.ini`
 on each launch. The owner does it too, once, when one differs, and copies the
 settings for the first PSP game on a card ([bird-psp-ready.h](bird-psp-ready.h)). It
-declines when `system.cfg` sets any PSP, performance, achievement, cloud backup or
-Bluetooth option (Bluetooth [can go](../../docs/BLUETOOTH.md#hooks-for-bird-init)). The script handles that launch, and such
+declines when `system.cfg` sets any PSP, performance, achievement or cloud backup
+option. The script handles that launch, and such
 a game keeps no place when it is left. Up to build 20 that was so for the first
 PSP game on every card.
 
@@ -1245,8 +1240,11 @@ boot it runs `prepare-ports.sh` beside the display's and the sound's start
 ([bird-port-ready.h](bird-port-ready.h)); only the first copy of PortMaster to
 a card goes through the script. Builds up to 21 sent every port there: the menu
 writes `ports`, the table below `Ports` (found on C, 2026-12-25). Stardew Valley keeps its own script
-path. `gptokeyb` turns the pad into keys and sleeps 1 s when asked to stop, so
-the owner kills it once nothing else is left in the scope.
+path. `gptokeyb` turns the pad into keys. After Select+Start it sleeps for 3 s
+before it ends, so the owner kills it once nothing else is left in the scope.
+With build 21 the menu waited 3.06 of 3.20 s for the scope to empty, twice (C, 2026-12-26). It
+and `gptokeyb2` can't end the game themselves
+([who is asked](../../docs/RETURN_PATH.md#who-is-asked)).
 
 Every port sources PortMaster's `control.txt`.
 [portmaster-control.txt](portmaster-control.txt) replaces ROCKNIX's copy. It
@@ -1315,7 +1313,7 @@ Retain named recovery for the older shell provider.
 
 The native guest exercises an ordinary app, surviving descendants, a
 pending record, name reuse, manager failure and a TERM-resistant child.
-The same disposable check ran on C. See the matched return measurements.
+The same disposable check ran on C.
 
 The pinned manager resolves the 128-bit suffix on the first Unit
 property read. Require the same Id, LoadState and ActiveState. Only
@@ -1376,7 +1374,7 @@ OpenBOR opens one selected PAK before SDL. The engine's independent
 asset seeks use the open descriptor through procfs. Only the original
 basename reaches title and save code. Reject stems over 246 bytes rather
 than truncating a controls filename. Never clean or populate Paks or
-fall back to a second catalogue. Keep per-title settings or link missing
+fall back to a second catalog. Keep per-title settings or link missing
 ones to the seeded master. The game owns its keyboard helper and drops
 the old one-second exit delay. Both provider builds link the engine to
 `check-openbor.c` and run it in a disposable profile.
@@ -1384,10 +1382,13 @@ the old one-second exit delay. Both provider builds link the engine to
 OpenBOR claims the [foreground hold](#foreground-save-completion)
 during publication. A failed write keeps the hold and attempts a RAM
 copy. Retry by saving again to that destination. The engine stages the
-difficulty table and companion script before replacing either. A hard
-link on STORAGE protects the old script during replacement. Failure
-before the level rename restores the companion. This is not atomic
-across power loss. Incompatible progress stays protected. Empty control
+difficulty table and companion script before replacing either. Hard
+links beside them, `Title.sav.old` and `Title.sNN.old`, keep the old pair
+until both names changed. Failure before the level rename restores the
+companion. When the game or the power ends in between, the next start of
+that title does so before the engine reads anything: one lookup when
+nothing was left. `check-openbor-pair.c` ends and fails every step.
+Incompatible progress stays protected. Empty control
 lists are valid. Unchanged small settings and scores skip publication
 unless a sync is still outstanding.
 
@@ -1415,7 +1416,6 @@ review. A digest establishes identity only.
   The build checks the starter's save directories, failures and mapper lifetime
   with temporary files. [check-drastic-save.c](check-drastic-save.c)
   exercises the arm64 glibc adapter built into the touch shim.
-  See gameplay checks.
   Keep optional DS cores separate.
 * PortMaster's sealed payload includes precompiled helpers, libraries and
   runtimes. The separate /work/providers/reader tree reproduces the selected
@@ -1672,7 +1672,7 @@ on boot, new processes at idle or changes to installed trust.
   [Languages](../../docs/LANGUAGES.md#in-games).
   KOReader also derives keyboard and font defaults from its preference.
   PPSSPP's GetPSPLanguage uses sLanguageIni when GameLanguage is auto.
-  RetroArch forwards user_language to RETRO_ENVIRONMENT_GET_LANGUAGE.
+  RetroArch passes user_language to RETRO_ENVIRONMENT_GET_LANGUAGE.
   Trace these consumers before separating UI defaults from emulated state.
 
 See the [reader measurements](../a53/README.md#prepared-language-catalogs).
@@ -2150,7 +2150,7 @@ SDK recipe. The H700 kernel still requires its own trusted signature.
 The boot and restored-update guests use no external network. Check
 a keyless start and a throwaway owner key, USB DHCP service and SSH over
 a private veth pair, degraded Wi-Fi without a radio, teardown with an
-unbound SDIO fixture and SFTP afterwards. An unmanaged gadget must stay
+unbound SDIO fixture and SFTP afterward. An unmanaged gadget must stay
 outside NetworkManager. Require no failed units. This tests neither a USB
 controller nor radio association, country selection, DHCP on a physical
 link, DNS, time synchronization or actual file durability on the card.

@@ -1,5 +1,8 @@
 # Component sets v1
 
+birdOS can leave optional parts off a card, such as an emulator or music playback. This page says how those parts are
+packed, which ones a release contains and how they are put together.
+
 The configurator already owns the option IDs, shared dependencies and
 SquashFS pack format. The previous full SYSTEM intentionally carried
 the optional binaries so that existing absolute paths worked. An
@@ -429,7 +432,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | bird-dev | ? | PID 1 at start, then resident | ours | Writes the built-in devices' records, runs udevd only around device events |
 | bird-scope | ? | Supervisor, each launch, save and return | ours | Owns a game's processes |
 | bird-gain | ? | bird-volume.sh, boot and each volume key | ours | Sets volume without pactl |
-| bird-clip, bird-clip-save, bird-clip-ve.ko | ? | bird-scope beside a game, only while clips are on; the saver by Menu + B | ours | [Clips](CLIPS.md). Off until C has found the encoder's colour number |
+| bird-clip, bird-clip-save, bird-clip-ve.ko | ? | bird-scope beside a game, only while clips are on; the saver by Menu + B | ours | [Clips](CLIPS.md). Off until C has found the encoder's color number |
 | bird-game-menu | ? | RetroArch or the kiosk, when Menu is tapped in a game. Gone when it closes | ours | The menu inside a game ([GAME_MENU](GAME_MENU.md)) |
 | bird-chime | ? | Supervisor, only with menu sounds chosen | ours | Clicks and music in the menu. Its music player is mpv, only when the card has files in `Bird/music` |
 | bird-store | ? | Supervisor, only when the App store row is opened | ours | Adds, updates and removes apps. Nothing of it runs while it is closed |
@@ -553,7 +556,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | Compiler libraries | ≈3.1 MB | Every C++ program, OpenMP ports | keep | Runtime of the compiler |
 | Bash | ≈1.6 MB | Supervisor (resident), application set-up, volume, network and every port script | keep | Ports need Bash. The supervisor should be ours: 1.3 MB resident |
 | Readline, ncurses | ≈2.4 MB | iwctl, nmcli and bluetoothctl | keep | Bash has its own copy built in, so scripts no longer open them. iwctl and nmcli still do |
-| coreutils | ? | All scripts: supervisor, start-up, volume, network, ports | keep | Ports expect GNU behaviour. Build it without OpenSSL and GMP: one program serves every small command, so each one maps and links a crypto library that only the checksum commands and sort -R use |
+| coreutils | ? | All scripts: supervisor, start-up, volume, network, ports | keep | Ports expect GNU behavior. Build it without OpenSSL and GMP: one program serves every small command, so each one maps and links a crypto library that only the checksum commands and sort -R use |
 | BusyBox | ? | Early start, awk, sed, grep, find, tar, PID 1's helpers, the USB address server | keep | Already the second copy of most small commands |
 | util-linux tools in use | ≈1.7 MB | flock, ionice, mount, umount, mountpoint, dmesg, rfkill, unshare; lscpu for PortMaster | keep | BusyBox has most of them. Compare options, then keep only what differs |
 | Other util-linux tools | ≈6.0 MB | Nobody | remove | Partitioning, logins, fsck front ends and Python's libmount |

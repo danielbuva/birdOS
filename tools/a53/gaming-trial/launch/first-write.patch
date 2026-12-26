@@ -1,0 +1,122 @@
+Lab probe only for libretro/RetroArch bdba046fa6766380bc2457532f38e589df769aaf
+Apply at the upstream root with -p1 after bird-pipewire.patch and
+bird-sound-gate.patch, with soft_edge off (tools/system/apps.sh:73-74,102).
+Use an uninstrumented control. Capture stderr on ordinary driver teardown.
+
+Each driver instance reports its initial stream wait result and wake state.
+The initial window may include warmup. The second starts at the first
+write with pwire_resumed set. Times are cpu_features_get_time_usec values,
+zero when missing. The state field is meaningful only with an attempt.
+Rejections count only non-streaming returns up to the
+first positive ring write in that window. A write can contain silence.
+No callbacks or waits added to the PipeWire processing thread.
+
+Host checks passed. Applied after both sound patches, alone and with the
+registry trial. Compiled extracted C11 code with stubbed stream, clock
+and ring. Checked wait timeout, early rejections, zero length, full ring,
+oversize, first successful write, restore and teardown output.
+No RetroArch build, live PipeWire server or handheld run.
+
+diff --git a/audio/drivers/pipewire.c b/audio/drivers/pipewire.c
+--- a/audio/drivers/pipewire.c
++++ b/audio/drivers/pipewire.c
+@@ -25,6 +25,7 @@
+ #include <features/features_cpu.h>
+ #include <rthreads/rthreads.h>
+ #include <retro_timers.h>
++#include <stdio.h>
+ #include <unistd.h>
+ 
+ #include "../common/pipewire.h"
+@@ -132,8 +133,20 @@
+ /* Set by bird-resume.h on the thread that also writes the sound. */
+ bool pwire_resumed;
+ 
++struct pwire_probe
++{
++   retro_time_t attempt, accepted;
++   unsigned rejected;
++   uint64_t bytes;
++   enum pw_stream_state first_state;
++};
++
+ typedef struct pipewire_audio
+ {
++   struct pwire_probe opening[2];
++   bool initial_open;
++   int wait_result;
++   enum pw_stream_state wake_state;
+    pipewire_core_t *pw;
+    struct pw_stream *stream;
+    struct spa_hook stream_listener;
+@@ -854,7 +867,13 @@
+    if (res < 0)
+       goto unlock_error;
+ 
+-   pw_thread_loop_timed_wait(audio->pw->thread_loop, 2);
++   res = pw_thread_loop_timed_wait(audio->pw->thread_loop, 2);
++   if (!audio->initial_open)
++   {
++      audio->wait_result = res;
++      audio->wake_state  = pw_stream_get_state(audio->stream, NULL);
++      audio->initial_open = true;
++   }
+    pw_thread_loop_unlock(audio->pw->thread_loop);
+    return true;
+ 
+@@ -932,6 +951,21 @@
+    if (audio->reopen)
+       sthread_join(audio->reopen);
+    pwire_close(audio);
++   if (audio->initial_open)
++   {
++      unsigned i;
++      fprintf(stderr, "pwire-open wait=%d wake=%d\n",
++            audio->wait_result, (int)audio->wake_state);
++      for (i = 0; i < 2; i++)
++      {
++         const struct pwire_probe *p = &audio->opening[i];
++         fprintf(stderr, "pwire-%s attempt_us=%lld state=%d rejected=%u "
++               "rejected_bytes=%llu accepted_us=%lld\n",
++               i ? "restored" : "initial", (long long)p->attempt,
++               (int)p->first_state, p->rejected, (unsigned long long)p->bytes,
++               (long long)p->accepted);
++      }
++   }
+    free(audio->device);
+    free(audio);
+ }
+@@ -981,8 +1015,23 @@
+    uint32_t            idx;
+    pipewire_audio_t *audio = (pipewire_audio_t*)data;
+ 
+-   if (pwire_state(audio) != PW_STREAM_STATE_STREAMING)
++   struct pwire_probe *probe = &audio->opening[
++         pwire_resumed || audio->opening[1].attempt != 0];
++   enum pw_stream_state state = pwire_state(audio);
++   if (len && !probe->attempt)
++   {
++      probe->attempt     = cpu_features_get_time_usec();
++      probe->first_state = state;
++   }
++   if (state != PW_STREAM_STATE_STREAMING)
++   {
++      if (len && !probe->accepted)
++      {
++         probe->rejected++;
++         probe->bytes += len;
++      }
+       return 0;  /* wait for stream to become ready */
++   }
+ 
+    if (len > audio->highwater_mark)
+    {
+@@ -1051,6 +1100,8 @@
+    spa_ringbuffer_write_update(&audio->ring, idx);
+ 
+    pw_thread_loop_unlock(audio->pw->thread_loop);
++   if (len && !probe->accepted)
++      probe->accepted = cpu_features_get_time_usec();
+    return len;
+ }
+ 

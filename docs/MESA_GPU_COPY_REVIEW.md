@@ -1,5 +1,7 @@
 # Panfrost GPU texture copy (verified host dispatch; proposed review)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 Exact Mesa 24.0.9 and Buildroot 2025.02.20 archives are verified by
 the existing index-check hashes. Ten Buildroot and both birdOS patches
 have no overlapping target files. The changes are a separate review

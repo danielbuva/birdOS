@@ -5,6 +5,7 @@ header, an AArch64 compiler and an emulator, gpu-reads.c counts those of a real 
 QEMU_PLUGIN_HEADERS names the folder with qemu-plugin.h, QEMU_AARCH64 the emulator."""
 import contextlib
 import io
+import json
 import os
 from pathlib import Path
 import shutil
@@ -52,6 +53,20 @@ def main():
         assert said[0] == '4.00 reads of graphics memory a draw', said
         assert said[1].split() == ['3.00', 'driver.so', '0x1010'], said
         print('ok - only reads of the chip\'s memory count, by instruction')
+
+        # The prices against every driver change that was measured on a handheld ("fitted": the prices were made from it).
+        rows = [json.loads(line) for line in (ROOT / 'tools/a53/predictions.jsonl').read_text().splitlines()]
+        rows = [row for row in rows if row.get('model') == 'draw']
+        for row in rows:
+            before, after = (gpu_reads.price(row['driver'], *row[when]) for when in ('before', 'after'))
+            assert abs(100 * (after / before - 1) - row['predicted']) < 0.06, row
+        done = [row for row in rows if 'measured' in row]
+        fitted = [abs(row['measured'] - row['predicted']) for row in done if row.get('fitted')]
+        foretold = [abs(row['measured'] - row['predicted']) for row in done if not row.get('fitted')]
+        assert len(fitted) >= 8 and max(fitted) < 3, fitted
+        assert max(foretold) < 6 and all(row['measured'] * row['predicted'] > 0 for row in done), foretold
+        print(f'ok - driver changes on a handheld: {len(fitted)} the prices were made from, at most {max(fitted):.1f} points off, '
+              f'{len(foretold)} foretold, at most {max(foretold):.1f}')
 
         compiler = shutil.which('aarch64-linux-gnu-gcc')
         emulator = os.environ.get('QEMU_AARCH64') or shutil.which('qemu-aarch64')

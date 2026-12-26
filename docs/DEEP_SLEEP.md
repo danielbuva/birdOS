@@ -1,5 +1,7 @@
 # Deep sleep
 
+A deeper sleep than the one birdOS uses today. It would save battery, but waking up would take longer.
+
 **Source and host only, 2026-12-22.** No loader with deep sleep has been written
 to a card or started on a unit, and the owner has approved none. No normal
 build makes one. `bird-standby` knows how to use deep sleep, but does nothing
@@ -52,7 +54,7 @@ Checked against the source on 2026-12-23.
 | Bluetooth after a wake | The driver turns the chip off and starts it again (source). A controller has to reconnect. Unchecked |
 | Limits | 12 hours, 10% battery and the 70% cap are written. 12 hours waits for the loss per hour |
 | Switch | `system.suspend.deep=0`. A row in the menu only once the owner keeps it |
-| Licence | The stub's source has to ship with a release. The owner's call |
+| License | The stub's source has to ship with a release. The owner's call |
 
 ## What it is
 
@@ -169,7 +171,7 @@ Report median, range and n.
 | Going to sleep | The same trial as on C, with each loader | 10 each |
 
 For quick deep-sleep trials set `system.shutdown_delay=10` and the running-game
-delay likewise, and restore both afterwards.
+delay likewise, and restore both afterward.
 
 **Keep it if** the short lid close and going to sleep are unchanged within
 their ranges, the start costs no more than 3 ms against the same loader without
@@ -184,7 +186,7 @@ the `sleep` item, and every wake works.
 | Does the patch change BL31 when switched off? | No, the file is byte-identical. The build checks it |
 | How much larger is the loader? | 24,576 bytes with the Mac's toolchain and the LPDDR4 stub alone (20,480 with Ubuntu's), not the 41 KB first noted for two stubs |
 | Do ROCKNIX's kernel patches all fit? | 0157 must **not** be used: it hides the power key press that woke the unit, and `bird-standby` needs that press. birdOS already has 0160, 0164 and 0166 in its own form. 0163 is taken without the amplifier switch, which waits 100 ms before a first sound. 0165 is left for later |
-| Licence | The stub is GPL-2.0-or-later. A release with it must ship its source. That belongs in the licence inventory and is the owner's call |
+| License | The stub is GPL-2.0-or-later. A release with it must ship its source. That belongs in the license inventory and is the owner's call |
 
 Host results, with Ubuntu's compiler, so the digests are not those of a
 candidate:
@@ -194,7 +196,7 @@ candidate:
   against a simulated H700 for four RAM sizes. Its RAM setup writes match the
   first stage's, and clocks and RAM settings come back. RAM that will not sleep
   returns to Linux. A failed wake ends in a watchdog restart. The simulation
-  does not model electrical behaviour.
+  does not model electrical behavior.
 - A full loader with this BL31 passes `fel-image.py`.
 - `check-standby.py` covers cable wake, repeated sleep, the reserve, the off
   switch and the refusals, on x86 and as AArch64 code under user emulation, with a
@@ -259,7 +261,7 @@ lid open and the battery between 20% and 60%.
    [boot.sources](../tools/system/boot.sources), `gcc-asm.patch` (ROCKNIX's
    `000-use-gcc-for-asm.patch` from `patches.tgz`) and a copy of
    [stub.tgz](../kernel/uboot-fast/sleep/stub.tgz), the stub's unchanged source at
-   `712653d11230b2450061ddb8e25f31e072da7a48` with its licence. `build.sh` checks all four digests.
+   `712653d11230b2450061ddb8e25f31e072da7a48` with its license. `build.sh` checks all four digests.
    Run it twice in the container of `jump/build.sh`, with its toolchain mount
    and `CROSS_COMPILE=aarch64-rocknix-linux-gnu-`, and compare:
 

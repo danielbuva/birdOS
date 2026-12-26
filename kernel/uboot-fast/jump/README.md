@@ -87,7 +87,7 @@ and module signing is off on this kernel.
   bootstage, quiesce, the banner, `dm_remove_devices_active`,
   `cleanup_before_linux` and the PSCI/virt switch) in
   `/chosen/bird,boot-jump-detail`. Both handoff patches resolve the
-  property while the MMU is on and write 32-bit halves afterwards:
+  property while the MMU is on and write 32-bit halves afterward:
   after `cleanup_before_linux` every access is Device memory, an 8-byte
   store to a 4-byte aligned property faults, and an uncached libfdt walk
   costs about 24 ms.
@@ -340,7 +340,7 @@ in gzip, gave 797.4 ms [794.4–799.0] against 798.4 [797.4–799.7] (n=5 each).
 read is 8 ms shorter and Linux takes 7 ms longer. Keep gzip.
 
 The harness unpacked the source files and ran the installed tools. The
-source tools match util-linux on labelled
+source tools match util-linux on labeled
 FAT32 volumes in a container and pass `test-early-volume.sh`. The
 source system's guest boot passes with them at 512, 1024 and 2048 MiB, from the
 real `/init` and its FAT check through to services. A static BusyBox and
@@ -385,12 +385,12 @@ Median [min–max] ms, including every start. Savings use paired differences.
 
 Position medians were 54.71 and 52.86 ms (five pairs each). The interval to Linux
 includes the archive read. The harness unpacked the source files and ran
-the installed programs. See the separate RAM and guest execution checks. The extra installed member, names, paths, kernel and jump entry
+the installed programs. The extra installed member, names, paths, kernel and jump entry
 all limit extrapolation to a cold start. Keep the earlier fair 1 ms gzip
 versus zstd result separate. Do not add timings from different series.
 
 The installed system took 1177.7 ms from the counter to usable before the
-series and 1176.8 ms on the ordinary restart afterwards (one sample each).
+series and 1176.8 ms on the ordinary restart afterward (one sample each).
 B kept the same loader, full 16 MiB prefix, selector and release. The test
 image was removed after readback.
 
@@ -461,7 +461,10 @@ raises it and starts the 16 s watchdog before anything else, and clears it
 right before Linux. No card write. The first unfinished start is followed by a
 safe start with the watchdog, the second by a safe start without it, so a
 lasting fault stops and shows instead of looping. Switching off in the middle
-of a start costs one slow start. `/chosen/bird,boot-safe` reports the count
+of a start costs one slow start. `count.patch` (after `safe`, in no loader yet) leaves the
+count to a build that says `bird.unfinished=1` and watches later starts too, for a bird-boot
+that ends the chain itself ([rule](../../../docs/LOADER_LOCK.md#how-a-chain-of-failed-starts-ends)).
+`/chosen/bird,boot-safe` reports the count
 and whether the watchdog was armed.
 
 Harness on B, once each, all as designed:
@@ -1549,7 +1552,7 @@ A hang before the USB link is up restarts the unit without anyone touching it.
 2. The build must be in the card's other slot: install it, then go back to the working build.
 3. First run it with `--hang`. Nobody feeds the timer, so the unit must return by itself.
 4. Run it without `--hang`. It feeds the timer, checks the menu, then restarts normally.
-5. Remove `Bird/lab/trial.img` from BIRD-DATA afterwards.
+5. Remove `Bird/lab/trial.img` from BIRD-DATA afterward.
 
 To try another kernel on the installed build, pass `--kernel FILE`: the card is
 still compared with BOOT, and only the trial's own image carries FILE.

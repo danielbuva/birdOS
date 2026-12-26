@@ -8,7 +8,7 @@ billboard; a row without a picture puts its sign in the sun, with its console's 
 inside on the horizon.
 
 The idea comes from the much downloaded sunset themes of other handhelds: "Vaporwave" on Theme
-Plaza for the 3DS and "Outrun" on DeckThemes for the Steam Deck. Neither page states a licence, so
+Plaza for the 3DS and "Outrun" on DeckThemes for the Steam Deck. Neither page states a license, so
 nothing of theirs is here: the drawing, the code and the sounds are our own, and it was not copied
 from screenshots.
 

@@ -46,7 +46,7 @@ with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step
   no limit for the thread, stacks given back without the second call.
 - **The first call has a second job:** a core that begins a restart never answers it, so nothing is mounted in the watchdog's last half second.
 
-A core that needs missing code while it waits for some restarts too, and the thread never runs on core 0. Read, not modelled: the held drivers
+A core that needs missing code while it waits for some restarts too, and the thread never runs on core 0. Read, not modeled: the held drivers
 register in the order of their calls, and the stacks may go only because every core is up before the thread starts. Assumed: checked bytes stay right in memory and
 unpack (`split.py` tries that), and a core that waits gets the flag within its 3 s, since whoever has it has interrupts off and does one block.
 
@@ -76,7 +76,7 @@ blood test --show-output --timeout='ks.design, 4 cpus everything=600'
   has stopped. A step's 1.3 ms is not checked.
 - Entry, the exception path, the unpacker, panic and restart are all in front. That list is taken as
   complete, apart from the planted miss inside the unpacker.
-- Each block is published as soon as it is unpacked. One sum over the whole late part was not modelled.
+- Each block is published as soon as it is unpacked. One sum over the whole late part was not modeled.
 - Blocks are unpacked in order. Pages that straddle two blocks, the decoder's history, SError and FIQ,
   DMA and the card driver are not in it.
 - "Whoever waits gets through" assumes that a lock is released, interrupts come back on, and a CPU that

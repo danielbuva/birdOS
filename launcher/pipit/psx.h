@@ -2,13 +2,13 @@
 /* A small renderer in the manner of the first disc consoles: low-poly
  * triangles, small textures laid on without perspective (so they swim a
  * little), corners snapped to whole dots, light worked out at the corners
- * only, haze, and 15-bit colour with an ordered dither. 360 x 240, which the
+ * only, haze, and 15-bit color with an ordered dither. 360 x 240, which the
  * screen shows exactly twice the size. No library: the includer gives u8, u16,
  * u32 and px_glyph(). */
 
 #define PX_W 360
 #define PX_H 240
-#define PX_F 250.0f          /* dots for one metre at one metre away */
+#define PX_F 250.0f          /* dots for one meter at one meter away */
 #define PX_NEAR 0.08f
 
 struct px_tex { u32 *px; u16 w, h; };
@@ -19,6 +19,8 @@ static u32 px_screen[PX_W * PX_H] __attribute__((aligned(16)));
 static float px_near_of[PX_W * PX_H]; /* 1/z of what is drawn: more is nearer */
 static struct { float x, y, z, sin, cos, pitch; } px_cam;
 static u32 px_haze = 0x0c0d14U;
+/* Longer for a thing held close, so that it is not bent by being near. */
+static float px_focal = PX_F;
 
 static int px_floor(float v) { int i = (int)v; return (float)i > v ? i - 1 : i; }
 static int px_ceil(float v) { int i = (int)v; return (float)i < v ? i + 1 : i; }
@@ -160,8 +162,8 @@ static __attribute__((noinline)) void px_draw(const struct px_quad *q) {
     { /* all four beyond one side of the view, or behind: nothing to do */
         u32 out_left = 0U, out_right = 0U, behind = 0U;
         for (u32 i = 0U; i < 4U; i++) {
-            out_left += seen[i].x * PX_F < seen[i].z * -(float)(PX_W / 2);
-            out_right += seen[i].x * PX_F > seen[i].z * (float)(PX_W / 2);
+            out_left += seen[i].x * px_focal < seen[i].z * -(float)(PX_W / 2);
+            out_right += seen[i].x * px_focal > seen[i].z * (float)(PX_W / 2);
             behind += seen[i].z < PX_NEAR;
         }
         if (out_left == 4U || out_right == 4U || behind == 4U) return;
@@ -180,8 +182,8 @@ static __attribute__((noinline)) void px_draw(const struct px_quad *q) {
     if (n < 3U) return;
     for (u32 i = 0U; i < n; i++) {
         float iz = 1.0f / cut[i].z, haze = (cut[i].z - 3.5f) * 20.0f;
-        out[i].x = (float)px_floor((float)(PX_W / 2) + cut[i].x * PX_F * iz + 0.5f);
-        out[i].y = (float)px_floor((float)(PX_H / 2) - px_cam.pitch - cut[i].y * PX_F * iz + 0.5f);
+        out[i].x = (float)px_floor((float)(PX_W / 2) + cut[i].x * px_focal * iz + 0.5f);
+        out[i].y = (float)px_floor((float)(PX_H / 2) - px_cam.pitch - cut[i].y * px_focal * iz + 0.5f);
         out[i].iz = iz, out[i].u = cut[i].u, out[i].v = cut[i].v, out[i].light = cut[i].light;
         out[i].haze = haze < 0.0f ? 0.0f : haze > 170.0f ? 170.0f : haze;
     }
@@ -222,11 +224,30 @@ static void px_label(float wx, float wy, float wz, const char *text, u32 tone, i
     }
     for (int c = 0; c < n; c++)
         for (int row = 0; row < 7 * size; row++) {
-            u32 bits = px_glyph(text[c], row / size);
+            char letter = text[c] >= 'a' && text[c] <= 'z' ? (char)(text[c] - 32) : text[c];
+            u32 bits = px_glyph(letter, row / size);
             for (int col = 0; col < 5 * size; col++) {
                 int sx = left + c * 6 * size + col, sy = top + row;
                 if ((bits >> (4 - col / size)) & 1U && sx >= 0 && sx < PX_W && sy >= 0 && sy < PX_H)
                     px_screen[sy * PX_W + sx] = tone;
             }
         }
+}
+/* The picture onto a 720 x 480 screen, each dot four times: only the rows
+ * that differ from "shown", all of them while "right" is zero. */
+__attribute__((unused)) static void px_show(volatile u8 *screen, u32 stride, u32 *shown, u8 *right) {
+    for (u32 y = 0U; y < PX_H; y++) {
+        const u32 *line = px_screen + y * PX_W;
+        u32 *kept = shown + y * PX_W, changed = !*right;
+        for (u32 x = 0U; x < PX_W && !changed; x++) changed = line[x] != kept[x];
+        if (!changed) continue;
+        unsigned long long *to = (unsigned long long *)(screen + (unsigned long long)(y * 2U) * stride);
+        unsigned long long *under = (unsigned long long *)(screen + (unsigned long long)(y * 2U + 1U) * stride);
+        for (u32 x = 0U; x < PX_W; x++) {
+            unsigned long long two = (unsigned long long)line[x] | (unsigned long long)line[x] << 32;
+            to[x] = two, under[x] = two;
+            kept[x] = line[x];
+        }
+    }
+    *right = 1U;
 }

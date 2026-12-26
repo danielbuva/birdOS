@@ -1246,6 +1246,7 @@ def real_builds(options, work):
     rescue_guest.put(data, "Bird/layout", b"bird-layout-v1-A\n")
     rescue_guest.put(data, "ROMS/GB/Test.sav", b"saved")
     rescue_guest.put(data, u.STORAGE, update_guest.STORAGE_SEED)
+    (flash/"bird").mkdir(parents=True)  # As image.py: where the running build puts its small files.
     boot, runtime = u.paths(flash, data, builds[0])
     shutil.copytree(work/builds[0]/"boot", boot)
     shutil.copytree(work/builds[0]/"runtime", runtime)

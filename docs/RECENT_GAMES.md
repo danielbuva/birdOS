@@ -48,7 +48,7 @@ trial, off).
 - **One number, not two.** Zero games and hidden are the same thing.
 - **9 by default** because nine rows are one screen: no paging, a move redraws two
   rows, and going up from the first row wraps to the last, so every game is at most
-  four presses away. PaperPlane shows 20.
+  four presses away.
 - **An on-device settings screen can take it over** without a change here. Write the
   file (temp, sync, rename, as `store_setting()` does). The menu reads it at its next
   start or after any tool, so it may offer every number, not only the row's four.
@@ -202,7 +202,7 @@ The next start opens it, from RAM if the card doesn't have it yet. Nothing is sa
 
 A point is used only when it fits, and one that doesn't is never deleted:
 
-- **A newer save wins.** The point names the game's save folders as they were: names, sizes and dates. If a sync, a
+- **A newer save wins.** The point names the game's save folders as they were: names, sizes and dates, to a hundredth of a second. If a sync, a
   phone or a computer changed them, the game starts normally and its own menu offers the new save. The folder is
   `ROMS/PSP/PSP/SAVEDATA`. A game that keeps saves under another disc's code is not covered.
 - **One that can't be read** (damaged, or from another PPSSPP) costs one restart of the game, once. One that took PPSSPP

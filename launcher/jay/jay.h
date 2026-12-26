@@ -125,9 +125,11 @@ static void jy_date(int x, int y) {
         "July", "August", "September", "October", "November", "December"};
     struct ink_date now = ink_now();
     char text[40];
-    u32 length = append_number(text, 0U, now.day);
-    text[length++] = ' ';
+    u32 length = 0U;
     for (const char *m = months[(now.month - 1U) % 12U]; *m; m++) text[length++] = *m;
+    text[length++] = ' ';
+    length = append_number(text, length, now.day);
+    text[length++] = ',';
     text[length++] = ' ';
     length = append_number(text, length, now.year);
     text[length] = 0;
