@@ -654,6 +654,42 @@ static void cd_compose(int off, int arrive) {
     cd_header(root, level, hue);
 }
 
+/* Cardinal composes full-width rows. A changed run is contiguous in both
+ * buffers; the narrower looks still use the stride-aware shared presenter. */
+static void cd_present(const u32 *to, const u32 *was, int shown) {
+    if (INK_SX != 0 || INK_SW * 4 != RG34XX_FB_STRIDE || INK_SW % 8 != 0) {
+        ink_present(to, was, shown);
+        return;
+    }
+    int y = 0;
+    while (y < INK_FOOT) {
+        int from = y;
+        while (y < INK_FOOT) {
+            const u64 *a = (const u64 *)(to + y * INK_SW);
+            const u64 *b = (const u64 *)(was + y * INK_SW);
+            int i = 0;
+            if (shown) {
+                while (i < INK_SW / 2 && a[i] == b[i]) i++;
+                if (i == INK_SW / 2) break;
+            }
+            y++;
+        }
+        if (y > from) {
+            const u64 *in = (const u64 *)(to + from * INK_SW);
+            volatile u64 *out = (volatile u64 *)(fb + (u64)from * RG34XX_FB_STRIDE);
+            int pairs = (y - from) * INK_SW / 2;
+            for (int i = 0; i < pairs; i += 4) {
+                out[i] = in[i];
+                out[i + 1] = in[i + 1];
+                out[i + 2] = in[i + 2];
+                out[i + 3] = in[i + 3];
+            }
+            BIRD_PROFILE_RECTANGLE(INK_SX, from, INK_SW, y - from);
+        } else y++;
+    }
+    framebuffer_barrier();
+}
+
 static void cd_frame_at(u64 now) {
     int shown = cd_at.shown, off = 0, arrive = 256;
 #ifdef CARDINAL_ALWAYS_WHOLE /* for the test: the same pictures, drawn anew */
@@ -670,7 +706,7 @@ static void cd_frame_at(u64 now) {
     }
     cd_at.off = off, cd_at.fade = arrive;
     cd_compose(off, arrive);
-    ink_present(cd_back[!cd_at.flip], cd_back[cd_at.flip], shown);
+    cd_present(cd_back[!cd_at.flip], cd_back[cd_at.flip], shown);
     cd_at.flip = !cd_at.flip;
 }
 
