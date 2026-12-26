@@ -153,8 +153,7 @@ static __attribute__((noinline, minsize)) void read_picture(u32 item) {
         picture_width = entry->width;
         picture_height = entry->height;
     }
-    /* A look places the details itself, whatever the plain menu's choice. */
-    picture_has_about = (pictures_mode == PICTURES_BESIDE LOOK(|| LOOK_DRAWS)) && entry->about &&
+    picture_has_about = pictures_mode == PICTURES_BESIDE && entry->about &&
         read_exact(art_pix_fd, &picture_about, sizeof(picture_about),
                    (u64)entry->about * ART_UNIT) == 0;
 }

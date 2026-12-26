@@ -1115,7 +1115,7 @@ static void xmb_picture(void) {
     if (!view_takes_pictures() || !picture_width || picture_item != selected_game()) return;
     x = XW - 20 - (int)picture_width;
     y = 450 - 24 - (int)picture_height;
-    if (y < XBELOW_Y - 24) y = XH - 30 - (int)picture_height;
+    if (y < XBELOW_Y - 24) y = XH - 44 - (int)picture_height; /* clear of the buttons */
     if (y >= clip_top || y + (int)picture_height <= clip_bottom)
         art_draw(xmb_back + (u32)y * XW + (u32)x, XW, picture_blocks, picture_width, picture_height);
 }
