@@ -107,6 +107,21 @@ its list (read in its 1.52 source, not tried).
 name and IWD's copies of its password. It talks to NetworkManager only when the stack is up. Profiles that something
 else wrote are not listed and not touched. `wifi-join`, `wifi-saved` and `wifi-forget` run only on a press.
 
+## A login that keeps failing
+
+On C (2026-12-26, one start) every login failed with NetworkManager's "secrets
+were required" although the password was right, after Wi-Fi had been opened and
+left several times within seconds. Which layer held on to it is not known. Two
+answers, neither tried on a handheld yet:
+
+- `stop` now waits until the daemons have really ended. `systemctl is-active`
+  called a service still ending "inactive", so the next opening could begin
+  beside the old daemons. It says `deactivating` now, as systemd does.
+- A saved network that is in range and refuses is tried once more after both
+  daemons and the radio's driver have started over. A changed password costs
+  that wait once before the screen asks for the new one. Each time, a line goes
+  to `Bird/log/wifi-chip.log`.
+
 ## A radio that didn't answer at start
 
 Linux asks the soldered-in radio for itself once, while it starts. If that one

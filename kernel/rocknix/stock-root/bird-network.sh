@@ -640,6 +640,25 @@ saved_profile() {
 	return 1
 }
 
+# A radio can reach a state where every login fails although the password is
+# right (seen on C, 2026-12-26; which layer holds it is not known). Start all of
+# it over: both daemons and the radio's driver, which loads its firmware again.
+# Only after a saved network in range refused to connect.
+wifi_radio_restart() {
+	local driver=$SDIO_BUS/drivers/rtw88_8821cs status=0
+	bounded_command 7s "$SYSTEMCTL_PROGRAM" stop NetworkManager.service iwd.service || status=1
+	if [ -e "$WIFI_SDIO/driver" ]; then
+		printf '%s\n' mmc2:0001:1 >"$driver/unbind" || status=1
+		printf '%s\n' mmc2:0001:1 >"$driver/bind" || status=1
+	fi
+	"$BASH" "$0" start-interactive 3>&- || status=1
+	wifi_stack_ready no || status=1
+	# Kept apart from the network log: this is how a unit tells that it happens.
+	printf 'Bird network step=radio-restart status=%s at=%(%F_%T)T\n' "$status" -1 |
+		tee -a "${LOG%/*}/wifi-chip.log"
+	return "$status"
+}
+
 # Connect a saved network, with no password to type: wifi-connect SSID_HEX.
 wifi_connect() {
 	local hex=${1:-} ssid= byte status=0
@@ -665,7 +684,12 @@ wifi_connect() {
 		return 70
 	fi
 	bounded_command 4s "$NMCLI_PROGRAM" connection load "$PROFILE_FILE" || :
-	if ! connection_up "$PROFILE_UUID"; then
+	if ! connection_up "$PROFILE_UUID" && ! {
+		wifi_radio_restart && wait_until_joinable "$hex" && {
+			bounded_command 4s "$NMCLI_PROGRAM" connection load "$PROFILE_FILE" || :
+			connection_up "$PROFILE_UUID"
+		}
+	}; then
 		printf 'Bird network wifi-connect result=failed reason=no-connection\n'
 		return 1
 	fi
@@ -1105,7 +1129,8 @@ case "${1:-}" in
 		printf 'Bird network step=systemctl-stop-network-stack status=%s\n' \
 			"$NM_STOP_STATUS"
 		STOP_CONFIRMED=0
-		for _ in $(seq 1 10); do
+		# Gone, not merely asked to go: IWD has 2 s before it is killed.
+		for _ in $(seq 1 60); do
 			if network_stopped_confirmed; then
 				STOP_CONFIRMED=1
 				break

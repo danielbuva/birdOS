@@ -431,6 +431,19 @@ run connect ready 0 wifi-connect "$(hex Hi)" </dev/null
 [ -f "$TMP/connect/conn/bird-wifi-1.nmconnection" ] || fail 'the profile stays'
 run connect ready 1 wifi-connect "$(hex Other)" </dev/null
 run connect-fail join-fail 1 wifi-connect "$(hex Other)" </dev/null
+# Refused although in range: everything starts over once, then one more try.
+mkdir -p "$TMP/connect-stuck/conn" "$TMP/connect-stuck/sdio/devices/mmc2:0001:1/driver" \
+	"$TMP/connect-stuck/sdio/drivers/rtw88_8821cs"
+cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/connect-stuck/conn/"
+mkdir -p "$TMP/connect-stuck/state"
+printf '%s\n' "$(hex Hi)" >"$TMP/connect-stuck/state/visible"
+run connect-stuck join-fail 1 wifi-connect "$(hex Hi)" </dev/null
+[ "$(cat "$TMP/connect-stuck/sdio/drivers/rtw88_8821cs/unbind")" = mmc2:0001:1 ] &&
+	[ "$(cat "$TMP/connect-stuck/sdio/drivers/rtw88_8821cs/bind")" = mmc2:0001:1 ] ||
+	fail 'a refused saved network restarts the radio driver'
+# Quick failures are tried three times, before the restart and after it.
+[ "$(grep -c 'connection up' "$TMP/connect-stuck/state/nmcli")" = 6 ] || fail 'and tries once more'
+grep -q 'step=radio-restart status=0' "$TMP/connect-stuck/wifi-chip.log" || fail 'the restart is noted'
 mkdir -p "$TMP/connect-gone/conn"
 cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/connect-gone/conn/"
 run connect-gone gone 70 wifi-connect "$(hex Hi)" </dev/null
