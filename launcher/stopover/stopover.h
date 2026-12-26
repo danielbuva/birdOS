@@ -288,12 +288,8 @@ static int sp_small_width(const char *text) {
 }
 
 /* From x, the middle of the letters at y. Cut at `limit` pixels. */
-static int sp_small(int x, int y, const char *text, u32 tone, int limit) {
+static int sp_small_letters(int x, int y, const char *text, u32 tone, int limit) {
     int end = x + limit;
-    if (sp_coded(text)) {
-        draw_text_limited(x, y - 7, text, 2, tone, (u32)limit / 12U);
-        return x + sp_small_width(text);
-    }
     while (*text) {
         const struct sp_glyph *g = &sp_glyphs[sp_face_of(sp_utf8(&text))];
         if (x + g->advance > end) break;
@@ -310,6 +306,13 @@ static int sp_small(int x, int y, const char *text, u32 tone, int limit) {
         x += g->advance;
     }
     return x;
+}
+static int sp_small(int x, int y, const char *text, u32 tone, int limit) {
+    if (sp_coded(text)) {
+        draw_text_limited(x, y - 7, text, 2, tone, (u32)limit / 12U);
+        return x + sp_small_width(text);
+    }
+    return sp_small_letters(x, y, text, tone, limit);
 }
 
 static void sp_band(int top, int end) {
@@ -378,7 +381,31 @@ static void sp_print(void) {
             const char *name = item_name(item_on_row(selection));
             if (name && sp_length(name) > 18U) note = name;
         }
-        if (note) (void)sp_small(SP_LEFT + 1, SP_FOOT_Y, note, 0xf1ece0U, x - SP_LEFT - 12);
+        if (note) {
+            int room = x - SP_LEFT - 12;
+            if (sp_coded(note)) {
+                u32 fits = room > 0 ? (u32)room / 12U : 0U;
+                if (string_length(note) > fits && fits >= 3U && fits <= SP_W / 12U) {
+                    char shortened[SP_W / 12U + 1U];
+                    u32 prefix = fits - 3U;
+                    if (prefix && (u8)note[prefix - 1U] > menu_glyphs[0] &&
+                        (u8)note[prefix - 1U] < 0x20U) prefix--;
+                    for (u32 i = 0; i < prefix; i++) shortened[i] = note[i];
+                    shortened[prefix] = shortened[prefix + 1U] = shortened[prefix + 2U] = '.';
+                    shortened[prefix + 3U] = 0;
+                    (void)sp_small(SP_LEFT + 1, SP_FOOT_Y, shortened, 0xf1ece0U, room);
+                } else if (fits) (void)sp_small(SP_LEFT + 1, SP_FOOT_Y, note, 0xf1ece0U, room);
+            } else {
+                int dots = 3 * sp_glyphs['.' - 32].advance, need = 0;
+                const char *at = note;
+                while (*at && need <= room)
+                    need += sp_glyphs[sp_face_of(sp_utf8(&at))].advance;
+                if (room >= dots && need > room) {
+                    int end = sp_small_letters(SP_LEFT + 1, SP_FOOT_Y, note, 0xf1ece0U, room - dots);
+                    (void)sp_small_letters(end, SP_FOOT_Y, "...", 0xf1ece0U, dots);
+                } else if (room > 0) (void)sp_small_letters(SP_LEFT + 1, SP_FOOT_Y, note, 0xf1ece0U, room);
+            }
+        }
     }
 }
 

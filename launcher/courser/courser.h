@@ -237,11 +237,19 @@ static int cr_text(const struct cr_font *font, int x, int y, const char *text, u
         u32 fits = (u32)(limit / (6 * font->old_scale));
         int width = cr_width(font, text), height = 14 * font->old_scale;
         volatile u8 *display = fb;
-        if (width > (int)fits * 6 * font->old_scale) width = (int)fits * 6 * font->old_scale;
+        int cut = width > (int)fits * 6 * font->old_scale;
+        if (cut) width = (int)fits * 6 * font->old_scale;
         if (width > CW) width = CW;
         for (u32 i = 0U; i < CW * CLINE; i++) cr_line_of_text[i] = 0U;
         fb = (volatile u8 *)cr_line_of_text;
-        draw_text_limited(0, 3 * font->old_scale, text, font->old_scale, 1U, fits);
+        if (cut && fits >= 3U) {
+            u32 prefix = fits - 3U;
+            if (prefix && (u8)text[prefix - 1U] > menu_glyphs[0] &&
+                (u8)text[prefix - 1U] < 0x20U) prefix--;
+            draw_text_limited(0, 3 * font->old_scale, text, font->old_scale, 1U, prefix);
+            draw_text((int)prefix * 6 * font->old_scale, 3 * font->old_scale,
+                      "...", font->old_scale, 1U);
+        } else draw_text_limited(0, 3 * font->old_scale, text, font->old_scale, 1U, fits);
         fb = display;
         for (int row = 0; row < height; row++)
             for (int column = 0; column < width; column++)
