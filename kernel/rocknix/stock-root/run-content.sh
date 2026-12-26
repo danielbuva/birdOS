@@ -2870,6 +2870,7 @@ run_selected() {
 				OWNED=0
 				/usr/bin/bird-scope carry "$BIRD_CORE" "${BIRD_SAVE_TITLE:-${CONTENT#/storage/roms/}}" "$CONTENT" || OWNED=$?
 				[ "$OWNED" -ne 3 ] || return 0
+				[ "$OWNED" -eq 0 ] || return 1
 			fi
 			if [[ $BIRD_EMULATOR == retroarch && ${BIRD_ARCH_READY:-} == 1 &&
 				$CONTENT != *.sh && ! -e /storage/roms/bezels &&

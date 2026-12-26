@@ -11,10 +11,12 @@
  * - A larger one may hold an installed game, and copying it each time would take
  *   seconds. On a card that is nearly full there is no room for a second one. What changed and a new table go behind the old end, and nothing
  *   before that is touched. A small note says where the old end is until all is
- *   on the card. A cut or a full card goes back to that length.
+ *   on the card. A cut or a full card goes back to that length. As long as that can't be
+ *   done for sure, the note stays and nothing is written.
  * - What was replaced stays inside as unused bytes. Once they are more than the rest,
  *   the thread copies the file without them. The next save or the end of the game
- *   ends that copy, and the file stays as it was.
+ *   ends that copy, and the file stays as it was. It is synced piece by piece, so
+ *   the end never waits for more than one.
  */
 #include <pthread.h>
 #include <string>
@@ -31,6 +33,10 @@
 #endif
 #ifndef BIRD_DOS_HELD
 #define BIRD_DOS_HELD (32u << 20)   /* more than this isn't kept in RAM a second time */
+#endif
+
+#ifndef BIRD_DOS_PIECE
+#define BIRD_DOS_PIECE (4u << 20)
 #endif
 
 struct bird_dos_save
@@ -55,8 +61,10 @@ struct bird_dos_save
 		char name[32];
 		snprintf(name, sizeof(name), ".bird-save-%08x.end", sum);
 		note = path.substr(0, leaf) + name;
-		GoBack();
-		Leftover(leaf);
+		/* The game may have started without its saves then, so this session must not write over them. */
+		closed = !GoBack();
+		if (!closed)
+			Leftover(leaf);
 		Read();
 	}
 
@@ -128,7 +136,7 @@ struct bird_dos_save
 	/* The rest is the thread's. Without one it is done here. */
 	void Commit()
 	{
-		if (!changed && length && count == entries.size() && !out && fd < 0)
+		if (!changed && !unsynced && length && count == entries.size() && !out && fd < 0)
 			return;
 		uint32_t at = (uint32_t)(start + body.size());
 		body += table;
@@ -150,6 +158,7 @@ private:
 	struct bird_save *out = NULL;
 	int fd = -1;
 	bool append = false, changed = false, broken = false, busy = false, done = false, failed = false, hurry = false;
+	bool closed = false, unsynced = false;
 	pthread_t thread;
 	pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -226,26 +235,46 @@ private:
 		return true;
 	}
 
-	/* The cut came while something was written behind the old end. */
-	void GoBack()
+	/* The cut came while something was written behind the old end. False: it is not
+	 * known what lies there, so the note stays and nobody may write to the file. */
+	bool GoBack()
 	{
 		Note old;
 		unsigned char end[END];
 		struct stat st;
 		int from = open(note.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
 		if (from < 0)
-			return;
-		bool good = Read(from, &old, sizeof(old), 0) && !memcmp(old.magic, "BIRDDOS1", 8) && old.length >= END;
+			return bird_absent(note.c_str());
+		bool known = !fstat(from, &st), torn = known && st.st_size < (off_t)sizeof(old);
+		if (known && !torn)
+			known = Read(from, &old, sizeof(old), 0);
 		close(from);
-		from = good ? open(path.c_str(), O_RDWR | O_CLOEXEC) : -1;
+		if (!known)
+			return false;
+		/* A cut while the note was written: nothing is behind the old end yet. */
+		if (torn || memcmp(old.magic, "BIRDDOS1", 8) || old.length < END)
+			return Forget();
+		from = open(path.c_str(), O_RDWR | O_CLOEXEC);
+		if (from < 0)
+			return bird_absent(path.c_str()) && Forget();
 		/* An older birdOS may have written the file since. Then the old end isn't there any more. */
-		bool ours = from >= 0 && !fstat(from, &st) && (uint64_t)st.st_size > old.length &&
-			Read(from, end, END, old.length - END) && !memcmp(end, old.end, END);
-		bool over = !ours || (!ftruncate(from, old.length) && !fsync(from));
-		if (from >= 0)
-			close(from);
-		if (over)
-			unlink(note.c_str());
+		bool over = !fstat(from, &st);
+		if (over && (uint64_t)st.st_size > old.length) {
+			over = Read(from, end, END, old.length - END);
+			if (over && !memcmp(end, old.end, END))
+				over = !ftruncate(from, old.length) && !fsync(from);
+		}
+		close(from);
+		return over && Forget();
+	}
+
+	/* A note that stayed would take away what is saved later. */
+	bool Forget() { return !unlink(note.c_str()) || errno == ENOENT; }
+
+	bool SyncFolder()
+	{
+		int dir = open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+		return dir >= 0 && bird_save_sync(dir);
 	}
 
 	/* A first save has no older one to fall back to, so a whole new file is used. */
@@ -253,14 +282,23 @@ private:
 	{
 		std::string left = path.substr(0, leaf) + ".bird-save-XXXXXX";
 		uint64_t size;
+		struct stat st;
 		unsigned char end[END];
 		bird_save_letters(path.c_str(), &left[left.size() - 6]);
 		int from = open(left.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
 		if (from < 0)
 			return;
-		bool use = access(path.c_str(), F_OK) && Whole(from, &size, end) && !fsync(from) && !rename(left.c_str(), path.c_str());
+		bool there = !lstat(path.c_str(), &st);
+		bool torn = there;
+		if (!there && bird_absent(path.c_str())) {
+			errno = 0;
+			if (Whole(from, &size, end))
+				(void)!(fsync(from) || rename(left.c_str(), path.c_str()));
+			else
+				torn = !errno;  /* read, and no end is there */
+		}
 		close(from);
-		if (!use)
+		if (torn)
 			unlink(left.c_str());
 	}
 
@@ -301,11 +339,13 @@ private:
 	bool Aside()
 	{
 		struct stat st;
-		if (stat(path.c_str(), &st) || !st.st_size)
+		if (stat(path.c_str(), &st))
+			return bird_absent(path.c_str());
+		if (!st.st_size)
 			return true;
 		for (int i = 1; i < 100; i++) {
 			std::string to = path + ".bird-" + std::to_string(i);
-			if (access(to.c_str(), F_OK))
+			if (bird_absent(to.c_str()))
 				return bird_save_copy(path.c_str(), to.c_str(), NULL);
 		}
 		return false;
@@ -313,13 +353,16 @@ private:
 
 	bool Target()
 	{
+		if (closed)
+			return false;
 		if (!append)
 			return out || ((length || Aside()) && Start());
 		if (fd >= 0)
 			return true;
 		Note old = {};
 		uint64_t size;
-		GoBack();       /* one that a failure left */
+		if (!GoBack())  /* what a failure left */
+			return false;
 		if ((fd = open(path.c_str(), O_RDWR | O_CLOEXEC)) < 0)
 			return false;
 		memcpy(old.magic, "BIRDDOS1", 8);
@@ -331,8 +374,7 @@ private:
 			Write(to, &old, sizeof(old)) && !fsync(to);
 		if (to >= 0 && close(to))
 			ok = false;
-		int dir = ok ? open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC) : -1;
-		if (dir >= 0 && bird_save_sync(dir) && lseek(fd, length, SEEK_SET) == (off_t)length)
+		if (ok && SyncFolder() && lseek(fd, length, SEEK_SET) == (off_t)length)
 			return true;
 		close(fd);
 		fd = -1;
@@ -369,21 +411,20 @@ private:
 
 	bool Save()
 	{
+		if (unsynced && !changed && !broken && count == entries.size() && !out && fd < 0)
+			return !(unsynced = !SyncFolder());
 		uint64_t size = start + body.size();
 		bool ok = !broken && Target() && Put();
 		if (!append)
 			ok = out && bird_save_end(out, ok, NULL);
 		else if (fd >= 0) {
-			ok = ok && !fsync(fd);
-			if (ok) {
-				/* Gone for good, or the next start would go back to the older saves. */
-				int dir = open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-				ok = !unlink(note.c_str()) && dir >= 0;
-				ok = (dir >= 0 && bird_save_sync(dir)) && ok;
-			}
-			else if (!ftruncate(fd, length) && !fsync(fd))
-				unlink(note.c_str());   /* otherwise the next start goes back */
+			/* The note goes for good, or the next start would go back to the older saves. */
+			ok = ok && !fsync(fd) && Forget();
 			close(fd);
+			if (ok)
+				ok = SyncFolder();
+			else
+				GoBack();       /* if that fails too, the next save or start does it */
 		}
 		out = NULL;
 		fd = -1;
@@ -391,6 +432,9 @@ private:
 			entries.swap(fresh);
 			length = size;
 		}
+		else if (!closed)
+			Read();         /* the file may be the old one or the new one */
+		unsynced = !ok;
 		return ok;
 	}
 
@@ -413,6 +457,7 @@ private:
 		bool ok = to && bird_save_one_stage(to);
 		Table moved;
 		std::string rows, piece;
+		uint32_t loose = 0;
 		for (Table::iterator e = entries.begin(); ok && e != entries.end(); ++e) {
 			Entry entry = { (uint32_t)at, e->second.size };
 			uint64_t left = e->first.size() + e->second.size, where = e->second.offset;
@@ -420,6 +465,10 @@ private:
 				piece.resize(left < 65536 ? left : 65536);
 				ok = !__atomic_load_n(&hurry, __ATOMIC_RELAXED) && Read(from, &piece[0], piece.size(), where) &&
 					(!first || !piece.compare(0, e->first.size(), e->first)) && Write(to->fd, piece.data(), piece.size());
+				if ((loose += piece.size()) >= BIRD_DOS_PIECE) {
+					ok = ok && !fsync(to->fd);
+					loose = 0;
+				}
 				left -= piece.size();
 				where += piece.size();
 			}

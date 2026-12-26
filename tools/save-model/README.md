@@ -181,7 +181,9 @@ again with the 7.0.11 one birdOS builds, with the same result.
 
   The background writer now copies a state to its slot instead. Still renaming, because something
   waits for them: a state that did not fit at a start, the save before leaving when there is no
-  writer, and the two ways a conflicting battery file is set aside.
+  writer, and the save that two emulators' files disagree about (`bird_set_aside`). The other way, in `bird-adopt.h`, copies since 2026-12-26.
+- **A file or folder that gets its second piece** could lose what it already held. Fixed by
+  [exfat-chain-first.patch](../system/exfat-chain-first.patch), checked by the [exFAT append check](../cloud/README.md#exfat-append-check).
 
 ## Files deleted while open, on `/storage`
 
@@ -262,14 +264,16 @@ ScummVM and EasyRPG emptied the slot and wrote it again. Repaired in source, tri
 - [bird-beside.h](../system/bird-beside.h), for ScummVM and EasyRPG: the save is written to a new file as fast as before, a thread syncs it and
   renames it. Lists and reads wait for that, and so does the end of the game. A second save of the same slot waits for the first.
 - [dos-save.h](../system/dos-save.h), for DOS: the same up to 8 MB. A larger ZIP, or one on a card with no room for a second, gets the changed files
-  and a new table behind its old end, with a synced note of where that was. A cut goes back to it.
+  and a new table behind its old end, with a synced note of where that was. A cut goes back to it. The note goes only when the file is surely gone,
+  has another end, or was cut back and synced. After any other error it stays, and that session writes nothing. For a file that grows
+  in place the exFAT driver needed a [repair](../cloud/README.md#exfat-append-check).
 - `test-dos-save.py` and `test-beside.py` kill it, fill the card and fail one call, at every change to the card. The file always held the older
   saves or the new ones, whole, and the player was told ("Not saved. The card may be full.").
 
 What remains:
 
 - Until the rename, a kill or a power cut loses the newest save (not the older ones). In DOS that is the core's own wait of a second or more, and the write.
-- Leaving a game right after saving waits for the card: 20 KB is one `fsync` and one rename, 8 MB as long as the card needs for 8 MB. Not measured on a handheld.
+- Leaving a game right after saving waits for the card: 20 KB is one `fsync` and one rename, 8 MB about 2 seconds on a card of 10 MB a second (guest). Not measured on a handheld.
 - A failure while the game closes can't be shown: no picture is left. The older saves stay.
 - A very first save that is cut before its rename: DOS uses the new file if it is whole. ScummVM and EasyRPG can't tell, so it stays hidden until the next save of that slot replaces it.
 - DOS changes of more than 32 MB at once are written while the game stands still, as before.

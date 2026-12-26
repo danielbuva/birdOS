@@ -16,6 +16,8 @@
 #pragma GCC diagnostic ignored "-Wunused-function"
 #include "play-files.h"
 #include "bird-seal.h"
+#define BIRD_SAVE_RAW
+#include "bird-save.h"
 #pragma GCC diagnostic pop
 #include <dirent.h>
 #include <limits.h>
@@ -65,7 +67,7 @@ static const struct { const char *folder, *platform, *core, *program, *saves, *s
 #define ROWS (sizeof(rows) / sizeof(*rows))
 
 static const char *folder, *title, *rom;
-static char stem[NAME_MAX - 20];     /* with room for .state.auto.png and .srm.bird-999 */
+static char stem[NAME_MAX + 1];     /* every name made from it is checked on its own */
 static enum kind kind;
 static uint8_t *game;
 static size_t game_size;
@@ -243,13 +245,16 @@ static bool newer(struct timespec a, struct timespec b)
 static bool half_synced(const struct part one[3], const bool full[3])
 {
     char path[ROOM] = DATA "/Bird/sync/stage";
-    bool half = false;
+    bool half = false, unread = false;
     DIR *players = opendir(DATA "/Bird/players");
+    unread = !players && errno != ENOENT;
     for (struct dirent *e = NULL; !half; ) {
         struct part staged = {0};
         if (e)
             snprintf(path, sizeof(path), DATA "/Bird/players/%s/sync/stage", e->d_name);
-        if (take(path, "0", &staged) > 0) {
+        int found = take(path, "0", &staged);
+        unread |= found == -1;
+        if (found > 0) {
             int done = 0;
             for (int i = 0; i < 3; i++)
                 done += full[i] && one[i].file.size == staged.file.size &&
@@ -257,12 +262,12 @@ static bool half_synced(const struct part one[3], const bool full[3])
             half = done == 1 || done == 2;
         }
         free(staged.file.data);
-        if (!players || !(e = readdir(players)))
+        if (!players || !(e = bird_next(players, &unread)))
             break;
     }
     if (players)
         closedir(players);
-    return half;
+    return half || unread;
 }
 
 /* genesis_plus_gx has a file for each region. bird-carry writes all three alike, because
@@ -319,12 +324,16 @@ static bool look_any(struct side *s)
 {
     DIR *dir = opendir(s->dir);
     struct dirent *e;
-    bool ok = dir || errno == ENOENT;
-    while (ok && dir && (e = readdir(dir))) {
+    bool failed = !dir && errno != ENOENT;
+    while (dir && (e = bird_next(dir, &failed))) {
         struct part one = {0};
         struct stat st;
-        if (*e->d_name == '.' || strstr(e->d_name, ".bird-") || fstatat(dirfd(dir), e->d_name, &st, AT_SYMLINK_NOFOLLOW))
+        if (*e->d_name == '.' || bird_kept(e->d_name))
             continue;
+        if (fstatat(dirfd(dir), e->d_name, &st, AT_SYMLINK_NOFOLLOW)) {
+            failed |= errno != ENOENT;
+            continue;
+        }
         int found = S_ISREG(st.st_mode) ? take(s->dir, e->d_name, &one) : 0;
         if ((found > 0 && !no_progress(&one.file)) || found < 0) {
             if (!s->there || newer(st.st_mtim, s->save.file.when))
@@ -335,7 +344,7 @@ static bool look_any(struct side *s)
     }
     if (dir)
         closedir(dir);
-    return ok;
+    return !failed;
 }
 
 static bool look(struct side *s, const char *core)
@@ -571,7 +580,8 @@ static bool keep(const char *dir, const struct part *p)
 }
 
 /* The folder and name of this core's resume point for the game. 1, 0 or -1 as take().
- * Only the folder this build uses: one for an older form of its states loads nowhere. */
+ * Only the folder this build uses: one for an older form of its states loads nowhere. A core
+ * this build doesn't know, or a name too long for a file, has none. */
 static int resume_point(const char *core, char dir[ROOM], char leaf[NAME_MAX + 1])
 {
     char path[ROOM + NAME_MAX + 2];
@@ -580,7 +590,7 @@ static int resume_point(const char *core, char dir[ROOM], char leaf[NAME_MAX + 1
         i++;
     if (i == ROWS || (size_t)snprintf(leaf, NAME_MAX + 1, "%s.state.auto", stem) > NAME_MAX ||
         (size_t)snprintf(dir, ROOM, STATES "%s/%s", rows[i].states, title) >= ROOM)
-        return -1;
+        return 0;
     snprintf(path, sizeof(path), "%s/%s", dir, leaf);
     return !access(path, F_OK) ? 1 : errno == ENOENT || errno == ENOTDIR ? 0 : -1;
 }
@@ -635,14 +645,20 @@ struct pair_head { char tag[4]; uint32_t length, version, parts; char writer[72]
 struct pair_part { uint32_t type, size, flags, inside; char old[72]; };
 enum { PAIR_HELD = 1, PAIR_TAIL = 16 };
 
-static bool resume_knows_more(const struct side *s)
+/* 1, 0, or -1 when the card can't say. */
+static int resume_knows_more(const struct side *s)
 {
     char dir[ROOM], leaf[NAME_MAX + 1], now[72] = "";
     struct part state = {0};
     int64_t size;
     bool more = false;
-    if (resume_point(s->core, dir, leaf) <= 0 || take_most(dir, leaf, &state, LARGEST_STATE) <= 0)
-        return false;
+    int found = resume_point(s->core, dir, leaf);
+    if (found > 0)
+        found = take_most(dir, leaf, &state, LARGEST_STATE);
+    if (found <= 0) {
+        free(state.file.data);
+        return found == -1 ? -1 : 0;
+    }
     size = (int64_t)state.file.size;
     uint8_t *all = unpack(state.file.data, &size), *p = all ? all + 8 : NULL, *end = all ? all + size : NULL;
     while (all && size >= 24 && !memcmp(all, "RASTATE\1", 8) && end - p >= 8 && memcmp(p, "BIRD", 4) && memcmp(p, "END ", 4)) {
@@ -738,17 +754,19 @@ static bool carry(const struct side *new, bool equal)
 }
 
 /* A save of this game by this core that only RAM has. Another game's is no reason to
- * wait, nor is one whose later one is on the card. */
-static bool on_its_way(const char *core)
+ * wait, nor is one whose later one is on the card. A claim that is gone meanwhile has
+ * arrived. 1, 0, or -1 when one can't be read. */
+static int on_its_way(const char *core)
 {
     char path[ROOM], text[ROOM], mark[ROOM], game_mark[ROOM];
     struct dirent *e, *in;
-    bool waiting = false;
+    bool waiting = false, failed = false;
     DIR *dir = opendir(BIRD_RUN), *claim;
+    failed = !dir && errno != ENOENT;
     snprintf(mark, sizeof(mark), "/%s_p2", core);
     if ((size_t)snprintf(game_mark, sizeof(game_mark), "/%s/", title) >= sizeof(game_mark))
         return true;
-    while (dir && !waiting && (e = readdir(dir))) {
+    while (dir && !waiting && (e = bird_next(dir, &failed))) {
         if (strncmp(e->d_name, "unsaved-", 8))
             continue;
         snprintf(path, sizeof(path), BIRD_RUN "/%s/superseded", e->d_name);
@@ -756,12 +774,14 @@ static bool on_its_way(const char *core)
             continue;
         snprintf(path, sizeof(path), BIRD_RUN "/%s", e->d_name);
         claim = opendir(path);
-        while (claim && !waiting && (in = readdir(claim))) {
+        failed |= !claim && errno != ENOENT && errno != ENOTDIR;
+        while (claim && !waiting && (in = bird_next(claim, &failed))) {
             const char *dot = strrchr(in->d_name, '.');
             if (!dot || strcmp(dot, ".path"))
                 continue;
             int fd = openat(dirfd(claim), in->d_name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-            ssize_t n = fd < 0 ? 0 : read(fd, text, sizeof(text) - 1);
+            ssize_t n = fd < 0 ? errno == ENOENT ? 0 : -1 : read(fd, text, sizeof(text) - 1);
+            failed |= n < 0;
             if (fd >= 0)
                 close(fd);
             text[n > 0 ? n : 0] = 0;
@@ -772,7 +792,7 @@ static bool on_its_way(const char *core)
     }
     if (dir)
         closedir(dir);
-    return waiting;
+    return waiting ? 1 : failed ? -1 : 0;
 }
 
 static void save_again(void)
@@ -859,12 +879,17 @@ static bool folder_is(const char *name)
     return !strcmp(folder, name);
 }
 
+/* Progress of this core that its save on the card doesn't show. 1, 0 or -1 as below. */
+static int knows_more(const struct side *s)
+{
+    int found = kind == NONE ? 0 : on_its_way(s->core);
+    return found || kind == NONE ? found : resume_knows_more(s);
+}
+
 /* Anything to ask about? 1, 0, or -1 when the card can't say. */
 static int has_some(struct side *s, const char *core)
 {
-    if (!look(s, core))
-        return -1;
-    return s->there || (kind != NONE && (on_its_way(core) || resume_knows_more(s)));
+    return !look(s, core) ? -1 : s->there ? 1 : knows_more(s);
 }
 
 /* Nobody knows which core ran the game last: the other one with something for it. If
@@ -881,7 +906,9 @@ static int who_had_it(const char *new, struct side *s, const char **who)
             return -1;
         if (!some)
             continue;
-        bool more = kind != NONE && (on_its_way(rows[i].core) || resume_knows_more(s));
+        int more = knows_more(s);
+        if (more < 0)
+            return -1;
         if (*who && !more && !newer(s->save.file.when, best))
             continue;
         *who = rows[i].core;
@@ -906,14 +933,14 @@ int main(int argc, char **argv)
             kind = systems[i].kind;
     const char *leaf = strrchr(rom, '/');
     if ((size_t)snprintf(stem, sizeof(stem), "%s", leaf ? leaf + 1 : rom) >= sizeof(stem))
-        return 2;
+        return trouble();
     char *dot = strrchr(stem, '.');
     if (dot)
         *dot = 0;
     /* "?" is a sync's note: nobody knows, but ask (docs/SAVE_CARRY.md). */
-    bool noted = strcmp(from, "-") && strcmp(from, "?"), waits = on_its_way(to);
+    bool noted = strcmp(from, "-") && strcmp(from, "?"), waits = on_its_way(to) > 0;
     for (size_t i = 0; i < ROWS && !waits; i++)
-        waits = folder_is(rows[i].folder) && on_its_way(rows[i].core);
+        waits = folder_is(rows[i].folder) && on_its_way(rows[i].core) > 0;
     if (waits) {
         busy();
         save_again();
@@ -939,7 +966,9 @@ int main(int argc, char **argv)
     for (int tries = 0;; tries++) {
         if (!look(&old, from) || !look(&new, to))
             return trouble();
-        bool first = kind != NONE && (on_its_way(from) || resume_knows_more(&old));
+        int first = knows_more(&old);
+        if (first < 0)
+            return trouble();
         if (first) {
             if (ask(FIRST_THERE, &old, &new) != START)
                 return GO_BACK;

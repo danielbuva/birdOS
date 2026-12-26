@@ -159,7 +159,8 @@ static bool copy_saves(const char *from, const char *to)
         return !st.st_size || place(from, to, false);
     adopting.from = from;
     adopting.to = to;
-    return !nftw(from, bring, ADOPT_DEPTH, FTW_PHYS) && !adopting.failed;
+    each(from, bring, 0);
+    return !adopting.failed;
 }
 
 /* The first start in a place of its own. A cut only repeats it. */

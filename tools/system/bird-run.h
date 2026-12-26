@@ -974,6 +974,11 @@ static bool folders(char *path)
     }
 }
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#define BIRD_SAVE_RAW
+#include "bird-save.h"
+#pragma GCC diagnostic pop
 #include "bird-adopt.h"
 
 static int session_lock(void)
@@ -1584,8 +1589,8 @@ static int session(struct game *g, struct scope *s, const char *request)
     size_t owner = sizeof(DATA "/Saves/") + (g->app ? 0 : strlen(g->tuple->saves)); /* a book or a film has none */
     if ((!g->app && !adopted(g->tuple, g->saves + owner)) || !owned_saves(g))
         result = 1;
-    else if (!g->app && !*g->song && !carried(g->tuple, g->saves + owner, g->path, g->signals))
-        result = TOLD;
+    else if (!g->app && !*g->song && (result = carried(g->tuple, g->saves + owner, g->path, g->signals)))
+        result = result == CARRY_BACK ? TOLD : 1;
     else
         result = g->app || (folders(g->saves) && folders(g->states)) ? play(g, s) : 1;
     stage("provider-returned");

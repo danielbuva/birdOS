@@ -2,6 +2,7 @@
  * the old file usable until rename. A failed directory sync leaves
  * the new name visible but its durability unknown. Unjournaled media
  * cannot guarantee power-loss recovery. Both ABIs use upstream RZIP. */
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdbool.h>
@@ -17,6 +18,34 @@
 #define st_mtim st_mtimespec
 #define CLOCK_BOOTTIME CLOCK_MONOTONIC
 #endif
+
+/* Is there surely no file of this name? Only the card's own "no such file" says
+ * so. After any other error it may be there, and nothing may be put in its place. */
+static inline bool bird_absent(const char *path)
+{
+   struct stat info;
+   return lstat(path, &info) && errno == ENOENT;
+}
+
+/* The next name in a folder. A folder that can't be read to its end is not one
+ * without the rest: `failed` is set then, and nothing may be called missing. */
+static inline struct dirent *bird_next(DIR *dir, bool *failed)
+{
+   struct dirent *entry;
+   errno = 0;
+   entry = readdir(dir);
+   if (!entry && errno)
+      *failed = true;
+   return entry;
+}
+
+/* An older save kept beside its successor: NAME.bird-N, and nothing after it. */
+static inline bool bird_kept(const char *name)
+{
+   const char *dot = strrchr(name, '.');
+   return dot && !strncmp(dot, ".bird-", 6) && dot[6] &&
+         strspn(dot + 6, "0123456789") == strlen(dot + 6);
+}
 
 struct bird_previous {
    int fd;

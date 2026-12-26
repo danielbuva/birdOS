@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as tmp:
     tmp = pathlib.Path(tmp)
     program, folder = tmp / "check", tmp / "Game.zip"
     subprocess.run(["g++", "-std=gnu++11", "-Wall", "-Wextra", "-Wno-missing-field-initializers", "-O1", "-I", SYSTEM,
-                    SYSTEM / "check-dos-save.cpp", "-Wl," + ",".join(f"--wrap={n}" for n in ("write", "fsync", "rename", "ftruncate", "unlink")),
+                    SYSTEM / "check-dos-save.cpp", "-Wl," + ",".join(f"--wrap={n}" for n in ("write", "fsync", "rename", "ftruncate", "unlink", "open", "pread")),
                     "-lpthread", "-o", program], check=True)
 
     def run(files, how="kill", n=0):
@@ -78,7 +78,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert (folder / "Game.pure.zip").stat().st_size < 22000
         for how in ("kill", "full", "fail"):
             seen = set()
-            for n in range(1, int(r.stderr) + 1):
+            for n in range(1, int(r.stderr.split()[0]) + 1):
                 shutil.rmtree(folder)
                 shutil.copytree(before, folder)
                 result = run(new, how, n)
@@ -96,10 +96,50 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert not run(new).returncode and held(folder / "Game.pure.zip") == want(new), (name, how, n)
                 total += 1
             assert seen, name
+    # A cut left the note and new bytes behind the old end, and now a file can't be opened or read. The game may have
+    # started without its saves then. What the card holds has to come back once it can be read again.
+    old, new, other = big, {**big, "SAVE1.DAT": (990, 6), "NEW": (7000, 7)}, {"SAVE1.DAT": (900, 11)}
+    for cut in range(1, 40):
+        shutil.rmtree(folder)
+        folder.mkdir()
+        run(old)
+        run(new, "kill", cut)
+        if (folder / "Game.pure.zip").stat().st_size > 30000:
+            break
+    assert list(folder.glob(".bird-save-*.end"))
+    shutil.rmtree(before, ignore_errors=True)
+    shutil.copytree(folder, before)
+    blind = refused = 0
+    for how in ("read", "lost"):
+        for n in range(1, 60):
+            shutil.rmtree(folder)
+            shutil.copytree(before, folder)
+            r = run(other, how, n)
+            _, looks, opened = map(int, r.stderr.split())
+            subprocess.run([program, folder / "Game.pure.zip", "open", "0"], check=True)
+            kept = [held(p) for p in folder.iterdir() if p.stat().st_size and not p.name.startswith(".")]
+            assert want(old) in kept or (not r.returncode or n > opened) and kept == [want(other)], (how, n, [p.name for p in folder.iterdir()])
+            refused += r.returncode == 3
+            blind += 1
+            if n >= looks:
+                break
+    assert refused > 5
+    # One call that failed, whichever it was, doesn't stop the next save of the same session.
+    os.environ["AGAIN"] = "1"
+    for n in range(1, 60):
+        shutil.rmtree(folder)
+        folder.mkdir()
+        run(old)
+        r = run(new, "fail", n)
+        assert not r.returncode and held(folder / "Game.pure.zip") == want(new), (n, r)
+        assert [p.name for p in folder.iterdir()] == ["Game.pure.zip"], n
+        if n >= int(r.stderr.split()[0]):
+            break
+    del os.environ["AGAIN"]
     # What an older build left without a table is kept beside.
     shutil.rmtree(folder)
     folder.mkdir()
     (folder / "Game.pure.zip").write_bytes(b"PK\3\4 half")
     assert not run(small).returncode and held(folder / "Game.pure.zip") == want(small)
     assert (folder / "Game.pure.zip.bird-1").read_bytes() == b"PK\3\4 half"
-print(f"PASS: {total} interrupted DOS saves, each old or new and whole")
+print(f"PASS: {total} interrupted DOS saves, each old or new and whole, and {blind} with a file that can't be read")

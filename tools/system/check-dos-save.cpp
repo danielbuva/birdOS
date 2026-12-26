@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Writes one round of a DOS game's saves with dos-save.h, for test-dos-save.py.
-// check FILE open|kill|full|fail N NAME=SIZE:SEED...  At the Nth change to the card it is killed,
-// from then on the card is full, or that one call fails. N 0: nothing happens.
+// check FILE open|kill|full|fail|read|lost N NAME=SIZE:SEED...  At the Nth change to the card it is killed,
+// from then on the card is full, or that one call fails. read, lost: the Nth opening or reading fails, or all
+// from there. N 0: nothing happens.
 #define BIRD_DOS_BIG 20000u
 #define BIRD_DOS_HELD 3000u
+#define BIRD_DOS_PIECE 4096u
 static unsigned room;
 #define BIRD_DOS_ROOM room
 #include "dos-save.h"
@@ -18,7 +20,24 @@ int __real_fsync(int);
 int __real_rename(const char *, const char *);
 int __real_ftruncate(int, off_t);
 int __real_unlink(const char *);
+int __real_open(const char *, int, ...);
+ssize_t __real_pread(int, void *, size_t, off_t);
 }
+static int looks;
+static bool blind()
+{
+	looks++;
+	if ((how == 'r' && looks == at) || (how == 'l' && at && looks >= at)) {
+		errno = EIO;
+		return true;
+	}
+	return false;
+}
+extern "C" int __wrap_open(const char *name, int flags, ...)
+{
+	return blind() ? -1 : __real_open(name, flags, 0644);
+}
+extern "C" ssize_t __wrap_pread(int fd, void *p, size_t n, off_t from) { return blind() ? -1 : __real_pread(fd, p, n, from); }
 static bool stops(bool grows)
 {
 	step++;
@@ -61,11 +80,13 @@ int main(int argc, char **argv)
 {
 	bird_dos_save save;
 	room = getenv("NO_ROOM") ? ~0u : 0;
-	how = argv[2][0] == 'k' ? 'k' : argv[2][1] == 'u' ? 'f' : 'e';
+	how = strchr("krl", argv[2][0]) ? argv[2][0] : argv[2][1] == 'u' ? 'f' : 'e';
 	at = atoi(argv[3]);
 	save.Open(argv[1]);
 	if (argv[2][0] == 'o')     // as a start does
 		return 0;
+	int opened = looks, all = 0;
+again:
 	save.Begin();
 	for (int i = 4; i < argc; i++) {
 		char name[80];
@@ -87,6 +108,12 @@ int main(int argc, char **argv)
 	save.Commit();
 	while (save.Running())
 		usleep(200);
-	fprintf(stderr, "%d\n", step);
-	return save.Failed() ? 3 : 0;
+	bool failed = save.Failed();
+	if (failed && at && getenv("AGAIN")) {     // as the emulator does after five seconds
+		all = step;
+		at = 0;
+		goto again;
+	}
+	fprintf(stderr, "%d %d %d\n", all ? all : step, looks, opened);
+	return failed ? 3 : 0;
 }

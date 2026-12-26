@@ -19,11 +19,13 @@ CC = os.environ.get("CC", "cc")
 # Stops before the Nth change to the card, or refuses to write from there on.
 SHIM = r'''
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 static int step(void)
@@ -34,6 +36,7 @@ static int step(void)
     return full && left == 1 ? 1 : 0;
 }
 #define NEXT(name) __typeof__(&name) next = (__typeof__(&name))dlsym(RTLD_NEXT, #name)
+static int broken(const char *path) { return getenv("BROKEN") && strstr(path, getenv("BROKEN")); }
 int rename(const char *a, const char *b) { NEXT(rename); step(); return next(a, b); }
 int unlink(const char *a) { NEXT(unlink); step(); return next(a); }
 int mkdir(const char *a, mode_t m) { NEXT(mkdir); step(); return next(a, m); }
@@ -52,7 +55,33 @@ int open(const char *path, int flags, ...)
     int mode = flags & O_CREAT ? va_arg(args, int) : 0;
     va_end(args);
     if (flags & O_CREAT) step();
+    if (broken(path)) { errno = EIO; return -1; }
     return next(path, flags, mode);
+}
+int openat(int dir, const char *path, int flags, ...)
+{
+    NEXT(openat);
+    if (broken(path)) { errno = EIO; return -1; }
+    return next(dir, path, flags);
+}
+int access(const char *path, int how)
+{
+    NEXT(access);
+    if (broken(path)) { errno = EIO; return -1; }
+    return next(path, how);
+}
+DIR *opendir(const char *path)
+{
+    NEXT(opendir);
+    if (broken(path)) { errno = EIO; return 0; }
+    return next(path);
+}
+struct dirent *readdir(DIR *dir)
+{
+    NEXT(readdir);
+    struct dirent *e = next(dir);
+    if (e && getenv("UNREAD") && !strcmp(e->d_name, getenv("UNREAD"))) { errno = EIO; return 0; }
+    return e;
 }
 '''
 CHECK = r'''
@@ -63,7 +92,7 @@ int main(int argc, char **argv)
 {
     if (argc == 5) {    /* as the owner of a game, which holds SIGTERM back */
         int fd = own_signals();
-        return carried(folder_tuple(argv[2]), argv[2], argv[3], fd) ? 0 : CARRY_BACK;
+        return carried(folder_tuple(argv[2]), argv[2], argv[3], fd);
     }
     if (argc != 4) return 2;
     return carry_command(argv[1], argv[2], argv[3]);
@@ -122,6 +151,8 @@ class Card:
     def ask(self, title, new, old="-", answers="", cut=0, full=False, **env):
         rom = self.data / "ROMS" / title
         env = dict(os.environ, ANSWERS=answers, TZ="UTC", **env)
+        if "BROKEN" in env or "UNREAD" in env:
+            env.update(LD_PRELOAD=str(self.shim), CUT="0")
         if cut:
             env.update(LD_PRELOAD=str(self.shim), CUT=str(cut), **({"FULL": "1"} if full else {}))
         run = subprocess.run([self.tool, title.split("/")[0], title, rom, new, old], capture_output=True, text=True, env=env)
@@ -470,6 +501,38 @@ def main(tmp):
     card.put(f"Saves/{gambatte}.srm", c)
     assert card.ask(pet, "mgba", answers="b")[1] == ["either"]
 
+    # What can't be read is not missing: back to the menu, and nothing noted.
+    card.tool = tool
+    def unread(asked=(), **env):
+        before = card.files()
+        assert card.ask(pet, "mgba", "gambatte", "c", **env)[:2] == (3, list(asked)) and card.files() == before, env
+    game(mine=None)
+    card.put(auto, state(b, hashlib.sha256(b"").hexdigest().encode()))
+    unread(BROKEN=".state.auto")
+    unread(BROKEN="Pet & Go.srm")
+    game(mine=None)
+    card.claim("a", target % ("gambatte", pet), "failed")
+    for env in ({"BROKEN": "0.path"}, {"BROKEN": "/unsaved-"}, {"UNREAD": "0.path"}, {"UNREAD": "unsaved-" + "a" * 32}):
+        unread(**env)
+    card.fresh()
+    card.put("ROMS/CPS1/sf2.zip", b"x")
+    card.put("Saves/fbneo_p2/CPS1/sf2.zip/sf2.fs", save("fs"))
+    assert card.ask("CPS1/sf2.zip", "mame2003_plus", "fbneo", "s", UNREAD="sf2.fs")[:2] == (3, [])
+    # A game's name may hold what marks a kept save. Only the end of the name counts.
+    card.put("Saves/fbneo_p2/CPS1/sf2.zip/sf2.bird-edition.fs", save("fs"))
+    (data / "Saves/fbneo_p2/CPS1/sf2.zip/sf2.fs").rename(data / "Saves/fbneo_p2/CPS1/sf2.zip/sf2.fs.bird-12")
+    assert card.ask("CPS1/sf2.zip", "mame2003_plus", "fbneo", "b")[:2] == (3, ["cannot"])
+    (data / "Saves/fbneo_p2/CPS1/sf2.zip/sf2.bird-edition.fs").unlink()
+    assert card.ask("CPS1/sf2.zip", "mame2003_plus", "fbneo", "b")[:2] == (0, [])
+    # The longest name the menu's list takes.
+    card.fresh()
+    title = "GB/" + "n" * 232 + ".gb"
+    card.put(f"ROMS/{title}", game_boy(0x1B))
+    card.put(f"Saves/gambatte_p2/{title}/{'n' * 232}.srm", a)
+    card.put(f"Saves/mgba_p2/{title}/{'n' * 232}.srm", b)
+    assert card.ask(title, "mgba", "gambatte", "c")[:2] == (0, ["both"])
+    assert card.files()[f"mgba_p2/{title}/{'n' * 232}.srm"] == a and b in card.files().values()
+
     # A cut before every change, and a card that is full from there on. The old emulator's
     # files never change. The new one's name holds its old save or the carried one, whole,
     # and once it is replaced the old one is kept. Starting again finishes the work.
@@ -548,7 +611,7 @@ def main(tmp):
     (data / "Bird/state/saves-p2").touch()
     assert check("gambatte") == (0, None) and check("snes9x", "SNES/x.sfc") == (0, None)
     assert check("mgba") == (0, f"GB {pet} /rom mgba -")
-    assert check("mgba", status=3)[0] == 3 and check("mgba", status=127)[0] == 0
+    assert check("mgba", status=3)[0] == 3 and check("mgba", status=127)[0] == check("mgba", status=2)[0] == 1
     card.put(f"Saves/.cores/{pet}", b"mgba\n")
     assert check("mgba") == (0, None) and check("gambatte") == (0, f"GB {pet} /rom gambatte mgba")
     card.put(f"Saves/.cores/{pet}", b"?\n")     # a sync left it: asked whatever starts
@@ -558,6 +621,14 @@ def main(tmp):
     (run / "netplay/args").touch()
     assert check("gambatte") == (0, None)       # two handhelds playing together
     shutil.rmtree(run / "netplay")
+    # A note that can't be read, or a cut left empty, is no missing one. Nobody asks without a second emulator.
+    card.put(f"Saves/.cores/{pet}", b"")
+    assert check("gambatte") == (0, f"GB {pet} /rom gambatte ?")
+    (data / f"Saves/.cores/{pet}").unlink()
+    (data / f"Saves/.cores/{pet}").mkdir()
+    (data / "Saves/.cores/SNES/x.sfc").mkdir(parents=True)
+    assert check("gambatte") == (0, f"GB {pet} /rom gambatte ?") and check("snes9x", "SNES/x.sfc") == (0, None)
+    (data / f"Saves/.cores/{pet}").rmdir()
     # Turned off while it asks: over at once, and nothing noted.
     fake.write_text("#!/bin/sh\nexec sleep 60\n")
     card.put("Saves/.cores/GB/other.gb", b"mgba\n")
