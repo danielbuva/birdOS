@@ -1203,6 +1203,18 @@ THE MENU BEFORE IT IS BACK.;'
 		[ "$LAUNCHER:$THEME_WRITE:$THEME_BACK" = "$TMP/menu-other::" ]
 	done
 )
+# A refused write and a new menu that stops, at once: the menu brought back stays.
+(
+	eval "stopped() { $(grep -F 'case "$RESULT:$LAUNCHER" in' "$SUPERVISOR"); }"
+	menu_crashed() { echo crashed >>"$TMP/stopped"; }
+	: >"$TMP/stopped"
+	STOPPED=/other/shelf LAUNCHER=/ours RESULT=139
+	stopped
+	[ ! -s "$TMP/stopped" ]
+	RESULT=143; stopped
+	STOPPED=/ours RESULT=139; stopped
+	[ "$(tr '\n' ';' <"$TMP/stopped")" = 'crashed;crashed;' ]
+)
 # It is written after the first frame and a new build's try, before Home's.
 sed -n '/^while :; do$/,$p' "$SUPERVISOR" | grep -A20 -x '	settle_selectors' | grep -Fqx '		theme_write_start'
 

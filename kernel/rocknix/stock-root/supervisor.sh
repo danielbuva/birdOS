@@ -2380,6 +2380,7 @@ while :; do
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
+	STOPPED=$LAUNCHER
 	# A game starts at once (above) beside a theme being written. The next action,
 	# or switching off from the game, waits for it, and hears then how it went.
 	if [ "$RESULT" = 10 ] && [ -n "${THEME_WRITING:-}" ]; then
@@ -2430,7 +2431,9 @@ while :; do
 		30) run_downloads ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
-			menu_crashed
+			# A refused theme may have replaced the menu that stopped already: the
+			# one brought back is not to blame.
+			case "$RESULT:$LAUNCHER" in 129:*|130:*|143:*|*:"$STOPPED") menu_crashed ;; esac
 			;;
 	esac
 done
