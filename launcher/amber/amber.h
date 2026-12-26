@@ -708,6 +708,8 @@ static int am_push(void) {
 
 /* ---- the frame's edges ---- */
 
+static void am_mark_fill(int x, int y, int w, int h, u32 colour) { am_fill(x, y, w, h, colour, 256U); }
+
 static void am_header(void) {
     char text[32];
     u32 length;
@@ -727,20 +729,27 @@ static void am_header(void) {
     if (am_clock.twelve)
         text[length++] = ' ', text[length++] = hour < 12U ? 'A' : 'P', text[length++] = 'M';
     text[length] = 0;
-    am_shadowed(&am_head_face, 10, 5, text, 0xffffffU, 0, 300);
+    if (bar_clock()) am_shadowed(&am_head_face, 10, 5, text, 0xffffffU, 0, 300);
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 tone = charging_state == 1 ? 0x2eb774U : battery_percent <= 15 ? 0xe60012U : AM_TEXT;
-        am_fill(right - 24 + 2, 16, 22, 14, 0U, 256U);
-        am_round(right - 24, 14, 22, 14, 3, tone, tone, 256U);
-        am_fill(right - 2, 18, 3, 6, tone, 256U);
-        am_fill(right - 21, 17, 16, 8, AM_DARK, 256U);
-        am_fill(right - 20, 18, battery_percent * 14 / 100, 6, tone, 256U);
-        right -= 32;
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        am_shadowed(&am_head_face, right - am_width(&am_head_face, text), 5, text, 0xffffffU, 0, AW);
+        if (bar_battery_icon()) {
+            am_fill(right - 24 + 2, 16, 22, 14, 0U, 256U);
+            am_round(right - 24, 14, 22, 14, 3, tone, tone, 256U);
+            am_fill(right - 2, 18, 3, 6, tone, 256U);
+            am_fill(right - 21, 17, 16, 8, AM_DARK, 256U);
+            am_fill(right - 20, 18, battery_percent * 14 / 100, 6, tone, 256U);
+            right -= 32;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            right -= am_width(&am_head_face, text);
+            am_shadowed(&am_head_face, right, 5, text, 0xffffffU, 0, AW);
+            right -= 8;
+        }
     }
+    (void)draw_bar_marks(am_mark_fill, right, 12, 0xffffffU);
 }
 
 /* A round amber button and what it does. Returns where the next starts. */

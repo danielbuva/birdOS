@@ -390,7 +390,10 @@ static void ttx_header(u32 number) {
         (void)ttx_text(0, 0, "P000", TTX_FG(TTX_WHITE), 4);
     }
     (void)ttx_text(0, 5, LOOK_SAYS("BIRDTEXT"), TTX_FG(TTX_YELLOW), 8);
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    /* A teletext page has characters only, so the marks are words. */
+    if (menu_marks & MARK_WIFI) (void)ttx_text(0, 20, "WIFI", TTX_FG(TTX_GREEN), 4);
+    if (menu_marks & MARK_BLUETOOTH) (void)ttx_text(0, 25, "BT", TTX_FG(TTX_GREEN), 2);
+    if (battery_percent >= 0 && battery_percent <= 100 && (bar_battery_percent() || bar_battery_icon())) {
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
@@ -398,8 +401,12 @@ static void ttx_header(u32 number) {
     }
     (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
     struct ttx_date date = ttx_date_of((long)now.sec + ttx_offset((long)now.sec), &year);
-    for (length = 0U; length < 3U; length++) text[length] = days[date.weekday * 3U + length];
-    text[length++] = ' ';
+    /* The weekday makes room for the marks. */
+    length = 0U;
+    if (!(menu_marks & (MARK_WIFI | MARK_BLUETOOTH))) {
+        for (; length < 3U; length++) text[length] = days[date.weekday * 3U + length];
+        text[length++] = ' ';
+    }
     length = append_number(text, length, date.day);
     text[length++] = ' ';
     for (u32 i = 0U; i < 3U; i++) text[length++] = months[(date.month - 1U) * 3U + i];
@@ -411,7 +418,7 @@ static void ttx_header(u32 number) {
     if (date.minute < 10U) text[length++] = '0';
     length = append_number(text, length, date.minute);
     text[length] = 0;
-    (void)ttx_right(0, 40, text, TTX_FG(TTX_WHITE));
+    if (bar_clock()) (void)ttx_right(0, 40, text, TTX_FG(TTX_WHITE));
 }
 
 /* Each root has a colour of its own, as the sections of a text service had. */

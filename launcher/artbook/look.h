@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Art Book Next's layouts as a look (launcher/bird-look.h). The art is not here:
  * apps/artbook/README.md. Without its pack the plain menu draws. */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "artbook"
 #define LOOK_CODE "artbook/artbook.h"
 #define LOOK_OWNS_LEFT_RIGHT (abn_ready)

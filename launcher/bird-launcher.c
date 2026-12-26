@@ -6150,6 +6150,7 @@ static void draw_status_update(void) {
 
 static void draw_battery_update(void) {
     struct launcher_palette palette;
+    displayed_marks = menu_marks; /* a look draws them itself */
     LOOK(if (look_frame()) return;)
     load_launcher_palette(&palette);
     if (pending_render_invalid & RENDER_INVALID_CONTENT)
@@ -6160,7 +6161,6 @@ static void draw_battery_update(void) {
     framebuffer_barrier();
     displayed_charging_state = charging_state;
     displayed_battery_percent = battery_percent;
-    displayed_marks = menu_marks;
 }
 
 static void draw_content_and_status_update(void) {

@@ -556,21 +556,31 @@ static void cube_grid(u32 tone, u32 alpha) {
 
 /* ---- the corners and the foot ---- */
 
+static void cube_mark_fill(int x, int y, int w, int h, u32 colour) { cube_fill(x, y, w, h, colour, 256U); }
+
 static void cube_status(void) {
     char text[24];
-    u32 length;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    u32 tone = charging_state == 1 ? 0x8ee08eU : 0xc0c0d0U;
-    int x = 696 - cube_width(&cube_small, text);
-    (void)cube_text(&cube_small, x, 24, text, tone, 256U, 80);
-    x -= 32;
-    cube_fill(x, 18, 22, 2, tone, 256U), cube_fill(x, 28, 22, 2, tone, 256U);
-    cube_fill(x, 18, 2, 12, tone, 256U), cube_fill(x + 20, 18, 2, 12, tone, 256U);
-    cube_fill(x + 22, 22, 3, 4, tone, 256U);
-    cube_fill(x + 4, 22, battery_percent * 14 / 100, 4, tone, 256U);
+    u32 length, tone = charging_state == 1 ? 0x8ee08eU : 0xc0c0d0U;
+    int x = 696;
+    if (battery_percent >= 0 && battery_percent <= 100) {
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            x -= cube_width(&cube_small, text);
+            (void)cube_text(&cube_small, x, 24, text, tone, 256U, 80);
+            x -= 7;
+        }
+        if (bar_battery_icon()) {
+            x -= 25;
+            cube_fill(x, 18, 22, 2, tone, 256U), cube_fill(x, 28, 22, 2, tone, 256U);
+            cube_fill(x, 18, 2, 12, tone, 256U), cube_fill(x + 20, 18, 2, 12, tone, 256U);
+            cube_fill(x + 22, 22, 3, 4, tone, 256U);
+            cube_fill(x + 4, 22, battery_percent * 14 / 100, 4, tone, 256U);
+            x -= 8;
+        }
+    }
+    (void)draw_bar_marks(cube_mark_fill, x, 15, 0xc0c0d0U);
 }
 
 /* A round button and what it does; returns where the next one starts. */
