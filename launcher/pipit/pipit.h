@@ -16,6 +16,8 @@ struct ink_font { const struct xmb_glyph *glyphs; const unsigned char *bits; int
 #include "read.h"
 
 #define PP_MS 33U            /* a frame while something moves */
+#define PP_DAWN_MS 160U      /* the lights coming up */
+#define PP_DARK_MS 3000U     /* and on without the card after this */
 #define PP_GLIDE_MS 280U     /* L1 and R1, and from box to box */
 #define PP_TURN_MS 220U      /* a box turned over */
 #define PP_LIFT_MS 220U      /* a box from its shelf to the hand, and back */
@@ -44,11 +46,14 @@ static struct {
     u64 fly;          /* on its way, since then */
     u8 home, made;    /* going back; the room behind it is drawn */
     float angle;      /* how it was turned in the hand */
+    u8 lit;          /* the card's library is in the shop */
+    u64 dawn, first; /* the lights coming up; the first picture */
 } pp;
 
-/* Standing where the game began, nothing pressed yet: the view from there is
- * kept in the program (door.generated.h), so that the first picture does not
- * wait for the store to be built. */
+/* Standing where the game began, nothing pressed yet: the view from there with
+ * the lights off is kept in the program (door.generated.h), so that the first
+ * picture does not wait for the store to be built. The lights come on when the
+ * card's library is in the shop. */
 static u8 pp_at_door;
 
 static struct sh_library pp_lib;
@@ -186,7 +191,7 @@ static void pp_look_for(void) {
     }
     float near = 2.4f;
     for (u32 i = 0U; i < sh_quads; i++) {
-        if (sh_box_game[i] == SH_NO_GAME || !pp_lib.consoles) continue;
+        if (sh_box_game[i] == SH_NO_GAME || !pp_lib.consoles || !pp.lit) continue;
         float dx = (sh_quad[i].p[0].x + sh_quad[i].p[2].x) * 0.5f - pp.me.x;
         float dz = (sh_quad[i].p[0].z + sh_quad[i].p[2].z) * 0.5f - pp.me.z;
         float dy = (sh_quad[i].p[0].y + sh_quad[i].p[2].y) * 0.5f - PP_EYE;
@@ -382,38 +387,61 @@ static void pp_keys(int x, int y, const char *hint, u32 tone) {
         px_write(px_screen, PX_W, PX_H, x, y, one, ink, 1);
     }
 }
+/* A name too long for its `most` letters ends in three dots; a count after it
+ * ("  3/40") stays whole. */
+static void pp_cut(char *line, u32 most) {
+    u32 len = string_length(line), tail = len;
+    if (len <= most) return;
+    for (u32 i = len; i > 2U; i--)
+        if (line[i - 1U] == '/') {
+            u32 from = i - 1U;
+            while (from > 1U && line[from - 1U] >= '0' && line[from - 1U] <= '9') from--;
+            if (line[from - 1U] == ' ' && line[from - 2U] == ' ') tail = from - 2U;
+            break;
+        }
+    u32 keep = most - (len - tail) - 3U, at = keep;
+    while (at && line[at - 1U] == ' ') at--;
+    for (u32 i = 0U; i < 3U; i++) line[at++] = '.';
+    for (u32 i = tail; i <= len; i++) line[at++] = line[i];
+}
 static void pp_tag(const char *name, const char *hint) {
     struct px_tex screen = {px_screen, PX_W, PX_H};
-    char line[60];
+    char line[84], battery[8];
+    u32 n = 0U, room = PX_W - 28U;
     sh_fill(&screen, 6, PX_H - 31, PX_W - 12, 26, 0x14141a);
     sh_fill(&screen, 5, PX_H - 33, PX_W - 12, 26, 0xe8dcb8);
     sh_fill(&screen, 5, PX_H - 33, 4, 26, 0x801830);
-    px_write(px_screen, PX_W, PX_H, 16, PX_H - 29, pp_upper(line, 56U, name), 0x201810, 1);
-    pp_keys(16, PX_H - 17, pp_upper(line, 56U, hint), 0x6a5a40);
     if (battery_percent >= 0 && battery_percent <= 100) {
-        u32 n = append_number(line, 0U, (u32)battery_percent);
-        line[n++] = '%', line[n] = 0;
-        px_write(px_screen, PX_W, PX_H, PX_W - 14 - (int)n * 6, PX_H - 29, line,
-                 charging_state > 0 ? 0x1c7a30 : 0x6a5a40, 1);
+        n = append_number(battery, 0U, (u32)battery_percent);
+        battery[n++] = '%';
+        room -= n * 6U + 6U;
     }
+    battery[n] = 0;
+    pp_upper(line, sizeof(line), name);
+    pp_cut(line, room / 6U);
+    px_write(px_screen, PX_W, PX_H, 16, PX_H - 29, line, 0x201810, 1);
+    pp_keys(16, PX_H - 17, pp_upper(line, 56U, hint), 0x6a5a40);
+    if (n)
+        px_write(px_screen, PX_W, PX_H, PX_W - 14 - (int)n * 6, PX_H - 29, battery,
+                 charging_state > 0 ? 0x1c7a30 : 0x6a5a40, 1);
 }
 
 static void pp_view_from(const struct pp_pose *p) { px_look_from(p->x, PP_EYE, p->z, p->yaw, p->pitch); }
 
-/* Whether the kept view is what would be drawn: it shows these three corners and
- * their signs in English, so another Home or another language is drawn live. */
-static int pp_door_kept(void) {
-    static const struct { u8 kind; const char *sign; } seen[3] = {
-        {SH_AT_READ, "READ"}, {SH_AT_LISTEN, "LISTEN"}, {SH_AT_NEW, "RECENT"}};
-    (void)pp_home();
-    for (u32 i = 0U; i < 3U; i++) {
-        if (!(pp_lib.corners >> seen[i].kind & 1U)) return 0;
-        const char *is = pp_lib.label[seen[i].kind], *was = seen[i].sign;
-        for (; *is && *was; is++, was++)
-            if ((*is >= 'a' && *is <= 'z' ? *is - 32 : *is) != *was) return 0;
-        if (*is || *was) return 0;
-    }
-    return 1;
+/* How far up the lights are: 0 off, 256 on. */
+static u32 pp_lift(u64 now) {
+    if (!pp.lit) return 0U;
+    if (!pp.dawn || now >= pp.dawn + PP_DAWN_MS) return 256U;
+    return (u32)(now - pp.dawn) * 256U / PP_DAWN_MS;
+}
+
+/* The room as it stands, its lights as they are. */
+static void pp_room(void) {
+    u32 lift = pp_lift(boot_ms());
+    sh_quiet = !pp.lit;
+    pp_view_from(&pp.at);
+    sh_draw();
+    if (lift < 256U) px_unlit(lift);
 }
 
 static void pp_box_scene(float t, float angle);
@@ -421,16 +449,19 @@ static float pp_ease(u64 from, u64 now, u32 span);
 
 static void pp_draw_shop(void) {
     char name[64], hint[64];
-    if (pp_at_door && !pp.built && pp_door_kept()) {
+    if (pp_at_door && !pp.built && !pp.lit) {
         for (u32 i = 0U; i < PX_W * PX_H; i++) px_screen[i] = pp_door_tones[pp_door_dots[i]];
     } else {
         if (!pp.built) pp_build();
-        pp_view_from(&pp.at);
-        if (pp.home) pp_box_scene(1.0f - pp_ease(pp.fly, boot_ms(), PP_LIFT_MS), pp.angle);
-        else sh_draw();
+        if (pp.home) {
+            pp_view_from(&pp.at);
+            pp_box_scene(1.0f - pp_ease(pp.fly, boot_ms(), PP_LIFT_MS), pp.angle);
+        } else {
+            pp_room();
+        }
     }
     const char *what = "WALK WITH THE D-PAD", *does = "L1 R1 NEXT PLACE";
-    if (pp.game != SH_NO_GAME) what = catalog_entry_name(pp.game), does = "A PICK IT UP   L1 R1 NEXT PLACE";
+    if (pp.game != SH_NO_GAME) what = catalog_entry_name(pp.game), does = "A PICK UP   L1 R1 NEXT PLACE";
     else if (pp.spot >= 0) {
         const struct sh_spot *s = &sh_spot[pp.spot];
         if (s->kind == SH_AT_CONSOLE && s->arg < pp_lib.consoles) what = pp_lib.console[s->arg].name;
@@ -568,14 +599,14 @@ static void pp_draw_box(u64 now) {
         pp.angle = angle;
         pp_box_scene(t, angle);
     }
-    char name[64], hint[64];
+    char name[80], hint[64];
     const char *note = pending_launch.kind != PENDING_LAUNCH_NONE ? pending_launch_name(&pending_launch) : selected_note();
     u32 n = append_number(hint, 0U, selection + 1U);
     hint[n++] = '/';
     n = append_number(hint, n, count);
     hint[n] = 0;
     if (!pp.reading) {
-        pp_upper(name, 40U, note ? note : catalog_entry_name(game));
+        pp_upper(name, 64U, note ? note : catalog_entry_name(game));
         u32 at = string_length(name);
         if (at + n + 4U < sizeof(name)) {
             name[at++] = ' ', name[at++] = ' ';
@@ -634,8 +665,7 @@ static const char *pp_place(void) {
 static void pp_draw_card(void) {
     char words[64];
     u32 count = current_count(), sel = selection < count ? selection : 0U;
-    pp_view_from(&pp.at);
-    sh_draw();
+    pp_room();
     pp_sharpen(1);
     if (view == VIEW_ADD) {
         u32 rows = add_rows(), first = selection >= PP_ROWS ? selection - PP_ROWS + 1U : 0U;
@@ -705,6 +735,7 @@ static void pp_compose(u64 now) {
         return;
     }
     if (!pp.built) pp_build();
+    pp.lit = 1U, pp.dawn = 0U, sh_quiet = 0U; /* a list or a page: the lights are on */
     if (pp_in_list()) pp_draw_box(now);
     else pp_draw_card();
 }
@@ -721,6 +752,7 @@ static void pp_go(struct pp_pose to, int may, u64 now) {
 
 static const struct pp_pose pp_door = {PP_DOOR_X, PP_DOOR_Z, PP_DOOR_YAW, PP_DOOR_PITCH};
 
+
 /* Before anything that looks or moves away from where the game began. */
 static void pp_leave_door(void) {
     if (!pp_at_door) return;
@@ -736,8 +768,8 @@ static int look_frame(void) {
     room = pp_in_room();
     if (!pp.seen) pp.me = pp.at = pp_door, pp.held = SH_NO_GAME, pp.spot = -1, pp.game = SH_NO_GAME, pp_at_door = 1U;
     if (!pp.seen) pp.out = SH_NO_GAME;
-    if (room && (!pp_at_door || pp.built)) pp_build();
-    else if (room) (void)0; /* the kept view, or pp_draw_shop builds */
+    if (room && pp.lit) pp_build();
+    else if (room && !pp_at_door) pp_build(); /* walked off in the dark */
     else if (!pp.built) pp_build(); /* started inside a list: the shop from what there is */
     int same = pp.seen && view == pp.view && menu_page == pp.page;
     if (!same) pp.reading = 0U, pp_shown_right = 0U;
@@ -770,6 +802,7 @@ static int look_startup(void) {
     if (!look_screen()) return 0;
     if (input_fd >= 0) return 1;
     pp.me = pp.at = pp_door, pp.held = SH_NO_GAME, pp.spot = -1, pp.game = SH_NO_GAME, pp_at_door = 1U;
+    pp.first = boot_ms();
     pp_draw_shop();
     pending_render_invalid = 0U;
     framebuffer_barrier();
@@ -953,7 +986,7 @@ static void pp_fetch(u32 i) {
 
 static int pp_moving(u64 now) {
     if (saver || menu_dim_level || !pp.seen) return 0;
-    if (pp.glide || pp.fly) return 1;
+    if (pp.glide || pp.fly || pp.dawn) return 1;
     if (pp.turned && now < pp.turned + PP_TURN_MS + PP_MS) return 1;
     return pp_in_room() && pp.walked;
 }
@@ -962,16 +995,35 @@ static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
     timeout_ms = look_hold_timeout(now, timeout_ms);
     /* pictures wait while something moves: the loop sleeps until the next frame */
-    if (!pp_moving(now) && pp.seen && !pp.built && storage_ready) return 0U;
+    if (pp.seen && !pp.lit) { /* waiting for the card, or PP_DARK_MS at most */
+        u64 left = storage_ready || now >= pp.first + PP_DARK_MS ? 0U : pp.first + PP_DARK_MS - now;
+        if (left < timeout_ms) timeout_ms = left;
+    }
     if (!pp_moving(now)) return pp_waiting() < SH_CACHE || pp.redraw ? 0U : timeout_ms;
     wait = pp.next > now ? pp.next - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
+}
+
+/* The card's library into the shop, and the lights up: over PP_DAWN_MS, or at
+ * once where the menu is to hold still. */
+static void pp_light(u64 now) {
+    pp_build();
+    pp.lit = 1U;
+    if (!pp_at_door) pp_look_for(), pp_choose();
+    pp.dawn = pp_in_room() && look_may_animate() && !saver && !menu_dim_level ? now : 0U;
+    pp.next = now;
+    if (!pp.dawn) pp_frame(now);
 }
 
 static void look_service(void) {
     u64 now = boot_ms();
     int unused = 0;
     (void)look_hold_over(now);
+    if (pp.dawn && (now >= pp.dawn + PP_DAWN_MS || saver || menu_dim_level)) {
+        pp.dawn = 0U; /* all the way up */
+        pp_frame(now);
+        return;
+    }
     if (pp_moving(now)) {
         if (now < pp.next) return;
         pp.next = now + PP_MS;
@@ -980,10 +1032,8 @@ static void look_service(void) {
         pp_frame(now);
         return;
     }
-    /* The card is read and nothing else waits: build behind the kept view,
-     * which stays the same dots. */
-    if (pp.seen && !pp.built && storage_ready) {
-        pp_build();
+    if (pp.seen && !pp.lit && (storage_ready || now >= pp.first + PP_DARK_MS)) {
+        pp_light(now);
         return;
     }
     /* one picture each turn of the loop, so that a press never waits for them */

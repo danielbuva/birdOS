@@ -409,6 +409,7 @@ static void sh_block(float x0, float y0, float z0, float x1, float y1, float z1,
 }
 
 /* Signs: a colored board in the room, its words laid on at the end. */
+static u8 sh_quiet; /* lights off: the signs' words are not read */
 struct sh_word { float x, y, z; const char *text; u32 tone; };
 static struct sh_word sh_word[SH_SPOTS + 8U];
 static u32 sh_words;
@@ -830,7 +831,7 @@ static void sh_draw(void) {
             }
             px_draw(&q);
         }
-    { /* signs, the nearest first: one behind another is left off */
+    if (!sh_quiet) { /* signs, the nearest first: one behind another is left off */
         u8 done[SH_SPOTS + 8U] = {0};
         struct { int x0, y0, x1, y1; } taken[SH_SPOTS + 8U];
         u32 n = 0U;
