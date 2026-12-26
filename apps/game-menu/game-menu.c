@@ -164,7 +164,7 @@ static bool listen_to_host(void)
             continue;
         }
         if (!strncmp(text, "at\t", 3)) {        /* the row to open on */
-            snprintf(old, sizeof(old), "%s", text + 3);
+            snprintf(old, sizeof(old), "%.*s", (int)sizeof(old) - 1, text + 3);
             continue;
         }
         char *rest = text, *field[6];
@@ -472,13 +472,24 @@ int main(void)
         goto out;
     }
     draw();
+    /* A busy button program may say "twice" only after this one looked: it looks
+     * once more when the time for a second tap is over. */
+    bool late = !twice && !straight;
     while (!gone) {
         const struct row *r = rows + selected;
+        int64_t rest = opened + TWICE_MS - kit_now();
         alarm(0);
-        struct kit_event e = kit_wait(-1);
+        struct kit_event e = kit_wait(!late ? -1 : rest > 0 ? (int)rest : 0);
         alarm(10);
         if (e.type == KIT_QUIT)
             break;
+        if (e.type == KIT_TIME && late) {
+            late = false;
+            if (told_twice() && read_others()) {
+                gone_on = switcher(&quit);
+                break;
+            }
+        }
         if (e.type != KIT_PRESS && e.type != KIT_REPEAT)
             continue;
         bool first = e.type == KIT_PRESS;
@@ -496,7 +507,7 @@ int main(void)
                 draw();
             else
                 break;
-        } else if (first && e.code == KIT_MENU && kit_menu_pressed() - opened < TWICE_MS && read_others()) {
+        } else if (first && e.code == KIT_MENU && kit_menu_at() - opened < TWICE_MS /* when pressed, not when seen */ && read_others()) {
             gone_on = switcher(&quit);
             break;
         } else if (first && (e.code == KIT_B || e.code == KIT_MENU))

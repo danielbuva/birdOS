@@ -85,8 +85,6 @@ struct kit_event kit_wait(int limit_ms);
 /* A press, or a repeat of a direction. What most screens want. */
 struct kit_event kit_wait_press(int limit_ms);
 bool kit_held(enum kit_button button);
-/* When Menu last went down, on kit_now()'s clock: its press is told when it is let go. */
-int64_t kit_menu_pressed(void);
 int kit_button_of(int evdev_code);  /* BTN_EAST is KIT_A, and so on */
 
 /* Your own files and sockets. Whenever one is ready, any kit_wait calls ready(),
@@ -101,6 +99,7 @@ void kit_post(void);
 void kit_light(void);
 void kit_show(void);            /* now, instead of at the next wait */
 int64_t kit_now(void);          /* milliseconds, never goes back, counts sleep */
+int64_t kit_menu_at(void);      /* when Menu last went down, by that clock; its press is told when let go */
 
 /* ---- Drawing ---- */
 

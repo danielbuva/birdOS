@@ -76,6 +76,19 @@ with tempfile.TemporaryDirectory() as tmp:
     SFC, ONE = "SNES/.sd2/sfc/Shelf/Zelda.sfc", "SNES/Shelf/Zelda.sfc"
     SAVES = data/"Saves"/next(row.split('"')[9] for row in table.splitlines() if '"SNES"' in row)
 
+    # A folder of another name (keep-layout) is mounted at the start of its
+    # game, and saves go by the system's own name.
+    if own_mounts():
+        fresh()
+        put(roms/"megadrive/Sonic.md", "a game")
+        assert start("MD/.as/megadrive/Sonic.md") == ("MD/Sonic.md", str(roms/"MD/.as/megadrive/Sonic.md"))
+        assert (roms/"MD/.as/megadrive/Sonic.md").read_text() == "a game"
+        assert start("MD/.as/megadrive/Sonic.md")[0] == "MD/Sonic.md"      # mounted once, not again
+        assert subprocess.run(["grep", "-c", "/MD/.as/megadrive", "/proc/self/mounts"],
+                              capture_output=True, text=True).stdout.strip() == "1"
+        assert not list(data.rglob(".games"))
+        subprocess.run(["umount", roms/"MD/.as/megadrive"], check=True)
+
     # A card that never met another: nothing is looked at or written.
     fresh()
     put(roms/ONE, "game a")

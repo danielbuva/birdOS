@@ -326,7 +326,7 @@ no video: it draws frames the [scraper](SCRAPER.md#clips) made earlier.
 A setting that is a choice belongs in the tree. The menu draws it like every other row, so
 it lines up, costs no start of a program, and A or left and right change it while the page
 stays open. The value stands between chevrons, `< 9 >`, on every setting whose value is known. Both are
-always there, because every setting goes round from its last value to its first. The line under the list says what the value does. The value shows first and
+always there, because every setting goes round from its last value to its first. The note under the list says what the value does, in one or two lines. The value shows first and
 the card is written after it. If that fails the old value comes back.
 
 On a card that was read and holds no game, the line under the list on Play, on Home and on Play's own rows, says
