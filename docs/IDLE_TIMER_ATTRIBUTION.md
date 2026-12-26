@@ -1,5 +1,7 @@
 # Idle timer attribution (analysis and controlled guest)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 Scope: D12, birdOS main 71bbf6f (relevant source unchanged through
 8208acb). No new installed change, no device, Mac, or power control.
 Compare existing [idle measurements](IDLE_POWER.md), isolated

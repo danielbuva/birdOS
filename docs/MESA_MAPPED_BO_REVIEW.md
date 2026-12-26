@@ -1,5 +1,7 @@
 # Panfrost cached CPU mapping (verified host lifecycle; in the recipe for build 19)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 Measured on A and taken on 2026-12-24: [result](UPSTREAM_FIXES.md#measure-before-deciding). The review below is
 from before that.
 

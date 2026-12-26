@@ -1,5 +1,8 @@
 # Every boot stage, questioned
 
+Everything that happens between pressing power and seeing the menu, how long each part takes, and whether it is
+needed.
+
 **The plan is the [boot roadmap](#next-boot-work).** The rest of this page is the
 investigation of 2026-12-22 behind it, measured on build 13. The owner asked
 for every stage from power-on to the menu to be judged as necessary, movable or

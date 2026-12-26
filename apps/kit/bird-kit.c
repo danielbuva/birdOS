@@ -462,6 +462,10 @@ void kit_light(void)
 static int pad = -1, keyboards[KEYBOARDS], plugs = -1, standby_watch = -1;
 static bool wants_keyboard, held[KIT_BUTTONS], shift, ctrl, caps, dropped;
 static int repeat_code, center[4], reach[4];
+#define MENU_TAP_MS 500     /* as in the menu and in games */
+static int volume = -2;     /* the volume keys, from the first press of Menu */
+static bool menu_tap;
+static int64_t menu_up_at;
 static bool repeat_char;
 static int64_t repeat_at;
 static volatile sig_atomic_t quit, posted;
@@ -540,6 +544,25 @@ static int open_pad(void)
             return open_event(event);
     }
     return -1;
+}
+
+static bool volume_pressed(void)
+{
+    struct input_event events[16];
+    bool pressed = false;
+    ssize_t n;
+    if (volume == -2) {
+        const char *test = getenv("KIT_VOLUME");
+        char name[128];
+        volume = test ? open(test, O_RDWR | O_NONBLOCK | O_CLOEXEC) : -1;
+        for (int event = 0; !test && volume < 0 && event < 32; event++)
+            if (device_name(event, name, sizeof(name)) && !strcmp(name, "gpio-keys-volume"))
+                volume = open_event(event);
+    }
+    while (volume >= 0 && (n = read(volume, events, sizeof(events))) > 0)
+        for (size_t i = 0; i < (size_t)n / sizeof(*events); i++)
+            pressed |= events[i].type == EV_KEY && events[i].value == 1;
+    return pressed;
 }
 
 /* A keyboard has the letters. Its key bits are words of hex, highest first. */
@@ -680,11 +703,36 @@ static void push(enum kit_type type, int code)
         pending[pendings++] = (struct kit_event){ (int)type, code };
 }
 
+static bool volume_pressed(void);
+
+/* Menu is told as pressed when it is let go after a tap: not when it was held
+ * longer, and not when another button or a volume key came while it was down.
+ * With a volume key it changes the brightness, and nothing else may happen. */
+static void menu_button(bool down)
+{
+    if (down) {
+        menu_tap = true;
+        for (int i = 0; i < KIT_BUTTONS; i++)
+            menu_tap &= i == KIT_MENU || !held[i] || i >= KIT_STICK_UP;
+        (void)volume_pressed();     /* what came before does not count */
+        kit_light();
+    } else if (menu_tap && menu_up_at - menu_at <= MENU_TAP_MS && !volume_pressed()) {
+        push(KIT_PRESS, KIT_MENU);
+        push(KIT_RELEASE, KIT_MENU);
+    }
+}
+
 static void set_button(int button, bool down)
 {
     if (held[button] == down)
         return;
     held[button] = down;
+    if (button == KIT_MENU) {
+        menu_button(down);
+        return;
+    }
+    if (down && button < KIT_STICK_UP)
+        menu_tap = false;
     push(down ? KIT_PRESS : KIT_RELEASE, button);
     if (down) {
         repeat_code = button;
@@ -844,6 +892,7 @@ static void pad_event(const struct input_event *e)
         try_grab();
     if (e->type == EV_SYN && e->code == SYN_DROPPED) {
         dropped = true;         /* events were lost: let go of everything */
+        menu_tap = false;
         for (int i = 0; i < KIT_BUTTONS; i++)
             held[i] = false;
         repeat_code = 0;
@@ -853,9 +902,14 @@ static void pad_event(const struct input_event *e)
         return;
     else if (e->type == EV_KEY && e->value != 2) {
         int button = kit_button_of(e->code);
-        if (button == KIT_MENU && e->value)
-            menu_at = stamped && !queue_source ?
-                      (int64_t)e->input_event_sec * 1000 + e->input_event_usec / 1000 : kit_now();
+        if (button == KIT_MENU) {       /* by the kernel's stamps: the app may be late */
+            int64_t at = stamped && !queue_source ?
+                         (int64_t)e->input_event_sec * 1000 + e->input_event_usec / 1000 : kit_now();
+            if (e->value)
+                menu_at = at;
+            else
+                menu_up_at = at;
+        }
         if (button)
             set_button(button, e->value);
     } else if (e->type == EV_ABS) {

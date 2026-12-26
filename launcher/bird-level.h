@@ -84,11 +84,8 @@ static __attribute__((noinline, minsize)) void level_colours(struct bird_level_c
 static __attribute__((noinline, minsize)) void level_show(u32 kind, u32 percent) {
     volatile u8 *hold;
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) return;
-    /* Menu was held for a volume key: the panel opened with the press. */
-    if (saver == SAVER_PANEL && menu_chord) {
-        menu_chord = 0;
-        stop_saver();
-    }
+    /* Menu is held for a volume key: letting go does nothing. */
+    menu_cancel();
     if (saver == SAVER_PICTURE) stop_saver();
     if (level_up) {
         level_uncover();

@@ -1,5 +1,7 @@
 # RG34XX-SP source composition
 
+How to build all of birdOS from pinned source: the kernel, the system and everything in it.
+
 Every `system*` stage builds [bird-init](../../docs/SUPERVISOR.md) and
 `bird-dev` into SYSTEM as PID 1 and its device helper. There is no systemd
 variant. For the installed private multilib build see the component identities
@@ -1223,8 +1225,8 @@ Build the kiosk and `bird-scope` together: an older kiosk ignores the socket.
 `start_ppsspp.sh` rewrites the same lines of `ppsspp.ini`
 on each launch. The owner does it too, once, when one differs, and copies the
 settings for the first PSP game on a card ([bird-psp-ready.h](bird-psp-ready.h)). It
-declines when `system.cfg` sets any PSP, performance, achievement, cloud backup or
-Bluetooth option (Bluetooth [can go](../../docs/BLUETOOTH.md#hooks-for-bird-init)). The script handles that launch, and such
+declines when `system.cfg` sets any PSP, performance, achievement or cloud backup
+option. The script handles that launch, and such
 a game keeps no place when it is left. Up to build 20 that was so for the first
 PSP game on every card.
 

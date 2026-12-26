@@ -1,5 +1,7 @@
 # PPSSPP 2.0.2 IR JIT on Cortex-A53 (analysis only)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 Evening board task 5. Source reviewed at upstream
 [v2.0.2 `facf1f401c5fe1cf56c66463352c80ec1f2f7419`](https://github.com/hrydgard/ppsspp/tree/facf1f401c5fe1cf56c66463352c80ec1f2f7419).
 Board reports WipEout's emulation thread busy 83–93%, GPU 25–34%; this

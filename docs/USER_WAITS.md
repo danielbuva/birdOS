@@ -1,5 +1,7 @@
 # What the next screen actually waits for
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Analysis only, source snapshot [eeb5636](https://github.com/danielbuva/birdOS/tree/eeb5636).**
 Numbers come from earlier linked trials, not this source review. A timeout
 is a bound, not a measured delay. “Unmeasured” means no matching interaction

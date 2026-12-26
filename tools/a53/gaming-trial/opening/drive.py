@@ -3,6 +3,8 @@
 #   drive.py sp5 ROUNDS             counting games, RetroArch and bird-play by turns, every save read back
 #   drive.py exits OUT N LABEL      N games from the row the menu stands on. From the exit chord, ms: black = how long the panel had no
 #                                   picture, picture = the menu's is back, menu = its first own frame, so the buttons work again
+#   drive.py port OUT N LABEL SECONDS   N starts of the port the menu stands on, each left with the exit chord after SECONDS. What exits
+#                                   measures, and who was still running when: ms from the chord to each change of the port's processes
 #   drive.py button OUT N LABEL SYSTEM/FILE   button.py's game under the cursor: N presses and N releases, ms to the refresh that shows the answer
 #   drive.py scene OUT SECONDS LABEL SYSTEM/FILE   the game under the cursor from its kept position, watched from outside: refreshes
 #                                   without a new picture, sound breaks (with dry-sound there), processor, memory, heat. The position is put back
@@ -59,6 +61,26 @@ def play(seconds, rel=None, buffer=None):
     w.join(5); assert not w.is_alive() and w.seen[-1][1] == buffer, ("the menu's picture did not come back", w.seen[-3:])
     ms = lambda x: round((x-t)*1000, 1); off = [i for i, (x, fb) in enumerate(w.seen) if not fb]
     return dict(black=round(sum(w.seen[i+1][0]-w.seen[i][0] for i in off)*1000, 1), picture=ms(w.seen[-1][0]), menu=ms(os.stat(MARKER).st_mtime-time.time()+now()), **probe(t))
+class Group(threading.Thread):   # the names of the port's processes, each time they change
+    def __init__(s, path): super().__init__(daemon=True); s.path, s.seen, s.go = path, [], True
+    def run(s):
+        while s.go:
+            names = sorted(r(f'/proc/{p}/comm', '?') for p in r(s.path).split())
+            if not s.seen or s.seen[-1][1] != names: s.seen.append((now(), names))
+            if not names and s.seen[1:]: break
+            time.sleep(.005)
+def port(seconds, buffer):   # as play(), for a program under the compositor, which may have no sound
+    wait(lambda: not busy() and not claims() and menu(), 60, 'something is open'); gate(); f = display(); t = now(); tap(305)
+    try: wait(lambda: scanned(f) not in (0, buffer), 60, 'no picture')
+    finally: os.close(f)
+    first = round((now()-t)*1000); time.sleep(seconds)
+    where = {r(p+'/cgroup').split('::')[-1] for p in glob.glob('/proc/[0-9]*') if r(p+'/comm').startswith('gptokeyb')}; assert len(where) == 1, ('the port has no gptokeyb', where)
+    group = Group('/sys/fs/cgroup'+where.pop()+'/cgroup.procs'); group.start(); w = Leave(buffer); w.start(); time.sleep(.05)
+    key(314, 1); time.sleep(.1); key(315, 1); t = now(); time.sleep(.1); key(315, 0); key(314, 0)
+    wait(menu, 30, 'no menu'); wait(lambda: not busy() and not claims(), 60, 'the port stayed'); w.join(5); group.go = False; group.join(1)
+    assert not w.is_alive() and w.seen[-1][1] == buffer, ("the menu's picture did not come back", w.seen[-3:])
+    ms = lambda x: round((x-t)*1000, 1)
+    return dict(first=first, picture=ms(w.seen[-1][0]), menu=ms(os.stat(MARKER).st_mtime-time.time()+now()), group=[(ms(x), names) for x, names in group.seen])
 def begin(rel):   # the row under the cursor, and the game's process
     wait(lambda: not busy() and not claims() and menu(), 60, 'something is open'); gate(); tap(305)
     try:
@@ -126,6 +148,9 @@ elif A[1] == 'scene': print(json.dumps(dict(label=A[4], **scene(int(A[3]), A[5])
 elif A[1] == 'exits':
     buffer = menu_buffer()
     for i in range(int(A[3])): print(json.dumps(dict(label=A[4], n=i, **play(5, None, buffer))), file=open(A[2], 'a'), flush=True); time.sleep(2)
+elif A[1] == 'port':
+    buffer = menu_buffer()
+    for i in range(int(A[3])): print(json.dumps(dict(label=A[4], n=i, **port(float(A[5]), buffer))), file=open(A[2], 'a'), flush=True); time.sleep(2)
 elif A[1] == 'sp5':
     last = {}; player = False
     try:

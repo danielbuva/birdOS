@@ -1,8 +1,8 @@
 # Wording
 
 How we write everything a person reads: screens, the menu, the website and the
-public pages. State: the guide is a proposal until the examples are agreed. The
-texts themselves are not changed yet.
+public pages. The owner approved the tone on December 26, 2026, and the texts on
+the screens, the menu and the website were rewritten to match.
 
 **The test:** a friend holds the handheld and asks "what does this do?". Write
 your answer. Resume game, set to the last game: "Opens your last game when you

@@ -1,13 +1,14 @@
 # Apps and the birdOS app store
 
-Nothing here is preinstalled. A person adds an app in the configurator, in the app store on
+Apps are optional programs that a person adds to their handheld, such as a clock or a web browser. This page says
+how one is packaged, added, started and stored. None is preinstalled. A person adds an app in the configurator, in the app store on
 the handheld (**Manage > Software > Applications**) or by copying one file to the card
 (2026-12-23).
 
 State: **format 1 is a draft to build against. No app and no key is in any build, and nothing is published.**
-The tool that makes packages works on a computer. The handheld's side is in build 17 (on A since 2026-12-24): adding,
+The tool that makes packages works on a computer. The handheld's side is in build 17 and later: adding,
 updating, removing, starting, the hooks and the store's screen. It is tested on a computer with real packages and
-in an ARM guest with the real start-up, not yet run on a unit. What is firm and what may still move: [the list](#what-may-still-change).
+in an ARM guest with the real start-up, not yet tried on a handheld. What is firm and what may still move: [the list](#what-may-still-change).
 
 **The store is switched off until the owner says so.** Its row in `launcher/menu.tsv` is `later`, so the menu has no
 Applications page. No build holds `apps.pubs`, so it would refuse every package. Switching it on takes the apps key
@@ -197,8 +198,8 @@ Nothing of an app runs unless a person opened it. The exceptions are these, and 
 | `on fetch - PROGRAM` | Beside the `online` programs on a new connection, in a group of its own that a game start kills without waiting. Idle priority, 75 seconds at most, its mounts go with it. Today only the [scraper](SCRAPER.md#by-itself) |
 | `on ask - PROGRAM` | A question the app has for the person, on its own screen, between an app's screen and the menu. The supervisor runs it when the app left `/run/bird/art-ask`; today only the [scraper](SCRAPER.md#by-itself) does. 90 seconds at most |
 | `on waiting FILE PROGRAM` | While `HOME/FILE` exists and the app itself can't run: after the start, after the app was left, and while standby holds the app. No time limit, one per app. It should sleep on a kernel timer. SIGTERM ends it before the app opens or goes on. Games, the lid and standby neither freeze nor end it |
-| Stay awake | Not lines but locks (`flock`) that end with the app. Shared on `/run/bird/stay-on`: standby works, but the handheld doesn't switch itself off after 15 minutes. On `/run/bird/stay-awake`: closing the lid only darkens the screen. bird-standby's half belongs to the clock and radio threads |
-| `use play-log` | While an app with this line is installed, birdOS writes one short line for each session, and apps read those lines when they are opened. No app runs beside a game. The playtime thread owns the recorder and its file, which stays when the app goes |
+| Stay awake | Not lines but locks (`flock`) that end with the app. Shared on `/run/bird/stay-on`: standby works, but the handheld doesn't switch itself off after 15 minutes. On `/run/bird/stay-awake`: closing the lid only darkens the screen. |
+| `use play-log` | While an app with this line is installed, birdOS writes one short line for each session, and apps read those lines when they are opened. No app runs beside a game. The recorder and its file are part of birdOS, so the file stays when the app goes |
 | `use battery-log` | While an app with this line is installed, birdOS writes one short line when the battery percent or charging changes, and at sleep and wake. The [battery app](../apps/battery/README.md) reads them when it is opened. Nothing wakes for it |
 | `use vulkan` | Only for the app with the id `vulkan`, whose `lib/` holds the driver, the loader and SDL and nothing else. Ports find them before the system's, also after PortMaster's `get_controls`, and keep Vulkan's compiled shaders in `HOME/shaders` (32 MB at most). Read when a port opens and at no other time, whether bird-scope starts it or leaves it to run-content.sh. A start script that later sets `LD_LIBRARY_PATH` without the old value loses it. A package of the wrong size leaves the port as it was. One that is damaged inside can stop every port that uses SDL; removing the add-on repairs that |
 
@@ -209,7 +210,7 @@ What a `start`, `online` or `after-game` program had mounted, its own package to
 They work through `bird-scope hook start|online|after-game ADDRESS|ask|fetch|waiting|wifi`, which returns when all of them have ended (at once for
 `waiting` and `wifi`), and `bird-scope hook stop after-game|online|wifi`, which returns when nothing of them is left.
 
-Need another one? Ask in "Build the birdOS app store" before building it.
+Need another hook? Ask before building it.
 
 ## In the menu
 
@@ -319,9 +320,8 @@ than birdOS.
 build. A stolen apps key could sign a bad app but never a birdOS, and the next build drops it.
 
 **Made on 2026-12-25 (the owner's OK):** the real key and its spare, RSA 3072. [apps.pub](../tools/apps/apps.pub) holds both
-public halves, release first. A build for other people gets that file in its keys folder. The private halves are only on
-the owner's Mac, in `~/birdos-keys/apps`, without a passphrase. The owner keeps a copy of the spare in another place. Nothing is
-signed with them until the owner says so.
+public halves, release first. A build for other people gets that file in its keys folder. The private halves are kept off the
+repository, and nothing is signed with them until the owner says so.
 
 **Decided (2026-12-24):** builds for our own units, from build 20 on, trust one **test apps key**. It lies beside the test
 signing key (`apps.pem`, `apps.pub`), its private half only on the Mac. `release.sh` refuses it in a build for other people.

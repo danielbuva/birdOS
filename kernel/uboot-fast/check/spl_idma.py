@@ -163,7 +163,8 @@ class Engine:
         self.buf = buf
         self.closed = self.offset = 0
         self.finished = False
-        dest = (BL31, PROPER, (b.dtb + 63) & ~63)[self.part - (1 if b.fixed else 3)]
+        again = bool(b.part) and self.part > b.part     # second-copy: one image was read twice
+        dest = (BL31, PROPER, (b.dtb + 63) & ~63)[self.part - again - (1 if b.fixed else 3)]
         assert b.destination == dest and dest % 64 == 0
         end = dest + len(buf)
         if dest == BL31:
