@@ -782,7 +782,10 @@ def update_home(card, again=False):
             subprocess.SubprocessError) as error:
         print(f"bird theme: Home is not in the start yet: {error}", flush=True)
         try:
-            tried = int(retry.read_bytes())+1 if again and retry.is_file() else 0
+            tried = 0
+            if again and retry.is_file():
+                text = retry.read_bytes().strip()
+                tried = int(text)+1 if text.isdigit() else HOME_TRIES  # Damaged: the last.
             if tried < HOME_TRIES:
                 retry.write_bytes(f"{tried}\n".encode())
             elif os.path.lexists(retry):

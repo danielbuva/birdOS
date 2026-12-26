@@ -726,6 +726,11 @@ class Themes(console.Handheld):
         self.assertEqual(t.built_home(self.flash), b"games\n")
         self.assertFalse(retry.exists())
         self.assertFalse((self.root/t.HOME_WORK).exists())
+        put(self.data, t.HOME_SETTING, b"systems")
+        put(self.data, t.HOME_RETRY, b"\0\0x")  # Damaged: the last try.
+        card.charged = lambda: False
+        again()
+        self.assertFalse(retry.exists())
 
     def test_a_refused_note_and_a_new_build(self):
         # As the installer writes it: 16 bytes, padded with spaces; blank is no file.

@@ -788,6 +788,7 @@ HOME_RETRY=${BIRD_HOME_RETRY:-/storage/bird-data/Bird/state/home-retry}
 # else locks the start files, so whatever comes next waits for it. A card that
 # stopped answering is not waited for.
 HOME_WRITER=
+HOME_LATER=1
 home_write_wait() {
 	[ -n "$HOME_WRITER" ] || return 0
 	[ -e "$CARD_SILENT" ] || wait "$HOME_WRITER" 2>/dev/null || :
@@ -2028,8 +2029,6 @@ early_menu_stopped
 choose_launcher
 service_handoff_action
 settle_launcher
-# The start could not be given a changed Home last time (docs/MENU.md).
-[ ! -e "$HOME_RETRY" ] || home_write_start again
 
 # A menu that crashed or never drew starts again. The third time in a row ends
 # in a message and a power off, never in a loop. A minute of use or a normal
@@ -2099,6 +2098,13 @@ while :; do
 	settle_logs
 	after_game_start
 	settle_selectors
+	# The start could not be given a changed Home last time (docs/MENU.md).
+	# Tried once a start, and only now: a new build's one try is settled above,
+	# and both write the start files.
+	if [ -n "$HOME_LATER" ]; then
+		HOME_LATER=
+		[ ! -e "$HOME_RETRY" ] || home_write_start again
+	fi
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT

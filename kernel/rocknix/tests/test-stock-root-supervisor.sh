@@ -837,7 +837,21 @@ echo "$TMP/outside" >"$TMP/theme-added"
 	home_write_wait
 )
 grep -A1 -Fx '	home_write_wait' "$SUPERVISOR" | grep -Fq 'case "$RESULT" in'
-grep -A2 -Fx 'settle_launcher' "$SUPERVISOR" | grep -Fqx '[ ! -e "$HOME_RETRY" ] || home_write_start again'
+# A later try and a new build's one try both write the start files: the build is
+# settled first, and the try comes once a start.
+(
+	eval "later() { $(sed -n '/^while :; do$/,$p' "$SUPERVISOR" | sed -n '/^	settle_selectors$/,/^	transition_settle$/p' | sed '$d'); }"
+	HOME_RETRY=$TMP/due-retry HOME_LATER=1
+	: >"$HOME_RETRY"
+	: >"$TMP/due"
+	settle_selectors() { echo settle >>"$TMP/due"; }
+	home_write_start() { echo "home $*" >>"$TMP/due"; }
+	later
+	later
+	[ "$(tr '\n' ';' <"$TMP/due")" = 'settle;home again;settle;' ]
+)
+[ "$(grep -c 'home_write_start again' "$SUPERVISOR")" = 1 ]
+grep -Fqx 'HOME_LATER=1' "$SUPERVISOR"
 [ "$(grep -c '^	home_write_wait$' "$SUPERVISOR")" = 6 ]
 # Removed while the handheld runs, with the page it opened.
 echo "$TMP/no-more" >"$TMP/theme-added"
