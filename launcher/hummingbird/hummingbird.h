@@ -602,12 +602,15 @@ static const char *hb_place(u32 root) {
 
 /* ---- what is written ---- */
 
+static void hb_dot(int x, int y, int w, int h, u32 tone) { hb_round(x, y, w, h, 0, tone, tone, 256U); }
 /* A button and what it does; returns where the next one starts. */
 static int hb_hint(int x, int y, const char *button, u32 tone, const char *word) {
     char title[48];
+    tone = bird_key_fill(button, tone);
     const char *name = hb_title(word, title, sizeof(title));
     hb_round(x, y - 10, 20, 20, 10, hb_mix(tone, HB_WHITE, 60U), tone, 256U);
-    hb_centred(&hb_small, x + 10, y, button, HB_WHITE, 256U, 20);
+    hb_centred(&hb_small, x + 10, y, bird_key_mark(button), bird_key_ink(button, HB_WHITE), 256U, 20);
+    bird_key_over(button, x + 10, y, 20, bird_key_ink(button, HB_WHITE), hb_dot);
     return hb_text(&hb_small, x + 26, y, name, HB_INK, 256U, 130) + 20;
 }
 
@@ -791,6 +794,7 @@ static void hb_list(u32 root, int level) {
         }
         if (view == VIEW_MENU && row_is_muted(i)) alpha = 110U;
         if (lit) {
+            look_chosen(y - 18, y + 19);
             hb_round(x - 4, y - 18, width + 8, 37, 18, hb_mix(tone, HB_WHITE, 70U), tone, 256U);
             hb_round(x + 12, y - 16, width - 24, 11, 5, HB_WHITE, HB_WHITE, 46U);
         }

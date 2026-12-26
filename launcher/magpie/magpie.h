@@ -560,6 +560,7 @@ static void mp_battery(void) {
     (void)mp_text(&mp_small, 662, 22, text, tone, 48);
 }
 
+static void mp_key_dot(int x, int y, int w, int h, u32 tone) { mp_box(x, y, w, h, 0, tone, 0U); }
 /* A button and what it does, in a pill. Returns where the next one starts. */
 static int mp_hint(int x, const char *button, const char *word) {
     int key = mp_width(&mp_small, button) + 14;
@@ -568,8 +569,9 @@ static int mp_hint(int x, const char *button, const char *word) {
     if (x + key + width > MP_W - 8) return x;
     /* Select is no face button: a paler, flatter key, as on the handheld. */
     int face = button[0] && !button[1];
-    mp_box(x, face ? 449 : 451, key, face ? 24 : 20, face ? 11 : 9, face ? MP_YELLOW : 0xc9d4dcU, 0U);
-    mp_centred(&mp_small, x + key / 2, 461, button, MP_INK, key);
+    mp_box(x, face ? 449 : 451, key, face ? 24 : 20, face ? 11 : 9, bird_key_fill(button, face ? MP_YELLOW : 0xc9d4dcU), 0U);
+    mp_centred(&mp_small, x + key / 2, 461, bird_key_mark(button), bird_key_ink(button, MP_INK), key);
+    bird_key_over(button, x + key / 2, 461, 22, bird_key_ink(button, MP_INK), mp_key_dot);
     (void)mp_text(&mp_small, x + key + 7, 461, word, MP_WHITE, width);
     return x + key + width + 22;
 }
@@ -1039,7 +1041,7 @@ static u32 mp_regions(struct mp_region *part) {
     const char *said = mp_note(note, sizeof(note)), *action = selected_action();
     h = mp_hash(mp_hash(2166136261U, said), action);
     h = mp_hash_word(h, (u32)selected_can_be_favorite() + 2U * (u32)(random_scope() != RANDOM_NONE) +
-                            4U * mp_here() + 64U * (u32)pending_replacement);
+                            4U * mp_here() + 64U * (u32)pending_replacement + 256U * button_layout);
     part[n++] = (struct mp_region){0, 444, MP_W, MP_H, h};
     h = mp_hash_word(2166136261U, (u32)battery_percent * 4U + (u32)(charging_state == 1));
     if (view == VIEW_MENU && !menu_page) {

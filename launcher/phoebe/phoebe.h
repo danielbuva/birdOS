@@ -452,15 +452,18 @@ static u32 pb_eased(u64 now, u64 began, u32 ms) {
     return 256U - left * left / 256U;
 }
 
+static void pb_key_dot(int x, int y, int w, int h, u32 tone) { dp_fill(x, y, w, h, tone, 256U); }
 /* ---- the buttons' words ---- */
 
 static int pb_hint(int x, const char *button, u32 tone, const char *word) {
     char title[48];
+    tone = bird_key_fill(button, tone);
     const char *name = dp_title(word, title, sizeof(title));
     int w = dp_width(&dp_small, name);
     if (w > 130) w = 130;
     pb_disc(x + 11, 456, 11, 11, tone, 256U);
-    dp_centred(&dp_small, x + 11, 456, button, PB_NIGHT, 256U, 24);
+    dp_centred(&dp_small, x + 11, 456, bird_key_mark(button), bird_key_ink(button, PB_NIGHT), 256U, 24);
+    bird_key_over(button, x + 11, 456, 22, bird_key_ink(button, PB_NIGHT), pb_key_dot);
     (void)dp_text(&dp_small, x + 27, 456, name, DP_CREAM, 256U, 130);
     return x + 27 + w + 16;
 }

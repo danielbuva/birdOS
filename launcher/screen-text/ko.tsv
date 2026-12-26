@@ -44,7 +44,6 @@ How it works	인정 범위
 Sign out	로그아웃
 Sign in again	다시 로그인
 Earn RetroAchievements online or offline.	게임하며 RETROACHIEVEMENTS를 얻으세요. WI-FI 없이도 됩니다.
-A OPEN   B LEAVE	A 열기   B 나가기
 Download lists for all games?	모든 게임 목록을 받을까요?
 This reads each game once, which takes longer for large disc games. You can stop and finish later.	게임을 하나씩 읽습니다. 큰 디스크는 오래 걸립니다. 언제든 멈추고 나중에 이어 할 수 있습니다.
 DOWNLOAD	받기
@@ -758,7 +757,6 @@ BYPASS CHARGE	USB 직접 공급
 A OR LEFT/RIGHT TO CHANGE   B BACK	A 또는 좌우 변경   B 뒤로
 TOOLS / BATTERY	도구 / 배터리
 LIMIT APPLIES WHEN BYPASS CHARGE IS OFF	직접 공급이 꺼져야 상한 적용
-BATTERY SERVICE UNAVAILABLE	배터리 기능 사용 불가
 RUN ON USB POWER WITHOUT CHARGING	USB로 작동, 충전 중지
 ADJUST IN 5% STEPS	5% 단위 조절
 SAVING SETTINGS	설정 저장 중
@@ -928,7 +926,7 @@ CAN'T PLAY THIS SONG	이 곡은 재생할 수 없음
 %s ISN'T ON THIS CARD	%s: 이 카드에 없음
 %s NEEDS AN ADD-ON	%s: 시스템 부품이 필요함
 %s IS DAMAGED	%s: 손상됨
-ADD IT IN SOFTWARE UPDATES.	소프트웨어 업데이트에서 추가하세요.
+ADD IT IN SOFTWARE UPDATE.	소프트웨어 업데이트에서 추가하세요.
 ADD IT AGAIN FROM THE APP STORE.	앱 스토어에서 다시 추가하세요.
 %s IS NOT COMPLETE	%s: 불완전함
 %s CAN'T START	%s: 시작할 수 없음
@@ -1063,6 +1061,7 @@ PRESS A AGAIN TO CONFIRM	A를 다시 누르면 실행
 DAY	일
 AUTO	자동
 REPLACES THE CURRENT SAVE	저장된 것을 바꿈
+REPLACES THE SAVE FROM	저장 교체:
 OLDER SAVES ARE KEPT	이전 저장은 남습니다
 THIS SLOT IS EMPTY	빈 자리
 NOTHING SAVED HERE	저장된 것 없음
@@ -1092,6 +1091,16 @@ Only while Wi-Fi is on anyway.	Wi-Fi가 켜져 있을 때만 받아요.
 Never while you play.	게임 중에는 받지 않아요.
 A YES   B NO	A 예   B 아니요
 New games get theirs while Wi-Fi is on.	새 게임은 Wi-Fi로 그림을 받아요.
+A OPEN   X STOP   B EXIT, KEEPS PLAYING	A 열기   X 정지   B 뒤로, 계속 재생
+AS LOUD	그대로
+PAUSE	일시정지
+QUIETER	작게
+PLAY MUSIC	음악 재생
+PAUSE MUSIC	음악 정지
+NEXT SONG	다음 곡
+MUSIC VOLUME	음악 음량
+IN GAMES	게임 중
+MUSIC WHILE A GAME PLAYS	게임 중의 음악
 TURN WI-FI OFF	WI-FI 끄기
 TURN WI-FI ON	WI-FI 켜기
 CONNECTING...	연결 중...

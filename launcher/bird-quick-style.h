@@ -46,7 +46,8 @@ struct quick_style {
 #define QUICK_RANDOM 0U       /* the other rows are nodes of the menu */
 #define QUICK_BRIGHTNESS 255U
 #define QUICK_WAY_BACK 254U   /* a theme's look: back to the built-in menu */
-#define QUICK_ROWS 5
+#define QUICK_MUSIC 253U      /* while something plays (docs/MUSIC.md) */
+#define QUICK_ROWS 7 /* a theme.s look adds one (LOOK_WAY_BACK) */
 struct quick_view {
     const char *title, *open, *back;  /* open: what A does on the chosen row */
     const char *label[QUICK_ROWS];    /* in the menu's capitals */

@@ -9,3 +9,11 @@
 #define LOOK_FILM_COST(wave) ((wave) ? tn_move_frame(128U) : tn_scene(256U))
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
+/* bird-toast.h: the small message. Back, edge, letters, and how this look writes. */
+#define LOOK_TOAST_COLOURS TN_WHITE, 0xd7d9ecU, TN_INK
+#define LOOK_TOAST_WIDTH(text) tn_width(&tn_small, text)
+#define LOOK_TOAST_TEXT(x, mid, text, colour) tn_text(&tn_small, x, mid, text, colour, 256U, 640)
+#define LOOK_TOAST_INTO tn_back
+#define LOOK_TOAST_BEGIN tn_clip = (struct tn_rect){0, 0, TN_W, TN_H}
+#define LOOK_TOAST_NAME tn_name
+#define LOOK_TOAST_WORDS(words, out, size) tn_case(words, out, size, 1)

@@ -44,7 +44,6 @@ How it works	ЧТО ИДЕТ В ЗАЧЕТ
 Sign out	ВЫЙТИ
 Sign in again	ВОЙТИ СНОВА
 Earn RetroAchievements online or offline.	ПОЛУЧАЙТЕ RETROACHIEVEMENTS В ИГРЕ, ДАЖЕ БЕЗ WI-FI.
-A OPEN   B LEAVE	A ОТКРЫТЬ   B ВЫЙТИ
 Download lists for all games?	ВЗЯТЬ СПИСКИ ВСЕХ ИГР?
 This reads each game once, which takes longer for large disc games. You can stop and finish later.	КАЖДАЯ ИГРА ЧИТАЕТСЯ ОДИН РАЗ, БОЛЬШИЕ ДИСКИ ДОЛГО. МОЖНО ОСТАНОВИТЬ И ПРОДОЛЖИТЬ ПОЗЖЕ.
 DOWNLOAD	ВЗЯТЬ
@@ -758,7 +757,6 @@ BYPASS CHARGE	ПИТАНИЕ ОТ USB НАПРЯМУЮ
 A OR LEFT/RIGHT TO CHANGE   B BACK	A ИЛИ ВЛЕВО/ВПРАВО МЕНЯЕТ   B НАЗАД
 TOOLS / BATTERY	СРЕДСТВА / БАТАРЕЯ
 LIMIT APPLIES WHEN BYPASS CHARGE IS OFF	ПРЕДЕЛ ДЕЙСТВУЕТ БЕЗ ПРЯМОГО ПИТАНИЯ
-BATTERY SERVICE UNAVAILABLE	СЛУЖБА БАТАРЕИ НЕДОСТУПНА
 RUN ON USB POWER WITHOUT CHARGING	РАБОТА ОТ USB, ЗАРЯДКА НА ПАУЗЕ
 ADJUST IN 5% STEPS	ШАГ 5%
 SAVING SETTINGS	СОХРАНЯЕМ НАСТРОЙКИ
@@ -928,7 +926,7 @@ CAN'T PLAY THIS SONG	ЭТУ ПЕСНЮ НЕ СЫГРАТЬ
 %s ISN'T ON THIS CARD	%s НЕТ НА КАРТЕ
 %s NEEDS AN ADD-ON	%s НУЖНА ЧАСТЬ СИСТЕМЫ
 %s IS DAMAGED	%s ПОВРЕЖДЕН
-ADD IT IN SOFTWARE UPDATES.	ДОБАВЬТЕ ЧЕРЕЗ ОБНОВЛЕНИЯ.
+ADD IT IN SOFTWARE UPDATE.	ДОБАВЬТЕ ЧЕРЕЗ ОБНОВЛЕНИЯ.
 ADD IT AGAIN FROM THE APP STORE.	ДОБАВЬТЕ СНОВА В МАГАЗИНЕ.
 %s IS NOT COMPLETE	%s НЕПОЛНЫЙ
 %s CAN'T START	%s НЕ ЗАПУСКАЕТСЯ
@@ -1063,6 +1061,7 @@ PRESS A AGAIN TO CONFIRM	A ЕЩЕ РАЗ, ЧТОБЫ СДЕЛАТЬ
 DAY	ДН.
 AUTO	АВТО
 REPLACES THE CURRENT SAVE	ЗАМЕНИТ СОХРАНЕННОЕ
+REPLACES THE SAVE FROM	ЗАМЕНИТ СОХРАНЕНИЕ:
 OLDER SAVES ARE KEPT	СТАРЫЕ СОХРАНЕНИЯ ОСТАЮТСЯ
 THIS SLOT IS EMPTY	ЭТОТ СЛОТ ПУСТ
 NOTHING SAVED HERE	ЗДЕСЬ ПУСТО
@@ -1092,6 +1091,16 @@ Only while Wi-Fi is on anyway.	ТОЛЬКО КОГДА WI-FI УЖЕ ВКЛЮЧЕ
 Never while you play.	НИКОГДА ВО ВРЕМЯ ИГРЫ.
 A YES   B NO	A ДА   B НЕТ
 New games get theirs while Wi-Fi is on.	НОВЫЕ ИГРЫ ПОЛУЧАТ ИХ ПО WI-FI.
+A OPEN   X STOP   B EXIT, KEEPS PLAYING	A ОТКР.  X СТОП  B НАЗАД, ИГРАЕТ ДАЛЬШЕ
+AS LOUD	КАК ЕСТЬ
+PAUSE	ПАУЗА
+QUIETER	ТИШЕ
+PLAY MUSIC	ИГРАТЬ МУЗЫКУ
+PAUSE MUSIC	ПАУЗА МУЗЫКИ
+NEXT SONG	СЛЕДУЮЩАЯ
+MUSIC VOLUME	ГРОМКОСТЬ
+IN GAMES	В ИГРАХ
+MUSIC WHILE A GAME PLAYS	МУЗЫКА ВО ВРЕМЯ ИГРЫ
 TURN WI-FI OFF	ВЫКЛЮЧИТЬ WI-FI
 TURN WI-FI ON	ВКЛЮЧИТЬ WI-FI
 CONNECTING...	ПОДКЛЮЧЕНИЕ...

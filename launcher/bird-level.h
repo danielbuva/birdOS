@@ -4,7 +4,8 @@
  * says the new one in a datagram. Like the quick panel the bar is drawn on the
  * screen while all other drawing goes to a copy, which is brought to the screen
  * around the bar, so every look has it without knowing about it. A button takes
- * it away at once and then does what it does. Hidden it costs one idle socket. */
+ * it away at once and then does what it does. Hidden it costs one idle socket.
+ * A small message uses the same copy (bird-toast.h). */
 
 #include "bird-level-draw.h"
 
@@ -28,16 +29,36 @@ static __attribute__((noinline, minsize)) void level_open(void) {
         level_fd = fd;
 }
 
-/* Everything but the bar goes from the copy to the screen. */
+static void toast_compose(void);
+static void toast_settle(void);
+static void toast_clear(void);
+static u8 toast_look; /* another program's message may lie in the file */
+static u64 toast_look_ms;
+
+/* Everything but the bar goes from the copy to the screen, if something was drawn. */
 static __attribute__((noinline)) void level_present(void) {
     volatile u32 *to = (volatile u32 *)saver_display;
-    if (!level_owns) return;
-    for (int y = 0; y < (int)RG34XX_FB_HEIGHT; y++) {
-        int row = y * (int)RG34XX_FB_WIDTH, inside = y >= level_at.y0 && y < level_at.y1;
-        for (int x = 0; x < (int)RG34XX_FB_WIDTH; x++)
-            if (!inside || x < level_at.x0 || x >= level_at.x1) to[row + x] = saver_hold[row + x];
+    if (!level_owns || !framebuffer_drawn) return;
+    if (level_up == LEVEL_TOAST) toast_settle();
+    const u32 wide = RG34XX_FB_WIDTH, y0 = (u32)level_at.y0, y1 = (u32)level_at.y1, x1 = (u32)level_at.x1;
+    copy_pixels(to, saver_hold, y0 * wide);
+    for (u32 row = y0 * wide; row < y1 * wide; row += wide) {
+        copy_pixels(to + row, saver_hold + row, (u32)level_at.x0);
+        copy_pixels(to + row + x1, saver_hold + row + x1, wide - x1);
     }
+    copy_pixels(to + y1 * wide, saver_hold + y1 * wide, (RG34XX_FB_HEIGHT - y1) * wide);
+    if (level_up == LEVEL_TOAST) toast_compose();
     framebuffer_barrier();
+    framebuffer_drawn = 0U;
+}
+
+/* From here on all drawing goes to the copy. */
+static __attribute__((noinline, minsize)) void level_own(u32 what) {
+    saver_display = fb;
+    fb = (volatile u8 *)saver_hold;
+    level_owns = 1U;
+    level_up = (u8)what;
+    framebuffer_drawn = 0U;
 }
 
 /* What the bar covered, as the screen is now without it. */
@@ -48,8 +69,7 @@ static __attribute__((noinline, minsize)) void level_uncover(void) {
                 saver_hold[y * (int)RG34XX_FB_WIDTH + x];
 }
 
-static __attribute__((noinline, minsize)) void level_hide(void) {
-    if (!level_up) return;
+static __attribute__((noinline, minsize)) void level_release(void) {
     level_up = 0;
     if (level_owns) {
         level_owns = 0;
@@ -59,6 +79,16 @@ static __attribute__((noinline, minsize)) void level_hide(void) {
     } else
         level_uncover();
     framebuffer_barrier();
+}
+
+static __attribute__((noinline, minsize)) void level_hide(void) {
+    if (level_up == LEVEL_BAR) level_release();
+}
+
+/* Before something else takes the whole screen. */
+static __attribute__((noinline, minsize)) void level_clear(void) {
+    level_hide();
+    toast_clear();
 }
 
 static void level_rect(void *to, int x, int y, int w, int h, unsigned colour) {
@@ -86,17 +116,16 @@ static __attribute__((noinline, minsize)) void level_colours(struct bird_level_c
  * (bird-move.h). */
 static __attribute__((noinline, minsize)) void level_take(void) {
     if (saver == SAVER_PICTURE) stop_saver();
+    toast_clear();
     if (level_up) {
         level_uncover();
     } else if (!saver) {
         finish_slide();
         clip_stop();
         copy_screen(saver_hold, (volatile u32 *)fb);
-        saver_display = fb;
-        fb = (volatile u8 *)saver_hold;
-        level_owns = 1;
+        level_own(LEVEL_BAR);
     }
-    level_up = 1;
+    level_up = LEVEL_BAR;
 }
 
 static __attribute__((noinline, minsize)) void level_show(u32 kind, u32 percent) {
@@ -127,13 +156,16 @@ static __attribute__((noinline, minsize)) void level_show(u32 kind, u32 percent)
     framebuffer_barrier();
 }
 
-/* "Volume 40" or "Brightness 40". Several that wait are one bar, the newest. */
+/* "Volume 40" or "Brightness 40". Several that wait are one bar, the newest.
+ * "Notice": another program left a message (bird-toast.h). */
 static __attribute__((noinline, minsize)) void level_receive(void) {
     char text[24];
     long got, last = 0;
     char kept[sizeof(text)];
-    while ((got = sys_read(level_fd, text, sizeof(text) - 1U)) > 0)
-        for (last = 0; last < got; last++) kept[last] = text[last];
+    while ((got = sys_read(level_fd, text, sizeof(text) - 1U)) > 0) {
+        if (text[0] == 'N') toast_look = 1U, toast_look_ms = 0U;
+        else for (last = 0; last < got; last++) kept[last] = text[last];
+    }
     if (!last) return;
     u32 percent = 0U, at = 0U;
     while (at < (u32)last && kept[at] != ' ') at++;
@@ -146,7 +178,7 @@ static __attribute__((noinline, minsize)) void level_receive(void) {
 
 static __attribute__((noinline, minsize)) u64 level_poll_timeout(u64 timeout_ms) {
     u64 now, wait;
-    if (!level_up) return timeout_ms;
+    if (level_up != LEVEL_BAR) return timeout_ms;
     now = boot_ms();
     wait = level_until_ms > now ? level_until_ms - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;

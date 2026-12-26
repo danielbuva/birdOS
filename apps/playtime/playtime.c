@@ -20,6 +20,7 @@
 #endif
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -431,6 +432,31 @@ static bool add_finished(void)
     return added;
 }
 
+/* Bring over what was written to the old journal after we read it. A writer that
+ * opened it before the swap may write late, so wait until nobody has it open for
+ * writing: only then is a read lease given. Without leases, wait the whole time. */
+static void late_lines(int old, off_t from)
+{
+    char late[4096];
+    signal(SIGIO, SIG_IGN); /* a lease may ask for itself back */
+    for (int tries = 100; tries--; usleep(2000))
+        if (!fcntl(old, F_SETLEASE, F_RDLCK)) {
+            fcntl(old, F_SETLEASE, F_UNLCK);
+            break;
+        }
+    int now = open(file_path("play-log"), O_WRONLY | O_APPEND | O_CLOEXEC);
+    ssize_t n;
+    while (now >= 0 && (n = pread(old, late, sizeof(late), from)) > 0) {
+        if (write(now, late, n) != n) {
+            perror("bird-playtime: play-log");
+            break;
+        }
+        from += n;
+    }
+    if (now >= 0)
+        close(now);
+}
+
 /* Move finished boots into the totals. The totals remember which boots they
  * hold, so a power cut between the two writes cannot count one twice. */
 static void fold(const char *journal, size_t size)
@@ -452,15 +478,8 @@ static void fold(const char *journal, size_t size)
     /* After a game this runs behind the menu, and a line may come meanwhile:
      * the next game's start, or a sleep. It went to the old file. */
     int old = open(file_path("play-log"), O_RDONLY | O_CLOEXEC);
-    if (!fclose(f) && old >= 0 && store("play-log", text, length)) {
-        char late[4096];
-        ssize_t n = pread(old, late, sizeof(late), size);
-        int now = n > 0 ? open(file_path("play-log"), O_WRONLY | O_APPEND | O_CLOEXEC) : -1;
-        if (now >= 0 && write(now, late, n) != n)
-            perror("bird-playtime: play-log");
-        if (now >= 0)
-            close(now);
-    }
+    if (!fclose(f) && old >= 0 && store("play-log", text, length))
+        late_lines(old, size);
     if (old >= 0)
         close(old);
     free(text);

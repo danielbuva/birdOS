@@ -31,7 +31,21 @@ and stopping the charger before deep sleep (with a cable that fails to wake).
 `replay.py` runs `bird-standby` itself in disposable chroots of plain files: random orders of lid, button, cable, TV, games,
 apps that hold a lock, and power offs whose game or save fails, now and then two at once. Whatever it settles in has to be a
 state the model can settle in. The program before the last fix is refused, and so are three models with a rule taken out.
-Deep sleep, `bird-fixed-controls`, `bird-powerstate` and the menu's timer are still only read, not run.
+Deep sleep and `bird-fixed-controls` are still only read here, not run.
+
+## The idle menu
+
+`light.blood` has the menu's own clock: after a minute it dims or shows the screensaver, which dims four minutes later, and it asks for
+sleep after the chosen wait. It runs on behind a shut lid. `light-replay.py` puts the real menu loop and the model through the same
+presses, volume keys, sleeps, cables and open panels: 1,200 of 1,200 random runs agree (2026-12-26, on a PC).
+
+| Found | State |
+| --- | --- |
+| A menu left with the Menu button's panel or a game's page open dimmed but never slept by itself, until the battery was empty | Fixed, `menu-dim-host.c` |
+| Behind a panel or a screensaver, brightness set with the volume keys did not count as somebody being there: sleep could follow seconds later | Fixed with it |
+
+The brightness always comes back, and a menu that slept past its deadline gets a whole wait again after the wake. Left out: a press
+in the microseconds while `bird-standby` reads the brightness, which could bring back the dimmed level until the next brightness key.
 
 ## The empty battery, off
 
@@ -76,6 +90,7 @@ Blood 0.0.21 (tag `v0.0.21`, early pre-alpha). In a container or throwaway direc
 blood pkg lock
 blood test --show-output
 python3 replay.py --runs 100      # Linux, root
+python3 light-replay.py           # needs clang
 ```
 
 Seconds on four cores. Only states are judged, never Blood's liveness, which can pass falsely when

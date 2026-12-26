@@ -280,6 +280,7 @@ static __attribute__((noinline, minsize)) void wb_line(int row, const char *text
                                                        u32 color, int lit, int width) {
     int y = WB_ROW_Y + row * WB_ROW_H;
     u32 room = (u32)(width / 12), taken = 0U;
+    if (lit) look_chosen(y - 2, y - 2 + WB_ROW_H);
     if (lit) rectangle(WB_ROW_X - 2, y - 2, width + 4, WB_ROW_H, wb_skin.selected);
     if (right) {
         taken = (u32)string_length(right);
@@ -573,7 +574,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     rectangle(at.x + (at.w - title) / 2 - 14, at.y + 10, title + 28, 38, wb_skin.ground);
     draw_text_limited(at.x + (at.w - title) / 2, at.y + 19, v->title, 3, wb_skin.current, 16);
     for (int i = 0; i < v->count; i++) {
-        int y = at.y + 62 + i * 50;
+        int y = at.y + 62 + i * (v->count > 5 ? 46 : 50);
         u32 color = i == v->at ? wb_skin.current : wb_skin.text;
         char number[3] = {(char)('1' + i), '.', 0};
         if (i == v->at) rectangle(at.x + 14, y, at.w - 28, 44, wb_skin.selected);

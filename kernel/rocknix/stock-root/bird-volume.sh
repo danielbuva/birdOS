@@ -94,15 +94,26 @@ live_request() {
 	[ "${1:-Z}" != Z ] && [ "${20:-}" = "${TOKEN##*-}" ]
 }
 
-# Match ROCKNIX's five-point key steps. Only explicit changes persist.
+# One key press moves this far: MENU's volume step, 5 without a choice. The
+# controls program steps its bar by the same file.
+STEP_FILE=/storage/bird-data/Bird/state/volume-step
+
+volume_step() {
+	STEP=
+	[ ! -r "$STEP_FILE" ] || IFS= read -r STEP <"$STEP_FILE" || :
+	case "${STEP%% *}" in 2) STEP=2 ;; 10) STEP=10 ;; *) STEP=5 ;; esac
+}
+
+# Only explicit changes persist.
 # A key during route discovery must still update the requested level.
 volume_key() {
 	flock -x 6 || return 1
 	DESIRED_VOLUME=$(saved_volume) || return 1
 	normalize_volume
+	volume_step
 	case "$ACTION" in
-		up|+) DESIRED_VOLUME=$((DESIRED_VOLUME + 5)) ;;
-		down|-) DESIRED_VOLUME=$((DESIRED_VOLUME - 5)) ;;
+		up|+) DESIRED_VOLUME=$((DESIRED_VOLUME + STEP)) ;;
+		down|-) DESIRED_VOLUME=$((DESIRED_VOLUME - STEP)) ;;
 		''|*[!0-9]*) return 1 ;;
 		*) DESIRED_VOLUME=$ACTION ;;
 	esac

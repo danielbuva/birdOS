@@ -7,9 +7,12 @@ mkdir box86
 tar xf /inputs/box86.tgz --strip-components=1 -C box86
 # Buildroot links terminfo into ncurses. Keep the guest lookup name.
 sed -i '/^#define LIBNAME libtinfo6$/a #define ALTNAME "libncurses.so.6"' box86/src/wrapped/wrappedlibtinfo6.c
+export CMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake -S box86 -B box86/build -G Ninja -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
     -DARM_DYNAREC=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-mcpu=cortex-a53 \
+    -DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG" \
     -DCMAKE_EXE_LINKER_FLAGS=-Wl,-z,noexecstack
+python3 -B /recipe/opt-check.py box86/build 3
 ninja -C box86/build -j3 box86
 
 mkdir compat

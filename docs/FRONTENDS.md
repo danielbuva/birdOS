@@ -289,6 +289,10 @@ name every look can use, run [`check-default.sh`](../tools/look/check-default.sh
 A tick while something moves is a shorter time from `look_poll_timeout` and a frame in `look_service`. At rest,
 return `ms` unchanged: no periodic wake-ups.
 
+**Small messages** ("Lizard opens next", "Update available") come by themselves, in the quick panel's colors and letters.
+A look with a panel of its own names `LOOK_TOAST_COLOURS` and its letters. Rows that go down to y 395 call
+`look_chosen(y0, y1)` where the chosen one is drawn, so that a message never covers it ([MENU](MENU.md#the-toast)).
+
 **Shared helpers:** `look_screen()`, and for anything that moves by itself `look_may_animate()`,
 `look_hold_timeout(now, ms)` and `look_hold_over(now)` ([bird-look-run.h](../launcher/bird-look-run.h)).
 `look_may_animate()` is true once the card is open. Built with `-DLOOK_ANIMATE_AFTER_APPS` it waits until

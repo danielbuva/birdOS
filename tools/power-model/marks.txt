@@ -37,3 +37,13 @@ df18658f3897102e  launcher/bird-powerstate.c:mark_empty
 96c997b80b5399e5  launcher/bird-powerstate.c:say_empty
 0067d3f01cc6168d  launcher/bird-powerstate.c:look_for_empty
 5fff6592d2d61b6d  launcher/bird-battery-empty.h
+eeb43e0d610b7d36  launcher/bird-launcher.c:light_menu
+39e26878338a0406  launcher/bird-launcher.c:notice_menu_light
+9032ff32b4125f43  launcher/bird-launcher.c:open_menu_dim
+fea21568e525d323  launcher/bird-launcher.c:plan_menu_sleep
+86d30b163ba25b1e  launcher/bird-launcher.c:menu_sleep_due
+ef9fda6daee2cc09  launcher/bird-launcher.c:menu_dim_allowed
+36f552f895717279  launcher/bird-launcher.c:dim_menu
+2629df12cbdb8e9d  launcher/bird-launcher.c:menu_dim_poll_timeout
+5042aff81d31dcf0  launcher/bird-launcher.c:service_menu_dim
+c96ea0d49e22414a  launcher/bird-launcher.c:note_menu_input

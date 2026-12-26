@@ -11,7 +11,8 @@ recipe=${DSPERATE_RECIPE:-/recipe}
 menu=${GAME_MENU:?}
 work=${DSPERATE_WORK:-/work/dsperate}
 lib=/work/root/target/usr/lib
-run=("$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$lib:$lib/pulseaudio")
+run=("$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$work/sdl:$lib:$lib/pulseaudio")
+sdl=/work/cache/sdl2
 toolchain=/work/root/host/share/buildroot/toolchainfile.cmake
 strip=aarch64-birdos-linux-gnu-strip
 archive=/inputs/providers/dsperate-6e87946d.tar.gz
@@ -30,7 +31,11 @@ done
 # What the volume bar and the menu share with birdOS's other programs.
 cp "$ours"/bird_host.[ch] "$recipe"/bird-{menu-plane,plane-find}.h "$menu/game-menu.h" headers/
 # Its OpenGL ES part stays in, unused: upstream's build without it doesn't compile.
+# Buildroot's toolchain file says -O2 and takes a Release build's own -O3 away,
+# and with -O2 most of the speed we measured is gone (docs/DSPERATE.md).
+fast="-O3 -DNDEBUG"
 opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE="$toolchain" -DCMAKE_BUILD_TYPE=Release
+    -DCMAKE_C_FLAGS_RELEASE="$fast" -DCMAKE_CXX_FLAGS_RELEASE="$fast"
     -DDSPERATE_VERSION=v4.6.0-birdos -DDSPERATE_BIRDOS="$work/headers" -DDSPERATE_TUNE=-mcpu=cortex-a53
     -DDSPERATE_TESTS=OFF -DDSPERATE_HEADLESS=OFF -DDSPERATE_VULKAN=OFF -DDSPERATE_WAYLAND=OFF)
 # Counts from real games, made on a handheld by the same version of the compiler:
@@ -45,7 +50,8 @@ if [[ -f $ours/profile.tar.xz ]]; then
     cmake -S src -B build "${opts[@]}" >/dev/null 2>&1 || true
     sed -i "s/^fingerprint .*/fingerprint $(cat build/pgo-fingerprint)/" profile/MANIFEST
 fi
-cmake -S src -B build "${opts[@]}"
+cmake -S src -B build "${opts[@]}" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+python3 -B "$recipe/opt-check.py" build 3 --last
 ninja -C build -j"${JOBS:-3}" >build.log 2>&1 || { tail -30 build.log >&2; exit 1; }
 if [[ -d profile ]]; then
     # The counts belong to these files, and at most a few functions differ from what was counted.
@@ -58,8 +64,21 @@ install -m755 build/src/frontend/sdl/dsperate root/usr/bin/
 "$strip" --strip-unneeded root/usr/bin/dsperate
 install -m644 "$ours/birdos.ini" root/usr/share/dsperate/
 
-# It has to start with what SYSTEM has, play, and keep a place and a save: a
-# test cartridge writes its save, and the second start goes on from the place.
+# SYSTEM's SDL has no driver without a screen, so the check below gets the same
+# version with only that one. It is in no build.
+mkdir sdl-src
+tar -xf "$sdl/SDL2-$(pkg-config --modversion sdl2).tar.gz" -C sdl-src --strip-components=1
+off=()
+for part in X11 WAYLAND KMSDRM OPENGL OPENGLES VULKAN ALSA PULSEAUDIO PIPEWIRE JACK SNDIO OSS DBUS IBUS LIBSAMPLERATE HIDAPI; do
+    off+=("-DSDL_$part=OFF")
+done
+{ cmake -S sdl-src -B sdl-build -G Ninja -DCMAKE_TOOLCHAIN_FILE="$toolchain" -DCMAKE_BUILD_TYPE=Release \
+    -DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF "${off[@]}" &&
+    ninja -C sdl-build -j"${JOBS:-3}"; } >sdl.log 2>&1 || { tail -30 sdl.log >&2; exit 1; }
+install -Dm755 sdl-build/libSDL2-2.0.so.0 sdl/libSDL2-2.0.so.0
+
+# It has to start with the rest of what SYSTEM has, play, and keep a place and a
+# save: a test cartridge writes its save, and the second start goes on from the place.
 mkdir -p home/.config saves states
 gzip -dc "$ours/save-test.nds.gz" >game.nds
 sed 's/^sink = kms/sink = surface/' "$ours/birdos.ini" >check.ini
@@ -72,6 +91,6 @@ for turn in 1 2; do
     test -n "$(find states -type f -size +100k)"
 done
 grep -q '^state: autoloaded ' check.log
-rm -rf home saves states game.nds build src profile
+rm -rf home saves states game.nds build src profile sdl sdl-src sdl-build
 (cd root && find . -type f -print0 | sort -z | xargs -0 sha256sum) >manifest.sha256
 cat manifest.sha256
