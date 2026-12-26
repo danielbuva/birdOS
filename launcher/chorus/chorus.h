@@ -63,7 +63,7 @@ static struct {
     u64 started;
 } ch_drum = {.root = 99999U};
 
-static u16 chorus_memory[MENU_NODE_COUNT]; /* the row last lit at a station */
+static u16 chorus_memory[MENU_NODES_ALL]; /* the row last lit at a station */
 
 static struct {
     char zone[64];

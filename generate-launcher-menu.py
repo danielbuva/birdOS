@@ -465,7 +465,10 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
             "    unsigned count;",
             "};", "",
             "/* The launcher fills the last ones with the rows of installed apps. */",
-            "static struct menu_node menu_node[MENU_NODE_COUNT + MENU_APPS + HOME_MAX] = {"]
+            "/* Every node there can be: the rows here, one an app, one a Home tile that",
+            " * is not a root. A table a frontend keeps by node has this many. */",
+            "#define MENU_NODES_ALL (MENU_NODE_COUNT + MENU_APPS + HOME_MAX)",
+            "static struct menu_node menu_node[MENU_NODES_ALL] = {"]
     prefix = {"list": "MENU_LIST_", "open": "ACTION_", "power": "ACTION_",
               "setting": "SETTING_", "info": "MENU_INFO_"}
     for n in order:

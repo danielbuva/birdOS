@@ -53,7 +53,7 @@ static struct {
     u64 started;
 } xmb_at = {.root = 99999U};
 
-static u16 xmb_memory[MENU_NODE_COUNT]; /* the row last lit in a category */
+static u16 xmb_memory[MENU_NODES_ALL]; /* the row last lit in a category */
 
 static struct {
     char zone[64];

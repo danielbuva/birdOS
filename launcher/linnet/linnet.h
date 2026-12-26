@@ -38,7 +38,7 @@ static u32 ln_blank_wash = ~0U;
 static u64 ln_turn_started, ln_next_ms;
 static int ln_turning, ln_turn_back, ln_shown;
 static u32 ln_shown_root = ITEM_NONE;
-static u16 ln_memory[MENU_NODE_COUNT];  /* the row last lit under a root */
+static u16 ln_memory[MENU_NODES_ALL];  /* the row last lit under a root */
 
 /* Further down in the launcher. */
 static void move_selection(int direction, u32 steps);

@@ -5601,7 +5601,9 @@ static __attribute__((noinline, minsize)) int selected_can_be_favorite(void) {
 #define RANDOM_GAMES 3U  /* any game */
 /* What X picks from. */
 static __attribute__((noinline, minsize)) u32 random_scope(void) {
-    u32 item = item_on_row(selection), node = item & ITEM_INDEX;
+    u32 item = item_on_row(selection);
+    /* On a page the row's own node: a Home tile's item may not be a node. */
+    u32 node = view == VIEW_MENU ? selected_node() : 0U;
     if (view == VIEW_ADD || view == VIEW_SEARCH) return RANDOM_NONE;
     /* A kid stays in the list on the screen. */
     if (menu_lock == MENU_LOCK_KIDS)

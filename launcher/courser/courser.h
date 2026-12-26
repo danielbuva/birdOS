@@ -77,7 +77,7 @@ static struct {
     int from_x, from_y;         /* the marker's start */
 } cr_at;
 
-static u16 cr_stop[MENU_NODE_COUNT];    /* the row last lit on a page or list */
+static u16 cr_stop[MENU_NODES_ALL];    /* the row last lit on a page or list */
 static int cr_way;                      /* the way the last line change went */
 static int cr_shown;
 static u64 cr_next_ms;

@@ -530,7 +530,8 @@ static void ckt_sky(u32 root) {
         {0xa5ddd6U, 0xcdeee9U}, {0xc4d2eeU, 0xdfe7f8U}, {0xcfcfddU, 0xe6e6efU},
         {0x3a3f7aU, 0x565c99U} /* Quit: evening */, {0x9fdcffU, 0xc9ecffU}, {0xffd79aU, 0xffe9c4U},
     };
-    u32 high = sky[root][0], low = sky[root][1];
+    u32 at = root <= MENU_ROOTS ? root : 0U; /* a console or a game tile */
+    u32 high = sky[at][0], low = sky[at][1];
     ckt_box(0, 0, CKT_WIDE, 220, high);
     ckt_box(0, 220, CKT_WIDE, CKT_HIGH - 220, low);
     int night = root == MENU_NODE_QUIT;

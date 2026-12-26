@@ -4,7 +4,7 @@
 
 #include "../xmbird/zones.generated.h"
 
-static u16 jot_memory[MENU_NODE_COUNT]; /* the row last lit under a root */
+static u16 jot_memory[MENU_NODES_ALL]; /* the row last lit under a root */
 
 static struct {
     char zone[64];

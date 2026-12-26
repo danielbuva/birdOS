@@ -356,7 +356,7 @@ static void fam_home(void) {
     char title[48];
     first = fam_first_root = fam_window();
     for (u32 n = 0U; n < FAM_PER && first + n < count; n++) {
-        u32 row = first + n, node = item_on_row(row) & ITEM_INDEX;
+        u32 row = first + n, node = menu_row[row]; /* a root or a tile, on Home */
         int x = fam_slot_x(n);
         u32 lit = row == selection;
         fam_picture_art(x + (FAM_SLOT - FAM_BIG_W) / 2, FAM_ART_Y - (lit ? 8 : 0),

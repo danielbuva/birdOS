@@ -311,7 +311,10 @@ struct menu_setting {
 };
 
 /* The launcher fills the last ones with the rows of installed apps. */
-static struct menu_node menu_node[MENU_NODE_COUNT + MENU_APPS + HOME_MAX] = {
+/* Every node there can be: the rows here, one an app, one a Home tile that
+ * is not a root. A table a frontend keeps by node has this many. */
+#define MENU_NODES_ALL (MENU_NODE_COUNT + MENU_APPS + HOME_MAX)
+static struct menu_node menu_node[MENU_NODES_ALL] = {
     [MENU_NODE_HOME] = {"HOME", 0, 0, 0, MENU_KIND_PAGE, 0, 0, 1, 11, 0},
     [MENU_NODE_PLAY] = {"PLAY", "menu-play", 0, 0, MENU_KIND_PAGE, 0, 0, 12, 4, 0},
     [MENU_NODE_LISTEN] = {"LISTEN", "menu-listen", 0, 0, MENU_KIND_LIST, MENU_LIST_LISTEN, 0, 0, 0, 0},
