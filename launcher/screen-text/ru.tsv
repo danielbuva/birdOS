@@ -1095,8 +1095,8 @@ Y AUTO PICTURES: ON   B BACK	Y АВТОКАРТИНКИ: ДА   B НАЗАД
 Y AUTO PICTURES: OFF   B BACK	Y АВТОКАРТИНКИ: НЕТ   B НАЗАД
 X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X ПОКАЗАТЬ   Y АВТОКАРТИНКИ: ДА   B НАЗАД
 X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X ПОКАЗАТЬ   Y АВТОКАРТИНКИ: НЕТ   B НАЗАД
-Y AUTO PICTURES: ON   B STOP, KEEPS WHAT IS DONE	Y АВТОКАРТИНКИ: ДА   B СТОП
-Y AUTO PICTURES: OFF   B STOP, KEEPS WHAT IS DONE	Y АВТОКАРТИНКИ: НЕТ   B СТОП
+Y AUTO PICTURES: ON   B STOP, SAVE AND QUIT	Y АВТОКАРТИНКИ: ДА   B СТОП, СОХРАНИТЬ И ВЫЙТИ
+Y AUTO PICTURES: OFF   B STOP, SAVE AND QUIT	Y АВТОКАРТИНКИ: НЕТ   B СТОП, СОХРАНИТЬ И ВЫЙТИ
 Shall I find pictures for new games, whenever Wi-Fi is on?	ИСКАТЬ КАРТИНКИ ДЛЯ НОВЫХ ИГР, КОГДА ЕСТЬ WI-FI?
 PICTURES FOR YOUR GAMES	КАРТИНКИ ДЛЯ ВАШИХ ИГР
 Get pictures for new	ЗАГРУЖАТЬ КАРТИНКИ

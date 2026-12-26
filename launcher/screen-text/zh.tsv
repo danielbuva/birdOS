@@ -1095,8 +1095,8 @@ Y AUTO PICTURES: ON   B BACK	Y 自动图片: 开   B 返回
 Y AUTO PICTURES: OFF   B BACK	Y 自动图片: 关   B 返回
 X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X 查看   Y 自动图片: 开   B 返回
 X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X 查看   Y 自动图片: 关   B 返回
-Y AUTO PICTURES: ON   B STOP, KEEPS WHAT IS DONE	Y 自动图片: 开   B 停止，保留已完成的
-Y AUTO PICTURES: OFF   B STOP, KEEPS WHAT IS DONE	Y 自动图片: 关   B 停止，保留已完成的
+Y AUTO PICTURES: ON   B STOP, SAVE AND QUIT	Y 自动图片: 开   B 停止，保存并退出
+Y AUTO PICTURES: OFF   B STOP, SAVE AND QUIT	Y 自动图片: 关   B 停止，保存并退出
 Shall I find pictures for new games, whenever Wi-Fi is on?	开着 Wi-Fi 时，要自动找新游戏的图片吗？
 PICTURES FOR YOUR GAMES	游戏图片
 Get pictures for new	要自动获取

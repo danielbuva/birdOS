@@ -111,6 +111,7 @@ static void film_press(void) {
 
 static long film_wait(struct pollfd *polls, u64 count, const struct timespec *timeout) {
     u64 end = timeout ? film_ms + (u64)timeout->sec * 1000 + (u64)timeout->nsec / 1000000 : ~0ULL;
+    if (!film_script) return 0; /* tools/plumage/reader.c: no buttons, nothing is ever waiting */
     if (film_pad_at >= film_pad_count) {
         if (!film_button) film_read_script();
         if (film_due > end) {
