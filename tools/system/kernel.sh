@@ -326,6 +326,11 @@ records_beside=1
 # Test kernels only, with early_marks=1: the entry, the bounce buffer and the page allocator apart.
 early_spans=0
 [ "$early_spans" = 0 ] || recipe_patch "$recipe/early-spans.patch" -p1 --fuzz=0
+# A driver that comes before the pin controller is tried again. Its error line went out on the
+# serial port at 115,200 baud, 7 ms of standing still on A in every start
+# (docs/LINUX_BEFORE_MENU.md#a-line-on-the-serial-port).
+quiet_retry=0
+[ "$quiet_retry" = 0 ] || recipe_patch "$recipe/quiet-retry.patch" -p1 --fuzz=0
 # Six pieces for the kernel after next, each off until the complete guest and A have run it
 # (docs/LINUX_BEFORE_MENU.md#what-a-start-does-with-names and
 # docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu). Files in /dev are made beside the start,

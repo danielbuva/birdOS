@@ -1,0 +1,43 @@
+A driver that comes too early says nothing on the serial port.
+"quiet" still prints errors, and the port takes 5.9 ms for 68 characters while the start waits.
+The USB driver's "Couldn't request ID GPIO" only means that the pin controller isn't there yet:
+Linux tries again once it is. dev_err_probe() keeps that apart from a real failure, which is still
+printed, and keeps the reason for /sys/kernel/debug/devices_deferred. The display's line is of the
+same kind and comes only when its parts are late.
+--- a/drivers/gpu/drm/sun4i/sun4i_drv.c
++++ b/drivers/gpu/drm/sun4i/sun4i_drv.c
+@@ -90,7 +90,7 @@
+ 
+ 	ret = component_bind_all(drm->dev, drm);
+ 	if (ret) {
+-		dev_err(drm->dev, "Couldn't bind all pipelines components\n");
++		dev_err_probe(drm->dev, ret, "Couldn't bind all pipelines components\n");
+ 		goto cleanup_mode_config;
+ 	}
+ 
+--- a/drivers/phy/allwinner/phy-sun4i-usb.c
++++ b/drivers/phy/allwinner/phy-sun4i-usb.c
+@@ -827,17 +827,15 @@
+ 
+ 	data->id_det_gpio = devm_gpiod_get_optional(dev, "usb0_id_det",
+ 						    GPIOD_IN);
+-	if (IS_ERR(data->id_det_gpio)) {
+-		dev_err(dev, "Couldn't request ID GPIO\n");
+-		return PTR_ERR(data->id_det_gpio);
+-	}
++	if (IS_ERR(data->id_det_gpio))
++		return dev_err_probe(dev, PTR_ERR(data->id_det_gpio),
++				     "Couldn't request ID GPIO\n");
+ 
+ 	data->vbus_det_gpio = devm_gpiod_get_optional(dev, "usb0_vbus_det",
+ 						      GPIOD_IN);
+-	if (IS_ERR(data->vbus_det_gpio)) {
+-		dev_err(dev, "Couldn't request VBUS detect GPIO\n");
+-		return PTR_ERR(data->vbus_det_gpio);
+-	}
++	if (IS_ERR(data->vbus_det_gpio))
++		return dev_err_probe(dev, PTR_ERR(data->vbus_det_gpio),
++				     "Couldn't request VBUS detect GPIO\n");
+ 
+ 	if (of_property_present(np, "usb0_vbus_power-supply")) {
+ 		data->vbus_power_supply = devm_power_supply_get_by_reference(dev,

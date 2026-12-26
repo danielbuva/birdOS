@@ -10,6 +10,9 @@ Each Image must number the built-in devices as tools/system/dev-table.txt
 does, at three power-chip bus speeds: a driver order that only holds when the
 bus is fast is a race. Prints the median time of each milestone too. Those
 are emulated times. Use them to compare two kernels, never as device latency.
+The serial port takes no time here, but 87 us a character on the device, and
+Linux stands still for it. So what "quiet" still prints is counted, and more
+of it than the first image prints is a fault.
 Needs aarch64-linux-gnu-gcc (or CC) and cpio.
 --all-devices additionally compares every reported sysfs number/path and
 class mapping with the first image of each matched run. It requires the
@@ -131,6 +134,12 @@ def boot(qemu, dtb, image, work, slow):
         guest.kill()
         guest.wait()
 
+
+def on_the_port(text):
+    """The kernel messages that went out on the serial port, before /init says anything."""
+    return [line for line in text.partition('NODE ')[0].split('\n') if line.strip()]
+
+
 def inventory_differences(control, observed):
     """Exact differences of every reported number/path or class mapping."""
     return [(name, control.get(name), observed.get(name))
@@ -182,12 +191,14 @@ def main():
             card.truncate(64 << 20)
         times = {name: [] for name, _, _ in trials}
         said = {name: set() for name in times}
+        port = {name: [] for name in times}
         for slow in SLOW:
             for _ in range(3):
                 control = None
                 for name_of, tree, kernel in trials:
                     text = boot(qemu, tree, kernel, work, slow)
                     said[name_of].update(re.findall(r'^<\d+>\[ *[\d.]+\] (.*)$', text, re.M))
+                    port[name_of] = max(port[name_of], on_the_port(text), key=lambda x: sum(map(len, x)))
                     have = dict(re.findall(r'^NODE (\S+) (\S+)$', text, re.M))
                     for error in early_errors(want, have, args.all_devices):
                         failed = True
@@ -215,6 +226,13 @@ def main():
     for image, runs in times.items():
         print(image, ', '.join(f'{mark} {statistics.median(r[mark] for r in runs):.0f}'
                                for mark in MARKS), '(emulated ms)')
+    most = None
+    for image, lines in port.items():
+        letters = sum(len(line) + 2 for line in lines)
+        most = letters if most is None else most
+        failed |= letters > most
+        print(f'{image}: {letters} characters on the serial port before /init, '
+              f'{letters * 10 / 115.2:.1f} ms on the device', *lines, sep='\n    ')
     print('FAIL' if failed else f'PASS: {len(want)} built-in devices keep their numbers'
           + ('; complete reported sysfs mapping matches control' if args.all_devices else ''))
     return failed

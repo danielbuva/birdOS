@@ -33,6 +33,11 @@ assert not list(early(want, sample, True))
 assert list(early(want, {**sample, "+udc:" + udc: "/devices/other/udc/" + udc}, True))
 print("Early menu nodes and USB identity cases passed")
 
+port = check["on_the_port"]
+assert port("NODE early:13:68 /devices/pad\n<3>[ 0.1] x: late\n") == []
+assert port("[ 0.1] x: too early\n\nNODE early:13:68 /devices/pad\n<3>[ 0.1] x: too early\n") == ["[ 0.1] x: too early"]
+print("Lines on the serial port before /init are told from the log")
+
 # Exercise the exact opt-in kernel recipe block without building a kernel.
 # The normal audited cuts remain absent; alternatives stay isolated.
 recipe = (root / "tools/system/kernel.sh").read_text()
