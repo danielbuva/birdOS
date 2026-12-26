@@ -55,10 +55,14 @@ words on its face in place of each row's picture.
 * Curved or bent surfaces, such as a page turning. (Words and pictures can be turned and stretched, and a
   picture or a game's picture laid into any four corners. This is flat mapping, not true perspective, and
   glide of an angle is in whole steps. Letters in the menu's own lettering for other scripts stay straight.)
-* Effects worked out pixel by pixel, such as liquid, wax, water or ripples.
+* Effects worked out pixel by pixel, such as liquid or wax. There are two that change what is under them: a
+  ripple and a mirror below a line ("Water below a line" in the editor). With either on the screen, all of it
+  is drawn again for each frame, which is the most a theme can cost; its power on a handheld is unmeasured.
 * Zooming or sliding the whole screen as it was.
 * Anything from data the program is not given: sightings, several games' pictures of different systems.
-* Sound and video.
+* Video, and music. A theme can have short sounds of its own for moving, opening, going back and two other
+  presses: the editor makes them the handheld's kind of WAV and puts them in `Bird/app-files/wren/sounds/`,
+  where `themes.py` takes them as it takes a look's ([FRONTENDS](FRONTENDS.md)).
 * New buttons, pages or places in the menu.
 
 Only the three looks above are remade. Each other look is more work, and one that needs something in this list
@@ -68,9 +72,12 @@ needs a new shape or a new fact in the machine first.
 
 The menu runs as root and a theme can come from a stranger. When a program is loaded, every step, jump and call
 of the menu's functions is checked, and a version number refuses one made for a newer menu. When it runs,
-every index is checked, and a frame ends after a set number of steps or 100 ms. A theme that fails or draws
-nothing gives way to a plain list. The panel on the Menu button and the menu's messages have room a theme
-cannot fill. Nothing a theme moves goes on 60 seconds after the last press. The start's safeguards for a
+every index is checked, and a frame ends after a set number of steps or 100 ms. A frame that is only late is
+left out; five in a row, too many steps or a failed check stop the program, and a plain list takes its place, as
+it does for a theme that draws nothing. A program is read from the start's copy alone, the one that was tried;
+the card's file brings pictures and letters. The panel on the Menu button is the menu's own and has **Built-in
+menu** ([MENU](MENU.md#the-quick-panel)), so a theme that shows nothing one can use has a way out besides L2+R2.
+The menu's messages have room a theme cannot fill. Nothing a theme moves goes on 60 seconds after the last press. The start's safeguards for a
 person's own file apply ([ES_THEMES](ES_THEMES.md#a-persons-own-theme-in-the-start)).
 
 A separate review on 2026-12-26 found no way to read or write memory or files. It found that a frame's time was

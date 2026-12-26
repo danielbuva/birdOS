@@ -25,6 +25,7 @@ export const PARTS = {
   text: { label: 'Words', fields: [F('content', 'Says', '"Hello"', 'content'), F('x', 'Across', 360), F('y', 'Line it stands on', 80), F('w', 'Widest', 400), ...letters(28), F('align', 'Lined up', 'CENTER', 'pick', { options: [['LEFT', 'From the left'], ['CENTER', 'Middle'], ['RIGHT', 'To the right']] }), F('color', 'Colour', '#ffffff', 'color'), turned()] },
   picture: { label: 'Your picture', fields: [F('picture', 'Picture', '', 'picture'), ...place(280, 160, 160, 160), F('alpha', 'Solid, 0 to 256', 256), turned(), leaning()] },
   cover: { label: "Game's picture", fields: [...place(470, 100, 210, 260), F('row', 'Of which row', 'sel'), F('fit', 'Fit', 'CONTAIN', 'pick', { options: [['CONTAIN', 'All of it'], ['COVER', 'Fill the space'], ['STRETCH', 'Stretched']] }), F('radius', 'Round corners', 12), turned(), leaning()] },
+  water: { label: 'Water below a line', fields: [F('y', 'Where the water starts', 300), F('h', 'How deep', 180), F('strength', 'Reflection, 0 to 256', 120), F('far', 'Ripple, points', 3), F('every', 'Ripple spacing', 24), F('speed', 'Ripple speed', 4)] },
   cube: { label: 'Turning cube', fields: [F('x', 'Middle, across', 360), F('y', 'Middle, down', 228), F('r', 'Size', 150), F('turn', 'Turning time, ms', 300), F('sway', 'Idle sway', 40), F('color', 'Glass', '#6b4fd8', 'color'), F('color2', 'Edges', '#c9bcff', 'color'), F('color3', 'Letters', '#ffffff', 'color')] },
   trail: { label: 'Stroke of characters', fields: [F('x', 'From, across', 360), F('y', 'From, down', 420), F('x1', 'To, across', 360), F('y1', 'To, down', 140), F('chars', 'Characters (empty: follow the slope)', '', 'words'), F('grown', 'Drawn so far, 0 to 256', 256), ...letters(18), F('color', 'Colour', '#b08050', 'color')] },
   scatter: { label: 'Cloud of characters', fields: [F('x', 'Middle, across', 360), F('y', 'Middle, down', 150), F('w', 'Half as wide', 60), F('h', 'Half as high', 30), F('count', 'How many', 60), F('chars', 'Characters', '@&', 'words'), F('seed', 'Which scatter', 1), ...letters(18), F('color', 'Colour', '#5fbf5f', 'color'), F('color2', 'Second colour', '#b8e06a', 'color'), F('share2', 'Second, in 100', 30), F('color3', 'Third colour', '#ff9ac0', 'color'), F('share3', 'Third, in 100', 8)] },
@@ -186,6 +187,12 @@ export function write(project) {
         if (corners) line(`${pad}gameCorners(${v('row')}, ${wide()}, ${high()}, ${corners});`);
         else line(`${pad}gamePicture(${v('row')}, ${left()}, ${top()}, ${wide()}, ${high()}, ${v('fit')}, ${num('radius')});`);
         break;
+      case 'water': {
+        const speed = v('speed');
+        line(`${pad}mirror(${num('y')}, ${num('h')}, ${v('strength')});`);
+        line(`${pad}ripple(${num('y')}, ${num('h')}, ${num('far')}, ${num('every')}, time() * (${speed}) / 16);`);
+        if (speed !== '0') line(`${pad}wake(33);`);
+      } break;
       case 'trail':
         uses.add('glyph').add('trail');
         line(`${pad}trail(${face()}, ${X('x')}, ${Y('y')}, ${X('x1')}, ${Y('y1')}, ${num('grown')}, ${v('color')}, ${quoted(p.chars)});`);

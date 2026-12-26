@@ -9,7 +9,11 @@
 #include "bird-quick-style.h"
 
 static const u8 quick_offer[] = {MENU_NODE_PLAY_SEARCH, QUICK_RANDOM, QUICK_BRIGHTNESS,
-                                 MENU_NODE_MANAGE_NETWORK_WIFI, MENU_NODE_QUIT_SLEEP};
+                                 MENU_NODE_MANAGE_NETWORK_WIFI, MENU_NODE_QUIT_SLEEP,
+#ifdef LOOK_WAY_BACK
+                                 QUICK_WAY_BACK,
+#endif
+};
 static u8 quick_row[sizeof(quick_offer)];
 static u32 quick_count, quick_at;
 static u64 quick_light_max;
@@ -271,6 +275,9 @@ static __attribute__((noinline, minsize)) void quick_draw(int whole) {
         quick_text(&s, 0, left + 24, mid,
                    what == QUICK_RANDOM ? menu_word[WORD_RANDOM_GAME]
                    : what == QUICK_BRIGHTNESS ? menu_word[WORD_BRIGHTNESS]
+#ifdef LOOK_WAY_BACK
+                   : what == QUICK_WAY_BACK ? menu_word[WORD_BUILT_IN_MENU]
+#endif
                                               : menu_node_label(what),
                    tone, back);
         if (what == QUICK_BRIGHTNESS) {
@@ -335,6 +342,13 @@ static __attribute__((noinline, minsize)) int quick_open(void) {
         u32 what = quick_offer[i];
 #ifdef LOOK_PANEL_SURPRISE
         if (menu_lock && what != QUICK_RANDOM) continue;
+#endif
+#ifdef LOOK_WAY_BACK
+        /* Once the card is there; not under a lock, as no setting is. */
+        if (what == QUICK_WAY_BACK) {
+            if (LOOK_WAY_BACK_WHEN && storage_ready && !menu_lock) quick_row[quick_count++] = (u8)what;
+            continue;
+        }
 #endif
         if (what == QUICK_RANDOM ? !catalog.entry_count
             : what == QUICK_BRIGHTNESS ? !quick_has_light()
@@ -470,6 +484,14 @@ static __attribute__((noinline, minsize)) int quick_press(u32 code) {
         int shown_only = menu_lock != 0U;
 #else
         int shown_only = menu_lock == MENU_LOCK_KIDS;
+#endif
+#ifdef LOOK_WAY_BACK
+        /* As the theme's own row: the updater asks before it goes back. */
+        if (what == QUICK_WAY_BACK) {
+            if (write_app_request(LOOK_WAY_BACK) < 0 || save_ui_resume() != 0) return ACTION_NONE;
+            selected_status = "OPENING";
+            return ACTION_OPEN_APP;
+        }
 #endif
         if (what == QUICK_RANDOM && shown_only) {
             quick_kid_random();

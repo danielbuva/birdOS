@@ -26,7 +26,7 @@
 static u32 pl_back[PLW * PLH] __attribute__((aligned(4096)));
 
 struct pl_rect { int x0, y0, x1, y1; };
-enum { PL_FILL = 1, PL_PUT, PL_SCALED, PL_GAMES, PL_SAY, PL_GRAD, PL_TRI, PL_TURNED };
+enum { PL_FILL = 1, PL_PUT, PL_SCALED, PL_GAMES, PL_SAY, PL_GRAD, PL_TRI, PL_TURNED, PL_WAVE, PL_MIRROR };
 enum { PL_FROM_PICTURE, PL_FROM_GAME, PL_FROM_LETTER }; /* what a turned thing is cut from */
 struct pl_thing {
     struct pl_rect box;
@@ -50,6 +50,7 @@ static struct {
 } pl_page; /* all zeros, so it takes no room in the program file */
 static u8 pl_whole_once; /* the screen has been drawn whole once */
 static struct pl_rect pl_clip; /* while drawing */
+static u8 pl_effect; /* the list changes what is under it: it is drawn whole each time */
 
 /* ---- pixels. A colour is AARRGGBB, a picture's are already multiplied by it ---- */
 
@@ -318,6 +319,38 @@ static void pl_paint_turned(const struct pl_thing *t) {
     }
 }
 
+/* ---- effects on what is drawn already (script.h) ---- */
+
+static int ms_sin(int a);
+
+/* Rows from t->y pushed sideways in a wave: t->w points far at most, t->h rows,
+ * a wave every t->extra rows, t->corner 1024ths of a turn along. */
+static void pl_paint_wave(const struct pl_thing *t) {
+    static u32 line[PLW];
+    for (int y = pl_most(t->box.y0, pl_clip.y0); y < t->box.y1 && y < pl_clip.y1; y++) {
+        int by = ms_sin((y - t->y) * 1024 / t->extra + t->corner) * t->w / 1024;
+        u32 *row = pl_back + y * PLW;
+        if (!by) continue;
+        for (int x = 0; x < PLW; x++) line[x] = row[x];
+        for (int x = 0; x < PLW; x++) {
+            int from = x - by;
+            row[x] = line[from < 0 ? 0 : from >= PLW ? PLW - 1 : from];
+        }
+    }
+}
+
+/* What is above row t->y shown upside down below it, t->h rows, t->tone of 256
+ * strong at the top and fading to nothing. */
+static void pl_paint_mirror(const struct pl_thing *t) {
+    for (int y = pl_most(t->box.y0, pl_clip.y0); y < t->box.y1 && y < pl_clip.y1; y++) {
+        int down = y - t->y, from = t->y - 1 - down;
+        u32 share = t->tone * (u32)(t->h - down) / (u32)t->h;
+        u32 *row = pl_back + y * PLW;
+        if (from < 0 || !share) continue;
+        for (int x = 0; x < PLW; x++) row[x] = pl_between(row[x], pl_back[from * PLW + x], share);
+    }
+}
+
 /* ---- letters ---- */
 
 static const struct pl_font *pl_font_of(int id) {
@@ -507,7 +540,9 @@ static int pl_inside(const struct pl_rect *in, const struct pl_rect *of) {
 
 /* All of the list inside one rectangle, but for what is under something solid. */
 static void pl_paint(const struct pl_rect *clip) {
+    static const struct pl_rect all = {0, 0, PLW, PLH};
     u32 solid[16], solids = 0U;
+    if (PL_PROGRAMS && pl_effect) clip = &all;
     pl_clip = *clip;
     for (u32 i = pl_page.count; i-- && solids < 16U;)
         if (pl_page.thing[i].solid) solid[solids++] = i;
@@ -526,6 +561,8 @@ static void pl_paint(const struct pl_rect *clip) {
         case PL_GRAD: if (PL_PROGRAMS) pl_paint_grad(t); break;
         case PL_TRI: if (PL_PROGRAMS) pl_paint_tri(t); break;
         case PL_TURNED: if (PL_PROGRAMS) pl_paint_turned(t); break;
+        case PL_WAVE: if (PL_PROGRAMS) pl_paint_wave(t); break;
+        case PL_MIRROR: if (PL_PROGRAMS) pl_paint_mirror(t); break;
         default: pl_paint_say(t); break;
         }
     }
@@ -555,7 +592,7 @@ static void pl_changed(struct pl_rect *rects, u32 *count, struct pl_rect box) {
 
 static void pl_begin(void) {
     pl_page.count = pl_page.word = 0U;
-    pl_page.left = PL_WORK;
+    pl_page.left = PL_WORK, pl_effect = 0;
     pl_fill(0, 0, PLW, PLH, 0, 0xff101014U); /* under it all */
 }
 

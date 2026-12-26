@@ -505,7 +505,9 @@ int main(void)
     }
 out:
     told_twice(); /* a word for this menu is not for the next one */
-    if (!quit && !gone_on)
+    if (quit)
+        say("quit", "");        /* so that no sound and no picture of the game comes back for a moment */
+    else if (!gone_on)
         give_back(); /* a choice that failed has given back already */
     kit_on_show(NULL);
     kit_close();
