@@ -8,7 +8,8 @@ masked pointers and mirrors. It copies new functions over old ones and runs them
 results into two numbers. The interpreter, the translator, and the translator on its second thread
 (three runs, because that one depends on timing) have to come to the same two numbers.
 
-On 2026-12-26 the build of August 2025 went wrong in 16 of 100 programs, December's in none of 240.
+On 2026-12-26 the version of build 22 went wrong in 23 of 100 programs, build 23's in 20 (most of them write code
+through another mirror of its address), December's with its repairs in none of 240.
 How to go on from a program that differs: tools/a53/gaming-trial/psx/README.md.
 """
 import random
