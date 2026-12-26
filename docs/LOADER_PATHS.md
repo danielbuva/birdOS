@@ -106,5 +106,7 @@ It may come back to the locked part or restart. The [agreement](LOADER_LOCK.md#t
 ## Open
 
 - [The model](../tools/loader-model/README.md) has the three crashes of the locked part in it and agrees: at most 12 starts without a person.
-- The emulated screen says about once in 200 starts that a command came too early after its reset, by 0.1 to 2 ms, always in a start that U-Boot finishes. **Most likely not the loader's:** the third time (2026-12-26) the
-  emulator's record shows Linux at work between the reset and that command, so it was Linux's own screen driver. It waits by ticks, and a busy emulator delivers those late. Seven repeats were clean.
+- The emulated screen says now and then that a command came too early after its reset. **It isn't the loader's.** 370 repeats with every wait written down (2026-12-26): 3 of 340 beside two other emulators
+  waited 8.7 to 9.7 ms instead of 10, and none of 30 alone, where the shortest was 13.8. Each time Linux's own screen driver was waiting, which does so only if the loader left the screen alone. It counts Linux's ticks,
+  and a busy emulator delivers those late, so the wait begins with an old tick. A handheld could cut it short by as much as its ticks are late, for which interrupts would have to be off that long.
+  Linux's own driver for the original screen's chip waits only 5 ms there, so 5 are to spare. The revised screen's chip isn't known.
