@@ -107,9 +107,10 @@ class Handheld(built.BuildFixture):
     def put_loader(self, loader):
         put(self.root, "disk", bytes(8192) + loader + bytes(8192))
 
-    def card(self, *answers, running=None):
+    def card(self, *answers, running=None, spared=False):
         """The console as it would start now: it runs what the selector names."""
-        put(self.root, "cmdline", f"quiet bird_release={running or u.selected(self.flash/u.SELECTOR)}\n".encode())
+        put(self.root, "cmdline", (f"quiet bird_release={running or u.selected(self.flash/u.SELECTOR)}"
+                                   + " bird.spare=1" * spared + "\n").encode())
         return h.Card(flash=self.flash, data=self.data, work=self.root/"run", disk=self.root/"disk", cmdline=self.root/"cmdline",
                       power=self.root/"power", writable=lambda flash, at: contextlib.nullcontext(flash),
                       console=Answers(*answers))
@@ -215,11 +216,11 @@ class Handheld(built.BuildFixture):
                 stopped = self.word.stopped + (word == u.TRIAL_TRIED)
                 self.settle("v1")
                 self.assertEqual((self.selects(), self.word.value, self.word.stopped), (("v1", "v1"), 0, stopped))
-                card = self.card(running="v1")
+                card = self.card(*[False] * bool(word), running="v1")  # Stay.
                 with contextlib.redirect_stdout(io.StringIO()):
                     h.run(card, [])
                 # With the word gone nothing says whether it was ever tried.
-                self.assertEqual("THE LAST UPDATE DID NOT START" in card.console.shown[0], bool(word))
+                self.assertEqual("THE OTHER VERSION DID NOT START" in card.console.shown[0], bool(word))
                 self.assertFalse((self.data/h.NOT_STARTED).exists())
 
     def test_a_try_that_ends_in_the_old_build_stops_the_watchdog(self):
@@ -284,6 +285,100 @@ class Handheld(built.BuildFixture):
         status, shown = self.press(False, True)  # Not keep, go back.
         self.assertEqual(status, h.RESTART, shown)
         self.assertEqual((self.selects(), self.word.value), (("v1", "v1"), 0))
+
+    # ---- the loader's spare build ----
+    def updated(self):
+        """v2 has started and been promoted: the spare is v1."""
+        def every(flash, running=None):  # The fixture's selectors lack the words a spare needs.
+            if running in (None, u.selected(flash/u.SELECTOR)):
+                return u.plain_selector(flash/u.SELECTOR)[0]
+        patcher = patch.object(u, "spare_text", every)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.tried()
+        self.settle("v2")
+        spare = (self.flash/u.SPARE_SELECTOR).read_bytes()
+        self.assertIn(b"bird.spare=1", spare.split())
+        self.assertEqual(spare.replace(b" bird.spare=1", b""),
+                         (self.flash/"bird-releases/v1/extlinux/extlinux.conf").read_bytes())
+
+    def spare_start(self, running, *answers):
+        """A new start by the loader's spare, then supervisor.sh's two steps."""
+        (self.root/"bird-spare-settled").unlink(missing_ok=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            h.settle_trial(self.card(running=running, spared=True))
+        card = self.card(*answers, running=running, spared=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = h.said_note(card)
+        self.assertEqual(card.console.answers, [], card.console.shown)
+        return status, card.console.shown
+
+    def test_the_spare_is_stayed_with_and_said_once(self):
+        self.updated()
+        status, shown = self.spare_start("v1", False)  # Or no answer: the same.
+        self.assertEqual(status, 0, shown)
+        self.assertIn("THE OTHER VERSION DID NOT START", shown[0])
+        self.assertEqual(self.selects(), ("v1", "v1"))
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(),
+                         (self.flash/"bird-releases/v1/extlinux/extlinux.conf").read_bytes())
+        self.assertFalse((self.flash/u.SPARE_SELECTOR).exists())
+        self.assertFalse((self.data/h.NOT_STARTED).exists())
+        self.assertEqual(u.stored_builds(self.data), ["v1", "v2"])  # Nothing deleted.
+        card = self.card(running="v1")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(h.said_note(card), 0)
+        self.assertEqual(card.console.shown, [])
+
+    def test_the_newer_version_is_tried_again_and_the_older_is_its_spare(self):
+        self.updated()
+        status, shown = self.spare_start("v1", True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual((self.selects(), self.word.value), (("v1", "v2"), u.TRIAL_ARMED))
+        self.settle("v1")  # Not restarted yet.
+        self.assertEqual((self.selects(), self.word.value), (("v1", "v2"), u.TRIAL_ARMED))
+        self.word.value = u.TRIAL_TRIED
+        self.settle("v2")
+        self.assertEqual(self.selects(), ("v2", "v2"))
+        self.assertEqual(u.selected(self.flash/u.SPARE_SELECTOR), "v1")
+
+    def test_a_newer_spare_is_stayed_with_too(self):
+        self.updated()
+        status, shown = self.press(False, True)  # Not keep, go back: the spare is v2.
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(u.selected(self.flash/u.SPARE_SELECTOR), "v2")
+        status, shown = self.spare_start("v2", True)  # v1 didn't start three times; try it.
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual((self.selects(), u.selected(self.flash/u.SPARE_SELECTOR)), (("v1", "v1"), "v2"))
+        # No restart yet, and Updates again: the person's choice is not undone.
+        with contextlib.redirect_stdout(io.StringIO()):
+            h.settle_trial(self.card(running="v2", spared=True))
+        self.assertEqual(self.selects(), ("v1", "v1"))
+
+    def test_a_cut_while_staying_is_finished_at_the_next_start(self):
+        self.updated()
+        with patch.object(u, "drop_spare", side_effect=OSError("cut")), self.assertRaises(OSError):
+            self.settle_spare("v1")
+        self.assertEqual(self.selects(), ("v1", "v1"))
+        self.assertTrue((self.flash/u.SPARE_SELECTOR).exists())
+        card = self.card(False, running="v1")  # A normal start: the note is on the card.
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(h.said_note(card), 0)
+        self.assertFalse((self.flash/u.SPARE_SELECTOR).exists())
+        self.assertFalse((self.data/h.NOT_STARTED).exists())
+
+    def test_a_note_about_the_version_that_runs_is_dropped(self):
+        self.updated()
+        with patch.object(u, "switch", side_effect=OSError("cut")), self.assertRaises(OSError):
+            self.settle_spare("v1")
+        card = self.card(running="v2")  # The next start is the chosen one, and it starts.
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(h.said_note(card), 0)
+        self.assertEqual((card.console.shown, self.selects()), ([], ("v2", "v2")))
+        self.assertFalse((self.data/h.NOT_STARTED).exists())
+
+    def settle_spare(self, running):
+        with contextlib.redirect_stdout(io.StringIO()):
+            h.settle_trial(self.card(running=running, spared=True))
 
     def test_keeping_never_leaves_a_second_selector_to_a_deleted_build(self):
         self.fallback()

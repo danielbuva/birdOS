@@ -89,7 +89,7 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
   - **`da698e313fec` and every loader before it** had a fault here, found 2026-12-26: U-Boot cleared the count right before Linux, so a build whose Linux dies early restarted without end, with or
     without a spare. One fault is enough. Repaired 2026-12-26, in no loader file yet: [below](#how-a-chain-of-failed-starts-ends).
   - **Who writes it:** the updater, when a new build has started once (the old one becomes the spare) and, for build 23, when somebody goes back (the newer one does, and Tools > Update says so). Only a build that has run:
-    going back straight after an install, before the new build was ever started, leaves no spare. After "Keep" there is one build and no spare.
+    going back straight after an install, before the new build was ever started, leaves no spare. After "Keep" there is one build and no spare. After the spare has started, the updater selects it and removes the file ([staying](LOADER_SAFETY.md#saying-so-and-staying)).
     So after going back the spare is a build that somebody had turned down. It did start, and it comes only when the chosen one can't.
   - Missing, empty, damaged, without a `START` of its own, or a word that doesn't take the 4: as if there were none, without a restart.
   - Not in a new build's try, and not if the clock chip keeps no count. A `START` that is bad beside a selector that a person changed doesn't lead to it either. **After three failed starts it comes whatever the selector says:** that

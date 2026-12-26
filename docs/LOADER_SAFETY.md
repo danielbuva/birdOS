@@ -52,7 +52,7 @@ the first one could end dark.)
 | A hang in Linux or before the menu | New build's kernel | Its watchdog driver stops the loader's watchdog today. For a start with the word at `BTR2` it has to leave it running, with a limit until the build says it is up (`WATCHDOG_OPEN_TIMEOUT`). Needed, not an extra: without it a Linux that hangs stays dark until the person switches off and on | No |
 | A good start | New build | Writes `trial.conf`'s text into `extlinux.conf`, then clears the word, stops the watchdog. Before the menu can open Updates, or Updates does it first | No |
 | The next start after a try that did not get that far | Locked bird-boot | `extlinux.conf`, so the old build | **Yes** |
-| Saying so | Old build | At start it makes `trial.conf` the same again and clears the word. Manage > Software > Updates then says that the last update did not start | No |
+| Saying so | Old build | At start it makes `trial.conf` the same again and clears the word. Then [the note](#saying-so-and-staying) | No |
 
 The old build needs to know nothing for this: it starts by the ordinary way. The loader writes nothing to the card, and no step
 deletes a build or a save. An ordinary start pays one register read.
@@ -65,11 +65,30 @@ After the split, a `START` of the new build that is missing, damaged or refused 
 | --- | --- |
 | Outside an update | `trial.conf` and `extlinux.conf` say the same. Whoever writes the selector (going back, a theme, L2+R2) first makes `trial.conf` name the build that **runs now**, then writes `extlinux.conf`, then makes `trial.conf` the same. Naming the build to come first could leave only a build the loader cannot start: after a cut in a going back to a build from before the split, the loader would read a `trial.conf` naming a build without `START` |
 | "Keep this version", any delete | Only when the word is zero and `extlinux.conf` names the running build |
-| A spare build (`spare.conf`, [LOADER_LOCK](LOADER_LOCK.md)) | Promotion writes the selector that ran there, only for a build whose selector says `bird.start=1` and `bird.unfinished=1`. Going back writes the build that runs then, or removes the file if that isn't the one the selector names. "Keep" deletes it before the first file of a build goes. An older updater or L2+R2 may leave one naming a deleted build, and the loader then behaves as without it |
+| A spare build (`spare.conf`, [LOADER_LOCK](LOADER_LOCK.md)) | Promotion writes the selector that ran there, only for a build whose selector says `bird.start=1` and `bird.unfinished=1`, and adds `bird.spare=1` there. Going back writes the build that runs then, or removes the file if that isn't the one the selector names. "Keep" deletes it before the first file of a build goes. An older updater or L2+R2 may leave one naming a deleted build, and the loader then behaves as without it |
 | A theme while an update waits | Refused. A theme's start archive stays while either selector names it |
 | A screen choice kept in the selector ([UNIT_SETUP](UNIT_SETUP.md)) | `trial.conf` carries it, as the updater keeps it today |
 | A loader without the fallback | Never gets `trial.conf` alone: it would not read it. Today's switch of `extlinux.conf` |
 | An older updater, USB from an older checkout, or L2+R2's repair | Writes `extlinux.conf` only. A stale `trial.conf` is put right at the next start |
+
+### Saying so, and staying
+
+The handheld repairs itself, and says so once: **"The other version did not start. This one runs instead."**
+
+- **After a new build's failed try** the old build is selected already. The note is all that is left.
+- **After the loader started its spare** (three unfinished starts, or a `START` that is bad) Linux sees `bird.spare=1` on its
+  command line. Once the menu has drawn, the updater selects the build that runs: `extlinux.conf` and `trial.conf` name it, and
+  `spare.conf` goes last. So the next switch-on brings it too, and Updates works. No build is deleted. The loader writes nothing.
+  A cut anywhere leaves a build that has run, named by the selector or by the spare.
+- **The note** shows when the menu first hands the screen over (not for power off or restart), or when Updates opens.
+  **A** tries the other build again, the way an update chooses it: one try, and the one that runs now becomes its spare once
+  it has started. If the other one is older, it is going back as always. **B**, or no answer, stays. It is asked once.
+- **It is the older build that shows this**, so the spare itself needs this code.
+- **A start with nothing to say** reads nothing more: the supervisor compares the two selectors as before, and looks for the
+  note file when the menu hands the screen over.
+
+Three starts that a person cut short look the same to the loader. Then this stays on the older build too, and one press of A
+in the note brings the newer one back.
 
 ### Turning it on
 
@@ -111,6 +130,8 @@ Before the first such build, `check-update-guest.py` from the signed build 20 is
 word is reached on the handheld alone, by the board's name. A limit: a try still `ARMED` in that handheld's clock, which takes
 a switch-off in the instant between the restart and the loader, then counts the next start as a try although both files say
 the same. Nothing ends it, so that one start restarts once after about 100 s. Ending it would cost a register read at every start.
+
+Staying with the spare and trying again have their own cases (`try-spare`, `try-spare-again`).
 
 **Every cut was tried** in the emulator with small builds (2026-12-25, `try-` cases of
 [check-update-writes.py](../tools/cloud/check-update-writes.py)): 135,000 cuts, one after each card write of installing, the try that

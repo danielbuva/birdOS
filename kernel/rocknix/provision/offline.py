@@ -1539,11 +1539,16 @@ def spare_text(flash, running=None):
     return text if good else None
 
 
+SPARE_WORD = b"bird.spare=1"  # Only in spare.conf: Linux then knows that the loader started it.
+
+
 def keep_spare(flash, running=None):
     """Before the selector names another build: the one it names now has run, so
     the locked loader may start it if the other's START is ever bad."""
     if (text := spare_text(flash, running)) is None:
         return
+    if SPARE_WORD not in text.split():
+        text = re.sub(rb"(?mi)^(\s*APPEND\b[^\r\n]*)", rb"\1 " + SPARE_WORD, text)
     scratch = flash/"extlinux"/SCRATCH
     try:
         publish(lambda: io.BytesIO(text), flash/SPARE_SELECTOR, [len(text), hashlib.sha256(text).hexdigest()], scratch)
@@ -1571,6 +1576,21 @@ def spare_for_going_back(flash, running):
         return
     if running and os.path.lexists(flash/SECOND):  # Only a loader with the fallback reads one.
         keep_spare(flash, running)
+
+
+def stay_on(flash, data, release):
+    """The loader started its spare, because the chosen build didn't start: the
+    spare is the chosen one from now on. As in promote(), nothing is read over:
+    it runs. A cut anywhere leaves a build that has run, named by the selector
+    or by the spare, which goes last."""
+    desc = json.loads(described(data, release)[0].read_bytes())
+    boot, _ = paths(flash, data, release)
+    start = fits_screen(flash, desc)
+    check_selector_scratch(flash)
+    ready(flash)
+    forget_adopted(data)
+    switch(flash, boot/start, desc["boot"][start])
+    drop_spare(flash)
 
 
 def forget_adopted(data):
