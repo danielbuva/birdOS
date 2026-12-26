@@ -180,7 +180,7 @@ static bool may_change(void)
     if (notes.locked)
         return false;
     if (!notes.whole) {
-        kit_message("NOTES", "This game's note file holds more than this screen can keep, so it is only shown.");
+        kit_message("NOTES", "This game's notes are too long to edit here, so you can only read them.");
         return false;
     }
     return true;
@@ -309,7 +309,7 @@ static int from_phone(bool *game)
               WEXITSTATUS(status) == ONLINE_NO_NETWORK))
         online_trouble("NOTE FROM PHONE", WEXITSTATUS(status));
     else if (!left)
-        kit_message("NOTE FROM PHONE", "No note came.");
+        kit_message("NOTE FROM PHONE", "No note arrived.");
     return row;
 }
 

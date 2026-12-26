@@ -1550,7 +1550,7 @@ bool kit_ask(const char *title, const char *hint, char *text, size_t size, int f
                                 : "A TYPE  B DELETE  Y PAGE  X SPACE  START DONE");
     for (;;) {
         draw_field(text, at, hidden);
-        kit_status(full ? "THERE IS NO ROOM FOR MORE" : length ? "L1 AND R1 MOVE IN THE TEXT" : "B GOES BACK");
+        kit_status(full ? "NO ROOM FOR MORE" : length ? "L1 R1 MOVE THE CURSOR" : "B BACK");
         full = false;
         struct kit_event e = kit_wait(-1);
         int c = kit_keys_event(&keys, e);
